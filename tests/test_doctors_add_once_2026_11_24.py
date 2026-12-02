@@ -4,11 +4,20 @@ import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import app_settings as aps  # noqa: E402
 
 ROW = {"name": "測試甲", "doc_no": "D00001", "notifications": True}
+
+
+@pytest.fixture(autouse=True)
+def _already_overwritten(tmp_path):
+    """這裡測的是 11/24 的「補一次」;12/02 的整份覆蓋另見
+    test_doctors_overwrite_2026_12_02.py → 先當作已覆蓋過。"""
+    (tmp_path / aps._DOCTORS_OVERWRITE_MARK).write_text("{}", encoding="utf-8")
 
 
 def _load(tmp_path, rows=None):
@@ -70,7 +79,7 @@ def test_a_corrupt_pre_transaction_backup_is_not_renamed(tmp_path):
     p = tmp_path / "doctors.json.rollback.bak"
     p.write_text("{ 壞掉", encoding="utf-8")
     aps.load_doctors_settings(str(p))
-    assert [f.name for f in tmp_path.glob('doctors*')] == [p.name]
+    assert [f.name for f in tmp_path.glob('doctors.json*')] == [p.name]
 
 
 def test_a_denied_write_still_loads_and_retries_later(tmp_path, monkeypatch):

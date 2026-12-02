@@ -121,6 +121,8 @@ def test_load_doctors_settings_repairs_and_persists_swapped_rows():
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "doctors.json")
         _write_json(path, [{"name": "D12345", "doc_no": "王小明", "notifications": True}])
+        # 測的是姓名/代號寫反的修正;12/02 的整份覆蓋當作已做過
+        _write_json(os.path.join(tmp, "doctors_overwritten_2026_12_02.json"), {})
 
         rows = load_doctors_settings(path)
 

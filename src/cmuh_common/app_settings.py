@@ -109,6 +109,8 @@ DEFAULT_DOCTOR_SETTINGS = [
     # [使用者定案 2026-07-20] 新增門診人數查詢預設醫師
     {"name": "蔡明洋", "doc_no": "D34257", "notifications": False},
     {"name": "陳翊嘉", "doc_no": "101358", "notifications": False},
+    # [使用者定案 2026-12-02] 12 月加入的三線
+    {"name": "張育瑞", "doc_no": "105015", "notifications": False},
 ]
 
 DEFAULT_AUTO_REBOOT_SETTINGS = {"enabled": False, "time": "07:01"}
@@ -473,6 +475,36 @@ def _add_required_doctors_once(target: str, rows: list) -> tuple:
     return out, changed, mark
 
 
+# [2026-12-02 使用者] 門診醫師代號設定「直接覆蓋到全部電腦」:每台電腦各覆蓋一次成
+#   上面的預設清單(之後使用者自己改的照留)。各電腦原本的「止掛提醒」勾選依代號保留;
+#   覆蓋前的原檔另存一份 doctors.json.before-2026-12-02 備查。
+_DOCTORS_OVERWRITE_MARK = "doctors_overwritten_2026_12_02.json"
+_DOCTORS_OVERWRITE_BACKUP = "doctors.json.before-2026-12-02"
+
+
+def _overwrite_doctors_once(target: str, rows: list) -> tuple:
+    """→ (覆蓋後的清單, 有沒有改, 記號檔路徑)。不寫檔;記號在清單寫好之後才留。"""
+    folder = os.path.dirname(target)
+    mark = os.path.join(folder, _DOCTORS_OVERWRITE_MARK)
+    if os.path.basename(target) != "doctors.json" or os.path.exists(mark):
+        return rows, False, None          # 已覆蓋過,或目前讀的是交易前備份
+    notify = {str(r.get("doc_no")).upper(): bool(r.get("notifications")) for r in rows}
+    out = []
+    for d in DEFAULT_DOCTOR_SETTINGS:
+        row = dict(d)
+        if d["doc_no"].upper() in notify:
+            row["notifications"] = notify[d["doc_no"].upper()]
+        out.append(row)
+    return out, out != rows, mark
+
+
+def _backup_before_overwrite(target: str) -> None:
+    backup = os.path.join(os.path.dirname(target), _DOCTORS_OVERWRITE_BACKUP)
+    if os.path.exists(target) and not os.path.exists(backup):
+        import shutil  # noqa: PLC0415
+        shutil.copy2(target, backup)
+
+
 def load_doctors_settings(path: str | None = None) -> list:
     """Load doctor rows and repair historical swapped name/doc_no values."""
     target = _path(path, "doctors.json")
@@ -494,9 +526,17 @@ def load_doctors_settings(path: str | None = None) -> list:
     # 原檔是不是被正規化整個丟掉(要在補醫師【之前】判斷:補完可能剛好等於預設)
     discarded = normalized == defaults and data != defaults
     mark, added = None, False
+    over_mark, overwritten = None, False
     if _st == "ok":
+        normalized, overwritten, over_mark = _overwrite_doctors_once(target, normalized)
         normalized, added, mark = _add_required_doctors_once(target, normalized)
-    if fixed or added:
+    if overwritten:
+        try:
+            _backup_before_overwrite(target)
+        except OSError:             # 備份不成 → 這次不覆蓋,下次啟動再試
+            logging.warning("[doctors] 覆蓋前備份失敗,這次不覆蓋", exc_info=True)
+            return normalize_doctor_rows(data, defaults)[0]
+    if fixed or added or overwritten:
         # [IE-11 2026-07-12] 若正規化結果退回預設(原檔形狀全錯被整個丟棄)且原檔確有異於預設的
         # 內容 → 覆寫前先備份成 .invalid-<ts>,免 OneDrive 還原的舊格式檔被靜默清空無法救回。
         if discarded:
@@ -514,6 +554,11 @@ def load_doctors_settings(path: str | None = None) -> list:
         except OSError:             # 寫不進檔不影響使用,下次啟動再試(不留記號)
             logging.warning("[doctors] 醫師清單寫回失敗,下次再試", exc_info=True)
             return normalized
+    if over_mark:
+        try:
+            atomic_write_json(over_mark, {"overwritten": [d["doc_no"] for d in defaults]})
+        except OSError:
+            logging.warning("[doctors] 覆蓋清單的記號寫不進去,下次啟動再試", exc_info=True)
     if mark:
         try:
             atomic_write_json(mark, {"added": list(_DOCTORS_ADD_ONCE)})
