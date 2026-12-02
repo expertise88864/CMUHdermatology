@@ -13,6 +13,14 @@ from cmuh_common import app_settings as aps  # noqa: E402
 ROW = {"name": "測試甲", "doc_no": "D00001", "notifications": True}
 
 
+def _deny_writes(m):
+    """單檔與多檔(清單+記號同一筆交易)寫入都擋掉。"""
+    def deny(*a, **k):
+        raise PermissionError("鎖住")
+    m.setattr(aps, "atomic_write_json", deny)
+    m.setattr(aps, "atomic_write_json_multi", deny)
+
+
 @pytest.fixture(autouse=True)
 def _already_overwritten(tmp_path):
     """這裡測的是 11/24 的「補一次」;12/02 的整份覆蓋另見
@@ -69,8 +77,7 @@ def test_correcting_one_never_loses_the_other(tmp_path):
 
 
 def test_a_denied_write_with_a_repair_still_loads(tmp_path, monkeypatch):
-    monkeypatch.setattr(aps, "atomic_write_json",
-                        lambda *a, **k: (_ for _ in ()).throw(PermissionError("鎖住")))
+    _deny_writes(monkeypatch)
     rows, _p = _load(tmp_path, [{"name": "D00001", "doc_no": "測試甲", "notifications": True}])
     assert len(rows) == 3
 
@@ -85,8 +92,7 @@ def test_a_corrupt_pre_transaction_backup_is_not_renamed(tmp_path):
 def test_a_denied_write_still_loads_and_retries_later(tmp_path, monkeypatch):
     """[PR #30 審查] 補醫師寫不進檔不可以讓程式開不起來。"""
     with monkeypatch.context() as m:
-        m.setattr(aps, "atomic_write_json",
-                  lambda *a, **k: (_ for _ in ()).throw(PermissionError("鎖住")))
+        _deny_writes(m)
         rows, p = _load(tmp_path, [ROW])
     assert len(rows) == 3 and json.loads(p.read_text(encoding="utf-8")) == [ROW]
     assert len(aps.load_doctors_settings(str(p))) == 3
@@ -123,7 +129,6 @@ def test_the_live_file_stays_when_the_corrected_list_equals_defaults(tmp_path, m
     """[PR #30 審查] 改完剛好等於預設時,不可以先把原檔移走再寫失敗。"""
     saved = [dict(d) for d in aps.DEFAULT_DOCTOR_SETTINGS]
     next(d for d in saved if d["doc_no"] == "D34257")["doc_no"] = "D99999"
-    monkeypatch.setattr(aps, "atomic_write_json",
-                        lambda *a, **k: (_ for _ in ()).throw(PermissionError("鎖住")))
+    _deny_writes(monkeypatch)
     _rows, p = _load(tmp_path, saved)
     assert json.loads(p.read_text(encoding="utf-8")) == saved

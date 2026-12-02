@@ -8,7 +8,7 @@ import time
 from datetime import date
 from typing import TYPE_CHECKING
 
-from cmuh_common.atomic_io import atomic_write_json
+from cmuh_common.atomic_io import atomic_write_json, atomic_write_json_multi
 from cmuh_common.config_io import (
     clone_default,
     load_json_dict,
@@ -486,20 +486,22 @@ _DOCTORS_OVERWRITE_BACKUP = "doctors.json.before-2026-12-02"
 
 
 def _overwrite_doctors_once(target: str, rows: list, raw) -> tuple:
-    """→ (覆蓋後的清單, 有沒有改, 記號檔路徑)。不寫檔;記號在清單寫好之後才留。
+    """→ (覆蓋後的清單, 有沒有改, 記號檔路徑, 要不要整個延後)。不寫檔。
 
     raw:這次從 doctors.json 讀到的原始內容(與備份比對用)。"""
     folder = os.path.dirname(target)
     mark = os.path.join(folder, _DOCTORS_OVERWRITE_MARK)
     if os.path.basename(target) != "doctors.json" or os.path.exists(mark):
-        return rows, False, None          # 已覆蓋過,或目前讀的是交易前備份
+        return rows, False, None, False   # 已覆蓋過,或目前讀的是交易前備份
     backup = os.path.join(folder, _DOCTORS_OVERWRITE_BACKUP)
     if os.path.exists(backup):
         prev, status = load_json_list_ex(backup, [], backup_on_corrupt=False)
         if status != "ok":
-            return rows, False, None      # 備份讀不到:不確定做過沒 → 這次不動(外審第 2 輪)
+            # 備份讀不到:不確定做過沒 → 這次【整個清單都不寫】(外審第 2/3 輪:連 11/24
+            #   補醫師也不寫,否則清單跟備份不同,下次會被誤判成「已覆蓋過」)
+            return rows, False, None, True
         if prev != raw:
-            return rows, False, mark      # 已覆蓋過,只是記號沒寫成 → 補記號
+            return rows, False, mark, False   # 已覆蓋過,只是記號沒寫成 → 補記號
     notify = {str(r.get("doc_no")).upper(): bool(r.get("notifications")) for r in rows}
     out = []
     for d in DEFAULT_DOCTOR_SETTINGS:
@@ -507,7 +509,7 @@ def _overwrite_doctors_once(target: str, rows: list, raw) -> tuple:
         if d["doc_no"].upper() in notify:
             row["notifications"] = notify[d["doc_no"].upper()]
         out.append(row)
-    return out, out != rows, mark
+    return out, out != rows, mark, False
 
 
 def doctors_overwrite_done_write() -> tuple:
@@ -557,8 +559,10 @@ def load_doctors_settings(path: str | None = None) -> list:
     mark, added = None, False
     over_mark, overwritten = None, False
     if _st == "ok":
-        normalized, overwritten, over_mark = _overwrite_doctors_once(
+        normalized, overwritten, over_mark, defer = _overwrite_doctors_once(
             target, normalized, data)
+        if defer:
+            return normalized
         normalized, added, mark = _add_required_doctors_once(target, normalized)
     elif _st in ("missing", "corrupt") and os.path.basename(target) == "doctors.json":
         # 還沒有清單(新電腦)或壞檔被換成預設 → 拿到的已經是新預設;記號要先留,
@@ -570,6 +574,11 @@ def load_doctors_settings(path: str | None = None) -> list:
         except OSError:             # 備份不成 → 這次不覆蓋,下次啟動再試
             logging.warning("[doctors] 覆蓋前備份失敗,這次不覆蓋", exc_info=True)
             return normalize_doctor_rows(data, defaults)[0]
+    marks = []                      # 清單寫成時跟清單【同一筆交易】寫(外審 PR #39 第 3 輪)
+    if over_mark:
+        marks.append((over_mark, {"overwritten": [d["doc_no"] for d in defaults]}))
+    if mark:
+        marks.append((mark, {"added": list(_DOCTORS_ADD_ONCE)}))
     if fixed or added or overwritten:
         # [IE-11 2026-07-12] 若正規化結果退回預設(原檔形狀全錯被整個丟棄)且原檔確有異於預設的
         # 內容 → 覆寫前先備份成 .invalid-<ts>,免 OneDrive 還原的舊格式檔被靜默清空無法救回。
@@ -584,20 +593,18 @@ def load_doctors_settings(path: str | None = None) -> list:
             except OSError:
                 logging.debug("[doctors] 備份 .invalid 失敗", exc_info=True)
         try:
-            atomic_write_json(target, normalized)
-        except OSError:             # 寫不進檔不影響使用,下次啟動再試(不留記號)
+            # 清單在前、記號在後:萬一中途只生效一半,也是「清單已換、記號沒留」,
+            #   由備份比對補記號,不會出現「有記號、清單沒換」而永遠跳過。
+            atomic_write_json_multi([(target, normalized), *marks])
+        except OSError:             # 寫不進檔不影響使用,下次啟動再試
             logging.warning("[doctors] 醫師清單寫回失敗,下次再試", exc_info=True)
-            return normalized
-    if over_mark:
+        return normalized
+    for mark_path, payload in marks:
         try:
-            atomic_write_json(over_mark, {"overwritten": [d["doc_no"] for d in defaults]})
+            atomic_write_json(mark_path, payload)
         except OSError:
-            logging.warning("[doctors] 覆蓋清單的記號寫不進去,下次啟動再試", exc_info=True)
-    if mark:
-        try:
-            atomic_write_json(mark, {"added": list(_DOCTORS_ADD_ONCE)})
-        except OSError:
-            logging.warning("[doctors] 補醫師的記號寫不進去,下次啟動再試", exc_info=True)
+            logging.warning("[doctors] 記號 %s 寫不進去,下次啟動再試",
+                            os.path.basename(mark_path), exc_info=True)
     return normalized
 
 

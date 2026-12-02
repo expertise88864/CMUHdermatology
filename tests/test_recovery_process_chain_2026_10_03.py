@@ -287,6 +287,9 @@ def test_killed_settings_transaction_recovers_through_real_loaders(installation)
     settings = app / "settings"
     (settings / "threshold_settings.json").write_text('{"alert_chen_enabled": true}', encoding="utf-8")
     (settings / "doctors.json").write_text('[{"name": "old synthetic"}]', encoding="utf-8")
+    # 這裡測交易中斷的復原;醫師清單的一次性補/覆蓋(11/24、12/02)另有測試 → 先當作做過
+    for mark in ("doctors_added_2026_11_24.json", "doctors_overwritten_2026_12_02.json"):
+        (settings / mark).write_text("{}", encoding="utf-8")
     _interrupt(app, _settings_writer())
     assert json.loads((settings / "threshold_settings.json").read_text()) == {"alert_chen_enabled": False}
     assert (settings / ".multiwrite.manifest.json").exists()
