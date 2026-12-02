@@ -478,16 +478,26 @@ def _add_required_doctors_once(target: str, rows: list) -> tuple:
 # [2026-12-02 使用者] 門診醫師代號設定「直接覆蓋到全部電腦」:每台電腦各覆蓋一次成
 #   上面的預設清單(之後使用者自己改的照留)。各電腦原本的「止掛提醒」勾選依代號保留;
 #   覆蓋前的原檔另存一份 doctors.json.before-2026-12-02 備查。
+#   ★「做過了沒」不只看記號檔★(外審 PR #39 第 1 輪):清單寫好、記號沒寫成時,
+#   備份已經在 —— 目前的檔和備份不一樣就代表已經覆蓋過(或之後又被使用者改過),
+#   不可以再蓋一次;一樣才是「上次清單沒寫成」,重做。
 _DOCTORS_OVERWRITE_MARK = "doctors_overwritten_2026_12_02.json"
 _DOCTORS_OVERWRITE_BACKUP = "doctors.json.before-2026-12-02"
 
 
-def _overwrite_doctors_once(target: str, rows: list) -> tuple:
-    """→ (覆蓋後的清單, 有沒有改, 記號檔路徑)。不寫檔;記號在清單寫好之後才留。"""
+def _overwrite_doctors_once(target: str, rows: list, raw) -> tuple:
+    """→ (覆蓋後的清單, 有沒有改, 記號檔路徑)。不寫檔;記號在清單寫好之後才留。
+
+    raw:這次從 doctors.json 讀到的原始內容(與備份比對用)。"""
     folder = os.path.dirname(target)
     mark = os.path.join(folder, _DOCTORS_OVERWRITE_MARK)
     if os.path.basename(target) != "doctors.json" or os.path.exists(mark):
         return rows, False, None          # 已覆蓋過,或目前讀的是交易前備份
+    backup = os.path.join(folder, _DOCTORS_OVERWRITE_BACKUP)
+    if os.path.exists(backup):
+        prev, status = load_json_list_ex(backup, [], backup_on_corrupt=False)
+        if status == "ok" and prev != raw:
+            return rows, False, mark      # 已覆蓋過,只是記號沒寫成 → 補記號
     notify = {str(r.get("doc_no")).upper(): bool(r.get("notifications")) for r in rows}
     out = []
     for d in DEFAULT_DOCTOR_SETTINGS:
@@ -499,10 +509,18 @@ def _overwrite_doctors_once(target: str, rows: list) -> tuple:
 
 
 def _backup_before_overwrite(target: str) -> None:
+    """原檔另存備份;先寫暫存檔再原子改名 → 不會留下寫一半的備份(外審 PR #39 第 1 輪)。"""
     backup = os.path.join(os.path.dirname(target), _DOCTORS_OVERWRITE_BACKUP)
-    if os.path.exists(target) and not os.path.exists(backup):
-        import shutil  # noqa: PLC0415
-        shutil.copy2(target, backup)
+    if not os.path.exists(target) or os.path.exists(backup):
+        return
+    import shutil  # noqa: PLC0415
+    tmp = f"{backup}.tmp-{os.getpid()}"
+    try:
+        shutil.copy2(target, tmp)
+        os.replace(tmp, backup)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def load_doctors_settings(path: str | None = None) -> list:
@@ -528,8 +546,13 @@ def load_doctors_settings(path: str | None = None) -> list:
     mark, added = None, False
     over_mark, overwritten = None, False
     if _st == "ok":
-        normalized, overwritten, over_mark = _overwrite_doctors_once(target, normalized)
+        normalized, overwritten, over_mark = _overwrite_doctors_once(
+            target, normalized, data)
         normalized, added, mark = _add_required_doctors_once(target, normalized)
+    elif _st in ("missing", "corrupt") and os.path.basename(target) == "doctors.json":
+        # 還沒有清單(新電腦)或壞檔被換成預設 → 拿到的已經是新預設;記號要先留,
+        #   否則使用者第一次存的自訂清單下次啟動會被蓋掉(外審 PR #39 第 1 輪)。
+        over_mark = os.path.join(os.path.dirname(target), _DOCTORS_OVERWRITE_MARK)
     if overwritten:
         try:
             _backup_before_overwrite(target)
