@@ -496,7 +496,9 @@ def _overwrite_doctors_once(target: str, rows: list, raw) -> tuple:
     backup = os.path.join(folder, _DOCTORS_OVERWRITE_BACKUP)
     if os.path.exists(backup):
         prev, status = load_json_list_ex(backup, [], backup_on_corrupt=False)
-        if status == "ok" and prev != raw:
+        if status != "ok":
+            return rows, False, None      # 備份讀不到:不確定做過沒 → 這次不動(外審第 2 輪)
+        if prev != raw:
             return rows, False, mark      # 已覆蓋過,只是記號沒寫成 → 補記號
     notify = {str(r.get("doc_no")).upper(): bool(r.get("notifications")) for r in rows}
     out = []
@@ -506,6 +508,15 @@ def _overwrite_doctors_once(target: str, rows: list, raw) -> tuple:
             row["notifications"] = notify[d["doc_no"].upper()]
         out.append(row)
     return out, out != rows, mark
+
+
+def doctors_overwrite_done_write() -> tuple:
+    """設定頁存檔時跟醫師清單【同一筆交易】寫入的記號 → (路徑, 內容)。
+
+    使用者自己存過的清單就是最終答案(外審 PR #39 第 2 輪):載入時記號若沒寫成
+    (新電腦、或覆蓋後記號寫失敗),存檔這一刻把它補上,之後不會再被蓋回預設。"""
+    folder = os.path.dirname(get_conf_path("doctors.json"))
+    return os.path.join(folder, _DOCTORS_OVERWRITE_MARK), {"saved_by_user": True}
 
 
 def _backup_before_overwrite(target: str) -> None:

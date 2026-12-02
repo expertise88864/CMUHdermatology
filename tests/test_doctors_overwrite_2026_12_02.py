@@ -127,3 +127,40 @@ def test_a_pre_transaction_backup_is_left_alone(tmp_path):
     p.write_text(raw, encoding="utf-8")
     assert _codes(aps.load_doctors_settings(str(p))) == ["D00001", "D15645"]
     assert p.read_text(encoding="utf-8") == raw
+
+
+def test_backup_unreadable_defers_the_overwrite(tmp_path, monkeypatch):
+    """[外審 PR #39 第 2 輪] 有備份但這次讀不到 → 不確定做過沒,不動清單也不留記號。"""
+    p = tmp_path / "doctors.json"
+    p.write_text(json.dumps(OLD), encoding="utf-8")
+    (tmp_path / aps._DOCTORS_OVERWRITE_BACKUP).write_text(json.dumps(OLD), encoding="utf-8")
+    real = aps.load_json_list_ex
+
+    def flaky(path, *a, **k):
+        if str(path).endswith(aps._DOCTORS_OVERWRITE_BACKUP):
+            return [], "error"
+        return real(path, *a, **k)
+    monkeypatch.setattr(aps, "load_json_list_ex", flaky)
+    rows = aps.load_doctors_settings(str(p))
+    assert rows[:2] == OLD and "105015" not in _codes(rows)     # 11/24 補兩位照舊
+    assert not (tmp_path / aps._DOCTORS_OVERWRITE_MARK).exists()
+
+
+def test_the_settings_save_carries_the_marker(tmp_path, monkeypatch):
+    """[外審 PR #39 第 2 輪] 設定頁存檔把記號跟清單同一筆交易寫 → 存過的清單不會再被蓋。"""
+    monkeypatch.setattr(aps, "get_conf_path", lambda name: str(tmp_path / name))
+    path, payload = aps.doctors_overwrite_done_write()
+    assert path == str(tmp_path / aps._DOCTORS_OVERWRITE_MARK)
+    mine = [{"name": "測試乙", "doc_no": "D00002", "notifications": False}]
+    from cmuh_common.atomic_io import atomic_write_json_multi
+    atomic_write_json_multi([(str(tmp_path / "doctors.json"), mine), (path, payload)])
+    rows = aps.load_doctors_settings(str(tmp_path / "doctors.json"))
+    assert rows[0] == mine[0] and "105015" not in _codes(rows)
+
+
+def test_main_save_includes_the_marker():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "main.py"),
+               encoding="utf-8").read()
+    body = src[src.index("    def save_all_settings(self):"):]
+    body = body[:body.index("_atomic_write_json_multi(_pending_writes)")]
+    assert "_pending_writes.append(_doctors_overwrite_done_write())" in body

@@ -38,6 +38,7 @@ from cmuh_common.app_settings import (
     settings_recovery_incomplete as _settings_recovery_incomplete,
     unprovable_settings as _settings_unprovable,
     load_doctors_settings as _load_doctors_settings,
+    doctors_overwrite_done_write as _doctors_overwrite_done_write,
     clear_load_failed as _clear_settings_load_failed,
     settings_load_failed as _settings_load_failed,
     stamp_r_doctor_revision as _stamp_r_doctor_revision,
@@ -11552,6 +11553,9 @@ class AutomationApp:
             notifications = existing_doctor.get('notifications', False) if existing_doctor else False
             new_doctors_list.append({"name": name, "doc_no": str(doc_no), "notifications": notifications})
         _pending_writes.append((get_conf_path('doctors.json'), new_doctors_list))
+        # [2026-12-02 使用者] 醫師清單一次性覆蓋:使用者存過的清單就是答案 → 記號跟
+        #   清單同一筆交易寫,之後啟動不會再蓋回預設(外審 PR #39 第 2 輪)。
+        _pending_writes.append(_doctors_overwrite_done_write())
 
         # ★[2026-08-06 外審 P1-07] 三個檔一起 commit(兩階段:全部寫 tmp → 全部 replace)★
         #   失敗時要【講清楚】哪些生效了,不可以只丟一個例外讓使用者以為全存了。
