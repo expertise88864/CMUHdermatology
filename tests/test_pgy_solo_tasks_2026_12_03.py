@@ -51,10 +51,8 @@ def test_checked_slots_unchecked_follow_and_leave():
                 assert where == [task]                               # 勾的就是那一項
             else:
                 assert len(where) == 1 and where[0] != REST          # 沒勾:跟診或照光/治療室
-    assert max(weekly.values()) == 2                                 # 每週跟診上限照舊
-    # 沒勾、而且本週還能跟診的時段 → 先跟診
-    assert is_follow_slot(_where(slots, date(2027, 1, 4), "下午")[0])
-    assert is_follow_slot(_where(slots, date(2027, 1, 5), "上午")[0])
+    # 每週跟診上限照舊,而且沒勾的時段有診可跟 → 每週都跟滿上限(落在哪幾格由課程分配決定)
+    assert set(weekly.values()) == {2}
     # 沒勾的時段照光可以空著,不再逐格示警
     assert not any("無 PGY 可排" in w for w in warnings)
 
@@ -116,3 +114,36 @@ def test_service_saves_and_feeds_the_solver(tmp_path):
         service.set_pgy_solo_tasks("2027-01", {"2-下午": TREATMENT}, baseline=both)
     service.set_pgy_solo_tasks("2027-01", None, baseline=both)       # 停用
     assert service.build_day_input("2027-01").pgy_solo_tasks is None
+
+
+def test_a_stale_save_does_not_reenable_a_disabled_table(tmp_path):
+    """[外審 R1] 兩個視窗都開著啟用的表:一個停用,另一個沒改就存 → 不可以默默再啟用。"""
+    storage = RosterStorage(str(tmp_path))
+    storage.save_config({"pgy_members": [{"id": "P1"}], "r_members": [], "vs_members": []})
+    service = RosterService(storage)
+    service.set_pgy_solo_tasks("2027-01", TASKS, baseline=None)
+    service.set_pgy_solo_tasks("2027-01", None, baseline=TASKS)
+    with pytest.raises(ValueError, match="其他電腦"):
+        service.set_pgy_solo_tasks("2027-01", TASKS, baseline=TASKS)
+    assert service.build_day_input("2027-01").pgy_solo_tasks is None
+
+
+def test_unticked_fallback_duty_is_reallocated_with_follow():
+    """[外審 R1] 沒勾時段初排的照光只是暫排:課程分配時跟放假一樣拿出來重排,
+    讓出座位後他還能去別的時段跟診;勾了的照光不動。"""
+    from cmuh_common.roster.follow_priority import prepare_priority
+    inp = _solo()
+    mon, wed = date(2027, 1, 11), date(2027, 1, 13)
+    slots = {mon.isoformat(): {"上午": {PHOTO: ["P1"]}, "下午": {"101": ["P1"]}},
+             wed.isoformat(): {"上午": {PHOTO: ["P1"]}, "下午": {PHOTO: ["P1"]}}}
+    prepare_priority(inp, slots)
+    assert slots[mon.isoformat()]["上午"] == {PHOTO: ["P1"]}        # 週一上午勾照光
+    assert slots[wed.isoformat()]["上午"] == {}                     # 沒勾 → 可重排
+    assert slots[wed.isoformat()]["下午"] == {}
+
+
+def test_the_dialog_saves_to_the_month_it_opened():
+    import inspect
+    from cmuh_common.roster.ui import day_tab
+    src = inspect.getsource(day_tab.DayScheduleTab._edit_solo_tasks)
+    assert "set_pgy_solo_tasks(ym," in src and "self.app.ym, tasks" not in src

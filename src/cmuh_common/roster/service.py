@@ -2861,6 +2861,9 @@ class RosterService:
                 month.pop("pgy_solo_tasks", None)
                 result = None
             else:
+                # 打開時是啟用的、現在被別台停用了 → 不可以默默再打開(外審 R1)。
+                if current is None and baseline is not None:
+                    raise conflict
                 # ★只合併這次改動的格子★(delta):同一格別台也改了而且不一樣 → 拒絕。
                 base = baseline or {}
                 result = dict(current or {})

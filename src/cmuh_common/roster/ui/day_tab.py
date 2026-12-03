@@ -1143,10 +1143,11 @@ class DayScheduleTab(ttk.Frame):
                 "這個設定只在當月 PGY 恰好 1 位時使用。\n"
                 f"本月 PGY：{len(set(roster))} 位（先在「當月PGY人員…」設定）")
             return
-        raw = self.service.storage.load_month(self.app.ym).get("pgy_solo_tasks")
+        ym = self.app.ym          # 打開時的月份:之後切換月份也存回這個月(外審 R1)
+        raw = self.service.storage.load_month(ym).get("pgy_solo_tasks")
         cur = parse_pgy_solo_tasks(raw)
         dlg = tk.Toplevel(self)
-        dlg.title(f"PGY 時段工作 · {self.app.ym} · {roster[0]}")
+        dlg.title(f"PGY 時段工作 · {ym} · {roster[0]}")
         dlg.transient(self.winfo_toplevel())
         dlg.resizable(False, False)
         ttk.Label(dlg, padding=8, justify="left",
@@ -1181,7 +1182,7 @@ class DayScheduleTab(ttk.Frame):
 
         def save(tasks):
             try:
-                self.service.set_pgy_solo_tasks(self.app.ym, tasks, baseline=cur)
+                self.service.set_pgy_solo_tasks(ym, tasks, baseline=cur)
             except Exception as e:  # noqa: BLE001
                 messagebox.showerror("儲存失敗", str(e), parent=dlg)
                 return

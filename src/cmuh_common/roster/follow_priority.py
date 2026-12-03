@@ -6,7 +6,10 @@ from datetime import date, timedelta
 
 from .held import held_codes, is_held
 from .session_leave import clerk_leave_days, on_leave
-from .solve_day import REST, STUDENT_SESSIONS, arbitration_order, day_owner_batch, is_follow_slot
+from .solve_day import (
+    PHOTO, REST, STUDENT_SESSIONS, TREATMENT, arbitration_order, day_owner_batch,
+    is_follow_slot, pgy_solo_code, pgy_solo_task,
+)
 
 
 def clerk_month_caps(inp, batch):
@@ -117,6 +120,7 @@ def prepare_priority(inp, slots):
     targets = Counter()
     originals = {}
     order = arbitration_order(inp)
+    solo = pgy_solo_code(inp)
     for d in sorted(inp.grid):
         if d.isoformat()[:7] != inp.ym or d.weekday() >= 5:
             continue
@@ -128,6 +132,13 @@ def prepare_priority(inp, slots):
             originals[d, s] = deepcopy(cells)
             # [2026-11-10] 固定人員的跟診/放假原位保留,不進可重新分配的預算。
             keep = held_codes(inp, d.isoformat(), s)
+            # [2026-12-03] 一位 PGY 月沒勾的時段:初排的照光/治療室只是「沒診可跟」
+            #   的暫排,不是指定工作 → 跟放假一樣拿出來重新分配,課程調整讓出座位時
+            #   他還能去別的時段跟診;最後由 `enforce_pgy_solo` 補回照光/治療室(外審 R1)。
+            if solo and solo not in keep and pgy_solo_task(inp, d, s) is None:
+                for r in (PHOTO, TREATMENT):
+                    if cells.get(r) == [solo]:
+                        del cells[r]
             for r in list(cells):
                 if is_follow_slot(r) or r == REST:
                     movable = [p for p in cells[r] if p not in keep]
