@@ -3,6 +3,7 @@ from collections import Counter
 from datetime import date
 
 from .held import is_held
+from .pgy_solo import solo_session_locked
 from .solve_day import (
     REST, STUDENT_SESSIONS, TWO_PGY_PHOTO_ONLY,
     arbitration_order, day_owner_batch, is_follow_slot,
@@ -40,6 +41,8 @@ def balance_clinics(inp, slots, *, control=None):
 
     def can_change_session(d, s, t, p):
         if p in inp.family_roster:
+            return False
+        if solo_session_locked(inp, d, s, t, p):     # [2026-12-03] 勾選的時段不搬
             return False
         if p in inp.pgy_roster and len(set(inp.pgy_roster)) == 2:
             return ((d.weekday(), s) in TWO_PGY_PHOTO_ONLY) == ((d.weekday(), t) in TWO_PGY_PHOTO_ONLY)

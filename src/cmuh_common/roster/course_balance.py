@@ -324,6 +324,8 @@ def finish_courses(inp, slots, log, warnings, *, control=None):
     balance_rooms(inp, slots, control=control)
     if control is not None:
         control.checkpoint("核對課程結果")
+    from .pgy_solo import enforce_pgy_solo
+    enforce_pgy_solo(inp, slots, warnings)      # [2026-12-03] 一位 PGY 月的時段工作表
     from .training_bands import training_warnings, verify_pgy_caps
     # [2026-11-10] 有固定人員時,超出 PGY 每週上限改列為未滿足條件(使用者定案:
     #   不論排不排得出來都出預覽,由使用者決定是否採用);一般排班維持原本的拒絕。

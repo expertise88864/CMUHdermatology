@@ -192,6 +192,7 @@ class DayScheduleTab(ttk.Frame):
                 ("本月門診停診…", self._on_clinic_closure),
                 ("當月PGY人員…", self._edit_pgy_roster),
                 ("PGY apply本科…", self._edit_apply_pref),
+                ("PGY時段工作…", self._edit_solo_tasks),
                 ("PGY照光調整…", self._edit_photo_offsets),
                 ("PGY請假…", lambda: self._on_leave("pgy")),
                 ("Clerk請假…", lambda: self._on_leave("clerk"))):
@@ -1126,6 +1127,77 @@ class DayScheduleTab(ttk.Frame):
             self.refresh()
         ttk.Button(dlg, text="儲存（下次自動排班生效）", command=save).pack(pady=10)
         dlg.grab_set()
+
+    def _edit_solo_tasks(self) -> None:
+        """[2026-12-03 使用者] 只有一位 PGY 的月份:星期一～五 × 上午/下午勾選
+        照光或治療室 = 那個時段他的工作;沒勾 = 先排跟診(每週上限照舊),沒診可跟
+        才照光/治療室;請假一定不排。"""
+        if self._finalized:
+            return
+        from cmuh_common.roster.pgy_solo import parse_pgy_solo_tasks
+        from cmuh_common.roster.solve_day import PHOTO, TREATMENT
+        roster = [m["id"] for m in self._roster_members("pgy")]
+        if len(set(roster)) != 1:
+            messagebox.showinfo(
+                "PGY 時段工作",
+                "這個設定只在當月 PGY 恰好 1 位時使用。\n"
+                f"本月 PGY：{len(set(roster))} 位（先在「當月PGY人員…」設定）")
+            return
+        raw = self.service.storage.load_month(self.app.ym).get("pgy_solo_tasks")
+        cur = parse_pgy_solo_tasks(raw)
+        dlg = tk.Toplevel(self)
+        dlg.title(f"PGY 時段工作 · {self.app.ym} · {roster[0]}")
+        dlg.transient(self.winfo_toplevel())
+        dlg.resizable(False, False)
+        ttk.Label(dlg, padding=8, justify="left",
+                  text="勾選 = 那個時段這位 PGY 的工作（照光或治療室擇一）。\n"
+                       "沒勾 = 先排跟診（每週跟診上限照舊）；沒有診可跟才照光、治療室。\n"
+                       "請假的時段一定不排。週三下午沒有治療室。"
+                  ).pack(anchor="w")
+        body = ttk.Frame(dlg, padding=(16, 0))
+        body.pack(anchor="w")
+        ttk.Label(body, text="照光").grid(row=0, column=1, padx=8)
+        ttk.Label(body, text="治療室").grid(row=0, column=2, padx=8)
+        vars_: dict = {}
+        row = 1
+        for wd in range(5):
+            for sess in ("上午", "下午"):
+                key = f"{wd}-{sess}"
+                ttk.Label(body, text=f"週{'一二三四五'[wd]}{sess}").grid(
+                    row=row, column=0, sticky="w")
+                pv = tk.BooleanVar(value=(cur or {}).get(key) == PHOTO)
+                tv = tk.BooleanVar(value=(cur or {}).get(key) == TREATMENT)
+
+                def only(a, b):
+                    return lambda: a.get() and b.set(False)
+                ttk.Checkbutton(body, variable=pv, command=only(pv, tv)).grid(
+                    row=row, column=1)
+                tb = ttk.Checkbutton(body, variable=tv, command=only(tv, pv))
+                tb.grid(row=row, column=2)
+                if wd == 2 and sess == "下午":
+                    tb.state(["disabled"])
+                vars_[key] = (pv, tv)
+                row += 1
+
+        def save(tasks):
+            try:
+                self.service.set_pgy_solo_tasks(self.app.ym, tasks, baseline=cur)
+            except Exception as e:  # noqa: BLE001
+                messagebox.showerror("儲存失敗", str(e), parent=dlg)
+                return
+            dlg.destroy()
+            self.refresh()
+
+        def ok():
+            save({k: (PHOTO if pv.get() else TREATMENT)
+                  for k, (pv, tv) in vars_.items() if pv.get() or tv.get()})
+        btns = ttk.Frame(dlg, padding=8)
+        btns.pack(fill="x")
+        ttk.Button(btns, text="儲存", command=ok).pack(side="right", padx=4)
+        ttk.Button(btns, text="取消", command=dlg.destroy).pack(side="right", padx=4)
+        if cur is not None:
+            ttk.Button(btns, text="停用（恢復一般排法）",
+                       command=lambda: save(None)).pack(side="left", padx=4)
 
     def _edit_apply_pref(self) -> None:
         """[2026-07-23 使用者] 勾選本月「Apply 本科」PGY（至多 2 位）：自動排班時

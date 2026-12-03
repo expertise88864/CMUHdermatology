@@ -1130,6 +1130,7 @@ class RosterService:
 
         from .training_params import TrainingParams
         from .doctor_prefs import effective_prefs
+        from .pgy_solo import parse_pgy_solo_tasks
         inp = DaySolveInput(
             training=TrainingParams.from_config(cfg),
             ym=ym, grid=grid, pgy_roster=list(pgy_roster), clinic_doctors=clinic_doctors,
@@ -1153,6 +1154,7 @@ class RosterService:
             prior_sessions=prior_sessions, prior_pgy=prior_pgy,
             apply_pref={str(c) for c in (month.get("pgy_apply_pref") or [])},
             pgy_photo_offsets=dict(month.get("pgy_photo_offsets") or {}),
+            pgy_solo_tasks=parse_pgy_solo_tasks(month.get("pgy_solo_tasks")),
             doctor_prefs=effective_prefs(ym, month, st.load_month(prev_ym(ym)),
                                          [b.id for b in covering]))
         if held is not None:
@@ -2833,6 +2835,47 @@ class RosterService:
             old = month.get("pgy_photo_offsets")
             month["pgy_photo_offsets"] = current
             self._audit(month, "pgy", f"{ym} photo_offsets", old, current, "manual")
+        with self.storage.write_barrier():
+            self.update_month(ym, mutate)
+
+    def set_pgy_solo_tasks(self, ym: str, tasks, *, baseline) -> None:
+        """[2026-12-03 使用者] 一位 PGY 月的時段工作表。tasks=None → 停用。
+
+        baseline 是對話框打開時讀到的設定(同樣經 `parse_pgy_solo_tasks`);
+        其他電腦在這期間改過就拒絕,不默默蓋掉。"""
+        from .pgy_solo import SOLO_TASK_KEYS, parse_pgy_solo_tasks
+        new = None if tasks is None else parse_pgy_solo_tasks(dict(tasks))
+        if tasks is not None and new != dict(tasks):
+            raise ValueError("時段工作表格式不正確（週一到週五、上午／下午，"
+                             "照光或治療室；週三下午沒有治療室）")
+
+        def mutate(month):
+            if month.get("finalized"):
+                raise FinalizedMonthError(f"{ym} 已定案（唯讀）")
+            old = month.get("pgy_solo_tasks")
+            current = parse_pgy_solo_tasks(old)
+            conflict = ValueError("PGY 時段工作表已由其他電腦變更，請重新開啟後再設定")
+            if new is None:                  # 停用:別台剛改過就不要整份拿掉
+                if current != baseline:
+                    raise conflict
+                month.pop("pgy_solo_tasks", None)
+                result = None
+            else:
+                # ★只合併這次改動的格子★(delta):同一格別台也改了而且不一樣 → 拒絕。
+                base = baseline or {}
+                result = dict(current or {})
+                for key in SOLO_TASK_KEYS:
+                    want, was = new.get(key), base.get(key)
+                    if want == was:
+                        continue
+                    if result.get(key) not in (was, want):
+                        raise conflict
+                    if want is None:
+                        result.pop(key, None)
+                    else:
+                        result[key] = want
+                month["pgy_solo_tasks"] = result
+            self._audit(month, "pgy", f"{ym} solo_tasks", old, result, "manual")
         with self.storage.write_barrier():
             self.update_month(ym, mutate)
 

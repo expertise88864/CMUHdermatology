@@ -75,6 +75,7 @@
 from __future__ import annotations
 
 import zlib
+from collections import Counter
 from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -119,6 +120,30 @@ APPLY_PREF_WEEKDAYS = (1, 4)          # 週二、週五（早午時段皆適用�
 # 3 位以上月本來就輪得開 —— 判準是【該月 PGY 名單】,不是當日可用人數
 # (請假造成的臨時 2 人不算)。
 TWO_PGY_PHOTO_ONLY = ((1, "上午"), (3, "下午"), (4, "上午"))  # 二早/四下/五早
+
+
+# [2026-12-03 使用者] 該月只有【一位】PGY 時,可以設定「星期一～五 × 上午/下午」
+#   的時段工作表(月檔 `pgy_solo_tasks`,鍵 "週幾-時段",值 照光/治療室):
+#   * 有勾的時段 → 這位 PGY 就做那一項(照光或治療室;PGY 不去切片室)。
+#   * 沒勾的時段 → 先排跟診(每週跟診上限照舊);沒有診可跟就依序照光、治療室,
+#     都不需要才放假。照光/治療室在沒勾的時段可以空著,不再每格示警。
+#   * 請假一定不排(請假的人本來就不在候選內)。
+#   ★只在名單恰 1 位且設定過(含全部不勾)時啟用★;其他月份行為不變。
+def pgy_solo_code(inp) -> "str | None":
+    """設定了時段工作表、且該月 PGY 恰一位 → 那位的代號;否則 None。"""
+    roster = {str(p) for p in (inp.pgy_roster or [])}
+    if getattr(inp, "pgy_solo_tasks", None) is None or len(roster) != 1:
+        return None
+    return next(iter(roster))
+
+
+def pgy_solo_task(inp, d: date, session: str) -> "str | None":
+    """這個時段勾的工作(照光/治療室);沒勾、或週三下午勾治療室(休診)→ None。"""
+    task = (getattr(inp, "pgy_solo_tasks", None) or {}).get(
+        f"{d.weekday()}-{session}")
+    if task == TREATMENT and d.weekday() == WED and session == "下午":
+        return None
+    return task if task in (PHOTO, TREATMENT) else None
 
 # ── [RS-33 2026-09-02 使用者] Clerk 整梯跟診時段的目標區間 ──────────────────
 # 使用者原話:「兩週 Course 內總計週一至週五早上下午共 10 個時段、2 週共 20 個,
@@ -253,6 +278,12 @@ class SessionCtx:
     clerk_high: int = CLERK_SEAT_TARGET_MAX
     # [2026-11-10] 這一格被固定的位置(見 `solve_session` 與 `held.py`)。
     preset: dict = field(default_factory=dict)
+    # [2026-12-03] 一位 PGY 月的時段工作表:solo_mode=啟用;solo_task=這一格勾的
+    #   工作(None=沒勾 → 先跟診);solo_follow_left={代號: 本週還能跟幾次}。
+    solo_mode: bool = False
+    solo_task: "str | None" = None
+    solo_follow_left: dict = field(default_factory=dict)
+    no_pgy_month: bool = False        # 該月沒有 PGY:照光/治療室留空,不逐格示警
 
 
     @property
@@ -284,8 +315,11 @@ class PhotoStep(FillStep):
     def run(self, ctx, slots, log):
         if ctx.preset.get(PHOTO):               # 固定人員已在照光
             return
+        if ctx.no_pgy_month or (ctx.solo_mode and ctx.solo_task != PHOTO):
+            return                              # 沒有 PGY / 這一格沒勾照光
         if not ctx.pgy:
-            log.append(f"⚠ {ctx.session} 照光無 PGY 可排（全請假？）")
+            if not ctx.solo_mode:
+                log.append(f"⚠ {ctx.session} 照光無 PGY 可排（全請假？）")
             return
         fc = ctx.fc
         if ctx.wed_pm:                          # 週三下午：先比 photo_wed_pm 再比總次數
@@ -327,8 +361,11 @@ class TreatmentStep(FillStep):
             return
         if ctx.preset.get(TREATMENT):           # 固定人員已在治療室
             return
+        if ctx.no_pgy_month or (ctx.solo_mode and ctx.solo_task != TREATMENT):
+            return                              # 沒有 PGY / 這一格沒勾治療室
         if not ctx.pgy:
-            log.append(f"⚠ {ctx.session} 治療室無 PGY 可排（全請假？）")
+            if not ctx.solo_mode:
+                log.append(f"⚠ {ctx.session} 治療室無 PGY 可排（全請假？）")
             return
         fc = ctx.fc
         pick = _pick(ctx, ctx.pgy, fc.tx_total, "tx")
@@ -613,8 +650,18 @@ class ClerkSeedStep(FillStep):
                       eligible=_clerk_seat_eligible(ctx, ctx.clerk))
 
 
+def _solo_seatable(ctx) -> list:
+    """一位 PGY 月:本週跟診還沒到上限的 PGY(其他月份不限)。"""
+    if not ctx.solo_mode:
+        return ctx.pgy
+    return [p for p in ctx.pgy if ctx.solo_follow_left.get(p, 0) > 0]
+
+
 class PgyMixStep(FillStep):
     def run(self, ctx, slots, log):
+        if ctx.solo_mode:
+            self._solo(ctx)
+            return
         rooms = _room_order(ctx, pref_first=True)
         # (a) 優先補「已坐 1 位 Clerk」的診間第 2 位 → 形成 1C+1P 混搭
         #     （Clerk 少於診間數時，先配對再說，不先去佔空房）
@@ -631,6 +678,50 @@ class PgyMixStep(FillStep):
                     return
                 if len(ctx.room_slots[r]) == slot:
                     _seat(ctx, ctx.pgy, r, _pgy_ck, prefer=ctx.room_pref(r))
+
+    @staticmethod
+    def _solo(ctx):
+        """[2026-12-03] 一位 PGY 月沒勾的時段:跟診優先(先配 1C+1P,再空房),
+        每週跟診上限照舊。順序與一般月份相同,只多了上限的過濾。"""
+        rooms = _room_order(ctx, pref_first=True)
+        for want in [1] + list(range(ctx.capacity)):
+            for r in rooms:
+                pool = _solo_seatable(ctx)
+                if not pool:
+                    return
+                n = len(ctx.room_slots[r])
+                if n == want < ctx.capacity:
+                    pick = _seat(ctx, ctx.pgy, r, _pgy_ck, prefer=ctx.room_pref(r),
+                                 eligible=pool)
+                    if pick is not None:
+                        ctx.solo_follow_left[pick] = ctx.solo_follow_left.get(pick, 0) - 1
+
+
+class SoloFallbackStep(FillStep):
+    """[2026-12-03] 一位 PGY 月:沒有診可跟(或本週跟診已滿)→ 照光,其次治療室。"""
+
+    def run(self, ctx, slots, log):
+        if not ctx.solo_mode or ctx.solo_task is not None:
+            return
+        for p in list(ctx.pgy):
+            if not slots.get(PHOTO) and not ctx.preset.get(PHOTO):
+                slots[PHOTO] = [p]
+                ctx.fc.photo_total[p] = ctx.fc.photo_total.get(p, 0) + 1
+                if ctx.wed_pm:
+                    ctx.fc.photo_wed_pm[p] = ctx.fc.photo_wed_pm.get(p, 0) + 1
+                ctx.fc.last_photo[p] = ctx.d
+                what = PHOTO
+            elif (not ctx.wed_pm and not slots.get(TREATMENT)
+                  and not ctx.preset.get(TREATMENT)):
+                slots[TREATMENT] = [p]
+                ctx.fc.tx_total[p] = ctx.fc.tx_total.get(p, 0) + 1
+                ctx.fc.last_tx[p] = ctx.d
+                what = TREATMENT
+            else:
+                continue
+            ctx.pgy.remove(p)
+            ctx.fc.worked_day[_pgy_ck(ctx, p)] = ctx.d
+            log.append(f"{ctx.session} {what} ← PGY {p}（沒有診可跟）")
 
 
 class ClerkOverflowStep(FillStep):
@@ -663,7 +754,8 @@ class RestStep(FillStep):
 
 
 PIPELINE = [PhotoStep(), TreatmentStep(), BiopsyStep(), ClerkSeedStep(),
-            ClerkOverflowStep(), TwoPgySeatStep(), PgyMixStep(), RestStep()]
+            ClerkOverflowStep(), TwoPgySeatStep(), PgyMixStep(), SoloFallbackStep(),
+            RestStep()]
 
 
 def solve_session(d: date, session: str, rooms: list, pgy_avail: list,
@@ -673,7 +765,9 @@ def solve_session(d: date, session: str, rooms: list, pgy_avail: list,
                   biopsy_quota_left=None,
                   biopsy_force=frozenset(), seat_reserved=None,
                   seat_cap=None, clerk_high=CLERK_SEAT_TARGET_MAX,
-                  preset=None, preset_ck=None) -> tuple:
+                  preset=None, preset_ck=None, solo_mode: bool = False,
+                  solo_task=None, solo_follow_left=None,
+                  no_pgy_month: bool = False) -> tuple:
     """單一時段填充 → (slots, log)。slots: {房/治療室/切片室/放假: [代號,...]}。
 
     `preset` = 這一格被固定的位置(人員固定,見 `held.py`):照光/治療室/切片室
@@ -719,7 +813,9 @@ def solve_session(d: date, session: str, rooms: list, pgy_avail: list,
         seat_reserved=(dict(seat_reserved)
                        if seat_reserved is not None else None),
         seat_cap=dict(seat_cap) if seat_cap is not None else None,
-        clerk_high=clerk_high)
+        clerk_high=clerk_high, solo_mode=solo_mode, solo_task=solo_task,
+        solo_follow_left=dict(solo_follow_left or {}),
+        no_pgy_month=no_pgy_month)
     slots: dict = {}
     log: list = list(_log_pre)             # 名單問題要進使用者看得到的警告
     for step in (pipeline or PIPELINE):
@@ -799,6 +895,9 @@ class DaySolveInput:
     #   同一格其他人照常排;語意與所有判斷見 `held.py`。空 = 沒有人被固定(原行為)。
     held: dict = field(default_factory=dict)
     held_people: dict = field(default_factory=dict)
+    # [2026-12-03 使用者] 一位 PGY 月的時段工作表 {"週幾-時段": 照光|治療室};
+    #   None = 沒設定(原行為)。見 `pgy_solo_code`。
+    pgy_solo_tasks: "dict | None" = None
 
 
 def day_input_fingerprint(inp: "DaySolveInput") -> str:
@@ -1669,6 +1768,24 @@ def _solve_month_once(inp: DaySolveInput, seat_cap=None, *, biopsy_caps=None,
     # [RS-15] 判準=該月 PGY 名單恰 2 位(去重;不看當日可用人數 —— 請假造成
     # 的臨時 2 人不算,名單就是 2 人的月份整月一致啟用,行為可預期)。
     two_pgy = len({str(p) for p in inp.pgy_roster}) == 2
+    # [2026-12-03] 一位 PGY 月的時段工作表;沒有 PGY 的月份只提示一次。
+    _solo = pgy_solo_code(inp)
+    _no_pgy = not inp.pgy_roster
+    if _no_pgy and any(not is_weekend(_d) for _d in inp.grid):
+        warnings.append("本月沒有 PGY：照光、治療室留空")
+    # 每週已排的 PGY 跟診(鎖定/固定先入帳,自動排的逐格加上)→ 每週上限照舊。
+    _solo_week: Counter = Counter()
+    if _solo:
+        for _d4 in sorted(inp.grid):
+            if is_weekend(_d4):
+                continue
+            for _s4 in STUDENT_SESSIONS:
+                _c4 = (inp.locked.get(_d4.isoformat()) or {}).get(_s4)
+                if _c4 is None:
+                    _c4 = held_cell(inp, _d4.isoformat(), _s4)
+                _solo_week[_d4.isocalendar()[:2]] += sum(
+                    _solo in (ps or []) for r, ps in (_c4 or {}).items()
+                    if is_follow_slot(r))
 
     # ★[RS-31 外審 R1 P2] 本月鎖定時段的三時段跟診要【先】入帳★:主迴圈是
     # 時序的,鎖定時段走到那天才回放 —— 週四/週五鎖了 P1 跟診、週二自動排班
@@ -1907,7 +2024,17 @@ def _solve_month_once(inp: DaySolveInput, seat_cap=None, *, biopsy_caps=None,
                 biopsy_quota_left=_quota, biopsy_force=_force,
                 seat_reserved=_seat_res, seat_cap=_seat_cap_now,
                 clerk_high=inp.training.clerk_high, preset=_held,
-                preset_ck=_held_ck(_held, batch_key, pgy_set, clerk_set))
+                preset_ck=_held_ck(_held, batch_key, pgy_set, clerk_set),
+                solo_mode=bool(_solo),
+                solo_task=pgy_solo_task(inp, d, session) if _solo else None,
+                solo_follow_left=({_solo: inp.training.pgy_high
+                                   - _solo_week[d.isocalendar()[:2]]}
+                                  if _solo else None),
+                no_pgy_month=_no_pgy)
+            if _solo:
+                _solo_week[d.isocalendar()[:2]] += sum(
+                    _solo in ps for r, ps in slots.items()
+                    if is_follow_slot(r) and _solo not in (_held.get(r) or []))
             day_slots.setdefault(iso, {})[session] = slots
             log.append(f"{d.month}/{d.day}({'一二三四五六日'[d.weekday()]}) "
                        + "；".join(slog))
