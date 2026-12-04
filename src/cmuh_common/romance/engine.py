@@ -16,6 +16,7 @@ from . import script
 GENDERS = ("f", "m")
 NAME_MAX = 8
 LOG_MAX = 120
+QUIZ_LOG_PREFIX = "【小問答】"
 
 
 @dataclass
@@ -232,7 +233,7 @@ class Story:
         if ok:
             self.apply({"skill": 1, "trust": 1})
         self.quiz_result = {"correct": ok, "explain": q["explain"], "answer_text": q["options"][q["answer"]]}
-        self._remember(f"【小問答】{q['q']} → {'答對' if ok else '答錯'}（{q['options'][q['answer']]}）")
+        self._remember(f"{QUIZ_LOG_PREFIX}{q['q']} → {'答對' if ok else '答錯'}（{q['options'][q['answer']]}）")
         return ok
 
     # ── 存讀檔 ──
@@ -267,6 +268,9 @@ class Story:
             if isinstance(qr, dict) and {"correct", "explain", "answer_text"} <= set(qr):
                 s.quiz_result = {"correct": bool(qr["correct"]), "explain": str(qr["explain"]),
                                  "answer_text": str(qr["answer_text"])}
+            if not script.QUIZZES_APPROVED:           # 問答還沒核可:舊存檔裡的題目與解說也不顯示
+                s.quiz_result = None
+                s.log = [x for x in s.log if not x.startswith(QUIZ_LOG_PREFIX)]
             end = d.get("ending")
             s.ending = end if end in script.ENDING_BY_ID else None
             s.view()                               # 確認走得下去(劇本改版後的舊存檔)

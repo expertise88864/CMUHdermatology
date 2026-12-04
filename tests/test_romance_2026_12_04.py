@@ -291,3 +291,21 @@ def test_escape_in_a_dialog_hides_game_and_dialogs(tk_root, tmp_path):
         assert w.win.state() == "withdrawn" and not d.winfo_exists()
     finally:
         w.close()
+
+
+def test_old_save_with_quiz_result_hides_quiz_when_not_approved(monkeypatch):
+    """外審:在問答開放的版本存檔(剛答完),回到還沒核可的版本接續,不能再看到題目與解說。"""
+    monkeypatch.setattr(script, "QUIZZES_APPROVED", True)
+    s = engine.Story()
+    s.ch, s.pos = 1, 0
+    while s.view().kind != "quiz":
+        v = s.view()
+        s.choose(v.options[0][0]) if v.kind == "choice" else s.advance()
+    s.answer(1)
+    d = json.loads(json.dumps(s.to_dict(), ensure_ascii=False))
+    assert d["quiz_result"] and any(x.startswith(engine.QUIZ_LOG_PREFIX) for x in d["log"])
+    monkeypatch.setattr(script, "QUIZZES_APPROVED", False)
+    again = engine.Story.from_dict(d)
+    assert again.quiz_result is None and again.view().kind != "quiz_result"
+    assert not any(x.startswith(engine.QUIZ_LOG_PREFIX) for x in again.log)
+    assert again.view().kind in ("say", "choice", "title")
