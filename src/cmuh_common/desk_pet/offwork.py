@@ -117,6 +117,29 @@ def clinic_progress(statuses: Iterable) -> List[RoomProgress]:
     return out
 
 
+def unknown_rooms(statuses: Iterable) -> set:
+    """這一輪「資料不可靠、不知道看完沒」的診間:{(診間, 節次)},節次 0 = 不知道哪一節。
+
+    [外審 第 2 批第 5 輪] clinic_progress 只採用可信資料,但「不可信」不等於「沒在看」:
+    - 主程式還沒查到(fetched=False,例如剛開程式);
+    - 查詢錯誤;
+    - 只拿到上次的快取,而快取顯示還在看診(沒關診、不是未開診)。
+    這些診間在下班煙火與待診合計上一律當「不知道」——寧可晚放,也不要在還在看診時放。"""
+    out = set()
+    for s in statuses or ():
+        try:
+            room = str(getattr(s, "room", ""))
+            slot = slot_of(getattr(s, "slot", ""))
+            if not getattr(s, "fetched", False) or getattr(s, "error", False):
+                out.add((room, slot))
+            elif getattr(s, "stale", False) and not getattr(s, "closed", False) \
+                    and not getattr(s, "stopped", False) and str(getattr(s, "doctor", "") or "").strip():
+                out.add((room, slot))
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
 def carry_over(fresh: List[RoomProgress], memory: dict, now: datetime,
                unresolved: Optional[set] = None) -> List[RoomProgress]:
     """把這一輪的進度跟上一輪合併。[外審 第 2 批 P2]

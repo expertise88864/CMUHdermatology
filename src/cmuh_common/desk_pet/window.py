@@ -1359,7 +1359,7 @@ class DeskPetController:
             if v is not None:
                 ok, _ = model.feed_status(self.state, now)
                 v.say("肚子餓了～右鍵餵我" if ok else f"{self.state.owner}好！右鍵看看我", 2.6)
-        self._daily_fun(now, progress, fresh, first,
+        self._daily_fun(now, progress, fresh, first, unknown=offwork_mod.unknown_rooms(statuses),
                         clinic_today=bool(seen) and self.state.meals.get("date") == today)
 
     # ── 今日運勢 / 下班倒數與門診進度 ──
@@ -1376,8 +1376,9 @@ class DeskPetController:
         return self._clinic
 
     def _daily_fun(self, now: datetime, progress: list, fresh: list, first: bool, *,
-                   clinic_today: bool) -> None:
-        """progress = 合併沿用後的進度(判斷還在不在看);fresh = 這一輪真的查到的(放煙火的證據)。"""
+                   clinic_today: bool, unknown: Optional[set] = None) -> None:
+        """progress = 合併沿用後的進度(判斷還在不在看);fresh = 這一輪真的查到的(放煙火的證據);
+        unknown = 這一輪資料不可靠的診間(還沒查到/錯誤/快取顯示還在看),跟「沒確認」一樣擋煙火與合計。"""
         today = now.date().isoformat()
         slot = clock_slot(now)
         key = f"{today}|{slot}"
@@ -1392,7 +1393,8 @@ class DeskPetController:
         talker = self._talker()
         running = offwork_mod.running_slots(progress)
         # 還有「沒確認」的診間:合計人數當不知道(不能只加總查得到的,外審第 2 批第 3 輪)
-        unresolved_slots = {k[1] for k in clinic["unresolved"]}
+        blocking = set(clinic["unresolved"]) | set(unknown or ())
+        unresolved_slots = {k[1] for k in blocking}
         waiting = None if unresolved_slots else offwork_mod.waiting_total(progress)
         # 上一輪還在看的節次結束了:
         # - 診間全部關診 →「看完了」並跳一下;
@@ -1405,7 +1407,7 @@ class DeskPetController:
                 continue
             clinic["ended"].add(s)
             if clinic["pending"]:
-                if s in finished and not clinic["unresolved"]:
+                if s in finished and not blocking:
                     clinic["pending"] = False
                     self._celebrate_now(today)
             elif talker is not None and s in finished:
@@ -1415,7 +1417,7 @@ class DeskPetController:
                 talker.say(talk.session_end_line(SLOT_LABEL[s], self.state.owner), 3.0)
         clinic["running"] = running
         self._progress = progress
-        if clinic["pending"] and fresh and not running and not clinic["unresolved"]:
+        if clinic["pending"] and fresh and not running and not blocking:
             # 等關診的期間沒收到乾淨的「全部關診」,但這一輪有查到新鮮資料、確定已經沒有在看的診間
             # (這一輪沒有新鮮資料、或還有一直查不到的診間,就不算,避免查詢失敗就放煙火)
             clinic["pending"] = False
@@ -1423,7 +1425,8 @@ class DeskPetController:
         # 待診降到 10/5/1/0 位各說一次(每一節分開算;剛開程式時只記下不說)
         for s in running:
             said = clinic["wait_said"].setdefault(s, set())
-            w = None if s in unresolved_slots else offwork_mod.waiting_total([p for p in progress if p.slot == s])
+            w = (None if s in unresolved_slots or 0 in unresolved_slots
+                 else offwork_mod.waiting_total([p for p in progress if p.slot == s]))
             n = offwork_mod.wait_due(w, said)
             if n is not None and not first and talker is not None:
                 talker.say(offwork_mod.wait_line(n), 3.0)
@@ -1438,7 +1441,7 @@ class DeskPetController:
                 if talker is not None:
                     extra = f"（還有 {waiting} 位）" if running and waiting else ""
                     talker.say(offwork_mod.line(m) + extra, 3.0)
-            elif running or not fresh or clinic["unresolved"]:
+            elif running or not fresh or blocking:
                 # 時間到了但還在看診 —— 或這一輪根本沒查到新鮮資料、不知道看完沒 ——
                 # 先不放煙火(一天只有一次),等真的關診或下一輪有新鮮資料再說
                 if not clinic["pending"]:

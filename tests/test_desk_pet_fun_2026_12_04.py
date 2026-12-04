@@ -567,3 +567,52 @@ def test_reenable_after_session_closed_while_off_still_celebrates(tk_root, tmp_p
         assert ctl.state.offwork_done == D.isoformat()
     finally:
         ctl.shutdown()
+
+
+# ── 外審第 2 批第 5 輪 ────────────────────────────────────────────────
+
+def test_unknown_rooms():
+    rs = [_rs("下午", stale=True, waiting=3),                    # 快取顯示還在看 → 不知道
+          _rs("下午", room="102", stale=True, closed=True),      # 快取顯示已關診 → 不擋
+          _rs("下午", room="103", error=True),                   # 查詢錯誤 → 不知道
+          RoomStatus(room="104", light=""),                       # 主程式還沒查到 → 不知道
+          _rs("下午", room="105", stale=True, doctor=""),        # 快取沒醫師(沒診)→ 不擋
+          _rs("下午", room="106", waiting=1)]                    # 新鮮資料 → 不擋
+    assert offwork.unknown_rooms(rs) == {("101", 2), ("103", 2), ("104", 0)}
+
+
+def test_reenable_with_stale_running_room_does_not_celebrate(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=2)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(16, 59))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        ctl.set_enabled(False)                                   # 短暫關掉寵物
+        rooms[:] = [_rs("下午", stale=True, waiting=2), _rs("早上", room="103", closed=True)]
+        clock.t = _at(17, 0, 5)
+        ctl.set_enabled(True)                                    # 17:00 打開:101 只有快取、103 關診
+        v = next(iter(ctl.views.values()))
+        assert ctl.state.offwork_done == "" and v.state != "dance"
+        clock.t = _at(17, 1)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == ""
+        rooms[:] = [_rs("下午", waiting=0, closed=True), _rs("早上", room="103", closed=True)]
+        clock.t = _at(17, 2)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()           # 101 真的關診才放
+    finally:
+        ctl.shutdown()
+
+
+def test_unfetched_room_blocks_celebration_on_startup(tk_root, tmp_path):
+    rooms = [RoomStatus(room="101", light=""), _rs("下午", room="102", closed=True)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(17, 0, 5))
+    ctl.set_enabled(True)                                        # 剛開程式,101 還沒查到
+    try:
+        assert ctl.state.offwork_done == ""
+        rooms[0] = _rs("下午", closed=True)
+        clock.t = _at(17, 1)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()
+    finally:
+        ctl.shutdown()
