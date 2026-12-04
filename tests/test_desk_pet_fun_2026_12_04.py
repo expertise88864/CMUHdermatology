@@ -641,3 +641,26 @@ def test_reenable_with_stale_blank_doctor_room_does_not_celebrate(tk_root, tmp_p
         assert ctl.state.offwork_done == D.isoformat()
     finally:
         ctl.shutdown()
+
+
+# ── 外審第 2 批第 7 輪 ────────────────────────────────────────────────
+
+def test_closure_with_cleared_call_number_is_accepted(tk_root, tmp_path):
+    p = offwork.clinic_progress([_rs("下午", doctor="", light="--", closed=True)])
+    assert [(x.room, x.closed) for x in p] == [("101", True)] and offwork.finished_slots(p) == {2}
+    done_am = _rs("早上", room="103", closed=True)               # 今天有門診的證據(有醫師)
+    rooms = [_rs("下午", doctor="", light="5", waiting=2), done_am]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(16, 50))
+    ctl.status_provider = lambda: list(rooms)
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        clock.t = _at(17, 0, 5)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == ""                      # 101 還在看:等
+        rooms[:] = [_rs("下午", doctor="", light="--", closed=True), done_am]   # 關診時看診號清成「--」
+        clock.t = _at(17, 1)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()
+    finally:
+        ctl.shutdown()

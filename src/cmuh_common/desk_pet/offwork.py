@@ -113,7 +113,9 @@ def clinic_progress(statuses: Iterable) -> List[RoomProgress]:
         try:
             if not getattr(s, "fetched", False) or getattr(s, "error", False) or getattr(s, "stale", False):
                 continue
-            if not _has_activity(s):
+            # 明確的「已關診」本身就是證據:關診時看診號常清成「--」、醫師欄也可能空白,
+            # 不能因為沒有看診跡象就丟掉,否則永遠等不到這一節的關診(外審 第 2 批第 7 輪)
+            if not _has_activity(s) and not getattr(s, "closed", False):
                 continue
             slot = slot_of(getattr(s, "slot", ""))
             if not slot:
