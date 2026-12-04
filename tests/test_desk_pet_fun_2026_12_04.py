@@ -543,3 +543,27 @@ def test_unresolved_room_makes_waiting_unknown(tk_root, tmp_path):
         assert any("最後一位" in b[0] for b in v.bubbles)
     finally:
         ctl.shutdown()
+
+
+# ── 外審第 2 批第 4 輪 ────────────────────────────────────────────────
+
+def test_reenable_after_session_closed_while_off_still_celebrates(tk_root, tmp_path):
+    rooms = [_rs("早上", waiting=8)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(10, 0))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        ctl.set_enabled(False)                                   # 早診進行中關掉寵物
+        rooms[:] = [_rs("下午", waiting=5)]                       # 關著的期間早診看完、改輪詢午診
+        clock.t = _at(13, 30)
+        ctl.set_enabled(True)
+        for minute in (45, 59):
+            clock.t = _at(13, minute)
+            ctl._poll_status()
+        assert ctl._clinic["unresolved"] == set()                 # 舊的早診不會卡成「沒確認」
+        rooms[:] = [_rs("下午", waiting=0, closed=True)]
+        clock.t = _at(17, 0, 5)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()
+    finally:
+        ctl.shutdown()

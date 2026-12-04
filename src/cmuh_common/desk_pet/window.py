@@ -1045,6 +1045,10 @@ class DeskPetController:
             return
         self._wa = work_area()
         self._errors = 0
+        # [外審 第 2 批第 4 輪] 重新打開寵物模式:前一段的門診進度記憶作廢、從頭觀察(跟主程式重開一樣)。
+        # 關著的期間主程式可能已經看到某一節關診、改輪詢下一節;留著舊的「看診中」會永遠等不到
+        # 那一節的回報,變成「沒確認」而擋掉當天的下班煙火。
+        self._clinic = {}
         self._sync_views()
         self._poll_status(first=True)
         self._update_pore()
