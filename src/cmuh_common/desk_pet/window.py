@@ -1387,7 +1387,9 @@ class DeskPetController:
         clinic = self._clinic_day(today)
         talker = self._talker()
         running = offwork_mod.running_slots(progress)
-        waiting = offwork_mod.waiting_total(progress)
+        # 還有「沒確認」的診間:合計人數當不知道(不能只加總查得到的,外審第 2 批第 3 輪)
+        unresolved_slots = {k[1] for k in clinic["unresolved"]}
+        waiting = None if unresolved_slots else offwork_mod.waiting_total(progress)
         # 上一輪還在看的節次結束了:
         # - 診間全部關診 →「看完了」並跳一下;
         # - 資料不見了(沒有關診旗標)但時鐘已經過了那一節 → 照時鐘換節的說法「結束了」;
@@ -1417,7 +1419,7 @@ class DeskPetController:
         # 待診降到 10/5/1/0 位各說一次(每一節分開算;剛開程式時只記下不說)
         for s in running:
             said = clinic["wait_said"].setdefault(s, set())
-            w = offwork_mod.waiting_total([p for p in progress if p.slot == s])
+            w = None if s in unresolved_slots else offwork_mod.waiting_total([p for p in progress if p.slot == s])
             n = offwork_mod.wait_due(w, said)
             if n is not None and not first and talker is not None:
                 talker.say(offwork_mod.wait_line(n), 3.0)

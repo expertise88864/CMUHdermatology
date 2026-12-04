@@ -407,7 +407,7 @@ def test_carry_over_keeps_running_rooms_for_ten_minutes():
     mem.clear()
     offwork.carry_over(run, mem, _at(17, 0))
     later = offwork.clinic_progress([_rs("晚上", waiting=9)])
-    assert [p.slot for p in offwork.carry_over(later, mem, _at(17, 31))] == [3]      # 換到後面的節次
+    assert [p.slot for p in offwork.carry_over(later, mem, _at(17, 31))] == [3]      # 下午那筆已過沿用期
 
 
 def test_failed_poll_at_offwork_time_does_not_celebrate(tk_root, tmp_path):
@@ -463,8 +463,8 @@ def test_expired_room_stays_unresolved_until_it_reports():
     offwork.carry_over(offwork.clinic_progress([_rs("下午", waiting=1)]), mem, _at(18, 0), unresolved)
     offwork.carry_over([], mem, _at(18, 11), unresolved)
     assert unresolved == {("101", 2)}
-    offwork.carry_over(offwork.clinic_progress([_rs("晚上", waiting=4)]), mem, _at(18, 12), unresolved)
-    assert unresolved == set()                                            # 換到後面的節次也算有消息
+    offwork.carry_over(offwork.clinic_progress([_rs("晚上", stopped=True)]), mem, _at(18, 12), unresolved)
+    assert unresolved == {("101", 2)}                       # 同一間後面節次的資料不算(拖班時兩節同時輪詢)
 
 
 def test_unrelated_closure_after_carry_expiry_does_not_celebrate(tk_root, tmp_path):
@@ -484,5 +484,62 @@ def test_unrelated_closure_after_carry_expiry_does_not_celebrate(tk_root, tmp_pa
         clock.t = _at(17, 21)
         ctl._poll_status()
         assert ctl.state.offwork_done == D.isoformat()                    # 101 自己關診才放
+    finally:
+        ctl.shutdown()
+
+
+# ── 外審第 2 批第 3 輪 ────────────────────────────────────────────────
+
+def test_overrun_later_session_does_not_end_earlier_one():
+    mem: dict = {}
+    unresolved: set = set()
+    both = offwork.clinic_progress([_rs("下午", waiting=3), _rs("晚上", stopped=True)])
+    offwork.carry_over(both, mem, _at(17, 40), unresolved)
+    only_evening = offwork.clinic_progress([_rs("晚上", stopped=True)])     # 下午那筆這一輪查不到
+    merged = offwork.carry_over(only_evening, mem, _at(17, 45), unresolved)
+    assert offwork.running_slots(merged) == {2}                            # 下午照樣沿用
+    offwork.carry_over(only_evening, mem, _at(17, 56), unresolved)
+    assert unresolved == {("101", 2)}                                       # 晚上的資料解除不了
+
+
+def test_overrun_failed_poll_does_not_celebrate(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=3), _rs("晚上", stopped=True)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(16, 59))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        rooms[:] = [_rs("晚上", stopped=True)]                              # 拖班中,下午那筆一直查不到
+        for minute in (0, 6, 12, 20, 30):
+            clock.t = _at(17, minute, 5)
+            ctl._poll_status()
+            assert ctl.state.offwork_done == "", minute
+        rooms[:] = [_rs("下午", closed=True), _rs("晚上", stopped=True)]    # 下午真的關診
+        clock.t = _at(17, 31)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()
+    finally:
+        ctl.shutdown()
+
+
+def test_unresolved_room_makes_waiting_unknown(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=4), _rs("下午", room="102", waiting=6)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(15, 0))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        v = next(iter(ctl.views.values()))
+        rooms[:] = [_rs("下午", room="102", waiting=6)]                     # 101 查不到
+        for minute in (1, 6, 12):                                            # 12 分:101 變成沒確認
+            clock.t = _at(15, minute)
+            ctl._poll_status()
+        v.bubbles.clear()
+        rooms[:] = [_rs("下午", room="102", waiting=0)]
+        clock.t = _at(15, 13)
+        ctl._poll_status()
+        assert not any("最後一位" in b[0] or "還剩" in b[0] for b in v.bubbles)
+        rooms[:] = [_rs("下午", waiting=0), _rs("下午", room="102", waiting=0)]   # 101 回報了
+        clock.t = _at(15, 14)
+        ctl._poll_status()
+        assert any("最後一位" in b[0] for b in v.bubbles)
     finally:
         ctl.shutdown()
