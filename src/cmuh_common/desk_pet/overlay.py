@@ -146,6 +146,18 @@ class OverlayGuard:
                     logging.debug("[桌面寵物] 放回視窗失敗", exc_info=True)
 
     @contextlib.contextmanager
+    def admit(self):
+        """主執行緒要建立「會自己冒出來」的新視窗(例如籤卡)時用:
+
+            with GUARD.admit() as ok:
+                if ok: 建立視窗並 register(...)
+
+        持鎖期間熱鍵的 suspend() 進不來 → 建好、登記好之後 suspend 一定看得到它、會把它藏起來;
+        ok 為 False = 熱鍵正在進行,不要建立(等下一輪再說)。[外審 2026-12-04 第 2 批 P1]"""
+        with self._lock:
+            yield self._count == 0
+
+    @contextlib.contextmanager
     def hidden(self):
         """with GUARD.hidden() as ok: —— ok 為 False 時寵物還看得見,呼叫端要中止。"""
         ok = self.suspend()

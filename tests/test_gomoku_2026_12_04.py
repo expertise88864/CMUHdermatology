@@ -360,3 +360,22 @@ def test_leisure_tab_opens_gomoku_once(tk_root, tmp_path, monkeypatch):
     tops = [c for c in tk_root.winfo_children() if c not in before and isinstance(c, tk.Toplevel)]
     assert len(tops) == 1 and tops[0].title() == "五子棋"
     tops[0].destroy()
+
+
+def test_hinted_finished_game_can_still_be_undone(tk_root, tmp_path):
+    w, path = _window(tk_root, tmp_path, opponent="easy")
+    try:
+        w.hint()
+        g = w.game
+        for x, y, c in [(3, 7, BLACK), (4, 7, BLACK), (5, 7, BLACK), (6, 7, BLACK),
+                        (0, 0, WHITE), (2, 0, WHITE), (4, 0, WHITE), (6, 0, WHITE)]:
+            g.cells[g.idx(x, y)] = c
+            g.moves.append(g.idx(x, y))
+        w.play(g.idx(7, 7))
+        assert g.winner == BLACK and w.settled and not w.recorded
+        w.undo()                                       # 沒記入戰績:可以悔棋
+        assert g.winner == EMPTY and not g.over and not w.settled
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        assert saved.get("vs", {}).get("easy|free") is None   # 戰績沒有變
+    finally:
+        w.close()

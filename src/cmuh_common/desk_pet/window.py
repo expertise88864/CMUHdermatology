@@ -1327,8 +1327,9 @@ class DeskPetController:
         self._show_events(events)
         cur = clock_slot(now)
         seen = set(self.state.meals.get("seen", []))
-        progress = offwork_mod.clinic_progress(statuses)
+        fresh = offwork_mod.clinic_progress(statuses)
         clinic = self._clinic_day(today)
+        progress = offwork_mod.carry_over(fresh, clinic["rooms"], now)   # 查不到的看診中診間先沿用
         talker = self._talker()
         if talker is not None and not first:
             if cur in seen and cur not in before:
@@ -1353,7 +1354,7 @@ class DeskPetController:
             if v is not None:
                 ok, _ = model.feed_status(self.state, now)
                 v.say("肚子餓了～右鍵餵我" if ok else f"{self.state.owner}好！右鍵看看我", 2.6)
-        self._daily_fun(now, progress, first,
+        self._daily_fun(now, progress, fresh, first,
                         clinic_today=bool(seen) and self.state.meals.get("date") == today)
 
     # ── 今日運勢 / 下班倒數與門診進度 ──
@@ -1365,10 +1366,13 @@ class DeskPetController:
         """當天的門診進度記憶(換日就重來):上一輪在看的節次、各節說過的待診門檻、已說過看完的節次、
         下班時間到了但還在看(等關診再放煙火)。"""
         if self._clinic.get("day") != today:
-            self._clinic = {"day": today, "running": set(), "wait_said": {}, "ended": set(), "pending": False}
+            self._clinic = {"day": today, "running": set(), "wait_said": {}, "ended": set(), "pending": False,
+                            "rooms": {}}
         return self._clinic
 
-    def _daily_fun(self, now: datetime, progress: list, first: bool, *, clinic_today: bool) -> None:
+    def _daily_fun(self, now: datetime, progress: list, fresh: list, first: bool, *,
+                   clinic_today: bool) -> None:
+        """progress = 合併沿用後的進度(判斷還在不在看);fresh = 這一輪真的查到的(放煙火的證據)。"""
         today = now.date().isoformat()
         slot = clock_slot(now)
         key = f"{today}|{slot}"
@@ -1376,9 +1380,9 @@ class DeskPetController:
         # 免得 17:30 換節時沒有夜診的人也跳一張籤、跟下班煙火擠在一起
         night_ok = slot != 3 or 3 in set(self.state.meals.get("seen", []))
         if self.state.fortune_seen != key and night_ok and not self.state.hidden and self.views:
-            self.state.fortune_seen = key
-            self.mark()
-            self.show_fortune(auto_slot=slot)
+            if self.show_fortune(auto_slot=slot):      # 熱鍵進行中沒跳 → 下一輪再跳
+                self.state.fortune_seen = key
+                self.mark()
         clinic = self._clinic_day(today)
         talker = self._talker()
         running = offwork_mod.running_slots(progress)
@@ -1387,15 +1391,16 @@ class DeskPetController:
         # - 診間全部關診 →「看完了」並跳一下;
         # - 資料不見了(沒有關診旗標)但時鐘已經過了那一節 → 照時鐘換節的說法「結束了」;
         # - 資料不見了、時鐘還在那一節 → 先不說,等換節時由時鐘說。
-        # 下班時間已到在等關診 → 這時才放煙火。
+        # 下班時間已到在等關診 → 只有這一輪真的查到「全部關診」才放煙火(沒有證據就繼續等)。
         finished = offwork_mod.finished_slots(progress)
         for s in sorted(clinic["running"] - running):
             if s in clinic["ended"] or (s not in finished and s == slot):
                 continue
             clinic["ended"].add(s)
             if clinic["pending"]:
-                clinic["pending"] = False
-                self._celebrate_now(today)
+                if s in finished:
+                    clinic["pending"] = False
+                    self._celebrate_now(today)
             elif talker is not None and s in finished:
                 talker.say(offwork_mod.session_done_line(s, self.state.owner), 3.0)
                 self._cheer(small=True)
@@ -1403,9 +1408,9 @@ class DeskPetController:
                 talker.say(talk.session_end_line(SLOT_LABEL[s], self.state.owner), 3.0)
         clinic["running"] = running
         self._progress = progress
-        if clinic["pending"] and progress and not running:
-            # 等關診的期間沒收到乾淨的「全部關診」(例如那一筆變成快取),但確定已經沒有在看的診間
-            # (資料整個是空的就不算,避免連線瞬斷就放煙火)
+        if clinic["pending"] and fresh and not running:
+            # 等關診的期間沒收到乾淨的「全部關診」,但這一輪有查到新鮮資料、確定已經沒有在看的診間
+            # (這一輪沒有新鮮資料就不算,避免查詢失敗就放煙火)
             clinic["pending"] = False
             self._celebrate_now(today)
         # 待診降到 10/5/1/0 位各說一次(每一節分開算;剛開程式時只記下不說)
@@ -1426,11 +1431,13 @@ class DeskPetController:
                 if talker is not None:
                     extra = f"（還有 {waiting} 位）" if running and waiting else ""
                     talker.say(offwork_mod.line(m) + extra, 3.0)
-            elif running:                  # 時間到了但還在看診:等關診再放煙火
+            elif running or not fresh:
+                # 時間到了但還在看診 —— 或這一輪根本沒查到新鮮資料、不知道看完沒 ——
+                # 先不放煙火(一天只有一次),等真的關診或下一輪有新鮮資料再說
                 if not clinic["pending"]:
                     clinic["pending"] = True
                     if talker is not None:
-                        rest = f"還有 {waiting} 位，" if waiting else ""
+                        rest = f"還有 {waiting} 位，" if running and waiting else ""
                         talker.say(f"下班時間到了，{rest}再撐一下！", 3.5)
             else:
                 self._celebrate_now(today)
@@ -1440,11 +1447,12 @@ class DeskPetController:
         self.mark()
         self.celebrate_offwork()
 
-    def show_fortune(self, v: Optional[PetView] = None, *, auto_slot: int = 0) -> None:
-        """秀一支籤。auto_slot = 這一節自動跳的(同一節固定、節日大吉);0 = 右鍵「再抽一支」(每次新的)。"""
+    def show_fortune(self, v: Optional[PetView] = None, *, auto_slot: int = 0) -> bool:
+        """秀一支籤,有秀出來回 True。auto_slot = 這一節自動跳的(同一節固定、節日大吉);
+        0 = 右鍵「再抽一支」(每次新的)。熱鍵進行中不秀(見 GUARD.admit)。"""
         v = v or next(iter(self.views.values()), None)
         if v is None or self.state.hidden:
-            return
+            return False
         day = self.today()
         if auto_slot:
             hol, is_day = holiday_info(day)
@@ -1456,14 +1464,19 @@ class DeskPetController:
             title = "再抽一支"
         self.close_fortune()
         _hw, h = v.extent()
-        try:
-            self.card = FortuneCard(self, f, v.x, v.y - h, title=title)
-        except Exception:  # noqa: BLE001
-            logging.debug("[桌面寵物] 今日運勢顯示失敗", exc_info=True)
-            self.card = None
-            return
+        # 持 GUARD 的鎖建立並登記:熱鍵的 suspend 不會夾在「籤卡出現」與「登記」之間
+        with GUARD.admit() as ok:
+            if not ok:
+                return False
+            try:
+                self.card = FortuneCard(self, f, v.x, v.y - h, title=title)
+            except Exception:  # noqa: BLE001
+                logging.debug("[桌面寵物] 今日運勢顯示失敗", exc_info=True)
+                self.card = None
+                return False
         v.say(f"抽到{f.rank}！", 2.6)
         v.emit("spark", 3)
+        return True
 
     def _cheer(self, small: bool) -> None:
         """一節看完:能跳的小蟎跳一下、冒星星(不算進跳舞次數與親密度)。"""
@@ -1524,7 +1537,10 @@ class DeskPetController:
             return
         kind = model.meal_food(self.state, self.today(), self.rng)
         _hw, h = v.extent()
-        self.token = FoodToken(self, kind, v.x, v.y - h - 70)
+        with GUARD.admit() as ok:                  # 同籤卡:熱鍵進行中不冒出新視窗
+            if not ok:
+                return
+            self.token = FoodToken(self, kind, v.x, v.y - h - 70)
         v.say("把食物拖給我～（點一下也可以）", 3.0)
         for w in self.views.values():
             if w.pet.stage > 0 and not w.busy:

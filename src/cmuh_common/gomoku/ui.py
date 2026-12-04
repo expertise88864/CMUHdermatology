@@ -45,6 +45,7 @@ class GomokuWindow:
         self.game = engine.Game()
         self.hinted = False
         self.recorded = False
+        self.settled = False
         self.thinking = False
         self._think_id = 0                # 每次電腦算棋一個編號;新局/悔棋會讓舊的作廢
         self._poll_id = None
@@ -139,6 +140,7 @@ class GomokuWindow:
         self.side_box.configure(state="readonly" if self.vs_ai else "disabled")
         self.hinted = False
         self.recorded = False
+        self.settled = False
         self._hover = None
         self._save_prefs()
         self._layout()
@@ -221,6 +223,7 @@ class GomokuWindow:
             return
         self._think_id += 1
         self.thinking = False
+        self.settled = False              # 沒記入戰績的已結束局(用了提示)悔棋後繼續下
         if self.vs_ai:
             g.undo(1)
             while g.moves and g.turn != self.human:
@@ -260,10 +263,13 @@ class GomokuWindow:
             text, result = "你贏了！", "win"
         else:
             text, result = "電腦贏了，再來一局？", "loss"
-        if not self.recorded:
-            self.recorded = True
+        if not self.settled:
+            # settled:這一局結束只結算一次;recorded:真的記入戰績了(之後不能悔棋)。
+            # [外審 第 2 批 P3] 用了提示不列入戰績 → 可以悔棋繼續下。
+            self.settled = True
             if self.vs_ai:
                 counted = records.add_result(self.stats, self.level, g.rule, result, hinted=self.hinted)
+                self.recorded = counted
                 if counted and result == "win":
                     row = self.stats["vs"][records.record_key(self.level, g.rule)]
                     if row["streak"] >= 2:
@@ -272,6 +278,7 @@ class GomokuWindow:
                     text += "（用了提示，不列入戰績）"
             else:
                 records.add_two_player(self.stats)
+                self.recorded = True
             self._save()
         self.msg.configure(text=text)
 

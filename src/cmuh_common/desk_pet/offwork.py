@@ -81,6 +81,7 @@ def due(now: datetime, hhmm: str, announced: set, celebrated_day: str) -> List[T
 
 # ── 門診即時進度 ──
 WAIT_MARKS = (10, 5, 1, 0)
+CARRY_MIN = 10.0          # 看診中的診間這一輪查不到時,沿用上一筆最多 10 分鐘(查不到 ≠ 看完了)
 
 
 @dataclass(frozen=True)
@@ -116,6 +117,27 @@ def clinic_progress(statuses: Iterable) -> List[RoomProgress]:
     return out
 
 
+def carry_over(fresh: List[RoomProgress], memory: dict, now: datetime) -> List[RoomProgress]:
+    """把這一輪的進度跟上一輪合併。[外審 第 2 批 P2]
+
+    看診中的診間這一輪查不到(查詢失敗、變成快取、沒醫師)時,沿用上一筆最多 CARRY_MIN 分鐘,
+    不要當成「看完了」;同一個診間已經有更後面的節次 → 舊的那節不再沿用。
+    memory 是呼叫端每天一份的 dict:{(診間, 節次): (RoomProgress, 最後看到的時間)}。"""
+    merged = list(fresh)
+    keys = {(p.room, p.slot) for p in fresh}
+    for p in fresh:
+        memory[(p.room, p.slot)] = (p, now)
+    for key, (p, seen_at) in list(memory.items()):
+        if key in keys:
+            continue
+        later = any(f.room == p.room and f.slot > p.slot for f in fresh)
+        if later or not p.running or (now - seen_at).total_seconds() > CARRY_MIN * 60:
+            del memory[key]
+            continue
+        merged.append(p)
+    return merged
+
+
 def running_slots(progress: List[RoomProgress]) -> set:
     return {p.slot for p in progress if p.running}
 
@@ -126,9 +148,13 @@ def finished_slots(progress: List[RoomProgress]) -> set:
 
 
 def waiting_total(progress: List[RoomProgress]) -> Optional[int]:
-    """看診中診間的待診人數合計;沒有看診中的、或人數都不知道 → None。"""
-    vals = [p.waiting for p in progress if p.running and p.waiting is not None]
-    return sum(vals) if vals else None
+    """看診中診間的待診人數合計;沒有看診中的、或任何一間看診中的人數不知道 → None。
+
+    [外審 第 2 批 P2] 不可只加總知道的:一間 0、一間讀不到時合計會變成 0,誤報「最後一位」。"""
+    vals = [p.waiting for p in progress if p.running]
+    if not vals or any(v is None for v in vals):
+        return None
+    return sum(v for v in vals if v is not None)
 
 
 def wait_due(waiting: Optional[int], said: set) -> Optional[int]:

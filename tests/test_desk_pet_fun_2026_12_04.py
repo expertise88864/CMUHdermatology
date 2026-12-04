@@ -330,3 +330,108 @@ def test_offwork_waits_for_clinic_to_close(tk_root, tmp_path):
 @pytest.mark.parametrize("hhmm", offwork.PRESETS)
 def test_presets_are_valid(hhmm):
     assert offwork.normalize(hhmm) == hhmm
+
+
+# ── 外審第 2 批第 1 輪 ────────────────────────────────────────────────
+
+def test_admit_blocks_hotkey_hide_until_new_window_is_registered(monkeypatch):
+    import threading
+    from cmuh_common.desk_pet import overlay
+
+    class Fake:
+        def __init__(self):
+            self.visible = {}
+
+        def IsWindow(self, h):
+            return h in self.visible
+
+        def IsWindowVisible(self, h):
+            return self.visible.get(h, False)
+
+        def ShowWindowAsync(self, h, cmd):
+            self.visible[h] = cmd != 0
+            return True
+
+        ShowWindow = ShowWindowAsync
+
+    fake = Fake()
+    monkeypatch.setattr(overlay, "_user32", lambda: fake)
+    g = overlay.OverlayGuard()
+    result = {}
+    with g.admit() as ok:
+        assert ok
+        t = threading.Thread(target=lambda: result.setdefault("ok", g.suspend()))
+        t.start()                                   # 熱鍵在建立視窗的途中開始
+        t.join(.2)
+        assert t.is_alive() and not g.suspended     # 進不來,等建好
+        fake.visible[9] = True                      # 視窗出現
+        g.register(9)                               # 並登記
+    t.join(2)
+    assert result["ok"] is True and fake.visible[9] is False   # 熱鍵一定看得到它、把它藏起來
+    with g.admit() as ok2:
+        assert ok2 is False                         # 熱鍵進行中:不要建立
+    g.resume()
+
+
+def test_fortune_waits_while_hotkey_runs(tk_root, tmp_path):
+    from cmuh_common.desk_pet.overlay import GUARD
+    ctl, _clock = _controller(tk_root, tmp_path, [_rs()], _at(9))
+    with GUARD._lock:
+        GUARD._count += 1                           # 模擬熱鍵進行中
+    try:
+        ctl.set_enabled(True)
+        assert ctl.card is None and ctl.state.fortune_seen == ""     # 沒跳、也沒記成跳過
+    finally:
+        with GUARD._lock:
+            GUARD._count -= 1
+    try:
+        ctl._poll_status()
+        assert ctl.card is not None and ctl.state.fortune_seen == f"{D.isoformat()}|1"
+    finally:
+        ctl.shutdown()
+
+
+def test_waiting_total_unknown_if_any_running_room_unknown():
+    p = offwork.clinic_progress([_rs("下午", waiting=0), _rs("下午", room="102", waiting=None)])
+    assert offwork.waiting_total(p) is None
+    said: set = set()
+    assert offwork.wait_due(offwork.waiting_total(p), said) is None and not said   # 門檻留著
+
+
+def test_carry_over_keeps_running_rooms_for_ten_minutes():
+    mem: dict = {}
+    run = offwork.clinic_progress([_rs("下午", waiting=3)])
+    assert offwork.carry_over(run, mem, _at(16, 59)) == run
+    assert offwork.running_slots(offwork.carry_over([], mem, _at(17, 5))) == {2}        # 查不到:沿用
+    assert offwork.running_slots(offwork.carry_over([], mem, _at(17, 10))) == set()     # 超過 10 分鐘
+    mem.clear()
+    offwork.carry_over(run, mem, _at(17, 0))
+    later = offwork.clinic_progress([_rs("晚上", waiting=9)])
+    assert [p.slot for p in offwork.carry_over(later, mem, _at(17, 31))] == [3]      # 換到後面的節次
+
+
+def test_failed_poll_at_offwork_time_does_not_celebrate(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=2)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(16, 59))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        v = next(iter(ctl.views.values()))
+        rooms.clear()                                                    # 17:00 那一輪查詢失敗
+        clock.t = _at(17, 0, 5)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == "" and v.state != "dance"
+        rooms.append(_rs("下午", stale=True, waiting=2))                 # 只拿到快取
+        clock.t = _at(17, 1)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == ""
+        rooms[:] = [_rs("早上", room="103", closed=True)]                # 別間的關診不算這一節看完
+        clock.t = _at(17, 2)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == ""
+        rooms[:] = [_rs("下午", waiting=0, closed=True)]                 # 真的關診
+        clock.t = _at(17, 3)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat() and v.state == "dance"
+    finally:
+        ctl.shutdown()
