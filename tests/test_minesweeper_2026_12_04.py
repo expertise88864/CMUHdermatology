@@ -1,0 +1,330 @@
+# -*- coding: utf-8 -*-
+"""休閒模式踩地雷(2026-12-04 使用者定案)回歸測試:規則、推理器、紀錄、視窗、休閒模式分頁。"""
+import os
+import random
+import sys
+import time
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from cmuh_common.minesweeper import engine, records, solver  # noqa: E402
+
+
+# ── 規則 ──────────────────────────────────────────────────────────────
+
+def test_neighbors_per_topology():
+    assert len(engine.neighbors("square", 9, 9, 4, 4)) == 8
+    assert len(engine.neighbors("square", 9, 9, 0, 0)) == 3
+    assert len(engine.neighbors("hex", 9, 9, 4, 4)) == 6
+    assert len(engine.neighbors("hex", 9, 9, 4, 3)) == 6
+    assert len(engine.neighbors("knight", 9, 9, 4, 4)) == 8
+    assert len(engine.neighbors("knight", 9, 9, 0, 0)) == 2
+    assert len(engine.neighbors("torus", 9, 9, 0, 0)) == 8                  # 角落也有 8 個
+    assert 8 * 9 + 8 in engine.neighbors("torus", 9, 9, 0, 0)               # 左上角的鄰居含右下角
+    # 六角形鄰居是對稱的
+    for i in range(81):
+        for j in engine.neighbors("hex", 9, 9, i % 9, i // 9):
+            assert i in engine.neighbors("hex", 9, 9, j % 9, j // 9)
+
+
+def test_classic_sizes_and_custom_limits():
+    assert [d[2:] for d in engine.DIFFICULTIES] == [(9, 9, 10), (16, 16, 40), (30, 16, 99)]
+    assert engine.clamp_custom(99, 1, 9999) == (40, 5, (40 * 5 - 9) * 85 // 100)
+    assert engine.clamp_custom(10, 10, 0) == (10, 10, 1)
+    assert engine.clamp_custom(10, 10, 300, cap=2)[2] == (100 - 9) * 2 * 85 // 100
+
+
+@pytest.mark.parametrize("mode", [m.id for m in engine.MODES])
+def test_first_click_is_safe_and_opens_an_area(mode):
+    for seed in range(30):
+        b = engine.Board(mode, 9, 9, 10, seed=seed)
+        changed = b.reveal(40)
+        assert not b.over or b.won
+        assert b.mine[40] == 0 and all(b.mine[j] == 0 for j in b.nb[40])
+        assert b.number(40) == 0 and len(changed) > 1
+        assert sum(b.mine) == 10 and max(b.mine) <= b.cap
+
+
+def test_flags_chord_and_win():
+    b = engine.Board("classic", 5, 5, 1, seed=0)
+    layout = [0] * 25
+    layout[24] = 1
+    b.set_layout(layout)
+    b.reveal(12)                                   # 3×3 中間以外都會被打開
+    assert b.won and b.over and b.flags[24] == 1   # 贏了自動插旗
+    b = engine.Board("classic", 5, 5, 2, seed=0)
+    layout = [0] * 25
+    layout[0] = layout[2] = 1
+    b.set_layout(layout)
+    b.reveal(1)                                    # 數字 2
+    assert b.number(1) == 2 and not b.over
+    assert b.chord(1) == []                        # 旗數不對不能展開
+    b.toggle_flag(0)
+    b.toggle_flag(2)
+    assert b.flags_left() == 0
+    opened = b.chord(1)
+    assert opened and not b.over
+    b.toggle_flag(2)
+    assert b.flags[2] == 0                         # 右鍵再按一次拔掉
+
+
+def test_double_mode_flags_cycle_and_numbers_count_mines():
+    b = engine.Board("double", 5, 5, 4, seed=0)
+    layout = [0] * 25
+    layout[0] = 2
+    layout[4] = 2
+    b.set_layout(layout)
+    assert b.number(1) == 2 and b.number(5) == 2
+    b.toggle_flag(0)
+    assert b.flags[0] == 1
+    b.toggle_flag(0)
+    assert b.flags[0] == 2
+    b.toggle_flag(0)
+    assert b.flags[0] == 0
+    b2 = engine.Board("double", 9, 9, 40, seed=3)
+    b2.reveal(40)
+    assert sum(b2.mine) == 40 and max(b2.mine) == 2
+
+
+def test_stepping_on_a_mine_loses():
+    b = engine.Board("classic", 5, 5, 1, seed=0)
+    layout = [0] * 25
+    layout[0] = 1
+    b.set_layout(layout)
+    assert b.reveal(0) == [0] and b.over and not b.won and b.exploded == 0
+    assert b.reveal(3) == []                       # 輸了就不能再開
+
+
+def test_daily_seed_is_stable_per_day():
+    assert engine.daily_seed("2027-03-10") == engine.daily_seed("2027-03-10")
+    assert engine.daily_seed("2027-03-10") != engine.daily_seed("2027-03-11")
+
+
+# ── 推理器 ────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("mode", [m.id for m in engine.MODES])
+def test_solver_never_deduces_wrong(mode):
+    for seed in range(40):
+        b = engine.Board(mode, 12, 10, 22, seed=seed)
+        first = 5 * 12 + 6
+        b.set_layout(b.random_layout(first))
+        opened = [False] * b.n
+        b2 = engine.Board(mode, 12, 10, 22)
+        b2.set_layout(b.mine)
+        b2.reveal(first)
+        known: dict = {}
+        for _ in range(60):
+            safe, full = solver._deduce(b2, b2.opened, known)
+            assert all(b.mine[i] == 0 for i in safe), "推理器把地雷當安全"
+            assert all(b.mine[i] == b.cap for i in full), "推理器推錯滿雷"
+            if not safe and not full:
+                break
+            for i in full:
+                known[i] = b.cap
+            for i in safe:
+                b2.reveal(i)
+            if b2.over:
+                break
+        del opened
+
+
+@pytest.mark.parametrize("mode,size", [("classic", (30, 16, 99)), ("hex", (16, 16, 40)),
+                                       ("knight", (16, 16, 40)), ("torus", (16, 16, 40)),
+                                       ("double", (16, 16, 40))])
+def test_no_guess_layout_is_solvable(mode, size):
+    w, h, m = size
+    b = engine.Board(mode, w, h, m, seed=1)
+    first = (h // 2) * w + w // 2
+    t = time.monotonic()
+    layout, ok = solver.no_guess_layout(b, first, budget_s=8.0, rng=random.Random(2))
+    assert ok and time.monotonic() - t < 8.5
+    probe = engine.Board(mode, w, h, m)
+    probe.set_layout(layout)
+    assert solver.solvable(probe, first)[0]
+    assert sum(layout) == m and all(layout[j] == 0 for j in [first] + probe.nb[first])
+
+
+def test_no_guess_gives_best_effort_when_out_of_time():
+    b = engine.Board("double", 30, 16, 300, seed=1)
+    layout, ok = solver.no_guess_layout(b, 250, budget_s=0.05, rng=random.Random(2))
+    assert sum(layout) == 300 and isinstance(ok, bool)
+
+
+def test_hint_is_always_safe():
+    for seed in range(20):
+        b = engine.Board("classic", 16, 16, 40, seed=seed)
+        b.reveal(136)
+        for _ in range(30):
+            i = solver.safe_hint(b)
+            if i is None or b.over:
+                break
+            assert b.mine[i] == 0 and not b.opened[i]
+            b.reveal(i)
+
+
+# ── 紀錄 ──────────────────────────────────────────────────────────────
+
+def test_records_ranking_hint_and_daily():
+    st = records.empty()
+    k = records.record_key("classic", "beginner", True)
+    assert records.add_result(st, k, 30, "2027-03-10", won=True, hinted=False) == 1
+    assert records.add_result(st, k, 20, "2027-03-10", won=True, hinted=False) == 1
+    assert records.add_result(st, k, 25, "2027-03-11", won=True, hinted=False) == 2
+    assert records.add_result(st, k, 5, "2027-03-11", won=True, hinted=True) is None   # 用提示不列入
+    assert records.add_result(st, k, 5, "2027-03-11", won=False, hinted=False) is None
+    for s in range(10):
+        records.add_result(st, k, 40 + s, "d", won=True, hinted=False)
+    assert len(st["best"][k]) == records.KEEP and st["played"] == 15 and st["won"] == 14
+    assert records.add_result(st, "x", 50, "2027-03-10", won=True, hinted=False, daily=True) == 1
+    assert records.add_result(st, "x", 10, "2027-03-10", won=True, hinted=False, daily=True) is None
+    assert st["daily"]["2027-03-10"] == 50
+    n = records.normalize({"best": {k: [{"secs": "x"}, {"secs": 9}]}, "daily": {"d": "bad"},
+                           "played": -3, "prefs": {"mode": "hex", "custom": [1, "a", 3], "evil": 1}})
+    assert n["best"][k] == [{"secs": 9.0, "date": ""}] and n["daily"] == {} and n["played"] == 0
+    assert n["prefs"] == {"mode": "hex"}
+    assert records.normalize("junk") == records.empty()
+
+
+# ── 視窗 ──────────────────────────────────────────────────────────────
+
+class _E:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+
+def _click(w, i, right=False):
+    cx, cy = w._center(i)
+    if right:
+        w._right(_E(cx, cy))
+    else:
+        w._press(_E(cx, cy))
+        w._release(_E(cx, cy))
+
+
+def _wait_generated(w, tk_root):
+    end = time.monotonic() + 10
+    while w.generating and time.monotonic() < end:
+        tk_root.update()
+        time.sleep(.02)
+    assert not w.generating
+
+
+def test_window_plays_a_no_guess_game_to_the_end(tk_root, tmp_path):
+    from cmuh_common.minesweeper.ui import MinesweeperWindow
+    path = str(tmp_path / "ms.json")
+    w = MinesweeperWindow(tk_root, stats_path=path)
+    try:
+        assert w.mode_id == "classic" and w.diff_id == "beginner" and w.no_guess.get()
+        _click(w, 40)
+        assert w.generating
+        _wait_generated(w, tk_root)
+        b = w.board
+        assert b.placed and b.opened[40] and w.started_at is not None
+        # 靠提示一路開完(保證不用猜 → 一定推得完)
+        for _ in range(200):
+            if b.over:
+                break
+            i = solver.safe_hint(b)
+            assert i is not None
+            _click(w, i)
+        assert b.won and w.ended_secs is not None
+        import json
+        saved = json.loads(open(path, encoding="utf-8").read())
+        assert saved["won"] == 1 and saved["prefs"]["mode"] == "classic"
+        assert saved["best"]["classic|beginner|ng"]
+    finally:
+        w.close()
+
+
+def test_window_modes_sizes_theme_flags_and_hex_hit_test(tk_root, tmp_path):
+    from cmuh_common.minesweeper.ui import MinesweeperWindow
+    w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"))
+    try:
+        w.no_guess.set(False)
+        for k, mid in enumerate(w.mode_ids[:-1]):
+            w.mode_box.current(k)
+            for d in range(3):
+                w.diff_box.current(d)
+                w.new_game()
+                assert w.board.mode.id == mid
+                assert (w.board.w, w.board.h, w.board.mines) == engine.DIFFICULTIES[d][2:]
+                for i in (0, w.board.n // 2, w.board.n - 1):
+                    cx, cy = w._center(i)
+                    assert w.cell_at(cx, cy) == i
+        w.mode_box.current(1)                     # 六角形
+        w.diff_box.current(0)
+        w.new_game()
+        _click(w, 40)
+        assert w.board.placed and not w.generating
+        hidden = next(i for i in range(w.board.n) if not w.board.opened[i])
+        _click(w, hidden, right=True)
+        assert w.board.flags[hidden] == 1 and w.count_lbl.cget("text") == "009"
+        w.theme_box.current(1)                    # 小蟎外觀
+        w._apply_theme()
+        w.diff_box.current(3)                     # 自訂
+        w.cw.set(99)
+        w.ch.set(2)
+        w.cm.set(5000)
+        w.new_game()
+        assert (w.board.w, w.board.h) == (40, 5) and w.cw.get() == 40
+        w.show_records()
+        w.hint()
+    finally:
+        w.close()
+
+
+def test_daily_challenge_is_the_same_board_each_time(tk_root, tmp_path):
+    from datetime import date
+    from cmuh_common.minesweeper.ui import MinesweeperWindow
+    boards = []
+    for _ in range(2):
+        w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"), today=lambda: date(2027, 3, 10))
+        try:
+            w.mode_box.current(len(w.mode_ids) - 1)
+            w.new_game()
+            assert w.board.placed and any(w.board.opened) and w.started_at is None
+            assert (w.board.w, w.board.h, w.board.mines) == (16, 16, 40)
+            boards.append(list(w.board.mine))
+        finally:
+            w.close()
+    assert boards[0] == boards[1]
+
+
+def test_new_game_while_generating_discards_old_result(tk_root, tmp_path):
+    from cmuh_common.minesweeper.ui import MinesweeperWindow
+    w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"))
+    try:
+        _click(w, 40)
+        old = w.board
+        w.new_game()
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            tk_root.update()
+            time.sleep(.02)
+        assert w.board is not old and not w.board.placed and not w.generating
+    finally:
+        w.close()
+
+
+def test_leisure_tab_builds(tk_root):
+    import tkinter as tk
+    from tkinter import ttk
+    from cmuh_common.leisure_tab import build_leisure_tab
+    calls = []
+    frame = ttk.Frame(tk_root)
+    var = tk.BooleanVar(master=tk_root, value=False)
+    build_leisure_tab(frame, pet_var=var, on_pet_toggle=lambda: calls.append("pet"), pet_available=True,
+                      open_minesweeper=lambda: calls.append("ms"))
+
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    buttons = [w for w in walk(frame) if isinstance(w, ttk.Button)]
+    checks = [w for w in walk(frame) if isinstance(w, ttk.Checkbutton)]
+    assert len(buttons) == 1 and len(checks) == 1
+    buttons[0].invoke()
+    checks[0].invoke()
+    assert calls == ["ms", "pet"] and var.get() is True

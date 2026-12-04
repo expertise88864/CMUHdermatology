@@ -1,0 +1,576 @@
+# -*- coding: utf-8 -*-
+"""踩地雷視窗(tkinter)。從主程式「休閒模式」分頁開啟。
+
+操作和 Windows 踩地雷一樣:左鍵開格、右鍵插旗、在已開的數字上按左鍵/右鍵/中鍵 = 展開周圍、
+F2 或點中間的小蟎 = 新局。「保證不用猜」的盤面在背景執行緒產生,不卡主程式。
+"""
+from __future__ import annotations
+
+import logging
+import math
+import random
+import threading
+import time
+from datetime import date
+from typing import Optional
+
+from . import engine, records, solver
+
+FONT = "Microsoft JhengHei UI"
+CS = 24                      # 方格邊長
+HEX_S = 13                   # 六角形外接圓半徑
+PAD = 6
+DAILY = "daily"
+NUM_COLORS = ("", "#1565c0", "#2e7d32", "#c62828", "#283593", "#6d1b1b", "#00838f", "#212121",
+              "#757575", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#ba68c8", "#6a1b9a", "#4a148c",
+              "#311b92")
+THEMES = {
+    "classic": {"name": "經典", "hidden": "#c9d4d8", "edge": "#93a1a7", "open": "#eef2f3",
+                "boom": "#f28b82", "bg": "#dfe6e8"},
+    "mite": {"name": "小蟎", "hidden": "#f1cdb8", "edge": "#c99a83", "open": "#fff4ee",
+             "boom": "#ff9aa8", "bg": "#f7e3d8"},
+}
+
+
+def _crop(sp) -> "object":
+    """把小蟎圖裁到只剩有顏色的範圍。"""
+    from ..desk_pet.sprites import Sprite
+    xs = [i % sp.w for i, c in enumerate(sp.px) if c]
+    ys = [i // sp.w for i, c in enumerate(sp.px) if c]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    px = [sp.px[y * sp.w + x] for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+    return Sprite(x1 - x0 + 1, y1 - y0 + 1, px)
+
+
+class MinesweeperWindow:
+    def __init__(self, root, *, stats_path: str, today=date.today) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+        self.root = root
+        self.stats_path = stats_path
+        self._today = today
+        self.stats, self._can_save = records.load(stats_path)
+        prefs = self.stats.get("prefs") if isinstance(self.stats.get("prefs"), dict) else {}
+        self.win = tk.Toplevel(root)
+        self.win.title("踩地雷")
+        self.win.resizable(False, False)
+        self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.board: engine.Board = engine.Board("classic", 9, 9, 10)   # new_game 會換成真正的盤面
+        self.items: list = []
+        self.started_at: Optional[float] = None
+        self.ended_secs: Optional[float] = None
+        self.hinted = False
+        self.generating = False
+        self._gen_result: Optional[tuple] = None
+        self._timer_id = None
+        self._poll_id = None
+        self._press_cell: Optional[int] = None
+        self._imgs: dict = {}
+        self.no_guess_ok = True
+
+        mode_names = [m.name for m in engine.MODES] + ["每日挑戰"]
+        self.mode_ids = [m.id for m in engine.MODES] + [DAILY]
+        diff_names = [d[1] for d in engine.DIFFICULTIES] + ["自訂"]
+        self.diff_ids = [d[0] for d in engine.DIFFICULTIES] + ["custom"]
+        top = ttk.Frame(self.win, padding=(8, 6))
+        top.pack(fill="x")
+        ttk.Label(top, text="玩法").grid(row=0, column=0, sticky="w")
+        self.mode_box = ttk.Combobox(top, values=mode_names, state="readonly", width=8)
+        self.mode_box.grid(row=0, column=1, padx=(4, 10))
+        ttk.Label(top, text="難度").grid(row=0, column=2, sticky="w")
+        self.diff_box = ttk.Combobox(top, values=diff_names, state="readonly", width=6)
+        self.diff_box.grid(row=0, column=3, padx=(4, 10))
+        self.no_guess = tk.BooleanVar(value=bool(prefs.get("no_guess", True)))
+        ttk.Checkbutton(top, text="保證不用猜", variable=self.no_guess,
+                        command=self.new_game).grid(row=0, column=4, padx=(0, 10))
+        ttk.Label(top, text="外觀").grid(row=0, column=5, sticky="w")
+        self.theme_box = ttk.Combobox(top, values=[t["name"] for t in THEMES.values()],
+                                      state="readonly", width=5)
+        self.theme_box.grid(row=0, column=6, padx=(4, 0))
+        self.custom = ttk.Frame(top)
+        self.custom.grid(row=1, column=0, columnspan=7, sticky="w", pady=(4, 0))
+        cw, ch, cm = prefs.get("custom") or (20, 12, 40)
+        self.cw, self.ch, self.cm = tk.IntVar(value=cw), tk.IntVar(value=ch), tk.IntVar(value=cm)
+        for label, var, lo, hi in (("寬", self.cw, engine.MIN_W, engine.MAX_W),
+                                   ("高", self.ch, engine.MIN_H, engine.MAX_H), ("地雷", self.cm, 1, 800)):
+            ttk.Label(self.custom, text=label).pack(side="left")
+            ttk.Spinbox(self.custom, from_=lo, to=hi, textvariable=var, width=4).pack(side="left", padx=(2, 8))
+        ttk.Button(self.custom, text="套用", command=self.new_game).pack(side="left")
+        ttk.Label(self.custom, text=f"（寬 {engine.MIN_W}–{engine.MAX_W}、高 {engine.MIN_H}–{engine.MAX_H}）",
+                  foreground="#5b6a68").pack(side="left", padx=6)
+
+        bar = tk.Frame(self.win, bg="#dfe6e8", padx=8, pady=6)
+        bar.pack(fill="x")
+        self.bar = bar
+        self.count_lbl = tk.Label(bar, text="000", font=("Consolas", 18, "bold"), fg="#d32f2f", bg="#1b1b1b",
+                                  width=4)
+        self.count_lbl.pack(side="left")
+        self.time_lbl = tk.Label(bar, text="000", font=("Consolas", 18, "bold"), fg="#d32f2f", bg="#1b1b1b",
+                                 width=4)
+        self.time_lbl.pack(side="right")
+        self.face = tk.Canvas(bar, width=44, height=34, bg="#dfe6e8", highlightthickness=1,
+                              highlightbackground="#93a1a7", cursor="hand2")
+        self.face.pack()
+        self.face_item = self.face.create_image(22, 17)
+        self.face.bind("<Button-1>", lambda _e: self.new_game())
+
+        self.cv = tk.Canvas(self.win, highlightthickness=0, bd=0)
+        self.cv.pack(padx=0, pady=0)
+        self.cv.bind("<ButtonPress-1>", self._press)
+        self.cv.bind("<ButtonRelease-1>", self._release)
+        self.cv.bind("<Button-3>", self._right)
+        self.cv.bind("<Button-2>", self._middle)
+
+        foot = ttk.Frame(self.win, padding=(8, 4))
+        foot.pack(fill="x")
+        self.msg = ttk.Label(foot, text="", foreground="#2c7c76")
+        self.msg.pack(side="left")
+        ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right")
+        ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
+        self.rule = ttk.Label(self.win, text="", foreground="#5b6a68", wraplength=520, justify="left",
+                              padding=(8, 0, 8, 8))
+        self.rule.pack(fill="x")
+
+        self.mode_box.current(self._index(self.mode_ids, prefs.get("mode"), 0))
+        self.diff_box.current(self._index(self.diff_ids, prefs.get("diff"), 0))
+        theme_ids = list(THEMES)
+        self.theme_box.current(self._index(theme_ids, prefs.get("theme"), 0))
+        for box in (self.mode_box, self.diff_box):
+            box.bind("<<ComboboxSelected>>", lambda _e: self.new_game())
+        self.theme_box.bind("<<ComboboxSelected>>", lambda _e: self._apply_theme())
+        self.win.bind("<F2>", lambda _e: self.new_game())
+        self.new_game()
+
+    @staticmethod
+    def _index(ids, value, default) -> int:
+        return ids.index(value) if value in ids else default
+
+    # ── 設定 ──
+    @property
+    def mode_id(self) -> str:
+        return self.mode_ids[max(0, self.mode_box.current())]
+
+    @property
+    def diff_id(self) -> str:
+        return self.diff_ids[max(0, self.diff_box.current())]
+
+    @property
+    def theme(self) -> dict:
+        return THEMES[list(THEMES)[max(0, self.theme_box.current())]]
+
+    def _save_prefs(self) -> None:
+        self.stats["prefs"] = {"mode": self.mode_id, "diff": self.diff_id, "no_guess": bool(self.no_guess.get()),
+                               "theme": list(THEMES)[max(0, self.theme_box.current())],
+                               "custom": [self.cw.get(), self.ch.get(), self.cm.get()]}
+        if self._can_save:
+            records.save(self.stats_path, self.stats)
+
+    # ── 新局 ──
+    def new_game(self) -> None:
+        self._stop_timer()
+        self.generating = False
+        self._gen_result = None
+        daily = self.mode_id == DAILY
+        if daily:
+            self.diff_box.configure(state="disabled")
+            mode, (w, h, m) = engine.MODE_BY_ID["classic"], (16, 16, 40)
+        else:
+            self.diff_box.configure(state="readonly")
+            mode = engine.MODE_BY_ID[self.mode_id]
+            if self.diff_id == "custom":
+                try:
+                    w, h, m = engine.clamp_custom(self.cw.get(), self.ch.get(), self.cm.get(), mode.cap)
+                except Exception:  # noqa: BLE001 — Spinbox 裡打了字
+                    w, h, m = 20, 12, 40
+                self.cw.set(w)
+                self.ch.set(h)
+                self.cm.set(m)
+            else:
+                _id, _name, w, h, m = engine.DIFF_BY_ID[self.diff_id]
+        if self.diff_id == "custom" and not daily:
+            self.custom.grid()
+        else:
+            self.custom.grid_remove()
+        seed = engine.daily_seed(self._today().isoformat()) if daily else None
+        self.board = engine.Board(mode.id, w, h, m, seed=seed)
+        self.hinted = False
+        self.started_at = None
+        self.ended_secs = None
+        self.no_guess_ok = True
+        self.rule.configure(text=("每日挑戰：今天每台電腦都是同一盤（中級、保證不用猜），第一次完成的時間列入紀錄。"
+                                  if daily else f"{mode.name}：{mode.rule}"))
+        self.msg.configure(text="")
+        self._build_canvas()
+        if daily:
+            first = self.board.n // 2 + w // 2
+            layout, _ok = solver.no_guess_layout(self.board, first, budget_s=4.0,
+                                                 rng=random.Random(seed))
+            self.board.set_layout(layout)
+            self.board.reveal(first)
+            self._redraw()
+        self._set_face("normal")
+        self._update_counter()
+        self.time_lbl.configure(text="000")
+        self._save_prefs()
+
+    def _apply_theme(self) -> None:
+        self._save_prefs()
+        self._build_canvas()
+
+    # ── 幾何 ──
+    def _hex(self) -> bool:
+        return self.board is not None and self.board.mode.topo == "hex"
+
+    def _center(self, i: int) -> tuple:
+        b = self.board
+        x, y = i % b.w, i // b.w
+        if self._hex():
+            hw = math.sqrt(3) * HEX_S
+            return PAD + hw / 2 + x * hw + (hw / 2 if y % 2 else 0), PAD + HEX_S + y * HEX_S * 1.5
+        return PAD + x * CS + CS / 2, PAD + y * CS + CS / 2
+
+    def cell_at(self, px: float, py: float) -> Optional[int]:
+        b = self.board
+        if b is None:
+            return None
+        if not self._hex():
+            x, y = int((px - PAD) // CS), int((py - PAD) // CS)
+            return y * b.w + x if 0 <= x < b.w and 0 <= y < b.h else None
+        best, best_d = None, HEX_S ** 2
+        ry = int((py - PAD) // (HEX_S * 1.5))
+        hw = math.sqrt(3) * HEX_S
+        for y in (ry - 1, ry, ry + 1):
+            if not 0 <= y < b.h:
+                continue
+            rx = int((px - PAD) // hw)
+            for x in (rx - 1, rx, rx + 1):
+                if 0 <= x < b.w:
+                    cx, cy = self._center(y * b.w + x)
+                    d = (cx - px) ** 2 + (cy - py) ** 2
+                    if d < best_d:
+                        best, best_d = y * b.w + x, d
+        return best
+
+    def _build_canvas(self) -> None:
+        b = self.board
+        if b is None:
+            return
+        th = self.theme
+        if self._hex():
+            hw = math.sqrt(3) * HEX_S
+            W = PAD * 2 + hw * b.w + hw / 2
+            H = PAD * 2 + HEX_S * 2 + (b.h - 1) * HEX_S * 1.5
+        else:
+            W, H = PAD * 2 + CS * b.w, PAD * 2 + CS * b.h
+        self.cv.configure(width=int(W), height=int(H), bg=th["bg"])
+        self.bar.configure(bg=th["bg"])
+        self.face.configure(bg=th["bg"])
+        self.cv.delete("all")
+        self.items = []
+        for i in range(b.n):
+            cx, cy = self._center(i)
+            if self._hex():
+                pts = []
+                for k in range(6):
+                    a = math.pi / 180 * (60 * k - 30)
+                    pts += [cx + (HEX_S - .5) * math.cos(a), cy + (HEX_S - .5) * math.sin(a)]
+                shape = self.cv.create_polygon(pts, fill=th["hidden"], outline=th["edge"])
+            else:
+                shape = self.cv.create_rectangle(cx - CS / 2 + 1, cy - CS / 2 + 1, cx + CS / 2 - 1,
+                                                 cy + CS / 2 - 1, fill=th["hidden"], outline=th["edge"])
+            self.items.append({"shape": shape, "deco": []})
+        self._redraw()
+
+    # ── 畫格子 ──
+    def _redraw(self, cells=None) -> None:
+        b = self.board
+        if b is None:
+            return
+        for i in (range(b.n) if cells is None else cells):
+            self._draw_cell(i)
+
+    def _draw_cell(self, i: int) -> None:
+        b, th, it = self.board, self.theme, self.items[i]
+        for d in it["deco"]:
+            self.cv.delete(d)
+        it["deco"] = []
+        cx, cy = self._center(i)
+        show_mine = b.over and b.mine[i] and not (b.won and b.flags[i])
+        if b.opened[i] or show_mine:
+            fill = th["boom"] if i == b.exploded else th["open"]
+            self.cv.itemconfigure(it["shape"], fill=fill)
+            if b.mine[i]:
+                it["deco"] += self._draw_mine(cx, cy, b.mine[i])
+            elif b.number(i):
+                n = b.number(i)
+                it["deco"].append(self.cv.create_text(cx, cy + 1, text=str(n), font=(FONT, 11, "bold"),
+                                                      fill=NUM_COLORS[min(n, len(NUM_COLORS) - 1)]))
+        else:
+            self.cv.itemconfigure(it["shape"], fill=th["hidden"])
+            if b.flags[i]:
+                it["deco"] += self._draw_flag(cx, cy, b.flags[i])
+                if b.over and not b.won and b.flags[i] != b.mine[i]:
+                    it["deco"].append(self.cv.create_line(cx - 7, cy - 7, cx + 7, cy + 7, fill="#d32f2f", width=2))
+                    it["deco"].append(self.cv.create_line(cx - 7, cy + 7, cx + 7, cy - 7, fill="#d32f2f", width=2))
+
+    def _draw_flag(self, cx, cy, n) -> list:
+        out = [self.cv.create_line(cx - 3, cy - 7, cx - 3, cy + 7, fill="#37474f", width=2),
+               self.cv.create_polygon(cx - 2, cy - 7, cx + 6, cy - 3, cx - 2, cy + 1, fill="#e53935", outline="")]
+        if n > 1:
+            out.append(self.cv.create_text(cx + 6, cy + 5, text=str(n), font=(FONT, 8, "bold"), fill="#b71c1c"))
+        return out
+
+    def _draw_mine(self, cx, cy, n) -> list:
+        if list(THEMES)[max(0, self.theme_box.current())] == "mite":
+            img = self._mite_img()
+            out = [self.cv.create_image(cx, cy, image=img)]
+        else:
+            out = [self.cv.create_oval(cx - 6, cy - 6, cx + 6, cy + 6, fill="#212121", outline="")]
+            for a in range(4):
+                ang = math.pi / 4 * a
+                dx, dy = 9 * math.cos(ang), 9 * math.sin(ang)
+                out.append(self.cv.create_line(cx - dx, cy - dy, cx + dx, cy + dy, fill="#212121", width=2))
+            out.append(self.cv.create_oval(cx - 3, cy - 3, cx - 1, cy - 1, fill="#ffffff", outline=""))
+        if n > 1:
+            out.append(self.cv.create_text(cx + 7, cy + 6, text=str(n), font=(FONT, 8, "bold"), fill="#b71c1c"))
+        return out
+
+    def _photo(self, key, sp, scale: int, bg: str):
+        import tkinter as tk
+        k = (key, scale, bg)
+        if k not in self._imgs:
+            img = tk.PhotoImage(master=self.win, width=sp.w * scale, height=sp.h * scale)
+            rows = []
+            for y in range(sp.h):
+                line = "{" + " ".join(c for x in range(sp.w) for c in [sp.at(x, y) or bg] * scale) + "}"
+                rows += [line] * scale
+            img.put(" ".join(rows))
+            self._imgs[k] = img
+        return self._imgs[k]
+
+    def _mite_img(self):
+        from ..desk_pet import sprites
+        sp = _crop(sprites.render(sprites.Look(stage=1, variety="cream")))
+        return self._photo("mite", sp, 1, self.theme["open"])
+
+    def _set_face(self, kind: str) -> None:
+        from ..desk_pet import sprites
+        look = {"normal": sprites.Look(stage=1), "wow": sprites.Look(stage=1, mood="wow"),
+                "lost": sprites.Look(stage=1, mood="sad", sy=.8),
+                "won": sprites.Look(stage=1, mood="happy", acc="shades")}[kind]
+        img = self._photo(("face", look), _crop(sprites.render(look)), 2, self.theme["bg"])
+        self.face.itemconfigure(self.face_item, image=img)
+
+    def _update_counter(self) -> None:
+        b = self.board
+        left = b.flags_left() if b is not None else 0
+        self.count_lbl.configure(text=f"{left:03d}" if left >= 0 else f"-{abs(left):02d}")
+
+    # ── 滑鼠 ──
+    def _press(self, e) -> None:
+        if self.generating or self.board is None or self.board.over:
+            return
+        self._press_cell = self.cell_at(e.x, e.y)
+        if self._press_cell is not None:
+            self._set_face("wow")
+
+    def _release(self, e) -> None:
+        b = self.board
+        if self.generating or b is None or b.over:
+            return
+        i = self.cell_at(e.x, e.y)
+        pressed, self._press_cell = self._press_cell, None
+        self._set_face("normal")
+        if i is None or i != pressed:
+            return
+        if b.opened[i]:
+            self._act(b.chord(i))
+        elif not b.placed and (self.no_guess.get()):
+            self._generate(i)
+        else:
+            self._act(b.reveal(i))
+
+    def _right(self, e) -> None:
+        b = self.board
+        if self.generating or b is None or b.over:
+            return
+        i = self.cell_at(e.x, e.y)
+        if i is None:
+            return
+        if b.opened[i]:
+            self._act(b.chord(i))
+        elif b.toggle_flag(i):
+            self._draw_cell(i)
+            self._update_counter()
+
+    def _middle(self, e) -> None:
+        b = self.board
+        i = self.cell_at(e.x, e.y)
+        if b is not None and i is not None and not self.generating and not b.over and b.opened[i]:
+            self._act(b.chord(i))
+
+    def _act(self, changed: list) -> None:
+        b = self.board
+        if not changed:
+            return
+        if self.started_at is None:
+            self.started_at = time.monotonic()
+            self._tick_timer()
+        if b.over:
+            self._finish()
+        else:
+            self._redraw(changed)
+        self._update_counter()
+
+    # ── 保證不用猜:背景產生 ──
+    def _generate(self, first: int) -> None:
+        b = self.board
+        self.generating = True
+        self.msg.configure(text="正在產生保證不用猜的盤面…")
+        seed = b.rng.randrange(1 << 30)
+
+        def work() -> None:
+            try:
+                res = solver.no_guess_layout(b, first, budget_s=5.0, rng=random.Random(seed))
+            except Exception:  # noqa: BLE001
+                logging.warning("[踩地雷] 產生盤面失敗", exc_info=True)
+                res = (b.random_layout(first, random.Random(seed)), False)
+            self._gen_result = (b, first) + tuple(res)
+
+        threading.Thread(target=work, name="minesweeper-gen", daemon=True).start()
+        self._poll_id = self.win.after(30, self._poll_generate)
+
+    def _poll_generate(self) -> None:
+        self._poll_id = None
+        res = self._gen_result
+        if res is None:
+            if self.generating:
+                self._poll_id = self.win.after(30, self._poll_generate)
+            return
+        board, first, layout, ok = res
+        self._gen_result = None
+        if board is not self.board or not self.generating:
+            return                      # 產生期間按了新局 → 丟掉
+        self.generating = False
+        self.no_guess_ok = ok
+        self.msg.configure(text="" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
+        board.set_layout(layout)
+        self._act(board.reveal(first))
+
+    # ── 計時 / 結束 ──
+    def _elapsed(self) -> float:
+        if self.ended_secs is not None:
+            return self.ended_secs
+        return 0.0 if self.started_at is None else time.monotonic() - self.started_at
+
+    def _tick_timer(self) -> None:
+        secs = min(999, int(self._elapsed()))
+        self.time_lbl.configure(text=f"{secs:03d}")
+        if self.board is not None and not self.board.over:
+            self._timer_id = self.win.after(250, self._tick_timer)
+
+    def _stop_timer(self) -> None:
+        for attr in ("_timer_id", "_poll_id"):
+            aid = getattr(self, attr)
+            if aid is not None:
+                try:
+                    self.win.after_cancel(aid)
+                except Exception:  # noqa: BLE001
+                    pass
+                setattr(self, attr, None)
+
+    def _finish(self) -> None:
+        b = self.board
+        self.ended_secs = self._elapsed()
+        self._stop_timer()
+        self.time_lbl.configure(text=f"{min(999, int(self.ended_secs)):03d}")
+        self._redraw()
+        self._set_face("won" if b.won else "lost")
+        daily = self.mode_id == DAILY
+        key = records.record_key(b.mode.id, "daily" if daily else self.diff_id,
+                                 bool(self.no_guess.get()) or daily)
+        rank = records.add_result(self.stats, key, self.ended_secs, self._today().isoformat(),
+                                  won=b.won, hinted=self.hinted, daily=daily)
+        if b.won:
+            text = f"完成！{self.ended_secs:.1f} 秒"
+            if self.hinted:
+                text += "（用了提示，不列入紀錄）"
+            elif daily:
+                text += "，今日挑戰完成！" if rank else "（今天的成績已經記過了）"
+            elif rank:
+                text += f"，第 {rank} 名！"
+            self.msg.configure(text=text)
+        else:
+            self.msg.configure(text="踩到了！點中間的小蟎再來一局")
+        if self._can_save:
+            records.save(self.stats_path, self.stats)
+
+    # ── 提示 / 紀錄 ──
+    def hint(self) -> None:
+        b = self.board
+        if b is None or b.over or self.generating:
+            return
+        if not b.placed:
+            self.msg.configure(text="先點任何一格開始，第一下一定安全。")
+            return
+        i = solver.safe_hint(b)
+        if i is None:
+            self.msg.configure(text="現在推不出一定安全的格子，要猜了。")
+            return
+        self.hinted = True
+        cx, cy = self._center(i)
+        r = self.cv.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#fbc02d", width=3)
+        self.win.after(1500, lambda: self.cv.delete(r))
+        self.msg.configure(text="黃色圈起來的格子一定安全（這局不列入紀錄）")
+
+    def show_records(self) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+        d = tk.Toplevel(self.win)
+        d.title("踩地雷紀錄")
+        d.transient(self.win)
+        box = ttk.Frame(d, padding=12)
+        box.pack(fill="both", expand=True)
+        st = self.stats
+        ttk.Label(box, text=f"玩了 {st.get('played', 0)} 局，贏了 {st.get('won', 0)} 局",
+                  font=(FONT, 11, "bold")).pack(anchor="w")
+        names = {m.id: m.name for m in engine.MODES}
+        diffs = {k: n for k, n, *_ in engine.DIFFICULTIES}
+        diffs["custom"] = "自訂"
+        rows = sorted(st.get("best", {}).items())
+        if not rows:
+            ttk.Label(box, text="還沒有紀錄。贏一局就會出現在這裡（用提示的那局不算）。",
+                      foreground="#5b6a68").pack(anchor="w", pady=4)
+        for key, best in rows:
+            mode, diff, ng = (key.split("|") + ["", "", ""])[:3]
+            title = f"{names.get(mode, mode)}・{diffs.get(diff, diff)}{'・不用猜' if ng == 'ng' else ''}"
+            times = "　".join(f"{r['secs']:.1f}s" for r in best)
+            ttk.Label(box, text=f"{title}：{times}").pack(anchor="w")
+        daily = sorted(st.get("daily", {}).items())[-7:]
+        if daily:
+            ttk.Label(box, text="每日挑戰（最近 7 天）", font=(FONT, 10, "bold")).pack(anchor="w", pady=(8, 0))
+            for day, secs in reversed(daily):
+                ttk.Label(box, text=f"{day}：{secs:.1f}s").pack(anchor="w")
+        ttk.Button(box, text="關閉", command=d.destroy).pack(anchor="e", pady=(8, 0))
+
+    def exists(self) -> bool:
+        try:
+            return bool(self.win.winfo_exists())
+        except Exception:  # noqa: BLE001
+            return False
+
+    def lift(self) -> None:
+        try:
+            self.win.deiconify()
+            self.win.lift()
+            self.win.focus_force()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def close(self) -> None:
+        self._stop_timer()
+        self.generating = False
+        try:
+            self.win.destroy()
+        except Exception:  # noqa: BLE001
+            pass

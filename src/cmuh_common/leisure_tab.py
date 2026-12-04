@@ -1,0 +1,35 @@
+# -*- coding: utf-8 -*-
+"""主程式「休閒模式」分頁(2026-12-04 使用者定案:放在「設定」前面)。
+
+內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷)。
+主程式只呼叫 build_leisure_tab,把寵物勾選框的變數/回呼和開遊戲的回呼傳進來。
+"""
+from __future__ import annotations
+
+from typing import Callable
+
+
+def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet_available: bool,
+                      open_minesweeper: Callable[[], None]) -> None:
+    from tkinter import ttk
+
+    ttk.Label(parent, text="休閒模式", font=("Microsoft JhengHei UI", 14, "bold")).pack(anchor="w")
+    ttk.Label(parent, text="看診空檔放鬆一下。每台電腦各自設定，不影響其他電腦與門診功能。",
+              foreground="gray").pack(anchor="w", pady=(0, 8))
+
+    pet = ttk.LabelFrame(parent, text="桌面寵物小蟎", padding=10)
+    pet.pack(fill="x", pady=(0, 10))
+    ttk.Checkbutton(pet, text="寵物模式（勾選才會出現）", variable=pet_var, command=on_pet_toggle,
+                    state="normal" if pet_available else "disabled").pack(anchor="w", pady=2)
+    ttk.Label(pet, text=("會在桌面下緣爬來爬去的像素蠕形蟎。右鍵餵食（每個真的有門診的時段一餐）、"
+                         "跳舞、換衣服、看圖鑑；可以拖著甩出去、雙擊轉圈。點牠不會搶走 HIS 的輸入焦點。"),
+              foreground="gray", wraplength=620, justify="left").pack(anchor="w", pady=(2, 0))
+
+    games = ttk.LabelFrame(parent, text="小遊戲", padding=10)
+    games.pack(fill="x")
+    row = ttk.Frame(games)
+    row.pack(fill="x")
+    ttk.Button(row, text="踩地雷", command=open_minesweeper, width=12).pack(side="left")
+    ttk.Label(row, text=("初級 9×9、中級 16×16、高級 30×16，也可以自訂（最大 40×24）。\n"
+                         "玩法：經典、六角形、雙雷格、騎士、無邊界、每日挑戰；可選「保證不用猜」。"),
+              foreground="gray", justify="left").pack(side="left", padx=10)

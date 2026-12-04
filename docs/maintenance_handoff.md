@@ -142,9 +142,27 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
 - 驗證：`tests/test_roster_weekend_year_2026_10_19.py`；跨週期帳本見
   `tests/test_roster_premonth_ledger_2026_08_20.py::TestTheYearlyCycleResetsTheLedger`。
 
+## 休閒模式分頁（2026-12-04）
+
+使用者定案：主程式「設定」前面多一個「休閒模式」分頁（`leisure_tab.py`、`_create_leisure_tab`），
+放寵物模式開關與小遊戲。
+
+### 踩地雷
+
+程式在 `src/cmuh_common/minesweeper/`；紀錄與上次的選擇存在各電腦 `settings/minesweeper_stats.json`。
+
+- 大小：初級 9×9／10、中級 16×16／40、高級 30×16／99（同 Windows 經典版），自訂寬 5–40、高 5–24。
+- 玩法：經典、六角形（6 個鄰居）、雙雷格（一格最多 2 顆，右鍵 1 支→2 支→拔掉）、騎士（數字算日字形
+  8 格）、無邊界（上下左右相連）、每日挑戰（當天每台電腦同一盤中級、保證不用猜，第一次完成的時間列入紀錄）。
+- 操作：第一下一定安全；左鍵開、右鍵插旗、在已開的數字上按左／右／中鍵展開周圍；F2 或點小蟎臉新局。
+- 保證不用猜：`solver.no_guess_layout` 在背景執行緒產生（不卡主程式），只用人推得出的規則
+  （剩 0 顆、剛好滿、子集合相減、全盤剩餘數）模擬開完整盤；5 秒內找不到就給最接近的盤面並明說可能要猜
+  （雙雷格高級較常發生）。「提示」用同一個推理器，該局不列入紀錄。
+- 驗證：`tests/test_minesweeper_2026_12_04.py`（各玩法規則、推理器不推錯、不用猜盤面可解、紀錄、視窗、分頁）。
+
 ## 桌面寵物小蟎（2026-12-04）
 
-使用者定案；程式在 `src/cmuh_common/desk_pet/`，主程式只有「小工具」分頁的「寵物模式」勾選框、
+使用者定案；程式在 `src/cmuh_common/desk_pet/`，主程式只有「休閒模式」分頁的「寵物模式」勾選框、
 `_apply_desk_pet` 與結束時的 `shutdown`。狀態存在各電腦 `settings/desk_pet_state.json`。
 
 - **預設關閉**：只有勾選的電腦才會出現；勾選與否也存在同一個檔，不會影響別台。
