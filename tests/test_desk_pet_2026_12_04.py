@@ -643,6 +643,7 @@ def test_two_pets_close_together_interact(tk_root, tmp_path):
     ctl.state.pets.append(model.Pet(id=20, name="b", stage=3, variety="mint"))
     ctl.set_enabled(True)
     try:
+        ctl.user_away = True                                     # 互動走路只在沒人用電腦時
         a, b = list(ctl.views.values())
         b.x, b.y = a.x + 40, a.y
         for v in (a, b):

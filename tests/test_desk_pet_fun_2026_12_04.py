@@ -763,3 +763,27 @@ def test_feed_menu_label_says_feed_even_without_rooms(tk_root, tmp_path):
         assert any(lb.startswith("餵食") and "診間" in lb for lb in labels)
     finally:
         ctl.shutdown()
+
+
+def test_social_walk_stops_when_input_resumes(tk_root, tmp_path):
+    ctl, box = _crawl_ctl(tk_root, tmp_path, 20.0)
+    try:
+        ctl.state.pets.append(model.Pet(id=20, name="b", stage=3, variety="mint"))
+        ctl.rebuild()
+        ctl._tick()
+        a, b = list(ctl.views.values())
+        called = []
+        a.state = b.state = "idle"
+        a.walk_to(a.x + 300, then=lambda: called.append(1))
+        b.walk_to(b.x - 300)
+        a.step(1 / 30, 0.0)
+        assert a.state == "goto"
+        box["idle"] = 0.2                       # 走到一半碰了滑鼠
+        ctl._tick()
+        pos = (a.x, b.x)
+        for v in (a, b):
+            v.step(1 / 30, 0.0)
+        assert (a.x, b.x) == pos and a.state == b.state == "idle"
+        assert a.goal is None and b.goal is None and not called
+    finally:
+        ctl.shutdown()

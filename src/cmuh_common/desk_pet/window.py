@@ -711,6 +711,9 @@ class PetView:
                 self.mood, self.mood_t = "happy", 1.0
             elif self._walk_toward(cur[0], speed * 2.4, dt) and random.random() < dt * 2:
                 self.emit("heart")
+        elif st == "goto" and not ctl.user_away:   # 互相走過去/歡迎也算爬:有人在用就取消,不跑回呼
+            self.goal = None
+            self.state, self.t = "idle", 1.5
         elif st == "goto":
             g = self.goal
             if g is None:
