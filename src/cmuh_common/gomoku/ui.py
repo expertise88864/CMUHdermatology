@@ -270,12 +270,17 @@ class GomokuWindow:
             if self.vs_ai:
                 counted = records.add_result(self.stats, self.level, g.rule, result, hinted=self.hinted)
                 self.recorded = counted
+                streak = 0
                 if counted and result == "win":
                     row = self.stats["vs"][records.record_key(self.level, g.rule)]
+                    streak = row["streak"]
                     if row["streak"] >= 2:
                         text += f"　{row['streak']} 連勝"
                 elif not counted:
                     text += "（用了提示，不列入戰績）"
+                if result == "win":                # 桌面寵物有開就一起慶祝
+                    from .. import fun_events
+                    fun_events.emit("gomoku", counted=bool(counted), level=self.level, streak=streak)
             else:
                 records.add_two_player(self.stats)
                 self.recorded = True

@@ -162,6 +162,8 @@ HATS: tuple[Item, ...] = (
           "ooooooooooo")),
     Item("party", "hat", "派對帽", "寵物孵化週年",
          ("...o...", "..oKo..", "..oYo..", ".oUYUo.", ".oYUYo.", "oUYUYUo", "ooooooo")),
+    Item("headband", "hat", "勝利頭帶", "踩地雷過關一次（不用提示）",
+         ("....o....", "...oYo...", "ooooYoooo", "oRRRRRRRo", "ooooooooo")),
 )
 CLOTHES: tuple[Item, ...] = (
     Item("coat", "cloth", "小白袍", "累積吃 30 餐",
@@ -181,6 +183,8 @@ FEET: tuple[Item, ...] = (
     Item("redshoe", "feet", "小紅鞋", "第一次生蛋", colors={"7": "#e2473f", "8": "#ff9a90"}),
     Item("slipper", "feet", "藍白拖", "養成第 3 隻成蟲", colors={"7": "#3f78d8", "8": "#ffffff"}),
     Item("boots", "feet", "黃雨鞋", "和黃雨衣同時解鎖", colors={"7": "#ffd84a", "8": "#fff7c4"}),
+    Item("gosock", "feet", "棋子襪", "五子棋贏過電腦一次（普通或困難、不用提示）",
+         colors={"5": "#2b2b2b", "6": "#ffffff"}),
 )
 ACCS: tuple[Item, ...] = (
     Item("mask", "acc", "口罩", "開啟寵物模式就有"),
@@ -226,6 +230,10 @@ FOODS: tuple[Food, ...] = (
                              "oBBBBBBo", "oooooooo"), "寵物孵化週年"),
 )
 FOOD_BY_ID = {f.id: f for f in FOODS}
+# 沒開診時的點心(使用者 2026-12-04):只加親密度、不算一餐，不列入圖鑑
+SNACK = Food("snack", "小餅乾", ("........", "..oooo..", ".oBBBBo.", "oBnBBnBo", "oBBBBBBo", "oBBnBBno",
+                                ".oBBBBo.", "..oooo.."), "沒開診時的點心")
+FOOD_BY_ID[SNACK.id] = SNACK
 
 
 @dataclass(frozen=True)
@@ -255,6 +263,7 @@ PARTICLES = {
     "note": ("..ooo", "..o.o", "..o..", "ooo..", "oo..."),
     "z": ("UUUU", "..U.", ".U..", "UUUU"),
     "spark": ("..Y..", ".YyY.", "YyWyY", ".YyY.", "..Y.."),
+    "sweat": ("..U..", ".UUU.", "UUWUU", "UUUUU", ".UUU."),
 }
 
 NAMES = ("小蟎", "豆豆", "阿蟎", "米粒", "芝麻", "布丁", "小豆", "麻糬", "花生", "團子",

@@ -689,6 +689,7 @@ def _crawl_ctl(tk_root, tmp_path, idle):
                             rng=random.Random(1))
     box = {"idle": idle}
     ctl.idle_seconds = lambda: box["idle"]
+    ctl.peek_side = lambda v: 0             # 探頭另外測(test_desk_pet_play):這裡只看爬行
     ctl.state.pets[0].stage = 4
     ctl.set_enabled(True)
     return ctl, box

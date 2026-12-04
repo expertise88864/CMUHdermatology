@@ -43,7 +43,7 @@ class Pet:
     laid_on: str = ""
     hatched_on: str = ""
     bond: int = 0                                   # 親密度點數(talk.BOND_LEVELS)
-    daily: dict = field(default_factory=lambda: {"day": "", "pat": 0, "dance": 0})
+    daily: dict = field(default_factory=lambda: {"day": "", "pat": 0, "dance": 0, "play": 0, "game": 0})
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "stage": self.stage, "variety": self.variety,
@@ -69,10 +69,11 @@ class PetState:
     scale: int = 3
     pets: list = field(default_factory=list)
     family: list = field(default_factory=list)
-    meals: dict = field(default_factory=lambda: {"date": "", "seen": [], "fed": [], "done": []})
+    meals: dict = field(default_factory=lambda: {"date": "", "seen": [], "fed": [], "done": [], "snack": []})
     stats: dict = field(default_factory=lambda: {
         "meals_total": 0, "pats_total": 0, "dances_total": 0, "adults_raised": 0,
-        "eggs_laid": 0, "streak": 0, "last_fed_day": "", "rainbow_given": False})
+        "eggs_laid": 0, "streak": 0, "last_fed_day": "", "rainbow_given": False,
+        "snacks_total": 0, "games_won": 0, "mine_wins": 0, "gomoku_wins": 0, "plays_total": 0})
     unlocked: dict = field(default_factory=lambda: {
         "varieties": [], "items": ["mask"], "foods": [], "stages": [0]})
     next_id: int = 1
@@ -247,7 +248,7 @@ def tick_meals(state: PetState, now: datetime, evidence: set) -> list:
     if state.meals.get("date") != today:
         if state.meals.get("date"):
             ev.extend(_close_day(state))
-        state.meals = {"date": today, "seen": [], "fed": [], "done": []}
+        state.meals = {"date": today, "seen": [], "fed": [], "done": [], "snack": []}
     seen = state.meals["seen"]
     for s in sorted(evidence or ()):
         if s in (1, 2, 3) and s not in seen:
@@ -288,7 +289,7 @@ def feed(state: PetState, now: datetime, rng: random.Random, food: Optional[str]
     cur = clock_slot(now)
     state.meals["fed"].append(cur)
     state.meals["done"].append(cur)
-    if food not in catalog.FOOD_BY_ID:          # 拖過去的那一份已經決定好是什麼食物
+    if food not in catalog.FOOD_BY_ID or food == catalog.SNACK.id:   # 拖過去的那一份已經決定好是什麼食物
         food = meal_food(state, today, rng)
     st = state.stats
     st["meals_total"] = st.get("meals_total", 0) + 1
@@ -308,18 +309,50 @@ def feed(state: PetState, now: datetime, rng: random.Random, food: Optional[str]
     return food, ev
 
 
+def snack_status(state: PetState, now: datetime) -> tuple:
+    """（可不可以給點心， 選單上的字）。這一節有門診 → 吃正餐，不顯示點心（字是空的）。
+
+    使用者 2026-12-04:在家、沒填診間、休診時也能互動 —— 每一節一份點心，只加親密度，不會長大，
+    也不影響肚子餓與三餐規則。"""
+    cur = clock_slot(now)
+    label = SLOT_LABEL[cur]
+    m = state.meals if state.meals.get("date") == now.date().isoformat() else {}
+    if cur in m.get("seen", []):
+        return False, ""
+    if cur in m.get("snack", []):
+        return False, f"點心（{label}吃過了）"
+    return True, "給點心（只加親密度，不會長大）"
+
+
+def give_snack(state: PetState, now: datetime) -> tuple:
+    """給這一節的點心。回 （是否給了， 事件）。"""
+    ev = tick_meals(state, now, set())          # 換日時先結算前一天
+    ok, why = snack_status(state, now)
+    if not ok:
+        return False, ev + ([Event("info", None, why)] if why else [])
+    state.meals.setdefault("snack", []).append(clock_slot(now))
+    state.stats["snacks_total"] = state.stats.get("snacks_total", 0) + 1
+    today = now.date()
+    ev.append(Event("snack", None, catalog.SNACK.name, catalog.SNACK.id))
+    for p in list(state.pets):
+        ev.extend(add_bond(p, "snack", today))
+    return True, ev
+
+
 # ── 互動 ──────────────────────────────────────────────────────────────
 
 # 親密度:吃飯 +3;摸摸 +1(每天最多算 8 次);跳舞 +2(每天最多算 5 次)。
 # 有每日上限,是為了「放鬆」而不是比誰點得多。
-BOND_GAIN = {"meal": 3, "pat": 1, "dance": 2}
-BOND_DAILY_CAP = {"pat": 8, "dance": 5}
+# 點心 +1(每節一份);丟球抓到 +1(每天最多 5 次);小遊戲贏了 +1(每天最多 3 次)。
+BOND_GAIN = {"meal": 3, "pat": 1, "dance": 2, "snack": 1, "play": 1, "game": 1}
+BOND_DAILY_CAP = {"pat": 8, "dance": 5, "play": 5, "game": 3}
+DAILY_KEYS = ("pat", "dance", "play", "game")
 
 
 def add_bond(p: Pet, kind: str, today: date) -> list:
     day = today.isoformat()
     if p.daily.get("day") != day:
-        p.daily = {"day": day, "pat": 0, "dance": 0}
+        p.daily = {"day": day, **{k: 0 for k in DAILY_KEYS}}
     cap = BOND_DAILY_CAP.get(kind)
     if cap is not None:
         if p.daily.get(kind, 0) >= cap:
@@ -343,6 +376,30 @@ def record_dance(state: PetState, p: Pet, today: date) -> list:
     p.care["dances"] = p.care.get("dances", 0) + 1
     state.stats["dances_total"] = state.stats.get("dances_total", 0) + 1
     return add_bond(p, "dance", today) + check_unlocks(state, today)
+
+
+def record_play(state: PetState, p: Pet, today: date) -> list:
+    """丟球被牠抓到。"""
+    state.stats["plays_total"] = state.stats.get("plays_total", 0) + 1
+    return add_bond(p, "play", today)
+
+
+GOMOKU_UNLOCK_LEVELS = frozenset({"normal", "hard"})
+
+
+def record_game(state: PetState, kind: str, today: date, *, counted: bool, level: str = "") -> list:
+    """休閒模式的小遊戲贏了(使用者 2026-12-04:跟小遊戲連動)。counted = 沒用提示、有列入紀錄;
+    只有 counted 才算解鎖條件。畫面上每一隻都加一點親密度(每天最多 3 次)。"""
+    st = state.stats
+    st["games_won"] = st.get("games_won", 0) + 1
+    if counted and kind == "minesweeper":
+        st["mine_wins"] = st.get("mine_wins", 0) + 1
+    if counted and kind == "gomoku" and level in GOMOKU_UNLOCK_LEVELS:
+        st["gomoku_wins"] = st.get("gomoku_wins", 0) + 1
+    ev: list = []
+    for p in list(state.pets):
+        ev.extend(add_bond(p, "game", today))
+    return ev + check_unlocks(state, today)
 
 
 OWNER_MAX = 6
@@ -442,6 +499,7 @@ def _unlock_rules(state: PetState, today: date) -> list:
         ("hoodie", st.get("pats_total", 0) >= 50), ("shades", st.get("dances_total", 0) >= 30),
         ("raincoat", st.get("streak", 0) >= 5), ("boots", st.get("streak", 0) >= 5),
         ("redshoe", st.get("eggs_laid", 0) >= 1), ("slipper", st.get("adults_raised", 0) >= 3),
+        ("headband", st.get("mine_wins", 0) >= 1), ("gosock", st.get("gomoku_wins", 0) >= 1),
         ("party", any(p.hatched_on and festivals.is_anniversary(p.hatched_on, today)
                       for p in state.pets + state.family)),
     ]
@@ -501,8 +559,7 @@ def _pet_from(d) -> Optional[Pet]:
                    laid_on=str(d.get("laid_on") or ""), hatched_on=str(d.get("hatched_on") or ""),
                    bond=_int(d.get("bond")),
                    daily={"day": str(_dict(d.get("daily")).get("day") or ""),
-                          "pat": _int(_dict(d.get("daily")).get("pat")),
-                          "dance": _int(_dict(d.get("daily")).get("dance"))})
+                          **{k: _int(_dict(d.get("daily")).get(k)) for k in DAILY_KEYS}})
     except Exception:  # noqa: BLE001
         logging.debug("[桌面寵物] 略過壞掉的寵物資料", exc_info=True)
         return None
@@ -523,9 +580,10 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     m = _dict(d.get("meals"))
     st.meals = {"date": str(m.get("date") or ""),
                 **{k: sorted({_int(x) for x in (m.get(k) or []) if _int(x) in (1, 2, 3)})
-                   for k in ("seen", "fed", "done")}}
+                   for k in ("seen", "fed", "done", "snack")}}
     s = _dict(d.get("stats"))
-    for k in ("meals_total", "pats_total", "dances_total", "adults_raised", "eggs_laid", "streak"):
+    for k in ("meals_total", "pats_total", "dances_total", "adults_raised", "eggs_laid", "streak",
+              "snacks_total", "games_won", "mine_wins", "gomoku_wins", "plays_total"):
         st.stats[k] = _int(s.get(k))
     st.stats["last_fed_day"] = str(s.get("last_fed_day") or "")
     st.stats["rainbow_given"] = bool(s.get("rainbow_given", False))
@@ -533,7 +591,7 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     st.unlocked = {
         "varieties": [x for x in (u.get("varieties") or []) if x in catalog.VARIETY_BY_ID],
         "items": [x for x in (u.get("items") or []) if x in catalog.ITEM_BY_ID],
-        "foods": [x for x in (u.get("foods") or []) if x in catalog.FOOD_BY_ID],
+        "foods": [x for x in (u.get("foods") or []) if x in catalog.FOOD_BY_ID and x != catalog.SNACK.id],
         "stages": [x for x in (u.get("stages") or []) if isinstance(x, int) and 0 <= x <= catalog.ADULT],
     }
     for k, v in (("items", "mask"), ("stages", 0)):

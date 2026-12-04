@@ -520,6 +520,10 @@ class MinesweeperWindow:
             self.msg.configure(text="踩到了！點中間的小蟎再來一局")
         if self._can_save:
             records.save(self.stats_path, self.stats)
+        if b.won:                                  # 桌面寵物有開就一起慶祝(沒開什麼都不做)
+            from .. import fun_events
+            counted = not self.hinted and bool(rank)
+            fun_events.emit("minesweeper", counted=counted, record=counted and rank == 1 and not daily)
 
     # ── 提示 / 紀錄 ──
     def hint(self) -> None:

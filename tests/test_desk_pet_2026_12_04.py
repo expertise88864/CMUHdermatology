@@ -331,7 +331,7 @@ def test_catalog_counts_match_user_decision():
     assert len(catalog.VARIETIES) == 22
     assert sum(s.need for s in catalog.STAGES[:-1]) == 17
     assert catalog.MAX_ON_SCREEN == 3
-    assert model.dex_progress(model.PetState())[1] == 22 + 26 + 10
+    assert model.dex_progress(model.PetState())[1] == 22 + 28 + 10       # 2026-12-04 小遊戲連動 +2 件
 
 
 # ── GUI ──────────────────────────────────────────────────────────────
