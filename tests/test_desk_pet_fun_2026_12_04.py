@@ -254,9 +254,11 @@ def test_menu_has_fortune_and_offwork(tk_root, tmp_path, monkeypatch):
 def test_clinic_progress_pure():
     rs = [_rs("下午", waiting=7), _rs("下午", room="102", waiting=3, light="12"),
           _rs("早上", room="103", closed=True), _rs("下午", room="104", stale=True, waiting=50),
-          _rs("下午", room="105", doctor=""), _rs("晚上", room="106", stopped=True)]
+          _rs("下午", room="105", doctor="", light="--"), _rs("晚上", room="106", stopped=True)]
     p = offwork.clinic_progress(rs)
-    assert [x.room for x in p] == ["101", "102", "103", "106"]           # 快取/沒醫師的不採用
+    assert [x.room for x in p] == ["101", "102", "103", "106"]           # 快取/沒醫師又沒看診號的不採用
+    blank = offwork.clinic_progress([_rs("下午", room="107", doctor="", light="8", waiting=2)])
+    assert offwork.running_slots(blank) == {2}                           # 沒醫師但有有效看診號:算在看
     assert offwork.running_slots(p) == {2} and offwork.finished_slots(p) == {1}
     assert offwork.waiting_total(p) == 10
     assert offwork.progress_lines(p) == ["101 午診：看到 5 號・待診 7 位", "102 午診：看到 12 號・待診 3 位",
@@ -576,9 +578,10 @@ def test_unknown_rooms():
           _rs("下午", room="102", stale=True, closed=True),      # 快取顯示已關診 → 不擋
           _rs("下午", room="103", error=True),                   # 查詢錯誤 → 不知道
           RoomStatus(room="104", light=""),                       # 主程式還沒查到 → 不知道
-          _rs("下午", room="105", stale=True, doctor=""),        # 快取沒醫師(沒診)→ 不擋
-          _rs("下午", room="106", waiting=1)]                    # 新鮮資料 → 不擋
-    assert offwork.unknown_rooms(rs) == {("101", 2), ("103", 2), ("104", 0)}
+          _rs("下午", room="105", stale=True, doctor="", light="--"),   # 快取沒醫師也沒看診號 → 不擋
+          _rs("下午", room="106", waiting=1),                    # 新鮮資料 → 不擋
+          _rs("下午", room="107", stale=True, doctor="", light="5")]    # 快取沒醫師但有看診號 → 不知道
+    assert offwork.unknown_rooms(rs) == {("101", 2), ("103", 2), ("104", 0), ("107", 2)}
 
 
 def test_reenable_with_stale_running_room_does_not_celebrate(tk_root, tmp_path):
@@ -611,6 +614,28 @@ def test_unfetched_room_blocks_celebration_on_startup(tk_root, tmp_path):
     try:
         assert ctl.state.offwork_done == ""
         rooms[0] = _rs("下午", closed=True)
+        clock.t = _at(17, 1)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()
+    finally:
+        ctl.shutdown()
+
+
+# ── 外審第 2 批第 6 輪 ────────────────────────────────────────────────
+
+def test_reenable_with_stale_blank_doctor_room_does_not_celebrate(tk_root, tmp_path):
+    rooms = [_rs("下午", doctor="", light="5", waiting=2)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms + [_rs("下午", room="103", waiting=1)], _at(16, 59))
+    ctl.status_provider = lambda: list(rooms)
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        ctl.set_enabled(False)
+        rooms[:] = [_rs("下午", doctor="", light="5", stale=True, waiting=2), _rs("下午", room="103", closed=True)]
+        clock.t = _at(17, 0, 5)
+        ctl.set_enabled(True)
+        assert ctl.state.offwork_done == ""                      # 101 只有快取(沒醫師、燈號 5):不放
+        rooms[:] = [_rs("下午", doctor="", light="9", waiting=0, closed=True), _rs("下午", room="103", closed=True)]
         clock.t = _at(17, 1)
         ctl._poll_status()
         assert ctl.state.offwork_done == D.isoformat()

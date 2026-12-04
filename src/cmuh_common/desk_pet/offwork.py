@@ -94,14 +94,26 @@ class RoomProgress:
     closed: bool              # 已關診
 
 
+# 跟浮動門診 should_show_room 一致:這些燈號是佔位字,不是真的看診號
+_PLACEHOLDER_LIGHT = {"--", "—", "休", "0", ""}
+
+
+def _has_activity(s) -> bool:
+    """這一筆有「這個診有在看」的跡象:有醫師姓名,或有有效的看診號(浮動門診同一條規則)。
+    [外審 第 2 批第 6 輪] 醫師欄空白但燈號有效的診間也算,不能當成沒在看。"""
+    if str(getattr(s, "doctor", "") or "").strip():
+        return True
+    return str(getattr(s, "light", "") or "").strip() not in _PLACEHOLDER_LIGHT
+
+
 def clinic_progress(statuses: Iterable) -> List[RoomProgress]:
-    """只採用可信的資料:查到了、不是錯誤、不是上次的快取、有醫師、認得出是哪一節。"""
+    """只採用可信的資料:查到了、不是錯誤、不是上次的快取、有看診跡象、認得出是哪一節。"""
     out = []
     for s in statuses or ():
         try:
             if not getattr(s, "fetched", False) or getattr(s, "error", False) or getattr(s, "stale", False):
                 continue
-            if not str(getattr(s, "doctor", "") or "").strip():
+            if not _has_activity(s):
                 continue
             slot = slot_of(getattr(s, "slot", ""))
             if not slot:
@@ -123,7 +135,7 @@ def unknown_rooms(statuses: Iterable) -> set:
     [外審 第 2 批第 5 輪] clinic_progress 只採用可信資料,但「不可信」不等於「沒在看」:
     - 主程式還沒查到(fetched=False,例如剛開程式);
     - 查詢錯誤;
-    - 只拿到上次的快取,而快取顯示還在看診(沒關診、不是未開診)。
+    - 只拿到上次的快取,而快取顯示還在看診(沒關診、不是未開診,有醫師或有效看診號)。
     這些診間在下班煙火與待診合計上一律當「不知道」——寧可晚放,也不要在還在看診時放。"""
     out = set()
     for s in statuses or ():
@@ -133,7 +145,7 @@ def unknown_rooms(statuses: Iterable) -> set:
             if not getattr(s, "fetched", False) or getattr(s, "error", False):
                 out.add((room, slot))
             elif getattr(s, "stale", False) and not getattr(s, "closed", False) \
-                    and not getattr(s, "stopped", False) and str(getattr(s, "doctor", "") or "").strip():
+                    and not getattr(s, "stopped", False) and _has_activity(s):
                 out.add((room, slot))
         except Exception:  # noqa: BLE001
             continue
