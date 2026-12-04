@@ -1,0 +1,238 @@
+# -*- coding: utf-8 -*-
+"""戀愛養成遊戲《白袍之下》(使用者 2026-12-04 定案:顧言澈線 7 章、8 種結局、可選性別)回歸測試。"""
+import json
+import os
+import random
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from cmuh_common.romance import engine, script  # noqa: E402
+
+# 走到真結局的一條固定路線(c = 選項原始序號,q = 問答選第幾個)
+TRUE_PATH = [("c", 1), ("c", 0), ("c", 2), ("q", 1), ("c", 0), ("c", 0), ("c", 0), ("q", 1), ("c", 0), ("c", 1),
+             ("c", 0), ("c", 1), ("c", 2), ("c", 0), ("q", 1), ("c", 1), ("c", 3), ("c", 1)]
+
+
+def _play(story, picks):
+    picks = list(picks)
+    while True:
+        v = story.view()
+        if v.kind in ("say", "title", "quiz_result"):
+            story.advance()
+            continue
+        if v.kind == "ending":
+            return v.ending["id"]
+        kind, i = picks.pop(0)
+        assert kind == ("c" if v.kind == "choice" else "q"), (kind, v.kind, story.ch, story.pos)
+        if kind == "c":
+            assert i in [k for k, _t in v.options]
+            story.choose(i)
+        else:
+            story.answer(i)
+
+
+def _random_run(rng):
+    s = engine.Story(engine.Profile(me=rng.choice("fm"), li=rng.choice("fm")))
+    while True:
+        v = s.view()
+        if v.kind in ("say", "title", "quiz_result"):
+            s.advance()
+        elif v.kind == "ending":
+            return v.ending["id"], s
+        elif v.kind == "choice":
+            assert v.options, (s.ch, s.pos)                  # 永遠至少有一個可選
+            s.choose(rng.choice(v.options)[0])
+        else:
+            q = script.QUIZZES[s._nodes()[s.pos][1]]
+            s.answer(q["answer"] if rng.random() < .8 else 0)
+
+
+# ── 劇本完整性 ────────────────────────────────────────────────────────
+
+def test_script_is_well_formed():
+    from cmuh_common.romance import ui
+    assert len(script.CHAPTERS) == 7 and len(script.ENDINGS) == 8
+    for ci, ch in enumerate(script.CHAPTERS):
+        labels = [n[1] for n in ch if n[0] == "label"]
+        assert len(labels) == len(set(labels)), ci
+        assert ch[0][0] == "t"                                # 每章先出標題卡
+        for n in ch:
+            kind = n[0]
+            assert kind in ("t", "bg", "n", "s", "choice", "quiz", "label", "goto", "if", "set", "ending"), n
+            if kind == "goto":
+                assert n[1] in labels, (ci, n)
+            elif kind == "if":
+                assert n[2] in labels, (ci, n)
+            elif kind == "bg":
+                assert n[1] in ui.SCENES, n
+            elif kind == "s":
+                assert n[1] in script.CAST and (n[1] == "me" or n[1] in ui.LOOKS), n
+                assert n[2] in ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised"), n
+            elif kind == "quiz":
+                q = script.QUIZZES[n[1]]
+                assert 0 <= q["answer"] < len(q["options"]) and q["explain"]
+            elif kind == "choice":
+                assert 2 <= len(n[1]) <= 4
+                assert any(not o.get("need") for o in n[1]), (ci, n)   # 至少一個不用條件
+                for o in n[1]:
+                    assert o["text"] and (not o.get("goto") or o["goto"] in labels), (ci, o)
+                    assert set(o.get("fx", {})) <= {"aff", "trust", "skill", "charm", "flag"}
+    assert script.CHAPTERS[-1][-1] == ("ending",)
+    assert script.ENDINGS[-1]["need"] == {}                    # 最後一個一定接得住
+    assert len(script.QUIZZES) <= 4                            # 使用者:只穿插少部分
+
+
+def test_every_line_renders_for_every_gender_combo():
+    for me in engine.GENDERS:
+        for li in engine.GENDERS:
+            prof = engine.Profile(name="測試", me=me, li=li)
+            texts = []
+            for ch in script.CHAPTERS:
+                for n in ch:
+                    if n[0] in ("n", "t"):
+                        texts.append(n[1])
+                    elif n[0] == "s":
+                        texts.append(n[3])
+                    elif n[0] == "choice":
+                        texts += [o["text"] for o in n[1]]
+            texts += [t for e in script.ENDINGS for t in e["text"]]
+            for t in texts:
+                out = engine.fmt(t, prof)
+                assert "{" not in out and "}" not in out, t
+    f = engine.Profile(me="m", li="f").tokens()
+    assert f["gu"] == "顧言汐" and f["ta"] == "她" and f["jr"] == "學弟" and f["sr"] == "學長"
+    m = engine.Profile(me="f", li="m").tokens()
+    assert m["gu"] == "顧言澈" and m["ta"] == "他" and m["jr"] == "學妹" and m["looks"] == "好漂亮"
+
+
+def test_no_supervisor_power_over_player():
+    """使用者定案:顧言澈是「沒有考核權的客座顧問兼企業執行長」。"""
+    lines = " ".join(n[3] for ch in script.CHAPTERS for n in ch if n[0] == "s" and n[1] == "gu")
+    assert "不評分" in lines and "考核" in lines and "不是你的主管" in lines
+
+
+# ── 引擎 ──────────────────────────────────────────────────────────────
+
+def test_true_ending_path():
+    s = engine.Story(engine.Profile(name="小芸"))
+    assert _play(s, TRUE_PATH) == "true"
+    assert {"confessed", "research_saved"} <= s.flags
+
+
+def test_all_endings_reachable_by_play():
+    rng = random.Random(1)
+    got = set()
+    for _ in range(9000):
+        e, _s = _random_run(rng)
+        got.add(e)
+        if len(got) == len(script.ENDINGS):
+            break
+    assert got == set(script.ENDING_BY_ID)
+
+
+def test_locked_option_cannot_be_chosen_and_quiz_effects():
+    s = engine.Story()
+    s.ch, s.pos = 4, 0                                         # 第五章:第一個選項要 noticed_data 或醫術 7
+    while s.view().kind != "choice":
+        s.advance()
+    ids = [i for i, _t in s.view().options]
+    assert 0 not in ids
+    s.choose(0)                                                # 選不到的不生效
+    assert "research_saved" not in s.flags and s.view().kind == "choice"
+    s.flags.add("noticed_data")
+    assert 0 in [i for i, _t in s.view().options]
+    s2 = engine.Story()
+    s2.ch, s2.pos = 1, 0
+    while s2.view().kind != "quiz":
+        v = s2.view()
+        s2.choose(v.options[0][0]) if v.kind == "choice" else s2.advance()
+    skill = s2.stats["skill"]
+    assert s2.answer(1) is True and s2.stats["skill"] == skill + 1
+    assert s2.view().kind == "quiz_result" and s2.view().correct
+
+
+def test_save_roundtrip_and_bad_saves():
+    s = engine.Story(engine.Profile(name="阿哲", me="m", li="f"))
+    for _ in range(25):
+        v = s.view()
+        if v.kind == "choice":
+            s.choose(v.options[0][0])
+        elif v.kind == "quiz":
+            s.answer(0)
+            break
+        else:
+            s.advance()
+    d = json.loads(json.dumps(s.to_dict(), ensure_ascii=False))
+    again = engine.Story.from_dict(d)
+    assert again is not None and again.to_dict() == s.to_dict()
+    assert again.view().kind == s.view().kind
+    assert engine.Story.from_dict(None) is None
+    assert engine.Story.from_dict({"ch": 99}) is None
+    assert engine.Story.from_dict({"ch": 0, "pos": 9999}) is None
+    bad = engine.Story.from_dict({"profile": {"name": "x" * 50, "me": "?", "li": 3}, "stats": {"aff": -5}})
+    assert bad.profile.name == "x" * engine.NAME_MAX and bad.profile.me == "f" and bad.profile.li == "m"
+    assert bad.stats["aff"] == 0
+
+
+def test_save_file_keeps_endings(tmp_path):
+    p = str(tmp_path / "romance_save.json")
+    data, ok = engine.load_file(p)
+    assert ok and data == {"save": None, "endings": []}
+    engine.save_file(p, {"save": None, "endings": ["sweet", "bogus"]})
+    data, ok = engine.load_file(p)
+    assert data["endings"] == ["sweet"]
+
+
+# ── 視窗 ──────────────────────────────────────────────────────────────
+
+def test_window_plays_hides_and_resumes(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    path = str(tmp_path / "romance_save.json")
+    w = RomanceWindow(tk_root, save_path=path)
+    try:
+        w.start_new(engine.Profile(name="小芸", me="f", li="f"))
+        assert w.view.kind == "title"
+        for _ in range(200):
+            if w.view.kind == "choice":
+                break
+            w.next()
+        assert w.view.kind == "choice"
+        x1, y1, x2, y2, _cb = w._buttons[1]                    # 點第 2 個選項(用畫面座標)
+
+        class _E:
+            pass
+        e = _E()
+        e.x, e.y = (x1 + x2) / 2 * w.k, (y1 + y2) / 2 * w.k
+        w._click(e)
+        assert "frank" in w.story.flags
+        w.hide()                                              # 老闆鍵
+        tk_root.update()
+        assert w.win.state() == "withdrawn"
+        saved = json.loads(open(path, encoding="utf-8").read())["save"]
+        assert saved["profile"]["li"] == "f" and "frank" in saved["flags"]
+        w.present()
+        assert w.win.state() == "normal"
+    finally:
+        w.close()
+    w2 = RomanceWindow(tk_root, save_path=path)                # 重開:可以繼續
+    try:
+        assert any("繼續" in w2.cv.itemcget(i, "text") for i in w2.cv.find_all()
+                   if w2.cv.type(i) == "text")
+    finally:
+        w2.close()
+
+
+def test_window_records_ending(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    path = str(tmp_path / "romance_save.json")
+    w = RomanceWindow(tk_root, save_path=path)
+    try:
+        s = engine.Story()
+        s.ch, s.pos = 6, len(script.CH7) - 1
+        w._start(s)
+        assert w.story is None                                # 結局畫面
+        data = json.loads(open(path, encoding="utf-8").read())
+        assert data["endings"] == ["missed"] and data["save"] is None
+    finally:
+        w.close()

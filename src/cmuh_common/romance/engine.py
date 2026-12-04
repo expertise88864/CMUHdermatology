@@ -1,0 +1,295 @@
+# -*- coding: utf-8 -*-
+"""戀愛養成遊戲的引擎(純邏輯,不碰 Tk;可單元測試)。
+
+Story 依 script.CHAPTERS 一步一步走:自動處理 bg/label/goto/if/set,停在需要玩家的節點
+(台詞、旁白、章節標題、選項、問答、結局)。存檔是單純的 dict(見 to_dict / from_dict),
+存在各電腦的 settings/romance_save.json;已看過的結局另外記,開新遊戲也不會清掉。
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import Optional
+
+from . import script
+
+GENDERS = ("f", "m")
+NAME_MAX = 8
+LOG_MAX = 120
+
+
+@dataclass
+class Profile:
+    name: str = "小芸"
+    me: str = "f"           # 主角性別
+    li: str = "m"           # 對方性別
+
+    def tokens(self) -> dict:
+        return {
+            "name": self.name,
+            "gu": "顧言澈" if self.li == "m" else "顧言汐",
+            "ta": "他" if self.li == "m" else "她",
+            "me_ta": "他" if self.me == "m" else "她",
+            "jr": "學弟" if self.me == "m" else "學妹",
+            "sr": "學長" if self.me == "m" else "學姊",
+            "looks": "好帥" if self.me == "m" else "好漂亮",
+        }
+
+
+class _Safe(dict):
+    def __missing__(self, key):
+        return "{" + key + "}"
+
+
+def fmt(text: str, profile: Profile) -> str:
+    return str(text).format_map(_Safe(profile.tokens()))
+
+
+def clean_name(name: str) -> str:
+    return " ".join(str(name or "").split())[:NAME_MAX]
+
+
+# ── 條件 / 效果 ──
+def _as_list(v) -> list:
+    if v is None:
+        return []
+    return list(v) if isinstance(v, (list, tuple)) else [v]
+
+
+def check(cond: Optional[dict], stats: dict, flags: set) -> bool:
+    if not cond:
+        return True
+    for k, v in cond.items():
+        if k == "any":
+            if not any(check(c, stats, flags) for c in v):
+                return False
+        elif k == "flag":
+            if not all(f in flags for f in _as_list(v)):
+                return False
+        elif k == "noflag":
+            if any(f in flags for f in _as_list(v)):
+                return False
+        elif stats.get(k, 0) < v:
+            return False
+    return True
+
+
+def ending_for(stats: dict, flags: set) -> dict:
+    for e in script.ENDINGS:
+        if check(e["need"], stats, flags):
+            return e
+    return script.ENDINGS[-1]
+
+
+@dataclass
+class View:
+    """畫面要顯示的東西。kind:title / say / choice / quiz / quiz_result / ending。"""
+    kind: str
+    speaker: str = ""        # 角色 id("" = 旁白)
+    expr: str = "normal"
+    text: str = ""
+    options: list = field(default_factory=list)   # choice:[(原始序號, 文字)];quiz:[文字]
+    bg: str = ""
+    ending: Optional[dict] = None
+    correct: Optional[bool] = None
+
+
+class Story:
+    def __init__(self, profile: Optional[Profile] = None) -> None:
+        self.profile = profile or Profile()
+        self.ch = 0
+        self.pos = 0
+        self.stats = dict(script.START_STATS)
+        self.flags: set = set()
+        self.bg = ""
+        self.log: list = []
+        self.quiz_result: Optional[dict] = None     # 剛答完的題目(先秀解說再往下)
+        self.ending: Optional[str] = None
+
+    # ── 走劇本 ──
+    def _nodes(self) -> list:
+        return script.CHAPTERS[self.ch]
+
+    def _jump(self, label: str) -> None:
+        for i, node in enumerate(self._nodes()):
+            if node[0] == "label" and node[1] == label:
+                self.pos = i + 1
+                return
+        raise KeyError(f"第 {self.ch + 1} 章找不到 label:{label}")
+
+    def apply(self, fx: Optional[dict]) -> None:
+        for k, v in (fx or {}).items():
+            if k == "flag":
+                self.flags.update(_as_list(v))
+            elif k in self.stats:
+                self.stats[k] = max(0, self.stats[k] + int(v))
+
+    def _settle(self) -> None:
+        """跳過不用玩家操作的節點,停在要顯示的那一個。"""
+        for _ in range(10_000):
+            if self.ending is not None or self.quiz_result is not None:
+                return
+            nodes = self._nodes()
+            if self.pos >= len(nodes):            # 章節結束 → 下一章
+                if self.ch + 1 >= len(script.CHAPTERS):
+                    self._finish()
+                    return
+                self.ch, self.pos = self.ch + 1, 0
+                continue
+            node = nodes[self.pos]
+            kind = node[0]
+            if kind == "bg":
+                self.bg = node[1]
+            elif kind == "label":
+                pass
+            elif kind == "goto":
+                self._jump(node[1])
+                continue
+            elif kind == "if":
+                if check(node[1], self.stats, self.flags):
+                    self._jump(node[2])
+                    continue
+            elif kind == "set":
+                self.apply(node[1])
+            elif kind == "ending":
+                self._finish()
+                return
+            else:
+                return
+            self.pos += 1
+        raise RuntimeError("劇本出現無限迴圈")
+
+    def _finish(self) -> None:
+        self.ending = ending_for(self.stats, self.flags)["id"]
+
+    def view(self) -> View:
+        self._settle()
+        p = self.profile
+        if self.ending is not None:
+            return View("ending", bg=self.bg, ending=script.ENDING_BY_ID[self.ending])
+        if self.quiz_result is not None:
+            q = self.quiz_result
+            return View("quiz_result", bg=self.bg, correct=q["correct"], text=q["explain"],
+                        options=[q["answer_text"]])
+        node = self._nodes()[self.pos]
+        kind = node[0]
+        if kind == "t":
+            return View("title", text=node[1], bg=self.bg)
+        if kind == "n":
+            return View("say", text=fmt(node[1], p), bg=self.bg)
+        if kind == "s":
+            return View("say", speaker=node[1], expr=node[2], text=fmt(node[3], p), bg=self.bg)
+        if kind == "choice":
+            opts = [(i, fmt(o["text"], p)) for i, o in enumerate(node[1])
+                    if check(o.get("need"), self.stats, self.flags)]
+            return View("choice", options=opts, bg=self.bg)
+        if kind == "quiz":
+            q = script.QUIZZES[node[1]]
+            return View("quiz", text=q["q"], options=list(q["options"]), bg=self.bg)
+        raise ValueError(f"不認得的節點:{node!r}")
+
+    def speaker_name(self, speaker: str) -> str:
+        if not speaker:
+            return ""
+        return fmt(script.CAST.get(speaker, {"name": speaker})["name"], self.profile)
+
+    def _remember(self, text: str) -> None:
+        self.log.append(text)
+        del self.log[:-LOG_MAX]
+
+    def advance(self) -> None:
+        """台詞/旁白/標題/問答解說 → 下一步。選項與問答要用 choose / answer。"""
+        v = self.view()
+        if v.kind in ("say", "title"):
+            name = self.speaker_name(v.speaker)
+            self._remember(f"{name}：{v.text}" if name else v.text)
+            self.pos += 1
+        elif v.kind == "quiz_result":
+            self.quiz_result = None
+            self.pos += 1
+
+    def choose(self, index: int) -> None:
+        """index = 原始選項序號(View.options 裡的第一個值)。不能選的選項不會生效。"""
+        v = self.view()
+        if v.kind != "choice" or index not in [i for i, _t in v.options]:
+            return
+        opt = self._nodes()[self.pos][1][index]
+        self._remember(f"▶ {fmt(opt['text'], self.profile)}")
+        self.apply(opt.get("fx"))
+        if opt.get("goto"):
+            self._jump(opt["goto"])
+        else:
+            self.pos += 1
+
+    def answer(self, index: int) -> bool:
+        v = self.view()
+        if v.kind != "quiz":
+            return False
+        q = script.QUIZZES[self._nodes()[self.pos][1]]
+        ok = index == q["answer"]
+        if ok:
+            self.apply({"skill": 1, "trust": 1})
+        self.quiz_result = {"correct": ok, "explain": q["explain"], "answer_text": q["options"][q["answer"]]}
+        self._remember(f"【小問答】{q['q']} → {'答對' if ok else '答錯'}（{q['options'][q['answer']]}）")
+        return ok
+
+    # ── 存讀檔 ──
+    def to_dict(self) -> dict:
+        return {"profile": {"name": self.profile.name, "me": self.profile.me, "li": self.profile.li},
+                "ch": self.ch, "pos": self.pos, "stats": dict(self.stats), "flags": sorted(self.flags),
+                "bg": self.bg, "log": list(self.log), "quiz_result": self.quiz_result, "ending": self.ending}
+
+    @classmethod
+    def from_dict(cls, d) -> Optional["Story"]:
+        """壞掉的存檔回 None(由呼叫端當作沒有存檔)。"""
+        if not isinstance(d, dict):
+            return None
+        try:
+            raw = d.get("profile")
+            pr: dict = raw if isinstance(raw, dict) else {}
+            me, li = str(pr.get("me") or ""), str(pr.get("li") or "")
+            prof = Profile(name=clean_name(str(pr.get("name") or "")) or "小芸",
+                           me=me if me in GENDERS else "f", li=li if li in GENDERS else "m")
+            s = cls(prof)
+            s.ch = int(d.get("ch", 0))
+            s.pos = int(d.get("pos", 0))
+            if not (0 <= s.ch < len(script.CHAPTERS)) or not (0 <= s.pos <= len(script.CHAPTERS[s.ch])):
+                return None
+            raw_st = d.get("stats")
+            st: dict = raw_st if isinstance(raw_st, dict) else {}
+            s.stats = {k: max(0, int(st.get(k, v))) for k, v in script.START_STATS.items()}
+            s.flags = {str(f) for f in (d.get("flags") or []) if isinstance(f, str)}
+            s.bg = str(d.get("bg") or "")
+            s.log = [str(x) for x in (d.get("log") or [])][-LOG_MAX:]
+            qr = d.get("quiz_result")
+            if isinstance(qr, dict) and {"correct", "explain", "answer_text"} <= set(qr):
+                s.quiz_result = {"correct": bool(qr["correct"]), "explain": str(qr["explain"]),
+                                 "answer_text": str(qr["answer_text"])}
+            end = d.get("ending")
+            s.ending = end if end in script.ENDING_BY_ID else None
+            s.view()                               # 確認走得下去(劇本改版後的舊存檔)
+            return s
+        except Exception:  # noqa: BLE001
+            logging.debug("[戀愛遊戲] 存檔壞掉,當作沒有", exc_info=True)
+            return None
+
+
+# ── 存檔檔案(進度 + 看過的結局) ──
+def load_file(path: str) -> tuple:
+    """回傳 (資料 dict, 可不可以存)。檔案暫時讀不到時不存,以免蓋掉進度。"""
+    from ..atomic_io import safe_load_json_ex
+    data, status = safe_load_json_ex(path, None)
+    if status == "error":
+        logging.warning("[戀愛遊戲] 存檔暫時讀不到，本次不存")
+        return {"save": None, "endings": []}, False
+    data = data if isinstance(data, dict) else {}
+    endings = [e for e in (data.get("endings") or []) if e in script.ENDING_BY_ID]
+    return {"save": data.get("save"), "endings": sorted(set(endings))}, True
+
+
+def save_file(path: str, data: dict) -> None:
+    try:
+        from ..atomic_io import atomic_write_json
+        atomic_write_json(path, data)
+    except Exception:  # noqa: BLE001
+        logging.warning("[戀愛遊戲] 存檔失敗", exc_info=True)

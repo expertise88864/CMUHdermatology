@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """主程式「休閒模式」分頁(2026-12-04 使用者定案:放在「設定」前面)。
 
-內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋)。
+內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋、戀愛遊戲)。
 主程式只呼叫 build_leisure_tab,把寵物勾選框的變數/回呼和開遊戲的回呼傳進來;
 五子棋沒傳回呼時由這裡自己開(視窗掛在分頁所在的主視窗下)。
 """
@@ -42,6 +42,12 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
     ttk.Label(row2, text=("和電腦下（簡單／普通／困難）或兩人輪流下；可執黑或執白。\n"
                           "棋盤 15×15 或 19×19；規則：自由（五子以上）或標準（剛好五子）。"),
               foreground="gray", justify="left").pack(side="left", padx=10)
+    row3 = ttk.Frame(games)
+    row3.pack(fill="x", pady=(8, 0))
+    ttk.Button(row3, text="戀愛遊戲", command=_romance_opener(parent), width=12).pack(side="left")
+    ttk.Label(row3, text=("《白袍之下：皮膚科心動處方》七章、八種結局，可選自己與對方的性別。\n"
+                          "每一步自動存檔；Esc 立刻收起視窗，再按一次按鈕就回來。"),
+              foreground="gray", justify="left").pack(side="left", padx=10)
 
 
 def _gomoku_opener(parent) -> Callable[[], None]:
@@ -59,6 +65,26 @@ def _gomoku_opener(parent) -> Callable[[], None]:
             holder["win"] = GomokuWindow(parent.winfo_toplevel(), stats_path=get_conf_path("gomoku_stats.json"))
         except Exception:  # noqa: BLE001
             logging.warning("[五子棋] 開啟失敗(不影響其他功能)", exc_info=True)
+            holder.pop("win", None)
+
+    return open_window
+
+
+def _romance_opener(parent) -> Callable[[], None]:
+    """開戀愛遊戲;已經開著(或被 Esc 收起來)就叫回前面。存檔在 settings/romance_save.json。"""
+    holder: dict = {}
+
+    def open_window() -> None:
+        win = holder.get("win")
+        if win is not None and win.exists():
+            win.present()
+            return
+        try:
+            from .paths import get_conf_path
+            from .romance.ui import RomanceWindow
+            holder["win"] = RomanceWindow(parent.winfo_toplevel(), save_path=get_conf_path("romance_save.json"))
+        except Exception:  # noqa: BLE001
+            logging.warning("[戀愛遊戲] 開啟失敗(不影響其他功能)", exc_info=True)
             holder.pop("win", None)
 
     return open_window
