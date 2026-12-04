@@ -10141,6 +10141,24 @@ class AutomationApp:
         self.floating_clinic_opacity = tk.DoubleVar(
             value=float(self._floating_clinic_settings.get("opacity", 0.85)))
 
+        # ─── 桌面寵物「小蟎」(2026-12-04 使用者定案:預設關閉,勾選「寵物模式」才出現) ───
+        #   餵食時段跟著上面同一份門診燈號(_collect_widget_room_status),不另外查網站。
+        #   寵物視窗一律不搶焦點;出錯只關掉寵物,不影響熱鍵與門診刷新。
+        self.desk_pet = None
+        self.desk_pet_enabled = tk.BooleanVar(value=False)
+        try:
+            from cmuh_common.desk_pet.window import DeskPetController
+            self.desk_pet = DeskPetController(
+                self.root,
+                state_path=get_conf_path('desk_pet_state.json'),
+                status_provider=self._collect_widget_room_status,
+                on_user_disable=lambda: self.desk_pet_enabled.set(False),
+            )
+            self.desk_pet_enabled.set(self.desk_pet.enabled)
+        except Exception:
+            logging.warning("[桌面寵物] 初始化失敗(不影響其他功能)", exc_info=True)
+            self.desk_pet = None
+
         self.root.after(50, self.deferred_initialization)
         self.root.after(100, self.process_ui_queue)
 
@@ -10159,6 +10177,13 @@ class AutomationApp:
             self._close_floating_clinic()
         except Exception:
             pass
+        # 桌面寵物:存檔並關掉寵物視窗(fail-open)
+        try:
+            _pet = getattr(self, "desk_pet", None)
+            if _pet is not None:
+                _pet.shutdown()
+        except Exception:
+            logging.debug("[桌面寵物] 結束時關閉失敗", exc_info=True)
         stop_event_main.set()
         # [O21] stop_event_automation 也設，讓所有業務迴圈即時退出
         try:
@@ -11189,6 +11214,8 @@ class AutomationApp:
         self._register_lazy_tab("診斷書", lambda frame: self._create_certificate_tab(frame))
         self._register_lazy_tab("小工具", lambda frame: self._create_other_programs_tab(frame))
         self._register_lazy_tab("縮寫速寫", lambda frame: self._create_abbrev_tab(frame))
+        # [2026-12-04 使用者] 「休閒模式」放在「設定」前面:寵物模式開關 + 踩地雷
+        self._register_lazy_tab("休閒模式", lambda frame: self._create_leisure_tab(frame))
         self._register_lazy_tab("設定", lambda frame: self._create_settings_tab(frame))
         self._register_lazy_tab("系統日誌", lambda frame: self._create_log_tab(frame))
 
@@ -11406,7 +11433,7 @@ class AutomationApp:
 
         # 2. [修正] 用 grid_remove()/grid() 取代 pack_forget()/pack()
         #    僅在狀態改變時呼叫，減少不必要的版面重算
-        hide_links = selected_tab_text in ("診斷書", "小工具", "縮寫速寫", "設定")
+        hide_links = selected_tab_text in ("診斷書", "小工具", "縮寫速寫", "休閒模式", "設定")
         if hide_links != self._bottom_links_hidden:
             self._bottom_links_hidden = hide_links
             if hide_links:
@@ -11762,6 +11789,13 @@ class AutomationApp:
         try:
             if self._normalize_widget_mode(self.clinic_widget_mode.get()) != "off":
                 self.root.after(800, self._apply_clinic_widget_mode)
+        except Exception:
+            pass
+        # 桌面寵物:上次有勾「寵物模式」才叫出來(延後,讓主視窗先完成啟動)
+        try:
+            _pet = getattr(self, "desk_pet", None)
+            if _pet is not None and _pet.enabled:
+                self.root.after(1500, self._apply_desk_pet)
         except Exception:
             pass
 
@@ -13509,6 +13543,45 @@ class AutomationApp:
         except Exception:
             logging.debug("[門診小工具] 切換顯示方式失敗", exc_info=True)
         self._save_floating_clinic_settings()
+
+    def _create_leisure_tab(self, parent):
+        """「休閒模式」分頁:寵物模式開關 + 小遊戲(內容在 cmuh_common/leisure_tab.py)。"""
+        from cmuh_common.leisure_tab import build_leisure_tab
+        build_leisure_tab(
+            parent,
+            pet_var=self.desk_pet_enabled,
+            on_pet_toggle=self._apply_desk_pet,
+            pet_available=getattr(self, "desk_pet", None) is not None,
+            open_minesweeper=self._open_minesweeper,
+        )
+
+    def _open_minesweeper(self):
+        """開踩地雷視窗;已經開著就叫到前面。紀錄存在 settings/minesweeper_stats.json。"""
+        if getattr(self, "_shutting_down", False):
+            return
+        win = getattr(self, "_minesweeper_win", None)
+        if win is not None and win.exists():
+            win.lift()
+            return
+        try:
+            from cmuh_common.minesweeper.ui import MinesweeperWindow
+            self._minesweeper_win = MinesweeperWindow(
+                self.root, stats_path=get_conf_path('minesweeper_stats.json'))
+        except Exception:
+            logging.warning("[踩地雷] 開啟失敗(不影響其他功能)", exc_info=True)
+            self._minesweeper_win = None
+
+    def _apply_desk_pet(self):
+        """依「寵物模式」勾選框開關桌面寵物(設定存在 settings/desk_pet_state.json)。"""
+        if getattr(self, "_shutting_down", False):
+            return
+        pet = getattr(self, "desk_pet", None)
+        if pet is None:
+            return
+        try:
+            pet.set_enabled(bool(self.desk_pet_enabled.get()))
+        except Exception:
+            logging.warning("[桌面寵物] 切換失敗(不影響其他功能)", exc_info=True)
 
     def _set_floating_clinic_opacity(self, *args):
         try:
