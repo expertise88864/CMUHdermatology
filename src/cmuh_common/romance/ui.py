@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import engine, script
+from . import engine, portrait, script
 
 FONT = "Microsoft JhengHei UI"
 W, H = 820, 520
@@ -28,16 +28,8 @@ SCENES = {
     "hall": {"sky": ("#2b3a55", "#41587d"), "floor": "#6b4a3a", "name": "成果發表會"},
 }
 
-# ── 角色外觀(立繪用 Canvas 幾何圖形畫) ──
-LOOKS = {
-    "gu": {"hair": "#1d1d29", "outfit": "#1f2c47", "inner": "#ffffff", "tie": "#7a1f33", "skin": "#f6d8c4"},
-    "lin": {"hair": "#6b4a32", "outfit": "#ffffff", "inner": "#4f86c6", "tie": "", "skin": "#f3d2bb",
-            "glasses": True},
-    "xia": {"hair": "#e0a04a", "outfit": "#3aa6a0", "inner": "#3aa6a0", "tie": "", "skin": "#f8dcc8"},
-    "boss": {"hair": "#a7a7a7", "outfit": "#ffffff", "inner": "#8fa3b8", "tie": "#3b5b7a", "skin": "#eccab2"},
-    "inv": {"hair": "#2a2a2a", "outfit": "#5a4630", "inner": "#f1e6d2", "tie": "#c9a227", "skin": "#e9c4a8"},
-}
-LONG_HAIR = {"xia"}            # 這些角色固定長髮;顧言澈/汐依玩家選的性別
+# 立繪在 portrait.py(動漫風向量圖;romance/art/ 放了圖檔就用圖檔)。顧言澈/汐依玩家選的性別,其他固定。
+FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m"}
 
 
 class RomanceWindow:
@@ -334,85 +326,16 @@ class RomanceWindow:
         self._fit("bg")
 
     def _draw_portrait(self, who: str, expr: str) -> None:
-        if who not in LOOKS or self._portrait == (who, expr):
-            if who in LOOKS:
-                self.cv.tag_raise("char")
+        if who not in portrait.STYLES:
+            return
+        if self._portrait == (who, expr):
+            self.cv.tag_raise("char")
             return
         self._portrait = (who, expr)
-        cv = self.cv
-        cv.delete("char")
-        lk = LOOKS[who]
-        long_hair = who in LONG_HAIR or (who == "gu" and self.story is not None and self.story.profile.li == "f")
-        cx, top = 600, 70
-        t = "char"
-        hair, skin = lk["hair"], lk["skin"]
-        if long_hair:                                          # 長髮(在臉後面)
-            cv.create_polygon(cx - 78, top + 40, cx + 78, top + 40, cx + 92, top + 250, cx - 92, top + 250,
-                              fill=hair, outline="", tags=t)
-        # 身體
-        cv.create_polygon(cx - 120, BOX_TOP + 10, cx - 95, top + 215, cx + 95, top + 215, cx + 120, BOX_TOP + 10,
-                          fill=lk["outfit"], outline="#2a2a2a", width=2, tags=t)
-        cv.create_polygon(cx - 30, top + 212, cx + 30, top + 212, cx, top + 290, fill=lk["inner"], outline="", tags=t)
-        if lk["tie"]:
-            cv.create_polygon(cx - 9, top + 222, cx + 9, top + 222, cx + 12, top + 285, cx, top + 298,
-                              cx - 12, top + 285, fill=lk["tie"], outline="", tags=t)
-        cv.create_rectangle(cx - 16, top + 165, cx + 16, top + 215, fill=skin, outline="", tags=t)
-        # 臉
-        cv.create_oval(cx - 62, top + 30, cx + 62, top + 185, fill=skin, outline="#7a5a4a", width=2, tags=t)
-        cv.create_arc(cx - 70, top + 12, cx + 70, top + 120, start=0, extent=180, fill=hair, outline=hair, tags=t)
-        cv.create_polygon(cx - 66, top + 66, cx - 40, top + 50, cx + 10, top + 72, cx + 66, top + 60, cx + 66, top + 66,
-                          fill=hair, outline="", tags=t)
-        if who == "boss":
-            cv.create_line(cx - 30, top + 160, cx - 18, top + 166, fill="#b8927a", tags=t)
-        if who == "inv":                                       # 梁董的小鬍子
-            cv.create_polygon(cx - 20, top + 140, cx, top + 134, cx + 20, top + 140, cx, top + 144,
-                              fill=hair, outline="", tags=t)
-        ey, ex = top + 108, 28
-        dark = "#2b1d1a"
-        for sx in (-1, 1):
-            x = cx + sx * ex
-            if expr in ("smile", "blush"):
-                cv.create_arc(x - 11, ey - 6, x + 11, ey + 10, start=20, extent=140, style="arc", outline=dark,
-                              width=3, tags=t)
-            elif expr == "cold":
-                cv.create_line(x - 11, ey + 2, x + 11, ey + 2, fill=dark, width=3, tags=t)
-                cv.create_oval(x - 4, ey + 2, x + 4, ey + 8, fill=dark, outline="", tags=t)
-            elif expr == "surprised":
-                cv.create_oval(x - 8, ey - 9, x + 8, ey + 9, fill="#ffffff", outline=dark, width=2, tags=t)
-                cv.create_oval(x - 3, ey - 3, x + 3, ey + 3, fill=dark, outline="", tags=t)
-            else:
-                cv.create_oval(x - 7, ey - 7, x + 7, ey + 8, fill=dark, outline="", tags=t)
-                cv.create_oval(x - 3, ey - 5, x + 1, ey - 1, fill="#ffffff", outline="", tags=t)
-            by = ey - 20
-            if expr == "sad":                                   # 眉頭往上(八字眉)
-                cv.create_line(x - 12, by - 3 * sx, x + 12, by + 3 * sx, fill=hair, width=3, tags=t)
-            elif expr in ("cold", "smirk"):                     # 眉頭往下(冷淡/挑眉)
-                cv.create_line(x - 12, by + 2 * sx, x + 12, by - 3 * sx, fill=hair, width=3, tags=t)
-            else:
-                cv.create_line(x - 12, by, x + 12, by, fill=hair, width=3, tags=t)
-        if lk.get("glasses"):
-            for sx in (-1, 1):
-                x = cx + sx * ex
-                cv.create_oval(x - 17, ey - 14, x + 17, ey + 14, outline="#5a4a3a", width=2, tags=t)
-            cv.create_line(cx - 11, ey, cx + 11, ey, fill="#5a4a3a", width=2, tags=t)
-        my = top + 148
-        if expr in ("blush",):
-            for sx in (-1, 1):
-                cv.create_oval(cx + sx * 42 - 13, my - 18, cx + sx * 42 + 13, my - 8, fill="#f7a8b4", outline="",
-                               tags=t)
-        if expr in ("smile", "blush"):
-            cv.create_arc(cx - 14, my - 12, cx + 14, my + 8, start=200, extent=140, style="arc", outline="#8a3a3a",
-                          width=3, tags=t)
-        elif expr == "smirk":
-            cv.create_line(cx - 12, my, cx + 14, my - 5, fill="#8a3a3a", width=3, tags=t)
-        elif expr == "sad":
-            cv.create_arc(cx - 12, my - 2, cx + 12, my + 14, start=20, extent=140, style="arc", outline="#8a3a3a",
-                          width=3, tags=t)
-        elif expr == "surprised":
-            cv.create_oval(cx - 6, my - 6, cx + 6, my + 6, fill="#8a3a3a", outline="", tags=t)
-        else:
-            cv.create_line(cx - 10, my, cx + 10, my, fill="#8a3a3a", width=3, tags=t)
-        self._fit(t)
+        self.cv.delete("char")
+        gender = self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
+        if portrait.draw(self.cv, who, expr, gender, 612, 30, "char", k=self.k) == "vector":
+            self._fit("char")
 
     def _hud(self) -> None:
         s = self.story
@@ -420,8 +343,8 @@ class RomanceWindow:
             return
         hearts = min(5, s.stats["aff"] // 10)
         text = f"第 {s.ch + 1} 章　{s.speaker_name('gu')} " + "♥" * hearts + "♡" * (5 - hearts)
-        self.cv.create_rectangle(W - 290, 6, W - 6, 32, fill="#fff4f6", outline="#d58a9c", tags="ui")
-        self.cv.create_text(W - 148, 19, text=text, font=(FONT, 10), fill="#a03a5a", tags="ui")
+        self.cv.create_rectangle(6, 30, 290, 56, fill="#fff4f6", outline="#d58a9c", tags="ui")   # 左上,不蓋到立繪
+        self.cv.create_text(148, 43, text=text, font=(FONT, 10), fill="#a03a5a", tags="ui")
 
     def _textbox(self, name: str, text: str) -> None:
         cv = self.cv

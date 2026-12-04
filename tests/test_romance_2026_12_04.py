@@ -54,7 +54,7 @@ def _random_run(rng):
 # ── 劇本完整性 ────────────────────────────────────────────────────────
 
 def test_script_is_well_formed():
-    from cmuh_common.romance import ui
+    from cmuh_common.romance import portrait, ui
     assert len(script.CHAPTERS) == 7 and len(script.ENDINGS) == 8
     for ci, ch in enumerate(script.CHAPTERS):
         labels = [n[1] for n in ch if n[0] == "label"]
@@ -70,7 +70,7 @@ def test_script_is_well_formed():
             elif kind == "bg":
                 assert n[1] in ui.SCENES, n
             elif kind == "s":
-                assert n[1] in script.CAST and (n[1] == "me" or n[1] in ui.LOOKS), n
+                assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES), n
                 assert n[2] in ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised"), n
             elif kind == "quiz":
                 q = script.QUIZZES[n[1]]
@@ -309,3 +309,41 @@ def test_old_save_with_quiz_result_hides_quiz_when_not_approved(monkeypatch):
     assert again.quiz_result is None and again.view().kind != "quiz_result"
     assert not any(x.startswith(engine.QUIZ_LOG_PREFIX) for x in again.log)
     assert again.view().kind in ("say", "choice", "title")
+
+
+# ── 立繪(使用者 2026-12-04:要帥、要漂亮的畫風) ──────────────────────
+
+def test_every_portrait_draws_for_every_expression_and_gender(tk_root):
+    import tkinter as tk
+    from cmuh_common.romance import portrait
+    cv = tk.Canvas(tk_root, width=820, height=520)
+    try:
+        for who in portrait.STYLES:
+            for g in ("m", "f"):
+                for e in portrait.EXPRESSIONS:
+                    assert portrait.draw(cv, who, e, g, 600, 30, "p") in ("vector", "image")
+                    assert len(cv.find_withtag("p")) > 30          # 是一張有細節的圖,不是幾個圓
+                    cv.delete("p")
+    finally:
+        cv.destroy()
+
+
+def test_art_png_replaces_vector_portrait(tk_root, tmp_path, monkeypatch):
+    import tkinter as tk
+    from cmuh_common.romance import portrait
+    monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))
+    monkeypatch.setattr(portrait, "_photo_cache", {})
+    img = tk.PhotoImage(master=tk_root, width=20, height=30)
+    img.put("#ff0000", to=(0, 0, 20, 30))
+    img.write(str(tmp_path / "gu_f.png"), format="png")
+    assert portrait.art_path("gu", "f", "blush") == str(tmp_path / "gu_f.png")   # 這個性別共用一張
+    assert portrait.art_path("gu", "m", "blush") is None
+    cv = tk.Canvas(tk_root, width=820, height=520)
+    try:
+        assert portrait.draw(cv, "gu", "blush", "f", 600, 30, "p") == "image"
+        assert portrait.draw(cv, "gu", "blush", "m", 600, 30, "q") == "vector"
+        (tmp_path / "gu_f.png").write_bytes(b"not a png")                    # 壞掉的圖:退回程式畫的
+        monkeypatch.setattr(portrait, "_photo_cache", {})
+        assert portrait.draw(cv, "gu", "blush", "f", 600, 30, "r") == "vector"
+    finally:
+        cv.destroy()
