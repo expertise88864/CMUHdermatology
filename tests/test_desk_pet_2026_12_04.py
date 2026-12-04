@@ -796,6 +796,86 @@ class _StuckUser32:
         self.calls.append((h, cmd))
         return True
 
+    ShowWindow = ShowWindowAsync
+
+
+class _FakeUser32:
+    """藏 = ShowWindowAsync 立即生效;放回只能經 ShowWindow(主執行緒同步)。"""
+    def __init__(self):
+        self.visible = {}
+        self.shows = 0
+
+    def IsWindow(self, h):
+        return h in self.visible
+
+    def IsWindowVisible(self, h):
+        return self.visible.get(h, False)
+
+    def ShowWindowAsync(self, h, cmd):
+        assert cmd == 0, "背景執行緒不可非同步放回(外審第 3 輪)"
+        self.visible[h] = False
+        return True
+
+    def ShowWindow(self, h, cmd):
+        self.visible[h] = True
+        self.shows += 1
+        return True
+
+
+def test_overlay_guard_restore_is_done_by_main_thread_not_queued(monkeypatch):
+    from cmuh_common.desk_pet import overlay
+    fake = _FakeUser32()
+    monkeypatch.setattr(overlay, "_user32", lambda: fake)
+    g = overlay.OverlayGuard()
+    fake.visible[7] = True
+    g.register(7)
+    with g.hidden() as ok:
+        assert ok and fake.visible[7] is False
+    assert fake.visible[7] is False                     # 做完:只記待放回,沒有排隊中的「放回」
+    # 下一個熱鍵緊接著開始(主執行緒還沒放回):收回待放回清單,寵物始終藏著
+    with g.hidden() as ok2:
+        assert ok2 and fake.visible[7] is False
+        g.restore_pending()                             # 熱鍵進行中主執行緒 tick:不放回
+        assert fake.visible[7] is False
+    g.restore_pending()                                 # 都做完 → 主執行緒同步放回
+    assert fake.visible[7] is True and fake.shows == 1
+    g.restore_pending()                                 # 沒有待放回 → 不重複
+    assert fake.shows == 1
+    # 放回之後的下一個熱鍵:看得見 → 照常藏
+    with g.hidden() as ok3:
+        assert ok3 and fake.visible[7] is False
+    g.unregister(7)                                     # 關掉的視窗不再放回
+    g.restore_pending()
+    assert fake.shows == 1
+
+
+def test_foreground_focus_does_not_touch_shared_user32_binding():
+    if sys.platform != "win32":
+        pytest.skip("Windows 專屬")
+    import ctypes
+    from cmuh_common import his_window
+    shared = ctypes.windll.user32.GetGUIThreadInfo
+    before = shared.argtypes
+    his_window.foreground_focus()
+    assert shared.argtypes == before                    # 片語展開綁的共用函式不被改
+    from cmuh_common.desk_pet import overlay
+    overlay._user32()
+    assert ctypes.windll.user32.ShowWindowAsync is not overlay._user32().ShowWindowAsync
+
+
+def test_abbrev_focus_lookup_still_works_after_foreground_focus():
+    if sys.platform != "win32":
+        pytest.skip("Windows 專屬")
+    from cmuh_common import abbrev_engine, his_window
+    abbrev_engine._get_focused_window_handle()          # 片語展開先綁好
+    his_window.foreground_focus()                       # 再用新的焦點檢查
+    import ctypes
+    from ctypes import wintypes
+    info = abbrev_engine._GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(info)
+    fn = ctypes.windll.user32.GetGUIThreadInfo
+    fn(wintypes.DWORD(0), ctypes.byref(info))          # 不可丟 ArgumentError
+
 
 def test_overlay_guard_reports_timeout_so_hotkey_aborts(monkeypatch):
     from cmuh_common.desk_pet import overlay
@@ -810,6 +890,7 @@ def test_overlay_guard_reports_timeout_so_hotkey_aborts(monkeypatch):
         with g.hidden() as inner:                       # 巢狀也一樣誠實回報
             assert inner is False
     assert not g.suspended
+    g.restore_pending()
     assert (42, overlay._SW_SHOWNOACTIVATE) in fake.calls   # 做完照樣放回
 
     g2 = overlay.OverlayGuard()                         # 沒有寵物視窗 → 立刻 True

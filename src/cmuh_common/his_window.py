@@ -511,12 +511,28 @@ class _GUITHREADINFO(ctypes.Structure):
     ]
 
 
+_PRIVATE_GUI_THREAD_INFO = None
+
+
+def _private_get_gui_thread_info():
+    """自己的 user32 載入實例上的 GetGUIThreadInfo。
+
+    [外審 2026-12-04 第 3 輪] 不可改 ctypes.windll.user32 上共用的函式物件的 argtypes:
+    片語展開(abbrev_engine)也用它、且綁的是它自己的結構類別;改了它的呼叫會被 ctypes
+    拒絕,換欄位清緩衝的保護就失效。WinDLL 另開一份,函式物件各自獨立。"""
+    global _PRIVATE_GUI_THREAD_INFO
+    if _PRIVATE_GUI_THREAD_INFO is None:
+        fn = ctypes.WinDLL("user32").GetGUIThreadInfo
+        fn.argtypes = [wintypes.DWORD, ctypes.POINTER(_GUITHREADINFO)]
+        fn.restype = wintypes.BOOL
+        _PRIVATE_GUI_THREAD_INFO = fn
+    return _PRIVATE_GUI_THREAD_INFO
+
+
 def foreground_focus() -> int:
     """前景輸入佇列裡目前有鍵盤焦點的 hwnd(GetGUIThreadInfo(0));讀不到回 0。"""
     try:
-        fn = ctypes.windll.user32.GetGUIThreadInfo
-        fn.argtypes = [wintypes.DWORD, ctypes.POINTER(_GUITHREADINFO)]
-        fn.restype = wintypes.BOOL
+        fn = _private_get_gui_thread_info()
         info = _GUITHREADINFO()
         info.cbSize = ctypes.sizeof(info)
         if fn(0, ctypes.byref(info)):

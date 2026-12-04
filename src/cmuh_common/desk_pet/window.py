@@ -1080,6 +1080,7 @@ class DeskPetController:
     def _tick(self) -> None:
         self._after = None
         fast = False
+        GUARD.restore_pending()        # 熱鍵剛做完:在主執行緒同步放回(外審第 3 輪)
         if GUARD.suspended:            # 熱鍵動作中:寵物藏著,動畫暫停,不要把視窗叫回來
             self._last_mono = time.monotonic()
             if self.state.enabled:
