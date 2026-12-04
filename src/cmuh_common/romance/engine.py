@@ -151,6 +151,8 @@ class Story:
                     continue
             elif kind == "set":
                 self.apply(node[1])
+            elif kind == "quiz" and not script.QUIZZES_APPROVED:
+                pass                                   # 題目還沒核可:跳過(劇情照走)
             elif kind == "ending":
                 self._finish()
                 return
@@ -283,7 +285,8 @@ def load_file(path: str) -> tuple:
         logging.warning("[戀愛遊戲] 存檔暫時讀不到，本次不存")
         return {"save": None, "endings": []}, False
     data = data if isinstance(data, dict) else {}
-    endings = [e for e in (data.get("endings") or []) if e in script.ENDING_BY_ID]
+    raw = data.get("endings")
+    endings = [e for e in (raw if isinstance(raw, list) else []) if isinstance(e, str) and e in script.ENDING_BY_ID]
     return {"save": data.get("save"), "endings": sorted(set(endings))}, True
 
 

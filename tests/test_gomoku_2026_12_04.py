@@ -379,3 +379,31 @@ def test_hinted_finished_game_can_still_be_undone(tk_root, tmp_path):
         assert saved.get("vs", {}).get("easy|free") is None   # 戰績沒有變
     finally:
         w.close()
+
+
+def test_hinted_win_replayed_after_undo_rewards_pet_once(tk_root, tmp_path):
+    """外審:用了提示贏 → 悔棋 → 再下同一步贏,桌面寵物只收到一次。"""
+    from cmuh_common import fun_events
+    got = []
+
+    def _listener(kind, info):
+        got.append(kind)
+    fun_events.subscribe(_listener)
+    w, _path = _window(tk_root, tmp_path, opponent="easy")
+    try:
+        w.hint()
+        g = w.game
+        for x, y, c in [(3, 7, BLACK), (4, 7, BLACK), (5, 7, BLACK), (6, 7, BLACK),
+                        (0, 0, WHITE), (2, 0, WHITE), (4, 0, WHITE), (6, 0, WHITE)]:
+            g.cells[g.idx(x, y)] = c
+            g.moves.append(g.idx(x, y))
+        w.play(g.idx(7, 7))
+        assert g.winner == BLACK and got == ["gomoku"]
+        w.undo()
+        w.play(g.idx(7, 7))
+        assert g.winner == BLACK and got == ["gomoku"]
+        w.new_game()
+        assert w.pet_rewarded is False
+    finally:
+        fun_events.unsubscribe(_listener)
+        w.close()

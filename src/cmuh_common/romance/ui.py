@@ -52,6 +52,7 @@ class RomanceWindow:
         self._bg_drawn = None
         self._portrait: Optional[tuple] = None     # (角色, 表情) 目前畫在畫面上的
         self._buttons: list = []                   # (x1, y1, x2, y2, callback)
+        self._dialogs: list = []                   # 開著的子視窗(老闆鍵一起收)
         self.win = tk.Toplevel(root)
         self.win.title(script.TITLE)
         self.win.resizable(False, False)
@@ -87,9 +88,25 @@ class RomanceWindow:
             return False
 
     def hide(self) -> None:
-        """老闆鍵:立刻收起(進度已經存好),從分頁的按鈕再叫出來。"""
+        """老闆鍵:立刻收起(進度已經存好)、子視窗一起關掉,從分頁的按鈕再叫出來。"""
+        for d in self._dialogs:
+            try:
+                d.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+        self._dialogs = []
         self._save()
         self.win.withdraw()
+
+    def _dialog(self, title: str):
+        """遊戲自己的子視窗:在子視窗上按 Esc 也會整個收起來。"""
+        import tkinter as tk
+        d = tk.Toplevel(self.win)
+        d.title(title)
+        d.transient(self.win)
+        d.bind("<Escape>", lambda _e: self.hide())
+        self._dialogs = [x for x in self._dialogs if x.winfo_exists()] + [d]
+        return d
 
     def present(self) -> None:
         self.win.deiconify()
@@ -137,9 +154,7 @@ class RomanceWindow:
     def new_game_dialog(self) -> None:
         import tkinter as tk
         from tkinter import ttk
-        d = tk.Toplevel(self.win)
-        d.title("新遊戲")
-        d.transient(self.win)
+        d = self._dialog("新遊戲")
         d.resizable(False, False)
         f = ttk.Frame(d, padding=14)
         f.pack()
@@ -459,9 +474,7 @@ class RomanceWindow:
     def _info(self, title: str, text: str) -> None:
         import tkinter as tk
         from tkinter import ttk
-        d = tk.Toplevel(self.win)
-        d.title(title)
-        d.transient(self.win)
+        d = self._dialog(title)
         box = tk.Text(d, width=56, height=20, wrap="char", font=(FONT, 10))
         box.insert("1.0", text)
         box.configure(state="disabled")

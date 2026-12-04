@@ -10,6 +10,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from cmuh_common.romance import engine, script  # noqa: E402
 
 # 走到真結局的一條固定路線(c = 選項原始序號,q = 問答選第幾個)
+# 小問答還沒核可(預設,問答節點會跳過)時的真結局路線
+TRUE_PATH_NO_QUIZ = [("c", 1), ("c", 1), ("c", 0), ("c", 2), ("c", 1), ("c", 0), ("c", 0), ("c", 1), ("c", 0),
+                     ("c", 1), ("c", 1), ("c", 0), ("c", 0), ("c", 3), ("c", 1)]
 TRUE_PATH = [("c", 1), ("c", 0), ("c", 2), ("q", 1), ("c", 0), ("c", 0), ("c", 0), ("q", 1), ("c", 0), ("c", 1),
              ("c", 0), ("c", 1), ("c", 2), ("c", 0), ("q", 1), ("c", 1), ("c", 3), ("c", 1)]
 
@@ -114,13 +117,21 @@ def test_no_supervisor_power_over_player():
 
 # ── 引擎 ──────────────────────────────────────────────────────────────
 
-def test_true_ending_path():
+def test_true_ending_path(monkeypatch):
+    monkeypatch.setattr(script, "QUIZZES_APPROVED", True)
     s = engine.Story(engine.Profile(name="小芸"))
     assert _play(s, TRUE_PATH) == "true"
     assert {"confessed", "research_saved"} <= s.flags
 
 
+def test_true_ending_path_without_quizzes():
+    assert script.QUIZZES_APPROVED is False
+    assert _play(engine.Story(), TRUE_PATH_NO_QUIZ) == "true"
+
+
 def test_all_endings_reachable_by_play():
+    """問答還沒核可(預設)時,八個結局也都走得到。"""
+    assert script.QUIZZES_APPROVED is False
     rng = random.Random(1)
     got = set()
     for _ in range(9000):
@@ -131,7 +142,29 @@ def test_all_endings_reachable_by_play():
     assert got == set(script.ENDING_BY_ID)
 
 
-def test_locked_option_cannot_be_chosen_and_quiz_effects():
+def test_quizzes_are_skipped_until_approved(monkeypatch):
+    for approved in (False, True):
+        monkeypatch.setattr(script, "QUIZZES_APPROVED", approved)
+        rng = random.Random(2)
+        seen = set()
+        for _ in range(30):
+            s = engine.Story()
+            while True:
+                v = s.view()
+                seen.add(v.kind)
+                if v.kind == "ending":
+                    break
+                if v.kind == "choice":
+                    s.choose(rng.choice(v.options)[0])
+                elif v.kind == "quiz":
+                    s.answer(0)
+                else:
+                    s.advance()
+        assert ("quiz" in seen) is approved
+
+
+def test_locked_option_cannot_be_chosen_and_quiz_effects(monkeypatch):
+    monkeypatch.setattr(script, "QUIZZES_APPROVED", True)
     s = engine.Story()
     s.ch, s.pos = 4, 0                                         # 第五章:第一個選項要 noticed_data 或醫術 7
     while s.view().kind != "choice":
@@ -152,7 +185,8 @@ def test_locked_option_cannot_be_chosen_and_quiz_effects():
     assert s2.view().kind == "quiz_result" and s2.view().correct
 
 
-def test_save_roundtrip_and_bad_saves():
+def test_save_roundtrip_and_bad_saves(monkeypatch):
+    monkeypatch.setattr(script, "QUIZZES_APPROVED", True)
     s = engine.Story(engine.Profile(name="阿哲", me="m", li="f"))
     for _ in range(25):
         v = s.view()
@@ -182,6 +216,10 @@ def test_save_file_keeps_endings(tmp_path):
     engine.save_file(p, {"save": None, "endings": ["sweet", "bogus"]})
     data, ok = engine.load_file(p)
     assert data["endings"] == ["sweet"]
+    engine.save_file(p, {"save": None, "endings": [{}, ["x"], "true"]})   # 外審:壞掉的項目不能讓遊戲打不開
+    assert engine.load_file(p)[0]["endings"] == ["true"]
+    engine.save_file(p, {"save": None, "endings": {"a": 1}})
+    assert engine.load_file(p)[0]["endings"] == []
 
 
 # ── 視窗 ──────────────────────────────────────────────────────────────
@@ -234,5 +272,22 @@ def test_window_records_ending(tk_root, tmp_path):
         assert w.story is None                                # 結局畫面
         data = json.loads(open(path, encoding="utf-8").read())
         assert data["endings"] == ["missed"] and data["save"] is None
+    finally:
+        w.close()
+
+
+def test_escape_in_a_dialog_hides_game_and_dialogs(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        w.start_new(engine.Profile())
+        w.show_log()
+        d = w._dialogs[-1]
+        tk_root.update()
+        d.focus_force()
+        tk_root.update()
+        d.event_generate("<Escape>", when="now")
+        tk_root.update()
+        assert w.win.state() == "withdrawn" and not d.winfo_exists()
     finally:
         w.close()

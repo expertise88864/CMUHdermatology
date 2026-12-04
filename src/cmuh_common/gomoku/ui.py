@@ -46,6 +46,7 @@ class GomokuWindow:
         self.hinted = False
         self.recorded = False
         self.settled = False
+        self.pet_rewarded = False         # 這一局已經通知過桌面寵物(悔棋重下不再給一次)
         self.thinking = False
         self._think_id = 0                # 每次電腦算棋一個編號;新局/悔棋會讓舊的作廢
         self._poll_id = None
@@ -141,6 +142,7 @@ class GomokuWindow:
         self.hinted = False
         self.recorded = False
         self.settled = False
+        self.pet_rewarded = False
         self._hover = None
         self._save_prefs()
         self._layout()
@@ -278,7 +280,8 @@ class GomokuWindow:
                         text += f"　{row['streak']} 連勝"
                 elif not counted:
                     text += "（用了提示，不列入戰績）"
-                if result == "win":                # 桌面寵物有開就一起慶祝
+                if result == "win" and not self.pet_rewarded:   # 桌面寵物有開就一起慶祝(每局一次)
+                    self.pet_rewarded = True
                     from .. import fun_events
                     fun_events.emit("gomoku", counted=bool(counted), level=self.level, streak=streak)
             else:
