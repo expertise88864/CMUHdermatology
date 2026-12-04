@@ -435,3 +435,54 @@ def test_failed_poll_at_offwork_time_does_not_celebrate(tk_root, tmp_path):
         assert ctl.state.offwork_done == D.isoformat() and v.state == "dance"
     finally:
         ctl.shutdown()
+
+
+# ── 外審第 2 批第 2 輪 ────────────────────────────────────────────────
+
+def test_carried_room_has_unknown_waiting():
+    mem: dict = {}
+    first = offwork.clinic_progress([_rs("下午", waiting=0), _rs("下午", room="102", waiting=6)])
+    offwork.carry_over(first, mem, _at(16, 0))
+    nxt = offwork.clinic_progress([_rs("下午", room="102", waiting=0)])   # 101 這一輪查不到
+    merged = offwork.carry_over(nxt, mem, _at(16, 1))
+    assert offwork.waiting_total(merged) is None                         # 101 舊的 0 不能拿來加總
+    assert offwork.wait_due(offwork.waiting_total(merged), set()) is None
+
+
+def test_expired_room_stays_unresolved_until_it_reports():
+    mem: dict = {}
+    unresolved: set = set()
+    offwork.carry_over(offwork.clinic_progress([_rs("下午", waiting=3)]), mem, _at(16, 59), unresolved)
+    other = offwork.clinic_progress([_rs("早上", room="103", closed=True)])
+    offwork.carry_over(other, mem, _at(17, 10), unresolved)
+    assert unresolved == {("101", 2)}                                     # 過期了,但不算看完
+    offwork.carry_over(other, mem, _at(17, 20), unresolved)
+    assert unresolved == {("101", 2)}                                     # 別間的資料不能解決它
+    offwork.carry_over(offwork.clinic_progress([_rs("下午", closed=True)]), mem, _at(17, 21), unresolved)
+    assert unresolved == set()                                            # 它自己回報了
+    offwork.carry_over(offwork.clinic_progress([_rs("下午", waiting=1)]), mem, _at(18, 0), unresolved)
+    offwork.carry_over([], mem, _at(18, 11), unresolved)
+    assert unresolved == {("101", 2)}
+    offwork.carry_over(offwork.clinic_progress([_rs("晚上", waiting=4)]), mem, _at(18, 12), unresolved)
+    assert unresolved == set()                                            # 換到後面的節次也算有消息
+
+
+def test_unrelated_closure_after_carry_expiry_does_not_celebrate(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=2)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(16, 59))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        v = next(iter(ctl.views.values()))
+        rooms[:] = [_rs("早上", room="103", closed=True)]                # 101 一直查不到,只有別間的資料
+        for minute in (0, 5, 10, 15, 20):
+            clock.t = _at(17, minute, 5)
+            ctl._poll_status()
+            assert ctl.state.offwork_done == "", minute
+        assert v.state != "dance"
+        rooms[:] = [_rs("下午", waiting=0, closed=True), _rs("早上", room="103", closed=True)]
+        clock.t = _at(17, 21)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()                    # 101 自己關診才放
+    finally:
+        ctl.shutdown()

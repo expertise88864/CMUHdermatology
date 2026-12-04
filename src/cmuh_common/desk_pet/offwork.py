@@ -117,24 +117,39 @@ def clinic_progress(statuses: Iterable) -> List[RoomProgress]:
     return out
 
 
-def carry_over(fresh: List[RoomProgress], memory: dict, now: datetime) -> List[RoomProgress]:
+def carry_over(fresh: List[RoomProgress], memory: dict, now: datetime,
+               unresolved: Optional[set] = None) -> List[RoomProgress]:
     """把這一輪的進度跟上一輪合併。[外審 第 2 批 P2]
 
     看診中的診間這一輪查不到(查詢失敗、變成快取、沒醫師)時,沿用上一筆最多 CARRY_MIN 分鐘,
-    不要當成「看完了」;同一個診間已經有更後面的節次 → 舊的那節不再沿用。
+    不要當成「看完了」;沿用的那一筆待診人數當「不知道」(舊的人數不能拿來報「最後一位」)。
+    同一個診間已經有更後面的節次 → 舊的那節算結束。
+
+    unresolved:沿用期滿仍查不到的 (診間, 節次)——「不知道看完沒」。要等那個診間自己有新鮮資料
+    (同一節的任何狀態,或已經換到後面的節次)才移除;還有沒確認的,呼叫端就不可以放下班煙火。
     memory 是呼叫端每天一份的 dict:{(診間, 節次): (RoomProgress, 最後看到的時間)}。"""
+    import dataclasses
+    unresolved = unresolved if unresolved is not None else set()
     merged = list(fresh)
     keys = {(p.room, p.slot) for p in fresh}
     for p in fresh:
         memory[(p.room, p.slot)] = (p, now)
+    for key in list(unresolved):
+        room, slot = key
+        if key in keys or any(f.room == room and f.slot > slot for f in fresh):
+            unresolved.discard(key)
     for key, (p, seen_at) in list(memory.items()):
         if key in keys:
             continue
         later = any(f.room == p.room and f.slot > p.slot for f in fresh)
-        if later or not p.running or (now - seen_at).total_seconds() > CARRY_MIN * 60:
+        if later or not p.running:
             del memory[key]
             continue
-        merged.append(p)
+        if (now - seen_at).total_seconds() > CARRY_MIN * 60:
+            del memory[key]
+            unresolved.add(key)        # 一直查不到:不再當成看診中,但也不算看完
+            continue
+        merged.append(dataclasses.replace(p, waiting=None))
     return merged
 
 

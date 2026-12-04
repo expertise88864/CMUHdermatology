@@ -1329,7 +1329,8 @@ class DeskPetController:
         seen = set(self.state.meals.get("seen", []))
         fresh = offwork_mod.clinic_progress(statuses)
         clinic = self._clinic_day(today)
-        progress = offwork_mod.carry_over(fresh, clinic["rooms"], now)   # 查不到的看診中診間先沿用
+        # 查不到的看診中診間先沿用;一直查不到的記在 unresolved(不知道看完沒)
+        progress = offwork_mod.carry_over(fresh, clinic["rooms"], now, clinic["unresolved"])
         talker = self._talker()
         if talker is not None and not first:
             if cur in seen and cur not in before:
@@ -1367,7 +1368,7 @@ class DeskPetController:
         下班時間到了但還在看(等關診再放煙火)。"""
         if self._clinic.get("day") != today:
             self._clinic = {"day": today, "running": set(), "wait_said": {}, "ended": set(), "pending": False,
-                            "rooms": {}}
+                            "rooms": {}, "unresolved": set()}
         return self._clinic
 
     def _daily_fun(self, now: datetime, progress: list, fresh: list, first: bool, *,
@@ -1398,7 +1399,7 @@ class DeskPetController:
                 continue
             clinic["ended"].add(s)
             if clinic["pending"]:
-                if s in finished:
+                if s in finished and not clinic["unresolved"]:
                     clinic["pending"] = False
                     self._celebrate_now(today)
             elif talker is not None and s in finished:
@@ -1408,9 +1409,9 @@ class DeskPetController:
                 talker.say(talk.session_end_line(SLOT_LABEL[s], self.state.owner), 3.0)
         clinic["running"] = running
         self._progress = progress
-        if clinic["pending"] and fresh and not running:
+        if clinic["pending"] and fresh and not running and not clinic["unresolved"]:
             # 等關診的期間沒收到乾淨的「全部關診」,但這一輪有查到新鮮資料、確定已經沒有在看的診間
-            # (這一輪沒有新鮮資料就不算,避免查詢失敗就放煙火)
+            # (這一輪沒有新鮮資料、或還有一直查不到的診間,就不算,避免查詢失敗就放煙火)
             clinic["pending"] = False
             self._celebrate_now(today)
         # 待診降到 10/5/1/0 位各說一次(每一節分開算;剛開程式時只記下不說)
@@ -1431,7 +1432,7 @@ class DeskPetController:
                 if talker is not None:
                     extra = f"（還有 {waiting} 位）" if running and waiting else ""
                     talker.say(offwork_mod.line(m) + extra, 3.0)
-            elif running or not fresh:
+            elif running or not fresh or clinic["unresolved"]:
                 # 時間到了但還在看診 —— 或這一輪根本沒查到新鮮資料、不知道看完沒 ——
                 # 先不放煙火(一天只有一次),等真的關診或下一輪有新鮮資料再說
                 if not clinic["pending"]:
