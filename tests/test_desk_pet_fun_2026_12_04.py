@@ -1,0 +1,332 @@
+# -*- coding: utf-8 -*-
+"""小蟎「今日運勢」與「下班倒數」(2026-12-04 使用者定案)回歸測試。"""
+import json
+import os
+import random
+import sys
+from datetime import date, datetime
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from cmuh_common.desk_pet import fortune, model, offwork  # noqa: E402
+from cmuh_common.floating_clinic import RoomStatus  # noqa: E402
+
+D = date(2027, 3, 10)                     # 平日、不是節日
+
+
+def _at(h, m=0, s=0, day=D):
+    return datetime(day.year, day.month, day.day, h, m, s)
+
+
+# ── 今日運勢 ──────────────────────────────────────────────────────────
+
+def test_fortune_is_fixed_per_pc_and_day_and_always_good():
+    a = fortune.draw(D, 123)
+    assert fortune.draw(D, 123) == a                         # 同一台、同一天:同一支
+    per_slot = {fortune.draw(D, 123, key=str(s)) for s in (1, 2, 3)}
+    extra = {fortune.draw(D, 123, key=f"extra{n}") for n in range(30)}
+    assert len(per_slot) >= 2 and len(extra) > 15             # 每一節、每次再抽都不一樣
+    days = [date(2027, 3, d) for d in range(1, 29)]
+    assert len({fortune.draw(d, 123) for d in days}) > 20    # 每天不一樣
+    assert len({fortune.draw(D, s).message for s in range(1, 60)}) > 10   # 每台電腦不一樣
+    good = {r for r, _w in fortune.RANKS}
+    for s in range(1, 300):
+        f = fortune.draw(D, s)
+        assert f.rank in good and "凶" not in f.rank
+        assert f.message and f.item and f.color and f.tip
+    assert fortune.draw(D, 7, holiday="聖誕節").rank == "大吉"
+    assert "聖誕節" in fortune.draw(D, 7, holiday="聖誕節").message
+
+
+def test_fortune_text_has_no_medical_advice():
+    words = ("藥", "診斷", "治療", "劑量", "處方", "病人的", "癌")
+    for text in fortune.MESSAGES + fortune.TIPS:
+        assert not any(w in text for w in words), text
+
+
+# ── 下班倒數 ──────────────────────────────────────────────────────────
+
+def test_offwork_parse_and_label():
+    assert offwork.normalize("7:5") == "07:05" and offwork.normalize("25:00") == ""
+    assert offwork.normalize("") == "" and offwork.parse("abc") is None
+    assert offwork.label(_at(16, 7), "17:30") == "距離下班（17:30）還有 1 小時 23 分"
+    assert offwork.label(_at(17, 25), "17:30") == "距離下班（17:30）還有 5 分鐘"
+    assert offwork.label(_at(18), "17:30").endswith("已經下班囉")
+    assert offwork.label(_at(18), "") == "下班倒數：關閉"
+
+
+def test_offwork_milestones_once_and_no_catch_up():
+    said: set = set()
+    events = []
+    t = _at(16, 0)
+    while t <= _at(17, 50):                                   # 每 30 秒檢查一次
+        for kind, m in offwork.due(t, "17:30", said, ""):
+            events.append((kind, m))
+            if kind == "left":
+                said.add(m)
+            else:
+                break
+        if events and events[-1][0] == "done":
+            break
+        t = datetime.fromtimestamp(t.timestamp() + 30)
+    assert events == [("left", 60), ("left", 30), ("left", 10), ("left", 5), ("left", 1), ("done", 0)]
+    # 17:20 才開程式:不補說 60/30 分鐘
+    assert offwork.due(_at(17, 20), "17:30", set(), "") == [("left", 10)]
+    assert offwork.due(_at(17, 15), "17:30", set(), "") == []
+    # 已經放過煙火、或超過 15 分鐘才開程式:不放
+    assert offwork.due(_at(17, 31), "17:30", set(), D.isoformat()) == []
+    assert offwork.due(_at(17, 50), "17:30", set(), "") == []
+    assert offwork.due(_at(17, 30), "", set(), "") == []       # 關閉
+
+
+# ── 存讀檔 ────────────────────────────────────────────────────────────
+
+def test_state_roundtrip_new_fields():
+    rng = random.Random(1)
+    st = model.new_state(D, rng)
+    assert st.fortune_salt > 0 and st.offwork == offwork.DEFAULT
+    st.offwork, st.fortune_seen, st.offwork_done = "", f"{D.isoformat()}|2", D.isoformat()
+    back = model.state_from_dict(json.loads(json.dumps(st.to_dict())), D, rng)
+    assert (back.fortune_salt, back.offwork, back.fortune_seen, back.offwork_done) == \
+        (st.fortune_salt, "", f"{D.isoformat()}|2", D.isoformat())
+    old = {k: v for k, v in st.to_dict().items() if not k.startswith(("fortune", "offwork"))}
+    up = model.state_from_dict(old, D, rng)                   # 舊存檔沒有這些欄位
+    assert up.fortune_salt > 0 and up.offwork == offwork.DEFAULT and up.fortune_seen == ""
+    bad = dict(st.to_dict(), fortune_salt="x", offwork="99:99")
+    b = model.state_from_dict(bad, D, rng)
+    assert b.fortune_salt > 0 and b.offwork == ""
+
+
+# ── 視窗 ──────────────────────────────────────────────────────────────
+
+class _Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def _rs(slot="早上", **kw):
+    base = dict(room="101", slot=slot, doctor="王醫師", fetched=True, light="5")
+    base.update(kw)
+    return RoomStatus(**base)
+
+
+def _controller(tk_root, tmp_path, statuses, now):
+    from cmuh_common.desk_pet.window import DeskPetController
+    clock = _Clock(now)
+    ctl = DeskPetController(tk_root, state_path=str(tmp_path / "desk_pet_state.json"),
+                            status_provider=lambda: list(statuses), now=clock, rng=random.Random(3))
+    ctl.state.pets[0].stage = 2
+    return ctl, clock
+
+
+def test_fortune_card_shows_once_per_session_without_taking_focus(tk_root, tmp_path):
+    ctl, clock = _controller(tk_root, tmp_path, [_rs()], _at(9))
+    ctl.set_enabled(True)
+    try:
+        assert ctl.card is not None and ctl.state.fortune_seen == f"{D.isoformat()}|1"
+        tk_root.update()
+        if sys.platform == "win32":
+            import ctypes
+            from cmuh_common.desk_pet.overlay import GUARD
+            from cmuh_common.desk_pet.window import _hwnd_of
+            u = ctypes.windll.user32
+            get_long = getattr(u, "GetWindowLongPtrW", u.GetWindowLongW)
+            get_long.restype = ctypes.c_ssize_t
+            assert get_long(_hwnd_of(ctl.card.win), -20) & 0x08000000   # 不搶焦點
+            assert ctl.card.hwnd in GUARD._hwnds                       # 熱鍵期間一起藏
+            assert ctl.card.hwnd in ctl.own_hwnds()
+        ctl.close_fortune()                                    # 點一下收起來
+        assert ctl.card is None
+        ctl._poll_status()
+        assert ctl.card is None                                # 同一節不再自動跳
+        clock.t = _at(14)                                      # 下午上班的人:午診再跳一支
+        ctl._poll_status()
+        assert ctl.card is not None and ctl.state.fortune_seen == f"{D.isoformat()}|2"
+        ctl.show_fortune()                                     # 右鍵「再抽一支籤」
+        first = ctl.card
+        assert first is not None
+        ctl.show_fortune()                                     # 不會疊兩張
+        assert ctl.card is not first and not first.win.winfo_exists()
+        ctl.set_hidden(True)                                   # 收回毛囊:籤也收起來
+        assert ctl.card is None
+        clock.t = _at(9, day=date(2027, 3, 11))
+        ctl._poll_status()
+        assert ctl.card is None                                # 收著的時候不跳
+        ctl.set_hidden(False)
+        ctl._poll_status()
+        assert ctl.card is not None and ctl.state.fortune_seen == "2027-03-11|1"
+    finally:
+        ctl.shutdown()
+    assert ctl.card is None
+
+
+def test_offwork_countdown_and_celebration(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=20)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(15, 50))
+    ctl.set_enabled(True)
+    try:
+        assert ctl.state.offwork == "17:00"                    # 預設 17:00
+        ctl.close_fortune()
+        v = next(iter(ctl.views.values()))
+        v.bubbles.clear()
+        clock.t = _at(16, 0, 20)
+        ctl._poll_status()
+        assert any("一小時" in b[0] for b in v.bubbles)
+        v.bubbles.clear()
+        ctl._poll_status()                                     # 同一個提醒點不重說
+        assert not v.bubbles
+        dances = ctl.state.stats["dances_total"]
+        rooms[0] = _rs("下午", waiting=0, closed=True)                    # 準時看完
+        ctl._poll_status()
+        v.state = "idle"
+        v.bubbles.clear()
+        clock.t = _at(17, 0, 5)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()
+        assert v.state == "dance" and any("下班囉" in b[0] for b in v.bubbles)
+        assert ctl.state.stats["dances_total"] == dances      # 慶祝不算跳舞次數
+        v.bubbles.clear()
+        v.state = "idle"
+        clock.t = _at(17, 1)
+        ctl._poll_status()
+        assert v.state == "idle" and not v.bubbles             # 一天只放一次
+        clock.t = _at(17, 30, 5)
+        ctl._poll_status()
+        assert ctl.card is None                                # 沒有夜診:17:30 不跳夜診的籤
+        ctl.set_offwork("21:00")                               # 改時間:今天可以重新倒數
+        assert ctl.state.offwork == "21:00" and ctl.state.offwork_done == ""
+        clock.t = _at(20, 50)
+        ctl._poll_status()
+        assert any("10 分鐘" in b[0] for b in v.bubbles)
+    finally:
+        ctl.shutdown()
+
+
+def test_no_countdown_on_days_without_clinic(tk_root, tmp_path):
+    ctl, clock = _controller(tk_root, tmp_path, [], _at(16, 30, 10))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        v = next(iter(ctl.views.values()))
+        v.bubbles.clear()
+        clock.t = _at(17, 0, 5)
+        ctl._poll_status()
+        assert not v.bubbles and ctl.state.offwork_done == ""
+    finally:
+        ctl.shutdown()
+
+
+def test_menu_has_fortune_and_offwork(tk_root, tmp_path, monkeypatch):
+    import tkinter as tk
+    seen = {}
+
+    def popup(self, x, y, entry=""):
+        labels = []
+        for i in range(self.index("end") + 1):
+            if self.type(i) in ("command", "cascade"):
+                labels.append(self.entrycget(i, "label"))
+                if self.type(i) == "cascade":
+                    sub = self.nametowidget(self.entrycget(i, "menu"))
+                    seen[labels[-1]] = [sub.entrycget(j, "label") for j in range(sub.index("end") + 1)
+                                        if sub.type(j) != "separator"]
+        seen["main"] = labels
+    monkeypatch.setattr(tk.Menu, "tk_popup", popup)
+    ctl, _clock = _controller(tk_root, tmp_path, [_rs(waiting=7)], _at(15, 37))
+    ctl.set_enabled(True)
+    try:
+        ctl.open_menu(next(iter(ctl.views.values())), 10, 10)
+        sub = seen["下班倒數與門診進度"]
+        assert "再抽一支籤" in seen["main"]
+        assert sub[0] == "距離下班（17:00）還有 1 小時 23 分"
+        assert sub[1] == "101 早診：看到 5 號・待診 7 位"
+        assert sub[2:] == ["12:00", "17:00（預設）", "21:00", "關閉"]
+    finally:
+        ctl.shutdown()
+
+
+# ── 門診進度 ──────────────────────────────────────────────────────────
+
+def test_clinic_progress_pure():
+    rs = [_rs("下午", waiting=7), _rs("下午", room="102", waiting=3, light="12"),
+          _rs("早上", room="103", closed=True), _rs("下午", room="104", stale=True, waiting=50),
+          _rs("下午", room="105", doctor=""), _rs("晚上", room="106", stopped=True)]
+    p = offwork.clinic_progress(rs)
+    assert [x.room for x in p] == ["101", "102", "103", "106"]           # 快取/沒醫師的不採用
+    assert offwork.running_slots(p) == {2} and offwork.finished_slots(p) == {1}
+    assert offwork.waiting_total(p) == 10
+    assert offwork.progress_lines(p) == ["101 午診：看到 5 號・待診 7 位", "102 午診：看到 12 號・待診 3 位",
+                                         "103 早診：已看完"]
+    said: set = set()
+    assert offwork.wait_due(12, said) is None
+    assert offwork.wait_due(9, said) == 9 and offwork.wait_due(8, said) is None
+    assert offwork.wait_due(4, said) == 4                                # 跳過 5 直接到 4:說一次
+    assert offwork.wait_due(1, said) == 1 and offwork.wait_due(0, said) == 0
+    assert offwork.wait_due(0, said) is None and offwork.wait_due(None, said) is None
+    assert offwork.wait_line(0).startswith("最後一位") and "1 位" in offwork.wait_line(1)
+
+
+def test_progress_reminders_and_session_done(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=12)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(14))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        v = next(iter(ctl.views.values()))
+        v.bubbles.clear()
+        rooms[0] = _rs("下午", waiting=9)
+        ctl._poll_status()
+        assert any("還剩 9 位" in b[0] for b in v.bubbles)
+        v.bubbles.clear()
+        rooms[0] = _rs("下午", waiting=8)
+        ctl._poll_status()
+        assert not v.bubbles                                              # 同一門檻不重說
+        rooms[0] = _rs("下午", waiting=0, closed=True)
+        ctl._poll_status()
+        assert any("午診看完了" in b[0] for b in v.bubbles) and v.state == "dance"
+        assert ctl.state.offwork_done == ""                               # 還沒到下班時間:不放煙火
+        v.bubbles.clear()
+        clock.t = _at(17, 30, 5)                                          # 時鐘換節也不重複說辛苦了
+        ctl._poll_status()
+        assert not any("午診" in b[0] and "辛苦" in b[0] for b in v.bubbles)
+    finally:
+        ctl.shutdown()
+
+
+def test_offwork_waits_for_clinic_to_close(tk_root, tmp_path):
+    rooms = [_rs("下午", waiting=4)]
+    ctl, clock = _controller(tk_root, tmp_path, rooms, _at(16, 30))
+    ctl.set_enabled(True)
+    try:
+        ctl.close_fortune()
+        v = next(iter(ctl.views.values()))
+        v.bubbles.clear()
+        clock.t = _at(16, 50, 10)
+        ctl._poll_status()
+        assert any("（還有 4 位）" in b[0] for b in v.bubbles)            # 時間提醒附上進度
+        v.bubbles.clear()
+        clock.t = _at(17, 0, 5)
+        ctl._poll_status()
+        assert any("還有 4 位，再撐一下" in b[0] for b in v.bubbles)
+        assert ctl.state.offwork_done == "" and v.state != "dance"
+        v.bubbles.clear()
+        clock.t = _at(17, 1)
+        ctl._poll_status()
+        assert not v.bubbles                                              # 不重說
+        clock.t = _at(17, 40)                                             # 拖班 40 分鐘才看完
+        rooms[0] = _rs("下午", waiting=0, closed=True)
+        ctl._poll_status()
+        assert ctl.state.offwork_done == D.isoformat()
+        assert any("下班囉" in b[0] for b in v.bubbles) and v.state == "dance"
+        assert not any("午診" in b[0] for b in v.bubbles)                  # 不會同時再說一次午診結束
+    finally:
+        ctl.shutdown()
+
+
+@pytest.mark.parametrize("hhmm", offwork.PRESETS)
+def test_presets_are_valid(hhmm):
+    assert offwork.normalize(hhmm) == hhmm

@@ -18,6 +18,8 @@ from datetime import date, datetime
 from typing import Optional
 
 from . import catalog, festivals, talk
+from . import fortune as fortune_mod
+from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
 
 STATE_VERSION = 1
@@ -77,6 +79,10 @@ class PetState:
     name_i: int = 0
     owner: str = "醫師"            # 寵物怎麼叫你
     tease: bool = True             # 滑鼠在旁邊晃,牠會追
+    fortune_salt: int = 0          # 今日運勢:這台電腦自己的亂數種子(0 = 還沒產生)
+    fortune_seen: str = ""         # 今日運勢:"YYYY-MM-DD|節次" 這一節已經自動秀過籤
+    offwork: str = offwork_mod.DEFAULT   # 下班時間 "HH:MM";"" = 關閉倒數
+    offwork_done: str = ""         # 哪一天已經放過下班煙火
 
     # ── 小工具 ──
     def pet(self, pet_id) -> Optional[Pet]:
@@ -102,7 +108,9 @@ class PetState:
                 "stats": dict(self.stats),
                 "unlocked": {k: list(v) for k, v in self.unlocked.items()},
                 "next_id": self.next_id, "name_i": self.name_i,
-                "owner": self.owner, "tease": self.tease}
+                "owner": self.owner, "tease": self.tease,
+                "fortune_salt": self.fortune_salt, "fortune_seen": self.fortune_seen,
+                "offwork": self.offwork, "offwork_done": self.offwork_done}
 
 
 # ── 建立/命名 ─────────────────────────────────────────────────────────
@@ -144,6 +152,7 @@ def new_egg(state: PetState, today: date, rng: random.Random) -> Pet:
 def new_state(today: date, rng: random.Random) -> PetState:
     """第一次開啟寵物模式：送一顆蛋。"""
     st = PetState()
+    st.fortune_salt = fortune_mod.new_salt(rng)
     st.pets.append(new_egg(st, today, rng))
     check_unlocks(st, today)
     return st
@@ -542,6 +551,10 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     st.name_i = _int(d.get("name_i"))
     st.owner = " ".join(str(d.get("owner") or "").split())[:OWNER_MAX] or "醫師"
     st.tease = bool(d.get("tease", True))
+    st.fortune_salt = _int(d.get("fortune_salt")) or fortune_mod.new_salt(rng)
+    st.fortune_seen = str(d.get("fortune_seen") or "")[:12]
+    st.offwork = offwork_mod.normalize(d["offwork"]) if "offwork" in d else offwork_mod.DEFAULT
+    st.offwork_done = str(d.get("offwork_done") or "")[:10]
     if not st.pets:
         if st.family:
             st.pets.append(st.family.pop(0))

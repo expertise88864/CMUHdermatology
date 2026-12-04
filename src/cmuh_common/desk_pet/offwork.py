@@ -1,0 +1,181 @@
+# -*- coding: utf-8 -*-
+"""下班倒數與門診進度(2026-12-04 使用者定案)。
+
+每台電腦自己設下班時間(右鍵選單「下班倒數與門診進度」:12:00 / 17:00 預設 / 21:00,可關閉)。只在「今天真的有門診」
+的日子倒數(用跟餵食同一份門診燈號判斷,所以週日、休診日不會吵)。
+離下班 60/30/10/5/1 分鐘時小蟎提醒一次;時間到全部的小蟎一起跳舞、放煙火。
+
+串聯門診即時進度(使用者 2026-12-04):資料是主程式本來就在輪詢、這台電腦設定追蹤的那幾個
+診間(浮動門診同一份 RoomStatus:燈號、待診人數、已關診)。
+- 待診降到 10/5/1/0 位各提醒一次;某一節的診間全部關診 →「早診看完了」。
+- 下班時間到了門診還沒看完 → 先說「還有 N 位,再撐一下」,等真的關診才放煙火。
+純函式,可單元測試。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, time
+from typing import Iterable, List, Optional, Tuple
+
+from .meals import SLOT_LABEL, slot_of
+
+DEFAULT = "17:00"
+PRESETS = ("12:00", "17:00", "21:00")          # 使用者 2026-12-04 定案:先這三個(另可關閉)
+MILESTONES = (60, 30, 10, 5, 1)
+CELEBRATE_WINDOW_MIN = 15.0          # 超過下班時間 15 分鐘才開程式,就不補放煙火了
+
+_LINES = {
+    60: "再一小時就下班囉！",
+    30: "離下班還有 30 分鐘～",
+    10: "剩 10 分鐘，準備收尾囉！",
+    5: "倒數 5 分鐘！",
+    1: "最後 1 分鐘！",
+}
+
+
+def parse(hhmm) -> Optional[time]:
+    """"17:30" → time(17, 30);空字串或格式不對 → None(= 關閉)。"""
+    try:
+        h, m = str(hhmm).split(":")
+        t = time(int(h), int(m))
+    except (TypeError, ValueError):
+        return None
+    return t
+
+
+def normalize(hhmm) -> str:
+    t = parse(hhmm)
+    return f"{t.hour:02d}:{t.minute:02d}" if t else ""
+
+
+def minutes_left(now: datetime, hhmm: str) -> Optional[float]:
+    t = parse(hhmm)
+    if t is None:
+        return None
+    target = now.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+    return (target - now).total_seconds() / 60.0
+
+
+def line(m: int) -> str:
+    return _LINES[m]
+
+
+def due(now: datetime, hhmm: str, announced: set, celebrated_day: str) -> List[Tuple[str, int]]:
+    """這一次檢查該說什麼:[("left", 分鐘)] 或 [("done", 0)]。
+
+    檢查每 30 秒一次,所以每個提醒點給 1.5 分鐘的窗;已經說過的(announced)不重說,
+    開程式時早就過了的提醒點也不補說。"""
+    left = minutes_left(now, hhmm)
+    if left is None:
+        return []
+    today = now.date().isoformat()
+    if left <= 0:
+        if celebrated_day != today and left > -CELEBRATE_WINDOW_MIN:
+            return [("done", 0)]
+        return []
+    for m in MILESTONES:
+        if m not in announced and m - 1.5 < left <= m:
+            return [("left", m)]
+    return []
+
+
+# ── 門診即時進度 ──
+WAIT_MARKS = (10, 5, 1, 0)
+
+
+@dataclass(frozen=True)
+class RoomProgress:
+    room: str
+    slot: int                 # 1 早 / 2 午 / 3 夜
+    light: str                # 目前燈號
+    waiting: Optional[int]    # 待診人數(None = 不知道)
+    running: bool             # 看診中(已開診、還沒關診)
+    closed: bool              # 已關診
+
+
+def clinic_progress(statuses: Iterable) -> List[RoomProgress]:
+    """只採用可信的資料:查到了、不是錯誤、不是上次的快取、有醫師、認得出是哪一節。"""
+    out = []
+    for s in statuses or ():
+        try:
+            if not getattr(s, "fetched", False) or getattr(s, "error", False) or getattr(s, "stale", False):
+                continue
+            if not str(getattr(s, "doctor", "") or "").strip():
+                continue
+            slot = slot_of(getattr(s, "slot", ""))
+            if not slot:
+                continue
+            closed = bool(getattr(s, "closed", False))
+            stopped = bool(getattr(s, "stopped", False))
+            w = getattr(s, "waiting", None)
+            waiting = max(0, int(w)) if isinstance(w, int) and not isinstance(w, bool) else None
+            out.append(RoomProgress(str(getattr(s, "room", "")), slot, str(getattr(s, "light", "") or ""),
+                                    waiting, not closed and not stopped, closed))
+        except Exception:  # noqa: BLE001 — 一筆壞資料不影響其他診間
+            continue
+    return out
+
+
+def running_slots(progress: List[RoomProgress]) -> set:
+    return {p.slot for p in progress if p.running}
+
+
+def finished_slots(progress: List[RoomProgress]) -> set:
+    """有診間關診、而且同一節已經沒有還在看的診間。"""
+    return {p.slot for p in progress if p.closed} - running_slots(progress)
+
+
+def waiting_total(progress: List[RoomProgress]) -> Optional[int]:
+    """看診中診間的待診人數合計;沒有看診中的、或人數都不知道 → None。"""
+    vals = [p.waiting for p in progress if p.running and p.waiting is not None]
+    return sum(vals) if vals else None
+
+
+def wait_due(waiting: Optional[int], said: set) -> Optional[int]:
+    """待診人數降到 10/5/1/0 時該不該說(每個門檻一節只說一次);要說就回傳人數。"""
+    if waiting is None:
+        return None
+    hits = [m for m in WAIT_MARKS if waiting <= m and m not in said]
+    if not hits:
+        return None
+    said.update(m for m in WAIT_MARKS if waiting <= m)
+    return waiting
+
+
+def wait_line(waiting: int) -> str:
+    if waiting <= 0:
+        return "最後一位看診中，快好了！"
+    if waiting == 1:
+        return "只剩 1 位在等了！"
+    return f"還剩 {waiting} 位，加油！"
+
+
+def session_done_line(slot: int, owner: str) -> str:
+    return f"{SLOT_LABEL.get(slot, '門診')}看完了，{owner or '醫師'}辛苦了！"
+
+
+def progress_lines(progress: List[RoomProgress]) -> List[str]:
+    """右鍵選單上的門診進度(只列這台電腦追蹤的診間)。"""
+    lines = []
+    for p in progress:
+        name = f"{p.room} {SLOT_LABEL.get(p.slot, '')}"
+        if p.running:
+            light = f"看到 {p.light} 號" if p.light.strip() not in ("", "--", "0") else "看診中"
+            wait = f"・待診 {p.waiting} 位" if p.waiting is not None else ""
+            lines.append(f"{name}：{light}{wait}")
+        elif p.closed:
+            lines.append(f"{name}：已看完")
+    return lines
+
+
+def label(now: datetime, hhmm: str) -> str:
+    """右鍵選單上顯示的剩餘時間。"""
+    left = minutes_left(now, hhmm)
+    if left is None:
+        return "下班倒數：關閉"
+    if left <= 0:
+        return f"下班時間 {normalize(hhmm)}：已經下班囉"
+    mins = int(left + .999)
+    h, m = divmod(mins, 60)
+    rest = f"{h} 小時 {m} 分" if h else f"{m} 分鐘"
+    return f"距離下班（{normalize(hhmm)}）還有 {rest}"

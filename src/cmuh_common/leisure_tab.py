@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
 """主程式「休閒模式」分頁(2026-12-04 使用者定案:放在「設定」前面)。
 
-內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷)。
-主程式只呼叫 build_leisure_tab,把寵物勾選框的變數/回呼和開遊戲的回呼傳進來。
+內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋)。
+主程式只呼叫 build_leisure_tab,把寵物勾選框的變數/回呼和開遊戲的回呼傳進來;
+五子棋沒傳回呼時由這裡自己開(視窗掛在分頁所在的主視窗下)。
 """
 from __future__ import annotations
 
-from typing import Callable
+import logging
+from typing import Callable, Optional
 
 
 def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet_available: bool,
-                      open_minesweeper: Callable[[], None]) -> None:
+                      open_minesweeper: Callable[[], None],
+                      open_gomoku: Optional[Callable[[], None]] = None) -> None:
     from tkinter import ttk
 
     ttk.Label(parent, text="休閒模式", font=("Microsoft JhengHei UI", 14, "bold")).pack(anchor="w")
@@ -33,3 +36,29 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
     ttk.Label(row, text=("初級 9×9、中級 16×16、高級 30×16，也可以自訂（最大 40×24）。\n"
                          "玩法：經典、六角形、雙雷格、騎士、無邊界、每日挑戰；可選「保證不用猜」。"),
               foreground="gray", justify="left").pack(side="left", padx=10)
+    row2 = ttk.Frame(games)
+    row2.pack(fill="x", pady=(8, 0))
+    ttk.Button(row2, text="五子棋", command=open_gomoku or _gomoku_opener(parent), width=12).pack(side="left")
+    ttk.Label(row2, text=("和電腦下（簡單／普通／困難）或兩人輪流下；可執黑或執白。\n"
+                          "棋盤 15×15 或 19×19；規則：自由（五子以上）或標準（剛好五子）。"),
+              foreground="gray", justify="left").pack(side="left", padx=10)
+
+
+def _gomoku_opener(parent) -> Callable[[], None]:
+    """開五子棋視窗;已經開著就叫到前面。戰績存在 settings/gomoku_stats.json。"""
+    holder: dict = {}
+
+    def open_window() -> None:
+        win = holder.get("win")
+        if win is not None and win.exists():
+            win.lift()
+            return
+        try:
+            from .gomoku.ui import GomokuWindow
+            from .paths import get_conf_path
+            holder["win"] = GomokuWindow(parent.winfo_toplevel(), stats_path=get_conf_path("gomoku_stats.json"))
+        except Exception:  # noqa: BLE001
+            logging.warning("[五子棋] 開啟失敗(不影響其他功能)", exc_info=True)
+            holder.pop("win", None)
+
+    return open_window
