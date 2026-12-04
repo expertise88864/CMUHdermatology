@@ -398,3 +398,33 @@ def test_daily_finished_after_midnight_counts_for_its_own_day(tk_root, tmp_path)
         assert w.stats["daily"] == {"2027-03-10": pytest.approx(w.ended_secs, abs=.1)}
     finally:
         w.close()
+
+
+def test_win_outside_top5_still_counts_for_desk_pet(tk_root, tmp_path, monkeypatch):
+    """外審:沒進前 5 名(rank=None)但沒用提示的過關,也要算「過關一次」(勝利頭帶)。"""
+    from cmuh_common import fun_events
+    from cmuh_common.minesweeper import ui as UI
+    got = []
+
+    def _listener(kind, info):
+        got.append((kind, info))
+    monkeypatch.setattr(UI.records, "add_result", lambda *a, **k: None)   # 前 5 名都比較快
+    fun_events.subscribe(_listener)
+    w = UI.MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"))
+    try:
+        b = engine.Board("classic", 5, 5, 1, seed=0)          # 直接用一盤已經過關的(不經背景產生)
+        layout = [0] * 25
+        layout[24] = 1
+        b.set_layout(layout)
+        b.reveal(12)
+        assert b.won
+        w.board, w.hinted, w.started_at = b, False, time.monotonic()
+        w._finish()
+        assert got == [("minesweeper", {"counted": True, "record": False})]
+        got.clear()
+        w.hinted = True
+        w._finish()
+        assert got == [("minesweeper", {"counted": False, "record": False})]
+    finally:
+        fun_events.unsubscribe(_listener)
+        w.close()

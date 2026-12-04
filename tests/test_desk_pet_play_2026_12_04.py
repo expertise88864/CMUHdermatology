@@ -305,3 +305,57 @@ def test_busy_line_said_once_when_clinic_gets_busy(tk_root, tmp_path, monkeypatc
         assert sum("好多人在等" in t for t in _said(v)) == 1
     finally:
         ctl.shutdown()
+
+
+# ── 外審第 1 輪 ───────────────────────────────────────────────────────
+
+def test_win_celebration_does_not_strand_food(tk_root, tmp_path, monkeypatch):
+    ctl, _clock, _box = _ctl(tk_root, tmp_path, monkeypatch=monkeypatch)
+    try:
+        v = _one(ctl)
+        v.state = "idle"
+        v.start_eating("sebum", at_mouth=True)
+        fun_events.emit("gomoku", counted=True, level="hard", streak=1)
+        assert v.state == "eat"
+        for _ in range(100):
+            v.step(1 / 30, 0.0)
+        assert v.food is None and v.state != "eat"
+    finally:
+        ctl.shutdown()
+
+
+def test_interrupted_peek_is_cleared(tk_root, tmp_path, monkeypatch):
+    ctl, _clock, _box = _ctl(tk_root, tmp_path, idle=20.0, monkeypatch=monkeypatch)
+    try:
+        ctl.state.pets.append(model.Pet(id=20, name="b", stage=3, variety="mint"))
+        ctl.rebuild()
+        ctl._tick()
+        a, b = list(ctl.views.values())
+        ctl._edges = (True, False)
+        lo, _hi = ctl.bounds(a)
+        a.surface = b.surface = None
+        a.state, a.peek, a.x = "peek", {"side": -1, "x0": lo, "out": lo - 20, "said": True}, lo - 20
+        ctl._cheer(small=True)                                # 一節看完的跳舞打斷探頭
+        a.step(1 / 30, 0.0)
+        assert a.peek is None and a.x == lo
+        assert ctl.peek_side(b) == -1                         # 別隻還能探頭
+    finally:
+        ctl.shutdown()
+
+
+def test_pet_busy_at_nap_time_sleeps_after(tk_root, tmp_path, monkeypatch):
+    ctl, _clock, box = _ctl(tk_root, tmp_path, monkeypatch=monkeypatch)
+    try:
+        v = _one(ctl)
+        v.state, v.t = "dance", 0.0
+        v.dance_t = .05
+        box["idle"] = 31 * 60.0
+        ctl._tick()
+        assert v.state != "sleep"
+        for _ in range(5):
+            v.step(1 / 30, 0.0)
+        assert v.state == "idle"
+        ctl._tick()
+        assert v.state == "sleep" and v.napping
+    finally:
+        ctl.shutdown()

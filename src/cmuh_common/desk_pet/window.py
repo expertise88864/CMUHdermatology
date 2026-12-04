@@ -542,6 +542,7 @@ class PetView:
             self.state = "drag"
             self.surface = self.surface_rect = self.cand = None
             self.goal = None
+            self.peek = None                   # 從探頭的位置被抓走:就從這裡開始拖
             if self.food is not None:          # 吃到一半被抓走:食物直接算吃完
                 self.food = None
                 self.cv.itemconfigure(self.food_item, state="hidden")
@@ -655,6 +656,8 @@ class PetView:
                 self.move_now(force=True)
         if self.sink >= 1:
             return
+        if self.peek is not None and self.state not in ("peek", "peek_back"):
+            self.x, self.peek = self.peek["x0"], None    # 探頭被別的動作打斷(跳舞、餵食…):回到螢幕內
         for attr in ("mood_t", "wob", "squash", "social_cd", "tease_cd"):
             setattr(self, attr, getattr(self, attr) - dt)
         if self.mood_t <= 0 and self.mood != "normal":
@@ -1803,7 +1806,9 @@ class DeskPetController:
         if self.state.hidden:
             return
         for v in self.views.values():
-            if v.pet.stage > 0:
+            if v.pet.stage > 0 and v.state in ("eat", "evolve", "drag", "fall"):
+                pass                             # 吃到一半/進化中/拖著/飛著:不打斷,只冒星星
+            elif v.pet.stage > 0:
                 v.state, v.dance_t, v.t, v.beat = "dance", 2.0 if small else 4.0, 0.0, -1
             else:
                 v.wob = 1.0 if small else 1.5
@@ -2113,10 +2118,11 @@ class DeskPetController:
             return
         if idle >= IDLE_CRAWL_SECS:
             self._away_max = max(self._away_max, idle)
-            if idle >= NAP_SECS and not self._napping:
+            if idle >= NAP_SECS:                 # 每一隻各自看:手上的動作做完了再睡
                 self._napping = True
                 for v in self.views.values():
-                    if v.pet.stage > 0 and v.state in ("idle", "walk", "peek_go", "peek", "peek_back", "flop"):
+                    if (not v.napping and v.pet.stage > 0
+                            and v.state in ("idle", "walk", "peek_go", "peek", "peek_back", "flop")):
                         if v.peek is not None:
                             v.x, v.peek = v.peek["x0"], None
                         v.state, v.napping = "sleep", True

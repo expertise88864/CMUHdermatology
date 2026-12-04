@@ -522,7 +522,7 @@ class MinesweeperWindow:
             records.save(self.stats_path, self.stats)
         if b.won:                                  # 桌面寵物有開就一起慶祝(沒開什麼都不做)
             from .. import fun_events
-            counted = not self.hinted and bool(rank)
+            counted = not self.hinted                # 沒用提示就算過關(不管有沒有進前 5 名)
             fun_events.emit("minesweeper", counted=counted, record=counted and rank == 1 and not daily)
 
     # ── 提示 / 紀錄 ──
