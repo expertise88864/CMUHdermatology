@@ -497,13 +497,46 @@ def send_window_to_back(hwnd: int) -> bool:
         return False
 
 
+class _GUITHREADINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("hwndActive", wintypes.HWND),
+        ("hwndFocus", wintypes.HWND),
+        ("hwndCapture", wintypes.HWND),
+        ("hwndMenuOwner", wintypes.HWND),
+        ("hwndMoveSize", wintypes.HWND),
+        ("hwndCaret", wintypes.HWND),
+        ("rcCaret", wintypes.RECT),
+    ]
+
+
+def foreground_focus() -> int:
+    """前景輸入佇列裡目前有鍵盤焦點的 hwnd(GetGUIThreadInfo(0));讀不到回 0。"""
+    try:
+        fn = ctypes.windll.user32.GetGUIThreadInfo
+        fn.argtypes = [wintypes.DWORD, ctypes.POINTER(_GUITHREADINFO)]
+        fn.restype = wintypes.BOOL
+        info = _GUITHREADINFO()
+        info.cbSize = ctypes.sizeof(info)
+        if fn(0, ctypes.byref(info)):
+            return int(info.hwndFocus or 0)
+    except Exception:
+        logging.debug("foreground_focus 失敗", exc_info=True)
+    return 0
+
+
 def wait_field_focus(field_hwnd: int, timeout: float = 0.3, poll: float = 0.02,
                      focus_reader=None) -> bool:
     """實體點擊欄位之後,確認鍵盤焦點真的落在這個欄位(或它的子控制項)。
 
     [外審 2026-12-04 P1] 點擊可能被別的置頂小窗接走(它不搶焦點 → 焦點留在 HIS 上一個欄位);
-    這時再送 Ctrl+A/打字會改到錯的欄位。讀不到焦點或逾時一律回 False(寧可中止)。"""
-    reader = focus_reader or get_thread_focus
+    這時再送 Ctrl+A/打字會改到錯的欄位。讀不到焦點或逾時一律回 False(寧可中止)。
+
+    [外審 2026-12-04 第 2 輪] 要讀的是【前景輸入佇列】的焦點(真正收鍵盤輸入的那個),
+    不是 HIS 執行緒自己記得的焦點:別的程式在點擊後跳到前景時,HIS 執行緒仍記得目標欄位,
+    但按鍵會送到那個程式。focus_reader(field_hwnd) 只給測試注入。"""
+    reader = focus_reader or (lambda _hwnd: foreground_focus())
     deadline = time.monotonic() + timeout
     while True:
         try:

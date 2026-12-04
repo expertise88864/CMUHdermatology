@@ -3036,6 +3036,9 @@ def _set_療程_only(main_hwnd: int, value, label: str = "") -> bool:
             logging.warning("[%s] WM_SETTEXT 療程 回傳失敗，fallback click", label)
             if not _replace_edit_text(liaocheng_hwnd, str(value), main_hwnd=main_hwnd):
                 ok = False
+    except SubsystemInterrupted:
+        # [外審 2026-12-04 第 2 輪] F12 中斷不是「WM_SETTEXT 失敗」:不可再補點一次欄位。
+        raise
     except Exception:
         logging.warning("[%s] WM_SETTEXT 療程 失敗，fallback click", label,
                         exc_info=True)
@@ -6411,8 +6414,25 @@ def _set_身份_自費(value: str = "01", label: str = "", *,
         return False
 
 
+# [外審 2026-12-04 第 2 輪] F8 只對「當下焦點」打字、不點擊也不取樣;藏掉正在用的寵物
+# 對話框會讓焦點跳到別的視窗(可能是 HIS),所以 F8 不經過寵物隱藏。
+_PET_OVERLAY_EXEMPT_HOTKEYS = frozenset({'F8'})
+
+
+def _warn_pets_not_hidden(key: str) -> None:
+    """寵物沒能及時藏起來 → 這次熱鍵不做,提醒醫師再按一次。"""
+    logging.warning("[%s] 桌面寵物沒能及時藏起來 → 本次熱鍵中止,未點擊/未擷取畫面", key)
+    try:
+        _show_uvb_warning(
+            0, "這次熱鍵沒有執行",
+            f"桌面寵物沒能及時藏起來,為了避免點錯或看錯畫面,{key} 這次沒有執行。\n\n"
+            "請再按一次;若一直出現,請到「休閒模式」關掉寵物模式。")
+    except Exception:
+        logging.debug("[%s] 寵物未藏警告顯示失敗", key, exc_info=True)
+
+
 def _desk_pet_overlays_hidden():
-    """熱鍵動作期間藏起桌面寵物的 context manager;寵物模組載不到就什麼都不做。"""
+    """熱鍵動作期間藏起桌面寵物的 context manager;寵物模組載不到就什麼都不做(給 None)。"""
     try:
         from cmuh_common.desk_pet.overlay import GUARD
         return GUARD.hidden()
@@ -6463,8 +6483,11 @@ def _replace_edit_text(field_hwnd: int, new_text: str,
         # Click 進欄位 → 全選 → 換值
         hotkey_modules.pyautogui.click(cx, cy)
         time.sleep(0.05)
+        if main_hwnd:
+            _force_ime_english(main_hwnd)
         # [外審 2026-12-04 P1] 點擊可能被別的置頂小窗接走(不搶焦點的小窗 → 焦點仍在 HIS 上一個
-        # 欄位)。確認焦點真的在目標欄位才全選/打字,否則中止,交由 caller 走既有的失敗警示。
+        # 欄位),或別的程式剛好跳到前景。緊接在送鍵之前確認【前景】鍵盤焦點真的在目標欄位,
+        # 否則中止,交由 caller 走既有的失敗警示。
         if not _wait_field_focus(field_hwnd):
             logging.warning(
                 "_replace_edit_text: 點擊後焦點不在目標欄位 → 中止,不把值打到別的欄位")
@@ -6473,8 +6496,16 @@ def _replace_edit_text(field_hwnd: int, new_text: str,
             except Exception:
                 pass
             return False
-        if main_hwnd:
-            _force_ime_english(main_hwnd)
+        # [外審 2026-12-04 第 2 輪] 等焦點那段時間醫師可能按了 F12 → 送鍵前再看一次,
+        # 中斷要往上丟(下面的 except SubsystemInterrupted),不能被當成一般失敗吞掉。
+        try:
+            check_stop()
+        except SubsystemInterrupted:
+            try:
+                ctypes.windll.user32.SetCursorPos(saved_x, saved_y)
+            except Exception:
+                pass
+            raise
         hotkey_modules.pyautogui.hotkey("ctrl", "a")
         time.sleep(0.02)
         hotkey_modules.pyautogui.typewrite(new_text, interval=0.02)
@@ -6485,6 +6516,8 @@ def _replace_edit_text(field_hwnd: int, new_text: str,
         except Exception:
             pass
         return True
+    except SubsystemInterrupted:
+        raise
     except Exception:
         logging.error("_replace_edit_text 失敗", exc_info=True)
         return False
@@ -17643,7 +17676,7 @@ class AutomationApp:
                 # F11(快速完成)執行中再按 F11 → 終止前一次、改從這次重新開始;
                 # 其餘熱鍵維持「忙碌中略過」。
                 _preempt = (key == 'F11')
-                def _clinical_action(f=f_use, n=name, p=_preempt, txn=_txn):
+                def _clinical_action(f=f_use, n=name, p=_preempt, txn=_txn, k=key):
                     if (getattr(self, 'val_out_of_hospital', False)
                             or getattr(self, '_hotkey_txn_committed', None) != txn):
                         return
@@ -17651,10 +17684,15 @@ class AutomationApp:
                     def run_if_still_enabled():
                         if (not getattr(self, 'val_out_of_hospital', False)
                                 and getattr(self, '_hotkey_txn_committed', None) == txn):
+                            if k in _PET_OVERLAY_EXEMPT_HOTKEYS:
+                                return f()
                             # [外審 2026-12-04 P1] 熱鍵動作期間把桌面寵物全部藏起來:動作裡有
                             # 實體點擊 HIS 欄位與螢幕取樣,寵物爬過去會接走點擊或被當成畫面內容。
-                            with _desk_pet_overlays_hidden():
-                                return f()
+                            # 第 2 輪:藏不好(確認不了看不見)就整個中止,不冒險。
+                            with _desk_pet_overlays_hidden() as pets_hidden:
+                                if pets_hidden is not False:
+                                    return f()
+                            _warn_pets_not_hidden(k)
                         return False
 
                     self.run_subsystem_in_thread(run_if_still_enabled, n, preempt_same=p)

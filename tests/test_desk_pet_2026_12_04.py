@@ -746,7 +746,8 @@ def test_overlay_guard_hides_pets_during_hotkey_and_pauses_animation(tk_root, tm
         seen = {}
 
         def hotkey():                                  # 熱鍵動作在背景執行緒
-            with GUARD.hidden():
+            with GUARD.hidden() as ok:
+                seen["ok"] = ok
                 seen["visible_inside"] = bool(u.IsWindowVisible(v.hwnd))
                 time.sleep(.3)
             done.set()
@@ -760,7 +761,7 @@ def test_overlay_guard_hides_pets_during_hotkey_and_pauses_animation(tk_root, tm
         while not done.is_set():
             _pump(tk_root, .02)
         _pump(tk_root, .1)
-        assert seen["visible_inside"] is False
+        assert seen["visible_inside"] is False and seen["ok"] is True
         assert not GUARD.suspended and u.IsWindowVisible(v.hwnd)
     finally:
         ctl.shutdown()
@@ -780,7 +781,43 @@ def test_overlay_guard_nesting_and_no_windows():
     assert not g.suspended
 
 
-def test_wait_field_focus():
+class _StuckUser32:
+    """主執行緒卡住:ShowWindowAsync 送出去了,但視窗一直看得見。"""
+    def __init__(self):
+        self.calls = []
+
+    def IsWindow(self, h):
+        return True
+
+    def IsWindowVisible(self, h):
+        return True
+
+    def ShowWindowAsync(self, h, cmd):
+        self.calls.append((h, cmd))
+        return True
+
+
+def test_overlay_guard_reports_timeout_so_hotkey_aborts(monkeypatch):
+    from cmuh_common.desk_pet import overlay
+    fake = _StuckUser32()
+    monkeypatch.setattr(overlay, "_user32", lambda: fake)
+    g = overlay.OverlayGuard()
+    g.register(42)
+    t0 = time.monotonic()
+    with g.hidden() as ok:
+        assert ok is False                              # 確認不了看不見 → 呼叫端要中止
+        assert time.monotonic() - t0 >= overlay.HIDE_WAIT_S * .9
+        with g.hidden() as inner:                       # 巢狀也一樣誠實回報
+            assert inner is False
+    assert not g.suspended
+    assert (42, overlay._SW_SHOWNOACTIVATE) in fake.calls   # 做完照樣放回
+
+    g2 = overlay.OverlayGuard()                         # 沒有寵物視窗 → 立刻 True
+    with g2.hidden() as ok2:
+        assert ok2 is True
+
+
+def test_wait_field_focus(monkeypatch):
     from cmuh_common import his_window
     assert his_window.wait_field_focus(100, timeout=.05, focus_reader=lambda h: 100)
     assert not his_window.wait_field_focus(100, timeout=.05, focus_reader=lambda h: 0)
@@ -790,17 +827,57 @@ def test_wait_field_focus():
         raise RuntimeError("x")
     assert not his_window.wait_field_focus(100, timeout=.05, focus_reader=boom)
 
+    # 預設讀【前景】輸入焦點:HIS 執行緒還記得目標欄位,但前景已換成別的程式 → 不放行
+    monkeypatch.setattr(his_window, "get_thread_focus", lambda h: 100)
+    monkeypatch.setattr(his_window, "foreground_focus", lambda: 999)
+    assert not his_window.wait_field_focus(100, timeout=.05)
+    monkeypatch.setattr(his_window, "foreground_focus", lambda: 100)
+    assert his_window.wait_field_focus(100, timeout=.05)
+
+
+def test_foreground_focus_returns_int():
+    from cmuh_common import his_window
+    assert isinstance(his_window.foreground_focus(), int)
+
+
+def _main_src():
+    path = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
+    return open(path, encoding="utf-8").read()
+
+
+def _func_body(src, head):
+    body = src[src.index(head):]
+    return body[:body.index("\ndef ", 10)]
+
 
 def test_main_hides_pets_for_hotkeys_and_checks_focus_before_typing():
-    path = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-    src = open(path, encoding="utf-8").read()
-    body = src[src.index("def _replace_edit_text("):]
-    body = body[:body.index("\ndef ", 10)]
-    click, focus, ctrl_a = body.index(".click("), body.index("_wait_field_focus("), body.index('hotkey("ctrl", "a")')
-    assert click < focus < ctrl_a, "點擊之後、全選之前要確認焦點"
+    src = _main_src()
+    body = _func_body(src, "def _replace_edit_text(")
+    click, focus = body.index(".click("), body.index("_wait_field_focus(")
+    stop, ctrl_a = body.index("check_stop()"), body.index('hotkey("ctrl", "a")')
+    assert click < focus < stop < ctrl_a, "點擊 → 確認焦點 → 看 F12 → 才全選"
+    # F12 中斷不能被當成一般失敗吞掉
+    assert body.index("except SubsystemInterrupted:") < body.index("except Exception:\n        logging.error")
     run = src[src.index("def run_if_still_enabled():"):]
-    run = run[:run.index("return False")]
-    assert "with _desk_pet_overlays_hidden():" in run and run.index("_desk_pet_overlays_hidden") < run.index("f()")
+    run = run[:run.index("return False\n")]
+    assert "_PET_OVERLAY_EXEMPT_HOTKEYS" in run
+    hide = run.index("with _desk_pet_overlays_hidden() as pets_hidden:")
+    assert "if pets_hidden is not False:" in run[hide:]
+    assert run[hide:].index("pets_hidden is not False") < run[hide:].index("return f()")
+    # 警告在 with 外面(寵物先放回來才跳對話框)
+    assert run.index("_warn_pets_not_hidden(k)") > run.index("return f()", hide)
+
+
+def test_f8_is_exempt_from_pet_hiding():
+    src = _main_src()
+    assert "_PET_OVERLAY_EXEMPT_HOTKEYS = frozenset({'F8'})" in src
+
+
+def test_liaocheng_fallback_does_not_click_again_after_f12():
+    src = _main_src()
+    i = src.index("if not _replace_edit_text(liaocheng_hwnd")
+    seg = src[i:i + 600]
+    assert seg.index("except SubsystemInterrupted:") < seg.index("except Exception:")
 
 
 def test_context_menu_is_destroyed_after_use(tk_root, tmp_path, monkeypatch):
