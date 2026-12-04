@@ -128,20 +128,32 @@ def solvable(b: Board, first: int) -> tuple:
             return False, done
 
 
+DAILY_ATTEMPTS = 2000     # 每日挑戰:固定試這麼多次(不看時間)→ 每台電腦結果一樣
+
+
 def no_guess_layout(b: Board, first: int, *, budget_s: float = 6.0,
-                    rng: Optional[random.Random] = None) -> tuple:
-    """找一個「不用猜」的佈雷;時間內找不到就回進度最好的那一個。回傳 (layout, 是否保證不用猜)。"""
+                    rng: Optional[random.Random] = None, max_attempts: Optional[int] = None) -> tuple:
+    """找一個「不用猜」的佈雷。回傳 (layout, 是否保證不用猜)。
+
+    max_attempts=None:時間內找不到就回進度最好的那一個(一般遊戲)。
+    max_attempts=N   :只看次數不看時間,同樣的種子在任何電腦都挑到同一盤(每日挑戰);
+                       N 次都不行就回進度最好、最早出現的那一個(也是固定的)。"""
     rng = rng or b.rng
     deadline = time.monotonic() + budget_s
     best, best_done = None, -1
     probe = Board(b.mode.id, b.w, b.h, b.mines)
+    tries = 0
     while True:
         layout = b.random_layout(first, rng)
+        tries += 1
         probe.set_layout(layout)
         ok, done = solvable(probe, first)
         if ok:
             return layout, True
         if done > best_done:
             best, best_done = layout, done
-        if time.monotonic() >= deadline:
+        if max_attempts is not None:
+            if tries >= max_attempts:
+                return best, False
+        elif time.monotonic() >= deadline:
             return best, False

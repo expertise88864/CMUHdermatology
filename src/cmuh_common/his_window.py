@@ -497,6 +497,26 @@ def send_window_to_back(hwnd: int) -> bool:
         return False
 
 
+def wait_field_focus(field_hwnd: int, timeout: float = 0.3, poll: float = 0.02,
+                     focus_reader=None) -> bool:
+    """實體點擊欄位之後,確認鍵盤焦點真的落在這個欄位(或它的子控制項)。
+
+    [外審 2026-12-04 P1] 點擊可能被別的置頂小窗接走(它不搶焦點 → 焦點留在 HIS 上一個欄位);
+    這時再送 Ctrl+A/打字會改到錯的欄位。讀不到焦點或逾時一律回 False(寧可中止)。"""
+    reader = focus_reader or get_thread_focus
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            focus = reader(field_hwnd)
+        except Exception:
+            focus = 0
+        if focus and window_is_ancestor(field_hwnd, focus):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(poll)
+
+
 def get_thread_focus(target_hwnd: int) -> int:
     """取得 target_hwnd 那個 thread 內目前焦點的 control hwnd。
 

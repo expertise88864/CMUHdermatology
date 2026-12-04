@@ -61,7 +61,8 @@ class MinesweeperWindow:
         self.ended_secs: Optional[float] = None
         self.hinted = False
         self.generating = False
-        self._gen_result: Optional[tuple] = None
+        self._gen_id = 0                  # 每一次產生盤面一個編號;新局會讓舊的作廢
+        self.daily_day = ""
         self._timer_id = None
         self._poll_id = None
         self._press_cell: Optional[int] = None
@@ -169,7 +170,7 @@ class MinesweeperWindow:
     def new_game(self) -> None:
         self._stop_timer()
         self.generating = False
-        self._gen_result = None
+        self._gen_id += 1                 # 還在背景產生的舊盤面一律作廢
         daily = self.mode_id == DAILY
         if daily:
             self.diff_box.configure(state="disabled")
@@ -191,7 +192,9 @@ class MinesweeperWindow:
             self.custom.grid()
         else:
             self.custom.grid_remove()
-        seed = engine.daily_seed(self._today().isoformat()) if daily else None
+        # 每日挑戰的日期在開局時就定下來;跨過午夜才完成,成績仍記在這一盤的日期
+        self.daily_day = self._today().isoformat() if daily else ""
+        seed = engine.daily_seed(self.daily_day) if daily else None
         self.board = engine.Board(mode.id, w, h, m, seed=seed)
         self.hinted = False
         self.started_at = None
@@ -201,17 +204,12 @@ class MinesweeperWindow:
                                   if daily else f"{mode.name}：{mode.rule}"))
         self.msg.configure(text="")
         self._build_canvas()
-        if daily:
-            first = self.board.n // 2 + w // 2
-            layout, _ok = solver.no_guess_layout(self.board, first, budget_s=4.0,
-                                                 rng=random.Random(seed))
-            self.board.set_layout(layout)
-            self.board.reveal(first)
-            self._redraw()
         self._set_face("normal")
         self._update_counter()
         self.time_lbl.configure(text="000")
         self._save_prefs()
+        if daily:   # 盤面固定、在背景產生(不卡主程式),產生好就幫你開好中間那一片
+            self._generate(self.board.n // 2 + w // 2, daily_seed=seed)
 
     def _apply_theme(self) -> None:
         self._save_prefs()
@@ -423,39 +421,56 @@ class MinesweeperWindow:
         self._update_counter()
 
     # ── 保證不用猜:背景產生 ──
-    def _generate(self, first: int) -> None:
+    def _generate(self, first: int, daily_seed: Optional[int] = None) -> None:
+        """在背景執行緒找「不用猜」的盤面。每一次有自己的編號與結果欄,新局會讓舊的作廢,
+        所以重開時舊的結果不會被新局拿去用,也不會讓新局卡在「產生中」。
+
+        每日挑戰:用當天的種子、固定試的次數(不看時間)→ 每台電腦挑到的都是同一盤。"""
         b = self.board
+        self._gen_id += 1
+        gid = self._gen_id
+        holder: dict = {}
         self.generating = True
-        self.msg.configure(text="正在產生保證不用猜的盤面…")
-        seed = b.rng.randrange(1 << 30)
+        daily = daily_seed is not None
+        self.msg.configure(text="正在產生今天的盤面…" if daily else "正在產生保證不用猜的盤面…")
+        seed = daily_seed if daily else b.rng.randrange(1 << 30)
 
         def work() -> None:
             try:
-                res = solver.no_guess_layout(b, first, budget_s=5.0, rng=random.Random(seed))
+                if daily:
+                    res = solver.no_guess_layout(b, first, max_attempts=solver.DAILY_ATTEMPTS,
+                                                 rng=random.Random(seed))
+                else:
+                    res = solver.no_guess_layout(b, first, budget_s=5.0, rng=random.Random(seed))
             except Exception:  # noqa: BLE001
                 logging.warning("[踩地雷] 產生盤面失敗", exc_info=True)
                 res = (b.random_layout(first, random.Random(seed)), False)
-            self._gen_result = (b, first) + tuple(res)
+            holder["res"] = res
 
         threading.Thread(target=work, name="minesweeper-gen", daemon=True).start()
-        self._poll_id = self.win.after(30, self._poll_generate)
 
-    def _poll_generate(self) -> None:
-        self._poll_id = None
-        res = self._gen_result
-        if res is None:
-            if self.generating:
-                self._poll_id = self.win.after(30, self._poll_generate)
-            return
-        board, first, layout, ok = res
-        self._gen_result = None
-        if board is not self.board or not self.generating:
-            return                      # 產生期間按了新局 → 丟掉
-        self.generating = False
-        self.no_guess_ok = ok
-        self.msg.configure(text="" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
-        board.set_layout(layout)
-        self._act(board.reveal(first))
+        def poll() -> None:
+            self._poll_id = None
+            if gid != self._gen_id or b is not self.board:
+                return                          # 已經開了新局:這個結果作廢
+            if "res" not in holder:
+                self._poll_id = self.win.after(30, poll)
+                return
+            layout, ok = holder["res"]
+            self.generating = False
+            self.no_guess_ok = ok
+            b.set_layout(layout)
+            if daily:
+                b.reveal(first)                 # 每日挑戰幫你開好起點;計時從你第一下開始
+                self._redraw()
+                self.msg.configure(text="" if ok else "今天這盤找不到完全不用猜的排法，可能要猜一次。")
+                if not ok:
+                    self.rule.configure(text="每日挑戰：今天每台電腦都是同一盤（中級），第一次完成的時間列入紀錄。")
+            else:
+                self.msg.configure(text="" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
+                self._act(b.reveal(first))
+
+        self._poll_id = self.win.after(30, poll)
 
     # ── 計時 / 結束 ──
     def _elapsed(self) -> float:
@@ -489,7 +504,8 @@ class MinesweeperWindow:
         daily = self.mode_id == DAILY
         key = records.record_key(b.mode.id, "daily" if daily else self.diff_id,
                                  bool(self.no_guess.get()) or daily)
-        rank = records.add_result(self.stats, key, self.ended_secs, self._today().isoformat(),
+        day = self.daily_day if daily else self._today().isoformat()
+        rank = records.add_result(self.stats, key, self.ended_secs, day,
                                   won=b.won, hinted=self.hinted, daily=daily)
         if b.won:
             text = f"完成！{self.ended_secs:.1f} 秒"

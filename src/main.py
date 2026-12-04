@@ -6411,6 +6411,17 @@ def _set_身份_自費(value: str = "01", label: str = "", *,
         return False
 
 
+def _desk_pet_overlays_hidden():
+    """熱鍵動作期間藏起桌面寵物的 context manager;寵物模組載不到就什麼都不做。"""
+    try:
+        from cmuh_common.desk_pet.overlay import GUARD
+        return GUARD.hidden()
+    except Exception:
+        logging.debug("[桌面寵物] 無法取得熱鍵期間的隱藏機制", exc_info=True)
+        import contextlib
+        return contextlib.nullcontext()
+
+
 def _replace_edit_text(field_hwnd: int, new_text: str,
                        main_hwnd: int = 0) -> bool:
     """把 field_hwnd 那個 Edit 的內容換成 new_text。
@@ -6452,6 +6463,16 @@ def _replace_edit_text(field_hwnd: int, new_text: str,
         # Click 進欄位 → 全選 → 換值
         hotkey_modules.pyautogui.click(cx, cy)
         time.sleep(0.05)
+        # [外審 2026-12-04 P1] 點擊可能被別的置頂小窗接走(不搶焦點的小窗 → 焦點仍在 HIS 上一個
+        # 欄位)。確認焦點真的在目標欄位才全選/打字,否則中止,交由 caller 走既有的失敗警示。
+        if not _wait_field_focus(field_hwnd):
+            logging.warning(
+                "_replace_edit_text: 點擊後焦點不在目標欄位 → 中止,不把值打到別的欄位")
+            try:
+                ctypes.windll.user32.SetCursorPos(saved_x, saved_y)
+            except Exception:
+                pass
+            return False
         if main_hwnd:
             _force_ime_english(main_hwnd)
         hotkey_modules.pyautogui.hotkey("ctrl", "a")
@@ -9404,6 +9425,7 @@ from cmuh_common.his_window import (
     # 它的舊 docstring 卻宣稱「用於 F9/F10 流程」）。見 his_window.py 的說明。
     force_ime_english as _force_ime_english,
     get_thread_focus as _get_thread_focus,
+    wait_field_focus as _wait_field_focus,
 )
 
 
@@ -17629,7 +17651,10 @@ class AutomationApp:
                     def run_if_still_enabled():
                         if (not getattr(self, 'val_out_of_hospital', False)
                                 and getattr(self, '_hotkey_txn_committed', None) == txn):
-                            return f()
+                            # [外審 2026-12-04 P1] 熱鍵動作期間把桌面寵物全部藏起來:動作裡有
+                            # 實體點擊 HIS 欄位與螢幕取樣,寵物爬過去會接走點擊或被當成畫面內容。
+                            with _desk_pet_overlays_hidden():
+                                return f()
                         return False
 
                     self.run_subsystem_in_thread(run_if_still_enabled, n, preempt_same=p)

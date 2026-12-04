@@ -22,6 +22,7 @@ from typing import Callable, Optional
 from . import catalog, model, sprites, talk
 from .festivals import holiday_info
 from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
+from .overlay import GUARD
 
 KEY = "#ff00fe"              # 色鍵（透明）;任何圖都不會用到這個顏色
 TICK_FAST_MS = 33            # 有東西在動(拖曳、甩出去、走路):約 30 fps
@@ -159,6 +160,13 @@ def window_top_below(x: int, y: int, own: set) -> Optional[tuple]:
     except Exception:  # noqa: BLE001
         logging.debug("[桌面寵物] 找視窗上緣失敗", exc_info=True)
     return None
+
+
+def _destroy_quietly(widget) -> None:
+    try:
+        widget.destroy()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def move_window(hwnd: int, x: int, y: int) -> bool:
@@ -327,6 +335,7 @@ class PetView:
         self.win.update_idletasks()
         set_no_activate(self.win)
         self.hwnd = _hwnd_of(self.win)
+        GUARD.register(self.hwnd)
         self._place()
 
     def _apply_alpha(self) -> None:
@@ -491,6 +500,7 @@ class PetView:
         self.ctl.open_menu(self, e.x_root, e.y_root)
 
     def destroy(self) -> None:
+        GUARD.unregister(self.hwnd)
         try:
             self.win.destroy()
         except Exception:  # noqa: BLE001
@@ -822,6 +832,7 @@ class FoodToken:
         self.win.update_idletasks()
         set_no_activate(self.win)
         self.hwnd = _hwnd_of(self.win)
+        GUARD.register(self.hwnd)
 
     def _place(self, bob: float) -> None:
         x, y = int(self.x - self.size / 2), int(self.y - self.size / 2 + bob)
@@ -864,6 +875,7 @@ class FoodToken:
             self.ctl.feed_from_token(None)
 
     def destroy(self) -> None:
+        GUARD.unregister(getattr(self, "hwnd", 0))
         try:
             self.win.destroy()
         except Exception:  # noqa: BLE001
@@ -997,6 +1009,7 @@ class DeskPetController:
                 pass
         self._dialogs.clear()
         if self._pore is not None:
+            GUARD.unregister(getattr(self, "_pore_hwnd", 0))
             try:
                 self._pore.destroy()
             except Exception:  # noqa: BLE001
@@ -1067,6 +1080,11 @@ class DeskPetController:
     def _tick(self) -> None:
         self._after = None
         fast = False
+        if GUARD.suspended:            # 熱鍵動作中:寵物藏著,動畫暫停,不要把視窗叫回來
+            self._last_mono = time.monotonic()
+            if self.state.enabled:
+                self._after = self.root.after(TICK_SLOW_MS, self._tick)
+            return
         try:
             mono = time.monotonic()
             dt = min(.1, max(0.0, mono - self._last_mono))
@@ -1433,6 +1451,7 @@ class DeskPetController:
         import tkinter as tk
         if not self.state.hidden:
             if self._pore is not None:
+                GUARD.unregister(getattr(self, "_pore_hwnd", 0))
                 self._pore.destroy()
                 self._pore = None
             return
@@ -1456,6 +1475,8 @@ class DeskPetController:
         w.update_idletasks()
         set_no_activate(w)
         self._pore = w
+        self._pore_hwnd = _hwnd_of(w)
+        GUARD.register(self._pore_hwnd)
 
     # ── 右鍵選單 ──
     def open_menu(self, v: PetView, x: int, y: int) -> None:
@@ -1505,6 +1526,8 @@ class DeskPetController:
                 pass
             if prev and prev not in self.own_hwnds():
                 self.root.after(30, _give_focus_back)
+            # 用完就銷毀(外審 P3:每開一次都留一個選單與回呼);等選到的指令執行完再銷毀
+            self.root.after(500, lambda: _destroy_quietly(m))
 
     # ── 對話框 ──
     def _dialog(self, title: str):
@@ -1514,8 +1537,12 @@ class DeskPetController:
         d.attributes("-topmost", True)
         d.configure(bg="#f4f7f6")
         self._dialogs.append(d)
+        d.update_idletasks()
+        dh = _hwnd_of(d)
+        GUARD.register(dh)                 # 置頂的寵物對話框,熱鍵期間也要藏
 
-        def _gone(_e=None, dd=d):
+        def _gone(_e=None, dd=d, hh=dh):
+            GUARD.unregister(hh)
             if dd in self._dialogs:
                 self._dialogs.remove(dd)
         d.bind("<Destroy>", lambda e, dd=d: _gone() if e.widget is dd else None)

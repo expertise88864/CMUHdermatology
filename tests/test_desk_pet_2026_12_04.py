@@ -7,6 +7,7 @@ GUI:控制器開關、tick、餵食動畫、收回毛囊、衣櫃/圖鑑對話�
 import os
 import random
 import sys
+import time
 from datetime import date, datetime
 
 import pytest
@@ -714,5 +715,106 @@ def test_session_start_and_end_lines(tk_root, tmp_path):
         statuses.clear()
         ctl._poll_status()
         assert any("早診結束了" in t and "醫師辛苦了" in t for t, _ in v.bubbles)
+    finally:
+        ctl.shutdown()
+
+
+# ── 外審第 1 輪:熱鍵期間藏起寵物、點擊後確認焦點、選單不累積 ──────────────
+
+def _pump(tk_root, secs):
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        tk_root.update()
+        time.sleep(.01)
+
+
+def test_overlay_guard_hides_pets_during_hotkey_and_pauses_animation(tk_root, tmp_path):
+    if sys.platform != "win32":
+        pytest.skip("Windows 專屬")
+    import ctypes
+    import threading
+    from cmuh_common.desk_pet.overlay import GUARD
+    ctl, _ = _controller(tk_root, tmp_path)
+    ctl.state.pets[0].stage = 3
+    ctl.set_enabled(True)
+    try:
+        v = _one(ctl)
+        tk_root.update()
+        u = ctypes.windll.user32
+        assert u.IsWindowVisible(v.hwnd)
+        done = threading.Event()
+        seen = {}
+
+        def hotkey():                                  # 熱鍵動作在背景執行緒
+            with GUARD.hidden():
+                seen["visible_inside"] = bool(u.IsWindowVisible(v.hwnd))
+                time.sleep(.3)
+            done.set()
+        threading.Thread(target=hotkey, daemon=True).start()
+        _pump(tk_root, .15)
+        assert GUARD.suspended
+        x_before = v.x
+        v.state, v.dir = "walk", 1
+        ctl._tick()                                    # 暫停中:不動、不叫回視窗
+        assert v.x == x_before
+        while not done.is_set():
+            _pump(tk_root, .02)
+        _pump(tk_root, .1)
+        assert seen["visible_inside"] is False
+        assert not GUARD.suspended and u.IsWindowVisible(v.hwnd)
+    finally:
+        ctl.shutdown()
+    from cmuh_common.desk_pet import overlay
+    assert v.hwnd not in overlay.GUARD._hwnds          # 關掉後不再登記
+
+
+def test_overlay_guard_nesting_and_no_windows():
+    from cmuh_common.desk_pet.overlay import OverlayGuard
+    g = OverlayGuard()
+    with g.hidden():
+        with g.hidden():
+            assert g.suspended
+        assert g.suspended
+    assert not g.suspended
+    g.resume()                                         # 多呼叫一次也不會變負數
+    assert not g.suspended
+
+
+def test_wait_field_focus():
+    from cmuh_common import his_window
+    assert his_window.wait_field_focus(100, timeout=.05, focus_reader=lambda h: 100)
+    assert not his_window.wait_field_focus(100, timeout=.05, focus_reader=lambda h: 0)
+    assert not his_window.wait_field_focus(100, timeout=.05, focus_reader=lambda h: 999)
+
+    def boom(_h):
+        raise RuntimeError("x")
+    assert not his_window.wait_field_focus(100, timeout=.05, focus_reader=boom)
+
+
+def test_main_hides_pets_for_hotkeys_and_checks_focus_before_typing():
+    path = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
+    src = open(path, encoding="utf-8").read()
+    body = src[src.index("def _replace_edit_text("):]
+    body = body[:body.index("\ndef ", 10)]
+    click, focus, ctrl_a = body.index(".click("), body.index("_wait_field_focus("), body.index('hotkey("ctrl", "a")')
+    assert click < focus < ctrl_a, "點擊之後、全選之前要確認焦點"
+    run = src[src.index("def run_if_still_enabled():"):]
+    run = run[:run.index("return False")]
+    assert "with _desk_pet_overlays_hidden():" in run and run.index("_desk_pet_overlays_hidden") < run.index("f()")
+
+
+def test_context_menu_is_destroyed_after_use(tk_root, tmp_path, monkeypatch):
+    import tkinter as tk
+    ctl, _ = _controller(tk_root, tmp_path)
+    ctl.set_enabled(True)
+    try:
+        monkeypatch.setattr(tk.Menu, "tk_popup", lambda self, x, y, entry="": None)
+        before = len([w for w in tk_root.winfo_children() if isinstance(w, tk.Menu)])
+        v = _one(ctl)
+        for _ in range(5):
+            ctl.open_menu(v, 10, 10)
+        _pump(tk_root, .7)
+        after = len([w for w in tk_root.winfo_children() if isinstance(w, tk.Menu)])
+        assert after == before
     finally:
         ctl.shutdown()

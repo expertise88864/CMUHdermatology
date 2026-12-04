@@ -284,6 +284,7 @@ def test_daily_challenge_is_the_same_board_each_time(tk_root, tmp_path):
         try:
             w.mode_box.current(len(w.mode_ids) - 1)
             w.new_game()
+            _wait_generated(w, tk_root)
             assert w.board.placed and any(w.board.opened) and w.started_at is None
             assert (w.board.w, w.board.h, w.board.mines) == (16, 16, 40)
             boards.append(list(w.board.mine))
@@ -328,3 +329,72 @@ def test_leisure_tab_builds(tk_root):
     buttons[0].invoke()
     checks[0].invoke()
     assert calls == ["ms", "pet"] and var.get() is True
+
+
+def test_daily_layout_depends_on_attempts_not_time():
+    b = engine.Board("classic", 16, 16, 40)
+    seed = engine.daily_seed("2027-03-10")
+    a = solver.no_guess_layout(b, 136, max_attempts=solver.DAILY_ATTEMPTS, rng=random.Random(seed))
+    c = solver.no_guess_layout(b, 136, budget_s=0.0, max_attempts=solver.DAILY_ATTEMPTS,
+                               rng=random.Random(seed))
+    assert a == c and a[1] is True
+    # 次數用完也是固定的「最好」那一個
+    hard = engine.Board("double", 30, 16, 300)
+    x = solver.no_guess_layout(hard, 250, max_attempts=3, rng=random.Random(9))
+    y = solver.no_guess_layout(hard, 250, max_attempts=3, rng=random.Random(9))
+    assert x == y and x[1] is False
+
+
+def test_restart_during_generation_does_not_freeze_next_game(tk_root, tmp_path, monkeypatch):
+    import threading
+    from cmuh_common.minesweeper import ui as UI
+    release = threading.Event()
+    real = solver.no_guess_layout
+    calls = []
+
+    def fake(b, first, **kw):
+        calls.append(first)
+        if len(calls) == 1:                    # 第一盤(A)故意卡住,等 B 開始後才放行
+            release.wait(5)
+        return real(b, first, budget_s=2.0, rng=random.Random(1))
+    monkeypatch.setattr(UI.solver, "no_guess_layout", fake)
+    w = UI.MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"))
+    try:
+        _click(w, 40)                          # A 開始產生
+        w.new_game()
+        _click(w, 30)                          # B 開始產生
+        release.set()                          # A 這時才完成
+        _wait_generated(w, tk_root)
+        end = time.monotonic() + 1
+        while time.monotonic() < end:
+            tk_root.update()
+            time.sleep(.02)
+        b = w.board
+        assert b.placed and b.opened[30] and not w.generating
+        assert sum(1 for i in range(b.n) if b.opened[i]) > 1
+    finally:
+        w.close()
+
+
+def test_daily_finished_after_midnight_counts_for_its_own_day(tk_root, tmp_path):
+    from datetime import date
+    from cmuh_common.minesweeper.ui import MinesweeperWindow
+    days = [date(2027, 3, 10)]
+    w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"), today=lambda: days[0])
+    try:
+        w.mode_box.current(len(w.mode_ids) - 1)
+        w.new_game()
+        _wait_generated(w, tk_root)
+        days[0] = date(2027, 3, 11)            # 過了午夜才完成
+        b = w.board
+        for _ in range(400):
+            if b.over:
+                break
+            i = solver.safe_hint(b)
+            if i is None:
+                i = next(j for j in range(b.n) if not b.opened[j] and not b.mine[j])
+            _click(w, i)
+        assert b.won
+        assert w.stats["daily"] == {"2027-03-10": pytest.approx(w.ended_secs, abs=.1)}
+    finally:
+        w.close()
