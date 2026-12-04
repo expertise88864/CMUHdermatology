@@ -664,3 +664,102 @@ def test_closure_with_cleared_call_number_is_accepted(tk_root, tmp_path):
         assert ctl.state.offwork_done == D.isoformat()
     finally:
         ctl.shutdown()
+
+
+# ── 閒置才慢慢爬、甩出去變慢、餵食選項看得到（使用者 2026-12-04） ──
+
+def test_user_away_window():
+    from cmuh_common.desk_pet.window import IDLE_CRAWL_MAX, IDLE_CRAWL_SECS, user_away
+    assert IDLE_CRAWL_SECS == 15
+    assert not user_away(None)                  # 查不到 → 當作有人在用
+    assert not user_away(3.0)
+    assert user_away(15.0) and user_away(600.0)
+    assert not user_away(IDLE_CRAWL_MAX)        # 人不在很久了:停下來省電
+
+
+def test_input_idle_seconds_is_safe():
+    from cmuh_common.desk_pet.window import input_idle_seconds
+    v = input_idle_seconds()
+    assert v is None or v >= 0
+
+
+def _crawl_ctl(tk_root, tmp_path, idle):
+    from cmuh_common.desk_pet.window import DeskPetController
+    ctl = DeskPetController(tk_root, state_path=str(tmp_path / "p.json"), status_provider=lambda: [],
+                            rng=random.Random(1))
+    box = {"idle": idle}
+    ctl.idle_seconds = lambda: box["idle"]
+    ctl.state.pets[0].stage = 4
+    ctl.set_enabled(True)
+    return ctl, box
+
+
+def test_pet_only_crawls_when_keyboard_and_mouse_idle(tk_root, tmp_path):
+    ctl, box = _crawl_ctl(tk_root, tmp_path, 1.0)
+    try:
+        v = next(iter(ctl.views.values()))
+        x0 = v.x
+        for _ in range(300):                    # 有人在用:10 秒內一步都不爬
+            ctl._tick()
+            v.step(1 / 30, 0.0)
+            assert v.state != "walk"
+        assert v.x == x0
+        box["idle"] = 20.0
+        ctl._tick()
+        walked = False
+        for _ in range(600):
+            v.step(1 / 30, 0.0)
+            walked = walked or v.state == "walk"
+        assert walked and v.x != x0
+        v.state, v.t = "walk", 5.0
+        box["idle"] = 0.5                       # 一碰滑鼠就停
+        ctl._tick()
+        v.step(1 / 30, 0.0)
+        assert v.state == "idle"
+    finally:
+        ctl.shutdown()
+
+
+def test_crawl_is_slow(tk_root, tmp_path):
+    ctl, _ = _crawl_ctl(tk_root, tmp_path, 20.0)
+    try:
+        ctl._tick()
+        v = next(iter(ctl.views.values()))
+        v.x = (ctl._wa[0] + ctl._wa[2]) / 2
+        v.state, v.t, v.dir = "walk", 99.0, 1
+        x0 = v.x
+        for _ in range(30):
+            v.step(1 / 30, 0.0)
+        assert 0 < v.x - x0 <= 15 * ctl.scale / 3       # 一秒不到 15 px
+    finally:
+        ctl.shutdown()
+
+
+def test_feed_menu_label_says_feed_even_without_rooms(tk_root, tmp_path):
+    ctl, _ = _crawl_ctl(tk_root, tmp_path, 0.0)
+    try:
+        ctl._poll_status()
+        assert ctl._has_rooms is False
+        labels = []
+
+        class _M:
+            def __init__(self, *a, **k):
+                pass
+
+            def add_command(self, label="", **k):
+                labels.append(label)
+
+            def __getattr__(self, _n):
+                return lambda *a, **k: None
+        import tkinter as tk
+        orig = tk.Menu
+        tk.Menu = _M
+        try:
+            ctl.open_menu(next(iter(ctl.views.values())), 10, 10)
+        except Exception:  # noqa: BLE001 — 只看選單文字
+            pass
+        finally:
+            tk.Menu = orig
+        assert any(lb.startswith("餵食") and "診間" in lb for lb in labels)
+    finally:
+        ctl.shutdown()

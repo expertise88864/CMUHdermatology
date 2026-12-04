@@ -32,6 +32,8 @@ TICK_SLOW_MS = 100           # 大家都在發呆/睡覺:10 fps,省電
 STATUS_SECS = 30.0           # 每 30 秒看一次門診燈號
 SAVE_SECS = 20.0             # 有變更時最多每 20 秒存一次
 CHAT_SECS = (150.0, 300.0)   # 每 2.5–5 分鐘有一隻隨口說句話
+IDLE_CRAWL_SECS = 15.0       # 鍵盤滑鼠閒置這麼久才開始慢慢爬(使用者 2026-12-04)
+IDLE_CRAWL_MAX = 30 * 60.0   # 閒置超過 30 分鐘(人不在)就停下來,省電
 TOP = 46                     # 視窗上方留給對話泡泡/特效的高度
 FONT = "Microsoft JhengHei UI"
 _MAX_ERRORS = 30
@@ -45,6 +47,41 @@ def _user32():
         return ctypes.windll.user32
     except Exception:  # noqa: BLE001
         return None
+
+
+_IDLE_API = None
+
+
+def input_idle_seconds() -> Optional[float]:
+    """距離最後一次鍵盤/滑鼠輸入幾秒(GetLastInputInfo);查不到回 None(當作有人在用,不爬)。
+    綁在自己的 WinDLL 上,不動共用的 ctypes.windll.user32。"""
+    global _IDLE_API
+    try:
+        import ctypes
+        from ctypes import wintypes
+        if _IDLE_API is None:
+            class _LII(ctypes.Structure):
+                _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+            u = ctypes.WinDLL("user32")
+            k = ctypes.WinDLL("kernel32")
+            u.GetLastInputInfo.argtypes = [ctypes.POINTER(_LII)]
+            u.GetLastInputInfo.restype = wintypes.BOOL
+            k.GetTickCount.argtypes = []
+            k.GetTickCount.restype = wintypes.DWORD
+            _IDLE_API = (u.GetLastInputInfo, k.GetTickCount, _LII)
+        get_last, tick, lii = _IDLE_API
+        info = lii()
+        info.cbSize = ctypes.sizeof(lii)
+        if not get_last(ctypes.byref(info)):
+            return None
+        return ((int(tick()) - int(info.dwTime)) & 0xFFFFFFFF) / 1000.0
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def user_away(idle: Optional[float]) -> bool:
+    """有人在用電腦(或查不到)→ False;閒置 15 秒到 30 分鐘 → True(慢慢爬)。純函式。"""
+    return idle is not None and IDLE_CRAWL_SECS <= idle < IDLE_CRAWL_MAX
 
 
 def _hwnd_of(tk_window) -> int:
@@ -250,12 +287,14 @@ class ImageCache:
 
 GRAVITY = 1500.0             # px/s²
 BOUNCE_MIN_VY = 380.0        # 落地速度超過這個就彈一下
-FLING_MAX = 2200.0           # 甩出去的最大速度
+FLING_SCALE = 0.45           # 甩出去只用滑鼠速度的一部分(使用者 2026-12-04:原本太快)
+FLING_MAX = 900.0            # 甩出去的最大速度
 ACTIVE_STATES = frozenset({"walk", "fall", "slide", "drag", "dance", "spin", "chase", "goto", "eat", "evolve"})
 
 
 def fling_velocity(samples) -> tuple:
-    """拖曳最後約 80 ms 的 (秒, x, y) 取樣 → 放手時的 (vx, vy),夾在 ±FLING_MAX。純函式。"""
+    """拖曳最後約 80 ms 的 (秒, x, y) 取樣 → 放手時的 (vx, vy):滑鼠速度 × FLING_SCALE,
+    夾在 ±FLING_MAX。純函式。"""
     if len(samples) < 2:
         return 0.0, 0.0
     t1, x1, y1 = samples[-1]
@@ -269,7 +308,7 @@ def fling_velocity(samples) -> tuple:
         return 0.0, 0.0
 
     def _clamp(v: float) -> float:
-        return max(-FLING_MAX, min(FLING_MAX, v))
+        return max(-FLING_MAX, min(FLING_MAX, v * FLING_SCALE))
     return _clamp((x1 - x0) / span), _clamp((y1 - y0) / span)
 
 
@@ -588,6 +627,7 @@ class PetView:
             self.mood = "normal"
         hungry = self.pet.hungry and self.pet.stage > 0
         speed = (14 if hungry else 28) * (sc / 3) * (1 if self.pet.stage == catalog.ADULT else .8)
+        crawl = speed * .4                         # 閒置時的慢慢爬(約 11 px/s)
         self.ft += dt
         st = self.state
         if st == "idle":
@@ -598,19 +638,21 @@ class PetView:
                 self.t -= dt
                 if self.t <= 0:
                     r = random.random()
-                    if r < .6:
-                        self.state, self.t = "walk", 2 + random.random() * 5
+                    if ctl.user_away and r < .75:      # 沒人在用電腦才慢慢爬
+                        self.state, self.t = "walk", 3 + random.random() * 6
                         if random.random() < .4:
                             self.dir *= -1
-                    elif r < .74:
+                    elif r < .85:
                         self.dir *= -1
-                        self.t = .8 + random.random()
+                        self.t = 1.5 + random.random() * 2
                     else:
                         self.t = 1 + random.random() * 2.5
+        elif st == "walk" and not ctl.user_away:   # 有人回來用鍵盤滑鼠:馬上停下來
+            self.state, self.t = "idle", 1.5 + random.random() * 2
         elif st == "walk":
-            if self.ft > .16:
+            if self.ft > .28:
                 self.ft, self.frame = 0.0, self.frame ^ 1
-            self.x += self.dir * speed * dt
+            self.x += self.dir * crawl * dt
             self.t -= dt
             lo, hi = ctl.bounds(self)
             if self.x < lo or self.x > hi:
@@ -979,6 +1021,9 @@ class DeskPetController:
         self._outfits: dict = {}
         self._outfit_day = ""
         self._wa = work_area()
+        self.idle_seconds: Callable[[], Optional[float]] = input_idle_seconds
+        self.user_away = False                       # 鍵盤滑鼠閒置 15 秒以上(見 user_away)
+        self._has_rooms = True                       # 這台電腦有設定追蹤的診間
         self._can_save = True
         self.state = self._load()
 
@@ -1169,8 +1214,9 @@ class DeskPetController:
                 for v in self.views.values():
                     if v.sink < 1:
                         v.move_now(force=True)          # 重申置頂
+            self.user_away = user_away(self.idle_seconds())
             self._track_cursor(mono)
-            if self._due("social", mono, 1.0):
+            if self.user_away and self._due("social", mono, 1.0):   # 互相走過去也算爬,一樣等沒人在用
                 self._social()
             if mono >= self._timers.get("chat", 0.0):
                 self._timers["chat"] = mono + self.rng.uniform(*CHAT_SECS)
@@ -1321,6 +1367,7 @@ class DeskPetController:
         except Exception:  # noqa: BLE001
             logging.debug("[桌面寵物] 取門診狀態失敗", exc_info=True)
             statuses = []
+        self._has_rooms = bool(statuses)
         now = self._now()
         today = now.date().isoformat()
         before = set(self.state.meals.get("seen", [])) if self.state.meals.get("date") == today else set()
@@ -1735,6 +1782,8 @@ class DeskPetController:
         prev = foreground_window()
         now = self._now()
         ok, label = model.feed_status(self.state, now)
+        if not ok and not self._has_rooms:
+            label = "餵食（總覽要先填診間，開診後才能餵）"
         if self.token is not None:
             ok, label = False, "食物在頭上，拖給我吃～"
         p = v.pet

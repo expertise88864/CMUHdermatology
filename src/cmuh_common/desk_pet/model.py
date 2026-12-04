@@ -264,9 +264,9 @@ def feed_status(state: PetState, now: datetime) -> tuple:
     cur = clock_slot(now)
     label = SLOT_LABEL[cur]
     if state.meals.get("date") != now.date().isoformat() or cur not in state.meals.get("seen", []):
-        return False, f"{label}還沒開診（開診後才能餵）"
+        return False, f"餵食（{label}開診後才能餵）"
     if cur in state.meals.get("fed", []):
-        return False, f"{label}這一餐吃過了"
+        return False, f"餵食（{label}這一餐吃過了）"
     return True, f"餵食（{label}的餐）"
 
 

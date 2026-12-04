@@ -121,7 +121,7 @@ def test_cannot_feed_without_a_real_clinic():
     st = _state()
     model.tick_meals(st, AM, set())
     ok, text = model.feed_status(st, AM)
-    assert not ok and "早診" in text
+    assert not ok and "早診" in text and text.startswith("餵食")    # 灰掉也看得出是餵食
     food, ev = model.feed(st, AM, random.Random(0))
     assert food is None and st.pets[0].growth == 0
 
@@ -350,6 +350,7 @@ def _controller(tk_root, tmp_path, statuses=None, now=AM):
     ctl = DeskPetController(tk_root, state_path=str(tmp_path / "desk_pet_state.json"),
                             status_provider=lambda: list(statuses or []), now=clock,
                             rng=random.Random(3))
+    ctl.idle_seconds = lambda: 0.0          # 預設「有人在用電腦」:不爬,測試結果固定
     return ctl, clock
 
 
@@ -522,7 +523,9 @@ def test_forced_food_kind_from_drag():
 def test_fling_velocity():
     from cmuh_common.desk_pet.window import FLING_MAX, fling_velocity
     assert fling_velocity([]) == (0.0, 0.0)
-    assert fling_velocity([(0.0, 0, 0), (0.05, 50, -25)]) == pytest.approx((1000.0, -500.0))
+    from cmuh_common.desk_pet.window import FLING_SCALE
+    assert fling_velocity([(0.0, 0, 0), (0.05, 50, -25)]) == pytest.approx((1000.0 * FLING_SCALE, -500.0 * FLING_SCALE))
+    assert FLING_MAX <= 900                                   # 使用者 2026-12-04:甩出去太快
     vx, vy = fling_velocity([(0.0, 0, 0), (0.5, 0, 0), (0.52, 200, 0)])   # 只看最後 80 ms
     assert vx == pytest.approx(FLING_MAX)
 
