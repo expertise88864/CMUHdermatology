@@ -313,15 +313,16 @@ def test_old_save_with_quiz_result_hides_quiz_when_not_approved(monkeypatch):
 
 # ── 立繪(使用者 2026-12-04:要帥、要漂亮的畫風) ──────────────────────
 
-def test_every_portrait_draws_for_every_expression_and_gender(tk_root):
+def test_every_portrait_draws_for_every_expression_and_gender(tk_root, tmp_path, monkeypatch):
     import tkinter as tk
     from cmuh_common.romance import portrait
+    monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))     # 外審:art/ 放了圖也只測程式畫的版本
     cv = tk.Canvas(tk_root, width=820, height=520)
     try:
         for who in portrait.STYLES:
             for g in ("m", "f"):
                 for e in portrait.EXPRESSIONS:
-                    assert portrait.draw(cv, who, e, g, 600, 30, "p") in ("vector", "image")
+                    assert portrait.draw(cv, who, e, g, 600, 30, "p") == "vector"
                     assert len(cv.find_withtag("p")) > 30          # 是一張有細節的圖,不是幾個圓
                     cv.delete("p")
     finally:
@@ -347,3 +348,24 @@ def test_art_png_replaces_vector_portrait(tk_root, tmp_path, monkeypatch):
         assert portrait.draw(cv, "gu", "blush", "f", 600, 30, "r") == "vector"
     finally:
         cv.destroy()
+
+
+def test_art_png_scales_to_actual_display_scaling(tk_root, tmp_path, monkeypatch):
+    """外審:150% 縮放時圖檔要剛好放大 1.5 倍,340 像素高的立繪不能被切掉頭。"""
+    import tkinter as tk
+    from cmuh_common.romance import portrait
+    assert portrait._ratio(1.0) == (1, 1) and portrait._ratio(1.5) == (3, 2)
+    assert portrait._ratio(1.25) == (5, 4) and portrait._ratio(2.0) == (2, 1)
+    monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))
+    monkeypatch.setattr(portrait, "_photo_cache", {})
+    img = tk.PhotoImage(master=tk_root, width=40, height=340)
+    img.put("#336699", to=(0, 0, 40, 340))
+    img.write(str(tmp_path / "gu.png"), format="png")
+    for k in (1.0, 1.25, 1.5, 2.0):
+        cv = tk.Canvas(tk_root, width=int(820 * k), height=int(520 * k))
+        try:
+            assert portrait.draw(cv, "gu", "normal", "m", 612, 30, "p", k=k) == "image"
+            x1, y1, x2, y2 = cv.bbox("p")
+            assert abs((y2 - y1) - 340 * k) <= 2 and y1 >= 0 and abs(y2 - 368 * k) <= 1
+        finally:
+            cv.destroy()

@@ -71,15 +71,22 @@ def art_path(who: str, gender: str, expr: str) -> Optional[str]:
     return None
 
 
+def _ratio(k: float) -> tuple:
+    """螢幕縮放 k(例如 1.25、1.5、2)→ (放大, 縮小) 的整數倍,誤差在 1/8 以內。"""
+    from fractions import Fraction
+    f = Fraction(max(1.0, k)).limit_denominator(8)
+    return f.numerator, f.denominator
+
+
 def _photo(cv, path: str, k: float):
     import tkinter as tk
     key = (path, round(k, 2))
     img = _photo_cache.get(key)
     if img is None:
         img = tk.PhotoImage(master=cv, file=path)
-        z = max(1, round(k))                                   # Tk 只能整數倍放大
-        if z > 1:
-            img = img.zoom(z, z)
+        num, den = _ratio(k)                                   # Tk 只能整數倍:放大 num 倍再縮小 den 倍
+        if num != den:
+            img = img.zoom(num, num).subsample(den, den)
         _photo_cache[key] = img
     return img
 
