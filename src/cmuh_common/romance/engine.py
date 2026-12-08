@@ -11,7 +11,15 @@ import logging
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import script
+from . import script, script_bl
+
+# 路線(使用者 2026-12-08:新增 BL 線)。id → 劇本模組;結局 id 在所有路線之間不重複。
+ROUTES = {"gu": script, "lu": script_bl}
+ROUTE_NAMES = {"gu": "顧言澈／顧言汐篇", "lu": script_bl.ROUTE_NAME}
+ALL_ENDINGS: dict = {}
+for _mod in ROUTES.values():
+    ALL_ENDINGS.update(_mod.ENDING_BY_ID)
+ALL_ENDING_COUNT = len(ALL_ENDINGS)
 
 GENDERS = ("f", "m")
 NAME_MAX = 8
@@ -24,10 +32,18 @@ class Profile:
     name: str = "小芸"
     me: str = "f"           # 主角性別
     li: str = "m"           # 對方性別
+    route: str = "gu"       # 路線(ROUTES);BL 線兩個人都固定是男生
+
+    def __post_init__(self) -> None:
+        if self.route not in ROUTES:
+            self.route = "gu"
+        if self.route == "lu":
+            self.me = self.li = "m"
 
     def tokens(self) -> dict:
         return {
             "name": self.name,
+            "lu": "陸星野",
             "gu": "顧言澈" if self.li == "m" else "顧言汐",
             "ta": "他" if self.li == "m" else "她",
             "me_ta": "他" if self.me == "m" else "她",
@@ -75,11 +91,11 @@ def check(cond: Optional[dict], stats: dict, flags: set) -> bool:
     return True
 
 
-def ending_for(stats: dict, flags: set) -> dict:
-    for e in script.ENDINGS:
+def ending_for(stats: dict, flags: set, mod=script) -> dict:
+    for e in mod.ENDINGS:
         if check(e["need"], stats, flags):
             return e
-    return script.ENDINGS[-1]
+    return mod.ENDINGS[-1]
 
 
 @dataclass
@@ -93,23 +109,40 @@ class View:
     bg: str = ""
     ending: Optional[dict] = None
     correct: Optional[bool] = None
+    after: bool = False      # 結局畫面:有沒有還沒看的後日談
 
 
 class Story:
     def __init__(self, profile: Optional[Profile] = None) -> None:
         self.profile = profile or Profile()
+        self.mod = ROUTES[self.profile.route]
         self.ch = 0
         self.pos = 0
-        self.stats = dict(script.START_STATS)
+        self.stats = dict(self.mod.START_STATS)
         self.flags: set = set()
         self.bg = ""
         self.log: list = []
         self.quiz_result: Optional[dict] = None     # 剛答完的題目(先秀解說再往下)
         self.ending: Optional[str] = None
+        self.epilogue: Optional[str] = None          # 正在播哪個結局的後日談(使用者 2026-12-08:後續銜接)
+        self.epilogue_done: set = set()
 
     # ── 走劇本 ──
     def _nodes(self) -> list:
-        return script.CHAPTERS[self.ch]
+        if self.epilogue is not None:
+            return ALL_ENDINGS[self.epilogue].get("after", [])
+        return self.mod.CHAPTERS[self.ch]
+
+    def has_epilogue(self) -> bool:
+        return (self.ending is not None and self.epilogue is None and self.ending not in self.epilogue_done
+                and bool(ALL_ENDINGS[self.ending].get("after")))
+
+    def start_epilogue(self) -> bool:
+        """結局後的後日談:沒有選項,播完回到結局畫面。"""
+        if not self.has_epilogue():
+            return False
+        self.epilogue, self.pos = self.ending, 0
+        return True
 
     def _jump(self, label: str) -> None:
         for i, node in enumerate(self._nodes()):
@@ -128,11 +161,15 @@ class Story:
     def _settle(self) -> None:
         """跳過不用玩家操作的節點,停在要顯示的那一個。"""
         for _ in range(10_000):
-            if self.ending is not None or self.quiz_result is not None:
+            if (self.ending is not None and self.epilogue is None) or self.quiz_result is not None:
                 return
             nodes = self._nodes()
+            if self.epilogue is not None and self.pos >= len(nodes):   # 後日談播完:回到結局畫面
+                self.epilogue_done.add(self.epilogue)
+                self.epilogue = None
+                return
             if self.pos >= len(nodes):            # 章節結束 → 下一章
-                if self.ch + 1 >= len(script.CHAPTERS):
+                if self.ch + 1 >= len(self.mod.CHAPTERS):
                     self._finish()
                     return
                 self.ch, self.pos = self.ch + 1, 0
@@ -163,13 +200,13 @@ class Story:
         raise RuntimeError("劇本出現無限迴圈")
 
     def _finish(self) -> None:
-        self.ending = ending_for(self.stats, self.flags)["id"]
+        self.ending = ending_for(self.stats, self.flags, self.mod)["id"]
 
     def view(self) -> View:
         self._settle()
         p = self.profile
-        if self.ending is not None:
-            return View("ending", bg=self.bg, ending=script.ENDING_BY_ID[self.ending])
+        if self.ending is not None and self.epilogue is None:
+            return View("ending", bg=self.bg, ending=ALL_ENDINGS[self.ending], after=self.has_epilogue())
         if self.quiz_result is not None:
             q = self.quiz_result
             return View("quiz_result", bg=self.bg, correct=q["correct"], text=q["explain"],
@@ -238,7 +275,8 @@ class Story:
 
     # ── 存讀檔 ──
     def to_dict(self) -> dict:
-        return {"profile": {"name": self.profile.name, "me": self.profile.me, "li": self.profile.li},
+        return {"profile": {"name": self.profile.name, "me": self.profile.me, "li": self.profile.li,
+                            "route": self.profile.route},
                 "ch": self.ch, "pos": self.pos, "stats": dict(self.stats), "flags": sorted(self.flags),
                 "bg": self.bg, "log": list(self.log), "quiz_result": self.quiz_result, "ending": self.ending}
 
@@ -251,16 +289,19 @@ class Story:
             raw = d.get("profile")
             pr: dict = raw if isinstance(raw, dict) else {}
             me, li = str(pr.get("me") or ""), str(pr.get("li") or "")
+            route = str(pr.get("route") or "gu")
             prof = Profile(name=clean_name(str(pr.get("name") or "")) or "小芸",
-                           me=me if me in GENDERS else "f", li=li if li in GENDERS else "m")
+                           me=me if me in GENDERS else "f", li=li if li in GENDERS else "m",
+                           route=route if route in ROUTES else "gu")
             s = cls(prof)
             s.ch = int(d.get("ch", 0))
             s.pos = int(d.get("pos", 0))
-            if not (0 <= s.ch < len(script.CHAPTERS)) or not (0 <= s.pos <= len(script.CHAPTERS[s.ch])):
+            chapters = s.mod.CHAPTERS
+            if not (0 <= s.ch < len(chapters)) or not (0 <= s.pos <= len(chapters[s.ch])):
                 return None
             raw_st = d.get("stats")
             st: dict = raw_st if isinstance(raw_st, dict) else {}
-            s.stats = {k: max(0, int(st.get(k, v))) for k, v in script.START_STATS.items()}
+            s.stats = {k: max(0, int(st.get(k, v))) for k, v in s.mod.START_STATS.items()}
             s.flags = {str(f) for f in (d.get("flags") or []) if isinstance(f, str)}
             s.bg = str(d.get("bg") or "")
             s.log = [str(x) for x in (d.get("log") or [])][-LOG_MAX:]
@@ -272,7 +313,7 @@ class Story:
                 s.quiz_result = None
                 s.log = [x for x in s.log if not x.startswith(QUIZ_LOG_PREFIX)]
             end = d.get("ending")
-            s.ending = end if end in script.ENDING_BY_ID else None
+            s.ending = end if end in s.mod.ENDING_BY_ID else None
             s.view()                               # 確認走得下去(劇本改版後的舊存檔)
             return s
         except Exception:  # noqa: BLE001
@@ -290,7 +331,7 @@ def load_file(path: str) -> tuple:
         return {"save": None, "endings": []}, False
     data = data if isinstance(data, dict) else {}
     raw = data.get("endings")
-    endings = [e for e in (raw if isinstance(raw, list) else []) if isinstance(e, str) and e in script.ENDING_BY_ID]
+    endings = [e for e in (raw if isinstance(raw, list) else []) if isinstance(e, str) and e in ALL_ENDINGS]
     return {"save": data.get("save"), "endings": sorted(set(endings))}, True
 
 

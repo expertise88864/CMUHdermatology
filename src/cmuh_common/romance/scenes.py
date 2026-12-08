@@ -1,0 +1,226 @@
+# -*- coding: utf-8 -*-
+"""戀愛遊戲的場景背景(使用者 2026-12-08:優化畫風)。全部用 Canvas 向量圖形畫,沒有外部素材。
+
+draw(cv, scene, tag) 用 820×520 的基準座標畫,呼叫端再整體縮放。每個場景有:漸層天空/牆面、
+有透視線的地板、窗外的城市剪影或天空、光線(夕陽光束、燈光)與氣氛小物(雨絲、星星、水晶燈)。
+"""
+from __future__ import annotations
+
+import math
+import random
+
+W, H = 820, 520
+HORIZON = 300
+
+SCENES = {
+    "meeting": {"sky": ("#dfeaf5", "#f6f9fc"), "floor": ("#c9d3dc", "#aab6c2"), "name": "晨會室", "time": "day"},
+    "corridor_dusk": {"sky": ("#f6a66a", "#fde3c6"), "floor": ("#c4a48c", "#9c7f6a"), "name": "門診走廊・傍晚",
+                      "time": "dusk"},
+    "oncall_night": {"sky": ("#151c35", "#2a3658"), "floor": ("#262e4a", "#1a2036"), "name": "值班室・深夜",
+                     "time": "night"},
+    "clinic": {"sky": ("#e3f1ee", "#f8fbfa"), "floor": ("#c4d6d1", "#a6bcb6"), "name": "門診診間", "time": "day"},
+    "office": {"sky": ("#ece6dc", "#f8f5f0"), "floor": ("#bdb2a2", "#9d917f"), "name": "研究室", "time": "day"},
+    "lab_rain": {"sky": ("#36404e", "#566170"), "floor": ("#2f3742", "#222831"), "name": "研究室・雨夜",
+                 "time": "rain"},
+    "gala": {"sky": ("#341f49", "#6e4180"), "floor": ("#2a1a3a", "#1a1026"), "name": "週年晚會", "time": "gala"},
+    "rooftop_night": {"sky": ("#0b1128", "#2b3866"), "floor": ("#1c2135", "#121626"), "name": "醫院頂樓",
+                      "time": "night"},
+    "hall": {"sky": ("#28364f", "#46608a"), "floor": ("#6b4a3a", "#4a3226"), "name": "成果發表會", "time": "stage"},
+    "street_rain": {"sky": ("#1d2533", "#3d4758"), "floor": ("#2a313d", "#1b2029"), "name": "醫院門口・大雨",
+                    "time": "street"},
+    "hotel_night": {"sky": ("#3a2c2a", "#5a443c"), "floor": ("#4a3a33", "#33271f"), "name": "飯店房間・夜",
+                    "time": "hotel"},
+}
+DARK = {"oncall_night", "lab_rain", "gala", "rooftop_night", "hall", "street_rain", "hotel_night"}
+
+
+def _mix(c1: str, c2: str, t: float) -> str:
+    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{int(x + (y - x) * t):02x}" for x, y in zip(a, b, strict=True))
+
+
+def _grad(cv, x1, y1, x2, y2, top, bottom, tag, steps=24) -> None:
+    for k in range(steps):
+        t = k / max(1, steps - 1)
+        ya = y1 + (y2 - y1) * k / steps
+        yb = y1 + (y2 - y1) * (k + 1) / steps + 1
+        cv.create_rectangle(x1, ya, x2, yb, fill=_mix(top, bottom, t), outline="", tags=tag)
+
+
+def _glow(cv, cx, cy, rx, ry, color, tag, stipple="gray25") -> None:
+    """半透明光暈。Windows 的 Tk 橢圓不吃 stipple,用多邊形畫圓才會透出底下的圖。"""
+    pts = []
+    for k in range(32):
+        a = math.tau * k / 32
+        pts += [cx + rx * math.cos(a), cy + ry * math.sin(a)]
+    cv.create_polygon(*pts, fill=color, stipple=stipple, outline="", tags=tag)
+
+
+def _floor(cv, sc, tag) -> None:
+    near, far = sc["floor"][1], sc["floor"][0]
+    _grad(cv, 0, HORIZON, W, H, far, near, tag, steps=14)
+    line = _mix(sc["floor"][1], "#000000", .18)
+    for k in range(-8, 9):                       # 透視線(往畫面中央消失)
+        cv.create_line(W / 2 + k * 18, HORIZON, W / 2 + k * 140, H, fill=line, tags=tag)
+    for k, y in enumerate((318, 345, 385, 445)):
+        cv.create_line(0, y, W, y, fill=_mix(line, sc["floor"][0], .3 + k * .1), tags=tag)
+    cv.create_rectangle(0, HORIZON - 6, W, HORIZON, fill=_mix(sc["floor"][0], "#000000", .25), outline="", tags=tag)
+
+
+def _window(cv, x, y, w, h, sky, tag, *, city=True, rng=None, lit=False) -> None:
+    cv.create_rectangle(x - 6, y - 6, x + w + 6, y + h + 6, fill="#e8ecef" if not lit else "#3b4357", outline="",
+                        tags=tag)
+    _grad(cv, x, y, x + w, y + h, sky[0], sky[1], tag, steps=10)
+    if city:
+        rng = rng or random.Random(3)
+        bx = x
+        while bx < x + w:
+            bw = rng.randint(10, 22)
+            bh = rng.randint(int(h * .2), int(h * .55))
+            cv.create_rectangle(bx, y + h - bh, min(bx + bw, x + w), y + h, fill="#5b6478" if not lit else "#1b2236",
+                                outline="", tags=tag)
+            if lit:
+                for wy in range(int(y + h - bh + 5), int(y + h - 3), 8):
+                    if rng.random() < .45:
+                        cv.create_rectangle(bx + 3, wy, bx + 6, wy + 3, fill="#ffd98a", outline="", tags=tag)
+            bx += bw + 2
+    cv.create_line(x + w / 2, y, x + w / 2, y + h, fill="#c9d1d8" if not lit else "#4a5470", width=3, tags=tag)
+    cv.create_line(x, y + h * .45, x + w, y + h * .45, fill="#c9d1d8" if not lit else "#4a5470", width=3, tags=tag)
+    cv.create_line(x + 8, y + 8, x + w * .35, y + h * .35, fill="#ffffff", width=2, tags=tag)    # 玻璃反光
+
+
+def draw(cv, scene: str, tag: str = "bg") -> None:
+    sc = SCENES.get(scene, SCENES["meeting"])
+    rng = random.Random(scene)
+    _grad(cv, 0, 0, W, HORIZON, sc["sky"][0], sc["sky"][1], tag)
+    _floor(cv, sc, tag)
+    t = sc["time"]
+    if scene in ("meeting", "clinic", "office"):
+        for x in (50, 200):
+            _window(cv, x, 70, 120, 150, ("#a9d2f2", "#e6f3fc"), tag, rng=rng)
+        cv.create_rectangle(370, 85, 560, 205, fill="#ffffff", outline="#9aa7b4", width=4, tags=tag)   # 白板
+        for k in range(4):
+            cv.create_line(390, 110 + k * 22, 390 + rng.randint(60, 150), 110 + k * 22, fill="#90a4ae", width=2,
+                           tags=tag)
+        cv.create_rectangle(600, 150, 790, 300, fill="#d7ccc8" if scene == "office" else "#cfd8dc",
+                            outline="#8d8d8d", tags=tag)                                                     # 櫃子
+        for k in range(3):
+            cv.create_line(600, 190 + k * 36, 790, 190 + k * 36, fill="#9e9e9e", tags=tag)
+        cv.create_oval(520, 250, 560, 300, fill="#66bb6a", outline="", tags=tag)                         # 盆栽
+        cv.create_rectangle(528, 290, 552, 310, fill="#8d6e63", outline="", tags=tag)
+    elif t == "dusk":
+        for k, x in enumerate(range(10, W, 140)):
+            _window(cv, x, 60, 100, 170, ("#ff9e5e", "#ffd8a8"), tag, rng=random.Random(k))
+        for k in range(3):
+            x = 110 + k * 260
+            cv.create_rectangle(x, 120, x + 60, 300, fill="#a77b5b", outline="#7a553c", width=2, tags=tag)   # 門
+            cv.create_oval(x + 48, 205, x + 54, 211, fill="#ffd54f", outline="", tags=tag)
+        for k in range(6):                          # 窗戶斜照在地板上的夕陽(半透明網點,看得到底下的地板)
+            x = 10 + k * 140
+            cv.create_polygon(x, HORIZON, x + 100, HORIZON, x + 230, H, x + 90, H, fill="#ffd9a8",
+                              stipple="gray25", outline="", tags=tag)
+    elif t == "night":
+        for _ in range(70):
+            x, y = rng.random() * W, rng.random() * 200
+            r = rng.choice((1, 1, 1.5, 2))
+            cv.create_oval(x - r, y - r, x + r, y + r, fill="#ffffff", outline="", tags=tag)
+        cv.create_oval(640, 40, 700, 100, fill="#fff6d0", outline="", tags=tag)                          # 月亮
+        cv.create_oval(655, 34, 712, 92, fill=sc["sky"][0], outline="", tags=tag)
+        if scene == "rooftop_night":
+            for i, x in enumerate(range(0, W, 42)):
+                h = 60 + (i * 37) % 110
+                cv.create_rectangle(x, HORIZON - h, x + 36, HORIZON, fill="#161c33", outline="", tags=tag)
+                for wy in range(HORIZON - h + 8, HORIZON - 4, 12):
+                    for wx in (x + 6, x + 18):
+                        if rng.random() < .5:
+                            cv.create_rectangle(wx, wy, wx + 6, wy + 5, fill="#ffd98a", outline="", tags=tag)
+            cv.create_rectangle(0, HORIZON, W, HORIZON + 14, fill="#3a4060", outline="", tags=tag)       # 欄杆
+            for x in range(0, W, 30):
+                cv.create_line(x, HORIZON - 30, x, HORIZON, fill="#59607e", width=3, tags=tag)
+            cv.create_line(0, HORIZON - 30, W, HORIZON - 30, fill="#6a7194", width=4, tags=tag)
+        else:
+            _window(cv, 60, 70, 150, 150, ("#0f1630", "#2b3866"), tag, rng=rng, lit=True)
+            cv.create_rectangle(40, 250, 320, 300, fill="#3a4568", outline="", tags=tag)                  # 沙發
+            cv.create_rectangle(40, 230, 70, 300, fill="#33405f", outline="", tags=tag)
+            _glow(cv, 480, 180, 48, 48, "#ffd98a", tag)                                                # 檯燈光暈
+            cv.create_oval(462, 162, 498, 198, fill="#ffe7a8", outline="", tags=tag)
+            cv.create_rectangle(476, 198, 484, 260, fill="#5d6b8a", outline="", tags=tag)
+    elif t == "rain":
+        for x in (50, 200):
+            _window(cv, x, 70, 120, 150, ("#2a3646", "#46525f"), tag, rng=rng, lit=True)
+        for _ in range(140):
+            x, y = rng.random() * W, rng.random() * HORIZON
+            cv.create_line(x, y, x - 5, y + 16, fill="#8fa6c0", tags=tag)
+        for _ in range(16):                          # 玻璃上的水珠
+            x, y = 55 + rng.random() * 260, 75 + rng.random() * 140
+            cv.create_oval(x, y, x + 4, y + 6, outline="#c5d6e8", tags=tag)
+        cv.create_rectangle(380, 215, 480, 290, fill="#1e2a3a", outline="#7fb3ff", width=2, tags=tag)    # 螢幕
+        cv.create_rectangle(386, 221, 474, 284, fill=_mix("#7fb3ff", "#1e2a3a", .6), outline="", tags=tag)
+    elif t == "gala":
+        for x in (140, 410, 680):
+            cv.create_line(x, 0, x, 46, fill="#d9b86a", width=2, tags=tag)
+            cv.create_oval(x - 40, 40, x + 40, 70, outline="#f7d77c", width=2, tags=tag)
+            for k in range(9):
+                cv.create_oval(x - 36 + k * 9, 66 + (k % 2) * 8, x - 30 + k * 9, 76 + (k % 2) * 8,
+                               fill="#ffe9a8", outline="", tags=tag)
+        for _ in range(60):
+            x, y = rng.random() * W, 90 + rng.random() * 200
+            r = rng.choice((1.5, 2, 3))
+            cv.create_oval(x - r, y - r, x + r, y + r, fill=rng.choice(("#f7d77c", "#ffffff", "#e1bee7")), outline="",
+                           tags=tag)
+        for x in range(0, W, 120):                   # 布幔
+            cv.create_polygon(x, 0, x + 120, 0, x + 60, 50, fill="#5a2d6e", outline="", tags=tag)
+    elif t == "stage":
+        cv.create_rectangle(180, 40, 640, 240, fill="#f4f6fb", outline="#c9b28a", width=5, tags=tag)
+        cv.create_text(410, 120, text="研究成果發表會", font=("Microsoft JhengHei UI", 20, "bold"), fill="#41587d",
+                       tags=tag)
+        cv.create_line(240, 170, 580, 170, fill="#90a4ae", width=2, tags=tag)
+        for k in range(3):                           # 舞台燈
+            x = 180 + k * 230
+            cv.create_polygon(x + 20, 0, x + 50, 0, x + 140, 300, x - 60, 300, fill="#fff3c4",
+                              stipple="gray12", outline="", tags=tag)
+        for x in range(20, W, 56):
+            cv.create_oval(x, 330, x + 36, 362, fill="#25253a", outline="", tags=tag)
+            cv.create_oval(x + 8, 316, x + 28, 336, fill="#25253a", outline="", tags=tag)
+    elif t == "street":
+        for i, x in enumerate(range(0, W, 64)):                          # 對街大樓
+            h = 90 + (i * 53) % 120
+            cv.create_rectangle(x, HORIZON - h, x + 56, HORIZON, fill="#232b3b", outline="", tags=tag)
+            for wy in range(HORIZON - h + 10, HORIZON - 8, 16):
+                for wx in (x + 8, x + 24, x + 40):
+                    if rng.random() < .35:
+                        cv.create_rectangle(wx, wy, wx + 8, wy + 7, fill="#e8c47a", outline="", tags=tag)
+        cv.create_rectangle(0, 44, 300, 74, fill="#e9edf2", outline="", tags=tag)                       # 醫院門口雨遮
+        cv.create_text(150, 59, text="急診・門診大樓", fill="#41587d", font=("Microsoft JhengHei UI", 11, "bold"),
+                       tags=tag)
+        for x in (20, 280):
+            cv.create_rectangle(x - 4, 74, x + 4, HORIZON, fill="#8a96a8", outline="", tags=tag)
+        cv.create_rectangle(40, 90, 260, HORIZON, fill="#cfe4f2", stipple="gray50", outline="", tags=tag)  # 自動門透出的燈光
+        for x in (470, 730):                                               # 路燈與光暈
+            cv.create_line(x, HORIZON, x, 120, fill="#5a6478", width=4, tags=tag)
+            _glow(cv, x, 120, 50, 45, "#ffe0a0", tag)
+            cv.create_oval(x - 10, 112, x + 10, 128, fill="#fff1c8", outline="", tags=tag)
+            cv.create_polygon(x - 30, H, x + 30, H, x + 8, HORIZON + 10, x - 8, HORIZON + 10, fill="#ffe0a0",
+                              stipple="gray12", outline="", tags=tag)       # 地上的倒影
+        for _ in range(220):
+            x, y = rng.random() * W, rng.random() * H
+            cv.create_line(x, y, x - 6, y + 20, fill="#9fb4cc", tags=tag)
+        for _ in range(14):                                                # 水窪的漣漪
+            x, y = rng.random() * W, HORIZON + 30 + rng.random() * 180
+            cv.create_oval(x - 14, y - 3, x + 14, y + 3, outline="#7d8ea6", tags=tag)
+    elif t == "hotel":
+        _window(cv, 300, 50, 220, 170, ("#0f1630", "#2b3866"), tag, rng=rng, lit=True)
+        for x in (290, 516):                                               # 窗簾
+            cv.create_rectangle(x, 40, x + 14, 235, fill="#8a5a4a", outline="", tags=tag)
+        for x in (60, 560):                                                # 兩張床
+            cv.create_rectangle(x, 230, x + 200, 250, fill="#6b4a3a", outline="", tags=tag)   # 床頭板
+            cv.create_rectangle(x, 250, x + 200, 330, fill="#efe6da", outline="#b8a894", tags=tag)
+            cv.create_rectangle(x + 20, 256, x + 90, 280, fill="#ffffff", outline="#d8ccbc", tags=tag)
+            cv.create_rectangle(x, 292, x + 200, 330, fill="#c9a98a", outline="", tags=tag)   # 床尾巾
+        cv.create_rectangle(370, 270, 450, 320, fill="#5a3f32", outline="", tags=tag)                  # 床頭櫃
+        _glow(cv, 410, 236, 70, 60, "#ffcf8a", tag)                                                    # 檯燈光暈
+        cv.create_polygon(392, 222, 428, 222, 438, 250, 382, 250, fill="#ffe3b0", outline="", tags=tag)
+        cv.create_rectangle(407, 250, 413, 270, fill="#3a2a22", outline="", tags=tag)
+    cv.create_text(12, 12, anchor="nw", text=sc["name"], font=("Microsoft JhengHei UI", 9),
+                   fill="#ffffff" if scene in DARK else "#556", tags=tag)

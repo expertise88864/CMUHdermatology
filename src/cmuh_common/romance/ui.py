@@ -9,27 +9,17 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import engine, portrait, script
+from . import engine, portrait, scenes, script
 
 FONT = "Microsoft JhengHei UI"
 W, H = 820, 520
 BOX_TOP = 368
 
 # ── 場景 ──
-SCENES = {
-    "meeting": {"sky": ("#dfeaf5", "#f6f9fc"), "floor": "#c9d3dc", "name": "晨會室"},
-    "corridor_dusk": {"sky": ("#f6b67a", "#fbe0c0"), "floor": "#b99a83", "name": "門診走廊・傍晚"},
-    "oncall_night": {"sky": ("#1c2440", "#2d3a5e"), "floor": "#232b45", "name": "值班室・深夜"},
-    "clinic": {"sky": ("#e6f2ef", "#f8fbfa"), "floor": "#c4d6d1", "name": "門診診間"},
-    "office": {"sky": ("#e9e4dc", "#f7f4ef"), "floor": "#b8ad9e", "name": "研究室"},
-    "lab_rain": {"sky": ("#3b4654", "#56606e"), "floor": "#2f3742", "name": "研究室・雨夜"},
-    "gala": {"sky": ("#3b2450", "#6b3f78"), "floor": "#2a1a3a", "name": "週年晚會"},
-    "rooftop_night": {"sky": ("#0f1630", "#24305a"), "floor": "#1a1f33", "name": "醫院頂樓"},
-    "hall": {"sky": ("#2b3a55", "#41587d"), "floor": "#6b4a3a", "name": "成果發表會"},
-}
+SCENES = scenes.SCENES                 # 場景表在 scenes.py(測試與劇本檢查用)
 
 # 立繪在 portrait.py(動漫風向量圖;romance/art/ 放了圖檔就用圖檔)。顧言澈/汐依玩家選的性別,其他固定。
-FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m"}
+FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m"}
 
 
 class RomanceWindow:
@@ -130,7 +120,7 @@ class RomanceWindow:
             cv.create_oval(x, y, x + 10, y + 7, fill="#f4a6b8", outline="")
         cv.create_text(W / 2, 120, text="白袍之下", font=(FONT, 40, "bold"), fill="#8a2f4a")
         cv.create_text(W / 2, 175, text="皮膚科心動處方", font=(FONT, 20), fill="#b0566f")
-        cv.create_text(W / 2, 212, text="—— 顧言澈／顧言汐篇 ——", font=(FONT, 11), fill="#a07080")
+        cv.create_text(W / 2, 212, text="—— 顧言澈／顧言汐篇・陸星野篇（BL） ——", font=(FONT, 11), fill="#a07080")
         saved = engine.Story.from_dict(self.data.get("save"))
         y = 270
         if saved is not None:
@@ -138,7 +128,7 @@ class RomanceWindow:
             y += 52
         self._button(W / 2, y, "新遊戲", self.new_game_dialog)
         y += 52
-        self._button(W / 2, y, f"結局收集（{len(self.data['endings'])}/{len(script.ENDINGS)}）", self.show_endings)
+        self._button(W / 2, y, f"結局收集（{len(self.data['endings'])}/{engine.ALL_ENDING_COUNT}）", self.show_endings)
         cv.create_text(W / 2, H - 24, text="本作人物、醫院、公司皆為虛構。純愛向，不含露骨內容。",
                        font=(FONT, 9), fill="#a08890")
         self._fit("all")
@@ -153,22 +143,44 @@ class RomanceWindow:
         ttk.Label(f, text="你的名字").grid(row=0, column=0, sticky="w")
         name = tk.StringVar(value=(self.story.profile.name if self.story else "小芸"))
         ttk.Entry(f, textvariable=name, width=14).grid(row=0, column=1, columnspan=2, sticky="w", pady=4)
+        route = tk.StringVar(value="gu")
         me = tk.StringVar(value="f")
         li = tk.StringVar(value="m")
-        ttk.Label(f, text="我是").grid(row=1, column=0, sticky="w")
-        ttk.Radiobutton(f, text="女生", variable=me, value="f").grid(row=1, column=1, sticky="w")
-        ttk.Radiobutton(f, text="男生", variable=me, value="m").grid(row=1, column=2, sticky="w")
-        ttk.Label(f, text="攻略對象").grid(row=2, column=0, sticky="w")
-        ttk.Radiobutton(f, text="顧言澈（男）", variable=li, value="m").grid(row=2, column=1, sticky="w")
-        ttk.Radiobutton(f, text="顧言汐（女）", variable=li, value="f").grid(row=2, column=2, sticky="w")
+        me_btns = [ttk.Radiobutton(f, text="女生", variable=me, value="f"),
+                   ttk.Radiobutton(f, text="男生", variable=me, value="m")]
+        li_btns = [ttk.Radiobutton(f, text="顧言澈（男）", variable=li, value="m"),
+                   ttk.Radiobutton(f, text="顧言汐（女）", variable=li, value="f")]
+        note = ttk.Label(f, text="", foreground="#a03a5a")
+
+        def on_route() -> None:
+            bl = route.get() == "lu"
+            if bl:                                   # BL 線:兩個人都固定是男生
+                me.set("m")
+                li.set("m")
+            for b in me_btns + li_btns:
+                b.configure(state="disabled" if bl else "normal")
+            note.configure(text="陸星野篇：你是皮膚科的男住院醫師，對方是同屆的整形外科醫師。" if bl else "")
+        ttk.Label(f, text="路線").grid(row=1, column=0, sticky="w")
+        ttk.Radiobutton(f, text="顧言澈／顧言汐篇", variable=route, value="gu", command=on_route).grid(
+            row=1, column=1, sticky="w")
+        ttk.Radiobutton(f, text="陸星野篇（BL）", variable=route, value="lu", command=on_route).grid(
+            row=1, column=2, sticky="w")
+        ttk.Label(f, text="我是").grid(row=2, column=0, sticky="w")
+        ttk.Label(f, text="攻略對象").grid(row=3, column=0, sticky="w")
+        for k, b in enumerate(me_btns):
+            b.grid(row=2, column=1 + k, sticky="w")
+        for k, b in enumerate(li_btns):
+            b.grid(row=3, column=1 + k, sticky="w")
+        note.grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Label(f, text="開新遊戲會覆蓋目前的進度（看過的結局會保留）。", foreground="gray").grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            row=5, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def go() -> None:
-            prof = engine.Profile(name=engine.clean_name(name.get()) or "小芸", me=me.get(), li=li.get())
+            prof = engine.Profile(name=engine.clean_name(name.get()) or "小芸", me=me.get(), li=li.get(),
+                                  route=route.get())
             d.destroy()
             self.start_new(prof)
-        ttk.Button(f, text="開始", command=go).grid(row=4, column=2, sticky="e", pady=(10, 0))
+        ttk.Button(f, text="開始", command=go).grid(row=6, column=2, sticky="e", pady=(10, 0))
         d.bind("<Return>", lambda _e: go())
 
     def start_new(self, profile: engine.Profile) -> None:
@@ -231,7 +243,7 @@ class RomanceWindow:
             self._draw_scene(v.bg)
             self._portrait = None
         if v.kind == "ending" and v.ending is not None:
-            self._ending(v.ending)
+            self._ending(v.ending, v.after)
             return
         if v.kind == "say" and v.speaker and v.speaker != "me":
             self._draw_portrait(v.speaker, v.expr)
@@ -265,64 +277,11 @@ class RomanceWindow:
             self.cv.create_rectangle(0, k * H / steps, W, (k + 1) * H / steps + 1, fill=c, outline="", tags=tag)
 
     def _draw_scene(self, scene: str) -> None:
+        """場景背景(scenes.py:漸層、透視地板、窗外城市、光束與雨絲等)。"""
         cv = self.cv
         cv.delete("all")
         self._bg_drawn = scene
-        sc = SCENES.get(scene, SCENES["meeting"])
-        self._sky(sc["sky"])
-        cv.create_rectangle(0, 300, W, H, fill=sc["floor"], outline="", tags="bg")
-        dark = scene in ("oncall_night", "lab_rain", "gala", "rooftop_night", "hall")
-        line = "#55607a" if dark else "#9aa7b4"
-        if scene in ("meeting", "clinic", "office", "lab_rain"):            # 窗戶 + 白板/櫃子
-            for x in (60, 200):
-                cv.create_rectangle(x, 70, x + 110, 210, fill="#cfe6f7" if not dark else "#2a3646",
-                                    outline=line, width=3, tags="bg")
-                cv.create_line(x + 55, 70, x + 55, 210, fill=line, width=2, tags="bg")
-            if scene == "lab_rain":
-                for i in range(40):
-                    x = 62 + (i * 37) % 250
-                    y = 75 + (i * 53) % 130
-                    cv.create_line(x, y, x - 4, y + 12, fill="#8fa6c0", tags="bg")
-                cv.create_rectangle(380, 220, 470, 290, fill="#1e2a3a", outline="#7fb3ff", width=2, tags="bg")
-            else:
-                cv.create_rectangle(350, 90, 520, 200, fill="#ffffff", outline=line, width=3, tags="bg")
-            cv.create_rectangle(0, 290, W, 300, fill=line, outline="", tags="bg")
-        elif scene == "corridor_dusk":
-            for x in range(20, W, 130):
-                cv.create_rectangle(x, 60, x + 90, 230, fill="#ffd29a", outline="#c98a5a", width=3, tags="bg")
-            cv.create_line(0, 300, W, 300, fill="#8a6a55", width=3, tags="bg")
-        elif scene == "oncall_night":
-            cv.create_rectangle(70, 80, 200, 200, fill="#101830", outline="#4a5a80", width=3, tags="bg")
-            cv.create_oval(150, 95, 180, 125, fill="#f4f0c8", outline="", tags="bg")
-            cv.create_rectangle(40, 250, 300, 300, fill="#3a4568", outline="", tags="bg")
-            cv.create_oval(420, 150, 470, 200, fill="#ffd98a", outline="", tags="bg")
-        elif scene == "gala":
-            for x in (140, 410, 680):
-                cv.create_line(x, 0, x, 50, fill="#d9b86a", width=2, tags="bg")
-                for k in range(7):
-                    cv.create_oval(x - 30 + k * 9, 50 + (k % 2) * 8, x - 24 + k * 9, 58 + (k % 2) * 8,
-                                   fill="#ffe9a8", outline="", tags="bg")
-            for i in range(30):
-                cv.create_oval((i * 97) % W, 90 + (i * 41) % 180, (i * 97) % W + 4, 94 + (i * 41) % 180,
-                               fill="#f7d77c", outline="", tags="bg")
-        elif scene == "rooftop_night":
-            for i in range(45):
-                x, y = (i * 131) % W, (i * 67) % 200
-                cv.create_oval(x, y, x + 2, y + 2, fill="#ffffff", outline="", tags="bg")
-            for i, x in enumerate(range(0, W, 45)):
-                h = 60 + (i * 37) % 90
-                cv.create_rectangle(x, 300 - h, x + 38, 300, fill="#1c2340", outline="", tags="bg")
-                for wy in range(300 - h + 8, 296, 14):
-                    if (x + wy) % 3:
-                        cv.create_rectangle(x + 8, wy, x + 14, wy + 6, fill="#ffd98a", outline="", tags="bg")
-            cv.create_rectangle(0, 300, W, 312, fill="#3a4060", outline="", tags="bg")
-        elif scene == "hall":
-            cv.create_rectangle(200, 50, 620, 230, fill="#f4f6fb", outline="#c9b28a", width=4, tags="bg")
-            cv.create_text(410, 140, text="研究成果發表會", font=(FONT, 20, "bold"), fill="#41587d", tags="bg")
-            for x in range(30, W, 60):
-                cv.create_oval(x, 330, x + 34, 360, fill="#2b2b38", outline="", tags="bg")
-        cv.create_text(12, 12, anchor="nw", text=sc["name"], font=(FONT, 9), fill="#ffffff" if dark else "#556",
-                       tags="bg")
+        scenes.draw(cv, scene, "bg")
         self._fit("bg")
 
     def _draw_portrait(self, who: str, expr: str) -> None:
@@ -342,7 +301,7 @@ class RomanceWindow:
         if s is None:
             return
         hearts = min(5, s.stats["aff"] // 10)
-        text = f"第 {s.ch + 1} 章　{s.speaker_name('gu')} " + "♥" * hearts + "♡" * (5 - hearts)
+        text = f"第 {s.ch + 1} 章　{s.speaker_name('lu' if s.profile.route == 'lu' else 'gu')} " + "♥" * hearts + "♡" * (5 - hearts)
         self.cv.create_rectangle(6, 30, 290, 56, fill="#fff4f6", outline="#d58a9c", tags="ui")   # 左上,不蓋到立繪
         self.cv.create_text(148, 43, text=text, font=(FONT, 10), fill="#a03a5a", tags="ui")
 
@@ -372,7 +331,7 @@ class RomanceWindow:
         cv.create_text(x, y, text=text, font=(FONT, 12), fill="#7a2a44", width=(width - 20) * self.k, tags="ui")
         self._buttons.append((x1, y1, x2, y2, cb))
 
-    def _ending(self, e: dict) -> None:
+    def _ending(self, e: dict, after: bool = False) -> None:
         s = self.story
         if e["id"] not in self.data["endings"]:
             self.data["endings"] = sorted(set(self.data["endings"]) | {e["id"]})
@@ -387,11 +346,19 @@ class RomanceWindow:
         cv.create_text(W / 2, 250, text=body, font=(FONT, 12), fill="#3a2830", width=(W - 220) * self.k,
                        justify="center",
                        tags="ui")
-        cv.create_text(W / 2, 360, text=f"已收集結局 {len(self.data['endings'])}/{len(script.ENDINGS)}",
+        cv.create_text(W / 2, 360, text=f"已收集結局 {len(self.data['endings'])}/{engine.ALL_ENDING_COUNT}",
                        font=(FONT, 10), fill="#a07080", tags="ui")
-        self._button(W / 2, 410, "回到標題", self.show_title)
+        if after:                                    # 後日談(使用者 2026-12-08:後續銜接)
+            self._button(W / 2 - 140, 410, "看後日談", self.play_epilogue)
+            self._button(W / 2 + 140, 410, "回到標題", self.show_title)
+        else:
+            self._button(W / 2, 410, "回到標題", self.show_title)
         self._fit("ui")
-        self.story = None
+
+    def play_epilogue(self) -> None:
+        if self.story is not None and self.story.start_epilogue():
+            self._bg_drawn, self._portrait = None, None
+            self.render()
 
     # ── 對話框 ──
     def _info(self, title: str, text: str) -> None:
@@ -420,9 +387,10 @@ class RomanceWindow:
     def show_endings(self) -> None:
         got = set(self.data["endings"])
         lines = []
-        for e in script.ENDINGS:
-            if e["id"] in got:
-                lines.append(f"★ {e['name']}" + (f"（{e['hint']}）" if e["hint"] else ""))
-            else:
-                lines.append("☆ ？？？" + (f"（{e['hint']}）" if e["hint"] else ""))
-        self._info("結局收集", f"已收集 {len(got)}/{len(script.ENDINGS)}\n\n" + "\n".join(lines))
+        for rid, mod in engine.ROUTES.items():
+            lines.append(f"【{engine.ROUTE_NAMES[rid]}】")
+            for e in mod.ENDINGS:
+                hint = f"（{e['hint']}）" if e["hint"] else ""
+                lines.append((f"★ {e['name']}" if e["id"] in got else "☆ ？？？") + hint)
+            lines.append("")
+        self._info("結局收集", f"已收集 {len(got)}/{engine.ALL_ENDING_COUNT}\n\n" + "\n".join(lines))

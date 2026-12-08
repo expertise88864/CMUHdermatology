@@ -27,6 +27,9 @@ STYLES = {
             "inner": ("#4f86c6", "#3b6aa3"), "hair_m": "soft", "hair_f": "soft", "eyes": "gentle", "glasses": True},
     "xia": {"hair": ("#d98a3a", "#b0682a", "#f6c27a"), "eye": ("#7a4a1a", "#d99a4a"), "outfit": "scrub",
             "inner": ("#2f9e98", "#237a75"), "hair_m": "messy", "hair_f": "messy", "eyes": "round"},
+    # 陸星野(BL 線):整形外科 R2,深棕偏黑的側分瀏海、銳利的眼、深藍刷手服外披白袍
+    "lu": {"hair": ("#2a211c", "#140f0c", "#7a6656"), "eye": ("#2a1f18", "#8a6a4a"), "outfit": "coat",
+           "inner": ("#2c3e66", "#1f2d4d"), "hair_m": "sweep", "hair_f": "soft", "eyes": "sharp"},
     "boss": {"hair": ("#a9a9b0", "#82828a", "#d6d6dc"), "eye": ("#3a3a3a", "#6a6a6a"), "outfit": "coat",
              "inner": ("#8fa3b8", "#6f8399"), "tie": ("#3b5b7a", "#2a4560"), "hair_m": "neat", "hair_f": "neat",
              "eyes": "small", "age": True},
@@ -61,6 +64,7 @@ def _flat(*pts) -> list:
 
 # ── 圖檔 ──────────────────────────────────────────────────────────────
 _photo_cache: dict = {}
+last_art_error: Optional[str] = None          # 最近一次圖檔載入失敗的原因(退回程式畫的版本時)
 
 
 def art_path(who: str, gender: str, expr: str) -> Optional[str]:
@@ -100,8 +104,9 @@ def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, 
             img = _photo(cv, path, k)
             cv.create_image(cx * k, 368 * k, image=img, anchor="s", tags=tag)
             return "image"
-        except Exception:  # noqa: BLE001 — 圖壞了就退回程式畫的
-            pass
+        except Exception as e:  # noqa: BLE001 — 圖壞了就退回程式畫的;留下原因方便查
+            global last_art_error
+            last_art_error = f"{path}: {e!r}"
     st = STYLES.get(who, STYLES["gu"])
     expr = expr if expr in EXPRESSIONS else "normal"
     female = gender == "f"

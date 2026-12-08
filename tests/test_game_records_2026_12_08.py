@@ -31,7 +31,8 @@ def test_rows_from_each_games_own_files(tmp_path):
     assert "最多 2 連勝" in hard["note"]
     assert rows["五子棋．電腦簡單"]["win"] == 4 and rows["五子棋．電腦普通"]["played"] == 0
     assert rows["五子棋．兩人對下"]["played"] == 3
-    assert rows["戀愛遊戲《白袍之下》"]["note"] == "結局收集 2/8"
+    from cmuh_common.romance import engine as romance_engine
+    assert rows["戀愛遊戲《白袍之下》"]["note"] == f"結局收集 2/{romance_engine.ALL_ENDING_COUNT}"
     assert rows["戀愛遊戲《白袍之下》"]["played"] == "—"          # 外審:結局數不是局數
 
 
@@ -43,7 +44,8 @@ def test_missing_and_broken_files_do_not_crash(tmp_path):
     (tmp_path / "romance_save.json").write_text(json.dumps({"endings": 1}), encoding="utf-8")   # 外審
     rows = game_records.rows(_conf(tmp_path))
     assert rows[0]["played"] == 0
-    assert next(r for r in rows if r["game"].startswith("戀愛"))["note"] == "結局收集 0/8"
+    from cmuh_common.romance import engine as romance_engine
+    assert next(r for r in rows if r["game"].startswith("戀愛"))["note"] == f"結局收集 0/{romance_engine.ALL_ENDING_COUNT}"
 
 
 def test_generic_record_for_new_games(tmp_path, monkeypatch):

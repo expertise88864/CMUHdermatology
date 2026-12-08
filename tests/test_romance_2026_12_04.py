@@ -56,7 +56,7 @@ def _random_run(rng):
 def test_script_is_well_formed():
     from cmuh_common.romance import portrait, ui
     assert len(script.CHAPTERS) == 7 and len(script.ENDINGS) == 8
-    for ci, ch in enumerate(script.CHAPTERS):
+    for ci, ch in enumerate([c for mod in engine.ROUTES.values() for c in mod.CHAPTERS]):   # 每條路線都檢查
         labels = [n[1] for n in ch if n[0] == "label"]
         assert len(labels) == len(set(labels)), ci
         assert ch[0][0] == "t"                                # 每章先出標題卡
@@ -81,7 +81,8 @@ def test_script_is_well_formed():
                 for o in n[1]:
                     assert o["text"] and (not o.get("goto") or o["goto"] in labels), (ci, o)
                     assert set(o.get("fx", {})) <= {"aff", "trust", "skill", "charm", "flag"}
-    assert script.CHAPTERS[-1][-1] == ("ending",)
+    for mod in engine.ROUTES.values():
+        assert mod.CHAPTERS[-1][-1] == ("ending",) and mod.ENDINGS[-1]["need"] == {}
     assert script.ENDINGS[-1]["need"] == {}                    # 最後一個一定接得住
     assert len(script.QUIZZES) <= 4                            # 使用者:只穿插少部分
 
@@ -91,7 +92,7 @@ def test_every_line_renders_for_every_gender_combo():
         for li in engine.GENDERS:
             prof = engine.Profile(name="測試", me=me, li=li)
             texts = []
-            for ch in script.CHAPTERS:
+            for ch in [c for mod in engine.ROUTES.values() for c in mod.CHAPTERS]:
                 for n in ch:
                     if n[0] in ("n", "t"):
                         texts.append(n[1])
@@ -99,7 +100,8 @@ def test_every_line_renders_for_every_gender_combo():
                         texts.append(n[3])
                     elif n[0] == "choice":
                         texts += [o["text"] for o in n[1]]
-            texts += [t for e in script.ENDINGS for t in e["text"]]
+            texts += [t for e in engine.ALL_ENDINGS.values() for t in e["text"]]
+            texts += [n[-1] for e in engine.ALL_ENDINGS.values() for n in e.get("after", []) if n[0] in ("n", "s", "t")]
             for t in texts:
                 out = engine.fmt(t, prof)
                 assert "{" not in out and "}" not in out, t
@@ -269,7 +271,7 @@ def test_window_records_ending(tk_root, tmp_path):
         s = engine.Story()
         s.ch, s.pos = 6, len(script.CH7) - 1
         w._start(s)
-        assert w.story is None                                # 結局畫面
+        assert w.story is not None and w.story.ending == "missed"   # 結局畫面(保留,後日談要用)
         data = json.loads(open(path, encoding="utf-8").read())
         assert data["endings"] == ["missed"] and data["save"] is None
     finally:
@@ -374,8 +376,97 @@ def test_art_png_scales_to_actual_display_scaling(tk_root, tmp_path, monkeypatch
     for k in (1.0, 1.25, 1.5, 2.0):
         cv = tk.Canvas(tk_root, width=int(820 * k), height=int(520 * k))
         try:
-            assert portrait.draw(cv, "gu", "normal", "m", 612, 30, "p", k=k) == "image"
+            assert portrait.draw(cv, "gu", "normal", "m", 612, 30, "p", k=k) == "image", (k, portrait.last_art_error)
             x1, y1, x2, y2 = cv.bbox("p")
             assert abs((y2 - y1) - 340 * k) <= 2 and y1 >= 0 and abs(y2 - 368 * k) <= 1
         finally:
             cv.destroy()
+
+
+
+# ── BL 線:陸星野篇(使用者 2026-12-08) ────────────────────────────────
+
+def test_bl_route_fixed_genders_and_save_roundtrip():
+    p = engine.Profile(name="阿哲", me="f", li="f", route="lu")
+    assert (p.me, p.li) == ("m", "m")                            # BL 線兩個人都固定是男生
+    s = engine.Story(p)
+    assert s.mod is engine.ROUTES["lu"] and s.view().kind == "title"
+    for _ in range(12):
+        v = s.view()
+        s.choose(v.options[0][0]) if v.kind == "choice" else s.advance()
+    again = engine.Story.from_dict(json.loads(json.dumps(s.to_dict(), ensure_ascii=False)))
+    assert again is not None and again.profile.route == "lu" and again.to_dict() == s.to_dict()
+    assert engine.Story.from_dict({**s.to_dict(), "ch": 99}) is None
+    bad_route = engine.Story.from_dict({**s.to_dict(), "profile": {"name": "x", "route": "??"}})
+    assert bad_route is None or bad_route.profile.route == "gu"
+
+
+def test_bl_all_endings_reachable_and_ids_unique():
+    from cmuh_common.romance import script_bl
+    assert not set(script_bl.ENDING_BY_ID) & set(script.ENDING_BY_ID)
+    assert engine.ALL_ENDING_COUNT == len(script.ENDINGS) + len(script_bl.ENDINGS)
+    rng = random.Random(1)
+    got = set()
+    for _ in range(3000):
+        s = engine.Story(engine.Profile(route="lu"))
+        while True:
+            v = s.view()
+            if v.kind == "ending":
+                got.add(v.ending["id"])
+                break
+            if v.kind == "choice":
+                assert v.options
+                s.choose(rng.choice(v.options)[0])
+            else:
+                s.advance()
+        if got == set(script_bl.ENDING_BY_ID):
+            break
+    assert got == set(script_bl.ENDING_BY_ID)
+
+
+def test_bl_route_is_peers_and_stays_non_explicit():
+    """陸星野是平輩同屆、沒有考核權;純愛向,不寫露骨內容。"""
+    from cmuh_common.romance import script_bl
+    text = " ".join(str(x) for ch in script_bl.CHAPTERS for n in ch for x in n[1:] if isinstance(x, str))
+    assert "同屆" in text or "同期" in text
+    for word in ("床上", "脫掉", "裸", "做愛"):
+        assert word not in text
+
+
+
+# ── 後日談(使用者 2026-12-08:後續銜接) ────────────────────────────────
+
+def test_epilogue_plays_after_ending_and_returns(monkeypatch):
+    assert all(e.get("after") for k, e in engine.ALL_ENDINGS.items()
+               if k in ("true", "mite", "abroad", "sweet", "lu_true", "lu_together", "lu_wait", "lu_sweet"))
+    for e in engine.ALL_ENDINGS.values():                     # 後日談沒有選項、只有台詞/旁白/背景
+        assert all(n[0] in ("t", "bg", "n", "s") for n in e.get("after", []))
+    s = engine.Story()
+    assert _play(s, TRUE_PATH_NO_QUIZ) == "true"
+    v = s.view()
+    assert v.kind == "ending" and v.after
+    assert s.start_epilogue() and s.view().kind == "title"
+    n = 0
+    while s.view().kind != "ending":
+        s.advance()
+        n += 1
+        assert n < 100
+    assert n >= 5 and not s.view().after and not s.start_epilogue()   # 看完就不再出現按鈕
+    miss = engine.Story()
+    miss.ch, miss.pos = 6, len(script.CH7) - 1
+    assert miss.view().ending["id"] == "missed" and not miss.view().after
+
+
+def test_window_epilogue_button(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        s = engine.Story()
+        _play(s, TRUE_PATH_NO_QUIZ)
+        w._start(s)
+        labels = [w.cv.itemcget(i, "text") for i in w.cv.find_all() if w.cv.type(i) == "text"]
+        assert "看後日談" in labels
+        w.play_epilogue()
+        assert w.view.kind == "title" and "後日談" in w.view.text
+    finally:
+        w.close()
