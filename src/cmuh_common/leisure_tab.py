@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """主程式「休閒模式」分頁(2026-12-04 使用者定案:放在「設定」前面)。
 
-內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋、戀愛遊戲)。
+內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋、撲克、戀愛遊戲)、我的戰績。
 主程式只呼叫 build_leisure_tab,把寵物勾選框的變數/回呼和開遊戲的回呼傳進來;
 五子棋沒傳回呼時由這裡自己開(視窗掛在分頁所在的主視窗下)。
 """
@@ -46,6 +46,13 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
     ttk.Label(row2, text=("和電腦下（簡單／普通／困難）或兩人輪流下；可執黑或執白。\n"
                           "棋盤 15×15 或 19×19；規則：自由（五子以上）或標準（剛好五子）。"),
               foreground="gray", justify="left").pack(side="left", padx=10)
+    row_cards = ttk.Frame(games)
+    row_cards.pack(fill="x", pady=(8, 0))
+    for game_id, name in (("bigtwo", "大老二"), ("pickred", "撿紅點"), ("sevens", "牌七")):
+        ttk.Button(row_cards, text=name, command=_cards_opener(parent, game_id), width=8).pack(side="left",
+                                                                                           padx=(0, 4))
+    ttk.Label(row_cards, text="跟 3 位電腦玩家打牌；規則在牌桌的「規則」按鈕。", foreground="gray").pack(
+        side="left", padx=6)
     row3 = ttk.Frame(games)
     row3.pack(fill="x", pady=(8, 0))
     ttk.Button(row3, text="戀愛遊戲", command=_romance_opener(parent), width=12).pack(side="left")
@@ -101,3 +108,25 @@ def _show_records(parent) -> None:
         show_dialog(parent, get_conf_path)
     except Exception:  # noqa: BLE001
         logging.warning("[戰績] 開啟失敗(不影響其他功能)", exc_info=True)
+
+
+def _cards_opener(parent, game_id: str) -> Callable[[], None]:
+    """開撲克牌桌(大老二/撿紅點/牌七);同一種已經開著就叫到前面。戰績記在 settings/game_records.json。"""
+    holder: dict = {}
+
+    def open_window() -> None:
+        win = holder.get("win")
+        if win is not None and win.exists():
+            win.present()
+            return
+        try:
+            from .cards.ui import CardTableWindow
+            from .game_records import GENERIC_FILE
+            from .paths import get_conf_path
+            holder["win"] = CardTableWindow(parent.winfo_toplevel(), game_id=game_id,
+                                            records_path=get_conf_path(GENERIC_FILE))
+        except Exception:  # noqa: BLE001
+            logging.warning("[撲克] 開啟失敗(不影響其他功能)", exc_info=True)
+            holder.pop("win", None)
+
+    return open_window
