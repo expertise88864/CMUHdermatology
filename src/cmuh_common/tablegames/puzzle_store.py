@@ -51,8 +51,10 @@ class PuzzleStore:
     def finish(self, game: str, key: str, secs: float, *, day: str = "") -> bool:
         """記一盤完成;回傳是不是新的最佳時間。先重讀檔案再合併(外審:數獨、數織同時開著時不能互相蓋掉)。"""
         latest, ok = self._load()
-        if ok:
-            self.data = latest
+        if not ok:                                # 讀不到最新的:這次不寫,免得用舊快照蓋掉別的視窗剛存的(外審第 2 輪)
+            logging.warning("[數字謎題] 紀錄檔暫時讀不到，這盤的時間沒有記")
+            return False
+        self.data = latest
         g = self._game(game)
         secs = _f(secs)
         if day and day not in g["daily"]:
@@ -62,7 +64,7 @@ class PuzzleStore:
         new_best = not old or secs < old
         if new_best:
             g["best"][key] = secs
-        self.save()
+        self._write()
         return new_best
 
     @staticmethod
@@ -76,7 +78,8 @@ class PuzzleStore:
             for _day, k in sorted(items)[:-KEEP_DAYS]:
                 del daily[k]
 
-    def save(self) -> None:
+    def _write(self) -> None:
+        """只由 finish() 在重讀合併之後呼叫(不能拿開視窗時的舊快照直接寫)。"""
         if not self.can_save:
             return
         try:

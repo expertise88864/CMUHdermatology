@@ -198,3 +198,17 @@ def test_daily_pruning_keeps_today_for_each_mode(tmp_path):
     s.finish("nonogram", "d15", 100, day="d15|2026-12-08")
     days = [k for k in s.data["nonogram"]["daily"] if k.startswith("d15|")]
     assert len(days) == puzzle_store.KEEP_DAYS and "d15|2026-12-08" in days and "d15|2026-10-01" not in days
+
+
+def test_failed_refresh_does_not_overwrite_other_window(tmp_path, monkeypatch):
+    """外審第 2 輪:存檔前重讀失敗時不寫,不能用舊快照蓋掉另一個視窗剛存的結果。"""
+    from cmuh_common.tablegames.puzzle_store import PuzzleStore
+    p = str(tmp_path / "puzzles.json")
+    a, b = PuzzleStore(p), PuzzleStore(p)
+    a.finish("sudoku", "daily", 300, day="2026-12-08")
+    monkeypatch.setattr(b, "_load", lambda: ({}, False))
+    assert b.finish("nonogram", "d10", 120, day="d10|2026-12-08") is False
+    monkeypatch.undo()
+    assert b.finish("nonogram", "d15", 50, day="d15|2026-12-08")   # 之後正常完成:合併,不會蓋掉
+    data = json.loads(open(p, encoding="utf-8").read())
+    assert data["sudoku"]["daily"]["2026-12-08"] == 300 and data["nonogram"]["best"]["d15"] == 50
