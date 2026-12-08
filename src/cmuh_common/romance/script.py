@@ -411,6 +411,15 @@ CH7 = [
 
 CHAPTERS = [CH1, CH2, CH3, CH4, CH5, CH6, CH7]
 
+# 2026-12-08 第二版在這幾章插入了新橋段。舊版(沒有 "rev" 的存檔)停在插入點之後的位置要往後挪,
+# 不然會停到別的節點上(例如重播已經選過的選項,外審)。格式:章(0 起)→ [(舊位置起點, 往後挪幾格)]。
+LEGACY_SHIFTS = {1: [(29, 5)], 3: [(21, 2)], 5: [(12, 3)], 6: [(33, 6)]}
+
+
+def legacy_pos(ch: int, pos: int) -> int:
+    """舊版存檔的位置 → 這一版同一個節點的位置。"""
+    return pos + sum(d for start, d in LEGACY_SHIFTS.get(ch, []) if pos >= start)
+
 # ── 結局(由上往下第一個符合的;engine.ending_for) ──
 ENDINGS = [
     {"id": "true", "name": "處方：一生", "hint": "真結局",

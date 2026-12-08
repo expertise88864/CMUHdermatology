@@ -14,6 +14,7 @@ from typing import Optional
 from . import script, script_bl
 
 # 路線(使用者 2026-12-08:新增 BL 線)。id → 劇本模組;結局 id 在所有路線之間不重複。
+SAVE_REV = 2                                    # 存檔格式版本;沒有這欄的是 2026-12-04 第一版
 ROUTES = {"gu": script, "lu": script_bl}
 ROUTE_NAMES = {"gu": "顧言澈／顧言汐篇", "lu": script_bl.ROUTE_NAME}
 ALL_ENDINGS: dict = {}
@@ -275,7 +276,7 @@ class Story:
 
     # ── 存讀檔 ──
     def to_dict(self) -> dict:
-        return {"profile": {"name": self.profile.name, "me": self.profile.me, "li": self.profile.li,
+        return {"rev": SAVE_REV, "profile": {"name": self.profile.name, "me": self.profile.me, "li": self.profile.li,
                             "route": self.profile.route},
                 "ch": self.ch, "pos": self.pos, "stats": dict(self.stats), "flags": sorted(self.flags),
                 "bg": self.bg, "log": list(self.log), "quiz_result": self.quiz_result, "ending": self.ending}
@@ -296,6 +297,8 @@ class Story:
             s = cls(prof)
             s.ch = int(d.get("ch", 0))
             s.pos = int(d.get("pos", 0))
+            if d.get("rev") is None and prof.route == "gu":   # 第一版的存檔:換算到插入新橋段後的位置
+                s.pos = script.legacy_pos(s.ch, s.pos)
             chapters = s.mod.CHAPTERS
             if not (0 <= s.ch < len(chapters)) or not (0 <= s.pos <= len(chapters[s.ch])):
                 return None

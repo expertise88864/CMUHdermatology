@@ -35,6 +35,7 @@ class RomanceWindow:
         self._portrait: Optional[tuple] = None     # (角色, 表情) 目前畫在畫面上的
         self._buttons: list = []                   # (x1, y1, x2, y2, callback)
         self._dialogs: list = []                   # 開著的子視窗(老闆鍵一起收)
+        self._new_game: dict = {}                  # 新遊戲視窗的狀態(測試用)
         self.win = tk.Toplevel(root)
         self.win.title(script.TITLE)
         self.win.resizable(False, False)
@@ -152,11 +153,23 @@ class RomanceWindow:
                    ttk.Radiobutton(f, text="顧言汐（女）", variable=li, value="f")]
         note = ttk.Label(f, text="", foreground="#a03a5a")
 
+        gu_pick = {"route": "gu", "me": me.get(), "li": li.get()}   # 切回顧言澈篇時還原原本的選擇
+
         def on_route() -> None:
             bl = route.get() == "lu"
-            if bl:                                   # BL 線:兩個人都固定是男生
+            if bl and gu_pick["route"] == "gu":
+                gu_pick.update(me=me.get(), li=li.get())
+            gu_pick["route"] = route.get()
+            if bl:                                   # BL 線:兩個人都固定是男生,對象顯示陸星野(外審第 1 輪)
                 me.set("m")
                 li.set("m")
+                li_btns[0].configure(text="陸星野（男）")
+                li_btns[1].grid_remove()
+            else:
+                me.set(gu_pick["me"])
+                li.set(gu_pick["li"])
+                li_btns[0].configure(text="顧言澈（男）")
+                li_btns[1].grid()
             for b in me_btns + li_btns:
                 b.configure(state="disabled" if bl else "normal")
             note.configure(text="陸星野篇：你是皮膚科的男住院醫師，對方是同屆的整形外科醫師。" if bl else "")
@@ -181,6 +194,8 @@ class RomanceWindow:
             d.destroy()
             self.start_new(prof)
         ttk.Button(f, text="開始", command=go).grid(row=6, column=2, sticky="e", pady=(10, 0))
+        self._new_game = {"dialog": d, "route": route, "me": me, "li": li, "li_btns": li_btns, "on_route": on_route,
+                          "go": go}                    # 測試用
         d.bind("<Return>", lambda _e: go())
 
     def start_new(self, profile: engine.Profile) -> None:

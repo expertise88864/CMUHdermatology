@@ -470,3 +470,47 @@ def test_window_epilogue_button(tk_root, tmp_path):
         assert w.view.kind == "title" and "後日談" in w.view.text
     finally:
         w.close()
+
+
+def test_legacy_gu_save_resumes_on_the_same_node():
+    """外審:第一版存檔(沒有 rev)停在新橋段之後,升級後要落在同一個節點,不能重播選項。"""
+    # 第一版第 6 章位置 16 是「三個月來…」那句;這一版前面插了 3 個節點(披外套),同一句在 19
+    old = {"profile": {"name": "小芸", "me": "f", "li": "m"}, "ch": 5, "pos": 16,
+           "stats": {}, "flags": ["asked_stay"], "bg": "rooftop_night", "log": []}
+    s = engine.Story.from_dict(old)
+    assert s is not None and s.pos == 19
+    v = s.view()
+    assert v.kind != "choice" and "三個月來" in v.text
+    old["pos"] = 9                                                # 插入點之前的台詞不動
+    s = engine.Story.from_dict(old)
+    assert s is not None and s.pos == 9
+    again = engine.Story.from_dict(s.to_dict())                   # 新版存檔(有 rev)不再換算
+    assert again is not None and again.pos == 9
+    assert script.legacy_pos(6, 32) == 32 and script.legacy_pos(6, 33) == 39   # 第 7 章「好」之後插了擁抱場景
+    assert script.legacy_pos(0, 10) == 10
+
+
+def test_new_game_dialog_shows_lu_on_bl_route(tk_root, tmp_path):
+    """外審:選 BL 線時攻略對象要顯示陸星野,切回來還原顧言澈／顧言汐與原本的選擇。"""
+    from cmuh_common.romance.ui import RomanceWindow
+    w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        w.new_game_dialog()
+        ng = w._new_game
+        ng["li"].set("f")
+        ng["route"].set("lu")
+        ng["on_route"]()
+        tk_root.update()
+        assert ng["li_btns"][0].cget("text") == "陸星野（男）" and ng["li"].get() == "m"
+        assert not ng["li_btns"][1].winfo_ismapped()
+        ng["route"].set("gu")
+        ng["on_route"]()
+        tk_root.update()
+        assert ng["li_btns"][0].cget("text") == "顧言澈（男）" and ng["li"].get() == "f"
+        assert ng["li_btns"][1].winfo_ismapped()
+        ng["route"].set("lu")
+        ng["on_route"]()
+        ng["go"]()
+        assert w.story is not None and w.story.profile.route == "lu" and w.story.profile.li == "m"
+    finally:
+        w.close()
