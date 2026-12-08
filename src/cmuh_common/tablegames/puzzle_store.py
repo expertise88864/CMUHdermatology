@@ -49,19 +49,32 @@ class PuzzleStore:
         return self._game(game)["daily"].get(day, 0.0)
 
     def finish(self, game: str, key: str, secs: float, *, day: str = "") -> bool:
-        """記一盤完成;回傳是不是新的最佳時間。"""
+        """記一盤完成;回傳是不是新的最佳時間。先重讀檔案再合併(外審:數獨、數織同時開著時不能互相蓋掉)。"""
+        latest, ok = self._load()
+        if ok:
+            self.data = latest
         g = self._game(game)
         secs = _f(secs)
         if day and day not in g["daily"]:
             g["daily"][day] = secs
-            for old in sorted(g["daily"])[:-KEEP_DAYS]:
-                del g["daily"][old]
+            self._prune(g["daily"])
         old = g["best"].get(key, 0.0)
         new_best = not old or secs < old
         if new_best:
             g["best"][key] = secs
         self.save()
         return new_best
+
+    @staticmethod
+    def _prune(daily: dict) -> None:
+        """每個模式各留最近 KEEP_DAYS 天(鍵是「日期」或「模式|日期」,照日期排,外審第 1 輪)。"""
+        groups: dict = {}
+        for k in daily:
+            mode, _sep, day = k.rpartition("|")
+            groups.setdefault(mode, []).append((day, k))
+        for items in groups.values():
+            for _day, k in sorted(items)[:-KEEP_DAYS]:
+                del daily[k]
 
     def save(self) -> None:
         if not self.can_save:

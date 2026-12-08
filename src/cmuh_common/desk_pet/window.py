@@ -2377,7 +2377,7 @@ class DeskPetController:
         v.x = lo + self.rng.random() * max(1.0, hi - lo)
         v.y = self.floor_y()
         v.vx = v.vy = 0.0
-        v.state, v.hide_depth = "hiding", .78
+        v.state, v.hide_depth = "hiding", self.hide_depth_for(v)
         v._draw_bubble(None)
         v.bubbles.clear()
         v.move_now(force=True)
@@ -2386,6 +2386,14 @@ class DeskPetController:
             if o is not v and o.pet.stage > 0:
                 o.say("1、2、3…（偷看）", 2.0)
         self.wake_fast()
+
+    HIDE_SHOW = .35                              # 捉迷藏時露出身體高度的幾成(外審:每個階段都要看得到頭)
+
+    def hide_depth_for(self, v: PetView) -> float:
+        """陷進地面的比例:只露出身體最上面 HIDE_SHOW 那一段(依這個階段實際的身高算)。"""
+        _hw, h = v.extent()
+        full = sprites.BASELINE_ROW * self.scale
+        return max(0.0, min(.9, h * (1 - self.HIDE_SHOW) / full))
 
     def found(self, v: PetView) -> None:
         if self.hide is None or self.hide.get("pet") != v.pet.id:

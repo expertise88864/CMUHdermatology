@@ -113,7 +113,7 @@ def test_hide_and_seek_win_loss_and_records(tk_root, tmp_path, monkeypatch):
     rec = tmp_path / "game_records.json"
     try:
         ctl.start_hide(v)
-        assert v.state == "hiding" and v.hide_depth > .5 and ctl.hide is not None
+        assert v.state == "hiding" and v.hide_depth > .2 and ctl.hide is not None
 
         class _E:
             x_root = y_root = x = y = 0
@@ -162,3 +162,22 @@ def test_menu_has_play_submenu(tk_root, tmp_path, monkeypatch):
         ctl.shutdown()
     for want in ("陪牠玩", "丟球", "丟飛盤", "吹泡泡", "逗貓棒（跟著滑鼠 20 秒）", "捉迷藏（30 秒內找到牠）"):
         assert want in labels
+
+
+def test_hidden_pet_always_shows_some_head_at_every_stage(tk_root, tmp_path, monkeypatch):
+    """外審第 1 輪:捉迷藏時每個階段都要露出看得到、點得到的頭頂。"""
+    from cmuh_common.desk_pet import sprites
+    ctl, v, W = _ctl(tk_root, tmp_path, monkeypatch)
+    try:
+        for stage in (1, 2, 3, 4):
+            v.pet.stage = stage
+            v.state, v.hide_depth = "idle", 0.0
+            ctl.hide = None
+            ctl.start_hide(v)
+            sp = sprites.render(v.look())
+            visible_rows = sprites.BASELINE_ROW * (1 - v.hide_depth)
+            opaque = sum(1 for y in range(sp.h) if y < visible_rows for x in range(sp.w) if sp.at(x, y))
+            assert opaque >= 12, (stage, v.hide_depth, opaque)
+            ctl._end_hide(found=None)
+    finally:
+        ctl.shutdown()

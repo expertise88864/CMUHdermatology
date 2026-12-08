@@ -174,3 +174,27 @@ def test_deduction_window_turn_flow(tk_root, tmp_path, monkeypatch):
         assert json.loads(rec.read_text(encoding="utf-8"))["deduction"]["win"] == 1
     finally:
         w.close()
+
+
+# ── 外審第 1 輪 ───────────────────────────────────────────────────────
+
+def test_two_puzzle_windows_do_not_overwrite_each_other(tmp_path):
+    from cmuh_common.tablegames.puzzle_store import PuzzleStore
+    p = str(tmp_path / "puzzles.json")
+    a, b = PuzzleStore(p), PuzzleStore(p)                      # 兩個視窗同時開著
+    a.finish("sudoku", "daily", 300, day="2026-12-08")
+    b.finish("nonogram", "d10", 120, day="d10|2026-12-08")
+    data = json.loads(open(p, encoding="utf-8").read())
+    assert data["sudoku"]["daily"]["2026-12-08"] == 300 and data["nonogram"]["best"]["d10"] == 120
+
+
+def test_daily_pruning_keeps_today_for_each_mode(tmp_path):
+    from cmuh_common.tablegames import puzzle_store
+    s = puzzle_store.PuzzleStore(str(tmp_path / "p.json"))
+    for k in range(puzzle_store.KEEP_DAYS):
+        s.finish("nonogram", "d15", 100, day=f"d15|2026-10-{k % 30 + 1:02d}" if k < 30 else f"d15|2026-11-{k - 29:02d}")
+    s.finish("nonogram", "d10", 90, day="d10|2026-12-08")      # 今天的 10×10
+    assert s.daily_time("nonogram", "d10|2026-12-08") == 90
+    s.finish("nonogram", "d15", 100, day="d15|2026-12-08")
+    days = [k for k in s.data["nonogram"]["daily"] if k.startswith("d15|")]
+    assert len(days) == puzzle_store.KEEP_DAYS and "d15|2026-12-08" in days and "d15|2026-10-01" not in days
