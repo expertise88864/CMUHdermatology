@@ -38,9 +38,11 @@ class Game:
                  table: Optional[list] = None, stock: Optional[list] = None) -> None:
         self.rng = rng or random.Random()
         if hands is None:
-            hands, rest = deal(self.rng, PLAYERS, 6)
+            dealt, rest = deal(self.rng, PLAYERS, 6)
             table, stock = rest[:4], rest[4:]
-        self.hands = [sorted(h) for h in hands]
+        else:
+            dealt = hands
+        self.hands = [sorted(h) for h in dealt]
         self.table: list = list(table or [])
         self.stock: list = list(stock or [])
         self.captured: list = [[] for _ in range(PLAYERS)]
