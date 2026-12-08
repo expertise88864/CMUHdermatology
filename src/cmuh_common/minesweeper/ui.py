@@ -287,7 +287,7 @@ class MinesweeperWindow:
             return
         bw, bh = self._board_size(1.0)
         cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
-        if cw < 50 or ch < 50:
+        if not self.cv.winfo_ismapped() or cw < 2 or ch < 2:   # 還沒顯示出來才用預設;顯示後一律照實際大小
             z = self.kd * ZOOM_DEFAULT
             cw, ch = bw * z, bh * z
         else:

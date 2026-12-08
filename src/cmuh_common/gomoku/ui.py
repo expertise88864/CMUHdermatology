@@ -201,7 +201,7 @@ class GomokuWindow:
     def _fit(self, redraw: bool = True) -> None:
         """依畫布實際大小決定棋盤要放多大(拉大視窗、全螢幕都跟著變),並置中。"""
         cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
-        if cw < 50 or ch < 50:                     # 還沒顯示出來:先用預設大小
+        if not self.cv.winfo_ismapped() or cw < 2 or ch < 2:   # 還沒顯示出來才用預設;顯示後一律照實際大小
             cw = ch = int(self._side(self.kd * ZOOM_DEFAULT))
         base = self._side(1.0)
         z = max(.05, min(cw, ch) / base)            # 一定整盤放得下(外審:縮小視窗不能切掉幾排)
