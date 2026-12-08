@@ -461,11 +461,13 @@ def test_resize_keeps_hit_test_in_sync_shrinks_to_fit_and_keeps_manual_size(tk_r
         w._fit()
         assert w._side(w.z) <= 20.5
         del w.cv.winfo_width, w.cv.winfo_height
-        w.win.geometry("1300x1300")                           # 像使用者拖拉放大
+        big = min(w.win.winfo_screenwidth(), w.win.winfo_screenheight()) - 80   # CI 螢幕可能只有 1024 寬
+        w.win.geometry(f"{big}x{big - 40}")                   # 像使用者拖拉放大
         tk_root.update()
         assert not w._auto_sized()
+        before = w.win.winfo_width()
         w.new_game()
         tk_root.update()
-        assert w.win.winfo_width() >= 1200                    # 開新局不縮回
+        assert abs(w.win.winfo_width() - before) <= 2         # 開新局不縮回
     finally:
         w.close()
