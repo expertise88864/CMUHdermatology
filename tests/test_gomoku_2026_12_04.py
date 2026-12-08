@@ -457,6 +457,9 @@ def test_resize_keeps_hit_test_in_sync_shrinks_to_fit_and_keeps_manual_size(tk_r
         size["w"], size["h"] = 300, 49                        # 外審第 2 輪:不到 50 px 也要整盤放得下
         w._fit()
         assert w._side(w.z) <= 49.5
+        size["w"], size["h"] = 300, 20                        # 外審第 3 輪:再小也照實際比例
+        w._fit()
+        assert w._side(w.z) <= 20.5
         del w.cv.winfo_width, w.cv.winfo_height
         w.win.geometry("1300x1300")                           # 像使用者拖拉放大
         tk_root.update()

@@ -42,6 +42,7 @@ class GomokuWindow:
         self.win = tk.Toplevel(root)
         self.win.title("五子棋")
         self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.minsize(360, 320)               # 視窗不會小到看不到棋盤(外審第 3 輪)
         # 主程式是 DPI 感知:畫布座標是實際像素 → 乘上螢幕縮放,棋盤才不會在高解析螢幕變很小
         try:
             self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
@@ -204,7 +205,7 @@ class GomokuWindow:
         if not self.cv.winfo_ismapped() or cw < 2 or ch < 2:   # 還沒顯示出來才用預設;顯示後一律照實際大小
             cw = ch = int(self._side(self.kd * ZOOM_DEFAULT))
         base = self._side(1.0)
-        z = max(.05, min(cw, ch) / base)            # 一定整盤放得下(外審:縮小視窗不能切掉幾排)
+        z = min(cw, ch) / base                      # 照實際比例:一定整盤放得下(外審:縮小視窗不能切掉)
         ox, oy = max(0.0, (cw - base * z) / 2), max(0.0, (ch - base * z) / 2)
         if (z, ox, oy) == (self.z, self.ox, self.oy):
             return

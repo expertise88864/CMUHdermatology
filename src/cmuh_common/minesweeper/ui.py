@@ -55,6 +55,7 @@ class MinesweeperWindow:
         self.win = tk.Toplevel(root)
         self.win.title("踩地雷")
         self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.minsize(360, 320)               # 視窗不會小到看不到棋盤(外審第 3 輪)
         # 主程式是 DPI 感知:畫布座標是實際像素 → 乘上螢幕縮放;可以拉大視窗或全螢幕(F11)
         try:
             self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
@@ -291,7 +292,7 @@ class MinesweeperWindow:
             z = self.kd * ZOOM_DEFAULT
             cw, ch = bw * z, bh * z
         else:
-            z = max(.05, min(cw / bw, ch / bh))     # 一定整盤放得下(外審:縮小視窗不能切掉)
+            z = min(cw / bw, ch / bh)                  # 照實際比例:一定整盤放得下(外審:縮小視窗不能切掉)
         ox, oy = max(0.0, (cw - bw * z) / 2), max(0.0, (ch - bh * z) / 2)
         if (z, ox, oy) == (self.z, self.ox, self.oy):
             return
