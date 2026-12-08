@@ -329,14 +329,26 @@ def test_every_portrait_draws_for_every_expression_and_gender(tk_root, tmp_path,
         cv.destroy()
 
 
+def _write_png(path, w: int, h: int, rgb: tuple) -> None:
+    """用純 Python 寫一張單色 PNG。不用 Tk 的 PhotoImage.write:CI 上 Tk 的 PNG 編碼器偶爾
+    直接 panic(0x80000003)讓整個 worker 當掉,或寫出讀不回來的檔(2026-12-08 兩次 CI 失敗)。"""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+    raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
 def test_art_png_replaces_vector_portrait(tk_root, tmp_path, monkeypatch):
     import tkinter as tk
     from cmuh_common.romance import portrait
     monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))
     monkeypatch.setattr(portrait, "_photo_cache", {})
-    img = tk.PhotoImage(master=tk_root, width=20, height=30)
-    img.put("#ff0000", to=(0, 0, 20, 30))
-    img.write(str(tmp_path / "gu_f.png"), format="png")
+    _write_png(tmp_path / "gu_f.png", 20, 30, (255, 0, 0))
     assert portrait.art_path("gu", "f", "blush") == str(tmp_path / "gu_f.png")   # 這個性別共用一張
     assert portrait.art_path("gu", "m", "blush") is None
     cv = tk.Canvas(tk_root, width=820, height=520)
@@ -358,9 +370,7 @@ def test_art_png_scales_to_actual_display_scaling(tk_root, tmp_path, monkeypatch
     assert portrait._ratio(1.25) == (5, 4) and portrait._ratio(2.0) == (2, 1)
     monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))
     monkeypatch.setattr(portrait, "_photo_cache", {})
-    img = tk.PhotoImage(master=tk_root, width=40, height=340)
-    img.put("#336699", to=(0, 0, 40, 340))
-    img.write(str(tmp_path / "gu.png"), format="png")
+    _write_png(tmp_path / "gu.png", 40, 340, (0x33, 0x66, 0x99))
     for k in (1.0, 1.25, 1.5, 2.0):
         cv = tk.Canvas(tk_root, width=int(820 * k), height=int(520 * k))
         try:
