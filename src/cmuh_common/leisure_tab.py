@@ -53,6 +53,20 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
                                                                                            padx=(0, 4))
     ttk.Label(row_cards, text="跟 3 位電腦玩家打牌；規則在牌桌的「規則」按鈕。", foreground="gray").pack(
         side="left", padx=6)
+    row_table = ttk.Frame(games)
+    row_table.pack(fill="x", pady=(8, 0))
+    for game_id, name in (("colorcard", "換色接龍"), ("dicepoker", "骰子撲克"), ("slots", "拉霸")):
+        ttk.Button(row_table, text=name, command=_table_opener(parent, game_id), width=8).pack(side="left",
+                                                                                            padx=(0, 4))
+    ttk.Label(row_table, text="換色接龍跟 3 位電腦玩家；骰子撲克跟電腦比總分；拉霸只用虛擬代幣。",
+              foreground="gray").pack(side="left", padx=6)
+    row_puzzle = ttk.Frame(games)
+    row_puzzle.pack(fill="x", pady=(8, 0))
+    for game_id, name in (("sudoku", "數獨"), ("nonogram", "數織"), ("deduction", "推理晚宴")):
+        ttk.Button(row_puzzle, text=name, command=_table_opener(parent, game_id), width=8).pack(side="left",
+                                                                                             padx=(0, 4))
+    ttk.Label(row_puzzle, text="數獨、數織有每日一題（每台電腦同一天同一題）；推理晚宴：誰偷吃了生日蛋糕？",
+              foreground="gray").pack(side="left", padx=6)
     row3 = ttk.Frame(games)
     row3.pack(fill="x", pady=(8, 0))
     ttk.Button(row3, text="戀愛遊戲", command=_romance_opener(parent), width=12).pack(side="left")
@@ -127,6 +141,44 @@ def _cards_opener(parent, game_id: str) -> Callable[[], None]:
                                             records_path=get_conf_path(GENERIC_FILE))
         except Exception:  # noqa: BLE001
             logging.warning("[撲克] 開啟失敗(不影響其他功能)", exc_info=True)
+            holder.pop("win", None)
+
+    return open_window
+
+
+def _table_opener(parent, game_id: str) -> Callable[[], None]:
+    """開換色接龍/骰子撲克/拉霸/數獨/數織/推理晚宴;已經開著就叫到前面。戰績記在 settings/game_records.json。"""
+    holder: dict = {}
+
+    def open_window() -> None:
+        win = holder.get("win")
+        if win is not None and win.exists():
+            win.present()
+            return
+        try:
+            from .game_records import GENERIC_FILE
+            from .paths import get_conf_path
+            top, rec = parent.winfo_toplevel(), get_conf_path(GENERIC_FILE)
+            if game_id == "colorcard":
+                from .tablegames.colorcard_ui import ColorCardWindow
+                holder["win"] = ColorCardWindow(top, records_path=rec)
+            elif game_id in ("sudoku", "nonogram"):
+                if game_id == "sudoku":
+                    from .tablegames.sudoku_ui import SudokuWindow as PuzzleWindow
+                else:
+                    from .tablegames.nonogram_ui import NonogramWindow as PuzzleWindow
+                holder["win"] = PuzzleWindow(top, records_path=rec, store_path=get_conf_path("puzzles.json"))
+            elif game_id == "deduction":
+                from .tablegames.deduction_ui import DeductionWindow
+                holder["win"] = DeductionWindow(top, records_path=rec)
+            elif game_id == "dicepoker":
+                from .tablegames.dicepoker_ui import DicePokerWindow
+                holder["win"] = DicePokerWindow(top, records_path=rec)
+            else:
+                from .tablegames.slots_ui import SlotsWindow
+                holder["win"] = SlotsWindow(top, records_path=rec, coins_path=get_conf_path("slots.json"))
+        except Exception:  # noqa: BLE001
+            logging.warning("[桌上遊戲] 開啟失敗(不影響其他功能)", exc_info=True)
             holder.pop("win", None)
 
     return open_window

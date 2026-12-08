@@ -14,7 +14,9 @@ from typing import Callable, Optional
 RESULTS = ("win", "loss", "draw")
 GENERIC_FILE = "game_records.json"
 # 之後新增的遊戲:id → 顯示名稱(record() 只接受這裡列出的)
-GENERIC_GAMES: dict = {"bigtwo": "大老二", "pickred": "撿紅點", "sevens": "牌七"}
+GENERIC_GAMES: dict = {"bigtwo": "大老二", "pickred": "撿紅點", "sevens": "牌七", "colorcard": "換色接龍",
+                       "dicepoker": "骰子撲克", "slots": "拉霸（每轉一次，有中算勝）",
+                       "sudoku": "數獨", "nonogram": "數織", "deduction": "推理晚宴", "hideseek": "捉迷藏（小蟎）"}
 
 
 def _int(v) -> int:

@@ -1,0 +1,73 @@
+# -*- coding: utf-8 -*-
+"""數獨、數織的本機紀錄(settings/puzzles.json):每日一題的完成時間、各難度/大小的最佳時間。
+
+用了提示的那一盤不列入最佳時間與每日紀錄(但「我的戰績」照樣算完成一盤)。檔案暫時讀不到時不寫,以免蓋掉。
+"""
+from __future__ import annotations
+
+import logging
+
+KEEP_DAYS = 60
+
+
+def _f(v) -> float:
+    try:
+        return max(0.0, round(float(v), 1))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+class PuzzleStore:
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.data, self.can_save = self._load()
+
+    def _load(self) -> tuple:
+        from ..atomic_io import safe_load_json_ex
+        data, status = safe_load_json_ex(self.path, None)
+        if status == "error":
+            logging.warning("[數字謎題] 紀錄檔暫時讀不到，本次不存")
+            return {}, False
+        out: dict = {}
+        for game, d in (data.items() if isinstance(data, dict) else []):
+            if not isinstance(d, dict):
+                continue
+            raw_b, raw_d = d.get("best"), d.get("daily")
+            best: dict = raw_b if isinstance(raw_b, dict) else {}
+            daily: dict = raw_d if isinstance(raw_d, dict) else {}
+            out[str(game)] = {"best": {str(k): _f(v) for k, v in best.items() if _f(v) > 0},
+                              "daily": {str(k): _f(v) for k, v in daily.items() if _f(v) > 0}}
+        return out, True
+
+    def _game(self, game: str) -> dict:
+        return self.data.setdefault(game, {"best": {}, "daily": {}})
+
+    def best(self, game: str, key: str) -> float:
+        return self._game(game)["best"].get(key, 0.0)
+
+    def daily_time(self, game: str, day: str) -> float:
+        return self._game(game)["daily"].get(day, 0.0)
+
+    def finish(self, game: str, key: str, secs: float, *, day: str = "") -> bool:
+        """記一盤完成;回傳是不是新的最佳時間。"""
+        g = self._game(game)
+        secs = _f(secs)
+        if day and day not in g["daily"]:
+            g["daily"][day] = secs
+            for old in sorted(g["daily"])[:-KEEP_DAYS]:
+                del g["daily"][old]
+        old = g["best"].get(key, 0.0)
+        new_best = not old or secs < old
+        if new_best:
+            g["best"][key] = secs
+        self.save()
+        return new_best
+
+    def save(self) -> None:
+        if not self.can_save:
+            return
+        try:
+            from ..atomic_io import atomic_write_json
+            atomic_write_json(self.path, self.data)
+        except Exception:  # noqa: BLE001
+            logging.warning("[數字謎題] 存紀錄失敗", exc_info=True)

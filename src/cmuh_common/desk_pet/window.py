@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import random
 import time
 from collections import OrderedDict
@@ -311,8 +312,10 @@ BOUNCE_MIN_VY = 380.0        # 落地速度超過這個就彈一下
 FLING_SCALE = 0.45           # 甩出去只用滑鼠速度的一部分(使用者 2026-12-04:原本太快)
 FLING_MAX = 900.0            # 甩出去的最大速度
 ACTIVE_STATES = frozenset({"walk", "fall", "slide", "drag", "dance", "spin", "chase", "goto", "eat", "evolve",
-                           "peek_go", "peek", "peek_back", "ball"})
-WALK_LOOK_STATES = frozenset({"walk", "chase", "goto", "peek_go", "peek_back", "ball"})
+                           "peek_go", "peek", "peek_back", "ball", "bubble", "wand"})
+WALK_LOOK_STATES = frozenset({"walk", "chase", "goto", "peek_go", "peek_back", "ball", "bubble", "wand"})
+JUMP_VY = 520.0              # 跳起來接飛盤/戳泡泡/撲逗貓棒的初速(約跳 90 px)
+JUMP_REACH = 95.0            # 頭頂上方多高以內的東西,牠會跳起來碰
 
 
 def fling_velocity(samples) -> tuple:
@@ -375,6 +378,8 @@ class PetView:
         self.pokes: list = []                    # 最近被點的時間(戳太多會鬧脾氣)
         self.grumpy_until = 0.0
         self.peek: Optional[dict] = None         # 在螢幕邊緣探頭:{"side", "x0", "out", "said"}
+        self.hide_depth = 0.0                    # 捉迷藏:陷進地面的比例(0 = 沒在躲)
+        self.jump_cd = 0.0                       # 跳完要等一下才能再跳
         self._pos: Optional[tuple] = None
         self._img_key = None
         self.win = tk.Toplevel(ctl.root)
@@ -482,7 +487,7 @@ class PetView:
         if key != self._img_key:
             self._img_key = key
             self.cv.itemconfigure(self.img_item, image=self.ctl.images.look(look, sc, mirrored=self.dir < 0))
-        sink = self.sink * sprites.BASELINE_ROW * sc
+        sink = max(self.sink, self.hide_depth) * sprites.BASELINE_ROW * sc
         self.cv.coords(self.img_item, self.w / 2 - sprites.GW * sc / 2 + wob, TOP + hop + sink)
         self.move_now()
 
@@ -529,6 +534,10 @@ class PetView:
 
     # ── 滑鼠:拖曳 / 甩出去 / 點一下 / 雙擊 ──
     def _press(self, e) -> None:
+        if self.state == "hiding":                 # 捉迷藏:點到就找到了
+            self.drag = None
+            self.ctl.found(self)
+            return
         now = time.monotonic()
         self.drag = {"x": e.x_root, "y": e.y_root, "moved": False, "ox": e.x_root - self.x,
                      "oy": e.y_root - self.y, "samples": [(now, float(e.x_root), float(e.y_root))]}
@@ -658,7 +667,7 @@ class PetView:
             return
         if self.peek is not None and self.state not in ("peek", "peek_back"):
             self.x, self.peek = self.peek["x0"], None    # 探頭被別的動作打斷(跳舞、餵食…):回到螢幕內
-        for attr in ("mood_t", "wob", "squash", "social_cd", "tease_cd"):
+        for attr in ("mood_t", "wob", "squash", "social_cd", "tease_cd", "jump_cd"):
             setattr(self, attr, getattr(self, attr) - dt)
         if self.mood_t <= 0 and self.mood != "normal":
             self.mood = "normal"
@@ -698,6 +707,14 @@ class PetView:
             else:
                 self._walk_toward(b.x, speed * 2.2, dt)
                 ctl.try_catch(self)
+        elif st in ("bubble", "wand"):
+            tx = ctl.toy_target_x(self, st)
+            if tx is None:
+                self.state, self.t = "idle", 1.0
+            else:
+                self._walk_toward(tx, speed * (2.6 if st == "wand" else 2.0), dt)
+        elif st == "hiding":
+            pass
         elif st == "flop":
             self.t -= dt
             if self.t <= 0:
@@ -1039,11 +1056,14 @@ class Ball:
     REST_LIMIT = 40.0
     HOLD_LIMIT = 30.0
 
-    def __init__(self, ctl: "DeskPetController", x: float, y: float, vx: float, vy: float) -> None:
+    def __init__(self, ctl: "DeskPetController", x: float, y: float, vx: float, vy: float,
+                 kind: str = "ball") -> None:
         import tkinter as tk
         self.ctl = ctl
+        self.kind = kind                         # ball / frisbee(飛盤:在空中滑翔,小蟎會跳起來接)
         self.r = 4 * ctl.scale
-        self.size = 2 * self.r + 6
+        self.size = int(2 * self.r * (1.8 if kind == "frisbee" else 1)) + 6
+        self.air_catch = False                   # 在空中被接住的(小蟎落地前不算掉)
         self.x, self.y, self.vx, self.vy = x, y, vx, vy
         self.held_by: Optional[PetView] = None
         self.hold_t = 0.0
@@ -1061,9 +1081,14 @@ class Ball:
                             bd=0, cursor="hand2")
         self.cv.pack()
         c, r = self.size / 2, self.r
-        self.cv.create_oval(c - r, c - r, c + r, c + r, fill="#ff7a6b", outline="#4a2f24", width=2)
-        self.cv.create_arc(c - r + 2, c - r + 2, c + r - 2, c + r - 2, start=100, extent=70,
-                           style="arc", outline="#ffffff", width=2)
+        if kind == "frisbee":
+            rx, ry = r * 1.8, r * .7
+            self.cv.create_oval(c - rx, c - ry, c + rx, c + ry, fill="#4fc3f7", outline="#4a2f24", width=2)
+            self.cv.create_oval(c - rx * .55, c - ry * .5, c + rx * .55, c + ry * .5, outline="#ffffff", width=2)
+        else:
+            self.cv.create_oval(c - r, c - r, c + r, c + r, fill="#ff7a6b", outline="#4a2f24", width=2)
+            self.cv.create_arc(c - r + 2, c - r + 2, c + r - 2, c + r - 2, start=100, extent=70,
+                               style="arc", outline="#ffffff", width=2)
         self.cv.bind("<ButtonPress-1>", self._press)
         self.cv.bind("<B1-Motion>", self._motion)
         self.cv.bind("<ButtonRelease-1>", self._release)
@@ -1077,6 +1102,10 @@ class Ball:
     def resting(self) -> bool:
         return self.held_by is None and self.drag is None and self.vx == 0 and self.vy == 0
 
+    @property
+    def airborne(self) -> bool:
+        return self.held_by is None and self.drag is None and self.y + self.r < self.ctl.floor_y() - 1
+
     def _place(self) -> None:
         x, y = int(self.x - self.size / 2), int(self.y - self.size / 2)
         if not (getattr(self, "hwnd", 0) and move_window(self.hwnd, x, y)):
@@ -1088,7 +1117,10 @@ class Ball:
             return None
         v = self.held_by
         if v is not None:
-            if v.sink > 0 or v.state in ("drag", "fall") or self.ctl.views.get(v.pet.id) is not v:
+            if v.state != "fall":
+                self.air_catch = False
+            falling = v.state == "fall" and not self.air_catch
+            if v.sink > 0 or v.state == "drag" or falling or self.ctl.views.get(v.pet.id) is not v:
                 self.held_by = None              # 被抓走/收起來:球掉下來
                 self.vx, self.vy = 0.0, -120.0
             else:
@@ -1100,7 +1132,11 @@ class Ball:
         left, top, right, _b = self.ctl._wa
         floor = self.ctl.floor_y()
         if not (self.vy == 0 and self.y + self.r >= floor - .5):   # 停在地上就不再加重力(慢節奏也不會一直微彈)
-            self.vy += GRAVITY * dt
+            self.vy += GRAVITY * dt * (.22 if self.kind == "frisbee" else 1)
+        if self.kind == "frisbee" and self.y + self.r < floor - 1:  # 飛盤:滑翔(往下掉得慢、水平慢慢減速)
+            self.vx *= max(0.0, 1 - .3 * dt)
+            if self.vy > 0:
+                self.vy *= max(0.0, 1 - 1.5 * dt)
         self.x += self.vx * dt
         self.y += self.vy * dt
         if self.x < left + self.r:
@@ -1111,7 +1147,12 @@ class Ball:
             self.y, self.vy = top + self.r, abs(self.vy) * .5
         if self.y + self.r >= floor:
             self.y = floor - self.r
-            if self.vy > 120:
+            if self.kind == "frisbee":               # 飛盤落地不彈,滑一下就停
+                self.vy = 0.0
+                self.vx *= max(0.0, 1 - 5 * dt)
+                if abs(self.vx) < 6:
+                    self.vx = 0.0
+            elif self.vy > 120:
                 self.vy = -self.vy * .55
             else:
                 self.vy = 0.0
@@ -1161,6 +1202,98 @@ class Ball:
             self.win.destroy()
         except Exception:  # noqa: BLE001
             pass
+
+
+class _ToyWindow:
+    """小玩具共用:無邊框、置頂、色鍵透明、不搶焦點、熱鍵期間一起藏。"""
+
+    def _make(self, ctl: "DeskPetController", w: int, h: int, cursor: str = "hand2"):
+        import tkinter as tk
+        self.ctl = ctl
+        self.w, self.h = w, h
+        self.win = tk.Toplevel(ctl.root)
+        self.win.overrideredirect(True)
+        try:
+            self.win.attributes("-topmost", True)
+            self.win.attributes("-transparentcolor", KEY)
+        except Exception:  # noqa: BLE001
+            pass
+        self.win.configure(bg=KEY)
+        self.cv = tk.Canvas(self.win, width=w, height=h, bg=KEY, highlightthickness=0, bd=0, cursor=cursor)
+        self.cv.pack()
+        return self.cv
+
+    def _show(self, x: float, y: float) -> None:
+        self.place(x, y)
+        self.win.update_idletasks()
+        set_no_activate(self.win)
+        self.hwnd = _hwnd_of(self.win)
+        GUARD.register(self.hwnd)
+
+    def place(self, x: float, y: float) -> None:
+        px, py = int(x - self.w / 2), int(y - self.h / 2)
+        if not (getattr(self, "hwnd", 0) and move_window(self.hwnd, px, py)):
+            self.win.geometry(f"{self.w}x{self.h}+{px}+{py}")
+
+    def destroy(self) -> None:
+        GUARD.unregister(getattr(self, "hwnd", 0))
+        try:
+            self.win.destroy()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class SoapBubble(_ToyWindow):
+    """吹泡泡(使用者 2026-12-08):慢慢往上飄、左右晃;小蟎跳起來戳破,或你點一下也會破。"""
+
+    LIFE = 14.0
+
+    def __init__(self, ctl: "DeskPetController", x: float, y: float, rng: random.Random) -> None:
+        self.r = (4 + rng.random() * 3) * ctl.scale
+        size = int(self.r * 2 + 6)
+        cv = self._make(ctl, size, size)
+        c, r = size / 2, self.r
+        cv.create_oval(c - r, c - r, c + r, c + r, outline="#7fc8f8", width=2)
+        cv.create_arc(c - r * .7, c - r * .7, c + r * .7, c + r * .7, start=100, extent=60, style="arc",
+                      outline="#ffffff", width=2)
+        cv.bind("<ButtonPress-1>", lambda _e: ctl.pop_bubble(self, None))
+        self.x, self.y = x, y
+        self.vy = -(26 + rng.random() * 22)
+        self.phase = rng.random() * 6.28
+        self.age = 0.0
+        self._show(x, y)
+
+    def step(self, dt: float) -> bool:
+        """回 False 代表飄走了(太高或太久)。"""
+        self.age += dt
+        self.x += math.sin(self.age * 1.8 + self.phase) * 22 * dt
+        self.y += self.vy * dt
+        self.place(self.x, self.y)
+        return self.age < self.LIFE and self.y > self.ctl._wa[1] + self.r
+
+
+class TeaserWand(_ToyWindow):
+    """逗貓棒(使用者 2026-12-08):跟著滑鼠走,羽毛那端在游標右上方(不擋住點擊)。"""
+
+    LIFE = 20.0
+
+    def __init__(self, ctl: "DeskPetController") -> None:
+        cv = self._make(ctl, 46, 60, cursor="arrow")
+        cv.create_line(4, 58, 30, 20, fill="#8d6e63", width=3)
+        for k, col in enumerate(("#f48fb1", "#ce93d8", "#ffcc80")):
+            cv.create_oval(22 + k * 4, 4 + k * 5, 42 + k * 2, 22 + k * 4, fill=col, outline="")
+        self.age = 0.0
+        self.x = self.y = 0.0
+        cur = cursor_pos() or (0, 0)
+        self.follow(cur)
+        self._show(self.x, self.y)
+
+    def follow(self, cur: tuple) -> None:
+        self.x, self.y = cur[0] + 30, cur[1] - 34
+
+    @property
+    def tip(self) -> tuple:
+        return self.x + 10, self.y - 14
 
 
 class FortuneCard:
@@ -1262,6 +1395,9 @@ class DeskPetController:
         self.user_away = False                       # 鍵盤滑鼠閒置 15 秒以上(見 user_away)
         self._has_rooms = True                       # 這台電腦有設定追蹤的診間
         self.ball: Optional[Ball] = None
+        self.bubbles: list = []                      # 吹出來的泡泡(SoapBubble)
+        self.wand: Optional[TeaserWand] = None
+        self.hide: Optional[dict] = None             # 捉迷藏:{"pet": id, "t": 剩幾秒}
         self.clinic_busy = False                     # 看診中待診很多(小蟎冒汗)
         self._edges = (False, False)                 # 螢幕左右邊可不可以探頭
         self._away_max = 0.0                         # 這次離開最久閒置了幾秒
@@ -1360,6 +1496,7 @@ class DeskPetController:
             self.token.destroy()
             self.token = None
         self.remove_ball()
+        self.clear_toys()
         self.close_fortune()
         for v in list(self.views.values()):
             v.destroy()
@@ -1422,6 +1559,9 @@ class DeskPetController:
             out.add(self.card.hwnd)
         if self.ball is not None:
             out.add(self.ball.hwnd)
+        out.update(getattr(b, "hwnd", 0) for b in self.bubbles)
+        if self.wand is not None:
+            out.add(getattr(self.wand, "hwnd", 0))
         return out
 
     def _view(self, pid) -> Optional[PetView]:
@@ -1482,9 +1622,11 @@ class DeskPetController:
                     self.remove_ball()
                 else:
                     self._chase_ball()
+            self._play_toys(dt)
             if self._dirty and self._due("save", mono, SAVE_SECS):
                 self.save()
             fast = (self.token is not None or (self.ball is not None and not self.ball.resting)
+                    or bool(self.bubbles) or self.wand is not None
                     or any(v.animating for v in self.views.values())
                     or self._cursor_near_pet())
             self._errors = 0
@@ -2051,17 +2193,226 @@ class DeskPetController:
         self.wake_fast()
 
     # ── 丟球 ──
-    def throw_ball(self, v: PetView) -> None:
+    def throw_ball(self, v: PetView, kind: str = "ball") -> None:
         if self.state.hidden:
             return
         self.remove_ball()
         _hw, h = v.extent()
         side = 1 if v.x < (self._wa[0] + self._wa[2]) / 2 else -1
+        if kind == "frisbee":                      # 飛盤:飛得遠、飛得平
+            vx, vy = side * (560 + self.rng.random() * 200), -300.0
+        else:
+            vx, vy = side * (420 + self.rng.random() * 180), -520.0
         with GUARD.admit() as ok:                  # 熱鍵進行中不冒出新視窗
             if not ok:
                 return
-            self.ball = Ball(self, v.x, v.y - h - 20, side * (420 + self.rng.random() * 180), -520.0)
-        v.say("去撿球囉～", 1.6)
+            self.ball = Ball(self, v.x, v.y - h - 20, vx, vy, kind=kind)
+        v.say("去接飛盤囉～" if kind == "frisbee" else "去撿球囉～", 1.6)
+        self.wake_fast()
+
+    # ── 飛盤、泡泡、逗貓棒、捉迷藏(使用者 2026-12-08) ──
+    def _players(self) -> list:
+        """可以玩玩具的:長大了、沒收回毛囊、站在地上、沒在躲。"""
+        return [v for v in self.views.values() if v.pet.stage > 0 and v.sink == 0 and v.surface is None
+                and v.state != "hiding" and v.hide_depth == 0]
+
+    def _jump(self, v: PetView) -> None:
+        v.state, v.vx, v.vy, v.cand = "fall", 0.0, -JUMP_VY, None
+        v.jump_cd = 1.1
+        v.squash = .1
+
+    def _head(self, v: PetView) -> tuple:
+        hw, h = v.extent()
+        return v.x + v.dir * hw * .3, v.y - h * .6
+
+    def _can_jump_at(self, v: PetView, x: float, y: float, reach_x: float) -> bool:
+        hw, h = v.extent()
+        return (v.jump_cd <= 0 and v.state not in ("fall", "drag", "eat", "evolve", "sleep", "hiding")
+                and abs(x - v.x) < hw + reach_x and v.y - h - JUMP_REACH < y < v.y - h + 8)
+
+    def _play_toys(self, dt: float) -> None:
+        # 飛盤:從頭上飛過就跳起來接
+        b = self.ball
+        if b is not None and b.kind == "frisbee" and b.airborne:
+            for v in self._players():
+                hx, hy = self._head(v)
+                hw, _h = v.extent()
+                if v.state == "fall" and math.hypot(b.x - hx, b.y - hy) < b.r * 1.6 + hw * .6:
+                    self._catch(v, air=True)
+                    break
+                if self._can_jump_at(v, b.x, b.y, 40):
+                    self._jump(v)
+        # 泡泡:追過去、跳起來戳破
+        alive = []
+        for bub in self.bubbles:
+            if not bub.step(dt):
+                bub.destroy()
+                continue
+            alive.append(bub)
+        self.bubbles = alive
+        for bub in list(self.bubbles):
+            for v in self._players():
+                hx, hy = self._head(v)
+                hw, _h = v.extent()
+                if math.hypot(bub.x - hx, bub.y - hy) < bub.r + hw * .5:
+                    self.pop_bubble(bub, v)
+                    break
+                if self._can_jump_at(v, bub.x, bub.y, 30):
+                    self._jump(v)
+        # 逗貓棒:跟著滑鼠,小蟎追、跳起來撲
+        w = self.wand
+        if w is not None:
+            w.age += dt
+            if w.age >= w.LIFE:
+                self.remove_wand()
+            else:
+                cur = self.cursor or cursor_pos()
+                if cur is not None:
+                    w.follow(cur)
+                    w.place(w.x, w.y)
+                tx, ty = w.tip
+                for v in self._players():
+                    hx, hy = self._head(v)
+                    if v.state == "fall" and math.hypot(tx - hx, ty - hy) < 40 and v.jump_cd > .6:
+                        if self.rng.random() < .5:
+                            v.say(self.rng.choice(("抓到了！", "喵～", "嘿！")), 1.0)
+                        v.emit("heart", 1)
+                        v.jump_cd = .5                      # 一次撲到只算一下
+                        self._show_events(model.record_play(self.state, v.pet, self.today()))
+                        self.mark()
+                    elif self._can_jump_at(v, tx, ty, 30):
+                        self._jump(v)
+        # 追的對象:泡泡/逗貓棒(站著發呆或走路的才去追)
+        for v in self._players():
+            if v.state in ("idle", "walk", "flop", "bubble", "wand"):
+                want = "wand" if self.wand is not None else ("bubble" if self.bubbles else "")
+                if want and v.state != want:
+                    v.state = want
+        # 捉迷藏計時
+        if self.hide is not None:
+            self.hide["t"] -= dt
+            if self.hide["t"] <= 0:
+                self._end_hide(found=False)
+
+    def toy_target_x(self, v: PetView, kind: str) -> Optional[float]:
+        if kind == "wand":
+            return self.wand.tip[0] if self.wand is not None else None
+        if not self.bubbles:
+            return None
+        return min(self.bubbles, key=lambda b: abs(b.x - v.x)).x
+
+    def _catch(self, v: PetView, air: bool = False) -> None:
+        b = self.ball
+        if b is None:
+            return
+        b.held_by, b.hold_t, b.vx, b.vy, b.air_catch = v, 0.0, 0.0, 0.0, air
+        v.mood, v.mood_t = "happy", 2.0
+        v.emit("heart", 2)
+        v.say(self.rng.choice(("接到了！", "好球！", "再丟一次～")), 1.8)
+        for o in self.views.values():
+            if o is not v and o.state == "ball":
+                o.state, o.t = "idle", 1.0
+        self._show_events(model.record_play(self.state, v.pet, self.today()))
+        self.mark()
+
+    def blow_bubbles(self, v: PetView) -> None:
+        if self.state.hidden:
+            return
+        _hw, h = v.extent()
+        with GUARD.admit() as ok:
+            if not ok:
+                return
+            for k in range(6):
+                if len(self.bubbles) >= 14:
+                    break
+                self.bubbles.append(SoapBubble(self, v.x + v.dir * (20 + k * 14), v.y - h - 10 - k * 8, self.rng))
+        v.say("呼～泡泡！", 1.4)
+        self.wake_fast()
+
+    def pop_bubble(self, bub: SoapBubble, v: Optional[PetView]) -> None:
+        if bub not in self.bubbles:
+            return
+        self.bubbles.remove(bub)
+        bub.destroy()
+        if v is not None:
+            v.emit("heart", 1)
+            if self.rng.random() < .35:
+                v.say(self.rng.choice(("啵！", "破了～", "嘿嘿")), 1.0)
+            self._show_events(model.record_play(self.state, v.pet, self.today()))
+            self.mark()
+
+    def toggle_wand(self) -> None:
+        if self.wand is not None:
+            self.remove_wand()
+            return
+        if self.state.hidden:
+            return
+        with GUARD.admit() as ok:
+            if not ok:
+                return
+            self.wand = TeaserWand(self)
+        self.wake_fast()
+
+    def remove_wand(self) -> None:
+        if self.wand is not None:
+            w, self.wand = self.wand, None
+            w.destroy()
+
+    def clear_toys(self) -> None:
+        for b in self.bubbles:
+            b.destroy()
+        self.bubbles = []
+        self.remove_wand()
+        if self.hide is not None:
+            self._end_hide(found=None)
+
+    HIDE_SECS = 30.0
+
+    def start_hide(self, v: PetView) -> None:
+        """捉迷藏:這隻躲到地面下只露出頭頂,30 秒內點到牠就贏。"""
+        if self.state.hidden or v.pet.stage == 0 or self.hide is not None:
+            return
+        lo, hi = self.bounds(v)
+        v.goal, v.peek, v.surface, v.surface_rect, v.cand = None, None, None, None, None
+        v.x = lo + self.rng.random() * max(1.0, hi - lo)
+        v.y = self.floor_y()
+        v.vx = v.vy = 0.0
+        v.state, v.hide_depth = "hiding", .78
+        v._draw_bubble(None)
+        v.bubbles.clear()
+        v.move_now(force=True)
+        self.hide = {"pet": v.pet.id, "t": self.HIDE_SECS}
+        for o in self.views.values():
+            if o is not v and o.pet.stage > 0:
+                o.say("1、2、3…（偷看）", 2.0)
+        self.wake_fast()
+
+    def found(self, v: PetView) -> None:
+        if self.hide is None or self.hide.get("pet") != v.pet.id:
+            v.state, v.hide_depth = "idle", 0.0
+            return
+        self._end_hide(found=True)
+
+    def _end_hide(self, found: Optional[bool]) -> None:
+        """found:True 找到了、False 時間到、None 中途收掉(不記戰績)。"""
+        h, self.hide = self.hide, None
+        if h is None:
+            return
+        v = self.views.get(h["pet"])
+        if v is not None:
+            v.hide_depth = 0.0
+            v.state, v.t = "idle", 1.0
+            if found is not None:
+                self._jump(v)
+                v.say("被你找到了！" if found else "找不到我吧～嘿嘿", 2.0)
+                v.emit("heart" if found else "spark", 3)
+        if found is not None:
+            try:
+                from .. import game_records
+                path = os.path.join(os.path.dirname(os.path.abspath(self.state_path)), game_records.GENERIC_FILE)
+                game_records.record(path, "hideseek", "win" if found else "loss")
+            except Exception:  # noqa: BLE001
+                logging.debug("[桌面寵物] 捉迷藏記戰績失敗", exc_info=True)
         self.wake_fast()
 
     def remove_ball(self) -> None:
@@ -2194,6 +2545,7 @@ class DeskPetController:
             self.token = None
         if hidden:
             self.remove_ball()
+            self.clear_toys()
         if hidden:
             self.close_fortune()
         self.mark()
@@ -2271,11 +2623,19 @@ class DeskPetController:
         if s_label and self.token is None:
             m.add_command(label=s_label, command=lambda: self.offer_snack(v),
                           state="normal" if s_ok else "disabled")
+        play = tk.Menu(m, tearoff=0, font=(FONT, 10))
+        grown = "normal" if p.stage else "disabled"
         if self.ball is None:
-            m.add_command(label="丟球給牠玩", command=lambda: self.throw_ball(v),
-                          state="normal" if p.stage else "disabled")
+            play.add_command(label="丟球", command=lambda: self.throw_ball(v), state=grown)
+            play.add_command(label="丟飛盤", command=lambda: self.throw_ball(v, "frisbee"), state=grown)
         else:
-            m.add_command(label="把球收起來", command=self.remove_ball)
+            play.add_command(label="把球／飛盤收起來", command=self.remove_ball)
+        play.add_command(label="吹泡泡", command=lambda: self.blow_bubbles(v), state=grown)
+        play.add_command(label="收起逗貓棒" if self.wand is not None else "逗貓棒（跟著滑鼠 20 秒）",
+                         command=self.toggle_wand)
+        play.add_command(label="捉迷藏（30 秒內找到牠）", command=lambda: self.start_hide(v),
+                         state="normal" if p.stage and self.hide is None else "disabled")
+        m.add_cascade(label="陪牠玩", menu=play)
         m.add_command(label="跳舞", command=lambda: self.dance(v), state="normal" if p.stage else "disabled")
         m.add_command(label="摸摸", command=lambda: self.pat(v))
         m.add_command(label="叫醒" if v.state == "sleep" else "睡覺", command=lambda: self.toggle_sleep(v))

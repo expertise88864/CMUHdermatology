@@ -46,7 +46,8 @@ class CardTableWindow:
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
         foot_box = ttk.Frame(self.win, padding=(8, 2))
         foot_box.pack(side="bottom", fill="x")
-        self.msg = ttk.Label(foot_box, text="", foreground="#2c7c76", font=(FONT, 10, "bold"))
+        self.msg = ttk.Label(foot_box, text="", foreground="#2c7c76", font=(FONT, 10, "bold"),
+                             wraplength=int(520 * self.kd))     # 很長也只換行,不把視窗撐寬
         self.msg.pack(side="top", anchor="w")
         foot = ttk.Frame(foot_box)
         foot.pack(side="top", fill="x", pady=(2, 2))

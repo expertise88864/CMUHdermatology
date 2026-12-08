@@ -1,0 +1,150 @@
+# -*- coding: utf-8 -*-
+"""數織(使用者 2026-12-08)。照每一列、每一行旁邊的數字,把格子塗黑。
+
+題目用「一行一行推理就能解完」的線推理器驗證過:保證只有一個解,而且不用猜。
+大小 10×10、15×15;每日一題用日期當種子,每台電腦同一天是同一題。
+"""
+from __future__ import annotations
+
+import random
+from functools import lru_cache
+from typing import Optional
+
+SIZES = {"10": 10, "15": 15}
+RULES = ("每一列左邊、每一行上面的數字,是那一排連續塗黑格子的長度(照順序,中間至少隔一格空白)。"
+         "左鍵塗黑、右鍵打叉(標示一定是空白);全部塗對就完成。題目保證一行一行推理就解得完,不用猜。")
+
+
+def clues(line) -> tuple:
+    out, run = [], 0
+    for v in line:
+        if v:
+            run += 1
+        elif run:
+            out.append(run)
+            run = 0
+    if run:
+        out.append(run)
+    return tuple(out) or (0,)
+
+
+@lru_cache(maxsize=200_000)
+def _placements(n: int, clue: tuple) -> tuple:
+    """長度 n、提示 clue 的所有排法(每種是 0/1 的 tuple)。"""
+    if clue == (0,):
+        return ((0,) * n,)
+    out = []
+
+    def rec(pos: int, k: int, acc: list) -> None:
+        if k == len(clue):
+            out.append(tuple(acc + [0] * (n - len(acc))))
+            return
+        rest = sum(clue[k + 1:]) + len(clue) - k - 1
+        for start in range(pos, n - rest - clue[k] + 1):
+            line = acc + [0] * (start - len(acc)) + [1] * clue[k]
+            if k + 1 < len(clue):
+                line.append(0)
+            rec(len(line), k + 1, line)
+
+    rec(0, 0, [])
+    return tuple(out)
+
+
+def _solve_line(cells: list, clue: tuple) -> Optional[list]:
+    """一行的推理:cells 是 -1(未知)/0/1;回推得更多的那一行,矛盾回 None。"""
+    n = len(cells)
+    ok = [p for p in _placements(n, clue) if all(c < 0 or c == v for c, v in zip(cells, p, strict=True))]
+    if not ok:
+        return None
+    out = list(cells)
+    for i in range(n):
+        if out[i] < 0:
+            vals = {p[i] for p in ok}
+            if len(vals) == 1:
+                out[i] = vals.pop()
+    return out
+
+
+def line_solve(rows: list, cols: list) -> Optional[list]:
+    """只用線推理解整盤;解得完回答案(0/1 的 list),解不完或矛盾回 None。"""
+    h, w = len(rows), len(cols)
+    g = [-1] * (h * w)
+    changed = True
+    while changed:
+        changed = False
+        for r in range(h):
+            line = g[r * w:(r + 1) * w]
+            new = _solve_line(line, rows[r])
+            if new is None:
+                return None
+            if new != line:
+                g[r * w:(r + 1) * w] = new
+                changed = True
+        for c in range(w):
+            line = g[c::w]
+            new = _solve_line(line, cols[c])
+            if new is None:
+                return None
+            if new != line:
+                for r in range(h):
+                    g[r * w + c] = new[r]
+                changed = True
+    return g if -1 not in g else None
+
+
+def generate(size: int, rng: random.Random) -> tuple:
+    """(列提示, 行提示, 答案)。隨機塗、直到線推理解得完(保證唯一解、不用猜)。"""
+    for _ in range(500):
+        density = .5 + rng.random() * .15
+        sol = [1 if rng.random() < density else 0 for _ in range(size * size)]
+        rows = [clues(sol[r * size:(r + 1) * size]) for r in range(size)]
+        cols = [clues(sol[c::size]) for c in range(size)]
+        got = line_solve(rows, cols)
+        if got is not None and got == sol:
+            return rows, cols, sol
+    raise RuntimeError("數織產生失敗")
+
+
+def daily(day: str, size: int = 10) -> tuple:
+    return generate(size, random.Random(f"nonogram|{day}|{size}"))
+
+
+class Game:
+    def __init__(self, rows: list, cols: list, solution: list) -> None:
+        self.rows, self.cols, self.solution = rows, cols, solution
+        self.h, self.w = len(rows), len(cols)
+        self.marks = [0] * (self.h * self.w)       # 0 空白、1 塗黑、2 打叉
+        self.mistakes = 0
+        self.hinted = False
+
+    def set(self, i: int, mark: int) -> bool:
+        if not 0 <= i < len(self.marks) or mark not in (0, 1, 2):
+            return False
+        self.marks[i] = mark
+        if mark == 1 and not self.solution[i]:
+            self.mistakes += 1
+        return True
+
+    @property
+    def solved(self) -> bool:
+        return all((m == 1) == bool(s) for m, s in zip(self.marks, self.solution, strict=True))
+
+    def line_done(self, row: Optional[int] = None, col: Optional[int] = None) -> bool:
+        if row is not None:
+            return clues([1 if m == 1 else 0 for m in self.marks[row * self.w:(row + 1) * self.w]]) == self.rows[row]
+        c = col or 0
+        return clues([1 if m == 1 else 0 for m in self.marks[c::self.w]]) == self.cols[c]
+
+    def hint(self) -> Optional[int]:
+        """改正一格(先改錯的,再塗一格該塗的)。用了提示這局不列入最佳時間。"""
+        for i, (m, s) in enumerate(zip(self.marks, self.solution, strict=True)):
+            if m == 1 and not s:
+                self.marks[i] = 2
+                self.hinted = True
+                return i
+        for i, (m, s) in enumerate(zip(self.marks, self.solution, strict=True)):
+            if s and m != 1:
+                self.marks[i] = 1
+                self.hinted = True
+                return i
+        return None

@@ -1,0 +1,160 @@
+# -*- coding: utf-8 -*-
+"""休閒小遊戲共用的視窗底座(使用者 2026-12-08:要夠大、能全螢幕、記戰績)。
+
+子類別用 W×H 的基準座標在 self.cv 上畫(render_scene),底座負責:
+  - 依畫布實際大小等比例放大並置中(主程式是 DPI 感知,字級用 self.fs(點數) 跟著縮放);
+  - 點擊換回基準座標,交給 self.hits 裡的區塊(hit(x1, y1, x2, y2, 回呼));
+  - 全螢幕按鈕、F11、Esc;一局結束用 record(結果) 記進「我的戰績」(每局只記一次)。
+"""
+from __future__ import annotations
+
+import logging
+from typing import Callable, Optional
+
+FONT = "Microsoft JhengHei UI"
+
+
+class ScaledGameWindow:
+    W, H = 960, 640
+    BG = "#1f5f3f"
+
+    def __init__(self, root, *, title: str, game_id: str, records_path: str) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+        self.root = root
+        self.game_id = game_id
+        self.records_path = records_path
+        self.win = tk.Toplevel(root)
+        self.win.title(title)
+        self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.minsize(1, 1)                   # 下面依螢幕縮放再設一次
+        try:
+            self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
+        except Exception:  # noqa: BLE001
+            self.kd = 1.0
+        self.s, self.ox, self.oy = self.kd, 0.0, 0.0
+        # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉。
+        # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把按鈕擠出視窗
+        self.win.minsize(int(560 * self.kd), int(420 * self.kd))
+        foot_box = ttk.Frame(self.win, padding=(8, 2))
+        foot_box.pack(side="bottom", fill="x")
+        self.msg = ttk.Label(foot_box, text="", foreground="#2c7c76", font=(FONT, 10, "bold"),
+                             wraplength=int(520 * self.kd))     # 很長也只換行,不把視窗撐寬
+        self.msg.pack(side="top", anchor="w")
+        self.foot = ttk.Frame(foot_box)
+        self.foot.pack(side="top", fill="x", pady=(2, 2))
+        self.cv = tk.Canvas(self.win, width=int(self.W * self.kd), height=int(self.H * self.kd),
+                            highlightthickness=0, bd=0, bg=self.BG)
+        self.cv.pack(fill="both", expand=True)
+        self.cv.bind("<Configure>", lambda _e: self.render())
+        self.cv.bind("<Button-1>", self._click)
+        ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7).pack(side="right")
+        self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
+        self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
+        self.hits: list = []
+        self.recorded = False
+        self._after = None
+
+    def button(self, text: str, cmd: Callable[[], None]) -> None:
+        from tkinter import ttk
+        ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text) + 1)).pack(side="right",
+                                                                                      padx=(0, 4))
+
+    # ── 視窗 ──
+    def exists(self) -> bool:
+        try:
+            return bool(self.win.winfo_exists())
+        except Exception:  # noqa: BLE001
+            return False
+
+    def present(self) -> None:
+        self.win.deiconify()
+        self.win.lift()
+
+    def close(self) -> None:
+        self.cancel()
+        self.win.destroy()
+
+    @property
+    def fullscreen(self) -> bool:
+        try:
+            return bool(self.win.attributes("-fullscreen"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def toggle_fullscreen(self, on: Optional[bool] = None) -> None:
+        on = (not self.fullscreen) if on is None else on
+        try:
+            self.win.attributes("-fullscreen", on)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def later(self, ms: int, fn: Callable[[], None]) -> None:
+        self.cancel()
+
+        def run() -> None:
+            self._after = None
+            fn()
+        self._after = self.win.after(ms, run)
+
+    def cancel(self) -> None:
+        if self._after is not None:
+            try:
+                self.win.after_cancel(self._after)
+            except Exception:  # noqa: BLE001
+                pass
+            self._after = None
+
+    def say(self, text: str) -> None:
+        self.msg.configure(text=text)
+
+    def show_text(self, title: str, text: str) -> None:
+        from tkinter import messagebox
+        messagebox.showinfo(title, text, parent=self.win)
+
+    def record(self, result: str) -> None:
+        """一局結束記一次戰績(win / loss / draw)。"""
+        if self.recorded:
+            return
+        self.recorded = True
+        try:
+            from . import game_records
+            game_records.record(self.records_path, self.game_id, result)
+        except Exception:  # noqa: BLE001
+            logging.warning("[%s] 記戰績失敗", self.game_id, exc_info=True)
+
+    # ── 畫面 ──
+    def fs(self, pt: float) -> int:
+        return max(6, round(pt * self.s / self.kd))
+
+    def hit(self, x1: float, y1: float, x2: float, y2: float, cb: Callable[[], None]) -> None:
+        self.hits.append((x1, y1, x2, y2, cb))
+
+    def _click(self, e) -> None:
+        x, y = (e.x - self.ox) / self.s, (e.y - self.oy) / self.s
+        for x1, y1, x2, y2, cb in reversed(self.hits):
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                cb()
+                return
+
+    def click_at(self, x: float, y: float) -> None:
+        """測試用:用基準座標點一下。"""
+        from types import SimpleNamespace
+        self._click(SimpleNamespace(x=self.ox + x * self.s, y=self.oy + y * self.s))
+
+    def render(self) -> None:
+        cv = self.cv
+        cv.delete("all")
+        self.hits = []
+        cw, ch = cv.winfo_width(), cv.winfo_height()
+        if not cv.winfo_ismapped() or cw < 2 or ch < 2:
+            cw, ch = int(self.W * self.kd), int(self.H * self.kd)
+        self.s = min(cw / self.W, ch / self.H)
+        self.ox, self.oy = (cw - self.W * self.s) / 2, (ch - self.H * self.s) / 2
+        cv.create_rectangle(0, 0, self.W, self.H, fill=self.BG, outline="")
+        self.render_scene()
+        cv.scale("all", 0, 0, self.s, self.s)
+        cv.move("all", self.ox, self.oy)
+
+    def render_scene(self) -> None:          # 子類別畫
+        raise NotImplementedError
