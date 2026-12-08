@@ -218,12 +218,19 @@ def test_footer_stays_visible_at_minimum_size(tk_root, tmp_path):
     w = ui.CardTableWindow(tk_root, game_id="bigtwo", records_path=str(tmp_path / "r.json"), rng=random.Random(1))
     try:
         w._cancel()
-        w.win.geometry("480x360")
+        w.win.geometry("1x1")                                   # 縮到最小(由 minsize 擋住)
         tk_root.update()
-        btn = next(c for c in w.win.winfo_children()[0].winfo_children() if getattr(c, "cget", None)
-                   and str(c.cget("text")) == "過")
-        assert btn.winfo_ismapped() and btn.winfo_height() > 5
-        assert btn.winfo_rooty() + btn.winfo_height() <= w.win.winfo_rooty() + w.win.winfo_height() + 1
+        w.game.turn = 0
+        w.game.first = False
+        w.game.last = ([bigtwo.START], 3, bigtwo.classify([bigtwo.START]))
+        w.selected = set()
+        w.play_selected()                                       # 外審第 2 輪:長錯誤訊息
+        tk_root.update()
+        btn = next(c for c in w.foot.winfo_children() if str(c.cget("text")) == "過")
+        assert btn.winfo_ismapped() and btn.winfo_height() > 5 and btn.winfo_width() > 5
+        wx, wy = w.win.winfo_rootx(), w.win.winfo_rooty()
+        assert btn.winfo_rootx() >= wx and btn.winfo_rootx() + btn.winfo_width() <= wx + w.win.winfo_width() + 1
+        assert btn.winfo_rooty() + btn.winfo_height() <= wy + w.win.winfo_height() + 1
     finally:
         w.close()
 

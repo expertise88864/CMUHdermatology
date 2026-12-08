@@ -35,29 +35,31 @@ class CardTableWindow:
         self.win = tk.Toplevel(root)
         self.win.title(self.title)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
-        self.win.minsize(480, 360)
+        self.win.minsize(1, 1)                   # 下面依螢幕縮放再設一次
         try:
             self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
         except Exception:  # noqa: BLE001
             self.kd = 1.0
         self.s, self.ox, self.oy = self.kd, 0.0, 0.0
-        # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉(外審第 1 輪)
-        foot = ttk.Frame(self.win, padding=(8, 4))
-        foot.pack(side="bottom", fill="x")
+        # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉(外審第 1 輪)。
+        # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把「過」擠出視窗(外審第 2 輪)
+        self.win.minsize(int(560 * self.kd), int(420 * self.kd))
+        foot_box = ttk.Frame(self.win, padding=(8, 2))
+        foot_box.pack(side="bottom", fill="x")
+        self.msg = ttk.Label(foot_box, text="", foreground="#2c7c76", font=(FONT, 10, "bold"))
+        self.msg.pack(side="top", anchor="w")
+        foot = ttk.Frame(foot_box)
+        foot.pack(side="top", fill="x", pady=(2, 2))
+        self.foot = foot
         self.cv = tk.Canvas(self.win, width=int(W * self.kd), height=int(H * self.kd), highlightthickness=0,
                             bd=0, bg=FELT[0])
         self.cv.pack(fill="both", expand=True)
         self.cv.bind("<Configure>", lambda _e: self.render())
         self.cv.bind("<Button-1>", self._click)
-        self.msg = ttk.Label(foot, text="", foreground="#2c7c76", font=(FONT, 10, "bold"))
-        self.msg.pack(side="left")
-        ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right")
-        ttk.Button(foot, text="規則", command=self.show_rules).pack(side="right", padx=4)
-        ttk.Button(foot, text="新局", command=self.new_game).pack(side="right")
-        ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
-        if game_id == "bigtwo":
-            ttk.Button(foot, text="過", command=self.pass_turn).pack(side="right")
-            ttk.Button(foot, text="出牌", command=self.play_selected).pack(side="right", padx=4)
+        for text, cmd in (("全螢幕", self.toggle_fullscreen), ("規則", self.show_rules), ("新局", self.new_game),
+                          ("提示", self.hint)) + ((("過", self.pass_turn), ("出牌", self.play_selected))
+                                                if game_id == "bigtwo" else ()):
+            ttk.Button(foot, text=text, command=cmd, width=7).pack(side="right", padx=(0, 4))
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
