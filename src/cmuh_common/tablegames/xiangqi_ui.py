@@ -1,0 +1,199 @@
+# -*- coding: utf-8 -*-
+"""象棋視窗(使用者 2026-12-08)。點自己的棋子會標出能走的位置,再點目的地。
+
+你執紅先下或執黑(棋盤會轉成你在下方);電腦在背景執行緒想棋,不卡主程式。
+每一次想棋有編號,悔棋或開新局會讓還在想的結果作廢。超過 300 手算和棋。
+"""
+from __future__ import annotations
+
+import random
+import threading
+from typing import Optional
+
+from ..game_window import FONT, ScaledGameWindow
+from . import xiangqi as xq
+
+GAP = 58
+X0, Y0 = 60, 40
+MAX_PLIES = 300
+
+
+class XiangqiWindow(ScaledGameWindow):
+    BG = "#e9d3a6"
+
+    def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
+        super().__init__(root, title="象棋", game_id="xiangqi", records_path=records_path)
+        self.rng = rng or random.Random()
+        self.button("規則", lambda: self.show_text("象棋規則", xq.RULES))
+        self.button("提示", self.hint)
+        self.button("悔棋", self.undo)
+        self.button("新局", self.new_game)
+        self.win.bind("<F2>", lambda _e: self.new_game())
+        self.win.bind("<Control-z>", lambda _e: self.undo())
+        self.level, self.human = "normal", xq.RED
+        self.think_id = 0
+        self.thinking = False
+        self.new_game()
+
+    def new_game(self) -> None:
+        self.cancel()
+        self.think_id += 1
+        self.thinking = False
+        self.game = xq.Game(self.human, self.level, random.Random(self.rng.randrange(1 << 30)))
+        self.sel: Optional[int] = None
+        self.hint_mv: Optional[tuple] = None
+        self.hinted = False
+        self.recorded = False
+        self.render()
+        self._next()
+
+    def set_option(self, level: Optional[str] = None, human: Optional[int] = None) -> None:
+        if level:
+            self.level = level
+        if human:
+            self.human = human
+        self.new_game()
+
+    # ── 流程 ──
+    def _next(self) -> None:
+        g = self.game
+        if g.over or len(g.history) >= MAX_PLIES:
+            res = "draw" if not g.over else ("win" if g.winner == self.human else "loss")
+            if not self.hinted:
+                self.record(res)
+            self.say({"win": "你贏了！", "loss": "電腦贏了，再來一局？", "draw": "超過 300 手，和棋。"}[res]
+                     + ("（用了提示，不列入戰績）" if self.hinted else "") + "（F2 新局）")
+            return
+        check = "　將軍！" if xq.in_check(g.board, g.turn) else ""
+        if g.turn == self.human:
+            self.say("輪到你：點自己的棋子，再點要去的位置。" + check)
+            return
+        self.say("電腦思考中…" + check)
+        self.thinking = True
+        tid = self.think_id
+        holder: dict = {}
+        snap = xq.Game(self.human, self.level, random.Random(self.rng.randrange(1 << 30)))
+        snap.board, snap.turn = list(g.board), g.turn
+
+        def work() -> None:
+            holder["mv"] = snap.suggest()
+        threading.Thread(target=work, name="xiangqi-ai", daemon=True).start()
+
+        def poll() -> None:
+            if tid != self.think_id:
+                return
+            if "mv" not in holder:
+                self.later(60, poll)
+                return
+            self.thinking = False
+            if holder["mv"] is not None:
+                g.play(holder["mv"])
+            self.render()
+            self._next()
+        self.later(60, poll)
+
+    def click_point(self, i: int) -> None:
+        g = self.game
+        if g.over or self.thinking or g.turn != self.human:
+            return
+        if self.sel is not None and (self.sel, i) in g.moves():
+            g.play((self.sel, i))
+            self.sel, self.hint_mv = None, None
+            self.render()
+            self._next()
+            return
+        self.sel = i if xq.side(g.board[i]) == self.human else None
+        self.render()
+
+    def undo(self) -> None:
+        g = self.game
+        if not g.history or self.recorded:
+            return
+        self.think_id += 1
+        self.thinking = False
+        g.undo()
+        while g.history and g.turn != self.human:
+            g.undo()
+        self.sel = self.hint_mv = None
+        self.render()
+        self._next()
+
+    def hint(self) -> None:
+        g = self.game
+        if g.over or self.thinking or g.turn != self.human:
+            return
+        self.hint_mv = g.suggest("normal")
+        self.hinted = True
+        self.render()
+        self.say("建議走綠色框的那一步（這局不列入戰績）。")
+
+    # ── 畫面 ──
+    def _xy(self, i: int) -> tuple:
+        x, y = i % xq.W, i // xq.W
+        if self.human == xq.BLACK:                 # 執黑:轉 180 度,你在下方
+            x, y = xq.W - 1 - x, xq.H - 1 - y
+        return X0 + x * GAP, Y0 + y * GAP
+
+    def render_scene(self) -> None:
+        cv, g = self.cv, self.game
+        x1, y1 = X0 + 8 * GAP, Y0 + 9 * GAP
+        cv.create_rectangle(X0 - 24, Y0 - 24, x1 + 24, y1 + 24, fill="#f3dfb5", outline="#7a5a2e", width=3)
+        for r in range(10):
+            cv.create_line(X0, Y0 + r * GAP, x1, Y0 + r * GAP, fill="#7a5a2e", width=2)
+        for c in range(9):
+            if c in (0, 8):
+                cv.create_line(X0 + c * GAP, Y0, X0 + c * GAP, y1, fill="#7a5a2e", width=2)
+            else:
+                cv.create_line(X0 + c * GAP, Y0, X0 + c * GAP, Y0 + 4 * GAP, fill="#7a5a2e", width=2)
+                cv.create_line(X0 + c * GAP, Y0 + 5 * GAP, X0 + c * GAP, y1, fill="#7a5a2e", width=2)
+        for top in (Y0, Y0 + 7 * GAP):           # 九宮斜線
+            cv.create_line(X0 + 3 * GAP, top, X0 + 5 * GAP, top + 2 * GAP, fill="#7a5a2e", width=2)
+            cv.create_line(X0 + 5 * GAP, top, X0 + 3 * GAP, top + 2 * GAP, fill="#7a5a2e", width=2)
+        cv.create_text(X0 + 2 * GAP, Y0 + 4.5 * GAP, text="楚　河", fill="#7a5a2e", font=(FONT, self.fs(18), "bold"))
+        cv.create_text(X0 + 6 * GAP, Y0 + 4.5 * GAP, text="漢　界", fill="#7a5a2e", font=(FONT, self.fs(18), "bold"))
+        targets = {t for f, t in g.moves() if f == self.sel} if self.sel is not None else set()
+        last = g.history[-1][0] if g.history else None
+        r = GAP * .43
+        for i, p in enumerate(g.board):
+            x, y = self._xy(i)
+            if p:
+                s = xq.side(p)
+                ring = "#2e7d32" if self.hint_mv and i == self.hint_mv[0] else \
+                    ("#1565c0" if i == self.sel else ("#ff8f00" if last and i == last[1] else "#5d4037"))
+                cv.create_oval(x - r, y - r, x + r, y + r, fill="#fff6e0", outline=ring, width=4)
+                cv.create_oval(x - r * .82, y - r * .82, x + r * .82, y + r * .82, outline="#c9a46a", width=1)
+                cv.create_text(x, y, text=xq.NAMES[s][abs(p)], fill="#c62828" if s == xq.RED else "#1d1d1d",
+                               font=(FONT, self.fs(17), "bold"))
+            if i in targets:
+                cv.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#43a047", outline="")
+            if self.hint_mv and i == self.hint_mv[1]:
+                cv.create_rectangle(x - r, y - r, x + r, y + r, outline="#2e7d32", width=3, dash=(4, 2))
+            if last and i == last[0]:
+                cv.create_rectangle(x - 8, y - 8, x + 8, y + 8, outline="#ff8f00", width=2)
+            self.hit(x - GAP / 2, y - GAP / 2, x + GAP / 2, y + GAP / 2, lambda i=i: self.click_point(i))
+        # 右邊:難度、執紅執黑
+        px = 640
+        cv.create_text(px + 130, 40, text="對手", fill="#5d4037", font=(FONT, self.fs(11), "bold"))
+        for k, (lv, name) in enumerate(xq.LEVELS.items()):
+            x = px + k * 90
+            on = lv == self.level
+            cv.create_rectangle(x, 60, x + 80, 100, fill="#8d6e63" if on else "#fff6e0", outline="#8d6e63")
+            cv.create_text(x + 40, 80, text=f"電腦{name}", fill="#ffffff" if on else "#5d4037", font=(FONT, self.fs(10)))
+            self.hit(x, 60, x + 80, 100, lambda lv=lv: self.set_option(level=lv))
+        for k, (sd, name) in enumerate(((xq.RED, "我執紅（先下）"), (xq.BLACK, "我執黑"))):
+            x = px + k * 135
+            on = sd == self.human
+            cv.create_rectangle(x, 120, x + 125, 160, fill="#8d6e63" if on else "#fff6e0", outline="#8d6e63")
+            cv.create_text(x + 62, 140, text=name, fill="#ffffff" if on else "#5d4037", font=(FONT, self.fs(10)))
+            self.hit(x, 120, x + 125, 160, lambda sd=sd: self.set_option(human=sd))
+        caps = {xq.RED: [], xq.BLACK: []}
+        for _mv, cap in g.history:
+            if cap:
+                caps[xq.side(cap)].append(xq.NAMES[xq.side(cap)][abs(cap)])
+        cv.create_text(px, 200, text="被吃掉的子", anchor="w", fill="#5d4037", font=(FONT, self.fs(10), "bold"))
+        cv.create_text(px, 228, text="紅：" + " ".join(caps[xq.RED]), anchor="nw", fill="#c62828",
+                       font=(FONT, self.fs(11)), width=270 * self.s)
+        cv.create_text(px, 300, text="黑：" + " ".join(caps[xq.BLACK]), anchor="nw", fill="#1d1d1d",
+                       font=(FONT, self.fs(11)), width=270 * self.s)
+        cv.create_text(px, 380, text=f"第 {len(g.history) // 2 + 1} 回合", anchor="w", fill="#5d4037",
+                       font=(FONT, self.fs(11)))

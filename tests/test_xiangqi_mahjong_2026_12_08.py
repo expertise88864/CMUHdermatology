@@ -1,0 +1,277 @@
+# -*- coding: utf-8 -*-
+"""象棋、麻將(使用者 2026-12-08)回歸測試。"""
+import json
+import os
+import random
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from cmuh_common.tablegames import mahjong as mj  # noqa: E402
+from cmuh_common.tablegames import xiangqi as xq  # noqa: E402
+
+
+# ── 象棋 ──────────────────────────────────────────────────────────────
+
+def _empty():
+    return [0] * (xq.W * xq.H)
+
+
+def test_xiangqi_opening_and_piece_rules():
+    b = xq.initial()
+    assert len(xq.legal_moves(b, xq.RED)) == 44 and len(xq.legal_moves(b, xq.BLACK)) == 44
+    b = _empty()
+    b[xq.idx(4, 9)], b[xq.idx(3, 0)] = xq.KING, -xq.KING
+    b[xq.idx(4, 5)] = xq.HORSE
+    b[xq.idx(4, 4)] = -xq.PAWN                                   # 蹩馬腿:往上那兩步不能走
+    tos = {t for f, t in xq.legal_moves(b, xq.RED) if f == xq.idx(4, 5)}
+    assert xq.idx(3, 3) not in tos and xq.idx(5, 3) not in tos and xq.idx(2, 4) in tos
+    b = _empty()
+    b[xq.idx(4, 9)], b[xq.idx(3, 0)] = xq.KING, -xq.KING
+    b[xq.idx(0, 9)] = xq.CANNON
+    b[xq.idx(0, 5)] = -xq.PAWN
+    b[xq.idx(0, 2)] = -xq.ROOK
+    tos = {t for f, t in xq.legal_moves(b, xq.RED) if f == xq.idx(0, 9)}
+    assert xq.idx(0, 2) in tos and xq.idx(0, 5) not in tos       # 炮要隔一子吃
+    b = _empty()
+    b[xq.idx(4, 9)], b[xq.idx(4, 0)] = xq.KING, -xq.KING
+    b[xq.idx(4, 5)] = xq.ROOK                                    # 擋在兩王之間的車不能離開那條線
+    tos = {t for f, t in xq.legal_moves(b, xq.RED) if f == xq.idx(4, 5)}
+    assert tos and all(t % xq.W == 4 for t in tos)
+    b = _empty()
+    b[xq.idx(4, 9)], b[xq.idx(3, 0)] = xq.KING, -xq.KING
+    b[xq.idx(2, 6)] = xq.PAWN                                    # 沒過河:只能往前
+    b[xq.idx(6, 3)] = xq.PAWN                                    # 過河:可以左右
+    assert {t for f, t in xq.legal_moves(b, xq.RED) if f == xq.idx(2, 6)} == {xq.idx(2, 5)}
+    assert {t for f, t in xq.legal_moves(b, xq.RED) if f == xq.idx(6, 3)} == {xq.idx(6, 2), xq.idx(5, 3),
+                                                                               xq.idx(7, 3)}
+
+
+def test_xiangqi_checkmate_and_undo():
+    g = xq.Game(rng=random.Random(1))
+    b = _empty()
+    b[xq.idx(4, 9)], b[xq.idx(3, 0)] = xq.KING, -xq.KING        # 黑將不能往 (4,0):會跟帥照面
+    b[xq.idx(0, 1)] = xq.ROOK
+    b[xq.idx(8, 2)] = xq.ROOK
+    g.board, g.turn = b, xq.RED
+    assert g.play((xq.idx(8, 2), xq.idx(8, 0)))                  # 雙車:將死
+    assert g.over and g.winner == xq.RED
+    assert g.undo() and not g.over and g.turn == xq.RED
+
+
+def test_xiangqi_ai_levels():
+    def match(red, black, seed):
+        g = xq.Game(rng=random.Random(seed))
+        lv = {xq.RED: red, xq.BLACK: black}
+        for _ in range(160):
+            if g.over:
+                break
+            g.play(g.suggest(lv[g.turn]))
+        return g.winner
+    assert match("normal", "easy", 1) == xq.RED and match("easy", "normal", 2) == xq.BLACK
+
+
+# ── 麻將 ──────────────────────────────────────────────────────────────
+
+def test_mahjong_win_and_shanten():
+    win = [0, 1, 2, 9, 10, 11, 18, 19, 20, 27, 27, 27, 31, 31, 31, 33, 33]
+    assert mj.is_win(win) and mj.shanten(win, 0) == -1
+    assert mj.shanten(win[:-1], 0) == 0 and mj.waits(win[:-1], 0) == [33]
+    assert not mj.is_win([0, 1, 3] + win[3:])
+    assert mj.tile_name(0) == "一萬" and mj.tile_name(31) == "中" and mj.tile_name(34) == "春"
+
+
+def _rig(hands, wall_tail=None):
+    g = mj.Game(random.Random(1), dealer=0)
+    g.hands = [sorted(h) for h in hands]
+    g.melds = [[] for _ in range(4)]
+    g.flowers = [[] for _ in range(4)]
+    g.discards = [[] for _ in range(4)]
+    g.wall = [5] * 40 + (wall_tail or [])
+    g.turn, g.phase = 0, "discard"
+    return g
+
+
+def test_mahjong_claim_priority_and_chow_only_from_left():
+    filler = [26] * 2 + [25] * 2
+    hands = [[3, 3, 7, 8, 9] + list(range(18, 27)) + [33, 33, 33],      # 你:打 9 萬
+             [2, 2, 12, 13, 14] + filler + [27, 27, 28, 28, 29, 29, 30],  # 右家:碰 2? 不,碰要有兩張同樣的
+             [8, 8, 10, 11, 12] + filler + [28, 29, 30, 30, 31, 31, 32],
+             [7, 9, 10, 11, 13] + filler + [27, 28, 29, 30, 31, 32, 33]]
+    g = _rig(hands)
+    assert g.discard(0, 9 - 1)                                  # 打「九萬」(編號 8)
+    assert "pung" in g.claim_options(2)
+    assert not any(isinstance(o, tuple) for o in g.claim_options(3))   # 左家不是下家,不能吃
+    got = g.resolve_claims({1: None, 2: "pung", 3: None})
+    assert got == 2 and g.turn == 2 and g.phase == "discard" and g.melds[2][0].kind == "pung"
+
+
+def test_mahjong_win_on_discard_beats_pung_and_scores_balance():
+    hand0 = [0, 1, 2, 9, 10, 11, 18, 19, 20, 27, 27, 27, 31, 31, 31, 33]   # 聽白
+    g = _rig([hand0 + [5], [33, 33] + list(range(3, 17)), list(range(1, 17)), list(range(2, 18))])
+    g.turn = 0
+    g.hands[1] = [33, 33] + [12] * 2 + list(range(18, 30))
+    assert g.discard(0, 5)
+    g.turn = 1
+    g.phase = "discard"
+    g.hands[1].append(4)
+    assert g.discard(1, 33)
+    g.resolve_claims({0: "win", 2: None, 3: None})
+    assert g.winner == 0 and g.loser == 1 and sum(g.scores) == 0 and g.scores[0] > 0
+    names = [n for n, _t in g.result_tai]
+    assert "莊家" in names and "門清" in names and "中" in names
+
+
+def test_mahjong_ai_games_finish_and_conserve_tiles():
+    for seed in range(25):
+        g = mj.Game(random.Random(seed), dealer=seed % 4)
+        n = 0
+        while not g.over:
+            n += 1
+            assert n < 2000
+            if g.phase == "discard":
+                act = g.ai_turn_action(g.turn)
+                if act[0] == "win":
+                    g.declare_self_win(g.turn)
+                elif act[0] == "kong":
+                    g.self_kong(g.turn, act[1])
+                else:
+                    g.discard(g.turn, act[1])
+            else:
+                g.resolve_claims({p: g.ai_claim(p) for p in range(4) if p != g.last_discard[0]})
+        tiles = (sum(len(h) for h in g.hands) + sum(len(m.tiles) for ms in g.melds for m in ms)
+                 + sum(len(f) for f in g.flowers) + sum(len(d) for d in g.discards) + len(g.wall))
+        assert tiles == 144 and sum(g.scores) == 0
+
+
+# ── 視窗 ──────────────────────────────────────────────────────────────
+
+def test_xiangqi_window_click_move_and_ai_reply(tk_root, tmp_path):
+    from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow
+    w = XiangqiWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(3))
+    try:
+        g = w.game
+        f, t = next(m for m in g.moves() if g.board[m[0]] == xq.PAWN)
+        w.click_point(f)
+        assert w.sel == f
+        w.click_point(t)
+        assert g.board[t] == xq.PAWN and w.thinking
+        for _ in range(200):
+            tk_root.update()
+            if not w.thinking:
+                break
+            tk_root.after(20)
+        assert g.turn == xq.RED and len(g.history) == 2              # 電腦也回了一步
+        w.undo()
+        assert not g.history
+    finally:
+        w.close()
+
+
+def test_mahjong_window_plays_a_hand_and_records(tk_root, tmp_path):
+    from cmuh_common.tablegames.mahjong_ui import MahjongWindow
+    path = tmp_path / "r.json"
+    w = MahjongWindow(tk_root, records_path=str(path), rng=random.Random(4))
+    try:
+        for _ in range(3000):
+            g = w.game
+            if g.over:
+                break
+            w.cancel()
+            if g.phase == "discard":
+                if g.turn == 0:
+                    if g.can_self_win(0):
+                        w.self_win()
+                    else:
+                        w.discard(g.ai_discard(0))
+                else:
+                    w._ai_turn()
+            else:
+                mine = g.ai_claim(0) if g.last_discard[0] != 0 else None
+                w.resolve(mine)
+        assert w.game.over
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert sum(data["mahjong"].values()) == 1
+        total = list(w.total)
+        w.next_hand()
+        assert not w.game.over and w.total == total                  # 下一局:累計分數保留
+    finally:
+        w.close()
+
+
+# ── 橋牌 ──────────────────────────────────────────────────────────────
+
+def test_bridge_bidding_contract_and_follow_suit():
+    from cmuh_common.cards.deck import Card
+    from cmuh_common.tablegames import bridge as br
+    g = br.Game(random.Random(1), dealer=0)
+    assert g.bid(0, (1, 2)) and not g.bid(1, (1, 1))           # 要比前面大
+    assert g.bid(1, None) and g.bid(2, (2, 2)) and g.bid(3, None)
+    assert g.bid(0, None) and g.phase == "bidding"
+    assert g.bid(1, None)                                        # 有叫品後連三家 pass:開始打
+    assert g.phase == "play" and g.contract == (2, 2) and g.declarer == 0 and g.dummy == 2
+    assert g.turn == 1 and g.controller(2) == 0                  # 西家首攻;夢家由你出
+    lead = g.ai_card(1)
+    assert g.play(1, lead)
+    same = [c for c in g.hands[2] if c.suit == lead.suit]
+    if same:
+        other = next((c for c in g.hands[2] if c.suit != lead.suit), None)
+        if other is not None:
+            assert not g.play(2, other)                          # 有同花色要跟
+    assert br.hcp([Card(1, 0), Card(13, 1), Card(12, 2), Card(11, 3)]) == 10
+
+
+def test_bridge_scoring():
+    from cmuh_common.tablegames import bridge as br
+    g = br.Game(random.Random(2))
+    g.contract, g.declarer = (4, 3), 0                           # 4♠ 做成剛好:120 + 300
+    g.tricks_won = [10, 3]
+    assert g.score() == (420, 0, True) and g.result() == "win"
+    g.contract = (3, 4)                                          # 3NT 多一墩:100 + 30 + 300
+    g.tricks_won = [10, 3]
+    assert g.score()[0] == 430
+    g.contract = (4, 2)
+    g.tricks_won = [8, 5]                                        # 差兩墩:對方 100
+    assert g.score() == (0, 100, False) and g.result() == "loss"
+
+
+def test_bridge_ai_deals_finish():
+    from cmuh_common.tablegames import bridge as br
+    for seed in range(40):
+        g = br.Game(random.Random(seed), dealer=seed % 4)
+        n = 0
+        while g.phase != "over":
+            n += 1
+            assert n < 300
+            if g.phase == "bidding":
+                g.bid(g.turn, g.ai_bid(g.turn))
+            else:
+                g.play(g.turn, g.ai_card(g.turn))
+        assert sum(g.tricks_won) == 13
+
+
+def test_bridge_window_plays_a_deal_and_records(tk_root, tmp_path):
+    from cmuh_common.tablegames import bridge as br
+    from cmuh_common.tablegames.bridge_ui import BridgeWindow
+    path = tmp_path / "r.json"
+    w = BridgeWindow(tk_root, records_path=str(path), rng=random.Random(5))
+    try:
+        for _ in range(400):
+            g = w.game
+            if g.phase == "over":
+                break
+            w.cancel()
+            if g.phase == "bidding":
+                if g.turn == 0:
+                    w.bid(g.ai_bid(0))
+                else:
+                    w._ai_bid()
+            elif w._human_controls(g.turn):
+                w.play(g.turn, g.ai_card(g.turn))
+            else:
+                w._ai_play()
+        assert w.game.phase == "over"
+        assert sum(json.loads(path.read_text(encoding="utf-8"))["bridge"].values()) == 1
+        assert br.team(0) == 0
+    finally:
+        w.close()

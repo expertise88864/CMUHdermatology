@@ -67,6 +67,13 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
                                                                                              padx=(0, 4))
     ttk.Label(row_puzzle, text="數獨、數織有每日一題（每台電腦同一天同一題）；推理晚宴：誰偷吃了生日蛋糕？",
               foreground="gray").pack(side="left", padx=6)
+    row_big = ttk.Frame(games)
+    row_big.pack(fill="x", pady=(8, 0))
+    for game_id, name in (("xiangqi", "象棋"), ("mahjong", "麻將"), ("bridge", "橋牌")):
+        ttk.Button(row_big, text=name, command=_table_opener(parent, game_id), width=8).pack(side="left",
+                                                                                          padx=(0, 4))
+    ttk.Label(row_big, text="象棋跟電腦（三種難度）；麻將是台灣十六張；橋牌你坐南、電腦當同伴（簡化叫牌）。",
+              foreground="gray").pack(side="left", padx=6)
     row3 = ttk.Frame(games)
     row3.pack(fill="x", pady=(8, 0))
     ttk.Button(row3, text="戀愛遊戲", command=_romance_opener(parent), width=12).pack(side="left")
@@ -168,6 +175,15 @@ def _table_opener(parent, game_id: str) -> Callable[[], None]:
                 else:
                     from .tablegames.nonogram_ui import NonogramWindow as PuzzleWindow
                 holder["win"] = PuzzleWindow(top, records_path=rec, store_path=get_conf_path("puzzles.json"))
+            elif game_id == "xiangqi":
+                from .tablegames.xiangqi_ui import XiangqiWindow
+                holder["win"] = XiangqiWindow(top, records_path=rec)
+            elif game_id == "bridge":
+                from .tablegames.bridge_ui import BridgeWindow
+                holder["win"] = BridgeWindow(top, records_path=rec)
+            elif game_id == "mahjong":
+                from .tablegames.mahjong_ui import MahjongWindow
+                holder["win"] = MahjongWindow(top, records_path=rec)
             elif game_id == "deduction":
                 from .tablegames.deduction_ui import DeductionWindow
                 holder["win"] = DeductionWindow(top, records_path=rec)
