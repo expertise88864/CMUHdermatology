@@ -343,3 +343,24 @@ def test_bridge_click_on_covered_card_does_not_play_neighbor(tk_root, tmp_path):
         assert target not in g.hands[0]
     finally:
         w.close()
+
+
+
+def test_bridge_click_on_ineligible_card_edge_is_consumed(tk_root, tmp_path):
+    """外審第 2 輪:點在不能出的牌的左邊界,不能打出底下那張能出的牌。"""
+    from cmuh_common.tablegames import bridge_ui
+    w = bridge_ui.BridgeWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(5))
+    try:
+        w.cancel()
+        g = w.game
+        g.phase, g.turn, g.contract, g.declarer = "play", 0, (1, 4), 0
+        first = g.hands[0][0]
+        g.legal_cards = lambda p: [first]                        # 只有第一張能出
+        w.render()
+        before = list(g.hands[0])
+        x_second = sorted(h[0] for h in w.hits)[1]               # 第二張(不能出)的左邊界
+        w.click_at(x_second, w.H - bridge_ui.CH)
+        assert g.hands[0] == before and not g.trick              # 沒有出牌
+        assert "不能出" in w.msg.cget("text")
+    finally:
+        w.close()

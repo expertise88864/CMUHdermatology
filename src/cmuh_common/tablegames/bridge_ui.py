@@ -123,11 +123,17 @@ class BridgeWindow(ScaledGameWindow):
     def _hand_row(self, p: int, x0: float, y: float, up: bool, gap: float = 40, small: float = 1.0) -> None:
         g = self.game
         hand = g.hands[p]
-        legal = set(g.legal_cards(p)) if (g.phase == "play" and g.turn == p and self._human_controls(p)) else set()
+        mine = g.phase == "play" and g.turn == p and self._human_controls(p)
+        legal = set(g.legal_cards(p)) if mine else set()
         for k, c in enumerate(hand):
             last = k == len(hand) - 1
-            self._card(x0 + k * gap, y, c, up=up, glow=c in legal, small=small,
-                       cb=(lambda c=c, p=p: self.play(p, c)) if c in legal else None,
+            if c in legal:
+                cb = (lambda c=c, p=p: self.play(p, c))
+            elif mine:                                   # 不能出的牌也接住點擊,不會穿透到底下那張(外審第 2 輪)
+                cb = (lambda: self.say("這張現在不能出：有同花色要跟出同花色。"))
+            else:
+                cb = None
+            self._card(x0 + k * gap, y, c, up=up, glow=c in legal, small=small, cb=cb,
                        hit_w=None if last else gap)
 
     def _hand_col(self, p: int, x: float, y0: float, up: bool) -> None:
