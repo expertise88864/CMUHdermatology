@@ -23,6 +23,7 @@ NAMES = {RED: {1: "帥", 2: "仕", 3: "相", 4: "傌", 5: "俥", 6: "炮", 7: "�
          BLACK: {1: "將", 2: "士", 3: "象", 4: "馬", 5: "車", 6: "砲", 7: "卒"}}
 VALUE = {KING: 10000, ADVISOR: 20, ELEPHANT: 20, HORSE: 45, ROOK: 90, CANNON: 45, PAWN: 10}
 LEVELS = {"easy": "簡單", "normal": "普通", "hard": "困難"}
+MAX_PLIES = 300                           # 超過這麼多手算和棋
 START = ("5 4 3 2 1 2 3 4 5", "0 0 0 0 0 0 0 0 0", "0 6 0 0 0 0 0 6 0", "7 0 7 0 7 0 7 0 7",
          "0 0 0 0 0 0 0 0 0")
 
@@ -183,10 +184,11 @@ class Game:
         self.rng = rng or random.Random()
         self.history: list = []                 # (走法, 吃掉的子)
         self.winner = 0
+        self.drawn = False                      # 超過 MAX_PLIES 手:和棋(也是結束,外審第 1 輪)
 
     @property
     def over(self) -> bool:
-        return self.winner != 0
+        return self.winner != 0 or self.drawn
 
     def moves(self) -> list:
         return legal_moves(self.board, self.turn)
@@ -200,6 +202,8 @@ class Game:
         self.turn = -self.turn
         if not self.moves():                    # 被將死或困斃:輪到的一方輸
             self.winner = -self.turn
+        elif len(self.history) >= MAX_PLIES:
+            self.drawn = True
         return True
 
     def undo(self) -> bool:
@@ -209,6 +213,7 @@ class Game:
         self.board[f], self.board[t] = self.board[t], cap
         self.turn = -self.turn
         self.winner = 0
+        self.drawn = False
         return True
 
     # ── 電腦(alpha-beta) ──

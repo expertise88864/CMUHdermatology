@@ -35,7 +35,7 @@ class BridgeWindow(ScaledGameWindow):
         self.cancel()
         g = getattr(self, "game", None)
         if g is not None and g.phase == "over":
-            self.dealer = (self.dealer + 1) % 4
+            self.dealer = (g.dealer + 1) % 4       # 用這副真正的莊家(四家 pass 重發時引擎已經換過,外審第 1 輪)
         self.game = br.Game(random.Random(self.rng.randrange(1 << 30)), dealer=self.dealer)
         self.recorded = False
         self.render()
@@ -105,7 +105,7 @@ class BridgeWindow(ScaledGameWindow):
 
     # ── 畫面 ──
     def _card(self, x: float, y: float, c: Optional[Card], *, up: bool = True, glow: bool = False, small: float = 1.0,
-              cb=None) -> None:
+              cb=None, hit_w: Optional[float] = None) -> None:
         cv = self.cv
         w, h = CW * small, CH * small
         if not up or c is None:
@@ -117,16 +117,18 @@ class BridgeWindow(ScaledGameWindow):
         cv.create_text(x + 6 * small, y + 4 * small, text=c.rank_text + "♣♦♥♠"[c.suit], anchor="nw", fill=color,
                        font=(FONT, self.fs(12 * small), "bold"))          # 牌角有花色:疊起來也認得出
         cv.create_text(x + w / 2, y + h * .62, text="♣♦♥♠"[c.suit], fill=color, font=(FONT, self.fs(20 * small)))
-        if cb is not None:
-            self.hit(x, y, x + w, y + h, cb)
+        if cb is not None:                               # 被下一張蓋住的牌只點得到露出來的那一段
+            self.hit(x, y, x + (hit_w if hit_w is not None else w), y + h, cb)
 
     def _hand_row(self, p: int, x0: float, y: float, up: bool, gap: float = 40, small: float = 1.0) -> None:
         g = self.game
         hand = g.hands[p]
         legal = set(g.legal_cards(p)) if (g.phase == "play" and g.turn == p and self._human_controls(p)) else set()
         for k, c in enumerate(hand):
+            last = k == len(hand) - 1
             self._card(x0 + k * gap, y, c, up=up, glow=c in legal, small=small,
-                       cb=(lambda c=c, p=p: self.play(p, c)) if c in legal else None)
+                       cb=(lambda c=c, p=p: self.play(p, c)) if c in legal else None,
+                       hit_w=None if last else gap)
 
     def _hand_col(self, p: int, x: float, y0: float, up: bool) -> None:
         g = self.game

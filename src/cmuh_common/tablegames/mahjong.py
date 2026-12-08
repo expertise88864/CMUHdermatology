@@ -179,6 +179,7 @@ class Game:
         self.after_kong = False
         self.robbing = False
         self.last_drawn: Optional[int] = None   # 剛摸到的牌(畫面放在手牌最右邊)
+        self.drew = True                        # 這一手是摸牌開始的(開局、摸牌、槓後補牌);吃碰後不是 → 不能自摸
         self.log: list = []
         for _ in range(16):
             for p in range(PLAYERS):
@@ -214,6 +215,7 @@ class Game:
         if not self.wall or (not from_tail and self.live() <= 0):
             return None
         t = self.wall.pop() if from_tail else self.wall.pop(0)
+        self.drew = True
         self.hands[p].append(t)
         self._replace_flowers(p)
         self.hands[p].sort()
@@ -232,7 +234,8 @@ class Game:
         return t
 
     def can_self_win(self, p: int) -> bool:
-        return p == self.turn and self.phase == "discard" and is_win(self.hands[p])
+        """自摸:要是摸牌(或槓後補牌、開局)開始的這一手;吃碰別人的牌之後不能算自摸(外審第 1 輪)。"""
+        return p == self.turn and self.phase == "discard" and self.drew and is_win(self.hands[p])
 
     def self_kongs(self, p: int) -> list:
         """可以暗槓/加槓的牌。"""
@@ -322,6 +325,7 @@ class Game:
                 self.melds[p].append(Meld(ch, [t] * (k + 1), src=who))
                 self.log.append(f"{NAMES[p]}{'槓' if ch == 'kong' else '碰'} {tile_name(t)}")
                 self.turn, self.phase, self.last_discard = p, "discard", None
+                self.drew = False
                 if ch == "kong":
                     if self._draw(p, from_tail=True) is None:
                         self.exhausted = True
@@ -337,6 +341,7 @@ class Game:
                 self.melds[p].append(Meld("chow", sorted([a, b, t]), src=who))
                 self.log.append(f"{NAMES[p]}吃 {tile_name(t)}")
                 self.turn, self.phase, self.last_discard = p, "discard", None
+                self.drew = False
                 return p
         # 沒人要:下家摸牌
         self.turn = (who + 1) % PLAYERS
@@ -488,6 +493,8 @@ class Game:
         opts = self.claim_options(p)
         if "win" in opts:
             return "win"
+        if "kong" in opts:                       # 能明槓就槓(補一張,外審第 1 輪)
+            return "kong"
         who, t = self.last_discard or (0, 0)
         hand, melds = self.hands[p], len(self.melds[p])
         now = shanten(hand, melds) if len(hand) % 3 == 1 else 9

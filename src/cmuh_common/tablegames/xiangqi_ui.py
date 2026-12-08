@@ -15,7 +15,6 @@ from . import xiangqi as xq
 
 GAP = 58
 X0, Y0 = 60, 40
-MAX_PLIES = 300
 
 
 class XiangqiWindow(ScaledGameWindow):
@@ -57,8 +56,8 @@ class XiangqiWindow(ScaledGameWindow):
     # ── 流程 ──
     def _next(self) -> None:
         g = self.game
-        if g.over or len(g.history) >= MAX_PLIES:
-            res = "draw" if not g.over else ("win" if g.winner == self.human else "loss")
+        if g.over:
+            res = "draw" if g.drawn else ("win" if g.winner == self.human else "loss")
             if not self.hinted:
                 self.record(res)
             self.say({"win": "你贏了！", "loss": "電腦贏了，再來一局？", "draw": "超過 300 手，和棋。"}[res]

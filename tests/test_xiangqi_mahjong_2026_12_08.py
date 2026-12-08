@@ -275,3 +275,71 @@ def test_bridge_window_plays_a_deal_and_records(tk_root, tmp_path):
         assert br.team(0) == 0
     finally:
         w.close()
+
+
+# ── 外審第 1 輪 ───────────────────────────────────────────────────────
+
+def test_mahjong_no_self_draw_after_chow_or_pung():
+    hand0 = [0, 1, 9, 10, 11, 18, 19, 20, 27, 27, 27, 31, 31, 31, 33, 33]     # 吃 2 萬就胡
+    g = _rig([hand0, list(range(3, 19)), list(range(2, 18)), [2] + list(range(4, 19))])
+    g.turn, g.phase = 3, "discard"
+    g.hands[3].append(5)
+    assert g.discard(3, 2)                                       # 左家(上家)打二萬
+    assert "win" in g.claim_options(0) and ("chow", 0, 1) in g.claim_options(0)
+    g.resolve_claims({0: ("chow", 0, 1), 1: None, 2: None})
+    assert g.turn == 0 and g.phase == "discard"
+    assert not g.can_self_win(0) and not g.declare_self_win(0)    # 吃來的牌不能自摸
+
+
+def test_mahjong_ai_claims_exposed_kong():
+    g = _rig([[7, 7, 7] + list(range(9, 22)), list(range(0, 7)) + list(range(22, 31)), list(range(2, 18)),
+              list(range(3, 19))])
+    g.turn, g.phase = 1, "discard"
+    g.hands[1].append(7)
+    assert g.discard(1, 7)
+    assert "kong" in g.claim_options(0)
+    assert g.ai_claim(0) == "kong"
+
+
+def test_xiangqi_move_limit_draw_is_terminal():
+    g = xq.Game(rng=random.Random(1))
+    g.history = [((0, 0), 0)] * (xq.MAX_PLIES - 1)               # 下一手就是第 300 手
+    mv = g.moves()[0]
+    assert g.play(mv) and g.over and g.drawn and g.winner == 0
+    assert not g.play(g.moves()[0] if g.moves() else (0, 0))     # 和棋之後不能再下
+    assert g.undo() and not g.over
+
+
+def test_bridge_dealer_rotates_from_real_dealer_after_pass_out(tk_root, tmp_path):
+    from cmuh_common.tablegames.bridge_ui import BridgeWindow
+    w = BridgeWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(5))
+    try:
+        w.cancel()
+        w.game.dealer = 1                                        # 四家 pass 重發:引擎已經換成西家發牌
+        w.game.phase = "over"
+        w.recorded = True
+        w.new_deal()
+        assert w.dealer == 2 and w.game.dealer == 2
+    finally:
+        w.close()
+
+
+def test_bridge_click_on_covered_card_does_not_play_neighbor(tk_root, tmp_path):
+    from cmuh_common.tablegames import bridge_ui
+    w = bridge_ui.BridgeWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(5))
+    try:
+        w.cancel()
+        g = w.game
+        g.phase, g.turn, g.contract, g.declarer = "play", 0, (1, 4), 0
+        g.legal_cards = lambda p: list(g.hands[p])               # 整手都能出:每一張都登記可點區塊
+        w.render()
+        south = sorted((h[0], h[2]) for h in w.hits)
+        assert len(south) == 13
+        for (_a1, a2), (b1, _b2) in zip(south, south[1:], strict=False):
+            assert a2 <= b1 + .01                                # 被蓋住的牌只點得到露出來那段,不會點到隔壁
+        target = g.hands[0][5]
+        x1, x2 = south[5]
+        w.click_at((x1 + x2) / 2, w.H - bridge_ui.CH)            # 點第 6 張露出來的地方
+        assert target not in g.hands[0]
+    finally:
+        w.close()
