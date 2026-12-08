@@ -487,6 +487,10 @@ def test_legacy_gu_save_resumes_on_the_same_node():
     again = engine.Story.from_dict(s.to_dict())                   # 新版存檔(有 rev)不再換算
     assert again is not None and again.pos == 9
     assert script.legacy_pos(6, 32) == 32 and script.legacy_pos(6, 33) == 39   # 第 7 章「好」之後插了擁抱場景
+    mid = {"profile": {"name": "小芸", "me": "f", "li": "m", "route": "gu"}, "ch": 1, "pos": 35,
+           "stats": {}, "flags": [], "bg": "meeting", "log": []}           # 候選版(有 route、沒有 rev)已是新劇本
+    s = engine.Story.from_dict(mid)
+    assert s is not None and s.pos == 35
     assert script.legacy_pos(0, 10) == 10
 
 
@@ -498,6 +502,8 @@ def test_new_game_dialog_shows_lu_on_bl_route(tk_root, tmp_path):
         w.new_game_dialog()
         ng = w._new_game
         ng["li"].set("f")
+        ng["on_route"]()                                          # 再點一次已選的顧言澈篇:選擇不能被重設
+        assert ng["li"].get() == "f"
         ng["route"].set("lu")
         ng["on_route"]()
         tk_root.update()

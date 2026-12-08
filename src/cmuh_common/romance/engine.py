@@ -297,7 +297,7 @@ class Story:
             s = cls(prof)
             s.ch = int(d.get("ch", 0))
             s.pos = int(d.get("pos", 0))
-            if d.get("rev") is None and prof.route == "gu":   # 第一版的存檔:換算到插入新橋段後的位置
+            if d.get("rev") is None and "route" not in pr:   # 第一版的存檔(沒有 rev 也沒有 route):換算位置
                 s.pos = script.legacy_pos(s.ch, s.pos)
             chapters = s.mod.CHAPTERS
             if not (0 <= s.ch < len(chapters)) or not (0 <= s.pos <= len(chapters[s.ch])):

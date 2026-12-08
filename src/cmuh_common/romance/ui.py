@@ -157,10 +157,12 @@ class RomanceWindow:
 
         def on_route() -> None:
             bl = route.get() == "lu"
-            if bl and gu_pick["route"] == "gu":
-                gu_pick.update(me=me.get(), li=li.get())
+            was_bl = gu_pick["route"] == "lu"
             gu_pick["route"] = route.get()
+            if bl == was_bl:                         # 點了已經選著的路線:什麼都不動(外審第 2 輪)
+                return
             if bl:                                   # BL 線:兩個人都固定是男生,對象顯示陸星野(外審第 1 輪)
+                gu_pick.update(me=me.get(), li=li.get())
                 me.set("m")
                 li.set("m")
                 li_btns[0].configure(text="陸星野（男）")
