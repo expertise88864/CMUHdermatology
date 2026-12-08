@@ -41,13 +41,14 @@ class CardTableWindow:
         except Exception:  # noqa: BLE001
             self.kd = 1.0
         self.s, self.ox, self.oy = self.kd, 0.0, 0.0
+        # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉(外審第 1 輪)
+        foot = ttk.Frame(self.win, padding=(8, 4))
+        foot.pack(side="bottom", fill="x")
         self.cv = tk.Canvas(self.win, width=int(W * self.kd), height=int(H * self.kd), highlightthickness=0,
                             bd=0, bg=FELT[0])
         self.cv.pack(fill="both", expand=True)
         self.cv.bind("<Configure>", lambda _e: self.render())
         self.cv.bind("<Button-1>", self._click)
-        foot = ttk.Frame(self.win, padding=(8, 4))
-        foot.pack(fill="x")
         self.msg = ttk.Label(foot, text="", foreground="#2c7c76", font=(FONT, 10, "bold"))
         self.msg.pack(side="left")
         ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right")
@@ -67,6 +68,7 @@ class CardTableWindow:
         self.hits: list = []                  # (x1, y1, x2, y2, 種類, 物件) 基準座標
         self.recorded = False
         self.hint_cards: set = set()
+        self.prompt = ""                      # 這一步專用的提示(選桌牌、建議);換手或出牌後清掉
         self.new_game()
 
     # ── 視窗 ──
@@ -116,6 +118,7 @@ class CardTableWindow:
         self.game = self.mod.Game(rng=random.Random(self.rng.randrange(1 << 30)))
         self.selected = set()
         self.hint_cards = set()
+        self.prompt = ""
         self.recorded = False
         self.render()
         self._schedule_ai()
@@ -155,6 +158,7 @@ class CardTableWindow:
             if self.game_id != "bigtwo":
                 text += "　" + "　".join(f"{SEAT_NAMES[p]} {g.score(p)} 分" for p in range(4))
             self._say(text + "（F2 新局）")
+            self.prompt = ""
             if not self.recorded:
                 self.recorded = True
                 try:
@@ -162,6 +166,13 @@ class CardTableWindow:
                     game_records.record(self.records_path, self.game_id, result)
                 except Exception:  # noqa: BLE001
                     logging.warning("[%s] 記戰績失敗", self.title, exc_info=True)
+            return
+        if g.turn != 0:                                         # 電腦的回合:不要叫你出牌(外審第 1 輪)
+            self.prompt = ""
+            self._say(f"{SEAT_NAMES[g.turn]}出牌中…")
+            return
+        if self.prompt:                                         # 選桌牌、提示:重畫後保留
+            self._say(self.prompt)
             return
         if self.game_id == "bigtwo":
             if g.first:
@@ -200,6 +211,7 @@ class CardTableWindow:
         if kind == "hand":
             if self.game_id == "bigtwo":
                 self.selected ^= {obj}
+                self.prompt = ""
                 self.render()
             elif self.game_id == "sevens":
                 ok = g.play(0, obj) if g.options(0) else g.cover(0, obj)
@@ -215,7 +227,7 @@ class CardTableWindow:
                     self._done()
                 else:
                     self.selected = {obj}
-                    self._say("桌上有好幾張可以配：點要撿的那一張。")
+                    self.prompt = "桌上有好幾張可以配：點要撿的那一張（發亮的）。"
                     self.render()
         elif kind == "table" and self.game_id == "pickred" and self.selected:
             c = next(iter(self.selected))
@@ -250,20 +262,23 @@ class CardTableWindow:
         if self.game_id == "bigtwo":
             cards = g.suggest(0)
             if cards is None:
-                self._say("建議：過。")
+                self.prompt = "建議：過。"
+                self.render()
                 return
             self.selected = set(cards)
+            self.prompt = "建議出選起來的牌，按「出牌」。"
         elif self.game_id == "sevens":
             c, cover = g.suggest(0)
             self.hint_cards = {c}
-            self._say(f"建議{'蓋' if cover else '出'} {c}。")
+            self.prompt = f"建議{'蓋' if cover else '出'} {c}。"
         else:
             c, t = g.suggest(0)
             self.hint_cards = {c} | ({t} if t else set())
-            self._say(f"建議出 {c}" + (f"，撿 {t}。" if t else "（配不到，放到桌上）。"))
+            self.prompt = f"建議出 {c}" + (f"，撿 {t}。" if t else "（配不到，放到桌上）。")
         self.render()
 
     def _done(self) -> None:
+        self.prompt = ""
         self.render()
         self._schedule_ai()
 

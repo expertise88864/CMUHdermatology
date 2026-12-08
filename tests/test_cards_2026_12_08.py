@@ -209,3 +209,47 @@ def test_table_click_hit_test_uses_scaled_geometry(tk_root, tmp_path):
         assert card in w.selected
     finally:
         w.close()
+
+
+# ── 外審第 1 輪 ───────────────────────────────────────────────────────
+
+def test_footer_stays_visible_at_minimum_size(tk_root, tmp_path):
+    from cmuh_common.cards import ui
+    w = ui.CardTableWindow(tk_root, game_id="bigtwo", records_path=str(tmp_path / "r.json"), rng=random.Random(1))
+    try:
+        w._cancel()
+        w.win.geometry("480x360")
+        tk_root.update()
+        btn = next(c for c in w.win.winfo_children()[0].winfo_children() if getattr(c, "cget", None)
+                   and str(c.cget("text")) == "過")
+        assert btn.winfo_ismapped() and btn.winfo_height() > 5
+        assert btn.winfo_rooty() + btn.winfo_height() <= w.win.winfo_rooty() + w.win.winfo_height() + 1
+    finally:
+        w.close()
+
+
+def test_status_text_follows_turn_and_keeps_prompts(tk_root, tmp_path):
+    from cmuh_common.cards import ui
+    w = ui.CardTableWindow(tk_root, game_id="bigtwo", records_path=str(tmp_path / "r.json"), rng=random.Random(1))
+    try:
+        w._cancel()
+        g = w.game
+        g.turn = 2
+        w.render()
+        assert "對家出牌中" in w.msg.cget("text")                # 電腦回合不叫你出牌
+    finally:
+        w.close()
+    hands = [[C("♣3"), C("♦K")], [C("♣2")], [C("♣4")], [C("♣6")]]
+    w = ui.CardTableWindow(tk_root, game_id="pickred", records_path=str(tmp_path / "r.json"), rng=random.Random(1))
+    try:
+        w._cancel()
+        w.game = pickred.Game(hands=hands, table=[C("♥7"), C("♦7")], stock=[C("♣9")])
+        w.render()
+        w.click_item("hand", C("♣3"))                           # 兩張都能配:要選桌牌
+        assert "點要撿的那一張" in w.msg.cget("text")
+        w.render()                                               # 重畫(拉大視窗)後提示還在
+        assert "點要撿的那一張" in w.msg.cget("text")
+        w.click_item("table", C("♦7"))
+        assert "點要撿的那一張" not in w.msg.cget("text")
+    finally:
+        w.close()
