@@ -458,3 +458,34 @@ def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
         w.toggle_fullscreen(False)
     finally:
         w.close()
+
+
+def test_resize_keeps_hit_test_in_sync_shrinks_to_fit_and_keeps_manual_size(tk_root, tmp_path):
+    """外審第 1 輪:慢慢拖不能讓點擊與畫面錯開;縮小視窗整盤都要放得下;手動拉大後開新局不縮回。"""
+    from cmuh_common.minesweeper import ui as UI
+    w = UI.MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"))
+    try:
+        tk_root.update()
+        size = {"w": 400, "h": 300}
+        w.cv.winfo_width = lambda: size["w"]
+        w.cv.winfo_height = lambda: size["h"]
+        for _ in range(40):
+            size["w"] += 1
+            w._fit()
+            i = w.board.n - 1
+            cx, cy = w._center(i)
+            x1, y1, x2, y2 = w.cv.coords(w.items[i]["shape"])  # 畫出來的格子就在算出來的位置
+            assert x1 < cx < x2 and y1 < cy < y2 and w.cell_at(cx, cy) == i
+        size["w"], size["h"] = 120, 120
+        w._fit()
+        bw, bh = w._board_size(w.z)
+        assert bw <= 120.5 and bh <= 120.5
+        del w.cv.winfo_width, w.cv.winfo_height
+        w.win.geometry("1400x1200")
+        tk_root.update()
+        assert not w._auto_sized()
+        w.new_game()
+        tk_root.update()
+        assert w.win.winfo_width() >= 1300
+    finally:
+        w.close()

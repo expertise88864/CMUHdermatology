@@ -163,11 +163,22 @@ class GomokuWindow:
     def _side(self, z: float) -> float:
         return (PAD * 2 + CELL[self.game.size] * (self.game.size - 1)) * z
 
+    def _auto_sized(self) -> bool:
+        """視窗是不是還在自動大小(沒被拖拉放大、沒全螢幕/最大化)。"""
+        try:
+            if self.fullscreen or self.win.state() == "zoomed":
+                return False
+            return (abs(self.win.winfo_width() - self.win.winfo_reqwidth()) <= 2
+                    and abs(self.win.winfo_height() - self.win.winfo_reqheight()) <= 2)
+        except Exception:  # noqa: BLE001
+            return True
+
     def _layout(self) -> None:
-        """新局:沒有被拉大/全螢幕時,視窗回到預設大小。"""
+        """新局:視窗還是自動大小時才回到預設大小;使用者拉大過、全螢幕就保留(外審第 1 輪)。"""
+        auto = self._auto_sized()
         side = int(self._side(self.kd * ZOOM_DEFAULT))
         self.cv.configure(width=side, height=side)
-        if not self.fullscreen and self.win.state() != "zoomed":
+        if auto:
             self.win.geometry("")
         self._fit(redraw=False)
 
@@ -193,12 +204,13 @@ class GomokuWindow:
         if cw < 50 or ch < 50:                     # 還沒顯示出來:先用預設大小
             cw = ch = int(self._side(self.kd * ZOOM_DEFAULT))
         base = self._side(1.0)
-        z = max(self.kd * .6, min(cw, ch) / base)
-        changed = abs(z - self.z) > .01 or abs(self.ox - (cw - base * z) / 2) > 1 \
-            or abs(self.oy - (ch - base * z) / 2) > 1
-        self.z = z
-        self.ox, self.oy = max(0.0, (cw - base * z) / 2), max(0.0, (ch - base * z) / 2)
-        if changed and redraw:
+        z = max(.05, min(cw, ch) / base)            # 一定整盤放得下(外審:縮小視窗不能切掉幾排)
+        ox, oy = max(0.0, (cw - base * z) / 2), max(0.0, (ch - base * z) / 2)
+        if (z, ox, oy) == (self.z, self.ox, self.oy):
+            return
+        # 點擊判斷與畫面用同一組座標:改了就一定重畫(外審:不能只改座標不重畫,慢慢拖會累積誤差)
+        self.z, self.ox, self.oy = z, ox, oy
+        if redraw:
             self._draw()
 
     def _ai_turn(self) -> bool:

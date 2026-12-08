@@ -255,6 +255,16 @@ class MinesweeperWindow:
             return PAD * z * 2 + hw * b.w + hw / 2, PAD * z * 2 + HEX_S * z * 2 + (b.h - 1) * HEX_S * z * 1.5
         return PAD * z * 2 + CS * z * b.w, PAD * z * 2 + CS * z * b.h
 
+    def _auto_sized(self) -> bool:
+        """視窗是不是還在自動大小(沒被拖拉放大、沒全螢幕/最大化)。"""
+        try:
+            if self.fullscreen or self.win.state() == "zoomed":
+                return False
+            return (abs(self.win.winfo_width() - self.win.winfo_reqwidth()) <= 2
+                    and abs(self.win.winfo_height() - self.win.winfo_reqheight()) <= 2)
+        except Exception:  # noqa: BLE001
+            return True
+
     @property
     def fullscreen(self) -> bool:
         try:
@@ -281,11 +291,13 @@ class MinesweeperWindow:
             z = self.kd * ZOOM_DEFAULT
             cw, ch = bw * z, bh * z
         else:
-            z = max(self.kd * .6, min(cw / bw, ch / bh))
+            z = max(.05, min(cw / bw, ch / bh))     # 一定整盤放得下(外審:縮小視窗不能切掉)
         ox, oy = max(0.0, (cw - bw * z) / 2), max(0.0, (ch - bh * z) / 2)
-        changed = abs(z - self.z) > .01 or abs(ox - self.ox) > 1 or abs(oy - self.oy) > 1
+        if (z, ox, oy) == (self.z, self.ox, self.oy):
+            return
+        # 點擊判斷與畫面用同一組座標:改了就一定重畫(外審:慢慢拖不能累積誤差)
         self.z, self.ox, self.oy = z, ox, oy
-        if changed and redraw:
+        if redraw:
             self._build_canvas(resize=False)
 
     def _center(self, i: int) -> tuple:
@@ -331,10 +343,11 @@ class MinesweeperWindow:
         if b is None:
             return
         th = self.theme
-        if resize:                                 # 新局:沒拉大/全螢幕時視窗回到預設大小
+        if resize:                                 # 新局:視窗還是自動大小才回到預設;拉大過就保留
+            auto = self._auto_sized()
             W, H = self._board_size(self.kd * ZOOM_DEFAULT)
             self.cv.configure(width=int(W), height=int(H))
-            if not self.fullscreen and self.win.state() != "zoomed":
+            if auto:
                 self.win.geometry("")
             self._fit(redraw=False)
         self.cv.configure(bg=th["bg"])

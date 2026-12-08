@@ -99,11 +99,11 @@ def rows(conf_path: Callable[[str], str]) -> list:
     rm = _load(conf_path("romance_save.json"))
     if rm is not None:
         from .romance import script
-        got = [e for e in (rm.get("endings") or []) if isinstance(e, str) and e in script.ENDING_BY_ID]
-        r = _row("戀愛遊戲《白袍之下》", 0, 0, played=len(set(got)),
-                 note=f"結局收集 {len(set(got))}/{len(script.ENDINGS)}")
-        r["rate"] = "—"
-        out.append(r)
+        raw = rm.get("endings")
+        got = {e for e in (raw if isinstance(raw, list) else []) if isinstance(e, str) and e in script.ENDING_BY_ID}
+        # 局數不知道(同一個結局只記一次),只顯示結局收集數(外審第 1 輪)
+        out.append({"game": "戀愛遊戲《白袍之下》", "played": "—", "win": "—", "loss": "—", "draw": "—",
+                    "rate": "—", "note": f"結局收集 {len(got)}/{len(script.ENDINGS)}"})
 
     gen = _load(conf_path(GENERIC_FILE)) or {}
     for game_id, name in GENERIC_GAMES.items():
