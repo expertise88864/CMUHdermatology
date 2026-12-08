@@ -16,7 +16,8 @@ from . import ai, engine, records
 
 FONT = "Microsoft JhengHei UI"
 PAD = 22
-CELL = {15: 30, 19: 25}
+CELL = {15: 30, 19: 25}          # 100% 縮放、預設大小時的格寬;實際大小 × self.z(見 _fit)
+ZOOM_DEFAULT = 1.35              # 預設比原本大 35%(使用者 2026-12-08:棋盤太小)
 TWO_PLAYER = "two"
 OPPONENTS = [("easy", "電腦．簡單"), ("normal", "電腦．普通"), ("hard", "電腦．困難"), (TWO_PLAYER, "兩人對下")]
 SIDES = [(engine.BLACK, "執黑（先下）"), (engine.WHITE, "執白（後下）")]
@@ -40,8 +41,14 @@ class GomokuWindow:
         prefs = self.stats.get("prefs") if isinstance(self.stats.get("prefs"), dict) else {}
         self.win = tk.Toplevel(root)
         self.win.title("五子棋")
-        self.win.resizable(False, False)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
+        # 主程式是 DPI 感知:畫布座標是實際像素 → 乘上螢幕縮放,棋盤才不會在高解析螢幕變很小
+        try:
+            self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
+        except Exception:  # noqa: BLE001
+            self.kd = 1.0
+        self.z = self.kd * ZOOM_DEFAULT
+        self.ox = self.oy = 0.0
         self.game = engine.Game()
         self.hinted = False
         self.recorded = False
@@ -66,7 +73,8 @@ class GomokuWindow:
         self.theme_box = self._combo(top, "外觀", [t["name"] for t in THEMES.values()], 5, 8)
 
         self.cv = tk.Canvas(self.win, highlightthickness=0, bd=0, cursor="hand2")
-        self.cv.pack()
+        self.cv.pack(fill="both", expand=True)
+        self.cv.bind("<Configure>", lambda _e: self._fit())
         self.cv.bind("<Button-1>", self._click)
         self.cv.bind("<Motion>", self._motion)
         self.cv.bind("<Leave>", lambda _e: self._set_hover(None))
@@ -76,10 +84,11 @@ class GomokuWindow:
         self.msg = ttk.Label(foot, text="", foreground="#2c7c76", font=(FONT, 10, "bold"))
         self.msg.pack(side="left")
         ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right")
+        ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right", padx=4)
         ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
         ttk.Button(foot, text="悔棋", command=self.undo).pack(side="right")
         ttk.Button(foot, text="新局", command=self.new_game).pack(side="right", padx=4)
-        ttk.Label(self.win, text="F2 新局、Ctrl+Z 悔棋。用了「提示」的那一局不列入戰績；中途開新局不算輸。",
+        ttk.Label(self.win, text="F2 新局、Ctrl+Z 悔棋、F11 全螢幕（視窗也可以拉大）。用了「提示」的那一局不列入戰績；中途開新局不算輸。",
                   foreground="#5b6a68", padding=(8, 0, 8, 8)).pack(fill="x")
 
         self.opp_box.current(self._index([i for i, _n in OPPONENTS], prefs.get("opponent"), 1))
@@ -92,6 +101,8 @@ class GomokuWindow:
         self.theme_box.bind("<<ComboboxSelected>>", lambda _e: (self._save_prefs(), self._draw()))
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
+        self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
+        self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
         self.new_game()
 
     def _combo(self, parent, label: str, values: list, width: int, col: int):
@@ -149,10 +160,46 @@ class GomokuWindow:
         self._draw()
         self._after_move()
 
+    def _side(self, z: float) -> float:
+        return (PAD * 2 + CELL[self.game.size] * (self.game.size - 1)) * z
+
     def _layout(self) -> None:
-        c = CELL[self.game.size]
-        side = PAD * 2 + c * (self.game.size - 1)
+        """新局:沒有被拉大/全螢幕時,視窗回到預設大小。"""
+        side = int(self._side(self.kd * ZOOM_DEFAULT))
         self.cv.configure(width=side, height=side)
+        if not self.fullscreen and self.win.state() != "zoomed":
+            self.win.geometry("")
+        self._fit(redraw=False)
+
+    @property
+    def fullscreen(self) -> bool:
+        try:
+            return bool(self.win.attributes("-fullscreen"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def toggle_fullscreen(self, on: Optional[bool] = None) -> None:
+        on = (not self.fullscreen) if on is None else on
+        try:
+            self.win.attributes("-fullscreen", on)
+        except Exception:  # noqa: BLE001
+            return
+        if not on:
+            self.win.geometry("")
+
+    def _fit(self, redraw: bool = True) -> None:
+        """依畫布實際大小決定棋盤要放多大(拉大視窗、全螢幕都跟著變),並置中。"""
+        cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
+        if cw < 50 or ch < 50:                     # 還沒顯示出來:先用預設大小
+            cw = ch = int(self._side(self.kd * ZOOM_DEFAULT))
+        base = self._side(1.0)
+        z = max(self.kd * .6, min(cw, ch) / base)
+        changed = abs(z - self.z) > .01 or abs(self.ox - (cw - base * z) / 2) > 1 \
+            or abs(self.oy - (ch - base * z) / 2) > 1
+        self.z = z
+        self.ox, self.oy = max(0.0, (cw - base * z) / 2), max(0.0, (ch - base * z) / 2)
+        if changed and redraw:
+            self._draw()
 
     def _ai_turn(self) -> bool:
         return self.vs_ai and not self.game.over and self.game.turn != self.human
@@ -246,7 +293,7 @@ class GomokuWindow:
             return
         self._clear_hint()
         x, y = self._xy(mv)
-        r = CELL[g.size] * .45
+        r = CELL[g.size] * self.z * .45
         self._hint_item = self.cv.create_oval(x - r, y - r, x + r, y + r, outline="#2e7d32", width=3, dash=(4, 2))
         self.msg.configure(text="建議下在綠圈（這局不列入戰績）")
 
@@ -292,53 +339,57 @@ class GomokuWindow:
 
     # ── 畫面 ──
     def _xy(self, i: int) -> tuple:
-        c = CELL[self.game.size]
+        c, pad = CELL[self.game.size] * self.z, PAD * self.z
         x, y = self.game.xy(i)
-        return PAD + x * c, PAD + y * c
+        return self.ox + pad + x * c, self.oy + pad + y * c
 
     def cell_at(self, px: float, py: float) -> Optional[int]:
-        c = CELL[self.game.size]
-        x, y = round((px - PAD) / c), round((py - PAD) / c)
+        c, pad = CELL[self.game.size] * self.z, PAD * self.z
+        x, y = round((px - self.ox - pad) / c), round((py - self.oy - pad) / c)
         if not (0 <= x < self.game.size and 0 <= y < self.game.size):
             return None
-        cx, cy = PAD + x * c, PAD + y * c
+        cx, cy = self.ox + pad + x * c, self.oy + pad + y * c
         if abs(px - cx) > c * .5 or abs(py - cy) > c * .5:
             return None
         return self.game.idx(x, y)
 
     def _draw(self) -> None:
         t, g, cv = self.theme, self.game, self.cv
-        c, n = CELL[g.size], g.size
+        z, n = self.z, g.size
+        c, pad, ox, oy = CELL[g.size] * z, PAD * z, self.ox, self.oy
         cv.delete("all")
         self._hint_item = None
-        side = PAD * 2 + c * (n - 1)
+        side = pad * 2 + c * (n - 1)
         cv.configure(bg=t["board"])
-        cv.create_rectangle(0, 0, side, side, fill=t["board"], outline="")
+        cv.create_rectangle(ox, oy, ox + side, oy + side, fill=t["board"], outline="")
+        lw = max(1, round(z * .8))
         for k in range(n):
-            a = PAD + k * c
-            cv.create_line(PAD, a, PAD + c * (n - 1), a, fill=t["line"])
-            cv.create_line(a, PAD, a, PAD + c * (n - 1), fill=t["line"])
+            a = pad + k * c
+            cv.create_line(ox + pad, oy + a, ox + pad + c * (n - 1), oy + a, fill=t["line"], width=lw)
+            cv.create_line(ox + a, oy + pad, ox + a, oy + pad + c * (n - 1), fill=t["line"], width=lw)
         stars = (3, 7, 11) if n == 15 else (3, 9, 15)
+        sr = 3 * z
         for sx in stars:
             for sy in stars:
-                x, y = PAD + sx * c, PAD + sy * c
-                cv.create_oval(x - 3, y - 3, x + 3, y + 3, fill=t["line"], outline="")
+                x, y = ox + pad + sx * c, oy + pad + sy * c
+                cv.create_oval(x - sr, y - sr, x + sr, y + sr, fill=t["line"], outline="")
         for i, col in enumerate(g.cells):
             if col:
                 self._stone(i, col)
         if g.moves:
             x, y = self._xy(g.moves[-1])
-            cv.create_oval(x - 4, y - 4, x + 4, y + 4, fill=t["last"], outline="")
+            lr = 4 * self.z
+            cv.create_oval(x - lr, y - lr, x + lr, y + lr, fill=t["last"], outline="")
         if g.win_line:
             (x0, y0), (x1, y1) = self._xy(g.win_line[0]), self._xy(g.win_line[-1])
-            cv.create_line(x0, y0, x1, y1, fill=t["win"], width=4, capstyle="round")
+            cv.create_line(x0, y0, x1, y1, fill=t["win"], width=max(2, round(4 * self.z)), capstyle="round")
         self._hover_items = []                      # delete("all") 已經清掉
         self._set_hover(self._hover)
 
     def _stone(self, i: int, col: int, ghost: bool = False) -> list:
         t, cv = self.theme, self.cv
         x, y = self._xy(i)
-        r = CELL[self.game.size] * .44
+        r = CELL[self.game.size] * self.z * .44
         fill = t["black"] if col == engine.BLACK else t["white"]
         hi = t["black_hi"] if col == engine.BLACK else t["white_hi"]
         if ghost:                                   # 滑鼠移過去的預覽:虛線圈
@@ -349,7 +400,8 @@ class GomokuWindow:
             eye = "#3a2018" if col == engine.WHITE else "#fff4ee"
             for dx in (-.3, .3):
                 ex = x + r * dx
-                items.append(cv.create_oval(ex - 2, y - 1, ex + 2, y + 3, fill=eye, outline=""))
+                er = r * .13
+                items.append(cv.create_oval(ex - er, y - er * .5, ex + er, y + er * 1.5, fill=eye, outline=""))
             items.append(cv.create_oval(x - r * .62, y + r * .2, x - r * .32, y + r * .42, fill="#ff9aa8", outline=""))
             items.append(cv.create_oval(x + r * .32, y + r * .2, x + r * .62, y + r * .42, fill="#ff9aa8", outline=""))
         return items

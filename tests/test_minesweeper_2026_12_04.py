@@ -325,8 +325,8 @@ def test_leisure_tab_builds(tk_root):
             yield from walk(c)
     buttons = [w for w in walk(frame) if isinstance(w, ttk.Button)]
     checks = [w for w in walk(frame) if isinstance(w, ttk.Checkbutton)]
-    assert [b.cget("text") for b in buttons] == ["踩地雷", "五子棋", "戀愛遊戲"] and len(checks) == 1
-    buttons[0].invoke()
+    assert [b.cget("text") for b in buttons] == ["我的戰績", "踩地雷", "五子棋", "戀愛遊戲"] and len(checks) == 1
+    buttons[1].invoke()                                     # [0] 是「我的戰績」
     checks[0].invoke()
     assert calls == ["ms", "pet"] and var.get() is True
 
@@ -427,4 +427,34 @@ def test_win_outside_top5_still_counts_for_desk_pet(tk_root, tmp_path, monkeypat
         assert got == [("minesweeper", {"counted": False, "record": False})]
     finally:
         fun_events.unsubscribe(_listener)
+        w.close()
+
+
+def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
+    """使用者 2026-12-08:棋盤太小、要能全螢幕。格子跟著畫布大小縮放,點擊座標一起換算(方格、六角形)。"""
+    from cmuh_common.minesweeper import ui as UI
+    w = UI.MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"))
+    try:
+        tk_root.update()
+        assert w.z >= w.kd * UI.ZOOM_DEFAULT - .05
+        small = w.cs
+        w.cv.configure(width=1500, height=1200)
+        w.win.geometry("")
+        tk_root.update()
+        w._fit()
+        assert w.cs > small
+        for i in (0, 40, w.board.n - 1):
+            assert w.cell_at(*w._center(i)) == i
+        hex_i = next(k for k, m in enumerate(w.mode_ids) if m == "hex")
+        w.mode_box.current(hex_i)
+        w.new_game()
+        tk_root.update()
+        w._fit()
+        for i in (0, 13, w.board.n - 1):
+            assert w.cell_at(*w._center(i)) == i
+        w.toggle_fullscreen(True)
+        tk_root.update()
+        assert w.fullscreen
+        w.toggle_fullscreen(False)
+    finally:
         w.close()

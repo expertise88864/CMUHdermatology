@@ -329,7 +329,7 @@ def test_two_player_mode_and_board_options(tk_root, tmp_path):
         assert w.game.size == 19 and w.game.rule == "exact"
         assert w.play(w.game.idx(9, 9))
         w._draw()
-        assert w.cell_at(22 + 25 * 3, 22 + 25 * 4) == w.game.idx(3, 4)
+        assert w.cell_at(*w._xy(w.game.idx(3, 4))) == w.game.idx(3, 4)
         assert w.cell_at(-50, 5) is None
         prefs = json.loads(path.read_text(encoding="utf-8"))["prefs"]
         assert prefs["size"] == 19 and prefs["rule"] == "exact" and prefs["theme"] == "mite"
@@ -406,4 +406,30 @@ def test_hinted_win_replayed_after_undo_rewards_pet_once(tk_root, tmp_path):
         assert w.pet_rewarded is False
     finally:
         fun_events.unsubscribe(_listener)
+        w.close()
+
+
+def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
+    """使用者 2026-12-08:棋盤太小、要能全螢幕。棋盤跟著畫布大小縮放並置中,點擊座標一起換算。"""
+    from cmuh_common.gomoku import ui as UI
+    w, _path = _window(tk_root, tmp_path, opponent="two")
+    try:
+        tk_root.update()
+        assert w.z >= w.kd * UI.ZOOM_DEFAULT - .05                # 預設比原本大
+        small = w.z
+        w.cv.configure(width=1400, height=1100)
+        w.win.geometry("")
+        tk_root.update()
+        w._fit()
+        assert w.z > small                                         # 視窗變大,棋盤跟著變大
+        i = w.game.idx(7, 7)
+        x, y = w._xy(i)
+        assert w.cell_at(x, y) == i and w.ox >= 0 and w.oy >= 0
+        w.toggle_fullscreen(True)
+        tk_root.update()
+        assert w.fullscreen
+        w.toggle_fullscreen(False)
+        tk_root.update()
+        assert not w.fullscreen
+    finally:
         w.close()

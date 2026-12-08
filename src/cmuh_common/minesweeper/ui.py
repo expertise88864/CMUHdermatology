@@ -17,9 +17,10 @@ from typing import Optional
 from . import engine, records, solver
 
 FONT = "Microsoft JhengHei UI"
-CS = 24                      # 方格邊長
+CS = 24                      # 方格邊長(100% 縮放、z=1 時;實際 × self.z,見 _fit)
 HEX_S = 13                   # 六角形外接圓半徑
 PAD = 6
+ZOOM_DEFAULT = 1.3           # 預設比原本大 30%(使用者 2026-12-08:棋盤太小)
 DAILY = "daily"
 NUM_COLORS = ("", "#1565c0", "#2e7d32", "#c62828", "#283593", "#6d1b1b", "#00838f", "#212121",
               "#757575", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#ba68c8", "#6a1b9a", "#4a148c",
@@ -53,8 +54,14 @@ class MinesweeperWindow:
         prefs = self.stats.get("prefs") if isinstance(self.stats.get("prefs"), dict) else {}
         self.win = tk.Toplevel(root)
         self.win.title("踩地雷")
-        self.win.resizable(False, False)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
+        # 主程式是 DPI 感知:畫布座標是實際像素 → 乘上螢幕縮放;可以拉大視窗或全螢幕(F11)
+        try:
+            self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
+        except Exception:  # noqa: BLE001
+            self.kd = 1.0
+        self.z = self.kd * ZOOM_DEFAULT
+        self.ox = self.oy = 0.0
         self.board: engine.Board = engine.Board("classic", 9, 9, 10)   # new_game 會換成真正的盤面
         self.items: list = []
         self.started_at: Optional[float] = None
@@ -109,14 +116,16 @@ class MinesweeperWindow:
         self.time_lbl = tk.Label(bar, text="000", font=("Consolas", 18, "bold"), fg="#d32f2f", bg="#1b1b1b",
                                  width=4)
         self.time_lbl.pack(side="right")
-        self.face = tk.Canvas(bar, width=44, height=34, bg="#dfe6e8", highlightthickness=1,
+        fw, fh = int(44 * self.kd), int(34 * self.kd)
+        self.face = tk.Canvas(bar, width=fw, height=fh, bg="#dfe6e8", highlightthickness=1,
                               highlightbackground="#93a1a7", cursor="hand2")
         self.face.pack()
-        self.face_item = self.face.create_image(22, 17)
+        self.face_item = self.face.create_image(fw // 2, fh // 2)
         self.face.bind("<Button-1>", lambda _e: self.new_game())
 
         self.cv = tk.Canvas(self.win, highlightthickness=0, bd=0)
-        self.cv.pack(padx=0, pady=0)
+        self.cv.pack(fill="both", expand=True)
+        self.cv.bind("<Configure>", lambda _e: self._fit())
         self.cv.bind("<ButtonPress-1>", self._press)
         self.cv.bind("<ButtonRelease-1>", self._release)
         self.cv.bind("<Button-3>", self._right)
@@ -127,8 +136,9 @@ class MinesweeperWindow:
         self.msg = ttk.Label(foot, text="", foreground="#2c7c76")
         self.msg.pack(side="left")
         ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right")
+        ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right", padx=4)
         ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
-        self.rule = ttk.Label(self.win, text="", foreground="#5b6a68", wraplength=520, justify="left",
+        self.rule = ttk.Label(self.win, text="", foreground="#5b6a68", wraplength=int(520 * self.kd), justify="left",
                               padding=(8, 0, 8, 8))
         self.rule.pack(fill="x")
 
@@ -140,6 +150,8 @@ class MinesweeperWindow:
             box.bind("<<ComboboxSelected>>", lambda _e: self.new_game())
         self.theme_box.bind("<<ComboboxSelected>>", lambda _e: self._apply_theme())
         self.win.bind("<F2>", lambda _e: self.new_game())
+        self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
+        self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
         self.new_game()
 
     @staticmethod
@@ -219,48 +231,113 @@ class MinesweeperWindow:
     def _hex(self) -> bool:
         return self.board is not None and self.board.mode.topo == "hex"
 
+    # 目前縮放後的尺寸(像素)
+    @property
+    def cs(self) -> float:
+        return CS * self.z
+
+    @property
+    def hs(self) -> float:
+        return HEX_S * self.z
+
+    @property
+    def pad(self) -> float:
+        return PAD * self.z
+
+    def _fs(self, pt: int) -> int:
+        """字級跟著格子一起放大(字型點數本身已含螢幕縮放,所以除掉 kd)。"""
+        return max(6, round(pt * self.z / self.kd / ZOOM_DEFAULT * 1.15))
+
+    def _board_size(self, z: float) -> tuple:
+        b = self.board
+        if self._hex():
+            hw = math.sqrt(3) * HEX_S * z
+            return PAD * z * 2 + hw * b.w + hw / 2, PAD * z * 2 + HEX_S * z * 2 + (b.h - 1) * HEX_S * z * 1.5
+        return PAD * z * 2 + CS * z * b.w, PAD * z * 2 + CS * z * b.h
+
+    @property
+    def fullscreen(self) -> bool:
+        try:
+            return bool(self.win.attributes("-fullscreen"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def toggle_fullscreen(self, on: Optional[bool] = None) -> None:
+        on = (not self.fullscreen) if on is None else on
+        try:
+            self.win.attributes("-fullscreen", on)
+        except Exception:  # noqa: BLE001
+            return
+        if not on:
+            self.win.geometry("")
+
+    def _fit(self, redraw: bool = True) -> None:
+        """依畫布實際大小決定格子要多大(拉大視窗、全螢幕都跟著變),並置中。"""
+        if self.board is None:
+            return
+        bw, bh = self._board_size(1.0)
+        cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
+        if cw < 50 or ch < 50:
+            z = self.kd * ZOOM_DEFAULT
+            cw, ch = bw * z, bh * z
+        else:
+            z = max(self.kd * .6, min(cw / bw, ch / bh))
+        ox, oy = max(0.0, (cw - bw * z) / 2), max(0.0, (ch - bh * z) / 2)
+        changed = abs(z - self.z) > .01 or abs(ox - self.ox) > 1 or abs(oy - self.oy) > 1
+        self.z, self.ox, self.oy = z, ox, oy
+        if changed and redraw:
+            self._build_canvas(resize=False)
+
     def _center(self, i: int) -> tuple:
         b = self.board
         x, y = i % b.w, i // b.w
+        ox, oy, pad = self.ox, self.oy, self.pad
         if self._hex():
-            hw = math.sqrt(3) * HEX_S
-            return PAD + hw / 2 + x * hw + (hw / 2 if y % 2 else 0), PAD + HEX_S + y * HEX_S * 1.5
-        return PAD + x * CS + CS / 2, PAD + y * CS + CS / 2
+            hs = self.hs
+            hw = math.sqrt(3) * hs
+            return ox + pad + hw / 2 + x * hw + (hw / 2 if y % 2 else 0), oy + pad + hs + y * hs * 1.5
+        cs = self.cs
+        return ox + pad + x * cs + cs / 2, oy + pad + y * cs + cs / 2
 
     def cell_at(self, px: float, py: float) -> Optional[int]:
         b = self.board
         if b is None:
             return None
+        px, py = px - self.ox, py - self.oy
+        pad, cs, hs = self.pad, self.cs, self.hs
         if not self._hex():
-            x, y = int((px - PAD) // CS), int((py - PAD) // CS)
+            if px < pad or py < pad:
+                return None
+            x, y = int((px - pad) // cs), int((py - pad) // cs)
             return y * b.w + x if 0 <= x < b.w and 0 <= y < b.h else None
-        best, best_d = None, HEX_S ** 2
-        ry = int((py - PAD) // (HEX_S * 1.5))
-        hw = math.sqrt(3) * HEX_S
+        best, best_d = None, hs ** 2
+        ry = int((py - pad) // (hs * 1.5))
+        hw = math.sqrt(3) * hs
         for y in (ry - 1, ry, ry + 1):
             if not 0 <= y < b.h:
                 continue
-            rx = int((px - PAD) // hw)
+            rx = int((px - pad) // hw)
             for x in (rx - 1, rx, rx + 1):
                 if 0 <= x < b.w:
                     cx, cy = self._center(y * b.w + x)
+                    cx, cy = cx - self.ox, cy - self.oy
                     d = (cx - px) ** 2 + (cy - py) ** 2
                     if d < best_d:
                         best, best_d = y * b.w + x, d
         return best
 
-    def _build_canvas(self) -> None:
+    def _build_canvas(self, resize: bool = True) -> None:
         b = self.board
         if b is None:
             return
         th = self.theme
-        if self._hex():
-            hw = math.sqrt(3) * HEX_S
-            W = PAD * 2 + hw * b.w + hw / 2
-            H = PAD * 2 + HEX_S * 2 + (b.h - 1) * HEX_S * 1.5
-        else:
-            W, H = PAD * 2 + CS * b.w, PAD * 2 + CS * b.h
-        self.cv.configure(width=int(W), height=int(H), bg=th["bg"])
+        if resize:                                 # 新局:沒拉大/全螢幕時視窗回到預設大小
+            W, H = self._board_size(self.kd * ZOOM_DEFAULT)
+            self.cv.configure(width=int(W), height=int(H))
+            if not self.fullscreen and self.win.state() != "zoomed":
+                self.win.geometry("")
+            self._fit(redraw=False)
+        self.cv.configure(bg=th["bg"])
         self.bar.configure(bg=th["bg"])
         self.face.configure(bg=th["bg"])
         self.cv.delete("all")
@@ -271,11 +348,12 @@ class MinesweeperWindow:
                 pts = []
                 for k in range(6):
                     a = math.pi / 180 * (60 * k - 30)
-                    pts += [cx + (HEX_S - .5) * math.cos(a), cy + (HEX_S - .5) * math.sin(a)]
+                    pts += [cx + (self.hs - .5) * math.cos(a), cy + (self.hs - .5) * math.sin(a)]
                 shape = self.cv.create_polygon(pts, fill=th["hidden"], outline=th["edge"])
             else:
-                shape = self.cv.create_rectangle(cx - CS / 2 + 1, cy - CS / 2 + 1, cx + CS / 2 - 1,
-                                                 cy + CS / 2 - 1, fill=th["hidden"], outline=th["edge"])
+                h = self.cs / 2
+                shape = self.cv.create_rectangle(cx - h + 1, cy - h + 1, cx + h - 1, cy + h - 1,
+                                                 fill=th["hidden"], outline=th["edge"])
             self.items.append({"shape": shape, "deco": []})
         self._redraw()
 
@@ -301,21 +379,30 @@ class MinesweeperWindow:
                 it["deco"] += self._draw_mine(cx, cy, b.mine[i])
             elif b.number(i):
                 n = b.number(i)
-                it["deco"].append(self.cv.create_text(cx, cy + 1, text=str(n), font=(FONT, 11, "bold"),
+                it["deco"].append(self.cv.create_text(cx, cy + 1, text=str(n), font=(FONT, self._fs(11), "bold"),
                                                       fill=NUM_COLORS[min(n, len(NUM_COLORS) - 1)]))
         else:
             self.cv.itemconfigure(it["shape"], fill=th["hidden"])
             if b.flags[i]:
                 it["deco"] += self._draw_flag(cx, cy, b.flags[i])
                 if b.over and not b.won and b.flags[i] != b.mine[i]:
-                    it["deco"].append(self.cv.create_line(cx - 7, cy - 7, cx + 7, cy + 7, fill="#d32f2f", width=2))
-                    it["deco"].append(self.cv.create_line(cx - 7, cy + 7, cx + 7, cy - 7, fill="#d32f2f", width=2))
+                    d = 7 * self._u()
+                    it["deco"].append(self.cv.create_line(cx - d, cy - d, cx + d, cy + d, fill="#d32f2f", width=2))
+                    it["deco"].append(self.cv.create_line(cx - d, cy + d, cx + d, cy - d, fill="#d32f2f", width=2))
+
+    def _u(self) -> float:
+        """裝飾圖案(旗子、地雷)的單位:原本 24 px 格子的 1 px。"""
+        return self.cs / CS
 
     def _draw_flag(self, cx, cy, n) -> list:
-        out = [self.cv.create_line(cx - 3, cy - 7, cx - 3, cy + 7, fill="#37474f", width=2),
-               self.cv.create_polygon(cx - 2, cy - 7, cx + 6, cy - 3, cx - 2, cy + 1, fill="#e53935", outline="")]
+        u = self._u()
+        out = [self.cv.create_line(cx - 3 * u, cy - 7 * u, cx - 3 * u, cy + 7 * u, fill="#37474f",
+                                   width=max(2, round(2 * u))),
+               self.cv.create_polygon(cx - 2 * u, cy - 7 * u, cx + 6 * u, cy - 3 * u, cx - 2 * u, cy + u,
+                                      fill="#e53935", outline="")]
         if n > 1:
-            out.append(self.cv.create_text(cx + 6, cy + 5, text=str(n), font=(FONT, 8, "bold"), fill="#b71c1c"))
+            out.append(self.cv.create_text(cx + 6 * u, cy + 5 * u, text=str(n), font=(FONT, self._fs(8), "bold"),
+                                           fill="#b71c1c"))
         return out
 
     def _draw_mine(self, cx, cy, n) -> list:
@@ -323,14 +410,18 @@ class MinesweeperWindow:
             img = self._mite_img()
             out = [self.cv.create_image(cx, cy, image=img)]
         else:
-            out = [self.cv.create_oval(cx - 6, cy - 6, cx + 6, cy + 6, fill="#212121", outline="")]
+            u = self._u()
+            out = [self.cv.create_oval(cx - 6 * u, cy - 6 * u, cx + 6 * u, cy + 6 * u, fill="#212121", outline="")]
             for a in range(4):
                 ang = math.pi / 4 * a
-                dx, dy = 9 * math.cos(ang), 9 * math.sin(ang)
-                out.append(self.cv.create_line(cx - dx, cy - dy, cx + dx, cy + dy, fill="#212121", width=2))
-            out.append(self.cv.create_oval(cx - 3, cy - 3, cx - 1, cy - 1, fill="#ffffff", outline=""))
+                dx, dy = 9 * u * math.cos(ang), 9 * u * math.sin(ang)
+                out.append(self.cv.create_line(cx - dx, cy - dy, cx + dx, cy + dy, fill="#212121",
+                                               width=max(2, round(2 * u))))
+            out.append(self.cv.create_oval(cx - 3 * u, cy - 3 * u, cx - u, cy - u, fill="#ffffff", outline=""))
         if n > 1:
-            out.append(self.cv.create_text(cx + 7, cy + 6, text=str(n), font=(FONT, 8, "bold"), fill="#b71c1c"))
+            u = self._u()
+            out.append(self.cv.create_text(cx + 7 * u, cy + 6 * u, text=str(n), font=(FONT, self._fs(8), "bold"),
+                                           fill="#b71c1c"))
         return out
 
     def _photo(self, key, sp, scale: int, bg: str):
@@ -349,14 +440,14 @@ class MinesweeperWindow:
     def _mite_img(self):
         from ..desk_pet import sprites
         sp = _crop(sprites.render(sprites.Look(stage=1, variety="cream")))
-        return self._photo("mite", sp, 1, self.theme["open"])
+        return self._photo("mite", sp, max(1, round(self._u())), self.theme["open"])
 
     def _set_face(self, kind: str) -> None:
         from ..desk_pet import sprites
         look = {"normal": sprites.Look(stage=1), "wow": sprites.Look(stage=1, mood="wow"),
                 "lost": sprites.Look(stage=1, mood="sad", sy=.8),
                 "won": sprites.Look(stage=1, mood="happy", acc="shades")}[kind]
-        img = self._photo(("face", look), _crop(sprites.render(look)), 2, self.theme["bg"])
+        img = self._photo(("face", look), _crop(sprites.render(look)), max(2, round(2 * self.kd)), self.theme["bg"])
         self.face.itemconfigure(self.face_item, image=img)
 
     def _update_counter(self) -> None:

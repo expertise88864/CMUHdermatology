@@ -30,6 +30,10 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
 
     games = ttk.LabelFrame(parent, text="小遊戲", padding=10)
     games.pack(fill="x")
+    head = ttk.Frame(games)
+    head.pack(fill="x", pady=(0, 8))
+    ttk.Button(head, text="我的戰績", command=lambda: _show_records(parent), width=12).pack(side="left")
+    ttk.Label(head, text="各遊戲分開記幾勝幾負，只存在這台電腦。", foreground="gray").pack(side="left", padx=10)
     row = ttk.Frame(games)
     row.pack(fill="x")
     ttk.Button(row, text="踩地雷", command=open_minesweeper, width=12).pack(side="left")
@@ -88,3 +92,12 @@ def _romance_opener(parent) -> Callable[[], None]:
             holder.pop("win", None)
 
     return open_window
+
+
+def _show_records(parent) -> None:
+    try:
+        from .game_records import show_dialog
+        from .paths import get_conf_path
+        show_dialog(parent, get_conf_path)
+    except Exception:  # noqa: BLE001
+        logging.warning("[戰績] 開啟失敗(不影響其他功能)", exc_info=True)
