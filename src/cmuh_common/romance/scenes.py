@@ -30,8 +30,18 @@ SCENES = {
                     "time": "street"},
     "hotel_night": {"sky": ("#3a2c2a", "#5a443c"), "floor": ("#4a3a33", "#33271f"), "name": "飯店房間・夜",
                     "time": "hotel"},
+    # 使用者 2026-12-09 新故事線用的場景
+    "site_dusk": {"sky": ("#e9a36d", "#f7d9b8"), "floor": ("#b9ada0", "#8f8478"), "name": "施工中的照光中心・黃昏",
+                  "time": "site"},
+    "vending_night": {"sky": ("#10141f", "#222b3d"), "floor": ("#2b3140", "#1a1e28"), "name": "急診後門・凌晨",
+                      "time": "vending"},
+    "darkroom": {"sky": ("#240707", "#3a0d0d"), "floor": ("#2a0b0b", "#1a0505"), "name": "暗房",
+                 "time": "darkroom"},
+    "concert_hall": {"sky": ("#120f18", "#241d2e"), "floor": ("#5a3b26", "#3a2416"), "name": "空的演奏廳",
+                     "time": "concert"},
 }
-DARK = {"oncall_night", "lab_rain", "gala", "rooftop_night", "hall", "street_rain", "hotel_night"}
+DARK = {"oncall_night", "lab_rain", "gala", "rooftop_night", "hall", "street_rain", "hotel_night", "vending_night",
+        "darkroom", "concert_hall"}
 
 
 def _mix(c1: str, c2: str, t: float) -> str:
@@ -236,6 +246,63 @@ def draw(cv, scene: str, tag: str = "bg") -> None:
         _glow(cv, 410, 236, 70, 60, "#ffcf8a", tag)                                                    # 檯燈光暈
         cv.create_polygon(392, 222, 428, 222, 438, 250, 382, 250, fill="#ffe3b0", outline="", tags=tag)
         cv.create_rectangle(407, 250, 413, 270, fill="#3a2a22", outline="", tags=tag)
+    elif t == "site":                                                    # 施工中:鷹架、一扇裝好的窗、光束
+        for x in range(40, W, 110):
+            cv.create_rectangle(x, 40, x + 8, HORIZON, fill="#8a8f96", outline="", tags=tag)
+        for y in range(70, HORIZON, 70):
+            cv.create_line(0, y, W, y, fill="#9aa0a8", width=4, tags=tag)
+            for x in range(40, W, 110):
+                cv.create_line(x, y, x + 110, y + 70, fill="#a9aeb5", width=2, tags=tag)
+        cv.create_rectangle(300, 60, 520, 230, fill="#c9c2b8", outline="", tags=tag)                 # 牆
+        _window(cv, 340, 85, 140, 120, ("#ffb07a", "#ffe2c0"), tag, rng=rng)
+        cv.create_polygon(340, 205, 480, 205, 640, H, 260, H, fill="#ffd9a8", stipple="gray25", outline="",
+                          tags=tag)                                                                  # 窗光落到地上
+        for k in range(5):                                                                           # 堆著的建材
+            cv.create_rectangle(620 + k * 6, 260 - k * 10, 780 - k * 6, 270 - k * 10, fill="#cdb79a",
+                                outline="#9c8668", tags=tag)
+        cv.create_rectangle(70, 250, 150, 300, fill="#7d8792", outline="", tags=tag)                  # 水泥袋
+    elif t == "vending":                                                 # 急診後門:販賣機的光、台階、紅色指示燈
+        cv.create_rectangle(0, 60, W, HORIZON, fill="#1d2330", outline="", tags=tag)
+        cv.create_rectangle(80, 120, 230, HORIZON, fill="#2c3446", outline="#4a5570", width=2, tags=tag)   # 鐵門
+        cv.create_rectangle(110, 90, 200, 112, fill="#c62828", outline="", tags=tag)
+        cv.create_text(155, 101, text="急診", fill="#ffffff", font=("Microsoft JhengHei UI", 10, "bold"), tags=tag)
+        cv.create_rectangle(470, 100, 600, HORIZON, fill="#d9dde6", outline="#9aa3b5", width=2, tags=tag)  # 販賣機
+        cv.create_rectangle(482, 112, 588, 230, fill="#f6f8ff", outline="", tags=tag)
+        for r in range(4):
+            for c in range(4):
+                lit = (r, c) == (2, 1)
+                cv.create_rectangle(488 + c * 25, 118 + r * 27, 508 + c * 25, 140 + r * 27,
+                                    fill="#ffb74d" if lit else "#9fa8bf", outline="", tags=tag)
+        _glow(cv, 535, 180, 120, 110, "#cfe0ff", tag)
+        for k in range(3):                                                                           # 台階
+            cv.create_rectangle(240 + k * 20, HORIZON - 14 + k * 14, 440 - k * 20, HORIZON + k * 14,
+                                fill="#3a4152", outline="#4c5468", tags=tag)
+        cv.create_line(0, 70, W, 70, fill="#2a3142", width=6, tags=tag)
+    elif t == "darkroom":                                                # 暗房:紅燈、晾著的相紙、水槽
+        _glow(cv, 410, 60, 150, 90, "#ff3b2f", tag, stipple="gray50")
+        cv.create_oval(395, 45, 425, 75, fill="#ff5a4a", outline="", tags=tag)
+        cv.create_line(60, 110, 760, 110, fill="#5a1a1a", width=2, tags=tag)                         # 晾相紙的線
+        for k, x in enumerate(range(90, 740, 90)):
+            cv.create_rectangle(x, 116, x + 60, 196, fill="#e8c9c2" if k % 3 else "#d6b2aa", outline="#7a2a2a",
+                                tags=tag)
+            cv.create_rectangle(x + 26, 106, x + 34, 120, fill="#2a0a0a", outline="", tags=tag)       # 夾子
+        cv.create_rectangle(120, 250, 700, HORIZON + 10, fill="#3a1212", outline="#5a1c1c", width=2, tags=tag)   # 水槽
+        for k in range(3):
+            cv.create_rectangle(160 + k * 180, 258, 300 + k * 180, 292, fill="#4a1a1a", outline="#6a2a2a", tags=tag)
+    elif t == "concert":                                                 # 空的演奏廳:一盞舞台燈、一張椅子、譜架
+        cv.create_rectangle(0, 0, W, 60, fill="#2a1f33", outline="", tags=tag)
+        for x in range(0, W, 60):                                                                    # 牆面的木條
+            cv.create_line(x, 60, x, HORIZON, fill="#2e2538", width=2, tags=tag)
+        cv.create_polygon(360, 0, 460, 0, 600, HORIZON + 40, 220, HORIZON + 40, fill="#fff1c8",
+                          stipple="gray25", outline="", tags=tag)                                    # 舞台燈
+        cv.create_rectangle(160, HORIZON - 20, 660, HORIZON + 30, fill="#6b4a33", outline="#8a6446", tags=tag)   # 舞台
+        cv.create_rectangle(395, 230, 425, 270, fill="#3a2a22", outline="", tags=tag)                 # 椅子
+        cv.create_line(470, 200, 470, 280, fill="#2a2a2a", width=3, tags=tag)                         # 譜架
+        cv.create_polygon(445, 190, 495, 190, 490, 220, 450, 220, fill="#2a2a2a", outline="", tags=tag)
+        for row in range(3):                                                                         # 觀眾席
+            for x in range(20 + row * 10, W, 52):
+                cv.create_rectangle(x, 340 + row * 40, x + 40, 360 + row * 40, fill="#5a1e2a", outline="#3a121c",
+                                    tags=tag)
     if getattr(cv, "hifi", False):
         _finish(cv, scene, t)
     cv.create_text(12, 12, anchor="nw", text=sc["name"], font=("Microsoft JhengHei UI", 9),

@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+"""戀愛遊戲介面與手感(使用者 2026-12-09):打字機、自動、快進、隱藏對話框、按鈕發亮、數值提示、設定。"""
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from cmuh_common.romance import engine  # noqa: E402
+
+
+def _win(tk_root, tmp_path, **profile):
+    from cmuh_common.romance.ui import RomanceWindow
+    w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    w.start_new(engine.Profile(name="測試", **profile))
+    return w
+
+
+def _pump(tk_root, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        tk_root.update()
+        time.sleep(.01)
+
+
+def _to_say(w):
+    for _ in range(40):
+        if w.view.kind == "say" and len(w.view.text) > 8:
+            return
+        w.next()
+
+
+def test_typewriter_first_click_completes_second_advances(tk_root, tmp_path):
+    w = _win(tk_root, tmp_path)
+    try:
+        _to_say(w)
+        assert w._typing is not None                               # 字是一個一個跑出來的
+        item, full = w._typing["item"], w._typing["text"]
+        assert w.cv.itemcget(item, "text") == ""
+        pos = (w.story.ch, w.story.pos)
+        w.next()                                                  # 第一下:整句顯示
+        assert w._typing is None and w.cv.itemcget(item, "text") == full
+        assert (w.story.ch, w.story.pos) == pos
+        w.next()                                                  # 第二下:下一句
+        assert (w.story.ch, w.story.pos) != pos
+    finally:
+        w.close()
+
+
+def test_typing_runs_on_its_own_and_instant_speed_skips_it(tk_root, tmp_path):
+    w = _win(tk_root, tmp_path)
+    try:
+        w.settings["speed"] = "fast"
+        _to_say(w)
+        _pump(tk_root, 2.5)
+        assert w._typing is None                                  # 自己打完
+        assert w.cv.itemcget(w._indicator, "text") == "▼"
+        w.settings["speed"] = "instant"
+        w.next()
+        _to_say(w)
+        assert w._typing is None                                  # 瞬間:不打字
+    finally:
+        w.close()
+
+
+def test_skip_runs_to_the_next_choice_and_auto_advances(tk_root, tmp_path):
+    w = _win(tk_root, tmp_path)
+    try:
+        w.toggle_skip()
+        for _ in range(400):
+            if w.view.kind == "choice":
+                break
+            _pump(tk_root, .05)
+        assert w.view.kind == "choice"                            # 快進停在選項
+        w.toggle_skip()
+        w.pick(w.view.options[0][0])
+        w.settings["speed"] = "instant"
+        w.next()
+        pos = (w.story.ch, w.story.pos)
+        w.toggle_auto()
+        _pump(tk_root, 4.5)
+        assert (w.story.ch, w.story.pos) != pos                   # 自動播放會自己往下
+        w.toggle_auto()
+    finally:
+        w.close()
+
+
+def test_hide_ui_then_click_brings_it_back_without_advancing(tk_root, tmp_path):
+    w = _win(tk_root, tmp_path)
+    try:
+        _to_say(w)
+        w.next()
+        pos = (w.story.ch, w.story.pos)
+        w.toggle_ui()
+        assert all(w.cv.itemcget(i, "state") == "hidden" for i in w.cv.find_withtag("ui"))
+        w.next()                                                  # 點一下:只是叫回對話框
+        assert not w._ui_hidden and (w.story.ch, w.story.pos) == pos
+        assert any(w.cv.itemcget(i, "state") != "hidden" for i in w.cv.find_withtag("ui"))
+    finally:
+        w.close()
+
+
+def test_choice_hover_glows_and_pick_shows_stat_toast(tk_root, tmp_path):
+    w = _win(tk_root, tmp_path)
+    try:
+        w.settings["speed"] = "instant"
+        for _ in range(200):
+            if w.view.kind == "choice":
+                break
+            w.next()
+        x1, y1, x2, y2, _cb = w._buttons[0]
+        art = w._btn_art.get(0)
+        if art is not None:                                       # 有 Pillow:按鈕是圖,移上去換發亮的圖
+
+            class _E:
+                pass
+            e = _E()
+            e.x, e.y = (x1 + x2) / 2 * w.k, (y1 + y2) / 2 * w.k
+            w._motion(e)
+            assert str(w.cv.itemcget(art[0], "image")) == str(art[2])
+        w.pick(w.view.options[0][0])
+        texts = [w.cv.itemcget(i, "text") for i in w.cv.find_withtag("toast") if w.cv.type(i) == "text"]
+        assert texts and any("+" in t for t in texts)              # 「好感 +3」之類的提示
+        _pump(tk_root, 3.5)
+        assert not w.cv.find_withtag("toast")                     # 飄走消失
+    finally:
+        w.close()
+
+
+def test_speed_setting_is_saved_and_loaded(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    w = _win(tk_root, tmp_path)
+    try:
+        w.show_settings()
+        w._new_settings["speed"].set("slow")
+        w._new_settings["apply"]()
+    finally:
+        w.close()
+    data = json.loads(open(tmp_path / "romance_save.json", encoding="utf-8").read())
+    assert data["settings"] == {"speed": "slow"}
+    w2 = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        assert w2.settings["speed"] == "slow"
+    finally:
+        w2.close()
+    (tmp_path / "romance_save.json").write_text(json.dumps({"settings": {"speed": "warp"}}), encoding="utf-8")
+    assert engine.load_file(str(tmp_path / "romance_save.json"))[0]["settings"] == {}   # 不認得的值丟掉
+
+
+def test_hide_boss_key_stops_auto_and_typing(tk_root, tmp_path):
+    w = _win(tk_root, tmp_path)
+    try:
+        _to_say(w)
+        w.toggle_auto()
+        w.hide()
+        assert not w._auto and w._typing is None and not w._jobs
+    finally:
+        w.close()
+
+
+def test_interrupted_fade_or_hop_settles_the_portrait(tk_root, tmp_path):
+    """點太快:淡入/換表情彈跳還沒跑完就重畫,立繪要回到完整、原位,不能卡在半透明或偏移。"""
+    w = _win(tk_root, tmp_path, route="qiao")
+    try:
+        w._draw_portrait("qiao", "normal")
+        item = w.cv.find_withtag("char")[0]
+        full, xy = w._photos["char"], tuple(w.cv.coords(item))
+        assert str(w.cv.itemcget(item, "image")) != str(full)     # 正在淡入(第一格)
+        w._cancel_jobs()                                         # 下一次重畫會取消動畫
+        w._draw_portrait("qiao", "normal")
+        assert str(w.cv.itemcget(item, "image")) == str(full)
+        w._draw_portrait("qiao", "smile")                        # 同一人換表情:彈一下
+        item = w.cv.find_withtag("char")[0]
+        xy = tuple(w.cv.coords(item))
+        w._cancel_jobs()
+        w._draw_portrait("qiao", "smile")
+        assert tuple(w.cv.coords(item)) == tuple(w._char_xy) and tuple(w._char_xy) != xy
+    finally:
+        w.close()

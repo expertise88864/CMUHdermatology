@@ -70,8 +70,9 @@ def test_script_is_well_formed():
             elif kind == "bg":
                 assert n[1] in ui.SCENES, n
             elif kind == "s":
-                assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES), n
-                assert n[2] in ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised"), n
+                assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES
+                                                or portrait.art_path(n[1], "m", n[2]) or portrait.art_path(n[1], "f", n[2])), n
+                assert n[2] in portrait.EXPRESSIONS, n
             elif kind == "quiz":
                 q = script.QUIZZES[n[1]]
                 assert 0 <= q["answer"] < len(q["options"]) and q["explain"]
@@ -214,7 +215,7 @@ def test_save_roundtrip_and_bad_saves(monkeypatch):
 def test_save_file_keeps_endings(tmp_path):
     p = str(tmp_path / "romance_save.json")
     data, ok = engine.load_file(p)
-    assert ok and data == {"save": None, "endings": []}
+    assert ok and data == {"save": None, "endings": [], "settings": {}}
     engine.save_file(p, {"save": None, "endings": ["sweet", "bogus"]})
     data, ok = engine.load_file(p)
     assert data["endings"] == ["sweet"]
@@ -418,7 +419,7 @@ def test_bl_route_fixed_genders_and_save_roundtrip():
 def test_bl_all_endings_reachable_and_ids_unique():
     from cmuh_common.romance import script_bl
     assert not set(script_bl.ENDING_BY_ID) & set(script.ENDING_BY_ID)
-    assert engine.ALL_ENDING_COUNT == len(script.ENDINGS) + len(script_bl.ENDINGS)
+    assert engine.ALL_ENDING_COUNT == sum(len(m.ENDINGS) for m in engine.ROUTES.values())   # 各路線結局 id 不重複
     rng = random.Random(1)
     got = set()
     for _ in range(3000):
