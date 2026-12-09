@@ -16,7 +16,9 @@ import os
 from typing import Optional
 
 ART_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "art")
-EXPRESSIONS = ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised")
+EXPRESSIONS = ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised", "tender")
+# 程式畫的立繪沒有的表情,借用最接近的(tender 溫柔凝視 → smile)
+VECTOR_EXPR = {"tender": "smile"}
 
 # 角色造型:頭髮(底、陰影、亮光)、眼睛(外圈、內圈)、髮型、眼型、服裝
 STYLES = {
@@ -31,6 +33,12 @@ STYLES = {
     # 兩側短髮往外翹、銳利的眼、深藍刷手服外披白袍
     "lu": {"hair": ("#2a211c", "#140f0c", "#7a6656"), "eye": ("#2a1f18", "#8a6a4a"), "outfit": "coat",
            "inner": ("#2c3e66", "#1f2d4d"), "hair_m": "part", "hair_f": "soft", "eyes": "sharp"},
+    # 白芷(門診護理師)、程遠(個管師):交付圖檔前的程式立繪(使用者 2026-12-09)
+    "bai": {"hair": ("#3b2a22", "#24170f", "#8a6a55"), "eye": ("#3a2418", "#8a5a3a"), "outfit": "scrub",
+            "inner": ("#e893aa", "#c96f88"), "hair_m": "neat", "hair_f": "long", "eyes": "gentle"},
+    "cheng": {"hair": ("#1e1e24", "#0f0f14", "#5a5f70"), "eye": ("#2a2a33", "#6a6f80"), "outfit": "suit",
+              "suit": ("#8a95a3", "#6b7684"), "tie": ("#2f4a6e", "#22375a"), "shirt": "#fbfbfd",
+              "hair_m": "neat", "hair_f": "soft", "eyes": "gentle"},
     "boss": {"hair": ("#a9a9b0", "#82828a", "#d6d6dc"), "eye": ("#3a3a3a", "#6a6a6a"), "outfit": "coat",
              "inner": ("#8fa3b8", "#6f8399"), "tie": ("#3b5b7a", "#2a4560"), "hair_m": "neat", "hair_f": "neat",
              "eyes": "small", "age": True},
@@ -123,6 +131,7 @@ def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, 
 def draw_vector(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str) -> str:
     """程式畫的立繪。cv 可以是 Tk Canvas,也可以是 paint.PilCanvas(高畫質,多了柔光與陰影)。"""
     st = STYLES.get(who, STYLES["gu"])
+    expr = VECTOR_EXPR.get(expr, expr)
     expr = expr if expr in EXPRESSIONS else "normal"
     female = gender == "f"
     hair_style = st["hair_f"] if female else st["hair_m"]

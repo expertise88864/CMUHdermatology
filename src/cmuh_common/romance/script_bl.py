@@ -10,6 +10,9 @@ from __future__ import annotations
 
 ROUTE_ID = "lu"
 ROUTE_NAME = "陸星野篇"           # 畫面上不標示 BL(使用者 2026-12-09)
+LEAD = "lu"
+FIXED_ME, FIXED_LI = "m", "m"
+NOTE = "陸星野篇：角色設定固定，輸入名字就能開始。"
 START_STATS = {"aff": 10, "trust": 10, "skill": 3, "charm": 3}
 
 _WEEK = ("choice", [
