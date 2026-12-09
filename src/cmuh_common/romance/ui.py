@@ -402,6 +402,8 @@ class RomanceWindow:
         if not self._ui_hidden and self._indicator is not None and self._typing is not None:
             self.cv.itemconfigure(self._indicator, state="hidden")
         if not self._ui_hidden and self._typing is None:
+            self.cv.delete("veil")                     # 淡入/彈跳的收尾會被取消:先直接做完(外審第 3 輪)
+            self._settle_portrait()
             self._cancel_jobs()                        # 叫回來:自動／快進重新排下一步,▼ 重新閃(外審第 2 輪)
             self._after_text()
 
@@ -648,9 +650,8 @@ class RomanceWindow:
         got = self._portrait_pil(who, expr, gender)     # (PIL 圖, 左上角像素座標):圖檔 → Pillow 程式立繪
         photo = self._to_photo(got[0]) if got is not None else None
         if got is None or photo is None:
-            self._char_xy = None
-            if who not in portrait.STYLES:             # 只有圖檔的角色:圖讀不了就空著,不拿別人的臉(外審第 2 輪)
-                return
+            self._char_xy = None                       # 交給 portrait.draw:沒有 Pillow 也能用 Tk 讀 art/ 的 PNG;
+            # 只有圖檔的角色讀不了圖時它回 "none",不會畫成別人的臉(外審第 3 輪)
             if portrait.draw(self.cv, who, expr, gender, 612, 30, "char", k=self.k) == "vector":
                 self._fit("char")
             return

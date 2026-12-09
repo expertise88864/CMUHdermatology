@@ -333,3 +333,36 @@ def test_art_only_character_stays_empty_when_its_image_fails(tk_root, tmp_path, 
             cv.destroy()
     finally:
         w.close()
+
+
+def test_revealing_ui_during_fade_finishes_the_fade(tk_root, tmp_path):
+    """外審第 3 輪:淡入還沒跑完就藏起再叫回對話框,不能把黑幕留在畫面上。"""
+    w = _win(tk_root, tmp_path)
+    try:
+        w.settings["speed"] = "instant"
+        _to_say(w)
+        w._fade_in()
+        assert w.cv.find_withtag("veil")
+        w.toggle_ui()
+        w.toggle_ui()
+        assert not w.cv.find_withtag("veil")
+    finally:
+        w.close()
+
+
+def test_art_only_character_uses_local_png_through_tk_without_pillow(tk_root, tmp_path, monkeypatch):
+    """外審第 3 輪:沒有 Pillow 時,art/ 裡自己放的 PNG 仍要用 Tk 顯示(沈岸不能消失)。"""
+    from cmuh_common.romance import portrait
+    from test_romance_2026_12_04 import _write_png
+    monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))
+    monkeypatch.setattr(portrait, "_photo_cache", {})
+    monkeypatch.setattr(portrait, "art_image", lambda *a: None)          # 模擬 Pillow 讀不了
+    _write_png(tmp_path / "shen_m_smile.png", 30, 40, (10, 120, 200))
+    w = _win(tk_root, tmp_path, route="shen")
+    try:
+        monkeypatch.setattr(w, "_portrait_pil", lambda *a: None)
+        w._draw_portrait("shen", "smile")
+        items = w.cv.find_withtag("char")
+        assert items and w.cv.type(items[0]) == "image"
+    finally:
+        w.close()
