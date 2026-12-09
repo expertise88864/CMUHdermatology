@@ -129,3 +129,48 @@ def test_window_keeps_only_the_current_felt(tk_root, tmp_path):
         assert not any(k[0] == "felt" for k in cardart._cache)
     finally:
         w.close()
+
+
+def test_every_mahjong_tile_has_its_own_face():
+    """使用者 2026-12-09:麻將牌面也要細緻 —— 萬筒條、字牌、花牌 42 種都畫成完整牌面,彼此不同。"""
+    seen = set()
+    for t in range(42):
+        for w, h in ((46, 64), (30, 42)):
+            img = cardart.mahjong(t, w, h)
+            assert img is not None, (t, cardart.last_error)
+            p = cardart.pad(w)
+            assert img.size == (w + 2 * p, h + 2 * p)
+        seen.add(img.tobytes())
+    assert len(seen) == 42
+    blank = cardart.tile(30, 42).tobytes()
+    assert blank not in seen                                     # 不是空白牌身
+
+
+def test_mahjong_window_tiles_are_images_and_clickable(tk_root, tmp_path):
+    from cmuh_common.tablegames.mahjong_ui import MahjongWindow
+    w = MahjongWindow(tk_root, records_path=str(tmp_path / "rec.json"), rng=random.Random(4))
+    try:
+        w.render()
+        texts = [w.cv.itemcget(i, "text") for i in w.cv.find_all() if w.cv.type(i) == "text"]
+        assert not any(t in ("萬", "筒", "條") for t in texts)      # 牌面文字已經畫在圖裡
+        assert len(_images(w.cv)) > 30
+    finally:
+        w.close()
+
+
+def test_xiangqi_board_pieces_and_window(tk_root, tmp_path):
+    """使用者 2026-12-09:象棋棋盤也要細緻 —— 木紋棋盤、木頭棋子、木頭桌面。"""
+    b = cardart.xiangqi_board(58 * 1.5, 34 * 1.5)
+    assert b is not None and b.size == (round(8 * 87 + 2 * 51), round(9 * 87 + 2 * 51))
+    red, black = cardart.xiangqi_piece("帥", True, 50), cardart.xiangqi_piece("將", False, 50)
+    assert red is not None and black is not None and red.tobytes() != black.tobytes()
+    from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow
+    w = XiangqiWindow(tk_root, records_path=str(tmp_path / "rec.json"), rng=random.Random(6))
+    try:
+        w.render()
+        assert len(_images(w.cv)) >= 1 + 1 + 32                   # 桌面 + 棋盤 + 32 顆子
+        i = next(k for k, p in enumerate(w.game.board) if p and (p > 0) == (w.human > 0))
+        w.click_point(i)
+        assert w.sel == i
+    finally:
+        w.close()

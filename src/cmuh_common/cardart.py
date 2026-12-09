@@ -371,7 +371,7 @@ def color_card(color: Optional[str], w: int, h: int, *, wild: bool = False, back
 
 
 # ── 麻將牌身 ─────────────────────────────────────────────────────────
-def _tile(w: int, h: int, back: bool, glow: bool):
+def _tile(w: int, h: int, back: bool, glow: bool, t: Optional[int] = None):
     from PIL import ImageDraw
     big, (x0, y0), r = _frame(w, h, glow, lift=.7)
     k = SS
@@ -387,13 +387,154 @@ def _tile(w: int, h: int, back: bool, glow: bool):
         _body(big, x0, y0, w, int(face_h), r, "#f4ecd6", top="#fffdf5", border="#b9ae8f", glow=glow)
         d = ImageDraw.Draw(big)                         # 牌面左上的光
         d.line((x0 + r, y0 + k * 1.5, x0 + w * k * .6, y0 + k * 1.5), fill=(255, 255, 255), width=max(1, k))
+        if t is not None:
+            _mj_face(big, t, x0, y0, w * k, face_h * k)
     return _finish(big, w, h)
 
 
 def tile(w: int, h: int, *, back: bool = False, glow: bool = False):
-    """麻將牌身(文字由呼叫端疊上去)。牌面在上方 (1 - 0.1) 的高度裡。"""
+    """麻將牌身(空白牌面)。牌面在上方 (1 - 0.1) 的高度裡。"""
     w, h = max(8, int(w)), max(10, int(h))
     return _remember(("tile", w, h, back, glow), lambda: _tile(w, h, back, glow))
+
+
+def mahjong(t: int, w: int, h: int, *, glow: bool = False):
+    """完整的麻將牌(牌身 + 牌面圖案):萬子、筒子、條子、字牌、花牌。t 的編碼同 tablegames.mahjong。"""
+    w, h = max(8, int(w)), max(10, int(h))
+    return _remember(("mj", t, w, h, glow), lambda: _tile(w, h, False, glow, t))
+
+
+# ── 麻將牌面 ─────────────────────────────────────────────────────────
+MJ_RED, MJ_GREEN, MJ_BLUE, MJ_INK = "#c0262d", "#13804a", "#1d4f9c", "#1d2433"
+NUM_CN = ("一", "二", "三", "四", "五", "六", "七", "八", "九")
+HONORS = ("東", "南", "西", "北", "中", "發", "白")
+FLOWERS = ("春", "夏", "秋", "冬", "梅", "蘭", "竹", "菊")
+_G, _B, _R = MJ_GREEN, MJ_BLUE, MJ_RED
+# 筒子:圓的位置(牌面 0..1 座標)與顏色
+DOTS = {
+    2: [(.5, .27, _G), (.5, .73, _B)],
+    3: [(.24, .2, _B), (.5, .5, _R), (.76, .8, _G)],
+    4: [(.28, .27, _B), (.72, .27, _G), (.28, .73, _G), (.72, .73, _B)],
+    5: [(.26, .22, _B), (.74, .22, _G), (.5, .5, _R), (.26, .78, _G), (.74, .78, _B)],
+    6: [(.3, .17, _G), (.7, .17, _G), (.3, .52, _R), (.7, .52, _R), (.3, .83, _R), (.7, .83, _R)],
+    7: [(.2, .12, _G), (.5, .24, _G), (.8, .36, _G), (.3, .62, _R), (.7, .62, _R), (.3, .87, _R), (.7, .87, _R)],
+    8: [(.3, y, _B) for y in (.12, .37, .63, .88)] + [(.7, y, _B) for y in (.12, .37, .63, .88)],
+    9: [(x, y, c) for y, c in ((.17, _B), (.5, _R), (.83, _G)) for x in (.2, .5, .8)],
+}
+# 條子:每根竹子的中心與顏色
+STICKS = {
+    2: [(.5, .27, _G), (.5, .73, _G)],
+    3: [(.5, .27, _G), (.3, .73, _G), (.7, .73, _G)],
+    4: [(.3, .27, _G), (.7, .27, _G), (.3, .73, _G), (.7, .73, _G)],
+    5: [(.25, .27, _G), (.75, .27, _G), (.5, .5, _R), (.25, .73, _G), (.75, .73, _G)],
+    6: [(x, y, _G) for y in (.27, .73) for x in (.22, .5, .78)],
+    7: [(.5, .17, _R)] + [(x, y, _G) for y in (.5, .83) for x in (.22, .5, .78)],
+    8: [(x, y, _G) for y in (.27, .73) for x in (.17, .39, .61, .83)],
+    9: [(x, y, _R if x == .5 else _G) for y in (.17, .5, .83) for x in (.22, .5, .78)],
+}
+
+
+def _kai(size: int):
+    return _font(size, "kaiu.ttf", "msjhbd.ttc", "mingliub.ttc")
+
+
+def _glyph(d, x, y, text, size, color, *, bold=True) -> None:
+    d.text((x, y), text, font=_kai(max(4, round(size))), fill=_rgb(color), anchor="mm",
+           stroke_width=max(0, round(size * .045)) if bold else 0, stroke_fill=_rgb(color))
+
+
+def _dot(d, cx, cy, r, color) -> None:
+    """筒子的一個圓:外圈色環、白圈、內圈同色、中心點。"""
+    c = _rgb(color)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c)
+    d.ellipse((cx - r * .74, cy - r * .74, cx + r * .74, cy + r * .74), fill=(250, 246, 232))
+    d.ellipse((cx - r * .52, cy - r * .52, cx + r * .52, cy + r * .52), fill=c)
+    d.ellipse((cx - r * .2, cy - r * .2, cx + r * .2, cy + r * .2), fill=(250, 246, 232))
+
+
+def _stick(d, cx, cy, sw, sh, color) -> None:
+    """條子的一根竹子:圓角長條、上中下三個竹節。"""
+    c = _rgb(color)
+    dark = _rgb(_mix(color, "#000000", .35))
+    d.rounded_rectangle((cx - sw / 2, cy - sh / 2, cx + sw / 2, cy + sh / 2), sw / 2, fill=c)
+    for f in (-.5, 0, .5):
+        y = cy + sh * f * .9
+        d.line((cx - sw * .62, y, cx + sw * .62, y), fill=dark, width=max(1, round(sw * .28)))
+    d.line((cx, cy - sh * .4, cx, cy + sh * .4), fill=_rgb(_mix(color, "#ffffff", .45)), width=max(1, round(sw * .16)))
+
+
+def _bird(d, fx, fy, fw, fh) -> None:
+    """一條:原創的簡化孔雀(綠身、紅冠、扇形尾羽)。"""
+    cx, cy = fx + fw * .5, fy + fh * .55
+    for j in range(5):                                     # 尾羽
+        a = math.pi * (.62 + j * .19)
+        ex, ey = cx + math.cos(a) * fw * .44, cy + fh * .1 + math.sin(a) * fh * .36
+        d.line((cx, cy + fh * .1, ex, ey), fill=_rgb(MJ_GREEN), width=max(1, round(fw * .05)))
+        r = fw * .07
+        d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=_rgb(MJ_BLUE if j % 2 else MJ_RED))
+    d.ellipse((cx - fw * .2, cy - fh * .1, cx + fw * .16, cy + fh * .2), fill=_rgb(MJ_GREEN))       # 身體
+    hx, hy, hr = cx + fw * .14, cy - fh * .2, fw * .1
+    d.ellipse((hx - hr, hy - hr, hx + hr, hy + hr), fill=_rgb(MJ_GREEN))                            # 頭
+    d.polygon([(hx + hr * .7, hy - hr * .2), (hx + hr * 2.1, hy + hr * .25), (hx + hr * .7, hy + hr * .5)],
+              fill=_rgb("#d89a1c"))                                                                  # 嘴
+    for j in range(3):                                     # 頭冠
+        d.ellipse((hx - hr * .9 + j * hr * .7, hy - hr * 2.1, hx - hr * .4 + j * hr * .7, hy - hr * 1.4),
+                  fill=_rgb(MJ_RED))
+    d.ellipse((hx, hy - hr * .35, hx + hr * .38, hy + hr * .03), fill=(255, 255, 255))               # 眼
+
+
+def _mj_face(big, t: int, x0: float, y0: float, fw: float, fh: float) -> None:
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(big)
+    m = fw * .1                                            # 牌面留邊
+    fx, fy, iw, ih = x0 + m, y0 + m * 1.1, fw - 2 * m, fh - 2.2 * m
+    if t < 9:                                              # 萬子:上數字(墨色)、下「萬」(紅)
+        _glyph(d, fx + iw / 2, fy + ih * .27, NUM_CN[t], ih * .44, MJ_INK)
+        _glyph(d, fx + iw / 2, fy + ih * .75, "萬", ih * .44, MJ_RED, bold=False)
+    elif t < 18:                                           # 筒子
+        n = t - 8
+        if n == 1:
+            cx, cy, r = fx + iw / 2, fy + ih / 2, min(iw, ih) * .47
+            for j, col in enumerate((MJ_GREEN, MJ_BLUE, MJ_RED, MJ_GREEN)):   # 一筒:多層大圓
+                rr = r * (1 - j * .22)
+                d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=_rgb(col))
+                d.ellipse((cx - rr * .86, cy - rr * .86, cx + rr * .86, cy + rr * .86), fill=(250, 246, 232))
+            for j in range(8):
+                a = math.tau * j / 8
+                px_, py_ = cx + math.cos(a) * r * .62, cy + math.sin(a) * r * .62
+                d.ellipse((px_ - r * .07, py_ - r * .07, px_ + r * .07, py_ + r * .07), fill=_rgb(MJ_RED))
+            d.ellipse((cx - r * .2, cy - r * .2, cx + r * .2, cy + r * .2), fill=_rgb(MJ_RED))
+        else:
+            r = min(iw, ih) * {2: .21, 3: .19, 4: .2, 5: .18, 6: .17, 7: .14, 8: .14, 9: .15}[n]
+            for px_, py_, col in DOTS[n]:
+                _dot(d, fx + iw * px_, fy + ih * py_, r, col)
+    elif t < 27:                                           # 條子
+        n = t - 17
+        if n == 1:
+            _bird(d, fx, fy, iw, ih)
+        else:
+            rows = 3 if n in (7, 9) else 2
+            sh = ih * (.27 if rows == 3 else .4)
+            sw = iw * (.13 if n == 8 else .15)
+            for px_, py_, col in STICKS[n]:
+                _stick(d, fx + iw * px_, fy + ih * py_, sw, sh, col)
+    elif t < 34:                                           # 字牌
+        name = HONORS[t - 27]
+        if name == "白":                                   # 白板:藍色雙框
+            for j, lw in ((0, .07), (.17, .035)):
+                d.rectangle((fx + iw * (.08 + j), fy + ih * (.06 + j * .8), fx + iw * (.92 - j), fy + ih * (.94 - j * .8)),
+                            outline=_rgb(MJ_BLUE), width=max(1, round(iw * lw)))
+        else:
+            col = {"中": MJ_RED, "發": MJ_GREEN}.get(name, MJ_INK)
+            _glyph(d, fx + iw / 2, fy + ih / 2, name, min(iw * 1.02, ih * .8), col)
+    else:                                                  # 花牌:字 + 角落編號
+        k = t - 34
+        col = (MJ_GREEN, MJ_RED, "#b86b12", MJ_BLUE, MJ_RED, "#7b3fa0", MJ_GREEN, "#b86b12")[k]
+        _glyph(d, fx + iw / 2, fy + ih * .58, FLOWERS[k], min(iw * .9, ih * .62), col)
+        _glyph(d, fx + iw * .16, fy + ih * .1, str(k % 4 + 1), ih * .2, MJ_BLUE if k < 4 else MJ_RED, bold=False)
+        for j in range(3):                                 # 小花飾
+            cx, cy, r = fx + iw * (.66 + j * .12), fy + ih * .1, iw * .045
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=_rgb(col))
 
 
 # ── 牌桌 ─────────────────────────────────────────────────────────────
@@ -525,3 +666,134 @@ def draw_felt(win, cw: int, ch: int, color: str, *, rim: bool = True) -> bool:
 def px(win, base: float) -> int:
     """基準長度 → 實際像素(牌的大小)。"""
     return max(1, round(base * win.s))
+
+
+# ── 象棋:木紋桌面、棋盤、棋子(使用者 2026-12-09:象棋棋盤也要細緻) ────────────────
+def _wood(w: int, h: int, light: str, dark: str, seed: int = 11):
+    """木紋:橫向拉長的雜訊 + 年輪起伏。"""
+    from PIL import Image, ImageFilter
+    import random
+    rnd = random.Random(seed)
+    nw, nh = max(2, w // 24), max(2, h // 2)
+    noise = Image.frombytes("L", (nw, nh), bytes(rnd.randrange(0, 256) for _ in range(nw * nh)))
+    noise = noise.resize((w, h), Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(1.2))
+    bands = Image.frombytes("L", (1, h), bytes(int(128 + 127 * math.sin(y / max(1, h) * 38 + math.sin(y / 23) * 2))
+                                                for y in range(h))).resize((w, h))
+    mask = Image.blend(noise, bands, .45).point([min(255, max(0, int((i - 70) * 1.6))) for i in range(256)])
+    return Image.composite(Image.new("RGB", (w, h), _rgb(dark)), Image.new("RGB", (w, h), _rgb(light)),
+                           mask.point(lambda v: int(v * .55)))
+
+
+def draw_wood_table(win, cw: int, ch: int) -> bool:
+    """整張畫布鋪深色木頭桌面(象棋)。只留目前大小的一張。"""
+    _photos(win).new_frame()
+    key = ("wood", int(cw), int(ch))
+    cur = getattr(win, "_felt", None)
+    if cur is None or cur[0] != key:
+        win._felt = None
+        try:
+            from PIL import ImageDraw, ImageFilter, ImageTk
+            img = _wood(max(2, int(cw)), max(2, int(ch)), "#6b4426", "#3e2412")
+            dark = img.copy()
+            vig = __import__("PIL.Image", fromlist=["Image"]).new("L", img.size, 255)
+            ImageDraw.Draw(vig).ellipse((-cw * .2, -ch * .3, cw * 1.2, ch * 1.3), fill=0)
+            vig = vig.filter(ImageFilter.GaussianBlur(min(cw, ch) * .12)).point(lambda v: int(v * .5))
+            dark.paste((20, 10, 4), (0, 0, img.width, img.height))
+            img.paste(dark, (0, 0), vig)
+            photo = ImageTk.PhotoImage(img, master=win.cv)
+        except Exception as e:  # noqa: BLE001
+            global last_error
+            last_error = f"wood: {e!r}"
+            return False
+        win._felt = cur = (key, photo)
+    win.cv.create_image(-win.ox / win.s, -win.oy / win.s, image=cur[1], anchor="nw")
+    return True
+
+
+def _xq_board(gap: float, margin: float, line_w: int):
+    from PIL import Image, ImageDraw
+    k = SS
+    g, mg = gap * k, margin * k                          # 小數格距:交叉點跟 Tk 座標完全對齊
+    W_, H_ = round((8 * gap + 2 * margin)) * k, round((9 * gap + 2 * margin)) * k
+    img = _wood(W_, H_, "#e9c88e", "#c99a5b", seed=5).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    ink = _rgb("#4a2c12")
+    lw = max(1, line_w * k)
+    fr = round(mg * .28)                                 # 外框:深色木邊 + 內細線
+    d.rectangle((0, 0, W_ - 1, H_ - 1), outline=_rgb("#5a3412"), width=fr)
+    d.rectangle((fr, fr, W_ - 1 - fr, H_ - 1 - fr), outline=_rgb("#f6dfae"), width=max(1, k))
+    x0, y0 = mg, mg
+    x1, y1 = x0 + 8 * g, y0 + 9 * g
+    o = round(g * .12)
+    d.rectangle((x0 - o, y0 - o, x1 + o, y1 + o), outline=ink, width=lw * 2)       # 外圍粗框
+    for r in range(10):
+        d.line((x0, y0 + r * g, x1, y0 + r * g), fill=ink, width=lw)
+    for c in range(9):
+        if c in (0, 8):
+            d.line((x0 + c * g, y0, x0 + c * g, y1), fill=ink, width=lw)
+        else:
+            d.line((x0 + c * g, y0, x0 + c * g, y0 + 4 * g), fill=ink, width=lw)
+            d.line((x0 + c * g, y0 + 5 * g, x0 + c * g, y1), fill=ink, width=lw)
+    for top in (y0, y0 + 7 * g):                         # 九宮
+        d.line((x0 + 3 * g, top, x0 + 5 * g, top + 2 * g), fill=ink, width=lw)
+        d.line((x0 + 5 * g, top, x0 + 3 * g, top + 2 * g), fill=ink, width=lw)
+    a, b = round(g * .08), round(g * .2)                 # 炮位、兵位的十字角標
+    marks = [(1, 2), (7, 2), (1, 7), (7, 7)] + [(c, r) for r in (3, 6) for c in (0, 2, 4, 6, 8)]
+    for c, r in marks:
+        cx, cy = x0 + c * g, y0 + r * g
+        for sx in (-1, 1):
+            if (c == 0 and sx < 0) or (c == 8 and sx > 0):
+                continue
+            for sy in (-1, 1):
+                px_, py_ = cx + sx * a, cy + sy * a
+                d.line((px_, py_, px_ + sx * b, py_), fill=ink, width=max(1, lw * 3 // 4))
+                d.line((px_, py_, px_, py_ + sy * b), fill=ink, width=max(1, lw * 3 // 4))
+    river = y0 + 4.5 * g                                 # 楚河 漢界
+    for text, cx in (("楚　河", x0 + 2 * g), ("漢　界", x0 + 6 * g)):
+        d.text((cx, river), text, font=_kai(round(g * .55)), fill=_rgb("#6a3c14"), anchor="mm",
+               stroke_width=max(1, round(g * .02)), stroke_fill=_rgb("#6a3c14"))
+    return img.resize((W_ // k, H_ // k), Image.Resampling.LANCZOS)
+
+
+def xiangqi_board(gap_px: float, margin_px: float, line_px: int = 2):
+    """木紋棋盤(RGBA)。格距 gap_px、四周留 margin_px;左上第一個交叉點在 (margin, margin)。"""
+    g, m = round(max(4.0, gap_px), 2), round(max(2.0, margin_px), 2)
+    return _remember(("xqboard", g, m, int(line_px)), lambda: _xq_board(g, m, max(1, int(line_px))))
+
+
+def _xq_piece(text: str, red: bool, dpx: int):
+    from PIL import Image, ImageDraw, ImageFilter
+    k = SS
+    p = pad(dpx)
+    n = (dpx + 2 * p) * k
+    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    c, r = n / 2, dpx * k / 2
+    sh = Image.new("L", (n, n), 0)                       # 陰影
+    ImageDraw.Draw(sh).ellipse((c - r + r * .05, c - r + r * .14, c + r + r * .05, c + r + r * .14), fill=140)
+    sh = sh.filter(ImageFilter.GaussianBlur(r * .1))
+    shadow = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    shadow.putalpha(sh)
+    img.alpha_composite(shadow)
+    d = ImageDraw.Draw(img)
+    d.ellipse((c - r, c - r + r * .1, c + r, c + r + r * .1), fill=_rgb("#9a6a36"))      # 側面厚度
+    face = Image.new("L", (n, n), 0)                     # 頂面:左上亮、右下暗的放射漸層
+    ImageDraw.Draw(face).ellipse((c - r, c - r, c + r, c + r), fill=255)
+    grad = Image.radial_gradient("L").resize((int(r * 2.6), int(r * 2.6)))
+    lit = Image.new("RGB", (n, n), _rgb("#d9b27a"))
+    lit.paste(Image.composite(Image.new("RGB", grad.size, _rgb("#d9b27a")), Image.new("RGB", grad.size, _rgb("#f8e6c2")),
+                              grad), (int(c - r * 1.6), int(c - r * 1.6)))
+    lit.putalpha(face)
+    img.alpha_composite(lit.convert("RGBA") if lit.mode != "RGBA" else lit)
+    d = ImageDraw.Draw(img)
+    d.ellipse((c - r, c - r, c + r, c + r), outline=_rgb("#8a5a28"), width=max(1, round(r * .05)))
+    ink = _rgb("#b3221b" if red else "#1d1a16")
+    rr = r * .8                                           # 刻線圈
+    d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=ink, width=max(1, round(r * .045)))
+    d.text((c, c - r * .02), text, font=_kai(round(r * 1.12)), fill=ink, anchor="mm",
+           stroke_width=max(1, round(r * .045)), stroke_fill=ink)
+    return img.resize((dpx + 2 * p, dpx + 2 * p), Image.Resampling.LANCZOS)
+
+
+def xiangqi_piece(text: str, red: bool, dpx: int):
+    """木頭棋子(RGBA,含 pad 透明邊)。dpx 是棋子直徑(像素)。"""
+    return _remember(("xqpiece", text, red, int(dpx)), lambda: _xq_piece(text, red, max(8, int(dpx))))

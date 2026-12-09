@@ -10,15 +10,18 @@ import random
 import threading
 from typing import Optional
 
+from .. import cardart
 from ..game_window import FONT, ScaledGameWindow
 from . import xiangqi as xq
 
 GAP = 58
 X0, Y0 = 60, 40
+BOARD_M = 34                     # 木紋棋盤四周的邊(棋子半徑約 25,邊上的子不會超出棋盤)
 
 
 class XiangqiWindow(ScaledGameWindow):
     BG = "#e9d3a6"
+    FELT = "wood"                                  # 木頭桌面 + 木紋棋盤、木頭棋子(cardart)
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="象棋", game_id="xiangqi", records_path=records_path)
@@ -136,6 +139,44 @@ class XiangqiWindow(ScaledGameWindow):
     def render_scene(self) -> None:
         cv, g = self.cv, self.game
         x1, y1 = X0 + 8 * GAP, Y0 + 9 * GAP
+        board = cardart.xiangqi_board(GAP * self.s, BOARD_M * self.s, max(1, round(2 * self.s / 1.5)))
+        photo = cardart._photos(self).get(board)
+        hifi = photo is not None
+        if hifi:                                       # 木紋棋盤(格線、九宮、炮兵角標、楚河漢界都在圖裡)
+            cv.create_image(X0 - BOARD_M, Y0 - BOARD_M, image=photo, anchor="nw")
+        else:
+            self._tk_board(x1, y1)
+        targets = {t for f, t in g.moves() if f == self.sel} if self.sel is not None else set()
+        last = g.history[-1][0] if g.history else None
+        r = GAP * .43
+        for i, p in enumerate(g.board):
+            x, y = self._xy(i)
+            if p:
+                s = xq.side(p)
+                hl = "#2e7d32" if self.hint_mv and i == self.hint_mv[0] else \
+                    ("#1565c0" if i == self.sel else ("#ff8f00" if last and i == last[1] else None))
+                d = cardart.px(self, 2 * r)
+                if hifi and cardart.draw_image(self, x - r, y - r,
+                                               cardart.xiangqi_piece(xq.NAMES[s][abs(p)], s == xq.RED, d), d):
+                    if hl:                             # 選取／上一步／提示:外圈發亮
+                        cv.create_oval(x - r - 3, y - r - 3, x + r + 3, y + r + 3, outline=hl, width=4)
+                else:
+                    cv.create_oval(x - r, y - r, x + r, y + r, fill="#fff6e0", outline=hl or "#5d4037", width=4)
+                    cv.create_oval(x - r * .82, y - r * .82, x + r * .82, y + r * .82, outline="#c9a46a", width=1)
+                    cv.create_text(x, y, text=xq.NAMES[s][abs(p)], fill="#c62828" if s == xq.RED else "#1d1d1d",
+                                   font=(FONT, self.fs(17), "bold"))
+            if i in targets:
+                cv.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#43a047", outline="#e8f5e9", width=2)
+            if self.hint_mv and i == self.hint_mv[1]:
+                cv.create_rectangle(x - r, y - r, x + r, y + r, outline="#2e7d32", width=3, dash=(4, 2))
+            if last and i == last[0]:
+                cv.create_rectangle(x - 8, y - 8, x + 8, y + 8, outline="#ff8f00", width=2)
+            self.hit(x - GAP / 2, y - GAP / 2, x + GAP / 2, y + GAP / 2, lambda i=i: self.click_point(i))
+        self._side_panel()
+
+    def _tk_board(self, x1: float, y1: float) -> None:
+        """沒有 Pillow 時的棋盤(原本的 Tk 畫法)。"""
+        cv = self.cv
         cv.create_rectangle(X0 - 24, Y0 - 24, x1 + 24, y1 + 24, fill="#f3dfb5", outline="#7a5a2e", width=3)
         for r in range(10):
             cv.create_line(X0, Y0 + r * GAP, x1, Y0 + r * GAP, fill="#7a5a2e", width=2)
@@ -150,28 +191,12 @@ class XiangqiWindow(ScaledGameWindow):
             cv.create_line(X0 + 5 * GAP, top, X0 + 3 * GAP, top + 2 * GAP, fill="#7a5a2e", width=2)
         cv.create_text(X0 + 2 * GAP, Y0 + 4.5 * GAP, text="楚　河", fill="#7a5a2e", font=(FONT, self.fs(18), "bold"))
         cv.create_text(X0 + 6 * GAP, Y0 + 4.5 * GAP, text="漢　界", fill="#7a5a2e", font=(FONT, self.fs(18), "bold"))
-        targets = {t for f, t in g.moves() if f == self.sel} if self.sel is not None else set()
-        last = g.history[-1][0] if g.history else None
-        r = GAP * .43
-        for i, p in enumerate(g.board):
-            x, y = self._xy(i)
-            if p:
-                s = xq.side(p)
-                ring = "#2e7d32" if self.hint_mv and i == self.hint_mv[0] else \
-                    ("#1565c0" if i == self.sel else ("#ff8f00" if last and i == last[1] else "#5d4037"))
-                cv.create_oval(x - r, y - r, x + r, y + r, fill="#fff6e0", outline=ring, width=4)
-                cv.create_oval(x - r * .82, y - r * .82, x + r * .82, y + r * .82, outline="#c9a46a", width=1)
-                cv.create_text(x, y, text=xq.NAMES[s][abs(p)], fill="#c62828" if s == xq.RED else "#1d1d1d",
-                               font=(FONT, self.fs(17), "bold"))
-            if i in targets:
-                cv.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#43a047", outline="")
-            if self.hint_mv and i == self.hint_mv[1]:
-                cv.create_rectangle(x - r, y - r, x + r, y + r, outline="#2e7d32", width=3, dash=(4, 2))
-            if last and i == last[0]:
-                cv.create_rectangle(x - 8, y - 8, x + 8, y + 8, outline="#ff8f00", width=2)
-            self.hit(x - GAP / 2, y - GAP / 2, x + GAP / 2, y + GAP / 2, lambda i=i: self.click_point(i))
-        # 右邊:難度、執紅執黑
+
+    def _side_panel(self) -> None:
+        cv, g = self.cv, self.game
+        # 右邊:難度、執紅執黑(放在米色面板上,木頭桌面上的字才看得清楚)
         px = 640
+        cv.create_rectangle(px - 18, 18, px + 300, 410, fill="#f6e7c8", outline="#8d6e63", width=2)
         cv.create_text(px + 130, 40, text="對手", fill="#5d4037", font=(FONT, self.fs(11), "bold"))
         for k, (lv, name) in enumerate(xq.LEVELS.items()):
             x = px + k * 90
