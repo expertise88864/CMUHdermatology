@@ -11,6 +11,7 @@ import logging
 import random
 from typing import Any, Optional
 
+from .. import cardart
 from . import bigtwo, pickred, sevens
 from .deck import Card
 
@@ -295,6 +296,14 @@ class CardTableWindow:
         w, h = CW * small, CH * small
         if raised:
             y -= 18
+        wpx, hpx = cardart.px(self, w), cardart.px(self, h)       # 高畫質牌面(Pillow);不行才用下面的 Tk 畫法
+        face = c is not None and up
+        img = cardart.poker(c.rank if c is not None and up else None, c.suit if c is not None and up else None,
+                            wpx, hpx, up=face, glow=glow)
+        if cardart.draw_image(self, x, y, img, wpx):
+            if kind and face:
+                self.hits.append((x, y, x + w, y + h, kind, obj))
+            return
         if not up or c is None:
             cv.create_rectangle(x, y, x + w, y + h, fill="#3b5ba5", outline="#ffffff", width=2)
             cv.create_rectangle(x + 5, y + 5, x + w - 5, y + h - 5, fill="", outline="#8fb0ff")
@@ -342,13 +351,14 @@ class CardTableWindow:
             cw, ch = int(W * self.kd), int(H * self.kd)
         self.s = min(cw / W, ch / H)                           # 先算好縮放,字級才跟得上
         self.ox, self.oy = (cw - W * self.s) / 2, (ch - H * self.s) / 2
-        steps = 12
-        for k in range(steps):
-            t = k / (steps - 1)
-            a = [int(FELT[0][i:i + 2], 16) for i in (1, 3, 5)]
-            b = [int(FELT[1][i:i + 2], 16) for i in (1, 3, 5)]
-            col = "#" + "".join(f"{int(x + (y - x) * t):02x}" for x, y in zip(a, b, strict=True))
-            cv.create_rectangle(0, k * H / steps, W, (k + 1) * H / steps + 1, fill=col, outline="")
+        if not cardart.draw_felt(self, cw, ch, FELT[0]):         # 絨布牌桌(Pillow);不行就畫漸層
+            steps = 12
+            for k in range(steps):
+                t = k / (steps - 1)
+                a = [int(FELT[0][i:i + 2], 16) for i in (1, 3, 5)]
+                b = [int(FELT[1][i:i + 2], 16) for i in (1, 3, 5)]
+                col = "#" + "".join(f"{int(x + (y - x) * t):02x}" for x, y in zip(a, b, strict=True))
+                cv.create_rectangle(0, k * H / steps, W, (k + 1) * H / steps + 1, fill=col, outline="")
         if self.game_id == "pickred":
             def extra(p: int) -> str:
                 return f"　{g.score(p)} 分"

@@ -17,6 +17,7 @@ FONT = "Microsoft JhengHei UI"
 class ScaledGameWindow:
     W, H = 960, 640
     BG = "#1f5f3f"
+    FELT = False                              # True:背景鋪絨布牌桌(cardart,牌類遊戲用)
 
     def __init__(self, root, *, title: str, game_id: str, records_path: str) -> None:
         import tkinter as tk
@@ -151,7 +152,12 @@ class ScaledGameWindow:
             cw, ch = int(self.W * self.kd), int(self.H * self.kd)
         self.s = min(cw / self.W, ch / self.H)
         self.ox, self.oy = (cw - self.W * self.s) / 2, (ch - self.H * self.s) / 2
-        cv.create_rectangle(0, 0, self.W, self.H, fill=self.BG, outline="")
+        felt = False
+        if self.FELT:
+            from . import cardart
+            felt = cardart.draw_felt(self, cw, ch, self.BG)
+        if not felt:
+            cv.create_rectangle(0, 0, self.W, self.H, fill=self.BG, outline="")
         self.render_scene()
         cv.scale("all", 0, 0, self.s, self.s)
         cv.move("all", self.ox, self.oy)

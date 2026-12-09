@@ -9,6 +9,7 @@ from __future__ import annotations
 import random
 from typing import Optional
 
+from .. import cardart
 from ..game_window import FONT, ScaledGameWindow
 from . import mahjong as mj
 
@@ -21,6 +22,7 @@ SUIT_COLOR = ("#c62828", "#1565c0", "#2e7d32")
 class MahjongWindow(ScaledGameWindow):
     W, H = 1120, 760
     BG = "#1e5a45"
+    FELT = True
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="麻將", game_id="mahjong", records_path=records_path)
@@ -156,11 +158,19 @@ class MahjongWindow(ScaledGameWindow):
     def _tile(self, x: float, y: float, t: Optional[int], w: float = TW, h: float = TH, *, glow: bool = False,
               back: bool = False, cb=None) -> None:
         cv = self.cv
+        wpx = cardart.px(self, w)
+        hifi = cardart.draw_image(self, x, y, cardart.tile(wpx, cardart.px(self, h), back=back or t is None,
+                                                           glow=glow), wpx)   # 高畫質牌身(有厚度與陰影)
         if back or t is None:
-            cv.create_rectangle(x, y, x + w, y + h, fill="#2e7d6b", outline="#e0f2f1", width=1)
+            if not hifi:
+                cv.create_rectangle(x, y, x + w, y + h, fill="#2e7d6b", outline="#e0f2f1", width=1)
             return
-        cv.create_rectangle(x, y, x + w, y + h, fill="#fffbee", outline="#ffb300" if glow else "#8d8770",
-                            width=4 if glow else 1)
+        full_h = h
+        if hifi:
+            h *= .9                                          # 牌面在上面 9 成,下緣是牌的厚度
+        else:
+            cv.create_rectangle(x, y, x + w, y + h, fill="#fffbee", outline="#ffb300" if glow else "#8d8770",
+                                width=4 if glow else 1)
         size = w / TW
         if t < 27:
             cv.create_text(x + w / 2, y + h * .32, text=mj.NUM_CN[t % 9], fill="#3a2a1a",
@@ -176,7 +186,7 @@ class MahjongWindow(ScaledGameWindow):
         else:
             cv.create_text(x + w / 2, y + h / 2, text=mj.tile_name(t), fill="#8e24aa", font=(FONT, self.fs(14 * size), "bold"))
         if cb is not None:
-            self.hit(x, y, x + w, y + h, cb)
+            self.hit(x, y, x + w, y + full_h, cb)
 
     def _button(self, x: float, y: float, w: float, text: str, cb, color: str = "#ffb300") -> None:
         self.cv.create_rectangle(x, y, x + w, y + 40, fill=color, outline="#ffffff", width=2)

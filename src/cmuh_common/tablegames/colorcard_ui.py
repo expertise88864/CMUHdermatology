@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from typing import Optional
 
+from .. import cardart
 from ..game_window import FONT, ScaledGameWindow
 from . import colorcard as cc
 
@@ -16,6 +17,7 @@ AI_DELAY_MS = 750
 
 class ColorCardWindow(ScaledGameWindow):
     BG = "#24324a"
+    FELT = True
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="換色接龍", game_id="colorcard", records_path=records_path)
@@ -120,18 +122,24 @@ class ColorCardWindow(ScaledGameWindow):
               cb=None) -> None:
         cv = self.cv
         w, h = CW * small, CH * small
+        wpx = cardart.px(self, w)
+        img = cardart.color_card(None if c is None or c.wild else COLOR_HEX[c.color], wpx, cardart.px(self, h),
+                                 wild=c is not None and c.wild, back=c is None, glow=glow, quad=COLOR_HEX)
+        hifi = cardart.draw_image(self, x, y, img, wpx)        # 高畫質牌身;牌面文字仍用 Tk 疊上去
         if c is None:
-            cv.create_rectangle(x, y, x + w, y + h, fill="#2b2b2b", outline="#ffffff", width=2)
-            cv.create_oval(x + w * .2, y + h * .3, x + w * .8, y + h * .7, fill="#e53935", outline="")
+            if not hifi:
+                cv.create_rectangle(x, y, x + w, y + h, fill="#2b2b2b", outline="#ffffff", width=2)
+                cv.create_oval(x + w * .2, y + h * .3, x + w * .8, y + h * .7, fill="#e53935", outline="")
             return
-        fill = "#3a3a3a" if c.wild else COLOR_HEX[c.color]
-        cv.create_rectangle(x, y, x + w, y + h, fill=fill, outline="#ffe082" if glow else "#ffffff",
-                            width=5 if glow else 2)
-        cv.create_oval(x + w * .12, y + h * .22, x + w * .88, y + h * .78, fill="#ffffff", outline="")
-        if c.wild:
-            for k, col in enumerate(COLOR_HEX):
-                cv.create_arc(x + w * .2, y + h * .3, x + w * .8, y + h * .7, start=90 * k, extent=90, fill=col,
-                              outline="")
+        if not hifi:
+            fill = "#3a3a3a" if c.wild else COLOR_HEX[c.color]
+            cv.create_rectangle(x, y, x + w, y + h, fill=fill, outline="#ffe082" if glow else "#ffffff",
+                                width=5 if glow else 2)
+            cv.create_oval(x + w * .12, y + h * .22, x + w * .88, y + h * .78, fill="#ffffff", outline="")
+            if c.wild:
+                for k, col in enumerate(COLOR_HEX):
+                    cv.create_arc(x + w * .2, y + h * .3, x + w * .8, y + h * .7, start=90 * k, extent=90, fill=col,
+                                  outline="")
         txt = c.face
         cv.create_text(x + w / 2, y + h / 2, text=txt, fill="#1d1d1d" if not c.wild else "#ffffff",
                        font=(FONT, self.fs((18 if len(txt) <= 2 else 11) * small), "bold"))

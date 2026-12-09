@@ -9,6 +9,7 @@ from __future__ import annotations
 import random
 from typing import Optional
 
+from .. import cardart
 from ..cards.deck import Card
 from ..game_window import FONT, ScaledGameWindow
 from . import bridge as br
@@ -20,6 +21,7 @@ AI_DELAY_MS = 650
 class BridgeWindow(ScaledGameWindow):
     W, H = 1040, 720
     BG = "#1f4f3a"
+    FELT = True
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="橋牌", game_id="bridge", records_path=records_path)
@@ -108,6 +110,14 @@ class BridgeWindow(ScaledGameWindow):
               cb=None, hit_w: Optional[float] = None) -> None:
         cv = self.cv
         w, h = CW * small, CH * small
+        wpx = cardart.px(self, w)
+        face = up and c is not None
+        img = cardart.poker(c.rank if face and c else None, c.suit if face and c else None, wpx, cardart.px(self, h),
+                            up=face, glow=glow)
+        if cardart.draw_image(self, x, y, img, wpx):          # 高畫質牌面;不行才用下面的 Tk 畫法
+            if cb is not None and face:
+                self.hit(x, y, x + (hit_w if hit_w is not None else w), y + h, cb)
+            return
         if not up or c is None:
             cv.create_rectangle(x, y, x + w, y + h, fill="#3b5ba5", outline="#ffffff", width=2)
             return
