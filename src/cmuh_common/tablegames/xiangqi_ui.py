@@ -139,12 +139,9 @@ class XiangqiWindow(ScaledGameWindow):
     def render_scene(self) -> None:
         cv, g = self.cv, self.game
         x1, y1 = X0 + 8 * GAP, Y0 + 9 * GAP
-        board = cardart.xiangqi_board(GAP * self.s, BOARD_M * self.s, max(1, round(2 * self.s / 1.5)))
-        photo = cardart._photos(self).get(board)
-        hifi = photo is not None
-        if hifi:                                       # 木紋棋盤(格線、九宮、炮兵角標、楚河漢界都在圖裡)
-            cv.create_image(X0 - BOARD_M, Y0 - BOARD_M, image=photo, anchor="nw")
-        else:
+        hifi = cardart.draw_xiangqi_board(self, X0 - BOARD_M, Y0 - BOARD_M, GAP * self.s, BOARD_M * self.s,
+                                          max(1, round(2 * self.s / 1.5)))   # 木紋棋盤(格線、九宮、角標、楚河漢界)
+        if not hifi:
             self._tk_board(x1, y1)
         targets = {t for f, t in g.moves() if f == self.sel} if self.sel is not None else set()
         last = g.history[-1][0] if g.history else None

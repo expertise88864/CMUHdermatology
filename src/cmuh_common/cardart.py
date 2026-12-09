@@ -435,7 +435,17 @@ STICKS = {
 
 
 def _kai(size: int):
-    return _font(size, "kaiu.ttf", "msjhbd.ttc", "mingliub.ttc")
+    """中文字型(標楷體 → 微軟正黑體 → 細明體)。都沒有就丟例外:Pillow 預設字型畫不出中文,
+    會讓不同的牌／棋子長得一樣;讓呼叫端退回 Tk 文字(外審第 1 輪)。"""
+    from PIL import ImageFont
+    for n in ("kaiu.ttf", "msjhbd.ttc", "mingliub.ttc"):
+        p = os.path.join(_FONT_DIR, n)
+        if os.path.isfile(p):
+            try:
+                return ImageFont.truetype(p, size)
+            except OSError:
+                continue
+    raise RuntimeError("找不到中文字型")
 
 
 def _glyph(d, x, y, text, size, color, *, bold=True) -> None:
@@ -756,9 +766,36 @@ def _xq_board(gap: float, margin: float, line_w: int):
 
 
 def xiangqi_board(gap_px: float, margin_px: float, line_px: int = 2):
-    """木紋棋盤(RGBA)。格距 gap_px、四周留 margin_px;左上第一個交叉點在 (margin, margin)。"""
+    """木紋棋盤(RGBA)。格距 gap_px、四周留 margin_px;左上第一個交叉點在 (margin, margin)。
+    不進共用快取(每種視窗大小一張太佔記憶體,外審第 1 輪);視窗用 draw_xiangqi_board 只留目前這張。"""
+    global last_error
     g, m = round(max(4.0, gap_px), 2), round(max(2.0, margin_px), 2)
-    return _remember(("xqboard", g, m, int(line_px)), lambda: _xq_board(g, m, max(1, int(line_px))))
+    try:
+        return _xq_board(g, m, max(1, int(line_px)))
+    except Exception as e:  # noqa: BLE001
+        last_error = f"xqboard: {e!r}"
+        return None
+
+
+def draw_xiangqi_board(win, x: float, y: float, gap_px: float, margin_px: float, line_px: int = 2) -> bool:
+    """把棋盤貼在基準座標 (x, y)。每個視窗只留目前大小的一張(跟桌面一樣)。"""
+    key = (round(gap_px, 2), round(margin_px, 2), int(line_px))
+    cur = getattr(win, "_xq_board", None)
+    if cur is None or cur[0] != key:
+        win._xq_board = None
+        img = xiangqi_board(gap_px, margin_px, line_px)
+        if img is None:
+            return False
+        try:
+            from PIL import ImageTk
+            photo = ImageTk.PhotoImage(img, master=win.cv)
+        except Exception as e:  # noqa: BLE001
+            global last_error
+            last_error = f"ImageTk: {e!r}"
+            return False
+        win._xq_board = cur = (key, photo)
+    win.cv.create_image(x, y, image=cur[1], anchor="nw")
+    return True
 
 
 def _xq_piece(text: str, red: bool, dpx: int):

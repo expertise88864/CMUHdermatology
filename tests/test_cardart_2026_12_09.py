@@ -174,3 +174,34 @@ def test_xiangqi_board_pieces_and_window(tk_root, tmp_path):
         assert w.sel == i
     finally:
         w.close()
+
+
+def test_missing_chinese_font_falls_back_instead_of_drawing_tofu(monkeypatch, tmp_path, tk_root):
+    """外審第 1 輪:沒有中文字型時不能畫出一樣的方塊字,要退回 Tk 文字。"""
+    monkeypatch.setattr(cardart, "_FONT_DIR", str(tmp_path))
+    monkeypatch.setattr(cardart, "_cache", {})
+    assert cardart.mahjong(0, 46, 64) is None and cardart.mahjong(1, 46, 64) is None   # 一萬、二萬
+    assert cardart.mahjong(10, 46, 64) is not None                                     # 筒子不需要字型
+    assert cardart.xiangqi_piece("帥", True, 50) is None
+    assert cardart.xiangqi_board(58, 34) is None
+    from cmuh_common.tablegames.mahjong_ui import MahjongWindow
+    w = MahjongWindow(tk_root, records_path=str(tmp_path / "rec.json"), rng=random.Random(4))
+    try:
+        w.render()
+        texts = [w.cv.itemcget(i, "text") for i in w.cv.find_all() if w.cv.type(i) == "text"]
+        assert "萬" in texts or "條" in texts or "筒" in texts or any(t in "東南西北中發" for t in texts if t)
+    finally:
+        w.close()
+
+
+def test_xiangqi_window_keeps_only_the_current_board(tk_root, tmp_path):
+    from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow
+    w = XiangqiWindow(tk_root, records_path=str(tmp_path / "rec.json"), rng=random.Random(6))
+    try:
+        for s in (1.0, 1.1, 1.2, 1.3):                            # 拉視窗:每次一張新的,但只留最新的
+            w.s = s
+            assert cardart.draw_xiangqi_board(w, 0, 0, 58 * s, 34 * s)
+            assert w._xq_board[0][0] == round(58 * s, 2)
+        assert not any(k[0] == "xqboard" for k in cardart._cache)
+    finally:
+        w.close()
