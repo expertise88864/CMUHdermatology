@@ -40,7 +40,7 @@ SCENES = {
     "concert_hall": {"sky": ("#120f18", "#241d2e"), "floor": ("#5a3b26", "#3a2416"), "name": "空的演奏廳",
                      "time": "concert"},
     # 成熟向後日談(使用者 2026-12-09)
-    "home_night": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・他的家",
+    "home_night": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・家裡",
                    "time": "home_night"},
     "home_morning": {"sky": ("#f3e6d8", "#fff8ef"), "floor": ("#d9c7b3", "#bfa98f"), "name": "早上・窗邊",
                      "time": "home_morning"},

@@ -221,6 +221,13 @@ def test_mature_epilogue_shows_night_and_morning_cgs():
         who = "bai" if route == "bai" else "gu"
         assert seen == [f"{who}_night", f"{who}_night_close", f"{who}_morning", f"{who}_morning_close"], seen
         assert s.view().kind == "ending" and s.cg == ""
+    # 外審第 1 輪:顧的求婚要先回答、戴上戒指,才進到那天晚上
+    nodes = engine.ALL_ENDINGS["true"]["after"]
+    ring = next(i for i, n in enumerate(nodes) if n[0] == "n" and "戴上戒指" in n[1])
+    night = next(i for i, n in enumerate(nodes) if n[0] == "bg" and n[1] == "home_night")
+    assert ring < night
+    from cmuh_common.romance import scenes
+    assert all("他" not in scenes.SCENES[k]["name"] and "她" not in scenes.SCENES[k]["name"] for k in scenes.SCENES)
 
 
 def test_painted_backgrounds_replace_the_drawn_ones():
