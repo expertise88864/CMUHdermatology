@@ -208,6 +208,8 @@ class Story:
                     continue
             elif kind == "set":
                 self.apply(node[1])
+            elif kind == "lean":
+                self._lean(int(node[1]), int(node[2]))
             elif kind == "quiz" and not script.QUIZZES_APPROVED:
                 pass                                   # 題目還沒核可:跳過(劇情照走)
             elif kind == "ending":
@@ -218,6 +220,19 @@ class Story:
                 return
             self.pos += 1
         raise RuntimeError("劇本出現無限迴圈")
+
+    def _lean(self, need: int, cap: int) -> None:
+        """第二季第 9 章:從回應推估心意——心動值最高、且至少 need 的人標上 lean_<人>;
+        同分的最多 cap 位(同分時較晚認識的優先,畫面上的選項才放得下);沒有人到門檻就標 lean_none。
+        每次重算(重複經過結果一樣)。"""
+        people = tuple(getattr(self.mod, "PEOPLE", ()))
+        self.flags.difference_update({"lean_none"} | {f"lean_{p}" for p in people})
+        top = max((self.stats.get(p, 0) for p in people), default=0)
+        if top < need:
+            self.flags.add("lean_none")
+            return
+        tied = [p for p in reversed(people) if self.stats.get(p, 0) == top]
+        self.flags.update(f"lean_{p}" for p in tied[:max(1, cap)])
 
     def _mark_cg(self, node: tuple) -> None:
         """停在這個節點時的演出圖:台詞/旁白最後的 {"cg": id} 從這句開始顯示({"cg": ""} 收起);

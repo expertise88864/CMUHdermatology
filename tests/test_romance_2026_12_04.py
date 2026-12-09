@@ -64,7 +64,7 @@ def test_script_is_well_formed():
         assert ch[0][0] == "t"                                # 每章先出標題卡
         for n in ch:
             kind = n[0]
-            assert kind in ("t", "bg", "n", "s", "choice", "quiz", "label", "goto", "if", "set", "ending"), n
+            assert kind in ("t", "bg", "n", "s", "choice", "quiz", "label", "goto", "if", "set", "ending", "lean"), n
             if kind == "goto":
                 assert n[1] in labels, (ci, n)
             elif kind == "if":
@@ -80,7 +80,9 @@ def test_script_is_well_formed():
                 q = script.QUIZZES[n[1]]
                 assert 0 <= q["answer"] < len(q["options"]) and q["explain"]
             elif kind == "choice":
-                assert 2 <= len(n[1]) <= (5 if mod is engine.ROUTES[engine.SEASON2] else 4)   # 第二季的選人選單 4 + 再想想
+                leans = sum(1 for o in n[1] if str((o.get("need") or {}).get("flag", "")).startswith("lean_"))
+                shown = len(n[1]) - max(0, leans - getattr(mod, "LEAN_MAX", leans))   # 第二季:同時傳訊息的最多 LEAN_MAX 位
+                assert 1 <= shown <= (5 if mod is engine.ROUTES[engine.SEASON2] else 4), n
                 assert any(not o.get("need") for o in n[1]), (ci, n)   # 至少一個不用條件
                 for o in n[1]:
                     assert o["text"] and (not o.get("goto") or o["goto"] in labels), (ci, o)

@@ -28,10 +28,14 @@ def _flags(o):
     return f if isinstance(f, list) else [f]
 
 
-def _play(target, me, *, close=True, interest_all=False, bold=True):
-    """朝一個人走:對他/她感興趣、第九章選他/她、約會選大膽的;close=False 在最後選慢慢來。"""
+def _gain(o, pid):
+    return o.get("fx", {}).get(pid, 0)
+
+
+def _play(target, me, *, close=True, bold=True, also=()):
+    """朝一個人走:認識期對他/她心動、對別人冷淡(also 裡的人回一般);第九章回覆他/她、約會選大膽的;
+    close=False 在最後選慢慢來。"""
     s = engine.Story(engine.Profile(name="測試", me=me, route=engine.SEASON2))
-    group = next(k for k, (_g, ppl) in enumerate(script_s2._GROUPS) if target in ppl)
     for _ in range(5000):
         v = s.view()
         if v.kind == "ending":
@@ -44,10 +48,13 @@ def _play(target, me, *, close=True, interest_all=False, bold=True):
         def score(i, raw=raw):
             o = raw[i]
             goto, flags = o.get("goto", ""), _flags(o)
-            if f"int_{target}" in flags or goto in (f"c9_g{group}", f"c9_{target}"):
+            if s.ch < 9 and not any(x.get("goto") == "c9_alone" for x in raw):
+                who = _who(raw)
+                if who == target:
+                    return _gain(o, target)
+                return -abs(_gain(o, who) - script_s2.PLAIN) if who in also else -_gain(o, who)
+            if goto == f"c9_{target}":
                 return 100
-            if any(f.startswith("int_") for f in flags):
-                return 50 if interest_all else -1
             if f"close_{target}" in flags:
                 return 90 if close else -90
             if goto == f"{target}4n":
@@ -55,10 +62,28 @@ def _play(target, me, *, close=True, interest_all=False, bold=True):
             if f"slow_{target}" in flags:
                 return -80
             if f"kiss_{target}" in flags:
-                return 60 + o["fx"].get(target, 0)
-            return o.get("fx", {}).get(target, 0) * (10 if bold else -10)
+                return 60 + _gain(o, target)
+            return _gain(o, target) * (10 if bold else -10)
         s.choose(max((i for i, _t in v.options), key=score))
     raise AssertionError("走不完")
+
+
+def _who(raw):
+    """一次自然對話是對誰說的(選項裡有心動值的那個人)。"""
+    return next(k for o in raw for k in o.get("fx", {}) if k != "flag")
+
+
+def _to_menu(s):
+    for _ in range(5000):
+        v = s.view()
+        if v.kind == "choice" and s.ch == 8 and any(o.get("goto") == "c9_alone" for o in s._nodes()[s.pos][1]):
+            return v
+        if v.kind == "choice":
+            raw = s._nodes()[s.pos][1]
+            s.choose(min((i for i, _t in v.options), key=lambda i, raw=raw: _gain(raw[i], _who(raw))))
+        else:
+            s.advance()
+    raise AssertionError("到不了第九章")
 
 
 # ── 劇本 ──────────────────────────────────────────────────────────────
@@ -76,12 +101,44 @@ def test_meet_everyone_then_four_dates_with_fifteen_people():
     assert len(engine.LEGACY_ROUTES) == 8
 
 
-def test_each_meeting_chapter_asks_one_thing_per_person():
-    """使用者 2026-12-09:只對某人有興趣時,不要被迫對其他人做很多選擇——認識期每人一個選擇。"""
-    for ch in script_s2.CHAPTERS[:8]:
-        choices = [n for n in ch if n[0] == "choice"]
-        people = {f[4:] for n in choices for o in n[1] for f in _flags(o) if f.startswith("int_")}
-        assert len(choices) == len(people) and all(len(n[1]) == 2 for n in choices), ch[0]
+def test_meeting_chapters_read_answers_instead_of_asking_interest():
+    """使用者 2026-12-10:不要直接問「感興趣/保持同事距離」——每個人兩次自然對話,
+    回應分心動/一般/冷淡(選項上不標示),由故事暗中推估。"""
+    seen: dict = {p: 0 for p in PEOPLE}
+    first_warm = []
+    for ch in script_s2.CHAPTERS[:9]:
+        for n in ch:
+            if n[0] != "choice" or any(o.get("goto", "").startswith("c9_") for o in n[1]):
+                continue
+            who = _who(n[1])
+            gains = sorted(_gain(o, who) for o in n[1])
+            assert len(n[1]) == 3 and gains == [0, script_s2.PLAIN, script_s2.WARM], n
+            for o in n[1]:
+                assert set(o.get("fx", {})) <= {who, "flag"}, o
+                for word in ("感興趣", "有興趣", "同事距離"):
+                    assert word not in o["text"], o["text"]
+                assert not o["text"].endswith("）") or o["text"].startswith("（"), o["text"]   # 沒有括號標籤
+            first_warm.append(max(range(3), key=lambda i, n=n, who=who: _gain(n[1][i], who)))
+            seen[who] += 1
+    assert seen == {p: 2 for p in PEOPLE}
+    assert len(set(first_warm)) == 3                      # 心動的回應不會總在同一個位置
+    text = _texts()
+    assert "感興趣" not in text and "保持同事距離" not in text
+
+
+def test_second_meeting_remembers_a_warm_first_answer():
+    warm = engine.Story(engine.Profile(route=engine.SEASON2))
+    cool = engine.Story(engine.Profile(route=engine.SEASON2))
+    for s, pick in ((warm, max), (cool, min)):
+        while s.ch < 1 or s.view().kind != "say" or s.view().speaker != "bai":
+            v = s.view()
+            if v.kind == "choice":
+                raw = s._nodes()[s.pos][1]
+                s.choose(pick((i for i, _t in v.options), key=lambda i, raw=raw: _gain(raw[i], _who(raw))))
+            else:
+                s.advance()
+    assert "蘿蔔糕" in warm.view().text and "蘿蔔糕" not in cool.view().text
+    assert warm.stats["bai"] == script_s2.WARM and cool.stats["bai"] == 0
 
 
 def test_every_date_has_heart_racing_choices_for_every_person():
@@ -133,20 +190,21 @@ def test_no_route_picker_and_no_score_display():
 # ── 走法 ──────────────────────────────────────────────────────────────
 
 def test_every_person_has_a_true_and_slow_ending_for_both_player_genders():
-    """不論主角選男生或女生,十五位(男女)都追得到;也都能在最後選慢慢來。"""
+    """不論主角選男生或女生,十五位(男女)都追得到;也都能在最後選慢慢來。
+    只對一個人心動時,第九章就是他/她主動來約,別人不會被硬塞進來。"""
     for p in PEOPLE:
         for me in engine.GENDERS:
             end, s = _play(p, me)
             assert end == f"s2_{p}_true", (p, me, end)
-            assert {f"int_{p}", f"route_{p}", f"kiss_{p}", f"close_{p}"} <= s.flags
-            assert not any(f.startswith("int_") and f != f"int_{p}" for f in s.flags)   # 沒被迫對別人感興趣
+            assert {f"lean_{p}", f"route_{p}", f"kiss_{p}", f"close_{p}"} <= s.flags
+            assert not any(f.startswith(("lean_", "route_")) and not f.endswith(f"_{p}") for f in s.flags)
             end, s = _play(p, me, close=False)
             assert end == f"s2_{p}_slow" and f"close_{p}" not in s.flags, (p, me, end)
 
 
 def test_slowing_down_at_the_first_kiss_means_no_night():
     s = engine.Story(engine.Profile(route=engine.SEASON2))
-    s.flags = {"int_lin", "route_lin", "slow_lin"}
+    s.flags = {"lean_lin", "route_lin", "slow_lin"}
     s.ch, s.pos = 12, 0
     seen = []
     while s.view().kind != "ending":
@@ -157,15 +215,56 @@ def test_slowing_down_at_the_first_kiss_means_no_night():
     assert s.ending == "s2_lin_slow" and not any("留下來" in t for t in seen)
 
 
-def test_choosing_needs_interest_and_nobody_is_friendship():
-    import random
+def test_the_strongest_feeling_writes_first_and_others_wait_in_the_inbox():
+    """心動值最高的人主動傳訊息(排在最前面);其他心動過的人也能由你先開口;只是一般回應的人不會出現。"""
     s = engine.Story(engine.Profile(route=engine.SEASON2))
+    s.stats.update({"bai": 4, "lin": 3, "zhu": 2, "xia": 1})
     s.ch, s.pos = 8, 0
-    while s.view().kind != "choice":
-        s.advance()
-    v = s.view()
-    assert len(v.options) == 1 and "還沒有想約的人" in v.options[0][1]   # 沒有感興趣的人:只能走友誼線
-    rng = random.Random(7)
+    v = _to_menu(s)
+    raw = s._nodes()[s.pos][1]
+    gotos = [raw[i]["goto"] for i, _t in v.options]
+    assert gotos == ["c9_bai", "c9_more", "c9_alone"]
+    assert "lean_bai" in s.flags and "lean_lin" not in s.flags
+    assert "回覆白芷" in v.options[0][1]
+    s.choose(v.options[1][0])                                        # 其他對話框 → 門診與切片室 → 林煦
+    assert [t for _i, t in s.view().options] == ["門診與切片室的人", "（回到最上面）"]
+    s.choose(s.view().options[0][0])
+    assert [t for _i, t in s.view().options] == ["點開和林煦的對話框", "（再想想）"]
+    s.choose(s.view().options[0][0])
+    s.view()
+    assert {"route_lin", "date_lin"} <= s.flags and "route_bai" not in s.flags
+
+
+def test_a_tie_means_both_write_and_you_decide():
+    s = engine.Story(engine.Profile(route=engine.SEASON2))
+    s.stats.update({"tao": 6, "he": 6, "lu": 3})
+    s.ch, s.pos = 8, 0
+    v = _to_menu(s)
+    raw = s._nodes()[s.pos][1]
+    assert [raw[i]["goto"] for i, _t in v.options] == ["c9_tao", "c9_he", "c9_more", "c9_alone"]
+    assert {"lean_tao", "lean_he"} <= s.flags and "lean_lu" not in s.flags
+
+
+def test_moved_by_everyone_still_fits_on_one_screen():
+    """對每個人都心動:最多 LEAN_MAX 位同時傳訊息(較晚認識的優先),每一頁選項不超過 5 個。"""
+    s = engine.Story(engine.Profile(route=engine.SEASON2))
+    for _ in range(5000):
+        v = s.view()
+        if v.kind == "choice":
+            raw = s._nodes()[s.pos][1]
+            assert len(v.options) <= 5
+            if any(o.get("goto") == "c9_alone" for o in raw):
+                break
+            s.choose(max((i for i, _t in v.options), key=lambda i, raw=raw: _gain(raw[i], _who(raw))))
+        else:
+            s.advance()
+    assert all(s.stats[p] == 2 * script_s2.WARM for p in PEOPLE)
+    assert {f for f in s.flags if f.startswith("lean_")} == {"lean_he", "lean_wen", "lean_fang"}
+    assert len(v.options) == 5
+
+
+def test_kind_to_everyone_but_never_moved_is_friendship():
+    """每個人都只回一般(或冷淡):手機很安靜,只能收起來走友誼線。"""
     s = engine.Story(engine.Profile(route=engine.SEASON2))
     for _ in range(5000):
         v = s.view()
@@ -173,42 +272,57 @@ def test_choosing_needs_interest_and_nobody_is_friendship():
             break
         if v.kind == "choice":
             raw = s._nodes()[s.pos][1]
-            keep = [i for i, _t in v.options if not any(f.startswith("int_") for f in _flags(raw[i]))]
-            s.choose(rng.choice(keep or [i for i, _t in v.options]))
+            if s.ch == 8 and any(o.get("goto") == "c9_alone" for o in raw):
+                assert len(v.options) == 1 and "lean_none" in s.flags
+            else:
+                who = _who(raw) if s.ch < 9 else None
+                if who:
+                    s.choose(next(i for i, _t in v.options if _gain(raw[i], who) == script_s2.PLAIN))
+                    continue
+            s.choose(v.options[0][0])
         else:
             s.advance()
     assert s.ending == "s2_friends" and "alone" in s.flags
+    assert max(s.stats.values()) == 2 * script_s2.PLAIN < script_s2.LEAN_AT
 
 
-def test_old_season_two_saves_restart_their_chapter_and_keep_invitations():
+def test_old_season_two_saves_restart_their_chapter_and_keep_feelings():
+    w, pl = script_s2.WARM, script_s2.PLAIN
     old = {"rev": 2, "profile": {"name": "舊", "me": "m", "li": "f", "route": "s2"}, "ch": 10, "pos": 57,
            "stats": {"bai": 3}, "flags": ["inv_bai", "date_bai", "breakfast"], "cg": "s2_bai_nod"}
-    s = engine.Story.from_dict(old)
+    s = engine.Story.from_dict(old)                                  # 第 1 版(沒有 srev)
     assert s is not None and (s.ch, s.pos) == (8, 0) and s.cg == ""
-    assert "int_bai" in s.flags and "date_bai" not in s.flags and s.view().kind == "title"
+    assert s.stats["bai"] == w + pl and "date_bai" not in s.flags and s.view().kind == "title"
     mid = {**old, "ch": 3, "pos": 12, "flags": ["inv_bai", "inv_liao"]}
     s = engine.Story.from_dict(mid)
     assert (s.ch, s.pos) == (3, 0)
-    assert "int_bai" in s.flags and "int_liao" not in s.flags        # 第 4 章的人:重玩時再決定(外審第 1 輪)
+    assert s.stats["bai"] == w + pl and s.stats["liao"] == 0          # 第 4 章的人:重玩時再決定(外審第 1 輪)
     first = engine.Story.from_dict({**old, "ch": 0, "pos": 30})
-    assert "int_bai" not in first.flags                              # 回到第一章:白芷的邀約要重選
-    while first.view().kind != "choice":
-        first.advance()
-    first.choose(1)                                                  # 保持同事距離
-    assert "int_bai" not in first.flags
+    assert first.stats["bai"] == 0                                   # 回到第一章:白芷的對話要重來
     assert engine.Story.from_dict({**old, "ch": 99}) is None          # 舊版也不可能的位置:壞檔,不當成第 9 章
     assert engine.Story.from_dict({**old, "ch": 0, "pos": 9999}) is None   # 章內位置超出舊版長度(外審第 2 輪)
     assert engine.Story.from_dict({**old, "ch": 11, "pos": 334}) is not None
     again = engine.Story.from_dict(json.loads(json.dumps(s.to_dict())))
     assert again.to_dict()["srev"] == script_s2.SCRIPT_REV and (again.ch, again.pos) == (3, 0)
+    # 第 2 版(感興趣/保持同事距離):int_ 算成心動過;約會中的只回到這次約會的開頭
+    v2 = {**old, "srev": 2, "ch": 4, "pos": 10, "stats": {"su": 1, "tao": 1}, "flags": ["int_su", "int_tao"]}
+    s = engine.Story.from_dict(v2)
+    assert (s.ch, s.pos) == (4, 0) and s.stats["su"] == w + pl and s.stats["tao"] == 0
+    assert not any(f.startswith("int_") for f in s.flags)
+    dating = engine.Story.from_dict({**v2, "ch": 11, "pos": 100, "stats": {"lin": 3},
+                                     "flags": ["int_lin", "route_lin", "date_lin", "kiss_lin"]})
+    assert (dating.ch, dating.pos) == (11, 0) and {"route_lin", "kiss_lin"} <= dating.flags
+    assert engine.Story.from_dict({**v2, "ch": 0, "pos": 33}) is None  # 第 2 版第一章只有 32 個節點
+    assert engine.Story.from_dict({**v2, "ch": 12, "pos": 334}) is not None
+    assert engine.Story.from_dict({**v2, "srev": script_s2.SCRIPT_REV + 1}) is None
 
 
 def test_save_roundtrip_in_the_middle_of_season_two():
     s2 = engine.Story(engine.Profile(route=engine.SEASON2, me="m"))
-    s2.ch, s2.pos = 6, 3
+    s2.ch, s2.pos = 6, 2
     back = engine.Story.from_dict(json.loads(json.dumps(s2.to_dict())))
     assert back is not None and back.profile.route == "s2" and back.profile.me == "m"
-    assert (back.ch, back.pos) == (6, 3) and back.chapter_title() == "第 7 章　歌名只記得一半"
+    assert (back.ch, back.pos) == (6, 2) and back.chapter_title() == "第 7 章　歌名只記得一半"
 
 
 # ── 存檔槽 ────────────────────────────────────────────────────────────

@@ -17,6 +17,7 @@
   ("label", 名字) / ("goto", 名字)
   ("if", 條件, 名字)               條件成立就跳到 label
   ("set", fx)                      直接套用效果
+  ("lean", 門檻, 上限)             第二季:心動值最高且到門檻的人標 lean_<人>(同分最多「上限」位;沒人到門檻標 lean_none)
   ("ending",)                      依數值與旗標決定結局(engine.ending_for)
 效果 fx:{"aff": 好感, "trust": 信任, "skill": 醫術, "charm": 魅力, "flag": 旗標或旗標清單}
 條件 need/if:{"aff": 至少, "trust": 至少, "skill": 至少, "charm": 至少, "flag": 要有, "noflag": 不能有,
