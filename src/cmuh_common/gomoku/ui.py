@@ -143,6 +143,7 @@ class GomokuWindow:
 
     # ── 對局 ──
     def new_game(self) -> None:
+        self._fx().dismiss()
         self._think_id += 1               # 還在算的電腦棋步一律作廢
         self.thinking = False
         size = engine.SIZES[max(0, self.size_box.current())]
@@ -283,6 +284,7 @@ class GomokuWindow:
         if self.recorded:
             self.msg.configure(text="這一局已經記入戰績，請開新局")
             return
+        self._fx().dismiss()
         self._think_id += 1
         self.thinking = False
         self.settled = False              # 沒記入戰績的已結束局(用了提示)悔棋後繼續下
@@ -325,6 +327,7 @@ class GomokuWindow:
             text, result = "你贏了！", "win"
         else:
             text, result = "電腦贏了，再來一局？", "loss"
+        streak, counted_now, first = 0, True, not self.settled
         if not self.settled:
             # settled:這一局結束只結算一次;recorded:真的記入戰績了(之後不能悔棋)。
             # [外審 第 2 批 P3] 用了提示不列入戰績 → 可以悔棋繼續下。
@@ -333,6 +336,7 @@ class GomokuWindow:
                 counted = records.add_result(self.stats, self.level, g.rule, result, hinted=self.hinted)
                 self.recorded = counted
                 streak = 0
+                counted_now = bool(counted)
                 if counted and result == "win":
                     row = self.stats["vs"][records.record_key(self.level, g.rule)]
                     streak = row["streak"]
@@ -349,6 +353,17 @@ class GomokuWindow:
                 self.recorded = True
             self._save()
         self.msg.configure(text=text)
+        if first:                                   # 勝負演出(使用者 2026-12-09):每局一次
+            if not self.vs_ai and not g.draw:
+                kind, title = "win", f"{COLOR_NAME[g.winner]}棋獲勝！"
+            else:
+                kind = result or "draw"
+                title = {"win": "五子連珠！", "loss": "被連成五子", "draw": "和局"}[kind]
+            marks = [f"連勝 ×{streak}"] if streak >= 2 else []
+            if self.vs_ai and not counted_now:
+                marks.append("提示局・不列入戰績")
+            self._fx().show(kind, title=title, badges=marks,
+                            detail="棋盤下滿了" if g.draw else f"共 {len(g.moves)} 手")
 
     # ── 畫面 ──
     def _xy(self, i: int) -> tuple:
@@ -398,6 +413,15 @@ class GomokuWindow:
             cv.create_line(x0, y0, x1, y1, fill=t["win"], width=max(2, round(4 * self.z)), capstyle="round")
         self._hover_items = []                      # delete("all") 已經清掉
         self._set_hover(self._hover)
+        self._fx().redraw()                         # 勝負演出放回最上層
+
+    def _fx(self):
+        """一局結束的勝負演出(game_fx);第一次用到才建立。"""
+        fx = getattr(self, "_result_fx", None)
+        if fx is None:
+            from ..game_fx import ResultFx
+            fx = self._result_fx = ResultFx(self.win, self.cv, on_again=self.new_game)
+        return fx
 
     def _stone(self, i: int, col: int, ghost: bool = False) -> list:
         t, cv = self.theme, self.cv
@@ -430,11 +454,15 @@ class GomokuWindow:
         self._hover_items = self._stone(i, g.turn, ghost=True)
 
     def _motion(self, e) -> None:
+        if self._fx().active:
+            return
         i = self.cell_at(e.x, e.y)
         if i != self._hover:
             self._set_hover(i)
 
     def _click(self, e) -> None:
+        if self._fx().click(e.x, e.y):              # 勝負演出在畫面上:先給它
+            return
         i = self.cell_at(e.x, e.y)
         if i is not None:
             self.play(i)
@@ -488,6 +516,7 @@ class GomokuWindow:
             pass
 
     def close(self) -> None:
+        self._fx().dismiss()
         self._think_id += 1
         self.thinking = False
         try:

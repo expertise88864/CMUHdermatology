@@ -21,6 +21,12 @@ MODES = (("daily", "每日一題"), ("easy", "簡單"), ("normal", "普通"), ("
 
 
 class SudokuWindow(ScaledGameWindow):
+    FX_TITLES = {"win": "完成！"}
+    FX_AGAIN = "再來一題"
+
+    def fx_again(self) -> None:
+        """每日一題做完,「再來一題」換成隨機的同大小題目。"""
+        self.start({"daily": "normal"}.get(self.mode, self.mode))
     BG = "#eef2f5"
 
     def __init__(self, root, *, records_path: str, store_path: str, rng: Optional[random.Random] = None,

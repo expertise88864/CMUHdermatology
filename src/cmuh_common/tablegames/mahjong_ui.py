@@ -20,6 +20,16 @@ SUIT_COLOR = ("#c62828", "#1565c0", "#2e7d32")
 
 
 class MahjongWindow(ScaledGameWindow):
+    FX_AGAIN = "下一局"
+    FX_AGAIN_METHOD = "next_hand"
+
+    def fx_title(self, result: str) -> str:
+        g = self.game
+        if g.winner is None:
+            return "流局"
+        if result == "win":
+            return "自摸！" if g.self_drawn or g.loser is None else "胡了！"
+        return "放槍了" if g.loser == 0 else "被自摸了" if g.self_drawn else "別家胡了"
     W, H = 1120, 760
     BG = "#1e5a45"
     FELT = True

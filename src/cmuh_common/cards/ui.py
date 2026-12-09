@@ -73,6 +73,8 @@ class CardTableWindow:
         self.recorded = False
         self.hint_cards: set = set()
         self.prompt = ""                      # 這一步專用的提示(選桌牌、建議);換手或出牌後清掉
+        from ..game_fx import ResultFx        # 一局結束的勝負演出(使用者 2026-12-09)
+        self.fx = ResultFx(self.win, self.cv, on_again=self.new_game)
         self.new_game()
 
     # ── 視窗 ──
@@ -88,6 +90,7 @@ class CardTableWindow:
 
     def close(self) -> None:
         self._cancel()
+        self.fx.dismiss()
         self.win.destroy()
 
     @property
@@ -119,6 +122,7 @@ class CardTableWindow:
     # ── 對局 ──
     def new_game(self) -> None:
         self._cancel()
+        self.fx.dismiss()
         self.game = self.mod.Game(rng=random.Random(self.rng.randrange(1 << 30)))
         self.selected = set()
         self.hint_cards = set()
@@ -165,11 +169,17 @@ class CardTableWindow:
             self.prompt = ""
             if not self.recorded:
                 self.recorded = True
+                streak = 0
                 try:
                     from .. import game_records
-                    game_records.record(self.records_path, self.game_id, result)
+                    if game_records.record(self.records_path, self.game_id, result):
+                        streak = game_records.streak(self.records_path, self.game_id)
                 except Exception:  # noqa: BLE001
                     logging.warning("[%s] 記戰績失敗", self.title, exc_info=True)
+                titles = {"bigtwo": {"win": "出完了！"}, "pickred": {"win": "紅點全收！"}, "sevens": {"win": "牌七稱王！"}}
+                detail = "　".join(f"{SEAT_NAMES[p]} {g.score(p)} 分" for p in range(4)) if self.game_id != "bigtwo"                     else ("" if result == "win" else f"{SEAT_NAMES[g.winner]}先出完了")
+                self.fx.show(result, title=titles[self.game_id].get(result, ""), detail=detail,
+                             badges=[f"連勝 ×{streak}"] if result == "win" and streak >= 2 else [])
             return
         if g.turn != 0:                                         # 電腦的回合:不要叫你出牌(外審第 1 輪)
             self.prompt = ""
@@ -201,6 +211,8 @@ class CardTableWindow:
 
     # ── 操作 ──
     def _click(self, e) -> None:
+        if self.fx.click(e.x, e.y):                # 勝負演出在畫面上:先給它
+            return
         x, y = (e.x - self.ox) / self.s, (e.y - self.oy) / self.s
         for x1, y1, x2, y2, kind, obj in reversed(self.hits):
             if x1 <= x <= x2 and y1 <= y <= y2:
@@ -374,6 +386,7 @@ class CardTableWindow:
         self._hand()
         cv.scale("all", 0, 0, self.s, self.s)
         cv.move("all", self.ox, self.oy)
+        self.fx.redraw()                            # 勝負演出在最上層(實際像素)
         self._after_turn()
 
     def _hand(self) -> None:

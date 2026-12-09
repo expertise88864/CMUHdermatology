@@ -128,7 +128,7 @@ def test_slots_window_saves_coins_and_refills_daily(tk_root, tmp_path):
         data = json.loads(coins.read_text(encoding="utf-8"))
         assert data["refilled"] == "2026-12-09" and data["spins"] == 1
         rec = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
-        assert sum(rec["slots"].values()) == 1
+        assert sum(rec["slots"][k] for k in ("win", "loss", "draw")) == 1
     finally:
         w.close()
 
@@ -159,7 +159,7 @@ def test_colorcard_window_plays_to_end_and_records(tk_root, tmp_path):
             else:
                 w._ai()
         assert w.game.over
-        assert sum(json.loads(path.read_text(encoding="utf-8"))["colorcard"].values()) == 1
+        assert sum(json.loads(path.read_text(encoding="utf-8"))["colorcard"][k] for k in ("win", "loss", "draw")) == 1
     finally:
         w.close()
 
@@ -178,7 +178,7 @@ def test_dicepoker_window_click_flow(tk_root, tmp_path):
                 w.roll()
             w.fill(w.game.me.sheet.open()[0])
         assert w.game.over
-        assert sum(json.loads(path.read_text(encoding="utf-8"))["dicepoker"].values()) == 1
+        assert sum(json.loads(path.read_text(encoding="utf-8"))["dicepoker"][k] for k in ("win", "loss", "draw")) == 1
     finally:
         w.close()
 

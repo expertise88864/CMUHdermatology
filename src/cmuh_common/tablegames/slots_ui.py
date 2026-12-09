@@ -17,6 +17,14 @@ FRAME_MS = 60
 
 
 class SlotsWindow(ScaledGameWindow):
+    FX = False                                     # 每轉一次都記一筆:演出在轉輪停下、有中獎時才播
+    FX_AGAIN = "再拉一次"
+    FX_AGAIN_METHOD = "spin"
+    BIG_WIN = 10                                   # 贏到押注 10 倍以上:整頁「大獎！」
+
+    def fx_title(self, result: str) -> str:
+        w = self.last_win or 0
+        return "大獎！" if w >= self.bet * self.BIG_WIN else f"+{w}"
     BG = "#3b1f4a"
 
     def __init__(self, root, *, records_path: str, coins_path: str, rng: Optional[random.Random] = None,
@@ -104,6 +112,8 @@ class SlotsWindow(ScaledGameWindow):
         else:
             w = self.last_win or 0
             self.say(f"中了 {w} 枚！" if w else "沒中，再試一次？")
+            if w > 0:                              # 中獎才演出;小獎在畫面上爆一下、不擋下一轉
+                self.end_fx("win", compact=w < self.bet * self.BIG_WIN)
 
     # ── 畫面 ──
     def render_scene(self) -> None:

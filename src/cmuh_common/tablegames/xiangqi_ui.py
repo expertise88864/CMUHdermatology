@@ -22,6 +22,7 @@ BOARD_M = 34                     # 木紋棋盤四周的邊(棋子半徑約 25,�
 class XiangqiWindow(ScaledGameWindow):
     BG = "#e9d3a6"
     FELT = "wood"                                  # 木頭桌面 + 木紋棋盤、木頭棋子(cardart)
+    FX_TITLES = {"win": "絕殺！", "loss": "被將死了", "draw": "和棋"}
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="象棋", game_id="xiangqi", records_path=records_path)
@@ -63,6 +64,8 @@ class XiangqiWindow(ScaledGameWindow):
             res = "draw" if g.drawn else ("win" if g.winner == self.human else "loss")
             if not self.hinted:
                 self.record(res)
+            else:
+                self.end_fx(res, badges=["提示局・不列入戰績"])
             self.say({"win": "你贏了！", "loss": "電腦贏了，再來一局？", "draw": "超過 300 手，和棋。"}[res]
                      + ("（用了提示，不列入戰績）" if self.hinted else "") + "（F2 新局）")
             return

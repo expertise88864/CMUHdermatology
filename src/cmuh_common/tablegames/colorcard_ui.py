@@ -16,6 +16,7 @@ AI_DELAY_MS = 750
 
 
 class ColorCardWindow(ScaledGameWindow):
+    FX_TITLES = {"win": "出完了！", "loss": "被搶先了"}
     BG = "#24324a"
     FELT = True
 

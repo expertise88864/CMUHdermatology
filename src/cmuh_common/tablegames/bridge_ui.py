@@ -19,6 +19,9 @@ AI_DELAY_MS = 650
 
 
 class BridgeWindow(ScaledGameWindow):
+    FX_TITLES = {"win": "這副贏了！", "loss": "這副輸了", "draw": "平分秋色"}
+    FX_AGAIN = "下一副"
+    FX_AGAIN_METHOD = "new_deal"
     W, H = 1040, 720
     BG = "#1f4f3a"
     FELT = True

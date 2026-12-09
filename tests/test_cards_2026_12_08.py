@@ -181,9 +181,9 @@ def test_table_plays_to_the_end_and_records(tk_root, tmp_path, gid):
                 w._ai_step()
         assert w.game.over
         data = json.loads(open(path, encoding="utf-8").read())
-        assert sum(data[gid].values()) == 1                   # 記了一局
+        assert sum(data[gid][k] for k in ("win", "loss", "draw")) == 1                   # 記了一局
         w.render()                                             # 結束後重畫不會再記一次
-        assert sum(json.loads(open(path, encoding="utf-8").read())[gid].values()) == 1
+        assert sum(json.loads(open(path, encoding="utf-8").read())[gid][k] for k in ("win", "loss", "draw")) == 1
         row = next(r for r in game_records.rows(lambda n: str(tmp_path / n)) if r["game"] == ui.GAMES[gid][1])
         assert row["played"] == 1
     finally:

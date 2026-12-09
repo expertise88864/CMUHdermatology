@@ -181,6 +181,7 @@ class MinesweeperWindow:
 
     # ── 新局 ──
     def new_game(self) -> None:
+        self._fx().dismiss()
         self._stop_timer()
         self.generating = False
         self._gen_id += 1                 # 還在背景產生的舊盤面一律作廢
@@ -370,6 +371,15 @@ class MinesweeperWindow:
                                                  fill=th["hidden"], outline=th["edge"])
             self.items.append({"shape": shape, "deco": []})
         self._redraw()
+        self._fx().redraw()                        # 勝負演出放回最上層(換主題、縮放時)
+
+    def _fx(self):
+        """一局結束的勝負演出(game_fx,使用者 2026-12-09);第一次用到才建立。"""
+        fx = getattr(self, "_result_fx", None)
+        if fx is None:
+            from ..game_fx import ResultFx
+            fx = self._result_fx = ResultFx(self.win, self.cv, on_again=self.new_game)
+        return fx
 
     # ── 畫格子 ──
     def _redraw(self, cells=None) -> None:
@@ -378,6 +388,7 @@ class MinesweeperWindow:
             return
         for i in (range(b.n) if cells is None else cells):
             self._draw_cell(i)
+        self._fx().raise_()
 
     def _draw_cell(self, i: int) -> None:
         b, th, it = self.board, self.theme, self.items[i]
@@ -478,6 +489,8 @@ class MinesweeperWindow:
             self._set_face("wow")
 
     def _release(self, e) -> None:
+        if self._fx().click(e.x, e.y):             # 勝負演出在畫面上:先給它
+            return
         b = self.board
         if self.generating or b is None or b.over:
             return
@@ -625,6 +638,17 @@ class MinesweeperWindow:
             self.msg.configure(text="踩到了！點中間的小蟎再來一局")
         if self._can_save:
             records.save(self.stats_path, self.stats)
+        marks = []                                 # 勝負演出(使用者 2026-12-09)
+        if self.hinted:
+            marks.append("提示局・不列入紀錄")
+        elif b.won and daily and rank:
+            marks.append("今日挑戰完成")
+        elif b.won and rank == 1:
+            marks.append("新紀錄！")
+        elif b.won and rank:
+            marks.append(f"第 {rank} 名")
+        self._fx().show("win" if b.won else "loss", title="完成！" if b.won else "踩到了！", badges=marks,
+                        detail=f"用時 {self.ended_secs:.1f} 秒" if b.won else "")
         if b.won:                                  # 桌面寵物有開就一起慶祝(沒開什麼都不做)
             from .. import fun_events
             counted = not self.hinted                # 沒用提示就算過關(不管有沒有進前 5 名)
@@ -693,6 +717,7 @@ class MinesweeperWindow:
             pass
 
     def close(self) -> None:
+        self._fx().dismiss()
         self._stop_timer()
         self.generating = False
         try:

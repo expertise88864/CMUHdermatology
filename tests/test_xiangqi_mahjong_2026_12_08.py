@@ -191,7 +191,7 @@ def test_mahjong_window_plays_a_hand_and_records(tk_root, tmp_path):
                 w.resolve(mine)
         assert w.game.over
         data = json.loads(path.read_text(encoding="utf-8"))
-        assert sum(data["mahjong"].values()) == 1
+        assert sum(data["mahjong"][k] for k in ("win", "loss", "draw")) == 1
         total = list(w.total)
         w.next_hand()
         assert not w.game.over and w.total == total                  # 下一局:累計分數保留
@@ -271,7 +271,7 @@ def test_bridge_window_plays_a_deal_and_records(tk_root, tmp_path):
             else:
                 w._ai_play()
         assert w.game.phase == "over"
-        assert sum(json.loads(path.read_text(encoding="utf-8"))["bridge"].values()) == 1
+        assert sum(json.loads(path.read_text(encoding="utf-8"))["bridge"][k] for k in ("win", "loss", "draw")) == 1
         assert br.team(0) == 0
     finally:
         w.close()

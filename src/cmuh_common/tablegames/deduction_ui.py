@@ -17,6 +17,7 @@ MARK_CYCLE = {"": "?", "?": "✕", "✕": ""}
 
 
 class DeductionWindow(ScaledGameWindow):
+    FX_TITLES = {"win": "真相大白！", "loss": "被搶先猜中", "draw": "懸案未解"}
     BG = "#2b2233"
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:

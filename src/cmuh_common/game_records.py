@@ -3,7 +3,8 @@
 
 - 踩地雷、五子棋照舊用自己的紀錄檔(settings/minesweeper_stats.json、gomoku_stats.json),
   這裡只讀出來彙整;戀愛遊戲顯示結局收集數。
-- 之後新增的遊戲統一用 record() 記在 settings/game_records.json:{遊戲 id: {win, loss, draw}}。
+- 之後新增的遊戲統一用 record() 記在 settings/game_records.json:{遊戲 id: {win, loss, draw, streak, best_streak}}
+  (連勝:使用者 2026-12-09 勝負演出要顯示;和局不中斷連勝)。
 - 全部只存在這台電腦,不上傳、不跟別台同步。
 """
 from __future__ import annotations
@@ -58,8 +59,13 @@ def record(path: str, game_id: str, result: str) -> bool:
         logging.warning("[戰績] 紀錄檔暫時讀不到，這局不記")
         return False
     old = _d(data.get(game_id))
-    row = {k: _int(old.get(k)) for k in RESULTS}
+    row = {k: _int(old.get(k)) for k in RESULTS + ("streak", "best_streak")}
     row[result] += 1
+    if result == "win":
+        row["streak"] += 1
+        row["best_streak"] = max(row["best_streak"], row["streak"])
+    elif result == "loss":
+        row["streak"] = 0
     data[game_id] = row
     try:
         from .atomic_io import atomic_write_json
@@ -68,6 +74,12 @@ def record(path: str, game_id: str, result: str) -> bool:
     except Exception:  # noqa: BLE001
         logging.warning("[戰績] 寫入失敗", exc_info=True)
         return False
+
+
+def streak(path: str, game_id: str) -> int:
+    """目前的連勝數(讀不到就 0)。"""
+    data = _load(path) or {}
+    return _int(_d(data.get(game_id)).get("streak"))
 
 
 def rows(conf_path: Callable[[str], str]) -> list:
@@ -113,7 +125,9 @@ def rows(conf_path: Callable[[str], str]) -> list:
     gen = _load(conf_path(GENERIC_FILE)) or {}
     for game_id, name in GENERIC_GAMES.items():
         g = _d(gen.get(game_id))
-        out.append(_row(name, _int(g.get("win")), _int(g.get("loss")), _int(g.get("draw"))))
+        best = _int(g.get("best_streak"))
+        out.append(_row(name, _int(g.get("win")), _int(g.get("loss")), _int(g.get("draw")),
+                        note=f"最多 {best} 連勝" if best >= 2 else ""))
     return out
 
 
