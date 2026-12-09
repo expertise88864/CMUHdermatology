@@ -347,3 +347,104 @@ def test_speakers_are_shown_as_photo_cards(tk_root, tmp_path):
         assert photos.photo_name("qiao", "f", "normal", "clinic") is None      # 舊線沒有照片的照舊用插畫
     finally:
         w.close()
+
+
+# ── 外審第 1 輪:存檔完整性 ────────────────────────────────────────────
+
+def test_recovered_slot_still_continues_after_the_broken_file_was_moved(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    base = str(tmp_path / "romance_save.json")
+    p = slots.slot_path(base, 1)
+    _st, seq = slots.write(p, _story(4, "f", "小芸"), 0)
+    slots.write(p, _story(6, "f", "小芸"), seq)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("{壞掉")
+    assert slots.read(p).state == "restored"           # 第一次讀:壞檔被另存走,讀回備份
+    assert slots.read(p).state == "restored"           # 第二次讀(按「繼續」時):主檔不在了,仍讀備份
+    w = RomanceWindow(tk_root, save_path=base)
+    try:
+        w.open_slot(1)
+        assert w.slot == 1 and w.story is not None and w.story.ch == 4
+    finally:
+        w.close()
+
+
+def test_start_from_a_stale_card_does_not_overwrite_another_window(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    base = str(tmp_path / "romance_save.json")
+    w = RomanceWindow(tk_root, save_path=base)             # 卡片上看到「空的存檔」
+    try:
+        slots.write(slots.slot_path(base, 1), _story(7, "m", "別人"), 0)   # 另一個視窗開始玩了
+        w.new_slot_dialog(1)
+        w._new_slot["go"]()
+        assert w.story is None                              # 沒有開始,回到主畫面重新看卡片
+        assert slots.read(slots.slot_path(base, 1)).story.profile.name == "別人"
+        w.confirm_restart(1)                                # 卡片更新後,要按「重新開始」再確認才可以蓋
+        w._restart["go"]()
+        w._new_slot["go"]()
+        assert w.slot == 1 and w.story is not None
+    finally:
+        w.close()
+
+
+def test_slot_write_holds_a_cross_process_lock(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    p = slots.slot_path(str(tmp_path / "romance_save.json"), 1)
+    held = []
+
+    @contextmanager
+    def busy(path):
+        held.append(path)
+        yield False                                         # 另一個程式拿著鎖、逾時
+    monkeypatch.setattr(slots, "_lock", busy)
+    assert slots.write(p, _story(1), 0) == ("error", 0) and not os.path.exists(p)
+    assert held == [p]
+
+
+def test_shared_file_keeps_newer_legacy_progress_and_merges_endings(tk_root, tmp_path):
+    from cmuh_common.romance.ui import RomanceWindow
+    base = str(tmp_path / "romance_save.json")
+    old = engine.Story(engine.Profile(name="舊", route="bai"))
+    old.ch = 1
+    with open(base, "w", encoding="utf-8") as f:
+        json.dump({"save": old.to_dict(), "endings": ["bai_true"]}, f)
+    w = RomanceWindow(tk_root, save_path=base)
+    try:
+        newer = engine.Story(engine.Profile(name="舊", route="bai"))
+        newer.ch = 3
+        w.settings["speed"] = "instant"
+        with open(base, "w", encoding="utf-8") as f:          # 另一個視窗玩舊版故事、又收集了結局
+            json.dump({"save": newer.to_dict(), "endings": ["bai_true", "lu_true"]}, f)
+        w.new_slot_dialog(1)
+        w._new_slot["go"]()
+        w.data["endings"] = sorted(set(w.data["endings"]) | {"s2_friends"})
+        w.next()
+        data = json.load(open(base, encoding="utf-8"))
+        assert data["save"]["ch"] == 3                         # 沒有被這個視窗手上的舊進度蓋回去
+        assert {"bai_true", "lu_true", "s2_friends"} <= set(data["endings"])
+        w.show_title()
+        w.close()
+        data = json.load(open(base, encoding="utf-8"))
+        assert data["save"]["ch"] == 3
+    finally:
+        if w.exists():
+            w.close()
+
+
+def test_failed_shared_save_is_retried(tk_root, tmp_path, monkeypatch):
+    from cmuh_common.romance.ui import RomanceWindow
+    base = str(tmp_path / "romance_save.json")
+    w = RomanceWindow(tk_root, save_path=base)
+    try:
+        w.settings["speed"] = "instant"                       # 打字中的第一下只會補完整句,不會往下
+        w.new_slot_dialog(1)
+        w._new_slot["go"]()
+        monkeypatch.setattr(engine, "save_file", lambda *a: False)    # 共用檔暫時被鎖
+        w.data["endings"] = ["s2_friends"]
+        w.next()
+        assert w._shared_sig != w._shared_now()               # 沒寫成功,不能記成存過
+        monkeypatch.undo()
+        w.next()                                              # 鎖解開:下一步要再寫一次
+        assert "s2_friends" in json.load(open(base, encoding="utf-8"))["endings"]
+    finally:
+        w.close()

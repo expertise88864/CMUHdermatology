@@ -189,19 +189,33 @@ class RomanceWindow:
             return
         if not self._can_save:
             return
-        if self.story is not None and self.story.ending is None:
-            self.data["save"] = self.story.to_dict()
-        engine.save_file(self.save_path, self.data)
+        story = self.story
+        if story is not None and story.profile.route != engine.SEASON2:   # 舊版故事的視窗才可以改舊版進度
+            if story.ending is None:
+                self.data["save"] = story.to_dict()
+            if slots.save_shared(self.save_path, self.data, legacy=True):
+                self._shared_sig = self._shared_now()
+            return
+        self._save_shared()                              # 標題畫面:沿用磁碟上的舊版進度(外審第 1 輪)
+
+    def _shared_now(self) -> str:
+        import json
+        return json.dumps([self.data.get("endings"), self.data.get("settings")], sort_keys=True, ensure_ascii=False)
 
     def _save_shared(self) -> None:
-        """結局收集與設定(兩槽和舊版故事共用);舊版故事的進度原樣保留。"""
-        import json
-        if not self._can_save:
+        """結局收集與設定(兩槽和舊版故事共用);舊版故事的進度用磁碟上的,結局與磁碟取聯集。
+        寫入成功才記下內容(外審第 1 輪:失敗的不能當作存過,下次要再試)。"""
+        if not self._can_save or self._shared_now() == self._shared_sig:
             return
-        sig = json.dumps([self.data.get("endings"), self.data.get("settings")], sort_keys=True, ensure_ascii=False)
-        if sig != self._shared_sig:
-            engine.save_file(self.save_path, self.data)
-            self._shared_sig = sig
+        if slots.save_shared(self.save_path, self.data, legacy=False):
+            self._shared_sig = self._shared_now()
+
+    def _refresh_shared(self) -> None:
+        """回到標題時重讀共用檔:別的視窗玩過的舊版進度與結局要看得到。"""
+        fresh, ok = engine.load_file(self.save_path)
+        if ok:
+            self.data["save"] = fresh["save"]
+            self.data["endings"] = sorted(set(self.data.get("endings") or []) | set(fresh["endings"]))
 
     def _save_banner(self) -> None:
         """存檔槽寫不進去/被別的視窗搶先:右上角提示,點了重試或重新讀取(進度與畫面都不動)。"""
@@ -244,6 +258,7 @@ class RomanceWindow:
         """主畫面(使用者 2026-12-09 第二季):兩張存檔卡,沒有選線;舊的八條線收在「舊版故事」。"""
         self._reset_screen()
         self.slot = None
+        self._refresh_shared()
         cv = self.cv
         cv.create_text(W / 2, 62, text="白袍之下", font=(FONT, 34, "bold"), fill="#8a2f4a")
         cv.create_text(W / 2, 108, text="下班以後，叫我的名字", font=(FONT, 16), fill="#b0566f")
@@ -329,6 +344,8 @@ class RomanceWindow:
         """第二季開新遊戲:只填名字、選男生或女生,直接進第一章。"""
         import tkinter as tk
         from tkinter import ttk
+        shown = getattr(self, "_slot_infos", {}).get(slot)       # 玩家在卡片上看到的那一版(外審第 1 輪)
+        expect = (shown.state, shown.seq) if shown is not None else None
         d = self._dialog(f"{slots.SLOT_NAMES[slot]}・開始")
         d.resizable(False, False)
         f = ttk.Frame(d, padding=14)
@@ -349,8 +366,12 @@ class RomanceWindow:
                                   route=engine.SEASON2)
             d.destroy()
             info = slots.read(slots.slot_path(self.save_path, slot))
-            if info.state == "busy":                   # 讀不到就不能確定會不會蓋掉別人的進度
+            changed = expect is not None and (info.state == "empty") != (expect[0] == "empty") or (
+                expect is not None and info.seq != expect[1])
+            if info.state == "busy" or changed:        # 讀不到,或別的視窗剛存過:不蓋掉,回去重新看卡片
                 self.show_title()
+                if changed:
+                    self._info("存檔有變動", f"「{slots.SLOT_NAMES[slot]}」剛剛被另一個視窗更新了，請重新確認再開始。")
                 return
             self._reset_screen()
             self.slot, self._slot_seq, self._slot_state = slot, info.seq, "ok"
@@ -363,6 +384,7 @@ class RomanceWindow:
         """舊版故事(2026-12-04～12-09 的八條路線):照舊選線,進度存在 romance_save.json。"""
         self._reset_screen()
         self.slot = None
+        self._refresh_shared()
         cv = self.cv
         cv.create_text(W / 2, 120, text="白袍之下", font=(FONT, 40, "bold"), fill="#8a2f4a")
         cv.create_text(W / 2, 175, text="舊版故事・皮膚科心動處方", font=(FONT, 20), fill="#b0566f")

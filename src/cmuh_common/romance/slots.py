@@ -5,6 +5,8 @@
 (寫暫存再原子替換),失敗時原檔不動。檔內 seq 每存一次加一:別的視窗存過較新的進度(磁碟上的 seq 比
 這個視窗讀到的大)就不覆寫,由畫面提示重新讀取。結局收集與文字速度仍在 romance_save.json(兩槽共用),
 舊版故事的進度也還在那個檔的 "save",不會被槽覆蓋。
+外審第 1 輪:「讀 seq → 比對 → 備份 → 替換」整段持有跨行程檔案鎖(cross_process_claim 的 OS 鎖),
+兩個程式同時存同一槽不會都回報成功;共用檔(save_shared)也在鎖內先讀磁碟上的內容再合併。
 """
 from __future__ import annotations
 
@@ -15,6 +17,11 @@ from dataclasses import dataclass
 from typing import Optional
 
 from . import engine
+from ..cross_process_claim import _os_file_lock   # 行程死掉時作業系統自動放鎖;逾時回 False
+
+
+def _lock(path: str):
+    return _os_file_lock(path + ".lock", deadline_sec=3.0)
 
 SLOTS = (1, 2)
 SLOT_NAMES = {1: "玩家一", 2: "玩家二"}
@@ -55,8 +62,6 @@ def read(path: str) -> SlotInfo:
     data, status = safe_load_json_ex(path, None)
     if status == "error":
         return SlotInfo("busy")
-    if status == "missing":
-        return SlotInfo("empty")
     got = _parse(data) if status == "ok" else None
     if got is not None:
         return got
@@ -71,34 +76,66 @@ def read(path: str) -> SlotInfo:
     if old is not None:
         old.state, old.seq = "restored", max(old.seq, disk_seq)
         return old
+    if status == "missing":                          # 主檔不在、也沒有可用備份(壞檔已被另存走時會先讀到備份)
+        return SlotInfo("empty")
     return SlotInfo("broken", seq=disk_seq)
 
 
 def write(path: str, story: "engine.Story", seq: int) -> tuple:
     """存一槽。回傳 (狀態, 新的 seq):ok / conflict(磁碟上有別的視窗存的較新進度,沒有寫)/
     error(讀不到或寫不進去,原檔不動)。"""
-    from ..atomic_io import atomic_write_json, safe_load_json_ex
     try:
-        cur, status = safe_load_json_ex(path, None)
-        if status == "error":
-            return "error", seq
-        if status == "ok" and isinstance(cur, dict):
-            try:
-                disk_seq = int(cur.get("seq", 0))
-            except (TypeError, ValueError):
-                disk_seq = 0
-            if disk_seq > seq:
-                return "conflict", seq
-            if _parse(cur) is not None:              # 只備份讀得懂的檔
-                atomic_write_json(path + ".bak", cur)
-            else:                                    # 讀不懂(例如較新版本存的):覆寫前原樣留一份
-                atomic_write_json(path + ".unreadable", cur)
-        new_seq = seq + 1
-        atomic_write_json(path, {"rev": SLOT_REV, "seq": new_seq, "updated": time.time(), "story": story.to_dict()})
-        return "ok", new_seq
+        with _lock(path) as ok:
+            if not ok:
+                return "error", seq
+            return _write_locked(path, story, seq)
     except Exception:  # noqa: BLE001 — 沒有寫入權、磁碟滿等:畫面提示重試
         logging.warning("[戀愛遊戲] 存檔槽寫入失敗", exc_info=True)
         return "error", seq
+
+
+def _write_locked(path: str, story: "engine.Story", seq: int) -> tuple:
+    from ..atomic_io import atomic_write_json, safe_load_json_ex
+    cur, status = safe_load_json_ex(path, None)
+    if status == "error":
+        return "error", seq
+    if status == "ok" and isinstance(cur, dict):
+        try:
+            disk_seq = int(cur.get("seq", 0))
+        except (TypeError, ValueError):
+            disk_seq = 0
+        if disk_seq > seq:
+            return "conflict", seq
+        if _parse(cur) is not None:              # 只備份讀得懂的檔
+            atomic_write_json(path + ".bak", cur)
+        else:                                    # 讀不懂(例如較新版本存的):覆寫前原樣留一份
+            atomic_write_json(path + ".unreadable", cur)
+    new_seq = seq + 1
+    atomic_write_json(path, {"rev": SLOT_REV, "seq": new_seq, "updated": time.time(), "story": story.to_dict()})
+    return "ok", new_seq
+
+
+def save_shared(save_path: str, data: dict, *, legacy: bool) -> bool:
+    """寫共用檔 romance_save.json:在鎖內讀磁碟上的最新內容合併——結局取聯集;舊版故事的進度
+    只有舊版故事的視窗(legacy=True)可以改,第二季的視窗沿用磁碟上的。合併結果寫回 data。成功回 True。"""
+    from ..atomic_io import safe_load_json_ex
+    try:
+        with _lock(save_path) as ok:
+            if not ok:
+                return False
+            disk, status = safe_load_json_ex(save_path, None)
+            if status == "error":
+                return False
+            disk = disk if isinstance(disk, dict) else {}
+            raw = disk.get("endings")
+            theirs = [e for e in (raw if isinstance(raw, list) else []) if isinstance(e, str) and e in engine.ALL_ENDINGS]
+            data["endings"] = sorted(set(data.get("endings") or []) | set(theirs))
+            if not legacy:
+                data["save"] = disk.get("save")
+            return engine.save_file(save_path, data)
+    except Exception:  # noqa: BLE001
+        logging.warning("[戀愛遊戲] 共用存檔寫入失敗", exc_info=True)
+        return False
 
 
 def summary(info: SlotInfo) -> list:

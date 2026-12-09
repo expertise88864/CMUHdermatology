@@ -383,9 +383,12 @@ def load_file(path: str) -> tuple:
     return {"save": data.get("save"), "endings": sorted(set(endings)), "settings": settings}, True
 
 
-def save_file(path: str, data: dict) -> None:
+def save_file(path: str, data: dict) -> bool:
+    """寫入成功回 True;失敗(被鎖、沒有寫入權)回 False,呼叫端下次再試(外審第 1 輪)。"""
     try:
         from ..atomic_io import atomic_write_json
         atomic_write_json(path, data)
+        return True
     except Exception:  # noqa: BLE001
         logging.warning("[戀愛遊戲] 存檔失敗", exc_info=True)
+        return False
