@@ -186,9 +186,17 @@ def test_old_season_two_saves_restart_their_chapter_and_keep_invitations():
     s = engine.Story.from_dict(old)
     assert s is not None and (s.ch, s.pos) == (8, 0) and s.cg == ""
     assert "int_bai" in s.flags and "date_bai" not in s.flags and s.view().kind == "title"
-    mid = {**old, "ch": 3, "pos": 12}
+    mid = {**old, "ch": 3, "pos": 12, "flags": ["inv_bai", "inv_liao"]}
     s = engine.Story.from_dict(mid)
     assert (s.ch, s.pos) == (3, 0)
+    assert "int_bai" in s.flags and "int_liao" not in s.flags        # 第 4 章的人:重玩時再決定(外審第 1 輪)
+    first = engine.Story.from_dict({**old, "ch": 0, "pos": 30})
+    assert "int_bai" not in first.flags                              # 回到第一章:白芷的邀約要重選
+    while first.view().kind != "choice":
+        first.advance()
+    first.choose(1)                                                  # 保持同事距離
+    assert "int_bai" not in first.flags
+    assert engine.Story.from_dict({**old, "ch": 99}) is None          # 舊版也不可能的位置:壞檔,不當成第 9 章
     again = engine.Story.from_dict(json.loads(json.dumps(s.to_dict())))
     assert again.to_dict()["srev"] == script_s2.SCRIPT_REV and (again.ch, again.pos) == (3, 0)
 
@@ -247,6 +255,17 @@ def test_broken_slot_restores_from_backup_or_stays_aside(tmp_path):
     assert info.state == "broken" and info.seq == 9
     st, _seq = slots.write(p, _story(0), info.seq)
     assert st == "ok" and os.path.isfile(p + ".unreadable")   # 覆寫前原樣留一份
+
+
+def test_unversioned_broken_primary_still_restores_the_backup(tmp_path):
+    """外審第 1 輪:沒有 srev、位置不可能的主檔(舊版也沒有第 99 章)不能被當成好檔、蓋掉備份。"""
+    p = slots.slot_path(str(tmp_path / "romance_save.json"), 1)
+    _st, seq = slots.write(p, _story(4), 0)
+    slots.write(p, _story(6), seq)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump({"seq": 9, "story": {"profile": {"route": "s2"}, "ch": 99}}, f)
+    info = slots.read(p)
+    assert info.state == "restored" and info.story.ch == 4
 
 
 def test_unreadable_slot_is_busy_and_write_failure_keeps_the_file(tmp_path, monkeypatch):

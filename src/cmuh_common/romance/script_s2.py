@@ -28,6 +28,10 @@ CHAPTER_NAMES = ["八十二號以後", "輪子停在哪裡", "排不進行事曆
                  "第一次約會", "心動試探", "第一個吻", "今晚不回家"]
 # 劇本版本:2026-12-09 晚上改成約會線(章節重排)。舊版存檔讀進來回到所在章的開頭(見 migrate)
 SCRIPT_REV = 2
+OLD_CHAPTER_COUNTS = {1: 12}               # 舊版劇本的章數(檢查舊存檔的位置合不合理)
+# 每個人在第幾章(索引)出場:舊存檔回到某章開頭時,這一章(含)以後的人由重玩的選擇決定(外審第 1 輪)
+INTRO_CH = {"bai": 0, "lin": 0, "zhu": 1, "xia": 1, "su": 2, "cheng": 2, "liao": 3, "shen": 3, "tao": 4, "gu_m": 4,
+            "mai": 5, "lu": 5, "fang": 6, "wen": 6, "he": 7}
 MEMORIES = {f"int_{p}": f"對{n}有興趣" for p, n in NAMES.items()}
 MEMORIES.update({f"route_{p}": f"正在跟{n}約會" for p, n in NAMES.items()})
 MEMORIES.update({"breakfast": "白芷的蘿蔔糕，要焦的那面", "cup_lend": "值班室那只好拿的杯子"})
@@ -328,12 +332,14 @@ ENDING_BY_ID = {e["id"]: e for e in ENDINGS}
 
 def migrate(story, old_rev: int) -> None:
     """舊版劇本(2026-12-09 晚上以前)的存檔:回到所在章的開頭(約會線之前最多回到第 9 章);
-    答應過的邀約(inv_<人>)算成「感興趣」。"""
+    已經玩過的章節裡答應過的邀約(inv_<人>)算成「感興趣」;回到的這一章(含)以後才出場的人,由重玩時的選擇決定。"""
     if old_rev < 2:
         story.ch, story.pos = min(story.ch, 8), 0
         for p in PEOPLE:
-            if f"inv_{p}" in story.flags or f"date_{p}" in story.flags:
+            if INTRO_CH[p] < story.ch and (f"inv_{p}" in story.flags or f"date_{p}" in story.flags):
                 story.flags.add(f"int_{p}")
+            elif INTRO_CH[p] >= story.ch:
+                story.flags.discard(f"int_{p}")
             story.flags.discard(f"date_{p}")
             story.flags.discard(f"close_{p}")
         story.flags.discard("alone")
