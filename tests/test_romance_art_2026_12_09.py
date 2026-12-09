@@ -42,6 +42,13 @@ def test_every_character_renders_with_transparent_background():
         assert alpha.getextrema()[1] == 255                                             # 人有畫出來
 
 
+def test_cached_portrait_uses_each_callers_position():
+    a = paint.portrait_image("gu", "smile", "m", 612, 30, 1.0)
+    b = paint.portrait_image("gu", "smile", "m", 400, 50, 1.0)      # 同一張圖從快取拿,位置要跟著變
+    assert a is not None and b is not None and a[0] is b[0]
+    assert a[1] == (432, -30) and b[1] == (220, -10)
+
+
 def test_expressions_and_routes_look_different():
     def px(who, expr, g="m"):
         return paint.portrait_image(who, expr, g, 612, 30, 1.0)[0].tobytes()

@@ -340,15 +340,16 @@ def portrait_image(who: str, expr: str, gender: str, cx: float, top: float, scal
     """角色立繪 → (透明背景 PIL Image, 左上角基準座標)。失敗回傳 None。"""
     global last_error
     key = ("char", who, expr, gender, round(scale, 3))
-    if key in _cache:
-        return _cache[key]
+    box_w = 360                                 # 角色畫在 (cx-180, top-60) 起的 360×470 區塊
+    origin = (cx - box_w / 2, top - 60)
+    if key in _cache:                           # 快取只存圖;位置每次依 cx/top 算(外審第 1 輪)
+        return _cache[key], origin
     try:
         from . import portrait
-        box_w, box_h = 360, 470                 # 角色畫在 (cx-180, top-60) 起的 360×470 區塊
-        cv = PilCanvas(box_w, box_h, scale=scale)
+        cv = PilCanvas(box_w, 470, scale=scale)
         portrait.draw_vector(cv, who, expr, gender, box_w / 2, 60, "char")
         img = cv.result()
-        return _remember(key, (_with_shadow(img, scale), (cx - box_w / 2, top - 60)))
+        return _remember(key, _with_shadow(img, scale)), origin
     except Exception as e:  # noqa: BLE001
         last_error = f"portrait {who}/{expr}: {e!r}"
         return None
