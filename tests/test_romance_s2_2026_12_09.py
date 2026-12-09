@@ -311,7 +311,18 @@ def test_old_season_two_saves_restart_their_chapter_and_keep_feelings():
     assert not any(f.startswith("int_") for f in s.flags)
     dating = engine.Story.from_dict({**v2, "ch": 11, "pos": 100, "stats": {"lin": 3},
                                      "flags": ["int_lin", "route_lin", "date_lin", "kiss_lin"]})
-    assert (dating.ch, dating.pos) == (11, 0) and {"route_lin", "kiss_lin"} <= dating.flags
+    assert (dating.ch, dating.pos) == (11, 0) and "route_lin" in dating.flags and "kiss_lin" not in dating.flags
+    night = engine.Story.from_dict({**v2, "ch": 12, "pos": 300, "flags": ["route_lin", "kiss_lin", "close_lin"]})
+    assert (night.ch, night.pos) == (12, 0) and "kiss_lin" in night.flags and "close_lin" not in night.flags
+    while night.view().kind != "choice":                             # 外審第 1 輪:重來時改選慢慢來,不是真結局
+        night.advance()
+    raw = night._nodes()[night.pos][1]
+    night.choose(next(i for i, o in enumerate(raw) if o.get("goto") == "lin4n"))
+    while night.view().kind != "ending":
+        night.advance()
+    assert night.ending == "s2_lin_slow"
+    kiss = engine.Story.from_dict({**v2, "ch": 11, "pos": 50, "flags": ["route_lin", "slow_lin", "kiss_lin"]})
+    assert not {"slow_lin", "kiss_lin"} & kiss.flags
     assert engine.Story.from_dict({**v2, "ch": 0, "pos": 33}) is None  # 第 2 版第一章只有 32 個節點
     assert engine.Story.from_dict({**v2, "ch": 12, "pos": 334}) is not None
     assert engine.Story.from_dict({**v2, "srev": script_s2.SCRIPT_REV + 1}) is None

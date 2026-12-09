@@ -43,6 +43,7 @@ OLD_CHAPTER_LENGTHS = {1: (42, 44, 47, 26, 29, 33, 31, 26, 32, 39, 246, 334),
 INTRO_CH = {"bai": 0, "lin": 0, "zhu": 1, "xia": 1, "su": 2, "cheng": 2, "liao": 3, "shen": 3, "tao": 4, "gu_m": 4,
             "mai": 5, "lu": 5, "fang": 6, "wen": 6, "he": 7}
 FIRST_DATE_CH = 9                          # 第 10 章(索引 9)起是約會線
+KISS_CH, NIGHT_CH = 11, 12                 # 第一個吻(kiss_/slow_)、今晚不回家(close_)的章索引
 MEMORIES = {f"route_{p}": f"正在跟{n}約會" for p, n in NAMES.items()}
 MEMORIES.update({"breakfast": "白芷的蘿蔔糕，要焦的那面", "cup_lend": "值班室那只好拿的杯子"})
 
@@ -604,9 +605,9 @@ _GROUPS = [
 
 # 第 9 章:長椅之夜。紙條的真相 → 心動值最高的人主動約你(engine 的 "lean" 節點標出 lean_<人>)
 _MESSAGE = {
-    "bai": ("smile", "週六早上，蘿蔔糕那家。……焦的那面，這次換我給你。"),
+    "bai": ("smile", "週六早上，巷口那家早餐店。……我想請你吃蘿蔔糕。"),
     "lin": ("tender", "今天的燈我關好了。巷口那家粥開到十二點，你來不來？"),
-    "zhu": ("blush", "三樓的舞室，週六晚上沒有人。……你說過想看的。"),
+    "zhu": ("blush", "三樓的舞室，週六晚上沒有人。……想看我跳舞嗎？"),
     "xia": ("smile", "{sr}！週末有空嗎！我是說——我想約你。認真的。"),
     "su": ("blush", "天文館週四的晚場，我寫了兩個名字。……另一個是你。"),
     "cheng": ("tender", "我請了假。第一次。……想去看海，你陪我嗎？"),
@@ -615,9 +616,9 @@ _MESSAGE = {
     "tao": ("tender", "週末早上開窯。第一只，想親手交給你。"),
     "gu_m": ("blush", "明天早上八點，研究室。兩杯熱可可。……這次不是研究。"),
     "mai": ("smile", "週六清晨，河堤。不比賽，慢慢走。"),
-    "lu": ("smirk", "週六早上，河堤路跑。輸的人請早餐。……我不會讓你。"),
+    "lu": ("smirk", "週六早上，河堤路跑，比一場。輸的人請早餐。……我不會讓你。"),
     "fang": ("smile", "週末練團室，麥克風留一支給你。"),
-    "wen": ("tender", "週末的演奏廳沒有人。第一排，還是留給你。"),
+    "wen": ("tender", "週末的演奏廳沒有人。第一排，想留給你。"),
     "he": ("blush", "新的一箱桃子，明天熟。……週末，陪我去挑？"),
 }
 
@@ -744,6 +745,10 @@ def migrate(story, old_rev: int) -> None:
         story.flags.discard("lean_none")
         for p in PEOPLE:
             story.flags.discard(f"lean_{p}")
+    # 回到的這一章(含)以後才做的約會決定要重選(外審第 1 輪:第 13 章重來時不能留著上次的「留下來」)
     for p in PEOPLE:
         story.flags.discard(f"int_{p}")
+        for flag, ch in ((f"kiss_{p}", KISS_CH), (f"slow_{p}", KISS_CH), (f"close_{p}", NIGHT_CH)):
+            if ch >= story.ch:
+                story.flags.discard(flag)
     story.cg = ""
