@@ -92,3 +92,40 @@ def test_card_table_falls_back_to_tk_when_art_fails(tk_root, tmp_path, monkeypat
         assert any(kind == "hand" for *_xy, kind, _obj in w.hits)          # 照樣點得到手牌
     finally:
         w.close()
+
+
+def test_small_cards_show_rank_and_suit_in_the_exposed_top_strip():
+    """外審第 1 輪:橋牌夢家直排時下一張只露出上緣 26/58.5,花色也要在那一段裡。"""
+    w, h = 32, 58
+    p = cardart.pad(w)
+    strip = (p, p, p + w, p + int(h * .44))
+
+    def top(r, s):
+        return cardart.poker(r, s, w, h).crop(strip).tobytes()
+    assert top(5, 2) != top(5, 1) and top(5, 0) != top(5, 3)   # 紅心／方塊、梅花／黑桃分得出來
+    assert top(5, 2) != top(6, 2)                               # 數字也看得到
+
+
+def test_photo_cache_never_drops_images_of_the_current_frame(tk_root):
+    pc = cardart.PhotoCache(tk_root)
+    pc.LIMIT = 5
+    pc.new_frame()
+    imgs = [cardart.poker(r, 0, 20 + r, 30 + r) for r in range(1, 9)]
+    photos = [pc.get(i) for i in imgs]
+    assert all(photos) and all(pc._photos[id(i)][1] is ph for i, ph in zip(imgs, photos, strict=True))
+    pc.new_frame()
+    pc.get(imgs[0])
+    pc.get(cardart.poker(13, 1, 40, 60))                        # 超過上限:只清掉上一幀才用過的
+    assert id(imgs[0]) in pc._photos and id(imgs[1]) not in pc._photos
+
+
+def test_window_keeps_only_the_current_felt(tk_root, tmp_path):
+    from cmuh_common.tablegames.bridge_ui import BridgeWindow
+    w = BridgeWindow(tk_root, records_path=str(tmp_path / "rec.json"), rng=random.Random(3))
+    try:
+        for cw in range(600, 700, 10):                           # 拉視窗:每種寬度一張,但只留最新的
+            assert cardart.draw_felt(w, cw, 500, w.BG)
+            assert w._felt[0][:2] == (cw, 500)
+        assert not any(k[0] == "felt" for k in cardart._cache)
+    finally:
+        w.close()

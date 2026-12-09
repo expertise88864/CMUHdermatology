@@ -261,11 +261,12 @@ def _poker_face(rank: int, suit: int, w: int, h: int, glow: bool):
     k = SS
     if w >= 34:
         _index(big, rank, suit, x0, y0, w, h, color)
-    else:                                                  # 很小的牌:只畫一個大索引
-        d = ImageDraw.Draw(big)
-        d.text((x0 + w * k / 2, y0 + h * k * .08), RANK_TEXT.get(rank, str(rank)), font=_serif(round(h * k * .32)),
+    else:                                                  # 很小的牌:數字與花色都擠在上面 4 成
+        d = ImageDraw.Draw(big)                            # (橋牌夢家直排時只露出上緣,外審第 1 輪)
+        d.text((x0 + w * k / 2, y0 + h * k * .03), RANK_TEXT.get(rank, str(rank)), font=_serif(round(h * k * .24)),
                fill=color, anchor="mt")
-        suit_shape(d, suit, x0 + w * k / 2, y0 + h * k * .68, h * k * .32, color)
+        suit_shape(d, suit, x0 + w * k / 2, y0 + h * k * .35, h * k * .15, color)
+        suit_shape(d, suit, x0 + w * k / 2, y0 + h * k * .7, h * k * .3, color)
         return _finish(big, w, h)
     if rank == 1:
         size = w * k * (.58 if suit == 3 else .46)
@@ -431,17 +432,30 @@ def _felt(w: int, h: int, color: str, rim: bool):
 
 
 def felt(w: int, h: int, color: str = "#1f5f3f", *, rim: bool = True):
-    """牌桌背景(RGB),大小 w×h 像素。"""
+    """牌桌背景(RGB),大小 w×h 像素。不進共用快取(每種視窗大小一張會吃掉大量記憶體,外審第 1 輪);
+    視窗自己只留目前這一張(draw_felt)。"""
+    global last_error
     w, h = max(2, int(w)), max(2, int(h))
-    return _remember(("felt", w, h, color, rim), lambda: _felt(w, h, color, rim))
+    try:
+        return _felt(w, h, color, rim)
+    except Exception as e:  # noqa: BLE001
+        last_error = f"felt: {e!r}"
+        return None
 
 
 class PhotoCache:
     """PIL 圖 → Tk PhotoImage(同一張圖只轉一次,並且留著參照免得被回收)。"""
 
+    LIMIT = 800
+
     def __init__(self, master) -> None:
         self.master = master
-        self._photos: dict = {}
+        self._photos: dict = {}                 # id(圖) → (圖, PhotoImage, 最後用到的那一幀)
+        self.frame = 0
+
+    def new_frame(self) -> None:
+        """每次重畫開始時呼叫;清快取時只清掉這一幀沒用到的(用到的還掛在畫布上,外審第 1 輪)。"""
+        self.frame += 1
 
     def get(self, img):
         if img is None:
@@ -449,6 +463,7 @@ class PhotoCache:
         key = id(img)
         hit = self._photos.get(key)
         if hit is not None and hit[0] is img:
+            self._photos[key] = (img, hit[1], self.frame)
             return hit[1]
         try:
             from PIL import ImageTk
@@ -457,9 +472,9 @@ class PhotoCache:
             global last_error
             last_error = f"ImageTk: {e!r}"
             return None
-        if len(self._photos) > 800:
-            self._photos.clear()
-        self._photos[key] = (img, photo)
+        if len(self._photos) >= self.LIMIT:
+            self._photos = {k: v for k, v in self._photos.items() if v[2] == self.frame}
+        self._photos[key] = (img, photo, self.frame)
         return photo
 
 
@@ -485,10 +500,24 @@ def draw_image(win, x: float, y: float, img, wpx: int) -> bool:
 
 
 def draw_felt(win, cw: int, ch: int, color: str, *, rim: bool = True) -> bool:
-    """整張畫布鋪上牌桌(cw×ch 是畫布的實際像素)。"""
-    photo = _photos(win).get(felt(cw, ch, color, rim=rim))
-    if photo is None:
-        return False
+    """整張畫布鋪上牌桌(cw×ch 是畫布的實際像素)。每次重畫一開始呼叫,順便標記新的一幀。"""
+    _photos(win).new_frame()
+    key = (int(cw), int(ch), color, rim)
+    cur = getattr(win, "_felt", None)
+    if cur is None or cur[0] != key:                    # 只留目前大小的這一張;換大小就放掉舊的
+        win._felt = None
+        img = felt(cw, ch, color, rim=rim)
+        if img is None:
+            return False
+        try:
+            from PIL import ImageTk
+            photo = ImageTk.PhotoImage(img, master=win.cv)
+        except Exception as e:  # noqa: BLE001
+            global last_error
+            last_error = f"ImageTk: {e!r}"
+            return False
+        win._felt = cur = (key, photo)
+    photo = cur[1]
     win.cv.create_image(-win.ox / win.s, -win.oy / win.s, image=photo, anchor="nw")
     return True
 
