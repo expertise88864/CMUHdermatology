@@ -70,8 +70,9 @@ def test_script_is_well_formed():
             elif kind == "bg":
                 assert n[1] in ui.SCENES, n
             elif kind == "s":
-                assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES), n
-                assert n[2] in ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised"), n
+                assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES
+                                                or portrait.art_path(n[1], "m", n[2]) or portrait.art_path(n[1], "f", n[2])), n
+                assert n[2] in portrait.EXPRESSIONS, n
             elif kind == "quiz":
                 q = script.QUIZZES[n[1]]
                 assert 0 <= q["answer"] < len(q["options"]) and q["explain"]

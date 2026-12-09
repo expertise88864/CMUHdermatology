@@ -19,7 +19,8 @@ BOX_TOP = 368
 SCENES = scenes.SCENES                 # 場景表在 scenes.py(測試與劇本檢查用)
 
 # 立繪在 portrait.py(動漫風向量圖;romance/art/ 放了圖檔就用圖檔)。顧言澈/汐依玩家選的性別,其他固定。
-FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m"}
+FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m",
+                "shen": "m", "wen": "m", "qiao": "f", "ning": "f"}
 
 
 class RomanceWindow:
@@ -322,14 +323,14 @@ class RomanceWindow:
             return None
 
     def _draw_portrait(self, who: str, expr: str) -> None:
-        if who not in portrait.STYLES:
-            return
+        gender = self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
+        if who not in portrait.STYLES and portrait.art_path(who, gender, expr) is None:
+            return                                     # 只有圖檔的角色(沈岸等)沒圖就不畫,不拿別人的臉代替
         if self._portrait == (who, expr):
             self.cv.tag_raise("char")
             return
         self._portrait = (who, expr)
         self.cv.delete("char")
-        gender = self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
         self._photos.pop("char", None)
         if portrait.art_path(who, gender, expr) is None:  # 沒有圖檔:先試高畫質的程式立繪
             got = paint.portrait_image(who, expr, gender, 612, 30, self.k)

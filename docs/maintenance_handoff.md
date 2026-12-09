@@ -319,6 +319,18 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
 - 測試同一支 `tests/test_romance_2026_12_04.py`：每條線的完整性檢查、所有結局走得到、BL 性別固定、
   存檔往返、後日談播放與回到結局畫面。
 
+#### 第四版：交付的立繪圖檔（使用者 2026-12-09）
+
+- 使用者用 gpt-6.2-astra 生成原創立繪後交付：`romance/art/` 放 88 張 300×340 透明 PNG（gu_m、gu_f、lu、lin、
+  xia、boss、inv，以及新增的 shen 沈岸、qiao 喬映、wen 溫弦、ning 寧夏 × normal／smile／blush／sad／smirk／
+  cold／surprised／tender）。放進去前做無損 `optimize`，像素不變、不帶生成參數。
+- 圖檔優先於程式立繪（`portrait.art_path`），用 Pillow LANCZOS 依螢幕縮放；沒有圖的表情或角色才回到第三版的
+  Pillow 程式立繪，再不行用 Tk 向量。新增表情 `tender`（程式立繪借用 smile）。
+- 新角色在 `script.CAST` 登記名字、`ui.FIXED_GENDER` 固定性別；`_draw_portrait` 接受「沒有程式造型、但有圖檔」
+  的角色，沒圖就不畫（不拿別人的臉代替）。**新角色還沒寫進劇情**：要不要加支線、怎麼登場由使用者決定。
+- 測試：`tests/test_romance_art_2026_12_09.py`（88 張齊全且規格一致、視窗實際顯示新舊角色、站在對話框上緣、
+  tender 的向量退回）。
+
 #### 第三版：高畫質畫風（使用者 2026-12-09 選「A：全程式繪圖改用 Pillow」）
 
 - 先請 gpt-6.2-astra 看目前截圖給美術方向意見（非 code review）；使用者選擇不靠外部素材、由程式畫。

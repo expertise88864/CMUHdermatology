@@ -35,7 +35,12 @@ CAST = {
     "xia": {"name": "夏予安"},
     "boss": {"name": "周主任"},
     "inv": {"name": "梁董"},
-    "lu": {"name": "{lu}"},                     # BL 線(script_bl.py)
+    "lu": {"name": "{lu}"},                     # 陸星野篇(script_bl.py)
+    # 使用者 2026-12-09 交付的立繪新增角色(只有圖檔立繪,還沒寫進劇情)
+    "shen": {"name": "沈岸"},                   # 建築師
+    "qiao": {"name": "喬映"},                   # 急診醫師
+    "wen": {"name": "溫弦"},                    # 大提琴手
+    "ning": {"name": "寧夏"},                   # 紀實攝影師
     "me": {"name": "{name}"},
 }
 
