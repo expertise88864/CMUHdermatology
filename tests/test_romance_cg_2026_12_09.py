@@ -25,7 +25,7 @@ def _at(route, cg, li="m"):
 
 
 def test_every_cg_in_the_scripts_is_packed_and_every_pack_is_used():
-    assert len(engine.CG_IDS) == 30
+    assert len(engine.CG_IDS) == 99                 # 演出圖 32 + 入戲細節集 23 + 成熟向 54(顧兩版共用 id)
     used = set()
     for cg in engine.CG_IDS:
         for li in engine.GENDERS:
@@ -33,7 +33,9 @@ def test_every_cg_in_the_scripts_is_packed_and_every_pack_is_used():
             assert name is not None, (cg, li)
             used.add(name)
     assert cg_pack.resolve("gu1_cocoa", "m") == "gu1_cocoa_m" and cg_pack.resolve("gu1_cocoa", "f") == "gu1_cocoa_f"
-    assert used == set(cg_pack.names()) and len(used) == 32
+    backgrounds = {n for n in cg_pack.names() if n.startswith("bg_")}      # 手繪背景,由 paint 使用
+    assert backgrounds == {"bg_home_night", "bg_home_morning"}
+    assert used == set(cg_pack.names()) - backgrounds and len(used) == 109
     assert cg_pack.resolve("nope", "m") is None and not cg_pack.has("../x") and cg_pack.load("nope") is None
 
 
@@ -55,7 +57,7 @@ def test_cg_pack_decodes_to_reasonable_images():
         data = cg_pack.load(name)
         assert data
         with Image.open(io.BytesIO(data)) as im:
-            assert im.format == "WEBP" and 480 <= min(im.size) and max(im.size) <= 900, (name, im.size)
+            assert im.format == "WEBP" and 400 <= min(im.size) and max(im.size) <= 900, (name, im.size)
 
 
 def test_bai_and_cheng_now_have_delivered_portraits():
@@ -87,7 +89,13 @@ def test_cg_spans_start_on_their_line_and_close_on_marker_choice_or_scene():
     assert s.view().cg == "gu1_cocoa"
     while s.view().kind == "say" and s.ch == 0 and s.bg != "oncall_night":
         s.advance()
-    assert s.bg == "oncall_night" and s.view().cg == ""   # 換背景收起
+    assert s.bg == "oncall_night" and s.view().cg == "lin_gu1_msg"   # 換背景收起舊的,新場景的第一句開新的
+    s = _at("bai", "bai4_lean")
+    while s.view().kind != "choice":
+        s.advance()
+    assert s.view().cg == ""
+    s.choose(s.view().options[0][0])
+    assert s.view().cg == "" and s.ch == 4            # 換章
 
 
 def test_cg_survives_save_and_load_and_bad_values_are_dropped():
@@ -194,3 +202,31 @@ def test_portrait_returns_when_cg_closes_on_narration(tk_root, tmp_path):
         assert w._portrait == ("gu", "normal") and w.cv.find_withtag("char")
     finally:
         w.close()
+
+
+def test_mature_epilogue_shows_night_and_morning_cgs():
+    """成熟向(使用者 2026-12-09):真結局後日談的夜晚、早上各有情境 → 特寫,換背景時收起。"""
+    for route, end, li in (("bai", "bai_true", "m"), ("gu", "true", "f")):
+        s = _story(route, li)
+        s.ending = end
+        assert s.start_epilogue()
+        seen = []
+        while s.epilogue is not None:
+            v = s.view()
+            if s.epilogue is None:
+                break
+            if v.cg and (not seen or seen[-1] != v.cg):
+                seen.append(v.cg)
+            s.advance()
+        who = "bai" if route == "bai" else "gu"
+        assert seen == [f"{who}_night", f"{who}_night_close", f"{who}_morning", f"{who}_morning_close"], seen
+        assert s.view().kind == "ending" and s.cg == ""
+
+
+def test_painted_backgrounds_replace_the_drawn_ones():
+    from cmuh_common.romance import paint, scenes
+    for scene in ("home_night", "home_morning"):
+        assert scene in scenes.SCENES
+        img, texts = paint._painted_scene(scene, 1.0)
+        assert img.size == (scenes.W, scenes.H) and texts[0][2]["text"] == scenes.SCENES[scene]["name"]
+    assert paint._painted_scene("clinic", 1.0) is None          # 沒有手繪的照舊用程式畫

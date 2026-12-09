@@ -102,7 +102,8 @@ def test_every_line_renders_for_every_gender_combo():
                     elif n[0] == "choice":
                         texts += [o["text"] for o in n[1]]
             texts += [t for e in engine.ALL_ENDINGS.values() for t in e["text"]]
-            texts += [n[-1] for e in engine.ALL_ENDINGS.values() for n in e.get("after", []) if n[0] in ("n", "s", "t")]
+            texts += [n[3] if n[0] == "s" else n[1] for e in engine.ALL_ENDINGS.values() for n in e.get("after", [])
+                      if n[0] in ("n", "s", "t")]          # 最後可能是 {"cg": ...},不是文字
             for t in texts:
                 out = engine.fmt(t, prof)
                 assert "{" not in out and "}" not in out, t

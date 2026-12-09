@@ -205,7 +205,7 @@ class RomanceWindow:
         self._button(W / 2, y, "新遊戲", self.new_game_dialog)
         y += 52
         self._button(W / 2, y, f"結局收集（{len(self.data['endings'])}/{engine.ALL_ENDING_COUNT}）", self.show_endings)
-        cv.create_text(W / 2, H - 24, text="本作人物、醫院、公司皆為虛構。純愛向，不含露骨內容。",
+        cv.create_text(W / 2, H - 24, text="本作人物、醫院、公司皆為虛構。",
                        font=(FONT, 9), fill="#a08890")
         self._fit("all")
         self._later(60, self._petals)

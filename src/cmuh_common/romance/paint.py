@@ -328,12 +328,39 @@ def scene_image(scene: str, scale: float):
         return _cache[key]
     try:
         from . import scenes
+        painted = _painted_scene(scene, scale)          # 使用者交付的手繪背景(cg_pack 的 bg_<場景>)
+        if painted is not None:
+            return _remember(key, painted)
         cv = PilCanvas(scenes.W, scenes.H, scale=scale, bg="#000000")
         scenes.draw(cv, scene, "bg")
         return _remember(key, (cv.result().convert("RGB"), cv.texts))
     except Exception as e:  # noqa: BLE001 — 退回向量圖,留下原因方便查
         last_error = f"scene {scene}: {e!r}"
         return None
+
+
+def _painted_scene(scene: str, scale: float):
+    """手繪背景 → (PIL Image, 場景名稱文字);沒有或讀不了回 None(改用程式畫的)。"""
+    from . import cg_pack, scenes
+    try:
+        data = cg_pack.load(f"bg_{scene}")
+        if not data:
+            return None
+        import io
+
+        from PIL import Image
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+        w, h = max(1, round(scenes.W * scale)), max(1, round(scenes.H * scale))
+        s = max(w / img.width, h / img.height)
+        img = img.resize((max(w, round(img.width * s)), max(h, round(img.height * s))), Image.Resampling.LANCZOS)
+        left, top = (img.width - w) // 2, (img.height - h) // 2
+        img = img.crop((left, top, left + w, top + h))
+    except Exception:  # noqa: BLE001 — 壞掉就用程式畫的背景
+        return None
+    name = scenes.SCENES.get(scene, {}).get("name", "")
+    text = {"anchor": "nw", "text": name, "font": ("Microsoft JhengHei UI", 9),
+            "fill": "#ffffff" if scene in scenes.DARK else "#556"}
+    return img, [(12, 12, text)]
 
 
 def portrait_image(who: str, expr: str, gender: str, cx: float, top: float, scale: float):

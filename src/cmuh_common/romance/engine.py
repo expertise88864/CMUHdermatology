@@ -24,8 +24,9 @@ for _mod in ROUTES.values():
     ALL_ENDINGS.update(_mod.ENDING_BY_ID)
 ALL_ENDING_COUNT = len(ALL_ENDINGS)
 # 劇本裡用到的演出圖 id(台詞/旁白最後的 {"cg": id});存檔只接受這些
-CG_IDS = {n[-1]["cg"] for _mod in ROUTES.values() for _ch in _mod.CHAPTERS for n in _ch
-          if n[0] in ("n", "s") and isinstance(n[-1], dict) and n[-1].get("cg")}
+_ALL_NODES = [n for _mod in ROUTES.values() for _ch in _mod.CHAPTERS for n in _ch]
+_ALL_NODES += [n for _e in ALL_ENDINGS.values() for n in _e.get("after", [])]     # 後日談也有演出圖
+CG_IDS = {n[-1]["cg"] for n in _ALL_NODES if n[0] in ("n", "s") and isinstance(n[-1], dict) and n[-1].get("cg")}
 
 GENDERS = ("f", "m")
 # 文字速度(每秒幾個字;0 = 一次全部顯示)。使用者 2026-12-09:介面與手感
@@ -300,6 +301,7 @@ class Story:
 
     # ── 存讀檔 ──
     def to_dict(self) -> dict:
+        self._settle()                               # 先停到要顯示的節點,存下的演出圖才跟位置一致
         return {"rev": SAVE_REV, "profile": {"name": self.profile.name, "me": self.profile.me, "li": self.profile.li,
                             "route": self.profile.route},
                 "ch": self.ch, "pos": self.pos, "stats": dict(self.stats), "flags": sorted(self.flags),

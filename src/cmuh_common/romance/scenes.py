@@ -39,9 +39,14 @@ SCENES = {
                  "time": "darkroom"},
     "concert_hall": {"sky": ("#120f18", "#241d2e"), "floor": ("#5a3b26", "#3a2416"), "name": "空的演奏廳",
                      "time": "concert"},
+    # 成熟向後日談(使用者 2026-12-09)
+    "home_night": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・他的家",
+                   "time": "home_night"},
+    "home_morning": {"sky": ("#f3e6d8", "#fff8ef"), "floor": ("#d9c7b3", "#bfa98f"), "name": "早上・窗邊",
+                     "time": "home_morning"},
 }
 DARK = {"oncall_night", "lab_rain", "gala", "rooftop_night", "hall", "street_rain", "hotel_night", "vending_night",
-        "darkroom", "concert_hall"}
+        "darkroom", "concert_hall", "home_night"}
 
 
 def _mix(c1: str, c2: str, t: float) -> str:
@@ -303,6 +308,34 @@ def draw(cv, scene: str, tag: str = "bg") -> None:
             for x in range(20 + row * 10, W, 52):
                 cv.create_rectangle(x, 340 + row * 40, x + 40, 360 + row * 40, fill="#5a1e2a", outline="#3a121c",
                                     tags=tag)
+    elif t == "home_night":                                              # 夜裡的家:落地窗外的城市、窗簾、立燈、沙發
+        _window(cv, 250, 30, 330, 230, ("#0b1026", "#26305a"), tag, rng=rng, lit=True)
+        for x in (226, 580):                                               # 拉到一半的窗簾
+            cv.create_rectangle(x, 20, x + 26, HORIZON, fill="#4a2f3a", outline="", tags=tag)
+        cv.create_line(200, 18, 630, 18, fill="#2a2030", width=4, tags=tag)
+        _glow(cv, 120, 150, 90, 80, "#ffc77a", tag)                        # 立燈的光暈
+        cv.create_polygon(98, 120, 142, 120, 152, 158, 88, 158, fill="#ffdca0", outline="", tags=tag)
+        cv.create_line(120, 158, 120, HORIZON + 30, fill="#2a2228", width=4, tags=tag)
+        cv.create_rectangle(560, 250, 800, 310, fill="#3a2a33", outline="", tags=tag)              # 沙發
+        cv.create_rectangle(560, 222, 800, 252, fill="#33242c", outline="", tags=tag)
+        cv.create_rectangle(600, 236, 660, 262, fill="#6a4a58", outline="", tags=tag)              # 抱枕
+        cv.create_polygon(250, 300, 580, 300, 700, H, 140, H, fill="#2a3a6a", stipple="gray25", outline="",
+                          tags=tag)                                                              # 窗光落在地上
+    elif t == "home_morning":                                            # 早上:白紗窗簾、斜進來的光、窗邊的杯子
+        _window(cv, 220, 30, 380, 240, ("#cfe6f7", "#fff4e2"), tag, city=False, rng=rng)
+        for k, x in enumerate(range(200, 640, 48)):                        # 白紗
+            cv.create_rectangle(x, 22, x + 30, HORIZON, fill="#fffaf2", stipple="gray50" if k % 2 else "gray25",
+                                outline="", tags=tag)
+        for k in range(4):                                                 # 斜照的光束
+            x = 240 + k * 95
+            cv.create_polygon(x, 40, x + 50, 40, x + 220, H, x + 120, H, fill="#fff1d0", stipple="gray25",
+                              outline="", tags=tag)
+        cv.create_rectangle(640, 250, 760, 262, fill="#b08a68", outline="", tags=tag)              # 窗邊小桌
+        cv.create_rectangle(690, 262, 700, 320, fill="#9a7656", outline="", tags=tag)
+        cv.create_rectangle(660, 230, 680, 250, fill="#ffffff", outline="#c9b8a8", tags=tag)       # 兩個杯子
+        cv.create_rectangle(708, 232, 726, 250, fill="#f4c7c7", outline="#c9a8a8", tags=tag)
+        cv.create_oval(80, 230, 150, 300, fill="#7cb87c", outline="", tags=tag)                    # 盆栽
+        cv.create_rectangle(98, 290, 132, 320, fill="#c9a27a", outline="", tags=tag)
     if getattr(cv, "hifi", False):
         _finish(cv, scene, t)
     cv.create_text(12, 12, anchor="nw", text=sc["name"], font=("Microsoft JhengHei UI", 9),
