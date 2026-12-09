@@ -173,6 +173,8 @@ def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, 
         except Exception as e:  # noqa: BLE001 — 圖壞了就退回程式畫的;留下原因方便查
             global last_art_error
             last_art_error = f"{path}: {e!r}"
+    if who not in STYLES:                          # 只有圖檔的角色(沈岸等):圖讀不了就空著,不畫成顧言澈(外審第 2 輪)
+        return "none"
     return draw_vector(cv, who, expr, gender, cx, top, tag)
 
 

@@ -243,3 +243,93 @@ def test_title_petals_do_not_pile_up_timer_ids(tk_root, tmp_path):
         assert len(w._jobs) <= 2
     finally:
         w.close()
+
+
+def test_focus_loss_releases_held_skip_but_keeps_menu_skip(tk_root, tmp_path):
+    """外審第 2 輪:按住 Ctrl 時切到別的視窗放開,快進要停;用選單開的快進不受影響。"""
+    w = _win(tk_root, tmp_path)
+    try:
+        w._hold_skip(True)
+        assert w._skip
+        w.win.event_generate("<FocusOut>")
+        tk_root.update()
+        assert not w._skip and not w._skip_held
+        w.toggle_skip()
+        w.win.event_generate("<FocusOut>")
+        tk_root.update()
+        assert w._skip
+    finally:
+        w.close()
+
+
+def test_switching_to_instant_mid_sentence_finishes_the_line(tk_root, tmp_path):
+    """外審第 2 輪:字打到一半改成「瞬間」,不能卡住。"""
+    w = _win(tk_root, tmp_path)
+    try:
+        _to_say(w)
+        assert w._typing is not None
+        w.show_settings()
+        w._new_settings["speed"].set("instant")
+        w._new_settings["apply"]()
+        assert w._typing is None
+        _to_say(w)
+        w.settings["speed"] = "normal"
+        w.next()
+        _to_say(w)
+        if w._typing is not None:
+            w.settings["speed"] = "instant"
+            w._type_tick()
+            assert w._typing is None
+    finally:
+        w.close()
+
+
+def test_auto_resumes_after_revealing_hidden_ui(tk_root, tmp_path):
+    """外審第 2 輪:自動播放時藏起對話框、等過了該前進的時間再叫回來,要繼續自動往下。"""
+    w = _win(tk_root, tmp_path)
+    try:
+        w.settings["speed"] = "instant"
+        _to_say(w)
+        w.toggle_auto()
+        w.toggle_ui()
+        pos = (w.story.ch, w.story.pos)
+        _pump(tk_root, 4.0)
+        assert (w.story.ch, w.story.pos) == pos            # 藏著的時候不往下
+        w.toggle_ui()
+        _pump(tk_root, 4.5)
+        assert (w.story.ch, w.story.pos) != pos            # 叫回來之後繼續
+    finally:
+        w.close()
+
+
+def test_boss_key_during_fade_removes_the_veil(tk_root, tmp_path):
+    """外審第 2 輪:換場景淡入途中按 Esc,再打開不能還蓋著黑幕。"""
+    w = _win(tk_root, tmp_path)
+    try:
+        w._fade_in()
+        assert w.cv.find_withtag("veil")
+        w.hide()
+        w.present()
+        assert not w.cv.find_withtag("veil")
+    finally:
+        w.close()
+
+
+def test_art_only_character_stays_empty_when_its_image_fails(tk_root, tmp_path, monkeypatch):
+    """外審第 2 輪:沈岸等只有圖檔的角色,圖讀不了不能畫成顧言澈的臉。"""
+    from cmuh_common.romance import portrait
+    monkeypatch.setattr(portrait, "art_image", lambda *a: None)
+    w = _win(tk_root, tmp_path, route="shen")
+    try:
+        w._draw_portrait("shen", "smile")
+        assert not w.cv.find_withtag("char")
+        import tkinter as tk
+        cv = tk.Canvas(tk_root, width=820, height=520)
+        try:
+            monkeypatch.setattr(portrait, "_photo_cache", {})
+            assert portrait.draw(cv, "shen", "smile", "m", 600, 30, "p") == "none"
+            assert not cv.find_withtag("p")
+        finally:
+            cv.destroy()
+    finally:
+        w.close()

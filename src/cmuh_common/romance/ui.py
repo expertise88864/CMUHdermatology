@@ -84,6 +84,7 @@ class RomanceWindow:
         for n in range(1, 5):
             self.win.bind(str(n), lambda _e, n=n: self._number(n))
         self.win.bind("<Escape>", lambda _e: self.hide())
+        self.win.bind("<FocusOut>", lambda _e: self._hold_skip(False))   # 在別的視窗放開 Ctrl 也要停(外審第 2 輪)
         self.win.bind("<KeyPress-Control_L>", lambda _e: self._hold_skip(True))
         self.win.bind("<KeyRelease-Control_L>", lambda _e: self._hold_skip(False))
         self.win.bind("<KeyPress-Control_R>", lambda _e: self._hold_skip(True))
@@ -112,6 +113,8 @@ class RomanceWindow:
         self._auto = self._skip = self._skip_held = False
         self._cancel_jobs()
         self._finish_typing(quiet=True)
+        self.cv.delete("veil")                         # 淡入途中按 Esc:再打開時不能還蓋著黑幕(外審第 2 輪)
+        self._settle_portrait()
         self._save()
         self.win.withdraw()
 
@@ -398,6 +401,9 @@ class RomanceWindow:
         self.cv.itemconfigure("ui", state="hidden" if self._ui_hidden else "normal")
         if not self._ui_hidden and self._indicator is not None and self._typing is not None:
             self.cv.itemconfigure(self._indicator, state="hidden")
+        if not self._ui_hidden and self._typing is None:
+            self._cancel_jobs()                        # 叫回來:自動／快進重新排下一步,▼ 重新閃(外審第 2 輪)
+            self._after_text()
 
     def show_settings(self) -> None:
         import tkinter as tk
@@ -413,6 +419,8 @@ class RomanceWindow:
             self.settings["speed"] = speed.get()
             self.data["settings"] = dict(self.settings)
             self._save()
+            if self._typing is not None and engine.SPEEDS.get(speed.get(), 45) <= 0:
+                self._finish_typing()
         for k, (sid, name) in enumerate(engine.SPEED_NAMES.items()):
             ttk.Radiobutton(f, text=name, variable=speed, value=sid, command=apply).grid(row=0, column=1 + k,
                                                                                           sticky="w")
@@ -484,6 +492,9 @@ class RomanceWindow:
         if t is None:
             return
         cps = engine.SPEEDS.get(self.settings.get("speed", "normal"), 45)
+        if cps <= 0:                                   # 打到一半改成「瞬間」:直接整句顯示(外審第 2 輪)
+            self._finish_typing()
+            return
         t["acc"] = t.get("acc", 0.0) + cps * TICK_MS / 1000      # 累積小數:慢 0.66、普通 1.35 字/格(外審第 1 輪)
         t["n"] = min(len(t["text"]), max(1, int(t["acc"])))
         self.cv.itemconfigure(t["item"], text=t["text"][:t["n"]])
@@ -638,6 +649,8 @@ class RomanceWindow:
         photo = self._to_photo(got[0]) if got is not None else None
         if got is None or photo is None:
             self._char_xy = None
+            if who not in portrait.STYLES:             # 只有圖檔的角色:圖讀不了就空著,不拿別人的臉(外審第 2 輪)
+                return
             if portrait.draw(self.cv, who, expr, gender, 612, 30, "char", k=self.k) == "vector":
                 self._fit("char")
             return
