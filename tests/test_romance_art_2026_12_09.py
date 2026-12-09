@@ -110,7 +110,7 @@ def test_portraits_ship_as_text_modules_through_the_updater():
     import json
     from cmuh_common.romance import art_pack
     names = art_pack.names()
-    assert len(names) == 88
+    assert len(names) == 104                                          # 2026-12-09 下午再加白芷、程遠 16 張
     root = os.path.join(os.path.dirname(__file__), "..")
     pack_dir = os.path.join(root, "src", "cmuh_common", "romance", "art_pack")
     for n in names:

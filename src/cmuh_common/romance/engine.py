@@ -23,6 +23,9 @@ ALL_ENDINGS: dict = {}
 for _mod in ROUTES.values():
     ALL_ENDINGS.update(_mod.ENDING_BY_ID)
 ALL_ENDING_COUNT = len(ALL_ENDINGS)
+# 劇本裡用到的演出圖 id(台詞/旁白最後的 {"cg": id});存檔只接受這些
+CG_IDS = {n[-1]["cg"] for _mod in ROUTES.values() for _ch in _mod.CHAPTERS for n in _ch
+          if n[0] in ("n", "s") and isinstance(n[-1], dict) and n[-1].get("cg")}
 
 GENDERS = ("f", "m")
 # 文字速度(每秒幾個字;0 = 一次全部顯示)。使用者 2026-12-09:介面與手感
@@ -117,6 +120,7 @@ class View:
     ending: Optional[dict] = None
     correct: Optional[bool] = None
     after: bool = False      # 結局畫面:有沒有還沒看的後日談
+    cg: str = ""             # 劇情演出圖 id(見 cg_pack;"" = 沒有)
 
 
 class Story:
@@ -133,6 +137,7 @@ class Story:
         self.ending: Optional[str] = None
         self.epilogue: Optional[str] = None          # 正在播哪個結局的後日談(使用者 2026-12-08:後續銜接)
         self.epilogue_done: set = set()
+        self.cg = ""                                 # 目前的演出圖(使用者 2026-12-09 交付)
 
     # ── 走劇本 ──
     def _nodes(self) -> list:
@@ -149,6 +154,7 @@ class Story:
         if not self.has_epilogue():
             return False
         self.epilogue, self.pos = self.ending, 0
+        self.cg = ""
         return True
 
     def _jump(self, label: str) -> None:
@@ -173,18 +179,18 @@ class Story:
             nodes = self._nodes()
             if self.epilogue is not None and self.pos >= len(nodes):   # 後日談播完:回到結局畫面
                 self.epilogue_done.add(self.epilogue)
-                self.epilogue = None
+                self.epilogue, self.cg = None, ""
                 return
             if self.pos >= len(nodes):            # 章節結束 → 下一章
                 if self.ch + 1 >= len(self.mod.CHAPTERS):
                     self._finish()
                     return
-                self.ch, self.pos = self.ch + 1, 0
+                self.ch, self.pos, self.cg = self.ch + 1, 0, ""
                 continue
             node = nodes[self.pos]
             kind = node[0]
             if kind == "bg":
-                self.bg = node[1]
+                self.bg, self.cg = node[1], ""
             elif kind == "label":
                 pass
             elif kind == "goto":
@@ -202,11 +208,23 @@ class Story:
                 self._finish()
                 return
             else:
+                self._mark_cg(node)
                 return
             self.pos += 1
         raise RuntimeError("劇本出現無限迴圈")
 
+    def _mark_cg(self, node: tuple) -> None:
+        """停在這個節點時的演出圖:台詞/旁白最後的 {"cg": id} 從這句開始顯示({"cg": ""} 收起);
+        標題卡、選項、問答一律收起(換背景、換章、結局也會收起)。重複呼叫結果一樣。"""
+        if node[0] in ("n", "s"):
+            meta = node[-1] if isinstance(node[-1], dict) else {}
+            if "cg" in meta:
+                self.cg = str(meta["cg"] or "")
+        else:
+            self.cg = ""
+
     def _finish(self) -> None:
+        self.cg = ""
         self.ending = ending_for(self.stats, self.flags, self.mod)["id"]
 
     def view(self) -> View:
@@ -223,9 +241,9 @@ class Story:
         if kind == "t":
             return View("title", text=node[1], bg=self.bg)
         if kind == "n":
-            return View("say", text=fmt(node[1], p), bg=self.bg)
+            return View("say", text=fmt(node[1], p), bg=self.bg, cg=self.cg)
         if kind == "s":
-            return View("say", speaker=node[1], expr=node[2], text=fmt(node[3], p), bg=self.bg)
+            return View("say", speaker=node[1], expr=node[2], text=fmt(node[3], p), bg=self.bg, cg=self.cg)
         if kind == "choice":
             opts = [(i, fmt(o["text"], p)) for i, o in enumerate(node[1])
                     if check(o.get("need"), self.stats, self.flags)]
@@ -285,7 +303,8 @@ class Story:
         return {"rev": SAVE_REV, "profile": {"name": self.profile.name, "me": self.profile.me, "li": self.profile.li,
                             "route": self.profile.route},
                 "ch": self.ch, "pos": self.pos, "stats": dict(self.stats), "flags": sorted(self.flags),
-                "bg": self.bg, "log": list(self.log), "quiz_result": self.quiz_result, "ending": self.ending}
+                "bg": self.bg, "log": list(self.log), "quiz_result": self.quiz_result, "ending": self.ending,
+                "cg": self.cg}
 
     @classmethod
     def from_dict(cls, d) -> Optional["Story"]:
@@ -313,6 +332,8 @@ class Story:
             s.stats = {k: max(0, int(st.get(k, v))) for k, v in s.mod.START_STATS.items()}
             s.flags = {str(f) for f in (d.get("flags") or []) if isinstance(f, str)}
             s.bg = str(d.get("bg") or "")
+            cg = d.get("cg")
+            s.cg = cg if isinstance(cg, str) and cg in CG_IDS else ""
             s.log = [str(x) for x in (d.get("log") or [])][-LOG_MAX:]
             qr = d.get("quiz_result")
             if isinstance(qr, dict) and {"correct", "explain", "answer_text"} <= set(qr):

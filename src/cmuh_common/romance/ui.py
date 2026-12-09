@@ -53,6 +53,8 @@ class RomanceWindow:
         self._hover: Optional[int] = None
         self._toasts = 0
         self._art_cache: dict = {}                 # 圖檔立繪 → 已縮放的 PIL 圖
+        self._cg_drawn: Optional[str] = None       # 畫面上的演出圖(cg_pack 名稱)
+        self._cg_cache: dict = {}                  # 演出圖 → 已排好版的 PIL 圖(整個畫面大小)
         self.settings = {"speed": "normal", **self.data.get("settings", {})}
         self.win = tk.Toplevel(root)
         self.win.title(script.TITLE)
@@ -115,6 +117,7 @@ class RomanceWindow:
         self._finish_typing(quiet=True)
         self.cv.delete("veil")                         # 淡入途中按 Esc:再打開時不能還蓋著黑幕(外審第 2 輪)
         self._settle_portrait()
+        self._settle_cg()
         self._save()
         self.win.withdraw()
 
@@ -404,6 +407,7 @@ class RomanceWindow:
         if not self._ui_hidden and self._typing is None:
             self.cv.delete("veil")                     # 淡入/彈跳的收尾會被取消:先直接做完(外審第 3 輪)
             self._settle_portrait()
+            self._settle_cg()
             self._cancel_jobs()                        # 叫回來:自動／快進重新排下一步,▼ 重新閃(外審第 2 輪)
             self._after_text()
 
@@ -455,10 +459,11 @@ class RomanceWindow:
         if new_scene:
             self._draw_scene(v.bg)
             self._portrait = None
+        showing_cg = self._draw_cg(v.cg)                 # 演出圖蓋住背景與立繪;讀不到圖就照常畫立繪
         if v.kind == "ending" and v.ending is not None:
             self._ending(v.ending, v.after)
             return
-        if v.kind == "say" and v.speaker and v.speaker != "me":
+        if v.kind == "say" and v.speaker and v.speaker != "me" and not showing_cg:
             self._draw_portrait(v.speaker, v.expr)
         self._hud()
         if v.kind == "title":
@@ -676,6 +681,93 @@ class RomanceWindow:
             hop = 5 * self.k
             self.cv.move(item, 0, -hop)
             self._later(70, lambda: self.cv.move(item, 0, hop))
+
+    def _draw_cg(self, cg: str) -> bool:
+        """劇情演出圖(使用者 2026-12-09 交付):整個畫面一張圖,對話框疊在上面;換到新的一張會淡入。
+        cg 是 "" 就收起。回傳畫面上是不是正顯示演出圖。"""
+        from . import cg_pack
+        li = self.story.profile.li if self.story is not None else "m"
+        name = cg_pack.resolve(cg, li) if cg else None
+        if name is None:
+            if self._cg_drawn is not None:
+                self.cv.delete("cg")
+                self._photos.pop("cg", None)
+                self._photos.pop("cg_frames", None)
+                self._cg_drawn = None
+            return False
+        if self._cg_drawn == name and self.cv.find_withtag("cg"):
+            self._settle_cg()
+            return True
+        img = self._cg_image(name)
+        photo = self._to_photo(img) if img is not None else None
+        if img is None or photo is None:
+            return False
+        self.cv.delete("cg")
+        self.cv.delete("char")                          # 演出圖顯示時不畫立繪;收起後重新淡入
+        self._photos.pop("char", None)
+        self._photos.pop("char_frames", None)
+        self._portrait = None
+        self._cg_drawn = name
+        self._photos["cg"] = photo
+        item = self.cv.create_image(0, 0, image=photo, anchor="nw", tags="cg")
+        if self._skip:
+            return True
+        rgba = img.convert("RGBA")
+        frames = [self._to_photo(uiart.faded(rgba, a)) for a in (.25, .5, .75)]
+        if all(frames):
+            self._photos["cg_frames"] = frames
+            self.cv.itemconfigure(item, image=frames[0])
+
+            def step(k: int) -> None:
+                self.cv.itemconfigure(item, image=frames[k] if k < len(frames) else photo)
+                if k < len(frames):
+                    self._later(50, lambda: step(k + 1))
+            self._later(50, lambda: step(1))
+        return True
+
+    def _settle_cg(self) -> None:
+        photo = self._photos.get("cg")
+        if photo is not None:
+            for item in self.cv.find_withtag("cg"):
+                self.cv.itemconfigure(item, image=photo)
+
+    def _cg_image(self, name: str):
+        """排好版的演出圖(實際像素):比例接近畫面就填滿裁邊;接近正方形的圖整張放進來,
+        兩側用同一張圖的模糊放大當底,不裁掉人物。"""
+        key = (name, round(self.k, 3))
+        img = self._cg_cache.get(key)
+        if img is not None:
+            return img
+        from . import cg_pack
+        data = cg_pack.load(name)
+        if not data:
+            return None
+        try:
+            import io
+
+            from PIL import Image, ImageEnhance, ImageFilter
+            src = Image.open(io.BytesIO(data)).convert("RGB")
+            cw, ch = round(W * self.k), round(H * self.k)
+            s = max(cw / src.width, ch / src.height)
+            cover = src.resize((max(cw, round(src.width * s)), max(ch, round(src.height * s))), Image.Resampling.LANCZOS)
+            left, top = (cover.width - cw) // 2, (cover.height - ch) // 2
+            cover = cover.crop((left, top, left + cw, top + ch))
+            if (cw * ch) / (round(src.width * s) * round(src.height * s)) >= .85:   # 裁掉不到 15%:直接填滿
+                img = cover
+            else:
+                back = cover.resize((max(1, cw // 10), max(1, ch // 10)), Image.Resampling.BILINEAR)
+                back = back.filter(ImageFilter.GaussianBlur(2)).resize((cw, ch), Image.Resampling.BICUBIC)
+                img = ImageEnhance.Brightness(back).enhance(.5)
+                f = min(cw / src.width, ch / src.height)
+                fg = src.resize((max(1, round(src.width * f)), max(1, round(src.height * f))), Image.Resampling.LANCZOS)
+                img.paste(fg, ((cw - fg.width) // 2, (ch - fg.height) // 2))
+        except Exception as e:  # noqa: BLE001 — 圖壞掉就不顯示演出圖,劇情照走
+            paint.last_error = f"cg {name}: {e!r}"
+            return None
+        if len(self._cg_cache) >= 3:
+            self._cg_cache.clear()
+        self._cg_cache[key] = img
+        return img
 
     def _settle_portrait(self) -> None:
         photo, xy = self._photos.get("char"), getattr(self, "_char_xy", None)
