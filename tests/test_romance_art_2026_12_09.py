@@ -1,0 +1,79 @@
+# -*- coding: utf-8 -*-
+"""戀愛遊戲高畫質繪圖(使用者 2026-12-09:畫風改用 Pillow 抗鋸齒、柔光)回歸測試。"""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from cmuh_common.romance import paint, portrait, scenes  # noqa: E402
+
+
+def test_tk_style_smoothing_keeps_ends_and_passes_midpoints():
+    line = paint.smooth_open([(0, 0), (10, 0), (10, 10), (20, 10)])
+    assert line[0] == (0, 0) and line[-1] == (20, 10)
+    tri = paint.smooth_open([(0, 0), (10, 10), (20, 0)])
+    assert tri[0] == (0, 0) and tri[-1] == (20, 0)
+    closed = paint.smooth_closed([(0, 0), (10, 0), (10, 10), (0, 10)])
+    for mid in ((5.0, 0.0), (10.0, 5.0), (5.0, 10.0), (0.0, 5.0)):
+        assert any(abs(x - mid[0]) < 1e-9 and abs(y - mid[1]) < 1e-9 for x, y in closed), mid
+
+
+def test_every_scene_renders_at_screen_scale():
+    for scene in scenes.SCENES:
+        got = paint.scene_image(scene, 1.25)
+        assert got is not None, (scene, paint.last_error)
+        img, texts = got
+        assert img.size == (round(820 * 1.25), round(520 * 1.25)) and img.mode == "RGB"
+        lo, hi = img.convert("L").getextrema()
+        assert hi - lo > 40, scene                                # 不是一片單色
+        assert any(kw.get("text") == scenes.SCENES[scene]["name"] for _x, _y, kw in texts), scene
+
+
+def test_every_character_renders_with_transparent_background():
+    combos = [(who, "normal", g) for who in portrait.STYLES for g in ("m", "f")]
+    combos += [(who, e, "m") for who in ("gu", "lu") for e in portrait.EXPRESSIONS]
+    for who, expr, g in combos:
+        got = paint.portrait_image(who, expr, g, 612, 30, 1.0)
+        assert got is not None, (who, expr, g, paint.last_error)
+        img, (x, y) = got
+        assert img.mode == "RGBA" and (x, y) == (612 - 180, 30 - 60)
+        alpha = img.getchannel("A")
+        assert alpha.getpixel((0, 0)) == 0 and alpha.getpixel((img.width - 1, 0)) == 0   # 角落透明
+        assert alpha.getextrema()[1] == 255                                             # 人有畫出來
+
+
+def test_expressions_and_routes_look_different():
+    def px(who, expr, g="m"):
+        return paint.portrait_image(who, expr, g, 612, 30, 1.0)[0].tobytes()
+    assert px("gu", "blush") != px("gu", "normal")
+    assert px("gu", "normal") != px("lu", "normal")             # 兩位男主不是同一頂假髮換色
+    assert px("gu", "normal", "f") != px("gu", "normal", "m")
+
+
+def test_failure_falls_back_to_vector(monkeypatch):
+    class Boom(paint.PilCanvas):
+        def __init__(self, *a, **k):
+            raise RuntimeError("no pillow")
+    monkeypatch.setattr(paint, "PilCanvas", Boom)
+    monkeypatch.setattr(paint, "_cache", {})
+    assert paint.scene_image("office", 1.0) is None and "no pillow" in (paint.last_error or "")
+    assert paint.portrait_image("gu", "normal", "m", 612, 30, 1.0) is None
+
+
+def test_window_uses_hifi_images(tk_root, tmp_path):
+    from cmuh_common.romance import engine
+    from cmuh_common.romance.ui import RomanceWindow
+    w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    w.start_new(engine.Profile(name="測試", route="lu"))
+    for _ in range(40):
+        if w.view is not None and w.view.kind == "say" and w.view.speaker == "lu":
+            break
+        if w.view is not None and w.view.kind == "choice":
+            w.pick(w.view.options[0][0])
+        else:
+            w.next()
+    tk_root.update()
+    assert "bg" in w._photos and w.cv.find_withtag("bg")
+    assert w.view.speaker == "lu" and "char" in w._photos
+    assert any(w.cv.type(i) == "image" for i in w.cv.find_withtag("char"))
+    w.hide()

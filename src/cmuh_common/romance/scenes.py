@@ -41,6 +41,9 @@ def _mix(c1: str, c2: str, t: float) -> str:
 
 
 def _grad(cv, x1, y1, x2, y2, top, bottom, tag, steps=24) -> None:
+    if getattr(cv, "hifi", False):                   # Pillow:真的漸層,沒有色階
+        cv.grad_rect(x1, y1, x2, y2, top, bottom)
+        return
     for k in range(steps):
         t = k / max(1, steps - 1)
         ya = y1 + (y2 - y1) * k / steps
@@ -50,6 +53,9 @@ def _grad(cv, x1, y1, x2, y2, top, bottom, tag, steps=24) -> None:
 
 def _glow(cv, cx, cy, rx, ry, color, tag, stipple="gray25") -> None:
     """半透明光暈。Windows 的 Tk 橢圓不吃 stipple,用多邊形畫圓才會透出底下的圖。"""
+    if getattr(cv, "hifi", False):                   # Pillow:柔邊的真半透明
+        cv.glow(cx, cy, rx * 1.25, ry * 1.25, color, alpha=.5 if stipple == "gray25" else .3)
+        return
     pts = []
     for k in range(32):
         a = math.tau * k / 32
@@ -61,6 +67,8 @@ def _floor(cv, sc, tag) -> None:
     near, far = sc["floor"][1], sc["floor"][0]
     _grad(cv, 0, HORIZON, W, H, far, near, tag, steps=14)
     line = _mix(sc["floor"][1], "#000000", .18)
+    if getattr(cv, "hifi", False):                   # 高畫質:地板線淡一點,不搶角色
+        line = _mix(line, sc["floor"][0], .55)
     for k in range(-8, 9):                       # 透視線(往畫面中央消失)
         cv.create_line(W / 2 + k * 18, HORIZON, W / 2 + k * 140, H, fill=line, tags=tag)
     for k, y in enumerate((318, 345, 385, 445)):
@@ -87,7 +95,13 @@ def _window(cv, x, y, w, h, sky, tag, *, city=True, rng=None, lit=False) -> None
             bx += bw + 2
     cv.create_line(x + w / 2, y, x + w / 2, y + h, fill="#c9d1d8" if not lit else "#4a5470", width=3, tags=tag)
     cv.create_line(x, y + h * .45, x + w, y + h * .45, fill="#c9d1d8" if not lit else "#4a5470", width=3, tags=tag)
-    cv.create_line(x + 8, y + 8, x + w * .35, y + h * .35, fill="#ffffff", width=2, tags=tag)    # 玻璃反光
+    if getattr(cv, "hifi", False):                   # 玻璃反光:斜的柔光帶
+        cv.shade([(x + w * .1, y), (x + w * .38, y), (x, y + h * .5), (x, y + h * .2)], "#ffffff", .22, 0,
+                 smooth=False)
+        cv.shade([(x + w * .55, y), (x + w * .66, y), (x + w * .3, y + h), (x + w * .19, y + h)], "#ffffff", .1,
+                 0, smooth=False)
+    else:
+        cv.create_line(x + 8, y + 8, x + w * .35, y + h * .35, fill="#ffffff", width=2, tags=tag)
 
 
 def draw(cv, scene: str, tag: str = "bg") -> None:
@@ -222,5 +236,19 @@ def draw(cv, scene: str, tag: str = "bg") -> None:
         _glow(cv, 410, 236, 70, 60, "#ffcf8a", tag)                                                    # 檯燈光暈
         cv.create_polygon(392, 222, 428, 222, 438, 250, 382, 250, fill="#ffe3b0", outline="", tags=tag)
         cv.create_rectangle(407, 250, 413, 270, fill="#3a2a22", outline="", tags=tag)
+    if getattr(cv, "hifi", False):
+        _finish(cv, scene, t)
     cv.create_text(12, 12, anchor="nw", text=sc["name"], font=("Microsoft JhengHei UI", 9),
                    fill="#ffffff" if scene in DARK else "#556", tags=tag)
+
+
+def _finish(cv, scene: str, t: str) -> None:
+    """高畫質的後製:背景微微失焦(角色比較跳出來)、亮處暈光、四角壓暗。"""
+    cv.blur_region(0, 0, W, H, .9)
+    if scene in DARK:
+        cv.bloom(threshold=200, alpha=.6, radius=9)
+    elif t == "dusk":
+        cv.glow(W * .5, 40, W * .7, 160, "#ffb070", alpha=.35)           # 夕陽從窗外暈進來
+    else:
+        cv.glow(W * .3, 60, W * .5, 140, "#ffffff", alpha=.25)           # 白天的窗光
+    cv.vignette(.42 if scene in DARK else .22)

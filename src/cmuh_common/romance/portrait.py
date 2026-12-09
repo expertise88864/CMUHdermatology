@@ -27,9 +27,10 @@ STYLES = {
             "inner": ("#4f86c6", "#3b6aa3"), "hair_m": "soft", "hair_f": "soft", "eyes": "gentle", "glasses": True},
     "xia": {"hair": ("#d98a3a", "#b0682a", "#f6c27a"), "eye": ("#7a4a1a", "#d99a4a"), "outfit": "scrub",
             "inner": ("#2f9e98", "#237a75"), "hair_m": "messy", "hair_f": "messy", "eyes": "round"},
-    # 陸星野(BL 線):整形外科 R2,深棕偏黑的側分瀏海、銳利的眼、深藍刷手服外披白袍
+    # 陸星野(BL 線):整形外科 R2,深棕偏黑、側分露出一邊額頭與眉毛(跟顧言澈的斜瀏海分得出來)、
+    # 兩側短髮往外翹、銳利的眼、深藍刷手服外披白袍
     "lu": {"hair": ("#2a211c", "#140f0c", "#7a6656"), "eye": ("#2a1f18", "#8a6a4a"), "outfit": "coat",
-           "inner": ("#2c3e66", "#1f2d4d"), "hair_m": "sweep", "hair_f": "soft", "eyes": "sharp"},
+           "inner": ("#2c3e66", "#1f2d4d"), "hair_m": "part", "hair_f": "soft", "eyes": "sharp"},
     "boss": {"hair": ("#a9a9b0", "#82828a", "#d6d6dc"), "eye": ("#3a3a3a", "#6a6a6a"), "outfit": "coat",
              "inner": ("#8fa3b8", "#6f8399"), "tie": ("#3b5b7a", "#2a4560"), "hair_m": "neat", "hair_f": "neat",
              "eyes": "small", "age": True},
@@ -87,10 +88,19 @@ def _photo(cv, path: str, k: float):
     key = (path, round(k, 2))
     img = _photo_cache.get(key)
     if img is None:
-        img = tk.PhotoImage(master=cv, file=path)
-        num, den = _ratio(k)                                   # Tk 只能整數倍:放大 num 倍再縮小 den 倍
-        if num != den:
-            img = img.zoom(num, num).subsample(den, den)
+        try:                                                   # Pillow:任意倍率、LANCZOS 平滑縮放
+            from PIL import Image, ImageTk
+            with Image.open(path) as src:
+                src = src.convert("RGBA")
+                size = (max(1, round(src.width * k)), max(1, round(src.height * k)))
+                img = ImageTk.PhotoImage(src.resize(size, Image.Resampling.LANCZOS), master=cv)
+        except Exception:  # noqa: BLE001 — 沒有 Pillow 才用 Tk 的整數倍縮放
+            img = tk.PhotoImage(master=cv, file=path)
+            num, den = _ratio(k)                               # Tk 只能整數倍:放大 num 倍再縮小 den 倍
+            if num != den:
+                img = img.zoom(num, num)
+                if den != 1:
+                    img = img.subsample(den, den)
         _photo_cache[key] = img
     return img
 
@@ -107,6 +117,11 @@ def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, 
         except Exception as e:  # noqa: BLE001 — 圖壞了就退回程式畫的;留下原因方便查
             global last_art_error
             last_art_error = f"{path}: {e!r}"
+    return draw_vector(cv, who, expr, gender, cx, top, tag)
+
+
+def draw_vector(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str) -> str:
+    """程式畫的立繪。cv 可以是 Tk Canvas,也可以是 paint.PilCanvas(高畫質,多了柔光與陰影)。"""
     st = STYLES.get(who, STYLES["gu"])
     expr = expr if expr in EXPRESSIONS else "normal"
     female = gender == "f"
@@ -169,6 +184,11 @@ def _body(cv, st, female, cx, t, tag) -> None:
                               fill=jacket_dk, outline=LINE, width=1, tags=tag)
         cv.create_line(cx - w + 30, t + 300, cx - w + 20, bottom, fill=jacket_dk, width=2, tags=tag)
         cv.create_line(cx + w - 30, t + 300, cx + w - 20, bottom, fill=jacket_dk, width=2, tags=tag)
+        if getattr(cv, "hifi", False):                 # 肩上的受光面、右側陰面
+            cv.shade([(cx - w + 14, t + 292), (cx - w + 36, t + 279), (cx - 62, t + 271), (cx - 40, t + 280),
+                      (cx - w + 30, t + 300)], _mix(jacket, "#ffffff", .25), .6, 2)
+            cv.shade([(cx + w - 34, t + 280), (cx + w - 3, t + 316), (cx + w, bottom), (cx + w - 40, bottom),
+                      (cx + w - 44, t + 300)], "#000000", .3, 4)
     else:
         inner, inner_dk = st["inner"]
         if outfit == "coat":                            # 白袍 + 內搭
@@ -183,6 +203,14 @@ def _body(cv, st, female, cx, t, tag) -> None:
                 cv.create_polygon(_flat((cx + s * 32, t + 264), (cx + s * 60, t + 282), (cx + s * 46, t + 304),
                                         (cx + s * 28, bottom), (cx + s * 24, t + 320)),
                                   fill="#eef1f7", outline="#8e97a8", width=1, tags=tag)
+            if getattr(cv, "hifi", False):             # 白袍的灰藍陰面與腋下垂褶
+                cv.shade([(cx + w - 30, t + 282), (cx + w - 3, t + 316), (cx + w, bottom), (cx + w - 34, bottom),
+                          (cx + w - 40, t + 306)], "#8fa0bf", .5, 2.5)
+                for s in (-1, 1):
+                    cv.soft_line([(cx + s * (w - 24), t + 304), (cx + s * (w - 30), t + 330), (cx + s * (w - 28), bottom)],
+                                 "#9aa6bf", 2, .7, .6)
+                cv.shade([(cx - w + 12, t + 292), (cx - w + 36, t + 279), (cx - 62, t + 271), (cx - 44, t + 282),
+                          (cx - w + 26, t + 298)], "#ffffff", .9, 2)
             cv.create_line(cx - 70, t + 300, cx - 60, t + 340, cx - 30, t + 350, smooth=True, fill="#4a4f5a",
                            width=3, tags=tag)                    # 聽診器
         else:                                           # 刷手服
@@ -194,16 +222,21 @@ def _body(cv, st, female, cx, t, tag) -> None:
 
 def _shoulders(cx, t, w, bottom) -> list:
     """挺直的肩線(西裝墊肩):肩膀高、往外斜一點,不是圓弧。"""
-    return _flat((cx - w, bottom), (cx - w + 4, t + 318), (cx - w + 14, t + 294), (cx - w + 40, t + 280),
-                 (cx - 34, t + 264), (cx + 34, t + 264), (cx + w - 40, t + 280), (cx + w - 14, t + 294),
-                 (cx + w - 4, t + 318), (cx + w, bottom))
+    return _flat((cx - w, bottom), (cx - w + 3, t + 316), (cx - w + 12, t + 292), (cx - w + 34, t + 278),
+                 (cx - 62, t + 270), (cx - 30, t + 260), (cx + 30, t + 260), (cx + 62, t + 270),
+                 (cx + w - 34, t + 278), (cx + w - 12, t + 292), (cx + w - 3, t + 316), (cx + w, bottom))
 
 
 def _neck(cv, cx, t, tag) -> None:
-    cv.create_polygon(_flat((cx - 17, t + 196), (cx + 17, t + 196), (cx + 19, t + 270), (cx - 19, t + 270)),
-                      fill=SKIN[0], outline="", tags=tag)
-    cv.create_polygon(_flat((cx - 17, t + 214), (cx, t + 238), (cx + 17, t + 214), (cx + 17, t + 228),
-                            (cx, t + 248), (cx - 17, t + 228)), smooth=True, fill=SKIN[1], outline="", tags=tag)
+    cv.create_polygon(_flat((cx - 20, t + 196), (cx + 20, t + 196), (cx + 21, t + 248), (cx + 30, t + 270),
+                            (cx - 30, t + 270), (cx - 21, t + 248)), smooth=False, fill=SKIN[0], outline="", tags=tag)
+    cv.create_polygon(_flat((cx - 20, t + 214), (cx, t + 240), (cx + 20, t + 214), (cx + 20, t + 230),
+                            (cx, t + 252), (cx - 20, t + 230)), smooth=True, fill=SKIN[1], outline="", tags=tag)
+    if getattr(cv, "hifi", False):                     # 下顎在脖子上的影子(柔邊)+ 右側的頸部陰面
+        cv.shade([(cx - 22, t + 206), (cx + 22, t + 206), (cx + 22, t + 236), (cx, t + 256), (cx - 22, t + 236)],
+                 SKIN[2], .35, 3)
+        cv.shade([(cx + 10, t + 200), (cx + 21, t + 200), (cx + 22, t + 248), (cx + 30, t + 270), (cx + 14, t + 270)],
+                 SKIN[2], .25, 2, smooth=False)
     cv.create_line(cx - 6, t + 262, cx - 12, t + 268, fill=SKIN[2], tags=tag)       # 鎖骨
     cv.create_line(cx + 6, t + 262, cx + 12, t + 268, fill=SKIN[2], tags=tag)
 
@@ -218,23 +251,40 @@ def _face(cv, st, female, cx, t, tag) -> None:
     right = _flat(*[(2 * cx - x, y) for x, y in reversed(pts)])
     cv.create_polygon(left + _sharp((cx, t + chin)) + right + _flat((cx, t + 50)), smooth=True, fill=SKIN[0],
                       outline=SKIN[2], width=1, tags=tag)
-    if st["hair_f" if female else "hair_m"] in ("sweep", "long", "soft", "messy"):   # 有瀏海才有影子
+    bangs = st["hair_f" if female else "hair_m"] in ("sweep", "long", "soft", "messy", "part")
+    part = st["hair_f" if female else "hair_m"] == "part"
+    if part and getattr(cv, "hifi", False):            # 側分:影子只在左半邊的瀏海下
+        cv.shade([(cx - 58, t + 96), (cx - 40, t + 128), (cx - 22, t + 120), (cx - 2, t + 112), (cx + 6, t + 84),
+                  (cx - 58, t + 80)], SKIN[1], .75, 2.5)
+    elif bangs and getattr(cv, "hifi", False):         # 瀏海的影子:柔邊、跟著髮尾起伏
+        cv.shade([(cx - 58, t + 96), (cx - 30, t + 124), (cx - 10, t + 112), (cx + 14, t + 128), (cx + 36, t + 114),
+                  (cx + 58, t + 120), (cx + 58, t + 92), (cx - 58, t + 84)], SKIN[1], .75, 2.5)
+    elif bangs:                                        # 有瀏海才有影子
         cv.create_polygon(_flat((cx - 56, t + 100), (cx - 20, t + 110), (cx + 20, t + 114), (cx + 58, t + 106),
                                 (cx + 58, t + 118), (cx + 20, t + 124), (cx - 20, t + 120), (cx - 56, t + 110)),
                           smooth=True, fill=_mix(SKIN[0], SKIN[1], .55), outline="", tags=tag)   # 瀏海的影子
-    cv.create_polygon(_flat((cx + 59, t + 118), (cx + 56, t + 168), (cx + 34, t + 206), (cx + 10, t + chin - 6),
-                            (cx + 26, t + 196), (cx + 44, t + 162), (cx + 50, t + 122)),
-                      smooth=True, fill=SKIN[1], outline="", tags=tag)          # 右側臉頰到下顎線
+    side = [(cx + 59, t + 118), (cx + 56, t + 168), (cx + 34, t + 206), (cx + 10, t + chin - 6),
+            (cx + 26, t + 196), (cx + 44, t + 162), (cx + 50, t + 122)]
+    if getattr(cv, "hifi", False):                     # 右側臉頰到下顎線的陰面(邊緣稍微柔一點)
+        cv.shade(side, SKIN[1], .9, .8)
+    else:
+        cv.create_polygon(_flat(*side), smooth=True, fill=SKIN[1], outline="", tags=tag)
     if st.get("age"):
         for s in (-1, 1):
             cv.create_line(cx + s * 30, t + 196, cx + s * 22, t + 208, fill=SKIN[2], tags=tag)
+    if getattr(cv, "hifi", False):
+        from .paint import ellipse_points
+        for s in (-1, 1):                              # 一直都有的淡淡氣色
+            cv.shade(ellipse_points(cx + s * 36, t + 186, 18, 8), "#f4a0a8", .22 if female else .14, 5,
+                     smooth=False)
+
 
 
 def _eye(cv, st, expr, female, ex, ey, s, tag) -> None:
     """s = -1 左眼、1 右眼(外眼角在 ex + s*22)。"""
     kind = st["eyes"]
     outer, inner = st["eye"]
-    half = {"sharp": 10, "gentle": 11, "round": 13, "small": 7}[kind]
+    half = {"sharp": 11, "gentle": 12, "round": 14, "small": 7}[kind]
     if female:
         half += 2
     lid = {"cold": 4, "smirk": 3, "smile": 2, "surprised": -3, "sad": 1}.get(expr, 0)
@@ -249,13 +299,25 @@ def _eye(cv, st, expr, female, ex, ey, s, tag) -> None:
     # 虹膜(漸層:外圈深、下半亮)
     ir = half * .95
     icx, icy = ex + s * 1 + look, ey + 1 + drop
-    cv.create_oval(icx - ir * .85, icy - ir, icx + ir * .85, icy + ir, fill=outer, outline="", tags=tag)
-    cv.create_arc(icx - ir * .7, icy - ir * .55, icx + ir * .7, icy + ir * .85, start=200, extent=140,
-                  style="chord", fill=inner, outline="", tags=tag)
+    if getattr(cv, "hifi", False):                     # 上深下亮的漸層虹膜 + 下半部的反光
+        from .paint import ellipse_points
+        cv.grad_poly(ellipse_points(icx, icy, ir * .85, ir), _mix(outer, "#000000", .35), inner, icy - ir,
+                     icy + ir, smooth=False)
+        cv.shade(ellipse_points(icx, icy + ir * .45, ir * .55, ir * .35), _mix(inner, "#ffffff", .45), .55,
+                 ir * .12, smooth=False)
+        cv.create_oval(icx - ir * .85, icy - ir, icx + ir * .85, icy + ir, outline=_mix(outer, "#000000", .5),
+                       width=1, tags=tag)
+    else:
+        cv.create_oval(icx - ir * .85, icy - ir, icx + ir * .85, icy + ir, fill=outer, outline="", tags=tag)
+        cv.create_arc(icx - ir * .7, icy - ir * .55, icx + ir * .7, icy + ir * .85, start=200, extent=140,
+                      style="chord", fill=inner, outline="", tags=tag)
     pr = ir * (.28 if expr == "surprised" else .42)
     cv.create_oval(icx - pr * .8, icy - pr, icx + pr * .8, icy + pr, fill="#0b0d16", outline="", tags=tag)
     cv.create_oval(icx - ir * .55, icy - ir * .7, icx - ir * .1, icy - ir * .25, fill="#ffffff", outline="", tags=tag)
     cv.create_oval(icx + ir * .25, icy + ir * .3, icx + ir * .5, icy + ir * .55, fill="#ffffff", outline="", tags=tag)
+    if getattr(cv, "hifi", False):
+        cv.shade([(ox, ey - 1), (ex + s * 6, top_y), (ix, ey - half * .55 + lid * .5), (ix, ey - half * .2 + lid),
+                  (ex + s * 6, top_y + half * .45), (ox, ey + 2)], "#7c6f8a", .35, 1)
     # 上眼瞼(粗、外眼角上揚;蓋住虹膜上緣)
     cv.create_polygon(_flat((ox + s * 4, ey - 4), (ex + s * 6, top_y - 3), (ix - s * 1, ey - half * .6 + lid * .5),
                             (ix + s * 2, ey - half * .45 + lid * .5 + 3), (ex + s * 6, top_y + 2), (ox, ey)),
@@ -291,7 +353,11 @@ def _features(cv, st, expr, female, cx, t, tag) -> None:
     if expr == "blush":                                 # 臉紅:粉色 + 斜線
         for s in (-1, 1):
             x = cx + s * 40
-            cv.create_oval(x - 16, ey + 30, x + 16, ey + 44, fill="#f8b8c0", outline="", tags=tag)
+            if getattr(cv, "hifi", False):
+                from .paint import ellipse_points
+                cv.shade(ellipse_points(x, ey + 37, 22, 10), "#f27f92", .55, 5, smooth=False)
+            else:
+                cv.create_oval(x - 16, ey + 30, x + 16, ey + 44, fill="#f8b8c0", outline="", tags=tag)
             for d in (-8, -2, 4):
                 cv.create_line(x + d, ey + 40, x + d + 5, ey + 33, fill="#e6808f", width=2, tags=tag)
     for s in (-1, 1):
@@ -326,24 +392,42 @@ def _strand(cv, root, tip, w, bend, fill, tag, shade=None) -> None:
     """一束頭髮:根部寬、中段往旁邊彎、髮尾尖。"""
     (rx, ry), (tx, ty) = root, tip
     mx, my = rx + (tx - rx) * .55 + bend, ry + (ty - ry) * .55
-    cv.create_polygon(_flat((rx - w / 2, ry), (mx - w * .42, my)) + _sharp((tx, ty))
-                      + _flat((mx + w * .42, my), (rx + w / 2, ry)),
-                      smooth=True, fill=fill, outline=LINE, width=1, tags=tag)
+    pts = _flat((rx - w / 2, ry), (mx - w * .42, my)) + _sharp((tx, ty)) + _flat((mx + w * .42, my), (rx + w / 2, ry))
+    if getattr(cv, "hifi", False):                     # 髮根深、髮尾透一點光
+        from .paint import _pairs
+        y1, y2 = min(ry, ty), max(ry, ty)
+        top, bot = (fill, _mix(fill, "#ffffff", .16)) if ty >= ry else (_mix(fill, "#ffffff", .16), fill)
+        cv.grad_poly(_pairs(pts), top, bot, y1, y2)
+        cv.create_polygon(pts, smooth=True, fill="", outline=LINE, width=1, tags=tag)
+    else:
+        cv.create_polygon(pts, smooth=True, fill=fill, outline=LINE, width=1, tags=tag)
     if shade:
         cv.create_line(rx, ry + 6, mx + w * .05, my, tx + (mx - tx) * .3, ty + (my - ty) * .3, smooth=True,
                        fill=shade, width=1, tags=tag)
-        cv.create_line(rx - w * .22, ry + 10, rx + (mx - rx) * .5 - w * .2, ry + (my - ry) * .5, smooth=True,
-                       fill=_mix(fill, "#ffffff", .25), width=2, tags=tag)   # 髮絲亮光
+        if not getattr(cv, "hifi", False):             # 高畫質已經有漸層與光環,不再畫刮痕似的亮線
+            cv.create_line(rx - w * .22, ry + 10, rx + (mx - rx) * .5 - w * .2, ry + (my - ry) * .5, smooth=True,
+                           fill=_mix(fill, "#ffffff", .25), width=2, tags=tag)   # 髮絲亮光
 
 
 def _cap(cv, cx, t, fill, tag) -> None:
-    cv.create_polygon(_flat((cx - 74, t + 104), (cx - 80, t + 50), (cx - 50, t + 4), (cx, t - 10), (cx + 50, t + 2),
-                            (cx + 80, t + 46), (cx + 76, t + 104), (cx + 50, t + 66), (cx, t + 54), (cx - 50, t + 66)),
-                      smooth=True, fill=fill, outline=LINE, width=1, tags=tag)
+    pts = _flat((cx - 74, t + 104), (cx - 80, t + 50), (cx - 50, t + 4), (cx, t - 10), (cx + 50, t + 2),
+                (cx + 80, t + 46), (cx + 76, t + 104), (cx + 50, t + 66), (cx, t + 54), (cx - 50, t + 66))
+    if getattr(cv, "hifi", False):                     # 頭頂受光、往下變深
+        from .paint import _pairs
+        cv.grad_poly(_pairs(pts), _mix(fill, "#ffffff", .14), _mix(fill, "#000000", .2), t - 10, t + 100)
+        cv.create_polygon(pts, smooth=True, fill="", outline=LINE, width=1, tags=tag)
+    else:
+        cv.create_polygon(pts, smooth=True, fill=fill, outline=LINE, width=1, tags=tag)
 
 
 def _ring(cv, cx, t, light, tag) -> None:
     """天使光環:頭頂一圈亮光。"""
+    if getattr(cv, "hifi", False):
+        for a, b in ((-58, -18), (-8, 30), (38, 60)):  # 被髮束切斷的三段
+            arc = [(cx + x, t + 30 - 14 * (1 - (x / 60) ** 2)) for x in range(a, b + 1, 4)]
+            band = arc + [(x, y + 7) for x, y in reversed(arc)]
+            cv.shade(band, light, .55, 1.2, smooth=False)
+        return
     cv.create_line(cx - 56, t + 34, cx - 20, t + 18, cx + 24, t + 18, cx + 58, t + 32, smooth=True, fill=light,
                    width=5, capstyle="round", tags=tag)
     cv.create_line(cx - 40, t + 42, cx - 14, t + 32, smooth=True, fill=light, width=2, tags=tag)
@@ -365,6 +449,22 @@ def _front_hair(cv, st, style, female, cx, t, tag) -> None:
                 ((cx + 50, t + 30), (cx + 34, t + 112 + drop), 20, -4),
                 ((cx + 62, t + 38), (cx + 62, t + 104 + drop), 18, 2)):
             _strand(cv, root, tip, w, bend, base, tag, shade)
+        _ring(cv, cx, t, light, tag)
+    elif style == "part":                              # 側分:瀏海全往左掃,右邊露額頭;兩側短髮外翹
+        _cap(cv, cx, t, base, tag)
+        for s in (-1, 1):
+            _strand(cv, (cx + s * 60, t + 52), (cx + s * 76, t + 156), 24, s * 12, base, tag, shade)
+        for root, tip, w, bend in (
+                ((cx - 30, t + 18), (cx - 74, t + 128), 28, -6),
+                ((cx - 18, t + 14), (cx - 54, t + 134), 30, -10),
+                ((cx - 14, t + 16), (cx - 28, t + 124), 26, -6),
+                ((cx - 8, t + 18), (cx - 4, t + 108), 20, -8)):
+            _strand(cv, root, tip, w, bend, base, tag, shade)
+        for root, tip, w, bend in (((cx + 6, t + 10), (cx + 50, t + 74), 22, -8),
+                                   ((cx + 26, t + 16), (cx + 68, t + 98), 22, -6),
+                                   ((cx - 2, t + 12), (cx + 30, t + 66), 18, -6),     # 髮際線:往後梳的短髮
+                                   ((cx + 44, t + 26), (cx + 74, t + 118), 18, -2)):
+            _strand(cv, root, tip, w, bend, base, tag, shade)   # 右邊往後梳,露出額角
         _ring(cv, cx, t, light, tag)
     elif style in ("soft", "messy"):
         _cap(cv, cx, t, base, tag)

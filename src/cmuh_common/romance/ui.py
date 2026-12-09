@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import engine, portrait, scenes, script
+from . import engine, paint, portrait, scenes, script
 
 FONT = "Microsoft JhengHei UI"
 W, H = 820, 520
@@ -36,6 +36,7 @@ class RomanceWindow:
         self._buttons: list = []                   # (x1, y1, x2, y2, callback)
         self._dialogs: list = []                   # 開著的子視窗(老闆鍵一起收)
         self._new_game: dict = {}                  # 新遊戲視窗的狀態(測試用)
+        self._photos: dict = {}                    # 畫在 Canvas 上的 Pillow 圖(要留著參照,不然會被回收)
         self.win = tk.Toplevel(root)
         self.win.title(script.TITLE)
         self.win.resizable(False, False)
@@ -297,9 +298,26 @@ class RomanceWindow:
         """場景背景(scenes.py:漸層、透視地板、窗外城市、光束與雨絲等)。"""
         cv = self.cv
         cv.delete("all")
+        self._photos.clear()
         self._bg_drawn = scene
-        scenes.draw(cv, scene, "bg")
+        got = paint.scene_image(scene, self.k)          # 高畫質(Pillow 抗鋸齒、柔光);不行就退回向量圖
+        photo = self._to_photo(got[0]) if got is not None else None
+        if got is not None and photo is not None:
+            self._photos["bg"] = photo
+            cv.create_image(0, 0, image=photo, anchor="nw", tags="bg")
+            for x, y, kw in got[1]:                     # 場景名稱等文字仍用 Tk 畫,字比較清楚
+                cv.create_text(x, y, **{**kw, "tags": "bg"})
+        else:
+            scenes.draw(cv, scene, "bg")
         self._fit("bg")
+
+    def _to_photo(self, img):
+        try:
+            from PIL import ImageTk
+            return ImageTk.PhotoImage(img, master=self.cv)
+        except Exception as e:  # noqa: BLE001 — Pillow 的 Tk 介面不能用就退回向量圖
+            paint.last_error = f"ImageTk: {e!r}"
+            return None
 
     def _draw_portrait(self, who: str, expr: str) -> None:
         if who not in portrait.STYLES:
@@ -310,6 +328,15 @@ class RomanceWindow:
         self._portrait = (who, expr)
         self.cv.delete("char")
         gender = self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
+        self._photos.pop("char", None)
+        if portrait.art_path(who, gender, expr) is None:  # 沒有圖檔:先試高畫質的程式立繪
+            got = paint.portrait_image(who, expr, gender, 612, 30, self.k)
+            photo = self._to_photo(got[0]) if got is not None else None
+            if got is not None and photo is not None:
+                x, y = got[1]
+                self._photos["char"] = photo
+                self.cv.create_image(x * self.k, y * self.k, image=photo, anchor="nw", tags="char")
+                return
         if portrait.draw(self.cv, who, expr, gender, 612, 30, "char", k=self.k) == "vector":
             self._fit("char")
 
