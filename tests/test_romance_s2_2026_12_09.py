@@ -448,3 +448,59 @@ def test_failed_shared_save_is_retried(tk_root, tmp_path, monkeypatch):
         assert "s2_friends" in json.load(open(base, encoding="utf-8"))["endings"]
     finally:
         w.close()
+
+
+# ── 外審第 2 輪 ───────────────────────────────────────────────────────
+
+def test_lock_file_that_cannot_be_opened_fails_closed(tmp_path):
+    import stat
+    base = str(tmp_path / "romance_save.json")
+    p = slots.slot_path(base, 1)
+    _st, seq = slots.write(p, _story(2), 0)
+    before = open(p, encoding="utf-8").read()
+    os.chmod(p + ".lock", stat.S_IREAD)                    # 鎖檔變唯讀:開不起來
+    try:
+        assert slots.write(p, _story(5), seq) == ("error", seq)
+        assert slots.read(p).state == "busy"
+        assert open(p, encoding="utf-8").read() == before
+        old = {"endings": []}
+        open(base, "w", encoding="utf-8").write(json.dumps(old))
+        open(base + ".lock", "w").close()
+        os.chmod(base + ".lock", stat.S_IREAD)
+        assert slots.save_shared(base, {"endings": ["s2_friends"]}, legacy=False) is False
+    finally:
+        for f in (p + ".lock", base + ".lock"):
+            if os.path.exists(f):
+                os.chmod(f, stat.S_IWRITE | stat.S_IREAD)
+
+
+def test_reads_take_the_lock_and_an_unreadable_backup_is_busy(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    from cmuh_common import atomic_io
+    p = slots.slot_path(str(tmp_path / "romance_save.json"), 1)
+    _st, seq = slots.write(p, _story(4), 0)
+    slots.write(p, _story(6), seq)
+    taken = []
+
+    @contextmanager
+    def watch(path):
+        taken.append(path)
+        yield True
+    monkeypatch.setattr(slots, "_lock", watch)
+    slots.read(p)
+    assert taken == [p]                                     # 讀檔也在鎖內(讀到壞檔會另存走)
+    monkeypatch.undo()
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("{壞掉")
+    real = atomic_io.safe_load_json_ex
+
+    def bak_locked(path, default=None, **k):
+        if path.endswith(".bak"):
+            return default, "error"
+        return real(path, default, **k)
+    monkeypatch.setattr(atomic_io, "safe_load_json_ex", bak_locked)
+    assert slots.read(p).state == "busy"                   # 不可以顯示成空的存檔
+    assert slots.read(p).state == "busy"                   # 主檔已被另存走,備份仍讀不到:還是 busy
+    monkeypatch.undo()
+    assert slots.read(p).state == "restored"

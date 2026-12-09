@@ -5,23 +5,54 @@
 (寫暫存再原子替換),失敗時原檔不動。檔內 seq 每存一次加一:別的視窗存過較新的進度(磁碟上的 seq 比
 這個視窗讀到的大)就不覆寫,由畫面提示重新讀取。結局收集與文字速度仍在 romance_save.json(兩槽共用),
 舊版故事的進度也還在那個檔的 "save",不會被槽覆蓋。
-外審第 1 輪:「讀 seq → 比對 → 備份 → 替換」整段持有跨行程檔案鎖(cross_process_claim 的 OS 鎖),
-兩個程式同時存同一槽不會都回報成功;共用檔(save_shared)也在鎖內先讀磁碟上的內容再合併。
+外審第 1 輪:「讀 seq → 比對 → 備份 → 替換」整段持有跨行程檔案鎖,兩個程式同時存同一槽不會都回報成功;
+共用檔(save_shared)也在鎖內先讀磁碟上的內容再合併。外審第 2 輪:鎖拿不到(含鎖檔打不開)一律當作失敗,
+不照常寫(fail closed);讀檔也在鎖內(讀到壞檔會把它另存走,不能跟寫入交錯);備份暫時讀不到時回 busy。
 """
 from __future__ import annotations
 
 import logging
 import os
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Optional
 
 from . import engine
-from ..cross_process_claim import _os_file_lock   # 行程死掉時作業系統自動放鎖;逾時回 False
 
 
-def _lock(path: str):
-    return _os_file_lock(path + ".lock", deadline_sec=3.0)
+@contextmanager
+def _lock(path: str, deadline_sec: float = 3.0):
+    """<path>.lock 的跨行程獨佔鎖 → yield 拿到沒有。行程死掉時作業系統自動放鎖。
+    跟 cross_process_claim 的打卡鎖不同:這裡拿不到(逾時、鎖檔打不開)就回 False,呼叫端不寫、提示重試。"""
+    from ..cross_process_claim import _lock_fd, _unlock_fd
+    fd, locked = None, False
+    try:
+        try:
+            fd = os.open(path + ".lock", os.O_CREAT | os.O_RDWR)
+            deadline = time.monotonic() + deadline_sec
+            while True:
+                try:
+                    _lock_fd(fd)
+                    locked = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(.05)
+        except Exception:  # noqa: BLE001 — 鎖檔打不開:不能確定沒有別人在寫,當作拿不到
+            logging.warning("[戀愛遊戲] 存檔鎖無法使用", exc_info=True)
+        yield locked
+    finally:
+        if fd is not None:
+            try:
+                if locked:
+                    _unlock_fd(fd)
+            finally:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
 
 SLOTS = (1, 2)
 SLOT_NAMES = {1: "玩家一", 2: "玩家二"}
@@ -58,6 +89,17 @@ def _parse(data) -> Optional[SlotInfo]:
 
 
 def read(path: str) -> SlotInfo:
+    try:
+        with _lock(path) as ok:
+            if not ok:
+                return SlotInfo("busy")
+            return _read_locked(path)
+    except Exception:  # noqa: BLE001
+        logging.warning("[戀愛遊戲] 存檔槽讀取失敗", exc_info=True)
+        return SlotInfo("busy")
+
+
+def _read_locked(path: str) -> SlotInfo:
     from ..atomic_io import safe_load_json_ex
     data, status = safe_load_json_ex(path, None)
     if status == "error":
@@ -67,6 +109,8 @@ def read(path: str) -> SlotInfo:
         return got
     # 主檔壞了(JSON 壞掉已被另存成 .corrupt;內容讀不懂的留在原處):改讀最近一次有效備份
     bak, bst = safe_load_json_ex(path + ".bak", None)
+    if bst == "error":                               # 備份可能是唯一還在的進度:讀不到就先別讓人開新遊戲
+        return SlotInfo("busy")
     old = _parse(bak) if bst == "ok" else None
     disk_seq = data.get("seq", 0) if isinstance(data, dict) else 0
     try:
