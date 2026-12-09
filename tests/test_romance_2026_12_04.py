@@ -70,8 +70,9 @@ def test_script_is_well_formed():
             elif kind == "bg":
                 assert n[1] in ui.SCENES, n
             elif kind == "s":
-                assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES), n
-                assert n[2] in ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised"), n
+                assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES
+                                                or portrait.has_art(n[1], "m", n[2]) or portrait.has_art(n[1], "f", n[2])), n
+                assert n[2] in portrait.EXPRESSIONS, n
             elif kind == "quiz":
                 q = script.QUIZZES[n[1]]
                 assert 0 <= q["answer"] < len(q["options"]) and q["explain"]
@@ -214,7 +215,7 @@ def test_save_roundtrip_and_bad_saves(monkeypatch):
 def test_save_file_keeps_endings(tmp_path):
     p = str(tmp_path / "romance_save.json")
     data, ok = engine.load_file(p)
-    assert ok and data == {"save": None, "endings": []}
+    assert ok and data == {"save": None, "endings": [], "settings": {}}
     engine.save_file(p, {"save": None, "endings": ["sweet", "bogus"]})
     data, ok = engine.load_file(p)
     assert data["endings"] == ["sweet"]
@@ -319,6 +320,7 @@ def test_every_portrait_draws_for_every_expression_and_gender(tk_root, tmp_path,
     import tkinter as tk
     from cmuh_common.romance import portrait
     monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))     # 外審:art/ 放了圖也只測程式畫的版本
+    monkeypatch.setattr(portrait, "pack_name", lambda *a: None)  # 打包的立繪也不用
     cv = tk.Canvas(tk_root, width=820, height=520)
     try:
         for who in portrait.STYLES:
@@ -350,6 +352,7 @@ def test_art_png_replaces_vector_portrait(tk_root, tmp_path, monkeypatch):
     from cmuh_common.romance import portrait
     monkeypatch.setattr(portrait, "ART_DIR", str(tmp_path))
     monkeypatch.setattr(portrait, "_photo_cache", {})
+    monkeypatch.setattr(portrait, "pack_name", lambda *a: None)  # 只測 art/ 的 PNG
     _write_png(tmp_path / "gu_f.png", 20, 30, (255, 0, 0))
     assert portrait.art_path("gu", "f", "blush") == str(tmp_path / "gu_f.png")   # 這個性別共用一張
     assert portrait.art_path("gu", "m", "blush") is None
@@ -418,7 +421,7 @@ def test_bl_route_fixed_genders_and_save_roundtrip():
 def test_bl_all_endings_reachable_and_ids_unique():
     from cmuh_common.romance import script_bl
     assert not set(script_bl.ENDING_BY_ID) & set(script.ENDING_BY_ID)
-    assert engine.ALL_ENDING_COUNT == len(script.ENDINGS) + len(script_bl.ENDINGS)
+    assert engine.ALL_ENDING_COUNT == sum(len(m.ENDINGS) for m in engine.ROUTES.values())   # 各路線結局 id 不重複
     rng = random.Random(1)
     got = set()
     for _ in range(3000):

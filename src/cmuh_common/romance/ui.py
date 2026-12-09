@@ -9,17 +9,19 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import engine, paint, portrait, scenes, script
+from . import engine, paint, portrait, scenes, script, uiart
 
 FONT = "Microsoft JhengHei UI"
 W, H = 820, 520
 BOX_TOP = 368
+TICK_MS = 30                           # 打字機效果每一格的時間
 
 # ── 場景 ──
 SCENES = scenes.SCENES                 # 場景表在 scenes.py(測試與劇本檢查用)
 
 # 立繪在 portrait.py(動漫風向量圖;romance/art/ 放了圖檔就用圖檔)。顧言澈/汐依玩家選的性別,其他固定。
-FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m"}
+FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m",
+                "shen": "m", "wen": "m", "qiao": "f", "ning": "f", "bai": "f", "cheng": "m"}
 
 
 class RomanceWindow:
@@ -37,6 +39,21 @@ class RomanceWindow:
         self._dialogs: list = []                   # 開著的子視窗(老闆鍵一起收)
         self._new_game: dict = {}                  # 新遊戲視窗的狀態(測試用)
         self._photos: dict = {}                    # 畫在 Canvas 上的 Pillow 圖(要留著參照,不然會被回收)
+        # 介面與手感(使用者 2026-12-09):打字機、自動、快進、隱藏對話框、淡入、按鈕發亮、數值提示
+        self._ui_photos: list = []                 # 對話框、按鈕等介面圖(每次重畫換新)
+        self._jobs: list = []                      # 打字/閃爍/淡入/自動播放的 after id(重畫時全部取消)
+        self._toast_jobs: list = []                # 數值提示自己的動畫(重畫時不取消)
+        self._typing: Optional[dict] = None        # 正在打字的那一句 {"item", "text", "n"}
+        self._indicator = None                     # ▼ 的 Canvas id
+        self._auto = False
+        self._skip = False
+        self._skip_held = False
+        self._ui_hidden = False
+        self._btn_art: dict = {}                   # 按鈕序號 → (圖 id, 一般圖, 發亮圖)
+        self._hover: Optional[int] = None
+        self._toasts = 0
+        self._art_cache: dict = {}                 # 圖檔立繪 → 已縮放的 PIL 圖
+        self.settings = {"speed": "normal", **self.data.get("settings", {})}
         self.win = tk.Toplevel(root)
         self.win.title(script.TITLE)
         self.win.resizable(False, False)
@@ -50,10 +67,15 @@ class RomanceWindow:
                             bg="#000000")
         self.cv.pack()
         self.cv.bind("<Button-1>", self._click)
+        self.cv.bind("<Button-3>", lambda _e: self.toggle_ui())
+        self.cv.bind("<Motion>", self._motion)
+        self.cv.bind("<MouseWheel>", lambda e: self.show_log() if e.delta > 0 else self.next())
         foot = ttk.Frame(self.win, padding=(8, 4))
         foot.pack(fill="x")
-        ttk.Label(foot, text="點畫面／空白鍵：下一句　1–4：選項　Esc：立刻收起", foreground="#5b6a68").pack(side="left")
+        ttk.Label(foot, text="點畫面／空白：下一句　1–4：選項　A：自動　按住 Ctrl：快進　右鍵：隱藏對話框　"
+                             "滾輪↑：紀錄　Esc：收起", foreground="#5b6a68").pack(side="left")
         ttk.Button(foot, text="回標題", command=self.show_title).pack(side="right")
+        ttk.Button(foot, text="設定", command=self.show_settings).pack(side="right", padx=4)
         ttk.Button(foot, text="結局收集", command=self.show_endings).pack(side="right", padx=4)
         ttk.Button(foot, text="狀態", command=self.show_status).pack(side="right")
         ttk.Button(foot, text="對話紀錄", command=self.show_log).pack(side="right", padx=4)
@@ -62,6 +84,14 @@ class RomanceWindow:
         for n in range(1, 5):
             self.win.bind(str(n), lambda _e, n=n: self._number(n))
         self.win.bind("<Escape>", lambda _e: self.hide())
+        self.win.bind("<KeyPress-Control_L>", lambda _e: self._hold_skip(True))
+        self.win.bind("<KeyRelease-Control_L>", lambda _e: self._hold_skip(False))
+        self.win.bind("<KeyPress-Control_R>", lambda _e: self._hold_skip(True))
+        self.win.bind("<KeyRelease-Control_R>", lambda _e: self._hold_skip(False))
+        for key in ("a", "A"):
+            self.win.bind(key, lambda _e: self.toggle_auto())
+        for key in ("h", "H"):
+            self.win.bind(key, lambda _e: self.toggle_ui())
         self.show_title()
 
     # ── 視窗 ──
@@ -79,6 +109,9 @@ class RomanceWindow:
             except Exception:  # noqa: BLE001
                 pass
         self._dialogs = []
+        self._auto = self._skip = self._skip_held = False
+        self._cancel_jobs()
+        self._finish_typing(quiet=True)
         self._save()
         self.win.withdraw()
 
@@ -97,8 +130,37 @@ class RomanceWindow:
         self.win.lift()
 
     def close(self) -> None:
+        self._cancel_jobs()
+        for j in self._toast_jobs:
+            self._cancel(j)
         self._save()
         self.win.destroy()
+
+    # ── 動畫排程 ──
+    def _later(self, ms: int, fn) -> None:
+        """排一個動畫步驟;跑完就把自己的 id 移掉(標題畫面的花瓣一直跑也不會累積,外審第 1 輪)。"""
+        holder: list = []
+
+        def run() -> None:
+            if holder and holder[0] in self._jobs:
+                self._jobs.remove(holder[0])
+            fn()
+        try:
+            holder.append(self.win.after(ms, run))
+            self._jobs.append(holder[0])
+        except Exception:  # noqa: BLE001 — 視窗已經關了
+            pass
+
+    def _cancel(self, job) -> None:
+        try:
+            self.win.after_cancel(job)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _cancel_jobs(self) -> None:
+        for j in self._jobs:
+            self._cancel(j)
+        self._jobs = []
 
     def _save(self) -> None:
         if not self._can_save:
@@ -113,16 +175,21 @@ class RomanceWindow:
             self._save()
         self.story, self.view = None, None
         self._bg_drawn, self._portrait = None, None
+        self._cancel_jobs()
+        self._typing = None
+        self._auto = self._skip = False
+        self._ui_hidden = False                          # 隱藏對話框時按「回標題」:標題按鈕要點得到(外審第 1 輪)
         cv = self.cv
         cv.delete("all")
         self._buttons = []
+        self._btn_art, self._hover, self._ui_photos = {}, None, []
         self._sky(("#f7d6dc", "#fff4ef"))
-        for i in range(14):                                   # 飄落的花瓣
+        for i in range(18):                                   # 飄落的花瓣(慢慢往下飄)
             x, y = 40 + i * 57 % W, 30 + (i * 83) % 300
-            cv.create_oval(x, y, x + 10, y + 7, fill="#f4a6b8", outline="")
+            cv.create_oval(x, y, x + 10, y + 7, fill="#f4a6b8" if i % 3 else "#fbd3dc", outline="", tags="petal")
         cv.create_text(W / 2, 120, text="白袍之下", font=(FONT, 40, "bold"), fill="#8a2f4a")
         cv.create_text(W / 2, 175, text="皮膚科心動處方", font=(FONT, 20), fill="#b0566f")
-        cv.create_text(W / 2, 212, text="—— 顧言澈／顧言汐篇・陸星野篇 ——", font=(FONT, 11), fill="#a07080")
+        cv.create_text(W / 2, 212, text=f"—— {len(engine.ROUTES)} 段心動，由你選擇 ——", font=(FONT, 11), fill="#a07080")
         saved = engine.Story.from_dict(self.data.get("save"))
         y = 270
         if saved is not None:
@@ -134,6 +201,19 @@ class RomanceWindow:
         cv.create_text(W / 2, H - 24, text="本作人物、醫院、公司皆為虛構。純愛向，不含露骨內容。",
                        font=(FONT, 9), fill="#a08890")
         self._fit("all")
+        self._later(60, self._petals)
+
+    def _petals(self) -> None:
+        """標題畫面的花瓣慢慢往下飄,飄出畫面就從上面再出現。"""
+        if self.story is not None:
+            return
+        cv = self.cv
+        for i, item in enumerate(cv.find_withtag("petal")):
+            cv.move(item, (.35 if i % 2 else -.2) * self.k, (.6 + (i % 4) * .15) * self.k)
+            box = cv.coords(item)
+            if box and box[1] > H * self.k:
+                cv.move(item, 0, -(H * self.k + 20))
+        self._later(50, self._petals)
 
     def new_game_dialog(self) -> None:
         import tkinter as tk
@@ -156,49 +236,49 @@ class RomanceWindow:
         me_label = ttk.Label(f, text="我是")
         li_label = ttk.Label(f, text="攻略對象")
 
-        gu_pick = {"route": "gu", "me": me.get(), "li": li.get()}   # 切回顧言澈篇時還原原本的選擇
+        picks = {"route": "gu", "me": me.get(), "li": li.get()}   # 玩家自己選的性別:換路線再換回來要還原
 
         def on_route() -> None:
-            bl = route.get() == "lu"
-            was_bl = gu_pick["route"] == "lu"
-            gu_pick["route"] = route.get()
-            if bl == was_bl:                         # 點了已經選著的路線:什麼都不動(外審第 2 輪)
+            rid = route.get()
+            if rid == picks["route"]:                # 點了已經選著的路線:什麼都不動(外審第 2 輪)
                 return
-            # 陸星野篇:角色設定固定(兩個人都是男生),畫面上不顯示性別選項、也不標示 BL(使用者 2026-12-09)
-            gender_rows = [me_label, li_label] + me_btns + li_btns
-            if bl:
-                gu_pick.update(me=me.get(), li=li.get())
-                me.set("m")
-                li.set("m")
-                for b in gender_rows:
-                    b.grid_remove()
-            else:
-                me.set(gu_pick["me"])
-                li.set(gu_pick["li"])
-                for b in gender_rows:
-                    b.grid()
-            note.configure(text="陸星野篇：角色設定固定，輸入名字就能開始。" if bl else "")
-        ttk.Label(f, text="路線").grid(row=1, column=0, sticky="w")
-        ttk.Radiobutton(f, text="顧言澈／顧言汐篇", variable=route, value="gu", command=on_route).grid(
-            row=1, column=1, sticky="w")
-        ttk.Radiobutton(f, text="陸星野篇", variable=route, value="lu", command=on_route).grid(
-            row=1, column=2, sticky="w")
-        me_label.grid(row=2, column=0, sticky="w")
-        li_label.grid(row=3, column=0, sticky="w")
+            old = engine.ROUTES[picks["route"]]
+            if getattr(old, "FIXED_ME", None) is None:
+                picks["me"] = me.get()
+            if getattr(old, "FIXED_LI", None) is None:
+                picks["li"] = li.get()
+            picks["route"] = rid
+            mod = engine.ROUTES[rid]
+            fixed_me, fixed_li = getattr(mod, "FIXED_ME", None), getattr(mod, "FIXED_LI", None)
+            # 固定的性別不顯示選項(陸星野篇兩個都固定;新四條只固定對象),也不在畫面上標示 BL(使用者 2026-12-09)
+            me.set(fixed_me or picks["me"])
+            li.set(fixed_li or picks["li"])
+            for widgets, fixed in (([me_label] + me_btns, fixed_me), ([li_label] + li_btns, fixed_li)):
+                for b in widgets:
+                    b.grid_remove() if fixed else b.grid()
+            note.configure(text=getattr(mod, "NOTE", ""))
+        ttk.Label(f, text="路線").grid(row=1, column=0, sticky="nw")
+        for k, (rid, rname) in enumerate(engine.ROUTE_NAMES.items()):      # 兩個一排
+            ttk.Radiobutton(f, text=rname, variable=route, value=rid, command=on_route).grid(
+                row=1 + k // 2, column=1 + k % 2, sticky="w")
+        r0 = 1 + (len(engine.ROUTES) + 1) // 2
+        me_label.grid(row=r0, column=0, sticky="w")
+        li_label.grid(row=r0 + 1, column=0, sticky="w")
         for k, b in enumerate(me_btns):
-            b.grid(row=2, column=1 + k, sticky="w")
+            b.grid(row=r0, column=1 + k, sticky="w")
         for k, b in enumerate(li_btns):
-            b.grid(row=3, column=1 + k, sticky="w")
-        note.grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+            b.grid(row=r0 + 1, column=1 + k, sticky="w")
+        note.configure(wraplength=360)
+        note.grid(row=r0 + 2, column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Label(f, text="開新遊戲會覆蓋目前的進度（看過的結局會保留）。", foreground="gray").grid(
-            row=5, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            row=r0 + 3, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def go() -> None:
             prof = engine.Profile(name=engine.clean_name(name.get()) or "小芸", me=me.get(), li=li.get(),
                                   route=route.get())
             d.destroy()
             self.start_new(prof)
-        ttk.Button(f, text="開始", command=go).grid(row=6, column=2, sticky="e", pady=(10, 0))
+        ttk.Button(f, text="開始", command=go).grid(row=r0 + 4, column=2, sticky="e", pady=(10, 0))
         self._new_game = {"dialog": d, "route": route, "me": me, "li": li, "li_btns": li_btns, "me_btns": me_btns, "on_route": on_route,
                           "go": go}                    # 測試用
         d.bind("<Return>", lambda _e: go())
@@ -218,12 +298,40 @@ class RomanceWindow:
             self.cv.scale(tag, 0, 0, self.k, self.k)
 
     def _click(self, e) -> None:
+        if self._ui_hidden:                          # 隱藏對話框時,點一下只是叫回來
+            self.toggle_ui()
+            return
         x, y = e.x / self.k, e.y / self.k
         for x1, y1, x2, y2, cb in list(self._buttons):
             if x1 <= x <= x2 and y1 <= y <= y2:
                 cb()
                 return
+        if self._auto:                               # 自動播放中點畫面 = 停下來(不會順便跳一句)
+            self.toggle_auto()
+            return
         self.next()
+
+    def _hit(self, e) -> Optional[int]:
+        x, y = e.x / self.k, e.y / self.k
+        for i, (x1, y1, x2, y2, _cb) in enumerate(self._buttons):
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                return i
+        return None
+
+    def _motion(self, e) -> None:
+        """滑鼠移到按鈕上:按鈕發亮、游標變成手指。"""
+        i = self._hit(e)
+        if i == self._hover:
+            return
+        for j, img_i in ((self._hover, 1), (i, 2)):
+            art = self._btn_art.get(j) if j is not None else None
+            if art is not None:
+                self.cv.itemconfigure(art[0], image=art[img_i])
+        self._hover = i
+        try:
+            self.cv.configure(cursor="hand2" if i is not None else "")
+        except Exception:  # noqa: BLE001
+            pass
 
     def _number(self, n: int) -> None:
         v = self.view
@@ -235,6 +343,12 @@ class RomanceWindow:
             self.answer(n - 1)
 
     def next(self) -> None:
+        if self._ui_hidden:
+            self.toggle_ui()
+            return
+        if self._typing is not None:                 # 字還在跑:先一次顯示完整句
+            self._finish_typing()
+            return
         if self.story is None or self.view is None or self.view.kind not in ("say", "title", "quiz_result"):
             return
         self.story.advance()
@@ -242,8 +356,71 @@ class RomanceWindow:
 
     def pick(self, index: int) -> None:
         if self.story is not None:
+            before = dict(self.story.stats)
             self.story.choose(index)
             self.render()
+            self._toast({k: v - before.get(k, 0) for k, v in self.story.stats.items()})
+
+    # ── 自動、快進、隱藏對話框、設定 ──
+    def toggle_auto(self) -> None:
+        self._auto = not self._auto
+        if self._auto:
+            self._skip = False
+        self._refresh_quick()
+        if self._auto and self._typing is None:
+            self._after_text()
+
+    def toggle_skip(self) -> None:
+        self._skip = not self._skip
+        if self._skip:
+            self._auto = False
+            self._finish_typing()
+        self._refresh_quick()
+        self._after_text()
+
+    def _hold_skip(self, on: bool) -> None:
+        """按住 Ctrl 快進,放開就停(跟一般文字冒險遊戲一樣)。"""
+        if on == self._skip_held:
+            return
+        self._skip_held = on
+        self._skip = on
+        if on:
+            self._auto = False
+            self._finish_typing()
+            self._after_text()
+        self._refresh_quick()
+
+    def toggle_ui(self) -> None:
+        """右鍵/H:藏起對話框與介面,只看立繪與場景;再按一次(或點一下)回來。"""
+        if self.story is None:
+            return
+        self._ui_hidden = not self._ui_hidden
+        self.cv.itemconfigure("ui", state="hidden" if self._ui_hidden else "normal")
+        if not self._ui_hidden and self._indicator is not None and self._typing is not None:
+            self.cv.itemconfigure(self._indicator, state="hidden")
+
+    def show_settings(self) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+        d = self._dialog("設定")
+        d.resizable(False, False)
+        f = ttk.Frame(d, padding=14)
+        f.pack()
+        ttk.Label(f, text="文字速度").grid(row=0, column=0, sticky="w", padx=(0, 10))
+        speed = tk.StringVar(value=self.settings.get("speed", "normal"))
+
+        def apply() -> None:
+            self.settings["speed"] = speed.get()
+            self.data["settings"] = dict(self.settings)
+            self._save()
+        for k, (sid, name) in enumerate(engine.SPEED_NAMES.items()):
+            ttk.Radiobutton(f, text=name, variable=speed, value=sid, command=apply).grid(row=0, column=1 + k,
+                                                                                          sticky="w")
+        ttk.Label(f, text="A：自動播放（讀完一句自己往下）　按住 Ctrl：快進到下一個選項\n"
+                          "右鍵或 H：隱藏對話框看立繪　滑鼠滾輪往上：對話紀錄", foreground="gray").grid(
+            row=1, column=0, columnspan=5, sticky="w", pady=(10, 0))
+        ttk.Button(f, text="關閉", command=d.destroy).grid(row=2, column=4, sticky="e", pady=(10, 0))
+        self._new_settings = {"dialog": d, "speed": speed, "apply": apply}    # 測試用
 
     def answer(self, index: int) -> None:
         if self.story is not None:
@@ -255,11 +432,17 @@ class RomanceWindow:
         s = self.story
         if s is None:
             return
+        self._cancel_jobs()
+        self._typing, self._indicator = None, None
         v = self.view = s.view()
         cv = self.cv
         cv.delete("ui")
+        cv.delete("veil")
         self._buttons = []
-        if v.bg != self._bg_drawn:
+        self._btn_art, self._hover, self._ui_photos = {}, None, []
+        self._ui_hidden = False
+        new_scene = v.bg != self._bg_drawn
+        if new_scene:
             self._draw_scene(v.bg)
             self._portrait = None
         if v.kind == "ending" and v.ending is not None:
@@ -269,22 +452,139 @@ class RomanceWindow:
             self._draw_portrait(v.speaker, v.expr)
         self._hud()
         if v.kind == "title":
-            cv.create_rectangle(0, 180, W, 300, fill="#1a1a24", outline="", tags="ui")
+            cv.create_rectangle(0, 180, W, 300, fill="#1a1a24", stipple="gray75", outline="", tags="ui")
+            cv.create_line(W / 2 - 170, 212, W / 2 + 170, 212, fill="#d98aa0", tags="ui")
             cv.create_text(W / 2, 240, text=v.text, font=(FONT, 26, "bold"), fill="#ffe7ef", tags="ui")
+            cv.create_line(W / 2 - 170, 268, W / 2 + 170, 268, fill="#d98aa0", tags="ui")
             cv.create_text(W / 2, 285, text="點一下開始", font=(FONT, 10), fill="#c9b6bd", tags="ui")
         elif v.kind == "say":
-            self._textbox(s.speaker_name(v.speaker), v.text)
+            self._textbox(s.speaker_name(v.speaker), v.text, typing=True)
         elif v.kind == "choice":
             self._textbox("", "")
             self._choices([t for _i, t in v.options], [i for i, _t in v.options], self.pick)
+            self._quick_menu()                         # 選項先登記,小選單排在後面(按鈕序號不變)
         elif v.kind == "quiz":
             self._textbox("皮膚科小問答", v.text)
             self._choices(v.options, list(range(len(v.options))), self.answer)
         elif v.kind == "quiz_result":
             head = "答對了！醫術 +1、信任 +1" if v.correct else f"答錯了～正確答案是「{v.options[0]}」"
-            self._textbox("皮膚科小問答", f"{head}\n{v.text}")
+            self._textbox("皮膚科小問答", f"{head}\n{v.text}", typing=True)
         self._fit("ui")
+        if new_scene and not self._skip:
+            self._fade_in()
         self._save()
+        if self._typing is not None:
+            self._later(TICK_MS, self._type_tick)
+        else:
+            self._after_text()
+
+    # ── 打字機、▼ 閃爍、自動／快進的下一步 ──
+    def _type_tick(self) -> None:
+        t = self._typing
+        if t is None:
+            return
+        cps = engine.SPEEDS.get(self.settings.get("speed", "normal"), 45)
+        t["acc"] = t.get("acc", 0.0) + cps * TICK_MS / 1000      # 累積小數:慢 0.66、普通 1.35 字/格(外審第 1 輪)
+        t["n"] = min(len(t["text"]), max(1, int(t["acc"])))
+        self.cv.itemconfigure(t["item"], text=t["text"][:t["n"]])
+        if t["n"] >= len(t["text"]):
+            self._finish_typing()
+        else:
+            self._later(TICK_MS, self._type_tick)
+
+    def _finish_typing(self, quiet: bool = False) -> None:
+        t, self._typing = self._typing, None
+        if t is not None:
+            try:
+                self.cv.itemconfigure(t["item"], text=t["text"])
+            except Exception:  # noqa: BLE001
+                pass
+        if not quiet:
+            self._after_text()
+
+    def _after_text(self) -> None:
+        """一句顯示完:▼ 開始閃;自動播放就等一下再往下,快進就馬上往下(停在選項)。"""
+        v = self.view
+        if v is None or self._typing is not None:
+            return
+        if self._indicator is not None:
+            self.cv.itemconfigure(self._indicator, state="hidden" if self._ui_hidden else "normal")
+            self._later(520, self._blink)
+        if v.kind not in ("say", "title", "quiz_result"):
+            return
+        if self._skip:
+            self._later(40, self._step_if(lambda: self._skip))
+        elif self._auto:
+            self._later(900 + 55 * len(v.text or ""), self._step_if(lambda: self._auto))
+
+    def _step_if(self, still):
+        def go() -> None:
+            if still() and self._typing is None and not self._ui_hidden:
+                self.next()
+        return go
+
+    def _blink(self) -> None:
+        if self._indicator is None or self._ui_hidden:
+            return
+        state = self.cv.itemcget(self._indicator, "state")
+        self.cv.itemconfigure(self._indicator, state="hidden" if state != "hidden" else "normal")
+        self._later(520, self._blink)
+
+    def _fade_in(self) -> None:
+        """換場景:從黑色慢慢淡入(半透明遮罩一層一層變淡)。"""
+        cw, ch = int(W * self.k), int(H * self.k)
+        frames = []
+        for a in (230, 170, 110, 55):
+            got = uiart.veil(cw, ch, a)
+            photo = self._to_photo(got[0]) if got is not None else None
+            if photo is None:
+                return
+            frames.append(photo)
+        self._ui_photos += frames
+        item = self.cv.create_image(0, 0, image=frames[0], anchor="nw", tags="veil")
+
+        def step(k: int) -> None:
+            if k >= len(frames):
+                self.cv.delete("veil")
+                return
+            self.cv.itemconfigure(item, image=frames[k])
+            self._later(45, lambda: step(k + 1))
+        self._later(45, lambda: step(1))
+
+    def _toast(self, diff: dict) -> None:
+        """選完選項:畫面上方浮出「好感 +3」之類的提示,往上飄然後消失。"""
+        parts = [f"{script.STAT_NAMES[k]} {'+' if d > 0 else ''}{d}" for k, d in diff.items() if d and k in
+                 script.STAT_NAMES]
+        if not parts:
+            return
+        text = ("♥ " if diff.get("aff", 0) > 0 else "") + "　".join(parts)
+        self.cv.delete("toast")                        # 連續選很快時只留最新一個,不會疊在一起
+        self._toasts += 1
+        tag = f"toast{self._toasts}"
+        w, h = 15 * len(text) + 36, 30
+        x, y = W / 2 - w / 2, 64
+        got = uiart.pill(round(w * self.k), round(h * self.k), "#d9607f" if diff.get("aff", 0) > 0 else "#7d8fb3")
+        photo = self._to_photo(got[0]) if got is not None else None
+        if got is not None and photo is not None:
+            self._ui_photos.append(photo)
+            pad = got[1]
+            self.cv.create_image(x - pad / self.k, y - pad / self.k, image=photo, anchor="nw", tags=(tag, "toast"))
+            keep = photo
+        else:
+            self.cv.create_rectangle(x, y, x + w, y + h, fill="#d9607f", outline="#ffffff", tags=(tag, "toast"))
+            keep = None
+        self.cv.create_text(W / 2, y + h / 2, text=text, font=(FONT, 11, "bold"), fill="#ffffff", tags=(tag, "toast"))
+        self._fit(tag)
+
+        def drift(k: int) -> None:
+            if k >= 16 or not self.exists():
+                self.cv.delete(tag)
+                return
+            self.cv.move(tag, 0, -1.2 * self.k)
+            self._toast_jobs.append(self.win.after(70, lambda: drift(k + 1)))
+            _ = keep                               # 留著圖的參照,動畫結束前不會被回收
+        self._toast_jobs = self._toast_jobs[-40:]
+        self._toast_jobs.append(self.win.after(500, lambda: drift(0)))
 
     def _sky(self, colors: tuple, tag: str = "bg") -> None:
         top, bottom = colors
@@ -322,59 +622,164 @@ class RomanceWindow:
             return None
 
     def _draw_portrait(self, who: str, expr: str) -> None:
-        if who not in portrait.STYLES:
-            return
+        gender = self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
+        if who not in portrait.STYLES and not portrait.has_art(who, gender, expr):
+            return                                     # 只有圖檔的角色(沈岸等)沒圖就不畫,不拿別人的臉代替
         if self._portrait == (who, expr):
             self.cv.tag_raise("char")
+            self._settle_portrait()                    # 淡入/彈跳被下一次點擊打斷時,直接回到完整的樣子
             return
+        prev = self._portrait
         self._portrait = (who, expr)
         self.cv.delete("char")
-        gender = self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
         self._photos.pop("char", None)
-        if portrait.art_path(who, gender, expr) is None:  # 沒有圖檔:先試高畫質的程式立繪
-            got = paint.portrait_image(who, expr, gender, 612, 30, self.k)
-            photo = self._to_photo(got[0]) if got is not None else None
-            if got is not None and photo is not None:
-                x, y = got[1]
-                self._photos["char"] = photo
-                self.cv.create_image(x * self.k, y * self.k, image=photo, anchor="nw", tags="char")
-                return
-        if portrait.draw(self.cv, who, expr, gender, 612, 30, "char", k=self.k) == "vector":
-            self._fit("char")
+        self._photos.pop("char_frames", None)
+        got = self._portrait_pil(who, expr, gender)     # (PIL 圖, 左上角像素座標):圖檔 → Pillow 程式立繪
+        photo = self._to_photo(got[0]) if got is not None else None
+        if got is None or photo is None:
+            self._char_xy = None
+            if portrait.draw(self.cv, who, expr, gender, 612, 30, "char", k=self.k) == "vector":
+                self._fit("char")
+            return
+        img, (x, y) = got
+        self._photos["char"] = photo
+        self._char_xy = (x, y)
+        item = self.cv.create_image(x, y, image=photo, anchor="nw", tags="char")
+        if self._skip:
+            return
+        if prev is None or prev[0] != who:              # 換人:淡入
+            frames = [self._to_photo(uiart.faded(img, a)) for a in (.3, .6, .85)]
+            if all(frames):
+                self._photos["char_frames"] = frames
+                self.cv.itemconfigure(item, image=frames[0])
+
+                def step(k: int) -> None:
+                    self.cv.itemconfigure(item, image=frames[k] if k < len(frames) else photo)
+                    if k < len(frames):
+                        self._later(40, lambda: step(k + 1))
+                self._later(40, lambda: step(1))
+        else:                                           # 同一個人換表情:輕輕彈一下
+            hop = 5 * self.k
+            self.cv.move(item, 0, -hop)
+            self._later(70, lambda: self.cv.move(item, 0, hop))
+
+    def _settle_portrait(self) -> None:
+        photo, xy = self._photos.get("char"), getattr(self, "_char_xy", None)
+        if photo is None or xy is None:
+            return
+        for item in self.cv.find_withtag("char"):
+            if self.cv.type(item) == "image":
+                self.cv.itemconfigure(item, image=photo)
+                self.cv.coords(item, *xy)
+
+    def _portrait_pil(self, who: str, expr: str, gender: str):
+        """立繪的 PIL 圖與左上角(實際像素)。圖檔照螢幕縮放平滑放大,底部站在對話框上緣。"""
+        if portrait.has_art(who, gender, expr):
+            key = (who, gender, expr, round(self.k, 3))
+            img = self._art_cache.get(key)
+            if img is None:
+                src = portrait.art_image(who, gender, expr)   # art/ 的 PNG 或打包的立繪
+                if src is not None:
+                    from PIL import Image
+                    img = src.resize((max(1, round(src.width * self.k)), max(1, round(src.height * self.k))),
+                                     Image.Resampling.LANCZOS)
+                if img is not None:
+                    if len(self._art_cache) > 40:
+                        self._art_cache.clear()
+                    self._art_cache[key] = img
+            if img is not None:
+                return img, (612 * self.k - img.width / 2, 368 * self.k - img.height)
+        if who not in portrait.STYLES:
+            return None
+        got = paint.portrait_image(who, expr, gender, 612, 30, self.k)
+        if got is None:
+            return None
+        img, (x, y) = got
+        return img, (x * self.k, y * self.k)
+
+    def _ui_image(self, got, x: float, y: float, tags="ui"):
+        """把 uiart 畫好的 (圖, pad) 貼在基準座標 (x, y);失敗回 None(呼叫端改畫 Tk 方塊)。"""
+        if got is None:
+            return None
+        photo = self._to_photo(got[0])
+        if photo is None:
+            return None
+        self._ui_photos.append(photo)
+        pad = got[1]
+        return self.cv.create_image(x - pad / self.k, y - pad / self.k, image=photo, anchor="nw", tags=tags)
+
+    def _px(self, base: float) -> int:
+        return max(1, round(base * self.k))
 
     def _hud(self) -> None:
         s = self.story
         if s is None:
             return
         hearts = min(5, s.stats["aff"] // 10)
-        text = f"第 {s.ch + 1} 章　{s.speaker_name('lu' if s.profile.route == 'lu' else 'gu')} " + "♥" * hearts + "♡" * (5 - hearts)
-        self.cv.create_rectangle(6, 30, 290, 56, fill="#fff4f6", outline="#d58a9c", tags="ui")   # 左上,不蓋到立繪
+        lead = getattr(s.mod, "LEAD", "gu")
+        text = f"第 {s.ch + 1} 章　{s.speaker_name(lead)} " + "♥" * hearts + "♡" * (5 - hearts)
+        if self._ui_image(uiart.button(self._px(284), self._px(26)), 6, 30) is None:   # 左上,不蓋到立繪
+            self.cv.create_rectangle(6, 30, 290, 56, fill="#fff4f6", outline="#d58a9c", tags="ui")
         self.cv.create_text(148, 43, text=text, font=(FONT, 10), fill="#a03a5a", tags="ui")
 
-    def _textbox(self, name: str, text: str) -> None:
+    def _textbox(self, name: str, text: str, *, typing: bool = False) -> None:
         cv = self.cv
-        cv.create_rectangle(16, BOX_TOP, W - 16, H - 14, fill="#fffaf6", outline="#b0566f", width=3, tags="ui")
+        x1, y1, x2, y2 = 16, BOX_TOP, W - 16, H - 14
+        if self._ui_image(uiart.textbox(self._px(x2 - x1), self._px(y2 - y1)), x1, y1) is None:
+            cv.create_rectangle(x1, y1, x2, y2, fill="#fffaf6", outline="#b0566f", width=3, tags="ui")
         if name:
-            cv.create_rectangle(32, BOX_TOP - 20, 32 + 14 * len(name) + 30, BOX_TOP + 8, fill="#b0566f",
-                                outline="", tags="ui")
-            cv.create_text(48, BOX_TOP - 6, text=name, anchor="w", font=(FONT, 12, "bold"), fill="#ffffff", tags="ui")
+            nw = 14 * len(name) + 34
+            if self._ui_image(uiart.nameplate(self._px(nw), self._px(28)), 30, BOX_TOP - 20) is None:
+                cv.create_rectangle(30, BOX_TOP - 20, 30 + nw, BOX_TOP + 8, fill="#b0566f", outline="", tags="ui")
+            cv.create_text(30 + nw / 2, BOX_TOP - 6, text=name, font=(FONT, 12, "bold"), fill="#ffffff", tags="ui")
         if text:
-            cv.create_text(40, BOX_TOP + 22, text=text, anchor="nw", width=(W - 90) * self.k, font=(FONT, 13),
-                           fill="#3a2830", tags="ui")
+            instant = (not typing or self._skip or engine.SPEEDS.get(self.settings.get("speed", "normal"), 45) <= 0)
+            item = cv.create_text(40, BOX_TOP + 24, text=text if instant else "", anchor="nw",
+                                  width=(W - 90) * self.k, font=(FONT, 13), fill="#3a2830", tags="ui")
+            if not instant:
+                self._typing = {"item": item, "text": text, "n": 0}
             if self.view is not None and self.view.kind in ("say", "quiz_result"):
-                cv.create_text(W - 40, H - 30, text="▼", font=(FONT, 11), fill="#b0566f", tags="ui")
+                self._indicator = cv.create_text(W - 40, H - 30, text="▼", font=(FONT, 11), fill="#b0566f",
+                                                 state="hidden" if not instant else "normal", tags="ui")
+        if self.view is not None and self.view.kind in ("say", "title", "quiz_result"):
+            self._quick_menu()
+
+    def _quick_menu(self) -> None:
+        """對話框左下角的小選單:自動、快進、紀錄、隱藏。"""
+        items = (("自動", self.toggle_auto, self._auto), ("快進", self.toggle_skip, self._skip),
+                 ("紀錄", self.show_log, False), ("隱藏", self.toggle_ui, False))
+        x = 40
+        for label, cb, on in items:
+            self.cv.create_text(x, H - 28, text=label, anchor="w", font=(FONT, 9, "bold" if on else "normal"),
+                                fill="#b0566f" if on else "#b9a1a9", tags=("ui", "quick", f"quick_{label}"))
+            self._buttons.append((x - 4, H - 38, x + 32, H - 18, cb))
+            x += 46
+
+    def _refresh_quick(self) -> None:
+        for label, on in (("自動", self._auto), ("快進", self._skip)):
+            for item in self.cv.find_withtag(f"quick_{label}"):
+                self.cv.itemconfigure(item, fill="#b0566f" if on else "#b9a1a9",
+                                      font=(FONT, 9, "bold" if on else "normal"))
 
     def _choices(self, texts: list, ids: list, cb) -> None:
         n = len(texts)
-        top = (BOX_TOP - n * 50) / 2 + 10
+        top = (BOX_TOP - n * 52) / 2 + 10
         for k, (text, i) in enumerate(zip(texts, ids, strict=True)):
-            self._button(W / 2, top + k * 50, f"{k + 1}. {text}", lambda i=i: cb(i), width=620)
+            self._button(W / 2, top + k * 52, f"{k + 1}.  {text}", lambda i=i: cb(i), width=640)
 
     def _button(self, x: float, y: float, text: str, cb, width: int = 260) -> None:
         cv = self.cv
         x1, y1, x2, y2 = x - width / 2, y - 19, x + width / 2, y + 19
-        cv.create_rectangle(x1, y1, x2, y2, fill="#fff4f6", outline="#b0566f", width=2, tags="ui")
-        cv.create_text(x, y, text=text, font=(FONT, 12), fill="#7a2a44", width=(width - 20) * self.k, tags="ui")
+        normal = uiart.button(self._px(width), self._px(38))
+        hover = uiart.button(self._px(width), self._px(38), hover=True)
+        item = self._ui_image(normal, x1, y1)
+        hover_photo = self._to_photo(hover[0]) if (item is not None and hover is not None) else None
+        if item is not None and hover_photo is not None:
+            self._ui_photos.append(hover_photo)
+            self._btn_art[len(self._buttons)] = (item, self.cv.itemcget(item, "image"), hover_photo)
+        elif item is None:
+            cv.create_rectangle(x1, y1, x2, y2, fill="#fff4f6", outline="#b0566f", width=2, tags="ui")
+        cv.create_text(x, y, text=text, font=(FONT, 12), fill="#7a2a44", width=(width - 24) * self.k, tags="ui")
         self._buttons.append((x1, y1, x2, y2, cb))
 
     def _ending(self, e: dict, after: bool = False) -> None:
@@ -385,7 +790,8 @@ class RomanceWindow:
         self._save()
         cv = self.cv
         cv.delete("char")
-        cv.create_rectangle(70, 60, W - 70, H - 60, fill="#fffaf6", outline="#b0566f", width=4, tags="ui")
+        if self._ui_image(uiart.textbox(self._px(W - 140), self._px(H - 120)), 70, 60) is None:
+            cv.create_rectangle(70, 60, W - 70, H - 60, fill="#fffaf6", outline="#b0566f", width=4, tags="ui")
         label = f"END　{e['name']}" + (f"（{e['hint']}）" if e["hint"] else "")
         cv.create_text(W / 2, 110, text=label, font=(FONT, 20, "bold"), fill="#8a2f4a", tags="ui")
         body = "\n\n".join(engine.fmt(t, s.profile) for t in e["text"]) if s else ""

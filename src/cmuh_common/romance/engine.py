@@ -11,18 +11,23 @@ import logging
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import script, script_bl
+from . import script, script_bai, script_bl, script_cheng, script_ning, script_qiao, script_shen, script_wen
 
-# 路線(使用者 2026-12-08:新增 BL 線)。id → 劇本模組;結局 id 在所有路線之間不重複。
+# 路線(使用者 2026-12-08 新增陸星野篇;2026-12-09 依交付的立繪再加四條)。id → 劇本模組;
+# 結局 id 在所有路線之間不重複。模組可設 FIXED_ME／FIXED_LI(固定的主角／對象性別)與 LEAD(主角色 id)。
 SAVE_REV = 2                                    # 存檔格式版本;沒有這欄的是 2026-12-04 第一版
-ROUTES = {"gu": script, "lu": script_bl}
-ROUTE_NAMES = {"gu": "顧言澈／顧言汐篇", "lu": script_bl.ROUTE_NAME}
+ROUTES = {"gu": script, "lu": script_bl, "shen": script_shen, "qiao": script_qiao, "wen": script_wen,
+          "ning": script_ning, "bai": script_bai, "cheng": script_cheng}
+ROUTE_NAMES = {rid: getattr(m, "ROUTE_NAME", "顧言澈／顧言汐篇") for rid, m in ROUTES.items()}
 ALL_ENDINGS: dict = {}
 for _mod in ROUTES.values():
     ALL_ENDINGS.update(_mod.ENDING_BY_ID)
 ALL_ENDING_COUNT = len(ALL_ENDINGS)
 
 GENDERS = ("f", "m")
+# 文字速度(每秒幾個字;0 = 一次全部顯示)。使用者 2026-12-09:介面與手感
+SPEEDS = {"slow": 22, "normal": 45, "fast": 95, "instant": 0}
+SPEED_NAMES = {"slow": "慢", "normal": "普通", "fast": "快", "instant": "瞬間"}
 NAME_MAX = 8
 LOG_MAX = 120
 QUIZ_LOG_PREFIX = "【小問答】"
@@ -38,8 +43,9 @@ class Profile:
     def __post_init__(self) -> None:
         if self.route not in ROUTES:
             self.route = "gu"
-        if self.route == "lu":
-            self.me = self.li = "m"
+        mod = ROUTES[self.route]
+        self.me = getattr(mod, "FIXED_ME", None) or self.me
+        self.li = getattr(mod, "FIXED_LI", None) or self.li
 
     def tokens(self) -> dict:
         return {
@@ -335,7 +341,10 @@ def load_file(path: str) -> tuple:
     data = data if isinstance(data, dict) else {}
     raw = data.get("endings")
     endings = [e for e in (raw if isinstance(raw, list) else []) if isinstance(e, str) and e in ALL_ENDINGS]
-    return {"save": data.get("save"), "endings": sorted(set(endings))}, True
+    st = data.get("settings")                    # 玩家設定(文字速度);只留認得的值
+    speed = st.get("speed") if isinstance(st, dict) else None
+    settings = {"speed": speed} if isinstance(speed, str) and speed in SPEEDS else {}   # 外審第 1 輪:[] 之類不可雜湊
+    return {"save": data.get("save"), "endings": sorted(set(endings)), "settings": settings}, True
 
 
 def save_file(path: str, data: dict) -> None:

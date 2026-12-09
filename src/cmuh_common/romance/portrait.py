@@ -16,7 +16,9 @@ import os
 from typing import Optional
 
 ART_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "art")
-EXPRESSIONS = ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised")
+EXPRESSIONS = ("normal", "smile", "smirk", "cold", "blush", "sad", "surprised", "tender")
+# 程式畫的立繪沒有的表情,借用最接近的(tender 溫柔凝視 → smile)
+VECTOR_EXPR = {"tender": "smile"}
 
 # 角色造型:頭髮(底、陰影、亮光)、眼睛(外圈、內圈)、髮型、眼型、服裝
 STYLES = {
@@ -31,6 +33,12 @@ STYLES = {
     # 兩側短髮往外翹、銳利的眼、深藍刷手服外披白袍
     "lu": {"hair": ("#2a211c", "#140f0c", "#7a6656"), "eye": ("#2a1f18", "#8a6a4a"), "outfit": "coat",
            "inner": ("#2c3e66", "#1f2d4d"), "hair_m": "part", "hair_f": "soft", "eyes": "sharp"},
+    # 白芷(門診護理師)、程遠(個管師):交付圖檔前的程式立繪(使用者 2026-12-09)
+    "bai": {"hair": ("#3b2a22", "#24170f", "#8a6a55"), "eye": ("#3a2418", "#8a5a3a"), "outfit": "scrub",
+            "inner": ("#e893aa", "#c96f88"), "hair_m": "neat", "hair_f": "long", "eyes": "gentle"},
+    "cheng": {"hair": ("#1e1e24", "#0f0f14", "#5a5f70"), "eye": ("#2a2a33", "#6a6f80"), "outfit": "suit",
+              "suit": ("#8a95a3", "#6b7684"), "tie": ("#2f4a6e", "#22375a"), "shirt": "#fbfbfd",
+              "hair_m": "neat", "hair_f": "soft", "eyes": "gentle"},
     "boss": {"hair": ("#a9a9b0", "#82828a", "#d6d6dc"), "eye": ("#3a3a3a", "#6a6a6a"), "outfit": "coat",
              "inner": ("#8fa3b8", "#6f8399"), "tie": ("#3b5b7a", "#2a4560"), "hair_m": "neat", "hair_f": "neat",
              "eyes": "small", "age": True},
@@ -68,12 +76,54 @@ _photo_cache: dict = {}
 last_art_error: Optional[str] = None          # 最近一次圖檔載入失敗的原因(退回程式畫的版本時)
 
 
+def _names(who: str, gender: str, expr: str) -> tuple:
+    return (f"{who}_{gender}_{expr}", f"{who}_{gender}", f"{who}_{expr}", who)
+
+
 def art_path(who: str, gender: str, expr: str) -> Optional[str]:
-    for name in (f"{who}_{gender}_{expr}", f"{who}_{gender}", f"{who}_{expr}", who):
+    """romance/art/ 裡自己放的 PNG(開發機或手動 git pull 的電腦;優先於打包的立繪)。"""
+    for name in _names(who, gender, expr):
         p = os.path.join(ART_DIR, name + ".png")
         if os.path.isfile(p):
             return p
     return None
+
+
+def pack_name(who: str, gender: str, expr: str) -> Optional[str]:
+    """打包成文字模組的立繪(romance/art_pack;走線上更新送得到診間,外審第 1 輪)。"""
+    from . import art_pack
+    for name in _names(who, gender, expr):
+        if art_pack.has(name):
+            return name
+    return None
+
+
+def has_art(who: str, gender: str, expr: str) -> bool:
+    return art_path(who, gender, expr) is not None or pack_name(who, gender, expr) is not None
+
+
+def art_image(who: str, gender: str, expr: str):
+    """立繪的 PIL 圖(RGBA):先找 art/ 的 PNG,再找打包的 WebP。都沒有或讀不了回 None。"""
+    global last_art_error
+    src = art_path(who, gender, expr)
+    try:
+        from PIL import Image
+        if src is not None:
+            with Image.open(src) as im:
+                return im.convert("RGBA")
+        name = pack_name(who, gender, expr)
+        if name is None:
+            return None
+        import io
+        from . import art_pack
+        data = art_pack.load(name)
+        if not data:
+            return None
+        with Image.open(io.BytesIO(data)) as im:
+            return im.convert("RGBA")
+    except Exception as e:  # noqa: BLE001 — 圖壞了就退回程式畫的
+        last_art_error = f"{src or who}: {e!r}"
+        return None
 
 
 def _ratio(k: float) -> tuple:
@@ -83,18 +133,24 @@ def _ratio(k: float) -> tuple:
     return f.numerator, f.denominator
 
 
-def _photo(cv, path: str, k: float):
+def _photo(cv, path: str, k: float, who_gender_expr: tuple = ()):
     import tkinter as tk
     key = (path, round(k, 2))
     img = _photo_cache.get(key)
     if img is None:
+        src = art_image(*who_gender_expr) if who_gender_expr else None
         try:                                                   # Pillow:任意倍率、LANCZOS 平滑縮放
             from PIL import Image, ImageTk
-            with Image.open(path) as src:
-                src = src.convert("RGBA")
-                size = (max(1, round(src.width * k)), max(1, round(src.height * k)))
-                img = ImageTk.PhotoImage(src.resize(size, Image.Resampling.LANCZOS), master=cv)
+            if src is None:
+                if path.startswith("pack:"):
+                    raise ValueError(last_art_error or "打包的立繪讀不了")
+                with Image.open(path) as f:
+                    src = f.convert("RGBA")
+            size = (max(1, round(src.width * k)), max(1, round(src.height * k)))
+            img = ImageTk.PhotoImage(src.resize(size, Image.Resampling.LANCZOS), master=cv)
         except Exception:  # noqa: BLE001 — 沒有 Pillow 才用 Tk 的整數倍縮放
+            if path.startswith("pack:"):
+                raise
             img = tk.PhotoImage(master=cv, file=path)
             num, den = _ratio(k)                               # Tk 只能整數倍:放大 num 倍再縮小 den 倍
             if num != den:
@@ -108,10 +164,10 @@ def _photo(cv, path: str, k: float):
 # ── 主函式 ────────────────────────────────────────────────────────────
 def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, *, k: float = 1.0) -> str:
     """畫一個角色。回傳 "image"(用了圖檔,已經是實際像素)或 "vector"(要由呼叫端縮放)。"""
-    path = art_path(who, gender, expr)
-    if path is not None:
+    path = art_path(who, gender, expr) or (pack_name(who, gender, expr) and f"pack:{who}/{gender}/{expr}")
+    if path:
         try:
-            img = _photo(cv, path, k)
+            img = _photo(cv, path, k, (who, gender, expr))
             cv.create_image(cx * k, 368 * k, image=img, anchor="s", tags=tag)
             return "image"
         except Exception as e:  # noqa: BLE001 — 圖壞了就退回程式畫的;留下原因方便查
@@ -123,6 +179,7 @@ def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, 
 def draw_vector(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str) -> str:
     """程式畫的立繪。cv 可以是 Tk Canvas,也可以是 paint.PilCanvas(高畫質,多了柔光與陰影)。"""
     st = STYLES.get(who, STYLES["gu"])
+    expr = VECTOR_EXPR.get(expr, expr)
     expr = expr if expr in EXPRESSIONS else "normal"
     female = gender == "f"
     hair_style = st["hair_f"] if female else st["hair_m"]
