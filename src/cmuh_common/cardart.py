@@ -401,6 +401,8 @@ def tile(w: int, h: int, *, back: bool = False, glow: bool = False):
 def mahjong(t: int, w: int, h: int, *, glow: bool = False):
     """完整的麻將牌(牌身 + 牌面圖案):萬子、筒子、條子、字牌、花牌。t 的編碼同 tablegames.mahjong。"""
     w, h = max(8, int(w)), max(10, int(h))
+    if (t < 9 or t >= 27) and t != 33 and not has_cjk_font():   # 要寫字的牌沒有字型:直接退回 Tk 文字
+        return None
     return _remember(("mj", t, w, h, glow), lambda: _tile(w, h, False, glow, t))
 
 
@@ -446,6 +448,11 @@ def _kai(size: int):
             except OSError:
                 continue
     raise RuntimeError("找不到中文字型")
+
+
+def has_cjk_font() -> bool:
+    """有沒有中文字型(便宜的檢查;要畫中文的圖先問,沒有就直接退回 Tk,不白畫一張大圖)。"""
+    return any(os.path.isfile(os.path.join(_FONT_DIR, n)) for n in ("kaiu.ttf", "msjhbd.ttc", "mingliub.ttc"))
 
 
 def _glyph(d, x, y, text, size, color, *, bold=True) -> None:
@@ -723,6 +730,7 @@ def draw_wood_table(win, cw: int, ch: int) -> bool:
 def _xq_board(gap: float, margin: float, line_w: int):
     from PIL import Image, ImageDraw
     k = SS
+    river_font = _kai(round(gap * k * .55))              # 先拿字型:沒有就在畫大圖之前失敗(外審第 2 輪)
     g, mg = gap * k, margin * k                          # 小數格距:交叉點跟 Tk 座標完全對齊
     W_, H_ = round((8 * gap + 2 * margin)) * k, round((9 * gap + 2 * margin)) * k
     img = _wood(W_, H_, "#e9c88e", "#c99a5b", seed=5).convert("RGBA")
@@ -760,7 +768,7 @@ def _xq_board(gap: float, margin: float, line_w: int):
                 d.line((px_, py_, px_, py_ + sy * b), fill=ink, width=max(1, lw * 3 // 4))
     river = y0 + 4.5 * g                                 # 楚河 漢界
     for text, cx in (("楚　河", x0 + 2 * g), ("漢　界", x0 + 6 * g)):
-        d.text((cx, river), text, font=_kai(round(g * .55)), fill=_rgb("#6a3c14"), anchor="mm",
+        d.text((cx, river), text, font=river_font, fill=_rgb("#6a3c14"), anchor="mm",
                stroke_width=max(1, round(g * .02)), stroke_fill=_rgb("#6a3c14"))
     return img.resize((W_ // k, H_ // k), Image.Resampling.LANCZOS)
 
@@ -801,6 +809,7 @@ def draw_xiangqi_board(win, x: float, y: float, gap_px: float, margin_px: float,
 def _xq_piece(text: str, red: bool, dpx: int):
     from PIL import Image, ImageDraw, ImageFilter
     k = SS
+    glyph_font = _kai(round(dpx * k / 2 * 1.12))         # 先拿字型,沒有就不畫
     p = pad(dpx)
     n = (dpx + 2 * p) * k
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
@@ -826,7 +835,7 @@ def _xq_piece(text: str, red: bool, dpx: int):
     ink = _rgb("#b3221b" if red else "#1d1a16")
     rr = r * .8                                           # 刻線圈
     d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=ink, width=max(1, round(r * .045)))
-    d.text((c, c - r * .02), text, font=_kai(round(r * 1.12)), fill=ink, anchor="mm",
+    d.text((c, c - r * .02), text, font=glyph_font, fill=ink, anchor="mm",
            stroke_width=max(1, round(r * .045)), stroke_fill=ink)
     return img.resize((dpx + 2 * p, dpx + 2 * p), Image.Resampling.LANCZOS)
 

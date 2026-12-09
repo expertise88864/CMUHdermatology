@@ -205,3 +205,18 @@ def test_xiangqi_window_keeps_only_the_current_board(tk_root, tmp_path):
         assert not any(k[0] == "xqboard" for k in cardart._cache)
     finally:
         w.close()
+
+
+def test_missing_font_never_builds_the_big_board_or_pieces(monkeypatch, tmp_path):
+    """外審第 2 輪:沒有中文字型時,每次點擊都不能先畫一張大木紋圖再丟掉。"""
+    monkeypatch.setattr(cardart, "_FONT_DIR", str(tmp_path))
+    monkeypatch.setattr(cardart, "_cache", {})
+    calls = []
+    monkeypatch.setattr(cardart, "_wood", lambda *a, **k: calls.append(a) or 1 / 0)
+    monkeypatch.setattr(cardart, "_frame", lambda *a, **k: calls.append(a) or 1 / 0)
+    assert not cardart.has_cjk_font()
+    for _ in range(3):
+        assert cardart.xiangqi_board(87, 51) is None
+        assert cardart.xiangqi_piece("帥", True, 50) is None
+        assert cardart.mahjong(0, 46, 64) is None and cardart.mahjong(30, 46, 64) is None
+    assert calls == []
