@@ -158,3 +158,39 @@ def test_broken_cg_falls_back_to_the_portrait(tk_root, tmp_path, monkeypatch):
         assert w._cg_drawn is None and w.cv.find_withtag("char")
     finally:
         w.close()
+
+
+def test_loader_exception_does_not_stop_the_story(tk_root, tmp_path, monkeypatch):
+    """外審第 1 輪:打包檔的 DATA 壞掉時 load() 自己會丟例外,也要退回立繪、照常顯示台詞。"""
+    import binascii
+    from cmuh_common.romance.ui import RomanceWindow
+
+    def boom(_name):
+        raise binascii.Error("Incorrect padding")
+    monkeypatch.setattr(cg_pack, "load", boom)
+    w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        w.settings["speed"] = "instant"
+        w._start(_at("bai", "bai4_light"))
+        assert w._cg_drawn is None and w.view.cg == "bai4_light"
+        assert w.cv.find_withtag("ui")                   # 對話框照常畫出來
+    finally:
+        w.close()
+
+
+def test_portrait_returns_when_cg_closes_on_narration(tk_root, tmp_path):
+    """外審第 1 輪:顧線一章周主任介紹的圖在旁白句收起,剛剛說話的人要回到畫面上。"""
+    from cmuh_common.romance.ui import RomanceWindow
+    w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        w.settings["speed"] = "instant"
+        s = _at("gu", "boss_gu1_intro")
+        s.bg = "meeting"
+        w._start(s)
+        assert w._cg_drawn == "boss_gu1_intro"
+        while w.view.cg:
+            w.next()
+        assert w.view.kind == "say" and w.view.speaker == ""   # 「{ta}翻開手上的名單。」
+        assert w._portrait == ("gu", "normal") and w.cv.find_withtag("char")
+    finally:
+        w.close()

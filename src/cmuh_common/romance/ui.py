@@ -54,6 +54,7 @@ class RomanceWindow:
         self._toasts = 0
         self._art_cache: dict = {}                 # 圖檔立繪 → 已縮放的 PIL 圖
         self._cg_drawn: Optional[str] = None       # 畫面上的演出圖(cg_pack 名稱)
+        self._behind_cg: Optional[tuple] = None    # 演出圖蓋住的(角色, 表情)
         self._cg_cache: dict = {}                  # 演出圖 → 已排好版的 PIL 圖(整個畫面大小)
         self.settings = {"speed": "normal", **self.data.get("settings", {})}
         self.win = tk.Toplevel(root)
@@ -459,12 +460,21 @@ class RomanceWindow:
         if new_scene:
             self._draw_scene(v.bg)
             self._portrait = None
+            self._behind_cg = None
+        had_cg = self._cg_drawn is not None
         showing_cg = self._draw_cg(v.cg)                 # 演出圖蓋住背景與立繪;讀不到圖就照常畫立繪
         if v.kind == "ending" and v.ending is not None:
             self._ending(v.ending, v.after)
             return
-        if v.kind == "say" and v.speaker and v.speaker != "me" and not showing_cg:
-            self._draw_portrait(v.speaker, v.expr)
+        if v.kind == "say" and v.speaker and v.speaker != "me":
+            if showing_cg:
+                self._behind_cg = (v.speaker, v.expr)     # 演出圖後面「在場」的人,收起時要回來
+            else:
+                self._draw_portrait(v.speaker, v.expr)
+        elif had_cg and not showing_cg and self._behind_cg is not None:
+            self._draw_portrait(*self._behind_cg)         # 演出圖在旁白句收起:原本在場的人回來(外審第 1 輪)
+        if not showing_cg:
+            self._behind_cg = None
         self._hud()
         if v.kind == "title":
             cv.create_rectangle(0, 180, W, 300, fill="#1a1a24", stipple="gray75", outline="", tags="ui")
@@ -703,6 +713,8 @@ class RomanceWindow:
         if img is None or photo is None:
             return False
         self.cv.delete("cg")
+        if self._portrait is not None:
+            self._behind_cg = self._portrait
         self.cv.delete("char")                          # 演出圖顯示時不畫立繪;收起後重新淡入
         self._photos.pop("char", None)
         self._photos.pop("char_frames", None)
@@ -739,10 +751,10 @@ class RomanceWindow:
         if img is not None:
             return img
         from . import cg_pack
-        data = cg_pack.load(name)
-        if not data:
-            return None
-        try:
+        try:                                            # 打包檔壞掉(base64、import)也不能卡住劇情(外審第 1 輪)
+            data = cg_pack.load(name)
+            if not data:
+                return None
             import io
 
             from PIL import Image, ImageEnhance, ImageFilter
