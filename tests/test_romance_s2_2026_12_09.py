@@ -197,6 +197,8 @@ def test_old_season_two_saves_restart_their_chapter_and_keep_invitations():
     first.choose(1)                                                  # 保持同事距離
     assert "int_bai" not in first.flags
     assert engine.Story.from_dict({**old, "ch": 99}) is None          # 舊版也不可能的位置:壞檔,不當成第 9 章
+    assert engine.Story.from_dict({**old, "ch": 0, "pos": 9999}) is None   # 章內位置超出舊版長度(外審第 2 輪)
+    assert engine.Story.from_dict({**old, "ch": 11, "pos": 334}) is not None
     again = engine.Story.from_dict(json.loads(json.dumps(s.to_dict())))
     assert again.to_dict()["srev"] == script_s2.SCRIPT_REV and (again.ch, again.pos) == (3, 0)
 
@@ -264,6 +266,10 @@ def test_unversioned_broken_primary_still_restores_the_backup(tmp_path):
     slots.write(p, _story(6), seq)
     with open(p, "w", encoding="utf-8") as f:
         json.dump({"seq": 9, "story": {"profile": {"route": "s2"}, "ch": 99}}, f)
+    info = slots.read(p)
+    assert info.state == "restored" and info.story.ch == 4
+    with open(p, "w", encoding="utf-8") as f:                          # 章節合理、章內位置不可能
+        json.dump({"seq": 9, "story": {"profile": {"route": "s2"}, "ch": 0, "pos": 9999}}, f)
     info = slots.read(p)
     assert info.state == "restored" and info.story.ch == 4
 

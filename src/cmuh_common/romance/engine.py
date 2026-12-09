@@ -348,9 +348,9 @@ class Story:
                 return None
             migrate = getattr(s.mod, "migrate", None) if srev < getattr(s.mod, "SCRIPT_REV", 1) else None
             if migrate is not None:                      # 劇本改版(第二季約會線):先照舊版的章數檢查,再放回範圍內交給 migrate
-                old_n = getattr(s.mod, "OLD_CHAPTER_COUNTS", {}).get(srev)
-                if old_n is not None and not (0 <= s.ch < old_n and s.pos >= 0):
-                    return None                          # 舊版也不可能有的位置:壞檔(外審第 1 輪:不能蓋掉好的備份)
+                old = getattr(s.mod, "OLD_CHAPTER_LENGTHS", {}).get(srev)
+                if old is not None and not (0 <= s.ch < len(old) and 0 <= s.pos <= old[s.ch]):
+                    return None                          # 舊版也不可能有的位置:壞檔(外審第 1、2 輪:不能蓋掉好的備份)
                 s.ch, s.pos = max(0, min(s.ch, len(chapters) - 1)), 0
             if not (0 <= s.ch < len(chapters)) or not (0 <= s.pos <= len(chapters[s.ch])):
                 return None
