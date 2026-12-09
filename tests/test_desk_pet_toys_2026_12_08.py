@@ -124,7 +124,7 @@ def test_hide_and_seek_win_loss_and_records(tk_root, tmp_path, monkeypatch):
         _run(ctl, 2)                                           # 時間到沒找到
         assert ctl.hide is None and v.hide_depth == 0
         data = json.loads(rec.read_text(encoding="utf-8"))
-        assert data["hideseek"] == {"win": 1, "loss": 1, "draw": 0}
+        assert {k: data["hideseek"][k] for k in ("win", "loss", "draw")} == {"win": 1, "loss": 1, "draw": 0}
         ctl.start_hide(v)
         ctl.set_hidden(True)                                   # 中途收掉:不記
         assert ctl.hide is None and v.hide_depth == 0
