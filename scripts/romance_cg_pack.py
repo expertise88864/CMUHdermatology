@@ -80,6 +80,42 @@ FILES = {
     "程遠_餐桌邊_情境": "cheng_night", "程遠_餐桌邊_細節": "cheng_night_close",
     "程遠_一位回診_情境": "cheng_morning", "程遠_一位回診_細節": "cheng_morning_close",
     "夜・他的家": "bg_home_night", "早上・窗邊": "bg_home_morning",
+    # 《白袍之下》第二季交接(使用者 2026-12-09):寫實人物照 ph_<角色>[_<性別>]_<work|off|close>(ui 的相片立繪),
+    # 情境特寫(全畫面演出圖)與手繪背景 bg_<場景>。同名檔分散在不同子資料夾,所以用「子資料夾/檔名」對照。
+    "女性青春電影感/白芷_工作全身": "ph_bai_work", "女性青春電影感/白芷_便服或第二情境": "ph_bai_off", "女性青春電影感/白芷_神情特寫": "ph_bai_close",
+    "女性青春電影感/祝映禾_工作全身": "ph_zhu_work", "女性青春電影感/祝映禾_便服或第二情境": "ph_zhu_off", "女性青春電影感/祝映禾_神情特寫": "ph_zhu_close",
+    "女性青春電影感/廖予青_工作全身": "ph_liao_work", "女性青春電影感/廖予青_便服或第二情境": "ph_liao_off", "女性青春電影感/廖予青_神情特寫": "ph_liao_close",
+    "女性青春電影感/陶安_工作全身": "ph_tao_work", "女性青春電影感/陶安_便服或第二情境": "ph_tao_off", "女性青春電影感/陶安_神情特寫": "ph_tao_close",
+    "女性青春電影感/麥心瑜_工作全身": "ph_mai_work", "女性青春電影感/麥心瑜_便服或第二情境": "ph_mai_off", "女性青春電影感/麥心瑜_神情特寫": "ph_mai_close",
+    "女性青春電影感/蘇以寧_工作全身": "ph_su_work", "女性青春電影感/蘇以寧_便服或第二情境": "ph_su_off", "女性青春電影感/蘇以寧_神情特寫": "ph_su_close",
+    "女性青春電影感/方知遙_工作全身": "ph_fang_work", "女性青春電影感/方知遙_便服或第二情境": "ph_fang_off", "女性青春電影感/方知遙_神情特寫": "ph_fang_close",
+    "女性青春電影感/何映秋_工作全身": "ph_he_work", "女性青春電影感/何映秋_便服或第二情境": "ph_he_off", "女性青春電影感/何映秋_神情特寫": "ph_he_close",
+    "女性青春電影感/顧言汐_工作全身": "ph_gu_f_work", "女性青春電影感/顧言汐_便服或第二情境": "ph_gu_f_off", "女性青春電影感/顧言汐_神情特寫": "ph_gu_f_close",
+    "男性電影感/周主任_工作全身": "ph_boss_work", "男性電影感/周主任_便服或第二情境": "ph_boss_off", "男性電影感/周主任_神情特寫": "ph_boss_close",
+    "男性電影感/夏予安_工作全身": "ph_xia_work", "男性電影感/夏予安_便服或第二情境": "ph_xia_off", "男性電影感/夏予安_神情特寫": "ph_xia_close",
+    "男性電影感/林煦_工作全身": "ph_lin_work", "男性電影感/林煦_便服或第二情境": "ph_lin_off", "男性電影感/林煦_神情特寫": "ph_lin_close",
+    "男性電影感/梁董_工作全身": "ph_inv_work", "男性電影感/梁董_便服或第二情境": "ph_inv_off", "男性電影感/梁董_神情特寫": "ph_inv_close",
+    "男性電影感/沈岸_工作全身": "ph_shen_work", "男性電影感/沈岸_便服或第二情境": "ph_shen_off", "男性電影感/沈岸_神情特寫": "ph_shen_close",
+    "男性電影感/溫弦_工作全身": "ph_wen_work", "男性電影感/溫弦_便服或第二情境": "ph_wen_off", "男性電影感/溫弦_神情特寫": "ph_wen_close",
+    "男性電影感/程遠_工作全身": "ph_cheng_work", "男性電影感/程遠_便服或第二情境": "ph_cheng_off", "男性電影感/程遠_神情特寫": "ph_cheng_close",
+    "男性電影感/陸星野_工作全身": "ph_lu_work", "男性電影感/陸星野_便服或第二情境": "ph_lu_off", "男性電影感/陸星野_神情特寫": "ph_lu_close",
+    "男性電影感/顧言澈_工作全身": "ph_gu_m_work", "男性電影感/顧言澈_便服或第二情境": "ph_gu_m_off", "男性電影感/顧言澈_神情特寫": "ph_gu_m_close",
+    "女性情境表情/白芷_低頭回應": "s2_bai_nod", "女性情境表情/白芷_聽見早餐邀約": "s2_bai_invite", "女性情境表情/白芷_蹲下查看椅腳": "s2_bai_chair",
+    "女性情境表情/白芷_餐巾後偷笑": "s2_bai_napkin", "女性情境表情/祝映禾_專注確認推車": "s2_zhu_cart", "女性情境表情/祝映禾_舞後等待回答": "s2_zhu_wait",
+    "女性情境表情/祝映禾_走廊破功大笑": "s2_zhu_laugh", "女性情境表情/祝映禾_鏡前數拍": "s2_zhu_count", "女性情境表情/顧言汐_坦然對視": "gu_gaze_f",
+    "女性情境表情/顧言汐_專注傾聽": "gu_listen_f", "女性情境表情/顧言汐_捧杯沉思": "gu_cup_f", "女性情境表情/顧言汐_被一句話逗笑": "gu_laugh_f",
+    "章節專用背景/白芷_工作": "bg_s2_bench", "章節專用背景/白芷_下班": "bg_s2_breakfast",
+    "章節專用背景/祝映禾_工作": "bg_s2_biopsy", "章節專用背景/祝映禾_下班": "bg_s2_dance",
+    "章節專用背景/廖予青_工作": "bg_s2_rehab", "章節專用背景/廖予青_下班": "bg_s2_records",
+    "章節專用背景/陶安_工作": "bg_s2_ot", "章節專用背景/陶安_下班": "bg_s2_market",
+    "章節專用背景/麥心瑜_工作": "bg_s2_stairs", "章節專用背景/麥心瑜_下班": "bg_s2_river",
+    "章節專用背景/蘇以寧_工作": "bg_s2_case", "章節專用背景/蘇以寧_下班": "bg_s2_planet",
+    "章節專用背景/方知遙_工作": "bg_s2_lounge", "章節專用背景/方知遙_下班": "bg_s2_live",
+    "章節專用背景/何映秋_工作": "bg_s2_station", "章節專用背景/何映秋_下班": "bg_s2_fruit",
+    "場景/biopsy_room": "bg_biopsy_room", "場景/clinic": "bg_clinic", "場景/concert_hall": "bg_concert_hall", "場景/corridor_dusk": "bg_corridor_dusk",
+    "場景/darkroom": "bg_darkroom", "場景/gala": "bg_gala", "場景/hall": "bg_hall", "場景/hotel_night": "bg_hotel_night",
+    "場景/lab_rain": "bg_lab_rain", "場景/meeting": "bg_meeting", "場景/office": "bg_office", "場景/oncall_night": "bg_oncall_night",
+    "場景/rooftop_night": "bg_rooftop_night", "場景/site_dusk": "bg_site_dusk", "場景/street_rain": "bg_street_rain", "場景/vending_night": "bg_vending_night",
 }
 
 
@@ -114,9 +150,10 @@ def main(argv: list) -> int:
         stem, ext = os.path.splitext(fn)
         if ext.lower() != ".png":
             continue
-        name = FILES.get(stem)
+        rel = os.path.relpath(os.path.splitext(path)[0], argv[1]).replace(os.sep, "/")
+        name = FILES.get(rel) or FILES.get(stem)      # 先比「子資料夾/檔名」,再比檔名
         if name is None:
-            print(f"略過(不在對照表):{fn}")
+            print(f"略過(不在對照表):{rel}")
             continue
         text = module_text(name, encode(path))
         with open(os.path.join(PACK_DIR, name + ".py"), "w", encoding="utf-8", newline="\n") as f:

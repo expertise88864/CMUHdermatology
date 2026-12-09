@@ -44,9 +44,40 @@ SCENES = {
                    "time": "home_night"},
     "home_morning": {"sky": ("#f3e6d8", "#fff8ef"), "floor": ("#d9c7b3", "#bfa98f"), "name": "早上・窗邊",
                      "time": "home_morning"},
+    # 第二季(使用者 2026-12-09 交接):每章有工作／下班兩張手繪背景(cg_pack 的 bg_<場景>);下面的顏色只在讀不到圖時用
+    "biopsy_room": {"sky": ("#e6eef0", "#f7fafa"), "floor": ("#c9d2d4", "#aab4b7"), "name": "皮膚科切片室", "time": "day"},
+    "s2_bench": {"sky": ("#f0b47e", "#fbe2c4"), "floor": ("#b89a80", "#8f7562"), "name": "皮膚科門診・關燈以後",
+                 "time": "dusk"},
+    "s2_breakfast": {"sky": ("#f6e3c8", "#fff6ea"), "floor": ("#c9b49a", "#a8927a"), "name": "早餐店・清晨",
+                     "time": "day"},
+    "s2_biopsy": {"sky": ("#e9e4dc", "#f8f5f0"), "floor": ("#c4bcb0", "#a39a8d"), "name": "皮膚科切片室・下班前",
+                  "time": "day"},
+    "s2_dance": {"sky": ("#7d6a9a", "#e0b8a8"), "floor": ("#a06e48", "#7a5234"), "name": "舞室・晚上", "time": "dusk"},
+    "s2_rehab": {"sky": ("#eef2e8", "#fbfcf8"), "floor": ("#d0cfc4", "#b2b0a4"), "name": "復健科・午休", "time": "day"},
+    "s2_records": {"sky": ("#e8b57e", "#f8dcb8"), "floor": ("#9c7a5c", "#7a5c44"), "name": "二手唱片行",
+                   "time": "dusk"},
+    "s2_ot": {"sky": ("#efe7da", "#fbf7f0"), "floor": ("#c8baa4", "#a89a84"), "name": "職能治療工作坊",
+              "time": "day"},
+    "s2_market": {"sky": ("#f3ead8", "#fffaf0"), "floor": ("#cdbfa6", "#ad9f86"), "name": "週末陶藝市集",
+                  "time": "day"},
+    "s2_stairs": {"sky": ("#f2d6b4", "#fcefdc"), "floor": ("#c8b49a", "#a8947a"), "name": "復健科・收工後",
+                  "time": "dusk"},
+    "s2_river": {"sky": ("#10183a", "#3a4a78"), "floor": ("#2e3442", "#1e222c"), "name": "河堤・夜",
+                 "time": "night"},
+    "s2_case": {"sky": ("#efe6d6", "#fbf6ee"), "floor": ("#c6b8a2", "#a69882"), "name": "皮膚科照光室・排程桌", "time": "day"},
+    "s2_planet": {"sky": ("#0a1030", "#1c2a5a"), "floor": ("#1a2040", "#10142a"), "name": "天文館・晚場",
+                  "time": "night"},
+    "s2_lounge": {"sky": ("#e4ddd0", "#f6f2ea"), "floor": ("#bdb3a4", "#9d9384"), "name": "整外休息室",
+                  "time": "day"},
+    "s2_live": {"sky": ("#2a1a12", "#5a3a24"), "floor": ("#6a4426", "#4a2e18"), "name": "小型音樂現場",
+                "time": "concert"},
+    "s2_station": {"sky": ("#efe8dc", "#fbf8f2"), "floor": ("#c4baa8", "#a49a88"), "name": "護理站・交班",
+                   "time": "day"},
+    "s2_fruit": {"sky": ("#e9a66e", "#f9dcb8"), "floor": ("#a88c70", "#86705a"), "name": "傍晚的水果攤",
+                 "time": "dusk"},
 }
 DARK = {"oncall_night", "lab_rain", "gala", "rooftop_night", "hall", "street_rain", "hotel_night", "vending_night",
-        "darkroom", "concert_hall", "home_night"}
+        "darkroom", "concert_hall", "home_night", "s2_river", "s2_planet", "s2_live"}
 
 
 def _mix(c1: str, c2: str, t: float) -> str:

@@ -319,6 +319,8 @@ def test_art_only_character_stays_empty_when_its_image_fails(tk_root, tmp_path, 
     """外審第 2 輪:沈岸等只有圖檔的角色,圖讀不了不能畫成顧言澈的臉。"""
     from cmuh_common.romance import portrait
     monkeypatch.setattr(portrait, "art_image", lambda *a: None)
+    from cmuh_common.romance import cg_pack
+    monkeypatch.setattr(cg_pack, "load", lambda *a: None)        # 寫實人物照也讀不到
     w = _win(tk_root, tmp_path, route="shen")
     try:
         w._draw_portrait("shen", "smile")

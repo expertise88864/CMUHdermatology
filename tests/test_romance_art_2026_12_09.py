@@ -63,6 +63,7 @@ def test_failure_falls_back_to_vector(monkeypatch):
             raise RuntimeError("no pillow")
     monkeypatch.setattr(paint, "PilCanvas", Boom)
     monkeypatch.setattr(paint, "_cache", {})
+    monkeypatch.setattr(paint, "_painted_scene", lambda *a: None)   # 所有場景都有手繪背景了:模擬讀不到
     assert paint.scene_image("office", 1.0) is None and "no pillow" in (paint.last_error or "")
     assert paint.portrait_image("gu", "normal", "m", 612, 30, 1.0) is None
 
@@ -140,7 +141,10 @@ def test_window_shows_delivered_portraits_for_old_and_new_characters(tk_root, tm
             items = w.cv.find_withtag("char")
             assert len(items) == 1 and w.cv.type(items[0]) == "image", (who, expr)
             x1, y1, x2, y2 = w.cv.bbox(items[0])
-            assert abs((y2 - y1) - 340 * w.k) <= 2 and abs(y2 - 368 * w.k) <= 1        # 站在對話框上緣
+            if who in ("gu", "lin"):                             # 有寫實人物照:相片卡片,在對話框上方
+                assert y2 <= 368 * w.k and abs((y2 - y1) - 330 * w.k) <= 3, (who, y1, y2)
+            else:                                                # 喬映、寧夏沒有照片:插畫立繪站在對話框上緣
+                assert abs((y2 - y1) - 340 * w.k) <= 2 and abs(y2 - 368 * w.k) <= 1
         w._draw_portrait("nobody", "normal")                     # 沒有圖、也沒有程式造型:不畫別人的臉
         assert w._portrait == ("lin", "sad")
     finally:

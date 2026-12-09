@@ -25,17 +25,25 @@ def _at(route, cg, li="m"):
 
 
 def test_every_cg_in_the_scripts_is_packed_and_every_pack_is_used():
-    assert len(engine.CG_IDS) == 99                 # 演出圖 32 + 入戲細節集 23 + 成熟向 54(顧兩版共用 id)
+    # 演出圖 32 + 入戲細節集 23 + 成熟向 54(顧兩版共用 id)+ 第二季交接:顧言汐情境 4、白芷與映禾情境 8
+    assert len(engine.CG_IDS) == 111
+    only_f = {"gu_listen", "gu_gaze", "gu_cup", "gu_laugh"}   # 只交了顧言汐的版本:顧言澈線等於收起
     used = set()
     for cg in engine.CG_IDS:
         for li in engine.GENDERS:
             name = cg_pack.resolve(cg, li)
+            if cg in only_f and li == "m":
+                assert name is None, cg
+                continue
             assert name is not None, (cg, li)
             used.add(name)
     assert cg_pack.resolve("gu1_cocoa", "m") == "gu1_cocoa_m" and cg_pack.resolve("gu1_cocoa", "f") == "gu1_cocoa_f"
     backgrounds = {n for n in cg_pack.names() if n.startswith("bg_")}      # 手繪背景,由 paint 使用
-    assert backgrounds == {"bg_home_night", "bg_home_morning"}
-    assert used == set(cg_pack.names()) - backgrounds and len(used) == 109
+    photos_ = {n for n in cg_pack.names() if n.startswith("ph_")}          # 寫實人物照,由 ui 的相片卡片使用
+    from cmuh_common.romance import scenes
+    assert backgrounds == {f"bg_{k}" for k in scenes.SCENES}               # 每個場景都有手繪背景
+    assert len(photos_) == 18 * 3
+    assert used == set(cg_pack.names()) - backgrounds - photos_ and len(used) == 121
     assert cg_pack.resolve("nope", "m") is None and not cg_pack.has("../x") and cg_pack.load("nope") is None
 
 
@@ -187,7 +195,7 @@ def test_loader_exception_does_not_stop_the_story(tk_root, tmp_path, monkeypatch
 
 
 def test_portrait_returns_when_cg_closes_on_narration(tk_root, tmp_path):
-    """外審第 1 輪:顧線一章周主任介紹的圖在旁白句收起,剛剛說話的人要回到畫面上。"""
+    """外審第 1 輪:顧線一章吳主任介紹的圖在旁白句收起,剛剛說話的人要回到畫面上。"""
     from cmuh_common.romance.ui import RomanceWindow
     w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
     try:
@@ -196,7 +204,7 @@ def test_portrait_returns_when_cg_closes_on_narration(tk_root, tmp_path):
         s.bg = "meeting"
         w._start(s)
         assert w._cg_drawn == "boss_gu1_intro"
-        while w.view.cg:
+        while w._cg_drawn:                                       # 顧言澈線沒有「翻名單」的顧言汐情境圖:等於收起
             w.next()
         assert w.view.kind == "say" and w.view.speaker == ""   # 「{ta}翻開手上的名單。」
         assert w._portrait == ("gu", "normal") and w.cv.find_withtag("char")
@@ -236,4 +244,5 @@ def test_painted_backgrounds_replace_the_drawn_ones():
         assert scene in scenes.SCENES
         img, texts = paint._painted_scene(scene, 1.0)
         assert img.size == (scenes.W, scenes.H) and texts[0][2]["text"] == scenes.SCENES[scene]["name"]
-    assert paint._painted_scene("clinic", 1.0) is None          # 沒有手繪的照舊用程式畫
+    assert paint._painted_scene("clinic", 1.0) is not None      # 第二季交接:原本程式畫的場景也有手繪版
+    assert paint._painted_scene("nope", 1.0) is None             # 沒有手繪的照舊用程式畫

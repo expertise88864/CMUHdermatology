@@ -3,13 +3,14 @@
 
 畫面全部用 Canvas 畫(場景、角色立繪、對話框),不用任何外部圖片,沒有版權問題。
 點畫面 / 空白鍵 / Enter 下一句;選項可以點或按 1–4;Esc 立刻收起視窗(老闆鍵),
-再按一次分頁上的按鈕就回來。每一步自動存檔(settings/romance_save.json)。
+再按一次分頁上的按鈕就回來。每一步自動存檔:第二季存在兩個存檔槽(slots.py),
+舊版故事與結局收集存在 settings/romance_save.json。
 """
 from __future__ import annotations
 
 from typing import Optional
 
-from . import engine, paint, portrait, scenes, script, uiart
+from . import engine, paint, photos, portrait, scenes, script, slots, uiart
 
 FONT = "Microsoft JhengHei UI"
 W, H = 820, 520
@@ -21,7 +22,11 @@ SCENES = scenes.SCENES                 # 場景表在 scenes.py(測試與劇本�
 
 # 立繪在 portrait.py(動漫風向量圖;romance/art/ 放了圖檔就用圖檔)。顧言澈/汐依玩家選的性別,其他固定。
 FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m",
-                "shen": "m", "wen": "m", "qiao": "f", "ning": "f", "bai": "f", "cheng": "m"}
+                "shen": "m", "wen": "m", "qiao": "f", "ning": "f", "bai": "f", "cheng": "m",
+                # 第二季(使用者 2026-12-09)
+                "zhu": "f", "liao": "f", "tao": "f", "mai": "f", "su": "f", "fang": "f", "he": "f", "gu_m": "m"}
+CARD_W, CARD_H, CARD_PAD = 236, 312, 6          # 相片卡片(寫實人物照)的大小與白邊;右側、對話框上方
+CARD_CX, CARD_BOTTOM = 640, 358
 
 
 class RomanceWindow:
@@ -56,6 +61,11 @@ class RomanceWindow:
         self._cg_drawn: Optional[str] = None       # 畫面上的演出圖(cg_pack 名稱)
         self._behind_cg: Optional[tuple] = None    # 演出圖蓋住的(角色, 表情)
         self._cg_cache: dict = {}                  # 演出圖 → 已排好版的 PIL 圖(整個畫面大小)
+        # 第二季存檔槽(使用者 2026-12-09):None = 舊版故事(進度在 romance_save.json 的 "save")
+        self.slot: Optional[int] = None
+        self._slot_seq = 0
+        self._slot_state = "ok"                    # ok / error(寫不進去)/ conflict(別的視窗存了較新的)
+        self._shared_sig: Optional[str] = None     # 共用檔(結局、設定)上次寫入的內容,沒變就不重寫
         self.settings = {"speed": "normal", **self.data.get("settings", {})}
         self.win = tk.Toplevel(root)
         self.win.title(script.TITLE)
@@ -84,7 +94,7 @@ class RomanceWindow:
         ttk.Button(foot, text="對話紀錄", command=self.show_log).pack(side="right", padx=4)
         for key in ("<space>", "<Return>"):
             self.win.bind(key, lambda _e: self.next())
-        for n in range(1, 5):
+        for n in range(1, 7):
             self.win.bind(str(n), lambda _e, n=n: self._number(n))
         self.win.bind("<Escape>", lambda _e: self.hide())
         self.win.bind("<FocusOut>", lambda _e: self._hold_skip(False))   # 在別的視窗放開 Ctrl 也要停(外審第 2 輪)
@@ -170,14 +180,49 @@ class RomanceWindow:
         self._jobs = []
 
     def _save(self) -> None:
+        if self.slot is not None:                    # 第二季:進度寫進自己的槽,共用檔只在內容變了才寫
+            if self.story is not None and self._slot_state != "conflict":
+                state, self._slot_seq = slots.write(slots.slot_path(self.save_path, self.slot), self.story,
+                                                    self._slot_seq)
+                self._slot_state = state
+            self._save_shared()
+            return
         if not self._can_save:
             return
         if self.story is not None and self.story.ending is None:
             self.data["save"] = self.story.to_dict()
         engine.save_file(self.save_path, self.data)
 
+    def _save_shared(self) -> None:
+        """結局收集與設定(兩槽和舊版故事共用);舊版故事的進度原樣保留。"""
+        import json
+        if not self._can_save:
+            return
+        sig = json.dumps([self.data.get("endings"), self.data.get("settings")], sort_keys=True, ensure_ascii=False)
+        if sig != self._shared_sig:
+            engine.save_file(self.save_path, self.data)
+            self._shared_sig = sig
+
+    def _save_banner(self) -> None:
+        """存檔槽寫不進去/被別的視窗搶先:右上角提示,點了重試或重新讀取(進度與畫面都不動)。"""
+        if self.slot is None or self._slot_state == "ok":
+            return
+        if self._slot_state == "conflict":
+            text, cb = "另一個視窗存了較新的進度，點這裡重新讀取", lambda: self.open_slot(self.slot or 1)
+        else:
+            text, cb = "存檔失敗（原本的存檔沒有動），點這裡重試", self._retry_save
+        x1, y1, x2, y2 = W - 330, 8, W - 8, 34
+        self.cv.create_rectangle(x1, y1, x2, y2, fill="#7a2a44", outline="#ffffff", tags="ui")
+        self.cv.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=text, font=(FONT, 9, "bold"), fill="#ffffff",
+                            tags="ui")
+        self._buttons.append((x1, y1, x2, y2, cb))
+
+    def _retry_save(self) -> None:
+        self._slot_state = "ok"
+        self.render()
+
     # ── 標題畫面 ──
-    def show_title(self) -> None:
+    def _reset_screen(self) -> None:
         if self.story is not None:
             self._save()
         self.story, self.view = None, None
@@ -194,17 +239,143 @@ class RomanceWindow:
         for i in range(18):                                   # 飄落的花瓣(慢慢往下飄)
             x, y = 40 + i * 57 % W, 30 + (i * 83) % 300
             cv.create_oval(x, y, x + 10, y + 7, fill="#f4a6b8" if i % 3 else "#fbd3dc", outline="", tags="petal")
+
+    def show_title(self) -> None:
+        """主畫面(使用者 2026-12-09 第二季):兩張存檔卡,沒有選線;舊的八條線收在「舊版故事」。"""
+        self._reset_screen()
+        self.slot = None
+        cv = self.cv
+        cv.create_text(W / 2, 62, text="白袍之下", font=(FONT, 34, "bold"), fill="#8a2f4a")
+        cv.create_text(W / 2, 108, text="下班以後，叫我的名字", font=(FONT, 16), fill="#b0566f")
+        self._slot_infos = {}
+        for k, slot in enumerate(slots.SLOTS):
+            info = slots.read(slots.slot_path(self.save_path, slot))
+            self._slot_infos[slot] = info
+            self._slot_card(slot, info, 70 + k * 350, 140)
+        y = 420
+        legacy = engine.Story.from_dict(self.data.get("save")) is not None or bool(self.data["endings"])
+        if legacy:
+            self._button(W / 2 - 140, y, f"結局收集（{len(self.data['endings'])}/{engine.ALL_ENDING_COUNT}）",
+                         self.show_endings)
+            self._button(W / 2 + 140, y, "舊版故事（八段心動）", self.show_legacy_title)
+        else:
+            self._button(W / 2, y, f"結局收集（{len(self.data['endings'])}/{engine.ALL_ENDING_COUNT}）",
+                         self.show_endings)
+        cv.create_text(W / 2, H - 24, text="本作人物、醫院、公司皆為虛構。", font=(FONT, 9), fill="#a08890")
+        self._fit("all")
+        self._later(60, self._petals)
+
+    def _slot_card(self, slot: int, info, x: float, y: float) -> None:
+        cv = self.cv
+        w, h = 330, 240
+        if self._ui_image(uiart.textbox(self._px(w), self._px(h)), x, y, tags="all_ui") is None:
+            cv.create_rectangle(x, y, x + w, y + h, fill="#fffaf6", outline="#b0566f", width=3)
+        cv.create_text(x + w / 2, y + 30, text=slots.SLOT_NAMES[slot], font=(FONT, 15, "bold"), fill="#8a2f4a")
+        cx = x + w / 2
+        if info.state in ("ok", "restored") and info.story is not None:
+            for k, line in enumerate(slots.summary(info)):
+                cv.create_text(cx, y + 68 + k * 26, text=line, font=(FONT, 12 if k < 2 else 10),
+                               fill="#3a2830" if k < 2 else "#a07080")
+            if info.state == "restored":
+                cv.create_text(cx, y + 146, text="（存檔壞掉，已從最近一次備份讀回）", font=(FONT, 9), fill="#a03a5a")
+            done = info.story.ending is not None
+            self._button(cx, y + 180, "回顧結局" if done else "繼續", lambda s=slot: self.open_slot(s), width=200)
+            restart = (x + w - 86, y + h - 24, x + w - 10, y + h - 6)
+            cv.create_text(restart[0] + 38, restart[1] + 9, text="重新開始", font=(FONT, 9, "underline"), fill="#b0566f")
+            self._buttons.append((*restart, lambda s=slot: self.confirm_restart(s)))
+        elif info.state == "busy":
+            cv.create_text(cx, y + 100, text="存檔暫時讀不到（可能被其他程式鎖住）。\n稍後再試，進度不會被覆蓋。",
+                           font=(FONT, 10), fill="#a03a5a", justify="center")
+            self._button(cx, y + 180, "重新整理", self.show_title, width=200)
+        else:
+            msg = "空的存檔" if info.state == "empty" else "這個存檔讀不懂，原檔已另外保留。"
+            cv.create_text(cx, y + 100, text=msg, font=(FONT, 12), fill="#a07080", width=280, justify="center")
+            self._button(cx, y + 180, "開始", lambda s=slot: self.new_slot_dialog(s), width=200)
+
+    def open_slot(self, slot: int) -> None:
+        info = slots.read(slots.slot_path(self.save_path, slot))
+        if info.story is None:
+            self.show_title()
+            return
+        self._reset_screen()
+        self.slot, self._slot_seq, self._slot_state = slot, info.seq, "ok"
+        self._start_story(info.story)
+
+    def confirm_restart(self, slot: int) -> None:
+        """重開一槽要再確認一次,並寫明是哪一槽(另一槽不受影響)。"""
+        from tkinter import ttk
+        info = self._slot_infos.get(slot) if hasattr(self, "_slot_infos") else None
+        who = " ".join(x for x in slots.summary(info)[:2]) if info is not None else ""
+        d = self._dialog("重新開始")
+        d.resizable(False, False)
+        f = ttk.Frame(d, padding=14)
+        f.pack()
+        ttk.Label(f, text=f"確定要清掉「{slots.SLOT_NAMES[slot]}」的進度，重新開始嗎？", font=(FONT, 11, "bold")).pack(anchor="w")
+        if who:
+            ttk.Label(f, text=f"目前：{who}", foreground="#7a2a44").pack(anchor="w", pady=(6, 0))
+        other = slots.SLOT_NAMES[2 if slot == 1 else 1]
+        ttk.Label(f, text=f"「{other}」的存檔和已收集的結局不會受影響。", foreground="gray").pack(anchor="w", pady=(6, 0))
+        row = ttk.Frame(f)
+        row.pack(fill="x", pady=(12, 0))
+
+        def go() -> None:
+            d.destroy()
+            self.new_slot_dialog(slot)
+        ttk.Button(row, text="取消", command=d.destroy).pack(side="right")
+        ttk.Button(row, text=f"清除{slots.SLOT_NAMES[slot]}並重新開始", command=go).pack(side="right", padx=6)
+        self._restart = {"dialog": d, "go": go}        # 測試用
+
+    def new_slot_dialog(self, slot: int) -> None:
+        """第二季開新遊戲:只填名字、選男生或女生,直接進第一章。"""
+        import tkinter as tk
+        from tkinter import ttk
+        d = self._dialog(f"{slots.SLOT_NAMES[slot]}・開始")
+        d.resizable(False, False)
+        f = ttk.Frame(d, padding=14)
+        f.pack()
+        ttk.Label(f, text="你的名字").grid(row=0, column=0, sticky="w")
+        name = tk.StringVar(value="小芸")
+        ttk.Entry(f, textvariable=name, width=14).grid(row=0, column=1, columnspan=2, sticky="w", pady=4)
+        me = tk.StringVar(value="f")
+        ttk.Label(f, text="我是").grid(row=1, column=0, sticky="w")
+        ttk.Radiobutton(f, text="女生", variable=me, value="f").grid(row=1, column=1, sticky="w")
+        ttk.Radiobutton(f, text="男生", variable=me, value="m").grid(row=1, column=2, sticky="w")
+        ttk.Label(f, text="你是剛輪調到皮膚科的住院醫師。故事一路往下走，不用選路線；\n"
+                          "遇到的每一位同事，不分男女都可能讓你心動。", foreground="gray").grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+
+        def go() -> None:
+            prof = engine.Profile(name=engine.clean_name(name.get()) or "小芸", me=me.get(), li="f",
+                                  route=engine.SEASON2)
+            d.destroy()
+            info = slots.read(slots.slot_path(self.save_path, slot))
+            if info.state == "busy":                   # 讀不到就不能確定會不會蓋掉別人的進度
+                self.show_title()
+                return
+            self._reset_screen()
+            self.slot, self._slot_seq, self._slot_state = slot, info.seq, "ok"
+            self._start_story(engine.Story(prof))
+        ttk.Button(f, text="開始", command=go).grid(row=3, column=2, sticky="e", pady=(10, 0))
+        self._new_slot = {"dialog": d, "name": name, "me": me, "go": go}   # 測試用
+        d.bind("<Return>", lambda _e: go())
+
+    def show_legacy_title(self) -> None:
+        """舊版故事(2026-12-04～12-09 的八條路線):照舊選線,進度存在 romance_save.json。"""
+        self._reset_screen()
+        self.slot = None
+        cv = self.cv
         cv.create_text(W / 2, 120, text="白袍之下", font=(FONT, 40, "bold"), fill="#8a2f4a")
-        cv.create_text(W / 2, 175, text="皮膚科心動處方", font=(FONT, 20), fill="#b0566f")
-        cv.create_text(W / 2, 212, text=f"—— {len(engine.ROUTES)} 段心動，由你選擇 ——", font=(FONT, 11), fill="#a07080")
+        cv.create_text(W / 2, 175, text="舊版故事・皮膚科心動處方", font=(FONT, 20), fill="#b0566f")
+        cv.create_text(W / 2, 212, text=f"—— {len(engine.LEGACY_ROUTES)} 段心動，由你選擇 ——", font=(FONT, 11),
+                       fill="#a07080")
         saved = engine.Story.from_dict(self.data.get("save"))
         y = 270
         if saved is not None:
             self._button(W / 2, y, f"繼續（第 {saved.ch + 1} 章）", lambda: self._start(saved))
             y += 52
-        self._button(W / 2, y, "新遊戲", self.new_game_dialog)
+        self._button(W / 2, y, "新遊戲（選路線）", self.new_game_dialog)
         y += 52
-        self._button(W / 2, y, f"結局收集（{len(self.data['endings'])}/{engine.ALL_ENDING_COUNT}）", self.show_endings)
+        self._button(W / 2, y, "回到主畫面", self.show_title)
         cv.create_text(W / 2, H - 24, text="本作人物、醫院、公司皆為虛構。",
                        font=(FONT, 9), fill="#a08890")
         self._fit("all")
@@ -265,10 +436,10 @@ class RomanceWindow:
                     b.grid_remove() if fixed else b.grid()
             note.configure(text=getattr(mod, "NOTE", ""))
         ttk.Label(f, text="路線").grid(row=1, column=0, sticky="nw")
-        for k, (rid, rname) in enumerate(engine.ROUTE_NAMES.items()):      # 兩個一排
+        for k, (rid, rname) in enumerate((r, engine.ROUTE_NAMES[r]) for r in engine.LEGACY_ROUTES):   # 兩個一排
             ttk.Radiobutton(f, text=rname, variable=route, value=rid, command=on_route).grid(
                 row=1 + k // 2, column=1 + k % 2, sticky="w")
-        r0 = 1 + (len(engine.ROUTES) + 1) // 2
+        r0 = 1 + (len(engine.LEGACY_ROUTES) + 1) // 2
         me_label.grid(row=r0, column=0, sticky="w")
         li_label.grid(row=r0 + 1, column=0, sticky="w")
         for k, b in enumerate(me_btns):
@@ -294,6 +465,11 @@ class RomanceWindow:
         self._start(engine.Story(profile))
 
     def _start(self, story: engine.Story) -> None:
+        """舊版故事(選線)開始或繼續。"""
+        self.slot = None
+        self._start_story(story)
+
+    def _start_story(self, story: engine.Story) -> None:
         self.story = story
         self._bg_drawn, self._portrait = None, None
         self.render()
@@ -494,10 +670,11 @@ class RomanceWindow:
         elif v.kind == "quiz_result":
             head = "答對了！醫術 +1、信任 +1" if v.correct else f"答錯了～正確答案是「{v.options[0]}」"
             self._textbox("皮膚科小問答", f"{head}\n{v.text}", typing=True)
+        self._save()
+        self._save_banner()                            # 存檔槽寫不進去時的提示(要在縮放前畫)
         self._fit("ui")
         if new_scene and not self._skip:
             self._fade_in()
-        self._save()
         if self._typing is not None:
             self._later(TICK_MS, self._type_tick)
         else:
@@ -581,8 +758,8 @@ class RomanceWindow:
 
     def _toast(self, diff: dict) -> None:
         """選完選項:畫面上方浮出「好感 +3」之類的提示,往上飄然後消失。"""
-        parts = [f"{script.STAT_NAMES[k]} {'+' if d > 0 else ''}{d}" for k, d in diff.items() if d and k in
-                 script.STAT_NAMES]
+        names = getattr(self.story.mod, "STAT_NAMES", script.STAT_NAMES) if self.story is not None else {}
+        parts = [f"{names[k]} {'+' if d > 0 else ''}{d}" for k, d in diff.items() if d and k in names]
         if not parts:
             return
         text = ("♥ " if diff.get("aff", 0) > 0 else "") + "　".join(parts)
@@ -649,9 +826,16 @@ class RomanceWindow:
             paint.last_error = f"ImageTk: {e!r}"
             return None
 
+    def _gender(self, who: str) -> str:
+        return self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
+
+    def _photo(self, who: str, expr: str) -> Optional[str]:
+        """這句要用的寫實人物照(photos.py);沒有就 None(改用插畫立繪)。"""
+        return photos.photo_name(who, self._gender(who), expr, self._bg_drawn or "")
+
     def _draw_portrait(self, who: str, expr: str) -> None:
-        gender = self.story.profile.li if (who == "gu" and self.story is not None) else FIXED_GENDER.get(who, "m")
-        if who not in portrait.STYLES and not portrait.has_art(who, gender, expr):
+        gender = self._gender(who)
+        if who not in portrait.STYLES and not portrait.has_art(who, gender, expr) and self._photo(who, expr) is None:
             return                                     # 只有圖檔的角色(沈岸等)沒圖就不畫,不拿別人的臉代替
         if self._portrait == (who, expr):
             self.cv.tag_raise("char")
@@ -791,7 +975,12 @@ class RomanceWindow:
                 self.cv.coords(item, *xy)
 
     def _portrait_pil(self, who: str, expr: str, gender: str):
-        """立繪的 PIL 圖與左上角(實際像素)。圖檔照螢幕縮放平滑放大,底部站在對話框上緣。"""
+        """立繪的 PIL 圖與左上角(實際像素)。寫實人物照做成相片卡片;圖檔照螢幕縮放平滑放大,底部站在對話框上緣。"""
+        name = self._photo(who, expr)
+        if name is not None:
+            card = self._photo_card(name)
+            if card is not None:
+                return card, ((CARD_CX - CARD_W / 2 - CARD_PAD) * self.k, (CARD_BOTTOM - CARD_H - CARD_PAD * 2) * self.k)
         if portrait.has_art(who, gender, expr):
             key = (who, gender, expr, round(self.k, 3))
             img = self._art_cache.get(key)
@@ -815,6 +1004,45 @@ class RomanceWindow:
         img, (x, y) = got
         return img, (x * self.k, y * self.k)
 
+    def _photo_card(self, name: str):
+        """寫實人物照 → 相片卡片(米白邊、淡淡的影子;實際像素)。全身照取上半身,特寫取臉。"""
+        key = ("card", name, round(self.k, 3))
+        img = self._art_cache.get(key)
+        if img is not None:
+            return img
+        from . import cg_pack
+        try:
+            data = cg_pack.load(name)
+            if not data:
+                return None
+            import io
+
+            from PIL import Image, ImageDraw, ImageFilter
+            src = Image.open(io.BytesIO(data)).convert("RGB")
+            close = name.endswith("_close")
+            cw = src.width if close else round(src.width * .72)       # 全身照:裁掉兩側,人比較大
+            ch = min(src.height, round(cw * CARD_H / CARD_W))
+            left = (src.width - cw) // 2
+            top = min(src.height - ch, round(src.height * photos.crop_top(name)))
+            k = self.k
+            pw, ph, pad = round(CARD_W * k), round(CARD_H * k), round(CARD_PAD * k)
+            photo = src.crop((left, top, left + cw, top + ch)).resize((pw, ph), Image.Resampling.LANCZOS)
+            sh = round(6 * k)
+            img = Image.new("RGBA", (pw + pad * 2 + sh, ph + pad * 2 + sh), (0, 0, 0, 0))
+            shadow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            ImageDraw.Draw(shadow).rectangle((sh, sh, pw + pad * 2 + sh - 1, ph + pad * 2 + sh - 1), fill=(40, 20, 30, 90))
+            img = Image.alpha_composite(img, shadow.filter(ImageFilter.GaussianBlur(max(1, sh // 2))))
+            ImageDraw.Draw(img).rectangle((0, 0, pw + pad * 2 - 1, ph + pad * 2 - 1), fill=(255, 250, 244, 255),
+                                          outline=(222, 196, 204, 255))
+            img.paste(photo, (pad, pad))
+        except Exception as e:  # noqa: BLE001 — 照片壞掉就退回插畫立繪,劇情照走
+            paint.last_error = f"photo {name}: {e!r}"
+            return None
+        if len(self._art_cache) > 40:
+            self._art_cache.clear()
+        self._art_cache[key] = img
+        return img
+
     def _ui_image(self, got, x: float, y: float, tags="ui"):
         """把 uiart 畫好的 (圖, pad) 貼在基準座標 (x, y);失敗回 None(呼叫端改畫 Tk 方塊)。"""
         if got is None:
@@ -833,9 +1061,12 @@ class RomanceWindow:
         s = self.story
         if s is None:
             return
-        hearts = min(5, s.stats["aff"] // 10)
-        lead = getattr(s.mod, "LEAD", "gu")
-        text = f"第 {s.ch + 1} 章　{s.speaker_name(lead)} " + "♥" * hearts + "♡" * (5 - hearts)
+        if "aff" in s.stats:
+            hearts = min(5, s.stats["aff"] // 10)
+            lead = getattr(s.mod, "LEAD", "gu")
+            text = f"第 {s.ch + 1} 章　{s.speaker_name(lead)} " + "♥" * hearts + "♡" * (5 - hearts)
+        else:                                            # 第二季不顯示好感分數,只顯示章名
+            text = s.chapter_title() if s.epilogue is None else "後日談"
         if self._ui_image(uiart.button(self._px(284), self._px(26)), 6, 30) is None:   # 左上,不蓋到立繪
             self.cv.create_rectangle(6, 30, 290, 56, fill="#fff4f6", outline="#d58a9c", tags="ui")
         self.cv.create_text(148, 43, text=text, font=(FONT, 10), fill="#a03a5a", tags="ui")
@@ -904,7 +1135,8 @@ class RomanceWindow:
         s = self.story
         if e["id"] not in self.data["endings"]:
             self.data["endings"] = sorted(set(self.data["endings"]) | {e["id"]})
-        self.data["save"] = None
+        if self.slot is None:                        # 舊版故事:結局後清掉進度;存檔槽保留結局,卡片上可回顧
+            self.data["save"] = None
         self._save()
         cv = self.cv
         cv.delete("char")
@@ -920,10 +1152,16 @@ class RomanceWindow:
                        font=(FONT, 10), fill="#a07080", tags="ui")
         if after:                                    # 後日談(使用者 2026-12-08:後續銜接)
             self._button(W / 2 - 140, 410, "看後日談", self.play_epilogue)
-            self._button(W / 2 + 140, 410, "回到標題", self.show_title)
+            self._button(W / 2 + 140, 410, "回到標題", self._back_to_title)
         else:
-            self._button(W / 2, 410, "回到標題", self.show_title)
+            self._button(W / 2, 410, "回到標題", self._back_to_title)
         self._fit("ui")
+
+    def _back_to_title(self) -> None:
+        if self.slot is None and self.story is not None and self.story.profile.route != engine.SEASON2:
+            self.show_legacy_title()
+        else:
+            self.show_title()
 
     def play_epilogue(self) -> None:
         if self.story is not None and self.story.start_epilogue():
@@ -949,6 +1187,12 @@ class RomanceWindow:
         s = self.story
         if s is None:
             self._info("狀態", "開始遊戲後才看得到。")
+            return
+        memories = getattr(s.mod, "MEMORIES", None)
+        if memories is not None:                     # 第二季:不給分數,只列你記住的小事
+            got = [t for f, t in memories.items() if f in s.flags]
+            self._info("狀態", f"{s.chapter_title()}\n\n你記得的事：\n" + ("\n".join(f"・{t}" for t in got) or "・還沒有")
+                       + "\n\n你答應過的事，故事都會記得。")
             return
         lines = [f"{script.STAT_NAMES[k]}：{v}" for k, v in s.stats.items()]
         self._info("狀態", f"第 {s.ch + 1} 章\n\n" + "\n".join(lines)

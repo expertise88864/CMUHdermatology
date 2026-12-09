@@ -11,14 +11,17 @@ import logging
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import script, script_bai, script_bl, script_cheng, script_ning, script_qiao, script_shen, script_wen
+from . import script, script_bai, script_bl, script_cheng, script_ning, script_qiao, script_s2, script_shen, script_wen
 
 # 路線(使用者 2026-12-08 新增陸星野篇;2026-12-09 依交付的立繪再加四條)。id → 劇本模組;
 # 結局 id 在所有路線之間不重複。模組可設 FIXED_ME／FIXED_LI(固定的主角／對象性別)與 LEAD(主角色 id)。
 SAVE_REV = 2                                    # 存檔格式版本;沒有這欄的是 2026-12-04 第一版
-ROUTES = {"gu": script, "lu": script_bl, "shen": script_shen, "qiao": script_qiao, "wen": script_wen,
+# 使用者 2026-12-09 第二季:新遊戲一律走 script_s2 的連續十二章(存檔槽見 slots.py);其他八條收進「舊版故事」。
+SEASON2 = "s2"
+ROUTES = {SEASON2: script_s2, "gu": script, "lu": script_bl, "shen": script_shen, "qiao": script_qiao, "wen": script_wen,
           "ning": script_ning, "bai": script_bai, "cheng": script_cheng}
 ROUTE_NAMES = {rid: getattr(m, "ROUTE_NAME", "顧言澈／顧言汐篇") for rid, m in ROUTES.items()}
+LEGACY_ROUTES = {rid: m for rid, m in ROUTES.items() if rid != SEASON2}     # 舊版故事的選線畫面只列這些
 ALL_ENDINGS: dict = {}
 for _mod in ROUTES.values():
     ALL_ENDINGS.update(_mod.ENDING_BY_ID)
@@ -47,6 +50,8 @@ class Profile:
     def __post_init__(self) -> None:
         if self.route not in ROUTES:
             self.route = "gu"
+        if self.me not in GENDERS:
+            self.me = "f"
         mod = ROUTES[self.route]
         self.me = getattr(mod, "FIXED_ME", None) or self.me
         self.li = getattr(mod, "FIXED_LI", None) or self.li
@@ -257,7 +262,15 @@ class Story:
     def speaker_name(self, speaker: str) -> str:
         if not speaker:
             return ""
-        return fmt(script.CAST.get(speaker, {"name": speaker})["name"], self.profile)
+        entry = getattr(self.mod, "CAST", {}).get(speaker) or script.CAST.get(speaker, {"name": speaker})
+        return fmt(entry["name"], self.profile)
+
+    def chapter_title(self) -> str:
+        """存檔槽卡片與上方狀態列用的章名(第二季有 CHAPTER_NAMES;舊路線只有章號)。"""
+        names = getattr(self.mod, "CHAPTER_NAMES", None)
+        if names and 0 <= self.ch < len(names):
+            return f"第 {self.ch + 1} 章　{names[self.ch]}"
+        return f"第 {self.ch + 1} 章"
 
     def _remember(self, text: str) -> None:
         self.log.append(text)

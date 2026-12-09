@@ -54,9 +54,11 @@ def _random_run(rng):
 # ── 劇本完整性 ────────────────────────────────────────────────────────
 
 def test_script_is_well_formed():
-    from cmuh_common.romance import portrait, ui
+    from cmuh_common.romance import photos, portrait, ui
     assert len(script.CHAPTERS) == 7 and len(script.ENDINGS) == 8
-    for ci, ch in enumerate([c for mod in engine.ROUTES.values() for c in mod.CHAPTERS]):   # 每條路線都檢查
+    chapters = [(c, mod) for mod in engine.ROUTES.values() for c in mod.CHAPTERS]
+    for ci, (ch, mod) in enumerate(chapters):   # 每條路線都檢查
+        stats = set(mod.START_STATS)            # 第二季是每個人各自的累積(使用者 2026-12-09)
         labels = [n[1] for n in ch if n[0] == "label"]
         assert len(labels) == len(set(labels)), ci
         assert ch[0][0] == "t"                                # 每章先出標題卡
@@ -71,7 +73,8 @@ def test_script_is_well_formed():
                 assert n[1] in ui.SCENES, n
             elif kind == "s":
                 assert n[1] in script.CAST and (n[1] == "me" or n[1] in portrait.STYLES
-                                                or portrait.has_art(n[1], "m", n[2]) or portrait.has_art(n[1], "f", n[2])), n
+                                                or portrait.has_art(n[1], "m", n[2]) or portrait.has_art(n[1], "f", n[2])
+                                                or photos.has_photo(n[1])), n
                 assert n[2] in portrait.EXPRESSIONS, n
             elif kind == "quiz":
                 q = script.QUIZZES[n[1]]
@@ -81,7 +84,7 @@ def test_script_is_well_formed():
                 assert any(not o.get("need") for o in n[1]), (ci, n)   # 至少一個不用條件
                 for o in n[1]:
                     assert o["text"] and (not o.get("goto") or o["goto"] in labels), (ci, o)
-                    assert set(o.get("fx", {})) <= {"aff", "trust", "skill", "charm", "flag"}
+                    assert set(o.get("fx", {})) <= stats | {"flag"}
     for mod in engine.ROUTES.values():
         assert mod.CHAPTERS[-1][-1] == ("ending",) and mod.ENDINGS[-1]["need"] == {}
     assert script.ENDINGS[-1]["need"] == {}                    # 最後一個一定接得住
@@ -257,8 +260,11 @@ def test_window_plays_hides_and_resumes(tk_root, tmp_path):
         assert w.win.state() == "normal"
     finally:
         w.close()
-    w2 = RomanceWindow(tk_root, save_path=path)                # 重開:可以繼續
+    w2 = RomanceWindow(tk_root, save_path=path)                # 重開:主畫面有「舊版故事」,進去可以繼續(使用者 2026-12-09 第二季)
     try:
+        texts = [w2.cv.itemcget(i, "text") for i in w2.cv.find_all() if w2.cv.type(i) == "text"]
+        assert any("舊版故事" in t for t in texts)
+        w2.show_legacy_title()
         assert any("繼續" in w2.cv.itemcget(i, "text") for i in w2.cv.find_all()
                    if w2.cv.type(i) == "text")
     finally:

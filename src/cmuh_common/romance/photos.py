@@ -1,0 +1,52 @@
+# -*- coding: utf-8 -*-
+"""寫實人物照(使用者 2026-12-09 第二季交接:工作全身、下班／第二情境、神情特寫各一張)。
+
+打包在 cg_pack 的 ph_<角色>_<work|off|close>(顧言澈／顧言汐是 ph_gu_<m|f>_...)。說話的人有照片就以
+相片卡片取代插畫立繪(ui._portrait_pil);沒有照片的角色(舊線的喬映、寧夏)照舊用插畫。
+挑哪一張:臉紅、溫柔、難過、驚訝 → 特寫;其他表情看場景,工作場所用工作照,下班場所用便服照。
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+from . import cg_pack
+
+VARIANTS = ("work", "off", "close")
+CLOSE_EXPRS = {"blush", "tender", "sad", "surprised"}
+WORK_SCENES = {"meeting", "corridor_dusk", "oncall_night", "clinic", "office", "lab_rain", "hall", "site_dusk",
+               "vending_night", "biopsy_room", "s2_bench", "s2_biopsy", "s2_rehab", "s2_ot", "s2_stairs", "s2_case",
+               "s2_lounge", "s2_station"}
+
+
+# 相片卡片從照片多高的地方開始裁(比例);全身照預設 .02、特寫 .10。姿勢特別的另外調(沈岸的工作照是蹲著的)
+CROP_TOP = {"ph_shen_work": .22}
+
+
+def crop_top(name: str) -> float:
+    return CROP_TOP.get(name, .10 if name.endswith("_close") else .02)
+
+
+def _base(who: str, gender: str) -> str:
+    return f"ph_gu_{gender}" if who == "gu" else f"ph_{who}"
+
+
+def variant_for(expr: str, scene: str) -> str:
+    if expr in CLOSE_EXPRS:
+        return "close"
+    return "work" if scene in WORK_SCENES else "off"
+
+
+def photo_name(who: str, gender: str, expr: str, scene: str) -> Optional[str]:
+    """這句台詞要用的照片(cg_pack 名稱);這個角色沒有照片就回 None。缺某一張時用同一人的其他張。"""
+    if not who or who == "me":
+        return None
+    base = _base(who, gender)
+    first = variant_for(expr, scene)
+    for v in (first,) + tuple(x for x in VARIANTS if x != first):
+        if cg_pack.has(f"{base}_{v}"):
+            return f"{base}_{v}"
+    return None
+
+
+def has_photo(who: str) -> bool:
+    return any(photo_name(who, g, "normal", "") for g in ("m", "f"))
