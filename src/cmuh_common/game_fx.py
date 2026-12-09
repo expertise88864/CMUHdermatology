@@ -22,6 +22,7 @@ from typing import Callable, Optional
 
 FONT = "Microsoft JhengHei UI"
 TICK_MS = 33
+RAY_MAX, RAY_STEP = 900, 120             # 光芒圖最大邊長與尺寸級距:拖拉視窗時不會每個像素都重算(外審第 1 輪)
 ANIM_TICKS = 95                          # 約 3 秒後停止粒子,留下靜止畫面
 COMPACT_TICKS = 50
 TITLES = {"win": "勝利！", "loss": "惜敗", "draw": "和局"}
@@ -265,7 +266,7 @@ class ResultFx:
             else:
                 cv.create_rectangle(0, 0, w, h, fill="#000000", stipple="gray50", outline="", tags="fx")
             if self.result == "win":
-                side = int(min(w, h) * 1.05)
+                side = min(RAY_MAX, max(RAY_STEP, round(min(w, h) * 1.05 / RAY_STEP) * RAY_STEP))
                 frames = self._ray_frames(side)
                 if frames:
                     self._imgs["ray_frames"] = frames
@@ -479,8 +480,8 @@ class ResultFx:
     # ── Pillow 圖 ──
     def _photo(self, key, make, *args):
         """Pillow 畫的圖 → PhotoImage(依參數快取);沒有 Pillow 或失敗回 None。"""
-        ck = (key, args)
-        img = self._cache.get(ck)
+        got = self._cache.get(key)                 # 每一種圖只留最新的一份(尺寸變了就換掉,記憶體不累積)
+        img = got[1] if got is not None and got[0] == args else None
         if img is None:
             try:
                 pil = make(*args)
@@ -488,9 +489,7 @@ class ResultFx:
                 img = ImageTk.PhotoImage(pil, master=self.cv)
             except Exception:  # noqa: BLE001
                 return None
-            if len(self._cache) > 40:
-                self._cache.clear()
-            self._cache[ck] = img
+            self._cache[key] = (args, img)
         self._imgs[key if not isinstance(key, tuple) else key[0]] = img
         return img
 
@@ -526,10 +525,9 @@ class ResultFx:
         return small.resize((max(2, w), max(2, h)), Image.Resampling.BILINEAR)
 
     def _ray_frames(self, side: int) -> list:
-        key = ("rays", side)
-        frames = self._cache.get(key)
-        if frames is not None:
-            return frames
+        got = self._cache.get("rays")              # 只留目前尺寸的一組
+        if got is not None and got[0] == side:
+            return got[1]
         try:
             from PIL import Image, ImageDraw, ImageFilter, ImageTk
             n = 16
@@ -552,7 +550,7 @@ class ResultFx:
                       for k in range(8)]
         except Exception:  # noqa: BLE001
             frames = []
-        self._cache[key] = frames
+        self._cache["rays"] = (side, frames)
         return frames
 
     @staticmethod

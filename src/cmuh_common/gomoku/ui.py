@@ -103,7 +103,7 @@ class GomokuWindow:
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
+        self.win.bind("<Escape>", lambda _e: None if self._fx().active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
         self.new_game()
 
     def _combo(self, parent, label: str, values: list, width: int, col: int):

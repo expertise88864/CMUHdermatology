@@ -64,7 +64,7 @@ class CardTableWindow:
             ttk.Button(foot, text=text, command=cmd, width=7).pack(side="right", padx=(0, 4))
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
+        self.win.bind("<Escape>", lambda _e: None if self.fx.active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
         self.win.bind("<Return>", lambda _e: self.play_selected())
         self._after = None
         self.game: Any = None                 # bigtwo.Game / pickred.Game / sevens.Game

@@ -152,7 +152,7 @@ class MinesweeperWindow:
         self.theme_box.bind("<<ComboboxSelected>>", lambda _e: self._apply_theme())
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
+        self.win.bind("<Escape>", lambda _e: None if self._fx().active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
         self.new_game()
 
     @staticmethod

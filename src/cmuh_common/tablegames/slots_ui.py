@@ -93,6 +93,7 @@ class SlotsWindow(ScaledGameWindow):
         win = self.machine.spin(self.bet)
         if win is None:
             return
+        self.fx.dismiss()                          # 新的一轉:上一轉的演出(含還沒出現的)收掉(外審第 1 輪)
         self.last_win = win
         self.state["spins"] = self.state.get("spins", 0) + 1
         self.state["best"] = max(self.state.get("best", 0), win)

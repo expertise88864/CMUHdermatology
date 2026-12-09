@@ -228,3 +228,84 @@ def test_card_table_gomoku_and_minesweeper_have_the_overlay(tk_root, tmp_path):
         assert m._fx().state is None
     finally:
         m.close()
+
+
+# ── 外審第 1 輪 ───────────────────────────────────────────────────────
+
+def test_undo_after_a_hinted_finish_removes_the_scene(tk_root, tmp_path):
+    from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow
+    w = XiangqiWindow(tk_root, records_path=str(tmp_path / "r.json"))
+    try:
+        w.game.play(w.game.moves()[0])                                 # 有一手可以悔
+        w.hinted = True
+        for wait in (0, .7):                                           # 還沒出現/已經出現都要收掉
+            w.game.winner = w.human
+            w._next()
+            _pump(tk_root, wait)
+            assert w.fx.pending or w.fx.state == "full"
+            w.game.winner = 0
+            if not w.game.history:
+                w.game.play(w.game.moves()[0])
+            w.undo()
+            _pump(tk_root, .6)
+            assert w.fx.state is None and not w.cv.find_withtag("fx")
+    finally:
+        w.close()
+
+
+def test_next_spin_removes_the_previous_jackpot(tk_root, tmp_path):
+    from cmuh_common.tablegames.slots_ui import SlotsWindow
+    w = SlotsWindow(tk_root, records_path=str(tmp_path / "r.json"), coins_path=str(tmp_path / "c.json"))
+    try:
+        w.last_win = w.bet * w.BIG_WIN
+        w.end_fx("win")                                                # 大獎:整頁
+        _pump(tk_root, .7)
+        assert w.fx.state == "full" and w.fx.title == "大獎！"
+        w.spin()
+        assert w.fx.state is None and not w.fx.pending
+        w.end_fx("win", compact=True)                                  # 還沒出現就又拉了一次
+        w.spinning = 0
+        w.spin()
+        _pump(tk_root, .7)
+        assert w.fx.state != "full"
+    finally:
+        w.close()
+
+
+def test_resizing_keeps_one_small_set_of_ray_images(tk_root):
+    top, cv = _canvas(tk_root, 600, 400)
+    fx = game_fx.ResultFx(top, cv)
+    try:
+        fx.show("win", delay_ms=0)
+        _pump(tk_root, .1)
+        for wpx, hpx in ((700, 460), (1400, 1000), (2400, 1600), (800, 520)):
+            cv.configure(width=wpx, height=hpx)
+            tk_root.update()
+            fx.redraw()
+        side, frames = fx._cache["rays"]
+        assert side <= game_fx.RAY_MAX and side % game_fx.RAY_STEP == 0 and len(frames) == 8
+        assert all(isinstance(v, tuple) and len(v) == 2 for v in fx._cache.values())   # 每種圖只留一份
+        assert len(fx._cache) <= 12
+    finally:
+        fx.dismiss()
+        top.destroy()
+
+
+def test_escape_collapses_the_scene_without_leaving_fullscreen(tk_root, tmp_path):
+    from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow
+    w = XiangqiWindow(tk_root, records_path=str(tmp_path / "r.json"))
+    try:
+        w.toggle_fullscreen(True)
+        _pump(tk_root, .3)
+        w.fx.show("win", delay_ms=0)
+        _pump(tk_root, .2)
+        w.win.focus_force()
+        w.win.event_generate("<Escape>")
+        _pump(tk_root, .1)
+        assert w.fx.state == "mini" and w.fullscreen
+        w.win.event_generate("<Escape>")                               # 再按一次:照舊離開全螢幕
+        _pump(tk_root, .3)
+        assert not w.fullscreen
+    finally:
+        w.toggle_fullscreen(False)
+        w.close()

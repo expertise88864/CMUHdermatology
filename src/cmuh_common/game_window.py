@@ -58,7 +58,7 @@ class ScaledGameWindow:
         self.cv.bind("<Button-1>", self._click)
         ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7).pack(side="right")
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: self.toggle_fullscreen(False))
+        self.win.bind("<Escape>", lambda _e: None if self.fx.active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
         self.hits: list = []
         self.recorded = False
         self._after = None

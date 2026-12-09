@@ -114,6 +114,7 @@ class XiangqiWindow(ScaledGameWindow):
         g = self.game
         if not g.history or self.recorded:
             return
+        self.fx.dismiss()                          # 提示局結束後悔棋:收掉(含還沒出現的)勝負演出(外審第 1 輪)
         self.think_id += 1
         self.thinking = False
         g.undo()
