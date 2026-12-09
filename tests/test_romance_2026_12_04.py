@@ -386,6 +386,20 @@ def test_art_png_scales_to_actual_display_scaling(tk_root, tmp_path, monkeypatch
 
 # ── BL 線:陸星野篇(使用者 2026-12-08) ────────────────────────────────
 
+def test_no_bl_label_anywhere_players_can_see():
+    """使用者 2026-12-09:不要讓玩的人知道是 BL —— 路線名稱、劇本、結局、後日談都不出現「BL」。"""
+    import inspect
+    from cmuh_common.romance import script_bl, ui
+    assert all("BL" not in n for n in engine.ROUTE_NAMES.values())
+    for mod in engine.ROUTES.values():
+        strings = json.dumps([mod.CHAPTERS, mod.ENDINGS, getattr(mod, "AFTER", {})], ensure_ascii=False)
+        assert "BL" not in strings and "耽美" not in strings, mod.__name__
+    src = inspect.getsource(ui)
+    for lit in __import__("re").findall(r'text=f?"([^"]*)"', src):
+        assert "BL" not in lit, lit
+    assert "BL" not in script_bl.ROUTE_NAME
+
+
 def test_bl_route_fixed_genders_and_save_roundtrip():
     p = engine.Profile(name="阿哲", me="f", li="f", route="lu")
     assert (p.me, p.li) == ("m", "m")                            # BL 線兩個人都固定是男生
@@ -495,7 +509,7 @@ def test_legacy_gu_save_resumes_on_the_same_node():
 
 
 def test_new_game_dialog_shows_lu_on_bl_route(tk_root, tmp_path):
-    """外審:選 BL 線時攻略對象要顯示陸星野,切回來還原顧言澈／顧言汐與原本的選擇。"""
+    """選陸星野篇時不顯示性別選項(使用者 2026-12-09:不標示 BL),切回來還原顧言澈／顧言汐與原本的選擇。"""
     from cmuh_common.romance.ui import RomanceWindow
     w = RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
     try:
@@ -507,13 +521,15 @@ def test_new_game_dialog_shows_lu_on_bl_route(tk_root, tmp_path):
         ng["route"].set("lu")
         ng["on_route"]()
         tk_root.update()
-        assert ng["li_btns"][0].cget("text") == "陸星野（男）" and ng["li"].get() == "m"
-        assert not ng["li_btns"][1].winfo_ismapped()
+        assert ng["li"].get() == "m" and ng["me"].get() == "m"
+        assert not any(b.winfo_ismapped() for b in ng["li_btns"])
+        texts = [c.cget("text") for c in ng["dialog"].winfo_children()[0].winfo_children() if "text" in c.keys()]
+        assert not any("BL" in str(t) for t in texts) and not any(b.winfo_ismapped() for b in ng["me_btns"])
         ng["route"].set("gu")
         ng["on_route"]()
         tk_root.update()
         assert ng["li_btns"][0].cget("text") == "顧言澈（男）" and ng["li"].get() == "f"
-        assert ng["li_btns"][1].winfo_ismapped()
+        assert all(b.winfo_ismapped() for b in ng["li_btns"] + ng["me_btns"])
         ng["route"].set("lu")
         ng["on_route"]()
         ng["go"]()

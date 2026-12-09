@@ -122,7 +122,7 @@ class RomanceWindow:
             cv.create_oval(x, y, x + 10, y + 7, fill="#f4a6b8", outline="")
         cv.create_text(W / 2, 120, text="白袍之下", font=(FONT, 40, "bold"), fill="#8a2f4a")
         cv.create_text(W / 2, 175, text="皮膚科心動處方", font=(FONT, 20), fill="#b0566f")
-        cv.create_text(W / 2, 212, text="—— 顧言澈／顧言汐篇・陸星野篇（BL） ——", font=(FONT, 11), fill="#a07080")
+        cv.create_text(W / 2, 212, text="—— 顧言澈／顧言汐篇・陸星野篇 ——", font=(FONT, 11), fill="#a07080")
         saved = engine.Story.from_dict(self.data.get("save"))
         y = 270
         if saved is not None:
@@ -153,6 +153,8 @@ class RomanceWindow:
         li_btns = [ttk.Radiobutton(f, text="顧言澈（男）", variable=li, value="m"),
                    ttk.Radiobutton(f, text="顧言汐（女）", variable=li, value="f")]
         note = ttk.Label(f, text="", foreground="#a03a5a")
+        me_label = ttk.Label(f, text="我是")
+        li_label = ttk.Label(f, text="攻略對象")
 
         gu_pick = {"route": "gu", "me": me.get(), "li": li.get()}   # 切回顧言澈篇時還原原本的選擇
 
@@ -162,27 +164,27 @@ class RomanceWindow:
             gu_pick["route"] = route.get()
             if bl == was_bl:                         # 點了已經選著的路線:什麼都不動(外審第 2 輪)
                 return
-            if bl:                                   # BL 線:兩個人都固定是男生,對象顯示陸星野(外審第 1 輪)
+            # 陸星野篇:角色設定固定(兩個人都是男生),畫面上不顯示性別選項、也不標示 BL(使用者 2026-12-09)
+            gender_rows = [me_label, li_label] + me_btns + li_btns
+            if bl:
                 gu_pick.update(me=me.get(), li=li.get())
                 me.set("m")
                 li.set("m")
-                li_btns[0].configure(text="陸星野（男）")
-                li_btns[1].grid_remove()
+                for b in gender_rows:
+                    b.grid_remove()
             else:
                 me.set(gu_pick["me"])
                 li.set(gu_pick["li"])
-                li_btns[0].configure(text="顧言澈（男）")
-                li_btns[1].grid()
-            for b in me_btns + li_btns:
-                b.configure(state="disabled" if bl else "normal")
-            note.configure(text="陸星野篇：你是皮膚科的男住院醫師，對方是同屆的整形外科醫師。" if bl else "")
+                for b in gender_rows:
+                    b.grid()
+            note.configure(text="陸星野篇：角色設定固定，輸入名字就能開始。" if bl else "")
         ttk.Label(f, text="路線").grid(row=1, column=0, sticky="w")
         ttk.Radiobutton(f, text="顧言澈／顧言汐篇", variable=route, value="gu", command=on_route).grid(
             row=1, column=1, sticky="w")
-        ttk.Radiobutton(f, text="陸星野篇（BL）", variable=route, value="lu", command=on_route).grid(
+        ttk.Radiobutton(f, text="陸星野篇", variable=route, value="lu", command=on_route).grid(
             row=1, column=2, sticky="w")
-        ttk.Label(f, text="我是").grid(row=2, column=0, sticky="w")
-        ttk.Label(f, text="攻略對象").grid(row=3, column=0, sticky="w")
+        me_label.grid(row=2, column=0, sticky="w")
+        li_label.grid(row=3, column=0, sticky="w")
         for k, b in enumerate(me_btns):
             b.grid(row=2, column=1 + k, sticky="w")
         for k, b in enumerate(li_btns):
@@ -197,7 +199,7 @@ class RomanceWindow:
             d.destroy()
             self.start_new(prof)
         ttk.Button(f, text="開始", command=go).grid(row=6, column=2, sticky="e", pady=(10, 0))
-        self._new_game = {"dialog": d, "route": route, "me": me, "li": li, "li_btns": li_btns, "on_route": on_route,
+        self._new_game = {"dialog": d, "route": route, "me": me, "li": li, "li_btns": li_btns, "me_btns": me_btns, "on_route": on_route,
                           "go": go}                    # 測試用
         d.bind("<Return>", lambda _e: go())
 

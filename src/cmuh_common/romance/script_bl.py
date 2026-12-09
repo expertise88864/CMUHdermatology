@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 ROUTE_ID = "lu"
-ROUTE_NAME = "陸星野篇（BL）"
+ROUTE_NAME = "陸星野篇"           # 畫面上不標示 BL(使用者 2026-12-09)
 START_STATS = {"aff": 10, "trust": 10, "skill": 3, "charm": 3}
 
 _WEEK = ("choice", [
