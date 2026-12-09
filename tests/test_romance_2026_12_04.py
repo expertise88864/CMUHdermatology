@@ -80,7 +80,7 @@ def test_script_is_well_formed():
                 q = script.QUIZZES[n[1]]
                 assert 0 <= q["answer"] < len(q["options"]) and q["explain"]
             elif kind == "choice":
-                assert 2 <= len(n[1]) <= 4
+                assert 2 <= len(n[1]) <= (5 if mod is engine.ROUTES[engine.SEASON2] else 4)   # 第二季的選人選單 4 + 再想想
                 assert any(not o.get("need") for o in n[1]), (ci, n)   # 至少一個不用條件
                 for o in n[1]:
                     assert o["text"] and (not o.get("goto") or o["goto"] in labels), (ci, o)

@@ -319,7 +319,7 @@ class Story:
                             "route": self.profile.route},
                 "ch": self.ch, "pos": self.pos, "stats": dict(self.stats), "flags": sorted(self.flags),
                 "bg": self.bg, "log": list(self.log), "quiz_result": self.quiz_result, "ending": self.ending,
-                "cg": self.cg}
+                "cg": self.cg, "srev": getattr(self.mod, "SCRIPT_REV", 1)}
 
     @classmethod
     def from_dict(cls, d) -> Optional["Story"]:
@@ -340,6 +340,15 @@ class Story:
             if d.get("rev") is None and "route" not in pr:   # 第一版的存檔(沒有 rev 也沒有 route):換算位置
                 s.pos = script.legacy_pos(s.ch, s.pos)
             chapters = s.mod.CHAPTERS
+            try:
+                srev = int(d.get("srev", 1))
+            except (TypeError, ValueError):
+                srev = 1
+            if srev > getattr(s.mod, "SCRIPT_REV", 1):   # 較新版本的劇本存的:讀不懂,不往回改(由呼叫端保留原檔)
+                return None
+            migrate = getattr(s.mod, "migrate", None) if srev < getattr(s.mod, "SCRIPT_REV", 1) else None
+            if migrate is not None:                      # 劇本改版(第二季約會線):先放回章節範圍內,讀完再交給 migrate
+                s.ch, s.pos = max(0, min(s.ch, len(chapters) - 1)), 0
             if not (0 <= s.ch < len(chapters)) or not (0 <= s.pos <= len(chapters[s.ch])):
                 return None
             raw_st = d.get("stats")
@@ -359,6 +368,8 @@ class Story:
                 s.log = [x for x in s.log if not x.startswith(QUIZ_LOG_PREFIX)]
             end = d.get("ending")
             s.ending = end if end in s.mod.ENDING_BY_ID else None
+            if migrate is not None:
+                migrate(s, srev)
             s.view()                               # 確認走得下去(劇本改版後的舊存檔)
             return s
         except Exception:  # noqa: BLE001
