@@ -869,7 +869,7 @@ def test_his_menu_id_calibration_2026_07_20():
     assert ids["MENU_ID_代碼輸入"] == 220, "F1~F5 代碼輸入選單 id(1151020 實測過 220)"
     assert ids["MENU_ID_FINISH_NO_PRINT"] == 278, (
         "F11 照光 2/3 完成不印(1151020 為 278;前一個 id 是會印單的完成)")
-    assert main._HIS_CALIBRATED_VERSION == "1151020", "HIS 退回 1151020"
+    assert main._HIS_CALIBRATED_VERSION == "1151209", "HIS 1151209(使用者 2026-12-10 實測 F1-F12 正常)"
 
 
 def test_hotkey_waits_are_interruptible():
@@ -908,10 +908,10 @@ def test_f11_phototherapy_uses_finish_no_print_without_print_fallback():
     # 「實際生效的值」+「字面值確實宣告在那一支」——後者仍用字面值,不可退化成
     # assert X == X(打到別的選單 = 寫錯病歷,這是安全防線)。
     from cmuh_common import his_contract as _hc
-    assert _hc.MENU_ID_FINISH_NO_PRINT == 278
+    assert _hc.MENU_ID_FINISH_NO_PRINT == 279
     _hc_src = (ROOT / "src" / "cmuh_common" / "his_contract.py").read_text(
         encoding="utf-8")
-    assert "MENU_ID_FINISH_NO_PRINT = 278" in _hc_src
+    assert "MENU_ID_FINISH_NO_PRINT = 279" in _hc_src
     # ★[2026-08-01 外部 review P1-03] 分流判準改成 typed，臨床行為不變★
     #   使用者定案：讀不到／讀到怪東西仍照舊按「全部完成」。判準搬進
     #   `CourseReadResult.is_phototherapy_2_or_3`（那裡才拿得到 status），
