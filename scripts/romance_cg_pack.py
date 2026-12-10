@@ -125,14 +125,16 @@ FILES = {
     "第二季約會事件圖_第二輯自然光修訂/tao3s": "s2_tao_slow", "第二季約會事件圖_第二輯自然光修訂/mai3s": "s2_mai_slow",
     "第二季約會事件圖_第二輯自然光修訂/fang3k": "s2_fang_kiss", "第二季約會事件圖_第二輯自然光修訂/he3h": "s2_he_hug",
     # 新劇情候選圖(使用者 2026-12-10 下午交付 WebP,沒有附對照;依畫面對到劇本)
-    "新劇情候選圖/白芷_從背後抱住你": "s2_bai_backhug", "新劇情候選圖/白芷_關燈之前": "s2_bai_kitchen",
-    "新劇情候選圖/祝映禾_最後一拍": "s2_zhu_lastbeat", "新劇情候選圖/祝映禾_踮腳回吻": "s2_zhu_tiptoe",
+    "新劇情候選圖/白芷_從背後抱住你": "s2_bai_backhug", "新劇情候選圖/祝映禾_最後一拍": "s2_zhu_lastbeat",
 }
 
 # 補圖清單的資料夾(使用者 2026-12-10 放在 docs/romance/):檔名本身就是打包名稱。
 SAME_NAME_DIRS = ("事件圖", "背景圖", "表情圖")
 # 這幾張已經用橫幅原圖上線(全螢幕顯示比正方形裁切好),清單資料夾裡的正方形版不覆蓋
 KEEP_LIVE = {"s2_bai_kiss", "s2_zhu_kiss", "s2_liao_kiss", "s2_fang_kiss"}
+# 使用者 2026-12-10:不用放太多過度親密的,只要臉紅心動。過夜段落(關燈、解釦、進房間)的圖留在清單資料夾,不接進遊戲
+NOT_IN_GAME = {"s2_bai_light", "s2_zhu_night", "s2_lin_night", "s2_xia_night", "s2_su_night", "s2_tao_night",
+               "s2_mai_night", "s2_lu_night", "s2_he_night"}
 
 
 def encode(png_path: str) -> str:
@@ -171,7 +173,7 @@ def main(argv: list) -> int:
             continue
         rel = os.path.relpath(os.path.splitext(path)[0], argv[1]).replace(os.sep, "/")
         name = FILES.get(rel) or FILES.get(stem)      # 先比「子資料夾/檔名」,再比檔名
-        if name is None and os.path.basename(os.path.dirname(path)) in SAME_NAME_DIRS and stem not in KEEP_LIVE:
+        if name is None and os.path.basename(os.path.dirname(path)) in SAME_NAME_DIRS and stem not in KEEP_LIVE | NOT_IN_GAME:
             name = stem if re.match(r"^(s2|bg|ph)_[a-z0-9_]+$", stem) else None
         if name is None:
             print(f"略過(不在對照表):{rel}")

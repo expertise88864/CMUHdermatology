@@ -34,10 +34,12 @@ CHAPTER_NAMES = ["八十二號以後", "輪子停在哪裡", "排不進行事曆
                  "沒有跑完的路", "歌名只記得一半", "留一顆給明天", "不是給你的便利貼",
                  "第一次約會", "心動試探", "第一個吻", "今晚不回家"]
 # 劇本版本:2 = 2026-12-09 晚上的約會線;3 = 2026-12-10 自然回應。舊版存檔讀進來回到所在章的開頭(見 migrate)
-SCRIPT_REV = 3
-# 舊版劇本每一章的節點數(檢查舊存檔的位置合不合理;外審第 2 輪)。1 由 bf75898、2 由 e140ce1 的 script_s2 算出,不要改
+SCRIPT_REV = 4
+# 舊版劇本每一章的節點數(檢查舊存檔的位置合不合理;外審第 2 輪)。1 由 bf75898、2 由 e140ce1、3 由 26c68a0 的
+# script_s2 算出,不要改
 OLD_CHAPTER_LENGTHS = {1: (42, 44, 47, 26, 29, 33, 31, 26, 32, 39, 246, 334),
-                       2: (32, 29, 29, 24, 24, 25, 23, 15, 103, 264, 261, 317, 334)}
+                       2: (32, 29, 29, 24, 24, 25, 23, 15, 103, 264, 261, 317, 334),
+                       3: (40, 78, 78, 72, 70, 73, 72, 57, 252, 264, 261, 317, 334)}
 # 每個人在第幾章(索引)出場;第二次碰面在下一章(何映秋在第 9 章開頭)。舊存檔回到某章開頭時,
 # 這一章(含)以後的對話由重玩的選擇決定(外審第 1 輪)
 INTRO_CH = {"bai": 0, "lin": 0, "zhu": 1, "xia": 1, "su": 2, "cheng": 2, "liao": 3, "shen": 3, "tao": 4, "gu_m": 4,
@@ -724,10 +726,14 @@ def migrate(story, old_rev: int) -> None:
     - 第 1 版(2026-12-09 晚上以前):約會線之前最多回到第 9 章;答應過的邀約(inv_/date_<人>)算成心動過。
     - 第 2 版(「感興趣/保持同事距離」):旗標 int_<人> 算成心動過;已經在約會線裡的照舊約會,只回到這次約會的開頭。
     心動過的人心動值給 WARM(第二次碰面也已經過去的,再加一般回應的 PLAIN);
-    回到的這一章(含)以後才出場的人歸零,由重玩時的回應決定。"""
+    回到的這一章(含)以後才出場的人歸零,由重玩時的回應決定。
+    - 第 3 版(2026-12-10 上午):心動值與路線照舊;第四次約會「慢慢來」那段多了自己的場景(節點數變了),
+      只回到所在章的開頭,這一章的約會決定重選。"""
     if old_rev >= SCRIPT_REV:
         return
-    if old_rev < 2:
+    if old_rev >= 3:
+        pass
+    elif old_rev < 2:
         story.ch = min(story.ch, FIRST_DATE_CH - 1)
         liked = {p for p in PEOPLE if f"inv_{p}" in story.flags or f"date_{p}" in story.flags}
         for p in PEOPLE:
@@ -736,7 +742,7 @@ def migrate(story, old_rev: int) -> None:
         story.flags.discard("alone")
     else:
         liked = {p for p in PEOPLE if f"int_{p}" in story.flags}
-    if story.ch < FIRST_DATE_CH:
+    if old_rev < 3 and story.ch < FIRST_DATE_CH:
         for p in PEOPLE:
             met, again = INTRO_CH[p] < story.ch, INTRO_CH[p] + 1 < story.ch
             story.stats[p] = (WARM + (PLAIN if again else 0)) if (met and p in liked) else 0

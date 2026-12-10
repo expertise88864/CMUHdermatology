@@ -59,7 +59,7 @@ def test_cg_closes_where_the_moment_ends():
     lines, _v = _span("lin2a")
     assert lines[0][0] == "s2_lin_shoulder" and "五分鐘變成" in lines[-1][1] and lines[-1][0] == ""
     lines, v = _span("bai4y")
-    assert lines[0][0] == "s2_bai_night" and "撞到桌角" in lines[0][1] and lines[1][0] == "s2_bai_kitchen"
+    assert lines[0][0] == "s2_bai_night" and "撞到桌角" in lines[0][1] and lines[1][0] == ""
     assert v.kind == "ending" and v.cg == ""
 
 
@@ -81,17 +81,16 @@ FROM_LIST = {
     "s2_he_peach": "熟透的那顆桃子放進你手裡", "s2_bench_new": "木頭扶手接住了它斑駁的椅腳",
     "s2_phone_msg": "口袋裡的手機震了一下",
     # 約會線
-    "s2_bai_backhug": "她從背後抱住你", "s2_bai_kitchen": "針織外套最下面那顆釦子", "s2_bai_light": "燈是她關的",
-    "s2_lin_kiss": "值班手機在桌上震動", "s2_lin_night": "停在領口", "s2_zhu_tiptoe": "兩個人的影子疊在一起",
-    "s2_zhu_lastbeat": "跳到一半，她停下來", "s2_zhu_invite": "這裡沒有黃線", "s2_zhu_night": "背碰到臥室的門",
-    "s2_xia_kiss": "他吻得很笨拙", "s2_xia_door": "手插在口袋裡，不肯走", "s2_xia_night": "臉埋在你的頸窩",
-    "s2_su_kiss": "星空剛好轉到銀河", "s2_su_night": "又停下來看你", "s2_cheng_kiss": "傘歪了",
+    "s2_bai_backhug": "她從背後抱住你",
+    "s2_lin_kiss": "值班手機在桌上震動",
+    "s2_zhu_lastbeat": "跳到一半，她停下來", "s2_zhu_invite": "這裡沒有黃線",
+    "s2_xia_kiss": "他吻得很笨拙", "s2_xia_door": "手插在口袋裡，不肯走",
+    "s2_su_kiss": "星空剛好轉到銀河", "s2_cheng_kiss": "傘歪了",
     "s2_cheng_night": "他煮了晚餐", "s2_liao_night": "你枕在她的腿上", "s2_shen_kiss": "捲尺啪的一聲收回去",
-    "s2_shen_night": "兩張椅子", "s2_tao_kiss": "沾滿泥的手捧住你的臉", "s2_tao_night": "走進後面的小房間",
-    "s2_gu_m_kiss": "熱可可的甜味", "s2_gu_m_night": "很大，很空", "s2_mai_kiss": "那個吻很慢",
-    "s2_mai_night": "延長治療時間", "s2_lu_kiss": "一開始很兇", "s2_lu_night": "撞到門框",
+    "s2_shen_night": "兩張椅子", "s2_tao_kiss": "沾滿泥的手捧住你的臉",
+    "s2_gu_m_kiss": "熱可可的甜味", "s2_gu_m_night": "很大，很空", "s2_mai_kiss": "那個吻很慢", "s2_lu_kiss": "一開始很兇",
     "s2_fang_night": "她在家裡彈吉他給你聽", "s2_wen_kiss": "演奏廳很安靜", "s2_wen_night": "你坐在旁邊的沙發上",
-    "s2_he_kiss": "她坐在流理台上", "s2_he_night": "桃子掉在地上",
+    "s2_he_kiss": "她坐在流理台上",
 }
 
 
@@ -104,20 +103,29 @@ def _line_of(cg):
 
 
 def test_every_listed_picture_is_packed_and_starts_on_its_line():
-    assert len(FROM_LIST) == 47
+    assert len(FROM_LIST) == 36
     for cg, words in FROM_LIST.items():
         assert cg_pack.has(cg), cg
         assert words in _line_of(cg), (cg, _line_of(cg))
 
 
-def test_night_pictures_close_before_the_fade_out_line():
-    lines, v = _span("bai4y")
-    assert [c for c, _t in lines] == ["s2_bai_night", "s2_bai_kitchen", "s2_bai_kitchen", "s2_bai_light"]
-    assert v.kind == "ending" and v.cg == ""
-    for label, cg in (("lin4y", "s2_lin_night"), ("xia4y", "s2_xia_night"), ("su4y", "s2_su_night"),
-                      ("tao4y", "s2_tao_night"), ("zhu4y", "s2_zhu_night")):
-        lines, _v = _span(label)
-        assert cg in [c for c, _t in lines] and lines[-1][0] == "", label     # 淡出那一句沒有圖
+def test_night_scenes_stay_heart_racing_not_intimate():
+    """使用者 2026-12-10:不用放太多過度親密的,只要臉紅心動。過夜那段(說要留下來以後)不再加新的圖,
+    清單資料夾裡的那幾張不打包。"""
+    import importlib.util
+    root = os.path.join(os.path.dirname(__file__), "..")
+    spec = importlib.util.spec_from_file_location("romance_cg_pack", os.path.join(root, "scripts", "romance_cg_pack.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for cg in mod.NOT_IN_GAME | {"s2_bai_kitchen", "s2_zhu_tiptoe"}:
+        assert not cg_pack.has(cg) and cg not in engine.CG_IDS, cg
+    for p in ("lin", "zhu", "xia", "su", "cheng", "liao", "shen", "tao", "gu_m", "mai", "lu", "fang", "wen", "he"):
+        lines, v = _span(f"{p}4y")
+        assert {c for c, _t in lines} == {""} and v.kind == "ending", p
+    lines, _v = _span("bai4y")
+    assert [c for c, _t in lines] == ["s2_bai_night", "", "", ""]      # 上午的「撞到桌角的笑」照舊
+    lines, _v = _span("zhu3k")
+    assert [c for c, _t in lines] == ["s2_zhu_kiss"] * 3                # 第一個吻一張圖撐到這段結束
 
 
 def test_each_home_has_its_own_painted_background():
@@ -125,7 +133,7 @@ def test_each_home_has_its_own_painted_background():
     s = _story()
     used = {n[1] for ch in s.mod.CHAPTERS for n in ch if n[0] == "bg"}
     homes = {"bai", "lin", "zhu", "xia", "su", "cheng", "liao", "gu_m", "mai", "lu", "fang", "wen", "he"}
-    assert {f"home_{p}" for p in homes} <= used and "home_night" not in used
+    assert {f"home_{p}" for p in homes} <= used
     for p in homes:
         assert f"home_{p}" in scenes.SCENES and f"home_{p}" in scenes.DARK and cg_pack.has(f"bg_home_{p}")
 
@@ -138,3 +146,37 @@ def test_blushing_lines_use_the_blush_photo():
     assert photos.photo_name("gu", "m", "blush", "office") == "ph_gu_m_blush"           # 舊線的顧言澈是同一個人
     assert photos.photo_name("gu", "f", "blush", "office") == "ph_gu_f_close"           # 顧言汐沒有害羞照
     assert photos.crop_top("ph_bai_blush") == .05
+
+
+def test_slow_dates_go_out_instead_of_showing_the_home():
+    """外審第 1 輪:第三次約會選慢慢來,第四次是出門(音樂會、唱片行…),背景不能是對方的家。"""
+    expect = {"bai": "home_bai", "zhu": "s2_dance", "su": "s2_breakfast", "cheng": "s2_river", "liao": "s2_records",
+              "tao": "s2_ot", "gu_m": "s2_breakfast", "mai": "s2_river", "lu": "s2_river", "fang": "s2_live",
+              "wen": "concert_hall", "he": "s2_fruit", "lin": "home_night", "xia": "home_night", "shen": "office"}
+    for p, scene in expect.items():
+        s = _story()
+        ci, pi = _label(s, f"{p}4slow")
+        s.ch, s.pos = ci, pi
+        assert s.view().kind == "say" and s.bg == scene, (p, s.bg)
+        # 沒選慢慢來:這一章從對方的家(或工作室)開始
+        s = _story()
+        ci, pi = _label(s, f"d4_{p}")
+        s.ch, s.pos = ci, pi
+        s.view()
+        assert s.bg == {"shen": "office", "tao": "s2_ot"}.get(p, f"home_{p}"), (p, s.bg)
+
+
+def test_saves_from_this_morning_restart_their_chapter_and_keep_feelings():
+    from cmuh_common.romance import script_s2
+    s = _story()
+    s.ch, s.pos = 12, 300
+    s.stats["wen"] = 7
+    s.flags |= {"route_wen", "slow_wen", "close_lin"}
+    d = s.to_dict()
+    d["srev"] = 3
+    t = engine.Story.from_dict(d)
+    assert t is not None and t.ch == 12 and t.pos == 0
+    assert t.stats["wen"] == 7 and {"route_wen", "slow_wen"} <= t.flags and "close_lin" not in t.flags
+    assert script_s2.SCRIPT_REV == 4
+    d["pos"] = 335                                   # 第 3 版這一章只有 334 個節點:壞檔
+    assert engine.Story.from_dict(d) is None
