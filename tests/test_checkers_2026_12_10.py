@@ -282,9 +282,11 @@ def test_big_fullscreen_board_caps_the_working_image(monkeypatch):
         seen["px"] = max(seen.get("px", 0), w * h)
         return real(w, h, *a, **k)
     monkeypatch.setattr(art.cardart, "_wood", spy)
-    img = art.board(100, ((ck.SEATS[2][0], "ruby"), (ck.SEATS[2][1], "sapphire")))
-    assert img is not None and img.size == art.board_size(100)
-    assert seen["px"] <= art.MAX_WORK                             # 4K 全螢幕也不會開上百 MB 的工作圖
+    for gap in (30, 100, 150):                                    # 150:5K 全螢幕,棋盤本身就超過上限(外審第 2 輪)
+        seen.clear()
+        img = art.board(gap, ((ck.SEATS[2][0], "ruby"), (ck.SEATS[2][1], "sapphire")))
+        assert img is not None and img.size == art.board_size(gap)
+        assert seen["px"] <= art.MAX_WORK, gap                    # 每一層工作圖都在上限內
 
 
 def test_celebration_also_moves_the_tk_fallback_marbles(tk_root, tmp_path, monkeypatch):

@@ -57,10 +57,11 @@ def board_size(gap: float) -> tuple:
 def _board(gap: float, seats: tuple):
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
     bw, bh = board_size(gap)
-    # 超取樣最多 3 倍,但整張工作圖不超過 MAX_WORK 像素(全螢幕 4K 時每一層不會到上百 MB,外審第 1 輪)
-    k = max(1, min(3, int(math.sqrt(MAX_WORK / max(1, bw * bh)))))
+    # 工作圖的倍率:平常超取樣最多 3 倍;棋盤很大(4K、5K 全螢幕)時可以小於 1,先畫小再放大到目標尺寸,
+    # 每一層都不超過 MAX_WORK 像素(外審第 1、2 輪)
+    k = min(3.0, math.sqrt(MAX_WORK / max(1, bw * bh)))
     g = gap * k
-    W_, H_ = bw * k, bh * k
+    W_, H_ = max(2, int(bw * k)), max(2, int(bh * k))
     cx, cy = W_ / 2, H_ / 2
 
     def shape(grow: float, fill: int = 255):
@@ -133,7 +134,7 @@ def _board(gap: float, seats: tuple):
         d.ellipse((x - hr * 1.12, y - hr * 1.12, x + hr * 1.12, y + hr * 1.12), fill=cardart._rgb("#4a2a12"))
         d.ellipse((x - hr, y - hr * .92, x + hr, y + hr * 1.02), fill=cardart._rgb("#2a1608"))
         d.ellipse((x - hr * .7, y + hr * .1, x + hr * .7, y + hr * .95), fill=cardart._rgb("#3d2412"))
-    return img.resize((W_ // k, H_ // k), Image.Resampling.LANCZOS)
+    return img.resize((bw, bh), Image.Resampling.LANCZOS)
 
 
 def board(gap_px: float, seats: tuple):
