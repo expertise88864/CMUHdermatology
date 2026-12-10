@@ -1,0 +1,227 @@
+# -*- coding: utf-8 -*-
+"""跳棋(使用者 2026-12-10:小遊戲新增跳棋,要精緻細緻度高,勝負要有動態畫面)。"""
+import json
+import os
+import random
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from cmuh_common.tablegames import checkers as ck  # noqa: E402
+
+
+def _empty(n=2):
+    g = ck.Game(n, rng=random.Random(1))
+    g.board = [-1] * len(ck.CELLS)
+    return g
+
+
+def _at(*cube):
+    return ck.INDEX[cube]
+
+
+def test_star_board_has_121_holes_and_six_corners_of_ten():
+    assert len(ck.CELLS) == 121
+    assert all(len(c) == 10 for c in ck.CORNERS.values())
+    assert len(set().union(*ck.CORNERS.values())) == 60          # 六個角不重疊,中間六角形 61 洞
+    for i, ns in enumerate(ck.NEIGHBORS):                          # 相鄰是雙向的
+        for d, n in enumerate(ns):
+            if n >= 0:
+                assert ck.NEIGHBORS[n][(d + 3) % 6] == i
+
+
+def test_setup_two_and_three_players():
+    g = ck.Game(2)
+    assert [g.board.count(s) for s in (0, 1)] == [10, 10]
+    assert g.players[0].target == ck.CORNERS[g.players[1].home]   # 兩人:對面
+    g = ck.Game(3)
+    assert [g.board.count(s) for s in (0, 1, 2)] == [10, 10, 10]
+    for p in g.players:                                            # 三人:終點都是空的角
+        assert all(g.board[i] < 0 for i in p.target)
+    assert g.turn == 0 and g.players[0].human
+
+
+def test_steps_and_chain_jumps_over_any_marble():
+    g = _empty()
+    a = _at(0, 0, 0)
+    g.board[a] = 0
+    g.board[_at(0, 1, -1)] = 1                                     # 別人的彈珠也能跳
+    g.board[_at(0, 3, -3)] = 0                                     # 再跳一次
+    mv = ck.moves_from(g.board, a)
+    assert _at(1, -1, 0) in mv and mv[_at(1, -1, 0)] == [a, _at(1, -1, 0)]     # 走一格
+    two = _at(0, 2, -2)
+    four = _at(0, 4, -4)
+    assert mv[two] == [a, two] and mv[four] == [a, two, four]                 # 連跳的路線
+    assert _at(0, 1, -1) not in mv                                             # 不能走到有子的洞
+    g.board[_at(0, 4, -4)] = 1                                                 # 後面被擋就停
+    assert four not in ck.moves_from(g.board, a)
+    g.board = [-1] * len(ck.CELLS)
+    g.board[a] = 0
+    assert all(len(p) == 2 for p in ck.moves_from(g.board, a).values())       # 旁邊沒子:只能走一格
+
+
+def test_play_undo_and_illegal_moves():
+    g = ck.Game(2, rng=random.Random(3))
+    frm, to, _p = g.moves()[0]
+    assert g.play(frm, frm) is None and g.play(next(i for i, v in enumerate(g.board) if v == 1), to) is None
+    assert g.play(frm, to) is not None and g.turn == 1
+    assert g.undo() and g.turn == 0 and g.board[frm] == 0 and g.board[to] == -1
+
+
+def test_arriving_home_wins_and_blocking_does_not_stop_it():
+    g = _empty()
+    p = g.players[0]
+    tgt = sorted(p.target, key=lambda i: -p.progress(i))
+    for i in tgt[:9]:
+        g.board[i] = 0
+    g.board[tgt[9]] = 1                                            # 對手留一顆在你的終點(故意堵)
+    assert g.finished(0)                                           # 防堵規則:滿了而且有你的 → 到家
+    g.board[tgt[0]] = 1
+    for i in tgt:
+        if g.board[i] == 0:
+            g.board[i] = 1
+    assert not g.finished(0)                                       # 一顆都沒有你的:不算
+    g = _empty()
+    for i in tgt[:9]:
+        g.board[i] = 0
+    last = tgt[9]
+    frm = next(n for n in ck.NEIGHBORS[last] if n >= 0 and n not in p.target)
+    g.board[frm] = 0
+    g.board[next(i for i in range(len(ck.CELLS)) if g.board[i] < 0 and i not in p.target and i != frm)] = 1
+    assert g.play(frm, last) and g.over and g.winner == 0
+
+
+def test_turn_limit_is_a_draw():
+    g = ck.Game(2, rng=random.Random(2))
+    g.history = [(0, 0, 0, [])] * (ck.MAX_TURNS * 2 - 1)
+    g.play(*g.moves()[0][:2])
+    assert g.over and g.drawn and g.winner is None
+
+
+@pytest.mark.parametrize("n", [2, 3])
+@pytest.mark.parametrize("level", ["easy", "normal", "hard"])
+def test_computer_games_always_finish_with_a_winner(n, level):
+    for seed in range(3):
+        g = ck.Game(n, level, random.Random(seed))
+        while not g.over:
+            mv = g.suggest()
+            assert mv is not None and g.play(*mv) is not None
+        assert g.winner is not None, (n, level, seed)
+
+
+def test_harder_levels_are_stronger():
+    def duel(a, b, games=8):
+        w = 0
+        for s in range(games):
+            g = ck.Game(2, "normal", random.Random(s))
+            first = s % 2
+            while not g.over:
+                g.level = a if g.turn == first else b
+                g.play(*g.suggest())
+            w += g.winner == first
+        return w
+    assert duel("normal", "easy") >= 7
+    assert duel("hard", "easy") >= 7
+
+
+def test_records_list_and_leisure_button_include_checkers():
+    from cmuh_common import game_records
+    assert game_records.GENERIC_GAMES["checkers"] == "跳棋"
+
+
+# ── 畫面 ──
+def test_art_draws_a_star_board_and_glass_marbles():
+    pytest.importorskip("PIL")
+    from cmuh_common.tablegames import checkers_art as art
+    g = ck.Game(3)
+    img = art.board(30, tuple((p.home, p.color) for p in g.players))
+    assert img is not None and img.size == art.board_size(30) and img.mode == "RGBA"
+    cx, cy = img.width // 2, img.height // 2
+    assert img.getpixel((cx, cy))[3] == 255 and img.getpixel((2, 2))[3] == 0      # 星形之外透明
+    for mode in ("plain", "glow", "ghost"):
+        m = art.marble("ruby", 40, mode)
+        assert m is not None and m.width > 40
+    plain, ghost = art.marble("sapphire", 40), art.marble("sapphire", 40, "ghost")
+    c = plain.width // 2
+    assert ghost.getpixel((ghost.width // 2, ghost.width // 2))[3] < plain.getpixel((c, c))[3]
+
+
+def _window(tk_root, tmp_path, seed=3):
+    from cmuh_common.tablegames.checkers_ui import CheckersWindow
+    return CheckersWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(seed))
+
+
+def test_window_select_shows_targets_and_moves_with_animation(tk_root, tmp_path):
+    w = _window(tk_root, tmp_path)
+    try:
+        g = w.game
+        frm = next(i for i, v in enumerate(g.board) if v == 0 and ck.moves_from(g.board, i))
+        w.click_hole(frm)
+        assert w.sel == frm
+        to = next(iter(ck.moves_from(g.board, frm)))
+        w.click_hole(to)
+        assert w.anim is not None and w.anim["to"] == to and g.board[to] == 0   # 規則上已經走了,畫面在跳
+        assert w.cv.find_withtag("mover")
+        w.click_hole(frm)                                         # 動畫中點擊不理
+        w.finish_animations()
+        assert w.anim is None and g.turn == 0 and len(g.history) == 2           # 電腦也走了一步
+    finally:
+        w.close()
+
+
+def test_window_undo_hint_and_options(tk_root, tmp_path):
+    w = _window(tk_root, tmp_path)
+    try:
+        g = w.game
+        w._move(*g.suggest("normal"))
+        w.finish_animations()
+        assert len(g.history) == 2
+        w.undo()
+        assert not g.history and g.turn == 0
+        w.hint()
+        assert w.hinted and w.hint_mv and w.sel == w.hint_mv[0]
+        w.set_option(players=3, level="hard")
+        assert len(w.game.players) == 3 and w.game.level == "hard" and not w.hinted
+    finally:
+        w.close()
+
+
+def test_window_full_game_waves_then_records_and_shows_result(tk_root, tmp_path):
+    w = _window(tk_root, tmp_path, seed=5)
+    try:
+        g = w.game
+        for _ in range(800):
+            w.finish_animations()
+            if g.over:
+                break
+            if g.turn == 0:
+                w._move(*g.suggest("hard"))
+        w.finish_animations()
+        assert g.over and w.recorded and w.wave is None
+        row = json.load(open(tmp_path / "r.json", encoding="utf-8"))["checkers"]
+        res = "win" if g.winner == 0 else "loss"
+        assert row[res] == 1
+        assert w.fx.state is not None or w.fx.pending                         # 勝負演出
+        w.new_game()
+        assert not w.recorded and not w.game.history
+    finally:
+        w.close()
+
+
+def test_hinted_game_is_not_recorded(tk_root, tmp_path):
+    w = _window(tk_root, tmp_path, seed=6)
+    try:
+        g = w.game
+        w.hint()
+        for _ in range(800):
+            w.finish_animations()
+            if g.over:
+                break
+            if g.turn == 0:
+                w._move(*g.suggest("hard"))
+        w.finish_animations()
+        assert g.over and not os.path.exists(tmp_path / "r.json")
+    finally:
+        w.close()

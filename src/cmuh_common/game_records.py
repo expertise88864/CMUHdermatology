@@ -18,7 +18,8 @@ GENERIC_FILE = "game_records.json"
 GENERIC_GAMES: dict = {"bigtwo": "大老二", "pickred": "撿紅點", "sevens": "牌七", "colorcard": "換色接龍",
                        "dicepoker": "骰子撲克", "slots": "拉霸（每轉一次，有中算勝）",
                        "sudoku": "數獨", "nonogram": "數織", "deduction": "推理晚宴", "hideseek": "捉迷藏（小蟎）",
-                       "xiangqi": "象棋", "mahjong": "麻將（每局，胡算勝、放槍或被自摸算負）",
+                       "xiangqi": "象棋", "checkers": "跳棋",
+                       "mahjong": "麻將（每局，胡算勝、放槍或被自摸算負）",
                        "bridge": "橋牌（每副，南北得分多算勝）"}
 
 

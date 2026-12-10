@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """主程式「休閒模式」分頁(2026-12-04 使用者定案:放在「設定」前面)。
 
-內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋、撲克、戀愛遊戲)、我的戰績。
+內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋、撲克、棋類、戀愛遊戲)、我的戰績。
 主程式只呼叫 build_leisure_tab,把寵物勾選框的變數/回呼和開遊戲的回呼傳進來;
 五子棋沒傳回呼時由這裡自己開(視窗掛在分頁所在的主視窗下)。
 """
@@ -69,11 +69,12 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
               foreground="gray").pack(side="left", padx=6)
     row_big = ttk.Frame(games)
     row_big.pack(fill="x", pady=(8, 0))
-    for game_id, name in (("xiangqi", "象棋"), ("mahjong", "麻將"), ("bridge", "橋牌")):
+    for game_id, name in (("xiangqi", "象棋"), ("checkers", "跳棋"), ("mahjong", "麻將"), ("bridge", "橋牌")):
         ttk.Button(row_big, text=name, command=_table_opener(parent, game_id), width=8).pack(side="left",
                                                                                           padx=(0, 4))
-    ttk.Label(row_big, text="象棋跟電腦（三種難度）；麻將是台灣十六張；橋牌你坐南、電腦當同伴（簡化叫牌）。",
-              foreground="gray").pack(side="left", padx=6)
+    ttk.Label(row_big, text=("象棋、跳棋跟電腦（三種難度；跳棋可一位或兩位電腦）；\n"
+                             "麻將是台灣十六張；橋牌你坐南、電腦當同伴（簡化叫牌）。"),
+              foreground="gray", justify="left").pack(side="left", padx=6)
     row3 = ttk.Frame(games)
     row3.pack(fill="x", pady=(8, 0))
     ttk.Button(row3, text="戀愛遊戲", command=_romance_opener(parent), width=12).pack(side="left")
@@ -154,7 +155,8 @@ def _cards_opener(parent, game_id: str) -> Callable[[], None]:
 
 
 def _table_opener(parent, game_id: str) -> Callable[[], None]:
-    """開換色接龍/骰子撲克/拉霸/數獨/數織/推理晚宴;已經開著就叫到前面。戰績記在 settings/game_records.json。"""
+    """開換色接龍/骰子撲克/拉霸/數獨/數織/推理晚宴/象棋/跳棋/麻將/橋牌;已經開著就叫到前面。
+    戰績記在 settings/game_records.json。"""
     holder: dict = {}
 
     def open_window() -> None:
@@ -178,6 +180,9 @@ def _table_opener(parent, game_id: str) -> Callable[[], None]:
             elif game_id == "xiangqi":
                 from .tablegames.xiangqi_ui import XiangqiWindow
                 holder["win"] = XiangqiWindow(top, records_path=rec)
+            elif game_id == "checkers":
+                from .tablegames.checkers_ui import CheckersWindow
+                holder["win"] = CheckersWindow(top, records_path=rec)
             elif game_id == "bridge":
                 from .tablegames.bridge_ui import BridgeWindow
                 holder["win"] = BridgeWindow(top, records_path=rec)
