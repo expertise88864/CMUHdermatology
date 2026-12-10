@@ -129,8 +129,9 @@ class Game:
         seat = self.turn
         self.board[frm], self.board[to] = -1, seat
         self.history.append((seat, frm, to, path))
-        if self.finished(seat):
-            self.winner = seat
+        done = [k for k in [seat] + [k for k in range(len(self.players)) if k != seat] if self.finished(k)]
+        if done:                                 # 走的人先算;別人把你終點最後一洞塞滿也算你到家(防堵規則,外審第 1 輪)
+            self.winner = done[0]
         elif len(self.history) >= MAX_TURNS * len(self.players):
             self.drawn = True
         else:

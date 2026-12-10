@@ -225,3 +225,85 @@ def test_hinted_game_is_not_recorded(tk_root, tmp_path):
         assert g.over and not os.path.exists(tmp_path / "r.json")
     finally:
         w.close()
+
+
+# ── 外審第 1 輪 ──
+def test_opponent_filling_your_last_target_hole_makes_you_win():
+    g = _empty()
+    p = g.players[0]
+    tgt = sorted(p.target, key=lambda i: -p.progress(i))
+    for i in tgt[:9]:
+        g.board[i] = 0
+    last = tgt[9]
+    frm = next(n for n in ck.NEIGHBORS[last] if n >= 0 and n not in p.target)
+    g.board[frm] = 1
+    g.board[next(i for i in range(len(ck.CELLS)) if g.board[i] < 0 and i not in p.target)] = 0
+    g.turn = 1
+    assert g.play(frm, last) and g.over and g.winner == 0         # 藍把紅的終點塞滿:紅到家
+
+
+def _near_win(w):
+    """讓你的終點差一步:回傳 (起點, 終點)。"""
+    g = w.game
+    g.board = [-1] * len(ck.CELLS)
+    p = g.players[0]
+    tgt = sorted(p.target, key=lambda i: -p.progress(i))
+    for i in tgt[:9]:
+        g.board[i] = 0
+    frm = next(n for n in ck.NEIGHBORS[tgt[9]] if n >= 0 and n not in p.target)
+    g.board[frm] = 0
+    for i in sorted(ck.CORNERS[g.players[0].home])[:10]:       # 電腦的彈珠放在你出發的角(它的終點),不碰你的終點
+        g.board[i] = 1
+    g.turn = 0
+    return frm, tgt[9]
+
+
+@pytest.mark.parametrize("how", ["new_game", "close"])
+def test_winning_move_is_recorded_even_if_you_leave_during_the_celebration(tk_root, tmp_path, how):
+    w = _window(tk_root, tmp_path)
+    frm, to = _near_win(w)
+    w.click_hole(frm)
+    w.click_hole(to)
+    assert w.anim is not None                                     # 還在跳
+    getattr(w, how)()
+    row = json.load(open(tmp_path / "r.json", encoding="utf-8"))["checkers"]
+    assert row["win"] == 1
+    if how == "new_game":
+        w.close()
+
+
+def test_big_fullscreen_board_caps_the_working_image(monkeypatch):
+    pytest.importorskip("PIL")
+    from cmuh_common.tablegames import checkers_art as art
+    seen = {}
+    real = art.cardart._wood
+
+    def spy(w, h, *a, **k):
+        seen["px"] = max(seen.get("px", 0), w * h)
+        return real(w, h, *a, **k)
+    monkeypatch.setattr(art.cardart, "_wood", spy)
+    img = art.board(100, ((ck.SEATS[2][0], "ruby"), (ck.SEATS[2][1], "sapphire")))
+    assert img is not None and img.size == art.board_size(100)
+    assert seen["px"] <= art.MAX_WORK                             # 4K 全螢幕也不會開上百 MB 的工作圖
+
+
+def test_celebration_also_moves_the_tk_fallback_marbles(tk_root, tmp_path, monkeypatch):
+    from cmuh_common.tablegames import checkers_ui
+    monkeypatch.setattr(checkers_ui.art, "marble", lambda *a, **k: None)
+    monkeypatch.setattr(checkers_ui.CheckersWindow, "_draw_board", lambda self, *a: False)
+    w = _window(tk_root, tmp_path)
+    try:
+        frm, to = _near_win(w)
+        w._move(frm, to)
+        w.anim["k"] = len(w.anim["segs"]) - 1
+        w.anim["t0"] = -1e12
+        w._tick()                                                  # 落地,開始慶祝
+        assert w.wave is not None
+        first = w.wave["order"][0]
+        y0 = w.cv.coords(w.cv.find_withtag(f"wave{first}")[0])[1]
+        w.wave["t0"] -= 200                                        # 跳到第一顆彈起的時間
+        w._wave_tick()
+        y1 = w.cv.coords(w.cv.find_withtag(f"wave{first}")[0])[1]
+        assert y1 < y0
+    finally:
+        w.close()

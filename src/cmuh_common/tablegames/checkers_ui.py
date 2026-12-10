@@ -60,6 +60,8 @@ class CheckersWindow(ScaledGameWindow):
         self.hint_mv: Optional[tuple] = None
         self.hinted = False
         self.recorded = False
+        self._waved = False
+        self._streak = 0
         self.render()
         self._next()
 
@@ -81,7 +83,8 @@ class CheckersWindow(ScaledGameWindow):
     def _next(self) -> None:
         g = self.game
         if g.over:
-            if g.winner is not None and self.wave is None and not self.recorded:
+            if g.winner is not None and self.wave is None and not self._waved:
+                self._waved = True
                 self._start_wave(g.winner)
                 return
             self._finish()
@@ -111,11 +114,31 @@ class CheckersWindow(ScaledGameWindow):
         if path is None:
             return
         self.sel, self.hint_mv = None, None
+        if g.over:                                # 勝負在這一步就定了:先記戰績(動畫中換局或關視窗也不會漏記,外審第 1 輪)
+            self._persist(self._result())
         self._animate(seat, path)
+
+    def _result(self) -> str:
+        g = self.game
+        return "draw" if g.drawn else ("win" if g.winner == 0 else "loss")
+
+    def _persist(self, res: str) -> None:
+        """記戰績一次(不播演出);用了提示的局不記。"""
+        if self.recorded or self.hinted:
+            return
+        self.recorded = True
+        self._streak = 0
+        try:
+            from .. import game_records
+            if game_records.record(self.records_path, self.game_id, res):
+                self._streak = game_records.streak(self.records_path, self.game_id)
+        except Exception:  # noqa: BLE001
+            import logging
+            logging.warning("[跳棋] 記戰績失敗", exc_info=True)
 
     def _finish(self) -> None:
         g = self.game
-        res = "draw" if g.drawn else ("win" if g.winner == 0 else "loss")
+        res = self._result()
         n = sum(1 for h in g.history if h[0] == 0)
         text = {"win": f"你贏了！{n} 步全員到家。",
                 "loss": f"{self.SEAT_NAMES[g.winner or 0]}先到家了，你到了 {g.arrived(0)} 顆。",
@@ -125,7 +148,8 @@ class CheckersWindow(ScaledGameWindow):
             self.end_fx(res, badges=["提示局・不列入戰績"])
         else:
             self.say(text + "（F2 新局）")
-            self.record(res)
+            self._persist(res)                    # 平常在落子時就記了;這裡只是保險
+            self.end_fx(res, streak=getattr(self, "_streak", 0))
 
     # ── 玩家操作 ──
     def click_hole(self, i: int) -> None:
@@ -150,6 +174,7 @@ class CheckersWindow(ScaledGameWindow):
             if seat == 0:
                 break
         self.sel = self.hint_mv = None
+        self._waved = False
         self.render()
         self._next()
 
@@ -271,15 +296,14 @@ class CheckersWindow(ScaledGameWindow):
             self.render()
             self._finish()
             return
-        s, ox, oy = self.s, self.ox, self.oy
+        lifted = w.setdefault("lift", {})
         for k, i in enumerate(w["order"]):
-            item = self.cv.find_withtag(f"wave{i}")
-            if not item:
-                continue
             t = (el - k * 70) / 420.0
             hop = math.sin(math.pi * t) * GAP * .45 if 0 <= t <= 1 else 0.0
-            x, y = self._base_xy(i)
-            self.cv.coords(item[0], ox + x * s, oy + (y - hop) * s)
+            prev = lifted.get(i, 0.0)
+            if hop != prev:                           # 整組(圖片或 Tk 退回畫法的兩個圓)一起往上移
+                self.cv.move(f"wave{i}", 0, -(hop - prev) * self.s)
+                lifted[i] = hop
         self._after_frame(self._wave_tick)
 
     # ── 畫面 ──
@@ -292,6 +316,8 @@ class CheckersWindow(ScaledGameWindow):
             self._tk_board()
         moving = self.anim["to"] if self.anim else None
         waving = set(self.wave["order"]) if self.wave else set()
+        if self.wave:
+            self.wave["lift"] = {}                       # 重畫後都在原位
         targets = ck.moves_from(g.board, self.sel) if (self.sel is not None and not self.busy) else {}
         last = g.history[-1] if g.history and not self.anim else None
         if last:                                   # 上一步的路線(淡淡的虛線)
@@ -311,9 +337,9 @@ class CheckersWindow(ScaledGameWindow):
                     if photo is not None:
                         cv.create_image(x, y, image=photo, tags=(f"wave{i}",) if i in waving else ())
                     else:
-                        self._tk_marble(x, y, r, g.players[v].color, i == self.sel)
+                        self._tk_marble(x, y, r, g.players[v].color, i == self.sel, f"wave{i}" if i in waving else "")
                 else:
-                    self._tk_marble(x, y, r, g.players[v].color, i == self.sel)
+                    self._tk_marble(x, y, r, g.players[v].color, i == self.sel, f"wave{i}" if i in waving else "")
             elif i in targets:
                 img = art.marble("gold" if self.hint_mv and i == self.hint_mv[1] else "ruby", d, "ghost") if hifi else None
                 photo = cardart._photos(self).get(img) if img is not None else None
@@ -359,10 +385,12 @@ class CheckersWindow(ScaledGameWindow):
         else:
             self.cv.create_oval(x - r, y - r, x + r, y + r, fill=art.PALETTE[color][1], outline="#000", tags=("mover",))
 
-    def _tk_marble(self, x: float, y: float, r: float, color: str, sel: bool) -> None:
+    def _tk_marble(self, x: float, y: float, r: float, color: str, sel: bool, tag: str = "") -> None:
         light, main, dark, _b = art.PALETTE[color]
-        self.cv.create_oval(x - r, y - r, x + r, y + r, fill=main, outline="#ffd54f" if sel else dark, width=3 if sel else 1)
-        self.cv.create_oval(x - r * .55, y - r * .6, x - r * .1, y - r * .2, fill=light, outline="")
+        tags = (tag,) if tag else ()
+        self.cv.create_oval(x - r, y - r, x + r, y + r, fill=main, outline="#ffd54f" if sel else dark, width=3 if sel else 1,
+                            tags=tags)
+        self.cv.create_oval(x - r * .55, y - r * .6, x - r * .1, y - r * .2, fill=light, outline="", tags=tags)
 
     def _tk_board(self) -> None:
         cv = self.cv

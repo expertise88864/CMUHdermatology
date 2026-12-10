@@ -16,6 +16,7 @@ from .. import cardart
 from . import checkers as ck
 
 SQ3 = math.sqrt(3) / 2
+MAX_WORK = 4_000_000                         # 棋盤工作圖最多幾個像素(約 16 MB 一層)
 # 彈珠顏色:亮、主色、暗、彩帶
 PALETTE = {"ruby": ("#ffb3a7", "#e0312b", "#5e0909", "#ffd0c4"),
            "sapphire": ("#b8dcff", "#2368d0", "#0a2560", "#cfe8ff"),
@@ -55,9 +56,11 @@ def board_size(gap: float) -> tuple:
 
 def _board(gap: float, seats: tuple):
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
-    k = 3                                                # 棋盤大,超取樣 3 倍就夠細
+    bw, bh = board_size(gap)
+    # 超取樣最多 3 倍,但整張工作圖不超過 MAX_WORK 像素(全螢幕 4K 時每一層不會到上百 MB,外審第 1 輪)
+    k = max(1, min(3, int(math.sqrt(MAX_WORK / max(1, bw * bh)))))
     g = gap * k
-    W_, H_ = (v * k for v in board_size(gap))
+    W_, H_ = bw * k, bh * k
     cx, cy = W_ / 2, H_ / 2
 
     def shape(grow: float, fill: int = 255):
