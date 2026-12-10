@@ -55,7 +55,7 @@ def test_every_delivered_date_cg_is_packed_and_used_once_in_its_branch():
 def test_cg_closes_where_the_moment_ends():
     lines, _v = _span("bai2a")
     assert [c for c, _t in lines][:3] == ["", "s2_bai_pocket", "s2_bai_pocket"]
-    assert lines[3][0] == "" and "雨停" in lines[3][1]            # 牽著手走到捷運站:收起
+    assert lines[3][0] == "s2_bai_pinky" and "勾住了你的小指" in lines[3][1]   # 雨停,換成勾小指
     lines, _v = _span("lin2a")
     assert lines[0][0] == "s2_lin_shoulder" and "五分鐘變成" in lines[-1][1] and lines[-1][0] == ""
     lines, v = _span("bai4y")
@@ -91,6 +91,9 @@ FROM_LIST = {
     "s2_gu_m_kiss": "熱可可的甜味", "s2_gu_m_night": "很大，很空", "s2_mai_kiss": "那個吻很慢", "s2_lu_kiss": "一開始很兇",
     "s2_fang_night": "她在家裡彈吉他給你聽", "s2_wen_kiss": "演奏廳很安靜", "s2_wen_night": "你坐在旁邊的沙發上",
     "s2_he_kiss": "她坐在流理台上",
+    # 白芷與祝映禾的親密分鏡加筆(勾小指、領舞、吻後神情;答應留下來以後的 s2_bai_waist 不接)
+    "s2_bai_pinky": "勾住了你的小指", "s2_bai_afterkiss": "這次，不准停", "s2_zhu_pinky": "勾住你的小指",
+    "s2_zhu_waist": "把你一起帶進音樂裡", "s2_zhu_afterkiss": "這次，是我自己決定的",
 }
 
 
@@ -103,7 +106,7 @@ def _line_of(cg):
 
 
 def test_every_listed_picture_is_packed_and_starts_on_its_line():
-    assert len(FROM_LIST) == 36
+    assert len(FROM_LIST) == 41
     for cg, words in FROM_LIST.items():
         assert cg_pack.has(cg), cg
         assert words in _line_of(cg), (cg, _line_of(cg))
@@ -117,6 +120,7 @@ def test_night_scenes_stay_heart_racing_not_intimate():
     spec = importlib.util.spec_from_file_location("romance_cg_pack", os.path.join(root, "scripts", "romance_cg_pack.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    assert "s2_bai_waist" in mod.NOT_IN_GAME
     for cg in mod.NOT_IN_GAME | {"s2_bai_kitchen", "s2_zhu_tiptoe"}:
         assert not cg_pack.has(cg) and cg not in engine.CG_IDS, cg
     for p in ("lin", "zhu", "xia", "su", "cheng", "liao", "shen", "tao", "gu_m", "mai", "lu", "fang", "wen", "he"):
@@ -125,7 +129,7 @@ def test_night_scenes_stay_heart_racing_not_intimate():
     lines, _v = _span("bai4y")
     assert [c for c, _t in lines] == ["s2_bai_night", "", "", ""]      # 上午的「撞到桌角的笑」照舊
     lines, _v = _span("zhu3k")
-    assert [c for c, _t in lines] == ["s2_zhu_kiss"] * 3                # 第一個吻一張圖撐到這段結束
+    assert [c for c, _t in lines] == ["s2_zhu_kiss", "s2_zhu_kiss", "s2_zhu_afterkiss"]   # 吻後抬眼
 
 
 def test_each_home_has_its_own_painted_background():

@@ -134,7 +134,8 @@ SAME_NAME_DIRS = ("事件圖", "背景圖", "表情圖")
 KEEP_LIVE = {"s2_bai_kiss", "s2_zhu_kiss", "s2_liao_kiss", "s2_fang_kiss"}
 # 使用者 2026-12-10:不用放太多過度親密的,只要臉紅心動。過夜段落(關燈、解釦、進房間)的圖留在清單資料夾,不接進遊戲
 NOT_IN_GAME = {"s2_bai_light", "s2_zhu_night", "s2_lin_night", "s2_xia_night", "s2_su_night", "s2_tao_night",
-               "s2_mai_night", "s2_lu_night", "s2_he_night"}
+               "s2_mai_night", "s2_lu_night", "s2_he_night",
+               "s2_bai_waist"}                    # 親密分鏡加筆:答應留下來以後的那張也不接
 
 
 def encode(png_path: str) -> str:
