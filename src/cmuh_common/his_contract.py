@@ -84,13 +84,16 @@ def unambiguous_id(name: str):
     [外審 2026-12-10] 讀不到 HIS 版本時不能拿預設版本硬送:各台電腦的 HIS 版本可能不同,
     例如 1151020 的代碼輸入是 220、1151209 是 221,猜錯 = 熱鍵打到別的功能。
     只有這個功能在所有登記版本都相同,才不需要知道版本。"""
+    if not _OVERRIDE_HIS_VERSION and name in _OVERRIDE_IDS:    # 本機快速修正不分版本指定了 → 每一版都是它
+        return _OVERRIDE_IDS[name]
     ids = {row[name] for row in MENU_IDS_BY_VERSION.values() if name in row}
     return ids.pop() if len(ids) == 1 else None
 
 
 def machine_calibrated() -> bool:
-    """這台電腦用本機快速修正明確指定了校正版本(不必讀標題也知道是哪一版)。"""
-    return bool(_VERSION_OVERRIDDEN)
+    """這台電腦用本機快速修正明確指定了校正版本(不必讀標題也知道是哪一版)。
+    指定的值等於內建預設也算(外審 2026-12-10 第 2 輪)。"""
+    return bool(_VERSION_EXPLICIT)
 
 
 @dataclass(frozen=True)
@@ -248,6 +251,7 @@ OVERRIDE_ERROR = ""     # 非空 = 有 override 檔但整檔被拒用(原因)
 _OVERRIDE_IDS: dict = {}      # 生效中的 override id
 _OVERRIDE_HIS_VERSION = ""    # override 綁定的 HIS 主版本;空 = 不分版本(手寫檔)
 _VERSION_OVERRIDDEN = False   # override 有沒有改到 CALIBRATED_VERSION(供 current_calibration 回退判斷)
+_VERSION_EXPLICIT = False     # 通過驗證的 override 有沒有寫 CALIBRATED_VERSION(等於內建值也算)
 
 
 def override_path() -> str:
@@ -320,7 +324,7 @@ def parse_override(data, marker: str):
 def _apply_local_override() -> None:
     """載入期套用本機快速修正(有就套、沒有就安靜)。**絕不丟例外**——
     六支程式共用本模組,一個壞掉的 settings 不可以讓它們一起起不來。"""
-    global OVERRIDE_NOTE, OVERRIDE_ERROR, _VERSION_OVERRIDDEN
+    global OVERRIDE_NOTE, OVERRIDE_ERROR, _VERSION_OVERRIDDEN, _VERSION_EXPLICIT
     global _OVERRIDE_IDS, _OVERRIDE_HIS_VERSION
     import json  # noqa: PLC0415
     try:
@@ -338,6 +342,7 @@ def _apply_local_override() -> None:
             OVERRIDE_ERROR = f"本機快速修正檔:{err}"
             return
         bound = data.get("his_version", "")
+        _VERSION_EXPLICIT = "CALIBRATED_VERSION" in updates
         before = menu_ids_for(bound)
         _OVERRIDE_IDS = {k: v for k, v in updates.items() if k in _OVERRIDABLE_MENU_IDS}
         _OVERRIDE_HIS_VERSION = bound

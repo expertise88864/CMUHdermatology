@@ -255,3 +255,31 @@ def test_unknown_version_is_fine_when_every_version_agrees(monkeypatch):
     assert hc.unambiguous_id("MENU_ID_同意書") == 673
     assert main._his_menu_id("MENU_ID_同意書", 1) == 673                  # 每一版都一樣:不必知道版本
     assert hc.unambiguous_id("MENU_ID_代碼輸入") is None
+
+
+def test_a_machine_calibration_equal_to_the_default_still_counts(monkeypatch, override):
+    """外審第 2 輪:快速修正檔寫的版本剛好等於內建預設,也是「這台指定了版本」。"""
+    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(main, "_his_title_of", lambda _h: "")
+    m = override({"CALIBRATED_VERSION": hc._LITERAL_CALIBRATED_VERSION})
+    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
+    assert m.machine_calibrated() and main._his_menu_id("MENU_ID_代碼輸入", 1) == 221
+
+
+def test_an_unbound_override_is_sent_even_without_a_version(monkeypatch, override):
+    """外審第 2 輪:不分版本的快速修正(同意書 680)在每一版都是 680 → 讀不到版本也照送。"""
+    got = []
+    m = override({"MENU_ID_同意書": 680})
+    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
+    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
+    monkeypatch.setattr(main, "_his_title_of", lambda _h: "西醫門診醫師作業")
+    monkeypatch.setattr(main, "_get_window_pid", lambda _h: 5)
+    monkeypatch.setattr(main, "_collect_windows_by_class", lambda *_a, **_k: [])
+    monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: bool(got.append(i)))
+    assert not m.machine_calibrated() and m.unambiguous_id("MENU_ID_同意書") == 680
+    main.script_F9_F10_consent_form_adaptive("MO04", label="F9")
+    assert got == [680]
+    m = override({"his_version": "1151117", "MENU_ID_同意書": 680})      # 綁定某一版:讀不到版本仍不猜
+    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
+    assert m.unambiguous_id("MENU_ID_同意書") is None and main._his_menu_id("MENU_ID_同意書", 1) == 0
