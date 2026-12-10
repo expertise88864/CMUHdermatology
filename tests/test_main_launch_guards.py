@@ -991,8 +991,9 @@ def test_code_input_waits_for_focus_after_menu_command():
     assert "return 0" in wait_src
 
     code_input_src = _function_source(source_path, "_script_code_input_adaptive")
-    assert "if not _send_yiling_menu_command" in code_input_src
-    menu_fail_idx = code_input_src.index("if not _send_yiling_menu_command")
+    # [2026-12-10] 版本讀不到時 menu_id = 0 也走同一條失敗路徑:`if not menu_id or not _send_...`
+    assert "if not menu_id or not _send_yiling_menu_command" in code_input_src
+    menu_fail_idx = code_input_src.index("if not menu_id or not _send_yiling_menu_command")
     menu_fail_block = code_input_src[menu_fail_idx:code_input_src.index(
         "# 等焦點移到醫令代碼欄")]
     assert "_mark_hotkey_action_time()" in menu_fail_block

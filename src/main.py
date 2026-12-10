@@ -2706,9 +2706,15 @@ def _his_menu_id(name: str, main_hwnd: int) -> int:
     """這個 HIS 視窗要送的選單 id(F1~F5 代碼輸入、F9/F10 同意書、F11 完成不印)。
 
     [2026-11-25 使用者] 各台電腦的 HIS 版本可能不同 → 依標題版本查 his_contract。
-    標題這次讀不到 → 用剛才找視窗時的版本快照;都沒有 → 預設版本。"""
+    標題這次讀不到 → 用剛才找視窗時的版本快照;都沒有 → 預設版本。
+
+    [外審 2026-12-10] 都讀不到版本、這台也沒有用本機快速修正指定版本,而且各登記版本對
+    這個功能的 id 不一致 → 回 0(不送):猜錯 = 熱鍵打到別的功能。呼叫端把 0 當成送出失敗。"""
     ver = (_his_title_version(_his_title_of(main_hwnd))
            or _his_title_version(f"V.{_his_last_sample[0]}"))
+    if not ver and not _HIS_CONTRACT.machine_calibrated() and _HIS_CONTRACT.unambiguous_id(name) is None:
+        logging.warning("[his-contract] 讀不到 HIS 版本,各版本的 %s 不一致 → 不送(避免打到別的功能)", name)
+        return 0
     menu_id = _HIS_CONTRACT.menu_ids_for(ver)[name]
     logging.info("[his-contract] HIS 版本 %s → %s=%s", ver or "(讀不到)", name, menu_id)
     return menu_id
@@ -2904,7 +2910,7 @@ def _script_code_input_adaptive(code: str, label: str = "",
     _force_ime_english(hwnd)
     previous_focus = _get_thread_focus(hwnd)
     menu_id = _his_menu_id("MENU_ID_代碼輸入", hwnd)
-    if not _send_yiling_menu_command(hwnd, menu_id):
+    if not menu_id or not _send_yiling_menu_command(hwnd, menu_id):    # 0 = 版本讀不到、不敢送
         logging.warning("[%s] 代碼輸入 menu command 送出失敗", label)
         # [2026-07-26 審查] 同上:連選單命令都送不出去時,醫師更需要知道「什麼都沒發生」。
         if warn_on_silent_failure:
@@ -5916,7 +5922,7 @@ def _f11_send_finish_no_print(main_hwnd: int, course_value: str,
         # 屬預期;靠該 HIS 版本校正過的 id。降為 INFO 避免假警報(非真失敗)。
         logging.info("[%s] 完成不印:owner-draw 選單無文字(預期),使用校正 id=%s",
                      label, calibrated_id)
-    if calibrated_id not in candidate_ids:
+    if calibrated_id and calibrated_id not in candidate_ids:      # 0 = 版本讀不到、不敢猜
         candidate_ids.append(calibrated_id)
 
     for cmd_id in candidate_ids:
@@ -7830,7 +7836,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
                         "只認新開的", label, len(_stale_ormain), _stale_ormain)
     # 用 Post (非同步) 避免 SendMessage 卡住 (實測 2026-05-18 12:43)
     menu_id = _his_menu_id("MENU_ID_同意書", main_hwnd)
-    if not _send_yiling_menu_command(main_hwnd, menu_id):
+    if not menu_id or not _send_yiling_menu_command(main_hwnd, menu_id):    # 0 = 版本讀不到、不敢送
         logging.warning("[%s] 同意書 WM_COMMAND 送出失敗", label)
         return False
     logging.info("[%s] 已觸發 其他→同意書 (id=%s, Post)", label, menu_id)

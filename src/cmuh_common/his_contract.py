@@ -78,6 +78,21 @@ def menu_ids_for(version) -> dict:
     return ids
 
 
+def unambiguous_id(name: str):
+    """所有登記版本對這個功能的 id 都一樣 → 回那個 id;版本之間不一致 → None。
+
+    [外審 2026-12-10] 讀不到 HIS 版本時不能拿預設版本硬送:各台電腦的 HIS 版本可能不同,
+    例如 1151020 的代碼輸入是 220、1151209 是 221,猜錯 = 熱鍵打到別的功能。
+    只有這個功能在所有登記版本都相同,才不需要知道版本。"""
+    ids = {row[name] for row in MENU_IDS_BY_VERSION.values() if name in row}
+    return ids.pop() if len(ids) == 1 else None
+
+
+def machine_calibrated() -> bool:
+    """這台電腦用本機快速修正明確指定了校正版本(不必讀標題也知道是哪一版)。"""
+    return bool(_VERSION_OVERRIDDEN)
+
+
 @dataclass(frozen=True)
 class Calibration:
     """一次校正的紀錄。evidence 是規約的重點,不是註解。"""

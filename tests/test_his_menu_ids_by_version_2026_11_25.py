@@ -66,8 +66,8 @@ def test_unreadable_title_uses_the_last_sample(monkeypatch, title):
     assert main._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 279
     monkeypatch.setattr(main, "_his_last_sample", ("1151020.01", "ok"))
     assert main._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 278
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))          # 也沒有樣本:這台的校正版本 1151209
-    assert main._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 279
+    monkeypatch.setattr(main, "_his_last_sample", ("", ""))          # 也沒有樣本:各版本 id 不同 → 不送
+    assert main._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 0
 
 
 @pytest.mark.parametrize("version, sent", [("1151020", 278), ("1151117", 279), ("1151209", 279)])
@@ -202,3 +202,56 @@ def test_send_test_probes_and_records_the_version_at_send_time(ver):
     exec(code, ns)  # noqa: S102
     ns["send_test"]()
     assert sent == [221] and last == {"key": "K", "id": 221, "ver": ver}
+
+
+# ── 外審 2026-12-10:讀不到版本時不拿預設版本硬送 ──
+def test_unknown_version_sends_nothing_when_versions_disagree(monkeypatch):
+    """1151020 的電腦主程式剛開、標題讀不到版本 → 不可以送 1151209 的 221(那台是 220)。"""
+    got = []
+    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
+    monkeypatch.setattr(main, "_his_title_of", lambda _h: "西醫門診醫師作業")
+    for name in ("_ensure_hospital_foreground", "_force_ime_english", "_mark_hotkey_action_time"):
+        monkeypatch.setattr(main, name, lambda *_a: None)
+    monkeypatch.setattr(main, "_get_thread_focus", lambda _h: 0)
+    monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: bool(got.append(i)) or True)
+    monkeypatch.setattr(main, "_show_uvb_warning", lambda *_a, **_k: None)
+    assert not main._script_code_input_adaptive("51019", "F1", warn_on_silent_failure=False)
+    monkeypatch.setattr(main, "_get_window_pid", lambda _h: 5)
+    monkeypatch.setattr(main, "_collect_windows_by_class", lambda *_a, **_k: [])
+    assert not main.script_F9_F10_consent_form_adaptive("MO04", label="F9")
+    assert got == [], "版本不明還是送了選單命令"
+
+
+def test_unknown_version_f11_uses_only_the_menu_text(monkeypatch):
+    """F11 讀得到「完成不印」選單文字就照文字送;讀不到也不猜 id,更不改按全部完成。"""
+    got = []
+    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(main, "_his_title_of", lambda _h: "西醫門診醫師作業")
+    monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: got.append(i) or True)
+    monkeypatch.setattr(main, "_record_his_action", lambda *_a, **_k: None)
+    monkeypatch.setattr(main, "_find_menu_command_id_by_text", lambda *_a: 279)
+    assert main._f11_send_finish_no_print(1, "2", "F11", 0.0) and got == [279]
+    got.clear()
+    monkeypatch.setattr(main, "_find_menu_command_id_by_text", lambda *_a: 0)
+    assert not main._f11_send_finish_no_print(1, "2", "F11", 0.0) and got == []
+
+
+def test_unknown_version_is_fine_when_this_machine_names_its_version(monkeypatch, override):
+    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(main, "_his_title_of", lambda _h: "")
+    m = override({"CALIBRATED_VERSION": "1151020"})                      # 這台用快速修正指定了版本
+    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
+    assert m.machine_calibrated() and main._his_menu_id("MENU_ID_代碼輸入", 1) == 220
+
+
+def test_unknown_version_is_fine_when_every_version_agrees(monkeypatch):
+    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(main, "_his_title_of", lambda _h: "")
+    monkeypatch.setitem(hc.MENU_IDS_BY_VERSION, "1151020",
+                        dict(hc.MENU_IDS_BY_VERSION["1151020"], MENU_ID_同意書=673))
+    monkeypatch.setitem(hc.MENU_IDS_BY_VERSION, "1151103",
+                        dict(hc.MENU_IDS_BY_VERSION["1151103"], MENU_ID_同意書=673))
+    assert hc.unambiguous_id("MENU_ID_同意書") == 673
+    assert main._his_menu_id("MENU_ID_同意書", 1) == 673                  # 每一版都一樣:不必知道版本
+    assert hc.unambiguous_id("MENU_ID_代碼輸入") is None
