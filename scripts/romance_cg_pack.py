@@ -116,6 +116,13 @@ FILES = {
     "場景/darkroom": "bg_darkroom", "場景/gala": "bg_gala", "場景/hall": "bg_hall", "場景/hotel_night": "bg_hotel_night",
     "場景/lab_rain": "bg_lab_rain", "場景/meeting": "bg_meeting", "場景/office": "bg_office", "場景/oncall_night": "bg_oncall_night",
     "場景/rooftop_night": "bg_rooftop_night", "場景/site_dusk": "bg_site_dusk", "場景/street_rain": "bg_street_rain", "場景/vending_night": "bg_vending_night",
+    # 第二季約會事件圖(使用者 2026-12-10 交付;第二輯用自然光修訂版)。檔名是 script_s2_dates.py 的 label。
+    "第二季約會事件圖_1210/bai2a": "s2_bai_pocket", "第二季約會事件圖_1210/bai3k": "s2_bai_kiss",
+    "第二季約會事件圖_1210/bai4y": "s2_bai_night", "第二季約會事件圖_1210/zhu3k": "s2_zhu_kiss",
+    "第二季約會事件圖_1210/zhu3s": "s2_zhu_slow", "第二季約會事件圖_1210/lin2a": "s2_lin_shoulder",
+    "第二季約會事件圖_第二輯自然光修訂/su3h": "s2_su_hug", "第二季約會事件圖_第二輯自然光修訂/liao3k": "s2_liao_kiss",
+    "第二季約會事件圖_第二輯自然光修訂/tao3s": "s2_tao_slow", "第二季約會事件圖_第二輯自然光修訂/mai3s": "s2_mai_slow",
+    "第二季約會事件圖_第二輯自然光修訂/fang3k": "s2_fang_kiss", "第二季約會事件圖_第二輯自然光修訂/he3h": "s2_he_hug",
 }
 
 
