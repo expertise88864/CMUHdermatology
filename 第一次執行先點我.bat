@@ -170,7 +170,7 @@ echo.
 echo ============================================================
 echo   安裝完成！桌面已建立 5 個捷徑
 echo   每次啟動會自動檢查 GitHub 上的更新
-echo   手動更新：在 !INSTALL_DIR! 執行 pull_update.bat
+echo   手動更新：在 !INSTALL_DIR!\維護工具 執行 pull_update.bat
 echo ============================================================
 pause & exit /b 0
 

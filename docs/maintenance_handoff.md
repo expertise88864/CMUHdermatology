@@ -142,6 +142,28 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
 - 驗證：`tests/test_roster_weekend_year_2026_10_19.py`；跨週期帳本見
   `tests/test_roster_premonth_ledger_2026_08_20.py::TestTheYearlyCycleResetsTheLedger`。
 
+## 主資料夾整理（使用者 2026-12-10）
+
+使用者定案：主資料夾只留要點的程式，其餘搬進子資料夾或刪掉。
+
+- 主資料夾：六支 `.pyw`、`第一次執行先點我.bat`、`安裝Python.bat`、`安裝開機自動啟動.cmd`、`移除開機自動啟動.cmd`、
+  `修正HIS熱鍵ID.cmd`；另有線上更新與啟動器一定要在根目錄找的 `manifest.json`、`version_pointer.py`、`current.txt`、
+  `requirements*.txt`（舊版診間電腦從 GitHub 根目錄抓 manifest，啟動器用固定路徑讀 resolver，不能搬）。
+- `維護工具/`：清理重複打卡、清除所有皮膚科排程、診斷打卡重複執行（`.cmd`＋`.ps1`）、開機自動啟動的兩支 `.ps1`、
+  `HIS熱鍵ID修正工具.py`＋使用說明、`pull_update.bat`。`sync_manifest.py` 的 extras 改成新路徑。
+  根目錄三支 `.cmd` 維持「只寫 ASCII」：開機自動啟動兩支用自己的檔名往下一層找同名 `.ps1`（找不到才用同一層，
+  舊配置也能跑）；`修正HIS熱鍵ID.cmd` 用 `HIS*ID*.py` 萬用字元找同一層與下一層。搬走的腳本自己判斷程式資料夾：
+  `安裝開機自動啟動.ps1` 同一層沒有 `.pyw` 就用上一層；熱鍵工具同一層沒有 `src/` 就用上一層；`pull_update.bat`
+  同一層沒有 `.pyw` 就 `cd ..`。
+- `logs/`：`paths.get_logs_dir()`／`get_log_path()`；主程式、排班的 `automation_ui.log`、點座標、`app.log`，
+  以及啟動器（`_log_file`，六支逐字相同、在測試擷取的區塊內）、`version_pointer.py`、`bootstrap_recovery` 寫的
+  `startup_crash.log`、`version_pointer.log`、`update_recovery.log`。建不起 `logs/` 時退回根目錄。
+  守護程式設定 schema 8：主程式的 `log_path` 改 `logs/automation_ui.log`（主程式的 log 新鮮度檢查本來就是 0）。
+- 診間電腦的舊檔：線上更新不會刪檔。`cmuh_common/root_tidy.py` 在主程式背景清理（`cache_cleanup`，持有更新寫入鎖、
+  沒有未完成交易）時：根目錄的舊工具檔只有在「維護工具」已有新的一份、且內容（CRLF 統一成 LF）等於 git 歷史裡
+  某一版（`RETIRED` 雜湊表）才刪；被改過的保留。根目錄的舊 log 搬進 `logs/`（同名已存在就改名 `.root-old`，
+  正被寫入搬不動就下次再試）。之後再搬檔要把舊路徑的歷史雜湊加進 `RETIRED`。
+
 ## 休閒模式分頁（2026-12-04）
 
 使用者定案：主程式「設定」前面多一個「休閒模式」分頁（`leisure_tab.py`、`_create_leisure_tab`），
@@ -979,7 +1001,7 @@ HIS 基線、會診顯示與 maintain 降量是使用者後續另行指定的修
 
 本輪基準為 `74d58cde6be0293d9fded50ccc7f4e9574131e19`。修正更新抑制期限及非寫入啟動器的復原失敗漏記，另補流程證據及開發工具；正式依賴、更新來源、資料格式及臨床／排班規則不變。無限大、NaN 等旗標內容視為損壞，下一次寫入修成有限期限；不藉此永久停用更新。兩秒鎖等待只在要求寫入抑制旗標時發生，不增加背景輪詢。
 
-使用者已定案：復原未完成時保留**排班、點座標與守護程式**的非寫入工具例外。它們仍可啟動並記錄復原失敗，必要時 resolver 退回根目錄 `src`；這不代表版本一致或復原成功。臨床主程式、會診、打卡仍依各自既有守門，不放寬 HIS 寫入。先核對 `update_recovery.log`、`version_pointer.log`、實際啟動來源與版本；檔案占用解除後再以根目錄啟動器重試。不要為消除錯誤而刪 journal／備份，或直接執行版本樹源碼。
+使用者已定案：復原未完成時保留**排班、點座標與守護程式**的非寫入工具例外。它們仍可啟動並記錄復原失敗，必要時 resolver 退回根目錄 `src`；這不代表版本一致或復原成功。臨床主程式、會診、打卡仍依各自既有守門，不放寬 HIS 寫入。先核對 `logs/update_recovery.log`、`logs/version_pointer.log`（2026-12-10 前的版本寫在根目錄）、實際啟動來源與版本；檔案占用解除後再以根目錄啟動器重試。不要為消除錯誤而刪 journal／備份，或直接執行版本樹源碼。
 
 停機備份／程式回退須區分：
 

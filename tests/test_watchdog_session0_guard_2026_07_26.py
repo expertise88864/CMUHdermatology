@@ -51,7 +51,7 @@ def test_start_program_allows_when_session_unknown(monkeypatch):
 
 def test_installer_creates_periodic_task_interactively():
     """安裝腳本的週期性 task 必須帶 /IT,否則新裝的機器又會落回 session 0。"""
-    ps1 = (ROOT / "安裝開機自動啟動.ps1").read_text(encoding="utf-8")
+    ps1 = (ROOT / "維護工具" / "安裝開機自動啟動.ps1").read_text(encoding="utf-8")
     i = ps1.index("schtasks.exe /Create /F")
     block = ps1[i:i + 600]
     assert re.search(r"^\s*/IT\s*`", block, re.MULTILINE), \

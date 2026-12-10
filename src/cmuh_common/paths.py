@@ -15,6 +15,7 @@
 """
 import os
 import sys
+from typing import Optional
 
 
 #: ★[批次L L1] 由六支 `.pyw` 啟動器釘住的固定值★（見 `get_app_dir` / `restart_self`）
@@ -115,9 +116,23 @@ def get_bundled_asset(relative_path: str) -> str:
     return os.path.join(get_assets_dir(), relative_path)
 
 
+LOG_DIRNAME = "logs"
+
+
+def get_logs_dir(app_dir: Optional[str] = None) -> str:
+    """[2026-12-10] log 集中放的資料夾 <app>/logs(主資料夾只留要點的程式);建不起來就退回 <app>。"""
+    base = app_dir or get_app_dir()
+    d = os.path.join(base, LOG_DIRNAME)
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        return base
+    return d
+
+
 def get_log_path(filename: str = 'app.log') -> str:
-    """log 檔路徑，預設放在 app_dir 直接層。"""
-    return os.path.join(get_app_dir(), filename)
+    """log 檔路徑:<app>/logs/<檔名>。"""
+    return os.path.join(get_logs_dir(), filename)
 
 
 # spawn 後確認新行程沒有「起來就馬上死」的輪詢窗 = POLLS × INTERVAL ≈ 0.6 秒。

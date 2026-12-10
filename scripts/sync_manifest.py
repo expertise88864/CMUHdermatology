@@ -73,18 +73,19 @@ def collect_entries(version: str) -> list:
         "中國醫皮膚科會診查詢程式.pyw",
         "中國醫皮膚科點座標偵測程式.pyw",
         "中國醫皮膚科守護程式.pyw",
-        # 自動啟動排程相關
+        # 自動啟動排程相關(2026-12-10 起 .ps1 與維護工具放在「維護工具」子資料夾,
+    # 主資料夾只留要點的 .cmd;根目錄的舊檔由 cmuh_common/root_tidy 確認沒被改過後刪掉)
         "安裝開機自動啟動.cmd",
-        "安裝開機自動啟動.ps1",
+        "維護工具/安裝開機自動啟動.ps1",
         "移除開機自動啟動.cmd",
-        "移除開機自動啟動.ps1",
+        "維護工具/移除開機自動啟動.ps1",
         # 一鍵清除全部皮膚科排程 (含舊版命名 / 殘留 task)
-        "清除所有皮膚科排程.cmd",
-        "清除所有皮膚科排程.ps1",
-        "診斷打卡重複執行.cmd",
-        "診斷打卡重複執行.ps1",
-        "清理重複打卡程式.cmd",
-        "清理重複打卡程式.ps1",
+        "維護工具/清除所有皮膚科排程.cmd",
+        "維護工具/清除所有皮膚科排程.ps1",
+        "維護工具/診斷打卡重複執行.cmd",
+        "維護工具/診斷打卡重複執行.ps1",
+        "維護工具/清理重複打卡程式.cmd",
+        "維護工具/清理重複打卡程式.ps1",
         # Python / dependency bootstrap
         "安裝Python.bat",
         "第一次執行先點我.bat",  # [2026-06-30] 原 deploy/installer.bat,改名移到根目錄
@@ -95,15 +96,15 @@ def collect_entries(version: str) -> list:
         # [2026-10-21] 由 scripts/test_yiling_menu_id.py 改寫成步驟式精靈並移到
         # 程式資料夾(不會程式的人也找得到),附中文使用說明。
         # ★根目錄刻意用 .py 不用 .pyw★:根目錄 *.pyw 會被當成六支啟動器檢查。
-        "HIS熱鍵ID修正工具.py",
-        "HIS熱鍵ID修正工具_使用說明.txt",
+        "維護工具/HIS熱鍵ID修正工具.py",
+        "維護工具/HIS熱鍵ID修正工具_使用說明.txt",
         # 上面那支的雙擊入口(自我提權;probe 沒 admin 時 UIPI 會讓按鈕看起來
         # 沒反應)。使用者急救動線:雙擊 → 實測 id → 寫入快速修正 → 重啟主程式。
         "修正HIS熱鍵ID.cmd",
         # 手動更新腳本本身也要納入線上更新 —— 否則卡在舊版/壞掉的 pull_update.bat
         # 的電腦永遠收不到修正(catch-22),手動 git pull 也一直失敗。純文字 .bat,
         # updater 走 text 路徑可處理(同 安裝Python.bat / installer.bat)。
-        "pull_update.bat",
+        "維護工具/pull_update.bat",
         # 設定/資源檔
         "hotkey_overrides.json",
         "requirements.txt",

@@ -586,7 +586,7 @@ class TestTheRecoveryLog:
 
     def test_a_clean_startup_writes_nothing(self, tmp_path):
         br.recover_and_report(str(tmp_path), "主程式")
-        assert not (tmp_path / br.RECOVERY_LOG).exists(), (
+        assert not (tmp_path / "logs" / br.RECOVERY_LOG).exists(), (
             "每次啟動都寫一行會把 log 灌爆，也讓真的有事那次淹沒在裡面")
 
     def test_a_failure_is_written_down_with_the_file_names(self, tmp_path):
@@ -597,7 +597,7 @@ class TestTheRecoveryLog:
         result = br.recover_and_report(str(tmp_path), "主程式")
 
         assert result.status == br.TERMINAL_FAILURE
-        written = (tmp_path / br.RECOVERY_LOG).read_text(encoding="utf-8")
+        written = (tmp_path / "logs" / br.RECOVERY_LOG).read_text(encoding="utf-8")
         assert "lost.py" in written
         assert "主程式" in written
 

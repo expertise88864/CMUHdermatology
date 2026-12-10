@@ -32,7 +32,7 @@ from tkinter import ttk
 from cmuh_common.version import CURRENT_VERSION
 from cmuh_common.paths import (
     HANDSHAKE_READY, HANDSHAKE_WAITING_MUTEX, OWNER_OTHER, OWNER_SELF,
-    OWNER_UNKNOWN, SPAWN_RECOVERY_FAILED, get_app_dir, get_settings_dir,
+    OWNER_UNKNOWN, SPAWN_RECOVERY_FAILED, get_app_dir, get_logs_dir, get_settings_dir,
     mutex_retry_sec, restart_handshake_active, restart_handshake_signal,
     restart_self,
 )
@@ -64,7 +64,7 @@ from cmuh_common.roster.ui.duty import CalendarDutyTab  # noqa: E402
 from cmuh_common.roster.ui.settings import SettingsTab  # noqa: E402
 
 BASE_DIR = get_app_dir()
-LOG_FILE = os.path.join(BASE_DIR, "automation_ui.log")
+LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), "automation_ui.log")    # [2026-12-10] 放在 <app>/logs
 setup_logging(LOG_FILE)
 
 SINGLE_INSTANCE_MUTEX = "Local\\CMUH_Skin_Scheduler_SingleInstance_v1"

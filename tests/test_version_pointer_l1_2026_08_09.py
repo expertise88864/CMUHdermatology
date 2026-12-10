@@ -47,7 +47,7 @@ def _app(tmp_path, version=None, *, complete=True, make_src=True,
 
 
 def _log(app):
-    p = os.path.join(app, vp.LOG_NAME)
+    p = os.path.join(app, "logs", vp.LOG_NAME)          # [2026-12-10] log 集中在 <app>/logs
     return open(p, encoding="utf-8").read() if os.path.exists(p) else ""
 
 
@@ -174,7 +174,8 @@ def _stub_block(path):
     #   `_SRC = _resolve_src()` 移到復原【之後】—— 舊錨會把六支各自的
     #   復原段落也框進來，那些本來就允許不同（程式名稱不同）。
     #   `_load_bootstrap_recovery` 仍要留在區塊內（分岔＝有幾支從錯的地方載）。
-    start = src.index("def _note_resolver_failure(")
+    #   [2026-12-10] 再往前到 `_log_file`(log 集中在 <app>/logs,resolver 的紀錄也走它)。
+    start = src.index("def _log_file(")
     end = src.index("def _report_startup_crash(", start)
     return src[start:end]
 
@@ -475,7 +476,7 @@ def test_a_missing_pointer_module_stays_quiet(path, tmp_path):
     """★過渡期的正常狀態★ 這個檔還沒送到這台機器 → 不留警告紀錄。"""
     (tmp_path / "src").mkdir()
     assert _run_stub_block(path, tmp_path) == os.path.join(str(tmp_path), "src")
-    assert not os.path.exists(os.path.join(str(tmp_path), vp.LOG_NAME)), (
+    assert not os.path.exists(os.path.join(str(tmp_path), "logs", vp.LOG_NAME)), (
         "檔案還沒送到就吵，久了 log 就沒人看")
 
 
@@ -492,7 +493,7 @@ def test_a_broken_pointer_module_is_never_silent(path, tmp_path):
     (tmp_path / "version_pointer.py").write_text(
         "def resolve_src(  # 括號沒關 → 語法錯", encoding="utf-8")
     assert _run_stub_block(path, tmp_path) == os.path.join(str(tmp_path), "src")
-    log = os.path.join(str(tmp_path), vp.LOG_NAME)
+    log = os.path.join(str(tmp_path), "logs", vp.LOG_NAME)
     assert os.path.exists(log), "★resolver 壞掉卻一個字都沒留★"
     text = open(log, encoding="utf-8").read()
     assert "載入失敗" in text and "不是】新版本" in text, text
@@ -510,7 +511,7 @@ def test_an_unwritable_log_still_starts(path, tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "version_pointer.py").write_text("raise RuntimeError()",
                                                  encoding="utf-8")
-    (tmp_path / vp.LOG_NAME).mkdir()          # 同名目錄 → 寫入必然失敗
+    (tmp_path / "logs" / vp.LOG_NAME).mkdir(parents=True)   # 同名目錄 → 寫入必然失敗
     assert _run_stub_block(path, tmp_path) == os.path.join(str(tmp_path), "src")
 
 
@@ -541,7 +542,7 @@ def test_a_resolver_raising_filenotfound_is_not_silent(path, tmp_path):
     (tmp_path / "version_pointer.py").write_text(
         "open('絕對不存在的檔案.txt')", encoding="utf-8")
     assert _run_stub_block(path, tmp_path) == os.path.join(str(tmp_path), "src")
-    log = os.path.join(str(tmp_path), vp.LOG_NAME)
+    log = os.path.join(str(tmp_path), "logs", vp.LOG_NAME)
     assert os.path.exists(log), (
         "★resolver 壞掉卻被當成『還沒送到』而靜默★")
     assert "FileNotFoundError" in open(log, encoding="utf-8").read()
@@ -558,7 +559,7 @@ def test_a_directory_named_like_the_resolver_is_never_silent(path, tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "version_pointer.py").mkdir()      # ← 同名目錄
     assert _run_stub_block(path, tmp_path) == os.path.join(str(tmp_path), "src")
-    log = os.path.join(str(tmp_path), vp.LOG_NAME)
+    log = os.path.join(str(tmp_path), "logs", vp.LOG_NAME)
     assert os.path.exists(log), (
         "★同名目錄（部署失敗的痕跡）被當成『還沒送到』而靜默★")
 
@@ -601,7 +602,7 @@ def test_a_pointer_without_a_resolver_is_never_silent(path, tmp_path):
     (tmp_path / vp.POINTER_NAME).write_text("2026.08.09.7", encoding="utf-8")
     got = _run_stub_block(path, tmp_path)
     assert got == os.path.join(str(tmp_path), "src"), "還是要開得起來"
-    log = os.path.join(str(tmp_path), vp.LOG_NAME)
+    log = os.path.join(str(tmp_path), "logs", vp.LOG_NAME)
     assert os.path.exists(log), "★指標在、resolver 不在,卻一個字都沒留★"
     assert "不是】新版本" in open(log, encoding="utf-8").read()
 
@@ -614,7 +615,7 @@ def test_neither_file_present_is_still_quiet(path, tmp_path):
     """
     (tmp_path / "src").mkdir()
     _run_stub_block(path, tmp_path)
-    assert not os.path.exists(os.path.join(str(tmp_path), vp.LOG_NAME))
+    assert not os.path.exists(os.path.join(str(tmp_path), "logs", vp.LOG_NAME))
 
 
 def test_the_stub_checks_the_same_pointer_name_as_the_resolver():

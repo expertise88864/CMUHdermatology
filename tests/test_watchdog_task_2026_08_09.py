@@ -136,7 +136,7 @@ def test_the_outcome_set_is_closed():
 # ── 接線：installer 與 --once ─────────────────────────────────────────────
 def test_the_installer_no_longer_registers_the_src_script():
     """★PS1 的排程定義不得再指向 src 底下那支★"""
-    with open(os.path.join(REPO_ROOT, "安裝開機自動啟動.ps1"),
+    with open(os.path.join(REPO_ROOT, "維護工具", "安裝開機自動啟動.ps1"),
               encoding="utf-8") as fh:
         text = fh.read()
     # ★要查【指派】那一行，不是組命令那一行★

@@ -160,7 +160,7 @@ def test_the_marker_follows_the_table(monkeypatch):
 
 def test_the_fix_tool_binds_to_the_tested_version():
     spec = importlib.util.spec_from_file_location(
-        "_his_fix_tool_v", os.path.join(ROOT, "HIS熱鍵ID修正工具.py"))
+        "_his_fix_tool_v", os.path.join(ROOT, "維護工具", "HIS熱鍵ID修正工具.py"))
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
     assert tool.program_ids(hc, "1151117") == NEW
@@ -187,7 +187,7 @@ def test_send_test_probes_and_records_the_version_at_send_time(ver):
     import ast
     import textwrap
     from types import SimpleNamespace as NS
-    with open(os.path.join(ROOT, "HIS熱鍵ID修正工具.py"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "維護工具", "HIS熱鍵ID修正工具.py"), encoding="utf-8") as f:
         src = f.read()
     node = next(n for n in ast.walk(ast.parse(src))
                 if isinstance(n, ast.FunctionDef) and n.name == "send_test")

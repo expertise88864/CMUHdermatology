@@ -62,7 +62,7 @@ LOCK_DIR = SETTINGS_DIR / ".watchdog_locks"
 # 【mutex_name】v6 新增 (2026-05-22)：當 psutil 抓不到 admin process 的 cmdline
 # (Windows 偶發 access denied) 時，用 named mutex 偵測該程式是否還活著。
 # 沒這個的話 watchdog 會每 30s 啟新 instance → 撞 mutex 跳「已在執行中」對話框。
-CONFIG_SCHEMA_VERSION = 7
+CONFIG_SCHEMA_VERSION = 8
 
 DEFAULT_CONFIG = {
     "schema_version": CONFIG_SCHEMA_VERSION,
@@ -109,7 +109,7 @@ DEFAULT_CONFIG = {
         },
         {
             "name": "主程式",
-            "log_path": "automation_ui.log",
+            "log_path": "logs/automation_ui.log",     # [v8 2026-12-10] log 集中在 <app>/logs
             "pyw": "中國醫皮膚科主程式.pyw",
             "process_match": "中國醫皮膚科主程式",
             "mutex_name": "Local\\CMUH_Skin_Main_SingleInstance_v1",
@@ -620,6 +620,11 @@ def _migrate_config(cfg: dict) -> tuple:
             if new_stale is not None:
                 # 強制覆寫 (而非 setdefault) — 舊值 0 是個 bug
                 prog["max_stale_sec"] = new_stale
+    # v7 → v8 (2026-12-10): 主程式的 log 搬到 <app>/logs;存著舊路徑的設定跟著改
+    if cur_v < 8:
+        for prog in cfg.get("programs", []):
+            if prog.get("log_path") == "automation_ui.log":
+                prog["log_path"] = "logs/automation_ui.log"
     cfg["schema_version"] = CONFIG_SCHEMA_VERSION
     return cfg, True
 

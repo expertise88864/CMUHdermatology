@@ -24,7 +24,7 @@ from cmuh_common.his_memo_port import HisMemoPort, memo_written_back_intact
 from cmuh_common.paths import (
     HANDSHAKE_READY, HANDSHAKE_WAITING_MUTEX,
     OWNER_OTHER, OWNER_SELF, OWNER_UNKNOWN, SPAWN_RECOVERY_FAILED,
-    get_app_dir, get_settings_dir, get_conf_path, mutex_retry_sec,
+    get_app_dir, get_logs_dir, get_settings_dir, get_conf_path, mutex_retry_sec,
     restart_handshake_active, restart_handshake_signal, restart_self,
 )
 from cmuh_common.win32_safe import call_with_timeout, WIN_ENUM_TIMEOUT_SEC
@@ -530,7 +530,7 @@ def _css(selector: str):
 # ---------------------------
 # --- [修改] Log 處理器：改為 Queue 模式 (防止 UI 卡死) ---
 # --- 2. 全域設定與日誌 ---
-LOG_FILE = os.path.join(BASE_DIR, 'automation_ui.log')  # [修正] 使用絕對路徑，避免工作目錄不同造成問題
+LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), 'automation_ui.log')  # 絕對路徑;[2026-12-10] 放在 <app>/logs
 
 # [修正] 改用 RotatingFileHandler，防止長期運行將磁碟空間耗盡
 from logging.handlers import RotatingFileHandler

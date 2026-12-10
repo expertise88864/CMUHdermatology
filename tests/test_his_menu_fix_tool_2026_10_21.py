@@ -20,11 +20,12 @@ import cmuh_common.his_contract as hc  # noqa: E402
 
 TOOL_NAME = "HIS熱鍵ID修正工具.py"
 GUIDE_NAME = "HIS熱鍵ID修正工具_使用說明.txt"
+TOOLS = "維護工具"                      # [2026-12-10] 主資料夾整理:工具在這個子資料夾
 
 
 @pytest.fixture(scope="module")
 def tool():
-    spec = importlib.util.spec_from_file_location("_his_fix_tool", os.path.join(ROOT, TOOL_NAME))
+    spec = importlib.util.spec_from_file_location("_his_fix_tool", os.path.join(ROOT, TOOLS, TOOL_NAME))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -44,7 +45,7 @@ def clean_hc():
 class TestImportHasNoSideEffects:
     def test_importing_the_tool_does_not_touch_the_app_dir_env(self, tool):
         """模組層不可以設 CMUH_APP_DIR —— 只有真的執行(載入主程式設定)時才設。"""
-        src = open(os.path.join(ROOT, TOOL_NAME), encoding="utf-8").read()
+        src = open(os.path.join(ROOT, TOOLS, TOOL_NAME), encoding="utf-8").read()
         head = src.split("def load_running_contract", 1)[0]
         assert "CMUH_APP_DIR" not in head.split('"""', 2)[2]
 
@@ -117,7 +118,7 @@ class TestBuildOverride:
         改版通知一律走主程式的「重新校正」。"""
         data, err = tool.build_override(hc, None, {"MENU_ID_同意書": 673}, "1151020")
         assert err == "" and "CALIBRATED_VERSION" not in data
-        src = open(os.path.join(ROOT, TOOL_NAME), encoding="utf-8").read()
+        src = open(os.path.join(ROOT, TOOLS, TOOL_NAME), encoding="utf-8").read()
         assert '"CALIBRATED_VERSION"]' not in src and "重新校正" in src
 
     def test_nothing_to_write_is_rejected(self, tool):
@@ -161,19 +162,22 @@ class TestEntryPoints:
         with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
             return f.read()
 
-    def test_the_old_probe_is_gone_and_the_tool_is_in_the_app_folder(self):
+    def test_the_old_probe_is_gone_and_the_tool_is_in_the_tools_folder(self):
         assert not os.path.exists(os.path.join(ROOT, "scripts", "test_yiling_menu_id.py"))
-        assert os.path.isfile(os.path.join(ROOT, TOOL_NAME))
-        assert os.path.isfile(os.path.join(ROOT, GUIDE_NAME))
+        assert os.path.isfile(os.path.join(ROOT, TOOLS, TOOL_NAME))
+        assert os.path.isfile(os.path.join(ROOT, TOOLS, GUIDE_NAME))
+        assert not os.path.exists(os.path.join(ROOT, TOOL_NAME))      # 主資料夾只留雙擊入口
 
     def test_the_double_click_entry_finds_exactly_this_tool(self):
         """`.cmd` 用 ASCII 萬用字元 HIS*ID*.py 找工具(批次檔原始碼不放中文指令)
         → 程式資料夾裡必須剛好只有它一支符合。"""
         cmd = self._read("修正HIS熱鍵ID.cmd")
-        assert 'for %%F in ("%~dp0HIS*ID*.py") do set "SCRIPT=%%~fF"' in cmd
+        assert r'for /d %%D in ("%~dp0*") do for %%F in ("%%~fD\HIS*ID*.py") do set "SCRIPT=%%~fF"' in cmd
         assert "test_yiling_menu_id" not in cmd
-        hits = [n for n in os.listdir(ROOT) if re.fullmatch(r"HIS.*ID.*\.py", n)]
-        assert hits == [TOOL_NAME]
+        hits = [os.path.join(d, n) for d in os.listdir(ROOT) if os.path.isdir(os.path.join(ROOT, d))
+                for n in os.listdir(os.path.join(ROOT, d)) if re.fullmatch(r"HIS.*ID.*\.py", n, re.I)]
+        assert hits == [os.path.join(TOOLS, TOOL_NAME)]                # 下一層只有它一支符合
+        assert not [n for n in os.listdir(ROOT) if re.fullmatch(r"HIS.*ID.*\.py", n, re.I)]
         for ln in cmd.splitlines():
             if "SCRIPT" in ln and not ln.lstrip().upper().startswith("REM"):
                 assert ln.isascii(), ln
@@ -184,11 +188,11 @@ class TestEntryPoints:
 
     def test_both_files_are_shipped_by_the_online_updater(self):
         sm = self._read(os.path.join("scripts", "sync_manifest.py"))
-        assert f'"{TOOL_NAME}"' in sm and f'"{GUIDE_NAME}"' in sm
+        assert f'"{TOOLS}/{TOOL_NAME}"' in sm and f'"{TOOLS}/{GUIDE_NAME}"' in sm
         assert '"scripts/test_yiling_menu_id.py"' not in sm
 
     def test_the_guide_covers_the_steps(self):
-        g = self._read(GUIDE_NAME)
+        g = self._read(os.path.join(TOOLS, GUIDE_NAME))
         for must in ("修正HIS熱鍵ID.cmd", "送出測試", "套用修正", "重新開啟",
                      "清除快速修正", "F11", "重新校正"):
             assert must in g, must
@@ -196,5 +200,5 @@ class TestEntryPoints:
 
 def test_the_window_text_stays_inside_the_bmp():
     """舊版 Tk(< 8.6.10)遇到 BMP 以外的字元(多數 emoji)會直接丟例外 → 急救工具開不起來。"""
-    src = open(os.path.join(ROOT, TOOL_NAME), encoding="utf-8").read()
+    src = open(os.path.join(ROOT, TOOLS, TOOL_NAME), encoding="utf-8").read()
     assert not [c for c in src if ord(c) > 0xFFFF]

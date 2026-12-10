@@ -206,16 +206,16 @@ def test_real_file_lock_prevents_clinical_launch_then_a_fresh_retry_recovers(ins
         assert not (app / "entry.json").exists()
         assert (app / ".updater_commit.journal").exists()
         assert (app / "version_pointer.py.bak").exists()
-        assert "retryable_failure" in (app / "update_recovery.log").read_text(encoding="utf-8")
+        assert "retryable_failure" in (app / "logs" / "update_recovery.log").read_text(encoding="utf-8")
         # Preserve the explicit non-writing tool exception, with honest failure logs.
-        prior_log = (app / "update_recovery.log").read_bytes()
+        prior_log = (app / "logs" / "update_recovery.log").read_bytes()
         tool = subprocess.run([sys.executable, str(app / "中國醫皮膚科排班程式.pyw")],
                               env=_env(app), cwd=app, capture_output=True, timeout=30,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         assert tool.returncode == 0
         assert json.loads((app / "entry.json").read_text(encoding="utf-8"))["tag"] == "legacy"
         assert (app / ".updater_commit.journal").exists()
-        current_log = (app / "update_recovery.log").read_bytes()
+        current_log = (app / "logs" / "update_recovery.log").read_bytes()
         assert current_log.startswith(prior_log)
         new_log = current_log[len(prior_log):].decode("utf-8")
         assert "retryable_failure" in new_log and "排班程式" in new_log
@@ -235,7 +235,8 @@ def test_missing_recovery_module_is_logged_without_blocking_nonwriting_tools(ins
     app = installation
     (app / "src" / "bootstrap_recovery.py").unlink()
     prior_log = b"earlier recovery evidence\n"
-    (app / "update_recovery.log").write_bytes(prior_log)
+    (app / "logs").mkdir(exist_ok=True)
+    (app / "logs" / "update_recovery.log").write_bytes(prior_log)
     journal = b"unresolved synthetic journal\n"
     (app / ".updater_commit.journal").write_bytes(journal)
     result = subprocess.run([sys.executable, str(app / launcher)],
@@ -245,7 +246,7 @@ def test_missing_recovery_module_is_logged_without_blocking_nonwriting_tools(ins
     payload = json.loads((app / "entry.json").read_text(encoding="utf-8"))
     assert payload["tag"] == OLD and payload["version"] == OLD
     assert (app / ".updater_commit.journal").read_bytes() == journal
-    current_log = (app / "update_recovery.log").read_bytes()
+    current_log = (app / "logs" / "update_recovery.log").read_bytes()
     assert current_log.startswith(prior_log)
     new_log = current_log[len(prior_log):].decode("utf-8")
     assert "unknown" in new_log and "復原未完成" in new_log

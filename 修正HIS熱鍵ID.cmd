@@ -10,7 +10,7 @@ REM   1. 開啟「HIS熱鍵ID修正工具」(西醫門診醫師作業 要開著+
 REM   2. 照畫面步驟 1~4:選功能 → 送出測試 → 畫面正確就按「就是這個編號」
 REM   3. 按「套用修正」→ 確認 → 寫入 settings\his_menu_override.json
 REM   4. 重啟中國醫皮膚科主程式,下次啟動直接套用修正(不用等版本更新)
-REM 詳細步驟: HIS熱鍵ID修正工具_使用說明.txt (同資料夾)
+REM 詳細步驟: 維護工具\HIS熱鍵ID修正工具_使用說明.txt
 REM 之後正式校正版本推送上來時,快速修正檔會自動過期失效,不會互相蓋。
 REM ============================================================================
 
@@ -37,9 +37,12 @@ chcp 65001 >nul
 cd /d "%~dp0"
 REM The tool's file name is Chinese (HIS熱鍵ID修正工具.py); command lines stay
 REM ASCII so the batch parser never depends on the console code page: the
-REM wildcard below matches it (it is the only HIS*ID*.py in the app folder).
+REM wildcard below matches it. Since 2026-12-10 it lives in the maintenance-tools
+REM subfolder (Chinese name, so it is found by wildcard one level down); the old
+REM layout kept it next to this file.
 set "SCRIPT="
 for %%F in ("%~dp0HIS*ID*.py") do set "SCRIPT=%%~fF"
+for /d %%D in ("%~dp0*") do for %%F in ("%%~fD\HIS*ID*.py") do set "SCRIPT=%%~fF"
 
 if not defined SCRIPT (
     echo [ERROR] HIS hotkey ID fix tool HIS*ID*.py not found. Update first:

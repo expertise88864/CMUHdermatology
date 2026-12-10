@@ -7,6 +7,7 @@
 - settings/cache_*.json 不刪除（仍在使用），只在啟動時偵測損壞並重置
 - *.bak 超過 7 天、*.tmp 超過 1 天：取得更新寫入鎖且無未解決交易才刪除
 - __pycache__ 內超過 30 天的 .pyc → 刪除
+- [2026-12-10] 主資料夾整理(root_tidy):根目錄已搬進「維護工具」且沒被改過的舊檔刪除、舊 log 搬進 logs/
 """
 from __future__ import annotations
 
@@ -97,6 +98,9 @@ def cleanup_old_files() -> dict:
         except OSError:
             return False
     stats['log_backups'] = _scan_and_clean(app_dir, predicate=is_old_log_backup, label='log_backups')
+    logs_dir = app_dir / "logs"                     # [2026-12-10] log 集中在 <app>/logs
+    if logs_dir.is_dir():
+        stats['log_backups'] += _scan_and_clean(logs_dir, predicate=is_old_log_backup, label='log_backups')
 
     # 2. *.bak 超過 7 天（線上更新留下的舊版本）
     def is_old_bak(p: Path) -> bool:
@@ -129,6 +133,11 @@ def cleanup_old_files() -> dict:
             for d in (app_dir, app_dir / 'src', app_dir / 'src' / 'cmuh_common',
                       app_dir / 'src' / 'clock', settings_dir):
                 stats['tmp_files'] += _scan_and_clean(d, predicate=is_old_tmp, label='tmp_files')
+            # [2026-12-10] 主資料夾整理:搬到「維護工具」的舊檔、根目錄的舊 log(跟更新共用同一把鎖)
+            from cmuh_common import root_tidy
+            tidied = root_tidy.tidy(str(app_dir))
+            stats['root_retired'] = len(tidied["removed"])
+            stats['root_logs_moved'] = len(tidied["moved_logs"])
 
     # [IE-08 2026-07-12] .corrupt-<ts> 救援副本(atomic_io/sqlite_cache 損壞時產生)>30 天清理,
     # 保留 30 天搶救窗後移除,免堆積。

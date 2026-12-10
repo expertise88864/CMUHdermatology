@@ -11,6 +11,16 @@ _PROGRAM = "打卡程式"
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def _log_file(name):
+    """[2026-12-10] log 集中在 <app>/logs(主資料夾只留要點的程式)。資料夾建不起來就退回 <app>。"""
+    d = os.path.join(_HERE, "logs")
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        return os.path.join(_HERE, name)
+    return os.path.join(d, name)
+
+
 def _note_resolver_failure(why):
     """[外審 P1-03] ★「resolver 壞了」不可以摺進「沒有指標」那個安靜的正常狀態★
 
@@ -29,7 +39,7 @@ def _note_resolver_failure(why):
                  "<app>\\src★ 這一輪【不是】新版本"
                  % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     _PROGRAM, why))
-        with open(os.path.join(_HERE, "version_pointer.log"), "a",
+        with open(_log_file("version_pointer.log"), "a",
                   encoding="utf-8") as _f:
             _f.write(_line + chr(10))
     except Exception:  # noqa: BLE001  留不下紀錄也不能擋住開機
@@ -147,7 +157,7 @@ def _report_startup_crash(program_name, *, show_dialog=True):
     tb = traceback.format_exc()
     exc = sys.exc_info()[1]
     try:
-        with open(os.path.join(_HERE, "startup_crash.log"), "a", encoding="utf-8") as f:
+        with open(_log_file("startup_crash.log"), "a", encoding="utf-8") as f:
             f.write("\n===== %s %s 啟動失敗 =====\n"
                     % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), program_name))
             f.write(tb)
@@ -158,7 +168,7 @@ def _report_startup_crash(program_name, *, show_dialog=True):
     try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(
-            0, "%s 啟動失敗：\n%s\n\n詳見程式資料夾內 startup_crash.log" % (program_name, exc),
+            0, "%s 啟動失敗：\n%s\n\n詳見程式資料夾內 logs\\startup_crash.log" % (program_name, exc),
             "啟動錯誤", 0x10)
     except Exception:  # noqa: BLE001  無 GUI／非 Windows 也不能擋住 re-raise
         pass

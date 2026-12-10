@@ -221,7 +221,12 @@ def _note(app_dir: str, program_name: str, reason: str, version: str) -> None:
     """
     try:
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        with open(os.path.join(app_dir, LOG_NAME), "a", encoding="utf-8") as fh:
+        log_dir = os.path.join(app_dir, "logs")             # [2026-12-10] log 集中在 <app>/logs
+        try:
+            os.makedirs(log_dir, exist_ok=True)
+        except OSError:
+            log_dir = app_dir
+        with open(os.path.join(log_dir, LOG_NAME), "a", encoding="utf-8") as fh:
             fh.write("%s [%s] current.txt 指到的版本用不了（%s%s）→ "
                      "★退回舊的 <app>\\src★\n"
                      % (stamp, program_name or "?", reason,

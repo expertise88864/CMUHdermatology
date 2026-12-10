@@ -513,7 +513,12 @@ def recover_and_report(app_dir, program_name) -> RecoveryResult:
         return result                 # 絕大多數情況：什麼都不記，別把 log 灌爆
     try:
         import datetime
-        with open(os.path.join(app_dir, RECOVERY_LOG), "a",
+        log_dir = os.path.join(app_dir, "logs")             # [2026-12-10] log 集中在 <app>/logs
+        try:
+            os.makedirs(log_dir, exist_ok=True)
+        except OSError:
+            log_dir = app_dir
+        with open(os.path.join(log_dir, RECOVERY_LOG), "a",
                   encoding="utf-8") as f:
             f.write("\n===== %s %s 啟動前更新復原 =====\n"
                     % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),

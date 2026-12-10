@@ -27,7 +27,8 @@ set PYTHONIOENCODING=utf-8
 
 REM The tool lives in the app folder; its name is Chinese, so match it by an
 REM ASCII wildcard (HIS*ID*.py) instead of spelling it in the batch source.
-for %%F in ("HIS*ID*.py") do python "%%~fF"
+REM 2026-12-10: the tool moved into the maintenance-tools subfolder (one level down).
+for /d %%D in ("*") do for %%F in ("%%~fD\HIS*ID*.py") do python "%%~fF"
 echo.
 echo Press any key to close...
 pause >nul
