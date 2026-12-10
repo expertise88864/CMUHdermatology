@@ -194,5 +194,21 @@ def test_saves_from_this_morning_keep_their_place():
     t = engine.Story.from_dict(d)
     assert t is not None and t.pos == pi + 1 and "close_wen" in t.flags
     assert t.view().text == s.view().text
+    # 外審第 3 輪:出門約會中途存的檔,讀回來是約會地點,不是存檔裡的舊背景
+    for who, scene, branch in (("lin", "s2_river", "4slow"), ("xia", "s2_breakfast", "4slow"),
+                               ("wen", "home_wen", "4y")):
+        ci, pi = _label(_story(), f"{who}{branch}")
+        new_pos = next(j for j in range(pi, len(last)) if last[j][0] in ("n", "s"))
+        d = _story().to_dict()
+        d.update(srev=3, ch=ci, pos=order.index(new_pos), bg="home_night")
+        t = engine.Story.from_dict(d)
+        assert t is not None and t.pos == new_pos and t.view().bg == scene, (who, t.bg)
+    ci, pi = _label(_story(), "d2_liao")                 # 前面的章節:廖予青家裡的第二次約會
+    nodes = script_s2.CHAPTERS[ci]
+    first = next(j for j in range(pi, len(nodes)) if nodes[j][0] in ("n", "s"))
+    d = _story().to_dict()
+    d.update(srev=3, ch=ci, pos=first, bg="home_night")
+    t = engine.Story.from_dict(d)
+    assert t is not None and t.pos == first and t.view().bg == "home_liao"
     d["pos"] = 335                               # 第 3 版這一章只有 334 個節點:壞檔
     assert engine.Story.from_dict(d) is None

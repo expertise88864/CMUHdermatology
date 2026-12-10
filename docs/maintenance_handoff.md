@@ -357,6 +357,7 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
 - 存檔：最後一章多了 15 個節點，`SCRIPT_REV = 4`、`OLD_CHAPTER_LENGTHS[3]`。第 3 版存檔不回章首（外審第 2 輪：
   會重複算心動、留著舊路線）：`script_s2.remap_pos` 把位置換到新劇本（第 1–12 章不變，最後一章用 `_rev3_positions`），
   `engine.Story.from_dict` 有換算結果就原地接著玩；換不了的舊版本照舊回章首交給 `migrate`。
+  原地接著玩時 `migrate` 把背景換成現在劇本在這一句之前最近的場景（外審第 3 輪：存檔裡的舊背景可能是 `home_night`）。
 - 害羞照：`photos.photo_name` 遇到 `blush` 且有 `ph_<人>_blush` 就用它（舊線顧言澈是同一人，也會用到）。
 
 #### 第十二版：第二季約會事件圖 12 張（使用者 2026-12-10）

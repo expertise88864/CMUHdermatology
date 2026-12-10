@@ -760,9 +760,16 @@ def migrate(story, old_rev: int) -> None:
     - 第 2 版(「感興趣/保持同事距離」):旗標 int_<人> 算成心動過;已經在約會線裡的照舊約會,只回到這次約會的開頭。
     心動過的人心動值給 WARM(第二次碰面也已經過去的,再加一般回應的 PLAIN);
     回到的這一章(含)以後才出場的人歸零,由重玩時的回應決定。
-    - 第 3 版(2026-12-10 上午):只有最後一章多了「慢慢來」的場景節點;位置由 remap_pos 換算,存檔原地接著玩,
-      什麼都不用改(外審第 2 輪:回到章首會讓路線與心動值重複計算)。"""
-    if old_rev >= SCRIPT_REV or old_rev >= 3:
+    - 第 3 版(2026-12-10 上午):只有最後一章多了「慢慢來」的場景節點;位置由 remap_pos 換算,存檔原地接著玩
+      (外審第 2 輪:回到章首會讓路線與心動值重複計算),只把背景換成現在劇本在這一句的場景。"""
+    if old_rev >= SCRIPT_REV:
+        return
+    if old_rev >= 3:                             # 位置已由 remap_pos 換好;背景照現在的劇本重算(外審第 3 輪:
+        nodes = CHAPTERS[story.ch]               # 存檔裡的是舊背景,例如出門約會中途還是 home_night)
+        for n in reversed(nodes[:story.pos]):
+            if n[0] == "bg":
+                story.bg = n[1]
+                break
         return
     if old_rev < 2:
         story.ch = min(story.ch, FIRST_DATE_CH - 1)
