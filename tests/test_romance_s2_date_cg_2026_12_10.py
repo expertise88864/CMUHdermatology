@@ -152,7 +152,7 @@ def test_slow_dates_go_out_instead_of_showing_the_home():
     """外審第 1 輪:第三次約會選慢慢來,第四次是出門(音樂會、唱片行…),背景不能是對方的家。"""
     expect = {"bai": "home_bai", "zhu": "s2_dance", "su": "s2_breakfast", "cheng": "s2_river", "liao": "s2_records",
               "tao": "s2_ot", "gu_m": "s2_breakfast", "mai": "s2_river", "lu": "s2_river", "fang": "s2_live",
-              "wen": "concert_hall", "he": "s2_fruit", "lin": "home_night", "xia": "home_night", "shen": "office"}
+              "wen": "concert_hall", "he": "s2_fruit", "lin": "s2_river", "xia": "s2_breakfast", "shen": "office"}
     for p, scene in expect.items():
         s = _story()
         ci, pi = _label(s, f"{p}4slow")
@@ -166,17 +166,33 @@ def test_slow_dates_go_out_instead_of_showing_the_home():
         assert s.bg == {"shen": "office", "tao": "s2_ot"}.get(p, f"home_{p}"), (p, s.bg)
 
 
-def test_saves_from_this_morning_restart_their_chapter_and_keep_feelings():
+def test_saves_from_this_morning_keep_their_place():
+    """外審第 2 輪:第 3 版存檔只差最後一章插了場景節點;位置換算後原地接著玩,不回章首(不會重複算心動、重選路線)。"""
     from cmuh_common.romance import script_s2
+    assert script_s2.SCRIPT_REV == 4
     s = _story()
-    s.ch, s.pos = 12, 300
-    s.stats["wen"] = 7
-    s.flags |= {"route_wen", "slow_wen", "close_lin"}
+    s.ch, s.pos = 8, 120
+    s.stats["bai"] = 4
+    s.flags |= {"route_bai", "date_bai"}
     d = s.to_dict()
     d["srev"] = 3
     t = engine.Story.from_dict(d)
-    assert t is not None and t.ch == 12 and t.pos == 0
-    assert t.stats["wen"] == 7 and {"route_wen", "slow_wen"} <= t.flags and "close_lin" not in t.flags
-    assert script_s2.SCRIPT_REV == 4
-    d["pos"] = 335                                   # 第 3 版這一章只有 334 個節點:壞檔
+    assert t is not None and (t.ch, t.pos) == (8, 120) and t.stats["bai"] == 4 and "route_bai" in t.flags
+    # 最後一章:第 3 版的每個位置換到同一句(插進去的只有「慢慢來」的場景節點)
+    order = script_s2._rev3_positions()
+    last = script_s2.CHAPTERS[-1]
+    assert len(order) == script_s2.OLD_CHAPTER_LENGTHS[3][-1] + 1 == len(set(order))
+    added = [j for j in range(len(last)) if j not in set(order)]
+    assert len(added) == 15 and all(last[j][0] == "bg" and last[j - 1][1].endswith("4slow") for j in added)
+    ci, pi = _label(_story(), "wen4y")
+    old = order.index(pi + 1)                    # 第 3 版裡「留下來」之後第一句的位置
+    s = _story()
+    s.ch, s.pos = ci, pi + 1
+    s.flags |= {"route_wen", "close_wen"}
+    d = s.to_dict()
+    d["srev"], d["pos"] = 3, old
+    t = engine.Story.from_dict(d)
+    assert t is not None and t.pos == pi + 1 and "close_wen" in t.flags
+    assert t.view().text == s.view().text
+    d["pos"] = 335                               # 第 3 版這一章只有 334 個節點:壞檔
     assert engine.Story.from_dict(d) is None

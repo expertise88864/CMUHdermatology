@@ -30,7 +30,7 @@ def _kiss(pid: str, lead: list, kiss: str, hug: str, kiss_lines: list, hug_lines
 
 
 def _night(pid: str, scene: str, slow_date: list, lead: list, ask: list, yes: str, night: list, sweet: list,
-           out: str = "home_night") -> list:
+           out: str) -> list:
     """今晚不回家:前面選了慢慢來就是一場甜的約會(在 out 這個場景,多半是出門);否則對方明確問,你明確說要才過夜(close)。"""
     return ([("if", {"flag": f"slow_{pid}"}, f"{pid}4slow"), ("bg", scene)] + lead + ask + [
         ("choice", [{"text": yes, "fx": {pid: 1, "flag": f"close_{pid}"}, "goto": f"{pid}4y"},
@@ -156,7 +156,7 @@ D3["lin"] = [("bg", "oncall_night")] + _kiss("lin", [
     ("n", "他把你的手握在掌心，拇指一下一下摩挲你的指節，一直到天亮。"),
 ])
 D4["lin"] = _night("lin", "home_lin", [
-    ("n", "週末，他帶你去他常去的那家書店，買了兩本一樣的書。"),
+    ("n", "週末傍晚，你們沿著河堤散步。路過一個舊書攤，他買了兩本一樣的書。"),
     ("s", "lin", "smile", "慢慢看。慢慢來。我都有空。"),
 ], [
     ("n", "週末，他第一次邀你去他家。很簡單的一房一廳，玄關掛著一串舊門診的鑰匙。"),
@@ -171,7 +171,7 @@ D4["lin"] = _night("lin", "home_lin", [
 ], [
     ("s", "lin", "smile", "……好。那我送你回去。"),
     ("n", "樓下，他把那串舊鑰匙的其中一把拆下來，放進你的掌心。「哪天想來，就來。」"),
-])
+], out="s2_river")
 
 # ── 祝映禾(切片室技術員):舞室、河堤、第四拍、客廳沒有黃線 ──
 D1["zhu"] = [
@@ -288,7 +288,7 @@ D3["xia"] = [("bg", "hall")] + _kiss("xia", [
     ("n", "他牽起你的手，又立刻放開，又牽起來。"),
 ])
 D4["xia"] = _night("xia", "home_xia", [
-    ("n", "週末，他帶你去他最喜歡的漫畫店，兩個人窩在角落看了一下午。"),
+    ("n", "週末，他帶你回到那家冰店，帶了一疊漫畫，兩個人窩在角落看了一下午。"),
     ("s", "xia", "smile", "慢慢來，我們有很多個下午。"),
 ], [
     ("n", "週末，他說要送你回家。到了你家門口，他站在那裡，手插在口袋裡，不肯走。", {"cg": "s2_xia_door"}),
@@ -302,7 +302,7 @@ D4["xia"] = _night("xia", "home_xia", [
 ], [
     ("s", "xia", "smile", "……好！那我明天再來接你上班！"),
     ("n", "他在你額頭親了一下，跑下樓的時候差點跌倒。"),
-])
+], out="s2_breakfast")
 
 # ── 蘇以寧(照光室護理師):天文館、山上看星、車裡、她家的星空 ──
 D1["su"] = [

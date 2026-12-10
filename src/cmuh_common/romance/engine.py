@@ -366,7 +366,12 @@ class Story:
                 old = getattr(s.mod, "OLD_CHAPTER_LENGTHS", {}).get(srev)
                 if old is not None and not (0 <= s.ch < len(old) and 0 <= s.pos <= old[s.ch]):
                     return None                          # 舊版也不可能有的位置:壞檔(外審第 1、2 輪:不能蓋掉好的備份)
-                s.ch, s.pos = max(0, min(s.ch, len(chapters) - 1)), 0
+                remap = getattr(s.mod, "remap_pos", None)
+                kept = remap(srev, s.ch, s.pos) if remap is not None else None
+                if kept is not None:                     # 這一版只是插了節點:換算位置,原地接著玩(外審第 2 輪)
+                    s.pos = kept
+                else:
+                    s.ch, s.pos = max(0, min(s.ch, len(chapters) - 1)), 0
             if not (0 <= s.ch < len(chapters)) or not (0 <= s.pos <= len(chapters[s.ch])):
                 return None
             raw_st = d.get("stats")

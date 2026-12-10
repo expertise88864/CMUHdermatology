@@ -721,19 +721,50 @@ for _e in ENDINGS:
 ENDING_BY_ID = {e["id"]: e for e in ENDINGS}
 
 
+def _rev3_positions() -> list:
+    """第 3 版最後一章的每個位置 → 現在的位置。第 4 版在每個 <人>4slow 標籤後面多了 ("bg", 出門的場景),
+    並把開頭的 ("bg", 家) 與 ("if", 慢慢來) 對調(慢慢來不經過家)。"""
+    new = CHAPTERS[-1]
+    order = []                                   # 依第 3 版的順序排的「現在的索引」
+    j = 0
+    while j < len(new):
+        n = new[j]
+        if n[0] == "bg" and j > 0 and new[j - 1][0] == "label" and str(new[j - 1][1]).endswith("4slow"):
+            j += 1                               # 第 4 版新加的
+            continue
+        if (n[0] == "if" and str(n[2]).endswith("4slow") and j + 1 < len(new) and new[j + 1][0] == "bg"):
+            order += [j + 1, j]                  # 第 3 版是 bg 在前
+            j += 2
+            continue
+        order.append(j)
+        j += 1
+    order.append(len(new))                       # 章末
+    return order
+
+
+def remap_pos(old_rev: int, ch: int, pos: int):
+    """舊版存檔的位置換到現在的劇本;換不了(要回到章首)回 None。engine 讀檔時先問這裡。"""
+    if old_rev != 3:
+        return None
+    if ch < len(CHAPTERS) - 1:
+        return pos                               # 第 1–12 章沒有變
+    order = _rev3_positions()
+    if len(order) != OLD_CHAPTER_LENGTHS[3][-1] + 1 or not 0 <= pos < len(order):
+        return None
+    return order[pos]
+
+
 def migrate(story, old_rev: int) -> None:
     """舊版劇本的存檔(engine 已把位置放到所在章的開頭)。
     - 第 1 版(2026-12-09 晚上以前):約會線之前最多回到第 9 章;答應過的邀約(inv_/date_<人>)算成心動過。
     - 第 2 版(「感興趣/保持同事距離」):旗標 int_<人> 算成心動過;已經在約會線裡的照舊約會,只回到這次約會的開頭。
     心動過的人心動值給 WARM(第二次碰面也已經過去的,再加一般回應的 PLAIN);
     回到的這一章(含)以後才出場的人歸零,由重玩時的回應決定。
-    - 第 3 版(2026-12-10 上午):心動值與路線照舊;第四次約會「慢慢來」那段多了自己的場景(節點數變了),
-      只回到所在章的開頭,這一章的約會決定重選。"""
-    if old_rev >= SCRIPT_REV:
+    - 第 3 版(2026-12-10 上午):只有最後一章多了「慢慢來」的場景節點;位置由 remap_pos 換算,存檔原地接著玩,
+      什麼都不用改(外審第 2 輪:回到章首會讓路線與心動值重複計算)。"""
+    if old_rev >= SCRIPT_REV or old_rev >= 3:
         return
-    if old_rev >= 3:
-        pass
-    elif old_rev < 2:
+    if old_rev < 2:
         story.ch = min(story.ch, FIRST_DATE_CH - 1)
         liked = {p for p in PEOPLE if f"inv_{p}" in story.flags or f"date_{p}" in story.flags}
         for p in PEOPLE:
