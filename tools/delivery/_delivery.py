@@ -13,7 +13,12 @@ import time
 import urllib.parse
 import urllib.request
 
-ROOT = Path(__file__).resolve().parent
+# [2026-12-10] 主資料夾整理:這支與政策檔放在 tools/delivery/;git 指令一律在 repo 根目錄跑。
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+POLICY = "tools/delivery/_delivery_policy.json"
+LEGACY_POLICY = "_delivery_policy.json"          # 2026-12-10 以前的 commit 放在根目錄
+GATE_FILES = ("tools/delivery/_delivery.py", "tools/delivery/_test_delivery.py", "_delivery.py", "_test_delivery.py")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 ZERO = "0" * 40
 
@@ -29,9 +34,19 @@ def git(*args: str) -> str:
 
 
 def policy() -> dict:
-    cfg = json.loads((ROOT / "_delivery_policy.json").read_text(encoding="utf-8"))
+    cfg = json.loads((ROOT / POLICY).read_text(encoding="utf-8"))
     validate_policy(cfg)
     return cfg
+
+
+def policy_at(commit: str) -> dict:
+    """某個 commit 的政策檔(新位置,沒有就讀舊的根目錄位置 —— 搬家那一次 main 還是舊位置)。"""
+    for path in (POLICY, LEGACY_POLICY):
+        try:
+            return json.loads(git("show", f"{commit}:{path}"))
+        except subprocess.SubprocessError:
+            continue
+    raise subprocess.CalledProcessError(1, ["git", "show", f"{commit}:{POLICY}"])
 
 
 def validate_policy(cfg: dict) -> None:
@@ -190,7 +205,7 @@ def verify(sha: str, phase: str, cfg: dict, api: API) -> list:
         base = check_sha(api.get("/git/ref/heads/main")["object"]["sha"])
         changed = git("diff", "--name-only", base, sha).splitlines()
         try:
-            base_cfg = json.loads(git("show", f"{base}:_delivery_policy.json"))
+            base_cfg = policy_at(base)
         except (json.JSONDecodeError, subprocess.SubprocessError) as exc:
             raise Blocked(f"Cannot read base delivery policy: {exc}") from exc
         if requires_morning_preview(cfg, changed, base_cfg):
@@ -251,9 +266,9 @@ def pr_review(api: API, cfg: dict, sha: str, previous: str) -> dict:
 def needs_morning_preview(paths: list[str]) -> bool:
     """Conservative production-change routing; docs/tests/gate-only need no paid LLM run."""
     for path in paths:
-        if path == "_delivery_policy.json":
+        if path in (POLICY, LEGACY_POLICY):
             return True
-        if path.startswith(("tests/", "docs/", ".githooks/")) or path in ("_delivery.py", "_test_delivery.py"):
+        if path.startswith(("tests/", "docs/", ".githooks/")) or path in GATE_FILES:
             continue
         if path.startswith("tools/claude_"):
             continue
@@ -321,7 +336,7 @@ def pre_push(lines: list[str], remote: str, cfg: dict) -> None:
             api = API(cfg["repository"])
             evidence = verify(sha, "candidate", cfg, api)
             try:
-                base_cfg = json.loads(git("show", f"{previous}:_delivery_policy.json"))
+                base_cfg = policy_at(previous)
             except (json.JSONDecodeError, subprocess.SubprocessError) as exc:
                 raise Blocked(f"Cannot read production delivery policy: {exc}") from exc
             if requires_pr_review(cfg, base_cfg):
@@ -336,7 +351,7 @@ def pre_push(lines: list[str], remote: str, cfg: dict) -> None:
                     raise Blocked("Candidate advanced; integrate and revalidate")
                 subprocess.run(["git", "merge-base", "--is-ancestor", previous, sha], cwd=ROOT, check=True)
             # Exact committed candidate only; no full local CI requirement.
-            subprocess.run([sys.executable, "-m", "unittest", "_test_delivery"], cwd=ROOT, check=True)
+            subprocess.run([sys.executable, "-m", "unittest", "_test_delivery"], cwd=HERE, check=True)
             subprocess.run(["git", "diff", "--check", sha + "^", sha], cwd=ROOT, check=True)
             clean(sha)
         else:

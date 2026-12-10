@@ -16,14 +16,14 @@
             "Install dependencies",
             "Record runtime dependency baseline",
             "Preserve runtime dependency baseline",
-            "Ruff (真 bug 類 lint — F/E9/B，規則見 ruff.toml)",
-            "Pyright (型別檢查 — 設定見 pyrightconfig.json)",
+            "Ruff (真 bug 類 lint — F/E9/B，規則見 pyproject.toml)",
+            "Pyright (型別檢查 — 設定見 pyproject.toml)",
             "Pytest (全測試 + 覆蓋率)",
             "Validate pytest evidence",
             "Preserve pytest evidence",
             "skip 數量守衛",
-            "分層覆蓋率門檻 (coverage_floors.json)",
-            "型別債棘輪 (type_debt_baseline.json)"
+            "分層覆蓋率門檻 (tools/ci/coverage_floors.json)",
+            "型別債棘輪 (tools/ci/type_debt_baseline.json)"
           ],
           "conditional": [
             "pytest 失敗細節（轉成 annotation）"

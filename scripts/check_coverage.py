@@ -50,7 +50,7 @@ def annotate(title: str, body: str) -> None:
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FLOORS_FILE = os.path.join(REPO_ROOT, "coverage_floors.json")
+FLOORS_FILE = os.path.join(REPO_ROOT, "tools", "ci", "coverage_floors.json")
 
 
 def classify(path: str) -> str:

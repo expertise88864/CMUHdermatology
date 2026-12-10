@@ -1,3 +1,7 @@
+# 開發工具設定(2026-12-10 使用者定案:主資料夾整理 —— ruff.toml 與 pyrightconfig.json 合併到這裡)。
+# 這不是安裝套件用的檔:只有 [tool.*] 區段,程式照舊由 .pyw 啟動器執行。
+
+# ─── ruff ─────────────────────────────────────────────────────────────
 # Ruff 設定 —— push 前置關卡與 CI 強制的規則集。
 #
 # 只強制「真 bug」類規則,不強制風格類:
@@ -36,8 +40,31 @@
 #
 # ★判準★:closure 是否可能在【loop 變數已經改變之後】才被執行。會的話就是真 bug,
 # 用預設參數綁定(`lambda x, _v=v: ...`)修掉,不要標 noqa。
+[tool.ruff]
 line-length = 200
 
-[lint]
+[tool.ruff.lint]
 select = ["F", "E9", "B"]
 ignore = []
+
+# ─── pyright(型別檢查;scripts/type_debt.py 由這一節組出各條規則的暫存設定)──────────────
+[tool.pyright]
+include = ["src"]
+exclude = ["**/__pycache__", "**/node_modules", "build", "dist", "python_embed", ".wdm"]
+typeCheckingMode = "basic"
+reportMissingModuleSource = "none"
+reportMissingImports = "warning"
+reportAttributeAccessIssue = "none"
+reportArgumentType = "none"
+reportOptionalMemberAccess = "none"
+reportOptionalSubscript = "none"
+reportOptionalOperand = "none"
+reportOptionalIterable = "error"
+reportIndexIssue = "none"
+reportOperatorIssue = "none"
+reportAssignmentType = "none"
+reportReturnType = "none"
+reportCallIssue = "none"
+reportGeneralTypeIssues = "none"
+reportRedeclaration = "error"
+reportPossiblyUnboundVariable = "warning"

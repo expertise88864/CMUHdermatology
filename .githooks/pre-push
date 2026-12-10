@@ -12,4 +12,4 @@ elif command -v python >/dev/null 2>&1; then
 else
   PYTHON=python3
 fi
-exec "$PYTHON" _delivery.py pre-push --remote "${1:-origin}"
+exec "$PYTHON" tools/delivery/_delivery.py pre-push --remote "${1:-origin}"

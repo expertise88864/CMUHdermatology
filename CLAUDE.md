@@ -2,7 +2,7 @@
 
 ## Claude Code 接手入口
 
-先讀 [AGENTS.md](AGENTS.md)、[交付規則](REMOTE_CI_DELIVERY.md) 與
+先讀 [AGENTS.md](AGENTS.md)、[交付規則](docs/REMOTE_CI_DELIVERY.md) 與
 [維護手冊的開發入口](docs/maintenance_handoff.md#安全開發與候選發佈2026-10-07)。
 較早文件中的裸提交訊息、全域環境搬家腳本及直接推 main 指令是歷史流程，
 不能代替目前命令。未完成審查依完整 SHA 與後續 audit 核對，不以單一 passed 推定全部結清。
@@ -19,7 +19,7 @@
 | 會診與郵件 | `src/consult_query.py`、`delivery_ledger.py` | 手冊 C 組 |
 | 打卡 | `src/autoclock.py`、`src/cmuh_common/action_ledger.py` | 手冊 D 組 |
 | 啟動／復原／守護 | 根目錄六支 `.pyw`、`version_pointer.py`、`src/bootstrap_recovery.py`、`watchdog_runner.py` | 手冊 E 組與新程序復原回歸 |
-| 開發交付 | `scripts/push_helper.py`、`tools/dev-env-setup.py`、`_delivery.py` | 手冊安全開發入口與 Delivery contract |
+| 開發交付 | `scripts/push_helper.py`、`tools/dev-env-setup.py`、`tools/delivery/_delivery.py` | 手冊安全開發入口與 Delivery contract |
 
 詳細模組責任、已定案行為、整包回退及院內待驗收項目留在
 [維護與交接手冊](docs/maintenance_handoff.md)；新增功能可以另立明確範圍，
@@ -41,7 +41,7 @@
 - 分支推上 `codex/*` 後執行 `python tools/pr_review.py`：開（或找到）指向 main 的 PR，以 `gpt-6.2-astra`／`medium`（2026-11-18 起）唯讀審查 `merge-base(main, head)..head` 整段 diff，結論與 findings 寫成 PR comment，並在 exact head SHA 設 `codex-review/gpt-6.2-astra` commit status。
 - findings 逐條驗證（CONFIRMED／REJECTED／UNCERTAIN），只修 CONFIRMED；修正後 push，再跑 `python tools/pr_review.py --resume`（同一 session）直到 APPROVE。head 一變，舊 APPROVE 即作廢。
 - 有 finding 經驗證為 REJECTED、程式不該改時：把證據寫成反駁檔（不可含 diff），執行 `python tools/pr_review.py --resume --rebuttal 反駁檔`，在同一 session 請審查者重新查證；同一 head 只能反駁一次，審查者不接受就維持 REQUEST_CHANGES（使用者定案 2026-10-15）。
-- 推 main 時 pre-push hook（`_delivery.py`）除候選 CI 外，還要求 exact head 有本人建立的 APPROVE status，且審查範圍涵蓋所有要進 main 的 commit。額度不足時 status 為 quota-pending：可照常發佈但不是通過；額度恢復後用 `python tools/pr_review.py --pending` 找出並補審，結果寫在同一 PR。
+- 推 main 時 pre-push hook（`tools/delivery/_delivery.py`）除候選 CI 外，還要求 exact head 有本人建立的 APPROVE status，且審查範圍涵蓋所有要進 main 的 commit。額度不足時 status 為 quota-pending：可照常發佈但不是通過；額度恢復後用 `python tools/pr_review.py --pending` 找出並補審，結果寫在同一 PR。
 - 不再產生 audit commit；「空 audit commit 也走候選流程」已刪除。純文件變更仍走候選分支、CI 與 PR review。
 - 切換前帶 `Claude-Opus-5-Review: pending` 的舊 commit 仍以 `claude-opus-5-5`／high 補審，結果記在 PR comment 或 issue，不再寫 audit commit。
 
@@ -60,11 +60,11 @@
 ## 最新使用者定案：遠端 CI 候選驗證與正式發佈（2026-09-06）
 本節取代下方／舊任務／舊排程中「每次候選 push 前完整本機 CI」及「直接推 main 再修」的規則；不變更醫療內容核可、獨立 Codex/Claude review 或資料保護要求。
 - 四個專案採本機快速檢查與相關回歸測試 → codex/* 候選分支 → 完整遠端 CI → 已驗證同一 SHA 才正常快轉進 main；候選 push 不要求先有完整本機 CI。
-- 使用 _delivery.py 與 _delivery_policy.json；正式 push 的 pre-push hook 必須驗證 exact SHA 的候選 push workflows/jobs/steps 成功，並確認最新 main 是候選祖先。新的修改、生成、整合或 rebase 使旧證據失效。
+- 使用 tools/delivery/_delivery.py 與 tools/delivery/_delivery_policy.json；正式 push 的 pre-push hook 必須驗證 exact SHA 的候選 push workflows/jobs/steps 成功，並確認最新 main 是候選祖先。新的修改、生成、整合或 rebase 使旧證據失效。
 - 網站還須 same-repository PR、exact-SHA Vercel Preview 與瀏覽器檢查；Vercel 正式建置前另驗證候選 CI，未驗證版本不可上線。部署成功不等於 CI 通過。
 - HsiaoEye 視覺基準只能由 Ubuntu 產生並人工確認，不自動接受差異；保留 CMS 新修改，衝突停止，不 force-push。CMS 存檔不等於正式發佈完成。
 - 晨報候選 CI 不得寄信、寫回正式 state 或觸發正式排程；變更產報/LLM/外部資料關鍵路徑時另做不寄信 dry-run。既有正式寄信排程不得因候選驗證中斷。
 - CI 失敗持續診斷並修正可確認缺陷，修正後重跑完整遠端驗證；取消、逾時、缺失、讀不到及應跑卻跳過皆不通過。禁止 skip-ci、降門檻或繞 hook 製造全綠。
 - 審查方式見上方 2026-10-15 與 2026-11-18 定案（每個 PR 一次，gpt-6.2-astra／medium／read-only）；quota pending 只延後模型審查，不豁免正式發佈的遠端 CI。
 - main 發佈後還要驗證 exact-SHA 正式 CI／部署及適用 smoke checks，才可宣告交付；純文件變更也走候選流程。
-- 詳細入口、範圍與限制見 REMOTE_CI_DELIVERY.md。不得把本機快速檢查說成完整 CI，也不得把候選 CI 綠燈當作正式部署成功。
+- 詳細入口、範圍與限制見 docs/REMOTE_CI_DELIVERY.md。不得把本機快速檢查說成完整 CI，也不得把候選 CI 綠燈當作正式部署成功。

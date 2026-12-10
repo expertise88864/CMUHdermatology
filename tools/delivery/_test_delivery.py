@@ -84,7 +84,8 @@ class DeliveryTests(unittest.TestCase):
             run("config", "user.name", "Delivery test")
             run("config", "user.email", "delivery-test@example.invalid")
             (work / ".githooks").mkdir()
-            for name in ("_delivery.py", "_delivery_policy.json", ".githooks/pre-push"):
+            (work / "tools" / "delivery").mkdir(parents=True)
+            for name in ("tools/delivery/_delivery.py", "tools/delivery/_delivery_policy.json", ".githooks/pre-push"):
                 shutil.copyfile(d.ROOT / name, work / name)
             os.chmod(work / ".githooks/pre-push", 0o755)
             run("add", ".")
@@ -95,6 +96,27 @@ class DeliveryTests(unittest.TestCase):
                 run("push", "origin", "HEAD:refs/heads/codex/test")
             self.assertIn("Unexpected push destination", blocked.exception.stderr)
             self.assertEqual(run("ls-remote", "origin").stdout.strip(), "")
+
+    def test_policy_moves_to_tools_but_old_commits_still_read(self):
+        """[2026-12-10] 政策檔搬到 tools/delivery/:搬家那一次 main 的政策還在根目錄,要讀得到。"""
+        self.assertEqual(d.POLICY, "tools/delivery/_delivery_policy.json")
+        self.assertTrue((d.ROOT / d.POLICY).is_file())
+        self.assertTrue((d.ROOT / ".githooks" / "pre-push").read_text(encoding="utf-8").count("tools/delivery/_delivery.py"))
+        asked = []
+
+        def fake_git(*args):
+            asked.append(args[1])
+            if args[1].endswith(":" + d.POLICY):
+                raise subprocess.CalledProcessError(128, ["git", *args])
+            return '{"repository": "legacy"}'
+        with patch.object(d, "git", side_effect=fake_git):
+            self.assertEqual(d.policy_at("b" * 40), {"repository": "legacy"})
+        self.assertEqual(asked, ["b" * 40 + ":" + d.POLICY, "b" * 40 + ":" + d.LEGACY_POLICY])
+        with patch.object(d, "git", side_effect=subprocess.CalledProcessError(128, ["git"])):
+            with self.assertRaises(subprocess.SubprocessError):
+                d.policy_at("c" * 40)
+        self.assertTrue(d.needs_morning_preview([d.POLICY]) and d.needs_morning_preview([d.LEGACY_POLICY]))
+        self.assertFalse(d.needs_morning_preview(["tools/delivery/_delivery.py", "tools/delivery/_test_delivery.py"]))
 
     def test_policy_cannot_omit_all_checks(self):
         for cfg in ({}, {"workflows": []}, {"workflows": [{"path": ".github/workflows/ci.yml", "jobs": []}]}):

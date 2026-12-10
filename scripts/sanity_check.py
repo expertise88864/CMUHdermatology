@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-push.bat 在 commit 前的自檢：
+發佈前的自檢(scripts/push_helper.py 呼叫;原 push.bat 已於 2026-12-10 刪除)：
   1. settings/ 不可被 git 追蹤（含密碼）
   2. .gitignore 必須排除 settings/、_originals/、安裝包/、*.log、.deps_cache、python_embed/
   3. cmuh_common.version 可正常 import 並讀到 CURRENT_VERSION

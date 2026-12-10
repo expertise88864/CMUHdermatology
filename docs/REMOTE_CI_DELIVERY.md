@@ -15,7 +15,7 @@ change medical content, visual baselines, credentials, recipients or scoring.
    Full tests, types, coverage, browsers and generation drift run on GitHub.
 6. Websites: create a same-repository PR to main and wait for exact-SHA Preview.
    Do not use production screenshots as proof of candidate correctness.
-7. Run: python _delivery.py verify FULL_SHA --phase candidate --wait 1800
+7. Run: python tools/delivery/_delivery.py verify FULL_SHA --phase candidate --wait 1800
 8. Review the whole PR once: python tools/pr_review.py (opens the PR if needed).
    gpt-6.2-astra/medium (user decision 2026-11-18, replacing gpt-6.1-sol/xhigh) read-only
    reviews merge-base(main, head)..head, including resume rounds and pending backfill; the
@@ -36,7 +36,7 @@ The pre-push hook independently retrieves GitHub evidence (candidate CI plus the
 review status covering every promoted commit); no cached approval flag,
 environment override, skip token or --no-verify is accepted.
 Then run:
-    python _delivery.py verify FULL_SHA --phase main --wait 1800
+    python tools/delivery/_delivery.py verify FULL_SHA --phase main --wait 1800
 Record all applicable CI and actual deployment/smoke evidence separately.
 
 ## Project boundaries
@@ -55,7 +55,7 @@ Record all applicable CI and actual deployment/smoke evidence separately.
   confirmation and Ubuntu-generated artifacts; never auto-update to get a green run.
 
 ## Evidence and limits
-_delivery_policy.json names required workflows/jobs and successful validation steps.
+tools/delivery/_delivery_policy.json names required workflows/jobs and successful validation steps.
 Missing, duplicated, incomplete or skipped required steps block publication even
 when the containing job says success. Conditional phase-only steps are documented.
 Only documented conditional

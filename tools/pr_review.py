@@ -7,7 +7,7 @@ then records the outcome on GitHub instead of in commits:
 
 * a PR comment with the verdict, exact base/head SHAs, session and findings;
 * a commit status ``codex-review/gpt-6.2-astra`` on the exact head SHA, which
-  ``_delivery.py`` checks before promoting that SHA to main.
+  ``tools/delivery/_delivery.py`` checks before promoting that SHA to main.
 
 Usage (clean checkout of the exact, already pushed codex/* head):
     python tools/pr_review.py                       # first round; opens the PR if missing
@@ -39,7 +39,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 CONTEXT = "codex-review/gpt-6.2-astra"
 # Retired reviewer contexts: read only to recover the range a historical review
-# covered (backfill), never accepted as approval (_delivery.py ignores them).
+# covered (backfill), never accepted as approval (tools/delivery/_delivery.py ignores them).
 LEGACY_CONTEXTS = ("codex-review/gpt-6.1-sol",)
 MODEL = "gpt-6.2-astra"
 EFFORT = "medium"
@@ -67,9 +67,9 @@ def git(*args: str) -> str:
 
 
 def repository() -> str:
-    repo = json.loads((ROOT / "_delivery_policy.json").read_text(encoding="utf-8"))["repository"]
+    repo = json.loads((ROOT / "tools" / "delivery" / "_delivery_policy.json").read_text(encoding="utf-8"))["repository"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
-        raise Blocked("Invalid repository in _delivery_policy.json")
+        raise Blocked("Invalid repository in tools/delivery/_delivery_policy.json")
     return repo
 
 

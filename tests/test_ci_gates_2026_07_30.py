@@ -24,6 +24,13 @@ import check_coverage  # noqa: E402
 import check_skips  # noqa: E402
 
 
+
+def _pyright_config() -> dict:
+    """[2026-12-10] pyright 設定由 pyrightconfig.json 合併到 pyproject.toml 的 [tool.pyright]。"""
+    import tomllib
+    with open(os.path.join(REPO_ROOT, "pyproject.toml"), "rb") as fh:
+        return dict(tomllib.load(fh)["tool"]["pyright"])
+
 def _run(script: str, *args) -> subprocess.CompletedProcess:
     # ★encoding="utf-8" 而不是 text=True★
     #   關卡腳本自己把 stdout 轉成 UTF-8（_make_stdout_robust）；這裡若用
@@ -115,7 +122,7 @@ def test_coverage_gate_fails_when_a_layer_disappears(tmp_path):
 
 def test_coverage_floors_file_matches_the_layers_the_script_produces():
     """門檻檔裡的鍵一定要是 classify() 真的會產生的分層（打錯字＝那條門檻永遠不生效）。"""
-    with open(os.path.join(REPO_ROOT, "coverage_floors.json"),
+    with open(os.path.join(REPO_ROOT, "tools", "ci", "coverage_floors.json"),
               encoding="utf-8") as fh:
         floors = {k for k in json.load(fh) if not k.startswith("//")}
     assert floors == {"shared", "entrypoints", "total"}
@@ -293,13 +300,12 @@ def test_skip_guard_fails_on_a_corrupt_report(tmp_path):
 def test_the_type_debt_baseline_only_lists_disabled_rules():
     """★基線只能記【目前關掉的】規則★
 
-    如果某條規則已經在 pyrightconfig.json 啟用了，它的錯誤數必然是 0，留在基線裡
+    如果某條規則已經在 pyproject.toml 的 [tool.pyright] 啟用了，它的錯誤數必然是 0，留在基線裡
     只會讓人以為「還欠著這麼多」。反過來，基線裡漏掉某條被關掉的規則，那條就
     完全沒有棘輪保護。
     """
-    with open(os.path.join(REPO_ROOT, "pyrightconfig.json"), encoding="utf-8") as fh:
-        cfg = json.load(fh)
-    with open(os.path.join(REPO_ROOT, "type_debt_baseline.json"),
+    cfg = _pyright_config()
+    with open(os.path.join(REPO_ROOT, "tools", "ci", "type_debt_baseline.json"),
               encoding="utf-8") as fh:
         baseline = {k for k in json.load(fh) if not k.startswith("//")}
 
@@ -316,8 +322,7 @@ def test_the_type_debt_baseline_only_lists_disabled_rules():
 
 def test_the_two_clean_rules_are_actually_enabled():
     """實測為 0 的規則要真的打開 —— 否則「已經沒有債」這件事沒有被鎖住。"""
-    with open(os.path.join(REPO_ROOT, "pyrightconfig.json"), encoding="utf-8") as fh:
-        cfg = json.load(fh)
+    cfg = _pyright_config()
     assert cfg.get("reportOptionalIterable") == "error"
     assert cfg.get("reportRedeclaration") == "error"
 
@@ -387,7 +392,7 @@ def test_gitleaks_does_not_exclude_whole_directories_of_source():
     ★要先剥掉註解才比對★：設定檔裡有一段註解在【解釋為什麼不能這樣寫】，
     直接對整份檔比對會被自己的註解騙過去（同一個坑本專案踩過幾次）。
     """
-    lines = io.open(os.path.join(REPO_ROOT, ".gitleaks.toml"),
+    lines = io.open(os.path.join(REPO_ROOT, "security", "gitleaks.toml"),
                     encoding="utf-8").read().splitlines()
     code = " ".join(ln for ln in lines if not ln.lstrip().startswith("#"))
     assert "^tests/" not in code, "不可用路徑整片略過測試目錄"
@@ -399,7 +404,7 @@ def test_gitleaks_does_not_exclude_whole_directories_of_source():
 
 def test_gitleaks_allowlist_targets_the_fake_values_themselves():
     """允許清單要鎖在【假值本身】——值一變就重新告警，這正是我們要的。"""
-    text = io.open(os.path.join(REPO_ROOT, ".gitleaks.toml"),
+    text = io.open(os.path.join(REPO_ROOT, "security", "gitleaks.toml"),
                    encoding="utf-8").read()
     for fake in ("A123456789", "secret", "cmuhdermatology@gmail"):
         assert fake in text, f"測試用的假值 {fake} 應該逐一列在允許清單"
@@ -455,14 +460,14 @@ def test_ci_does_not_gate_skips_on_a_magic_number():
     """★[2026-07-31] 舊版在 ci.yml 設 `CMUH_MAX_SKIPPED: "0"`★
 
     那個 0 是推理出來的、不是量出來的（漏看了一支平台條件 skip），CI 從加上這道
-    關卡起連紅四輪。判準現在寫在 skip_expectations.json，ci.yml 不該再有數字。
+    關卡起連紅四輪。判準現在寫在 tools/ci/skip_expectations.json，ci.yml 不該再有數字。
     """
     text = io.open(os.path.join(REPO_ROOT, ".github", "workflows", "ci.yml"),
                    encoding="utf-8").read()
     body = "\n".join(ln for ln in text.splitlines()
                      if not ln.lstrip().startswith("#"))
     assert "CMUH_MAX_SKIPPED" not in body
-    assert os.path.exists(os.path.join(REPO_ROOT, "skip_expectations.json"))
+    assert os.path.exists(os.path.join(REPO_ROOT, "tools", "ci", "skip_expectations.json"))
 
 
 def test_every_ratchet_reports_even_when_an_earlier_one_is_red():
@@ -603,7 +608,7 @@ def test_the_type_debt_fingerprint_drops_line_numbers():
 
 
 def test_the_type_debt_baseline_paths_are_all_relative():
-    with open(os.path.join(REPO_ROOT, "type_debt_baseline.json"),
+    with open(os.path.join(REPO_ROOT, "tools", "ci", "type_debt_baseline.json"),
               encoding="utf-8") as fh:
         raw = json.load(fh)
     for rule, fps in raw.items():
@@ -628,14 +633,16 @@ def test_pyright_output_is_decoded_as_utf8_not_locale():
     import type_debt
     # ★要先剝掉註解★：那段註解本身在解釋「為什麼不能用 text=True」，
     # 直接對原始碼比對會被自己的註解騙過去。
-    raw = inspect.getsource(type_debt._rule_diagnostics)
+    # [2026-12-10] 檢查真正呼叫 pyright 的 _run_pyright(以前看 _rule_diagnostics,是讀設定檔那行的
+    # encoding="utf-8" 讓它碰巧通過;設定改成 pyproject.toml 用 tomllib 讀之後就露出來了)
+    raw = inspect.getsource(type_debt._run_pyright)
     src = "\n".join(ln.split("#", 1)[0] for ln in raw.splitlines())
-    assert 'encoding="utf-8"' in src
+    assert "subprocess.run(" in src and 'encoding="utf-8"' in src
     assert "text=True" not in src, "text=True 是拿 locale 解碼"
 
 
 def test_the_baseline_has_no_locale_mojibake():
-    with open(os.path.join(REPO_ROOT, "type_debt_baseline.json"),
+    with open(os.path.join(REPO_ROOT, "tools", "ci", "type_debt_baseline.json"),
               encoding="utf-8") as fh:
         raw = json.load(fh)
     hits = [fp for rule, fps in raw.items() if not rule.startswith("//")
@@ -766,7 +773,7 @@ def test_the_scope_is_empty_at_module_level_and_on_unparsable_files(tmp_path):
 
 
 def test_the_baseline_fingerprints_all_have_the_scope_field():
-    with open(os.path.join(REPO_ROOT, "type_debt_baseline.json"),
+    with open(os.path.join(REPO_ROOT, "tools", "ci", "type_debt_baseline.json"),
               encoding="utf-8") as fh:
         raw = json.load(fh)
     for rule, fps in raw.items():
@@ -860,10 +867,10 @@ def test_an_unparseable_pyright_run_still_produces_an_annotation(monkeypatch,
     import type_debt
 
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    monkeypatch.setattr(type_debt, "MAIN_CONFIG", str(tmp_path / "cfg.json"))
+    monkeypatch.setattr(type_debt, "MAIN_CONFIG", str(tmp_path / "pyproject.toml"))
     monkeypatch.setattr(type_debt, "TEMP_CONFIG", str(tmp_path / "tmp.json"))
-    with open(tmp_path / "cfg.json", "w", encoding="utf-8") as fh:
-        fh.write("{}")
+    with open(tmp_path / "pyproject.toml", "w", encoding="utf-8") as fh:
+        fh.write("[tool.pyright]\n")
 
     class _Broken:
         stdout = "pyright: command not found"     # 不是 JSON

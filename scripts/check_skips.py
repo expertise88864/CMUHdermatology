@@ -24,7 +24,7 @@ checkout 一定是 LF）。於是 CI 從加上這道關卡的那一次起就沒�
 之間的差別 —— 只要有人把數字調大一次，兩者就都放行了。而「把數字調大」正是這道
 關卡紅燈時最順手的反應。
 
-現在改成：**每一個 skip 都必須事先被宣告**（`skip_expectations.json` 記理由樣式、
+現在改成：**每一個 skip 都必須事先被宣告**（`tools/ci/skip_expectations.json` 記理由樣式、
 數量上限與為什麼合理）。沒宣告過的 skip 理由一律紅，不管數量多少；宣告過的超出
 上限也紅。要放行就得寫下「為什麼這個 skip 是環境造成的、不是測試被關掉」。
 
@@ -40,7 +40,7 @@ import xml.etree.ElementTree as ET
 
 # ★路徑錨在 __file__，不靠 CWD★ 從別的目錄呼叫時不可以安靜地找不到期待檔而放行。
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXPECTATIONS_PATH = os.path.join(_REPO_ROOT, "skip_expectations.json")
+EXPECTATIONS_PATH = os.path.join(_REPO_ROOT, "tools", "ci", "skip_expectations.json")
 
 
 def _make_stdout_robust() -> None:
@@ -194,7 +194,7 @@ def main(argv: list) -> int:
             "\n\n被 skip 的測試不會讓套件變紅 ——「全套綠燈」跟「那批根本沒跑」"
             "長得一模一樣。\n"
             "若確認是環境造成（而不是一批測試被靜默關掉），請在 "
-            "skip_expectations.json 新增條目並寫清楚 why；"
+            "tools/ci/skip_expectations.json 新增條目並寫清楚 why；"
             "★不要只把 max 調大★。")
         print("\n[skips] ★skip 守衛不通過★")
         for line in body.splitlines():

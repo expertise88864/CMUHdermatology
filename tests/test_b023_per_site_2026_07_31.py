@@ -21,7 +21,7 @@ import sys
 import pytest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-RUFF_TOML = os.path.join(REPO_ROOT, "ruff.toml")
+RUFF_TOML = os.path.join(REPO_ROOT, "pyproject.toml")     # [2026-12-10] ruff 設定合併到 [tool.ruff]
 
 
 def _ruff(*args, cwd=REPO_ROOT) -> subprocess.CompletedProcess:
@@ -38,7 +38,7 @@ def test_b023_is_no_longer_globally_ignored():
     code = "\n".join(ln for ln in text.splitlines()
                      if not ln.lstrip().startswith("#"))
     assert "B023" not in code, (
-        "ruff.toml 的設定區不可再出現 B023（那代表它又被整批關掉了）")
+        "pyproject.toml 的設定區不可再出現 B023（那代表它又被整批關掉了）")
     assert re.search(r"^ignore\s*=\s*\[\s*\]", code, re.M), \
         "ignore 應該是空的"
 
@@ -167,7 +167,7 @@ def _b023_noqa_lines() -> list:
 def test_every_b023_noqa_carries_a_reason():
     """★裸的 noqa 等於小型的全域 ignore★ 沒有理由就沒人敢動它，也沒人知道它還成不成立。"""
     bare = [(p, i) for p, i, line in _b023_noqa_lines()
-            if "見 ruff.toml" not in line]
+            if "見 pyproject.toml" not in line]
     assert not bare, f"這些 noqa 沒有指向判斷依據：{bare}"
 
 

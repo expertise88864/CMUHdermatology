@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""push.bat 的核心邏輯（用 Python 寫，避免 BAT 在 UTF-8 環境下解析錯誤）。
+"""發佈工具(`python scripts/push_helper.py`;以前由根目錄的 push.bat 呼叫,2026-12-10 主資料夾整理時刪掉 push.bat)。
 
 流程：
   1. sanity check：settings/ 不可被追蹤、.gitignore 完整、version.py 可讀
@@ -16,7 +16,7 @@
   --emergency 已停用；不可豁免候選與正式 exact-SHA 遠端 CI。
 
 `step_quality_gate` 保留為人工診斷／舊測試可直接呼叫的完整本機檢查，正式
-remote-first 發佈流程不呼叫它；權威流程見 REMOTE_CI_DELIVERY.md。
+remote-first 發佈流程不呼叫它；權威流程見 docs/REMOTE_CI_DELIVERY.md。
 """
 from __future__ import annotations
 
@@ -794,7 +794,8 @@ def step_candidate_gate(emergency_reason: str = "") -> None:
     if emergency_reason:
         fail("緊急參數不能繞過候選驗證。")
     run([sys.executable, "-m", "ruff", "check", "src", "scripts", "tests"])
-    run([sys.executable, "-m", "unittest", "_test_delivery"])
+    run([sys.executable, "-m", "unittest", "discover", "-s", "tools/delivery", "-t", "tools/delivery",
+         "-p", "_test_delivery.py"])
 
 
 def main(argv: list) -> int:
@@ -874,7 +875,7 @@ def main(argv: list) -> int:
     print("\n" + "=" * 60)
     print(f"  已推送 v{new_ver}，SHA {final_sha}；尚待 GitHub CI 全綠核對。")
     print("  本機通過不等於 GitHub CI 成功；請追蹤此完整 SHA 的所有適用檢查。")
-    print("  候選分支不供使用端更新；請以 _delivery.py 核對後再發佈同一 SHA 至 main。")
+    print("  候選分支不供使用端更新；請以 tools/delivery/_delivery.py 核對後再發佈同一 SHA 至 main。")
     print("=" * 60)
     return 0
 

@@ -32,7 +32,7 @@ class ReviewerProfileTests(unittest.TestCase):
             "codex_review_identity", ROOT / "tools" / "codex_review_identity.py")
         identity = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(identity)
-        spec = importlib.util.spec_from_file_location("_delivery_gate", ROOT / "_delivery.py")
+        spec = importlib.util.spec_from_file_location("_delivery_gate", ROOT / "tools" / "delivery" / "_delivery.py")
         delivery = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(delivery)
         self.assertEqual((pr.MODEL, pr.EFFORT), ("gpt-6.2-astra", "medium"))

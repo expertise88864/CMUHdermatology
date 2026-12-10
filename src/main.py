@@ -8289,11 +8289,11 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 def _parallel_fetch_main():
                     t0 = time.perf_counter()
                     sess = _get_thread_local_reg52_session()
-                    ok_main, remain_main = _source_backoff_allow(sk_main)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                    ok_main, remain_main = _source_backoff_allow(sk_main)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                     if not ok_main:
-                        stale = _reg52_stale_fallback(cache_main_key, "main", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                        stale = _reg52_stale_fallback(cache_main_key, "main", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         if stale is not None:
-                            source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                            source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                             # ★三元組★ 這條 backoff-stale 分支上一版漏改，
                             #   呼叫端解包三個值 → ValueError，整輪刷新直接爆掉。
                             #   stale 不是新抓的 → fresh=False。
@@ -8302,20 +8302,20 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     try:
                         with _acquire_reg52_fetch_slot():
                             with _session_http_guard(sess):
-                                response = sess.get(target_url, timeout=REG52_MAIN_TIMEOUT, verify=verify_main)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                                response = sess.get(target_url, timeout=REG52_MAIN_TIMEOUT, verify=verify_main)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                                 response.raise_for_status()
                                 response.encoding = 'big5'
                                 hm = response.text
                     except requests.exceptions.RequestException:
                         delay, cnt = _source_backoff_fail(
-                            sk_main,  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                            sk_main,  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                             REG52_MAIN_BACKOFF_BASE_SECONDS,
                             REG52_MAIN_BACKOFF_MAX_SECONDS,
                         )
                         logging.warning(f"[BACKOFF] main fetch fail {doctor_name} {doc_no}, fail={cnt}, delay={delay:.1f}s")
-                        stale = _reg52_stale_fallback(cache_main_key, "main", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                        stale = _reg52_stale_fallback(cache_main_key, "main", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         if stale is not None:
-                            source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                            source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                             return stale, int((time.perf_counter() - t0) * 1000), False
                         raise
                     # ★[2026-08-02 外審 P1] 這裡【還不能】寫快取或宣告成功★
@@ -8332,12 +8332,12 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     sk_dayoff = f"dayoff:{doc_no}"
                     ok_dayoff, _ = _source_backoff_allow(sk_dayoff)
                     if not ok_dayoff:
-                        stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                        stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         return (stale or ""), 0, True
                     try:
                         with _acquire_reg52_fetch_slot():
                             with _session_http_guard(sess):
-                                dayoff_response = sess.get(dayoff_url, timeout=REG52_DAYOFF_TIMEOUT, verify=verify_dayoff)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                                dayoff_response = sess.get(dayoff_url, timeout=REG52_DAYOFF_TIMEOUT, verify=verify_dayoff)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                                 dayoff_response.raise_for_status()
                                 dayoff_response.encoding = "big5"
                                 hd = dayoff_response.text
@@ -8345,7 +8345,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                         #   維護頁/登入頁/空殼頁都是 200。原本抓完就寫快取並清
                         #   退避 —— 壞頁會蓋掉上一份好的休診資料，而休診覆蓋
                         #   消失＝★停診的診次被顯示成正常門診★。
-                        _do = _classify_dayoff_html(hd)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                        _do = _classify_dayoff_html(hd)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         if not _do.ok:
                             # ★[2026-08-08 外審 P1] 本機的錯不記在遠端頭上★
                             #   `parser_unavailable`(bs4/lxml 壞掉)是 LOCAL_ERROR:
@@ -8357,19 +8357,19 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                                     "休診表回應不是 reg52 頁（%s）→ 不寫快取、記退避",
                                     _do.describe())
                                 _source_backoff_fail(
-                                    sk_dayoff,  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                                    sk_dayoff,  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                                     REG52_EXTERNAL_BACKOFF_BASE_SECONDS,
                                     REG52_EXTERNAL_BACKOFF_MAX_SECONDS,
                                 )
                             else:
-                                degraded_sources.add("dayoff")  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                                degraded_sources.add("dayoff")  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                                 logging.error(
                                     "[本機] 休診表無法判定（%s）→ 不寫快取、"
                                     "★不取得止掛寄信資格★（不記遠端退避）",
                                     _do.describe())
-                            stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                            stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                             return (stale or ""), int((time.perf_counter() - t0) * 1000), False
-                        _cache_set(dayoff_cache_key, hd)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                        _cache_set(dayoff_cache_key, hd)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         _source_backoff_success(sk_dayoff)
                         return hd, int((time.perf_counter() - t0) * 1000), False
                     except requests.exceptions.RequestException as e:
@@ -8380,7 +8380,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                             REG52_EXTERNAL_BACKOFF_MAX_SECONDS,
                         )
                         logging.warning(f"[BACKOFF] dayoff fetch fail {doctor_name} {doc_no}, fail={cnt}, delay={delay:.1f}s")
-                        stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                        stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         return (stale or ""), int((time.perf_counter() - t0) * 1000), False
 
                 with ThreadPoolExecutor(max_workers=2, thread_name_prefix="r52pair") as pool:
@@ -8591,20 +8591,20 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 cached = _cache_get(cache_key, ttl_seconds, evict_expired=False)
                 timing_key = f"{label}_fetch_ms"
                 if cached is not None:
-                    source_timing[timing_key] = 0  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
-                    source_timing["cache_hit_html"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                    source_timing[timing_key] = 0  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                    source_timing["cache_hit_html"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                     return cached
                 if source_key:
                     ok_external, remain_external = _source_backoff_allow(source_key)
                     if not ok_external:
                         logging.info(f"[BACKOFF] skip {label} fetch {doctor_name} {doc_no}, remaining={remain_external:.1f}s")
-                        source_timing[timing_key] = 0  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
-                        source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
-                        stale = _reg52_stale_fallback(cache_key, label, degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                        source_timing[timing_key] = 0  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                        source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                        stale = _reg52_stale_fallback(cache_key, label, degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         return stale or ""
                 # ★只是備援候選，不是「用了舊資料」★（見 _reg52_stale_candidate）
-                stale = _reg52_stale_candidate(cache_key)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
-                external_jobs.append((label, cache_key, fetcher, stale))  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                stale = _reg52_stale_candidate(cache_key)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                external_jobs.append((label, cache_key, fetcher, stale))  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                 return ""
 
             # ★[2026-08-01 外審] 這四支【一定要傳 None】★
@@ -8668,7 +8668,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 elif stale_html:
                     # ★這裡才是「確實用了舊資料」★ 即時抓取失敗、改吃備援。
                     html = stale_html
-                    degraded_sources.add(label)  # noqa: B023  closure 在同一輪內同步執行完，見 ruff.toml
+                    degraded_sources.add(label)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                 return label, html, int((time.perf_counter() - t0) * 1000)
 
             if external_jobs:

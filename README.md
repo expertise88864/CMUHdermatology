@@ -19,6 +19,9 @@
 | `settings/`、`versions/` | 本機設定與更新後的版本（不要手動刪） |
 
 `manifest.json`、`version_pointer.py`、`current.txt`、`requirements*.txt` 是線上更新與啟動器要找的檔，必須留在主資料夾。
+開發用的檔也收進子資料夾：交付關卡 `tools/delivery/`、CI 基準 `tools/ci/`、gitleaks 設定 `security/gitleaks.toml`、
+交付規則 `docs/REMOTE_CI_DELIVERY.md`；ruff 與 pyright 設定合併在 `pyproject.toml`（工具只在根目錄找它）。
+根目錄另外只留 `README.md`、`AGENTS.md`、`CLAUDE.md` 與 `.git*` 設定。
 
 | 啟動器 | 原始入口 | 用途 |
 | --- | --- | --- |
@@ -39,7 +42,7 @@
 
 ## 修改與交付
 
-以使用者最新定案、`AGENTS.md`、[REMOTE_CI_DELIVERY.md](REMOTE_CI_DELIVERY.md) 及 `_delivery_policy.json` 為準。隔離 `codex/*` 分支：相關本機回歸與快速檢查 → 完整 diff 的獨立 Codex／Claude review → 候選 exact-SHA 遠端 CI → **同一 SHA** 正常快轉進 main → 正式 exact-SHA CI 與適用假環境 smoke。文件與空 audit commit 也遵守此流程。
+以使用者最新定案、`AGENTS.md`、[REMOTE_CI_DELIVERY.md](docs/REMOTE_CI_DELIVERY.md) 及 `tools/delivery/_delivery_policy.json` 為準。隔離 `codex/*` 分支：相關本機回歸與快速檢查 → 完整 diff 的獨立 Codex／Claude review → 候選 exact-SHA 遠端 CI → **同一 SHA** 正常快轉進 main → 正式 exact-SHA CI 與適用假環境 smoke。文件與空 audit commit 也遵守此流程。
 
 PR review／diff review／續審／補審一律 `gpt-6.2-astra`／`medium`（2026-11-18 定案，取代 2026-10-14 的 `gpt-6.1-sol`／`xhigh`；經 `tools/pr_review.py`／`tools/codex_review.sh` 並驗證實際模型）；切換前帶 Claude pending 的補審仍用完整 ID `claude-opus-5-5`、effort `high`、唯讀工具，核對機器回傳 `modelUsage`。額度不足只代表 pending，不能當成核准或省略 CI；較早文件不取代最新使用者定案。
 

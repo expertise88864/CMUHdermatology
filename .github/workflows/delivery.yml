@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Delivery Python regression tests
+        working-directory: tools/delivery
         run: python -m unittest _test_delivery
       - name: Verify committed version and manifest
         env:

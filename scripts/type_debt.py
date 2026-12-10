@@ -4,7 +4,7 @@
 ★[2026-07-30 第二輪外審 P2-07] 為什麼不是「打開 strict」★
 外審建議「pyright strict」。實測過了：把 strict 開在最新、最乾淨的六個模組上就有
 **481 個錯誤**（絕大多數是 Tk 與注入式 callable 的 `partially unknown`）；把
-`pyrightconfig.json` 目前關掉的 11 條規則全開共 **273 個錯誤**。全開只會得到一個
+`pyproject.toml` 的 [tool.pyright](原 pyrightconfig.json)目前關掉的 11 條規則全開共 **273 個錯誤**。全開只會得到一個
 永遠紅燈、因此永遠被忽略的關卡 —— 那比沒有還糟。
 
 所以這裡做的是【棘輪】：記下每條被關掉的規則【現在】有哪些診斷，新的診斷就紅。
@@ -37,7 +37,7 @@ CI 報告「沒有新增型別債」，跟這支腳本宣稱的事情正好相�
 再去懷疑程式碼。
 
 還債流程：修好之後跑 `python scripts/type_debt.py --update`；某條規則歸零時直接把它
-從 `pyrightconfig.json` 的關閉清單移到啟用（並從基線刪掉，`tests/test_ci_gates_*`
+從 `pyproject.toml` [tool.pyright] 的關閉清單移到啟用（並從基線刪掉，`tests/test_ci_gates_*`
 會檢查兩邊一致）。
 """
 from __future__ import annotations
@@ -80,7 +80,7 @@ def annotate(title: str, body: str, level: str = "error") -> None:
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BASELINE_FILE = os.path.join(REPO_ROOT, "type_debt_baseline.json")
+BASELINE_FILE = os.path.join(REPO_ROOT, "tools", "ci", "type_debt_baseline.json")
 
 # 這些套件會帶 type stubs → 版本不同，pyright 的診斷就可能不同。
 # 基線是環境相依的（見本檔開頭），所以每次都把環境印出來/annotate 出來，
@@ -100,7 +100,14 @@ def _environment_note() -> str:
             parts.append(f"{name}=(未安裝)")
     return "環境：" + " ".join(parts)
 TEMP_CONFIG = os.path.join(REPO_ROOT, ".pyright_type_debt.json")
-MAIN_CONFIG = os.path.join(REPO_ROOT, "pyrightconfig.json")
+MAIN_CONFIG = os.path.join(REPO_ROOT, "pyproject.toml")   # [tool.pyright](2026-12-10 由 pyrightconfig.json 合併)
+
+
+def _main_config() -> dict:
+    """pyproject.toml 的 [tool.pyright](與原本 pyrightconfig.json 的內容相同)。"""
+    import tomllib
+    with open(MAIN_CONFIG, "rb") as fh:
+        return dict(tomllib.load(fh)["tool"]["pyright"])
 
 
 def fingerprint(diag: dict) -> str:
@@ -223,8 +230,7 @@ def _rule_diagnostics(rule: str) -> dict:
     ★設定檔一定要寫在 repo 根目錄★：pyright 的 `include` 是相對設定檔位置解析的，
     寫到 %TEMP% 會變成找不到任何檔案而回報 0 個錯誤 —— 一個看起來全綠的假結果。
     """
-    with open(MAIN_CONFIG, encoding="utf-8") as fh:
-        cfg = json.load(fh)
+    cfg = _main_config()
     cfg[rule] = "error"
     return _count_by_rule(_run_pyright(cfg, f"規則 {rule}", _rule_config_path(rule)),
                           [rule])[rule]
@@ -315,8 +321,7 @@ def _all_rule_diagnostics(rules: list) -> dict:
     的話,診斷會【變少】—— 而變少在這道關卡只是警告,不會紅燈,也就是**安靜地
     變弱**。所以:本機用 --fast 當早期警報,CI 用逐條當權威判定。
     """
-    with open(MAIN_CONFIG, encoding="utf-8") as fh:
-        cfg = json.load(fh)
+    cfg = _main_config()
     for rule in rules:
         cfg[rule] = "error"
     return _count_by_rule(_run_pyright(cfg, "--fast 一次跑完"), rules)

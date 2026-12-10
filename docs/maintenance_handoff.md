@@ -58,7 +58,7 @@ apply 沿用兩份 requirements 與既有 runtime constraints，開發工具另�
 
 ### 發佈工具契約
 
-`push.bat` 與 `scripts/push_helper.py` 共用契約：
+`scripts/push_helper.py` 的契約（根目錄的 `push.bat` 已於 2026-12-10 刪除）：
 
 - 無參數／`--help`：顯示說明；不存取 Git、不生成版本。
 - `check`：唯讀核對安全及同一 HEAD 的版本／manifest 雜湊；列出尚待候選驗證的暫存變更。它不是 lint、完整 CI 或 review。
@@ -101,7 +101,7 @@ if ($LASTEXITCODE -ne 0) { throw '候選未完成；查看保留副本與 releas
 $candidateReceipt = Get-Content -LiteralPath (Join-Path $releaseDir 'release.json') -Raw | ConvertFrom-Json
 $candidateSha = $candidateReceipt.sha
 Set-Location (Join-Path $releaseDir 'candidate')
-& $devPython _delivery.py verify $candidateSha --phase candidate --wait 2700
+& $devPython tools/delivery/_delivery.py verify $candidateSha --phase candidate --wait 2700
 if ($LASTEXITCODE -ne 0) { throw '候選 CI 未通過；停止正式發佈' }
 # 後續依本手冊「發佈與補審」：重新 fetch、核對祖先與乾淨狀態、同 SHA 快轉 main。
 ```
@@ -166,6 +166,19 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
   沒有未完成交易）時：根目錄的舊工具檔只有在「維護工具」已有新的一份、且內容（CRLF 統一成 LF）等於 git 歷史裡
   某一版（`RETIRED` 雜湊表）才刪；被改過的保留。根目錄的舊 log 搬進 `logs/`（同名已存在就改名 `.root-old`，
   正被寫入搬不動就下次再試）。之後再搬檔要把舊路徑的歷史雜湊加進 `RETIRED`。
+
+### 第二部分：開發用的檔（使用者 2026-12-10 選「能搬的都搬」）
+
+- `tools/delivery/`：`_delivery.py`、`_delivery_policy.json`、`_test_delivery.py`。`ROOT` 改成 repo 根目錄
+  （`parents[2]`）；讀 base／main 的政策用 `policy_at()`：先找新位置，沒有就讀舊的根目錄位置（搬家那一次 main 還是舊位置）。
+  pre-push hook 執行 `tools/delivery/_delivery.py`；自我測試 `python -m unittest discover -s tools/delivery -t tools/delivery -p _test_delivery.py`
+  （`delivery.yml` 用 `working-directory: tools/delivery`）。
+- `tools/ci/`：`coverage_floors.json`、`skip_expectations.json`、`type_debt_baseline.json`（`scripts/check_coverage.py`、
+  `check_skips.py`、`type_debt.py` 讀這裡）。CI 步驟名稱跟著改，`_delivery_policy.json` 的必要步驟同步。
+- `pyproject.toml`：`ruff.toml` 與 `pyrightconfig.json` 合併成 `[tool.ruff]`、`[tool.pyright]`（內容逐項相同）；
+  `type_debt.py` 用 `tomllib` 讀 `[tool.pyright]` 組暫存設定。noqa 理由改寫「見 pyproject.toml」。
+- `security/gitleaks.toml`（`security.yml` 的 `GITLEAKS_CONFIG`）、`docs/REMOTE_CI_DELIVERY.md`。
+- 刪除：`push.bat`（一律 `python scripts/push_helper.py`）、`migrate.bat`（寫死舊路徑的一次性搬家腳本）。
 
 ## 休閒模式分頁（2026-12-04）
 
@@ -778,7 +791,7 @@ CI 沿用同一組完整 pytest／coverage 參數，透過 `scripts/run_ci_pytes
 
 2026-10-06 補審重現 wrapper 強制 UTF-8 造成的測試環境差異，已改為保留同環境 plain Python 子程序的編碼模式，不傳入 `-X utf8` 或 `-u`；wrapper 自身的 UTF-8 輸出不影響子程序旗標。加入 progress plugin 所需的 scripts 路徑，但原 PYTHONPATH 為空時不再加空項目。證據負向案例先確認完整匿名基準可通過，再分別破壞 dirty、狀態、退出碼、診斷錯誤、終端事件、零案例及報告雜湊；報告雜湊案例先還原前項偽造計數，避免被其他檢查提前擋住。這是原驗證能力修正，沒有降低 CI 門檻或宣稱加速。
 
-wrapper 要求新的 evidence 目錄，拒絕重用；先移除隔離 checkout 的舊 `junit.xml`／`cov.json`。pytest 的失敗退出碼原樣保留；收尾診斷失敗不改成成功。`result.json` 的 `finished` 只表示 pytest 正常結束，**不表示通過**，仍須核對 exit code。子程序被終止、少了 sessionfinish、進度截斷或收尾未完成，都不是完整證據。`Validate pytest evidence` 另外核對完整 SHA、乾淨來源、run／attempt、終端與完成計數及報告雜湊；它不能取代 skip／coverage／型別／安全或 `_delivery.py`。
+wrapper 要求新的 evidence 目錄，拒絕重用；先移除隔離 checkout 的舊 `junit.xml`／`cov.json`。pytest 的失敗退出碼原樣保留；收尾診斷失敗不改成成功。`result.json` 的 `finished` 只表示 pytest 正常結束，**不表示通過**，仍須核對 exit code。子程序被終止、少了 sessionfinish、進度截斷或收尾未完成，都不是完整證據。`Validate pytest evidence` 另外核對完整 SHA、乾淨來源、run／attempt、終端與完成計數及報告雜湊；它不能取代 skip／coverage／型別／安全或 `tools/delivery/_delivery.py`。
 
 `Preserve pytest evidence` 在正常或失敗後嘗試上傳，artifact 名稱包含 SHA、run ID、attempt，保留 14 天。GitHub 強制終止或 runner 消失可能來不及上傳；console 的最後開始階段提供有限線索，不能保證任何中止都會留下完整 artifact。`running` 狀態或單獨檔案不能證明程序仍活著，須查實際 handle／GitHub run。
 
@@ -820,7 +833,7 @@ python -X utf8 -c "import pstats; pstats.Stats('.pytest_cache/ci-coverage-report
 
 ## 接手先核對
 
-1. 讀取最新使用者定案、`AGENTS.md`、`REMOTE_CI_DELIVERY.md`、`_delivery_policy.json`；較早文件作歷史證據。
+1. 讀取最新使用者定案、`AGENTS.md`、`docs/REMOTE_CI_DELIVERY.md`、`tools/delivery/_delivery_policy.json`；較早文件作歷史證據。
 2. `git fetch origin` 後記錄完整 main SHA；查看 `git status --short`、版本、manifest、工作樹及未完成 review。保留他人修改，勿用 `git add -A` 混入交付。
 3. pending 只有在後續 audit 列出**該完整 SHA**且附真正審查證據才結清；不能只查最近一次 passed。
 4. 使用隔離 `codex/*` 分支。先有匿名重現及會失敗的回歸，再最小修正；無確認缺陷就停止改碼。
@@ -862,7 +875,7 @@ python -m pytest -q -p no:cacheprovider tests/test_runtime_diagnostics_2026_09_2
 ```powershell
 python -m ruff check src scripts tests
 python scripts/sanity_check.py
-python -m unittest _test_delivery
+python -m unittest discover -s tools/delivery -t tools/delivery -p _test_delivery.py
 # 來源只核對 HEAD 基底；不能拿未生成的暫存 runtime 內容比對舊 manifest。
 python -X utf8 scripts/push_helper.py check
 # 最終 index 雜湊由 publish 在候選生成版本／manifest 後核對，不能省略。
@@ -905,7 +918,7 @@ $candidateSha = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw '無法取得完整候選 SHA' }
 git push origin "${candidateSha}:refs/heads/codex/your-maintenance-batch"
 if ($LASTEXITCODE -ne 0) { throw '候選推送未確認；先查遠端 SHA，勿盲目重推' }
-python _delivery.py verify $candidateSha --phase candidate --wait 2700
+python tools/delivery/_delivery.py verify $candidateSha --phase candidate --wait 2700
 if ($LASTEXITCODE -ne 0) { throw '候選尚未通過完整 CI；停止後續正式發佈' }
 git fetch origin
 if ($LASTEXITCODE -ne 0) { throw '無法取得最新 main' }
@@ -919,11 +932,11 @@ if ($LASTEXITCODE -ne 0 -or $actualHead -ne $candidateSha) { throw '候選 HEAD 
 # 工作樹須乾淨且 HEAD 仍是 candidateSha，才能執行下一步。
 git push origin "${candidateSha}:refs/heads/main"
 if ($LASTEXITCODE -ne 0) { throw '正式推送未確認；先查遠端 SHA' }
-python _delivery.py verify $candidateSha --phase main --wait 2700
+python tools/delivery/_delivery.py verify $candidateSha --phase main --wait 2700
 if ($LASTEXITCODE -ne 0) { throw '正式 CI 尚未通過；不能宣告交付' }
 ```
 
-`_delivery.py` 核對 policy 的 workflows、jobs、steps；不能以一個綠勾替代。缺失、應跑卻跳過、取消、逾時、讀不到都不通過。main 驗證後跑適用假環境 smoke，附證據才宣告交付；等待可分次查看，不更改門檻。
+`tools/delivery/_delivery.py` 核對 policy 的 workflows、jobs、steps；不能以一個綠勾替代。缺失、應跑卻跳過、取消、逾時、讀不到都不通過。main 驗證後跑適用假環境 smoke，附證據才宣告交付；等待可分次查看，不更改門檻。
 
 `--wait 2700` 是本機最多觀察 45 分鐘，不會修改 GitHub 工作流程的逾時限制。觀察期結束且回報 `in_progress` 時，該步仍未通過，停止後續發佈；先在 GitHub 核對原 run ID／完整 SHA 是否仍在執行，再對同一 SHA、同一 phase 重跑上面的 `verify` 命令繼續觀察。此命令只查證據，不會重啟 CI。不要只因本機等待結束就取消或重啟原工作流程。若 GitHub 已回報 failure、cancelled 或 timed_out，按真正失敗診斷；API 讀不到也不能推定仍在執行或已通過。
 
