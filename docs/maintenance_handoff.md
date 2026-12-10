@@ -151,13 +151,16 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
   `requirements*.txt`（舊版診間電腦從 GitHub 根目錄抓 manifest，啟動器用固定路徑讀 resolver，不能搬）。
 - `維護工具/`：清理重複打卡、清除所有皮膚科排程、診斷打卡重複執行（`.cmd`＋`.ps1`）、開機自動啟動的兩支 `.ps1`、
   `HIS熱鍵ID修正工具.py`＋使用說明、`pull_update.bat`。`sync_manifest.py` 的 extras 改成新路徑。
-  根目錄三支 `.cmd` 維持「只寫 ASCII」：開機自動啟動兩支用自己的檔名往下一層找同名 `.ps1`（找不到才用同一層，
-  舊配置也能跑）；`修正HIS熱鍵ID.cmd` 用 `HIS*ID*.py` 萬用字元找同一層與下一層。搬走的腳本自己判斷程式資料夾：
+  根目錄三支 `.cmd` 維持「只寫 ASCII」，而且只用**確切路徑**（外審：不可以掃子資料夾、拿別處的同名檔去提權執行）：
+  開機自動啟動兩支交給 PowerShell 用字碼組出「維護工具\<同名>.ps1」，沒有才用同一層（舊配置）；
+  `修正HIS熱鍵ID.cmd` 交給 Python（`-c`，字碼組路徑、`runpy` 執行）跑「維護工具\HIS熱鍵ID修正工具.py」，
+  沒有才用同一層。路徑都經環境變數（`CMUH_APP`、`CMUH_FIX_APP`）傳入，是資料不是原始碼。搬走的腳本自己判斷程式資料夾：
   `安裝開機自動啟動.ps1` 同一層沒有 `.pyw` 就用上一層；熱鍵工具同一層沒有 `src/` 就用上一層；`pull_update.bat`
   同一層沒有 `.pyw` 就 `cd ..`。
 - `logs/`：`paths.get_logs_dir()`／`get_log_path()`；主程式、排班的 `automation_ui.log`、點座標、`app.log`，
   以及啟動器（`_log_file`，六支逐字相同、在測試擷取的區塊內）、`version_pointer.py`、`bootstrap_recovery` 寫的
   `startup_crash.log`、`version_pointer.log`、`update_recovery.log`。建不起 `logs/` 時退回根目錄。
+  啟動失敗的對話框顯示實際寫入的路徑（`crash_log`），不寫死 `logs\`。
   守護程式設定 schema 8：主程式的 `log_path` 改 `logs/automation_ui.log`（主程式的 log 新鮮度檢查本來就是 0）。
 - 診間電腦的舊檔：線上更新不會刪檔。`cmuh_common/root_tidy.py` 在主程式背景清理（`cache_cleanup`，持有更新寫入鎖、
   沒有未完成交易）時：根目錄的舊工具檔只有在「維護工具」已有新的一份、且內容（CRLF 統一成 LF）等於 git 歷史裡

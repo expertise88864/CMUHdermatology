@@ -8,7 +8,6 @@
 import importlib
 import importlib.util
 import os
-import re
 import sys
 
 import pytest
@@ -168,18 +167,18 @@ class TestEntryPoints:
         assert os.path.isfile(os.path.join(ROOT, TOOLS, GUIDE_NAME))
         assert not os.path.exists(os.path.join(ROOT, TOOL_NAME))      # 主資料夾只留雙擊入口
 
-    def test_the_double_click_entry_finds_exactly_this_tool(self):
-        """`.cmd` 用 ASCII 萬用字元 HIS*ID*.py 找工具(批次檔原始碼不放中文指令)
-        → 程式資料夾裡必須剛好只有它一支符合。"""
+    def test_the_double_click_entry_runs_exactly_this_tool(self):
+        """[2026-12-10 外審] `.cmd` 只寫 ASCII:由 Python 用字碼組出「維護工具/HIS熱鍵ID修正工具.py」
+        這個確切路徑(舊配置:同一層),不掃其他資料夾 —— 別處的同名檔不會被拿去用管理員權限執行。"""
         cmd = self._read("修正HIS熱鍵ID.cmd")
-        assert r'for /d %%D in ("%~dp0*") do for %%F in ("%%~fD\HIS*ID*.py") do set "SCRIPT=%%~fF"' in cmd
+        assert "for /d" not in cmd and "HIS*ID*.py" not in cmd
         assert "test_yiling_menu_id" not in cmd
-        hits = [os.path.join(d, n) for d in os.listdir(ROOT) if os.path.isdir(os.path.join(ROOT, d))
-                for n in os.listdir(os.path.join(ROOT, d)) if re.fullmatch(r"HIS.*ID.*\.py", n, re.I)]
-        assert hits == [os.path.join(TOOLS, TOOL_NAME)]                # 下一層只有它一支符合
-        assert not [n for n in os.listdir(ROOT) if re.fullmatch(r"HIS.*ID.*\.py", n, re.I)]
+        launch = next(ln for ln in cmd.splitlines() if ln.startswith('set "LAUNCH='))
+        code = launch[len('set "LAUNCH='):-1]
+        assert launch.isascii() and code.encode().decode("unicode_escape").count(TOOLS) == 1
+        assert TOOL_NAME in code.encode().decode("unicode_escape")
         for ln in cmd.splitlines():
-            if "SCRIPT" in ln and not ln.lstrip().upper().startswith("REM"):
+            if not ln.lstrip().upper().startswith("REM") and ("LAUNCH" in ln or "CMUH_FIX_APP" in ln):
                 assert ln.isascii(), ln
 
     def test_the_dev_entry_points_at_it_too(self):

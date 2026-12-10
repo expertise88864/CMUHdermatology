@@ -35,37 +35,30 @@ exit /b 0
 :elevated
 chcp 65001 >nul
 cd /d "%~dp0"
-REM The tool's file name is Chinese (HIS熱鍵ID修正工具.py); command lines stay
-REM ASCII so the batch parser never depends on the console code page: the
-REM wildcard below matches it. Since 2026-12-10 it lives in the maintenance-tools
-REM subfolder (Chinese name, so it is found by wildcard one level down); the old
-REM layout kept it next to this file.
-set "SCRIPT="
-for %%F in ("%~dp0HIS*ID*.py") do set "SCRIPT=%%~fF"
-for /d %%D in ("%~dp0*") do for %%F in ("%%~fD\HIS*ID*.py") do set "SCRIPT=%%~fF"
-
-if not defined SCRIPT (
-    echo [ERROR] HIS hotkey ID fix tool HIS*ID*.py not found. Update first:
-    echo   restart any CMUH program to auto-update, then run this again.
-    goto :hold
-)
+REM The tool's file name is Chinese (HIS熱鍵ID修正工具.py) and since 2026-12-10 it
+REM lives in the maintenance-tools subfolder. Command lines stay ASCII so the batch
+REM parser never depends on the console code page: Python builds that exact path from
+REM code points (old layout: next to this file) and runs it. No wildcard search, so
+REM a stray copy in some other folder can never be run with admin rights.
+set "CMUH_FIX_APP=%~dp0"
+set "LAUNCH=import os,runpy,sys;a=os.environ['CMUH_FIX_APP'];n='HIS\u71b1\u9375ID\u4fee\u6b63\u5de5\u5177.py';c=[os.path.join(a,'\u7dad\u8b77\u5de5\u5177',n),os.path.join(a,n)];t=next((p for p in c if os.path.isfile(p)),None);t or sys.exit('[ERROR] HIS hotkey ID fix tool not found. Restart any CMUH program to auto-update, then run this again.');sys.argv=[t];runpy.run_path(t,run_name='__main__')"
 
 REM Python resolution: app-local embedded python first (安裝Python.bat layout),
 REM then the py launcher (only present with real installs), then bare python
 REM last -- on machines with the App Execution Alias enabled, bare `python`
 REM can be the Microsoft Store stub that never runs anything.
 if exist "%~dp0python_embed\python.exe" (
-    "%~dp0python_embed\python.exe" "%SCRIPT%"
+    "%~dp0python_embed\python.exe" -c "%LAUNCH%"
     goto :after
 )
 where py >nul 2>nul
 if not errorlevel 1 (
-    py -3 "%SCRIPT%"
+    py -3 -c "%LAUNCH%"
     goto :after
 )
 where python >nul 2>nul
 if not errorlevel 1 (
-    python "%SCRIPT%"
+    python -c "%LAUNCH%"
     goto :after
 )
 echo [ERROR] Python not found. Run 安裝Python.bat first.

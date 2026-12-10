@@ -155,9 +155,10 @@ def _report_startup_crash(program_name, *, show_dialog=True):
     寫明禁止的東西（無人看顧不可跳窗）加了回去。
     """
     tb = traceback.format_exc()
+    crash_log = _log_file("startup_crash.log")       # 寫哪裡就告訴人哪裡(logs 建不起來時在程式資料夾)
     exc = sys.exc_info()[1]
     try:
-        with open(_log_file("startup_crash.log"), "a", encoding="utf-8") as f:
+        with open(crash_log, "a", encoding="utf-8") as f:
             f.write("\n===== %s %s 啟動失敗 =====\n"
                     % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), program_name))
             f.write(tb)
@@ -168,7 +169,7 @@ def _report_startup_crash(program_name, *, show_dialog=True):
     try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(
-            0, "%s 啟動失敗：\n%s\n\n詳見程式資料夾內 logs\\startup_crash.log" % (program_name, exc),
+            0, "%s 啟動失敗：\n%s\n\n詳見 %s" % (program_name, exc, crash_log),
             "啟動錯誤", 0x10)
     except Exception:  # noqa: BLE001  無 GUI／非 Windows 也不能擋住 re-raise
         pass

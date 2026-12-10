@@ -27,8 +27,10 @@ set PYTHONIOENCODING=utf-8
 
 REM The tool lives in the app folder; its name is Chinese, so match it by an
 REM ASCII wildcard (HIS*ID*.py) instead of spelling it in the batch source.
-REM 2026-12-10: the tool moved into the maintenance-tools subfolder (one level down).
-for /d %%D in ("*") do for %%F in ("%%~fD\HIS*ID*.py") do python "%%~fF"
+REM 2026-12-10: the tool moved into the maintenance-tools subfolder; Python builds
+REM that exact path from code points (no wildcard search across folders).
+set "CMUH_FIX_APP=%CD%"
+python -c "import os,runpy,sys;a=os.environ['CMUH_FIX_APP'];n='HIS\u71b1\u9375ID\u4fee\u6b63\u5de5\u5177.py';c=[os.path.join(a,'\u7dad\u8b77\u5de5\u5177',n),os.path.join(a,n)];t=next((p for p in c if os.path.isfile(p)),None);t or sys.exit('[ERROR] HIS hotkey ID fix tool not found. Restart any CMUH program to auto-update, then run this again.');sys.argv=[t];runpy.run_path(t,run_name='__main__')"
 echo.
 echo Press any key to close...
 pause >nul

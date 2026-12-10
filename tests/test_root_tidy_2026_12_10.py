@@ -124,28 +124,74 @@ def test_watchdog_config_follows_the_main_log(monkeypatch):
 
 
 @pytest.mark.parametrize("cmd", ["安裝開機自動啟動.cmd", "移除開機自動啟動.cmd"])
-def test_root_wrappers_stay_ascii_and_find_the_script_one_level_down(cmd):
+def test_root_wrappers_stay_ascii_and_use_the_exact_tools_path(cmd):
+    """[外審] 不掃子資料夾:PowerShell 用字碼組出「維護工具/<同名>.ps1」,沒有才用同一層(舊配置)。"""
     text = (ROOT / cmd).read_text(encoding="utf-8")
     code = [ln for ln in text.splitlines() if not ln.lstrip().upper().startswith("REM")]
     assert all(ln.isascii() for ln in code), cmd
-    assert 'for /d %%D in ("%~dp0*") do if exist "%%~fD\\%~n0.ps1" set "PS1=%%~fD\\%~n0.ps1"' in text
-    assert '-File "%PS1%"' in text and '"%~dpn0.ps1"' in text                # 舊配置(放在一起)也能用
+    assert "for /d" not in text and "[char[]](0x7DAD,0x8B77,0x5DE5,0x5177)" in text
+    assert "".join(chr(c) for c in (0x7DAD, 0x8B77, 0x5DE5, 0x5177)) == TOOLS
 
 
-@pytest.mark.skipif(os.name != "nt", reason="要真的跑 cmd.exe")
-def test_the_lookup_lines_really_work_in_cmd(tmp_path):
-    """把 .cmd 找 .ps1 的那幾行拿出來實際跑(不跑提權那段):子資料夾的優先,沒有就用同一層。"""
-    text = (ROOT / "安裝開機自動啟動.cmd").read_text(encoding="utf-8").splitlines()
-    start = next(i for i, ln in enumerate(text) if ln.strip() == 'set "PS1="')
-    lookup = text[start:start + 3]
+def _ps_line(cmd):
+    return next(ln for ln in (ROOT / cmd).read_text(encoding="utf-8").splitlines()
+                if ln.startswith("powershell") and "$env:CMUH_APP" in ln)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="要真的跑 cmd.exe／PowerShell")
+def test_the_wrapper_really_runs_the_tools_copy_then_the_old_one(tmp_path):
+    """把那一行 PowerShell 拿出來實際跑(不跑提權那段)。別的子資料夾裡的同名檔不會被用。"""
     app = tmp_path / "app"
-    (app / "tools_zh").mkdir(parents=True)
+    for d in (TOOLS, "backup"):
+        (app / d).mkdir(parents=True)
     probe = app / "probe.cmd"
-    probe.write_text("@echo off\r\n" + "\r\n".join(lookup) + "\r\necho [%PS1%]\r\n", encoding="utf-8")
-    (app / "probe.ps1").write_text("", encoding="utf-8")
-    run = lambda: subprocess.run(["cmd", "/c", str(probe)], capture_output=True, text=True,  # noqa: E731
-                                 encoding="utf-8", errors="replace").stdout.strip()
-    assert run() == f"[{app / 'probe.ps1'}]"                               # 舊配置
-    (app / "tools_zh" / "probe.ps1").write_text("", encoding="utf-8")
-    assert run() == f"[{app / 'tools_zh' / 'probe.ps1'}]"                  # 子資料夾的優先
+    probe.write_text('@echo off\r\nset "CMUH_APP=%~dp0"\r\nset "CMUH_SCRIPT=probe"\r\n'
+                     + _ps_line("安裝開機自動啟動.cmd") + "\r\n", encoding="utf-8")
+
+    def ps1(where, word):
+        where.joinpath("probe.ps1").write_text(f"Write-Host {word}\r\nexit 0\r\n", encoding="utf-8")
+
+    def run():
+        p = subprocess.run(["cmd", "/c", str(probe)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        return p.returncode, p.stdout.strip()
+    ps1(app / "backup", "WRONG")
+    assert run()[0] == 1                                                   # 只有別處的:不跑
+    ps1(app, "OLD")
+    assert run() == (0, "OLD")                                             # 舊配置
+    ps1(app / TOOLS, "TOOLS")
+    assert run() == (0, "TOOLS")                                           # 維護工具的優先
     shutil.rmtree(app)
+
+
+def test_the_hotkey_tool_launcher_runs_the_exact_file(tmp_path):
+    """修正HIS熱鍵ID.cmd 那段 Python:維護工具的優先、舊配置其次、別處的同名檔不用、都沒有就報錯。"""
+    text = (ROOT / "修正HIS熱鍵ID.cmd").read_text(encoding="utf-8")
+    code = next(ln for ln in text.splitlines() if ln.startswith('set "LAUNCH='))[len('set "LAUNCH='):-1]
+    name = "HIS熱鍵ID修正工具.py"
+    app = tmp_path / "app"
+    (app / TOOLS).mkdir(parents=True)
+    (app / "backup").mkdir()
+
+    def run():
+        return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8",
+                              env={**os.environ, "CMUH_FIX_APP": str(app), "PYTHONUTF8": "1"})
+    (app / "backup" / name).write_text("print('WRONG')", encoding="utf-8")
+    p = run()
+    assert p.returncode != 0 and "not found" in p.stderr
+    (app / name).write_text("import sys;print('OLD', sys.argv[0].endswith(__file__.split('\\\\')[-1]))",
+                            encoding="utf-8")
+    assert run().stdout.split()[0] == "OLD"
+    (app / TOOLS / name).write_text("print('TOOLS', __name__)", encoding="utf-8")
+    assert run().stdout.split() == ["TOOLS", "__main__"]
+    shutil.rmtree(app)
+
+
+@pytest.mark.parametrize("pyw", sorted(p.name for p in ROOT.glob("*.pyw")))
+def test_crash_dialog_names_the_file_it_actually_wrote(pyw):
+    """[外審] logs 建不起來時 log 寫在程式資料夾:對話框要指出實際寫入的那個檔,不可以寫死 logs\。"""
+    src = (ROOT / pyw).read_text(encoding="utf-8")
+    body = src[src.index("def _report_startup_crash("):src.index("def ", src.index("def _report_startup_crash(") + 5)]
+    assert 'crash_log = _log_file("startup_crash.log")' in body
+    assert 'with open(crash_log, "a"' in body and "(program_name, exc, crash_log)" in body
+    assert "logs\\startup_crash.log" not in body

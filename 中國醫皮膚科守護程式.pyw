@@ -152,9 +152,10 @@ def _report_startup_crash(program_name):
     MessageBox，讓現場至少看得到錯誤。任何一步失敗都吞掉（best-effort），最後由呼叫端 re-raise。
     """
     tb = traceback.format_exc()
+    crash_log = _log_file("startup_crash.log")       # 寫哪裡就告訴人哪裡(logs 建不起來時在程式資料夾)
     exc = sys.exc_info()[1]
     try:
-        with open(_log_file("startup_crash.log"), "a", encoding="utf-8") as f:
+        with open(crash_log, "a", encoding="utf-8") as f:
             f.write("\n===== %s %s 啟動失敗 =====\n"
                     % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), program_name))
             f.write(tb)
@@ -163,7 +164,7 @@ def _report_startup_crash(program_name):
     try:
         import ctypes
         ctypes.windll.user32.MessageBoxW(
-            0, "%s 啟動失敗：\n%s\n\n詳見程式資料夾內 logs\\startup_crash.log" % (program_name, exc),
+            0, "%s 啟動失敗：\n%s\n\n詳見 %s" % (program_name, exc, crash_log),
             "啟動錯誤", 0x10)
     except Exception:  # noqa: BLE001  無 GUI／非 Windows 也不能擋住 re-raise
         pass
