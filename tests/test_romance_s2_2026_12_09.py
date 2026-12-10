@@ -535,7 +535,8 @@ def test_speakers_are_shown_as_photo_cards(tk_root, tmp_path):
         assert y2 <= (CARD_BOTTOM + 8) * w.k and (x2 - x1) > 200 * w.k
         assert photos.photo_name("bai", "f", "normal", "s2_bench") == "ph_bai_work"
         assert photos.photo_name("bai", "f", "normal", "s2_breakfast") == "ph_bai_off"
-        assert photos.photo_name("bai", "f", "blush", "s2_bench") == "ph_bai_close"
+        assert photos.photo_name("bai", "f", "blush", "s2_bench") == "ph_bai_blush"       # 害羞照(2026-12-10)
+        assert photos.photo_name("bai", "f", "sad", "s2_bench") == "ph_bai_close"
         assert photos.photo_name("gu", "m", "normal", "meeting") == "ph_gu_m_work"
         assert photos.photo_name("qiao", "f", "normal", "clinic") is None      # 舊線沒有照片的照舊用插畫
     finally:

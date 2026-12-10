@@ -5,7 +5,7 @@
 寫成 `src/cmuh_common/romance/cg_pack/<id>.py`,裡面只有一個字串 DATA。
 
 用法:
-    python scripts/romance_cg_pack.py <放演出圖 PNG 的資料夾>
+    python scripts/romance_cg_pack.py <放演出圖 PNG/WebP 的資料夾>
 交付的檔名是中文(人物＋章節＋事件),對照表在 FILES;不在表上的檔案會列出來、不打包。
 顧言澈／顧言汐的圖依玩家選的對象性別顯示,打包成 <id>_m / <id>_f。
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -123,12 +124,23 @@ FILES = {
     "第二季約會事件圖_第二輯自然光修訂/su3h": "s2_su_hug", "第二季約會事件圖_第二輯自然光修訂/liao3k": "s2_liao_kiss",
     "第二季約會事件圖_第二輯自然光修訂/tao3s": "s2_tao_slow", "第二季約會事件圖_第二輯自然光修訂/mai3s": "s2_mai_slow",
     "第二季約會事件圖_第二輯自然光修訂/fang3k": "s2_fang_kiss", "第二季約會事件圖_第二輯自然光修訂/he3h": "s2_he_hug",
+    # 新劇情候選圖(使用者 2026-12-10 下午交付 WebP,沒有附對照;依畫面對到劇本)
+    "新劇情候選圖/白芷_從背後抱住你": "s2_bai_backhug", "新劇情候選圖/白芷_關燈之前": "s2_bai_kitchen",
+    "新劇情候選圖/祝映禾_最後一拍": "s2_zhu_lastbeat", "新劇情候選圖/祝映禾_踮腳回吻": "s2_zhu_tiptoe",
 }
+
+# 補圖清單的資料夾(使用者 2026-12-10 放在 docs/romance/):檔名本身就是打包名稱。
+SAME_NAME_DIRS = ("事件圖", "背景圖", "表情圖")
+# 這幾張已經用橫幅原圖上線(全螢幕顯示比正方形裁切好),清單資料夾裡的正方形版不覆蓋
+KEEP_LIVE = {"s2_bai_kiss", "s2_zhu_kiss", "s2_liao_kiss", "s2_fang_kiss"}
 
 
 def encode(png_path: str) -> str:
     from PIL import Image
     with Image.open(png_path) as im:
+        if im.format == "WEBP" and max(im.size) <= MAX_SIDE:     # 交付的就是夠小的 WebP:原檔直接用,不再壓一次
+            with open(png_path, "rb") as f:
+                return base64.b64encode(f.read()).decode("ascii")
         im = im.convert("RGB")
         if max(im.size) > MAX_SIDE:
             im.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
@@ -155,10 +167,12 @@ def main(argv: list) -> int:
     for path in found:
         fn = os.path.basename(path)
         stem, ext = os.path.splitext(fn)
-        if ext.lower() != ".png":
+        if ext.lower() not in (".png", ".webp"):
             continue
         rel = os.path.relpath(os.path.splitext(path)[0], argv[1]).replace(os.sep, "/")
         name = FILES.get(rel) or FILES.get(stem)      # 先比「子資料夾/檔名」,再比檔名
+        if name is None and os.path.basename(os.path.dirname(path)) in SAME_NAME_DIRS and stem not in KEEP_LIVE:
+            name = stem if re.match(r"^(s2|bg|ph)_[a-z0-9_]+$", stem) else None
         if name is None:
             print(f"略過(不在對照表):{rel}")
             continue

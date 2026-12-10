@@ -26,8 +26,8 @@ def _at(route, cg, li="m"):
 
 def test_every_cg_in_the_scripts_is_packed_and_every_pack_is_used():
     # 演出圖 32 + 入戲細節集 23 + 成熟向 54(顧兩版共用 id)+ 第二季交接:顧言汐情境 4、白芷與映禾情境 8
-    # + 第二季約會事件圖 12(使用者 2026-12-10)
-    assert len(engine.CG_IDS) == 123
+    # + 第二季約會事件圖 12、補圖清單 43 與新劇情候選圖 4(使用者 2026-12-10)
+    assert len(engine.CG_IDS) == 170
     only_f = {"gu_listen", "gu_gaze", "gu_cup", "gu_laugh"}   # 只交了顧言汐的版本:顧言澈線等於收起
     used = set()
     for cg in engine.CG_IDS:
@@ -43,8 +43,8 @@ def test_every_cg_in_the_scripts_is_packed_and_every_pack_is_used():
     photos_ = {n for n in cg_pack.names() if n.startswith("ph_")}          # 寫實人物照,由 ui 的相片卡片使用
     from cmuh_common.romance import scenes
     assert backgrounds == {f"bg_{k}" for k in scenes.SCENES}               # 每個場景都有手繪背景
-    assert len(photos_) == 18 * 3
-    assert used == set(cg_pack.names()) - backgrounds - photos_ and len(used) == 133
+    assert len(photos_) == 18 * 3 + 15                                   # + 第二季 15 位的害羞照
+    assert used == set(cg_pack.names()) - backgrounds - photos_ and len(used) == 180
     assert cg_pack.resolve("nope", "m") is None and not cg_pack.has("../x") and cg_pack.load("nope") is None
 
 

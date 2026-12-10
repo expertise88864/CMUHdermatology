@@ -75,9 +75,23 @@ SCENES = {
                    "time": "day"},
     "s2_fruit": {"sky": ("#e9a66e", "#f9dcb8"), "floor": ("#a88c70", "#86705a"), "name": "傍晚的水果攤",
                  "time": "dusk"},
+    # 第二季每個人自己的家(使用者 2026-12-10 交付 bg_home_<人>);顏色同 home_night,只在讀不到圖時用
+    "home_bai": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・白芷家", "time": "home_night"},
+    "home_lin": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・林煦家", "time": "home_night"},
+    "home_zhu": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・祝映禾家", "time": "home_night"},
+    "home_xia": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・你家門口", "time": "home_night"},
+    "home_su": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・蘇以寧家", "time": "home_night"},
+    "home_cheng": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・程遠家", "time": "home_night"},
+    "home_liao": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・廖予青家", "time": "home_night"},
+    "home_gu_m": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・顧言澈家", "time": "home_night"},
+    "home_mai": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・麥心瑜家", "time": "home_night"},
+    "home_lu": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・陸星野家", "time": "home_night"},
+    "home_fang": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・方知遙家", "time": "home_night"},
+    "home_wen": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・溫弦家", "time": "home_night"},
+    "home_he": {"sky": ("#0d1226", "#232a48"), "floor": ("#2a2226", "#1a1416"), "name": "夜・何映秋家", "time": "home_night"},
 }
 DARK = {"oncall_night", "lab_rain", "gala", "rooftop_night", "hall", "street_rain", "hotel_night", "vending_night",
-        "darkroom", "concert_hall", "home_night", "s2_river", "s2_planet", "s2_live"}
+        "darkroom", "concert_hall", "home_night", "s2_river", "s2_planet", "s2_live"} | {k for k in SCENES if k.startswith("home_") and k != "home_morning"}
 
 
 def _mix(c1: str, c2: str, t: float) -> str:

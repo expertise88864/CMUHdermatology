@@ -4,6 +4,7 @@
 打包在 cg_pack 的 ph_<角色>_<work|off|close>(顧言澈／顧言汐是 ph_gu_<m|f>_...)。說話的人有照片就以
 相片卡片取代插畫立繪(ui._portrait_pil);沒有照片的角色(舊線的喬映、寧夏)照舊用插畫。
 挑哪一張:臉紅、溫柔、難過、驚訝 → 特寫;其他表情看場景,工作場所用工作照,下班場所用便服照。
+第二季 15 位另有害羞照 ph_<角色>_blush(使用者 2026-12-10):臉紅的台詞優先用它,沒有才用特寫。
 """
 from __future__ import annotations
 
@@ -23,7 +24,9 @@ CROP_TOP = {"ph_shen_work": .22}
 
 
 def crop_top(name: str) -> float:
-    return CROP_TOP.get(name, .10 if name.endswith("_close") else .02)
+    if name in CROP_TOP:
+        return CROP_TOP[name]
+    return .10 if name.endswith("_close") else .05 if name.endswith("_blush") else .02
 
 
 def _base(who: str, gender: str) -> str:
@@ -41,6 +44,8 @@ def photo_name(who: str, gender: str, expr: str, scene: str) -> Optional[str]:
     if not who or who == "me":
         return None
     base = _base(who, gender)
+    if expr == "blush" and cg_pack.has(f"{base}_blush"):
+        return f"{base}_blush"
     first = variant_for(expr, scene)
     for v in (first,) + tuple(x for x in VARIANTS if x != first):
         if cg_pack.has(f"{base}_{v}"):
