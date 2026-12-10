@@ -374,6 +374,8 @@ class CheckersWindow(ScaledGameWindow):
 
     def _draw_mover(self, d: int, r: float, hifi: bool) -> None:
         a = self.anim
+        if a is None:
+            return
         color = self.game.players[a["seat"]].color
         x, y = self._base_xy(a["segs"][a["k"]][0] if a["k"] < len(a["segs"]) else a["to"])
         self.cv.create_oval(x - r, y + r * .35, x + r, y + r * .95, fill="#1a0e06", outline="", stipple="gray50",

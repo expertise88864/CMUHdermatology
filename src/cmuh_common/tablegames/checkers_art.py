@@ -25,6 +25,11 @@ PALETTE = {"ruby": ("#ffb3a7", "#e0312b", "#5e0909", "#ffd0c4"),
 SEAT_TINT = {"ruby": "#c0392b", "sapphire": "#2c6fd1", "emerald": "#2a9a57"}
 
 
+def _lut(fn) -> list:
+    """灰階對照表(0–255 → 0–255);給 Image.point 用,型別檢查也看得懂。"""
+    return [max(0, min(255, int(fn(v)))) for v in range(256)]
+
+
 def cell_xy(i: int, gap: float) -> tuple:
     """洞 i 相對棋盤中心的位置(下方是 z 大的那一邊)。"""
     x, _y, z = ck.CELLS[i]
@@ -75,7 +80,7 @@ def _board(gap: float, seats: tuple):
     img = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
     sh = outer.filter(ImageFilter.GaussianBlur(g * .35))  # 投影(往右下)
     shadow = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
-    shadow.putalpha(sh.point(lambda v: int(v * .55)))
+    shadow.putalpha(sh.point(_lut(lambda v: v * .55)))
     img.alpha_composite(shadow, (round(g * .18), round(g * .3)))
     wood_dark = cardart._wood(W_, H_, "#5b3417", "#2e180a", seed=17).convert("RGBA")     # 外緣:深色胡桃木
     wood_dark.putalpha(outer)
@@ -83,11 +88,11 @@ def _board(gap: float, seats: tuple):
     # 斜面:外緣往內一圈,上亮下暗
     bevel = ImageChops.subtract(outer, inner)
     lit = Image.new("RGBA", (W_, H_), cardart._rgb("#c99a62") + (0,))
-    grad = Image.linear_gradient("L").resize((W_, H_)).point(lambda v: int(150 - v * .55))
+    grad = Image.linear_gradient("L").resize((W_, H_)).point(_lut(lambda v: 150 - v * .55))
     lit.putalpha(ImageChops.multiply(bevel, grad))
     img.alpha_composite(lit)
     top = cardart._wood(W_, H_, "#b07a45", "#7a4b23", seed=23).convert("RGBA")          # 棋面:淺色胡桃木
-    glow = Image.radial_gradient("L").resize((W_, H_)).point(lambda v: int((255 - v) * .35))
+    glow = Image.radial_gradient("L").resize((W_, H_)).point(_lut(lambda v: (255 - v) * .35))
     hi = Image.new("RGBA", (W_, H_), cardart._rgb("#f3d2a2") + (0,))
     hi.putalpha(glow)
     top.alpha_composite(hi)
@@ -175,7 +180,7 @@ def _marble(color: str, dpx: int, mode: str):
     grad = Image.radial_gradient("L").resize((gsz, gsz))
     body = Image.new("RGB", (n, n), cardart._rgb(dark))
     body.paste(Image.composite(Image.new("RGB", (gsz, gsz), cardart._rgb(dark)),
-                               Image.new("RGB", (gsz, gsz), cardart._rgb(main)), grad.point(lambda v: min(255, int(v * 1.25)))),
+                               Image.new("RGB", (gsz, gsz), cardart._rgb(main)), grad.point(_lut(lambda v: v * 1.25))),
                (int(c - r * 1.75), int(c - r * 1.75)))
     body = body.convert("RGBA")
     # 內部一道彩帶(玻璃裡的花)
@@ -206,9 +211,9 @@ def _marble(color: str, dpx: int, mode: str):
     edge = Image.new("L", (n, n), 0)                     # 外緣一圈暗線(立體)
     ImageDraw.Draw(edge).ellipse((c - r, c - r, c + r, c + r), outline=255, width=max(1, int(r * .06)))
     el = Image.new("RGBA", (n, n), cardart._rgb(dark) + (0,))
-    el.putalpha(edge.point(lambda v: int(v * .7)))
+    el.putalpha(edge.point(_lut(lambda v: v * .7)))
     body.alpha_composite(el)
-    alpha = ball if mode != "ghost" else ball.point(lambda v: int(v * .42))
+    alpha = ball if mode != "ghost" else ball.point(_lut(lambda v: v * .42))
     body.putalpha(alpha)
     img.alpha_composite(body)
     return img.resize((dpx + 2 * p, dpx + 2 * p), Image.Resampling.LANCZOS)
