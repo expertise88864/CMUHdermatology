@@ -1,5 +1,5 @@
-"""tools/codex_review.sh — gpt-6.2-astra / medium review profile (user decision 2026-11-18,
-replacing the 2026-10-14 gpt-6.1-sol / xhigh profile).
+"""tools/codex_review.sh — gpt-6.3-astra / medium review profile (user decision 2026-12-12,
+replacing 2026-11-18's gpt-6.2-astra / medium and the 2026-10-14 gpt-6.1-sol / xhigh profile).
 
 Every run uses an isolated fixture CLI and fixture session log; nothing here
 reaches the real Codex installation or the network.
@@ -69,7 +69,7 @@ sys.exit(int(os.environ["FIXTURE_RC"]))
 
 class CodexReviewWrapperTests(unittest.TestCase):
     def run_wrapper(self, *, resume=False, recorded=None, count=0, returned=SID,
-                    model="gpt-6.2-astra", effort="medium", sandbox="read-only", rc=0,
+                    model="gpt-6.3-astra", effort="medium", sandbox="read-only", rc=0,
                     prior=None, truncate=False, cli="codex", prompt_ok=True, locked=False,
                     lock_token=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -135,7 +135,7 @@ class CodexReviewWrapperTests(unittest.TestCase):
 
     def assert_profile(self, called):
         args = called["args"]
-        self.assertEqual(args[args.index("--model") + 1], "gpt-6.2-astra")
+        self.assertEqual(args[args.index("--model") + 1], "gpt-6.3-astra")
         self.assertIn("model_reasoning_effort=medium", args)
         self.assertFalse([a for a in args if a.startswith("model_reasoning_effort=")
                           and a != "model_reasoning_effort=medium"])
@@ -195,8 +195,8 @@ class CodexReviewWrapperTests(unittest.TestCase):
         self.assert_profile(called)
 
     def test_wrong_actual_profile_never_counts(self):
-        # The retired 2026-10-14 reviewer (gpt-6.1-sol / xhigh) is now a mismatch too.
-        for kwargs in ({"model": "gpt-5.6-sol"}, {"model": "gpt-6.1-sol"},
+        # The retired reviewers (gpt-6.1-sol / xhigh, gpt-6.2-astra / medium) are mismatches too.
+        for kwargs in ({"model": "gpt-5.6-sol"}, {"model": "gpt-6.1-sol"}, {"model": "gpt-6.2-astra"},
                        {"model": "gpt-6.1-sol", "effort": "xhigh"}, {"effort": "xhigh"},
                        {"effort": "high"}, {"effort": "low"}, {"sandbox": "workspace-write"}):
             with self.subTest(**kwargs):
@@ -216,9 +216,10 @@ class CodexReviewWrapperTests(unittest.TestCase):
         self.assert_profile(called)
 
     def test_resume_of_a_session_begun_by_a_retired_reviewer_never_counts(self):
-        # User decision 2026-11-18: a gpt-6.1-sol / xhigh first round resumed under
-        # gpt-6.2-astra / medium must not count; a fresh first round is required.
-        for prior in (("gpt-6.1-sol", "xhigh"), ("gpt-6.2-astra", "xhigh"), ("gpt-6.1-sol", "medium")):
+        # User decisions 2026-11-18 / 2026-12-12: a first round by a retired reviewer
+        # resumed under gpt-6.3-astra / medium must not count; a fresh first round is required.
+        for prior in (("gpt-6.1-sol", "xhigh"), ("gpt-6.3-astra", "xhigh"), ("gpt-6.1-sol", "medium"),
+                      ("gpt-6.2-astra", "medium")):
             with self.subTest(prior=prior):
                 rc, called, sid, passes, out = self.run_wrapper(resume=True, recorded=SID,
                                                                 count=2, prior=prior)
@@ -227,7 +228,7 @@ class CodexReviewWrapperTests(unittest.TestCase):
 
     def test_resume_of_a_session_with_only_this_reviewer_counts(self):
         rc, _, sid, passes, out = self.run_wrapper(resume=True, recorded=SID, count=1,
-                                                   prior=("gpt-6.2-astra", "medium"))
+                                                   prior=("gpt-6.3-astra", "medium"))
         self.assertEqual((rc, sid, passes), (0, SID, "2"), out)
 
     def test_resume_without_full_prompt_proof_is_refused(self):
@@ -278,7 +279,7 @@ class NativeCliSelectionTests(unittest.TestCase):
         with patch.object(identity.os, "name", "nt"), \
              patch.dict(identity.os.environ, {"LOCALAPPDATA": ""}), \
              patch.object(identity, "path_files", side_effect=lambda n: [hits[n]] if n in hits else []), \
-             patch.object(identity, "cli_version", return_value="codex-cli 0.169.1"):
+             patch.object(identity, "cli_version", return_value="codex-cli 0.177.3"):
             return identity.find_codex()
 
     def test_ps1_shim_is_found_without_ps1_in_pathext(self):
@@ -295,7 +296,7 @@ class NativeCliSelectionTests(unittest.TestCase):
                 if os.name == "nt":
                     self.assertIsNone(shutil.which("codex.ps1"))
                     with patch.dict(identity.os.environ, {"LOCALAPPDATA": ""}), \
-                         patch.object(identity, "cli_version", return_value="codex-cli 0.169.1"):
+                         patch.object(identity, "cli_version", return_value="codex-cli 0.177.3"):
                         path, _ = identity.find_codex()
                     self.assertTrue(path.lower().endswith("codex.exe"), path)
 
@@ -313,7 +314,7 @@ class NativeCliSelectionTests(unittest.TestCase):
                     path, version = self._select(identity, npm, shim)
                     self.assertTrue(path.lower().endswith("codex.exe"), path)
                     self.assertFalse(identity.is_script_shim(path))
-                    self.assertEqual(version, "codex-cli 0.169.1")
+                    self.assertEqual(version, "codex-cli 0.177.3")
 
     def test_shim_without_native_exe_is_never_selected(self):
         identity = self._identity()
@@ -338,7 +339,7 @@ class NativeCliSelectionTests(unittest.TestCase):
                  patch.object(identity.os, "access", return_value=True), \
                  patch.dict(identity.os.environ, {"PATH": os.pathsep.join(dirs)}), \
                  patch.object(identity, "cli_version",
-                              side_effect=lambda p: "codex-cli 0.169.1" if "new" in p else "codex-cli 0.150.0"):
+                              side_effect=lambda p: "codex-cli 0.177.3" if "new" in p else "codex-cli 0.150.0"):
                 path, _ = identity.find_codex()
             self.assertIn("new", path)
 
@@ -349,7 +350,7 @@ class NativeCliSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             old = self._layout(Path(tmp) / "a", True, "proj/node_modules/.bin")
             new = self._layout(Path(tmp) / "b", True)
-            versions = {"a": "codex-cli 0.150.0", "b": "codex-cli 0.169.1"}
+            versions = {"a": "codex-cli 0.150.0", "b": "codex-cli 0.177.3"}
 
             def version(path):
                 return versions["a" if str(Path(tmp) / "a") in path else "b"]
@@ -360,7 +361,7 @@ class NativeCliSelectionTests(unittest.TestCase):
                 self.assertEqual(len(identity.codex_candidates()), 2)
                 path, chosen = identity.find_codex()
             self.assertIn(str(Path(tmp) / "b"), path)
-            self.assertEqual(chosen, "codex-cli 0.169.1")
+            self.assertEqual(chosen, "codex-cli 0.177.3")
 
     def test_extensionless_npm_shim_override_resolves_to_native(self):
         from unittest.mock import patch
@@ -374,7 +375,7 @@ class NativeCliSelectionTests(unittest.TestCase):
             native_dir, native_exe = str(Path(tmp) / "native"), str(Path(tmp) / "native" / "codex.exe")
             exes = list(npm.parent.rglob("codex.exe"))
             with patch.object(identity.os, "name", "nt"), \
-                 patch.object(identity, "cli_version", return_value="codex-cli 0.169.1"):
+                 patch.object(identity, "cli_version", return_value="codex-cli 0.177.3"):
                 path = identity.native_override(shim)
                 self.assertTrue(path.lower().endswith("codex.exe"), path)
                 # A bare name resolves on PATH first, as Git Bash would.

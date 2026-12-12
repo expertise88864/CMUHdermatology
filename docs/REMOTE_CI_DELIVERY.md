@@ -17,10 +17,11 @@ change medical content, visual baselines, credentials, recipients or scoring.
    Do not use production screenshots as proof of candidate correctness.
 7. Run: python tools/delivery/_delivery.py verify FULL_SHA --phase candidate --wait 1800
 8. Review the whole PR once: python tools/pr_review.py (opens the PR if needed).
-   gpt-6.2-astra/medium (user decision 2026-11-18, replacing gpt-6.1-sol/xhigh) read-only
+   gpt-6.3-astra/medium (user decision 2026-12-12, replacing gpt-6.2-astra/medium and
+   gpt-6.1-sol/xhigh; needs Codex CLI 0.177.3+) read-only
    reviews merge-base(main, head)..head, including resume rounds and pending backfill; the
-   verdict goes to a PR comment and to the owner's `codex-review/gpt-6.2-astra` status on
-   the exact head. Promotion accepts only that context; old gpt-6.1-sol statuses do not count.
+   verdict goes to a PR comment and to the owner's `codex-review/gpt-6.3-astra` status on
+   the exact head. Promotion accepts only that context; old gpt-6.2-astra/gpt-6.1-sol statuses do not count.
    Validate findings, fix only CONFIRMED ones, push, then python tools/pr_review.py --resume
    until APPROVE. A new head needs a new verdict. A finding REJECTED with evidence may be
    rebutted once per head: python tools/pr_review.py --resume --rebuttal FILE (evidence,

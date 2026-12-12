@@ -2,11 +2,11 @@
 """One review per pull request (user decision 2026-10-15).
 
 Reviews the whole PR range merge-base(main, head)..head with the repository's
-read-only Codex wrapper (gpt-6.2-astra / medium since 2026-11-18, identity verified by the wrapper),
+read-only Codex wrapper (gpt-6.3-astra / medium since 2026-12-12, identity verified by the wrapper),
 then records the outcome on GitHub instead of in commits:
 
 * a PR comment with the verdict, exact base/head SHAs, session and findings;
-* a commit status ``codex-review/gpt-6.2-astra`` on the exact head SHA, which
+* a commit status ``codex-review/gpt-6.3-astra`` on the exact head SHA, which
   ``tools/delivery/_delivery.py`` checks before promoting that SHA to main.
 
 Usage (clean checkout of the exact, already pushed codex/* head):
@@ -37,11 +37,11 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTEXT = "codex-review/gpt-6.2-astra"
+CONTEXT = "codex-review/gpt-6.3-astra"
 # Retired reviewer contexts: read only to recover the range a historical review
 # covered (backfill), never accepted as approval (tools/delivery/_delivery.py ignores them).
-LEGACY_CONTEXTS = ("codex-review/gpt-6.1-sol",)
-MODEL = "gpt-6.2-astra"
+LEGACY_CONTEXTS = ("codex-review/gpt-6.2-astra", "codex-review/gpt-6.1-sol")
+MODEL = "gpt-6.3-astra"
 EFFORT = "medium"
 MARKER = "<!-- codex-pr-review -->"
 LOCK_TOKEN = ""   # set while this process holds .codex-review/review.lock
@@ -265,7 +265,8 @@ def reviewed_base(api: API, sha: str) -> str:
     """Base of the newest owner review status on this head (any verdict), or ''.
 
     Statuses of the current reviewer come first. A head reviewed (or left
-    quota-pending) before the 2026-11-18 switch only has a retired-context status;
+    quota-pending) before a reviewer switch (2026-11-18, 2026-12-12) only has a
+    retired-context status;
     its base still names the range to backfill, if it is a strict ancestor."""
     owner = api.repo.split("/")[0].lower()
     rows = [s for s in api.call("GET", f"/commits/{sha}/statuses?per_page=100") or []
@@ -361,7 +362,7 @@ def finish(api: API, pr: dict, entry: dict, binding: Path, unrecorded: Path) -> 
 
 
 def current_profile(entry: dict) -> bool:
-    """A saved verdict was produced by the configured reviewer (user decision 2026-11-18).
+    """A saved verdict was produced by the configured reviewer (user decision 2026-12-12).
     Verdicts saved without a profile, or by a retired one, must never be posted under
     the current status context. A review verdict also needs proof that the reviewer
     received the whole prompt (verdicts saved before that proof existed may come

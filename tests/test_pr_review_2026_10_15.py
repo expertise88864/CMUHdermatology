@@ -25,7 +25,7 @@ class FakeAPI:
 
 
 class ReviewerProfileTests(unittest.TestCase):
-    """User decision 2026-11-18: every review runs gpt-6.2-astra / medium."""
+    """User decision 2026-12-12: every review runs gpt-6.3-astra / medium."""
 
     def test_pr_review_matches_the_wrapper_and_the_delivery_gate(self):
         spec = importlib.util.spec_from_file_location(
@@ -35,13 +35,16 @@ class ReviewerProfileTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("_delivery_gate", ROOT / "tools" / "delivery" / "_delivery.py")
         delivery = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(delivery)
-        self.assertEqual((pr.MODEL, pr.EFFORT), ("gpt-6.2-astra", "medium"))
+        self.assertEqual((pr.MODEL, pr.EFFORT), ("gpt-6.3-astra", "medium"))
         self.assertEqual((identity.MODEL, identity.EFFORT), (pr.MODEL, pr.EFFORT))
-        self.assertEqual(pr.CONTEXT, "codex-review/gpt-6.2-astra")
+        self.assertEqual(pr.CONTEXT, "codex-review/gpt-6.3-astra")
         self.assertEqual(delivery.REVIEW_CONTEXT, pr.CONTEXT)
         wrapper = (ROOT / "tools" / "codex_review.sh").read_text(encoding="utf-8")
-        self.assertIn('MODEL="gpt-6.2-astra"', wrapper)
+        self.assertIn('MODEL="gpt-6.3-astra"', wrapper)
         self.assertNotIn('EFFORT="xhigh"', wrapper)
+        # The 2026-11-18 reviewer is retired: read for backfill ranges only.
+        self.assertIn("codex-review/gpt-6.2-astra", pr.LEGACY_CONTEXTS)
+        self.assertNotIn(pr.CONTEXT, pr.LEGACY_CONTEXTS)
 
 
 class QuotaClassificationTests(unittest.TestCase):
@@ -372,8 +375,8 @@ class RecordRetryTests(unittest.TestCase):
 
 
     def test_retry_refuses_a_verdict_from_another_reviewer_profile(self):
-        # User decision 2026-11-18: a verdict saved by gpt-6.1-sol / xhigh (or with no
-        # profile at all) must not be posted as a codex-review/gpt-6.2-astra status.
+        # User decisions 2026-11-18 / 2026-12-12: a verdict saved by a retired reviewer (or
+        # with no profile at all) must not be posted as a codex-review/gpt-6.3-astra status.
         import tempfile
         from unittest.mock import patch
         base = {"repo": "owner/repo", "pr": 7, "verdict": "APPROVE", "base": "c" * 40, "head": SHA,
@@ -381,6 +384,7 @@ class RecordRetryTests(unittest.TestCase):
         for profile in ({}, {"model": "gpt-6.1-sol", "effort": "xhigh", "prompt_verified": True},
                         {"model": pr.MODEL, "effort": "xhigh", "prompt_verified": True},
                         {"model": "gpt-6.1-sol", "effort": pr.EFFORT, "prompt_verified": True},
+                        {"model": "gpt-6.2-astra", "effort": pr.EFFORT, "prompt_verified": True},
                         # Saved by e1edffe (PR #25) before prompt proof existed: may be truncated.
                         {"model": pr.MODEL, "effort": pr.EFFORT},
                         {"model": pr.MODEL, "effort": pr.EFFORT, "prompt_verified": False}):

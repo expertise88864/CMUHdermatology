@@ -14,11 +14,11 @@ import subprocess
 import sys
 
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
-# User decision 2026-11-18 (replacing 2026-10-14's gpt-6.1-sol / xhigh): every code
-# review -- PR review, diff review, resume rounds and pending backfill -- runs
-# gpt-6.2-astra at medium effort. Any other model or effort is not the reviewer.
+# User decision 2026-12-12 (replacing 2026-11-18's gpt-6.2-astra / medium, which
+# replaced 2026-10-14's gpt-6.1-sol / xhigh): every code review -- PR review, diff
+# review, resume rounds and pending backfill -- runs gpt-6.3-astra at medium effort. Any other model or effort is not the reviewer.
 # There is no fallback model or effort; a session that cannot prove both fails.
-MODEL = "gpt-6.2-astra"
+MODEL = "gpt-6.3-astra"
 EFFORT = "medium"
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?")
 
@@ -166,8 +166,9 @@ def native_override(path: str) -> str:
 
 def find_codex() -> tuple[str, str]:
     """Highest-version runnable native CLI. Builds differ in which models a ChatGPT
-    account may use (2026-11-18: npm 0.169.1 runs gpt-6.2-astra while the desktop
-    app's bundled 0.163 alpha rejects it), so neither a PATH-only nor a
+    account may use (2026-12-12: npm 0.177.3 runs gpt-6.3-astra while 0.169.1
+    rejects it; 2026-11-18: 0.169.1 ran gpt-6.2-astra, the desktop app's bundled
+    0.163 alpha did not), so neither a PATH-only nor a
     bundled-only lookup is safe; take the newest runnable build. The
     chosen CLI is not trusted for the model either: verify() still checks the
     actual session record."""
@@ -258,8 +259,9 @@ def verify(raw: Path, repo: Path, sessions: Path, started_at: float,
     if context.get("sandbox_policy", {}).get("type") != "read-only":
         raise ValueError("actual review sandbox is not read-only")
     # A resumed session must have been this reviewer from its first turn: a session
-    # begun under a retired profile (e.g. gpt-6.1-sol / xhigh) and resumed now would
-    # let an incremental resume claim the whole range for the configured reviewer.
+    # begun under a retired profile (e.g. gpt-6.2-astra, or gpt-6.1-sol / xhigh) and
+    # resumed now would let an incremental resume claim the whole range for the
+    # configured reviewer.
     if prompt is not None:
         # The reviewer must have received the whole prompt the wrapper sent: the
         # first user message after this invocation's turn context, verbatim.

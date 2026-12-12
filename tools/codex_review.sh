@@ -12,12 +12,13 @@
 #   targeted  一般非 trivial 實作(預設)                     medium / 額外檔 12 / findings 5
 #   deep      醫療劑量、醫令自動化、資安、資料完整、併發、大重構 medium / 額外檔 30 / findings 8
 #
-# 模型與 effort(使用者 2026-11-18 定案,取代 2026-10-14 的 gpt-6.1-sol / xhigh):
-# 任何 code review(PR review、diff review、resume 續審、pending 補審)一律 gpt-6.2-astra / medium,
+# 模型與 effort(使用者 2026-12-12 定案,取代 2026-11-18 的 gpt-6.2-astra / medium 與
+# 2026-10-14 的 gpt-6.1-sol / xhigh):
+# 任何 code review(PR review、diff review、resume 續審、pending 補審)一律 gpt-6.3-astra / medium,
 # 不 fallback 到其他模型或其他 effort。模式只差範圍。實際模型/effort/唯讀沙箱由
 # tools/codex_review_identity.py 對 session 紀錄驗證,證明不了就不算一輪(exit 4)。
 # CLI:CODEX_REVIEW_CLI 明示,否則 `codex_review_identity.py which` 挑本機版本最高者
-# (2026-11-18 實測:npm 0.169.1 支援 gpt-6.2-astra;Codex 桌面版內附的 0.163 alpha 拒絕它)。
+# gpt-6.3-astra 需要 Codex CLI 0.177.3 以上(2026-12-12 實測:npm 0.177.3 可用、0.169.1 被拒)。
 #   resume    後續輪(第 2、3、…;僅限 confirmed findings 修正後);沿用第一輪 session
 #
 # 設計原則(勿改):
@@ -29,7 +30,7 @@
 #   * 結果只讀「最後一則訊息」(-o),不掃整份輸出。
 set -uo pipefail
 
-MODEL="gpt-6.2-astra"
+MODEL="gpt-6.3-astra"
 HARDEN="${CODEX_REVIEW_HARDEN:-1}"
 STRICT="${CODEX_REVIEW_STRICT:-1}"
 TIP="${CODEX_REVIEW_TIP:-HEAD}"
@@ -138,7 +139,7 @@ resolve_cli() {
 
 VERIFIED_SID=""
 VERIFIED_TOKENS=""
-# 實際 session 必須是本輪、本 repo、gpt-6.2-astra/medium/read-only;$1 = 續審時預期的 session。
+# 實際 session 必須是本輪、本 repo、gpt-6.3-astra/medium/read-only;$1 = 續審時預期的 session。
 verify_actual_session() {
   local identity
   local a=("$SCRIPT_DIR/codex_review_identity.py" --raw-log "$RAW_LOG"
