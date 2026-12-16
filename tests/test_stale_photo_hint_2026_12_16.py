@@ -45,7 +45,8 @@ def _run(monkeypatch, texts, label="F2", strict=True):
 
 
 @pytest.mark.parametrize("label", ["F2", "F3"])
-def test_old_date_is_named_in_the_warning(monkeypatch, label):
+def test_old_date_is_named_in_the_warning(monkeypatch, caplog, label):
+    caplog.set_level("DEBUG")
     old = date.today() - timedelta(days=369)
     ok, warnings = _run(monkeypatch, [LINE.format(d=f"{old:%Y/%m/%d}")], label)
     assert ok is False and len(warnings) == 1
@@ -53,6 +54,10 @@ def test_old_date_is_named_in_the_warning(monkeypatch, label):
     assert title == "照光日期太舊"
     assert f"{old:%Y/%m/%d}" in msg and "369 天" in msg and "年份" in msg and label in msg
     assert "找不到" not in msg
+    # 日期與天數只給醫師看,不進記錄檔
+    assert "超過 2 個月" in caplog.text
+    for private in (f"{old:%Y/%m/%d}", f"{old:%Y-%m-%d}", "369"):
+        assert private not in caplog.text
 
 
 def test_no_photo_text_keeps_the_original_warning_and_forgets_the_last_patient(monkeypatch):

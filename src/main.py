@@ -3997,8 +3997,8 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         if strict and _last_stale_photo_date is not None:
             # [2026-12-16 實機] 有照光行但日期超過 2 個月(常見:年份打錯)→ 照舊停止,但講明原因
             stale_days = (date.today() - _last_stale_photo_date).days
-            logging.warning("[%s][UVB] 照光日期 %s 距今 %d 天,視為已停的舊紀錄 → 終止",
-                            label, _last_stale_photo_date, stale_days)
+            # 日期與天數只給醫師看,不寫進記錄檔(外審 2026-12-16)
+            logging.warning("[%s][UVB] 照光紀錄都超過 2 個月,視為已停的舊紀錄 → 終止", label)
             _show_uvb_warning(
                 main_hwnd, "照光日期太舊",
                 f"上次照光日期 {_last_stale_photo_date:%Y/%m/%d}，距今 {stale_days} 天"
