@@ -202,6 +202,7 @@ class Downloader:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._busy: set = set()
+        self._defer: dict = {}                         # 這張抓失敗 → 什麼時候才再試(不擋其他張)
         self._migrated = threading.Event()
         self._fails = 0
         self._session = threading.local()
@@ -225,6 +226,8 @@ class Downloader:
         if on:
             self._boosts.add(who)
             self._fails, self.until_backoff = 0, 0.0
+            with _lock:
+                self._defer.clear()
         else:
             self._boosts.discard(who)
         self._wake.set()
@@ -236,6 +239,17 @@ class Downloader:
     @property
     def resting(self) -> bool:
         return time.monotonic() < self.until_backoff
+
+    @property
+    def stuck(self) -> bool:
+        """現在抓不動:整體在休息,或剩下的每一張都剛失敗過(給畫面說明用)。"""
+        if self.resting:
+            return True
+        now = time.monotonic()
+        with _lock:
+            defer = dict(self._defer)
+        left = missing()
+        return bool(left) and all(defer.get(k, 0.0) > now for k in left)
 
     # 執行
     def _pause(self, seconds: float) -> None:
@@ -255,11 +269,12 @@ class Downloader:
 
     def _next(self) -> Optional[str]:
         with _lock:
-            while _wanted and (has(_wanted[0]) or _wanted[0] in self._busy):
-                _wanted.pop(0)
-            key = _wanted.pop(0) if _wanted else None
+            now = time.monotonic()
+            ready = [k for k in _wanted if k not in self._busy and self._defer.get(k, 0.0) <= now and not has(k)]
+            key = ready[0] if ready else None
+            _wanted[:] = ready[1:]
             if key is None:
-                left = [k for k in missing() if k not in self._busy]
+                left = [k for k in missing() if k not in self._busy and self._defer.get(k, 0.0) <= now]
                 key = min(left, key=_rank) if left else None
             if key is not None:
                 self._busy.add(key)
@@ -283,7 +298,7 @@ class Downloader:
                     self._pause(5)
                     continue
                 if not self.step():
-                    self._pause(60 if not missing() else 5)
+                    self._pause(5 if missing() else 60)
             except Exception:  # noqa: BLE001 — 背景下載不可以影響主程式
                 logging.debug("[遊戲圖片] 背景下載例外", exc_info=True)
                 self._pause(60)
@@ -303,6 +318,8 @@ class Downloader:
                 raise ValueError("內容跟索引不符(GitHub 上可能已經是更新的版本)")
         except Exception as e:  # noqa: BLE001
             self._fails += 1
+            with _lock:
+                self._defer[key] = time.monotonic() + BACKOFF     # 這張晚點再試,先抓別張
             logging.info("[遊戲圖片] %s 沒抓到:%s", key, e)
             if self._fails >= FAIL_LIMIT:
                 self.until_backoff = time.monotonic() + BACKOFF

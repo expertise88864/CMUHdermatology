@@ -110,7 +110,7 @@ def _pictures_row(games) -> None:
             row.destroy()
             return
         job = assets.downloader()
-        if job is not None and job.resting:
+        if job is not None and job.stuck:
             how = "暫時抓不到（網路），稍後會自動再試"
         elif job is not None and job.boosted:
             how = "下載中…"

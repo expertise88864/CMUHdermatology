@@ -109,7 +109,9 @@ class RomanceWindow:
         for key in ("h", "H"):
             self.win.bind(key, lambda _e: self.toggle_ui())
         self._refreshing = False
-        self._waiting: set = set()                     # 這個畫面缺的圖(背景下載中)
+        # 現在畫面上每一層缺的圖(背景下載中)。往下點時背景和人物不一定重畫,所以要一層一層記,
+        # 那一層換掉或圖到了才清(外審 2026-12-16 第 1 輪)
+        self._layer_missing: dict = {"bg": set(), "cg": set(), "char": set()}
         self._asset_job = None
         self.show_title()
         self._watch_assets()
@@ -130,15 +132,19 @@ class RomanceWindow:
             if job is not None:
                 if not job.boosted:
                     job.boost("window")
-                stuck = job.resting
+                stuck = job.stuck
             else:
                 stuck = False
             self._foot_text.configure(text="圖片暫時抓不到（網路），稍後會自動再試；先用簡化畫面，劇情照常。" if stuck else
                                       f"圖片下載中 {have}／{total}：還沒到的先用簡化畫面，到了會自動換上。")
-        if self._waiting and any(assets.has(k) for k in self._waiting):
-            self._refresh_pictures()
+        if not self._ui_hidden and any(assets.has(k) for k in self._waiting):
+            self._refresh_pictures()                   # 使用者把對話框藏起來看圖時先不動,叫回來再換
         if have < total or self._waiting:
             self._asset_job = self.win.after(800, self._watch_assets)
+
+    @property
+    def _waiting(self) -> set:
+        return set().union(*self._layer_missing.values())
 
     def _unwatch_assets(self) -> None:
         if self._asset_job is not None:
@@ -149,11 +155,12 @@ class RomanceWindow:
             job.boost("window", False)
 
     def _refresh_pictures(self) -> None:
-        """缺的圖到了:重畫目前這一句,不重打字、不閃黑幕,旁白時在場的人也留著。"""
-        self._waiting = set()
+        """缺的圖到了:重畫目前這一句。打到一半的字接著打、自動播放照常、不閃黑幕,旁白時在場的人也留著。"""
         if self.story is None or self.view is None or self.view.kind == "ending":
+            self._layer_missing = {k: set() for k in self._layer_missing}
             return
-        here, behind, typed = self._portrait, self._behind_cg, self._typing is None
+        here, behind = self._portrait, self._behind_cg
+        typing = dict(self._typing) if self._typing is not None else None
         self._refreshing = True
         self._bg_drawn = self._cg_drawn = None
         try:
@@ -164,8 +171,12 @@ class RomanceWindow:
             elif self._portrait is None and who is not None:
                 self._draw_portrait(*who)
                 self.cv.tag_raise("ui")
-            if typed:
+            if typing is None:
                 self._finish_typing(quiet=True)
+                self._after_text()                     # ▼ 與自動播放重新排程
+            elif self._typing is not None:
+                self._typing.update(acc=typing.get("acc", 0.0), n=typing["n"])
+                self.cv.itemconfigure(self._typing["item"], text=self._typing["text"][:typing["n"]])
         finally:
             self._refreshing = False
 
@@ -706,8 +717,7 @@ class RomanceWindow:
 
     # ── 畫面 ──
     def _note_missing(self) -> None:
-        """記下這次重畫缺哪些圖;有缺就開始等。"""
-        self._waiting = set(assets.asked)
+        """這個畫面有缺圖就開始等。"""
         if self._waiting and self._asset_job is None:
             self._asset_job = self.win.after(800, self._watch_assets)
 
@@ -724,14 +734,17 @@ class RomanceWindow:
         self._buttons = []
         self._btn_art, self._hover, self._ui_photos = {}, None, []
         self._ui_hidden = False
-        assets.asked.clear()
         new_scene = v.bg != self._bg_drawn
         if new_scene:
             self._draw_scene(v.bg)
             self._portrait = None
             self._behind_cg = None
         had_cg = self._cg_drawn is not None
+        assets.asked.clear()
         showing_cg = self._draw_cg(v.cg)                 # 演出圖蓋住背景與立繪;讀不到圖就照常畫立繪
+        self._layer_missing["cg"] = set(assets.asked)
+        if showing_cg:
+            self._layer_missing["char"] = set()           # 演出圖顯示時沒有畫人物
         if v.kind == "ending" and v.ending is not None:
             self._ending(v.ending, v.after)
             return
@@ -901,7 +914,9 @@ class RomanceWindow:
         cv.delete("all")
         self._photos.clear()
         self._bg_drawn = scene
+        assets.asked.clear()
         got = paint.scene_image(scene, self.k)          # 高畫質(Pillow 抗鋸齒、柔光);不行就退回向量圖
+        self._layer_missing = {"bg": set(assets.asked), "cg": set(), "char": set()}
         photo = self._to_photo(got[0]) if got is not None else None
         if got is not None and photo is not None:
             self._photos["bg"] = photo
@@ -940,7 +955,9 @@ class RomanceWindow:
         self.cv.delete("char")
         self._photos.pop("char", None)
         self._photos.pop("char_frames", None)
+        assets.asked.clear()
         got = self._portrait_pil(who, expr, gender)     # (PIL 圖, 左上角像素座標):圖檔 → Pillow 程式立繪
+        self._layer_missing["char"] = set(assets.asked)
         photo = self._to_photo(got[0]) if got is not None else None
         if got is None or photo is None:
             self._char_xy = None                       # 交給 portrait.draw:沒有 Pillow 也能用 Tk 讀 art/ 的 PNG;

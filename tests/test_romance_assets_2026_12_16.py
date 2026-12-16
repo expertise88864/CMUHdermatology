@@ -194,10 +194,26 @@ def test_open_game_window_downloads_at_once_and_wanted_first(store, no_migrate):
         d.stop()
 
 
-def test_bad_network_rests_and_opening_the_game_retries(store):
+def test_one_unavailable_picture_does_not_block_the_rest(store, no_migrate):
+    """外審第 1 輪:排最前面的那張一直 404,其他的照樣抓完。"""
+    def fetch(k):
+        if k == "cg/bg_room":
+            raise OSError("404")
+        return store[k]
+    d = assets.Downloader(lambda: 999.0, first_delay=0, fetch=fetch)
+    assets.want("cg/bg_room")
+    results = [d.step() for _ in range(4)]
+    assert results == [False, True, True, True] and assets.missing() == ["cg/bg_room"]
+    assert not d.resting and d.stuck and not d.step()              # 剩下這張晚點再試
+    d.boost("button")
+    assert not d.stuck and d._next() == "cg/bg_room"
+
+
+def test_bad_network_rests_and_opening_the_game_retries(store, monkeypatch):
     def fail(_k):
         raise OSError("no route")
     d = assets.Downloader(lambda: 999.0, first_delay=0, fetch=fail)
+    monkeypatch.setattr(assets, "FAIL_LIMIT", len(store))          # 只有 4 張圖可以試
     for _ in range(assets.FAIL_LIMIT):
         assert not d.step()
     assert d.resting and not d._may_run(0)
@@ -227,12 +243,83 @@ def test_window_shows_progress_and_swaps_the_picture_in(tk_root, tmp_path, monke
         w._finish_typing(quiet=True)
         cg = s.view().cg
         key = "cg/" + cg_pack.resolve(cg, "m")
-        assert w._cg_drawn is None and key in w._waiting
+        assert w._cg_drawn is None and key in w._layer_missing["cg"]
         before = (s.ch, s.pos)
         hidden.clear()
         w._watch_assets()
         assert w._cg_drawn == key[3:] and w._typing is None and (s.ch, s.pos) == before
         assert w._foot_text.cget("text") == ui.FOOT_HELP and not w.cv.find_withtag("veil")
+    finally:
+        w.close()
+
+
+def _hide_all(monkeypatch):
+    """磁碟上有圖,但裝作全部還沒下載;回傳「還沒到」的集合(從裡面拿掉就是到了)。"""
+    real_has, real_load, hidden = assets.has, assets.load, set(assets.INDEX)
+    monkeypatch.setattr(assets, "_have", set())
+    monkeypatch.setattr(assets, "has", lambda k: k not in hidden and real_has(k))
+    monkeypatch.setattr(assets, "load", lambda k: assets.want(k) if k in hidden else real_load(k))
+    return hidden
+
+
+def _say_window(tk_root, tmp_path, speaker="bai"):
+    """停在第二季第一句由這個人說、下一句同場景的台詞。"""
+    from cmuh_common.romance import engine, ui
+    w = ui.RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    w._start(engine.Story(engine.Profile(name="測試", me="f", li="m", route=engine.SEASON2)))
+    s = w.story
+    for _ in range(60):
+        v = s.view()
+        if v.kind == "say" and v.speaker == speaker and not v.cg:
+            break
+        s.choose(v.options[0][0]) if v.kind == "choice" else s.advance()
+    assert s.view().speaker == speaker
+    w._bg_drawn = None
+    w.render()
+    return w
+
+
+def test_picture_arriving_keeps_typing_and_auto_play(tk_root, tmp_path, monkeypatch):
+    """外審第 1 輪:圖到了不可以重打字,也不可以讓自動播放停住。"""
+    hidden = _hide_all(monkeypatch)
+    w = _say_window(tk_root, tmp_path)
+    try:
+        w._auto = True
+        t = w._typing
+        t["acc"], t["n"] = 3.0, 3
+        hidden.clear()
+        w._watch_assets()
+        assert w._typing is not None and w._typing["n"] == 3 and not w._waiting
+        assert w.cv.itemcget(w._typing["item"], "text") == t["text"][:3]
+        w._finish_typing()
+        hidden.update(assets.INDEX)
+        monkeypatch.setattr(assets, "_have", set())
+        w._layer_missing["char"] = {"cg/ph_bai_work"}
+        hidden.clear()
+        asked = []
+        monkeypatch.setattr(w, "_later", lambda ms, fn: asked.append(ms))
+        w._watch_assets()
+        assert w._typing is None and any(ms >= 900 for ms in asked)      # 自動播放重新排程了
+    finally:
+        w.close()
+
+
+def test_background_and_portrait_arrive_after_moving_on(tk_root, tmp_path, monkeypatch):
+    """外審第 1 輪:背景、人物沒重畫的下一句,也要記得它們還缺圖。"""
+    hidden = _hide_all(monkeypatch)
+    w = _say_window(tk_root, tmp_path)
+    try:
+        bg, char = set(w._layer_missing["bg"]), set(w._layer_missing["char"])
+        assert bg == {f"cg/bg_{w._bg_drawn}"} and char
+        w.render()                                                 # 同場景、同一個人:兩層都沒重畫
+        assert w._layer_missing["bg"] == bg and w._layer_missing["char"] == char
+        hidden.clear()
+        w._ui_hidden = True
+        w._watch_assets()
+        assert w._waiting                                          # 使用者正在看圖(藏起對話框):先不換
+        w._ui_hidden = False
+        w._watch_assets()
+        assert not w._waiting
     finally:
         w.close()
 
