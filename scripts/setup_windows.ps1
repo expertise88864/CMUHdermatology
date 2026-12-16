@@ -322,22 +322,65 @@ function Set-PywAssociation([string]$Pythonw) {
     Set-Item -Path "$base\Python.NoConFile\shell\open\command" -Value "`"$Pythonw`" `"%L`" %*"
 }
 
+# WScript.Shell 只認系統語系的字元,非繁中的 Windows 建不了中文檔名的捷徑;直接用 Unicode 介面(IShellLinkW)。
+$LinkCode = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+namespace CmuhSetup {
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, IntPtr data, uint flags);
+        void GetIDList(out IntPtr idl);
+        void SetIDList(IntPtr idl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int max);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int max);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int max);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+        void GetHotkey(out short key);
+        void SetHotkey(short key);
+        void GetShowCmd(out int cmd);
+        void SetShowCmd(int cmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int max, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr hwnd, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+    }
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    class ShellLink { }
+    public static class Link {
+        public static void Save(string lnk, string target, string args, string dir, string icon) {
+            IShellLinkW l = (IShellLinkW)new ShellLink();
+            l.SetPath(target); l.SetArguments(args); l.SetWorkingDirectory(dir); l.SetIconLocation(icon, 0);
+            ((IPersistFile)l).Save(lnk, true);
+        }
+        public static string[] Read(string lnk) {
+            IShellLinkW l = (IShellLinkW)new ShellLink();
+            ((IPersistFile)l).Load(lnk, 0);
+            StringBuilder t = new StringBuilder(1024), a = new StringBuilder(1024), d = new StringBuilder(1024);
+            l.GetPath(t, t.Capacity, IntPtr.Zero, 4); l.GetArguments(a, a.Capacity); l.GetWorkingDirectory(d, d.Capacity);
+            return new string[] { t.ToString(), a.ToString(), d.ToString() };
+        }
+    }
+}
+'@
+
 function New-Shortcuts([string]$AppDir, [string]$Pythonw, [string]$Desktop) {
     $made = @()
     if (-not $Desktop -or -not (Test-Path -LiteralPath $Desktop -PathType Container)) { return $made }
-    $shell = New-Object -ComObject WScript.Shell
     foreach ($name in $Programs) {
         $pyw = Join-Path $AppDir "$name.pyw"
         $lnk = Join-Path $Desktop "$name.lnk"
         if (-not (Test-Path -LiteralPath $pyw)) { continue }
         try {
-            $s = $shell.CreateShortcut($lnk)
-            $s.TargetPath = $Pythonw
-            $s.Arguments = "`"$pyw`""
-            $s.WorkingDirectory = $AppDir
-            $s.IconLocation = Join-Path $AppDir 'assets\cmuh_app.ico'
-            $s.Save()
-            if (Test-Path -LiteralPath $lnk) { $made += $name }
+            if (-not ('CmuhSetup.Link' -as [type])) { Add-Type -TypeDefinition $LinkCode }
+            [CmuhSetup.Link]::Save($lnk, $Pythonw, "`"$pyw`"", $AppDir, (Join-Path $AppDir 'assets\cmuh_app.ico'))
+            # 讀回來核對,內容對才算建好
+            if ([CmuhSetup.Link]::Read($lnk)[1] -eq "`"$pyw`"") { $made += $name }
         } catch { Write-Info "捷徑「$name」沒有建立：$($_.Exception.Message)" }
     }
     return $made
