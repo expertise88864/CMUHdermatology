@@ -41,7 +41,7 @@ def test_setup_script_is_readable_by_powershell_5_and_never_wipes_the_folder():
 
 def test_setup_files_ship_to_clinics_and_tkinter_is_verified():
     sm = (ROOT / "scripts" / "sync_manifest.py").read_text(encoding="utf-8")
-    for name in (*BATS, "scripts/verify_dependencies.py", "scripts/setup_windows.ps1"):
+    for name in (*BATS, "scripts/verify_dependencies.py", "scripts/setup_windows.ps1", "scripts/locked_pip.py"):
         assert f'"{name}"' in sm
     sys.path.insert(0, str(ROOT / "scripts"))
     try:
@@ -78,13 +78,24 @@ def _ps(code, tmp_path, **env):
     return json.loads(p.stdout.strip().splitlines()[-1])
 
 
+def _manifest(d, files):
+    entries = [{"local_filename": f, "sha256": hashlib.sha256((d / f).read_bytes().replace(b"\r\n", b"\n")).hexdigest()} for f in files]
+    (d / "manifest.json").write_text(json.dumps({"files": entries}), encoding="utf-8")
+
+
+def _try(call, tmp_path, **env):
+    """跑一個函式;回傳 "ok" 或給使用者看的錯誤。"""
+    return _ps(f"try {{ {call} | Out-Null; $m='ok' }} catch {{ $m=$_.Exception.Message }}; ConvertTo-Json ([string]$m) -Compress",
+               tmp_path, **env)
+
+
 def _app(d, files=("src/main.py", "src/a.py"), **extra):
     """一個最小但完整的程式資料夾。"""
     for rel in ("中國醫皮膚科主程式.pyw", "requirements.txt", "version_pointer.py", *files):
         p = d / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("new", encoding="utf-8")
-    (d / "manifest.json").write_text(json.dumps({"files": [{"local_filename": f} for f in files]}), encoding="utf-8")
+    _manifest(d, files)
     for rel, text in extra.items():
         p = d / rel.replace("__", "/")
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -121,10 +132,74 @@ def test_reinstall_keeps_settings_and_stops_using_the_old_version(tmp_path):
 def test_incomplete_files_are_reported_not_installed_silently(tmp_path):
     src = _app(tmp_path / "s")
     (src / "src" / "a.py").unlink()
-    (tmp_path / "d").mkdir()
-    got = _ps(f"try {{ Copy-AppFiles '{src}' '{tmp_path / 'd'}'; $m='ok' }} catch {{ $m=$_.Exception.Message }}; "
-              "ConvertTo-Json ([string]$m) -Compress", tmp_path)
-    assert got.startswith("SETUP:") and "少了 1 個" in got and "src/a.py" in got
+    dst = _app(tmp_path / "d")                                     # 已經裝過,舊的 a.py 還在
+    (dst / "src" / "main.py").write_text("old", encoding="utf-8")
+    (dst / "current.txt").write_text("v1", encoding="utf-8")
+    got = _try(f"Copy-AppFiles '{src}' '{dst}'", tmp_path)
+    assert got.startswith("SETUP:") and "1 個檔" in got and "src/a.py" in got
+    assert (dst / "current.txt").exists()                          # 外審第 1 輪:不能變成新舊混在一起又切過去
+    assert (dst / "src" / "main.py").read_text(encoding="utf-8") == "old"
+
+
+@windows
+def test_a_file_that_did_not_land_keeps_the_working_version(tmp_path):
+    """放到一半被防毒刪掉或被佔用:報錯,而且不切換。"""
+    src, dst = _app(tmp_path / "s"), _app(tmp_path / "d")
+    (dst / "current.txt").write_text("v1", encoding="utf-8")
+    got = _try("function Copy-Item { param($LiteralPath,$Destination,[switch]$Recurse,[switch]$Force) }; "
+               f"Set-Content '{dst}\\src\\a.py' 'old'; Copy-AppFiles '{src}' '{dst}'", tmp_path)
+    assert got.startswith("SETUP:") and "src/a.py" in got and (dst / "current.txt").exists()
+
+
+@windows
+@pytest.mark.parametrize("state, expected", [("good", "ok"), ("crlf", "ok"), ("missing", "DOWNLOAD"), ("changed", "DOWNLOAD"),
+                                             ("updated", "DOWNLOAD"), ("git", "pull_update.bat")])
+def test_in_place_setup_repairs_or_says_so(tmp_path, state, expected):
+    """外審第 1 輪:就地使用也要核對;少一支排班程式不能說「安裝完成」。"""
+    app = _app(tmp_path / "app", files=("src/main.py", "src/scheduler.py"))
+    f = app / "src" / "scheduler.py"
+    if state == "crlf":
+        f.write_bytes(b"a\nb\n")
+        _manifest(app, ("src/main.py", "src/scheduler.py"))
+        f.write_bytes(b"a\r\nb\r\n")
+    elif state in ("missing", "git"):
+        f.unlink()
+    elif state == "changed":
+        f.write_text("broken", encoding="utf-8")
+    elif state == "updated":
+        (app / "current.txt").write_text("v1", encoding="utf-8")
+    if state == "git":
+        (app / ".git").mkdir()
+    got = _try("function Wait-ProgramsClosed {}; function Install-Download($t) { throw \"DOWNLOAD $t\" }; "
+               f"Install-AppFiles @{{Action='InPlace';Source='{app}';Target='{app}'}}", tmp_path)
+    assert expected in got
+
+
+def test_setup_and_the_programs_share_one_package_lock(tmp_path, monkeypatch):
+    """外審第 1 輪:裝大型套件時使用者可能已經開了排班程式,兩個 pip 不能同時跑。"""
+    from cmuh_common import deps_lock, deps_runtime
+    assert deps_runtime._REPAIR_LOCK_FILENAME == ".deps_repair.lock"
+    assert "locked_pip.py" in PS1.read_text(encoding="utf-8-sig") and "-m pip install" not in PS1.read_text(encoding="utf-8-sig")
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "src" / "cmuh_common").mkdir(parents=True)
+    shutil.copyfile(deps_lock.__file__, tmp_path / "src" / "cmuh_common" / "deps_lock.py")
+    path = str(tmp_path / "settings" / ".deps_repair.lock")
+    held = deps_lock.acquire(path)
+    cmd = [sys.executable, str(ROOT / "scripts" / "locked_pip.py"), str(tmp_path), "--version"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUTF8": "1"})
+    try:
+        with pytest.raises(subprocess.TimeoutExpired):
+            p.wait(timeout=4)                                      # 鎖在別人手上:等
+        os.close(held)
+        out, _ = p.communicate(timeout=60)
+    finally:
+        if p.poll() is None:
+            p.kill()
+    text = out.decode("utf-8", "replace")
+    assert p.returncode == 0 and "等它完成" in text and "pip " in text
+    again = deps_lock.acquire(path)                                # 跑完就放掉
+    assert again is not None
+    os.close(again)
 
 
 @windows
@@ -189,7 +264,7 @@ def test_wrapper_passes_the_folder_as_data_and_keeps_the_exit_code(tmp_path, nam
     (app / "scripts" / "setup_windows.ps1").write_text(
         "param($Mode) [IO.File]::WriteAllText(\"$env:CMUH_APP_DIR\\seen.txt\", \"$Mode|$env:CMUH_APP_DIR\"); exit 7\n", encoding="utf-8-sig")
     p = subprocess.run([str(app / name)], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
-    assert p.returncode == 7
+    assert p.returncode == 1                                       # 失敗要看得出來
     assert (app / "seen.txt").read_text(encoding="utf-8") == f"{mode}|{app}\\"
 
 
@@ -201,3 +276,19 @@ def test_autostart_uses_the_python_the_packages_went_into():
 def test_manual_update_takes_effect_even_when_pinned_to_an_old_version():
     text = (ROOT / "維護工具" / "pull_update.bat").read_text(encoding="utf-8")
     assert "move /y current.txt current.txt.old" in text[text.index(":done"):]
+
+
+@windows
+@pytest.mark.parametrize("ok", [True, False])
+def test_manual_update_without_git_hands_over_and_keeps_the_version_on_failure(tmp_path, ok):
+    """外審第 1 輪:解壓縮或複製失敗時,不可以把能用的版本停掉。"""
+    app = _app(tmp_path / "app")
+    (app / "維護工具").mkdir()
+    (app / "scripts").mkdir()
+    shutil.copyfile(ROOT / "維護工具" / "pull_update.bat", app / "維護工具" / "pull_update.bat")
+    (app / "current.txt").write_text("v1", encoding="utf-8")
+    (app / "scripts" / "setup_windows.ps1").write_text(
+        f"param($Mode) [IO.File]::WriteAllText(\"$env:CMUH_APP_DIR\\seen.txt\", $Mode); exit {0 if ok else 1}\n", encoding="utf-8-sig")
+    p = subprocess.run([str(app / "維護工具" / "pull_update.bat")], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+    assert p.returncode == (0 if ok else 1)
+    assert (app / "seen.txt").read_text(encoding="utf-8") == "Update" and (app / "current.txt").exists()

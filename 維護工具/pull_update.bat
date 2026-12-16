@@ -39,15 +39,16 @@ for /f "delims=" %%v in ('git rev-parse --short HEAD') do echo 已同步到遠�
 goto done
 
 :zipmode
-echo [zip 模式] 從 zip 重新下載...
-set ZIP_URL=https://github.com/%GITHUB_OWNER%/%GITHUB_REPO%/archive/refs/heads/%GITHUB_BRANCH%.zip
-set ZIP_FILE=%TEMP%\cmuh_pull.zip
-powershell -NoProfile -Command "Invoke-WebRequest -Uri '!ZIP_URL!' -OutFile '!ZIP_FILE!' -UseBasicParsing"
-if errorlevel 1 goto neterr
-powershell -NoProfile -Command "Expand-Archive -Path '!ZIP_FILE!' -DestinationPath '%TEMP%\cmuh_pull_extract' -Force"
-xcopy /e /i /y "%TEMP%\cmuh_pull_extract\%GITHUB_REPO%-%GITHUB_BRANCH%\*" ".\" >nul
-del /f /q "!ZIP_FILE!" & rmdir /s /q "%TEMP%\cmuh_pull_extract"
-goto done
+REM 2026-12-16: 交給安裝腳本:下載、逐檔核對、疊上去;任何一步失敗都保留原本的版本。
+REM 寫成同一行:這支自己也會被換成新版,cmd 是一行一行讀的。
+set "CMUH_APP_DIR=%CD%"
+set "CMUH_SETUP=%CD%\scripts\setup_windows.ps1"
+if not exist "%CMUH_SETUP%" (
+    echo [錯誤] 找不到 scripts\setup_windows.ps1。請改點程式資料夾的「第一次執行先點我.bat」。
+    pause
+    exit /b 1
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%CMUH_SETUP%" -Mode Update & if errorlevel 1 (pause & exit /b 1) else (pause & exit /b 0)
 
 :neterr
 echo.
@@ -63,8 +64,13 @@ pause
 exit /b 1
 
 :done
-REM 2026-12-16: 新檔在 src\;current.txt 還指著先前的版本目錄的話,剛拉下來的不會生效
+REM 只有 git 同步成功才會到這裡。新檔在 src\;current.txt 還指著先前的版本目錄的話,剛拉下來的不會生效
 if exist current.txt move /y current.txt current.txt.old >nul
+if exist current.txt (
+    echo [錯誤] current.txt 正被使用,新版還沒生效。請完全關閉皮膚科程式再重跑本檔。
+    pause
+    exit /b 1
+)
 echo.
 echo ============================================================
 echo   拉取完成！下次啟動程式即會使用新版

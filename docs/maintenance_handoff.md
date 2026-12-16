@@ -148,7 +148,11 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
   `-Mode Full`＝第一次執行，`-Mode Python`＝只裝 Python 與套件。腳本不在旁邊時，第一次執行那支會從 GitHub 抓。
 - 順序：程式檔 → Python → 必要套件（驗證匯入，含 tkinter）→ 捷徑（此時已可使用）→ 大型延後套件（失敗不影響其他功能）。
 - 程式檔：資料夾完整就地使用；在「下載」或暫存區且沒用過的，複製到 `%USERPROFILE%\CMUHdermatology`；不完整才下載。
-  一律疊上去，不清空資料夾，不碰 `settings/`、`versions/`、`logs/`；`current.txt` 改名為 `.old`，重裝的版本才會生效。
+  來源與放好後的檔都照 manifest 的 SHA256 逐檔核對；就地使用時有檔案缺少、不同，或已自動更新過，就重新下載一份放上去
+  （git 工作副本不動，請使用者用 `pull_update.bat`）。一律疊上去，不清空資料夾，不碰 `settings/`、`versions/`、`logs/`；
+  核對都過了才把 `current.txt`、`.updater_commit.journal` 改名為 `.old`，中途失敗時原本的版本照樣能開。
+- `pull_update.bat` 沒有 `.git` 時改呼叫同一支腳本的 `-Mode Update`。
+- pip 一律經 `scripts/locked_pip.py`，和程式共用 `settings/.deps_repair.lock`（使用者會在裝大型套件時打開排班程式）。
 - Python：64 位元 3.11–3.13、有 tkinter、旁邊有 `pythonw.exe` 才用；沒有就裝官方完整版到使用者目錄
   （不再用沒有 tkinter 的精簡版）。安裝檔以寫死的 SHA256 把關，換版本時 `$PyVersion` 與 `$PySha256` 一起改。
   選定的那一套記在 `settings/python_path.txt`，開機自動啟動也用它。

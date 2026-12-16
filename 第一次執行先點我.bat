@@ -24,15 +24,12 @@ if not errorlevel 1 goto :run
 echo.
 echo [ERROR] Cannot download from GitHub. Check the network or the hospital firewall.
 echo         Or extract the WHOLE ZIP first, then run this file in the extracted folder.
-set "RC=1"
-goto :done
-
-:run
-powershell -NoProfile -ExecutionPolicy Bypass -File "%CMUH_SETUP%" -Mode Full
-set "RC=%errorlevel%"
-
-:done
 echo.
 echo Press any key to close...
 pause >nul
-exit /b %RC%
+exit /b 1
+
+:run
+REM One line on purpose: a repair may replace this very file while it runs, and cmd
+REM reads a batch file line by line.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%CMUH_SETUP%" -Mode Full & if errorlevel 1 (echo. & echo Press any key to close... & pause >nul & exit /b 1) else (echo. & echo Press any key to close... & pause >nul & exit /b 0)

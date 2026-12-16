@@ -2,6 +2,7 @@
 #
 #   -Mode Full    程式檔 → Python → 必要套件 → 捷徑 → (最後)排班、匯出用的大型套件
 #   -Mode Python  只處理 Python 與套件(程式檔就在這個資料夾)
+#   -Mode Update  只把這個資料夾的程式檔換成最新版(維護工具\pull_update.bat)
 #
 # 原則:
 #   * 不刪、不覆蓋 settings\;重裝永遠是「疊上去」,不清空資料夾。
@@ -10,7 +11,7 @@
 #   * 路徑用環境變數傳進來(資料,不是原始碼):CMUH_APP_DIR = .bat 所在資料夾。
 # 這支要存成 UTF-8 with BOM(Windows PowerShell 5.1 才讀得懂中文)。
 param(
-    [ValidateSet('Full', 'Python')][string]$Mode = 'Full',
+    [ValidateSet('Full', 'Python', 'Update')][string]$Mode = 'Full',
     [string]$DefaultDir = (Join-Path $env:USERPROFILE 'CMUHdermatology'),
     [string]$DesktopDir = [Environment]::GetFolderPath('Desktop'),
     [switch]$SkipAssociation,
@@ -103,32 +104,48 @@ function Get-Download([string]$Url, [string]$OutFile, [string]$What) {
     Stop-Setup "下載${What}失敗：$last`n多半是網路或醫院防火牆擋住。請確認這台電腦的瀏覽器打得開：`n$Url"
 }
 
+function Get-BadFiles([string]$Dir, [string]$ManifestDir) {
+    # 對照 manifest 逐檔核對,回傳缺少或內容不同的檔名。雜湊算法和 sync_manifest.py 相同:CRLF 先換成 LF。
+    $m = Join-Path $ManifestDir 'manifest.json'
+    if (-not (Test-Path -LiteralPath $m -PathType Leaf)) { return @('manifest.json') }
+    try { $files = @((Get-Content -LiteralPath $m -Raw -Encoding UTF8 | ConvertFrom-Json).files) } catch { $files = @() }
+    if (-not $files.Count) { return @('manifest.json') }
+    $latin = [Text.Encoding]::GetEncoding(28591)                   # 一個位元組對一個字元,可以安全地換行尾
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $bad = @()
+    foreach ($f in $files) {
+        $p = Join-Path $Dir $f.local_filename
+        $hash = ''
+        try {
+            $bytes = $latin.GetBytes($latin.GetString([IO.File]::ReadAllBytes($p)).Replace("`r`n", "`n"))
+            $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '')
+        } catch { $hash = '' }
+        if ($hash -ne $f.sha256) { $bad += $f.local_filename }
+    }
+    return $bad
+}
+
 function Copy-AppFiles([string]$Source, [string]$Target) {
+    # 來源自己要先完整,才動目標:不然少的檔會被目標的舊檔補上,變成新舊混在一起
+    $bad = @(Get-BadFiles $Source $Source)
+    if ($bad.Count) { Stop-Setup "下載或解壓縮的程式不完整，少了或壞了 $($bad.Count) 個檔（例如 $($bad[0])）。可能被防毒軟體擋下，請重新下載再試一次。" }
     # 疊上去:settings、versions、logs 就算來源有也不帶,目標的原封不動。
     foreach ($item in @(Get-ChildItem -LiteralPath $Source -Force)) {
         if ($item.Name -in 'settings', 'versions', 'logs', 'current.txt', '.git') { continue }
         Copy-Item -LiteralPath $item.FullName -Destination $Target -Recurse -Force
     }
-    if (-not (Test-AppFolder $Target)) { Stop-Setup "程式檔沒有複製完整：$Target" }
-    $files = (Get-Content -LiteralPath (Join-Path $Target 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).files
-    $lost = @($files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Target $_.local_filename) -PathType Leaf) })
-    if ($lost.Count) { Stop-Setup "程式檔少了 $($lost.Count) 個（例如 $($lost[0].local_filename)）。可能被防毒軟體擋下，請重新下載再試一次。" }
-    # 重裝:剛放進來的就是最新版,不再指向先前(可能壞掉)的版本目錄。舊版本留著沒刪。
-    $pointer = Join-Path $Target 'current.txt'
-    if (Test-Path -LiteralPath $pointer) { Move-Item -LiteralPath $pointer -Destination "$pointer.old" -Force }
+    # 逐檔核對內容;沒過就停,current.txt 還在,原本那一版照樣能開
+    $bad = @(Get-BadFiles $Target $Source)
+    if ($bad.Count) { Stop-Setup "有 $($bad.Count) 個程式檔沒有放好（例如 $($bad[0])）。可能被防毒軟體擋下或檔案正被使用，請關閉所有皮膚科程式後再執行一次。" }
+    # 到這裡才換過去:剛放好的就是最新版,不再指向先前的版本目錄(舊版本留著沒刪),
+    # 上次更新中斷留下的復原日誌也收起來,免得下次啟動把舊檔蓋回來。
+    foreach ($name in '.updater_commit.journal', 'current.txt') {
+        $p = Join-Path $Target $name
+        if (Test-Path -LiteralPath $p) { Move-Item -LiteralPath $p -Destination "$p.old" -Force }
+    }
 }
 
-function Install-AppFiles([hashtable]$Plan) {
-    if ($Plan.Action -eq 'InPlace') { Assert-Writable $Plan.Target; Write-Info "使用這個資料夾：$($Plan.Target)"; return }
-    Write-Info "安裝到：$($Plan.Target)"
-    if (Test-AppFolder $Plan.Target) { Write-Info '這裡已經裝過：只更新程式檔，設定與資料都會保留。' }
-    Assert-Writable $Plan.Target
-    Wait-ProgramsClosed
-    if ($Plan.Action -eq 'Copy') {
-        Write-Info '「下載」與暫存資料夾容易被清掉，複製到固定位置（不用重新下載）…'
-        Copy-AppFiles $Plan.Source $Plan.Target
-        return
-    }
+function Install-Download([string]$Target) {
     $work = Join-Path $env:TEMP ('cmuh_setup_' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
@@ -138,9 +155,42 @@ function Install-AppFiles([hashtable]$Plan) {
         try { Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $work 'x') -Force }
         catch { Stop-Setup "下載的檔案解不開（可能是防火牆的攔截頁）：$($_.Exception.Message)" }
         $root = @(Get-ChildItem -LiteralPath (Join-Path $work 'x') -Directory)[0]
-        if (-not $root -or -not (Test-AppFolder $root.FullName)) { Stop-Setup '下載的內容不完整，請再執行一次。' }
-        Copy-AppFiles $root.FullName $Plan.Target
+        if (-not $root) { Stop-Setup '下載的內容是空的，請再執行一次。' }
+        Copy-AppFiles $root.FullName $Target
     } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Install-AppFiles([hashtable]$Plan) {
+    $target = $Plan.Target
+    Assert-Writable $target
+    if ($Plan.Action -eq 'InPlace') {
+        Write-Info "使用這個資料夾：$target"
+        $bad = @(Get-BadFiles $target $target)
+        $pinned = Test-Path -LiteralPath (Join-Path $target 'current.txt')
+        if (-not $bad.Count -and -not $pinned) { return }
+        if (Test-Path -LiteralPath (Join-Path $target '.git')) {
+            if ($bad.Count) { Stop-Setup "這個資料夾由 git 管理，有 $($bad.Count) 個程式檔和版本紀錄不同（例如 $($bad[0])）。請改用「維護工具」裡的 pull_update.bat 修復。" }
+            return
+        }
+        # 有檔案少了或壞了,或已經自動更新過(實際在用的是 versions\ 裡的那一份)→ 重新放一份最新的
+        if ($bad.Count) { Write-Info "有 $($bad.Count) 個程式檔缺少或不同（例如 $($bad[0])），重新下載修復。" }
+        else { Write-Info '這裡已經裝過，重新放一份最新的程式檔；設定與資料都會保留。' }
+        Wait-ProgramsClosed
+        Install-Download $target
+        return
+    }
+    Write-Info "安裝到：$target"
+    if (Test-AppFolder $target) { Write-Info '這裡已經裝過：只更新程式檔，設定與資料都會保留。' }
+    Wait-ProgramsClosed
+    if ($Plan.Action -eq 'Copy') {
+        if (-not @(Get-BadFiles $Plan.Source $Plan.Source).Count) {
+            Write-Info '「下載」與暫存資料夾容易被清掉，複製到固定位置（不用重新下載）…'
+            Copy-AppFiles $Plan.Source $target
+            return
+        }
+        Write-Info '這個資料夾的檔案不完整（可能沒有全部解壓縮），改成重新下載。'
+    }
+    Install-Download $target
 }
 
 # ── Python ──
@@ -238,7 +288,7 @@ function Get-PipHint([string]$Log) {
 
 function Install-Packages([string]$Python, [string]$AppDir, [string]$File, [string]$Log) {
     $req = Join-Path $AppDir $File
-    $pipArgs = "-X utf8 -m pip install --upgrade --no-input --disable-pip-version-check --prefer-binary --no-warn-script-location --retries 5 --timeout 30 -r `"$req`""
+    $pipArgs = "-X utf8 `"$(Join-Path $AppDir 'scripts\locked_pip.py')`" `"$AppDir`" install --upgrade --no-input --disable-pip-version-check --prefer-binary --no-warn-script-location --retries 5 --timeout 30 -r `"$req`""
     foreach ($i in 1..2) {
         Add-Content -LiteralPath $Log -Encoding UTF8 -Value "`n[setup] $(Get-Date -Format s) $File 第 $i 次 interpreter=$Python"
         if ((Invoke-Logged $Python $pipArgs $Log) -eq 0) { return $true }
@@ -307,14 +357,30 @@ function Invoke-Setup {
     Write-Host '  中國醫皮膚科常用程式　安裝'
     Write-Host '============================================================'
     Assert-Computer
+    if ($Mode -eq 'Update') {
+        if (-not (Test-Path -LiteralPath (Join-Path $here '中國醫皮膚科主程式.pyw'))) { Stop-Setup "這裡不是程式資料夾：$here" }
+        Write-Step '更新程式檔'
+        Install-AppFiles @{ Action = 'Download'; Source = ''; Target = $here }
+        Write-Host ''; Write-Host '更新完成。下次開啟程式就是新版。' -ForegroundColor Green
+        return
+    }
     $total = if ($Mode -eq 'Full') { 5 } else { 3 }
 
     Write-Step "[1/$total] 程式檔"
     if ($Mode -eq 'Full') { $plan = Get-InstallPlan $here $DefaultDir }
     elseif (Test-AppFolder $here) { $plan = @{ Action = 'InPlace'; Source = $here; Target = $here } }
     else { Stop-Setup '這個資料夾裡沒有完整的程式。第一次安裝請改點「第一次執行先點我.bat」。' }
-    Install-AppFiles $plan
     $app = $plan.Target
+    if ($Mode -eq 'Full') { Install-AppFiles $plan }
+    else {
+        # 只裝套件:不動程式檔,但檔案少了要講,不能說「完成」。更新過的(有 current.txt)用的是 versions\,不看這裡。
+        Assert-Writable $app
+        $gone = @(Get-BadFiles $app $app | Where-Object { -not (Test-Path -LiteralPath (Join-Path $app $_) -PathType Leaf) })
+        if ($gone.Count -and -not (Test-Path -LiteralPath (Join-Path $app 'current.txt'))) {
+            Stop-Setup "這個資料夾少了 $($gone.Count) 個程式檔（例如 $($gone[0])）。請改點「第一次執行先點我.bat」修復。"
+        }
+        Write-Info "使用這個資料夾：$app"
+    }
     $settings = Join-Path $app 'settings'
     New-Item -ItemType Directory -Force -Path $settings | Out-Null
     $log = Join-Path $settings 'python_setup.log'
