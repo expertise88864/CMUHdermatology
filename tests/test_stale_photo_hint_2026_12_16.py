@@ -1,0 +1,67 @@
+# -*- coding: utf-8 -*-
+"""[2026-12-16 使用者實機] 照光日期超過 2 個月時,F2/F3 要說明是日期太舊。
+
+處置寫 'UVB: 550 mj/cm2(11) on (2025/12/12) …'(年份疑似打錯)→ 分流把整行當成已停的舊療程,
+舊提示卻說「處置欄找不到含 UVB 的內容」。只改提示:仍然停止、不寫處置,劑量規則不變。
+"""
+from datetime import date, timedelta
+
+import pytest
+
+import main
+from cmuh_common import uvb_dose as u
+
+TODAY = date(2026, 12, 16)
+LINE = ("UVB: 550 mj/cm2(11) on ({d})  W3n , add 30 each time, fixed at 800, "
+        "\r\ncheck blood test\r\nAnti-TPO antibody:   63.8 * IU/mL (<35)")
+
+
+@pytest.mark.parametrize("text, want", [
+    (LINE.format(d="2025/12/12"), date(2025, 12, 12)),
+    (LINE.format(d="2026/12/12"), None),                       # 近期 → 正常流程
+    (LINE.format(d="2025/12/12") + "\r\nUVB 500 (3) on (2024/1/5) add 30, MAX 800",
+     date(2025, 12, 12)),                                      # 多行舊紀錄 → 最近的一個
+    ("UVB 550 mj/cm2 add 30 each time, MAX 800", None),        # 沒寫日期
+    ("OMP on (2025/03/30)", None),                             # 不是照光
+    ("excimer 700 mj/cm2 (5) on (2025/12/12) add 30 each, MAX 900 -> hold", None),  # 已寫暫停
+    ("", None),
+])
+def test_latest_stale_photo_date(text, want):
+    assert u.latest_stale_photo_date(text, TODAY) == want
+
+
+def _run(monkeypatch, texts, label="F2", strict=True):
+    warnings = []
+    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    monkeypatch.setattr(main, "check_stop", lambda: None)
+    monkeypatch.setattr(main, "_collect_phototherapy_memos",
+                        lambda _hwnd: (list(enumerate(texts, 20)), True))
+    monkeypatch.setattr(main, "_write_tmemo_text",
+                        lambda *_a: pytest.fail("不可寫入處置"))
+    monkeypatch.setattr(main, "_show_uvb_warning",
+                        lambda _hwnd, title, msg: warnings.append((title, msg)))
+    main._reset_photo_route_choice()
+    return main._update_uvb_dose_core(label, strict=strict), warnings
+
+
+@pytest.mark.parametrize("label", ["F2", "F3"])
+def test_old_date_is_named_in_the_warning(monkeypatch, label):
+    old = date.today() - timedelta(days=369)
+    ok, warnings = _run(monkeypatch, [LINE.format(d=f"{old:%Y/%m/%d}")], label)
+    assert ok is False and len(warnings) == 1
+    title, msg = warnings[0]
+    assert title == "照光日期太舊"
+    assert f"{old:%Y/%m/%d}" in msg and "369 天" in msg and "年份" in msg and label in msg
+    assert "找不到" not in msg
+
+
+def test_no_photo_text_keeps_the_original_warning_and_forgets_the_last_patient(monkeypatch):
+    old = date.today() - timedelta(days=369)
+    _run(monkeypatch, [LINE.format(d=f"{old:%Y/%m/%d}")])
+    ok, warnings = _run(monkeypatch, [])
+    assert ok is False and "找不到含 UVB 的內容" in warnings[0][1]
+
+
+def test_f1_behaviour_is_unchanged(monkeypatch):
+    old = date.today() - timedelta(days=369)
+    assert _run(monkeypatch, [LINE.format(d=f"{old:%Y/%m/%d}")], "F1", False) == (True, [])

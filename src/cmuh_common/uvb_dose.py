@@ -881,16 +881,35 @@ def strip_stale_phototherapy_segments(text: str, today: date,
     cutoff = _months_before(today, months)
     kept = []
     for line in re.split(r"[\r\n]+", _join_stale_excimer_date_continuations(text, cutoff)):
-        if _PHOTO_ANY_RE.search(line):
-            line_dates = _real_dates_in(line)
-            # 整行照光、日期全部太舊、【且該行沒有「無日期卻有劑量」的 active 段】→ 已暫停 → 忽略。
-            # 最後那道護欄保證【絕不會比現況更不安全】:只要行內還有一段在做(有劑量、沒日期)的醫令,
-            # 就整行保留、分類沿用現行,不會把它連同舊段一起丟掉而誤分流(Codex 指出的同行 active+舊 混合)。
-            if (line_dates and all(d < cutoff for d in line_dates)
-                    and not _line_has_undated_active_photo(line)):
-                continue
+        if _is_stale_photo_line(line, cutoff):
+            continue
         kept.append(line)
     return "\n".join(kept)
+
+
+def _is_stale_photo_line(line: str, cutoff: date) -> bool:
+    """整行照光、日期全部早於 cutoff、【且該行沒有「無日期卻有劑量」的 active 段】→ 已暫停。
+    最後那道護欄保證【絕不會比現況更不安全】:只要行內還有一段在做(有劑量、沒日期)的醫令,
+    就整行保留、分類沿用現行,不會把它連同舊段一起丟掉而誤分流(Codex 指出的同行 active+舊 混合)。"""
+    if not _PHOTO_ANY_RE.search(line):
+        return False
+    line_dates = _real_dates_in(line)
+    return bool(line_dates and all(d < cutoff for d in line_dates)
+                and not _line_has_undated_active_photo(line))
+
+
+def latest_stale_photo_date(text: str, today: date,
+                            months: int = STALE_PHOTO_MONTHS) -> Optional[date]:
+    """分流時因日期太舊而被忽略的照光行中,最近的一個日期;沒有這種行回 None。
+
+    [2026-12-16 實機] 處置寫 'UVB: 550 mj/cm2(11) on (2025/12/12) …'(年份疑似打錯)→ 整行被
+    當成已停的舊療程,F2 卻說「找不到含 UVB 的內容」。只給提示文字用,不影響分流與劑量。"""
+    cutoff = _months_before(today, months)
+    masked, _held = _mask_held_photo_lines(text or "", keep_chain=False)
+    dates = [d for line in re.split(
+                 r"[\r\n]+", _join_stale_excimer_date_continuations(masked, cutoff))
+             if _is_stale_photo_line(line, cutoff) for d in _real_dates_in(line)]
+    return max(dates, default=None)
 
 
 def _line_has_undated_active_photo(line: str) -> bool:

@@ -3436,6 +3436,8 @@ def _collect_phototherapy_memos(main_hwnd: int) -> tuple[list, bool]:
 # 之後同一流程裡的重新分流(寫前快照、身份目標核對)都照醫師的選擇,不會再問、也不會變卦。
 _photo_route_choice: dict | None = None     # {"main", "uvb", "exc", "choice": "excimer"|"uvb"}
 _last_photo_ambiguity: dict | None = None   # 最近一次判 ambiguous 的位置(給詢問視窗用)
+# 最近一次分流判 none 時,因日期太舊(超過 2 個月)被忽略的照光日期(只給警告文字用)
+_last_stale_photo_date: date | None = None
 
 
 def _reset_photo_route_choice() -> None:
@@ -3502,9 +3504,10 @@ def _resolve_phototherapy_disposition(main_hwnd: int):
     字眼,也會被正確歸成 uvb 而參與歧義判斷,不會被別控件的舊 excimer 靜默搶走
     (Codex 審查連續抓到的誤分流類別)。"""
     from cmuh_common.uvb_dose import (
-        combine_phototherapy_kinds, detect_phototherapy_kind, mentions_treatment,
-        needs_route_choice)
-    global _last_photo_ambiguity
+        combine_phototherapy_kinds, detect_phototherapy_kind, latest_stale_photo_date,
+        mentions_treatment, needs_route_choice)
+    global _last_photo_ambiguity, _last_stale_photo_date
+    _last_stale_photo_date = None
     # [2026-06-23 user] 傳今天進去 → 日期早於 2 個月前的照光段落(極可能已暫停)分流時忽略,
     # 避免「本月 UVB + 一年多前舊 excimer」被誤判成 ambiguous 而卡住 F2(實機:圖二)。
     today = date.today()
@@ -3552,6 +3555,9 @@ def _resolve_phototherapy_disposition(main_hwnd: int):
         return uvb_hwnd, "uvb"
     if combined == "pure_excimer":
         return exc_hwnd, "pure_excimer"
+    _last_stale_photo_date = max(
+        (d for _hwnd, text in candidates
+         if (d := latest_stale_photo_date(text, today)) is not None), default=None)
     return 0, "none"
 
 
@@ -3924,8 +3930,9 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
     回 True → caller 可繼續 (UPDATED / strict=False 且確定沒有 UVB 行)
     回 False → caller 應顯示未完成，F1 已輸入的醫令需人工核對。
     """
-    global _last_uvb_write
+    global _last_uvb_write, _last_stale_photo_date
     _last_uvb_write = None  # [W7] 清空;只在本次確實寫回 UVB 後才填,供半套對帳警告
+    _last_stale_photo_date = None   # 不沿用上一位病人的日期
     # [UD-09] 失敗警告的附註:醫令已先行輸入(F1)時提醒勿忘刪除;F2/F3 為空字串無影響。
     _placed_note = (
         f"\n\n注意:{codes_already_placed} 已在本次 {label} 先行輸入完成。\n"
@@ -3987,6 +3994,19 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             "請醫師核對處置與已輸入醫令。" + _placed_note)
         return False
     if not memo_hwnd:
+        if strict and _last_stale_photo_date is not None:
+            # [2026-12-16 實機] 有照光行但日期超過 2 個月(常見:年份打錯)→ 照舊停止,但講明原因
+            stale_days = (date.today() - _last_stale_photo_date).days
+            logging.warning("[%s][UVB] 照光日期 %s 距今 %d 天,視為已停的舊紀錄 → 終止",
+                            label, _last_stale_photo_date, stale_days)
+            _show_uvb_warning(
+                main_hwnd, "照光日期太舊",
+                f"上次照光日期 {_last_stale_photo_date:%Y/%m/%d}，距今 {stale_days} 天"
+                f"（超過 2 個月）\n\n"
+                f"{label} 已停止，處置沒有更動。請確認:\n"
+                f"  • 年份或月份是否打錯? 改正後再按一次 {label}\n"
+                f"  • 若真的這麼久沒照光，請醫師手動處理")
+            return False
         if strict:
             logging.warning(
                 "[%s][UVB] 處置內無 UVB 行 (見 [UVB][find] candidates) "
