@@ -113,6 +113,7 @@ class RomanceWindow:
         # 那一層換掉或圖到了才清(外審 2026-12-16 第 1 輪)
         self._layer_missing: dict = {"bg": set(), "cg": set(), "char": set()}
         self._asset_job = None
+        self._away = False                             # 按 Esc 收起來了:不再催下載
         self.show_title()
         self._watch_assets()
 
@@ -122,7 +123,7 @@ class RomanceWindow:
         if self._asset_job is not None:
             self._cancel(self._asset_job)
             self._asset_job = None
-        if not self.exists():
+        if self._away or not self.exists():
             return
         have, total = assets.progress()
         job = assets.downloader()
@@ -139,7 +140,7 @@ class RomanceWindow:
                                       f"圖片下載中 {have}／{total}：還沒到的先用簡化畫面，到了會自動換上。")
         if not self._ui_hidden and any(assets.has(k) for k in self._waiting):
             self._refresh_pictures()                   # 使用者把對話框藏起來看圖時先不動,叫回來再換
-        if have < total or self._waiting:
+        if (have < total or self._waiting) and self._asset_job is None:      # 換圖時的重畫可能已經排了一個
             self._asset_job = self.win.after(800, self._watch_assets)
 
     @property
@@ -147,6 +148,7 @@ class RomanceWindow:
         return set().union(*self._layer_missing.values())
 
     def _unwatch_assets(self) -> None:
+        self._away = True
         if self._asset_job is not None:
             self._cancel(self._asset_job)
             self._asset_job = None
@@ -218,6 +220,7 @@ class RomanceWindow:
     def present(self) -> None:
         self.win.deiconify()
         self.win.lift()
+        self._away = False
         self._watch_assets()
 
     def close(self) -> None:
@@ -718,7 +721,7 @@ class RomanceWindow:
     # ── 畫面 ──
     def _note_missing(self) -> None:
         """這個畫面有缺圖就開始等。"""
-        if self._waiting and self._asset_job is None:
+        if self._waiting and self._asset_job is None and not self._away:
             self._asset_job = self.win.after(800, self._watch_assets)
 
     def render(self) -> None:

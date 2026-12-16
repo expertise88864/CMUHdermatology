@@ -304,6 +304,38 @@ def test_picture_arriving_keeps_typing_and_auto_play(tk_root, tmp_path, monkeypa
         w.close()
 
 
+def test_esc_after_a_partial_arrival_stops_the_fast_download(tk_root, tmp_path, monkeypatch):
+    """外審第 2 輪:只到了一張就按 Esc,不可以留下沒取消的計時器再去催下載。"""
+    hidden = _hide_all(monkeypatch)
+    w = _say_window(tk_root, tmp_path)
+    job = assets.Downloader(lambda: 0.0)                           # 沒有 start:只看有沒有被催
+    monkeypatch.setattr(assets, "_downloader", job)
+    live = {}
+    real_after, real_cancel = w.win.after, w.win.after_cancel
+
+    def after(ms, fn=None, *a):
+        i = real_after(ms, fn, *a)
+        if fn == w._watch_assets:
+            live[i] = fn
+        return i
+    monkeypatch.setattr(w.win, "after", after)
+    monkeypatch.setattr(w.win, "after_cancel", lambda i: (live.pop(i, None), real_cancel(i)))
+    try:
+        w._watch_assets()
+        assert job.boosted and len(live) == 1
+        hidden.discard(next(iter(w._layer_missing["bg"])))         # 只有背景到了
+        w._watch_assets()
+        assert w._waiting and len(live) == 1
+        w.hide()
+        assert not job.boosted and not live
+        w._watch_assets()                                          # 就算有漏網的計時器也不催
+        assert not job.boosted and not live
+        w.present()
+        assert job.boosted
+    finally:
+        w.close()
+
+
 def test_background_and_portrait_arrive_after_moving_on(tk_root, tmp_path, monkeypatch):
     """外審第 1 輪:背景、人物沒重畫的下一句,也要記得它們還缺圖。"""
     hidden = _hide_all(monkeypatch)
