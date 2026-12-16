@@ -19,6 +19,7 @@
   * 不該擋卻擋 = BDE 壞了永遠自動修不好（把 fail-open 修成一樣有害的 fail-closed）。
 """
 import importlib
+import sys
 import threading
 
 import pytest
@@ -137,8 +138,16 @@ def test_the_two_sides_never_run_concurrently(monkeypatch):
     """
     monkeypatch.setattr(cq, "_user_idle_seconds_or_none", lambda: 99999.0)
     exit_cmds = []
-    monkeypatch.setattr(cq.subprocess, "run",
-                        lambda cmd, **kw: exit_cmds.append(list(cmd)) or _R(0))
+    real_run = cq.subprocess.run
+
+    def _record(cmd, *a, **kw):
+        # cq.subprocess 就是全域的 subprocess:同一個行程裡別的測試留下的背景執行緒
+        # (班表同步的 git)也會進來,那不是退出流程跑的,照常執行(2026-12-16 main CI)。
+        # 任何執行緒的 shutdown 都照樣記,也絕不真的執行。
+        if threading.current_thread() is other or list(cmd)[:1] == ["shutdown"]:
+            exit_cmds.append(list(cmd))
+            return _R(0)
+        return real_run(cmd, *a, **kw)
     with cq._bde_watch_lock:
         cq._bde_shutdown_pending = True       # 讓退出那側真的會走到 /a
     inside = threading.Event()
@@ -156,9 +165,13 @@ def test_the_two_sides_never_run_concurrently(monkeypatch):
         cq._abort_bde_shutdown_on_exit()
 
     other = threading.Thread(target=_exit_side, daemon=True)
+    monkeypatch.setattr(cq.subprocess, "run", _record)
     other.start()
     cq._finish_bde_reboot("elapsed", rollback=lambda why: None, run=_run)
     other.join(timeout=25)
+    stray = threading.Thread(target=lambda: cq.subprocess.run([sys.executable, "-c", ""], check=True))
+    stray.start()                             # 別的執行緒的指令不算在退出流程頭上
+    stray.join(timeout=25)
     assert overlap == [True], (
         f"★退出流程在收尾持鎖期間就跑完了 → 沒有互斥★：{overlap}")
     assert exit_cmds == [["shutdown", "/a"]], (
