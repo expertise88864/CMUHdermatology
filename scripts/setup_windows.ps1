@@ -170,7 +170,8 @@ function Install-AppFiles([hashtable]$Plan) {
         if (-not $bad.Count -and -not $pinned) { return }
         if (Test-Path -LiteralPath (Join-Path $target '.git')) {
             if ($bad.Count) { Stop-Setup "這個資料夾由 git 管理，有 $($bad.Count) 個程式檔和版本紀錄不同（例如 $($bad[0])）。請改用「維護工具」裡的 pull_update.bat 修復。" }
-            return
+            # 指到 versions\ 裡的某一版:那裡沒有檔案清單可以核對,不能說「沒問題」
+            Stop-Setup '這個資料夾由 git 管理，而且正在使用自動更新的版本，這裡無法確認它是否完整。請先執行「維護工具」裡的 pull_update.bat 同步到最新版，再執行一次。'
         }
         # 有檔案少了或壞了,或已經自動更新過(實際在用的是 versions\ 裡的那一份)→ 重新放一份最新的
         if ($bad.Count) { Write-Info "有 $($bad.Count) 個程式檔缺少或不同（例如 $($bad[0])），重新下載修復。" }
@@ -375,8 +376,9 @@ function Invoke-Setup {
     else {
         # 只裝套件:不動程式檔,但檔案少了要講,不能說「完成」。更新過的(有 current.txt)用的是 versions\,不看這裡。
         Assert-Writable $app
+        $pinned = Test-Path -LiteralPath (Join-Path $app 'current.txt')
         $gone = @(Get-BadFiles $app $app | Where-Object { -not (Test-Path -LiteralPath (Join-Path $app $_) -PathType Leaf) })
-        if ($gone.Count -and -not (Test-Path -LiteralPath (Join-Path $app 'current.txt'))) {
+        if ($gone.Count -and -not $pinned) {
             Stop-Setup "這個資料夾少了 $($gone.Count) 個程式檔（例如 $($gone[0])）。請改點「第一次執行先點我.bat」修復。"
         }
         Write-Info "使用這個資料夾：$app"
@@ -402,7 +404,12 @@ function Invoke-Setup {
     [IO.File]::WriteAllText((Join-Path $settings 'python_path.txt'), $py.Exe, (New-Object Text.UTF8Encoding $false))
     if (-not $SkipAssociation) { Set-PywAssociation $pythonw }
     Write-Info '套件都可以用。'
-    if ($Mode -ne 'Full') { Write-Host ''; Write-Host '完成。可以直接點兩下資料夾裡的程式。' -ForegroundColor Green; return }
+    if ($Mode -ne 'Full') {
+        Write-Host ''
+        Write-Host 'Python 與套件完成。可以直接點兩下資料夾裡的程式。' -ForegroundColor Green
+        if ($pinned) { Write-Host '（這裡只處理套件，沒有檢查程式檔。程式還是打不開時，請點「第一次執行先點我.bat」修復。）' }
+        return
+    }
 
     Write-Step "[4/$total] 桌面捷徑"
     [void](Invoke-Quiet $py.Exe @('-m', 'compileall', '-q', '-j', '0', (Join-Path $app 'src')))    # 第一次開比較快

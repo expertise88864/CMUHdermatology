@@ -15,13 +15,27 @@ import sys
 import time
 
 
-def _deps_lock(app_dir):
+def _load(name, path):
     """直接載入那一個檔,不經過 cmuh_common 套件。"""
-    path = os.path.join(app_dir, "src", "cmuh_common", "deps_lock.py")
-    spec = importlib.util.spec_from_file_location("_setup_deps_lock", path)
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _deps_lock(app_dir):
+    """實際在用的那一版的鎖。自動更新只換 versions/<版本>/src,根目錄的 src 可能舊到還沒有這個檔
+    (外審第 2 輪);怎麼選版本問啟動器用的 version_pointer.py,不另寫一份。"""
+    places = []
+    pointer = os.path.join(app_dir, "version_pointer.py")
+    if os.path.isfile(pointer):
+        places.append(_load("_setup_version_pointer", pointer).resolve_src(app_dir, "setup").src_dir)
+    places.append(os.path.join(app_dir, "src"))
+    for src in places:
+        path = os.path.join(src, "cmuh_common", "deps_lock.py")
+        if os.path.isfile(path):
+            return _load("_setup_deps_lock", path)
+    raise SystemExit("[setup] 找不到 deps_lock.py,程式檔不完整;請執行「第一次執行先點我.bat」修復")
 
 
 def main(argv):

@@ -153,7 +153,8 @@ def test_a_file_that_did_not_land_keeps_the_working_version(tmp_path):
 
 @windows
 @pytest.mark.parametrize("state, expected", [("good", "ok"), ("crlf", "ok"), ("missing", "DOWNLOAD"), ("changed", "DOWNLOAD"),
-                                             ("updated", "DOWNLOAD"), ("git", "pull_update.bat")])
+                                             ("updated", "DOWNLOAD"), ("git", "pull_update.bat"),
+                                             ("git good", "ok"), ("git updated", "pull_update.bat")])
 def test_in_place_setup_repairs_or_says_so(tmp_path, state, expected):
     """外審第 1 輪:就地使用也要核對;少一支排班程式不能說「安裝完成」。"""
     app = _app(tmp_path / "app", files=("src/main.py", "src/scheduler.py"))
@@ -166,23 +167,31 @@ def test_in_place_setup_repairs_or_says_so(tmp_path, state, expected):
         f.unlink()
     elif state == "changed":
         f.write_text("broken", encoding="utf-8")
-    elif state == "updated":
+    elif state in ("updated", "git updated"):
         (app / "current.txt").write_text("v1", encoding="utf-8")
-    if state == "git":
+    if state.startswith("git"):
         (app / ".git").mkdir()
     got = _try("function Wait-ProgramsClosed {}; function Install-Download($t) { throw \"DOWNLOAD $t\" }; "
                f"Install-AppFiles @{{Action='InPlace';Source='{app}';Target='{app}'}}", tmp_path)
     assert expected in got
 
 
-def test_setup_and_the_programs_share_one_package_lock(tmp_path, monkeypatch):
+@pytest.mark.parametrize("versioned", [False, True])
+def test_setup_and_the_programs_share_one_package_lock(tmp_path, versioned):
     """外審第 1 輪:裝大型套件時使用者可能已經開了排班程式,兩個 pip 不能同時跑。"""
     from cmuh_common import deps_lock, deps_runtime
     assert deps_runtime._REPAIR_LOCK_FILENAME == ".deps_repair.lock"
     assert "locked_pip.py" in PS1.read_text(encoding="utf-8-sig") and "-m pip install" not in PS1.read_text(encoding="utf-8-sig")
     (tmp_path / "settings").mkdir()
+    shutil.copyfile(ROOT / "version_pointer.py", tmp_path / "version_pointer.py")
     (tmp_path / "src" / "cmuh_common").mkdir(parents=True)
-    shutil.copyfile(deps_lock.__file__, tmp_path / "src" / "cmuh_common" / "deps_lock.py")
+    src = tmp_path / "src"
+    if versioned:                                                  # 外審第 2 輪:只有更新後的那一版有這個檔
+        src = tmp_path / "versions" / "2026.12.16.1" / "src"
+        (src / "cmuh_common").mkdir(parents=True)
+        (src.parent / ".complete").write_text("ok", encoding="utf-8")
+        (tmp_path / "current.txt").write_text("2026.12.16.1\n", encoding="utf-8")
+    shutil.copyfile(deps_lock.__file__, src / "cmuh_common" / "deps_lock.py")
     path = str(tmp_path / "settings" / ".deps_repair.lock")
     held = deps_lock.acquire(path)
     cmd = [sys.executable, str(ROOT / "scripts" / "locked_pip.py"), str(tmp_path), "--version"]
