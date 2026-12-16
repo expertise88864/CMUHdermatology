@@ -238,7 +238,8 @@ function Find-Python([string]$AppDir) {
 }
 
 function Assert-Sha256([string]$File, [string]$Expected) {
-    $got = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash
+    # 不用 Get-FileHash:從 PowerShell 7 的視窗啟動時,5.1 會找不到它(2026-12-16 CI)
+    $got = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($File))).Replace('-', '')
     if ($got -ne $Expected) {
         Stop-Setup '下載的 Python 安裝檔和官方公布的內容不一樣（可能沒下載完整，或被防火牆換掉），為了安全不執行。請換個網路再試。'
     }

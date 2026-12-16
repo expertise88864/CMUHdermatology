@@ -246,13 +246,18 @@ def test_saved_python_comes_first(tmp_path):
 
 @windows
 def test_shortcuts_point_to_pythonw_and_failure_is_visible(tmp_path):
-    app = _app(tmp_path / "程式 資料夾")
-    desk = tmp_path / "OneDrive" / "桌面"
+    import ctypes
+    # WScript.Shell 只認系統語系的字元:診間(繁中,950)測真正的中文檔名,英文版 CI 用英文檔名
+    zh = ctypes.windll.kernel32.GetACP() == 950
+    name, folder, desktop = ("中國醫皮膚科主程式", "程式 資料夾", "桌面") if zh else ("App", "app folder", "Desktop")
+    app = _app(tmp_path / folder)
+    (app / f"{name}.pyw").write_text("x", encoding="utf-8")
+    desk = tmp_path / "OneDrive" / desktop
     desk.mkdir(parents=True)
-    got = _ps(f"$m=@(New-Shortcuts '{app}' 'C:\\Py\\pythonw.exe' '{desk}'); $n=@(New-Shortcuts '{app}' 'x' '{tmp_path / 'none'}'); "
-              f"$l=(New-Object -ComObject WScript.Shell).CreateShortcut('{desk / '中國醫皮膚科主程式.lnk'}'); "
+    got = _ps(f"$Programs=@('{name}'); $m=@(New-Shortcuts '{app}' 'C:\\Py\\pythonw.exe' '{desk}'); $n=@(New-Shortcuts '{app}' 'x' '{tmp_path / 'none'}'); "
+              f"$l=(New-Object -ComObject WScript.Shell).CreateShortcut('{desk / (name + '.lnk')}'); "
               "ConvertTo-Json @($m.Count,$n.Count,$l.TargetPath,$l.Arguments) -Compress", tmp_path)
-    assert got == [1, 0, "C:\\Py\\pythonw.exe", f'"{app / "中國醫皮膚科主程式.pyw"}"']
+    assert got == [1, 0, "C:\\Py\\pythonw.exe", f'"{app / (name + ".pyw")}"']
 
 
 @windows
