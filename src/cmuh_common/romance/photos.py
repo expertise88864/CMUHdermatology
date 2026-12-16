@@ -44,13 +44,11 @@ def photo_name(who: str, gender: str, expr: str, scene: str) -> Optional[str]:
     if not who or who == "me":
         return None
     base = _base(who, gender)
-    if expr == "blush" and cg_pack.has(f"{base}_blush"):
-        return f"{base}_blush"
     first = variant_for(expr, scene)
-    for v in (first,) + tuple(x for x in VARIANTS if x != first):
-        if cg_pack.has(f"{base}_{v}"):
-            return f"{base}_{v}"
-    return None
+    order = (("blush",) if expr == "blush" else ()) + (first,) + tuple(x for x in VARIANTS if x != first)
+    names = [f"{base}_{v}" for v in order if cg_pack.has(f"{base}_{v}")]
+    # 圖是背景下載的:想要的那張還沒到,先用同一人已經有的;一張都沒有就回想要的那張(讀不到時畫面退回插畫)
+    return next((n for n in names if cg_pack.ready(n)), names[0] if names else None)
 
 
 def has_photo(who: str) -> bool:

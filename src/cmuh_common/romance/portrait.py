@@ -90,12 +90,10 @@ def art_path(who: str, gender: str, expr: str) -> Optional[str]:
 
 
 def pack_name(who: str, gender: str, expr: str) -> Optional[str]:
-    """打包成文字模組的立繪(romance/art_pack;走線上更新送得到診間,外審第 1 輪)。"""
+    """交付的立繪(assets/romance/art,背景下載):先用已經下載好的,都還沒到就回最想要的那張。"""
     from . import art_pack
-    for name in _names(who, gender, expr):
-        if art_pack.has(name):
-            return name
-    return None
+    names = [n for n in _names(who, gender, expr) if art_pack.has(n)]
+    return next((n for n in names if art_pack.ready(n)), names[0] if names else None)
 
 
 def has_art(who: str, gender: str, expr: str) -> bool:

@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""把戀愛遊戲的劇情演出圖(CG)打包成可以走線上更新的文字模組(使用者 2026-12-09 交付 32 張)。
+"""把戀愛遊戲的劇情演出圖(CG)存成 assets/romance/cg/<id>.webp 並更新索引(使用者 2026-12-09 交付 32 張)。
 
-跟 romance_art_pack.py 一樣:診間電腦的更新器只送文字檔,所以每張圖轉成 WebP(品質 88)再 base64,
-寫成 `src/cmuh_common/romance/cg_pack/<id>.py`,裡面只有一個字串 DATA。
+WebP 品質 88;圖檔由診間電腦在閒置時背景下載(2026-12-16 起不再 base64 進程式,見 romance_assets.py)。
 
 用法:
     python scripts/romance_cg_pack.py <放演出圖 PNG/WebP 的資料夾>
@@ -11,15 +10,15 @@
 """
 from __future__ import annotations
 
-import base64
 import io
 import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import romance_assets  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACK_DIR = os.path.join(ROOT, "src", "cmuh_common", "romance", "cg_pack")
-CHUNK = 96
 MAX_SIDE = 900
 
 # 交付檔名(不含 .png) → 打包名稱。劇本裡用的 id 是去掉 _m/_f 的部分(見各 script 的 {"cg": ...})。
@@ -138,33 +137,24 @@ NOT_IN_GAME = {"s2_bai_light", "s2_zhu_night", "s2_lin_night", "s2_xia_night", "
                "s2_bai_waist"}                    # 親密分鏡加筆:答應留下來以後的那張也不接
 
 
-def encode(png_path: str) -> str:
+def encode(png_path: str) -> bytes:
     from PIL import Image
     with Image.open(png_path) as im:
         if im.format == "WEBP" and max(im.size) <= MAX_SIDE:     # 交付的就是夠小的 WebP:原檔直接用,不再壓一次
             with open(png_path, "rb") as f:
-                return base64.b64encode(f.read()).decode("ascii")
+                return f.read()
         im = im.convert("RGB")
         if max(im.size) > MAX_SIDE:
             im.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
         buf = io.BytesIO()
         im.save(buf, "WEBP", quality=88, method=6)
-    return base64.b64encode(buf.getvalue()).decode("ascii")
-
-
-def module_text(name: str, data: str) -> str:
-    lines = [data[i:i + CHUNK] for i in range(0, len(data), CHUNK)]
-    body = "\n".join(f'    "{ln}"' for ln in lines)
-    return ('# -*- coding: utf-8 -*-\n'
-            f'"""戀愛遊戲演出圖 {name}(WebP、base64;由 scripts/romance_cg_pack.py 產生,不要手改)。"""\n'
-            f'DATA = (\n{body}\n)\n')
+    return buf.getvalue()
 
 
 def main(argv: list) -> int:
     if len(argv) != 2 or not os.path.isdir(argv[1]):
         print(__doc__)
         return 2
-    os.makedirs(PACK_DIR, exist_ok=True)
     n = 0
     found = sorted(os.path.join(d, fn) for d, _sub, files in os.walk(argv[1]) for fn in files)   # 可以有子資料夾
     for path in found:
@@ -179,11 +169,10 @@ def main(argv: list) -> int:
         if name is None:
             print(f"略過(不在對照表):{rel}")
             continue
-        text = module_text(name, encode(path))
-        with open(os.path.join(PACK_DIR, name + ".py"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
+        romance_assets.save("cg", name, encode(path))
         n += 1
-    print(f"打包 {n} 張到 {PACK_DIR}")
+    romance_assets.write_index()
+    print(f"存了 {n} 張到 assets/romance/cg,索引已更新")
     return 0
 
 

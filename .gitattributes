@@ -24,6 +24,7 @@
 
 # 二進位
 *.png   binary
+*.webp  binary
 *.ico   binary
 *.jpg   binary
 *.jpeg  binary
@@ -32,6 +33,8 @@
 *.dll   binary
 *.zip   binary
 *.gz    binary
+# GitHub 的「Download ZIP」不帶戀愛遊戲的圖(約 28 MB):主程式會在閒置時背景下載(2026-12-16)。
+/assets/romance export-ignore
 # Tracked hooks must remain executable POSIX text on Windows and Linux.
 .githooks/* text eol=lf
 scripts/pre-push text eol=lf

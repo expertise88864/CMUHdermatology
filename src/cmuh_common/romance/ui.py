@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """戀愛養成遊戲視窗(tkinter)。從主程式「休閒模式」分頁開啟。
 
-畫面全部用 Canvas 畫(場景、角色立繪、對話框),不用任何外部圖片,沒有版權問題。
+畫面用 Canvas 畫;交付的圖(演出圖、背景、人物照、立繪)由 assets.py 背景下載,還沒到時用程式畫的簡化畫面。
 點畫面 / 空白鍵 / Enter 下一句;選項可以點或按 1–4;Esc 立刻收起視窗(老闆鍵),
 再按一次分頁上的按鈕就回來。每一步自動存檔:第二季存在兩個存檔槽(slots.py),
 舊版故事與結局收集存在 settings/romance_save.json。
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import engine, paint, photos, portrait, scenes, script, slots, uiart
+from . import assets, engine, paint, photos, portrait, scenes, script, slots, uiart
 
 FONT = "Microsoft JhengHei UI"
 W, H = 820, 520
@@ -27,6 +27,8 @@ FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m",
                 "zhu": "f", "liao": "f", "tao": "f", "mai": "f", "su": "f", "fang": "f", "he": "f", "gu_m": "m"}
 CARD_W, CARD_H, CARD_PAD = 236, 312, 6          # 相片卡片(寫實人物照)的大小與白邊;右側、對話框上方
 CARD_CX, CARD_BOTTOM = 640, 358
+FOOT_HELP = ("點畫面／空白：下一句　1–4：選項　A：自動　按住 Ctrl：快進　右鍵：隱藏對話框　"
+             "滾輪↑：紀錄　Esc：收起")
 
 
 class RomanceWindow:
@@ -85,8 +87,8 @@ class RomanceWindow:
         self.cv.bind("<MouseWheel>", lambda e: self.show_log() if e.delta > 0 else self.next())
         foot = ttk.Frame(self.win, padding=(8, 4))
         foot.pack(fill="x")
-        ttk.Label(foot, text="點畫面／空白：下一句　1–4：選項　A：自動　按住 Ctrl：快進　右鍵：隱藏對話框　"
-                             "滾輪↑：紀錄　Esc：收起", foreground="#5b6a68").pack(side="left")
+        self._foot_text = ttk.Label(foot, text=FOOT_HELP, foreground="#5b6a68")
+        self._foot_text.pack(side="left")
         ttk.Button(foot, text="回標題", command=self.show_title).pack(side="right")
         ttk.Button(foot, text="設定", command=self.show_settings).pack(side="right", padx=4)
         ttk.Button(foot, text="結局收集", command=self.show_endings).pack(side="right", padx=4)
@@ -106,7 +108,66 @@ class RomanceWindow:
             self.win.bind(key, lambda _e: self.toggle_auto())
         for key in ("h", "H"):
             self.win.bind(key, lambda _e: self.toggle_ui())
+        self._refreshing = False
+        self._waiting: set = set()                     # 這個畫面缺的圖(背景下載中)
+        self._asset_job = None
         self.show_title()
+        self._watch_assets()
+
+    # ── 圖片背景下載(assets.py)──
+    def _watch_assets(self) -> None:
+        """視窗開著時請背景下載馬上抓;下面顯示進度,這個畫面缺的圖到了就換上。全部到齊就停。"""
+        if self._asset_job is not None:
+            self._cancel(self._asset_job)
+            self._asset_job = None
+        if not self.exists():
+            return
+        have, total = assets.progress()
+        job = assets.downloader()
+        if have >= total:
+            self._foot_text.configure(text=FOOT_HELP)
+        else:
+            if job is not None:
+                if not job.boosted:
+                    job.boost("window")
+                stuck = job.resting
+            else:
+                stuck = False
+            self._foot_text.configure(text="圖片暫時抓不到（網路），稍後會自動再試；先用簡化畫面，劇情照常。" if stuck else
+                                      f"圖片下載中 {have}／{total}：還沒到的先用簡化畫面，到了會自動換上。")
+        if self._waiting and any(assets.has(k) for k in self._waiting):
+            self._refresh_pictures()
+        if have < total or self._waiting:
+            self._asset_job = self.win.after(800, self._watch_assets)
+
+    def _unwatch_assets(self) -> None:
+        if self._asset_job is not None:
+            self._cancel(self._asset_job)
+            self._asset_job = None
+        job = assets.downloader()
+        if job is not None:
+            job.boost("window", False)
+
+    def _refresh_pictures(self) -> None:
+        """缺的圖到了:重畫目前這一句,不重打字、不閃黑幕,旁白時在場的人也留著。"""
+        self._waiting = set()
+        if self.story is None or self.view is None or self.view.kind == "ending":
+            return
+        here, behind, typed = self._portrait, self._behind_cg, self._typing is None
+        self._refreshing = True
+        self._bg_drawn = self._cg_drawn = None
+        try:
+            self.render()
+            who = here or behind
+            if self._cg_drawn is not None:
+                self._behind_cg = self._behind_cg or who
+            elif self._portrait is None and who is not None:
+                self._draw_portrait(*who)
+                self.cv.tag_raise("ui")
+            if typed:
+                self._finish_typing(quiet=True)
+        finally:
+            self._refreshing = False
 
     # ── 視窗 ──
     def exists(self) -> bool:
@@ -130,6 +191,7 @@ class RomanceWindow:
         self._settle_portrait()
         self._settle_cg()
         self._save()
+        self._unwatch_assets()
         self.win.withdraw()
 
     def _dialog(self, title: str):
@@ -145,8 +207,10 @@ class RomanceWindow:
     def present(self) -> None:
         self.win.deiconify()
         self.win.lift()
+        self._watch_assets()
 
     def close(self) -> None:
+        self._unwatch_assets()
         self._cancel_jobs()
         for j in self._toast_jobs:
             self._cancel(j)
@@ -641,6 +705,12 @@ class RomanceWindow:
             self.render()
 
     # ── 畫面 ──
+    def _note_missing(self) -> None:
+        """記下這次重畫缺哪些圖;有缺就開始等。"""
+        self._waiting = set(assets.asked)
+        if self._waiting and self._asset_job is None:
+            self._asset_job = self.win.after(800, self._watch_assets)
+
     def render(self) -> None:
         s = self.story
         if s is None:
@@ -654,6 +724,7 @@ class RomanceWindow:
         self._buttons = []
         self._btn_art, self._hover, self._ui_photos = {}, None, []
         self._ui_hidden = False
+        assets.asked.clear()
         new_scene = v.bg != self._bg_drawn
         if new_scene:
             self._draw_scene(v.bg)
@@ -695,7 +766,8 @@ class RomanceWindow:
         self._save()
         self._save_banner()                            # 存檔槽寫不進去時的提示(要在縮放前畫)
         self._fit("ui")
-        if new_scene and not self._skip:
+        self._note_missing()
+        if new_scene and not self._skip and not self._refreshing:
             self._fade_in()
         if self._typing is not None:
             self._later(TICK_MS, self._type_tick)
@@ -917,6 +989,11 @@ class RomanceWindow:
         img = self._cg_image(name)
         photo = self._to_photo(img) if img is not None else None
         if img is None or photo is None:
+            if self._cg_drawn is not None:              # 這張還沒下載好:上一張演出圖也要收掉,不能留在畫面上
+                self.cv.delete("cg")
+                self._photos.pop("cg", None)
+                self._photos.pop("cg_frames", None)
+                self._cg_drawn = None
             return False
         self.cv.delete("cg")
         if self._portrait is not None:

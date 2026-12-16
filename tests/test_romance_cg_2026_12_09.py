@@ -48,8 +48,8 @@ def test_every_cg_in_the_scripts_is_packed_and_every_pack_is_used():
     assert cg_pack.resolve("nope", "m") is None and not cg_pack.has("../x") and cg_pack.load("nope") is None
 
 
-def test_cg_pack_ships_through_the_updater_as_text():
-    """診間電腦的更新器只送 manifest 裡的文字檔:演出圖也要是 .py,而且在 manifest 的收集範圍內。"""
+def test_cg_pack_ships_only_its_index_through_the_updater():
+    """[2026-12-16] 線上更新只送索引與程式;演出圖不在 manifest 裡(由 romance/assets.py 背景下載)。"""
     import importlib.util
     root = os.path.join(os.path.dirname(__file__), "..")
     spec = importlib.util.spec_from_file_location("sync_manifest", os.path.join(root, "scripts", "sync_manifest.py"))
@@ -57,7 +57,8 @@ def test_cg_pack_ships_through_the_updater_as_text():
     spec.loader.exec_module(mod)
     shipped = {e["remote_path"] for e in mod.collect_entries("test")}
     assert "src/cmuh_common/romance/cg_pack/__init__.py" in shipped
-    assert all(f"src/cmuh_common/romance/cg_pack/{n}.py" in shipped for n in cg_pack.names())
+    assert "src/cmuh_common/romance/asset_index.py" in shipped
+    assert not [p for p in shipped if "cg_pack/" in p and not p.endswith("__init__.py")] and cg_pack.names()
 
 
 def test_cg_pack_decodes_to_reasonable_images():

@@ -105,26 +105,22 @@ def test_delivered_portraits_cover_every_character_and_expression():
     assert Image is not None
 
 
-def test_portraits_ship_as_text_modules_through_the_updater():
-    """外審第 1 輪:診間電腦的更新器只送 manifest 裡的文字檔(*.py),PNG 送不到 → 立繪要打包成 .py。"""
+def test_portraits_are_indexed_and_fetched_in_the_background():
+    """[2026-12-16] 立繪是 assets/romance/art 的 WebP:線上更新只送索引,圖由 romance/assets.py 背景下載。"""
     import importlib.util
-    import json
     from cmuh_common.romance import art_pack
     names = art_pack.names()
     assert len(names) == 104                                          # 2026-12-09 下午再加白芷、程遠 16 張
     root = os.path.join(os.path.dirname(__file__), "..")
-    pack_dir = os.path.join(root, "src", "cmuh_common", "romance", "art_pack")
-    for n in names:
-        with open(os.path.join(pack_dir, n + ".py"), "rb") as f:
-            f.read().decode("utf-8")                                    # UTF-8 文字,更新器的 text 路徑讀得了
+    assert all(art_pack.load(n) for n in names)
     art_dir = os.path.join(root, "src", "cmuh_common", "romance", "art")
     assert not [f for f in os.listdir(art_dir) if f.endswith(".png")]   # 不再放送不到的 PNG
     spec = importlib.util.spec_from_file_location("sync_manifest", os.path.join(root, "scripts", "sync_manifest.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     shipped = {e["remote_path"] for e in mod.collect_entries("test")}
-    assert all(f"src/cmuh_common/romance/art_pack/{n}.py" in shipped for n in names)
-    assert json is not None
+    assert "src/cmuh_common/romance/asset_index.py" in shipped
+    assert not [p for p in shipped if "art_pack/" in p and not p.endswith("__init__.py")]
 
 
 def test_window_shows_delivered_portraits_for_old_and_new_characters(tk_root, tmp_path):

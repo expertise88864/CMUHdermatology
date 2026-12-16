@@ -81,6 +81,55 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
     ttk.Label(row3, text=("《白袍之下：皮膚科心動處方》七章、八種結局，可選自己與對方的性別。\n"
                           "每一步自動存檔；Esc 立刻收起視窗，再按一次按鈕就回來。"),
               foreground="gray", justify="left").pack(side="left", padx=10)
+    _pictures_row(games)
+
+
+def _pictures_row(games) -> None:
+    """遊戲圖片的下載狀況(romance/assets.py:閒置時背景下載)與「立即下載」。全部到齊就收起這一列。"""
+    from tkinter import ttk
+
+    from .romance import assets
+    if not assets.missing():
+        return
+    row = ttk.Frame(games)
+    row.pack(fill="x", pady=(8, 0))
+    button = ttk.Button(row, text="立即下載圖片", width=12)
+    button.pack(side="left")
+    label = ttk.Label(row, text="", foreground="gray", justify="left")
+    label.pack(side="left", padx=10)
+
+    def now() -> None:
+        job = assets.downloader()
+        if job is not None:
+            job.boost("button")
+        show()
+
+    def show() -> None:
+        have, total = assets.progress()
+        if have >= total:
+            row.destroy()
+            return
+        job = assets.downloader()
+        if job is not None and job.resting:
+            how = "暫時抓不到（網路），稍後會自動再試"
+        elif job is not None and job.boosted:
+            how = "下載中…"
+        else:
+            how = "電腦閒置時會自動在背景下載，不影響看診"
+        label.configure(text=f"戀愛遊戲圖片 {have}／{total} 張：{how}。\n還沒下載好也能玩，先用簡化畫面。")
+
+    def tick() -> None:
+        try:
+            if not row.winfo_exists():
+                return
+            show()
+            if row.winfo_exists():
+                row.after(3000, tick)
+        except Exception:  # noqa: BLE001 — 視窗關掉了
+            logging.debug("[遊戲圖片] 狀態列更新停止", exc_info=True)
+
+    button.configure(command=now)
+    tick()
 
 
 def _gomoku_opener(parent) -> Callable[[], None]:

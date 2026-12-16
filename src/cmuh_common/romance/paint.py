@@ -323,7 +323,9 @@ def _remember(key, value):
 def scene_image(scene: str, scale: float):
     """場景背景 → (PIL Image, texts)。失敗回傳 None(呼叫端退回向量圖)。"""
     global last_error
-    key = ("scene", scene, round(scale, 3))
+    from . import cg_pack
+    # 手繪背景還沒下載好時先畫程式的;到了以後 key 不同,不會一直拿到舊的
+    key = ("scene", scene, round(scale, 3), cg_pack.ready(f"bg_{scene}"))
     if key in _cache:
         return _cache[key]
     try:

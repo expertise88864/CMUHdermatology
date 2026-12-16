@@ -1771,6 +1771,27 @@ def _pick_version_dir(app_dir: str, version: str, vp,
     return ""
 
 
+def _ignore_for_copy(directory: str, entries: list) -> set:
+    """複製現行 src 到新版本目錄時不帶的東西:bytecode,以及舊版包成 .py 的遊戲圖片。
+
+    [2026-12-16] 那些圖片約 40 MB,每個版本目錄各留一份;現在改放 assets/romance 共用一份
+    (romance/assets.py),索引之外的舊檔不必再跟著每一版複製。"""
+    skip = {n for n in entries if n == "__pycache__" or n.endswith(".pyc")}
+    parent = os.path.basename(os.path.dirname(os.path.abspath(directory)))
+    if parent == "romance" and os.path.basename(directory) in ("art_pack", "cg_pack"):
+        skip |= {n for n in entries if n != "__init__.py"}
+    return skip
+
+
+def _keep_game_pictures() -> None:
+    """不再複製舊圖片之前,先把它們搬到共用資料夾(已經下載過的不必重抓)。失敗就算了:會在背景重新下載。"""
+    try:
+        from cmuh_common.romance import assets
+        assets.migrate_legacy()
+    except Exception:                                   # noqa: BLE001
+        logging.debug("[更新] 搬遊戲圖片失敗(之後會在背景重新下載)", exc_info=True)
+
+
 def _install_versioned_src(app_dir: str, version: str, src_writes: list,
                            vp, result: UpdateResult) -> bool:
     """把整棵 src 裝進 `versions/<V>/src`(全新目錄)。→ 成功嗎。
@@ -1793,8 +1814,8 @@ def _install_versioned_src(app_dir: str, version: str, src_writes: list,
             # 半成品(沒有 .complete)或重裝 —— 整個丟掉重來,不要疊。
             shutil.rmtree(vroot)
         os.makedirs(vroot, exist_ok=True)
-        shutil.copytree(base_src, os.path.join(vroot, "src"),
-                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        _keep_game_pictures()
+        shutil.copytree(base_src, os.path.join(vroot, "src"), ignore=_ignore_for_copy)
         for key, local_filename, _new_ver, content, _target in src_writes:
             dst = _resolve_target_path(vroot, local_filename)
             os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)

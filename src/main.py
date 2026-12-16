@@ -18306,6 +18306,13 @@ class AutomationApp:
             schedule_cleanup_in_background(self.bg_executor, delay_seconds=30)
         except Exception:
             logging.debug("[O17] schedule_cleanup_in_background 失敗", exc_info=True)
+
+        # [2026-12-16] 戀愛遊戲的圖片不再跟著線上更新:啟動 3 分鐘後、電腦沒人在用時才在背景下載
+        try:
+            from cmuh_common.romance import assets as _game_pictures
+            _game_pictures.start_background(_idle_seconds)
+        except Exception:
+            logging.debug("[遊戲圖片] 背景下載啟動失敗", exc_info=True)
         
         def run_schedule():
             def _future_was_rejected(future):
