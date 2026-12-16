@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""[2026-12-16 使用者實機] 照光日期超過 2 個月時,F2/F3 要說明是日期太舊。
+"""[2026-12-16 使用者實機] 照光日期超過 2 個月時,F1/F2/F3 要說明是日期太舊。
 
 處置寫 'UVB: 550 mj/cm2(11) on (2025/12/12) …'(年份疑似打錯)→ 分流把整行當成已停的舊療程,
-舊提示卻說「處置欄找不到含 UVB 的內容」。只改提示:仍然停止、不寫處置,劑量規則不變。
+舊提示卻說「處置欄找不到含 UVB 的內容」。只改提示:F2/F3 仍然停止、F1 仍然照常輸入醫令,都不寫處置,劑量規則不變。
 """
 from datetime import date, timedelta
 
@@ -67,6 +67,25 @@ def test_no_photo_text_keeps_the_original_warning_and_forgets_the_last_patient(m
     assert ok is False and "找不到含 UVB 的內容" in warnings[0][1]
 
 
-def test_f1_behaviour_is_unchanged(monkeypatch):
+def _run_f1(monkeypatch, texts):
+    monkeypatch.setattr(main, "_script_code_input_adaptive", lambda *_a, **_k: True)
+    warnings = _run(monkeypatch, texts, "F1", False)[1]
+    warnings.clear()
+    return main.script_F1_adaptive(), warnings
+
+
+def test_f1_still_enters_the_order_but_says_the_dose_was_not_updated(monkeypatch, caplog):
+    caplog.set_level("DEBUG")
     old = date.today() - timedelta(days=369)
-    assert _run(monkeypatch, [LINE.format(d=f"{old:%Y/%m/%d}")], "F1", False) == (True, [])
+    ok, warnings = _run_f1(monkeypatch, [LINE.format(d=f"{old:%Y/%m/%d}")])
+    assert ok is True and len(warnings) == 1
+    title, msg = warnings[0]
+    assert title == "照光日期太舊"
+    assert f"{old:%Y/%m/%d}" in msg and "369 天" in msg and "年份" in msg
+    assert "劑量沒有更新" in msg and "51019 醫令與療程 1 已在本次 F1 先行輸入完成" in msg
+    assert f"{old:%Y/%m/%d}" not in caplog.text and "369" not in caplog.text
+
+
+@pytest.mark.parametrize("texts", [[], ["OMP on (2025/03/30)"]])
+def test_f1_stays_silent_for_a_new_patient(monkeypatch, texts):
+    assert _run_f1(monkeypatch, texts) == (True, [])

@@ -4019,6 +4019,19 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
                 f"  • 處置欄是否需要先填 UVB 行 (用 DITTO/醫師上次帶入)?\n\n"
                 f"確認後請手動處理。")
             return False
+        if _last_stale_photo_date is not None:
+            # [2026-12-16 使用者定案] F1 也提醒;只提醒、不改流程(醫令已先輸入,照舊算完成)
+            stale_days = (date.today() - _last_stale_photo_date).days
+            logging.warning("[%s][UVB] 照光紀錄都超過 2 個月 → 劑量未更新,已提醒", label)
+            _show_uvb_warning(
+                main_hwnd, "照光日期太舊",
+                f"上次照光日期 {_last_stale_photo_date:%Y/%m/%d}，距今 {stale_days} 天"
+                f"（超過 2 個月）\n\n"
+                f"{label} 把它當成舊紀錄，劑量沒有更新。請確認:\n"
+                f"  • 年份或月份是否打錯? 若打錯，請手動改正日期、次數與劑量，"
+                f"不要再按 {label}（醫令會重複輸入）\n"
+                f"  • 若是重新開始照光，請確認處置的劑量{_placed_note}")
+            return True
         logging.info("[%s][UVB] 處置內無 UVB 行 — 跳過 (新病人正常情況)", label)
         return True
 
