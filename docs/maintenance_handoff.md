@@ -142,6 +142,20 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
 - 驗證：`tests/test_roster_weekend_year_2026_10_19.py`；跨週期帳本見
   `tests/test_roster_premonth_ledger_2026_08_20.py::TestTheYearlyCycleResetsTheLedger`。
 
+## 首次安裝（使用者 2026-12-16 要求重寫）
+
+- 兩支 `.bat` 只寫 ASCII、只負責呼叫 `scripts/setup_windows.ps1`（UTF-8 with BOM，PowerShell 5.1 才讀得懂中文）；
+  `-Mode Full`＝第一次執行，`-Mode Python`＝只裝 Python 與套件。腳本不在旁邊時，第一次執行那支會從 GitHub 抓。
+- 順序：程式檔 → Python → 必要套件（驗證匯入，含 tkinter）→ 捷徑（此時已可使用）→ 大型延後套件（失敗不影響其他功能）。
+- 程式檔：資料夾完整就地使用；在「下載」或暫存區且沒用過的，複製到 `%USERPROFILE%\CMUHdermatology`；不完整才下載。
+  一律疊上去，不清空資料夾，不碰 `settings/`、`versions/`、`logs/`；`current.txt` 改名為 `.old`，重裝的版本才會生效。
+- Python：64 位元 3.11–3.13、有 tkinter、旁邊有 `pythonw.exe` 才用；沒有就裝官方完整版到使用者目錄
+  （不再用沒有 tkinter 的精簡版）。安裝檔以寫死的 SHA256 把關，換版本時 `$PyVersion` 與 `$PySha256` 一起改。
+  選定的那一套記在 `settings/python_path.txt`，開機自動啟動也用它。
+- GitHub 的 ZIP 用 `.gitattributes` 的 `export-ignore` 排除開發檔與遊戲圖，約 3 MB；manifest 列的檔必須都在（有測試）。
+- 測試：`tests/test_bootstrap_scripts.py`。2026-12-16 在暫存資料夾用虛擬 Python 從 ZIP 跑完整流程成功；
+  「電腦上完全沒有 Python」時執行官方安裝檔那一步尚未在乾淨電腦上驗收。
+
 ## 主資料夾整理（使用者 2026-12-10）
 
 使用者定案：主資料夾只留要點的程式，其餘搬進子資料夾或刪掉。

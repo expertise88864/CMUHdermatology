@@ -90,6 +90,7 @@ def collect_entries(version: str) -> list:
         "安裝Python.bat",
         "第一次執行先點我.bat",  # [2026-06-30] 原 deploy/installer.bat,改名移到根目錄
         "scripts/verify_dependencies.py",
+        "scripts/setup_windows.ps1",  # [2026-12-16] 上面兩支 .bat 真正做事的腳本
         # [2026-08-26] HIS 選單 id 探測+本機快速修正工具:院方改版位移 id 時的
         # 急救入口。★沒放 extras 的話診間電腦拿到新的 his_contract 載入器,
         # 卻拿不到會寫 override 檔的工具 —— 急救流程等於不存在★(codex R1 P1)。

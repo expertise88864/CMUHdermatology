@@ -63,6 +63,8 @@ pause
 exit /b 1
 
 :done
+REM 2026-12-16: 新檔在 src\;current.txt 還指著先前的版本目錄的話,剛拉下來的不會生效
+if exist current.txt move /y current.txt current.txt.old >nul
 echo.
 echo ============================================================
 echo   拉取完成！下次啟動程式即會使用新版

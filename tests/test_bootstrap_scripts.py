@@ -1,48 +1,203 @@
 # -*- coding: utf-8 -*-
-"""Deployment bootstrap script regression checks."""
+"""首次安裝流程(2026-12-16 重寫):兩支 .bat 只負責呼叫 scripts/setup_windows.ps1。"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
 from pathlib import Path
 
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+PS1 = ROOT / "scripts" / "setup_windows.ps1"
+BATS = {"第一次執行先點我.bat": "Full", "安裝Python.bat": "Python"}
+windows = pytest.mark.skipif(os.name != "nt", reason="要真的跑 cmd.exe／PowerShell")
 
 
-def test_root_python_setup_stays_ascii_and_verifies_imports():
-    setup_path = ROOT / "安裝Python.bat"
-    setup_bytes = setup_path.read_bytes()
-    setup_text = setup_bytes.decode("ascii")
-
-    assert all(byte < 128 for byte in setup_bytes)
-    assert "scripts\\verify_dependencies.py" in setup_text
-    assert "settings\\python_setup.log" in setup_text
-    assert "--prefer-binary" in setup_text
-    assert "2>&1" in setup_text
-    assert 'python -c "import sys; print(sys.executable)"' in setup_text
-    assert r"HKCU\Software\Classes\.pyw" in setup_text
-    assert r"HKCU\Software\Classes\Python.NoConFile\shell\open\command" in setup_text
-    assert "repairing .pyw file association" in setup_text
+# ── 檔案本身 ──
+@pytest.mark.parametrize("name, mode", BATS.items())
+def test_wrappers_are_ascii_and_only_call_the_script(name, mode):
+    raw = (ROOT / name).read_bytes()
+    text = raw.decode("ascii")                                     # cp950 的 cmd.exe 會把其他字元解析錯
+    assert f'-File "%CMUH_SETUP%" -Mode {mode}' in text
+    assert 'set "CMUH_APP_DIR=%~dp0"' in text
+    for old in ("rmdir", "git clone", "python_embed", "ythonw"):
+        assert old not in text
 
 
-def test_deploy_installer_verifies_imports_and_fails_closed():
-    # [2026-06-30] 原 deploy/installer.bat,改名移到根目錄「第一次執行先點我.bat」。
-    src = (ROOT / "第一次執行先點我.bat").read_text(encoding="utf-8")
-
-    assert "scripts\\verify_dependencies.py" in src
-    assert "settings\\python_setup.log" in src
-    assert "--prefer-binary" in src
-    assert "if errorlevel 1" in src
-    assert 'python -c "import sys; print(sys.executable)"' in src
-    assert 'for %%p in ("!PYTHON_EXE!") do set PYTHONW=%%~dppythonw.exe' in src
-    assert '"!PYTHON_EXE!" -m compileall' in src
-    assert "if errorlevel 1 ( echo [錯誤] 解壓縮失敗" in src
-    assert "if errorlevel 1 ( popd & echo [錯誤] git pull 失敗" in src
-    assert "if errorlevel 1 ( echo [錯誤] git clone 失敗" in src
-    assert "if errorlevel 1 ( echo [錯誤] 下載 pip 安裝器失敗" in src
-    assert "if errorlevel 1 ( echo [錯誤] 安裝 pip 失敗" in src
+def test_setup_script_is_readable_by_powershell_5_and_never_wipes_the_folder():
+    raw = PS1.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")                         # 沒有 BOM,5.1 會把中文讀成亂碼
+    text = raw.decode("utf-8-sig")
+    removes = [ln for ln in text.splitlines() if "Remove-Item" in ln]
+    assert removes and all(any(v in ln for v in ("$probe", "$OutFile", "$work", "$exe", "$f")) for ln in removes)
+    assert "embed" not in text                                     # 精簡版 Python 沒有 tkinter,六支程式都開不了
+    body = text[text.index("function Install-Python"):]
+    assert body.index("Get-Download $PyUrl") < body.index("Assert-Sha256 $exe $PySha256") < body.index("Start-Process -FilePath $exe")
 
 
-def test_manifest_sync_includes_dependency_bootstrap_files():
-    src = (ROOT / "scripts" / "sync_manifest.py").read_text(encoding="utf-8")
+def test_setup_files_ship_to_clinics_and_tkinter_is_verified():
+    sm = (ROOT / "scripts" / "sync_manifest.py").read_text(encoding="utf-8")
+    for name in (*BATS, "scripts/verify_dependencies.py", "scripts/setup_windows.ps1"):
+        assert f'"{name}"' in sm
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import verify_dependencies
+    finally:
+        sys.path.pop(0)
+    assert verify_dependencies.REQUIRED_IMPORTS[0] == "tkinter"
 
-    assert '"安裝Python.bat"' in src
-    assert '"第一次執行先點我.bat"' in src
-    assert '"scripts/verify_dependencies.py"' in src
+
+def test_github_zip_is_small_and_has_everything_setup_needs(tmp_path):
+    if shutil.which("git") is None or not (ROOT / ".git").exists():
+        pytest.skip("不是 git 工作副本")
+    out = tmp_path / "a.zip"
+    subprocess.run(["git", "archive", "--worktree-attributes", "--format=zip", "-o", str(out), "HEAD"], cwd=ROOT, check=True)
+    with zipfile.ZipFile(out) as z:
+        names = set(z.namelist())
+        shipped = {e["remote_path"] for e in json.loads(z.read("manifest.json"))["files"]}
+    tops = {n.split("/")[0] for n in names}
+    assert not tops & {"tests", "tools", "deploy", "security", ".github", ".githooks", "AGENTS.md", "CLAUDE.md"}
+    assert set(BATS) <= names and "requirements-lazy.txt" in names
+    assert shipped <= names
+    assert out.stat().st_size < 8_000_000
+
+
+# ── 真的跑 ──
+def _ps(code, tmp_path, **env):
+    """只載入函式(不安裝),再跑 code;回傳 stdout 的最後一行 JSON。"""
+    run = tmp_path / "run.ps1"
+    run.write_text(f". '{PS1}'\n{code}\n", encoding="utf-8-sig")
+    p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(run)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+                       env={**os.environ, "CMUH_SETUP_LOAD_ONLY": "1", **env})
+    assert p.returncode == 0, p.stdout + p.stderr
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def _app(d, files=("src/main.py", "src/a.py"), **extra):
+    """一個最小但完整的程式資料夾。"""
+    for rel in ("中國醫皮膚科主程式.pyw", "requirements.txt", "version_pointer.py", *files):
+        p = d / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("new", encoding="utf-8")
+    (d / "manifest.json").write_text(json.dumps({"files": [{"local_filename": f} for f in files]}), encoding="utf-8")
+    for rel, text in extra.items():
+        p = d / rel.replace("__", "/")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    return d
+
+
+@windows
+def test_where_to_install(tmp_path):
+    """完整資料夾就地用;在「下載」或暫存區的複製到固定位置;用過的一律就地;不完整才下載。"""
+    home = tmp_path / "home"
+    plain, dl = _app(home / "桌面" / "程式"), _app(home / "Downloads" / "CMUHdermatology-main")
+    used = _app(home / "Downloads" / "used", settings__x="1")
+    code = "; ".join(f"$r{i} = (Get-InstallPlan '{d}' 'C:\\fixed').Action" for i, d in enumerate((plain, dl, used, home)))
+    (tmp_path / "t").mkdir()
+    got = _ps(code + "; ConvertTo-Json @($r0,$r1,$r2,$r3) -Compress", tmp_path, USERPROFILE=str(home), TEMP=str(tmp_path / "t"))
+    assert got == ["InPlace", "Copy", "InPlace", "Download"]
+
+
+@windows
+def test_reinstall_keeps_settings_and_stops_using_the_old_version(tmp_path):
+    src = _app(tmp_path / "來源", settings__roster="NOT MINE")
+    dst = _app(tmp_path / "安裝 位置", settings__roster="MINE", versions__v1__src__x="old", logs__a="log")
+    (dst / "current.txt").write_text("v1", encoding="utf-8")
+    (dst / "src" / "a.py").write_text("broken", encoding="utf-8")
+    _ps(f"Copy-AppFiles '{src}' '{dst}'; ConvertTo-Json $true", tmp_path)
+    assert (dst / "src" / "a.py").read_text(encoding="utf-8") == "new"
+    assert (dst / "settings" / "roster").read_text(encoding="utf-8") == "MINE"
+    assert (dst / "versions" / "v1" / "src" / "x").exists() and (dst / "logs" / "a").exists()
+    assert not (dst / "current.txt").exists() and (dst / "current.txt.old").exists()
+
+
+@windows
+def test_incomplete_files_are_reported_not_installed_silently(tmp_path):
+    src = _app(tmp_path / "s")
+    (src / "src" / "a.py").unlink()
+    (tmp_path / "d").mkdir()
+    got = _ps(f"try {{ Copy-AppFiles '{src}' '{tmp_path / 'd'}'; $m='ok' }} catch {{ $m=$_.Exception.Message }}; "
+              "ConvertTo-Json ([string]$m) -Compress", tmp_path)
+    assert got.startswith("SETUP:") and "少了 1 個" in got and "src/a.py" in got
+
+
+@windows
+def test_only_a_suitable_python_is_accepted(tmp_path):
+    """版本、位元數、tkinter、pythonw 都要符合;不存在的、Store 捷徑不算。"""
+    fake = tmp_path / "Microsoft" / "WindowsApps"
+    fake.mkdir(parents=True)
+    (fake / "python.exe").write_bytes(b"")
+    real = sys._base_executable
+    got = _ps(f"$a=Test-Python '{real}'; $b=Test-Python '{fake / 'python.exe'}'; $c=Test-Python 'C:\\no\\python.exe'; "
+              f"$PyMax=[version]'3.5'; $d=Test-Python '{real}'; $PyMax=[version]'9.0'; "
+              f"$ProbeCode='import no_such_tkinter'; $e=Test-Python '{real}'; "
+              "ConvertTo-Json @([bool]$a,[bool]$b,[bool]$c,[bool]$d,[bool]$e) -Compress", tmp_path)
+    ok = (3, 11) <= sys.version_info[:2] <= (3, 13) and sys.maxsize > 2 ** 32
+    assert got == [ok, False, False, False, False]
+
+
+@windows
+def test_a_python_installer_that_differs_from_the_published_one_is_not_run(tmp_path):
+    f = tmp_path / "py.exe"
+    f.write_bytes(b"blocked by the firewall")
+    good = hashlib.sha256(f.read_bytes()).hexdigest()
+    got = _ps(f"function T($h) {{ try {{ Assert-Sha256 '{f}' $h; 'ok' }} catch {{ $_.Exception.Message }} }}; "
+              f"ConvertTo-Json @((T '{good}'), (T $PySha256), $PySha256.Length) -Compress", tmp_path)
+    assert got[0] == "ok" and got[1].startswith("SETUP:") and got[2] == 64
+
+
+@windows
+def test_saved_python_comes_first(tmp_path):
+    app = _app(tmp_path / "app")
+    (app / "settings").mkdir()
+    (app / "settings" / "python_path.txt").write_text("C:\\my\\python.exe\n", encoding="utf-8")
+    assert _ps(f"ConvertTo-Json @(Get-PythonCandidates '{app}')[0] -Compress", tmp_path) == "C:\\my\\python.exe"
+
+
+@windows
+def test_shortcuts_point_to_pythonw_and_failure_is_visible(tmp_path):
+    app = _app(tmp_path / "程式 資料夾")
+    desk = tmp_path / "OneDrive" / "桌面"
+    desk.mkdir(parents=True)
+    got = _ps(f"$m=@(New-Shortcuts '{app}' 'C:\\Py\\pythonw.exe' '{desk}'); $n=@(New-Shortcuts '{app}' 'x' '{tmp_path / 'none'}'); "
+              f"$l=(New-Object -ComObject WScript.Shell).CreateShortcut('{desk / '中國醫皮膚科主程式.lnk'}'); "
+              "ConvertTo-Json @($m.Count,$n.Count,$l.TargetPath,$l.Arguments) -Compress", tmp_path)
+    assert got == [1, 0, "C:\\Py\\pythonw.exe", f'"{app / "中國醫皮膚科主程式.pyw"}"']
+
+
+@windows
+@pytest.mark.parametrize("line, word", [("SSLError(CERTIFICATE_VERIFY_FAILED)", "憑證"), ("NewConnectionError: getaddrinfo", "連不到"),
+                                        ("OSError: [Errno 28] No space left", "空間"), ("PermissionError: [WinError 5]", "防毒")])
+def test_pip_failures_are_explained(tmp_path, line, word):
+    log = tmp_path / "setup.log"
+    log.write_text("x\n" + line + "\n", encoding="utf-8")
+    assert word in _ps(f"ConvertTo-Json (Get-PipHint '{log}') -Compress", tmp_path)
+
+
+@windows
+@pytest.mark.parametrize("name, mode", BATS.items())
+def test_wrapper_passes_the_folder_as_data_and_keeps_the_exit_code(tmp_path, name, mode):
+    app = tmp_path / "a & b '(1)'"
+    (app / "scripts").mkdir(parents=True)
+    shutil.copyfile(ROOT / name, app / name)
+    (app / "scripts" / "setup_windows.ps1").write_text(
+        "param($Mode) [IO.File]::WriteAllText(\"$env:CMUH_APP_DIR\\seen.txt\", \"$Mode|$env:CMUH_APP_DIR\"); exit 7\n", encoding="utf-8-sig")
+    p = subprocess.run([str(app / name)], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+    assert p.returncode == 7
+    assert (app / "seen.txt").read_text(encoding="utf-8") == f"{mode}|{app}\\"
+
+
+def test_autostart_uses_the_python_the_packages_went_into():
+    text = (ROOT / "維護工具" / "安裝開機自動啟動.ps1").read_text(encoding="utf-8-sig")
+    assert text.index("python_path.txt") < text.index("Get-Command pythonw.exe") < text.index("python_embed\\pythonw.exe")
+
+
+def test_manual_update_takes_effect_even_when_pinned_to_an_old_version():
+    text = (ROOT / "維護工具" / "pull_update.bat").read_text(encoding="utf-8")
+    assert "move /y current.txt current.txt.old" in text[text.index(":done"):]

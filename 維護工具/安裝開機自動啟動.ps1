@@ -61,14 +61,28 @@ foreach ($p in $programs) {
 }
 
 # === 找 pythonw.exe ===
-$pythonw = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source
+# 先用安裝時記下的那一套(套件裝在那裡;settings\python_path.txt 由 scripts\setup_windows.ps1 寫),
+# 再找 PATH(不要 Microsoft Store 的捷徑),最後才是舊的 python_embed
+$pythonw = $null
+$savedPython = Join-Path $scriptDir 'settings\python_path.txt'
+if (Test-Path -LiteralPath $savedPython) {
+    $exe = (Get-Content -LiteralPath $savedPython -Raw -Encoding UTF8).Trim()
+    if ($exe) {
+        $candidate = Join-Path (Split-Path -Parent $exe) 'pythonw.exe'
+        if (Test-Path -LiteralPath $candidate) { $pythonw = $candidate }
+    }
+}
+if (-not $pythonw) {
+    $pythonw = @(Get-Command pythonw.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source } |
+        Where-Object { $_ -notmatch '\\Microsoft\\WindowsApps\\' })[0]
+}
 if (-not $pythonw) {
     $embed = Join-Path $scriptDir 'python_embed\pythonw.exe'
     if (Test-Path $embed) { $pythonw = $embed }
 }
 if (-not $pythonw) {
     [System.Windows.Forms.MessageBox]::Show(
-        "找不到 pythonw.exe`n`n請先安裝 Python 3.10+ 或執行根目錄的 第一次執行先點我.bat。",
+        "找不到 pythonw.exe`n`n請先執行程式資料夾的 第一次執行先點我.bat。",
         '錯誤', 'OK', 'Error') | Out-Null
     exit 1
 }

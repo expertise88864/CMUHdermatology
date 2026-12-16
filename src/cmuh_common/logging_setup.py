@@ -65,7 +65,7 @@ def setup_logging(
     「陳舊」的 → 健康的行程被反覆殺掉重啟。改成★明確把 handler 掛上去★,
     不管 root 現在有沒有別人。
     """
-    # 【清理 2026-05-21】delay 參數自 Python 3.9 已存在（README 要 Py 3.10+），TypeError fallback 死分支
+    # 【清理 2026-05-21】delay 參數自 Python 3.9 已存在（最低 Py 3.11），TypeError fallback 死分支
     root = logging.getLogger()
     want = os.path.abspath(log_file)
     for h in list(root.handlers):

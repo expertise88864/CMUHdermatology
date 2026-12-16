@@ -35,6 +35,17 @@
 *.gz    binary
 # GitHub 的「Download ZIP」不帶戀愛遊戲的圖(約 28 MB):主程式會在閒置時背景下載(2026-12-16)。
 /assets/romance export-ignore
+# 開發、測試用的東西也不帶:下載的資料夾小很多,也不會讓使用者看到用不到的檔。
+/tests export-ignore
+/tools export-ignore
+/deploy export-ignore
+/security export-ignore
+/docs/romance export-ignore
+/.github export-ignore
+/.githooks export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/pyproject.toml export-ignore
 # Tracked hooks must remain executable POSIX text on Windows and Linux.
 .githooks/* text eol=lf
 scripts/pre-push text eol=lf

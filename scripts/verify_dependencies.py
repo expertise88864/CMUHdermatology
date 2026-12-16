@@ -7,6 +7,7 @@ import sys
 
 
 REQUIRED_IMPORTS = (
+    "tkinter",          # 視窗介面;「精簡版」Python 沒有這個,六支程式都開不了
     "requests",
     "bs4",
     "lxml",

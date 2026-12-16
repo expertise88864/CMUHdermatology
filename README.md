@@ -5,7 +5,9 @@
 
 ## 安裝與啟動
 
-取得完整程式資料夾後，執行根目錄 `第一次執行先點我.bat`。安裝問題先查 `settings/python_setup.log`、`settings/dependency_install.log`；開機啟動使用 `安裝開機自動啟動.cmd`。
+新電腦：在 GitHub 下載 ZIP、**整個解壓縮**，點兩下 `第一次執行先點我.bat`（不要用「以系統管理員身分執行」）。它依序放好程式檔、安裝 Python、安裝必要套件、建立桌面捷徑，這時就能用了；排班與匯出用的大型套件最後才裝。壞掉時再點一次就是修復，`settings/` 不會被刪除或覆蓋。只是缺套件就點 `安裝Python.bat`。
+
+安裝問題先查 `settings/python_setup.log`、`settings/dependency_install.log`；開機啟動使用 `安裝開機自動啟動.cmd`。
 
 平常雙擊根目錄 `.pyw` 啟動器或其捷徑。啟動器先處理更新復原，再依 `current.txt` 選擇完整版本；直接執行 `src/*.py` 會略過這些步驟，不適合作為正式啟動方法。
 
