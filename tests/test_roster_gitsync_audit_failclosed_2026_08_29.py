@@ -63,6 +63,20 @@ def _published(remote) -> set:
     return {ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip()}
 
 
+def _commit_a_month(work):
+    """直接用 git 建一筆 commit,當作「repo 已有 commit」的前提。
+
+    不靠 save_month:它在背景用 30 秒上限跑 git,CI 機器忙的時候 `git add` 會逾時
+    (2026-12-16 PR #77 實測),commit 就沒建起來,repo 仍是空的 → 測到的是
+    「空 repo = clean」而不是這裡要量的情境。"""
+    (work / "months").mkdir(exist_ok=True)
+    (work / "months" / "2026-08.json").write_text('{"r_duty": {}}', encoding="utf-8")
+    _git(work, "add", "--", "months/2026-08.json")
+    _git(work, "commit", "-q", "-m", "2026-08")
+    assert (_git(work, "rev-list", "-n", "1", "--all").stdout or "").strip(), \
+        "前提沒建起來:repo 仍然沒有 commit"
+
+
 def _break_the_audit(monkeypatch, st):
     """讓★只有稽核用的那一次 git log★失敗,其餘 git 操作照常。
 
@@ -157,8 +171,8 @@ class TestTheThreeStatesStayDistinct:
         回 None/[] 都會讓「檢查壞掉」被當成「乾淨」——同一個陷阱換個寫法。
         狀態要是一個★明確的字串★,而且與 clean 不同。"""
         _remote, work = _with_remote(tmp_path)
+        _commit_a_month(work)                        # ★要先有 commit★
         st = GitSyncStorage(str(work), pull_interval_sec=0)
-        st.save_month("2026-08", {"r_duty": {}})     # ★要先有 commit★
         _break_the_audit(monkeypatch, st)
         status, paths = st._outgoing_non_canonical("origin", "master")
         assert status == "unknown", (status, paths)
@@ -184,8 +198,8 @@ class TestTheThreeStatesStayDistinct:
          `log HEAD`;要量的是【連那個也失敗】時的判定。)
         """
         _remote, work = _with_remote(tmp_path)
+        _commit_a_month(work)
         st = GitSyncStorage(str(work), pull_interval_sec=0)
-        st.save_month("2026-08", {"r_duty": {}})
         real = st._git
 
         class _R:
