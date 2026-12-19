@@ -76,9 +76,11 @@ TOOLS_NOTE = """TOOL CONSTRAINTS (this environment):
 Your only tools are read_file and run_command. run_command accepts only these
 git subcommands, each as one plain command line: git status, git diff, git log,
 git show, git merge-base, git rev-parse, git ls-files, git grep, git blame.
-Arguments must not contain quotes, pipes, redirection, semicolons, ampersands,
-dollar signs, parentheses, braces, or newlines. Any other command is rejected
-and aborts the whole review, so never try one. Read source files with read_file.
+Arguments must not contain quotes, commas, pipes, redirection, semicolons,
+ampersands, dollar signs, parentheses, braces, the token --%, or newlines (so no
+`git blame -L 1,20`: read line ranges with read_file instead). Any other command
+is rejected and aborts the whole review, so never try one. Read source files
+with read_file.
 """
 
 PROMPT = """You are an independent senior software engineer performing a read-only code
@@ -494,6 +496,9 @@ def review(argv: list[str]) -> int:
             raise Fail(64, "resume only after a completed first round")
         passno, prompt, conversation, base_ref = prev_pass + 1, resume_prompt(prev_pass + 1, tip), sid, "resume"
     else:
+        # 新的第一輪:先清掉上一次審查的續審狀態,沒有結論時不可讓 resume 接到別的對話(外審 PR #89)
+        session_file.unlink(missing_ok=True)
+        pass_file.unlink(missing_ok=True)
         if len(argv) < 2:
             raise Fail(64, "missing base-ref")
         base_ref = argv[1]
@@ -518,11 +523,11 @@ def review(argv: list[str]) -> int:
     if conversation and cid != conversation:
         raise Fail(6, f"resumed conversation {cid} is not {conversation}")
     result = verdict(response)
-    if result != "NONE":
-        prove_model(cid, started)
+    prove_model(cid, started)   # every generation, verdict or not (外審:結論缺失也不能跳過模型證明)
     last_msg.write_text(response, encoding="utf-8")
-    session_file.write_text(cid, encoding="utf-8")
-    pass_file.write_text(str(passno), encoding="utf-8")
+    if result != "NONE":   # 沒有結論的一輪不算完成:不可讓下一次 resume 當成已審過的第 N 輪
+        session_file.write_text(cid, encoding="utf-8")
+        pass_file.write_text(str(passno), encoding="utf-8")
     findings = "0" if "NO_ACTIONABLE_FINDINGS" in response else str(len(re.findall(r"\bP[0-3]\b", response)) or "unavailable")
     with usage_tsv.open("a", encoding="utf-8") as fh:
         fh.write("\t".join([time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), ROOT.name, mode, MODEL,
