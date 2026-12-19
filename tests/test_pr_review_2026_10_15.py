@@ -25,25 +25,24 @@ class FakeAPI:
 
 
 class ReviewerProfileTests(unittest.TestCase):
-    """User decision 2026-12-12: every review runs gpt-6.3-astra / medium."""
+    """User decision 2026-12-19: every review runs Gemini 4 Neon / xhigh (tools/gemini_review.py)."""
 
     def test_pr_review_matches_the_wrapper_and_the_delivery_gate(self):
-        spec = importlib.util.spec_from_file_location(
-            "codex_review_identity", ROOT / "tools" / "codex_review_identity.py")
-        identity = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(identity)
+        spec = importlib.util.spec_from_file_location("gemini_review_profile", ROOT / "tools" / "gemini_review.py")
+        gemini = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gemini)
         spec = importlib.util.spec_from_file_location("_delivery_gate", ROOT / "tools" / "delivery" / "_delivery.py")
         delivery = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(delivery)
-        self.assertEqual((pr.MODEL, pr.EFFORT), ("gpt-6.3-astra", "medium"))
-        self.assertEqual((identity.MODEL, identity.EFFORT), (pr.MODEL, pr.EFFORT))
-        self.assertEqual(pr.CONTEXT, "codex-review/gpt-6.3-astra")
+        self.assertEqual((pr.MODEL, pr.EFFORT), ("gemini-4-neon", "xhigh"))
+        self.assertEqual((gemini.MODEL, gemini.EFFORT), (pr.MODEL, pr.EFFORT))
+        self.assertEqual(gemini.MODEL_SLUG, "gemini-4-neon-xhigh")
+        self.assertEqual(pr.CONTEXT, "gemini-review/gemini-4-neon-xhigh")
         self.assertEqual(delivery.REVIEW_CONTEXT, pr.CONTEXT)
-        wrapper = (ROOT / "tools" / "codex_review.sh").read_text(encoding="utf-8")
-        self.assertIn('MODEL="gpt-6.3-astra"', wrapper)
-        self.assertNotIn('EFFORT="xhigh"', wrapper)
-        # The 2026-11-18 reviewer is retired: read for backfill ranges only.
-        self.assertIn("codex-review/gpt-6.2-astra", pr.LEGACY_CONTEXTS)
+        self.assertEqual(pr.wrapper(), "tools/gemini_review.py")
+        # Every earlier reviewer is retired: read for backfill ranges only.
+        self.assertEqual(pr.LEGACY_CONTEXTS, ("codex-review/gpt-6.3-astra", "codex-review/gpt-6.2-astra",
+                                              "codex-review/gpt-6.1-sol"))
         self.assertNotIn(pr.CONTEXT, pr.LEGACY_CONTEXTS)
 
 
@@ -81,7 +80,7 @@ class StaleRoundTests(unittest.TestCase):
                                                 encoding="utf-8")
             (state / "last_message.txt").write_text("", encoding="utf-8")
             with patch.object(pr, "ROOT", Path(tmp)), patch.object(pr, "bash", return_value="bash"), \
-                 patch.object(pr, "wrapper", return_value="tools/codex_review.sh"), \
+                 patch.object(pr, "wrapper", return_value="tools/gemini_review.py"), \
                  patch.object(pr.subprocess, "run", return_value=subprocess.CompletedProcess([], 64)):
                 verdict, _, _ = pr.run_review("targeted", "b" * 40, SHA, None, None)
             self.assertEqual(verdict, "ERROR")
@@ -200,6 +199,7 @@ class ResumePlanTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root, (a, b, h1, h2) = self._repo(tmp)
             saved = {"repo": "o/r", "pr": 26, "session": "s", "head": h1, "base": b,
+                     "model": pr.MODEL, "effort": pr.EFFORT,
                      "verdict": "REQUEST_CHANGES", "prompt_verified": True}
             with patch.object(pr, "ROOT", root):
                 self.assertEqual(pr.resume_plan(saved, 26, "o/r", "s", h2, False, None), ("s", h1, b))
@@ -208,7 +208,11 @@ class ResumePlanTests(unittest.TestCase):
                        ({k: v for k, v in saved.items() if k != "prompt_verified"}, None),
                        ({k: v for k, v in saved.items() if k != "base"}, None),
                        (saved, a),                                     # widening on resume
-                       ({**saved, "pr": 25}, None))
+                       ({**saved, "pr": 25}, None),
+                       # A retired reviewer's session (2026-12-19 switch) is never continued.
+                       ({**saved, "model": "gpt-6.3-astra", "effort": "medium"}, None),
+                       ({**saved, "effort": "medium"}, None),
+                       ({k: v for k, v in saved.items() if k not in ("model", "effort")}, None))
                 for plan_saved, requested in bad:
                     with self.subTest(saved=plan_saved, requested=requested), self.assertRaises(pr.Blocked):
                         pr.resume_plan(plan_saved, 26, "o/r", "s", h2, False, requested)
@@ -220,7 +224,7 @@ class ReviewLockTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp, patch.object(pr, "ROOT", Path(tmp)):
             lock = pr.acquire_lock()
-            self.assertEqual(lock.name, "review.lock")   # same lock as the wrapper
+            self.assertEqual(lock.name, "review.lock")   # same lock the retired codex_review.sh used
             self.assertEqual((lock / "owner").read_text(encoding="utf-8"), pr.LOCK_TOKEN)
             self.assertTrue(pr.LOCK_TOKEN)
             with self.assertRaises(pr.Blocked):
@@ -238,7 +242,7 @@ class ReviewLockTests(unittest.TestCase):
             lock = pr.acquire_lock()
             try:
                 with patch.object(pr, "bash", return_value="bash"), \
-                     patch.object(pr, "wrapper", return_value="tools/codex_review.sh"), \
+                     patch.object(pr, "wrapper", return_value="tools/gemini_review.py"), \
                      patch.object(pr.subprocess, "run",
                                   return_value=subprocess.CompletedProcess([], 64)) as run:
                     pr.run_review("targeted", "b" * 40, SHA, None, None)
@@ -306,7 +310,7 @@ class ResumeScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {"CODEX_REVIEW_PREV_TIP": "c" * 40}), \
              patch.object(pr, "ROOT", Path(tmp)), patch.object(pr, "bash", return_value="bash"), \
-             patch.object(pr, "wrapper", return_value="tools/codex_review.sh"), \
+             patch.object(pr, "wrapper", return_value="tools/gemini_review.py"), \
              patch.object(pr.subprocess, "run", side_effect=fake_run):
             pr.run_review("targeted", "b" * 40, SHA, None, None, "d" * 40)
             pr.run_review("targeted", "b" * 40, SHA, None, "0" * 8 + "-0000-0000-0000-" + "0" * 12, "d" * 40)
@@ -321,6 +325,14 @@ class ResumeScopeTests(unittest.TestCase):
         main_src = (ROOT / "tools" / "pr_review.py").read_text(encoding="utf-8")
         assert '"head": head,' in main_src and "return session, resume_base(saved, head, rebuttal), base" in main_src
 
+    def test_gemini_wrapper_widens_the_resume_scope_to_every_new_commit(self):
+        # The wrapper pr_review drives since 2026-12-19 (the retired codex_review.sh: above).
+        text = (ROOT / "tools" / "gemini_review.py").read_text(encoding="utf-8")
+        assert 'os.environ.get("CODEX_REVIEW_PREV_TIP")' in text
+        assert '["git", "merge-base", "--is-ancestor", prev, tip]' in text
+        assert "Review EVERY change in" in text
+        main_src = (ROOT / "tools" / "pr_review.py").read_text(encoding="utf-8")
+        assert '"head": head,' in main_src and "return session, resume_base(saved, head, rebuttal), base" in main_src
 
 if __name__ == "__main__":
     unittest.main()
@@ -375,16 +387,18 @@ class RecordRetryTests(unittest.TestCase):
 
 
     def test_retry_refuses_a_verdict_from_another_reviewer_profile(self):
-        # User decisions 2026-11-18 / 2026-12-12: a verdict saved by a retired reviewer (or
-        # with no profile at all) must not be posted as a codex-review/gpt-6.3-astra status.
+        # User decisions 2026-11-18 / 2026-12-12 / 2026-12-19: a verdict saved by a retired
+        # reviewer (or with no profile at all) must not be posted under the current context.
         import tempfile
         from unittest.mock import patch
         base = {"repo": "owner/repo", "pr": 7, "verdict": "APPROVE", "base": "c" * 40, "head": SHA,
                 "session": "s", "bound_session": "s", "message": "APPROVE", "resume": False}
         for profile in ({}, {"model": "gpt-6.1-sol", "effort": "xhigh", "prompt_verified": True},
-                        {"model": pr.MODEL, "effort": "xhigh", "prompt_verified": True},
+                        {"model": pr.MODEL, "effort": "high", "prompt_verified": True},
+                        {"model": pr.MODEL, "effort": "medium", "prompt_verified": True},
                         {"model": "gpt-6.1-sol", "effort": pr.EFFORT, "prompt_verified": True},
-                        {"model": "gpt-6.2-astra", "effort": pr.EFFORT, "prompt_verified": True},
+                        {"model": "gpt-6.2-astra", "effort": "medium", "prompt_verified": True},
+                        {"model": "gpt-6.3-astra", "effort": "medium", "prompt_verified": True},
                         # Saved by e1edffe (PR #25) before prompt proof existed: may be truncated.
                         {"model": pr.MODEL, "effort": pr.EFFORT},
                         {"model": pr.MODEL, "effort": pr.EFFORT, "prompt_verified": False}):
@@ -435,7 +449,7 @@ class RebuttalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {"CODEX_REVIEW_REBUTTAL_FILE": "stale"}), \
              patch.object(pr, "ROOT", Path(tmp)), patch.object(pr, "bash", return_value="bash"), \
-             patch.object(pr, "wrapper", return_value="tools/codex_review.sh"), \
+             patch.object(pr, "wrapper", return_value="tools/gemini_review.py"), \
              patch.object(pr.subprocess, "run", side_effect=fake_run):
             pr.run_review("targeted", "b" * 40, SHA, None, None, None, "r.txt")
             pr.run_review("targeted", "b" * 40, SHA, None, "0" * 8 + "-0000-0000-0000-" + "0" * 12, None, "r.txt")
@@ -464,6 +478,25 @@ class RebuttalTests(unittest.TestCase):
         assert 'REBUTTAL_FILE="${CODEX_REVIEW_REBUTTAL_FILE:-}"' in text
         assert "Never withdraw a finding on assertion alone" in text
         assert "rebuttal 檔看起來含 diff" in text
+
+    def test_gemini_wrapper_passes_the_rebuttal_and_rejects_diffs(self):
+        import os
+        import tempfile
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location("gemini_review_resume", ROOT / "tools" / "gemini_review.py")
+        gemini = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gemini)
+        with tempfile.TemporaryDirectory() as tmp:
+            rebuttal = Path(tmp) / "r.txt"
+            rebuttal.write_text("Finding 1 is REJECTED: line 40 already checks it.", encoding="utf-8")
+            with patch.dict(os.environ, {"CODEX_REVIEW_REBUTTAL_FILE": str(rebuttal)}):
+                text = gemini.resume_prompt(2, SHA)
+                self.assertIn("Never withdraw a finding on assertion alone", text)
+                self.assertIn("Finding 1 is REJECTED: line 40 already checks it.", text)
+                rebuttal.write_text("evidence\n    diff --git a/x b/x\n", encoding="utf-8")
+                with self.assertRaises(gemini.Fail) as err:
+                    gemini.resume_prompt(2, SHA)
+                self.assertEqual(err.exception.code, 64)
 
 
 DIFF_SAMPLES = ("diff --git a/x.py b/x.py", "    diff --git a/x.py b/x.py", "\t@@ -1,2 +1,2 @@",
@@ -501,3 +534,16 @@ class RebuttalDiffMarkerTests(unittest.TestCase):
                 with self.subTest(line=line):
                     rc = subprocess.run([grep, "-qE", pattern, str(sample)]).returncode
                     self.assertEqual(rc, expected)
+
+    def test_gemini_wrapper_check_rejects_indented_diffs_and_keeps_evidence(self):
+        # Since 2026-12-19 the wrapper is tools/gemini_review.py; its rebuttal check uses
+        # its own DIFF_MARKER (the retired codex_review.sh grep: above).
+        spec = importlib.util.spec_from_file_location("gemini_review_rebuttal", ROOT / "tools" / "gemini_review.py")
+        gemini = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gemini)
+        for line in DIFF_SAMPLES:
+            with self.subTest(line=line):
+                self.assertTrue(gemini.DIFF_MARKER.search(f"evidence\n{line}\nmore"))
+        for line in EVIDENCE_SAMPLES:
+            with self.subTest(line=line):
+                self.assertIsNone(gemini.DIFF_MARKER.search(f"evidence\n{line}\n"))
