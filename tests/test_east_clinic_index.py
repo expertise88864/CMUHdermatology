@@ -13,6 +13,10 @@ from datetime import date
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from cmuh_common.appt_utils import (  # noqa: E402
+    build_east_weekday_index,
+    east_index_has_other,
+)
 
 D_MON1 = date(2026, 6, 1)   # Monday   (weekday 0)
 D_MON2 = date(2026, 6, 8)   # Monday   (weekday 0)
@@ -48,7 +52,7 @@ def _old_method_obj(data):
 def test_index_equivalent_to_old_method_exhaustive():
     data = _make_data()
     parse = main.AutomationApp._appt_item_session_ext
-    index = main._build_east_weekday_index(data, parse)
+    index = build_east_weekday_index(data, parse)
     app = _old_method_obj(data)
 
     doc_pairs = [
@@ -66,7 +70,7 @@ def test_index_equivalent_to_old_method_exhaustive():
         for wd in range(7):
             for s in ("上午", "下午", "晚上"):
                 for ex in excludes:
-                    got = main._east_index_has_other(index, dno, dnm, wd, s, ex)
+                    got = east_index_has_other(index, dno, dnm, wd, s, ex)
                     exp = app._doctor_has_other_ext_on_weekday(dno, dnm, wd, s, ex)
                     if got != exp:
                         mismatches.append((dno, dnm, wd, s, ex, got, exp))
@@ -80,23 +84,23 @@ def test_index_specific_semantics():
     """鎖定幾個關鍵語意，避免日後誤改。"""
     data = _make_data()
     parse = main.AutomationApp._appt_item_session_ext
-    index = main._build_east_weekday_index(data, parse)
+    index = build_east_weekday_index(data, parse)
 
     # 週一上午有兩個 east 日期(D_MON1/D_MON2)，排除其一仍 True
-    assert main._east_index_has_other(index, "D100", "x", 0, "上午", None) is True
-    assert main._east_index_has_other(index, "D100", "x", 0, "上午", D_MON1) is True
+    assert east_index_has_other(index, "D100", "x", 0, "上午", None) is True
+    assert east_index_has_other(index, "D100", "x", 0, "上午", D_MON1) is True
 
     # 兩鍵聯集：週三下午 east 在「陳醫師」鍵下，用 doc_no="D100" 查也要 True
-    assert main._east_index_has_other(index, "D100", "陳醫師", 2, "下午", None) is True
+    assert east_index_has_other(index, "D100", "陳醫師", 2, "下午", None) is True
 
     # D200 週一晚上只有一筆 east，排除當日 → False
-    assert main._east_index_has_other(index, "D200", "x", 0, "晚上", D_MON1) is False
-    assert main._east_index_has_other(index, "D200", "x", 0, "晚上", None) is True
+    assert east_index_has_other(index, "D200", "x", 0, "晚上", D_MON1) is False
+    assert east_index_has_other(index, "D200", "x", 0, "晚上", None) is True
 
     # 非 east(週二下午) → False；error dict / 非 date 鍵被跳過 → 不入索引
-    assert main._east_index_has_other(index, "D100", "x", 1, "下午", None) is False
-    assert main._east_index_has_other(index, "error_doc", "error_doc", 0, "上午", None) is False
-    assert main._east_index_has_other(index, "weird", "weird", 0, "上午", None) is False
+    assert east_index_has_other(index, "D100", "x", 1, "下午", None) is False
+    assert east_index_has_other(index, "error_doc", "error_doc", 0, "上午", None) is False
+    assert east_index_has_other(index, "weird", "weird", 0, "上午", None) is False
 
 
 # === [r5] 延後載入網路相依的行為測試 ===

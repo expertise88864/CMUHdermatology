@@ -8,6 +8,7 @@ import os
 import sys
 from datetime import datetime
 
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
@@ -20,6 +21,15 @@ from cmuh_common.abbrev_engine import (  # noqa: E402
     detect_external_expander,
     render_expansion,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_real_focus(monkeypatch):
+    """引擎會看真實的視窗焦點；別的程式一開視窗，打到一半的字就被清掉而偶發失敗。
+
+    0 = 查不到焦點，引擎不會動作。要測換焦點的測試會自己再換掉這個替身。
+    """
+    monkeypatch.setattr(ae, "_get_focused_window_handle", lambda: 0)
 
 
 def test_external_expander_autoclose_defaults_to_on(tmp_path):

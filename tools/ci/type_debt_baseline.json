@@ -173,7 +173,7 @@
     "src/cmuh_common/atomic_io.py|_file_op_with_retry|Invalid exception class or object \"None\" does not derive from BaseException|raise last_exc": 1,
     "src/cmuh_common/updater.py|_file_op_with_retry|Invalid exception class or object \"None\" does not derive from BaseException|raise last_exc": 1,
     "src/main.py|AutomationApp._create_calendar_grid|\"None\" is not iterable \"__iter__\" method not defined|header_text, header_fg = session_styles.get(session_name)": 1,
-    "src/main.py|AutomationApp._update_grid_data|Type of \"_notify_worker\" could not be determined because it refers to itself|threading.Thread(target=_notify_worker, name=\"NotifyThread\", daemon=True).start()": 1
+    "src/main_window/calendar_grid.py|CalendarGridMixin._update_grid_data|Type of \"_notify_worker\" could not be determined because it refers to itself|threading.Thread(target=_notify_worker, name=\"NotifyThread\", daemon=True).start()": 1
   },
   "reportIndexIssue": {
     "src/cmuh_common/pixel_picker.py|_show_picker_overlay.restore.grab_after|\"__getitem__\" method not defined on type \"float\"|r, g, b = px[:3]": 1,

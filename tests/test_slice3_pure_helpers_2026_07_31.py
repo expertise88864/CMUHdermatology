@@ -222,7 +222,6 @@ def test_main_still_exposes_the_old_private_names():
     # `_split_schbox_by_date` 是同一個形狀：★呼叫端搬走，別名就沒有存在的理由★
     # （不是「守衛礙事所以拿掉」）。
     for name in ("_reg52_docno_for_dayoff_table",
-                 "_build_east_weekday_index", "_east_index_has_other",
                  "_tick_delta", "_fmt_uvb_dc",
                  "_his_title_of", "_retention_rules"):
         assert callable(getattr(main, name)), f"{name} 不見了"

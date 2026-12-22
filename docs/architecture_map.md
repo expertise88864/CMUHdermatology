@@ -37,6 +37,7 @@
 | HIS 改版通知、熱鍵操作紀錄與健康檢查 | `his_audit.py`；紀錄檔 `action_ledger.py` |
 | 熱鍵註冊與失效自救 | `main.py` 的 `setup_hotkeys`；`hotkey_guardian.py` |
 | 門診動態分頁：抓燈號、更新迴圈、診間卡 | `main_window/clinic_tab.py`；看診／關診判斷 `clinic_state.py`、歷史統計 `clinic_history.py`、存檔 `clinic_store.py` |
+| 門診月曆（總覽、未來週次）與格子裡的止掛提醒 | `main_window/calendar_grid.py` |
 | 診間浮動小視窗 | 顯示哪些診間 `main_window/clinic_widget.py`；畫面 `floating_clinic.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
 | 止掛人數門檻 | `threshold_policy.py` |

@@ -7,8 +7,10 @@
 import ast
 from pathlib import Path
 
+from _main_sources import main_files
+
 SRC = Path(__file__).resolve().parents[1] / "src"
-FILES = (SRC / "main.py", SRC / "cmuh_common" / "alert_mail.py",
+FILES = (*main_files(), SRC / "cmuh_common" / "alert_mail.py",
          SRC / "cmuh_common" / "stop_signup_alerts.py", SRC / "cmuh_common" / "his_audit.py")
 
 
