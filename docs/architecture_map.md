@@ -1,0 +1,70 @@
+# 程式地圖：想改什麼，去哪個檔案
+
+給第一次接手的人。只列入口；每個檔案開頭的說明與 `tests/` 裡同名的測試才是細節。
+改完要跑哪些回歸，見 [維護與交接手冊](maintenance_handoff.md) 的 A–F 組。
+
+## 六支程式
+
+根目錄的 `.pyw` 只是啟動器（處理更新與復原），真正的程式在 `src/`：
+
+| 程式 | 進入點 | 主要工作 |
+| --- | --- | --- |
+| 主程式 | `src/main.py` | HIS 熱鍵、門診動態、掛號人數、止掛提醒 |
+| 排班程式 | `src/scheduler.py` | 只開視窗；內容全在 `src/cmuh_common/roster/` |
+| 會診查詢 | `src/consult_query.py` | 查會診清單、去識別、寄信 |
+| 打卡程式 | `src/autoclock.py` | 時間到自動打卡、回讀官方紀錄 |
+| 守護程式 | `src/watchdog_runner.py` | 監看並重啟其他程式；邏輯在 `watchdog_core.py` |
+| 點座標偵測 | `src/coord_detector.py` | 校正座標與顏色 |
+
+共用模組都在 `src/cmuh_common/`，下面省略這段路徑。
+
+## 主程式
+
+| 想改 | 看這裡 |
+| --- | --- |
+| F1–F3 照光劑量的計算 | `uvb_dose.py`（不碰畫面，有測試） |
+| F1–F3 照光的讀寫流程 | `main.py` 的 `_update_uvb_dose_core`；備註欄讀寫 `his_memo_port.py` |
+| F9／F10 同意書 | `main.py` 的 `script_F9_F10_consent_form_adaptive`、`_f9_f10_round*` |
+| F11 | `main.py` 的 `_f11_*`；療程欄讀值 `course_value.py` |
+| F8 快速文字的預設內容 | `settings_defaults.py` |
+| 找 HIS 視窗、點按鈕、讀欄位 | `his_window.py` |
+| 院方改版後的選單代碼、版本 | `his_contract.py`；偵測 `contract_canary.py` |
+| 熱鍵註冊與失效自救 | `main.py` 的 `setup_hotkeys`；`hotkey_guardian.py` |
+| 門診燈號、浮動小視窗 | `clinic_state.py`、`clinic_history.py`、`clinic_store.py`、`floating_clinic.py`；更新迴圈在 `main.py` |
+| 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
+| 止掛門檻與提醒 | `threshold_policy.py`；是否已寄過 `alert_state.py` |
+| 縮寫展開 | `abbrev_engine.py`；設定分頁在 `main.py` 的 `_create_abbrev_tab` |
+| 全黑螢幕 | `screen_blackout.py` |
+
+## 排班（`roster/`）
+
+| 想改 | 看這裡 |
+| --- | --- |
+| R／VS 值班的硬規則 | `rules.py` |
+| R／VS 求解與放寬順序 | `solve_rvs.py`；VS 的先後取捨 `vs_preferences.py` |
+| PGY／Clerk 日排班 | `solve_day.py` |
+| 讀檔、存檔、多台電腦同步 | `storage.py`、`gitsync_storage.py` |
+| 畫面按下去之後做什麼 | `service.py` |
+| 畫面本身 | `ui/`（`duty.py`、`day_tab.py`、`settings.py`） |
+| 匯出 Excel／Word／PDF | `export_xlsx.py`、`export_docx.py`、`export_pdf.py` |
+
+## 共用
+
+| 想改 | 看這裡 |
+| --- | --- |
+| 設定檔的原廠預設值 | `settings_defaults.py`；載入 `app_settings.py` |
+| 安全寫檔 | `atomic_io.py`（不要自己開檔覆寫設定） |
+| 寄信、收信 | `smtp_mail.py`、`imap_reader.py` |
+| 信有沒有寄到、要不要重寄 | `delivery_ledger.py`、`delivery_reconcile.py` |
+| 線上更新 | `updater.py`；更新失敗的復原 `src/bootstrap_recovery.py` |
+| 紀錄裡不能出現的個資 | `debug_privacy.py`、`audit_events.py` |
+
+小遊戲與桌面寵物見 [休閒模式與桌面寵物維護說明](maintenance_games.md)。
+
+## 新程式要放哪裡
+
+- **不要再加進 `main.py`。** CI 會檢查大檔的行數（`tools/ci/size_ceilings.json`），超過上限就不通過。
+- 先找已經負責那件事的模組；沒有才在 `cmuh_common/` 開新檔，檔案開頭寫清楚它負責什麼。
+- 能不碰畫面、HIS 與網路的計算就寫成純函式，直接用假資料測。
+- 從 `main.py` 搬出程式時只搬家、不改行為，做法見
+  [主程式分層計畫](P2-06_main分層施工計畫_2026-07-31.md)；搬完把上限調低。

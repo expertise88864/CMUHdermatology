@@ -36,6 +36,7 @@
 
 ## 維護入口
 
+- [程式地圖](docs/architecture_map.md)：想改什麼功能，去哪個檔案。
 - [維護與交接手冊](docs/maintenance_handoff.md)：回歸指令、發佈、整包回退、匿名回報與人工處理。
 - [院內驗收紀錄模板](docs/hospital_acceptance_template.md)：實機待填，自動測試不能代替實機結果。
 - [維護風險與施工清單](docs/maintenance_risk_plan_2026-09-30.md)：指定 SHA 的盤點與批次範圍。

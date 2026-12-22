@@ -1,0 +1,13 @@
+{
+  "//": "程式檔的行數上限（2026-12-22 使用者定案：主程式要拆小，不能再變大）。由 tests/test_size_ceilings_2026_12_22.py 檢查。",
+  "//1": "檔案變小之後把上限跟著調低；不要為了通過而調高，請把新程式放進 cmuh_common 的模組（見 docs/architecture_map.md）。",
+  "//2": "max_slack = 上限最多可以比實際行數多多少：小修正有空間，變小之後又不會無聲長回去。",
+  "max_slack": 150,
+  "default": 3200,
+  "files": {
+    "src/main.py": 18950,
+    "src/consult_query.py": 11600,
+    "src/autoclock.py": 3300,
+    "src/cmuh_common/roster/service.py": 5900
+  }
+}
