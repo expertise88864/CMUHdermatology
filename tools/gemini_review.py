@@ -294,8 +294,9 @@ def run_agy(agy: str, prompt: str, cwd: Path, conversation: str | None) -> tuple
     return events, raw, r.stderr
 
 
-def audit(events: list[dict]) -> tuple[str, str, dict]:
-    """(conversation_id, response, usage) of a clean run; Fail otherwise."""
+def audit(events: list[dict], resumed: str | None = None) -> tuple[str, str, dict]:
+    """(conversation_id, response, usage) of a clean run; Fail otherwise.
+    `resumed`: the conversation this turn has to continue."""
     allow, deny = allow_patterns()
     init = [e for e in events if e.get("event") == "init"]
     results = [e["result"] for e in events if e.get("event") == "result"]
@@ -310,6 +311,8 @@ def audit(events: list[dict]) -> tuple[str, str, dict]:
     if init and (not UUID.fullmatch(cid)
                  or any(str(r.get("conversation_id", "")).lower() != cid for r in results)):
         raise Fail(6, "conversation id missing or inconsistent")
+    if init and resumed and cid != resumed:
+        raise Fail(6, f"resumed conversation {cid} is not {resumed}")
     cli_error = False
     for e in events:
         step = e.get("step_update") or {}
@@ -416,11 +419,11 @@ def quota_error(events: list[dict], stderr: str) -> bool:
             and error.get("error_code") == 429)
 
 
-def audit_or_quota(events: list[dict], stderr: str) -> tuple[str, str, dict]:
+def audit_or_quota(events: list[dict], stderr: str, resumed: str | None = None) -> tuple[str, str, dict]:
     """`audit`, with a turn that ended on the CLI's own quota error reported as code 4.
     A disallowed step or an unproven session (code 6) is never turned into quota-pending."""
     try:
-        return audit(events)
+        return audit(events, resumed)
     except Fail as exc:
         if exc.code == 5 and quota_error(events, stderr):
             raise Fail(4, "Gemini quota or rate limit; result not usable") from exc
@@ -556,9 +559,7 @@ def review(argv: list[str]) -> int:
     after = snapshot(cwd)
     if after != before:
         raise Fail(6, "the reviewer changed HEAD or the working tree; the round does not count")
-    cid, response, usage = audit_or_quota(events, stderr)
-    if conversation and cid != conversation:
-        raise Fail(6, f"resumed conversation {cid} is not {conversation}")
+    cid, response, usage = audit_or_quota(events, stderr, conversation)
     result = verdict(response)
     prove_model(cid, started)   # every generation, verdict or not (外審:結論缺失也不能跳過模型證明)
     last_msg.write_text(response, encoding="utf-8")
