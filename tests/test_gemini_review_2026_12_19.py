@@ -402,6 +402,59 @@ def test_reviewed_content_mentioning_quota_is_not_quota():
     assert g.quota_error(steps, "error: connection reset") is False
 
 
+# ── 額度用完的實際樣子(CLI 1.6.1，2026-12-22 PR 審查兩次記成 ERROR) ─────────────
+QUOTA_TEXT = ("Individual quota reached. Please upgrade your subscription to increase your limits. "
+              "Resets in 3h20m33s.")
+AGY_429 = "AGY_ERROR: " + json.dumps({
+    "short_error": f"RESOURCE_EXHAUSTED (code 429): {QUOTA_TEXT}", "status": "RESOURCE_EXHAUSTED",
+    "error_code": 429, "code_kind": "http", "retryable": True, "error_id": "0-31"})
+QUOTA_STDERR = f"error: {QUOTA_TEXT}\n{AGY_429}\n"
+ERROR_STEP = {"event": "step_update", "step_update": {
+    "conversation_id": CID, "step_index": 31, "state": "DONE", "step_type": "error_message"}}
+
+
+def _quota_run(*steps: dict, **changes) -> list[dict]:
+    events = _run(*steps, ERROR_STEP, response="")
+    events[-1]["result"].update({"status": "ERROR", "error": QUOTA_TEXT, **changes})
+    return events
+
+
+def test_an_exhausted_plan_is_quota_pending():
+    with pytest.raises(g.Fail) as caught:
+        g.audit_or_quota(_quota_run(_step("read_file")), QUOTA_STDERR)
+    assert caught.value.code == 4
+
+
+@pytest.mark.parametrize("events, stderr", [
+    (_quota_run(), f"error: {QUOTA_TEXT}"),                                   # 沒有結構化的錯誤行
+    (_quota_run(), QUOTA_STDERR + "error: connection reset"),                 # 之後又是別的錯誤
+    (_quota_run(), "AGY_ERROR: {broken"),
+    (_quota_run(), "AGY_ERROR: []"),
+    (_quota_run(), AGY_429.replace("429,", "500,")),
+    (_quota_run(), AGY_429.replace('"status": "RESOURCE_EXHAUSTED"', '"status": "INTERNAL"')),
+    (_quota_run(error="internal error"), QUOTA_STDERR),
+    (_quota_run(denied_actions=[{"action": "command"}]), QUOTA_STDERR),
+    (_quota_run(status="SUCCESS"), QUOTA_STDERR),
+])
+def test_anything_less_certain_is_not_quota(events, stderr):
+    with pytest.raises(g.Fail) as caught:
+        g.audit_or_quota(events, stderr)
+    assert caught.value.code == 5
+
+
+def test_a_quota_error_never_hides_a_disallowed_step():
+    for bad in (_step("write_file"), _step("run_command", command="python x.py")):
+        with pytest.raises(g.Fail) as caught:
+            g.audit_or_quota(_quota_run(bad), QUOTA_STDERR)
+        assert caught.value.code == 6
+
+
+def test_a_verdict_after_a_cli_error_does_not_count():
+    with pytest.raises(g.Fail) as caught:
+        g.audit(_run(ERROR_STEP, response="fine\n\nAPPROVE"))
+    assert caught.value.code == 6
+
+
 def test_main_survives_a_non_utf8_console(monkeypatch, tmp_path):
     """外審 PR #87:沒加 -X utf8 時,cp950 主控台遇到 en-dash 不得讓回應遺失。"""
     import io

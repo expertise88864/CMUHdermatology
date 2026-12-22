@@ -307,6 +307,7 @@ def audit(events: list[dict]) -> tuple[str, str, dict]:
     cid = str(result.get("conversation_id", "")).lower()
     if not UUID.fullmatch(cid) or cid != str(init[0].get("conversation_id", "")).lower():
         raise Fail(6, "conversation id missing or inconsistent")
+    cli_error = False
     for e in events:
         step = e.get("step_update") or {}
         if step.get("conversation_id") and str(step["conversation_id"]).lower() != cid:
@@ -314,6 +315,11 @@ def audit(events: list[dict]) -> tuple[str, str, dict]:
         # system_message: a CLI-internal note added when a conversation is resumed (no tool,
         # runs nothing; 2026-12-19 實測). Anything that names a tool is checked below.
         if step.get("step_type") == "system_message" and not step.get("tool_name"):
+            continue
+        # error_message: the CLI's own note that the turn failed (quota, 2026-12-22 實測); no tool ran.
+        # The remaining steps are still checked, and the round can never count as a review (below).
+        if step.get("step_type") == "error_message" and not step.get("tool_name"):
+            cli_error = True
             continue
         if step.get("step_type") not in (None, "user_input", "agent_response") and step.get("state") != "ACTIVE":
             tool = step.get("tool_name")
@@ -327,6 +333,8 @@ def audit(events: list[dict]) -> tuple[str, str, dict]:
         raise Fail(5, f"the turn was aborted by a denied action: {result['denied_actions']}")
     if result.get("status") != "SUCCESS" or not str(result.get("response", "")).strip():
         raise Fail(5, f"no response (status {result.get('status')})")
+    if cli_error:
+        raise Fail(6, "the CLI reported an error during the turn")
     return cid, str(result["response"]), result.get("usage") or {}
 
 
@@ -376,13 +384,41 @@ _RETRYING = re.compile(r"retry|retrying|will try again|backing off", re.I)
 
 
 def quota_error(events: list[dict], stderr: str) -> bool:
-    """Quota-pending needs affirmative evidence: the run produced no result event at all,
-    and the last line the CLI itself wrote to stderr is a terminal quota error. Reviewed
-    content, agent messages, IDs or a retried rate limit never qualify (fail closed)."""
-    if any(e.get("event") == "result" for e in events):
-        return False
+    """Quota-pending needs affirmative evidence from the CLI itself, in one of two shapes:
+    no result event at all and a last stderr line that is a terminal quota error; or (CLI
+    1.6.1, 2026-12-22 實測) one empty ERROR result naming the quota and a last stderr line
+    `AGY_ERROR: {...}` with RESOURCE_EXHAUSTED and 429. Reviewed content, agent messages,
+    IDs or a retried rate limit never qualify (fail closed)."""
+    results = [e.get("result") or {} for e in events if e.get("event") == "result"]
     lines = [line.strip() for line in stderr.splitlines() if line.strip()]
-    return bool(lines) and bool(_QUOTA.search(lines[-1])) and not _RETRYING.search(lines[-1])
+    if not lines:
+        return False
+    if not results:
+        return bool(_QUOTA.search(lines[-1])) and not _RETRYING.search(lines[-1])
+    result = results[0]
+    if (len(results) != 1 or result.get("status") != "ERROR" or result.get("denied_actions")
+            or str(result.get("response") or "").strip()
+            or not re.search(r"\bquota\b", str(result.get("error") or ""), re.I)
+            or not lines[-1].startswith("AGY_ERROR:")):
+        return False
+    try:
+        # "retryable" here only says a later run may work; the turn itself has ended.
+        error = json.loads(lines[-1].removeprefix("AGY_ERROR:"))
+    except ValueError:
+        return False
+    return (isinstance(error, dict) and error.get("status") == "RESOURCE_EXHAUSTED"
+            and error.get("error_code") == 429)
+
+
+def audit_or_quota(events: list[dict], stderr: str) -> tuple[str, str, dict]:
+    """`audit`, with a turn that ended on the CLI's own quota error reported as code 4.
+    A disallowed step or an unproven session (code 6) is never turned into quota-pending."""
+    try:
+        return audit(events)
+    except Fail as exc:
+        if exc.code == 5 and quota_error(events, stderr):
+            raise Fail(4, "Gemini quota or rate limit; result not usable") from exc
+        raise
 
 
 # ---------------------------------------------------------------- commands
@@ -514,12 +550,7 @@ def review(argv: list[str]) -> int:
     after = snapshot(cwd)
     if after != before:
         raise Fail(6, "the reviewer changed HEAD or the working tree; the round does not count")
-    try:
-        cid, response, usage = audit(events)
-    except Fail as exc:
-        if exc.code == 5 and quota_error(events, stderr):
-            raise Fail(4, "Gemini quota or rate limit; result not usable") from exc
-        raise
+    cid, response, usage = audit_or_quota(events, stderr)
     if conversation and cid != conversation:
         raise Fail(6, f"resumed conversation {cid} is not {conversation}")
     result = verdict(response)
@@ -549,12 +580,7 @@ def ask(argv: list[str]) -> int:
     events, _raw, stderr = run_agy(agy, ASK_PROMPT.format(tools=TOOLS_NOTE, question=question), ROOT, None)
     if snapshot(ROOT) != before:
         raise Fail(6, "the second-opinion run changed the repository")
-    try:
-        cid, response, _ = audit(events)
-    except Fail as exc:
-        if exc.code == 5 and quota_error(events, stderr):
-            raise Fail(4, "Gemini quota or rate limit") from exc
-        raise
+    cid, response, _ = audit_or_quota(events, stderr)
     prove_model(cid, started)
     STATE.mkdir(exist_ok=True)
     (STATE / "last_ask.txt").write_text(response, encoding="utf-8")   # kept even if the console fails
