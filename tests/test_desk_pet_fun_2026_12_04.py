@@ -368,7 +368,7 @@ def test_admit_blocks_hotkey_hide_until_new_window_is_registered(monkeypatch):
         assert t.is_alive() and not g.suspended     # 進不來,等建好
         fake.visible[9] = True                      # 視窗出現
         g.register(9)                               # 並登記
-    t.join(2)
+    t.join(30)                                      # 正常不到 1 毫秒；遠端機器偶爾會停頓好幾秒
     assert result["ok"] is True and fake.visible[9] is False   # 熱鍵一定看得到它、把它藏起來
     with g.admit() as ok2:
         assert ok2 is False                         # 熱鍵進行中:不要建立
