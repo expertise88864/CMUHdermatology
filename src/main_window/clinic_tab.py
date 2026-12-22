@@ -33,6 +33,7 @@ from cmuh_common.clinic_history import (
     monthly_slot_metric_avgs as _history_monthly_slot_metric_avgs,
     prev_session_closing_clock as _history_prev_session_closing_clock,
     remove_doctor_history,
+    restore_doctor_history,
     prune_history_rows as _prune_history_rows,
     upsert_session_stat,
 )
@@ -41,12 +42,14 @@ from cmuh_common.clinic_state import (
     DEFAULT_CLINIC_ROOMS,
     apply_newly_completed,
     build_dynamic_state,
+    clear_statistics,
     clinic_dynamic_state_key,
     clinic_dynamic_today_str,
     matching_state_keys,
     new_clinic_tracker,
     normalize_clinic_rooms,
     prune_states_for_today,
+    restore_statistics,
     restore_tracker_from_state,
     state_matches,
 )
@@ -203,6 +206,9 @@ def _saved_estimates(display):
 class ClinicTabMixin:
     """由主程式的 `AutomationApp` 繼承；下面列的是它向主視窗借用的東西。"""
 
+    #: 最近一次清除的統計，供復原；只記在記憶體裡
+    _cleared_stats: dict[str, Any] | None = None
+
     if TYPE_CHECKING:
         _clinic_duplicate_rooms_notice: Any
         _clinic_dynamic_state_lock: threading.Lock
@@ -236,6 +242,7 @@ class ClinicTabMixin:
         def _launch_coordinate_detector_program(self, *args: Any, **kwargs: Any) -> Any: ...
         def _launch_scheduler_program(self, *args: Any, **kwargs: Any) -> Any: ...
         def _schedule_refresh(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _show_notice(self, *args: Any, **kwargs: Any) -> None: ...
         def _set_floating_clinic_opacity(self, *args: Any, **kwargs: Any) -> Any: ...
         def _normalize_widget_mode(self, *args: Any, **kwargs: Any) -> Any: ...
         def _toggle_floating_clinic(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -404,7 +411,9 @@ class ClinicTabMixin:
         for i in range(CLINIC_ROOM_COUNT):
             table.add(self.clinic_room_vars[i], self.clinic_display_mode_vars[i],
                       on_change=self.force_refresh_clinic_lights,
-                      on_reset=lambda idx=i: self.reset_clinic_stats(idx)).show(
+                      on_reset=lambda idx=i: self.reset_clinic_stats(idx),
+                      cleared=lambda: (self._cleared_stats or {}).get("doctor", ""),
+                      on_restore=self.restore_clinic_stats).show(
                 RoomView(slot=slot_name(resolve_clinic_reg64_time_code(self.clinic_display_mode_vars[i].get()))))
         self.clinic_rows = table.rows
         self._create_clinic_controls(tab, fonts)
@@ -1571,105 +1580,77 @@ class ClinicTabMixin:
                 logging.error(f"儲存統計失敗: {e}")
 
     def reset_clinic_stats(self, room_index):
-        """
-        [新增] 重置指定診間的統計數據
-        1. 清除目前平均 (記憶體中的 durations 與 照光計數)
-        2. 清除該醫師的近一月歷史樣本 (修改 JSON 檔案，刪除該醫師所有紀錄)
-        """
+        """清除這位醫師的統計：這一診的平均時間與照光計數，以及近一個月的紀錄。關閉主程式前可以復原。"""
         try:
-            # 取得診間代號
             room_code = self.clinic_room_vars[room_index].get().strip()
-            mode = (
-                self.clinic_display_mode_vars[room_index].get()
-                if hasattr(self, "clinic_display_mode_vars") and room_index < len(self.clinic_display_mode_vars)
-                else "auto"
-            )
-            tracker_key = f"{room_code}/{resolve_clinic_reg64_time_code(mode, datetime.now())}"
-
-            # 防呆: 檢查追蹤器是否存在
-            if not room_code or not hasattr(self, 'clinic_trackers') or (
-                tracker_key not in self.clinic_trackers and room_code not in self.clinic_trackers
-            ):
-                messagebox.showwarning("無法重置", "目前沒有該診間的追蹤資料，無法執行重置。")
-                return
-
-            tracker = self.clinic_trackers.get(tracker_key) or self.clinic_trackers[room_code]
-            doc_name = tracker.get('doc_name', '')
-
-            # 防呆: 檢查是否已抓到醫師姓名 (因為刪除歷史紀錄依賴醫師姓名)
+            time_code = resolve_clinic_reg64_time_code(self.clinic_display_mode_vars[room_index].get(), datetime.now())
+            trackers = getattr(self, "clinic_trackers", {})
+            keys = (f"{room_code}/{time_code}", room_code)
+            doc_name = next((trackers[k].get("doc_name", "") for k in keys if room_code and k in trackers), "")
             if not doc_name:
-                messagebox.showwarning("無法重置", "目前尚未偵測到醫師姓名，無法執行針對該醫師的歷程清除。")
+                messagebox.showwarning("還沒有統計可以清除", "還不知道這一診是哪位醫師。請等這一列出現醫師姓名再清除。")
+                return
+            if not messagebox.askyesno(
+                    "清除統計", f"要清除 [{doc_name}] 的時間統計嗎？\n\n"
+                    "這一診的平均時間、照光計數，和近一個月的紀錄都會清除。\n關閉主程式之前都可以復原。"):
                 return
 
-            # 確認對話框
-            if not messagebox.askyesno("確認重置", f"確定要重置 [{doc_name}] 的所有時間統計嗎？\n\n這將會執行：\n1. 清除目前的平均時間與照光計數\n2. 刪除該醫師所有近一月統計相關歷史紀錄 (JSON檔案)"):
-                return
-
-# --- 1. 重置目前狀態 (記憶體) ---
-            # [stability r5] 與背景燈號 worker(run_update 全程持 _tracker_lock 改寫同一
-            # tracker)序列化：避免 main thread 在此清空 dict/set 的同時，worker 正在迭代
-            # last_waiting_set / 對 patient_checkin_times 做 membership+del，觸發 KeyError /
-            # 'dict changed size' 殺背景緒，或剛重置又被舊計算寫回(lost update)。
-            # 鎖內重新取 tracker 引用(askyesno 對話框可能等了很久，原引用可能過時)。
+            # 背景更新整輪都握著 _tracker_lock；不排隊的話它會把清掉的數字又寫回來。
+            # 詢問視窗可能開了很久，所以在鎖裡重新拿一次 tracker。
+            kept = None
             with self._tracker_lock:
-                tracker = (self.clinic_trackers.get(tracker_key)
-                           or self.clinic_trackers.get(room_code))
-                if tracker is not None:
-                    tracker['durations'] = []
-                    tracker['waiting_durations'] = []
-                    tracker['last_completed_set'] = set()
-                    tracker['last_waiting_set'] = set()
-                    tracker['last_valid_completion_time'] = time.time()
-                    tracker['first_valid_skipped'] = False
-                    tracker['is_first_run'] = True
-                    tracker['had_any_activity'] = False
-                    tracker['stable_since_ts'] = None
-                    tracker['last_monitor_pair'] = None
-                    tracker['last_activity_ts'] = None  # [2026-06-26 Codex] 重置清活動時戳,別讓拖班門檻誤繼承
-                    tracker['actual_closing_dt'] = None
-                    tracker['phototherapy_count'] = 0
-                    # [新增] 重置等待時間相關
-                    tracker['patient_checkin_times'] = {}
-
-            # _clear_clinic_dynamic_state 用不同鎖(_clinic_dynamic_state_lock)且含檔案 I/O，
-            # 留在 _tracker_lock 外，避免持鎖做磁碟 I/O / 巢狀鎖。
-            self._clear_clinic_dynamic_state(
-                room_code,
-                resolve_clinic_reg64_time_code(mode, datetime.now()),
-                doc_name,
-            )
-
-            logging.info(f"[{room_code}] 目前平均時間與計數已重置。")
-
-            # --- 2. 重置長期紀錄 (檔案) ---
-            file_path = get_conf_path('clinic_stats_history.json')
+                key = next((k for k in keys if k in self.clinic_trackers), "")
+                if key and self.clinic_trackers[key].get("doc_name", "") == doc_name:
+                    kept = clear_statistics(self.clinic_trackers[key], time.time())
+            path = get_conf_path('clinic_stats_history.json')
             try:
-                # [stability] 讀-改-寫 + 更新快取整段包進 _history_lock，與背景的
-                # _save_clinic_session_stat(同樣持 _history_lock)序列化，避免兩者
-                # 交錯造成 lost-update / history 資料回退。
-                with self._history_lock:
-                    history = load_json_list(file_path, [])
-                    new_history = remove_doctor_history(history, doc_name)
-
-                    # 寫回檔案 (使用原子寫入防止中途崩潰損壞)
-                    _atomic_write_json(file_path, new_history)
-                    self.history_cache = new_history
-                    self._avg_history_cache = {}  # [優化] 清除計算快取
-
-                logging.info(f"[{doc_name}] 歷史統計資料已從檔案中移除。")
-
-            except Exception as e:
-                logging.error(f"重置歷史檔案失敗: {e}")
-                messagebox.showerror("錯誤", f"重置歷史檔案失敗:\n{e}")
-                return
-
-            # 強制刷新 UI 以顯示歸零後的狀態
+                with self._history_lock:         # 與背景的存檔排隊，免得互相蓋掉
+                    history = load_json_list(path, [])
+                    removed = [row for row in history if isinstance(row, dict) and row.get("doctor") == doc_name]
+                    self._write_clinic_history(path, remove_doctor_history(history, doc_name))
+            except Exception:
+                if kept is not None:             # 檔案沒有清成功，這一診的數字也放回去
+                    with self._tracker_lock:
+                        restore_statistics(self.clinic_trackers[key], kept)
+                raise
+            # 這裡用另一把鎖而且會寫檔，不可以放進上面的鎖裡
+            self._clear_clinic_dynamic_state(room_code, time_code, doc_name)
+            self._cleared_stats = {"doctor": doc_name, "history": removed, "tracker": key, "kept": kept}
+            logging.info("[%s] 統計已清除（近一個月 %d 筆）", room_code, len(removed))
             self.force_refresh_clinic_lights()
-            messagebox.showinfo("成功", f"[{doc_name}] 的統計資料已重置成功。")
-
+            self._show_notice(f"已清除 {doc_name} 的統計", "從現在開始重新計算。", auto_close_ms=10_000,
+                              action=("復原", self.restore_clinic_stats))
         except Exception as e:
-            logging.error(f"Reset stats error: {e}")
-            messagebox.showerror("錯誤", f"執行重置時發生錯誤:\n{e}")
+            logging.exception("清除統計失敗")
+            messagebox.showerror("沒有清除", f"清除統計時發生錯誤：\n{e}\n\n請再試一次；還是不行的話請看「系統日誌」。")
+
+    def restore_clinic_stats(self) -> None:
+        """復原最近一次的清除；清除之後新量到的會保留。"""
+        cleared = self._cleared_stats
+        if cleared is None:
+            return
+        try:
+            path = get_conf_path('clinic_stats_history.json')
+            with self._history_lock:
+                self._write_clinic_history(path, restore_doctor_history(load_json_list(path, []), cleared["history"]))
+            self._cleared_stats = None
+            with self._tracker_lock:
+                tracker = self.clinic_trackers.get(cleared["tracker"])
+                if tracker is not None and cleared["kept"] is not None:
+                    restore_statistics(tracker, cleared["kept"])
+        except Exception as e:
+            logging.exception("復原統計失敗")
+            messagebox.showerror("沒有復原", f"復原統計時發生錯誤：\n{e}\n\n可以到「門診動態」的時段選單再試一次。")
+            return
+        logging.info("統計已復原（近一個月 %d 筆）", len(cleared["history"]))
+        self.force_refresh_clinic_lights()
+        self._show_notice(f"已復原 {cleared['doctor']} 的統計")
+
+    def _write_clinic_history(self, path: str, history: list) -> None:
+        """呼叫時要握著 `_history_lock`。"""
+        _atomic_write_json(path, history)
+        self.history_cache = history
+        self._avg_history_cache = {}
 
     def force_refresh_clinic_lights(self, event=None):
         """偵測到輸入變更時，取消舊排程，自動存檔並執行更新"""

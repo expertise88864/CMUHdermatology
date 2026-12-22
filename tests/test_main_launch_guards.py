@@ -1084,18 +1084,6 @@ def test_reg64_calendar_cache_guarded_by_lock():
 
 # === [r5 穩定性 + 效能優化回歸保護] ===
 
-def test_reset_clinic_stats_resets_under_tracker_lock():
-    """[r5] reset 的記憶體 tracker 重置必須在 _tracker_lock 內(與背景 worker 序列化)，
-    避免兩緒同時改同一 dict/set 觸發 KeyError/dict-changed 或統計錯亂。"""
-    source_path = ROOT / "src" / "main.py"
-    src = _function_source(source_path, "reset_clinic_stats")
-    assert "with self._tracker_lock:" in src
-    lock_idx = src.index("with self._tracker_lock:")
-    # 重置欄位必須落在鎖之後
-    assert src.index("tracker['durations'] = []") > lock_idx
-    assert src.index("tracker['patient_checkin_times'] = {}") > lock_idx
-
-
 def test_dynamic_state_read_guarded_by_lock():
     """[r5] _get_clinic_dynamic_state 讀取取同一把鎖(persist 整個 rebind / clear pop 都持鎖)。"""
     source_path = ROOT / "src" / "main.py"

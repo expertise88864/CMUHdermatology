@@ -194,6 +194,7 @@ class SettingsTabMixin:
         except (TypeError, ValueError):
             ufs = 1.0
         _new_thresholds['ui_font_scale'] = max(0.85, min(1.45, ufs))
+        font_scale_changed = _new_thresholds['ui_font_scale'] != self.threshold_settings.get('ui_font_scale', 1.0)
 
         _new_thresholds['alert_shen_enabled'] = self.alert_shen_enabled.get()
         _new_thresholds['alert_chen_enabled'] = self.alert_chen_enabled.get()
@@ -320,7 +321,7 @@ class SettingsTabMixin:
             logging.debug("設定變更後重啟門診監測迴圈失敗", exc_info=True)
 
         self._settings_saved()
-        self._show_notice("設定已儲存", "所有設定已寫入檔案。\n若變更「介面字體縮放」，請重新啟動程式後才會套用。", level="info", auto_close_ms=4500)
+        self._show_notice("設定已儲存", "字體大小要重新啟動主程式才會改變。" if font_scale_changed else "")
         self._publish_doctor_list()
         self.refresh_all_calendars()
         self._trigger_refresh(is_manual=True)
@@ -547,7 +548,7 @@ class SettingsTabMixin:
                 f"  • {_settings_group(k).label}:{why}"
                 for k, why in report.failures))
         self._show_notice(
-            "還原預設設定" + ("" if report.ok else "(部分失敗)"),
+            "已還原預設設定" if report.ok else "有些設定沒有還原",
             "\n\n".join(lines) or "沒有任何項目被還原。",
             level="info" if report.ok else "warn",
             auto_close_ms=None if not report.ok else 6000)
@@ -629,7 +630,7 @@ class SettingsTabMixin:
             self.new_doctor_code_var.set("")
             self._settings_edited()
         else:
-            self._show_notice("輸入錯誤", "醫師姓名和代號不能為空。", level="warn", auto_close_ms=3500)
+            self._show_notice("還沒有新增醫師", "請填好代號和姓名，再按「新增」。", level="warn")
 
     def _delete_doctor(self):
         selected_items = self.doctors_tree.selection()

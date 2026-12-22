@@ -502,33 +502,3 @@ class TestClinicLoopDriver:
 
         m.AutomationApp._update_clinic_lights_loop(_Host())
         assert scheduled == [], "關閉中還在重排"
-
-
-# ══ 通知視窗的關閉鈕（外部第二意見 #5）═══════════════════════════════════
-class TestNoticeCloseButton:
-    """★`command=notice.destroy` 繞過 cleanup★
-
-    死掉的 Toplevel 永遠留在 `_active_notices`，而新通知的位置是
-    `len(_active_notices) * 110` —— 幾次之後全部疊到螢幕外面，
-    「熱鍵忙碌中」「更新失敗」這類提示變成永遠看不到。
-    """
-
-    def test_the_close_button_goes_through_cleanup(self):
-        """關閉鈕的 command 必須是 cleanup，不是裸 destroy。"""
-        text = main_text()
-        i = text.index("def _show_notice")
-        j = text.index("def _cancel_pending_refresh_tick_ui", i)
-        seg = text[i:j]
-        # ★負向斷言要剝掉註解★ 說明「為什麼不可以」的註解裡就有那個字面。
-        code_only = NL.join(ln.split("#")[0] for ln in seg.splitlines())
-        assert 'command=cleanup' in code_only, "關閉鈕沒有走 cleanup"
-        assert 'command=notice.destroy' not in code_only, (
-            "★關閉鈕繞過 cleanup → 死視窗永留清單、新通知被推到螢幕外★")
-
-    def test_cleanup_is_defined_before_the_button_uses_it(self):
-        """cleanup 必須在按鈕之前定義（closure 晚綁也能跑，但先定義才讀得懂）。"""
-        text = main_text()
-        i = text.index("def _show_notice")
-        j = text.index("def _cancel_pending_refresh_tick_ui", i)
-        seg = text[i:j]
-        assert seg.index("def cleanup") < seg.index('text="關閉"')

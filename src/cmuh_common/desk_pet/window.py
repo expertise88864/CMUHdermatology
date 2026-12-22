@@ -27,6 +27,7 @@ from .festivals import holiday_info
 from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
 from .overlay import GUARD
 from .. import fun_events
+from ..platform_win import set_no_activate, toplevel_hwnd as _hwnd_of
 
 KEY = "#ff00fe"              # 色鍵（透明）;任何圖都不會用到這個顏色
 TICK_FAST_MS = 33            # 有東西在動(拖曳、甩出去、走路):約 30 fps
@@ -90,44 +91,6 @@ def input_idle_seconds() -> Optional[float]:
 def user_away(idle: Optional[float]) -> bool:
     """有人在用電腦(或查不到)→ False;閒置 15 秒到 30 分鐘 → True(慢慢爬)。純函式。"""
     return idle is not None and IDLE_CRAWL_SECS <= idle < IDLE_CRAWL_MAX
-
-
-def _hwnd_of(tk_window) -> int:
-    try:
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        u.GetAncestor.argtypes = [wintypes.HWND, ctypes.c_uint]
-        u.GetAncestor.restype = wintypes.HWND
-        wid = tk_window.winfo_id()
-        return int(u.GetAncestor(wid, 2) or wid)
-    except Exception:  # noqa: BLE001
-        return 0
-
-
-def set_no_activate(tk_window) -> bool:
-    """加上 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW:點了不會變成作用中視窗、不出現在 Alt+Tab。"""
-    try:
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        long_ptr = ctypes.c_ssize_t
-        get_long = getattr(u, "GetWindowLongPtrW", u.GetWindowLongW)
-        set_long = getattr(u, "SetWindowLongPtrW", u.SetWindowLongW)
-        get_long.argtypes = [wintypes.HWND, ctypes.c_int]
-        get_long.restype = long_ptr
-        set_long.argtypes = [wintypes.HWND, ctypes.c_int, long_ptr]
-        set_long.restype = long_ptr
-        hwnd = _hwnd_of(tk_window)
-        if not hwnd:
-            return False
-        ex = get_long(hwnd, -20)
-        ex |= 0x08000000 | 0x00000080          # NOACTIVATE | TOOLWINDOW
-        set_long(hwnd, -20, ex)
-        return True
-    except Exception:  # noqa: BLE001
-        logging.debug("[桌面寵物] 設定不搶焦點失敗", exc_info=True)
-        return False
 
 
 def foreground_window() -> int:

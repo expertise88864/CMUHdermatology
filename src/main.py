@@ -257,10 +257,12 @@ from cmuh_common.his_input import (
 from cmuh_common.foreground_guard import _run_with_foreground_protector
 from main_window.clinic_widget import ClinicWidgetMixin
 from main_window.clinic_tab import ClinicTabMixin, REG64_MICRO_CACHE_SECONDS
+from main_window.notices import NoticesMixin
 from main_window.calendar_grid import CalendarGridMixin
 from main_window.settings_page import SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
 from main_window.shell import ShellMixin
+from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
 from cmuh_common import ui_widgets
 from cmuh_common.abbrev_tab import AbbrevTabMixin
@@ -6424,8 +6426,16 @@ def _hotkey_builtin_map_for_profile(profile: str) -> dict:
     return {}
 
 
+def _update_failed_text(errors: list[str]) -> str:
+    """更新失敗的提示：接下來怎麼做，加上第一個原因；全部原因在系統日誌。"""
+    reason = (errors[0] if errors else "").strip().replace("\n", " ")
+    return ("請確認網路後，到「設定 › 版本與更新」再檢查一次。"
+            + (f"\n原因：{reason[:120]}{'…' if len(reason) > 120 else ''}" if reason else "")
+            + ("\n其他原因請看「系統日誌」。" if len(errors) > 1 else ""))
+
+
 # --- 9. UI 與應用程式主體 ---
-class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
+class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
     def __init__(self, root: tk.Tk, master_schedule: dict):
         # [perf r5] splash 已顯示 → 此時才載入延後的重量級網路相依(requests/urllib3/bs4)，
         # 填入模組全域供後續抓網函式使用。必須在任何網路呼叫之前(放 __init__ 最前)。
@@ -6511,7 +6521,6 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
         self._hk_dead_strikes = 0               # 連續探針未回應次數
         self._hk_auto_restart_count = 0         # 本 session 已自動重啟次數
         self._hk_last_auto_restart_monotonic = 0.0
-        self._active_notices = []
         self.startup_phase_text = tk.StringVar(value="啟動中")
         self.app_version_text = tk.StringVar(value=f"v{CURRENT_VERSION}")
         self.last_refresh_text = tk.StringVar(value="更新: --")
@@ -6757,6 +6766,7 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
             return
         self._exit_cleanup_done = True
         self._shutting_down = True
+        self._remember_window()
         lifecycle = getattr(self, "_refresh_lifecycle", None)
         if lifecycle is not None:
             lifecycle.stop()
@@ -7301,57 +7311,6 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
                 logging.debug("略過已關閉 UI 的 callback", exc_info=True)
                 return False
             return True
-
-    def _show_notice(self, title, message, level="info", auto_close_ms=4000):
-        def render_notice():
-            try:
-                notice = tk.Toplevel(self.root)
-                notice.title(title)
-                notice.transient(self.root)
-                notice.attributes("-topmost", True)
-                notice.resizable(False, False)
-
-                bg = "#E8F5E9"
-                fg = "#1B5E20"
-                if level == "error":
-                    bg = "#FFEBEE"
-                    fg = "#B71C1C"
-                elif level == "warn":
-                    bg = "#FFF8E1"
-                    fg = "#E65100"
-
-                def cleanup():
-                    if notice in self._active_notices:
-                        self._active_notices.remove(notice)
-                    try:
-                        notice.destroy()
-                    except Exception:
-                        pass
-
-                frame = tk.Frame(notice, bg=bg, padx=12, pady=10)
-                frame.pack(fill="both", expand=True)
-                tk.Label(frame, text=title, bg=bg, fg=fg, font=("Microsoft JhengHei UI", 10, "bold"), anchor="w").pack(fill="x")
-                tk.Label(frame, text=message, bg=bg, fg=fg, justify="left", anchor="w", font=("Microsoft JhengHei UI", 9), wraplength=360).pack(fill="x", pady=(6, 0))
-                # ★[2026-08-10 穩定性] 關閉鈕必須走 cleanup，不是裸 destroy★
-                #   `command=notice.destroy` 不會把自己從 `_active_notices` 移掉：
-                #   每按一次就留一個死 Toplevel 在清單裡，而新通知的位置是
-                #   `len(_active_notices) * 110` —— 幾次之後通知全部疊到螢幕
-                #   外面，「熱鍵忙碌中」「更新失敗」這類提示變成永遠看不到。
-                ttk.Button(frame, text="關閉", command=cleanup).pack(anchor="e", pady=(10, 0))
-
-                base_x = self.root.winfo_rootx() + self.root.winfo_width() - 420
-                base_y = self.root.winfo_rooty() + 80 + (len(self._active_notices) * 110)
-                notice.geometry(f"400x110+{max(base_x, 40)}+{max(base_y, 40)}")
-
-                self._active_notices.append(notice)
-
-                notice.protocol("WM_DELETE_WINDOW", cleanup)
-                if auto_close_ms:
-                    notice.after(auto_close_ms, cleanup)
-            except Exception as e:
-                logging.error(f"Failed to show notice: {e}")
-
-        self._run_on_ui_thread(render_notice)
 
     def _cancel_pending_refresh_tick_ui(self):
         """取消節流中的整理人數進度更新，避免刷新已結束後延遲 callback 覆蓋「閒置」狀態。"""
@@ -7972,21 +7931,22 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
                 cert_data.append({"title": titles[i], "content": content}) 
             
             _atomic_write_json(get_conf_path('certificate_templates.json'), cert_data)
-            messagebox.showinfo("成功", "診斷書內容已儲存！下次開啟時將會自動載入。")
+            self._show_notice("診斷書範本已儲存")
         except Exception as e: 
             logging.error(f"Failed to save certificate templates: {e}")
             messagebox.showerror("失敗", f"儲存失敗: {e}")
 
     def _reset_certificate_templates(self):
         if not messagebox.askyesno("確認", "您確定要將所有診斷書內容還原為預設範本嗎？"): return
-        default_cert_data = self._get_default_cert_data()
-        for i, widget_dict in enumerate(self.cert_widgets_list):
-            widget_dict["frame"].config(text=default_cert_data[i]["title"])
-            text_widget = widget_dict["text"]
-            text_widget.config(state="normal")
-            text_widget.delete("1.0", tk.END)
-            text_widget.insert("1.0", default_cert_data[i]["content"])
-        messagebox.showinfo("完成", "已還原為預設範本。")
+        before = [w["text"].get("1.0", "end-1c") for w in self.cert_widgets_list]
+        self._fill_certificates([d["content"] for d in self._get_default_cert_data()])
+        self._show_notice("已換回預設範本", "還沒有儲存。要保留請按「儲存目前內容」。", auto_close_ms=10_000,
+                          action=("復原", lambda: self._fill_certificates(before)))
+
+    def _fill_certificates(self, contents: list[str]) -> None:
+        for widget_dict, content in zip(self.cert_widgets_list, contents, strict=False):
+            widget_dict["text"].delete("1.0", tk.END)
+            widget_dict["text"].insert("1.0", content)
     
     def _get_default_cert_data(self):
         return [
@@ -8262,6 +8222,7 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
             return
         try:
             self._refresh_hotkey_state()
+            self._refresh_notices()
         except Exception:
             logging.debug("熱鍵狀態顯示失敗", exc_info=True)
         try:
@@ -8342,20 +8303,24 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
                 subsystem_token = self._subsystem_token
                 self._subsystem_current_hotkey = hotkey_name
 
+        if not is_busy and getattr(self, "_notice_stack", None) is not None:
+            self._run_on_ui_thread(self._refresh_notices)       # 提示不可以蓋住熱鍵要操作的欄位
         if is_busy:
             if busy_reason_restart:
                 put_ui_message(self.ui_queue, UiStatusMessage(
                     text=f'狀態: {hotkey_name} - 程式正在重新啟動,請稍候再按'))
                 if show_busy_notice:
                     self._show_notice(
-                        "正在重新啟動",
-                        f"{hotkey_name} 已略過:程式正在交棒給新版本(或釋放記憶體),"
-                        "幾秒後會自動回來,屆時再按一次。",
+                        "主程式正在重新啟動",
+                        f"{hotkey_name} 沒有執行。幾秒後主程式會自動回來，請到時再按一次 {hotkey_name}。",
                         level="warn", auto_close_ms=2500)
             else:
                 put_ui_message(self.ui_queue, UiStatusMessage(text=f'狀態: {hotkey_name} - 前一個熱鍵流程尚未完成'))
                 if show_busy_notice:
-                    self._show_notice("熱鍵忙碌中", f"{hotkey_name} 已略過，請等待目前自動化完成。", level="warn", auto_close_ms=2500)
+                    # 提示在前一個熱鍵跑完之後才會出現（見 main_window/notices.py），所以寫「現在可以」
+                    self._show_notice(f"{hotkey_name} 沒有執行",
+                                      f"按下時前一個熱鍵還在跑。現在跑完了，需要的話請再按一次 {hotkey_name}。",
+                                      level="warn", auto_close_ms=2500)
             return
 
         if is_preempt:
@@ -9432,8 +9397,8 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
             if is_manual:
                 put_ui_message(self.ui_queue, UiStatusMessage(text="狀態: 背景忙碌，請稍後再檢查更新"))
                 put_ui_message(self.ui_queue, UiAlertErrorMessage(
-                    title="更新檢查忙碌",
-                    msg="目前背景工作較多，請稍後再試。",
+                    title="還沒有檢查更新",
+                    msg="主程式正在忙其他工作，請過幾分鐘再按一次「檢查更新」。",
                 ))
 
         future.add_done_callback(_handle_update_submit_rejected)
@@ -9471,43 +9436,36 @@ class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGri
                 if is_manual:
                     put_ui_message(self.ui_queue, UiStatusMessage(text="狀態: 更新檢查失敗"))
                     put_ui_message(self.ui_queue, UiAlertErrorMessage(
-                        title="更新錯誤",
-                        msg="檢查更新時發生錯誤:\n" + "\n".join(result.errors),
+                        title="更新沒有完成", msg=_update_failed_text(result.errors),
                     ))
                 return
 
             if _updater_mod.need_restart_after_update(result):
-                msg_lines = [f"{fn} (v{ver})" for fn, ver in result.updated_files]
-                if is_manual:
-                    # [MG-02] 重啟改走閘門(熱鍵忙碌時會延後),用字改「將於目前操作結束後」以免與實際不符。
-                    msg = ("以下程式已更新完成：\n\n" + "\n".join(msg_lines)
-                           + "\n\n將於目前操作結束後自動重新啟動。")
-                    put_ui_message(self.ui_queue, UiAlertInfoMessage(
-                        title="更新完成", msg=msg, need_restart=True))
-                else:
-                    logging.info("Auto-update applied. Requesting restart on UI thread...")
-                    put_ui_message(self.ui_queue, UiAlertInfoMessage(
-                        title="自動更新完成", msg="已套用自動更新，將於目前操作結束後自動重新啟動。",
-                        need_restart=True))
+                # [MG-02] 重啟走閘門：熱鍵忙碌時會延後，所以寫「熱鍵跑完後」
+                logging.info("Update applied (manual=%s, files=%d). Requesting restart on UI thread...",
+                             is_manual, len(result.updated_files))
+                put_ui_message(self.ui_queue, UiAlertInfoMessage(
+                    title="已更新到新版", msg="主程式會在熱鍵跑完後自動重新啟動，約幾秒鐘。",
+                    need_restart=True))
             elif result.is_frozen and result.has_update:
                 # .exe 模式偵測到新版：跳通知請使用者去 GitHub release 下載
                 put_ui_message(self.ui_queue, UiAlertInfoMessage(
                     title="有新版可下載",
-                    msg=(f"偵測到新版 v{result.manifest_app_version}\n"
-                         f"請至 {result.release_url} 下載新版執行檔。"),
+                    msg=(f"新版是 v{result.manifest_app_version}，目前的版本可以繼續用。\n"
+                         f"下載位置：{result.release_url}"),
                     need_restart=False,
                 ))
             else:
                 if is_manual:
                     put_ui_message(self.ui_queue, UiAlertInfoMessage(
-                        title="檢查完成", msg="所有程式皆為最新版本。", need_restart=False))
+                        title="已經是最新版", msg="", need_restart=False))
                     put_ui_message(self.ui_queue, UiStatusMessage(text="狀態: 所有程式皆為最新"))
         except Exception as e:
             logging.error(f"Global update process failed: {e}")
             if is_manual:
                 put_ui_message(self.ui_queue, UiStatusMessage(text="狀態: 更新檢查失敗"))
                 put_ui_message(self.ui_queue, UiAlertErrorMessage(
-                    title="更新錯誤", msg=f"檢查更新時發生錯誤: {e}"))
+                    title="更新沒有完成", msg=_update_failed_text([str(e)])))
 
 def single_instance_gate() -> str:
     """開機單例判定 → 三態;不確定時★問使用者★,取消就離開。
@@ -9754,7 +9712,8 @@ if __name__ == "__main__":
         # [2026-07-08 使用者需求] 一般啟動與背景重啟一致：直接從 withdrawn 進 iconify
         # （實測不會 map、不閃、不搶焦點），主程式開啟後就縮在工作列，不像一般程式疊加顯示
         # 在螢幕上。使用者第一次從工作列還原(<Map>, state=normal)時，才放到偏好螢幕
-        # （現為【主螢幕】，見 choose_preferred_monitor）並最大化——兼顧「開啟不干擾」與
+        # （現為【主螢幕】，見 choose_preferred_monitor）並最大化，之後則放回上次的大小、位置和頁面
+        # （main_window/window_memory.py，使用者 2026-12-23）——兼顧「開啟不干擾」與
         # 「還原後仍是熟悉的最大化視窗」。原本一般啟動會 deiconify 疊加、且偏好副螢幕。
         main_root.attributes("-topmost", False)
 
@@ -9768,7 +9727,8 @@ if __name__ == "__main__":
             except Exception:
                 pass
             try:
-                place_tk_window_on_preferred_monitor(main_root)
+                app._restore_window()
+                main_root.bind("<Unmap>", lambda e: app._remember_window() if e.widget is main_root else None, add="+")
             except Exception:
                 logging.debug("還原後定位/最大化失敗", exc_info=True)
 

@@ -323,6 +323,112 @@ def place_tk_window_on_preferred_monitor(
     return monitor
 
 
+def toplevel_hwnd(tk_window) -> int:
+    """Tk 視窗最外層的 HWND；拿不到時回 0。
+
+    用 GetAncestor(GA_ROOT)：沒有外框的視窗用 GetParent 往上找會找到桌面。
+    """
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetAncestor.argtypes = [wintypes.HWND, ctypes.c_uint]
+        user32.GetAncestor.restype = wintypes.HWND
+        wid = tk_window.winfo_id()
+        return int(user32.GetAncestor(wid, 2) or wid)
+    except Exception:
+        return 0
+
+
+def set_no_activate(tk_window) -> bool:
+    """點了不會變成作用中的視窗、不出現在 Alt+Tab（WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW）。"""
+    try:
+        user32 = ctypes.windll.user32
+        long_ptr = ctypes.c_ssize_t
+        get_long = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+        set_long = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+        get_long.argtypes = [wintypes.HWND, ctypes.c_int]
+        get_long.restype = long_ptr
+        set_long.argtypes = [wintypes.HWND, ctypes.c_int, long_ptr]
+        set_long.restype = long_ptr
+        hwnd = toplevel_hwnd(tk_window)
+        if not hwnd:
+            return False
+        set_long(hwnd, -20, get_long(hwnd, -20) | 0x08000000 | 0x00000080)
+        return True
+    except Exception:
+        logging.debug("設定視窗不搶焦點失敗", exc_info=True)
+        return False
+
+
+class _WINDOWPLACEMENT(ctypes.Structure):
+    _fields_ = [
+        ("length", wintypes.UINT),
+        ("flags", wintypes.UINT),
+        ("showCmd", wintypes.UINT),
+        ("ptMinPosition", wintypes.POINT),
+        ("ptMaxPosition", wintypes.POINT),
+        ("rcNormalPosition", wintypes.RECT),
+    ]
+
+
+_SW_SHOWNORMAL, _SW_SHOWMINIMIZED, _SW_SHOWMAXIMIZED = 1, 2, 3
+_WPF_RESTORETOMAXIMIZED = 2
+
+
+def read_window_place(tk_window) -> tuple[tuple[int, int, int, int], bool] | None:
+    """（沒有放到最大時的左, 上, 右, 下；是否最大化）。縮小中也讀得到縮小前的樣子。"""
+    placement = _WINDOWPLACEMENT(length=ctypes.sizeof(_WINDOWPLACEMENT))
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetWindowPlacement.argtypes = [wintypes.HWND, ctypes.c_void_p]
+        if not user32.GetWindowPlacement(toplevel_hwnd(tk_window), ctypes.byref(placement)):
+            return None
+    except Exception:
+        logging.debug("讀不到視窗位置", exc_info=True)
+        return None
+    rect = placement.rcNormalPosition
+    maximised = placement.showCmd == _SW_SHOWMAXIMIZED or (
+        placement.showCmd == _SW_SHOWMINIMIZED and bool(placement.flags & _WPF_RESTORETOMAXIMIZED))
+    return (rect.left, rect.top, rect.right, rect.bottom), maximised
+
+
+def set_window_place(tk_window, place: tuple[int, int, int, int], maximised: bool) -> bool:
+    """放回 `read_window_place` 讀到的樣子；最大化時會放在原本那個螢幕。"""
+    placement = _WINDOWPLACEMENT(length=ctypes.sizeof(_WINDOWPLACEMENT),
+                                 showCmd=_SW_SHOWMAXIMIZED if maximised else _SW_SHOWNORMAL,
+                                 rcNormalPosition=wintypes.RECT(*place))
+    try:
+        user32 = ctypes.windll.user32
+        user32.SetWindowPlacement.argtypes = [wintypes.HWND, ctypes.c_void_p]
+        return bool(user32.SetWindowPlacement(toplevel_hwnd(tk_window), ctypes.byref(placement)))
+    except Exception:
+        logging.debug("放不回視窗位置", exc_info=True)
+        return False
+
+
+def _monitor_info(handle) -> _MONITORINFOEXW | None:
+    info = _MONITORINFOEXW()
+    info.cbSize = ctypes.sizeof(info)
+    user32 = ctypes.windll.user32
+    user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.c_void_p]
+    return info if user32.GetMonitorInfoW(handle, ctypes.byref(info)) else None
+
+
+def work_area(tk_window) -> tuple[int, int, int, int]:
+    """不含工作列的範圍（左, 上, 右, 下）：視窗看得見時是它所在的螢幕，否則是主螢幕。"""
+    try:
+        user32 = ctypes.windll.user32
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = wintypes.HMONITOR
+        shown = bool(tk_window.winfo_viewable())
+        info = _monitor_info(user32.MonitorFromWindow(toplevel_hwnd(tk_window) if shown else None, 2 if shown else 1))
+        if info is not None:
+            rect = info.rcWork
+            return rect.left, rect.top, rect.right, rect.bottom
+    except Exception:
+        logging.debug("查不到螢幕的可用範圍", exc_info=True)
+    return 0, 0, tk_window.winfo_screenwidth(), tk_window.winfo_screenheight() - 48
+
+
 def get_monitor_count() -> int:
     """螢幕數量（偵測不到時回 1）。"""
     if os.name != 'nt':

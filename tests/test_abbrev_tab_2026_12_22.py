@@ -307,7 +307,7 @@ def test_a_recovered_config_is_announced(ready, monkeypatch):
     recovered.recovered_from_corrupt = True
     monkeypatch.setattr(abbrev_tab, "load_abbrev_config", lambda _p: recovered)
     ready._install_abbrev_listeners()
-    assert ready.notices == ["縮寫設定曾損壞"] and ready._abbrev_config_cache is recovered
+    assert ready.notices == ["縮寫清單換回預設內容"] and ready._abbrev_config_cache is recovered
 
 
 @pytest.mark.parametrize("reject", [False, True])

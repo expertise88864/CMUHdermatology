@@ -136,9 +136,8 @@ class AbbrevTabMixin:
             try:
                 self._show_notice(
                     "已切換為本程式縮寫",
-                    f"偵測到其他縮寫/文字展開軟體（{names}），已自動關閉它、改用本程式縮寫，"
-                    "避免同一段文字被重複展開。\n"
-                    "若想改用該軟體：請先在「縮寫設定」關閉「啟用縮寫速寫」，再開啟該軟體。",
+                    f"已關閉 {names}，避免同一段文字展開兩次。\n"
+                    "想改用它的話，請先在「縮寫速寫」關閉「啟用縮寫速寫」，再打開它。",
                     level="info", auto_close_ms=6000)
             except Exception:
                 logging.debug("[abbrev] 自動關閉提示顯示失敗", exc_info=True)
@@ -206,19 +205,18 @@ class AbbrevTabMixin:
                 cfg = AbbrevConfig()
                 # [fix D] 設定損毀原本只寫 log 就靜默停用縮寫，使用者不知道 → 主動提示
                 self._show_notice(
-                    "縮寫設定載入失敗",
-                    "縮寫設定檔讀取失敗，縮寫功能已暫停。\n"
-                    "請開啟「縮寫設定」重新儲存一次，或檢查 settings/abbrev_settings.json。",
+                    "縮寫速寫暫停使用",
+                    "讀不到縮寫設定檔（settings/abbrev_settings.json）。\n"
+                    "請到「縮寫速寫」確認清單，再打開「啟用縮寫速寫」。",
                     level="error", auto_close_ms=8000)
             # [AB-08] load_abbrev_config 內部吞例外回 defaults、幾乎不 raise → 上面 except 是
             # 死路徑。改由 recovered_from_corrupt 旗標觸發提示：設定檔曾損壞、已 backup 為
             # .corrupt-* 並還原成預設，使用者才知道自訂縮寫可能要手動救回。
             if getattr(cfg, "recovered_from_corrupt", False):
                 self._show_notice(
-                    "縮寫設定曾損壞",
-                    "縮寫設定檔內容損壞，已備份為 .corrupt-* 並還原成預設。\n"
-                    "自訂縮寫可能遺失，請開啟「縮寫設定」重新確認，"
-                    "或從 settings/ 的 .corrupt-* 備份手動還原。",
+                    "縮寫清單換回預設內容",
+                    "原本的設定檔壞了，你自己加的縮寫可能不見了。\n"
+                    "壞掉的檔案留在 settings 資料夾（檔名有 .corrupt-）。請到「縮寫速寫」確認清單。",
                     level="warn", auto_close_ms=8000)
             # [AB-04/codex P1] 設定「持續讀取失敗」回的是 fallback 預設 → 不可快取為權威
             # （否則日後存檔會用預設覆寫使用者好檔）。本次仍以 cfg 掛載（多半停用），但不快取，
@@ -376,7 +374,7 @@ class AbbrevTabMixin:
             self._abbrev_config_cache = new_cfg
         self._abbrev_save_and_reload()
         self._abbrev_refresh_tree()
-        messagebox.showinfo("縮寫速寫", f"已匯入 {len(new_cfg.items)} 筆縮寫。")
+        self._show_notice(f"已匯入 {len(new_cfg.items)} 筆縮寫", f"取代了原本的 {cur_n} 筆。")
 
     def _abbrev_refresh_tree(self):
         tree = getattr(self, '_abbrev_tree', None)

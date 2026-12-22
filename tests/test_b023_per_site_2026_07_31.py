@@ -137,7 +137,7 @@ def _b023_noqa_lines() -> list:
         #   那是【這個 repo 的另一份完整副本】。沒排除的話掃描器會把副本裡的
         #   noqa 當成本 repo 新增的，兩支守衛就同時誤紅（實際發生過）。
         #   `.gitignore` 有蓋到它，但 os.walk 不看 .gitignore。
-        if any(part in root for part in
+        if any(part in os.path.relpath(root, REPO_ROOT) for part in
                (".git", ".claude", "__pycache__", "python_embed", ".venv")):
             continue
         # ★[2026-08-26] `versions/` 也要排除★

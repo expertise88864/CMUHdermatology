@@ -170,6 +170,45 @@ def state_matches(state: Any, room_code: Any, time_code: Any, today_str: str,
     return True
 
 
+_STATISTICS = {
+    "durations": list, "waiting_durations": list, "last_completed_set": set, "last_waiting_set": set,
+    "patient_checkin_times": dict, "phototherapy_count": int, "first_valid_skipped": bool,
+    "had_any_activity": bool, "stable_since_ts": None, "last_monitor_pair": None,
+    # [2026-06-26 Codex] 活動時戳也要清，否則拖班門檻會沿用清除前的時間
+    "last_activity_ts": None, "actual_closing_dt": None,
+}
+_SAME_CLINIC = ("date", "doc_name", "session_period")
+
+
+def clear_statistics(tracker: dict, now: float) -> dict:
+    """清掉這一診的統計，從下一輪重新開始量；回傳清掉的內容，給 `restore_statistics` 用。"""
+    kept = {k: tracker.get(k) for k in (*_STATISTICS, *_SAME_CLINIC, "is_first_run", "last_valid_completion_time")}
+    for name, empty in _STATISTICS.items():
+        tracker[name] = empty() if empty is not None else None
+    tracker["is_first_run"] = True
+    tracker["last_valid_completion_time"] = now
+    return kept
+
+
+def restore_statistics(tracker: dict, kept: dict) -> bool:
+    """放回清掉的統計，並保留清除之後新量到的。已經換了醫師、時段或日期時不放回，回 False。"""
+    if any(tracker.get(k) != kept.get(k) for k in _SAME_CLINIC):
+        return False
+    if tracker.get("is_first_run"):              # 清除之後還沒有更新過
+        tracker.update(kept)
+        return True
+    for name in ("durations", "waiting_durations", "phototherapy_count"):
+        tracker[name] = (kept.get(name) or _STATISTICS[name]()) + tracker[name]
+    waiting = tracker["last_waiting_set"]
+    tracker["patient_checkin_times"].update(
+        {number: since for number, since in (kept.get("patient_checkin_times") or {}).items() if number in waiting})
+    for name in ("first_valid_skipped", "had_any_activity"):
+        tracker[name] = bool(kept.get(name) or tracker[name])
+    for name in ("last_activity_ts", "actual_closing_dt"):
+        tracker[name] = tracker[name] or kept.get(name)
+    return True
+
+
 def restore_tracker_from_state(state: Any, curr_session_i: str,
                                current_timestamp: float,
                                canonical_session: Callable[[Any], str]) -> dict:

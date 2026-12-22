@@ -166,6 +166,28 @@ def remove_doctor_history(history: list, doc_name: str) -> list:
     ]
 
 
+def restore_doctor_history(history: list, removed: list) -> list:
+    """把 `remove_doctor_history` 拿掉的列放回去。
+
+    清除之後同一診可能又存過一次；那時以人數較多、時間較新的為準，不會變成兩列。
+    """
+    def key(row: dict) -> tuple:
+        return tuple(str(row.get(k, "")) for k in ("date", "doctor", "room", "session"))
+
+    rows = [row for row in history if isinstance(row, dict)]
+    for old in removed:
+        new = next((row for row in rows if key(row) == key(old)), None)
+        if new is not None:
+            rows.remove(new)
+            old = {**old,
+                   "completed_count": max(old.get("completed_count") or 0, new.get("completed_count") or 0),
+                   "phototherapy": max(old.get("phototherapy") or 0, new.get("phototherapy") or 0),
+                   "closing_time": new.get("closing_time") or old.get("closing_time", ""),
+                   "total_reg": new.get("total_reg") if new.get("total_reg") is not None else old.get("total_reg")}
+        rows.append(old)
+    return sorted(rows, key=lambda row: str(row.get("date", "")))
+
+
 def last_closing_time(history: list, doc_name: str, weekday_int: int,
                       session_str: str,
                       canonical_session: Callable[[Any], str] = str) -> str | None:

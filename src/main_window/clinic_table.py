@@ -96,7 +96,8 @@ class ClinicRow:
     """表格的一列。診間號碼可以直接改；時段選單裡另有「清除統計」。"""
 
     def __init__(self, table: ClinicTable, room: tk.StringVar, mode: tk.StringVar,
-                 on_change: Callable[[], None], on_reset: Callable[[], None]) -> None:
+                 on_change: Callable[[], None], on_reset: Callable[[], None],
+                 cleared: Callable[[], str], on_restore: Callable[[], None]) -> None:
         self._table, self._room, self._mode, self._on_change = table, room, mode, on_change
         self.view = RoomView()
         fonts = table.fonts
@@ -115,6 +116,16 @@ class ClinicRow:
             menu.add_radiobutton(label=label, value=key, variable=mode, command=self._mode_chosen)
         menu.add_separator()
         menu.add_command(label="清除這位醫師的統計…", command=on_reset)
+        last = menu.index("end")
+
+        def offer_restore() -> None:
+            """清除過才有「復原」；選單每次打開時決定。"""
+            if menu.index("end") != last:
+                menu.delete("end")
+            if doctor := cleared():
+                menu.add_command(label=f"復原 {doctor} 的統計", command=on_restore)
+
+        menu.configure(postcommand=offer_restore)
         self.slot.configure(menu=menu)
         self._refresh_slot()
 
@@ -165,8 +176,9 @@ class ClinicTable(tk.Canvas):
         self.bind("<Configure>", lambda _e: self.draw())
 
     def add(self, room: tk.StringVar, mode: tk.StringVar, *, on_change: Callable[[], None],
-            on_reset: Callable[[], None]) -> ClinicRow:
-        row = ClinicRow(self, room, mode, on_change, on_reset)
+            on_reset: Callable[[], None], cleared: Callable[[], str] = lambda: "",
+            on_restore: Callable[[], None] = lambda: None) -> ClinicRow:
+        row = ClinicRow(self, room, mode, on_change, on_reset, cleared, on_restore)
         self.rows.append(row)
         self.configure(height=self._head + self._row * len(self.rows) + 1)
         return row

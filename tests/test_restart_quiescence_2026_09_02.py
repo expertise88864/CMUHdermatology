@@ -367,7 +367,7 @@ def test_the_two_busy_reasons_say_different_things():
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr == "_show_notice" and len(node.args) >= 2):
             body = ast.unparse(node.args[1])
-            if "已略過" in body:            # 只看「這支熱鍵被擋掉」那兩種
+            if "再按一次" in body:            # 只看「這支熱鍵被擋掉」那兩種
                 bodies.append(body)
     assert len(bodies) >= 2, "忙碌通知少於兩種 —— 原因沒有分開:" + str(bodies)
     # ★比對【內文】,不是整個呼叫★:標題不一樣、內文一樣的話,使用者讀到的
