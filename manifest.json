@@ -467,13 +467,6 @@
       "sha256": "2cce585a502c2bac4238ff7aad286b523cdf0661e6a8d6e7edda93f7a0e5aecd"
     },
     {
-      "key": "cmuh_common.foreground_guard",
-      "remote_path": "src/cmuh_common/foreground_guard.py",
-      "local_filename": "src/cmuh_common/foreground_guard.py",
-      "version": "2026.12.22.15",
-      "sha256": "089ee76dacc6ee9d38c42b57ec9a79d7d33b10525302212aaad96c738888da9c"
-    },
-    {
       "key": "cmuh_common.fun_events",
       "remote_path": "src/cmuh_common/fun_events.py",
       "local_filename": "src/cmuh_common/fun_events.py",
@@ -558,13 +551,6 @@
       "sha256": "da1c5019f42917bfae005ac220764bc766fb7c4106be7a187978b7120e4002d8"
     },
     {
-      "key": "cmuh_common.his_input",
-      "remote_path": "src/cmuh_common/his_input.py",
-      "local_filename": "src/cmuh_common/his_input.py",
-      "version": "2026.12.22.15",
-      "sha256": "12ae0554b321d7602d576bf1ad2f007f2776fc279ff0d9d6f4a6f5c6fec823b0"
-    },
-    {
       "key": "cmuh_common.his_memo_port",
       "remote_path": "src/cmuh_common/his_memo_port.py",
       "local_filename": "src/cmuh_common/his_memo_port.py",
@@ -611,7 +597,7 @@
       "remote_path": "src/cmuh_common/hotkey_state.py",
       "local_filename": "src/cmuh_common/hotkey_state.py",
       "version": "2026.12.22.15",
-      "sha256": "8189da3a679ff76a7dbb2e1f97fe0aa7e53ce7fe13d136cd4540ceaf6af335c5"
+      "sha256": "70a4cfa7e015273f538b770c9232a18dfeca63f83c5ce05a69ad595f4858f036"
     },
     {
       "key": "cmuh_common.http_client",
@@ -1710,7 +1696,7 @@
       "remote_path": "src/main.py",
       "local_filename": "src/main.py",
       "version": "2026.12.22.15",
-      "sha256": "a2de49535fc0fc70486f01295891195508008868260c21fb7c9a3ca2cbe2fa29"
+      "sha256": "00b96f654d94ae021705131a60232685d1401e6442edce5b9f1c6bb7847f799c"
     },
     {
       "key": "scheduler",
