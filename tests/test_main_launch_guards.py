@@ -406,7 +406,8 @@ def test_clock_query_login_anchor_tolerates_empty_table():
     是 lb_systime,不可等 Gv_attppre。空的 ASP.NET GridView(當日尚無刷卡紀錄)不渲染任何
     <table> → 等 Gv_attppre 會逾時 → 誤判『登入逾時/失敗』(打卡查詢整天壞掉的根因)。
     讀表 JS 內的 "#Gv_attppre" 選擇器可保留(對空表安全回 []),只是不可當登入等待條件。"""
-    src = _function_source(ROOT / "src" / "main.py", "_get_swipe_status_from_web")
+    src = _function_source(ROOT / "src" / "cmuh_common" / "clock_status.py",
+                           "_get_swipe_status_from_web")
     assert 'presence_of_element_located((By.ID, "lb_systime"))' in src
     assert 'presence_of_element_located((By.ID, "Gv_attppre"))' not in src
 
@@ -708,7 +709,7 @@ def test_settings_promo_recovers_from_rejected_submit():
 
 
 def test_clock_status_query_is_single_flight_and_recovers_from_rejection():
-    for rel_path in ("src/main.py",):
+    for rel_path in ("src/cmuh_common/clock_status.py",):
         full_src = (ROOT / rel_path).read_text(encoding="utf-8")
         src = _function_source(ROOT / rel_path, "update_clock_status_from_web")
 

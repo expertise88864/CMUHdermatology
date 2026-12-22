@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-import main  # noqa: E402
+from cmuh_common import clock_status  # noqa: E402
 
 
 # ── 假 driver：模擬「頁面上有殘留 alert」 ─────────────────────────────────────
@@ -44,20 +44,20 @@ class _FakeDriver:
 def test_dismiss_clears_pending_idle_alert():
     a = _FakeAlert("閒置時間過長，將被導向登入畫面！")
     d = _FakeDriver([a])
-    assert main._dismiss_status_driver_alert(d) is True
+    assert clock_status._dismiss_status_driver_alert(d) is True
     assert a.accepted is True
 
 
 def test_dismiss_returns_false_when_no_alert():
     d = _FakeDriver([])
-    assert main._dismiss_status_driver_alert(d) is False
+    assert clock_status._dismiss_status_driver_alert(d) is False
 
 
 def test_dismiss_clears_multiple_then_stops():
     alerts = [_FakeAlert("閒置時間過長，將被導向登入畫面！"),
               _FakeAlert("閒置時間過長，將被導向登入畫面！")]
     d = _FakeDriver(alerts)
-    assert main._dismiss_status_driver_alert(d) is True
+    assert clock_status._dismiss_status_driver_alert(d) is True
     assert all(a.accepted for a in alerts)
 
 
@@ -66,12 +66,12 @@ def test_dismiss_survives_broken_driver():
         @property
         def switch_to(self):
             raise RuntimeError("driver dead")
-    assert main._dismiss_status_driver_alert(_Boom()) is False   # 不拋、回 False
+    assert clock_status._dismiss_status_driver_alert(_Boom()) is False   # 不拋、回 False
 
 
 # ── 原始碼守門：查詢開頭必須先清 alert、且在 driver.get 之前 ───────────────────
 def test_swipe_check_dismisses_alert_before_get():
-    src = inspect.getsource(main._get_swipe_status_from_web)
+    src = inspect.getsource(clock_status._get_swipe_status_from_web)
     assert "_dismiss_status_driver_alert(driver)" in src, "查詢應先清殘留 alert"
     assert (src.index("_dismiss_status_driver_alert(driver)")
             < src.index("driver.get(LOGIN_URL)")), "清 alert 須在 driver.get 之前"

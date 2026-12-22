@@ -12,24 +12,25 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from cmuh_common import clock_status  # noqa: E402
 
 
 # ── 錯誤分類 helper ──────────────────────────────────────────────────────────
 def test_clock_error_carries_kind():
-    e = main._clock_error("密碼錯", main.CLOCK_ERR_AUTH)
-    assert e["error"] == "密碼錯" and e["error_kind"] == main.CLOCK_ERR_AUTH
-    assert main._clock_error("逾時")["error_kind"] == main.CLOCK_ERR_TRANSIENT  # 預設
-    assert len(main._clock_error("x" * 100)["error"]) <= 40                    # 截短
+    e = clock_status._clock_error("密碼錯", clock_status.CLOCK_ERR_AUTH)
+    assert e["error"] == "密碼錯" and e["error_kind"] == clock_status.CLOCK_ERR_AUTH
+    assert clock_status._clock_error("逾時")["error_kind"] == clock_status.CLOCK_ERR_TRANSIENT  # 預設
+    assert len(clock_status._clock_error("x" * 100)["error"]) <= 40                    # 截短
 
 
 def test_error_kinds_distinct():
-    kinds = {main.CLOCK_ERR_AUTH, main.CLOCK_ERR_DISABLED, main.CLOCK_ERR_TRANSIENT}
+    kinds = {clock_status.CLOCK_ERR_AUTH, clock_status.CLOCK_ERR_DISABLED, clock_status.CLOCK_ERR_TRANSIENT}
     assert len(kinds) == 3
 
 
 # ── _get_swipe_status_from_web 各錯誤點的分類(原始碼守門) ──────────────────────
 def test_login_alert_is_auth():
-    src = inspect.getsource(main._get_swipe_status_from_web)
+    src = inspect.getsource(clock_status._get_swipe_status_from_web)
     # 登入撞 alert / 密碼帳號錯 → AUTH(絕不重試)
     assert "_clock_error(alert_text, CLOCK_ERR_AUTH)" in src
     assert '_clock_error("密碼/帳號錯誤", CLOCK_ERR_AUTH)' in src
@@ -63,9 +64,9 @@ def test_empty_swipe_table_not_treated_as_portal_change():
     # [GPT-5.6 P0 regression] 空的 ASP.NET GridView(當日尚無打卡)本來就不渲染 <table>
     # → 「表格不存在」＝今天未打卡,不是改版。絕不可在此回錯誤/portal_changed,否則早上
     #  未打卡時會灰燈+不重試、隱藏最重要訊號。守門:該路徑不得再用表格存在性判改版。
-    assert not hasattr(main, "CLOCK_ERR_PORTAL_CHANGED"), \
+    assert not hasattr(clock_status, "CLOCK_ERR_PORTAL_CHANGED"), \
         "打卡改版偵測(表格存在性)已撤回,常數應移除"
-    src = inspect.getsource(main._get_swipe_status_from_web)
+    src = inspect.getsource(clock_status._get_swipe_status_from_web)
     assert "table_present" not in src and "portal_changed" not in src.lower(), \
         "不得再以表格存在性當改版信號(空表＝未打卡)"
     # 仍以 querySelectorAll 掃列(表格不存在→空 NodeList→0 列→正常顯示未打卡)

@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-import main
+from cmuh_common import clock_status
 
 # [2026-10-21] 4-vCPU xdist runner 上 worker 執行緒偶爾 1 秒內排不到(CI run
 # 39536945386 在第一個 entered 事件逾時,同 SHA 的另一個 run 全綠)。等待改成:
@@ -30,7 +30,7 @@ class Driver:
 def pool(monkeypatch):
     value = {"driver": None, "last_used": 0.0, "epoch": 0,
              "lock": threading.Lock(), "init_lock": threading.Lock()}
-    monkeypatch.setattr(main, "_status_driver_pool", value)
+    monkeypatch.setattr(clock_status, "_status_driver_pool", value)
     return value
 
 
@@ -48,11 +48,11 @@ def test_late_health_failure_cannot_borrow_replacement(pool):
     pool.update(driver=old, last_used=time.time())
     result = []
     worker = threading.Thread(
-        target=lambda: result.append(main._get_or_create_status_driver()), daemon=True)
+        target=lambda: result.append(clock_status._get_or_create_status_driver()), daemon=True)
     worker.start()
     try:
         assert entered.wait(SOON)
-        main._discard_status_driver()
+        clock_status._discard_status_driver()
         with pool["lock"]:
             pool.update(driver=replacement, last_used=time.time())
         release.set()
@@ -77,16 +77,16 @@ def test_takeover_initializes_without_waiting_for_hung_initializer(pool, monkeyp
         replacement_ready.set()
         return replacement
 
-    monkeypatch.setattr(main, "_initialize_status_driver", initialize)
+    monkeypatch.setattr(clock_status, "_initialize_status_driver", initialize)
     old_result, new_result = [], []
     old_worker = threading.Thread(name="OldInitializer", daemon=True,
-        target=lambda: old_result.append(main._get_or_create_status_driver()))
+        target=lambda: old_result.append(clock_status._get_or_create_status_driver()))
     new_worker = threading.Thread(daemon=True,
-        target=lambda: new_result.append(main._get_or_create_status_driver()))
+        target=lambda: new_result.append(clock_status._get_or_create_status_driver()))
     old_worker.start()
     try:
         assert entered.wait(SOON)
-        main._discard_status_driver()
+        clock_status._discard_status_driver()
         new_worker.start()
         assert replacement_ready.wait(SOON), "takeover is blocked by the expired init lock"
         new_worker.join(SOON)
@@ -111,8 +111,8 @@ def test_dead_current_driver_can_still_be_rebuilt(pool, monkeypatch):
 
     old, replacement = DeadDriver(), Driver()
     pool.update(driver=old, last_used=time.time())
-    monkeypatch.setattr(main, "_initialize_status_driver", lambda: replacement)
-    assert main._get_or_create_status_driver() is replacement
+    monkeypatch.setattr(clock_status, "_initialize_status_driver", lambda: replacement)
+    assert clock_status._get_or_create_status_driver() is replacement
     assert old.closed.wait(SOON)
 
 
@@ -133,11 +133,11 @@ def test_caller_queued_on_old_init_lock_cannot_borrow_replacement(pool):
     result = []
     gate.acquire()
     worker = threading.Thread(daemon=True,
-        target=lambda: result.append(main._get_or_create_status_driver()))
+        target=lambda: result.append(clock_status._get_or_create_status_driver()))
     worker.start()
     try:
         assert entered.wait(SOON)
-        main._discard_status_driver()
+        clock_status._discard_status_driver()
         with pool["lock"]:
             pool.update(driver=replacement, last_used=time.time())
     finally:
@@ -149,7 +149,7 @@ def test_caller_queued_on_old_init_lock_cannot_borrow_replacement(pool):
 
 def test_idle_driver_can_still_be_rebuilt(pool, monkeypatch):
     old, replacement = Driver(), Driver()
-    pool.update(driver=old, last_used=time.time() - main._STATUS_DRIVER_IDLE_TIMEOUT - 1)
-    monkeypatch.setattr(main, "_initialize_status_driver", lambda: replacement)
-    assert main._get_or_create_status_driver() is replacement
+    pool.update(driver=old, last_used=time.time() - clock_status._STATUS_DRIVER_IDLE_TIMEOUT - 1)
+    monkeypatch.setattr(clock_status, "_initialize_status_driver", lambda: replacement)
+    assert clock_status._get_or_create_status_driver() is replacement
     assert old.closed.wait(SOON)

@@ -893,9 +893,9 @@ def test_scan_unknown_popups_survives_enumeration_failure(fake, monkeypatch):
     hw.scan_unknown_popups(set(), {}, "F11")   # 不可拋
 
 
-def test_the_selenium_alert_helper_stayed_in_main():
+def test_the_selenium_alert_helper_stays_out_of_his_window():
     """★分層要對★ `_dismiss_status_driver_alert` 是 Selenium（打卡頁的 JS alert），
-    不是 Win32 —— 刻意留在 main.py，不可以因為「它也在那批清單裡」就搬進來。"""
+    不是 Win32 —— 跟著打卡查詢放在 clock_status，不可以因為「它也在那批清單裡」就搬進來。"""
     assert not hasattr(hw, "dismiss_status_driver_alert")
-    import main
-    assert callable(main._dismiss_status_driver_alert)
+    from cmuh_common import clock_status
+    assert callable(clock_status._dismiss_status_driver_alert)

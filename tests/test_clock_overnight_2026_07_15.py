@@ -17,6 +17,7 @@ import types
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from cmuh_common import clock_status  # noqa: E402
 
 
 # ── 修正 2:_discard_status_driver 丟棄池中 driver ────────────────────────────
@@ -46,12 +47,12 @@ def test_driver_health_rpc_does_not_hold_pool_lock():
             release.wait(2)
             return ["tab"]
 
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = (pool["driver"], pool["last_used"], pool["epoch"])
         pool["driver"] = _SlowHealthDriver()
         pool["last_used"] = _time.time()
-    worker = _threading.Thread(target=main._get_or_create_status_driver, daemon=True)
+    worker = _threading.Thread(target=clock_status._get_or_create_status_driver, daemon=True)
     try:
         worker.start()
         assert entered.wait(1), "測試前提：worker 已進入 WebDriver 健康 RPC"
@@ -77,19 +78,19 @@ def test_takeover_invalidates_an_inflight_driver_initialization(monkeypatch):
         release.wait(2)
         return candidate
 
-    monkeypatch.setattr(main, "_initialize_status_driver", slow_initialize)
-    pool = main._status_driver_pool
+    monkeypatch.setattr(clock_status, "_initialize_status_driver", slow_initialize)
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = (pool["driver"], pool["last_used"], pool["epoch"])
         pool["driver"] = None
         pool["last_used"] = 0.0
     result = []
     worker = _threading.Thread(
-        target=lambda: result.append(main._get_or_create_status_driver()), daemon=True)
+        target=lambda: result.append(clock_status._get_or_create_status_driver()), daemon=True)
     try:
         worker.start()
         assert entered.wait(1), "測試前提：舊 caller 正在初始化 driver"
-        main._discard_status_driver()  # 超齡接管：pool 空也要遞增 epoch
+        clock_status._discard_status_driver()  # 超齡接管：pool 空也要遞增 epoch
         release.set()
         worker.join(2)
         assert result == [None], "已被接管的舊 initializer 不得回頭取得新 session"
@@ -104,14 +105,14 @@ def test_takeover_invalidates_an_inflight_driver_initialization(monkeypatch):
 
 
 def test_discard_status_driver_empties_pool_and_quits():
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = pool["driver"]
     fake = _FakeDriver()
     try:
         with pool["lock"]:
             pool["driver"] = fake
-        main._discard_status_driver(fake)     # 池中正是失敗的那份 → 清池+quit
+        clock_status._discard_status_driver(fake)     # 池中正是失敗的那份 → 清池+quit
         with pool["lock"]:
             assert pool["driver"] is None, "丟棄後池應為空(下一輪重建全新 Chrome)"
         assert fake.quit_event.wait(2), "被丟棄的 driver 應被 quit(非同步)"
@@ -123,7 +124,7 @@ def test_discard_status_driver_empties_pool_and_quits():
 def test_discard_keeps_pool_when_driver_already_replaced():
     # [codex] 180s worker-age 保險允許新舊查詢重疊:舊查詢「晚到的失敗」不可把
     # 新查詢正在用的【新 driver】清掉/quit 掉——只善後失敗的那份自己。
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = pool["driver"]
     old_failed = _FakeDriver()
@@ -131,7 +132,7 @@ def test_discard_keeps_pool_when_driver_already_replaced():
     try:
         with pool["lock"]:
             pool["driver"] = new_active        # 池中已被新一輪換成新 driver
-        main._discard_status_driver(old_failed)
+        clock_status._discard_status_driver(old_failed)
         with pool["lock"]:
             assert pool["driver"] is new_active, "池中的新 driver 不可被清掉"
         assert old_failed.quit_event.wait(2), "失敗的舊 driver 應被善後 quit"
@@ -152,7 +153,7 @@ def test_discard_returns_immediately_even_if_quit_hangs():
             quit_started.set()
             release.wait(5)                    # 模擬卡住(上限 5s 防測試自身卡死)
 
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = pool["driver"]
     d = _HangingDriver()
@@ -160,7 +161,7 @@ def test_discard_returns_immediately_even_if_quit_hangs():
         with pool["lock"]:
             pool["driver"] = d
         t0 = _time.monotonic()
-        main._discard_status_driver(d)
+        clock_status._discard_status_driver(d)
         elapsed = _time.monotonic() - t0
         assert elapsed < 1.0, f"quit 卡住時 discard 仍應立即返回(實測 {elapsed:.2f}s)"
         with pool["lock"]:
@@ -176,7 +177,7 @@ def test_discard_kills_process_tree_when_quit_hangs_forever(monkeypatch):
     # [codex P2] quit 永久卡死不可累積 Chrome 行程樹:寬限逾時後須依該 driver 專屬的
     # chromedriver PID 砍樹(用真實 dummy 行程驗證;縮短寬限讓測試快)。
     import subprocess
-    monkeypatch.setattr(main, "_STATUS_DISCARD_QUIT_GRACE_SEC", 1)
+    monkeypatch.setattr(clock_status, "_STATUS_DISCARD_QUIT_GRACE_SEC", 1)
     dummy = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -189,14 +190,14 @@ def test_discard_kills_process_tree_when_quit_hangs_forever(monkeypatch):
         def quit(self):
             _threading.Event().wait(30)        # 永久卡死(daemon 緒,測試結束即消滅)
 
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = pool["driver"]
     d = _HangForever(dummy)
     try:
         with pool["lock"]:
             pool["driver"] = d
-        main._discard_status_driver(d)
+        clock_status._discard_status_driver(d)
         try:
             dummy.wait(timeout=10)             # 寬限 1s 後應被砍 → wait 返回
         except subprocess.TimeoutExpired as exc:
@@ -232,7 +233,7 @@ class _FakeProc:
 def test_kill_driver_tree_still_kills_the_driver_when_listing_children_fails():
     # [2026-12-22 main CI] 列舉子行程出例外時,原本整段跳過、卡死的 driver 留著不砍
     proc = _FakeProc(4242, list_error=OSError("listing failed"))
-    main._kill_driver_tree(proc)
+    clock_status._kill_driver_tree(proc)
     assert proc.killed
 
 
@@ -240,7 +241,7 @@ def test_kill_driver_tree_one_unkillable_child_does_not_save_the_rest():
     stuck = _FakeProc(1, kill_error=OSError("denied"))
     other = _FakeProc(2)
     proc = _FakeProc(3, children=(stuck, other))
-    main._kill_driver_tree(proc)
+    clock_status._kill_driver_tree(proc)
     assert other.killed and proc.killed
 
 
@@ -248,11 +249,11 @@ def test_release_at_exit_kills_the_driver_when_listing_children_fails(monkeypatc
     import psutil
     proc = _FakeProc(4243, list_error=OSError("listing failed"))
     monkeypatch.setattr(psutil, "process_iter", lambda _attrs=None: iter([proc]))
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = pool["driver"]
     try:
-        main._release_status_driver()
+        clock_status._release_status_driver()
     finally:
         with pool["lock"]:
             pool["driver"] = saved
@@ -262,7 +263,7 @@ def test_release_at_exit_kills_the_driver_when_listing_children_fails(monkeypatc
 def test_discard_kill_failure_is_visible_in_the_log(monkeypatch, caplog):
     # 砍不掉就會殘留:原因要留在一般紀錄(warning),不能只在 debug
     import psutil
-    monkeypatch.setattr(main, "_STATUS_DISCARD_QUIT_GRACE_SEC", 0.05)
+    monkeypatch.setattr(clock_status, "_STATUS_DISCARD_QUIT_GRACE_SEC", 0.05)
     tried = _threading.Event()
 
     def _no_access(pid):
@@ -274,11 +275,11 @@ def test_discard_kill_failure_is_visible_in_the_log(monkeypatch, caplog):
     driver = types.SimpleNamespace(
         service=types.SimpleNamespace(process=types.SimpleNamespace(pid=4244)),
         quit=lambda: release.wait(30))
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = pool["driver"]
     try:
-        main._discard_status_driver(driver)
+        clock_status._discard_status_driver(driver)
         assert tried.wait(10)
         deadline = _time.monotonic() + 10
         while "4244 失敗" not in caplog.text and _time.monotonic() < deadline:
@@ -291,13 +292,13 @@ def test_discard_kill_failure_is_visible_in_the_log(monkeypatch, caplog):
 
 
 def test_discard_tolerates_empty_pool_and_broken_quit():
-    pool = main._status_driver_pool
+    pool = clock_status._status_driver_pool
     with pool["lock"]:
         saved = pool["driver"]
     try:
         with pool["lock"]:
             pool["driver"] = None
-        main._discard_status_driver()          # 空池不拋
+        clock_status._discard_status_driver()          # 空池不拋
 
         boom_called = _threading.Event()
 
@@ -307,7 +308,7 @@ def test_discard_tolerates_empty_pool_and_broken_quit():
                 raise RuntimeError("chromedriver dead")
         with pool["lock"]:
             pool["driver"] = _Boom()
-        main._discard_status_driver()          # quit 拋例外由背景緒吞掉,不影響呼叫端
+        clock_status._discard_status_driver()          # quit 拋例外由背景緒吞掉,不影響呼叫端
         with pool["lock"]:
             assert pool["driver"] is None
         assert boom_called.wait(2)
@@ -317,7 +318,7 @@ def test_discard_tolerates_empty_pool_and_broken_quit():
 
 
 def test_swipe_check_discards_driver_on_generic_failure():
-    src = inspect.getsource(main._get_swipe_status_from_web)
+    src = inspect.getsource(clock_status._get_swipe_status_from_web)
     tail = src[src.index("except Exception as e:"):]
     assert "_discard_status_driver(driver)" in tail, \
         "查詢例外應丟棄【本輪失敗的】driver(帶身分比對,勿無條件清池)"
@@ -358,18 +359,18 @@ def test_retry_scheduled_on_failure_and_capped():
     app = _fake_app()
     retry = _bound_retry(app)
     for i in range(1, 6):                       # 連續 5 次 transient 失敗 → 每次都排重試
-        retry("查詢失敗", main.CLOCK_ERR_TRANSIENT)
+        retry("查詢失敗", clock_status.CLOCK_ERR_TRANSIENT)
         assert app._clock_status_retry_count == i
         assert len(app.root.scheduled) == i
         assert app.root.scheduled[-1][0] == 3 * 60 * 1000   # 3 分鐘
-    retry("查詢失敗", main.CLOCK_ERR_TRANSIENT)   # 第 6 次 → 超過上限,不再排
+    retry("查詢失敗", clock_status.CLOCK_ERR_TRANSIENT)   # 第 6 次 → 超過上限,不再排
     assert len(app.root.scheduled) == 5, "連續失敗達上限後應停止重試"
 
 
 def test_retry_skips_deliberate_disable():
     app = _fake_app()
     retry = _bound_retry(app)
-    retry("院外模式停用", main.CLOCK_ERR_DISABLED)   # 刻意停用 → 不重試
+    retry("院外模式停用", clock_status.CLOCK_ERR_DISABLED)   # 刻意停用 → 不重試
     assert app.root.scheduled == []
     assert app._clock_status_retry_count == 0
 
@@ -378,7 +379,7 @@ def test_retry_skips_auth_error_to_avoid_lockout():
     # [GPT-5.6 P1] 帳密錯(auth)絕不自動重試 —— 否則每波 5 次反覆送出會鎖帳號。
     app = _fake_app()
     retry = _bound_retry(app)
-    retry("密碼/帳號錯誤", main.CLOCK_ERR_AUTH)
+    retry("密碼/帳號錯誤", clock_status.CLOCK_ERR_AUTH)
     assert app.root.scheduled == [], "auth 錯誤不得排自動重試(防鎖帳號)"
     assert app._clock_status_retry_count == 0
 
@@ -388,10 +389,10 @@ def test_auth_cancels_already_armed_transient_retry():
     # 必須【取消】那顆 pending 重試,否則它照樣帶已知錯帳密重登(多送一次鎖帳號嘗試)。
     app = _fake_app()
     retry = _bound_retry(app)
-    retry("查詢失敗", main.CLOCK_ERR_TRANSIENT)          # 先排一顆
+    retry("查詢失敗", clock_status.CLOCK_ERR_TRANSIENT)          # 先排一顆
     assert app._clock_status_retry_after_id is not None
     armed = app._clock_status_retry_after_id
-    retry("密碼/帳號錯誤", main.CLOCK_ERR_AUTH)           # auth 進來
+    retry("密碼/帳號錯誤", clock_status.CLOCK_ERR_AUTH)           # auth 進來
     assert armed in app.root.cancelled, "auth 應取消先前已排的 transient 重試"
     assert app._clock_status_retry_after_id is None
 
@@ -407,8 +408,8 @@ def test_retry_unknown_kind_defaults_transient():
 def test_retry_cancels_previous_before_rescheduling():
     app = _fake_app()
     retry = _bound_retry(app)
-    retry("查詢失敗", main.CLOCK_ERR_TRANSIENT)
-    retry("查詢失敗", main.CLOCK_ERR_TRANSIENT)
+    retry("查詢失敗", clock_status.CLOCK_ERR_TRANSIENT)
+    retry("查詢失敗", clock_status.CLOCK_ERR_TRANSIENT)
     assert "after#1" in app.root.cancelled, "重排前應取消前一顆 after(不堆疊)"
 
 
