@@ -29,6 +29,7 @@ import cmuh_common.abbrev_engine as ae  # noqa: E402
 from cmuh_common.abbrev_engine import AbbrevConfig, AbbrevEngine  # noqa: E402
 
 _MAIN_PY = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
+_TAB_PY = os.path.join(os.path.dirname(_MAIN_PY), "cmuh_common", "abbrev_tab.py")
 
 
 # ─── helpers ────────────────────────────────────────────────────────────────
@@ -161,13 +162,13 @@ def _stub_legacy_imm(monkeypatch, comp_size=0, conv_ok=False, conv_value=0,
     monkeypatch.setattr(ae.ctypes, "windll", FakeWindll())
 
 
-def _main_func(name):
-    """回傳 src/main.py 裡該函式的 AST 節點(找不到就直接失敗,不靜默跳過)。"""
-    tree = ast.parse(io.open(_MAIN_PY, encoding="utf-8").read())
+def _main_func(name, path=_MAIN_PY):
+    """回傳該檔案裡該函式的 AST 節點(找不到就直接失敗,不靜默跳過)。"""
+    tree = ast.parse(io.open(path, encoding="utf-8").read())
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name == name:
             return node
-    raise AssertionError(f"main.py 找不到函式 {name} —— 這條守衛已經失效")
+    raise AssertionError(f"{os.path.basename(path)} 找不到函式 {name} —— 這條守衛已經失效")
 
 
 def _called_names(node):
@@ -396,7 +397,7 @@ def test_without_a_notifier_it_still_logs(caplog):
 # ─── 5. main.py 接線:沒有呼叫端的功能等於不存在 ───────────────────────────
 def test_the_engine_is_actually_given_the_notifier():
     assert "set_ime_skip_notifier" in _called_names(
-        _main_func("_ensure_abbrev_engine")), \
+        _main_func("_ensure_abbrev_engine", _TAB_PY)), \
         "引擎建立時沒接上通報 → 這個功能對使用者不存在"
 
 
@@ -443,7 +444,7 @@ def test_every_unhook_path_either_exits_or_reinstalls():
 
 def test_the_notification_never_touches_tk_from_the_hook_thread():
     """通報由 keyboard hook 緒呼叫 → 只能走佇列,碰 Tk 會不定時炸掉整個 UI。"""
-    fn = _main_func("_on_abbrev_ime_skip")
+    fn = _main_func("_on_abbrev_ime_skip", _TAB_PY)
     calls = _called_names(fn)
     assert "put_ui_message" in calls
     for forbidden in ("showwarning", "showinfo", "_show_notice", "config", "after"):

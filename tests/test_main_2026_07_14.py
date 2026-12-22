@@ -81,7 +81,9 @@ def test_swipe_check_dismisses_alert_before_get():
 
 # ── 縮寫速寫頁面說明文字已移除 ───────────────────────────────────────────────
 def test_abbrev_page_annotation_removed():
-    main_src = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-    with open(main_src, encoding="utf-8") as f:
+    tab_src = os.path.join(os.path.dirname(__file__), "..", "src",
+                           "cmuh_common", "abbrev_tab.py")
+    with open(tab_src, encoding="utf-8") as f:
         text = f.read()
+    assert "縮寫清單" in text, "頁面不在這個檔案 —— 這條守衛已經失效"
     assert "啟用後自動：中文組字" not in text, "縮寫速寫頁面說明文字應已移除"
