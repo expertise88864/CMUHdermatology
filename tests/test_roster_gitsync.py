@@ -57,9 +57,25 @@ def manual_push_timers(monkeypatch):
                 self.function(*self.args, **self.kwargs)
 
     monkeypatch.setattr(threading, "Timer", ManualTimer)
+    # [2026-12-22] 週期 pull 執行緒要跟著測試結束:留著的話,之後每隔一段時間會在
+    #   別的測試裡跑 git(PR #80 的 CI:test_process_launch 錄到這裡的 git 呼叫)。
+    stores = []
+    real_init = GitSyncStorage.__init__
+
+    def tracked_init(self, *args, **kwargs):
+        stores.append(self)
+        real_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(GitSyncStorage, "__init__", tracked_init)
     yield timers
     for timer in timers:
         timer.cancel()
+    for store in stores:
+        thread = getattr(store, "_pull_thread", None)
+        if thread is not None:
+            store._stop_background_sync()
+            thread.join(timeout=60)
+            assert not thread.is_alive(), "週期 pull 執行緒沒有停下來"
 
 
 def _git(d, *args):

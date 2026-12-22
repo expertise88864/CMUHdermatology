@@ -19,6 +19,8 @@
   },
   "//acc": "accepted_vulns：明確接受的個別弱點。★每一筆都要寫【理由】與【複查日期】★",
   "//acc1": "空的就是最好的狀態。要加東西進來之前先問：真的不能升級嗎？",
-  "accepted_vulns": {},
+  "accepted_vulns": {
+    "CVE-2026-137940": "Pillow ≤13.0.0：ImageMath 以 -1 做整數除法／取餘數會當掉（中等，尚無修正版）。本專案與相依套件都沒有使用 ImageMath。使用者 2026-12-22 同意暫時接受；複查日期 2027-01-22，有修正版就升級並刪除本筆。"
+  },
   "//dev2": "★只能放【不會裝到診間電腦上】的東西★：transitive 相依（例如 webdriver-manager 帶的 python-dotenv、ortools 帶的 protobuf）也是 production 相依 —— 把它們放進來等於把它們現在與未來的所有弱點永久靜音。（2026-07-30 外審第 1 輪抳回）"
 }
