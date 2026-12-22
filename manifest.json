@@ -1710,28 +1710,7 @@
       "remote_path": "src/main.py",
       "local_filename": "src/main.py",
       "version": "2026.12.22.17",
-      "sha256": "616becd3014338c237570bd816ff3edbfd32e2eb3591dcc296549278f587ef74"
-    },
-    {
-      "key": "main_window.__init__",
-      "remote_path": "src/main_window/__init__.py",
-      "local_filename": "src/main_window/__init__.py",
-      "version": "2026.12.22.17",
-      "sha256": "6aa959523a72bda159ec53215988fbf4dd066b91cdf284da56e21e1984026c21"
-    },
-    {
-      "key": "main_window.clinic_tab",
-      "remote_path": "src/main_window/clinic_tab.py",
-      "local_filename": "src/main_window/clinic_tab.py",
-      "version": "2026.12.22.17",
-      "sha256": "2e384a982e0feb072377154a1692f10097bbf90c49e3e92a7447d1bc79fc5790"
-    },
-    {
-      "key": "main_window.clinic_widget",
-      "remote_path": "src/main_window/clinic_widget.py",
-      "local_filename": "src/main_window/clinic_widget.py",
-      "version": "2026.12.22.17",
-      "sha256": "3784a98fe975a200ca39aebb34398370449439d7f6ec9ed16b0a36b60c2dbb5e"
+      "sha256": "aa32627fa00cedaa65d28e87e0d19436a4c57e9d0fd30e8edeae87fdee7623c0"
     },
     {
       "key": "scheduler",

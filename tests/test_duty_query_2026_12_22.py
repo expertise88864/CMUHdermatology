@@ -127,10 +127,10 @@ def test_saturdays_resident(rows, name):
 
 @pytest.mark.parametrize("which,day,message", [
     ("today_vs", ROC_TODAY, UiTodayVsMessage), ("saturday_vs", ROC_SATURDAY, UiSaturdayVsMessage)])
-def test_the_attending_physician(which, day, message):
-    rows = [_row(day, "甲醫師"), _row(day, "主治甲", kind="主治醫師")]
-    assert _ask(dq.fetch_duty_vs, _Session(*rows), which) == (True, message("主治甲"))
-    assert _ask(dq.fetch_duty_vs, _Session(), which)[0] is True
+@pytest.mark.parametrize("found,name", [(True, "主治甲"), (False, "未找到")])
+def test_the_attending_physician(which, day, message, found, name):
+    rows = [_row(day, "甲醫師")] + ([_row(day, "主治甲", kind="主治醫師")] if found else [])
+    assert _ask(dq.fetch_duty_vs, _Session(*rows), which) == (True, message(name))
 
 
 @pytest.mark.parametrize("fetch,third", [
