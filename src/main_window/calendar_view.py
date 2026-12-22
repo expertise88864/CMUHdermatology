@@ -75,7 +75,13 @@ class CalendarView(tk.Canvas):
         self._drawn: dict[tuple[int, int], Day] = {}
         self._layout: tuple[Any, ...] = ()
         self._resize_job: str | None = None
+        self._commands: dict[str, Callable[[Any], Any]] = {}      # 標籤 → 點下去做什麼
+        self._menu: tk.Menu | None = None
+        # 整張只綁一次。每列各自綁定的話，重畫不會釋放舊的，開著一整天會越積越多。
         self.bind("<Configure>", self._on_resize)
+        self.bind("<Button-1>", self._on_press)
+        self.bind("<Motion>", lambda e: self.configure(cursor="hand2" if self._command_at(e) else ""))
+        self.bind("<Leave>", lambda _e: self.configure(cursor=""))
 
     def show(self, weeks: list[tuple[str, tuple[Day, ...]]]) -> None:
         """每週一組（左上角的標題，週一到週六）。內容沒變的日期不重畫。"""
@@ -125,6 +131,7 @@ class CalendarView(tk.Canvas):
         if everything or layout != self._layout:
             self.delete("all")
             self._drawn.clear()
+            self._commands.clear()
             self._layout = layout
             for w, (title, _days) in enumerate(self._weeks):
                 self._draw_frame(w, title)
@@ -132,6 +139,8 @@ class CalendarView(tk.Canvas):
             for d, day in enumerate(days):
                 if self._drawn.get((w, d)) != day:
                     self.delete(f"day{w}_{d}")
+                    for tag in [t for t in self._commands if t.startswith(f"day{w}_{d}_")]:
+                        del self._commands[tag]
                     self._draw_day(w, d, day)
                     self._drawn[(w, d)] = day
 
@@ -186,12 +195,18 @@ class CalendarView(tk.Canvas):
             ink = theme.STOPPED.ink if any(row.tone is theme.STOPPED for row in hidden) else theme.LINK
             self._text(x + pad, y + f.px(3) + (len(shown) + 0.5) * row_h, f"還有 {len(hidden)} 位",
                        size - 1, ink, bold=True, tags=(tag, more_tag))
-            self._clickable(more_tag, lambda e, all_rows=rows: self._show_all(e, all_rows))
+            self._commands[more_tag] = lambda e: self._show_all(e, rows)
 
-    def _clickable(self, tag: str, command: Callable[[Any], Any]) -> None:
-        self.tag_bind(tag, "<Button-1>", command)
-        self.tag_bind(tag, "<Enter>", lambda _e: self.configure(cursor="hand2"))
-        self.tag_bind(tag, "<Leave>", lambda _e: self.configure(cursor=""))
+    def _command_at(self, event: Any) -> Callable[[Any], Any] | None:
+        for item in reversed(self.find_overlapping(event.x, event.y, event.x, event.y)):
+            for tag in self.gettags(item):
+                if tag in self._commands:
+                    return self._commands[tag]
+        return None
+
+    def _on_press(self, event: Any) -> None:
+        if command := self._command_at(event):
+            command(event)
 
     def _draw_row(self, x: float, y: float, col: float, row_h: float, pad: int, row: Row,
                   size: float, day_tag: str, row_tag: str) -> None:
@@ -219,10 +234,11 @@ class CalendarView(tk.Canvas):
             self.create_text(right, middle, text=number, anchor="e", fill=value_ink, font=number_font, tags=tag)
         if note:
             self._text(note_x, middle, note, size - 1, tone.ink, anchor="e", tags=tag)
-        self._clickable(row_tag, lambda _e: self._on_pick("" if picked else row.doctor))
+        self._commands[row_tag] = lambda _e: self._on_pick("" if picked else row.doctor)
 
     def _show_all(self, event: Any, rows: tuple[Row, ...]) -> None:
-        menu = tk.Menu(self, tearoff=False, font=self._fonts.get(14))
+        menu = self._menu = self._menu or tk.Menu(self, tearoff=False, font=self._fonts.get(14))
+        menu.delete(0, "end")
         for row in rows:
             number, note = row.parts()
             menu.add_command(label="　".join(p for p in (row.name, row.place, f"{number}人" if number else "", note) if p),

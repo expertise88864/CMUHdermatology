@@ -166,6 +166,22 @@ def test_a_wrong_number_is_shown_where_it_can_be_fixed(window, monkeypatch):
     assert window._settings_category.get() == ALERTS and _changed(window)
 
 
+@pytest.mark.parametrize("typed", ["", "1.2.", "9", "0"])
+def test_a_wrong_font_size_is_explained_and_nothing_is_saved(window, monkeypatch, typed):
+    """打到一半就按關閉再選「是」，以前會什麼都沒說，視窗也關不掉。"""
+    said = []
+    monkeypatch.setattr(settings_tab.messagebox, "showwarning", lambda _t, text, **_k: said.append(text))
+    monkeypatch.setattr(settings_page.messagebox, "askyesnocancel", lambda *_a, **_k: True)
+    window._open_settings_category(ALERTS)
+    window.root.globalsetvar(str(window.ui_font_scale_var), typed)
+    window._close_window()
+    assert "字體大小" in said[0] and not window.written and "shutdown_app" not in window.calls
+    assert window._settings_category.get() == GENERAL
+    window.ui_font_scale_var.set(1.2)
+    window._close_window()
+    assert window.written["threshold_settings.json"]["ui_font_scale"] == 1.2 and "shutdown_app" in window.calls
+
+
 def test_ticking_an_alert_does_not_take_effect_before_saving(window):
     """勾一下還沒儲存，背景就照新的開關寄信是錯的（2026-08-08 外審）。"""
     window._open_settings_category(ALERTS)

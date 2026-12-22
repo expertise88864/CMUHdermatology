@@ -60,6 +60,11 @@ def test_the_closing_time_is_shown():
     assert _view({"actual_closing_dt": datetime(2026, 12, 22, 20, 41)}).foot == "20:41 關診"
 
 
+def test_a_closed_room_says_so_even_when_the_time_is_unknown():
+    assert _view(is_closed=True).foot == "已關診"                 # 燈號那一格寫著號碼
+    assert _view(is_closed=True, light="").foot == ""            # 燈號那一格已經寫了
+
+
 def test_a_day_off_shows_no_numbers():
     view = _view(status="休診", light="休")
     assert view.values == (NONE,) * len(VALUES) and not view.light and not view.waiting
@@ -136,6 +141,8 @@ def test_only_live_numbers_are_dark(table):
     for view, dark in ((_view(), True), (_view(from_cache=True), False), (_view(is_closed=True), False)):
         table.row.show(view)
         assert (_inks(table.table)["47"] == theme.INK) is dark, view.kind
+    table.row.show(_view(is_closed=True))
+    assert "已關診" in _inks(table.table)
     table.row.show(error_view({"status": "連線逾時"}))
     assert _inks(table.table)["連線逾時"] == theme.STOPPED.ink and "47" not in _inks(table.table)
 

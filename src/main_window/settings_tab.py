@@ -165,6 +165,18 @@ class SettingsTabMixin:
                 parent=self.root)
             self._open_settings_category("止掛提醒")
             return
+        try:
+            _font_scale = float(self.ui_font_scale_var.get())
+        except (tk.TclError, TypeError, ValueError):       # 空白或打到一半
+            _font_scale = 0.0
+        if not 0.85 <= _font_scale <= 1.45:
+            logging.warning("[設定] 拒絕存檔:字體大小不合法")
+            messagebox.showwarning(
+                "設定未儲存",
+                "「字體大小」要填 0.85 到 1.45 的數字，這次沒有存檔。\n請更正後再按一次儲存。",
+                parent=self.root)
+            self._open_settings_category("一般")
+            return
         # ★[2026-08-08 外審] payload 一律建在【副本】上★
         #   舊寫法直接改 `self.r_doctor_map` / `self.threshold_settings`,而
         #   commit 可能失敗 —— 那時 UI 會顯示「一個檔都沒有變更」,背景執行緒
@@ -189,12 +201,8 @@ class SettingsTabMixin:
         # 上面已經驗過(不合法就不會走到這裡);留空 = 這個診次不設門檻、不提醒。
         for key, value in validated_thresholds.items():
             _new_thresholds[key] = value
-        try:
-            ufs = float(self.ui_font_scale_var.get())
-        except (TypeError, ValueError):
-            ufs = 1.0
-        _new_thresholds['ui_font_scale'] = max(0.85, min(1.45, ufs))
-        font_scale_changed = _new_thresholds['ui_font_scale'] != self.threshold_settings.get('ui_font_scale', 1.0)
+        _new_thresholds['ui_font_scale'] = _font_scale
+        font_scale_changed = _font_scale != self.threshold_settings.get('ui_font_scale', 1.0)
 
         _new_thresholds['alert_shen_enabled'] = self.alert_shen_enabled.get()
         _new_thresholds['alert_chen_enabled'] = self.alert_chen_enabled.get()
