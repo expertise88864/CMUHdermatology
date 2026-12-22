@@ -1,54 +1,140 @@
 # 中國醫皮膚科常用程式
 
-中國醫藥大學附設醫院皮膚部的 Windows 診間與行政工具。持續改善穩定性與開發交接，
-並依使用者定案逐批開發新功能；架構整理本身不改變臨床或排班規則。
+中國醫藥大學附設醫院皮膚部的診間與行政自動化工具。由科內醫師提出需求並實際使用，
+把每天重複、容易出錯的電腦操作交給程式，讓醫師把時間留給病人。
 
-## 安裝與啟動
+在 Windows 上執行，共六支程式，和醫院既有的 HIS（醫療資訊系統）並存；不需要院方改系統。
 
-新電腦：在 GitHub 下載 ZIP、**整個解壓縮**，點兩下 `第一次執行先點我.bat`（不要用「以系統管理員身分執行」）。它依序放好程式檔、安裝 Python、安裝必要套件、建立桌面捷徑，這時就能用了；排班與匯出用的大型套件最後才裝。壞掉時再點一次就是修復，`settings/` 不會被刪除或覆蓋。只是缺套件就點 `安裝Python.bat`。
+## 解決什麼問題
 
-安裝問題先查 `settings/python_setup.log`、`settings/dependency_install.log`；開機啟動使用 `安裝開機自動啟動.cmd`。
-
-平常雙擊根目錄 `.pyw` 啟動器或其捷徑。啟動器先處理更新復原，再依 `current.txt` 選擇完整版本；直接執行 `src/*.py` 會略過這些步驟，不適合作為正式啟動方法。
-
-主資料夾只放要點的程式（使用者 2026-12-10 定案）：六支 `.pyw`、`第一次執行先點我.bat`、`安裝Python.bat`、
-`安裝開機自動啟動.cmd`、`移除開機自動啟動.cmd`、`修正HIS熱鍵ID.cmd`。其他放在子資料夾：
-
-| 資料夾 | 內容 |
+| 原本 | 現在 |
 | --- | --- |
-| `維護工具/` | 清理重複打卡、清除所有排程、診斷打卡重複執行、HIS 熱鍵 ID 修正工具本體與使用說明、手動更新 `pull_update.bat`、開機自動啟動的 `.ps1` |
-| `logs/` | 主程式／排班的 `automation_ui.log`、點座標、啟動失敗、更新復原、版本指標的 log（打卡、會診、守護程式、相依安裝的 log 照舊在 `settings/`） |
-| `settings/`、`versions/` | 本機設定與更新後的版本（不要手動刪） |
+| 照光病人每次要人工換算劑量、改日期、改次數、開醫令 | 按 F1–F3：讀出上次紀錄，依間隔天數算出新劑量並寫回；間隔太短或資料有疑問就停下來請醫師判斷 |
+| 同意書、結束看診等固定流程要點很多層選單 | F9–F11 一鍵完成；F12 隨時中止 |
+| 住院會診要反覆登入查清單 | 定時查詢，隱去姓名與病歷號後寄給指定的收件人，也能寄信觸發查詢 |
+| 每月值班與實習生日排班人工排，要同時顧公平、請假與教學需求 | 排班程式用最佳化求解，排不出來時說明要放寬哪一條，由使用者決定 |
+| 不知道診間看到幾號、掛號是否快滿 | 門診動態、浮動小視窗、接近止掛人數時提醒 |
+| 上下班打卡容易忘 | 時間到自動打卡，並回讀官方紀錄確認 |
 
-`manifest.json`、`version_pointer.py`、`current.txt`、`requirements*.txt` 是線上更新與啟動器要找的檔，必須留在主資料夾。
-開發用的檔也收進子資料夾：交付關卡 `tools/delivery/`、CI 基準 `tools/ci/`、gitleaks 設定 `security/gitleaks.toml`、
-交付規則 `docs/REMOTE_CI_DELIVERY.md`；ruff 與 pyright 設定合併在 `pyproject.toml`（工具只在根目錄找它）。
-根目錄另外只留 `README.md`、`AGENTS.md`、`CLAUDE.md` 與 `.git*` 設定。
+## 程式怎麼分工
 
-| 啟動器 | 原始入口 | 用途 |
+```mermaid
+flowchart LR
+  subgraph PC[診間電腦]
+    M[主程式<br/>HIS 熱鍵、門診動態、止掛提醒]
+    C[會診查詢]
+    A[自動打卡]
+    S[排班程式]
+    W[守護程式]
+    P[點座標偵測<br/>校正用]
+  end
+  M <--> HIS[(醫院 HIS)]
+  C --> HIS
+  M --> REG[(門診與掛號網頁)]
+  A <--> CLOCK[(電子打卡網頁)]
+  C -->|隱去姓名與病歷號| MAIL[通知信]
+  M --> MAIL
+  S <--> GIT[(排班資料，多台同步)]
+  W -.監看與重啟.-> C & A
+```
+
+| 啟動器 | 程式碼 | 用途 |
 | --- | --- | --- |
 | 中國醫皮膚科主程式.pyw | `src/main.py` | HIS 熱鍵、門診動態與通知；F7 浮動門診、F8 快速文字、F12 中止 |
 | 中國醫皮膚科排班程式.pyw | `src/scheduler.py` | R／VS、PGY／Clerk／外訓／家醫排班、定案與匯出 |
 | 中國醫皮膚科會診查詢程式.pyw | `src/consult_query.py` | 會診查詢、去識別化郵件與寄送核對 |
 | 中國醫皮膚科打卡程式.pyw | `src/autoclock.py` | 排程打卡、官方紀錄確認與待確認保護 |
-| 中國醫皮膚科守護程式.pyw | `src/watchdog_runner.py` | 監看與受保護的重啟 |
-| 中國醫皮膚科點座標偵測程式.pyw | `src/coord_detector.py` | 座標／顏色校正；使用時避免與主程式熱鍵衝突 |
+| 中國醫皮膚科守護程式.pyw | `src/watchdog_runner.py` | 監看會診與打卡程式，沒有回應時重啟 |
+| 中國醫皮膚科點座標偵測程式.pyw | `src/coord_detector.py` | 座標與顏色校正；使用時避免與主程式熱鍵衝突 |
 
-## 維護入口
+六支程式共用 `src/cmuh_common/` 的模組。主程式另有「休閒模式」分頁（小遊戲與桌面寵物），與臨床功能分開。
 
-- [程式地圖](docs/architecture_map.md)：想改什麼功能，去哪個檔案。
-- [維護與交接手冊](docs/maintenance_handoff.md)：回歸指令、發佈、整包回退、匿名回報與人工處理。
-- [院內驗收紀錄模板](docs/hospital_acceptance_template.md)：實機待填，自動測試不能代替實機結果。
-- [維護風險與施工清單](docs/maintenance_risk_plan_2026-09-30.md)：指定 SHA 的盤點與批次範圍。
-- [架構與責任邊界](docs/第一期架構與驗收_2026-09-23.md)、[可測試邊界](docs/第二期可測試邊界與排班量測_2026-09-24.md)、[排班效能與品質](docs/第三期排班效能與品質守門_2026-09-24.md)。
-- [會診／打卡執行摘要](docs/runtime_diagnostics_2026-09-28.md)、[F1–F3 HIS 寫入流程](docs/第五期主程式HIS寫入流程與驗收_2026-09-25.md)。
+## AI 用在哪裡
 
-## 修改與交付
+- **排班最佳化**：用約束求解器（Google OR-Tools CP-SAT）處理公平、請假、連假與教學配額。
+  同樣的輸入得到同樣的班表，每一格都能查到理由。硬規則排不出來時不會自己放寬，會列出選項請人決定。
+- **影像文字辨識**：HIS 有一個表格只畫在螢幕上、程式讀不到文字，用 Windows 內建 OCR 讀卡號；
+  沒有把握時不填，請醫師手動輸入。
+- **AI 協作開發**：程式由醫師與 Claude 共同撰寫，再由另一家公司的模型（目前是 Gemini）獨立審查，
+  審查意見逐條查證後才修改。流程見下方「品質怎麼把關」。
+- **不使用生成式 AI 做臨床判斷**：照光劑量是寫死、有測試的規則。程式執行時不呼叫任何大型語言模型，
+  病人資料也不會送給 AI 服務。
 
-以使用者最新定案、`AGENTS.md`、[REMOTE_CI_DELIVERY.md](docs/REMOTE_CI_DELIVERY.md) 及 `tools/delivery/_delivery_policy.json` 為準。隔離 `codex/*` 分支：相關本機回歸與快速檢查 → 完整 diff 的獨立 Codex／Claude review → 候選 exact-SHA 遠端 CI → **同一 SHA** 正常快轉進 main → 正式 exact-SHA CI 與適用假環境 smoke。文件與空 audit commit 也遵守此流程。
+## 安全設計
 
-PR review／diff review／續審／補審與第二意見一律 Gemini 4 Neon／xhigh（Antigravity CLI 1.6.1 的 `gemini-4-neon-xhigh`；2026-12-19 定案，取代 2026-12-12 的 `gpt-6.3-astra`／`medium` 及更早的 `gpt-6.2-astra`、`gpt-6.1-sol`；經 `tools/pr_review.py`／`tools/gemini_review.py`，唯讀稽核並從本機對話紀錄驗證實際模型；第二意見用 `python tools/gemini_review.py ask <問題檔>`）；切換前帶 Claude pending 的補審仍用完整 ID `claude-opus-5-5`、effort `high`、唯讀工具，核對機器回傳 `modelUsage`。額度不足只代表 pending，不能當成核准或省略 CI；較早文件不取代最新使用者定案。
+這些程式會動到病歷系統，設計原則是「不確定就不要做，做了要留下紀錄」。
 
-GitHub CI 包含 Windows／Python 3.13 完整 pytest、Ruff、Pyright、skip／coverage／type-debt、Security 及 Delivery contract。指令見手冊；測試數量以當次輸出為準。
+| 風險 | 作法 | 程式 |
+| --- | --- | --- |
+| 寫錯欄位 | 寫入前確認欄位內容合理，寫入後讀回比對；不符就警告醫師 | `his_window.py`、`his_memo_port.py` |
+| 醫院系統改版，選單位置變了 | 比對版本與畫面特徵，不一致就通知開發者；版本無法判斷且選單代碼有歧義時不送出 | `contract_canary.py`、`his_contract.py` |
+| 事後查不出做過什麼 | 每次操作記進稽核帳本；前後串接，被改過看得出來；不存病人姓名 | `action_ledger.py`、`audit_events.py` |
+| 個資外流 | 會診信隱去姓名與病歷號、不夾帶截圖；無法可靠辨識的那一筆不顯示內容；除錯檔也先遮蔽 | `consult_privacy.py`、`debug_privacy.py` |
+| 重複打卡、重複寄信 | 動作前先登記；結果不明時標記待確認，不自動重試 | `delivery_ledger.py`、`action_ledger.py` |
+| 更新到一半壞掉 | 下載的檔案逐一核對雜湊值，整包切換，失敗自動退回上一版 | `updater.py`、`bootstrap_recovery.py` |
 
-`settings/`、病人資料、帳密、正式排班、寄送／打卡帳本及原始日誌不得提交或上傳。診斷匯出須人工檢查後才分享；manifest SHA256 校驗不代表院內驗收完成。
+## 品質怎麼把關
+
+每次修改都走同一條路，缺一步就不能上線：
+
+```mermaid
+flowchart LR
+  D[修改＋本機測試] --> B[候選分支] --> R[獨立 AI 審查<br/>逐條查證]
+  B --> CI[遠端 CI]
+  R --> G{審查與 CI<br/>都通過？}
+  CI --> G -->|同一個版本| M[main：上線] --> V[正式 CI 再驗一次]
+```
+
+- 自動測試超過 7,600 個（2026-12-22，`tests/` 內 `def test_` 的數量；實際執行數以 CI 為準），程式與測試各約 12–13 萬行。
+- CI 內容：Windows／Python 3.13 完整測試、Ruff、Pyright、覆蓋率門檻、型別問題只減不增、
+  大檔行數只減不增、秘密掃描、套件弱點掃描、CodeQL。
+- 自動測試全部用假資料與假環境，不連真實 HIS、不寄信、不打卡；院內實機結果另外記錄在
+  [驗收紀錄](docs/hospital_acceptance_template.md)。
+
+## 安裝與啟動
+
+1. 在 GitHub 下載 ZIP，**整個解壓縮**。
+2. 點兩下 `第一次執行先點我.bat`（不要用「以系統管理員身分執行」）。它會放好程式檔、安裝 Python 與套件、建立桌面捷徑；
+   排班與匯出用的大型套件最後才裝。
+3. 之後雙擊桌面捷徑或主資料夾的 `.pyw`。程式會自動更新。
+
+壞掉時再點一次 `第一次執行先點我.bat` 就是修復，`settings/` 不會被刪除或覆蓋；只是缺套件就點 `安裝Python.bat`。
+安裝問題先查 `settings/python_setup.log`、`settings/dependency_install.log`；開機自動啟動用 `安裝開機自動啟動.cmd`。
+
+不要直接執行 `src/*.py`：啟動器會先處理更新復原，再依 `current.txt` 選擇完整版本，直接執行會略過這些步驟。
+
+## 資料夾
+
+| 位置 | 內容 |
+| --- | --- |
+| 主資料夾 | 只放要點的程式：六支 `.pyw`、`第一次執行先點我.bat`、`安裝Python.bat`、`安裝開機自動啟動.cmd`、`移除開機自動啟動.cmd`、`修正HIS熱鍵ID.cmd` |
+| `src/` | 程式碼；`src/cmuh_common/` 是共用模組，其中 `roster/` 是排班 |
+| `tests/` | 自動測試 |
+| `docs/` | 文件，入口見下方 |
+| `維護工具/` | 清理重複打卡、清除所有排程、診斷重複執行、手動更新等 |
+| `tools/`、`scripts/` | 開發與發佈工具；CI 基準在 `tools/ci/` |
+| `settings/`、`versions/`、`logs/` | 各電腦自己的設定、更新後的版本、紀錄檔（不進版本庫，不要手動刪） |
+
+`manifest.json`、`version_pointer.py`、`current.txt`、`requirements*.txt` 是線上更新與啟動器要找的檔，必須留在主資料夾。
+
+## 給接手的工程師
+
+先看這三份，依序：
+
+1. [程式地圖](docs/architecture_map.md)：想改什麼功能，去哪個檔案。
+2. [維護與交接手冊](docs/maintenance_handoff.md)：建立開發環境、各功能要跑的回歸、發佈與整包回退。
+3. [交付規則](docs/REMOTE_CI_DELIVERY.md) 與 `AGENTS.md`：分支、審查、CI 與上線條件；以使用者最新定案為準。
+
+其他文件：
+
+- 整體：[架構與責任邊界](docs/第一期架構與驗收_2026-09-23.md)、[維護風險與施工清單](docs/maintenance_risk_plan_2026-09-30.md)
+- 排班：[可測試邊界](docs/第二期可測試邊界與排班量測_2026-09-24.md)、[效能與品質](docs/第三期排班效能與品質守門_2026-09-24.md)
+- HIS：[F1–F3 寫入流程](docs/第五期主程式HIS寫入流程與驗收_2026-09-25.md)、[熱鍵拆分計畫與院內測試清單](docs/HIS熱鍵拆分計畫_2026-12-22.md)
+- 會診與打卡：[執行摘要](docs/runtime_diagnostics_2026-09-28.md)
+- 休閒模式：[小遊戲與桌面寵物](docs/maintenance_games.md)
+
+修改時請記得：
+
+- 臨床與排班規則的改變要先由使用者定案；整理架構時不改行為。
+- `settings/`、病人資料、帳密、正式班表、寄送與打卡帳本、原始紀錄檔都不得提交或上傳；診斷匯出要人工看過才分享。
+- 審查額度不足只能標記待補審，不等於通過，也不能省略 CI。
