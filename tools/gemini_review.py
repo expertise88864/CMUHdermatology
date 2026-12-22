@@ -299,13 +299,16 @@ def audit(events: list[dict]) -> tuple[str, str, dict]:
     allow, deny = allow_patterns()
     init = [e for e in events if e.get("event") == "init"]
     results = [e["result"] for e in events if e.get("event") == "result"]
-    if len(init) != 1 or len(results) != 1:
-        raise Fail(5, "the CLI did not produce exactly one init and one result event")
-    if init[0]["init"].get("model") != MODEL_SLUG:
-        raise Fail(6, f"session started with model {init[0]['init'].get('model')!r}")
-    result = results[0]
-    cid = str(result.get("conversation_id", "")).lower()
-    if not UUID.fullmatch(cid) or cid != str(init[0].get("conversation_id", "")).lower():
+    # Everything that makes the session untrustworthy (code 6) is checked first, on whatever
+    # events exist: an incomplete run (code 5) may later be recorded as quota-pending.
+    if len(init) > 1 or (len(events) > 0 and not init):
+        raise Fail(6, "the session does not start with exactly one init event")
+    for e in init:
+        if e["init"].get("model") != MODEL_SLUG:
+            raise Fail(6, f"session started with model {e['init'].get('model')!r}")
+    cid = str(init[0].get("conversation_id", "")).lower() if init else ""
+    if init and (not UUID.fullmatch(cid)
+                 or any(str(r.get("conversation_id", "")).lower() != cid for r in results)):
         raise Fail(6, "conversation id missing or inconsistent")
     cli_error = False
     for e in events:
@@ -329,6 +332,9 @@ def audit(events: list[dict]) -> tuple[str, str, dict]:
                 line = str((step.get("tool_info") or {}).get("parameters", {}).get("CommandLine", ""))
                 if not any(p.fullmatch(line) for p in allow) or any(p.fullmatch(line) for p in deny):
                     raise Fail(6, f"a command outside the read-only allow list ran: {line!r}")
+    if len(init) != 1 or len(results) != 1:
+        raise Fail(5, "the CLI did not produce exactly one init and one result event")
+    result = results[0]
     if result.get("denied_actions"):
         raise Fail(5, f"the turn was aborted by a denied action: {result['denied_actions']}")
     if result.get("status") != "SUCCESS" or not str(result.get("response", "")).strip():

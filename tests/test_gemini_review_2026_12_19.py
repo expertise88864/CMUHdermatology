@@ -449,6 +449,35 @@ def test_a_quota_error_never_hides_a_disallowed_step():
         assert caught.value.code == 6
 
 
+_CRASH = "error: RESOURCE_EXHAUSTED: weekly limit reached"      # 沒有 result 事件的額度用完
+_WRONG_MODEL = _run(model="gemini-4-neon-high")[0]
+
+
+@pytest.mark.parametrize("events, stderr", [
+    (_quota_run()[1:], QUOTA_STDERR),                                          # 有結果卻沒有 init
+    ([_quota_run()[0], *_quota_run()], QUOTA_STDERR),                          # 兩個 init
+    ([_WRONG_MODEL, *_quota_run()[1:]], QUOTA_STDERR),
+    (_quota_run(conversation_id="not-an-id"), QUOTA_STDERR),
+    ([_WRONG_MODEL], _CRASH),
+    ([_run()[0], _step("write_file")], _CRASH),
+    ([_run()[0], _step("run_command", command="python x.py")], _CRASH),
+    ([_run()[0], _step("read_file", cid="0" * 8 + CID[8:])], _CRASH),          # 子代理
+    ([_step("read_file")], _CRASH),                                            # 沒有 init 就有動作
+])
+def test_quota_never_hides_an_unproven_session(events, stderr):
+    """外審 PR #85:先查模型與每一步,再談額度;否則違規的一輪會被記成待補審而放行。"""
+    with pytest.raises(g.Fail) as caught:
+        g.audit_or_quota(events, stderr)
+    assert caught.value.code == 6
+
+
+@pytest.mark.parametrize("events", [[], [_run()[0]], [_run()[0], _step("read_file")]])
+def test_a_clean_run_cut_off_by_quota_is_still_pending(events):
+    with pytest.raises(g.Fail) as caught:
+        g.audit_or_quota(events, _CRASH)
+    assert caught.value.code == 4
+
+
 def test_a_verdict_after_a_cli_error_does_not_count():
     with pytest.raises(g.Fail) as caught:
         g.audit(_run(ERROR_STEP, response="fine\n\nAPPROVE"))
