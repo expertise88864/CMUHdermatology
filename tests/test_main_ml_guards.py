@@ -14,14 +14,15 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 import main  # noqa: E402
+from cmuh_common import his_audit  # noqa: E402
 
 
 # ══ M1：HIS 版本守門(偵測+警示,不硬停)══════════════════════════════════════════
 def test_m1_his_title_version_parse():
-    assert main._his_title_version("西醫門診醫師作業 V.1150629.01") == "1150629"
-    assert main._his_title_version("... V1150701 ...") == "1150701"
-    assert main._his_title_version("西醫門診醫師作業") is None   # 無版本 → None
-    assert main._his_title_version("") is None
+    assert his_audit._his_title_version("西醫門診醫師作業 V.1150629.01") == "1150629"
+    assert his_audit._his_title_version("... V1150701 ...") == "1150701"
+    assert his_audit._his_title_version("西醫門診醫師作業") is None   # 無版本 → None
+    assert his_audit._his_title_version("") is None
 
 
 def test_m1_upgraded_to_canary_verdict(monkeypatch, caplog):
@@ -30,23 +31,23 @@ def test_m1_upgraded_to_canary_verdict(monkeypatch, caplog):
     import logging
     from cmuh_common import contract_canary as cc
     assert not hasattr(main, "_maybe_warn_his_version"), "舊版本守門應已被金絲雀取代"
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
-                        lambda: {"title_version": main._HIS_CALIBRATED_VERSION})
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
+                        lambda: {"title_version": his_audit._HIS_CALIBRATED_VERSION})
 
     # 版本不同 → DRIFT(裁決本身仍判漂移;是否擋是上層策略,見金絲雀測試)
-    v = main._his_write_verdict_for("西醫門診醫師作業 V.1150630.01")
+    v = his_audit._his_write_verdict_for("西醫門診醫師作業 V.1150630.01")
     assert v.status == cc.STATUS_DRIFT
     # 版本相同 → OK(版本字串由 his_contract 組出,不硬編碼)
     from cmuh_common import his_contract as hc
     _t = f"西醫門診醫師作業 V.{hc.CALIBRATED_VERSION}.01"
-    assert main._his_write_verdict_for(_t).status == cc.STATUS_OK
+    assert his_audit._his_write_verdict_for(_t).status == cc.STATUS_OK
     # 無版本字串 → UNKNOWN(不假警報)
-    assert main._his_write_verdict_for("西醫門診醫師作業").status == cc.STATUS_UNKNOWN
+    assert his_audit._his_write_verdict_for("西醫門診醫師作業").status == cc.STATUS_UNKNOWN
 
     # 找視窗時的一次性 DRIFT 警告 log(_sample_his_write_contract)
-    main._his_canary_warned = False
+    his_audit._his_canary_warned = False
     with caplog.at_level(logging.WARNING):
-        main._sample_his_write_contract("西醫門診醫師作業 V.1150630.01")
+        his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150630.01")
     assert any("金絲雀" in r.message for r in caplog.records), "版本不同應警示一次"
 
 

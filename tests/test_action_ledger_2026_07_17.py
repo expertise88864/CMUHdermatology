@@ -15,6 +15,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from cmuh_common import his_audit  # noqa: E402
 from cmuh_common import action_ledger as al  # noqa: E402
 from cmuh_common.audit_events import Code as _EvCode  # noqa: E402
 from cmuh_common.audit_events import Reason as _EvReason  # noqa: E402
@@ -429,26 +430,26 @@ def test_read_records_skips_corrupt_lines(tmp_path):
 def _drain_ledger_queue():
     """把佇列裡的項目交給 writer loop 的邏輯同步跑完(測試用,不起背景緒)。"""
     items = []
-    while not main._ledger_queue.empty():
-        items.append(main._ledger_queue.get_nowait())
+    while not his_audit._ledger_queue.empty():
+        items.append(his_audit._ledger_queue.get_nowait())
     return items
 
 
 def test_version_canary_snapshot_taken_at_action_time(monkeypatch):
     # [codex P2] 版本/裁決必須是【動作當下】的快照(找視窗時存的),不可讓背景緒稍後才採樣
     # —— 佇列積壓時 HIS 可能已重啟/升版,會記到錯的版本。
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
-    monkeypatch.setattr(main, "_ledger_queue", main.Queue(maxsize=8))
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
-    monkeypatch.setattr(main, "_ensure_ledger_writer", lambda: None)
-    monkeypatch.setattr(main, "_his_canary_warned", False)
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(his_audit, "_ledger_queue", main.Queue(maxsize=8))
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
+    monkeypatch.setattr(his_audit, "_his_canary_warned", False)
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
     # 找視窗時採樣 → 快照
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150713.02")
-    assert main._his_last_sample == ("1150713.02", "ok")
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150713.02")
+    assert his_audit._his_last_sample == ("1150713.02", "ok")
 
-    main._record_his_action(al.SURFACE_HIS_MENU, "F2 醫令代碼", main_hwnd=123,
+    his_audit._record_his_action(al.SURFACE_HIS_MENU, "F2 醫令代碼", main_hwnd=123,
                             value=_v("51017"))
     # [2026-07-28] 項目多了第 5 欄(病人定位資訊,刻意不進帳本 fields)
     surface, action, fields, ts = _drain_ledger_queue()[0][:4]
@@ -459,13 +460,13 @@ def test_version_canary_snapshot_taken_at_action_time(monkeypatch):
     assert ts, "動作時間須在熱鍵緒當下取,不可用背景緒落檔時間"
 
     # 即使之後 HIS 升版了,已入列那筆仍保有動作當下的版本
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150801.01")
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150801.01")
     assert fields["his_version"] == "1150713.02", "已入列的紀錄不得被之後的新版本汙染"
 
 
 def _start_writer(q):
     """啟動綁定在 q 的寫入緒;回一個會送哨兵並 join 的收工函式(避免測試間漏執行緒)。"""
-    t = main.threading.Thread(target=main._ledger_writer_loop, args=(q,), daemon=True)
+    t = main.threading.Thread(target=his_audit._ledger_writer_loop, args=(q,), daemon=True)
     t.start()
 
     def _stop():
@@ -476,7 +477,7 @@ def _start_writer(q):
 
 def test_writer_persists_queued_snapshot_verbatim(monkeypatch):
     got = {}
-    monkeypatch.setattr(main, "_action_ledger",
+    monkeypatch.setattr(his_audit, "_action_ledger",
                         lambda: type("L", (), {"record": lambda s, *a, **k:
                                                got.update(a=a, k=k) or True})())
     q = main.Queue(maxsize=8)
@@ -493,18 +494,18 @@ def test_writer_persists_queued_snapshot_verbatim(monkeypatch):
 def test_flush_before_exit_drains_queue(monkeypatch):
     # [codex P2] 寫入緒是 daemon,os._exit(0) 會直接砍掉 → 關閉前須有上限排空
     q = main.Queue(maxsize=8)
-    monkeypatch.setattr(main, "_ledger_queue", q)
-    monkeypatch.setattr(main, "_ledger_writer_started", True)
+    monkeypatch.setattr(his_audit, "_ledger_queue", q)
+    monkeypatch.setattr(his_audit, "_ledger_writer_started", True)
     # 這個旗標是模組全域,務必讓 monkeypatch 在測試結束後還原,否則後面的測試會被
     # 當成「關閉中」而靜默丟棄紀錄。
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
-    monkeypatch.setattr(main, "_action_ledger",
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
+    monkeypatch.setattr(his_audit, "_action_ledger",
                         lambda: type("L", (), {"record": lambda s, *a, **k: True})())
     for _ in range(3):
         q.put_nowait((al.SURFACE_HIS_MENU, "F2", {}, "ts"))
     stop = _start_writer(q)
     try:
-        assert main._flush_ledger_before_exit(timeout=2.0) is True
+        assert his_audit._flush_ledger_before_exit(timeout=2.0) is True
         assert q.empty()
     finally:
         stop()
@@ -512,12 +513,12 @@ def test_flush_before_exit_drains_queue(monkeypatch):
 
 def test_flush_before_exit_is_bounded(monkeypatch):
     # 排空絕不可無限拖延關閉:沒人消費時也必須在逾時內放棄
-    monkeypatch.setattr(main, "_ledger_queue", main.Queue(maxsize=8))
-    monkeypatch.setattr(main, "_ledger_writer_started", True)
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
-    main._ledger_queue.put_nowait((al.SURFACE_HIS_MENU, "F2", {}, "ts"))
+    monkeypatch.setattr(his_audit, "_ledger_queue", main.Queue(maxsize=8))
+    monkeypatch.setattr(his_audit, "_ledger_writer_started", True)
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
+    his_audit._ledger_queue.put_nowait((al.SURFACE_HIS_MENU, "F2", {}, "ts"))
     t0 = time.time()
-    assert main._flush_ledger_before_exit(timeout=0.2) is False
+    assert his_audit._flush_ledger_before_exit(timeout=0.2) is False
     assert time.time() - t0 < 1.0, "必須在逾時內放棄,不可拖延關閉"
 
 
@@ -525,22 +526,22 @@ def test_flush_waits_for_inflight_write_not_just_empty_queue(monkeypatch):
     # [codex P2] 最後一筆【被取走】的瞬間 queue 就空了,但 record() 可能還在寫 ——
     # 那時 os._exit 會砍掉寫到一半的動作。排空必須等到真的寫完(task_done)。
     q = main.Queue(maxsize=8)
-    monkeypatch.setattr(main, "_ledger_queue", q)
-    monkeypatch.setattr(main, "_ledger_writer_started", True)
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
+    monkeypatch.setattr(his_audit, "_ledger_queue", q)
+    monkeypatch.setattr(his_audit, "_ledger_writer_started", True)
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
     done = []
 
     def _slow_record(*a, **k):
         time.sleep(0.4)          # 慢速寫入(佇列此時已空)
         done.append(1)
         return True
-    monkeypatch.setattr(main, "_action_ledger",
+    monkeypatch.setattr(his_audit, "_action_ledger",
                         lambda: type("L", (), {"record": lambda s, *a, **k:
                                                _slow_record()})())
     q.put_nowait((al.SURFACE_HIS_MENU, "F2", {}, "ts"))
     stop = _start_writer(q)
     try:
-        assert main._flush_ledger_before_exit(timeout=3.0) is True
+        assert his_audit._flush_ledger_before_exit(timeout=3.0) is True
         assert done == [1], "排空必須等到 record() 真的寫完,不能只看 queue.empty()"
     finally:
         stop()
@@ -549,22 +550,32 @@ def test_flush_waits_for_inflight_write_not_just_empty_queue(monkeypatch):
 def test_shutdown_stops_accepting_new_records(monkeypatch):
     # 排空期間不可再收新項目,否則排空永遠追不上、拖延關閉
     q = main.Queue(maxsize=8)
-    monkeypatch.setattr(main, "_ledger_queue", q)
-    monkeypatch.setattr(main, "_ledger_writer_started", False)
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
-    monkeypatch.setattr(main, "_ensure_ledger_writer", lambda: None)
-    main._flush_ledger_before_exit(timeout=0.1)
-    main._record_his_action(al.SURFACE_HIS_MENU, "F2", main_hwnd=1)
+    monkeypatch.setattr(his_audit, "_ledger_queue", q)
+    monkeypatch.setattr(his_audit, "_ledger_writer_started", False)
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
+    his_audit._flush_ledger_before_exit(timeout=0.1)
+    his_audit._record_his_action(al.SURFACE_HIS_MENU, "F2", main_hwnd=1)
     assert q.empty(), "關閉排空後不得再收新的稽核項目"
 
 
 def test_exit_path_flushes_ledger_before_os_exit():
     # [codex P2] 關閉/更新重啟前須真的排空(daemon 寫入緒會被 os._exit(0) 直接砍掉)
+    # 只看真正呼叫 os._exit(0) 的那個函式;註解與說明文字提到它不算。
+    import ast
     whole = open(main.__file__, encoding="utf-8").read()
-    idx = whole.index("os._exit(0)")
-    before_exit = whole[max(0, idx - 2000):idx]
-    assert "_flush_ledger_before_exit" in before_exit, \
-        "os._exit(0) 之前應先有上限地排空稽核佇列"
+
+    def _calls(node, name):
+        return [c.lineno for c in ast.walk(node) if isinstance(c, ast.Call)
+                and ast.unparse(c.func) == name]
+
+    exits = [f for f in ast.walk(ast.parse(whole))
+             if isinstance(f, ast.FunctionDef) and _calls(f, "os._exit")]
+    assert exits, "找不到 os._exit(0) 的呼叫"
+    for func in exits:
+        flushed = _calls(func, "_flush_ledger_before_exit")
+        assert flushed and min(flushed) < min(_calls(func, "os._exit")), \
+            "os._exit(0) 之前應先有上限地排空稽核佇列"
 
 
 def test_record_his_action_never_blocks_hotkey_thread(monkeypatch):
@@ -573,58 +584,58 @@ def test_record_his_action_never_blocks_hotkey_thread(monkeypatch):
     def _slow_title(h):
         time.sleep(5)
         return "西醫門診醫師作業 V.1150713.02"
-    monkeypatch.setattr(main, "_his_title_of", _slow_title)
-    monkeypatch.setattr(main, "_action_ledger",
+    monkeypatch.setattr(his_audit, "_his_title_of", _slow_title)
+    monkeypatch.setattr(his_audit, "_action_ledger",
                         lambda: type("L", (), {"record": lambda s, *a, **k:
                                                time.sleep(5) or True})())
-    monkeypatch.setattr(main, "_ledger_queue", main.Queue(maxsize=8))
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
-    monkeypatch.setattr(main, "_ensure_ledger_writer", lambda: None)
+    monkeypatch.setattr(his_audit, "_ledger_queue", main.Queue(maxsize=8))
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
     t0 = time.time()
-    main._record_his_action(al.SURFACE_HIS_MENU, "F11 完成不印", main_hwnd=123)
+    his_audit._record_his_action(al.SURFACE_HIS_MENU, "F11 完成不印", main_hwnd=123)
     assert time.time() - t0 < 0.5, "熱鍵緒不得因取 title/寫檔而阻塞"
 
 
 def test_record_his_action_drops_when_queue_full_without_waiting(monkeypatch):
     # [codex P1] 佇列滿 → 丟棄並回報,絕不等待(寧可少一筆稽核,不可拖住 F 鍵)
-    monkeypatch.setattr(main, "_ledger_queue", main.Queue(maxsize=2))
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
-    monkeypatch.setattr(main, "_ensure_ledger_writer", lambda: None)
-    monkeypatch.setattr(main, "_ledger_dropped", 0)
+    monkeypatch.setattr(his_audit, "_ledger_queue", main.Queue(maxsize=2))
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
+    monkeypatch.setattr(his_audit, "_ledger_dropped", 0)
     t0 = time.time()
     for _ in range(10):
-        main._record_his_action(al.SURFACE_HIS_MENU, "F2", main_hwnd=1)
+        his_audit._record_his_action(al.SURFACE_HIS_MENU, "F2", main_hwnd=1)
     assert time.time() - t0 < 0.5, "佇列滿也不可等待"
-    assert main._ledger_dropped >= 8, "滿了要計數丟棄"
+    assert his_audit._ledger_dropped >= 8, "滿了要計數丟棄"
 
 
 def test_correlation_id_shared_within_hotkey_flow(monkeypatch):
     # [P2-05] 同一次熱鍵流程(同一 correlation id)的所有紀錄共用該 id;非空才設。
-    monkeypatch.setattr(main, "_his_title_of", lambda h: "")
-    monkeypatch.setattr(main, "_ledger_queue", main.Queue(maxsize=16))
-    monkeypatch.setattr(main, "_ensure_ledger_writer", lambda: None)
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda h: "")
+    monkeypatch.setattr(his_audit, "_ledger_queue", main.Queue(maxsize=16))
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
     # 模擬熱鍵 wrapper 設定 thread-local
-    main._his_correlation.cid = "F11#42"
+    his_audit._his_correlation.cid = "F11#42"
     try:
-        main._record_his_action(al.SURFACE_HIS_MENU, "F11 完成不印", value=_v("277"))
-        main._record_his_action(al.SURFACE_HIS_FIELD, "F11 療程", value=_v("2"))
+        his_audit._record_his_action(al.SURFACE_HIS_MENU, "F11 完成不印", value=_v("277"))
+        his_audit._record_his_action(al.SURFACE_HIS_FIELD, "F11 療程", value=_v("2"))
     finally:
-        main._his_correlation.cid = ""
+        his_audit._his_correlation.cid = ""
     items = []
-    while not main._ledger_queue.empty():
-        items.append(main._ledger_queue.get_nowait())
+    while not his_audit._ledger_queue.empty():
+        items.append(his_audit._ledger_queue.get_nowait())
     cids = [it[2].get("correlation_id") for it in items]
     assert cids == ["F11#42", "F11#42"], "同次流程共用同一 correlation_id"
 
 
 def test_correlation_id_absent_outside_hotkey_flow(monkeypatch):
     # 非熱鍵路徑(thread-local 未設)→ 不硬塞 correlation_id
-    monkeypatch.setattr(main, "_his_title_of", lambda h: "")
-    monkeypatch.setattr(main, "_ledger_queue", main.Queue(maxsize=8))
-    monkeypatch.setattr(main, "_ensure_ledger_writer", lambda: None)
-    main._his_correlation.cid = ""
-    main._record_his_action(al.SURFACE_HIS_MENU, "F2", value=_v("51017"))
-    _s, _a, fields, _ts = main._ledger_queue.get_nowait()[:4]
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda h: "")
+    monkeypatch.setattr(his_audit, "_ledger_queue", main.Queue(maxsize=8))
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
+    his_audit._his_correlation.cid = ""
+    his_audit._record_his_action(al.SURFACE_HIS_MENU, "F2", value=_v("51017"))
+    _s, _a, fields, _ts = his_audit._ledger_queue.get_nowait()[:4]
     assert fields.get("correlation_id", "") == ""
 
 
@@ -641,7 +652,7 @@ def test_correlation_id_set_and_cleared_in_hotkey_wrapper():
 def test_session_nonce_prefixes_correlation_id_for_cross_restart_uniqueness():
     # [codex R1] token 每次啟動從 0 重數,帳本跨重啟持久化 → 少了 process nonce 前綴,
     # 不同啟動的 "F11#42" 會撞成同一 id。守門:nonce 非空、已被前綴進 wrapper 設的 cid。
-    assert isinstance(main._SESSION_NONCE, str) and main._SESSION_NONCE, \
+    assert isinstance(his_audit._SESSION_NONCE, str) and his_audit._SESSION_NONCE, \
         "應有非空的 process 級 session nonce"
     src = inspect.getsource(main.AutomationApp.run_subsystem_in_thread)
     assert "{_SESSION_NONCE}#" in src, "correlation id 應以 process nonce 為前綴,跨重啟才不撞號"
@@ -651,19 +662,19 @@ def test_record_his_action_swallows_all_errors(monkeypatch):
     # 稽核【絕不可】弄壞臨床功能:入列路徑爆炸也只能吞掉
     def _boom():
         raise RuntimeError("queue exploded")
-    monkeypatch.setattr(main, "_ensure_ledger_writer", _boom)
-    main._record_his_action(al.SURFACE_HIS_MENU, "F2", main_hwnd=0)   # 不得拋
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", _boom)
+    his_audit._record_his_action(al.SURFACE_HIS_MENU, "F2", main_hwnd=0)   # 不得拋
 
 
 def test_ledger_writer_loop_survives_record_exception(monkeypatch):
     # 背景緒也不可因單筆失敗就死掉(死了之後全部稽核靜默消失)
-    monkeypatch.setattr(main, "_his_title_of", lambda h: "")
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda h: "")
     calls = {"n": 0}
 
     def _rec(*a, **k):
         calls["n"] += 1
         raise RuntimeError("disk on fire")
-    monkeypatch.setattr(main, "_action_ledger",
+    monkeypatch.setattr(his_audit, "_action_ledger",
                         lambda: type("L", (), {"record": lambda s, *a, **k: _rec()})())
     q = main.Queue(maxsize=8)
     for _ in range(3):

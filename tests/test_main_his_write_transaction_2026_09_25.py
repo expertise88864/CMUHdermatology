@@ -11,6 +11,7 @@ import sys
 import pytest
 
 import main
+from cmuh_common import his_audit, hotkey_state  # noqa: E402
 from main import _record_his_action as record_his_action_real
 from main import _excimer_identity_target_current as excimer_target_current_real
 
@@ -56,7 +57,7 @@ def fake_his(monkeypatch):
                         lambda _hwnd, title, msg: warnings.append((title, msg)))
     monkeypatch.setattr(main, "_record_his_action", lambda *a, **k: None)
     monkeypatch.setattr(main, "_record_uvb_write", lambda *a, **k: None)
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: {"chart_no": "12345678"})
     return warnings
 
@@ -181,10 +182,10 @@ def test_excimer_mismatch_locator_stays_outside_audit_fields(
     locator = object()
     sampled = []
     monkeypatch.setattr(main, "_record_his_action", record_his_action_real)
-    monkeypatch.setattr(main, "_ledger_shutting_down", False)
-    monkeypatch.setattr(main, "_ledger_queue", queue)
-    monkeypatch.setattr(main, "_ensure_ledger_writer", lambda: None)
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
+    monkeypatch.setattr(his_audit, "_ledger_queue", queue)
+    monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda hwnd: sampled.append(hwnd) or locator)
     result = main._f23_pure_excimer_update(
         10, 20, port.text, label="F2", memo_port=port)
@@ -248,11 +249,11 @@ def test_f1_reclassified_excimer_f12_warns_about_already_placed_51019(
 
     def check_stop():
         if cancelled:
-            raise main.SubsystemInterrupted("F12")
+            raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(port, "write_memo", write)
     monkeypatch.setattr(main, "check_stop", check_stop)
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core(
             "F1", strict=False, codes_already_placed="51019 醫令與療程 1",
             memo_port=port)
@@ -291,11 +292,11 @@ def test_cancellation_during_uvb_write_stops_before_followup(
 
     def check_stop():
         if cancelled:
-            raise main.SubsystemInterrupted("F12")
+            raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(port, "write_memo", write)
     monkeypatch.setattr(main, "check_stop", check_stop)
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core("F2", strict=True, memo_port=port)
     assert len(port.writes) == 1
     assert len(audit) == 1
@@ -323,7 +324,7 @@ def test_f12_after_memo_may_have_changed_keeps_unverified_audit(
 
         def interrupted_write(memo_hwnd, text):
             original_write(memo_hwnd, text)
-            raise main.SubsystemInterrupted("F12")
+            raise hotkey_state.SubsystemInterrupted("F12")
 
         monkeypatch.setattr(port, "write_memo", interrupted_write)
     elif stage == "readback":
@@ -331,7 +332,7 @@ def test_f12_after_memo_may_have_changed_keeps_unverified_audit(
 
         def interrupted_read(memo_hwnd):
             if port.writes:
-                raise main.SubsystemInterrupted("F12")
+                raise hotkey_state.SubsystemInterrupted("F12")
             return original_read(memo_hwnd)
 
         monkeypatch.setattr(port, "read_memo", interrupted_read)
@@ -348,12 +349,12 @@ def test_f12_after_memo_may_have_changed_keeps_unverified_audit(
 
         def check_stop():
             if readback_finished:
-                raise main.SubsystemInterrupted("F12")
+                raise hotkey_state.SubsystemInterrupted("F12")
 
         monkeypatch.setattr(port, "read_memo", read_then_stop)
         monkeypatch.setattr(main, "check_stop", check_stop)
 
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core("F2", strict=True, memo_port=port)
     assert len(port.writes) == 1
     assert len(audit) == 1
@@ -423,11 +424,11 @@ def test_f12_after_confirmation_prevents_uvb_write(monkeypatch, fake_his):
 
     def check_stop():
         if cancelled:
-            raise main.SubsystemInterrupted("F12")
+            raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(main, "_photo_confirm_yesno", confirm)
     monkeypatch.setattr(main, "check_stop", check_stop)
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core("F2", strict=True, memo_port=port)
     assert port.writes == []
 
@@ -555,12 +556,12 @@ def test_f1_missing_main_window_never_places_billing_order(monkeypatch, fake_his
 
 def test_f1_route_preserves_f12_before_any_order(monkeypatch, fake_his):
     def cancelled():
-        raise main.SubsystemInterrupted("F12")
+        raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(main, "_find_hospital_main_window", cancelled)
     monkeypatch.setattr(main, "_script_code_input_adaptive",
                         lambda *_a, **_k: pytest.fail("F12 cannot place order"))
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main.script_F1_adaptive()
 
 
@@ -898,7 +899,7 @@ def test_excimer_identity_guard_rejects_changed_or_unreadable_target(
     current = {"main": 10, "memo": 20,
                "kind": "pure_excimer"}
     monkeypatch.setattr(
-        main, "_sample_patient_locator",
+        his_audit, "_sample_patient_locator",
         lambda _hwnd: pytest.fail("banner must not be sampled"))
     monkeypatch.setattr(main, "_find_hospital_main_window",
                         lambda: current["main"])
@@ -988,7 +989,7 @@ def test_excimer_f12_after_identity_write_warns_and_audits_uncertainty(
 
     def check_stop():
         if state["cancelled"]:
-            raise main.SubsystemInterrupted("F12")
+            raise hotkey_state.SubsystemInterrupted("F12")
 
     def settext(_hwnd, value):
         if write_mode == "wm_settext":
@@ -1007,7 +1008,7 @@ def test_excimer_f12_after_identity_write_warns_and_audits_uncertainty(
     audit = []
     monkeypatch.setattr(main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._set_身份_自費(
             "01", label="F2", prewrite_check=lambda: True)
     assert state["value"] == "01"
@@ -1024,7 +1025,7 @@ def test_excimer_target_switch_after_dose_blocks_identity(
     port = FakeMemoPort(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
     current = {"memo": 20}
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(main, "_resolve_phototherapy_disposition",
@@ -1057,7 +1058,7 @@ def test_excimer_uncertain_dose_same_patient_keeps_identity_attempt(
 
     port = EmptyReadback(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: {"chart_no": "12345678", "visit_no": "A001"})
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(main, "_resolve_phototherapy_disposition",
@@ -1087,7 +1088,7 @@ def test_excimer_target_switch_during_disposition_lookup_blocks_dose_and_identit
 
     port = SwitchDuringLocate(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
     monkeypatch.setattr(
         main, "_f23_update_uvb_dose",
@@ -1134,14 +1135,14 @@ def test_excimer_f12_before_disposition_stops_without_patient_scan(
     port = FakeMemoPort(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
     def check_stop():
-        raise main.SubsystemInterrupted("F12")
+        raise hotkey_state.SubsystemInterrupted("F12")
 
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
     monkeypatch.setattr(main, "check_stop", check_stop)
     monkeypatch.setattr(port, "locate_phototherapy",
                         lambda _hwnd: pytest.fail("F12 must stop before lookup"))
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core("F2", strict=True, memo_port=port)
     assert port.writes == []
 
@@ -1154,7 +1155,7 @@ def test_excimer_switch_during_confirmation_blocks_dose_and_identity(
         (date.today() - timedelta(days=3)).strftime("%Y/%m/%d"),
         prior.strftime("%Y/%m/%d")))
     port.kind = "pure_excimer"
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
 
     def confirm(*_args, **_kwargs):
@@ -1185,7 +1186,7 @@ def test_excimer_hotkey_does_not_require_patient_banner(
     text = sample.replace("2026/10/1", prior.strftime("%Y/%m/%d"))
     port = FakeMemoPort(text + "\nPathology report: synthetic note")
     port.kind = "pure_excimer"
-    monkeypatch.setattr(main, "_sample_patient_locator",
+    monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
     monkeypatch.setattr(main, "_excimer_identity_target_current",
                         excimer_target_current_real)
@@ -1257,11 +1258,11 @@ def test_excimer_f12_during_write_does_not_claim_confirmed_result(
 
     def check_stop():
         if cancelled:
-            raise main.SubsystemInterrupted("F12")
+            raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(port, "write_memo", write)
     monkeypatch.setattr(main, "check_stop", check_stop)
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._f23_pure_excimer_update(
             10, 20, port.text, label="F2", memo_port=port)
     assert len(port.writes) == 1
@@ -1283,10 +1284,10 @@ def test_excimer_interrupted_write_keeps_unverified_audit(
 
     def interrupted_write(memo_hwnd, text):
         original_write(memo_hwnd, text)
-        raise main.SubsystemInterrupted("F12")
+        raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(port, "write_memo", interrupted_write)
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._f23_pure_excimer_update(
             10, 20, port.text, label="F2", memo_port=port)
     assert len(port.writes) == 1
@@ -1321,7 +1322,7 @@ def test_excimer_unconfirmed_memo_states_have_audit(
 
         def interrupted_read(memo_hwnd):
             if port.writes:
-                raise main.SubsystemInterrupted("F12")
+                raise hotkey_state.SubsystemInterrupted("F12")
             return original_read(memo_hwnd)
 
         monkeypatch.setattr(port, "read_memo", interrupted_read)
@@ -1338,7 +1339,7 @@ def test_excimer_unconfirmed_memo_states_have_audit(
 
         def check_stop():
             if readback_finished:
-                raise main.SubsystemInterrupted("F12")
+                raise hotkey_state.SubsystemInterrupted("F12")
 
         monkeypatch.setattr(port, "read_memo", read_then_stop)
         monkeypatch.setattr(main, "check_stop", check_stop)
@@ -1348,7 +1349,7 @@ def test_excimer_unconfirmed_memo_states_have_audit(
             10, 20, port.text, label="F2", memo_port=port
         ) == main._F23_PURE_EXCIMER_UNVERIFIED
     else:
-        with pytest.raises(main.SubsystemInterrupted):
+        with pytest.raises(hotkey_state.SubsystemInterrupted):
             main._f23_pure_excimer_update(
                 10, 20, port.text, label="F2", memo_port=port)
     assert len(port.writes) == 1

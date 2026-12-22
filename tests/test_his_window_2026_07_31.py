@@ -621,7 +621,7 @@ def test_main_still_exposes_the_old_private_names():
                  # 唯一的呼叫端 _screen_point_in_window 也搬進 his_window 了。
                  "_get_window_pid", "_get_class_name_of", "_get_window_text",
                  "_screen_point_in_window", "_get_ime_focus_hwnd",
-                 "_send_key_to_window", "_send_message_timeout_ex",
+                 "_send_key_to_window",
                  "_send_yiling_menu_command", "_close_window",
                  "_click_control_center", "_click_button_by_text",
                  "_click_button_normalized_text",
@@ -631,6 +631,8 @@ def test_main_still_exposes_the_old_private_names():
                  "_force_ime_english", "_get_thread_focus"):
         assert getattr(main, name) is getattr(
             hw, name.lstrip("_")), f"{name} 沒有接到 his_window"
+    from cmuh_common import his_text        # 唯一的呼叫端也搬出主程式了
+    assert his_text._send_message_timeout_ex is hw.send_message_timeout_ex
 
 
 def test_the_real_module_still_talks_to_the_real_user32():

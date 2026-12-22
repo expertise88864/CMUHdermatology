@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common import his_contract as hc  # noqa: E402
 from cmuh_common.alert_dedupe import AlertDeduper, DailyOnce  # noqa: E402
+from cmuh_common import his_audit  # noqa: E402
 
 
 # ─── HIS 契約單一宣告處 ────────────────────────────────────────────────────
@@ -55,7 +56,7 @@ def test_history_is_newest_first_and_unique():
 def test_main_aliases_point_at_the_single_source():
     """main.py 只能是別名 —— 若又有一份自己的字面值,兩邊就會漂移。"""
     import main
-    assert main._HIS_CALIBRATED_VERSION == hc.CALIBRATED_VERSION
+    assert his_audit._HIS_CALIBRATED_VERSION == hc.CALIBRATED_VERSION
     # [2026-11-25] 選單 id 依 HIS 版本取用 → main 不可再有固定值的別名
     assert not [n for n in vars(main) if n.startswith("MENU_ID_")]
     for name, value in hc.MENU_IDS_BY_VERSION[hc.CALIBRATED_VERSION].items():
@@ -187,8 +188,8 @@ def test_daily_once_is_per_key_per_day():
 # ─── main.py 的接線 ────────────────────────────────────────────────────────
 def test_main_uses_the_shared_deduper_not_its_own_sets():
     """回歸守門:不可再回頭自己開 notified/inflight 集合。"""
-    src = open(os.path.join(os.path.dirname(__file__), '..', 'src', 'main.py'),
-               encoding='utf-8').read()
+    from _his_sources import his_text
+    src = his_text()
     for gone in ("_audit_alert_sent_summaries", "_audit_alert_inflight_summaries",
                  "_audit_mismatch_notified", "_audit_mismatch_inflight",
                  "_audit_notify_lock"):

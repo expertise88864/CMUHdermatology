@@ -26,8 +26,8 @@ def _code_only(src: str) -> str:
 
 
 def _main_src():
-    return open(os.path.join(os.path.dirname(__file__), '..', 'src', 'main.py'),
-                encoding='utf-8').read()
+    from _his_sources import his_text
+    return his_text()
 
 
 # ─── P1:生日不可被當成民國日期 ───────────────────────────────────────────

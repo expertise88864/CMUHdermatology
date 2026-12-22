@@ -17,6 +17,7 @@ import os
 import sys
 
 import pytest
+from cmuh_common import his_audit  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 from cmuh_common.action_ledger import (  # noqa: E402
@@ -27,9 +28,8 @@ from cmuh_common.action_ledger import (  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _isolate_counters(monkeypatch):
-    import main
-    monkeypatch.setattr(main, "_ledger_unanchored", 0, raising=False)
-    monkeypatch.setattr(main, "_ledger_anchor_incidents", 0, raising=False)
+    monkeypatch.setattr(his_audit, "_ledger_unanchored", 0, raising=False)
+    monkeypatch.setattr(his_audit, "_ledger_anchor_incidents", 0, raising=False)
 
 
 def _lines(p):

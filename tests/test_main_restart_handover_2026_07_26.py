@@ -70,7 +70,7 @@ def test_mutex_released_before_slow_teardown_steps():
     i_unhook = pre.index("safe_unhook_all_hotkeys")
     i_release = pre.index("release_single_instance")
     assert i_unhook < i_release
-    from main import _LEDGER_FLUSH_TIMEOUT_SEC
+    from cmuh_common.his_audit import _LEDGER_FLUSH_TIMEOUT_SEC
     retry_sec = inspect.signature(
         single_instance.ensure_single_instance).parameters["retry_sec"].default
     assert _LEDGER_FLUSH_TIMEOUT_SEC > retry_sec, (

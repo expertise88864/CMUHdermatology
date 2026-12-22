@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import master_schedule_cache as msc  # noqa: E402
 from cmuh_common import watchdog_core as wc  # noqa: E402
+from cmuh_common import his_text  # noqa: E402
 
 
 def _code_only(src: str) -> str:
@@ -127,13 +128,12 @@ def test_f8_never_writes_quick_text_into_logs_or_ledger():
 def test_gettext_ex_distinguishes_failure_from_empty(monkeypatch):
     """★同一病灶★ `_wm_gettext_timeout` 對【逾時/視窗凍住】與【欄位真的是空的】
     都回 "" —— 呼叫端無法區分,於是「讀不到」被當成「欄位是空的」而放行寫入。"""
-    import main
-    monkeypatch.setattr(main, "_send_message_timeout_ex",
+    monkeypatch.setattr(his_text, "_send_message_timeout_ex",
                         lambda *a, **k: (False, 0))
-    assert main._wm_gettext_timeout_ex(1) == ("", False), "逾時要回 ok=False"
-    monkeypatch.setattr(main, "_send_message_timeout_ex",
+    assert his_text._wm_gettext_timeout_ex(1) == ("", False), "逾時要回 ok=False"
+    monkeypatch.setattr(his_text, "_send_message_timeout_ex",
                         lambda *a, **k: (True, 0))
-    assert main._wm_gettext_timeout_ex(1) == ("", True), "真的空欄位要回 ok=True"
+    assert his_text._wm_gettext_timeout_ex(1) == ("", True), "真的空欄位要回 ok=True"
 
 
 def test_set_liaocheng_refuses_when_original_value_unreadable():

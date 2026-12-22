@@ -27,8 +27,11 @@
 | F9／F10 同意書 | `main.py` 的 `script_F9_F10_consent_form_adaptive`、`_f9_f10_round*` |
 | F11 | `main.py` 的 `_f11_*`；療程欄讀值 `course_value.py` |
 | F8 快速文字的預設內容 | `settings_defaults.py` |
-| 找 HIS 視窗、點按鈕、讀欄位 | `his_window.py` |
-| 院方改版後的選單代碼、版本 | `his_contract.py`；偵測 `contract_canary.py` |
+| 找 HIS 視窗、點按鈕 | `his_window.py` |
+| 讀寫 HIS 欄位文字（帶逾時、分辨「空白」和「沒讀到」） | `his_text.py` |
+| F12 中止、等醫師回答時不解鎖 | `hotkey_state.py` |
+| 院方改版後的選單代碼、版本 | `his_contract.py`；比對規則 `contract_canary.py` |
+| HIS 改版通知、熱鍵操作紀錄與健康檢查 | `his_audit.py`；紀錄檔 `action_ledger.py` |
 | 熱鍵註冊與失效自救 | `main.py` 的 `setup_hotkeys`；`hotkey_guardian.py` |
 | 門診燈號、浮動小視窗 | `clinic_state.py`、`clinic_history.py`、`clinic_store.py`、`floating_clinic.py`；更新迴圈在 `main.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |

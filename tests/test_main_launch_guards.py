@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from cmuh_common import his_audit  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -870,7 +871,7 @@ def test_his_menu_id_calibration_2026_07_20():
     assert ids["MENU_ID_代碼輸入"] == 220, "F1~F5 代碼輸入選單 id(1151020 實測過 220)"
     assert ids["MENU_ID_FINISH_NO_PRINT"] == 278, (
         "F11 照光 2/3 完成不印(1151020 為 278;前一個 id 是會印單的完成)")
-    assert main._HIS_CALIBRATED_VERSION == "1151209", "HIS 1151209(使用者 2026-12-10 實測 F1-F12 正常)"
+    assert his_audit._HIS_CALIBRATED_VERSION == "1151209", "HIS 1151209(使用者 2026-12-10 實測 F1-F12 正常)"
 
 
 def test_hotkey_waits_are_interruptible():
@@ -1020,8 +1021,8 @@ def test_uvb_messagebox_marks_awaiting_user_for_hotkey_watchdog():
     """F2/F3 等醫師回應的 MessageBoxW 期間標記 awaiting-user；硬上限看門狗在此狀態
     不得強制解鎖(否則醫師回應前第二支熱鍵重入、與卡在對話框的第一流程並行操作 HIS)。"""
     source_path = ROOT / "src" / "main.py"
-    full = source_path.read_text(encoding="utf-8")
-    assert "def _hotkey_awaiting_user_scope(" in full
+    state_path = ROOT / "src" / "cmuh_common" / "hotkey_state.py"
+    assert "def _hotkey_awaiting_user_scope(" in state_path.read_text(encoding="utf-8")
 
     core_src = _function_source(source_path, "_update_uvb_dose_core")
     # [2026-06-29] 劑量確認對話已收斂到 _photo_confirm_yesno 元件(excimer/UVB 共用):它必須把 MessageBoxW
@@ -1035,17 +1036,17 @@ def test_uvb_messagebox_marks_awaiting_user_for_hotkey_watchdog():
     assert "MessageBoxW" in core_src
 
     watch_src = _function_source(source_path, "_hotkey_hard_timeout_watch")
-    assert "_hotkey_awaiting_user" in watch_src
+    assert "hotkey_state._hotkey_awaiting_user" in watch_src
     assert "awaiting" in watch_src  # awaiting 狀態下不強制解鎖、再等一個週期
     assert "等待醫師回應中，按 F12 可取消等待" in watch_src
 
     interrupt_src = _function_source(source_path, "interrupt_automation")
-    assert "if _hotkey_awaiting_user:" in interrupt_src
+    assert "if hotkey_state._hotkey_awaiting_user:" in interrupt_src
     assert "_hotkey_cancelled_threads.add(thread_ident)" in interrupt_src
     assert "self._subsystem_running = False" in interrupt_src
     assert "self._subsystem_token += 1" in interrupt_src
 
-    check_stop_src = _function_source(source_path, "check_stop")
+    check_stop_src = _function_source(state_path, "check_stop")
     assert "threading.get_ident() in _hotkey_cancelled_threads" in check_stop_src
 
     assert core_src.count("check_stop()") >= 2

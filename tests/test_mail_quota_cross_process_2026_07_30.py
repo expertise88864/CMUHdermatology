@@ -574,9 +574,9 @@ def test_the_known_system_mail_call_sites_are_tagged():
         ("consult_query.py", "⚠ 會診查詢自動化連續失敗"),
         ("consult_query.py", "會診查詢失敗通知"),
         ("consult_query.py", "測試信 (SMTP)"),
-        ("main.py", "[皮膚科自動化] 稽核"),
+        ("cmuh_common/his_audit.py", "[皮膚科自動化] 稽核"),
         # _notify_his_drift（改版偵測通知）——主旨是在別處組的，直接以呼叫本身定位
-        ("main.py", "_send_alert_email_via_smtp(subject, body, list(recipients),"),
+        ("cmuh_common/his_audit.py", "_send_alert_email_via_smtp(subject, body, list(recipients),"),
     ]
     missing = []
     for fname, anchor in checks:

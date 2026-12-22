@@ -11,6 +11,7 @@ from datetime import date
 import pytest
 
 from cmuh_common import uvb_dose as u
+from cmuh_common import hotkey_state  # noqa: E402
 
 TODAY = date(2026, 10, 29)
 CRLF = "\r\n"
@@ -285,9 +286,9 @@ def test_an_answer_from_a_cancelled_dialog_is_not_recorded(his, monkeypatch):
     state["answer"] = 6
 
     def cancelled():
-        raise main.SubsystemInterrupted()
+        raise hotkey_state.SubsystemInterrupted()
     monkeypatch.setattr(main, "check_stop", cancelled)
-    with pytest.raises(main.SubsystemInterrupted):
+    with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._ask_photo_route("F2")
     assert main._photo_route_choice is None
 

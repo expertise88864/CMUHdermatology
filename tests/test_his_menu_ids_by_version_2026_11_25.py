@@ -12,6 +12,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 import main  # noqa: E402
+from cmuh_common import his_audit  # noqa: E402
 from cmuh_common import contract_canary as cc  # noqa: E402
 from cmuh_common import his_contract as hc  # noqa: E402
 
@@ -54,26 +55,26 @@ def test_every_version_has_evidence():
 
 @pytest.mark.parametrize("version, want", [("1151020", OLD), ("1151117", NEW)])
 def test_the_window_title_decides(monkeypatch, version, want):
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: TITLE.format(version))
-    monkeypatch.setattr(main, "_his_last_sample", ("1150101.01", ""))
-    assert {n: main._his_menu_id(n, 1) for n in want} == want
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("1150101.01", ""))
+    assert {n: his_audit._his_menu_id(n, 1) for n in want} == want
 
 
 @pytest.mark.parametrize("title", ["", "西醫門診醫師作業"])
 def test_unreadable_title_uses_the_last_sample(monkeypatch, title):
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: title)
-    monkeypatch.setattr(main, "_his_last_sample", ("1151117.01", "ok"))
-    assert main._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 279
-    monkeypatch.setattr(main, "_his_last_sample", ("1151020.01", "ok"))
-    assert main._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 278
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))          # 也沒有樣本:各版本 id 不同 → 不送
-    assert main._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 0
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: title)
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("1151117.01", "ok"))
+    assert his_audit._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 279
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("1151020.01", "ok"))
+    assert his_audit._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 278
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))          # 也沒有樣本:各版本 id 不同 → 不送
+    assert his_audit._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 0
 
 
 @pytest.mark.parametrize("version, sent", [("1151020", 278), ("1151117", 279), ("1151209", 279)])
 def test_f11_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: TITLE.format(version))
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
     monkeypatch.setattr(main, "_find_menu_command_id_by_text", lambda *_a: 0)
     monkeypatch.setattr(main, "_send_yiling_menu_command",
                         lambda _h, i: got.append(i) or True)
@@ -86,7 +87,7 @@ def test_f11_sends_the_id_of_this_his(monkeypatch, version, sent):
 def test_f1_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: TITLE.format(version))
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
     for name in ("_ensure_hospital_foreground", "_force_ime_english",
                  "_mark_hotkey_action_time"):
         monkeypatch.setattr(main, name, lambda *_a: None)
@@ -102,7 +103,7 @@ def test_f1_sends_the_id_of_this_his(monkeypatch, version, sent):
 def test_f9_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: TITLE.format(version))
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
     monkeypatch.setattr(main, "_get_window_pid", lambda _h: 5)
     monkeypatch.setattr(main, "_collect_windows_by_class", lambda *_a, **_k: [])
     monkeypatch.setattr(main, "_send_yiling_menu_command",
@@ -116,12 +117,12 @@ def test_f9_sends_the_id_of_this_his(monkeypatch, version, sent):
     ("1151201", cc.STATUS_DRIFT)])
 def test_registered_versions_are_not_drift(monkeypatch, version, status):
     for base in ("1151020", "1151117"):
-        monkeypatch.setattr(main, "_his_write_baseline_fp",
+        monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                             lambda b=base: {"title_version": b,
                                             "title_version_full": f"{b}.01"})
-        assert main._his_write_verdict_for(TITLE.format(version)).status == status
+        assert his_audit._his_write_verdict_for(TITLE.format(version)).status == status
     # 同主版本仍保留「重新校正」的尾碼敏感度
-    assert main._his_write_verdict_for(
+    assert his_audit._his_write_verdict_for(
         "西醫門診醫師作業 V.1151117.02").status == cc.STATUS_DRIFT
 
 
@@ -208,9 +209,9 @@ def test_send_test_probes_and_records_the_version_at_send_time(ver):
 def test_unknown_version_sends_nothing_when_versions_disagree(monkeypatch):
     """1151020 的電腦主程式剛開、標題讀不到版本 → 不可以送 1151209 的 221(那台是 220)。"""
     got = []
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: "西醫門診醫師作業")
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "西醫門診醫師作業")
     for name in ("_ensure_hospital_foreground", "_force_ime_english", "_mark_hotkey_action_time"):
         monkeypatch.setattr(main, name, lambda *_a: None)
     monkeypatch.setattr(main, "_get_thread_focus", lambda _h: 0)
@@ -226,8 +227,8 @@ def test_unknown_version_sends_nothing_when_versions_disagree(monkeypatch):
 def test_unknown_version_f11_uses_only_the_menu_text(monkeypatch):
     """F11 讀得到「完成不印」選單文字就照文字送;讀不到也不猜 id,更不改按全部完成。"""
     got = []
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: "西醫門診醫師作業")
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "西醫門診醫師作業")
     monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: got.append(i) or True)
     monkeypatch.setattr(main, "_record_his_action", lambda *_a, **_k: None)
     monkeypatch.setattr(main, "_find_menu_command_id_by_text", lambda *_a: 279)
@@ -238,42 +239,42 @@ def test_unknown_version_f11_uses_only_the_menu_text(monkeypatch):
 
 
 def test_unknown_version_is_fine_when_this_machine_names_its_version(monkeypatch, override):
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: "")
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "")
     m = override({"CALIBRATED_VERSION": "1151020"})                      # 這台用快速修正指定了版本
-    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
-    assert m.machine_calibrated() and main._his_menu_id("MENU_ID_代碼輸入", 1) == 220
+    monkeypatch.setattr(his_audit, "_HIS_CONTRACT", m)
+    assert m.machine_calibrated() and his_audit._his_menu_id("MENU_ID_代碼輸入", 1) == 220
 
 
 def test_unknown_version_is_fine_when_every_version_agrees(monkeypatch):
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: "")
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "")
     monkeypatch.setitem(hc.MENU_IDS_BY_VERSION, "1151020",
                         dict(hc.MENU_IDS_BY_VERSION["1151020"], MENU_ID_同意書=673))
     monkeypatch.setitem(hc.MENU_IDS_BY_VERSION, "1151103",
                         dict(hc.MENU_IDS_BY_VERSION["1151103"], MENU_ID_同意書=673))
     assert hc.unambiguous_id("MENU_ID_同意書") == 673
-    assert main._his_menu_id("MENU_ID_同意書", 1) == 673                  # 每一版都一樣:不必知道版本
+    assert his_audit._his_menu_id("MENU_ID_同意書", 1) == 673                  # 每一版都一樣:不必知道版本
     assert hc.unambiguous_id("MENU_ID_代碼輸入") is None
 
 
 def test_a_machine_calibration_equal_to_the_default_still_counts(monkeypatch, override):
     """外審第 2 輪:快速修正檔寫的版本剛好等於內建預設,也是「這台指定了版本」。"""
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: "")
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "")
     m = override({"CALIBRATED_VERSION": hc._LITERAL_CALIBRATED_VERSION})
-    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
-    assert m.machine_calibrated() and main._his_menu_id("MENU_ID_代碼輸入", 1) == 221
+    monkeypatch.setattr(his_audit, "_HIS_CONTRACT", m)
+    assert m.machine_calibrated() and his_audit._his_menu_id("MENU_ID_代碼輸入", 1) == 221
 
 
 def test_an_unbound_override_is_sent_even_without_a_version(monkeypatch, override):
     """外審第 2 輪:不分版本的快速修正(同意書 680)在每一版都是 680 → 讀不到版本也照送。"""
     got = []
     m = override({"MENU_ID_同意書": 680})
-    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
-    monkeypatch.setattr(main, "_his_last_sample", ("", ""))
+    monkeypatch.setattr(his_audit, "_HIS_CONTRACT", m)
+    monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
-    monkeypatch.setattr(main, "_his_title_of", lambda _h: "西醫門診醫師作業")
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "西醫門診醫師作業")
     monkeypatch.setattr(main, "_get_window_pid", lambda _h: 5)
     monkeypatch.setattr(main, "_collect_windows_by_class", lambda *_a, **_k: [])
     monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: bool(got.append(i)))
@@ -281,5 +282,5 @@ def test_an_unbound_override_is_sent_even_without_a_version(monkeypatch, overrid
     main.script_F9_F10_consent_form_adaptive("MO04", label="F9")
     assert got == [680]
     m = override({"his_version": "1151117", "MENU_ID_同意書": 680})      # 綁定某一版:讀不到版本仍不猜
-    monkeypatch.setattr(main, "_HIS_CONTRACT", m)
-    assert m.unambiguous_id("MENU_ID_同意書") is None and main._his_menu_id("MENU_ID_同意書", 1) == 0
+    monkeypatch.setattr(his_audit, "_HIS_CONTRACT", m)
+    assert m.unambiguous_id("MENU_ID_同意書") is None and his_audit._his_menu_id("MENU_ID_同意書", 1) == 0

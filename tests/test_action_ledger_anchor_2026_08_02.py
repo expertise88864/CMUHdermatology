@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common import action_ledger as mod  # noqa: E402
 from cmuh_common.action_ledger import ActionLedger  # noqa: E402
+from cmuh_common import his_audit  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -35,12 +36,11 @@ def _isolate_counters(monkeypatch):
     """★writer loop 用 `global` 改模組層計數 —— 不隔離就會漏到別的測試★
 
     實際踩到過:`test_an_anchor_failure_does_not_swallow_the_mismatch_notification`
-    讓 main._ledger_unanchored 留在 1,隨機順序下害 test_healthy_ledger_no_email
+    讓 his_audit._ledger_unanchored 留在 1,隨機順序下害 test_healthy_ledger_no_email
     以為稽核不健康而變紅(單獨跑卻是綠的)。
     """
-    import main
-    monkeypatch.setattr(main, "_ledger_unanchored", 0, raising=False)
-    monkeypatch.setattr(main, "_ledger_anchor_incidents", 0, raising=False)
+    monkeypatch.setattr(his_audit, "_ledger_unanchored", 0, raising=False)
+    monkeypatch.setattr(his_audit, "_ledger_anchor_incidents", 0, raising=False)
 
 
 @pytest.fixture
@@ -108,20 +108,19 @@ def _drive_writer(monkeypatch, anchor_results):
         def record(self, *_a, **_k):
             return RecordResult(True, seq.pop(0) if seq else True)
 
-    monkeypatch.setattr(main, "_action_ledger", lambda: _L())
+    monkeypatch.setattr(his_audit, "_action_ledger", lambda: _L())
     q = main.Queue(maxsize=16)
     for i in range(len(anchor_results)):
         q.put_nowait(("his_field", f"動作{i}", {"outcome": "ok"}, "ts", None))
     q.put_nowait(None)
-    main._ledger_writer_loop(q)
-    return main
+    his_audit._ledger_writer_loop(q)
 
 
 def test_writer_counts_an_anchor_failure(monkeypatch):
     """★核心(runtime)★ anchor 失敗 → 尚未被涵蓋的筆數要增加。"""
-    main = _drive_writer(monkeypatch, [False, False])
-    assert main._ledger_unanchored == 2
-    assert main._ledger_anchor_incidents == 2
+    _drive_writer(monkeypatch, [False, False])
+    assert his_audit._ledger_unanchored == 2
+    assert his_audit._ledger_anchor_incidents == 2
 
 
 def test_a_later_successful_anchor_clears_the_backlog(monkeypatch):
@@ -131,9 +130,9 @@ def test_a_later_successful_anchor_clears_the_backlog(monkeypatch):
     的計數 → 一次短暫失敗之後,每一次健康檢查都報「有紀錄無法證明完整」並持續寄信,
     而那時鏈其實已經完整。
     """
-    main = _drive_writer(monkeypatch, [False, False, True])
-    assert main._ledger_unanchored == 0, "後來成功的 anchor 應已涵蓋先前那幾筆"
-    assert main._ledger_anchor_incidents == 2, "但確實發生過兩次,log 要看得到"
+    _drive_writer(monkeypatch, [False, False, True])
+    assert his_audit._ledger_unanchored == 0, "後來成功的 anchor 應已涵蓋先前那幾筆"
+    assert his_audit._ledger_anchor_incidents == 2, "但確實發生過兩次,log 要看得到"
 
 
 def test_an_anchor_failure_does_not_swallow_the_mismatch_notification(monkeypatch):
@@ -143,29 +142,28 @@ def test_an_anchor_failure_does_not_swallow_the_mismatch_notification(monkeypatc
     from cmuh_common.action_ledger import RecordResult
     notified = []
     monkeypatch.setattr(
-        main, "_notify_audit_mismatch",
+        his_audit, "_notify_audit_mismatch",
         lambda action, detail, locator=None, ts="", expected="":
             notified.append(action))
-    monkeypatch.setattr(main, "_action_ledger",
+    monkeypatch.setattr(his_audit, "_action_ledger",
                         lambda: type("L", (), {
                             "record": lambda s, *a, **k: RecordResult(True, False)})())
     q = main.Queue(maxsize=8)
     q.put_nowait(("his_field", "F2 UVB 劑量",
                   {"outcome": "mismatch", "detail": "回讀不符"}, "ts", None))
     q.put_nowait(None)
-    main._ledger_writer_loop(q)
+    his_audit._ledger_writer_loop(q)
 
     assert notified == ["F2 UVB 劑量"], "anchor 失敗不可連帶吃掉回讀不符通知"
 
 
 def test_health_check_reports_and_is_not_green(monkeypatch):
     """★[外審第1輪] ok=False 卻留著 level="ok" → 設定頁顯示綠色 ✅★"""
-    import main
-    monkeypatch.setattr(main, "_ledger_unanchored", 3, raising=False)
-    monkeypatch.setattr(main, "_action_ledger", lambda: type("L", (), {
+    monkeypatch.setattr(his_audit, "_ledger_unanchored", 3, raising=False)
+    monkeypatch.setattr(his_audit, "_action_ledger", lambda: type("L", (), {
         "health_check": lambda s, **k: {"ok": True, "level": "ok",
                                         "summary": "一切正常"}})())
-    snap = main.audit_health_check(notify=False)
+    snap = his_audit.audit_health_check(notify=False)
 
     assert snap["ok"] is False
     assert snap["level"] == "warn", f"不可留在 ok:{snap}"
@@ -174,19 +172,17 @@ def test_health_check_reports_and_is_not_green(monkeypatch):
 
 def test_health_check_keeps_an_existing_error_level(monkeypatch):
     """★不可矯枉過正★ 已經是 error 的不可被降級成 warn。"""
-    import main
-    monkeypatch.setattr(main, "_ledger_unanchored", 1, raising=False)
-    monkeypatch.setattr(main, "_action_ledger", lambda: type("L", (), {
+    monkeypatch.setattr(his_audit, "_ledger_unanchored", 1, raising=False)
+    monkeypatch.setattr(his_audit, "_action_ledger", lambda: type("L", (), {
         "health_check": lambda s, **k: {"ok": False, "level": "error",
                                         "summary": "鏈驗證失敗"}})())
-    assert main.audit_health_check(notify=False)["level"] == "error"
+    assert his_audit.audit_health_check(notify=False)["level"] == "error"
 
 
 def test_health_check_stays_green_when_everything_is_fine(monkeypatch):
-    import main
-    monkeypatch.setattr(main, "_ledger_unanchored", 0, raising=False)
-    monkeypatch.setattr(main, "_action_ledger", lambda: type("L", (), {
+    monkeypatch.setattr(his_audit, "_ledger_unanchored", 0, raising=False)
+    monkeypatch.setattr(his_audit, "_action_ledger", lambda: type("L", (), {
         "health_check": lambda s, **k: {"ok": True, "level": "ok",
                                         "summary": "一切正常"}})())
-    snap = main.audit_health_check(notify=False)
+    snap = his_audit.audit_health_check(notify=False)
     assert snap["ok"] is True and snap["level"] == "ok"

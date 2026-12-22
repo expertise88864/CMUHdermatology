@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import pytest  # noqa: E402
 
 import main  # noqa: E402
+from cmuh_common import his_audit  # noqa: E402
 from cmuh_common import his_contract as hc  # noqa: E402
 
 
@@ -37,16 +38,16 @@ def _watchdog_enabled_by_default(monkeypatch, request):
     測 gate 行為的測試會在 body 內自行覆寫此預設。"""
     if request.node.name == "test_watchdog_enabled_reads_master_enabled":
         return
-    monkeypatch.setattr(main, "_watchdog_enabled_on_this_machine", lambda: True)
-    monkeypatch.setattr(main, "_his_drift_watchdog_gate_logged", False)
+    monkeypatch.setattr(his_audit, "_watchdog_enabled_on_this_machine", lambda: True)
+    monkeypatch.setattr(his_audit, "_his_drift_watchdog_gate_logged", False)
 
 
 def _verdict(monkeypatch, title, baseline_fp=None):
     """以指定基線即時裁決(隔離基線檔),回 CanaryVerdict(純函式,不碰全域)。"""
     if baseline_fp is None:
-        baseline_fp = {"title_version": main._HIS_CALIBRATED_VERSION}
-    monkeypatch.setattr(main, "_his_write_baseline_fp", lambda: baseline_fp)
-    return main._his_write_verdict_for(title)
+        baseline_fp = {"title_version": his_audit._HIS_CALIBRATED_VERSION}
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp", lambda: baseline_fp)
+    return his_audit._his_write_verdict_for(title)
 
 
 # ── 採樣裁決(純函式 _his_write_verdict_for) ─────────────────────────────────
@@ -85,9 +86,9 @@ def test_october_calibration_replaces_older_saved_baseline(monkeypatch, title, e
                 "calibrated_at": "2026-08-26T09:00:00",
             }
 
-    monkeypatch.setattr(main, "_contract_baseline", lambda: _Baseline())
-    assert main._his_write_baseline_fp() == {"title_version": "1151209"}
-    assert main._his_write_verdict_for(title).status == expected
+    monkeypatch.setattr(his_audit, "_contract_baseline", lambda: _Baseline())
+    assert his_audit._his_write_baseline_fp() == {"title_version": "1151209"}
+    assert his_audit._his_write_verdict_for(title).status == expected
 
 
 def test_no_mutable_verdict_globals():
@@ -99,8 +100,8 @@ def test_no_mutable_verdict_globals():
 def test_his_canary_policy_is_notify_only_and_routed():
     # [P2-04] HIS 寫入面政策 = NOTIFY_ONLY,且【單一可見宣告】;偵測走 policy_action 決策,
     # 不是散在各處直接判 is_drift 再私接行為。
-    assert main._HIS_CANARY_POLICY == cc.POLICY_NOTIFY_ONLY
-    src = inspect.getsource(main._sample_his_write_contract)
+    assert his_audit._HIS_CANARY_POLICY == cc.POLICY_NOTIFY_ONLY
+    src = inspect.getsource(his_audit._sample_his_write_contract)
     assert "_canary_policy_action(v.status, _HIS_CANARY_POLICY)" in src, \
         "偵測應由政策 × 裁決映射決定動作(政策與裁決分離)"
 
@@ -121,21 +122,21 @@ def _notify_env(monkeypatch, baseline_fp=None):
     持久化隔離:seed 標記為已載(不讀檔)、persist 改 no-op(P2-03 持久化另有專門測試)。
     回 sent list。"""
     if baseline_fp is None:
-        baseline_fp = {"title_version": main._HIS_CALIBRATED_VERSION}
-    monkeypatch.setattr(main, "_his_write_baseline_fp", lambda: baseline_fp)
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_inflight_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_pending", set())
-    monkeypatch.setattr(main, "_his_drift_persist_retry_inflight", set())
-    monkeypatch.setattr(main, "_his_drift_no_recipient_logged", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", True)   # 跳過 seed 的檔案 IO
-    monkeypatch.setattr(main, "_persist_his_drift_notified", lambda k: True)
-    monkeypatch.setattr(main, "_his_canary_warned", False)
+        baseline_fp = {"title_version": his_audit._HIS_CALIBRATED_VERSION}
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp", lambda: baseline_fp)
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_inflight_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_pending", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_retry_inflight", set())
+    monkeypatch.setattr(his_audit, "_his_drift_no_recipient_logged", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", True)   # 跳過 seed 的檔案 IO
+    monkeypatch.setattr(his_audit, "_persist_his_drift_notified", lambda k: True)
+    monkeypatch.setattr(his_audit, "_his_canary_warned", False)
     # 送信面「本機啟用 watchdog」由 autouse fixture _watchdog_enabled_by_default 預設。
     monkeypatch.setattr(main.threading, "Thread", _SyncThread)
-    monkeypatch.setattr(main, "_developer_alert_recipients", lambda: ["dev@example.com"])
+    monkeypatch.setattr(his_audit, "_developer_alert_recipients", lambda: ["dev@example.com"])
     sent = []
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(his_audit, "_send_alert_email_via_smtp",
                         lambda subject, body, recipients, **k:
                         sent.append((subject, recipients)) or True)
     return sent
@@ -144,26 +145,26 @@ def _notify_env(monkeypatch, baseline_fp=None):
 def test_drift_notifies_once_per_version_and_does_not_return_block(monkeypatch):
     # 偵測到改版 → 寄一次信;同版本再採樣不重寄(不洗版);不同新版本才再寄一次。
     sent = _notify_env(monkeypatch)
-    assert main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01") is None  # 不擋、無回值
+    assert his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01") is None  # 不擋、無回值
     assert len(sent) == 1 and "1150701" in sent[0][0]
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 同版本
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 同版本
     assert len(sent) == 1, "同一版本只寄一次(避免洗版)"
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150702.01")   # 另一新版本
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150702.01")   # 另一新版本
     assert len(sent) == 2, "偵測到不同新版本才再寄一次"
 
 
 def test_ok_and_unknown_do_not_notify(monkeypatch):
     sent = _notify_env(monkeypatch)
-    main._sample_his_write_contract(_title_of_calibrated())   # OK(=校正版本)
-    main._sample_his_write_contract("西醫門診醫師作業")               # 無版本→UNKNOWN
+    his_audit._sample_his_write_contract(_title_of_calibrated())   # OK(=校正版本)
+    his_audit._sample_his_write_contract("西醫門診醫師作業")               # 無版本→UNKNOWN
     assert sent == [], "契約一致/採不到版本都不寄信"
 
 
 def test_notify_skips_when_no_recipients(monkeypatch):
     # 無收件人 → 不寄、不報錯(仍不擋)
     sent = _notify_env(monkeypatch)
-    monkeypatch.setattr(main, "_developer_alert_recipients", lambda: [])
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+    monkeypatch.setattr(his_audit, "_developer_alert_recipients", lambda: [])
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     assert sent == []
 
 
@@ -172,18 +173,18 @@ def test_notify_retries_until_send_succeeds(monkeypatch):
     # SMTP 失敗就整個 process 再也不通知。
     sent = _notify_env(monkeypatch)
     outcome = {"ok": False}
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(his_audit, "_send_alert_email_via_smtp",
                         lambda s, b, r, **k: sent.append(s) or outcome["ok"])
     _k = f"1150701@{hc.CALIBRATED_VERSION}"              # 去重 key = 現況@基線
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 寄失敗(False)
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 寄失敗(False)
     assert len(sent) == 1
-    assert _k not in main._his_drift_notified_versions, "寄失敗不得標記已通知"
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 重試
+    assert _k not in his_audit._his_drift_notified_versions, "寄失敗不得標記已通知"
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 重試
     assert len(sent) == 2, "上次寄失敗 → 應重試"
     outcome["ok"] = True
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 這次成功
-    assert len(sent) == 3 and _k in main._his_drift_notified_versions
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 成功後不再寄
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 這次成功
+    assert len(sent) == 3 and _k in his_audit._his_drift_notified_versions
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 成功後不再寄
     assert len(sent) == 3, "寄成功後同版本不再寄"
 
 
@@ -193,30 +194,30 @@ def test_dedup_uses_full_version_after_recalibration(monkeypatch):
     sent = _notify_env(monkeypatch,
                        baseline_fp={"title_version": "1150713",
                                     "title_version_full": "1150713.02"})
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150714.01")
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150714.02")   # 同主版本、不同點版
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150714.01")
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150714.02")   # 同主版本、不同點版
     assert len(sent) == 2, "同主版本的不同點版應各通知一次"
 
 
 # ── 開發者 email:改版/維護訊息只寄開發者本人(使用者定案 2026-07-20) ──────────
 def test_canary_drift_goes_to_developer_email_only(monkeypatch):
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_inflight_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_pending", set())
-    monkeypatch.setattr(main, "_his_drift_persist_retry_inflight", set())
-    monkeypatch.setattr(main, "_his_drift_no_recipient_logged", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", True)
-    monkeypatch.setattr(main, "_persist_his_drift_notified", lambda k: True)
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_inflight_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_pending", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_retry_inflight", set())
+    monkeypatch.setattr(his_audit, "_his_drift_no_recipient_logged", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", True)
+    monkeypatch.setattr(his_audit, "_persist_his_drift_notified", lambda k: True)
     monkeypatch.setattr(main.threading, "Thread", _SyncThread)
     # (原本這裡 monkeypatch 一支叫 _load_alert_recipients 的模組級函式當 tripwire;
     #  它 2026-08-02 已因無呼叫端而刪除。真正的守衛是下面那句 sent 斷言,以及
     #  test_dev_notifications_use_developer_email_not_clinical 的原始碼檢查。)
     sent = []
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(his_audit, "_send_alert_email_via_smtp",
                         lambda s, b, r, **k: sent.append(list(r)) or True)
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     from cmuh_common import mail_contacts
     assert sent == [mail_contacts.builtin("developer")], \
         "改版訊息只寄開發者,不寄臨床止掛收件人"
@@ -224,8 +225,8 @@ def test_canary_drift_goes_to_developer_email_only(monkeypatch):
 
 def test_dev_notifications_use_developer_email_not_clinical():
     # 金絲雀/稽核維護訊息 → 開發者;止掛提醒(臨床)→ 仍用臨床收件人,不得改成開發者
-    for fn in (main._notify_his_drift, main.audit_health_check,
-               main._notify_audit_mismatch):
+    for fn in (his_audit._notify_his_drift, his_audit.audit_health_check,
+               his_audit._notify_audit_mismatch):
         assert "_developer_alert_recipients()" in inspect.getsource(fn), \
             f"{fn.__name__} 應寄開發者 email"
     assert "_developer_alert_recipients" not in \
@@ -239,12 +240,12 @@ def test_his_drift_notification_gated_to_watchdog_machine(monkeypatch):
     # 改版通知,避免 N 台各寄一封灌爆開發者信箱。
     sent = _notify_env(monkeypatch)
     # 本機未啟用 watchdog → 偵測到改版但不寄(仍不擋、不報錯)
-    monkeypatch.setattr(main, "_watchdog_enabled_on_this_machine", lambda: False)
-    assert main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01") is None
+    monkeypatch.setattr(his_audit, "_watchdog_enabled_on_this_machine", lambda: False)
+    assert his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01") is None
     assert sent == [], "非 watchdog 主機不得寄改版通知"
     # 同一台改成啟用 watchdog → 才會寄(其餘寄信邏輯不變)
-    monkeypatch.setattr(main, "_watchdog_enabled_on_this_machine", lambda: True)
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+    monkeypatch.setattr(his_audit, "_watchdog_enabled_on_this_machine", lambda: True)
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     assert len(sent) == 1 and "1150701" in sent[0][0], "watchdog 主機應寄改版通知"
 
 
@@ -253,16 +254,16 @@ def test_watchdog_enabled_reads_master_enabled(monkeypatch):
     # (寧可不寄,也不要因讀取例外讓每台機器都改回亂寄)。
     import cmuh_common.watchdog_core as wc
     monkeypatch.setattr(wc, "load_config", lambda: {"master_enabled": True})
-    assert main._watchdog_enabled_on_this_machine() is True
+    assert his_audit._watchdog_enabled_on_this_machine() is True
     monkeypatch.setattr(wc, "load_config", lambda: {"master_enabled": False})
-    assert main._watchdog_enabled_on_this_machine() is False
+    assert his_audit._watchdog_enabled_on_this_machine() is False
     monkeypatch.setattr(wc, "load_config", lambda: {})            # 缺欄位 → 預設 False
-    assert main._watchdog_enabled_on_this_machine() is False
+    assert his_audit._watchdog_enabled_on_this_machine() is False
 
     def _boom():
         raise RuntimeError("config unreadable")
     monkeypatch.setattr(wc, "load_config", _boom)
-    assert main._watchdog_enabled_on_this_machine() is False, "讀取例外一律視為未啟用"
+    assert his_audit._watchdog_enabled_on_this_machine() is False, "讀取例外一律視為未啟用"
 
 
 def test_startup_seed_only_when_watchdog_enabled(monkeypatch):
@@ -270,13 +271,13 @@ def test_startup_seed_only_when_watchdog_enabled(monkeypatch):
     # 也只在啟用 watchdog 時做 → 非 watchdog 機完全不碰 his_drift_notified.json(不 seed、
     # 不會因壞檔被 safe_load_json_ex 改名 .corrupt),與寄件 gate 契約一致。
     calls = []
-    monkeypatch.setattr(main, "_seed_his_drift_notified_once",
+    monkeypatch.setattr(his_audit, "_seed_his_drift_notified_once",
                         lambda: calls.append(1))
-    monkeypatch.setattr(main, "_watchdog_enabled_on_this_machine", lambda: False)
-    main._seed_his_drift_notified_if_watchdog()
+    monkeypatch.setattr(his_audit, "_watchdog_enabled_on_this_machine", lambda: False)
+    his_audit._seed_his_drift_notified_if_watchdog()
     assert calls == [], "非 watchdog 機開機不得載回改版去重狀態(不碰持久化檔)"
-    monkeypatch.setattr(main, "_watchdog_enabled_on_this_machine", lambda: True)
-    main._seed_his_drift_notified_if_watchdog()
+    monkeypatch.setattr(his_audit, "_watchdog_enabled_on_this_machine", lambda: True)
+    his_audit._seed_his_drift_notified_if_watchdog()
     assert calls == [1], "watchdog 機開機才載回去重狀態"
 
 
@@ -287,52 +288,52 @@ def test_notify_key_includes_baseline():
                                 {"title_version": "1150701"})
     v2 = cc.compare_fingerprint("his_menu", {"title_version": "1150800"},
                                 {"title_version": "1150701"})
-    assert main._his_drift_notify_key(v1) == "1150701@1150713"
-    assert main._his_drift_notify_key(v2) == "1150701@1150800"
+    assert his_audit._his_drift_notify_key(v1) == "1150701@1150713"
+    assert his_audit._his_drift_notify_key(v2) == "1150701@1150800"
 
 
 def test_notified_versions_persist_across_restart(monkeypatch, tmp_path):
     # [P2-03] 重啟後同一改版版本【不再重寄】:寄成功寫進磁碟,seed 從磁碟載回。
     import json
-    monkeypatch.setattr(main, "get_conf_path", lambda name: str(tmp_path / name))
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "get_conf_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_inflight_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_pending", set())
-    monkeypatch.setattr(main, "_his_drift_persist_retry_inflight", set())
-    monkeypatch.setattr(main, "_his_drift_no_recipient_logged", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", False)
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_inflight_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_pending", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_retry_inflight", set())
+    monkeypatch.setattr(his_audit, "_his_drift_no_recipient_logged", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", False)
     monkeypatch.setattr(main.threading, "Thread", _SyncThread)
-    monkeypatch.setattr(main, "_developer_alert_recipients", lambda: ["dev@example.com"])
+    monkeypatch.setattr(his_audit, "_developer_alert_recipients", lambda: ["dev@example.com"])
     sent = []
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(his_audit, "_send_alert_email_via_smtp",
                         lambda s, b, r, **k: sent.append(s) or True)
 
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     assert len(sent) == 1
-    saved = json.loads((tmp_path / main.HIS_DRIFT_NOTIFIED_FILENAME)
+    saved = json.loads((tmp_path / his_audit.HIS_DRIFT_NOTIFIED_FILENAME)
                        .read_text(encoding="utf-8"))
     assert "1150701@1150713" in saved, "寄成功應寫進持久化檔"
 
     # 模擬重啟:清空記憶體集合、重設 seed 旗標(檔案保留)
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", False)
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", False)
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     assert len(sent) == 1, "重啟後同一改版版本不得重寄(已持久化)"
 
 
 def test_no_recipient_does_not_spawn_thread(monkeypatch):
     # [P2-03] 無收件人時【不起緒】—— 否則沒設收件人時每次找視窗都堆一條立即結束的背景緒
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_inflight_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_pending", set())
-    monkeypatch.setattr(main, "_his_drift_persist_retry_inflight", set())
-    monkeypatch.setattr(main, "_his_drift_no_recipient_logged", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", True)
-    monkeypatch.setattr(main, "_developer_alert_recipients", lambda: [])
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_inflight_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_pending", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_retry_inflight", set())
+    monkeypatch.setattr(his_audit, "_his_drift_no_recipient_logged", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", True)
+    monkeypatch.setattr(his_audit, "_developer_alert_recipients", lambda: [])
     threads = []
 
     class _CountThread:
@@ -344,7 +345,7 @@ def test_no_recipient_does_not_spawn_thread(monkeypatch):
 
     monkeypatch.setattr(main.threading, "Thread", _CountThread)
     for _ in range(5):
-        main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+        his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     assert threads == [], "無收件人時不得起任何寄信緒"
 
 
@@ -354,68 +355,68 @@ def test_seed_loads_persisted_notified(monkeypatch, tmp_path):
     #   這筆會被當成過期剪掉 —— 2026-07-19 + 120 天 = 2026-11-16,當天起測試就失敗。
     import json
     from datetime import datetime
-    (tmp_path / main.HIS_DRIFT_NOTIFIED_FILENAME).write_text(
+    (tmp_path / his_audit.HIS_DRIFT_NOTIFIED_FILENAME).write_text(
         json.dumps({"1150701@1150713": datetime.now().isoformat(timespec="seconds")}),
         encoding="utf-8")
-    monkeypatch.setattr(main, "get_conf_path", lambda name: str(tmp_path / name))
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", False)
-    main._seed_his_drift_notified_once()
-    assert "1150701@1150713" in main._his_drift_notified_versions
+    monkeypatch.setattr(his_audit, "get_conf_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", False)
+    his_audit._seed_his_drift_notified_once()
+    assert "1150701@1150713" in his_audit._his_drift_notified_versions
 
 
 def test_persist_prunes_old_entries(monkeypatch, tmp_path):
     # 超過保留天數的舊項讀取時剪掉(改版罕見,避免無限膨脹)
     import json
     old = "2000-01-01T00:00:00"
-    (tmp_path / main.HIS_DRIFT_NOTIFIED_FILENAME).write_text(
+    (tmp_path / his_audit.HIS_DRIFT_NOTIFIED_FILENAME).write_text(
         json.dumps({"old@x": old}), encoding="utf-8")
-    monkeypatch.setattr(main, "get_conf_path", lambda name: str(tmp_path / name))
-    d, transient = main._load_his_drift_notified()
+    monkeypatch.setattr(his_audit, "get_conf_path", lambda name: str(tmp_path / name))
+    d, transient = his_audit._load_his_drift_notified()
     assert d == {} and transient is False, "超過保留天數的舊項應被剪掉"
 
 
 def test_seed_transient_read_error_does_not_mark_loaded(monkeypatch):
     # [codex P2] 暫時性讀取失敗(檔案被鎖)不得標記 seed 完成 —— 否則把「暫時讀不到」當成
     # 「沒有任何已通知記錄」,先前已通知的版本會重寄。下次呼叫會再試。
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", False)
-    monkeypatch.setattr(main, "_safe_load_json_ex", lambda *a, **k: ({}, "error"))
-    main._seed_his_drift_notified_once()
-    assert main._his_drift_persist_loaded is False
-    assert main._his_drift_notified_versions == set()
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", False)
+    monkeypatch.setattr(his_audit, "_safe_load_json_ex", lambda *a, **k: ({}, "error"))
+    his_audit._seed_his_drift_notified_once()
+    assert his_audit._his_drift_persist_loaded is False
+    assert his_audit._his_drift_notified_versions == set()
 
 
 def test_notify_deferred_when_dedup_state_cannot_load(monkeypatch):
     # [codex P2] 去重狀態暫時載不進(檔案被鎖)→ 本次【不寄】,避免把已通知版本重寄;
     # 檔案鎖解除後(load 正常)才寄。
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_inflight_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_pending", set())
-    monkeypatch.setattr(main, "_his_drift_persist_retry_inflight", set())
-    monkeypatch.setattr(main, "_his_drift_no_recipient_logged", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", False)
-    monkeypatch.setattr(main, "_persist_his_drift_notified", lambda k: True)
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_inflight_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_pending", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_retry_inflight", set())
+    monkeypatch.setattr(his_audit, "_his_drift_no_recipient_logged", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", False)
+    monkeypatch.setattr(his_audit, "_persist_his_drift_notified", lambda k: True)
     monkeypatch.setattr(main.threading, "Thread", _SyncThread)
-    monkeypatch.setattr(main, "_developer_alert_recipients", lambda: ["dev@example.com"])
+    monkeypatch.setattr(his_audit, "_developer_alert_recipients", lambda: ["dev@example.com"])
     sent = []
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(his_audit, "_send_alert_email_via_smtp",
                         lambda s, b, r, **k: sent.append(s) or True)
     # 暫時性讀取失敗 → seed 載不進 → 不寄
-    monkeypatch.setattr(main, "_safe_load_json_ex", lambda *a, **k: ({}, "error"))
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+    monkeypatch.setattr(his_audit, "_safe_load_json_ex", lambda *a, **k: ({}, "error"))
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     assert sent == [], "去重狀態載不進時不得寄(避免重寄已通知版本)"
     # 鎖解除 → seed 載到(空)→ 正常寄
-    monkeypatch.setattr(main, "_safe_load_json_ex", lambda *a, **k: ({}, "missing"))
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
+    monkeypatch.setattr(his_audit, "_safe_load_json_ex", lambda *a, **k: ({}, "missing"))
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
     assert len(sent) == 1
 
 
 def test_pending_persist_retry_runs_in_background(monkeypatch):
     # [codex P2] 補寫是檔案 IO,不可在找視窗/熱鍵路徑同步做 → 必須丟背景緒
-    src = inspect.getsource(main._retry_pending_his_drift_persist)
+    src = inspect.getsource(his_audit._retry_pending_his_drift_persist)
     assert "threading.Thread(" in src and "_persist_his_drift_notified" in src, \
         "pending 補寫應在背景緒做,不可同步阻塞熱鍵路徑"
     assert "_his_drift_persist_retry_inflight" in src, "應有 in-flight 擋並發(避免堆緒)"
@@ -424,43 +425,43 @@ def test_pending_persist_retry_runs_in_background(monkeypatch):
 def test_persist_transient_error_does_not_overwrite(monkeypatch, tmp_path):
     # [codex P2] 讀到暫時性錯誤 → 不可用只含新 key 的 dict 覆寫,清掉既有記錄
     import json
-    p = tmp_path / main.HIS_DRIFT_NOTIFIED_FILENAME
+    p = tmp_path / his_audit.HIS_DRIFT_NOTIFIED_FILENAME
     p.write_text(json.dumps({"A@x": "2026-07-19T10:00:00"}), encoding="utf-8")
-    monkeypatch.setattr(main, "get_conf_path", lambda name: str(tmp_path / name))
-    monkeypatch.setattr(main, "_safe_load_json_ex", lambda *a, **k: ({}, "error"))
-    assert main._persist_his_drift_notified("B@y") is False, "暫時性錯誤應回 False"
+    monkeypatch.setattr(his_audit, "get_conf_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(his_audit, "_safe_load_json_ex", lambda *a, **k: ({}, "error"))
+    assert his_audit._persist_his_drift_notified("B@y") is False, "暫時性錯誤應回 False"
     assert "A@x" in json.loads(p.read_text(encoding="utf-8")), "原檔不得被覆寫清空"
 
 
 def test_failed_persist_stays_pending_no_resend_then_retries(monkeypatch):
     # [codex P2] 寄成功但持久化失敗 → 本 process 不重寄(記憶體已記),留 pending;下次偵測
     # 補寫(不重寄);寫成功清 pending → 重啟後不重寄。
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
-    monkeypatch.setattr(main, "_his_drift_notified_versions", set())
-    monkeypatch.setattr(main, "_his_drift_inflight_versions", set())
-    monkeypatch.setattr(main, "_his_drift_persist_pending", set())
-    monkeypatch.setattr(main, "_his_drift_persist_retry_inflight", set())
-    monkeypatch.setattr(main, "_his_drift_no_recipient_logged", set())
-    monkeypatch.setattr(main, "_his_drift_persist_loaded", True)
+    monkeypatch.setattr(his_audit, "_his_drift_notified_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_inflight_versions", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_pending", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_retry_inflight", set())
+    monkeypatch.setattr(his_audit, "_his_drift_no_recipient_logged", set())
+    monkeypatch.setattr(his_audit, "_his_drift_persist_loaded", True)
     monkeypatch.setattr(main.threading, "Thread", _SyncThread)
-    monkeypatch.setattr(main, "_developer_alert_recipients", lambda: ["dev@example.com"])
+    monkeypatch.setattr(his_audit, "_developer_alert_recipients", lambda: ["dev@example.com"])
     sent = []
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(his_audit, "_send_alert_email_via_smtp",
                         lambda s, b, r, **k: sent.append(s) or True)
     persist_ok = {"v": False}
     persist_calls = []
-    monkeypatch.setattr(main, "_persist_his_drift_notified",
+    monkeypatch.setattr(his_audit, "_persist_his_drift_notified",
                         lambda k: persist_calls.append(k) or persist_ok["v"])
     k = "1150701@1150713"
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 寄成功、持久化失敗
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 寄成功、持久化失敗
     assert len(sent) == 1
-    assert k in main._his_drift_notified_versions      # 記憶體已記 → 本 process 不重寄
-    assert k in main._his_drift_persist_pending        # 但留 pending 待補寫
+    assert k in his_audit._his_drift_notified_versions      # 記憶體已記 → 本 process 不重寄
+    assert k in his_audit._his_drift_persist_pending        # 但留 pending 待補寫
     persist_ok["v"] = True
-    main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 補寫(不重寄)
+    his_audit._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")   # 補寫(不重寄)
     assert len(sent) == 1, "不得重寄"
-    assert len(persist_calls) == 2 and k not in main._his_drift_persist_pending
+    assert len(persist_calls) == 2 and k not in his_audit._his_drift_persist_pending
 
 
 def test_drift_seed_wired_into_startup():
@@ -488,32 +489,33 @@ def test_sampling_wired_into_find_window():
 # ── 版本尾碼(.01/.02):安全 opt-in DRIFT ─────────────────────────────────────
 def test_suffix_ignored_when_baseline_has_no_suffix(monkeypatch):
     # 隱性硬編碼基線只有主版本(無尾碼)→ 尾碼【不】比對(不會一開機把功能全判成改版)。
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
-    assert main._his_write_verdict_for("西醫門診醫師作業 V.1150713.99").status == cc.STATUS_OK
-    assert main._his_write_verdict_for("西醫門診醫師作業 V.1150713").status == cc.STATUS_OK
+    assert his_audit._his_write_verdict_for("西醫門診醫師作業 V.1150713.99").status == cc.STATUS_OK
+    assert his_audit._his_write_verdict_for("西醫門診醫師作業 V.1150713").status == cc.STATUS_OK
 
 
 def test_suffix_drift_after_recalibration(monkeypatch):
     # 使用者實機重新校正後,基線帶尾碼(title_version_full)→ 此後尾碼變動(.01→.02)才判 DRIFT。
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713",
                                  "title_version_full": "1150713.02"})
-    assert main._his_write_verdict_for("西醫門診醫師作業 V.1150713.02").status == cc.STATUS_OK
-    assert main._his_write_verdict_for("西醫門診醫師作業 V.1150713.03").status == cc.STATUS_DRIFT
+    assert his_audit._his_write_verdict_for("西醫門診醫師作業 V.1150713.02").status == cc.STATUS_OK
+    assert his_audit._his_write_verdict_for("西醫門診醫師作業 V.1150713.03").status == cc.STATUS_DRIFT
 
 
 def test_sample_fp_includes_full_version():
     # 採樣現況指紋同時含主版本與含尾碼的完整版本(供實機校正後尾碼比對)
-    fp = main.sample_his_current_fp("西醫門診醫師作業 V.1150713.02")
+    fp = his_audit.sample_his_current_fp("西醫門診醫師作業 V.1150713.02")
     assert fp == {"title_version": "1150713", "title_version_full": "1150713.02"}
-    assert main.sample_his_current_fp("西醫門診醫師作業") is None   # 無版本 → None
+    assert his_audit.sample_his_current_fp("西醫門診醫師作業") is None   # 無版本 → None
 
 
 # ── 重新校正 UI(設定頁)─────────────────────────────────────────────────────
 def _recal_env(monkeypatch, tmp_path_or_file, title, hwnd=123):
-    monkeypatch.setattr(main, "_contract_baseline_singleton", None)
+    monkeypatch.setattr(his_audit, "_contract_baseline_singleton", None)
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: hwnd)
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda h: title)
     monkeypatch.setattr(main, "_his_title_of", lambda h: title)
 
 
@@ -526,7 +528,7 @@ def test_recalibrate_self_sufficient_no_global():
 
 def test_recalibrate_writes_current_version_as_baseline(monkeypatch, tmp_path):
     # 現況版本 1150701 → 校正後基線=1150701(含尾碼 full)
-    monkeypatch.setattr(main, "get_conf_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(his_audit, "get_conf_path", lambda name: str(tmp_path / name))
     _recal_env(monkeypatch, tmp_path, "西醫門診醫師作業 V.1150701.01")
     monkeypatch.setattr(main.messagebox, "askyesno", lambda *a, **k: True)
     monkeypatch.setattr(main.messagebox, "showinfo", lambda *a, **k: None)
@@ -535,15 +537,15 @@ def test_recalibrate_writes_current_version_as_baseline(monkeypatch, tmp_path):
     main.AutomationApp._recalibrate_his_canary(app)
 
     # 基線檔已記錄現況版本(含尾碼 full;實機重新校正後尾碼才納入 DRIFT 判定)
-    assert main._contract_baseline().get("his_menu") == {
+    assert his_audit._contract_baseline().get("his_menu") == {
         "title_version": "1150701", "title_version_full": "1150701.01"}
     # 校正後同版本 → 不再判改版(OK)
-    assert main._his_write_verdict_for(
+    assert his_audit._his_write_verdict_for(
         "西醫門診醫師作業 V.1150701.01").status == cc.STATUS_OK
 
 
 def test_recalibrate_aborts_when_no_version(monkeypatch, tmp_path):
-    monkeypatch.setattr(main, "get_conf_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(his_audit, "get_conf_path", lambda name: str(tmp_path / name))
     _recal_env(monkeypatch, tmp_path, "西醫門診醫師作業")     # 找到視窗但無版本號
     warned = {"w": False}
     monkeypatch.setattr(main.messagebox, "showwarning",
@@ -562,7 +564,7 @@ def test_recalibrate_shows_error_not_success_when_refused(monkeypatch, tmp_path)
     p = tmp_path / "contract_baseline.json"
     p.write_text(json.dumps({"schema_version": 999, "surfaces": {}}),
                  encoding="utf-8")
-    monkeypatch.setattr(main, "get_conf_path", lambda name: str(p))
+    monkeypatch.setattr(his_audit, "get_conf_path", lambda name: str(p))
     _recal_env(monkeypatch, p, "西醫門診醫師作業 V.1150701.01")
     monkeypatch.setattr(main.messagebox, "askyesno", lambda *a, **k: True)
     calls = {"error": False, "info": False}
@@ -600,8 +602,9 @@ def test_canary_status_text_now_reflects_live_sample(monkeypatch):
     assert "尚未偵測" in main.AutomationApp._canary_status_text_now(app)
     # 找到視窗 + DRIFT title → 顯示疑似改版
     monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 123)
+    monkeypatch.setattr(his_audit, "_his_title_of", lambda h: "西醫門診醫師作業 V.1150701.01")
     monkeypatch.setattr(main, "_his_title_of", lambda h: "西醫門診醫師作業 V.1150701.01")
-    monkeypatch.setattr(main, "_his_write_baseline_fp",
+    monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
     assert "改版" in main.AutomationApp._canary_status_text_now(app)
 
@@ -620,22 +623,22 @@ class TestTheCodeCalibrationSupersedesAnOlderMachineBaseline:
     @staticmethod
     def _resolve(monkeypatch, *, code_day, machine_at, fp,
                  code_ver="1150825"):
-        monkeypatch.setattr(main, "_HIS_CALIBRATED_VERSION", code_ver)
+        monkeypatch.setattr(his_audit, "_HIS_CALIBRATED_VERSION", code_ver)
 
         class _Cal:
             date = code_day
 
         class _Contract:
             CALIBRATION_HISTORY = (_Cal(),)
-        monkeypatch.setattr(main, "_HIS_CONTRACT", _Contract())
+        monkeypatch.setattr(his_audit, "_HIS_CONTRACT", _Contract())
 
         class _B:
             def info(self, _surface):
                 if fp is None:
                     return None
                 return {"fingerprint": fp, "calibrated_at": machine_at}
-        monkeypatch.setattr(main, "_contract_baseline", lambda: _B())
-        return main._his_write_baseline_fp()
+        monkeypatch.setattr(his_audit, "_contract_baseline", lambda: _B())
+        return his_audit._his_write_baseline_fp()
 
     def test_a_later_code_calibration_takes_over(self, monkeypatch):
         """信裡那台:機器 2026-07-13 校正在 1150713.02,程式碼 08-26 校正到 1150825。"""
@@ -686,17 +689,17 @@ class TestTheCodeCalibrationSupersedesAnOlderMachineBaseline:
         (★反例要真的走到 except★:上一條的壞字串都被長度檢查先擋下,
         量不到這個分支 —— 突變驗證抓到過。)"""
         fp = {"title_version": "1150713"}
-        monkeypatch.setattr(main, "_HIS_CALIBRATED_VERSION", "1150825")
+        monkeypatch.setattr(his_audit, "_HIS_CALIBRATED_VERSION", "1150825")
 
         class _Empty:
             CALIBRATION_HISTORY = ()
-        monkeypatch.setattr(main, "_HIS_CONTRACT", _Empty())
+        monkeypatch.setattr(his_audit, "_HIS_CONTRACT", _Empty())
 
         class _B:
             def info(self, _surface):
                 return {"fingerprint": fp, "calibrated_at": "2026-07-13T09:00:00"}
-        monkeypatch.setattr(main, "_contract_baseline", lambda: _B())
-        assert main._his_write_baseline_fp() == fp
+        monkeypatch.setattr(his_audit, "_contract_baseline", lambda: _B())
+        assert his_audit._his_write_baseline_fp() == fp
 
     def test_no_baseline_file_still_falls_back_to_code(self, monkeypatch):
         assert self._resolve(monkeypatch, code_day="2026-08-26",

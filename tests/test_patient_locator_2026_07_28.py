@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common import patient_locator as pl  # noqa: E402
+from cmuh_common import his_audit  # noqa: E402
 
 REAL = "1150728 早上 103診 113號 -呂冠愷(24994923)女 42歲1月 (0730623) #C0024322"
 
@@ -32,8 +33,8 @@ def _code_only(src: str) -> str:
 
 
 def _main_src():
-    return open(os.path.join(os.path.dirname(__file__), '..', 'src', 'main.py'),
-                encoding='utf-8').read()
+    from _his_sources import his_text
+    return his_text()
 
 
 # ─── 解析(以實機字串為準)──────────────────────────────────────────────────
@@ -235,5 +236,4 @@ def test_his_calibrated_version_matches_user_confirmed_build():
     from cmuh_common import his_contract as hc
     assert hc.CALIBRATED_VERSION == "1151209"
     # main 的別名要真的指向單一宣告處(不可又有一份自己的字面值)
-    import main
-    assert main._HIS_CALIBRATED_VERSION == hc.CALIBRATED_VERSION
+    assert his_audit._HIS_CALIBRATED_VERSION == hc.CALIBRATED_VERSION
