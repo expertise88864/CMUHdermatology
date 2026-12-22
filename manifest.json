@@ -9,7 +9,7 @@
       "remote_path": "src/autoclock.py",
       "local_filename": "src/autoclock.py",
       "version": "2026.12.23.4",
-      "sha256": "aefd8d603037c31eff8f75c441a841d70c732408b8738a27c85b7d6e9c60d0eb"
+      "sha256": "45fb9e49b511dbac91f25a2ca20b6c207cfc524aef94e2bb2ca25a6835ab3dce"
     },
     {
       "key": "bootstrap_recovery",
@@ -229,13 +229,6 @@
       "sha256": "64d6989e38fefcd6336955e160d4d19968e8dada097513c433c41d11d612abd0"
     },
     {
-      "key": "cmuh_common.clock_settings_view",
-      "remote_path": "src/cmuh_common/clock_settings_view.py",
-      "local_filename": "src/cmuh_common/clock_settings_view.py",
-      "version": "2026.12.23.4",
-      "sha256": "41b0211ac15d104d74ac92ede6a7dea6da13865117851e739e36a4bb9ec05e06"
-    },
-    {
       "key": "cmuh_common.clock_status",
       "remote_path": "src/cmuh_common/clock_status.py",
       "local_filename": "src/cmuh_common/clock_status.py",
@@ -269,13 +262,6 @@
       "local_filename": "src/cmuh_common/consult_result.py",
       "version": "2026.12.23.4",
       "sha256": "d7d62e7e46213293d9615af852603e75f90d516211c80cd9bb587425f1ede740"
-    },
-    {
-      "key": "cmuh_common.consult_settings_view",
-      "remote_path": "src/cmuh_common/consult_settings_view.py",
-      "local_filename": "src/cmuh_common/consult_settings_view.py",
-      "version": "2026.12.23.4",
-      "sha256": "9c156dbc5c68961901e70d224599d99ee8413de86ef088daf730076924e21bae"
     },
     {
       "key": "cmuh_common.contract_canary",
@@ -1276,35 +1262,35 @@
       "remote_path": "src/cmuh_common/roster/ui/common.py",
       "local_filename": "src/cmuh_common/roster/ui/common.py",
       "version": "2026.12.23.4",
-      "sha256": "f52b3cee59cc1de24a855177b23a9a48f5ea0ae226ca4ebc36908889bce27890"
+      "sha256": "4917e1488f9d7485eb050e306408e426111b58b3bb2777948c6ce42c2754a182"
     },
     {
       "key": "cmuh_common.roster.ui.day_tab",
       "remote_path": "src/cmuh_common/roster/ui/day_tab.py",
       "local_filename": "src/cmuh_common/roster/ui/day_tab.py",
       "version": "2026.12.23.4",
-      "sha256": "e336fd56d643a380e7904c03ae4b66eb9ee63facf87ce741ef19ca5f96d5cb74"
+      "sha256": "d66777ee3cd9aad694e2df21e7a02486b696c09ff14e7aac2bc1da6650a53939"
     },
     {
       "key": "cmuh_common.roster.ui.doctor_follow",
       "remote_path": "src/cmuh_common/roster/ui/doctor_follow.py",
       "local_filename": "src/cmuh_common/roster/ui/doctor_follow.py",
       "version": "2026.12.23.4",
-      "sha256": "2952542c2f283b5e5ea3dc39b4f0c0099b53a54554cdc0f8349f302a175507b8"
+      "sha256": "60b72ed93639f321685adbef74cd7c40d1ff942e6786117b457b2f3ac5a532d0"
     },
     {
       "key": "cmuh_common.roster.ui.doctor_prefs_dialog",
       "remote_path": "src/cmuh_common/roster/ui/doctor_prefs_dialog.py",
       "local_filename": "src/cmuh_common/roster/ui/doctor_prefs_dialog.py",
       "version": "2026.12.23.4",
-      "sha256": "524e93cbe194b2401a35928b234a660b438e2b792a1c4e4bd8b38da990b206db"
+      "sha256": "6147f825dffb256b8540c87f0f2f6715caa8481b834ca8555964245fafb89fbd"
     },
     {
       "key": "cmuh_common.roster.ui.duty",
       "remote_path": "src/cmuh_common/roster/ui/duty.py",
       "local_filename": "src/cmuh_common/roster/ui/duty.py",
       "version": "2026.12.23.4",
-      "sha256": "31d2f2620cfaed1bca58a434be5b9d33555ba8c98ba4d670caac3279dfc2a694"
+      "sha256": "366842078f89fbda4e154dff4c6075eafdfecbbc5f6417e2544624871c0d27dc"
     },
     {
       "key": "cmuh_common.roster.ui.held_dialog",
@@ -1314,25 +1300,18 @@
       "sha256": "387449e3b53b1a087680fd08adfc28586988bc7caede1a6fb402d0c646aa7a62"
     },
     {
-      "key": "cmuh_common.roster.ui.month_board",
-      "remote_path": "src/cmuh_common/roster/ui/month_board.py",
-      "local_filename": "src/cmuh_common/roster/ui/month_board.py",
-      "version": "2026.12.23.4",
-      "sha256": "086289d1e58321792edfe7186504fc34f0087d1049bb8abf6cea2b022d69b985"
-    },
-    {
       "key": "cmuh_common.roster.ui.session_leave",
       "remote_path": "src/cmuh_common/roster/ui/session_leave.py",
       "local_filename": "src/cmuh_common/roster/ui/session_leave.py",
       "version": "2026.12.23.4",
-      "sha256": "8dbf8626088bbe47baa85d86fcc6213357c9fc7a6330e24908ae1030126d7957"
+      "sha256": "e51df6545b125afb2534f4fb4bcc8d24089c75bd32f50f6de5fdd6096d579bfa"
     },
     {
       "key": "cmuh_common.roster.ui.settings",
       "remote_path": "src/cmuh_common/roster/ui/settings.py",
       "local_filename": "src/cmuh_common/roster/ui/settings.py",
       "version": "2026.12.23.4",
-      "sha256": "98e23196f1d6191562baa9ace0f16fb9e76e0f2aa8572059f6858b4b6c0df6f8"
+      "sha256": "1c9005f42cfc093362f450a5c8e84e29a0fdcd44f2d7f22ef51e0d99b6b1c6a5"
     },
     {
       "key": "cmuh_common.roster.ui.training_settings",
@@ -1353,7 +1332,7 @@
       "remote_path": "src/cmuh_common/roster/ui/vs_weekday_settings.py",
       "local_filename": "src/cmuh_common/roster/ui/vs_weekday_settings.py",
       "version": "2026.12.23.4",
-      "sha256": "efa1379cc9aa946317e20639a50af62ed0ce7002e8c2a061abde8c648fb98667"
+      "sha256": "2c545dc7ddda19a84dd44c23ffb0179971a2fcda1b4acf534eb4663c9c1f93e8"
     },
     {
       "key": "cmuh_common.roster.undo",
@@ -1640,7 +1619,7 @@
       "remote_path": "src/cmuh_common/ui_layout.py",
       "local_filename": "src/cmuh_common/ui_layout.py",
       "version": "2026.12.23.4",
-      "sha256": "66492fb4610f917184496f7725f86534016750a2efee7ea64882adf771114914"
+      "sha256": "4384fcbadba708f351e31112a434614726d070b809c28ccb53a8a9bc40339964"
     },
     {
       "key": "cmuh_common.ui_messages",
@@ -1668,7 +1647,7 @@
       "remote_path": "src/cmuh_common/ui_widgets.py",
       "local_filename": "src/cmuh_common/ui_widgets.py",
       "version": "2026.12.23.4",
-      "sha256": "3f86f43ba6521fb62c3d6e53dbe846dff82003855e1567ed971f0dc9f8a690eb"
+      "sha256": "e61bde476d27218929eeba086d2411a9ab091da2a205821ccb615326c0d68839"
     },
     {
       "key": "cmuh_common.update_policy",
@@ -1731,14 +1710,14 @@
       "remote_path": "src/consult_query.py",
       "local_filename": "src/consult_query.py",
       "version": "2026.12.23.4",
-      "sha256": "290b96b76800ba469d1d4bfadc0898ca5b1e532fcb125892ac50cb8c7403477a"
+      "sha256": "739261c08dcf9ef89d1ed616a67e21771fffc334044a358ee808eaca51cf1106"
     },
     {
       "key": "coord",
       "remote_path": "src/coord_detector.py",
       "local_filename": "src/coord_detector.py",
       "version": "2026.12.23.4",
-      "sha256": "79f3c57a8330c14f0258169a1e1207b4c9af07032ef653e1339458cd9a309270"
+      "sha256": "35f1223d8035a55cbd14ec9aa0afabccfc94213faca59f31cbafa5ec383cc2e2"
     },
     {
       "key": "main",
@@ -1773,7 +1752,7 @@
       "remote_path": "src/main_window/clinic_tab.py",
       "local_filename": "src/main_window/clinic_tab.py",
       "version": "2026.12.23.4",
-      "sha256": "7472f09e88c18071e64dde51d79998b9e3c3661c3d0f2973b2b29e523985a7f6"
+      "sha256": "49b3bb92406ec541397d1c9d1833f8fce85ad6de4b60ae22fe803d50a416b410"
     },
     {
       "key": "main_window.clinic_table",
@@ -1850,7 +1829,7 @@
       "remote_path": "src/scheduler.py",
       "local_filename": "src/scheduler.py",
       "version": "2026.12.23.4",
-      "sha256": "9a2264513c7e4b9869a73d2d0b7ead3a047966f42317e10ac4441edd323de691"
+      "sha256": "75a515ad0ec6a6c19fb2aa888b41acad6cb8504ea255e4de7ea58bae16d932b0"
     },
     {
       "key": "watchdog_runner",
