@@ -1710,7 +1710,7 @@
       "remote_path": "src/main.py",
       "local_filename": "src/main.py",
       "version": "2026.12.22.18",
-      "sha256": "dc5c443849bb22d754c25dd69df801610bbb14cc550569fdd8968435669d8253"
+      "sha256": "616becd3014338c237570bd816ff3edbfd32e2eb3591dcc296549278f587ef74"
     },
     {
       "key": "main_window.__init__",
@@ -1718,13 +1718,6 @@
       "local_filename": "src/main_window/__init__.py",
       "version": "2026.12.22.18",
       "sha256": "6aa959523a72bda159ec53215988fbf4dd066b91cdf284da56e21e1984026c21"
-    },
-    {
-      "key": "main_window.calendar_grid",
-      "remote_path": "src/main_window/calendar_grid.py",
-      "local_filename": "src/main_window/calendar_grid.py",
-      "version": "2026.12.22.18",
-      "sha256": "14661bc5f82cc416ba4b1a355fe59dfc2597836b3420c5e434cf164516e3da14"
     },
     {
       "key": "main_window.clinic_tab",
