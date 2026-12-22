@@ -1,5 +1,6 @@
 """門診月曆：資料怎麼整理成每一天，以及畫面不會悄悄少掉醫師。"""
 import threading
+import tkinter as tk
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
@@ -237,3 +238,63 @@ def test_old_numbers_are_faded_but_a_stopped_clinic_still_stands_out(tk_root):
                            Row("丙", "103", "22人", "normal")), 1600, 1400)
     ink = {view.itemcget(i, "text"): view.itemcget(i, "fill") for i in view.find_all() if view.type(i) == "text"}
     assert (ink["31"], ink["60"], ink["22"]) == (ui_theme.FADED, ui_theme.STOPPED.ink, ui_theme.INK)
+
+
+def test_staying_open_all_day_does_not_pile_up_commands(tk_root):
+    """每次重畫、點醫師、看「還有幾位」都不可以留下舊的命令或選單。"""
+    view = _draw(tk_root, _doctors(12))
+    weeks = view._weeks
+    view._menu = None
+
+    def once():
+        view._draw(everything=True)
+        view.pick("醫師0")
+        view.pick("")
+        title, days = weeks[0]
+        view.show([(title, (*days[:3], Day("12/24", "週四", sessions=(_doctors(3), (), ())), *days[4:])), weeks[1]])
+        view.show(weeks)
+        view._show_all(type("E", (), {"x_root": 0, "y_root": 0}), weeks[0][1][3].sessions[0])
+
+    popup, tk.Menu.tk_popup = tk.Menu.tk_popup, lambda *_a: None
+    try:
+        once()
+        counts = len(view._tclCommands or ()), len(view._menu._tclCommands or ()), len(view.children), len(view._commands)
+        for _ in range(5):
+            once()
+    finally:
+        tk.Menu.tk_popup = popup
+    assert counts == (len(view._tclCommands or ()), len(view._menu._tclCommands or ()), len(view.children),
+                      len(view._commands))
+
+
+def test_only_a_doctor_can_be_clicked(tk_root):
+    view = _draw(tk_root, _doctors(2))
+    picks = []
+    view._on_pick = picks.append
+    x0, y0, x1, y1 = view.bbox("day0_3_0_1")
+    for x, y, cursor in (((x0 + x1) // 2, (y0 + y1) // 2, "hand2"), (2, 2, "")):
+        view.event_generate("<Motion>", x=x, y=y)
+        view.event_generate("<Button-1>", x=x, y=y)
+        assert str(view.cget("cursor")) == cursor
+    assert picks == ["醫師1"]
+
+
+@pytest.mark.parametrize("shown, closing, redrawn", [(True, False, 1), (False, False, 0), (True, True, 0)])
+def test_new_lights_redraw_the_calendar(shown, closing, redrawn):
+    """燈號一更新，月曆上今天的人數與「已結束」就要跟著變。名稱要和月曆實際建立的一致。"""
+    from _main_sources import SRC
+
+    from main_window.clinic_tab import ClinicTabMixin
+    calls = []
+
+    class _Window(ClinicTabMixin):
+        def _schedule_refresh(self):
+            calls.append(1)
+
+    window = _Window.__new__(_Window)
+    window._shutting_down = closing
+    if shown:
+        window.summary_calendar = object()
+    window._redraw_calendar_after_lights()
+    assert len(calls) == redrawn
+    assert "self.summary_calendar = " in (SRC / "main_window" / "calendar_grid.py").read_text(encoding="utf-8")

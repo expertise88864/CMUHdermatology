@@ -192,3 +192,28 @@ def test_the_page_keeps_its_size_when_switching(tk_root):
     assert before == (app.notebook.winfo_width(), app.notebook.winfo_height()) and not sizes
     assert True in links_on and False in links_on
     window.destroy()
+
+
+def test_the_doctor_panel_moves_when_the_window_changes_size(tk_root):
+    """寬的視窗放在月曆旁邊，窄的蓋在上面；開著的時候改視窗大小也要跟著換。"""
+    from main_window.doctor_panel import DoctorPanel
+    window = tk.Toplevel(tk_root)
+    app = _Frame(window)
+    app._create_window_frame()
+    app.doctor_panel = DoctorPanel(app.notebook.master, app._shell_fonts, lambda: None)
+    wide = app._shell_fonts.px(shell.NARROW_WINDOW + DoctorPanel.WIDTH)
+
+    def at(width):
+        app._on_window_resized(SimpleNamespace(widget=window, width=width))
+        return app.doctor_panel.winfo_manager()
+
+    window.winfo_width = lambda: size[0]
+    size = [wide + 50]
+    assert at(size[0]) == ""                          # 沒打開就不會自己跑出來
+    app._show_doctor_panel(True)
+    assert at(size[0]) == "grid"
+    size[0] = wide - 50
+    assert at(size[0]) == "place"
+    size[0] = wide + 50
+    assert at(size[0]) == "grid"
+    window.destroy()

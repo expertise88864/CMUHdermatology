@@ -56,6 +56,7 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
         kind, state, foot = "closed", "已關診", f"{closed_at:%H:%M} 關診"
     elif result.get("is_closed"):
         kind, state = "closed", "已關診"
+        foot = state if light != NONE else ""      # 有號碼時燈號那一格寫號碼，要在這裡說明
     elif "休診" in status:
         kind, state = "off", "休診"
     elif "尚未開診" in status:
