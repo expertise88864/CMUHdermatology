@@ -17,12 +17,12 @@ change medical content, visual baselines, credentials, recipients or scoring.
    Do not use production screenshots as proof of candidate correctness.
 7. Run: python tools/delivery/_delivery.py verify FULL_SHA --phase candidate --wait 1800
 8. Review the whole PR once: python tools/pr_review.py (opens the PR if needed).
-   Gemini 4 Neon/xhigh (user decision 2026-12-19, replacing gpt-6.3-astra/medium and the
+   Gemini 4 Neon/high (user decision 2026-12-23, xhigh from 2026-12-19, replacing gpt-6.3-astra/medium and the
    earlier gpt-6.2-astra/gpt-6.1-sol reviewers; Antigravity CLI 1.6.1) read-only reviews
    merge-base(main, head)..head through tools/gemini_review.py, including resume rounds and
    pending backfill (a historical head: --pr N --worktree DIR); the wrapper audits the run as
    read-only and proves the actual model from the local conversation record. The verdict
-   goes to a PR comment and to the owner's `gemini-review/gemini-4-neon-xhigh` status on
+   goes to a PR comment and to the owner's `gemini-review/gemini-4-neon-high` status on
    the exact head. Promotion accepts only that context; old codex-review/gpt-* statuses do not count.
    Validate findings, fix only CONFIRMED ones, push, then python tools/pr_review.py --resume
    until APPROVE. A new head needs a new verdict. A finding REJECTED with evidence may be

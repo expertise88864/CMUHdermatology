@@ -1,10 +1,10 @@
-"""使用者 2026-12-19 定案:所有 review 與第二意見一律 Gemini 4 Neon / xhigh(tools/gemini_review.py)。
+"""使用者 2026-12-19 定案(2026-12-23 因額度由 xhigh 改 high):所有 review 與第二意見一律 Gemini 4 Neon / high(tools/gemini_review.py)。
 
 wrapper 測試照抄晨報 repo(tests/test_gemini_review_1219.py,PR #87);最後一段改為本 repo 的
 pr_review.py / 推 main 閘門(tools/delivery/_delivery.py)接線。
 
 agy 沒有唯讀沙箱,所以 wrapper 自己 fail closed:只認唯讀代理、只認 git 唯讀指令、
-整輪被權限中斷或沒有回應不是裁決、模型要從本機對話紀錄證明是 gemini-4-neon / xhigh。
+整輪被權限中斷或沒有回應不是裁決、模型要從本機對話紀錄證明是 gemini-4-neon / high。
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def _run(*steps: dict, response: str = "ok\n\nREQUEST_CHANGES", denied=None,
 
 
 def test_constants_follow_the_user_decision():
-    assert (g.MODEL_SLUG, g.MODEL, g.EFFORT) == ("gemini-4-neon-xhigh", "gemini-4-neon", "xhigh")
+    assert (g.MODEL_SLUG, g.MODEL, g.EFFORT) == ("gemini-4-neon-high", "gemini-4-neon", "high")
     settings = json.loads((ROOT / "tools" / "gemini_review_settings.json").read_text(encoding="utf-8"))
     deny = settings["permissions"]["deny"]
     for rule in ("write_file(*)", "read_url(*)", "execute_url(*)", "mcp(*)"):
@@ -67,7 +67,7 @@ def test_a_clean_read_only_run_passes_the_audit():
     (_run(_step("run_command", command="git diff HEAD --outp=x")), 6),  # git 寫檔(縮寫選項)
     (_run(_step("run_command", command="git -c core.pager=x log")), 6),
     (_run(_step("read_file", cid="00000000-0000-0000-0000-000000000000")), 6),  # 別的對話
-    (_run(model="gemini-4-neon-high"), 6),                            # 不是 xhigh
+    (_run(model="gemini-4-neon-xhigh"), 6),                            # 不是 high
     (_run(denied=[{"action": "command"}]), 5),                        # 整輪被權限中斷
     (_run(response=""), 5),                                           # 沒有回應
     ([{"event": "init", "conversation_id": CID, "init": {"model": g.MODEL_SLUG}}], 5),
@@ -103,8 +103,8 @@ def test_only_the_last_line_is_the_verdict(response, expected):
     assert g.verdict(response) == expected
 
 
-def _gen(served: bytes = b"gemini-4-neon", requested: bytes = b"gemini-4-neon-xhigh",
-         enum: bytes = b"MODEL_PLACEHOLDER_M535", non_gemini: bytes = b"false") -> bytes:
+def _gen(served: bytes = b"gemini-4-neon", requested: bytes = b"gemini-4-neon-high",
+         enum: bytes = b"MODEL_PLACEHOLDER_M532", non_gemini: bytes = b"false") -> bytes:
     catalogue = b"".join(b"\x12" + bytes([len(s)]) + s for s in (
         b"gemini-4-carbon-high", b"gemini-4-hydrogen-high", b"gemini-4-neon-medium"))
     return (catalogue + b"\xe2\x01" + bytes([len(requested)]) + requested + b"\xf2\x01"
@@ -123,7 +123,7 @@ def _db(home: Path, *rows: bytes) -> None:
     con.close()
 
 
-def test_model_proof_accepts_only_neon_xhigh(tmp_path, monkeypatch):
+def test_model_proof_accepts_only_neon_high(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_REVIEW_HOME", str(tmp_path))
     _db(tmp_path, _gen(), _gen())
     g.prove_model(CID, 0)
@@ -131,8 +131,8 @@ def test_model_proof_accepts_only_neon_xhigh(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("row", [
     _gen(served=b"gemini-4-hydrogen"),                       # 伺服器實際用了別的模型
-    _gen(requested=b"gemini-4-neon-high"),                   # 請求的不是 xhigh
-    _gen(enum=b"MODEL_PLACEHOLDER_M532"),                    # effort 代碼不是 xhigh
+    _gen(requested=b"gemini-4-neon-xhigh"),                   # 請求的不是 high
+    _gen(enum=b"MODEL_PLACEHOLDER_M535"),                    # effort 代碼不是 high
     _gen(non_gemini=b"true"),
 ])
 def test_model_proof_rejects_any_other_generation(tmp_path, monkeypatch, row):
@@ -146,14 +146,14 @@ def test_model_proof_rejects_any_other_generation(tmp_path, monkeypatch, row):
 def test_model_proof_reads_the_requested_slug_once_per_turn(tmp_path, monkeypatch):
     """實測:只有每輪第一筆紀錄帶請求的 slug;回應 hash 開頭的 0 會被省略(15 碼)。"""
     monkeypatch.setenv("GEMINI_REVIEW_HOME", str(tmp_path))
-    later = _gen().replace(b"\xe2\x01\x13gemini-4-neon-xhigh", b"").replace(b'"\x1088f2fd2abe89feb1', b'"\x0f8f2fd2abe89feb1')
+    later = _gen().replace(b"\xe2\x01\x12gemini-4-neon-high", b"").replace(b'"\x1088f2fd2abe89feb1', b'"\x0f8f2fd2abe89feb1')
     _db(tmp_path, _gen(), later, later)
     g.prove_model(CID, 0)
 
 
 def test_model_proof_fails_when_no_record_names_the_request(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_REVIEW_HOME", str(tmp_path))
-    later = _gen().replace(b"\xe2\x01\x13gemini-4-neon-xhigh", b"")
+    later = _gen().replace(b"\xe2\x01\x12gemini-4-neon-high", b"")
     _db(tmp_path, later)
     with pytest.raises(g.Fail):
         g.prove_model(CID, 0)
@@ -237,7 +237,7 @@ UUID_SID = "0" * 8 + "-0000-0000-0000-" + "0" * 12
 def test_pr_review_uses_the_gemini_wrapper_and_context():
     assert pr.wrapper() == "tools/gemini_review.py"
     assert (pr.MODEL, pr.EFFORT) == (g.MODEL, g.EFFORT)
-    assert pr.CONTEXT == "gemini-review/gemini-4-neon-xhigh"
+    assert pr.CONTEXT == "gemini-review/gemini-4-neon-high"
     assert "codex-review/gpt-6.3-astra" in pr.LEGACY_CONTEXTS
     gate = _load("delivery_2026_12_19", "tools/delivery/_delivery.py")
     assert gate.REVIEW_CONTEXT == pr.CONTEXT
@@ -450,7 +450,7 @@ def test_a_quota_error_never_hides_a_disallowed_step():
 
 
 _CRASH = "error: RESOURCE_EXHAUSTED: weekly limit reached"      # 沒有 result 事件的額度用完
-_WRONG_MODEL = _run(model="gemini-4-neon-high")[0]
+_WRONG_MODEL = _run(model="gemini-4-neon-xhigh")[0]
 
 
 @pytest.mark.parametrize("events, stderr", [
@@ -555,3 +555,38 @@ def test_every_generation_is_proven_and_a_verdictless_round_is_not_recorded(monk
 def test_the_reviewer_is_told_that_commas_and_stop_parsing_are_denied():
     """外審 PR #89:逗號與 --% 會被拒絕並中斷整輪,指令說明要先講清楚。"""
     assert "commas" in g.TOOLS_NOTE and "--%" in g.TOOLS_NOTE and "1,20" in g.TOOLS_NOTE
+
+
+def _installed(monkeypatch, tmp_path, versions: dict[str, str]) -> list[dict]:
+    """假裝裝了幾份 CLI;回傳每次啟動時收到的環境變數。"""
+    seen: list[dict] = []
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    package = (tmp_path / "Microsoft" / "WinGet" / "Packages"
+               / "Google.AntigravityCLI_Microsoft.Winget.Source_8wekyb3d8bbwe" / "agy.exe")
+    paths = {"link": tmp_path / "agy.exe", "package": package}
+    for name in versions:
+        paths[name].parent.mkdir(parents=True, exist_ok=True)
+        paths[name].write_bytes(b"")
+    by_path = {str(paths[name]): version for name, version in versions.items()}
+    monkeypatch.delenv("GEMINI_REVIEW_AGY", raising=False)
+    monkeypatch.setattr(g.shutil, "which", lambda _: str(paths["link"]) if "link" in versions else None)
+
+    def run(cmd, **kw):
+        seen.append(kw["env"])
+        return g.subprocess.CompletedProcess(cmd, 0, by_path[cmd[0]] + "\n", "")
+    monkeypatch.setattr(g.subprocess, "run", run)
+    return seen
+
+
+def test_a_self_updated_link_does_not_hide_the_pinned_cli(monkeypatch, tmp_path):
+    """2026-12-22:CLI 自己把 Links 裡的執行檔換成 1.6.2,套件資料夾仍是核對過的 1.6.1。"""
+    seen = _installed(monkeypatch, tmp_path, {"link": "1.6.2", "package": g.CLI_VERSION})
+    assert Path(g.agy_binary()).parent.name.startswith("Google.AntigravityCLI")
+    assert all(env["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" for env in seen)
+
+
+def test_only_unverified_versions_installed_still_fails_closed(monkeypatch, tmp_path):
+    _installed(monkeypatch, tmp_path, {"link": "1.6.2", "package": "1.6.3"})
+    with pytest.raises(g.Fail) as err:
+        g.agy_binary()
+    assert err.value.code == 6 and "1.6.2" in str(err.value) and "1.6.3" in str(err.value)

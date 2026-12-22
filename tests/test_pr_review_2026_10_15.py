@@ -25,7 +25,7 @@ class FakeAPI:
 
 
 class ReviewerProfileTests(unittest.TestCase):
-    """User decision 2026-12-19: every review runs Gemini 4 Neon / xhigh (tools/gemini_review.py)."""
+    """User decision 2026-12-19: every review runs Gemini 4 Neon / high (tools/gemini_review.py)."""
 
     def test_pr_review_matches_the_wrapper_and_the_delivery_gate(self):
         spec = importlib.util.spec_from_file_location("gemini_review_profile", ROOT / "tools" / "gemini_review.py")
@@ -34,14 +34,14 @@ class ReviewerProfileTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("_delivery_gate", ROOT / "tools" / "delivery" / "_delivery.py")
         delivery = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(delivery)
-        self.assertEqual((pr.MODEL, pr.EFFORT), ("gemini-4-neon", "xhigh"))
+        self.assertEqual((pr.MODEL, pr.EFFORT), ("gemini-4-neon", "high"))
         self.assertEqual((gemini.MODEL, gemini.EFFORT), (pr.MODEL, pr.EFFORT))
-        self.assertEqual(gemini.MODEL_SLUG, "gemini-4-neon-xhigh")
-        self.assertEqual(pr.CONTEXT, "gemini-review/gemini-4-neon-xhigh")
+        self.assertEqual(gemini.MODEL_SLUG, "gemini-4-neon-high")
+        self.assertEqual(pr.CONTEXT, "gemini-review/gemini-4-neon-high")
         self.assertEqual(delivery.REVIEW_CONTEXT, pr.CONTEXT)
         self.assertEqual(pr.wrapper(), "tools/gemini_review.py")
         # Every earlier reviewer is retired: read for backfill ranges only.
-        self.assertEqual(pr.LEGACY_CONTEXTS, ("codex-review/gpt-6.3-astra", "codex-review/gpt-6.2-astra",
+        self.assertEqual(pr.LEGACY_CONTEXTS, ("gemini-review/gemini-4-neon-xhigh", "codex-review/gpt-6.3-astra", "codex-review/gpt-6.2-astra",
                                               "codex-review/gpt-6.1-sol"))
         self.assertNotIn(pr.CONTEXT, pr.LEGACY_CONTEXTS)
 
@@ -394,7 +394,7 @@ class RecordRetryTests(unittest.TestCase):
         base = {"repo": "owner/repo", "pr": 7, "verdict": "APPROVE", "base": "c" * 40, "head": SHA,
                 "session": "s", "bound_session": "s", "message": "APPROVE", "resume": False}
         for profile in ({}, {"model": "gpt-6.1-sol", "effort": "xhigh", "prompt_verified": True},
-                        {"model": pr.MODEL, "effort": "high", "prompt_verified": True},
+                        {"model": pr.MODEL, "effort": "xhigh", "prompt_verified": True},
                         {"model": pr.MODEL, "effort": "medium", "prompt_verified": True},
                         {"model": "gpt-6.1-sol", "effort": pr.EFFORT, "prompt_verified": True},
                         {"model": "gpt-6.2-astra", "effort": "medium", "prompt_verified": True},

@@ -2,12 +2,12 @@
 """One review per pull request (user decision 2026-10-15).
 
 Reviews the whole PR range merge-base(main, head)..head with the repository's
-read-only Gemini wrapper tools/gemini_review.py (Gemini 4 Neon / xhigh since 2026-12-19,
+read-only Gemini wrapper tools/gemini_review.py (Gemini 4 Neon since 2026-12-19, high since 2026-12-23,
 model and read-only run verified by the wrapper),
 then records the outcome on GitHub instead of in commits:
 
 * a PR comment with the verdict, exact base/head SHAs, session and findings;
-* a commit status ``gemini-review/gemini-4-neon-xhigh`` on the exact head SHA, which
+* a commit status ``gemini-review/gemini-4-neon-high`` on the exact head SHA, which
   ``tools/delivery/_delivery.py`` checks before promoting that SHA to main.
 
 Usage (clean checkout of the exact, already pushed codex/* head):
@@ -39,14 +39,14 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTEXT = "gemini-review/gemini-4-neon-xhigh"   # 使用者 2026-12-19:改 Gemini 4 Neon / xhigh
+CONTEXT = "gemini-review/gemini-4-neon-high"   # 使用者 2026-12-23:xhigh 太花額度,改 high
 # Retired reviewer contexts (newest first): read only to recover the range a historical
 # review covered (backfill); never accepted as approval (tools/delivery/_delivery.py
 # ignores them). A merged PR they APPROVED was reviewed under the rules of its time and is
 # no longer listed by --pending; their quota-pending is re-reviewed with the new model.
-LEGACY_CONTEXTS = ("codex-review/gpt-6.3-astra", "codex-review/gpt-6.2-astra", "codex-review/gpt-6.1-sol")
+LEGACY_CONTEXTS = ("gemini-review/gemini-4-neon-xhigh", "codex-review/gpt-6.3-astra", "codex-review/gpt-6.2-astra", "codex-review/gpt-6.1-sol")
 MODEL = "gemini-4-neon"
-EFFORT = "xhigh"
+EFFORT = "high"
 MARKER = "<!-- codex-pr-review -->"
 LOCK_TOKEN = ""   # set while this process holds .codex-review/review.lock
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -404,7 +404,7 @@ def finish(api: API, pr: dict, entry: dict, binding: Path, unrecorded: Path) -> 
 
 def current_profile(entry: dict) -> bool:
     """A saved verdict was produced by the configured reviewer (user decision 2026-12-19:
-    gemini-4-neon / xhigh). Verdicts saved without a profile, or by a retired one, must
+    gemini-4-neon / high). Verdicts saved without a profile, or by a retired one, must
     never be posted under the current status context. A review verdict also needs the
     wrapper's proof for its round (see prompt_proof)."""
     if entry.get("model") != MODEL or entry.get("effort") != EFFORT:
@@ -418,7 +418,7 @@ def prompt_proof(verdict: str, session: str) -> bool:
 
     tools/gemini_review.py exits 0/2 (APPROVE / REQUEST_CHANGES) only after it audited
     the run as read-only, found HEAD and the working tree unchanged, and proved from the
-    local conversation record that every generation was gemini-4-neon at the xhigh enum;
+    local conversation record that every generation was gemini-4-neon at the high enum;
     it then records that conversation id. The prompt goes to the native agy binary as one
     argument, so the truncating codex.cmd shim this proof once guarded against is gone.
     Any other outcome (quota, no verdict, not proven) is no proof."""
