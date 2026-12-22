@@ -450,7 +450,7 @@ def test_refresh_batches_use_local_executor_instead_of_bg_queue():
 
 
 def test_duty_info_uses_local_executor_instead_of_bg_queue():
-    for rel_path in ("src/main.py",):
+    for rel_path in ("src/cmuh_common/duty_query.py",):
         src = _function_source(ROOT / rel_path, "_fetch_all_duty_info")
 
         assert 'thread_name_prefix="DutyInfo"' in src
@@ -459,8 +459,8 @@ def test_duty_info_uses_local_executor_instead_of_bg_queue():
 
 
 def test_duty_info_is_single_flight_and_only_caches_complete_success():
-    for rel_path in ("src/main.py",):
-        full_src = (ROOT / rel_path).read_text(encoding="utf-8")
+    for rel_path in ("src/cmuh_common/duty_query.py",):
+        full_src = (ROOT / "src" / "main.py").read_text(encoding="utf-8")   # 初值仍在主程式
         fetch_src = _function_source(ROOT / rel_path, "_fetch_all_duty_info")
         single_src = _function_source(ROOT / rel_path, "_run_single_duty_query")
 
@@ -478,7 +478,7 @@ def test_duty_info_is_single_flight_and_only_caches_complete_success():
 
 
 def test_duty_queries_report_success_for_daily_cache_decision():
-    for rel_path in ("src/main.py",):
+    for rel_path in ("src/cmuh_common/duty_query.py",):
         for name in ("fetch_duty_doctor", "fetch_saturday_duty_doctor", "fetch_duty_vs"):
             src = _function_source(ROOT / rel_path, name)
 

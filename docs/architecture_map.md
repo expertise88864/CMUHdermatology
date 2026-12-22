@@ -35,6 +35,7 @@
 | 止掛門檻與提醒 | `threshold_policy.py`；是否已寄過 `alert_state.py` |
 | 縮寫展開 | 鍵盤攔截與展開 `abbrev_engine.py`；頁面與掛載 `abbrev_tab.py` |
 | 打卡狀態燈號（只查詢，不打卡） | `clock_status.py` |
+| 值班醫師兩行（今天、本週六） | `duty_query.py`；文字排法 `duty_summary.py` |
 | 全黑螢幕 | `screen_blackout.py` |
 
 ## 排班（`roster/`）
