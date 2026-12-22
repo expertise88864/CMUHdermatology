@@ -345,9 +345,8 @@ class TestTheCallersActuallyStoreTheBody:
     def test_the_alert_sender_gates_the_body_on_optin(self):
         """★共用 helper 預設不落地★(外審 AD-3 第 1 輪 P1-3):讀回稽核不符
         等呼叫端的內文含病歷號 —— 只有止掛那兩條臨床路徑 opt-in。"""
-        with io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                     encoding="utf-8") as f:
-            src = f.read()
+        from _alert_sources import alert_text
+        src = alert_text()
         i = src.index("def _send_alert_email_via_smtp(")
         block = src[i:i + 7000]
         assert 'if durable_body else ""' in block, (
@@ -356,7 +355,7 @@ class TestTheCallersActuallyStoreTheBody:
         assert src.count("durable_body=True") == 2, (
             "opt-in 的呼叫端數量變了 —— 只有止掛兩條臨床路徑可以落地")
         j = src.index("def _notify_audit_mismatch(")
-        audit = src[j:src.index("def _send_alert_email_via_smtp(")]
+        audit = src[j:src.index("\ndef ", j)]
         assert "durable_body" not in audit, (
             "★讀回稽核告警的內文含病歷號,不可以落地★")
 

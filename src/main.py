@@ -1,9 +1,19 @@
 # -*- coding: utf-8 -*-
-# =============================================================================
-# 由 scripts/transform_pyw.py 自動生成。
-# 重構自 _originals/中國醫皮膚科主程式.pyw
-# 共用基底已抽出至 cmuh_common/，本檔僅保留業務邏輯（UI、抓網、熱鍵等）。
-# =============================================================================
+"""中國醫皮膚科主程式：門診視窗、HIS 熱鍵、門診燈號與掛號提醒。
+
+這個檔案的順序（用函式或類別名稱搜尋最快）：
+
+1. 啟動準備：套件檢查、設定、日誌、共用狀態。
+2. HIS 熱鍵 F1–F5、F8–F11：`script_F…_adaptive`；照光劑量的計算規則在 `cmuh_common/uvb_dose.py`。
+3. 門診與掛號：抓取、刷新排程、門診燈號資料。
+4. `AutomationApp`：主視窗、設定頁、月曆表格、燈號小視窗、關閉流程。
+5. 檔尾 `if __name__ == "__main__"`：管理員權限、確認沒有重複開啟、啟動畫面、建立主視窗。
+
+`AutomationApp` 的部分功能在其他檔案（以 mixin 併入）：縮寫展開 `abbrev_tab.py`、
+打卡狀態 `clock_status.py`、值班醫師 `duty_query.py`、止掛提醒 `stop_signup_alerts.py`。
+要改某個功能該看哪個檔，見 docs/architecture_map.md。新功能請放進 `cmuh_common/` 的模組，
+本檔有行數上限（tools/ci/size_ceilings.json）。
+"""
 # [perf r5] PEP 563：讓所有型別註解變成字串、
 # 延後求值。這樣才能把重量級的 requests/urllib3/bs4 import 從模組頂層(splash 之前)延後到
 # AutomationApp.__init__(splash 之後)，加快感知啟動。本檔無 get_type_hints/dataclass，
@@ -36,7 +46,6 @@ from cmuh_common.atomic_io import safe_load_json_ex as _safe_load_json_ex
 from cmuh_common.config_io import load_json_dict, load_json_list
 from cmuh_common.app_settings import (
     settings_recovery_incomplete as _settings_recovery_incomplete,
-    unprovable_settings as _settings_unprovable,
     load_doctors_settings as _load_doctors_settings,
     doctors_overwrite_done_write as _doctors_overwrite_done_write,
     clear_load_failed as _clear_settings_load_failed,
@@ -151,20 +160,10 @@ from cmuh_common.audit_events import (
 # [P2-06 第五刀(a) 第二批 2026-08-02] 勿擾窗判斷與「已寄止掛信」紀錄搬出 AutomationApp
 # （兩支都完全不碰 self）。搬的過程中發現讀檔失敗會把紀錄整批覆蓋掉，一併修掉。
 from cmuh_common.alert_state import (
-    PENDING_EXPIRE as _PENDING_EXPIRE,
     PENDING_FILENAME as _ALERT_PENDING_FILENAME,
-    PENDING_MAX_AGE_SEC as _ALERT_PENDING_MAX_AGE_SEC,
-    PENDING_PROMOTE as _PENDING_PROMOTE,
-    PENDING_RELEASE as _PENDING_RELEASE,
-    decide_pending as _decide_alert_pending,
     is_within_dnd_window as _is_within_dnd_window,
-    is_suppressing as _alert_pending_is_suppressing,
     load_alert_email_sent as _load_alert_email_sent_from,
     load_alert_pending as _load_alert_pending_from,
-    new_pending_entry as _new_alert_pending_entry,
-    pending_for_save as _alert_pending_for_save,
-    same_pending_generation as _same_alert_pending_gen,
-    records_for_save as _alert_records_for_save,
 )
 from cmuh_common.tk_stability import (
     ThrottledExceptionLog as _ThrottledExceptionLog,
@@ -210,7 +209,6 @@ from cmuh_common.reg52_parse import (
     parse_tcmc_schedule as _parse_tcmc_schedule,
     parse_branch_schedule as _parse_branch_schedule,
     parse_auh_reg52_schedule as _parse_auh_reg52_schedule,
-    parse_appt_item_for_alert as _parse_appt_item_for_alert,
 )
 # [P2-06 分層第四刀(b) 2026-08-01] 外部來源的韌性層（TTL 快取／解析快取／
 # 熔斷器／來源退避節流）連同它們自己的模組級狀態搬到
@@ -293,7 +291,20 @@ from cmuh_common.clinic_store import (
     save_light_sample as _cs_save_light_sample,
 )
 from cmuh_common.duty_query import DutyQueryMixin
+from cmuh_common.stop_signup_alerts import (
+    ALERT_EMAIL_SENT_FILENAME,
+    ALERT_EMAIL_SENT_RETAIN_DAYS,
+    StopSignupAlertsMixin,
+    _EXT_BRANCH_DISPLAY_SUFFIX,
+    _stop_alerts_suspended_reason,
+)
 from cmuh_common.abbrev_tab import AbbrevTabMixin
+from cmuh_common.alert_mail import (
+    _flush_delivery_ledger_before_exit,
+    _kick_off_alert_reconcile,
+    _send_alert_email_via_smtp,
+    _warn_alert_has_no_recipients,
+)
 from cmuh_common.clock_status import (
     CLOCK_ERR_DISABLED,
     ClockStatusMixin,
@@ -1112,38 +1123,6 @@ _HIS_VERSION_FULL_RE = re.compile(r"[Vv]\.?\s*(\d{6,8}(?:\.\d{1,3})*)")
 _CANARY_HIS_SURFACE = "his_menu"
 _HIS_CANARY_POLICY = _CANARY_POLICY_NOTIFY_ONLY
 
-# ── 設定不可證明時的止掛政策(單一可見宣告,與金絲雀同一個模式)────────────
-# ★[R2-P2-01 使用者定案 2026-08-31:B 案]★ 設定交易被中止【且】某個交易前
-# 存在的檔備份也遺失時,那份 live 設定無法證明是舊值還是未提交的新值 ——
-# 用它算出來的止掛提醒可能是錯的,而★錯的通知會被當成對的★,比暫時沒有
-# 通知更危險。定案:該狀態下【停用止掛提醒】(查詢/畫面等其餘功能照常),
-# 復原完成(或備份回來)自動恢復,毋須人工開關。
-# ★未來若要改回照發:把這個常數改成 False,不要在別處偷接判斷。★
-_SUSPEND_STOP_ALERTS_ON_UNPROVABLE_SETTINGS = True
-_unprovable_alert_logged = False        # 只記一次 log(避免每輪掃描洗版)
-
-
-def _stop_alerts_suspended_reason() -> "str | None":
-    """止掛提醒現在該不該停;該停回人話原因,否則 None。★兩條止掛路徑都問它★。"""
-    global _unprovable_alert_logged
-    if not _SUSPEND_STOP_ALERTS_ON_UNPROVABLE_SETTINGS:
-        return None
-    try:
-        bad = _settings_unprovable()
-    except Exception:
-        logging.debug("[設定] 止掛暫停判定失敗(當作不暫停)", exc_info=True)
-        return None
-    if not bad:
-        _unprovable_alert_logged = False   # 狀態解除 → 下次再發生要重新記
-        return None
-    reason = ("止掛提醒暫停:設定檔 " + "、".join(bad)
-              + " 的上次存檔交易未完成且備份遺失,目前內容無法證明是哪一版 ——"
-              "用它發提醒可能發錯。請重新啟動主程式讓還原再試一次;"
-              "還原完成後提醒自動恢復(其餘功能不受影響)。")
-    if not _unprovable_alert_logged:
-        logging.error("[ALERT] %s", reason)
-        _unprovable_alert_logged = True
-    return reason
 # [codex] 不再保留「最近裁決/現況指紋」的可變全域——安全關鍵路徑(寫入 gate、重新校正)
 # 與設定頁顯示都【自足即時採樣】(用當下 hwnd 的 title 現算),徹底免除跨緒覆寫/清空競態。
 _his_canary_warned = False      # 疑似改版警告只記一次 log(避免洗版),非競態敏感
@@ -1605,114 +1584,8 @@ _LEDGER_FLUSH_TIMEOUT_SEC = 2.0
 _ledger_shutting_down = False
 
 
-def _flush_delivery_ledger_before_exit() -> None:
-    """關閉前把【寄送帳本】還沒落地的變更補寫一次。
-
-    ★[2026-08-08 外審第 10 輪第 3 回 P2-2]★ 這裡原本只排空【動作稽核】帳本
-    (`_flush_ledger_before_exit`),寄送帳本完全沒被收尾 —— 而主程式是走
-    `os._exit(0)` 結束的,`atexit` 不會跑。寫回失敗用完有界重試之後,
-    那筆終局狀態就只留在記憶體,磁碟上還是 SUBMITTING。
-    """
-    try:
-        led = _alert_ledger_obj
-    except Exception:
-        return
-    if led is None:
-        return
-    try:
-        led.flush()
-    except Exception:
-        logging.debug("[delivery] 關閉前補寫寄送帳本失敗(忽略)", exc_info=True)
-
-
 # [2026-08-10 穩定性] 診間燈號迴圈例外的節流器(5 秒重排=不節流會洗版)
 _CLINIC_LOOP_THROTTLE = _ThrottledExceptionLog()
-
-_alert_reconciler = None
-_alert_reconciler_lock = threading.Lock()
-_alert_reconcile_inflight = False
-
-
-def _kick_off_alert_reconcile(after=None) -> bool:
-    """在背景跑一輪止掛信回查。→ 有沒有真的開起來（single-flight）。
-
-    ★[外審第 2 輪 #3] 絕不可以串在刷新的關鍵路徑上★
-    第一版直接在刷新 worker 裡同步呼叫。一輪最多回查 5 筆，每一筆
-    `find_message_in_sent()` 各自開一條 IMAP 連線、socket timeout 12 秒 ——
-    IMAP 主機不可達時，**掛號資料在送出第一個查詢之前就先卡 60 秒以上**，
-    而且每 10 分鐘重來一次。止掛提醒本身就會跟著延遲。
-    為了觀測寄信結果而延後臨床資料，方向完全反了。
-
-    ★single-flight★ 上一輪還沒跑完就不要再開一條：IMAP 慢的時候，
-    每次刷新各開一條執行緒會累積成一堆卡住的連線（而它們正是慢的原因）。
-    """
-    global _alert_reconcile_inflight
-    with _alert_reconciler_lock:
-        if _alert_reconcile_inflight:
-            logging.debug("[delivery] 上一輪回查還沒結束 → 這次不另開")
-            return False
-        _alert_reconcile_inflight = True
-
-    def _worker():
-        global _alert_reconcile_inflight
-        try:
-            try:
-                _reconcile_alert_deliveries()
-            except Exception:
-                logging.debug("[delivery] 背景回查失敗(不影響任何事)",
-                              exc_info=True)
-            # ★[#71] 掃描【一定要在回查之後】★ 它要用的是收斂【之後】的
-            #   帳本狀態；排在前面的話，每一輪看到的都是上一輪的結果。
-            # ★而且回查失敗時照樣要跑★ 逾期解除抑制那條路不可以依賴
-            #   回查成功 —— 那正是「出口依賴一個會壞的東西」。
-            #   所以它在【外層】try 裡、自己再包一層，不是接在 except 後面。
-            if after is not None:
-                try:
-                    after()
-                except Exception:
-                    logging.debug("[ALERT] 抑制紀錄掃描失敗", exc_info=True)
-        finally:
-            with _alert_reconciler_lock:
-                _alert_reconcile_inflight = False
-
-    try:
-        threading.Thread(target=_worker, name="AlertReconcile",
-                         daemon=True).start()
-        return True
-    except Exception:
-        # 開不出執行緒(資源耗盡)→ 放掉旗標，下一輪再試。★不可以留著卡住★
-        with _alert_reconciler_lock:
-            _alert_reconcile_inflight = False
-        logging.debug("[delivery] 開不出回查執行緒", exc_info=True)
-        return False
-
-
-def _reconcile_alert_deliveries(now=None, finder=None) -> int:
-    """把【止掛信】帳上的 UNKNOWN／卡住的 SUBMITTING 拿去寄件備份回查。
-
-    ★[2026-08-09 外審 P1-04] 主程式也必須自己收斂★
-    回查原本只寫在 `consult_query.py` 裡,但寫進這本帳的有兩支程式 ——
-    止掛提醒信是【主程式】寄的。只跑主程式、沒裝會診查詢的診間電腦,
-    那些 UNKNOWN 與卡住的 SUBMITTING **永遠不會有人去收斂**;
-    一旦把帳本接成寄送閘門,它們會永久擋住同一個 business key 的重寄。
-
-    實作與會診端共用 `cmuh_common.delivery_reconcile`,節流是跨 process 的
-    (同一台機器上兩支程式不會同時回查同一批)。fail-open:壞掉不影響刷新。
-    """
-    global _alert_reconciler
-    try:
-        with _alert_reconciler_lock:
-            if _alert_reconciler is None:
-                from cmuh_common.delivery_reconcile import Reconciler
-                # lambda = 延遲查找（見 consult_query 同一處的說明）
-                _alert_reconciler = Reconciler(lambda: _get_alert_ledger(),
-                                               tag="delivery/alert")
-            rec = _alert_reconciler
-        return rec.run_once(now=now, finder=finder)
-    except Exception:
-        logging.debug("[delivery] 止掛信回查失敗(不影響刷新)", exc_info=True)
-        return 0
-
 
 def _flush_ledger_before_exit(timeout: float = _LEDGER_FLUSH_TIMEOUT_SEC) -> bool:
     """[codex P2] os._exit(0) 前把佇列中的稽核紀錄盡量寫完(daemon 緒會被直接砍掉)。
@@ -7641,17 +7514,6 @@ def _doctor_code_sort_key(doc_no) -> tuple:
     return (0, int(digits), text.lower())
 
 
-_EXT_BRANCH_DISPLAY_SUFFIX = {
-    "east": "(東區分院)",
-    "auh": "(亞大)",
-    "huihe": "(惠和醫院)",
-    "huisheng": "(惠盛醫院)",
-    # [2026-09-01 使用者] 臺中市立老人復健綜合醫院 —— 張廖年峰醫師的門診
-    #   已移到這裡,本院不再有他的門診;總覽表以「(老人醫院)」標示為外院。
-    "tcmc": "(老人醫院)",
-}
-
-
 # _strip_ext_appointments: 抽到 cmuh_common.appt_utils
 
 
@@ -8411,42 +8273,6 @@ _CLINIC_LIGHT_WRITE_FAIL_ALERT_AT = 20
 FLOATING_ERROR_HIDE_STREAK = 3
 CLINIC_LIGHT_HISTORY_WINDOW_MINUTES = 9
 CLINIC_DYNAMIC_STATE_FILENAME = "clinic_dynamic_state.json"
-# ── 止掛提醒:不依賴 UI 的背景掃描前瞻天數(使用者定案 2026-07-17)────────────────
-# 【為何存在】原本止掛提醒是寄生在主行事曆 refresh(_update_grid_data 且 is_future=False)
-# 裡,而主行事曆錨在【本週一 + 2 週】→ 實際可提前偵測的天數會隨週內遞減(週一 13 天、
-# 週五只剩 9 天、週日只剩 7 天);更遠的診次只出現在「未來週次」分頁,那裡傳 is_future=True
-# 直接把寄信關掉、且資料只在該分頁被點開時才更新。結果:兩三週前就掛滿的熱門診次【永遠
-# 不會提醒】(使用者實例 2026-07-17:7/30 晚上張廖年峰已 >129 人卻沒收到信)。
-# 改為固定「今天起 N 天」,與日曆週脫鉤。
-STOP_SIGNUP_SCAN_DAYS = 28
-
-# 已寄出的止掛提醒信記錄(跨重啟去重用)。notify_key 內含日期。
-# [MN-04] 止掛不限今天:對遠期診次寄信後,若在該診次到來前重啟,保留期以「寄出日」過濾
-# ——保留期若短於前瞻視窗,遠期診次的記錄會在該診次到來【之前】就被剪掉 → 去重失效 →
-# 同一診次重寄。故保留期【必須】大於 STOP_SIGNUP_SCAN_DAYS,且兩者綁在一起,免得日後有人
-# 只調前瞻天數卻忘了同步保留期(28 天前瞻 + 21 天保留 = 第 21 天重寄一次)。
-ALERT_EMAIL_SENT_FILENAME = "alert_email_sent.json"
-ALERT_EMAIL_SENT_RETAIN_DAYS = STOP_SIGNUP_SCAN_DAYS + 14
-
-
-# ── 止掛提醒醫師註冊表(單一真實來源)──────────────────────────────────────────
-# 【為何存在:2026-08-06 外審 P1-01 的教訓】
-# 舊做法把「哪些醫師要止掛提醒」用一條條 `if doc_name == "X" and self.alert_x_enabled`
-# 散在【四條互不相干的路徑】:當週行事曆上色/通知、遠期背景掃描、優先刷新分級、設定頁。
-# 2026-08-06 新增黃建仁/謝佳陵時接了門檻表、開關、存檔、UI、當週行事曆共九處,唯獨漏了
-# 【遠期背景掃描】—— 於是使用者勾了開關,兩三週前就掛滿的診次永遠不寄提醒,而那正是遠期
-# 掃描當初存在的唯一理由。最惡劣的是它【靜默】:UI 一切正常,信就是不來。
-# 【修法】名字→開關屬性名 的註冊表當單一來源;所有通知路徑一律走
-# `_enabled_doctor_threshold_maps()` / `_is_doctor_alert_enabled()`,不再各自 if。
-# 【新增醫師只要改兩個地方】:這裡 + threshold_policy.DEFAULT_THRESHOLDS(與設定頁欄位)。
-ALERT_DOCTORS = {
-    "沈冠宇": "alert_shen_enabled",
-    "陳駿升": "alert_chen_enabled",
-    "黃建仁": "alert_huang_enabled",
-    "謝佳陵": "alert_hsieh_enabled",
-}
-
-
 # ── 個別醫師止掛「優先刷新」分級（2026-07-13 使用者需求）───────────────────────
 # 越接近門檻刷越密（只刷【該醫師】、不連動其他醫師）：
 #   門檻-10(near)→ 30 分、門檻-5(mid)→ 15 分、門檻-3(critical)→ 10 分。
@@ -8800,373 +8626,8 @@ def _log_reg64_table_missing_once(room_code, had_light_anchor: bool,
         logging.debug("[reg64] 表格缺失診斷記錄失敗", exc_info=True)
 
 
-_ALERT_NO_RECIPIENT_WARNED_DAY = [""]
-
-
-def _warn_alert_has_no_recipients(where: str, *,
-                                  threshold_reached: bool = True) -> None:
-    """收件人清單是空的 → 告警不會寄出。節流成一天一次(掃描是分鐘級迴圈,不節流會洗版)。
-
-    threshold_reached:呼叫點是否【已經確認有診次達到門檻】。
-    [外審] 措辭必須跟呼叫點確知的事實一致 —— 遠期掃描是在【還沒檢查任何診次之前】
-    就因為沒有收件人而返回,那時說「已達門檻」是程式不知道的事。
-    """
-    today_s = datetime.now().strftime("%Y-%m-%d")
-    if _ALERT_NO_RECIPIENT_WARNED_DAY[0] == today_s:
-        return
-    _ALERT_NO_RECIPIENT_WARNED_DAY[0] = today_s
-    what = ("已達止掛門檻但【收件人清單是空的】→ 這封提醒不會寄出"
-            if threshold_reached else
-            "【收件人清單是空的】→ 本輪不執行(就算有診次達門檻也不會通知)")
-    logging.warning(
-        "[ALERT] %s:%s。請到設定頁的「止掛提醒收件人」加入 email(本日只提示一次)",
-        where, what)
-
-
-_alert_ledger_lock = threading.Lock()
-_alert_ledger_obj = None
-
-
-def _get_alert_ledger():
-    """止掛/系統信共用的寄送帳本（第一次用才建；失敗回 None → 呼叫端略過）。
-
-    ★[2026-08-07 外審 AT/AW]★ 帳本是【觀測】用的,絕不可因為它壞掉就寄不出信,
-    所以所有接點都 fail-open。與 consult_query 用的是同一個檔案、同一套 contract。
-    """
-    global _alert_ledger_obj
-    with _alert_ledger_lock:
-        if _alert_ledger_obj is None:
-            try:
-                from cmuh_common.delivery_ledger import DeliveryLedger
-                _alert_ledger_obj = DeliveryLedger()
-            except Exception:
-                logging.warning("[delivery] 帳本初始化失敗(寄信不受影響)",
-                                exc_info=True)
-                return None
-        return _alert_ledger_obj
-
-
-class SendResult:
-    """止掛信的寄送結果。★是布林、但不只是布林★（#71 批次 Z 下半）
-
-    四個既有呼叫端都寫 `bool(_send_alert_email_via_smtp(...))`，兩個止掛呼叫端
-    寫 `if _send_alert_email_via_smtp(...)` —— 所以這個物件必須在 `if` 底下
-    表現得跟舊的 `True`/`False` 一模一樣，否則就是偷偷改掉六個地方的行為。
-
-    ★但「結果不明」不可以繼續假裝成「已送達」★
-    回 True 讓呼叫端寫下【永久】去重記號；而批次 U 之後回查會把它收斂成
-    「其實沒寄到」—— 兩個真相來源打架，且錯的那個(永久記號)贏，
-    那一則止掛提醒就永遠不會再寄。`unknown` 讓呼叫端改寫**暫時性**抑制。
-    """
-
-    __slots__ = ("sent", "unknown", "delivery_id", "message_id", "business_key")
-
-    def __init__(self, sent: bool, *, unknown: bool = False,
-                 delivery_id: str = "", message_id: str = "",
-                 business_key: str = ""):
-        self.sent = bool(sent)
-        self.unknown = bool(unknown)
-        self.delivery_id = delivery_id
-        self.message_id = message_id
-        self.business_key = business_key
-
-    def __bool__(self) -> bool:
-        """★不重寄★ —— 送達與「結果不明」都回 True（與舊行為相同）。"""
-        return self.sent
-
-    def __repr__(self) -> str:                       # pragma: no cover
-        return "SendResult(sent=%r, unknown=%r)" % (self.sent, self.unknown)
-
-
-def _send_alert_email_via_smtp(subject: str, body: str,
-                                recipients: list, timeout: float = 60.0,
-                                category: "str | None" = None,
-                                business_key: str = "",
-                                durable_body: bool = False) -> "SendResult":
-    """達到門檻時透過 SMTP (Gmail) 寄信。回傳是否成功（失敗只 log，不影響主程式）。
-
-    為何用 SMTP 不用 Outlook：admin 行程的 Outlook COM 會起一個 admin Outlook
-    實例，用 administrator 的 MAPI profile（通常沒設定郵件帳號），mail.Send()
-    成功但信永遠卡在隱形 Outbox 寄不出。SMTP 跳過整個 UAC 跟 Outlook profile
-    地獄，admin/user 任何權限都能寄。設定見 settings/smtp_credentials.json。"""
-    if not recipients:
-        _warn_alert_has_no_recipients("SMTP 寄信")
-        return SendResult(False)
-    try:
-        from cmuh_common.smtp_mail import (
-            CATEGORY_CLINICAL, DeliveryOutcomeUnknown, SmtpNotConfiguredError,
-            send_mail,
-        )
-    except Exception:
-        logging.warning("smtp_mail 模組載入失敗，止掛信跳過", exc_info=True)
-        return SendResult(False)
-    # ★[2026-08-07 外審 AT/AW] 每一則通知都進寄送帳本★
-    #   begin 在送出【之前】：送出當下斷電時，重啟後看到的是一筆待查的
-    #   SUBMITTING，而不是「什麼都沒發生」。business_key 預設用主旨
-    #   （止掛的主旨已含日期/診次/醫師，足以識別同一則事件）。
-    # ★[2026-08-08 外審第 10 輪 P2-07] Message-ID 要在寄之前就決定★
-    #   舊寫法完全不傳:`_build_message` 每次自己 `make_msgid()`,而帳本記的
-    #   `message_id` 是空字串。於是「結果不明」那一筆根本沒有東西可以拿去
-    #   Gmail 寄件備份回查 —— 而「回查收斂」正是我們對 UNKNOWN 的整套說法。
-    #   宣稱要對得上實作:先產生、同時交給帳本與信本身。
-    try:
-        from email.utils import make_msgid as _make_msgid
-        _msgid = _make_msgid()
-    except Exception:
-        _msgid = ""
-    _led = _get_alert_ledger()
-    _did = ""
-    if _led is not None:
-        # ★business_key 要是【事件】的識別,不是主旨★
-        #   主旨含「目前人數」,人數一變就成了另一件事;而呼叫端本來就有一把
-        #   跨重啟去重用的 `notify_key`(含日期/診次/醫師)。兩邊用同一把鑰匙,
-        #   帳本才有機會跟去重機制對得起來。
-        try:
-            # ★同一個事件只有一個 sender 可以開始★(外審 2026-08-18 P1-01)
-            #   自動更新交棒【刻意】先放開單例互斥、才收背景工作:舊
-            #   generation 的 SMTP 還在飛(帳上是 SUBMITTING、去重檔還沒
-            #   寫),新 generation 掃到同一則止掛事件就會再寄一封。
-            #   同一筆交易仲裁「同 key 還活著的初次紀錄 + 它底下結果未定的
-            #   補寄」;拿不到就這一輪不寄(那位 sender 的結果會自己入帳,
-            #   失敗的話下一輪就 claim 得到)。
-            _did = _led.claim_initial_delivery(
-                business_key=business_key or f"alert:{subject}",
-                category=category or "clinical",
-                recipients=list(recipients), subject=subject,
-                message_id=_msgid,
-                # ★落地與否由呼叫端【明確】決定★(外審 AD-3 第 1
-                #   輪 P1-3):這是共用 helper,別的呼叫端(讀回
-                #   稽核不符等)的內文含病歷號 —— 預設不落地,
-                #   只有止掛那兩條臨床路徑 opt-in(它們的補寄
-                #   價值明確,且帳本另有獨立的 body 保留期)。
-                body_text=(body or "") if durable_body else "",
-                # ★只有【呼叫端明講】的 key 才拿來當寄送機會識別★
-                #   (批次AE-8):止掛信傳進來的 `notify_key` 本來就是
-                #   「哪一天、哪一診次、哪位醫師」= 一次機會。而退化用的
-                #   `alert:{主旨}` 不是 —— 開發者告警的主旨天天一樣,
-                #   拿它當機會識別會讓第一封成功之後【再也不會有第二封】。
-                occurrence_keys=((business_key,) if business_key else ()))
-            if not _did:
-                logging.warning("[delivery] ★同一則通知已有其他寄送者負責 →"
-                                " 本輪不寄★(business_key=%s)",
-                                business_key or subject)
-                # ★回 False:呼叫端不會記去重★ —— 那位 sender 若失敗,
-                #   下一輪掃描會重新嘗試(不會因此漏掉這則提醒)。
-                return SendResult(False)
-        except Exception:
-            # 帳本這一刻不可用 → ★依既有定案照寄★(availability-first,
-            #   2026-08-05 事故後的產品政策:帳本壞掉不停臨床通知)。
-            logging.warning("[delivery] 取得事件所有權失敗 → 照既有政策仍寄出"
-                            "(這一封沒有帳)", exc_info=True)
-            _did = ""
-        if _did:
-            try:
-                _led.mark_submitting(_did)
-            except Exception:
-                # 紀錄已經落地了 —— 不可以把 _did 丟掉,否則沒人會結案它,
-                # 磁碟上會留一筆永遠 PREPARED、其實已寄出的孤兒。
-                logging.warning("[delivery] 標記止掛 SUBMITTING 失敗(仍會結案)",
-                                exc_info=True)
-
-    def _settle(**kw_settle):
-        if not (_led is not None and _did):
-            return
-        try:
-            _led.settle(_did, **kw_settle)
-        except Exception:
-            logging.debug("[delivery] 寫回止掛寄送結果失敗(略過)", exc_info=True)
-
-    try:
-        # [2026-07-30 外審 P2-02] category 決定吃哪一份寄信配額。不傳＝臨床
-        # （止掛提醒是這個 helper 的主要用途）；系統／除錯類的呼叫端自己標明。
-        # ★具名參數,不用 `**kw`★:那個 dict 是 `dict[str, str]`,展開時
-        #   pyright 會拿 str 去比對【每一個】關鍵字參數的型別(含新加的
-        #   bool/int 參數)—— 每加一個參數就多一筆假的型別債。
-        def _rcpt_landed(accepted, refused) -> bool:
-            """★逐位 RCPT 結果在 DATA 之前落地★(外審 2026-08-17 P1-01)。
-
-            止掛信也走同一條路:「A 收 B 拒」若等 send 回來才寫帳,中間
-            crash 就只剩「信在寄件備份裡」—— 整封 Message-ID 回查會把 B
-            也判成已送達。落不了地不中止(臨床通知 availability-first),
-            只是那一封退回舊的風險等級。
-
-            ★帳本寫不進去時,在 DATA 之前改存跨 process 寄存處★
-            (外審第五輪 P1-02):`LedgerUnavailable` 是這套設計明確要處理
-            的故障,而寄存處是純檔案 —— 帳本掛了照樣寫得進去。舊寫法要等
-            SMTP 回來、呼叫端跑到 `_persist_known_refusals()` 才會存;
-            中間斷電就什麼證據都沒有,回查把被拒的那位判成已送達。
-            """
-            if not (_led is not None and _did and refused):
-                return True
-            try:
-                _led.record_refusals(_did, refused)
-                return True
-            except Exception:
-                logging.debug("[delivery] 止掛信逐位拒收落地失敗",
-                              exc_info=True)
-            try:
-                from cmuh_common.delivery_reconcile import (  # noqa: PLC0415
-                    stash_refusal,
-                )
-                if stash_refusal(_did, refused):
-                    logging.warning("[delivery] 止掛信逐位拒收改存寄存處"
-                                    "(帳本此刻不可用)")
-                    return True
-            except Exception:
-                logging.debug("[delivery] 止掛信拒收寄存也失敗", exc_info=True)
-            logging.error("[delivery] ★這一封止掛信沒有 durable 的逐位證據★"
-                          " —— 帳本與寄存處都寫不進去;若中途斷電,"
-                          "被拒的收件人可能被回查誤判成已送達")
-            return False
-
-        refused = send_mail(recipients=recipients, subject=subject, body=body,
-                            attachment_path=None, timeout=timeout,
-                            # 不傳＝臨床(止掛提醒是這個 helper 的主要用途);
-                            # 系統／除錯類的呼叫端自己標明(外審 P2-02)。
-                            category=(category or CATEGORY_CLINICAL),
-                            message_id=(_msgid or None),
-                            # ★只留一層重試★(外審第五輪 P1-01):內層重試
-                            #   會讓 RCPT 證據跨嘗試累積(第一次被拒、第二次
-                            #   收下 → 帳上還留著 TRANSIENT → 補寄再寄一封
-                            #   給已經收到的人)。失敗不記去重,下一輪掃描
-                            #   本來就會再寄,所以不會因此漏掉這則提醒。
-                            max_retries=0,
-                            on_rcpt_result=_rcpt_landed) or {}
-        _settle(refused=refused)
-        if refused:
-            # [2026-07-26 外審] send_mail 的回傳值【不可】丟掉:部分收件人被拒時
-            # smtplib 是正常返回的,舊版一律回 True → 呼叫端把這則告警記成「已寄出」
-            # 並永久去重 → 那些人這輩子都收不到這則止掛/稽核/改版告警,而且無跡可循。
-            #
-            # 為什麼仍回 True(而不是 False):至少有一個人收到了,這則事件確實已發出。
-            # 回 False 會讓呼叫端不記錄去重 → 每個掃描週期都重寄 → 已收到的人被重複
-            # 轟炸,而被拒的位址(打錯字/不存在)不會因為重寄就變好。真正的修法是把
-            # 錯的收件人改掉,所以這裡把「誰沒收到」用 error 級別講清楚給人看。
-            logging.error(
-                "[ALERT] 「%s」有收件人沒收到信:%s —— 請檢查收件人設定(位址打錯/"
-                "信箱已滿);其餘收件人已送達,本則不會重寄以免重複轟炸",
-                subject, ", ".join(sorted(str(r) for r in refused)))
-        return SendResult(True)
-    except SmtpNotConfiguredError as e:
-        _settle(failed=True)
-        logging.warning("止掛提醒寄信跳過（SMTP 尚未設定）：%s", e)
-        return SendResult(False)
-    except DeliveryOutcomeUnknown as e:
-        _settle(unknown=True)
-        # ★[2026-08-07 外審] 「結果不明」不可以當成失敗★
-        #   舊版讓它掉進下面的 `except Exception` → 回 False → 呼叫端釋放 claim
-        #   → 下一輪掃描再寄一次。但 UNKNOWN 的定義正是「伺服器可能已經收下」,
-        #   於是醫師收到兩封(甚至每輪一封)同樣的止掛提醒。
-        #
-        #   ★為什麼回 True(視為已寄)★
-        #   ★[2026-08-08 外審第 10 輪 P1-03] 這裡原本寫著「UNKNOWN 只在
-        #    【DATA 已提交】時才成立」—— 那句話當時【是假的】★:smtp_mail 的
-        #    `_submit` 包住的是整個 `send_message()`,連 MAIL FROM / RCPT TO
-        #    階段的逾時都被蓋上「已提交」的章,然後在這裡被當成已寄、永久去重。
-        #    現在 `_submit` 改用低階流程,ambiguous 的邊界真的落在 `data()` 上,
-        #    這句話才第一次成立。留著這段歷史,是因為「註解宣稱的性質，實作
-        #    未必真的有」正是這個專案反覆踩到的那個坑。
-        #   那個時點 Gmail 幾乎必然已經收下。相較之下:
-        #     回 False → 幾乎一定重複寄(而且會每輪重複);
-        #     回 True  → 只有在「真的沒送到」的少數情況才會漏一則。
-        #   兩害相權取其輕,並且用 error 級別把它講清楚,讓人可以事後查證。
-        #   (真正的解法是持久化 delivery ledger + Message-ID 回查 Gmail Sent,
-        #    屬於還沒做的架構項;在那之前這是最不傷人的選擇。)
-        logging.error(
-            "[ALERT] 「%s」寄送結果不明(伺服器可能已收下,逾時沒看到最終回應)"
-            " → 本則【視為已寄、不重寄】以免醫師收到重複提醒;"
-            "請到 Gmail 寄件備份確認是否送達:%s", subject, e)
-        return SendResult(True, unknown=True, delivery_id=_did,
-                          message_id=_msgid,
-                          business_key=business_key)
-    except Exception as e:
-        _settle(failed=True)
-        logging.warning("止掛提醒 SMTP 寄信失敗：%s", e)
-        return SendResult(False)
-
-
-def _send_alert_email_via_outlook(subject: str, body: str,
-                                  recipients: list, timeout: float = 60.0,
-                                  sender_account: str = "") -> bool:
-    """【已淘汰，保留作為備援】透過 Outlook 寄信。
-    主流請用 _send_alert_email_via_smtp（直接走 Gmail SMTP，不會卡 Outbox）。
-
-    sender_account：強制用此 SMTP 地址對應的 Outlook 帳號寄。找不到時退回
-    預設帳號，並在 log 留 warning。空字串則直接用 Outlook 預設帳號。
-
-    回傳是否成功（失敗只記 log，不影響主程式運作）。"""
-    if not recipients:
-        return False
-    result: dict = {}
-
-    def _worker() -> None:
-        import pythoncom
-        import win32com.client
-        pythoncom.CoInitialize()
-        try:
-            try:
-                outlook = win32com.client.GetActiveObject("Outlook.Application")
-            except Exception:
-                outlook = win32com.client.DispatchEx("Outlook.Application")
-            mail = outlook.CreateItem(0)  # olMailItem
-            mail.To = "; ".join(recipients)
-            mail.Subject = subject
-            mail.Body = body
-            # 強制寄件人帳號（SendUsingAccount）
-            if sender_account:
-                target = sender_account.strip().lower()
-                picked = None
-                try:
-                    accounts = outlook.Session.Accounts
-                    for i in range(1, accounts.Count + 1):
-                        acc = accounts.Item(i)
-                        try:
-                            smtp = (acc.SmtpAddress or "").strip().lower()
-                        except Exception:
-                            smtp = ""
-                        if smtp == target:
-                            picked = acc
-                            break
-                except Exception:
-                    logging.warning("列舉 Outlook accounts 失敗", exc_info=True)
-                if picked is not None:
-                    try:
-                        # SendUsingAccount 在某些 Outlook 版本要走 _oleobj_ Invoke
-                        mail._oleobj_.Invoke(*(0xF01C, 0, 8, 0, picked))
-                    except Exception:
-                        try:
-                            mail.SendUsingAccount = picked
-                        except Exception:
-                            logging.warning("無法套用 SendUsingAccount，將以預設帳號寄",
-                                            exc_info=True)
-                else:
-                    logging.warning(
-                        "Outlook 找不到帳號 %r，將以預設帳號寄止掛提醒信",
-                        sender_account)
-            mail.Send()
-            result["ok"] = True
-        except Exception as e:  # noqa: BLE001
-            result["error"] = e
-        finally:
-            try:
-                pythoncom.CoUninitialize()
-            except Exception:
-                pass
-
-    t = threading.Thread(target=_worker, name="AlertMailSender", daemon=True)
-    t.start()
-    t.join(timeout)
-    if t.is_alive():
-        logging.warning("止掛提醒寄信逾時（>%ss），放棄", int(timeout))
-        return False
-    if result.get("error"):
-        logging.warning("止掛提醒寄信失敗：%s", result["error"])
-        return False
-    return bool(result.get("ok"))
-
-
 # --- 9. UI 與應用程式主體 ---
-class AutomationApp(AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin):
+class AutomationApp(AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
     def __init__(self, root: tk.Tk, master_schedule: dict):
         # [perf r5] splash 已顯示 → 此時才載入延後的重量級網路相依(requests/urllib3/bs4)，
         # 填入模組全域供後續抓網函式使用。必須在任何網路呼叫之前(放 __init__ 最前)。
@@ -9984,250 +9445,6 @@ class AutomationApp(AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin):
             "states": self._clinic_dynamic_state_cache,
         }
         _atomic_write_json(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), payload)
-
-    # ── 止掛提醒信「跨重啟去重」──────────────────────────────────────────
-    # 問題:寄信去重原本只靠記憶體 (self.alert_frequency / _alert_popup_active),
-    # 重開程式就歸零 → 同一診次當天會再寄一次。改為持久化『已寄出』的 notify_key,
-    # 寄信前先讀此記錄;已寄過就跳過,確保每個診次當天只寄一封。
-    def _has_alert_email_been_sent(self, notify_key: str) -> bool:
-        with self._alert_state_lock:
-            return self._alert_dedup_hit_locked(notify_key)
-
-    def _alert_dedup_hit_locked(self, notify_key: str) -> bool:
-        """這一則現在算不算「已經寄過」。★呼叫端必須已持有 _alert_state_lock★
-
-        兩個來源：
-          * **永久記號**：確定寄出去了。
-          * **暫時性抑制**（#71）：結果不明，還在等 Message-ID 回查的結果。
-            逾期就不再抑制 —— 見 `alert_state.is_suppressing` 的說明
-            （出口不可以依賴掃描有沒有跑）。
-        """
-        if notify_key in self._alert_email_sent:
-            return True
-        entry = self._alert_email_pending.get(notify_key)
-        return bool(entry) and _alert_pending_is_suppressing(entry, time.time())
-
-    def _claim_alert_email(self, notify_key: str) -> bool:
-        """[codex 2026-07-17] 原子取得某止掛信的【寄送權】。
-
-        為何需要:止掛信有兩條寄送路徑(行事曆 notify、遠期背景掃描),而持久化的「已寄」
-        記號是【寄成功之後】才寫的 → 原本各自「先查已寄、再寄」的非原子序列會讓兩邊同時
-        看到「還沒寄」→ 同一診次寄出兩封。這裡在同一把鎖內同時檢查【已寄過】與【正在寄】,
-        兩條路徑都必須先取得寄送權才可以寄。
-
-        回 True = 你可以寄(且已登記為寄送中,寄完【務必】呼叫 _release_alert_email_claim)。
-        回 False = 已經寄過、或另一條路徑正在寄 → 不要寄。"""
-        with self._alert_state_lock:
-            # ★[#71] 這裡也要看暫時性抑制★ 只看永久記號的話，「結果不明」
-            #   那一則會在下一輪被當成沒寄過而重寄 —— 正是這個機制要避免的事。
-            if self._alert_dedup_hit_locked(notify_key):
-                return False
-            if notify_key in self._alert_email_inflight:
-                return False
-            self._alert_email_inflight.add(notify_key)
-            return True
-
-    def _release_alert_email_claim(self, notify_key: str) -> None:
-        """釋放寄送權(寄成功與否都要釋放:成功已由 _mark_alert_email_sent 永久去重,
-        失敗則讓下次觸發/掃描可以重試,不會因為卡住旗標而整個診次再也不寄)。"""
-        with self._alert_state_lock:
-            self._alert_email_inflight.discard(notify_key)
-
-    def _mark_alert_email_pending(self, notify_key: str, result) -> None:
-        """記下「這一則的寄送結果不明」。★這【不是】永久去重記號★（#71）
-
-        以前 UNKNOWN 直接寫永久記號，於是回查把它收斂成「其實沒寄到」之後，
-        兩個真相來源打架而錯的那個贏 —— 那一則永遠不會再寄。
-        改記成暫時性抑制：不重寄，但也不宣稱已送達；由
-        `_sweep_alert_pending()` 依帳本結果升級或解除。
-        """
-        entry = _new_alert_pending_entry(
-            delivery_id=getattr(result, "delivery_id", "") or "",
-            message_id=getattr(result, "message_id", "") or "",
-            business_key=getattr(result, "business_key", "") or "",
-            now=time.time())
-        with self._alert_state_lock:
-            self._alert_email_pending[notify_key] = entry
-            self._save_alert_pending_locked()
-        logging.error(
-            "[ALERT] 「%s」寄送結果不明 → 【暫時】抑制重寄 %.0f 小時，"
-            "期間會用 Message-ID 回查寄件備份；查無就會解除抑制並重寄，"
-            "查不出來則逾期後解除並告警", notify_key,
-            _ALERT_PENDING_MAX_AGE_SEC / 3600.0)
-
-    def _save_alert_pending_locked(self) -> None:
-        """把抑制紀錄落地。★呼叫端必須已持有 _alert_state_lock★
-
-        ★[外審 2026-08-09 #2] 寫失敗不可以就這樣算了★
-        抑制只活在記憶體的話，重啟後既沒有永久記號、也沒有 pending ——
-        那一則結果不明的提醒會被重寄，即使帳本裡那筆仍是 UNKNOWN。
-        失敗就留下 dirty 旗標，由下一次異動或每一輪掃描再試。
-        （防毒掃到檔案、備份鎖住都是幾秒鐘的事，重試幾乎一定會成功。）
-        """
-        path = get_conf_path(_ALERT_PENDING_FILENAME)
-        decision = _alert_pending_for_save(
-            path, self._alert_email_pending,
-            load_failed=self._alert_pending_load_failed)
-        if not decision.should_write:
-            logging.warning("[ALERT] %s", decision.describe())
-            self._alert_pending_dirty = True
-            return
-        try:
-            _atomic_write_json(path, decision.payload)
-            self._alert_pending_dirty = False
-            if self._alert_pending_load_failed:
-                self._alert_email_pending = dict(decision.payload)
-                self._alert_pending_load_failed = False
-                logging.info("[ALERT] 已讀回先前的抑制紀錄並合併，解除覆蓋保護")
-        except Exception:
-            self._alert_pending_dirty = True
-            logging.warning("[ALERT] 寫入止掛信抑制紀錄失敗(下一輪會再試)",
-                            exc_info=True)
-
-    def _retry_alert_pending_save(self) -> bool:
-        """上次沒落地就再試一次。→ 這一輪有沒有需要重試。"""
-        with self._alert_state_lock:
-            if not getattr(self, "_alert_pending_dirty", False):
-                return False
-            logging.info("[ALERT] 抑制紀錄上次沒落地 → 再試一次")
-            self._save_alert_pending_locked()
-            return True
-
-    def _sweep_alert_pending(self, now=None) -> dict:
-        """把每一筆抑制拿去問帳本，該升級的升級、該解除的解除。→ 各發生幾次。
-
-        ★這是抑制的【出口】★
-        IMAP 長期不可用時回查永遠拿不到答案。沒有出口的話，這個機制會從
-        「防重複」變成**永久靜默漏寄** —— 2026-08-05 事故那個形狀。
-        所以逾期一律解除 + 告警：
-        **寧可讓人收到一則重複，也不要讓一則該寄的永遠不寄而且沒人知道。**
-
-        ★整段 fail-open★ 問不到帳本就維持原狀，下一輪再問（逾期那條路仍在）。
-        """
-        now = float(now if now is not None else time.time())
-        # ★[外審 #2] 上次沒落地的先補寫★ 抑制只活在記憶體＝重啟就重寄。
-        self._retry_alert_pending_save()
-        led = _get_alert_ledger()
-        with self._alert_state_lock:
-            items = list(self._alert_email_pending.items())
-        counts = {"promote": 0, "release": 0, "expire": 0, "keep": 0}
-        for nk, entry in items:
-            state = ""
-            did = str((entry or {}).get("delivery_id") or "")
-            if led is not None and did:
-                try:
-                    state = led.state_of(did)
-                except Exception:
-                    # ★問不到 ≠ 沒送到★ 留空字串 → decide 會回 KEEP 或 EXPIRE
-                    logging.debug("[ALERT] 問不到 %s 的寄送狀態", did,
-                                  exc_info=True)
-                    state = ""
-            action = _decide_alert_pending(entry, state, now)
-            # ★把【當初看到的那一筆】帶下去★（外審 2026-08-09 #1）
-            #   下面的 I/O 期間，同一個 notify_key 可能已經逾期、被重寄、
-            #   又寫了一筆【新的】抑制。照 key 無條件刪的話刪到的是新的
-            #   那一筆 → 抑制消失 → 下一輪再寄，而且會一直循環。
-            if action == _PENDING_PROMOTE:
-                self._promote_alert_pending(nk, entry)
-            elif action == _PENDING_RELEASE:
-                self._release_alert_pending(
-                    nk, entry, "寄件備份查無 → 這封沒有寄出去，解除抑制讓它重寄")
-            elif action == _PENDING_EXPIRE:
-                self._release_alert_pending(
-                    nk, entry,
-                    "超過 %.0f 小時仍查不出結果 → ★解除抑制★，"
-                    "下一輪會重寄；若醫師其實已經收到，會收到第二封 —— "
-                    "那比永遠不寄好" % (_ALERT_PENDING_MAX_AGE_SEC / 3600.0))
-            counts[action] = counts.get(action, 0) + 1
-        return counts
-
-    def _promote_alert_pending(self, notify_key: str, entry) -> None:
-        """帳本確認送達 → 升級成永久記號，抑制紀錄功成身退。
-
-        ★只有在【還是同一筆】時才動它★（外審 2026-08-09 第 1 輪 #1）
-
-        ★★兩件事必須在同一個臨界區、而且順序不能反★★（第 2 輪 #1）
-        上一版是「先刪 pending（一次上鎖）→ 再寫永久記號（另一次上鎖）」。
-        那兩次上鎖之間，通知掃描緒若呼叫 `_claim_alert_email()`，
-        **兩個去重來源都看不到這一則** → 它取得寄送權 → 重寄一封
-        帳本已經確認送達的信。修正抑制漏寄，卻換來重複寄送。
-        先立記號、再刪抑制：任何時刻至少有一個來源擋著。
-        """
-        with self._alert_state_lock:
-            current = self._alert_email_pending.get(notify_key)
-            if current is None or not _same_alert_pending_gen(current, entry):
-                logging.info("[ALERT] 「%s」在掃描期間已被換成新的一筆 → 不動它",
-                             notify_key)
-                return
-            # ★順序★ 先永久記號（新的擋路者就位），才拆掉舊的擋路者。
-            self._mark_alert_email_sent_locked(notify_key)
-            self._alert_email_pending.pop(notify_key, None)
-            self._save_alert_pending_locked()
-        logging.info("[ALERT] 「%s」已在寄件備份查到 → 轉為永久去重記號",
-                     notify_key)
-
-    def _release_alert_pending(self, notify_key: str, entry, why: str) -> None:
-        """解除抑制：下一輪的掃描／通知就可以再寄一次。"""
-        if not self._drop_alert_pending_if_same(notify_key, entry):
-            logging.info("[ALERT] 「%s」在掃描期間已被換成新的一筆 → 不解除",
-                         notify_key)
-            return
-        logging.error("[ALERT] 「%s」解除重寄抑制：%s", notify_key, why)
-
-    def _drop_alert_pending_if_same(self, notify_key: str, entry) -> bool:
-        """在鎖內刪掉那一筆 —— 但**只有它還是我看到的那一筆**時。
-
-        ★分不出來就不刪★ 少刪一次只是下一輪再處理；錯刪會直接造成重複寄信。
-        """
-        with self._alert_state_lock:
-            current = self._alert_email_pending.get(notify_key)
-            if current is None:
-                return False
-            if not _same_alert_pending_gen(current, entry):
-                return False
-            self._alert_email_pending.pop(notify_key, None)
-            self._save_alert_pending_locked()
-            return True
-
-    def _mark_alert_email_sent(self, notify_key: str) -> None:
-        """記錄某止掛信已寄出並持久化(僅在『確實寄出成功』後呼叫)。
-
-        寫檔在鎖內完成:把「快照建立」與「落地」序列化,避免兩個通知緒各自在鎖外
-        以不同順序寫入 → 較舊的快照後到、覆蓋掉較新的(漏記 key → 重啟後重寄)。
-        寄信頻率極低(一天數次),寫檔僅 atomic rename(~毫秒),持鎖成本可忽略。"""
-        with self._alert_state_lock:
-            self._mark_alert_email_sent_locked(notify_key)
-
-    def _mark_alert_email_sent_locked(self, notify_key: str) -> None:
-        """同上，但★呼叫端必須已持有 `_alert_state_lock`★。
-
-        抽出來的理由見 `_promote_alert_pending`：升級那條路必須把
-        「立永久記號」與「刪抑制紀錄」放進同一個臨界區，否則兩者之間
-        會出現一個【兩個去重來源都看不到】的空窗 → 重複寄信。
-        （`_alert_state_lock` 是 `threading.Lock`，不可重入，所以不能直接
-        在鎖內呼叫上面那支。）
-        """
-        self._alert_email_sent[notify_key] = date.today().isoformat()
-        path = get_conf_path(ALERT_EMAIL_SENT_FILENAME)
-        # ★[P2-06 第五刀 2026-08-02] 開機時讀不到就不可以直接覆蓋★
-        #   直接寫等於把磁碟上既有的「已寄過」紀錄整批抹掉 → 重複寄信。
-        #   讀得回來就合併(自我修復)，仍讀不到就這次不寫。
-        decision = _alert_records_for_save(
-            path, self._alert_email_sent,
-            load_failed=self._alert_sent_load_failed,
-            retain_days=ALERT_EMAIL_SENT_RETAIN_DAYS)
-        if not decision.should_write:
-            logging.warning("[ALERT] %s", decision.describe())
-            return
-        try:
-            _atomic_write_json(path, decision.payload)
-            if self._alert_sent_load_failed:
-                # 合併成功 → 記憶體那份已經含磁碟的舊紀錄，疑慮解除。
-                self._alert_email_sent = dict(decision.payload)
-                self._alert_sent_load_failed = False
-                logging.info("[ALERT] 已讀回先前的止掛信紀錄並合併，解除覆蓋保護")
-        except Exception:
-            logging.warning("寫入止掛信寄出記錄失敗(不影響本次提醒)", exc_info=True)
 
     def _clinic_dynamic_state_matches(self, state, room_code, time_code, doc_name=None, session_cn=None):
         return state_matches(
@@ -15356,191 +14573,6 @@ class AutomationApp(AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin):
                 next_delay = 80 if had_work else 320
                 self._ui_queue_poll_id = self.root.after(next_delay, self.process_ui_queue)
         
-    def _scan_future_stop_signup_alerts(self, today=None) -> None:
-        """[2026-07-17] 止掛提醒的【不依賴 UI】背景掃描:今天起 STOP_SIGNUP_SCAN_DAYS 天。
-
-        today 可注入(測試用);正式執行一律用今天。
-
-        為何需要:見 STOP_SIGNUP_SCAN_DAYS 的說明——舊做法把提醒寄生在主行事曆 refresh,
-        視窗錨在日曆週(週五只剩 9 天),遠期診次只在「未來週次」分頁而那裡寄信被關掉,
-        導致兩三週前就掛滿的診次永遠不提醒。
-
-        【不增加院方負載】:只讀 all_doctors_data —— reg52 早就把好幾週的資料抓進記憶體
-        (未來週次分頁就是純讀它、不另外抓),所以本掃描不發任何新請求。
-        【只寄 email、不跳彈窗】:幾週後的診次不該在看診中打斷醫師(彈窗仍由行事曆負責today
-        附近的診次)。與行事曆共用同一組 notify_key 持久化去重 → 不會重複寄。"""
-        try:
-            # [2026-08-06 外審 P1-01] 走共用註冊表 —— 舊版在這裡手寫沈/陳兩條 if,
-            # 新增黃建仁/謝佳陵時漏掉這裡,害「勾了開關卻收不到遠期提醒」。
-            enabled = self._enabled_doctor_threshold_maps()
-            if not enabled:
-                return
-            recipients = list(self.alert_email_recipients)
-            if not recipients:
-                # [外審] 這裡是【還沒檢查任何診次】就返回 —— 不可沿用「已達門檻」的措辭。
-                _warn_alert_has_no_recipients("遠期止掛掃描", threshold_reached=False)
-                return
-
-            today = today or date.today()
-            # [codex P3] 視窗 = 今天起未來 STOP_SIGNUP_SCAN_DAYS 天(含今天 → 共 +1 個日曆日;
-            # 刻意 inclusive、寧可多涵蓋一天也不漏掉最遠的滿診)。
-            horizon = today + timedelta(days=STOP_SIGNUP_SCAN_DAYS)
-            with self._alert_state_lock:
-                live_keys = set(self._live_clinic_data_keys)
-            snapshot = {}
-            with self._doctor_data_lock:
-                for doc_info in self.doctors_list:
-                    # [codex P2] 每位醫師獨立 try:某位的快取畸形(整塊非 dict、某日非 list…)
-                    # 只跳過【該位】,不炸掉整輪掃描害其他醫師的提醒全部不寄。
-                    try:
-                        name = doc_info.get('name')
-                        if name not in enabled:
-                            continue
-                        doc_no = str(doc_info.get('doc_no'))
-                        # [codex] 只掃「本次執行已收到即時資料」的醫師 —— 開機時的磁碟舊快取
-                        # 不可拿來寄提醒(會寄錯且永久去重,害真的爆掉時反而不提醒)。
-                        if doc_no not in live_keys and name not in live_keys:
-                            continue
-                        d = (self.all_doctors_data.get(doc_no)
-                             or self.all_doctors_data.get(name))
-                        if not (isinstance(d, dict) and 'error' not in d):
-                            continue
-                        # [codex P2] 逐日取值,某日的值不是 list/tuple(None/int/壞物件)只跳過
-                        # 該日,不讓 list(v) 拋例外炸整輪。
-                        day_map = {k: list(v) for k, v in d.items()
-                                   if isinstance(k, date) and today <= k <= horizon
-                                   and isinstance(v, (list, tuple))}
-                        if day_map:
-                            snapshot[name] = day_map
-                    except Exception:
-                        logging.debug("[ALERT] 止掛掃描:醫師 %s 快取異常,跳過該位",
-                                      doc_info.get('name'), exc_info=True)
-
-            for doc_name, by_date in snapshot.items():
-                try:
-                    tmap = enabled[doc_name]
-                    for cur, items in sorted(by_date.items()):
-                        for appt_item in items:
-                            try:
-                                parsed = _parse_appt_item_for_alert(appt_item)
-                                if not parsed:
-                                    continue
-                                session_name, count, is_stopped, ext_branch, room = parsed
-                                if is_stopped:
-                                    continue   # 已止掛 → 不會再增號,不必提醒
-                                full_threshold = tmap.get((cur.weekday(), session_name))
-                                if not isinstance(full_threshold, int):
-                                    continue
-                                if count < full_threshold:
-                                    continue
-                                nk = f"{cur}_{session_name}_{doc_name}_{ext_branch or 'main'}"
-                                # [codex] 與行事曆 notify 共用原子 claim → 不會兩路徑各寄一封
-                                if not self._claim_alert_email(nk):
-                                    continue
-                                self._dispatch_future_stop_alert(
-                                    nk, doc_name, cur, session_name, count,
-                                    full_threshold, ext_branch, room, recipients, today)
-                            except Exception:
-                                # [codex P2] 單筆診次異常只跳過該筆,不影響同醫師其他診次
-                                logging.debug("[ALERT] 止掛掃描:單筆診次異常,跳過",
-                                              exc_info=True)
-                except Exception:
-                    logging.debug("[ALERT] 止掛掃描:醫師 %s 處理異常,跳過該位",
-                                  doc_name, exc_info=True)
-        except Exception:
-            logging.warning("[ALERT] 止掛背景掃描例外(不影響其他功能)", exc_info=True)
-
-    def _dispatch_future_stop_alert(self, nk, doc_name, cur, session_name, count,
-                                    full_threshold, ext_branch, room, recipients,
-                                    today=None):
-        """把一封遠期止掛提醒丟背景緒寄出(SMTP 逾時可達 60s,不可卡住 UI 緒)。
-        寄成功才記錄已寄(與行事曆同一份持久化記錄)。
-
-        [GPT-5.6 P1-01] 呼叫端已取得 nk 的寄送權;本函式【任何一步】失敗都必須釋放它 ——
-        原本 try 只包住 Thread 啟動,組主旨/讀 snapshot 等前置若拋例外會被外層掃描的
-        catch 吞掉,claim 永久卡在 in-flight → 該診次本次執行再也不寄、也沒有任何提示。
-        故整段包起來:寄送權「移交給 worker」成功前,任何例外都在這裡釋放。"""
-        # [R2-P2-01 B案] 設定無法證明版本 → 暫停止掛提醒。
-        #   ★要釋放寄送權★:nk 的 claim 在呼叫端已取得,靜靜 return 會讓
-        #   該診次卡在 in-flight,狀態解除後也寄不出來(沒有出口)。
-        if _stop_alerts_suspended_reason():
-            self._release_alert_email_claim(nk)
-            return
-        try:
-            self._dispatch_future_stop_alert_inner(
-                nk, doc_name, cur, session_name, count, full_threshold,
-                ext_branch, room, recipients, today)
-        except Exception:
-            self._release_alert_email_claim(nk)
-            logging.warning("[ALERT] 遠期止掛提醒組裝/啟動失敗(已釋放寄送權,下輪重試)",
-                            exc_info=True)
-
-    def _dispatch_future_stop_alert_inner(self, nk, doc_name, cur, session_name,
-                                          count, full_threshold, ext_branch, room,
-                                          recipients, today=None):
-        _sess_label = {"上午": "早上"}.get(session_name, session_name)
-        _wd = "一二三四五六日"[cur.weekday()]
-        _date_str = f"{cur.year}/{cur.month}/{cur.day}(週{_wd})"
-        _branch_suffix = (_EXT_BRANCH_DISPLAY_SUFFIX.get(ext_branch, "")
-                          if ext_branch else "")
-        _room = room
-        if not _room:
-            with self._reg64_cache_lock:
-                _snap = self._reg64_public_snapshot.get((doc_name, session_name))
-            if _snap and _snap.get("room"):
-                _room = str(_snap["room"])
-        _room_label = ((_room if "診" in _room else f"{_room}診")
-                       if _room else "(診間未提供)")
-        _where = f"{doc_name}醫師 {_room_label}{_branch_suffix}"
-        days_left = (cur - (today or date.today())).days
-        # 主旨與行事曆版本同格式(【止掛提醒】開頭)→ 既有信箱規則/篩選continue 有效
-        # [使用者定案 2026-07-20] 拿掉「提前提醒/距此診次還有 N 天」與結尾附註 —— 只要達到
-        # 人數就該止掛,不需框成「提前」;days_left 仍保留供 log。
-        subject = f"【止掛提醒】{_date_str} {_sess_label} {_where} 目前 {count} 人"
-        msg = (f"{_date_str} {_sess_label}\n"
-               f"{_where}\n"
-               f"目前掛號 {count} 人(已達/超過止掛門檻 {full_threshold} 人)")
-        # ★[2026-08-02 外審第 2 輪 P2] 明文 HTTP 來源的數字要說清楚它不可驗證★
-        #   東區/惠盛走 http://61.66.117.10，回應在院內網路上可被無聲改寫；
-        #   `_bounded_count` 只擋得住畸形值，擋不住一個「看起來合理」的假數字
-        #   （把某診改成 130 人就能寄出一封與真的完全一樣的止掛提醒）。
-        #   ★標註而不是抑制★ 抑制等於讓分院的止掛提醒安靜消失(fail-closed)；
-        #   照樣寄，但不要讓它看起來和已驗證的來源一樣可信。
-        # [外審 R3-P2-02] 明文 HTTP 與「未驗證憑證的 HTTPS」都要標,
-        #   兩者的實際保證不同,句子也不同(見 transport_note)。
-        _note = transport_note(ext_branch)
-        if _note:
-            msg += "\n\n" + _note
-
-        def _worker():
-            # 寄送權已由呼叫端 _claim_alert_email 取得 → 這裡直接寄,寄成功才永久記號。
-            try:
-                _res = _send_alert_email_via_smtp(
-                    subject, msg, list(recipients),
-                    business_key=f"alert:{nk}",
-                    durable_body=True)
-                # ★[#71] 見行事曆那條路徑的說明:UNKNOWN → 暫時性抑制★
-                #   用 getattr:呼叫端被 stub 成回布林時要退回舊行為,
-                #   而不是拋 AttributeError 被外層 except 吞掉(那會靜默
-                #   漏記【已寄】→ 每一輪重寄)。回傳型別另有測試釘住。
-                if _res and getattr(_res, "unknown", False):
-                    self._mark_alert_email_pending(nk, _res)
-                elif _res:
-                    self._mark_alert_email_sent(nk)
-                    logging.info("[ALERT] 已寄遠期止掛提醒 %s(還有 %d 天,%d 人)",
-                                 nk, days_left, count)
-            except Exception:
-                logging.warning("[ALERT] 遠期止掛提醒寄信例外", exc_info=True)
-            finally:
-                self._release_alert_email_claim(nk)
-
-        try:
-            threading.Thread(target=_worker, name="FutureStopAlert",
-                             daemon=True).start()
-        except Exception:
-            self._release_alert_email_claim(nk)
-            logging.exception("[ALERT] 遠期止掛提醒緒啟動失敗")
-
     def refresh_all_calendars(self):
         start_date = date.today() - timedelta(days=date.today().weekday())
         self._update_grid_data(start_date, self.summary_calendar_widgets, 2)
@@ -16303,63 +15335,6 @@ class AutomationApp(AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin):
     
     def _get_doctor_threshold_map(self, doctor_name):
         return build_doctor_threshold_map(doctor_name, self.threshold_settings)
-
-    def _sync_alert_enabled_snapshot(self) -> None:
-        """把各醫師止掛提醒開關讀成【純 bool 快照】,供背景執行緒安全讀取。
-
-        ★必須在 UI 執行緒呼叫★(這裡才會碰 tk BooleanVar)。呼叫時機:建構、開關被
-        勾選/取消、還原預設 —— 與舊的 val_alert_* 賦值點完全相同。
-
-        [2026-08-06 外審] 舊的 self.val_alert_shen/chen/huang/hsieh 是【只寫不讀】的
-        死碼(12 個賦值、0 個讀取),卻被源碼字串測試保護著。改成這份真的會被
-        `_is_doctor_alert_enabled()` 讀取的快照 —— 同 val_out_of_hospital 的既有理由:
-        排程執行緒的 dynamic_cl_checker 不可以直接 .get() tk 變數。"""
-        snapshot = {}
-        for doctor_name, attr in ALERT_DOCTORS.items():
-            flag = getattr(self, attr, None)
-            try:
-                snapshot[doctor_name] = bool(flag is not None and flag.get())
-            except Exception:
-                logging.debug("[ALERT] 讀取 %s 開關失敗,視為關閉", attr, exc_info=True)
-                snapshot[doctor_name] = False
-        self._alert_enabled = snapshot
-
-    def _is_doctor_alert_enabled(self, doctor_name) -> bool:
-        """該醫師的止掛提醒開關是否開著。不在 ALERT_DOCTORS 註冊表 → False。
-
-        [2026-08-06 外審 P1-01] 所有通知路徑共用此判斷,不再各自寫
-        `doc_name == "X" and self.alert_x_enabled.get()`(那正是漏接的根源)。
-        優先讀 `_sync_alert_enabled_snapshot()` 建立的純 bool 快照(背景執行緒安全);
-        快照尚未建立時(建構中途)才退回直接讀開關。狀態不明一律當關閉(fail-closed):
-        寧可不寄,也不要在狀態不明時寄錯信。"""
-        attr = ALERT_DOCTORS.get(doctor_name)
-        if not attr:
-            return False
-        snapshot = getattr(self, "_alert_enabled", None)
-        if isinstance(snapshot, dict) and doctor_name in snapshot:
-            return bool(snapshot[doctor_name])
-        flag = getattr(self, attr, None)
-        if flag is None:
-            return False
-        try:
-            return bool(flag.get())
-        except Exception:
-            logging.debug("[ALERT] 讀取 %s 開關失敗,視為關閉", attr, exc_info=True)
-            return False
-
-    def _enabled_doctor_threshold_maps(self) -> dict:
-        """{醫師: 門檻表} —— 只含【開關已開且有門檻】者。通知路徑的單一入口。
-
-        當週行事曆、遠期背景掃描、優先刷新分級都用這個,確保「新增一位醫師」不可能
-        只有部分路徑生效(2026-08-06 P1-01)。"""
-        result = {}
-        for doctor_name in ALERT_DOCTORS:
-            if not self._is_doctor_alert_enabled(doctor_name):
-                continue
-            threshold_map = self._get_doctor_threshold_map(doctor_name)
-            if threshold_map:
-                result[doctor_name] = threshold_map
-        return result
 
     def _get_all_doctors_data_snapshot(self):
         with self._doctor_data_lock:

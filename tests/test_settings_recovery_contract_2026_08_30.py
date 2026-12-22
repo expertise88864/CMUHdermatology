@@ -638,12 +638,9 @@ class TestUnprovableSettingsSuspendStopAlerts:
     def test_both_alert_paths_consult_the_gate(self):
         """★兩條止掛路徑都要問閘門★(外審第 2 輪在 transport_note 上抓過
         「只標了一條路徑」的形狀 —— 這裡直接把兩條都釘住)。"""
-        p = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-        with open(p, encoding="utf-8") as f:
-            src = f.read()
-        tree = ast.parse(src)
+        from _alert_sources import alert_tree
         hits = []
-        for fn in ast.walk(tree):
+        for fn in ast.walk(alert_tree()):
             if not isinstance(fn, ast.FunctionDef):
                 continue
             if any(isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
@@ -656,10 +653,8 @@ class TestUnprovableSettingsSuspendStopAlerts:
     def test_the_future_path_releases_the_claim(self):
         """★擋下來也要釋放寄送權★:nk 的 claim 在呼叫端已取得,靜靜 return
         會讓該診次卡在 in-flight —— 狀態解除後也永遠寄不出來(沒有出口)。"""
-        p = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-        with open(p, encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        fn = next(n for n in ast.walk(tree)
+        from _alert_sources import alert_tree
+        fn = next(n for n in ast.walk(alert_tree())
                   if isinstance(n, ast.FunctionDef)
                   and n.name == "_dispatch_future_stop_alert")
         # 閘門的 if 區塊裡必須呼叫 _release_alert_email_claim

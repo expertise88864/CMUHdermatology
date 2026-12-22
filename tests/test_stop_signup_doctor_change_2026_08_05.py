@@ -22,7 +22,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-import main  # noqa: E402
+from cmuh_common import stop_signup_alerts  # noqa: E402
+from _alert_sources import alert_text, alert_tree  # noqa: E402
 from cmuh_common import settings_defaults as sd  # noqa: E402
 from cmuh_common.threshold_policy import (  # noqa: E402
     DEFAULT_THRESHOLDS,
@@ -31,8 +32,7 @@ from cmuh_common.threshold_policy import (  # noqa: E402
     validate_threshold_entry,
 )
 
-_MAIN_SRC = open(main.__file__, encoding="utf-8").read()
-_MAIN_TREE = ast.parse(_MAIN_SRC)
+_MAIN_SRC, _MAIN_TREE = alert_text(), alert_tree()      # 主程式＋搬出去的止掛模組
 
 
 # ── 存檔:留空不可變成 0 ────────────────────────────────────────────────────
@@ -127,12 +127,12 @@ def test_alert_doctor_registry_is_the_single_source_of_truth():
     """
     from cmuh_common.threshold_policy import _DOCTOR_THRESHOLD_KEYS
 
-    assert set(main.ALERT_DOCTORS) == set(_DOCTOR_THRESHOLD_KEYS), (
+    assert set(stop_signup_alerts.ALERT_DOCTORS) == set(_DOCTOR_THRESHOLD_KEYS), (
         "有門檻表的醫師與註冊表不一致 → 有人只設了門檻卻沒有開關(或反之):"
-        f"註冊表={sorted(main.ALERT_DOCTORS)} 門檻表={sorted(_DOCTOR_THRESHOLD_KEYS)}")
+        f"註冊表={sorted(stop_signup_alerts.ALERT_DOCTORS)} 門檻表={sorted(_DOCTOR_THRESHOLD_KEYS)}")
     # 每位的開關鍵都要真的存在於預設設定,否則存檔/還原會靜默漏掉他
     defaults = sd.default_threshold_settings()
-    for doctor, flag_key in main.ALERT_DOCTORS.items():
+    for doctor, flag_key in stop_signup_alerts.ALERT_DOCTORS.items():
         assert flag_key in defaults, f"{doctor} 的開關 {flag_key} 不在預設設定"
         assert defaults[flag_key] is False, f"{doctor} 的提醒開關預設必須關(多台會重複寄)"
 
@@ -148,7 +148,7 @@ def test_no_per_doctor_hardcoded_alert_branches_remain():
                  and isinstance(n.left, ast.Name) and n.left.id == "doc_name"
                  for c in n.comparators
                  if isinstance(c, ast.Constant) and isinstance(c.value, str)}
-    leaked = hardcoded & set(main.ALERT_DOCTORS)
+    leaked = hardcoded & set(stop_signup_alerts.ALERT_DOCTORS)
     assert not leaked, (
         f"止掛判斷又出現寫死的醫師名分支:{sorted(leaked)} —— "
         "請改走 _is_doctor_alert_enabled()/_enabled_doctor_threshold_maps()")

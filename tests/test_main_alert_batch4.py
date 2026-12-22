@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 import main  # noqa: E402
+from cmuh_common import stop_signup_alerts  # noqa: E402
 # [P2-06 第五刀 2026-08-02] 跟著函式走：main.py 不再轉發這支。
 from cmuh_common.alert_dedupe import (  # noqa: E402
     filter_recent_alert_sent as _filter_recent_alert_sent,
@@ -79,7 +80,7 @@ def test_reg64_micro_ttl_night_vs_day():
 
 def test_alert_retain_days_covers_overview_window():
     """保留期須 > 總覽 13 天視窗,否則遠期診次重啟後重寄。"""
-    assert main.ALERT_EMAIL_SENT_RETAIN_DAYS >= 21
+    assert stop_signup_alerts.ALERT_EMAIL_SENT_RETAIN_DAYS >= 21
 
 
 def test_alert_sent_record_for_future_session_survives_reload():
@@ -91,7 +92,7 @@ def test_alert_sent_record_for_future_session_survives_reload():
     data = {key: sent_day}
 
     new_cutoff = (date.today()
-                  - timedelta(days=main.ALERT_EMAIL_SENT_RETAIN_DAYS)).isoformat()
+                  - timedelta(days=stop_signup_alerts.ALERT_EMAIL_SENT_RETAIN_DAYS)).isoformat()
     assert key in _filter_recent_alert_sent(data, new_cutoff)
 
     old_cutoff = (date.today() - timedelta(days=7)).isoformat()

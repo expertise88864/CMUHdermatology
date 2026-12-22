@@ -20,22 +20,23 @@ from datetime import date, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from cmuh_common import stop_signup_alerts  # noqa: E402
 
 
 # ── 純函式:門診項目解析 ─────────────────────────────────────────────────────
 def test_parse_appt_item_dict_and_legacy_string():
-    got = main._parse_appt_item_for_alert(
+    got = stop_signup_alerts._parse_appt_item_for_alert(
         {"session": "晚上", "count": 130, "is_stopped": False, "room": "101診"})
     assert got == ("晚上", 130, False, None, "101診")
-    got2 = main._parse_appt_item_for_alert("晚上:130人|Rm:101診|Stop:1")
+    got2 = stop_signup_alerts._parse_appt_item_for_alert("晚上:130人|Rm:101診|Stop:1")
     assert got2[0] == "晚上" and got2[1] == 130 and got2[2] is True
 
 
 def test_parse_appt_item_rejects_non_numeric_sessions():
     # 休診/停診【不是 0 人】,不可拿去比門檻
-    assert main._parse_appt_item_for_alert({"session": "晚上", "count": "休診"}) is None
-    assert main._parse_appt_item_for_alert("晚上:停診") is None
-    assert main._parse_appt_item_for_alert({"session": "", "count": 5}) is None
+    assert stop_signup_alerts._parse_appt_item_for_alert({"session": "晚上", "count": "休診"}) is None
+    assert stop_signup_alerts._parse_appt_item_for_alert("晚上:停診") is None
+    assert stop_signup_alerts._parse_appt_item_for_alert({"session": "", "count": 5}) is None
 
 
 # ── 掃描:使用者回報的 7/30 情境 ─────────────────────────────────────────────
@@ -79,7 +80,7 @@ def _app(monkeypatch, by_date, shen_on=True, recipients=("me@example.com",)):
 def _dispatch_sync(monkeypatch, app):
     """把寄信改成同步 + 記錄,免測背景緒時序。"""
     mails = []
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(stop_signup_alerts, "_send_alert_email_via_smtp",
                         lambda subj, body, rcpts, **k:
                         mails.append((subj, body, tuple(rcpts))) or True)
     monkeypatch.setattr(main.threading, "Thread",
@@ -125,7 +126,7 @@ def test_scan_covers_whole_28_day_horizon_regardless_of_weekday(monkeypatch):
 
 def test_scan_ignores_beyond_horizon_and_past(monkeypatch):
     today = date(2026, 7, 17)
-    beyond = today + timedelta(days=main.STOP_SIGNUP_SCAN_DAYS + 7)
+    beyond = today + timedelta(days=stop_signup_alerts.STOP_SIGNUP_SCAN_DAYS + 7)
     past = today - timedelta(days=7)
     app, _ = _app(monkeypatch, {
         beyond: [{"session": "晚上", "count": 200}],
@@ -351,7 +352,7 @@ def test_claim_released_when_thread_start_raises(monkeypatch):
     target = date(2026, 7, 29)
     app, _ = _app(monkeypatch, {target: [
         {"session": "晚上", "count": 130, "is_stopped": False}]})
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(stop_signup_alerts, "_send_alert_email_via_smtp",
                         lambda *a, **k: True)
     monkeypatch.setattr(main.threading, "Thread",
                         lambda *a, **k: (_ for _ in ()).throw(
@@ -368,7 +369,7 @@ def test_failed_send_can_retry_next_scan(monkeypatch):
         {"session": "晚上", "count": 130, "is_stopped": False}]})
     attempts = []
     ok = {"v": False}
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(stop_signup_alerts, "_send_alert_email_via_smtp",
                         lambda s, b, r, **k: attempts.append(s) or ok["v"])
     monkeypatch.setattr(main.threading, "Thread",
                         lambda target=None, **k: type(
@@ -429,7 +430,7 @@ def test_scan_swallows_errors(monkeypatch):
 def test_sent_record_retention_exceeds_scan_horizon():
     """保留期若短於前瞻天數,遠期診次的『已寄』記錄會在該診次到來前被剪掉 → 重寄。
     (28 天前瞻 + 舊的 21 天保留 = 第 21 天重寄一次。)"""
-    assert main.ALERT_EMAIL_SENT_RETAIN_DAYS > main.STOP_SIGNUP_SCAN_DAYS
+    assert stop_signup_alerts.ALERT_EMAIL_SENT_RETAIN_DAYS > stop_signup_alerts.STOP_SIGNUP_SCAN_DAYS
 
 
 def test_scan_is_wired_into_refresh():

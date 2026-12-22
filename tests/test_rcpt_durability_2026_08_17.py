@@ -413,7 +413,7 @@ class TestEverySendSiteIsWired:
         assert "require_durable_rcpt=True" in block
 
     def test_the_alert_send_passes_the_recorder(self):
-        src = self._src("main.py")
+        src = self._src("cmuh_common/alert_mail.py")
         i = src.index("refused = send_mail(recipients=recipients")
         block = src[i:i + 900]
         assert "on_rcpt_result=_rcpt_landed" in block, (

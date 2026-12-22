@@ -22,6 +22,7 @@ import pytest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
+from cmuh_common import alert_mail  # noqa: E402
 
 dl = importlib.import_module("cmuh_common.delivery_ledger")
 
@@ -384,8 +385,7 @@ class TestBothSendersProduceAnOccurrenceKey:
         識別會讓第一封成功之後再也不會有第二封。"""
         import inspect
 
-        import main
-        src = inspect.getsource(main._send_alert_email_via_smtp)
+        src = inspect.getsource(alert_mail._send_alert_email_via_smtp)
         i = src.index("occurrence_keys=")
         occ_arg = src[i:src.index(")", i) + 1]
         assert "alert:" not in occ_arg, (

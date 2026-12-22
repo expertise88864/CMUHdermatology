@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import consult_query as cq  # noqa: E402
 import cmuh_common.smtp_mail as sm  # noqa: E402
+from cmuh_common import alert_mail  # noqa: E402
 
 
 # ── P1-03:兩條寄信路徑共用同一個「結果不明」類別 ────────────────────────────
@@ -354,14 +355,13 @@ def test_stop_signup_alert_treats_unknown_as_sent(monkeypatch, caplog):
     成立，那個時點 Gmail 幾乎必然已收下，重寄的傷害大於漏寄。
     """
     import logging as _lg
-    import main
 
     def _boom(**kwargs):
         raise sm.DeliveryOutcomeUnknown("timeout waiting for 250")
 
     monkeypatch.setattr(sm, "send_mail", _boom)
     with caplog.at_level(_lg.ERROR):
-        ok = main._send_alert_email_via_smtp("三晚 100 人", "body", ["a@b.c"])
+        ok = alert_mail._send_alert_email_via_smtp("三晚 100 人", "body", ["a@b.c"])
     assert ok, "★結果不明被當成失敗★ 下一輪會重寄 → 醫師收到重複提醒"
     # ★[#71] 但「不重寄」不等於「已送達」★
     #   舊版把 UNKNOWN 壓成裸 True，呼叫端就寫下【永久】去重記號；
@@ -374,12 +374,11 @@ def test_stop_signup_alert_treats_unknown_as_sent(monkeypatch, caplog):
 
 def test_stop_signup_alert_still_reports_real_failures(monkeypatch):
     """反方向：真正的失敗仍要回 False（才會在下一輪重試）。"""
-    import main
 
     def _boom(**kwargs):
         raise RuntimeError("connection refused")
 
     monkeypatch.setattr(sm, "send_mail", _boom)
-    res = main._send_alert_email_via_smtp("x", "b", ["a@b.c"])
+    res = alert_mail._send_alert_email_via_smtp("x", "b", ["a@b.c"])
     assert not res, res
     assert res.unknown is False, "真正的失敗不可以被標成『結果不明』"

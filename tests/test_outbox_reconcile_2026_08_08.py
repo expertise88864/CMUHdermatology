@@ -24,6 +24,7 @@ import io
 import os
 
 import pytest
+from cmuh_common import alert_mail  # noqa: E402
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 cq = importlib.import_module("consult_query")
@@ -530,16 +531,13 @@ class TestBothProgramsReconcile:
     """
 
     @staticmethod
-    def _main_src(name):
-        import ast
-        import io
-        import os
-        path = os.path.join(REPO_ROOT, "src", "main.py")
-        return ast.parse(io.open(path, encoding="utf-8").read())
+    def _main_src():
+        from _alert_sources import alert_tree
+        return alert_tree()
 
     def test_main_has_a_reconciler_driver(self):
         import ast
-        tree = self._main_src("main.py")
+        tree = self._main_src()
         fns = {n.name for n in ast.walk(tree)
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
         assert "_reconcile_alert_deliveries" in fns, (
@@ -548,7 +546,7 @@ class TestBothProgramsReconcile:
     def test_main_actually_calls_it(self):
         """★有函式不算數，要有呼叫端★（wired-up-or-it-does-not-exist）"""
         import ast
-        tree = self._main_src("main.py")
+        tree = self._main_src()
         called = {n.func.id for n in ast.walk(tree)
                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
         assert "_reconcile_alert_deliveries" in called, (
@@ -556,11 +554,8 @@ class TestBothProgramsReconcile:
 
     def test_main_uses_the_shared_implementation(self):
         """兩邊必須是【同一份】實作，不可以各寫一份（會漂）。"""
-        import io
-        import os
-        text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                       encoding="utf-8").read()
-        assert "delivery_reconcile" in text, "主程式沒有用共用模組"
+        from _alert_sources import alert_text
+        assert "delivery_reconcile" in alert_text(), "主程式沒有用共用模組"
 
     def test_the_consult_wrapper_delegates(self):
         """會診端只剩轉呼叫 —— 實作不可以又長回本檔（兩份會漂）。"""
@@ -915,7 +910,6 @@ class TestReconcileIsOffTheClinicalPath:
         """★核心★ finder 慢的時候，點火本身必須立刻返回。"""
         import threading
         import time as _t
-        m = self._main()
         started = threading.Event()
         release = threading.Event()
 
@@ -924,9 +918,9 @@ class TestReconcileIsOffTheClinicalPath:
             release.wait(5.0)
             return 0
 
-        monkeypatch.setattr(m, "_reconcile_alert_deliveries", _slow)
+        monkeypatch.setattr(alert_mail, "_reconcile_alert_deliveries", _slow)
         t0 = _t.monotonic()
-        assert m._kick_off_alert_reconcile() is True
+        assert alert_mail._kick_off_alert_reconcile() is True
         elapsed = _t.monotonic() - t0
         try:
             assert elapsed < 1.0, f"點火等了 {elapsed:.2f} 秒 —— 那就是同步的"
@@ -938,7 +932,6 @@ class TestReconcileIsOffTheClinicalPath:
                                                               monkeypatch):
         """★single-flight★ IMAP 慢的時候，每次刷新各開一條會累積成一堆卡住的連線。"""
         import threading
-        m = self._main()
         release = threading.Event()
         started = threading.Event()
 
@@ -947,11 +940,11 @@ class TestReconcileIsOffTheClinicalPath:
             release.wait(5.0)
             return 0
 
-        monkeypatch.setattr(m, "_reconcile_alert_deliveries", _slow)
+        monkeypatch.setattr(alert_mail, "_reconcile_alert_deliveries", _slow)
         try:
-            assert m._kick_off_alert_reconcile() is True
+            assert alert_mail._kick_off_alert_reconcile() is True
             assert started.wait(5.0)
-            assert m._kick_off_alert_reconcile() is False, (
+            assert alert_mail._kick_off_alert_reconcile() is False, (
                 "★上一輪還在跑就又開了一條★")
         finally:
             release.set()
@@ -959,36 +952,34 @@ class TestReconcileIsOffTheClinicalPath:
     def test_the_flag_is_released_after_the_worker_finishes(self, monkeypatch):
         """★旗標一定要放掉★ 卡住的話回查就永遠不再發生（安靜地）。"""
         import threading
-        m = self._main()
         done = threading.Event()
 
         def _quick(now=None, finder=None):
             done.set()
             return 0
 
-        monkeypatch.setattr(m, "_reconcile_alert_deliveries", _quick)
-        assert m._kick_off_alert_reconcile() is True
+        monkeypatch.setattr(alert_mail, "_reconcile_alert_deliveries", _quick)
+        assert alert_mail._kick_off_alert_reconcile() is True
         assert done.wait(5.0)
         for _ in range(200):
-            if m._kick_off_alert_reconcile():
+            if alert_mail._kick_off_alert_reconcile():
                 return
             threading.Event().wait(0.02)
         raise AssertionError("★旗標沒有放掉 → 回查從此永遠不會再跑★")
 
     def test_a_crashing_worker_still_releases_the_flag(self, monkeypatch):
         import threading
-        m = self._main()
         hit = threading.Event()
 
         def _boom(now=None, finder=None):
             hit.set()
             raise RuntimeError("炸了")
 
-        monkeypatch.setattr(m, "_reconcile_alert_deliveries", _boom)
-        assert m._kick_off_alert_reconcile() is True
+        monkeypatch.setattr(alert_mail, "_reconcile_alert_deliveries", _boom)
+        assert alert_mail._kick_off_alert_reconcile() is True
         assert hit.wait(5.0)
         for _ in range(200):
-            if m._kick_off_alert_reconcile():
+            if alert_mail._kick_off_alert_reconcile():
                 return
             threading.Event().wait(0.02)
         raise AssertionError("★worker 拋例外後旗標卡住★")

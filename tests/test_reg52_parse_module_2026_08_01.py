@@ -221,8 +221,10 @@ def test_main_still_exposes_the_old_private_names():
     for name in ("_parse_main_hospital_schedule", "_parse_doctor_info_dayoff",
                  "_parse_east_fh1_schedule", "_parse_huihe_schedule",
                  "_parse_huisheng_schedule", "_parse_branch_schedule",
-                 "_parse_auh_reg52_schedule", "_parse_appt_item_for_alert"):
+                 "_parse_auh_reg52_schedule"):
         assert callable(getattr(main, name)), f"{name} 不見了"
+    from cmuh_common import stop_signup_alerts      # 止掛判斷搬出主程式，別名跟著走
+    assert callable(stop_signup_alerts._parse_appt_item_for_alert)
 
 
 def test_the_parsers_have_no_mutable_module_state():

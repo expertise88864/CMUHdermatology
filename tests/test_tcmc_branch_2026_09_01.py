@@ -31,6 +31,7 @@ from cmuh_common.appt_utils import (  # noqa: E402
     _appt_dict_ext_branch, _calendar_branch_sort_rank,
 )
 from cmuh_common.reg52_branch_policy import _should_fetch_tcmc_reg52  # noqa: E402
+from cmuh_common import stop_signup_alerts  # noqa: E402
 from cmuh_common.reg52_parse import (  # noqa: E402
     parse_appt_item_for_alert, parse_doctor_info_dayoff, parse_tcmc_schedule,
 )
@@ -185,7 +186,7 @@ class TestTheOverviewRowLooksRight:
         assert _appt_dict_ext_branch({"ext_branch": "tcmc"}) == "tcmc"
 
     def test_the_suffix_is_the_one_the_user_asked_for(self):
-        assert main._EXT_BRANCH_DISPLAY_SUFFIX["tcmc"] == "(老人醫院)"
+        assert stop_signup_alerts._EXT_BRANCH_DISPLAY_SUFFIX["tcmc"] == "(老人醫院)"
 
     def test_every_known_branch_has_a_display_suffix(self):
         """★通用守衛★:凡是抓得到的分院都必須有顯示標籤 ——
@@ -195,7 +196,7 @@ class TestTheOverviewRowLooksRight:
                  if rf.branch_url(b)]
         assert known, "★空集合不算通過★"
         missing = [b for b in known
-                   if not main._EXT_BRANCH_DISPLAY_SUFFIX.get(b)]
+                   if not stop_signup_alerts._EXT_BRANCH_DISPLAY_SUFFIX.get(b)]
         assert missing == [], "這些分院沒有顯示後綴:" + str(missing)
 
     def test_it_sorts_after_every_other_branch(self):
@@ -307,7 +308,7 @@ class TestItIsActuallyWiredIntoTheProductionPath:
         assert tcmc_rows[0]["count"] == 12
         assert tcmc_rows[0]["session"] == "上午"
         # 顯示層把它組成使用者要的那一列
-        label = DOC + main._EXT_BRANCH_DISPLAY_SUFFIX[tcmc_rows[0]["ext_branch"]]
+        label = DOC + stop_signup_alerts._EXT_BRANCH_DISPLAY_SUFFIX[tcmc_rows[0]["ext_branch"]]
         assert label == "張廖年峰(老人醫院)"
 
     def test_nobody_else_pays_for_this(self, wired):

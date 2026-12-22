@@ -32,7 +32,9 @@
 | 熱鍵註冊與失效自救 | `main.py` 的 `setup_hotkeys`；`hotkey_guardian.py` |
 | 門診燈號、浮動小視窗 | `clinic_state.py`、`clinic_history.py`、`clinic_store.py`、`floating_clinic.py`；更新迴圈在 `main.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
-| 止掛門檻與提醒 | `threshold_policy.py`；是否已寄過 `alert_state.py` |
+| 止掛人數門檻 | `threshold_policy.py` |
+| 止掛提醒：提醒誰、寄過沒有、未來四週檢查 | `stop_signup_alerts.py`；紀錄檔 `alert_state.py`；近期診次的彈窗在 `main.py` 的 `_update_grid_data` |
+| 止掛與維護通知的寄送、回查 | `alert_mail.py` |
 | 縮寫展開 | 鍵盤攔截與展開 `abbrev_engine.py`；頁面與掛載 `abbrev_tab.py` |
 | 打卡狀態燈號（只查詢，不打卡） | `clock_status.py` |
 | 值班醫師兩行（今天、本週六） | `duty_query.py`；文字排法 `duty_summary.py` |

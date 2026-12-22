@@ -27,6 +27,7 @@ import pytest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
+from cmuh_common import alert_mail  # noqa: E402
 
 dl = importlib.import_module("cmuh_common.delivery_ledger")
 
@@ -429,8 +430,7 @@ class TestBothInitialSendersAskFirst:
     def test_the_alert_initial_send_claims_the_event(self):
         """止掛提醒同理;★拿不到就回 False★ —— 呼叫端才不會記去重
         (記了的話那位 sender 若失敗,這則提醒就永遠不會再寄)。"""
-        import main
-        src = inspect.getsource(main._send_alert_email_via_smtp)
+        src = inspect.getsource(alert_mail._send_alert_email_via_smtp)
         i = src.index("claim_initial_delivery(")
         i_send = src.index("send_mail(")
         assert i < i_send, "取得所有權必須在真正送出之前"

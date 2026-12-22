@@ -31,6 +31,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
 
 from cmuh_common import alert_state as ast_mod  # noqa: E402
+from cmuh_common import alert_mail, stop_signup_alerts  # noqa: E402
 
 MAX = ast_mod.PENDING_MAX_AGE_SEC
 
@@ -213,10 +214,10 @@ class _App:
 
 @pytest.fixture
 def app(m, tmp_path, monkeypatch):
-    monkeypatch.setattr(m, "get_conf_path",
+    monkeypatch.setattr(stop_signup_alerts, "get_conf_path",
                         lambda name: os.path.join(str(tmp_path), name))
     led = _Led()
-    monkeypatch.setattr(m, "_get_alert_ledger", lambda: led)
+    monkeypatch.setattr(stop_signup_alerts, "_get_alert_ledger", lambda: led)
     a = _App(m, tmp_path, led)
     a._led = led
     return a
@@ -308,7 +309,7 @@ class TestWiring:
 
     def test_no_ledger_at_all_still_expires(self, app, m, monkeypatch):
         """★出口不可以依賴帳本★ 沒有帳本時，逾期那條路仍然要走得通。"""
-        monkeypatch.setattr(m, "_get_alert_ledger", lambda: None)
+        monkeypatch.setattr(stop_signup_alerts, "_get_alert_ledger", lambda: None)
         app._mark_alert_email_pending("nk", _Res())
         app._alert_email_pending["nk"]["since"] -= MAX + 1
         app._sweep_alert_pending(now=_now(app))
@@ -343,9 +344,8 @@ class TestItIsActuallyWired:
 
     def test_both_send_paths_branch_on_unknown(self):
         """★兩條寄送路徑都要分流★ 漏掉一條，那條就還是寫永久記號。"""
-        text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                       encoding="utf-8").read()
-        assert text.count("_mark_alert_email_pending(nk, _res)") == 2, (
+        from _alert_sources import alert_text
+        assert alert_text().count("_mark_alert_email_pending(nk, _res)") == 2, (
             "止掛信有兩條寄送路徑（行事曆通知 + 遠期背景掃描）—— "
             "只改一條的話，另一條仍會把 UNKNOWN 寫成永久記號")
 
@@ -382,8 +382,7 @@ class TestItIsActuallyWired:
         import ast as _ast
         import inspect
         import textwrap
-        m = importlib.import_module("main")
-        src = textwrap.dedent(inspect.getsource(m._kick_off_alert_reconcile))
+        src = textwrap.dedent(inspect.getsource(alert_mail._kick_off_alert_reconcile))
         tree = _ast.parse(src)
         at = {}
         for n in _ast.walk(tree):
@@ -403,8 +402,8 @@ class TestItIsActuallyWired:
         def _boom(*a, **k):
             raise RuntimeError("回查炸了")
 
-        monkeypatch.setattr(m, "_reconcile_alert_deliveries", _boom)
-        assert m._kick_off_alert_reconcile(after=hit.set) is True
+        monkeypatch.setattr(alert_mail, "_reconcile_alert_deliveries", _boom)
+        assert alert_mail._kick_off_alert_reconcile(after=hit.set) is True
         assert hit.wait(5.0), "★回查失敗就不掃描 → 抑制永遠不會逾期解除★"
 
     def test_the_send_helper_returns_the_result_type(self, m):
@@ -412,7 +411,7 @@ class TestItIsActuallyWired:
         import ast as _ast
         import inspect
         import textwrap
-        src = textwrap.dedent(inspect.getsource(m._send_alert_email_via_smtp))
+        src = textwrap.dedent(inspect.getsource(alert_mail._send_alert_email_via_smtp))
         fn = _ast.parse(src).body[0]
 
         def _own_returns(node):
@@ -439,9 +438,9 @@ class TestItIsActuallyWired:
 
     def test_the_result_is_boolean_compatible(self, m):
         """四個舊呼叫端寫 `bool(...)`，兩個寫 `if ...` —— 不可以偷偷改行為。"""
-        assert bool(m.SendResult(True)) is True
-        assert bool(m.SendResult(False)) is False
-        assert bool(m.SendResult(True, unknown=True)) is True, \
+        assert bool(alert_mail.SendResult(True)) is True
+        assert bool(alert_mail.SendResult(False)) is False
+        assert bool(alert_mail.SendResult(True, unknown=True)) is True, \
             "★結果不明仍然是「不要重寄」★"
 
 
@@ -511,7 +510,7 @@ class TestPersistenceIsRetried:
     def test_a_failed_write_is_marked_dirty(self, app, m, monkeypatch):
         def _boom(path, payload):
             raise OSError("磁碟忙")
-        monkeypatch.setattr(m, "_atomic_write_json", _boom)
+        monkeypatch.setattr(stop_signup_alerts, "_atomic_write_json", _boom)
         app._mark_alert_email_pending("nk", _Res())
         assert app._alert_pending_dirty is True, "★寫失敗卻沒留下任何痕跡★"
 
@@ -526,7 +525,7 @@ class TestPersistenceIsRetried:
                 raise OSError("磁碟忙")
             return real(path, payload)
 
-        monkeypatch.setattr(m, "_atomic_write_json", _flaky)
+        monkeypatch.setattr(stop_signup_alerts, "_atomic_write_json", _flaky)
         app._mark_alert_email_pending("nk", _Res())
         assert app._alert_pending_dirty is True
         app._sweep_alert_pending(now=_now(app) + 1)
@@ -658,11 +657,8 @@ class TestShutdownFlushesPending:
     @staticmethod
     def _src(name):
         import ast as _ast
-        import io as _io
-        import os as _os
-        tree = _ast.parse(_io.open(_os.path.join(REPO_ROOT, "src", "main.py"),
-                                   encoding="utf-8").read())
-        for n in _ast.walk(tree):
+        from _alert_sources import alert_tree
+        for n in _ast.walk(alert_tree()):
             if isinstance(n, _ast.FunctionDef) and n.name == name:
                 return n
         raise AssertionError(f"找不到 {name}（測試自己失效了）")
@@ -670,13 +666,9 @@ class TestShutdownFlushesPending:
     def test_both_exit_paths_retry_the_pending_write(self):
         """兩條退出路徑（更新重啟、關閉）都要補寫。"""
         import ast as _ast
-        import io as _io
-        import os as _os
-        text = _io.open(_os.path.join(REPO_ROOT, "src", "main.py"),
-                        encoding="utf-8").read()
-        tree = _ast.parse(text)
+        from _alert_sources import alert_tree
         hits = 0
-        for n in _ast.walk(tree):
+        for n in _ast.walk(alert_tree()):
             if not isinstance(n, _ast.Call):
                 continue
             f = n.func
@@ -706,7 +698,7 @@ class TestShutdownFlushesPending:
         """★最後一次也失敗★ 旗標要留著（不可以假裝成功）。"""
         def _boom(path, payload):
             raise OSError("還是不行")
-        monkeypatch.setattr(m, "_atomic_write_json", _boom)
+        monkeypatch.setattr(stop_signup_alerts, "_atomic_write_json", _boom)
         app._mark_alert_email_pending("nk", _Res())
         assert app._alert_pending_dirty is True
         assert app._retry_alert_pending_save() is True

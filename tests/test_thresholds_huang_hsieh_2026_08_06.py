@@ -15,6 +15,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from cmuh_common import stop_signup_alerts  # noqa: E402
 from cmuh_common.settings_defaults import default_threshold_settings  # noqa: E402
 from cmuh_common.threshold_policy import (  # noqa: E402
     DEFAULT_THRESHOLDS, build_doctor_threshold_map,
@@ -111,8 +112,8 @@ def test_main_wires_both_doctors_end_to_end():
     assert "('alert_huang_enabled', 'alert_huang_enabled', False)" in src
     assert "('alert_hsieh_enabled', 'alert_hsieh_enabled', False)" in src
     # 兩位都必須在註冊表內（唯一來源）
-    assert main.ALERT_DOCTORS["黃建仁"] == "alert_huang_enabled"
-    assert main.ALERT_DOCTORS["謝佳陵"] == "alert_hsieh_enabled"
+    assert stop_signup_alerts.ALERT_DOCTORS["黃建仁"] == "alert_huang_enabled"
+    assert stop_signup_alerts.ALERT_DOCTORS["謝佳陵"] == "alert_hsieh_enabled"
 
 
 # ── ★行為測試★ 遠期背景掃描必須涵蓋新醫師（P1-01 實際發生的事故）─────────────
@@ -132,7 +133,7 @@ def _scan_app(monkeypatch, doctor, doc_no, by_date, enabled=True,
               recipients=("me@example.com",)):
     """組一個只帶遠期掃描所需欄位的 app（不建 Tk）。"""
     app = main.AutomationApp.__new__(main.AutomationApp)
-    for name, attr in main.ALERT_DOCTORS.items():
+    for name, attr in stop_signup_alerts.ALERT_DOCTORS.items():
         setattr(app, attr, _FakeVar(enabled and name == doctor))
     app.alert_email_recipients = list(recipients)
     app.doctors_list = [{"name": doctor, "doc_no": doc_no}]
@@ -153,7 +154,7 @@ def _scan_app(monkeypatch, doctor, doc_no, by_date, enabled=True,
     monkeypatch.setattr(app, "_mark_alert_email_sent",
                         lambda nk: app._alert_email_sent.__setitem__(nk, "d"))
     mails = []
-    monkeypatch.setattr(main, "_send_alert_email_via_smtp",
+    monkeypatch.setattr(stop_signup_alerts, "_send_alert_email_via_smtp",
                         lambda subj, body, rcpts, **k:
                         mails.append((subj, body)) or True)
     monkeypatch.setattr(main.threading, "Thread",
@@ -221,7 +222,7 @@ def test_registry_covers_every_doctor_with_thresholds(monkeypatch):
         0: date(2026, 8, 24), 1: date(2026, 8, 25), 2: date(2026, 8, 26),
         3: date(2026, 8, 27), 4: date(2026, 8, 28),
     }
-    for doctor in main.ALERT_DOCTORS:
+    for doctor in stop_signup_alerts.ALERT_DOCTORS:
         tmap = build_doctor_threshold_map(doctor, {})
         if not tmap:
             continue                                # 無預設門檻者（如沈冠宇部分診次）

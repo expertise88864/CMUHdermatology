@@ -199,16 +199,16 @@ class TestTheAppIsWiredToTheGuard:
         改成：找出【所有真的寫這個檔的方法】，逐一檢查。
         """
         import ast as _ast
-        import main
-        source = inspect.getsource(main.AutomationApp)
-        cls = _ast.parse(source).body[0]
+        from _alert_sources import FILES
         writers = []
-        for node in cls.body:
-            if not isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
-                continue
-            body = _ast.get_source_segment(source, node) or ""
-            if "ALERT_EMAIL_SENT_FILENAME" in body and                     "_atomic_write_json" in body:
-                writers.append((node.name, body))
+        for path in FILES:
+            source = path.read_text(encoding="utf-8")
+            for node in _ast.walk(_ast.parse(source)):
+                if not isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+                    continue
+                body = _ast.get_source_segment(source, node) or ""
+                if "ALERT_EMAIL_SENT_FILENAME" in body and "_atomic_write_json" in body:
+                    writers.append((node.name, body))
         assert writers, (
             "★找不到任何寫入 alert_email_sent 的方法 —— 空集合不算通過★"
             "（檔名或寫法變了，這條守衛已經失效）")
@@ -249,8 +249,8 @@ class TestTheAppIsWiredToTheGuard:
 
         以後有人新增第二條寫入路徑（例如「清除紀錄」按鈕）會在這裡轉紅。
         """
-        import main
-        tree = ast.parse(inspect.getsource(main))
+        from _alert_sources import alert_tree
+        tree = alert_tree()
         # 判準：函式裡同時出現「原子寫入」與「那個檔名常數」就算一條寫入路徑。
         # （不比對 Call 的參數 —— 現行寫法先把路徑存進區域變數，比參數會漏掉。）
         writers = [fn for fn in ast.walk(tree)

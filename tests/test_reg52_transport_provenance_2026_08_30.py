@@ -208,10 +208,8 @@ def test_both_stop_alert_paths_use_the_shared_note():
     上一版只宣告了常數而沒有生產程式碼讀它)。止掛提醒有【兩條】路徑,
     兩條都要走 `transport_note`。"""
     import ast
-    p = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-    with open(p, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    calls = [n for n in ast.walk(tree)
+    from _alert_sources import alert_tree
+    calls = [n for n in ast.walk(alert_tree())
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
              and n.func.id == "transport_note"]
     assert len(calls) == 2, f"止掛提醒的兩條路徑要各一次,實際 {len(calls)}"

@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import punch_status as ps  # noqa: E402
 from cmuh_common import smtp_mail as sm  # noqa: E402
+from cmuh_common import alert_mail  # noqa: E402
 
 
 def _code_only(src: str) -> str:
@@ -237,8 +238,7 @@ def test_cleared_config_is_not_resurrected_by_later_read_error(monkeypatch, capl
 def test_alert_wrapper_does_not_ignore_refused_recipients():
     """★外審 R3★ main 的告警包裝原本丟掉 send_mail 的回傳值、一律回 True →
     呼叫端把告警記成「已寄出」並永久去重 → 被拒的人這輩子都收不到,而且無跡可循。"""
-    import main
-    code = _code_only(inspect.getsource(main._send_alert_email_via_smtp))
+    code = _code_only(inspect.getsource(alert_mail._send_alert_email_via_smtp))
     assert "refused = send_mail(" in code, "不可丟掉回傳值"
     assert "if refused:" in code and "logging.error(" in code, \
         "有人沒收到就要用 error 級別講清楚是誰"

@@ -360,7 +360,7 @@ class TestUntrustedPlaintextSources:
         字樣的 f-string 的函式，都必須在同一支函式裡問過 `is_plaintext_source`。
         以後再多一條路徑會在這裡轉紅。
         """
-        import main
+        from _alert_sources import alert_tree
 
         class _Finder(ast.NodeVisitor):
             def __init__(self):
@@ -383,9 +383,9 @@ class TestUntrustedPlaintextSources:
                 self.generic_visit(node)
 
         finder = _Finder()
-        finder.visit(ast.parse(inspect.getsource(main)))
+        finder.visit(alert_tree())
         assert finder.hits, "找不到任何止掛提醒訊息（測試失效了）"
-        assert len({f.lineno for f in finder.hits}) >= 2, (
+        assert len({id(f) for f in finder.hits}) >= 2, (
             "應該至少有兩條止掛提醒路徑（遠期掃描 + 本週行事曆）")
 
         missing = sorted({
