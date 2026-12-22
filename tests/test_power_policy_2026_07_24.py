@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
 from cmuh_common.roster.ui.common import LINE_CHIP  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 _ES_DISPLAY_REQUIRED = 0x00000002
 
@@ -119,7 +120,7 @@ def test_startup_wiring_main_thread_state_bg_powercfg():
 def test_single_execution_state_call_site_without_display_bit():
     """main 全檔只有一處 SetThreadExecutionState 呼叫（本功能），且組出的旗標值
     無 DISPLAY bit（0x2）——防止日後有人另加 keep-display 呼叫讓螢幕又關不掉。"""
-    text = open(main.__file__, encoding="utf-8").read()
+    text = main_text()
     assert text.count("SetThreadExecutionState(") == 1
     assert (main._ES_CONTINUOUS | main._ES_SYSTEM_REQUIRED) & _ES_DISPLAY_REQUIRED == 0
 
@@ -168,7 +169,7 @@ def test_the_automatic_screen_off_layers_are_really_gone():
     # ★用 AST，不要比對原始碼文字★ 這些名字會出現在說明「為什麼刪掉」的註解與
     # docstring 裡（本輪已經被自己的說明騙過一次）。這裡只看【真的會執行到的東西】：
     # 識別字，以及不是 docstring 的字串常數。
-    tree = ast.parse(open(main.__file__, encoding="utf-8").read())
+    tree = ast.parse(main_text())
     docstrings = set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef,

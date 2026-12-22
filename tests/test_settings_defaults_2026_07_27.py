@@ -20,6 +20,7 @@ from cmuh_common import mail_contacts, settings_defaults as sd  # noqa: E402
 from cmuh_common.app_settings import (  # noqa: E402
     clear_load_failed, load_threshold_settings, settings_load_failed,
 )
+from _main_sources import main_text  # noqa: E402
 
 
 def _conf_path(tmp):
@@ -111,8 +112,7 @@ def test_threshold_defaults_cover_everything_save_writes():
 # ─── 擴充規約 ──────────────────────────────────────────────────────────────
 def test_group_registry_is_the_single_source_for_ui():
     """設定頁的還原對話框直接走 SETTINGS_GROUPS —— 新增設定檔不必改 UI 程式碼。"""
-    src = open(os.path.join(os.path.dirname(__file__), '..', 'src', 'main.py'),
-               encoding='utf-8').read()
+    src = main_text()
     i = src.index("def open_restore_defaults_dialog")
     j = src.index("def _restore_settings_defaults", i)
     body = src[i:j]
@@ -217,8 +217,7 @@ def test_restore_clears_the_refuse_to_save_guard(tmp_path):
 def test_main_only_clears_guard_for_successfully_restored_groups():
     """★寫入失敗就不可解除保護★ main 的迴圈必須跑 report.restored,
     不是使用者勾選的清單。"""
-    src = open(os.path.join(os.path.dirname(__file__), '..', 'src', 'main.py'),
-               encoding='utf-8').read()
+    src = main_text()
     i = src.index("def _restore_settings_defaults(self, keys)")
     body = src[i:i + 1200]
     assert "for key, _fn in report.restored:" in body

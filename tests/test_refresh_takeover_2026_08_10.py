@@ -17,6 +17,7 @@ import os
 import sys
 
 import pytest
+from _main_sources import main_text  # noqa: E402
 
 NL = chr(10)
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -26,8 +27,7 @@ m = importlib.import_module("main")
 
 
 def _src_of(fn_name):
-    text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                   encoding="utf-8").read()
+    text = main_text()
     tree = ast.parse(text)
     for n in ast.walk(tree):
         if isinstance(n, ast.FunctionDef) and n.name == fn_name:
@@ -215,8 +215,7 @@ class TestFetchSlotIsBounded:
         assert not m._reg52_slot_state["holders"], "釋放後沒除名"
 
     def test_all_fetch_sites_use_the_bounded_acquire(self):
-        text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                       encoding="utf-8").read()
+        text = main_text()
         code_only = NL.join(ln.split("#")[0] for ln in text.splitlines())
         assert "with _reg52_cmuh_fetch_sema:" not in code_only, (
             "★仍有 fetch 站點用無界的 with semaphore★")

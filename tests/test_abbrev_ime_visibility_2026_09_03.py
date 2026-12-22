@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import cmuh_common.abbrev_engine as ae  # noqa: E402
 from cmuh_common.abbrev_engine import AbbrevConfig, AbbrevEngine  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 _MAIN_PY = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
 _TAB_PY = os.path.join(os.path.dirname(_MAIN_PY), "cmuh_common", "abbrev_tab.py")
@@ -417,7 +418,7 @@ def test_the_hotkey_failure_branch_reinstalls_the_abbrev_hook():
 def test_every_unhook_path_either_exits_or_reinstalls():
     """涵蓋★性質所及的所有函式★,不是只釘一個檔案位置:任何拔掉全域 hook 的
     函式,不是退出流程就必須重掛 abbrev —— 否則縮寫會在所有程式一起靜默失效。"""
-    tree = ast.parse(io.open(_MAIN_PY, encoding="utf-8").read())
+    tree = ast.parse(main_text())
     # [第九輪 §4] `_preready_for_handover` 是交棒的「拔熱鍵+放 mutex」一步:子行程 READY 後
     # 本行程退出;若子行程早夭,`_recover_after_failed_handover` 走 setup_hotkeys 重掛
     # (含 abbrev)—— 所以它屬於退出/交棒路徑,不在這條守衛的範圍。

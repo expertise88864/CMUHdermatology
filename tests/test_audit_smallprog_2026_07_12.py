@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from cmuh_common.hotkey_scaling import (  # noqa: E402
     configure_hotkey_scaling, _scaled_xy,
 )
+from _main_sources import main_text  # noqa: E402
 
 
 def _read_src(*parts):
@@ -62,5 +63,5 @@ def test_sp07_alert_returns_actual_text():
 
 # ── SP-03 idle 門檻提高(源碼守衛) ──────────────────────────────────────────
 def test_sp03_idle_threshold_raised():
-    src = _read_src("main.py")
+    src = main_text()
     assert "idle_required_sec=30" in src, "SP-03 未把自動重啟 idle 門檻提高到 30s"

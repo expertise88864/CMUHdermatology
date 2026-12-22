@@ -27,6 +27,7 @@ from cmuh_common import program_launcher as pl         # noqa: E402
 from cmuh_common import reg52_fetch as rf              # noqa: E402
 from cmuh_common import settings_defaults as sd        # noqa: E402
 from cmuh_common.audit_events import Measure           # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 # ─── P2-08 `webbrowser.open()` 回 False 不是成功 ──────────────────────────
@@ -302,10 +303,8 @@ def test_the_parallel_external_fetchers_must_not_share_a_session():
     又是「測了函式、沒測生產路徑」。
     """
     import ast
-    import os
 
-    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "main.py"),
-               encoding="utf-8").read()
+    src = main_text()
     tree = ast.parse(src)
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef)

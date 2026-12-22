@@ -29,6 +29,7 @@ def _title_of_calibrated() -> str:
     測試不該硬編碼版本號 —— 那會讓每次院方改版都要改一堆測試檔。"""
     return f"西醫門診醫師作業 V.{hc.CALIBRATED_VERSION}.01"
 from cmuh_common import contract_canary as cc  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -466,7 +467,7 @@ def test_failed_persist_stays_pending_no_resend_then_retries(monkeypatch):
 
 
 def test_drift_seed_wired_into_startup():
-    src = open(main.__file__, encoding="utf-8").read()
+    src = main_text()
     # [codex R1] 開機背景載入已通知改版記錄(避免檔案 IO 落在熱鍵路徑),但走 _if_watchdog
     # 版:非 watchdog 機不 seed、不碰 his_drift_notified.json。
     assert '"canary-drift-seed", _seed_his_drift_notified_if_watchdog' in src, \

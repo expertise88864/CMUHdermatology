@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from cmuh_common.reg64_utils import clinic_int_count  # noqa: E402
 from cmuh_common.floating_clinic import RoomStatus, room_card_view  # noqa: E402
 import main  # noqa: E402
+from main_window import clinic_tab  # noqa: E402
 
 
 # ══ CL-01：float nan/inf 回保守 default,不可拋例外 ═══════════════════════════════
@@ -52,11 +53,11 @@ def _fake_app(cache, today, monkeypatch):
 
     原本是在 fake app 上塞 `_clinic_dynamic_today_str` / `_clinic_dynamic_state_key`
     兩個屬性 —— 那兩支只是把模組函式原封不動轉發一次的 method，第五刀把它們拆掉了。
-    ★接縫本身沒有消失★：現在直接換掉 main 匯入的那兩個模組函式，
+    ★接縫本身沒有消失★：現在直接換掉 `clinic_tab` 匯入的那兩個模組函式，
     測的還是同一件事（跨午夜昨日殘留不可當成今日仍在拖班）。
     """
-    monkeypatch.setattr(main, "clinic_dynamic_today_str", lambda: today)
-    monkeypatch.setattr(main, "clinic_dynamic_state_key",
+    monkeypatch.setattr(clinic_tab, "clinic_dynamic_today_str", lambda: today)
+    monkeypatch.setattr(clinic_tab, "clinic_dynamic_state_key",
                         lambda room, s: f"{room}/{s}")
     return types.SimpleNamespace(
         _clinic_dynamic_state_cache=cache,

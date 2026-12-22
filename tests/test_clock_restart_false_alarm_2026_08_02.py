@@ -20,6 +20,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common import paths  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 def _src(rel: str) -> str:
@@ -206,7 +207,7 @@ def test_main_button_always_expresses_intent_not_a_file_check():
     assert "--configure-if-empty" in pl.AUTOCLOCK.args, \
         "打卡按鈕沒帶旗標 → 沒設定的電腦會靜默結束，設定視窗再也叫不出來"
 
-    code = _code_only(_src('main.py'))
+    code = _code_only(main_text())
     i = code.index("def _launch_autoclock_program(")
     seg = code[i:i + 1400]
     assert "AUTOCLOCK" in seg, "按鈕沒有用 AUTOCLOCK 那張描述表"

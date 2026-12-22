@@ -16,9 +16,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import abbrev_engine as ae  # noqa: E402
 import main  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN_SRC = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+MAIN_SRC = main_text()
 
 
 # ══ #3 縮寫：三項固定 True，即使存檔是 False ═══════════════════════════════════

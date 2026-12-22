@@ -19,6 +19,7 @@ from cmuh_common import his_audit  # noqa: E402
 from cmuh_common import action_ledger as al  # noqa: E402
 from cmuh_common.audit_events import Code as _EvCode  # noqa: E402
 from cmuh_common.audit_events import Reason as _EvReason  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 def _ledger(tmp_path, **kw):
@@ -563,7 +564,7 @@ def test_exit_path_flushes_ledger_before_os_exit():
     # [codex P2] 關閉/更新重啟前須真的排空(daemon 寫入緒會被 os._exit(0) 直接砍掉)
     # 只看真正呼叫 os._exit(0) 的那個函式;註解與說明文字提到它不算。
     import ast
-    whole = open(main.__file__, encoding="utf-8").read()
+    whole = main_text()
 
     def _calls(node, name):
         return [c.lineno for c in ast.walk(node) if isinstance(c, ast.Call)

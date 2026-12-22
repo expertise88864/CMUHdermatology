@@ -21,12 +21,16 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-import main  # noqa: E402
+from cmuh_common.refresh_policy import (  # noqa: E402
+    clinic_refresh_seconds,
+    reg64_micro_ttl_seconds,
+)
 from cmuh_common import stop_signup_alerts  # noqa: E402
 # [P2-06 第五刀 2026-08-02] 跟著函式走：main.py 不再轉發這支。
 from cmuh_common.alert_dedupe import (  # noqa: E402
     filter_recent_alert_sent as _filter_recent_alert_sent,
 )
+from _main_sources import main_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_SRC = ROOT / "src" / "main.py"
@@ -35,7 +39,7 @@ MAIN_SRC = ROOT / "src" / "main.py"
 # ─── 共用:抽出指定名稱的 FunctionDef 節點 ──────────────────────────────────
 
 def _find_funcdef(name: str) -> ast.FunctionDef:
-    tree = ast.parse(MAIN_SRC.read_text(encoding="utf-8"))
+    tree = ast.parse(main_text())
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name == name:
             return node
@@ -60,20 +64,20 @@ def test_clinic_refresh_seconds_night_is_throttled():
     """00-07 點間隔落在 180-300s;白天 45-75s。多跑幾次涵蓋 random 範圍。"""
     for hour in range(0, 7):
         for _ in range(50):
-            s = main._clinic_refresh_seconds(hour)
+            s = clinic_refresh_seconds(hour)
             assert 180 <= s <= 300, f"hour={hour} 應放慢,得 {s}"
 
 
 def test_clinic_refresh_seconds_daytime_unchanged():
     for hour in (7, 8, 12, 18, 23):
         for _ in range(50):
-            s = main._clinic_refresh_seconds(hour)
+            s = clinic_refresh_seconds(hour)
             assert 45 <= s <= 75, f"hour={hour} 應維持,得 {s}"
 
 
 def test_reg64_micro_ttl_night_vs_day():
-    assert all(main._reg64_micro_ttl_seconds(h) == 170 for h in range(0, 7))
-    assert all(main._reg64_micro_ttl_seconds(h) == 50 for h in (7, 12, 23))
+    assert all(reg64_micro_ttl_seconds(h) == 170 for h in range(0, 7))
+    assert all(reg64_micro_ttl_seconds(h) == 50 for h in (7, 12, 23))
 
 
 # ─── MN-04:已寄記錄保留期涵蓋遠期診次 ───────────────────────────────────
@@ -134,7 +138,7 @@ def test_notify_worker_uses_shared_atomic_email_claim():
     實際行為(失敗可重試、成功不重寄、兩路徑不重複)由
     tests/test_stop_signup_future_scan_2026_07_17.py 以行為測試涵蓋。"""
     fn = _find_funcdef("_notify_worker")
-    src = ast.get_source_segment(MAIN_SRC.read_text(encoding="utf-8"), fn)
+    src = ast.get_source_segment(main_text(), fn)
     assert "_claim_alert_email" in src, "寄信前須取得共用的原子寄送權"
     assert "_release_alert_email_claim" in src, "寄完(含失敗)須釋放寄送權,否則永久卡死"
     assert "_mark_alert_email_sent" in src, "寄成功才可留下永久去重記號"
@@ -155,6 +159,6 @@ def test_guarded_run_update_logs_exceptions():
 
 def test_dnd_status_text_conditional_on_will_email():
     """DND 分支須依『是否真的會寄 email』決定狀態文字,不再一律『僅寄 email』。"""
-    src = MAIN_SRC.read_text(encoding="utf-8")
+    src = main_text()
     assert "_will_email" in src, "DND 狀態文字未依實際寄信與否判斷"
     assert "第二次提醒略過" in src, "缺『已寄過→略過』的據實文字分支"

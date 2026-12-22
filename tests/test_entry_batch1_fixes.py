@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHED_SRC = ROOT / "src" / "scheduler.py"
@@ -54,7 +55,7 @@ def test_mg02_restart_gate_exists_and_checks_hotkey_state():
 
 
 def test_mg02_need_restart_branch_uses_gate_not_direct_restart():
-    text = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    text = main_text()
     assert "self.root.after(2000, self._restart_when_hotkey_idle)" in text, \
         "MG-02: need_restart 分支應改走閘門"
     assert "self.root.after(2000, self._restart_app)" not in text, \

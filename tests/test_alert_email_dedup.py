@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 from cmuh_common.alert_dedupe import (  # noqa: E402
     filter_recent_alert_sent as _filter_recent_alert_sent,
 )
+from _main_sources import main_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_SRC = ROOT / "src" / "main.py"
@@ -49,7 +50,7 @@ def test_filter_recent_alert_sent_tolerates_non_dict():
 
 def test_alert_email_send_path_is_guarded_by_persistent_dedup():
     """寄信前必須先查 _has_alert_email_been_sent;寄成功才 _mark_alert_email_sent。"""
-    src = MAIN_SRC.read_text(encoding="utf-8")
+    src = main_text()
     tree = ast.parse(src)
 
     # 找到呼叫 _send_alert_email_via_smtp 的那段,確認同一函式內也有去重把關。
@@ -80,7 +81,7 @@ def test_alert_email_send_path_is_guarded_by_persistent_dedup():
 
 def test_f11_preempt_wired_and_subsystem_supports_preempt():
     """F11 註冊帶 preempt_same;run_subsystem_in_thread 支援該參數。"""
-    src = MAIN_SRC.read_text(encoding="utf-8")
+    src = main_text()
     assert "preempt_same" in src
     assert "def run_subsystem_in_thread(self, func, hotkey_name, preempt_same" in src
     # F11 才搶占,其餘熱鍵維持忙碌略過

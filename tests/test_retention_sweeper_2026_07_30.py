@@ -31,6 +31,7 @@ from cmuh_common.patient_locator import prune_index  # noqa: E402
 from cmuh_common.retention import (  # noqa: E402
     RetentionRule, sweep,
 )
+from _main_sources import main_text  # noqa: E402
 
 
 def _touch(path, *, days_old=0.0):
@@ -166,10 +167,8 @@ def test_extra_tasks_are_counted_and_isolated():
 def test_main_runs_the_sweep_at_startup_and_daily():
     """★兩個都要★ 只有排程 → 每天重開程式的機器永遠跑不到;只有啟動 →
     跨夜長駐的機器好幾週不清,那正是「宣告 30 天卻留了一年」的成因。"""
-    import inspect
 
-    import main
-    src = inspect.getsource(main)
+    src = main_text()
     assert "retention-sweep-startup" in src, "缺開機清掃"
     assert "retention-sweep-daily" in src, "缺每日清掃"
 

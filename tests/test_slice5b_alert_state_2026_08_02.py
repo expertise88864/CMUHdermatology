@@ -369,8 +369,6 @@ def test_the_kept_forwarder_is_a_deliberate_choice():
     import main
     src = inspect.getsource(main.AutomationApp._smart_widget_config)
     assert "_config_if_changed" in src, "轉發沒有接到搬出去的那支"
-    with io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                 encoding="utf-8") as f:
-        main_src = f.read()
-    assert main_src.count("self._smart_widget_config(") >= 20, (
+    from _main_sources import main_text
+    assert main_text().count("self._smart_widget_config(") >= 20, (
         "呼叫點變少了 → 當初「不值得改 57 處」的理由要重新評估")

@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import notifications, smtp_mail, tk_exception  # noqa: E402
 from cmuh_common.atomic_io import safe_load_json_ex  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -94,7 +95,7 @@ def test_if03_async_notification_is_nonblocking(monkeypatch):
 
 
 def test_if03_ram_warn_uses_async_variant():
-    text = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    text = main_text()
     i = text.index("def _ram_restart_warn")
     j = text.index("start_health_monitor", i)
     assert "show_windows_notification_async(" in text[i:j], \

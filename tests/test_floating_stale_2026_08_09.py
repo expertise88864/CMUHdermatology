@@ -12,6 +12,7 @@
 import importlib
 
 import pytest
+from _main_sources import main_text  # noqa: E402
 
 fc = importlib.import_module("cmuh_common.floating_clinic")
 
@@ -66,13 +67,11 @@ def test_the_main_program_actually_passes_from_cache():
     關鍵字引數，而且值取自 `from_cache`。
     """
     import ast
-    import inspect
     import os
     import sys
     sys.path.insert(0, os.path.join(
         os.path.dirname(__file__), "..", "src"))
-    import main  # noqa: PLC0415
-    src = inspect.getsource(main)
+    src = main_text()
     found = []
     for node in ast.walk(ast.parse(src)):
         if not (isinstance(node, ast.Call)

@@ -16,7 +16,8 @@
 | 守護程式 | `src/watchdog_runner.py` | 監看並重啟其他程式；邏輯在 `watchdog_core.py` |
 | 點座標偵測 | `src/coord_detector.py` | 校正座標與顏色 |
 
-共用模組都在 `src/cmuh_common/`，下面省略這段路徑。
+共用模組都在 `src/cmuh_common/`，下面省略這段路徑。主視窗的分頁在 `src/main_window/`，
+下面寫成 `main_window/檔名`；它們由 `main.py` 的 `AutomationApp` 繼承。
 
 ## 主程式
 
@@ -35,7 +36,8 @@
 | 院方改版後的選單代碼、版本 | `his_contract.py`；比對規則 `contract_canary.py` |
 | HIS 改版通知、熱鍵操作紀錄與健康檢查 | `his_audit.py`；紀錄檔 `action_ledger.py` |
 | 熱鍵註冊與失效自救 | `main.py` 的 `setup_hotkeys`；`hotkey_guardian.py` |
-| 門診燈號、浮動小視窗 | `clinic_state.py`、`clinic_history.py`、`clinic_store.py`、`floating_clinic.py`；更新迴圈在 `main.py` |
+| 門診動態分頁：抓燈號、更新迴圈、診間卡 | `main_window/clinic_tab.py`；看診／關診判斷 `clinic_state.py`、歷史統計 `clinic_history.py`、存檔 `clinic_store.py` |
+| 診間浮動小視窗 | 顯示哪些診間 `main_window/clinic_widget.py`；畫面 `floating_clinic.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
 | 止掛人數門檻 | `threshold_policy.py` |
 | 止掛提醒：提醒誰、寄過沒有、未來四週檢查 | `stop_signup_alerts.py`；紀錄檔 `alert_state.py`；近期診次的彈窗在 `main.py` 的 `_update_grid_data` |

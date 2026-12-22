@@ -44,7 +44,8 @@ def test_cache_marker_cannot_be_masked_by_existing_status():
     用 `result.get("status") or "上次快取"` 標記快取【永遠不會生效】——
     我第一版就是這樣寫,而且測試還把這個錯誤釘住了。必須用不會被遮蔽的專用旗標,
     且兩條快取路徑(開窗還原、退避/斷線回退)都要標。"""
-    src = open(main.__file__, encoding="utf-8").read()
+    from _main_sources import main_text
+    src = main_text()
     assert src.count('["from_cache"] = True') == 2, "兩條快取建構路徑都要標記"
     code = _code_only(inspect.getsource(main.AutomationApp.update_single_clinic_ui))
     assert 'result.get("from_cache")' in code, "顯示層要看旗標,不是看 status 字串"

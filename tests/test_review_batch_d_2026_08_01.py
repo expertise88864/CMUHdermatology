@@ -18,13 +18,13 @@ F9/F10 選片語就是靠這個序列把 grid 的選取列從第 0 列移到第 
 措辭因此也跟著改：log 只講送出的事實，不宣稱 grid 在第幾列。
 """
 import ast
-import io
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import his_window as hw  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -109,8 +109,7 @@ def test_the_result_describes_itself_without_claiming_a_row():
 
 # ─── 呼叫端：送不完就不可以按「帶回」 ────────────────────────────────────
 def _main_func(name):
-    tree = ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                             encoding="utf-8").read())
+    tree = ast.parse(main_text())
     return next(n for n in ast.walk(tree)
                 if isinstance(n, ast.FunctionDef) and n.name == name)
 
@@ -129,8 +128,7 @@ def _code_of(name) -> str:
 
 def _phrase_func_name() -> str:
     """找出送 VK_DOWN 並按「帶回」的那一支（名字含中文，別寫死）。"""
-    tree = ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                             encoding="utf-8").read())
+    tree = ast.parse(main_text())
     for node in ast.walk(tree):
         if not isinstance(node, ast.FunctionDef):
             continue

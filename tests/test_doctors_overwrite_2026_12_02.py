@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import app_settings as aps  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 OLD = [{"name": "測試甲", "doc_no": "D00001", "notifications": True},
        {"name": "吳伯元", "doc_no": "D15645", "notifications": True}]
@@ -192,8 +193,7 @@ def test_the_settings_save_carries_the_marker(tmp_path, monkeypatch):
 
 
 def test_main_save_includes_the_marker():
-    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "main.py"),
-               encoding="utf-8").read()
+    src = main_text()
     body = src[src.index("    def save_all_settings(self):"):]
     body = body[:body.index("_atomic_write_json_multi(_pending_writes)")]
     assert "_pending_writes.append(_doctors_overwrite_done_write())" in body

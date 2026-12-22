@@ -55,7 +55,7 @@ class _Host:
 
 for _name in ("_collect_widget_room_status", "_poll_overrun_current_sessions",
               "_build_floating_status"):
-    setattr(_Host, _name, m.AutomationApp.__dict__[_name])
+    setattr(_Host, _name, getattr(m.AutomationApp, _name))
 
 
 def _rs(room, slot, doctor="王醫師"):
@@ -231,7 +231,7 @@ class TestTheExtraQueryMustNotHealTheErrorStreak:
         h = _Host()
         h._floating_error_streak["101"] = 1
         h._floating_status_by_room = {}
-        _capture = m.AutomationApp.__dict__["_capture_floating_status"]
+        _capture = m.AutomationApp._capture_floating_status
         _capture(h, 0, {"reg64_time_code": "2", "doc_name": "王醫師",
                         "light": "3"}, {})
         assert h._floating_error_streak.get("101") == 0

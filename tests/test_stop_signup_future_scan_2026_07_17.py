@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
 from cmuh_common import stop_signup_alerts  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 # ── 純函式:門診項目解析 ─────────────────────────────────────────────────────
@@ -232,7 +233,7 @@ def test_only_final_payload_emit_site_sets_live_flag():
     import ast
     import inspect
 
-    tree = ast.parse(open(main.__file__, encoding="utf-8").read())
+    tree = ast.parse(main_text())
     emits = [n for n in ast.walk(tree)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
              and n.func.id == "UiClinicDataMessage"]
@@ -259,7 +260,7 @@ def test_handler_marks_live_on_final_and_clears_on_non_final():
     """[codex P2] 掃描資格必須綁在【目前存著的那筆資料】:每一筆 payload 都會覆蓋
     all_doctors_data,所以最終即時資料→解鎖;之後若被漸進式部分結果/磁碟快取 fallback
     覆蓋 → 必須立刻取消資格(否則會拿非最終資料去寄信),等下一筆最終資料再解鎖。"""
-    src = open(main.__file__, encoding="utf-8").read()
+    src = main_text()
     i = src.index("_live_clinic_data_keys.add")
     window = src[max(0, i - 500):i + 300]
     assert "if is_live_final:" in window, "只有最終即時 payload 可解鎖掃描"

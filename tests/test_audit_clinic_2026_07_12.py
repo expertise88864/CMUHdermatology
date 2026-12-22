@@ -15,6 +15,7 @@ from cmuh_common.clinic_history import duration_stats, all_time_average_text  # 
 from cmuh_common.reg64_utils import reg64_time_code_from_local_clock  # noqa: E402
 from cmuh_common.threshold_policy import is_near_alert_threshold  # noqa: E402
 from cmuh_common.clinic_state import normalize_clinic_rooms, DEFAULT_CLINIC_ROOMS  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 # ── CL-02 中位數裁剪 ─────────────────────────────────────────────
@@ -92,7 +93,7 @@ def _read(path_parts):
 
 
 def test_fc03_reg64_reachable_read_snapshot():
-    src = _read(["src", "main.py"])
+    src = main_text()
     assert "for code, reachable in list(self._reg64_room_reachable.items())" in src, \
         "FC-03 讀端未用 list() 快照"
 

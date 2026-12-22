@@ -223,8 +223,7 @@ def test_main_still_exposes_the_old_private_names():
     # （不是「守衛礙事所以拿掉」）。
     for name in ("_reg52_docno_for_dayoff_table",
                  "_build_east_weekday_index", "_east_index_has_other",
-                 "_clinic_refresh_seconds",
-                 "_reg64_micro_ttl_seconds", "_tick_delta", "_fmt_uvb_dc",
+                 "_tick_delta", "_fmt_uvb_dc",
                  "_his_title_of", "_retention_rules"):
         assert callable(getattr(main, name)), f"{name} 不見了"
 

@@ -19,7 +19,8 @@ def _search_paths() -> list:
     性質一點都沒變，只是換了地址。這裡讓查找【跟著函式走】。
     仍然不 import main（本檔開頭說明的 headless 限制）。
     """
-    return [MAIN, *sorted((ROOT / "src" / "cmuh_common").glob("*.py"))]
+    return [MAIN, *sorted((ROOT / "src" / "main_window").glob("*.py")),
+            *sorted((ROOT / "src" / "cmuh_common").glob("*.py"))]
 
 
 def _func_source(name: str) -> str:

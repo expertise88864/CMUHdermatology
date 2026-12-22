@@ -239,7 +239,7 @@ def test_the_atexit_hook_is_registered():
 # ─── 搬家本身 ──────────────────────────────────────────────────────────────
 def test_main_still_exposes_the_old_private_names():
     import main
-    for name in ("_register_reg_session", "_session_http_guard",
+    for name in ("_session_http_guard",
                  "_fetch_auh_reg52_html", "_fetch_huisheng_reg52_html",
                  "_fetch_east_district_reg52_html", "_fetch_huihe_reg52_html",
                  "AUH_DOCTOR_DOCNO_MAP"):

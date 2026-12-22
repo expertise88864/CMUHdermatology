@@ -25,6 +25,7 @@ import os
 
 import pytest
 from cmuh_common import alert_mail  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 cq = importlib.import_module("consult_query")
@@ -883,8 +884,7 @@ class TestReconcileIsOffTheClinicalPath:
 
     def test_the_refresh_worker_only_kicks_it_off(self):
         """刷新路徑上只可以出現【點火】，不可以出現同步呼叫。"""
-        tree = ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                                 encoding="utf-8").read())
+        tree = ast.parse(main_text())
         worker = None
         for n in ast.walk(tree):
             if isinstance(n, ast.FunctionDef) and n.name == "run_parallel_checks":

@@ -21,14 +21,14 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
 
 from cmuh_common import clinic_history as ch  # noqa: E402
 from cmuh_common import window_icon as wi  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 # ══ #7 退出路徑 ═══════════════════════════════════════════════════════════
 class TestExitDoesNotCallLoggingShutdown:
     def test_shutdown_app_never_calls_logging_shutdown(self):
         """★logging.shutdown() 會等 handler lock★ 只能非阻塞 flush。"""
-        text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                       encoding="utf-8").read()
+        text = main_text()
         tree = ast.parse(text)
         for n in ast.walk(tree):
             if isinstance(n, ast.FunctionDef) and n.name == "shutdown_app":
@@ -43,8 +43,7 @@ class TestExitDoesNotCallLoggingShutdown:
         raise AssertionError("找不到 shutdown_app(守衛自己失效了)")
 
     def test_the_flush_releases_what_it_acquires(self):
-        text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                       encoding="utf-8").read()
+        text = main_text()
         tree = ast.parse(text)
         for n in ast.walk(tree):
             if isinstance(n, ast.FunctionDef) and n.name == "shutdown_app":
@@ -158,8 +157,7 @@ class TestHistoryRetention:
 
     def test_the_save_path_actually_prunes(self):
         """★接線★ `_save_clinic_session_stat` 寫回前要套保留期。"""
-        text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                       encoding="utf-8").read()
+        text = main_text()
         tree = ast.parse(text)
         for n in ast.walk(tree):
             if isinstance(n, ast.FunctionDef) and \

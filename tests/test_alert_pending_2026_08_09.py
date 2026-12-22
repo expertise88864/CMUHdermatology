@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
 
 from cmuh_common import alert_state as ast_mod  # noqa: E402
 from cmuh_common import alert_mail, stop_signup_alerts  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 MAX = ast_mod.PENDING_MAX_AGE_SEC
 
@@ -339,8 +340,7 @@ class TestItIsActuallyWired:
     @staticmethod
     def _tree():
         import ast as _ast
-        return _ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                                  encoding="utf-8").read())
+        return _ast.parse(main_text())
 
     def test_both_send_paths_branch_on_unknown(self):
         """★兩條寄送路徑都要分流★ 漏掉一條，那條就還是寫永久記號。"""
@@ -352,8 +352,7 @@ class TestItIsActuallyWired:
     def test_the_sweep_has_a_caller(self):
         """★[wired-up-or-it-does-not-exist]★ 沒有呼叫端＝那個 docstring 是假的。"""
         import ast as _ast
-        text = io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                       encoding="utf-8").read()
+        text = main_text()
         tree = _ast.parse(text)
         kickoff = [
             call for call in _ast.walk(tree)
@@ -682,10 +681,7 @@ class TestShutdownFlushesPending:
 
     def test_the_retry_sits_next_to_the_ledger_flush(self):
         """要和帳本排空放在一起（同一個「退出前收尾」的臨界點）。"""
-        import io as _io
-        import os as _os
-        text = _io.open(_os.path.join(REPO_ROOT, "src", "main.py"),
-                        encoding="utf-8").read()
+        text = main_text()
         for anchor in ("_flush_delivery_ledger_before_exit()\n"
                        "                # ★[外審第 2 輪 #2]",
                        "_flush_delivery_ledger_before_exit()\n"

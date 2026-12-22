@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import main  # noqa: E402
 from cmuh_common import his_audit  # noqa: E402
 from cmuh_common import action_ledger as al  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 def _health_env(monkeypatch, tmp_path, snap=None):
@@ -235,7 +236,7 @@ def test_writer_loop_tolerates_legacy_four_field_item(monkeypatch):
 
 # ── 佈線守門 ─────────────────────────────────────────────────────────────────
 def test_startup_and_daily_checks_wired():
-    src = open(main.__file__, encoding="utf-8").read()
+    src = main_text()
     assert '"audit-health-startup", audit_health_check' in src, "開機應排稽核健康檢查"
     assert '"audit-health-daily"' in src, "每日應排稽核健康檢查"
 

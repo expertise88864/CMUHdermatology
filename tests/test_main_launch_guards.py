@@ -7,17 +7,25 @@ from pathlib import Path
 
 import pytest
 from cmuh_common import his_audit  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _is_declaration(node: ast.FunctionDef) -> bool:
+    body = node.body[0]
+    return (len(node.body) == 1 and isinstance(body, ast.Expr)
+            and isinstance(body.value, ast.Constant) and body.value.value is Ellipsis)
 
 
 @lru_cache(maxsize=16)
 def _function_nodes(source: str) -> tuple[ast.FunctionDef, ...]:
     # Key by actual contents so same-path edits cannot reuse a stale tree.
     # Callers only inspect these nodes; keep the original ast.walk order.
+    # `main_window/` 的檔案用只有 `...` 的宣告記下向別處借用的方法；那不是真的函式，要跳過。
     return tuple(node for node in ast.walk(ast.parse(source))
-                 if isinstance(node, ast.FunctionDef))
+                 if isinstance(node, ast.FunctionDef) and not _is_declaration(node))
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -34,7 +42,8 @@ def _candidate_paths(source_path: Path) -> list:
     性質一點都沒變，只是換了地址。這裡讓查找【跟著函式走】。
     仍然不 import main：它依賴 Selenium/Tk，headless 進不來（本檔開頭的既有限制）。
     """
-    extra = sorted((ROOT / "src" / "cmuh_common").glob("*.py"))
+    extra = [*sorted((ROOT / "src" / "main_window").glob("*.py")),
+             *sorted((ROOT / "src" / "cmuh_common").glob("*.py"))]
     return [source_path, *(p for p in extra if p != source_path)]
 
 
@@ -220,7 +229,7 @@ def test_main_and_scheduler_helper_launches_use_shared_launcher():
 def test_main_starts_minimized_on_preferred_monitor():
     """[2026-07-08 使用者需求] 主程式啟動一律縮到最小進工作列（不 deiconify 疊加顯示），
     第一次 <Map> 還原時才定位到偏好（現為主）螢幕並最大化。__init__ 仍會呼叫定位函式。"""
-    source = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    source = main_text()
 
     assert "place_tk_window_on_preferred_monitor(self.root)" in source
     # 啟動顯示區塊不再以 deiconify 立即疊加顯示（改為 iconify 進工作列）
@@ -236,7 +245,7 @@ def test_main_starts_minimized_on_preferred_monitor():
 def test_main_background_restart_starts_minimized_silently():
     """背景重啟（--background）必須靜默：不開 splash、視窗最小化進工作列、
     不搶焦點；第一次還原時才定位/最大化。[2026-07-08] 手動啟動亦統一為最小化。"""
-    source = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    source = main_text()
 
     assert '_start_background = ("--background" in sys.argv)' in source
     # splash 只在非背景啟動時顯示
@@ -323,7 +332,7 @@ def test_f2_f3_pure_excimer_still_set_identity_01():
 def test_f1_pure_excimer_code_filled_1850159():
     """[2026-06-19 user] F1 純自費 Excimer 的醫令代碼已填 1850159(自費 Excimer 專用,
     非健保 51019)。若被清回空字串會讓 F1 純 Excimer 不 key 醫令 → 漏帳,故鎖住此值。"""
-    source = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    source = main_text()
     assert 'F1_PURE_EXCIMER_CODE = "1850159"' in source
     # 同時確認沒退回空字串
     assert 'F1_PURE_EXCIMER_CODE = ""' not in source
@@ -461,7 +470,7 @@ def test_duty_info_uses_local_executor_instead_of_bg_queue():
 
 def test_duty_info_is_single_flight_and_only_caches_complete_success():
     for rel_path in ("src/cmuh_common/duty_query.py",):
-        full_src = (ROOT / "src" / "main.py").read_text(encoding="utf-8")   # 初值仍在主程式
+        full_src = main_text()   # 初值仍在主程式
         fetch_src = _function_source(ROOT / rel_path, "_fetch_all_duty_info")
         single_src = _function_source(ROOT / rel_path, "_run_single_duty_query")
 
@@ -577,7 +586,7 @@ def test_clinic_error_path_hides_no_clinic_room_only_when_network_proven_up():
         for fn in ("_capture_floating_status", "_build_floating_status"))
     assert "self._floating_error_streak[room] = 0" in cap
     # 門檻常數:連續次數 >= 2(留緩衝給暫時性連線異常)
-    main_src = (ROOT / "src/main.py").read_text(encoding="utf-8")
+    main_src = main_text()
     import re as _re
     m = _re.search(r"FLOATING_ERROR_HIDE_STREAK\s*=\s*(\d+)", main_src)
     assert m is not None and int(m.group(1)) >= 2
@@ -605,7 +614,7 @@ def test_clinic_polling_snapshots_tk_modes_before_background_work():
 
 
 def test_clinic_room_defaults_use_shared_101_102_constant():
-    main_src = (ROOT / "src/main.py").read_text(encoding="utf-8")
+    main_src = main_text()
 
     assert "DEFAULT_CLINIC_ROOMS" in main_src
     assert '["181", "182"]' not in main_src
@@ -840,7 +849,7 @@ def test_main_and_scheduler_ui_queue_polling_is_bounded():
 
 
 def test_inner_watchdog_heartbeat_uses_monotonic_clock():
-    src = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    src = main_text()
 
     assert "now_monotonic = time.monotonic()" in src
     assert "time.time() - last_heartbeat" not in src
@@ -1246,7 +1255,7 @@ def test_overview_primary_rooms_a101_to_a105_and_no_legacy_181_182():
     [2026-06-29] 本科固定診擴為 5 間,加入 A104診、A105診。
     這幾間排序排最前;舊的 181診/182診 硬編碼(排序桶)必須移除,改用 _OVERVIEW_PRIMARY_ROOMS 常數。
     [2026-11-03 user] 醫師列一律標診間,本科主診間顯示去 A 前綴(見下一個測試)。"""
-    source = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    source = main_text()
     # 常數存在且正是 A101/A102/A103診(依序 → 決定排序桶)
     m = re.search(r"_OVERVIEW_PRIMARY_ROOMS\s*=\s*\(([^)]*)\)", source)
     assert m, "找不到 _OVERVIEW_PRIMARY_ROOMS 定義"
@@ -1264,7 +1273,7 @@ def test_overview_doctor_row_always_shows_room():
     本科主診間 A101~A105 顯示去 A 前綴(與門診動態 101~105 一致),其餘照原字串;
     舊版「本科主診間不標診間號」的條件不得回來。"""
     main_py = ROOT / "src" / "main.py"
-    source = main_py.read_text(encoding="utf-8")
+    source = main_text()
     ns = {"_OVERVIEW_PRIMARY_ROOMS": ("A101診", "A102診", "A103診", "A104診", "A105診")}
     exec(_function_source(main_py, "_overview_room_label"), ns)
     label = ns["_overview_room_label"]
@@ -1282,7 +1291,7 @@ def test_clinic_widget_mode_floating_only_no_appbar():
       - 單一真實來源 clinic_widget_mode(只 off/floating),無舊 floating_clinic_enabled。
       - appbar 相關程式碼/生命週期方法已完全移除。
       - 舊設定 "appbar" 會被遷移為 "floating"(_normalize_widget_mode)。"""
-    source = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    source = main_text()
     assert "floating_clinic_enabled" not in source
     assert "self.clinic_widget_mode" in source
     # appbar 生命週期/視窗已不存在(只剩遷移用的字串字面量可出現)
@@ -1298,7 +1307,7 @@ def test_clinic_widget_mode_floating_only_no_appbar():
 
 def test_overrun_polling_and_closed_hidden():
     """[2026-06-19 user] 早診拖班:輪詢時段「關診才前進」;浮動視窗直接顯示看診中時段、關診隱藏。"""
-    source = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    source = main_text()
     # 輪詢有套用拖班(overrun)判定
     assert "_overrun_effective_tc(room_code, tc_effective)" in source
     assert "def _overrun_effective_tc(" in source
@@ -1315,7 +1324,7 @@ def test_overrun_polling_and_closed_hidden():
 def test_morning_polling_and_residual_closed_guard_wired():
     """[2026-06-22 user] 早上每分鐘輪詢 + 早晨殘留盤面防呆 已接進輪詢迴圈。
     run_update 邏輯難以純單元測,以原始碼守門避免被改掉。"""
-    src = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+    src = main_text()
     # Problem 1:07:00–00:00 一律 45-75 秒隨機輪詢
     # [2026-07-31 P2-06 第三刀] 這段搬到 cmuh_common/refresh_policy.py 了 ——
     # 改成【問行為】而不是比對 main.py 的字面，區間本身也才真的被驗到。
@@ -1369,16 +1378,18 @@ def test_no_module_imports_a_heavy_dependency_before_the_installer_runs():
             break
     assert guard_line, "找不到 _ensure_deps_runtime —— 這支測試的前提沒了"
 
+    OWN = ("cmuh_common", "main_window")       # 自家的兩個套件
     early = []
     for node in tree.body:                     # 只看 module 層
         if isinstance(node, ast.ImportFrom) and node.lineno < guard_line:
-            if (node.module or "").startswith("cmuh_common"):
+            if (node.module or "").startswith(OWN):
                 early.append(node.module)
         elif isinstance(node, ast.Import) and node.lineno < guard_line:
             for a in node.names:
-                if a.name.startswith("cmuh_common"):
+                if a.name.startswith(OWN):
                     early.append(a.name)
     assert early, "★空集合不算通過★ 一個都沒掃到代表這支測試已經失效"
+    assert any(m.startswith("main_window") for m in early), "主視窗的分頁沒有被掃到"
 
     HEAVY = {"requests", "bs4", "urllib3", "selenium", "pandas", "PIL",
              "lxml", "openpyxl", "matplotlib", "numpy"}

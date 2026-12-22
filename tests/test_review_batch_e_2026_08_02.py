@@ -16,7 +16,6 @@
 只有 SUCCESS 才可以寫 good cache、清 backoff、重置熔斷器。
 """
 import ast
-import io
 import os
 import sys
 
@@ -26,6 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import reg52_contract as rc  # noqa: E402
 from cmuh_common import reg52_fetch as rf     # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -265,8 +265,7 @@ def test_auh_good_page_is_cached(monkeypatch, resilience):
 
 # ─── 主院：解析完才可以寫快取 ─────────────────────────────────────────────
 def _main_src() -> str:
-    tree = ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                             encoding="utf-8").read())
+    tree = ast.parse(main_text())
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef)
               and n.name == "check_appointment_count")
@@ -315,8 +314,7 @@ def test_every_return_from_the_parallel_main_fetch_has_the_same_arity():
     而那支函式相依極多。這裡改成直接釘住不變量：**這個 closure 的每一個 return
     都必須是同樣長度的元組**，而且要跟解包點一致。新增分支漏改會在這裡紅。
     """
-    tree = ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                             encoding="utf-8").read())
+    tree = ast.parse(main_text())
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef)
               and n.name == "_parallel_fetch_main")

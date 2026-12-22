@@ -27,6 +27,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
 
 from cmuh_common import tk_stability as ts  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 def _rec(msg="hello", args=(), level=logging.INFO):
@@ -281,7 +282,7 @@ class TestWiring:
         tk_exception 委派用；生產程式一律走舊 API（單一接線點）。"""
         for rel in ("src/main.py", "src/consult_query.py",
                     "src/autoclock.py", "src/coord_detector.py"):
-            tree = ast.parse(_src(rel))
+            tree = ast.parse(main_text() if rel == "src/main.py" else _src(rel))
             for n in ast.walk(tree):
                 if isinstance(n, ast.Call):
                     f = n.func
@@ -407,7 +408,7 @@ class TestWiring:
             f":{scheduled}")
 
     def test_main_log_section_also_uses_the_shared_pump(self):
-        text = _src("src/main.py")
+        text = main_text()
         assert text.count("_pump_log_records(") >= 1, "主程式沒有接上共用幫浦"
 
 
@@ -415,7 +416,7 @@ class TestWiring:
 class TestClinicLoopDriver:
     @staticmethod
     def _fns():
-        text = _src("src/main.py")
+        text = main_text()
         tree = ast.parse(text)
         out = {}
         for n in ast.walk(tree):
@@ -477,8 +478,7 @@ class TestClinicLoopDriver:
         #   self._update_clinic_lights_loop —— host 沒這個屬性的話,
         #   AttributeError 會被內層 except 吞掉 → 測到的是「重排參數
         #   解析失敗」,不是被測的行為。
-        _Host._update_clinic_lights_loop = m.AutomationApp.__dict__[
-            "_update_clinic_lights_loop"]
+        _Host._update_clinic_lights_loop = m.AutomationApp._update_clinic_lights_loop
         host = _Host()
         host._update_clinic_lights_loop()  # ★不可以往上拋★
         assert scheduled == [5_000], f"例外後沒有(或錯誤地)重排:{scheduled}"
@@ -515,7 +515,7 @@ class TestNoticeCloseButton:
 
     def test_the_close_button_goes_through_cleanup(self):
         """關閉鈕的 command 必須是 cleanup，不是裸 destroy。"""
-        text = _src("src/main.py")
+        text = main_text()
         i = text.index("def _show_notice")
         j = text.index("def _cancel_pending_refresh_tick_ui", i)
         seg = text[i:j]
@@ -527,7 +527,7 @@ class TestNoticeCloseButton:
 
     def test_cleanup_is_defined_before_the_button_uses_it(self):
         """cleanup 必須在按鈕之前定義（closure 晚綁也能跑，但先定義才讀得懂）。"""
-        text = _src("src/main.py")
+        text = main_text()
         i = text.index("def _show_notice")
         j = text.index("def _cancel_pending_refresh_tick_ui", i)
         seg = text[i:j]

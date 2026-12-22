@@ -7,6 +7,7 @@ EH-06/EH-10 涉多檔重排/mode-aware+.ps1,緩修。
 import inspect
 import os
 import sys
+from _main_sources import main_text  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -42,7 +43,7 @@ def test_eh02_admin_warning():
 
 # ── MG-03 int 代號 str() + notifications .get ────────────────────────────────
 def test_mg03_str_docno_and_get_notifications():
-    src = _read_src("main.py")
+    src = main_text()
     assert '"doc_no": str(doc_no)' in src, "MG-03 未對 doc_no 做 str()"
     assert "existing_doctor.get('notifications', False)" in src, "MG-03 notifications 未用 .get 兜底"
 
@@ -56,5 +57,5 @@ def test_mg04_kills_dead_parent_orphans():
     src = _read_src("cmuh_common", "program_launcher.py")
     assert "psutil.pid_exists(ppid)" in src, "MG-04 未收父行程已死的孤兒 chromedriver"
     # 而且要真的還接在退出流程上，不然搬完就成了沒人呼叫的死碼
-    assert "_pl_kill_orphan_chromedriver()" in _read_src("main.py"), \
+    assert "_pl_kill_orphan_chromedriver()" in main_text(), \
         "MG-04 清理函式已經沒有被 main.py 呼叫"
