@@ -25,18 +25,28 @@ def panel(tk_root, tmp_path):
     tab.destroy()
 
 
-def _walk(widget):
-    yield widget
-    for child in widget.winfo_children():
-        yield from _walk(child)
-
-
 def _texts(panel):
-    return [str(w.cget("text")) for w in _walk(panel._cal_body) if "text" in w.keys()]
+    return panel._board.texts()
+
+
+def _drawn(panel):
+    """畫布上的項目編號；重畫過就會不同。"""
+    return panel._board.canvas.find_all()
+
+
+def _clickable(panel):
+    """點 5 日的格子會不會開選單。"""
+    opened = []
+    panel._board._on_press = lambda _event, day, _hit: opened.append(day)
+    x0, y0, x1, y1, *_ = next(p for p in panel._board._places if p[4].day == date(2026, 10, 5))
+    canvas = panel._board.canvas
+    canvas.yview_moveto(0)
+    panel._board._press(SimpleNamespace(x=(x0 + x1) / 2, y=(y0 + y1) / 2))
+    return opened == [date(2026, 10, 5)]
 
 
 def test_lock_refresh_reuses_calendar_but_refreshes_validation_and_list(panel, monkeypatch):
-    children = panel._cal_body.winfo_children()
+    drawn = _drawn(panel)
     calls = []
     original = panel.service.quick_validate_day
 
@@ -50,21 +60,21 @@ def test_lock_refresh_reuses_calendar_but_refreshes_validation_and_list(panel, m
     assert panel._tree.item("2026-10-05|上午", "values")[2] == "🔒"
     assert calls == ["2026-10"]
     assert "⚠ anonymous current warning 1" in panel._warns.get(0, "end")
-    assert panel._cal_body.winfo_children() == children
+    assert _drawn(panel) == drawn
     panel.refresh()
     assert calls == ["2026-10", "2026-10"]
     assert "⚠ anonymous current warning 2" in panel._warns.get(0, "end")
     assert "⚠ anonymous current warning 1" not in panel._warns.get(0, "end")
-    assert panel._cal_body.winfo_children() == children
+    assert _drawn(panel) == drawn
 
 
 def test_same_dictionary_mutation_updates_calendar(panel):
     slots = {"2026-10-05": {"上午": {"照光": ["Before"]}}}
     panel._render_calendar(slots)
-    children = panel._cal_body.winfo_children()
+    drawn = _drawn(panel)
     slots["2026-10-05"]["上午"]["照光"][0] = "After"
     panel._render_calendar(slots)
-    assert panel._cal_body.winfo_children() != children
+    assert _drawn(panel) != drawn
     assert "After" in _texts(panel) and "Before" not in _texts(panel)
 
 
@@ -112,26 +122,24 @@ def test_finalized_and_unfinalized_calendar_binding_states(panel):
         else:
             panel.service.finalize("2026-10", False)
         panel.refresh()
-        bindings = [w.bind("<Button-1>") for w in _walk(panel._cal_body)]
-        assert bool(any(bindings)) is not finalized
+        assert _clickable(panel) is not finalized
         assert str(panel._auto_btn.cget("state")) == ("disabled" if finalized else "normal")
 
 
 def test_month_switch_does_not_reuse_previous_calendar(panel):
     panel.app.ym = "2026-11"
     panel.refresh()
-    assert "2026 年 11 月" in _texts(panel)
-    assert "2026 年 10 月" not in _texts(panel)
+    assert "1（日）" in _texts(panel) and "1（四）" not in _texts(panel)      # 11/1 是週日、10/1 是週四
     assert not any(i.startswith("2026-10") for i in panel._tree.get_children())
 
 
 def test_tk_scaling_change_rebuilds_calendar(panel):
     original_scale = float(panel.tk.call("tk", "scaling"))
-    children = panel._cal_body.winfo_children()
+    drawn = _drawn(panel)
     try:
         panel.tk.call("tk", "scaling", original_scale * 1.25)
         panel.refresh()
-        assert panel._cal_body.winfo_children() != children
+        assert _drawn(panel) != drawn
     finally:
         panel.tk.call("tk", "scaling", original_scale)
 
@@ -139,14 +147,14 @@ def test_tk_scaling_change_rebuilds_calendar(panel):
 def test_failed_rebuild_then_return_to_previous_data_recovers(panel, monkeypatch):
     original_slots = panel.service.storage.load_month("2026-10")["day_slots"]
     expected_texts = _texts(panel)
-    original = panel._build_overview_cell
+    original = panel._board._cell
 
     def fail(*args, **kwargs):
         raise RuntimeError("anonymous rendering failure")
 
-    monkeypatch.setattr(panel, "_build_overview_cell", fail)
+    monkeypatch.setattr(panel._board, "_cell", fail)
     with pytest.raises(RuntimeError, match="anonymous"):
         panel._render_calendar({})
-    monkeypatch.setattr(panel, "_build_overview_cell", original)
+    monkeypatch.setattr(panel._board, "_cell", original)
     panel._render_calendar(original_slots)
     assert _texts(panel) == expected_texts

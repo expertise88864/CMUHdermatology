@@ -43,7 +43,7 @@ import tkinter as tk  # noqa: E402
 import traceback  # noqa: E402
 from datetime import date, datetime, time as dt_time  # noqa: E402
 from pathlib import Path  # noqa: E402
-from tkinter import messagebox, scrolledtext, simpledialog, ttk  # noqa: E402
+from tkinter import messagebox, simpledialog  # noqa: E402
 
 import schedule  # noqa: E402
 from selenium.common.exceptions import (  # noqa: E402
@@ -86,6 +86,7 @@ from cmuh_common.paths import (  # noqa: E402
     mutex_retry_sec, restart_handshake_active, restart_handshake_signal,
     restart_self,
 )
+from cmuh_common.clock_settings_view import ADD_NEW_ACCOUNT_TEXT, ClockSettingsView  # noqa: E402
 from cmuh_common.platform_win import set_dpi_awareness  # noqa: E402
 from cmuh_common.single_instance import (  # noqa: E402
     INSTANCE_ACQUIRED, INSTANCE_ALREADY_RUNNING, INSTANCE_UNKNOWN,
@@ -147,7 +148,6 @@ if not ICON_FILE.exists():  # 兼容舊路徑
         ICON_FILE = legacy
 
 TOAST_APP_ID = "CMUH.SkinDept.AutoClock"
-ADD_NEW_ACCOUNT_TEXT = "+ 新增帳號"
 SCRIPT_NAME = os.path.basename(__file__)
 AUTOCLOCK_MUTEX_NAME = "Local\\CMUH_Skin_AutoClock_SingleInstance_v1"
 
@@ -2225,150 +2225,28 @@ def _check_update_in_background() -> None:
 # =============================================================================
 # UI（設定視窗）
 # =============================================================================
-class ClockApp(tk.Tk):
+class ClockApp(ClockSettingsView, tk.Tk):
     def __init__(self, loaded_data):
         super().__init__()
-        self.title(f"自動打卡設定 (v{CURRENT_VERSION})")
-        self.geometry("1000x650")
+        self.title(f"自動打卡設定 v{CURRENT_VERSION}")
         # [v18 2026-05-25] 攔截 Tk callback 例外進 log (原本進 stderr 黑洞)
         try:
             from cmuh_common.tk_exception import install_tk_exception_handler
             install_tk_exception_handler(self, program="打卡程式")
         except Exception:
             logging.debug("Tk callback exception hook 失敗", exc_info=True)
+        from cmuh_common.debug_privacy import load_privacy_settings
         self.accounts = loaded_data
         self._summary_queue = queue.Queue(maxsize=1)
         self._summary_busy = False
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
-        self.setup_styles()
-        self.setup_ui()
+        self.debug_dir = str(DEBUG_DUMPS_DIR)
+        self._build_view(self, bool(load_privacy_settings().get("store_page_source")))
         self.after(100, self.poll_log_queue)
         self.after(500, self._refresh_runtime_summary)
 
-    def setup_styles(self):
-        style = ttk.Style(self)
-        if "vista" in style.theme_names():
-            style.theme_use("vista")
-        main_font = ("Microsoft JhengHei UI", 10)
-        bold_font = ("Microsoft JhengHei UI", 10, "bold")
-        style.configure(".", font=main_font)
-        style.configure("Treeview", font=main_font, rowheight=25)
-        style.configure("Treeview.Heading", font=bold_font)
-        style.configure("TLabelframe.Label", font=bold_font, foreground="#333333")
-        style.configure("Action.TButton", font=bold_font, foreground="#0055AA")
-
-    def setup_ui(self):
-        main_container = ttk.Frame(self, padding="10")
-        main_container.pack(fill=tk.BOTH, expand=True)
-        top_pane = ttk.Frame(main_container)
-        top_pane.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
-        left_panel = ttk.LabelFrame(top_pane, text="帳號管理", padding="10")
-        left_panel.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 10))
-        self.listbox = tk.Listbox(
-            left_panel, width=25, font=("Microsoft JhengHei UI", 11),
-            selectmode=tk.SINGLE, bd=1, relief="solid",
-        )
-        self.listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        scroll = ttk.Scrollbar(left_panel, orient="vertical", command=self.listbox.yview)
-        scroll.pack(side=tk.RIGHT, fill=tk.Y)
-        self.listbox.config(yscrollcommand=scroll.set)
-        self.listbox.bind("<<ListboxSelect>>", self.on_select)
-        right_panel = ttk.Frame(top_pane)
-        right_panel.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        cred_frame = ttk.LabelFrame(right_panel, text="登入資訊", padding="10")
-        cred_frame.pack(fill=tk.X, pady=(0, 10))
-        grid_opts = {"padx": 5, "pady": 5, "sticky": "w"}
-        ttk.Label(cred_frame, text="員工編號 (帳號):").grid(row=0, column=0, **grid_opts)
-        self.user_var = tk.StringVar()
-        ttk.Entry(cred_frame, textvariable=self.user_var, width=25,
-                  font=("Consolas", 11)).grid(row=0, column=1, **grid_opts)
-        ttk.Label(cred_frame, text="登入密碼:").grid(row=1, column=0, **grid_opts)
-        self.pass_var = tk.StringVar()
-        self.pass_entry = ttk.Entry(
-            cred_frame, textvariable=self.pass_var, show="●", width=25, font=("Consolas", 11))
-        self.pass_entry.grid(row=1, column=1, **grid_opts)
-        self.show_pass_var = tk.BooleanVar()
-        ttk.Checkbutton(
-            cred_frame, text="顯示", variable=self.show_pass_var,
-            command=lambda: self.pass_entry.config(
-                show="" if self.show_pass_var.get() else "●"),
-        ).grid(row=1, column=2, **grid_opts)
-        sched_frame = ttk.LabelFrame(right_panel, text="自動打卡排程 (勾選即啟用)", padding="10")
-        sched_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
-        headers = ["早班\n(07:31~)", "午上\n(12:30~)", "午下\n(12:00~)",
-                   "午退\n(17:00~)", "晚退\n(21:00~)"]
-        cols = ["am_in", "midday_in", "midday_out", "pm_out", "eve_out"]
-        days_map = [("mon", "一"), ("tue", "二"), ("wed", "三"),
-                    ("thu", "四"), ("fri", "五"), ("sat", "六")]
-        ttk.Label(sched_frame, text="週",
-                  font=("Microsoft JhengHei UI", 10, "bold")).grid(row=0, column=0, padx=5, pady=2)
-        for i, h in enumerate(headers):
-            ttk.Label(
-                sched_frame, text=h, font=("Microsoft JhengHei UI", 8),
-                foreground="#555", justify="center",
-            ).grid(row=0, column=i + 1, padx=2, pady=2)
-        self.schedule_vars = {}
-        for r, (code, name) in enumerate(days_map):
-            ttk.Label(sched_frame, text=name).grid(row=r + 1, column=0, padx=5, pady=2)
-            for c, type_key in enumerate(cols):
-                var = tk.BooleanVar()
-                key = f"{code}_{type_key}"
-                self.schedule_vars[key] = var
-                cb = ttk.Checkbutton(sched_frame, variable=var)
-                cb.grid(row=r + 1, column=c + 1, padx=5, pady=2)
-        btn_frame = ttk.Frame(right_panel)
-        btn_frame.pack(fill=tk.X, pady=5)
-        ttk.Button(btn_frame, text="保存帳號", command=self.save_account,
-                   style="Action.TButton").pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(btn_frame, text="刪除", command=self.delete_account).pack(side=tk.LEFT)
-        ttk.Button(btn_frame, text="儲存並重啟(背景)", command=self.save_and_bg,
-                   style="Action.TButton").pack(side=tk.RIGHT)
-        self._build_debug_privacy_panel(right_panel)
-        summary_frame = ttk.LabelFrame(right_panel, text="執行摘要（唯讀）", padding="5")
-        summary_frame.pack(fill=tk.X, pady=(6, 0))
-        self.runtime_summary_var = tk.StringVar(value="正在讀取本機紀錄…")
-        ttk.Label(summary_frame, textvariable=self.runtime_summary_var,
-                  justify="left", wraplength=600).pack(anchor="w")
-        log_frame = ttk.LabelFrame(main_container, text="執行紀錄 (Live Log)", padding="5")
-        log_frame.pack(fill=tk.BOTH, expand=True)
-        self.log_text = scrolledtext.ScrolledText(
-            log_frame, height=8, state="disabled", font=("Consolas", 9))
-        self.log_text.pack(fill=tk.BOTH, expand=True)
-        self.populate_listbox()
-
-    # ── 除錯檔隱私（外審 P1-02）────────────────────────────────────────────
-    def _build_debug_privacy_panel(self, parent) -> None:
-        """除錯檔的隱私控制：開關 + 一鍵刪除 + 安全診斷包。
-
-        ★為什麼「安全診斷包」與「不存整頁原始碼」要一起出現★
-        把整頁原始碼關掉之後，出事時能給的東西變少；若沒有安全的替代品，使用者遲早
-        會被迫去打開那個開關、或把含帳號的截圖整包寄出 —— 預設值的保護就被繞過去了。
-        """
-        from cmuh_common.debug_privacy import load_privacy_settings
-
-        frame = ttk.LabelFrame(parent, text="除錯檔（隱私）", padding="5")
-        frame.pack(fill=tk.X, pady=(8, 0))
-        self.store_page_source_var = tk.BooleanVar(
-            value=bool(load_privacy_settings().get("store_page_source")))
-        ttk.Checkbutton(
-            frame,
-            text="儲存整頁原始碼（含帳號欄與打卡紀錄，僅在排查問題時暫時開啟）",
-            variable=self.store_page_source_var,
-            command=self._on_toggle_page_source).pack(anchor="w")
-        row = ttk.Frame(frame)
-        row.pack(fill=tk.X, pady=(4, 0))
-        ttk.Button(row, text="立即刪除所有除錯檔",
-                   command=self._purge_debug_dumps).pack(side=tk.LEFT)
-        ttk.Button(row, text="產生安全診斷包…",
-                   command=self._make_diag_bundle).pack(side=tk.LEFT, padx=(6, 0))
-        ttk.Label(frame,
-                  text=f"除錯檔位置：{DEBUG_DUMPS_DIR}（逾期自動清除）",
-                  foreground="#666666").pack(anchor="w", pady=(4, 0))
-
     def _on_toggle_page_source(self) -> None:
-        from cmuh_common.debug_privacy import (
-            load_privacy_settings, save_privacy_settings,
-        )
+        from cmuh_common.debug_privacy import load_privacy_settings, save_privacy_settings
         want = bool(self.store_page_source_var.get())
         if not save_privacy_settings({"store_page_source": want}):
             messagebox.showerror("除錯檔設定", "設定沒有存起來，請看 log。")
@@ -2380,7 +2258,7 @@ class ClockApp(tk.Tk):
             messagebox.showwarning(
                 "已開啟儲存整頁原始碼",
                 "整頁原始碼包含登入頁的帳號欄與打卡紀錄。\n"
-                "排查完問題請記得關掉，並用「立即刪除所有除錯檔」清乾淨。")
+                "排查完問題請記得關掉，並用「刪除所有除錯檔」清乾淨。")
 
     def _purge_debug_dumps(self) -> None:
         from cmuh_common.debug_privacy import purge_dir
@@ -2473,41 +2351,17 @@ class ClockApp(tk.Tk):
                              name="ClockSummaryReader", daemon=True).start()
         self.after(3000, self._refresh_runtime_summary)
 
-    def populate_listbox(self):
-        self.listbox.delete(0, tk.END)
-        self.listbox.insert(0, ADD_NEW_ACCOUNT_TEXT)
-        for acc in self.accounts:
-            self.listbox.insert(tk.END, acc.get("username"))
-
-    def on_select(self, event):
-        sel = self.listbox.curselection()
-        if not sel:
-            return
-        idx = sel[0]
-        if idx == 0:
-            self.user_var.set("")
-            self.pass_var.set("")
-            self.show_pass_var.set(False)
-            for v in self.schedule_vars.values():
-                v.set(False)
-        else:
-            acc = self.accounts[idx - 1]
-            self.user_var.set(acc.get("username"))
-            self.pass_var.set(acc.get("password"))
-            for k, v in self.schedule_vars.items():
-                v.set(acc.get("schedule", {}).get(k, False))
-
     def save_account(self):
-        u = self.user_var.get().strip()
-        p = self.pass_var.get()
+        form = self._form()
+        u = form["username"]
         if not u or u == ADD_NEW_ACCOUNT_TEXT:
+            messagebox.showwarning("還沒有儲存", "請先填員工編號。")
             return
-        s = {k: v.get() for k, v in self.schedule_vars.items()}
         exist = next((a for a in self.accounts if a["username"] == u), None)
         if exist:
-            exist.update({"password": p, "schedule": s})
+            exist.update(form)
         else:
-            self.accounts.append({"username": u, "password": p, "schedule": s})
+            self.accounts.append(form)
 
         global accounts_data
         accounts_data = self.accounts
@@ -2516,31 +2370,42 @@ class ClockApp(tk.Tk):
         # 存好了、重啟後卻載回舊設定,新班表無聲失效。
         ok = save_config()
         self.populate_listbox()
+        self._select_account(u)
         if ok:
-            messagebox.showinfo("成功", f"帳號 {u} 已儲存")
-        else:
-            messagebox.showerror(
-                "儲存失敗",
-                f"帳號 {u} 未能寫入設定檔，變更尚未生效。\n"
-                "請查看 settings\\autoclock.log 後重試。")
+            self.saved_note.configure(text="已儲存")
+            return
+        self._as_loaded = {}                 # 沒有寫進檔案：仍然算有修改，關閉前會再問
+        messagebox.showerror(
+            "沒有儲存",
+            f"帳號 {u} 沒有寫進設定檔，變更還沒生效。\n"
+            "請再按一次；還是不行的話請看「執行狀況」的紀錄。")
+
+    def _select_account(self, username: str) -> None:
+        self._choose(1 + next((i for i, a in enumerate(self.accounts) if a["username"] == username), -1))
 
     def delete_account(self):
         sel = self.listbox.curselection()
         if not sel or sel[0] == 0:
             return
         u = self.listbox.get(sel[0])
-        if messagebox.askyesno("確認", f"刪除 {u}?"):
+        if messagebox.askyesno("刪除帳號", f"要刪除帳號 {u} 嗎？它的打卡時間也會一起刪除，無法復原。"):
+            before = self.accounts
             self.accounts = [a for a in self.accounts if a["username"] != u]
             global accounts_data
             accounts_data = self.accounts
             if not save_config():
+                accounts_data = self.accounts = before      # 檔案裡還在，畫面也要還在
                 messagebox.showerror(
-                    "儲存失敗", "刪除未能寫入設定檔，變更尚未生效。")
+                    "沒有刪除", "沒有寫進設定檔，變更還沒生效。請再試一次。")
             self.populate_listbox()
-            self.user_var.set("")
+            self._choose(1 if self.accounts else 0)
 
     def save_and_bg(self):
         global _config_restart_requested
+        if self._edited():                   # 以前改了時間直接按這裡，改的內容會不見
+            self.save_account()
+            if self._edited():
+                return
         # [AC-05/codex P2] 旗標只在 save_config 成功後才設：否則旗標已 True 但
         # restart_program 從未執行 → 使用者關窗時 main() 誤跳過回背景 → 打卡消失。
         # [2026-07-25 審查] save_config 內部吞例外只回 False(不會拋),故原本的保護是
@@ -2562,13 +2427,9 @@ class ClockApp(tk.Tk):
         restart_program(CONFIGURE_IF_EMPTY_FLAG)
 
     def on_closing(self):
-        if messagebox.askyesno("關閉", "離開前儲存設定?") and not save_config():
-            if not messagebox.askyesno(
-                    "儲存失敗",
-                    "設定未能寫入(檔案可能被鎖住或先前讀取失敗)。\n"
-                    "仍要關閉嗎？(未儲存的變更將遺失)"):
-                return                      # 讓使用者留在視窗重試
-        self.destroy()
+        """有修改還沒儲存才問；關閉後回到背景執行。"""
+        if self._keep_edits():
+            self.destroy()
 
 
 # =============================================================================

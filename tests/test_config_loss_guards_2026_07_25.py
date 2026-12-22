@@ -89,7 +89,7 @@ def test_save_config_failure_is_surfaced_to_user():
     """源碼守門：四個呼叫端都必須看回傳值（舊版全部忽略 → UI 謊報成功）。"""
     import inspect
     for fn in (ac.ClockApp.save_account, ac.ClockApp.delete_account,
-               ac.ClockApp.save_and_bg, ac.ClockApp.on_closing):
+               ac.ClockApp.save_and_bg):        # 關閉視窗見 test_program_windows_2026_12_23
         src = inspect.getsource(fn)
         assert ("ok = save_config()" in src
                 or "not save_config()" in src), \

@@ -152,27 +152,18 @@ def test_duty_cell_uses_body_bg_week_chip_and_uniform_grid():
 
     from cmuh_common.roster.ui import duty
     src = inspect.getsource(duty)
-    assert "card_body_bg(" in src, "月曆格身應依週末/假日上淡底"
     assert "WEEK_COLOR_CHIP" in src and "week_key(d)" in src, \
         "週六標頭應顯示粉週/綠週色籤(ColorRule 週色)"
-    assert 'uniform="cal"' in src and 'uniform="calrow"' in src, \
-        "月曆應七欄等寬、各週等高(最大化時平均撐滿)"
-    assert "WARN_SEVERITY_FG" in src and "itemconfig" in src, \
-        "警告面板應逐列依嚴重度上色"
+    assert "WARN_SEVERITY_FG" in src, "警告面板應逐列依嚴重度上色"
     assert "_IDLE_HINT" in src, "閒置狀態列應顯示操作提示"
 
 
 def test_day_overview_marks_holiday_body_bg_and_wheel():
-    """源碼守衛:day 月曆格認得平日國定假日(標頭+格身)、綁滾輪、等寬欄、閒置提示。"""
+    """閒置提示還在；假日底色、等寬欄與滾輪見 test_roster_month_board_2026_12_23。"""
     import inspect
 
     from cmuh_common.roster.ui import day_tab
     src = inspect.getsource(day_tab)
-    assert "card_body_bg(" in src and "CARD_HDR_HOLIDAY" in src, \
-        "day 月曆格應標記平日國定假日(原本只認週末)"
-    assert "holidays=holidays" in src, "_render_calendar 應把假日集合傳進格子"
-    assert "bind_canvas_mousewheel(self._cal_canvas" in src, "月曆應吃滾輪"
-    assert 'uniform="dcal"' in src, "day 月曆應七欄等寬"
     assert "_IDLE_HINT" in src, "閒置狀態列應顯示操作提示"
 
 

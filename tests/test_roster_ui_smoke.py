@@ -522,7 +522,7 @@ def test_day_tab_default_calendar_view_and_toggle(root, tmp_path):
     tab.pack(fill="both", expand=True)
     root.update()
     assert tab._view_mode == "cal"                         # 預設月曆
-    assert tab._cal_body.winfo_children()                  # 月曆已繪（圖例+表頭+格）
+    assert tab._board.texts()                              # 月曆已繪（表頭+格）
     tab._on_toggle_view()
     assert tab._view_mode == "list"
     tab._on_toggle_view()
@@ -545,17 +545,20 @@ def test_merged_duty_tab_has_both_summaries(root, tmp_path):
     assert any(str(v[0]) == "D" and int(v[2]) == 1 for v in vs_rows)  # VS 平日1班
 
 
-def test_merged_day_tab_has_both_stats_and_cell_menu(root, tmp_path):
+def test_merged_day_tab_has_both_stats_and_cell_menu(root, tmp_path, monkeypatch):
     """[2026-07-23 整合] 合併日排班分頁：PGY/Clerk 兩個統計面板都在；月曆格
-    有直接編輯選單掛載（_attach_cell_menu 於 _render_calendar 逐格呼叫）。"""
-    import inspect as _ins
+    點下去會開編輯選單。"""
     svc = _svc(tmp_path)
     tab = DayScheduleTab(root, svc, _app())
     tab.pack(fill="both", expand=True)
     root.update()
     assert tab._stats_pgy.winfo_exists() and tab._stats_clerk.winfo_exists()
-    src = _ins.getsource(day_mod.DayScheduleTab._render_calendar)
-    assert "_attach_cell_menu(" in src, "月曆格應可直接點選編輯"
+    labels = []
+    monkeypatch.setattr(day_mod.tk.Menu, "tk_popup", lambda menu, *_a: labels.extend(
+        menu.entrycget(i, "label") for i in range(menu.index("end") + 1) if menu.type(i) == "command"))
+    x0, y0, *_ = tab._board._places[0]
+    tab._board._press(types.SimpleNamespace(x=x0 + 9, y=y0 + 9, x_root=0, y_root=0, num=1))
+    assert [text[:4] for text in labels] == ["編輯上午", "編輯下午", "鎖定上午", "鎖定下午"]
 
 
 def test_member_map_uses_disjoint_palettes(root, tmp_path):
@@ -670,17 +673,8 @@ def test_leave_mark_shown_in_cell(root, tmp_path):
     tab = CalendarDutyTab(root, svc, _app())
     tab.pack(fill="both", expand=True)
     root.update()
-    texts = [w.cget("text") for w in _walk_widgets(tab)
-             if isinstance(w, tk.Label) and "A" in str(w.cget("text"))]
-    assert any(duty_mod.LEAVE_MARK in t for t in texts), \
+    assert any("A" in t and duty_mod.LEAVE_MARK in t for t in tab._board.texts()), \
         "當天請假的值班者應在格內標 ⚠"
-
-
-def _walk_widgets(w):
-    out = [w]
-    for ch in w.winfo_children():
-        out.extend(_walk_widgets(ch))
-    return out
 
 
 def test_day_edit_dialog_pick_toggle_and_clear(root, tmp_path):
@@ -750,14 +744,7 @@ def test_biopsy_skip_menu_and_chip(root, tmp_path):
     tab.refresh()
     root.update()
 
-    # 紫籤:收集週六卡片上所有 Label 文字,要出現「不切片」
-    texts = []
-    def _walk(w):
-        for ch in w.winfo_children():
-            if isinstance(ch, tk.Label):
-                texts.append(str(ch.cget("text")))
-            _walk(ch)
-    _walk(tab)
+    texts = tab._board.texts()                    # 週六的切片那一列要寫出「不切片」
     assert any("不切片" in t for t in texts), \
         f"★月曆上看不出這週被指定不切片★ {[t for t in texts if '切片' in t]}"
 

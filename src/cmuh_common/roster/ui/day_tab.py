@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.util
-import copy
 import logging
 import os
 import re
@@ -22,6 +21,7 @@ import tkinter as tk
 from datetime import date, timedelta
 from tkinter import filedialog, messagebox, ttk
 
+from cmuh_common import ui_theme as theme
 from cmuh_common.deps_runtime import ensure_dependencies
 from cmuh_common.roster import ORTOOLS_PINNED_VERSION
 from cmuh_common.roster.day_explanation import format_day_explanation
@@ -34,16 +34,15 @@ from cmuh_common.roster.solve_day import (
     day_owner_batch,
 )
 from cmuh_common.roster.ui.common import (
-    CARD_BORDER, CARD_CANVAS_BG, CARD_HDR_HOLIDAY, CARD_HDR_NORMAL,
-    CARD_HDR_WEEKEND, CARD_SEP, CARD_TODAY_BORDER, OVR_FONT, OVR_STYLE,
-    WEEKDAY_HEADERS, MonthSelector, StatusBar, archive_finalize_pdf_async,
-    bind_canvas_mousewheel, bind_hover_highlight, calendar_matrix, card_body_bg,
-    guard_write,
+    OVR_FONT, OVR_STYLE, MonthSelector, StatusBar, WarningList, archive_finalize_pdf_async,
+    calendar_matrix, fit_rows, guard_write, menu_button,
 )
+from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
 from cmuh_common.roster.held import HELD_LOCAL, HELD_PEOPLE
 from cmuh_common.roster.service import HeldSpec
 from cmuh_common.roster.ui.duty import LeaveEditor
 from cmuh_common.roster.ui.doctor_follow import DoctorFollowStats
+from cmuh_common.ui_layout import ScrollArea, px, section
 
 _WD = "一二三四五六日"
 _TITLE = "PGY / Clerk / 外訓 / 家醫科 排班"
@@ -136,95 +135,73 @@ class DayScheduleTab(ttk.Frame):
         self._day_poll_id = None
 
         self._build_toolbar()
+        # 先放最下面這一列，內容放不下時才不會把它擠掉
+        self._status = StatusBar(self)
+        self._status.pack(fill="x", side="bottom")
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
         self._schedule_body = body
         self._doctor_stats = None
-        self._build_grid(body)
         self._build_side(body)
-        self._status = StatusBar(self)
-        self._status.pack(fill="x", side="bottom")
+        self._build_grid(body)
         self.refresh()
         self._status.set(_IDLE_HINT)     # [2026-07-24] 閒置時顯示操作提示
 
     # ── 版面 ─────────────────────────────────────────────────────────────
     def _build_toolbar(self) -> None:
-        bar = ttk.Frame(self, padding=(6, 4))
+        bar = ttk.Frame(self, padding=(px(self, 8), px(self, 8), px(self, 8), px(self, 4)))
         bar.pack(fill="x")
         self._selector = MonthSelector(bar, self.app.ym, self._on_month_change)
-        self._selector.pack(side="left")
-        self._auto_btn = ttk.Button(bar, text="自動排班", command=self._on_auto)
-        self._auto_btn.pack(side="left", padx=(12, 4))
-        self._cancel_btn = ttk.Button(bar, text="取消排班", command=self._cancel_day_solve,
-                                      state="disabled")
-        self._cancel_btn.pack(side="left", padx=4)
-        # [2026-11-10 使用者] 人員固定的兩個按鈕(見 ui/held_dialog.py)
-        self._people_btn = ttk.Button(bar, text="只排未鎖定人員…",
-                                      command=self._on_held_people)
-        self._people_btn.pack(side="left", padx=4)
-        self._local_btn = ttk.Button(bar, text="局部重排（請假）…",
-                                     command=self._on_held_local)
-        self._local_btn.pack(side="left", padx=4)
-        self._lock_btn = ttk.Button(bar, text="鎖定/解鎖選取",
-                                    command=self._on_toggle_lock)
-        self._lock_btn.pack(side="left", padx=4)
-        self._clear_btn = ttk.Button(bar, text="清除未鎖定", command=self._on_clear)
-        self._clear_btn.pack(side="left", padx=4)
-        # [2026-11-13 使用者] 排錯之後回到先前排好的版本(見 undo.py)
-        self._undo_btn = ttk.Button(bar, text="復原排班…", command=self._on_undo)
-        self._undo_btn.pack(side="left", padx=4)
-        ttk.Button(bar, text="報告/警告", command=self._on_report
-                   ).pack(side="left", padx=4)
-        # [2026-07-23 使用者] 月曆總覽改為分頁內建預設檢視;此鈕切換 列表↔月曆
-        self._view_btn = ttk.Button(bar, text="切換列表檢視",
-                                    command=self._on_toggle_view)
-        self._view_btn.pack(side="left", padx=4)
-        ttk.Button(bar, text="匯出", command=self._on_export).pack(side="left", padx=4)
+        self._selector.pack(side="left", padx=(0, px(self, 8)))
+        ttk.Button(bar, text="匯出…", command=self._on_export).pack(side="right")
         self._final_var = tk.BooleanVar(value=False)
-        self._final_chk = ttk.Checkbutton(
-            bar, text="定案", variable=self._final_var, command=self._on_finalize)
-        self._final_chk.pack(side="left", padx=8)
-        # 第二列：名單/請假/停診等編輯（PGY 與 Clerk 並列）
-        bar2 = ttk.Frame(self, padding=(6, 0))
-        bar2.pack(fill="x")
-        self._edit_btns = []                             # 定案時一併停用的編輯鈕
-        for text, cmd in (
-                ("本月門診停診…", self._on_clinic_closure),
-                ("當月PGY人員…", self._edit_pgy_roster),
-                ("PGY apply本科…", self._edit_apply_pref),
-                ("PGY時段工作…", self._edit_solo_tasks),
-                ("PGY照光調整…", self._edit_photo_offsets),
-                ("PGY請假…", lambda: self._on_leave("pgy")),
-                ("Clerk請假…", lambda: self._on_leave("clerk"))):
-            b = ttk.Button(bar2, text=text, command=cmd)
-            b.pack(side="left", padx=4)
-            self._edit_btns.append(b)
-        ttk.Label(bar2, text="（Clerk 梯次/切片室開放於「設定」分頁管理）",
-                  foreground="gray").pack(side="left", padx=8)
+        self._final_chk = ttk.Checkbutton(bar, text="定案", variable=self._final_var, command=self._on_finalize)
+        self._final_chk.pack(side="right", padx=px(self, 10))
 
-        bar3 = ttk.Frame(self, padding=(6, 3))
-        bar3.pack(fill="x")
-        for text, cmd in (("當月外訓人員…", self._edit_external_roster),
-                          ("外訓請假…", lambda: self._on_leave("external")),
-                          ("當月家醫科人員…", self._edit_family_roster),
-                          ("家醫科請假…", lambda: self._on_leave("family")),
-                          ("家醫科可跟診時段…", self._edit_family_follow),
-                          ("指定多跟醫師…", self._edit_doctor_prefs)):
-            b = ttk.Button(bar3, text=text, command=cmd)
-            b.pack(side="left", padx=4)
-            self._edit_btns.append(b)
-        ttk.Label(bar3, text="跟診優先：Clerk ＞ 家醫科 ＞ 外訓 ＞ PGY",
-                  foreground="gray").pack(side="left", padx=8)
+        def button(text, command, **options):
+            made = ttk.Button(bar, text=text, command=command, **options)
+            made.pack(side="left", padx=(0, px(self, 5)))
+            return made
 
-        bar4 = ttk.Frame(self, padding=(6, 3))
-        bar4.pack(fill="x")
+        self._auto_btn = button("自動排班", self._on_auto, style="Primary.TButton")
+        self._cancel_btn = button("取消排班", self._cancel_day_solve, state="disabled")
+        # [2026-11-10 使用者] 人員固定的兩個按鈕(見 ui/held_dialog.py)
+        self._people_btn = button("只排未鎖定人員…", self._on_held_people)
+        self._local_btn = button("局部重排（請假）…", self._on_held_local)
+        self._lock_btn = button("鎖定/解鎖選取", self._on_toggle_lock)
+        self._clear_btn = button("清除未鎖定", self._on_clear)
+        # [2026-11-13 使用者] 排錯之後回到先前排好的版本(見 undo.py)
+        self._undo_btn = button("復原排班…", self._on_undo)
+        button("報告/警告", self._on_report)
+        # [2026-07-23 使用者] 月曆總覽改為分頁內建預設檢視;此鈕切換 列表↔月曆
+        self._view_btn = button("切換列表檢視", self._on_toggle_view)
+
+        # 第二列：這個月的人員、請假與停診，同一群人收在同一個選單
+        people = ttk.Frame(self, padding=(px(self, 8), 0, px(self, 8), px(self, 4)))
+        people.pack(fill="x")
+        alone = ttk.Frame(people)                        # 靠右先放，視窗窄時不會被擠掉
+        alone.pack(side="right")
         self._page_var = tk.StringVar(value="schedule")
-        ttk.Style(self).configure(
-            "DoctorStats.TButton", font=(_OVR_FONT, 11, "bold"), padding=(12, 6))
-        self._doctor_tab = ttk.Button(
-            bar4, text="個人跟診醫師與次數",
-            style="DoctorStats.TButton", command=self._show_doctor_stats)
-        self._doctor_tab.pack(side="left", padx=4)
+        self._doctor_tab = ttk.Button(alone, text="個人跟診醫師與次數", command=self._show_doctor_stats)
+        self._doctor_tab.pack()
+        ttk.Label(people, text="這個月", style="Heading.TLabel").pack(side="left", padx=(0, px(self, 8)))
+        self._edit_btns: list = [                        # 定案時一併停用的編輯鈕
+            menu_button(people, "PGY", (
+                ("當月人員…", self._edit_pgy_roster), ("請假…", lambda: self._on_leave("pgy")),
+                ("時段工作…", self._edit_solo_tasks), ("照光調整…", self._edit_photo_offsets),
+                ("apply 本科…", self._edit_apply_pref))),
+            ttk.Button(people, text="Clerk 請假…", command=lambda: self._on_leave("clerk")),
+            menu_button(people, "外訓", (
+                ("當月人員…", self._edit_external_roster), ("請假…", lambda: self._on_leave("external")))),
+            menu_button(people, "家醫科", (
+                ("當月人員…", self._edit_family_roster), ("請假…", lambda: self._on_leave("family")),
+                ("可跟診時段…", self._edit_family_follow))),
+            ttk.Button(people, text="門診停診…", command=self._on_clinic_closure),
+            ttk.Button(people, text="指定多跟醫師…", command=self._edit_doctor_prefs)]
+        for made in self._edit_btns:
+            made.pack(side="left", padx=(0, px(self, 5)))
+        ttk.Label(people, text="跟診優先：Clerk ＞ 家醫科 ＞ 外訓 ＞ PGY。Clerk 梯次與切片室開放在「設定」。",
+                  style="Note.TLabel").pack(side="left", padx=px(self, 8))
 
     def _show_doctor_stats(self) -> None:
         if self._doctor_stats is None:
@@ -233,7 +210,7 @@ class DayScheduleTab(ttk.Frame):
                 on_month_change=self._on_month_change)
         self._page_var.set("doctors")
         self._schedule_body.pack_forget()
-        self._doctor_stats.pack(fill="both", expand=True, before=self._status)
+        self._doctor_stats.pack(fill="both", expand=True)
         self._apply_finalized_state()
         self._doctor_stats.refresh()
 
@@ -241,7 +218,7 @@ class DayScheduleTab(ttk.Frame):
         if self._doctor_stats is not None:
             self._doctor_stats.pack_forget()
         self._page_var.set("schedule")
-        self._schedule_body.pack(fill="both", expand=True, before=self._status)
+        self._schedule_body.pack(fill="both", expand=True)
         self._apply_finalized_state()
 
     def _build_grid(self, parent) -> None:
@@ -271,26 +248,14 @@ class DayScheduleTab(ttk.Frame):
         self._tree.bind("<Double-1>", self._on_edit_row)
         # ── 月曆總覽檢視（預設顯示；refresh 時重繪）───────────────────────
         self._cal_wrap = ttk.Frame(wrap)
-        self._cal_canvas = tk.Canvas(self._cal_wrap, highlightthickness=0,
-                                     bg=CARD_CANVAS_BG)
-        cvsb = ttk.Scrollbar(self._cal_wrap, orient="vertical",
-                             command=self._cal_canvas.yview)
-        chsb = ttk.Scrollbar(self._cal_wrap, orient="horizontal",
-                             command=self._cal_canvas.xview)
-        chsb.pack(side="bottom", fill="x")
-        self._cal_body = tk.Frame(self._cal_canvas, bg=CARD_CANVAS_BG)
-        self._cal_body.bind(
-            "<Configure>",
-            lambda e: self._cal_canvas.configure(
-                scrollregion=self._cal_canvas.bbox("all")))
-        self._cal_canvas.create_window((0, 0), window=self._cal_body,
-                                       anchor="nw")
-        self._cal_canvas.configure(yscrollcommand=cvsb.set,
-                                   xscrollcommand=chsb.set)
-        self._cal_canvas.pack(side="left", fill="both", expand=True)
-        cvsb.pack(side="right", fill="y")
-        # [2026-07-24 UI 互動] 月曆吃滾輪（指標在月曆區域內才動作,不污染其他元件）
-        bind_canvas_mousewheel(self._cal_canvas, self._cal_wrap)
+        legend = ttk.Frame(self._cal_wrap, padding=(px(self, 6), px(self, 2)))
+        legend.pack(fill="x")
+        for kind, name in (("photo", "照光"), ("tx", "治療室"), ("biopsy", "切片室"), ("room", "跟診"), ("rest", "放假")):
+            fill, ink = _OVR_STYLE[kind]
+            tk.Label(legend, text=name, bg=fill, fg=ink, padx=px(self, 6), font=(_OVR_FONT, 9)).pack(
+                side="left", padx=(0, px(self, 6)))
+        self._board = MonthBoard(self._cal_wrap, lambda event, d, _hit: self._open_day_menu(event, d))
+        self._board.pack(fill="both", expand=True, padx=px(self, 4))
         self._view_mode = "cal"
         self._cal_wrap.pack(fill="both", expand=True)
 
@@ -313,58 +278,41 @@ class DayScheduleTab(ttk.Frame):
         self._show_view("list" if self._view_mode == "cal" else "cal")
 
     def _build_side(self, parent) -> None:
-        side = ttk.Frame(parent, width=260)
-        side.pack(side="right", fill="y")
-        # [2026-07-23 整合] 右側同時放 PGY 與 Clerk 兩個週期統計面板。
-        ttk.Label(side, text="PGY 週期統計（本月）",
-                  font=(_OVR_FONT, 10, "bold")).pack(anchor="w", padx=6,
-                                                     pady=(6, 0))
-        self._stats_pgy = ttk.Treeview(side, columns=("c", "p", "w", "t", "f",
-                                                      "necessary", "total", "off",
-                                                      "gap", "doctor", "r"),
-                                       show="headings", height=5)
-        for c, t, w in (("c", "代號", 52), ("p", "照光", 40), ("w", "週三午", 50),
-                        ("t", "治療", 40), ("f", "跟診", 40),
-                        ("necessary", "必要", 40), ("total", "總量", 40),
-                        ("off", "減量", 40), ("gap", "差異", 45),
-                        ("doctor", "醫師數", 50),
-                        ("r", "放假", 40)):
-            self._stats_pgy.heading(c, text=t)
-            self._stats_pgy.column(c, width=w, anchor="center")
-        self._stats_pgy.pack(fill="x", padx=6)
-        ttk.Label(side, text="總量＝照光＋治療＋跟診；週三午已包含在照光。"
-                  "先平衡照光與治療，再由跟診調整總量。",
-                  foreground="gray", wraplength=250,
-                  justify="left").pack(anchor="w", padx=6, pady=(2, 0))
-        ttk.Label(side, text="Clerk 週期統計（整梯兩週）",
-                  font=(_OVR_FONT, 10, "bold")).pack(anchor="w", padx=6,
-                                                     pady=(8, 0))
-        self._stats_clerk = ttk.Treeview(side, columns=("c", "available", "band",
-                                                        "b", "f", "weekly", "doctor", "r"),
-                                         show="headings", height=5)
-        for c, t, w in (("c", "代號", 70), ("available", "可參與", 52),
-                        ("band", "低/目/高", 73), ("b", "切片", 46),
-                        ("f", "跟診", 46), ("weekly", "每週", 65),
-                        ("doctor", "醫師數", 50),
-                        ("r", "放假", 46)):
-            self._stats_clerk.heading(c, text=t)
-            self._stats_clerk.column(c, width=w, anchor="center")
-        self._stats_clerk.tag_configure("hdr", background="#E8E8E8")
-        self._stats_clerk.tag_configure("miss", background="#FFD2D2")
-        self._stats_clerk.pack(fill="x", padx=6)
-        ttk.Button(side, text="排班前／後需求與席位診斷",
-                   command=self._on_explanation).pack(anchor="w", padx=6, pady=(4, 0))
-        # ★[RS-28 2026-08-25] 這段字原本寫「至少跟過一次切片室」★ —— 那是
-        #   RS-24(2026-08-24 使用者定案「配額平均」)之前的規則。現在的要求是
+        """右側：警告、PGY 與 Clerk 的週期統計。"""
+        outer = ttk.Frame(parent, width=px(self, 490))
+        outer.pack(side="right", fill="y")
+        outer.pack_propagate(False)
+        self._side = ScrollArea(outer)
+        self._side.pack(fill="both", expand=True, padx=(px(self, 10), px(self, 6)), pady=(0, px(self, 6)))
+        side = self._side.body
+
+        def table(columns) -> ttk.Treeview:
+            tree = ttk.Treeview(side, columns=[c[0] for c in columns], show="headings", height=1)
+            for key, text, width in columns:
+                tree.heading(key, text=text)
+                tree.column(key, width=px(self, width), minwidth=px(self, 20), anchor="center")
+            tree.pack(fill="x")
+            return tree
+
+        section(side, "警告", first=True)
+        self._warnings = WarningList(side)
+        self._warnings.pack(fill="x")
+        self._warns = self._warnings.list
+        section(side, "PGY 這個月", "總量是照光、治療、跟診的合計，週三午已算在照光裡。\n先平衡照光與治療，再由跟診調整總量。")
+        self._stats_pgy = table((
+            ("c", "代號", 48), ("p", "照光", 40), ("w", "週三午", 50), ("t", "治療", 40), ("f", "跟診", 40),
+            ("necessary", "必要", 40), ("total", "總量", 40), ("off", "減量", 40), ("gap", "差異", 45),
+            ("doctor", "醫師數", 50), ("r", "放假", 40)))
+        # ★[RS-28 2026-08-25] 不可寫「至少跟過一次切片室」★:現在的要求是
         #   同梯次數一致(配額用完就留空),不是「有排到就好」。
-        ttk.Label(side, text="每梯（跨月合併計）切片次數應一致；"
-                            "紅底＝未排到或少於同梯其他人",
-                  foreground="gray", wraplength=250,
-                  justify="left").pack(anchor="w", padx=6, pady=(2, 0))
-        ttk.Label(side, text="警告", font=(_OVR_FONT, 10, "bold")
-                  ).pack(anchor="w", padx=6, pady=(6, 0))
-        self._warns = tk.Listbox(side, width=32, height=10)
-        self._warns.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        section(side, "Clerk 整梯兩週", "每梯（跨月合併計）切片次數應一致；紅底＝未排到或少於同梯其他人。")
+        self._stats_clerk = table((
+            ("c", "代號", 78), ("available", "可參與", 52), ("band", "低/目/高", 70), ("b", "切片", 44),
+            ("f", "跟診", 44), ("weekly", "每週", 60), ("doctor", "醫師數", 50), ("r", "放假", 44)))
+        self._stats_clerk.tag_configure("hdr", background=theme.HOVER)
+        self._stats_clerk.tag_configure("miss", background=theme.STOPPED.fill, foreground=theme.STOPPED.ink)
+        ttk.Button(side, text="排班前／後需求與席位診斷…", command=self._on_explanation).pack(
+            anchor="w", pady=(px(self, 10), 0))
 
     # ── 資料 → 畫面 ──────────────────────────────────────────────────────
     def refresh(self) -> None:
@@ -383,10 +331,7 @@ class DayScheduleTab(ttk.Frame):
             warning = f"教學排班參數無效，請到設定頁修正後儲存：{exc}"
             for table in (self._tree, self._stats_pgy, self._stats_clerk):
                 table.delete(*table.get_children())
-            self._calendar_render_key = None
-            for child in self._cal_body.winfo_children():
-                child.destroy()
-            ttk.Label(self._cal_body, text=warning, wraplength=480).pack(padx=12, pady=12)
+            self._board.message(warning)
             self._refresh_warnings([warning])
             self._apply_finalized_state()
             return
@@ -417,6 +362,8 @@ class DayScheduleTab(ttk.Frame):
             self._refresh_stats()
         except Exception:
             logging.debug("[roster.ui] 週期統計刷新失敗", exc_info=True)
+        for table in (self._stats_pgy, self._stats_clerk):
+            fit_rows(table)
         try:
             self._render_calendar(day_slots)
         except Exception:
@@ -490,11 +437,8 @@ class DayScheduleTab(ttk.Frame):
         ttk.Button(win, text="關閉", command=win.destroy).pack(pady=(0, 6))
 
     def _refresh_warnings(self, warnings) -> None:
-        self._warns.delete(0, tk.END)
-        for w in warnings:
-            self._warns.insert(tk.END, f"⚠ {w}")
-        if not warnings:
-            self._warns.insert(tk.END, "（無警告）")
+        self._warnings.fill([(f"⚠ {w}", theme.NEAR.ink) for w in warnings], "（無警告）")
+        self._side.follow_wheel()
 
     # ── 名單 ─────────────────────────────────────────────────────────────
     def _roster_members(self, scope: str) -> list:
@@ -997,7 +941,7 @@ class DayScheduleTab(ttk.Frame):
                 self.app.ym, today=date.today())["explanation"].pgy
         except Exception as exc:  # noqa: BLE001
             ttk.Label(dlg, text=f"現有班表統計無法讀取：{exc}",
-                      foreground="red", padding=(10, 0)).pack(anchor="w")
+                      foreground=theme.STOPPED.ink, padding=(10, 0)).pack(anchor="w")
             current_rows = ()
         if current_rows:
             ttk.Label(dlg, text="現有班表實排（相對其他 PGY 平均；尚非 0 設定試排結果）：",
@@ -1274,143 +1218,51 @@ class DayScheduleTab(ttk.Frame):
         t.pack(fill="both", expand=True, padx=6, pady=6)
         ttk.Button(win, text="關閉", command=win.destroy).pack(pady=(0, 6))
 
-    def _build_overview_cell(self, parent, d, sessions,
-                             holidays=frozenset()) -> tk.Frame:
-        """[2026-07-23 使用者美化] 單日卡片：日期標頭＋早/午分區＋角色色籤＋人名加粗；
-        今日金框、早/午之間細分隔線。
-        [2026-07-24 易讀性] 週末/平日國定假日整格淡底＋假日標頭（原本 day 月曆只認
-        週末,平日假日看起來像普通上班日）。"""
-        weekend = d.weekday() >= 5
-        holiday = (d in holidays) and not weekend
-        today = (d == date.today())
-        body_bg = card_body_bg(weekend, holiday)
-        cell = tk.Frame(parent, bg=body_bg,
-                        highlightthickness=(2 if today else 1),
-                        highlightbackground=(CARD_TODAY_BORDER if today
-                                             else CARD_BORDER))
-        hbg, hfg = (CARD_HDR_HOLIDAY if holiday
-                    else CARD_HDR_WEEKEND if weekend else CARD_HDR_NORMAL)
-        hdr = tk.Label(cell, text=f"{d.day}（{_WD[d.weekday()]}）"
-                       + ("假" if holiday else "")
-                       + ("  ⬅今天" if today else ""),
-                       anchor="w", bg=hbg, fg=hfg,
-                       font=(_OVR_FONT, 10, "bold"), padx=6)
-        hdr.pack(fill="x")
-        rows = _overview_cell_rows(sessions)
-        if not rows:
-            tk.Label(cell, text="—", bg=body_bg, fg="#BBBBBB",
-                     font=(_OVR_FONT, 10)).pack(anchor="w", padx=8, pady=2)
-            return cell
-        last_session = None
-        for session, kind, lab, people in rows:
-            if last_session is not None and session != last_session:
-                tk.Frame(cell, bg=CARD_SEP, height=1).pack(fill="x",
-                                                           padx=4, pady=2)
-            row = tk.Frame(cell, bg=body_bg)
-            row.pack(fill="x", padx=4, pady=1)
-            mark = ("早" if session == "上午" else "午") \
-                if session != last_session else ""
-            last_session = session
-            tk.Label(row, text=mark, width=2, bg=body_bg,
-                     fg=("#B26500" if session == "上午" else "#1F4E8C"),
-                     font=(_OVR_FONT, 9, "bold")).pack(side="left")
-            chip_bg, chip_fg = _OVR_STYLE[kind]
-            tk.Label(row, text=lab, bg=chip_bg, fg=chip_fg, padx=4,
-                     font=(_OVR_FONT, 8, "bold")).pack(side="left")
-            tk.Label(row, text=people, bg=body_bg, fg="#1A1A1A", padx=4,
-                     font=(_OVR_FONT, 10, "bold"), anchor="w",
-                     justify="left", wraplength=140).pack(side="left",
-                                                          fill="x", expand=True)
-        return cell
+    def _day(self, d: date, sessions: dict, holidays) -> Day:
+        """[2026-07-23 使用者美化] 一天的格子：早、午之間一條細線，各列是工作與人名。
+        [2026-07-24 易讀性] 平日的國定假日也有假日標題與底色。"""
+        lines, last = [], ""
+        for session, kind, name, people in _overview_cell_rows(sessions):
+            fill, ink = _OVR_STYLE[kind]
+            changed = session != last
+            lines.append(Line(Tag(name, fill, ink), people, lead=("早" if session == "上午" else "午") if changed else "",
+                              lead_ink=theme.NEAR.ink if session == "上午" else theme.LINK, rule=bool(last) and changed))
+            last = session
+        return day_card(d, d in holidays, d == date.today(), lines=tuple(lines))
 
-    def _attach_cell_menu(self, cell, d) -> None:
-        """[2026-07-23 使用者②] 月曆格可直接點選編輯：左/右鍵 → 選單（編輯上午/下午
-        的各格＝強制指定照光/治療室/切片/跟診/放假；鎖定切換），免切列表。含懸停回饋。"""
-        def _menu(event):
-            if self._finalized:
-                return
-            m = tk.Menu(self, tearoff=0)
-            for session in ("上午", "下午"):
-                m.add_command(
-                    label=f"編輯{session}（照光/治療室/切片/跟診/放假）…",
-                    command=lambda s=session: _DayEditDialog(
-                        self, self.service, self.app.ym, d, s, self.refresh))
-            m.add_separator()
-            for session in ("上午", "下午"):
-                # ★標籤與動作要出自【同一次】判讀★:標籤寫「鎖定」而按下去
-                #   才重讀磁碟的話,兩者可能指向相反的事。
-                locked = self.service.is_day_locked(self.app.ym, d, session)
-                m.add_command(
-                    label=f"{'解鎖' if locked else '鎖定'}{session} 🔒",
-                    command=lambda s=session, w=not locked:
-                        self._set_lock_session(d, s, w))
-            m.tk_popup(event.x_root, event.y_root)
-
-        def _bind_tree(w):
-            w.bind("<Button-1>", _menu)
-            w.bind("<Button-3>", _menu)
-            w.configure(cursor="hand2")
-            for ch in w.winfo_children():
-                _bind_tree(ch)
-        if not self._finalized:
-            _bind_tree(cell)
-            bind_hover_highlight(
-                cell, CARD_TODAY_BORDER if d == date.today() else CARD_BORDER)
+    def _open_day_menu(self, event, d: date) -> None:
+        """[2026-07-23 使用者②] 點月曆格 → 編輯上午/下午（強制指定照光/治療室/切片/跟診/放假）
+        或鎖定，不必切到列表。"""
+        if self._finalized:
+            return
+        m = tk.Menu(self, tearoff=0)
+        for session in ("上午", "下午"):
+            m.add_command(
+                label=f"編輯{session}（照光/治療室/切片/跟診/放假）…",
+                command=lambda s=session: _DayEditDialog(
+                    self, self.service, self.app.ym, d, s, self.refresh))
+        m.add_separator()
+        for session in ("上午", "下午"):
+            # ★標籤與動作要出自【同一次】判讀★:標籤寫「鎖定」而按下去
+            #   才重讀磁碟的話,兩者可能指向相反的事。
+            locked = self.service.is_day_locked(self.app.ym, d, session)
+            m.add_command(
+                label=f"{'解鎖' if locked else '鎖定'}{session} 🔒",
+                command=lambda s=session, w=not locked:
+                    self._set_lock_session(d, s, w))
+        m.tk_popup(event.x_root, event.y_root)
 
     def _render_calendar(self, day_slots: dict) -> None:
-        """[2026-07-23 使用者] 內嵌月曆總覽（分頁預設檢視）：整月色籤卡片格狀重繪。
-        頂列＝月份＋色籤圖例；每格＝當日早/午的照/治/切/跟診房/放假。"""
+        """[2026-07-23 使用者] 內嵌月曆總覽（分頁預設檢視）。內容沒變時 `MonthBoard` 不會重畫。"""
         ym = self.app.ym
-        y, m = int(ym[:4]), int(ym[5:7])
         try:                              # [2026-07-24] 假日集合（年度指定表）
             holidays = self.service.storage.holidays_set()
         except Exception:
             logging.debug("[roster.ui] holidays_set 讀取失敗（假日標記略過）",
                           exc_info=True)
             holidays = set()
-        # Locks and validation still refresh above; calendar menus read their
-        # current lock state when opened. Reuse only an identical visual state.
-        render_key = (ym, day_slots, frozenset(holidays), date.today(),
-                      self._finalized, float(self.tk.call("tk", "scaling")))
-        if getattr(self, "_calendar_render_key", None) == render_key:
-            return
-        # A failed partial rebuild must not reuse the last successful key.
-        self._calendar_render_key = None
-        body = self._cal_body
-        for w in body.winfo_children():
-            w.destroy()
-        legend = tk.Frame(body, bg=CARD_CANVAS_BG)
-        legend.grid(row=0, column=0, columnspan=7, sticky="w",
-                    padx=4, pady=(4, 2))
-        tk.Label(legend, text=f"{y} 年 {m} 月", bg=CARD_CANVAS_BG,
-                 font=(_OVR_FONT, 12, "bold")).pack(side="left", padx=(0, 12))
-        for kind, lab in (("photo", "照光"), ("tx", "治療室"),
-                          ("biopsy", "切片室"), ("room", "跟診"),
-                          ("rest", "放假")):
-            bg, fg = _OVR_STYLE[kind]
-            tk.Label(legend, text=lab, bg=bg, fg=fg, padx=6,
-                     font=(_OVR_FONT, 9, "bold")).pack(side="left", padx=3)
-        for c, h in enumerate(WEEKDAY_HEADERS):
-            tk.Label(body, text=h, anchor="center", bg=CARD_CANVAS_BG,
-                     font=(_OVR_FONT, 10, "bold"),
-                     fg="#B00020" if c >= 5 else "#2A3B50").grid(
-                row=1, column=c, sticky="nsew", padx=2, pady=(2, 4))
-        for r, week in enumerate(calendar_matrix(y, m), start=2):
-            for c, d in enumerate(week):
-                if d is None:
-                    tk.Frame(body, bg=CARD_CANVAS_BG).grid(row=r, column=c)
-                    continue
-                cell = self._build_overview_cell(
-                    body, d, day_slots.get(d.isoformat()) or {},
-                    holidays=holidays)
-                cell.grid(row=r, column=c, sticky="nsew", padx=2, pady=2)
-                # [2026-07-23 使用者②] 月曆格可直接點選編輯/鎖定（免切列表）
-                self._attach_cell_menu(cell, d)
-        for c in range(7):
-            # uniform＝七欄等寬（原本依內容伸縮,忙碌日把整欄撐寬、週末縮成細條）
-            body.columnconfigure(c, weight=1, minsize=172, uniform="dcal")
-        # The caller may later mutate the same nested day_slots dictionary.
-        self._calendar_render_key = copy.deepcopy(render_key)
+        self._board.show([[d and self._day(d, day_slots.get(d.isoformat()) or {}, holidays) for d in week]
+                          for week in calendar_matrix(int(ym[:4]), int(ym[5:7]))], active=not self._finalized)
 
     def _on_export(self) -> None:
         """[RS-01] 匯出整月班表（R/VS 月曆 + PGY/Clerk 日排班）。副檔名決定 Excel/Word；
@@ -1565,7 +1417,7 @@ class _ClinicClosureDialog(tk.Toplevel):
                                                                 padx=(8, 0))
         r += 1
         ttk.Label(self, text="目前停診：" + (self._summary() or "（無）"),
-                  foreground="gray", wraplength=300, justify="left").grid(
+                  style="Note.TLabel", wraplength=300, justify="left").grid(
             row=r, column=0, columnspan=2, sticky="w", **pad)
         r += 1
         bar = ttk.Frame(self)
@@ -1683,7 +1535,7 @@ class _DayEditDialog(tk.Toplevel):
             ttk.Button(box, text="✕", width=3,
                        command=lambda s=slot: self._clear_slot(s)
                        ).pack(side="left", padx=(2, 0))
-        ttk.Label(self, foreground="gray", justify="left",
+        ttk.Label(self, style="Note.TLabel", justify="left",
                   text="＋ 選人＝點名單加入/移除（標示已排他格、當天請假）；"
                        "✕＝清空該格；輸入框仍可自由輸入代號"
                   ).grid(row=len(self._slots), column=0, columnspan=3,

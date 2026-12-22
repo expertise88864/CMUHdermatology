@@ -23,7 +23,7 @@ class VsWeekdaySettings(ttk.LabelFrame):
         self.boxes: dict = {}                  # (星期, 第幾順位) → Combobox
         self._invalid = False                  # 盤上的設定值壞掉，等使用者按儲存修復
         self._status = tk.StringVar(self)
-        ttk.Label(self, foreground="#666", justify="left", text=(
+        ttk.Label(self, style="Note.TLabel", justify="left", text=(
             "自動排班時，那一天盡量由選定的醫師值班：先排第一優先，輪不到再排第二優先。\n"
             "請假、指定、週末平均、點數平衡、班數平均與避免連值仍然優先，"
             "所以不保證每次都排到；國定假日不套用。")).grid(

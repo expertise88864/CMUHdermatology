@@ -4,25 +4,42 @@ import tkinter as tk
 
 from harness import off, shot  # noqa: I001
 
+
+
+def pages(window, name):
+    """每個分類各一張，用程式自己開的大小。"""
+    window.update()
+    off(window, window.winfo_width(), window.winfo_height())
+    for number, title in enumerate(window.pages._pages):
+        window.pages.open(title)
+        shot(window, f"{name}{number}")
+
+
 which = sys.argv[0] and os.environ["UI_WHICH"]
 if which == "consult":
     import consult_query as m
 
+    # 只用編造的資料：設定檔與內建預設都有真的信箱
+    m.load_config = lambda: m.DEFAULT_CONFIG | {
+        "username": "A12345", "password": "example", "backup_username": "", "backup_password": "",
+        "recipients": ["one@example.com", "two@example.com"]}
     r = m.ConfigApp()
-    off(r, max(r.winfo_reqwidth(), 900), max(r.winfo_reqheight(), 720))
-    shot(r, "consult")
+    pages(r, "consult")
 elif which == "clock":
     import autoclock as m
 
-    r = m.ClockApp({"accounts": []} if False else [])
-    off(r, max(r.winfo_reqwidth(), 900), max(r.winfo_reqheight(), 700))
-    shot(r, "clock")
+    week = {f"{day}_{time}": time in ("am_in", "pm_out") and day != "sat"
+            for day in ("mon", "tue", "wed", "thu", "fri", "sat")
+            for time in ("am_in", "midday_in", "midday_out", "pm_out", "eve_out")}
+    r = m.ClockApp([{"username": name, "password": "example", "schedule": week} for name in ("A12345", "B23456")])
+    pages(r, "clock")
 elif which == "coord":
     import coord_detector as m
 
     r = tk.Tk()
     m.CoordinateDetectorApp(r)
-    off(r, max(r.winfo_reqwidth(), 500), max(r.winfo_reqheight(), 420))
+    r.update_idletasks()
+    off(r, r.winfo_width(), r.winfo_height())
     shot(r, "coord")
 elif which == "float":
     from cmuh_common.floating_clinic import ClinicFloatingWindow, RoomStatus

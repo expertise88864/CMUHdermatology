@@ -119,10 +119,10 @@ def test_invalid_refresh_clears_old_calendar_and_recovers(tk_root, tmp_path):
         path.write_text(json.dumps(cfg), encoding="utf-8")
         tab.refresh()
         assert not tab._tree.get_children()
-        assert tab._calendar_render_key is None
-        assert len(tab._cal_body.winfo_children()) == 1
+        assert tab._board.weeks == []
+        assert len(tab._board.texts()) == 1
         svc.repair_training_params(TrainingParams().to_dict(), baseline=None)
         tab.refresh()
-        assert tab._calendar_render_key is not None
+        assert tab._board.weeks and "1（四）" in tab._board.texts()
     finally:
         tab.destroy()

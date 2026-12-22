@@ -45,6 +45,7 @@ REQUIRED_LIBS = [
 ensure_dependencies(REQUIRED_LIBS, bootstrap=True)
 
 # 需要第三方套件（requests）的模組，於 ensure_dependencies 之後才 import。
+from cmuh_common import ui_theme as theme, ui_widgets  # noqa: E402
 from cmuh_common import updater as _updater_mod  # noqa: E402
 
 # 排班業務層與 UI（純 stdlib + cmuh_common；ortools 於「自動排班」時才 lazy 裝）。
@@ -168,6 +169,8 @@ class ScheduleApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(WINDOW_TITLE)
+        ui_widgets.install(root)
+        root.configure(background=theme.SURFACE)
         self.root.geometry("1080x720")     # 取消最大化後的還原尺寸
         self.root.minsize(820, 560)
         # [2026-07-24 使用者] 開啟直接全螢幕（最大化）——月曆兩列卡片需要空間
@@ -240,6 +243,14 @@ class ScheduleApp:
         self._build_ui()
 
     def _build_ui(self) -> None:
+        # 先放最下面這一列，內容放不下時才不會把它擠掉
+        bottom = ttk.Frame(self.root)
+        bottom.pack(side="bottom", fill="x")
+        # 同步狀態（跨機 git 同步）：預設空字串，由 _on_sync_state 更新。
+        self._sync_label = ttk.Label(bottom, text="", anchor="w", style="Small.TLabel", foreground=theme.MUTED)
+        self._sync_label.pack(side="left", padx=(6, 0))
+        ttk.Label(bottom, text=f"v{CURRENT_VERSION}", anchor="e", style="Small.TLabel",
+                  foreground=theme.MUTED).pack(side="right", padx=(0, 6))
         nb = ttk.Notebook(self.root)
         nb.pack(fill="both", expand=True)
         self._nb = nb
@@ -251,9 +262,9 @@ class ScheduleApp:
         # 一線/三線、右側兩個結算）；PGY+Clerk 合併為「PGY/Clerk 排班」（本來就共用
         # day_slots，右側兩個統計）。
         specs = [
-            ("設定", self._build_settings),
             ("值班排班 R/VS", self._build_duty),
             ("PGY / Clerk / 外訓 / 家醫科 排班", self._build_day),
+            ("設定", self._build_settings),
         ]
         for name, builder in specs:
             cont = ttk.Frame(nb)
@@ -261,17 +272,7 @@ class ScheduleApp:
             self._containers[name] = cont
             self._builders[name] = builder
         nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
-        self._ensure_built("設定")   # 首頁先建好
-
-        bottom = ttk.Frame(self.root)
-        bottom.pack(fill="x")
-        # 同步狀態（跨機 git 同步）：預設空字串，由 _on_sync_state 更新。
-        self._sync_label = ttk.Label(bottom, text="", anchor="w",
-                                     font=("Microsoft JhengHei UI", 8),
-                                     foreground="gray")
-        self._sync_label.pack(side="left", padx=(6, 0))
-        ttk.Label(bottom, text=f"v{CURRENT_VERSION}", anchor="e",
-                  font=("Consolas", 8), foreground="gray").pack(side="right")
+        self._ensure_built(specs[0][0])   # 首頁先建好
 
     def _on_tab_changed(self, _event) -> None:
         try:
@@ -306,11 +307,6 @@ class ScheduleApp:
         self._day_tabs["day"] = tab
         return tab
 
-    def _build_placeholder(self, cont, text):
-        ttk.Label(cont, text=text, foreground="gray",
-                  font=("Microsoft JhengHei UI", 15)).pack(pady=80)
-        return None
-
     def _on_settings_changed(self) -> None:
         """設定變動（名單/假日/週色/參數）→ 已建的 R/VS 分頁重畫。"""
         for tab in self._duty_tabs.values():
@@ -329,12 +325,12 @@ class ScheduleApp:
 
     def _apply_sync_state(self, state: str, detail: str) -> None:
         texts = {
-            "ok": ("已同步", "gray"),
-            "offline": ("離線，變更僅存本機", "#c06000"),
-            "diverged": ("同步衝突！需人工處理", "#c00000"),
-            "error": ("同步設定異常", "#c00000"),
+            "ok": ("已同步", theme.MUTED),
+            "offline": ("離線，變更只存在這台電腦", theme.NEAR.ink),
+            "diverged": ("同步衝突，需要人工處理", theme.STOPPED.ink),
+            "error": ("同步設定異常", theme.STOPPED.ink),
         }
-        text, color = texts.get(state, (state, "gray"))
+        text, color = texts.get(state, (state, theme.MUTED))
         try:
             self._sync_label.config(text=text, foreground=color)
         except (tk.TclError, AttributeError):

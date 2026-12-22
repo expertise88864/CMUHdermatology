@@ -168,14 +168,11 @@ def test_ui_failure_clears_stale_data_and_month_change_resets_filter(tk_root, se
         page.destroy()
 
 
-def test_day_toolbar_fourth_row_navigation_and_refresh(tk_root, service):
+def test_day_toolbar_doctor_page_navigation_and_refresh(tk_root, service):
     app = SimpleNamespace(ym="2026-10")
     tab = DayScheduleTab(tk_root, service, app)
     tab.pack(fill="both", expand=True)
     try:
-        toolbar = tab._doctor_tab.master
-        assert tab.winfo_children().index(toolbar) == 3
-        assert toolbar.winfo_children() == [tab._doctor_tab]
         assert tab._doctor_tab.cget("text") == "個人跟診醫師與次數"
         assert tab._doctor_tab.winfo_class() == "TButton"
         assert tab._doctor_tab.winfo_reqheight() >= tab._auto_btn.winfo_reqheight()

@@ -6,8 +6,8 @@
   "default": 3200,
   "files": {
     "src/main.py": 9850,
-    "src/consult_query.py": 11600,
-    "src/autoclock.py": 3300,
+    "src/consult_query.py": 11500,
+    "src/autoclock.py": 3200,
     "src/cmuh_common/roster/service.py": 5900
   }
 }

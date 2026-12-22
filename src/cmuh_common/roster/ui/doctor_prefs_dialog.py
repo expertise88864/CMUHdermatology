@@ -8,6 +8,7 @@ import tkinter as tk
 from collections import Counter
 from tkinter import messagebox, ttk
 
+from ... import ui_theme as theme
 from ..doctor_prefs import LABELS, MAX_TARGET, DoctorPref, calendar_days, possible_sessions
 from .common import guard_write
 
@@ -112,7 +113,7 @@ class DoctorPrefsDialog(tk.Toplevel):
         save.pack(side="right", padx=6)
         if ctx["finalized"]:
             save.state(["disabled"])
-            ttk.Label(bar, text="本月已定案，只能檢視", foreground="#b42318").pack(side="left", padx=8)
+            ttk.Label(bar, text="本月已定案，只能檢視", foreground=theme.STOPPED.ink).pack(side="left", padx=8)
         self._scope_changed()
         self._render()
         self.grab_set()

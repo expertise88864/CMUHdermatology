@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import functools
 import math
 import struct
 import tkinter as tk
@@ -27,8 +28,9 @@ _PRIMARY_HOVER = "#234F75"
 _ARROW = theme.MUTED
 
 _Point = tuple[float, float]
-#: 一層形狀：（到邊界的距離，負的在裡面；顏色）
-_Layer = tuple[Callable[[float, float], float], str]
+#: 到邊界的距離，負的在裡面。同樣的形狀是同一個物件，`_cover` 才認得出來、不必重算
+_Shape = Callable[[float, float], float]
+_Layer = tuple[_Shape, str]
 
 
 # ── 小圖 ─────────────────────────────────────────────────────────────
@@ -39,7 +41,8 @@ def _png(width: int, height: int, rows: Sequence[bytes]) -> bytes:
             + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + row for row in rows), 1)) + chunk(b"IEND", b""))
 
 
-def _box(width: float, height: float, radius: float, inset: float = 0.0) -> Callable[[float, float], float]:
+@functools.lru_cache(maxsize=None)
+def _box(width: float, height: float, radius: float, inset: float = 0.0) -> _Shape:
     """圓角方塊。"""
     half_w, half_h, r = width / 2 - inset, height / 2 - inset, max(0.0, radius - inset)
 
@@ -49,7 +52,8 @@ def _box(width: float, height: float, radius: float, inset: float = 0.0) -> Call
     return distance
 
 
-def _line(points: Sequence[_Point], width: float) -> Callable[[float, float], float]:
+@functools.lru_cache(maxsize=None)
+def _line(points: tuple[_Point, ...], width: float) -> _Shape:
     """折線。"""
     def distance(x: float, y: float) -> float:
         nearest = math.inf
@@ -61,6 +65,18 @@ def _line(points: Sequence[_Point], width: float) -> Callable[[float, float], fl
     return distance
 
 
+@functools.lru_cache(maxsize=None)
+def _moved(shape: _Shape, right: float, down: float, turned: bool = False) -> _Shape:
+    """把形狀移到別的位置；`turned` 是轉成橫的。"""
+    return (lambda x, y: shape(y - down, x - right)) if turned else (lambda x, y: shape(x - right, y - down))
+
+
+@functools.lru_cache(maxsize=None)
+def _cover(shape: _Shape, width: int, height: int) -> list[list[float]]:
+    """每一點被形狀蓋住多少（0 到 1）。同一個形狀常要畫好幾種顏色，所以只算一次。"""
+    return [[max(0.0, min(1.0, 0.5 - shape(x + 0.5, y + 0.5))) for x in range(width)] for y in range(height)]
+
+
 def _paint(root: tk.Misc, width: int, height: int, layers: Sequence[_Layer], wide: int = 0, tall: int = 0) -> tk.PhotoImage:
     """由下往上疊各層。`wide`、`tall` 把正中間那一行、一列重複到這個大小。
 
@@ -68,14 +84,14 @@ def _paint(root: tk.Misc, width: int, height: int, layers: Sequence[_Layer], wid
     邊緣直接和底色混好，不留半透明：Windows 上畫半透明的圖要先讀回螢幕，每個按鈕會多花一毫秒以上。
     """
     paper = [int(theme.SURFACE[i:i + 2], 16) for i in (1, 3, 5)]
-    colours = [(shape, *(int(colour[i:i + 2], 16) for i in (1, 3, 5))) for shape, colour in layers]
+    colours = [(_cover(shape, width, height), *(int(colour[i:i + 2], 16) for i in (1, 3, 5))) for shape, colour in layers]
     rows = []
     for y in range(height):
         row = []
         for x in range(width):
             r, g, b = map(float, paper)
-            for shape, cr, cg, cb in colours:
-                cover = max(0.0, min(1.0, 0.5 - shape(x + 0.5, y + 0.5)))
+            for covers, cr, cg, cb in colours:
+                cover = covers[y][x]
                 if cover:
                     r, g, b = (new * cover + old * (1 - cover) for new, old in ((cr, r), (cg, g), (cb, b)))
             row.append(bytes((round(r), round(g), round(b))))
@@ -114,14 +130,14 @@ class _Images:
         if tick and dot:
             layers.append((_box(side, side, radius, side * 0.31), tick))
         elif tick:
-            points = [(side * x, side * y) for x, y in ((0.25, 0.52), (0.43, 0.70), (0.76, 0.32))]
+            points = tuple((side * x, side * y) for x, y in ((0.25, 0.52), (0.43, 0.70), (0.76, 0.32)))
             layers.append((_line(points, 1.7 * self._factor), tick))
         return self.paint(side + gap, side, layers)
 
     def arrow(self, colour: str, up: bool = False, size: float = 16, height: float = 16) -> tk.PhotoImage:
         w, h, reach = self.px(size), self.px(height), 3.6 * self._factor
         lift = reach / 2 * (1 if up else -1)
-        points = [(w / 2 - reach, h / 2 + lift), (w / 2, h / 2 - lift), (w / 2 + reach, h / 2 + lift)]
+        points = ((w / 2 - reach, h / 2 + lift), (w / 2, h / 2 - lift), (w / 2 + reach, h / 2 + lift))
         return self.paint(w, h, [(_line(points, 1.4 * self._factor), colour)])
 
     def thumb(self, colour: str, upright: bool) -> tk.PhotoImage:
@@ -129,8 +145,8 @@ class _Images:
         across, bar = self.px(12), self.px(6)
         shape, offset = _box(bar, bar + 1, bar / 2), (across - bar) / 2
         if upright:
-            return self.paint(across, bar + 1, [(lambda x, y: shape(x - offset, y), colour)], tall=60)
-        return self.paint(bar + 1, across, [(lambda x, y: shape(y - offset, x), colour)], wide=60)
+            return self.paint(across, bar + 1, [(_moved(shape, offset, 0), colour)], tall=60)
+        return self.paint(bar + 1, across, [(_moved(shape, 0, offset, turned=True), colour)], wide=60)
 
 
 # ── 樣式 ─────────────────────────────────────────────────────────────
@@ -187,6 +203,8 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     side = (frame(white, white), ("focus", "selected", frame(theme.SELECTED, theme.LINK)),
             ("selected", frame(theme.SELECTED, theme.SELECTED)), ("active", frame(theme.HOVER, theme.HOVER)))
     border = images.px(5) + 1
+    style.element_create("Field.downarrow", "image", images.arrow(_ARROW, size=20),
+                         ("disabled", images.arrow(theme.LINE, size=20)), sticky="")
     for name, faces in (("Quiet", quiet), ("Primary", primary), ("Plain", plain), ("Choice", choice), ("Side", side)):
         style.element_create(f"{name}.face", "image", *faces, border=border, padding=0, width=border * 2, height=border * 2,
                              sticky="nswe")
@@ -204,6 +222,14 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
         style.layout(name, layout(face, "Button"))
         style.configure(name, font=font, padding=padding, anchor="center", width=0, foreground=theme.INK)
         style.map(name, foreground=[("disabled", theme.FADED)], background=[])
+    style.element_create("Menu.face", "image", *quiet, border=border, padding=(0, 0, images.px(3), 0),
+                         width=border * 2, height=border * 2, sticky="nswe")
+    style.layout("TMenubutton", [("Menu.face", {"sticky": "nswe", "children": [     # 按了會打開選單
+        ("Field.downarrow", {"side": "right", "sticky": ""}),
+        ("Menubutton.padding", {"sticky": "nswe", "children": [("Menubutton.label", {"sticky": "nswe"})]})]})])
+    style.configure("TMenubutton", font=font, padding=(images.px(14), images.px(6), images.px(2), images.px(6)),
+                    foreground=theme.INK)
+    style.map("TMenubutton", foreground=[("disabled", theme.FADED)], background=[])
     style.configure("Primary.TButton", foreground=theme.SURFACE)
     style.configure("Link.TButton", foreground=theme.MUTED, padding=(images.px(8), images.px(3)), anchor="w")
     style.map("Link.TButton", foreground=[("active", theme.INK)])
@@ -241,7 +267,7 @@ def _switch(style: ttk.Style, images: _Images) -> None:
         left = width - gap - size if on else gap
         circle = _box(size, size, size / 2)
         return images.paint(width, height, [(_box(width, height, height / 2), track),
-                                            (lambda x, y: circle(x - left, y - gap), knob)])
+                                            (_moved(circle, left, gap), knob)])
 
     white = theme.SURFACE
     style.element_create(
@@ -259,9 +285,7 @@ def _fields(style: ttk.Style, images: _Images, font: Any) -> None:
     style.element_create(
         "Field.face", "image", frame(theme.SURFACE, _EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)),
         ("focus", frame(theme.SURFACE, theme.LINK)), ("readonly", "active", frame(theme.WINDOW, _EDGE_HOVER)),
-        ("active", frame(theme.SURFACE, _EDGE_HOVER)), border=border, padding=0, width=border * 2, height=border * 2, sticky="nswe")
-    style.element_create("Field.downarrow", "image", images.arrow(_ARROW, size=20), ("disabled", images.arrow(theme.LINE, size=20)),
-                         sticky="")
+        ("active", frame(theme.SURFACE, _EDGE_HOVER)), border=border, padding=(0, 0, 2, 0), width=border * 2, height=border * 2, sticky="nswe")
     for name, up in (("Spin.uparrow", True), ("Spin.downarrow", False)):
         style.element_create(name, "image", images.arrow(_ARROW, up, 20, 10), ("active", images.arrow(theme.INK, up, 20, 10)),
                              sticky="")
@@ -340,7 +364,7 @@ def _classic(root: tk.Misc, images: _Images, font: Any) -> None:
     menu = {"relief": "flat", "borderWidth": 1, "activeBorderWidth": images.px(3), "background": theme.SURFACE,
             "foreground": theme.INK, "activeBackground": theme.SELECTED, "activeForeground": theme.INK,
             "disabledForeground": theme.FADED, "font": font}
-    for pattern, options in (("*Text", flat), ("*Listbox", flat), ("*Menu", menu),
+    for pattern, options in (("*Text", flat), ("*Listbox", flat | {"borderWidth": images.px(4)}), ("*Menu", menu),
                              ("*TCombobox*Listbox", flat | {"highlightThickness": 0})):
         for option, value in options.items():
             root.option_add(f"{pattern}.{option}", value)

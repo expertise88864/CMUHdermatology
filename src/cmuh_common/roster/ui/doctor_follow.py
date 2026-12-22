@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter import font as tkfont
 
+from ... import ui_theme as theme
 from ..doctor_follow import doctor_follow_rows
 from .common import MonthSelector
 
@@ -27,8 +28,7 @@ class DoctorFollowStats(ttk.Frame):
         bar = ttk.Frame(self, padding=6)
         bar.pack(fill="x")
         ttk.Button(bar, text="返回排班", command=on_back).pack(side="left")
-        ttk.Label(bar, text="醫師跟診統計", font=("Microsoft JhengHei UI", 12, "bold")
-                  ).pack(side="left", padx=12)
+        ttk.Label(bar, text="醫師跟診統計", style="Heading.TLabel").pack(side="left", padx=12)
         self._scope = tk.StringVar(value="全員")
         scope = ttk.Combobox(bar, textvariable=self._scope, width=9, state="readonly",
                              values=("全員", "Clerk", "PGY", "外訓", "家醫科"))
@@ -123,7 +123,7 @@ class DoctorFollowStats(ttk.Frame):
             self._rows = ()
             self._filter_changed()
             self._status.config(text="統計讀取失敗，請重新整理；未顯示舊資料。",
-                                foreground="#b42318")
+                                foreground=theme.STOPPED.ink)
             return
         self._filter_changed(keep_identity=previous)
 

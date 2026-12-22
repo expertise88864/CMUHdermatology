@@ -11,8 +11,8 @@
 | --- | --- | --- |
 | 主程式 | `src/main.py` | HIS 熱鍵、門診動態、掛號人數、止掛提醒 |
 | 排班程式 | `src/scheduler.py` | 只開視窗；內容全在 `src/cmuh_common/roster/` |
-| 會診查詢 | `src/consult_query.py` | 查會診清單、去識別、寄信 |
-| 打卡程式 | `src/autoclock.py` | 時間到自動打卡、回讀官方紀錄 |
+| 會診查詢 | `src/consult_query.py` | 查會診清單、去識別、寄信；設定視窗的版面 `cmuh_common/consult_settings_view.py` |
+| 打卡程式 | `src/autoclock.py` | 時間到自動打卡、回讀官方紀錄；設定視窗的版面 `cmuh_common/clock_settings_view.py` |
 | 守護程式 | `src/watchdog_runner.py` | 監看並重啟其他程式；邏輯在 `watchdog_core.py` |
 | 點座標偵測 | `src/coord_detector.py` | 校正座標與顏色 |
 
@@ -70,7 +70,7 @@
 | PGY／Clerk 日排班 | `solve_day.py` |
 | 讀檔、存檔、多台電腦同步 | `storage.py`、`gitsync_storage.py` |
 | 畫面按下去之後做什麼 | `service.py` |
-| 畫面本身 | `ui/`（`duty.py`、`day_tab.py`、`settings.py`） |
+| 畫面本身 | `ui/`（`duty.py`、`day_tab.py`、`settings.py`；兩頁共用的月曆 `month_board.py`） |
 | 匯出 Excel／Word／PDF | `export_xlsx.py`、`export_docx.py`、`export_pdf.py` |
 
 ## 共用

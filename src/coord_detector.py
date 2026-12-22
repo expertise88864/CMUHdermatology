@@ -37,15 +37,17 @@ ensure_dependencies(REQUIRED_LIBS, bootstrap=True)
 import logging  # noqa: E402
 import tkinter as tk  # noqa: E402
 from datetime import datetime  # noqa: E402
-from tkinter import messagebox, scrolledtext, ttk  # noqa: E402
+from tkinter import messagebox, ttk  # noqa: E402
 
 import keyboard  # noqa: E402
 import pyautogui  # noqa: E402
 from PIL import ImageGrab  # noqa: E402
 
+from cmuh_common import ui_theme as theme, ui_widgets  # noqa: E402
 from cmuh_common.logging_setup import setup_logging  # noqa: E402
 from cmuh_common.paths import get_log_path  # noqa: E402
 from cmuh_common.platform_win import set_dpi_awareness  # noqa: E402
+from cmuh_common.ui_layout import px, section  # noqa: E402
 from cmuh_common.version import CURRENT_VERSION  # noqa: E402
 
 # DPI 感知必須在任何視窗/座標讀取前設定，且要與 main.py / scheduler.py 一致
@@ -79,67 +81,46 @@ class CoordinateDetectorApp:
         self.root = root
         self.root.title(f"座標與顏色偵測器 v{CURRENT_VERSION}")
 
-        # 視窗設定（加寬 + 啟用縮放）
-        self.root.geometry("450x420")
-        self.root.minsize(420, 400)
+        ui_widgets.install(root)
+        self.root.geometry(f"{px(root, 460)}x{px(root, 430)}")
+        self.root.minsize(px(root, 420), px(root, 380))
         self.root.resizable(True, True)
         self.root.attributes("-topmost", True)
 
         self._status_after_id: str | None = None
 
-        self.style = ttk.Style()
-        self.style.configure("TLabel", font=("Microsoft JhengHei UI", 12))
-        self.style.configure("Value.TLabel", font=("Microsoft JhengHei UI", 12, "bold"),
-                             foreground="#005A9C")
-        self.style.configure("TButton", font=("Microsoft JhengHei UI", 10))
-        self.style.configure("Status.TLabel", font=("Microsoft JhengHei UI", 9), foreground="gray")
-
-        self.main_frame = ttk.Frame(root, padding="15")
+        self.main_frame = ttk.Frame(root, padding=px(root, 16))
         self.main_frame.pack(fill=tk.BOTH, expand=True)
-
-        info_frame = ttk.Frame(self.main_frame)
-        info_frame.pack(fill=tk.X)
-
-        ttk.Label(info_frame, text="目前座標 (X, Y):").grid(row=0, column=0, sticky="w", pady=5)
+        section(self.main_frame, "滑鼠指到的位置", f"按 {self.HOTKEY} 記下目前的座標與顏色。", first=True)
+        info = ttk.Frame(self.main_frame)
+        info.pack(fill=tk.X)
+        info.columnconfigure(1, weight=1)
         self.coord_var = tk.StringVar(value="(..., ...)")
-        ttk.Label(info_frame, textvariable=self.coord_var, style="Value.TLabel").grid(
-            row=0, column=1, sticky="w")
-        ttk.Button(info_frame, text="複製", command=self.copy_coords).grid(row=0, column=2, padx=10)
-
-        ttk.Label(info_frame, text="顏色 (R, G, B):").grid(row=1, column=0, sticky="w", pady=5)
         self.rgb_var = tk.StringVar(value="(..., ..., ...)")
-        ttk.Label(info_frame, textvariable=self.rgb_var, style="Value.TLabel").grid(
-            row=1, column=1, sticky="w")
-        ttk.Button(info_frame, text="複製", command=self.copy_rgb).grid(row=1, column=2, padx=10)
-
-        ttk.Label(info_frame, text="顏色 (Hex):").grid(row=2, column=0, sticky="w", pady=5)
         self.hex_var = tk.StringVar(value="#...")
-        ttk.Label(info_frame, textvariable=self.hex_var, style="Value.TLabel").grid(
-            row=2, column=1, sticky="w")
-        ttk.Button(info_frame, text="複製", command=self.copy_hex).grid(row=2, column=2, padx=10)
+        for line, (name, var, copy) in enumerate((
+                ("座標 (X, Y)", self.coord_var, self.copy_coords),
+                ("顏色 (R, G, B)", self.rgb_var, self.copy_rgb),
+                ("顏色代碼", self.hex_var, self.copy_hex))):
+            ttk.Label(info, text=name, style="Note.TLabel").grid(row=line, column=0, sticky="w", padx=(0, px(root, 14)))
+            ttk.Label(info, textvariable=var, style="Heading.TLabel").grid(row=line, column=1, sticky="w")
+            ttk.Button(info, text="複製", command=copy).grid(row=line, column=3, pady=px(root, 2))
+        self.color_preview = tk.Label(info, background=theme.SURFACE, width=7, highlightthickness=1,
+                                      highlightbackground=theme.LINE)
+        self.color_preview.grid(row=1, column=2, rowspan=2, sticky="ns", padx=px(root, 14), pady=px(root, 3))
 
-        ttk.Label(info_frame, text="顏色預覽:").grid(row=3, column=0, sticky="w", pady=10)
-        self.color_preview = tk.Label(info_frame, background="white", width=15, height=1, relief="sunken")
-        self.color_preview.grid(row=3, column=1, sticky="w")
-        info_frame.columnconfigure(1, weight=1)
-
-        ttk.Separator(self.main_frame, orient="horizontal").pack(fill="x", pady=10)
-
-        log_frame = ttk.LabelFrame(self.main_frame, text=f"記錄區 (按 {self.HOTKEY} 記錄)")
-        log_frame.pack(fill=tk.BOTH, expand=True)
-
-        self.log_text = scrolledtext.ScrolledText(
-            log_frame, height=8, font=("Consolas", 10), wrap=tk.WORD)
-        self.log_text.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
-        self.log_text.config(state="disabled")
-
-        bottom_frame = ttk.Frame(self.main_frame)
-        bottom_frame.pack(fill=tk.X, pady=(10, 0))
-
-        self._default_status = f"準備就緒... 按 {self.HOTKEY} 開始記錄"
+        # 先放下面這一列，視窗縮小時才不會被紀錄擠掉
+        bottom = ttk.Frame(self.main_frame)
+        bottom.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(root, 10), 0))
+        self._default_status = ""
         self.status_var = tk.StringVar(value=self._default_status)
-        ttk.Label(bottom_frame, textvariable=self.status_var, style="Status.TLabel").pack(side=tk.LEFT)
-        ttk.Button(bottom_frame, text="清除紀錄", command=self.clear_log).pack(side=tk.RIGHT)
+        ttk.Label(bottom, textvariable=self.status_var, style="Note.TLabel").pack(side=tk.LEFT)
+        ttk.Button(bottom, text="清除紀錄", command=self.clear_log).pack(side=tk.RIGHT)
+
+        section(self.main_frame, "紀錄")
+        self.log_text = ui_widgets.scrolled_text(self.main_frame, height=6, font=("Consolas", 10), wrap=tk.WORD,
+                                                 state="disabled")
+        self.log_text.pack(fill=tk.BOTH, expand=True)
 
         # 滑鼠靜止時不重複截圖
         self._last_pos = (-1, -1)
@@ -186,7 +167,9 @@ class CoordinateDetectorApp:
         try:
             keyboard.add_hotkey(self.HOTKEY, self._on_hotkey_safe)
         except Exception:
-            self.status_var.set(f"熱鍵 {self.HOTKEY} 設定失敗! (可能需要管理員權限)")
+            # 留在畫面上，不會被「已複製」之類的短訊息蓋掉
+            self._default_status = f"{self.HOTKEY} 沒有啟用，可能需要用系統管理員身分執行。"
+            self.status_var.set(self._default_status)
 
     def _on_hotkey_safe(self) -> None:
         # [SP-05 2026-07-12] keyboard hook 於自身緒回呼;關窗瞬間對已毀 root 呼 after 會拋 TclError
@@ -210,13 +193,13 @@ class CoordinateDetectorApp:
         self.log_text.see(tk.END)
         self.log_text.config(state="disabled")
 
-        self.update_status(f"記錄成功 ({self.HOTKEY})")
+        self.update_status("已記下")
 
     def clear_log(self) -> None:
         self.log_text.config(state="normal")
         self.log_text.delete("1.0", tk.END)
         self.log_text.config(state="disabled")
-        self.update_status("紀錄已清空")
+        self.update_status("已清除")
 
     def update_status(self, message: str) -> None:
         if self._status_after_id is not None:
@@ -236,7 +219,7 @@ class CoordinateDetectorApp:
     def copy_to_clipboard(self, text: str) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
-        self.update_status(f"'{text}' 已複製到剪貼簿")
+        self.update_status(f"已複製 {text}")
 
     def copy_coords(self) -> None:
         self.copy_to_clipboard(self.coord_var.get())

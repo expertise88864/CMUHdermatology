@@ -7,8 +7,11 @@ import threading
 import tkinter as tk
 from datetime import date
 from tkinter import messagebox, ttk
+from typing import Any
 
+from cmuh_common import ui_theme as theme
 from cmuh_common.roster.model import month_dates
+from cmuh_common.ui_layout import px
 
 # 週一起始（與引擎 ISO 週一致；週六/日排在最右，方便看週末成對）
 WEEKDAY_HEADERS = ("一", "二", "三", "四", "五", "六", "日")
@@ -23,15 +26,14 @@ OVR_STYLE = {
     "rest": ("#EAEAEA", "#808080"),     # 放假=灰
 }
 OVR_FONT = "Microsoft JhengHei UI"
-CARD_BG = "#FFFFFF"
-CARD_CANVAS_BG = "#F7F8FA"              # 月曆底色（格與格之間）
-CARD_BORDER = "#C9CFD6"
+CARD_BG = theme.SURFACE
+CARD_BORDER = "#D3CEC8"
 CARD_TODAY_BORDER = "#E8A317"           # 今日=金框（一眼定位今天）
-CARD_HDR_NORMAL = ("#E7EDF4", "#2A3B50")     # 平日標頭（底, 字）
+CARD_HDR_NORMAL = (theme.HOVER, theme.INK)   # 平日標頭（底, 字）
 CARD_HDR_WEEKEND = ("#F3DDDD", "#8B2020")    # 週末標頭
 CARD_HDR_HOLIDAY = ("#FFE3B8", "#8A5A00")    # 平日國定假日標頭
-CARD_SEP = "#E3E7EC"                    # 早/午分隔線
-CARD_HOVER_BORDER = "#5B8DEF"           # 滑鼠懸停框（可點擊格的視覺回饋）
+CARD_SEP = theme.LINE                   # 早/午分隔線
+CARD_HOVER_BORDER = theme.LINK          # 滑鼠懸停框（可點擊格的視覺回饋）
 # [2026-07-24 使用者易讀性] 格「身」也上淡底（原本只有標頭有色、格身全白 → 掃視時
 # 週末/假日欄不突出）。淡到不干擾成員色塊，但整欄一眼可辨。
 CARD_BODY_WEEKEND = "#FBF3F5"           # 週末格身＝極淡粉
@@ -41,15 +43,16 @@ CARD_BODY_HOLIDAY = "#FDF6E7"           # 平日國定假日格身＝極淡橘
 WEEK_COLOR_CHIP = {"pink": ("#F8BBD0", "#7A2044", "粉週"),
                    "green": ("#C8E6C9", "#1B5E20", "綠週")}
 # 警告面板逐列前景色（依 Precheck.severity）——紅=擋、橘=注意、灰=僅供參考。
-WARN_SEVERITY_FG = {"error": "#B00020", "warn": "#B26500", "info": "#607080"}
+WARN_SEVERITY_FG = {"error": theme.STOPPED.ink, "warn": theme.NEAR.ink, "info": theme.MUTED}
 # [2026-07-24 使用者互動] 「筆刷」＝在圖例點一位成員後,直接點月曆格即指派該人
-# （不必左鍵輪換 N 次或右鍵翻選單）。選中的圖例籤用粗深藍框標示。
-BRUSH_ACTIVE_BORDER = "#1F6FEB"
-BRUSH_IDLE_BORDER = "#D0D5DB"
+# （不必左鍵輪換 N 次或右鍵翻選單）。選中的圖例籤用粗深色框標示。
+BRUSH_ACTIVE_BORDER = theme.INK
+BRUSH_IDLE_BORDER = theme.SURFACE
 # 結算面板帳本結轉正負色（正=別人欠他/綠、負=他欠班/紅）。
 TALLY_POS_FG = "#1B6B45"
-TALLY_NEG_FG = "#B00020"
-TALLY_GONE_FG = "#9AA3AC"               # 已離名單列
+TALLY_NEG_FG = theme.STOPPED.ink
+TALLY_GONE_FG = theme.FADED             # 已離名單列
+EMPTY_FG = "#A8A29B"                    # 還沒排人的「—」
 LEAVE_MARK = "⚠"                        # 值班者當天請假 → 格內警示（手動排班誤指派）
 
 
@@ -66,29 +69,6 @@ def card_body_bg(weekend: bool, holiday: bool) -> str:
 # 一線=深紅底白字、三線=深藍底白字，一眼可辨。
 LINE_CHIP = {"r": ("#C0392B", "#FFFFFF", "一線"),
              "vs": ("#1F4E8C", "#FFFFFF", "三線")}
-
-
-def bind_hover_highlight(card, normal_color, hover=CARD_HOVER_BORDER) -> None:
-    """[2026-07-23 UI 互動強化] 可點擊卡片的滑鼠懸停回饋：進入變藍框、離開還原。
-    Enter 綁到卡片與所有子元件（游標移到子元件時保持高亮）；Leave 只綁卡片本體。"""
-    def _on(_e):
-        try:
-            card.config(highlightbackground=hover)
-        except tk.TclError:
-            pass
-
-    def _off(_e):
-        try:
-            card.config(highlightbackground=normal_color)
-        except tk.TclError:
-            pass
-
-    def _walk(w):
-        w.bind("<Enter>", _on, add="+")
-        for ch in w.winfo_children():
-            _walk(ch)
-    _walk(card)
-    card.bind("<Leave>", _off, add="+")
 
 
 def bind_canvas_mousewheel(canvas, wrap) -> None:
@@ -217,6 +197,59 @@ def next_in_cycle(current, member_ids: list):
     return seq[(i + 1) % len(seq)]
 
 
+def fit_rows(tree: ttk.Treeview, least: int = 1, most: int = 14) -> None:
+    """表格高度跟著列數，不留一塊空白；超過 `most` 列才在表格裡捲動。"""
+    rows = max(least, min(most, len(tree.get_children())))
+    if int(str(tree.cget("height"))) != rows:
+        tree.configure(height=rows)
+
+
+def day_mark(button: tk.Button, level: float) -> None:
+    """請假視窗的日期按鈕：0＝沒選、0.5＝半天、1＝整天。"""
+    fill, ink = ((theme.LINK, theme.SURFACE) if level >= 1 else (theme.PICKED.fill, theme.INK) if level
+                 else (theme.SURFACE, theme.INK))
+    button.config(relief="flat", borderwidth=0, bg=fill, fg=ink, activebackground=theme.SELECTED,
+                  activeforeground=theme.INK, disabledforeground=EMPTY_FG, highlightthickness=1,
+                  highlightbackground=theme.LINE, highlightcolor=theme.INK)
+
+
+class WarningList(ttk.Frame):
+    """警告清單。清單放不下整句，滑鼠指到或選到哪一列，下面就顯示那一列的全文。"""
+
+    def __init__(self, master: tk.Misc) -> None:
+        super().__init__(master)
+        self.list = tk.Listbox(self, height=5, exportselection=False)
+        self.list.pack(fill="x")
+        self._full = ttk.Label(self, style="Note.TLabel", justify="left", padding=(2, 2))
+        self._full.pack(fill="x")
+        self.bind("<Configure>", lambda e: self._full.configure(wraplength=max(120, e.width - px(self, 8))))
+        self.list.bind("<Motion>", lambda e: self._show(self.list.nearest(e.y)))
+        self.list.bind("<Leave>", lambda _e: self._show(next(iter(self.list.curselection()), -1)))
+        self.list.bind("<<ListboxSelect>>", lambda _e: self._show(next(iter(self.list.curselection()), -1)))
+
+    def _show(self, row: int) -> None:
+        self._full.configure(text=self.list.get(row) if 0 <= row < self.list.size() else "")
+
+    def fill(self, rows: list[tuple[str, str]], nothing: str) -> None:
+        """`rows` 是（文字, 文字色）；沒有警告時只剩一列 `nothing`。"""
+        self.list.delete(0, tk.END)
+        for text, colour in rows or [(nothing, theme.MUTED)]:
+            self.list.insert(tk.END, text)
+            self.list.itemconfig(tk.END, foreground=colour)
+        self.list.configure(height=max(1, min(8, len(rows))))
+        self._full.configure(text="")
+
+
+def menu_button(master: tk.Misc, text: str, items: tuple[tuple[str, Any], ...]) -> ttk.Menubutton:
+    """把同一群人的動作收在一個按鈕裡。"""
+    button = ttk.Menubutton(master, text=text)
+    menu = tk.Menu(button, tearoff=0)
+    for label, command in items:
+        menu.add_command(label=label, command=command)
+    button.configure(menu=menu)
+    return button
+
+
 class MonthSelector(ttk.Frame):
     """◀ 年月 ▶；變更時呼叫 on_change(new_ym)。"""
 
@@ -228,7 +261,7 @@ class MonthSelector(ttk.Frame):
                                     command=lambda: self._shift(-1))
         self._prev_btn.pack(side="left")
         self._label = ttk.Label(self, width=12, anchor="center",
-                                font=("Microsoft JhengHei UI", 11, "bold"))
+                                style="Heading.TLabel")
         self._label.pack(side="left", padx=4)
         self._next_btn = ttk.Button(self, text="▶", width=3,
                                     command=lambda: self._shift(1))
@@ -268,7 +301,7 @@ class StatusBar(ttk.Frame):
         self._var = tk.StringVar(value="就緒")
         ttk.Separator(self, orient="horizontal").pack(fill="x")
         ttk.Label(self, textvariable=self._var, anchor="w",
-                  padding=(8, 2)).pack(fill="x")
+                  padding=(8, 2), style="Note.TLabel").pack(fill="x")
 
     def set(self, text: str) -> None:
         self._var.set(text)

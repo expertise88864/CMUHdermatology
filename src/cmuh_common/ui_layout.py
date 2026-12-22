@@ -1,9 +1,11 @@
-"""各頁共用的排版：標題、圓角卡片、一行一項（左邊名稱與說明，右邊開關或欄位）、可捲動的內容區。
+"""各頁共用的排版：標題、圓角卡片、一行一項（左邊名稱與說明，右邊開關或欄位）、可捲動的內容區、
+左邊選分類右邊看內容（`SidePages`）。
 
 規則：內容從同一條左邊線開始；表單的欄寬有上限，大螢幕上不會拉滿整頁；說明寫一行，不超過 40 個字。
 """
 from __future__ import annotations
 
+import functools
 import tkinter as tk
 from tkinter import ttk
 from typing import Any
@@ -87,3 +89,44 @@ class ScrollArea(ttk.Frame):
             if child.winfo_class() not in ("Treeview", "Text", "Listbox", "TCombobox", "TSpinbox"):
                 child.bind("<MouseWheel>", self.wheel)
                 self.follow_wheel(child)
+
+
+class SidePages(ttk.Frame):
+    """左邊選分類，右邊顯示那一類。用到 `footer` 時，下面多一列固定看得到的地方，放儲存之類的按鈕。"""
+
+    def __init__(self, parent: tk.Misc) -> None:
+        super().__init__(parent)
+        self.columnconfigure(1, weight=1)
+        self.rowconfigure(0, weight=1)
+        self._side = ttk.Frame(self)
+        self._side.grid(row=0, column=0, sticky="ns", padx=(0, px(self, 22)))
+        self.current = tk.StringVar(self)
+        self._pages: dict[str, tuple[ttk.Frame, ScrollArea | None]] = {}
+
+    @functools.cached_property
+    def footer(self) -> ttk.Frame:
+        ttk.Separator(self).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(px(self, 8), 0))
+        frame = ttk.Frame(self)
+        frame.grid(row=2, column=1, sticky="ew", pady=(px(self, 10), 0))
+        return frame
+
+    def add(self, title: str, scroll: bool = True) -> ttk.Frame:
+        """新增一類，回傳放內容的地方。內容自己會捲動的（例如紀錄）用 `scroll=False`。"""
+        outer = ttk.Frame(self)
+        area = ScrollArea(outer) if scroll else None
+        if area is not None:
+            area.pack(fill="both", expand=True)
+        self._pages[title] = (outer, area)
+        ttk.Radiobutton(self._side, text=title, value=title, variable=self.current, style="Side.TRadiobutton",
+                        width=9, command=lambda: self.open(title)).pack(fill="x", pady=1)
+        return outer if area is None else area.body
+
+    def open(self, title: str) -> None:
+        self.current.set(title)
+        for name, (outer, area) in self._pages.items():
+            if name == title:
+                outer.grid(row=0, column=1, sticky="nsew")
+                if area is not None:
+                    area.follow_wheel()
+            else:
+                outer.grid_remove()

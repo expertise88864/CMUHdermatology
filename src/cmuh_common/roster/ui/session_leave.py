@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .duty import LeaveEditor
-from .common import guard_write
+from .common import day_mark, guard_write
 from ..session_leave import SESSIONS
 
 
@@ -63,9 +63,8 @@ class SessionLeaveEditor(LeaveEditor):
             parts = [s for s in SESSIONS if (d, s) in self._selected]
             label = "整天" if len(parts) == 2 else "早" if parts == ["上午"] else "午" if parts else ""
             self._apply_day_state(d, button)
-            button.config(text=f"{d.day}\n{label}",
-                          relief="sunken" if parts else "raised",
-                          bg="#F58518" if len(parts) == 2 else "#FFD166" if parts else "SystemButtonFace")
+            button.config(text=f"{d.day}\n{label}")
+            day_mark(button, len(parts) / 2)
 
     def _load_member(self):
         self._loaded_mid = self._member_id()

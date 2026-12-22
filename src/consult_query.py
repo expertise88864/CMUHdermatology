@@ -75,7 +75,7 @@ from cmuh_common.runtime_summary import (  # noqa: E402
 )
 from datetime import datetime, time as dt_time  # noqa: E402
 from pathlib import Path  # noqa: E402
-from tkinter import messagebox, scrolledtext, ttk  # noqa: E402
+from tkinter import messagebox  # noqa: E402
 from typing import Any  # noqa: E402
 
 import psutil  # noqa: E402
@@ -105,6 +105,7 @@ from cmuh_common.atomic_io import (  # noqa: E402
 )
 from cmuh_common.logging_setup import attach_queue_handler, setup_logging  # noqa: E402
 from cmuh_common.paths import get_app_dir, get_settings_dir, restart_self  # noqa: E402
+from cmuh_common.consult_settings_view import ConsultSettingsView  # noqa: E402
 from cmuh_common.platform_win import is_admin, run_as_admin  # noqa: E402
 from cmuh_common.process_launch import launch_python_script  # noqa: E402
 from cmuh_common.win32_safe import call_with_timeout  # noqa: E402
@@ -545,13 +546,16 @@ def load_config() -> dict:
         return cfg
 
 
-def save_config(cfg: dict) -> None:
+def save_config(cfg: dict) -> bool:
+    """有沒有寫進檔案；失敗只記錄，由呼叫端決定要不要告訴使用者。"""
     with _config_lock:
         try:
             atomic_write_json(str(CONFIG_FILE), cfg)
             logging.info("設定已儲存")
+            return True
         except Exception:
             logging.error("儲存設定檔失敗", exc_info=True)
+            return False
 
 
 # =============================================================================
@@ -10632,11 +10636,10 @@ def scheduler_loop() -> None:
 # =============================================================================
 # 設定視窗
 # =============================================================================
-class ConfigApp(tk.Tk):
+class ConfigApp(ConsultSettingsView, tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(f"皮膚科會診查詢設定 (v{CURRENT_VERSION})")
-        self.geometry("760x720")
+        self.title(f"皮膚科會診查詢設定 v{CURRENT_VERSION}")
         # [v18 2026-05-25] 攔截 Tk callback 例外進 log (原本進 stderr 黑洞)
         try:
             from cmuh_common.tk_exception import install_tk_exception_handler
@@ -10651,156 +10654,11 @@ class ConfigApp(tk.Tk):
             apply_tk_window_icon(self)
         except Exception:
             pass
-        self._build_ui()
+        self.protocol("WM_DELETE_WINDOW", self._close)
+        self._build_view(self, primary_failures=_HIS_MAX_PRIMARY_FAILS, most_recipients=_MAX_RECIPIENTS)
+        self._as_loaded = self._collect()
         self.after(150, self._poll_log)
         self.after(500, self._refresh_runtime_summary)
-
-    def _build_ui(self) -> None:
-        pad = {"padx": 6, "pady": 4}
-        root = ttk.Frame(self, padding=10)
-        root.pack(fill=tk.BOTH, expand=True)
-
-        cred = ttk.LabelFrame(root, text="登入資訊", padding=8)
-        cred.pack(fill=tk.X, pady=(0, 8))
-        ttk.Label(cred, text="使用者代碼:").grid(row=0, column=0, sticky="w", **pad)
-        self.user_var = tk.StringVar(value=self.cfg["username"])
-        ttk.Entry(cred, textvariable=self.user_var, width=24,
-                  font=("Consolas", 11)).grid(row=0, column=1, sticky="w", **pad)
-        ttk.Label(cred, text="密碼:").grid(row=1, column=0, sticky="w", **pad)
-        self.pass_var = tk.StringVar(value=self.cfg["password"])
-        self.pass_entry = ttk.Entry(cred, textvariable=self.pass_var, show="●",
-                                    width=24, font=("Consolas", 11))
-        self.pass_entry.grid(row=1, column=1, sticky="w", **pad)
-        self.show_pw = tk.BooleanVar()
-        ttk.Checkbutton(cred, text="顯示", variable=self.show_pw,
-                        command=lambda: self.pass_entry.config(
-                            show="" if self.show_pw.get() else "●")
-                        ).grid(row=1, column=2, sticky="w", **pad)
-        # ── [CQ-BA 2026-08-24] 備用帳號 ────────────────────────────────
-        ttk.Separator(cred, orient="horizontal").grid(
-            row=2, column=0, columnspan=3, sticky="ew", pady=(8, 4))
-        ttk.Label(
-            cred,
-            text=("備用帳號(選填):主帳號當天連續 %d 次「帳密送出但登入沒完成」"
-                  "才會改用它;隔天自動切回主帳號。" % _HIS_MAX_PRIMARY_FAILS),
-            foreground="#666", wraplength=420, justify="left").grid(
-                row=3, column=0, columnspan=3, sticky="w", padx=6, pady=4)
-        ttk.Label(cred, text="備用代碼:").grid(row=4, column=0, sticky="w",
-                                            padx=6, pady=4)
-        self.bak_user_var = tk.StringVar(value=self.cfg.get("backup_username", ""))
-        ttk.Entry(cred, textvariable=self.bak_user_var, width=24,
-                  font=("Consolas", 11)).grid(row=4, column=1, sticky="w",
-                                              padx=6, pady=4)
-        ttk.Label(cred, text="備用密碼:").grid(row=5, column=0, sticky="w",
-                                            padx=6, pady=4)
-        self.bak_pass_var = tk.StringVar(value=self.cfg.get("backup_password", ""))
-        self.bak_pass_entry = ttk.Entry(
-            cred, textvariable=self.bak_pass_var, show="●", width=24,
-            font=("Consolas", 11))
-        self.bak_pass_entry.grid(row=5, column=1, sticky="w", padx=6, pady=4)
-        self.show_bak_pw = tk.BooleanVar()
-        ttk.Checkbutton(cred, text="顯示", variable=self.show_bak_pw,
-                        command=lambda: self.bak_pass_entry.config(
-                            show="" if self.show_bak_pw.get() else "●")
-                        ).grid(row=5, column=2, sticky="w", padx=6, pady=4)
-
-        rcp = ttk.LabelFrame(
-            root, text=f"收件人（可隨時新增/刪除，最多 {_MAX_RECIPIENTS} 位）",
-            padding=8)
-        rcp.pack(fill=tk.X, pady=(0, 8))
-        self.rcp_list = tk.Listbox(rcp, height=7, font=("Consolas", 10))
-        self.rcp_list.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        for r in self.cfg["recipients"]:
-            self.rcp_list.insert(tk.END, r)
-        rcp_btns = ttk.Frame(rcp)
-        rcp_btns.pack(side=tk.LEFT, padx=6)
-        self.rcp_entry = ttk.Entry(rcp_btns, width=28, font=("Consolas", 10))
-        self.rcp_entry.pack(pady=2)
-        ttk.Button(rcp_btns, text="新增", command=self._add_rcp).pack(fill=tk.X, pady=1)
-        ttk.Button(rcp_btns, text="刪除選定", command=self._del_rcp).pack(fill=tk.X, pady=1)
-
-        sched = ttk.LabelFrame(root, text="輪詢（每隔幾分鐘查一次,有新會診才寄信）", padding=8)
-        sched.pack(fill=tk.X, pady=(0, 8))
-        ttk.Label(sched, text="輪詢間隔（分鐘,5~120）:").grid(
-            row=0, column=0, sticky="w", **pad)
-        self.interval_var = tk.StringVar(value=str(self.cfg.get("poll_interval_minutes", 3)))
-        ttk.Entry(sched, textvariable=self.interval_var, width=10,
-                  font=("Consolas", 11)).grid(row=0, column=1, sticky="w", **pad)
-        ttk.Label(sched, text="半夜休息（不查不寄）起/迄時:").grid(
-            row=1, column=0, sticky="w", **pad)
-        qrow = ttk.Frame(sched)
-        qrow.grid(row=1, column=1, sticky="w", **pad)
-        self.quiet_start_var = tk.StringVar(value=str(self.cfg.get("quiet_start_hour", 0)))
-        self.quiet_end_var = tk.StringVar(value=str(self.cfg.get("quiet_end_hour", 6)))
-        ttk.Entry(qrow, textvariable=self.quiet_start_var, width=4,
-                  font=("Consolas", 11)).pack(side=tk.LEFT)
-        ttk.Label(qrow, text=" 時 ～ ").pack(side=tk.LEFT)
-        ttk.Entry(qrow, textvariable=self.quiet_end_var, width=4,
-                  font=("Consolas", 11)).pack(side=tk.LEFT)
-        ttk.Label(qrow, text=" 時（預設 0~6）").pack(side=tk.LEFT)
-        self.enabled_var = tk.BooleanVar(value=self.cfg.get("enabled", True))
-        ttk.Checkbutton(sched, text="啟用自動輪詢", variable=self.enabled_var
-                        ).grid(row=2, column=0, columnspan=2, sticky="w", **pad)
-
-        trig = ttk.LabelFrame(root, text="信件遠端觸發（從手機/任何信箱寄一封信來即可遠端觸發）",
-                              padding=8)
-        trig.pack(fill=tk.X, pady=(0, 8))
-        self.email_trigger_var = tk.BooleanVar(
-            value=self.cfg.get("email_trigger_enabled", False))
-        ttk.Checkbutton(trig, text="啟用信件觸發",
-                        variable=self.email_trigger_var
-                        ).grid(row=0, column=0, columnspan=2, sticky="w", **pad)
-        ttk.Label(trig, text="觸發主旨關鍵字:").grid(
-            row=1, column=0, sticky="w", **pad)
-        self.email_trigger_kw_var = tk.StringVar(
-            value=self.cfg.get("email_trigger_subject_keyword",
-                               "[皮膚科會診觸發]"))
-        ttk.Entry(trig, textvariable=self.email_trigger_kw_var, width=30,
-                  font=("Consolas", 11)).grid(row=1, column=1, sticky="w", **pad)
-        ttk.Label(
-            trig,
-            text="用法：從任何信箱寄信到你 Outlook 接收的信箱，主旨含上方關鍵字 → 60 秒內自動觸發一次。",
-            foreground="#666", font=("Microsoft JhengHei UI", 9), wraplength=600,
-        ).grid(row=2, column=0, columnspan=2, sticky="w", **pad)
-
-        btns = ttk.Frame(root)
-        btns.pack(fill=tk.X, pady=4)
-        ttk.Button(btns, text="儲存設定",
-                   command=self._save_and_close).pack(side=tk.LEFT)
-        ttk.Button(btns, text="儲存並立即執行一次",
-                   command=self._test_run).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btns, text="關閉", command=self.destroy).pack(side=tk.RIGHT)
-
-        summary_frame = ttk.LabelFrame(root, text="執行摘要（唯讀）", padding=6)
-        summary_frame.pack(fill=tk.X, pady=(5, 0))
-        self.runtime_summary_var = tk.StringVar(value="正在讀取本機紀錄…")
-        ttk.Label(summary_frame, textvariable=self.runtime_summary_var,
-                  justify="left", wraplength=700).pack(anchor="w")
-        ttk.Button(summary_frame, text="匯出安全診斷摘要…",
-                   command=self._export_runtime_summary).pack(anchor="e")
-
-        logf = ttk.LabelFrame(root, text="執行紀錄", padding=4)
-        logf.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
-        self.log_text = scrolledtext.ScrolledText(
-            logf, height=10, state="disabled", font=("Consolas", 9))
-        self.log_text.pack(fill=tk.BOTH, expand=True)
-
-    def _add_rcp(self) -> None:
-        addr = self.rcp_entry.get().strip()
-        if not addr:
-            return
-        if self.rcp_list.size() >= _MAX_RECIPIENTS:
-            messagebox.showwarning("上限", f"最多 {_MAX_RECIPIENTS} 位收件人")
-            return
-        if addr in self.rcp_list.get(0, tk.END):
-            return
-        self.rcp_list.insert(tk.END, addr)
-        self.rcp_entry.delete(0, tk.END)
-
-    def _del_rcp(self) -> None:
-        sel = self.rcp_list.curselection()
-        if sel:
-            self.rcp_list.delete(sel[0])
 
     def _collect(self) -> dict:
         cfg = dict(self.cfg)
@@ -10830,27 +10688,41 @@ class ConfigApp(tk.Tk):
             or DEFAULT_CONFIG["email_trigger_subject_keyword"]
         return cfg
 
-    def _save_and_close(self) -> None:
-        save_config(self._collect())
-        # 通知常駐的托盤程式重新載入設定／重建排程
+    def _save(self, *flags: Path) -> bool:
+        """存檔並用旗標檔通知在背景執行的那一個；欄位填錯時先說明、不存。"""
+        if problem := self._field_problem():
+            messagebox.showwarning("還沒有儲存", problem)
+            return False
+        settings = self._collect()
+        if not save_config(settings):
+            messagebox.showerror("沒有儲存", "設定沒有寫進檔案，請再試一次。原因在「執行狀況」的紀錄裡。")
+            return False
+        self._as_loaded = settings
         try:
-            RELOAD_FLAG.write_text(datetime.now().isoformat(), encoding="utf-8")
-        except Exception:
-            logging.debug("寫入 reload 旗標失敗", exc_info=True)
-        messagebox.showinfo("已儲存", "設定已儲存，背景常駐程式會自動套用新設定。")
-        self.destroy()
+            for flag in flags:
+                flag.write_text(datetime.now().isoformat(), encoding="utf-8")
+        except OSError as e:
+            logging.exception("通知背景程式失敗")
+            messagebox.showerror("已儲存，但還沒套用",
+                                 f"設定已經存好，但沒有通知到背景程式，請重新啟動會診查詢程式。\n原因：{e}")
+            return False
+        return True
+
+    def _save_and_close(self) -> None:
+        if self._save(RELOAD_FLAG):
+            self.destroy()
 
     def _test_run(self) -> None:
-        save_config(self._collect())
-        # 透過旗標檔通知「正在系統列常駐的那個實例」重載設定並立即執行一次，
-        # 避免在這個獨立的設定行程內另外跑流程造成兩份同時動作。
-        try:
-            RELOAD_FLAG.write_text(datetime.now().isoformat(), encoding="utf-8")
-            RUNNOW_FLAG.write_text(datetime.now().isoformat(), encoding="utf-8")
-        except Exception:
-            logging.debug("寫入旗標失敗", exc_info=True)
-        messagebox.showinfo("測試", "已儲存設定，並通知背景程式立即執行一次，"
-                                    "請稍候至收件匣確認。")
+        # 只通知背景的那一個去查；在這個視窗另外查一次的話，會變成兩份同時操作 HIS
+        if self._save(RELOAD_FLAG, RUNNOW_FLAG):
+            self.note.configure(text="已儲存，背景正在查詢，結果會寄到信箱。")
+
+    def _close(self) -> None:
+        if self._collect() != self._as_loaded:
+            answer = messagebox.askyesnocancel("還沒儲存", "設定有修改還沒儲存。要先儲存再關閉嗎？")
+            if answer is None or (answer and not self._save(RELOAD_FLAG)):
+                return
+        self.destroy()
 
     def _poll_log(self) -> None:
         """log 視窗幫浦。★[2026-08-10 穩定性] 兩個潛伏很久的問題★

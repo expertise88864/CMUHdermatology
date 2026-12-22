@@ -19,9 +19,10 @@ from cmuh_common.roster.calendar_colors import week_colors_for_year
 from cmuh_common.roster.ledger import reset_member, sync_members
 from cmuh_common.roster.model import month_dates, week_key
 from cmuh_common.roster.storage import StaleRosterDataError
-from cmuh_common.roster.ui.common import guard_write
+from cmuh_common.roster.ui.common import fit_rows, guard_write
 from cmuh_common.roster.ui.training_settings import TrainingSettings
 from cmuh_common.roster.ui.vs_weekday_settings import VsWeekdaySettings
+from cmuh_common.ui_layout import SidePages, px
 
 _WD_CHOICES = ("無", "一", "二", "三", "四", "五", "六", "日")   # index-1 = weekday
 
@@ -96,7 +97,7 @@ class _MemberDialog(tk.Toplevel):
                                 variable=self._wd[i],
                                 command=lambda k=i: self._on_weekday(k)).pack(side="left")
             row += 1
-            ttk.Label(self, foreground="#666", justify="left", text=(
+            ttk.Label(self, style="Note.TLabel", justify="left", text=(
                 "勾一天：固定由此人值班。\n勾兩天以上：盡量由此人值班，點數平衡與其他"
                 "規則優先，\n點數不夠才安排其他天；可能連值 4、5 天，\n"
                 "班數上限至少放寬到 12（設定的上限更高則照設定）。")).grid(
@@ -146,33 +147,30 @@ class SettingsTab(ttk.Frame):
         self._suspend_param_save = False
         self.bind("<Destroy>", self._flush_params)       # 關窗前補存去抖中的參數
 
-        # 整頁可捲動（區塊多）
-        canvas = tk.Canvas(self, highlightthickness=0)
-        vsb = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        self._body = ttk.Frame(canvas)
-        self._body.bind(
-            "<Configure>",
-            lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=self._body, anchor="nw")
-        canvas.configure(yscrollcommand=vsb.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        vsb.pack(side="right", fill="y")
-
+        self._pages = SidePages(self)
+        self._pages.pack(fill="both", expand=True, padx=px(self, 16), pady=(px(self, 12), px(self, 8)))
         self._member_trees: dict = {}
-        self._build_members("r", "R 住院醫師名單", with_level=True, with_wd=True)
-        self._build_members("vs", "VS 主治醫師名單", with_level=False, with_wd=False)
+        self._body = self._pages.add("人員名單")
+        self._build_members("r", "R 住院醫師", with_level=True, with_wd=True)
+        self._build_members("vs", "VS 主治醫師", with_level=False, with_wd=False)
+        self._build_pgy_defaults()
+        self._build_clerk_batches()
+        self._body = self._pages.add("值班規則")
+        self._build_params()
         self._vs_weekday = VsWeekdaySettings(self._body, self.service, self._cfg,
                                              self._notify)
         self._vs_weekday.pack(fill="x", padx=10, pady=6)
+        self._build_week_colors()
+        self._body = self._pages.add("國定假日")
         self._build_holiday_table()
-        self._build_params()
+        self._body = self._pages.add("門診週模板")
+        self._build_clinic_template()
+        self._body = self._pages.add("教學排班")
         self._training = TrainingSettings(self._body, self.service, self._cfg, self._notify)
         self._training.pack(fill="x", padx=10, pady=6)
-        self._build_pgy_defaults()
-        self._build_clinic_template()
-        self._build_clerk_batches()
-        self._build_week_colors()
+        self._body = self._pages.add("點數帳本")
         self._build_ledger_view()
+        self._pages.open("人員名單")
 
     # ── 共用 ─────────────────────────────────────────────────────────────
     def _save_cfg(self) -> bool:
@@ -393,6 +391,7 @@ class SettingsTab(ttk.Frame):
                 vals.append("、".join("一二三四五六日"[i] for i in _member_weekdays(mem))
                             or "無")
             tree.insert("", "end", iid=iid, values=vals)
+        fit_rows(tree, least=3)
         if scope == "vs" and hasattr(self, "_vs_weekday"):
             self._vs_weekday.reload(self._cfg)      # 醫師選項跟著名單走
 
@@ -597,6 +596,7 @@ class SettingsTab(ttk.Frame):
             self._hol_tree.insert("", "end", iid=iso, values=(
                 iso, table["r"].get(d, ""), table["vs"].get(d, ""),
                 "✓" if d in exempt else ""))
+        fit_rows(self._hol_tree, least=3)
 
     def _holiday_put(self) -> None:
         raw = self._hol_date.get().strip()
@@ -698,8 +698,8 @@ class SettingsTab(ttk.Frame):
                         ).pack(side="left", padx=(2, 4))
             var.trace_add("write", lambda *_a: self._save_params())
             self._p_wk[lvl] = var
-        ttk.Label(rowc, text="（預設 3.6 : 3.3 : 3.1；只在不影響其他規則與點數時調整）"
-                  ).pack(side="left", padx=(6, 0))
+        ttk.Label(lf, text="週末比例預設 3.6 : 3.3 : 3.1，只在不影響其他規則與點數時調整。改了會自動儲存。",
+                  style="Note.TLabel").pack(anchor="w")
         # 「上次載入/存檔當下的值」——與現值比對即知使用者真的動了哪幾格
         self._params_loaded = self._param_snapshot()
 
@@ -864,6 +864,7 @@ class SettingsTab(ttk.Frame):
                     self._tpl_tree.insert("", "end", iid=iid, values=(
                         _WD_CHOICES[int(wd) + 1], session, e.get("room", ""),
                         e.get("doctor", ""), "✓" if e.get("is_self_paid") else ""))
+        fit_rows(self._tpl_tree, least=3)
 
     def _template_add(self) -> None:
         dlg = _ClinicRoomDialog(self)
@@ -936,6 +937,7 @@ class SettingsTab(ttk.Frame):
             self._batch_tree.insert("", "end", iid=key,
                                     values=(b.get("start_monday", ""),
                                             "、".join(b.get("members") or [])))
+        fit_rows(self._batch_tree, least=3)
 
     def _batch_add(self) -> None:
         dlg = _ClerkBatchDialog(self, {})
@@ -1058,9 +1060,9 @@ class SettingsTab(ttk.Frame):
         ttk.Spinbox(bar, from_=2020, to=2100, width=6, textvariable=self._wc_year,
                     command=self._reload_week_colors).pack(side="left", padx=4)
         ttk.Label(bar, text="（自動色往後年度自動延續，通常免手動）",
-                  foreground="gray").pack(side="left", padx=8)
+                  style="Note.TLabel").pack(side="left", padx=8)
         cols = ("week", "range", "color")
-        self._wc_tree = ttk.Treeview(lf, columns=cols, show="headings", height=6)
+        self._wc_tree = ttk.Treeview(lf, columns=cols, show="headings", height=12)
         for c, t, w in (("week", "ISO 週", 90), ("range", "起訖", 150),
                         ("color", "色", 80)):
             self._wc_tree.heading(c, text=t)
@@ -1148,6 +1150,7 @@ class SettingsTab(ttk.Frame):
             for mid, bal in sorted(ledger_in_cycle(ledger, scope, ref).items()):
                 self._led_tree.insert("", "end", iid=f"{scope}:{mid}", values=(
                     scope.upper(), mid, f"{float(bal):+.2f}"))
+        fit_rows(self._led_tree, least=3)
 
     def _ledger_reset(self) -> None:
         sel = self._led_tree.selection()
