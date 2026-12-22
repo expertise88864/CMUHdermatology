@@ -537,13 +537,6 @@
       "sha256": "edf2788a5859044bef7a461cc54177532005b5eb4c8d72264c4aa0242d804c2b"
     },
     {
-      "key": "cmuh_common.his_audit",
-      "remote_path": "src/cmuh_common/his_audit.py",
-      "local_filename": "src/cmuh_common/his_audit.py",
-      "version": "2026.12.22.15",
-      "sha256": "1a65d97df44a108b9935f95bf30f2837bef25407fb688e8968b6dbd151006880"
-    },
-    {
       "key": "cmuh_common.his_contract",
       "remote_path": "src/cmuh_common/his_contract.py",
       "local_filename": "src/cmuh_common/his_contract.py",
@@ -556,13 +549,6 @@
       "local_filename": "src/cmuh_common/his_memo_port.py",
       "version": "2026.12.22.15",
       "sha256": "05d55f56b7f9c2f7e3b00dff5e9407bfca8edb6fada41e3cff33f59950e40f8d"
-    },
-    {
-      "key": "cmuh_common.his_text",
-      "remote_path": "src/cmuh_common/his_text.py",
-      "local_filename": "src/cmuh_common/his_text.py",
-      "version": "2026.12.22.15",
-      "sha256": "2ec917e3e34f452f0a462118cfe9d808107457d92bf609ff8ac6b1551952e460"
     },
     {
       "key": "cmuh_common.his_window",
@@ -591,13 +577,6 @@
       "local_filename": "src/cmuh_common/hotkey_scaling.py",
       "version": "2026.12.22.15",
       "sha256": "5a8807aedaa0bea43943eec9a358cb1b86494837973c3e18440db91263b9bb2b"
-    },
-    {
-      "key": "cmuh_common.hotkey_state",
-      "remote_path": "src/cmuh_common/hotkey_state.py",
-      "local_filename": "src/cmuh_common/hotkey_state.py",
-      "version": "2026.12.22.15",
-      "sha256": "70a4cfa7e015273f538b770c9232a18dfeca63f83c5ce05a69ad595f4858f036"
     },
     {
       "key": "cmuh_common.http_client",
@@ -1696,7 +1675,7 @@
       "remote_path": "src/main.py",
       "local_filename": "src/main.py",
       "version": "2026.12.22.15",
-      "sha256": "00b96f654d94ae021705131a60232685d1401e6442edce5b9f1c6bb7847f799c"
+      "sha256": "68dd9b69910365bf5cd8a9fd2639a162a44124229c6802438b3c3757a990dae6"
     },
     {
       "key": "scheduler",
