@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common.desk_pet import catalog, festivals, meals, model, sprites  # noqa: E402
 from cmuh_common.floating_clinic import RoomStatus  # noqa: E402
+from _his_sources import his_text  # noqa: E402
 
 D = date(2027, 3, 10)                     # 平日(不是節日、不是冬天)
 AM, PM, EV = datetime(2027, 3, 10, 9), datetime(2027, 3, 10, 14), datetime(2027, 3, 10, 19)
@@ -937,7 +938,7 @@ def _func_body(src, head):
 
 def test_main_hides_pets_for_hotkeys_and_checks_focus_before_typing():
     src = _main_src()
-    body = _func_body(src, "def _replace_edit_text(")
+    body = _func_body(his_text(), "def _replace_edit_text(")
     click, focus = body.index(".click("), body.index("_wait_field_focus(")
     stop, ctrl_a = body.index("check_stop()"), body.index('hotkey("ctrl", "a")')
     assert click < focus < stop < ctrl_a, "點擊 → 確認焦點 → 看 F12 → 才全選"
@@ -959,7 +960,7 @@ def test_f8_is_exempt_from_pet_hiding():
 
 
 def test_liaocheng_fallback_does_not_click_again_after_f12():
-    src = _main_src()
+    src = his_text()
     i = src.index("if not _replace_edit_text(liaocheng_hwnd")
     seg = src[i:i + 600]
     assert seg.index("except SubsystemInterrupted:") < seg.index("except Exception:")
