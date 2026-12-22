@@ -233,7 +233,7 @@
       "remote_path": "src/cmuh_common/clock_status.py",
       "local_filename": "src/cmuh_common/clock_status.py",
       "version": "2026.12.22.13",
-      "sha256": "cb685f6a6baaad87ca3f77f95d2e6772ac4f9b2ae261390a01d8175b9615f3bd"
+      "sha256": "8bcdfef78771f331c90c1d4bffcfd9c1dbdb4ba70e44b39ae3b58374267f2d10"
     },
     {
       "key": "cmuh_common.config_io",
@@ -1353,7 +1353,7 @@
       "remote_path": "src/cmuh_common/settings_defaults.py",
       "local_filename": "src/cmuh_common/settings_defaults.py",
       "version": "2026.12.22.13",
-      "sha256": "e0189a930f9657047d7d34d7e13bb949ec62d11af8554f2970bca087aa115ae0"
+      "sha256": "9961747240adaa58eb5ce633d43a1352bba34b24687074400c140210eebc5a03"
     },
     {
       "key": "cmuh_common.single_instance",
@@ -1675,7 +1675,7 @@
       "remote_path": "src/main.py",
       "local_filename": "src/main.py",
       "version": "2026.12.22.13",
-      "sha256": "7bdc5d653e3aaf6c439a7ffc27554e4919b6e038d3ab058e45c8ca68ee45411d"
+      "sha256": "e6215f14e3e25b4b0ce6d31d9ed51a3f2f6dbe4666a2e51ddbadb11f12c3ad59"
     },
     {
       "key": "scheduler",
