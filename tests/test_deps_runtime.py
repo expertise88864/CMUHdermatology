@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Dependency runtime cache and verification tests."""
+import importlib.metadata  # noqa: F401  測試會替換 dr.importlib.metadata 的函式
 import os
 import sys
 

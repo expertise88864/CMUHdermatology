@@ -8,7 +8,6 @@ Python 升級或 .pyw 關聯切換到另一套 Python 後，快取都會自動�
 """
 import gc
 import importlib
-import importlib.metadata
 import importlib.util
 import logging
 import os
@@ -17,7 +16,7 @@ import sys
 import time
 from typing import Iterable
 
-from cmuh_common.atomic_io import atomic_write_text
+from cmuh_common import deps_record
 from cmuh_common.deps_manifest import _resolve_pip_spec
 from cmuh_common.paths import (
     HANDSHAKE_BOOTSTRAPPING, HANDSHAKE_REPAIR_ONLY, get_app_dir, get_settings_dir, is_frozen,
@@ -72,6 +71,7 @@ def _resolve_requirement_spec(pkg_name: str) -> str:
 
 def _distribution_satisfies(pkg_name: str) -> bool:
     """Whether the installed distribution satisfies the effective PEP 440 spec."""
+    import importlib.metadata            # 用到才載入:平常啟動走捷徑,不需要它
     spec = _resolve_requirement_spec(pkg_name)
     try:
         requirement = _requirement_class()(spec)
@@ -161,17 +161,46 @@ def _find_missing_libs(required_libs: Iterable[tuple]) -> list[tuple]:
     return missing_libs
 
 
-def _all_modules_discoverable(required_libs: Iterable[tuple]) -> bool:
-    """Cheap cache guard: check module presence and version without heavy imports."""
+def _all_modules_discoverable(required_libs: Iterable[tuple], *,
+                              versions_known: bool = False) -> bool:
+    """Cheap cache guard: check module presence and version without heavy imports.
+
+    versions_known:安裝套件的資料夾從上次核對後完全沒動過 → 版本不必再逐一讀取。
+    """
     for pkg, imp in required_libs:
         try:
             if importlib.util.find_spec(imp) is None:
                 return False
         except Exception:
             return False
-        if not _distribution_satisfies(pkg):
+        if not versions_known and not _distribution_satisfies(pkg):
             return False
     return True
+
+
+def _snapshot(required_libs: Iterable[tuple]) -> list | None:
+    """這份清單目前的安裝狀態(見 deps_record.snapshot);解析不了規格 → None。"""
+    try:
+        requirements = [_requirement_class()(_resolve_requirement_spec(pkg))
+                        for pkg, _imp in required_libs]
+        return deps_record.snapshot(
+            r.name for r in requirements if r.marker is None or r.marker.evaluate())
+    except Exception:  # noqa: BLE001  拍不成只是少一條捷徑
+        return None
+
+
+def _refresh_record(path: str, fingerprint: str, script: str, installed: list | None) -> None:
+    """套件資料夾動過但版本仍符合 → 更新紀錄。別人正持有修復鎖就算了,下次再說。"""
+    if installed is None:
+        return
+    lock_path = _repair_lock_path()
+    lock_fd = _acquire_repair_lock(lock_path)
+    if lock_fd is None:
+        return
+    try:
+        deps_record.save(path, fingerprint, script, installed)
+    finally:
+        _release_repair_lock(lock_fd, lock_path)
 
 
 def ensure_dependencies(
@@ -197,21 +226,19 @@ def ensure_dependencies(
 
     main_script = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else __file__
 
-    # 快速路徑：快取與指紋一致 + 比腳本新 → 跳過
+    # 快速路徑：這支程式核對過同一份清單、而且之後沒更新過 → 跳過完整檢查
     try:
-        if os.path.exists(deps_cache_file):
-            with open(deps_cache_file, 'r', encoding='utf-8') as cf:
-                cache_lines = cf.read().splitlines()
-            if cache_lines and cache_lines[0].strip() == fingerprint:
-                cache_mtime = os.path.getmtime(deps_cache_file)
-                try:
-                    script_mtime = os.path.getmtime(main_script)
-                except OSError:
-                    script_mtime = 0
-                if cache_mtime > script_mtime:
-                    if _all_modules_discoverable(required_libs):
-                        return
-                    logging.info("依賴快取命中但模組已遺失，重新驗證環境")
+        record = deps_record.find(deps_cache_file, fingerprint, main_script)
+        if record is not None:
+            if deps_record.unchanged(record):
+                if _all_modules_discoverable(required_libs, versions_known=True):
+                    return
+            else:
+                installed = _snapshot(required_libs)
+                if _all_modules_discoverable(required_libs):
+                    _refresh_record(deps_cache_file, fingerprint, main_script, installed)
+                    return
+            logging.info("依賴快取命中但模組已遺失，重新驗證環境")
     except Exception:
         logging.debug("讀依賴快取失敗", exc_info=True)
 
@@ -251,13 +278,13 @@ def ensure_dependencies(
             raise RuntimeError("另一個程式正在安裝或修復依賴，請稍後再試")
         logging.warning("[deps] 另一個行程正在修復依賴 → 等它完成")
         while _lock_fd is None:
-            time.sleep(2.0)
+            time.sleep(0.5)
             _lock_fd = _acquire_repair_lock(_lock_path)
 
     try:
         _ensure_dependencies_locked(
             required_libs, fingerprint, deps_cache_file, _lock_fd,
-            bootstrap=bootstrap)
+            script=main_script, bootstrap=bootstrap)
     finally:
         _release_repair_lock(_lock_fd, _lock_path)
     if repair_only:
@@ -267,8 +294,9 @@ def ensure_dependencies(
 
 
 def _ensure_dependencies_locked(required_libs, fingerprint, deps_cache_file, lock_fd,
-                                *, bootstrap: bool = False) -> None:
+                                *, script: str, bootstrap: bool = False) -> None:
     """完整檢查 + 安裝 + 寫快取。★呼叫端已持有修復鎖★。"""
+    installed = _snapshot(required_libs)
     # 完整檢查：哪些缺
     missing_libs = _find_missing_libs(required_libs)
 
@@ -294,6 +322,7 @@ def _ensure_dependencies_locked(required_libs, fingerprint, deps_cache_file, loc
             sys.exit(1)
         # pip exit code 0 不等於 import 一定成功（例如 transitive dependency
         # 損壞或 .pyw 關聯切到另一套 Python）。成功前再做一次完整驗證。
+        installed = _snapshot(required_libs)
         missing_after_install = _find_missing_libs(required_libs)
         if missing_after_install:
             logging.error("安裝後仍缺少依賴: %s", missing_after_install)
@@ -301,7 +330,7 @@ def _ensure_dependencies_locked(required_libs, fingerprint, deps_cache_file, loc
 
     # 寫快取
     try:
-        if not atomic_write_text(deps_cache_file, fingerprint + "\n"):
+        if not deps_record.save(deps_cache_file, fingerprint, script, installed):
             logging.warning("寫入依賴快取失敗: %s", deps_cache_file)
     except Exception:
         logging.debug("寫依賴快取失敗", exc_info=True)
