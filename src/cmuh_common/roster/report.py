@@ -106,6 +106,8 @@ def build_report(ctx: SolveContext, result, scope_label: str) -> str:
                 names = "、".join("一二三四五"[w] for w in m.fixed_weekdays)
                 lines.append(f"  {m.name or m.id} 指定星期（{names}）：可排 {len(days)} 天，"
                              f"實排 {got} 天")
+        if result.scope == "vs":
+            lines.extend(_weekday_priority_lines(ctx, result, directives))
         if result.last_weekend:
             lines.append(f"  最後週末: {result.last_weekend['saturday']} → "
                          f"{result.last_weekend['person']}（供下月色塊/銜接）")
@@ -131,6 +133,26 @@ def build_report(ctx: SolveContext, result, scope_label: str) -> str:
     else:
         lines.append("  （無）")
     return "\n".join(lines)
+
+
+def _weekday_priority_lines(ctx, result, directives) -> list:
+    """[2026-12-22 使用者] 三線平日優先:每天設定了誰、實際排到幾天。"""
+    from cmuh_common.roster.vs_preferences import weekday_order  # noqa: PLC0415
+    lines = []
+    for wd in range(5):
+        days = [d for d in ctx.days
+                if d.weekday() == wd and d not in directives
+                and (ctx.past_cutoff is None or d > ctx.past_cutoff)
+                and weekday_order(ctx, d)]
+        if not days:
+            continue
+        order = weekday_order(ctx, days[0])
+        got = "、".join(
+            f"{p} {sum(result.assignments.get(d) == p for d in days)} 天"
+            for p in order)
+        lines.append(f"  平日優先 週{'一二三四五'[wd]}（{'＞'.join(order)}）："
+                     f"可排 {len(days)} 天，{got}")
+    return lines
 
 
 def build_final_state_report(*, year: int, month: int, scope_label: str,

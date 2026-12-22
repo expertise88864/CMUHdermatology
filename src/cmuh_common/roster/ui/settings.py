@@ -21,6 +21,7 @@ from cmuh_common.roster.model import month_dates, week_key
 from cmuh_common.roster.storage import StaleRosterDataError
 from cmuh_common.roster.ui.common import guard_write
 from cmuh_common.roster.ui.training_settings import TrainingSettings
+from cmuh_common.roster.ui.vs_weekday_settings import VsWeekdaySettings
 
 _WD_CHOICES = ("無", "一", "二", "三", "四", "五", "六", "日")   # index-1 = weekday
 
@@ -160,6 +161,9 @@ class SettingsTab(ttk.Frame):
         self._member_trees: dict = {}
         self._build_members("r", "R 住院醫師名單", with_level=True, with_wd=True)
         self._build_members("vs", "VS 主治醫師名單", with_level=False, with_wd=False)
+        self._vs_weekday = VsWeekdaySettings(self._body, self.service, self._cfg,
+                                             self._notify)
+        self._vs_weekday.pack(fill="x", padx=10, pady=6)
         self._build_holiday_table()
         self._build_params()
         self._training = TrainingSettings(self._body, self.service, self._cfg, self._notify)
@@ -389,6 +393,8 @@ class SettingsTab(ttk.Frame):
                 vals.append("、".join("一二三四五六日"[i] for i in _member_weekdays(mem))
                             or "無")
             tree.insert("", "end", iid=iid, values=vals)
+        if scope == "vs" and hasattr(self, "_vs_weekday"):
+            self._vs_weekday.reload(self._cfg)      # 醫師選項跟著名單走
 
     def _member_add(self, scope) -> None:
         _tree, with_level, with_wd = self._member_trees[scope]

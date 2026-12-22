@@ -376,6 +376,9 @@ class SolveContext:
     #   每個月的週末由當時在輪的人均分,加入之前的月份不算(見 weekend_share)。
     #   None ＝ 不適用(R、或沒有週期資料的呼叫端)。
     weekend_expected: "Optional[dict]" = None
+    # [2026-12-22 使用者] VS 平日優先順序 {0..4: (代號, ...)}(設定頁可改,見
+    #   vs_preferences)。None ＝ 沒給 → 用預設順序;R 不適用。
+    weekday_priority: "Optional[dict]" = None
     params: RosterParams = field(default_factory=RosterParams)
 
     # 建構後由 prepare() 填入

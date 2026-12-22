@@ -64,6 +64,10 @@ from cmuh_common.roster.rules import (
 from cmuh_common.roster.cycle import (
     biopsy_in_cycle, cycle_months, is_cycle_start, ledger_in_cycle, possibly_trimmed,
 )
+from cmuh_common.roster.vs_preferences import (
+    CONFIG_KEY as VS_WEEKDAY_KEY, WEEKDAYS, priority_from_config,
+    priority_to_config, rename_in_config, validate_priority,
+)
 from cmuh_common.roster.weekend_share import (
     duty_map as _weekend_duty_map, level_weights as _weekend_level_weights,
     vs_expected as _weekend_vs_expected,
@@ -788,12 +792,13 @@ class RosterService:
                                                    weekend_exempt)
             weekend_weights = _weekend_member_weights(
                 members, _weekend_level_weights(cfg))
-        weekend_expected = None
+        weekend_expected = weekday_priority = None
         if scope == "vs":
             weekend_exempt = set(holiday_table.get("weekend_exempt") or ())
             weekend_prior, history = self._weekend_prior(
                 st, ym, members, holidays, weekend_exempt, "vs")
             weekend_expected = _weekend_vs_expected(history, [x.id for x in members])
+            weekday_priority = priority_from_config(cfg)
         ctx = SolveContext(
             scope=scope, year=y, month=m, members=members, holidays=holidays,
             leaves=leaves, must_duty=must, annual_holiday=annual, locks=locks,
@@ -803,6 +808,7 @@ class RosterService:
             past_cutoff=today, past_duty=past_duty,
             weekend_exempt=weekend_exempt, weekend_prior=weekend_prior,
             weekend_weights=weekend_weights, weekend_expected=weekend_expected,
+            weekday_priority=weekday_priority,
             params=RosterParams.from_config(cfg))
         ctx.prepare()
         apply_boundary_from_prev(ctx)
@@ -2178,6 +2184,30 @@ class RosterService:
                 current[key] = value
             TrainingParams.from_config({"training_params": current})
             cfg["training_params"] = {**cfg.get("training_params", {}), **current}
+            return current
+        return self.update_config(mutate)
+
+    def set_vs_weekday_priority(self, values: dict, *, baseline: dict) -> dict:
+        """儲存三線平日優先順序 {0..4: (代號, ...)}；只套使用者改過的那幾天。
+
+        同一天在開窗期間被他機改成別的 → 拒絕;新選的人必須還在三線名單上。"""
+        def mutate(cfg):
+            current = priority_from_config(cfg)
+            members = {str(m.get("id")) for m in (cfg.get("vs_members") or [])}
+            for wd in WEEKDAYS:
+                old, new = tuple(baseline.get(wd, ())), tuple(values.get(wd, ()))
+                if new == old:
+                    continue
+                if current[wd] not in (old, new):
+                    raise StaleRosterDataError(
+                        "三線平日優先順序已被其他電腦修改，請重新載入後再儲存")
+                gone = [c for c in new if c not in members and c not in current[wd]]
+                if gone:
+                    raise ValueError(f"{'、'.join(gone)} 已不在三線名單，請重新選擇")
+                current[wd] = new
+            raw = priority_to_config(current)
+            validate_priority(raw)
+            cfg[VS_WEEKDAY_KEY] = raw
             return current
         return self.update_config(mutate)
 
@@ -4321,6 +4351,9 @@ class RosterService:
             if str(m.get("id")) == old_id:
                 m["id"] = new_id
                 changed += 1
+                # 續作時 config 已經是改完的(名單沒有 old_id)→ 不會再跑一次。
+                if scope == "vs" and rename_in_config(cfg, old_id, new_id):
+                    changed += 1
         book = ledger.setdefault(scope, {})                 # 2) ledger 餘額 + 本 scope deltas
         if old_id in book:
             book[new_id] = book.pop(old_id)

@@ -161,6 +161,9 @@ def _build_and_solve(ctx: SolveContext, scope: str, relaxed=frozenset()):
         rule.apply(mc, ctx)
         objective.extend(rule.objective_terms(mc, ctx))
     if objective:
+        if scope == "vs":
+            from .vs_preferences import tighten_points
+            tighten_points(model, ctx, objective)
         model.Minimize(sum(var * w for var, w in objective))
 
     solver = cp_model.CpSolver()
@@ -255,6 +258,7 @@ def _refine_weekend_share(model, solver, cp_model, objective, x, ctx):
 
 def _reasons_for(ctx: SolveContext, scope: str, assignments: dict) -> dict:
     """每格「為什麼是這個人」標籤（報告用；優先序同規則）。"""
+    from .vs_preferences import weekday_order
     directives, _ = collect_directives(ctx)
     fixed_days = {}
     for m in ctx.members:
@@ -281,6 +285,8 @@ def _reasons_for(ctx: SolveContext, scope: str, assignments: dict) -> dict:
             out[d] = "指定星期"
         elif d in in_block:
             out[d] = "假日成對"
+        elif scope == "vs" and mid in weekday_order(ctx, d):
+            out[d] = "平日優先"
         else:
             out[d] = "點數平衡"
     return out
