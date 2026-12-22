@@ -209,6 +209,87 @@ def test_discard_kills_process_tree_when_quit_hangs_forever(monkeypatch):
             pool["driver"] = saved
 
 
+class _FakeProc:
+    """假行程:記錄有沒有被砍;可指定列舉或砍的時候出錯。"""
+
+    def __init__(self, pid, children=(), list_error=None, kill_error=None):
+        self.pid, self.killed = pid, False
+        self.info = {"pid": pid, "name": "chromedriver.exe", "ppid": os.getpid()}
+        self._children, self._list_error, self._kill_error = children, list_error, kill_error
+
+    def children(self, recursive=False):
+        assert recursive, "要連孫行程(Chrome renderer)一起列"
+        if self._list_error is not None:
+            raise self._list_error
+        return list(self._children)
+
+    def kill(self):
+        if self._kill_error is not None:
+            raise self._kill_error
+        self.killed = True
+
+
+def test_kill_driver_tree_still_kills_the_driver_when_listing_children_fails():
+    # [2026-12-22 main CI] 列舉子行程出例外時,原本整段跳過、卡死的 driver 留著不砍
+    proc = _FakeProc(4242, list_error=OSError("listing failed"))
+    main._kill_driver_tree(proc)
+    assert proc.killed
+
+
+def test_kill_driver_tree_one_unkillable_child_does_not_save_the_rest():
+    stuck = _FakeProc(1, kill_error=OSError("denied"))
+    other = _FakeProc(2)
+    proc = _FakeProc(3, children=(stuck, other))
+    main._kill_driver_tree(proc)
+    assert other.killed and proc.killed
+
+
+def test_release_at_exit_kills_the_driver_when_listing_children_fails(monkeypatch):
+    import psutil
+    proc = _FakeProc(4243, list_error=OSError("listing failed"))
+    monkeypatch.setattr(psutil, "process_iter", lambda _attrs=None: iter([proc]))
+    pool = main._status_driver_pool
+    with pool["lock"]:
+        saved = pool["driver"]
+    try:
+        main._release_status_driver()
+    finally:
+        with pool["lock"]:
+            pool["driver"] = saved
+    assert proc.killed
+
+
+def test_discard_kill_failure_is_visible_in_the_log(monkeypatch, caplog):
+    # 砍不掉就會殘留:原因要留在一般紀錄(warning),不能只在 debug
+    import psutil
+    monkeypatch.setattr(main, "_STATUS_DISCARD_QUIT_GRACE_SEC", 0.05)
+    tried = _threading.Event()
+
+    def _no_access(pid):
+        tried.set()
+        raise psutil.AccessDenied(pid)
+
+    monkeypatch.setattr(psutil, "Process", _no_access)
+    release = _threading.Event()
+    driver = types.SimpleNamespace(
+        service=types.SimpleNamespace(process=types.SimpleNamespace(pid=4244)),
+        quit=lambda: release.wait(30))
+    pool = main._status_driver_pool
+    with pool["lock"]:
+        saved = pool["driver"]
+    try:
+        main._discard_status_driver(driver)
+        assert tried.wait(10)
+        deadline = _time.monotonic() + 10
+        while "4244 失敗" not in caplog.text and _time.monotonic() < deadline:
+            _time.sleep(0.02)
+        assert "4244 失敗" in caplog.text
+    finally:
+        release.set()
+        with pool["lock"]:
+            pool["driver"] = saved
+
+
 def test_discard_tolerates_empty_pool_and_broken_quit():
     pool = main._status_driver_pool
     with pool["lock"]:

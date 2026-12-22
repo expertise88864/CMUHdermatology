@@ -1214,6 +1214,25 @@ def _get_or_create_status_driver():
 _STATUS_DISCARD_QUIT_GRACE_SEC = 8
 
 
+def _kill_driver_tree(proc) -> None:
+    """結束 chromedriver 與它的子行程;子行程列不出來或砍不掉,主行程仍一定要砍。
+
+    [2026-12-22] 原本列舉與砍主行程在同一個 try:列舉一出例外就整段跳過,卡死的
+    chromedriver 與 Chrome 全部留著。主行程砍不掉的例外交給呼叫端處理。"""
+    try:
+        children = proc.children(recursive=True)   # 要先列:主行程死後就查不到子行程
+    except Exception:
+        logging.warning("列舉 chromedriver PID %s 子行程失敗，只結束主行程",
+                        proc.pid, exc_info=True)
+        children = []
+    for child in children:
+        try:
+            child.kill()
+        except Exception:
+            logging.debug("結束 chromedriver 子行程失敗（略過）", exc_info=True)
+    proc.kill()
+
+
 def _discard_status_driver(failed_driver=None) -> None:
     """丟棄失敗的常駐 driver（下一次查詢會重建全新 Chrome，spin up 約 1-2 秒）。
 
@@ -1278,17 +1297,13 @@ def _discard_status_driver(failed_driver=None) -> None:
                 return
             try:
                 import psutil as _ps
-                proc = _ps.Process(svc_pid)
-                for ch in proc.children(recursive=True):
-                    try:
-                        ch.kill()
-                    except (_ps.NoSuchProcess, _ps.AccessDenied):
-                        pass
-                proc.kill()
+                _kill_driver_tree(_ps.Process(svc_pid))
                 logging.warning("打卡 driver quit 卡住(>%ds)，已強制結束 chromedriver "
                                 "PID %s 行程樹", _STATUS_DISCARD_QUIT_GRACE_SEC, svc_pid)
             except Exception:
-                logging.debug("discard 強制砍 chromedriver 樹失敗", exc_info=True)
+                # 砍不掉就會殘留 → 要看得見(原本 debug,正式環境與 CI 都查不到原因)
+                logging.warning("打卡 driver quit 卡住，強制結束 chromedriver PID %s 失敗",
+                                svc_pid, exc_info=True)
         try:
             threading.Thread(target=_quit_async, name="StatusDriverDiscard",
                              daemon=True).start()
@@ -1318,12 +1333,7 @@ def _release_status_driver():
                     continue
                 if p.info.get("ppid") != my_pid:
                     continue
-                for ch in p.children(recursive=True):
-                    try:
-                        ch.kill()
-                    except (_psutil.NoSuchProcess, _psutil.AccessDenied):
-                        pass
-                p.kill()
+                _kill_driver_tree(p)
             except (_psutil.NoSuchProcess, _psutil.AccessDenied, Exception):
                 continue
     except Exception:
