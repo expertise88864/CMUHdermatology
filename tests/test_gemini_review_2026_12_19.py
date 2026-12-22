@@ -471,6 +471,33 @@ def test_quota_never_hides_an_unproven_session(events, stderr):
     assert caught.value.code == 6
 
 
+_OTHER = "0" * 8 + CID[8:]
+
+
+@pytest.mark.parametrize("answer, code", [
+    ((_run(), ""), 6),
+    ((_quota_run(), QUOTA_STDERR), 6),
+    (([_run()[0]], _CRASH), 6),
+    (([], _CRASH), 4),                   # 對話還沒開始額度就用完:沒有接錯對話,仍是待補審
+])
+def test_a_resumed_review_that_opened_another_conversation_never_counts(monkeypatch, tmp_path, answer, code):
+    """外審 PR #97:接到別的對話時,額度剛好用完也不可以記成待補審。"""
+    monkeypatch.setattr(g, "STATE", tmp_path)
+    monkeypatch.setattr(g, "target_root", lambda: tmp_path)
+    monkeypatch.setattr(g, "check_range", lambda cwd: "a" * 40)
+    monkeypatch.setattr(g, "git", lambda *a, **k: "")
+    monkeypatch.setattr(g, "agy_binary", lambda: "agy")
+    monkeypatch.setattr(g, "ensure_agent", lambda: None)
+    monkeypatch.setattr(g, "snapshot", lambda cwd: ("h", ""))
+    monkeypatch.setattr(g, "run_agy", lambda *a: (answer[0], "", answer[1]))
+    monkeypatch.setattr(g, "prove_model", lambda cid, started: None)
+    (tmp_path / "last_session_id").write_text(_OTHER, encoding="utf-8")
+    (tmp_path / "last_pass").write_text("1", encoding="utf-8")
+    with pytest.raises(g.Fail) as caught:
+        g.review(["resume"])
+    assert caught.value.code == code
+
+
 @pytest.mark.parametrize("events", [[], [_run()[0]], [_run()[0], _step("read_file")]])
 def test_a_clean_run_cut_off_by_quota_is_still_pending(events):
     with pytest.raises(g.Fail) as caught:
