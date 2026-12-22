@@ -654,8 +654,8 @@ class ClinicTabMixin:
 
             if table:
                 rows = table.find_all('tr')
-                for row in rows:
-                    cells = row.find_all('td')
+                for table_row in rows:
+                    cells = table_row.find_all('td')
                     if len(cells) >= 2:
                         status_text = cells[1].get_text(strip=True)
                         if "目前看診情形" in status_text: continue
