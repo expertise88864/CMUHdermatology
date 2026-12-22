@@ -7567,7 +7567,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
         if cached_count <= 0:
             return False
         logging.warning(
-            f"[CACHE_FALLBACK] {doctor_name} ({doc_no}) 使用已載入門診人數快取，原因: {reason}; slots={cached_count}"
+            f"[CACHE_FALLBACK] {doctor_name} ({doc_no}) 使用已載入門診人數快取，原因: {reason}"
         )
         put_ui_message(ui_queue, UiRefreshTickMessage(doctor_name=doctor_name, refresh_gen=_rgen))
         put_ui_message(ui_queue, UiClinicDataMessage(doctor_name=doc_no, data=deepcopy(cached_appointments), refresh_gen=_rgen))
