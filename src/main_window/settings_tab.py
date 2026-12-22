@@ -595,7 +595,7 @@ class SettingsTabMixin:
             command=self._on_watchdog_toggle,
         ).pack(anchor="w")
 
-        # 註:浮動門診動態小視窗的開關 + 透明度已移到「小工具」分頁的「目前門診動態」區
+        # 註:浮動門診動態小視窗的開關 + 透明度已移到「門診動態」分頁
         #     (_create_other_programs_tab),就近與門診動態卡片同處。設定值/變數不變。
 
         threshold_main_frame = ttk.LabelFrame(left_column, text="個別醫師止掛人數提醒設定", padding=10)

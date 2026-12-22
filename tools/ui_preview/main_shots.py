@@ -63,7 +63,8 @@ names = {
     "總覽": "overview",
     "未來週次查詢": "future",
     "診斷書": "cert",
-    "小工具": "clinic",
+    "門診動態": "clinic",
+    "小工具": "tools",
     "縮寫速寫": "abbrev",
     "休閒模式": "leisure",
     "設定": "settings",
@@ -73,34 +74,27 @@ for t in app.notebook.tabs():
     nm = app.notebook.tab(t, "text")
     app.notebook.select(t)
     root.update()
-    if nm == "小工具":
+    if nm == "門診動態":
+        result = {"reg64_time_code": "3", "status": "更新成功"}
         rows = [
-            ("林書宇", "47", "38", "12", 58),
-            ("陳怡安", "23", "19", "9", 41),
-            ("張以恩", "--", "0", "-", 36),
-            ("吳承翰", "61", "55", "0", 61),
-            ("黃品睿", "15", "12", "18", 45),
+            ({"doc_name": "林書宇", "light": "47", "waiting": 12, "total": 58, "completed": 46}, {}, "42分"),
+            ({"doc_name": "陳怡安", "light": "--", "waiting": 0, "total": 36, "status": "尚未開診"}, {}, ""),
+            (
+                {"doc_name": "張以恩", "light": "15", "waiting": 18, "total": 45, "completed": 14}
+                | {"from_cache": True, "saved_at": "2026-12-22T18:32:00"},
+                {},
+                "~1.1時",
+            ),
+            (
+                {"doc_name": "吳承翰", "light": "61", "waiting": 0, "total": 61, "completed": 61},
+                {"actual_closing_dt": datetime(2026, 12, 22, 20, 41)},
+                "",
+            ),
         ]
-        for i, (d, l, c, w, t) in enumerate(rows):
-            app.clinic_ui_elements[i]["room_var"].set(str(101 + i)) if "room_var" in app.clinic_ui_elements[
-                i
-            ] else None
-            r = {
-                "doc_name": d,
-                "light": l,
-                "waiting": w,
-                "total": t,
-                "reg64_time_code": "3",
-                "status": "尚未開診" if l == "--" else "",
-            }
-            tr = {"doc_name": d, "phototherapy_count": i}
-            if i == 3:
-                tr["actual_closing_dt"] = datetime(2026, 12, 22, 20, 41)
-            app.update_single_clinic_ui(i, r, tr, "3.2分")
-            for k, v in (("completed", c), ("est_remain", "42分" if w != "0" else "—")):
-                if k in app.clinic_ui_elements[i]:
-                    app.clinic_ui_elements[i][k].config(text=v)
-        print(list(app.clinic_ui_elements[0]))
+        for i, (fields, tracker, est) in enumerate(rows):
+            app.update_single_clinic_ui(i, result | fields, tracker, est=est, hist="43", prev="16:52")
+        app.update_single_clinic_ui_error(4, {"reg64_time_code": "3", "status": "連線逾時"})
+        root.update()
     shot(root, f"main_{names.get(nm, nm)}{SFX}")
 if not SFX:
     app._show_notice("熱鍵忙碌中", "上一個指令還在執行，請稍候再試。", "warn", 0)

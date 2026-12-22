@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""主視窗的「門診動態」分頁：抓診間燈號、顯示兩張診間卡、估計看診速度與關診時間。
+"""主視窗的「門診動態」與「小工具」分頁：抓診間燈號、顯示診間卡、估計看診速度與關診時間。
 
 一輪更新的順序：
   1. `_update_clinic_lights_loop`：約每分鐘一輪，凌晨 0–7 點完全不查；
   2. `fetch_clinic_light_status`：抓院方 reg64 網頁並解析（在背景執行緒）；
   3. `_update_clinic_lights_loop_body`：判斷看診中、關診、停診，更新統計；
-  4. `update_single_clinic_ui`：把結果畫到卡片上（只在 Tk 主執行緒）。
+  4. `update_single_clinic_ui`：把結果畫到卡片上（只在 Tk 主執行緒；卡片在 `clinic_cards.py`）。
 
 查不到時保留上次的資料並標示是舊的，不可以當成即時資料顯示。
 浮動小視窗在 `clinic_widget`；狀態判斷的規則在 `cmuh_common/clinic_state.py`。
@@ -80,16 +80,14 @@ from cmuh_common.reg64_utils import (
     overrun_effective_time_code,
     is_residual_stale_closed,
     reg64_slot_cn,
-    reg64_slot_label_color,
     session_boundary_datetime as _session_boundary_datetime,
-    CLINIC_DISPLAY_MODE_OPTIONS,
     _normalize_clinic_display_mode,
-    _clinic_display_mode_label,
-    _clinic_display_mode_from_label,
     resolve_clinic_reg64_time_code,
     _reg64_tc_to_session_cn,
 )
+from cmuh_common import ui_theme as theme
 from cmuh_common.tk_stability import ThrottledExceptionLog as _ThrottledExceptionLog
+from main_window.clinic_cards import CardView, ClinicCard, card_view, error_view, slot_name
 
 _RE_CLINIC_DOCTOR        = re.compile(r"醫師[：:]\s*(\S+)")
 _RE_CLINIC_CLOSED        = re.compile(r"\(已關診\)|（已關診）")
@@ -195,6 +193,12 @@ def _log_reg64_table_missing_once(room_code, had_light_anchor: bool,
         logging.debug("[reg64] 表格缺失診斷記錄失敗", exc_info=True)
 
 
+def _saved_estimates(display):
+    """上次存下來的推估值 → `update_single_clinic_ui` 的參數。"""
+    return {"est": display.get("est_remain", ""), "hist": display.get("hist_light", ""),
+            "prev": display.get("prev_close", "")}
+
+
 class ClinicTabMixin:
     """由主程式的 `AutomationApp` 繼承；下面列的是它向主視窗借用的東西。"""
 
@@ -221,7 +225,6 @@ class ClinicTabMixin:
         status_text: Any
         style: Any
 
-        def _apply_clinic_widget_mode(self, *args: Any, **kwargs: Any) -> Any: ...
         def _appointment_today_shows_dayoff(self, *args: Any, **kwargs: Any) -> Any: ...
         def _build_floating_status(self, *args: Any, **kwargs: Any) -> Any: ...
         def _capture_floating_status(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -232,7 +235,8 @@ class ClinicTabMixin:
         def _launch_scheduler_program(self, *args: Any, **kwargs: Any) -> Any: ...
         def _schedule_refresh(self, *args: Any, **kwargs: Any) -> Any: ...
         def _set_floating_clinic_opacity(self, *args: Any, **kwargs: Any) -> Any: ...
-        def _smart_widget_config(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _normalize_widget_mode(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _toggle_floating_clinic(self, *args: Any, **kwargs: Any) -> Any: ...
         def _start_shorten_url(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _load_history_cache(self):
@@ -320,10 +324,8 @@ class ClinicTabMixin:
             logging.warning(f"清除門診動態即時快取失敗: {e}")
 
     def _prepaint_clinic_dynamic_state(self):
-        if not getattr(self, "clinic_ui_elements", None):
-            return
         now = datetime.now()
-        for idx, ui in enumerate(self.clinic_ui_elements[:CLINIC_ROOM_COUNT]):
+        for idx in range(len(self.clinic_cards)):
             if idx >= len(getattr(self, "clinic_room_vars", [])):
                 continue
             room_code = self.clinic_room_vars[idx].get().strip()
@@ -356,12 +358,8 @@ class ClinicTabMixin:
             result["status"] = result.get("status") or "上次快取"
             result["from_cache"] = True
             display = state.get("last_display") or {}
-            self.update_single_clinic_ui(idx, result, tracker, display.get("curr_avg", "-"))
-            self._smart_widget_config(ui["comp_all"], text=str(result.get("completed", 0)))
-            self._smart_widget_config(ui["est_remain"], text=display.get("est_remain", "—"), fg="#E65100")
-            self._smart_widget_config(ui["hist_light"], text=display.get("hist_light", "—"))
-            self._smart_widget_config(ui["prev_sess_close"], text=display.get("prev_close", "—"))
-            self._smart_widget_config(ui["status"], text="已載入上次快取，等待更新", fg="#607D8B")
+            result["saved_at"] = state.get("saved_at", "")
+            self.update_single_clinic_ui(idx, result, tracker, **_saved_estimates(display))
             logging.info(f"[CACHE] restored clinic dynamic state: room={room_code}, session={session_cn}, doctor={tracker.get('doc_name', '')}")
 
     def _create_other_programs_tab(self, tools_tab):
@@ -425,215 +423,69 @@ class ClinicTabMixin:
         self.url_status_label = ttk.Label(result_frame, text="就緒", foreground="gray")
         self.url_status_label.pack(side='left', padx=5)
 
-        # =================================================================
-        # --- 區塊 3: 目前門診動態 ---
-        # =================================================================
-        clinic_status_frame = ttk.LabelFrame(tools_tab, text="目前門診動態")
-        clinic_status_frame.pack(fill='both', expand=True, pady=0, anchor='n')
-
-        # ─── 浮動門診動態視窗:啟用開關 + 透明度(由「設定」分頁移來,就近放門診動態區) ───
-        floating_frame = ttk.LabelFrame(clinic_status_frame, text="浮動門診動態視窗", padding=8)
-        floating_frame.pack(fill='x', padx=5, pady=(4, 6))
-        _op_row = ttk.Frame(floating_frame)
-        _op_row.pack(fill='x')
-        ttk.Checkbutton(
-            _op_row,
-            text="啟用（半透明置頂、點擊穿透小窗）",
-            variable=self.clinic_widget_mode,
-            onvalue="floating", offvalue="off",
-            command=self._apply_clinic_widget_mode,
-        ).pack(side='left', pady=2)
-        ttk.Label(_op_row, text="透明度:").pack(side='left', padx=(16, 4))
-        ttk.Scale(
-            _op_row,
-            from_=0.25,
-            to=0.95,
-            variable=self.floating_clinic_opacity,
-            command=lambda v: self._set_floating_clinic_opacity(),
-            orient="horizontal",
-        ).pack(side='left', fill='x', expand=True)
-        ttk.Label(
-            floating_frame,
-            text=("半透明可拖曳小窗、點擊穿透(點得到後方 HIS),顯示下方三診、"
-                  "依電腦時間自動切早/午/晚。"),
-            foreground="gray",
-            style="Small.TLabel",
-            wraplength=560,
-            justify="left",
-        ).pack(anchor="w", pady=(2, 0))
-
+    def _create_clinic_tab(self, tab):
+        """「門診動態」分頁：每間診間一張卡，下面是桌面小窗的開關。"""
         self._ensure_clinic_room_model_from_disk()
+        fonts = theme.Fonts(tab, self.ui_font_scale)
+        compact = self.root.winfo_height() < fonts.px(860)
+        page = tk.Frame(tab, background=theme.WINDOW)
+        page.pack(fill="both", expand=True)
 
-        status_container = ttk.Frame(clinic_status_frame)
-        status_container.pack(fill='both', expand=True, padx=5, pady=(0, 5))
+        top = tk.Frame(page, background=theme.WINDOW)
+        top.pack(fill="x", pady=(fonts.px(6), fonts.px(8)))
+        tk.Label(top, text="號碼會自動更新。要看別的診間，直接改左上角的診間號碼再按 Enter。",
+                 font=fonts.get(13), background=theme.WINDOW, foreground=theme.MUTED).pack(side="left")
+        theme.button(top, "立即更新", self.force_refresh_clinic_lights, fonts).pack(side="right")
 
-        self.clinic_timecode_combos = []
-
-        self.clinic_ui_elements = []
-        # 門診動態：說明／標題再小一號；統計數字與大燈號字級維持
-        _cvf = max(11, self.f_sm + 4)
-        _ccf = max(7, self.f_sm)
-        _chdr_txt = max(9, self.f_sm + 1)
-        _chdr_room_slot = max(10, self.f_sm + 2)
-        _chdr_room_entry = max(11, self.f_sm + 3)
-        _clinic_cap = ("Microsoft JhengHei UI", _ccf)
-        _clinic_num = ("Arial", _cvf, "bold")
-        _clinic_sep_h = max(36, _cvf * 2 + 8)
-        _clinic_cap_fg = "#607D8B"
-        _clinic_hdr = ("Microsoft JhengHei UI", _chdr_txt)
-        _clinic_hdr_b = ("Microsoft JhengHei UI", _chdr_room_slot, "bold")
-        _clinic_room_font = ("Arial", _chdr_room_entry, "bold")
-
+        row = tk.Frame(page, background=theme.WINDOW)
+        row.pack(fill="x")
+        self.clinic_cards = []
         for i in range(CLINIC_ROOM_COUNT):
-            status_container.columnconfigure(i, weight=1)
-            shadow_frame = tk.Frame(status_container, bg="#E0E0E0")
-            shadow_frame.grid(row=0, column=i, padx=5, pady=2, sticky="nsew")
-            card_frame = tk.Frame(shadow_frame, bg="white")
-            card_frame.pack(fill="both", expand=True, padx=1, pady=1)
-
-            # --- 1. 標題列 ---
-            header_frame = tk.Frame(card_frame, bg="#F5F5F5", height=30)
-            header_frame.pack(fill='x', side='top')
-            tk.Label(header_frame, text="診間", font=_clinic_hdr, bg="#F5F5F5", fg="#555").pack(side='left', padx=(10, 2), pady=2)
-            entry = tk.Entry(header_frame, textvariable=self.clinic_room_vars[i], width=4,
-                             font=_clinic_room_font, justify='center',
-                             bd=0, bg="#F5F5F5", fg="#005A9C")
-            entry.pack(side='left', pady=2)
-            entry.bind('<Return>', self.force_refresh_clinic_lights)
-            entry.bind('<FocusOut>', self.force_refresh_clinic_lights)
-
-            lbl_slot = tk.Label(
-                header_frame,
-                text="—",
-                font=_clinic_hdr_b,
-                bg="#F5F5F5",
-                fg="#78909C",
-            )
-            lbl_slot.pack(side='left', padx=(4, 8), pady=2)
-
-            _combo_fs = max(8, _chdr_txt - 1)
-            tk.Label(header_frame, text="顯示時段", font=("Microsoft JhengHei UI", _combo_fs), bg="#F5F5F5", fg="#555").pack(side='left', padx=(0, 2), pady=2)
-            tc_combo = ttk.Combobox(
-                header_frame,
-                state="readonly",
-                width=14,
-                font=("Microsoft JhengHei UI", _combo_fs),
-                values=[lab for _, lab in CLINIC_DISPLAY_MODE_OPTIONS],
-            )
-            tc_combo.set(_clinic_display_mode_label(self.clinic_display_mode_vars[i].get()))
-            tc_combo.pack(side='left', pady=2)
-            self.clinic_timecode_combos.append(tc_combo)
-
-            def _on_clinic_display_mode_change(idx, combo, event=None):
-                key = _clinic_display_mode_from_label(combo.get())
-                self.clinic_display_mode_vars[idx].set(key)
-                self.force_refresh_clinic_lights()
-
-            tc_combo.bind("<<ComboboxSelected>>", lambda e, idx=i, c=tc_combo: _on_clinic_display_mode_change(idx, c))
-
-            lbl_doc_name = tk.Label(header_frame, text="", font=("Microsoft JhengHei UI", max(_chdr_room_slot + 1, 11), "bold"), bg="#F5F5F5", fg="#00796B")
-            lbl_doc_name.pack(side='left', padx=(5, 5), pady=2)
-
-            btn_reset = ttk.Button(header_frame, text="重製平均", style="Reset.TButton",
-                                   command=lambda idx=i: self.reset_clinic_stats(idx))
-            btn_reset.pack(side='right', padx=5, pady=2)
-
-            tk.Frame(card_frame, bg="#005A9C", height=2).pack(fill='x')
-
-            # --- 2. 燈號顯示區 ---
-            light_container = tk.Frame(card_frame, bg="white", pady=5)
-            light_container.pack(fill='x')
-            tk.Label(light_container, text="目前燈號", font=_clinic_cap, bg="white", fg=_clinic_cap_fg).pack(anchor="center")
-            led_box = tk.Frame(light_container, bg="black", padx=15, pady=2)
-            led_box.pack(pady=2, anchor="center")
-            lbl_light = tk.Label(led_box, text="--", font=("Arial", 36, "bold"), fg="#FF3333", bg="black", width=3)
-            lbl_light.pack()
-            lbl_status = tk.Label(light_container, text="等待更新...", font=_clinic_cap, bg="white", fg=_clinic_cap_fg)
-            lbl_status.pack(pady=(2, 0), anchor="center")
-
-            # --- 3. 數據統計區：列0 即時四欄；列2 剩餘/歷史燈號/上一時段關診 ---
-            stats_frame = tk.Frame(card_frame, bg="white", pady=4)
-            stats_frame.pack(fill='x', padx=10, pady=(0, 6))
-
-            for _c in (0, 2, 4, 6):
-                stats_frame.columnconfigure(_c, weight=1)
-
-            # 列0：即時四欄
-            f_col1 = tk.Frame(stats_frame, bg="white"); f_col1.grid(row=0, column=0, sticky="nsew", padx=2)
-            tk.Label(f_col1, text="掛號總數", font=_clinic_cap, bg="white", fg=_clinic_cap_fg, justify="center").pack(anchor="center", pady=(0, 2))
-            lbl_total = tk.Label(f_col1, text="-", font=_clinic_num, bg="white", fg="#333333"); lbl_total.pack(anchor="center")
-            tk.Frame(stats_frame, width=1, bg="#E0E0E0", height=_clinic_sep_h).grid(row=0, column=1, sticky="ns")
-
-            f_col2 = tk.Frame(stats_frame, bg="white"); f_col2.grid(row=0, column=2, sticky="nsew", padx=2)
-            tk.Label(f_col2, text="總完成數", font=_clinic_cap, bg="white", fg=_clinic_cap_fg, justify="center").pack(anchor="center", pady=(0, 2))
-            lbl_comp_all = tk.Label(f_col2, text="-", font=_clinic_num, bg="white", fg="#1565C0"); lbl_comp_all.pack(anchor="center")
-            tk.Frame(stats_frame, width=1, bg="#E0E0E0", height=_clinic_sep_h).grid(row=0, column=3, sticky="ns")
-
-            f_col3 = tk.Frame(stats_frame, bg="white"); f_col3.grid(row=0, column=4, sticky="nsew", padx=2)
-            tk.Label(f_col3, text="照光(跳號)完成", font=_clinic_cap, bg="white", fg=_clinic_cap_fg, justify="center").pack(anchor="center", pady=(0, 2))
-            lbl_photo = tk.Label(f_col3, text="-", font=_clinic_num, bg="white", fg="#7B1FA2"); lbl_photo.pack(anchor="center")
-            tk.Frame(stats_frame, width=1, bg="#E0E0E0", height=_clinic_sep_h).grid(row=0, column=5, sticky="ns")
-
-            f_col4 = tk.Frame(stats_frame, bg="white"); f_col4.grid(row=0, column=6, sticky="nsew", padx=2)
-            tk.Label(f_col4, text="候診(已報到)", font=_clinic_cap, bg="white", fg=_clinic_cap_fg, justify="center").pack(anchor="center", pady=(0, 2))
-            lbl_waiting = tk.Label(f_col4, text="-", font=_clinic_num, bg="white", fg="#009688"); lbl_waiting.pack(anchor="center")
-
-            tk.Frame(stats_frame, bg="#E0E0E0", height=1).grid(row=1, column=0, columnspan=7, sticky="ew", pady=6)
-
-            # 列2：推估剩餘 | 歷史平均當前診號 | 上一時段關診時間
-            t_est = tk.Frame(stats_frame, bg="white"); t_est.grid(row=2, column=0, columnspan=2, sticky="nsew", padx=2)
-            tk.Label(t_est, text="推估剩餘時間", font=_clinic_cap, bg="white", fg=_clinic_cap_fg, justify="center").pack(anchor="center", pady=(0, 2))
-            lbl_est_remain = tk.Label(t_est, text="—", font=_clinic_num, bg="white", fg="#E65100"); lbl_est_remain.pack(anchor="center")
-            tk.Frame(stats_frame, width=1, bg="#E0E0E0", height=_clinic_sep_h).grid(row=2, column=2, sticky="ns")
-
-            t_hist = tk.Frame(stats_frame, bg="white"); t_hist.grid(row=2, column=3, columnspan=2, sticky="nsew", padx=2)
-            tk.Label(t_hist, text="近月此刻平均診號", font=_clinic_cap, bg="white", fg=_clinic_cap_fg, justify="center").pack(anchor="center", pady=(0, 2))
-            lbl_hist_light = tk.Label(t_hist, text="—", font=_clinic_num, bg="white", fg="#6A1B9A"); lbl_hist_light.pack(anchor="center")
-            tk.Frame(stats_frame, width=1, bg="#E0E0E0", height=_clinic_sep_h).grid(row=2, column=5, sticky="ns")
-
-            t_prev = tk.Frame(stats_frame, bg="white"); t_prev.grid(row=2, column=6, sticky="nsew", padx=2)
-            tk.Label(t_prev, text="上一時段關診", font=_clinic_cap, bg="white", fg=_clinic_cap_fg, justify="center").pack(anchor="center", pady=(0, 2))
-            lbl_prev_close = tk.Label(t_prev, text="—", font=_clinic_num, bg="white", fg="#5D4037"); lbl_prev_close.pack(anchor="center")
-
-            # curr_avg: 背景計算用，不顯示於 UI
-            lbl_curr_avg = tk.Label(card_frame, text="-", font=_clinic_num, bg="white", fg="#1976D2")
-            # 故意不 pack/grid，保持不可見
-
-            self.clinic_ui_elements.append({
-                "light": lbl_light, "total": lbl_total, "waiting": lbl_waiting,
-                "photo": lbl_photo, "comp_all": lbl_comp_all,
-                "status": lbl_status, "card_bg": card_frame,
-                "doc_name": lbl_doc_name,
-                "slot_banner": lbl_slot,
-                "curr_avg": lbl_curr_avg,
-                "est_remain": lbl_est_remain,
-                "hist_light": lbl_hist_light,
-                "prev_sess_close": lbl_prev_close,
-            })
-
-        for idx in range(CLINIC_ROOM_COUNT):
-            tc0 = resolve_clinic_reg64_time_code(self.clinic_display_mode_vars[idx].get())
-            sb = self.clinic_ui_elements[idx]["slot_banner"]
-            sb.config(text=reg64_slot_cn(tc0) or "—", fg=reg64_slot_label_color(tc0))
+            row.columnconfigure(i, weight=1, uniform="card")
+            card = ClinicCard(row, fonts, self.clinic_room_vars[i], self.clinic_display_mode_vars[i],
+                              compact=compact, on_change=self.force_refresh_clinic_lights,
+                              on_reset=lambda idx=i: self.reset_clinic_stats(idx))
+            card.grid(row=0, column=i, sticky="nsew", padx=fonts.px(5))
+            card.show(CardView(slot=slot_name(resolve_clinic_reg64_time_code(self.clinic_display_mode_vars[i].get()))))
+            self.clinic_cards.append(card)
+        self._create_floating_controls(page, fonts)
 
         self._prepaint_clinic_dynamic_state()
-
         if getattr(self, "_clinic_lights_poll_armed", False):
             self.root.after(80, self._clinic_tab_first_paint_refresh)
         else:
             self._start_clinic_lights_polling_once()
 
+    def _create_floating_controls(self, page, fonts):
+        row = tk.Frame(page, background=theme.WINDOW)
+        row.pack(fill="x", pady=(fonts.px(16), 0))
+        tk.Label(row, text="桌面小窗", font=fonts.get(15, True), background=theme.WINDOW,
+                 foreground=theme.INK).pack(side="left")
+        toggle = theme.button(row, "", self._toggle_floating_clinic, fonts, primary=True)
+        toggle.pack(side="left", padx=fonts.px(14))
+
+        def refresh(*_args):
+            shown = self._normalize_widget_mode(self.clinic_widget_mode.get()) == "floating"
+            toggle.configure(text="關閉小窗" if shown else "開啟小窗")
+
+        # 小窗自己的關閉鈕、F7 也會改這個變數；按鈕的字要跟著變
+        self.clinic_widget_mode.trace_add("write", refresh)
+        refresh()
+        tk.Label(row, text="透明度", font=fonts.get(13), background=theme.WINDOW,
+                 foreground=theme.MUTED).pack(side="left", padx=(0, fonts.px(6)))
+        ttk.Scale(row, from_=0.25, to=0.95, variable=self.floating_clinic_opacity, orient="horizontal",
+                  length=fonts.px(180), command=lambda _v: self._set_floating_clinic_opacity()).pack(side="left")
+        tk.Label(row, text="把號碼浮在 HIS 旁邊，不擋滑鼠。", font=fonts.get(13), background=theme.WINDOW,
+                 foreground=theme.MUTED).pack(side="left", padx=fonts.px(14))
+
     def _reset_clinic_display_modes_to_auto(self):
-        """跨越預設時段切換點時，將兩張卡的顯示時段重設為依電腦時間。"""
+        """跨越預設時段切換點時，將每張卡的顯示時段重設為依電腦時間。"""
         if not hasattr(self, "clinic_display_mode_vars"):
             return
         for idx, var in enumerate(self.clinic_display_mode_vars):
             var.set("auto")
-            if idx < len(getattr(self, "clinic_timecode_combos", [])):
-                try:
-                    self.clinic_timecode_combos[idx].set(_clinic_display_mode_label("auto"))
-                except tk.TclError:
-                    pass
+            if idx < len(self.clinic_cards):
+                self.clinic_cards[idx].mode_changed()
         self.save_clinic_settings()
 
     def _update_reg64_public_cache(self, room_code, data):
@@ -675,7 +527,7 @@ class ClinicTabMixin:
         return out
 
     def _ensure_clinic_room_model_from_disk(self):
-        """建立門診動態用的診間／時段變數（不依賴小工具分頁 UI），供背景輪詢使用。"""
+        """建立門診動態用的診間／時段變數（不依賴分頁是否已開過），供背景輪詢使用。"""
         if getattr(self, "clinic_room_vars", None):
             return
         saved_settings = self.load_clinic_settings()
@@ -695,10 +547,8 @@ class ClinicTabMixin:
             tk.StringVar(value=_normalize_clinic_display_mode(saved_modes[j]))
             for j in range(CLINIC_ROOM_COUNT)
         ]
-        if not hasattr(self, "clinic_timecode_combos"):
-            self.clinic_timecode_combos = []
-        if not hasattr(self, "clinic_ui_elements"):
-            self.clinic_ui_elements = []
+        if not hasattr(self, "clinic_cards"):
+            self.clinic_cards = []
 
     def _start_clinic_lights_polling_once(self):
         if getattr(self, "_shutting_down", False):
@@ -710,7 +560,7 @@ class ClinicTabMixin:
         self._update_clinic_lights_loop()
 
     def _clinic_tab_first_paint_refresh(self):
-        """小工具分頁首次建置後立刻拉一次資料，讓卡片有初值且不與背景排程打架。"""
+        """門診動態分頁首次建置後立刻拉一次資料，讓卡片有初值且不與背景排程打架。"""
         if getattr(self, "_shutting_down", False):
             return
         cid = getattr(self, "clinic_loop_id", None)
@@ -1049,6 +899,7 @@ class ClinicTabMixin:
                         cached_result.setdefault("completed", 0)
                         # [2026-07-26 外審] 這條退避/斷線回退路徑同樣是快取,要標記。
                         cached_result["from_cache"] = True
+                        cached_result["saved_at"] = cached_state.get("saved_at", "")
                         display = cached_state.get("last_display") or {}
 
                         def update_cached_ui(
@@ -1057,17 +908,8 @@ class ClinicTabMixin:
                             track=tracker,
                             display_cache=display,
                         ):
-                            # [2026-06-19] 先呼叫(最前面會擷取浮動快取、自身有 els 防護),
-                            # 再 guard 後面額外 widget → 沒開過門診分頁也能餵浮動視窗。
-                            self.update_single_clinic_ui(index, result, track, display_cache.get("curr_avg", "-"))
-                            if index >= len(getattr(self, "clinic_ui_elements", ())):
-                                return
-                            ui = self.clinic_ui_elements[index]
-                            self._smart_widget_config(ui["comp_all"], text=str(result.get("completed", 0)))
-                            self._smart_widget_config(ui["est_remain"], text=display_cache.get("est_remain", "—"), fg="#E65100")
-                            self._smart_widget_config(ui["hist_light"], text=display_cache.get("hist_light", "—"))
-                            self._smart_widget_config(ui["prev_sess_close"], text=display_cache.get("prev_close", "—"))
-                            self._smart_widget_config(ui["status"], text="保留上次快取，等待連線恢復", fg="#607D8B")
+                            self.update_single_clinic_ui(index, result, track, retrying=True,
+                                                         **_saved_estimates(display_cache))
 
                         self.root.after(0, update_cached_ui)
                         source_timing["backoff_skip"] += 1
@@ -1418,38 +1260,12 @@ class ClinicTabMixin:
                 def update_ui(
                     index=i,
                     result=data,
-                    c_avg=current_session_avg_str,
                     est=estimated_remain_str,
                     track=track_copy,
                     psc=prev_sess_close_str,
                     hl=hist_light_str,
                 ):
-                    # [2026-06-19] 先呼叫(它最前面會擷取浮動門診快取,且自身有 els 防護)
-                    # → 即使使用者沒開過門診分頁(clinic_ui_elements 空)也能餵浮動視窗;
-                    # 再 guard 後面只在有 UI 時才跑的額外 widget。
-                    self.update_single_clinic_ui(index, result, track, c_avg)
-                    if index >= len(getattr(self, "clinic_ui_elements", ())):
-                        return
-                    ui = self.clinic_ui_elements[index]
-
-                    self._smart_widget_config(ui['comp_all'], text=str(result.get('completed', 0)))
-                    self._smart_widget_config(ui['prev_sess_close'], text=psc)
-                    self._smart_widget_config(ui['hist_light'], text=hl)
-                    est_disp = est if est and est != "-" else "—"
-                    self._smart_widget_config(ui['est_remain'], text=est_disp, fg="#E65100")
-
-                    status_txt = result.get('status', '')
-                    light_val = result.get('light', '')
-
-                    if "休診" in status_txt or light_val == "休" or status_txt == "本日停診":
-                        self._smart_widget_config(ui['total'], text="-")
-                        self._smart_widget_config(ui['comp_all'], text="-")
-                        self._smart_widget_config(ui['waiting'], text="-")
-                        self._smart_widget_config(ui['photo'], text="-")
-                        self._smart_widget_config(ui['curr_avg'], text="-")
-                        self._smart_widget_config(ui['est_remain'], text="—")
-                        self._smart_widget_config(ui['hist_light'], text="—")
-                        self._smart_widget_config(ui['prev_sess_close'], text="—")
+                    self.update_single_clinic_ui(index, result, track, est=est, hist=hl, prev=psc)
 
                 self.root.after(0, update_ui)
 
@@ -1546,112 +1362,23 @@ class ClinicTabMixin:
                     self._capture_floating_status(index, result, {})
         except Exception:
             logging.debug("[浮動門診] 錯誤狀態擷取失敗", exc_info=True)
-        els = getattr(self, "clinic_ui_elements", None)
-        if not els or index >= len(els):
-            return
-        ui = els[index]
-        status_txt = result.get('status', '連線異常')
-        self._smart_widget_config(ui['status'], text=status_txt, fg="red")
-        self._smart_widget_config(ui['light'], text="--", fg="gray")
-        tc_raw = result.get("reg64_time_code", "")
-        cn = reg64_slot_cn(tc_raw)
-        if "slot_banner" in ui:
-            self._smart_widget_config(
-                ui["slot_banner"],
-                text=cn or "—",
-                fg=reg64_slot_label_color(tc_raw),
-            )
-        if cn:
-            self._smart_widget_config(ui['doc_name'], text="", fg="#00796B")
-        for k in ("prev_sess_close", "est_remain", "hist_light"):
-            if k in ui:
-                self._smart_widget_config(ui[k], text="—")
+        cards = getattr(self, "clinic_cards", ())
+        if index < len(cards):
+            cards[index].show(error_view(result))
 
-    # [新增] 獨立的 UI 更新函數，方便在「停止查詢」時也能呼叫
-    def update_single_clinic_ui(self, index, result, tracker, c_avg="-"):
-        # [2026-06-19] 浮動門診動態:在最前面就擷取(不依賴門診分頁是否已建好 UI)。
-        # 之前掛在函式尾端,但若使用者沒開過門診分頁,clinic_ui_elements 為空 → 下面
-        # 提早 return → 浮動視窗永遠拿不到資料而顯示 "?"。改放最前面、與 UI 無關。
+    def update_single_clinic_ui(self, index, result, tracker, *, est="", hist="", prev="", retrying=False):
+        """把一間診間的結果交給浮動小窗和卡片。
+
+        小窗要排在前面：使用者可能從沒開過「門診動態」分頁，那時沒有卡片可畫，小窗仍要有資料。
+        """
         try:
             self._capture_floating_status(index, result, tracker)
         except Exception:
-            pass
-        els = getattr(self, "clinic_ui_elements", None)
-        if not els or index >= len(els):
-            return
-        ui = els[index]
-
-        # 醫師姓名（早午晚已顯示於診間代號後方）
-        doc_name = result.get('doc_name') or tracker.get('doc_name', '')
-        slot_cn = reg64_slot_cn(result.get("reg64_time_code", ""))
-        doc_line = doc_name or (f"（{slot_cn}）" if slot_cn else "")
-        self._smart_widget_config(ui['doc_name'], text=doc_line, fg="#00796B")
-
-        if "slot_banner" in ui:
-            self._smart_widget_config(
-                ui["slot_banner"],
-                text=slot_cn or "—",
-                fg=reg64_slot_label_color(result.get("reg64_time_code", "")),
-            )
-
-        # [修正] season_avg 由呼叫端 update_ui 計算後傳入並更新，這裡跳過避免雙重計算
-        # (update_ui closure 在 L2814 設定 ui['season_avg'])
-
-        # 目前平均（預估剩餘由 update_ui 寫入 est_remain）
-        self._smart_widget_config(ui['curr_avg'], text=c_avg)
-        self._smart_widget_config(ui['photo'], text=str(tracker.get('phototherapy_count', 0)))
-
-        # 燈號
-        light_val = result.get('light', '--')
-        if light_val == "0" or light_val == "--":
-            self._smart_widget_config(ui['light'], text="--", fg="#FF3333")
-        else:
-            self._smart_widget_config(ui['light'], text=light_val, fg="#FF0000")
-
-        # 狀態與背景
-        status_txt = result.get('status', '')
-
-        if tracker.get('actual_closing_dt'):
-            # 已關診且程式有記錄到關診時刻時才附時間
-            t_str = tracker['actual_closing_dt'].strftime("%H:%M")
-            self._smart_widget_config(ui['status'], text=f"已關診 ({t_str})", fg="#D32F2F")
-            self._smart_widget_config(ui['card_bg'], bg="#F0F0F0")
-            self._smart_widget_config(ui['total'], text=str(result.get('total', '-')))
-            self._smart_widget_config(ui['waiting'], text=str(result.get('waiting', '-')))
-        elif result.get("is_closed"):
-            # 網頁已關診（如燈號 99 (已關診)）但無解析到關診時刻：只顯示「已關診」
-            self._smart_widget_config(ui['status'], text="已關診", fg="#D32F2F")
-            self._smart_widget_config(ui['card_bg'], bg="#F0F0F0")
-            self._smart_widget_config(ui['total'], text=str(result.get('total', '-')))
-            self._smart_widget_config(ui['waiting'], text=str(result.get('waiting', '-')))
-        elif "休診" in status_txt:
-            self._smart_widget_config(ui['status'], text="本日/時段休診", fg="#78909C")
-            self._smart_widget_config(ui['card_bg'], bg="#ECEFF1")
-            self._smart_widget_config(ui['doc_name'], fg="#90A4AE")
-        elif "尚未開診" in status_txt:
-            self._smart_widget_config(ui['status'], text="尚未開診", fg="#1565C0")
-            self._smart_widget_config(ui['card_bg'], bg="#F5F9FF")
-        elif "本日停診" in status_txt or (result.get('is_stopped') and result.get('true_schedule_dayoff')):
-            self._smart_widget_config(ui['status'], text="本日停診", fg="#78909C")
-            self._smart_widget_config(ui['card_bg'], bg="#ECEFF1")
-            self._smart_widget_config(ui['doc_name'], fg="#90A4AE")
-        elif result.get("from_cache") or "快取" in status_txt:
-            # [2026-07-26 審查 ★把舊資料講成即時★] 從磁碟狀態還原的路徑(開窗/切分頁時)
-            # 會把 status 設成「上次快取」,但這裡原本沒有對應分支 → 掉進下面的
-            # 「正常看診中」→ 顯示【綠色的「更新於 <現在時刻>」】。
-            # 那份候診人數可能是幾小時前、甚至上一個時段留下的,醫師卻會據此判斷
-            # 要不要現在過去診間。顯示層必須說出程式確知的事:這是快取、不是即時。
-            # (顏色與另一條快取路徑「保留上次快取,等待連線恢復」一致。)
-            self._smart_widget_config(ui['card_bg'], bg="#FAFAFA")
-            self._smart_widget_config(ui['status'], text="上次快取(非即時)", fg="#607D8B")
-            self._smart_widget_config(ui['total'], text=str(result.get('total', '-')))
-            self._smart_widget_config(ui['waiting'], text=str(result.get('waiting', '-')))
-        else:
-            # 正常看診中
-            self._smart_widget_config(ui['card_bg'], bg="white")
-            self._smart_widget_config(ui['status'], text=f"更新於 {datetime.now().strftime('%H:%M')}", fg="green")
-            self._smart_widget_config(ui['total'], text=str(result.get('total', '-')))
-            self._smart_widget_config(ui['waiting'], text=str(result.get('waiting', '-')))
+            logging.debug("[浮動門診] 狀態擷取失敗", exc_info=True)
+        cards = getattr(self, "clinic_cards", ())
+        if index < len(cards):
+            cards[index].show(card_view(result, tracker, datetime.now(), est=est, hist=hist, prev=prev,
+                                        retrying=retrying))
 
     def _overrun_effective_tc(self, room_code, tc):
         """早診/午診拖班的有效輪詢時段:讀「所有更早時段」tracker 狀態(最早→最晚),委派純函式

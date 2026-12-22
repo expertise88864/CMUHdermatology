@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""P2-06 第五刀(a) 第二批：勿擾窗、已寄止掛信紀錄、Tk 重繪小工具。
+"""P2-06 第五刀(a) 第二批：勿擾窗、已寄止掛信紀錄。
 
 ★這一批不只是搬家★ 搬 `_load_alert_email_sent` 的時候發現它用的是
 `load_json_dict`（分不出「檔案不存在」與「被鎖住讀不到」），而寫回時會把
@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import ast
 import inspect
-import io
 import json
 import os
 from datetime import date, datetime, timedelta
@@ -18,7 +17,6 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from cmuh_common import alert_state as als
-from cmuh_common import tk_widgets as tw
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -269,73 +267,8 @@ class TestTheAppIsWiredToTheGuard:
         assert missing == [], f"這些地方寫了已寄紀錄卻沒過守衛：{missing}"
 
 
-# ── Tk 重繪小工具 ────────────────────────────────────────────────────────
-class _FakeWidget:
-    """★重點就是它不是 Tk★ 這兩支原本只有開得起視窗才驗得到。"""
-
-    def __init__(self, **initial):
-        self.values = dict(initial)
-        self.config_calls = []
-
-    def cget(self, key):
-        if key not in self.values:
-            raise KeyError(key)
-        return self.values[key]
-
-    def config(self, **kwargs):
-        self.config_calls.append(dict(kwargs))
-        self.values.update(kwargs)
-
-
-class TestConfigIfChanged:
-
-    def test_nothing_changed_means_no_redraw(self):
-        w = _FakeWidget(text="12", fg="#000")
-        assert tw.config_if_changed(w, text="12", fg="#000") is False
-        assert w.config_calls == []
-
-    def test_one_difference_reapplies_everything(self):
-        """★不是只設有變的那一項★ 一起設才不會出現半新半舊的外觀。"""
-        w = _FakeWidget(text="12", fg="#000")
-        assert tw.config_if_changed(w, text="13", fg="#000") is True
-        assert w.config_calls == [{"text": "13", "fg": "#000"}]
-
-    def test_an_unreadable_option_is_treated_as_changed(self):
-        """★讀不到現值就無從比較★ 這時跳過重繪會讓畫面停在舊資料上。"""
-        w = _FakeWidget(text="12")          # 沒有 fg → cget 會拋
-        assert tw.config_if_changed(w, fg="#111") is True
-        assert w.config_calls == [{"fg": "#111"}]
-
-
-# ── 分層本身 ─────────────────────────────────────────────────────────────
-def test_the_moved_modules_do_not_drag_tkinter_in():
-    """`tk_widgets` 不 import tkinter —— 那正是它可以用假 widget 測的原因。"""
-    with io.open(os.path.join(REPO_ROOT, "src", "cmuh_common", "tk_widgets.py"),
-                 encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    imported = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import)
-                for a in n.names]
-    imported += [n.module or "" for n in ast.walk(tree)
-                 if isinstance(n, ast.ImportFrom)]
-    assert not any("tkinter" in m for m in imported), imported
-
-
 def test_the_methods_really_left_main():
-    """搬走的就不要留一份在 main.py（`_smart_widget_config` 例外，見下）。"""
+    """搬走的就不要留一份在 main.py。"""
     import main
     for gone in ("_load_alert_email_sent",):
         assert not hasattr(main.AutomationApp, gone), f"{gone} 還在 AutomationApp"
-
-
-def test_the_kept_forwarder_is_a_deliberate_choice():
-    """★`_smart_widget_config` 刻意留一層轉發★
-
-    全檔 57 個呼叫點；為了拿掉一行轉發而改 57 處，風險與雜訊都大於收穫。
-    這支測試把那個決定與理由釘在一起，免得下次有人以為是漏掉的。
-    """
-    import main
-    src = inspect.getsource(main.AutomationApp._smart_widget_config)
-    assert "_config_if_changed" in src, "轉發沒有接到搬出去的那支"
-    from _main_sources import main_text
-    assert main_text().count("self._smart_widget_config(") >= 20, (
-        "呼叫點變少了 → 當初「不值得改 57 處」的理由要重新評估")

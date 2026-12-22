@@ -112,9 +112,6 @@ from cmuh_common.alert_state import (
 from cmuh_common.tk_stability import (
     pump_log_records as _pump_log_records,
 )
-from cmuh_common.tk_widgets import (
-    config_if_changed as _config_if_changed,
-)
 from cmuh_common.appt_utils import (
     reg52_docno_for_dayoff_table as _reg52_docno_for_dayoff_table,
 )
@@ -7413,6 +7410,7 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         self._create_summary_tab_content(summary_tab)
 
         self._register_lazy_tab("未來週次查詢", lambda frame: self._create_future_weeks_tab(frame))
+        self._register_lazy_tab("門診動態", lambda frame: self._create_clinic_tab(frame))
         self._register_lazy_tab("診斷書", lambda frame: self._create_certificate_tab(frame))
         self._register_lazy_tab("小工具", lambda frame: self._create_other_programs_tab(frame))
         self._register_lazy_tab("縮寫速寫", lambda frame: self._create_abbrev_tab(frame))
@@ -7560,13 +7558,6 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         for child in widget.winfo_children():
             self._bind_mousewheel_recursive(child, callback)
 
-    def _smart_widget_config(self, widget, **kwargs):
-        # [P2-06 第五刀 2026-08-02] 邏輯搬到 tk_widgets.config_if_changed（可用假
-        # widget 測）。★這裡刻意留一層轉發★：全檔有 57 個呼叫點，為了拿掉一行
-        # 轉發而改 57 處，風險與雜訊都大於收穫 —— 分層要的是「東西在該在的地方」，
-        # 不是「main.py 少一個 method」。
-        _config_if_changed(widget, **kwargs)
-
     def _register_lazy_tab(self, title, builder):
         frame = ttk.Frame(self.notebook, padding=10)
         hint = ttk.Label(frame, text="首次開啟時載入中...", style="LazyHint.TLabel")
@@ -7617,7 +7608,7 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
 
         # 2. [修正] 用 grid_remove()/grid() 取代 pack_forget()/pack()
         #    僅在狀態改變時呼叫，減少不必要的版面重算
-        hide_links = selected_tab_text in ("診斷書", "小工具", "縮寫速寫", "休閒模式", "設定")
+        hide_links = selected_tab_text in ("門診動態", "診斷書", "小工具", "縮寫速寫", "休閒模式", "設定")
         if hide_links != self._bottom_links_hidden:
             self._bottom_links_hidden = hide_links
             if hide_links:
@@ -7765,7 +7756,7 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
 
         _step("階段文字", lambda: self.startup_phase_text.set("背景任務"))
         _step("背景任務", self.start_background_tasks)
-        # 門診動態：勿等「小工具」懶載入才輪詢，否則無法累積關診／掛號統計與總覽 reg64 快取
+        # 門診動態：勿等分頁懶載入才輪詢，否則無法累積關診／掛號統計與總覽 reg64 快取
         _step("門診動態輪詢",
               lambda: self.root.after(450, self._start_clinic_lights_polling_once))
         _step("熱鍵模組載入", self._start_hotkey_module_loading)

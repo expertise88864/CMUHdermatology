@@ -20,6 +20,7 @@ from _main_sources import main_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_SRC = main_text()
+ABBREV_SRC = (ROOT / "src" / "cmuh_common" / "abbrev_tab.py").read_text(encoding="utf-8")
 
 
 # ══ #3 縮寫：三項固定 True，即使存檔是 False ═══════════════════════════════════
@@ -54,6 +55,8 @@ def test_removed_setting_vars_are_gone():
                  "clinic_night_monitor_var", "abbrev_ime_skip_var",
                  "abbrev_trailing_space_var", "abbrev_close_external_var"):
         assert gone not in MAIN_SRC, f"{gone} 應已移除"
+        assert gone not in ABBREV_SRC, f"{gone} 應已移除"
+    assert "def _create_abbrev_tab(" in ABBREV_SRC      # 縮寫頁再搬家時，這裡要跟著換檔
 
 
 def test_external_clinics_forced_shown():

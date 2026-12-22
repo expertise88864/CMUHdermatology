@@ -8,6 +8,8 @@ from cmuh_common import ui_theme as theme
     (theme.INK, theme.SURFACE), (theme.INK, theme.WINDOW),
     (theme.MUTED, theme.SURFACE), (theme.MUTED, theme.WINDOW),
     (theme.FADED, theme.SURFACE), (theme.FADED, theme.SURFACE_PAST),
+    (theme.LAMP, theme.BOARD), (theme.ON_BRAND, theme.BOARD), (theme.ON_BOARD_MUTED, theme.BOARD),
+    (theme.FADED, theme.BOARD_OFF), (theme.STOPPED.ink, theme.BOARD_OFF), (theme.NEAR.ink, theme.BOARD_OFF),
     (theme.BRAND, theme.SURFACE), (theme.BRAND, theme.WINDOW), (theme.ON_BRAND, theme.BRAND),
     *((ink, theme.SURFACE) for ink in theme.SESSION_INK.values()),
     *((tone.ink, tone.fill or theme.SURFACE)

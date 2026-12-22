@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import tkinter as tk
 import tkinter.font as tkfont
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 TEXT_FAMILY = "Microsoft JhengHei UI"
 #: Windows 10 以後內建、字寬固定的看板字體；沒有時依序改用後面的字型。
@@ -25,6 +25,10 @@ LINE = "#D3DCDF"            # 區塊之間的線
 HAIRLINE = "#E6ECEE"        # 區塊之內的線
 BRAND = "#0A5A78"           # 今天、選取中、可以按的文字
 ON_BRAND = "#FFFFFF"
+BOARD = "#12222A"           # 看板亮著（資料是即時的）
+BOARD_OFF = "#EFF3F4"       # 看板沒亮
+LAMP = "#FFD27A"            # 看板上的號碼
+ON_BOARD_MUTED = "#9FB4BD"
 MORNING = "#A34A00"
 AFTERNOON = "#0B6390"
 EVENING = "#4B4F9A"
@@ -77,3 +81,12 @@ class Fonts:
                 root=self._root, family=self._number_family if number else TEXT_FAMILY,
                 size=-key[0], weight="bold" if bold else "normal")
         return self._cache[key]
+
+
+def button(parent: tk.Misc, text: str, command: Any, fonts: Fonts, *, primary: bool = False) -> tk.Button:
+    """平面按鈕。一個畫面最多一顆 `primary`。可用 Tab 移到、空白鍵按下。"""
+    ink, fill, press = ((ON_BRAND, BRAND, "#084A63") if primary else (BRAND, SURFACE, WINDOW))
+    return tk.Button(parent, text=text, command=command, font=fonts.get(13, primary), relief="flat", borderwidth=0,
+                     foreground=ink, background=fill, activeforeground=ink, activebackground=press,
+                     padx=fonts.px(14), pady=fonts.px(4), cursor="hand2", takefocus=True,
+                     highlightthickness=1, highlightbackground=fill if primary else LINE, highlightcolor=INK)
