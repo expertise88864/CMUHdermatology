@@ -165,8 +165,12 @@ class ShellMixin:
         self.hotkey_text_label.grid(row=0, column=1, sticky="e")
 
     def _on_window_resized(self, event: Any) -> None:
-        if event.widget is self.root:
-            self.sidebar.arrange(event.width < self._shell_fonts.px(NARROW_WINDOW))
+        if event.widget is not self.root:
+            return
+        self.sidebar.arrange(event.width < self._shell_fonts.px(NARROW_WINDOW))
+        panel = getattr(self, "doctor_panel", None)
+        if panel is not None and panel.winfo_manager() not in ("", "grid" if self._panel_fits_beside(event.width) else "place"):
+            self._show_doctor_panel(True)          # 改放旁邊，或改蓋在月曆上
 
     # ── 分頁 ─────────────────────────────────────────────────────────
     def _page_padding(self, title: str) -> tuple[int, int, int, int]:
@@ -263,6 +267,9 @@ class ShellMixin:
             text += f"　{'、'.join(old) if len(old) <= 3 else f'{len(old)} 位醫師'}還是舊資料"
         self._data_time.configure(text=text, foreground=theme.NEAR.ink if old else theme.MUTED)
 
+    def _panel_fits_beside(self, width: int) -> bool:
+        return width >= self._shell_fonts.px(NARROW_WINDOW + self.doctor_panel.WIDTH)
+
     def _show_doctor_panel(self, shown: bool) -> None:
         """寬的視窗把月曆縮窄、放在旁邊；窄的直接蓋在右邊，不再壓縮月曆。"""
         panel = getattr(self, "doctor_panel", None)
@@ -273,7 +280,7 @@ class ShellMixin:
         if not shown:
             return
         fonts = self._shell_fonts
-        if self.root.winfo_width() >= fonts.px(NARROW_WINDOW + panel.WIDTH):
+        if self._panel_fits_beside(self.root.winfo_width()):
             panel.grid(row=1, column=1, sticky="ns", padx=(0, fonts.px(8)))
         else:
             panel.place(in_=self.notebook, relx=1.0, rely=0, relheight=1.0, height=-self._links_height, anchor="ne")

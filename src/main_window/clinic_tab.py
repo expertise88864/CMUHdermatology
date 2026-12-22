@@ -726,6 +726,15 @@ class ClinicTabMixin:
             except Exception:  # noqa: BLE001  root 已死 → 程式本身在收了
                 logging.debug("診間燈號迴圈重排失敗", exc_info=True)
 
+    def _redraw_calendar_after_lights(self) -> None:
+        """燈號更新後重畫月曆：今天的時段過了沒、結束時幾個人，都看這份資料。"""
+        if getattr(self, "_shutting_down", False) or getattr(self, "summary_calendar", None) is None:
+            return
+        try:
+            self._schedule_refresh()
+        except Exception:
+            logging.debug("月曆重繪排程失敗（門診動態後）", exc_info=True)
+
     def _update_clinic_lights_loop_body(self):
         if getattr(self, "_shutting_down", False):
             return
@@ -1243,17 +1252,7 @@ class ClinicTabMixin:
             self._poll_overrun_current_sessions(overrun_rooms)
 
             # 門診動態快取更新後一併重繪總覽／未來週次月曆（逾時列、reg64 人數），與 _schedule_refresh 節流一致
-            def _after_clinic_fetch_schedule_calendar():
-                if getattr(self, "_shutting_down", False):
-                    return
-                if not hasattr(self, "summary_calendar_widgets"):
-                    return
-                try:
-                    self._schedule_refresh()
-                except Exception:
-                    logging.debug("月曆重繪排程失敗（門診動態後）", exc_info=True)
-
-            self.root.after(0, _after_clinic_fetch_schedule_calendar)
+            self.root.after(0, self._redraw_calendar_after_lights)
             # [2026-06-22] 07:00–00:00 一律 45-75 秒隨機輪詢(隨機避免固定節拍打爆院方限制)。
             # [MN-03/舊註解訂正] 舊註解稱「00:00–07:00 由 reg64_clinic_quiet_hours 暫停」——僅在
             # 使用者【關閉半夜監測】時才暫停(見上方 gate);預設半夜監測開啟時 00-07 仍會走到這裡。
