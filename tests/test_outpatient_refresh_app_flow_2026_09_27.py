@@ -5,6 +5,7 @@ from queue import Queue
 import threading
 
 import main
+from _his_sources import patch_his  # noqa: E402
 from cmuh_common.bounded_executor import RejectedExecutionError
 from cmuh_common.outpatient_refresh_lifecycle import OutpatientRefreshLifecycle
 from cmuh_common.ui_messages import (
@@ -664,7 +665,7 @@ def test_window_close_cleanup_stops_refresh_before_executor_shutdown(monkeypatch
     app._ui_queue_poll_id = None
     app.clinic_loop_id = None
     monkeypatch.setattr(main, "stop_event_main", threading.Event())
-    monkeypatch.setattr(main, "stop_event_automation", threading.Event())
+    patch_his(monkeypatch, main, "stop_event_automation", threading.Event())
     monkeypatch.setattr(main, "safe_unhook_all_hotkeys", lambda *_a: None)
     monkeypatch.setattr(main, "_pl_kill_orphan_chromedriver", lambda: None)
     monkeypatch.setattr(main, "_status_driver_pool", {

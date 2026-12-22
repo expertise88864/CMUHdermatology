@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 import main
+from _his_sources import patch_his  # noqa: E402
 
 
 class _FakeMemoPort:
@@ -47,17 +48,16 @@ def _forbid_global_his(monkeypatch):
         "_find_hospital_main_window", "_resolve_phototherapy_disposition",
         "_read_tmemo_text", "_write_tmemo_text", "_f23_pure_excimer_update",
     ):
-        monkeypatch.setattr(main, name, forbidden)
-    monkeypatch.setattr(main, "check_stop", lambda: None)
-    monkeypatch.setattr(main, "_record_his_action", lambda *_args, **_kwargs: None)
+        patch_his(monkeypatch, main, name, forbidden)
+    patch_his(monkeypatch, main, "check_stop", lambda: None)
+    patch_his(monkeypatch, main, "_record_his_action", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(main, "_record_uvb_write", lambda *_args, **_kwargs: None)
 
 
 def test_injected_his_memo_port_requires_successful_read_back(monkeypatch):
     _forbid_global_his(monkeypatch)
     warnings = []
-    monkeypatch.setattr(
-        main, "_show_uvb_warning",
+    patch_his(monkeypatch, main, "_show_uvb_warning",
         lambda _hwnd, title, _msg: warnings.append(title),
     )
     port = _FakeMemoPort()

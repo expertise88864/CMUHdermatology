@@ -68,10 +68,9 @@ def test_uc09_docstring_lists_all_buckets():
 
 # ── UD-05 療程欄寫入前正向把關(源碼守衛) ────────────────────────────────────
 def test_ud05_therapy_field_prewrite_guard():
-    p = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-    with open(p, encoding="utf-8") as f:
-        src = f.read()
-    body = src[src.find("def _set_療程_only"):]
+    from _his_sources import his_text
+    src = his_text()
+    body = src[src.index("def _set_療程_only"):]
     body = body[:body.find("\ndef ", 1)]
     # 寫入(WM_SETTEXT)前須先讀原值並對「非空且非個位數」擋下
     assert "_read_tmemo_text(liaocheng_hwnd)" in body, "UD-05 未在寫入前讀療程原值"

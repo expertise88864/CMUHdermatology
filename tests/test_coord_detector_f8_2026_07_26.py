@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import coord_detector as cd  # noqa: E402
 import main  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
 
 
 def _code_only(src: str) -> str:
@@ -71,7 +72,7 @@ def test_f8_writes_normally_when_detector_not_running(monkeypatch):
     monkeypatch.setattr(main.hotkey_modules, "keyboard", _KB, raising=False)
     monkeypatch.setattr(main, "_load_f8_quick_text", lambda: "quick text")
     monkeypatch.setattr(main, "_coord_detector_window_open", lambda: False)
-    monkeypatch.setattr(main, "_record_his_action", lambda *a, **k: None)
+    patch_his(monkeypatch, main, "_record_his_action", lambda *a, **k: None)
     main.script_F8_quick_text()
     assert written == ["quick text"]
 

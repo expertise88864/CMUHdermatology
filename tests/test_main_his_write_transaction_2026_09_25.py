@@ -11,7 +11,8 @@ import sys
 import pytest
 
 import main
-from cmuh_common import his_audit, hotkey_state  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
+from cmuh_common import his_audit, his_input, hotkey_state  # noqa: E402
 from main import _record_his_action as record_his_action_real
 from main import _excimer_identity_target_current as excimer_target_current_real
 
@@ -52,10 +53,10 @@ class FakeMemoPort:
 @pytest.fixture
 def fake_his(monkeypatch):
     warnings = []
-    monkeypatch.setattr(main, "check_stop", lambda: None)
-    monkeypatch.setattr(main, "_show_uvb_warning",
+    patch_his(monkeypatch, main, "check_stop", lambda: None)
+    patch_his(monkeypatch, main, "_show_uvb_warning",
                         lambda _hwnd, title, msg: warnings.append((title, msg)))
-    monkeypatch.setattr(main, "_record_his_action", lambda *a, **k: None)
+    patch_his(monkeypatch, main, "_record_his_action", lambda *a, **k: None)
     monkeypatch.setattr(main, "_record_uvb_write", lambda *a, **k: None)
     monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: {"chart_no": "12345678"})
@@ -134,7 +135,7 @@ def test_excimer_write_is_not_reported_verified_when_readback_is_stale(
     port = FakeMemoPort(text)
     port.kind = "pure_excimer"
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     monkeypatch.setattr(port, "write_memo", lambda *_args: True)
     result = main._f23_pure_excimer_update(
@@ -154,7 +155,7 @@ def test_excimer_verified_memo_write_has_nonidentifying_audit(
     port = FakeMemoPort(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     result = main._f23_pure_excimer_update(
         10, 20, port.text, label="F2", memo_port=port)
@@ -181,7 +182,7 @@ def test_excimer_mismatch_locator_stays_outside_audit_fields(
     queue = Queue()
     locator = object()
     sampled = []
-    monkeypatch.setattr(main, "_record_his_action", record_his_action_real)
+    patch_his(monkeypatch, main, "_record_his_action", record_his_action_real)
     monkeypatch.setattr(his_audit, "_ledger_shutting_down", False)
     monkeypatch.setattr(his_audit, "_ledger_queue", queue)
     monkeypatch.setattr(his_audit, "_ensure_ledger_writer", lambda: None)
@@ -252,7 +253,7 @@ def test_f1_reclassified_excimer_f12_warns_about_already_placed_51019(
             raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(port, "write_memo", write)
-    monkeypatch.setattr(main, "check_stop", check_stop)
+    patch_his(monkeypatch, main, "check_stop", check_stop)
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core(
             "F1", strict=False, codes_already_placed="51019 醫令與療程 1",
@@ -268,7 +269,7 @@ def test_f1_reclassified_excimer_regular_warning_preserves_course_one(
         monkeypatch, fake_his):
     monkeypatch.setattr(main, "_update_uvb_dose_core",
                         lambda *_a, **_k: main._F23_PURE_EXCIMER_ABORTED)
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     assert main._f1_update_uvb_dose_if_present(label="F1") is False
     assert not any("刪除 51019/療程 1" in msg for _, msg in fake_his)
     assert any("確認" in msg and "療程 1" in msg and "Excimer" in msg
@@ -279,7 +280,7 @@ def test_cancellation_during_uvb_write_stops_before_followup(
         monkeypatch, fake_his):
     port = FakeMemoPort()
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     cancelled = False
     original_write = port.write_memo
@@ -295,7 +296,7 @@ def test_cancellation_during_uvb_write_stops_before_followup(
             raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(port, "write_memo", write)
-    monkeypatch.setattr(main, "check_stop", check_stop)
+    patch_his(monkeypatch, main, "check_stop", check_stop)
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core("F2", strict=True, memo_port=port)
     assert len(port.writes) == 1
@@ -317,7 +318,7 @@ def test_f12_after_memo_may_have_changed_keeps_unverified_audit(
         monkeypatch, fake_his, stage, reason):
     port = FakeMemoPort()
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     if stage == "write":
         original_write = port.write_memo
@@ -352,7 +353,7 @@ def test_f12_after_memo_may_have_changed_keeps_unverified_audit(
                 raise hotkey_state.SubsystemInterrupted("F12")
 
         monkeypatch.setattr(port, "read_memo", read_then_stop)
-        monkeypatch.setattr(main, "check_stop", check_stop)
+        patch_his(monkeypatch, main, "check_stop", check_stop)
 
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core("F2", strict=True, memo_port=port)
@@ -370,7 +371,7 @@ def test_false_write_result_is_unknown_and_never_retried(monkeypatch, fake_his):
 
     port = AppliedButTimedOut()
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     assert main._update_uvb_dose_core("F2", strict=True, memo_port=port) is False
     assert len(port.writes) == 1
@@ -427,7 +428,7 @@ def test_f12_after_confirmation_prevents_uvb_write(monkeypatch, fake_his):
             raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(main, "_photo_confirm_yesno", confirm)
-    monkeypatch.setattr(main, "check_stop", check_stop)
+    patch_his(monkeypatch, main, "check_stop", check_stop)
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._update_uvb_dose_core("F2", strict=True, memo_port=port)
     assert port.writes == []
@@ -445,7 +446,7 @@ def test_f1_reports_incomplete_after_code_when_uvb_outcome_unknown(
     original_core = main._update_uvb_dose_core
     monkeypatch.setattr(port, "write_memo", unconfirmed_write)
     monkeypatch.setattr(main, "_f1_phototherapy_route", lambda **_k: "normal")
-    monkeypatch.setattr(main, "_script_code_input_adaptive", lambda *a, **k: True)
+    patch_his(monkeypatch, main, "_script_code_input_adaptive", lambda *a, **k: True)
     monkeypatch.setattr(
         main, "_update_uvb_dose_core",
         lambda label, *, strict, codes_already_placed="": original_core(
@@ -457,7 +458,7 @@ def test_f1_reports_incomplete_after_code_when_uvb_outcome_unknown(
 
 def test_f1_without_uvb_remains_completed(monkeypatch, fake_his):
     monkeypatch.setattr(main, "_f1_phototherapy_route", lambda **_k: "normal")
-    monkeypatch.setattr(main, "_script_code_input_adaptive", lambda *a, **k: True)
+    patch_his(monkeypatch, main, "_script_code_input_adaptive", lambda *a, **k: True)
     monkeypatch.setattr(main, "_f1_update_uvb_dose_if_present",
                         lambda *_a, **_k: True)
     assert main.script_F1_adaptive() is True
@@ -498,16 +499,16 @@ def test_f1_incomplete_discovery_never_places_billing_order(monkeypatch, fake_hi
             callback(20, 0)
             return 1
 
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(
         main, "ctypes",
         SimpleNamespace(
             WINFUNCTYPE=lambda *_args: lambda callback: callback,
             create_unicode_buffer=ctypes.create_unicode_buffer,
             windll=SimpleNamespace(user32=FakeUser32())))
-    monkeypatch.setattr(main, "_wm_gettext_timeout_ex",
+    patch_his(monkeypatch, main, "_wm_gettext_timeout_ex",
                         lambda _hwnd: ("", False))
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *_a, **_k: pytest.fail("unknown route cannot place order"))
     assert main._collect_phototherapy_memos(10) == ([], False)
     assert main._f1_phototherapy_route(label="F1") == "unknown"
@@ -530,14 +531,14 @@ def test_f1_win32_discovery_failure_never_places_billing_order(
                 return 1
             return 0
 
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(
         main, "ctypes",
         SimpleNamespace(
             WINFUNCTYPE=lambda *_args: lambda callback: callback,
             create_unicode_buffer=ctypes.create_unicode_buffer,
             windll=SimpleNamespace(user32=FakeUser32())))
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *_a, **_k: pytest.fail("uncertain scan cannot bill"))
     assert main._collect_phototherapy_memos(10) == ([], False)
     assert main._f1_phototherapy_route(label="F1") == "unknown"
@@ -546,8 +547,8 @@ def test_f1_win32_discovery_failure_never_places_billing_order(
 
 
 def test_f1_missing_main_window_never_places_billing_order(monkeypatch, fake_his):
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 0)
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 0)
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *_a, **_k: pytest.fail("missing HIS cannot place order"))
     assert main._f1_phototherapy_route(label="F1") == "unknown"
     assert main.script_F1_adaptive() is False
@@ -558,8 +559,8 @@ def test_f1_route_preserves_f12_before_any_order(monkeypatch, fake_his):
     def cancelled():
         raise hotkey_state.SubsystemInterrupted("F12")
 
-    monkeypatch.setattr(main, "_find_hospital_main_window", cancelled)
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_find_hospital_main_window", cancelled)
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *_a, **_k: pytest.fail("F12 cannot place order"))
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main.script_F1_adaptive()
@@ -567,10 +568,10 @@ def test_f1_route_preserves_f12_before_any_order(monkeypatch, fake_his):
 
 def test_f1_confirmed_absence_keeps_first_session_order(monkeypatch, fake_his):
     orders = []
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(main, "_collect_phototherapy_memos",
                         lambda _hwnd: ([], True))
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda code, **_k: orders.append(code) or True)
     monkeypatch.setattr(main, "_f1_update_uvb_dose_if_present",
                         lambda **_k: True)
@@ -633,8 +634,8 @@ def test_warning_survives_destroyed_owner_or_owner_race(
         byref=ctypes.byref,
         windll=SimpleNamespace(user32=FakeUser32()),
     )
-    monkeypatch.setattr(main, "ctypes", fake_ctypes)
-    monkeypatch.setattr(main, "_hotkey_awaiting_user_scope", nullcontext)
+    monkeypatch.setattr(his_input, "ctypes", fake_ctypes)      # 不可換到別的模組:會跳出真的對話框等人按
+    patch_his(monkeypatch, main, "_hotkey_awaiting_user_scope", nullcontext)
     monkeypatch.setitem(sys.modules, "winsound",
                         SimpleNamespace(MessageBeep=lambda _flags: None))
     main._show_uvb_warning(10, "合成警告", "請人工核對")
@@ -647,7 +648,7 @@ def test_excimer_split_digit_readback_is_not_reported_verified(
     port.kind = "pure_excimer"
     original_write = port.write_memo
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
 
     def malformed_readback(memo_hwnd, text):
@@ -757,10 +758,10 @@ def test_noninjected_snapshot_scan_timeout_never_writes(
     original = _memo(kind="Excimer")
     proposed = SimpleNamespace(
         new_text=original, new_dose=850, new_count=36, decrease_note="")
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(main, "_collect_phototherapy_memos",
                         lambda _hwnd: ([], False))
-    monkeypatch.setattr(main, "_write_tmemo_text",
+    patch_his(monkeypatch, main, "_write_tmemo_text",
                         lambda *_a: pytest.fail("unknown scan cannot write"))
     assert main._write_excimer_memo_checked(
         10, 20, original, proposed, "F2") is None
@@ -771,9 +772,9 @@ def test_noninjected_snapshot_scan_timeout_never_writes(
 def test_excimer_stale_target_aborts_before_identity(monkeypatch, fake_his, hotkey):
     monkeypatch.setattr(main, "_f23_update_uvb_dose",
                         lambda **_k: main._F23_PURE_EXCIMER_ABORTED)
-    monkeypatch.setattr(main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
                         lambda *_a, **_k: pytest.fail("stale target cannot set identity"))
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *_a, **_k: pytest.fail("stale target cannot place order"))
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
 
@@ -789,7 +790,7 @@ def test_excimer_readback_empty_keeps_billing_policy_but_warns(
     port = EmptyAfterWrite(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     result = main._f23_pure_excimer_update(
         10, 20, port.text, label="F2", memo_port=port)
@@ -814,11 +815,11 @@ def test_excimer_unverified_status_still_sets_identity_but_not_completed(
     identity_calls = []
     monkeypatch.setattr(main, "_f23_update_uvb_dose",
                         lambda **_k: main._F23_PURE_EXCIMER_UNVERIFIED)
-    monkeypatch.setattr(main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
                         lambda value, *, label, prewrite_check:
                         prewrite_check() and
                         (identity_calls.append((value, label)) or True))
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *_a, **_k: pytest.fail("51019 must not be placed"))
     result = getattr(main, f"script_{hotkey}_adaptive")()
     assert result is False
@@ -835,12 +836,10 @@ def test_excimer_unparseable_dose_sets_identity_but_reports_incomplete(
         main, "_f23_update_uvb_dose",
         lambda **_k: main._f23_pure_excimer_update(
             10, 20, port.text, label=hotkey, memo_port=port))
-    monkeypatch.setattr(
-        main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
         lambda value, *, label, prewrite_check:
         prewrite_check() and (identity_calls.append((value, label)) or True))
-    monkeypatch.setattr(
-        main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
         lambda *_a, **_k: pytest.fail("51019 must not be placed"))
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
     assert port.writes == []
@@ -858,12 +857,10 @@ def test_excimer_verified_dose_and_identity_reports_complete(
         main, "_f23_update_uvb_dose",
         lambda **_k: main._f23_pure_excimer_update(
             10, 20, port.text, label=hotkey, memo_port=port))
-    monkeypatch.setattr(
-        main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
         lambda value, *, label, prewrite_check:
         prewrite_check() and (identity_calls.append((value, label)) or True))
-    monkeypatch.setattr(
-        main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
         lambda *_a, **_k: pytest.fail("51019 must not be placed"))
     assert getattr(main, f"script_{hotkey}_adaptive")() is True
     assert len(port.writes) == 1
@@ -884,8 +881,7 @@ def test_excimer_declined_dose_confirmation_reports_incomplete(
         main, "_f23_update_uvb_dose",
         lambda **_k: main._f23_pure_excimer_update(
             10, 20, port.text, label=hotkey, memo_port=port))
-    monkeypatch.setattr(
-        main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
         lambda value, *, label, prewrite_check:
         prewrite_check() and (identity_calls.append((value, label)) or True))
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
@@ -901,7 +897,7 @@ def test_excimer_identity_guard_rejects_changed_or_unreadable_target(
     monkeypatch.setattr(
         his_audit, "_sample_patient_locator",
         lambda _hwnd: pytest.fail("banner must not be sampled"))
-    monkeypatch.setattr(main, "_find_hospital_main_window",
+    patch_his(monkeypatch, main, "_find_hospital_main_window",
                         lambda: current["main"])
     monkeypatch.setattr(main, "_resolve_phototherapy_disposition",
                         lambda _hwnd: (current["memo"], current["kind"]))
@@ -918,13 +914,13 @@ def test_excimer_identity_guard_rejects_changed_or_unreadable_target(
 
 def test_excimer_identity_guard_blocks_write_and_does_not_log_chart(
         monkeypatch, fake_his, caplog):
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
-    monkeypatch.setattr(main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
-    monkeypatch.setattr(main, "_read_tmemo_text", lambda _hwnd: "40")
-    monkeypatch.setattr(main, "_wm_settext_timeout",
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
+    patch_his(monkeypatch, main, "_read_tmemo_text", lambda _hwnd: "40")
+    patch_his(monkeypatch, main, "_wm_settext_timeout",
                         lambda *_a: pytest.fail("unverified patient cannot be written"))
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     assert main._set_身份_自費(
         "01", label="F2", prewrite_check=lambda: False) is False
@@ -941,13 +937,13 @@ def test_excimer_identity_guard_blocks_write_and_does_not_log_chart(
 def test_excimer_identity_field_text_never_reaches_general_log(
         monkeypatch, fake_his, caplog, case):
     sensitive = "測試姓名 12345678"
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
-    monkeypatch.setattr(main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
     reads = [sensitive] if case == "wrong_field" else ["40", sensitive, sensitive]
-    monkeypatch.setattr(main, "_read_tmemo_text",
+    patch_his(monkeypatch, main, "_read_tmemo_text",
                         lambda _hwnd: reads.pop(0) if reads else sensitive)
-    monkeypatch.setattr(main, "_wm_settext_timeout", lambda *_a: True)
-    monkeypatch.setattr(main, "_replace_edit_text", lambda *_a, **_k: True)
+    patch_his(monkeypatch, main, "_wm_settext_timeout", lambda *_a: True)
+    patch_his(monkeypatch, main, "_replace_edit_text", lambda *_a, **_k: True)
     monkeypatch.setattr(main.time, "sleep", lambda _seconds: None)
     assert main._set_身份_自費(
         "01", label="F2", prewrite_check=lambda: True) is False
@@ -957,15 +953,15 @@ def test_excimer_identity_field_text_never_reaches_general_log(
 
 def test_excimer_identity_switch_during_write_is_not_reported_complete(
         monkeypatch, fake_his):
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
-    monkeypatch.setattr(main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
     state = {"value": "40", "checks": 0}
-    monkeypatch.setattr(main, "_read_tmemo_text", lambda _hwnd: state["value"])
-    monkeypatch.setattr(main, "_wm_settext_timeout",
+    patch_his(monkeypatch, main, "_read_tmemo_text", lambda _hwnd: state["value"])
+    patch_his(monkeypatch, main, "_wm_settext_timeout",
                         lambda _hwnd, value: state.__setitem__("value", value) or True)
     monkeypatch.setattr(main.time, "sleep", lambda _seconds: None)
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
 
     def same_patient():
@@ -982,10 +978,10 @@ def test_excimer_identity_switch_during_write_is_not_reported_complete(
 @pytest.mark.parametrize("write_mode", ["wm_settext", "fallback"])
 def test_excimer_f12_after_identity_write_warns_and_audits_uncertainty(
         monkeypatch, fake_his, write_mode):
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
-    monkeypatch.setattr(main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_身份_edit_hwnd", lambda _hwnd: 30)
     state = {"value": "40", "cancelled": False}
-    monkeypatch.setattr(main, "_read_tmemo_text", lambda _hwnd: state["value"])
+    patch_his(monkeypatch, main, "_read_tmemo_text", lambda _hwnd: state["value"])
 
     def check_stop():
         if state["cancelled"]:
@@ -1001,12 +997,12 @@ def test_excimer_f12_after_identity_write_warns_and_audits_uncertainty(
         state.update(value=value, cancelled=True)
         return True
 
-    monkeypatch.setattr(main, "check_stop", check_stop)
-    monkeypatch.setattr(main, "_wm_settext_timeout", settext)
-    monkeypatch.setattr(main, "_replace_edit_text", fallback)
+    patch_his(monkeypatch, main, "check_stop", check_stop)
+    patch_his(monkeypatch, main, "_wm_settext_timeout", settext)
+    patch_his(monkeypatch, main, "_replace_edit_text", fallback)
     monkeypatch.setattr(main.time, "sleep", lambda _seconds: None)
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._set_身份_自費(
@@ -1027,7 +1023,7 @@ def test_excimer_target_switch_after_dose_blocks_identity(
     current = {"memo": 20}
     monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(main, "_resolve_phototherapy_disposition",
                         lambda _hwnd: (current["memo"], "pure_excimer"))
 
@@ -1040,8 +1036,7 @@ def test_excimer_target_switch_after_dose_blocks_identity(
 
     monkeypatch.setattr(main, "_f23_update_uvb_dose", update)
     identity_calls = []
-    monkeypatch.setattr(
-        main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
         lambda _value, *, label, prewrite_check:
         identity_calls.append(label) if prewrite_check() else False)
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
@@ -1060,7 +1055,7 @@ def test_excimer_uncertain_dose_same_patient_keeps_identity_attempt(
     port.kind = "pure_excimer"
     monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: {"chart_no": "12345678", "visit_no": "A001"})
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(main, "_resolve_phototherapy_disposition",
                         lambda _hwnd: (20, "pure_excimer"))
     monkeypatch.setattr(
@@ -1069,8 +1064,7 @@ def test_excimer_uncertain_dose_same_patient_keeps_identity_attempt(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out))
     identity_calls = []
-    monkeypatch.setattr(
-        main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
         lambda value, *, label, prewrite_check:
         identity_calls.append((value, label)) if prewrite_check() else False)
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
@@ -1095,7 +1089,7 @@ def test_excimer_target_switch_during_disposition_lookup_blocks_dose_and_identit
         lambda *, label, identity_anchor_out: main._update_uvb_dose_core(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out))
-    monkeypatch.setattr(main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
                         lambda *_a, **_k: pytest.fail("wrong patient cannot get 01"))
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
     assert port.writes == []
@@ -1139,7 +1133,7 @@ def test_excimer_f12_before_disposition_stops_without_patient_scan(
 
     monkeypatch.setattr(his_audit, "_sample_patient_locator",
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
-    monkeypatch.setattr(main, "check_stop", check_stop)
+    patch_his(monkeypatch, main, "check_stop", check_stop)
     monkeypatch.setattr(port, "locate_phototherapy",
                         lambda _hwnd: pytest.fail("F12 must stop before lookup"))
     with pytest.raises(hotkey_state.SubsystemInterrupted):
@@ -1168,7 +1162,7 @@ def test_excimer_switch_during_confirmation_blocks_dose_and_identity(
         lambda *, label, identity_anchor_out: main._update_uvb_dose_core(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out))
-    monkeypatch.setattr(main, "_set_身份_自費",
+    patch_his(monkeypatch, main, "_set_身份_自費",
                         lambda *_a, **_k: pytest.fail("wrong patient cannot get 01"))
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
     assert port.writes == []
@@ -1190,7 +1184,7 @@ def test_excimer_hotkey_does_not_require_patient_banner(
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
     monkeypatch.setattr(main, "_excimer_identity_target_current",
                         excimer_target_current_real)
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
     monkeypatch.setattr(main, "_resolve_phototherapy_disposition",
                         lambda _hwnd: (20, "pure_excimer"))
     monkeypatch.setattr(
@@ -1206,7 +1200,7 @@ def test_excimer_hotkey_does_not_require_patient_banner(
         identity_calls.append((value, label))
         return True
 
-    monkeypatch.setattr(main, "_set_身份_自費", set_identity)
+    patch_his(monkeypatch, main, "_set_身份_自費", set_identity)
     assert getattr(main, f"script_{hotkey}_adaptive")() is True
     assert len(port.writes) == 1
     assert "Pathology report: synthetic note" in port.text
@@ -1236,7 +1230,7 @@ def test_excimer_identity_not_verified_is_not_reported_completed(
         monkeypatch, fake_his, hotkey):
     monkeypatch.setattr(main, "_f23_update_uvb_dose",
                         lambda **_k: main._F23_PURE_EXCIMER)
-    monkeypatch.setattr(main, "_set_身份_自費", lambda *_a, **_k: False)
+    patch_his(monkeypatch, main, "_set_身份_自費", lambda *_a, **_k: False)
     assert getattr(main, f"script_{hotkey}_adaptive")() is False
 
 
@@ -1245,7 +1239,7 @@ def test_excimer_f12_during_write_does_not_claim_confirmed_result(
     port = FakeMemoPort(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     cancelled = False
     original_write = port.write_memo
@@ -1261,7 +1255,7 @@ def test_excimer_f12_during_write_does_not_claim_confirmed_result(
             raise hotkey_state.SubsystemInterrupted("F12")
 
     monkeypatch.setattr(port, "write_memo", write)
-    monkeypatch.setattr(main, "check_stop", check_stop)
+    patch_his(monkeypatch, main, "check_stop", check_stop)
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._f23_pure_excimer_update(
             10, 20, port.text, label="F2", memo_port=port)
@@ -1278,7 +1272,7 @@ def test_excimer_interrupted_write_keeps_unverified_audit(
     port = FakeMemoPort(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     original_write = port.write_memo
 
@@ -1307,7 +1301,7 @@ def test_excimer_unconfirmed_memo_states_have_audit(
     port = FakeMemoPort(_memo(kind="Excimer"))
     port.kind = "pure_excimer"
     audit = []
-    monkeypatch.setattr(main, "_record_his_action",
+    patch_his(monkeypatch, main, "_record_his_action",
                         lambda *_a, **fields: audit.append(fields))
     if stage == "settext":
         original_write = port.write_memo
@@ -1342,7 +1336,7 @@ def test_excimer_unconfirmed_memo_states_have_audit(
                 raise hotkey_state.SubsystemInterrupted("F12")
 
         monkeypatch.setattr(port, "read_memo", read_then_stop)
-        monkeypatch.setattr(main, "check_stop", check_stop)
+        patch_his(monkeypatch, main, "check_stop", check_stop)
 
     if stage == "settext":
         assert main._f23_pure_excimer_update(

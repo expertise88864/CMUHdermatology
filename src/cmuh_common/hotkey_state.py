@@ -90,3 +90,26 @@ def _hotkey_awaiting_user_scope():
         yield
     finally:
         _hotkey_awaiting_user = prev
+
+
+# =============================================================================
+# --- [重構] 統一的熱鍵執行器 (HotkeyRunner) ---
+# 現行 F1-F12 走 Win32 SendMessage（解析度無關），HotkeyRunner 僅保留
+# _runner_1280.last_action_time 作為熱鍵自動化節流計時。
+# =============================================================================
+class HotkeyRunner:
+    """熱鍵自動化節流計時用的輕量執行器（last_action_time）。"""
+
+    def __init__(self, name: str):
+        self.name = name
+        self.last_action_time: float = 0.0
+
+
+# 熱鍵自動化節流計時用的執行器實例（僅 _runner_1280 供 last_action_time 節流用）
+_runner_1280 = HotkeyRunner("1280x1024")
+
+
+def _mark_hotkey_action_time() -> None:
+    """更新熱鍵自動化節流時間；集中處理避免失敗路徑漏更新。"""
+    if hasattr(_runner_1280, "last_action_time"):
+        _runner_1280.last_action_time = time.time()

@@ -12,6 +12,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 import main  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
 from cmuh_common import his_audit  # noqa: E402
 from cmuh_common import contract_canary as cc  # noqa: E402
 from cmuh_common import his_contract as hc  # noqa: E402
@@ -76,9 +77,9 @@ def test_f11_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
     monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
     monkeypatch.setattr(main, "_find_menu_command_id_by_text", lambda *_a: 0)
-    monkeypatch.setattr(main, "_send_yiling_menu_command",
+    patch_his(monkeypatch, main, "_send_yiling_menu_command",
                         lambda _h, i: got.append(i) or True)
-    monkeypatch.setattr(main, "_record_his_action", lambda *_a, **_k: None)
+    patch_his(monkeypatch, main, "_record_his_action", lambda *_a, **_k: None)
     assert main._f11_send_finish_no_print(1, "2", "F11", 0.0)
     assert got == [sent]
 
@@ -86,13 +87,13 @@ def test_f11_sends_the_id_of_this_his(monkeypatch, version, sent):
 @pytest.mark.parametrize("version, sent", [("1151020", 220), ("1151117", 221), ("1151209", 221)])
 def test_f1_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 1)
     monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
     for name in ("_ensure_hospital_foreground", "_force_ime_english",
                  "_mark_hotkey_action_time"):
-        monkeypatch.setattr(main, name, lambda *_a: None)
-    monkeypatch.setattr(main, "_get_thread_focus", lambda _h: 0)
-    monkeypatch.setattr(main, "_send_yiling_menu_command",
+        patch_his(monkeypatch, main, name, lambda *_a: None)
+    patch_his(monkeypatch, main, "_get_thread_focus", lambda _h: 0)
+    patch_his(monkeypatch, main, "_send_yiling_menu_command",
                         lambda _h, i: bool(got.append(i)))
     assert not main._script_code_input_adaptive("51019", "F1",
                                                 warn_on_silent_failure=False)
@@ -102,11 +103,11 @@ def test_f1_sends_the_id_of_this_his(monkeypatch, version, sent):
 @pytest.mark.parametrize("version, sent", [("1151020", 672), ("1151117", 673), ("1151209", 673)])
 def test_f9_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 1)
     monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
-    monkeypatch.setattr(main, "_get_window_pid", lambda _h: 5)
+    patch_his(monkeypatch, main, "_get_window_pid", lambda _h: 5)
     monkeypatch.setattr(main, "_collect_windows_by_class", lambda *_a, **_k: [])
-    monkeypatch.setattr(main, "_send_yiling_menu_command",
+    patch_his(monkeypatch, main, "_send_yiling_menu_command",
                         lambda _h, i: bool(got.append(i)))
     assert not main.script_F9_F10_consent_form_adaptive("MO04", label="F9")
     assert got == [sent]
@@ -210,15 +211,15 @@ def test_unknown_version_sends_nothing_when_versions_disagree(monkeypatch):
     """1151020 的電腦主程式剛開、標題讀不到版本 → 不可以送 1151209 的 221(那台是 220)。"""
     got = []
     monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 1)
     monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "西醫門診醫師作業")
     for name in ("_ensure_hospital_foreground", "_force_ime_english", "_mark_hotkey_action_time"):
-        monkeypatch.setattr(main, name, lambda *_a: None)
-    monkeypatch.setattr(main, "_get_thread_focus", lambda _h: 0)
-    monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: bool(got.append(i)) or True)
-    monkeypatch.setattr(main, "_show_uvb_warning", lambda *_a, **_k: None)
+        patch_his(monkeypatch, main, name, lambda *_a: None)
+    patch_his(monkeypatch, main, "_get_thread_focus", lambda _h: 0)
+    patch_his(monkeypatch, main, "_send_yiling_menu_command", lambda _h, i: bool(got.append(i)) or True)
+    patch_his(monkeypatch, main, "_show_uvb_warning", lambda *_a, **_k: None)
     assert not main._script_code_input_adaptive("51019", "F1", warn_on_silent_failure=False)
-    monkeypatch.setattr(main, "_get_window_pid", lambda _h: 5)
+    patch_his(monkeypatch, main, "_get_window_pid", lambda _h: 5)
     monkeypatch.setattr(main, "_collect_windows_by_class", lambda *_a, **_k: [])
     assert not main.script_F9_F10_consent_form_adaptive("MO04", label="F9")
     assert got == [], "版本不明還是送了選單命令"
@@ -229,8 +230,8 @@ def test_unknown_version_f11_uses_only_the_menu_text(monkeypatch):
     got = []
     monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
     monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "西醫門診醫師作業")
-    monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: got.append(i) or True)
-    monkeypatch.setattr(main, "_record_his_action", lambda *_a, **_k: None)
+    patch_his(monkeypatch, main, "_send_yiling_menu_command", lambda _h, i: got.append(i) or True)
+    patch_his(monkeypatch, main, "_record_his_action", lambda *_a, **_k: None)
     monkeypatch.setattr(main, "_find_menu_command_id_by_text", lambda *_a: 279)
     assert main._f11_send_finish_no_print(1, "2", "F11", 0.0) and got == [279]
     got.clear()
@@ -273,11 +274,11 @@ def test_an_unbound_override_is_sent_even_without_a_version(monkeypatch, overrid
     m = override({"MENU_ID_同意書": 680})
     monkeypatch.setattr(his_audit, "_HIS_CONTRACT", m)
     monkeypatch.setattr(his_audit, "_his_last_sample", ("", ""))
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 1)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 1)
     monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: "西醫門診醫師作業")
-    monkeypatch.setattr(main, "_get_window_pid", lambda _h: 5)
+    patch_his(monkeypatch, main, "_get_window_pid", lambda _h: 5)
     monkeypatch.setattr(main, "_collect_windows_by_class", lambda *_a, **_k: [])
-    monkeypatch.setattr(main, "_send_yiling_menu_command", lambda _h, i: bool(got.append(i)))
+    patch_his(monkeypatch, main, "_send_yiling_menu_command", lambda _h, i: bool(got.append(i)))
     assert not m.machine_calibrated() and m.unambiguous_id("MENU_ID_同意書") == 680
     main.script_F9_F10_consent_form_adaptive("MO04", label="F9")
     assert got == [680]

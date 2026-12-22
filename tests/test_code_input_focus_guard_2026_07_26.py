@@ -14,14 +14,16 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
+from cmuh_common import his_input  # noqa: E402
 
 
 @pytest.fixture
 def focus_env(monkeypatch):
     state = {"focus": 0, "cls": ""}
-    monkeypatch.setattr(main, "_get_thread_focus", lambda _h: state["focus"])
-    monkeypatch.setattr(main, "_get_class_name_of", lambda _h: state["cls"])
-    monkeypatch.setattr(main, "_sleep_interruptible", lambda _s: None)
+    patch_his(monkeypatch, main, "_get_thread_focus", lambda _h: state["focus"])
+    patch_his(monkeypatch, main, "_get_class_name_of", lambda _h: state["cls"])
+    patch_his(monkeypatch, main, "_sleep_interruptible", lambda _s: None)
     return state
 
 
@@ -32,7 +34,7 @@ def test_chart_text_controls_rejected_even_when_focus_moved(focus_env, caplog, c
     證據、擋不住污染,必須當場拒絕。"""
     focus_env.update(focus=555, cls=cls)
     with caplog.at_level("WARNING"):
-        got = main._wait_for_code_input_focus(1, previous_focus=444, timeout=0.05)
+        got = his_input._wait_for_code_input_focus(1, previous_focus=444, timeout=0.05)
     assert got == 0, f"{cls} 不可被當成代碼輸入欄"
     assert any("病歷內文類控件" in r.getMessage() for r in caplog.records),         "拒絕時要說明原因(多半是選單命令沒生效),否則現場無從判斷"
 
@@ -48,14 +50,14 @@ def test_rejection_must_not_use_a_naive_whitelist():
 def test_code_editors_still_accepted(focus_env, cls):
     """不可誤擋:真的代碼輸入欄(格線內嵌編輯器 / 單行 edit)照常通過。"""
     focus_env.update(focus=555, cls=cls)
-    assert main._wait_for_code_input_focus(
+    assert his_input._wait_for_code_input_focus(
         1, previous_focus=444, timeout=0.05) == 555
 
 
 def test_focus_unchanged_is_rejected(focus_env):
     """焦點根本沒移動 → 選單命令沒生效,不可通過(既有行為)。"""
     focus_env.update(focus=444, cls="TInplaceEdit")
-    assert main._wait_for_code_input_focus(
+    assert his_input._wait_for_code_input_focus(
         1, previous_focus=444, timeout=0.05) == 0
 
 
@@ -66,7 +68,7 @@ def test_focus_unchanged_is_rejected(focus_env):
 def test_strict_branch_unchanged(focus_env, cls, expect):
     """前焦點未知的嚴格分支行為不可被這次改動影響:只收正面辨識的格線內嵌編輯器。"""
     focus_env.update(focus=555, cls=cls)
-    assert main._wait_for_code_input_focus(
+    assert his_input._wait_for_code_input_focus(
         1, previous_focus=0, timeout=0.05) == expect
 
 
@@ -75,5 +77,5 @@ def test_non_grid_acceptance_is_logged(focus_env, caplog):
     而盲目收緊會誤擋 F1-F5、讓診間停擺。"""
     focus_env.update(focus=555, cls="TEdit")
     with caplog.at_level("WARNING"):
-        main._wait_for_code_input_focus(1, previous_focus=444, timeout=0.05)
+        his_input._wait_for_code_input_focus(1, previous_focus=444, timeout=0.05)
     assert any("不是格線內嵌代碼編輯器" in r.getMessage() for r in caplog.records)

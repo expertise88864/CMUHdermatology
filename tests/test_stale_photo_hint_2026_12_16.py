@@ -9,6 +9,7 @@ from datetime import date, timedelta
 import pytest
 
 import main
+from _his_sources import patch_his  # noqa: E402
 from cmuh_common import uvb_dose as u
 
 TODAY = date(2026, 12, 16)
@@ -32,13 +33,13 @@ def test_latest_stale_photo_date(text, want):
 
 def _run(monkeypatch, texts, label="F2", strict=True):
     warnings = []
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
-    monkeypatch.setattr(main, "check_stop", lambda: None)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "check_stop", lambda: None)
     monkeypatch.setattr(main, "_collect_phototherapy_memos",
                         lambda _hwnd: (list(enumerate(texts, 20)), True))
-    monkeypatch.setattr(main, "_write_tmemo_text",
+    patch_his(monkeypatch, main, "_write_tmemo_text",
                         lambda *_a: pytest.fail("不可寫入處置"))
-    monkeypatch.setattr(main, "_show_uvb_warning",
+    patch_his(monkeypatch, main, "_show_uvb_warning",
                         lambda _hwnd, title, msg: warnings.append((title, msg)))
     main._reset_photo_route_choice()
     return main._update_uvb_dose_core(label, strict=strict), warnings
@@ -68,7 +69,7 @@ def test_no_photo_text_keeps_the_original_warning_and_forgets_the_last_patient(m
 
 
 def _run_f1(monkeypatch, texts):
-    monkeypatch.setattr(main, "_script_code_input_adaptive", lambda *_a, **_k: True)
+    patch_his(monkeypatch, main, "_script_code_input_adaptive", lambda *_a, **_k: True)
     warnings = _run(monkeypatch, texts, "F1", False)[1]
     warnings.clear()
     return main.script_F1_adaptive(), warnings

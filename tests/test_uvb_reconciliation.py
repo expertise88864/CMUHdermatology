@@ -7,12 +7,13 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main as m  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
 
 
 def _capture_warning(monkeypatch):
     captured = {}
-    monkeypatch.setattr(m, "_find_hospital_main_window", lambda: 1)
-    monkeypatch.setattr(m, "_show_uvb_warning",
+    patch_his(monkeypatch, m, "_find_hospital_main_window", lambda: 1)
+    patch_his(monkeypatch, m, "_show_uvb_warning",
                         lambda hwnd, title, msg: captured.update(msg=msg))
     return captured
 

@@ -611,7 +611,12 @@ def test_main_still_exposes_the_old_private_names():
     main.py 內部有 100+ 個呼叫點、tests/ 有多支直接用 `main._find_window_...`。
     別名一旦掉了，那些會變成 AttributeError（而且多半只在實機才會炸）。
     """
+    import importlib
+
     import main
+    from _his_sources import MODULES
+    # [2026-12-22] 熱鍵程式分批搬出主程式，別名跟著呼叫端走：每個用到的模組都要對
+    modules = [main, *(importlib.import_module(f"cmuh_common.{m}") for m in MODULES)]
     for name in ("_find_window_by_class_title", "_collect_windows_by_class",
                  "_enum_class_in_window", "_enum_direct_children",
                  "_find_descendants_by_exact_text",
@@ -621,7 +626,7 @@ def test_main_still_exposes_the_old_private_names():
                  # 唯一的呼叫端 _screen_point_in_window 也搬進 his_window 了。
                  "_get_window_pid", "_get_class_name_of", "_get_window_text",
                  "_screen_point_in_window", "_get_ime_focus_hwnd",
-                 "_send_key_to_window",
+                 "_send_key_to_window", "_send_message_timeout_ex",
                  "_send_yiling_menu_command", "_close_window",
                  "_click_control_center", "_click_button_by_text",
                  "_click_button_normalized_text",
@@ -629,10 +634,11 @@ def test_main_still_exposes_the_old_private_names():
                  "_post_click_to_control", "_send_enter_to_window",
                  "_send_chars_to_window", "_bring_window_front",
                  "_force_ime_english", "_get_thread_focus"):
-        assert getattr(main, name) is getattr(
-            hw, name.lstrip("_")), f"{name} 沒有接到 his_window"
-    from cmuh_common import his_text        # 唯一的呼叫端也搬出主程式了
-    assert his_text._send_message_timeout_ex is hw.send_message_timeout_ex
+        users = [m for m in modules if hasattr(m, name)]
+        assert users, f"沒有任何熱鍵程式在用 {name}"
+        for module in users:
+            assert getattr(module, name) is getattr(
+                hw, name.lstrip("_")), f"{module.__name__}.{name} 沒有接到 his_window"
 
 
 def test_the_real_module_still_talks_to_the_real_user32():

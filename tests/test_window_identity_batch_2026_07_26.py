@@ -15,6 +15,8 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
+from cmuh_common import foreground_guard  # noqa: E402
 
 
 def _code_only(src: str) -> str:
@@ -87,9 +89,9 @@ def test_consent_popup_wait_helper_fails_closed():
 
 # ── ③ 前景保護器:class 不足以辨識醫院視窗;追蹤的 hwnd 要清 ───────────────────
 def test_foreground_protector_requires_pid_not_just_class():
-    code = _code_only(inspect.getsource(main._ForegroundProtector))
+    code = _code_only(inspect.getsource(foreground_guard._ForegroundProtector))
     assert "_is_hospital_window" in code, "要有 class+PID 的判定"
-    helper = _code_only(inspect.getsource(main._ForegroundProtector._is_hospital_window))
+    helper = _code_only(inspect.getsource(foreground_guard._ForegroundProtector._is_hospital_window))
     assert "_get_window_pid(" in helper and "self._his_pid" in helper
     # [外審 R3] 取不到 HIS PID 時【不可】退回只比 class:HOSPITAL_WINDOW_CLASSES 裡有
     # #32770(任何程式的標準對話框)→ 別的程式一跳警告框就被當成醫院搶焦點,
@@ -101,7 +103,7 @@ def test_foreground_protector_requires_pid_not_just_class():
 def test_foreground_protector_clears_dead_tracked_hwnd():
     """★HWND 會被回收★ 追蹤的視窗關掉後不清空,同一個數字之後可能屬於別的視窗
     (甚至 HIS 自己的),那時 SetForegroundWindow 就把焦點拉到使用者沒在用的視窗。"""
-    code = _code_only(inspect.getsource(main._ForegroundProtector._run))
+    code = _code_only(inspect.getsource(foreground_guard._ForegroundProtector._run))
     i_clear = code.index("self.tracked_user_hwnd = 0")
     i_restore = code.index("SetForegroundWindow(self.tracked_user_hwnd)")
     assert i_clear < i_restore, "清除死 hwnd 必須在 restore 之前"
@@ -168,7 +170,7 @@ def test_protector_rejects_unknown_candidate_pid_when_his_pid_known():
     """★外審★ HIS PID 已知時,候選視窗 PID 取不到不可放行 —— 那正是「class 撞名的
     別程式視窗」最可能發生的情況,放行等於這個修正沒做。"""
     code = _code_only(
-        inspect.getsource(main._ForegroundProtector._is_hospital_window))
+        inspect.getsource(foreground_guard._ForegroundProtector._is_hospital_window))
     assert "(not pid)" not in code, "PID 取不到不可視為醫院視窗"
     assert "_get_window_pid(hwnd) == self._his_pid" in code
 
@@ -177,10 +179,10 @@ def test_recycled_hwnd_is_not_treated_as_the_tracked_window(monkeypatch):
     """★外審 R2 行為測試★ 視窗在兩次輪詢(300ms)之間關閉、HWND 又被【回收】給另一個
     視窗時,IsWindow 仍為真 → 舊寫法會把焦點搶去那個毫不相干的新視窗。
     連 (PID, class) 身分一起比對才擋得住。"""
-    p = main._ForegroundProtector()
+    p = foreground_guard._ForegroundProtector()
     state = {"pid": 111, "cls": "Chrome_WidgetWin_1"}
-    monkeypatch.setattr(main, "_get_window_pid", lambda _h: state["pid"])
-    monkeypatch.setattr(main, "_get_class_name_of", lambda _h: state["cls"])
+    patch_his(monkeypatch, main, "_get_window_pid", lambda _h: state["pid"])
+    patch_his(monkeypatch, main, "_get_class_name_of", lambda _h: state["cls"])
     monkeypatch.setattr(main.ctypes.windll.user32, "IsWindow", lambda _h: 1)
 
     p._track(9999)
@@ -192,9 +194,9 @@ def test_recycled_hwnd_is_not_treated_as_the_tracked_window(monkeypatch):
 
 
 def test_tracked_identity_cleared_when_window_gone(monkeypatch):
-    p = main._ForegroundProtector()
-    monkeypatch.setattr(main, "_get_window_pid", lambda _h: 0)   # 視窗已消失
-    monkeypatch.setattr(main, "_get_class_name_of", lambda _h: "")
+    p = foreground_guard._ForegroundProtector()
+    patch_his(monkeypatch, main, "_get_window_pid", lambda _h: 0)   # 視窗已消失
+    patch_his(monkeypatch, main, "_get_class_name_of", lambda _h: "")
     monkeypatch.setattr(main.ctypes.windll.user32, "IsWindow", lambda _h: 0)
     p._track(9999)
     assert not p._tracked_still_valid()
@@ -203,10 +205,10 @@ def test_tracked_identity_cleared_when_window_gone(monkeypatch):
 def test_same_pid_same_class_reuse_is_detected(monkeypatch):
     """★外審 R4★ 只比 (PID, class) 擋不住「同一個程式關掉一個視窗、又開一個同 class
     的新視窗」剛好拿到同一個 HWND(例:瀏覽器關一個視窗再開一個)。標題必須納入身分。"""
-    p = main._ForegroundProtector()
+    p = foreground_guard._ForegroundProtector()
     state = {"title": "報告 A - Chrome"}
-    monkeypatch.setattr(main, "_get_window_pid", lambda _h: 111)
-    monkeypatch.setattr(main, "_get_class_name_of", lambda _h: "Chrome_WidgetWin_1")
+    patch_his(monkeypatch, main, "_get_window_pid", lambda _h: 111)
+    patch_his(monkeypatch, main, "_get_class_name_of", lambda _h: "Chrome_WidgetWin_1")
     monkeypatch.setattr(main.ctypes.windll.user32, "IsWindow", lambda _h: 1)
     monkeypatch.setattr(main.ctypes.windll.user32, "GetWindowTextLengthW",
                         lambda _h: len(state["title"]))

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 import main
+from _his_sources import patch_his  # noqa: E402
 
 
 @pytest.mark.parametrize("version, display", [
@@ -21,7 +22,7 @@ def test_main_title_is_program_name_and_version_only(monkeypatch, version, displ
 
     titles = []
     root = SimpleNamespace(title=titles.append)
-    monkeypatch.setattr(main, "CURRENT_VERSION", version)
+    patch_his(monkeypatch, main, "CURRENT_VERSION", version)
     monkeypatch.setattr(main, "_ensure_network_imports", lambda: None)
     monkeypatch.setattr(main, "place_tk_window_on_preferred_monitor", stop_after_title)
     with pytest.raises(TitleSet):

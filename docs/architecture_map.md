@@ -27,7 +27,9 @@
 | F9／F10 同意書 | `main.py` 的 `script_F9_F10_consent_form_adaptive`、`_f9_f10_round*` |
 | F11 | `main.py` 的 `_f11_*`；療程欄讀值 `course_value.py` |
 | F8 快速文字的預設內容 | `settings_defaults.py` |
-| 找 HIS 視窗、點按鈕 | `his_window.py` |
+| 打醫令代碼、改療程與身份欄（F1–F5、F11 共用）、找 HIS 主視窗 | `his_input.py` |
+| 熱鍵在背景跑時不搶走醫師的視窗 | `foreground_guard.py` |
+| 找子視窗、點按鈕、送按鍵 | `his_window.py` |
 | 讀寫 HIS 欄位文字（帶逾時、分辨「空白」和「沒讀到」） | `his_text.py` |
 | F12 中止、等醫師回答時不解鎖 | `hotkey_state.py` |
 | 院方改版後的選單代碼、版本 | `his_contract.py`；比對規則 `contract_canary.py` |

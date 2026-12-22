@@ -17,7 +17,6 @@
   2. ★原值在型別上就流不出去★ —— 這是比「記得不要印」更強的保證。
 """
 import ast
-import io
 import os
 import sys
 
@@ -130,8 +129,8 @@ def test_a_non_ok_status_can_never_take_the_no_print_route(status):
 
 # ─── 接線：main.py 不可以再印原值 ────────────────────────────────────────
 def _main_tree():
-    return ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                             encoding="utf-8").read())
+    from _his_sources import his_tree
+    return his_tree()
 
 
 def _func(name):

@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import pytest  # noqa: E402
 
 import main  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
 from cmuh_common import his_audit  # noqa: E402
 from cmuh_common import his_contract as hc  # noqa: E402
 
@@ -514,9 +515,9 @@ def test_sample_fp_includes_full_version():
 # ── 重新校正 UI(設定頁)─────────────────────────────────────────────────────
 def _recal_env(monkeypatch, tmp_path_or_file, title, hwnd=123):
     monkeypatch.setattr(his_audit, "_contract_baseline_singleton", None)
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: hwnd)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: hwnd)
     monkeypatch.setattr(his_audit, "_his_title_of", lambda h: title)
-    monkeypatch.setattr(main, "_his_title_of", lambda h: title)
+    patch_his(monkeypatch, main, "_his_title_of", lambda h: title)
 
 
 def test_recalibrate_self_sufficient_no_global():
@@ -598,12 +599,12 @@ def test_canary_settings_copy_says_notify_not_block():
 def test_canary_status_text_now_reflects_live_sample(monkeypatch):
     app = main.AutomationApp.__new__(main.AutomationApp)
     # 找不到視窗 → 尚未偵測(誠實,不 stale)
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 0)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 0)
     assert "尚未偵測" in main.AutomationApp._canary_status_text_now(app)
     # 找到視窗 + DRIFT title → 顯示疑似改版
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 123)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 123)
     monkeypatch.setattr(his_audit, "_his_title_of", lambda h: "西醫門診醫師作業 V.1150701.01")
-    monkeypatch.setattr(main, "_his_title_of", lambda h: "西醫門診醫師作業 V.1150701.01")
+    patch_his(monkeypatch, main, "_his_title_of", lambda h: "西醫門診醫師作業 V.1150701.01")
     monkeypatch.setattr(his_audit, "_his_write_baseline_fp",
                         lambda: {"title_version": "1150713"})
     assert "改版" in main.AutomationApp._canary_status_text_now(app)

@@ -264,6 +264,9 @@ _TYPES = {"_EvCode", "_EvMeasure", "_EvObserved", "_EvReason", "_EvRedacted",
 _TYPED_FACTORIES = {"_f11_course_ledger_value"}
 
 
+from _his_sources import his_tree  # noqa: E402  主程式與搬出去的熱鍵模組一起看
+
+
 def _typed(node) -> bool:
     if isinstance(node, ast.IfExp):
         return _typed(node.body) and _typed(node.orelse)
@@ -281,8 +284,7 @@ def test_the_typed_value_factories_really_return_typed_values():
     漏掉一條分支（例如新增一個 status 卻忘了處理）會在這裡紅，
     而不是安靜地讓自由文字流進帳本。
     """
-    tree = ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                             encoding="utf-8").read())
+    tree = his_tree()
     found = set()
     for node in ast.walk(tree):
         if not (isinstance(node, ast.FunctionDef)
@@ -299,8 +301,7 @@ def test_the_typed_value_factories_really_return_typed_values():
 
 
 def _record_call_sites():
-    tree = ast.parse(io.open(os.path.join(REPO_ROOT, "src", "main.py"),
-                             encoding="utf-8").read())
+    tree = his_tree()
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id == "_record_his_action"):

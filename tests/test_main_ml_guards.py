@@ -14,6 +14,8 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 import main  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
+from cmuh_common import his_input  # noqa: E402
 from cmuh_common import his_audit  # noqa: E402
 
 
@@ -53,42 +55,42 @@ def test_m1_upgraded_to_canary_verdict(monkeypatch, caplog):
 
 # ══ M2：代碼輸入 focus 嚴格判準(previous_focus 未知時排除病歷 memo/rich)══════════
 def _patch_focus(monkeypatch, focus_hwnd, cls_name):
-    monkeypatch.setattr(main, "_get_thread_focus", lambda h: focus_hwnd)
-    monkeypatch.setattr(main, "_get_class_name_of", lambda h: cls_name)
-    monkeypatch.setattr(main, "_sleep_interruptible", lambda *a, **k: None)
+    patch_his(monkeypatch, main, "_get_thread_focus", lambda h: focus_hwnd)
+    patch_his(monkeypatch, main, "_get_class_name_of", lambda h: cls_name)
+    patch_his(monkeypatch, main, "_sleep_interruptible", lambda *a, **k: None)
 
 
 def test_m2_unknown_focus_rejects_freetext_memo(monkeypatch):
     _patch_focus(monkeypatch, 500, "TMemo")   # 病歷內文區
     # previous_focus=0(讀不到)→ 嚴格:memo 不可當代碼輸入目標 → 逾時回 0
-    assert main._wait_for_code_input_focus(100, previous_focus=0, timeout=0.02) == 0
+    assert his_input._wait_for_code_input_focus(100, previous_focus=0, timeout=0.02) == 0
 
 
 def test_m2_unknown_focus_rejects_richedit(monkeypatch):
     _patch_focus(monkeypatch, 500, "TRichEdit")
-    assert main._wait_for_code_input_focus(100, previous_focus=0, timeout=0.02) == 0
+    assert his_input._wait_for_code_input_focus(100, previous_focus=0, timeout=0.02) == 0
 
 
 def test_m2_unknown_focus_rejects_generic_tedit(monkeypatch):
     # [codex] 一般 TEdit(可能是病人其他欄位)在 previous_focus 未知時也【不可】接受
     _patch_focus(monkeypatch, 500, "TEdit")
-    assert main._wait_for_code_input_focus(100, previous_focus=0, timeout=0.02) == 0
+    assert his_input._wait_for_code_input_focus(100, previous_focus=0, timeout=0.02) == 0
 
 
 def test_m2_unknown_focus_accepts_grid_inplace_edit(monkeypatch):
     _patch_focus(monkeypatch, 500, "TInplaceEdit")   # grid 內嵌編輯=代碼輸入欄(正面辨識)
-    assert main._wait_for_code_input_focus(100, previous_focus=0, timeout=0.2) == 500
+    assert his_input._wait_for_code_input_focus(100, previous_focus=0, timeout=0.2) == 500
 
 
 def test_m2_unknown_focus_accepts_stringgrid(monkeypatch):
     _patch_focus(monkeypatch, 500, "TStringGrid")
-    assert main._wait_for_code_input_focus(100, previous_focus=0, timeout=0.2) == 500
+    assert his_input._wait_for_code_input_focus(100, previous_focus=0, timeout=0.2) == 500
 
 
 def test_m2_known_focus_stays_lenient_for_edit_controls(monkeypatch):
     # previous_focus 已知且焦點已改變 → 維持原本寬鬆(一般 edit 也收,不要求 inplace/grid)
     _patch_focus(monkeypatch, 500, "TEdit")
-    assert main._wait_for_code_input_focus(100, previous_focus=999, timeout=0.2) == 500
+    assert his_input._wait_for_code_input_focus(100, previous_focus=999, timeout=0.2) == 500
 
 
 @pytest.mark.parametrize("cls", ["TMemo", "TRichEdit", "TDBRichEdit"])
@@ -99,7 +101,7 @@ def test_m2_known_focus_rejects_chart_text_controls(monkeypatch, cls):
     否定規則】,其餘 edit/grid 相容行為不動,不會誤擋 F1-F5;而嚴格分支本來就拒絕
     memo/rich,兩個分支的假設終於一致。"""
     _patch_focus(monkeypatch, 500, cls)
-    assert main._wait_for_code_input_focus(100, previous_focus=999, timeout=0.2) == 0
+    assert his_input._wait_for_code_input_focus(100, previous_focus=999, timeout=0.2) == 0
 
 
 # ══ M3/M4/M5 + L1/L5 原始碼守門 ════════════════════════════════════════════════
@@ -118,7 +120,7 @@ def test_m3_popup_identity_safe_on_invalid_hwnd():
 
 
 def test_m4_replace_edit_verifies_foreground_and_point():
-    src = inspect.getsource(main._replace_edit_text)
+    src = inspect.getsource(his_input._replace_edit_text)
     assert "_ensure_hospital_foreground(" in src, "M4: 點擊前應確保 HIS 前景"
     assert "_screen_point_in_window(" in src, "M4: 應驗證點擊點屬於目標欄位"
     # 驗證必須在實體 click 之前

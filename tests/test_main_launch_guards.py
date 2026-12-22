@@ -904,7 +904,8 @@ def test_f11_phototherapy_uses_finish_no_print_without_print_fallback():
     f11_main_src = _function_source(source_path, "_f11_快速完成_main")
     no_print_src = _function_source(source_path, "_f11_send_finish_no_print")
     all_finish_src = _function_source(source_path, "_f11_click_finish_all")
-    main_src = source_path.read_text(encoding="utf-8")
+    from _his_sources import his_text
+    main_src = his_text()
 
     # [2026-07-28 擴充性] 值搬到 cmuh_common.his_contract(單一宣告處)後,這裡改測
     # 「實際生效的值」+「字面值確實宣告在那一支」——後者仍用字面值,不可退化成

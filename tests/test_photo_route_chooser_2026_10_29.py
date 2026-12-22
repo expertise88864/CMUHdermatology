@@ -12,6 +12,7 @@ import pytest
 
 from cmuh_common import uvb_dose as u
 from cmuh_common import hotkey_state  # noqa: E402
+from _his_sources import patch_his  # noqa: E402
 
 TODAY = date(2026, 10, 29)
 CRLF = "\r\n"
@@ -137,10 +138,10 @@ def his(monkeypatch):
     monkeypatch.setattr(u, "date", FixedDate)
     monkeypatch.setattr(main, "_collect_phototherapy_memos",
                         lambda _h: (list(state["memos"].items()), True))
-    monkeypatch.setattr(main, "check_stop", lambda: None)
-    monkeypatch.setattr(main, "_record_his_action", lambda *a, **k: None)
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
-    monkeypatch.setattr(main, "_show_uvb_warning",
+    patch_his(monkeypatch, main, "check_stop", lambda: None)
+    patch_his(monkeypatch, main, "_record_his_action", lambda *a, **k: None)
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "_show_uvb_warning",
                         lambda _h, title, *a, **k: state["warnings"].append(title))
 
     def message_box(_hwnd, text, title, flags):
@@ -236,7 +237,7 @@ def test_f1_asks_before_keying_and_does_not_ask_again(his, monkeypatch):
     main, state = his
     state["memos"] = {20: MIXED}
     keyed = []
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda code, **k: keyed.append(code) or True)
     state["answer"] = 7                                   # UVB
     real_core = main._update_uvb_dose_core
@@ -252,7 +253,7 @@ def test_f1_excimer_choice_goes_to_the_pure_excimer_path(his, monkeypatch):
     state["memos"] = {20: MIXED}
     calls = []
     monkeypatch.setattr(main, "_f1_pure_excimer", lambda label="F1": calls.append(label) or True)
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *a, **k: pytest.fail("選 Excimer 不可 key 51019"))
     state["answer"] = 6
     assert main.script_F1_adaptive() is True
@@ -262,7 +263,7 @@ def test_f1_excimer_choice_goes_to_the_pure_excimer_path(his, monkeypatch):
 def test_f1_cancel_keys_nothing(his, monkeypatch):
     main, state = his
     state["memos"] = {20: MIXED}
-    monkeypatch.setattr(main, "_script_code_input_adaptive",
+    patch_his(monkeypatch, main, "_script_code_input_adaptive",
                         lambda *a, **k: pytest.fail("取消不可 key 任何醫令"))
     state["answer"] = 2
     assert main.script_F1_adaptive() is False
@@ -287,7 +288,7 @@ def test_an_answer_from_a_cancelled_dialog_is_not_recorded(his, monkeypatch):
 
     def cancelled():
         raise hotkey_state.SubsystemInterrupted()
-    monkeypatch.setattr(main, "check_stop", cancelled)
+    patch_his(monkeypatch, main, "check_stop", cancelled)
     with pytest.raises(hotkey_state.SubsystemInterrupted):
         main._ask_photo_route("F2")
     assert main._photo_route_choice is None

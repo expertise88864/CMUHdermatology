@@ -76,8 +76,8 @@ def test_menu_ids_are_declared_literally_in_one_place():
 def test_main_no_longer_declares_menu_ids_literally():
     """回歸守門:main.py 不得再出現「= 數字」的選單 id 宣告(那正是散落的來源)。"""
     import re
-    src = open(os.path.join(os.path.dirname(__file__), '..', 'src', 'main.py'),
-               encoding='utf-8').read()
+    from _his_sources import his_text
+    src = his_text()
     bad = re.findall(r"^MENU_ID_\w+\s*=\s*\d+", src, re.M)
     assert not bad, f"main.py 又出現字面值宣告:{bad}"
 

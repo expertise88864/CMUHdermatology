@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from cmuh_common import uvb_dose as u
+from _his_sources import patch_his  # noqa: E402
 
 TODAY = date(2026, 10, 6)
 UVB = "全身 UVB:750 mj/cm2(35) on (2026/10/04) add 40 each time, fixed at 800 first,"
@@ -156,10 +157,10 @@ def test_main_resolver_and_write_core_select_only_current_uvb(monkeypatch, label
     monkeypatch.setattr(main, "date", FixedDate)
     monkeypatch.setattr(u, "date", FixedDate)
     monkeypatch.setattr(main, "_collect_phototherapy_memos", lambda _hwnd: (list(memos.items()), True))
-    monkeypatch.setattr(main, "check_stop", lambda: None)
-    monkeypatch.setattr(main, "_record_his_action", lambda *a, **k: None)
-    monkeypatch.setattr(main, "_show_uvb_warning", lambda *a, **k: pytest.fail("valid UVB route must not warn"))
-    monkeypatch.setattr(main, "_find_hospital_main_window", lambda: 10)
+    patch_his(monkeypatch, main, "check_stop", lambda: None)
+    patch_his(monkeypatch, main, "_record_his_action", lambda *a, **k: None)
+    patch_his(monkeypatch, main, "_show_uvb_warning", lambda *a, **k: pytest.fail("valid UVB route must not warn"))
+    patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 10)
 
     class MemoPort:
         def find_main_window(self):
