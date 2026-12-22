@@ -11,15 +11,19 @@
   * 每次查詢都帶編號，主執行緒只收最新一次的結果，卡住的舊查詢不能蓋掉新的。
 
 [2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+[2026-12-22 使用者定案] 不再內建預設帳密：每台電腦點燈號自行設定，存在本機
+`settings/credentials.json`；已經有這個檔的電腦照舊使用。
 """
 from __future__ import annotations
 
+import base64
 import logging
 import os
 import threading
 import time
 import tkinter as tk
 from datetime import date, time as dt_time
+from tkinter import ttk
 from typing import TYPE_CHECKING, Any
 
 from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json
@@ -101,6 +105,7 @@ _CLOCK_WORKER_MAX_AGE_SEC = 180
 # transient(逾時/driver crash/網路)才自動重試;auth(帳密錯)與 disabled(刻意停用)絕不重試。
 CLOCK_ERR_AUTH = "auth"            # 帳號/密碼錯、登入被拒 → 絕不自動重試(防鎖帳號)
 CLOCK_ERR_DISABLED = "disabled"   # 刻意停用(院外模式)→ 不重試
+CLOCK_ERR_UNSET = "unset"         # 這台電腦還沒設定帳密 → 不查詢、不重試，請使用者設定
 CLOCK_ERR_TRANSIENT = "transient"  # 逾時 / driver crash / 網路 / 未分類 → 可自動重試
 # [2026-07-16] 原 CLOCK_ERR_PORTAL_CHANGED(以表格元素缺當改版信號)已撤回:空表本來就不
 # 渲染表格 → 會把「今天未打卡」誤判成改版。打卡表層級無可靠改版信號,故不設此類。
@@ -109,6 +114,29 @@ CLOCK_ERR_TRANSIENT = "transient"  # 逾時 / driver crash / 網路 / 未分類 
 def _clock_error(text, kind: str = CLOCK_ERR_TRANSIENT) -> dict:
     """打卡查詢錯誤結果。error=UI 顯示字串(維持既有短字串);error_kind 供重試閘門判斷。"""
     return {"error": str(text)[:40], "error_kind": kind}
+
+
+def load_clock_account() -> tuple[str, str] | None:
+    """本機設定的（帳號, 密碼）；沒設定或內容損壞回 None。只讀，不會改寫檔案。"""
+    path = get_conf_path('credentials.json')
+    if not os.path.exists(path):
+        return None
+    cred = load_json_dict(path, {}, merge_defaults=False)
+    try:
+        username = base64.b64decode(cred.get('u', '')).decode('utf-8')
+        password = base64.b64decode(cred.get('p', '')).decode('utf-8')
+    except (ValueError, TypeError):     # 不是 base64／不是 UTF-8／型別不對
+        logging.warning("credentials.json 內容損壞，請重新設定打卡帳號", exc_info=True)
+        return None
+    return (username, password) if username and password else None
+
+
+def save_clock_account(username: str, password: str) -> None:
+    """存成本機設定（base64 只是格式，不是加密；檔案不進版控）。"""
+    _atomic_write_json(get_conf_path('credentials.json'), {
+        'u': base64.b64encode(username.encode('utf-8')).decode('ascii'),
+        'p': base64.b64encode(password.encode('utf-8')).decode('ascii'),
+    })
 
 
 def _get_or_create_status_driver():
@@ -536,6 +564,8 @@ class ClockStatusMixin:
         clock_canvas: tk.Canvas
         light_in: int
         light_out: int
+        text_in: int
+        text_out: int
         val_out_of_hospital: bool
         _clock_status_worker_running: bool
         _clock_status_worker_started_at: float
@@ -579,52 +609,21 @@ class ClockStatusMixin:
         put_ui_message(self.ui_queue,
                        UiClockStatusMessage(status_data='querying'))
 
-        # [修正] 從設定檔讀取，不把帳密寫死在程式碼裡
-        # [v18 2026-05-25] base64 decode 加保護 — credentials.json 部分損壞 /
-        # user 手動編輯成非 base64 → 原本 binascii.Error 冒泡，整個打卡查詢功能掛掉。
-        # 改成 decode 失敗 fallback 寫回預設帳號 (跟首次使用同流程)。
-        import base64
-        cred_path = get_conf_path('credentials.json')
-        DEFAULT_USERNAME = "101358"
-        DEFAULT_PASSWORD = "101AA358"
-
-        def _write_default_credentials() -> None:
-            try:
-                _atomic_write_json(cred_path, {
-                    'u': base64.b64encode(DEFAULT_USERNAME.encode()).decode(),
-                    'p': base64.b64encode(DEFAULT_PASSWORD.encode()).decode()
-                })
-                logging.info("已寫入預設打卡帳號（%s）到 credentials.json",
-                             DEFAULT_USERNAME)
-            except Exception:
-                logging.warning("寫入預設打卡帳號失敗", exc_info=True)
-
         try:
-            if os.path.exists(cred_path):
-                cred = load_json_dict(cred_path, {}, merge_defaults=False)
-                try:
-                    username = base64.b64decode(cred.get('u', '')).decode('utf-8')
-                    password = base64.b64decode(cred.get('p', '')).decode('utf-8')
-                except (ValueError, TypeError, UnicodeDecodeError) as decode_err:
-                    # binascii.Error / padding 錯 / 非 utf-8 都進這條路
-                    logging.warning(
-                        "credentials.json base64 decode 失敗 (%s)，"
-                        "fallback 寫回預設帳號", decode_err)
-                    username = DEFAULT_USERNAME
-                    password = DEFAULT_PASSWORD
-                    _write_default_credentials()
-            else:
-                # 首次使用：直接寫入預設帳密
-                username = DEFAULT_USERNAME
-                password = DEFAULT_PASSWORD
-                _write_default_credentials()
+            account = load_clock_account()
         except Exception as e:
             logging.error(f"讀取打卡帳號失敗: {e}")
             put_ui_message(self.ui_queue, UiClockStatusMessage(
                 status_data=_clock_error("帳號讀取失敗", CLOCK_ERR_TRANSIENT)))
             return
+        if account is None:
+            logging.info("這台電腦還沒設定打卡帳號，略過打卡狀態查詢")
+            put_ui_message(self.ui_queue, UiClockStatusMessage(
+                status_data=_clock_error("尚未設定打卡帳號", CLOCK_ERR_UNSET)))
+            return
+        username, password = account
 
-        logging.info(f"Starting background clock status check for {username}...")
+        logging.info("Starting background clock status check...")
 
         # [GPT-5.6 P1 pass1] worker 不再自行比對 gen / 清旗標(check-then-act 跨緒非原子)。
         # 改為:worker 只【一律發布】帶自己 gen 的結果訊息;主緒消費端(_on_clock_status_message,
@@ -732,6 +731,13 @@ class ClockStatusMixin:
         def set_light(tag_id, color):
             self.clock_canvas.itemconfig(tag_id, fill=color, outline=color)
 
+        # 需要使用者處理的兩種情況直接寫在燈號旁邊，其餘照常顯示「上班／下班」
+        kind = str(status_data.get("error_kind")) if isinstance(status_data, dict) else ""
+        text_in, text_out = {CLOCK_ERR_UNSET: ("點此", "設定"),
+                             CLOCK_ERR_AUTH: ("帳密", "錯誤")}.get(kind, ("上班", "下班"))
+        self.clock_canvas.itemconfig(self.text_in, text=text_in)
+        self.clock_canvas.itemconfig(self.text_out, text=text_out)
+
         # 1. 處理「查詢中」狀態 (這是字串)
         if status_data == 'querying':
             # 將燈號設為黃色，表示正在運作
@@ -774,3 +780,70 @@ class ClockStatusMixin:
         elif out_status is False: color_out = "#D50000"
         else: color_out = "gray"
         set_light(self.light_out, color_out)
+
+    # ── 帳號設定（點燈號開啟）──────────────────────────────────────────────
+    def _apply_clock_account(self, username: str, password: str) -> str:
+        """存檔並立刻用新帳密查一次；回傳要顯示的錯誤訊息，成功回空字串。"""
+        username = username.strip()
+        if not username or not password:
+            return "帳號和密碼都要填。"
+        try:
+            save_clock_account(username, password)
+        except Exception:
+            logging.exception("打卡帳號存檔失敗")
+            return "存檔失敗，請再試一次。"
+        self._cancel_clock_status_retry()
+        if self._clock_status_worker_running:
+            # 進行中的查詢用的是舊帳密：切斷它，晚到的結果會因編號不符被丟掉
+            _discard_status_driver()
+            self._clock_status_worker_running = False
+        self.update_clock_status_from_web()
+        return ""
+
+    def open_clock_account_dialog(self, _event=None) -> tk.Toplevel:
+        existing = getattr(self, "_clock_account_dialog", None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift()
+            return existing
+        dlg = self._clock_account_dialog = tk.Toplevel(self.root)
+        dlg.title("打卡狀態查詢帳號")
+        dlg.transient(self.root)
+        dlg.resizable(False, False)
+        frm = ttk.Frame(dlg, padding=12)
+        frm.pack(fill="both", expand=True)
+        try:
+            account = load_clock_account()
+        except Exception:
+            logging.warning("讀取打卡帳號失敗", exc_info=True)
+            account = None
+        user_var = tk.StringVar(dlg, value=account[0] if account else "")
+        password_var, message = tk.StringVar(dlg), tk.StringVar(dlg)
+        ttk.Label(frm, justify="left", text=(
+            "用來查詢今天的上下班打卡紀錄，不會幫你打卡。\n"
+            "只存在這台電腦；院內密碼改了，請在這裡重新輸入。")).grid(
+                row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        entries = []
+        for row, (label, var, show) in enumerate(
+                (("帳號", user_var, ""), ("密碼", password_var, "●")), start=1):
+            ttk.Label(frm, text=label).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=2)
+            entry = ttk.Entry(frm, textvariable=var, show=show, width=24)
+            entry.grid(row=row, column=1, sticky="ew", pady=2)
+            entries.append(entry)
+        ttk.Label(frm, textvariable=message, foreground="#B71C1C").grid(
+            row=3, column=0, columnspan=2, sticky="w")
+
+        def save(_event=None):
+            error = self._apply_clock_account(user_var.get(), password_var.get())
+            if error:
+                message.set(error)
+            else:
+                dlg.destroy()
+
+        buttons = ttk.Frame(frm)
+        buttons.grid(row=4, column=0, columnspan=2, sticky="e", pady=(8, 0))
+        ttk.Button(buttons, text="取消", command=dlg.destroy).pack(side="right")
+        ttk.Button(buttons, text="儲存並查詢", command=save).pack(side="right", padx=(0, 6))
+        dlg.bind("<Return>", save)
+        dlg.bind("<Escape>", lambda _e: dlg.destroy())
+        entries[1 if account else 0].focus_set()
+        return dlg

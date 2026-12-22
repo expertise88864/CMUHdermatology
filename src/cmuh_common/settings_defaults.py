@@ -35,7 +35,7 @@ from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS
 # ─── 原廠預設值 ────────────────────────────────────────────────────────────
 # F8 快速輸入文字。[2026-07-27] 從 main.py 搬來這裡:它是一個「設定的預設值」,
 # 放在 16,000 行的 main.py 中段等於沒人找得到。main.py 仍以同名 import 沿用。
-F8_QUICK_TEXT_DEFAULT = "A126585189"
+F8_QUICK_TEXT_DEFAULT = "dtderm25"     # [2026-12-22 使用者定案]
 
 # 勿擾窗(不跳彈窗的時段)。與 main.py 的 NOTIFY_DO_NOT_DISTURB_* 同值。
 DEFAULT_NOTIFY_DND_START_HOUR = 0

@@ -36,7 +36,7 @@
 | 止掛提醒：提醒誰、寄過沒有、未來四週檢查 | `stop_signup_alerts.py`；紀錄檔 `alert_state.py`；近期診次的彈窗在 `main.py` 的 `_update_grid_data` |
 | 止掛與維護通知的寄送、回查 | `alert_mail.py` |
 | 縮寫展開 | 鍵盤攔截與展開 `abbrev_engine.py`；頁面與掛載 `abbrev_tab.py` |
-| 打卡狀態燈號（只查詢，不打卡） | `clock_status.py` |
+| 打卡狀態燈號（只查詢，不打卡）、點燈號設定查詢帳號 | `clock_status.py` |
 | 值班醫師兩行（今天、本週六） | `duty_query.py`；文字排法 `duty_summary.py` |
 | 全黑螢幕 | `screen_blackout.py` |
 

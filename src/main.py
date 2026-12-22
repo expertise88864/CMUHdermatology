@@ -4100,7 +4100,7 @@ def script_F5_adaptive():
 
 
 # =============================================================================
-# F8 — 快速輸入文字 (可在設定頁修改，預設 A126585189)
+# F8 — 快速輸入文字 (可在設定頁修改，預設見 settings_defaults)
 # =============================================================================
 
 # [2026-07-27] 值本身搬到 cmuh_common.settings_defaults(設定預設值的單一事實來源);
@@ -4113,7 +4113,7 @@ _F8_QUICK_TEXT_CACHE = {"mtime": None, "value": F8_QUICK_TEXT_DEFAULT}
 
 
 def _load_f8_quick_text() -> str:
-    """從 threshold_settings.json 讀 quick_text_f8，失敗回預設 A126585189。
+    """從 threshold_settings.json 讀 quick_text_f8，失敗回預設見 settings_defaults。
     mtime 沒變就回快取；變了 (設定頁存檔) 才重讀，兼顧效率與即時生效。"""
     path = get_conf_path('threshold_settings.json')
     try:
@@ -4166,7 +4166,7 @@ def _coord_detector_window_open() -> bool:
 
 def script_F8_quick_text():
     """F8: 快速輸入文字到目前 focused 控件。
-    文字從 settings (quick_text_f8) 讀，預設 A126585189。
+    文字從 settings (quick_text_f8) 讀，預設見 settings_defaults。
     用 keyboard.write() — 走 OS 鍵盤事件，支援所有 unicode。"""
     text = _load_f8_quick_text()
     if not text:
@@ -8859,7 +8859,7 @@ class AutomationApp(AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignup
         # 固定行為：止掛提醒(reg52)email 全天候照寄；夜間 00:00–08:00 只寄 email+記 log、不跳彈窗
         # (見 _is_notification_suppressed_now)；門診進度/現場人數(reg64)固定 00:00–07:00 不刷新
         # (見 _update_clinic_lights_loop 的 _reg64_clinic_quiet_hours 閘)。
-        # F8 快速輸入文字 (預設 A126585189，可在設定頁修改)
+        # F8 快速輸入文字 (預設見 settings_defaults，可在設定頁修改)
         self.quick_text_f8_var = tk.StringVar(value=str(self.threshold_settings.get("quick_text_f8", F8_QUICK_TEXT_DEFAULT)))
         self._live_count_samples = defaultdict(lambda: deque(maxlen=12))
 
@@ -10401,6 +10401,8 @@ class AutomationApp(AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignup
         clock_canvas_w = max(112, int(round(112 * (_fsb / 8.0))))
         self.clock_canvas = tk.Canvas(autoclock_frame, width=clock_canvas_w, height=22, bg="#F0F0F0", highlightthickness=0)
         self.clock_canvas.pack(side="left", padx=4, pady=1)
+        self.clock_canvas.configure(cursor="hand2")     # 點燈號設定查詢帳號
+        self.clock_canvas.bind("<Button-1>", self.open_clock_account_dialog)
         
         # 繪製燈號與文字 (只顯示 上班 / 下班)
         # 上班燈 (左)

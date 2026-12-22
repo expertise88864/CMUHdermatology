@@ -18,9 +18,12 @@ GREEN, RED, GRAY, YELLOW = "#00C853", "#D50000", "gray", "yellow"
 
 class _Canvas:
     def __init__(self):
-        self.colors = {}
+        self.colors, self.texts = {}, {}
 
-    def itemconfig(self, tag, fill, outline):
+    def itemconfig(self, tag, fill=None, outline=None, text=None):
+        if text is not None:
+            self.texts[tag] = text
+            return
         assert fill == outline
         self.colors[tag] = fill
 
@@ -58,6 +61,7 @@ class _App(cs.ClockStatusMixin):
         self.root, self.clock_canvas = _Root(), _Canvas()
         self.ui_queue, self.bg_executor = queue.Queue(), _Pool(reject)
         self.light_in, self.light_out = 1, 2
+        self.text_in, self.text_out = 3, 4
         self.val_out_of_hospital = False
         self._clock_status_worker_running = False
         self._clock_status_generation = 0
@@ -76,6 +80,10 @@ class _App(cs.ClockStatusMixin):
     @property
     def lights(self):
         return self.clock_canvas.colors.get(1), self.clock_canvas.colors.get(2)
+
+    @property
+    def words(self):
+        return self.clock_canvas.texts.get(3), self.clock_canvas.texts.get(4)
 
 
 @pytest.fixture
@@ -242,18 +250,114 @@ def test_success_cancels_a_waiting_retry():
 
 # ── 帳號檔 ──────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("content", [None, '{"u": "%%%", "p": "a"}'])
-def test_a_missing_or_damaged_account_file_is_rewritten(credentials, monkeypatch, content):
-    calls = _answer(monkeypatch, {"上班": None, "下班": None})
+@pytest.mark.parametrize("content", [
+    None, '{"u": "%%%", "p": "a"}', '{"u": 5, "p": "YQ=="}', "{}", "not json",
+    '{"u": "dGVzdGVy", "p": ""}'])
+def test_without_a_usable_account_nothing_is_sent(credentials, monkeypatch, content):
+    calls = _answer(monkeypatch)
     if content is None:
         credentials.path.unlink()
     else:
         credentials.path.write_text(content, encoding="utf-8")
     app = _App()
     app.update_clock_status_from_web()
+    app.drain()
+    assert calls == [] and not app.bg_executor.jobs and not app.root.timers
+    assert app.lights == (GRAY, GRAY) and app.words == ("點此", "設定")
+    if content is None:
+        assert not credentials.path.exists(), "不可以自己寫一份預設帳密"
+
+
+def test_the_lights_say_when_the_password_is_wrong():
+    app = _App()
+    app._update_clock_status_ui(cs._clock_error("密碼錯誤", cs.CLOCK_ERR_AUTH))
+    assert app.words == ("帳密", "錯誤")
+    app._update_clock_status_ui({"上班": True, "下班": None})
+    assert app.words == ("上班", "下班")
+
+
+def test_a_new_password_is_saved_and_used_at_once(credentials, monkeypatch):
+    calls = _answer(monkeypatch, {"上班": True, "下班": True})
+    app = _App()
+    assert app._apply_clock_account(" 新帳號 ", "p@ss 字") == ""
     app.bg_executor.jobs[0]()
-    saved = json.loads(credentials.path.read_text(encoding="utf-8"))
-    assert calls == [tuple(base64.b64decode(saved[k]).decode() for k in ("u", "p"))]
+    app.drain()
+    assert calls == [("新帳號", "p@ss 字")] and app.lights == (GREEN, GREEN)
+
+
+@pytest.mark.parametrize("user,password", [("", "x"), ("  ", "x"), ("a", "")])
+def test_an_incomplete_account_changes_nothing(credentials, user, password):
+    before = credentials.path.read_bytes()
+    app = _App()
+    assert app._apply_clock_account(user, password)
+    assert credentials.path.read_bytes() == before and app.ui_queue.empty()
+
+
+def test_a_failed_save_is_told_and_nothing_is_queried(credentials, monkeypatch):
+    def broken(*_a, **_k):
+        raise OSError("read-only")
+    monkeypatch.setattr(cs, "_atomic_write_json", broken)
+    app = _App()
+    assert "存檔失敗" in app._apply_clock_account("a", "b") and app.ui_queue.empty()
+
+
+def test_changing_the_account_drops_the_query_that_uses_the_old_one(credentials, monkeypatch):
+    calls = _answer(monkeypatch, cs._clock_error("密碼錯誤", cs.CLOCK_ERR_AUTH),
+                    {"上班": True, "下班": True})
+    discarded = []
+    monkeypatch.setattr(cs, "_discard_status_driver", lambda: discarded.append(1))
+    app = _App()
+    app.update_clock_status_from_web()
+    app._apply_clock_account("new", "secret2")
+    old, new = app.bg_executor.jobs
+    old()
+    new()
+    app.drain()
+    assert discarded == [1] and calls[-1] == ("new", "secret2")
+    assert app.lights == (GREEN, GREEN) and app.words == ("上班", "下班")
+
+
+def test_the_account_window(credentials, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("沒有顯示環境")
+    try:
+        root.withdraw()
+        app = _App()
+        app.root = root
+        saved = []
+        monkeypatch.setattr(app, "_apply_clock_account",
+                            lambda u, p: saved.append((u, p)) or ("" if p else "帳號和密碼都要填。"),
+                            raising=False)
+        dlg = app.open_clock_account_dialog()
+        assert app.open_clock_account_dialog() is dlg, "不會開兩個"
+
+        def walk(widget):
+            yield widget
+            for child in widget.winfo_children():
+                yield from walk(child)
+        entries = [w for w in walk(dlg) if w.winfo_class() == "TEntry"]
+        save = next(w for w in walk(dlg) if w.winfo_class() == "TButton" and "儲存" in w["text"])
+        assert entries[0].get() == "tester" and entries[1].get() == "", "不把舊密碼帶出來"
+        assert entries[1]["show"] == "●"
+        save.invoke()
+        assert dlg.winfo_exists(), "沒填完不關閉"
+        entries[1].insert(0, "next")
+        save.invoke()
+        assert saved == [("tester", ""), ("tester", "next")] and not dlg.winfo_exists()
+    finally:
+        root.destroy()
+
+
+def test_no_account_is_built_into_the_program():
+    import ast
+    tree = ast.parse(open(cs.__file__, encoding="utf-8").read())
+    names = {t.id for n in ast.walk(tree) if isinstance(n, ast.Assign)
+             and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+             for t in n.targets if isinstance(t, ast.Name)}
+    assert not [n for n in names if "PASSWORD" in n.upper() or "USERNAME" in n.upper()]
 
 
 # ── 讀網頁 ──────────────────────────────────────────────────────────────────

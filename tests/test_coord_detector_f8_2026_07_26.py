@@ -2,7 +2,7 @@
 """[2026-07-26 未審模組 review] 座標偵測器與主程式的 F8 衝突。
 
 座標偵測器(六支程式裡唯一從未被 review 過的)用 F8 記錄座標;
-主程式的 F8 是「快速輸入 A126585189」,而且在 `NO_GUARD_HOTKEYS` 裡 ——
+主程式的 F8 是「快速輸入 quick text」,而且在 `NO_GUARD_HOTKEYS` 裡 ——
 【刻意】跳過醫院視窗檢查,任何 app 都會觸發。
 使用座標偵測器的時機正好是「HIS 開著、要量 F11 的像素座標」,
 於是按 F8 記座標會同時把身分證字號打進當下有焦點的欄位(可能是 HIS 的醫令/病歷欄)。
@@ -51,7 +51,7 @@ def test_f8_skips_injection_while_detector_is_open_even_if_his_is_foreground(
             written.append(text)
 
     monkeypatch.setattr(main.hotkey_modules, "keyboard", _KB, raising=False)
-    monkeypatch.setattr(main, "_load_f8_quick_text", lambda: "A126585189")
+    monkeypatch.setattr(main, "_load_f8_quick_text", lambda: "quick text")
     monkeypatch.setattr(main, "_coord_detector_window_open", lambda: True)
     # 前景刻意【不是】偵測器(就是 HIS)——舊寫法在這裡會照樣打字
     monkeypatch.setattr(main, "_get_window_text", lambda _h: "西醫門診醫師作業 V.1150720.01")
@@ -69,11 +69,11 @@ def test_f8_writes_normally_when_detector_not_running(monkeypatch):
             written.append(text)
 
     monkeypatch.setattr(main.hotkey_modules, "keyboard", _KB, raising=False)
-    monkeypatch.setattr(main, "_load_f8_quick_text", lambda: "A126585189")
+    monkeypatch.setattr(main, "_load_f8_quick_text", lambda: "quick text")
     monkeypatch.setattr(main, "_coord_detector_window_open", lambda: False)
     monkeypatch.setattr(main, "_record_his_action", lambda *a, **k: None)
     main.script_F8_quick_text()
-    assert written == ["A126585189"]
+    assert written == ["quick text"]
 
 
 def test_detector_check_is_not_foreground_based():
