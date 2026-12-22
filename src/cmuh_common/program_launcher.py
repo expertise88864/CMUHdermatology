@@ -23,6 +23,7 @@ import subprocess
 import webbrowser
 from dataclasses import dataclass
 
+from cmuh_common.driver_cleanup import kill_driver_tree
 from cmuh_common.process_launch import launch_app_script
 from cmuh_common.single_instance import is_instance_running
 
@@ -209,15 +210,7 @@ def kill_orphan_chromedriver() -> None:
                 continue
         # 對每個 chromedriver，連鎖對話 kill 子孫 (chrome.exe / 渲染行程)
         for cd in to_kill:
-            try:
-                for child in cd.children(recursive=True):
-                    try:
-                        child.kill()  # kill 比 terminate 快 (immediate)
-                    except (psutil.NoSuchProcess, psutil.AccessDenied):
-                        continue
-                cd.kill()
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
+            kill_driver_tree(cd)  # kill 比 terminate 快 (immediate)；一個失敗不影響其他
     except Exception:
         logging.debug("[O21] iter chromedriver 失敗", exc_info=True)
 

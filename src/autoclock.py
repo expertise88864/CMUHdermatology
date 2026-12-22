@@ -80,6 +80,7 @@ from cmuh_common.paths import (
     SPAWN_RECOVERY_FAILED as _SPAWN_RECOVERY_FAILED,
 )  # noqa: E402
 from cmuh_common.cross_process_claim import exclusive_claim  # noqa: E402
+from cmuh_common.driver_cleanup import kill_driver_tree  # noqa: E402
 from cmuh_common.paths import (  # noqa: E402
     HANDSHAKE_READY, HANDSHAKE_WAITING_MUTEX, get_app_dir, get_settings_dir,
     mutex_retry_sec, restart_handshake_active, restart_handshake_signal,
@@ -480,14 +481,10 @@ def _release_persistent_clock_driver():
                 if p.info.get("ppid") != my_pid:
                     continue
                 # 連帶 kill 子 chrome
-                for ch in p.children(recursive=True):
-                    try:
-                        ch.kill()
-                    except (_psutil.NoSuchProcess, _psutil.AccessDenied):
-                        pass
-                p.kill()
-            except (_psutil.NoSuchProcess, _psutil.AccessDenied, Exception):
-                continue
+                kill_driver_tree(p)
+            except Exception:
+                logging.debug("[autoclock] release 時檢查行程例外(略過這一個)",
+                              exc_info=True)
     except Exception:
         logging.debug("[autoclock] release 時 taskkill chromedriver 例外",
                        exc_info=True)
@@ -2622,14 +2619,9 @@ def _cleanup_orphan_chromedrivers_at_startup() -> None:
                 ppid = p.info.get('ppid') or 0
                 if not ppid or ppid in alive:
                     continue          # 父不明或仍在 → 保守不動
-                for child in p.children(recursive=True):
-                    try:
-                        child.kill()
-                    except (psutil.NoSuchProcess, psutil.AccessDenied):
-                        continue
-                p.kill()
-                logging.info("[autoclock] 啟動清掃孤兒 chromedriver pid=%s（父行程已死）",
-                             p.info.get('pid'))
+                if kill_driver_tree(p):
+                    logging.info("[autoclock] 啟動清掃孤兒 chromedriver pid=%s（父行程已死）",
+                                 p.info.get('pid'))
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
     except Exception:
