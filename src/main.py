@@ -207,8 +207,6 @@ from cmuh_common import program_launcher as _pl
 from cmuh_common.program_launcher import (
     kill_orphan_chromedriver as _pl_kill_orphan_chromedriver,
     launch_helper_script as _pl_launch_helper_script,
-    open_local_program as _pl_open_local_program,
-    open_url as _pl_open_url,
 )
 from cmuh_common.duty_query import DutyQueryMixin
 from cmuh_common.stop_signup_alerts import (
@@ -260,7 +258,11 @@ from cmuh_common.foreground_guard import _run_with_foreground_protector
 from main_window.clinic_widget import ClinicWidgetMixin
 from main_window.clinic_tab import ClinicTabMixin, REG64_MICRO_CACHE_SECONDS
 from main_window.calendar_grid import CalendarGridMixin
+from main_window.settings_page import SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
+from main_window.shell import ShellMixin
+from main_window import hotkey_status
+from cmuh_common import ui_widgets
 from cmuh_common.abbrev_tab import AbbrevTabMixin
 from cmuh_common.alert_mail import (
     _flush_delivery_ledger_before_exit,
@@ -334,7 +336,7 @@ import shutil
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox, scrolledtext, ttk
+from tkinter import messagebox, ttk
 
 # =============================================================================
 # [開機前導] 自動依賴安裝與進度條介面 (Dependency Installer UI)
@@ -429,6 +431,7 @@ _hotkey_skip_log_last: dict[str, float] = {}
 
 
 def _log_hotkey_skip(key_name: str, reason: str, *args: object) -> None:
+    hotkey_status.remember_skip(key_name, reason)       # 左下角會顯示原因
     now = time.monotonic()
     if now - _hotkey_skip_log_last.get(key_name, float("-inf")) < _HOTKEY_SKIP_LOG_INTERVAL_SEC:
         logging.debug("[hotkey] %s 未執行:" + reason, key_name, *args)
@@ -6422,7 +6425,7 @@ def _hotkey_builtin_map_for_profile(profile: str) -> dict:
 
 
 # --- 9. UI 與應用程式主體 ---
-class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
+class AutomationApp(ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
     def __init__(self, root: tk.Tk, master_schedule: dict):
         # [perf r5] splash 已顯示 → 此時才載入延後的重量級網路相依(requests/urllib3/bs4)，
         # 填入模組全域供後續抓網函式使用。必須在任何網路呼叫之前(放 __init__ 最前)。
@@ -6458,7 +6461,7 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         logging.info(f"Resolution: {self.screen_width}x{self.screen_height}. Fonts: {self.f_lg}/{self.f_md}/{self.f_sm}")
 
         self.root.resizable(True, True)
-        self.root.protocol("WM_DELETE_WINDOW", self.shutdown_app)
+        self.root.protocol("WM_DELETE_WINDOW", self._close_window)
 
         self.clinic_trackers = {}
         self.history_cache = []
@@ -6617,6 +6620,7 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         # 故:只有本次執行【已收到該醫師的即時 reg52 資料】才納入掃描。存的是 all_doctors_data
         # 用到的 key(doc_no 或醫師姓名皆可能)。
         self._live_clinic_data_keys = set()
+        self._live_data_times = {}          # 同一組 key → 查到的時間；畫面用來標示舊資料
         self._alert_state_lock = threading.Lock()
         # 已寄出止掛信的記錄(跨重啟去重;寄信前先查、寄成功後寫)
         # ★[P2-06 第五刀 2026-08-02] 記住這次到底有沒有讀成功★
@@ -7226,13 +7230,6 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
     # =========================================================================
     # UI 主題（深淺色）切換
     # =========================================================================
-    def _get_ui_theme_mode(self) -> str:
-        """[2026-06-01] 主題切換功能已移除：一律使用 Windows 原生主題 (vista)，維持原本外觀。
-        （不再讀 clinic_settings 的 ui_theme，避免有人之前切到深色而卡住。）"""
-        return "vista"
-
-    # [2026-06-01] _toggle_ui_theme 已移除：主題切換(深/淺色)功能取消，固定 Windows 原生主題。
-
     def _safe_load_clinic_settings(self) -> dict:
         settings = load_json_dict(get_conf_path('clinic_settings.json'), {},
                                   merge_defaults=False)
@@ -7251,161 +7248,12 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         self.f_sm = max(6, int(round(self.f_sm * scale)))
         logging.info(f"UI font scale applied: {scale:.2f} → fonts {self.f_lg}/{self.f_md}/{self.f_sm}")
 
-        self.style = ttk.Style()
-
-        # [UI 主題] 依使用者設定套用：dark / light（sv-ttk）或 vista（原生最快）
-        theme_mode = self._get_ui_theme_mode()
-        sv_ttk_applied = False
-        if theme_mode == "vista":
-            # 使用者選原生主題（切換最快）
-            try:
-                self.style.theme_use("vista")
-                logging.info("[UI] 套用 vista 原生主題")
-            except Exception:
-                try:
-                    self.style.theme_use("clam")
-                except Exception:
-                    pass
-        else:
-            # sv-ttk light / dark
-            try:
-                import sv_ttk  # type: ignore[import-not-found]
-                sv_ttk.set_theme(theme_mode)
-                sv_ttk_applied = True
-                logging.info("[UI] 已套用 sv-ttk %s 主題（Win11 風格）", theme_mode)
-            except Exception:
-                logging.debug("sv-ttk 不可用，fallback vista/clam", exc_info=True)
-                try:
-                    available = self.style.theme_names()
-                    for preferred in ('vista', 'xpnative', 'clam', 'default'):
-                        if preferred in available:
-                            self.style.theme_use(preferred)
-                            break
-                except Exception:
-                    pass
-        self._sv_ttk_applied = sv_ttk_applied
-        # 使用動態字體變數
-        self.style.configure("TLabel", font=("Microsoft JhengHei UI", self.f_lg), padding=2)
-        self.style.configure("Link.TButton", padding=(4, 1), font=("Microsoft JhengHei UI", self.f_sm, "bold"))
-        self.style.configure("SmallDuty.TLabel", font=("Microsoft JhengHei UI", self.f_sm, "bold"), foreground="#005A9C")
-        self.style.configure("Links.TLabelframe", padding=1)
-        self.style.configure("Links.TLabelframe.Label", font=("Microsoft JhengHei UI", self.f_sm, "bold"))
-        self.style.configure('TNotebook.Tab', font=('Microsoft JhengHei UI', self.f_lg + 1, 'bold'), padding=[10, 5])
-        self.style.map('TNotebook.Tab', background=[('selected', 'SystemHighlight'), ('active', '#E1E1E1')])
-        self.style.configure("LazyHint.TLabel", font=("Microsoft JhengHei UI", self.f_md), foreground="gray")
-
-        # =============================================================
-        # [UI 美化] 統一配色 + 互動效果（hover / pressed）
-        # =============================================================
-        # 主題色：中國醫深藍
-        BRAND_BLUE = "#005A9C"
-        BRAND_BLUE_LIGHT = "#1976D2"
-        BRAND_BLUE_PRESS = "#003F73"
-        ACCENT = "#00897B"        # 強調色（搶眼但不刺眼）
-        SURFACE = "#FAFAFA"
-        BORDER = "#DDDDDD"
-
-        # 一般按鈕 hover/active 高亮
-        try:
-            self.style.map("TButton",
-                           background=[("active", "#E3F2FD"), ("pressed", "#BBDEFB")])
-        except Exception:
-            pass
-
-        # 主要按鈕（重要動作）
-        self.style.configure("Primary.TButton",
-                             font=("Microsoft JhengHei UI", self.f_md, "bold"),
-                             padding=(10, 6))
-        try:
-            self.style.map("Primary.TButton",
-                           foreground=[("active", BRAND_BLUE_PRESS),
-                                       ("!active", BRAND_BLUE)])
-        except Exception:
-            pass
-
-        # 次要按鈕（用於大量按鈕排列）
-        self.style.configure("Secondary.TButton",
-                             font=("Microsoft JhengHei UI", self.f_md),
-                             padding=(8, 4))
-
-        # 危險按鈕（刪除/重啟等）
-        self.style.configure("Danger.TButton",
-                             font=("Microsoft JhengHei UI", self.f_md, "bold"),
-                             foreground="#C62828",
-                             padding=(10, 6))
-
-        # LabelFrame 邊框淡化、文字深藍 bold
-        self.style.configure("TLabelframe", borderwidth=1, relief="solid",
-                             bordercolor=BORDER)
-        self.style.configure("TLabelframe.Label",
-                             font=("Microsoft JhengHei UI", self.f_md, "bold"),
-                             foreground=BRAND_BLUE)
-
-        # Combobox 高度 / 字級統一
-        self.style.configure("TCombobox",
-                             font=("Microsoft JhengHei UI", self.f_md),
-                             padding=2)
-
-        # Entry 文字較深、padding 統一
-        self.style.configure("TEntry", padding=4)
-
-        # Notebook：sv-ttk / vista 主題已有完善樣式，不要強制覆寫 foreground/background
-        # 否則會造成「白底白字」（如 sv-ttk light 選中分頁背景為白，被我們設成白字 → 看不到）
-        # 只在 clam / default 主題下才覆寫
-        try:
-            current_theme = self.style.theme_use()
-        except Exception:
-            current_theme = ""
-        if current_theme in ("clam", "default") and not self._sv_ttk_applied:
-            try:
-                self.style.map('TNotebook.Tab',
-                               background=[('selected', BRAND_BLUE),
-                                           ('active', '#E3F2FD'),
-                                           ('!active', '#F0F0F0')],
-                               foreground=[('selected', 'white'),
-                                           ('active', BRAND_BLUE),
-                                           ('!active', '#333333')])
-            except Exception:
-                pass
-
-        # Treeview 行距加大、選中色加深
-        self.style.configure("Treeview",
-                             font=("Microsoft JhengHei UI", self.f_md),
-                             rowheight=max(22, self.f_md * 2))
-        self.style.configure("Treeview.Heading",
-                             font=("Microsoft JhengHei UI", self.f_md, "bold"),
-                             background=SURFACE,
-                             foreground=BRAND_BLUE,
-                             padding=(4, 4))
-
-        # Progressbar 顏色
-        self.style.configure("TProgressbar",
-                             troughcolor=SURFACE,
-                             background=BRAND_BLUE,
-                             bordercolor=BORDER,
-                             lightcolor=BRAND_BLUE,
-                             darkcolor=BRAND_BLUE)
-
-        # 儲存色票供後續使用（也可被別的方法引用）
-        self._brand_blue = BRAND_BLUE
-        self._brand_blue_light = BRAND_BLUE_LIGHT
-        self._accent = ACCENT
-        self._surface = SURFACE
-        self._border = BORDER
+        self.style = ui_widgets.install(self.root, self.f_lg, self.f_md, self.f_sm)
 
     def _init_ui(self):
-        self.root.grid_rowconfigure(0, weight=1)
-        self.root.grid_rowconfigure(1, weight=0)
-        self.root.grid_columnconfigure(0, weight=1)
         self.lazy_tabs = {}
-        self.notebook = ttk.Notebook(self.root)
-        self.notebook.grid(row=0, column=0, sticky="nsew", padx=10, pady=(5,0))
-        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
-        self.bottom_frame = ttk.Frame(self.root)
-        self.bottom_frame.grid(row=1, column=0, sticky="ew", padx=10, pady=(2,1))
-        
-        # [修改] 將 padding=10 改為 padding=2，爭取更多空間
-        summary_tab = ttk.Frame(self.notebook, padding=2) 
+        self._create_window_frame()
+        summary_tab = ttk.Frame(self.notebook, padding=self._page_padding("總覽"))
         self.notebook.add(summary_tab, text="總覽")
         self._create_summary_tab_content(summary_tab)
 
@@ -7427,8 +7275,6 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         # Log 輪詢已合併至 process_ui_queue，不需要額外排程
         # -------------------------------------------
 
-        self._create_bottom_panel_content()
-        
         # [關鍵修正] 在這裡初始化 clinic_trackers 字典，避免 AttributeError
         self.clinic_trackers = {}
 
@@ -7550,35 +7396,8 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         candidates.sort(key=lambda x: x[0])
         return candidates[0][1] if candidates else None
 
-    def _bind_mousewheel_recursive(self, widget, callback):
-        try:
-            widget.bind("<MouseWheel>", callback)
-        except Exception:
-            pass
-        for child in widget.winfo_children():
-            self._bind_mousewheel_recursive(child, callback)
-
-    def _register_lazy_tab(self, title, builder):
-        frame = ttk.Frame(self.notebook, padding=10)
-        hint = ttk.Label(frame, text="首次開啟時載入中...", style="LazyHint.TLabel")
-        hint.pack(expand=True, pady=20)
-        self.notebook.add(frame, text=title)
-        self.lazy_tabs[title] = {"frame": frame, "builder": builder, "built": False}
-
-    def _ensure_lazy_tab_initialized(self, title):
-        """回傳 True 表示本次呼叫剛完成建置（首次開啟該分頁）。"""
-        tab_info = self.lazy_tabs.get(title)
-        if not tab_info or tab_info["built"]:
-            return False
-        frame = tab_info["frame"]
-        for child in frame.winfo_children():
-            child.destroy()
-        tab_info["builder"](frame)
-        tab_info["built"] = True
-        return True
-
     def _create_log_tab(self, parent):
-        self.log_text_widget = scrolledtext.ScrolledText(parent, state='disabled', font=("Consolas", 10))
+        self.log_text_widget = ui_widgets.scrolled_text(parent, state='disabled', font=("Consolas", 10))
         self.log_text_widget.pack(fill=tk.BOTH, expand=True)
         if self._log_backlog:
             self.log_text_widget.configure(state='normal')
@@ -7597,35 +7416,8 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
                                      NOTIFY_DO_NOT_DISTURB_START_HOUR,
                                      NOTIFY_DO_NOT_DISTURB_END_HOUR)
 
-    def _on_tab_changed(self, event):
-        try: selected_tab_text = self.notebook.tab(self.notebook.select(), "text")
-        except tk.TclError: return
-
-        lazy_just_built = self._ensure_lazy_tab_initialized(selected_tab_text)
-
-        # 1. 確保最外層的 Frame 是顯示的
-        self.bottom_frame.grid()
-
-        # 2. [修正] 用 grid_remove()/grid() 取代 pack_forget()/pack()
-        #    僅在狀態改變時呼叫，減少不必要的版面重算
-        hide_links = selected_tab_text in ("門診動態", "診斷書", "小工具", "縮寫速寫", "休閒模式", "設定")
-        if hide_links != self._bottom_links_hidden:
-            self._bottom_links_hidden = hide_links
-            if hide_links:
-                self.links_frame.grid_remove()
-            else:
-                self.links_frame.grid()
-
-        # 3. 未來週次：首次建置時 _create_future_weeks_tab 已同步 on_future_week_selected，勿再 after(0) 重複全量重繪。
-        #    資料未過期時跳過，避免每次切回分頁都跑完整 _update_grid_data。
-        if selected_tab_text == "未來週次查詢":
-            if hasattr(self, 'on_future_week_selected'):
-                need_future = lazy_just_built or getattr(self, '_future_tab_grid_stale', True)
-                # 首次建置已在 builder 內同步 on_future_week_selected，這裡勿再排程
-                if need_future and not lazy_just_built:
-                    self.root.after(0, self.on_future_week_selected)
-        elif selected_tab_text == "設定":
-            self.root.after(150, self.ensure_settings_promo_loaded)
+    def _show_launch_error(self, outcome):
+        _show_launch_error(outcome)
 
     # 1. 讀取 R1-R3 設定
     def load_r_doctor_settings(self):
@@ -7777,229 +7569,6 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         except Exception:
             pass
 
-
-    def _create_bottom_panel_content(self):
-        # [修正] 改用 grid 管理底部兩個子框架，使 grid_remove() 不觸發 layout reflow，解決閃爍問題
-        self.bottom_frame.grid_columnconfigure(0, weight=1)
-
-        self.duty_doctor_var = tk.StringVar(value="今日值班: ...")
-        self.duty_vs_var = tk.StringVar(value="當日值班VS: ...")
-        self.saturday_duty_doctor_var = tk.StringVar(value="當週值班: ...")
-        self.saturday_duty_vs_var = tk.StringVar(value="當週值班VS: ...")
-        self.duty_row1_prefix_var = tk.StringVar()
-        self.duty_row1_name_var = tk.StringVar()
-        self.duty_row1_vs_lbl_var = tk.StringVar()
-        self.duty_row1_vs_name_var = tk.StringVar()
-        self.duty_row2_prefix_var = tk.StringVar()
-        self.duty_row2_name_var = tk.StringVar()
-        self.duty_row2_vs_lbl_var = tk.StringVar()
-        self.duty_row2_vs_name_var = tk.StringVar()
-        self._refresh_duty_summary_text()
-
-        self.links_frame = ttk.LabelFrame(self.bottom_frame, text="院內系統捷徑", style="Links.TLabelframe")
-        self.links_frame.grid(row=0, column=0, sticky='ew', pady=(1, 1))
-        self._populate_link_buttons(*self._build_links_grid(self.links_frame))
-
-        self.controls_frame = ttk.Frame(self.bottom_frame)
-        self.controls_frame.grid(row=1, column=0, sticky='ew', pady=(1, 0))
-
-        for col in range(4):
-            self.controls_frame.grid_columnconfigure(col, weight=0)
-        self.controls_frame.grid_columnconfigure(0, weight=1)
-
-        _fs = max(6, int(self.f_sm))
-        _fsb = max(7, _fs + 1)
-        s_small = ttk.Style()
-        s_small.configure("Small.TLabel", font=("Microsoft JhengHei UI", _fs))
-        s_small.configure("Small.TButton", font=("Microsoft JhengHei UI", _fsb), padding=(4, 1))
-        s_small.configure("Small.TLabelframe.Label", font=("Microsoft JhengHei UI", _fsb, "bold"))
-        s_small.configure("Small.TLabelframe", padding=1)
-        self.status_text = tk.StringVar(value="初始化中")
-        merged_status = ttk.LabelFrame(self.controls_frame, text="系統與熱鍵狀態", style="Small.TLabelframe")
-        merged_status.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        mrow = ttk.Frame(merged_status)
-        mrow.pack(fill="x", padx=4, pady=2)
-        mrow.columnconfigure(0, weight=1)
-        ttk.Label(mrow, textvariable=self.status_text, font=("Microsoft JhengHei UI", _fsb, "bold"), foreground="blue").grid(row=0, column=0, sticky="w")
-        meta_row = ttk.Frame(mrow)
-        meta_row.grid(row=0, column=1, sticky="e")
-        ttk.Label(meta_row, textvariable=self.app_version_text, style="Small.TLabel", foreground="#616161").pack(side="left", padx=(3, 2), pady=1)
-        ttk.Separator(meta_row, orient="vertical").pack(side="left", fill="y", padx=2, pady=1)
-        ttk.Label(meta_row, textvariable=self.startup_phase_text, style="Small.TLabel", foreground="gray").pack(side="left", padx=(2, 2), pady=1)
-        ttk.Separator(meta_row, orient="vertical").pack(side="left", fill="y", padx=2, pady=1)
-        ttk.Label(meta_row, textvariable=self.last_refresh_text, style="Small.TLabel", foreground="gray").pack(side="left", padx=(2, 3), pady=1)
-        ttk.Separator(meta_row, orient="vertical").pack(side="left", fill="y", padx=2, pady=1)
-        ttk.Label(meta_row, textvariable=self.hotkey_display_note, style="Small.TLabel", foreground="#5D4037", wraplength=280).pack(side="left", padx=(2, 3), pady=1)
-
-        autoclock_frame = ttk.LabelFrame(self.controls_frame, text="打卡狀態", style="Small.TLabelframe")
-        autoclock_frame.grid(row=0, column=1, padx=4, sticky="ew")
-        
-        # [修正] Canvas 寬度依字體縮放，避免「打卡狀態」在高 DPI/大字體下擁塞。
-        clock_canvas_w = max(112, int(round(112 * (_fsb / 8.0))))
-        self.clock_canvas = tk.Canvas(autoclock_frame, width=clock_canvas_w, height=22, bg="#F0F0F0", highlightthickness=0)
-        self.clock_canvas.pack(side="left", padx=4, pady=1)
-        self.clock_canvas.configure(cursor="hand2")     # 點燈號設定查詢帳號
-        self.clock_canvas.bind("<Button-1>", self.open_clock_account_dialog)
-        
-        # 繪製燈號與文字 (只顯示 上班 / 下班)
-        # 上班燈 (左)
-        self.light_in = self.clock_canvas.create_oval(5, 4, 18, 17, fill="gray", outline="gray")
-        self.text_in = self.clock_canvas.create_text(23, 10, text="上班", anchor="w", font=("Microsoft JhengHei UI", _fsb, "bold"))
-        
-        # 下班燈 (右) - 座標往左移，緊湊排列
-        out_x = max(56, clock_canvas_w // 2)
-        self.light_out = self.clock_canvas.create_oval(out_x, 4, out_x + 13, 17, fill="gray", outline="gray")
-        self.text_out = self.clock_canvas.create_text(out_x + 18, 10, text="下班", anchor="w", font=("Microsoft JhengHei UI", _fsb, "bold"))
-        
-        hotkey_frame = ttk.LabelFrame(self.controls_frame, text="熱鍵說明", style="Small.TLabelframe")
-        hotkey_frame.grid(row=0, column=2, padx=4, sticky="ew")
-        self.hotkey_text_label = ttk.Label(hotkey_frame, text="準備中...", style="Small.TLabel")
-        self.hotkey_text_label.pack(padx=4, pady=0, anchor='w')
-        manual_ops_frame = ttk.LabelFrame(self.controls_frame, text="手動操作", style="Small.TLabelframe")
-        manual_ops_frame.grid(row=0, column=3, padx=(4, 0), sticky="e")
-        self.refresh_button = ttk.Button(manual_ops_frame, text="整理人數", style="Small.TButton", command=lambda: self._trigger_refresh(is_manual=True)); self.refresh_button.pack(side="left", pady=1, padx=(4,4))
-
-    def _launch_program(self, path):
-        _show_launch_error(_pl_open_local_program(path))
-
-    def _launch_browser(self, url):
-        _show_launch_error(_pl_open_url(url))
-
-    # ★[2026-08-04 使用者] 一組（本機／網頁）的兩列共用同一個 grid★
-    #   見 _build_links_grid 的說明：欄用 uniform 綁等寬，第 N 欄才會上下對齊。
-    #   介面刻意只暴露 add()，填充函式不必知道底層是 grid；winfo_children() 回本列
-    #   按鈕，讓「量按鈕真實座標」的對齊測試沿用同一套寫法。
-    # ★[2026-07-31 使用者] 院內系統捷徑：左右兩排按鈕的垂直間距必須用【同一個值】★
-    #   舊版左邊 pady=1、右邊 pady=0 → 第一列差 1px；左邊第二列的 frame 又多一個
-    #   pady=(1,0) → 第二列累積差到 3-4px（「電子簽章 vs 值班查詢」看起來最明顯）。
-    #   寫成一個常數，就沒有「只改了一邊」這種可能。
-    _LINK_BTN_PADY = 1
-
-    class _Row:
-        """捷徑列的一列（共用父 grid 的某一 row）。"""
-
-        def __init__(self, box, row: int, uniform: str):
-            self.box, self.row, self.uniform = box, row, uniform
-            self._col = 0
-            self._buttons: list = []
-
-        def add(self, text: str, command, padx: int, pady: int):
-            btn = ttk.Button(self.box, text=text, style="Link.TButton",
-                             command=command)
-            btn.grid(row=self.row, column=self._col, padx=padx, pady=pady,
-                     sticky="ew")
-            # uniform：同一組所有欄等寬 → 兩列的第 N 欄必然同寬同位置
-            self.box.grid_columnconfigure(self._col, weight=0,
-                                          uniform=self.uniform)
-            self._col += 1
-            self._buttons.append(btn)
-            return btn
-
-        def winfo_children(self):
-            return list(self._buttons)
-
-    @staticmethod
-    def _build_links_grid(links_frame):
-        """「院內系統捷徑」的骨架 → (本機列1, 本機列2, 網頁列1, 網頁列2, 值班區)。
-
-        ★[2026-07-31 使用者] 左右兩排按鈕的高度要對齊★
-        舊寫法左右各自是一個 `rowspan=2` 的容器：左邊 `sticky="nw"` + 內部 pack
-        （每顆 pady=1、第二列的 frame 再多一個 pady=(1,0)），右邊 `sticky="nsew"`
-        + 內部 grid（pady=0）。**兩邊的列高沒有任何東西綁在一起**，於是
-        「排檢程式 vs 新版住院系統」差 1px、「電子簽章 vs 值班查詢」差到 3-4px。
-        右邊原本還把值班資訊放在自己容器內的 `col5, rowspan=2`，它會反過來撐開
-        右側的列高，按鈕（`sticky='ew'`，不含 ns）在變高的列裡被垂直置中，
-        再位移一次 —— 而且位移量會隨字體縮放而變。
-
-        改法：左右兩排【共用 links_frame 的同兩列】，值班資訊移到自己的欄。
-        列高由 grid 保證一致，不是靠人工對 padding —— 那種對法下次有人改字體
-        大小又會歪掉。
-
-        ★抽成獨立方法是為了【測得到】★：測試可以拿真的骨架量按鈕的實際 y 座標
-        （見 tests/test_links_alignment_2026_07_31.py），而不是去斷言 padding 數字。
-        """
-        links_frame.grid_columnconfigure(0, weight=0)   # 本機程式兩排
-        links_frame.grid_columnconfigure(1, weight=0)   # 分隔線
-        links_frame.grid_columnconfigure(2, weight=0)   # 網頁兩排
-        links_frame.grid_columnconfigure(3, weight=1)   # 值班資訊吃掉多餘寬度
-        # ★[2026-08-04 使用者] 上下兩列的【欄】也要對齊★
-        #   原本每一列各自是一個 Frame + `pack(side="left")`：按鈕寬度隨字數而變,
-        #   兩列的欄邊界因此不可能對齊 —— 使用者指名「電子刷卡 vs 病理看片」、
-        #   「簽核表單 vs Google」左緣不同,正是這個原因(前一列的 CMUH入口網站
-        #   比 院內分機查詢 窄,後面每一欄就一路錯開)。
-        #   改法：同一組的兩列共用【同一個 grid】,欄用 uniform 綁成等寬 →
-        #   第 N 欄在兩列必然同寬同位置。這是幾何保證,不是靠人工湊 padding。
-        #   (上一版 2026-07-31 修的是左右兩排的 y 對齊,那是另一個軸,仍然有效。)
-        local_box = ttk.Frame(links_frame)
-        local_box.grid(row=0, column=0, rowspan=2, padx=(8, 0), pady=0,
-                       sticky='w')
-        web_box = ttk.Frame(links_frame)
-        local_row1 = AutomationApp._Row(local_box, 0, "lk")
-        local_row2 = AutomationApp._Row(local_box, 1, "lk")
-        ttk.Separator(links_frame, orient='vertical').grid(
-            row=0, column=1, rowspan=2, sticky="ns", padx=4, pady=3)
-        web_box.grid(row=0, column=2, rowspan=2, padx=(8, 0), pady=0,
-                     sticky='w')
-        web_row1 = AutomationApp._Row(web_box, 0, "wk")
-        web_row2 = AutomationApp._Row(web_box, 1, "wk")
-        duty_container = ttk.Frame(links_frame)
-        duty_container.grid(row=0, column=3, rowspan=2, padx=(10, 6), pady=0,
-                            sticky="ne")
-        return (local_row1, local_row2, web_row1, web_row2, duty_container)
-
-    def _populate_link_buttons(self, local_frame_row1, local_frame_row2,
-                               web_frame_row1, web_frame_row2, duty_container):
-        local_buttons_row1 = [("舊版住院系統", r"C:\admc\systemftp.exe"), ("西醫診間系統", r"C:\opdc\systemftp.exe"), ("排檢程式", r"C:\SCHDUAL\systemftp.exe")]
-        local_buttons_row2 = [("急診系統", r"C:\newemr\急診系統.exe"), ("開刀房系統", r"C:\orsys\systemftp.exe"), ("電子簽章", r"C:\NewEmrSign\systemftp.exe")]
-        
-        # ★[2026-07-31 使用者] pady 兩側必須一致★ 舊版左邊 pady=1、右邊 pady=0，
-        #   再加上左邊第二列 frame 的 pady=(1,0)，第二列就累積差到 3-4px。
-        for text, path in local_buttons_row1:
-            local_frame_row1.add(text, lambda p=path: self._launch_program(p),
-                                 padx=3, pady=self._LINK_BTN_PADY)
-        for text, path in local_buttons_row2:
-            local_frame_row2.add(text, lambda p=path: self._launch_program(p),
-                                 padx=3, pady=self._LINK_BTN_PADY)
-
-
-        web_buttons_row1 = [
-            ("新版住院系統", "https://his.cmuh.org.tw/webapp/login/"),
-            ("CMUH入口網站", "https://intranet.caaumed.org.tw/?BranchNo=1"),
-            ("電子刷卡", "https://administration.cmuh.org.tw/47/peoplesystem/electron_card/login.aspx"),
-            ("簽核表單", "https://bpm.cmuh.org.tw/YZSoft/login/2020/?ReturnUrl=/"),
-        ]
-
-        web_buttons_row2 = [
-            ("值班查詢", "https://forward01.cmuh.org.tw/peoplesystem/Duty/DutyQuery.aspx"),
-            ("院內分機查詢", "https://forward01.cmuh.org.tw/MIS/TelQuery/TelQueryQNew.aspx"),
-            ("病理看片", "https://dsr.cmuh.org.tw/view/v2/LApi.Case/202630242"),
-            ("Google", "https://www.google.com"),
-        ]
-        
-        # 左右兩排現在住在 links_frame 的【同一組列】裡，pady 也用同一個常數 ——
-        # 對齊由 grid 的列高保證，不是靠人工湊 padding（見 links_frame 那段說明）。
-        for text, url in web_buttons_row1:
-            web_frame_row1.add(text, lambda u=url: self._launch_browser(u),
-                               padx=2, pady=self._LINK_BTN_PADY)
-
-        duty_grid = duty_container
-        for dc in range(5):
-            duty_grid.columnconfigure(dc, weight=0)
-        _duty_pad = {"padx": (0, 4), "pady": 0}
-        ttk.Label(duty_grid, textvariable=self.duty_row1_prefix_var, style="SmallDuty.TLabel", anchor="e").grid(row=0, column=0, sticky="e", **_duty_pad)
-        ttk.Label(duty_grid, textvariable=self.duty_row1_name_var, style="SmallDuty.TLabel", anchor="w").grid(row=0, column=1, sticky="w", **_duty_pad)
-        ttk.Label(duty_grid, text="｜", style="SmallDuty.TLabel").grid(row=0, column=2, sticky="w", padx=(2, 4), pady=0)
-        ttk.Label(duty_grid, textvariable=self.duty_row1_vs_lbl_var, style="SmallDuty.TLabel", anchor="e").grid(row=0, column=3, sticky="e", **_duty_pad)
-        ttk.Label(duty_grid, textvariable=self.duty_row1_vs_name_var, style="SmallDuty.TLabel", anchor="w").grid(row=0, column=4, sticky="w", **_duty_pad)
-        ttk.Label(duty_grid, textvariable=self.duty_row2_prefix_var, style="SmallDuty.TLabel", anchor="e").grid(row=1, column=0, sticky="e", **_duty_pad)
-        ttk.Label(duty_grid, textvariable=self.duty_row2_name_var, style="SmallDuty.TLabel", anchor="w").grid(row=1, column=1, sticky="w", **_duty_pad)
-        ttk.Label(duty_grid, text="｜", style="SmallDuty.TLabel").grid(row=1, column=2, sticky="w", padx=(2, 4), pady=0)
-        ttk.Label(duty_grid, textvariable=self.duty_row2_vs_lbl_var, style="SmallDuty.TLabel", anchor="e").grid(row=1, column=3, sticky="e", **_duty_pad)
-        ttk.Label(duty_grid, textvariable=self.duty_row2_vs_name_var, style="SmallDuty.TLabel", anchor="w").grid(row=1, column=4, sticky="w", **_duty_pad)
-
-        for text, url in web_buttons_row2:
-            web_frame_row2.add(text, lambda u=url: self._launch_browser(u),
-                               padx=2, pady=self._LINK_BTN_PADY)
 
     def _launch_scheduler_program(self):
         _show_launch_error(_pl_launch_helper_script(_pl.SCHEDULER))
@@ -8368,10 +7937,8 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
     def _create_certificate_tab(self, cert_tab):
         content_frame = ttk.Frame(cert_tab)
         content_frame.pack(fill=tk.BOTH, expand=True)
-        content_frame.columnconfigure(0, weight=1)
-        content_frame.columnconfigure(1, weight=1)
-        content_frame.rowconfigure(0, weight=1)
-        content_frame.rowconfigure(1, weight=1)
+        content_frame.columnconfigure((0, 1), weight=1, uniform="cert")
+        content_frame.rowconfigure((0, 1), weight=1, uniform="cert")
         cert_data = load_json_list(get_conf_path('certificate_templates.json'),
                                    self._get_default_cert_data())
         if len(cert_data) != 4:
@@ -8382,19 +7949,19 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
             row = i // 2
             col = i % 2
             lf = ttk.LabelFrame(content_frame, text=data["title"])
-            lf.grid(row=row, column=col, sticky="nsew", padx=5, pady=5)
+            lf.grid(row=row, column=col, sticky="nsew", padx=(0, 10) if col == 0 else (10, 0), pady=(0, 14))
             lf.rowconfigure(0, weight=1)
             lf.columnconfigure(0, weight=1)
-            txt = scrolledtext.ScrolledText(lf, wrap=tk.WORD, height=5, font=("Microsoft JhengHei UI", 10))
-            txt.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+            txt = ui_widgets.scrolled_text(lf, wrap=tk.WORD, height=5, font=("Microsoft JhengHei UI", 10))
+            txt.grid(row=0, column=0, sticky="nsew")
             txt.insert("1.0", data["content"])
             self.cert_widgets_list.append({"frame": lf, "text": txt})
-            ttk.Button(lf, text="複製內容", command=lambda t=txt: self._copy_to_clipboard(t)).grid(row=1, column=0, sticky="se", padx=5, pady=(0, 5))
+            ttk.Button(lf, text="複製內容", command=lambda t=txt: self._copy_to_clipboard(t)).grid(row=1, column=0, sticky="e", pady=(8, 0))
 
         button_frame = ttk.Frame(cert_tab)
-        button_frame.pack(fill=tk.X, pady=10)
-        ttk.Button(button_frame, text="儲存目前內容", command=self._save_certificate_templates).pack(side=tk.RIGHT, padx=5)
-        ttk.Button(button_frame, text="還原為預設範本", command=self._reset_certificate_templates).pack(side=tk.RIGHT, padx=5)
+        button_frame.pack(fill=tk.X, pady=(4, 2))
+        ttk.Button(button_frame, text="儲存目前內容", style="Primary.TButton", command=self._save_certificate_templates).pack(side=tk.RIGHT)
+        ttk.Button(button_frame, text="還原為預設範本", command=self._reset_certificate_templates).pack(side=tk.RIGHT, padx=8)
 
     def _save_certificate_templates(self):
         cert_data = []
@@ -8590,6 +8157,7 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
                                     with self._alert_state_lock:
                                         if is_live_final:
                                             self._live_clinic_data_keys.add(doctor_name)
+                                            self._live_data_times[doctor_name] = time.time()
                                         else:
                                             self._live_clinic_data_keys.discard(doctor_name)
                             if stale_at_write:
@@ -8692,6 +8260,10 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
 
         if getattr(self, '_shutting_down', False):
             return
+        try:
+            self._refresh_hotkey_state()
+        except Exception:
+            logging.debug("熱鍵狀態顯示失敗", exc_info=True)
         try:
             self._drain_refresh_lifecycle_ui()
         except Exception:
@@ -9016,11 +8588,11 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
                 'F10': (script_F10_adaptive, "F10: 切片同意書"),
                 'F11': (script_F11_adaptive, "F11: 快速完成 (全部完成→疼痛→預約)"),
             }
-            hotkey_info_text = ("F1:照光(1) F2:照光(2) F3:照光(3) F4:冷凍 F5:KOH\n"
-                                "F7:門診動態開關 F8:快速輸入 F9:腫瘤 F10:切片 F11:快速完成 F12:中止")
+            hotkey_info_text = ("F1–F3 照光　F4 冷凍　F5 KOH　F7 門診動態　F8 快速輸入　"
+                                "F9 腫瘤　F10 切片　F11 快速完成　F12 中止")
             if his_disabled_reason:
                 hotkeys_to_register = {'F7': _adaptive_descs['F7']}
-                hotkey_info_text = f"F7:門診動態開關 · HIS 熱鍵已停用 ({his_disabled_reason})"
+                hotkey_info_text = f"F7 門診動態　HIS 熱鍵已停用 ({his_disabled_reason})"
             else:
                 hotkeys_to_register = dict(_adaptive_descs)
 

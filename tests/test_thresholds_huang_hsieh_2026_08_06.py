@@ -102,12 +102,10 @@ def test_main_wires_both_doctors_end_to_end():
     assert "alert_huang_enabled" in keys, keys
     assert "alert_hsieh_enabled" in keys, keys
     # 設定頁 UI
-    assert "啟用 [黃建仁]" in src and "啟用 [謝佳陵]" in src
-    assert "'huang_wed_morning': '三早:'" in src
-    assert "'hsieh_thu_morning': '四早:'" in src
-    assert "'hsieh_thu_night': '四晚:'" in src
-    assert "'hsieh_fri_afternoon': '五午:'" in src
-    assert "'hsieh_sat_morning': '六早:'" in src   # [2026-08-26] 週六早
+    from main_window.settings_page import _ALERT_DOCTORS, session_words
+    shown = {name: (switch, [session_words(k) for k in keys]) for switch, name, keys in _ALERT_DOCTORS}
+    assert shown["黃建仁"] == ("alert_huang_enabled", ["週三上午"])
+    assert shown["謝佳陵"] == ("alert_hsieh_enabled", ["週四上午", "週四晚上", "週五下午", "週六上午"])  # [2026-08-26] 週六早
     # 還原預設對照
     assert "('alert_huang_enabled', 'alert_huang_enabled', False)" in src
     assert "('alert_hsieh_enabled', 'alert_hsieh_enabled', False)" in src

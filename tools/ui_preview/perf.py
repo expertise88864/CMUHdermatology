@@ -6,6 +6,7 @@ T0 = time.perf_counter()
 import json
 import os
 import random
+import sys
 import tkinter as tk
 from datetime import date, timedelta
 
@@ -70,19 +71,29 @@ a = time.perf_counter()
 app.refresh_all_calendars()
 flush()
 changed = ms(a)
+
+
+def open_tab(tab):
+    """照使用者點選單的路徑換頁；舊版沒有左側選單，直接換分頁。"""
+    if hasattr(app, "_open_page"):
+        app._open_page(app.notebook.tab(tab, "text"))
+    else:
+        app.notebook.select(tab)
+
+
 tabs = {}
 for t in app.notebook.tabs()[1:]:
     a = time.perf_counter()
-    app.notebook.select(t)
+    open_tab(t)
     flush()
     f = ms(a)
-    app.notebook.select(app.notebook.tabs()[0])
+    open_tab(app.notebook.tabs()[0])
     flush()
     a = time.perf_counter()
-    app.notebook.select(t)
+    open_tab(t)
     flush()
     tabs[app.notebook.tab(t, "text")] = (f, ms(a))
-    app.notebook.select(app.notebook.tabs()[0])
+    open_tab(app.notebook.tabs()[0])
     flush()
 import psutil
 
@@ -112,4 +123,5 @@ print(
         ensure_ascii=False,
     )
 )
+sys.stdout.flush()      # os._exit 不會把還沒寫出的結果送出去
 os._exit(0)

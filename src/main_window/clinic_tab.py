@@ -5,7 +5,7 @@
   1. `_update_clinic_lights_loop`：約每分鐘一輪，凌晨 0–7 點完全不查；
   2. `fetch_clinic_light_status`：抓院方 reg64 網頁並解析（在背景執行緒）；
   3. `_update_clinic_lights_loop_body`：判斷看診中、關診、停診，更新統計；
-  4. `update_single_clinic_ui`：把結果畫到卡片上（只在 Tk 主執行緒；卡片在 `clinic_cards.py`）。
+  4. `update_single_clinic_ui`：把結果畫到表格上（只在 Tk 主執行緒；表格在 `clinic_table.py`）。
 
 查不到時保留上次的資料並標示是舊的，不可以當成即時資料顯示。
 浮動小視窗在 `clinic_widget`；狀態判斷的規則在 `cmuh_common/clinic_state.py`。
@@ -86,8 +86,9 @@ from cmuh_common.reg64_utils import (
     _reg64_tc_to_session_cn,
 )
 from cmuh_common import ui_theme as theme
+from cmuh_common.ui_layout import ScrollArea, card, row, section
 from cmuh_common.tk_stability import ThrottledExceptionLog as _ThrottledExceptionLog
-from main_window.clinic_cards import CardView, ClinicCard, card_view, error_view, slot_name
+from main_window.clinic_table import ClinicTable, RoomView, error_view, room_view, slot_name
 
 _RE_CLINIC_DOCTOR        = re.compile(r"醫師[：:]\s*(\S+)")
 _RE_CLINIC_CLOSED        = re.compile(r"\(已關診\)|（已關診）")
@@ -215,6 +216,7 @@ class ClinicTabMixin:
         _reg64_dynamic_ttl_seconds: Any
         _reg64_last_good_total: dict
         _reg64_public_snapshot: dict
+        ui_font_scale: float
         _reg64_room_reachable: dict
         _tracker_lock: threading.Lock
         bg_executor: Any
@@ -325,7 +327,7 @@ class ClinicTabMixin:
 
     def _prepaint_clinic_dynamic_state(self):
         now = datetime.now()
-        for idx in range(len(self.clinic_cards)):
+        for idx in range(len(self.clinic_rows)):
             if idx >= len(getattr(self, "clinic_room_vars", [])):
                 continue
             room_code = self.clinic_room_vars[idx].get().strip()
@@ -363,92 +365,49 @@ class ClinicTabMixin:
             logging.info(f"[CACHE] restored clinic dynamic state: room={room_code}, session={session_cn}, doctor={tracker.get('doc_name', '')}")
 
     def _create_other_programs_tab(self, tools_tab):
+        area = ScrollArea(tools_tab)
+        area.pack(fill="both", expand=True)
+        section(area.body, "其他程式", first=True)
+        box = card(area.body)
+        for name, note, command in (
+            ("排班程式", "編排每月班表", self._launch_scheduler_program),
+            ("打卡程式", "上下班自動打卡", self._launch_autoclock_program),
+            ("會診查詢", "查詢會診並寄出通知", self._launch_consult_query_program),
+            ("點座標偵測", "熱鍵按錯位置時，校正座標與顏色用", self._launch_coordinate_detector_program),
+        ):
+            ttk.Button(row(box, name, note), text="開啟", command=command).pack()
 
-        # --- 定義樣式 (Styles) ---
-        # [UI 美化] Big.TButton 縮小 padding，避免過於高大
-        self.style.configure("Big.TButton",
-                             font=("Microsoft JhengHei UI", 12, "bold"),
-                             padding=(10, 6))
-        try:
-            self.style.map("Big.TButton",
-                           background=[("active", "#E3F2FD"), ("pressed", "#BBDEFB")],
-                           foreground=[("active", "#003F73"), ("!active", "#005A9C")])
-        except Exception:
-            pass
-        self.style.configure("Reset.TButton", font=("Microsoft JhengHei UI", 8), foreground="black", padding=1)
-        self.style.configure("Card.TLabelframe", padding=0, borderwidth=1, relief="solid")
-
-        # =================================================================
-        # --- 區塊 1: 常用程式捷徑 ---
-        # =================================================================
-        prog_frame = ttk.LabelFrame(tools_tab, text="常用程式捷徑")
-        prog_frame.pack(fill='x', pady=(0, 10), anchor='n')
-
-        programs = [
-            ("排班程式", self._launch_scheduler_program),
-            ("打卡程式", self._launch_autoclock_program),
-            ("偵測點座標", self._launch_coordinate_detector_program),
-            ("會診查詢", self._launch_consult_query_program)
-        ]
-
-        for idx, (name, cmd) in enumerate(programs):
-            prog_frame.columnconfigure(idx, weight=1)
-            btn = ttk.Button(prog_frame, text=name, command=cmd, style="Big.TButton")
-            btn.grid(row=0, column=idx, padx=5, pady=5, sticky='ew')
-
-        # =================================================================
-        # --- 區塊 2: 縮網址工具 ---
-        # =================================================================
-        url_frame = ttk.LabelFrame(tools_tab, text="縮網址產生器")
-        url_frame.pack(fill='x', pady=(0, 10), anchor='n')
-
-        input_frame = ttk.Frame(url_frame)
-        input_frame.pack(fill='x', padx=10, pady=(5, 2))
-
-        ttk.Label(input_frame, text="長網址:", font=("Microsoft JhengHei UI", 10)).pack(side='left', padx=(0, 5))
-        self.url_input_var = tk.StringVar()
-        self.url_entry = ttk.Entry(input_frame, textvariable=self.url_input_var, font=("Consolas", 11))
-        self.url_entry.pack(side='left', fill='x', expand=True, padx=5)
+        section(area.body, "縮網址")
+        form = ttk.Frame(area.body)
+        form.pack(fill="x")
+        form.columnconfigure(1, weight=1)
+        self.url_input_var, self.url_output_var = tk.StringVar(), tk.StringVar()
+        ttk.Label(form, text="長網址", padding=0).grid(row=0, column=0, sticky="w", padx=(0, 12))
+        self.url_entry = ttk.Entry(form, textvariable=self.url_input_var)
+        self.url_entry.grid(row=0, column=1, sticky="ew")
         self.url_entry.bind('<Return>', lambda e: self._start_shorten_url())
-
-        self.shorten_btn = ttk.Button(input_frame, text="縮網址", command=self._start_shorten_url)
-        self.shorten_btn.pack(side='left', padx=5)
-
-        result_frame = ttk.Frame(url_frame)
-        result_frame.pack(fill='x', padx=10, pady=(0, 5))
-        ttk.Label(result_frame, text="短網址:", font=("Microsoft JhengHei UI", 10, "bold"), foreground="#0055aa").pack(side='left', padx=(0, 5))
-        self.url_output_var = tk.StringVar()
-        self.url_output_entry = ttk.Entry(result_frame, textvariable=self.url_output_var, font=("Consolas", 12, "bold"), state='readonly')
-        self.url_output_entry.pack(side='left', fill='x', expand=True, padx=5)
-        self.url_status_label = ttk.Label(result_frame, text="就緒", foreground="gray")
-        self.url_status_label.pack(side='left', padx=5)
+        self.shorten_btn = ttk.Button(form, text="縮網址", command=self._start_shorten_url)
+        self.shorten_btn.grid(row=0, column=2, padx=(8, 0))
+        ttk.Label(form, text="短網址", padding=0).grid(row=1, column=0, sticky="w", padx=(0, 12))
+        self.url_output_entry = ttk.Entry(form, textvariable=self.url_output_var, state='readonly')
+        self.url_output_entry.grid(row=1, column=1, sticky="ew", pady=8)
+        self.url_status_label = ttk.Label(form, text="縮好後會自動複製。", style="Note.TLabel", padding=0)
+        self.url_status_label.grid(row=2, column=1, sticky="w")
+        area.follow_wheel()
 
     def _create_clinic_tab(self, tab):
-        """「門診動態」分頁：每間診間一張卡，下面是桌面小窗的開關。"""
+        """「門診動態」分頁：一間診間一列，下面是浮動視窗的開關。"""
         self._ensure_clinic_room_model_from_disk()
         fonts = theme.Fonts(tab, self.ui_font_scale)
-        compact = self.root.winfo_height() < fonts.px(860)
-        page = tk.Frame(tab, background=theme.WINDOW)
-        page.pack(fill="both", expand=True)
-
-        top = tk.Frame(page, background=theme.WINDOW)
-        top.pack(fill="x", pady=(fonts.px(6), fonts.px(8)))
-        tk.Label(top, text="號碼會自動更新。要看別的診間，直接改左上角的診間號碼再按 Enter。",
-                 font=fonts.get(13), background=theme.WINDOW, foreground=theme.MUTED).pack(side="left")
-        theme.button(top, "立即更新", self.force_refresh_clinic_lights, fonts).pack(side="right")
-
-        row = tk.Frame(page, background=theme.WINDOW)
-        row.pack(fill="x")
-        self.clinic_cards = []
+        table = ClinicTable(tab, fonts)
+        table.pack(fill="x")
         for i in range(CLINIC_ROOM_COUNT):
-            row.columnconfigure(i, weight=1, uniform="card")
-            card = ClinicCard(row, fonts, self.clinic_room_vars[i], self.clinic_display_mode_vars[i],
-                              compact=compact, on_change=self.force_refresh_clinic_lights,
-                              on_reset=lambda idx=i: self.reset_clinic_stats(idx))
-            card.grid(row=0, column=i, sticky="nsew", padx=fonts.px(5))
-            card.show(CardView(slot=slot_name(resolve_clinic_reg64_time_code(self.clinic_display_mode_vars[i].get()))))
-            self.clinic_cards.append(card)
-        self._create_floating_controls(page, fonts)
+            table.add(self.clinic_room_vars[i], self.clinic_display_mode_vars[i],
+                      on_change=self.force_refresh_clinic_lights,
+                      on_reset=lambda idx=i: self.reset_clinic_stats(idx)).show(
+                RoomView(slot=slot_name(resolve_clinic_reg64_time_code(self.clinic_display_mode_vars[i].get()))))
+        self.clinic_rows = table.rows
+        self._create_clinic_controls(tab, fonts)
 
         self._prepaint_clinic_dynamic_state()
         if getattr(self, "_clinic_lights_poll_armed", False):
@@ -456,36 +415,33 @@ class ClinicTabMixin:
         else:
             self._start_clinic_lights_polling_once()
 
-    def _create_floating_controls(self, page, fonts):
-        row = tk.Frame(page, background=theme.WINDOW)
-        row.pack(fill="x", pady=(fonts.px(16), 0))
-        tk.Label(row, text="桌面小窗", font=fonts.get(15, True), background=theme.WINDOW,
-                 foreground=theme.INK).pack(side="left")
-        toggle = theme.button(row, "", self._toggle_floating_clinic, fonts, primary=True)
-        toggle.pack(side="left", padx=fonts.px(14))
+    def _create_clinic_controls(self, tab, fonts):
+        line = tk.Frame(tab, background=theme.SURFACE)
+        line.pack(fill="x", padx=fonts.px(8), pady=fonts.px(12))
+        shown = tk.BooleanVar(tab)
 
         def refresh(*_args):
-            shown = self._normalize_widget_mode(self.clinic_widget_mode.get()) == "floating"
-            toggle.configure(text="關閉小窗" if shown else "開啟小窗")
+            shown.set(self._normalize_widget_mode(self.clinic_widget_mode.get()) == "floating")
 
-        # 小窗自己的關閉鈕、F7 也會改這個變數；按鈕的字要跟著變
+        # 浮動視窗自己的關閉鈕、F7 也會改這個變數，勾選要跟著變
         self.clinic_widget_mode.trace_add("write", refresh)
         refresh()
-        tk.Label(row, text="透明度", font=fonts.get(13), background=theme.WINDOW,
-                 foreground=theme.MUTED).pack(side="left", padx=(0, fonts.px(6)))
-        ttk.Scale(row, from_=0.25, to=0.95, variable=self.floating_clinic_opacity, orient="horizontal",
-                  length=fonts.px(180), command=lambda _v: self._set_floating_clinic_opacity()).pack(side="left")
-        tk.Label(row, text="把號碼浮在 HIS 旁邊，不擋滑鼠。", font=fonts.get(13), background=theme.WINDOW,
-                 foreground=theme.MUTED).pack(side="left", padx=fonts.px(14))
+        ttk.Checkbutton(line, text="浮動門診動態視窗（F7）", variable=shown,
+                        command=self._toggle_floating_clinic).pack(side="left")
+        tk.Label(line, text="透明度", font=fonts.get(13), background=theme.SURFACE,
+                 foreground=theme.MUTED).pack(side="left", padx=(fonts.px(18), fonts.px(6)))
+        ttk.Scale(line, from_=0.25, to=0.95, variable=self.floating_clinic_opacity, orient="horizontal",
+                  length=fonts.px(160), command=lambda _v: self._set_floating_clinic_opacity()).pack(side="left")
+        theme.button(line, "立即更新", self.force_refresh_clinic_lights).pack(side="right")
 
     def _reset_clinic_display_modes_to_auto(self):
-        """跨越預設時段切換點時，將每張卡的顯示時段重設為依電腦時間。"""
+        """跨越預設時段切換點時，將每一列的顯示時段重設為依電腦時間。"""
         if not hasattr(self, "clinic_display_mode_vars"):
             return
         for idx, var in enumerate(self.clinic_display_mode_vars):
             var.set("auto")
-            if idx < len(self.clinic_cards):
-                self.clinic_cards[idx].mode_changed()
+            if idx < len(self.clinic_rows):
+                self.clinic_rows[idx].mode_changed()
         self.save_clinic_settings()
 
     def _update_reg64_public_cache(self, room_code, data):
@@ -547,8 +503,8 @@ class ClinicTabMixin:
             tk.StringVar(value=_normalize_clinic_display_mode(saved_modes[j]))
             for j in range(CLINIC_ROOM_COUNT)
         ]
-        if not hasattr(self, "clinic_cards"):
-            self.clinic_cards = []
+        if not hasattr(self, "clinic_rows"):
+            self.clinic_rows = []
 
     def _start_clinic_lights_polling_once(self):
         if getattr(self, "_shutting_down", False):
@@ -1362,22 +1318,22 @@ class ClinicTabMixin:
                     self._capture_floating_status(index, result, {})
         except Exception:
             logging.debug("[浮動門診] 錯誤狀態擷取失敗", exc_info=True)
-        cards = getattr(self, "clinic_cards", ())
-        if index < len(cards):
-            cards[index].show(error_view(result))
+        rows: list[Any] = getattr(self, "clinic_rows", [])
+        if index < len(rows):
+            rows[index].show(error_view(result))
 
     def update_single_clinic_ui(self, index, result, tracker, *, est="", hist="", prev="", retrying=False):
-        """把一間診間的結果交給浮動小窗和卡片。
+        """把一間診間的結果交給浮動小窗和表格。
 
-        小窗要排在前面：使用者可能從沒開過「門診動態」分頁，那時沒有卡片可畫，小窗仍要有資料。
+        小窗要排在前面：使用者可能從沒開過「門診動態」分頁，那時沒有表格可畫，小窗仍要有資料。
         """
         try:
             self._capture_floating_status(index, result, tracker)
         except Exception:
             logging.debug("[浮動門診] 狀態擷取失敗", exc_info=True)
-        cards = getattr(self, "clinic_cards", ())
-        if index < len(cards):
-            cards[index].show(card_view(result, tracker, datetime.now(), est=est, hist=hist, prev=prev,
+        rows: list[Any] = getattr(self, "clinic_rows", [])
+        if index < len(rows):
+            rows[index].show(room_view(result, tracker, datetime.now(), est=est, hist=hist, prev=prev,
                                         retrying=retrying))
 
     def _overrun_effective_tc(self, room_code, tc):

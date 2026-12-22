@@ -582,8 +582,8 @@ def test_recalibrate_shows_error_not_success_when_refused(monkeypatch, tmp_path)
 
 
 def test_canary_settings_wired_into_settings_tab():
-    src = inspect.getsource(main.AutomationApp._create_settings_tab)
-    assert "_build_canary_settings(left_column)" in src
+    src = inspect.getsource(main.AutomationApp._build_check_settings)
+    assert "_build_canary_settings(page)" in src
 
 
 def test_canary_settings_copy_says_notify_not_block():

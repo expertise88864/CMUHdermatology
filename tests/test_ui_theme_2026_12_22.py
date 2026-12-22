@@ -5,15 +5,15 @@ from cmuh_common import ui_theme as theme
 
 
 @pytest.mark.parametrize("ink, fill", [
-    (theme.INK, theme.SURFACE), (theme.INK, theme.WINDOW),
-    (theme.MUTED, theme.SURFACE), (theme.MUTED, theme.WINDOW),
-    (theme.FADED, theme.SURFACE), (theme.FADED, theme.SURFACE_PAST),
-    (theme.LAMP, theme.BOARD), (theme.ON_BRAND, theme.BOARD), (theme.ON_BOARD_MUTED, theme.BOARD),
-    (theme.FADED, theme.BOARD_OFF), (theme.STOPPED.ink, theme.BOARD_OFF), (theme.NEAR.ink, theme.BOARD_OFF),
-    (theme.BRAND, theme.SURFACE), (theme.BRAND, theme.WINDOW), (theme.ON_BRAND, theme.BRAND),
-    *((ink, theme.SURFACE) for ink in theme.SESSION_INK.values()),
+    *((ink, fill) for ink in (theme.INK, theme.MUTED) for fill in (
+        theme.SURFACE, theme.WINDOW, theme.HOVER, theme.SELECTED)),
+    *((theme.FADED, fill) for fill in (theme.SURFACE, theme.WINDOW)),
+    *((theme.LINK, fill) for fill in (theme.SURFACE, theme.WINDOW)),
+    (theme.ON_TODAY, theme.TODAY), (theme.STOPPED.ink, theme.WINDOW), (theme.NEAR.ink, theme.WINDOW),
+    # 點選的醫師可能同時是止掛或將滿
+    (theme.STOPPED.ink, theme.PICKED.fill), (theme.NEAR.ink, theme.PICKED.fill),
     *((tone.ink, tone.fill or theme.SURFACE)
-      for tone in (theme.STOPPED, theme.NEAR, theme.OFF, theme.NORMAL)),
+      for tone in (theme.STOPPED, theme.NEAR, theme.OFF, theme.NORMAL, theme.PICKED)),
 ])
 def test_text_reaches_wcag_aa(ink, fill):
     assert theme.contrast(ink, fill) >= 4.5, (ink, fill, theme.contrast(ink, fill))

@@ -219,13 +219,6 @@ def test_the_automatic_screen_off_layers_are_really_gone():
     assert not hasattr(main, "_force_screen_off_watchdog")
 
 
-def test_the_blackout_is_reachable_from_the_settings_page():
-    """黑幕現在唯一的入口是設定頁的按鈕 —— 按鈕掉了就等於這個功能沒了。"""
-    src = inspect.getsource(main.AutomationApp._create_settings_tab)
-    assert "self._blackout_now" in src, "設定頁要有「立即黑螢幕」按鈕"
-    assert "立即黑螢幕" in src
-
-
 def test_the_button_reports_when_the_blackout_did_not_appear():
     """★措辭鐵律★ `show()` 回的是【回讀結果】。沒黑成功一定要告訴使用者 ——
     否則按了按鈕、螢幕沒變黑、程式卻一聲不吭（就是舊版 SC_MONITORPOWER

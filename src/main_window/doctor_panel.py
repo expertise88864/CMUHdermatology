@@ -1,0 +1,83 @@
+# -*- coding: utf-8 -*-
+"""在月曆點一位醫師之後，右邊列出他今天起八週的每一節門診。"""
+from __future__ import annotations
+
+import tkinter as tk
+from tkinter import ttk
+from typing import Callable, NamedTuple
+
+from cmuh_common import ui_theme as theme
+from main_window.calendar_view import Row
+
+
+class Visit(NamedTuple):
+    date_text: str      # 12/23 週三
+    session: str
+    row: Row
+
+
+def summary(visits: list[Visit]) -> str:
+    """例：「今天起八週 24 節，3 節止掛」。休診的不算一節。"""
+    held = [v for v in visits if v.row.tag not in ("dayoff", "no_clinic")]
+    stopped = sum("止掛" in v.row.parts()[1] for v in held)
+    if not held:
+        return "今天起八週沒有門診"
+    return f"今天起八週 {len(held)} 節" + (f"，{stopped} 節止掛" if stopped else "")
+
+
+class DoctorPanel(tk.Frame):
+    WIDTH = 330
+    _COLUMNS = (("date", "日期", 92, "w"), ("session", "時段", 46, "w"), ("place", "診間", 64, "w"),
+                ("count", "人數", 42, "e"), ("note", "", 56, "w"))
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_close: Callable[[], None]) -> None:
+        super().__init__(parent, background=theme.SURFACE, width=fonts.px(self.WIDTH), highlightthickness=1,
+                         highlightbackground=theme.LINE)
+        self.pack_propagate(False)
+        head = tk.Frame(self, background=theme.SURFACE)
+        head.pack(fill="x", padx=fonts.px(12), pady=(fonts.px(8), 0))
+        self._name = tk.Label(head, font=fonts.get(17, True), background=theme.SURFACE, foreground=theme.INK, padx=0)
+        self._name.pack(side="left")
+        theme.button(head, "關閉", on_close).pack(side="right")
+        self._summary = tk.Label(self, font=fonts.get(13), background=theme.SURFACE, foreground=theme.MUTED,
+                                 anchor="w", justify="left", padx=0)
+        self._summary.pack(fill="x", padx=fonts.px(12), pady=(fonts.px(2), fonts.px(6)))
+
+        body = tk.Frame(self, background=theme.SURFACE)
+        body.pack(fill="both", expand=True, padx=(fonts.px(6), 0), pady=(0, fonts.px(6)))
+        style = ttk.Style(self)
+        style.configure("Visits.Treeview", font=fonts.get(13), rowheight=fonts.px(25), borderwidth=0,
+                        background=theme.SURFACE, fieldbackground=theme.SURFACE)
+        style.configure("Visits.Treeview.Heading", font=fonts.get(12), foreground=theme.MUTED)
+        style.layout("Visits.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])      # 不要外框
+        self._table = ttk.Treeview(body, style="Visits.Treeview", show="headings", selectmode="none",
+                                   columns=[key for key, *_ in self._COLUMNS])
+        for key, title, width, anchor in self._COLUMNS:
+            self._table.heading(key, text=title, anchor=anchor)      # type: ignore[arg-type]
+            self._table.column(key, width=fonts.px(width), anchor=anchor, stretch=key == "note")  # type: ignore[arg-type]
+        for tag, tone in (("full", theme.STOPPED), ("alert", theme.NEAR), ("off", theme.OFF)):
+            self._table.tag_configure(tag, foreground=tone.ink, background=tone.fill or theme.SURFACE)
+        bar = ttk.Scrollbar(body, orient="vertical", command=self._table.yview)
+        self._table.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self._table.pack(side="left", fill="both", expand=True)
+        self._shown: tuple[str, list[Visit], str] | None = None
+
+    def show(self, doctor: str, visits: list[Visit], seen_at: str) -> None:
+        """`seen_at`：這位醫師的人數幾點查到的；空字串表示還是舊資料。"""
+        if (doctor, visits, seen_at) == self._shown:
+            return
+        same_doctor = self._shown is not None and self._shown[0] == doctor
+        place = self._table.yview()[0] if same_doctor else 0.0
+        self._shown = (doctor, visits, seen_at)
+        self._name.configure(text=doctor)
+        self._summary.configure(text=f"{summary(visits)}\n" + (f"{seen_at} 的人數" if seen_at else "還是上次的人數，更新中"))
+        self._table.delete(*self._table.get_children())
+        last = ""
+        for visit in visits:
+            number, note = visit.row.parts()
+            tag = "off" if visit.row.tone is theme.OFF else visit.row.tag
+            self._table.insert("", "end", tags=(tag,), values=(
+                visit.date_text if visit.date_text != last else "", visit.session, visit.row.place, number, note))
+            last = visit.date_text
+        self._table.yview_moveto(place)

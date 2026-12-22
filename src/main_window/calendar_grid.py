@@ -36,6 +36,7 @@ from cmuh_common.stop_signup_alerts import (
     _stop_alerts_suspended_reason,
 )
 from main_window.calendar_view import SESSIONS, CalendarView, Day, Row
+from main_window.doctor_panel import DoctorPanel, Visit
 
 # 總覽門診表「本科主診間」:A101→A102→A103→A104→A105(自家固定診間)。語意:
 #   1) [2026-11-03 user] 醫師列一律在名字後標診間(例「沈冠宇(101診)」);這五間顯示時
@@ -69,6 +70,7 @@ class CalendarGridMixin:
         _reg64_cache_lock: threading.Lock
         _reg64_last_good_total: dict
         _reg64_public_snapshot: dict
+        _shell_fonts: Any
         alert_email_recipients: Any
         alert_frequency: Any
         all_doctors_data: dict
@@ -86,17 +88,13 @@ class CalendarGridMixin:
         def _mark_alert_email_pending(self, *args: Any, **kwargs: Any) -> Any: ...
         def _mark_alert_email_sent(self, *args: Any, **kwargs: Any) -> Any: ...
         def _release_alert_email_claim(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _data_seen_at(self, doctor: str) -> str: ...
+        def _show_doctor_panel(self, shown: bool) -> None: ...
+        def _stale_doctors(self) -> set[str]: ...
         def _scan_future_stop_signup_alerts(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _create_summary_tab_content(self, summary_tab):
-        # 值班資訊改置於底部「院內系統捷徑」網頁列最右側，總覽僅保留月曆以加大門診區
-        summary_tab.rowconfigure(0, weight=1)
-        summary_tab.columnconfigure(0, weight=1)
-
-        calendar_frame = ttk.Frame(summary_tab)
-        calendar_frame.grid(row=0, column=0, sticky='nsew', pady=0)
-
-        self.summary_calendar = self._create_calendar_view(calendar_frame)
+        self.summary_calendar = self._create_calendar_view(summary_tab)
 
     def _appointment_today_shows_dayoff(self, doc_name, session_cn):
         """主程式快取中，今日該醫師該診別是否明確為休診／停診。"""
@@ -161,12 +159,12 @@ class CalendarGridMixin:
         }
         self.future_week_selector = tk.StringVar(value=next(iter(self.future_week_ranges)))
         choices = ttk.Frame(future_tab)
-        choices.pack(fill="x", pady=(2, 6))
+        choices.pack(fill="x", padx=6, pady=(2, 6))
         for label, (start, _titles) in self.future_week_ranges.items():
             end = start + timedelta(days=12)
             ttk.Radiobutton(choices, text=f"{label}　{start.month}/{start.day}–{end.month}/{end.day}",
-                            value=label, variable=self.future_week_selector, style="Toolbutton",
-                            command=self.on_future_week_selected).pack(side="left", padx=(0, 6), ipadx=8, ipady=3)
+                            value=label, variable=self.future_week_selector, style="Choice.TRadiobutton",
+                            command=self.on_future_week_selected).pack(side="left", padx=(0, 6))
         self.future_calendar = self._create_calendar_view(future_tab)
         self.on_future_week_selected()
 
@@ -178,9 +176,42 @@ class CalendarGridMixin:
         self._future_tab_grid_stale = False
 
     def _create_calendar_view(self, parent):
-        view = CalendarView(parent, scale=self.ui_font_scale)
+        view = CalendarView(parent, scale=self.ui_font_scale, on_pick=self._pick_doctor)
+        view.pick(getattr(self, "_picked_doctor", ""))
         view.pack(fill="both", expand=True)
         return view
+
+    # ── 點醫師看全部門診 ─────────────────────────────────────────────
+    def _pick_doctor(self, doctor):
+        """兩張月曆都標出這位醫師，右邊列出他的門診；空字串取消。"""
+        self._picked_doctor = doctor
+        for view in (self.summary_calendar, getattr(self, "future_calendar", None)):
+            if view is not None:
+                view.pick(doctor)
+        if doctor:
+            self._fill_doctor_panel()
+        self._show_doctor_panel(bool(doctor))
+
+    def _fill_doctor_panel(self):
+        if not hasattr(self, "doctor_panel"):
+            self.doctor_panel = DoctorPanel(self.notebook.master, self._shell_fonts, lambda: self._pick_doctor(""))
+        self.doctor_panel.show(self._picked_doctor, self._doctor_visits(self._picked_doctor),
+                               self._data_seen_at(self._picked_doctor))
+
+    def _doctor_visits(self, doctor):
+        """今天起八週。`is_future=True`：只取資料，不判斷今天哪一節結束，也不發提醒。"""
+        class _Collect:
+            def show(self, weeks):
+                self.weeks = weeks
+
+        collected, today = _Collect(), date.today()
+        monday = today - timedelta(days=today.weekday())
+        self._update_grid_data(monday, collected, [""] * 8, is_future=True)
+        return [Visit(f"{day.date_text} {day.weekday}", session, row)
+                for week, (_title, days) in enumerate(collected.weeks)
+                for column, day in enumerate(days) if monday + timedelta(days=week * 7 + column) >= today
+                for session, rows in zip(SESSIONS, day.sessions, strict=True)
+                for row in rows if row.doctor == doctor]
 
     @staticmethod
     def _appt_item_session_ext(appt_item):
@@ -246,6 +277,7 @@ class CalendarGridMixin:
             if self.show_external_clinics.get() else {}
         )
 
+        stale = self._stale_doctors()
         weeks = []
         for week, week_title in enumerate(week_titles):
             days: list[Day] = []
@@ -568,7 +600,7 @@ class CalendarGridMixin:
                 days.append(Day(
                     date_text, weekday_text, today=not is_future and current_date == today_date,
                     sessions=tuple(
-                        tuple(Row(name, place, status, tag) for name, place, status, tag, _order
+                        tuple(Row(name, place, status, tag, old=name.removesuffix("*") in stale) for name, place, status, tag, _order
                               in sorted(display_data[session_name].values(), key=lambda row: row[-1]))
                         for session_name in SESSIONS)))
 
@@ -591,6 +623,8 @@ class CalendarGridMixin:
     def refresh_all_calendars(self):
         start_date = date.today() - timedelta(days=date.today().weekday())
         self._update_grid_data(start_date, self.summary_calendar, ("本週", "下週"))
+        if getattr(self, "_picked_doctor", ""):
+            self._fill_doctor_panel()
         # [2026-07-17] 行事曆只涵蓋本週一+2 週且未來分頁不寄信 → 遠期掛滿的診次靠這支
         # 不依賴 UI 的掃描補上(純讀既有快取,不增加院方請求)。
         self._scan_future_stop_signup_alerts()

@@ -1,0 +1,194 @@
+"""主視窗外框：左側選單、熱鍵狀態、資料時間。"""
+import time
+import tkinter as tk
+from types import SimpleNamespace
+
+import pytest
+from _main_sources import SRC
+
+from cmuh_common import ui_theme as theme
+from main_window import hotkey_status, shell
+from main_window.hotkey_status import HotkeyStatus
+from main_window.shell import ShellMixin
+from main_window.sidebar import PAGES, Sidebar
+
+
+# ── 熱鍵狀態 ─────────────────────────────────────────────────────────
+@pytest.fixture(autouse=True)
+def _nothing_skipped(monkeypatch):
+    monkeypatch.setattr(hotkey_status, "_last_skip", None)
+
+
+def _describe(**changes):
+    return hotkey_status.describe(**{"loading": False, "failed": "", "disabled": "", "running": ""} | changes)
+
+
+def test_every_state_says_what_to_do_next():
+    assert _describe() == ("ready", "熱鍵可用", "")
+    assert _describe(running="F11") == ("busy", "F11 執行中", "按 F12 可以中止")
+    assert _describe(loading=True).kind == "loading"
+    assert _describe(failed="x").hint == "30 秒後自動重試"
+    assert _describe(failed="x", retrying=False).hint == "請重新啟動主程式"
+    assert "關閉院外模式" in _describe(disabled="院外模式").hint
+    assert "解析度" in _describe(disabled="解析度不符").hint
+
+
+@pytest.mark.parametrize("reason, advice", [
+    ("前景=%r 不在 allow list %s", "請先點一下 HIS 門診畫面"),
+    ("前景 #32770 不屬 HIS 行程", "請先點一下 HIS 門診畫面"),
+    ("同時按著 Ctrl/Alt/Shift/Win", "請單獨按這個鍵"),
+    ("讀不到前景視窗", "認不出目前的視窗，請點一下 HIS 再按"),
+])
+def test_a_key_that_did_nothing_is_explained_for_a_few_seconds(reason, advice):
+    hotkey_status.remember_skip("F2", reason)
+    assert _describe() == ("skipped", "F2 沒有執行", advice)
+    assert _describe(now=time.monotonic() + hotkey_status.SKIP_SHOWN_SEC + 1).kind == "ready"
+
+
+def test_a_running_key_or_a_broken_setup_is_more_important_than_an_old_skip():
+    hotkey_status.remember_skip("F2", "讀不到前景視窗")
+    assert _describe(running="F1").kind == "busy"
+    assert _describe(failed="x").kind == "failed"
+
+
+def test_the_main_program_reports_every_skip():
+    import main
+    main._log_hotkey_skip("F9", "前景 #32770 不屬 HIS 行程")
+    assert _describe().title == "F9 沒有執行"
+
+
+# ── 左側選單 ─────────────────────────────────────────────────────────
+@pytest.fixture
+def sidebar(tk_root):
+    opened = []
+    texts = [tk.StringVar(tk_root, t) for t in ("今日(12/22 週二) 值班:", "許若晴", "林書宇",
+                                               "當週(12/26 週六) 值班:", "蔡明哲", "陳怡安")]
+    bar = Sidebar(tk_root, theme.Fonts(tk_root), opened.append, (tuple(texts[:3]), tuple(texts[3:])),
+                  tk.StringVar(tk_root, "v2026.12.22.23"))
+    bar.pack(side="left", fill="y")
+    tk_root.geometry("400x900")
+    tk_root.update_idletasks()
+    return SimpleNamespace(bar=bar, opened=opened, texts=texts)
+
+
+def _all_text(widget):
+    out = [str(widget.cget("text"))] if isinstance(widget, tk.Label) else []
+    return out + [t for child in widget.winfo_children() for t in _all_text(child)]
+
+
+def test_the_menu_lists_exactly_the_pages_of_the_window():
+    import re
+    source = (SRC / "main.py").read_text(encoding="utf-8")
+    pages = re.findall(r'(?:_register_lazy_tab\(|summary_tab, text=)"([^"]+)"', source)
+    assert pages == [page.title for page in PAGES]
+
+
+@pytest.mark.parametrize("narrow", [False, True])
+def test_clicking_opens_the_page_under_the_pointer(sidebar, narrow):
+    sidebar.bar.arrange(narrow)
+    nav = sidebar.bar.nav
+    for top, _page in nav._tops:
+        nav._clicked(SimpleNamespace(y=top + 5))
+    assert sidebar.opened == [page.title for page in PAGES]
+
+
+def test_the_menu_works_with_the_keyboard(sidebar):
+    nav = sidebar.bar.nav
+    nav._step(1)
+    nav._step(-1)
+    assert sidebar.opened == [PAGES[1].title, PAGES[-1].title]
+
+
+@pytest.mark.parametrize("narrow", [False, True])
+def test_duty_names_are_readable_in_both_widths(sidebar, narrow, tk_root):
+    sidebar.bar.arrange(narrow)
+    tk_root.update_idletasks()
+    texts = _all_text(sidebar.bar)
+    for name in ("許若晴", "林書宇", "蔡明哲", "陳怡安"):
+        assert name in texts
+    box = sidebar.bar._duty_box
+    assert max(c.winfo_x() + c.winfo_width() for c in box.winfo_children()) <= box.winfo_width()
+    sidebar.texts[1].set("新的人")
+    assert "新的人" in _all_text(sidebar.bar)
+
+
+def test_a_problem_is_shown_in_words(sidebar):
+    sidebar.bar.show_hotkeys(HotkeyStatus("skipped", "F2 沒有執行", "請先點一下 HIS 門診畫面"))
+    assert {"F2 沒有執行", "請先點一下 HIS 門診畫面"} <= set(_all_text(sidebar.bar))
+    sidebar.bar.show_hotkeys(HotkeyStatus("ready", "熱鍵可用"))
+    assert "熱鍵可用" in _all_text(sidebar.bar) and not sidebar.bar._hint.winfo_manager()
+
+
+# ── 資料時間 ─────────────────────────────────────────────────────────
+class _Window(ShellMixin):
+    def __init__(self, **minutes_ago):
+        self.doctors_list = [{"name": n, "doc_no": f"D{n}"} for n in "甲乙丙丁"]
+        self._live_data_times = {k: time.time() - v * 60 for k, v in minutes_ago.items()}
+        self._data_time = SimpleNamespace(configure=lambda **kw: setattr(self, "said", kw))
+
+    def _schedule_refresh(self):
+        self.redrawn = True
+
+
+def _clock(minutes_ago):
+    return time.strftime("%H:%M", time.localtime(time.time() - minutes_ago * 60))
+
+
+def test_the_time_is_the_oldest_one_not_the_last_partial_update():
+    window = _Window(D甲=100, 乙=5, D丙=60, D丁=60)
+    window._after_refresh()
+    assert window.said == {"text": f"{_clock(100)} 更新", "foreground": theme.MUTED} and window.redrawn
+    assert window._data_seen_at("乙") == _clock(5)
+
+
+def test_doctors_who_could_not_be_updated_are_named():
+    window = _Window(D甲=10, D乙=shell.STALE_AFTER_SEC / 60 + 5, D丙=10)
+    window._show_data_time()
+    assert window._stale_doctors() == {"乙", "丁"} and window._data_seen_at("丁") == ""
+    assert window.said["text"] == f"{_clock(10)} 更新　乙、丁還是舊資料"
+    assert window.said["foreground"] == theme.NEAR.ink
+
+
+def test_right_after_starting_nothing_claims_to_be_current():
+    window = _Window()
+    window._show_data_time()
+    assert window.said["text"] == "還是上次的人數，更新中"
+
+
+# ── 換頁 ─────────────────────────────────────────────────────────────
+class _Frame(ShellMixin):
+    """只有外框和空白的分頁。"""
+
+    def __init__(self, root):
+        self.root, self.ui_font_scale, self.lazy_tabs, self.doctors_list = root, 1.0, {}, []
+        self.app_version_text, self.last_refresh_text = tk.StringVar(root), tk.StringVar(root)
+        self._future_tab_grid_stale = False
+
+    def _refresh_duty_summary_text(self): ...
+    def open_clock_account_dialog(self, _event=None): ...
+    def _schedule_refresh(self): ...
+    def _trigger_refresh(self, is_manual=False, specific_doctors=None): ...
+
+
+def test_the_page_keeps_its_size_when_switching(tk_root):
+    """捷徑只有幾頁有。頁面大小如果跟著變，每次換頁整頁會重畫三、四次，切頁慢一倍以上。"""
+    window = tk.Toplevel(tk_root)
+    window.geometry("1100x700+0+0")
+    app = _Frame(window)
+    app._create_window_frame()
+    for page in PAGES:
+        app._register_lazy_tab(page.title, lambda frame: tk.Label(frame, text="內容").pack())
+    window.update()
+    sizes, links_on = [], []
+    app.notebook.bind("<Configure>", lambda e: sizes.append((e.width, e.height)))
+    before = (app.notebook.winfo_width(), app.notebook.winfo_height())
+    for page in PAGES:
+        app._open_page(page.title)
+        window.update()
+        links_on.append(bool(app.links_frame.winfo_ismapped()))
+        frame = app.lazy_tabs[page.title]["frame"]
+        room = int(str(frame.cget("padding")[-1]))
+        assert (room >= app.links_frame.winfo_height()) is links_on[-1], page.title      # 內容不會被捷徑蓋住
+    assert before == (app.notebook.winfo_width(), app.notebook.winfo_height()) and not sizes
+    assert True in links_on and False in links_on
+    window.destroy()

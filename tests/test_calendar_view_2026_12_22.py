@@ -8,6 +8,7 @@ import pytest
 from main_window import calendar_grid
 from main_window.calendar_grid import CalendarGridMixin
 from main_window.calendar_view import CalendarView, Day, Row
+from main_window.doctor_panel import summary
 
 MONDAY = date(2026, 12, 21)
 WEDNESDAY = MONDAY + timedelta(days=2)
@@ -43,6 +44,10 @@ class _App(CalendarGridMixin):
         self._alert_state_lock = threading.Lock()
         self._alert_popup_active = defaultdict(bool)
         self.alert_frequency = defaultdict(int)
+        self.stale = set()
+
+    def _stale_doctors(self):
+        return self.stale
 
     def _enabled_doctor_threshold_maps(self):
         return self._thresholds
@@ -112,6 +117,29 @@ def test_a_branch_clinic_shows_the_branch_instead_of_the_room():
     assert view.rows(0, 3, 0)[0].place == "老人醫院"
 
 
+def test_a_doctor_whose_numbers_are_old_is_marked():
+    app, view = _App({"甲": {WEDNESDAY: [_clinic("下午", 31)]}, "乙": {WEDNESDAY: [_clinic("下午", 20)]}}), _View()
+    app.stale = {"乙"}
+    app._update_grid_data(MONDAY, view, ("本週",))
+    assert {row.name: row.old for row in view.rows(0, 2, 1)} == {"甲": False, "乙": True}
+
+
+def test_all_sessions_of_one_doctor_from_today_on(monkeypatch):
+    monkeypatch.setattr(calendar_grid, "_stop_alerts_suspended_reason", lambda: pytest.fail("只是列清單，不可以發提醒"))
+    app = _App({"甲": {MONDAY: [_clinic("上午", 30)],
+                      WEDNESDAY: [_clinic("上午", 60, stopped=True), _clinic("晚上", 12)],
+                      MONDAY + timedelta(days=55): [_clinic("上午", 5)],     # 第八週的週日，月曆沒有這一天
+                      MONDAY + timedelta(days=54): [_clinic("下午", 7)],
+                      MONDAY + timedelta(days=56): [_clinic("上午", 9)]},     # 第九週
+                "乙": {WEDNESDAY: [_clinic("上午", 20)]}}, {"甲": {(2, "上午"): 50}})
+    visits = app._doctor_visits("甲")
+    assert [(v.date_text, v.session, *v.row.parts()) for v in visits] == [
+        ("12/23 週三", "上午", "60", "止掛"), ("12/23 週三", "晚上", "12", ""), ("2/13 週六", "下午", "7", "")]
+    assert summary(visits) == "今天起八週 3 節，1 節止掛"
+    assert summary([]) == "今天起八週沒有門診"
+    assert not app._live_count_samples and not app.alert_frequency
+
+
 # ── 畫面 ─────────────────────────────────────────────────────────────
 def _texts(view):
     return [view.itemcget(i, "text") for i in view.find_all() if view.type(i) == "text"]
@@ -179,3 +207,33 @@ def test_only_the_changed_day_is_redrawn(tk_root):
     changed = (*days[:3], Day("12/24", "週一", sessions=(_doctors(3), (), ())), *days[4:])
     view.show([(title, changed), view._weeks[1]])
     assert [d for d in range(6) if view.find_withtag(f"day0_{d}") != before[d]] == [3]
+
+
+def _fills(view, tag):
+    return {view.itemcget(i, "fill") for i in view.find_withtag(tag)}
+
+
+def test_clicking_a_doctor_marks_every_session_and_clicking_again_clears_it(tk_root):
+    from cmuh_common import ui_theme
+    view = _draw(tk_root, (*_doctors(2), Row("醫師0*", "102", "9人", "normal")), 1600, 1400)
+    picks = []
+    view._on_pick = lambda doctor: (picks.append(doctor), view.pick(doctor))
+    row = view.find_withtag("day0_3_0_0")[-1]
+    x0, y0, x1, y1 = view.bbox(row)
+    view.event_generate("<Motion>", x=(x0 + x1) // 2, y=(y0 + y1) // 2)
+    view.event_generate("<Button-1>", x=(x0 + x1) // 2, y=(y0 + y1) // 2)
+    assert picks == ["醫師0"]
+    for day in ("day0_0", "day1_5"):
+        marked = [ui_theme.PICKED.fill in _fills(view, f"{day}_0_{i}") for i in range(3)]
+        assert marked == [True, False, True]        # 自費診（星號）也是同一位醫師
+    view.event_generate("<Button-1>", x=(x0 + x1) // 2, y=(y0 + y1) // 2)
+    assert picks == ["醫師0", ""]
+    assert not any(ui_theme.PICKED.fill in _fills(view, f"day{w}_{d}") for w in range(2) for d in range(6))
+
+
+def test_old_numbers_are_faded_but_a_stopped_clinic_still_stands_out(tk_root):
+    from cmuh_common import ui_theme
+    view = _draw(tk_root, (Row("甲", "101", "31人", "normal", old=True), Row("乙", "102", "60人(止掛)", "full", old=True),
+                           Row("丙", "103", "22人", "normal")), 1600, 1400)
+    ink = {view.itemcget(i, "text"): view.itemcget(i, "fill") for i in view.find_all() if view.type(i) == "text"}
+    assert (ink["31"], ink["60"], ink["22"]) == (ui_theme.FADED, ui_theme.STOPPED.ink, ui_theme.INK)

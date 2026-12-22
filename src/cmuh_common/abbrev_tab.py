@@ -33,6 +33,7 @@ from cmuh_common.abbrev_engine import (
 from cmuh_common.config_io import load_json_dict
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.paths import get_conf_path
+from cmuh_common.ui_layout import ScrollArea, card, px, row, section
 from cmuh_common.ui_messages import UiStatusMessage, put_ui_message
 from cmuh_common.window_icon import apply_tk_window_icon as _apply_tk_window_icon
 
@@ -45,7 +46,6 @@ class AbbrevTabMixin:
         ui_queue: Any
         bg_executor: Any
 
-        def _bind_mousewheel_recursive(self, widget, handler) -> None: ...
         def _install_hotkey_heartbeat(self) -> None: ...
         def _show_notice(self, *args, **kwargs) -> None: ...
 
@@ -579,134 +579,70 @@ class AbbrevTabMixin:
         self.abbrev_enabled_var = tk.BooleanVar(value=cfg.enabled)
         self.abbrev_new_abbrev_var = tk.StringVar()
 
-        # [2026-06-15] 整頁可捲動:原本「動態日期 token」說明在最底,視窗不夠高時
-        # 被截掉看不到下半。改與「設定」頁相同作法,用 Canvas 包一層可垂直捲動內容區。
-        _abbrev_canvas = tk.Canvas(abbrev_tab, highlightthickness=0)
-        _abbrev_sb = ttk.Scrollbar(abbrev_tab, orient="vertical",
-                                   command=_abbrev_canvas.yview)
-        _body = ttk.Frame(_abbrev_canvas)
-        _body.bind("<Configure>", lambda e: _abbrev_canvas.configure(
-            scrollregion=_abbrev_canvas.bbox("all")))
-        _body_win = _abbrev_canvas.create_window((0, 0), window=_body, anchor="nw")
-        _abbrev_canvas.bind("<Configure>", lambda e: _abbrev_canvas.itemconfig(
-            _body_win, width=e.width))
-        _abbrev_canvas.configure(yscrollcommand=_abbrev_sb.set)
-        _abbrev_canvas.pack(side="left", fill="both", expand=True)
-        _abbrev_sb.pack(side="right", fill="y")
+        # [2026-07-13 使用者] 中文組字中暫停、保留結尾空白、自動關閉其他縮寫軟體一律開啟，不再給勾選。
+        # [AB-09 2026-09-03] 說明要講適用範圍：Windows 逐視窗記住中/英模式，使用者曾以為「只有 HIS 有效」。
+        abbrev_tab.columnconfigure(0, weight=1)
+        abbrev_tab.rowconfigure(1, weight=1)
+        top = ttk.Frame(abbrev_tab)
+        top.grid(row=0, column=0, columnspan=2, sticky="ew")
+        ttk.Checkbutton(row(card(top), "啟用縮寫速寫", "打縮寫再按空白鍵就會展開，所有程式都能用。沒反應時，按 Shift 切成英數再試。"),
+                        style="Switch.TCheckbutton", variable=self.abbrev_enabled_var, command=self._abbrev_on_toggle).pack()
 
-        # 上方控制列
-        ctrl_frame = ttk.LabelFrame(_body, text="總開關")
-        ctrl_frame.pack(fill='x', pady=(0, 8))
-        row1 = ttk.Frame(ctrl_frame)
-        row1.pack(fill='x', padx=10, pady=(6, 2))
-        ttk.Checkbutton(
-            row1, text="啟用縮寫速寫（打縮寫 + 空白鍵自動展開）",
-            variable=self.abbrev_enabled_var,
-            command=self._abbrev_on_toggle,
-        ).pack(side='left')
-        self._abbrev_count_label = ttk.Label(
-            row1, text=f"共 {len(cfg.items)} 筆", foreground="#607D8B")
-        self._abbrev_count_label.pack(side='right')
-
-        # [2026-07-13 使用者] 三項行為（中文組字中暫停、保留結尾空白、自動關閉其他縮寫
-        # 軟體）啟用縮寫速寫後一律自動開啟；不再顯示勾選，也不顯示說明文字。
-        # [AB-09 2026-09-03] 但「適用範圍」要講:縮寫掛的是全域鍵盤 hook,HIS 以外
-        # (瀏覽器、記事本、Word…)本來就會展開。使用者回報「只有 HIS 有效」,實際是
-        # 上面那個「中文組字中暫停」——它★依當前視窗的輸入法模式★判斷,而 Windows
-        # 是逐視窗記住中/英模式的。這一行是回答那個困惑,不是把設定選項加回來。
-        ttk.Label(
-            ctrl_frame,
-            text=("適用於所有程式（瀏覽器、記事本、Word 等），不限 HIS。"
-                  "若某個視窗打了縮寫沒反應，多半是該視窗的輸入法在中文模式——"
-                  "按 Shift 切成英數即可（中/英模式是逐視窗記憶的）。"),
-            foreground="#607D8B", wraplength=560, justify="left",
-        ).pack(anchor='w', padx=10, pady=(0, 6))
-
-        # 縮寫列表
-        list_frame = ttk.LabelFrame(_body, text="縮寫清單（雙擊可編輯）")
-        list_frame.pack(fill='both', expand=True, pady=(0, 8))
-
-        tree_container = ttk.Frame(list_frame)
-        tree_container.pack(fill='both', expand=True, padx=8, pady=(6, 6))
-
-        columns = ("abbrev", "expansion")
-        tree = ttk.Treeview(tree_container, columns=columns, show='headings', height=12)
-        tree.heading("abbrev", text="縮寫")
-        tree.heading("expansion", text="展開內文")
-        tree.column("abbrev", width=110, anchor='w', stretch=False)
-        tree.column("expansion", width=560, anchor='w', stretch=True)
-        ysb = ttk.Scrollbar(tree_container, orient='vertical', command=tree.yview)
-        tree.configure(yscrollcommand=ysb.set)
-        tree.pack(side='left', fill='both', expand=True)
-        ysb.pack(side='right', fill='y')
+        # 左邊：清單
+        left = ttk.Frame(abbrev_tab)
+        left.grid(row=1, column=0, sticky="nsew", pady=(20, 0), padx=(0, 24))
+        head = ttk.Frame(left)
+        head.pack(fill="x", pady=(0, 8))
+        ttk.Label(head, text="縮寫清單", style="Heading.TLabel", padding=0).pack(side="left")
+        self._abbrev_count_label = ttk.Label(head, text=f"共 {len(cfg.items)} 筆", style="Note.TLabel", padding=0)
+        self._abbrev_count_label.pack(side="left", padx=8)
+        ttk.Label(head, text="按兩下可以編輯", style="Note.TLabel", padding=0).pack(side="right")
+        buttons = ttk.Frame(left)
+        buttons.pack(side="bottom", fill="x", pady=(8, 0))
+        ttk.Button(buttons, text="編輯選取", command=self._abbrev_edit_selected).pack(side="left")
+        ttk.Button(buttons, text="刪除選取", command=self._abbrev_delete_selected).pack(side="left", padx=8)
+        # 換電腦時搬縮寫用（2026-06-11）
+        for text, command in (("重設為預設清單", self._abbrev_reset_defaults), ("匯入設定", self._abbrev_import_settings),
+                              ("匯出設定", self._abbrev_export_settings)):
+            ttk.Button(buttons, text=text, style="Link.TButton", command=command).pack(side="right")
+        table = ttk.Frame(left)
+        table.pack(fill="both", expand=True)
+        tree = self._abbrev_tree = ttk.Treeview(table, columns=("abbrev", "expansion"), show="headings", height=6)
+        tree.heading("abbrev", text="縮寫", anchor="w")
+        tree.heading("expansion", text="展開內文", anchor="w")
+        tree.column("abbrev", width=90, anchor="w", stretch=False)
+        tree.column("expansion", width=300, anchor="w", stretch=True)
+        bar = ttk.Scrollbar(table, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        tree.pack(side="left", fill="both", expand=True)
         tree.bind("<Double-1>", self._abbrev_edit_selected)
-        self._abbrev_tree = tree
 
-        btn_row = ttk.Frame(list_frame)
-        btn_row.pack(fill='x', padx=8, pady=(0, 6))
-        ttk.Button(btn_row, text="編輯選取", command=self._abbrev_edit_selected).pack(side='left')
-        ttk.Button(btn_row, text="刪除選取", command=self._abbrev_delete_selected).pack(side='left', padx=(6, 0))
-        # [新功能 2026-06-11] 匯出/匯入：方便換電腦搬縮寫設定
-        ttk.Button(btn_row, text="匯出設定", command=self._abbrev_export_settings).pack(side='left', padx=(18, 0))
-        ttk.Button(btn_row, text="匯入設定", command=self._abbrev_import_settings).pack(side='left', padx=(6, 0))
-        ttk.Button(btn_row, text="重設為預設清單", command=self._abbrev_reset_defaults).pack(side='right')
+        # 右邊：新增，以及可以寫在內文裡的日期
+        area = ScrollArea(abbrev_tab, 340)
+        area.grid(row=1, column=1, sticky="nsew", pady=(20, 0))
+        abbrev_tab.columnconfigure(1, minsize=px(abbrev_tab, 352))
+        section(area.body, "新增縮寫", first=True)
+        form = ttk.Frame(area.body)
+        form.pack(fill="x")
+        form.columnconfigure(1, weight=1)
+        ttk.Label(form, text="縮寫", padding=0).grid(row=0, column=0, sticky="w", padx=(0, 12))
+        ttk.Entry(form, textvariable=self.abbrev_new_abbrev_var, width=14).grid(row=0, column=1, sticky="w")
+        ttk.Label(form, text="內文", padding=0).grid(row=1, column=0, sticky="nw", padx=(0, 12), pady=(14, 0))
+        self.abbrev_new_expansion_text = tk.Text(form, wrap="word", height=5, width=10)
+        self.abbrev_new_expansion_text.grid(row=1, column=1, sticky="ew", pady=8)
+        ttk.Button(form, text="加入清單", command=self._abbrev_add_item).grid(row=2, column=1, sticky="e")
 
-        # 新增區塊
-        add_frame = ttk.LabelFrame(_body, text="新增縮寫")
-        add_frame.pack(fill='x', pady=(0, 8))
-        add_inner = ttk.Frame(add_frame)
-        add_inner.pack(fill='x', padx=10, pady=8)
-        add_inner.columnconfigure(1, weight=1)
-
-        ttk.Label(add_inner, text="縮寫:", font=("Microsoft JhengHei UI", 10)).grid(
-            row=0, column=0, sticky='w', padx=(0, 6))
-        abbrev_entry = ttk.Entry(
-            add_inner, textvariable=self.abbrev_new_abbrev_var,
-            font=("Consolas", 12), width=14)
-        abbrev_entry.grid(row=0, column=1, sticky='w', pady=(0, 4))
-
-        ttk.Label(add_inner, text="展開內文:", font=("Microsoft JhengHei UI", 10)).grid(
-            row=1, column=0, sticky='nw', padx=(0, 6), pady=(4, 0))
-        expansion_text = tk.Text(
-            add_inner, wrap='word', height=4,
-            font=("Microsoft JhengHei UI", 11))
-        expansion_text.grid(row=1, column=1, sticky='ew', pady=(4, 4))
-        self.abbrev_new_expansion_text = expansion_text
-
-        ttk.Button(add_inner, text="加入清單", command=self._abbrev_add_item).grid(
-            row=2, column=1, sticky='e', pady=(4, 0))
-
-        # token 說明區
-        hint_frame = ttk.LabelFrame(_body, text="動態日期 token（可寫在「展開內文」裡）")
-        hint_frame.pack(fill='x', pady=(0, 8))
-        hint_text = (
-            "  da        → 今日日期（斜線），例：(2026/5/27)\n"
-            "  da1       → 現在時間，例：23:34\n"
-            "  da2       → 今日日期 + 現在時間，例：(2026/5/27) 23:34\n"
-            "  da+N      → 今日 + N 天（斜線），例：da+7 → (2026/6/3)\n"
-            "  da-N      → 今日 - N 天（斜線），例：da-21 → (2026/5/6)\n"
-            "  da_zh     → 今日日期（中文），例：2026年5月27日\n"
-            "  da_zh+N   → 今日 + N 天（中文），例：da_zh+7 → 2026年6月3日\n"
-            "  da_zh-N   → 今日 - N 天（中文），例：da_zh-21 → 2026年5月6日\n"
-            "\n"
-            "  - 觸發方式：打縮寫後直接按「空白鍵」自動展開。\n"
-            "  - 大小寫不敏感（DA / Da / dA / da 都可以）。\n"
-            "  - 中文輸入法組字中會盡量自動暫停；若仍誤觸，可暫時取消上方\n"
-            "    「啟用縮寫速寫」即可。"
-        )
-        ttk.Label(hint_frame, text=hint_text, justify='left', foreground="#37474F",
-                  font=("Consolas", 10)).pack(anchor='w', padx=10, pady=8)
+        section(area.body, "內文裡可以寫的日期", "展開時會換成當天的日期，大小寫都可以。")
+        dates = ttk.Frame(area.body)
+        dates.pack(fill="x")
+        for line, (token, meaning) in enumerate((
+                ("da", "今天，(2026/5/27)"), ("da1", "現在時間，23:34"), ("da2", "今天加現在時間"),
+                ("da+7", "7 天後，(2026/6/3)"), ("da-21", "21 天前，(2026/5/6)"), ("da_zh", "今天，2026年5月27日"),
+                ("da_zh+7", "7 天後，2026年6月3日"), ("da_zh-21", "21 天前，2026年5月6日"))):
+            ttk.Label(dates, text=token, padding=(0, 2)).grid(row=line, column=0, sticky="w", padx=(0, 16))
+            ttk.Label(dates, text=meaning, style="Note.TLabel", padding=(0, 2)).grid(row=line, column=1, sticky="w")
+        area.follow_wheel()
 
         # 列表填資料
         self._abbrev_refresh_tree()
-
-        # 滑鼠滾輪:整頁捲動;游標在縮寫清單(tree)上時改捲動清單本身。
-        def _abbrev_wheel(event):
-            _abbrev_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-            return "break"
-        self._bind_mousewheel_recursive(abbrev_tab, _abbrev_wheel)
-
-        def _tree_wheel(event):
-            tree.yview_scroll(int(-1 * (event.delta / 120)), "units")
-            return "break"
-        tree.bind("<MouseWheel>", _tree_wheel)

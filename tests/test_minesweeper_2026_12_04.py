@@ -325,8 +325,10 @@ def test_leisure_tab_builds(tk_root):
             yield from walk(c)
     buttons = [w for w in walk(frame) if isinstance(w, ttk.Button)]
     checks = [w for w in walk(frame) if isinstance(w, ttk.Checkbutton)]
-    assert [b.cget("text") for b in buttons] == ["我的戰績", "踩地雷", "五子棋", "大老二", "撿紅點", "牌七", "換色接龍", "骰子撲克", "拉霸", "數獨", "數織", "推理晚宴", "象棋", "跳棋", "麻將", "橋牌", "戀愛遊戲"] and len(checks) == 1
-    buttons[1].invoke()                                     # [0] 是「我的戰績」
+    assert [b.cget("text") for b in buttons] == [
+        "我的戰績", "大老二", "撿紅點", "牌七", "換色接龍", "麻將", "橋牌", "踩地雷", "五子棋", "象棋", "跳棋", "數獨", "數織",
+        "戀愛遊戲", "推理晚宴", "骰子撲克", "拉霸"] and len(checks) == 1
+    next(b for b in buttons if b.cget("text") == "踩地雷").invoke()
     checks[0].invoke()
     assert calls == ["ms", "pet"] and var.get() is True
 

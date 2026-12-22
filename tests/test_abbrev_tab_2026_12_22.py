@@ -33,9 +33,6 @@ class _Host(AbbrevTabMixin):
     def __init__(self, root):
         self.root, self.notices, self.heartbeats = root, [], 0
 
-    def _bind_mousewheel_recursive(self, widget, handler):
-        self.wheel = handler
-
     def _install_hotkey_heartbeat(self):
         self.heartbeats += 1
 
@@ -105,11 +102,9 @@ def _add(host, abbrev, expansion):
 
 
 # ─── 頁面 ─────────────────────────────────────────────────────────────────
-def test_the_page_lists_the_defaults_and_scrolls(page):
+def test_the_page_lists_the_defaults(page):
     assert len(_rows(page)) == len(ae.DEFAULT_ITEMS) > 0
     assert page._abbrev_count_label.cget("text") == f"共 {len(ae.DEFAULT_ITEMS)} 筆"
-    event = type("E", (), {"delta": 120})()
-    assert page.wheel(event) == "break"
 
 
 def test_adding_saves_to_disk_and_clears_the_fields(page):

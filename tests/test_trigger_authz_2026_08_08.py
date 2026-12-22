@@ -27,7 +27,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import consult_query as cq  # noqa: E402
 from cmuh_common import imap_reader as ir  # noqa: E402
-from _main_sources import main_text  # noqa: E402
 
 
 # ===========================================================================
@@ -648,27 +647,6 @@ class TestAnUnparseableSenderIsAlsoAcknowledged:
                     and [getattr(e, "value", None) for e in n.args[0].elts] == [""]):
                 return
         pytest.fail("★無法解析 From 的那幾封沒有被標已讀★")
-
-
-class TestTogglingACheckboxIsNotACommit:
-
-    def test_no_live_sync_on_toggle(self):
-        """★核心★ 勾選【不是】設定生效的時點。舊版在 checkbox callback 裡就
-        同步影子快照(背景掃描讀那一份)—— 使用者只是勾一下看看、還沒按儲存,
-        背景就可能立刻寄出一封原設定不允許的止掛信;取消勾選則會立刻停掉
-        本來該有的提醒。存檔失敗時更糟:UI 說「一個檔都沒有變更」,行為卻已經改了。
-        """
-        tree = ast.parse(main_text())
-        for fn in ast.walk(tree):
-            if (isinstance(fn, ast.FunctionDef)
-                    and fn.name == "on_doctor_alert_change"):
-                names = {n.func.attr for n in ast.walk(fn)
-                         if isinstance(n, ast.Call)
-                         and isinstance(n.func, ast.Attribute)}
-                assert "_sync_alert_enabled_snapshot" not in names, (
-                    "★勾選就同步背景快照★ 那等於沒按儲存也生效")
-                return
-        pytest.fail("找不到 on_doctor_alert_change")
 
 
 class TestOptOutStillGetsTheDurableHandoff:

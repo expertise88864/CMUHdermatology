@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""主視窗的「設定」分頁：畫面、存檔、還原預設，以及 HIS 改版檢查的狀態與重新校準。
+"""主視窗的「設定」分頁：存檔、還原預設、醫師名單，以及 HIS 改版檢查的狀態與重新校準。畫面在 `settings_page.py`。
 
 存檔（`save_all_settings`）的規矩：
   * 啟動時讀不到的設定檔，畫面上是預設值，這時一律拒絕存檔，免得蓋掉真正的設定；
@@ -9,7 +9,7 @@
 加一個設定時，`_reload_settings_into_ui` 也要加一行，還原預設之後畫面才會跟著變。
 設定檔的讀取與預設值在 `cmuh_common/app_settings.py`、`cmuh_common/settings_defaults.py`。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+[2026-12-22] 從主程式搬出（使用者定案：主程式拆小）。
 """
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
-from cmuh_common import updater as _updater_mod
 from cmuh_common.app_settings import (
     settings_recovery_incomplete as _settings_recovery_incomplete,
     doctors_overwrite_done_write as _doctors_overwrite_done_write,
@@ -33,7 +32,6 @@ from cmuh_common.atomic_io import (
     atomic_write_json_multi as _atomic_write_json_multi,
 )
 from cmuh_common.bounded_executor import RejectedExecutionError
-from cmuh_common.clock_status import CLOCK_ERR_DISABLED, _clock_error
 from cmuh_common.his_audit import (
     audit_health_check,
     _CANARY_HIS_SURFACE,
@@ -43,7 +41,7 @@ from cmuh_common.his_audit import (
 )
 from cmuh_common.his_input import _find_hospital_main_window
 from cmuh_common.his_window import get_window_text_with_timeout as _his_title_of
-from cmuh_common.paths import get_settings_dir, get_conf_path
+from cmuh_common.paths import get_conf_path
 from cmuh_common.settings_defaults import (
     SETTINGS_GROUPS,
     F8_QUICK_TEXT_DEFAULT,
@@ -52,8 +50,6 @@ from cmuh_common.settings_defaults import (
     restore_defaults as _restore_settings_defaults,
 )
 from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS, validate_threshold_entry
-from cmuh_common.ui_messages import UiClockStatusMessage, put_ui_message
-from cmuh_common.version import CURRENT_VERSION
 
 # _appt_dict_ext_branch / _calendar_branch_sort_rank: 抽到 cmuh_common.appt_utils
 def _doctor_code_sort_key(doc_no) -> tuple:
@@ -78,7 +74,22 @@ class SettingsTabMixin:
     """由主程式的 `AutomationApp` 繼承。"""
 
     if TYPE_CHECKING:        # 向主視窗借用的東西
+        _audit_health_var: tk.StringVar
+        _canary_status_var: tk.StringVar
         _update_clinic_lights_loop: Any
+        alert_mail_entry: ttk.Entry
+        alert_mail_listbox: tk.Listbox
+        doctors_tree: ttk.Treeview
+        new_doctor_code_var: tk.StringVar
+        new_doctor_name_var: tk.StringVar
+        promo_frame: ttk.Frame
+        promo_img_path: str
+        promo_img_url: str
+        promo_placeholder_label: ttk.Label
+        r_doctor_entries: dict
+        threshold_entries: dict
+        threshold_labels: dict
+        watchdog_enabled_var: tk.BooleanVar
         alert_chen_enabled: Any
         alert_hsieh_enabled: Any
         alert_huang_enabled: Any
@@ -96,12 +107,12 @@ class SettingsTabMixin:
         ui_queue: Any
         val_out_of_hospital: Any
 
-        def _bind_mousewheel_recursive(self, *args: Any, **kwargs: Any) -> Any: ...
-        def _blackout_now(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _open_settings_category(self, title: str) -> None: ...
         def _publish_doctor_list(self, *args: Any, **kwargs: Any) -> Any: ...
         def _run_on_ui_thread(self, *args: Any, **kwargs: Any) -> Any: ...
         def _show_notice(self, *args: Any, **kwargs: Any) -> Any: ...
-        def _submit_update_check(self, *args: Any, **kwargs: Any) -> Any: ...
+        def _settings_edited(self) -> None: ...
+        def _settings_saved(self) -> None: ...
         def _sync_alert_enabled_snapshot(self, *args: Any, **kwargs: Any) -> Any: ...
         def _trigger_refresh(self, *args: Any, **kwargs: Any) -> Any: ...
         def load_doctors_settings(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -152,6 +163,7 @@ class SettingsTabMixin:
                 + "\n\n請更正後再按一次儲存。\n"
                   "(留空 = 這個診次不設門檻、不提醒)",
                 parent=self.root)
+            self._open_settings_category("止掛提醒")
             return
         # ★[2026-08-08 外審] payload 一律建在【副本】上★
         #   舊寫法直接改 `self.r_doctor_map` / `self.threshold_settings`,而
@@ -307,6 +319,7 @@ class SettingsTabMixin:
         except Exception:
             logging.debug("設定變更後重啟門診監測迴圈失敗", exc_info=True)
 
+        self._settings_saved()
         self._show_notice("設定已儲存", "所有設定已寫入檔案。\n若變更「介面字體縮放」，請重新啟動程式後才會套用。", level="info", auto_close_ms=4500)
         self._publish_doctor_list()
         self.refresh_all_calendars()
@@ -342,35 +355,6 @@ class SettingsTabMixin:
         if not hwnd:
             return "HIS 寫入契約：尚未偵測（找不到 HIS 主視窗，開啟後按「重新整理」）"
         return "HIS 寫入契約：" + _his_write_verdict_for(_his_title_of(hwnd)).human()
-
-    def _build_canary_settings(self, parent) -> None:
-        cf = ttk.LabelFrame(parent, text="契約金絲雀（院方改版偵測）", padding=10)
-        cf.pack(fill=tk.X, pady=(0, 15))
-        # 初始不主動找視窗(免建 UI 卡逾時);按「重新整理」才即時採樣
-        self._canary_status_var = tk.StringVar(
-            value="HIS 寫入契約：按「重新整理」查詢")
-        ttk.Label(cf, textvariable=self._canary_status_var, wraplength=300,
-                  justify="left", style="Small.TLabel").pack(anchor="w", pady=(0, 6))
-        btns = ttk.Frame(cf)
-        btns.pack(fill=tk.X)
-        ttk.Button(btns, text="重新整理",
-                   command=self._refresh_canary_status).pack(side=tk.LEFT)
-        ttk.Button(btns, text="重新校正",
-                   command=self._recalibrate_his_canary).pack(side=tk.LEFT, padx=6)
-        ttk.Label(cf, text="偵測到院方改版（主視窗版本與基線不符）時，會【寄信通知】"
-                  "(止掛提醒收件人),但【不會擋住自動寫入、不影響操作、不重複跳窗】。"
-                  "若發現 F1–F11 功能異常，請手動停用該熱鍵並通知開發者核對選單 id；"
-                  "確認新版無誤後按「重新校正」把現況記為新基線、停止通知。",
-                  foreground="gray", wraplength=300, justify="left",
-                  style="Small.TLabel").pack(anchor="w", pady=(6, 0))
-        # [GPT-5.6 批次三] 稽核帳本健康狀態:遺失/毀損不可只留在 log 裡靜默。
-        # 開機與每日 07:20 會自動檢查+異常寄信;這裡提供手動檢查與可見狀態。
-        self._audit_health_var = tk.StringVar(
-            value="稽核帳本:按「檢查」驗證(開機與每日 07:20 也會自動檢查)")
-        ttk.Label(cf, textvariable=self._audit_health_var, wraplength=300,
-                  justify="left", style="Small.TLabel").pack(anchor="w", pady=(6, 0))
-        ttk.Button(cf, text="檢查稽核帳本",
-                   command=self._check_audit_health_ui).pack(anchor="w", pady=(2, 0))
 
     def _check_audit_health_ui(self) -> None:
         """設定頁按鈕:背景跑健康檢查(同步檔案 IO 不可在 UI 緒),完成後主緒更新顯示。"""
@@ -456,307 +440,6 @@ class SettingsTabMixin:
         messagebox.showinfo("金絲雀已校正",
                             f"已記錄 HIS 版本 {ver} 為新基線，自動寫入恢復。")
 
-    def _create_settings_tab(self, settings_tab):
-        canvas = tk.Canvas(settings_tab)
-        scrollbar = ttk.Scrollbar(settings_tab, orient="vertical", command=canvas.yview)
-        scrollable_frame = ttk.Frame(canvas, padding=20)
-
-        scrollable_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas_frame = canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
-
-        def on_canvas_configure(event): canvas.itemconfig(canvas_frame, width=event.width)
-        canvas.bind("<Configure>", on_canvas_configure)
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.pack(side="left", fill="both", expand=True); scrollbar.pack(side="right", fill="y")
-
-        def _on_mousewheel(event):
-            canvas.yview_scroll(int(-1*(event.delta/120)), "units")
-            return "break"
-
-        # [修正] 遞迴綁定設定頁內所有子元件，避免 bind_all 影響其他分頁，同時確保任意區塊都可滾動
-        self._bind_mousewheel_recursive(settings_tab, _on_mousewheel)
-
-        # --- 內容 ---
-        top_bar_frame = ttk.Frame(scrollable_frame)
-        top_bar_frame.pack(fill=tk.X, pady=(0, 20))
-        ttk.Label(top_bar_frame, text=f"目前版本: {CURRENT_VERSION}", foreground="gray", font=("Microsoft JhengHei UI", self.f_sm)).pack(side=tk.LEFT, anchor='w')
-        ttk.Button(top_bar_frame, text="檢查線上更新", command=lambda: self._submit_update_check(True)).pack(side=tk.RIGHT)
-        # [2026-06-01] 主題切換按鈕已移除（固定 Windows 原生主題，維持原本外觀）。
-
-        # [修改] 建立容器，並定義三個直行
-        columns_container = ttk.Frame(scrollable_frame)
-        columns_container.pack(fill=tk.BOTH, expand=True)
-
-        # 1. 左欄 (設定開關)
-        left_column = ttk.Frame(columns_container)
-        left_column.grid(row=0, column=0, sticky="nw", padx=(0, 20))
-
-        # 2. 中欄 (原本的右欄 - 醫師列表)
-        right_column = ttk.Frame(columns_container)
-        right_column.grid(row=0, column=1, sticky="nw", padx=(0, 20))
-
-        # 3. [新增] 右欄 (最右邊 - 放置圖片)
-        # [v9] 1024×768 等窄螢幕：設定頁 canvas 只縱向捲動，三欄並排會讓第三欄
-        # (250px 海報) 被右緣裁切。低解析度時改把第三欄堆疊到下方 (row=1)，
-        # 跨兩欄寬，確保不裁切。
-        third_column = ttk.Frame(columns_container)
-        if getattr(self, 'screen_width', 1920) <= 1024:
-            third_column.grid(row=1, column=0, columnspan=2, sticky="nw", pady=(15, 0))
-        else:
-            third_column.grid(row=0, column=2, sticky="nw", padx=(0, 0))
-
-        # --- 左欄內容 (保持不變) ---
-        mode_frame = ttk.LabelFrame(left_column, text="模式與顯示設定", padding=10)
-        mode_frame.pack(fill=tk.X, pady=(0, 15))
-        # [2026-07-13 使用者] 已移除「提醒勿擾時段」「半夜也監測」「顯示外院/分院」三個設定；行為固定：
-        # 止掛提醒 email 全天候照寄、夜間(00–08)只不跳彈窗；外院/分院固定顯示；reg64 固定 00–07 暫停。
-        ttk.Label(mode_frame,
-                  text="止掛提醒 24 小時偵測（夜間 00–08 只寄 email、不跳彈窗）；外院/分院固定顯示；"
-                       "門診進度 00–07 暫停刷新。",
-                  foreground="gray", style="Small.TLabel", wraplength=320,
-                  justify="left").pack(anchor="w")
-
-        # 在 _create_settings_tab 內部
-        def on_mode_change():
-            self.val_out_of_hospital = self.out_of_hospital_var.get()
-
-            if self.out_of_hospital_var.get():
-                logging.info("切換至 [醫院外模式]")
-                self.setup_hotkeys()
-                self.status_text.set("狀態: 院外模式 (HIS 熱鍵停用，F7 門診動態可用)")
-                # 打卡燈號設為灰色表示停用（disabled → 不觸發自動重試）
-                put_ui_message(self.ui_queue, UiClockStatusMessage(
-                    status_data=_clock_error("院外模式停用", CLOCK_ERR_DISABLED)))
-            else:
-                logging.info("切換至 [院內模式]")
-                self.setup_hotkeys()
-                self.status_text.set("狀態: 院內模式")
-                self.update_clock_status_from_web()
-
-        ttk.Checkbutton(mode_frame, text="開啟「醫院外模式」", variable=self.out_of_hospital_var, command=on_mode_change).pack(anchor="w", pady=2)
-
-        # ─── 螢幕（2026-07-31 使用者）───────────────────────────────────
-        # 自動關螢幕的兩層（電源計畫 monitor-timeout 15 分、閒置 watchdog）已依
-        # 使用者要求移除；螢幕只由這顆按鈕控制。
-        screen_frame = ttk.LabelFrame(left_column, text="螢幕", padding=10)
-        screen_frame.pack(fill=tk.X, pady=(0, 15))
-        ttk.Button(screen_frame, text="立即黑螢幕",
-                   command=self._blackout_now).pack(anchor="w")
-        ttk.Label(screen_frame,
-                  text="黑色畫面會蓋滿所有螢幕（含副螢幕與工作列）。"
-                       "放開滑鼠後，任何滑鼠移動或按鍵都會馬上恢復。",
-                  foreground="gray", style="Small.TLabel", wraplength=320,
-                  justify="left").pack(anchor="w", pady=(4, 0))
-
-        ui_scale_frame = ttk.LabelFrame(left_column, text="介面字體", padding=10)
-        ui_scale_frame.pack(fill=tk.X, pady=(0, 15))
-        ttk.Label(ui_scale_frame, text="縮放 (0.85–1.45，儲存後重新啟動生效):").pack(anchor="w")
-        sp_font = tk.Spinbox(ui_scale_frame, from_=0.85, to=1.45, increment=0.05, width=6, textvariable=self.ui_font_scale_var, format="%.2f")
-        sp_font.pack(anchor="w", pady=(4, 0))
-
-        self._build_canary_settings(left_column)   # [金絲雀] 院方改版偵測狀態 + 重新校正
-
-        r_doctor_frame = ttk.LabelFrame(left_column, text="R1-R4 醫師姓名（值班對照）", padding=10)
-        r_doctor_frame.pack(fill=tk.X, pady=(0, 15))
-        self.r_doctor_entries = {}
-        # ★[使用者定案 2026-08-03] R4 補進來★ 原本硬寫到 R3，所以就算預設值
-        #   有 R4，設定頁也編不到、存檔時還會把它漏掉。
-        for i, r_key in enumerate(["R1", "R2", "R3", "R4"]):
-            ttk.Label(r_doctor_frame, text=f"{r_key} 姓名:").grid(row=i, column=0, padx=5, pady=5, sticky='e')
-            name_var = tk.StringVar(value=self.r_doctor_map.get(r_key, {}).get('name', ''))
-            name_entry = ttk.Entry(r_doctor_frame, textvariable=name_var, width=12); name_entry.grid(row=i, column=1, padx=5, pady=5, sticky='w')
-            self.r_doctor_entries[r_key] = {'name_var': name_var}
-
-        # ─── 程式監看 (watchdog) 總開關 ─────────────────────────────────
-        # 預設關閉：沒設定過 會診查詢/打卡 的電腦完全不會啟動 watchdog，
-        # 不會跳出莫名的 ClockApp 設定視窗。要在本機跑 watchdog 就勾起來。
-        watchdog_frame = ttk.LabelFrame(left_column, text="背景監看 (watchdog)", padding=10)
-        watchdog_frame.pack(fill=tk.X, pady=(0, 15))
-        try:
-            from cmuh_common.watchdog_core import load_config as _wd_load
-            _wd_cfg = _wd_load()
-            self.watchdog_enabled_var = tk.BooleanVar(
-                value=bool(_wd_cfg.get("master_enabled", False)))
-        except Exception:
-            self.watchdog_enabled_var = tk.BooleanVar(value=False)
-        ttk.Label(
-            watchdog_frame,
-            text=(
-                "勾選後，主程式會在背景每 30 秒檢查【會診查詢】/【打卡】是否卡死，"
-                "卡住自動 kill+重啟。沒設定過該功能的電腦不會被打擾 (per-machine opt-in)。"
-            ),
-            wraplength=420,
-            justify="left",
-        ).pack(anchor="w", pady=(0, 4))
-        ttk.Checkbutton(
-            watchdog_frame,
-            text="啟用 watchdog 監看背景程式",
-            variable=self.watchdog_enabled_var,
-            command=self._on_watchdog_toggle,
-        ).pack(anchor="w")
-
-        # 註:浮動門診動態小視窗的開關 + 透明度已移到「門診動態」分頁
-        #     (_create_other_programs_tab),就近與門診動態卡片同處。設定值/變數不變。
-
-        threshold_main_frame = ttk.LabelFrame(left_column, text="個別醫師止掛人數提醒設定", padding=10)
-        threshold_main_frame.pack(fill=tk.X, pady=(0, 15))
-        self.threshold_entries = {}
-        self.threshold_labels = {}          # key → 「沈冠宇 三晚」之類的人話標籤
-
-        def on_doctor_alert_change():
-            # ★[2026-08-08 外審] 勾選【不是】設定生效的時點★
-            #   舊版在這裡就同步影子快照(背景掃描讀那一份)。於是使用者只是
-            #   勾一下看看、還沒按儲存,背景就可能立刻寄出一封原設定不允許的
-            #   止掛信;取消勾選則會立刻停掉本來該有的提醒。存檔失敗時更糟:
-            #   UI 說「一個檔都沒有變更」,行為卻已經改了。
-            #   同步移到 `save_all_settings` 的 commit 成功之後。
-            self.status_text.set("狀態: 已變更（按「儲存設定」後生效）")
-            self._trigger_refresh(True)
-
-        # [2026-08-05 使用者定案] 張廖年峰不再做止掛提醒;改為沈冠宇。
-        #   一早/一午/三午【刻意留空】——沒填數字就不會有門檻、不會提醒,
-        #   等使用者自己決定要不要設。只有三晚預設 100 人。
-        shen_frame = ttk.Frame(threshold_main_frame); shen_frame.pack(fill=tk.X, pady=5)
-        ttk.Checkbutton(shen_frame, text="啟用 [沈冠宇]    ", variable=self.alert_shen_enabled, command=on_doctor_alert_change).pack(side=tk.LEFT, padx=(0, 10))
-        shen_labels = {'shen_mon_morning': '一早:', 'shen_mon_afternoon': '一午:', 'shen_wed_afternoon': '三午:', 'shen_wed_night': '三晚:'}
-        for key, label in shen_labels.items():
-            ttk.Label(shen_frame, text=label).pack(side=tk.LEFT, padx=(5, 2))
-            var = tk.StringVar(value=self.threshold_settings.get(key, DEFAULT_THRESHOLDS.get(key, '')))
-            ttk.Entry(shen_frame, textvariable=var, width=4).pack(side=tk.LEFT, padx=0)
-            self.threshold_entries[key] = var
-            self.threshold_labels[key] = f"[沈冠宇] {label.rstrip(':')}"
-
-        ttk.Separator(threshold_main_frame, orient='horizontal').pack(fill='x', pady=8)
-
-        chen_frame = ttk.Frame(threshold_main_frame); chen_frame.pack(fill=tk.X, pady=5)
-        ttk.Checkbutton(chen_frame, text="啟用 [陳駿升]    ", variable=self.alert_chen_enabled, command=on_doctor_alert_change).pack(side=tk.LEFT, padx=(0, 10))
-        chen_labels = {'chen_mon_afternoon': '一午:', 'chen_tue_night': '二晚:', 'chen_thu_morning': '四早:', 'chen_thu_afternoon': '四午:'}
-        for key, label in chen_labels.items():
-            ttk.Label(chen_frame, text=label).pack(side=tk.LEFT, padx=(5, 2))
-            var = tk.StringVar(value=self.threshold_settings.get(key, DEFAULT_THRESHOLDS.get(key, '')))
-            ttk.Entry(chen_frame, textvariable=var, width=4).pack(side=tk.LEFT, padx=0)
-            self.threshold_entries[key] = var
-            self.threshold_labels[key] = f"[陳駿升] {label.rstrip(':')}"
-
-        # [2026-08-06 使用者] 黃建仁:三早預設 60。
-        # [2026-08-26 使用者] 謝佳陵:四早/四晚/五午/六早,預設一律 70(原 75 作廢)。
-        # 開關預設關(多台同跑會重複寄信),要提醒的那台自己勾開。
-        ttk.Separator(threshold_main_frame, orient='horizontal').pack(fill='x', pady=8)
-        huang_frame = ttk.Frame(threshold_main_frame); huang_frame.pack(fill=tk.X, pady=5)
-        ttk.Checkbutton(huang_frame, text="啟用 [黃建仁]    ", variable=self.alert_huang_enabled, command=on_doctor_alert_change).pack(side=tk.LEFT, padx=(0, 10))
-        huang_labels = {'huang_wed_morning': '三早:'}
-        for key, label in huang_labels.items():
-            ttk.Label(huang_frame, text=label).pack(side=tk.LEFT, padx=(5, 2))
-            var = tk.StringVar(value=self.threshold_settings.get(key, DEFAULT_THRESHOLDS.get(key, '')))
-            ttk.Entry(huang_frame, textvariable=var, width=4).pack(side=tk.LEFT, padx=0)
-            self.threshold_entries[key] = var
-            self.threshold_labels[key] = f"[黃建仁] {label.rstrip(':')}"
-
-        ttk.Separator(threshold_main_frame, orient='horizontal').pack(fill='x', pady=8)
-        hsieh_frame = ttk.Frame(threshold_main_frame); hsieh_frame.pack(fill=tk.X, pady=5)
-        ttk.Checkbutton(hsieh_frame, text="啟用 [謝佳陵]    ", variable=self.alert_hsieh_enabled, command=on_doctor_alert_change).pack(side=tk.LEFT, padx=(0, 10))
-        hsieh_labels = {'hsieh_thu_morning': '四早:', 'hsieh_thu_night': '四晚:', 'hsieh_fri_afternoon': '五午:', 'hsieh_sat_morning': '六早:'}
-        for key, label in hsieh_labels.items():
-            ttk.Label(hsieh_frame, text=label).pack(side=tk.LEFT, padx=(5, 2))
-            var = tk.StringVar(value=self.threshold_settings.get(key, DEFAULT_THRESHOLDS.get(key, '')))
-            ttk.Entry(hsieh_frame, textvariable=var, width=4).pack(side=tk.LEFT, padx=0)
-            self.threshold_entries[key] = var
-            self.threshold_labels[key] = f"[謝佳陵] {label.rstrip(':')}"
-
-        # 止掛達門檻時 → 用 Outlook 寄信通知（可多位收件人，留空=不寄）
-        ttk.Separator(threshold_main_frame, orient='horizontal').pack(fill='x', pady=8)
-        mail_block = ttk.Frame(threshold_main_frame); mail_block.pack(fill=tk.X, pady=2)
-        ttk.Label(mail_block, text="止掛達門檻寄信通知（收件人 Email，可多人）:",
-                  font=("Microsoft JhengHei UI", self.f_sm, "bold")
-                  ).pack(anchor="w")
-        mail_row = ttk.Frame(mail_block); mail_row.pack(fill=tk.X, pady=(2, 0))
-        self.alert_mail_listbox = tk.Listbox(mail_row, height=3, font=("Consolas", 10))
-        self.alert_mail_listbox.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        for r in self.alert_email_recipients:
-            self.alert_mail_listbox.insert(tk.END, r)
-        mail_btns = ttk.Frame(mail_row); mail_btns.pack(side=tk.LEFT, padx=4)
-        self.alert_mail_entry = ttk.Entry(mail_btns, width=22, font=("Consolas", 10))
-        self.alert_mail_entry.pack(pady=1)
-        ttk.Button(mail_btns, text="新增", width=8,
-                   command=self._add_alert_mail).pack(fill=tk.X, pady=1)
-        ttk.Button(mail_btns, text="刪除選定", width=8,
-                   command=self._del_alert_mail).pack(fill=tk.X, pady=1)
-        ttk.Label(mail_block,
-                  text="（透過本機 Outlook 寄出；留空則只跳 Windows 通知不寄信。記得按下方「儲存所有設定」）",
-                  foreground="#666", font=("Microsoft JhengHei UI", self.f_sm)
-                  ).pack(anchor="w", pady=(2, 0))
-
-        # F8 快速輸入文字設定 — 按 F8 → 輸入此欄位文字到目前 focused 控件
-        f8_frame = ttk.LabelFrame(left_column, text="F8 快速輸入文字", padding=10)
-        f8_frame.pack(fill=tk.X, pady=(0, 15))
-        f8_row = ttk.Frame(f8_frame)
-        f8_row.pack(fill=tk.X, pady=(0, 4))
-        ttk.Label(f8_row, text="輸入內容:").pack(side=tk.LEFT)
-        ttk.Entry(f8_row, textvariable=self.quick_text_f8_var, width=24).pack(side=tk.LEFT, padx=(6, 0))
-        ttk.Label(f8_frame,
-                  text=f"按 F8 會在目前游標位置輸入此文字 (預設 {F8_QUICK_TEXT_DEFAULT})。儲存後即時生效，不需重啟。",
-                  foreground="gray", style="Small.TLabel", wraplength=420, justify="left").pack(anchor="w", pady=(2, 0))
-
-        # --- 中欄 (原本的右欄 - 醫師列表) ---
-        doctors_frame = ttk.LabelFrame(right_column, text="門診醫師代號設定", padding=(12, 12, 12, 10))
-        doctors_frame.pack(fill=tk.BOTH, expand=True)
-        list_container = ttk.Frame(doctors_frame); list_container.pack(fill=tk.BOTH, expand=True, pady=(0, 12))
-        _tv_font = ("Microsoft JhengHei UI", self.f_md)
-        _row_h = max(26, self.f_md + 16)
-        self.style.configure("Doctors.Treeview", font=_tv_font, rowheight=_row_h)
-        self.style.configure("Doctors.Treeview.Heading", font=("Microsoft JhengHei UI", self.f_md, "bold"))
-        self.style.configure("Doctors.TEntry", font=("Microsoft JhengHei UI", self.f_md))
-        # 可見列數略減，搭配 expand 較不易出現大塊空白；欄寬加大以利閱讀
-        self.doctors_tree = ttk.Treeview(
-            list_container, columns=('doc_no', 'name'), show='headings', height=14, style="Doctors.Treeview"
-        )
-        self.doctors_tree.column('doc_no', width=128, anchor='center', minwidth=90)
-        self.doctors_tree.column('name', width=168, anchor='w', minwidth=100)
-        self.doctors_tree.heading('doc_no', text='醫師代號')
-        self.doctors_tree.heading('name', text='醫師姓名')
-        tree_scroll = ttk.Scrollbar(list_container, orient="vertical", command=self.doctors_tree.yview)
-        self.doctors_tree.configure(yscrollcommand=tree_scroll.set)
-        self.doctors_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True); tree_scroll.pack(side=tk.RIGHT, fill=tk.Y)
-        self.refresh_doctors_treeview()
-
-        entry_frame = ttk.Frame(doctors_frame)
-        entry_frame.pack(fill=tk.X, pady=(4, 0))
-        input_row = ttk.Frame(entry_frame)
-        input_row.pack(fill=tk.X, pady=(0, 10))
-        ttk.Label(input_row, text="醫師代號", font=("Microsoft JhengHei UI", self.f_md)).pack(side=tk.LEFT, padx=(0, 8))
-        self.new_doctor_code_var = tk.StringVar()
-        ttk.Entry(input_row, textvariable=self.new_doctor_code_var, width=14, style="Doctors.TEntry").pack(side=tk.LEFT, padx=(0, 20))
-        ttk.Label(input_row, text="醫師姓名", font=("Microsoft JhengHei UI", self.f_md)).pack(side=tk.LEFT, padx=(0, 8))
-        self.new_doctor_name_var = tk.StringVar()
-        ttk.Entry(input_row, textvariable=self.new_doctor_name_var, width=16, style="Doctors.TEntry").pack(side=tk.LEFT, padx=(0, 0))
-
-        btn_row = ttk.Frame(entry_frame)
-        btn_row.pack(fill=tk.X)
-        ttk.Button(btn_row, text="新增至列表", command=self._add_doctor).pack(side=tk.LEFT, padx=(0, 12), ipady=2)
-        ttk.Button(btn_row, text="刪除選定", command=self._delete_doctor).pack(side=tk.LEFT, ipady=2)
-
-        # =========================================================================
-        # [修改] 圖片邏輯移至 第三欄 (third_column)
-        # =========================================================================
-        self.promo_img_url = (f"https://github.com/{_updater_mod.GITHUB_OWNER}"
-                              "/CMUH_repository/blob/main/IMG_6975.JPG?raw=true")
-        self.promo_img_path = os.path.join(get_settings_dir(), "promo_poster.jpg")
-
-        self.promo_frame = ttk.Frame(third_column)
-        self.promo_frame.pack(fill=tk.X, pady=(0, 0), anchor='center')
-        self.promo_placeholder_label = ttk.Label(self.promo_frame, text="切換到設定頁後載入圖片", foreground="gray")
-        self.promo_placeholder_label.pack(pady=6)
-        # =========================================================================
-
-        # [這行保持在原本的最下方]
-        _bottom = ttk.Frame(scrollable_frame)
-        _bottom.pack(pady=20)
-        ttk.Button(_bottom, text="儲存所有設定", command=self.save_all_settings).pack(
-            side=tk.LEFT, ipady=5, ipadx=30)
-        ttk.Button(_bottom, text="還原預設設定…", command=self.open_restore_defaults_dialog
-                   ).pack(side=tk.LEFT, padx=(16, 0), ipady=5, ipadx=12)
-        self._bind_mousewheel_recursive(scrollable_frame, _on_mousewheel)
-
     # ─── 還原預設設定 ────────────────────────────────────────────────────
     # [2026-07-27 使用者] 「新增一個返回預設設定功能(可以直接載入設定頁面預設的設定,
     # 如原本預設醫師代號/原本預設止掛提醒email等等)」。
@@ -811,7 +494,7 @@ class SettingsTabMixin:
             win.destroy()
             self._restore_settings_defaults(keys)
 
-        ttk.Button(btns, text="還原選定項目", command=_do).pack(side=tk.RIGHT)
+        ttk.Button(btns, text="還原選定項目", style="Primary.TButton", command=_do).pack(side=tk.RIGHT)
         ttk.Button(btns, text="取消", command=win.destroy).pack(side=tk.RIGHT, padx=(0, 8))
 
     def _restore_settings_defaults(self, keys):
@@ -905,6 +588,7 @@ class SettingsTabMixin:
                 self.alert_mail_listbox.insert(tk.END, r)
         if getattr(self, 'doctors_tree', None) is not None:
             self.refresh_doctors_treeview()
+        self._settings_saved()
 
         self._publish_doctor_list()
         self.refresh_all_calendars()
@@ -943,6 +627,7 @@ class SettingsTabMixin:
             self._sort_doctors_treeview()
             self.new_doctor_name_var.set("")
             self.new_doctor_code_var.set("")
+            self._settings_edited()
         else:
             self._show_notice("輸入錯誤", "醫師姓名和代號不能為空。", level="warn", auto_close_ms=3500)
 
@@ -951,6 +636,7 @@ class SettingsTabMixin:
         if not selected_items: messagebox.showwarning("操作錯誤", "請先在列表中選擇要刪除的醫師！"); return
         if messagebox.askyesno("確認刪除", "您確定要刪除選定的醫師嗎？"):
             for item in selected_items: self.doctors_tree.delete(item)
+            self._settings_edited()
 
     def _add_alert_mail(self):
         addr = self.alert_mail_entry.get().strip()
@@ -960,11 +646,13 @@ class SettingsTabMixin:
             return
         self.alert_mail_listbox.insert(tk.END, addr)
         self.alert_mail_entry.delete(0, tk.END)
+        self._settings_edited()
 
     def _del_alert_mail(self):
         sel = self.alert_mail_listbox.curselection()
         if sel:
             self.alert_mail_listbox.delete(sel[0])
+            self._settings_edited()
 
     def ensure_settings_promo_loaded(self):
         if self._settings_promo_loaded or self._settings_promo_loading:

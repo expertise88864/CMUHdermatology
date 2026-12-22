@@ -199,7 +199,7 @@ def test_the_extra_entry_does_not_write_trackers():
     這一筆額外查詢若也去寫,拖班那一節的關診判定會被污染。"""
     src = inspect.getsource(m.AutomationApp._poll_overrun_current_sessions)
     for forbidden in ("clinic_trackers", "_tracker_lock",
-                      "update_single_clinic_ui", "clinic_cards"):
+                      "update_single_clinic_ui", "clinic_rows"):
         assert forbidden not in src, "★額外查詢碰了 " + forbidden + "★"
 
 

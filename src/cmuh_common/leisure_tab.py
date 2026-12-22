@@ -16,72 +16,54 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
                       open_gomoku: Optional[Callable[[], None]] = None) -> None:
     from tkinter import ttk
 
-    ttk.Label(parent, text="休閒模式", font=("Microsoft JhengHei UI", 14, "bold")).pack(anchor="w")
-    ttk.Label(parent, text="看診空檔放鬆一下。每台電腦各自設定，不影響其他電腦與門診功能。",
-              foreground="gray").pack(anchor="w", pady=(0, 8))
+    from .ui_layout import ScrollArea, card, px, row, section
 
-    pet = ttk.LabelFrame(parent, text="桌面寵物小蟎", padding=10)
-    pet.pack(fill="x", pady=(0, 10))
-    ttk.Checkbutton(pet, text="寵物模式（勾選才會出現）", variable=pet_var, command=on_pet_toggle,
-                    state="normal" if pet_available else "disabled").pack(anchor="w", pady=2)
-    ttk.Label(pet, text=("會在桌面下緣爬來爬去的像素蠕形蟎。右鍵餵食（每個真的有門診的時段一餐）、"
-                         "跳舞、換衣服、看圖鑑；可以拖著甩出去、雙擊轉圈。點牠不會搶走 HIS 的輸入焦點。"),
-              foreground="gray", wraplength=620, justify="left").pack(anchor="w", pady=(2, 0))
+    area = ScrollArea(parent, 1020)
+    area.pack(fill="both", expand=True)
+    page = area.body
+    section(page, "桌面寵物小蟎", first=True)
+    ttk.Checkbutton(
+        row(card(page), "寵物模式", "在桌面下緣爬來爬去，不會搶走 HIS 的輸入焦點。按右鍵可以餵食、換衣服、看圖鑑。"),
+        style="Switch.TCheckbutton", variable=pet_var, command=on_pet_toggle,
+        state="normal" if pet_available else "disabled").pack()
 
-    games = ttk.LabelFrame(parent, text="小遊戲", padding=10)
-    games.pack(fill="x")
-    head = ttk.Frame(games)
-    head.pack(fill="x", pady=(0, 8))
-    ttk.Button(head, text="我的戰績", command=lambda: _show_records(parent), width=12).pack(side="left")
-    ttk.Label(head, text="各遊戲分開記幾勝幾負，只存在這台電腦。", foreground="gray").pack(side="left", padx=10)
-    row = ttk.Frame(games)
-    row.pack(fill="x")
-    ttk.Button(row, text="踩地雷", command=open_minesweeper, width=12).pack(side="left")
-    ttk.Label(row, text=("初級 9×9、中級 16×16、高級 30×16，也可以自訂（最大 40×24）。\n"
-                         "玩法：經典、六角形、雙雷格、騎士、無邊界、每日挑戰；可選「保證不用猜」。"),
-              foreground="gray", justify="left").pack(side="left", padx=10)
-    row2 = ttk.Frame(games)
-    row2.pack(fill="x", pady=(8, 0))
-    ttk.Button(row2, text="五子棋", command=open_gomoku or _gomoku_opener(parent), width=12).pack(side="left")
-    ttk.Label(row2, text=("和電腦下（簡單／普通／困難）或兩人輪流下；可執黑或執白。\n"
-                          "棋盤 15×15 或 19×19；規則：自由（五子以上）或標準（剛好五子）。"),
-              foreground="gray", justify="left").pack(side="left", padx=10)
-    row_cards = ttk.Frame(games)
-    row_cards.pack(fill="x", pady=(8, 0))
-    for game_id, name in (("bigtwo", "大老二"), ("pickred", "撿紅點"), ("sevens", "牌七")):
-        ttk.Button(row_cards, text=name, command=_cards_opener(parent, game_id), width=8).pack(side="left",
-                                                                                           padx=(0, 4))
-    ttk.Label(row_cards, text="跟 3 位電腦玩家打牌；規則在牌桌的「規則」按鈕。", foreground="gray").pack(
-        side="left", padx=6)
-    row_table = ttk.Frame(games)
-    row_table.pack(fill="x", pady=(8, 0))
-    for game_id, name in (("colorcard", "換色接龍"), ("dicepoker", "骰子撲克"), ("slots", "拉霸")):
-        ttk.Button(row_table, text=name, command=_table_opener(parent, game_id), width=8).pack(side="left",
-                                                                                            padx=(0, 4))
-    ttk.Label(row_table, text="換色接龍跟 3 位電腦玩家；骰子撲克跟電腦比總分；拉霸只用虛擬代幣。",
-              foreground="gray").pack(side="left", padx=6)
-    row_puzzle = ttk.Frame(games)
-    row_puzzle.pack(fill="x", pady=(8, 0))
-    for game_id, name in (("sudoku", "數獨"), ("nonogram", "數織"), ("deduction", "推理晚宴")):
-        ttk.Button(row_puzzle, text=name, command=_table_opener(parent, game_id), width=8).pack(side="left",
-                                                                                             padx=(0, 4))
-    ttk.Label(row_puzzle, text="數獨、數織有每日一題（每台電腦同一天同一題）；推理晚宴：誰偷吃了生日蛋糕？",
-              foreground="gray").pack(side="left", padx=6)
-    row_big = ttk.Frame(games)
-    row_big.pack(fill="x", pady=(8, 0))
-    for game_id, name in (("xiangqi", "象棋"), ("checkers", "跳棋"), ("mahjong", "麻將"), ("bridge", "橋牌")):
-        ttk.Button(row_big, text=name, command=_table_opener(parent, game_id), width=8).pack(side="left",
-                                                                                          padx=(0, 4))
-    ttk.Label(row_big, text=("象棋、跳棋跟電腦（三種難度；跳棋可一位或兩位電腦）；\n"
-                             "麻將是台灣十六張；橋牌你坐南、電腦當同伴（簡化叫牌）。"),
-              foreground="gray", justify="left").pack(side="left", padx=6)
-    row3 = ttk.Frame(games)
-    row3.pack(fill="x", pady=(8, 0))
-    ttk.Button(row3, text="戀愛遊戲", command=_romance_opener(parent), width=12).pack(side="left")
-    ttk.Label(row3, text=("《白袍之下：皮膚科心動處方》七章、八種結局，可選自己與對方的性別。\n"
-                          "每一步自動存檔；Esc 立刻收起視窗，再按一次按鈕就回來。"),
-              foreground="gray", justify="left").pack(side="left", padx=10)
-    _pictures_row(games)
+    head = ttk.Frame(page)
+    head.pack(fill="x", pady=(px(page, 26), px(page, 8)))
+    ttk.Button(head, text="我的戰績", command=lambda: _show_records(parent)).pack(side="right")
+    ttk.Label(head, text="小遊戲", style="Heading.TLabel", padding=0).pack(side="left")
+    ttk.Label(head, text="看診空檔放鬆一下，戰績只存在這台電腦。", style="Note.TLabel", padding=0).pack(side="left", padx=10)
+
+    def table(game_id: str) -> Callable[[], None]:
+        return _table_opener(parent, game_id)
+
+    def cards(game_id: str) -> Callable[[], None]:
+        return _cards_opener(parent, game_id)
+
+    groups: tuple = (
+        ("牌類", (("大老二", "跟 3 位電腦玩家", cards("bigtwo")), ("撿紅點", "跟 3 位電腦玩家", cards("pickred")),
+                 ("牌七", "跟 3 位電腦玩家", cards("sevens")), ("換色接龍", "跟 3 位電腦玩家", table("colorcard")),
+                 ("麻將", "台灣十六張", table("mahjong")), ("橋牌", "電腦當你的同伴", table("bridge")))),
+        ("棋類與益智", (("踩地雷", "六種玩法，可選不用猜", open_minesweeper),
+                    ("五子棋", "跟電腦或兩人輪流", open_gomoku or _gomoku_opener(parent)),
+                    ("象棋", "跟電腦，三種難度", table("xiangqi")), ("跳棋", "跟一位或兩位電腦", table("checkers")),
+                    ("數獨", "每日一題", table("sudoku")), ("數織", "每日一題", table("nonogram")))),
+        ("故事與運氣", (("戀愛遊戲", "白袍之下，八種結局", _romance_opener(parent)),
+                    ("推理晚宴", "誰偷吃了生日蛋糕？", table("deduction")),
+                    ("骰子撲克", "跟電腦比總分", table("dicepoker")), ("拉霸", "只用虛擬代幣", table("slots")))),
+    )
+    grid = ttk.Frame(page)
+    grid.pack(fill="x")
+    for column, (title, games) in enumerate(groups):
+        grid.columnconfigure(column, weight=1, uniform="games")
+        box = ttk.Frame(grid, style="Card.TFrame", padding=px(page, 14))
+        box.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else px(page, 12), 0))
+        box.columnconfigure(1, weight=1)
+        ttk.Label(box, text=title, style="Note.TLabel", padding=0).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        for line, (name, note, command) in enumerate(games, 1):
+            ttk.Button(box, text=name, command=command, width=8).grid(row=line, column=0, pady=4)
+            ttk.Label(box, text=note, style="Note.TLabel", padding=0).grid(row=line, column=1, sticky="w", padx=(10, 0))
+    _pictures_row(page)
+    area.follow_wheel()
 
 
 def _pictures_row(games) -> None:
@@ -95,7 +77,7 @@ def _pictures_row(games) -> None:
     row.pack(fill="x", pady=(8, 0))
     button = ttk.Button(row, text="立即下載圖片", width=12)
     button.pack(side="left")
-    label = ttk.Label(row, text="", foreground="gray", justify="left")
+    label = ttk.Label(row, text="", style="Note.TLabel", justify="left")
     label.pack(side="left", padx=10)
 
     def now() -> None:

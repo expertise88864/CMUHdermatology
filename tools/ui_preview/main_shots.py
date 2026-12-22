@@ -23,7 +23,9 @@ main.DOCTOR_NAMES = [n for _, n in DOCS]
 root = tk.Tk()
 root.withdraw()
 app = main.AutomationApp(root, {})
-print("theme", app._get_ui_theme_mode())
+fake = {"R1": "趙安", "R2": "錢平", "R3": "孫樂", "R4": "李和"}      # 不要把預設的真實姓名畫進圖裡
+app.alert_email_recipients = ["duty@example.com"]
+app.r_doctor_map = {k: v | {"name": fake[k]} for k, v in app.r_doctor_map.items()}
 app.doctors_list = [{"name": n, "doc_no": c} for c, n in DOCS]
 rnd = random.Random(5)
 mon = date.today() - timedelta(days=date.today().weekday())
@@ -50,11 +52,21 @@ for i, (c, _n) in enumerate(DOCS):
     app.all_doctors_data[c] = d
 off(root, W, H)
 app.refresh_all_calendars()
-app.duty_row1_prefix_var.set("今日值班")
+app.duty_row1_prefix_var.set("今日(12/22 週二) 值班:")
 app.duty_row1_name_var.set("許若晴")
 app.duty_row1_vs_lbl_var.set("VS")
 app.duty_row1_vs_name_var.set("林書宇")
-app.duty_row2_prefix_var.set("週六值班")
+app.duty_row2_prefix_var.set("當週(12/26 週六) 值班:")
+now = datetime.now().timestamp()
+app._live_data_times = {c: now - 600 for c, _n in DOCS[1:]}
+app._heavy_modules_ready = True
+app.last_refresh_text.set("更新: 10:00:00")
+app.status_text.set("狀態: 閒置（最新更新: 10:00:00）")
+app.hotkey_text_label.config(
+    text="F1–F3 照光　F4 冷凍　F5 KOH　F7 門診動態　F8 快速輸入　F9 腫瘤　F10 切片　F11 快速完成　F12 中止"
+)
+app._refresh_hotkey_state()
+root.after(200, app._refresh_hotkey_state)
 app.duty_row2_name_var.set("蔡明哲")
 app.duty_row2_vs_lbl_var.set("VS")
 app.duty_row2_vs_name_var.set("陳怡安")
@@ -95,7 +107,24 @@ for t in app.notebook.tabs():
             app.update_single_clinic_ui(i, result | fields, tracker, est=est, hist="43", prev="16:52")
         app.update_single_clinic_ui_error(4, {"reg64_time_code": "3", "status": "連線逾時"})
         root.update()
+    if nm == "設定":
+        for i, category in enumerate(app._settings_frames):
+            app._open_settings_category(category)
+            if i == 1:
+                app.r_doctor_entries["R1"]["name_var"].set("周明")       # 有修改還沒儲存
+            root.update()
+            shot(root, f"main_settings_{i}{SFX}")
+            app._discard_settings_changes()
+        continue
+    if nm in ("總覽", "未來週次查詢"):
+        root.after(300, lambda: None)
+        shot(root, f"main_{names[nm]}{SFX}")
+        app._pick_doctor("吳承翰")
+        root.update()
+        nm += "_picked"
+        names[nm] = names[nm.removesuffix("_picked")] + "_picked"
     shot(root, f"main_{names.get(nm, nm)}{SFX}")
+    app._pick_doctor("")
 if not SFX:
     app._show_notice("熱鍵忙碌中", "上一個指令還在執行，請稍候再試。", "warn", 0)
     root.update()

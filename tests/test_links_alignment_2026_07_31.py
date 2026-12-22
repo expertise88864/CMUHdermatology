@@ -29,22 +29,14 @@ import main  # noqa: E402
 def links(tk_root):
     """用【生產的】骨架與填充函式建一份捷徑列 → (frame, 各排的按鈕)。"""
     import tkinter as tk
-    from tkinter import ttk
 
     app = object.__new__(main.AutomationApp)
-    for name in ("duty_row1_prefix_var", "duty_row1_name_var",
-                 "duty_row1_vs_lbl_var", "duty_row1_vs_name_var",
-                 "duty_row2_prefix_var", "duty_row2_name_var",
-                 "duty_row2_vs_lbl_var", "duty_row2_vs_name_var"):
-        setattr(app, name, tk.StringVar(master=tk_root, value="值班 某某"))
-
-    frame = ttk.LabelFrame(tk_root, text="院內系統捷徑")
+    frame = tk.Frame(tk_root)
     frame.pack(fill="x")
     rows = main.AutomationApp._build_links_grid(frame)
     app._populate_link_buttons(*rows)
     tk_root.update_idletasks()
-    local1, local2, web1, web2, _duty = rows
-    yield frame, local1, local2, web1, web2
+    yield frame, *rows
     frame.destroy()
 
 
@@ -109,36 +101,16 @@ def test_both_sides_use_the_same_vertical_padding():
     # 命中比對字串（本輪已經被自己的說明騙過好幾次）。這裡只看真的會執行的部分。
     src = inspect.getsource(main.AutomationApp._populate_link_buttons)
     code = ast.unparse(ast.parse(textwrap.dedent(src)))
-    assert code.count("pady=self._LINK_BTN_PADY") == 4, "四排都要用同一個常數"
+    assert code.count("pady=self._LINK_BTN_PADY") == code.count(".add(") == 2, "四排都要用同一個常數"
     assert "pady=1" not in code and "pady=(1," not in code, \
         "不可以再出現寫死的 pady（那正是原本歪掉的原因）"
 
 
-def test_the_duty_block_no_longer_lives_inside_the_web_container():
-    """值班資訊移到自己的欄：它撐高時左右一起受影響，不會只把右邊推歪。"""
-    import inspect
-    src = inspect.getsource(main.AutomationApp._build_links_grid)
-    assert "column=3, rowspan=2" in src
-    populate = inspect.getsource(main.AutomationApp._populate_link_buttons)
-    assert "rowspan=2" not in populate, "填充函式不該再自己安排跨列的東西"
-
-
-def test_the_duty_block_growing_does_not_break_the_alignment(links, tk_root):
-    """★會隨字體/內容而變的那一項★ 值班文字變多時，兩排按鈕仍要齊。"""
-    frame, local1, local2, web1, web2 = links
-    app_vars = [w for w in frame.winfo_children()]
-    del app_vars
-    for child in frame.winfo_children():
-        for lbl in child.winfo_children():
-            try:
-                lbl.configure(text="值" * 30)
-            except Exception:
-                pass
-    tk_root.update_idletasks()
-    for left_box, right_box in ((local1, web1), (local2, web2)):
-        tops = {_top_in_frame(b, frame)
-                for b in _buttons(left_box) + _buttons(right_box)}
-        assert len(tops) == 1, f"值班區變高之後又歪了：{tops}"
+def test_nothing_was_lost_from_the_shortcuts(links):
+    _frame, *rows = links
+    assert [[b.cget("text") for b in _buttons(row)] for row in rows] == [
+        ["舊版住院系統", "西醫診間系統", "排檢程式"], ["急診系統", "開刀房系統", "電子簽章"],
+        ["新版住院系統", "CMUH入口網站", "電子刷卡", "簽核表單"], ["值班查詢", "院內分機查詢", "病理看片", "Google"]]
 
 
 # ─── ★[2026-08-04 使用者] 上下兩列的「欄」也要對齊★ ─────────────────────────

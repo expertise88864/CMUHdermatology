@@ -37,6 +37,9 @@ def test_win_overlay_buttons_minimize_and_again(tk_root):
     try:
         fx.show("win", title="絕殺！", detail="第 34 回合", badges=["連勝 ×3"], delay_ms=0)
         _pump(tk_root, .3)
+        deadline = time.monotonic() + 5                            # 忙碌的電腦上，彩帶會晚一點才放出來
+        while len(cv.find_withtag("fx")) <= 100 and time.monotonic() < deadline:
+            _pump(tk_root, .05)
         assert fx.state == "full" and fx.active
         t = _texts(cv)
         assert "第 34 回合" in t and "連勝 ×3" in t and any("再來一局" in x for x in t)

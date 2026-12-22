@@ -1,0 +1,366 @@
+"""按鈕、輸入框、勾選框、捲軸、下拉選單的共用外觀。
+
+程式啟動時呼叫一次 `install(root, ...)`，之後所有 ttk 元件（含彈出視窗）都是同一個樣子，
+個別畫面不必再設定顏色。Windows 內建的 ttk 樣式不能改框線和底色，所以這裡另建一個樣式。
+
+圓角、勾勾、箭頭是啟動時依螢幕縮放現算的小圖，不需要圖檔，也不需要 Pillow。
+"""
+from __future__ import annotations
+
+import math
+import struct
+import tkinter as tk
+import zlib
+from collections.abc import Callable, Sequence
+from tkinter import ttk
+from typing import Any
+
+from cmuh_common import ui_theme as theme
+
+THEME = "cmuh"
+_EDGE = "#D3CFCA"           # 按鈕、輸入框的框
+_EDGE_HOVER = "#B5B0AA"
+_CHECK_EDGE = "#8F8A84"     # 勾選框較小，框要深一點才看得清楚
+_THUMB = "#CFCBC6"
+_THUMB_HOVER = "#A8A39D"
+_PRIMARY_HOVER = "#234F75"
+_ARROW = theme.MUTED
+
+_Point = tuple[float, float]
+#: 一層形狀：（到邊界的距離，負的在裡面；顏色）
+_Layer = tuple[Callable[[float, float], float], str]
+
+
+# ── 小圖 ─────────────────────────────────────────────────────────────
+def _png(width: int, height: int, rows: Sequence[bytes]) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + row for row in rows), 1)) + chunk(b"IEND", b""))
+
+
+def _box(width: float, height: float, radius: float, inset: float = 0.0) -> Callable[[float, float], float]:
+    """圓角方塊。"""
+    half_w, half_h, r = width / 2 - inset, height / 2 - inset, max(0.0, radius - inset)
+
+    def distance(x: float, y: float) -> float:
+        dx, dy = abs(x - width / 2) - half_w + r, abs(y - height / 2) - half_h + r
+        return math.hypot(max(dx, 0.0), max(dy, 0.0)) + min(max(dx, dy), 0.0) - r
+    return distance
+
+
+def _line(points: Sequence[_Point], width: float) -> Callable[[float, float], float]:
+    """折線。"""
+    def distance(x: float, y: float) -> float:
+        nearest = math.inf
+        for (x0, y0), (x1, y1) in zip(points, points[1:], strict=False):
+            dx, dy = x1 - x0, y1 - y0
+            t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+            nearest = min(nearest, math.hypot(x - x0 - t * dx, y - y0 - t * dy))
+        return nearest - width / 2
+    return distance
+
+
+def _paint(root: tk.Misc, width: int, height: int, layers: Sequence[_Layer], wide: int = 0, tall: int = 0) -> tk.PhotoImage:
+    """由下往上疊各層。`wide`、`tall` 把正中間那一行、一列重複到這個大小。
+
+    ttk 是用小圖一塊塊鋪滿的，圖太小時一個寬輸入框要鋪幾十次，所以中間先放長。
+    邊緣直接和底色混好，不留半透明：Windows 上畫半透明的圖要先讀回螢幕，每個按鈕會多花一毫秒以上。
+    """
+    paper = [int(theme.SURFACE[i:i + 2], 16) for i in (1, 3, 5)]
+    colours = [(shape, *(int(colour[i:i + 2], 16) for i in (1, 3, 5))) for shape, colour in layers]
+    rows = []
+    for y in range(height):
+        row = []
+        for x in range(width):
+            r, g, b = map(float, paper)
+            for shape, cr, cg, cb in colours:
+                cover = max(0.0, min(1.0, 0.5 - shape(x + 0.5, y + 0.5)))
+                if cover:
+                    r, g, b = (new * cover + old * (1 - cover) for new, old in ((cr, r), (cg, g), (cb, b)))
+            row.append(bytes((round(r), round(g), round(b))))
+        row[width // 2:width // 2 + 1] = [row[width // 2]] * max(1, wide - width + 1)
+        rows.append(b"".join(row))
+    rows[height // 2:height // 2 + 1] = [rows[height // 2]] * max(1, tall - height + 1)
+    return tk.PhotoImage(master=root, data=_png(max(width, wide), max(height, tall), rows), format="png")
+
+
+class _Images:
+    """依螢幕縮放畫出各元件要用的圖。Tk 不會保留圖片，所以這個物件要一直留著。"""
+
+    def __init__(self, root: tk.Misc, factor: float) -> None:
+        self._root, self._factor = root, factor
+        self.kept: list[tk.PhotoImage] = []
+
+    def px(self, size: float) -> int:
+        return max(1, round(size * self._factor))
+
+    def paint(self, width: int, height: int, layers: Sequence[_Layer], wide: int = 0, tall: int = 0) -> tk.PhotoImage:
+        image = _paint(self._root, width, height, layers, wide, tall)
+        self.kept.append(image)
+        return image
+
+    def frame(self, fill: str, edge: str, line: float = 1.0) -> tk.PhotoImage:
+        """按鈕、輸入框的圓角框。"""
+        radius = self.px(5)
+        size, line = radius * 2 + 3, line * max(1.0, round(self._factor))
+        return self.paint(size, size, ((_box(size, size, radius), edge), (_box(size, size, radius, line), fill)), 96, 40)
+
+    def mark(self, fill: str, edge: str, tick: str = "", dot: bool = False) -> tk.PhotoImage:
+        """勾選框；`dot` 是圓的（單選）。右邊留一點空，和文字隔開。"""
+        side, gap = self.px(16), self.px(6)
+        radius, line = side / 2 if dot else self.px(4), max(1.0, round(self._factor))
+        layers: list[_Layer] = [(_box(side, side, radius), edge), (_box(side, side, radius, line), fill)]
+        if tick and dot:
+            layers.append((_box(side, side, radius, side * 0.31), tick))
+        elif tick:
+            points = [(side * x, side * y) for x, y in ((0.25, 0.52), (0.43, 0.70), (0.76, 0.32))]
+            layers.append((_line(points, 1.7 * self._factor), tick))
+        return self.paint(side + gap, side, layers)
+
+    def arrow(self, colour: str, up: bool = False, size: float = 16, height: float = 16) -> tk.PhotoImage:
+        w, h, reach = self.px(size), self.px(height), 3.6 * self._factor
+        lift = reach / 2 * (1 if up else -1)
+        points = [(w / 2 - reach, h / 2 + lift), (w / 2, h / 2 - lift), (w / 2 + reach, h / 2 + lift)]
+        return self.paint(w, h, [(_line(points, 1.4 * self._factor), colour)])
+
+    def thumb(self, colour: str, upright: bool) -> tk.PhotoImage:
+        """捲軸：細長、兩端圓，四周留白。"""
+        across, bar = self.px(12), self.px(6)
+        shape, offset = _box(bar, bar + 1, bar / 2), (across - bar) / 2
+        if upright:
+            return self.paint(across, bar + 1, [(lambda x, y: shape(x - offset, y), colour)], tall=60)
+        return self.paint(bar + 1, across, [(lambda x, y: shape(y - offset, x), colour)], wide=60)
+
+
+# ── 樣式 ─────────────────────────────────────────────────────────────
+def install(root: tk.Misc, large: int = 10, medium: int = 9, small: int = 8) -> ttk.Style:
+    """套用到整個程式；字級是點數。重複呼叫沒有影響。"""
+    style = ttk.Style(root)
+    if THEME in style.theme_names():
+        style.theme_use(THEME)
+        return style
+    style.theme_create(THEME, parent="clam")
+    style.theme_use(THEME)
+    images = _Images(root, max(1.0, root.winfo_fpixels("1i") / 96.0))
+    root._ui_widget_images = images        # type: ignore[attr-defined]
+    fonts = [(theme.TEXT_FAMILY, size) for size in (large, medium, small)]
+    style.configure(".", background=theme.SURFACE, foreground=theme.INK, font=fonts[1], borderwidth=0,
+                    troughcolor=theme.SURFACE, selectbackground=theme.PICKED.fill, selectforeground=theme.INK,
+                    insertcolor=theme.INK, focuscolor=theme.LINK)
+    style.map(".", foreground=[("disabled", theme.FADED)])
+    _labels(style, *fonts)
+    _buttons(style, images, fonts[1])
+    _marks(style, images)
+    _switch(style, images)
+    _fields(style, images, fonts[1])
+    _bars(style, images)
+    _tables(style, fonts[1])
+    _classic(root, images, fonts[1])
+    return style
+
+
+def _labels(style: ttk.Style, large: Any, medium: Any, small: Any) -> None:
+    style.configure("TLabel", font=large, padding=2)
+    style.configure("Small.TLabel", font=small)
+    style.configure("Heading.TLabel", font=(*large, "bold"))
+    style.configure("Note.TLabel", font=medium, foreground=theme.MUTED)
+    style.configure("LazyHint.TLabel", font=medium, foreground=theme.MUTED)
+    # 一組設定只用標題和間距分開，不畫框
+    style.configure("TLabelframe", borderwidth=0, relief="flat", labeloutside=True, labelmargins=(2, 8, 0, 4))
+    style.configure("TLabelframe.Label", font=(*large, "bold"), foreground=theme.INK)
+
+
+def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
+    """`TButton`、`Primary.TButton`（這一頁最主要的動作）、`Link.TButton`（沒有框）、`Choice.TRadiobutton`（幾選一）。"""
+    white, frame = theme.SURFACE, images.frame
+    faces: Any
+    quiet = (frame(white, _EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)), ("pressed", frame(theme.SELECTED, _EDGE_HOVER)),
+             ("focus", "!active", frame(white, theme.LINK)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
+    filled = frame(_PRIMARY_HOVER, _PRIMARY_HOVER)
+    primary = (frame(theme.LINK, theme.LINK), ("disabled", frame(theme.WINDOW, theme.LINE)), ("pressed", filled),
+               ("active", filled), ("focus", frame(theme.LINK, theme.INK)))
+    plain = (frame(white, white), ("pressed", frame(theme.SELECTED, theme.SELECTED)),
+             ("focus", "!active", frame(white, theme.LINK)), ("active", frame(theme.HOVER, theme.HOVER)))
+    choice = (frame(white, _EDGE), ("focus", "selected", frame(theme.SELECTED, theme.LINK)), ("focus", frame(white, theme.LINK)),
+              ("selected", frame(theme.SELECTED, _EDGE_HOVER)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
+    side = (frame(white, white), ("focus", "selected", frame(theme.SELECTED, theme.LINK)),
+            ("selected", frame(theme.SELECTED, theme.SELECTED)), ("active", frame(theme.HOVER, theme.HOVER)))
+    border = images.px(5) + 1
+    for name, faces in (("Quiet", quiet), ("Primary", primary), ("Plain", plain), ("Choice", choice), ("Side", side)):
+        style.element_create(f"{name}.face", "image", *faces, border=border, padding=0, width=border * 2, height=border * 2,
+                             sticky="nswe")
+
+    style.element_create("Card.face", "image", frame(white, theme.LINE), border=border, padding=0,
+                         width=border * 2, height=border * 2, sticky="nswe")
+    style.layout("Card.TFrame", [("Card.face", {"sticky": "nswe"})])
+
+    def layout(face: str, kind: str) -> Any:
+        return [(f"{face}.face", {"sticky": "nswe", "children": [
+            (f"{kind}.padding", {"sticky": "nswe", "children": [(f"{kind}.label", {"sticky": "nswe"})]})]})]
+
+    padding = (images.px(14), images.px(6))
+    for name, face in (("TButton", "Quiet"), ("Primary.TButton", "Primary"), ("Link.TButton", "Plain")):
+        style.layout(name, layout(face, "Button"))
+        style.configure(name, font=font, padding=padding, anchor="center", width=0, foreground=theme.INK)
+        style.map(name, foreground=[("disabled", theme.FADED)], background=[])
+    style.configure("Primary.TButton", foreground=theme.SURFACE)
+    style.configure("Link.TButton", foreground=theme.MUTED, padding=(images.px(8), images.px(3)), anchor="w")
+    style.map("Link.TButton", foreground=[("active", theme.INK)])
+    style.layout("Choice.TRadiobutton", layout("Choice", "Radiobutton"))
+    style.configure("Choice.TRadiobutton", font=font, padding=padding, foreground=theme.MUTED)
+    style.map("Choice.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])
+    style.layout("Side.TRadiobutton", layout("Side", "Radiobutton"))         # 頁內左邊的分類
+    style.configure("Side.TRadiobutton", font=font, padding=(images.px(12), images.px(7)), foreground=theme.MUTED)
+    style.map("Side.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])
+
+
+def _marks(style: ttk.Style, images: _Images) -> None:
+    for kind, dot in (("Checkbutton", False), ("Radiobutton", True)):
+        def mark(fill: str, edge: str, tick: str = "", dot: bool = dot) -> tk.PhotoImage:
+            return images.mark(fill, edge, tick, dot)
+
+        style.element_create(
+            f"{kind}.mark", "image", mark(theme.SURFACE, _CHECK_EDGE),
+            ("disabled", "selected", mark(theme.LINE, theme.LINE, theme.FADED)), ("disabled", mark(theme.WINDOW, theme.LINE)),
+            ("selected", "active", mark(_PRIMARY_HOVER, _PRIMARY_HOVER, theme.SURFACE)),
+            ("selected", mark(theme.LINK, theme.LINK, theme.SURFACE)),
+            ("focus", mark(theme.SURFACE, theme.LINK)), ("active", mark(theme.WINDOW, theme.MUTED)), sticky="")
+        style.layout(f"T{kind}", [(f"{kind}.padding", {"sticky": "nswe", "children": [
+            (f"{kind}.mark", {"side": "left", "sticky": ""}),
+            (f"{kind}.focus", {"side": "left", "sticky": "", "children": [(f"{kind}.label", {"sticky": "nswe"})]})]})])
+        style.configure(f"T{kind}", padding=(2, 3), focuscolor=theme.SURFACE)
+        style.map(f"T{kind}", background=[], focuscolor=[("focus", theme.LINE)])
+
+
+def _switch(style: ttk.Style, images: _Images) -> None:
+    """`Switch.TCheckbutton`：開關。用在按了就代表「開著／關著」的項目。"""
+    def face(track: str, knob: str, on: bool) -> tk.PhotoImage:
+        width, height, gap = images.px(34), images.px(20), images.px(3)
+        size = height - 2 * gap
+        left = width - gap - size if on else gap
+        circle = _box(size, size, size / 2)
+        return images.paint(width, height, [(_box(width, height, height / 2), track),
+                                            (lambda x, y: circle(x - left, y - gap), knob)])
+
+    white = theme.SURFACE
+    style.element_create(
+        "Switch.mark", "image", face(_CHECK_EDGE, white, False),
+        ("disabled", "selected", face(theme.LINE, white, True)), ("disabled", face(theme.LINE, white, False)),
+        ("selected", "active", face(_PRIMARY_HOVER, white, True)), ("selected", "focus", face(_PRIMARY_HOVER, white, True)),
+        ("selected", face(theme.LINK, white, True)), ("focus", face(theme.MUTED, white, False)),
+        ("active", face(theme.MUTED, white, False)), sticky="")
+    style.layout("Switch.TCheckbutton", [("Checkbutton.padding", {"sticky": "nswe", "children": [
+        ("Switch.mark", {"side": "left", "sticky": ""}), ("Checkbutton.label", {"side": "left", "sticky": "nswe"})]})])
+
+
+def _fields(style: ttk.Style, images: _Images, font: Any) -> None:
+    frame, border = images.frame, images.px(5) + 1
+    style.element_create(
+        "Field.face", "image", frame(theme.SURFACE, _EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)),
+        ("focus", frame(theme.SURFACE, theme.LINK)), ("readonly", "active", frame(theme.WINDOW, _EDGE_HOVER)),
+        ("active", frame(theme.SURFACE, _EDGE_HOVER)), border=border, padding=0, width=border * 2, height=border * 2, sticky="nswe")
+    style.element_create("Field.downarrow", "image", images.arrow(_ARROW, size=20), ("disabled", images.arrow(theme.LINE, size=20)),
+                         sticky="")
+    for name, up in (("Spin.uparrow", True), ("Spin.downarrow", False)):
+        style.element_create(name, "image", images.arrow(_ARROW, up, 20, 10), ("active", images.arrow(theme.INK, up, 20, 10)),
+                             sticky="")
+
+    def inside(kind: str) -> list[Any]:
+        return [(f"{kind}.padding", {"sticky": "nswe", "children": [(f"{kind}.textarea", {"sticky": "nswe"})]})]
+
+    style.layout("TEntry", [("Field.face", {"sticky": "nswe", "children": inside("Entry")})])
+    style.layout("TCombobox", [("Field.face", {"sticky": "nswe", "children": [
+        ("Field.downarrow", {"side": "right", "sticky": "ns"}), *inside("Combobox")]})])
+    style.layout("TSpinbox", [("Field.face", {"sticky": "nswe", "children": [
+        ("null", {"side": "right", "sticky": "", "children": [
+            ("Spin.uparrow", {"side": "top", "sticky": "e"}), ("Spin.downarrow", {"side": "bottom", "sticky": "e"})]}),
+        *inside("Spinbox")]})])
+    padding = (images.px(8), images.px(5))
+    for name in ("TEntry", "TCombobox", "TSpinbox"):
+        style.configure(name, font=font, padding=padding, foreground=theme.INK)
+        style.map(name, foreground=[("disabled", theme.FADED)], selectbackground=[("!focus", theme.SURFACE)])
+    style.configure("Tight.TEntry", padding=(images.px(6), images.px(2)))         # 表格裡的小格
+
+
+def _bars(style: ttk.Style, images: _Images) -> None:
+    """捲軸、滑桿、分隔線、進度條。
+
+    Tk 靠名稱最後一段（thumb、trough、slider、uparrow、downarrow）判斷按到哪裡，不可以改名。
+    全部看得到時 Tk 會把捲軸設成停用，這時整條不顯示。
+    """
+    end = images.px(3) + 1
+    for name, upright in (("Vertical", True), ("Horizontal", False)):
+        side = "ns" if upright else "ew"
+        style.element_create(
+            f"{name}.Slim.thumb", "image", images.thumb(_THUMB, upright),
+            ("disabled", images.thumb(theme.SURFACE, upright)), ("pressed", images.thumb(theme.MUTED, upright)),
+            ("active", images.thumb(_THUMB_HOVER, upright)), border=(0, end) if upright else (end, 0),
+            **{"height" if upright else "width": images.px(28)}, sticky="nswe")
+        layout: Any = [(f"{name}.Scrollbar.trough", {"sticky": side, "children": [
+            (f"{name}.Slim.thumb", {"expand": "1", "sticky": "nswe"})]})]
+        style.layout(f"{name}.TScrollbar", layout)
+        style.map(f"{name}.TScrollbar", background=[])
+    style.configure("TScrollbar", troughcolor=theme.SURFACE, bordercolor=theme.SURFACE, borderwidth=0, relief="flat")
+
+    groove, knob = images.px(16), images.px(16)
+    style.element_create("Slim.trough", "image", images.paint(
+        7, groove, [(lambda x, y: abs(y - groove / 2) - images.px(3) / 2, _EDGE)], wide=96), border=(3, 0), width=images.px(30), sticky="ew")
+    style.element_create("Slim.slider", "image", images.paint(knob, knob, [(_box(knob, knob, knob / 2, 1), theme.LINK)]),
+                         ("active", images.paint(knob, knob, [(_box(knob, knob, knob / 2), _PRIMARY_HOVER)])), sticky="")
+    style.layout("Horizontal.TScale", [("Slim.trough", {"sticky": "ew"}), ("Slim.slider", {"side": "left", "sticky": ""})])
+
+    for name, size in (("Horizontal", (64, 1)), ("Vertical", (1, 64))):
+        style.element_create(f"{name}.Hair.line", "image", images.paint(*size, [(lambda _x, _y: -1.0, theme.LINE)]),
+                             sticky="ew" if name == "Horizontal" else "ns")
+        style.layout(f"{name}.TSeparator", [(f"{name}.Hair.line", {"sticky": "nswe"})])
+    style.configure("TProgressbar", background=theme.LINK, troughcolor=theme.HOVER, bordercolor=theme.HOVER,
+                    lightcolor=theme.LINK, darkcolor=theme.LINK, thickness=images.px(6))
+
+
+def _tables(style: ttk.Style, font: Any) -> None:
+    style.configure("Treeview", font=font, rowheight=max(24, font[1] * 2 + 6), background=theme.SURFACE, foreground=theme.INK,
+                    fieldbackground=theme.SURFACE, bordercolor=theme.LINE, lightcolor=theme.SURFACE, borderwidth=1)
+    style.map("Treeview", background=[("selected", theme.PICKED.fill)], foreground=[("selected", theme.INK)])
+    style.configure("Treeview.Heading", font=font, foreground=theme.MUTED, background=theme.WINDOW, padding=(6, 5),
+                    relief="flat", borderwidth=0)
+    style.map("Treeview.Heading", background=[("active", theme.HOVER)])
+    style.configure("TNotebook", background=theme.WINDOW, bordercolor=theme.LINE, lightcolor=theme.SURFACE, tabmargins=(8, 6, 8, 0))
+    style.configure("TNotebook.Tab", font=font, padding=(12, 5), background=theme.WINDOW, foreground=theme.MUTED,
+                    bordercolor=theme.LINE, lightcolor=theme.WINDOW)
+    style.map("TNotebook.Tab", background=[("selected", theme.SURFACE), ("active", theme.HOVER)],
+              foreground=[("selected", theme.INK)], lightcolor=[("selected", theme.SURFACE)], expand=[("selected", (0, 0, 0, 0))])
+
+
+def _classic(root: tk.Misc, images: _Images, font: Any) -> None:
+    """ttk 沒有的元件：多行文字、清單、右鍵選單。用選項資料庫設定，畫面自己指定的仍然優先。"""
+    flat = {"relief": "flat", "borderWidth": 0, "highlightThickness": 1, "highlightBackground": _EDGE,
+            "highlightColor": theme.LINK, "background": theme.SURFACE, "foreground": theme.INK,
+            "selectBackground": theme.PICKED.fill, "selectForeground": theme.INK, "font": font}
+    menu = {"relief": "flat", "borderWidth": 1, "activeBorderWidth": images.px(3), "background": theme.SURFACE,
+            "foreground": theme.INK, "activeBackground": theme.SELECTED, "activeForeground": theme.INK,
+            "disabledForeground": theme.FADED, "font": font}
+    for pattern, options in (("*Text", flat), ("*Listbox", flat), ("*Menu", menu),
+                             ("*TCombobox*Listbox", flat | {"highlightThickness": 0})):
+        for option, value in options.items():
+            root.option_add(f"{pattern}.{option}", value)
+    for kind in ("Toplevel", "Frame", "Label", "Canvas"):
+        root.option_add(f"*{kind}.background", theme.SURFACE)
+    root.option_add("*Listbox.activeStyle", "none")
+    root.option_add("*Text.insertBackground", theme.INK)
+
+
+def scrolled_text(parent: tk.Misc, **options: Any) -> tk.Text:
+    """附捲軸的多行文字。排版（grid、pack）作用在外框，其餘用法和 `tk.Text` 相同。"""
+    outer = tk.Frame(parent, background=theme.SURFACE, highlightthickness=1, highlightbackground=_EDGE)
+    settings: dict[str, Any] = {"padx": 6, "pady": 5, "highlightthickness": 0} | options
+    text = tk.Text(outer, **settings)
+    bar = ttk.Scrollbar(outer, orient="vertical", command=text.yview)
+    text.configure(yscrollcommand=bar.set)
+    bar.pack(side="right", fill="y")
+    text.pack(side="left", fill="both", expand=True)
+    text.bind("<FocusIn>", lambda _e: outer.configure(highlightbackground=theme.LINK), add="+")
+    text.bind("<FocusOut>", lambda _e: outer.configure(highlightbackground=_EDGE), add="+")
+    for name in ("pack", "grid", "place", "pack_forget", "grid_forget", "place_forget", "grid_remove"):
+        setattr(text, name, getattr(outer, name))
+    return text

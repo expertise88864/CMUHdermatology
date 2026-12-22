@@ -1,7 +1,6 @@
-# -*- coding: utf-8 -*-
-"""各程式共用的配色與字型。畫面要用顏色時取這裡的名稱，不要再寫色碼。
+"""各程式共用的配色與字型。畫面要用顏色時取這裡的名稱，不要再寫色碼。按鈕等元件的外觀在 `ui_widgets.py`。
 
-設計方向是「診間看板」：白底、細線、大號數字，只有需要注意的列才上色。
+使用者 2026-12-22 選定的樣式：左側選單、暖灰底、白色內容、很少的線；只有需要注意的列才上色。
 狀態一律同時用顏色和文字表示，不能只靠顏色分辨；每一組文字與底色的對比都在
 WCAG AA（4.5:1）以上，由 `tests/test_ui_theme_2026_12_22.py` 檢查。
 """
@@ -9,29 +8,28 @@ from __future__ import annotations
 
 import tkinter as tk
 import tkinter.font as tkfont
+from tkinter import ttk
 from typing import Any, NamedTuple
 
 TEXT_FAMILY = "Microsoft JhengHei UI"
-#: Windows 10 以後內建、字寬固定的看板字體；沒有時依序改用後面的字型。
-NUMBER_FAMILIES = ("Bahnschrift", "Segoe UI", TEXT_FAMILY)
+#: 數字與日期用的字體；沒有時用後面的
+NUMBER_FAMILIES = ("Segoe UI", TEXT_FAMILY)
+#: Windows 內建的圖示字體（11、10）；都沒有就不畫圖示
+ICON_FAMILIES = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
 
-WINDOW = "#EDF1F2"          # 視窗底色
+WINDOW = "#F6F5F4"          # 視窗與左側選單的底色
 SURFACE = "#FFFFFF"         # 內容底色
-SURFACE_PAST = "#F4F6F7"    # 已經過去的日期
-INK = "#14242C"             # 主要文字
-MUTED = "#53656E"           # 次要文字
-FADED = "#5F6F76"           # 已結束、休診
-LINE = "#D3DCDF"            # 區塊之間的線
-HAIRLINE = "#E6ECEE"        # 區塊之內的線
-BRAND = "#0A5A78"           # 今天、選取中、可以按的文字
-ON_BRAND = "#FFFFFF"
-BOARD = "#12222A"           # 看板亮著（資料是即時的）
-BOARD_OFF = "#EFF3F4"       # 看板沒亮
-LAMP = "#FFD27A"            # 看板上的號碼
-ON_BOARD_MUTED = "#9FB4BD"
-MORNING = "#A34A00"
-AFTERNOON = "#0B6390"
-EVENING = "#4B4F9A"
+INK = "#1F1E1D"             # 主要文字
+MUTED = "#6B6762"           # 次要文字
+FADED = "#73706B"           # 已結束、休診、不是最新的資料
+LINE = "#E3E0DC"            # 區塊之間的線
+HAIRLINE = "#EFEDEA"        # 區塊之內的線
+SELECTED = "#E9E6E2"        # 選單目前頁、按鈕按下
+HOVER = "#F0EEEB"
+TODAY = "#C93A32"           # 今天的日期標籤
+ON_TODAY = "#FFFFFF"
+LINK = "#2B5F8C"            # 可以按的文字、輸入框的焦點
+GOOD = "#2E7D46"            # 熱鍵可用、已打卡
 
 
 class Tone(NamedTuple):
@@ -40,12 +38,11 @@ class Tone(NamedTuple):
     fill: str = ""
 
 
-STOPPED = Tone("#A61B1B", "#FBE6E3")     # 止掛、達門檻
-NEAR = Tone("#7A4300", "#FFEFD2")        # 快到門檻
+STOPPED = Tone("#A8231C", "#FBEBE9")     # 止掛、達門檻
+NEAR = Tone("#7D4A00", "#FFF4DD")        # 快到門檻
 OFF = Tone(FADED)                        # 休診、已結束
 NORMAL = Tone(INK)
-
-SESSION_INK = {"上午": MORNING, "下午": AFTERNOON, "晚上": EVENING}
+PICKED = Tone(INK, "#D3E3F2")            # 點選的醫師
 
 
 def contrast(ink: str, fill: str) -> float:
@@ -68,8 +65,10 @@ class Fonts:
         self._root = widget.nametowidget(".")
         self.factor = max(1.0, float(widget.winfo_fpixels("1i")) / 96.0) * scale
         self._cache: dict[tuple[int, bool, bool], tkfont.Font] = {}
+        self._icon: tkfont.Font | None = None
         known = set(tkfont.families(self._root))
         self._number_family = next((f for f in NUMBER_FAMILIES if f in known), TEXT_FAMILY)
+        self._icon_family = next((f for f in ICON_FAMILIES if f in known), "")
 
     def px(self, size: float) -> int:
         return max(1, round(size * self.factor))
@@ -82,11 +81,24 @@ class Fonts:
                 size=-key[0], weight="bold" if bold else "normal")
         return self._cache[key]
 
+    def icon(self, size: float) -> tkfont.Font | None:
+        """圖示字型；這台電腦沒有時回 None。"""
+        if not self._icon_family:
+            return None
+        if self._icon is None:
+            self._icon = tkfont.Font(root=self._root, family=self._icon_family, size=-self.px(size))
+        return self._icon
 
-def button(parent: tk.Misc, text: str, command: Any, fonts: Fonts, *, primary: bool = False) -> tk.Button:
-    """平面按鈕。一個畫面最多一顆 `primary`。可用 Tab 移到、空白鍵按下。"""
-    ink, fill, press = ((ON_BRAND, BRAND, "#084A63") if primary else (BRAND, SURFACE, WINDOW))
-    return tk.Button(parent, text=text, command=command, font=fonts.get(13, primary), relief="flat", borderwidth=0,
-                     foreground=ink, background=fill, activeforeground=ink, activebackground=press,
-                     padx=fonts.px(14), pady=fonts.px(4), cursor="hand2", takefocus=True,
-                     highlightthickness=1, highlightbackground=fill if primary else LINE, highlightcolor=INK)
+
+def rounded(canvas: tk.Canvas, x0: float, y0: float, x1: float, y1: float, radius: float, fill: str,
+            outline: str = "", tags: Any = ()) -> int:
+    """圓角方塊。"""
+    r = min(radius, (x1 - x0) / 2, (y1 - y0) / 2)
+    corners = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1,
+               x0 + r, y1, x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
+    return canvas.create_polygon(corners, smooth=True, fill=fill, outline=outline, tags=tags)
+
+
+def button(parent: tk.Misc, text: str, command: Any) -> ttk.Button:
+    """一般按鈕。可用 Tab 移到、空白鍵按下。"""
+    return ttk.Button(parent, text=text, command=command, cursor="hand2")

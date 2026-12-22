@@ -36,12 +36,19 @@
 | 院方改版後的選單代碼、版本 | `his_contract.py`；比對規則 `contract_canary.py` |
 | HIS 改版通知、熱鍵操作紀錄與健康檢查 | `his_audit.py`；紀錄檔 `action_ledger.py` |
 | 熱鍵註冊與失效自救 | `main.py` 的 `setup_hotkeys`；`hotkey_guardian.py` |
-| 門診動態分頁：抓燈號、更新迴圈、診間卡 | `main_window/clinic_tab.py`；看診／關診判斷 `clinic_state.py`、歷史統計 `clinic_history.py`、存檔 `clinic_store.py` |
+| 門診動態分頁：抓燈號、更新迴圈 | `main_window/clinic_tab.py`；看診／關診判斷 `clinic_state.py`、歷史統計 `clinic_history.py`、存檔 `clinic_store.py` |
 | 門診月曆（總覽、未來週次）的資料與止掛提醒 | `main_window/calendar_grid.py` |
-| 門診動態的診間卡 | `main_window/clinic_cards.py` |
+| 門診動態的表格 | `main_window/clinic_table.py` |
 | 門診月曆的畫面 | `main_window/calendar_view.py` |
+| 點醫師後列出八週門診 | `main_window/doctor_panel.py` |
+| 主視窗外框：頁首、分頁切換、捷徑、狀態列、資料時間 | `main_window/shell.py` |
+| 左側選單、值班、打卡燈號 | `main_window/sidebar.py` |
+| 左下角的熱鍵狀態文字 | `main_window/hotkey_status.py` |
 | 共用的顏色、字型（改畫面先看這裡；預覽工具在 `tools/ui_preview/`） | `cmuh_common/ui_theme.py` |
-| 設定分頁：畫面、存檔、還原預設 | `main_window/settings_tab.py`；讀檔 `app_settings.py`、預設值 `settings_defaults.py` |
+| 共用的按鈕、輸入框、開關、捲軸樣式 | `cmuh_common/ui_widgets.py` |
+| 共用的排版：標題、卡片、一行一項、捲動區 | `cmuh_common/ui_layout.py` |
+| 設定分頁：分類、欄位、未儲存提示 | `main_window/settings_page.py` |
+| 設定分頁：存檔、還原預設、醫師名單 | `main_window/settings_tab.py`；讀檔 `app_settings.py`、預設值 `settings_defaults.py` |
 | 診間浮動小視窗 | 顯示哪些診間 `main_window/clinic_widget.py`；畫面 `floating_clinic.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
 | 止掛人數門檻 | `threshold_policy.py` |

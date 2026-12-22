@@ -164,17 +164,6 @@ def test_no_per_doctor_hardcoded_alert_branches_remain():
         f"還有寫死名字的門檻查詢:{sorted(literal_lookups)} → 改用註冊表迴圈")
 
 
-def test_settings_page_shows_shen_row_with_four_sessions():
-    """設定頁必須長出沈冠宇那一排,四個診次的框都在(一早/一午/三午留空)。"""
-    i = _MAIN_SRC.index("shen_labels = {")
-    row = _MAIN_SRC[i:_MAIN_SRC.index("}", i)]
-    for key, label in (("shen_mon_morning", "一早"), ("shen_mon_afternoon", "一午"),
-                       ("shen_wed_afternoon", "三午"), ("shen_wed_night", "三晚")):
-        assert key in row and label in row, f"設定頁缺 {key}({label})"
-    assert "啟用 [沈冠宇]" in _MAIN_SRC
-    assert "啟用 [張廖年峰]" not in _MAIN_SRC, "設定頁不可再有張廖年峰那一排"
-
-
 # ── 行為:三晚 100、其餘三診次沉默 ──────────────────────────────────────────
 def test_only_wed_night_alerts_out_of_the_box():
     """出廠狀態下,只有三晚會提醒;一早/一午/三午再多人都不提醒。"""

@@ -1,0 +1,262 @@
+# -*- coding: utf-8 -*-
+"""主視窗左側：分頁選單、值班、打卡燈號、熱鍵狀態。
+
+只負責畫，內容由 `shell.py` 給。視窗太窄時自動縮成圖示加兩個字，把寬度讓給月曆。
+"""
+from __future__ import annotations
+
+import re
+import tkinter as tk
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from cmuh_common import ui_theme as theme
+from main_window.hotkey_status import HotkeyStatus
+
+
+@dataclass(frozen=True)
+class Page:
+    title: str          # 分頁全名，也是程式認分頁用的名稱
+    short: str          # 選單縮窄時的兩個字
+    icon: str           # Segoe 圖示字體的字元
+
+
+PAGES = (
+    Page("總覽", "總覽", "\ue787"),
+    Page("未來週次查詢", "未來", "\ue8c0"),
+    Page("門診動態", "門診", "\ue716"),
+    Page("診斷書", "診斷", "\ue8a5"),
+    Page("小工具", "工具", "\ue90f"),
+    Page("縮寫速寫", "縮寫", "\ue765"),
+    Page("休閒模式", "休閒", "\ue7fc"),
+    Page("設定", "設定", "\ue713"),
+    Page("系統日誌", "日誌", "\ue81c"),
+)
+#: 設定與日誌不常用，和上面隔開
+_GAP_BEFORE = "設定"
+_DOTS = {"ready": theme.GOOD, "busy": theme.LINK, "skipped": theme.NEAR.ink, "off": theme.FADED,
+         "loading": theme.FADED, "failed": theme.STOPPED.ink}
+
+
+class NavList(tk.Canvas):
+    """分頁選單。可以用 Tab 移到，再用上下鍵換頁。"""
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_open: Callable[[str], None]) -> None:
+        super().__init__(parent, background=theme.WINDOW, highlightthickness=0, borderwidth=0, takefocus=True,
+                         cursor="hand2")
+        self._fonts, self._open = fonts, on_open
+        self._current, self._hover, self._narrow = PAGES[0].title, "", False
+        self._focused = False
+        self._unsaved = ""                    # 有修改還沒儲存的分頁
+        self._tops: list[tuple[int, Page]] = []
+        self.bind("<Button-1>", self._clicked)
+        self.bind("<Motion>", lambda e: self._point_at(self._page_at(e.y)))
+        self.bind("<Leave>", lambda _e: self._point_at(""))
+        self.bind("<Up>", lambda _e: self._step(-1))
+        self.bind("<Down>", lambda _e: self._step(1))
+        self.bind("<FocusIn>", lambda _e: self._focus(True))
+        self.bind("<FocusOut>", lambda _e: self._focus(False))
+
+    def arrange(self, width: int, narrow: bool) -> None:
+        f = self._fonts
+        self._narrow = narrow
+        self._row = f.px(44 if narrow else 32)
+        top, self._tops = f.px(8), []
+        for page in PAGES:
+            if page.title == _GAP_BEFORE:
+                top += f.px(6 if narrow else 14)
+            self._tops.append((top, page))
+            top += self._row
+        self.configure(width=width, height=top)
+        self._draw()
+
+    def select(self, title: str) -> None:
+        if title != self._current:
+            self._current = title
+            self._draw()
+
+    def mark(self, title: str, unsaved: bool) -> None:
+        """在這一頁旁邊標示「未儲存」。"""
+        mark = title if unsaved else ""
+        if mark != self._unsaved:
+            self._unsaved = mark
+            self._draw()
+
+    def _page_at(self, y: int) -> str:
+        return next((p.title for top, p in self._tops if top <= y < top + self._row), "")
+
+    def _point_at(self, title: str) -> None:
+        if title != self._hover:
+            self._hover = title
+            self._draw()
+
+    def _focus(self, focused: bool) -> None:
+        self._focused = focused
+        self._draw()
+
+    def _clicked(self, event: Any) -> None:
+        title = self._page_at(event.y)
+        if title:
+            self._open(title)
+
+    def _step(self, by: int) -> str:
+        titles = [p.title for p in PAGES]
+        self._open(titles[(titles.index(self._current) + by) % len(titles)])
+        return "break"
+
+    def _draw(self) -> None:
+        self.delete("all")
+        f, width = self._fonts, int(self["width"])
+        side = f.px(4 if self._narrow else 10)
+        icon = f.icon(16)
+        for top, page in self._tops:
+            on = page.title == self._current
+            if on or page.title == self._hover:
+                theme.rounded(self, side, top + 1, width - side, top + self._row - 1, f.px(6),
+                              theme.SELECTED if on else theme.HOVER,
+                              theme.LINK if on and self._focused else "")
+            ink = theme.INK if on else theme.MUTED
+            unsaved = page.title == self._unsaved
+            if self._narrow:
+                middle = top + self._row * (0.68 if icon else 0.5)
+                if icon:
+                    self.create_text(width / 2, top + self._row * 0.32, text=page.icon, font=icon, fill=ink)
+                self.create_text(width / 2, middle, text="未儲存" if unsaved else page.short, font=f.get(12, on),
+                                 fill=theme.NEAR.ink if unsaved else ink)
+            else:
+                middle = top + self._row / 2
+                if icon:
+                    self.create_text(side + f.px(16), middle, text=page.icon, font=icon, fill=ink)
+                self.create_text(side + f.px(34 if icon else 12), middle, text=page.title, anchor="w",
+                                 font=f.get(14, on), fill=ink)
+                if unsaved:
+                    self.create_text(width - side - f.px(8), middle, text="未儲存", anchor="e", font=f.get(12),
+                                     fill=theme.NEAR.ink)
+
+
+def duty_title(text: str) -> str:
+    """'今日(12/22 週二) 值班:' → '今日值班　12/22 週二'；看不懂的原樣顯示。"""
+    found = re.fullmatch(r"(\S+?)\((.+?)\)\s*值班:", text.strip())
+    return f"{found[1]}值班　{found[2]}" if found else text
+
+
+class Sidebar(tk.Frame):
+    """由上到下：分頁選單、值班、上下班燈號、熱鍵狀態、版本。"""
+
+    WIDE, NARROW = 188, 72
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_open: Callable[[str], None],
+                 duty: tuple[tuple[tk.StringVar, tk.StringVar, tk.StringVar], ...], version: tk.StringVar) -> None:
+        super().__init__(parent, background=theme.WINDOW)
+        self.pack_propagate(False)
+        self._fonts, self._duty, self._version_text = fonts, duty, version
+        self._no_text = tk.StringVar(self)
+        self._titles = [tk.StringVar(self, duty_title(head.get())) for head, _name, _vs in duty]
+        for shown, (head, _name, _vs) in zip(self._titles, duty, strict=True):
+            head.trace_add("write", lambda *_a, shown=shown, head=head: shown.set(duty_title(head.get())))
+        self._narrow: bool | None = None
+        self._state = HotkeyStatus("loading", "熱鍵載入中")
+        self.nav = NavList(self, fonts, on_open)
+        self.nav.pack(side="top", anchor="nw")
+
+        self._version = tk.Label(self, textvariable=version, font=fonts.get(11), background=theme.WINDOW,
+                                 foreground=theme.FADED, anchor="w", padx=0, pady=0)
+        self._version.pack(side="bottom", fill="x")
+        self._hotkey = tk.Frame(self, background=theme.WINDOW)
+        self._hotkey.pack(side="bottom", fill="x")
+        self._hotkey.columnconfigure(1, weight=1)
+        self._dot = tk.Canvas(self._hotkey, width=fonts.px(10), height=fonts.px(10), background=theme.WINDOW,
+                              highlightthickness=0)
+        self._dot.create_oval(1, 1, fonts.px(9), fonts.px(9), outline="", fill=theme.FADED, tags="dot")
+        self._title = tk.Label(self._hotkey, font=fonts.get(13, True), background=theme.WINDOW, foreground=theme.INK,
+                               anchor="w", justify="left", padx=0, pady=0)
+        self._hint = tk.Label(self._hotkey, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED,
+                              anchor="w", justify="left", padx=0, pady=0)
+        self.lights = tk.Canvas(self, background=theme.WINDOW, highlightthickness=0, cursor="hand2",
+                                height=fonts.px(24))
+        self.lights.pack(side="bottom", anchor="w")
+        self.light_in, self.text_in, self.light_out, self.text_out = (
+            self.lights.create_oval(0, 0, 0, 0, fill="gray", outline="gray"),
+            self.lights.create_text(0, 0, text="上班", anchor="w", font=fonts.get(13), fill=theme.INK),
+            self.lights.create_oval(0, 0, 0, 0, fill="gray", outline="gray"),
+            self.lights.create_text(0, 0, text="下班", anchor="w", font=fonts.get(13), fill=theme.INK))
+        self._duty_box = tk.Frame(self, background=theme.WINDOW)
+        self._duty_box.pack(side="bottom", fill="x")
+        self.arrange(False)
+
+    def arrange(self, narrow: bool) -> None:
+        """換成寬的或窄的排法；沒變就不動。"""
+        if narrow == self._narrow:
+            return
+        self._narrow = narrow
+        f = self._fonts
+        width, side = f.px(self.NARROW if narrow else self.WIDE), f.px(8 if narrow else 20)
+        self.configure(width=width)
+        self.nav.arrange(width, narrow)
+        # 窄的放不下版本號；視窗標題也有
+        self._version.configure(textvariable=self._no_text if narrow else self._version_text)
+        self._version.pack_configure(padx=(side, 0), pady=(f.px(4), f.px(8)))
+        self._hotkey.pack_configure(padx=(side, f.px(4)), pady=(f.px(4), 0))
+        self._duty_box.pack_configure(padx=(side, 0), pady=(0, f.px(8)))
+        self._place_lights(side, narrow)
+        self._place_duty(narrow)
+        self._place_hotkey(width - side - f.px(6), narrow)
+
+    def _place_lights(self, side: int, narrow: bool) -> None:
+        f, r, gap = self._fonts, self._fonts.px(10), self._fonts.px(15)
+        spots = (((side, 0), (side, 1)) if narrow else ((side, 0), (side + f.px(72), 0)))
+        line = f.px(20)
+        for (x, row), light, text in zip(spots, (self.light_in, self.light_out), (self.text_in, self.text_out),
+                                         strict=True):
+            middle = f.px(12) + row * line
+            self.lights.coords(light, x, middle - r / 2, x + r, middle + r / 2)
+            self.lights.coords(text, x + gap, middle)
+        self.lights.configure(width=f.px(self.NARROW if narrow else self.WIDE),
+                              height=f.px(24) + (line if narrow else 0))
+
+    def _place_duty(self, narrow: bool) -> None:
+        for old in self._duty_box.winfo_children():
+            old.destroy()
+        f = self._fonts
+
+        def label(var: tk.StringVar, ink: str, parent: tk.Misc = self._duty_box) -> tk.Label:
+            return tk.Label(parent, textvariable=var, font=f.get(12 if narrow else 13), foreground=ink,
+                            background=theme.WINDOW, anchor="w", padx=0, pady=0)
+
+        for i, (_head, name, vs) in enumerate(self._duty):
+            above = (f.px(6), 0)
+            title = tk.Label(self._duty_box, text=("今日", "週六")[i], font=f.get(12), foreground=theme.MUTED,
+                             background=theme.WINDOW, padx=0, pady=0) if narrow else label(self._titles[i], theme.MUTED)
+            title.grid(row=i * 3, column=0, columnspan=2, sticky="w", pady=above)
+            label(name, theme.INK).grid(row=i * 3 + 1, column=0, sticky="w")
+            second = tk.Frame(self._duty_box, background=theme.WINDOW)
+            second.grid(row=i * 3 + (2 if narrow else 1), column=0 if narrow else 1, sticky="w",
+                        padx=0 if narrow else (f.px(12), 0))
+            tk.Label(second, text="VS", font=f.get(11), foreground=theme.MUTED, background=theme.WINDOW,
+                     padx=0, pady=0).pack(side="left", padx=(0, f.px(3)))
+            label(vs, theme.INK, second).pack(side="left")
+
+    def _place_hotkey(self, width: int, narrow: bool) -> None:
+        f = self._fonts
+        self._dot.grid(row=0, column=0, sticky="w", padx=(0, f.px(5)), pady=(f.px(4), 0) if narrow else 0)
+        self._title.grid(row=1 if narrow else 0, column=0 if narrow else 1, sticky="w", columnspan=2 if narrow else 1)
+        self._hint.grid(row=2, column=0, columnspan=2, sticky="w")
+        self._title.configure(wraplength=width if narrow else width - f.px(15), font=f.get(12 if narrow else 13, True))
+        self._hint.configure(wraplength=width)
+        self._show_hint()
+
+    def show_hotkeys(self, state: HotkeyStatus) -> None:
+        if state == self._state:
+            return
+        self._state = state
+        self._dot.itemconfigure("dot", fill=_DOTS[state.kind])
+        self._title.configure(text=state.title,
+                              foreground=_DOTS[state.kind] if state.kind in ("skipped", "failed") else theme.INK)
+        self._show_hint()
+
+    def _show_hint(self) -> None:
+        self._hint.configure(text=self._state.hint)
+        if self._state.hint:
+            self._hint.grid()
+        else:
+            self._hint.grid_remove()

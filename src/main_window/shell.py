@@ -1,0 +1,338 @@
+# -*- coding: utf-8 -*-
+"""主視窗的外框：左側選單、頁首、分頁、院內系統捷徑、最下面的狀態列。
+
+分頁仍由 ttk.Notebook 管理，只是把它的頁籤藏起來、改由左側選單切換；程式其他地方
+照舊用分頁名稱認頁。每頁的內容在各自的檔案裡，第一次打開時才建立。
+"""
+from __future__ import annotations
+
+import time
+import tkinter as tk
+from datetime import date, timedelta
+from tkinter import ttk
+from typing import TYPE_CHECKING, Any, Callable
+
+from cmuh_common import ui_theme as theme
+from cmuh_common.program_launcher import open_local_program, open_url
+from main_window import hotkey_status
+from main_window.sidebar import Sidebar
+
+#: 比這個窄（96 dpi 的像素）時，左側選單只留圖示和兩個字
+NARROW_WINDOW = 1180
+#: 全部醫師每 3 小時更新一次；超過這個時間還沒更新成功，就當成舊資料
+STALE_AFTER_SEC = 3.5 * 3600
+#: 這兩頁是月曆，頁首要有更新時間和「整理人數」
+_CALENDAR_PAGES = ("總覽", "未來週次查詢")
+#: 標題和每一頁內容共用的左右留白；分頁從 `_PAGE_EDGE` 開始，其餘由各頁自己補足
+_GUTTER, _PAGE_EDGE = 20, 14
+_PAGES_WITH_LINKS = (*_CALENDAR_PAGES, "系統日誌")
+
+LOCAL_PROGRAMS = (
+    (("舊版住院系統", r"C:\admc\systemftp.exe"), ("西醫診間系統", r"C:\opdc\systemftp.exe"),
+     ("排檢程式", r"C:\SCHDUAL\systemftp.exe")),
+    (("急診系統", r"C:\newemr\急診系統.exe"), ("開刀房系統", r"C:\orsys\systemftp.exe"),
+     ("電子簽章", r"C:\NewEmrSign\systemftp.exe")),
+)
+WEB_PAGES = (
+    (("新版住院系統", "https://his.cmuh.org.tw/webapp/login/"),
+     ("CMUH入口網站", "https://intranet.caaumed.org.tw/?BranchNo=1"),
+     ("電子刷卡", "https://administration.cmuh.org.tw/47/peoplesystem/electron_card/login.aspx"),
+     ("簽核表單", "https://bpm.cmuh.org.tw/YZSoft/login/2020/?ReturnUrl=/")),
+    (("值班查詢", "https://forward01.cmuh.org.tw/peoplesystem/Duty/DutyQuery.aspx"),
+     ("院內分機查詢", "https://forward01.cmuh.org.tw/MIS/TelQuery/TelQueryQNew.aspx"),
+     ("病理看片", "https://dsr.cmuh.org.tw/view/v2/LApi.Case/202630242"),
+     ("Google", "https://www.google.com")),
+)
+
+
+class ShellMixin:
+    """由主程式的 `AutomationApp` 繼承。"""
+
+    if TYPE_CHECKING:        # 向主視窗借用的東西
+        _future_tab_grid_stale: bool
+        _heavy_modules_ready: bool
+        _hotkey_register_retry_count: int
+        _live_data_times: dict[str, float]
+        _picked_doctor: str
+        _subsystem_current_hotkey: str | None
+        _subsystem_running: bool
+        app_version_text: tk.StringVar
+        doctor_panel: Any
+        doctors_list: Any
+        hotkey_display_note: tk.StringVar
+        last_refresh_text: tk.StringVar
+        lazy_tabs: dict
+        root: tk.Tk
+        ui_font_scale: float
+
+        def _pick_doctor(self, doctor: str) -> None: ...
+        def _schedule_refresh(self) -> None: ...
+        def _refresh_duty_summary_text(self) -> None: ...
+        def _show_launch_error(self, outcome: Any) -> None: ...
+        def _trigger_refresh(self, is_manual: bool = False, specific_doctors: Any = None) -> Any: ...
+        def on_future_week_selected(self, event: Any = None) -> None: ...
+        def open_clock_account_dialog(self, _event: Any = None) -> Any: ...
+
+    def _create_window_frame(self) -> None:
+        """建立外框；分頁內容由呼叫端接著放進 `self.notebook`。"""
+        self._picked_doctor = ""
+        self._shell_fonts = fonts = theme.Fonts(self.root, self.ui_font_scale)
+        self.root.configure(background=theme.WINDOW)
+        self.root.grid_rowconfigure(0, weight=1)
+        self.root.grid_columnconfigure(1, weight=1)
+        self._create_duty_texts()
+        self.sidebar = Sidebar(self.root, fonts, self._open_page, (
+            (self.duty_row1_prefix_var, self.duty_row1_name_var, self.duty_row1_vs_name_var),
+            (self.duty_row2_prefix_var, self.duty_row2_name_var, self.duty_row2_vs_name_var),
+        ), self.app_version_text)
+        self.sidebar.grid(row=0, column=0, sticky="ns")
+        self.clock_canvas = self.sidebar.lights          # 燈號的更新在 clock_status.py
+        self.light_in, self.text_in = self.sidebar.light_in, self.sidebar.text_in
+        self.light_out, self.text_out = self.sidebar.light_out, self.sidebar.text_out
+        self.clock_canvas.bind("<Button-1>", self.open_clock_account_dialog)     # 點燈號設定查詢帳號
+
+        content = tk.Frame(self.root, background=theme.SURFACE, highlightthickness=1,
+                           highlightbackground=theme.LINE)
+        content.grid(row=0, column=1, sticky="nsew", padx=(0, fonts.px(6)), pady=fonts.px(6))
+        content.grid_columnconfigure(0, weight=1)
+        content.grid_rowconfigure(1, weight=1)
+        self._create_page_header(content)
+        ttk.Style().layout("Pages.TNotebook.Tab", [])
+        ttk.Style().configure("Pages.TNotebook", tabmargins=0, background=theme.SURFACE)
+        ttk.Style().layout("Pages.TNotebook", [])        # 沒有框，內容直接接在頁首下面
+        self.notebook = ttk.Notebook(content, style="Pages.TNotebook")
+        # 分頁一直佔到捷徑那一列，有捷徑的頁自己在底部留空（`_page_padding`）。
+        # 換頁時大小不變，整頁只畫一次；大小一變就要重畫三、四次。
+        self.notebook.grid(row=1, column=0, rowspan=2, sticky="nsew", padx=fonts.px(_PAGE_EDGE))
+        self.notebook.enable_traversal()                 # Ctrl+Tab 換頁
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+        self.links_frame = tk.Frame(content, background=theme.SURFACE)
+        self.links_frame.grid(row=2, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER - 8), pady=(fonts.px(4), 0))
+        self._populate_link_buttons(*self._build_links_grid(self.links_frame))
+        self.links_frame.update_idletasks()
+        self._links_height = self.links_frame.winfo_reqheight() + fonts.px(4)
+        self._create_status_line(content)
+        self.root.bind("<Configure>", self._on_window_resized, add="+")
+        self.root.bind("<Escape>", lambda _e: self._pick_doctor("") if self._picked_doctor else None, add="+")
+
+    def _create_duty_texts(self) -> None:
+        self.duty_doctor_var = tk.StringVar(value="今日值班: ...")
+        self.duty_vs_var = tk.StringVar(value="當日值班VS: ...")
+        self.saturday_duty_doctor_var = tk.StringVar(value="當週值班: ...")
+        self.saturday_duty_vs_var = tk.StringVar(value="當週值班VS: ...")
+        self.duty_row1_prefix_var = tk.StringVar()
+        self.duty_row1_name_var = tk.StringVar()
+        self.duty_row1_vs_lbl_var = tk.StringVar()
+        self.duty_row1_vs_name_var = tk.StringVar()
+        self.duty_row2_prefix_var = tk.StringVar()
+        self.duty_row2_name_var = tk.StringVar()
+        self.duty_row2_vs_lbl_var = tk.StringVar()
+        self.duty_row2_vs_name_var = tk.StringVar()
+        self._refresh_duty_summary_text()
+
+    def _create_page_header(self, parent: tk.Misc) -> None:
+        fonts = self._shell_fonts
+        bar = tk.Frame(parent, background=theme.SURFACE)
+        bar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER), pady=(fonts.px(10), fonts.px(8)))
+        self._page_title = tk.Label(bar, font=fonts.get(17, True), background=theme.SURFACE, foreground=theme.INK,
+                                    padx=0, pady=0)
+        self._page_title.pack(side="left")
+        self._page_dates = tk.Label(bar, font=fonts.get(14), background=theme.SURFACE, foreground=theme.MUTED)
+        self._page_dates.pack(side="left", padx=fonts.px(8))
+        self.refresh_button = theme.button(bar, "整理人數", lambda: self._trigger_refresh(is_manual=True))
+        self._data_time = tk.Label(bar, font=fonts.get(13), background=theme.SURFACE, foreground=theme.MUTED)
+        # 高度固定，換頁時內容才不會上下跳
+        tk.Frame(bar, background=theme.SURFACE, width=1, height=self.refresh_button.winfo_reqheight()).pack(side="left")
+        self.last_refresh_text.trace_add("write", self._after_refresh)
+
+    def _create_status_line(self, parent: tk.Misc) -> None:
+        fonts = self._shell_fonts
+        tk.Frame(parent, background=theme.LINE, height=1).grid(row=3, column=0, columnspan=2, sticky="ew", pady=(fonts.px(6), 0))
+        line = tk.Frame(parent, background=theme.SURFACE)
+        line.grid(row=4, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER), pady=fonts.px(7))
+        line.grid_columnconfigure(0, weight=1)
+        self.status_text = tk.StringVar(value="初始化中")
+        status = tk.Label(line, font=fonts.get(12), background=theme.SURFACE, foreground=theme.INK, anchor="w", padx=0, pady=0)
+        status.grid(row=0, column=0, sticky="ew")
+
+        def show(*_args: Any) -> None:
+            status.configure(text=self.status_text.get().removeprefix("狀態:").strip())
+
+        self.status_text.trace_add("write", show)
+        show()
+        self.hotkey_text_label = tk.Label(line, text="準備中...", font=fonts.get(12), background=theme.SURFACE,
+                                          foreground=theme.MUTED, padx=0, pady=0)
+        self.hotkey_text_label.grid(row=0, column=1, sticky="e")
+
+    def _on_window_resized(self, event: Any) -> None:
+        if event.widget is self.root:
+            self.sidebar.arrange(event.width < self._shell_fonts.px(NARROW_WINDOW))
+
+    # ── 分頁 ─────────────────────────────────────────────────────────
+    def _page_padding(self, title: str) -> tuple[int, int, int, int]:
+        edge = 0 if title in (*_CALENDAR_PAGES, "門診動態") else self._shell_fonts.px(_GUTTER - _PAGE_EDGE)
+        return edge, edge, edge, self._links_height if title in _PAGES_WITH_LINKS else 0
+
+    def _register_lazy_tab(self, title: str, builder: Callable[[Any], Any]) -> None:
+        frame = ttk.Frame(self.notebook, padding=self._page_padding(title))
+        hint = ttk.Label(frame, text="首次開啟時載入中...", style="LazyHint.TLabel")
+        hint.pack(expand=True, pady=20)
+        self.notebook.add(frame, text=title)
+        self.lazy_tabs[title] = {"frame": frame, "builder": builder, "built": False}
+
+    def _ensure_lazy_tab_initialized(self, title: str) -> bool:
+        """回傳 True 表示本次呼叫剛完成建置（首次開啟該分頁）。"""
+        tab_info = self.lazy_tabs.get(title)
+        if not tab_info or tab_info["built"]:
+            return False
+        frame = tab_info["frame"]
+        for child in frame.winfo_children():
+            child.destroy()
+        tab_info["builder"](frame)
+        tab_info["built"] = True
+        return True
+
+    def _open_page(self, title: str) -> None:
+        for tab in self.notebook.tabs():
+            if self.notebook.tab(tab, "text") == title:
+                self.notebook.select(tab)
+                return
+
+    def _on_tab_changed(self, _event: Any) -> None:
+        try:
+            title = self.notebook.tab(self.notebook.select(), "text")
+        except tk.TclError:
+            return
+        self.sidebar.nav.select(title)
+        just_built = self._ensure_lazy_tab_initialized(title)
+        self._show_header_for(title)
+        if title in _PAGES_WITH_LINKS:
+            self.links_frame.grid()
+        else:
+            self.links_frame.grid_remove()
+
+        # 未來週次：第一次打開時分頁自己會畫；之後只有資料變過才重畫
+        if title == "未來週次查詢" and not just_built and getattr(self, "_future_tab_grid_stale", True):
+            self.root.after(0, self.on_future_week_selected)
+
+    def _show_header_for(self, title: str) -> None:
+        self._page_title.configure(text=title)
+        monday = date.today() - timedelta(days=date.today().weekday())
+        end = monday + timedelta(days=12)
+        self._page_dates.configure(
+            text=f"{monday.month} 月 {monday.day} 日 – {end.month} 月 {end.day} 日" if title == "總覽" else "")
+        if title in _CALENDAR_PAGES:
+            gap = self._shell_fonts.px(12)
+            self.refresh_button.pack(side="right")
+            self._data_time.pack(side="right", padx=gap)
+            self._show_data_time()
+            self._show_doctor_panel(bool(self._picked_doctor))
+        else:
+            self._show_doctor_panel(False)
+            self.refresh_button.pack_forget()
+            self._data_time.pack_forget()
+
+    # ── 資料時間 ─────────────────────────────────────────────────────
+    def _seen_at(self, doctor: dict) -> float:
+        times = getattr(self, "_live_data_times", {})
+        return max(times.get(str(doctor["doc_no"]), 0), times.get(doctor["name"], 0))
+
+    def _stale_doctors(self) -> set[str]:
+        """人數不是最近查到的醫師：這次開程式還沒查到，或太久沒有更新成功。"""
+        limit = time.time() - STALE_AFTER_SEC
+        return {d["name"] for d in self.doctors_list if self._seen_at(d) < limit}
+
+    def _data_seen_at(self, doctor: str) -> str:
+        """這位醫師的人數幾點查到的；還是舊資料時回空字串。"""
+        seen = max((self._seen_at(d) for d in self.doctors_list if d["name"] == doctor), default=0)
+        return "" if doctor in self._stale_doctors() or not seen else time.strftime("%H:%M", time.localtime(seen))
+
+    def _after_refresh(self, *_args: Any) -> None:
+        self._show_data_time()
+        self._schedule_refresh()        # 更新失敗的醫師沒有新資料進來，也要重畫成舊資料的樣子
+
+    def _show_data_time(self) -> None:
+        """寫最早查到的那一位的時間：說「19:30 更新」就表示每一位都不比 19:30 舊。"""
+        stale = self._stale_doctors()
+        old = [d["name"] for d in self.doctors_list if d["name"] in stale]
+        fresh = [self._seen_at(d) for d in self.doctors_list if d["name"] not in stale]
+        text = time.strftime("%H:%M 更新", time.localtime(min(fresh))) if fresh else ""
+        if old and not fresh:
+            text = "還是上次的人數，更新中"
+        elif old:
+            text += f"　{'、'.join(old) if len(old) <= 3 else f'{len(old)} 位醫師'}還是舊資料"
+        self._data_time.configure(text=text, foreground=theme.NEAR.ink if old else theme.MUTED)
+
+    def _show_doctor_panel(self, shown: bool) -> None:
+        """寬的視窗把月曆縮窄、放在旁邊；窄的直接蓋在右邊，不再壓縮月曆。"""
+        panel = getattr(self, "doctor_panel", None)
+        if panel is None:
+            return
+        panel.grid_forget()
+        panel.place_forget()
+        if not shown:
+            return
+        fonts = self._shell_fonts
+        if self.root.winfo_width() >= fonts.px(NARROW_WINDOW + panel.WIDTH):
+            panel.grid(row=1, column=1, sticky="ns", padx=(0, fonts.px(8)))
+        else:
+            panel.place(in_=self.notebook, relx=1.0, rely=0, relheight=1.0, height=-self._links_height, anchor="ne")
+            panel.tkraise()
+
+    # ── 熱鍵狀態 ─────────────────────────────────────────────────────
+    def _refresh_hotkey_state(self) -> None:
+        """由 `process_ui_queue` 每輪呼叫；內容沒變就不重畫。"""
+        note = self.hotkey_display_note.get()
+        broken = "失敗" in str(self.hotkey_text_label.cget("text"))
+        self.sidebar.show_hotkeys(hotkey_status.describe(
+            loading=not self._heavy_modules_ready,
+            failed=note if note.startswith("熱鍵註冊失敗") else "熱鍵模組載入失敗" if broken else "",
+            retrying=self._heavy_modules_ready and getattr(self, "_hotkey_register_retry_count", 0) <= 5,
+            disabled=note.partition("(")[2].partition(")")[0] if note.startswith("HIS 熱鍵停用") else "",
+            running=(self._subsystem_current_hotkey or "") if self._subsystem_running else ""))
+
+    # ── 院內系統捷徑 ─────────────────────────────────────────────────
+    def _launch_program(self, path: str) -> None:
+        self._show_launch_error(open_local_program(path))
+
+    def _launch_browser(self, url: str) -> None:
+        self._show_launch_error(open_url(url))
+
+    #: 上下兩列、左右兩組用同一個間距，高度才會對齊（使用者 2026-07-31）
+    _LINK_BTN_PADY = 0
+
+    class _Row:
+        """捷徑的一列。同一組的兩列共用一個 grid，欄用 uniform 綁成等寬，
+        第 N 欄才會上下對齊（使用者 2026-08-04）。"""
+
+        def __init__(self, box: tk.Misc, row: int, uniform: str) -> None:
+            self.box, self.row, self.uniform = box, row, uniform
+            self._buttons: list[ttk.Button] = []
+
+        def add(self, text: str, command: Callable[[], Any], padx: int, pady: int) -> ttk.Button:
+            btn = ttk.Button(self.box, text=text, style="Link.TButton", command=command, cursor="hand2")
+            btn.grid(row=self.row, column=len(self._buttons), padx=padx, pady=pady, sticky="ew")
+            self.box.grid_columnconfigure(len(self._buttons), weight=0, uniform=self.uniform)
+            self._buttons.append(btn)
+            return btn
+
+        def winfo_children(self) -> list[ttk.Button]:
+            return list(self._buttons)
+
+    @staticmethod
+    def _build_links_grid(links_frame: tk.Misc) -> tuple[Any, Any, Any, Any]:
+        """（本機列1, 本機列2, 網頁列1, 網頁列2）。兩組並排、共用同樣的兩列，列高由 grid 保證一致。"""
+        local_box, web_box = (tk.Frame(links_frame, background=theme.SURFACE) for _ in range(2))
+        local_box.grid(row=0, column=0, sticky="nw")
+        tk.Frame(links_frame, background=theme.LINE, width=1).grid(row=0, column=1, sticky="ns", padx=8, pady=3)
+        web_box.grid(row=0, column=2, sticky="nw")
+        row = ShellMixin._Row
+        return row(local_box, 0, "lk"), row(local_box, 1, "lk"), row(web_box, 0, "wk"), row(web_box, 1, "wk")
+
+    def _populate_link_buttons(self, local_row1: Any, local_row2: Any, web_row1: Any, web_row2: Any) -> None:
+        for row, programs in zip((local_row1, local_row2), LOCAL_PROGRAMS, strict=True):
+            for text, path in programs:
+                row.add(text, lambda p=path: self._launch_program(p), padx=0, pady=self._LINK_BTN_PADY)
+        for row, pages in zip((web_row1, web_row2), WEB_PAGES, strict=True):
+            for text, url in pages:
+                row.add(text, lambda u=url: self._launch_browser(u), padx=0, pady=self._LINK_BTN_PADY)
