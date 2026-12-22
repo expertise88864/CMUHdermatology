@@ -64,6 +64,7 @@ from cmuh_common.threshold_policy import (
     validate_threshold_entry,
 )
 from cmuh_common import his_contract as _HIS_CONTRACT
+from cmuh_common import mail_contacts as _mail_contacts
 from cmuh_common.alert_dedupe import AlertDeduper as _AlertDeduper
 from cmuh_common.patient_locator import (
     INDEX_FILENAME as _LOCATOR_INDEX_FILENAME,
@@ -76,7 +77,6 @@ from cmuh_common.patient_locator import (
     parse_banner as _parse_patient_banner,
 )
 from cmuh_common.settings_defaults import (
-    DEVELOPER_ALERT_EMAIL as _DEVELOPER_ALERT_EMAIL,
     SETTINGS_GROUPS,
     developer_alert_recipients as _developer_alert_recipients_shared,
     F8_QUICK_TEXT_DEFAULT as _F8_QUICK_TEXT_DEFAULT,
@@ -2428,12 +2428,9 @@ def _his_write_verdict_for(title: str):
 
 
 # [使用者定案 2026-07-20] 金絲雀改版偵測、稽核健康/回讀不符等「開發者維護訊息」只寄給
-# 開發者本人,【不】寄給止掛提醒那組臨床收件人(改版訊息不該騷擾其他醫師)。硬編碼(使用者
-# 要求直接寫入程式),與 consult_query 收件人同屬使用者定案的公開個人 email。
-# [2026-08-02] 值搬到 cmuh_common.settings_defaults(單一宣告處);consult_query 也用同一份。
-DEVELOPER_ALERT_EMAIL = _DEVELOPER_ALERT_EMAIL
-
-
+# 開發者本人,【不】寄給止掛提醒那組臨床收件人(改版訊息不該騷擾其他醫師)。
+# [2026-12-22] 名單在本機設定 settings/mail_contacts.json,見 cmuh_common.mail_contacts;
+# consult_query 也用同一份。
 def _developer_alert_recipients() -> list:
     """開發者維護通知(金絲雀改版、稽核健康/mismatch)的收件人 = 開發者本人。
     與臨床止掛提醒收件人(AutomationApp.alert_email_recipients)刻意分開。
@@ -3030,8 +3027,9 @@ def _set_療程_only(main_hwnd: int, value, label: str = "") -> bool:
                           f"請醫師手動把療程改成 {value}。")
         return False
     if _療程_before and not re.fullmatch(r"\d", _療程_before):
-        logging.warning("[%s] 療程欄原值 %r 不像療程(非空且非個位數)→ 疑似定位錯欄,不寫",
-                        label, _療程_before)
+        # 抓錯欄位時原值可能是姓名/病歷號 → log 只記長度
+        logging.warning("[%s] 療程欄原值長度=%d 不像療程(非空且非個位數)→ 疑似定位錯欄,不寫",
+                        label, len(_療程_before))
         _show_uvb_warning(main_hwnd, "療程未自動設定",
                           f"自動定位到的療程欄內容看起來不對(原值:{_療程_before!r})。\n"
                           f"請醫師手動把療程改成 {value}。")
@@ -3064,8 +3062,8 @@ def _set_療程_only(main_hwnd: int, value, label: str = "") -> bool:
     try:
         actual_療程 = _read_tmemo_text(liaocheng_hwnd).strip()
         if actual_療程 != str(value):
-            logging.warning("[%s] 療程欄位驗證失敗，預期=%s 實際=%r",
-                            label, value, actual_療程)
+            logging.warning("[%s] 療程欄位驗證失敗，預期=%s 實際長度=%d",
+                            label, value, len(actual_療程))
             ok = False
     except Exception:
         logging.debug("[%s] 療程欄位驗證例外", label, exc_info=True)
@@ -10081,6 +10079,7 @@ class AutomationApp:
         self._startup_defer_full_until_priority_done = False
         self._startup_priority_phase_b_pending = False
 
+        _mail_contacts.ensure_local_file()
         self.threshold_settings = self.load_threshold_settings()
         # [2026-06-29] 載入可選的 UVB 劑量規則覆寫(settings/uvb_rules.json):沒檔→寫出預設模板供編輯,
         # 壞值→逐欄退回程式內預設。best-effort,任何失敗都不影響啟動與劑量計算。
@@ -10102,11 +10101,9 @@ class AutomationApp:
         self.alert_huang_enabled = tk.BooleanVar(value=self.threshold_settings.get("alert_huang_enabled", False))
         self.alert_hsieh_enabled = tk.BooleanVar(value=self.threshold_settings.get("alert_hsieh_enabled", False))
         # 止掛達門檻時要寄信通知的收件人（可多人）
-        self.alert_email_recipients = list(self.threshold_settings.get(
-            "alert_email_recipients",
-            ["expertise88864@gmail.com",
-             "chilly840724@gmail.com",
-             "mbpushowo@gmail.com"]))
+        # 沒設定過的電腦由 load_threshold_settings 補上預設名單(mail_contacts)
+        self.alert_email_recipients = list(
+            self.threshold_settings.get("alert_email_recipients") or [])
         # [2026-08-06 外審] 移除 self.alert_email_sender —— 它只被賦值、全檔沒有任何
         # 讀取點(死設定)。止掛提醒信實際走 _send_alert_email_via_smtp,寄件人一律取
         # settings/smtp_credentials.json 的 from_address;留著這個欄位只會讓維護者
@@ -15688,7 +15685,8 @@ class AutomationApp:
         # =========================================================================
         # [修改] 圖片邏輯移至 第三欄 (third_column)
         # =========================================================================
-        self.promo_img_url = "https://github.com/expertise88864/CMUH_repository/blob/main/IMG_6975.JPG?raw=true"
+        self.promo_img_url = (f"https://github.com/{_updater_mod.GITHUB_OWNER}"
+                              "/CMUH_repository/blob/main/IMG_6975.JPG?raw=true")
         self.promo_img_path = os.path.join(SETTINGS_DIR, "promo_poster.jpg")
 
         self.promo_frame = ttk.Frame(third_column)

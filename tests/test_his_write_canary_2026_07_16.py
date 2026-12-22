@@ -217,8 +217,9 @@ def test_canary_drift_goes_to_developer_email_only(monkeypatch):
     monkeypatch.setattr(main, "_send_alert_email_via_smtp",
                         lambda s, b, r, **k: sent.append(list(r)) or True)
     main._sample_his_write_contract("西醫門診醫師作業 V.1150701.01")
-    assert sent == [[main.DEVELOPER_ALERT_EMAIL]], "改版訊息只寄開發者,不寄臨床止掛收件人"
-    assert main.DEVELOPER_ALERT_EMAIL == "expertise88864@gmail.com"
+    from cmuh_common import mail_contacts
+    assert sent == [mail_contacts.builtin("developer")], \
+        "改版訊息只寄開發者,不寄臨床止掛收件人"
 
 
 def test_dev_notifications_use_developer_email_not_clinical():

@@ -55,6 +55,7 @@
 | 設定檔的原廠預設值 | `settings_defaults.py`；載入 `app_settings.py` |
 | 安全寫檔 | `atomic_io.py`（不要自己開檔覆寫設定） |
 | 寄信、收信 | `smtp_mail.py`、`imap_reader.py` |
+| 通知信寄給誰（預設名單） | 各電腦的 `settings/mail_contacts.json`；程式在 `mail_contacts.py` |
 | 信有沒有寄到、要不要重寄 | `delivery_ledger.py`、`delivery_reconcile.py` |
 | 線上更新 | `updater.py`；更新失敗的復原 `src/bootstrap_recovery.py` |
 | 紀錄裡不能出現的個資 | `debug_privacy.py`、`audit_events.py` |

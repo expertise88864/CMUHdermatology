@@ -233,8 +233,8 @@ def test_health_alert_goes_to_the_developer_only():
 
 def test_developer_alert_uses_the_single_declaration():
     """開發者信箱只宣告一次(cmuh_common.settings_defaults),不可各自硬編碼。"""
-    from cmuh_common.settings_defaults import DEVELOPER_ALERT_EMAIL
-    assert cq._developer_alert_recipients() == [DEVELOPER_ALERT_EMAIL]
+    from cmuh_common import mail_contacts
+    assert cq._developer_alert_recipients() == mail_contacts.builtin("developer")
     import inspect
     src = inspect.getsource(cq)
     # 注意:cfg 的 recipients / test_recipients / email_trigger_recipients 裡

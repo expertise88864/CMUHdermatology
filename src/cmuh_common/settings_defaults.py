@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Callable
 
+from cmuh_common import mail_contacts
 from cmuh_common.atomic_io import atomic_write_json
 from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS
 
@@ -40,31 +41,16 @@ F8_QUICK_TEXT_DEFAULT = "A126585189"
 DEFAULT_NOTIFY_DND_START_HOUR = 0
 DEFAULT_NOTIFY_DND_END_HOUR = 8
 
-# [2026-07-27 使用者] 止掛提醒的原廠收件人。
-# ★注意★ 這是「檔案裡【沒有】這個鍵時才套用」的預設(load_json_dict_ex 的
-#   merge 語意是 base.update(file) → 檔案有鍵就以檔案為準)。使用者若刻意把收件人
-#   清空,檔案裡會是 `[]`(鍵存在)→ 不會被這個預設復活。這點很重要:同一個坑
-#   在 smtp_mail 的帳密快取上踩過一次(「成功讀到空設定要無條件清快取」)。
-DEFAULT_ALERT_EMAIL_RECIPIENTS = [
-    "lai.i.chang.58@gmail.com",
-    "expertise88864@gmail.com",
-    "chilly840724@gmail.com",
-    "mbpushowo@gmail.com",
-]
-
 # [2026-08-02 使用者定案] 「這種系統提示錯誤的信件直接寄給開發者email」。
 # ★這推翻了 2026-07-25 的定案(會診連續失敗告警寄給團隊名單)★ —— 使用者實際收到
 # 那封信之後認為系統故障訊息不該騷擾整組臨床人員,改為只寄開發者本人。
-# 【單一宣告處】main.py 與 consult_query.py 都從這裡取,不各自硬編碼一份。
+# 【單一宣告處】main.py 與 consult_query.py 都從這裡取,名單在 mail_contacts。
 #
-# 界線:「系統/自動化故障」→ 開發者(本常數)。
+# 界線:「系統/自動化故障」→ 開發者。
 #       「臨床事件」(止掛達門檻、會診查詢結果、email 觸發的回信)→ 各自的收件人名單。
-DEVELOPER_ALERT_EMAIL = "expertise88864@gmail.com"
-
-
 def developer_alert_recipients() -> list:
     """系統/自動化故障告警的收件人 = 開發者本人(每次回新 list,呼叫端可安全修改)。"""
-    return [DEVELOPER_ALERT_EMAIL]
+    return mail_contacts.contacts("developer")
 
 
 def default_threshold_settings() -> dict:
@@ -95,7 +81,9 @@ def default_threshold_settings() -> dict:
         "notify_dnd_start_time": f"{DEFAULT_NOTIFY_DND_START_HOUR:02d}:00",
         "notify_dnd_end_time": f"{DEFAULT_NOTIFY_DND_END_HOUR:02d}:00",
         "quick_text_f8": F8_QUICK_TEXT_DEFAULT,
-        "alert_email_recipients": list(DEFAULT_ALERT_EMAIL_RECIPIENTS),
+        # 只在設定檔【沒有】這個鍵時套用。使用者刻意清空時檔案裡是 `[]`(鍵存在),
+        # 不會被這份預設復活(同一個坑在 smtp_mail 的帳密快取踩過一次)。
+        "alert_email_recipients": mail_contacts.contacts("stop_signup"),
     })
     return out
 

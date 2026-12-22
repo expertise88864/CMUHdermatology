@@ -3,7 +3,7 @@
 
 使用者原話:「主程式裡面設定新增一個返回預設設定功能(可以直接載入設定頁面預設的
 設定,如原本預設醫師代號/原本預設止掛提醒email等等) 針對程式後續擴充性進行完整
-深度優化處理」、「止掛提醒email 預設新增 lai.i.chang.58@gmail.com」。
+深度優化處理」，並新增一位止掛提醒的預設收件人。
 
 本檔釘的性質分三類:
   1. 擴充規約 —— 新增設定檔只要加一個 SettingsGroup,UI 自動長出;預設值只有一處。
@@ -16,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-from cmuh_common import settings_defaults as sd  # noqa: E402
+from cmuh_common import mail_contacts, settings_defaults as sd  # noqa: E402
 from cmuh_common.app_settings import (  # noqa: E402
     clear_load_failed, load_threshold_settings, settings_load_failed,
 )
@@ -37,17 +37,12 @@ def _write(p, obj):
 
 
 # ─── 預設值本身 ────────────────────────────────────────────────────────────
-# [2026-08-02 使用者定案] 止掛提醒的預設收件人擴充為四人。
-WANT_ALERT_RECIPIENTS = [
-    "lai.i.chang.58@gmail.com",
-    "expertise88864@gmail.com",
-    "chilly840724@gmail.com",
-    "mbpushowo@gmail.com",
-]
+# [2026-08-02 使用者定案] 止掛提醒的預設收件人擴充為四人(名單在 mail_contacts)。
+WANT_ALERT_RECIPIENTS = mail_contacts.builtin("stop_signup")
 
 
-def test_default_alert_recipients_are_the_requested_addresses():
-    assert sd.DEFAULT_ALERT_EMAIL_RECIPIENTS == WANT_ALERT_RECIPIENTS
+def test_default_alert_recipients_are_the_four_agreed_people():
+    assert len(set(WANT_ALERT_RECIPIENTS)) == 4
     assert (sd.default_threshold_settings()["alert_email_recipients"]
             == WANT_ALERT_RECIPIENTS)
 
@@ -61,11 +56,12 @@ def test_new_install_gets_the_default_recipients(tmp_path):
 def test_developer_alert_email_is_declared_once():
     """★系統故障告警 vs 臨床通知是兩條線★ 開發者信箱只宣告一次,
     main.py 與 consult_query.py 都從這裡取,不各自硬編碼。"""
-    assert sd.DEVELOPER_ALERT_EMAIL == "expertise88864@gmail.com"
-    assert sd.developer_alert_recipients() == ["expertise88864@gmail.com"]
+    want = mail_contacts.builtin("developer")
+    assert len(want) == 1
     a = sd.developer_alert_recipients()
+    assert a == want
     a.append("污染")
-    assert sd.developer_alert_recipients() == ["expertise88864@gmail.com"]
+    assert sd.developer_alert_recipients() == want
 
 
 def test_deliberately_emptied_recipients_must_not_be_resurrected(tmp_path):

@@ -130,6 +130,7 @@ except Exception:
 # 路徑與設定
 # =============================================================================
 from cmuh_common import consult_keepalive as _keepalive  # noqa: E402
+from cmuh_common import mail_contacts as _mail_contacts  # noqa: E402
 
 BASE_DIR = Path(get_app_dir())
 SETTINGS_DIR = Path(get_settings_dir())
@@ -162,31 +163,18 @@ DEFAULT_CONFIG = {
     "backup_username": "",
     "backup_password": "",
     # 一般排程（每日 12:30 / 17:00）收件人
-    "recipients": [
-        "expertise88864@gmail.com",
-        "chilly840724@gmail.com",
-        "wesjefflee1111@gmail.com",
-        "mbpushowo@gmail.com",
-    ],
+    # （名單在 cmuh_common.mail_contacts；各電腦的本機檔優先，見 load_config）
+    "recipients": _mail_contacts.builtin("consult"),
     # 系統匣「測試寄信」用的收件人（只給一個人，免打擾）
-    "test_recipients": [
-        "expertise88864@gmail.com",
-    ],
+    "test_recipients": _mail_contacts.builtin("consult_test"),
     # 【舊欄位，留作 fallback】信件觸發但白名單比對不到寄件人時用的收件人。
     # 新邏輯：觸發信會被 IMAP 抓到，自動把結果寄回給「寄信來觸發的那個人」，
     # 前提是該寄件人 email 在 allowed_trigger_senders 白名單內。
-    "email_trigger_recipients": [
-        "expertise88864@gmail.com",
-    ],
+    "email_trigger_recipients": _mail_contacts.builtin("consult_trigger_reply"),
     # 觸發白名單：只有這些 email 寄來的觸發信會生效（避免任何人猜到信箱就
     # 能拉醫療截圖）。預設等於 recipients 名單（合理：能收排程信的人就能
     # 自己觸發）。比對時不分大小寫。
-    "allowed_trigger_senders": [
-        "expertise88864@gmail.com",
-        "chilly840724@gmail.com",
-        "wesjefflee1111@gmail.com",
-        "mbpushowo@gmail.com",
-    ],
+    "allowed_trigger_senders": _mail_contacts.builtin("consult_trigger_allowed"),
     # [2026-08-06 外審 P1-05] 只接受【通過 SPF/DKIM/DMARC 驗證】的觸發信。
     #   白名單比對的 From 是寄件者自填、可偽造的字串;本項要求 Gmail 在
     #   Authentication-Results 標記通過才觸發(fail-closed)。
@@ -460,9 +448,21 @@ def _migrate_trigger_authz(saved: dict) -> None:
                         "下次啟動會再遷移一次)", exc_info=True)
 
 
+# 設定檔的收件人欄位 → mail_contacts 的用途名稱
+_CONTACT_ROLES = {
+    "recipients": "consult",
+    "test_recipients": "consult_test",
+    "email_trigger_recipients": "consult_trigger_reply",
+    "allowed_trigger_senders": "consult_trigger_allowed",
+}
+
+
 def load_config() -> dict:
     with _config_lock:
         cfg = dict(DEFAULT_CONFIG)
+        contact_defaults = {key: _mail_contacts.contacts(role)
+                            for key, role in _CONTACT_ROLES.items()}
+        cfg.update(contact_defaults)
         try:
             if CONFIG_FILE.exists():
                 saved = safe_load_json(str(CONFIG_FILE), default={})
@@ -473,10 +473,9 @@ def load_config() -> dict:
             logging.warning("讀取設定檔失敗，使用預設值", exc_info=True)
         # 正規化（每個 list 欄位都防呆：缺欄位/型別錯 → 退回 default；strip 空白；
         # 過濾空字串）
-        for key in ("recipients", "test_recipients", "email_trigger_recipients",
-                     "allowed_trigger_senders"):
+        for key in _CONTACT_ROLES:
             if not isinstance(cfg.get(key), list):
-                cfg[key] = list(DEFAULT_CONFIG[key])
+                cfg[key] = contact_defaults[key]
             cfg[key] = [str(r).strip() for r in cfg[key]
                         if r is not None and str(r).strip()]
         # 白名單比對全小寫，避免大小寫差異漏判
@@ -11133,8 +11132,7 @@ def _send_test_email() -> None:
     """測試寄信。依 cfg.mail_method 選 SMTP 或 Outlook。失敗會在 log 詳細記錄
     並用 winotify 跳通知（讓使用者知道測試結果）。
 
-    用 test_recipients（預設只給 expertise88864@gmail.com 一個人，免擾其他收
-    件人）。SMTP 模式直接連 Gmail；Outlook 模式才需要 sender_account。"""
+    用 test_recipients（預設只給開發者一個人，免擾其他收件人）。SMTP 模式直接連 Gmail；Outlook 模式才需要 sender_account。"""
     cfg = load_config()
     mail_method = str(cfg.get("mail_method", "smtp")).lower()
     recipients = cfg.get("test_recipients") or cfg["recipients"]
@@ -11330,6 +11328,7 @@ def main() -> None:
         # ↓ 以下只有 first_instance 才會跑 ↓
         _setup_logging()
         report_single_instance_state(_inst_state)
+        _mail_contacts.ensure_local_file()
 
         # ★把告警節流狀態讀回來★ 這支程式會被 watchdog 重啟(log 停更 180 秒),
         #   狀態只放記憶體的話,每重啟一次冷卻就歸零 → 同一波故障重複洗信箱。
