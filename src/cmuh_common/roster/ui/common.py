@@ -71,6 +71,15 @@ LINE_CHIP = {"r": ("#C0392B", "#FFFFFF", "一線"),
              "vs": ("#1F4E8C", "#FFFFFF", "三線")}
 
 
+def right_click_menu(owner) -> tk.Menu:
+    """右鍵選單。上一次的先收掉，不然每按一次就多留一個，直到程式關閉。"""
+    old = getattr(owner, "_right_click_menu", None)
+    if old is not None:
+        old.destroy()
+    menu = owner._right_click_menu = tk.Menu(owner, tearoff=0)
+    return menu
+
+
 def bind_canvas_mousewheel(canvas, wrap) -> None:
     """[2026-07-24 UI 互動] 讓 Canvas 月曆吃滑鼠滾輪（Shift+滾輪＝水平）。
 

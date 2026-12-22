@@ -256,3 +256,18 @@ def test_every_setting_has_a_category(tk_root, service):
         assert len(tab._hol_tree.get_children()) == 1
     finally:
         tab.destroy()
+
+
+def test_right_clicking_all_day_leaves_one_menu(tk_root, service, monkeypatch):
+    monkeypatch.setattr(autoclock.tk.Menu, "tk_popup", lambda *_a: None)
+    tab = CalendarDutyTab(tk_root, service, SimpleNamespace(ym="2026-10"))
+    try:
+        event = SimpleNamespace(x_root=0, y_root=0, num=3)
+        menus = []
+        for _ in range(4):
+            tab._on_press(event, date(2026, 10, 14), "r")
+            tab._on_press(event, date(2026, 10, 17), "biopsy")
+            menus.append(sum(child.winfo_class() == "Menu" for child in tab.winfo_children()))
+        assert menus == [1] * 4
+    finally:
+        tab.destroy()

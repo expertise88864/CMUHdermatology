@@ -35,7 +35,7 @@ from cmuh_common.roster.solve_day import (
 )
 from cmuh_common.roster.ui.common import (
     OVR_FONT, OVR_STYLE, MonthSelector, StatusBar, WarningList, archive_finalize_pdf_async,
-    calendar_matrix, fit_rows, guard_write, menu_button,
+    calendar_matrix, fit_rows, guard_write, menu_button, right_click_menu,
 )
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
 from cmuh_common.roster.held import HELD_LOCAL, HELD_PEOPLE
@@ -1235,7 +1235,7 @@ class DayScheduleTab(ttk.Frame):
         或鎖定，不必切到列表。"""
         if self._finalized:
             return
-        m = tk.Menu(self, tearoff=0)
+        m = right_click_menu(self)
         for session in ("上午", "下午"):
             m.add_command(
                 label=f"編輯{session}（照光/治療室/切片/跟診/放假）…",
@@ -1594,7 +1594,7 @@ class _DayEditDialog(tk.Toplevel):
         標示【已排本時段其他格】與【當天請假】,但不阻擋（尊重手動決定）。"""
         cur = self._current()
         here = cur.get(slot) or []
-        m = tk.Menu(self, tearoff=0)
+        m = right_click_menu(self)
         if not self._cands:
             m.add_command(label="（本月無 PGY / 當日無 Clerk 梯次名單）",
                           state="disabled")

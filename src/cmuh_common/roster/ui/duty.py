@@ -20,7 +20,8 @@ from cmuh_common.roster.ui.common import (
     BRUSH_ACTIVE_BORDER, BRUSH_IDLE_BORDER, EMPTY_FG, LEAVE_MARK, LINE_CHIP, OVR_FONT, OVR_STYLE,
     TALLY_GONE_FG, TALLY_NEG_FG, TALLY_POS_FG, WARN_SEVERITY_FG, WEEK_COLOR_CHIP, WEEKDAY_HEADERS,
     MonthSelector, StatusBar, WarningList, archive_finalize_pdf_async, calendar_matrix, day_mark,
-    fg_for, fit_rows, guard_write, member_color, next_in_cycle, shade_color, tint_color, vs_member_color,
+    fg_for, fit_rows, guard_write, member_color, next_in_cycle, right_click_menu, shade_color, tint_color,
+    vs_member_color,
 )
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
 from cmuh_common.ui_layout import ScrollArea, px, section
@@ -645,7 +646,7 @@ class CalendarDutyTab(ttk.Frame):
         if self._finalized or self._busy_flag:       # RF-17：求解中不得開右鍵選單
             return
         _bg, _fg, line = LINE_CHIP[scope]
-        menu = tk.Menu(self, tearoff=0)
+        menu = right_click_menu(self)
         pick = tk.Menu(menu, tearoff=0)
         # [2026-07-24 易讀性] 選單直接帶「目前值班者 ✓ / 本月平日+假日次數 / 當天請假」,
         # 免翻右側面板就能判斷該指派誰（挑人本來就是看誰班少、誰沒請假）。
@@ -702,7 +703,7 @@ class CalendarDutyTab(ttk.Frame):
         cell = (month.get("saturday_biopsy") or {}).get(d.isoformat()) or {}
         cur = cell.get("person")
         pinned = (month.get("biopsy_override") or {}).get(d.isoformat())
-        menu = tk.Menu(self, tearoff=0)
+        menu = right_click_menu(self)
         if pair:
             pick = tk.Menu(menu, tearoff=0)
             for mm in pair:
