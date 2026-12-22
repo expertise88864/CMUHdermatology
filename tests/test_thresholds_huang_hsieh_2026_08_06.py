@@ -20,6 +20,7 @@ from cmuh_common.settings_defaults import default_threshold_settings  # noqa: E4
 from cmuh_common.threshold_policy import (  # noqa: E402
     DEFAULT_THRESHOLDS, build_doctor_threshold_map,
 )
+from _main_sources import main_text  # noqa: E402
 
 
 def test_default_thresholds_have_the_new_slots():
@@ -61,8 +62,7 @@ def test_alert_flags_default_off():
 
 
 def _main_src() -> str:
-    path = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-    return open(path, encoding="utf-8").read()
+    return main_text()
 
 
 def test_main_wires_both_doctors_end_to_end():

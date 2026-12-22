@@ -20,6 +20,7 @@ from cmuh_common.appt_utils import _calendar_branch_sort_rank  # noqa: E402
 from cmuh_common.uvb_dose import (  # noqa: E402
     parse_uvb_line, update_uvb_in_text,
 )
+from main_window import settings_tab  # noqa: E402
 
 main = importlib.import_module("main")
 
@@ -59,12 +60,12 @@ class TestDoctorCodesSortNumerically:
     def test_a_shorter_code_is_smaller(self):
         """★字串排序會把 D6175 排到 D15645 後面★(逐字元比大小),
         而使用者要的是【數字】由小到大。"""
-        k = main._doctor_code_sort_key
+        k = settings_tab._doctor_code_sort_key
         assert k("D6175") < k("D14355") < k("D15728") < k("D35819")
 
     def test_prefixed_and_bare_codes_compare_by_number(self):
         """代號有兩種寫法(`D15728` 與純數字 `101823`)—— 都以數字比。"""
-        k = main._doctor_code_sort_key
+        k = settings_tab._doctor_code_sort_key
         assert k("D35819") < k("101358") < k("101823")
 
     def test_the_real_default_list_comes_out_ascending(self):
@@ -72,14 +73,14 @@ class TestDoctorCodesSortNumerically:
         from cmuh_common.app_settings import DEFAULT_DOCTOR_SETTINGS
         codes = [d["doc_no"] for d in sorted(
             DEFAULT_DOCTOR_SETTINGS,
-            key=lambda d: main._doctor_code_sort_key(d["doc_no"]))]
+            key=lambda d: settings_tab._doctor_code_sort_key(d["doc_no"]))]
         nums = [int("".join(c for c in x if c.isdigit())) for x in codes]
         assert nums == sorted(nums), codes
 
     def test_a_code_without_digits_sorts_last_not_first(self):
         """★打錯/空白的代號不可以跳到清單頂端★ —— 當成 0 的話它會看起來
         像最小的代號,使用者會以為那是一筆正常資料。"""
-        k = main._doctor_code_sort_key
+        k = settings_tab._doctor_code_sort_key
         assert k("D6175") < k("") and k("D6175") < k("待補")
         assert k("101823") < k("")
 

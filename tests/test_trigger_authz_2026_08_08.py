@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import consult_query as cq  # noqa: E402
 from cmuh_common import imap_reader as ir  # noqa: E402
+from _main_sources import main_text  # noqa: E402
 
 
 # ===========================================================================
@@ -657,9 +658,7 @@ class TestTogglingACheckboxIsNotACommit:
         背景就可能立刻寄出一封原設定不允許的止掛信;取消勾選則會立刻停掉
         本來該有的提醒。存檔失敗時更糟:UI 說「一個檔都沒有變更」,行為卻已經改了。
         """
-        import main
-        src = inspect.getsource(main.AutomationApp)
-        tree = ast.parse(textwrap.dedent(src))
+        tree = ast.parse(main_text())
         for fn in ast.walk(tree):
             if (isinstance(fn, ast.FunctionDef)
                     and fn.name == "on_doctor_alert_change"):

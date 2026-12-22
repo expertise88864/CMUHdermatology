@@ -196,6 +196,24 @@ def _isolate_settings_dir(tmp_path, monkeypatch):
     _drop_cached_ledgers()          # 離場再清一次（本測試自己建的那一個）
 
 
+@pytest.fixture(autouse=True)
+def _no_real_dialogs(monkeypatch):
+    """測試不可以跳出真的對話框：沒人會去按，整套測試就停在那裡。
+
+    程式搬檔時最常發生 —— 替身還裝在舊模組，新模組叫的是真的那一個。
+    測試自己換掉 `messagebox.showinfo` 等函式不受影響。
+    """
+    try:
+        from tkinter import messagebox
+    except Exception:                               # noqa: BLE001 — 沒有 tkinter 就不可能跳
+        return
+
+    def _refuse(title=None, message=None, *_args, **_kwargs):
+        raise AssertionError(f"測試跳出了真的對話框：{title}／{message}")
+
+    monkeypatch.setattr(messagebox, "_show", _refuse)
+
+
 # ── Tk：全 session 共用【唯一一個】root ────────────────────────────────────
 # 這台開發機的 Tcl 一個行程只容得下一個活著的 root：各測試檔自己建 root 時，先跑
 # 的那個能用，後跑的整檔建不起來而被 skip —— **全套仍是綠燈，但那些測試一支都沒跑**

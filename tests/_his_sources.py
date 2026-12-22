@@ -7,6 +7,8 @@ import ast
 import importlib
 from pathlib import Path
 
+from _main_sources import main_files
+
 SRC = Path(__file__).resolve().parents[1] / "src"
 MODULES = ("hotkey_state", "his_text", "his_audit", "his_input", "foreground_guard")
 FILES = (SRC / "main.py", *(SRC / "cmuh_common" / f"{name}.py" for name in MODULES))
@@ -27,6 +29,7 @@ def patch_his(monkeypatch, main, name, value) -> None:
     測試就可能真的去找視窗、送按鍵。一個模組都沒有這個名字時直接失敗。
     """
     owners = [main] + [importlib.import_module(f"cmuh_common.{m}") for m in MODULES]
+    owners += [importlib.import_module(f"main_window.{p.stem}") for p in main_files() if p.stem not in ("main", "__init__")]
     found = [module for module in owners if hasattr(module, name)]
     assert found, f"主程式和熱鍵模組都沒有 {name}"
     for module in found:

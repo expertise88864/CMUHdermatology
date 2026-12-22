@@ -423,28 +423,25 @@ def test_clock_query_login_anchor_tolerates_empty_table():
 
 
 def test_main_and_scheduler_log_queues_are_bounded():
-    for rel_path in ("src/main.py",):
-        src = (ROOT / rel_path).read_text(encoding="utf-8")
+    src = main_text()
 
-        assert "self.log_queue = Queue(maxsize=5000)" in src
-        assert "self.log_queue = Queue()" not in src
+    assert "self.log_queue = Queue(maxsize=5000)" in src
+    assert "self.log_queue = Queue()" not in src
 
 
 def test_main_and_scheduler_ui_queues_are_bounded():
-    for rel_path in ("src/main.py",):
-        src = (ROOT / rel_path).read_text(encoding="utf-8")
+    src = main_text()
 
-        assert "self.ui_queue = Queue(maxsize=10000)" in src
-        assert "self.ui_queue = Queue()" not in src
+    assert "self.ui_queue = Queue(maxsize=10000)" in src
+    assert "self.ui_queue = Queue()" not in src
 
 
 def test_main_and_scheduler_background_executors_are_bounded():
-    for rel_path in ("src/main.py",):
-        src = (ROOT / rel_path).read_text(encoding="utf-8")
+    src = main_text()
 
-        assert "BoundedThreadPoolExecutor(" in src
-        assert "self.bg_executor = ThreadPoolExecutor(" not in src
-        assert "max_pending=60" in src
+    assert "BoundedThreadPoolExecutor(" in src
+    assert "self.bg_executor = ThreadPoolExecutor(" not in src
+    assert "max_pending=60" in src
 
 
 def test_refresh_batches_use_local_executor_instead_of_bg_queue():
@@ -521,7 +518,7 @@ def test_clinic_worker_submit_rejection_clears_running_flag():
 
 def test_clinic_stat_submit_is_deduplicated_and_retries_rejected_closing_save():
     for rel_path in ("src/main.py",):
-        full_src = (ROOT / rel_path).read_text(encoding="utf-8")
+        full_src = main_text()
         loop_src = _function_source(ROOT / rel_path, "_update_clinic_lights_loop_body")
         submit_src = _function_source(ROOT / rel_path, "_submit_clinic_session_stat")
 
@@ -720,7 +717,7 @@ def test_settings_promo_recovers_from_rejected_submit():
 
 def test_clock_status_query_is_single_flight_and_recovers_from_rejection():
     for rel_path in ("src/cmuh_common/clock_status.py",):
-        full_src = (ROOT / rel_path).read_text(encoding="utf-8")
+        full_src = main_text()
         src = _function_source(ROOT / rel_path, "update_clock_status_from_web")
 
         assert "self._clock_status_worker_running = False" in full_src
@@ -757,7 +754,7 @@ def test_startup_background_submits_retry_when_queue_is_full():
 
 def test_update_check_is_single_flight_and_manual_submit_reports_rejection():
     for rel_path in ("src/main.py",):
-        full_src = (ROOT / rel_path).read_text(encoding="utf-8")
+        full_src = main_text()
         submit_src = _function_source(ROOT / rel_path, "_submit_update_check")
         check_src = _function_source(ROOT / rel_path, "check_and_update")
         start_src = _function_source(ROOT / rel_path, "start_background_tasks")
@@ -818,7 +815,7 @@ def test_background_schedule_loop_uses_low_frequency_wait():
 
 def test_main_and_scheduler_background_tasks_start_once_and_clear_schedule():
     for rel_path in ("src/main.py",):
-        full_src = (ROOT / rel_path).read_text(encoding="utf-8")
+        full_src = main_text()
         func_src = _function_source(ROOT / rel_path, "start_background_tasks")
 
         assert "self._background_tasks_started = False" in full_src
@@ -830,7 +827,7 @@ def test_main_and_scheduler_background_tasks_start_once_and_clear_schedule():
 
 def test_main_and_scheduler_schedule_update_checks_from_shared_policy():
     for rel_path in ("src/main.py",):
-        full_src = (ROOT / rel_path).read_text(encoding="utf-8")
+        full_src = main_text()
         start_src = _function_source(ROOT / rel_path, "start_background_tasks")
 
         assert "from cmuh_common.update_policy import AUTO_UPDATE_CHECK_TIMES" in full_src

@@ -34,6 +34,7 @@ from cmuh_common import atomic_io as aio  # noqa: E402
 from cmuh_common.atomic_io import (  # noqa: E402
     RecoveryResult, atomic_write_json_multi, recover_interrupted_multiwrite,
 )
+from _main_sources import main_text  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -157,9 +158,7 @@ def test_the_settings_save_path_is_gated_by_the_recovery_state():
     """★沒有呼叫端的宣稱等於沒有宣稱★:存檔路徑必須在多檔寫入【之前】
     問過復原狀態 —— 否則新設定會蓋掉下次重試需要的備份,
     把「還救得回來」變成「救不回來」。"""
-    p = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-    with open(p, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
+    tree = ast.parse(main_text())
     fn = next((n for n in ast.walk(tree)
                if isinstance(n, ast.FunctionDef)
                and any(isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
@@ -467,9 +466,7 @@ def test_the_restore_defaults_path_is_gated_too():
     """★R1-3★ 還原預設是單檔寫入,原本完全繞過閘門:未撤銷的交易還在時去覆蓋
     那些檔,之後的復原會把剛寫進去的預設值再撤銷掉,而 UI 已經回報「已還原」
     —— 一個假的成功。它也要在★寫任何檔案之前★問同一道閘門。"""
-    p = os.path.join(os.path.dirname(__file__), "..", "src", "main.py")
-    with open(p, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
+    tree = ast.parse(main_text())
     fn = next((n for n in ast.walk(tree)
                if isinstance(n, ast.FunctionDef)
                and n.name == "_restore_settings_defaults"

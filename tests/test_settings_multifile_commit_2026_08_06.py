@@ -175,7 +175,7 @@ def test_side_effects_only_after_successful_commit():
     src = _save_all_src()
     i_commit = src.index("_atomic_write_json_multi(")
     for token in ("self.doctors_list = new_doctors_list",
-                  "DOCTORS = self.doctors_list",
+                  "self._publish_doctor_list()",
                   "self.refresh_all_calendars()"):
         assert src.index(token) > i_commit, \
             f"{token} 必須排在 commit 成功之後(否則畫面已套用、磁碟沒存到)"
