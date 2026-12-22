@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import main  # noqa: E402
 from _main_sources import main_files  # noqa: E402
 
-MIXIN_FILES = [p for p in main_files() if p.parent.name == "main_window" and p.stem != "__init__"]
+MIXIN_FILES = [p for p in main_files() if p.parent.name == "main_window"
+               and "Mixin:" in p.read_text(encoding="utf-8")]      # 其餘是單獨的畫面元件
 
 
 def _parts(path):

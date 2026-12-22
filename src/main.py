@@ -7248,6 +7248,7 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         except (TypeError, ValueError):
             scale = 1.0
         scale = max(0.85, min(1.45, scale))
+        self.ui_font_scale = scale          # Canvas 畫面（calendar_view）用同一個倍率
         self.f_lg = max(8, int(round(self.f_lg * scale)))
         self.f_md = max(7, int(round(self.f_md * scale)))
         self.f_sm = max(6, int(round(self.f_sm * scale)))
@@ -7288,24 +7289,6 @@ class AutomationApp(SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicW
         self._sv_ttk_applied = sv_ttk_applied
         # 使用動態字體變數
         self.style.configure("TLabel", font=("Microsoft JhengHei UI", self.f_lg), padding=2)
-        self.style.configure("Header.TLabel", font=("Microsoft JhengHei UI", self.f_md, "bold"), anchor="center")
-        
-        # [修改] 確保日期標籤背景透明或白色，去除邊框感
-        self.style.configure("Date.TLabel", font=("Microsoft JhengHei UI", self.f_md, "bold"), background="white")
-        self.style.configure("Highlight.Date.TLabel", font=("Microsoft JhengHei UI", self.f_md, "bold"), background='SystemHighlight', foreground='SystemHighlightText')
-        self.style.configure("Past.Date.TLabel", font=("Microsoft JhengHei UI", self.f_md, "bold"), foreground="gray", background="white")
-        self.style.configure("Today.Date.TLabel", font=("Microsoft JhengHei UI", self.f_md, "bold"), background="yellow")
-        
-        self.style.configure("NoAppt.TFrame", relief="groove", background="white")
-        
-        # [關鍵修改] 將 HasAppt (有診) 的背景色改為白色，消除藍色框框
-        self.style.configure("HasAppt.TFrame", background='white', relief="groove") 
-        
-        self.style.configure("Today.TFrame", relief="solid", borderwidth=2)
-        self.style.map("Today.TFrame", bordercolor=[("!focus", "red")])
-        self.style.configure("Appt.TLabel", font=("Microsoft JhengHei UI", self.f_md))
-        self.style.configure("Highlight.Appt.TLabel", font=("Microsoft JhengHei UI", self.f_md), background='SystemHighlight', foreground='SystemHighlightText')
-        self.style.configure("Full.Appt.TLabel", font=("Microsoft JhengHei UI", self.f_md, "bold"), background='red', foreground='white')
         self.style.configure("Link.TButton", padding=(4, 1), font=("Microsoft JhengHei UI", self.f_sm, "bold"))
         self.style.configure("SmallDuty.TLabel", font=("Microsoft JhengHei UI", self.f_sm, "bold"), foreground="#005A9C")
         self.style.configure("Links.TLabelframe", padding=1)

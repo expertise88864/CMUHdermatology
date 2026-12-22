@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """主視窗的門診月曆：總覽（本週與下週）與「未來週次查詢」分頁。
 
-  * `_create_calendar_grid` 一次建好所有格子；之後只改文字和顏色，不重建元件；
-  * `_update_grid_data` 把各醫師的掛號人數、休診、門檻顏色填進格子；達到止掛門檻時，
+  * 畫面本身在 `calendar_view.py`，這裡只準備資料；
+  * `_update_grid_data` 把各醫師的掛號人數、休診、門檻狀態整理成每天的資料交給畫面；達到止掛門檻時，
     由它裡面的 `_notify_worker` 在背景執行緒跳通知、寄信；
   * `refresh_all_calendars` 重畫畫面，並順便檢查遠期診次要不要發止掛提醒。
 
@@ -35,8 +35,7 @@ from cmuh_common.stop_signup_alerts import (
     _EXT_BRANCH_DISPLAY_SUFFIX,
     _stop_alerts_suspended_reason,
 )
-from cmuh_common.tk_widgets import apply_calendar_slot_state as _apply_calendar_slot_state_to
-from cmuh_common.ui_utils import format_vertical_text
+from main_window.calendar_view import SESSIONS, CalendarView, Day, Row
 
 # 總覽門診表「本科主診間」:A101→A102→A103→A104→A105(自家固定診間)。語意:
 #   1) [2026-11-03 user] 醫師列一律在名字後標診間(例「沈冠宇(101診)」);這五間顯示時
@@ -74,12 +73,11 @@ class CalendarGridMixin:
         alert_frequency: Any
         all_doctors_data: dict
         doctors_list: Any
-        f_sm: int
         notebook: Any
         root: Any
-        screen_height: Any
         show_external_clinics: Any
         status_text: Any
+        ui_font_scale: float
 
         def _claim_alert_email(self, *args: Any, **kwargs: Any) -> Any: ...
         def _enabled_doctor_threshold_maps(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -98,10 +96,7 @@ class CalendarGridMixin:
         calendar_frame = ttk.Frame(summary_tab)
         calendar_frame.grid(row=0, column=0, sticky='nsew', pady=0)
 
-        calendar_frame.rowconfigure(0, weight=1)
-        calendar_frame.columnconfigure(0, weight=1)
-
-        self.summary_calendar_widgets = self._create_calendar_grid(calendar_frame)
+        self.summary_calendar = self._create_calendar_view(calendar_frame)
 
     def _appointment_today_shows_dayoff(self, doc_name, session_cn):
         """主程式快取中，今日該醫師該診別是否明確為休診／停診。"""
@@ -158,101 +153,34 @@ class CalendarGridMixin:
         return "逾時"
 
     def _create_future_weeks_tab(self, future_tab):
-        controls_frame = ttk.Frame(future_tab); controls_frame.pack(fill='x', pady=5, anchor='n'); ttk.Label(controls_frame, text="請選擇週次:").pack(side='left', padx=(0, 10))
-        self.future_week_ranges = {}; options = []; today = date.today(); start_of_this_week_monday = today - timedelta(days=today.weekday())
-        for i in range(3):
-            weeks_to_add = (i * 2) + 2; start_week_num = weeks_to_add + 1; end_week_num = weeks_to_add + 2
-            start_date = start_of_this_week_monday + timedelta(weeks=weeks_to_add); label = f"{end_week_num}周內 (顯示第{start_week_num}-{end_week_num}週)"; options.append(label); self.future_week_ranges[label] = (start_date, [f"第 {start_week_num} 週", f"第 {end_week_num} 週"])
-        self.future_week_selector = ttk.Combobox(controls_frame, values=options, state='readonly'); self.future_week_selector.pack(side='left'); self.future_week_selector.bind("<<ComboboxSelected>>", self.on_future_week_selected)
-        future_display_frame = ttk.Frame(future_tab); future_display_frame.pack(fill="both", expand=True, pady=(5,0)); labels_frame = ttk.Frame(future_display_frame); labels_frame.pack(side="left", fill="y", padx=(0, 5)); calendar_container = ttk.Frame(future_display_frame); calendar_container.pack(side="left", fill="both", expand=True)
-        self.future_week_labels = []; ttk.Label(labels_frame, text="", style="Header.TLabel").pack(pady=1)
-        for _ in range(2): label = ttk.Label(labels_frame, text="", font=("Microsoft JhengHei UI", 9, "bold"), anchor="center"); label.pack(fill="both", expand=True); self.future_week_labels.append(label)
-        self.future_calendar_widgets = self._create_calendar_grid(calendar_container, num_weeks=2)
-        if options: self.future_week_selector.set(options[0]); self.on_future_week_selected()
+        """第 3～8 週。三段週次直接排成按鈕，一按就換。"""
+        monday = date.today() - timedelta(days=date.today().weekday())
+        self.future_week_ranges = {
+            f"第 {week + 1}–{week + 2} 週": (monday + timedelta(weeks=week), [f"第{week + 1}週", f"第{week + 2}週"])
+            for week in (2, 4, 6)
+        }
+        self.future_week_selector = tk.StringVar(value=next(iter(self.future_week_ranges)))
+        choices = ttk.Frame(future_tab)
+        choices.pack(fill="x", pady=(2, 6))
+        for label, (start, _titles) in self.future_week_ranges.items():
+            end = start + timedelta(days=12)
+            ttk.Radiobutton(choices, text=f"{label}　{start.month}/{start.day}–{end.month}/{end.day}",
+                            value=label, variable=self.future_week_selector, style="Toolbutton",
+                            command=self.on_future_week_selected).pack(side="left", padx=(0, 6), ipadx=8, ipady=3)
+        self.future_calendar = self._create_calendar_view(future_tab)
+        self.on_future_week_selected()
 
     def on_future_week_selected(self, event=None):
         if getattr(self, '_shutting_down', False):
             return
-        selected_label = self.future_week_selector.get()
-        if not selected_label or not hasattr(self, 'future_week_labels'): return
-        start_date, week_names = self.future_week_ranges[selected_label]; self._update_grid_data(start_date, self.future_calendar_widgets, 2, is_future=True)
-        for i, label in enumerate(self.future_week_labels):
-            if i < len(week_names): label.config(text=format_vertical_text(week_names[i]))
+        start_date, week_names = self.future_week_ranges[self.future_week_selector.get()]
+        self._update_grid_data(start_date, self.future_calendar, week_names, is_future=True)
         self._future_tab_grid_stale = False
 
-    def _create_calendar_grid(self, parent_frame, num_weeks=2, is_future=False):
-        calendar_widgets = {}
-        weekdays = ["週一", "週二", "週三", "週四", "週五", "週六"]
-
-        is_low_res = self.screen_height <= 1024
-        base_font_size = self.f_sm - 1 if is_low_res else self.f_sm
-        header_font_size = base_font_size
-        FIXED_SLOTS = 4
-
-        session_styles = {
-            "上午": ("【☀上午】", "#E65100"),
-            "下午": ("【☁下午】", "#0277BD"),
-            "晚上": ("【☾晚上】", "#37474F")
-        }
-
-        for i in range(6):
-            parent_frame.grid_columnconfigure(i, weight=1, uniform="col")
-            ttk.Label(parent_frame, text=weekdays[i], style="Header.TLabel").grid(row=0, column=i, sticky="nsew", padx=1, pady=1)
-
-        parent_frame.grid_rowconfigure(0, weight=0)
-        for i in range(1, num_weeks + 1):
-            parent_frame.grid_rowconfigure(i, weight=1, uniform="row")
-
-        for week in range(num_weeks):
-            for day_idx in range(6):
-                cell_key = (week, day_idx)
-                cell_frame = ttk.Frame(parent_frame, borderwidth=1, relief="groove")
-                cell_frame.grid(row=week + 1, column=day_idx, sticky="nsew", padx=0, pady=0)
-
-                cell_frame.columnconfigure(0, weight=1)
-                cell_frame.rowconfigure(1, weight=1)
-
-                date_label = ttk.Label(cell_frame, text="", style="Date.TLabel")
-                date_label.grid(row=0, column=0, sticky="nw", padx=2, pady=(1,0))
-
-                content_frame = tk.Frame(cell_frame, bg="white")
-                content_frame.grid(row=1, column=0, sticky="nsew", padx=0, pady=0)
-
-                # --- [優化核心] 預先渲染物件池 (Object Pool)，拒絕後續重複摧毀重建 ---
-                sessions_ui = {}
-                for session_name in ["上午", "下午", "晚上"]:
-                    header_text, header_fg = session_styles[session_name]
-                    header_frame = tk.Frame(content_frame, bg="white")
-                    header_frame.pack(fill="x", pady=(2, 0))
-                    tk.Label(header_frame, text=header_text, fg=header_fg, bg="white",
-                                font=("Microsoft JhengHei UI", header_font_size, "bold"), anchor="center").pack(fill="x", pady=0)
-
-                    slots = []
-                    for _ in range(FIXED_SLOTS):
-                        card = tk.Frame(content_frame, bg="white")
-                        card.pack(fill="x", pady=0, ipadx=1)
-                        card.columnconfigure(0, weight=1); card.columnconfigure(1, weight=0)
-
-                        name_lbl = tk.Label(card, text=" ", bg="white", fg="#333333",
-                                    font=("Microsoft JhengHei UI", base_font_size, "bold"), anchor="w")
-                        name_lbl.grid(row=0, column=0, sticky="w", padx=(2,0))
-
-                        status_lbl = tk.Label(card, text=" ", bg="white", fg="#333333",
-                                    font=("Microsoft JhengHei UI", base_font_size))
-                        status_lbl.grid(row=0, column=1, sticky="e", padx=(0,2))
-
-                        slots.append({"card": card, "name_lbl": name_lbl, "status_lbl": status_lbl})
-
-                    sessions_ui[session_name] = slots
-
-                calendar_widgets[cell_key] = {
-                    "frame": cell_frame,
-                    "date_label": date_label,
-                    "content_frame": content_frame,
-                    "sessions_ui": sessions_ui,
-                    "_render_signature": None
-                }
-        return calendar_widgets
+    def _create_calendar_view(self, parent):
+        view = CalendarView(parent, scale=self.ui_font_scale)
+        view.pack(fill="both", expand=True)
+        return view
 
     @staticmethod
     def _appt_item_session_ext(appt_item):
@@ -292,14 +220,11 @@ class CalendarGridMixin:
                         return True
         return False
 
-    def _update_grid_data(self, start_date, target_widgets, num_weeks, is_future=False):
+    def _update_grid_data(self, start_date, view, week_titles, is_future=False):
+        """從 `start_date`（週一）起，每個標題畫一週。達門檻的提醒也由這裡發出。"""
         today_date = date.today()
         now = datetime.now()
         now_time = now.time()
-        is_low_res = self.screen_height <= 1024
-
-        base_font_size = self.f_sm - 1 if is_low_res else self.f_sm
-        FIXED_SLOTS = 4
 
         # [2026-08-06 外審 P1-01] 只取【已啟用】的醫師門檻表(共用註冊表,與遠期
         # 背景掃描、優先刷新同一份來源)。舊版在這裡硬列四位、又在下面各寫一條
@@ -321,36 +246,17 @@ class CalendarGridMixin:
             if self.show_external_clinics.get() else {}
         )
 
-        for week in range(num_weeks):
+        weeks = []
+        for week, week_title in enumerate(week_titles):
+            days: list[Day] = []
+            weeks.append((week_title, days))
             for day_idx in range(6):
                 current_date = start_date + timedelta(days=(week * 7) + day_idx)
-                cell = target_widgets.get((week, day_idx))
-                if not cell: continue
-
-                date_text = current_date.strftime("%m/%d")
-
+                date_text = f"{current_date.month}/{current_date.day}"
+                weekday_text = "週" + "一二三四五六"[day_idx]
                 if not is_future and current_date < today_date:
-                    if cell.get("_past_rendered"):
-                        continue
-                    # [優化] 隱藏外層，不再暴力摧毀子物件
-                    cell["content_frame"].grid_remove()
-                    cell["frame"].config(style="NoAppt.TFrame")
-                    cell["date_label"].config(text=date_text, style="Past.Date.TLabel")
-                    cell["_past_rendered"] = True
+                    days.append(Day(date_text, weekday_text, past=True))
                     continue
-                else:
-                    if cell.get("_past_rendered", True):
-                        cell["content_frame"].grid() # 恢復顯示
-                        cell["_past_rendered"] = False
-
-                if not is_future and current_date == today_date:
-                    date_label_text = f"{date_text} [今日]"
-                    date_label_style = "Today.Date.TLabel"
-                    frame_style = "Today.TFrame"
-                else:
-                    date_label_text = f"{date_text}"
-                    date_label_style = "Date.TLabel"
-                    frame_style = None
 
                 display_data = {"上午": {}, "下午": {}, "晚上": {}}; weekday_idx = current_date.weekday()
 
@@ -597,13 +503,9 @@ class CalendarGridMixin:
                                         except Exception as e:
                                             logging.error(f"Error checking threshold: {e}")
 
-                                display_name = doc_name
-                                _suf = _EXT_BRANCH_DISPLAY_SUFFIX.get(ext_branch or "")
-                                if _suf:
-                                    display_name += _suf
-                                elif room:
-                                    display_name += f"({_overview_room_label(room)})"
-                                if is_self_paid: display_name += "*"
+                                display_name = doc_name + ("*" if is_self_paid else "")
+                                place = (_EXT_BRANCH_DISPLAY_SUFFIX.get(ext_branch or "", "").strip("()")
+                                         or _overview_room_label(room).removesuffix("診"))
 
                                 # 排序：(1) 非休診列優先，休診／無門診列一律置底
                                 # (2) A101→A102→A103→本院其他→分院；分院內：東區→亞大→惠和→惠盛→其他→老人醫院 (3) 醫師清單順序
@@ -624,7 +526,7 @@ class CalendarGridMixin:
                                     brank = 0
                                 sort_key = (dayoff_tier, zone_bucket, brank, doc_order_idx)
 
-                                display_data[session_name][slot_key] = (display_name, status_text, tag, sort_key)
+                                display_data[session_name][slot_key] = (display_name, place, status_text, tag, sort_key)
 
                 for doc_name, session_name, is_self_paid in self._master_schedule_by_weekday.get(weekday_idx, ()):
                     key_main = (doc_name, None)
@@ -639,7 +541,7 @@ class CalendarGridMixin:
                         suffix = "*" if is_self_paid else ""
                         # 主院預設列無掛號資料＝休診：置底；區域視為本院其他診間
                         sort_key = (1, len(_OVERVIEW_PRIMARY_ROOMS), 0, order_map.get(doc_name, 99))
-                        display_data[session_name][key_main] = (doc_name + suffix, status_text, tag, sort_key)
+                        display_data[session_name][key_main] = (doc_name + suffix, "", status_text, tag, sort_key)
 
                 # 東區慣例推論：其他「同星期幾」曾出現東區同診別，當日卻無東區列時，補「休診」(與網頁未列東區休診之情形)
                 if show_ext_clinics:
@@ -657,78 +559,20 @@ class CalendarGridMixin:
                             ):
                                 continue
                             display_data[session_name][key_ext] = (
-                                doc_name + "(東區分院)",
+                                doc_name, "東區分院",
                                 "休診",
                                 "dayoff",
                                 (1, len(_OVERVIEW_PRIMARY_ROOMS) + 1, 0, order_map.get(doc_name, 99)),
                             )
 
-                has_content = False
-                render_signature = []
-                prepared_session_states = {}
+                days.append(Day(
+                    date_text, weekday_text, today=not is_future and current_date == today_date,
+                    sessions=tuple(
+                        tuple(Row(name, place, status, tag) for name, place, status, tag, _order
+                              in sorted(display_data[session_name].values(), key=lambda row: row[-1]))
+                        for session_name in SESSIONS)))
 
-                # 先為整格建立簽章；若完全沒變，直接跳過整格更新
-                for session_name in ["上午", "下午", "晚上"]:
-                    items = display_data.get(session_name, {})
-                    if items: has_content = True
-                    sorted_clinics = sorted(
-                        items.items(),
-                        key=lambda item: item[1][3],
-                    )
-                    render_signature.append((session_name, tuple((clinic[0], clinic[1], clinic[2]) for _, clinic in sorted_clinics[:FIXED_SLOTS])))
-                    prepared_states = []
-                    for _idx, (_doc_name_key, clinic_data) in enumerate(sorted_clinics[:FIXED_SLOTS]):
-                        final_name, status_text, tag, _ = clinic_data
-
-                        # 一般列白底；休診用淡灰底標記；逾時與一般列同白底（不另套色票）
-                        default_bg = "white"
-                        bg_color = default_bg
-                        fg_color = "#333333"
-                        if tag == 'full':
-                            bg_color = "#FFEBEE"
-                            fg_color = "#C62828"
-                        elif tag == 'alert':
-                            bg_color = "#FFF3E0"
-                            fg_color = "#EF6C00"
-                        elif tag in ('dayoff', 'no_clinic'):
-                            bg_color = "#ECEFF1"
-                            fg_color = "#90A4AE"
-                        elif tag in ('past_time', 'session_past'):
-                            bg_color = "white"
-                            fg_color = "#333333"
-
-                        font_style = ("Microsoft JhengHei UI", base_font_size)
-                        if any(char.isdigit() for char in status_text):
-                            font_style = ("Arial", base_font_size, "bold")
-                        prepared_states.append((final_name, status_text, bg_color, fg_color, font_style))
-                    while len(prepared_states) < FIXED_SLOTS:
-                        prepared_states.append((" ", " ", "white", "#333333", ("Microsoft JhengHei UI", base_font_size)))
-                    prepared_session_states[session_name] = prepared_states
-
-                if frame_style is None:
-                    frame_style = "HasAppt.TFrame" if has_content else "NoAppt.TFrame"
-
-                final_signature = (
-                    date_label_text,
-                    date_label_style,
-                    frame_style,
-                    tuple(render_signature),
-                )
-                if cell.get("_render_signature") == final_signature:
-                    continue
-
-                # --- [優化核心] 只對有變化的格子套用 UI 狀態 ---
-                for session_name in ["上午", "下午", "晚上"]:
-                    slots_ui = cell["sessions_ui"][session_name]
-                    for i, slot_state in enumerate(prepared_session_states[session_name]):
-                        slot = slots_ui[i]
-                        _apply_calendar_slot_state_to(slot, *slot_state)
-
-                cell["date_label"].config(text=date_label_text, style=date_label_style)
-                if cell["frame"].cget("style") != frame_style:
-                    cell["frame"].config(style=frame_style)
-
-                cell["_render_signature"] = final_signature
+        view.show([(title, tuple(days)) for title, days in weeks])
 
     def _schedule_refresh(self):
         """[修正] 節流 (Debounce)：160ms 內多次資料到達只觸發一次重繪，避免多位醫師觸發多次全重繪"""
@@ -746,7 +590,7 @@ class CalendarGridMixin:
 
     def refresh_all_calendars(self):
         start_date = date.today() - timedelta(days=date.today().weekday())
-        self._update_grid_data(start_date, self.summary_calendar_widgets, 2)
+        self._update_grid_data(start_date, self.summary_calendar, ("本週", "下週"))
         # [2026-07-17] 行事曆只涵蓋本週一+2 週且未來分頁不寄信 → 遠期掛滿的診次靠這支
         # 不依賴 UI 的掃描補上(純讀既有快取,不增加院方請求)。
         self._scan_future_stop_signup_alerts()

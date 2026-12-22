@@ -1279,7 +1279,7 @@ def test_overview_doctor_row_always_shows_room():
     assert label("G06診") == "G06診"
     assert label("A108診") == "A108診"
     assert "room not in _OVERVIEW_PRIMARY_ROOMS" not in source
-    assert 'display_name += f"({_overview_room_label(room)})"' in source
+    assert '_overview_room_label(room).removesuffix("診")' in source
 
 
 def test_clinic_widget_mode_floating_only_no_appbar():

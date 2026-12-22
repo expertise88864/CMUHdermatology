@@ -307,39 +307,6 @@ class TestConfigIfChanged:
         assert w.config_calls == [{"fg": "#111"}]
 
 
-class TestApplyCalendarSlotState:
-
-    def _slot(self):
-        return {"card": _FakeWidget(), "name_lbl": _FakeWidget(),
-                "status_lbl": _FakeWidget()}
-
-    def test_the_same_state_twice_only_draws_once(self):
-        slot = self._slot()
-        args = ("王醫師", "看診中", "#fff", "#000", ("Arial", 10))
-        assert tw.apply_calendar_slot_state(slot, *args) is True
-        assert tw.apply_calendar_slot_state(slot, *args) is False
-        assert len(slot["card"].config_calls) == 1
-
-    def test_all_three_widgets_move_together(self):
-        """★整組一起換★ 只換其中一個會出現「新醫師配舊班別底色」的中間狀態。"""
-        slot = self._slot()
-        tw.apply_calendar_slot_state(slot, "王醫師", "看診中", "#fff", "#000",
-                                     ("Arial", 10))
-        assert slot["card"].config_calls[0] == {"bg": "#fff"}
-        assert slot["name_lbl"].config_calls[0]["text"] == "王醫師"
-        assert slot["status_lbl"].config_calls[0]["text"] == "看診中"
-
-    def test_any_single_field_change_counts_as_a_change(self):
-        base = ("王醫師", "看診中", "#fff", "#000", ("Arial", 10))
-        for i in range(len(base)):
-            slot = self._slot()
-            tw.apply_calendar_slot_state(slot, *base)
-            changed = list(base)
-            changed[i] = "★不同★" if i < 4 else ("Arial", 12)
-            assert tw.apply_calendar_slot_state(slot, *changed) is True, (
-                f"第 {i} 個欄位改了卻沒重繪")
-
-
 # ── 分層本身 ─────────────────────────────────────────────────────────────
 def test_the_moved_modules_do_not_drag_tkinter_in():
     """`tk_widgets` 不 import tkinter —— 那正是它可以用假 widget 測的原因。"""
