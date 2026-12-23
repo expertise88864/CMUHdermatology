@@ -4,11 +4,12 @@ import sys
 import tkinter as tk
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from cmuh_common import program_launcher
-from dxcodes import body_map, catalog, general, sites, words
+from dxcodes import body_map, catalog, general, sites, specialty, usage, words
 from dxcodes.book import Book, only_old, visit
 from dxcodes.search import Search
 from dxcodes.usage import HALF_LIFE, Usage
@@ -268,9 +269,114 @@ def test_pick_the_site_on_the_picture(window):
 def test_every_category_opens(window):
     for chapter, sections in catalog.CHAPTERS:
         for place in (chapter, *(f"{chapter}/{section.name}" for section in sections)):
-            window._picked.set(place)
-            window._browse()
+            window.side.pick(place)
             assert _names(window), place
+
+
+def _inside(window):
+    """看得到的次分類。"""
+    return [str(row.cget("text")) for _head, inside in window.side._chapters.values() if inside.winfo_manager()
+            for row in inside.winfo_children()[1].winfo_children()]
+
+
+def test_a_category_opens_and_closes_with_the_same_click(window):
+    head = window.side._chapters["毛髮指甲汗腺"][0]
+    head.invoke()
+    names = _names(window)
+    assert _inside(window) == ["掉髮與毛髮", "指甲", "汗腺"] and str(head.cget("style")).startswith("Open")
+    window.list.pick(names[3])
+    head.invoke()
+    assert _inside(window) == [] and str(head.cget("style")).startswith("Shut")
+    assert _names(window) == names and window.list.current == names[3]      # 只是收合，清單不動
+    head.invoke()
+    assert _inside(window)
+    window.side.pick("毛髮指甲汗腺/指甲")
+    head.invoke()                                           # 在次分類時點大分類：收起來，列整類
+    assert _inside(window) == [] and _names(window) == names
+    window.side.pick("感染")
+    window.side.pick("腫瘤")
+    assert _inside(window) == [section.name for section in dict(catalog.CHAPTERS)["腫瘤"]]        # 一次只開一個
+
+
+def test_a_category_is_shown_not_closed_when_coming_from_a_search(window):
+    window.side.pick("感染")
+    names = _names(window)
+    window.query.set("乾癬")
+    assert window.side.current.get() == ""
+    window.side.pick("感染")
+    assert _names(window) == names and _inside(window) and window.query.get() == ""
+    window._open("@a")                                      # 部位圖也一樣
+    window.side.pick("感染")
+    assert _names(window) == names and _inside(window)
+    window._clear()
+    assert _inside(window) == [] and _names(window) == list(catalog.COMMON)
+
+
+def test_every_section_of_the_longest_category_can_be_reached(window):
+    root = window.window
+    root.geometry("980x600")
+    root.deiconify()
+    root.update()
+    window.side.pick("其他科別")
+    root.update()
+    head, inside = window.side._chapters["其他科別"]
+    canvas = window.side._area._canvas
+    assert abs(head.winfo_y() - canvas.canvasy(0)) < 3      # 打開的那一類捲到最上面
+    canvas.yview_moveto(1)
+    assert inside.winfo_y() + inside.winfo_height() <= canvas.canvasy(canvas.winfo_height()) + 2
+
+
+# ── 縮寫科別 ──
+def test_the_specialties_are_chosen_at_the_bottom_left_and_kept(window, tmp_path):
+    picker = window.specialties
+    assert picker.ticked == specialty.DEFAULT and picker.button.cget("text") == "通用、皮膚科" and not picker.is_open
+    picker.button.invoke()
+    assert picker.is_open
+    window.query.set("AS")
+    assert _names(window)[0] == "M45.9"
+    ticks = {str(one.cget("text")): one for one in _all(picker.panel) if one.winfo_class() == "TCheckbutton"}
+    assert tuple(ticks) == specialty.NAMES
+    ticks["心臟血管"].invoke()
+    assert _names(window)[0] == "I35.0" and picker.button.cget("text") == "皮膚科等 3 科"      # 勾了馬上換順序
+    assert Usage(str(tmp_path / "dx.json")).specialties == ("通用", "皮膚科", "心臟血管")
+    window._clear()                                         # Esc 先關面板，搜尋的字留著
+    assert not picker.is_open and window.query.get() == "AS"
+    window._usage.add("L40.0")                              # 記常用時不會把科別弄丟
+    assert "心臟血管" in Usage(str(tmp_path / "dx.json")).specialties
+    picker._reset()
+    assert picker.ticked == specialty.DEFAULT and _names(window)[0] == "M45.9"
+
+
+def test_clicking_elsewhere_closes_the_specialties(window):
+    picker = window.specialties
+    picker.toggle()
+    picker._elsewhere(SimpleNamespace(widget=next(one for one in _all(picker.panel) if one.winfo_class() == "TCheckbutton")))
+    assert picker.is_open
+    picker._elsewhere(SimpleNamespace(widget=window.list._canvas))
+    assert not picker.is_open
+
+
+def test_specialties_that_cannot_be_saved_are_said(window, monkeypatch):
+    monkeypatch.setattr(usage, "atomic_write_json", _refuse)
+    window.specialties.ticks["眼科"].set(True)
+    window.specialties._tell()
+    assert "存不起來" in window.status.cget("text")
+
+
+def _refuse(*_args):
+    raise OSError
+
+
+def _all(widget):
+    return [one for child in widget.winfo_children() for one in (child, *_all(child))]
+
+
+def test_specialties_chosen_before_they_moved_here_are_kept(tmp_path):
+    path = str(tmp_path / "dx.json")
+    assert Usage(path, older=["皮膚科", "眼科"]).specialties == ("皮膚科", "眼科")
+    first = Usage(path)
+    assert first.specialties == specialty.DEFAULT and first.set_specialties(())
+    assert Usage(path, older=["眼科"]).specialties == ()    # 全部取消也算選過
 
 
 def test_a_failed_copy_is_said_and_not_counted(window):

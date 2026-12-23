@@ -192,6 +192,15 @@ class ScrollArea(ttk.Frame):
     def to_top(self) -> None:
         self._canvas.yview_moveto(0)
 
+    def reveal(self, first: tk.Misc, last: tk.Misc) -> None:
+        """捲到從 `first` 到 `last` 都看得到；放不下時以 `first` 為準。"""
+        whole, room = self.body.winfo_reqheight(), self._canvas.winfo_height()
+        top, bottom = first.winfo_y(), last.winfo_y() + last.winfo_reqheight()
+        seen = self._canvas.canvasy(0)
+        self._canvas.configure(scrollregion=(0, 0, 1, whole))
+        if bottom > seen + room or top < seen:
+            self._canvas.yview_moveto(max(0, min(top, bottom - room)) / max(1, whole))
+
     def ask_for(self, width: int, height: int, background: str) -> None:
         """自己決定要多大（視窗跟著內容大小時用），以及底色。"""
         self._canvas.configure(width=width, height=height, background=background)

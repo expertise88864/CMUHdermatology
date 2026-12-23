@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import zip_longest
 
-from . import catalog, general, shorthand, sites, words
+from . import catalog, general, shorthand, sites, specialty, words
 from .book import Book, only_old, visit
 
 _ICD10 = re.compile(r"[a-z]\d[0-9a-z]?(?:\.?[0-9a-z]{0,4})?")
@@ -42,8 +42,9 @@ class Found:
 
 
 class Search:
-    def __init__(self, book: Book, score: Callable[[str], float] = lambda _name: 0.0) -> None:
-        self._book, self._score = book, score
+    def __init__(self, book: Book, score: Callable[[str], float] = lambda _name: 0.0,
+                 ticked: Callable[[], Iterable[str]] = lambda: specialty.DEFAULT) -> None:
+        self._book, self._score, self._ticked = book, score, ticked
 
     # ── 一個詞對上哪些代碼 ──
     def _codes(self, token: str) -> dict[int, int]:
@@ -116,7 +117,7 @@ class Search:
     def _abbreviated(self, query: str) -> list[str]:
         """縮寫可能的意思，皮膚科的在前面。"""
         name = query.strip().upper()
-        ours = (*catalog.SHORT.get(name, ()), *shorthand.everywhere(query))
+        ours = (*catalog.SHORT.get(name, ()), *shorthand.everywhere(query, self._ticked()), *shorthand.everywhere(query))
         others = (code for code in self._short.get(name, ()) if code not in ours)
         return [*dict.fromkeys(ours), *sorted(others, key=lambda code: not self._book.skin[self._book.row[code]])]
 
@@ -276,8 +277,11 @@ class Search:
             front = [name if (name := "@" + book.groups[book.row[code]]) in items else code for code in ours]
             items = [*front, *(name for name in items if name not in front and name not in ours)]
             note = note or (_MANY if len(items) > 1 else "")
-        if ours := [code for code in shorthand.everywhere(query) if code not in items[:max(1, len(front))]]:     # 其他科的意思接在後面，再來才是「開頭像」的
-            n = len(front) or int(bool(items) and (items[0] == exact or self._is_called(items[0], query)))
+        mine = shorthand.everywhere(query, self._ticked())      # 勾選的科別的意思先列
+        ours = list(dict.fromkeys((*mine, *shorthand.everywhere(query))))
+        first_is_ours = bool(items) and (items[0] in mine or bool(specialty.of(self._book.codes[self._first_row(items[0])]) & (set(self._ticked()) - {specialty.GENERAL})))
+        if ours := [code for code in ours if code not in items[:max(1, len(front))] or mine and not front and not first_is_ours]:     # 其他科的意思接在後面，再來才是「開頭像」的
+            n = len(front) or int(bool(items) and (first_is_ours or not mine) and (items[0] == exact or self._is_called(items[0], query)))
             items = [*items[:n], *(code for code in ours if code not in items[:n]), *(name for name in items[n:] if name not in ours)]
             note = note or (_MANY if len(ours) > 1 else "")
         if extra := [code for code in short if code not in items and "@" + book.groups[book.row[code]] not in items]:

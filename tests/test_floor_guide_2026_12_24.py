@@ -20,7 +20,8 @@ def _where(query):
     ("MICU", ["G12 樓"]), ("RICU", ["G9 樓"]), ("CCU", ["G8 樓"]), ("SICU", ["C8 樓", "H2 樓"]), ("NSICU", ["H3 樓"]), ("NICU", ["B5 樓"]),
     ("272", ["E2 樓"]), ("272診", ["E2 樓"]), ("171", ["G1 樓"]), ("B98", ["C6 樓"]), ("J103", ["1 樓"]), ("011", ["H地下 1 樓"]), ("966", ["I9 樓"]),
     ("產房", ["C7 樓"]), ("安寧", ["E11 樓"]), ("急診", ["H1 樓"]), ("ER", ["H1 樓"]), ("dermatology", ["A1 樓"]), ("燒燙傷", ["G14 樓"]),
-    ("C15", ["C14–18 樓"]), ("C棟15樓", ["C14–18 樓"]), ("精神科病房", ["E9–10 樓"]),
+    ("C15", ["C15 樓"]), ("C棟15樓", ["C15 樓"]), ("A8", ["A8 樓"]), ("H10", ["H10 樓"]), ("E9", ["E9 樓"]), ("K8", ["K8 樓"]), ("I10", ["I10 樓"]),
+    ("ED", ["H1 樓"]), ("NSCU", ["H3 樓"]), ("SCU1", ["C8 樓"]), ("SCU2", ["H2 樓"]), ("BR", ["C9 樓"]), ("SBR", ["B5 樓"]), ("BURN", ["G14 樓"]), ("DR", ["C7 樓"]), ("CATH", ["B3 樓", "H地下 1 樓"]), ("精神科病房", ["E9–10 樓"]),
     ("", []), ("  ", []), ("zzz", []), ("999", []), ("(", []),
 ])
 def test_where_things_are(query, where):
@@ -63,6 +64,23 @@ def test_the_page_is_read_floor_by_floor():
       門診(1~2) CLINIC (1~2) 抹片室 PAP RM.</div></div></div> 商家資訊 SHOP'''
     assert build.places(page) == [("甲大樓", "A", "B1F", "心功能室(超音波) CARDIAC RM."), ("甲大樓", "A", "B1F", "門診(1~2) CLINIC (1~2)"),
                                   ("甲大樓", "A", "B1F", "抹片室 PAP RM.")]
+
+
+def test_every_nursing_station_of_the_inpatient_system_is_known():
+    """住院系統選單上的護理站：不是查得到位置，就是明說還沒有位置資料。"""
+    listed = """A5 A6 A7 A8 B3 B5 B6 B7 B8 B9 BR BURN C3 C5 C7 C8 C9 C10 C11 C12 C13 C14 C15 C16 C17 C18 C19 C20 CATH CCU DIAN DR
+        E7 E8 E9 E10 E11 ED ED-P H1 H5 H6 H7 H8 H9 H10 H11 H12 H13 H14 I3 I5 I6 I8 I10 K8 K9 MCU2 MICU NB NICU NSCU OICU PACU PD PICU PORA
+        RCC1 RCC2 RCC3 RCU1 RCU2 RCW RCW1 RCW2 RCW3 RICU SBR SCU1 SCU2 SNCU SVHC VIP""".split()
+    assert len(listed) == 83
+    for code in listed:
+        assert bool(floor_guide.find(code)) != bool(floor_guide.awaiting(code)), code
+        assert floor_guide.awaiting(f"{code.lower()} 護理站") == floor_guide.awaiting(code)
+    assert floor_guide.awaiting("RCU1") == "RCU1" and len(floor_guide.UNPLACED) == 16 and not floor_guide.awaiting("") and not floor_guide.awaiting("ZZZ")
+
+
+def test_the_ward_of_a_floor_comes_first():
+    for code in ("C8", "C19", "H5", "H11"):
+        assert "病房" in floor_guide.find(code)[0].name, code
 
 
 def test_a_building_and_a_floor_can_be_asked():

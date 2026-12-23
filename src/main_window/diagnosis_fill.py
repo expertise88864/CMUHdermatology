@@ -21,7 +21,9 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from cmuh_common import his_diagnosis, ui_theme as theme
+from cmuh_common.atomic_io import safe_load_json
 from cmuh_common.his_diagnosis import Chart, Stopped
+from cmuh_common.paths import get_conf_path
 from cmuh_common.ui_layout import ScrollArea
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import SubsystemInterrupted, _hotkey_awaiting_user_scope, check_stop
@@ -348,9 +350,11 @@ class DiagnosisFillMixin:
             raise
 
     def _specialties(self) -> tuple[str, ...]:
-        """設定頁勾了哪幾科的縮寫。"""
+        """診斷碼快查左下角勾了哪幾科的縮寫；每次按都重讀，剛改的馬上算數。"""
         from dxcodes import specialty
-        return specialty.clean(self.threshold_settings.get("diagnosis_specialties"))
+        saved = safe_load_json(get_conf_path("diagnosis_codes.json"), {}, backup_on_corrupt=False)
+        older = self.threshold_settings.get("diagnosis_specialties")            # 以前存在主程式的設定檔
+        return specialty.clean(saved.get("specialties", older) if isinstance(saved, dict) else older)
 
     @staticmethod
     def _nothing_new(chart: Chart, reader: Reader) -> tuple[str, str]:

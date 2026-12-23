@@ -1,4 +1,4 @@
-"""「帶入診斷碼」把病歷裡的診斷分成三種：確定有、不確定、病歷寫沒有；縮寫照設定頁勾選的科別認。病歷都是自己編的。"""
+"""「帶入診斷碼」把病歷裡的診斷分成三種：確定有、不確定、病歷寫沒有；縮寫照勾選的科別認。病歷都是自己編的。"""
 import re
 import tkinter as tk
 from datetime import date
@@ -11,7 +11,8 @@ from cmuh_common import ui_theme as theme
 from dxcodes import catalog, general, specialty, words
 from dxcodes.book import Book
 from dxcodes.notes import FAMILY, Reader
-from main_window import diagnosis_fill as fill, settings_page
+from dxcodes.usage import Usage
+from main_window import diagnosis_fill as fill
 
 TODAY = date(2026, 12, 23)
 DATA = Path(__file__).parent / "data"
@@ -195,15 +196,16 @@ def test_the_window_keeps_the_denied_ones_behind_one_button(tk_root, reader):
     assert window.answer[denied[0]] is True
 
 
-# ── 設定頁 ─────────────────────────────────────────────────────────
-def test_the_settings_page_ticks_follow_the_saved_value_both_ways(tk_root):
-    page = settings_page.SettingsPageMixin()
-    page.root, page.diagnosis_specialties_var = tk_root, tk.StringVar(tk_root, "通用、皮膚科")
-    frame = ttk.Frame(tk_root)
-    page._build_code_settings(frame)
-    ticks = {str(one.cget("text")): one for one in _every(frame) if one.winfo_class() == "TCheckbutton"}
-    assert tuple(ticks) == specialty.NAMES and [name for name, one in ticks.items() if one.instate(["selected"])] == ["通用", "皮膚科"]
-    ticks["眼科"].invoke()
-    assert page.diagnosis_specialties_var.get() == "通用、皮膚科、眼科"
-    page.diagnosis_specialties_var.set("皮膚科")               # 捨棄修改
-    assert [name for name, one in ticks.items() if one.instate(["selected"])] == ["皮膚科"]
+# ── 科別存在哪裡 ───────────────────────────────────────────────────
+def test_f7_reads_what_was_ticked_in_the_finder_every_time(tmp_path, monkeypatch):
+    path = tmp_path / "diagnosis_codes.json"
+    monkeypatch.setattr(fill, "get_conf_path", lambda name: str(tmp_path / name))
+    app = fill.DiagnosisFillMixin()
+    app.threshold_settings = {}
+    assert app._specialties() == specialty.DEFAULT
+    app.threshold_settings = {"diagnosis_specialties": ["眼科"]}            # 以前在主程式的設定頁選的
+    assert app._specialties() == ("眼科",)
+    Usage(str(path)).set_specialties(("皮膚科", "神經"))
+    assert app._specialties() == ("皮膚科", "神經")
+    path.write_text("壞掉", encoding="utf-8")
+    assert app._specialties() == ("眼科",) and path.exists()                # 快查的檔案由快查自己處理

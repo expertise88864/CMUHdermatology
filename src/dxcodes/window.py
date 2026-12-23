@@ -18,6 +18,7 @@ from .book import Book, only_old, visit
 from .details import Details
 from .result_list import Line, ResultList
 from .search import Search
+from .side import SideList, SpecialtyPicker
 from .usage import Usage
 
 TITLE = "診斷碼快查"
@@ -76,10 +77,13 @@ class DiagnosisWindow:
         page.pack(fill="both", expand=True)
         page.columnconfigure(1, weight=1)
         page.rowconfigure(0, weight=1)
-        self._side = ttk.Frame(page)
-        self._side.grid(row=0, column=0, sticky="ns", padx=(0, gap))
-        self._picked = tk.StringVar(window, self._place)
-        self._draw_side()
+        left = ttk.Frame(page)
+        left.grid(row=0, column=0, sticky="ns", padx=(0, gap))
+        self.specialties = SpecialtyPicker(left, window, fonts, self._usage.specialties, self._specialties_changed, self.entry.focus_set)
+        self.specialties.pack(side="bottom", fill="x")
+        ttk.Separator(left).pack(side="bottom", fill="x", pady=px(window, 10))
+        self.side = SideList(left, _CHAPTERS, self._place, self._browse, self._shows_category)
+        self.side.pack(fill="both", expand=True)
 
         middle = ttk.Frame(page)
         middle.grid(row=0, column=1, sticky="nsew")
@@ -107,28 +111,8 @@ class DiagnosisWindow:
         self.details.pack(side="bottom", fill="both", expand=True)
         self.list.show((), "正在讀取診斷碼…")
 
-    def _draw_side(self) -> None:
-        for child in self._side.winfo_children():
-            child.destroy()
-
-        def add(parent: tk.Misc, text: str, value: str, style: str = "Side.TRadiobutton", width: int = 19) -> None:
-            ttk.Radiobutton(parent, text=text, value=value, variable=self._picked, style=style, width=width,
-                            command=self._browse).pack(fill="x", pady=1)
-
-        add(self._side, "　 常用", "常用")
-        opened = self._place.split("/")[0]
-        for chapter, sections in _CHAPTERS:
-            if chapter != opened:
-                add(self._side, f"＋ {chapter}", chapter)
-                continue
-            add(self._side, f"－ {chapter}", chapter, "Open.Side.TRadiobutton")
-            inside = ttk.Frame(self._side)              # 次分類縮進去，左邊一條線表示屬於上面那一類
-            inside.pack(fill="x", padx=(px(self.window, 18), 0), pady=(0, px(self.window, 8)))
-            tk.Frame(inside, background=theme.LINK, width=px(self.window, 2)).pack(side="left", fill="y", padx=(0, px(self.window, 6)))
-            names = ttk.Frame(inside)
-            names.pack(side="left", fill="x", expand=True)
-            for section in sections:
-                add(names, section.name, f"{chapter}/{section.name}", "Inner.Side.TRadiobutton", 16)
+    def _shows_category(self) -> bool:
+        return not self.query.get().strip() and not self._group
 
     # ── 讀資料 ──
     def _load(self, load: Callable[[], Book]) -> None:
@@ -147,7 +131,7 @@ class DiagnosisWindow:
         if self.book is None:
             self.list.show((), "讀不到診斷碼資料。請關掉這個視窗，從主程式重新開啟；還是不行請更新主程式。")
             return
-        self._search = Search(self.book, self._usage.score)
+        self._search = Search(self.book, self._usage.score, lambda: self._usage.specialties)
         year, month, day = self.book.edition[:3], self.book.edition[3:5], self.book.edition[5:]
         self._source = f"資料來源：衛生福利部中央健康保險署（{year}/{month}/{day} 更新）"
         self.status.configure(text=self._source)
@@ -181,7 +165,7 @@ class DiagnosisWindow:
         if self.book is None:
             return
         query, note, visits = self.query.get().strip(), "", ""
-        self._picked.set("" if query else self._place)
+        self.side.current.set("" if query else self._place)
         if self._group:
             self._back.pack(side="left", padx=(px(self.window, 12), 0), before=self.heading)
             lines, title = self._group_lines()
@@ -194,12 +178,13 @@ class DiagnosisWindow:
             lines = [replace(line, known_as=self._search.known_as(line.name, query)) for line in self._lines((("", found.items),))]
             note, visits = found.note, found.visits
             more = found.total - len(found.items)
-            title = f"找到 {found.total} 個" + (f"，先列 {len(found.items)} 個；多打一個詞可以縮小範圍" if more else "")
+            title = f"找到 {found.total} 個"
+            note += f"先列 {len(found.items)} 個，多打一個詞可以縮小範圍。" if more else ""
         elif not self._group:
             lines, title = self._category_lines()
         self.heading.configure(text=title if lines or not query else "找不到")
         if visits and visits != "A":
-            self._visits.pack(side="right")
+            self._visits.pack(side="right", before=self.heading)        # 先留位置給按鈕，標題太長就切標題
         else:
             self._visits.pack_forget()
         if note:
@@ -267,13 +252,15 @@ class DiagnosisWindow:
         self.entry.focus_set()
 
     def _clear(self) -> None:
-        """清掉搜尋；已經是空的就從部位圖退回清單，再回到常用。"""
+        """清掉搜尋；已經是空的就從部位圖退回清單，再回到常用。科別的面板開著時先關掉它。"""
+        if self.specialties.close():
+            return
         if not self.query.get():
             if self._group:
                 self._leave_group()
             else:
                 self._place = "常用"
-                self._draw_side()
+                self.side.open("")
             self._refresh()
         self.query.set("")
         self.entry.focus_set()
@@ -285,13 +272,23 @@ class DiagnosisWindow:
         self._leave_group()
         self._refresh()
 
-    def _browse(self) -> None:
-        self._place = self._picked.get()
-        self._draw_side()
+    def _browse(self, place: str) -> None:
+        if place == self._place and self._shows_category():
+            return                              # 只是收合：清單停在原來的地方
+        self._place = place
+        self.entry.focus_set()                  # 點完分類可以直接打字
         self._leave_group()
         if self.query.get():
             self.query.set("")                  # 會重新列一次
         else:
+            self._refresh()
+
+    def _specialties_changed(self, ticked: tuple[str, ...]) -> None:
+        if self._usage.set_specialties(ticked):
+            self.status.configure(text="縮寫科別已儲存", foreground=theme.GOOD)
+        else:
+            self.status.configure(text="縮寫科別存不起來，關掉這個視窗後會回到原來的設定。", foreground=theme.STOPPED.ink)
+        if self.query.get().strip():
             self._refresh()
 
     def _region(self, region: str) -> None:

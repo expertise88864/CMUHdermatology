@@ -134,11 +134,15 @@ class _Images:
             layers.append((_line(points, 1.7 * self._factor), tick))
         return self.paint(side + gap, side, layers)
 
-    def arrow(self, colour: str, up: bool = False, size: float = 16, height: float = 16) -> tk.PhotoImage:
+    def arrow(self, colour: str, up: bool = False, size: float = 16, height: float = 16, right: bool = False, on: str = "") -> tk.PhotoImage:
+        """`on`：畫在這個底色上（圖片沒有透明的部分）。"""
         w, h, reach = self.px(size), self.px(height), 3.6 * self._factor
         lift = reach / 2 * (1 if up else -1)
         points = ((w / 2 - reach, h / 2 + lift), (w / 2, h / 2 - lift), (w / 2 + reach, h / 2 + lift))
-        return self.paint(w, h, [(_line(points, 1.4 * self._factor), colour)])
+        if right:
+            points = ((w / 2 - reach / 2, h / 2 - reach), (w / 2 + reach / 2, h / 2), (w / 2 - reach / 2, h / 2 + reach))
+        ground = [(_box(w, h, 0), on)] if on else []
+        return self.paint(w, h, [*ground, (_line(points, 1.4 * self._factor), colour)])
 
     def thumb(self, colour: str, upright: bool) -> tk.PhotoImage:
         """捲軸：細長、兩端圓，四周留白。"""
@@ -234,6 +238,10 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     style.configure("TMenubutton", font=font, padding=(images.px(14), images.px(6), images.px(2), images.px(6)),
                     foreground=theme.INK)
     style.map("TMenubutton", foreground=[("disabled", theme.FADED)], background=[])
+    style.element_create("Pick.arrow", "image", images.arrow(_ARROW, up=True), sticky="")
+    style.layout("Pick.TButton", [("Quiet.face", {"sticky": "nswe", "children": [("Button.padding", {"sticky": "nswe", "children": [   # 按了往上打開面板
+        ("Pick.arrow", {"side": "right", "sticky": ""}), ("Button.label", {"side": "left", "sticky": "nswe"})]})]})])
+    style.configure("Pick.TButton", font=font, anchor="w", padding=(images.px(12), images.px(6), images.px(8), images.px(6)), width=0)
     style.configure("Primary.TButton", foreground=theme.SURFACE)
     style.configure("Link.TButton", foreground=theme.MUTED, padding=(images.px(8), images.px(3)), anchor="w")
     style.map("Link.TButton", foreground=[("active", theme.INK)])
@@ -243,7 +251,13 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     style.layout("Side.TRadiobutton", layout("Side", "Radiobutton"))         # 頁內左邊的分類
     style.configure("Side.TRadiobutton", font=font, padding=(images.px(12), images.px(7)), foreground=theme.MUTED)
     style.map("Side.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])
-    style.configure("Open.Side.TRadiobutton", font=(*font, "bold"), foreground=theme.INK)        # 展開中的分類
+    for name, right in (("Shut", True), ("Open", False)):                                     # 可以收合的分類：右邊的箭頭表示開合
+        style.element_create(f"{name}.arrow", "image", images.arrow(_ARROW, right=right), ("selected", images.arrow(theme.INK, right=right, on=theme.SELECTED)),
+                             ("active", images.arrow(theme.INK, right=right, on=theme.HOVER)), sticky="")
+        style.layout(f"{name}.Side.TRadiobutton", [("Side.face", {"sticky": "nswe", "children": [("Radiobutton.padding", {"sticky": "nswe", "children": [
+            (f"{name}.arrow", {"side": "right", "sticky": ""}), ("Radiobutton.label", {"side": "left", "sticky": "nswe"})]})]})])
+        style.configure(f"{name}.Side.TRadiobutton", padding=(images.px(12), images.px(7), images.px(8), images.px(7)))
+    style.configure("Open.Side.TRadiobutton", font=(*font, "bold"), foreground=theme.INK)
     style.configure("Inner.Side.TRadiobutton", padding=(images.px(10), images.px(5)))            # 它下面的次分類
 
 

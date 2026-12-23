@@ -58,15 +58,15 @@ def meanings(short: str, ticked: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(code for name in ticked for code in BY_SPECIALTY.get(name, {}).get(short, ())))
 
 
-@lru_cache(maxsize=1)
-def _everywhere() -> dict[str, tuple[str, ...]]:
+@lru_cache(maxsize=8)
+def _everywhere(names: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
     found: dict[str, dict[str, None]] = {}
-    for table in BY_SPECIALTY.values():
-        for short, each in table.items():
+    for name in names:
+        for short, each in BY_SPECIALTY[name].items():
             found.setdefault(short.upper(), {}).update(dict.fromkeys(each))
     return {short: tuple(each) for short, each in found.items()}
 
 
-def everywhere(typed: str) -> tuple[str, ...]:
-    """快查用：每一科的意思都列，不分大小寫。"""
-    return _everywhere().get(typed.strip().upper(), ())
+def everywhere(typed: str, names: Iterable[str] = tuple(BY_SPECIALTY)) -> tuple[str, ...]:
+    """快查用：在這幾科（沒說就是每一科）是什麼意思，不分大小寫。"""
+    return _everywhere(tuple(names)).get(typed.strip().upper(), ())

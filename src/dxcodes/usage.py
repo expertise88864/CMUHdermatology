@@ -1,4 +1,4 @@
-"""記住常用與釘選的診斷碼。只存代碼、次數與日期，沒有任何病人資料。"""
+"""記住常用與釘選的診斷碼、縮寫科別。只存代碼、次數、日期與科別，沒有任何病人資料。"""
 from __future__ import annotations
 
 import logging
@@ -7,18 +7,22 @@ from datetime import date
 
 from cmuh_common.atomic_io import atomic_write_json, safe_load_json
 
+from . import specialty
+
 HALF_LIFE = 45          # 這麼多天沒用，分量減半；以前常用、現在不用的會慢慢往後退
 
 
 class Usage:
     """`name` 是 ICD-10 代碼，或「@」加上部位診斷的字母。"""
 
-    def __init__(self, path: str, today: Callable[[], date] = date.today) -> None:
+    def __init__(self, path: str, today: Callable[[], date] = date.today, older: object = None) -> None:
+        """`older`：還沒在快查裡選過科別時用的（以前存在主程式的設定檔）。"""
         self._path, self._today = path, today
         saved = safe_load_json(path, {})
         saved = saved if isinstance(saved, dict) else {}
         pinned, used = saved.get("pinned"), saved.get("used")
         self.pinned: list[str] = [str(name) for name in pinned] if isinstance(pinned, list) else []
+        self.specialties = specialty.clean(saved.get("specialties", older))
         self._used: dict[str, tuple[float, int]] = {}
         for name, value in (used.items() if isinstance(used, dict) else ()):
             try:
@@ -48,8 +52,15 @@ class Usage:
         self._save()
         return name in self.pinned
 
-    def _save(self) -> None:
+    def set_specialties(self, names: tuple[str, ...]) -> bool:
+        """回傳有沒有存好。"""
+        self.specialties = names
+        return self._save()
+
+    def _save(self) -> bool:
         try:
-            atomic_write_json(self._path, {"pinned": self.pinned, "used": self._used})
+            atomic_write_json(self._path, {"pinned": self.pinned, "used": self._used, "specialties": self.specialties})
         except OSError:
             logging.warning("[診斷碼] 常用紀錄存不起來（不影響查詢）", exc_info=True)
+            return False
+        return True

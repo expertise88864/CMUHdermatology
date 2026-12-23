@@ -511,7 +511,7 @@ HIS 基線、會診顯示與 maintain 降量是使用者後續另行指定的修
 | SQLite | `delivery_ledger.sqlite3` 及診斷資料庫在 WAL 模式下可能另有 `-wal`、`-shm`；先停止所有 writer、關閉連線後備份完整狀態，不能在持續寫入時只複製主檔。無法確認停機一致性時先保留整組原檔，不自行拼接。 |
 | 稽核鏈 | `action_ledger.jsonl`、anchor 及輪替代檔成組保存；單獨留最新 JSONL 不能證明完整鏈。 |
 | 復原證據 | `.updater_commit.journal`、相應 `.bak`／交易備份、`.multiwrite.manifest.json` 與其備份一起保留，交由正式復原；不任意清除。 |
-| 診斷碼快查的常用與釘選 | `settings/diagnosis_codes.json`，只有代碼、次數與日期；刪掉只會回到預設的常用清單。官方代碼的更新方式見 `tools/diagnosis_codes/build.py` 開頭。 |
+| 診斷碼快查的常用、釘選與縮寫科別 | `settings/diagnosis_codes.json`，只有代碼、次數、日期與科別；刪掉只會回到預設的常用清單和科別。只有快查會寫這個檔，主程式只讀。官方代碼的更新方式見 `tools/diagnosis_codes/build.py` 開頭。 |
 | 可重建快取 | `.deps_cache`（各程式的「套件已核對過」紀錄，見 `src/cmuh_common/deps_record.py`；刪掉只會讓下次啟動重新核對）、Python bytecode 可重新建立；不是寄送／打卡去重紀錄。抑制旗標與鎖檔不是業務去重解鎖工具，不以刪檔作為恢復手段。 |
 
 新增整合回歸用同步 checkpoint 終止自建程序，透過新程序的真啟動器／resolver／復原及讀取端驗證四類情境：更新提交中斷、設定多檔交易中斷、程式回退保留較新狀態、真檔案鎖定後重試。省略更新 journal 或設定復原的負向案例會違反一致性斷言。回退比較配套程式雜湊，保留合成狀態全部位元組、真 SQLite 已寄／unknown 去重及 JSONL 鏈；打卡 pending、排班定案的測試資料只證明未被覆蓋，其業務語意沿用現有狀態機回歸。非寫入例外用替代入口驗證，不執行真正排班／HIS／寄信／打卡。這不是斷電、磁碟損壞或院內驗收。
@@ -554,7 +554,7 @@ $rebuildPython = '.pytest_cache/rebuild-venv/Scripts/python.exe'
 - 皮膚科診斷排在前面，其他病史排在後面；病人原有的診斷不移動。
 - HIS 每組旁邊的 R/O 勾選框不勾。
 - 分三種列（`notes.Reading`）：確定有的照上面的規則先勾；不確定的列出但不勾，下面一行附病歷原文；病歷寫沒有的（否認、no、(-)、已排除、家人的）收在最下面一行「病歷寫沒有（n）」，點開才看得到，也不勾。已經有同一類（前三碼相同）的不再加。
-- 縮寫照設定頁「診斷碼」勾選的科別認（`specialty.py`，存在 `threshold_settings.json` 的 `diagnosis_specialties`），預設通用和皮膚科。有好幾種意思時全部列出、不先勾，皮膚科的在前面。完整的病名不分科別都認。
+- 縮寫照診斷碼快查左下角勾選的科別認（`specialty.py`，存在 `diagnosis_codes.json` 的 `specialties`；沒選過時讀舊的 `threshold_settings.json` 的 `diagnosis_specialties`），預設通用和皮膚科，每次按 F7 都重讀。快查本身每一科的意思都列，勾選的科別排前面。有好幾種意思時全部列出、不先勾，皮膚科的在前面。完整的病名不分科別都認。
 - 代碼與名稱最終都以健保署公布的為準，其他公開資料只補「別種說法」（`synonyms.py` 的 `_named`、`_official`）。
 
 程式自己的選擇，要改時看這裡：

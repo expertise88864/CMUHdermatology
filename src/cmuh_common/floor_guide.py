@@ -14,11 +14,14 @@ from cmuh_common.floor_guide_data import PLACES
 #: 護理站縮寫 → 棟別、樓層、名稱。網站上只有少數縮寫，其餘由使用者提供
 WARDS: dict[str, tuple[str, str, str]] = {}
 
+#: 住院系統有這些護理站，但還不知道在哪裡。知道之後加進 `WARDS`，這裡就不必留
+UNPLACED = frozenset("DIAN ED-P MCU2 NB OICU PORA RCC3 RCU1 RCU2 RCW RCW1 RCW2 RCW3 SNCU SVHC VIP".split())
+
 #: 常見的英文縮寫 → 名稱裡的字
 _SAYS = {
     "ICU": "加護病房", "SICU": "(第一|第二)外科加護|SURGICAL INTENSIVE", "NICU": "新生兒與兒童加護", "PICU": "新生兒與兒童加護",
-    "NSICU": "神經外科加護", "NCU": "神經.*加護", "SBR": "新生兒中重度", "BICU": "燒燙傷", "BURN": "燒燙傷", "RCC": "亞急性呼吸照",
-    "ER": "急診室", "OR": "手術室", "POR": "恢復室", "PACU": "恢復室", "DR": "產房", "HD": "血液透析", "PD": "腹膜透析", "洗腎": "血液透析",
+    "NSICU": "神經外科加護", "NSCU": "神經外科加護", "SCU1": "第一外科加護", "SCU2": "第二外科加護", "NCU": "神經.*加護", "SBR": "新生兒中重度", "BICU": "燒燙傷", "BURN": "燒燙傷", "RCC": "亞急性呼吸照",
+    "ER": "急診室", "ED": "急診室", "BR": "嬰兒室", "CATH": "心導管室", "OR": "手術室", "POR": "恢復室", "PACU": "恢復室", "DR": "產房", "HD": "血液透析", "PD": "腹膜透析", "洗腎": "血液透析",
     "MRI": "磁振造影|MRI", "CT": r"電腦斷層|\bCT\b", "PET": "正子", "PFT": "肺功能", "EKG": "心電圖", "ECG": "心電圖", "EEG": "腦波", "EMG": "肌電圖",
     "PES": "內視鏡", "GI": "內視鏡|GI ENDOSCOPY", "RT": "放射腫瘤|光子刀", "抽血": "抽血", "繳費": "批價", "掛號": "掛號", "太平間": "往生室", "安寧": "緩和醫療", "停車": "停車場",
     "超商": "CONVENIENCE",
@@ -107,16 +110,31 @@ def find(query: str) -> list[Place]:
     spot = re.fullmatch(r"([A-K])棟?(?:(B?)(\d{1,2})(?:F|樓)?)?", code)
     if spot:                                                                        # 「C15」「H棟3樓」「H棟」
         level = int(spot[3] or 0) * (-1 if spot[2] else 1)
-        return _places([one for one in entries if one.place.letter == spot[1] and (not level or level in one.place.levels)])
+        return _on(level, [one for one in entries if one.place.letter == spot[1]])
     named = re.fullmatch(r"(\D{2,}?)(?:(地下|B)?(\d{1,2})(?:F|樓))?", code)
     if named and any(named[1] == one.place.building for one in entries):
         level = int(named[3] or 0) * (-1 if named[2] else 1)
-        return _places([one for one in entries if one.place.building == named[1] and (not level or level in one.place.levels)])
+        return _on(level, [one for one in entries if one.place.building == named[1]])
     if code in _SAYS:
         return _places([one for one in entries if re.search(_SAYS[code], one.text)])
     words = asked.split()
     return _places(sorted((one for one in entries if all(_has(one.text, word) for word in words)),
                           key=lambda one: not one.text.startswith(words[0])))
+
+
+def awaiting(query: str) -> str:
+    """查的是住院系統裡有、但還沒有位置的護理站：回傳它的縮寫；不是就是空的。"""
+    code = re.sub(r"\s|護理站$|病房$", "", _clean(query))
+    return code if code in UNPLACED - WARDS.keys() else ""
+
+
+def _on(level: int, entries: list[_Entry]) -> list[Place]:
+    """同一棟裡某一層的地點（0 是整棟）。「C15」就寫 15 樓，不寫 14–18 樓；病房排前面。"""
+    if not level:
+        return _places(entries)
+    there = [one.place._replace(floor=_spoken(f"{'B' if level < 0 else ''}{abs(level)}F"), levels=(level,))
+             for one in entries if level in one.place.levels]
+    return sorted(dict.fromkeys(there), key=lambda place: "病房" not in place.name)
 
 
 def _has(text: str, word: str) -> bool:

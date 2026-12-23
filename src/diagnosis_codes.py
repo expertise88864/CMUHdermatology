@@ -50,6 +50,14 @@ def show_running_window(title: str) -> bool:
     return True
 
 
+def _older_specialties() -> object:
+    """縮寫科別以前在主程式的設定頁選，存在主程式的設定檔。"""
+    from cmuh_common.atomic_io import safe_load_json
+    from cmuh_common.paths import get_conf_path
+    saved = safe_load_json(get_conf_path("threshold_settings.json"), {}, backup_on_corrupt=False)
+    return saved.get("diagnosis_specialties") if isinstance(saved, dict) else None
+
+
 def main() -> int:
     from cmuh_common.logging_setup import setup_logging
     from cmuh_common.paths import get_conf_path, get_log_path
@@ -69,7 +77,7 @@ def main() -> int:
     except (OSError, tk.TclError):
         logging.debug("套用視窗圖示失敗", exc_info=True)
     try:
-        DiagnosisWindow(window, Usage(get_conf_path("diagnosis_codes.json")), copy_text)
+        DiagnosisWindow(window, Usage(get_conf_path("diagnosis_codes.json"), older=_older_specialties()), copy_text)
     except Exception:
         logging.exception("[診斷碼] 開不起來")
         messagebox.showerror(TITLE, "診斷碼快查開不起來。請更新主程式後再試一次。")
