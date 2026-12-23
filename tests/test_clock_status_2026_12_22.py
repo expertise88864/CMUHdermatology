@@ -317,38 +317,29 @@ def test_changing_the_account_drops_the_query_that_uses_the_old_one(credentials,
     assert app.lights == (GREEN, GREEN) and app.words == ("上班", "下班")
 
 
-def test_the_account_window(credentials, monkeypatch):
-    tk = pytest.importorskip("tkinter")
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("沒有顯示環境")
-    try:
-        root.withdraw()
-        app = _App()
-        app.root = root
-        saved = []
-        monkeypatch.setattr(app, "_apply_clock_account",
-                            lambda u, p: saved.append((u, p)) or ("" if p else "帳號和密碼都要填。"),
-                            raising=False)
-        dlg = app.open_clock_account_dialog()
-        assert app.open_clock_account_dialog() is dlg, "不會開兩個"
+def test_the_account_window(credentials, monkeypatch, tk_root):
+    app = _App()
+    app.root = tk_root
+    saved = []
+    monkeypatch.setattr(app, "_apply_clock_account",
+                        lambda u, p: saved.append((u, p)) or ("" if p else "帳號和密碼都要填。"),
+                        raising=False)
+    dlg = app.open_clock_account_dialog()
+    assert app.open_clock_account_dialog() is dlg, "不會開兩個"
 
-        def walk(widget):
-            yield widget
-            for child in widget.winfo_children():
-                yield from walk(child)
-        entries = [w for w in walk(dlg) if w.winfo_class() == "TEntry"]
-        save = next(w for w in walk(dlg) if w.winfo_class() == "TButton" and "儲存" in w["text"])
-        assert entries[0].get() == "tester" and entries[1].get() == "", "不把舊密碼帶出來"
-        assert entries[1]["show"] == "●"
-        save.invoke()
-        assert dlg.winfo_exists(), "沒填完不關閉"
-        entries[1].insert(0, "next")
-        save.invoke()
-        assert saved == [("tester", ""), ("tester", "next")] and not dlg.winfo_exists()
-    finally:
-        root.destroy()
+    def walk(widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from walk(child)
+    entries = [w for w in walk(dlg) if w.winfo_class() == "TEntry"]
+    save = next(w for w in walk(dlg) if w.winfo_class() == "TButton" and "儲存" in w["text"])
+    assert entries[0].get() == "tester" and entries[1].get() == "", "不把舊密碼帶出來"
+    assert entries[1]["show"] == "●"
+    save.invoke()
+    assert dlg.winfo_exists(), "沒填完不關閉"
+    entries[1].insert(0, "next")
+    save.invoke()
+    assert saved == [("tester", ""), ("tester", "next")] and not dlg.winfo_exists()
 
 
 def test_no_account_is_built_into_the_program():
