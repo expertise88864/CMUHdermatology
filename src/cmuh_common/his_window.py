@@ -361,7 +361,7 @@ def post_click_to_control(hwnd: int, client_x: Optional[int] = None,
         return False
 
 
-def send_chars_to_window(hwnd: int, text: str) -> bool:
+def send_chars_to_window(hwnd: int, text: str, pause: float = 0.02) -> bool:
     """送 WM_CHAR 一字一字到目標 control。完全繞過 IME。
 
     pyautogui.typewrite 走 OS keyboard input → IME 攔截（中文模式下「5」被當組
@@ -369,7 +369,8 @@ def send_chars_to_window(hwnd: int, text: str) -> bool:
 
     [stability] 改用 PostMessageW（非同步）取代 SendMessageW：後者對跨行程視窗
     是同步阻塞，醫院 app 凍住時會無限期卡住 hotkey 工作緒並永久鎖死全部熱鍵。
-    PostMessage 立即返回、訊息照 FIFO 入該 control 佇列由 Delphi 依序處理。"""
+    PostMessage 立即返回、訊息照 FIFO 入該 control 佇列由 Delphi 依序處理。
+    `pause`：每個字之間等多久；送完會自己讀回來核對的呼叫端可以給 0。"""
     if not hwnd or not text:
         return False
     WM_CHAR = 0x0102
@@ -387,7 +388,8 @@ def send_chars_to_window(hwnd: int, text: str) -> bool:
                 logging.warning("[send_chars] PostMessageW 回 0(佇列滿/視窗失效),"
                                 "中止(已送部分字元)")
                 return False
-            time.sleep(0.02)  # 給 Delphi 依序處理（非同步下保險）
+            if pause:
+                time.sleep(pause)  # 給 Delphi 依序處理（非同步下保險）
         return True
     except Exception:
         logging.error("send_chars_to_window 失敗", exc_info=True)

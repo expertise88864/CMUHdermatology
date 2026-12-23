@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from dxcodes import catalog
 from dxcodes.book import Book
 from dxcodes.notes import Reader
 from dxcodes.search import Search
@@ -95,3 +96,20 @@ def test_skin_meanings_come_first_for_abbreviations(find):
 
 def test_synonyms_from_the_public_lists_are_found(find, read):
     assert find("adiposis dolorosa").items[0] == "E88.2" and read("A: 蜘蛛膜囊腫") == ["G93.0"]
+
+
+# ── 皮膚科的縮寫 ────────────────────────────────────────────
+@pytest.mark.parametrize("text, codes", [
+    ("A: PsO", ["L40.9"]), ("A: PSO", []), ("A: SCCIS", ["D04.9"]), ("A: CCCA", ["L66.8"]), ("A: ISK", ["L82.0"]), ("A: DFU", ["E11.621"]), ("A: IgAV", ["D69.0"]),
+    ("A: infantile hemangioma", ["D18.01"]), ("A: intrahepatic cholestasis of pregnancy", ["O26.619"]),
+    ("A: NF", []), ("A: DN", []), ("A: HLD", []), ("A: BD", []),            # 有好幾種意思的不自動猜
+])
+def test_only_abbreviations_with_one_meaning_are_read(read, text, codes):
+    assert read(text) == codes
+
+
+@pytest.mark.parametrize("short, code", [(short, codes[0]) for short, codes in catalog.SHORT.items()])
+def test_the_skin_meaning_of_an_abbreviation_comes_first_with_a_warning(book, find, short, code):
+    found = find(short)
+    assert found.items[0] in (code, "@" + book.groups[book.row[code]])
+    assert len(found.items) == 1 or found.note

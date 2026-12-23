@@ -180,7 +180,7 @@ ALIASES = {
     "L82": "SK、脂漏性角化、老人斑、老人疣", "L72.0": "粉瘤、表皮樣囊腫、epidermoid cyst、epidermal inclusion cyst、EIC、粟粒腫、粟丘疹、milia、milium", "L72.3": "粉瘤、sebaceous cyst", "L72.11": "pilar cyst", "L72.12": "trichilemmal cyst、毛鞘囊腫",
     "L72.2": "steatocystoma", "D18.0": "hemangioma", "D18.01": "櫻桃血管瘤、cherry angioma、草莓樣血管瘤", "D18.1": "lymphangioma",
     "L91.8": "皮贅、贅皮、小肉芽、皮膚贅瘤、skin tag、acrochordon、軟纖維瘤", "L98.0": "pyogenic granuloma、PG", "Q82.5": "胎記、蒙古斑、葡萄酒色斑、焰色痣、port-wine stain、birthmark",
-    "Q85.0": "NF、neurofibromatosis、多發性神經纖維瘤", "Q85.01": "NF1", "Q85.1": "TSC、tuberous sclerosis",
+    "Q85.0": "neurofibromatosis、多發性神經纖維瘤", "Q85.01": "NF1", "Q85.1": "TSC、tuberous sclerosis",
     "L57.0": "AK、光化性角化症、solar keratosis", "L56.5": "DSAP、汗孔角化症", "L85.8": "KA、角化棘皮瘤、keratoacanthoma", "C46.0": "Kaposi sarcoma", "C84.0": "MF、mycosis fungoides", "C84.1": "Sezary",
     "D48.5": "neoplasm of uncertain behavior", "D49.2": "皮膚腫瘤、skin tumor",
     "L63": "AA、鬼剃頭、圓形禿", "L63.0": "AT", "L63.1": "AU", "L64": "AGA、雄性禿、禿頭、male pattern hair loss、女性禿", "L65.0": "TE、休止期掉髮、產後掉髮", "L65": "掉髮、落髮、脫髮、hair loss",
@@ -252,6 +252,18 @@ _IN_CHARTS = {
 for _code, _names in _IN_CHARTS.items():
     ALIASES[_code] = f"{ALIASES[_code]}、{_names}" if _code in ALIASES else _names
 
+#: 皮膚科常用、別科也在用的縮寫：快查把這些意思排在最前面並請醫師確認；讀病歷時不自動猜
+SHORT = {short: tuple(codes.split()) for short, codes in {
+    "NF": "Q85.00 M72.6", "MM": "C43.9 C90.00", "KS": "C46.9", "KD": "M30.3", "BD": "M35.2", "SS": "M35.00 M34.9 L00", "RP": "I73.00", "LV": "L95.0", "PAN": "M30.0",
+    "SPD": "L13.1", "SPP": "L41.3", "NLD": "L92.1", "CMN": "D22.9 Q82.5", "IDN": "D22.9", "DN": "D22.9 E11.21", "IH": "D18.01 K40.90", "GW": "A63.0", "VV": "B07.8 I83.90", "SU": "L56.3",
+    "MPE": "L27.0 J91.0", "HLD": "E78.5 M51.26", "DLP": "E78.5", "PEP": "O26.86", "ICP": "O26.619", "TE": "L65.0", "AN": "L83", "VZV": "B02.9 B01.9", "PG": "L88 L98.0",
+    "CAD": "I25.10 L57.1", "EPP": "E80.0", "PCT": "E80.1", "ALCL": "C86.6 C84.60", "RPC": "L87.1", "ACA": "L90.4",
+}.items()}
+
+#: 皮膚科病歷上只有一個意思的寫法：讀病歷和快查都直接用
+SURE = {"sccis": "D04.9", "scc in situ": "D04.9", "ccca": "L66.8", "central centrifugal cicatricial alopecia": "L66.8", "isk": "L82.0", "dfu": "E11.621", "vlu": "I83.009", "venous leg ulcer": "I83.009",
+        "igav": "D69.0", "lgv": "A55", "infantile hemangioma": "D18.01", "嬰兒血管瘤": "D18.01", "intrahepatic cholestasis of pregnancy": "O26.619", "妊娠肝內膽汁淤積": "O26.619"}
+
 #: 只打這個詞、沒說是哪一種時，搜尋第一個給的代碼（常用清單裡的是某一種，不是全部）
-MEANS = {"syphilis": "A53.9", "梅毒": "A53.9", "scarring alopecia": "L66.9", "cicatricial alopecia": "L66.9", "疤痕性禿髮": "L66.9", "vasculitis": "L95.9", "pemphigoid": "L12.9",
+MEANS = SURE | {"syphilis": "A53.9", "梅毒": "A53.9", "scarring alopecia": "L66.9", "cicatricial alopecia": "L66.9", "疤痕性禿髮": "L66.9", "vasculitis": "L95.9", "pemphigoid": "L12.9",
          "lichen amyloidosis": "E85.4", "prurigo simplex": "L28.2", "stasis dermatitis": "I87.2", "itchy eczema": "L30.9", "hand eczema": "L30.9", "chronic hand eczema": "L30.9"}

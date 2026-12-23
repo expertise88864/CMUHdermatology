@@ -111,17 +111,24 @@ class DiagnosisWindow:
         for child in self._side.winfo_children():
             child.destroy()
 
-        def add(text: str, value: str, inside: bool = False) -> None:
-            ttk.Radiobutton(self._side, text=("  " if inside else "") + text, value=value, variable=self._picked,
-                            style="Side.TRadiobutton", width=15, command=self._browse).pack(fill="x", pady=1)
+        def add(parent: tk.Misc, text: str, value: str, style: str = "Side.TRadiobutton", width: int = 19) -> None:
+            ttk.Radiobutton(parent, text=text, value=value, variable=self._picked, style=style, width=width,
+                            command=self._browse).pack(fill="x", pady=1)
 
-        add("常用", "常用")
+        add(self._side, "　 常用", "常用")
         opened = self._place.split("/")[0]
         for chapter, sections in _CHAPTERS:
-            add(chapter, chapter)
-            if chapter == opened:
-                for section in sections:
-                    add(section.name, f"{chapter}/{section.name}", True)
+            if chapter != opened:
+                add(self._side, f"＋ {chapter}", chapter)
+                continue
+            add(self._side, f"－ {chapter}", chapter, "Open.Side.TRadiobutton")
+            inside = ttk.Frame(self._side)              # 次分類縮進去，左邊一條線表示屬於上面那一類
+            inside.pack(fill="x", padx=(px(self.window, 18), 0), pady=(0, px(self.window, 8)))
+            tk.Frame(inside, background=theme.LINK, width=px(self.window, 2)).pack(side="left", fill="y", padx=(0, px(self.window, 6)))
+            names = ttk.Frame(inside)
+            names.pack(side="left", fill="x", expand=True)
+            for section in sections:
+                add(names, section.name, f"{chapter}/{section.name}", "Inner.Side.TRadiobutton", 16)
 
     # ── 讀資料 ──
     def _load(self, load: Callable[[], Book]) -> None:
@@ -217,7 +224,7 @@ class DiagnosisWindow:
         section = next(section for section in sections if section.name == name)
         rest = ("@" + self.book.groups[n] if self.book.groups[n] else self.book.codes[n]
                 for n in self.book.under(section.rest) if visit(self.book.codes[n]) in ("", "A"))
-        return self._lines((("常見", section.first.split()), ("這一類的其他代碼", rest))), f"{chapter}：{name}"
+        return self._lines((("常見", section.first.split()), ("這一類的其他代碼", rest))), f"{chapter} › {name}"
 
     def _group_lines(self) -> tuple[list[Line], str]:
         """正在選部位的診斷：更新部位圖，回傳那個部位的代碼。"""

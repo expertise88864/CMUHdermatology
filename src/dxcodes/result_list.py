@@ -13,7 +13,7 @@ from typing import Any
 
 from cmuh_common import ui_theme as theme
 
-_ROW, _HEADING = 56, 40
+_ROW, _HEADING = 56, 46
 _CODE, _NAME, _OLD = 14, 132, 128       # 代碼、名稱從左邊算起，ICD-9 這一欄的寬度
 
 
@@ -126,7 +126,7 @@ class ResultList(ttk.Frame):
                 self._draw_line(self.lines[n], self._tops[n], width)
             else:
                 canvas.create_text(px(_CODE), self._tops[n + 1] - px(8), text=self.lines[n].title, anchor="sw",
-                                   font=get(13, True), fill=theme.MUTED)
+                                   font=get(15, True), fill=theme.LINK)
 
     def _draw_line(self, line: Line, top: int, width: int) -> None:
         canvas, px, get = self._canvas, self.fonts.px, self.fonts.get

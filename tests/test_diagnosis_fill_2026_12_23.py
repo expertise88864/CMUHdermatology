@@ -263,7 +263,7 @@ class Hospital:
         for name, stand_in in {
             "_find_hospital_main_window": lambda: self.main, "_controls": lambda _main: self.controls,
             "_wm_gettext_timeout_ex": lambda hwnd: (self.text[hwnd], True), "ensure_hospital_foreground": lambda _h: None,
-            "focus_control": lambda _h: self.reachable, "wait_field_focus": lambda _h: self.reachable,
+            "focus_control": lambda _h: self.reachable, "wait_field_focus": lambda _h, **_k: self.reachable,
             "_send_message_timeout_ex": self.select, "send_chars_to_window": self.receive, "_replace_edit_text": self.click,
             "send_enter_to_window": self.enter, "foreground_focus": lambda: self.focus,
             "_record_his_action": lambda *a, **k: self.ledger.append((a, k)),
@@ -275,7 +275,7 @@ class Hospital:
         self.selected = hwnd
         return True, 0
 
-    def receive(self, hwnd, code):
+    def receive(self, hwnd, code, pause):
         assert self.selected == hwnd             # 沒有全選就打，會接在舊的字後面
         return self.type(hwnd, code)
 

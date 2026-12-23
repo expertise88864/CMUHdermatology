@@ -115,8 +115,10 @@ class Search:
 
     def _abbreviated(self, query: str) -> list[str]:
         """縮寫可能的意思，皮膚科的在前面。"""
-        codes = self._short.get(query.strip().upper(), ())
-        return sorted(codes, key=lambda code: not self._book.skin[self._book.row[code]])
+        name = query.strip().upper()
+        ours = catalog.SHORT.get(name, ())
+        others = (code for code in self._short.get(name, ()) if code not in ours)
+        return [*ours, *sorted(others, key=lambda code: not self._book.skin[self._book.row[code]])]
 
     @cached_property
     def _short(self) -> dict[str, tuple[str, ...]]:
@@ -265,6 +267,10 @@ class Search:
             first = [name for name in items[:1] if self._score(name) > self._score(exact) or found.get(self._first_row(name)) == 0
                      and not meant and (name in _FIRST or name[:3] != exact[:3])]
             items = [*first, exact, *items[len(first):]]
+        if ours := catalog.SHORT.get(query.strip().upper()):    # 皮膚科常用的縮寫：先列我們的意思
+            front = [name if (name := "@" + book.groups[book.row[code]]) in items else code for code in ours]
+            items = [*front, *(name for name in items if name not in front and name not in ours)]
+            note = note or (_MANY if len(items) > 1 else "")
         if extra := [code for code in short if code not in items and "@" + book.groups[book.row[code]] not in items]:
             note = note or (_MANY if len(items) + len(extra) > 1 else "")
             items += extra

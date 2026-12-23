@@ -240,6 +240,8 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     style.layout("Side.TRadiobutton", layout("Side", "Radiobutton"))         # 頁內左邊的分類
     style.configure("Side.TRadiobutton", font=font, padding=(images.px(12), images.px(7)), foreground=theme.MUTED)
     style.map("Side.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])
+    style.configure("Open.Side.TRadiobutton", font=(*font, "bold"), foreground=theme.INK)        # 展開中的分類
+    style.configure("Inner.Side.TRadiobutton", padding=(images.px(10), images.px(5)))            # 它下面的次分類
 
 
 def _marks(style: ttk.Style, images: _Images) -> None:

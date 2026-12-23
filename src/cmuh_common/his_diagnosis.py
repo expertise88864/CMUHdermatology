@@ -43,6 +43,8 @@ _ICD10 = re.compile(r"[A-Z]\d[0-9A-Z](?:\.?[0-9A-Z]{1,4})?", re.I)
 _ICD9 = re.compile(r"(?:\d{3}|V\d{2}|E\d{3})(?:\.?\d{1,2})?", re.I)
 _FILLED_WITHIN = 2.5            # 打完之後，等 HIS 帶出另一格的秒數
 _SHOWN_WITHIN = 0.6             # 字送過去之後，等那一格顯示出來的秒數
+_LEFT_WITHIN = 0.1              # ICD-9 出來之後，等 HIS 把游標移走的秒數
+_LOOK = 0.01                    # 等的時候多久看一次；一好就往下做，不固定等
 _EM_SETSEL = 0x00B1
 
 
@@ -196,18 +198,32 @@ def _still_same(chart: Chart, number: int) -> None:
 
 def _type(chart: Chart, field: int, code: str) -> bool:
     """游標放進那一格，全選後把字直接交給它，不動滑鼠。放不進去或字不對，才改成點那一格再打。"""
-    if focus_control(field) and wait_field_focus(field):
+    if focus_control(field) and wait_field_focus(field, poll=_LOOK):
         check_stop()
-        if _send_message_timeout_ex(field, _EM_SETSEL, 0, -1)[0] and send_chars_to_window(field, code):
-            deadline = time.monotonic() + _SHOWN_WITHIN
-            while time.monotonic() < deadline:
-                check_stop()
-                if _same(_wm_gettext_timeout_ex(field)[0], code):
-                    return True
-                _sleep_interruptible(0.02)
+        if _send_message_timeout_ex(field, _EM_SETSEL, 0, -1)[0] and send_chars_to_window(field, code, pause=0) and _shows(field, code):
+            if wait_field_focus(field, timeout=0):          # 打字時游標被移走：HIS 可能已經拿半截代碼去查，重打一次
+                return True
     check_stop()
     logging.info("[診斷碼] 不能直接輸入，改成點那一格")
     return _replace_edit_text(field, code, main_hwnd=chart.main)
+
+
+def _shows(field: int, code: str) -> bool:
+    deadline = time.monotonic() + _SHOWN_WITHIN
+    while not _same(_wm_gettext_timeout_ex(field)[0], code):
+        check_stop()
+        if time.monotonic() >= deadline:
+            return False
+        _sleep_interruptible(_LOOK)
+    return True
+
+
+def _settle(field: int) -> None:
+    """HIS 帶出 ICD-9 之後會把游標移到別格；等它移完再打下一格，免得兩邊搶游標。"""
+    deadline = time.monotonic() + _LEFT_WITHIN
+    while foreground_focus() == field and time.monotonic() < deadline:
+        check_stop()
+        _sleep_interruptible(_LOOK)
 
 
 def _brought_out(chart: Chart, number: int, code: str) -> bool:
@@ -222,21 +238,22 @@ def _brought_out(chart: Chart, number: int, code: str) -> bool:
             return True
         if late:
             return False
-        _sleep_interruptible(0.05)
+        _sleep_interruptible(_LOOK)
 
 
 def write_codes(chart: Chart, plan: Sequence[tuple[int, str]], done: list[str]) -> None:
     """`plan`：第幾組、打什麼 ICD-10。打好的放進 `done`；中途停下來時丟出 `Stopped`。"""
-    ensure_hospital_foreground(chart.main)
-    _sleep_interruptible(0.1)
+    ensure_hospital_foreground(chart.main)          # 有沒有真的到前面，打每一格之前會確認
     for number, code in plan:
+        started = time.monotonic()
         _still_same(chart, number)
         field = chart.pairs[number].icd10.hwnd
         reason = "send_failed"
+        typed = started
         if _type(chart, field, code):
-            _sleep_interruptible(0.05)
             reason = "readback_mismatch"
-            if _same(_text(chart.pairs[number].icd10), code):
+            if _shows(field, code):
+                typed = time.monotonic()
                 check_stop()
                 reason = "send_failed"
                 if send_enter_to_window(field):
@@ -249,6 +266,8 @@ def write_codes(chart: Chart, plan: Sequence[tuple[int, str]], done: list[str]) 
         if reason:
             raise Stopped(_WHY[reason].format(number + 1, code))
         done.append(code)
+        logging.info("[診斷碼] 第 %d 格：打字 %.2f 秒，等醫院系統帶出 ICD-9 %.2f 秒", number + 1, typed - started, time.monotonic() - typed)
+        _settle(field)
 
 
 def _leave(chart: Chart, number: int, code: str) -> bool:

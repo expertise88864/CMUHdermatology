@@ -213,7 +213,7 @@ class Reader:
         self._learn_more(book)
         for code in ("I11.0", "I12.0", "I12.9", "I13.0", "I13.2", "E09.22", "E10.22", "E11.22", "E13.22"):
             self._remember(book, code)
-        for word, code in _IN_NOTES.items():
+        for word, code in {**_IN_NOTES, **catalog.SURE, "pso": "L40.9"}.items():
             self._remember(book, code)
             self._words[word] = _entry(code)
         for name in book.english:               # 「Ehlers-Danlos syndrome」也有人只寫人名
@@ -453,6 +453,8 @@ class Reader:
                 continue
             looks = not {written.lower(), written.lower().removesuffix("s")}.isdisjoint(self._symptoms)
             if (looks or written.lower() in _CAPITALS) and not (labelled or unsure) or written.lower() in _CAPITALS and not written.isupper():
+                continue
+            if written.lower() == "pso" and written != "PsO":       # 只有這種大小寫是乾癬
                 continue
             place = entry.code[1:] if entry.code.startswith("@") else "k" if entry.code == "L03.019" else ""      # 甲溝炎沒寫哪一指就算手指
             code = self._placed(place, clause if entry.code[0] == "@" or re.search(r"toe|趾", clause, re.I) else clause + " finger") if place else entry.code

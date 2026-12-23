@@ -324,11 +324,12 @@ class DiagnosisFillMixin:
             return None
         with _hotkey_awaiting_user_scope():
             try:
-                while not (shown and shown[0].closed.is_set()):
+                while not (shown and shown[0].closed.wait(0.02)):
                     if failed.is_set():
                         raise Stopped("勾選視窗開不起來，沒有輸入。")
                     check_stop()
-                    time.sleep(0.05)
+                    if not shown:
+                        time.sleep(0.01)
             except (SubsystemInterrupted, Stopped):
                 if shown:
                     self._run_on_ui_thread(shown[0].close)
