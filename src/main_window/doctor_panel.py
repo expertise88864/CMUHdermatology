@@ -26,9 +26,9 @@ def summary(visits: list[Visit]) -> str:
 
 
 class DoctorPanel(tk.Frame):
-    WIDTH = 330
-    _COLUMNS = (("date", "日期", 92, "w"), ("session", "時段", 46, "w"), ("place", "診間", 64, "w"),
-                ("count", "人數", 42, "e"), ("note", "", 56, "w"))
+    WIDTH = 304
+    _COLUMNS = (("date", "日期", 82, "w"), ("session", "時段", 42, "w"), ("place", "診間", 62, "w"),
+                ("count", "人數", 38, "e"), ("note", "", 52, "w"))
 
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_close: Callable[[], None]) -> None:
         super().__init__(parent, background=theme.SURFACE, width=fonts.px(self.WIDTH), highlightthickness=1,

@@ -19,12 +19,12 @@ from cmuh_common.roster.model import day_point, is_weekend, week_key
 from cmuh_common.roster.ui.common import (
     BRUSH_ACTIVE_BORDER, BRUSH_IDLE_BORDER, EMPTY_FG, LEAVE_MARK, LINE_CHIP, OVR_FONT, OVR_STYLE,
     TALLY_GONE_FG, TALLY_NEG_FG, TALLY_POS_FG, WARN_SEVERITY_FG, WEEK_COLOR_CHIP, WEEKDAY_HEADERS,
-    MonthSelector, StatusBar, WarningList, archive_finalize_pdf_async, calendar_matrix, day_mark,
+    MonthSelector, SideColumn, StatusBar, WarningList, archive_finalize_pdf_async, calendar_matrix, day_mark,
     fg_for, fit_rows, guard_write, member_color, next_in_cycle, right_click_menu, shade_color, tint_color,
     vs_member_color,
 )
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
-from cmuh_common.ui_layout import ScrollArea, px, section
+from cmuh_common.ui_layout import Flow, px, section
 
 
 _SCOPE_TITLE = {"r": "R 排班", "vs": "VS 排班"}
@@ -223,18 +223,15 @@ class CalendarDutyTab(ttk.Frame):
         self._status.pack(fill="x", side="bottom")
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
-        side = ttk.Frame(body, width=px(self, 330))
-        side.pack(side="right", fill="y")
-        side.pack_propagate(False)
+        self._side = SideColumn(body, width=330, board_width=680)
         left = ttk.Frame(body)
         left.pack(side="left", fill="both", expand=True)
         self._legend_holder = ttk.Frame(left, padding=(4, 2, 4, 0))
         self._legend_holder.pack(fill="x")
         self._board = MonthBoard(left, self._on_press)
         self._board.pack(fill="both", expand=True, padx=px(self, 4))
-        self._side = ScrollArea(side)
-        self._side.pack(fill="both", expand=True, padx=(px(self, 10), px(self, 6)), pady=(0, px(self, 6)))
-        self._build_side(self._side.body)
+        self._lines.add(self._side.make_switch(self._lines), before=20)
+        self._build_side(self._side.area.body)
 
         self.refresh()
         self._status.set(_IDLE_HINT)     # [2026-07-24] 閒置時顯示操作提示
@@ -253,8 +250,8 @@ class CalendarDutyTab(ttk.Frame):
         self._final_chk.pack(side="right", padx=px(self, 14))
         self._toolbar.append(self._final_chk)
 
-        lines = ttk.Frame(self, padding=(px(self, 8), 0))
-        lines.pack(fill="x")
+        lines = self._lines = Flow(self)
+        lines.pack(fill="x", padx=px(self, 8))
         self._auto_btns: dict = {}
         self._clear_btns: dict = {}
         self._undo_btns: dict = {}
@@ -262,15 +259,14 @@ class CalendarDutyTab(ttk.Frame):
         self._resettle_btns: dict = {}
         # 每線一組操作鈕；復原見 undo.py
         for scope in ("r", "vs"):
-            ttk.Label(lines, text=f"{scope.upper()} {LINE_CHIP[scope][2]}", style="Heading.TLabel").pack(
-                side="left", padx=(0 if scope == "r" else px(self, 28), px(self, 8)))
+            lines.add(ttk.Label(lines, text=f"{scope.upper()} {LINE_CHIP[scope][2]}", style="Heading.TLabel"),
+                      before=0 if scope == "r" else 20)
             for kept, text, action in ((self._auto_btns, "自動排班", self._on_auto),
                                        (self._clear_btns, "清除未鎖定", self._on_clear_unlocked),
                                        (self._undo_btns, "復原…", self._on_undo),
                                        (self._report_btns, "報告", self._on_report),
                                        (self._resettle_btns, "重算帳本", self._on_resettle)):
-                button = ttk.Button(lines, text=text, command=lambda s=scope, act=action: act(s))
-                button.pack(side="left", padx=(0, px(self, 5)))
+                button = lines.add(ttk.Button(lines, text=text, command=lambda s=scope, act=action: act(s)))
                 kept[scope] = button
                 self._toolbar.append(button)
 
@@ -433,7 +429,7 @@ class CalendarDutyTab(ttk.Frame):
         for tree in (*self._sum.values(), self._bx, self._wk, self._wk_vs):
             fit_rows(tree)
         self._refresh_warnings()
-        self._side.follow_wheel()
+        self._side.area.follow_wheel()
         self._apply_finalized_state()
 
     @staticmethod
@@ -497,8 +493,9 @@ class CalendarDutyTab(ttk.Frame):
                 chip.bind("<Button-1>",
                           lambda _e, s=scope, mm=mid: self._on_brush_pick(s, mm))
                 self._legend_chips[(scope, mid)] = chip
-            tk.Label(row, text="（點成員＝筆刷；數字＝平日/假日）",
-                     fg=theme.MUTED, font=(OVR_FONT, 8)).pack(side="left", padx=6)
+            if row is self._legend_holder.winfo_children()[0]:
+                tk.Label(row, text="（點成員＝筆刷；數字＝平日/假日）",
+                         fg=theme.MUTED, font=(OVR_FONT, 8)).pack(side="left", padx=6)
 
     def _on_brush_pick(self, scope: str, mid) -> None:
         """圖例點選 → 設/取消筆刷。設定後點月曆格即指派該人（不再輪換）。"""
@@ -580,10 +577,10 @@ class CalendarDutyTab(ttk.Frame):
         [2026-07-24 易讀性] 逐列依嚴重度上色（error 紅/warn 橘/info 灰）——
         原本整面黑字,掃不出哪列是真擋排班的錯。"""
         mark = {"error": "✗", "warn": "⚠", "info": "・"}
+        found = [(scope, ck) for scope in ("r", "vs") for ck in self.service.quick_validate(scope, self.app.ym)]
+        self._side.count(sum(ck.severity in ("error", "warn") for _scope, ck in found))
         self._warnings.fill([(f"[{scope.upper()}]{mark.get(ck.severity, '?')} {ck.msg}",
-                              WARN_SEVERITY_FG.get(ck.severity, theme.INK))
-                             for scope in ("r", "vs")
-                             for ck in self.service.quick_validate(scope, self.app.ym)], "（無）")
+                              WARN_SEVERITY_FG.get(ck.severity, theme.INK)) for scope, ck in found], "（無）")
 
     def _refresh_side(self, ctx, members, tree, tally) -> None:
         """結算面板（統計由 _compute_tally 預先算好,與上方圖例同一份數字）。

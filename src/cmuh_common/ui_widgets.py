@@ -152,6 +152,7 @@ class _Images:
 # ── 樣式 ─────────────────────────────────────────────────────────────
 def install(root: tk.Misc, large: int = 10, medium: int = 9, small: int = 8) -> ttk.Style:
     """套用到整個程式；字級是點數。重複呼叫沒有影響。"""
+    theme.fit_screen(root)
     style = ttk.Style(root)
     if THEME in style.theme_names():
         style.theme_use(THEME)
@@ -171,7 +172,7 @@ def install(root: tk.Misc, large: int = 10, medium: int = 9, small: int = 8) -> 
     _switch(style, images)
     _fields(style, images, fonts[1])
     _bars(style, images)
-    _tables(style, fonts[1])
+    _tables(style, fonts[1], theme.Fonts(root).px(max(24, medium * 2 + 6)))
     _classic(root, images, fonts[1])
     return style
 
@@ -342,8 +343,8 @@ def _bars(style: ttk.Style, images: _Images) -> None:
                     lightcolor=theme.LINK, darkcolor=theme.LINK, thickness=images.px(6))
 
 
-def _tables(style: ttk.Style, font: Any) -> None:
-    style.configure("Treeview", font=font, rowheight=max(24, font[1] * 2 + 6), background=theme.SURFACE, foreground=theme.INK,
+def _tables(style: ttk.Style, font: Any, row_height: int) -> None:
+    style.configure("Treeview", font=font, rowheight=row_height, background=theme.SURFACE, foreground=theme.INK,
                     fieldbackground=theme.SURFACE, bordercolor=theme.LINE, lightcolor=theme.SURFACE, borderwidth=1)
     style.map("Treeview", background=[("selected", theme.PICKED.fill)], foreground=[("selected", theme.INK)])
     style.configure("Treeview.Heading", font=font, foreground=theme.MUTED, background=theme.WINDOW, padding=(6, 5),

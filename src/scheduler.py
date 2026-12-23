@@ -47,6 +47,7 @@ ensure_dependencies(REQUIRED_LIBS, bootstrap=True)
 # 需要第三方套件（requests）的模組，於 ensure_dependencies 之後才 import。
 from cmuh_common import ui_theme as theme, ui_widgets  # noqa: E402
 from cmuh_common import updater as _updater_mod  # noqa: E402
+from cmuh_common.ui_layout import open_window  # noqa: E402
 
 # 排班業務層與 UI（純 stdlib + cmuh_common；ortools 於「自動排班」時才 lazy 裝）。
 from cmuh_common.roster.gitsync_storage import GitSyncStorage  # noqa: E402
@@ -171,8 +172,7 @@ class ScheduleApp:
         self.root.title(WINDOW_TITLE)
         ui_widgets.install(root)
         root.configure(background=theme.SURFACE)
-        self.root.geometry("1080x720")     # 取消最大化後的還原尺寸
-        self.root.minsize(820, 560)
+        open_window(root, 1080, 720, least=(820, 560))      # 取消最大化後的還原尺寸
         # [2026-07-24 使用者] 開啟直接全螢幕（最大化）——月曆兩列卡片需要空間
         try:
             self.root.state("zoomed")

@@ -19,7 +19,7 @@ from cmuh_common.clock_status import CLOCK_ERR_DISABLED, _clock_error
 from cmuh_common.paths import get_settings_dir
 from cmuh_common.settings_defaults import F8_QUICK_TEXT_DEFAULT
 from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS
-from cmuh_common.ui_layout import ScrollArea, card, row, section
+from cmuh_common.ui_layout import FORM_WIDTH, ScrollArea, card, centered, row, section
 from cmuh_common.ui_messages import UiClockStatusMessage, put_ui_message
 from cmuh_common.version import CURRENT_VERSION
 
@@ -89,6 +89,7 @@ class SettingsPageMixin:
         def update_clock_status_from_web(self) -> None: ...
 
     def _create_settings_tab(self, settings_tab: tk.Misc) -> None:
+        settings_tab = centered(settings_tab, FORM_WIDTH + 170)
         settings_tab.grid_columnconfigure(1, weight=1)
         settings_tab.grid_rowconfigure(0, weight=1)
         builders = {GENERAL: self._build_general_settings, DOCTORS: self._build_doctor_settings,

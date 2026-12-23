@@ -201,7 +201,7 @@ def test_the_doctor_panel_moves_when_the_window_changes_size(tk_root):
     app = _Frame(window)
     app._create_window_frame()
     app.doctor_panel = DoctorPanel(app.notebook.master, app._shell_fonts, lambda: None)
-    wide = app._shell_fonts.px(shell.NARROW_WINDOW + DoctorPanel.WIDTH)
+    wide = app._shell_fonts.px(shell.PANEL_BESIDE)
 
     def at(width):
         app._on_window_resized(SimpleNamespace(widget=window, width=width))

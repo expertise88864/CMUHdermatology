@@ -244,6 +244,8 @@ def tk_root():
     if not _TK_ROOT:
         try:
             r = tk.Tk()
+            r._screen_scale = 1.0       # 畫面大小不隨開發者的螢幕改變
+            r.tk.call("tk", "scaling", 96 / 72)     # 也不隨前面的測試有沒有載入主程式（會改用 Windows 的放大比例）
             ttk.Spinbox(r)          # 破損的 tk 安裝缺 ttk/spinbox.tcl → 在此失敗
             ttk.Treeview(r)
             ttk.Progressbar(r)

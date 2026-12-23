@@ -33,7 +33,7 @@ from cmuh_common.abbrev_engine import (
 from cmuh_common.config_io import load_json_dict
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.paths import get_conf_path
-from cmuh_common.ui_layout import ScrollArea, card, px, row, section
+from cmuh_common.ui_layout import ScrollArea, card, open_window, px, row, section
 from cmuh_common.ui_messages import UiStatusMessage, put_ui_message
 from cmuh_common.window_icon import apply_tk_window_icon as _apply_tk_window_icon
 
@@ -501,7 +501,7 @@ class AbbrevTabMixin:
         except Exception:
             pass
         dlg.resizable(True, True)
-        dlg.geometry("560x360")
+        open_window(dlg, 560, 360, least=(420, 300))
 
         frm = ttk.Frame(dlg, padding=12)
         frm.pack(fill='both', expand=True)

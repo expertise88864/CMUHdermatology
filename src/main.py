@@ -265,6 +265,7 @@ from main_window.shell import ShellMixin
 from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
 from cmuh_common import ui_widgets
+from main_window.today_sessions import TodaySessions
 from cmuh_common.abbrev_tab import AbbrevTabMixin
 from cmuh_common.alert_mail import (
     _flush_delivery_ledger_before_exit,
@@ -6556,6 +6557,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._doctor_data_lock = threading.Lock()
         self._clinic_dynamic_state_lock = threading.Lock()
         self._clinic_dynamic_state_cache = self._load_clinic_dynamic_state_cache()
+        self._today_sessions = TodaySessions(self._clinic_dynamic_state_cache)
         # 門診動態 reg64 → 總覽月曆「逾時後補掛號人數」用：(醫師, 上午|下午|晚上)
         self._reg64_public_snapshot = {}
         self._reg64_last_good_total = {}

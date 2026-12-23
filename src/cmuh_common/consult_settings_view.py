@@ -7,7 +7,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Any
 
 from . import ui_theme as theme, ui_widgets
-from .ui_layout import SidePages, card, px, row, section
+from .ui_layout import SidePages, card, open_window, px, row, section
 
 #: 幾分鐘查一次。下限和讀設定檔時相同（見 `load_config`）
 INTERVAL = (2, 120)
@@ -28,8 +28,7 @@ class ConsultSettingsView:
     def _build_view(self, window: tk.Tk, primary_failures: int, most_recipients: int) -> None:
         ui_widgets.install(window)
         window.configure(background=theme.SURFACE)
-        window.geometry(f"{px(window, 820)}x{px(window, 600)}")
-        window.minsize(px(window, 720), px(window, 480))
+        open_window(window, 820, 600, least=(720, 480))
         self._window, self._most_recipients = window, most_recipients
         pages = self.pages = SidePages(window)
         pages.pack(fill="both", expand=True, padx=px(window, 20), pady=px(window, 16))

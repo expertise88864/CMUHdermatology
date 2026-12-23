@@ -55,6 +55,44 @@ def contrast(ink: str, fill: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+def screen_scale(width: int, height: int, dpi: float) -> float:
+    """整個畫面要再放大或縮小幾倍；`dpi` 是 Windows 的放大比例（125% 是 1.25）。
+
+    基準是使用者 2026-12-23 看過院內電腦後定的：1920×1080、放大 125% 時縮成 0.9 倍。
+    其他螢幕照同樣的比例；字不會比沒放大時的一般大小還小，也不會縮到 0.9 倍以下。
+    """
+    fits = min(width / dpi / 1707, height / dpi / 960)
+    return max(0.9, 1 / dpi, min(1.4, round(fits * 40) / 40))
+
+
+_windows_scaling: float | None = None       # 放大之前的換算比例（Windows 自己的 100%、125%…）
+
+
+def fit_screen(window: tk.Misc) -> None:
+    """字、按鈕、間距依主螢幕大小一起縮放。每支程式建立任何畫面之前呼叫。
+
+    改的是 Tk 自己的換算比例，所以用點數的字、`px()`、`Fonts` 都會跟著變，不必各自處理。
+    這個比例由同一個程式的所有視窗共用，視窗關掉也不還原，所以一律從原本的比例算起，
+    重開設定視窗才不會越開越大。
+    """
+    global _windows_scaling
+    root = window.nametowidget(".")
+    if getattr(root, "_screen_scale", 0):
+        return
+    if _windows_scaling is None:
+        _windows_scaling = float(root.tk.call("tk", "scaling"))
+    dpi = max(1.0, _windows_scaling * 72 / 96)
+    scale = screen_scale(root.winfo_screenwidth(), root.winfo_screenheight(), dpi)
+    root._screen_scale = scale
+    root.tk.call("tk", "scaling", _windows_scaling * scale)
+
+
+def plain_points(widget: tk.Misc, points: float) -> int:
+    """不跟著 `fit_screen` 縮放的字級；給尺寸寫死成像素的小視窗（浮動門診、桌寵）用。"""
+    scale = getattr(widget.nametowidget("."), "_screen_scale", 1.0)
+    return -max(1, round(points * float(widget.winfo_fpixels("1i")) / 72 / scale))
+
+
 class Fonts:
     """依螢幕縮放與使用者的字體縮放給字型；同一種只建立一次。
 

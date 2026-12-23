@@ -41,12 +41,13 @@
 | 門診動態的表格 | `main_window/clinic_table.py` |
 | 門診月曆的畫面 | `main_window/calendar_view.py` |
 | 點醫師後列出八週門診 | `main_window/doctor_panel.py` |
+| 今天哪一診還在看、哪一診看完了（總覽用） | `main_window/today_sessions.py`；由 `clinic_tab.py` 記錄 |
 | 主視窗外框：頁首、分頁切換、捷徑、狀態列、資料時間 | `main_window/shell.py` |
 | 左側選單、值班、打卡燈號 | `main_window/sidebar.py` |
 | 左下角的熱鍵狀態文字 | `main_window/hotkey_status.py` |
-| 共用的顏色、字型（改畫面先看這裡；預覽工具在 `tools/ui_preview/`） | `cmuh_common/ui_theme.py` |
+| 共用的顏色、字型、依螢幕大小放大（改畫面先看這裡；預覽工具在 `tools/ui_preview/`） | `cmuh_common/ui_theme.py` |
 | 共用的按鈕、輸入框、開關、捲軸樣式 | `cmuh_common/ui_widgets.py` |
-| 共用的排版：標題、卡片、一行一項、捲動區 | `cmuh_common/ui_layout.py` |
+| 共用的排版：標題、卡片、一行一項、捲動區、自動換行的按鈕列、視窗大小 | `cmuh_common/ui_layout.py` |
 | 右下角的提示訊息（不搶焦點、熱鍵執行中不顯示） | `main_window/notices.py` |
 | 記住視窗大小、位置與頁面 | `main_window/window_memory.py` |
 | 設定分頁：分類、欄位、未儲存提示 | `main_window/settings_page.py` |

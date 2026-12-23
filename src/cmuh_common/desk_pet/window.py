@@ -27,6 +27,7 @@ from .festivals import holiday_info
 from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
 from .overlay import GUARD
 from .. import fun_events
+from ..ui_theme import plain_points
 from ..platform_win import set_no_activate, toplevel_hwnd as _hwnd_of
 
 KEY = "#ff00fe"              # 色鍵（透明）;任何圖都不會用到這個顏色
@@ -465,7 +466,7 @@ class PetView:
         self.bubble_items = []
         if not text or self.sink > 0:
             return
-        t = self.cv.create_text(0, 0, text=text, font=(FONT, 10), fill="#3a2820", anchor="nw")
+        t = self.cv.create_text(0, 0, text=text, font=(FONT, plain_points(self.cv, 10)), fill="#3a2820", anchor="nw")
         x1, y1, x2, y2 = self.cv.bbox(t)
         tw, th = x2 - x1, y2 - y1
         _hw, h = self.extent()
@@ -1283,18 +1284,18 @@ class FortuneCard:
                        highlightbackground="#4a2f24", bd=0, cursor="hand2")
         cv.pack()
         y = 10
-        cv.create_text(self.W / 2, y, text=title, font=(FONT, 10, "bold"), fill="#8a5a44", anchor="n")
+        cv.create_text(self.W / 2, y, text=title, font=(FONT, plain_points(cv, 10), "bold"), fill="#8a5a44", anchor="n")
         y += 22
-        cv.create_text(self.W / 2, y, text=fortune.rank, font=(FONT, 24, "bold"), fill="#c62828", anchor="n")
+        cv.create_text(self.W / 2, y, text=fortune.rank, font=(FONT, plain_points(cv, 24), "bold"), fill="#c62828", anchor="n")
         y += 44
-        t = cv.create_text(self.W / 2, y, text=fortune.message, font=(FONT, 10), fill="#3a2820", anchor="n",
+        t = cv.create_text(self.W / 2, y, text=fortune.message, font=(FONT, plain_points(cv, 10)), fill="#3a2820", anchor="n",
                            width=self.W - 28, justify="center")
         y = cv.bbox(t)[3] + 10
         for label, value in (("幸運小物", fortune.item), ("幸運色", fortune.color), ("小叮嚀", fortune.tip)):
-            cv.create_text(18, y, text=f"{label}：{value}", font=(FONT, 9), fill="#5b4033", anchor="nw")
+            cv.create_text(18, y, text=f"{label}：{value}", font=(FONT, plain_points(cv, 9)), fill="#5b4033", anchor="nw")
             y += 19
         y += 4
-        cv.create_text(self.W / 2, y, text="（點一下收起來）", font=(FONT, 8), fill="#a08878", anchor="n")
+        cv.create_text(self.W / 2, y, text="（點一下收起來）", font=(FONT, plain_points(cv, 8)), fill="#a08878", anchor="n")
         self.h = y + 22
         cv.configure(height=self.h)
         cv.bind("<Button-1>", lambda _e: self.ctl.close_fortune())

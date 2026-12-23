@@ -16,9 +16,9 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
                       open_gomoku: Optional[Callable[[], None]] = None) -> None:
     from tkinter import ttk
 
-    from .ui_layout import ScrollArea, card, px, row, section
+    from .ui_layout import PAGE_WIDTH, Columns, ScrollArea, card, px, row, section
 
-    area = ScrollArea(parent, 1020)
+    area = ScrollArea(parent, PAGE_WIDTH, centered=True)
     area.pack(fill="both", expand=True)
     page = area.body
     section(page, "桌面寵物小蟎", first=True)
@@ -51,12 +51,11 @@ def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet
                     ("推理晚宴", "誰偷吃了生日蛋糕？", table("deduction")),
                     ("骰子撲克", "跟電腦比總分", table("dicepoker")), ("拉霸", "只用虛擬代幣", table("slots")))),
     )
-    grid = ttk.Frame(page)
-    grid.pack(fill="x")
-    for column, (title, games) in enumerate(groups):
-        grid.columnconfigure(column, weight=1, uniform="games")
-        box = ttk.Frame(grid, style="Card.TFrame", padding=px(page, 14))
-        box.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else px(page, 12), 0))
+    columns = Columns(page, least=250, gap=12)
+    columns.pack(fill="x")
+    for title, games in groups:
+        box = ttk.Frame(columns.add(), style="Card.TFrame", padding=px(page, 14))
+        box.pack(fill="both", expand=True)
         box.columnconfigure(1, weight=1)
         ttk.Label(box, text=title, style="Note.TLabel", padding=0).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
         for line, (name, note, command) in enumerate(games, 1):

@@ -84,6 +84,14 @@ def test_every_button_in_a_row_shares_the_same_top(links):
         assert len(set(tops.values())) == 1, f"第 {row_no} 排高度不一致：{tops}"
 
 
+def test_every_shortcut_is_equally_wide_on_both_sides(links, tk_root):
+    """使用者 2026-12-23：左右兩組的框沒有對齊、大小不一樣。"""
+    tk_root.geometry("1200x300")
+    tk_root.update()
+    widths = [b.winfo_width() for row in links[1:] for b in _buttons(row)]
+    assert len(widths) == 14 and max(widths) - min(widths) <= 1, widths
+
+
 def test_the_two_rows_are_actually_different_rows(links):
     """★防空洞★ 若兩排疊在一起，上面每一支都會「通過」。"""
     frame, local1, local2, _web1, _web2 = links
@@ -155,7 +163,7 @@ def test_columns_are_bound_by_uniform_not_by_hand(links):
     只斷言「看起來對齊」會在字體改變時失守,這裡直接驗底層約束。"""
     import inspect
     src = inspect.getsource(main.AutomationApp._Row.add)
-    assert "grid_columnconfigure" in src and "uniform=self.uniform" in src
+    assert "grid_columnconfigure" in src and 'uniform="links"' in src
     assert ".pack(" not in src, "改回 pack 就會再度失去欄對齊"
     # 實際欄寬也要相等（uniform 真的生效，不只是設了參數）
     frame, _l1, _l2, web1, _w2 = links

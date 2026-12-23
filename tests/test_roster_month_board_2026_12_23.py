@@ -189,3 +189,41 @@ def test_the_first_right_click_already_knows_what_is_locked(duty):
     """以前視窗剛打開時這份紀錄是空的，鎖住的格子會寫「鎖定」而不是「解鎖」。"""
     assert duty._shown_locked[("2026-10-14", "r")] is True
     assert duty._shown_locked[("2026-10-14", "vs")] is False
+
+
+@pytest.mark.parametrize("width", [680, 760, 1000])
+def test_a_small_screen_still_shows_all_seven_days(board, width):
+    """1024×768 上週六、週日以前要左右捲動才看得到。"""
+    bar = board.winfo_width() - board.canvas.winfo_width()      # 捲軸的寬度跟著測試電腦的 Windows 放大比例變
+    board.master.geometry(f"{width - 17 + bar}x700")
+    board.master.update()
+    board.show(_weeks([Line(_TAG, "T 林書宇")]))
+    board.master.update()
+    assert max(x1 for _x0, _y0, x1, *_rest in board._places) <= board.canvas.winfo_width()
+    assert "T 林書宇" in board.texts()                    # 名字仍在同一列
+
+
+def test_the_side_column_makes_way_for_the_month_and_can_be_called_back(tk_root):
+    from tkinter import ttk
+    body = ttk.Frame(tk_root)
+    body.place(x=0, y=0, width=1200, height=400)
+    side = common.SideColumn(body, width=490, board_width=680)
+    month = ttk.Frame(body)
+    month.pack(side="left", fill="both", expand=True)
+    button = side.make_switch(tk_root)
+
+    def at(width):
+        body.place_configure(width=width)
+        tk_root.update()
+        return side.winfo_manager() == "pack"
+
+    assert at(1200) and button.cget("text") == "隱藏統計"
+    assert not at(900)
+    side.count(3)
+    assert "3" in button.cget("text")                     # 收起來也看得到有幾則警告
+    button.invoke()
+    assert at(900) and month.winfo_width() == 900 - side.winfo_width()
+    button.invoke()
+    assert not at(1200)                                   # 按過就照使用者選的
+    button.destroy()
+    body.destroy()

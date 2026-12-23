@@ -5,7 +5,7 @@
 
 ```powershell
 $env:UI_ROOT = (Get-Location).Path; $env:UI_OUT = "$env:TEMP\ui"; mkdir $env:UI_OUT -Force
-python tools/ui_preview/main_shots.py      # 主程式每個分頁；UI_SIZE=1024x728 看小螢幕
+python tools/ui_preview/main_shots.py      # 主程式每個分頁；UI_SIZE=1024x728 看小螢幕；UI_NOW=13:50 看今天「結束看診／看診中」
 python tools/ui_preview/sched_shots.py     # 排班程式
 $env:UI_WHICH = "consult"; python tools/ui_preview/other_shots.py   # clock / coord / float / splash
 python tools/ui_preview/perf.py            # 啟動、切分頁、重畫月曆的毫秒數

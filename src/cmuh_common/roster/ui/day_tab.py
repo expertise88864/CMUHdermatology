@@ -34,7 +34,7 @@ from cmuh_common.roster.solve_day import (
     day_owner_batch,
 )
 from cmuh_common.roster.ui.common import (
-    OVR_FONT, OVR_STYLE, MonthSelector, StatusBar, WarningList, archive_finalize_pdf_async,
+    OVR_FONT, OVR_STYLE, MonthSelector, SideColumn, StatusBar, WarningList, archive_finalize_pdf_async,
     calendar_matrix, fit_rows, guard_write, menu_button, right_click_menu,
 )
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
@@ -42,7 +42,7 @@ from cmuh_common.roster.held import HELD_LOCAL, HELD_PEOPLE
 from cmuh_common.roster.service import HeldSpec
 from cmuh_common.roster.ui.duty import LeaveEditor
 from cmuh_common.roster.ui.doctor_follow import DoctorFollowStats
-from cmuh_common.ui_layout import ScrollArea, px, section
+from cmuh_common.ui_layout import Flow, px, section
 
 _WD = "一二三四五六日"
 _TITLE = "PGY / Clerk / 外訓 / 家醫科 排班"
@@ -158,10 +158,11 @@ class DayScheduleTab(ttk.Frame):
         self._final_chk = ttk.Checkbutton(bar, text="定案", variable=self._final_var, command=self._on_finalize)
         self._final_chk.pack(side="right", padx=px(self, 10))
 
+        self._buttons = Flow(bar)
+        self._buttons.pack(side="left", fill="x", expand=True)
+
         def button(text, command, **options):
-            made = ttk.Button(bar, text=text, command=command, **options)
-            made.pack(side="left", padx=(0, px(self, 5)))
-            return made
+            return self._buttons.add(ttk.Button(self._buttons, text=text, command=command, **options))
 
         self._auto_btn = button("自動排班", self._on_auto, style="Primary.TButton")
         self._cancel_btn = button("取消排班", self._cancel_day_solve, state="disabled")
@@ -184,7 +185,9 @@ class DayScheduleTab(ttk.Frame):
         self._page_var = tk.StringVar(value="schedule")
         self._doctor_tab = ttk.Button(alone, text="個人跟診醫師與次數", command=self._show_doctor_stats)
         self._doctor_tab.pack()
-        ttk.Label(people, text="這個月", style="Heading.TLabel").pack(side="left", padx=(0, px(self, 8)))
+        people = Flow(people)
+        people.pack(side="left", fill="x", expand=True)
+        people.add(ttk.Label(people, text="這個月", style="Heading.TLabel"))
         self._edit_btns: list = [                        # 定案時一併停用的編輯鈕
             menu_button(people, "PGY", (
                 ("當月人員…", self._edit_pgy_roster), ("請假…", lambda: self._on_leave("pgy")),
@@ -199,9 +202,9 @@ class DayScheduleTab(ttk.Frame):
             ttk.Button(people, text="門診停診…", command=self._on_clinic_closure),
             ttk.Button(people, text="指定多跟醫師…", command=self._edit_doctor_prefs)]
         for made in self._edit_btns:
-            made.pack(side="left", padx=(0, px(self, 5)))
-        ttk.Label(people, text="跟診優先：Clerk ＞ 家醫科 ＞ 外訓 ＞ PGY。Clerk 梯次與切片室開放在「設定」。",
-                  style="Note.TLabel").pack(side="left", padx=px(self, 8))
+            people.add(made)
+        people.add(ttk.Label(people, text="跟診優先：Clerk ＞ 家醫科 ＞ 外訓 ＞ PGY。Clerk 梯次與切片室開放在「設定」。",
+                  style="Note.TLabel"), before=6)
 
     def _show_doctor_stats(self) -> None:
         if self._doctor_stats is None:
@@ -279,12 +282,9 @@ class DayScheduleTab(ttk.Frame):
 
     def _build_side(self, parent) -> None:
         """右側：警告、PGY 與 Clerk 的週期統計。"""
-        outer = ttk.Frame(parent, width=px(self, 490))
-        outer.pack(side="right", fill="y")
-        outer.pack_propagate(False)
-        self._side = ScrollArea(outer)
-        self._side.pack(fill="both", expand=True, padx=(px(self, 10), px(self, 6)), pady=(0, px(self, 6)))
-        side = self._side.body
+        self._side = SideColumn(parent, width=490, board_width=680)
+        self._buttons.add(self._side.make_switch(self._buttons))
+        side = self._side.area.body
 
         def table(columns) -> ttk.Treeview:
             tree = ttk.Treeview(side, columns=[c[0] for c in columns], show="headings", height=1)
@@ -437,8 +437,9 @@ class DayScheduleTab(ttk.Frame):
         ttk.Button(win, text="關閉", command=win.destroy).pack(pady=(0, 6))
 
     def _refresh_warnings(self, warnings) -> None:
+        self._side.count(len(warnings))
         self._warnings.fill([(f"⚠ {w}", theme.NEAR.ink) for w in warnings], "（無警告）")
-        self._side.follow_wheel()
+        self._side.area.follow_wheel()
 
     # ── 名單 ─────────────────────────────────────────────────────────────
     def _roster_members(self, scope: str) -> list:

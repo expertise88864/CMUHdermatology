@@ -50,6 +50,20 @@ for i, (c, _n) in enumerate(DOCS):
             if it:
                 d[mon + timedelta(days=w * 7 + wd)] = it
     app.all_doctors_data[c] = d
+if os.environ.get("UI_NOW"):         # UI_NOW=13:50：假裝現在是這個時間，早診有人看完、有人還在看
+    from main_window import calendar_grid
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            hour, minute = map(int, os.environ["UI_NOW"].split(":"))
+            return datetime.combine(date.today(), datetime.min.time().replace(hour=hour, minute=minute))
+
+    calendar_grid.datetime = _Clock
+    morning = [n for c, n in DOCS for it in app.all_doctors_data[c].get(date.today(), []) if it["session"] == "上午"]
+    for i, name in enumerate(morning):
+        app._today_sessions.note(name, "上午", ended=i % 3 != 1)
+        app._reg64_last_good_total[(name, "上午")] = 31 + 7 * i
 off(root, W, H)
 app.refresh_all_calendars()
 app.duty_row1_prefix_var.set("今日(12/22 週二) 值班:")

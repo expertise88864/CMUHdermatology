@@ -1,7 +1,8 @@
 """各頁共用的排版：標題、圓角卡片、一行一項（左邊名稱與說明，右邊開關或欄位）、可捲動的內容區、
 左邊選分類右邊看內容（`SidePages`）。
 
-規則：內容從同一條左邊線開始；表單的欄寬有上限，大螢幕上不會拉滿整頁；說明寫一行，不超過 40 個字。
+規則：一行不能拉太長，所以內容寬度有上限；整頁只有一塊內容時置中，兩邊留白一樣多，不要全擠在左邊
+（使用者 2026-12-23）。說明寫一行，不超過 40 個字。
 """
 from __future__ import annotations
 
@@ -12,12 +13,103 @@ from typing import Any
 
 from . import ui_theme as theme
 
-#: 表單一欄的寬度（96 dpi 的像素）
-FORM_WIDTH = 760
+#: 內容寬度的上限（96 dpi 的像素）：表單一欄；整頁一塊、裡面分兩三欄
+FORM_WIDTH, PAGE_WIDTH = 860, 1160
 
 
 def px(widget: tk.Misc, size: float) -> int:
     return max(1, round(size * max(1.0, widget.winfo_fpixels("1i") / 96.0)))
+
+
+def open_window(window: tk.Tk | tk.Toplevel, width: int, height: int, least: tuple[int, int]) -> None:
+    """設定視窗一開始和最小的大小（96 dpi 的像素），不會比螢幕大。"""
+    # 扣掉工作列和標題列
+    most = window.winfo_screenwidth() - px(window, 16), window.winfo_screenheight() - px(window, 80)
+    window.geometry("x".join(str(min(px(window, n), limit)) for n, limit in zip((width, height), most, strict=True)))
+    window.minsize(*(min(px(window, n), limit) for n, limit in zip(least, most, strict=True)))
+
+
+class Flow(ttk.Frame):
+    """一排按鈕，放不下時換到下一列，不會有按鈕被切掉。用 `add` 依序加入。"""
+
+    def __init__(self, parent: tk.Misc, gap: int = 5) -> None:
+        super().__init__(parent)
+        self._gap = px(self, gap)
+        self._items: list[tuple[tk.Widget, int]] = []
+        self.bind("<Configure>", lambda e: self._arrange(e.width))
+
+    def add(self, widget: Any, before: int = 0) -> Any:
+        """`before`：不在一列開頭時，左邊多留多少。"""
+        self._items.append((widget, px(self, before) if before else 0))
+        widget.bind("<Configure>", lambda _e: self._arrange(self.winfo_width()), add="+")
+        self._arrange(self.winfo_width())
+        return widget
+
+    def _arrange(self, width: int) -> None:
+        places, line, x, y = [], [], 0, 0
+
+        def close_line() -> int:
+            tall = max(widget.winfo_reqheight() for widget, _x in line)
+            places.extend((widget, left, y + (tall - widget.winfo_reqheight()) // 2) for widget, left in line)
+            return tall
+
+        for widget, before in self._items:
+            need = widget.winfo_reqwidth()
+            if line and x + before + need > width > 1:
+                y += close_line() + self._gap
+                line, x = [], 0
+            x += before if line else 0
+            line.append((widget, x))
+            x += need + self._gap
+        if line:
+            y += close_line()
+        for widget, left, top in places:
+            if (widget.winfo_manager(), widget.winfo_x(), widget.winfo_y()) != ("place", left, top):
+                widget.place(x=left, y=top)
+        if int(str(self.cget("height"))) != y or int(str(self.cget("width"))) != 1:
+            self.configure(height=y, width=1)
+
+
+def centered(parent: tk.Misc, widest: int) -> ttk.Frame:
+    """放在正中間、寬度不超過 `widest` 的一塊，高度跟著 `parent`。"""
+    frame, limit = ttk.Frame(parent), px(parent, widest)
+
+    def fit(_event: Any = None) -> None:
+        full = parent.winfo_width() <= limit
+        frame.place(relx=0.5, anchor="n", relheight=1, relwidth=int(full), width=0 if full else limit)
+
+    parent.bind("<Configure>", fit, add="+")
+    fit()                   # 分頁常常先有大小才放內容，不會再有一次 <Configure>
+    return frame
+
+
+class Columns(ttk.Frame):
+    """並排的幾欄，一樣寬；窄到每欄不足 `least` 時改成上下排。"""
+
+    def __init__(self, parent: tk.Misc, least: int = 400, gap: int = 24) -> None:
+        super().__init__(parent)
+        self._least, self._gap, self._across = px(self, least), px(self, gap), 0
+        self._columns: list[ttk.Frame] = []
+        self.bind("<Configure>", lambda e: self._arrange(e.width))
+
+    def add(self) -> ttk.Frame:
+        self._columns.append(ttk.Frame(self))
+        self._across = 0
+        self._arrange(self.winfo_width())
+        return self._columns[-1]
+
+    def _arrange(self, width: int) -> None:
+        count = len(self._columns)
+        across = count if width >= count * self._least + (count - 1) * self._gap else 1
+        if across == self._across:
+            return
+        self._across = across
+        for n, column in enumerate(self._columns):
+            line, place = divmod(n, across)
+            # 間距平均攤給每一欄，欄才會真的一樣寬
+            column.grid(row=line, column=place, sticky="nsew", pady=(self._gap if line else 0, 0),
+                        padx=(self._gap * place // across, self._gap * (across - 1 - place) // across))
+            self.columnconfigure(n, weight=int(n < across), uniform="columns" if n < across else "")
 
 
 def section(parent: tk.Misc, title: str, note: str = "", first: bool = False) -> None:
@@ -59,9 +151,9 @@ def row(parent: ttk.Frame, title: str, note: str | tk.StringVar = "") -> ttk.Fra
 
 
 class ScrollArea(ttk.Frame):
-    """放不下時可以捲動的內容區；內容放進 `body`，寬度不超過 `widest`。"""
+    """放不下時可以捲動的內容區；內容放進 `body`，寬度不超過 `widest`，`centered` 時放在正中間。"""
 
-    def __init__(self, parent: tk.Misc, widest: int = FORM_WIDTH) -> None:
+    def __init__(self, parent: tk.Misc, widest: int = FORM_WIDTH, centered: bool = False) -> None:
         super().__init__(parent)
         self._canvas = tk.Canvas(self, highlightthickness=0, width=10, height=10)
         bar = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
@@ -71,8 +163,15 @@ class ScrollArea(ttk.Frame):
         self.body = ttk.Frame(self._canvas)
         inside = self._canvas.create_window((0, 0), window=self.body, anchor="nw")
         limit = px(parent, widest)
-        self._canvas.bind("<Configure>", lambda e: self._canvas.itemconfigure(inside, width=min(e.width, limit)))
-        self.body.bind("<Configure>", lambda _e: self._canvas.configure(scrollregion=self._canvas.bbox("all")))
+
+        def fit(event: Any) -> None:
+            width = min(event.width, limit)
+            self._canvas.itemconfigure(inside, width=width)
+            self._canvas.coords(inside, (event.width - width) // 2 if centered else 0, 0)
+
+        self._canvas.bind("<Configure>", fit)
+        self.body.bind("<Configure>", lambda _e: self._canvas.configure(
+            scrollregion=(0, 0, 1, self.body.winfo_height())))
         self._canvas.bind("<MouseWheel>", self.wheel)
 
     def wheel(self, event: Any) -> str:

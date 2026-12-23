@@ -11,7 +11,7 @@ from typing import Any
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.roster.model import month_dates
-from cmuh_common.ui_layout import px
+from cmuh_common.ui_layout import ScrollArea, px
 
 # 週一起始（與引擎 ISO 週一致；週六/日排在最右，方便看週末成對）
 WEEKDAY_HEADERS = ("一", "二", "三", "四", "五", "六", "日")
@@ -247,6 +247,63 @@ class WarningList(ttk.Frame):
             self.list.itemconfig(tk.END, foreground=colour)
         self.list.configure(height=max(1, min(8, len(rows))))
         self._full.configure(text="")
+
+
+class SideColumn(ttk.Frame):
+    """月曆右邊的警告與統計。
+
+    視窗窄到月曆放不下七天時先收起來，`switch` 按鈕可以叫出來；按過之後就照使用者選的，
+    視窗改變大小也不再自動收放。
+    """
+
+    def __init__(self, parent: tk.Misc, width: int, board_width: int) -> None:
+        super().__init__(parent, width=px(parent, width))
+        self.pack_propagate(False)
+        self._needs = px(parent, width + board_width)
+        self._chosen: bool | None = None
+        self._warnings = 0
+        self.shown = True
+        self.switch: ttk.Button | None = None
+        self.area = ScrollArea(self)
+        self.area.pack(fill="both", expand=True, padx=(px(self, 10), px(self, 6)), pady=(0, px(self, 6)))
+        self.pack(side="right", fill="y")
+        parent.bind("<Configure>", lambda e: self._fit(e.width), add="+")
+
+    def make_switch(self, parent: tk.Misc) -> ttk.Button:
+        self.switch = ttk.Button(parent, command=self._toggle)
+        self._label()
+        return self.switch
+
+    def count(self, warnings: int) -> None:
+        """收起來時，按鈕上仍看得到有幾則警告。"""
+        self._warnings = warnings
+        self._label()
+
+    def _toggle(self) -> None:
+        self._chosen = not self.shown
+        self._show(self._chosen)
+
+    def _fit(self, width: int) -> None:
+        if self._chosen is None:
+            self._show(width >= self._needs)
+
+    def _show(self, shown: bool) -> None:
+        if shown == self.shown:
+            return
+        self.shown = shown
+        if shown:
+            others = self.master.pack_slaves()
+            self.pack(side="right", fill="y")
+            if others:
+                self.pack_configure(before=others[0])       # 先放的先佔位置，月曆才不會把它擠掉
+        else:
+            self.pack_forget()
+        self._label()
+
+    def _label(self) -> None:
+        if self.switch is not None:
+            self.switch.configure(text="隱藏統計" if self.shown else
+                                  f"顯示警告（{self._warnings}）與統計" if self._warnings else "顯示統計")
 
 
 def menu_button(master: tk.Misc, text: str, items: tuple[tuple[str, Any], ...]) -> ttk.Menubutton:

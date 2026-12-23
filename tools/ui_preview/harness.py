@@ -38,11 +38,16 @@ def _tl(self, *a, **k):
 
 tk.Toplevel.__init__ = _tl
 _TK = tk.Tk.__init__
+#: 假裝是這種螢幕：UI_SCREEN=1280x1024（沒寫就是 1920x1080），UI_DPI=120 是 Windows 放大 125%
+SCREEN = tuple(int(n) for n in os.environ.get("UI_SCREEN", "1920x1080").split("x"))
+DPI = int(os.environ.get("UI_DPI", "96"))
+tk.Misc.winfo_screenwidth = lambda self: SCREEN[0]
+tk.Misc.winfo_screenheight = lambda self: SCREEN[1]
 
 
 def _tk(self, *a, **k):
     _TK(self, *a, **k)
-    self.tk.call("tk", "scaling", 96 / 72)
+    self.tk.call("tk", "scaling", DPI / 72)
 
 
 tk.Tk.__init__ = _tk

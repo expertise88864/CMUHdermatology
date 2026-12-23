@@ -19,6 +19,8 @@ from main_window.sidebar import Sidebar
 
 #: 比這個窄（96 dpi 的像素）時，左側選單只留圖示和兩個字
 NARROW_WINDOW = 1180
+#: 視窗比這個窄時，醫師面板蓋在月曆右邊，不再壓縮月曆
+PANEL_BESIDE = 1240
 #: 全部醫師每 3 小時更新一次；超過這個時間還沒更新成功，就當成舊資料
 STALE_AFTER_SEC = 3.5 * 3600
 #: 這兩頁是月曆，頁首要有更新時間和「整理人數」
@@ -268,7 +270,7 @@ class ShellMixin:
         self._data_time.configure(text=text, foreground=theme.NEAR.ink if old else theme.MUTED)
 
     def _panel_fits_beside(self, width: int) -> bool:
-        return width >= self._shell_fonts.px(NARROW_WINDOW + self.doctor_panel.WIDTH)
+        return width >= self._shell_fonts.px(PANEL_BESIDE)
 
     def _show_doctor_panel(self, shown: bool) -> None:
         """寬的視窗把月曆縮窄、放在旁邊；窄的直接蓋在右邊，不再壓縮月曆。"""
@@ -309,17 +311,18 @@ class ShellMixin:
     _LINK_BTN_PADY = 0
 
     class _Row:
-        """捷徑的一列。同一組的兩列共用一個 grid，欄用 uniform 綁成等寬，
-        第 N 欄才會上下對齊（使用者 2026-08-04）。"""
+        """捷徑的一列，從第 `first` 欄放起。左右兩組共用一個 grid，每一欄都一樣寬、排滿整列，
+        上下左右才會對齊（使用者 2026-08-04、2026-12-23）。"""
 
-        def __init__(self, box: tk.Misc, row: int, uniform: str) -> None:
-            self.box, self.row, self.uniform = box, row, uniform
+        def __init__(self, box: tk.Misc, row: int, first: int) -> None:
+            self.box, self.row, self.first = box, row, first
             self._buttons: list[ttk.Button] = []
 
         def add(self, text: str, command: Callable[[], Any], padx: int, pady: int) -> ttk.Button:
             btn = ttk.Button(self.box, text=text, style="Link.TButton", command=command, cursor="hand2")
-            btn.grid(row=self.row, column=len(self._buttons), padx=padx, pady=pady, sticky="ew")
-            self.box.grid_columnconfigure(len(self._buttons), weight=0, uniform=self.uniform)
+            column = self.first + len(self._buttons)
+            btn.grid(row=self.row, column=column, padx=padx, pady=pady, sticky="ew")
+            self.box.grid_columnconfigure(column, weight=1, uniform="links")
             self._buttons.append(btn)
             return btn
 
@@ -328,13 +331,11 @@ class ShellMixin:
 
     @staticmethod
     def _build_links_grid(links_frame: tk.Misc) -> tuple[Any, Any, Any, Any]:
-        """（本機列1, 本機列2, 網頁列1, 網頁列2）。兩組並排、共用同樣的兩列，列高由 grid 保證一致。"""
-        local_box, web_box = (tk.Frame(links_frame, background=theme.SURFACE) for _ in range(2))
-        local_box.grid(row=0, column=0, sticky="nw")
-        tk.Frame(links_frame, background=theme.LINE, width=1).grid(row=0, column=1, sticky="ns", padx=8, pady=3)
-        web_box.grid(row=0, column=2, sticky="nw")
+        """（本機列1, 本機列2, 網頁列1, 網頁列2）。本機程式在左、網頁在右，中間一條線。"""
+        line = len(LOCAL_PROGRAMS[0])
+        tk.Frame(links_frame, background=theme.LINE, width=1).grid(row=0, column=line, rowspan=2, sticky="ns", padx=8, pady=3)
         row = ShellMixin._Row
-        return row(local_box, 0, "lk"), row(local_box, 1, "lk"), row(web_box, 0, "wk"), row(web_box, 1, "wk")
+        return row(links_frame, 0, 0), row(links_frame, 1, 0), row(links_frame, 0, line + 1), row(links_frame, 1, line + 1)
 
     def _populate_link_buttons(self, local_row1: Any, local_row2: Any, web_row1: Any, web_row2: Any) -> None:
         for row, programs in zip((local_row1, local_row2), LOCAL_PROGRAMS, strict=True):

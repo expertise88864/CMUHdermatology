@@ -7,7 +7,7 @@ from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
 from . import ui_theme as theme, ui_widgets
-from .ui_layout import SidePages, card, px, row, section
+from .ui_layout import SidePages, card, open_window, px, row, section
 
 ADD_NEW_ACCOUNT_TEXT = "＋ 新增帳號"
 _DAYS = (("mon", "一"), ("tue", "二"), ("wed", "三"), ("thu", "四"), ("fri", "五"), ("sat", "六"))
@@ -32,8 +32,7 @@ class ClockSettingsView:
     def _build_view(self, window: tk.Tk, store_page_source: bool) -> None:
         ui_widgets.install(window)
         window.configure(background=theme.SURFACE)
-        window.geometry(f"{px(window, 860)}x{px(window, 640)}")
-        window.minsize(px(window, 760), px(window, 560))
+        open_window(window, 860, 640, least=(760, 560))
         pages = self.pages = SidePages(window)
         pages.pack(fill="both", expand=True, padx=px(window, 20), pady=px(window, 16))
         self.user_var, self.pass_var = tk.StringVar(window), tk.StringVar(window)

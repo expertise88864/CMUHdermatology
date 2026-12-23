@@ -89,8 +89,9 @@ from cmuh_common.reg64_utils import (
     _reg64_tc_to_session_cn,
 )
 from cmuh_common import ui_theme as theme
-from cmuh_common.ui_layout import ScrollArea, card, row, section
+from cmuh_common.ui_layout import PAGE_WIDTH, Columns, ScrollArea, card, px, row, section
 from cmuh_common.tk_stability import ThrottledExceptionLog as _ThrottledExceptionLog
+from main_window.today_sessions import TodaySessions
 from main_window.clinic_table import ClinicTable, RoomView, error_view, room_view, slot_name
 
 _RE_CLINIC_DOCTOR        = re.compile(r"醫師[：:]\s*(\S+)")
@@ -224,6 +225,7 @@ class ClinicTabMixin:
         _reg64_public_snapshot: dict
         ui_font_scale: float
         _reg64_room_reachable: dict
+        _today_sessions: TodaySessions
         _tracker_lock: threading.Lock
         bg_executor: Any
         clinic_widget_mode: Any
@@ -372,10 +374,13 @@ class ClinicTabMixin:
             logging.info(f"[CACHE] restored clinic dynamic state: room={room_code}, session={session_cn}, doctor={tracker.get('doc_name', '')}")
 
     def _create_other_programs_tab(self, tools_tab):
-        area = ScrollArea(tools_tab)
+        area = ScrollArea(tools_tab, PAGE_WIDTH, centered=True)
         area.pack(fill="both", expand=True)
-        section(area.body, "其他程式", first=True)
-        box = card(area.body)
+        columns = Columns(area.body)
+        columns.pack(fill="x")
+        programs, links = columns.add(), columns.add()
+        section(programs, "其他程式", first=True)
+        box = card(programs)
         for name, note, command in (
             ("排班程式", "編排每月班表", self._launch_scheduler_program),
             ("打卡程式", "上下班自動打卡", self._launch_autoclock_program),
@@ -384,9 +389,9 @@ class ClinicTabMixin:
         ):
             ttk.Button(row(box, name, note), text="開啟", command=command).pack()
 
-        section(area.body, "縮網址")
-        form = ttk.Frame(area.body)
-        form.pack(fill="x")
+        section(links, "縮網址", first=True)
+        form = ttk.Frame(card(links))
+        form.pack(fill="x", pady=px(links, 9))
         form.columnconfigure(1, weight=1)
         self.url_input_var, self.url_output_var = tk.StringVar(), tk.StringVar()
         ttk.Label(form, text="長網址", padding=0).grid(row=0, column=0, sticky="w", padx=(0, 12))
@@ -1143,6 +1148,8 @@ class ClinicTabMixin:
                             # [2026-06-19] 持久化關診狀態供早診拖班(overrun)判定:actual_closing_dt 在
                             # 「網頁已關診但解析不到關診時刻」時會維持 None,故另存 is_ended 旗標。
                             tracker['is_ended'] = bool(is_ended)
+                            if tracker['doc_name'] and (tracker.get('had_any_activity') or is_closed_page):
+                                self._today_sessions.note(tracker['doc_name'], curr_session_i, ended=is_ended)
 
                             should_save = False
                             if has_valid_completion and not is_ended: should_save = True

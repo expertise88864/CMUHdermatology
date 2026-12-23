@@ -37,6 +37,7 @@ from cmuh_common.stop_signup_alerts import (
 )
 from main_window.calendar_view import SESSIONS, CalendarView, Day, Row
 from main_window.doctor_panel import DoctorPanel, Visit
+from main_window.today_sessions import TodaySessions
 
 # 總覽門診表「本科主診間」:A101→A102→A103→A104→A105(自家固定診間)。語意:
 #   1) [2026-11-03 user] 醫師列一律在名字後標診間(例「沈冠宇(101診)」);這五間顯示時
@@ -49,6 +50,13 @@ from main_window.doctor_panel import DoctorPanel, Visit
 # 註:room 由 _RE_ROOM(ASCII 括號+英數)擷取,reg52 多年來都回半形(舊 \(\d+診\) 正常運作),
 #     故此處直接 exact match;若實機出現大小寫/全形變體再依實際字串調整(同 _RE_ROOM 維護點)。
 _OVERVIEW_PRIMARY_ROOMS = ("A101診", "A102診", "A103診", "A104診", "A105診")
+
+
+#: 不知道這一診關了沒有時（沒有監看、分院），過了幾點就當成已經結束
+_SESSION_ENDS = {"上午": dt_time(12, 0), "下午": dt_time(17, 0), "晚上": dt_time(21, 0)}
+
+
+_BRANCHES = frozenset(name.strip("()") for name in _EXT_BRANCH_DISPLAY_SUFFIX.values())
 
 
 def _overview_room_label(room: str) -> str:
@@ -71,6 +79,7 @@ class CalendarGridMixin:
         _reg64_last_good_total: dict
         _reg64_public_snapshot: dict
         _shell_fonts: Any
+        _today_sessions: TodaySessions
         alert_email_recipients: Any
         alert_frequency: Any
         all_doctors_data: dict
@@ -143,6 +152,20 @@ class CalendarGridMixin:
             return f"{lastg}人", "session_past"
         return None
 
+    def _today_status(self, doctor, session, now, branch=None):
+        """今天這一節的（文字, 樣式）；還沒到結束時間、也還沒關診時回 None，照一般的方式顯示。
+
+        關診以門診動態為準：提早看完就寫結束，拖過中午還在看就繼續顯示。
+        """
+        ended = None if branch else self._today_sessions.ended(doctor, session)
+        if not ended and now <= _SESSION_ENDS[session]:
+            return None
+        text = self._calendar_today_session_ended_text(doctor, session)
+        if ended is None:
+            return text, "session_past"
+        text = text if text.endswith("人") else ""
+        return (f"{text}結束看診", "session_past") if ended else (f"{text}看診中", "session_running")
+
     def _calendar_today_session_ended_text(self, doc_name, session_name):
         """今日該診別已過顯示時段：優先門診動態總掛號，否則最近一次成功人數，再否則「逾時」。"""
         pair = self._reg64_total_for_calendar_cell(doc_name, session_name)
@@ -199,19 +222,26 @@ class CalendarGridMixin:
                                self._data_seen_at(self._picked_doctor))
 
     def _doctor_visits(self, doctor):
-        """今天起八週。`is_future=True`：只取資料，不判斷今天哪一節結束，也不發提醒。"""
+        """現在起八週。`is_future=True`：只取資料，不發提醒；今天已經看完的在這裡去掉。"""
         class _Collect:
             def show(self, weeks):
                 self.weeks = weeks
 
-        collected, today = _Collect(), date.today()
+        collected, today, now = _Collect(), date.today(), datetime.now().time()
         monday = today - timedelta(days=today.weekday())
         self._update_grid_data(monday, collected, [""] * 8, is_future=True)
-        return [Visit(f"{day.date_text} {day.weekday}", session, row)
-                for week, (_title, days) in enumerate(collected.weeks)
-                for column, day in enumerate(days) if monday + timedelta(days=week * 7 + column) >= today
-                for session, rows in zip(SESSIONS, day.sessions, strict=True)
-                for row in rows if row.doctor == doctor]
+        visits = []
+        for week, (_title, days) in enumerate(collected.weeks):
+            for column, day in enumerate(days):
+                when = monday + timedelta(days=week * 7 + column)
+                for session, rows in zip(SESSIONS, day.sessions, strict=True):
+                    for row in rows:
+                        if row.doctor != doctor or when < today:
+                            continue
+                        status = self._today_status(doctor, session, now, row.place in _BRANCHES) if when == today else None
+                        if status is None or status[1] == "session_running":
+                            visits.append(Visit(f"{day.date_text} {day.weekday}", session, row))
+        return visits
 
     @staticmethod
     def _appt_item_session_ext(appt_item):
@@ -261,10 +291,6 @@ class CalendarGridMixin:
         # 背景掃描、優先刷新同一份來源)。舊版在這裡硬列四位、又在下面各寫一條
         # `elif doc_name == "X" and self.alert_x_enabled.get()`,新增醫師必漏。
         doctor_threshold_maps = self._enabled_doctor_threshold_maps()
-
-        time_morning_end = dt_time(12, 0)
-        time_afternoon_end = dt_time(17, 0)
-        time_night_end = dt_time(21, 0)
 
         # [優化] 移出內層迴圈：每次 refresh 只建一次，而非每個格子(12次)都重建
         current_order = [d['name'] for d in self.doctors_list]
@@ -346,9 +372,8 @@ class CalendarGridMixin:
                                 tag = 'normal'
                                 is_timeout = False
                                 if not is_future and current_date == today_date:
-                                    if (session_name == "上午" and now_time > time_morning_end) or (session_name == "下午" and now_time > time_afternoon_end) or (session_name == "晚上" and now_time > time_night_end):
-                                        status_text = self._calendar_today_session_ended_text(doc_name, session_name)
-                                        tag = "session_past"
+                                    if today_status := self._today_status(doc_name, session_name, now_time, ext_branch):
+                                        status_text, tag = today_status
                                         is_timeout = True
 
                                 if not is_timeout:
@@ -566,9 +591,8 @@ class CalendarGridMixin:
                         status_text = "休診"
                         tag = "no_clinic"
                         if not is_future and current_date == today_date:
-                            if (session_name == "上午" and now_time > time_morning_end) or (session_name == "下午" and now_time > time_afternoon_end) or (session_name == "晚上" and now_time > time_night_end):
-                                status_text = self._calendar_today_session_ended_text(doc_name, session_name)
-                                tag = "session_past"
+                            if today_status := self._today_status(doc_name, session_name, now_time):
+                                status_text, tag = today_status
 
                         suffix = "*" if is_self_paid else ""
                         # 主院預設列無掛號資料＝休診：置底；區域視為本院其他診間

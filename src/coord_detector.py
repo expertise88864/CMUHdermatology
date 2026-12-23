@@ -47,7 +47,7 @@ from cmuh_common import ui_theme as theme, ui_widgets  # noqa: E402
 from cmuh_common.logging_setup import setup_logging  # noqa: E402
 from cmuh_common.paths import get_log_path  # noqa: E402
 from cmuh_common.platform_win import set_dpi_awareness  # noqa: E402
-from cmuh_common.ui_layout import px, section  # noqa: E402
+from cmuh_common.ui_layout import open_window, px, section  # noqa: E402
 from cmuh_common.version import CURRENT_VERSION  # noqa: E402
 
 # DPI 感知必須在任何視窗/座標讀取前設定，且要與 main.py / scheduler.py 一致
@@ -82,8 +82,7 @@ class CoordinateDetectorApp:
         self.root.title(f"座標與顏色偵測器 v{CURRENT_VERSION}")
 
         ui_widgets.install(root)
-        self.root.geometry(f"{px(root, 460)}x{px(root, 430)}")
-        self.root.minsize(px(root, 420), px(root, 380))
+        open_window(root, 460, 430, least=(420, 380))
         self.root.resizable(True, True)
         self.root.attributes("-topmost", True)
 

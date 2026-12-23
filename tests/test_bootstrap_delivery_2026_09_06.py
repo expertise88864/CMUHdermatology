@@ -54,7 +54,7 @@ def test_installer_finishes_all_declared_upgrades_before_any_import(tmp_path, mo
     monkeypatch.setattr(di, '_rotate_dependency_install_log', lambda *_args: False)
     monkeypatch.setattr(di, 'parent_understands_bootstrapping', lambda: False)
     monkeypatch.setattr(dr, '_repair_lock_path', lambda: str(tmp_path / 'unused.lock'))
-    monkeypatch.setattr(di.subprocess, 'run', lambda cmd, **_kwargs: installed.add(cmd[4]))
+    monkeypatch.setattr(di.subprocess, 'run', lambda cmd, **_kwargs: installed.add(cmd[4]) if 'pip' in cmd else None)
     installer._repair_lock_fd = deps_lock.acquire(str(tmp_path / 'repair.lock'))
     try:
         installer.run_installation()

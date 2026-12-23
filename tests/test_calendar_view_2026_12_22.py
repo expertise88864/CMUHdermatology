@@ -8,8 +8,9 @@ import pytest
 
 from main_window import calendar_grid
 from main_window.calendar_grid import CalendarGridMixin
-from main_window.calendar_view import CalendarView, Day, Row
+from main_window.calendar_view import CalendarView, Day, Row, share_rows
 from main_window.doctor_panel import summary
+from main_window.today_sessions import TodaySessions
 
 MONDAY = date(2026, 12, 21)
 WEDNESDAY = MONDAY + timedelta(days=2)
@@ -41,6 +42,7 @@ class _App(CalendarGridMixin):
         self._reg64_cache_lock = threading.Lock()
         self._reg64_public_snapshot = {}
         self._reg64_last_good_total = {}
+        self._today_sessions = TodaySessions()
         self._thresholds = thresholds or {}
         self._alert_state_lock = threading.Lock()
         self._alert_popup_active = defaultdict(bool)
@@ -107,6 +109,60 @@ def test_past_days_today_and_finished_sessions():
     assert finished.parts() == ("", "已結束") and running.parts() == ("31", "")
 
 
+@pytest.fixture
+def today_app(monkeypatch):
+    """週三 14:00；甲的早診與午診、乙的分院早診。"""
+    monkeypatch.setattr("main_window.today_sessions.date", calendar_grid.date)
+    app = _App({"甲": {WEDNESDAY: [_clinic("上午", 30), _clinic("下午", 31)]},
+                "乙": {WEDNESDAY: [_clinic("上午", 9, ext_branch="east", is_east_branch=True)]}})
+    app._reg64_last_good_total = {("甲", "上午"): 58, ("甲", "下午"): 33}
+    return app
+
+
+def _today_rows(app, session):
+    view = _View()
+    app._update_grid_data(MONDAY, view, ("本週", "下週"))
+    return {row.name: (*row.parts(), row.tag) for row in view.rows(0, 2, session)}
+
+
+def test_a_clinic_that_runs_late_stays_until_it_really_closes(today_app):
+    assert _today_rows(today_app, 0)["甲"] == ("58", "", "session_past")         # 不知道關了沒，只能看時間
+    today_app._today_sessions.note("甲", "早上", ended=False)
+    assert _today_rows(today_app, 0)["甲"] == ("58", "看診中", "session_running")
+    assert [v.session for v in today_app._doctor_visits("甲")] == ["上午", "下午"]
+    today_app._today_sessions.note("甲", "早上", ended=True)
+    assert _today_rows(today_app, 0)["甲"] == ("58", "結束看診", "session_past")
+    assert [v.session for v in today_app._doctor_visits("甲")] == ["下午"]
+
+
+def test_a_clinic_that_closes_early_is_shown_as_finished(today_app):
+    assert _today_rows(today_app, 1)["甲"] == ("31", "", "normal")
+    today_app._today_sessions.note("甲", "下午", ended=False)
+    assert _today_rows(today_app, 1)["甲"] == ("31", "", "normal")                # 還沒到結束時間，照平常
+    today_app._today_sessions.note("甲", "下午", ended=True)
+    assert _today_rows(today_app, 1)["甲"] == ("33", "結束看診", "session_past")
+
+
+def test_closing_is_remembered_after_a_restart_but_not_until_tomorrow(monkeypatch):
+    from main_window import today_sessions
+    clock = [1_000_000.0]
+    monkeypatch.setattr(today_sessions.time, "time", lambda: clock[0])
+    seen = TodaySessions({"101/1": {"doctor": "甲", "session": "早上", "is_ended": True},
+                          "102/1": {"doctor": "乙", "session": "早上", "is_ended": False}, "壞掉": None})
+    assert seen.ended("甲", "上午") is True and seen.ended("乙", "上午") is None
+    seen.note("乙", "下午", ended=False)
+    assert seen.ended("乙", "下午") is False
+    clock[0] += 31 * 60
+    assert seen.ended("乙", "下午") is None and seen.ended("甲", "上午") is True   # 還在看的要一直確認，關診了不會再開
+
+    class _Tomorrow(date):
+        @classmethod
+        def today(cls):
+            return date.today() + timedelta(days=1)
+    monkeypatch.setattr(today_sessions, "date", _Tomorrow)
+    assert seen.ended("甲", "上午") is None
+
+
 def test_future_weeks_have_neither_past_nor_today():
     view = _show({"甲": {MONDAY: [_clinic("上午", 30)]}}, is_future=True)
     assert not any(d.past or d.today for _title, days in view.weeks for d in days)
@@ -125,17 +181,17 @@ def test_a_doctor_whose_numbers_are_old_is_marked():
     assert {row.name: row.old for row in view.rows(0, 2, 1)} == {"甲": False, "乙": True}
 
 
-def test_all_sessions_of_one_doctor_from_today_on(monkeypatch):
+def test_all_sessions_of_one_doctor_from_now_on(monkeypatch):
     monkeypatch.setattr(calendar_grid, "_stop_alerts_suspended_reason", lambda: pytest.fail("只是列清單，不可以發提醒"))
     app = _App({"甲": {MONDAY: [_clinic("上午", 30)],
-                      WEDNESDAY: [_clinic("上午", 60, stopped=True), _clinic("晚上", 12)],
+                      WEDNESDAY: [_clinic("上午", 41), _clinic("下午", 60, stopped=True), _clinic("晚上", 12)],
                       MONDAY + timedelta(days=55): [_clinic("上午", 5)],     # 第八週的週日，月曆沒有這一天
                       MONDAY + timedelta(days=54): [_clinic("下午", 7)],
                       MONDAY + timedelta(days=56): [_clinic("上午", 9)]},     # 第九週
-                "乙": {WEDNESDAY: [_clinic("上午", 20)]}}, {"甲": {(2, "上午"): 50}})
+                "乙": {WEDNESDAY: [_clinic("上午", 20)]}}, {"甲": {(2, "下午"): 50}})
     visits = app._doctor_visits("甲")
     assert [(v.date_text, v.session, *v.row.parts()) for v in visits] == [
-        ("12/23 週三", "上午", "60", "止掛"), ("12/23 週三", "晚上", "12", ""), ("2/13 週六", "下午", "7", "")]
+        ("12/23 週三", "下午", "60", "止掛"), ("12/23 週三", "晚上", "12", ""), ("2/13 週六", "下午", "7", "")]
     assert summary(visits) == "今天起八週 3 節，1 節止掛"
     assert summary([]) == "今天起八週沒有門診"
     assert not app._live_count_samples and not app.alert_frequency
@@ -171,6 +227,20 @@ def test_no_doctor_disappears_without_a_word(tk_root, count, width, height, scal
     assert len(more) in (0, 12)
 
 
+def test_the_crowded_session_gets_more_room_than_the_empty_ones(tk_root):
+    """一格七位時，那一段變高；不會一邊寫「還有 N 位」，一邊空著半個畫面。"""
+    view = _draw(tk_root, _doctors(7), 930, 590)
+    assert not [t for t in _texts(view) if t.startswith("還有")]
+    morning, afternoon, evening = (b - a for a, b in zip(view._layout.tops[0][1:], view._layout.tops[0][2:], strict=False))
+    assert morning > afternoon * 2 and afternoon == pytest.approx(evening)
+
+
+def test_rows_are_taken_from_the_longest_session_first():
+    assert share_rows([[7, 2, 2], [4, 4, 2]], 21) == [[7, 2, 2], [4, 4, 2]]
+    assert share_rows([[7, 2, 2], [4, 4, 2]], 18) == [[4, 2, 2], [4, 4, 2]]
+    assert share_rows([[7, 2, 2]], 1) == [[1, 1, 1]]
+
+
 def test_four_doctors_always_fit_on_a_1024x768_screen(tk_root):
     factor = tk_root.winfo_fpixels("1i") / 96
     texts = _texts(_draw(tk_root, _doctors(4), round(1000 * factor), round(500 * factor)))
@@ -202,10 +272,10 @@ def test_rows_stay_inside_their_own_cell(tk_root):
 
 
 def test_only_the_changed_day_is_redrawn(tk_root):
-    view = _draw(tk_root, _doctors(2))
+    view = _draw(tk_root, _doctors(3))
     before = {d: view.find_withtag(f"day0_{d}") for d in range(6)}
     title, days = view._weeks[0]
-    changed = (*days[:3], Day("12/24", "週一", sessions=(_doctors(3), (), ())), *days[4:])
+    changed = (*days[:3], Day("12/24", "週一", sessions=(_doctors(2), (), ())), *days[4:])
     view.show([(title, changed), view._weeks[1]])
     assert [d for d in range(6) if view.find_withtag(f"day0_{d}") != before[d]] == [3]
 

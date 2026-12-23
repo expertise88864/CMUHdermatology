@@ -65,7 +65,8 @@ def day_card(day: date, holiday: bool, today: bool, **more: Any) -> Day:
 class MonthBoard(ttk.Frame):
     """`show` 給每週七格的內容（不是這個月的放 None）。點到格子時呼叫 `on_press(event, day, hit)`。"""
 
-    NARROWEST = 116             # 一格最窄多少（96 dpi 的像素）；視窗更窄時左右捲動
+    NARROWEST = 90              # 一格最窄多少（96 dpi 的像素）；視窗更窄時左右捲動
+    ROOMY = 116                 # 一格比這個窄時，字和間距都縮小一級，七天才放得進畫面
 
     def __init__(self, master: tk.Misc, on_press: Callable[[Any, date, str], None]) -> None:
         super().__init__(master)
@@ -85,6 +86,7 @@ class MonthBoard(ttk.Frame):
         self._over: date | None = None
         self._fonts = theme.Fonts(self)
         self._widths: dict[tuple[str, str], int] = {}
+        self._tight = False
         self.canvas.bind("<Configure>", lambda _e: self._draw())
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda _e: self._light(None))
@@ -117,8 +119,12 @@ class MonthBoard(ttk.Frame):
         return self._widths[key]
 
     def _face(self, kind: str) -> Any:
-        return self._fonts.get({"title": 12.5, "name": 13, "tag": 11, "note": 11, "week": 12}[kind],
-                               bold=kind in ("title", "name", "tag"))
+        size = {"title": 12.5, "name": 13, "tag": 11, "note": 11, "week": 12}[kind]
+        return self._fonts.get(size - 1 if self._tight else size, bold=kind in ("title", "name", "tag"))
+
+    def _pad(self, size: float) -> int:
+        """格子裡的左右間距。"""
+        return self._fonts.px(size / 2 if self._tight else size)
 
     def _wrap(self, text: str, width: float) -> list[str]:
         """放不下就換行；人名不可以被切掉。"""
@@ -148,16 +154,18 @@ class MonthBoard(ttk.Frame):
         gap, top = px(3), px(24)
         width = max(self.canvas.winfo_width(), 7 * px(self.NARROWEST) + 8 * gap)
         across = (width - gap) / 7
+        if self._tight != (tight := across < px(self.ROOMY)):
+            self._tight, self._widths = tight, {}
         tag_height = self._face("tag").metrics("linespace") + px(4)
         name_height = self._face("name").metrics("linespace")
         head = self._face("title").metrics("linespace") + px(5)
-        lead = px(20) if any(line.lead for week in self.weeks for day in week if day for line in day.lines) else 0
+        lead = px(16 if tight else 20) if any(line.lead for week in self.weeks for day in week if day for line in day.lines) else 0
 
         def laid(day: Day) -> list[tuple[Line, list[str], float]]:
             """每一列、換行後的文字與高度。"""
             out = []
             for line in day.lines:
-                room = across - gap - px(10) - lead - self._measure("tag", line.tag.text) - px(8) - px(10)
+                room = across - gap - self._pad(10) - lead - self._measure("tag", line.tag.text) - self._pad(8) - self._pad(10)
                 rows = self._wrap(line.text, room)
                 out.append((line, rows, max(tag_height, len(rows) * name_height + px(2))))
             return out
@@ -185,26 +193,26 @@ class MonthBoard(ttk.Frame):
         canvas.create_rectangle(x0, y0, x1, y1, fill=day.body, outline="")
         canvas.create_rectangle(x0, y0, x1, y0 + head, fill=day.title_fill, outline="")
         middle = y0 + head / 2
-        canvas.create_text(x0 + px(6), middle, text=day.title, anchor="w", font=self._face("title"), fill=day.title_ink)
+        canvas.create_text(x0 + self._pad(6), middle, text=day.title, anchor="w", font=self._face("title"), fill=day.title_ink)
         if day.tag:
-            left = x0 + px(10) + self._measure("title", day.title)
+            left = x0 + self._pad(10) + self._measure("title", day.title)
             self._tag(day.tag, left, middle, head - px(3))
         if day.note:
-            canvas.create_text(x1 - px(6), middle, text=day.note, anchor="e", font=self._face("note"), fill=day.title_ink)
+            canvas.create_text(x1 - self._pad(6), middle, text=day.note, anchor="e", font=self._face("note"), fill=day.title_ink)
         y, rows = y0 + head + px(4), []
         for line, words, height in lines:
             if line.rule:
                 canvas.create_line(x0 + px(5), y + px(2), x1 - px(5), y + px(2), fill=CARD_SEP)
                 y += px(6)
             first = y + tag_height / 2
-            left = x0 + px(5)
+            left = x0 + self._pad(5)
             if line.lead:
                 canvas.create_text(left + px(1), first, text=line.lead, anchor="w", font=self._face("tag"), fill=line.lead_ink)
             left += lead
-            left = self._tag(line.tag, left, first, tag_height) + px(3)
+            left = self._tag(line.tag, left, first, tag_height) + self._pad(3)
             if line.fill:
-                theme.rounded(canvas, left, y, x1 - px(4), y + height, px(4), line.fill)
-            canvas.create_text(left + px(5), y + height / 2 if len(words) > 1 else first, text="\n".join(words), anchor="w",
+                theme.rounded(canvas, left, y, x1 - self._pad(4), y + height, px(4), line.fill)
+            canvas.create_text(left + self._pad(5), y + height / 2 if len(words) > 1 else first, text="\n".join(words), anchor="w",
                                font=self._face("name"), fill=line.ink)
             rows.append((y, y + height + px(3), line.hit))
             y += height + px(3)
@@ -214,9 +222,9 @@ class MonthBoard(ttk.Frame):
     def _tag(self, tag: Tag, left: float, middle: float, height: float) -> float:
         """畫一個標籤，回傳它的右邊。"""
         px = self._fonts.px
-        right = left + self._measure("tag", tag.text) + px(8)
+        right = left + self._measure("tag", tag.text) + self._pad(8)
         theme.rounded(self.canvas, left, middle - height / 2, right, middle + height / 2, px(4), tag.fill)
-        self.canvas.create_text(left + px(4), middle, text=tag.text, anchor="w", font=self._face("tag"), fill=tag.ink)
+        self.canvas.create_text(left + self._pad(4), middle, text=tag.text, anchor="w", font=self._face("tag"), fill=tag.ink)
         return right
 
     # ── 滑鼠 ─────────────────────────────────────────────────────────

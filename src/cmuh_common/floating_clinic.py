@@ -14,11 +14,14 @@ parse_geometry_size)抽出來可單元測試;ClinicFloatingWindow 為 Windows/GU
 """
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, time as dt_time
 from typing import Callable, Optional
+
+from cmuh_common.ui_theme import plain_points
 
 # ── 視覺常數(深色 sleek 風;半透明浮窗在深色上最好看) ──────────────────
 _OPACITY_MIN = 0.25
@@ -332,18 +335,19 @@ class ClinicFloatingWindow:
         self._last_rooms: list = []
         self._manual_h = None        # 使用者手動拉的高度(None=自動依卡片數縮放)
         self._drag: dict = {}
+        size = functools.partial(plain_points, root)     # 卡片高度寫死成像素，字不可以跟著大螢幕放大
         # 字型物件(可量測寬度 → 算 tag/pill 圓角矩形大小)
         self._fonts = {
-            "tag": tkfont.Font(family=_FONT, size=10, weight="bold"),
-            "room": tkfont.Font(family=_FONT, size=15, weight="bold"),
-            "doctor": tkfont.Font(family=_FONT, size=13, weight="bold"),
-            "light_big": tkfont.Font(family=_FONT, size=32, weight="bold"),
-            "light_sm": tkfont.Font(family=_FONT, size=18, weight="bold"),
-            "wait_lbl": tkfont.Font(family=_FONT, size=10),
-            "wait_num": tkfont.Font(family=_FONT, size=18, weight="bold"),
-            "empty": tkfont.Font(family=_FONT, size=12),
-            "clock": tkfont.Font(family=_FONT, size=20, weight="bold"),
-            "clock_date": tkfont.Font(family=_FONT, size=11),
+            "tag": tkfont.Font(family=_FONT, size=size(10), weight="bold"),
+            "room": tkfont.Font(family=_FONT, size=size(15), weight="bold"),
+            "doctor": tkfont.Font(family=_FONT, size=size(13), weight="bold"),
+            "light_big": tkfont.Font(family=_FONT, size=size(32), weight="bold"),
+            "light_sm": tkfont.Font(family=_FONT, size=size(18), weight="bold"),
+            "wait_lbl": tkfont.Font(family=_FONT, size=size(10)),
+            "wait_num": tkfont.Font(family=_FONT, size=size(18), weight="bold"),
+            "empty": tkfont.Font(family=_FONT, size=size(12)),
+            "clock": tkfont.Font(family=_FONT, size=size(20), weight="bold"),
+            "clock_date": tkfont.Font(family=_FONT, size=size(11)),
         }
 
         # 位置/寬度(高度自動縮放)
@@ -436,10 +440,10 @@ class ClinicFloatingWindow:
                        highlightcolor=_BORDER, highlightthickness=1, bd=0)
         bar.pack(fill="both", expand=True)
         title = tk.Label(bar, text="⠿  門診動態", bg=_HEADER_BG, fg=_HEADER_FG,
-                         font=(_FONT, 10), cursor="fleur")
+                         font=(_FONT, plain_points(self.win, 10)), cursor="fleur")
         title.pack(side="left", padx=(8, 0))
         close = tk.Label(bar, text="✕", bg=_HEADER_BG, fg=_HEADER_FG,
-                         font=(_FONT, 11, "bold"), cursor="hand2")
+                         font=(_FONT, plain_points(self.win, 11), "bold"), cursor="hand2")
         close.pack(side="right", padx=(0, 8))
         close.bind("<Button-1>", lambda e: self._handle_close())
         close.bind("<Enter>", lambda e: close.configure(fg=_ERR_FG))
@@ -447,7 +451,7 @@ class ClinicFloatingWindow:
         # 縮放把手(內容窗點擊穿透無法放可點 grip → 放標題列):拖它可同時改寬+高
         # (往右拉變寬、往下拉變高;高度變手動覆蓋自動縮放)。
         grip = tk.Label(bar, text="⤢", bg=_HEADER_BG, fg=_HEADER_FG,
-                        font=(_FONT, 11, "bold"), cursor="bottom_right_corner")
+                        font=(_FONT, plain_points(self.win, 11), "bold"), cursor="bottom_right_corner")
         grip.pack(side="right", padx=(0, 4))
         grip.bind("<Button-1>", self._resize_start)
         grip.bind("<B1-Motion>", self._resize_move)
