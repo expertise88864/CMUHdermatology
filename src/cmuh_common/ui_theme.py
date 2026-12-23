@@ -28,6 +28,7 @@ SELECTED = "#E9E6E2"        # 選單目前頁、按鈕按下
 HOVER = "#F0EEEB"
 TODAY = "#C93A32"           # 今天的日期標籤
 ON_TODAY = "#FFFFFF"
+KEY = "#EFF4F9"             # 最重要的數字後面的底色
 LINK = "#2B5F8C"            # 可以按的文字、輸入框的焦點
 GOOD = "#2E7D46"            # 熱鍵可用、已打卡
 

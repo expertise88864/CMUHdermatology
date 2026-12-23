@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """浮動門診動態小視窗 — 半透明、永遠置頂(不搶焦點)、無邊框、點擊穿透的浮窗。
 
-每個診間一張小卡:診間號 · 時段 · 醫師 · 【燈號(放大、最顯眼)】· 待診人數。
+每個診間一張小卡:診間號 · 時段 · 醫師 · 【燈號與待診人數(一樣大、最顯眼)】。
 資料由主程式餵入(沿用既有 reg64 60–90 秒輪詢的快取,本視窗不自行查詢、不增加醫院負載)。
 
 [2026-06-19] 兩個無邊框 Toplevel 達成「真正懸浮」:
@@ -46,7 +46,7 @@ _LIGHT_OPEN = "#34d399"    # 看診中燈號(綠,最顯眼)
 _LIGHT_DIM = "#586882"     # 關診/未開診(灰藍)
 _ERR_FG = "#fb7185"        # 錯誤/離線(紅,稍柔)
 _DOCTOR_FG = "#a8caff"     # 醫師姓名(柔藍,有顏色更好認)
-_PILL_BG = "#24314f"       # 待診 pill 底(比卡片稍亮)
+_HOVER_BG = "#24314f"      # 滑鼠停在按鈕上
 _WAIT_FG = "#fcd34d"       # 待診人數(琥珀,最醒目)
 _TAG_FG = "#0a0e16"        # 時段 tag 上的深色字(在亮色 accent 上)
 
@@ -301,7 +301,7 @@ class ClinicFloatingWindow:
 
     _BAR_H = 26
     _DEFAULT_W = 242
-    _MIN_W = 206            # 要夠寬讓「燈號 + 待診 pill」不重疊(舊版太窄 → 格式跑掉)
+    _MIN_W = 206            # 要夠寬讓「燈號 + 待診人數」不重疊(舊版太窄 → 格式跑掉)
     _CARD_H_OPEN = 90      # 看診中卡片高(燈號放大)
     # ★[2026-08-09 外審 P2] 「上次快取」那行要有自己的一列★
     #   第一版把它畫在 (pad, 74),而 32pt 的燈號畫在 (pad, 58)、同一個 x ——
@@ -345,8 +345,8 @@ class ClinicFloatingWindow:
             "doctor": tkfont.Font(family=_FONT, size=size(13), weight="bold"),
             "light_big": tkfont.Font(family=_FONT, size=size(32), weight="bold"),
             "light_sm": tkfont.Font(family=_FONT, size=size(18), weight="bold"),
-            "wait_lbl": tkfont.Font(family=_FONT, size=size(10)),
-            "wait_num": tkfont.Font(family=_FONT, size=size(18), weight="bold"),
+            "wait_lbl": tkfont.Font(family=_FONT, size=size(11)),
+            "wait_num": tkfont.Font(family=_FONT, size=size(32), weight="bold"),
             "empty": tkfont.Font(family=_FONT, size=size(12)),
             "clock": tkfont.Font(family=_FONT, size=size(20), weight="bold"),
             "clock_date": tkfont.Font(family=_FONT, size=size(11)),
@@ -462,7 +462,7 @@ class ClinicFloatingWindow:
                             font=(_FONT, plain_points(self.win, 10)), cursor="hand2")
             fill.pack(side="right", padx=(0, 8), pady=2)
             fill.bind("<ButtonRelease-1>", lambda e: self._pressed_diagnoses(fill, e))
-            fill.bind("<Enter>", lambda e: fill.configure(bg=_PILL_BG, fg=_INK))
+            fill.bind("<Enter>", lambda e: fill.configure(bg=_HOVER_BG, fg=_INK))
             fill.bind("<Leave>", lambda e: fill.configure(bg=_CARD_BG, fg=_DOCTOR_FG))
         for w in (bar, title):
             w.bind("<Button-1>", self._drag_start)
@@ -612,7 +612,7 @@ class ClinicFloatingWindow:
 
     def _content_width(self, visible: list) -> int:
         """量測『不蓋住內容』所需的最小【視窗】寬:取所有顯示卡片中,上排(時段 tag + 診號 +
-        醫師)與下排(燈號 hero + 待診 pill)較寬者 + body padx/外框(14)。讓 3 碼燈號(如 142)
+        醫師)與下排(燈號 + 待診人數)較寬者 + body padx/外框(14)。讓 3 碼燈號(如 142)
         與醫師名都放得下,避免一開窗診號/燈號被蓋住。至少 _MIN_W;字型量測對應 _build_card 排版。"""
         f = self._fonts
         pad = 13
@@ -624,10 +624,10 @@ class ClinicFloatingWindow:
             tag_w = (f["tag"].measure(slot) + 16 + 8) if slot else 0
             top = (pad + tag_w + f["room"].measure(str(s.room).strip())
                    + 14 + f["doctor"].measure(v["doctor"]) + pad)
-            # 下排:看診中 = pad + 燈號(大) + 間隔(12) + 待診 pill + pad;其餘只有小燈號字
+            # 下排:看診中 = pad + 燈號(大) + 間隔(16) + 待診人數(一樣大) + pad;其餘只有小燈號字
             if v["state"] == "open":
-                pill_w = f["wait_lbl"].measure("待診") + f["wait_num"].measure(v["waiting"]) + 24
-                bottom = pad + f["light_big"].measure(v["light"]) + 12 + pill_w + pad
+                people = f["wait_lbl"].measure("待診") + 5 + f["wait_num"].measure(v["waiting"])
+                bottom = pad + f["light_big"].measure(v["light"]) + 16 + people + pad
             else:
                 bottom = pad + f["light_sm"].measure(v["light"]) + pad
             need = max(need, int(top) + 14, int(bottom) + 14)  # +14 = 卡片→視窗
@@ -792,7 +792,7 @@ class ClinicFloatingWindow:
         cv.create_text(cw - pad, 21, text=v["doctor"], fill=_DOCTOR_FG,
                        anchor="e", font=f["doctor"])
 
-        # ── 下排:燈號(hero) + 待診 pill(圓角琥珀,醒目) ──
+        # ── 下排:燈號(左) + 待診人數(右,琥珀色),兩個一樣大(使用者定案 2026-12-23) ──
         # 燈號用 anchor="w"(左、垂直置中)固定在上排【下方】,不會疊到上排(舊版用
         # 底部對齊在矮卡片上會與上排重疊 → 排版跑掉)。
         light_fg = accent if is_open else (_ERR_FG if state == "error" else _LIGHT_DIM)
@@ -802,16 +802,10 @@ class ClinicFloatingWindow:
             ly = self._LIGHT_ROW_Y
             cv.create_text(pad, ly, text=v["light"], fill=light_fg,
                            anchor="w", font=f["light_big"])
-            lbl_w = f["wait_lbl"].measure("待診")
-            num_w = f["wait_num"].measure(v["waiting"])
-            pill_w = lbl_w + num_w + 24
-            px2 = cw - pad
-            px1 = px2 - pill_w
-            _round_rect(cv, px1, ly - 14, px2, ly + 14, 9, fill=_PILL_BG, outline="")
-            cv.create_text(px1 + 9, ly, text="待診", fill=_SUB, anchor="w",
-                           font=f["wait_lbl"])
-            cv.create_text(px2 - 10, ly, text=v["waiting"], fill=_WAIT_FG,
+            cv.create_text(cw - pad, ly, text=v["waiting"], fill=_LIGHT_DIM if v["stale"] else _WAIT_FG,
                            anchor="e", font=f["wait_num"])
+            cv.create_text(cw - pad - f["wait_num"].measure(v["waiting"]) - 5, ly + 8, text="待診",
+                           fill=_SUB, anchor="e", font=f["wait_lbl"])
         else:
             cv.create_text(pad, 47, text=v["light"], fill=light_fg,
                            anchor="w", font=f["light_sm"])

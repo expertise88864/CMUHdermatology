@@ -115,7 +115,7 @@ def test_floating_window_grows_width_to_fit_content():
     code = src.read_text(encoding="utf-8")
     assert "def _content_width(" in code
     cw = code.split("def _content_width(", 1)[1].split("\n    def ", 1)[0]
-    # 量測上排(診號 + 醫師)與下排(大燈號 + 待診 pill)兩者較寬
+    # 量測上排(診號 + 醫師)與下排(大燈號 + 待診人數)兩者較寬
     assert 'f["light_big"].measure(' in cw and 'f["doctor"].measure(' in cw
     # _render 先把寬度成長到至少容得下內容,且在 _build_card / _reposition 之前
     render_body = code.split("def _render(", 1)[1].split("\n    def ", 1)[0]

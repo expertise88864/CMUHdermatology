@@ -195,3 +195,15 @@ def test_a_fixed_session_is_visible_in_the_table(table):
     table.mode.set("1")
     table.row._mode_chosen()
     assert table.row.slot.cget("text") == "固定上午 ▾" and table.calls == ["101"]
+
+
+def test_the_number_and_the_people_waiting_stand_out(table):
+    """使用者定案 2026-12-23：目前診號和待診人數最重要，其他只是輔助。"""
+    assert [title for title, _weight, _side in COLUMNS[:5]] == ["診間", "醫師", "時段", "目前診號", "待診人數"]
+    table.row.show(_view())
+    canvas = table.table
+    height = {canvas.itemcget(i, "text"): canvas.bbox(i)[3] - canvas.bbox(i)[1] for i in canvas.find_withtag("row0")}
+    ink = _inks(canvas)
+    others = [text for text in table.row.view.values if text != NONE]
+    assert height["47"] == height[table.row.view.waiting] >= 2 * max(height[text] for text in others)
+    assert {ink[text] for text in others} == {theme.MUTED} and ink["47"] == ink[table.row.view.waiting] == theme.INK
