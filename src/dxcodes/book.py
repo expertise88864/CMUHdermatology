@@ -84,6 +84,10 @@ class Book:
         latin = words.latin("\n".join(row[2] for row in self._headings)).split("\n")
         return [(row[0], zh + en) for row, zh, en in zip(self._headings, chinese, latin, strict=True)]
 
+    def heading_names(self) -> list[tuple[str, str, str]]:
+        """分類代碼、英文名稱、中文名稱。"""
+        return [(code, english, chinese) for code, chinese, english in self._headings]
+
     def old(self, n: int) -> list[Old]:
         """對應的 ICD-9；意義相等的排前面。"""
         found = [Old(o.rstrip("="), self._old_names[o.rstrip("=")], o.endswith("=")) for o in self._old[n].split()]

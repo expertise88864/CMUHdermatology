@@ -256,6 +256,7 @@ from cmuh_common.his_input import (
 )
 from cmuh_common.foreground_guard import _run_with_foreground_protector
 from main_window.clinic_widget import ClinicWidgetMixin
+from main_window.diagnosis_fill import DiagnosisFillMixin
 from main_window.clinic_tab import ClinicTabMixin, REG64_MICRO_CACHE_SECONDS
 from main_window.notices import NoticesMixin
 from main_window.calendar_grid import CalendarGridMixin
@@ -6437,7 +6438,7 @@ def _update_failed_text(errors: list[str]) -> str:
 
 
 # --- 9. UI 與應用程式主體 ---
-class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
+class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, DiagnosisFillMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
     def __init__(self, root: tk.Tk, master_schedule: dict):
         # [perf r5] splash 已顯示 → 此時才載入延後的重量級網路相依(requests/urllib3/bs4)，
         # 填入模組全域供後續抓網函式使用。必須在任何網路呼叫之前(放 __init__ 最前)。

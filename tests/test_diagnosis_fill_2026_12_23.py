@@ -1,0 +1,410 @@
+"""F7「帶入診斷碼」：從病歷找診斷、認 HIS 欄位、輸入、超過五個時的勾選。病歷都是編的。"""
+from __future__ import annotations
+
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+
+from cmuh_common import his_diagnosis as his
+from cmuh_common import ui_theme as theme
+from cmuh_common.audit_events import Code
+from cmuh_common.floating_clinic import ClinicFloatingWindow
+from cmuh_common.his_diagnosis import Control, Stopped
+from cmuh_common.hotkey_state import SubsystemInterrupted
+from dxcodes import general, sites
+from dxcodes.book import Book
+from dxcodes.notes import Reader
+from main_window import diagnosis_fill as fill
+
+TODAY = date(2026, 12, 23)
+
+
+@pytest.fixture(scope="module")
+def book():
+    return Book()
+
+
+@pytest.fixture(scope="module")
+def reader(book):
+    return Reader(book)
+
+
+@pytest.fixture
+def codes(reader):
+    return lambda *notes, have=(): [one.code for one in reader.read(*notes, have=have, today=TODAY)]
+
+
+# ── 從病歷找診斷 ─────────────────────────────────────────────────────
+def test_a_row_of_rule_outs_gives_only_the_first_one_of_the_latest_date(codes):
+    signs = "(2026/1/2) A: r/o tinea, r/o eczema (2026/12/20) plaque on right foot, r/o granuloma annulare, r/o tinea pedis, r/o psoriasis"
+    assert codes("", signs) == ["L92.0"]
+
+
+def test_roc_and_western_dates_are_compared_as_the_same_calendar(codes):
+    assert codes("", "(2025/3/1) acne (115.12.1) scabies") == ["B86"]
+    assert codes("", "(115/12/1) scabies (2025/3/1) acne") == ["B86"]
+
+
+def test_a_date_inside_a_sentence_does_not_start_a_new_entry(codes):
+    assert codes("", "(109/07/08) A: psoriasis", "UVB: 740 mj/cm2 (19) on (2021/4/7), add 30") == ["L40.9"]
+
+
+def test_a_future_date_is_not_a_visit(codes):
+    assert codes("", "(2026/12/1) scabies (2027/1/5) acne") == codes("", "(2026/12/1) scabies acne") == ["B86", "L70.9"]
+
+
+def test_past_history_comes_in_whatever_the_date(codes):
+    assert codes("[109/07/08] Hypertension, ESRD under HD, DM", "(2026/12/20) A: scabies") == ["B86", "I10", "N18.6", "E11.9"]
+    assert codes("dm, htn, dyslipidemia, bph") == ["E11.9", "I10", "E78.5", "N40.0"]
+    assert codes("高血壓、痛風") == ["I10", "M10.9"]
+
+
+def test_old_skin_problems_and_old_colds_stay_out(codes):
+    assert codes("", "(2025/3/1) scabies, URI (2026/12/20) A: acne") == ["L70.9"]
+
+
+def test_undated_skin_history_is_a_long_standing_disease(codes):
+    assert codes("asthma, AD since childhood", "(2026/12/20) A: scabies") == ["B86", "L20.9", "J45.909"]
+
+
+@pytest.mark.parametrize("history", [
+    "denied DM, HTN", "否認糖尿病、高血壓", "no HTN", "DM(-), HTN(-)", "DM/HTN(-)", "Family history: DM", "father has DM, HTN",
+    "媽媽有糖尿病", "BP 130/80, PR: 80", "age 50, for ten days", "s/p herpes zoster vaccine", "gout was ruled out"])
+def test_what_the_patient_does_not_have_is_left_out(codes, history):
+    assert codes(history) == []
+
+
+def test_no_improvement_does_not_mean_no_disease(codes):
+    assert codes("", "no improvement of eczema") == ["L30.9"]
+
+
+def test_who_brought_the_child_is_not_family_history(codes):
+    assert codes("brought by mother, atopic dermatitis") == ["L20.9"]
+
+
+def test_a_definite_diagnosis_beats_the_rule_outs_beside_it(codes):
+    assert codes("", "herpes zoster over left T5, r/o cellulitis") == ["B02.9"]
+    assert codes("", "Imp: 1. atopic dermatitis 2. xerosis") == ["L20.9", "L85.3"]
+    assert codes("", "suspect bullous pemphigoid vs drug eruption") == ["L12.0"]
+
+
+def test_words_that_only_describe_the_skin_need_a_label(codes):
+    assert codes("", "itchy papules, scar over back, abscess") == []
+    assert codes("", "Imp: abscess") == ["L02.91"]
+
+
+def test_the_site_in_the_sentence_picks_the_code(codes):
+    assert codes("", "cellulitis of right leg") == ["L03.115"]
+    assert codes("", "右腳蜂窩性組織炎") == ["L03.115"]
+    assert codes("", "BCC on nose") == ["C44.311"]
+    assert codes("", "r/o SCC on right ear") == ["C44.222"]
+    assert codes("", "r/o cellulitis") == ["L03.90"]                        # r/o 的 r 不是「右」
+    assert codes("", "A: insect bite") == []                                 # 外傷沒寫部位就不猜
+
+
+def test_what_the_patient_already_has_is_not_added_again(codes):
+    assert codes("Psoriasis for 2 years", have=["L40.0"]) == []
+    assert codes("HTN, CKD", have=["I10"]) == ["N18.9"]
+
+
+def test_the_more_specific_of_the_same_family_wins(codes):
+    assert codes("CKD, ESRD") == ["N18.6"]
+    assert codes("CKD stage 4") == ["N18.4"] and codes("CKD stage 3b") == ["N18.32"]
+    assert codes("", "eczema, atopic dermatitis") == ["L20.9"]
+
+
+@pytest.mark.parametrize("word, code", [
+    ("multiple myeloma", "C90.00"), ("CLL", "C91.10"), ("graves disease", "E05.00"), ("肝硬化", "K74.60"), ("lung cancer", "C34.90"),
+    ("prostate cancer", "C61"), ("stroke", "I63.9"), ("CAD", "I25.10"), ("GERD", "K21.9"), ("hyperthyroidism", "E05.90"), ("失智症", "F03.90")])
+def test_a_bare_name_never_becomes_a_worse_disease(codes, word, code):
+    assert codes(word) == [code]
+
+
+def test_everything_the_reader_can_give_is_a_current_code(book, reader):
+    given = {entry.code for entry in reader._words.values() if entry.code[0] != "@"}
+    assert given <= set(book.row) and given <= set(reader._names)
+
+
+def test_the_other_departments_only_list_current_codes(book):
+    for section in general.CHAPTER[1]:
+        assert all(code in book.row for code in section.first.split()), section.name
+        assert all(list(book.under(code)) for code in section.rest.split()), section.name
+
+
+def test_codes_of_the_back_are_on_the_body_map(book):
+    assert all(book.sites[book.row[code]] == sites.bit("back") for code in ("L02.212", "L03.312", "L02.222"))
+
+
+# ── 認欄位 ──────────────────────────────────────────────────────────
+def _screen(width=1920, combo=True):
+    """照 HIS 的排列做一份控制項清單。"""
+    scale, made = width / 1920, []
+
+    def put(kind, left, top, right, bottom):
+        made.append(Control(len(made) + 1, kind, round(left * scale), top, round(right * scale), bottom))
+
+    for left, right in ((95, 190), (200, 300), (410, 500), (610, 700), (815, 860), (975, 1020), (1140, 1240)):
+        put("teditext", left, 110, right, 132)
+    for n in range(6):
+        start = 95 + 290 * n
+        if n == 0 and combo:
+            put("tcombobox", start, 136, start + 118, 158)
+        put("teditext", start, 136, start + (98 if n == 0 and combo else 118), 158)
+        put("teditext", start + 122, 136, start + 240, 158)
+        put("tcheckbox", start + 244, 142, start + 260, 158)
+    for top in (240, 340, 440):
+        put("tmemo", 100, top, 1840, top + 96)
+    put("tedit", 95, 700, 300, 722)
+    return made
+
+
+def _find(controls, width=1920):
+    memos = his.find_memos(controls, width)
+    return memos, his.find_pairs(controls, memos) if memos else ()
+
+
+@pytest.mark.parametrize("width", [1920, 1280, 1024])
+@pytest.mark.parametrize("combo", [True, False])
+def test_fields_are_found_at_every_screen_size(width, combo):
+    controls = _screen(width, combo)
+    memos, pairs = _find(controls, width)
+    assert [memo.top for memo in memos] == [240, 340, 440] and len(pairs) == 6
+    assert all(cell.kind == "teditext" and cell.top == 136 for pair in pairs for cell in pair)
+    assert all(pair.icd10.left < pair.icd9.left for pair in pairs)
+
+
+@pytest.mark.parametrize("change", [
+    lambda c: [x for x in c if x.kind != "tmemo"],
+    lambda c: [*c, c[-2]._replace(hwnd=99, top=540, bottom=636)],                       # 多一個大欄位
+    lambda c: c[:9] + c[10:],                                                            # 少一格
+    lambda c: [x._replace(left=x.left + 60) if x.hwnd == 13 else x for x in c],         # 組與組的間隔不對
+])
+def test_an_unfamiliar_screen_is_refused(change):
+    _memos, pairs = _find(change(_screen()))
+    assert pairs == ()
+
+
+class Hospital:
+    """假的 HIS：記住每一格的內容，打 ICD-10 再按 Enter 就帶出 ICD-9。"""
+
+    NINE = {"L40.9": "696.1", "I10": "401.9", "N18.6": "585.6", "E11.9": "250.00", "L30.9": "692.9"}
+
+    def __init__(self, monkeypatch, texts=("", "", ""), codes=()):
+        self.controls = _screen()
+        self.memos, self.pairs = _find(self.controls)
+        self.text = {c.hwnd: "" for c in self.controls} | {m.hwnd: t for m, t in zip(self.memos, texts, strict=True)}
+        for pair, (ten, nine) in zip(self.pairs, codes, strict=False):
+            self.text[pair.icd10.hwnd], self.text[pair.icd9.hwnd] = ten, nine
+        self.typed, self.ledger, self.main, self.focus = [], [], 7, 0
+        self.after_typing = self.enter_works = lambda: True
+        self.covered: set[int] = set()
+
+        def rect(_hwnd, box):
+            box._obj.left, box._obj.top, box._obj.right, box._obj.bottom = 0, 0, 1920, 1040
+            return 1
+
+        monkeypatch.setattr(his.ctypes, "windll", SimpleNamespace(user32=SimpleNamespace(IsIconic=lambda _h: 0, GetWindowRect=rect)))
+        monkeypatch.setattr(his, "_FILLED_WITHIN", 0.05)
+        for name, stand_in in {
+            "_find_hospital_main_window": lambda: self.main, "_controls": lambda _main: self.controls,
+            "_wm_gettext_timeout_ex": lambda hwnd: (self.text[hwnd], True), "ensure_hospital_foreground": lambda _h: None,
+            "screen_point_in_window": lambda hwnd, _x, _y: hwnd not in self.covered, "_replace_edit_text": self.type,
+            "send_enter_to_window": self.enter, "foreground_focus": lambda: self.focus,
+            "_record_his_action": lambda *a, **k: self.ledger.append((a, k)),
+        }.items():
+            monkeypatch.setattr(his, name, stand_in)
+
+    def type(self, hwnd, code, main_hwnd=0):
+        assert main_hwnd == self.main
+        self.typed.append(code)
+        self.text[hwnd] = code
+        self.after_typing()
+        return True
+
+    def enter(self, hwnd):
+        if self.enter_works():
+            nine = next(pair.icd9.hwnd for pair in self.pairs if pair.icd10.hwnd == hwnd)
+            self.text[nine] = self.NINE.get(self.text[hwnd], "999.9")
+        return True
+
+    @property
+    def shown(self):
+        return [self.text[pair.icd10.hwnd] for pair in self.pairs]
+
+
+def test_reading_and_writing_fill_the_empty_cells_in_order(monkeypatch):
+    hospital, done = Hospital(monkeypatch, codes=[("L40.9", "696.1"), ("", ""), ("B07.9", "078.10")]), []
+    chart = his.read_chart()
+    assert chart.codes[:3] == (("L40.9", "696.1"), ("", ""), ("B07.9", "078.10"))
+    his.write_codes(chart, list(zip(his.targets(chart.codes), ["I10", "E11.9"], strict=False)), done)
+    assert hospital.shown == ["L40.9", "I10", "B07.9", "E11.9", "", ""] and done == ["I10", "E11.9"]
+
+
+def test_the_ledger_only_gets_codes(monkeypatch):
+    hospital = Hospital(monkeypatch, texts=("王小明 chart 1234567 HTN", "", ""))
+    his.write_codes(his.read_chart(), [(0, "I10")], [])
+    (_where, fields), = hospital.ledger
+    assert fields["value"].to_payload() == Code("ICD-10", "I10").to_payload() and "violation" not in str(fields["value"].to_payload())
+    assert "王小明" not in str(hospital.ledger) and "1234567" not in str(hospital.ledger)
+
+
+@pytest.mark.parametrize("inside", ["A123456789", "王小明", "12345678"])
+def test_unlikely_contents_mean_the_wrong_field(monkeypatch, inside):
+    hospital = Hospital(monkeypatch, codes=[(inside, "")])
+    with pytest.raises(Stopped) as stopped:
+        his.read_chart()
+    assert hospital.typed == [] and inside not in str(stopped.value) and inside not in str(hospital.ledger)
+
+
+def test_a_different_patient_stops_before_the_next_cell(monkeypatch):
+    hospital, done = Hospital(monkeypatch, texts=("HTN", "", "")), []
+    chart = his.read_chart()
+    hospital.enter_works = lambda: hospital.text.update({hospital.memos[0].hwnd: "gout"}) or True
+    with pytest.raises(Stopped, match="換了病人"):
+        his.write_codes(chart, [(0, "I10"), (1, "E11.9")], done)
+    assert hospital.typed == ["I10"]
+
+
+def test_nothing_more_is_typed_when_the_icd9_does_not_appear(monkeypatch):
+    hospital, done = Hospital(monkeypatch), []
+    hospital.enter_works = lambda: False
+    with pytest.raises(Stopped, match="沒有帶出"):
+        his.write_codes(his.read_chart(), [(0, "I10"), (1, "E11.9")], done)
+    assert hospital.typed == ["I10"] and done == []
+
+
+def test_tab_is_tried_when_enter_does_nothing_but_only_inside_the_cell(monkeypatch):
+    hospital, pressed = Hospital(monkeypatch), []
+    hospital.enter_works = lambda: False
+    hospital.focus = hospital.pairs[0].icd10.hwnd
+
+    def press(key):
+        pressed.append(key)
+        hospital.text[hospital.pairs[0].icd9.hwnd] = "401.9"
+
+    monkeypatch.setattr(his.hotkey_modules, "pyautogui", SimpleNamespace(press=press), raising=False)
+    done: list[str] = []
+    his.write_codes(his.read_chart(), [(0, "I10")], done)
+    assert pressed == ["tab"] and done == ["I10"]
+
+
+def test_a_misread_cell_stops_before_enter(monkeypatch):
+    hospital = Hospital(monkeypatch)
+    hospital.after_typing = lambda: hospital.text.update({hospital.pairs[0].icd10.hwnd: "I1"})
+    hospital.enter_works = lambda: pytest.fail("不應該按 Enter")
+    with pytest.raises(Stopped, match="不一樣"):
+        his.write_codes(his.read_chart(), [(0, "I10")], [])
+
+
+def test_a_covered_row_is_not_touched(monkeypatch):
+    hospital = Hospital(monkeypatch)
+    hospital.covered = {hospital.pairs[1].icd10.hwnd}
+    with pytest.raises(Stopped, match="蓋住"):
+        his.write_codes(his.read_chart(), [(0, "I10"), (1, "E11.9")], [])
+    assert hospital.typed == []
+
+
+# ── 五個以內直接輸入，超過就勾選 ────────────────────────────────────────
+class App(fill.DiagnosisFillMixin):
+    def __init__(self, reader, answer=None):
+        self._note_reader, self.answer, self.asked, self.notices = reader, answer, [], []
+
+    def _show_notice(self, title, message="", level="info", auto_close_ms=4000):
+        self.notices.append((title, message, level))
+
+    def _ask_which(self, rows):
+        self.asked.append(rows)
+        return self.answer(rows) if self.answer else None
+
+
+def test_up_to_five_go_in_without_asking(monkeypatch, reader):
+    hospital = Hospital(monkeypatch, texts=("HTN, ESRD, DM", "A: eczema", ""), codes=[("L40.9", "696.1")])
+    app = App(reader)
+    assert app._fill_diagnoses_now() is True
+    assert hospital.shown == ["L40.9", "L30.9", "I10", "N18.6", "E11.9", ""] and app.asked == []
+    assert app.notices[0][0] == "已帶入 4 個診斷碼"
+
+
+def test_more_than_five_asks_and_keeps_what_was_there(monkeypatch, reader):
+    hospital = Hospital(monkeypatch, texts=("HTN, ESRD, DM, gout, asthma", "", ""), codes=[("L40.9", "696.1"), ("B07.9", "078.10")])
+    app = App(reader)
+    app._fill_diagnoses_now()
+    rows, = app.asked
+    assert [(row.code, row.ticked) for row in rows] == [("L40.9", True), ("B07.9", True), ("I10", True), ("N18.6", True), ("E11.9", True),
+                                                       ("M10.9", False), ("J45.909", False)]
+    assert hospital.typed == [] and app.notices == []                         # 取消就什麼都不做
+
+
+def test_existing_codes_are_replaced_only_when_the_cells_run_out():
+    now = [("L40.9", "696.1"), ("B07.9", "078.10"), ("L20.9", "691.8"), ("I10", "401.9"), ("", ""), ("", "")]
+    found = [SimpleNamespace(code=code, name="", text="", unsure=False) for code in ("E11.9", "M10.9", "N18.6")]
+    rows = fill.options(now, found, lambda _code: "")
+    assert fill.plan(now, rows, [True, True, False, True, True, True, False]) == [(4, "E11.9"), (5, "M10.9")]
+    assert fill.plan(now, rows, [True, False, True, True, True, True, True]) == [(4, "E11.9"), (5, "M10.9"), (1, "N18.6")]
+
+
+def test_problems_are_explained_and_reported_as_unfinished(monkeypatch, reader):
+    hospital, app = Hospital(monkeypatch, texts=("HTN", "", "")), App(reader)
+    hospital.main = 0
+    assert app._fill_diagnoses_now() is False
+    assert app.notices[0][0] == "沒有帶入診斷碼" and app.notices[0][2] == "warn"
+
+
+def test_f12_is_passed_on_with_what_was_already_typed(monkeypatch, reader):
+    hospital, app = Hospital(monkeypatch, texts=("HTN, DM", "", "")), App(reader)
+
+    def stop():
+        if len(hospital.typed) == 2:
+            raise SubsystemInterrupted("F12")
+
+    hospital.after_typing = stop
+    with pytest.raises(SubsystemInterrupted):
+        app._fill_diagnoses_now()
+    assert "已輸入：I10" in app.notices[0][1]
+
+
+def test_nothing_new_says_so(monkeypatch, reader):
+    hospital, app = Hospital(monkeypatch, texts=("Psoriasis", "", ""), codes=[("L40.9", "696.1")]), App(reader)
+    assert app._fill_diagnoses_now() is True and hospital.typed == []
+    assert app.notices[0][0] == "沒有新增診斷碼"
+
+
+# ── 視窗 ───────────────────────────────────────────────────────────
+def _rows(count, ticked=5):
+    return [fill.Option(f"L{n}0", "測試診斷", "原有", n, n < ticked) for n in range(count)]
+
+
+def test_the_seventh_cannot_be_ticked(tk_root):
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(8))
+    window._boxes[5].invoke()
+    assert window._total.cget("text").startswith("已勾 6 個") and window._boxes[6].instate(["disabled"])
+    window._boxes[0].invoke()
+    assert window._boxes[6].instate(["!disabled"])
+    window._accept()
+    assert window.answer == [False, True, True, True, True, True, False, False] and window.closed.is_set()
+
+
+def test_closing_the_window_changes_nothing(tk_root):
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(6))
+    window.close()
+    assert window.answer is None and window.closed.is_set()
+
+
+def test_the_button_sits_on_the_title_bar_and_only_there_when_wanted(tk_root):
+    pressed: list[int] = []
+    shown = ClinicFloatingWindow(tk_root, geometry=f"{ClinicFloatingWindow._MIN_W}x300+0+0", on_diagnoses=lambda: pressed.append(1))
+    plain = ClinicFloatingWindow(tk_root)
+    try:
+        shown.win.update_idletasks()
+        labels = {child.cget("text"): child for child in shown.win.winfo_children()[0].winfo_children()}
+        button = labels["帶入診斷碼"]
+        gaps = sum(sum(pad) if isinstance(pad := w.pack_info()["padx"], tuple) else 2 * int(pad) for w in labels.values())
+        assert sum(w.winfo_reqwidth() for w in labels.values()) + gaps + 2 <= ClinicFloatingWindow._MIN_W              # 最窄時也放得下
+        shown._pressed_diagnoses(button, SimpleNamespace(x=3, y=3))
+        shown._pressed_diagnoses(button, SimpleNamespace(x=-20, y=3))
+        assert pressed == [1]
+        assert "帶入診斷碼" not in [child.cget("text") for child in plain.win.winfo_children()[0].winfo_children()]
+    finally:
+        shown.destroy()
+        plain.destroy()

@@ -20,7 +20,7 @@ def panel(tk_root, tmp_path):
     tab = day_tab.DayScheduleTab(
         tk_root, RosterService(storage), SimpleNamespace(ym="2026-10"))
     tab.pack()
-    tk_root.update_idletasks()
+    tk_root.update()                    # 等視窗大小定下來；晚到的大小變更會讓月曆多畫一次
     yield tab
     tab.destroy()
 

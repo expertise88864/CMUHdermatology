@@ -19,7 +19,7 @@ _TRUNK = "chest abdomen back buttock groin"
 
 #: 英文名稱裡的說法 → 部位。長的、範圍大的先看，看到的就從名稱裡拿掉，免得「lower leg」又算成「leg」
 _ENGLISH = tuple((re.compile(rf"\b(?:{pattern})\b"), names.split()) for pattern, names in (
-    (r"(?:back wall of|posterior) thorax|(?:upper|lower) back(?: and pelvis)?|sacral region|contiguous site of back", "back"),
+    (r"(?:back wall of|posterior) thorax|(?:upper|lower) back(?: and pelvis)?|sacral region|contiguous site of back|back(?=\s*$)", "back"),
     (r"(?:front wall of|anterior) thorax|chest(?: wall)?|breasts?|thorax", "chest"),
     (r"abdominal wall|abdomen|umbilicus", "abdomen"),
     (r"buttocks?|anus|anal skin|perianal skin", "buttock"),
@@ -41,7 +41,7 @@ _ENGLISH = tuple((re.compile(rf"\b(?:{pattern})\b"), names.split()) for pattern,
 ))
 _SAME_THING = re.compile(  # 不是在說部位的字
     r"with(?:out)? damage to nails?|with(?:out)? foreign body|with(?:out)? penetration.*?cavity|including \w+"
-    r"|\(?any part\)?, except ear drum")
+    r"|\(?any part\)?, except ear drum|\[any part,? except buttock\]")
 
 
 def from_english(name: str) -> int:

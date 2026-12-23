@@ -21,7 +21,8 @@ _ICD9 = re.compile(r"\d{3}(?:\.?\d{0,2})?|v\d{2}(?:\.?\d{0,2})?|e\d{3}(?:\.?\d)?
 _COLLAPSE = 4
 _COMMON = {name: n for n, name in enumerate(dict.fromkeys((*catalog.COMMON, *(
     name for _chapter, sections in catalog.CHAPTERS for section in sections for name in section.first.split()),
-    *(name for names in catalog.ALIASES for name in names.split()), *general.COMMON)))}
+    *(name for names in catalog.ALIASES for name in names.split()), *general.COMMON,
+    *(name for section in general.CHAPTER[1] for name in section.first.split()))))}
 _USUAL = frozenset(general.COMMON)
 
 
@@ -208,9 +209,12 @@ class Search:
         score = self._score
 
         def order(n: int) -> tuple:
-            code, group = book.codes[n], "@" + book.groups[n]
-            return (found[n] + (0 if book.skin[n] or single and not found[n] else 2) + 3 * bool(only_old(code)), 0 if code in _USUAL and not found[n] else 2 - book.skin[n], -score(code) - (score(group) if collapse else 0),
-                    min(_COMMON.get(code, 999), _COMMON.get(group, 999)), "nspecified" in book.english[n],
+            code, group, skin = book.codes[n], "@" + book.groups[n], book.skin[n]
+            return (found[n] + (0 if skin or single and not found[n] else 2) + 3 * bool(only_old(code)),
+                    0 if code in _USUAL and not found[n] else 2 - skin,
+                    -score(code) - (score(group) if collapse else 0),
+                    min(_COMMON.get(code, 999), _COMMON.get(group, 999)),
+                    ("nspecified" in book.english[n]) == skin,          # 其他科沒說清楚細節時，先給「未明示」的那個
                     len(book.chinese[n]) if not book.groups[n] else 0, code)
 
         items: dict[str, None] = {}

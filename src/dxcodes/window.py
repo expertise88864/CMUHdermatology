@@ -12,7 +12,7 @@ from tkinter import ttk
 from cmuh_common import ui_theme as theme, ui_widgets
 from cmuh_common.ui_layout import open_window, px
 
-from . import catalog, sites
+from . import catalog, general, sites
 from .body_map import BodyMap
 from .book import Book, only_old, visit
 from .details import Details
@@ -22,6 +22,7 @@ from .usage import Usage
 
 TITLE = "診斷碼快查"
 _HINT = "打疾病名稱、俗名、英文縮寫或代碼，例如：香港腳、bcc 鼻、右腳 蜂窩、L40.0、696.1"
+_CHAPTERS = (*catalog.CHAPTERS, general.CHAPTER)
 _VISITS = (("A", "初期"), ("D", "後續"), ("S", "後遺症"), ("", "全部"))        # 官方用語：初期照護、後續照護
 
 
@@ -116,7 +117,7 @@ class DiagnosisWindow:
 
         add("常用", "常用")
         opened = self._place.split("/")[0]
-        for chapter, sections in catalog.CHAPTERS:
+        for chapter, sections in _CHAPTERS:
             add(chapter, chapter)
             if chapter == opened:
                 for section in sections:
@@ -210,7 +211,7 @@ class DiagnosisWindow:
         if chapter == "常用":
             return self._lines((("已釘選", self._usage.pinned), ("最近常用", self._usage.most_used(12)),
                                 ("皮膚科常用", catalog.COMMON))), "常用"
-        sections = dict(catalog.CHAPTERS)[chapter]
+        sections = dict(_CHAPTERS)[chapter]
         if not name:
             return self._lines((section.name, section.first.split()) for section in sections), chapter
         section = next(section for section in sections if section.name == name)

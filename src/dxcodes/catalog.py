@@ -42,7 +42,7 @@ GROUPS = (
     Group("n", "癰", "Carbuncle", "Carbuncle", r"L02\.", ""),
     Group("o", "壓迫性潰瘍", "Pressure ulcer", "Pressure ulcer|Pressure-induced", r"L89\.", "褥瘡、壓瘡、壓傷、bedsore、decubitus ulcer"),
     Group("p", "慢性潰瘍（非壓迫性）", "Non-pressure chronic ulcer", "Non-pressure chronic ulcer", r"L97\.|L98\.4",
-          "腿部潰瘍、足部潰瘍、chronic ulcer、leg ulcer、foot ulcer"),
+          "腿部潰瘍、小腿潰瘍、足部潰瘍、chronic ulcer、leg ulcer、foot ulcer"),
     Group("q", "撕裂傷，無異物", "Laceration without foreign body", "Laceration without foreign body", _WOUND, "割傷、切割傷、裂傷、laceration", True),
     Group("r", "撕裂傷，有異物", "Laceration with foreign body", "Laceration with foreign body", _WOUND, "割傷、切割傷、裂傷、laceration", True),
     Group("s", "穿刺傷", "Puncture wound", "Puncture wound", _WOUND, "刺傷、扎傷、puncture", True),

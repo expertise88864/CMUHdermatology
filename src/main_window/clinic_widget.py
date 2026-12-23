@@ -33,6 +33,8 @@ class ClinicWidgetMixin:
         root: Any
         ui_queue: Any
 
+        def _fill_diagnoses(self) -> None: ...
+
     # ─── 浮動門診動態小視窗 ────────────────────────────────────────────
     @staticmethod
     def _normalize_widget_mode(mode):
@@ -109,6 +111,7 @@ class ClinicWidgetMixin:
                 geometry=self._floating_clinic_settings.get("geometry", ""),
                 on_close=self._on_floating_clinic_user_closed,
                 on_geometry_change=self._on_floating_clinic_geometry,
+                on_diagnoses=self._fill_diagnoses,
             )
             self._floating_clinic_tick()
         except Exception:

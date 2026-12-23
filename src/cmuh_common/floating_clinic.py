@@ -319,13 +319,15 @@ class ClinicFloatingWindow:
 
     def __init__(self, root, *, opacity: float = _OPACITY_DEFAULT,
                  geometry: str = "", on_close: Optional[Callable] = None,
-                 on_geometry_change: Optional[Callable] = None) -> None:
+                 on_geometry_change: Optional[Callable] = None,
+                 on_diagnoses: Optional[Callable] = None) -> None:
         import tkinter as tk
         import tkinter.font as tkfont
 
         self._tk = tk
         self.on_close = on_close
         self.on_geometry_change = on_geometry_change
+        self.on_diagnoses = on_diagnoses
         self._opacity = clamp_opacity(opacity)
         self._cards_frame = None
         self._time_frame = None      # 目前時間列容器(日期 + 時:分:秒)
@@ -439,7 +441,7 @@ class ClinicFloatingWindow:
         bar = tk.Frame(self.win, bg=_HEADER_BG, highlightbackground=_BORDER,
                        highlightcolor=_BORDER, highlightthickness=1, bd=0)
         bar.pack(fill="both", expand=True)
-        title = tk.Label(bar, text="⠿  門診動態", bg=_HEADER_BG, fg=_HEADER_FG,
+        title = tk.Label(bar, text="⠿  門診動態" if self.on_diagnoses is None else "⠿ 門診", bg=_HEADER_BG, fg=_HEADER_FG,
                          font=(_FONT, plain_points(self.win, 10)), cursor="fleur")
         title.pack(side="left", padx=(8, 0))
         close = tk.Label(bar, text="✕", bg=_HEADER_BG, fg=_HEADER_FG,
@@ -450,14 +452,26 @@ class ClinicFloatingWindow:
         close.bind("<Leave>", lambda e: close.configure(fg=_HEADER_FG))
         # 縮放把手(內容窗點擊穿透無法放可點 grip → 放標題列):拖它可同時改寬+高
         # (往右拉變寬、往下拉變高;高度變手動覆蓋自動縮放)。
-        grip = tk.Label(bar, text="⤢", bg=_HEADER_BG, fg=_HEADER_FG,
+        grip = tk.Label(bar, text="↘", bg=_HEADER_BG, fg=_HEADER_FG,
                         font=(_FONT, plain_points(self.win, 11), "bold"), cursor="bottom_right_corner")
         grip.pack(side="right", padx=(0, 4))
         grip.bind("<Button-1>", self._resize_start)
         grip.bind("<B1-Motion>", self._resize_move)
+        if self.on_diagnoses is not None:      # 只能放標題列：下面的內容窗點擊會穿過去
+            fill = tk.Label(bar, text="帶入診斷碼", bg=_CARD_BG, fg=_DOCTOR_FG, padx=5, pady=0,
+                            font=(_FONT, plain_points(self.win, 10)), cursor="hand2")
+            fill.pack(side="right", padx=(0, 8), pady=2)
+            fill.bind("<ButtonRelease-1>", lambda e: self._pressed_diagnoses(fill, e))
+            fill.bind("<Enter>", lambda e: fill.configure(bg=_PILL_BG, fg=_INK))
+            fill.bind("<Leave>", lambda e: fill.configure(bg=_CARD_BG, fg=_DOCTOR_FG))
         for w in (bar, title):
             w.bind("<Button-1>", self._drag_start)
             w.bind("<B1-Motion>", self._drag_move)
+
+    def _pressed_diagnoses(self, button, event) -> None:
+        """放開時還在按鈕上才算按下。"""
+        if self.on_diagnoses and 0 <= event.x < button.winfo_reqwidth() and 0 <= event.y < button.winfo_reqheight():
+            self.on_diagnoses()
 
     def _resize_start(self, e) -> None:
         self._drag["rw"] = self._w
