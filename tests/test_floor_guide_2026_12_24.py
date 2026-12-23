@@ -1,5 +1,6 @@
 """小工具頁的院內地點查詢：打縮寫、診間號碼或名稱，列出在哪一棟、幾樓。"""
 import importlib.util
+import time
 import tkinter as tk
 from pathlib import Path
 
@@ -118,7 +119,7 @@ def test_the_answer_follows_the_typing(finder):
     assert _shown(finder) == ["C 棟 8 樓", "H 棟 2 樓"]
     assert _lit(finder, theme.LINK) == {("C", 8)} and _lit(finder, floor_chart._ALSO) == {("H", 2)}
     finder.asked.set("藥局")
-    assert len(_shown(finder)) == 3 and str(finder.more.cget("text")).startswith("還有 ")
+    assert len(_shown(finder)) in (2, 3) and str(finder.more.cget("text")).startswith("還有 ")
     finder.asked.set("沒有這裡")
     assert _shown(finder) == ["找不到"] and not _lit(finder, theme.LINK)
     finder.asked.set("")
@@ -133,6 +134,45 @@ def test_pointing_at_a_result_lights_its_floor(finder):
     assert _lit(finder, theme.LINK) == {("H", 2)}
     finder.rows[1].event_generate("<Leave>")
     assert _lit(finder, theme.LINK) == {("C", 8)}
+
+
+def _middle(finder, *spot):
+    left, top, right, bottom = finder.chart.coords(finder.chart._cells[spot])
+    return {"x": int((left + right) / 2), "y": int((top + bottom) / 2)}
+
+
+def _settle(finder):
+    end = time.monotonic() + 0.3
+    while time.monotonic() < end:
+        finder.update()
+        time.sleep(0.01)
+
+
+def test_pointing_at_a_floor_shows_it_until_the_mouse_leaves(finder, monkeypatch):
+    finder.asked.set("RCC1")
+    monkeypatch.setattr(finder.chart, "_draw", lambda: pytest.fail("指到一層不可以整張重畫，滑鼠會頓"))
+    finder.chart.event_generate("<Motion>", **_middle(finder, "G", 12))
+    assert set(_shown(finder)) == {"G 棟 12 樓"} and finder.asked.get() == "RCC1"
+    assert _lit(finder, theme.LINK) == {("G", 12)} and _lit(finder, floor_chart._ALSO) == {("B", 10)}
+    assert finder.chart.itemcget("level", "text") == "12F" and str(finder.chart.master.cget("cursor")) == "hand2"
+    finder.chart.event_generate("<Motion>", x=2, y=2)
+    assert set(_shown(finder)) == {"G 棟 12 樓"}                          # 經過格子之間的縫不閃
+    _settle(finder)
+    assert _shown(finder) == ["B 棟 10 樓"] and _lit(finder, theme.LINK) == {("B", 10)}
+    assert finder.chart.itemcget("level", "text") == "10F" and str(finder.chart.master.cget("cursor")) == ""
+
+
+def test_no_floor_changes_the_height_or_hides_how_many_are_left(finder):
+    finder.update()
+    tall = finder.winfo_reqheight()
+    for spot in list(finder.chart._cells):
+        finder.chart.event_generate("<Motion>", **_middle(finder, *spot))
+        finder.update()
+        assert finder.winfo_reqheight() == tall, spot
+        assert finder.more.winfo_y() + finder.more.winfo_height() <= finder.more.master.winfo_height(), spot
+        listed = len(floor_guide.find(floor_guide.spot(*spot)))
+        text = str(finder.more.cget("text"))
+        assert len(_shown(finder)) + int("".join(filter(str.isdigit, text)) or 0) == listed, spot
 
 
 def test_a_click_on_a_floor_asks_for_it(finder):

@@ -125,7 +125,7 @@ def _summarize_thresholds(value: Any) -> str:
     if not isinstance(value, dict):
         return "(格式異常)"
     rcpt = value.get("alert_email_recipients") or []
-    return (f"止掛門檻 {len(DEFAULT_THRESHOLDS)} 項回原廠值、"
+    return ("止掛提醒的醫師清空、"
             f"止掛提醒收件人={('、'.join(rcpt) if rcpt else '(空)')}、"
             f"F8 文字={value.get('quick_text_f8', '')}、"
             f"字體縮放={value.get('ui_font_scale', 1.0)}")

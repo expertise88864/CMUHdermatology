@@ -5,7 +5,6 @@
 兩位（連同既有的沈冠宇）提醒開關【預設關】——多台電腦同跑會重複寄信，
 使用者只在自己那台手動勾開（沿用 2026-08-05 外審 P2-11 的定案）。
 """
-import ast
 import os
 import sys
 from datetime import date
@@ -18,9 +17,8 @@ import main  # noqa: E402
 from cmuh_common import stop_signup_alerts  # noqa: E402
 from cmuh_common.settings_defaults import default_threshold_settings  # noqa: E402
 from cmuh_common.threshold_policy import (  # noqa: E402
-    DEFAULT_THRESHOLDS, build_doctor_threshold_map,
+    _OLD_SWITCHES, DEFAULT_THRESHOLDS, build_doctor_threshold_map, slot_key, suggested_limits,
 )
-from _main_sources import main_text  # noqa: E402
 
 
 def test_default_thresholds_have_the_new_slots():
@@ -61,78 +59,15 @@ def test_alert_flags_default_off():
     assert d["alert_chen_enabled"] is False    # 既有行為不變
 
 
-def _main_src() -> str:
-    return main_text()
-
-
-def test_main_wires_both_doctors_end_to_end():
-    """接線守衛（存檔／設定頁 UI）。
-
-    ★[2026-08-06 外審 P1-01]★ 原本這支還檢查「判斷點寫死 doc_name == 姓名」與
-    「影子變數 val_alert_* 出現 3 次」。那些字串已被【註冊表】取代（逐位 if 正是
-    漏接的病灶、val_alert_* 是只寫不讀的死碼），改由
-    test_stop_signup_doctor_change 的註冊表不變量 + 下面的遠期掃描行為測試守住。
-    """
-    src = _main_src()
-    # 存檔
-    # ★[2026-08-08 外審] 這裡原本比對 `self.threshold_settings[...]` 的字面樣子★
-    #   而外審要求 payload 必須建在【副本】上、commit 成功才指派回 instance
-    #   (存檔失敗時不可以讓背景緒用一份沒存進去的開關)。一改名這個守衛就轉紅,
-    #   但它要守的東西 —— 「這兩位的開關有沒有被寫進要存的內容」 —— 完全沒變。
-    #   改成用 AST 找【被寫進 threshold_settings.json 那份 payload】的鍵,
-    #   不管那個 dict 目前叫什麼名字。
-    payload_name = None
-    tree = ast.parse(src)
-    for n in ast.walk(tree):
-        if (isinstance(n, ast.Tuple) and len(n.elts) == 2
-                and isinstance(n.elts[0], ast.Call)
-                and getattr(n.elts[0].func, "id", "") == "get_conf_path"
-                and n.elts[0].args
-                and getattr(n.elts[0].args[0], "value", "")
-                == "threshold_settings.json"
-                and isinstance(n.elts[1], ast.Name)):
-            payload_name = n.elts[1].id
-    assert payload_name, "找不到 threshold_settings.json 的 payload 變數"
-    keys = {t.slice.value for node in ast.walk(tree)
-            if isinstance(node, ast.Assign)
-            for t in node.targets
-            if isinstance(t, ast.Subscript)
-            and getattr(t.value, "id", "") == payload_name
-            and isinstance(t.slice, ast.Constant)}
-    assert "alert_huang_enabled" in keys, keys
-    assert "alert_hsieh_enabled" in keys, keys
-    # 設定頁 UI
-    from main_window.settings_page import _ALERT_DOCTORS, session_words
-    shown = {name: (switch, [session_words(k) for k in keys]) for switch, name, keys in _ALERT_DOCTORS}
-    assert shown["黃建仁"] == ("alert_huang_enabled", ["週三上午"])
-    assert shown["謝佳陵"] == ("alert_hsieh_enabled", ["週四上午", "週四晚上", "週五下午", "週六上午"])  # [2026-08-26] 週六早
-    # 還原預設對照
-    assert "('alert_huang_enabled', 'alert_huang_enabled', False)" in src
-    assert "('alert_hsieh_enabled', 'alert_hsieh_enabled', False)" in src
-    # 兩位都必須在註冊表內（唯一來源）
-    assert stop_signup_alerts.ALERT_DOCTORS["黃建仁"] == "alert_huang_enabled"
-    assert stop_signup_alerts.ALERT_DOCTORS["謝佳陵"] == "alert_hsieh_enabled"
-
-
 # ── ★行為測試★ 遠期背景掃描必須涵蓋新醫師（P1-01 實際發生的事故）─────────────
 # 舊版只有源碼字串守衛：九處接線全綠、但 _scan_future_stop_signup_alerts 的
 # enabled map 仍只有沈冠宇/陳駿升 → 勾了開關也永遠收不到遠期提醒，而遠期掃描
 # 正是「兩三週前就掛滿的診次」唯一的提醒來源。以下改測真的會不會寄。
 
-class _FakeVar:
-    def __init__(self, v):
-        self._v = v
-
-    def get(self):
-        return self._v
-
-
 def _scan_app(monkeypatch, doctor, doc_no, by_date, enabled=True,
               recipients=("me@example.com",)):
     """組一個只帶遠期掃描所需欄位的 app（不建 Tk）。"""
     app = main.AutomationApp.__new__(main.AutomationApp)
-    for name, attr in stop_signup_alerts.ALERT_DOCTORS.items():
-        setattr(app, attr, _FakeVar(enabled and name == doctor))
     app.alert_email_recipients = list(recipients)
     app.doctors_list = [{"name": doctor, "doc_no": doc_no}]
     app.all_doctors_data = {doc_no: by_date}
@@ -142,7 +77,8 @@ def _scan_app(monkeypatch, doctor, doc_no, by_date, enabled=True,
     app._reg64_public_snapshot = {}
     app._alert_email_inflight = set()
     app._live_clinic_data_keys = {doc_no}
-    app.threshold_settings = {}
+    limits = {slot_key(slot): value for slot, value in suggested_limits(doctor, {}).items()}
+    app.threshold_settings = {"stop_alerts": {doctor: limits} if enabled else {}}
     app._alert_email_sent = {}
     # ★[#71] 生產的 __init__ 一定會設這兩個★ 假 app 少一個,
     #   去重述詞就會拋 AttributeError 而被外層 except 吞掉 ——
@@ -220,7 +156,7 @@ def test_registry_covers_every_doctor_with_thresholds(monkeypatch):
         0: date(2026, 8, 24), 1: date(2026, 8, 25), 2: date(2026, 8, 26),
         3: date(2026, 8, 27), 4: date(2026, 8, 28),
     }
-    for doctor in stop_signup_alerts.ALERT_DOCTORS:
+    for doctor in _OLD_SWITCHES:
         tmap = build_doctor_threshold_map(doctor, {})
         if not tmap:
             continue                                # 無預設門檻者（如沈冠宇部分診次）

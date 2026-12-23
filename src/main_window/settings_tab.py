@@ -49,7 +49,8 @@ from cmuh_common.settings_defaults import (
     group as _settings_group,
     restore_defaults as _restore_settings_defaults,
 )
-from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS, validate_threshold_entry
+from cmuh_common.threshold_policy import ALERTS_KEY, alert_doctors, slot_key, slot_of, slot_words, validate_threshold_entry
+from main_window.alert_settings import AlertTable, MailList
 
 # _appt_dict_ext_branch / _calendar_branch_sort_rank: 抽到 cmuh_common.appt_utils
 def _doctor_code_sort_key(doc_no) -> tuple:
@@ -77,8 +78,8 @@ class SettingsTabMixin:
         _audit_health_var: tk.StringVar
         _canary_status_var: tk.StringVar
         _update_clinic_lights_loop: Any
-        alert_mail_entry: ttk.Entry
-        alert_mail_listbox: tk.Listbox
+        alert_mails: MailList
+        alert_table: AlertTable
         doctors_tree: ttk.Treeview
         new_doctor_code_var: tk.StringVar
         new_doctor_name_var: tk.StringVar
@@ -145,14 +146,16 @@ class SettingsTabMixin:
         #   驗證若排在後面,前面的 r_doctor_settings.json 已經寫下去了 ——
         #   「拒絕存檔」變成「存了一半」。
         bad_thresholds = []
-        validated_thresholds = {}
-        for key, var in self.threshold_entries.items():
-            value, err = validate_threshold_entry(key, var.get())
-            if err:
-                bad_thresholds.append(
-                    f"  {self.threshold_labels.get(key, key)} {err}")
-            else:
-                validated_thresholds[key] = value
+        validated_thresholds: dict[str, dict[str, int]] = {}
+        for name, limits in self.alert_table.value().items():
+            validated_thresholds[name] = {}
+            for key, text in limits.items():
+                value, err = validate_threshold_entry(key, text)
+                if err:
+                    slot = slot_of(key)
+                    bad_thresholds.append(f"  [{name}] {slot_words(slot) if slot else key} {err}")
+                else:
+                    validated_thresholds[name][key] = value
         if bad_thresholds:
             logging.warning("[設定] 拒絕存檔:門檻欄位不合法 %s", bad_thresholds)
             messagebox.showwarning(
@@ -198,16 +201,11 @@ class SettingsTabMixin:
              _stamp_r_doctor_revision(_new_r_doctor_map))]
         _new_thresholds = dict(self.threshold_settings)
 
-        # 上面已經驗過(不合法就不會走到這裡);留空 = 這個診次不設門檻、不提醒。
-        for key, value in validated_thresholds.items():
-            _new_thresholds[key] = value
+        # 上面已經驗過；沒填的診次不存，就不提醒。
+        _new_thresholds[ALERTS_KEY] = validated_thresholds
         _new_thresholds['ui_font_scale'] = _font_scale
         font_scale_changed = _font_scale != self.threshold_settings.get('ui_font_scale', 1.0)
 
-        _new_thresholds['alert_shen_enabled'] = self.alert_shen_enabled.get()
-        _new_thresholds['alert_chen_enabled'] = self.alert_chen_enabled.get()
-        _new_thresholds['alert_huang_enabled'] = self.alert_huang_enabled.get()
-        _new_thresholds['alert_hsieh_enabled'] = self.alert_hsieh_enabled.get()
         # 快照同步移到 commit 成功之後(見下方)——存檔失敗時不可以讓背景緒
         # 用一份沒存進去的開關。
         _new_thresholds['out_of_hospital_mode'] = self.out_of_hospital_var.get()
@@ -219,16 +217,7 @@ class SettingsTabMixin:
         except Exception:
             qt = F8_QUICK_TEXT_DEFAULT
         _new_thresholds['quick_text_f8'] = qt if qt else F8_QUICK_TEXT_DEFAULT
-        # 從 Listbox 同步止掛提醒收件人（若 UI 已建立）
-        _new_alert_recipients = list(self.alert_email_recipients)
-        if hasattr(self, 'alert_mail_listbox') and self.alert_mail_listbox is not None:
-            try:
-                _new_alert_recipients = [
-                    a for a in self.alert_mail_listbox.get(0, tk.END)
-                    if str(a).strip()
-                ]
-            except Exception:
-                logging.debug("讀取止掛提醒收件人 Listbox 失敗", exc_info=True)
+        _new_alert_recipients = self.alert_mails.value()
         _new_thresholds['alert_email_recipients'] = list(_new_alert_recipients)
 
         _pending_writes.append(
@@ -312,8 +301,7 @@ class SettingsTabMixin:
         self.r_doctor_map = _new_r_doctor_map
         self.threshold_settings = _new_thresholds
         self.alert_email_recipients = _new_alert_recipients
-        for _k, _v in validated_thresholds.items():
-            self.threshold_entries[_k].set(_v)
+        self.alert_table.set(validated_thresholds)
         self._sync_alert_enabled_snapshot()
         self.doctors_list = new_doctors_list
 
@@ -575,13 +563,7 @@ class SettingsTabMixin:
 
         for r_key, entries in getattr(self, 'r_doctor_entries', {}).items():
             entries["name_var"].set(self.r_doctor_map.get(r_key, {}).get('name', ''))
-        for key, var in getattr(self, 'threshold_entries', {}).items():
-            var.set(self.threshold_settings.get(key, DEFAULT_THRESHOLDS.get(key, '')))
         for attr, key, fallback in (
-                ('alert_shen_enabled', 'alert_shen_enabled', False),
-                ('alert_chen_enabled', 'alert_chen_enabled', False),
-                ('alert_huang_enabled', 'alert_huang_enabled', False),
-                ('alert_hsieh_enabled', 'alert_hsieh_enabled', False),
                 ('out_of_hospital_var', 'out_of_hospital_mode', False),
                 ('quick_text_f8_var', 'quick_text_f8', F8_QUICK_TEXT_DEFAULT),
                 ('ui_font_scale_var', 'ui_font_scale', 1.0)):
@@ -591,10 +573,9 @@ class SettingsTabMixin:
         # 影子快照要跟著走,否則止掛提醒仍沿用還原前的開關
         self._sync_alert_enabled_snapshot()
 
-        if getattr(self, 'alert_mail_listbox', None) is not None:
-            self.alert_mail_listbox.delete(0, tk.END)
-            for r in self.alert_email_recipients:
-                self.alert_mail_listbox.insert(tk.END, r)
+        if getattr(self, 'alert_table', None) is not None:
+            self.alert_table.set(self._saved_alerts())
+            self.alert_mails.set(self.alert_email_recipients)
         if getattr(self, 'doctors_tree', None) is not None:
             self.refresh_doctors_treeview()
         self._settings_saved()
@@ -603,6 +584,14 @@ class SettingsTabMixin:
         self.refresh_all_calendars()
         self._trigger_refresh(is_manual=True)
 
+    def _saved_alerts(self) -> dict[str, dict[str, object]]:
+        return {name: {slot_key(slot): value for slot, value in limits.items()}
+                for name, limits in alert_doctors(self.threshold_settings).items()}
+
+    def _fit_doctors(self) -> None:
+        """醫師全部攤開，不在清單裡另外捲動。"""
+        self.doctors_tree.configure(height=max(4, len(self.doctors_tree.get_children())))
+
     def refresh_doctors_treeview(self):
         for i in self.doctors_tree.get_children(): self.doctors_tree.delete(i)
         # [修改] 配合欄位順序: values=(doc_no, name)
@@ -610,6 +599,7 @@ class SettingsTabMixin:
         for doctor in sorted(self.doctors_list,
                              key=lambda d: _doctor_code_sort_key(d.get('doc_no'))):
             self.doctors_tree.insert('', 'end', values=(doctor['doc_no'], doctor['name']))
+        self._fit_doctors()
 
     def _sort_doctors_treeview(self):
         """把目前 Treeview 裡的列依代號重排(不碰磁碟,存檔時才落地)。
@@ -626,6 +616,7 @@ class SettingsTabMixin:
             self.doctors_tree.delete(i)
         for values in rows:
             self.doctors_tree.insert('', 'end', values=values)
+        self._fit_doctors()
 
     def _add_doctor(self):
         name = self.new_doctor_name_var.get().strip()
@@ -645,22 +636,7 @@ class SettingsTabMixin:
         if not selected_items: messagebox.showwarning("操作錯誤", "請先在列表中選擇要刪除的醫師！"); return
         if messagebox.askyesno("確認刪除", "您確定要刪除選定的醫師嗎？"):
             for item in selected_items: self.doctors_tree.delete(item)
-            self._settings_edited()
-
-    def _add_alert_mail(self):
-        addr = self.alert_mail_entry.get().strip()
-        if not addr:
-            return
-        if addr in self.alert_mail_listbox.get(0, tk.END):
-            return
-        self.alert_mail_listbox.insert(tk.END, addr)
-        self.alert_mail_entry.delete(0, tk.END)
-        self._settings_edited()
-
-    def _del_alert_mail(self):
-        sel = self.alert_mail_listbox.curselection()
-        if sel:
-            self.alert_mail_listbox.delete(sel[0])
+            self._fit_doctors()
             self._settings_edited()
 
     def ensure_settings_promo_loaded(self):

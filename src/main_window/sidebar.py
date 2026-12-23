@@ -30,9 +30,8 @@ PAGES = (
     Page("縮寫速寫", "縮寫", "\ue765"),
     Page("休閒模式", "休閒", "\ue7fc"),
     Page("設定", "設定", "\ue713"),
-    Page("系統日誌", "日誌", "\ue81c"),
 )
-#: 設定與日誌不常用，和上面隔開
+#: 設定不常用，和上面隔開
 _GAP_BEFORE = "設定"
 _DOTS = {"ready": theme.GOOD, "busy": theme.LINK, "skipped": theme.NEAR.ink, "off": theme.FADED,
          "loading": theme.FADED, "failed": theme.STOPPED.ink}

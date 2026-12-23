@@ -44,6 +44,7 @@ from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json
 from cmuh_common.paths import get_conf_path
 from cmuh_common.reg52_fetch import transport_note
 from cmuh_common.reg52_parse import parse_appt_item_for_alert as _parse_appt_item_for_alert
+from cmuh_common.threshold_policy import alert_doctors
 
 # ── 止掛提醒:不依賴 UI 的背景掃描前瞻天數(使用者定案 2026-07-17)────────────────
 # 【為何存在】原本止掛提醒是寄生在主行事曆 refresh(_update_grid_data 且 is_future=False)
@@ -62,23 +63,6 @@ STOP_SIGNUP_SCAN_DAYS = 28
 ALERT_EMAIL_SENT_FILENAME = "alert_email_sent.json"
 ALERT_EMAIL_SENT_RETAIN_DAYS = STOP_SIGNUP_SCAN_DAYS + 14
 
-
-# ── 止掛提醒醫師註冊表(單一真實來源)──────────────────────────────────────────
-# 【為何存在:2026-08-06 外審 P1-01 的教訓】
-# 舊做法把「哪些醫師要止掛提醒」用一條條 `if doc_name == "X" and self.alert_x_enabled`
-# 散在【四條互不相干的路徑】:當週行事曆上色/通知、遠期背景掃描、優先刷新分級、設定頁。
-# 2026-08-06 新增黃建仁/謝佳陵時接了門檻表、開關、存檔、UI、當週行事曆共九處,唯獨漏了
-# 【遠期背景掃描】—— 於是使用者勾了開關,兩三週前就掛滿的診次永遠不寄提醒,而那正是遠期
-# 掃描當初存在的唯一理由。最惡劣的是它【靜默】:UI 一切正常,信就是不來。
-# 【修法】名字→開關屬性名 的註冊表當單一來源;所有通知路徑一律走
-# `_enabled_doctor_threshold_maps()` / `_is_doctor_alert_enabled()`,不再各自 if。
-# 【新增醫師只要改兩個地方】:這裡 + threshold_policy.DEFAULT_THRESHOLDS(與設定頁欄位)。
-ALERT_DOCTORS = {
-    "沈冠宇": "alert_shen_enabled",
-    "陳駿升": "alert_chen_enabled",
-    "黃建仁": "alert_huang_enabled",
-    "謝佳陵": "alert_hsieh_enabled",
-}
 
 _EXT_BRANCH_DISPLAY_SUFFIX = {
     "east": "(東區分院)",
@@ -131,6 +115,7 @@ class StopSignupAlertsMixin:
     if TYPE_CHECKING:
         alert_email_recipients: list
         doctors_list: list
+        threshold_settings: dict
         all_doctors_data: dict[str, Any]
         _alert_state_lock: threading.Lock
         _doctor_data_lock: Any
@@ -576,58 +561,19 @@ class StopSignupAlertsMixin:
             logging.exception("[ALERT] 遠期止掛提醒緒啟動失敗")
 
     def _sync_alert_enabled_snapshot(self) -> None:
-        """把各醫師止掛提醒開關讀成【純 bool 快照】,供背景執行緒安全讀取。
-
-        ★必須在 UI 執行緒呼叫★(這裡才會碰 tk BooleanVar)。呼叫時機:建構、開關被
-        勾選/取消、還原預設 —— 與舊的 val_alert_* 賦值點完全相同。
-
-        [2026-08-06 外審] 舊的 self.val_alert_shen/chen/huang/hsieh 是【只寫不讀】的
-        死碼(12 個賦值、0 個讀取),卻被源碼字串測試保護著。改成這份真的會被
-        `_is_doctor_alert_enabled()` 讀取的快照 —— 同 val_out_of_hospital 的既有理由:
-        排程執行緒的 dynamic_cl_checker 不可以直接 .get() tk 變數。"""
-        snapshot = {}
-        for doctor_name, attr in ALERT_DOCTORS.items():
-            flag = getattr(self, attr, None)
-            try:
-                snapshot[doctor_name] = bool(flag is not None and flag.get())
-            except Exception:
-                logging.debug("[ALERT] 讀取 %s 開關失敗,視為關閉", attr, exc_info=True)
-                snapshot[doctor_name] = False
-        self._alert_enabled = snapshot
+        """設定存檔成功後，把要提醒的醫師換成新的名單；存檔前改的都不算。"""
+        self._alert_enabled = frozenset(alert_doctors(self.threshold_settings))
 
     def _is_doctor_alert_enabled(self, doctor_name) -> bool:
-        """該醫師的止掛提醒開關是否開著。不在 ALERT_DOCTORS 註冊表 → False。
-
-        [2026-08-06 外審 P1-01] 所有通知路徑共用此判斷,不再各自寫
-        `doc_name == "X" and self.alert_x_enabled.get()`(那正是漏接的根源)。
-        優先讀 `_sync_alert_enabled_snapshot()` 建立的純 bool 快照(背景執行緒安全);
-        快照尚未建立時(建構中途)才退回直接讀開關。狀態不明一律當關閉(fail-closed):
-        寧可不寄,也不要在狀態不明時寄錯信。"""
-        attr = ALERT_DOCTORS.get(doctor_name)
-        if not attr:
-            return False
-        snapshot = getattr(self, "_alert_enabled", None)
-        if isinstance(snapshot, dict) and doctor_name in snapshot:
-            return bool(snapshot[doctor_name])
-        flag = getattr(self, attr, None)
-        if flag is None:
-            return False
-        try:
-            return bool(flag.get())
-        except Exception:
-            logging.debug("[ALERT] 讀取 %s 開關失敗,視為關閉", attr, exc_info=True)
-            return False
+        """這位醫師在不在提醒名單裡。背景執行緒也會問，所以不讀畫面上的東西。"""
+        enabled = getattr(self, "_alert_enabled", None)
+        return doctor_name in (alert_doctors(self.threshold_settings) if enabled is None else enabled)
 
     def _enabled_doctor_threshold_maps(self) -> dict:
-        """{醫師: 門檻表} —— 只含【開關已開且有門檻】者。通知路徑的單一入口。
+        """{醫師: {(星期, 時段): 人數}}，只含在名單裡而且有填人數的。
 
-        當週行事曆、遠期背景掃描、優先刷新分級都用這個,確保「新增一位醫師」不可能
-        只有部分路徑生效(2026-08-06 P1-01)。"""
-        result = {}
-        for doctor_name in ALERT_DOCTORS:
-            if not self._is_doctor_alert_enabled(doctor_name):
-                continue
-            threshold_map = self._get_doctor_threshold_map(doctor_name)
-            if threshold_map:
-                result[doctor_name] = threshold_map
-        return result
+        當週月曆、遠期掃描、優先更新都從這裡拿，不各自判斷醫師姓名：以前各寫各的，
+        新增醫師時漏接遠期掃描，結果打開了卻永遠收不到（2026-08-06）。"""
+        maps = {name: self._get_doctor_threshold_map(name) for name in alert_doctors(self.threshold_settings)
+                if self._is_doctor_alert_enabled(name)}
+        return {name: limits for name, limits in maps.items() if limits}

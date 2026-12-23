@@ -19,14 +19,19 @@
 import ast
 import os
 import sys
+from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from cmuh_common import stop_signup_alerts  # noqa: E402
+from cmuh_common.stop_signup_alerts import StopSignupAlertsMixin  # noqa: E402
 from _alert_sources import alert_text, alert_tree  # noqa: E402
 from cmuh_common import settings_defaults as sd  # noqa: E402
 from cmuh_common.threshold_policy import (  # noqa: E402
+    _OLD_SWITCHES,
     DEFAULT_THRESHOLDS,
+    alert_doctors,
     build_doctor_threshold_map,
     is_near_alert_threshold,
     validate_threshold_entry,
@@ -114,27 +119,28 @@ def test_no_chang_threshold_wiring_left_in_main():
     assert "alert_chang_enabled" not in sd.default_threshold_settings()
 
 
-def test_alert_doctor_registry_is_the_single_source_of_truth():
-    """★[2026-08-06 外審 P1-01 改寫]★ 止掛提醒對象＝ALERT_DOCTORS 註冊表,唯一來源。
+def test_a_doctor_added_on_the_settings_page_is_on_every_path():
+    """以前每條通知路徑各寫各的醫師姓名，2026-08-06 加了兩位，漏掉遠期掃描，打開了也收不到。"""
+    app = SimpleNamespace(threshold_settings={"stop_alerts": {"林書宇": {"0上午": 50, "3晚上": ""}, "陳怡安": {}}})
+    app._get_doctor_threshold_map = lambda name: build_doctor_threshold_map(name, app.threshold_settings)
+    app._is_doctor_alert_enabled = lambda name: StopSignupAlertsMixin._is_doctor_alert_enabled(app, name)
+    assert StopSignupAlertsMixin._enabled_doctor_threshold_maps(app) == {"林書宇": {(0, "上午"): 50}}
+    StopSignupAlertsMixin._sync_alert_enabled_snapshot(app)
+    app.threshold_settings = {"stop_alerts": {}}
+    assert StopSignupAlertsMixin._enabled_doctor_threshold_maps(app) == {}
 
-    【為什麼改寫】舊版兩支測試是數 `self.alert_shen_enabled` 的 AST 讀取次數、
-    以及蒐集寫死的醫師名字串。它們擋不住真正發生的事故:2026-08-06 加入黃建仁/
-    謝佳陵時,九處接線都補了、當週行事曆也有他們的名字 → 這兩支測試【全綠】,
-    但【遠期背景掃描】那條路徑漏掉,勾了開關也永遠收不到遠期提醒。
-    名字出現在某處 ≠ 每條通知路徑都涵蓋他。
 
-    現在的不變量:註冊表是唯一來源,每位有門檻的醫師都必須在裡面、都必須有開關。
-    """
-    from cmuh_common.threshold_policy import _DOCTOR_THRESHOLD_KEYS
-
-    assert set(stop_signup_alerts.ALERT_DOCTORS) == set(_DOCTOR_THRESHOLD_KEYS), (
-        "有門檻表的醫師與註冊表不一致 → 有人只設了門檻卻沒有開關(或反之):"
-        f"註冊表={sorted(stop_signup_alerts.ALERT_DOCTORS)} 門檻表={sorted(_DOCTOR_THRESHOLD_KEYS)}")
-    # 每位的開關鍵都要真的存在於預設設定,否則存檔/還原會靜默漏掉他
-    defaults = sd.default_threshold_settings()
-    for doctor, flag_key in stop_signup_alerts.ALERT_DOCTORS.items():
-        assert flag_key in defaults, f"{doctor} 的開關 {flag_key} 不在預設設定"
-        assert defaults[flag_key] is False, f"{doctor} 的提醒開關預設必須關(多台會重複寄)"
+@pytest.mark.parametrize("settings, expected", [
+    ({}, {}),                                                   # 新電腦：預設沒有
+    ({"alert_chen_enabled": False}, {}),
+    ({"alert_huang_enabled": True}, {"黃建仁": {(2, "上午"): 60}}),   # 以前開著的照舊
+    ({"alert_huang_enabled": True, "huang_wed_morning": 48}, {"黃建仁": {(2, "上午"): 48}}),
+    ({"alert_huang_enabled": True, "stop_alerts": {}}, {}),     # 存過新的名單，就只看新的
+    ({"stop_alerts": "壞掉"}, {}),
+    ({"stop_alerts": {"林書宇": {"0上午": 50, "9上午": 50, "x": 1}, "陳怡安": None}}, {"林書宇": {(0, "上午"): 50}}),
+])
+def test_who_is_reminded_about(settings, expected):
+    assert alert_doctors(settings) == expected
 
 
 def test_no_per_doctor_hardcoded_alert_branches_remain():
@@ -148,7 +154,7 @@ def test_no_per_doctor_hardcoded_alert_branches_remain():
                  and isinstance(n.left, ast.Name) and n.left.id == "doc_name"
                  for c in n.comparators
                  if isinstance(c, ast.Constant) and isinstance(c.value, str)}
-    leaked = hardcoded & set(stop_signup_alerts.ALERT_DOCTORS)
+    leaked = hardcoded & set(_OLD_SWITCHES)
     assert not leaked, (
         f"止掛判斷又出現寫死的醫師名分支:{sorted(leaked)} —— "
         "請改走 _is_doctor_alert_enabled()/_enabled_doctor_threshold_maps()")

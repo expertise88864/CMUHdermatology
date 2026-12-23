@@ -5,6 +5,7 @@ import logging
 import pytest
 
 from cmuh_common import alert_mail, delivery_reconcile, smtp_mail, stop_signup_alerts as ssa
+from cmuh_common.threshold_policy import build_doctor_threshold_map
 
 TO = ["a@example.com", "b@example.com"]
 
@@ -184,28 +185,16 @@ def test_the_pause_can_be_switched_off_and_never_breaks_alerts(monkeypatch):
 
 # ── 開關快照 ────────────────────────────────────────────────────────────────
 
-class _Flag:
-    def __init__(self, value):
-        self.value = value
-
-    def get(self):
-        if isinstance(self.value, Exception):
-            raise self.value
-        return self.value
-
-
-def test_only_doctors_switched_on_with_a_threshold_are_watched():
-    names = list(ssa.ALERT_DOCTORS)
-
+def test_only_listed_doctors_with_a_number_are_watched():
     class _App(ssa.StopSignupAlertsMixin):
+        threshold_settings = {"stop_alerts": {"林書宇": {"0上午": 60}, "陳怡安": {}}}
+
         def _get_doctor_threshold_map(self, doctor_name):
-            return {} if doctor_name == names[1] else {(0, "上午"): 60}
+            return build_doctor_threshold_map(doctor_name, self.threshold_settings)
     app = _App()
-    for name, value in zip(names, (True, True, False, RuntimeError("closed")), strict=True):
-        setattr(app, ssa.ALERT_DOCTORS[name], _Flag(value))
-    assert app._is_doctor_alert_enabled(names[0]) is True       # 快照建立前直接讀開關
-    assert app._is_doctor_alert_enabled(names[3]) is False
+    assert app._is_doctor_alert_enabled("林書宇") is True        # 名單建立前直接看設定
     app._sync_alert_enabled_snapshot()
-    assert app._alert_enabled == dict(zip(names, (True, True, False, False), strict=True))
-    assert list(app._enabled_doctor_threshold_maps()) == [names[0]]
+    assert app._alert_enabled == {"林書宇", "陳怡安"}
+    assert app._enabled_doctor_threshold_maps() == {"林書宇": {(0, "上午"): 60}}
     assert app._is_doctor_alert_enabled("不在名單的醫師") is False
+    assert ssa._parse_appt_item_for_alert({"session": "", "count": 5}) is None

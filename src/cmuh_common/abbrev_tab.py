@@ -305,7 +305,7 @@ class AbbrevTabMixin:
             save_abbrev_config(self._abbrev_settings_path(), cfg)
         except Exception:
             logging.exception("[abbrev] 存檔失敗")
-            messagebox.showerror("縮寫速寫", "設定存檔失敗，請查看系統日誌。")
+            messagebox.showerror("縮寫速寫", "設定存檔失敗，請看「設定」的「系統日誌」。")
             return
         self._install_abbrev_listeners()
 
@@ -328,7 +328,7 @@ class AbbrevTabMixin:
                 "縮寫速寫", f"已匯出 {len(cfg.items)} 筆縮寫到：\n{path}")
         except Exception:
             logging.exception("[abbrev] 匯出失敗")
-            messagebox.showerror("縮寫速寫", "匯出失敗，請查看系統日誌。")
+            messagebox.showerror("縮寫速寫", "匯出失敗，請看「設定」的「系統日誌」。")
 
     def _abbrev_import_settings(self):
         """[新功能 2026-06-11] 從 json 匯入縮寫清單(完整取代、匯入前確認)。

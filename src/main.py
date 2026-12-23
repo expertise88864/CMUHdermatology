@@ -6393,7 +6393,7 @@ def _update_failed_text(errors: list[str]) -> str:
     reason = (errors[0] if errors else "").strip().replace("\n", " ")
     return ("請確認網路後，到「設定 › 版本與更新」再檢查一次。"
             + (f"\n原因：{reason[:120]}{'…' if len(reason) > 120 else ''}" if reason else "")
-            + ("\n其他原因請看「系統日誌」。" if len(errors) > 1 else ""))
+            + ("\n其他原因在「設定」的「系統日誌」。" if len(errors) > 1 else ""))
 
 
 # --- 9. UI 與應用程式主體 ---
@@ -6553,13 +6553,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         except (TypeError, ValueError):
             _ufs = 1.0
         self.ui_font_scale_var = tk.DoubleVar(value=max(0.85, min(1.45, _ufs)))
-        # [預設關閉] 多台電腦同時跑時，若有人達到止掛門檻會重複寄信 → 預設關。
-        # 想開啟止掛提醒/寄信的電腦，到設定頁勾選對應醫師即可。
-        self.alert_shen_enabled = tk.BooleanVar(value=self.threshold_settings.get("alert_shen_enabled", False))
-        self.alert_chen_enabled = tk.BooleanVar(value=self.threshold_settings.get("alert_chen_enabled", False))
-        # [2026-08-06 使用者] 黃建仁/謝佳陵止掛提醒(同規則:預設關,自己那台手動勾開)
-        self.alert_huang_enabled = tk.BooleanVar(value=self.threshold_settings.get("alert_huang_enabled", False))
-        self.alert_hsieh_enabled = tk.BooleanVar(value=self.threshold_settings.get("alert_hsieh_enabled", False))
         # 止掛達門檻時要寄信通知的收件人（可多人）
         # 沒設定過的電腦由 load_threshold_settings 補上預設名單(mail_contacts)
         self.alert_email_recipients = list(
@@ -6572,8 +6565,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # [2026-07-13 使用者] 外院/分院診次固定顯示（設定已移除、不再讓使用者勾選）。
         self.show_external_clinics = tk.BooleanVar(value=True)
 
-        # [2026-08-06 外審] 各醫師止掛開關 → 背景執行緒可安全讀取的純 bool 快照
-        # (取代原本只寫不讀的 val_alert_shen/chen/huang/hsieh 死碼)。
+        # 多台電腦都提醒會重複寄信，所以預設沒有醫師，要提醒的那台自己在設定頁加入
         self._sync_alert_enabled_snapshot()
         self.val_out_of_hospital = self.out_of_hospital_var.get()
 
@@ -7241,7 +7233,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # [2026-12-04 使用者] 「休閒模式」放在「設定」前面:寵物模式開關 + 踩地雷
         self._register_lazy_tab("休閒模式", lambda frame: self._create_leisure_tab(frame))
         self._register_lazy_tab("設定", lambda frame: self._create_settings_tab(frame))
-        self._register_lazy_tab("系統日誌", lambda frame: self._create_log_tab(frame))
 
         # 建立 Queue 與 Handler
         self.log_queue = Queue(maxsize=5000)

@@ -1,18 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Doctor alert threshold policy helpers."""
+"""止掛提醒：提醒哪些醫師、哪一診、滿幾人。"""
 from __future__ import annotations
 
 import logging
 import re
 from typing import Any
 
-# ★止掛提醒對象以下方 _DOCTOR_THRESHOLD_KEYS 為準★
-#   (2026-08-05 張廖年峰退場、2026-08-06 加入黃建仁/謝佳陵 —— 名單會變動,
-#    所以【不在註解裡重列一份人名】,以免又寫成過期資訊;要看有誰請直接看下面。)
-#   哪些醫師「會不會真的收到提醒」另由 main.ALERT_DOCTORS 註冊表 + 各自的開關決定。
-#   沈冠宇的一早/一午/三午【刻意不給預設值】—— 沒有預設就不會有門檻,
-#   `build_doctor_threshold_map` 會跳過那些診次(int(None)/int("") 都落到 except),
-#   等使用者自己在設定頁填上數字才開始提醒。只有三晚預設 100 人。
+# ★止掛提醒的對象由使用者在設定頁從醫師名單挑選★（2026-12-23 使用者）
+#   存在 threshold_settings.json 的 `stop_alerts`：{醫師: {"2晚上": 100}}，數字是星期（0＝週一）。
+#   名單裡有的醫師才提醒，沒填人數的診次不提醒；`alert_doctors()` 是唯一的讀法。
+#   還沒有 `stop_alerts` 的舊設定檔，沿用以前四位醫師各自的開關和人數（下面三張表）。
+#   這四位的人數也是「加入醫師」時先填好的值；沈冠宇只有週三晚上有（2026-08-05 使用者）。
+ALERTS_KEY = "stop_alerts"
 DEFAULT_THRESHOLDS = {
     "chen_mon_afternoon": 69,
     "chen_tue_night": 59,
@@ -30,19 +29,8 @@ DEFAULT_THRESHOLDS = {
     "hsieh_sat_morning": 70,
 }
 
-# ★止掛提醒對象的沿革(功能契約,寫在程式碼旁邊)★
-#   這份名單是【使用者定案】的,不是實作細節 —— 外部審查若拿著舊的需求描述
-#   來看,會把「多出來的醫師」當成偏離契約而要求移除。把沿革記在這裡,
-#   是為了讓下一個讀這段程式的人(或審查者)有唯一可信的來源。
-#
-#     2026-08-05  使用者:移除張廖年峰、新增沈冠宇(整套止掛邏輯保留)。
-#                 沈冠宇一早/一午/三午【刻意不給預設值】,只有三晚預設 100。
-#     2026-08-06  使用者(在另一台機器上,commit 624fb39):新增黃建仁、謝佳陵。
-#     2026-08-26  使用者:謝佳陵補【週六早】診次;四診次預設 75 → 70。
-#
-#   ★目前對象:陳駿升、沈冠宇、黃建仁、謝佳陵 四位。★
-#   要增減請改這裡與 `main.py` 的 `ALERT_DOCTORS` 註冊表(唯一來源),
-#   並更新上面這段沿革。
+_OLD_SWITCHES = {"沈冠宇": "alert_shen_enabled", "陳駿升": "alert_chen_enabled",
+                 "黃建仁": "alert_huang_enabled", "謝佳陵": "alert_hsieh_enabled"}
 _DOCTOR_THRESHOLD_KEYS = {
     "陳駿升": (
         ((0, "下午"), "chen_mon_afternoon"),
@@ -68,6 +56,41 @@ _DOCTOR_THRESHOLD_KEYS = {
 }
 
 _COUNT_DIGIT_RE = re.compile(r"(\d+)")
+
+#: 一週裡的一診：(星期, 時段)，星期 0 是週一
+Slot = tuple[int, str]
+
+
+def slot_key(slot: Slot) -> str:
+    return f"{slot[0]}{slot[1]}"
+
+
+def slot_of(key: Any) -> Slot | None:
+    found = re.fullmatch(r"([0-6])(上午|下午|晚上)", str(key))
+    return (int(found[1]), found[2]) if found else None
+
+
+def slot_words(slot: Slot) -> str:
+    return f"週{'一二三四五六日'[slot[0]]}{slot[1]}"
+
+
+def suggested_limits(doctor_name: str, threshold_settings: Any) -> dict[Slot, Any]:
+    """加入這位醫師時先填好的人數：以前設定過或指定過的；其他醫師是空的。"""
+    ts = threshold_settings if isinstance(threshold_settings, dict) else {}
+    limits = {slot: ts.get(key, DEFAULT_THRESHOLDS.get(key, "")) for slot, key in _DOCTOR_THRESHOLD_KEYS.get(doctor_name, ())}
+    return {slot: value for slot, value in limits.items() if str(value).strip()}
+
+
+def alert_doctors(threshold_settings: Any) -> dict[str, dict[Slot, Any]]:
+    """要提醒的醫師，和他每一診的人數（還沒驗證）。內容看不懂時當成沒有設定，不寄。"""
+    ts = threshold_settings if isinstance(threshold_settings, dict) else {}
+    if ALERTS_KEY not in ts:
+        return {name: suggested_limits(name, ts) for name, switch in _OLD_SWITCHES.items() if ts.get(switch)}
+    chosen = ts[ALERTS_KEY]
+    if not isinstance(chosen, dict):
+        return {}
+    return {str(name): {slot: value for key, value in limits.items() if (slot := slot_of(key))}
+            for name, limits in chosen.items() if isinstance(limits, dict)}
 
 
 # ★門檻的合理範圍★(2026-08-05 外審第 5 輪 P2-09)
@@ -114,13 +137,9 @@ def validate_threshold_entry(cfg_key: str, raw: Any) -> tuple:
 def build_doctor_threshold_map(doctor_name: str, threshold_settings: dict | None) -> dict:
     """Build (weekday, session) -> alert threshold for one doctor."""
     ts = threshold_settings if isinstance(threshold_settings, dict) else {}
-    pairs = _DOCTOR_THRESHOLD_KEYS.get(doctor_name)
-    if not pairs:
-        return {}
-
+    limits = alert_doctors(ts).get(doctor_name, {}) if ALERTS_KEY in ts else suggested_limits(doctor_name, ts)
     out = {}
-    for session_key, cfg_key in pairs:
-        raw = ts.get(cfg_key, DEFAULT_THRESHOLDS.get(cfg_key))
+    for slot, raw in limits.items():
         try:
             value = int(raw)
         except (TypeError, ValueError):
@@ -132,9 +151,9 @@ def build_doctor_threshold_map(doctor_name: str, threshold_settings: dict | None
         #   不合法的當成「這個診次沒有門檻」並記 log(不靜默改成別的數字)。
         if not MIN_THRESHOLD <= value <= MAX_THRESHOLD:
             logging.warning("[threshold] %s=%r 不在合理範圍(%d–%d) → 本診次視為未設門檻",
-                            cfg_key, raw, MIN_THRESHOLD, MAX_THRESHOLD)
+                            f"{doctor_name}{slot_words(slot)}", raw, MIN_THRESHOLD, MAX_THRESHOLD)
             continue
-        out[session_key] = value
+        out[slot] = value
     return out
 
 

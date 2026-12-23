@@ -60,6 +60,7 @@
 | F7 上的「帶入診斷碼」 | 流程與勾選視窗 `main_window/diagnosis_fill.py`；從病歷找診斷 `dxcodes/notes.py`；讀寫 HIS 診斷欄 `his_diagnosis.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
 | 止掛人數門檻 | `threshold_policy.py` |
+| 設定頁「止掛提醒」：加入醫師、各診人數、收件人 | `main_window/alert_settings.py`；規則和舊設定的沿用在 `threshold_policy.py` 的 `alert_doctors` |
 | 止掛提醒：提醒誰、寄過沒有、未來四週檢查 | `stop_signup_alerts.py`；紀錄檔 `alert_state.py`；近期診次的彈窗在 `main.py` 的 `_update_grid_data` |
 | 止掛與維護通知的寄送、回查 | `alert_mail.py` |
 | 縮寫展開 | 鍵盤攔截與展開 `abbrev_engine.py`；頁面與掛載 `abbrev_tab.py` |

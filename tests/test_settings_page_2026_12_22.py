@@ -1,6 +1,8 @@
 """設定分頁：分類、會存到什麼、有沒有修改、捨棄與關閉視窗。"""
 import queue
+import threading
 import tkinter as tk
+from datetime import date, timedelta
 from tkinter import ttk
 from types import SimpleNamespace
 
@@ -8,21 +10,20 @@ import pytest
 
 from cmuh_common import settings_defaults as sd
 from main_window import settings_page, settings_tab
-from main_window.settings_page import ABOUT, ALERTS, CHECKS, DOCTORS, GENERAL, SettingsPageMixin
+from main_window.settings_page import ABOUT, ALERTS, CHECKS, DOCTORS, GENERAL, LOG, SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
 
 
 class _Window(SettingsPageMixin, SettingsTabMixin):
     def __init__(self, root):
         self.root, self.calls = root, []
-        self.threshold_settings = sd.default_threshold_settings()
+        self.threshold_settings = sd.default_threshold_settings() | {"stop_alerts": {"林書宇": {"2晚上": 100}}}
+        self._doctor_data_lock, self.all_doctors_data = threading.Lock(), {}
         self.r_doctor_map = {"R1": {"name": "趙安"}, "R4": {"name": "李和"}}
         self.doctors_list = [{"name": "林書宇", "doc_no": "D20", "notifications": True},
                              {"name": "陳怡安", "doc_no": "D3", "notifications": False}]
         self.alert_email_recipients = ["duty@example.com"]
-        for name in ("alert_shen_enabled", "alert_chen_enabled", "alert_huang_enabled", "alert_hsieh_enabled",
-                     "out_of_hospital_var"):
-            setattr(self, name, tk.BooleanVar(root, False))
+        self.out_of_hospital_var = tk.BooleanVar(root, False)
         self.quick_text_f8_var = tk.StringVar(root, "abc")
         self.ui_font_scale_var = tk.DoubleVar(root, 1.0)
         self.status_text = tk.StringVar(root)
@@ -32,6 +33,9 @@ class _Window(SettingsPageMixin, SettingsTabMixin):
         self.marks = []
         self.sidebar = SimpleNamespace(nav=SimpleNamespace(mark=lambda title, on: self.marks.append((title, on))))
         self._settings_promo_loaded = self._settings_promo_loading = True
+
+    def _create_log_tab(self, parent):
+        ttk.Label(parent, text="一行紀錄").pack()
 
     def __getattr__(self, name):        # 其餘向主視窗借用的方法只記下有沒有被呼叫
         if name in ("setup_hotkeys", "update_clock_status_from_web", "_sync_alert_enabled_snapshot", "refresh_all_calendars",
@@ -89,7 +93,7 @@ def _changed(window):
 
 def test_only_the_open_category_is_drawn(window):
     assert _words(window._settings_frames[GENERAL]) and not _words(window._settings_frames[CHECKS])
-    for title in (DOCTORS, ALERTS, CHECKS, ABOUT, GENERAL):
+    for title in (DOCTORS, ALERTS, LOG, CHECKS, ABOUT, LOG, GENERAL):
         window._open_settings_category(title)
         window.root.update()
         assert [t for t, f in window._settings_frames.items() if f.winfo_ismapped()] == [title]
@@ -100,36 +104,119 @@ def test_saving_without_opening_any_category_keeps_everything(window):
     window.save_all_settings()
     assert [(d["doc_no"], d["name"], d["notifications"]) for d in window.written["doctors.json"]] == [
         ("D3", "陳怡安", False), ("D20", "林書宇", True)]
-    saved, defaults = window.written["threshold_settings.json"], sd.default_threshold_settings()
+    saved = window.written["threshold_settings.json"]
     assert saved["alert_email_recipients"] == ["duty@example.com"]
-    keys = [key for _switch, _name, sessions in settings_page._ALERT_DOCTORS for key in sessions]
-    assert {k: str(saved[k]) for k in keys} == {k: str(defaults.get(k, "")) for k in keys}
+    assert saved["stop_alerts"] == {"林書宇": {"2晚上": 100}}
     assert window.written["r_doctor_settings.json"]["R1"] == {"name": "趙安"}
 
 
-def test_the_page_offers_every_threshold_the_program_uses():
-    from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS
-    shown = {key for _switch, _name, sessions in settings_page._ALERT_DOCTORS for key in sessions}
-    assert set(DEFAULT_THRESHOLDS) <= shown
+def _labels(widget):
+    return [w.strip() for w in _words(widget)]
 
 
-def test_the_four_sessions_of_shen_are_on_the_page(window):
+def test_the_log_fills_the_page_and_has_nothing_to_save(window):
+    window._open_settings_category(LOG)
+    window.root.update()
+    assert "一行紀錄" in _words(window._settings_frames[LOG])
+    assert not any(part.winfo_ismapped() for part in window._settings_footer)
+    window._open_settings_category(GENERAL)
+    window.root.update()
+    assert all(part.winfo_ismapped() for part in window._settings_footer)
+
+
+def test_a_new_computer_reminds_about_nobody(window):
+    window.threshold_settings.pop("stop_alerts")
+    window._fill_alerts()
     window._open_settings_category(ALERTS)
-    words = [w.strip() for w in _words(window._settings_frames[ALERTS])]
-    start = words.index("沈冠宇")
-    assert [w for w in words[start + 1:start + 5] if w] == ["週一上午", "週一下午", "週三下午", "週三晚上"]
-    assert "張廖年峰" not in words          # 使用者 2026-08-05：不再提醒
+    assert window.alert_table.value() == {} and any("還沒有醫師" in w for w in _words(window.alert_table))
+
+
+def test_adding_a_doctor_looks_up_the_clinics_and_lists_them(window):
+    """使用者 2026-12-23：從醫師名單選，選了馬上查他每週的診次，各自填人數。"""
+    window._open_settings_category(ALERTS)
+    table = window.alert_table
+    table._offer()
+    assert list(table.chooser.cget("values")) == ["陳怡安"]         # 已經在表裡的不再列
+    table.chooser.set("陳怡安")
+    table._chosen()
+    assert table.chooser.get() == "加入醫師…" and window.calls == ["_trigger_refresh"]
+    assert any("正在查他的診次" in w for w in _words(table))
+    monday = date.today() + timedelta(days=7 - date.today().weekday())
+    window.all_doctors_data["D3"] = {
+        monday: [{"session": "下午", "count": 41}, {"session": "晚上", "count": "休診"}],
+        monday + timedelta(days=7): [{"session": "下午", "count": 9}],
+        monday + timedelta(days=3): [{"session": "上午", "count": 20}],
+        monday - timedelta(days=30): [{"session": "上午", "count": 77}]}
+    window.root.update()
+    window._clinics_updated()
+    words = _labels(table)
+    assert [w for w in words if w.startswith("週")] == ["週三晚上", "週一下午", "週四上午"]
+    assert "41 人" in words and "9 人" not in words          # 最近的一診
+    assert _changed(window)
+    table._limits["陳怡安"][0, "下午"].set("60")
+    window.save_all_settings()
+    assert window.written["threshold_settings.json"]["stop_alerts"] == {"林書宇": {"2晚上": 100}, "陳怡安": {"0下午": 60}}
+
+
+def test_new_numbers_do_not_disturb_typing(window, monkeypatch):
+    window._open_settings_category(ALERTS)
+    window.root.update()
+    table, monday = window.alert_table, date.today() + timedelta(days=7 - date.today().weekday())
+    entry = next(w for w in _all(table) if isinstance(w, ttk.Entry) and not isinstance(w, ttk.Combobox))
+    monkeypatch.setattr(table, "focus_get", lambda: entry)
+    monkeypatch.setattr(table, "focus_displayof", lambda: entry)
+    window.all_doctors_data["D20"] = {monday: [{"session": "上午", "count": 20}]}
+    table.refresh()
+    assert entry.winfo_exists() and "週一上午" not in _labels(table)
+    window.all_doctors_data["D20"] = {monday + timedelta(days=2): [{"session": "晚上", "count": 88}]}
+    table.refresh()
+    assert entry.winfo_exists() and "88 人" in _labels(table)
+
+
+def test_removing_a_doctor_stops_the_reminder_after_saving(window):
+    window._open_settings_category(ALERTS)
+    assert _press(window.alert_table, "移除") and _changed(window)
+    window.save_all_settings()
+    assert window.written["threshold_settings.json"]["stop_alerts"] == {}
+
+
+def test_every_recipient_is_on_the_page(window):
+    mails = [f"person{n}@example.com" for n in range(9)]
+    window.alert_mails.set(mails)
+    window._open_settings_category(ALERTS)
+    window.root.update()
+    shown = [w for w in _all(window.alert_mails) if isinstance(w, ttk.Label) and str(w.cget("text")) in mails]
+    assert [str(w.cget("text")) for w in shown] == mails and all(w.winfo_ismapped() for w in shown)
+
+
+@pytest.mark.parametrize("typed, says", [("nobody", "格式不對"), ("DUTY@example.com", "已經在上面"), ("a@b.tw", "")])
+def test_a_wrong_or_repeated_address_is_explained(window, typed, says):
+    window.alert_mails.entry.insert(0, typed)
+    window.alert_mails.add()
+    note = window.alert_mails.note.cget("text")
+    assert (says in note if says else not note) and (typed in window.alert_mails.value()) is not bool(says)
+
+
+def test_every_doctor_is_shown_without_an_inner_scroll_bar(window):
+    window.doctors_list = [{"name": f"醫師{n}", "doc_no": f"D{n}"} for n in range(23)]
+    window.refresh_doctors_treeview()
+    assert int(window.doctors_tree.cget("height")) == 23
+
+
+def _all(widget):
+    return [widget] + [found for child in widget.winfo_children() for found in _all(child)]
 
 
 @pytest.mark.parametrize("edit", [
-    lambda w: w.threshold_entries["shen_wed_night"].set("90"),
+    lambda w: w.alert_table._limits["林書宇"][2, "晚上"].set("90"),
     lambda w: w.r_doctor_entries["R2"]["name_var"].set("錢平"),
-    lambda w: w.alert_chen_enabled.set(True),
+    lambda w: w.alert_table.add("陳怡安"),
+    lambda w: w.alert_table.remove("林書宇"),
     lambda w: w.quick_text_f8_var.set("xyz"),
     lambda w: w.root.globalsetvar(str(w.ui_font_scale_var), "1.2."),
     lambda w: (w.new_doctor_code_var.set("D7"), w.new_doctor_name_var.set("張以恩"), w._add_doctor()),
-    lambda w: (w._open_settings_category(ALERTS), w.alert_mail_entry.insert(0, "b@example.com"), w._add_alert_mail()),
-    lambda w: (w.alert_mail_listbox.selection_set(0), w._del_alert_mail()),
+    lambda w: (w.alert_mails.entry.insert(0, "b@example.com"), w.alert_mails.add()),
+    lambda w: w.alert_mails.remove("duty@example.com"),
 ])
 def test_every_kind_of_edit_is_noticed_and_can_be_discarded(window, edit):
     assert not _changed(window)
@@ -150,19 +237,19 @@ def test_putting_the_old_value_back_is_not_a_change(window):
 
 
 def test_saving_clears_the_mark(window):
-    window.threshold_entries["shen_wed_night"].set("90")
+    window.alert_table._limits["林書宇"][2, "晚上"].set("90")
     assert _changed(window)
     window.save_all_settings()
     assert not _changed(window)
-    assert str(window.written["threshold_settings.json"]["shen_wed_night"]) == "90"
+    assert window.written["threshold_settings.json"]["stop_alerts"] == {"林書宇": {"2晚上": 90}}
 
 
 def test_a_wrong_number_is_shown_where_it_can_be_fixed(window, monkeypatch):
     said = []
     monkeypatch.setattr(settings_tab.messagebox, "showwarning", lambda _t, text, **_k: said.append(text))
-    window.threshold_entries["shen_wed_night"].set("abc")
+    window.alert_table._limits["林書宇"][2, "晚上"].set("abc")
     window.save_all_settings()
-    assert "[沈冠宇] 週三晚上" in said[0] and not window.written
+    assert "[林書宇] 週三晚上" in said[0] and not window.written
     assert window._settings_category.get() == ALERTS and _changed(window)
 
 
@@ -182,14 +269,14 @@ def test_a_wrong_font_size_is_explained_and_nothing_is_saved(window, monkeypatch
     assert window.written["threshold_settings.json"]["ui_font_scale"] == 1.2 and "shutdown_app" in window.calls
 
 
-def test_ticking_an_alert_does_not_take_effect_before_saving(window):
-    """勾一下還沒儲存，背景就照新的開關寄信是錯的（2026-08-08 外審）。"""
+def test_adding_a_doctor_does_not_take_effect_before_saving(window):
+    """還沒儲存，背景就照新的名單寄信是錯的（2026-08-08 外審）。"""
     window._open_settings_category(ALERTS)
-    assert _press(window._settings_frames[ALERTS], window.alert_chen_enabled) and window.alert_chen_enabled.get()
+    window.alert_table.add("陳怡安")
     window.root.update()
-    assert window.calls == []
+    assert "_sync_alert_enabled_snapshot" not in window.calls and "陳怡安" not in window.threshold_settings["stop_alerts"]
     window.save_all_settings()
-    assert "_sync_alert_enabled_snapshot" in window.calls
+    assert "_sync_alert_enabled_snapshot" in window.calls and "陳怡安" in window.threshold_settings["stop_alerts"]
 
 
 def test_outside_mode_takes_effect_at_once_and_is_undone_by_discarding(window):
@@ -223,7 +310,7 @@ def test_closing_asks_first_when_something_is_not_saved(window, monkeypatch, ans
 def test_closing_stays_open_when_saving_was_refused(window, monkeypatch):
     monkeypatch.setattr(settings_page.messagebox, "askyesnocancel", lambda *_a, **_k: True)
     monkeypatch.setattr(settings_tab.messagebox, "showwarning", lambda *_a, **_k: None)
-    window.threshold_entries["shen_wed_night"].set("abc")
+    window.alert_table._limits["林書宇"][2, "晚上"].set("abc")
     window._close_window()
     assert "shutdown_app" not in window.calls
 

@@ -24,7 +24,8 @@ root = tk.Tk()
 root.withdraw()
 app = main.AutomationApp(root, {})
 fake = {"R1": "趙安", "R2": "錢平", "R3": "孫樂", "R4": "李和"}      # 不要把預設的真實姓名畫進圖裡
-app.alert_email_recipients = ["duty@example.com"]
+app.alert_email_recipients = [f"{who}@example.com" for who in ("duty", "ward.secretary", "resident1", "resident2", "resident3")]
+app.threshold_settings["stop_alerts"] = {DOCS[0][1]: {"0下午": 60, "2晚上": 90}, DOCS[3][1]: {"3上午": 55}}
 app.r_doctor_map = {k: v | {"name": fake[k]} for k, v in app.r_doctor_map.items()}
 app.doctors_list = [{"name": n, "doc_no": c} for c, n in DOCS]
 rnd = random.Random(5)
@@ -95,7 +96,6 @@ names = {
     "縮寫速寫": "abbrev",
     "休閒模式": "leisure",
     "設定": "settings",
-    "系統日誌": "log",
 }
 for t in app.notebook.tabs():
     nm = app.notebook.tab(t, "text")
@@ -125,6 +125,9 @@ for t in app.notebook.tabs():
     if nm == "設定":
         for i, category in enumerate(app._settings_frames):
             app._open_settings_category(category)
+            if category == "系統日誌":
+                app.log_text_widget.configure(state="normal")
+                app.log_text_widget.insert("end", "10:00:00 [INFO]: 門診人數更新完成\n" * 60)
             if i == 1:
                 app.r_doctor_entries["R1"]["name_var"].set("周明")       # 有修改還沒儲存
             root.update()

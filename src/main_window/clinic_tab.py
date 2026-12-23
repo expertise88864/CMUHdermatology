@@ -1634,7 +1634,7 @@ class ClinicTabMixin:
                               action=("復原", self.restore_clinic_stats))
         except Exception as e:
             logging.exception("清除統計失敗")
-            messagebox.showerror("沒有清除", f"清除統計時發生錯誤：\n{e}\n\n請再試一次；還是不行的話請看「系統日誌」。")
+            messagebox.showerror("沒有清除", f"清除統計時發生錯誤：\n{e}\n\n請再試一次；還是不行的話請看「設定」的「系統日誌」。")
 
     def restore_clinic_stats(self) -> None:
         """復原最近一次的清除；清除之後新量到的會保留。"""

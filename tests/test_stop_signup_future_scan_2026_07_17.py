@@ -41,19 +41,9 @@ def test_parse_appt_item_rejects_non_numeric_sessions():
 
 
 # ── 掃描:使用者回報的 7/30 情境 ─────────────────────────────────────────────
-class _FakeVar:
-    def __init__(self, v):
-        self._v = v
-
-    def get(self):
-        return self._v
-
-
 def _app(monkeypatch, by_date, shen_on=True, recipients=("me@example.com",)):
     """組一個只帶掃描所需欄位的 app(不建 Tk)。"""
     app = main.AutomationApp.__new__(main.AutomationApp)
-    app.alert_shen_enabled = _FakeVar(shen_on)
-    app.alert_chen_enabled = _FakeVar(False)
     app.alert_email_recipients = list(recipients)
     app.doctors_list = [{"name": "沈冠宇", "doc_no": "D12345"}]
     app.all_doctors_data = {"D12345": by_date}
@@ -64,7 +54,7 @@ def _app(monkeypatch, by_date, shen_on=True, recipients=("me@example.com",)):
     app._alert_email_inflight = set()
     # 本次執行已收到即時 reg52 資料(否則掃描會略過:開機舊快取不可拿來寄)
     app._live_clinic_data_keys = {"D12345"}
-    app.threshold_settings = {}
+    app.threshold_settings = {"stop_alerts": {"沈冠宇": {"2晚上": 100}} if shen_on else {}}
     sent = []
     app._alert_email_sent = {}
     # ★[#71] 生產的 __init__ 一定會設這兩個★ 假 app 少一個,
@@ -403,7 +393,7 @@ def test_one_bad_doctor_does_not_block_other_doctor(monkeypatch):
     tue = date(2026, 7, 21)                       # 週二(陳駿升晚上門檻表內,門檻 59)
     assert tue.weekday() == 1
     app, _ = _app(monkeypatch, {})
-    app.alert_chen_enabled = _FakeVar(True)       # 兩位都啟用
+    app.threshold_settings["stop_alerts"]["陳駿升"] = {"1晚上": 59}       # 兩位都提醒
     app.doctors_list = [
         {"name": "沈冠宇", "doc_no": "D12345"},
         {"name": "陳駿升", "doc_no": "D67890"},
