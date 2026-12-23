@@ -499,3 +499,12 @@ def test_autoclock_hardens_the_dump_directory():
     import autoclock
     src = inspect.getsource(autoclock)
     assert "restrict_dir_to_current_user(DEBUG_DUMPS_DIR)" in src
+
+
+def test_only_the_phototherapy_lines_of_a_note_reach_the_log():
+    note = ("MTX 3# W3-5\r\n局部 UVB: 950 mj/cm2(15) on 2026/12/15, increase 50" + "，其他病史" * 40
+            + "\r\nhypertension\r\nExcimer 300 mj")
+    kept = dp.phototherapy_lines(note)
+    assert "UVB: 950 mj/cm2(15) on 2026/12/15" in kept and "Excimer 300" in kept
+    assert "MTX" not in kept and "hypertension" not in kept and max(map(len, kept.splitlines())) <= 110
+    assert dp.phototherapy_lines("hypertension") == ""

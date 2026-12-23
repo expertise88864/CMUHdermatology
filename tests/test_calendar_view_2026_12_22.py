@@ -187,15 +187,16 @@ def test_all_sessions_of_one_doctor_from_now_on(monkeypatch):
     monkeypatch.setattr(calendar_grid, "_stop_alerts_suspended_reason", lambda: pytest.fail("只是列清單，不可以發提醒"))
     app = _App({"甲": {MONDAY: [_clinic("上午", 30)],
                       WEDNESDAY: [_clinic("上午", 41), _clinic("下午", 60, stopped=True), _clinic("晚上", 12)],
-                      MONDAY + timedelta(days=55): [_clinic("上午", 5)],     # 第八週的週日，月曆沒有這一天
-                      MONDAY + timedelta(days=54): [_clinic("下午", 7)],
-                      MONDAY + timedelta(days=56): [_clinic("上午", 9)]},     # 第九週
+                      MONDAY + timedelta(days=69): [_clinic("上午", 5)],     # 第十週的週日，月曆沒有這一天
+                      MONDAY + timedelta(days=68): [_clinic("下午", 7)],
+                      MONDAY + timedelta(days=70): [_clinic("上午", 9)]},     # 第十一週
                 "乙": {WEDNESDAY: [_clinic("上午", 20)]}}, {"甲": {(2, "下午"): 50}})
     visits = app._doctor_visits("甲")
     assert [(v.date_text, v.session, *v.row.parts()) for v in visits] == [
-        ("12/23 週三", "下午", "60", "止掛"), ("12/23 週三", "晚上", "12", ""), ("2/13 週六", "下午", "7", "")]
-    assert summary(visits) == "今天起八週 3 節，1 節止掛"
-    assert summary([]) == "今天起八週沒有門診"
+        ("12/23 週三", "下午", "60", "止掛"), ("12/23 週三", "晚上", "12", ""), ("2/27 週六", "下午", "7", "")]
+    assert [v.week for v in visits] == [0, 0, 9]
+    assert summary(visits) == "今天起十週 3 節，1 節止掛"
+    assert summary([]) == "今天起十週沒有門診"
     assert not app._live_count_samples and not app.alert_frequency
 
 

@@ -58,6 +58,8 @@ _SESSION_ENDS = {"上午": dt_time(12, 0), "下午": dt_time(17, 0), "晚上": d
 
 
 #: 總覽上方醫師姓名的順序（使用者 2026-12-23 指定）
+WEEKS_AHEAD = 10        # 院方掛號表列到大約九週後
+
 _DOCTOR_ORDER = ("吳伯元", "黃建仁", "許致榮", "方心禹", "邵湘德", "張廖年峰", "陳駿升", "沈冠宇", "謝佳陵", "蔡李澄",
                  "李威儒", "張育瑞", "蔡明洋", "陳翊嘉")
 
@@ -199,11 +201,11 @@ class CalendarGridMixin:
         return "逾時"
 
     def _create_future_weeks_tab(self, future_tab):
-        """第 3～8 週。三段週次直接排成按鈕，一按就換。"""
+        """2～9 週後，和醫師面板說法相同。四段週次直接排成按鈕，一按就換。"""
         monday = date.today() - timedelta(days=date.today().weekday())
         self.future_week_ranges = {
-            f"第 {week + 1}–{week + 2} 週": (monday + timedelta(weeks=week), [f"第{week + 1}週", f"第{week + 2}週"])
-            for week in (2, 4, 6)
+            f"{week}–{week + 1} 週後": (monday + timedelta(weeks=week), [f"{week}週後", f"{week + 1}週後"])
+            for week in range(2, WEEKS_AHEAD, 2)
         }
         self.future_week_selector = tk.StringVar(value=next(iter(self.future_week_ranges)))
         choices = ttk.Frame(future_tab)
@@ -248,14 +250,14 @@ class CalendarGridMixin:
                                self._data_seen_at(self._picked_doctor))
 
     def _doctor_visits(self, doctor):
-        """現在起八週。`is_future=True`：只取資料，不發提醒；今天已經看完的在這裡去掉。"""
+        """現在起十週。`is_future=True`：只取資料，不發提醒；今天已經看完的在這裡去掉。"""
         class _Collect:
             def show(self, weeks):
                 self.weeks = weeks
 
         collected, today, now = _Collect(), date.today(), datetime.now().time()
         monday = today - timedelta(days=today.weekday())
-        self._update_grid_data(monday, collected, [""] * 8, is_future=True)
+        self._update_grid_data(monday, collected, [""] * WEEKS_AHEAD, is_future=True)
         visits = []
         for week, (_title, days) in enumerate(collected.weeks):
             for column, day in enumerate(days):
@@ -266,7 +268,7 @@ class CalendarGridMixin:
                             continue
                         status = self._today_status(doctor, session, now, row.place in _BRANCHES) if when == today else None
                         if status is None or status[1] == "session_running":
-                            visits.append(Visit(f"{day.date_text} {day.weekday}", session, row))
+                            visits.append(Visit(f"{day.date_text} {day.weekday}", session, row, week))
         return visits
 
     @staticmethod

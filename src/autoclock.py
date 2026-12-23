@@ -58,6 +58,7 @@ from clock.webdriver_setup import initialize_driver  # noqa: E402
 from clock.action_state import (  # noqa: E402
     ClockActionState, classify_clock_observation,
 )
+from clock.again import Clicks, not_recorded_lines  # noqa: E402
 from clock.duty_clock import DutyClock  # noqa: E402
 from clock.duty_menu import DutyMenu  # noqa: E402
 from clock.duty_plan import Regular  # noqa: E402
@@ -1096,6 +1097,7 @@ def get_current_swipe_info(driver, wait, get_loc):
 _clock_done_lock = threading.Lock()
 _clock_done: dict = {}
 _clock_click_pending: dict = {}
+_clicks = Clicks()
 
 
 def _mark_clock_done(schedule_key, username) -> None:
@@ -1121,8 +1123,10 @@ def _mark_clock_click_pending(schedule_key, username) -> bool:
     today = _clock_today().isoformat()
     with _clock_done_lock:
         _clock_click_pending[(schedule_key, username)] = today
+    _clicks.add((schedule_key, username), _clock_now())
     if _save_clock_state():
         return True
+    _clicks.undo((schedule_key, username))
     # 這次根本沒點擊；寫盤失敗不可留下「已送出」記憶體旗標，
     # 否則下一分鐘連重試保存狀態的機會都沒有。
     with _clock_done_lock:
@@ -1131,23 +1135,25 @@ def _mark_clock_click_pending(schedule_key, username) -> bool:
     return False
 
 
-# 按下去之後網頁跳出來的訊息，和「已經說過沒有紀錄」的日期；只給通知用，重開程式就不記得
+# 按下去之後網頁跳出來的訊息，和「已經說過沒有紀錄」的（日期, 那時還會不會再按）；重開程式就不記得
 _page_said: dict = {}
 _told_not_recorded: dict = {}
 
 
+def _may_press_again(key, username, check_end) -> bool:
+    again = _clicks.next_at((key, username), _clock_now())
+    return again is not None and again.time() <= check_end
+
+
 def _tell_not_recorded(key, username, act_name, check_end) -> None:
-    """按了、下一分鐘重讀還是沒有紀錄：趁還在打卡時段內就說，一天說一次，讓使用者自己補打。"""
-    today = _clock_today().isoformat()
-    if _told_not_recorded.get((key, username)) == today:
+    """按了、下一分鐘重讀還是沒有紀錄：趁還在打卡時段內就說。還會再按時說一次，不會再按時再說一次。"""
+    again, today = _may_press_again(key, username, check_end), _clock_today().isoformat()
+    if _told_not_recorded.get((key, username)) in ((today, again), (today, False)):
         return
-    _told_not_recorded[(key, username)] = today
-    said = _page_said.get((key, username))
-    notify_clock_failure(
-        f"{act_name}可能沒有打到",
-        [f"帳號 {username} 已經按了{act_name}，網頁上還沒有紀錄。",
-         f"請在 {check_end:%H:%M} 以前到打卡網頁確認，沒有就自己打。",
-         *([f"網頁訊息：{said[:60]}"] if said else [])])
+    _told_not_recorded[(key, username)] = (today, again)
+    notify_clock_failure(f"{act_name}可能沒有打到", not_recorded_lines(
+        username, act_name, check_end, _clicks.next_at((key, username), _clock_now()) if again else None,
+        _page_said.get((key, username)) or ""))
 
 
 def _is_clock_click_pending(schedule_key, username) -> bool:
@@ -1159,6 +1165,7 @@ def _is_clock_click_pending(schedule_key, username) -> bool:
 def _clear_clock_click_pending(schedule_key, username) -> None:
     with _clock_done_lock:
         _clock_click_pending.pop((schedule_key, username), None)
+    _clicks.undo((schedule_key, username))
     _save_clock_state()
 
 
@@ -1276,7 +1283,7 @@ def _save_clock_state() -> bool:
             atomic_write_json(str(CLOCK_STATE_FILE),
                               {"date": today, "clock_done": done,
                                "missed_warned": warned, "auth_failed": auth,
-                               "click_pending": pending})
+                               "click_pending": pending, "clicks": _clicks.dump(_clock_now())})
             return True
         except Exception:
             logging.exception("[clock-state] 寫盤失敗；未確認的點擊不得送出")
@@ -1293,6 +1300,7 @@ def _load_clock_state() -> None:
         today = _clock_today().isoformat()
         if not isinstance(raw, dict) or raw.get("date") != today:
             return
+        _clicks.load(raw.get("clicks"), _clock_now())
         done_n = 0
         done_items = raw.get("clock_done") or []
         pending_items = raw.get("click_pending") or []
@@ -1583,10 +1591,14 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
                 if pending_key != task_label:
                     _clear_clock_click_pending(pending_key, acc["username"])
                 return
-            if not dry_run and observation is ClockActionState.CLICK_PENDING:
+            since = _clicks.due((pending_key, acc["username"]), _clock_now())
+            if (not dry_run and observation is ClockActionState.CLICK_PENDING and since is not None
+                    and not _check_swipes(act_name, since, check_end, swipes)):
+                logging.warning("%s 按了 %s 滿 10 分鐘，刷卡表確定沒有紀錄，再按一次", acc["username"], act_name)
+            elif not dry_run and observation is ClockActionState.CLICK_PENDING:
                 diag.emit("done", "click_pending", reason="verify_clock")
                 logging.warning(
-                    "%s 本窗已送出打卡但官方紀錄仍未確認；本次只回讀、不重複點擊。"
+                    "%s 本窗已送出打卡但官方紀錄仍未確認；這次只重讀，不按。"
                     "請確認電子刷卡系統，必要時人工處理。", acc["username"])
                 _tell_not_recorded(pending_key, acc["username"], act_name, check_end)
                 return
@@ -1677,7 +1689,7 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
                 diag.emit("done", "click_pending", reason="verify_clock")
                 logging.warning(
                     "%s %s 打卡已送出,但重讀刷卡表未能確認到紀錄 — 不標記完成,"
-                    "下次 re-fire 只會重讀，不會重複點擊；必要時人工處理。",
+                    "之後每分鐘重讀，滿 10 分鐘確定沒有才會再按。",
                     acc["username"], act_name)
             return
 
@@ -1972,7 +1984,7 @@ def _open_settings(_icon=None, _item=None) -> None:
 
 
 def _regular_left_today(username: str, now: datetime) -> list[Regular]:
-    """今天還沒打的固定打卡，值班打卡要讓它們先打。已經按過或帳密不對、不會再打的不算。"""
+    """今天還沒打的固定打卡，值班打卡要讓它們先打。帳密不對、或按過而且不會再按的不算。"""
     if now.weekday() > 5:
         return []
     day, left = ("mon", "tue", "wed", "thu", "fri", "sat")[now.weekday()], []
@@ -1981,7 +1993,8 @@ def _regular_left_today(username: str, now: datetime) -> list[Regular]:
         for name, (start, end) in VALIDATION_WINDOWS.items():
             key = f"{day}_{name}"
             if account.get("schedule", {}).get(key) and not (
-                    _is_clock_done(key, user) or _is_clock_click_pending(key, user) or _is_auth_failed(key, user)):
+                    _is_clock_done(key, user) or _is_auth_failed(key, user)
+                    or _is_clock_click_pending(key, user) and not _may_press_again(key, user, end)):
                 left.append(Regular("上班" if name.endswith("_in") else "下班", datetime.combine(now.date(), start),
                                     datetime.combine(now.date(), end), user == username))
     return left

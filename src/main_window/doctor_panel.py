@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""在月曆點一位醫師之後，右邊列出他今天起八週的每一節門診。"""
+"""在月曆點一位醫師之後，右邊列出他今天起十週的每一節門診，並標出是幾週後。"""
 from __future__ import annotations
 
 import tkinter as tk
@@ -14,15 +14,16 @@ class Visit(NamedTuple):
     date_text: str      # 12/23 週三
     session: str
     row: Row
+    week: int = 0       # 0 是本週，1 是 1 週後
 
 
 def summary(visits: list[Visit]) -> str:
-    """例：「今天起八週 24 節，3 節止掛」。休診的不算一節。"""
+    """例：「今天起十週 24 節，3 節止掛」。休診的不算一節。"""
     held = [v for v in visits if v.row.tag not in ("dayoff", "no_clinic")]
     stopped = sum("止掛" in v.row.parts()[1] for v in held)
     if not held:
-        return "今天起八週沒有門診"
-    return f"今天起八週 {len(held)} 節" + (f"，{stopped} 節止掛" if stopped else "")
+        return "今天起十週沒有門診"
+    return f"今天起十週 {len(held)} 節" + (f"，{stopped} 節止掛" if stopped else "")
 
 
 class DoctorPanel(tk.Frame):
@@ -57,6 +58,7 @@ class DoctorPanel(tk.Frame):
             self._table.column(key, width=fonts.px(width), anchor=anchor, stretch=key == "note")  # type: ignore[arg-type]
         for tag, tone in (("full", theme.STOPPED), ("alert", theme.NEAR), ("off", theme.OFF)):
             self._table.tag_configure(tag, foreground=tone.ink, background=tone.fill or theme.SURFACE)
+        self._table.tag_configure("week", font=fonts.get(13, True), foreground=theme.INK, background=theme.KEY)
         bar = ttk.Scrollbar(body, orient="vertical", command=self._table.yview)
         self._table.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
@@ -73,8 +75,11 @@ class DoctorPanel(tk.Frame):
         self._name.configure(text=doctor)
         self._summary.configure(text=f"{summary(visits)}\n" + (f"{seen_at} 的人數" if seen_at else "還是上次的人數，更新中"))
         self._table.delete(*self._table.get_children())
-        last = ""
+        last, week = "", -1
         for visit in visits:
+            if visit.week != week:
+                week = visit.week
+                self._table.insert("", "end", tags=("week",), values=(f"{week} 週後" if week else "本週",))
             number, note = visit.row.parts()
             tag = "off" if visit.row.tone is theme.OFF else visit.row.tag
             self._table.insert("", "end", tags=(tag,), values=(

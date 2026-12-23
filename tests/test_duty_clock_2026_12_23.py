@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from clock import duty_clock
+from clock.again import Clicks
 from clock.duty_clock import DutyClock, web_clock_text
 from clock.duty_plan import IN, OUT, REST, WORK, Duty, Regular, card_texts, most_rounds, must_wait, new_duty, planned, shift_end, start_on
 from clock.duty_portal import DutyPortal, DutyRefused, NotPressed, leave_page, web_time
@@ -880,10 +881,70 @@ def test_the_regular_clock_presses_again_only_when_the_page_had_logged_out(monke
     monkeypatch.setattr(autoclock, "_clock_window_passed", lambda *_a, **_k: False)
     monkeypatch.setattr(autoclock.time_module, "sleep", lambda _s: None)
     monkeypatch.setattr(autoclock, "notify_clock_failure", lambda title, lines, *_a: told.append((title, lines)))
+    monkeypatch.setattr(autoclock, "_clicks", Clicks())
+    monkeypatch.setattr(autoclock, "_clock_now", lambda: datetime(2026, 12, 23, 17, 5))
     portal = Portal()
     portal.reads = iter([[]] * 5)
     args = (None, None, {"username": "A", "password": "x"}, False, time(17, 0), time(17, 30))
     for _minute in range(3):
         autoclock._perform_clock_action_locked(*args, task_label="wed_pm_out", portal=portal)
-    assert portal.submits == 2                                      # 第一下沒打到才再按；第二下不確定，就不再按
-    assert len(told) == 1 and "17:30 以前" in told[0][1][1] and "刷卡失敗" in told[0][1][2]
+    assert portal.submits == 2                                      # 第一下沒打到才再按；第二下不確定，要隔 10 分鐘
+    assert len(told) == 1 and "17:15 還是沒有" in told[0][1][1] and "刷卡失敗" in told[0][1][2]
+
+
+def test_the_regular_clock_presses_again_after_ten_minutes_without_a_record(monkeypatch):
+    """使用者定案（2026-12-23）：隔 10 分鐘、確定沒有紀錄才再按，一個時段最多 3 次。"""
+    from datetime import time
+
+    import autoclock
+    from test_clock_action_state_2026_09_24 import _FakePortal
+
+    told, now = [], [datetime(2026, 12, 23, 17, 1)]
+    for name in ("_clock_click_pending", "_page_said", "_told_not_recorded", "_clock_done"):
+        monkeypatch.setattr(autoclock, name, {})
+    monkeypatch.setattr(autoclock, "_clicks", Clicks())
+    monkeypatch.setattr(autoclock, "_clock_state_persistence_enabled", True)
+    monkeypatch.setattr(autoclock, "_save_clock_state", lambda: True)
+    monkeypatch.setattr(autoclock, "_clock_now", lambda: now[0])
+    monkeypatch.setattr(autoclock.time_module, "sleep", lambda _s: None)
+    monkeypatch.setattr(autoclock, "notify_clock_failure", lambda title, lines, *_a: told.append(lines[1]))
+    portal, pressed = _FakePortal(), []
+    account = {"username": "A", "password": "x"}
+
+    def each_minute(swipes=()):
+        while now[0] < datetime(2026, 12, 23, 17, 30):
+            before = portal.submits
+            portal.reads = iter([list(swipes)] * 9)
+            autoclock._perform_clock_action_locked(None, None, account, False, time(17, 0), time(17, 30),
+                                                   task_label="wed_pm_out", portal=portal)
+            if portal.submits > before:
+                pressed.append(f"{now[0]:%H:%M}")
+            now[0] += timedelta(minutes=1)
+
+    each_minute()
+    assert pressed == ["17:01", "17:11", "17:21"]
+    assert len(told) == 2 and "17:11 還是沒有" in told[0] and "不會再按" in told[1] and "17:30 以前" in told[1]
+
+    # 網頁記的時間比電腦慢：16:59 那一筆就是 17:01 按的，不能再按
+    pressed.clear()
+    autoclock._clock_click_pending.clear()
+    monkeypatch.setattr(autoclock, "_clicks", Clicks())
+    now[0] = datetime(2026, 12, 23, 17, 1)
+    autoclock._mark_clock_click_pending("wed_pm_out", "A")
+    now[0] += timedelta(minutes=1)
+    each_minute([("1659", "下班")])
+    assert pressed == []
+
+
+def test_clicks_survive_a_restart_and_ignore_broken_entries():
+    now, key = datetime(2026, 12, 23, 17, 1), ("wed_pm_out", "A")
+    before, after = Clicks(), Clicks()
+    before.add(key, now)
+    saved = before.dump(now)
+    after.load([*saved, ["x"], ["k", "u", "bad", 1], ["k", "u", None, 1], 5], now + timedelta(minutes=3))
+    assert after.next_at(key, now) == now + timedelta(minutes=10)
+    assert after.due(key, now + timedelta(minutes=9)) is None and after.due(key, now + timedelta(minutes=10))
+    assert after.next_at(("k", "u"), now) is None
+    after.undo(key)                                                 # 這一次確定沒按到，不算次數
+    assert after.pressed_at(key, now) is None
+    assert before.next_at(key, now + timedelta(days=1)) is None     # 昨天的不算

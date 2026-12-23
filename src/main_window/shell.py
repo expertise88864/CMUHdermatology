@@ -23,6 +23,8 @@ NARROW_WINDOW = 1180
 PANEL_BESIDE = 1240
 #: 全部醫師每 3 小時更新一次；超過這個時間還沒更新成功，就當成舊資料
 STALE_AFTER_SEC = 3.5 * 3600
+RETRY_STALE_MINUTES = 10        # 沒查成功的醫師隔多久再查一次
+RETRY_AT_MOST = 3
 #: 這兩頁是月曆，頁首要有更新時間和「整理人數」
 _CALENDAR_PAGES = ("總覽", "未來週次查詢")
 #: 標題和每一頁內容共用的左右留白；分頁從 `_PAGE_EDGE` 開始，其餘由各頁自己補足
@@ -54,6 +56,7 @@ class ShellMixin:
         _heavy_modules_ready: bool
         _hotkey_register_retry_count: int
         _live_data_times: dict[str, float]
+        _refresh_misses: dict[str, int]
         _picked_doctor: str
         _subsystem_current_hotkey: str | None
         _subsystem_running: bool
@@ -238,6 +241,24 @@ class ShellMixin:
         """人數不是最近查到的醫師：這次開程式還沒查到，或太久沒有更新成功。"""
         limit = time.time() - STALE_AFTER_SEC
         return {d["name"] for d in self.doctors_list if self._seen_at(d) < limit}
+
+    def _note_refresh(self, doctor: str, complete: bool) -> None:
+        """記下這位醫師這一輪有沒有完整查到；`doctor` 是代號或姓名。"""
+        if complete:
+            self._refresh_misses.pop(doctor, None)
+        else:
+            self._refresh_misses.setdefault(doctor, 0)
+
+    def _doctors_to_retry(self) -> list[dict]:
+        """沒有完整查到的醫師（常是某個分院暫時連不上）。每人最多再查三次，之後等下一輪全部更新。"""
+        again = []
+        for doctor in self.doctors_list:
+            for key in (str(doctor["doc_no"]), doctor["name"]):
+                if self._refresh_misses.get(key, RETRY_AT_MOST) < RETRY_AT_MOST:
+                    self._refresh_misses[key] += 1
+                    again.append(doctor)
+                    break
+        return again
 
     def _data_seen_at(self, doctor: str) -> str:
         """這位醫師的人數幾點查到的；還是舊資料時回空字串。"""

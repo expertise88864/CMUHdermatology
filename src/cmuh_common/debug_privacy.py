@@ -125,6 +125,20 @@ def store_page_source_enabled(path=None) -> bool:
     return bool(load_privacy_settings(path).get("store_page_source"))
 
 
+_PHOTOTHERAPY_LINE = re.compile(r"uv\b|uvb|excimer|photo|光療|照光|紫外線|準分子", re.IGNORECASE)
+
+
+def phototherapy_lines(text: str, each: int = 110) -> str:
+    """紀錄檔只留照光那幾行（每行從關鍵字前一點開始、只留一段），其他病史和用藥不寫進去。"""
+    kept = []
+    for line in text.splitlines():
+        found = _PHOTOTHERAPY_LINE.search(line)
+        if found:
+            start = max(0, found.start() - 12)
+            kept.append(line[start:start + each])
+    return "\n".join(kept[:6])
+
+
 def account_tag(username) -> str:
     """帳號的★穩定假名★短代號，給檔名用。
 

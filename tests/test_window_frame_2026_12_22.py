@@ -155,6 +155,16 @@ def test_right_after_starting_nothing_claims_to_be_current():
     assert window.said["text"] == "還是上次的人數，更新中"
 
 
+def test_only_doctors_whose_update_failed_are_asked_again():
+    window = _Window()
+    window._refresh_misses = {}
+    for name, complete in (("D甲", True), ("D乙", False), ("丙", False), ("D丙", False)):
+        window._note_refresh(name, complete)
+    window._note_refresh("D乙", True)                               # 後來補上了
+    asked = [[d["name"] for d in window._doctors_to_retry()] for _ in range(8)]
+    assert asked[:3] == [["丙"]] * 3 and asked[-1] == []            # 一直查不到就停，等下一輪全部更新
+
+
 # ── 換頁 ─────────────────────────────────────────────────────────────
 class _Frame(ShellMixin):
     """只有外框和空白的分頁。"""

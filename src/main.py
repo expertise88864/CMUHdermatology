@@ -198,6 +198,7 @@ from cmuh_common.ui_messages import (
     UiClockStatusMessage, UiAlertInfoMessage, UiAlertErrorMessage, UiMessage, put_ui_message,
     UiToggleFloatingClinicMessage,
 )
+from cmuh_common.debug_privacy import phototherapy_lines
 from cmuh_common.deps_runtime import ensure_dependencies as _ensure_deps_runtime
 from cmuh_common.single_instance import (
     INSTANCE_ACQUIRED, INSTANCE_ALREADY_RUNNING, INSTANCE_UNKNOWN,
@@ -262,7 +263,7 @@ from main_window.notices import NoticesMixin
 from main_window.calendar_grid import CalendarGridMixin
 from main_window.settings_page import SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
-from main_window.shell import ShellMixin
+from main_window.shell import RETRY_STALE_MINUTES, ShellMixin
 from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
 from cmuh_common import ui_theme as theme, ui_widgets
@@ -1907,10 +1908,9 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             "已輸入醫令不代表劑量更新完成；請醫師核對。" + _placed_note)
         return False
 
-    # [v20.13 2026-05-26] 留紀錄 — repr() 把不可見字元/控制字元都印出來，
-    # 方便事後 debug「為什麼 parse 失敗」之類問題 (前 500 字夠看 UVB 行)
+    # repr() 把看不見的字元也印出來，方便查「為什麼讀不懂」。只留照光那幾行，其餘病歷不寫進紀錄檔
     logging.info("[%s][UVB] memo hwnd=%s len=%d text=%r",
-                 label, memo_hwnd, len(text), text[:500])
+                 label, memo_hwnd, len(text), phototherapy_lines(text))
 
     # [2026-06-18/19] 照光分流:純自費 Excimer(已由 _resolve_phototherapy_disposition
     # 分類)→ 更新 excimer 劑量行(次數/日期/劑量,best-effort)後設身份=01、不 key
@@ -2024,7 +2024,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
     if result.action == UvbAction.PARSE_FAIL:
         logging.warning(
             "[%s][UVB] 處置有 UVB 但 parse 失敗 → 終止 "
-            "(處置前 200 字: %r)", label, text[:200])
+            "(照光那幾行: %r)", label, phototherapy_lines(text))
         _show_uvb_warning(
             main_hwnd, "UVB parse 失敗",
             f"處置含 UVB 字串但無法解析格式\n\n"
@@ -3392,6 +3392,10 @@ def _f11_popup_watcher(label: str = "F11",
         "Windows.UI.Core.CoreWindow", # Windows UWP core
         "TfGaugeAPI_SimpleProgress",  # 醫院 app 進度條 (F11 流程中會閃出)
         "TfIspTakMark",               # 醫院 app 簽核相關 (F11 流程內視窗)
+        # [2026-12-23] 使用者紀錄裡每次都出現、也都不擋 F11 的
+        "CabinetWClass", "XamlExplorerHostIslandWindow", "mscandui40.candidate",  # 檔案總管、工作檢視、輸入法選字
+        "Ghost",                      # HIS 存檔時沒有回應，Windows 畫的替身
+        "TFMShowMessage", "TloginFM", "TfmEmrNewMain", "THintMessageBar",  # HIS 一直開在後面的視窗與提示列
     })
     unknown_seen: dict = {}  # hwnd → (class, title, first_seen_ts)
 
@@ -6588,6 +6592,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 故:只有本次執行【已收到該醫師的即時 reg52 資料】才納入掃描。存的是 all_doctors_data
         # 用到的 key(doc_no 或醫師姓名皆可能)。
         self._live_clinic_data_keys = set()
+        self._refresh_misses = {}           # 這一輪沒有完整查到的醫師 → 已經再查幾次
         self._live_data_times = {}          # 同一組 key → 查到的時間；畫面用來標示舊資料
         self._alert_state_lock = threading.Lock()
         # 已寄出止掛信的記錄(跨重啟去重;寄信前先查、寄成功後寫)
@@ -8051,6 +8056,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 _mgen, lifecycle.generation, doctor_name)
                             continue
                         if doctor_name and appointment_data is not None:
+                            self._note_refresh(doctor_name, is_live_final)
                             # A background request may take over after the fast
                             # generation check above. Hold the lifecycle lock
                             # through the clinic and alert-state writes.
@@ -9023,6 +9029,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             return None
         return None
 
+    def _refresh_again_who_failed(self):
+        """上一輪沒有查成功的醫師先再查，不用等三小時後的全部更新。"""
+        failed = self._doctors_to_retry()
+        return self.bg_executor.submit(self._trigger_refresh, False, failed) if failed else None
+
     @staticmethod
     def _priority_refresh_interval_for_tier(tier: str) -> int:
         """優先刷新目標間隔(秒)，帶 ±(10%~20%) 隨機避免固定節拍（反 bot，同 reg64 隨機的
@@ -9273,9 +9284,14 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             schedule.clear()
             schedule.every(PRIORITY_REFRESH_CHECK_SECONDS).seconds.do(
                 dynamic_cl_checker).tag("priority-check", "30s")
+            def refresh_all():
+                self._refresh_misses.clear()
+                return self.bg_executor.submit(self._trigger_refresh, False, DOCTORS)
             schedule.every(3).hours.do(
-                lambda: run_named_job("refresh-all-3h", lambda: self.bg_executor.submit(self._trigger_refresh, False, DOCTORS))
+                lambda: run_named_job("refresh-all-3h", refresh_all)
             ).tag("refresh", "all-doctors", "3h")
+            schedule.every(RETRY_STALE_MINUTES).minutes.do(
+                lambda: run_named_job("refresh-retry", self._refresh_again_who_failed)).tag("refresh", "retry")
             schedule.every(4).hours.do(
                 lambda: run_named_job("duty-refresh-4h", lambda: self.bg_executor.submit(self._fetch_all_duty_info))
             ).tag("duty", "4h")
