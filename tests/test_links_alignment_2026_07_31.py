@@ -168,4 +168,5 @@ def test_columns_are_bound_by_uniform_not_by_hand(links):
     # 實際欄寬也要相等（uniform 真的生效，不只是設了參數）
     frame, _l1, _l2, web1, _w2 = links
     widths = {b.winfo_width() for b in _buttons(web1)}
-    assert len(widths) == 1, f"同組欄寬不一致：{widths}"
+    # 排滿整列，總寬除不盡時有的欄多 1 個像素
+    assert max(widths) - min(widths) <= 1, f"同組欄寬不一致：{widths}"
