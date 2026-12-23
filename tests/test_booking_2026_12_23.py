@@ -103,6 +103,31 @@ def test_the_answer_may_not_lead_to_another_host():
         booking._StayHere().redirect_request(None, None, 302, "", {}, "https://example.com/?CrtIdno=1")
 
 
+# ── 院方說掛到了 ─────────────────────────────────────────────────────
+SLOT = Slot("1151228#1#D00001", "台中", False)
+DONE = "<p>".join(["<script>x('')</script>複診預約掛號成功，祝您早日康復!! 您填入的資料如下:", "姓 名: 王XX", "病歷號: 0000000001", "日 期: 115年12月28日",
+                   "時 段: 上&nbsp;午", "醫 師: 甲(D00001)", "診 間: A101診", "掛 號: 73 (依掛號順序看診)", "看診地點: 第一醫療大樓１樓",
+                   "應診時間：上午08:30~12:00", "看診地點: 第一醫療大樓１樓"]).replace("<p>", "</p><p>")
+
+
+def test_a_booking_the_hospital_confirmed():
+    assert booking.ticket(booking.read_reply(DONE), SLOT) == booking.Ticket("73", "A101診", "第一醫療大樓1樓", "王XX　病歷號 0000000001")
+
+
+@pytest.mark.parametrize("old, new", [
+    ("預約掛號成功", "預約掛號失敗"), ("12月28日", "12月29日"), ("上&nbsp;午", "下午"), ("(D00001)", "(D00002)"), ("掛 號: 73", "掛 號: "),
+    ("日 期:", "日"), ("甲(D00001)", "甲"), ("應診時間", "<input type=submit>")])
+def test_anything_that_does_not_match_is_left_to_the_reader(old, new):
+    assert old in DONE and booking.ticket(booking.read_reply(DONE.replace(old, new)), SLOT) is None
+
+
+@pytest.mark.parametrize("text, why", [
+    ("掛號失敗 !! 錯誤原因:重複掛號...", "重複掛號"), ("掛號失敗！原因：生日不符", "生日不符"), ("掛號失敗 !!", "院方沒有說明原因"),
+    ("系統忙碌中", ""), ("複診預約掛號成功", "")])
+def test_why_the_hospital_refused(text, why):
+    assert booking.refusal(booking.Reply(text, False)) == why
+
+
 # ── 視窗 ─────────────────────────────────────────────────────────────
 CLINIC = Clinic("甲", "D00001", MONDAY, "上午", "101", 1)
 
@@ -114,7 +139,7 @@ def _walk(widget):
 
 
 class _Desk:
-    def __init__(self, root, answer):
+    def __init__(self, root, answer, slot=SLOT):
         self.sent, self.refreshed, self.root = [], [], root
 
         def send(*args):
@@ -123,8 +148,15 @@ class _Desk:
                 raise answer
             return answer
         self.window = BookingDialog(root, theme.Fonts(root, 1.0), CLINIC, lambda: self.refreshed.append(1),
-                                    lambda *_a: Slot("1151228#1#D00001", "台中", False), send)
-        self.until(lambda: "可以掛" in self.window._status.get())
+                                    self._find(slot), send)
+        self.until(lambda: "可以掛" in self.window._status.get() or "不能在這裡掛" in self.text())
+
+    def _find(self, slot):
+        def find(*_args):
+            if isinstance(slot, Exception):
+                raise slot
+            return slot
+        return find
 
     def until(self, done):
         end = time.monotonic() + 5
@@ -149,8 +181,8 @@ class _Desk:
 def desk(tk_root):
     made = []
 
-    def make(answer):
-        made.append(_Desk(tk_root, answer))
+    def make(answer, *slot):
+        made.append(_Desk(tk_root, answer, *slot))
         return made[-1]
     yield make
     for one in made:
@@ -174,6 +206,40 @@ def test_check_then_send_once_and_show_what_the_hospital_said(desk, caplog):
     one.until(lambda: "看診號 12" in one.text())
     assert one.sent == [(Slot("1151228#1#D00001", "台中", False), "A123456789", "01", "05")] and one.refreshed == [1]
     assert "A123456789" not in caplog.text and "0105" not in caplog.text
+
+
+def test_a_confirmed_booking_shows_the_number_first(desk, caplog):
+    caplog.set_level(logging.DEBUG)
+    one = desk(booking.read_reply(DONE))
+    one.type()
+    one.press("下一步")
+    one.press("確定掛號")
+    one.until(lambda: "掛號成功" in one.text())
+    big = [w.cget("text") for w in _walk(one.window) if type(w) is tk.Label]
+    assert big == ["73 號", "A101診　第一醫療大樓1樓", "王XX　病歷號 0000000001"]
+    assert "祝您早日康復" not in one.text() and one.refreshed == [1] and not one.window.in_use
+    one.press("看院方原文")
+    assert "祝您早日康復" in one.text()
+    assert "0000000001" not in caplog.text and "王" not in caplog.text
+
+
+def test_a_repeated_booking_is_explained_and_leads_to_the_records(desk, monkeypatch):
+    opened = []
+    monkeypatch.setattr("main_window.booking_dialog.webbrowser.open", opened.append)
+    one = desk(booking.Reply("掛號失敗 !! 錯誤原因:重複掛號...", False))
+    one.type()
+    one.press("下一步")
+    one.press("確定掛號")
+    one.until(lambda: "沒有掛到" in one.text())
+    big = [w.cget("text") for w in _walk(one.window) if type(w) is tk.Label]
+    assert big[0] == "重複掛號" and "已經有掛號" in big[1] and len(one.sent) == 1 and "確定掛號" not in one.text()
+    one.press("查詢或取消掛號")
+    assert opened == [booking.RECORDS_PAGE] and "A123456789" not in opened[0]
+
+
+def test_a_full_clinic_says_so_before_anything_is_typed(desk):
+    one = desk(None, NotBooked("這一節已經停止網路掛號（額滿、止掛或時間已過）。"))
+    assert "額滿" in one.text() and "下一步" not in one.text() and not one.window.in_use
 
 
 def test_a_wrong_number_stays_on_the_first_page(desk):

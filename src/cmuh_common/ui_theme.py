@@ -43,6 +43,7 @@ STOPPED = Tone("#A8231C", "#FBEBE9")     # 止掛、達門檻
 NEAR = Tone("#7D4A00", "#FFF4DD")        # 快到門檻
 OFF = Tone(FADED)                        # 休診、已結束
 NORMAL = Tone(INK)
+DONE = Tone("#1E6B3A", "#E8F3EB")        # 確定完成（掛號成功）
 PICKED = Tone(INK, "#D3E3F2")            # 點選或滑鼠指到的醫師
 
 #: 醫師姓名前的小色條，照醫師清單的順序輪流用。亮度與彩度都一樣、只差色相，滿版才不會花（使用者 2026-12-23）；

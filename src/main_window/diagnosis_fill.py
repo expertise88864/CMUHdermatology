@@ -30,6 +30,7 @@ from cmuh_common.ui_layout import ScrollArea
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import SubsystemInterrupted, _hotkey_awaiting_user_scope, check_stop
 from cmuh_common.his_window import bring_window_front
+from cmuh_common.window_icon import apply_tk_window_icon
 from main_window.diagnosis_search import SearchBox, typing_method
 
 if TYPE_CHECKING:
@@ -105,6 +106,7 @@ class Chooser:
         self.window = window = tk.Toplevel(root, background=theme.SURFACE)
         window.withdraw()
         window.title("選擇要帶入的診斷")
+        apply_tk_window_icon(window)
         window.resizable(False, False)
         window.attributes("-topmost", True)
         box = tk.Frame(window, background=theme.SURFACE)

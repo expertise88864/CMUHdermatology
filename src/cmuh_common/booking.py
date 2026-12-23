@@ -21,6 +21,8 @@ from urllib.parse import quote_from_bytes, urlencode, urlsplit
 
 HOST = "appointment.cmuh.org.tw"
 PAGE = f"https://{HOST}/cgi-bin/reg52.cgi"
+#: 院方查詢、取消掛號的網頁。要勾「我不是機器人」，所以只幫忙打開，由使用者自己查和取消，不由程式送
+RECORDS_PAGE = "https://www.cmuh.cmu.edu.tw/OnlineAppointment/RegQuery?flag=second"
 _SEND = {"台中": f"https://{HOST}/cgi-bin/reg02.cgi", "東區": f"https://{HOST}/cgi-bin/fh1/reg02.cgi"}
 _SESSIONS = {"上午": "1", "下午": "2", "晚上": "3"}
 #: 院方網頁選那一節時會先跳的提醒。不認得的（例如視訊診）要多填資料，這裡不做
@@ -53,6 +55,15 @@ class Reply:
     """院方網頁的回覆。`more`：網頁還要再填或再按一次，這裡沒辦法接著做。"""
     text: str
     more: bool
+
+
+@dataclass(frozen=True)
+class Ticket:
+    """院方明確說掛到的一節。"""
+    number: str     # 掛號號碼
+    room: str       # A101診
+    place: str      # 第一醫療大樓1樓
+    patient: str    # 院方遮過的姓名和病歷號，給使用者核對有沒有掛錯人
 
 
 def page_address(doc_no: str) -> str:
@@ -126,6 +137,29 @@ def read_reply(page: str) -> Reply:
     text = html.unescape(re.sub(r"<[^>]+>", " ", text)).replace("\xa0", " ")
     lines = [re.sub(r"\s+", " ", line).strip() for line in [*said, *text.split("\n")]]
     return Reply("\n".join(line for line in lines if line)[:1200], more)
+
+
+def ticket(reply: Reply, slot: Slot) -> Ticket | None:
+    """回覆說「預約掛號成功」，而且日期、時段、醫師都是剛才送出的那一節，才算掛到；差一項就是 None，讓使用者自己看原文。"""
+    lines = [re.sub(r"\s", "", line).translate(str.maketrans("０１２３４５６７８９：", "0123456789:")) for line in reply.text.split("\n")]
+    said = {name: value for name, colon, value in (line.partition(":") for line in reversed(lines)) if colon}
+    day, session, doc_no = slot.value.split("#")
+    date_said = re.fullmatch(r"(\d{3})年(\d{1,2})月(\d{1,2})日", said.get("日期", ""))
+    number = re.match(r"\d+", said.get("掛號", ""))
+    if (reply.more or not any("預約掛號成功" in line for line in lines) or not date_said or not number
+            or f"{date_said[1]}{int(date_said[2]):02d}{int(date_said[3]):02d}" != day
+            or _SESSIONS.get(said.get("時段", "")) != session or not said.get("醫師", "").endswith(f"({doc_no})")):
+        return None
+    patient = "　".join(filter(None, (said.get("姓名"), f"病歷號 {said['病歷號']}" if said.get("病歷號") else "")))
+    return Ticket(number[0], said.get("診間", ""), said.get("看診地點", ""), patient)
+
+
+def refusal(reply: Reply) -> str:
+    """院方說「掛號失敗」時的原因，例如「重複掛號」；不是失敗就是空字串。"""
+    found = re.search(r"掛號失敗[^\n]*?(?:錯誤)?原因\s*[:：]\s*([^\n]+)", reply.text)
+    if found:
+        return found[1].strip(" .…。!！") or "院方沒有說明原因"
+    return "院方沒有說明原因" if "掛號失敗" in reply.text else ""
 
 
 class _StayHere(urllib.request.HTTPRedirectHandler):
