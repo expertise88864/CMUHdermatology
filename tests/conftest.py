@@ -245,7 +245,6 @@ def tk_root():
         try:
             r = tk.Tk()
             r._screen_scale = 1.0       # 畫面大小不隨開發者的螢幕改變
-            r.tk.call("tk", "scaling", 96 / 72)     # 也不隨前面的測試有沒有載入主程式（會改用 Windows 的放大比例）
             ttk.Spinbox(r)          # 破損的 tk 安裝缺 ttk/spinbox.tcl → 在此失敗
             ttk.Treeview(r)
             ttk.Progressbar(r)
@@ -258,6 +257,8 @@ def tk_root():
             pytest.skip(f"無可用顯示器/或 tk 安裝不完整：{e}")
         _TK_ROOT.append(r)
     r = _TK_ROOT[0]
+    # 放大比例由同一個行程的所有 Tk 共用：前面的測試載入主程式、或自己開過程式視窗，都會改到它
+    r.tk.call("tk", "scaling", 96 / 72)
     _drop_children(r)
     yield r
     # 收尾必須吞掉任何例外：monkeypatch 是 autouse 夾具先要到的，所以它的還原

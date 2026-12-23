@@ -1,0 +1,44 @@
+"""把名稱和使用者打的字整理成同一種寫法，搜尋才對得起來。整本一次處理，所以全部用整串取代。"""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+#: 異體字、常見的不同寫法；官方名稱與使用者打的字都改成右邊這個
+_PHRASES = (*zip("皰溼癥臺霉跖痲廇粘淤佔腳庖", "疱濕症台黴蹠麻瘤黏瘀占足疱", strict=True), *((c, "") for c in "性之的"),
+            ("右側", "右"), ("左側", "左"), ("雙側", "雙"), ("顏面", "臉"), ("眼臉", "眼瞼"), ("瘜肉", "息肉"), ("青春痘", "痤瘡"),
+            ("粉刺", "痤瘡"), ("蛇皮", "蛇"), ("發炎", "炎"), ("帶狀泡疹", "帶狀疱疹"), ("皮膚炎炎", "皮膚炎"))
+_NOT_CHINESE = re.compile(r"[^\u4e00-\u9fff\n|]+")
+_NOT_LATIN = re.compile(r"[^a-z0-9\n|]+")
+_OWNER = re.compile(r"['’]s\b")
+
+
+def _unified(text: str) -> str:
+    for a, b in _PHRASES:
+        text = text.replace(a, b)
+    return text
+
+
+def clean(text: str) -> str:
+    return _unified(unicodedata.normalize("NFKC", text).lower())
+
+
+def chinese(text: str) -> str:
+    """只留中文；「|」和換行保留，用來分開不同的名稱。`text` 是官方資料，全形字在打包時已經處理過。"""
+    return _unified(_NOT_CHINESE.sub("", text))
+
+
+def latin(text: str) -> str:
+    """只留英數字，每個字前後都有一個空白，所以「空白＋開頭」就能找字首；「|」和換行保留。"""
+    text = "\n".join(line if line.isascii() else unicodedata.normalize("NFKD", line).replace("\u0301", "")
+                     for line in text.split("\n"))             # é → e
+    text = _OWNER.sub("", text.lower())
+    text = _NOT_LATIN.sub(" ", text).replace("|", " | ").replace("\n", " \n ")
+    return re.sub(" +", " ", f" {text} ")
+
+
+def tokens(query: str) -> dict[str, str]:
+    """使用者打的字 → 一個一個的詞（整理過的: 原本打的）；中文和英文、代碼黏在一起時會分開。"""
+    typed = _OWNER.sub("", unicodedata.normalize("NFKC", query))
+    parts = (part.rstrip(".") for part in re.findall(r"[\u4e00-\u9fff]+|[A-Za-z0-9][A-Za-z0-9.]*", typed))
+    return {clean(part): part for part in parts if clean(part)}

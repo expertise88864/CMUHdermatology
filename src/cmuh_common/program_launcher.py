@@ -24,7 +24,8 @@ import webbrowser
 from dataclasses import dataclass
 
 from cmuh_common.driver_cleanup import kill_driver_tree
-from cmuh_common.process_launch import launch_app_script
+from cmuh_common.paths import get_app_dir
+from cmuh_common.process_launch import launch_app_script, launch_python_script
 from cmuh_common.single_instance import is_instance_running
 
 
@@ -132,6 +133,20 @@ def launch_helper_script(program: HelperProgram) -> LaunchOutcome:
         logging.error(program.log_failed, e)
         return LaunchOutcome(False, error_title="啟動失敗",
                              error_message=f"無法啟動{program.what}:\n{e}")
+    return _OK
+
+
+def launch_diagnosis_codes() -> LaunchOutcome:
+    """開「診斷碼快查」。它只從主程式開，所以沒有放在主資料夾的啟動檔，直接跑這個版本的 src。
+
+    已經開著時也要啟動：新的那一個會把原來的視窗叫到前面，然後自己結束。
+    """
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "diagnosis_codes.py")
+    try:
+        launch_python_script(script, cwd=get_app_dir())
+    except OSError as e:
+        logging.error("Failed to launch diagnosis codes: %s", e)
+        return LaunchOutcome(False, error_title="啟動失敗", error_message=f"無法啟動診斷碼快查，請更新主程式後再試。\n{e}")
     return _OK
 
 

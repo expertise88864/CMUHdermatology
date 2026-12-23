@@ -1,0 +1,90 @@
+"""整本官方診斷碼。解開加上整理成好搜尋的樣子不到一秒，放在背景執行緒，視窗先出現。"""
+from __future__ import annotations
+
+import base64
+import lzma
+from bisect import bisect_left
+from collections.abc import Iterable
+from functools import cached_property
+from typing import NamedTuple
+
+from . import catalog, general, words
+
+
+class Old(NamedTuple):
+    """對應的一個 ICD-9。`same`：官方標示意義相等；其他都只是相近。"""
+    code: str
+    name: str
+    same: bool
+
+
+def visit(code: str) -> str:
+    """外傷代碼最後一個字母：A 初次、D 後續、S 後遺症；不分的代碼回空字串。"""
+    if len(code) != 8 or not code[7].isalpha():
+        return ""
+    return "A" if code[7] in "ABC" else "S" if code[7] == "S" else "D"
+
+
+def only_old(code: str) -> str:
+    """「~E850.0」是沒有現行 ICD-10 的舊碼，回傳那個 ICD-9；其他回空字串。"""
+    return code[1:] if code.startswith("~") else ""
+
+
+class Book:
+    def __init__(self) -> None:
+        from . import packed
+        self.edition = packed.EDITION
+        body, old, headings = lzma.decompress(base64.b85decode(packed.DATA)).decode("utf-8").split("\f")
+        columns = zip(*(line.split("\t") for line in body.split("\n")), strict=True)
+        self.codes, self.chinese, self.english, self._old, self.groups, masks = map(list, columns)
+        self.sites = [int(mask, 16) if mask else 0 for mask in masks]
+        # 分類的名稱（L40 乾癬）本身不能申報，用來找到底下的代碼
+        self._headings = [line.split("\t") for line in headings.split("\n")]
+        self._old_names = dict(line.split("\t") for line in old.split("\n"))
+        self.row = {code: n for n, code in enumerate(self.codes)}
+        self.members: dict[str, list[int]] = {}
+        for n, key in enumerate(self.groups):
+            if key:
+                self.members.setdefault(key, []).append(n)
+        self._index()
+
+    def under(self, prefixes: str) -> Iterable[int]:
+        """這幾個開頭底下的所有代碼。"""
+        for prefix in prefixes.split():
+            yield from range(bisect_left(self.codes, prefix), bisect_left(self.codes, prefix + "~"))
+
+    def _index(self) -> None:
+        aliases: dict[int, list[str]] = {}
+        for prefixes, text in (*catalog.ALIASES.items(), *general.ALIASES.items()):
+            for n in self.under(prefixes):
+                aliases.setdefault(n, []).extend(text.split("、"))
+        for group in catalog.GROUPS:
+            for n in self.members[group.key]:
+                aliases.setdefault(n, []).extend([group.name, *filter(None, group.aliases.split("、"))])
+        self.aliases = aliases
+        # 一列一種寫法：|正式名稱|俗名|俗名||ICD-9 名稱|
+        names, none = self._old_names, []
+        self.chinese_text = words.chinese("\n".join(
+            f"|{name}|{'|'.join(a for a in aliases.get(n, none) if not a.isascii())}||{'|'.join(names[o.rstrip('=')] for o in old.split())}|"
+            for n, (name, old) in enumerate(zip(self.chinese, self._old, strict=True)))).split("\n")
+        self.latin_text = words.latin("\n".join(
+            f"|{name}|{'|'.join(aliases[n])}|" if n in aliases else f"|{name}|"
+            for n, name in enumerate(self.english))).split("\n")
+        self.plain = [code.replace(".", "").lower() for code in self.codes]
+        self.old_text = [" " + old.replace(".", "").replace("=", "").lower() for old in self._old]
+        self.skin = bytearray(len(self.codes))
+        everything = " ".join(section.rest for _name, sections in catalog.CHAPTERS for section in sections)
+        for n in (*self.under(everything), *self.under(" ".join(catalog.ALIASES)), *(n for rows in self.members.values() for n in rows)):
+            self.skin[n] = 1
+
+    @cached_property
+    def headings(self) -> list[tuple[str, str]]:
+        """分類代碼，和整理成好搜尋的中英文名稱。"""
+        chinese = words.chinese("\n".join(row[1] for row in self._headings)).split("\n")
+        latin = words.latin("\n".join(row[2] for row in self._headings)).split("\n")
+        return [(row[0], zh + en) for row, zh, en in zip(self._headings, chinese, latin, strict=True)]
+
+    def old(self, n: int) -> list[Old]:
+        """對應的 ICD-9；意義相等的排前面。"""
+        found = [Old(o.rstrip("="), self._old_names[o.rstrip("=")], o.endswith("=")) for o in self._old[n].split()]
+        return sorted(found, key=lambda old: not old.same)

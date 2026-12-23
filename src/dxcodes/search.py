@@ -1,0 +1,220 @@
+"""搜尋：每個詞都要對上，再依「對得多準 → 皮膚科 → 常用」排序；全部沒有時才放寬。
+
+一個詞可以是 ICD-10 或 ICD-9 代碼（有沒有點都行）、中文、英文字首、俗名、縮寫，或部位（右腳、鼻子）。
+排序是一關一關比：前一關分不出高下才看下一關，所以常用的不會蓋過明明更符合的。
+"""
+from __future__ import annotations
+
+import difflib
+import re
+import unicodedata
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from functools import cached_property
+
+from . import catalog, general, sites, words
+from .book import Book, only_old, visit
+
+_ICD10 = re.compile(r"[a-z]\d[0-9a-z]?(?:\.?[0-9a-z]{0,4})?")
+_ICD9 = re.compile(r"\d{3}(?:\.?\d{0,2})?|v\d{2}(?:\.?\d{0,2})?|e\d{3}(?:\.?\d)?")
+#: 符合的代碼這麼多個以上，又沒說部位，就收成一列「選部位」
+_COLLAPSE = 4
+_COMMON = {name: n for n, name in enumerate(dict.fromkeys((*catalog.COMMON, *(
+    name for _chapter, sections in catalog.CHAPTERS for section in sections for name in section.first.split()),
+    *(name for names in catalog.ALIASES for name in names.split()), *general.COMMON)))}
+_USUAL = frozenset(general.COMMON)
+
+
+@dataclass(frozen=True)
+class Found:
+    """`items`：代碼，或「@」加上部位診斷的字母；`note`：放寬條件時說明做了什麼。"""
+    items: list[str]
+    total: int
+    note: str = ""
+    visits: str = ""            # 結果裡有哪幾種外傷照護（A、D、S）
+
+
+class Search:
+    def __init__(self, book: Book, score: Callable[[str], float] = lambda _name: 0.0) -> None:
+        self._book, self._score = book, score
+
+    # ── 一個詞對上哪些代碼 ──
+    def _codes(self, token: str) -> dict[int, int]:
+        plain, book = token.replace(".", ""), self._book
+        found: dict[int, int] = {}
+        if _ICD10.fullmatch(token):
+            found = {n: int(code != plain) for n, code in enumerate(book.plain) if code.startswith(plain)}
+        if _ICD9.fullmatch(token):
+            start = " " + plain
+            for n, text in enumerate(book.old_text):
+                if start in text:
+                    found.setdefault(n, 0 if f"{start} " in text + " " else 1)
+        return found
+
+    def _latin(self, token: str) -> dict[int, int]:
+        start, word, term = f" {token}", f" {token} ", f"| {token} |"
+        found = {n: 0 if term in text else 1 if word in text else 2
+                 for n, text in enumerate(self._book.latin_text) if start in text}
+        if len(token) < 4 and 0 in found.values():              # 「AD」是縮寫，不是 adult、addiction 的開頭
+            return {n: far for n, far in found.items() if far < 2}
+        return found
+
+    def _chinese(self, token: str) -> dict[int, int]:
+        term = f"|{token}|"
+        found = {}
+        for n, text in enumerate(self._book.chinese_text):
+            if token in text:
+                own = text[:text.index("||")] + "|"
+                found[n] = 0 if term in own else 1 if token in own else 4
+        return found
+
+    def _site(self, token: str, wanted: int, main: int) -> dict[int, int]:
+        """名稱有寫部位的看部位（「右手」不會找到右手肘），沒寫的才看有沒有這個字。"""
+        found = {}
+        for n, (mask, text) in enumerate(zip(self._book.sites, self._book.chinese_text, strict=True)):
+            if mask & wanted:
+                found[n] = 2 if not mask & main else 0 if token in text else 1
+            elif not mask and token in text:
+                found[n] = 1
+        return found
+
+    def _one(self, token: str) -> dict[int, int]:
+        if not "一" <= token[0] <= "鿿":
+            found = self._codes(token)
+            if len(token) > 2 and found:
+                return found
+            return {n: far + 2 * bool(found) for n, far in self._latin(token).items()} | found      # 「C7」也可能是第七頸椎
+        wanted, main = sites.from_word(token)
+        return self._site(token, wanted, main) if wanted else self._chinese(token)
+
+    def known_as(self, name: str, query: str) -> str:
+        """是用哪個俗名找到的；正式名稱裡就有的回空字串。`name` 同 `Found.items`。"""
+        book = self._book
+        n = book.members[name[1:]][0] if name.startswith("@") else book.row[name]
+        own = f"{words.clean(book.chinese[n])} {book.english[n].lower()}"
+        if name.startswith("@"):
+            own += words.clean(catalog.GROUP[name[1:]].name)
+        for token in words.tokens(query):
+            if token not in own and not sites.from_word(token)[0]:
+                found = [alias for alias in book.aliases.get(n, ()) if token in words.clean(alias)]
+                if found:
+                    return min(found, key=len)
+        return ""
+
+    # ── 全部的詞 ──
+    def _all(self, tokens: Iterable[str]) -> dict[int, int]:
+        total: dict[int, int] | None = None
+        for token in tokens:
+            one = self._one(token)
+            total = one if total is None else {n: far + one[n] for n, far in total.items() if n in one}
+            if not total:
+                return {}
+        return total or {}
+
+    def _split(self, token: str) -> list[str]:
+        """「右腳蜂窩組織炎」「慢性濕疹」這種黏在一起的，拆成都找得到的兩段。"""
+        if not "一" <= token[0] <= "鿿":
+            return [token]
+        for size in range(len(token) - 1, 0, -1):               # 部位在前或在後
+            for site, rest in ((token[:size], token[size:]), (token[-size:], token[:-size])):
+                if len(rest) > 1 and sites.from_word(site)[0] and self._all((site, rest)):
+                    return [site, rest]
+        for cut in sorted(range(2, len(token) - 1), key=lambda n: abs(n - len(token) / 2)):
+            if self._all((token[:cut], token[cut:])):
+                return [token[:cut], token[cut:]]
+        return [token]
+
+    @cached_property
+    def _vocabulary(self) -> tuple[list[str], list[str]]:
+        """拼錯時拿來比對的字：皮膚科的英文字，以及中文名稱與俗名。"""
+        book = self._book
+        latin: set[str] = set()
+        chinese: set[str] = set()
+        for n, skin in enumerate(book.skin):
+            if (skin or n in book.aliases) and not book.groups[n]:
+                latin.update(book.latin_text[n].split())
+                chinese.update(book.chinese_text[n].split("||")[0].split("|"))
+        for rows in book.members.values():
+            latin.update(book.latin_text[rows[0]].split())
+            chinese.update(book.chinese_text[rows[0]].split("||")[0].split("|"))
+        return [w for w in latin if len(w) > 3], [w for w in chinese if 1 < len(w) < 13]
+
+    def _similar(self, token: str) -> str:
+        han = "一" <= token[0] <= "鿿"
+        if len(token) < (2 if han else 4):
+            return token
+        if not han and len(token) == 4:                         # 四個字母多半是縮寫，只修前後顛倒的
+            return next((w for w in self._vocabulary[False] if sorted(w) == sorted(token)), token)
+        close = difflib.get_close_matches(token, self._vocabulary[han], 3, 0.6 if han else 0.75)
+        return min(close, key=lambda word: abs(len(word) - len(token))) if close else token
+
+    def _named(self, query: str) -> dict[int, int]:
+        """照著官方名稱打的（「第7/8胸椎」這種有數字的），或打的是分類的名稱：列出底下的代碼。"""
+        book, text = self._book, " ".join(unicodedata.normalize("NFKC", query).split())
+        if found := {n: int(name != text) for n, name in enumerate(book.chinese) if text in name}:
+            return found
+        parts = [part if "一" <= part[0] <= "鿿" else f" {part}" for part in words.tokens(query)]
+        match = [code for code, name in book.headings if all(part in name for part in parts)]
+        # 同一支只留最上面那一層
+        return {n: 1 for code in match if not any(code != other and code.startswith(other) for other in match) for n in book.under(code)}
+
+    def _relaxed(self, typed: dict[str, str]) -> tuple[dict[int, int], str]:
+        tokens = [part for token in typed for part in ([token] if self._one(token) else self._split(token))]
+        if found := self._all(tokens):
+            return found, ""
+        fixed = [token if self._one(token) else self._similar(token) for token in tokens]
+        if fixed != tokens and (found := self._all(fixed)):
+            return found, f"找不到完全一樣的，改找「{' '.join(typed.get(t, t) for t in fixed)}」。"
+        known = [token for token in fixed if self._one(token)]
+        if len(known) == len(fixed):                            # 每個詞都有，只是沒有同時符合的
+            known = min(([t for t in known if t != drop] for drop in known), key=self._too_loose)
+        found = self._all(known)
+        return found, f"沒有全部符合的，先列出「{' '.join(typed.get(t, t) for t in known)}」。" if found else ""
+
+    def _too_loose(self, tokens: list[str]) -> tuple[bool, bool, int]:
+        """拿掉一個詞之後剩下的好不好用：不能只剩部位，要找得到，越少越準。"""
+        found = len(self._all(tokens))
+        return all(sites.from_word(t)[0] for t in tokens), not found, found
+
+    def find(self, query: str, visits: str = "A", limit: int = 200) -> Found:
+        """`visits`：外傷代碼要列哪一種照護；空字串是全部。"""
+        typed = words.tokens(query)
+        tokens = list(typed)
+        if not tokens:
+            return Found([], 0)
+        found, note = self._all(tokens), ""
+        placed = any(sites.from_word(t)[0] or _ICD10.fullmatch(t) or _ICD9.fullmatch(t) for t in tokens)
+        if not found:
+            found = self._named(query)
+        if not found:
+            found, note = self._relaxed(typed)
+            placed = placed or any(sites.from_word(part)[0] for t in tokens for part in self._split(t))
+        book, codes = self._book, self._book.codes
+        # 整句就是一個俗名（「hand foot mouth」「帶狀疱疹後神經痛」）最準
+        if len(tokens) > 1 and tokens[0].isascii():
+            whole = f"| {' '.join(tokens)} |"
+            found = {n: 0 if whole in book.latin_text[n] else far + 1 for n, far in found.items()}
+        present = {visit(codes[n]) for n in found}
+        typed_full = any(len(token.replace(".", "")) == 7 and _ICD10.fullmatch(token) for token in tokens)
+        if visits and not typed_full and visits in present:
+            found = {n: far for n, far in found.items() if visit(codes[n]) in ("", visits)}
+        items = self._arranged(found, len(tokens) == 1, collapse=not placed)
+        return Found(items[:limit], len(items), note, "".join(v for v in "ADS" if v in present))
+
+    def _arranged(self, found: dict[int, int], single: bool, collapse: bool) -> list[str]:
+        book, count = self._book, {}
+        for n in found:
+            count[book.groups[n]] = count.get(book.groups[n], 0) + 1
+        score = self._score
+
+        def order(n: int) -> tuple:
+            code, group = book.codes[n], "@" + book.groups[n]
+            return (found[n] + (0 if book.skin[n] or single and not found[n] else 2) + 3 * bool(only_old(code)), 0 if code in _USUAL and not found[n] else 2 - book.skin[n], -score(code) - (score(group) if collapse else 0),
+                    min(_COMMON.get(code, 999), _COMMON.get(group, 999)), "nspecified" in book.english[n],
+                    len(book.chinese[n]) if not book.groups[n] else 0, code)
+
+        items: dict[str, None] = {}
+        for n in sorted(found, key=order):
+            group = book.groups[n]
+            items["@" + group if collapse and group and count[group] >= _COLLAPSE else book.codes[n]] = None
+        return list(items)

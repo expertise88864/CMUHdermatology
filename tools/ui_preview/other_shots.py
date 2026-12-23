@@ -45,6 +45,50 @@ elif which == "duty":
     shot(r, "duty")
     dialog.day.set(list(dialog._days)[3])
     shot(r, "duty_weekend")
+elif which == "codes":
+    from cmuh_common.paths import get_conf_path
+    from dxcodes.usage import Usage
+    from dxcodes.window import DiagnosisWindow
+
+    r = tk.Tk()
+    w = DiagnosisWindow(r, Usage(get_conf_path("diagnosis_codes.json")), lambda _text: True)     # 不碰真的剪貼簿
+    while w.book is None:
+        r.update()
+    off(r, r.winfo_width(), r.winfo_height())
+    size = os.environ.get("UI_SFX", "")
+    shot(r, "codes_home" + size)
+    for name, text in (("dm", "糖尿病"), ("old", "E850"), ("ca", "乳癌"), ("eczema", "香港腳"), ("group", "BCC"), ("site", "右腳 蜂窩"), ("typo", "psoriais"), ("wound", "右手 擦傷"), ("nothing", "xyzzy")):
+        w.query.set(text)
+        shot(r, f"codes_{name}{size}")
+    w.query.set("L40.0")
+    w._open("L40.0")
+    shot(r, "codes_copied" + size)
+    w.query.set("")
+    w._picked.set("發炎性/乾癬與鱗屑")
+    w._browse()
+    shot(r, "codes_section" + size)
+    w._open("@a")
+    shot(r, "codes_map" + size)
+    w._region("nose")
+    w.list.step(1)
+    shot(r, "codes_nose" + size)
+    w._leave_group()
+    w._open("@w")
+    w._region("foot_r")
+    w.list.step(1)
+    shot(r, "codes_foot" + size)
+elif which == "codes_start":
+    import diagnosis_codes as m                     # 從程式的入口開始跑
+
+    def loop(window, _n=0):
+        off(window, window.winfo_width(), window.winfo_height())
+        for _ in range(300):
+            window.after(10)
+            window.update()
+        shot(window, "codes_start")
+
+    tk.Tk.mainloop = loop
+    print("exit", m.main())
 elif which == "coord":
     import coord_detector as m
 

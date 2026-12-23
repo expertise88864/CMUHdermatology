@@ -16,6 +16,8 @@
 | 守護程式 | `src/watchdog_runner.py` | 監看並重啟其他程式；邏輯在 `watchdog_core.py` |
 | 點座標偵測 | `src/coord_detector.py` | 校正座標與顏色 |
 
+另有一支只從主程式「小工具」開啟的查詢工具「診斷碼快查」：`src/diagnosis_codes.py`，自己一個行程，根目錄沒有啟動器。
+
 共用模組都在 `src/cmuh_common/`，下面省略這段路徑。主視窗的分頁在 `src/main_window/`，
 下面寫成 `main_window/檔名`；它們由 `main.py` 的 `AutomationApp` 繼承。
 
@@ -63,6 +65,18 @@
 | 打卡狀態燈號（只查詢，不打卡）、點燈號設定查詢帳號 | `clock_status.py` |
 | 值班醫師兩行（今天、本週六） | `duty_query.py`；文字排法 `duty_summary.py` |
 | 全黑螢幕 | `screen_blackout.py` |
+
+## 診斷碼快查（`src/dxcodes/`）
+
+| 想改 | 看這裡 |
+| --- | --- |
+| 皮膚科的俗名、縮寫、分類、第一頁的常用清單、哪些診斷要選部位 | `catalog.py`（代碼打錯測試會擋） |
+| 其他科的俗名、縮寫，以及同一種病最常用的代碼 | `general.py` |
+| 健保署出新版代碼 | 重跑 `tools/diagnosis_codes/build.py` 產生 `packed.py`；用法寫在檔案開頭 |
+| 搜尋與排序、打錯字時怎麼放寬 | `search.py`；異體字與寫法統一 `words.py` |
+| 從官方名稱判斷部位與左右 | `sites.py`；人體圖 `body_map.py` |
+| 視窗、清單、右邊的詳細資料 | `window.py`、`result_list.py`、`details.py` |
+| 常用與釘選（`settings/diagnosis_codes.json`，只有代碼，沒有病人資料） | `usage.py` |
 
 ## 排班（`roster/`）
 

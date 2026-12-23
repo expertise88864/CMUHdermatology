@@ -7551,6 +7551,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
     def _launch_coordinate_detector_program(self):
         _show_launch_error(_pl_launch_helper_script(_pl.COORDINATE_DETECTOR))
 
+    def _launch_diagnosis_codes(self):
+        _show_launch_error(_pl.launch_diagnosis_codes())
+
     def _launch_consult_query_program(self):
         # 只啟動常駐托盤（不帶 --run-now），讓使用者由托盤選單或排程觸發；
         # 已啟動則靜默結束（不彈視窗）。需要立即執行可右鍵托盤「立即執行一次」。
