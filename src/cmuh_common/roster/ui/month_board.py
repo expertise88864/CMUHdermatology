@@ -89,7 +89,7 @@ class MonthBoard(ttk.Frame):
         self._tight = False
         self.canvas.bind("<Configure>", lambda _e: self._draw())
         self.canvas.bind("<Motion>", self._hover)
-        self.canvas.bind("<Leave>", lambda _e: self._light(None))
+        self.canvas.bind("<Leave>", self._left)
         self.canvas.bind("<Button-1>", self._press)
         self.canvas.bind("<Button-3>", self._press)
 
@@ -248,6 +248,10 @@ class MonthBoard(ttk.Frame):
         # 有些頁只有其中幾列可以點；其他頁整格都可以。
         can = found and (found[1] or not any(line.hit for line in found[0].lines))
         theme.hand(self.canvas, bool(can))
+
+    def _left(self, _event: Any) -> None:
+        self._light(None)
+        theme.hand(self.canvas, False)
 
     def _light(self, day: date | None) -> None:
         """滑鼠指到的那一格換框線顏色，表示可以點。"""

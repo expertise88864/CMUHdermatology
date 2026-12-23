@@ -108,7 +108,7 @@ def test_a_closed_month_can_only_be_read(board):
     x0, y0, x1, y1, *_ = _place(board, date(2026, 10, 14))
     _press(board, (x0 + x1) / 2, (y0 + y1) / 2)
     board._hover(SimpleNamespace(x=(x0 + x1) / 2, y=(y0 + y1) / 2))
-    assert board.pressed == [] and str(board.canvas.cget("cursor")) == ""
+    assert board.pressed == [] and str(board.canvas.master.cget("cursor")) == ""
 
 
 def test_pointing_at_a_day_shows_what_can_be_clicked(board):
@@ -117,11 +117,13 @@ def test_pointing_at_a_day_shows_what_can_be_clicked(board):
 
     def point(y):
         board._hover(SimpleNamespace(x=(x0 + x1) / 2, y=y))
-        return board.canvas.itemcget("edge14", "outline"), str(board.canvas.cget("cursor"))
+        return board.canvas.itemcget("edge14", "outline"), str(board.canvas.master.cget("cursor"))
     assert point((rows[0][0] + rows[0][1]) / 2) == (common.CARD_HOVER_BORDER, "hand2")
     assert point(y0 + 3) == (common.CARD_HOVER_BORDER, "")
-    board._light(None)
+    point((rows[0][0] + rows[0][1]) / 2)
+    board.canvas.event_generate("<Leave>")
     assert board.canvas.itemcget("edge14", "outline") == common.CARD_BORDER
+    assert str(board.canvas.master.cget("cursor")) == ""
 
 
 def test_weekday_holiday_and_weekend_colours():

@@ -149,10 +149,13 @@ def rounded(canvas: tk.Canvas, x0: float, y0: float, x1: float, y1: float, radiu
 
 
 def hand(canvas: tk.Canvas, clickable: bool) -> None:
-    """可以點的地方游標變成手指。只在真的要變時才設定：Canvas 一設定，整張就重畫一次。"""
-    cursor = "hand2" if clickable else ""
-    if str(canvas.cget("cursor")) != cursor:
-        canvas.configure(cursor=cursor)
+    """可以點的地方游標變成手指。
+
+    設在外框，不設在 Canvas：Canvas 一設定就整張重畫，月曆要 20 毫秒，滑鼠會頓。
+    Canvas 自己沒有設游標時，Tk 會用外框的。"""
+    cursor, frame = "hand2" if clickable else "", canvas.master
+    if str(frame.cget("cursor")) != cursor:
+        frame.configure(cursor=cursor)      # type: ignore[call-arg]
 
 
 def button(parent: tk.Misc, text: str, command: Any) -> ttk.Button:

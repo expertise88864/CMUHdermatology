@@ -387,7 +387,7 @@ def test_only_a_doctor_can_be_clicked(tk_root):
         view.event_generate("<Motion>", x=x, y=y)
         view.event_generate("<Button-1>", x=x, y=y)
         _wait(view, 200)
-        assert str(view.cget("cursor")) == cursor
+        assert str(view.master.cget("cursor")) == cursor
     assert picks == ["醫師1"]
 
 
@@ -475,7 +475,7 @@ def test_the_row_under_the_pointer_lights_at_once_and_the_rest_follows(tk_root):
     assert {"name1", "day0_0_0_1", "day1_5_0_1"} <= _lit(view)
     view.event_generate("<Leave>")
     _wait(view, 200)
-    assert not _lit(view) and str(view.cget("cursor")) == ""
+    assert not _lit(view) and str(view.master.cget("cursor")) == ""
 
 
 def test_the_rest_follows_even_while_the_mouse_keeps_moving(tk_root):
@@ -493,26 +493,29 @@ def test_crossing_the_gap_between_two_rows_does_not_blink(tk_root):
     _wait(view, 120)
     before = _lit(view)
     view._point_at("")
-    assert _lit(view) == before and str(view.cget("cursor")) == "hand2"
+    assert _lit(view) == before and str(view.master.cget("cursor")) == "hand2"
     view._point_at("name1")
     _wait(view, 200)
     assert _lit(view) == before
 
 
 def test_moving_over_the_calendar_repaints_only_what_changes(tk_root, monkeypatch):
-    """游標每設定一次，整張月曆就重畫一次；只有真的要變時才可以設定。"""
+    """月曆本身設定任何東西（包括游標）都會整張重畫，滑鼠會頓；游標要設在外框。"""
     view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
     _wait(view, 120)                                                     # 改大小之後還會再畫一次
     spot, sets, painted = _middle(view, "day0_0_0_1"), [], []
-    configure, paint = view.configure, view.itemconfigure
-    monkeypatch.setattr(view, "configure", lambda **kw: (sets.append(kw), configure(**kw)))
+    paint = view.itemconfigure
+    monkeypatch.setattr(view, "configure", lambda **kw: sets.append(kw))
     monkeypatch.setattr(view, "itemconfigure", lambda item, **kw: (painted.append(item), paint(item, **kw)))
     for step in range(12):
         view.event_generate("<Motion>", x=spot["x"] + step, y=spot["y"])
-    assert sets == [{"cursor": "hand2"}] and len(painted) == 1
+    assert str(view.master.cget("cursor")) == "hand2" and str(view.cget("cursor")) == "" and len(painted) == 1
     _wait(view, 120)
     his = [item for cells in view._cells.values() for item, _fill, doctors in cells if "醫師1" in doctors]
-    assert sorted(painted) == sorted(his)                                 # 只動他的方塊，各改一次
+    view.event_generate("<Leave>")
+    _wait(view, 200)
+    assert sets == [] and str(view.master.cget("cursor")) == ""
+    assert sorted(painted) == sorted(his * 2)                                 # 只動他的方塊，亮一次、熄一次
 
 
 def test_a_redraw_under_a_resting_mouse_does_not_leave_the_light_on(tk_root):

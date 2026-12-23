@@ -19,6 +19,7 @@
 信；摺成「有寄到」→ 把真正的漏寄吞掉。兩個方向都錯。
 """
 import ast
+import time
 import importlib
 import io
 import os
@@ -876,6 +877,18 @@ class TestReconcileIsOffTheClinicalPath:
     之前就先卡 60 秒以上，而且每 10 分鐘重來一次。
     為了觀測寄信結果而延後臨床資料，方向完全反了。
     """
+
+    @pytest.fixture(autouse=True)
+    def _one_at_a_time(self):
+        """等背景那條真的結束才換下一個測試；CI 忙的時候它會晚一點才放掉旗標。"""
+        def _wait():
+            end = time.monotonic() + 10
+            while alert_mail._alert_reconcile_inflight:
+                assert time.monotonic() < end, "背景回查沒有結束"
+                time.sleep(0.01)
+        _wait()
+        yield
+        _wait()
 
     @staticmethod
     def _main():

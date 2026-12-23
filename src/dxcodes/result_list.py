@@ -218,6 +218,7 @@ class ResultList(ttk.Frame):
 
     def _leave(self, _event: Any) -> None:
         self._hover = ""
+        theme.hand(self._canvas, False)
         self.draw()
 
     def _wheel(self, event: Any) -> str:
