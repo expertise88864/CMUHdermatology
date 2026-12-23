@@ -8,9 +8,11 @@ from __future__ import annotations
 import re
 import tkinter as tk
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Callable
 
-from cmuh_common import ui_theme as theme
+from cmuh_common import shuttle, ui_theme as theme
+from main_window import shuttle_page
 from main_window.hotkey_status import HotkeyStatus
 
 
@@ -24,8 +26,9 @@ class Page:
 PAGES = (
     Page("總覽", "總覽", "\ue787"),
     Page("未來週次查詢", "未來", "\ue8c0"),
-    Page("門診動態", "門診", "\ue716"),
     Page("診斷書", "診斷", "\ue8a5"),
+    Page("門診動態", "門診", "\ue716"),
+    Page("接駁車資訊", "接駁", "\ue806"),
     Page("小工具", "工具", "\ue90f"),
     Page("縮寫速寫", "縮寫", "\ue765"),
     Page("休閒模式", "休閒", "\ue7fc"),
@@ -139,8 +142,36 @@ def duty_title(text: str) -> str:
     return f"{found[1]}值班　{found[2]}" if found else text
 
 
+class ShuttleLine(tk.Label):
+    """值班上面的一行：往急重症中心的下一班還有幾分鐘。顏色和接駁車頁相同，點了就到那一頁。"""
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_open: Callable[[], None], now: Callable[[], datetime] = datetime.now) -> None:
+        super().__init__(parent, font=fonts.get(13), anchor="w", justify="left", cursor="hand2", borderwidth=0, padx=fonts.px(6), pady=fonts.px(3))
+        self._now, self.narrow, self._shown = now, False, ("", theme.NORMAL)
+        self.bind("<Button-1>", lambda _e: on_open())
+        self._tick()
+
+    def _tick(self) -> None:
+        self.show()
+        now = datetime.now()
+        self.after(60_100 - now.second * 1000 - now.microsecond // 1000, self._tick)
+
+    def show(self) -> None:
+        now = self._now()
+        first, today = next(shuttle.departures(shuttle.LINES[0].there, now)).at, now.date()
+        left, tone = shuttle.minutes_left(first, now), theme.NORMAL
+        if first.date() != today:
+            words = "假日請確認" if shuttle.is_holiday(today) else "今天沒車了" if shuttle.LINES[0].there.times(today) else "今天沒有車"
+        else:
+            words, tone = shuttle_page.left_text(left), shuttle_page.tone(left)
+        text = f"往急重症\n{words}" if self.narrow else f"往急重症　{words}"
+        if (text, tone) != self._shown:                     # 一分鐘看一次，有變才重畫
+            self._shown = text, tone
+            self.configure(text=text, foreground=tone.ink, background=tone.fill if left <= shuttle_page.SOON and first.date() == today else theme.WINDOW)
+
+
 class Sidebar(tk.Frame):
-    """由上到下：分頁選單、值班、上下班燈號、熱鍵狀態、版本。"""
+    """由上到下：分頁選單、接駁車、值班、上下班燈號、熱鍵狀態、版本。"""
 
     WIDE, NARROW = 188, 72
 
@@ -181,6 +212,8 @@ class Sidebar(tk.Frame):
             self.lights.create_text(0, 0, text="下班", anchor="w", font=fonts.get(13), fill=theme.INK))
         self._duty_box = tk.Frame(self, background=theme.WINDOW)
         self._duty_box.pack(side="bottom", fill="x")
+        self.shuttle = ShuttleLine(self, fonts, lambda: on_open("接駁車資訊"))
+        self.shuttle.pack(side="bottom", anchor="w")
         self.arrange(False)
 
     def arrange(self, narrow: bool) -> None:
@@ -197,6 +230,9 @@ class Sidebar(tk.Frame):
         self._version.pack_configure(padx=(side, 0), pady=(f.px(4), f.px(8)))
         self._hotkey.pack_configure(padx=(side, f.px(4)), pady=(f.px(4), 0))
         self._duty_box.pack_configure(padx=(side, 0), pady=(0, f.px(8)))
+        self.shuttle.narrow = narrow
+        self.shuttle.show()
+        self.shuttle.pack_configure(padx=(side - f.px(4), 0), pady=(0, f.px(4)))
         self._place_lights(side, narrow)
         self._place_duty(narrow)
         self._place_hotkey(width - side - f.px(6), narrow)

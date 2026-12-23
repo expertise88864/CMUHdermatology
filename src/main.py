@@ -264,6 +264,7 @@ from main_window.calendar_grid import CalendarGridMixin
 from main_window.settings_page import SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
 from main_window.shell import RETRY_STALE_MINUTES, ShellMixin
+from main_window.shuttle_page import ShuttlePage
 from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
 from cmuh_common import ui_theme as theme, ui_widgets
@@ -7226,8 +7227,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._create_summary_tab_content(summary_tab)
 
         self._register_lazy_tab("未來週次查詢", lambda frame: self._create_future_weeks_tab(frame))
-        self._register_lazy_tab("門診動態", lambda frame: self._create_clinic_tab(frame))
         self._register_lazy_tab("診斷書", lambda frame: self._create_certificate_tab(frame))
+        self._register_lazy_tab("門診動態", lambda frame: self._create_clinic_tab(frame))
+        self._register_lazy_tab("接駁車資訊", lambda frame: ShuttlePage(frame, self._shell_fonts).pack(fill="both", expand=True))
         self._register_lazy_tab("小工具", lambda frame: self._create_other_programs_tab(frame))
         self._register_lazy_tab("縮寫速寫", lambda frame: self._create_abbrev_tab(frame))
         # [2026-12-04 使用者] 「休閒模式」放在「設定」前面:寵物模式開關 + 踩地雷

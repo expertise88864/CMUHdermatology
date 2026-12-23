@@ -41,6 +41,7 @@
 | 門診月曆（總覽、未來週次）的資料與止掛提醒 | `main_window/calendar_grid.py` |
 | 門診動態的表格 | `main_window/clinic_table.py` |
 | 小工具頁：程式卡片、院內地點查詢 | `main_window/tool_card.py`、`place_finder.py`、`floor_chart.py`（各棟樓層圖）；查詢與護理站縮寫在 `floor_guide.py`（`WARDS` 是人工補的位置，`UNPLACED` 是還不知道位置的），樓層資料由 `tools/floor_guide/build.py` 從醫院網頁產生 |
+| 接駁車頁與左側欄的下一班 | 畫面 `main_window/shuttle_page.py`；時刻表與推算 `shuttle.py` |
 | 門診月曆的畫面、醫師的小色條與滑鼠指到就亮起來 | `main_window/calendar_view.py` |
 | 點醫師後列出十週門診 | `main_window/doctor_panel.py` |
 | 點一節門診預約掛號 | `main_window/booking_dialog.py`、`cmuh_common/booking.py` |
