@@ -3,6 +3,8 @@
   * 週一到週五 18:00、週六週日 08:00 開始，都到隔天早上 07:00；
   * 上班卡之後 6 分鐘打下班卡，下班卡之後至少 30 分鐘才能再打上班卡；
   * 時間一律以打卡網頁記錄的為準，下一次從網頁上的時間往後算，不從電腦時間算；
+  * 上班和下班是一組。電腦關機或網站連不上而晚了，恢復後補打，時間就是補打當時的時間；
+  * 每週固定的自動打卡優先，和這裡分開算：快到它的時間就先讓它打，不影響它；
   * 網頁比電腦慢約 30 秒，所以電腦時間要晚 1 分鐘才按：網頁 18:00 的卡，電腦 18:01 按。
 """
 from __future__ import annotations
@@ -16,8 +18,28 @@ IN, OUT = "上班", "下班"
 SHIFT_END = time(7, 0)                      # 隔天早上
 WORK, REST = timedelta(minutes=6), timedelta(minutes=30)
 LEAD = timedelta(minutes=1)                 # 電腦時間晚多久才按
-LATE = timedelta(minutes=30)                # 晚超過這麼久就不補打，請使用者自己處理
-_TIMES = {"start", "end", "last_in", "last_out", "clicked", "pressed", "earliest"}
+_TIMES = {"start", "end", "last_in", "last_out", "clicked", "expected", "pressed", "earliest"}
+
+
+@dataclass(frozen=True)
+class Regular:
+    """今天還沒打的一張固定打卡。"""
+    kind: str
+    start: datetime
+    end: datetime
+    mine: bool                              # 和值班打卡同一個帳號
+
+
+def must_wait(kind: str, at: datetime, regulars: list[Regular]) -> bool:
+    """網頁時間 `at` 打這張卡，會不會妨礙固定打卡。"""
+    soon = timedelta(minutes=2)
+    for r in regulars:
+        if at > r.end:
+            continue
+        reach = at + (WORK if kind == IN and r.mine else timedelta(0))      # 要打上班，就連它的下班一起看
+        if reach >= r.start - soon or (r.mine and r.kind == IN and reach + REST > r.start):
+            return True                     # 固定的上班卡之前 30 分鐘內也不能有下班紀錄
+    return False
 
 
 @dataclass
@@ -32,6 +54,8 @@ class Duty:
     last_out: datetime | None = None
     earliest: datetime | None = None        # 網頁上另有下班紀錄，要等到這個時間才能打上班
     clicked: datetime | None = None         # 按了、但還沒在網頁上看到紀錄（電腦時間）
+    expected: datetime | None = None        # 那一張在網頁上應該是什麼時間
+    tries: int = 0                          # 這一張按過幾次都沒有紀錄
     before: list[str] = field(default_factory=list)     # 按之前網頁上已經有的同類紀錄
     pressed: datetime | None = None         # 上一次成功的是什麼時候按的（電腦時間）
 
@@ -101,7 +125,7 @@ def new_duty(username: str, start: datetime, count: int) -> Duty:
     if most == 0:
         raise ValueError("這個時間到 07:00 不夠打一次上下班。")
     if not 1 <= count <= most:
-        raise ValueError(f"從 {start:%H:%M} 開始，到 07:00 最多 {most} 次。")
+        raise ValueError(f"從 {start:%H:%M} 開始，到 07:00 最多 {most} 組。")
     return Duty(username, start, shift_end(start), count)
 
 

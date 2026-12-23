@@ -59,6 +59,7 @@ from clock.action_state import (  # noqa: E402
 )
 from clock.duty_clock import DutyClock  # noqa: E402
 from clock.duty_menu import DutyMenu  # noqa: E402
+from clock.duty_plan import Regular  # noqa: E402
 from clock.duty_portal import DutyPortal  # noqa: E402
 from clock.portal_port import ClockPortalPort  # noqa: E402
 from cmuh_common.atomic_io import (  # noqa: E402
@@ -1929,7 +1930,24 @@ def _open_settings(_icon=None, _item=None) -> None:
     restart_program("--configure")
 
 
-duty_clock = DutyClock(SETTINGS_DIR / "duty_clock.json", _duty_session, notify_clock_failure, _show_duty_state)
+def _regular_left_today(username: str, now: datetime) -> list[Regular]:
+    """今天還沒打的固定打卡，值班打卡要讓它們先打。已經按過或帳密不對、不會再打的不算。"""
+    if now.weekday() > 5:
+        return []
+    day, left = ("mon", "tue", "wed", "thu", "fri", "sat")[now.weekday()], []
+    for account in load_config():
+        user = account.get("username")
+        for name, (start, end) in VALIDATION_WINDOWS.items():
+            key = f"{day}_{name}"
+            if account.get("schedule", {}).get(key) and not (
+                    _is_clock_done(key, user) or _is_clock_click_pending(key, user) or _is_auth_failed(key, user)):
+                left.append(Regular("上班" if name.endswith("_in") else "下班", datetime.combine(now.date(), start),
+                                    datetime.combine(now.date(), end), user == username))
+    return left
+
+
+duty_clock = DutyClock(SETTINGS_DIR / "duty_clock.json", _duty_session, notify_clock_failure,
+                       _regular_left_today, _show_duty_state)
 
 
 def get_sched_key() -> str | None:

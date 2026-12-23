@@ -50,8 +50,8 @@ class DutyMenu:
 
     def _started(self, duty: Duty, clock_text: str) -> None:
         self._notify("值班打卡已預約", [
-            f"第一次上班：{day_text(duty.start)} {duty.start:%H:%M}（電腦 {duty.start + LEAD:%H:%M} 按），共 {duty.count} 次",
-            f"{clock_text}。", "到打完之前，請不要關機或讓電腦睡眠。"])
+            f"第一次上班：{day_text(duty.start)} {duty.start:%H:%M}（電腦 {duty.start + LEAD:%H:%M} 按），共 {duty.count} 組",
+            f"{clock_text}。"])
 
     def _ask_and_stop(self) -> None:
         duty = self._clock.duty
@@ -65,4 +65,3 @@ class DutyMenu:
             if answer != 6 or self._clock.duty is not duty:
                 return
         self._clock.stop()
-        self._notify("值班打卡已關閉", [f"完成 {duty.done} 次上下班，後面不會再打。"])

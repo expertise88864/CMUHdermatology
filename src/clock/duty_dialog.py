@@ -1,4 +1,4 @@
-"""「啟動值班定時打卡」的小視窗：帳號、密碼、開始日期與時間、次數。
+"""「啟動值班定時打卡」的小視窗：帳號、密碼、開始日期與時間、組數。
 
 在自己的執行緒裡開（系統列選單的執行緒不能被視窗佔住），登入確認再用另一個執行緒。
 """
@@ -48,7 +48,7 @@ class DutyDialog:
         self._field(form, 0, "開始日期", ttk.Combobox(form, textvariable=self.day, values=list(self._days),
                                                 state="readonly", width=12))
         self._field(form, 1, "開始時間", ttk.Entry(form, textvariable=self.start, width=8))
-        self._field(form, 2, "次數", ttk.Spinbox(form, textvariable=self.count, from_=1, to=39, width=6))
+        self._field(form, 2, "組數", ttk.Spinbox(form, textvariable=self.count, from_=1, to=39, width=6))
 
         self.note = ttk.Label(page, style="Note.TLabel", padding=0, justify="left", wraplength=px(window, 430))
         self.note.pack(anchor="w", pady=(px(window, 12), px(window, 6)))
@@ -62,7 +62,7 @@ class DutyDialog:
             "時間以打卡網頁為準，電腦會晚 1 分鐘按。\n"
             "這是正式的出勤紀錄，請只在真的值班時啟動。")).pack(side="bottom", anchor="w", pady=(px(window, 8), 0))
         self.table = ttk.Treeview(page, columns=("n", "in", "out"), show="headings", height=5, selectmode="none")
-        for column, title, width in (("n", "次", 40), ("in", "上班", 170), ("out", "下班", 90)):
+        for column, title, width in (("n", "組", 40), ("in", "上班", 170), ("out", "下班", 90)):
             self.table.heading(column, text=title, anchor="w")
             self.table.column(column, width=px(window, width), anchor="w", stretch=column == "in")
         bar = ttk.Scrollbar(page, orient="vertical", command=self.table.yview)
@@ -95,7 +95,7 @@ class DutyDialog:
         """照現在填的內容；不能用時 ValueError 的內容給使用者看。"""
         count = self.count.get().strip()
         if not count.isascii() or not count.isdigit():
-            raise ValueError("次數請填數字。")
+            raise ValueError("組數請填數字。")
         start = start_on(self._days[self.day.get()], self.start.get(), self._now())
         return new_duty(self.user.get().strip(), start, int(count))
 
@@ -106,7 +106,7 @@ class DutyDialog:
         except ValueError as problem:
             self._say(str(problem), wrong=True)
             return
-        self._say("預計時間；實際照網頁上的紀錄往後算。")
+        self._say("預計時間；實際照網頁上的紀錄往後算，固定打卡優先。")
         for n, (at, off) in enumerate(planned(duty.start, duty.count), 1):
             self.table.insert("", "end", values=(n, f"{day_text(at)}  {at:%H:%M}", f"{off:%H:%M}"))
 
