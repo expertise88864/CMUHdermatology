@@ -6464,7 +6464,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._clinic_stat_pending_keys = set()
         self._clinic_stat_pending_lock = threading.Lock()
         self._future_tab_grid_stale = True  # 未來週次分頁需在資料更新後重繪；切回時若未過期可跳過以減少卡頓
-        self._bottom_links_hidden = False  # 與 links_frame 顯示狀態同步，避免重複 grid 觸發版面重算
         self._subsystem_running = False
         self._subsystem_lock = threading.Lock()
         self._subsystem_token = 0

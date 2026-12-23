@@ -247,7 +247,7 @@ class MonthBoard(ttk.Frame):
         self._light(found[0].day if found else None)
         # 有些頁只有其中幾列可以點；其他頁整格都可以。
         can = found and (found[1] or not any(line.hit for line in found[0].lines))
-        self.canvas.configure(cursor="hand2" if can else "")
+        theme.hand(self.canvas, bool(can))
 
     def _light(self, day: date | None) -> None:
         """滑鼠指到的那一格換框線顏色，表示可以點。"""

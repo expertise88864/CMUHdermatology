@@ -1,11 +1,14 @@
 """值班定時打卡的時間規則（使用者 2026-12-23）。只有計算，不碰網頁和檔案。
 
   * 週一到週五 18:00、週六週日 08:00 開始，都到隔天早上 07:00；
-  * 上班卡之後 6 分鐘打下班卡，下班卡之後至少 30 分鐘才能再打上班卡；
+  * 紀錄上，下班要離上班滿 6 分鐘、上班要離上次下班滿 30 分鐘。不抓剛好（使用者 2026-12-23），
+    各多留 1 分鐘：7 分鐘、31 分鐘；
   * 時間一律以打卡網頁記錄的為準，下一次從網頁上的時間往後算，不從電腦時間算；
   * 上班和下班是一組。電腦關機或網站連不上而晚了，恢復後補打，時間就是補打當時的時間；
   * 每週固定的自動打卡優先，和這裡分開算：快到它的時間就先讓它打，不影響它；
-  * 網頁比電腦慢約 30 秒，所以電腦時間要晚 1 分鐘才按：網頁 18:00 的卡，電腦 18:01 按。
+  * 寫進紀錄的時間比電腦慢 1 分鐘多，也比網頁上顯示的時間慢（2026-12-23 實機：電腦 18:30:00 按，
+    網頁顯示 18:29:13，記成 18:28），所以電腦要晚 1 分半才按：18:00 的卡，電腦 18:01:30 按；
+  * 相隔的時間從上一張「按下去」的時刻算。兩張慢的差不多，多留的 1 分鐘夠用。
 """
 from __future__ import annotations
 
@@ -16,8 +19,10 @@ from typing import Any
 
 IN, OUT = "上班", "下班"
 SHIFT_END = time(7, 0)                      # 隔天早上
-WORK, REST = timedelta(minutes=6), timedelta(minutes=30)
-LEAD = timedelta(minutes=1)                 # 電腦時間晚多久才按
+LEAST_REST = timedelta(minutes=30)
+WORK, REST = timedelta(minutes=7), LEAST_REST + timedelta(minutes=1)      # 規定是 6 和 30，各多留 1 分鐘
+LEAD = timedelta(seconds=90)                # 電腦時間晚多久才按
+RECORD_BEHIND = timedelta(seconds=45)       # 紀錄的時間比網頁上顯示的再慢多少，取寬一點
 _TIMES = {"start", "end", "last_in", "last_out", "clicked", "expected", "pressed", "earliest"}
 
 
@@ -37,7 +42,7 @@ def must_wait(kind: str, at: datetime, regulars: list[Regular]) -> bool:
         if at > r.end:
             continue
         reach = at + (WORK if kind == IN and r.mine else timedelta(0))      # 要打上班，就連它的下班一起看
-        if reach >= r.start - soon or (r.mine and r.kind == IN and reach + REST > r.start):
+        if reach >= r.start - soon or (r.mine and r.kind == IN and reach + LEAST_REST > r.start):
             return True                     # 固定的上班卡之前 30 分鐘內也不能有下班紀錄
     return False
 
@@ -75,9 +80,9 @@ class Duty:
         kind, due = self.next()
         times = [due + LEAD]
         if web_ahead is not None:
-            times.append(due + timedelta(seconds=2) - web_ahead)
-        if self.pressed is not None and kind == IN:
-            times.append(self.pressed + REST + timedelta(seconds=3))    # 網頁若算到秒，也要滿 30 分鐘
+            times.append(due + RECORD_BEHIND - web_ahead)
+        if self.pressed is not None:
+            times.append(self.pressed + (REST if kind == IN else WORK))
         return max(times)
 
     def to_dict(self) -> dict[str, Any]:

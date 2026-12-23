@@ -23,7 +23,7 @@ from .duty_portal import DutyRefused
 class DutyDialog:
     def __init__(self, window: tk.Tk, clock: DutyClock, accounts: dict[str, str],
                  started: Callable[[Duty, str], None], now: Callable[[], datetime] = datetime.now) -> None:
-        """`accounts`：這台電腦已經設定的帳號與密碼，選了就不用再輸入。"""
+        """`accounts`：這台電腦已經設定的帳號與密碼，選了就不用再輸入；別的帳號也可以自己輸入。"""
         self.window, self._clock, self._accounts, self._started, self._now = window, clock, accounts, started, now
         self._answers: queue.Queue[tuple[Duty, str, str] | str] = queue.Queue()
         ui_widgets.install(window)
@@ -33,6 +33,7 @@ class DutyDialog:
         page = ttk.Frame(window, padding=px(window, 20))
         page.pack(fill="both", expand=True)
         self.user, self.password = tk.StringVar(window), tk.StringVar(window)
+        self._filled = False                    # 密碼欄是自動帶入的，不是使用者打的
         self._days = {day_text(day): day for day in (now().date() + timedelta(days=n) for n in range(14))}
         self.day, self.count = tk.StringVar(window, next(iter(self._days))), tk.StringVar(window, "3")
         self.start = tk.StringVar(window, self._first_time())
@@ -40,8 +41,17 @@ class DutyDialog:
         section(page, "登入打卡網頁", first=True)
         form = ttk.Frame(page)
         form.pack(anchor="w")
-        self._field(form, 0, "員工編號", ttk.Combobox(form, textvariable=self.user, values=list(accounts), width=22))
+        self._field(form, 0, "員工編號", ttk.Entry(form, textvariable=self.user, width=24))
         self._field(form, 1, "密碼", ttk.Entry(form, textvariable=self.password, show="●", width=24))
+        if accounts:
+            self.known = ttk.Menubutton(form, text="已設定的帳號")
+            menu = tk.Menu(self.known, tearoff=False)
+            for name in accounts:
+                menu.add_command(label=name, command=lambda name=name: self.user.set(name))
+            self.known.configure(menu=menu)
+            self.known.grid(row=0, column=2, padx=(px(window, 8), 0))
+        ttk.Label(page, style="Note.TLabel", padding=0, text="可以自己輸入，不必是已設定的帳號；只留到這一班打完。").pack(
+            anchor="w", pady=(px(window, 4), 0))
         section(page, "打卡時間")
         form = ttk.Frame(page)
         form.pack(anchor="w")
@@ -59,7 +69,7 @@ class DutyDialog:
         ttk.Button(buttons, text="取消", command=window.destroy).pack(side="left", padx=px(window, 8))
         ttk.Label(page, style="Note.TLabel", padding=0, justify="left", wraplength=px(window, 430), text=(
             "平日 18:00、週六週日 08:00 起，到隔天 07:00；打完這一班自動關閉。\n"
-            "時間以打卡網頁為準，電腦會晚 1 分鐘按。\n"
+            "時間以打卡紀錄為準，電腦會晚 1 分半按。\n"
             "這是正式的出勤紀錄，請只在真的值班時啟動。")).pack(side="bottom", anchor="w", pady=(px(window, 8), 0))
         self.table = ttk.Treeview(page, columns=("n", "in", "out"), show="headings", height=5, selectmode="none")
         for column, title, width in (("n", "組", 40), ("in", "上班", 170), ("out", "下班", 90)):
@@ -88,8 +98,11 @@ class DutyDialog:
         return f"{max(start, soon):%H:%M}"
 
     def _fill_password(self) -> None:
-        if (known := self._accounts.get(self.user.get().strip())) is not None:
-            self.password.set(known)
+        """已設定的帳號帶入密碼；改成別的帳號時把帶入的清掉，不能拿前一個人的密碼去登入。"""
+        known = self._accounts.get(self.user.get().strip())
+        if known is not None or self._filled:
+            self.password.set(known or "")
+        self._filled = known is not None
 
     def _wanted(self) -> Duty:
         """照現在填的內容；不能用時 ValueError 的內容給使用者看。"""

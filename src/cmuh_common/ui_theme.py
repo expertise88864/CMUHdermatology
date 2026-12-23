@@ -148,6 +148,13 @@ def rounded(canvas: tk.Canvas, x0: float, y0: float, x1: float, y1: float, radiu
     return canvas.create_polygon(corners, smooth=True, fill=fill, outline=outline, tags=tags)
 
 
+def hand(canvas: tk.Canvas, clickable: bool) -> None:
+    """可以點的地方游標變成手指。只在真的要變時才設定：Canvas 一設定，整張就重畫一次。"""
+    cursor = "hand2" if clickable else ""
+    if str(canvas.cget("cursor")) != cursor:
+        canvas.configure(cursor=cursor)
+
+
 def button(parent: tk.Misc, text: str, command: Any) -> ttk.Button:
     """一般按鈕。可用 Tab 移到、空白鍵按下。"""
     return ttk.Button(parent, text=text, command=command, cursor="hand2")

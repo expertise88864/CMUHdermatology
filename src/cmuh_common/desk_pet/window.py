@@ -25,6 +25,7 @@ from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .festivals import holiday_info
 from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
+from .menu_watch import MenuWatch
 from .overlay import GUARD
 from .. import fun_events
 from ..ui_theme import plain_points
@@ -1346,6 +1347,7 @@ class DeskPetController:
         self._timers: dict = {}
         self._pore = None
         self._dialogs: list = []
+        self._menu_watch = MenuWatch(root)
         self._greeted = ""
         self._last_slot: Optional[tuple] = None
         self.card: Optional[FortuneCard] = None
@@ -2577,6 +2579,8 @@ class DeskPetController:
     # ── 右鍵選單 ──
     def open_menu(self, v: PetView, x: int, y: int) -> None:
         import tkinter as tk
+        if not self._menu_watch.ready:      # 選單開著時再按一次右鍵：只是要收起來
+            return
         prev = foreground_window()
         now = self._now()
         ok, label = model.feed_status(self.state, now)
@@ -2645,7 +2649,7 @@ class DeskPetController:
                 restore_foreground(prev)
 
         try:
-            m.tk_popup(x, y)          # Windows 上是原生選單：關掉才返回
+            self._menu_watch.show(lambda: m.tk_popup(x, y))     # Windows 上是原生選單：關掉才返回
         finally:
             try:
                 m.grab_release()

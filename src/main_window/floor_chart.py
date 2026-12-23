@@ -93,7 +93,7 @@ class FloorChart(tk.Canvas):
         self._draw()
         if spot and self.itemcget(self._cells[spot], "fill") == _FLOOR:
             self.itemconfigure(self._cells[spot], fill=_OVER)
-        self.configure(cursor="hand2" if spot else "")
+        theme.hand(self, spot is not None)
 
     def _clicked(self, event: tk.Event) -> None:
         spot = self._at(event.x, event.y)

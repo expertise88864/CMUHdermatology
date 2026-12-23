@@ -27,7 +27,6 @@ STALE_AFTER_SEC = 3.5 * 3600
 _CALENDAR_PAGES = ("總覽", "未來週次查詢")
 #: 標題和每一頁內容共用的左右留白；分頁從 `_PAGE_EDGE` 開始，其餘由各頁自己補足
 _GUTTER, _PAGE_EDGE = 20, 14
-_PAGES_WITH_LINKS = (*_CALENDAR_PAGES, "系統日誌")
 
 LOCAL_PROGRAMS = (
     (("舊版住院系統", r"C:\admc\systemftp.exe"), ("西醫診間系統", r"C:\opdc\systemftp.exe"),
@@ -103,16 +102,12 @@ class ShellMixin:
         ttk.Style().configure("Pages.TNotebook", tabmargins=0, background=theme.SURFACE)
         ttk.Style().layout("Pages.TNotebook", [])        # 沒有框，內容直接接在頁首下面
         self.notebook = ttk.Notebook(content, style="Pages.TNotebook")
-        # 分頁一直佔到捷徑那一列，有捷徑的頁自己在底部留空（`_page_padding`）。
-        # 換頁時大小不變，整頁只畫一次；大小一變就要重畫三、四次。
-        self.notebook.grid(row=1, column=0, rowspan=2, sticky="nsew", padx=fonts.px(_PAGE_EDGE))
+        self.notebook.grid(row=1, column=0, sticky="nsew", padx=fonts.px(_PAGE_EDGE))
         self.notebook.enable_traversal()                 # Ctrl+Tab 換頁
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self.links_frame = tk.Frame(content, background=theme.SURFACE)
         self.links_frame.grid(row=2, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER - 8), pady=(fonts.px(4), 0))
         self._populate_link_buttons(*self._build_links_grid(self.links_frame))
-        self.links_frame.update_idletasks()
-        self._links_height = self.links_frame.winfo_reqheight() + fonts.px(4)
         self._create_status_line(content)
         self.root.bind("<Configure>", self._on_window_resized, add="+")
         self.root.bind("<Escape>", lambda _e: self._pick_doctor("") if self._picked_doctor else None, add="+")
@@ -177,7 +172,7 @@ class ShellMixin:
     # ── 分頁 ─────────────────────────────────────────────────────────
     def _page_padding(self, title: str) -> tuple[int, int, int, int]:
         edge = 0 if title in (*_CALENDAR_PAGES, "門診動態") else self._shell_fonts.px(_GUTTER - _PAGE_EDGE)
-        return edge, edge, edge, self._links_height if title in _PAGES_WITH_LINKS else 0
+        return edge, edge, edge, 0
 
     def _register_lazy_tab(self, title: str, builder: Callable[[Any], Any]) -> None:
         frame = ttk.Frame(self.notebook, padding=self._page_padding(title))
@@ -212,10 +207,6 @@ class ShellMixin:
         self.sidebar.nav.select(title)
         just_built = self._ensure_lazy_tab_initialized(title)
         self._show_header_for(title)
-        if title in _PAGES_WITH_LINKS:
-            self.links_frame.grid()
-        else:
-            self.links_frame.grid_remove()
 
         # 未來週次：第一次打開時分頁自己會畫；之後只有資料變過才重畫
         if title == "未來週次查詢" and not just_built and getattr(self, "_future_tab_grid_stale", True):
@@ -285,7 +276,7 @@ class ShellMixin:
         if self._panel_fits_beside(self.root.winfo_width()):
             panel.grid(row=1, column=1, sticky="ns", padx=(0, fonts.px(8)))
         else:
-            panel.place(in_=self.notebook, relx=1.0, rely=0, relheight=1.0, height=-self._links_height, anchor="ne")
+            panel.place(in_=self.notebook, relx=1.0, rely=0, relheight=1.0, anchor="ne")
             panel.tkraise()
 
     # ── 熱鍵狀態 ─────────────────────────────────────────────────────

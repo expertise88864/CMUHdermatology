@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 
 # === 必須在最前面：把 src/ 加到 sys.path ===
@@ -60,7 +61,7 @@ from clock.action_state import (  # noqa: E402
 from clock.duty_clock import DutyClock  # noqa: E402
 from clock.duty_menu import DutyMenu  # noqa: E402
 from clock.duty_plan import Regular  # noqa: E402
-from clock.duty_portal import DutyPortal  # noqa: E402
+from clock.duty_portal import DutyPortal, leave_page  # noqa: E402
 from clock.portal_port import ClockPortalPort  # noqa: E402
 from cmuh_common.atomic_io import (  # noqa: E402
     atomic_write_json, safe_load_json, safe_load_json_ex,
@@ -934,8 +935,8 @@ def login(driver, wait, username: str, password: str) -> None:
 
         except (StaleElementReferenceException, WebDriverException) as e:
             logging.warning(
-                "登入嘗試 %s/%s 遇到問題: %s。重新整理頁面後重試...",
-                attempt + 1, max_retries, type(e).__name__,
+                "登入嘗試 %s/%s 遇到問題: %s（%s）。重新整理頁面後重試...",
+                attempt + 1, max_retries, type(e).__name__, ((e.msg or "").splitlines() or [""])[0][:100],
             )
             if attempt < max_retries - 1:
                 exponential_backoff_sleep(attempt, base_seconds=1.25, max_seconds=30.0)
@@ -1892,6 +1893,7 @@ def process_clock_task(schedule_key: str | None) -> None:
                 pass
             # 任務級錯誤不關 driver；下次任務若 driver 不健康會自動重建
         finally:
+            leave_page(driver)              # 停在打卡網頁上會跳「閒置時間過長」，擋住下一次登入
             # 注意：不再 driver.quit()！常駐池管理（idle 才釋放）。務必清 in_use，
             # 否則回收器永遠不敢 quit → driver 永不釋放(RAM 漏)。
             with _persistent_driver_pool["lock"]:
@@ -1914,6 +1916,7 @@ def _duty_session():
             yield DutyPortal(driver, WebDriverWait(driver, 20), login, handle_health_declaration,
                              lambda key: (getattr(By, LOCATORS[key][0].upper()), LOCATORS[key][1]), ClockAuthError)
         finally:
+            leave_page(driver)
             with pool["lock"]:
                 pool["last_used"], pool["in_use"] = time_module.time(), False
 
@@ -2489,15 +2492,13 @@ class ClockApp(ClockSettingsView, tk.Tk):
 # =============================================================================
 # 托盤、重啟、測試
 # =============================================================================
-def toggle_console(icon=None, item=None):
-    if not WINDOWS_API_AVAILABLE:
-        return
-    hwnd = win32console.GetConsoleWindow()
-    if hwnd:
-        if win32gui.IsWindowVisible(hwnd):
-            win32gui.ShowWindow(hwnd, win32con.SW_HIDE)
-        else:
-            win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+def open_log(_icon=None, _item=None) -> None:
+    """用記事本打開執行紀錄；沒打到卡時，網頁回了什麼都寫在裡面。"""
+    try:
+        subprocess.Popen(["notepad.exe", str(LOG_FILE)])
+    except OSError:
+        logging.exception("打不開執行紀錄")
+        notify_clock_failure("打不開執行紀錄", [f"檔案在 {LOG_FILE}"])
 
 
 # [AC-05] 設定視窗是否經「儲存並重啟(背景)」主動觸發重啟。用來區分：
@@ -3111,7 +3112,7 @@ def main() -> None:
                 pystray.MenuItem("設定", _open_settings, default=True),
                 pystray.MenuItem(duty.label, duty.clicked, checked=lambda _item: duty_clock.duty is not None),
                 pystray.MenuItem("測試登入", run_immediate_test),
-                pystray.MenuItem("顯示/隱藏控制台", toggle_console),
+                pystray.MenuItem("開啟執行紀錄", open_log),
                 pystray.MenuItem("退出", exit_action),
             )
             tray_icon_object = pystray.Icon(

@@ -170,8 +170,8 @@ class _Frame(ShellMixin):
     def _trigger_refresh(self, is_manual=False, specific_doctors=None): ...
 
 
-def test_the_page_keeps_its_size_when_switching(tk_root):
-    """捷徑只有幾頁有。頁面大小如果跟著變，每次換頁整頁會重畫三、四次，切頁慢一倍以上。"""
+def test_every_page_has_the_links_and_keeps_its_size(tk_root):
+    """不必先回總覽才點得到捷徑（使用者 2026-12-23）。頁面大小如果跟著變，每次換頁整頁會重畫三、四次。"""
     window = tk.Toplevel(tk_root)
     window.geometry("1100x700+0+0")
     app = _Frame(window)
@@ -179,18 +179,15 @@ def test_the_page_keeps_its_size_when_switching(tk_root):
     for page in PAGES:
         app._register_lazy_tab(page.title, lambda frame: tk.Label(frame, text="內容").pack())
     window.update()
-    sizes, links_on = [], []
+    sizes = []
     app.notebook.bind("<Configure>", lambda e: sizes.append((e.width, e.height)))
     before = (app.notebook.winfo_width(), app.notebook.winfo_height())
     for page in PAGES:
         app._open_page(page.title)
         window.update()
-        links_on.append(bool(app.links_frame.winfo_ismapped()))
-        frame = app.lazy_tabs[page.title]["frame"]
-        room = int(str(frame.cget("padding")[-1]))
-        assert (room >= app.links_frame.winfo_height()) is links_on[-1], page.title      # 內容不會被捷徑蓋住
+        assert app.links_frame.winfo_ismapped(), page.title
+        assert app.notebook.winfo_y() + app.notebook.winfo_height() <= app.links_frame.winfo_y()      # 內容不會被捷徑蓋住
     assert before == (app.notebook.winfo_width(), app.notebook.winfo_height()) and not sizes
-    assert True in links_on and False in links_on
     window.destroy()
 
 

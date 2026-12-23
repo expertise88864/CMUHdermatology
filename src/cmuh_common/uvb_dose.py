@@ -1149,6 +1149,35 @@ def _has_maintain_dose(text: str) -> bool:
                           re.IGNORECASE))
 
 
+#: 沒寫 MAX 的維持劑量行：劑量與 maintain dose 之間只能有這些，多了別的字就不猜
+_MAINTAIN_FILLER_RE = re.compile(
+    r"mj\s*/?\s*cm\s*[2²]?|[(（]\s*\d+\s*[)）]|\bon\b|[(（)）,，.;；:：\s]"
+    r"|(?:increased?|add)\s*\d+\s*(?:mj(?:\s*/?\s*cm\s*[2²]?)?)?\s*(?:each\s+time)?\s*(?:if\s+no\s+erythema)?",
+    re.IGNORECASE)
+_MAINTAIN_ONLY_RE = re.compile(
+    r"(?<!\w)maintain(?:\s+the)?\s+dose\b(?=\s*(?:$|[,，.;；]))", re.IGNORECASE)
+
+
+def _maintain_without_max_end(line: str, dose_end: int) -> Optional[int]:
+    """沒寫 MAX、但明寫維持劑量的行，回 maintain dose 的結尾；看不懂就回 None。
+
+    [2026-12-23 使用者實機] maintain 不會加量，上限就是現在的劑量，不必另外寫 MAX。
+    「加到 1500 再 maintain dose」「maintain dose if erythema」「直到…」這類有條件的寫法意思不同，
+    中間或後面多了別的字就維持原本的 PARSE_FAIL，交醫師處理。"""
+    m = _MAINTAIN_ONLY_RE.search(line, dose_end)
+    if m is None:
+        return None
+    between = line[dose_end:m.start()]
+    date_m, _last = _first_resolvable_date(between, 0)
+    if date_m is None:
+        return None
+    left = between[:date_m.start()] + " " + between[date_m.end():]
+    after = line[m.end():].lstrip(" ,，.;；\t")
+    if _MAINTAIN_FILLER_RE.sub("", left) or re.match(r"if|when|unless|until|till|after|then|直到|如|若|等", after, re.IGNORECASE):
+        return None
+    return m.end()
+
+
 def _replace_count_token(src: str, old_count: int, new_count: int) -> str:
     """把第一個「(old_count)」換成「(new_count)」,★保留原本的補零寬度★。
 
@@ -1326,13 +1355,17 @@ def parse_uvb_line(text: str) -> Optional[UvbLineInfo]:
     if _line_end == -1:
         _line_end = len(text)
     max_m = _UVB_MAX_RE.search(text, dose_start, _line_end)
-    if not max_m:
-        return None
-    try:
-        max_dose = int(max_m.group(1))
-    except ValueError:
-        return None
-    max_end = max_m.end()
+    if max_m:
+        try:
+            max_dose = int(max_m.group(1))
+        except ValueError:
+            return None
+        max_end = max_m.end()
+    else:
+        _maintain_end = _maintain_without_max_end(text[:_line_end], dose_m.end(2))
+        if _maintain_end is None:
+            return None
+        max_dose, max_end = dose, _maintain_end
 
     # [v20.15] segment 擴到 line_start (UVB 所在行的開頭) — 日期可能寫在
     # UVB 之前 (e.g. "(2026/05/24) UVB 850 ...")

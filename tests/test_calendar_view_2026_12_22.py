@@ -337,6 +337,8 @@ def test_clicking_a_doctor_marks_every_session_and_clicking_again_clears_it(tk_r
         assert marked == [True, False, True]        # 自費診（星號）也是同一位醫師
     view.event_generate("<Button-1>", x=(x0 + x1) // 2, y=(y0 + y1) // 2)
     assert picks == ["醫師0", ""]
+    view.event_generate("<Leave>")
+    _wait(view, 200)
     assert not any(ui_theme.PICKED.fill in _fills(view, f"day{w}_{d}") for w in range(2) for d in range(6))
 
 
@@ -383,6 +385,7 @@ def test_only_a_doctor_can_be_clicked(tk_root):
     for x, y, cursor in (((x0 + x1) // 2, (y0 + y1) // 2, "hand2"), (2, 2, "")):
         view.event_generate("<Motion>", x=x, y=y)
         view.event_generate("<Button-1>", x=x, y=y)
+        _wait(view, 200)
         assert str(view.cget("cursor")) == cursor
     assert picks == ["醫師1"]
 
@@ -452,18 +455,73 @@ def test_pointing_at_a_doctor_lights_only_that_doctor_and_redraws_nothing(tk_roo
     assert "day0_0_0" in _lit(view)                            # 收在「還有 N 位」裡的也看得出來
 
 
-def test_pointing_at_a_name_waits_a_moment_and_leaving_turns_it_off(tk_root):
+def _wait(view, ms):
+    done = tk.BooleanVar(view)
+    view.after(ms, lambda: done.set(True))
+    view.wait_variable(done)
+
+
+def _middle(view, tag):
+    x0, y0, x1, y1 = view.bbox(tag)
+    return {"x": int(x0 + x1) // 2, "y": int(y0 + y1) // 2}
+
+
+def test_the_row_under_the_pointer_lights_at_once_and_the_rest_follows(tk_root):
     view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
-    x0, y0, x1, y1 = view.bbox("name1")
-    view.event_generate("<Motion>", x=int(x0 + x1) // 2, y=int(y0 + y1) // 2)
-    assert not _lit(view) and view._hover_job is not None      # 掃過去不會閃
-    view.after(120, lambda: done.set(1))
-    done = tk.IntVar(view)
-    view.wait_variable(done)
-    assert "name1" in _lit(view)
+    view.event_generate("<Motion>", **_middle(view, "name1"))
+    assert "name1" in _lit(view) and "day0_0_0_1" not in _lit(view)      # 掃過去不會整張表閃
+    _wait(view, 120)
+    assert {"name1", "day0_0_0_1", "day1_5_0_1"} <= _lit(view)
+    view.event_generate("<Leave>")
+    _wait(view, 200)
+    assert not _lit(view) and str(view.cget("cursor")) == ""
+
+
+def test_the_rest_follows_even_while_the_mouse_keeps_moving(tk_root):
+    view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
+    spot = _middle(view, "name1")
+    for step in range(20):                                               # 以前一直動就一直重新計時，永遠不亮
+        view.event_generate("<Motion>", x=spot["x"] + step % 2, y=spot["y"])
+        _wait(view, 10)
+    assert "day0_0_0_1" in _lit(view)
+
+
+def test_crossing_the_gap_between_two_rows_does_not_blink(tk_root):
+    view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
+    view.event_generate("<Motion>", **_middle(view, "name1"))
+    _wait(view, 120)
+    before = _lit(view)
     view._point_at("")
-    view.after(120, lambda: done.set(2))
-    view.wait_variable(done)
+    assert _lit(view) == before and str(view.cget("cursor")) == "hand2"
+    view._point_at("name1")
+    _wait(view, 200)
+    assert _lit(view) == before
+
+
+def test_moving_over_the_calendar_repaints_only_what_changes(tk_root, monkeypatch):
+    """游標每設定一次，整張月曆就重畫一次；只有真的要變時才可以設定。"""
+    view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
+    _wait(view, 120)                                                     # 改大小之後還會再畫一次
+    spot, sets, painted = _middle(view, "day0_0_0_1"), [], []
+    configure, paint = view.configure, view.itemconfigure
+    monkeypatch.setattr(view, "configure", lambda **kw: (sets.append(kw), configure(**kw)))
+    monkeypatch.setattr(view, "itemconfigure", lambda item, **kw: (painted.append(item), paint(item, **kw)))
+    for step in range(12):
+        view.event_generate("<Motion>", x=spot["x"] + step, y=spot["y"])
+    assert sets == [{"cursor": "hand2"}] and len(painted) == 1
+    _wait(view, 120)
+    his = [item for cells in view._cells.values() for item, _fill, doctors in cells if "醫師1" in doctors]
+    assert sorted(painted) == sorted(his)                                 # 只動他的方塊，各改一次
+
+
+def test_a_redraw_under_a_resting_mouse_does_not_leave_the_light_on(tk_root):
+    view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
+    view.event_generate("<Motion>", **_middle(view, "name1"))
+    _wait(view, 120)
+    view._draw(everything=True)
+    assert "day0_0_0_1" in _lit(view)
+    view.event_generate("<Leave>")
+    _wait(view, 200)
     assert not _lit(view)
 
 

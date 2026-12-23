@@ -22,7 +22,8 @@ from cmuh_common import ui_theme as theme
 
 SESSIONS = ("上午", "下午", "晚上")
 ROWS = 4                                    # 一個時段幾列
-HOVER_MS = 70                               # 滑鼠停這麼久才亮，掃過整張表時不會一直閃
+HOVER_MS = 35                               # 指到的那一列馬上亮；停這麼久，同一位醫師的其他節次才跟著亮，掃過整張表時不會到處閃
+LEAVE_MS = 90                               # 離開這麼久才熄；列與列之間有縫，經過時不能閃
 _COUNT = re.compile(r"^(\d+)人(.*)$")
 _TONES = {"full": theme.STOPPED, "alert": theme.NEAR,
           "dayoff": theme.OFF, "no_clinic": theme.OFF, "session_past": theme.OFF}
@@ -107,6 +108,8 @@ class CalendarView(tk.Canvas):
         self._picked = ""
         self._hovered = ""
         self._hover_job: str | None = None
+        self._pointed = ""                      # 滑鼠下面那一塊的標籤
+        self._lit: set[int] = set()             # 現在亮著的底色方塊
         self._weeks: list[tuple[str, tuple[Day, ...]]] = []
         self._drawn: dict[tuple[int, int], Day] = {}
         self._layout: _Layout | None = None
@@ -115,6 +118,7 @@ class CalendarView(tk.Canvas):
         self._cells: dict[str, list[tuple[int, str, frozenset[str]]]] = {}       # 日期 → 每一列的底色方塊、平常的底色、裡面的醫師
         self._commands: dict[str, Callable[[Any], Any]] = {}      # 標籤 → 點下去做什麼（「還有 N 位」）
         self._menu: tk.Menu | None = None
+        self._drawing = False
         # 整張只綁一次。每列各自綁定的話，重畫不會釋放舊的，開著一整天會越積越多。
         self.bind("<Configure>", self._on_resize)
         self.bind("<Button-1>", self._on_press)
@@ -142,11 +146,22 @@ class CalendarView(tk.Canvas):
         return self._colours.setdefault(doctor, theme.PEOPLE[len(self._colours) % len(theme.PEOPLE)])
 
     def _light(self) -> None:
-        """一次只亮一位：滑鼠指到的優先，移開後回到點選的那位。只換底色，不重畫。"""
-        lit = self._hovered or self._picked
+        """一次只亮一位：滑鼠指到的優先，移開後回到點選的那位。
+
+        只動底色有變的方塊，而且改一塊畫一塊：亮起來的分散在整張表，一起改的話 Tk 會把包住它們的
+        範圍（等於整張）重畫一次，要 20 毫秒以上，滑鼠移動就會頓。"""
+        lit, plain = self._hovered or self._picked, {}
+        want = set(self.find_withtag(self._pointed)[:1]) if self._pointed in self._people else set()
         for cells in self._cells.values():
             for item, fill, doctors in cells:
-                self.itemconfigure(item, fill=theme.PICKED.fill if lit in doctors else fill)
+                plain[item] = fill
+                if lit in doctors:
+                    want.add(item)
+        old, self._lit = self._lit & plain.keys(), want
+        for item in (*sorted(want - old), *sorted(old - want)):
+            self.itemconfigure(item, fill=theme.PICKED.fill if item in want else plain[item])
+            if not self._drawing:
+                self.update_idletasks()
 
     # ── 版面 ─────────────────────────────────────────────────────────
     def _on_resize(self, _event: Any) -> None:
@@ -198,6 +213,7 @@ class CalendarView(tk.Canvas):
     def _draw(self, everything: bool) -> None:
         if not self._weeks or self.winfo_width() < 50 or self.winfo_height() < 50:
             return                              # 分頁還沒顯示；有了大小會再叫一次
+        self._drawing, self._pointed = True, "?"            # 舊的方塊可能不在了，下次滑鼠一動或離開再認一次
         layout = self._measure()
         if everything or layout != self._layout:
             self.delete("all")
@@ -221,6 +237,7 @@ class CalendarView(tk.Canvas):
                     self._drawn[(w, d)] = day
         if self._hovered or self._picked:
             self._light()                       # 剛畫好的都是平常的底色
+        self._drawing = False
 
     # ── 畫 ───────────────────────────────────────────────────────────
     def _text(self, x: float, y: float, text: str, size: float, ink: str, *, bold: bool = False,
@@ -317,15 +334,26 @@ class CalendarView(tk.Canvas):
         self._point_at(self._tag_at(event))
 
     def _point_at(self, tag: str) -> None:
-        self.configure(cursor="hand2" if tag else "")
+        if tag == self._pointed:
+            return                              # 還在同一塊上：不重新計時，滑鼠一直動也會亮
+        doctor, before = self._people.get(tag, ""), self._people.get(self._pointed, "")
+        self._pointed = tag
+        if tag:
+            theme.hand(self, True)
+            if doctor:
+                self._light()
         if self._hover_job is not None:
+            if doctor and doctor == before:
+                return
             self.after_cancel(self._hover_job)
             self._hover_job = None
-        if (doctor := self._people.get(tag, "")) != self._hovered:
-            self._hover_job = self.after(HOVER_MS, lambda: self._hover(doctor))
+        if doctor != self._hovered or not tag:
+            self._hover_job = self.after(HOVER_MS if doctor else LEAVE_MS, lambda: self._hover(doctor))
 
     def _hover(self, doctor: str) -> None:
         self._hover_job, self._hovered = None, doctor
+        if not self._pointed:
+            theme.hand(self, False)
         self._light()
 
     def _draw_row(self, x: float, y: float, col: float, row_h: float, pad: int, row: Row,

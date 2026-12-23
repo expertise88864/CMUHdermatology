@@ -4,6 +4,8 @@
   * 按之前先存檔。按了以後不確定有沒有成功時，先重讀網頁紀錄 10 分鐘；讀得到網頁、
     確定沒有這張才再按，同一張最多按 3 次；
   * 讀不到網頁紀錄就不打卡；
+  * 按之前重新登入，選好就按，和平常的自動打卡一樣。停在網頁上將近一分鐘，
+    它就會說閒置太久而登出，按了也沒有用（使用者 2026-12-23 第一次值班就這樣沒打到）；
   * 帳號密碼不對就停止，不重試；
   * 固定的自動打卡優先，見 `duty_plan.must_wait`。
 打卡過程不跳通知（使用者 2026-12-23），07:00 前補不完的組數只寫 log；
@@ -25,9 +27,10 @@ from cmuh_common.debug_privacy import install_log_secret_filter
 from cmuh_common.dpapi_seal import is_sealed, seal_text, unseal_text
 
 from .duty_plan import IN, LEAD, OUT, REST, WORK, Duty, Regular, day_text, must_wait
-from .duty_portal import DutyPortal, DutyRefused, Swipe
+from .duty_portal import DutyPortal, DutyRefused, NotPressed, Swipe
 
-_READY = timedelta(seconds=60)              # 提早多久登入，時間一到就能按
+_READY = timedelta(seconds=60)              # 提早多久登入，先看時間差和紀錄
+_FRESH = timedelta(seconds=12)              # 提早多久重新登入，選好就按
 _UNSURE = timedelta(minutes=10)             # 按了以後找多久的紀錄才當作沒打到
 _NEAR = timedelta(minutes=3)                # 紀錄的時間和按下去的時間差這麼多以內，才是這一張
 _MOST_TRIES = 3
@@ -36,7 +39,7 @@ _RETRY = 20.0
 
 def web_clock_text(ahead: timedelta | None) -> str:
     if ahead is None:
-        return "量不到打卡網頁的時間，會用電腦時間晚 1 分鐘打卡"
+        return "量不到打卡網頁的時間，會用電腦時間晚 1 分半打卡"
     seconds = round(ahead.total_seconds())
     return f"打卡網頁比電腦{'快' if seconds > 0 else '慢'} {abs(seconds)} 秒" if seconds else "打卡網頁和電腦時間一樣"
 
@@ -52,6 +55,7 @@ class DutyClock:
         self._duty: Duty | None = None
         self._password = ""
         self._ahead: timedelta | None = None
+        self._said = ""                     # 上一次按下去網頁跳出來的訊息
         self._guard = threading.RLock()     # 「還開著嗎」到「按下去」之間不能被關掉
         self._wake = threading.Event()
 
@@ -111,7 +115,9 @@ class DutyClock:
         if duty is None:
             return ""
         kind, due = duty.next()
-        return f"值班打卡 {duty.done}/{duty.count} 組，" + ("確認紀錄中" if duty.clicked else f"下一張 {self._when(due)} {kind}")
+        return f"值班打卡 {duty.done}/{duty.count} 組，" + (
+            f"{duty.clicked:%H:%M} 已按{kind}，網頁還沒有紀錄" + (f"（{self._said[:30]}）" if self._said else "")
+            if duty.clicked else f"下一張 {self._when(due)} {kind}")
 
     def _when(self, due: datetime) -> str:
         return f"{due:%H:%M}" if due - self._now() < timedelta(hours=12) else f"{day_text(due)} {due:%H:%M}"
@@ -164,37 +170,63 @@ class DutyClock:
             press_at = duty.press_at(self._ahead)
             if press_at - self._now() > 2 * _READY:         # 網頁慢很多：先放開瀏覽器，晚點再來
                 return 30
+            if press_at - self._now() > _FRESH:
+                portal.leave()
+            if not self._wait_until(duty, press_at - _FRESH):
+                return 0
+            portal.login(duty.username, self._password)
+            swipes = portal.swipes()
+            if self._must_not_press(duty, kind, due, swipes):
+                return 1
             portal.prepare(kind)
-            while (left := (press_at - self._now()).total_seconds()) > 0:
-                if self._duty is not duty:
-                    return 0
-                self._sleep(min(0.2, left))
+            if not self._wait_until(duty, press_at):
+                return 0
             with self._guard:
                 if self._duty is not duty:
                     return 0
+                before = duty.expected, duty.before
                 duty.clicked = self._now()
                 duty.expected = duty.clicked + (self._ahead or timedelta(0))
                 duty.before = [at.isoformat() for at, what in swipes if what == kind]
                 try:
                     self._save()
                 except Exception:
-                    duty.clicked, duty.expected, duty.before = None, None, []    # 存不了就不按：重開後會不知道按過
+                    duty.clicked, (duty.expected, duty.before) = None, before     # 存不了就不按：重開後會不知道按過
                     raise
-            said = portal.press()
-            if said:
-                logging.info("[值班打卡] 網頁訊息：%s", said[:80])
+            try:
+                self._said = portal.press()
+            except NotPressed as told:
+                logging.warning("[值班打卡] %s 沒有打到，馬上重來：%s", kind, told)
+                duty.clicked, (duty.expected, duty.before) = None, before
+                self._save_if_open(duty)
+                return 1
+            logging.info("[值班打卡] 按了 %s；網頁訊息：%s", kind, self._said[:80] or "沒有")
             until = self._now() + timedelta(seconds=20)
             while not self._recorded(duty, kind, portal.swipes()):
                 if self._now() >= until:
                     logging.warning("[值班打卡] 按了 %s，還沒看到紀錄；先重讀網頁確認", kind)
+                    self._changed()
                     return _RETRY
                 self._sleep(2)
         return 1
+
+    def _wait_until(self, duty: Duty, when: datetime) -> bool:
+        """等到 `when`；中途被關掉就回 False。"""
+        while (left := (when - self._now()).total_seconds()) > 0:
+            if self._duty is not duty:
+                return False
+            self._sleep(min(0.2, left))
+        return True
 
     def _must_not_press(self, duty: Duty, kind: str, due: datetime, swipes: list[Swipe]) -> bool:
         """按之前先看網頁上最新的紀錄。"""
         if duty.tries and self._recorded(duty, kind, swipes):
             return True                                     # 上次按的那張，紀錄晚了很久才出現
+        if made := self._made_by_hand(duty, kind, due, swipes):
+            logging.info("[值班打卡] 網頁上已經有 %s 的 %s，不再打一次", made.strftime("%H:%M"), kind)
+            latest_press = made + timedelta(seconds=59) + LEAD              # 不知道是幾秒按的，算最晚
+            self._done(duty, kind, made, min(latest_press, self._now()))
+            return True
         if kind == OUT:
             later = [at for at, what in swipes if what == IN and duty.last_in is not None and at > duty.last_in]
             if later and self._now() > duty.end:            # 這一班早就結束，又上了別的班：現在打會變成那一班的下班
@@ -210,6 +242,15 @@ class DutyClock:
                      last_out.strftime("%H:%M"), duty.earliest.strftime("%H:%M"))
         self._changed()
         return True
+
+    def _made_by_hand(self, duty: Duty, kind: str, due: datetime, swipes: list[Swipe]) -> datetime | None:
+        """使用者自己先打了這一張；再打就會重複。"""
+        if kind == OUT:
+            last_in = duty.last_in
+            return min((at for at, what in swipes if what == OUT and last_in is not None and last_in < at <= duty.end),
+                       default=None)
+        after = max(due, duty.last_out or due)
+        return min((at for at, what in swipes if what == IN and after <= at <= duty.end - WORK), default=None)
 
     def _look_again(self, duty: Duty, kind: str, due: datetime) -> float:
         """按過了、還不確定：重讀紀錄。讀不到網頁就一直等，不會因此再按。"""
@@ -229,9 +270,14 @@ class DutyClock:
         return 60
 
     def _recorded(self, duty: Duty, kind: str, swipes: list[Swipe]) -> bool:
-        """網頁上有沒有剛才按的那一張；時間差太多的是別的打卡，不算。"""
+        """網頁上有沒有剛才按的那一張；時間差太多的是別的打卡，不算。
+
+        上班例外：沒打到、使用者自己去網頁補打的，也算這一張，不會再打第二張。"""
+        if duty.expected is None:
+            return False
+        latest = duty.end if kind == IN else duty.expected + _NEAR
         new = [at for at, what in swipes if what == kind and at.isoformat() not in duty.before
-               and duty.expected is not None and abs(at - duty.expected) <= _NEAR]
+               and duty.expected - _NEAR <= at <= latest]
         if not new:
             return False
         self._done(duty, kind, min(new), duty.clicked)
@@ -241,7 +287,7 @@ class DutyClock:
         """網頁上有紀錄了。下一張卡從網頁記錄的時間往後算。"""
         with self._guard:
             duty.clicked, duty.expected, duty.before, duty.tries = None, None, [], 0
-            duty.pressed, duty.earliest = pressed, None
+            duty.pressed, duty.earliest, self._said = pressed, None, ""
             if kind == IN:
                 duty.last_in = recorded
             else:
@@ -273,6 +319,8 @@ class DutyClock:
             lines.append(f"{duty.next()[1]:%H:%M} 的{duty.next()[0]}已經按了，不確定有沒有成功。")
         elif duty.waiting_out and duty.last_in is not None:
             lines.append(f"{duty.last_in:%H:%M} 的上班還沒有下班紀錄，請自己打下班卡。")
+        if self._said and (duty.clicked is not None or duty.tries):
+            lines.append(f"網頁最後說：「{self._said[:60]}」")
         logging.error("[值班打卡] 停止：%s", why)
         self._notify("值班打卡已停止，請到打卡網頁確認", lines)
 

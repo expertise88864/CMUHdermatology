@@ -123,7 +123,7 @@ class BodyMap(tk.Canvas):
         for region in sites.REGIONS:
             self._paint(region, region == name)
         count = self._counts.get(name, 0)
-        self.configure(cursor="hand2" if count else "")
+        theme.hand(self, count > 0)
         shown = name or self.region
         text = "點圖選部位" if not shown else f"{sites.label(shown)}，{self._counts.get(shown, 0)} 個代碼" if (
             self._counts.get(shown)) else f"{sites.label(shown)}沒有這個診斷的代碼"

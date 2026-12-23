@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
 
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.common.exceptions import TimeoutException, UnexpectedAlertPresentException, WebDriverException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -36,6 +36,10 @@ class DutyRefused(Exception):
     """帳號或密碼不對。不可以重試，會把帳號鎖住。"""
 
 
+class NotPressed(Exception):
+    """網頁閒置太久、已經登出，這一下確定沒有打到，可以馬上重來。"""
+
+
 def web_time(text: str, near: datetime) -> datetime | None:
     """打卡網頁上的時間（例：115年12月23日 18:00:25）。沒有寫到秒就回 None，拿來比對不夠準。"""
     found = re.search(r"(上午|下午)?\s*(\d{1,2})\s*[:時]\s*(\d{1,2})\s*[:分]\s*(\d{1,2})", text)
@@ -50,6 +54,19 @@ def web_time(text: str, near: datetime) -> datetime | None:
         return None
     # 只比時刻：半夜前後兩邊的日期可能差一天
     return min((shown + timedelta(days=n) for n in (-1, 0, 1)), key=lambda t: abs(t - near))
+
+
+def leave_page(driver: Any) -> None:
+    """離開打卡網頁，下一次再重新登入。"""
+    for _ in range(2):                      # 訊息已經跳出來時，第一次只會把它關掉
+        try:
+            driver.get("about:blank")
+            return
+        except UnexpectedAlertPresentException:
+            continue
+        except Exception:  # noqa: BLE001  收尾用的，不能因此沒把瀏覽器還回去
+            logging.debug("離開打卡網頁失敗", exc_info=True)
+            return
 
 
 class DutyPortal:
@@ -101,6 +118,10 @@ class DutyPortal:
             found.append((datetime(day.year, day.month, day.day, int(clock[:2]), int(clock[2:])), kind.strip()))
         return found
 
+    def leave(self) -> None:
+        """離開打卡網頁。停在上面將近一分鐘它就會登出，還跳出訊息擋住下一次登入。"""
+        leave_page(self._driver)
+
     def prepare(self, kind: str) -> None:
         """選好上班或下班，停在按下去之前。"""
         radio = self._wait.until(EC.presence_of_element_located(
@@ -112,11 +133,18 @@ class DutyPortal:
 
     def press(self) -> str:
         """打卡。回網頁跳出來的訊息，沒有就是空的。"""
-        self._driver.execute_script("arguments[0].click();", self._button)
+        try:
+            self._driver.execute_script("arguments[0].click();", self._button)
+        except UnexpectedAlertPresentException as exc:
+            if "閒置" in (exc.alert_text or ""):
+                raise NotPressed(exc.alert_text) from exc
+            raise
         try:
             alert = WebDriverWait(self._driver, 5).until(EC.alert_is_present())
         except TimeoutException:
             return ""
         text = (alert.text or "").strip()
         alert.accept()
+        if "閒置" in text:
+            raise NotPressed(text)
         return text

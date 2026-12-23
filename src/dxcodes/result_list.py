@@ -207,7 +207,7 @@ class ResultList(ttk.Frame):
 
     def _move(self, event: Any) -> None:
         name, action, _value = self._at(event)
-        self._canvas.configure(cursor="hand2" if action or name.startswith("@") else "")
+        theme.hand(self._canvas, bool(action) or name.startswith("@"))
         if name != self._hover:
             self._hover = name
             self.draw()
