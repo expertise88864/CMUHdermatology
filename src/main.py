@@ -265,7 +265,7 @@ from main_window.settings_tab import SettingsTabMixin
 from main_window.shell import ShellMixin
 from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
-from cmuh_common import ui_widgets
+from cmuh_common import ui_theme as theme, ui_widgets
 from main_window.last_counts import LastCounts
 from main_window.today_sessions import TodaySessions
 from cmuh_common.abbrev_tab import AbbrevTabMixin
@@ -2636,40 +2636,6 @@ def _load_f8_quick_text() -> str:
     return value
 
 
-_COORD_DETECTOR_TITLE_KW = "座標與顏色偵測器"
-
-
-def _coord_detector_window_open() -> bool:
-    """座標偵測器是否還開著(不論它是不是前景)。
-
-    [2026-07-26 外審] 量座標時前景本來就是被量的那個視窗(HIS),所以判斷不能用前景,
-    要看它的視窗【存不存在】。列舉頂層視窗比對標題;任何失敗都回 False(fail-open:
-    寧可照常輸入,也不要因為偵測不到就讓 F8 整個失效)。"""
-    found = [False]
-
-    EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND,
-                                         wintypes.LPARAM)
-
-    @EnumWindowsProc
-    def _cb(hwnd, _lparam):
-        try:
-            if not ctypes.windll.user32.IsWindowVisible(hwnd):
-                return True
-            if _COORD_DETECTOR_TITLE_KW in (_get_window_text(hwnd) or ""):
-                found[0] = True
-                return False
-        except Exception:
-            pass
-        return True
-
-    try:
-        ctypes.windll.user32.EnumWindows(_cb, 0)
-    except Exception:
-        logging.debug("F8: 列舉視窗判斷座標偵測器失敗(照常輸入)", exc_info=True)
-        return False
-    return found[0]
-
-
 def script_F8_quick_text():
     """F8: 快速輸入文字到目前 focused 控件。
     文字從 settings (quick_text_f8) 讀，預設見 settings_defaults。
@@ -2685,17 +2651,6 @@ def script_F8_quick_text():
     kb = getattr(hotkey_modules, 'keyboard', None)
     if kb is None:
         logging.warning("F8: keyboard 模組未就緒，跳過")
-        return
-    # [2026-07-26 審查 ★誤打字進 HIS★] 座標偵測器【也用 F8】(它的記錄熱鍵),而 F8 在
-    # NO_GUARD_HOTKEYS 裡、刻意跳過醫院視窗檢查 → 任何 app 都會觸發。
-    # ★關鍵(外審指正)★ 判斷條件【不能】是「偵測器是不是前景」——量座標的整個重點就是
-    # 量【別的視窗】:偵測器只設 topmost、不搶前景,使用者是點開 HIS 要量的畫面、
-    # 把滑鼠移到目標位置再按 F8。那一刻前景是 HIS,舊寫法的守衛完全不會生效,
-    # 身分證字號照樣被打進病歷/醫令欄 —— 保護了不重要的情況、漏掉真正危險的那個。
-    # 正確條件:只要偵測器【還開著】,F8 就是它的記錄熱鍵,主程式一律不注入文字。
-    if _coord_detector_window_open():
-        logging.info("F8: 座標偵測器開著 → 跳過快速輸入"
-                     "(此時 F8 是它的記錄熱鍵,注入文字會打進正在量測的視窗)")
         return
     # [2026-07-26 審查] F8 是【對 HIS 欄位注入文字】的外部動作,卻是唯一沒進稽核帳本的
     # 熱鍵。帳本的用途正是「事後查得出程式對 HIS 做過什麼」——改版/欄位漂移把文字打到
@@ -7549,9 +7504,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         #   叫不出來。「什麼算可用設定」只由 autoclock 判斷一次。
         _show_launch_error(_pl_launch_helper_script(_pl.AUTOCLOCK))
 
-    def _launch_coordinate_detector_program(self):
-        _show_launch_error(_pl_launch_helper_script(_pl.COORDINATE_DETECTOR))
-
     def _launch_diagnosis_codes(self):
         _show_launch_error(_pl.launch_diagnosis_codes())
 
@@ -7622,7 +7574,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             long_url = "http://" + long_url
             
         self.shorten_btn.config(state="disabled")
-        self.url_status_label.config(text="處理中 (約5-10秒)...", foreground="blue")
+        self.url_status_label.config(text="處理中（約 5–10 秒）…", foreground=theme.LINK)
         self.url_output_var.set("") # 清空舊結果
         
         # 使用既有執行緒池避免額外 thread 開銷
@@ -7639,7 +7591,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
             def _reset_shorten_ui():
                 self.shorten_btn.config(state="normal")
-                self.url_status_label.config(text="背景忙碌，請稍後再試", foreground="red")
+                self.url_status_label.config(text="背景忙碌，請稍後再試", foreground=theme.STOPPED.ink)
 
             self._run_on_ui_thread(_reset_shorten_ui)
 
@@ -7665,7 +7617,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 # 更新介面顯示
                 def update_ui_success():
                     self.url_output_var.set(short_url)
-                    self.url_status_label.config(text="成功！(已複製)", foreground="green")
+                    self.url_status_label.config(text="已複製短網址。", foreground=theme.GOOD)
                     self.url_input_var.set("") # 清空輸入框
                     self.url_output_entry.focus()
                     self.url_output_entry.select_range(0, tk.END)
@@ -7679,7 +7631,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             err_msg = str(e)
             logging.error(f"Shorten URL failed: {e}")
             def update_ui_fail():
-                self.url_status_label.config(text="失敗", foreground="red")
+                self.url_status_label.config(text="失敗", foreground=theme.STOPPED.ink)
                 messagebox.showerror("縮網址失敗", f"無法縮短網址，原因：\n{err_msg}")
             self.root.after(0, update_ui_fail)
             

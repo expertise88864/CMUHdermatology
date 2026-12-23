@@ -9,7 +9,7 @@
 
 使用新的隔離 `codex/*` 工作副本，先查看 `git status --short`、`git rev-parse HEAD`、
 `git rev-parse origin/main` 及 `git config --get core.hooksPath`；保留其他工作副本與使用者修改。
-開發測試使用匿名 fixtures，不複製正式 `settings/`，也不啟動六支正式程式作 smoke。
+開發測試使用匿名 fixtures，不複製正式 `settings/`，也不啟動五支正式程式作 smoke。
 開發環境工具預設只檢查；需建立環境時明確使用 `apply`，不修改全域模型／MCP／規則。
 
 | 修改方向 | 來源入口 | 相關驗證入口 |
@@ -18,7 +18,7 @@
 | 排班 | `src/scheduler.py`、`src/cmuh_common/roster/` | 手冊 B 組與既有品質 benchmark |
 | 會診與郵件 | `src/consult_query.py`、`delivery_ledger.py` | 手冊 C 組 |
 | 打卡 | `src/autoclock.py`、`src/cmuh_common/action_ledger.py` | 手冊 D 組 |
-| 啟動／復原／守護 | 根目錄六支 `.pyw`、`version_pointer.py`、`src/bootstrap_recovery.py`、`watchdog_runner.py` | 手冊 E 組與新程序復原回歸 |
+| 啟動／復原／守護 | 根目錄五支 `.pyw`、`version_pointer.py`、`src/bootstrap_recovery.py`、`watchdog_runner.py` | 手冊 E 組與新程序復原回歸 |
 | 開發交付 | `scripts/push_helper.py`、`tools/dev-env-setup.py`、`tools/delivery/_delivery.py` | 手冊安全開發入口與 Delivery contract |
 
 詳細模組責任、已定案行為、整包回退及院內待驗收項目留在

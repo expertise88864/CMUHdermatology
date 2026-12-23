@@ -429,7 +429,6 @@ def test_f7_toggles_on_ui_thread_and_f8_keeps_quick_text(monkeypatch):
     app._close_floating_clinic = lambda: opened.append('close')
     app._save_floating_clinic_settings = lambda: None
     app._subsystem_running = True
-    monkeypatch.setattr(main, '_coord_detector_window_open', lambda: False)
     app.setup_hotkeys()
     assert kb.release_flags['F7'] is True
     assert kb.release_flags['F8'] is False
@@ -455,10 +454,10 @@ def test_f7_never_enumerates_windows_and_ignores_shutdown(monkeypatch, shutdown)
     app.ui_queue = Queue()
     app._shutting_down = shutdown
 
-    def forbidden_window_scan():
+    def forbidden_window_scan(*_args):
         raise AssertionError('F7 must not scan windows from keyboard thread')
 
-    monkeypatch.setattr(main, '_coord_detector_window_open', forbidden_window_scan)
+    monkeypatch.setattr(main.ctypes.windll.user32, 'EnumWindows', forbidden_window_scan)
     app._request_floating_clinic_toggle()
     assert app.ui_queue.empty() is shutdown
 

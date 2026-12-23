@@ -30,7 +30,7 @@ $PyUrl = "https://www.python.org/ftp/python/$PyVersion/python-$PyVersion-amd64.e
 $PySha256 = '30d4654b3eac7ddfdf2682db4c8dcb490f3055f4f33c6906d6b828f680152101'
 $PyMin = [version]'3.11'                      # Pillow 13 的下限
 $PyMax = [version]'3.13'                      # 更新的版本還沒有測過,另外裝一份 3.13(不動原本那套)
-$Programs = '中國醫皮膚科主程式', '中國醫皮膚科排班程式', '中國醫皮膚科打卡程式', '中國醫皮膚科會診查詢程式', '中國醫皮膚科點座標偵測程式'
+$Programs = '中國醫皮膚科主程式', '中國醫皮膚科排班程式', '中國醫皮膚科打卡程式', '中國醫皮膚科會診查詢程式'
 
 function Stop-Setup([string]$Message) { throw "SETUP:$Message" }
 function Write-Step([string]$Text) { Write-Host ''; Write-Host $Text -ForegroundColor Cyan }

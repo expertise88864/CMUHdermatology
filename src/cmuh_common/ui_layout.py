@@ -29,6 +29,16 @@ def open_window(window: tk.Tk | tk.Toplevel, width: int, height: int, least: tup
     window.minsize(*(min(px(window, n), limit) for n, limit in zip(least, most, strict=True)))
 
 
+def wrap_to(label: tk.Label | ttk.Label, room: int) -> None:
+    """文字換行的寬度跟著外框走；只差一兩個像素時不改。
+
+    幾欄並排、總寬除不盡時，多出來的一個像素給哪一欄要看誰的內容比較寬；如果換行後內容變窄，
+    那個像素就換人，又變回不用換行，這樣來回不停，整個視窗會卡住。
+    """
+    if abs(int(str(label.cget("wraplength")) or 0) - room) > 2:
+        label.configure(wraplength=room)
+
+
 class Flow(ttk.Frame):
     """一排按鈕，放不下時換到下一列，不會有按鈕被切掉。用 `add` 依序加入。"""
 

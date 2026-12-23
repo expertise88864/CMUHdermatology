@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import zip_longest
 
-from . import catalog, general, sites, words
+from . import catalog, general, shorthand, sites, words
 from .book import Book, only_old, visit
 
 _ICD10 = re.compile(r"[a-z]\d[0-9a-z]?(?:\.?[0-9a-z]{0,4})?")
@@ -116,9 +116,13 @@ class Search:
     def _abbreviated(self, query: str) -> list[str]:
         """縮寫可能的意思，皮膚科的在前面。"""
         name = query.strip().upper()
-        ours = catalog.SHORT.get(name, ())
+        ours = (*catalog.SHORT.get(name, ()), *shorthand.everywhere(query))
         others = (code for code in self._short.get(name, ()) if code not in ours)
-        return [*ours, *sorted(others, key=lambda code: not self._book.skin[self._book.row[code]])]
+        return [*dict.fromkeys(ours), *sorted(others, key=lambda code: not self._book.skin[self._book.row[code]])]
+
+    def _is_called(self, name: str, query: str) -> bool:
+        """俗名表裡就有這個寫法（不是剛好開頭一樣）。"""
+        return query.strip().lower() in (alias.lower() for alias in self._book.aliases.get(self._first_row(name), ()))
 
     @cached_property
     def _short(self) -> dict[str, tuple[str, ...]]:
@@ -267,10 +271,15 @@ class Search:
             first = [name for name in items[:1] if self._score(name) > self._score(exact) or found.get(self._first_row(name)) == 0
                      and not meant and (name in _FIRST or name[:3] != exact[:3])]
             items = [*first, exact, *items[len(first):]]
+        front: list[str] = []
         if ours := catalog.SHORT.get(query.strip().upper()):    # 皮膚科常用的縮寫：先列我們的意思
             front = [name if (name := "@" + book.groups[book.row[code]]) in items else code for code in ours]
             items = [*front, *(name for name in items if name not in front and name not in ours)]
             note = note or (_MANY if len(items) > 1 else "")
+        if ours := [code for code in shorthand.everywhere(query) if code not in items[:max(1, len(front))]]:     # 其他科的意思接在後面，再來才是「開頭像」的
+            n = len(front) or int(bool(items) and (items[0] == exact or self._is_called(items[0], query)))
+            items = [*items[:n], *(code for code in ours if code not in items[:n]), *(name for name in items[n:] if name not in ours)]
+            note = note or (_MANY if len(ours) > 1 else "")
         if extra := [code for code in short if code not in items and "@" + book.groups[book.row[code]] not in items]:
             note = note or (_MANY if len(items) + len(extra) > 1 else "")
             items += extra

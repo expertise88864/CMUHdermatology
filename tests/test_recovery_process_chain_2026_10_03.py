@@ -47,7 +47,7 @@ def installation(tmp_path):
     version_module.write_text(re.sub(r"(CURRENT_VERSION\s*=\s*['\"])[\d.]+",
                                      lambda match: match[1] + OLD,
                                      version_module.read_text(encoding="utf-8")), encoding="utf-8")
-    safe_entries = ("consult_query.py", "scheduler.py", "coord_detector.py", "watchdog_runner.py")
+    safe_entries = ("consult_query.py", "scheduler.py", "watchdog_runner.py")
     for entry in safe_entries:
         (app / "src" / entry).write_text(_entry("legacy"), encoding="utf-8")
     for launcher in REPO.glob("*.pyw"):
@@ -228,7 +228,6 @@ def test_real_file_lock_prevents_clinical_launch_then_a_fresh_retry_recovers(ins
 
 @pytest.mark.parametrize("launcher, program", [
     ("中國醫皮膚科排班程式.pyw", "排班程式"),
-    ("中國醫皮膚科點座標偵測程式.pyw", "點座標偵測程式"),
     ("中國醫皮膚科守護程式.pyw", "守護程式"),
 ])
 def test_missing_recovery_module_is_logged_without_blocking_nonwriting_tools(installation, launcher, program):

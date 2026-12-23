@@ -317,6 +317,20 @@ def test_changing_the_account_drops_the_query_that_uses_the_old_one(credentials,
     assert app.lights == (GREEN, GREEN) and app.words == ("上班", "下班")
 
 
+def _walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
+def _press(dlg, text):
+    next(w for w in _walk(dlg) if w.winfo_class() == "TButton" and w["text"] == text).invoke()
+
+
+def _entries(dlg):
+    return [w for w in _walk(dlg) if w.winfo_class() == "TEntry"]
+
+
 def test_the_account_window(credentials, monkeypatch, tk_root):
     app = _App()
     app.root = tk_root
@@ -326,20 +340,47 @@ def test_the_account_window(credentials, monkeypatch, tk_root):
                         raising=False)
     dlg = app.open_clock_account_dialog()
     assert app.open_clock_account_dialog() is dlg, "不會開兩個"
-
-    def walk(widget):
-        yield widget
-        for child in widget.winfo_children():
-            yield from walk(child)
-    entries = [w for w in walk(dlg) if w.winfo_class() == "TEntry"]
-    save = next(w for w in walk(dlg) if w.winfo_class() == "TButton" and "儲存" in w["text"])
+    assert not _entries(dlg), "先問要不要重新設定"
+    _press(dlg, "重新設定")
+    entries = _entries(dlg)
     assert entries[0].get() == "tester" and entries[1].get() == "", "不把舊密碼帶出來"
     assert entries[1]["show"] == "●"
-    save.invoke()
+    _press(dlg, "儲存並查詢")
     assert dlg.winfo_exists(), "沒填完不關閉"
     entries[1].insert(0, "next")
-    save.invoke()
+    _press(dlg, "儲存並查詢")
     assert saved == [("tester", ""), ("tester", "next")] and not dlg.winfo_exists()
+
+
+def test_the_window_can_just_ask_again_or_be_closed(credentials, monkeypatch, tk_root):
+    app = _App()
+    app.root, asked = tk_root, []
+    monkeypatch.setattr(app, "update_clock_status_from_web", lambda: asked.append(1), raising=False)
+    dlg = app.open_clock_account_dialog()
+    _press(dlg, "取消")
+    assert not dlg.winfo_exists() and asked == []
+    dlg = app.open_clock_account_dialog()
+    _press(dlg, "只重新查詢")
+    assert not dlg.winfo_exists() and asked == [1]
+
+
+def test_after_a_wrong_password_it_goes_straight_to_the_form(credentials, tk_root):
+    """密碼錯時不提供「只重新查詢」：同一組錯的再送幾次，帳號會被鎖住。"""
+    app = _App()
+    app.root = tk_root
+    app._update_clock_status_ui(cs._clock_error("密碼錯誤", cs.CLOCK_ERR_AUTH))
+    dlg = app.open_clock_account_dialog()
+    assert len(_entries(dlg)) == 2 and not [w for w in _walk(dlg) if w.winfo_class() == "TButton" and "重新查詢" in w["text"]]
+    dlg.destroy()
+
+
+def test_without_an_account_it_goes_straight_to_the_form(credentials, tk_root):
+    credentials.path.unlink()
+    app = _App()
+    app.root = tk_root
+    dlg = app.open_clock_account_dialog()
+    assert [one.get() for one in _entries(dlg)] == ["", ""]
+    dlg.destroy()
 
 
 def test_no_account_is_built_into_the_program():

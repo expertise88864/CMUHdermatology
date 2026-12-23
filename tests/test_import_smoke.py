@@ -25,7 +25,6 @@ ENTRY_MODULES = [
     "scheduler",
     "autoclock",
     "consult_query",
-    "coord_detector",
     "watchdog_runner",
 ]
 

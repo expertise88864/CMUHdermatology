@@ -177,10 +177,10 @@ def test_ie02_external_newer_version_requests_restart(tmp_path, monkeypatch):
         "updated_files 應帶磁碟新版號供 main.py 重啟提示"
 
 
-# ══ EH-01：六個 .pyw 對 import 例外兜底(寫 crash log + 不吞 SystemExit)══════════
+# ══ EH-01：五個 .pyw 對 import 例外兜底(寫 crash log + 不吞 SystemExit)══════════
 @pytest.mark.parametrize("launcher", [
     "中國醫皮膚科主程式.pyw", "中國醫皮膚科守護程式.pyw", "中國醫皮膚科打卡程式.pyw",
-    "中國醫皮膚科排班程式.pyw", "中國醫皮膚科會診查詢程式.pyw", "中國醫皮膚科點座標偵測程式.pyw",
+    "中國醫皮膚科排班程式.pyw", "中國醫皮膚科會診查詢程式.pyw",
 ])
 def test_eh01_launcher_has_startup_tolerance(launcher):
     text = (ROOT / launcher).read_text(encoding="utf-8")

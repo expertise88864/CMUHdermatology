@@ -213,6 +213,9 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     style.element_create("Card.face", "image", frame(white, theme.LINE), border=border, padding=0,
                          width=border * 2, height=border * 2, sticky="nswe")
     style.layout("Card.TFrame", [("Card.face", {"sticky": "nswe"})])
+    style.element_create("Tool.face", "image", frame(white, theme.LINE), ("active", frame(white, theme.LINK)), border=border, padding=0,
+                         width=border * 2, height=border * 2, sticky="nswe")
+    style.layout("Tool.TFrame", [("Tool.face", {"sticky": "nswe"})])              # 整塊可以點的卡片
 
     def layout(face: str, kind: str) -> Any:
         return [(f"{face}.face", {"sticky": "nswe", "children": [

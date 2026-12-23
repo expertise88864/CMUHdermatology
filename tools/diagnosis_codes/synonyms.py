@@ -5,24 +5,26 @@
 資料夾裡要有（括號是授權）：
   * doid.obo　　　　Disease Ontology（CC0）　　https://disease-ontology.org
   * mondo.obo　　　Mondo Disease Ontology（CC BY 4.0）　https://mondo.monarchinitiative.org
+  * orphanet.xml　　Orphanet 罕見病名稱與 ICD-10 對照，原檔名 en_product1.xml（CC BY 4.0）　https://www.orphadata.com/alignments/
+  * Thesaurus.txt　NCI Thesaurus（CC BY 4.0）　https://evs.nci.nih.gov/ftp1/NCI_Thesaurus/
   * wikidata.tsv　　有 ICD-10-CM（P4229）的項目，欄位 ?d ?c ?l ?g（CC0）　https://query.wikidata.org
   * naer_medicine.csv、naer_pathology.csv　國家教育研究院學術名詞（政府資料開放授權條款第 1 版）　https://data.gov.tw/dataset/15460、15363
   * abbreviations.csv　Medical Abbreviation Meta-Inventory（CC BY 4.0）　https://github.com/lisavirginia/clinical-abbreviations
   * check.tsv　　　（可省略）只拿來核對、不收進來的清單：詞<Tab>代碼 代碼
 
-原則（使用者 2026-12-23：沒把握就不列）：
-  * 官方索引和俗名表有的，一律照原來的。
+原則（使用者 2026-12-23：最終都以健保署公布的為準，其他都只是補充）：
+  * 健保署的代碼和名稱、官方索引、俗名表有的，一律照原來的；這裡的資料不能改，也不能加新的代碼。
+  * 同一個病只要有一個名稱是官方的，其他說法就跟著用官方的代碼，不管來源自己對到哪裡。
   * 兩個獨立來源同意，或詞和官方名稱對得上：讀病歷可以用；只有一個來源：只給診斷碼快查；互相矛盾的不收。
   * 縮寫另外放：每一種意思都留著，讀病歷只用臨床上只有一種意思的。
 """
 from __future__ import annotations
 
-import base64
 import csv
 import ctypes
-import lzma
 import re
 import sys
+import xml.etree.ElementTree as ElementTree
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
@@ -30,7 +32,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[2] / "src"
 sys.path.insert(0, str(SRC))
 
-from dxcodes import catalog, general, words  # noqa: E402
+from dxcodes import catalog, general, tables, words  # noqa: E402
 from dxcodes.book import Book, visit  # noqa: E402
 
 _CODE = re.compile(r"ICD10CM:([A-Z]\d\w(?:\.\w+)?)(?![\w.\-])")
@@ -91,16 +93,31 @@ class Collector:
         for table in (general.MEANS, general.ALIASES, catalog.ALIASES):
             for names in table.values():
                 self.known.update({words.bag(name): "" for name in names.split("、") if name.isascii() and words.bag(name) not in self.known})
+        self._usual: dict[str, str] = {}
+        named = self._named()
+        self.known.update({bag: "" for bag in named if bag not in self.known})
+        self._index = named | dict(self.book.by_term) | {words.bag(name): code for code, names in general.MEANS.items() for name in names.split("、")
+                                                 if name.isascii() and code in self.book.row}
         self.votes: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))    # 詞 → 代碼 → 哪幾個來源
         self.shown: dict[str, str] = {}
         self.chinese: dict[str, Counter[str]] = defaultdict(Counter)
         self.short: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
-        self._usual: dict[str, str] = {}
         self._name_words: dict[str, set[str]] = defaultdict(set)
         for term, code in self.book.terms:
             self._name_words[code[:3]].update(words.key(term.split()).split())
         for code, english in zip(self.book.codes, self.book.english, strict=True):
             self._name_words[code[:3]].update(words.bag(english).split())
+
+    def _named(self) -> dict[str, str]:
+        """健保署公布的英文名稱、分類名稱（去掉「未明示」）→ 代碼。"""
+        named: dict[str, str] = {}
+        for code, english, _chinese in self.book.heading_names():
+            if usual := self.usual(code):
+                named.setdefault(words.bag(english), usual)
+        for code, english in zip(self.book.codes, self.book.english, strict=True):
+            if visit(code) in ("", "A"):
+                named.setdefault(words.bag(re.sub(r",? unspecified$", "", english)), code)
+        return named
 
     def usual(self, code: str) -> str:
         """分類代碼（L40）→ 沒寫細節時該用的那一個；查不到回空字串。"""
@@ -122,7 +139,7 @@ class Collector:
         rows = [n for n in self.book.under(code[:5]) if visit(self.book.codes[n]) in ("", "A") and not _EXTRA.search(english[n])]
         return self.book.codes[min(rows, key=lambda n: ("nspecified" not in english[n], len(english[n])))] if rows else code
 
-    def vote(self, group: str, name: str, codes: list[str]) -> None:
+    def vote(self, group: str, name: str, codes: list[str], firm: bool = True) -> None:
         name = " ".join(name.split())
         bag = words.bag(name)
         found = {self._plain(self.usual(code), name) for code in codes if self.usual(code)}
@@ -132,20 +149,61 @@ class Collector:
             return
         self.shown.setdefault(bag, words.latin(name).strip())
         for code in found:
-            self.votes[bag][code][group if len(found) == 1 else group + "?"] += 1
+            self.votes[bag][code][group if firm and len(found) == 1 else group + "?"] += 1
+
+    def _official(self, names: list[str]) -> list[str]:
+        """同一個病的任何一個名稱在官方索引裡：用索引的代碼。對到不同類時不算。"""
+        codes = Counter(code for name in names if len(bag := words.bag(name)) > 4 and name.isascii() and (code := self._index.get(bag)))
+        return [codes.most_common(1)[0][0]] if len({code[:3] for code in codes}) == 1 else []
+
+    def _orphanet(self) -> None:
+        """Orphanet 對的是 WHO 的 ICD-10，和 ICD-10-CM 有少數不同（Merkel 細胞癌），所以官方索引有的以索引為準。"""
+        for _event, one in ElementTree.iterparse(self.folder / "orphanet.xml"):
+            if one.tag != "Disorder":
+                continue
+            exact, near = [], []
+            for link in one.iter("DisorderExternalReferenceSourceAssociation"):
+                if link.findtext("ExternalReferenceSource/Source") == "ICD-10":
+                    kind = link.findtext("DisorderMappingProximityRelationship/Name") or ""
+                    (exact if kind.startswith("E ") else near if kind.startswith("NTBT") else []).append((link.findtext("Reference") or "").strip("+* "))
+            names = [re.sub(r"^(?:NON RARE IN EUROPE|OBSOLETE|RARE): ?", "", name)
+                     for name in (one.findtext("Name") or "", *(synonym.text or "" for synonym in one.iter("Synonym")))]
+            official = self._official(names)
+            for name in names:
+                if official or exact or near:           # 只對到比較大的一類：不能單獨算數
+                    self.vote("orphanet", name, official or exact or near, bool(official or exact))
+                self._abbreviation(name, names[0], "orphanet")
+            one.clear()
+
+    def _ncit(self, linked: dict[str, list[str]]) -> None:
+        """名稱在官方索引裡的用索引的代碼；其餘用 Mondo 給的，只多了名稱，所以和 Mondo 算同一個來源。"""
+        with (self.folder / "Thesaurus.txt").open(encoding="utf-8") as lines:
+            for line in lines:
+                number, _link, _parents, names, _about, _shown, _state, kind = line.rstrip("\n").split("\t")[:8]
+                first, *others = names.split("|")
+                official = self._official([first, *others]) if kind in ("Disease or Syndrome", "Neoplastic Process") else []
+                if codes := official or linked.get(number, []):
+                    for name in (first, *others):
+                        self.vote("ncit" if official else "ontology", name, codes, not official)      # 只有它自己說的不能單獨算數
+                    for name in others:
+                        self._abbreviation(name, first, "ncit")
 
     def read(self) -> None:
         do: dict[str, list[str]] = {}
+        ncit: dict[str, list[str]] = {}
         for file in ("doid.obo", "mondo.obo"):
             for term in _obo(self.folder / file):
                 codes = [code for xref in term["xref"] for code in _CODE.findall(xref)] or [code for xref in term["xref"] for code in do.get(xref, ())]
                 if file == "doid.obo":
                     do[term["id"]] = codes
-                if codes:
+                if codes := self._official(term["names"]) or codes:
+                    ncit.update({xref[5:]: codes for xref in term["xref"] if xref.startswith("NCIT:")})
                     for name in term["names"]:
                         self.vote("ontology", name, codes)
                     for name in term["short"]:
                         self._abbreviation(name, term["name"], "ontology")
+        self._orphanet()
+        self._ncit(ncit)
         items: dict[str, tuple[set[str], list[tuple[str, str]]]] = defaultdict(lambda: (set(), []))
         with (self.folder / "wikidata.tsv").open(encoding="utf-8") as lines:
             for row in list(csv.reader(lines, delimiter="\t", quoting=csv.QUOTE_NONE))[1:]:
@@ -153,9 +211,12 @@ class Collector:
                 items[row[0]][1].append((re.sub(r'^"|"@[\w-]+$', "", row[2]), row[3].strip('"')))
         self._wikidata = items.values()
         for codes, names in self._wikidata:
-            for name, language in names:
-                if language == "en":
-                    self.vote("wikidata", name, sorted(codes))
+            english = [name for name, language in names if language == "en"]
+            if official := self._official(english):
+                codes.clear()
+                codes.update(official)
+            for name in english:
+                self.vote("wikidata", name, sorted(codes))
         check = self.folder / "check.tsv"
         if check.exists():
             for line in check.read_text(encoding="utf-8").splitlines():
@@ -259,14 +320,14 @@ def main(folder: Path) -> None:
     english = work.english()
     chinese = work.zh(english)
     short = work.abbreviations(english)
-    lines = ["\n".join(f"{work.shown[bag]}\t{code}\t{use}" for bag, (code, use) in sorted(english.items(), key=lambda one: (one[1][0], one[0]))),
-             "\n".join(f"{name}\t{code}\t{use}" for name, (code, use) in sorted(chinese.items(), key=lambda one: (one[1][0], one[0]))),
-             "\n".join("\t".join(row) for row in short)]
-    data = base64.b85encode(lzma.compress("\f".join(lines).encode("utf-8"), preset=9 | lzma.PRESET_EXTREME)).decode("ascii")
+    data = tables.pack([[(work.shown[bag], code, use) for bag, (code, use) in sorted(english.items(), key=lambda one: (one[1][0], one[0]))],
+                        [(name, code, use) for name, (code, use) in sorted(chinese.items(), key=lambda one: (one[1][0], one[0]))], short])
     rows = "\n".join(f'    "{data[n:n + 4000]}"' for n in range(0, len(data), 4000))
     (SRC / "dxcodes" / "packed_more.py").write_text(
         '"""由 `tools/diagnosis_codes/synonyms.py` 產生，不要手改。整理自下列公開資料（挑選、合併過，不是原樣）：\n\n'
         "Disease Ontology（CC0）；Mondo Disease Ontology（CC BY 4.0，mondo.monarchinitiative.org）；Wikidata（CC0）；\n"
+        "Orphanet（CC BY 4.0，www.orphadata.com，Orphanet: an online rare disease and orphan drug data base. © INSERM 1999）；\n"
+        "NCI Thesaurus（CC BY 4.0，evs.nci.nih.gov）；\n"
         "國家教育研究院醫學、病理學學術名詞（政府資料開放授權條款第 1 版）；\n"
         'Medical Abbreviation and Acronym Meta-Inventory（CC BY 4.0，github.com/lisavirginia/clinical-abbreviations）。\n"""\n'
         f"# ruff: noqa: E501\nDATA = (\n{rows}\n)\n", encoding="utf-8", newline="\n")

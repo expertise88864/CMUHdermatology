@@ -28,7 +28,6 @@ LAUNCHERS = [
     "中國醫皮膚科打卡程式.pyw",
     "中國醫皮膚科排班程式.pyw",
     "中國醫皮膚科會診查詢程式.pyw",
-    "中國醫皮膚科點座標偵測程式.pyw",
 ]
 
 CLINICAL_LAUNCHER = LAUNCHERS[0]
@@ -43,7 +42,6 @@ HIS_INPUT_LAUNCHERS = [
 NON_HIS_LAUNCHERS = [
     "中國醫皮膚科守護程式.pyw",
     "中國醫皮膚科排班程式.pyw",
-    "中國醫皮膚科點座標偵測程式.pyw",
 ]
 
 

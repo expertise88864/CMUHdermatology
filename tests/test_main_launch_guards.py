@@ -213,7 +213,6 @@ def test_main_and_scheduler_helper_launches_use_shared_launcher():
     for func_name in (
         "_launch_scheduler_program",
         "_launch_autoclock_program",
-        "_launch_coordinate_detector_program",
         "_launch_consult_query_program",
     ):
         src = _function_source(source_path, func_name)

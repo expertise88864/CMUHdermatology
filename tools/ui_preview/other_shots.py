@@ -15,6 +15,12 @@ def pages(window, name):
         shot(window, f"{name}{number}")
 
 
+def every(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from every(child)
+
+
 which = sys.argv[0] and os.environ["UI_WHICH"]
 if which == "consult":
     import consult_query as m
@@ -89,14 +95,6 @@ elif which == "codes_start":
 
     tk.Tk.mainloop = loop
     print("exit", m.main())
-elif which == "coord":
-    import coord_detector as m
-
-    r = tk.Tk()
-    m.CoordinateDetectorApp(r)
-    r.update_idletasks()
-    off(r, r.winfo_width(), r.winfo_height())
-    shot(r, "coord")
 elif which == "float":
     from cmuh_common.floating_clinic import ClinicFloatingWindow, RoomStatus
 
@@ -123,8 +121,16 @@ elif which == "float":
     shot(f.win, "float_bar")
 elif which == "choose":
     from cmuh_common import ui_theme, ui_widgets
-    from main_window.diagnosis_fill import Chooser, Option
+    from datetime import date
 
+    from dxcodes.book import Book
+    from dxcodes.notes import Reader
+    from main_window.diagnosis_fill import Chooser, Option, aside, options
+
+    reader = Reader(Book())
+    reading = reader.sort_out("PH: no DM, HBV/HCV, CAD s/p PCI. HTN(+), CKD stage 3", "(2026/12/20) A: psoriasis, IH over left cheek, drug-induced eczema",
+                              today=date(2026, 12, 23))
+    real = [*options([("", "")] * 6, reading.found, lambda _code: ""), *aside(reading)]
     r = tk.Tk()
     r.withdraw()
     ui_widgets.install(r)
@@ -138,11 +144,13 @@ elif which == "choose":
     rest = [Option("I10", "本態性(原發性)高血壓", "HTN", None, True, "其他病史"), Option("N18.6", "末期腎疾病", "ESRD", None, True, "其他病史"),
             Option("E11.9", "第二型糖尿病，未伴有併發症", "DM", None, False, "其他病史")]
     many = [Option(f"L{n}.0", "較早的診斷", "…", None, False, f"問題 {n}", "2026/10/01") for n in range(60, 74)]
-    for name, some in (("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_open", old + first + more + rest),
+    for name, some in (("choose_sorted", real), ("choose_refused", real), ("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_open", old + first + more + rest),
                        ("choose_many", old + first + more + many + rest)):
         c = Chooser(r, ui_theme.Fonts(r), some)
         if name in ("choose_open", "choose_many"):
-            next(one for one in c._boxes[1].master.master.winfo_children() if one.winfo_class() == "TButton").invoke()
+            next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("顯示較早")).invoke()
+        if name == "choose_refused":
+            next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("病歷寫沒有")).invoke()
         c.window.attributes("-topmost", False)
         c.window.update_idletasks()
         off(c.window, c.window.winfo_reqwidth(), c.window.winfo_reqheight())

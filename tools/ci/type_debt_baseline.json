@@ -177,8 +177,7 @@
   },
   "reportIndexIssue": {
     "src/cmuh_common/pixel_picker.py|_show_picker_overlay.restore.grab_after|\"__getitem__\" method not defined on type \"float\"|r, g, b = px[:3]": 1,
-    "src/cmuh_common/pixel_picker.py|pick_pixel.update_coord_display|\"__getitem__\" method not defined on type \"float\"|r, g, b = px[:3]": 1,
-    "src/coord_detector.py|CoordinateDetectorApp.update_info|\"__getitem__\" method not defined on type \"float\"|r, g, b = img.getpixel((0, 0))[:3]": 1
+    "src/cmuh_common/pixel_picker.py|pick_pixel.update_coord_display|\"__getitem__\" method not defined on type \"float\"|r, g, b = px[:3]": 1
   },
   "reportOperatorIssue": {
     "src/cmuh_common/uvb_dose.py|update_uvb_in_text|Operator \"-\" not supported for types \"date\" and \"date | None\" Operator \"-\" not supported for types \"date\" and \"None\"|days_diff = (today - parsed.last_date).days": 1
@@ -225,7 +224,6 @@
   "reportOptionalSubscript": {
     "src/cmuh_common/pixel_picker.py|_show_picker_overlay.restore.grab_after|Object of type \"None\" is not subscriptable|r, g, b = px[:3]": 1,
     "src/cmuh_common/pixel_picker.py|pick_pixel.update_coord_display|Object of type \"None\" is not subscriptable|r, g, b = px[:3]": 1,
-    "src/coord_detector.py|CoordinateDetectorApp.update_info|Object of type \"None\" is not subscriptable|r, g, b = img.getpixel((0, 0))[:3]": 1,
     "src/main.py|fetch_duty_doctor|Object of type \"None\" is not subscriptable|doctor_name = f\"{matched_r_key} {matched_r_info['name']}\"": 1
   },
   "reportReturnType": {

@@ -131,6 +131,24 @@ for t in app.notebook.tabs():
             shot(root, f"main_settings_{i}{SFX}")
             app._discard_settings_changes()
         continue
+    if nm == "小工具":                      # 滑鼠指到第一張卡片
+        every = [app.root]
+        for widget in every:
+            every += widget.winfo_children()
+        tile = next(widget for widget in every if type(widget).__name__ == "ToolCard")
+        shot(root, f"main_tools{SFX}")
+        tile._light(True)
+        busy = [widget for widget in every if type(widget).__name__ == "ToolCard"][3]
+        busy._running = lambda: True
+        busy._look()
+        finder = next(widget for widget in every if type(widget).__name__ == "PlaceFinder")
+        for asked, picture in (("SICU", "tools_sicu"), ("RCC1", "tools_rcc1")):
+            finder.asked.set(asked)
+            root.update()
+            shot(root, f"main_{picture}{SFX}")
+        root.update()
+        nm = "小工具_hover"
+        names[nm] = "tools_hover"
     if nm in ("總覽", "未來週次查詢"):
         root.after(300, lambda: None)
         shot(root, f"main_{names[nm]}{SFX}")
@@ -140,6 +158,14 @@ for t in app.notebook.tabs():
         names[nm] = names[nm.removesuffix("_picked")] + "_picked"
     shot(root, f"main_{names.get(nm, nm)}{SFX}")
     app._pick_doctor("")
+import cmuh_common.clock_status as clock
+
+clock.load_clock_account = lambda: ("D12345", "")
+dialog = app.open_clock_account_dialog()
+shot(dialog, f"main_clock_ask{SFX}")
+app._edit_clock_account(dialog, "D12345")
+root.update()
+shot(dialog, f"main_clock_edit{SFX}")
 if not SFX:
     app._show_notice("熱鍵忙碌中", "上一個指令還在執行，請稍候再試。", "warn", 0)
     root.update()

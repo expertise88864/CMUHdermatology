@@ -71,6 +71,10 @@ class HelperProgram:
     log_already_running: str = ""
 
 
+#: 小工具頁用來顯示「執行中」；和程式自己用的名稱一致（有測試）
+SCHEDULER_MUTEX = "Local\\CMUH_Skin_Scheduler_SingleInstance_v1"
+DIAGNOSIS_MUTEX = "Local\\CMUH_Skin_DiagnosisCodes_SingleInstance_v1"
+
 SCHEDULER = HelperProgram(
     script_name="中國醫皮膚科排班程式.pyw",
     what="排班程式", peer="排班程式",
@@ -90,14 +94,6 @@ AUTOCLOCK = HelperProgram(
     log_already_running="Autoclock program is already running; skip launch",
 )
 
-COORDINATE_DETECTOR = HelperProgram(
-    script_name="中國醫皮膚科點座標偵測程式.pyw",
-    what="座標偵測程式", peer="該程式",
-    log_launching="Launching coordinate detector program: %s",
-    log_not_found="Coordinate detector script not found: %s",
-    log_failed="Failed to launch coordinate detector program: %s",
-)
-
 CONSULT_QUERY = HelperProgram(
     script_name="中國醫皮膚科會診查詢程式.pyw",
     what="會診查詢程式", peer="該程式",
@@ -110,7 +106,7 @@ CONSULT_QUERY = HelperProgram(
 
 
 def launch_helper_script(program: HelperProgram) -> LaunchOutcome:
-    """啟動同資料夾的輔助腳本（排班／打卡／座標偵測／會診查詢）。
+    """啟動同資料夾的輔助腳本（排班／打卡／會診查詢）。
 
     ★`single_instance_mutex` 必須在啟動【之前】檢查★
     否則使用者連按兩下就會有兩個實例在跑（打卡程式會重複打卡、會診查詢會重複寄信）。

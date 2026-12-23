@@ -17,7 +17,7 @@ from cmuh_common import root_tidy  # noqa: E402
 TOOLS = "維護工具"
 #: 主資料夾裡給人點的東西(加上更新／啟動一定要在根目錄的檔)
 LAUNCHERS = {"中國醫皮膚科主程式.pyw", "中國醫皮膚科打卡程式.pyw", "中國醫皮膚科排班程式.pyw",
-             "中國醫皮膚科會診查詢程式.pyw", "中國醫皮膚科點座標偵測程式.pyw", "中國醫皮膚科守護程式.pyw",
+             "中國醫皮膚科會診查詢程式.pyw", "中國醫皮膚科守護程式.pyw",
              "第一次執行先點我.bat", "安裝Python.bat", "安裝開機自動啟動.cmd", "移除開機自動啟動.cmd",
              "修正HIS熱鍵ID.cmd"}
 
@@ -70,6 +70,42 @@ def test_only_unmodified_old_copies_are_removed(tmp_path, monkeypatch):
     assert not (app / same).exists()
     assert (app / edited).exists()                                         # 被改過:不動
     assert (app / no_new).exists()                                         # 新的那份還沒送到:不動
+
+
+def _gone(tmp_path, monkeypatch, text=b"old launcher\n"):
+    import hashlib
+    app, desk = _app(tmp_path), tmp_path / "桌面"
+    desk.mkdir()
+    name, = root_tidy.GONE
+    monkeypatch.setattr(root_tidy, "GONE", {name: frozenset({hashlib.sha256(b"old launcher\n").hexdigest()})})
+    (app / name).write_bytes(text)
+    return app, desk, name, desk / (Path(name).stem + ".lnk")
+
+
+@pytest.mark.parametrize("before", [b"head", b"heads"])
+def test_a_dropped_program_goes_away_with_its_desktop_shortcut(tmp_path, monkeypatch, before):
+    app, desk, name, shortcut = _gone(tmp_path, monkeypatch)
+    shortcut.write_bytes(before + f'"{app / name}"'.encode("utf-16-le") + b"tail")
+    (desk / "別的.lnk").write_bytes(b"x")
+    assert root_tidy.remove_gone_programs(str(app), str(desk)) == [name]
+    assert not (app / name).exists() and [one.name for one in desk.iterdir()] == ["別的.lnk"]
+    assert root_tidy.remove_gone_programs(str(app), str(desk)) == []
+
+
+def test_a_changed_launcher_or_a_shortcut_to_something_else_stays(tmp_path, monkeypatch):
+    app, desk, name, shortcut = _gone(tmp_path, monkeypatch, b"changed\n")
+    shortcut.write_bytes(f'"{app / name}"'.encode("utf-16-le"))
+    assert root_tidy.remove_gone_programs(str(app), str(desk)) == [] and shortcut.exists() and (app / name).exists()
+    (app / name).write_bytes(b"old launcher\r\n")
+    shortcut.write_bytes('"D:\\other\\x.pyw"'.encode("utf-16-le"))
+    assert root_tidy.remove_gone_programs(str(app), str(desk)) == [name] and shortcut.exists()
+
+
+def test_dropped_programs_are_not_shipped_any_more():
+    for name in root_tidy.GONE:
+        assert not (ROOT / name).exists()
+        for file in ("scripts/sync_manifest.py", "scripts/setup_windows.ps1", "src/cmuh_common/paths.py"):
+            assert Path(name).stem not in (ROOT / file).read_text(encoding="utf-8-sig"), file
 
 
 def test_root_logs_move_into_logs_folder(tmp_path):

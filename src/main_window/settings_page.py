@@ -22,8 +22,9 @@ from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS
 from cmuh_common.ui_layout import FORM_WIDTH, ScrollArea, card, centered, row, section
 from cmuh_common.ui_messages import UiClockStatusMessage, put_ui_message
 from cmuh_common.version import CURRENT_VERSION
+from dxcodes import specialty
 
-GENERAL, DOCTORS, ALERTS, CHECKS, ABOUT = "一般", "醫師名單", "止掛提醒", "系統檢查", "版本與更新"
+GENERAL, DOCTORS, ALERTS, CODES, CHECKS, ABOUT = "一般", "醫師名單", "止掛提醒", "診斷碼", "系統檢查", "版本與更新"
 
 #: 可以設定止掛提醒的醫師：開關變數、姓名、診次。診次的鍵就是設定檔裡的名稱。
 #: 沈冠宇只有三晚有預設人數，其餘留空（使用者 2026-08-05）；開關預設都關，要提醒的那台自己勾。
@@ -37,7 +38,8 @@ _DAYS = {"mon": "週一", "tue": "週二", "wed": "週三", "thu": "週四", "fr
 _SESSIONS = {"morning": "上午", "afternoon": "下午", "night": "晚上"}
 #: 存檔時會一起寫入的主視窗變數
 _SAVED_VARIABLES = ("alert_shen_enabled", "alert_chen_enabled", "alert_huang_enabled", "alert_hsieh_enabled",
-                    "out_of_hospital_var", "quick_text_f8_var", "ui_font_scale_var")
+                    "out_of_hospital_var", "quick_text_f8_var", "ui_font_scale_var",
+                    "diagnosis_specialties_var")
 
 
 def session_words(key: str) -> str:
@@ -93,7 +95,7 @@ class SettingsPageMixin:
         settings_tab.grid_columnconfigure(1, weight=1)
         settings_tab.grid_rowconfigure(0, weight=1)
         builders = {GENERAL: self._build_general_settings, DOCTORS: self._build_doctor_settings,
-                    ALERTS: self._build_alert_settings, CHECKS: self._build_check_settings,
+                    ALERTS: self._build_alert_settings, CODES: self._build_code_settings, CHECKS: self._build_check_settings,
                     ABOUT: self._build_about_settings}
         menu = ttk.Frame(settings_tab)
         menu.grid(row=0, column=0, sticky="n", padx=(0, 28))
@@ -146,6 +148,8 @@ class SettingsPageMixin:
                 value = self.threshold_settings.get(key, DEFAULT_THRESHOLDS.get(key, ""))
                 self.threshold_entries[key] = tk.StringVar(self.root, value)
                 self.threshold_labels[key] = f"[{name}] {session_words(key)}"
+        #: 勾選的科別用頓號連成一串：一個變數就能和其他欄位一樣判斷有沒有修改、捨棄修改
+        self.diagnosis_specialties_var = tk.StringVar(self.root, "、".join(specialty.clean(self.threshold_settings.get("diagnosis_specialties"))))
         self.new_doctor_code_var, self.new_doctor_name_var = tk.StringVar(self.root), tk.StringVar(self.root)
 
         self._doctors_box = ttk.Frame(self._settings_frames[DOCTORS])
@@ -323,6 +327,29 @@ class SettingsPageMixin:
         self.alert_mail_entry.pack(side="left", padx=(0, 12))
         ttk.Button(line, text="新增", command=self._add_alert_mail).pack(side="left")
         ttk.Button(line, text="刪除選取的收件人", command=self._del_alert_mail).pack(side="right")
+
+    def _build_code_settings(self, page: ttk.Frame) -> None:
+        section(page, "病歷縮寫要認哪幾科", "「帶入診斷碼」讀病歷時用。只影響縮寫，完整的病名每一科都認。\n"
+                "同一個縮寫有好幾種意思時會全部列出來，由您自己選，皮膚科的排在前面。", first=True)
+        box = card(page)
+        grid = ttk.Frame(box)
+        grid.pack(fill="x", pady=8)
+        var, ticks = self.diagnosis_specialties_var, {}
+
+        def ticked() -> None:
+            var.set("、".join(name for name in specialty.NAMES if ticks[name].get()))
+
+        def follow(*_args: str) -> None:                # 捨棄修改、還原預設時跟著變
+            names = var.get().split("、")
+            for name, tick in ticks.items():
+                if tick.get() != (name in names):
+                    tick.set(name in names)
+
+        for n, name in enumerate(specialty.NAMES):
+            ticks[name] = tk.BooleanVar(self.root, name in var.get().split("、"))
+            ttk.Checkbutton(grid, text=name, variable=ticks[name], command=ticked, width=14).grid(row=n // 3, column=n % 3, sticky="w", pady=4, padx=(0, 12))
+        var.trace_add("write", follow)
+        ttk.Label(page, text="「通用」是各科都會寫的，例如 DM、HTN、CKD。", style="Note.TLabel", padding=0).pack(anchor="w", pady=(8, 0))
 
     def _build_check_settings(self, page: ttk.Frame) -> None:
         self._build_canary_settings(page)

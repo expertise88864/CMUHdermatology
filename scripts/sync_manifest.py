@@ -38,7 +38,6 @@ ENTRY_KEYS = {
     "src/main.py": "main",
     "src/scheduler.py": "scheduler",
     "src/autoclock.py": "autoclock",
-    "src/coord_detector.py": "coord",
 }
 
 def collect_entries(version: str) -> list:
@@ -62,16 +61,15 @@ def collect_entries(version: str) -> list:
     # 只列「純文字」可被 updater 處理的檔案。binary 圖示 (.ico/.png) 不放這
     # 裡（updater 走 text 路徑會 UTF-8 decode 失敗）。
     extra_files = [
-        # ★[批次L L1] 版本指標解析器★ 六支 .pyw 會用 spec_from_file_location
+        # ★[批次L L1] 版本指標解析器★ 五支 .pyw 會用 spec_from_file_location
         #   直接讀它。★沒放進 extras 的話它永遠不會送到診間★ —— stub 每一次
         #   都走 fallback，功能等於不存在（而且沒有任何地方會說出來）。
         "version_pointer.py",
-        # 啟動 shim（6 個 .pyw — 含守護程式）
+        # 啟動 shim（5 個 .pyw — 含守護程式）
         "中國醫皮膚科主程式.pyw",
         "中國醫皮膚科打卡程式.pyw",
         "中國醫皮膚科排班程式.pyw",
         "中國醫皮膚科會診查詢程式.pyw",
-        "中國醫皮膚科點座標偵測程式.pyw",
         "中國醫皮膚科守護程式.pyw",
         # 自動啟動排程相關(2026-12-10 起 .ps1 與維護工具放在「維護工具」子資料夾,
     # 主資料夾只留要點的 .cmd;根目錄的舊檔由 cmuh_common/root_tidy 確認沒被改過後刪掉)
@@ -97,7 +95,7 @@ def collect_entries(version: str) -> list:
         # 卻拿不到會寫 override 檔的工具 —— 急救流程等於不存在★(codex R1 P1)。
         # [2026-10-21] 由 scripts/test_yiling_menu_id.py 改寫成步驟式精靈並移到
         # 程式資料夾(不會程式的人也找得到),附中文使用說明。
-        # ★根目錄刻意用 .py 不用 .pyw★:根目錄 *.pyw 會被當成六支啟動器檢查。
+        # ★根目錄刻意用 .py 不用 .pyw★:根目錄 *.pyw 會被當成五支啟動器檢查。
         "維護工具/HIS熱鍵ID修正工具.py",
         "維護工具/HIS熱鍵ID修正工具_使用說明.txt",
         # 上面那支的雙擊入口(自我提權;probe 沒 admin 時 UIPI 會讓按鈕看起來

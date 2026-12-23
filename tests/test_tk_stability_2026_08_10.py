@@ -258,7 +258,6 @@ class TestWiring:
         ("src/main.py", "主程式"),
         ("src/consult_query.py", "會診查詢"),
         ("src/autoclock.py", "打卡程式"),
-        ("src/coord_detector.py", "點座標偵測"),
         ("src/scheduler.py", ""),
     ])
     def test_every_tk_program_installs_the_shared_handler(self, rel, label):
@@ -281,7 +280,7 @@ class TestWiring:
         """★不可以再長出第二套★ tk_stability 的 installer 只給
         tk_exception 委派用；生產程式一律走舊 API（單一接線點）。"""
         for rel in ("src/main.py", "src/consult_query.py",
-                    "src/autoclock.py", "src/coord_detector.py"):
+                    "src/autoclock.py"):
             tree = ast.parse(main_text() if rel == "src/main.py" else _src(rel))
             for n in ast.walk(tree):
                 if isinstance(n, ast.Call):

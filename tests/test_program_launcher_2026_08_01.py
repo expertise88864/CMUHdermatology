@@ -76,7 +76,7 @@ def test_the_mutex_is_checked_before_spawning(monkeypatch):
 
 
 def test_no_mutex_means_no_instance_check(monkeypatch):
-    """沒有單一實例需求的程式（排班、座標偵測）不該被擋。"""
+    """沒有單一實例需求的程式（排班）不該被擋。"""
     monkeypatch.setattr(pl, "is_instance_running",
                         lambda m: pytest.fail("不該查 mutex"))
     monkeypatch.setattr(pl, "launch_app_script", lambda *a, **k: None)
@@ -118,7 +118,7 @@ def test_the_peer_wording_defaults_to_the_generic_form(monkeypatch):
     def _missing(*a, **k):
         raise FileNotFoundError("nope")
     monkeypatch.setattr(pl, "launch_app_script", _missing)
-    out = pl.launch_helper_script(pl.COORDINATE_DETECTOR)
+    out = pl.launch_helper_script(pl.CONSULT_QUERY)
     assert "請確認主程式與該程式在同一個資料夾中。" in out.error_message
 
 
@@ -241,12 +241,6 @@ _ORIGINAL_LOGS = {
         "log_failed": "Failed to launch autoclock program: %s",
         "log_already_running": "Autoclock program is already running; skip launch",
     },
-    "COORDINATE_DETECTOR": {
-        "log_launching": "Launching coordinate detector program: %s",
-        "log_not_found": "Coordinate detector script not found: %s",
-        "log_failed": "Failed to launch coordinate detector program: %s",
-        "log_already_running": "",
-    },
     "CONSULT_QUERY": {
         "log_launching": "Launching consult query program: %s",
         "log_not_found": "Consult query script not found: %s",
@@ -303,7 +297,7 @@ def test_every_helper_program_carries_its_own_log_strings():
     （留空的話 `logging.info("")` 會印出空行，等於那次啟動沒有紀錄）。"""
     programs = [v for v in vars(pl).values()
                 if isinstance(v, pl.HelperProgram)]
-    assert len(programs) == 4, f"預期 4 支輔助程式，實際 {len(programs)}"
+    assert len(programs) == 3, f"預期 3 支輔助程式，實際 {len(programs)}"
     for p in programs:
         assert p.log_launching and p.log_not_found and p.log_failed, \
             f"{p.what} 少了 log 模板"

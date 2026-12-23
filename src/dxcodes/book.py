@@ -1,14 +1,12 @@
 """整本官方診斷碼。解開加上整理成好搜尋的樣子不到一秒，放在背景執行緒，視窗先出現。"""
 from __future__ import annotations
 
-import base64
-import lzma
 from bisect import bisect_left
 from collections.abc import Iterable
 from functools import cached_property
 from typing import NamedTuple
 
-from . import catalog, general, words
+from . import catalog, general, tables, words
 
 
 class Old(NamedTuple):
@@ -41,14 +39,12 @@ class Book:
     def __init__(self) -> None:
         from . import packed
         self.edition = packed.EDITION
-        body, old, headings, index = lzma.decompress(base64.b85decode(packed.DATA)).decode("utf-8").split("\f")
-        columns = zip(*(line.split("\t") for line in body.split("\n")), strict=True)
-        self.codes, self.chinese, self.english, self._old, self.groups, masks = map(list, columns)
+        body, old, headings, self._terms = tables.unpack(packed.DATA)
+        self.codes, self.chinese, self.english, self._old, self.groups, masks = body
         self.sites = [int(mask, 16) if mask else 0 for mask in masks]
         # 分類的名稱（L40 乾癬）本身不能申報，用來找到底下的代碼
-        self._headings = [line.split("\t") for line in headings.split("\n")]
-        self._old_names = dict(line.split("\t") for line in old.split("\n"))
-        self._terms = index
+        self._headings = list(zip(*headings, strict=True))
+        self._old_names = dict(zip(*old, strict=True))
         self.row = {code: n for n, code in enumerate(self.codes)}
         self.members: dict[str, list[int]] = {}
         for n, key in enumerate(self.groups):
@@ -88,7 +84,7 @@ class Book:
     @cached_property
     def terms(self) -> list[tuple[str, str]]:
         """官方英文索引與包含名稱：病名（同義詞、舊病名都有）→ 沒有寫細節時該用的代碼。前面的優先。"""
-        return [(term, code) for term, _tab, code in (line.partition("\t") for line in self._terms.split("\n"))]
+        return list(zip(*self._terms, strict=True))
 
     @cached_property
     def by_term(self) -> dict[str, str]:
@@ -97,8 +93,7 @@ class Book:
     @cached_property
     def _more(self) -> list[list[More]]:
         from . import packed_more
-        parts = lzma.decompress(base64.b85decode(packed_more.DATA)).decode("utf-8").split("\f")
-        return [[More(name, tuple(codes.split()), not use) for name, codes, use in (line.split("\t") for line in part.split("\n"))] for part in parts]
+        return [[More(name, tuple(codes.split()), not use) for name, codes, use in zip(*part, strict=True)] for part in tables.unpack(packed_more.DATA)]
 
     @property
     def more_english(self) -> list[More]:

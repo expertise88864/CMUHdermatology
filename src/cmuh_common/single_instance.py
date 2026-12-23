@@ -205,3 +205,21 @@ def is_instance_running(mutex_name: str) -> bool:
         _log.debug("is_instance_running failed for %s", mutex_name,
                    exc_info=True)
         return False
+
+
+def is_instance_open(mutex_name: str) -> bool:
+    """程式是不是開著；只看、不建立，可以一直問。
+
+    `is_instance_running` 查的時候會短暫建立同名的鎖，剛好碰上程式啟動時會害它以為已經有一個在跑。
+    """
+    try:
+        kernel32 = _kernel32()
+        kernel32.OpenMutexW.argtypes, kernel32.OpenMutexW.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR], wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel32.OpenMutexW(0x00100000, False, mutex_name)              # SYNCHRONIZE
+        if handle:
+            kernel32.CloseHandle(handle)
+            return True
+        return _last_error() == _ERROR_ACCESS_DENIED                             # 用系統管理員開的，看得到但打不開
+    except (OSError, AttributeError):
+        return False

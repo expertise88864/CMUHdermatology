@@ -38,21 +38,6 @@ def test_sp01_valid_target_still_scales():
     assert sx != 1920 or sy != 1080, "有效 target 未生效縮放(過度收緊)"
 
 
-# ── SP-05 coord hook 跨緒安全回呼(源碼守衛) ────────────────────────────────
-def test_sp05_hotkey_safe_callback():
-    src = _read_src("coord_detector.py")
-    assert "_on_hotkey_safe" in src and "winfo_exists()" in src, \
-        "SP-05 未用安全跨緒回呼"
-
-
-# ── SP-06 取色失敗不更新 _last_pos(源碼守衛) ───────────────────────────────
-def test_sp06_color_fail_no_pos_update():
-    src = _read_src("coord_detector.py")
-    body = src[src.find("def update_info"):src.find("def setup_hotkey")]
-    # except 分支只設失敗狀態,成功分支才更新 _last_pos(移到 else)
-    assert "(讀取失敗)" in body and "else:" in body, "SP-06 取色失敗仍更新 _last_pos"
-
-
 # ── SP-07 登入 alert 回實際文字(源碼守衛) ──────────────────────────────────
 def test_sp07_alert_returns_actual_text():
     src = _read_src("cmuh_common", "punch_status.py")

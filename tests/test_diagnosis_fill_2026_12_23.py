@@ -170,7 +170,7 @@ def test_the_more_specific_of_the_same_family_wins(codes):
 
 @pytest.mark.parametrize("word, code", [
     ("multiple myeloma", "C90.00"), ("CLL", "C91.10"), ("graves disease", "E05.00"), ("肝硬化", "K74.60"), ("lung cancer", "C34.90"),
-    ("prostate cancer", "C61"), ("stroke", "I63.9"), ("CAD", "I25.10"), ("GERD", "K21.9"), ("hyperthyroidism", "E05.90"), ("失智症", "F03.90")])
+    ("prostate cancer", "C61"), ("stroke", "I63.9"), ("IHD", "I25.10"), ("GERD", "K21.9"), ("hyperthyroidism", "E05.90"), ("失智症", "F03.90")])
 def test_a_bare_name_never_becomes_a_worse_disease(codes, word, code):
     assert codes(word) == [code]
 
@@ -386,6 +386,7 @@ def test_a_covered_row_is_not_touched(monkeypatch):
 class App(fill.DiagnosisFillMixin):
     def __init__(self, reader, answer=None):
         self._note_reader, self.answer, self.asked, self.notices = reader, answer, [], []
+        self.threshold_settings = {}
 
     def _show_notice(self, title, message="", level="info", auto_close_ms=4000):
         self.notices.append((title, message, level))
@@ -500,7 +501,7 @@ def test_earlier_problems_are_folded_only_when_the_list_is_long(tk_root):
     assert all(seen)
     long, seen = look(4)
     assert seen == [True] * 5 + [False] * 4
-    fold, = [child for child in long._boxes[1].master.master.winfo_children() if child.winfo_class() == "TButton"]
+    fold, = [child for child in long._boxes[8].master.master.winfo_children() if child.winfo_class() == "TButton"]
     fold.invoke()
     assert all(box.master.winfo_manager() for box in long._boxes) and not fold.winfo_manager()
     long._boxes[8].invoke()

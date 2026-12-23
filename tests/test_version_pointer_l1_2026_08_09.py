@@ -160,8 +160,8 @@ def test_it_imports_nothing_from_the_project():
 _STUBS = sorted(glob.glob(os.path.join(REPO_ROOT, "*.pyw")))
 
 
-def test_there_are_six_stubs():
-    assert len(_STUBS) == 6, f"啟動器數量變了：{[os.path.basename(p) for p in _STUBS]}"
+def test_there_are_five_stubs():
+    assert len(_STUBS) == 5, f"啟動器數量變了：{[os.path.basename(p) for p in _STUBS]}"
 
 
 def _stub_block(path):

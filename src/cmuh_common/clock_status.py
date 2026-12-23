@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json
 from cmuh_common.bounded_executor import RejectedExecutionError
 from cmuh_common.config_io import load_json_dict
+from cmuh_common import ui_theme as theme
 from cmuh_common.paths import get_conf_path
 from cmuh_common.ui_messages import UiClockStatusMessage, put_ui_message
 
@@ -572,6 +573,7 @@ class ClockStatusMixin:
         _clock_status_generation: int
         _clock_status_retry_count: int
         _clock_status_retry_after_id: str | None
+        _clock_error_kind: str
 
     def update_clock_status_from_web(self, from_retry=False):
         if threading.current_thread() is not threading.main_thread():
@@ -733,6 +735,7 @@ class ClockStatusMixin:
 
         # 需要使用者處理的兩種情況直接寫在燈號旁邊，其餘照常顯示「上班／下班」
         kind = str(status_data.get("error_kind")) if isinstance(status_data, dict) else ""
+        self._clock_error_kind = kind
         text_in, text_out = {CLOCK_ERR_UNSET: ("點此", "設定"),
                              CLOCK_ERR_AUTH: ("帳密", "錯誤")}.get(kind, ("上班", "下班"))
         self.clock_canvas.itemconfig(self.text_in, text=text_in)
@@ -801,36 +804,79 @@ class ClockStatusMixin:
         return ""
 
     def open_clock_account_dialog(self, _event=None) -> tk.Toplevel:
+        """點燈號：先問要不要重新設定帳號密碼；還沒設定過、或網站說密碼不對時，直接輸入。"""
         existing = getattr(self, "_clock_account_dialog", None)
         if existing is not None and existing.winfo_exists():
             existing.lift()
             return existing
-        dlg = self._clock_account_dialog = tk.Toplevel(self.root)
-        dlg.title("打卡狀態查詢帳號")
+        dlg = self._clock_account_dialog = tk.Toplevel(self.root, background=theme.SURFACE)
+        dlg.withdraw()
+        dlg.title("上下班查詢")
         dlg.transient(self.root)
         dlg.resizable(False, False)
-        frm = ttk.Frame(dlg, padding=12)
-        frm.pack(fill="both", expand=True)
         try:
             account = load_clock_account()
         except Exception:
             logging.warning("讀取打卡帳號失敗", exc_info=True)
             account = None
-        user_var = tk.StringVar(dlg, value=account[0] if account else "")
-        password_var, message = tk.StringVar(dlg), tk.StringVar(dlg)
-        ttk.Label(frm, justify="left", text=(
-            "用來查詢今天的上下班打卡紀錄，不會幫你打卡。\n"
-            "只存在這台電腦；院內密碼改了，請在這裡重新輸入。")).grid(
-                row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        dlg.bind("<Escape>", lambda _e: dlg.destroy())
+        if account and getattr(self, "_clock_error_kind", "") != CLOCK_ERR_AUTH:
+            self._ask_about_clock_account(dlg, account[0])
+        else:
+            self._edit_clock_account(dlg, account[0] if account else "")
+        self._place_by_the_lights(dlg)
+        dlg.deiconify()
+        return dlg
+
+    def _place_by_the_lights(self, dlg: tk.Toplevel) -> None:
+        """放在燈號旁邊，整個留在螢幕內。"""
+        dlg.update_idletasks()
+        lights = self.clock_canvas
+        if not hasattr(lights, "winfo_rootx"):
+            return
+        x, y = lights.winfo_rootx() + lights.winfo_width() + 12, lights.winfo_rooty() + lights.winfo_height() - dlg.winfo_reqheight()
+        dlg.geometry(f"+{x}+{max(self.root.winfo_rooty(), y)}")
+
+    @staticmethod
+    def _clock_page(dlg: tk.Toplevel, title: str, note: str) -> tuple[ttk.Frame, ttk.Frame]:
+        """換掉視窗內容；回傳中間放欄位的地方和下面放按鈕的地方。"""
+        for old in dlg.winfo_children():
+            old.destroy()
+        page = ttk.Frame(dlg, padding=(22, 18))
+        page.pack(fill="both", expand=True)
+        ttk.Label(page, text=title, style="Heading.TLabel", padding=0).pack(anchor="w")
+        ttk.Label(page, text=note, style="Note.TLabel", padding=0, justify="left").pack(anchor="w", pady=(6, 0))
+        fields, buttons = ttk.Frame(page), ttk.Frame(page)
+        fields.pack(fill="x")
+        buttons.pack(anchor="e", pady=(18, 0))
+        return fields, buttons
+
+    def _ask_about_clock_account(self, dlg: tk.Toplevel, username: str) -> None:
+        _fields, buttons = self._clock_page(dlg, "要重新設定登入帳號和密碼嗎？", f"目前用「{username}」查詢今天的上下班打卡紀錄。")
+
+        def again() -> None:
+            dlg.destroy()
+            self.update_clock_status_from_web()
+
+        change = ttk.Button(buttons, text="重新設定", style="Primary.TButton", command=lambda: self._edit_clock_account(dlg, username))
+        for button in (change, ttk.Button(buttons, text="只重新查詢", command=again), ttk.Button(buttons, text="取消", command=dlg.destroy)):
+            button.pack(side="left", padx=(0 if button is change else 8, 0))
+            button.bind("<Return>", lambda _e, button=button: button.invoke())
+        change.focus_set()
+
+    def _edit_clock_account(self, dlg: tk.Toplevel, username: str) -> None:
+        wrong = getattr(self, "_clock_error_kind", "") == CLOCK_ERR_AUTH
+        fields, buttons = self._clock_page(
+            dlg, "登入帳號和密碼", ("打卡網站說帳號或密碼不對，請重新輸入。\n" if wrong else "") + "只用來查詢打卡紀錄，不會幫您打卡。只存在這台電腦。")
+        user_var, password_var, message = tk.StringVar(dlg, value=username), tk.StringVar(dlg), tk.StringVar(dlg)
+        fields.columnconfigure(1, weight=1)
         entries = []
-        for row, (label, var, show) in enumerate(
-                (("帳號", user_var, ""), ("密碼", password_var, "●")), start=1):
-            ttk.Label(frm, text=label).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=2)
-            entry = ttk.Entry(frm, textvariable=var, show=show, width=24)
-            entry.grid(row=row, column=1, sticky="ew", pady=2)
+        for row, (label, var, show) in enumerate((("帳號", user_var, ""), ("密碼", password_var, "●"))):
+            ttk.Label(fields, text=label, padding=0).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=(12 if row == 0 else 8, 0))
+            entry = ttk.Entry(fields, textvariable=var, show=show, width=26)
+            entry.grid(row=row, column=1, sticky="ew", pady=(12 if row == 0 else 8, 0))
             entries.append(entry)
-        ttk.Label(frm, textvariable=message, foreground="#B71C1C").grid(
-            row=3, column=0, columnspan=2, sticky="w")
+        ttk.Label(fields, textvariable=message, foreground=theme.STOPPED.ink, padding=0).grid(row=2, column=1, sticky="w", pady=(6, 0))
 
         def save(_event=None):
             error = self._apply_clock_account(user_var.get(), password_var.get())
@@ -839,11 +885,7 @@ class ClockStatusMixin:
             else:
                 dlg.destroy()
 
-        buttons = ttk.Frame(frm)
-        buttons.grid(row=4, column=0, columnspan=2, sticky="e", pady=(8, 0))
-        ttk.Button(buttons, text="取消", command=dlg.destroy).pack(side="right")
-        ttk.Button(buttons, text="儲存並查詢", command=save).pack(side="right", padx=(0, 6))
+        ttk.Button(buttons, text="儲存並查詢", style="Primary.TButton", command=save).pack(side="left")
+        ttk.Button(buttons, text="取消", command=dlg.destroy).pack(side="left", padx=(8, 0))
         dlg.bind("<Return>", save)
-        dlg.bind("<Escape>", lambda _e: dlg.destroy())
-        entries[1 if account else 0].focus_set()
-        return dlg
+        entries[1 if username else 0].focus_set()

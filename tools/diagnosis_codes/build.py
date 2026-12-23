@@ -10,10 +10,8 @@
 """
 from __future__ import annotations
 
-import base64
 import csv
 import hashlib
-import lzma
 import re
 import sys
 import unicodedata
@@ -25,7 +23,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[2] / "src"
 sys.path.insert(0, str(SRC))
 
-from dxcodes import catalog, sites, words  # noqa: E402
+from dxcodes import catalog, sites, tables, words  # noqa: E402
 
 _WIDE = str.maketrans("，；：？", "\ue000\ue001\ue002\ue003")
 _BACK = str.maketrans("\ue000\ue001\ue002\ue003", "，；：？")
@@ -170,7 +168,7 @@ def main() -> int:
     extra = terms(body, index, tabular)
     counts["terms"] = extra.count("\n") + 1
     body += "\f" + extra
-    text = base64.b85encode(lzma.compress(body.encode("utf-8"), preset=9 | lzma.PRESET_EXTREME)).decode("ascii")
+    text = tables.pack([[line.split("\t") for line in part.split("\n")] for part in body.split("\f")])
     sums = [hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (icd10, icd9, index, tabular)]
     rows = "\n".join(f'    r"{text[n:n + 4000]}"' for n in range(0, len(text), 4000))
     (SRC / "dxcodes" / "packed.py").write_text(

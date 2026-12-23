@@ -21,6 +21,7 @@ import threading
 import time
 import tkinter as tk
 from datetime import date, datetime, timedelta
+from functools import partial
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
@@ -69,6 +70,7 @@ from cmuh_common.fetch_resilience import (
 from cmuh_common.http_client import is_internal as _is_internal
 from cmuh_common.http_session_registry import _register_reg_session
 from cmuh_common.paths import get_conf_path
+from cmuh_common.program_launcher import AUTOCLOCK, CONSULT_QUERY, DIAGNOSIS_MUTEX, SCHEDULER_MUTEX
 from cmuh_common.refresh_policy import (
     clinic_refresh_seconds as _clinic_refresh_seconds,
     reg64_micro_ttl_seconds as _reg64_micro_ttl_seconds,
@@ -88,11 +90,14 @@ from cmuh_common.reg64_utils import (
     resolve_clinic_reg64_time_code,
     _reg64_tc_to_session_cn,
 )
+from cmuh_common.single_instance import is_instance_open
 from cmuh_common import ui_theme as theme
-from cmuh_common.ui_layout import PAGE_WIDTH, Columns, ScrollArea, card, px, row, section
+from cmuh_common.ui_layout import PAGE_WIDTH, Columns, ScrollArea, section
 from cmuh_common.tk_stability import ThrottledExceptionLog as _ThrottledExceptionLog
 from main_window.today_sessions import TodaySessions
 from main_window.clinic_table import ClinicTable, RoomView, error_view, room_view, slot_name
+from main_window.place_finder import PlaceFinder
+from main_window.tool_card import ToolCard
 
 _RE_CLINIC_DOCTOR        = re.compile(r"醫師[：:]\s*(\S+)")
 _RE_CLINIC_CLOSED        = re.compile(r"\(已關診\)|（已關診）")
@@ -241,7 +246,6 @@ class ClinicTabMixin:
         def _floating_network_seems_up(self, *args: Any, **kwargs: Any) -> Any: ...
         def _launch_autoclock_program(self, *args: Any, **kwargs: Any) -> Any: ...
         def _launch_consult_query_program(self, *args: Any, **kwargs: Any) -> Any: ...
-        def _launch_coordinate_detector_program(self, *args: Any, **kwargs: Any) -> Any: ...
         def _launch_diagnosis_codes(self, *args: Any, **kwargs: Any) -> Any: ...
         def _launch_scheduler_program(self, *args: Any, **kwargs: Any) -> Any: ...
         def _schedule_refresh(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -377,36 +381,36 @@ class ClinicTabMixin:
     def _create_other_programs_tab(self, tools_tab):
         area = ScrollArea(tools_tab, PAGE_WIDTH, centered=True)
         area.pack(fill="both", expand=True)
-        columns = Columns(area.body)
-        columns.pack(fill="x")
-        programs, links = columns.add(), columns.add()
-        section(programs, "其他程式", first=True)
-        box = card(programs)
-        for name, note, command in (
-            ("診斷碼快查", "用中英文、俗名或代碼查 ICD-10 與 ICD-9", self._launch_diagnosis_codes),
-            ("排班程式", "編排每月班表", self._launch_scheduler_program),
-            ("打卡程式", "上下班自動打卡", self._launch_autoclock_program),
-            ("會診查詢", "查詢會診並寄出通知", self._launch_consult_query_program),
-            ("點座標偵測", "熱鍵按錯位置時，校正座標與顏色用", self._launch_coordinate_detector_program),
-        ):
-            ttk.Button(row(box, name, note), text="開啟", command=command).pack()
+        fonts = theme.Fonts(tools_tab, self.ui_font_scale)
+        PlaceFinder(area.body, fonts).pack(fill="x")
 
-        section(links, "縮網址", first=True)
-        form = ttk.Frame(card(links))
-        form.pack(fill="x", pady=px(links, 9))
-        form.columnconfigure(1, weight=1)
+        section(area.body, "開啟程式")
+        tray = "要設定時，在螢幕右下角的圖示按右鍵。"
+        columns = Columns(area.body, least=190, gap=16)
+        columns.pack(fill="x")
+        for name, note, command, mutex, where in (
+            ("診斷碼快查", "用病名、俗名或縮寫查 ICD-10、ICD-9。", self._launch_diagnosis_codes, DIAGNOSIS_MUTEX, ""),
+            ("排班程式", "依規則排出每月值班與每日工作。", self._launch_scheduler_program, SCHEDULER_MUTEX, "已經開著，請從工作列叫出它的視窗。"),
+            ("會診查詢", "定時查會診清單，寄信通知。", self._launch_consult_query_program, CONSULT_QUERY.single_instance_mutex, tray),
+            ("打卡程式", "上下班自動打卡，也能預約值班。", self._launch_autoclock_program, AUTOCLOCK.single_instance_mutex, tray),
+        ):
+            ToolCard(columns.add(), fonts, name, note, command, partial(is_instance_open, mutex), where).pack(fill="both", expand=True)
+
+        section(area.body, "縮網址")
+        form = ttk.Frame(area.body, style="Card.TFrame", padding=(fonts.px(22), fonts.px(16)))
+        form.pack(fill="x")
+        for column, weight in enumerate((3, 0, 2)):
+            form.columnconfigure(column, weight=weight)
         self.url_input_var, self.url_output_var = tk.StringVar(), tk.StringVar()
-        ttk.Label(form, text="長網址", padding=0).grid(row=0, column=0, sticky="w", padx=(0, 12))
         self.url_entry = ttk.Entry(form, textvariable=self.url_input_var)
-        self.url_entry.grid(row=0, column=1, sticky="ew")
+        self.url_entry.grid(row=0, column=0, sticky="ew")
         self.url_entry.bind('<Return>', lambda e: self._start_shorten_url())
-        self.shorten_btn = ttk.Button(form, text="縮網址", command=self._start_shorten_url)
-        self.shorten_btn.grid(row=0, column=2, padx=(8, 0))
-        ttk.Label(form, text="短網址", padding=0).grid(row=1, column=0, sticky="w", padx=(0, 12))
+        self.shorten_btn = ttk.Button(form, text="縮短並複製", command=self._start_shorten_url)
+        self.shorten_btn.grid(row=0, column=1, padx=fonts.px(12))
         self.url_output_entry = ttk.Entry(form, textvariable=self.url_output_var, state='readonly')
-        self.url_output_entry.grid(row=1, column=1, sticky="ew", pady=8)
-        self.url_status_label = ttk.Label(form, text="縮好後會自動複製。", style="Note.TLabel", padding=0)
-        self.url_status_label.grid(row=2, column=1, sticky="w")
+        self.url_output_entry.grid(row=0, column=2, sticky="ew")
+        self.url_status_label = ttk.Label(form, text="左邊貼上長網址後按 Enter，短網址會出現在右邊並複製好。", style="Note.TLabel", padding=0)
+        self.url_status_label.grid(row=1, column=0, columnspan=3, sticky="w", pady=(fonts.px(8), 0))
         area.follow_wheel()
 
     def _create_clinic_tab(self, tab):

@@ -1,5 +1,6 @@
 """Real Tk calendar reuse must preserve fresh data, controls and recovery."""
 import time
+import tkinter as tk
 from datetime import date
 from types import SimpleNamespace
 
@@ -11,15 +12,24 @@ from cmuh_common.roster.ui import day_tab
 
 
 def _settle(root, tab):
-    """等視窗大小定下來：連續五次都沒變才算。機器忙的時候大小會晚到，月曆就多畫一次。"""
-    before, same, deadline = None, 0, time.monotonic() + 5
+    """等視窗真的打開、大小定下來（連續五次都沒變）。機器忙的時候視窗會晚開，月曆就多畫一次。"""
+    root.deiconify()
+    before, same, deadline = None, 0, time.monotonic() + 20
     while same < 5 and time.monotonic() < deadline:
         root.update()
         canvas = tab._board.canvas
         now = (canvas.winfo_width(), canvas.winfo_height(), canvas.find_all())
-        before, same = now, same + 1 if now == before else 0
+        before, same = now, same + 1 if now == before and canvas.winfo_ismapped() and canvas.winfo_width() > 1 else 0
         time.sleep(0.02)
     assert same == 5
+
+
+def _pin(tab, width):
+    """月曆看到的大小固定。機器忙的時候，視窗大小的通知會晚到，月曆照規矩重畫一次，
+    就分不出是資料變了還是大小變了；這裡要測的是資料。"""
+    canvas = tab._board.canvas
+    height = tk.Misc.winfo_height(canvas)
+    canvas.winfo_width, canvas.winfo_height = lambda: width, lambda: height
 
 
 @pytest.fixture
@@ -34,6 +44,7 @@ def panel(tk_root, tmp_path):
         tk_root, RosterService(storage), SimpleNamespace(ym="2026-10"))
     tab.pack()
     _settle(tk_root, tab)
+    _pin(tab, tab._board.canvas.winfo_width())
     yield tab
     tab.destroy()
 
@@ -79,6 +90,15 @@ def test_lock_refresh_reuses_calendar_but_refreshes_validation_and_list(panel, m
     assert "⚠ anonymous current warning 2" in panel._warns.get(0, "end")
     assert "⚠ anonymous current warning 1" not in panel._warns.get(0, "end")
     assert _drawn(panel) == drawn
+
+
+def test_a_late_resize_notice_repaints_only_when_the_size_changed(panel):
+    drawn = _drawn(panel)
+    panel._board.canvas.event_generate("<Configure>", width=33, height=44)
+    assert _drawn(panel) == drawn
+    _pin(panel, panel._board.canvas.winfo_width() + 40)
+    panel._board.canvas.event_generate("<Configure>", width=33, height=44)
+    assert _drawn(panel) != drawn
 
 
 def test_same_dictionary_mutation_updates_calendar(panel):

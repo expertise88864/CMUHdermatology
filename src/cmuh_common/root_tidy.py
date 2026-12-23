@@ -2,16 +2,18 @@
 """主資料夾整理(使用者 2026-12-10:主資料夾只留要點的程式,其餘搬進子資料夾或刪掉)。
 
 診間電腦是線上更新的:新版把維護工具放進「維護工具」子資料夾、log 寫到 logs/,
-但更新程式不會刪掉根目錄的舊檔。這裡在背景清理時(cache_cleanup,持有更新寫入鎖)做兩件事:
+但更新程式不會刪掉根目錄的舊檔。這裡在背景清理時(cache_cleanup,持有更新寫入鎖)做三件事:
 
 1. 根目錄的舊工具檔:只有「維護工具」裡已經有新的那一份,而且根目錄這份的內容
    (換行統一成 LF 後)跟我們發過的某一版完全相同,才刪掉。被改過的檔案一律不動。
-2. 根目錄的舊 log:搬進 logs/(目標已經有同名檔時改名成 <名>.root-old;
+2. 不再提供的程式(GONE):啟動檔跟我們發過的某一版完全相同才刪,連同安裝時放在桌面、指向它的捷徑。
+3. 根目錄的舊 log:搬進 logs/(目標已經有同名檔時改名成 <名>.root-old;
    正在被別的程式寫、搬不動的,下次再試)。
 全部 best-effort:任何一步失敗都不影響其他功能。
 """
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import logging
 import os
@@ -75,6 +77,23 @@ RETIRED: dict = {
     }),
 }
 
+#: 不再提供的程式 → 發行過的每一版內容的 sha256(算法同上)。點座標偵測:使用者 2026-12-23「用不到了,整個刪掉」
+GONE: dict = {
+    "中國醫皮膚科點座標偵測程式.pyw": frozenset({
+        "02d2b9baae68a400f45a44b75afbf7446afdc936772c741d166b241fd7599f2a",
+        "07599ea16bf23974a63fa137079ad1561f488ac1628cd92bd3931b2a5fcae3a3",
+        "188cf8f13a9d9831445c1dddccc12098afd26aca70c0e430c6501040df1b438b",
+        "32c4c3e0f5e86b2f80205eda69f2db8d41161857da147b973bc109f1b7224637",
+        "5114fa143e909d40da5145468ae15a2afefe43f488f3de941dabcd3aa6643a2d",
+        "5208a1353e5f46e725077ce1ac83f0da1b0c21b7978eba7919e6a4e41e60e11d",
+        "6196891854178020c1b84052ffb373f736a07c3828046ee8a0f88db13fe1e0fa",
+        "6d046e5dbdbb0246581bee1abaafcfa2892ddab9417d6617dcf7f80fcacac55b",
+        "d2264f34e853e9c001a47d4207992ad2d2e595ff3b969d729714fda26fbb32f1",
+        "d506600804a86500425e149b94d988ea2e2f02b2d7a7c04b868113f9f0c2ae30",
+        "f7765331b2fc2d7b709bfab3e27df9646544f81e41172870fd47e86cf66a7f7b",
+    }),
+}
+
 #: 以前寫在根目錄的 log(含輪替的 .1–.3)
 ROOT_LOGS = ("automation_ui.log", "coord_detector.log", "app.log", "version_pointer.log",
              "update_recovery.log", "startup_crash.log")
@@ -103,6 +122,45 @@ def remove_retired_files(app_dir: str) -> list:
             logging.debug("[整理] 處理 %s 失敗,下次再試", name, exc_info=True)
     if removed:
         logging.info("[整理] 已移除根目錄搬到「%s」的舊檔:%s", TOOLS_DIRNAME, "、".join(removed))
+    return removed
+
+
+def _desktop() -> str:
+    """這個使用者的桌面;查不到回空字串。"""
+    folder = ctypes.create_unicode_buffer(260)
+    try:
+        return folder.value if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, folder) == 0 else ""
+    except (AttributeError, OSError):
+        return ""
+
+
+def _points_to(shortcut: str, target: str) -> bool:
+    """捷徑檔裡有沒有寫這個路徑(路徑在裡面是 UTF-16,起點可能是單數或雙數位置)。"""
+    with open(shortcut, "rb") as f:
+        data = f.read()
+    return any(target.lower() in data[start:].decode("utf-16-le", "ignore").lower() for start in (0, 1))
+
+
+def remove_gone_programs(app_dir: str, desktop: str | None = None) -> list:
+    """刪掉不再提供的程式:啟動檔和它的桌面捷徑。回傳刪掉的檔名。"""
+    removed = []
+    for name, known in GONE.items():
+        old = os.path.join(app_dir, name)
+        try:
+            if not os.path.isfile(old):
+                continue
+            if _digest(old) not in known:
+                logging.info("[整理] %s 跟發行版不同(可能被改過),保留", name)
+                continue
+            shortcut = os.path.join(_desktop() if desktop is None else desktop, os.path.splitext(name)[0] + ".lnk")
+            if os.path.isabs(shortcut) and os.path.isfile(shortcut) and _points_to(shortcut, old):
+                os.remove(shortcut)                     # 先刪捷徑:失敗的話啟動檔還在,下次會再試
+            os.remove(old)
+            removed.append(name)
+        except OSError:
+            logging.debug("[整理] 處理 %s 失敗,下次再試", name, exc_info=True)
+    if removed:
+        logging.info("[整理] 已移除不再提供的程式:%s", "、".join(removed))
     return removed
 
 
@@ -138,6 +196,10 @@ def tidy(app_dir: str) -> dict:
         out["removed"] = remove_retired_files(app_dir)
     except Exception:  # noqa: BLE001
         logging.debug("[整理] 舊檔清理失敗", exc_info=True)
+    try:
+        out["removed"] += remove_gone_programs(app_dir)
+    except Exception:  # noqa: BLE001
+        logging.debug("[整理] 不再提供的程式清理失敗", exc_info=True)
     try:
         out["moved_logs"] = move_root_logs(app_dir)
     except Exception:  # noqa: BLE001

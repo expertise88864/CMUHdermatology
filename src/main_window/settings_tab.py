@@ -50,6 +50,7 @@ from cmuh_common.settings_defaults import (
     restore_defaults as _restore_settings_defaults,
 )
 from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS, validate_threshold_entry
+from dxcodes import specialty
 
 # _appt_dict_ext_branch / _calendar_branch_sort_rank: 抽到 cmuh_common.appt_utils
 def _doctor_code_sort_key(doc_no) -> tuple:
@@ -99,6 +100,7 @@ class SettingsTabMixin:
         f_sm: int
         out_of_hospital_var: Any
         quick_text_f8_var: Any
+        diagnosis_specialties_var: Any
         refresh_all_calendars: Any
         root: Any
         status_text: Any
@@ -219,6 +221,7 @@ class SettingsTabMixin:
         except Exception:
             qt = F8_QUICK_TEXT_DEFAULT
         _new_thresholds['quick_text_f8'] = qt if qt else F8_QUICK_TEXT_DEFAULT
+        _new_thresholds['diagnosis_specialties'] = [name for name in self.diagnosis_specialties_var.get().split("、") if name]
         # 從 Listbox 同步止掛提醒收件人（若 UI 已建立）
         _new_alert_recipients = list(self.alert_email_recipients)
         if hasattr(self, 'alert_mail_listbox') and self.alert_mail_listbox is not None:
@@ -588,6 +591,8 @@ class SettingsTabMixin:
             var = getattr(self, attr, None)
             if var is not None:
                 var.set(self.threshold_settings.get(key, fallback))
+        if getattr(self, 'diagnosis_specialties_var', None) is not None:
+            self.diagnosis_specialties_var.set("、".join(specialty.clean(self.threshold_settings.get("diagnosis_specialties"))))
         # 影子快照要跟著走,否則止掛提醒仍沿用還原前的開關
         self._sync_alert_enabled_snapshot()
 

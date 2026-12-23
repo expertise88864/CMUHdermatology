@@ -246,9 +246,9 @@ def test_saved_python_comes_first(tmp_path):
 
 @windows
 def test_shortcuts_point_to_pythonw_and_failure_is_visible(tmp_path):
-    """真正的五個中文程式名,任何系統語系都要建得起來(CI 是英文版 Windows)。"""
+    """真正的四個中文程式名,任何系統語系都要建得起來(CI 是英文版 Windows)。"""
     app = _app(tmp_path / "程式 資料夾")
-    names = ["中國醫皮膚科主程式", "中國醫皮膚科排班程式", "中國醫皮膚科打卡程式", "中國醫皮膚科會診查詢程式", "中國醫皮膚科點座標偵測程式"]
+    names = ["中國醫皮膚科主程式", "中國醫皮膚科排班程式", "中國醫皮膚科打卡程式", "中國醫皮膚科會診查詢程式"]
     for n in names:
         (app / f"{n}.pyw").write_text("x", encoding="utf-8")
     desk = tmp_path / "OneDrive" / "桌面"
