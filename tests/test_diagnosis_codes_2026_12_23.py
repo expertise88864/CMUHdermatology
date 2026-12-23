@@ -138,7 +138,7 @@ def test_an_icd9_code_finds_everything_that_maps_to_it(book, search):
 
 
 @pytest.mark.parametrize("query, expected, said", [
-    ("psoriais", "L40.0", "psoriasis"), ("蕁麻診", "L50.9", "蕁麻疹"),          # 打錯字
+    ("psoriais", "L40.9", "psoriasis"), ("蕁麻診", "L50.9", "蕁麻疹"),          # 打錯字
     ("香港腳 右腳", "B35.3", "香港腳"),                                          # 這個診斷不分部位
 ])
 def test_when_nothing_matches_it_loosens_and_says_so(search, query, expected, said):

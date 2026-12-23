@@ -10,7 +10,7 @@ ALIASES = {
     "E11.4": "糖尿病神經病變", "E11.2": "糖尿病腎病變、DKD", "E16.2": "低血糖、hypoglycemia", "R73.03": "糖尿病前期、prediabetes",
     "R73.9": "高血糖、hyperglycemia", "E78": "高血脂、血脂異常、hyperlipidemia、dyslipidemia", "E78.0": "高膽固醇、膽固醇過高",
     "E78.1": "高三酸甘油脂、三酸甘油脂過高、hypertriglyceridemia", "E05": "甲亢、甲狀腺亢進、甲狀腺機能亢進、hyperthyroidism",
-    "E05.0": "Graves disease、葛瑞夫茲病、凸眼性甲狀腺腫", "E03": "甲低、甲狀腺低下、甲狀腺機能低下、hypothyroidism", "E04": "甲狀腺腫大、goiter",
+    "E05.00": "pretibial myxedema、脛前黏液水腫", "E05.0": "Graves disease、葛瑞夫茲病、凸眼性甲狀腺腫", "E03": "甲低、甲狀腺低下、甲狀腺機能低下、hypothyroidism", "E04": "甲狀腺腫大、goiter",
     "E04.1": "甲狀腺結節、thyroid nodule", "E06.3": "橋本氏甲狀腺炎、Hashimoto", "E66": "肥胖症、obesity", "E87.6": "低血鉀、hypokalemia",
     "E87.5": "高血鉀、hyperkalemia", "E87.1": "低血鈉、hyponatremia", "E24": "庫欣氏症、Cushing", "E27.4": "腎上腺功能不全、adrenal insufficiency",
     "E22.1": "高泌乳激素", "E86.0": "脫水、dehydration", "E46": "營養不良、malnutrition", "E55.9": "維生素D缺乏、vitamin D deficiency",
@@ -20,7 +20,7 @@ ALIASES = {
     "D72.829": "白血球過多、leukocytosis", "D66": "血友病、A型血友病、hemophilia", "D45": "真性紅血球增多症、polycythemia vera",
     "D47.3": "原發性血小板增多症、essential thrombocythemia", "D46": "骨髓增生不良症候群、MDS",
     # 感染
-    "A15": "TB、肺結核、tuberculosis", "A41.9": "敗血症、sepsis", "A09": "腸胃炎、急性腸胃炎、AGE、gastroenteritis", "A90": "登革熱、dengue",
+    "A15": "TB、肺結核、tuberculosis", "A41.9": "敗血症、sepsis", "A09": "腸胃炎、急性腸胃炎、AGE、infectious gastroenteritis", "A90": "登革熱、dengue",
     "B15": "A肝、A型肝炎", "B16": "急性B型肝炎", "B18.1": "B肝帶原、B型肝炎帶原、HBV carrier、hepatitis B、HBV infection", "J09 J10 J11": "流感、flu、influenza",
     "U07.1": "新冠、新冠肺炎、武漢肺炎、COVID、COVID-19", "B34.9": "病毒感染、viral infection", "B27": "傳染性單核球增多症、EBV、mono",
     "B25": "CMV、巨細胞病毒", "A49.02": "MRSA", "M86": "骨髓炎、osteomyelitis",
@@ -46,9 +46,9 @@ ALIASES = {
     "I34.0": "二尖瓣逆流、二尖瓣閉鎖不全", "I34.1": "二尖瓣脫垂、MVP", "I47.1": "PSVT、SVT、陣發性上心室頻脈", "I49.3": "VPC、PVC、心室早期收縮", "I49.1": "APC、心房早期收縮",
     "I49.9": "心律不整、arrhythmia", "R00.2": "心悸、palpitation", "R00.0": "心跳過快、tachycardia", "R00.1": "心跳過慢、bradycardia",
     "I82": "DVT、深部靜脈栓塞、深層靜脈血栓", "I26": "PE、肺栓塞、pulmonary embolism", "I73.9": "PAOD、PAD、周邊動脈阻塞、周邊血管疾病", "I71": "主動脈瘤、AAA、aortic aneurysm",
-    "I33.0": "感染性心內膜炎、IE、endocarditis", "K64": "痔瘡、痔、hemorrhoid",
+    "I33.0": "感染性心內膜炎、IE、infective endocarditis", "K64": "痔瘡、痔、hemorrhoid",
     # 呼吸、耳鼻喉
-    "J00": "感冒、普通感冒、傷風、common cold", "J06.9": "URI、URTI、感冒、上呼吸道感染", "J02": "咽喉炎、喉嚨發炎、咽炎、pharyngitis", "R07.0": "喉嚨痛、sore throat",
+    "J00": "感冒、普通感冒、傷風、common cold", "J06.9": "URI、URTI、感冒、上呼吸道感染", "J02": "咽喉炎、喉嚨發炎、咽炎、pharyngitis、sore throat", "R07.0": "喉嚨痛、throat pain",
     "J03": "扁桃腺炎、扁桃腺發炎、tonsillitis", "J01 J32": "鼻竇炎、sinusitis", "J30": "過敏性鼻炎、鼻過敏、AR、allergic rhinitis", "J33": "鼻息肉、nasal polyp",
     "J34.2": "鼻中隔彎曲、NSD", "J45": "氣喘、哮喘、asthma", "J44": "COPD、慢性阻塞性肺病、慢性阻塞性肺疾病", "J43": "肺氣腫、emphysema", "J47": "支氣管擴張症、bronchiectasis",
     "J20": "急性支氣管炎、acute bronchitis", "J18": "肺炎、pneumonia", "J84": "間質性肺病、肺纖維化、ILD", "J84.112": "IPF、特發性肺纖維化", "J90": "肋膜積水、胸腔積液、胸水、pleural effusion",
@@ -67,7 +67,7 @@ ALIASES = {
     # 腎臟、泌尿
     "N18": "CKD、慢性腎臟病、慢性腎衰竭、腎衰竭、chronic kidney disease", "N18.6": "ESRD、末期腎病、末期腎衰竭、尿毒症、洗腎、uremia", "Z99.2": "洗腎、血液透析、腹膜透析、hemodialysis、dialysis",
     "N17": "AKI、ARF、急性腎衰竭、急性腎損傷", "N04": "腎病症候群、nephrotic syndrome", "N39.0": "UTI、泌尿道感染、尿路感染、urinary tract infection", "N30": "膀胱炎、cystitis",
-    "N10": "APN、急性腎盂腎炎、pyelonephritis", "N20": "腎結石、尿路結石、輸尿管結石、renal stone、kidney stone", "N13.3": "腎水腫、hydronephrosis", "N28.1": "腎囊腫、renal cyst",
+    "N10": "APN、急性腎盂腎炎、acute pyelonephritis", "N20": "腎結石、尿路結石、輸尿管結石、renal stone、kidney stone", "N13.3": "腎水腫、hydronephrosis", "N28.1": "腎囊腫、renal cyst",
     "N40": "BPH、攝護腺肥大、前列腺肥大、良性攝護腺肥大", "N41": "攝護腺炎、前列腺炎、prostatitis", "N52": "ED、勃起功能障礙、陽痿、陽萎、erectile dysfunction", "N32.81": "膀胱過動症、OAB",
     "R31": "血尿、hematuria", "R80": "蛋白尿、proteinuria", "R35.0": "頻尿、urinary frequency", "R32": "尿失禁、漏尿、incontinence",
     # 婦產
@@ -105,7 +105,7 @@ ALIASES = {
     "I35.0": "主動脈瓣狹窄、aortic stenosis", "I35.1": "主動脈瓣逆流、主動脈瓣閉鎖不全、aortic regurgitation", "I07.1 I36.1": "三尖瓣逆流、三尖瓣閉鎖不全、tricuspid regurgitation",
     "I44.0": "一度房室傳導阻滯、first degree AV block", "I44.2": "完全房室傳導阻滯、complete AV block、CAVB", "I45.10": "右束支傳導阻滯、RBBB", "I44.7": "左束支傳導阻滯、LBBB",
     "I49.5": "病竇症候群、sick sinus syndrome、SSS", "I45.6": "預激症候群、WPW、Wolff-Parkinson-White", "I47.2": "心室頻脈、心室心搏過速、ventricular tachycardia", "I49.01": "心室顫動、ventricular fibrillation、Vf",
-    "I48.0": "陣發性心房顫動、paroxysmal AF、PAF", "I51.7": "心臟肥大、心室肥厚、LVH、cardiomegaly", "I30": "急性心包膜炎、心包炎、pericarditis", "I31.3": "心包膜積液、pericardial effusion", "I40": "急性心肌炎、myocarditis",
+    "I48.0": "陣發性心房顫動、paroxysmal AF、PAF", "I51.7": "心臟肥大、心室肥厚、LVH、cardiomegaly", "I30": "急性心包膜炎、心包炎、acute pericarditis", "I31.3": "心包膜積液、pericardial effusion", "I40": "急性心肌炎、myocarditis",
     "I46": "心跳停止、心搏停止、cardiac arrest、OHCA、IHCA", "R57.0": "心因性休克、cardiogenic shock", "I70.2": "下肢動脈硬化、下肢動脈阻塞", "I65.2": "頸動脈狹窄、carotid stenosis", "I71.0": "主動脈剝離、aortic dissection",
     "I27.2": "肺動脈高壓、肺高壓、pulmonary hypertension", "I80": "靜脈炎、血栓性靜脈炎、thrombophlebitis", "Z95.1": "冠狀動脈繞道術後、CABG",
     # 胸腔
@@ -115,7 +115,7 @@ ALIASES = {
     # 腸胃、肝膽、一般外科
     "K22.0": "食道弛緩不能、賁門失弛緩症、achalasia", "K22.7": "巴瑞特食道、Barrett", "I85.0": "食道靜脈曲張、esophageal varices、EV", "K44": "食道裂孔疝氣、橫膈疝氣、hiatal hernia", "K28": "胃空腸潰瘍、marginal ulcer",
     "K31.84": "胃輕癱、gastroparesis", "K42": "臍疝氣、umbilical hernia", "K43": "腹壁疝氣、切口疝氣、incisional hernia、ventral hernia", "K62.1": "直腸息肉、rectal polyp", "K61.0": "肛門周圍膿瘍、肛門膿腫、perianal abscess",
-    "K62.5": "血便、肛門出血、hematochezia、anal bleeding", "K92.1": "黑便、解黑便、melena、tarry stool", "K92.0": "吐血、hematemesis", "K65": "腹膜炎、peritonitis", "K55.0": "缺血性腸炎、腸缺血、ischemic colitis", "K90.0": "乳糜瀉、celiac disease",
+    "K62.5": "血便、肛門出血、anal bleeding", "K92.1": "黑便、hematochezia、解黑便、melena、tarry stool", "K92.0": "吐血、hematemesis", "K65": "腹膜炎、peritonitis", "K55.0": "缺血性腸炎、腸缺血、ischemic colitis", "K90.0": "乳糜瀉、celiac disease",
     "K72": "肝衰竭、猛爆性肝炎、hepatic failure", "K76.6": "門脈高壓、portal hypertension", "K75.0": "肝膿瘍、肝膿腫、liver abscess", "K76.89": "肝囊腫、liver cyst、FNH", "D18.03": "肝血管瘤、liver hemangioma、hepatic hemangioma",
     "K74.3": "原發性膽汁性肝硬化、原發性膽道膽管炎、PBC", "K83.01": "原發性硬化性膽管炎、PSC", "K82.4": "膽囊息肉、gallbladder polyp、GB polyp", "K80.5": "總膽管結石、膽管結石、CBD stone", "K86.1": "慢性胰臟炎、chronic pancreatitis",
     "K86.2": "胰臟囊腫、pancreatic cyst", "B96.81": "幽門螺旋桿菌、幽門螺旋桿菌感染、幽門桿菌、H. pylori、Helicobacter pylori", "K14": "舌頭疾病、舌炎", "K11.2": "唾液腺炎、sialadenitis", "K08.89": "牙痛、toothache", "K04.0": "牙髓炎、pulpitis", "K04.7": "根尖膿瘍、periapical abscess",
@@ -135,7 +135,7 @@ ALIASES = {
     "G44.0": "叢發性頭痛、cluster headache", "G12.21": "漸凍症、肌萎縮性側索硬化症、ALS", "G54.0": "臂神經叢病變、胸廓出口症候群、TOS、thoracic outlet syndrome", "G56.2": "肘隧道症候群、尺神經病變、cubital tunnel", "G57.0": "坐骨神經病變、梨狀肌症候群、piriformis syndrome",
     "G57.5": "跗隧道症候群、tarsal tunnel", "G51.3": "半面痙攣、半邊顏面痙攣、hemifacial spasm", "G24.5": "眼皮痙攣、眼瞼痙攣", "G24.3": "痙攣性斜頸、cervical dystonia", "G47.4": "猝睡症、narcolepsy", "G80": "腦性麻痺、cerebral palsy、CP", "G81": "偏癱、半身不遂、半身癱瘓、hemiplegia",
     "G82.2": "下半身癱瘓、paraplegia", "I62.0": "硬腦膜下出血、SDH、subdural hematoma", "I67.1": "腦動脈瘤、cerebral aneurysm", "Q28.2": "腦動靜脈畸形、AVM", "D32": "腦膜瘤、meningioma", "D33.3": "聽神經瘤、acoustic neuroma、vestibular schwannoma", "G45.4": "暫時性全面失憶症、TGA",
-    "R20.2": "麻木感、手麻、腳麻、numbness、paresthesia", "R25.1": "顫抖、發抖、tremor", "R47.0": "失語症、aphasia", "F34.1": "輕鬱症、持續性憂鬱症、dysthymia", "F40.1": "社交恐懼症、社交焦慮症、social phobia", "F45": "身心症、身體化症、somatization", "F50.0": "厭食症、神經性厭食症、anorexia nervosa",
+    "R20.2": "麻木感、手麻、腳麻、paresthesia", "R20.0": "numbness、感覺喪失", "R25.1": "顫抖、發抖、tremor", "R47.0": "失語症、aphasia", "F34.1": "輕鬱症、持續性憂鬱症、dysthymia", "F40.1": "社交恐懼症、社交焦慮症、social phobia", "F45": "身心症、身體化症、somatization", "F50.0": "厭食症、神經性厭食症、anorexia nervosa",
     "F50.2": "暴食症、神經性暴食症、bulimia", "F22": "妄想症、delusional disorder", "F95": "抽動症、妥瑞氏症、Tourette、tic disorder", "F80": "語言發展遲緩、speech delay", "F88 F89": "發展遲緩、developmental delay", "F70": "輕度智能障礙、mild intellectual disability",
     # 骨科、復健、風濕
     "M16": "髖關節炎、髖關節退化、OA hip", "M19.0": "關節退化", "M50": "頸椎椎間盤突出、頸椎病、cervical HIVD", "M51.2": "腰椎椎間盤突出、lumbar HIVD", "M54.1": "神經根病變、神經根壓迫、radiculopathy", "M53.3": "尾骨痛、薦髂關節疼痛、coccydynia", "M62.83": "肌肉痙攣、muscle spasm",
@@ -158,7 +158,7 @@ ALIASES = {
     "N61": "乳腺炎、乳房發炎、mastitis", "N60.1": "乳房纖維囊腫、fibrocystic breast", "N64.4": "乳房疼痛、mastalgia", "N62": "男性女乳症、乳房肥大、gynecomastia", "D05.1": "乳管原位癌、DCIS", "Z30": "避孕、contraception", "Z12.4": "子宮頸抹片、抹片、pap smear", "Z12.31": "乳房攝影、mammography",
     # 血液、腫瘤
     "D55.0": "蠶豆症、G6PD、G6PD deficiency", "D57": "鐮刀型貧血、sickle cell", "D59.1": "自體免疫性溶血性貧血、AIHA", "D61.81": "全血球低下、pancytopenia", "D72.819": "白血球過低、白血球低下、leukopenia", "D68.0": "類血友病、von Willebrand disease、VWD", "D65": "瀰漫性血管內凝血、DIC", "D75.1": "紅血球過多、polycythemia",
-    "R16.1": "脾臟腫大、脾腫大、splenomegaly", "C17": "小腸癌", "C21": "肛門癌、anal ca", "C24": "膽管癌、壺腹癌、cholangiocarcinoma", "C22.1": "肝內膽管癌、intrahepatic cholangiocarcinoma", "C37": "胸腺癌、thymic ca", "D15.0": "胸腺瘤、thymoma", "C45": "間皮瘤、mesothelioma", "C48": "後腹腔惡性腫瘤", "C49": "軟組織肉瘤、肉瘤、sarcoma",
+    "R16.1": "脾臟腫大、脾腫大、splenomegaly", "C17": "小腸癌", "C21": "肛門癌、anal ca", "C24": "膽管癌、壺腹癌、extrahepatic cholangiocarcinoma", "C49.9": "angiosarcoma、血管肉瘤", "C22.1": "肝內膽管癌、cholangiocarcinoma、intrahepatic cholangiocarcinoma", "C37": "胸腺癌、thymic ca", "D15.0": "胸腺瘤、thymoma", "C45": "間皮瘤、mesothelioma", "C48": "後腹腔惡性腫瘤", "C49": "軟組織肉瘤、肉瘤、sarcoma",
     "C40 C41": "骨癌、骨肉瘤、osteosarcoma", "C51": "外陰癌、vulvar ca", "C52": "陰道癌、vaginal ca", "C60": "陰莖癌、penile ca", "C74": "腎上腺癌", "C30 C31": "鼻腔癌、鼻竇癌", "C10": "口咽癌、oropharyngeal ca", "C09": "扁桃腺癌、tonsil ca", "C12 C13": "下咽癌、hypopharyngeal ca", "C07 C08": "唾液腺癌、腮腺癌、parotid ca", "C77": "淋巴結轉移、lymph node metastasis",
     "C80": "原發部位不明癌症、CUP", "C81": "何杰金氏淋巴瘤、Hodgkin", "C83.3": "瀰漫性大B細胞淋巴瘤、DLBCL", "C82": "濾泡性淋巴瘤、follicular lymphoma", "D47.2": "意義未明單株免疫球蛋白增高、MGUS", "D37 D38 D39 D40 D41 D44 D48": "性質未明腫瘤、行為未明腫瘤", "Z85": "癌症病史、history of cancer",
     # 感染、兒科、急診、其他
@@ -173,6 +173,84 @@ ALIASES = {
 }
 
 #: 同一種病有好幾個代碼時，最常用的那個排前面
+
+#: 病歷常寫、官方名稱和英文索引都沒有，或索引給的不合用的寫法：整個詞就是這個意思時用這個代碼
+MEANS = {
+    "A04.72": "C. difficile colitis、CDI、pseudomembranous colitis", "A15.0": "pulmonary TB、pulmonary tuberculosis", "A18.2": "tuberculous lymphadenitis、TB lymphadenitis、scrofula、淋巴結核",
+    "A41.9": "sepsis、敗血症", "A49.02": "MRSA infection", "A49.9": "bacterial infection", "A53.9": "syphilis", "A92.5": "Zika、Zika virus infection", "A98.4": "Ebola", "B18.1": "B型肝炎、B肝、慢性B型肝炎",
+    "B18.2": "C型肝炎、C肝、慢性C型肝炎", "B20": "HIV、HIV infection、愛滋病", "B25.9": "CMV infection", "B27.90": "infectious mono、IM infection、傳染性單核球增多症", "B34.9": "viral infection、病毒感染", "B54": "malaria、瘧疾",
+    "B96.81": "H. pylori infection、HP infection、幽門螺旋桿菌感染、Helicobacter pylori infection", "B97.4": "RSV infection", "C11.9": "NPC、nasopharyngeal carcinoma、鼻咽癌", "C22.0": "HCC、hepatoma",
+    "C34.90": "lung adenocarcinoma、lung cancer、lung ca、肺腺癌、NSCLC、SCLC", "C41.9": "Ewing sarcoma、osteosarcoma、骨肉瘤", "C49.9": "sarcoma、soft tissue sarcoma、STS、hemangiosarcoma",
+    "C49.A0": "GIST、gastrointestinal stromal tumor", "C49.A2": "gastric GIST、stomach GIST", "C54.1": "endometrial cancer、endometrial ca、子宮內膜癌", "C64.9": "RCC",
+    "C71.9": "glioblastoma、GBM、brain tumor malignant", "C74.90": "neuroblastoma、神經母細胞瘤", "C78.00": "lung metastasis、lung mets、肺轉移", "C78.7": "liver metastasis、liver mets、肝轉移",
+    "C79.31": "brain metastasis、brain mets、腦轉移", "C79.51": "bone metastasis、bone mets、骨轉移", "C83.30": "DLBCL", "C85.90": "lymphoma、淋巴瘤", "C91.00": "ALL leukemia", "C91.10": "CLL", "C92.00": "AML",
+    "C92.10": "CML", "D13.7": "insulinoma、胰島素瘤", "D21.9": "leiomyoma", "D25.9": "uterine leiomyoma、uterine myoma、子宮平滑肌瘤", "D35.00": "pheochromocytoma、嗜鉻細胞瘤", "D46.9": "MDS、myelodysplastic syndrome",
+    "D47.2": "MGUS", "D56.9": "地中海貧血、地中海型貧血、thalassemia", "D59.30": "HUS、hemolytic uremic syndrome", "D69.3": "ITP、immune thrombocytopenia", "D75.1": "secondary polycythemia",
+    "E03.9": "hypothyroid、hypothyroidism、甲狀腺低下、甲狀腺功能低下", "E04.1": "thyroid nodule、甲狀腺結節", "E05.90": "hyperthyroid、hyperthyroidism、thyrotoxicosis", "E05.91": "thyroid storm、甲狀腺風暴",
+    "E06.3": "Hashimoto disease、Hashimoto's disease、橋本氏甲狀腺炎", "E10.9": "T1DM、type 1 DM、type I DM、第一型糖尿病", "E11.00": "HHS、hyperosmolar hyperglycemic state", "E11.10": "DKA、diabetic ketoacidosis、糖尿病酮酸中毒",
+    "E11.21": "diabetic nephropathy、DM nephropathy、糖尿病腎病變", "E11.22": "diabetic kidney disease、DKD、diabetic CKD", "E11.319": "diabetic retinopathy、DM retinopathy、糖尿病視網膜病變",
+    "E11.40": "diabetic neuropathy、DM neuropathy、糖尿病神經病變", "E11.51": "diabetic PAD", "E11.65": "hyperglycemia due to DM、poorly controlled DM", "E11.9": "T2DM、type 2 DM、type II DM、第二型糖尿病",
+    "E16.2": "hypoglycemia、低血糖", "E22.2": "SIADH", "E55.0": "rickets、佝僂病", "E55.9": "維生素D缺乏、vitamin D insufficiency", "E70.0": "phenylketonuria、PKU、苯酮尿症", "E78.00": "hypercholesterolemia、高膽固醇血症",
+    "E78.1": "hypertriglyceridemia、高三酸甘油酯血症", "E83.42": "hypomagnesemia、低血鎂", "E87.20": "metabolic acidosis、代謝性酸中毒", "F10.20": "alcoholism、alcohol use disorder、AUD、酒癮", "F20.9": "schizophrenia、思覺失調症",
+    "F31.9": "bipolar affective disorder、BAD、躁鬱症", "F32.9": "MDD、major depression、major depressive disorder、重度憂鬱症", "F33.9": "recurrent MDD", "F41.1": "GAD",
+    "F42.9": "OCD、obsessive-compulsive disorder、強迫症", "F43.10": "PTSD、創傷後壓力症候群", "F45.8": "psychogenic pruritus", "F80.81": "stuttering、口吃", "F90.9": "ADHD、過動症", "F98.0": "遺尿症",
+    "G12.21": "ALS、amyotrophic lateral sclerosis、漸凍人", "G30.9": "AD dementia", "G31.84": "MCI、mild cognitive impairment、輕度認知障礙", "G35": "MS、multiple sclerosis",
+    "G36.0": "NMO、neuromyelitis optica、NMOSD", "G40.901": "status epilepticus、癲癇重積狀態", "G43.109": "migraine with aura", "G43.909": "migraine、偏頭痛", "G44.1": "vascular headache",
+    "G47.33": "OSA、OSAS、睡眠呼吸中止症、阻塞性睡眠呼吸中止症", "G56.20": "cubital tunnel syndrome、ulnar neuropathy", "G56.30": "radial nerve palsy", "G57.10": "meralgia paresthetica", "G57.50": "tarsal tunnel syndrome",
+    "G61.81": "CIDP", "G70.00": "MG、myasthenia gravis、重症肌無力", "G91.2": "NPH、normal pressure hydrocephalus", "G91.9": "水腦症", "H02.409": "ptosis、眼瞼下垂", "H04.129": "dry eye disease、乾眼症",
+    "H25.9": "senile cataract", "H26.9": "cataract、白內障", "H35.3190": "dry AMD", "H35.3290": "wet AMD", "H35.349": "macular hole、黃斑部裂孔", "H40.9": "青光眼", "H43.399": "floaters、vitreous floaters、飛蚊症",
+    "H50.9": "斜視、squint", "H61.20": "cerumen、耳垢栓塞、earwax", "H69.80": "eustachian tube dysfunction、ETD、耳咽管功能障礙", "H72.90": "tympanic membrane perforation、eardrum perforation、耳膜破裂、耳膜穿孔",
+    "H81.10": "BPPV、良性陣發性姿勢性眩暈、耳石脫落", "H90.2": "CHL、conductive hearing loss", "H90.3": "SNHL、sensorineural hearing loss、感音性聽力障礙", "H91.10": "presbycusis、老年性聽力障礙", "H92.09": "otalgia、耳痛",
+    "I06.0": "rheumatic aortic stenosis", "I10": "essential hypertension、高血壓病", "I21.4": "NSTEMI、非ST段上升心肌梗塞", "I21.9": "heart attack、心肌梗塞、acute MI", "I25.10": "CAD、coronary heart disease、CHD",
+    "I25.2": "old MI、OMI、陳舊性心肌梗塞", "I34.0": "mitral regurgitation、MR、二尖瓣逆流", "I35.0": "aortic stenosis", "I35.1": "aortic regurgitation、aortic insufficiency", "I36.1": "tricuspid regurgitation、三尖瓣逆流",
+    "I42.2": "HCM、hypertrophic cardiomyopathy、肥厚性心肌病變", "I44.2": "complete AV block、CAVB、third degree AV block", "I44.30": "AV block、AVB、atrioventricular block、房室傳導阻滯", "I45.6": "WPW syndrome、WPW",
+    "I48.91": "atrial fibrillation、Af", "I48.92": "atrial flutter、AFL、心房撲動", "I49.1": "APC、PAC、atrial premature contraction", "I49.9": "arrhythmia、心律不整", "I50.20": "HFrEF、systolic heart failure",
+    "I50.30": "HFpEF、diastolic heart failure", "I50.9": "CHF、心臟衰竭、心衰竭", "I61.9": "ICH、intracerebral hemorrhage、腦出血、hemorrhagic stroke、出血性中風",
+    "I63.9": "stroke、CVA、中風、腦中風、ischemic stroke、缺血性中風、腦梗塞、cerebral infarction", "I67.1": "cerebral aneurysm、腦動脈瘤", "I71.40": "AAA、abdominal aortic aneurysm、腹主動脈瘤", "I71.9": "aortic aneurysm、主動脈瘤",
+    "I73.9": "PAD、PAOD、peripheral arterial disease、周邊動脈疾病", "I77.6": "arteritis", "I82.409": "深層靜脈栓塞、深部靜脈栓塞、深層靜脈血栓", "J02.9": "acute pharyngitis、急性咽喉炎、急性咽炎、喉嚨發炎", "J15.9": "bacterial pneumonia",
+    "J18.0": "bronchopneumonia", "J18.9": "CAP、community acquired pneumonia、HAP、hospital acquired pneumonia", "J30.9": "AR、allergic rhinitis、過敏性鼻炎", "J32.9": "鼻竇炎、sinusitis",
+    "J38.00": "vocal cord palsy、聲帶麻痺", "J44.1": "AECOPD、COPD with acute exacerbation、acute exacerbation of COPD、慢性阻塞性肺病急性發作",
+    "J45.901": "asthma with acute exacerbation、acute exacerbation of asthma、asthma attack、氣喘急性發作", "J45.909": "bronchial asthma、支氣管氣喘", "J69.0": "aspiration pneumonia、吸入性肺炎",
+    "J84.9": "ILD、interstitial lung disease、間質性肺病", "J98.11": "atelectasis、肺塌陷", "K11.7": "xerostomia、口乾症", "K21.9": "胃食道逆流疾病、GERD without esophagitis",
+    "K22.6": "Mallory-Weiss tear、Mallory-Weiss syndrome", "K25.9": "gastric ulcer", "K26.9": "duodenal ulcer", "K52.9": "acute gastroenteritis、gastroenteritis", "K57.30": "colon diverticulosis、大腸憩室",
+    "K58.9": "IBS、大腸激躁症", "K63.5": "colon polyp、大腸息肉", "K65.2": "SBP、spontaneous bacterial peritonitis", "K68.12": "psoas abscess、iliopsoas abscess",
+    "K70.30": "alcoholic cirrhosis、alcoholic liver cirrhosis", "K74.60": "LC、liver cirrhosis", "K75.9": "hepatitis、肝炎", "K76.0": "NAFLD、NASH、MASLD",
+    "K80.20": "gallstone、gallbladder stone、GB stone、cholelithiasis、膽結石、膽囊結石", "K83.1": "biliary obstruction、obstructive jaundice", "K92.2": "GI bleeding、GIB、UGIB、LGIB、腸胃道出血",
+    "L56.0": "phototoxic dermatitis", "L56.1": "photoallergic dermatitis", "L65.8": "traction alopecia", "L66.3": "dissecting cellulitis of scalp、dissecting cellulitis",
+    "L73.8": "sebaceous hyperplasia", "L81.9": "hyperpigmentation、hypopigmentation、色素沉著", "M06.4": "inflammatory polyarthritis", "M06.9": "rheumatoid arthritis、RA、類風濕性關節炎",
+    "M08.00": "juvenile idiopathic arthritis、JIA、juvenile rheumatoid arthritis、JRA、幼年型關節炎", "M16.9": "hip OA、OA hip、coxarthrosis", "M17.9": "knee OA、OA knee、gonarthrosis、osteoarthritis of knee、膝關節炎",
+    "M19.90": "OA、osteoarthritis、退化性關節炎", "M1A.9XX1": "gouty tophi、tophaceous gout、gout with tophi、tophi、痛風石、gouty tophus", "M30.1": "EGPA、Churg-Strauss syndrome",
+    "M31.19": "TTP、thrombotic thrombocytopenic purpura", "M31.30": "GPA、granulomatosis with polyangiitis、Wegener granulomatosis", "M31.6": "giant cell arteritis、GCA、temporal arteritis、巨細胞動脈炎",
+    "M31.7": "MPA、microscopic polyangiitis", "M35.00": "Sjögren syndrome、Sjogren syndrome", "M35.1": "MCTD、mixed connective tissue disease",
+    "M35.9": "CTD、UCTD、undifferentiated connective tissue disease", "M45.9": "AS、ankylosing spondylitis", "M47.812": "cervical spondylosis、C-spine spondylosis",
+    "M47.816": "lumbar spondylosis、L-spine spondylosis", "M48.061": "lumbar spinal stenosis、腰椎狹窄", "M50.20": "cervical HIVD、頸椎椎間盤突出", "M51.26": "HIVD、herniated intervertebral disc、椎間盤突出",
+    "M54.12": "cervical radiculopathy、頸椎神經根病變", "M54.16": "lumbar radiculopathy、腰椎神經根病變", "M54.2": "neck pain、cervicalgia、頸痛", "M54.50": "LBP、low back pain、下背痛", "M65.30": "trigger finger、板機指",
+    "M75.100": "rotator cuff tear、旋轉肌撕裂", "M75.40": "impingement syndrome of shoulder、shoulder impingement", "M79.10": "myalgia、肌肉痛", "M79.18": "myofascial pain syndrome、MPS、肌筋膜疼痛症候群",
+    "M80.08XA": "osteoporotic compression fracture", "M81.0": "osteoporosis、骨質疏鬆", "M87.9": "avascular necrosis、AVN、缺血性骨壞死", "N01.9": "RPGN、rapidly progressive glomerulonephritis",
+    "N04.0": "minimal change disease、MCD", "N05.1": "FSGS、focal segmental glomerulosclerosis", "N05.2": "membranous nephropathy、membranous glomerulonephritis、MGN", "N13.30": "腎水腫", "N18.6": "ESRD、末期腎病",
+    "N19": "renal failure、腎衰竭、腎功能衰竭", "N20.1": "ureteral stone、ureter stone、輸尿管結石", "N39.0": "urosepsis、泌尿道感染", "N39.3": "SUI、stress urinary incontinence、應力性尿失禁", "N39.41": "urge incontinence、急迫性尿失禁",
+    "N40.0": "BPH、benign prostatic hyperplasia、良性攝護腺肥大", "N40.1": "BPH with LUTS", "N43.3": "陰囊水腫", "N73.9": "PID、pelvic inflammatory disease、骨盆腔發炎", "N75.0": "Bartholin cyst、Bartholin's cyst、巴氏腺囊腫",
+    "N80.129": "endometrioma", "N80.9": "子宮內膜異位症、endometriosis", "N81.4": "uterine prolapse、子宮脫垂", "N83.209": "ovarian cyst、卵巢囊腫", "N93.9": "AUB、abnormal uterine bleeding",
+    "N94.3": "PMS、premenstrual syndrome、經前症候群", "N95.0": "postmenopausal bleeding、停經後出血", "O13.9": "gestational hypertension", "O14.90": "preeclampsia、子癇前症", "O24.419": "GDM、gestational diabetes",
+    "O45.90": "placental abruption、abruptio placentae、胎盤早期剝離", "Q28.2": "AVM of brain、cerebral AVM", "Q35.9": "cleft palate、顎裂", "Q44.2": "biliary atresia、膽道閉鎖", "Q54.9": "hypospadias、尿道下裂",
+    "R15.9": "fecal incontinence、大便失禁", "E60": "zinc deficiency、缺鋅", "R04.2": "hemoptysis、咳血", "N12": "pyelonephritis、腎盂腎炎", "M14.60": "Charcot joint、Charcot arthropathy", "N94.819": "vulvodynia", "H34.8190": "CRVO、central retinal vein occlusion", "H34.8390": "BRVO、branch retinal vein occlusion", "R32": "urinary incontinence、尿失禁", "R65.21": "septic shock、敗血性休克", "R91.1": "lung nodule、pulmonary nodule、SPN、肺結節", "U07.1": "COVID、COVID-19 infection、新冠肺炎、新冠",
+}
+#: 「testicular cancer」「cancer of testis」「testicular ca」：官方索引的癌症另成一張表，這裡補常見的
+_CANCERS = {
+    "C02.9": "tongue", "C06.9": "oral/mouth/oral cavity", "C07": "parotid", "C10.9": "oropharyngeal/oropharynx", "C11.9": "nasopharyngeal/nasopharynx", "C13.9": "hypopharyngeal/hypopharynx",
+    "C15.9": "esophageal/esophagus", "C16.9": "gastric/stomach", "C17.9": "small bowel/small intestine", "C18.9": "colon/colorectal", "C20": "rectal/rectum", "C21.0": "anal/anus", "C22.9": "liver", "C23": "gallbladder", "C24.0": "bile duct",
+    "C25.9": "pancreatic/pancreas", "C32.9": "laryngeal/larynx", "C34.90": "lung/bronchogenic", "C50.919": "breast", "C51.9": "vulvar/vulva", "C52": "vaginal/vagina", "C53.9": "cervical/cervix", "C54.1": "endometrial/endometrium", "C55": "uterine/uterus",
+    "C56.9": "ovarian/ovary", "C60.9": "penile/penis", "C61": "prostate/prostatic", "C62.90": "testicular/testis", "C64.9": "renal/kidney", "C65.9": "renal pelvis", "C66.9": "ureteral/ureter", "C67.9": "bladder", "C68.0": "urethral/urethra",
+    "C73": "thyroid", "C74.90": "adrenal", "C44.90": "skin",
+}
+for _code, _sites in _CANCERS.items():
+    MEANS[_code] = "、".join([*filter(None, [MEANS.get(_code)]), *(f"{_site} {_kind}" for _site in _sites.split("/") for _kind in ("cancer", "carcinoma")),
+                             *(f"cancer of {_site}" for _site in _sites.split("/")), *(f"cancer of the {_site}" for _site in _sites.split("/"))])
+for _code, _names in MEANS.items():
+    ALIASES[_code] = f"{ALIASES[_code]}、{_names}" if _code in ALIASES else _names
+#: 這幾個字在索引裡是別的意思，照俗名表
+NOT_FROM_INDEX = frozenset(("shingles", "bph", "pad", "thrush", "secondary syphilis"))
+
 COMMON = ("I10 E11.9 E78.5 E78.00 N18.9 I25.10 I48.91 I50.9 I63.9 J44.9 J45.909 K21.9 K74.60 G40.909 F03.90 G47.00 F32.A F32.9 F41.9 A41.9 D69.6 D50.9 "
           "J11.1 J18.9 N39.0 N40.0 M06.9 M10.9 M19.90 M17.9 M81.0 M45.9 M51.26 M54.50 M54.30 K40.90 K46.9 K80.20 K29.70 K25.9 K26.9 K27.9 K58.9 K59.00 K50.90 K51.90 K64.9 "
           "C34.90 C50.919 C22.0 C18.9 C16.9 C15.9 C25.9 C56.9 C67.9 C64.9 C85.90 C95.90 C06.9 E05.90 E03.9 D25.9 N80.9 I21.9 I20.9 I82.409 I26.99 G43.909 F33.9 F31.9 F20.9 "

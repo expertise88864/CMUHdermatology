@@ -34,6 +34,7 @@ class ClinicWidgetMixin:
         ui_queue: Any
 
         def _fill_diagnoses(self) -> None: ...
+        def _prepare_diagnoses(self) -> None: ...
 
     # ─── 浮動門診動態小視窗 ────────────────────────────────────────────
     @staticmethod
@@ -114,6 +115,7 @@ class ClinicWidgetMixin:
                 on_diagnoses=self._fill_diagnoses,
             )
             self._floating_clinic_tick()
+            self.root.after(3000, self._prepare_diagnoses)          # 等視窗畫好、其他啟動工作先跑
         except Exception:
             logging.debug("[浮動門診] 開啟視窗失敗", exc_info=True)
             self.floating_clinic_win = None

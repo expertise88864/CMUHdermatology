@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
+from functools import lru_cache
 
 #: 異體字、常見的不同寫法；官方名稱與使用者打的字都改成右邊這個
 _PHRASES = (*zip("皰溼癥臺霉跖痲廇粘淤佔腳庖", "疱濕症台黴蹠麻瘤黏瘀占足疱", strict=True), *((c, "") for c in "性之的"),
@@ -35,6 +37,39 @@ def latin(text: str) -> str:
     text = _OWNER.sub("", text.lower())
     text = _NOT_LATIN.sub(" ", text).replace("|", " | ").replace("\n", " \n ")
     return re.sub(" +", " ", f" {text} ")
+
+
+_IRREGULAR = {"nevi": "nevus", "emboli": "embolus", "thrombi": "thrombus", "calculi": "calculus", "fungi": "fungus", "verruce": "verruca",
+              "acuminata": "acuminatum", "metastases": "metastasis", "diagnoses": "diagnosis", "feet": "foot", "teeth": "tooth", "lice": "louse"}
+
+
+@lru_cache(maxsize=1 << 17)
+def root(word: str) -> str:
+    """英文字的單數、美式寫法；只用來比對，不必是真的字。"""
+    word = word.replace("ae", "e").replace("oe", "e")
+    if word in _IRREGULAR:
+        return _IRREGULAR[word]
+    if len(word) < 4:
+        return word
+    for end, short in (("omata", "oma"), ("oses", "osis"), ("our", "or"), ("ies", "y")):
+        if word.endswith(end) and len(word) > len(end) + 2:
+            return word[:-len(end)] + short
+    return word if not word.endswith("s") or word.endswith(("ss", "us", "is")) else word[:-1]
+
+
+#: 比對病名時不看的字；「a」不能算，A 型肝炎要用
+STOP = frozenset(("of", "the", "and", "or", "nos"))
+
+
+def bag(text: str) -> str:
+    """英文病名整理成和字的順序無關的樣子：「Keratosis, pilaris」和「pilaris keratosis」一樣。"""
+    return key(latin(text).split())
+
+
+def key(parts: Iterable[str]) -> str:
+    """同 `bag`，但字已經用 `latin` 整理好、切開了。"""
+    found = {*map(root, parts)} - STOP
+    return " ".join(sorted(found)) if len(found) > 1 else next(iter(found), "")
 
 
 def tokens(query: str) -> dict[str, str]:

@@ -61,6 +61,19 @@ def from_english(name: str) -> int:
     return found
 
 
+_AROUND = re.compile(r"\b(?:right|left|bilateral|both|of|on|over|the|at|in)\b", re.I)
+
+
+def split_english(text: str) -> tuple[str, int]:
+    """「cellulitis of left leg」→（cellulitis, 左腿到左腳）。沒寫左右就兩邊都算；沒寫部位是 0。"""
+    text = text.lower()
+    mask = from_english(text if re.search(r"\b(?:right|left)\b", text) else text + " bilateral")
+    if mask:
+        for pattern, _names in _ENGLISH:
+            text = pattern.sub(" ", text)
+    return " ".join(_AROUND.sub(" ", text).split()), mask
+
+
 #: 使用者會打的說法。「足」代表腳：`words.clean` 把「腳」都改成「足」了
 _CHINESE = {
     "頭皮": "scalp", "頭": "scalp forehead face", "額頭": "forehead", "額": "forehead", "臉頰": "face", "臉": "face forehead nose lip",

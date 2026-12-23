@@ -1,6 +1,7 @@
 """F7「帶入診斷碼」：從病歷找診斷、認 HIS 欄位、勾選、輸入。病歷都是編的。"""
 from __future__ import annotations
 
+import time
 from datetime import date
 from types import SimpleNamespace
 
@@ -528,3 +529,21 @@ def test_the_button_sits_on_the_title_bar_and_only_there_when_wanted(tk_root):
     finally:
         shown.destroy()
         plain.destroy()
+
+
+def test_the_code_book_is_prepared_once_even_if_the_button_is_pressed_early(monkeypatch):
+    """F7 視窗開著時先在背景準備；還沒好就按按鈕也只做一次。"""
+    made = []
+
+    class _Slow:
+        def __init__(self, _book):
+            time.sleep(0.05)
+            made.append(self)
+
+    monkeypatch.setattr("dxcodes.book.Book", lambda: None)
+    monkeypatch.setattr("dxcodes.notes.Reader", _Slow)
+    window = type("_App", (fill.DiagnosisFillMixin,), {})()
+    window._prepare_diagnoses()
+    assert window._reader() is window._reader() is made[0] and len(made) == 1
+    window._prepare_diagnoses()
+    assert len(made) == 1

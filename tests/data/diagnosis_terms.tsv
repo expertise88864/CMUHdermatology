@@ -1,0 +1,1581 @@
+psoriasis	L40.9
+psoriasis vulgaris	L40.0
+plaque psoriasis	L40.0
+guttate psoriasis	L40.4
+PsA	L40.5 L40.50
+psoriatic arthritis	L40.5 L40.50
+GPP	L40.1
+generalized pustular psoriasis	L40.1
+PPP	L40.3
+palmoplantar pustulosis	L40.3
+erythrodermic psoriasis	L40.8 L40.9
+inverse psoriasis	L40.8
+scalp psoriasis	L40.8 L40.9 L40.0 L40
+nail psoriasis	L40.8 L40.9
+AD	L20.9
+atopic dermatitis	L20.9
+atopic eczema	L20.9
+infantile eczema	L20.83
+contact dermatitis	L25.9
+ACD	L23.9
+allergic contact dermatitis	L23.9
+irritant contact dermatitis	L24.9
+hand eczema	L30.9 L30.8
+chronic hand eczema	L30.9 L30.8
+dyshidrotic eczema	L30.1
+dyshidrosis	L30.1
+pompholyx	L30.1
+nummular eczema	L30.0
+nummular dermatitis	L30.0
+discoid eczema	L30.0
+stasis dermatitis	I87.2 I83.1
+asteatotic eczema	L30.8 L85.3
+xerotic eczema	L30.8 L85.3 L30.9
+eczema craquele	L30.8 L85.3
+SD	L21.9
+seborrheic dermatitis	L21.9
+seborrhoeic dermatitis	L21.9
+seb derm	L21.9
+dandruff	L21.0
+LSC	L28.0
+lichen simplex chronicus	L28.0
+prurigo nodularis	L28.1
+nodular prurigo	L28.1
+neurodermatitis	L28.0
+id reaction	L30.2
+autosensitization dermatitis	L30.2
+intertrigo	L30.4
+diaper dermatitis	L22
+perioral dermatitis	L71.0
+steroid acne	L70.8
+steroid rosacea	L71.8 L71.9
+rosacea	L71.9
+rhinophyma	L71.1
+acne	L70.9
+acne vulgaris	L70.0
+cystic acne	L70.0
+acne conglobata	L70.1
+acne scar	L90.5
+HS	L73.2
+hidradenitis suppurativa	L73.2
+folliculitis	L73.9 L66 L73.8
+pityrosporum folliculitis	B36.0
+malassezia folliculitis	B36.0
+pseudofolliculitis barbae	L73.1
+folliculitis decalvans	L66.2
+dissecting cellulitis	L66.3
+acne keloidalis nuchae	L73.0
+keloid	L91.0
+hypertrophic scar	L91.0
+epidermal cyst	L72.0
+epidermoid cyst	L72.0
+epidermal inclusion cyst	L72.0
+EIC	L72.0
+infected epidermal cyst	L72.0
+ruptured epidermal cyst	L72.0
+sebaceous cyst	L72.3
+pilar cyst	L72.11
+trichilemmal cyst	L72.11 L72.12
+milium	L72.0
+milia	L72.0
+steatocystoma multiplex	L72.2
+SK	L82.1
+seborrheic keratosis	L82.1
+seborrheic keratoses	L82.1
+irritated seborrheic keratosis	L82.0
+inflamed seborrheic keratosis	L82.0
+AK	L57.0
+actinic keratosis	L57.0
+actinic keratoses	L57.0
+solar keratosis	L57.0
+cutaneous horn	L85.8
+keratoacanthoma	L85.8 D23 C44
+keratosis pilaris	L85.8 Q82.8 L11
+KP	L85.8 Q82.8
+ichthyosis	Q80.9
+ichthyosis vulgaris	Q80.0
+palmoplantar keratoderma	L85.1 Q82.8 L85.2
+PPK	L85.1 Q82.8 L85.2
+xerosis	L85.3
+xerosis cutis	L85.3
+corn	L84
+clavus	L84
+callus	L84
+callosity	L84
+wart	B07.9
+warts	B07.9
+viral wart	B07.9
+viral warts	B07.9
+verruca vulgaris	B07.8 B07.9
+verruca plantaris	B07.0
+plantar wart	B07.0
+plantar warts	B07.0
+periungual wart	B07.8 B07.9
+flat wart	B07.8
+verruca plana	B07.8
+condyloma acuminatum	A63.0
+condyloma acuminata	A63.0
+genital warts	A63.0
+condyloma	A63.0
+molluscum contagiosum	B08.1
+molluscum	B08.1
+herpes simplex	B00.9
+HSV	B00.9
+herpes labialis	B00.1 B00.9
+genital herpes	A60.9 A60.0 A60
+herpes genitalis	A60.9 A60.0
+herpes zoster	B02.9
+zoster	B02.9
+shingles	B02.9
+HZ	B02.9
+PHN	B02.29
+postherpetic neuralgia	B02.29
+post-herpetic neuralgia	B02.29
+herpes zoster ophthalmicus	B02.3
+HZO	B02.3
+Ramsay Hunt syndrome	B02.21
+varicella	B01.9
+chickenpox	B01.9
+HFMD	B08.4
+hand foot mouth disease	B08.4
+hand-foot-mouth disease	B08.4
+eczema herpeticum	B00.0
+kaposi varicelliform eruption	B00.0
+measles	B05.9
+pityriasis rosea	L42
+viral exanthem	B09
+roseola	B08.2
+erythema infectiosum	B08.3
+scarlet fever	A38.9
+Gianotti-Crosti syndrome	L44.4
+tinea	B35.9
+tinea pedis	B35.3
+tinea cruris	B35.6
+tinea corporis	B35.4
+tinea capitis	B35.0
+tinea manuum	B35.2
+tinea manus	B35.2
+tinea faciei	B35.8 B35.0
+tinea barbae	B35.0
+tinea unguium	B35.1
+onychomycosis	B35.1
+tinea versicolor	B36.0
+pityriasis versicolor	B36.0
+TV	B36.0
+tinea incognito	B35.8 B35.9
+candidiasis	B37.9
+cutaneous candidiasis	B37.2
+candidal intertrigo	B37.2
+candida intertrigo	B37.2
+candidal paronychia	B37.2
+balanitis	N48.1
+candidal balanitis	B37.42
+vulvovaginal candidiasis	B37.3
+oral candidiasis	B37.0
+oral thrush	B37.0
+sporotrichosis	B42.9
+chromoblastomycosis	B43.0 B43.9
+scabies	B86
+head lice	B85.0
+pubic lice	B85.3
+pediculosis capitis	B85.0
+impetigo	L01.0 L01.00
+bullous impetigo	L01.03
+ecthyma	L08.0 L01.0 L98.0
+SSSS	L00
+erysipelas	A46
+cellulitis	L03.90
+paronychia	L03.0
+acute paronychia	L03.0
+chronic paronychia	L03.0
+furuncle	L02 L02.92
+furunculosis	L02
+carbuncle	L02
+erythrasma	L08.1
+pitted keratolysis	L08.8
+necrotizing fasciitis	M72.6
+syphilis	A53.9
+secondary syphilis	A51.3 A51.4 A51.39
+latent syphilis	A53.0
+neurosyphilis	A52.3
+gonorrhea	A54.9
+leprosy	A30.9
+chancroid	A57
+cutaneous tuberculosis	A18.4
+NTM	A31
+larva migrans	B76.9
+mpox	B04
+urticaria	L50.9
+acute urticaria	L50.9 L50.8
+chronic urticaria	L50.8 L50.9
+CSU	L50.1 L50.8
+chronic spontaneous urticaria	L50.1 L50.8
+chronic idiopathic urticaria	L50.1
+cold urticaria	L50.2
+dermatographism	L50.3
+dermographism	L50.3
+dermatographic urticaria	L50.3
+cholinergic urticaria	L50.5
+solar urticaria	L56.3
+urticarial vasculitis	M31.8 L95.8 L95.9 L50.8
+angioedema	T78.3
+anaphylaxis	T78.2
+drug eruption	L27.0
+drug rash	L27.0
+MP eruption	L27.0
+maculopapular drug eruption	L27.0
+fixed drug eruption	L27.1
+FDE	L27.1
+SJS	L51.1
+Stevens-Johnson syndrome	L51.1
+TEN	L51.2
+toxic epidermal necrolysis	L51.2
+DRESS	D72.12 L27.0 D72
+DRESS syndrome	D72.12
+AGEP	L27.0
+erythema multiforme	L51.9
+EM	L51.9
+erythema nodosum	L52
+EN	L52
+lichen planus	L43.9
+LP	L43.9
+oral lichen planus	L43.8 L43.9 L43 K13
+lichen nitidus	L44.1
+lichen striatus	L44.2
+PRP	L44.0
+pityriasis rubra pilaris	L44.0
+PLEVA	L41.0
+PLC	L41.1
+pityriasis lichenoides	L41.9 L41.1 L41.0
+pityriasis lichenoides chronica	L41.1
+lymphomatoid papulosis	C86.6 L41.2
+mycosis fungoides	C84.00 C84.0
+MF	C84.00
+Sezary syndrome	C84.1
+CTCL	C84.A0
+parapsoriasis	L41.9 L41.3 L41.4
+large plaque parapsoriasis	L41.4
+small plaque parapsoriasis	L41.3
+bullous pemphigoid	L12.0
+pemphigoid	L12.9
+mucous membrane pemphigoid	L12.1
+cicatricial pemphigoid	L12.1
+pemphigus	L10.9
+pemphigus vulgaris	L10.0
+PV	L10.0
+pemphigus foliaceus	L10.2
+dermatitis herpetiformis	L13.0
+linear IgA bullous dermatosis	L13.8
+LABD	L13.8
+epidermolysis bullosa	Q81.9
+EBA	L12.3
+vitiligo	L80
+melasma	L81.1
+PIH	L81.0
+post-inflammatory hyperpigmentation	L81.0
+postinflammatory hyperpigmentation	L81.0
+freckles	L81.2
+lentigo	L81.4
+solar lentigo	L81.4
+cafe au lait spot	L81.3
+nevus of Ota	D22
+Becker nevus	D22 L81.4 L81.8
+nevus depigmentosus	L81.8 L81.6 Q82.5 L81.9
+idiopathic guttate hypomelanosis	L81.6 L81.5 L81.8
+IGH	L81.6 L81.5 L81.8
+pityriasis alba	L30.5
+alopecia areata	L63.9
+AA	L63.9
+alopecia totalis	L63.0
+alopecia universalis	L63.1
+androgenetic alopecia	L64.9
+androgenic alopecia	L64.9
+AGA	L64.9
+female pattern hair loss	L64.9 L64.8
+telogen effluvium	L65.0
+anagen effluvium	L65.1
+scarring alopecia	L66.9
+cicatricial alopecia	L66.9
+lichen planopilaris	L66.1
+LPP	L66.1
+frontal fibrosing alopecia	L66.1 L66.8 L66.9
+hirsutism	L68.0
+hyperhidrosis	L74.519 L74.51 L74
+axillary hyperhidrosis	L74.510
+palmar hyperhidrosis	L74.512
+bromhidrosis	L75.0
+miliaria	L74.3 L74.0
+miliaria rubra	L74.0
+ingrown nail	L60.0
+ingrown toenail	L60.0
+ingrowing toenail	L60.0
+onycholysis	L60.1
+onychogryphosis	L60.2
+nail dystrophy	L60.3
+onychodystrophy	L60.3
+trachyonychia	L60.3
+Beau lines	L60.4
+melanonychia	L60.8 L81.8 L81.9
+acanthosis nigricans	L83
+pyogenic granuloma	L98.0
+granuloma annulare	L92.0
+necrobiosis lipoidica	L92.1
+foreign body granuloma	L92.3
+pyoderma gangrenosum	L88
+PG	L88
+Sweet syndrome	L98.2
+chondrodermatitis nodularis helicis	H61.0
+CNH	H61.0
+morphea	L94.0
+scleroderma	M34.9
+systemic sclerosis	M34.9
+linear scleroderma	L94.1
+lichen sclerosus	L90.0 N90.4
+lichen sclerosus et atrophicus	L90.0
+LSA	L90.0
+BXO	N48.0
+striae distensae	L90.6
+calcinosis cutis	L94.2
+DLE	L93.0
+discoid lupus erythematosus	L93.0
+SCLE	L93.1
+SLE	M32.9
+lupus erythematosus	L93.0 M32.9
+dermatomyositis	M33.90 M33.1 M33.10 M33.9
+livedo reticularis	R23.1
+livedoid vasculopathy	L95.0
+vasculitis	L95.9 I77.6
+cutaneous vasculitis	L95.9
+leukocytoclastic vasculitis	L95.8 L95.9 M31.0
+LCV	L95.8 L95.9 M31.0
+HSP	D69.0
+Henoch-Schonlein purpura	D69.0
+IgA vasculitis	D69.0
+purpura	D69.2
+senile purpura	D69.2
+pigmented purpuric dermatosis	L81.7
+PPD	L81.7
+Schamberg disease	L81.7
+petechiae	R23.3
+telangiectasia	I78.1
+spider angioma	I78.1
+spider nevus	I78.1
+cherry angioma	D18.01 I78.1
+hemangioma	D18.0
+infantile hemangioma	D18.0
+port wine stain	Q82.5
+PWS	Q82.5
+nevus flammeus	Q82.5
+lymphangioma	D18.1
+venous lake	I86.8 D18.0 I78.1 I87.8
+angiokeratoma	D23 I78.1 D18.0 L98.8
+lipoma	D17
+angiolipoma	D17
+dermatofibroma	D23
+DF	D23
+syringoma	D23
+neurofibroma	D36.1 D23
+neurofibromatosis	Q85.0
+NF1	Q85.01
+skin tag	L91.8
+skin tags	L91.8
+acrochordon	L91.8
+nevus	D22
+melanocytic nevus	D22
+melanocytic nevi	D22
+compound nevus	D22
+intradermal nevus	D22
+junctional nevus	D22
+blue nevus	D22
+dysplastic nevus	D22
+congenital melanocytic nevus	D22
+nevus sebaceous	Q82.5 D22 D23 Q82 Q85
+epidermal nevus	Q82.5 D22 D23 Q82.8
+melanoma	C43
+malignant melanoma	C43
+melanoma in situ	D03
+BCC	C44.91
+basal cell carcinoma	C44.91
+SCC	C44.92
+squamous cell carcinoma	C44.92
+Bowen disease	D04
+Bowen's disease	D04
+SCC in situ	D04
+Merkel cell carcinoma	C4A
+extramammary Paget disease	C44
+EMPD	C44
+DFSP	C44 C49
+dermatofibrosarcoma protuberans	C44 C49
+angiosarcoma	C49 C49.9
+Kaposi sarcoma	C46
+cutaneous B cell lymphoma	C85 C82 C83 C88 C86
+sunburn	L55.9
+PMLE	L56.4
+polymorphous light eruption	L56.4
+photodermatitis	L56.8 L56.9 L56.2
+photocontact dermatitis	L56.2
+photoaging	L57.8 L57.9
+radiation dermatitis	L58.9
+erythema ab igne	L59.0
+chilblain	T69.1
+chilblains	T69.1
+pernio	T69.1
+pressure ulcer	L89
+pressure sore	L89
+bed sore	L89
+venous ulcer	I83.0 I87.3 L97 I87.2 I87
+stasis ulcer	I83.0 I87.3 L97 I87.2
+DM foot	E11.621
+diabetic foot ulcer	E11.621
+pruritus	L29.9
+itching	L29.9
+pruritus ani	L29.0
+anal itching	L29.0
+pruritus vulvae	L29.2
+pruritus scroti	L29.1
+scrotal pruritus	L29.1
+senile pruritus	L29.8 L29.9
+uremic pruritus	L29.8
+papular urticaria	L28.2
+prurigo	L28.2
+porokeratosis	Q82.8 L56.5
+DSAP	L56.5
+Darier disease	Q82.8
+Hailey-Hailey disease	Q82.8
+tuberous sclerosis	Q85.1
+pseudoxanthoma elasticum	Q82.8
+mastocytosis	D47.0 Q82.2 D47
+urticaria pigmentosa	D47.01 Q82.2
+xanthelasma	H02.6
+xanthoma	E78 E75.5 H02.6
+lichen amyloidosis	E85.4
+macular amyloidosis	E85.4
+cutaneous amyloidosis	E85.4
+Grover disease	L11.1
+erythroderma	L26 L53.9
+exfoliative dermatitis	L26
+GVHD	D89.81
+Behcet disease	M35.2
+aphthous ulcer	K12.0
+oral ulcer	K12.0 K12.1 K13.7
+cheilitis	K13.0
+angular cheilitis	K13.0
+actinic cheilitis	L56.8 L57.0 K13.0
+leukoplakia	K13.2 K13.21
+geographic tongue	K14.1
+glossitis	K14.0
+mucocele	K11.6
+digital mucous cyst	M67.4 L72.8 L98.5 L98.8
+ganglion cyst	M67.4
+trichotillomania	F63.3
+factitial dermatitis	L98.1
+dermatitis artefacta	L98.1
+neurotic excoriation	L98.1 F42.4
+delusional parasitosis	F22
+panniculitis	M79.3
+lupus panniculitis	L93.2
+lipodermatosclerosis	I83 I87 M79.3
+erythema induratum	A18.4 L52
+lymphedema	I89.0
+varicose veins	I83.9 I83.90
+Fordyce spots	Q38.6
+hand-foot syndrome	L27.1
+hand foot syndrome	L27.1
+acneiform eruption	L70.8 L27.0
+juvenile xanthogranuloma	D76.3
+JXG	D76.3
+Raynaud phenomenon	I73.0
+Kawasaki disease	M30.3
+erythema annulare centrifugum	L53.1
+erythema dyschromicum perstans	L81.8 L53.8 L81.9
+ashy dermatosis	L81.8 L53.8 L81.9
+notalgia paresthetica	G58.8 R20.2 L29.8 G54
+reactive perforating collagenosis	L87.1
+Kyrle disease	L87.0
+pilonidal cyst	L05.9 L05.91
+pilonidal sinus	L05.9
+accessory nipple	Q83.3
+preauricular sinus	Q18.1
+supernumerary nipple	Q83.3
+stucco keratosis	L82.1
+dermatosis papulosa nigra	L82.1
+confluent and reticulated papillomatosis	L83 L85.8 L98.8
+tinea nigra	B36.1
+white piedra	B36.2
+Majocchi granuloma	B35.8 B35.9
+kerion	B35.0
+eosinophilic folliculitis	L73.8
+eosinophilic pustular folliculitis	L73.8
+pruritic folliculitis of pregnancy	O26.8 O99.7 L73
+PUPPP	O26.86
+pemphigoid gestationis	O26.4
+subcorneal pustular dermatosis	L13.1
+keratolysis exfoliativa	L26 L08.8 L30.1 L30.8 R23.4
+peeling skin	R23.4 L26
+granuloma faciale	L92.2
+sarcoidosis	D86
+cutaneous sarcoidosis	D86.3
+relapsing polychondritis	M94.1
+scleredema	M34.8 L94.8 L98.5 M34
+lichen myxedematosus	L98.5
+scleromyxedema	L98.5
+pretibial myxedema	E05.0 L98.5
+necrolytic migratory erythema	L53.8 L98.8 C25.4 E34
+zinc deficiency	E60
+acrodermatitis enteropathica	E83.2
+pellagra	E52
+porphyria cutanea tarda	E80.1
+monilethrix	Q84.1
+uncombable hair	Q84.1 L67
+trichorrhexis nodosa	L67.0
+hypertrichosis	L68.9
+香港腳	B35.3
+足癬	B35.3
+灰指甲	B35.1
+甲癬	B35.1
+股癬	B35.6
+體癬	B35.4
+頭癬	B35.0
+汗斑	B36.0
+皮蛇	B02.9
+帶狀疱疹	B02.9
+帶狀皰疹	B02.9
+疱疹後神經痛	B02.29
+單純疱疹	B00.9
+唇疱疹	B00.1 B00.9
+水痘	B01.9
+手足口病	B08.4
+病毒疣	B07.9
+尋常疣	B07.8 B07.9
+足底疣	B07.0
+扁平疣	B07.8
+菜花	A63.0
+尖銳濕疣	A63.0
+傳染性軟疣	B08.1
+疥瘡	B86
+頭蝨	B85.0
+梅毒	A53.9
+濕疹	L30.9
+汗皰疹	L30.1
+汗疱疹	L30.1
+錢幣狀濕疹	L30.0
+富貴手	L30.9 L24 L30.8 L25.9 L30
+主婦手	L30.9 L24 L30.8 L25.9
+異位性皮膚炎	L20.9
+接觸性皮膚炎	L25.9 L23.9
+過敏性接觸性皮膚炎	L23.9
+脂漏性皮膚炎	L21.9
+脂漏性角化症	L82.1
+老人斑	L82.1 L81.4
+鬱積性皮膚炎	I87.2 I83.1
+缺脂性皮膚炎	L30.8 L85.3
+尿布疹	L22
+間擦疹	L30.4
+神經性皮膚炎	L28.0
+慢性單純性苔癬	L28.0
+結節性癢疹	L28.1
+乾癬	L40.9
+牛皮癬	L40.9 L40.0
+乾癬性關節炎	L40.5
+膿疱性乾癬	L40.1
+掌蹠膿疱症	L40.3
+玫瑰糠疹	L42
+扁平苔癬	L43.9
+蕁麻疹	L50.9
+慢性蕁麻疹	L50.8
+人工蕁麻疹	L50.3
+血管性水腫	T78.3
+藥物疹	L27.0
+固定性藥物疹	L27.1
+多形性紅斑	L51.9
+結節性紅斑	L52
+類天疱瘡	L12.9 L12.0
+水疱性類天疱瘡	L12.0
+天疱瘡	L10.9 L10
+尋常性天疱瘡	L10.0
+白斑	L80
+白斑症	L80
+肝斑	L81.1
+黑斑	L81.1 L81.4 L81.9
+雀斑	L81.2
+發炎後色素沉著	L81.0
+圓禿	L63.9
+鬼剃頭	L63.9
+雄性禿	L64.9
+休止期落髮	L65.0
+多汗症	L74.51 L74.519
+腋下多汗	L74.510
+手汗症	L74.512
+狐臭	L75.0
+痱子	L74.3 L74.0
+甲溝炎	L03.0
+凍甲	L60.0
+嵌甲	L60.0
+青春痘	L70.9 L70.0
+痤瘡	L70.9 L70.0
+酒糟	L71.9
+酒糟性皮膚炎	L71.9
+玫瑰斑	L71.9
+口周皮膚炎	L71.0
+毛囊炎	L73.9 L66 L73.8
+化膿性汗腺炎	L73.2
+粉瘤	L72.3 L72.0
+表皮囊腫	L72.0
+粟粒腫	L72.0
+蟹足腫	L91.0
+肥厚性疤痕	L91.0
+疤痕	L90.5
+妊娠紋	L90.6
+雞眼	L84
+厚繭	L84
+皮膚乾燥	L85.3
+乾皮症	L85.3
+毛孔角化症	L85.8 Q82.8
+魚鱗癬	Q80.9
+日光性角化症	L57.0
+曬傷	L55.9
+膿痂疹	L01.0
+丹毒	A46
+蜂窩性組織炎	L03.90
+癤	L02
+膿瘍	L02
+褥瘡	L89
+壓瘡	L89
+化膿性肉芽腫	L98.0
+環狀肉芽腫	L92.0
+壞疽性膿皮症	L88
+黑色棘皮症	L83
+脂肪瘤	D17
+血管瘤	D18.0
+皮膚纖維瘤	D23
+汗管瘤	D23
+皮贅	L91.8
+息肉狀皮贅	L91.8
+基底細胞癌	C44.91 C44
+鱗狀細胞癌	C44.92 C44
+皮膚癌	C44
+黑色素瘤	C43
+波文氏病	D04
+紅斑性狼瘡	M32.9 L93.0
+硬皮症	M34.9
+皮肌炎	M33.9 M33.1 M33
+皮膚搔癢	L29.9
+皮膚癢	L29.9
+肛門搔癢	L29.0
+紅皮症	L26 L53.9
+凍瘡	T69.1
+貝西氏症	M35.2
+口角炎	K13.0
+鵝口瘡	B37.0
+念珠菌感染	B37.9 B37
+靜脈曲張	I83.9
+過敏性紫斑	D69.0
+胎記	Q82.5
+草莓樣血管瘤	D18.0
+太田母斑	D22
+咖啡牛奶斑	L81.3
+異位性濕疹	L20.9
+卡波西水痘樣疹	B00.0
+川崎病	M30.3
+psoriais	L40.9
+eczma	L30.9
+seborrheic dermatits	L21.9
+pitryasis rosea	L42
+utricaria	L50.9
+verucca	B07.9
+onchomycosis	B35.1
+alopecia arreata	L63.9
+herpes zoter	B02.9
+atopic dermatitits	L20.9
+prurigo nodluaris	L28.1
+celulitis	L03.90
+scabes	B86
+psoriasis vulgairs	L40.0
+tinea coporis	B35.4
+hydradenitis suppurativa	L73.2
+granulloma annulare	L92.0
+pemphygus vulgaris	L10.0
+hypertension	I10
+HTN	I10
+hypertensive heart disease	I11
+CAD	I25.1
+coronary artery disease	I25.1
+CHF	I50.9
+heart failure	I50.9
+congestive heart failure	I50.9
+AF	I48.91
+Af	I48.91
+atrial fibrillation	I48.91
+paroxysmal atrial fibrillation	I48.0
+atrial flutter	I48.92
+PSVT	I47.1
+VPC	I49.3
+AMI	I21
+STEMI	I21.3
+NSTEMI	I21.4
+old MI	I25.2
+angina pectoris	I20.9
+unstable angina	I20.0
+aortic stenosis	I35.0
+mitral regurgitation	I34.0
+MR	I34.0
+MVP	I34.1
+dilated cardiomyopathy	I42.0
+HCM	I42.1 I42.2
+PAD	I73.9
+PAOD	I73.9 I70.2
+peripheral arterial disease	I73.9
+DVT	I82.40 I82.4
+deep vein thrombosis	I82.4 I82.9
+pulmonary embolism	I26.99 I26.9
+abdominal aortic aneurysm	I71.4
+AAA	I71.4
+aortic dissection	I71.0
+infective endocarditis	I33.0
+pericardial effusion	I31.3
+varicocele	I86.1
+hyperlipidemia	E78.5
+dyslipidemia	E78.5
+hypercholesterolemia	E78.0
+hypertriglyceridemia	E78.1
+mixed hyperlipidemia	E78.2
+COPD	J44.9
+asthma	J45.909
+bronchial asthma	J45.909
+pneumonia	J18.9
+CAP	J18.9
+aspiration pneumonia	J69.0
+acute bronchitis	J20.9
+chronic bronchitis	J42
+bronchiectasis	J47.9
+bronchiolitis	J21.9
+URI	J06.9
+common cold	J00
+influenza	J11.1
+flu	J11.1
+COVID-19	U07.1
+pneumothorax	J93.9
+pleural effusion	J90
+pulmonary fibrosis	J84.10
+IPF	J84.112
+ILD	J84.9
+interstitial lung disease	J84.9
+OSA	G47.33
+obstructive sleep apnea	G47.33
+allergic rhinitis	J30.9
+AR	J30.9
+chronic sinusitis	J32.9
+acute sinusitis	J01.90
+tonsillitis	J03.90
+pharyngitis	J02.9
+laryngitis	J04.0
+vocal cord paralysis	J38.0
+pulmonary TB	A15.0
+pulmonary tuberculosis	A15.0
+lung abscess	J85.2
+emphysema	J43.9
+silicosis	J62.8
+respiratory failure	J96.9
+GERD	K21.9
+gastroesophageal reflux disease	K21.9
+peptic ulcer	K27.9
+PUD	K27.9
+gastric ulcer	K25.9
+duodenal ulcer	K26.9
+gastritis	K29.70
+functional dyspepsia	K30
+IBS	K58.9
+irritable bowel syndrome	K58.9
+Crohn disease	K50.90
+ulcerative colitis	K51.90
+UC	K51.90
+constipation	K59.00
+hemorrhoids	K64.9
+anal fissure	K60.2
+anal fistula	K60.3
+perianal abscess	K61.0
+appendicitis	K37 K35
+acute appendicitis	K35.80
+cholelithiasis	K80.20
+gallstone	K80.20
+gallbladder stone	K80.20
+cholecystitis	K81.9
+acute pancreatitis	K85.90
+chronic pancreatitis	K86.1
+liver cirrhosis	K74.60
+cirrhosis of liver	K74.60
+fatty liver	K76.0
+NAFLD	K76.0
+hepatitis B	B18.1 B19.1
+chronic hepatitis B	B18.1
+HBV	B18.1 B19.1
+HBV carrier	B18.1 Z22.51
+chronic hepatitis C	B18.2
+HCV	B18.2 B19.2
+alcoholic hepatitis	K70.1
+autoimmune hepatitis	K75.4
+PBC	K74.3
+hepatic encephalopathy	K76.82 K72.9
+esophageal varices	I85.00
+inguinal hernia	K40.90
+umbilical hernia	K42.9
+hiatal hernia	K44.9
+intestinal obstruction	K56.609 K56.60
+ileus	K56.7
+diverticulosis	K57.90
+celiac disease	K90.0
+H. pylori infection	B96.81 A04.8
+colon polyp	K63.5
+colon cancer	C18.9
+rectal cancer	C20
+gastric cancer	C16.9
+esophageal cancer	C15.9
+HCC	C22.0
+hepatocellular carcinoma	C22.0
+hepatoma	C22.0
+pancreatic cancer	C25.9
+cholangiocarcinoma	C22.1
+CKD	N18.9
+chronic kidney disease	N18.9
+ESRD	N18.6
+end stage renal disease	N18.6
+AKI	N17.9
+acute kidney injury	N17.9
+nephrotic syndrome	N04.9
+IgA nephropathy	N02.8 N02.B
+glomerulonephritis	N05.9
+lupus nephritis	M32.14
+diabetic nephropathy	E11.21
+UTI	N39.0
+urinary tract infection	N39.0
+cystitis	N30.90
+acute pyelonephritis	N10
+renal stone	N20.0
+kidney stone	N20.0
+ureteral stone	N20.1
+hydronephrosis	N13.30
+renal cyst	N28.1
+BPH	N40.0
+benign prostatic hyperplasia	N40.0
+prostatitis	N41.9
+prostate cancer	C61
+erectile dysfunction	N52.9
+phimosis	N47.1
+epididymitis	N45.1
+overactive bladder	N32.81
+OAB	N32.81
+neurogenic bladder	N31.9
+bladder cancer	C67.9
+RCC	C64.9
+renal cell carcinoma	C64.9
+polycystic kidney disease	Q61.3
+hyperkalemia	E87.5
+hyponatremia	E87.1
+hypokalemia	E87.6
+DM	E11.9
+T2DM	E11.9
+type 2 DM	E11.9
+type 2 diabetes mellitus	E11.9
+type 1 DM	E10.9
+T1DM	E10.9
+GDM	O24.4
+diabetic neuropathy	E11.40
+DM neuropathy	E11.40
+diabetic retinopathy	E11.319
+hyperthyroidism	E05.90
+Graves disease	E05.00
+hypothyroidism	E03.9
+Hashimoto thyroiditis	E06.3
+thyroiditis	E06.9
+goiter	E04.9
+thyroid nodule	E04.1
+multinodular goiter	E04.2
+thyroid cancer	C73
+Cushing syndrome	E24.9
+Addison disease	E27.1
+adrenal insufficiency	E27.40
+pheochromocytoma	D35.0
+acromegaly	E22.0
+hyperprolactinemia	E22.1
+hyperparathyroidism	E21.3
+gout	M10.9
+gouty arthritis	M10.9
+hyperuricemia	E79.0
+obesity	E66.9
+osteoporosis	M81.0
+vitamin D deficiency	E55.9
+vitamin B12 deficiency	E53.8 D51.9
+PCOS	E28.2
+metabolic syndrome	E88.81
+malnutrition	E46
+hypoglycemia	E16.2
+stroke	I63.9
+CVA	I63.9
+ischemic stroke	I63.9
+old stroke	I69 Z86.73
+TIA	G45.9
+ICH	I61.9
+intracerebral hemorrhage	I61.9
+SAH	I60.9
+SDH	I62.00 S06.5
+Parkinson disease	G20
+Parkinson's disease	G20
+Alzheimer disease	G30.9
+dementia	F03.90
+epilepsy	G40.909
+seizure disorder	G40.909
+migraine	G43.909
+tension headache	G44.209
+trigeminal neuralgia	G50.0
+Bell palsy	G51.0
+facial palsy	G51.0
+carpal tunnel syndrome	G56.0
+CTS	G56.0
+peripheral neuropathy	G62.9 G60.9 G64
+polyneuropathy	G62.9
+Guillain-Barre syndrome	G61.0
+myasthenia gravis	G70.0
+MG	G70.0
+multiple sclerosis	G35
+MS	G35
+ALS	G12.21
+RLS	G25.81
+restless legs syndrome	G25.81
+essential tremor	G25.0
+hydrocephalus	G91.9
+meningitis	G03.9
+encephalitis	G04.90
+insomnia	G47.00
+narcolepsy	G47.419
+depression	F32.A F32.9
+MDD	F32.9 F33.9 F32.A
+major depressive disorder	F32.9
+anxiety	F41.9
+GAD	F41.1
+generalized anxiety disorder	F41.1
+panic disorder	F41.0
+bipolar disorder	F31.9
+schizophrenia	F20.9
+OCD	F42.9
+PTSD	F43.10
+adjustment disorder	F43.20
+ADHD	F90.9
+autism	F84.0
+anorexia nervosa	F50.00
+bulimia nervosa	F50.2
+alcohol dependence	F10.20
+delirium	F05 R41.0
+somatic symptom disorder	F45.1
+Tourette syndrome	F95.2
+RA	M06.9
+rheumatoid arthritis	M06.9
+OA	M19.90
+osteoarthritis	M19.90
+knee OA	M17
+OA knee	M17
+osteoarthritis of knee	M17
+gonarthrosis	M17
+hip osteoarthritis	M16
+AS	M45.9
+ankylosing spondylitis	M45.9
+Sjogren syndrome	M35.0
+Sjögren syndrome	M35.0
+MCTD	M35.1
+polymyalgia rheumatica	M35.3
+fibromyalgia	M79.7
+frozen shoulder	M75.0
+adhesive capsulitis	M75.0
+rotator cuff tear	M75.1 S46.0
+tennis elbow	M77.1
+plantar fasciitis	M72.2
+trigger finger	M65.3
+De Quervain tenosynovitis	M65.4
+HIVD	M51.2
+herniated intervertebral disc	M51.2
+lumbar spondylosis	M47.816 M47.8
+cervical spondylosis	M47.812 M47.8
+spinal stenosis	M48.0
+lumbar spinal stenosis	M48.06
+spondylolisthesis	M43.1
+sciatica	M54.3
+low back pain	M54.5
+LBP	M54.5
+scoliosis	M41.9
+osteomyelitis	M86.9
+septic arthritis	M00.9
+avascular necrosis	M87.0 M87.9
+hallux valgus	M20.1
+Achilles tendinitis	M76.6
+bursitis	M71.9
+carpal tunnel	G56.0
+rickets	E55.0
+polymyositis	M33.20
+Baker cyst	M71.2
+costochondritis	M94.0
+cataract	H26.9
+glaucoma	H40.9
+dry eye syndrome	H04.12
+dry eye	H04.12
+conjunctivitis	H10.9
+allergic conjunctivitis	H10.1 H10.45
+keratitis	H16.9
+uveitis	H20.9 H44.1
+blepharitis	H01.0
+chalazion	H00.1
+hordeolum	H00.0
+pterygium	H11.0
+AMD	H35.3
+macular degeneration	H35.3
+retinal detachment	H33.2
+myopia	H52.1
+hyperopia	H52.0
+astigmatism	H52.2
+presbyopia	H52.4
+amblyopia	H53.0
+strabismus	H50.9
+ptosis	H02.4
+optic neuritis	H46.9
+otitis media	H66.9
+AOM	H66.9
+acute otitis media	H66.9
+otitis externa	H60.9
+OME	H65.9
+hearing loss	H91.9
+SSNHL	H91.2
+sudden hearing loss	H91.2
+tinnitus	H93.1
+BPPV	H81.1
+Meniere disease	H81.0
+cerumen impaction	H61.2
+nasal polyp	J33.9
+deviated nasal septum	J34.2
+NPC	C11.9
+nasopharyngeal carcinoma	C11.9
+oral cancer	C06.9
+tongue cancer	C02.9
+TMJ disorder	M26.6
+dental caries	K02.9
+gingivitis	K05.1
+periodontitis	K05.3 K05.6
+uterine myoma	D25.9
+uterine fibroid	D25.9
+leiomyoma of uterus	D25.9
+endometriosis	N80.9
+adenomyosis	N80.0
+ovarian cyst	N83.2
+dysmenorrhea	N94.6
+menorrhagia	N92.0
+amenorrhea	N91.2
+AUB	N93.9
+abnormal uterine bleeding	N93.9
+PID	N73.9
+pelvic inflammatory disease	N73.9
+vaginitis	N76.0
+bacterial vaginosis	N76.0
+cervicitis	N72
+cervical cancer	C53.9
+endometrial cancer	C54.1
+ovarian cancer	C56
+breast cancer	C50.9
+fibroadenoma	D24
+fibrocystic breast	N60.1
+mastitis	N61.0
+infertility	N97.9
+female infertility	N97.9
+menopause	N95.1 Z78.0
+uterine prolapse	N81.4
+preeclampsia	O14.9
+hyperemesis gravidarum	O21.0
+ectopic pregnancy	O00.9
+threatened abortion	O20.0
+placenta previa	O44.0
+preterm labor	O60
+IDA	D50.9
+iron deficiency anemia	D50.9
+anemia	D64.9
+thalassemia	D56.9
+aplastic anemia	D61.9
+ITP	D69.3
+thrombocytopenia	D69.6
+leukopenia	D72.819
+neutropenia	D70.9
+hemophilia	D66
+multiple myeloma	C90.00
+lymphoma	C85.9
+NHL	C85.9
+Hodgkin lymphoma	C81.9
+DLBCL	C83.3
+AML	C92.0
+CLL	C91.1
+CML	C92.1
+MDS	D46.9
+polycythemia vera	D45
+essential thrombocythemia	D47.3
+lung cancer	C34.9
+lung adenocarcinoma	C34.9
+brain metastasis	C79.31
+bone metastasis	C79.51
+glioblastoma	C71.9
+meningioma	D32.9
+pituitary adenoma	D35.2
+dengue fever	A90
+malaria	B54
+HIV	B20
+HIV infection	B20
+AIDS	B20
+infectious mononucleosis	B27.9
+CMV infection	B25.9
+mumps	B26.9
+rubella	B06.9
+pertussis	A37.9
+tetanus	A35
+hepatitis A	B15.9
+scrub typhus	A75.3
+leptospirosis	A27.9
+cryptococcosis	B45.9
+aspergillosis	B44.9
+toxoplasmosis	B58.9
+giardiasis	A07.1
+amebiasis	A06.9
+enterobiasis	B80
+ascariasis	B77.9
+gastroenteritis	K52.9 A09
+acute gastroenteritis	K52.9 A09
+AGE	K52.9 A09
+sepsis	A41.9
+croup	J05.0
+herpangina	B08.5
+enterovirus infection	B34.1
+RSV infection	B97.4 B33.8
+neonatal jaundice	P59.9
+precocious puberty	E30.1
+cryptorchidism	Q53.9
+cerebral palsy	G80.9
+Down syndrome	Q90.9
+VSD	Q21.0
+ASD	Q21.1
+PDA	Q25.0
+tetralogy of Fallot	Q21.3
+cleft palate	Q35.9
+hypospadias	Q54.9
+高血壓	I10
+糖尿病	E11.9
+高血脂	E78.5
+冠心病	I25.1
+冠狀動脈疾病	I25.1
+心房顫動	I48.91
+心衰竭	I50.9
+心臟衰竭	I50.9
+慢性阻塞性肺病	J44.9
+氣喘	J45.909
+肺炎	J18.9
+感冒	J00 J06.9
+胃食道逆流	K21.9
+消化性潰瘍	K27.9
+胃潰瘍	K25.9
+十二指腸潰瘍	K26.9
+大腸激躁症	K58.9
+痔瘡	K64.9
+便秘	K59.00
+膽結石	K80.20
+脂肪肝	K76.0
+肝硬化	K74.60
+B型肝炎	B18.1 B19.1
+C型肝炎	B18.2 B19.2
+肝癌	C22.0 C22.9
+慢性腎臟病	N18.9
+末期腎病變	N18.6
+尿毒症	N18.6 N19
+腎結石	N20.0
+泌尿道感染	N39.0
+攝護腺肥大	N40.0
+良性攝護腺肥大	N40.0
+甲狀腺亢進	E05.90
+甲狀腺低下	E03.9
+甲狀腺結節	E04.1
+痛風	M10.9
+骨質疏鬆	M81.0
+骨質疏鬆症	M81.0
+肥胖	E66.9
+中風	I63.9
+腦中風	I63.9
+巴金森氏症	G20
+失智症	F03.90
+癲癇	G40.909
+偏頭痛	G43.909
+失眠	G47.00
+憂鬱症	F32.A F32.9
+焦慮症	F41.9
+思覺失調症	F20.9
+躁鬱症	F31.9
+類風濕性關節炎	M06.9
+僵直性脊椎炎	M45.9
+退化性關節炎	M19.9
+五十肩	M75.0
+腕隧道症候群	G56.0
+板機指	M65.3
+足底筋膜炎	M72.2
+坐骨神經痛	M54.3
+椎間盤突出	M51.2
+下背痛	M54.5
+白內障	H26.9
+青光眼	H40.9
+乾眼症	H04.12
+結膜炎	H10.9
+中耳炎	H66.9
+耳鳴	H93.1
+過敏性鼻炎	J30.9
+鼻竇炎	J32.9 J01.90
+子宮肌瘤	D25.9
+子宮內膜異位症	N80.9
+乳癌	C50.9
+肺癌	C34.9
+大腸癌	C18.9
+胃癌	C16.9
+攝護腺癌	C61
+子宮頸癌	C53.9
+鼻咽癌	C11.9
+口腔癌	C06.9
+貧血	D64.9
+缺鐵性貧血	D50.9
+地中海貧血	D56.9
+登革熱	A90
+肺結核	A15.0 A15.9
+愛滋病	B20
+蠶豆症	D55.0
+乾燥症	M35.0
+itchy eczema	L30.9
+contact dermatitis due to nickel	L23.0
+housewife eczema	L24 L30 L25
+lip licking dermatitis	L24 K13.0 L30 L28
+prurigo simplex	L28.2
+lichen spinulosus	L85 L11 L44.8 Q82.8
+pustulosis palmaris et plantaris	L40.3
+SAPHO syndrome	M86 L70 M02 M35 M89
+striae	L90.6
+cafe au lait spots	L81.3
+carbuncle of neck	L02.13
+cellulitis of left leg	L03.116
+cellulitis of right foot	L03.115
+cutaneous larva migrans	B76.9
+basal cell carcinoma of nose	C44.311
+steatocystoma	L72.2
+bedsore	L89
+albinism	E70.3
+搔癢症	L29.9
+ARDS	J80
+pulmonary hypertension	I27.20
+cor pulmonale	I27.81
+SVT	I47.1
+sick sinus syndrome	I49.5
+SSS	I49.5
+AV block	I44.30
+LBBB	I44.7
+RBBB	I45.10
+rheumatic heart disease	I09.9
+pericarditis	I31.9 I30.9
+Raynaud disease	I73.00
+orthostatic hypotension	I95.1
+hemorrhoid	K64.9
+reflux esophagitis	K21.00
+Barrett esophagus	K22.70
+upper GI bleeding	K92.2
+UGIB	K92.2
+liver abscess	K75.0
+ascites	R18.8
+SBP	K65.2
+splenomegaly	R16.1
+gallbladder polyp	K82.4
+cholangitis	K83.09
+renal failure	N19
+proteinuria	R80.9
+hematuria	R31.9
+testicular torsion	N44.00
+hydrocele	N43.3
+urethral stricture	N35.9
+interstitial cystitis	N30.10
+vesicoureteral reflux	N13.70
+hypoparathyroidism	E20.9
+diabetes insipidus	E23.2
+SIADH	E22.2
+hypercalcemia	E83.52
+hypocalcemia	E83.51
+Wilson disease	E83.01
+hemochromatosis	E83.119
+cluster headache	G44.009
+vertigo	R42
+Huntington disease	G10
+normal pressure hydrocephalus	G91.2
+NPH	G91.2
+Creutzfeldt-Jakob disease	A81.00
+status epilepticus	G40.901
+brain abscess	G06.0
+cervical radiculopathy	M54.12
+lumbar radiculopathy	M54.16
+dysthymia	F34.1
+agoraphobia	F40.00
+social anxiety disorder	F40.10
+borderline personality disorder	F60.3
+dissociative identity disorder	F44.81
+kleptomania	F63.2
+enuresis	N39.44 R32 F98.0
+gouty tophi	M1A
+pseudogout	M11
+CPPD	M11
+psoas abscess	K68.12
+torticollis	M43.6
+kyphosis	M40
+ganglion	M67.4
+lateral epicondylitis	M77.1
+medial epicondylitis	M77.0
+meniscus tear	S83 M23
+osteopenia	M85.8
+Paget disease of bone	M88.9
+giant cell arteritis	M31.6
+Takayasu arteritis	M31.4
+polyarteritis nodosa	M30.0
+granulomatosis with polyangiitis	M31.3
+antiphospholipid syndrome	D68.61
+central serous chorioretinopathy	H35.71
+retinitis pigmentosa	H35.52
+keratoconus	H18.6
+corneal ulcer	H16.0
+trichiasis	H02.05
+iridocyclitis	H20
+otosclerosis	H80.9
+mastoiditis	H70.9
+cholesteatoma	H71
+epistaxis	R04.0
+peritonsillar abscess	J36
+vocal cord polyp	J38.1
+sialadenitis	K11.20
+salpingitis	N70
+endometritis	N71
+polyhydramnios	O40
+placental abruption	O45.9
+premature ovarian failure	E28.3
+Bartholin cyst	N75.0
+cervical dysplasia	N87.9
+hydatidiform mole	O01.9
+sickle cell disease	D57.1
+G6PD deficiency	D55.0
+von Willebrand disease	D68.0
+DIC	D65
+hemolytic anemia	D58 D59 D55 D64
+pancytopenia	D61.818
+myelofibrosis	D47.4 D75.81
+gastric GIST	C49.A2
+neuroblastoma	C74.9
+Wilms tumor	C64
+retinoblastoma	C69.2
+osteosarcoma	C41.9 C40
+testicular cancer	C62.9
+laryngeal cancer	C32.9
+typhoid fever	A01.00
+cholera	A00.9
+botulism	A05.1
+anthrax	A22.9
+brucellosis	A23.9
+Lyme disease	A69.2
+Japanese encephalitis	A83.0
+Zika	A92.5
+Ebola	A98.4
+intussusception	K56.1
+pyloric stenosis	K31.1 Q40.0
+Hirschsprung disease	Q43.1
+biliary atresia	Q44.2
+coarctation of aorta	Q25.1
+Turner syndrome	Q96.9
+Klinefelter syndrome	Q98.4
+Marfan syndrome	Q87.4
+spina bifida	Q05.9
+phenylketonuria	E70.0 E70.1
+eyelid dermatitis	H01 L30 L23 L24 L25
+diaper rash	L22
+seborrheic blepharitis	H01.0 L21
+photoallergic dermatitis	L56.1
+phototoxic dermatitis	L56.0
+traction alopecia	L65.8 L66
+dissecting cellulitis of scalp	L66.3
+paronychia of finger	L03.0
+linear IgA dermatosis	L13.8
+herpes gestationis	O26.4
+chromomycosis	B43.9
+cutaneous leishmaniasis	B55.1
+common wart	B07.8 B07.9
+orf	B08.02
+scrofuloderma	A18.4
+sebaceous hyperplasia	L73.8 L85 D23
+congenital nevus	D22
+glomus tumor	D18.0 D21
+leiomyoma	D21 D23 D25
+lentigo maligna	D03
+cutaneous T cell lymphoma	C84
+B cell lymphoma	C85.1 C85
+extramammary Paget	C44 C51
+xeroderma pigmentosum	Q82.1
+ectodermal dysplasia	Q82.4
+hyperpigmentation	L81
+hypopigmentation	L81
+calciphylaxis	E83.59
+lipodystrophy	E88.1
+xerostomia	K11.7 R68.2
+phlebitis	I80
+gouty tophus	M1A
+阿基里斯腱炎	M76.6
+網球肘	M77.1
+脊椎側彎	M41
+痛經	N94.6
+更年期	N95.1 Z78.0
+不孕症	N97.9
+子宮頸炎	N72
+陰道炎	N76.0
+尿失禁	R32 N39
+膀胱炎	N30
+腎盂腎炎	N12 N10
+腎衰竭	N19
+蛋白尿	R80
+急性支氣管炎	J20.9
+氣胸	J93.9
+肺氣腫	J43.9
+睡眠呼吸中止症	G47.3
+扁桃腺炎	J03.9
+急性咽喉炎	J02.9
+流行性感冒	J11.1 J10
+新冠肺炎	U07.1 J12.82
+心肌梗塞	I21.9 I21
+心絞痛	I20.9
+心律不整	I49.9
+二尖瓣脫垂	I34.1
+主動脈瘤	I71.9
+深層靜脈栓塞	I82
+低血壓	I95.9
+胃炎	K29.70
+盲腸炎	K37 K35
+膽囊炎	K81.9
+胰臟炎	K85.90
+潰瘍性大腸炎	K51.90
+克隆氏症	K50.90
+胃食道逆流疾病	K21.9
+腸阻塞	K56
+肝炎	K75.9 B19.9
+糖尿病腎病變	E11.21
+糖尿病足	E11.621 E11.5
+高尿酸血症	E79.0
+維生素D缺乏	E55.9
+庫欣氏症候群	E24.9
+甲狀腺癌	C73
+淋巴瘤	C85.9
+白血病	C95.9
+多發性骨髓瘤	C90.0
+食道癌	C15.9
+胰臟癌	C25.9
+膀胱癌	C67.9
+腎細胞癌	C64
+帕金森氏症	G20
+阿茲海默症	G30.9
+多發性硬化症	G35
+重症肌無力	G70.0
+三叉神經痛	G50.0
+顏面神經麻痺	G51.0
+眩暈症	H81 R42
+梅尼爾氏症	H81.0
+突發性耳聾	H91.2
+近視	H52.1
+斜視	H50.9
+黃斑部病變	H35.3
+視網膜剝離	H33.2
+麥粒腫	H00.0
+霰粒腫	H00.1
+強迫症	F42
+恐慌症	F41.0
+注意力不足過動症	F90
+自閉症	F84.0
+厭食症	F50.0 R63.0
+bronchitis	J40
+COPD with acute exacerbation	J44.1
+AECOPD	J44.1
+asthma with acute exacerbation	J45.901
+empyema	J86.9
+hemoptysis	R04.2
+sarcoidosis of lung	D86.0
+mesothelioma	C45.9
+aortic regurgitation	I35.1
+AR severe	J30 I35.1
+mitral stenosis	I05.0
+tricuspid regurgitation	I36.1 I07.1
+cardiomyopathy	I42.9
+cardiac arrest	I46.9
+hypertensive emergency	I16.1
+carotid stenosis	I65.2
+hemorrhagic stroke	I61.9
+vascular dementia	F01.50 F01
+Lewy body dementia	G31.83 F02
+cauda equina syndrome	G83.4
+foot drop	M21.37
+osteoarthritis of hip	M16
+Charcot joint	M14.6
+reactive arthritis	M02.9 M02
+juvenile idiopathic arthritis	M08
+gastroparesis	K31.84
+Mallory-Weiss tear	K22.6
+achalasia	K22.0
+rectal prolapse	K62.3
+fecal incontinence	R15.9
+hepatorenal syndrome	K76.7
+portal hypertension	K76.6
+primary sclerosing cholangitis	K83.01
+hyperthyroid	E05.90
+hypothyroid	E03.9
+thyroid storm	E05.91
+primary aldosteronism	E26.0 E26.9
+hypopituitarism	E23.0
+hyperphosphatemia	E83.39
+metabolic acidosis	E87.2
+dehydration	E86.0
+acute tubular necrosis	N17.0
+RPGN	N01
+FSGS	N04.1 N05.1 N03.1 N06.1
+membranous nephropathy	N04.2 N05.2 N03.2 N06.2
+pyelonephritis	N12
+urosepsis	N39.0
+peyronie disease	N48.6
+priapism	N48.3
+cystocele	N81.10 N81.1
+PMS	N94.3
+vulvodynia	N94.81
+eclampsia	O15.9
+gestational hypertension	O13
+postpartum hemorrhage	O72
+blighted ovum	O02.0
+missed abortion	O02.1
+diabetic ketoacidosis	E11.10 E10.10
+acute angle closure glaucoma	H40.21
+open angle glaucoma	H40.1
+vitreous hemorrhage	H43.1
+macular hole	H35.34
+CRVO	H34.81
+floaters	H43.39
+tympanic membrane perforation	H72.9
+eustachian tube dysfunction	H69.9 H69.8
+septic shock	R65.21
+MRSA infection	A49.02 B95.62
+C. difficile colitis	A04.7
+norovirus	A08.11
+CRE infection	A49
+infectious mono	B27.9
+syphilitic chancre	A51.0
+tuberculous lymphadenitis	A18.2
+bipolar I disorder	F31
+postpartum depression	F53.0
+opioid use disorder	F11
+night terrors	F51.4
+stuttering	F80.81
+hemangiosarcoma	C49
+polycythemia	D75.1 D45
+hereditary spherocytosis	D58.0
+TTP	M31.19 M31.1
+HUS	D59.3
+acute leukemia	C95.0
+Ewing sarcoma	C41.9 C40
+insulinoma	D13.7 E16

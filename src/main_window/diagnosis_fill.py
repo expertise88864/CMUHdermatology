@@ -239,6 +239,20 @@ class DiagnosisFillMixin:
         def _show_notice(self, title: str, message: str = "", level: str = "info", auto_close_ms: int | None = 4000) -> None: ...
 
     _note_reader: Reader | None = None
+    _reader_lock = threading.Lock()
+
+    def _prepare_diagnoses(self) -> None:
+        """打開 F7 視窗後先在背景把診斷碼整理好（約 1.5 秒），按下按鈕就不必等。"""
+        if self._note_reader is None:
+            threading.Thread(target=self._reader, name="diagnosis-reader", daemon=True).start()
+
+    def _reader(self) -> Reader:
+        with self._reader_lock:                 # 還在準備時就按了按鈕：等它好，不要做兩次
+            if self._note_reader is None:
+                from dxcodes.book import Book
+                from dxcodes.notes import Reader
+                self._note_reader = Reader(Book())
+            return self._note_reader
 
     def _fill_diagnoses(self) -> None:
         """按下按鈕。和熱鍵共用同一條流程：一次只跑一個，F12 可以中止。"""
@@ -251,12 +265,9 @@ class DiagnosisFillMixin:
         done: list[str] = []
         try:
             chart = his_diagnosis.read_chart()
-            if self._note_reader is None:
-                from dxcodes.book import Book
-                from dxcodes.notes import Reader
-                self._note_reader = Reader(Book())
+            reader = self._reader()
             check_stop()
-            found = self._note_reader.read(*chart.texts, have=[ten for ten, _nine in chart.codes if ten])
+            found = reader.read(*chart.texts, have=[ten for ten, _nine in chart.codes if ten])
             logging.info("[診斷碼] 原有 %d 個，病歷找到 %d 個", sum(any(pair) for pair in chart.codes), len(found))
             if not found:
                 self._show_notice("沒有新增診斷碼", "病歷裡沒有找到還沒輸入的診斷（皮膚科只看三個月內和沒寫日期的）。")

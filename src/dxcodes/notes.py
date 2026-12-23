@@ -11,10 +11,12 @@
 """
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from datetime import date
+from functools import lru_cache
 from typing import NamedTuple
 
 from . import catalog, general, sites, words
@@ -49,13 +51,40 @@ class _Entry(NamedTuple):
 
 
 # ── 哪些字不認 ──
-_NEVER = frozenset("as all ie pe ed dr ar gu du pu pd tn at an au en ms pa cp ev rd sch net mac mono frequency urgency falls stent "
-                   "pso nsd lap sob te ps gpt got cal dress sad cup pop mole crabs corn boil bite burn stye mm hs ga nl ppd ten age "
-                   "cancer tumor nevus rash fever infection infestation overweight".split())
+_NEVER = frozenset("all ie pe ed dr gu du pu pd tn at an au pa cp ev rd sch net mac mono frequency urgency falls stent "
+                   "smoking smoker tobacco pso nsd lap sob te ps gpt got cal sad cup pop bite burn mm nl "
+                   "cancer tumor rash fever infection infestation overweight".split())
 #: 徵候裡常拿來描述外觀的字：前面有「A:」「Imp」或 r/o 才當成診斷
 _LOOKS = frozenset("blister scar ulcer abrasion bruise contusion laceration puncture callus freckles pruritus erythema keratosis "
-                   "abscess milia striae edema".split())
-_NOT_DIAGNOSES = re.compile(r"[RSTVWXY~]|Z(?!94)|D3[7-9]|D4[0148]")
+                   "abscess milia milium striae edema nevus mole corn boil stye crabs petechiae petechia purpura lichenification dandruff cicatrix photosensitivity itching 搔癢 "
+                   "proteinuria hematuria ascites splenomegaly epistaxis vertigo 蛋白尿 血尿 腹水 脾腫大 流鼻血 眩暈".split())
+#: 和一般的字或用藥寫法撞在一起的縮寫：要全部大寫，而且前面有「A:」「Imp」或 r/o
+_CAPITALS = frozenset("hs ga ppd ten dress en pg lm tv iga igh lsa pws carp ffa edp dpn as mr ms mg ar cap age als".split())
+_NOT_DIAGNOSES = re.compile(r"R(?!23\.[13])|T(?!69\.1|78\.[23])|[SVWXY~]|Z(?!94)|D3[7-9]|D4[0148]")
+#: 官方索引裡只有一個字的條目很多是「abnormal」「skin」這種一般的字；像病名的，或列在這裡的才認
+_DISEASE = re.compile(r"(?:itis|osis|oma|emia|iasis|pathy|rrhea|ism|derma|dermia|plasia|trophy|cele|ectasia|ectasis|penia|plegia|philia|dactyly|"
+                      r"cephaly|cephalus|toxicosis|rrhagia|malacia|onychia|trichia|trichosis|hidrosis|cheilia|glossia|mastia|thelia)$")
+_ONE_WORD = frozenset((
+    "zoster pellagra achalasia acne albinismus alopecia angina aniridia anthrax arrhythmia asthma beriberi birthmark blepharochalasis botulism bph bubo bulimia "
+    "bunion buphthalmos calciphylaxis calculus callosity callus canker carcinoid cataract chalazion chancre chancroid cheilopalatoschisis "
+    "chickenpox chilblain chloasma chondrodystrophia chorea cicatrix cirrhosis clavus clubfoot coldsore comedo coproporphyria cowpox "
+    "craniorachischisis craniotabes cryptococcus cryptorchid dandruff dementia dengue dermatochalasis dermatophytid dermatophytide diabetes "
+    "diphtheria diverticulum dysautonomia dysentery eclampsia ecthyma ectropion eczema eczematid emphysema empyema enanthema endophthalmos "
+    "enophthalmos entropion ephelides ephelis epicanthus epilepsy epispadias epulis erysipelas erysipeloid erythema erythrasma erythroplakia "
+    "exomphalos exophthalmos favus flu gangrene gastroparalysis gastroschisis glaucoma goiter gonorrhea gout gumma hemangioma hemophilia "
+    "hemopneumothorax hemorrhoid hemothorax hernia herpangina herpes hirsuties hives hookworm hordeolum hydrocele hydrocephalus hydronephrosis "
+    "hydropneumothorax hydrosalpinx hydrothorax hydroureter hypersomnia hypertension hyphema hypochondriac hypophosphatasia hypopyon hypospadias "
+    "hypotension ileus impetigo influenza insomnia intertrigo intussusception keloid keratoconus kerion kwashiorkor lentigo lepra leprosy "
+    "leukemia lichen lichenification lissencephalia lymphoma macrotia malaria measles megacolon melasma microtia migraine miliaria milium "
+    "miscarriage molluscum monilethrix monkeypox morphea mpox mumps narcolepsy nephronophthisis neuroleprosy neurosyphilis nystagmus obesity "
+    "onychauxis onycholysis onychomadesis onychoschizia orf osteophyte ozena palatoschisis paraphimosis paratyphoid parulis pemphigoid pemphigus "
+    "pertussis phimosis photodermatitis photosensitivity piedra piles pinguecula pinta pinworm plague pneumomediastinum pneumonia pneumothorax "
+    "polydactyly pompholyx porphyria preeclampsia protoporphyria prurigo pruritus pseudopelade pseudotumor psoriasis pterygium purpura pyometra "
+    "quinsy rabies rachischisis ranula rhinophyma rickets rickettsialpox ringworm rosacea roseola rubella rupia scabies scar scarlatina "
+    "schizophrenia sciatica sclerema scleroderma scrofula scrofuloderma scurvy seborrhea sepsis shingles spondylolisthesis spondylolysis sprue "
+    "stillbirth strabismus stroke sunburn symblepharon syphilid syphilis syringobulbia syringomyelia tetanus thrombocytopenia tinea torticollis "
+    "toxoplasmosis trachoma trichotillomania tuberculid typhoid typhus urticaria varicella varicocele varicose varix verruca vitiligo wart "
+    "xanthelasma xerophthalmia zona").split())
 #: 皮膚科自己的診斷，只看最近日期；其餘都當成過去病史。紅斑性狼瘡、類風濕這類全身性的病也算過去病史
 _SKIN = re.compile(r"[@L]|A46|A5[1-7]|A6[03]|B0[0-9]|B3[5-7]|B8[5-8]|C4[346A]|C84|D0[34]|D17|D18\.0[01]|D2[23]|I78\.1|I83|Q8[0-5]")
 #: 感冒、腸胃炎這類短期的病，也只看最近日期
@@ -63,18 +92,20 @@ _SHORT = re.compile(r"A0|A4[019]|B34|J0|J1|J2[01]|K52|N10|N30\.0|N39\.0|H00|H10|
 #: 病歷只寫病名時，不要選到這些更嚴重或復發的代碼
 _WORSE = re.compile(r"\bin (?:relapse|remission)|with coma|crisis or storm$|with .*crisis|orchitis|complications$")
 #: 病歷裡寫這個字時的意思，和診斷碼快查的第一個結果不同
-_IN_NOTES = {"dm": "E11.9", "urticaria": "L50.9", "蕁麻疹": "L50.9", "tinea": "B35.9", "wart": "B07.9", "verruca": "B07.9", "疣": "B07.9",
+_IN_NOTES = {"dm": "E11.9", "皮膚癌": "C44.90", "skin cancer": "C44.90", "paronychia": "L03.019", "甲溝炎": "L03.019", "甲周炎": "L03.019", "urticaria": "L50.9", "蕁麻疹": "L50.9", "tinea": "B35.9", "wart": "B07.9", "verruca": "B07.9", "疣": "B07.9",
              "uremic pruritus": "L29.8", "herpes simplex": "B00.9", "chickenpox": "B01.9", "varicella": "B01.9", "水痘": "B01.9", "std": "A64", "性病": "A64", "phn": "B02.29", "postherpetic neuralgia": "B02.29",
              "hyperhidrosis": "L74.519", "多汗症": "L74.519", "hair loss": "L65.9", "掉髮": "L65.9", "dka": "E11.10", "vaginitis": "N76.0", "urethritis": "N34.2",
-             "陰道炎": "N76.0", "尿道炎": "N34.2", "graves disease": "E05.00", "lung abscess": "J85.2", "肺膿瘍": "J85.2", "mumps": "B26.9", "腮腺炎": "B26.9"}
+             "陰道炎": "N76.0", "尿道炎": "N34.2", "proteinuria": "R80.9", "hematuria": "R31.9", "ascites": "R18.8", "splenomegaly": "R16.1", "epistaxis": "R04.0", "vertigo": "R42", "蛋白尿": "R80.9", "血尿": "R31.9", "腹水": "R18.8", "脾腫大": "R16.1", "流鼻血": "R04.0", "眩暈": "R42",
+             "secondary syphilis": "A51.39", "graves disease": "E05.00", "lung abscess": "J85.2", "肺膿瘍": "J85.2", "mumps": "B26.9", "腮腺炎": "B26.9"}
 _SPECIFIC = re.compile(r"\bckd\W{0,3}(?:stage|st\.?|g|第)?\W{0,2}([1-5]|iv|v|i{1,3})\s?([ab])?\b", re.I)
+_HEPATITIS = re.compile(r"(?<![a-z])([BC])\s*(?:型)?肝炎?", re.I)
 _CKD = {"1": "N18.1", "i": "N18.1", "2": "N18.2", "ii": "N18.2", "3": "N18.30", "iii": "N18.30", "3a": "N18.31", "3b": "N18.32", "4": "N18.4",
         "iv": "N18.4", "5": "N18.5", "v": "N18.5"}
 
 # ── 一段文字怎麼切 ──
 _DATE = re.compile(r"[(\[]?\s*(?<!\d)(20\d\d|1[0-3]\d|9\d)\s*([/.\-])\s*(\d{1,2})\s*\2\s*(\d{1,2})(?!\d)\s*[)\]]?")
 _INSIDE = re.compile(r"(?:\b(?:on|since|at|from|until|till|by|before|after|to)|[於从從自至到~～\-])\s*$", re.I)    # 句子裡提到的日期
-_CLAUSE = re.compile(r"\n|;|；|。|\.(?=\s|$)|(?=\b(?:[SOAP]|imp|impression|dx|assessment|plan|ddx|d/d)\s*[:：])|(?=(?<![\w.])\d{1,2}[.)]\s*[A-Za-z一-鿿])", re.I)
+_CLAUSE = re.compile(r"\n|;|；|。|(?<!\b[A-Z])\.(?=\s|$)|(?=\b(?:[SOAP]|imp|impression|dx|assessment|plan|ddx|d/d)\s*[:：])|(?=(?<![\w.])\d{1,2}[.)]\s*[A-Za-z一-鿿])", re.I)
 _LABEL = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:A|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
 _UNSURE = re.compile(r"r\s*/\s*o\b|\brule[\s-]?out\b|\bsusp(?:ect(?:ed)?|\.)?(?![a-z])|\bd/?dx?\b|\bd/d\b|\bdifferential\b|\b(?:possible|possibly|probable|probably|likely|"
                      r"maybe|favou?r|consider)\b|疑似|懷疑|疑|可能|鑑別|待排除", re.I)
@@ -87,8 +118,14 @@ _NOT_TO_END = re.compile(r"\b(?:den(?:y|ies|ied)|ruled out|family history|fhx?)\
 _MINUS = re.compile(r"\s*:?\s*(?:\(\s*[-−–]\s*\)|[-−–](?=\s*(?:[,;/、，。]|$)))")
 _AFTER_NO = re.compile(r"\s*(?:was |were |is |are )?(?:ruled out|excluded|negative)|\s*(?:已)?排除|\s*(?:vaccin|screen|疫苗|篩檢)", re.I)
 _WORD = re.compile(r"[a-z0-9]+")
-_HAN = re.compile(r"[一-鿿]+")
+_HAN = re.compile(r"(?:(?<![A-Za-z0-9])[A-Za-z0-9]{1,3}(?=[一-鿿]))?[一-鿿]+(?:[A-Za-z0-9]{1,3}[一-鿿]+)*")      # 「B型肝炎」「維生素D缺乏」
 _LONGEST = 8                        # 一個診斷最多幾個英文字；中文最多幾個字是這個的兩倍
+
+
+@lru_cache(maxsize=None)
+def _entry(code: str) -> _Entry:
+    """同一個代碼共用一份，少占記憶體。"""
+    return _Entry(code, bool(_SKIN.match(code)))
 
 
 def _dates(text: str, today: date) -> list[tuple[int, int, date]]:
@@ -121,12 +158,21 @@ def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
         yield day, text[end:marks[n + 1][0] if n + 1 < len(marks) else len(text)]
 
 
+def _chinese_names(name: str) -> list[str]:
+    """「疥癬(疥瘡)」兩個都是病名；「肛門搔癢症」也有人寫「肛門搔癢」。"""
+    whole, inside = re.sub(r"\s*[(（][^)）]*[)）]", "", name), re.findall(r"[(（]([^()（）]+)[)）]", name)
+    names = [name, whole, *(part for part in inside if len(part) > 1 and re.search(r"[瘡斑癬症病炎疹瘤癌疣瘍疾]$", part))]
+    return [*names, *(one[:-1] for one in names if len(one) > 4 and one.endswith("症"))]
+
+
 class Reader:
     """把整本診斷碼整理成「病歷上會寫的詞 → 代碼」。做好之後就不再需要 `Book`，只占一點記憶體。"""
 
     def __init__(self, book: Book) -> None:
+        self._symptoms: set[str] = set(_LOOKS)
         self._names: dict[str, str] = {}                                    # 用得到的代碼 → 正式中文名稱
         self._words: dict[str, _Entry] = {}
+        self._bags: dict[str, _Entry] = {}                                  # 官方英文索引，和字的順序無關
         self._common = {code: n for n, code in enumerate((*general.COMMON, *(c for c in catalog.COMMON if c[0] != "@")))}
         self._members = {key: [_Member(book.codes[n], book.sites[n], sites.from_english(book.english[n] + " bilateral"), book.english[n])
                                for n in rows if visit(book.codes[n]) in ("", "A")] for key, rows in book.members.items()}
@@ -134,12 +180,28 @@ class Reader:
             for member in members:
                 self._remember(book, member.code)
             self._add("@" + key, [catalog.GROUP[key].name, catalog.GROUP[key].english, *catalog.GROUP[key].aliases.split("、")])
+        self._learn(book, general.MEANS, symptoms=True)
         self._learn(book, catalog.ALIASES)
         self._learn(book, general.ALIASES)
+        alone = {words.bag(word) for word in _ONE_WORD}
+        for bag, code in book.by_term.items():
+            single = " " not in bag
+            if not _NOT_DIAGNOSES.match(code) and (bag in alone or _DISEASE.search(bag) if single else len(bag.split()) <= _LONGEST):
+                self._remember(book, code)
+                self._bags.setdefault(bag, _entry(code))
+        self._known = set(self._bags)
         self._official(book)
         for word, code in _IN_NOTES.items():
             self._remember(book, code)
-            self._words[word] = _Entry(code, bool(_SKIN.match(code)))
+            self._words[word] = _entry(code)
+        # 拼錯時拿來比對的字，照第一個字母分
+        self._vocabulary = {words.root(part) for text in (*self._words, *self._bags) if text.isascii() for part in text.split()}
+        self._vocabulary.update(part for line in book.latin_text for part in line.split())
+        self._skin_words: dict[str, list[str]] = {}
+        for part in sorted({part for table in (self._words, self._bags) for text, entry in table.items() if entry.skin and text.isascii()
+                            for part in text.split() if len(part) > 4}):
+            self._skin_words.setdefault(part[0], []).append(part)
+        self._guesses: dict[str, str] = {}
 
     # ── 字典 ──
     def _remember(self, book: Book, code: str) -> None:
@@ -150,22 +212,30 @@ class Reader:
             key = words.clean(name) if not name.isascii() else words.latin(name).strip()
             for word in (key, f"{key}ncer") if key.endswith(" ca") else (key,):              # lung ca = lung cancer
                 if len(word) > 1 and word not in _NEVER:
-                    self._words.setdefault(word, _Entry(code, bool(_SKIN.match(code))))
+                    self._words.setdefault(word, _entry(code))
+                    if word.isascii():
+                        self._bags.setdefault(words.key(word.split()), self._words[word])
 
-    def _learn(self, book: Book, aliases: dict[str, str]) -> None:
+    def _learn(self, book: Book, aliases: dict[str, str], symptoms: bool = False) -> None:
         for prefixes, text in aliases.items():
             if prefixes == "C" or _NOT_DIAGNOSES.match(prefixes):
-                continue
-            code = self._usual(book, [n for n in book.under(prefixes) if not book.groups[n]])
-            if code:
-                self._remember(book, code)
-                self._add(code, text.split("、"))
+                if not symptoms:
+                    continue
+                self._symptoms.update(name.lower() for name in text.split("、"))          # 咳血、尿失禁：寫在診斷欄才算診斷
+            usual = self._usual(book, [n for n in book.under(prefixes) if not book.groups[n]])
+            names = text.split("、")
+            listed = [book.by_term.get(words.bag(name), "") if name.isascii() and name.lower() not in general.NOT_FROM_INDEX else "" for name in names]
+            listed = [code if code.startswith(tuple(prefixes.split())) else "" for code in listed]      # 同一類裡索引挑的比較準
+            for name, code in zip(names, listed, strict=True):
+                if code := code or next(filter(None, listed), usual):
+                    self._remember(book, code)
+                    self._add(code, (name,))
 
     def _usual(self, book: Book, rows: Sequence[int]) -> str:
         """病歷只寫了病名、沒寫細節時用哪一個：常用的，再來是「未明示」的。"""
         def order(n: int) -> tuple:
             english = book.english[n]
-            return (self._common.get(book.codes[n], 999), bool(_WORSE.search(english)), "nspecified" not in english, " with " in english,
+            return (self._common.get(book.codes[n], 999), bool(_WORSE.search(english)), "nspecified" not in english, len(re.findall(r"\bwith\b", english)),
                     -english.count("nspecified"), len(english), book.codes[n])
         return book.codes[min(rows, key=order)] if rows else ""
 
@@ -179,13 +249,14 @@ class Reader:
             names = {plain, re.sub(r"\s*[\[(][^\])]*[\])]", "", plain)}
             if any(len(name.split()) <= _LONGEST for name in names):
                 self._remember(book, code)
-                self._add(code, (*names, book.chinese[n]))
+                self._add(code, (*(name for name in names if words.bag(name) not in self._known), *_chinese_names(book.chinese[n])))
         for code, english, chinese in book.heading_names():
             if not _NOT_DIAGNOSES.match(code) and len(code) < 6 and len(english.split()) <= _LONGEST:
                 usual = self._usual(book, [n for n in book.under(code) if not book.groups[n]])
                 if usual:
                     self._remember(book, usual)
-                    self._add(usual, (english, re.sub(r"\s*[\[(][^\])]*[\])]", "", english), chinese))
+                    names = (english, re.sub(r"\s*[\[(][^\])]*[\])]", "", english))
+                    self._add(usual, (*(name for name in names if words.bag(name) not in self._known), chinese))
 
     def names(self, codes: Sequence[str]) -> dict[str, str]:
         """這些代碼的正式中文名稱；查不到的是空字串。病歷很少寫到的代碼要重新打開整本才查得到。"""
@@ -194,24 +265,42 @@ class Reader:
             self._names.update({code: book.chinese[book.row[code]] if code in book.row else "" for code in codes})
         return {"": ""} | {code: self._names[code] for code in codes}
 
+    def _spelled(self, word: str) -> str:
+        """拼錯的皮膚科病名改成對的；不是很像就不動。"""
+        root = words.root(word)
+        if len(word) < 5 or not word.isalpha() or root in self._vocabulary or word in self._vocabulary:
+            return root
+        if word not in self._guesses:
+            near = [one for one in self._skin_words.get(word[0], ()) if abs(len(one) - len(word)) < 3]
+            self._guesses[word] = next(iter(difflib.get_close_matches(word, near, 1, 0.9 if len(word) < 7 else 0.84)), root)
+            self._guesses[word] = words.root(self._guesses[word])
+        return self._guesses[word]
+
     # ── 讀病歷 ──
     def _terms(self, clause: str) -> list[tuple[int, int, _Entry]]:
         """這一句裡的診斷：（從哪裡, 到哪裡, 是什麼）；長的優先。"""
         found: list[tuple[int, int, _Entry]] = []
-        lower = clause.lower()
+        lower = "".join(unicodedata.normalize("NFKD", c)[0] if "À" <= c <= "ɏ" else c for c in clause).lower()      # Sjögren → sjogren
         for match in _SPECIFIC.finditer(clause):
             stage = _CKD.get(match[1].lower() + (match[2] or "").lower()) or _CKD[match[1].lower()]
             if stage in self._names:
                 found.append((match.start(), match.end(), _Entry(stage, False)))
+        for match in _HEPATITIS.finditer(clause):
+            found.append((match.start(), match.end(), _Entry("B18.1" if match[1].upper() == "B" else "B18.2", False)))
         spans = [(m.start(), m.end()) for m in _WORD.finditer(lower)]
+        roots = [self._spelled(lower[a:b]) for a, b in spans]
         n = 0
         while n < len(spans):
             for size in range(min(_LONGEST, len(spans) - n), 0, -1):
                 start, end = spans[n][0], spans[n + size - 1][1]
                 text = " ".join(lower[a:b] for a, b in spans[n:n + size])
                 entry = self._words.get(text) or self._words.get(text.removesuffix("s")) or self._words.get(text.replace(" s ", " "))
+                if not entry:                                   # 單複數、英式拼法、拼錯的字
+                    entry = self._words.get(" ".join(roots[n:n + size]))
+                if not entry and words.STOP.isdisjoint((roots[n], roots[n + size - 1])):
+                    entry = self._bags.get(" ".join(sorted({*roots[n:n + size]} - words.STOP)))
                 written = clause[start:end]
-                if entry and not re.search(r"[,;:()\n]", written) and (len(text) > 2 or text == "dm" or written.isupper()):
+                if entry and not re.search(r"[,;:()\n]", written) and (len(text) > 2 or text == "dm" or written.isupper() or written == "Af"):
                     found.append((start, end, entry))
                     n += size - 1
                     break
@@ -275,9 +364,11 @@ class Reader:
             written = clause[start:end]
             if re.match(r"\s*[:=]?\s*\d", clause[end:]) and len(written) == 2:       # 「BP 130/80」「PR: 80」
                 continue
-            if not {written.lower(), written.lower().removesuffix("s")}.isdisjoint(_LOOKS) and not (labelled or unsure):
+            looks = not {written.lower(), written.lower().removesuffix("s")}.isdisjoint(self._symptoms)
+            if (looks or written.lower() in _CAPITALS) and not (labelled or unsure) or written.lower() in _CAPITALS and not written.isupper():
                 continue
-            code = self._placed(entry.code[1:], clause) if entry.code.startswith("@") else entry.code
+            place = entry.code[1:] if entry.code.startswith("@") else "k" if entry.code == "L03.019" else ""      # 甲溝炎沒寫哪一指就算手指
+            code = self._placed(place, clause if entry.code[0] == "@" or re.search(r"toe|趾", clause, re.I) else clause + " finger") if place else entry.code
             if code:
                 yield Finding(code, self._names[code], written, entry.skin, unsure)
 

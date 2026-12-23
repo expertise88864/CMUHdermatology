@@ -9,7 +9,7 @@ import difflib
 import re
 import unicodedata
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 from . import catalog, general, sites, words
@@ -24,6 +24,8 @@ _COMMON = {name: n for n, name in enumerate(dict.fromkeys((*catalog.COMMON, *(
     *(name for names in catalog.ALIASES for name in names.split()), *general.COMMON,
     *(name for section in general.CHAPTER[1] for name in section.first.split()))))}
 _USUAL = frozenset(general.COMMON)
+_FIRST = frozenset(catalog.COMMON)
+_MEANS = {words.clean(name): code for code, names in general.MEANS.items() for name in names.split("、")} | catalog.MEANS
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,27 @@ class Search:
                     return min(found, key=len)
         return ""
 
+    # ── 官方英文索引 ──
+    @cached_property
+    def _term_lines(self) -> list[tuple[str, str]]:
+        return [(f" {term}", code) for term, code in self._book.terms]
+
+    def _listed(self, tokens: list[str]) -> dict[int, int]:
+        """用索引裡的同義詞、舊病名找；打到一半也行。多出來的字越少越準。"""
+        starts = [f" {words.latin(token).strip()}" for token in tokens]
+        found: dict[int, int] = {}
+        for text, code in self._term_lines:
+            if all(start in text for start in starts):
+                n = self._book.row[code]
+                found[n] = min(found.get(n, 99), 1 + text.count(" ") - len(starts))
+        return found
+
+    def _english_site(self, query: str) -> dict[int, int]:
+        """「cellulitis of left leg」：病名對上、部位也對上的。"""
+        rest, mask = sites.split_english(query)
+        found = self._all(words.tokens(rest)) if mask and rest else {}
+        return {n: far + bool(self._book.sites[n] & ~mask) for n, far in found.items() if self._book.sites[n] & mask}
+
     # ── 全部的詞 ──
     def _all(self, tokens: Iterable[str]) -> dict[int, int]:
         total: dict[int, int] | None = None
@@ -146,8 +169,10 @@ class Search:
             return token
         if not han and len(token) == 4:                         # 四個字母多半是縮寫，只修前後顛倒的
             return next((w for w in self._vocabulary[False] if sorted(w) == sorted(token)), token)
-        close = difflib.get_close_matches(token, self._vocabulary[han], 3, 0.6 if han else 0.75)
-        return min(close, key=lambda word: abs(len(word) - len(token))) if close else token
+        close = difflib.get_close_matches(token, self._vocabulary[han], 5, 0.6 if han else 0.75)      # 最像的在前面
+        if han:
+            return min(close, key=lambda word: abs(len(word) - len(token))) if close else token
+        return min(close, key=lambda word: word[0] != token[0]) if close else token         # 第一個字母通常不會打錯
 
     def _named(self, query: str) -> dict[int, int]:
         """照著官方名稱打的（「第7/8胸椎」這種有數字的），或打的是分類的名稱：列出底下的代碼。"""
@@ -187,7 +212,18 @@ class Search:
         placed = any(sites.from_word(t)[0] or _ICD10.fullmatch(t) or _ICD9.fullmatch(t) for t in tokens)
         if not found:
             found = self._named(query)
-        if not found:
+        latin = all(token.isascii() for token in tokens)
+        meant = _MEANS.get(words.clean(query))                  # 自己訂的寫法優先，再來是索引
+        exact = meant or (self._book.by_term.get(words.bag(query)) if latin and not placed and words.bag(query) not in general.NOT_FROM_INDEX else None)
+        if not found and latin and not exact and (found := self._english_site(query)):
+            placed = True
+        if not found and latin:
+            found = self._listed(tokens)
+        if not found and not exact and latin:                   # 拼錯的英文：改對之後重找一次
+            fixed = [token if self._one(token) else self._similar(token) for token in tokens]
+            if fixed != tokens and (better := self.find(" ".join(fixed), visits, limit)).items and not better.note:
+                return replace(better, note=f"找不到完全一樣的，改找「{' '.join(typed.get(t, t) for t in fixed)}」。")
+        if not found and not exact:
             found, note = self._relaxed(typed)
             placed = placed or any(sites.from_word(part)[0] for t in tokens for part in self._split(t))
         book, codes = self._book, self._book.codes
@@ -200,7 +236,16 @@ class Search:
         if visits and not typed_full and visits in present:
             found = {n: far for n, far in found.items() if visit(codes[n]) in ("", visits)}
         items = self._arranged(found, len(tokens) == 1, collapse=not placed)
+        if exact:                                               # 索引上就是這個病名：排第一；已經有更常用的在前面就排第二
+            items = [name for name in items if name != exact]
+            # 使用者自己常用的、第一頁的常用診斷，或俗名表寫的是別類的病：照原來的排第一；自己訂的寫法不讓
+            first = [name for name in items[:1] if self._score(name) > self._score(exact) or found.get(self._first_row(name)) == 0
+                     and not meant and (name in _FIRST or name[:3] != exact[:3])]
+            items = [*first, exact, *items[len(first):]]
         return Found(items[:limit], len(items), note, "".join(v for v in "ADS" if v in present))
+
+    def _first_row(self, name: str) -> int:
+        return self._book.members[name[1:]][0] if name[0] == "@" else self._book.row[name]
 
     def _arranged(self, found: dict[int, int], single: bool, collapse: bool) -> list[str]:
         book, count = self._book, {}

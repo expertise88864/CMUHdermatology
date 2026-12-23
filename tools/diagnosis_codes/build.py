@@ -4,7 +4,9 @@
 官方檔（政府資料開放平臺，授權：政府資料開放授權條款第 1 版）：
   * https://data.gov.tw/dataset/177507 　2023 年中文版 ICD-10-CM
   * https://data.gov.tw/dataset/177509 　2001 年版 ICD-9-CM 與 2023 年版 ICD-10-CM 對應檔
-用法：python tools/diagnosis_codes/build.py ICD10.csv ICD9對應.csv 1150827
+美國 CDC 的英文索引與正式條目（公有領域），同一年份：
+  * https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2023/icd10cm-Tabular-Index-2023.zip
+用法：python tools/diagnosis_codes/build.py ICD10.csv ICD9對應.csv 1150827 icd10cm-index-2023.xml icd10cm-tabular-2023.xml
 """
 from __future__ import annotations
 
@@ -15,13 +17,15 @@ import lzma
 import re
 import sys
 import unicodedata
+import xml.etree.ElementTree as ET
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 sys.path.insert(0, str(SRC))
 
-from dxcodes import catalog, sites  # noqa: E402
+from dxcodes import catalog, sites, words  # noqa: E402
 
 _WIDE = str.maketrans("，；：？", "\ue000\ue001\ue002\ue003")
 _BACK = str.maketrans("\ue000\ue001\ue002\ue003", "，；：？")
@@ -80,16 +84,91 @@ def build(icd10: str, icd9: str) -> tuple[str, dict[str, int]]:
     return body, {"codes": count, "icd9": len(used), "grouped": sum(bool(line.split("\t")[4]) for line in lines)}
 
 
+def _title(term: ET.Element) -> str:
+    """索引裡括號內的字可有可無，不算在病名裡。"""
+    title = term.find("title")
+    assert title is not None
+    return " ".join(" ".join([title.text or "", *(part.tail or "" for part in title)]).split()).strip(" ,;-")
+
+
+_NOT_A_NAME = re.compile(r"\([^)]*\)|\b(?:by site|by type|nec|nos|unspecified)\b", re.I)
+
+
+def _index(path: str) -> Iterator[tuple[int, str, str]]:
+    """英文索引：（第幾層, 病名, 代碼）。「見某某」的用那一條的代碼。"""
+    found: dict[str, str] = {}
+    later: list[tuple[int, str, str]] = []
+
+    def walk(term: ET.Element, above: tuple[str, ...]) -> Iterator[tuple[int, str, str]]:
+        path, code, see = (*above, _title(term)), term.findtext("code"), term.findtext("see") or term.findtext("seeAlso")
+        name = " ".join(path)
+        if code:
+            found.setdefault(words.bag(name), code)
+            yield len(path), name, code
+        elif see:
+            later.append((len(path), name, see))
+        for lower in term.findall("term"):
+            yield from walk(lower, path)
+
+    for main_term in ET.parse(path).getroot().iter("mainTerm"):
+        for head in dict.fromkeys(_title(main_term).split(", ")):
+            for level, name, code in walk(main_term, ()):
+                name = head + name[len(_title(main_term)):]
+                found.setdefault(words.bag(name), code)
+                yield level, name, code
+    for _again in range(3):                             # 指過去的那一條可能又指向別條
+        for level, name, see in later:
+            if words.bag(name) not in found and (code := found.get(words.bag(_NOT_A_NAME.sub(" ", see)))):
+                found[words.bag(name)] = code
+                yield level, name, code
+
+
+def terms(body: str, index: str, tabular: str) -> str:
+    """英文同義詞 → 可以申報的代碼。只收官方名稱裡查不到的寫法，以及「沒寫細節時用哪一個」。"""
+    rows = [line.split("\t") for line in body.split("\f")[0].split("\n")]
+    codes = [row[0] for row in rows if not row[0].startswith("~")]
+    english, group = {row[0]: row[2] for row in rows}, {row[0]: row[4] for row in rows}
+
+    def usable(code: str) -> str:
+        code = code.rstrip("-.")
+        if code in english:
+            return code
+        below = [one for one in codes if one.startswith(code)] if len(code) > 2 else []
+        plain = [one for one in below if len(one) < 8 or one[7] in "ABC"]
+        return min(plain, key=lambda one: (len(re.findall(r"\bwith\b|(?<!without )ruptured?|in relapse", english[one])), one[7:] > "A", -len(re.findall("nspecified", english[one])),
+                                           len(english[one]), one), default="")
+
+    def included() -> Iterator[tuple[int, str, str]]:
+        for diag in ET.parse(tabular).getroot().iter("diag"):
+            for block in (*diag.findall("inclusionTerm"), *diag.findall("includes")):
+                for note in block:
+                    yield 0, re.sub(r"\s*[\[(][^\])]*[\])]", "", "".join(note.itertext())), diag.findtext("name") or ""
+
+    seen: dict[str, tuple[str, str]] = {}
+    for _level, name, code in sorted([*_index(index), *included()], key=lambda one: one[0] or 2):
+        name = " ".join(words.latin(name).split())
+        key = words.bag(name)
+        if not key or len(key.split()) > 7 or key in seen:
+            continue
+        code = usable(code)
+        if code and not group[code]:
+            seen[key] = name, code
+    return "\n".join(f"{name}\t{code}" for name, code in sorted(seen.values(), key=lambda one: (one[1], one[0])))
+
+
 def main() -> int:
-    icd10, icd9, edition = sys.argv[1:4]
+    icd10, icd9, edition, index, tabular = sys.argv[1:6]
     body, counts = build(icd10, icd9)
+    extra = terms(body, index, tabular)
+    counts["terms"] = extra.count("\n") + 1
+    body += "\f" + extra
     text = base64.b85encode(lzma.compress(body.encode("utf-8"), preset=9 | lzma.PRESET_EXTREME)).decode("ascii")
-    sums = [hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (icd10, icd9)]
+    sums = [hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (icd10, icd9, index, tabular)]
     rows = "\n".join(f'    r"{text[n:n + 4000]}"' for n in range(0, len(text), 4000))
     (SRC / "dxcodes" / "packed.py").write_text(
         '"""官方診斷碼。由 tools/diagnosis_codes/build.py 產生，不要手改。\n\n'
-        f"來源：衛生福利部中央健康保險署，政府資料開放平臺 177507、177509（{edition} 版）。\n"
-        f"sha256：{sums[0]}\n　　　　{sums[1]}\n"
+        f"來源：衛生福利部中央健康保險署，政府資料開放平臺 177507、177509（{edition} 版）；美國 CDC ICD-10-CM 2023 索引與正式條目。\n"
+        "sha256：" + "\n　　　　".join(sums) + "\n"
         '"""\n# ruff: noqa: E501\n'
         f'EDITION = "{edition}"\nCOUNT = {counts["codes"]}\nDATA = (\n{rows}\n)\n', encoding="utf-8", newline="\n")
     print(counts, len(text))
