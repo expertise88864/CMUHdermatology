@@ -74,7 +74,9 @@
 | 皮膚科的俗名、縮寫、分類、第一頁的常用清單、哪些診斷要選部位 | `catalog.py`（代碼打錯測試會擋） |
 | 其他科的俗名、縮寫，以及同一種病最常用的代碼 | `general.py`（`MEANS`：整個詞就是這個意思時，讀病歷和搜尋都優先用這個代碼） |
 | 健保署出新版代碼、英文同義詞索引 | 重跑 `tools/diagnosis_codes/build.py` 產生 `packed.py`；用法寫在檔案開頭 |
-| 對得準不準 | `tests/data/diagnosis_terms.tsv` 約 1,580 題；發現對錯的詞就加一題，再改 `catalog.py` 或 `general.py` |
+| 公開資料的同義詞、中文說法、縮寫 | 重跑 `tools/diagnosis_codes/synonyms.py` 產生 `packed_more.py`；來源、授權和挑選原則寫在檔案開頭。讀病歷只用可靠的那一部分 |
+| 左右、部位、第幾期 | `narrow.py`；糖尿病、高血壓和腎病、心衰竭的合併碼在 `notes.py` 的 `_together` |
+| 對得準不準 | `tests/data/diagnosis_terms.tsv` 約 1,660 題；發現對錯的詞就加一題，再改 `catalog.py` 或 `general.py` |
 | 搜尋與排序、打錯字時怎麼放寬 | `search.py`；異體字與寫法統一 `words.py` |
 | 從官方名稱判斷部位與左右 | `sites.py`；人體圖 `body_map.py` |
 | 視窗、清單、右邊的詳細資料 | `window.py`、`result_list.py`、`details.py` |

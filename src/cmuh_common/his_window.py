@@ -566,6 +566,23 @@ def wait_field_focus(field_hwnd: int, timeout: float = 0.3, poll: float = 0.02,
         time.sleep(poll)
 
 
+def focus_control(hwnd: int) -> bool:
+    """不動滑鼠，把鍵盤焦點放進另一個程式的欄位。有沒有成功要再用 `wait_field_focus` 確認。"""
+    try:
+        user32, me = _user32(), _kernel32().GetCurrentThreadId()
+        owner = user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), None)
+        if not owner or owner == me or not user32.AttachThreadInput(me, owner, True):
+            return False
+        try:
+            user32.SetFocus(wintypes.HWND(hwnd))
+        finally:
+            user32.AttachThreadInput(me, owner, False)
+        return True
+    except Exception:
+        logging.debug("focus_control 失敗", exc_info=True)
+        return False
+
+
 def get_thread_focus(target_hwnd: int) -> int:
     """取得 target_hwnd 那個 thread 內目前焦點的 control hwnd。
 

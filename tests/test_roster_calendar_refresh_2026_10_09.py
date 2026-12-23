@@ -1,4 +1,5 @@
 """Real Tk calendar reuse must preserve fresh data, controls and recovery."""
+import time
 from datetime import date
 from types import SimpleNamespace
 
@@ -7,6 +8,18 @@ import pytest
 from cmuh_common.roster.service import RosterService
 from cmuh_common.roster.storage import RosterStorage
 from cmuh_common.roster.ui import day_tab
+
+
+def _settle(root, tab):
+    """等視窗大小定下來：連續五次都沒變才算。機器忙的時候大小會晚到，月曆就多畫一次。"""
+    before, same, deadline = None, 0, time.monotonic() + 5
+    while same < 5 and time.monotonic() < deadline:
+        root.update()
+        canvas = tab._board.canvas
+        now = (canvas.winfo_width(), canvas.winfo_height(), canvas.find_all())
+        before, same = now, same + 1 if now == before else 0
+        time.sleep(0.02)
+    assert same == 5
 
 
 @pytest.fixture
@@ -20,7 +33,7 @@ def panel(tk_root, tmp_path):
     tab = day_tab.DayScheduleTab(
         tk_root, RosterService(storage), SimpleNamespace(ym="2026-10"))
     tab.pack()
-    tk_root.update()                    # 等視窗大小定下來；晚到的大小變更會讓月曆多畫一次
+    _settle(tk_root, tab)
     yield tab
     tab.destroy()
 

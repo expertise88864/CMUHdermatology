@@ -40,7 +40,7 @@ def latin(text: str) -> str:
 
 
 _IRREGULAR = {"nevi": "nevus", "emboli": "embolus", "thrombi": "thrombus", "calculi": "calculus", "fungi": "fungus", "verruce": "verruca",
-              "acuminata": "acuminatum", "metastases": "metastasis", "diagnoses": "diagnosis", "feet": "foot", "teeth": "tooth", "lice": "louse"}
+              "acuminata": "acuminatum", "metastases": "metastasis", "diagnoses": "diagnosis", "feet": "foot", "diabetic": "diabetes", "diab": "diabetes", "syphilitic": "syphilis", "syphylis": "syphilis", "ii": "2", "iii": "3", "teeth": "tooth", "lice": "louse"}
 
 
 @lru_cache(maxsize=1 << 17)
@@ -58,7 +58,7 @@ def root(word: str) -> str:
 
 
 #: 比對病名時不看的字；「a」不能算，A 型肝炎要用
-STOP = frozenset(("of", "the", "and", "or", "nos"))
+STOP = frozenset(("of", "the", "and", "or", "nos", "mellitus"))
 
 
 def bag(text: str) -> str:
@@ -70,6 +70,19 @@ def key(parts: Iterable[str]) -> str:
     """同 `bag`，但字已經用 `latin` 整理好、切開了。"""
     found = {*map(root, parts)} - STOP
     return " ".join(sorted(found)) if len(found) > 1 else next(iter(found), "")
+
+
+#: 和別的字連在一起時意思很清楚的縮寫；展開之後才查得到官方索引（paroxysmal afib、gestational DM）
+SHORT = {short: tuple(full.split()) for short, full in (pair.split(":") for pair in (
+    "afib:atrial fibrillation,af:atrial fibrillation,dm:diabetes,htn:hypertension,hbp:hypertension,ckd:chronic kidney disease,esrd:end stage renal disease,chf:congestive heart failure,"
+    "hf:heart failure,ca:cancer,oa:osteoarthritis,ra:rheumatoid arthritis,tb:tuberculosis,fx:fracture,mi:myocardial infarction,copd:chronic obstructive pulmonary disease,"
+    "dvt:deep vein thrombosis,uti:urinary tract infection,hep:hepatitis,inf:infection,gi:gastrointestinal,bcc:basal cell carcinoma,scc:squamous cell carcinoma,"
+    "sle:systemic lupus erythematosus,cad:coronary artery disease,cva:stroke,gn:glomerulonephritis,lc:liver cirrhosis,mets:metastasis,chr:chronic,ac:acute,"
+    "synd:syndrome,sx:syndrome,dz:disease,def:deficiency,insuff:insufficiency,hx:history,abn:abnormal,obs:obstruction,preg:pregnancy,preg.:pregnancy").split(","))}
+
+
+def spelled_out(parts: Iterable[str]) -> list[str]:
+    return [full for part in parts for full in SHORT.get(part, (part,))]
 
 
 def tokens(query: str) -> dict[str, str]:

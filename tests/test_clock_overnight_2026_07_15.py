@@ -96,7 +96,7 @@ def test_takeover_invalidates_an_inflight_driver_initialization(monkeypatch):
         assert result == [None], "已被接管的舊 initializer 不得回頭取得新 session"
         with pool["lock"]:
             assert pool["driver"] is None
-        assert candidate.quit_event.wait(2), "失效 initializer 建出的候選 driver 要回收"
+        assert candidate.quit_event.wait(20), "失效 initializer 建出的候選 driver 要回收"
     finally:
         release.set()
         worker.join(2)

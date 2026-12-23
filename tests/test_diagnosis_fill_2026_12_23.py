@@ -108,7 +108,7 @@ def test_a_future_date_is_not_a_visit(codes):
 
 
 def test_past_history_comes_in_whatever_the_date(codes):
-    assert codes("[109/07/08] Hypertension, ESRD under HD, DM", "(2026/12/20) A: scabies") == ["B86", "I10", "N18.6", "E11.9"]
+    assert codes("[109/07/08] Hypertension, ESRD under HD, DM", "(2026/12/20) A: scabies") == ["B86", "I12.0", "N18.6", "E11.22"]
     assert codes("dm, htn, dyslipidemia, bph") == ["E11.9", "I10", "E78.5", "N40.0"]
     assert codes("高血壓、痛風") == ["I10", "M10.9"]
 
@@ -252,7 +252,7 @@ class Hospital:
             self.text[pair.icd10.hwnd], self.text[pair.icd9.hwnd] = ten, nine
         self.typed, self.ledger, self.main, self.focus = [], [], 7, 0
         self.after_typing = self.enter_works = lambda: True
-        self.covered: set[int] = set()
+        self.reachable, self.selected, self.clicked = True, 0, []       # 游標能不能不靠滑鼠放進去
 
         def rect(_hwnd, box):
             box._obj.left, box._obj.top, box._obj.right, box._obj.bottom = 0, 0, 1920, 1040
@@ -263,14 +263,28 @@ class Hospital:
         for name, stand_in in {
             "_find_hospital_main_window": lambda: self.main, "_controls": lambda _main: self.controls,
             "_wm_gettext_timeout_ex": lambda hwnd: (self.text[hwnd], True), "ensure_hospital_foreground": lambda _h: None,
-            "screen_point_in_window": lambda hwnd, _x, _y: hwnd not in self.covered, "_replace_edit_text": self.type,
+            "focus_control": lambda _h: self.reachable, "wait_field_focus": lambda _h: self.reachable,
+            "_send_message_timeout_ex": self.select, "send_chars_to_window": self.receive, "_replace_edit_text": self.click,
             "send_enter_to_window": self.enter, "foreground_focus": lambda: self.focus,
             "_record_his_action": lambda *a, **k: self.ledger.append((a, k)),
         }.items():
             monkeypatch.setattr(his, name, stand_in)
 
-    def type(self, hwnd, code, main_hwnd=0):
+    def select(self, hwnd, message, start, end):
+        assert (message, start, end) == (0x00B1, 0, -1)
+        self.selected = hwnd
+        return True, 0
+
+    def receive(self, hwnd, code):
+        assert self.selected == hwnd             # 沒有全選就打，會接在舊的字後面
+        return self.type(hwnd, code)
+
+    def click(self, hwnd, code, main_hwnd=0):
         assert main_hwnd == self.main
+        self.clicked.append(hwnd)
+        return self.type(hwnd, code)
+
+    def type(self, hwnd, code):
         self.typed.append(code)
         self.text[hwnd] = code
         self.after_typing()
@@ -351,10 +365,19 @@ def test_a_misread_cell_stops_before_enter(monkeypatch):
         his.write_codes(his.read_chart(), [(0, "I10")], [])
 
 
+def test_the_mouse_is_left_alone_unless_the_cell_cannot_be_reached(monkeypatch):
+    for reachable in (True, False):
+        hospital = Hospital(monkeypatch)
+        hospital.reachable = reachable
+        his.write_codes(his.read_chart(), [(0, "I10")], [])
+        assert hospital.shown[0] == "I10" and hospital.typed == ["I10"] and bool(hospital.clicked) is not reachable
+
+
 def test_a_covered_row_is_not_touched(monkeypatch):
     hospital = Hospital(monkeypatch)
-    hospital.covered = {hospital.pairs[1].icd10.hwnd}
-    with pytest.raises(Stopped, match="蓋住"):
+    hospital.reachable = False
+    monkeypatch.setattr(his, "_replace_edit_text", lambda *_a, **_k: False)      # 點不到
+    with pytest.raises(Stopped, match="擋住"):
         his.write_codes(his.read_chart(), [(0, "I10"), (1, "E11.9")], [])
     assert hospital.typed == []
 
@@ -382,7 +405,7 @@ def test_the_ticked_ones_go_in_after_asking(monkeypatch, reader):
     app = App(reader, answer)
     assert app._fill_diagnoses_now() is True
     assert [(row.code, row.name) for row in app.asked[0]][:2] == [("L40.9", "乾癬"), ("L30.9", "皮膚炎")]
-    assert hospital.shown == ["L40.9", "L30.9", "I10", "E11.9", "", ""]
+    assert hospital.shown == ["L40.9", "L30.9", "I12.0", "E11.22", "", ""]
     assert app.notices[0][0] == "已帶入 3 個診斷碼"
 
 
@@ -398,7 +421,7 @@ def test_five_are_ticked_beforehand_starting_with_what_was_there(monkeypatch, re
     app = App(reader)
     app._fill_diagnoses_now()
     rows, = app.asked
-    assert [(row.code, row.ticked) for row in rows] == [("L40.9", True), ("B07.9", True), ("I10", True), ("N18.6", True), ("E11.9", True),
+    assert [(row.code, row.ticked) for row in rows] == [("L40.9", True), ("B07.9", True), ("I12.0", True), ("N18.6", True), ("E11.22", True),
                                                        ("M10.9", False), ("J45.909", False)]
 
 
@@ -438,7 +461,17 @@ def test_f12_is_passed_on_with_what_was_already_typed(monkeypatch, reader):
 def test_nothing_new_says_so(monkeypatch, reader):
     hospital, app = Hospital(monkeypatch, texts=("Psoriasis", "", ""), codes=[("L40.9", "696.1")]), App(reader)
     assert app._fill_diagnoses_now() is True and hospital.typed == []
-    assert app.notices[0][0] == "沒有新增診斷碼"
+    assert app.notices[0][0] == "病歷裡的診斷都已經輸入了" and "L40.9" in app.notices[0][1]
+
+
+def test_urticaria_already_entered_is_not_reported_as_missing(monkeypatch, reader):
+    texts = ("[115/12/23] wheal-like lesions off and on", "[115/12/23] r/o urticaria", "medication")
+    app = App(reader)
+    Hospital(monkeypatch, texts=texts, codes=[("L50.9", "708.9")])
+    app._fill_diagnoses_now()
+    Hospital(monkeypatch, texts=("cough", "", ""))
+    app._fill_diagnoses_now()
+    assert [title for title, *_ in app.notices] == ["病歷裡的診斷都已經輸入了", "病歷裡沒有找到診斷"]
 
 
 # ── 視窗 ───────────────────────────────────────────────────────────

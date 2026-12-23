@@ -270,7 +270,7 @@ class DiagnosisFillMixin:
             found = reader.read(*chart.texts, have=[ten for ten, _nine in chart.codes if ten])
             logging.info("[診斷碼] 原有 %d 個，病歷找到 %d 個", sum(any(pair) for pair in chart.codes), len(found))
             if not found:
-                self._show_notice("沒有新增診斷碼", "病歷裡沒有找到還沒輸入的診斷（皮膚科只看三個月內和沒寫日期的）。")
+                self._show_notice(*self._nothing_new(chart, reader))
                 return True
             steps = self._decide(chart, found)
             if steps:
@@ -284,6 +284,16 @@ class DiagnosisFillMixin:
         except SubsystemInterrupted:
             self._show_notice("已中止帶入診斷碼", f"已輸入：{'、'.join(done) or '沒有'}。請看一下診斷欄有沒有打到一半的內容。", "warn", None)
             raise
+
+    @staticmethod
+    def _nothing_new(chart: Chart, reader: Reader) -> tuple[str, str]:
+        """病歷裡的診斷都輸入過了，和病歷裡沒有診斷，是兩回事。"""
+        history, signs, plan = chart.texts
+        if not reader.read(history, signs, plan):
+            return "病歷裡沒有找到診斷", "皮膚科診斷只看三個月內和沒寫日期的。"
+        have = [ten for ten, _nine in chart.codes if ten]
+        names = reader.names(have)
+        return "病歷裡的診斷都已經輸入了", "\n".join(f"{code}  {names[code]}" for code in have) + "\n不需要再帶入。"
 
     @staticmethod
     def _listed(done: Sequence[str], found: Sequence[Finding]) -> str:

@@ -94,6 +94,14 @@ def _title(term: ET.Element) -> str:
 _NOT_A_NAME = re.compile(r"\([^)]*\)|\b(?:by site|by type|nec|nos|unspecified)\b", re.I)
 
 
+def _heads(title: str) -> list[str]:
+    """主條目「Psoriasis, psoriatic」兩種寫法都是病名；「Fracture, pathological」的後半是限定，不能拿掉，也不能單獨當病名。"""
+    first, *others = title.split(", ")
+    if all(other[:3].lower() == first[:3].lower() for other in others):
+        return list(dict.fromkeys((first, *others)))
+    return [title] if first in ("Fracture", "Gout", "Effect") and others[0] != "traumatic" else [title, first]
+
+
 def _index(path: str) -> Iterator[tuple[int, str, str]]:
     """英文索引：（第幾層, 病名, 代碼）。「見某某」的用那一條的代碼。"""
     found: dict[str, str] = {}
@@ -111,7 +119,7 @@ def _index(path: str) -> Iterator[tuple[int, str, str]]:
             yield from walk(lower, path)
 
     for main_term in ET.parse(path).getroot().iter("mainTerm"):
-        for head in dict.fromkeys(_title(main_term).split(", ")):
+        for head in _heads(_title(main_term)):
             for level, name, code in walk(main_term, ()):
                 name = head + name[len(_title(main_term)):]
                 found.setdefault(words.bag(name), code)
@@ -134,8 +142,8 @@ def terms(body: str, index: str, tabular: str) -> str:
         if code in english:
             return code
         below = [one for one in codes if one.startswith(code)] if len(code) > 2 else []
-        plain = [one for one in below if len(one) < 8 or one[7] in "ABC"]
-        return min(plain, key=lambda one: (len(re.findall(r"\bwith\b|(?<!without )ruptured?|in relapse", english[one])), one[7:] > "A", -len(re.findall("nspecified", english[one])),
+        plain = [one for one in below if len(one) < 8 or one[7] in "ABC0"]
+        return min(plain, key=lambda one: (len(re.findall(r"\bwith\b|(?<!without )ruptured?|in relapse|in remission", english[one])), one[7:] > "A", -len(re.findall("nspecified", english[one])),
                                            len(english[one]), one), default="")
 
     def included() -> Iterator[tuple[int, str, str]]:

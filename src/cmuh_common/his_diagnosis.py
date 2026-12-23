@@ -24,13 +24,15 @@ from cmuh_common.action_ledger import OUTCOME_FAILED, OUTCOME_OK, SURFACE_HIS_FI
 from cmuh_common.audit_events import Code, Reason
 from cmuh_common.his_audit import _record_his_action
 from cmuh_common.his_input import _find_hospital_main_window, _replace_edit_text
-from cmuh_common.his_text import _wm_gettext_timeout_ex
+from cmuh_common.his_text import _send_message_timeout_ex, _wm_gettext_timeout_ex
 from cmuh_common.his_window import (
     ensure_hospital_foreground,
+    focus_control,
     foreground_focus,
     get_class_name_of,
-    screen_point_in_window,
+    send_chars_to_window,
     send_enter_to_window,
+    wait_field_focus,
 )
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import _sleep_interruptible, check_stop
@@ -40,6 +42,8 @@ PAIRS = 6                       # HIS 最多幾個診斷
 _ICD10 = re.compile(r"[A-Z]\d[0-9A-Z](?:\.?[0-9A-Z]{1,4})?", re.I)
 _ICD9 = re.compile(r"(?:\d{3}|V\d{2}|E\d{3})(?:\.?\d{1,2})?", re.I)
 _FILLED_WITHIN = 2.5            # 打完之後，等 HIS 帶出另一格的秒數
+_SHOWN_WITHIN = 0.6             # 字送過去之後，等那一格顯示出來的秒數
+_EM_SETSEL = 0x00B1
 
 
 _WHY = {
@@ -190,6 +194,22 @@ def _still_same(chart: Chart, number: int) -> None:
         raise Stopped("病歷或診斷欄的內容剛剛變了，可能換了病人，所以停下來。")
 
 
+def _type(chart: Chart, field: int, code: str) -> bool:
+    """游標放進那一格，全選後把字直接交給它，不動滑鼠。放不進去或字不對，才改成點那一格再打。"""
+    if focus_control(field) and wait_field_focus(field):
+        check_stop()
+        if _send_message_timeout_ex(field, _EM_SETSEL, 0, -1)[0] and send_chars_to_window(field, code):
+            deadline = time.monotonic() + _SHOWN_WITHIN
+            while time.monotonic() < deadline:
+                check_stop()
+                if _same(_wm_gettext_timeout_ex(field)[0], code):
+                    return True
+                _sleep_interruptible(0.02)
+    check_stop()
+    logging.info("[診斷碼] 不能直接輸入，改成點那一格")
+    return _replace_edit_text(field, code, main_hwnd=chart.main)
+
+
 def _brought_out(chart: Chart, number: int, code: str) -> bool:
     """等 HIS 帶出旁邊那一格 ICD-9。取代原有診斷時，新舊的 ICD-9 可能剛好一樣，所以不要求它一定要變。"""
     pair, before = chart.pairs[number], chart.codes[number][1]
@@ -209,13 +229,11 @@ def write_codes(chart: Chart, plan: Sequence[tuple[int, str]], done: list[str]) 
     """`plan`：第幾組、打什麼 ICD-10。打好的放進 `done`；中途停下來時丟出 `Stopped`。"""
     ensure_hospital_foreground(chart.main)
     _sleep_interruptible(0.1)
-    if not all(screen_point_in_window(chart.pairs[n].icd10.hwnd, *chart.pairs[n].icd10.middle) for n, _code in plan):
-        raise Stopped("診斷欄被別的視窗蓋住了。請把蓋住的視窗（包括門診動態）移開，再按一次。")
     for number, code in plan:
         _still_same(chart, number)
         field = chart.pairs[number].icd10.hwnd
         reason = "send_failed"
-        if _replace_edit_text(field, code, main_hwnd=chart.main):
+        if _type(chart, field, code):
             _sleep_interruptible(0.05)
             reason = "readback_mismatch"
             if _same(_text(chart.pairs[number].icd10), code):

@@ -30,6 +30,13 @@ def only_old(code: str) -> str:
     return code[1:] if code.startswith("~") else ""
 
 
+class More(NamedTuple):
+    """公開疾病名稱資料補上的寫法（`tools/diagnosis_codes/synonyms.py`）。`sure`：讀病歷也可以用；其餘只給快查。"""
+    name: str
+    codes: tuple[str, ...]
+    sure: bool
+
+
 class Book:
     def __init__(self) -> None:
         from . import packed
@@ -86,6 +93,30 @@ class Book:
     @cached_property
     def by_term(self) -> dict[str, str]:
         return {words.key(term.split()): code for term, code in reversed(self.terms)}         # 前面的優先，所以倒過來放
+
+    @cached_property
+    def _more(self) -> list[list[More]]:
+        from . import packed_more
+        parts = lzma.decompress(base64.b85decode(packed_more.DATA)).decode("utf-8").split("\f")
+        return [[More(name, tuple(codes.split()), not use) for name, codes, use in (line.split("\t") for line in part.split("\n"))] for part in parts]
+
+    @property
+    def more_english(self) -> list[More]:
+        return self._more[0]
+
+    @property
+    def more_chinese(self) -> list[More]:
+        return self._more[1]
+
+    @property
+    def more_short(self) -> list[More]:
+        """縮寫（大寫）→ 可能的代碼，最常見的在前面。"""
+        return self._more[2]
+
+    @cached_property
+    def by_more(self) -> dict[str, str]:
+        """補上的寫法 → 代碼：英文是和字的順序無關的樣子，中文是整理過的樣子。"""
+        return {words.key(one.name.split()): one.codes[0] for one in self.more_english} | {words.clean(one.name): one.codes[0] for one in self.more_chinese}
 
     @cached_property
     def headings(self) -> list[tuple[str, str]]:
