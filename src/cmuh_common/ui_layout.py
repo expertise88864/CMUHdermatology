@@ -182,6 +182,10 @@ class ScrollArea(ttk.Frame):
     def to_top(self) -> None:
         self._canvas.yview_moveto(0)
 
+    def ask_for(self, width: int, height: int, background: str) -> None:
+        """自己決定要多大（視窗跟著內容大小時用），以及底色。"""
+        self._canvas.configure(width=width, height=height, background=background)
+
     def follow_wheel(self, widget: tk.Misc | None = None) -> None:
         """滑鼠停在內容上也能捲。自己會捲的元件（清單、多行文字）和下拉選單不動。"""
         for child in (widget or self.body).winfo_children():

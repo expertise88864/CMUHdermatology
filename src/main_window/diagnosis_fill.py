@@ -2,13 +2,14 @@
 
 使用者定案（2026-12-23）：
   * 一律先開視窗列出找到的診斷，醫師勾選並按「帶入」之後才輸入；
-  * 先幫忙勾到合計 5 個，最多可以勾 6 個；
+  * 病歷裡的診斷全部列出（含每一個 r/o、較早日期的皮膚科診斷），先幫忙勾到合計 5 個，最多可以勾 6 個；
   * 病人原有的診斷留著；全部放不下 6 格時才可以取消勾選，而且空格不夠時才會被取代。
 
 怎麼從病歷找診斷在 `dxcodes/notes.py`，怎麼讀寫 HIS 在 `cmuh_common/his_diagnosis.py`。
 """
 from __future__ import annotations
 
+import itertools
 import logging
 import threading
 import time
@@ -19,6 +20,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from cmuh_common import his_diagnosis, ui_theme as theme
 from cmuh_common.his_diagnosis import Chart, Stopped
+from cmuh_common.ui_layout import ScrollArea
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import SubsystemInterrupted, _hotkey_awaiting_user_scope, check_stop
 
@@ -26,6 +28,7 @@ if TYPE_CHECKING:
     from dxcodes.notes import Finding, Reader
 
 SUGGESTED, MOST = 5, 6
+EXISTING, OTHERS = "原有診斷", "其他病史"
 NAME = "帶入診斷碼"
 
 
@@ -36,14 +39,26 @@ class Option(NamedTuple):
     note: str
     place: int | None
     ticked: bool
+    group: str = ""         # 哪一個問題；同一組的列在一起
+    when: str = ""
 
 
 def options(codes: Sequence[tuple[str, str]], found: Sequence[Finding], name_of: Callable[[str], str]) -> list[Option]:
-    """原有的全部先勾，再依序勾新的，合計勾到 5 個。"""
-    rows = [Option(ten or nine, name_of(ten), "原有", place, True) for place, (ten, nine) in enumerate(codes) if ten or nine]
+    """原有的全部先勾，再依序勾新的，合計勾到 5 個；r/o 只先勾最近日期的第一個。
+
+    排列：原有診斷、每個問題一組（鑑別診斷和它同一組）、其他病史。輸入也照這個順序。
+    """
+    rows = [Option(ten or nine, name_of(ten), "", place, True, EXISTING) for place, (ten, nine) in enumerate(codes) if ten or nine]
     room = SUGGESTED - len(rows)
-    return rows + [Option(one.code, one.name, f"病歷寫「{one.text}」" + ("，r/o" if one.unsure else ""), None, n < room)
-                   for n, one in enumerate(found)]
+    groups: dict[int, list[Option]] = {}
+    for one in found:
+        note = f"病歷寫「{one.text}」" + ("，r/o" if one.unsure else "")
+        groups.setdefault(one.problem, []).append(Option(one.code, one.name, note, None, not one.spare and room > 0, OTHERS, one.when))
+        room -= not one.spare
+    others = groups.pop(0, [])
+    for n, group in enumerate(groups.values(), 1):
+        rows += [row._replace(group=f"問題 {n}") for row in group]
+    return rows + others
 
 
 def plan(codes: Sequence[tuple[str, str]], rows: Sequence[Option], ticked: Sequence[bool]) -> list[tuple[int, str]]:
@@ -56,7 +71,8 @@ def plan(codes: Sequence[tuple[str, str]], rows: Sequence[Option], ticked: Seque
 class Chooser:
     """勾選要帶入哪些診斷。`answer` 是每一列有沒有勾；取消或關掉是 None。"""
 
-    WIDTH = 520
+    COLUMN = 290
+    SHOWN = 9               # 一欄超過這麼多列就捲動
 
     def __init__(self, root: tk.Misc, fonts: theme.Fonts, rows: Sequence[Option]) -> None:
         self.answer: list[bool] | None = None
@@ -70,32 +86,57 @@ class Chooser:
         box = tk.Frame(window, background=theme.SURFACE)
         box.pack(fill="both", expand=True, padx=px(18), pady=px(14))
 
-        def label(parent: tk.Misc, text: str, size: float, ink: str = theme.INK, bold: bool = False, wrap: int = self.WIDTH) -> tk.Label:
+        def label(parent: tk.Misc, text: str, size: float, ink: str = theme.INK, bold: bool = False, wrap: int = self.COLUMN) -> tk.Label:
             return tk.Label(parent, text=text, font=fonts.get(size, bold), background=theme.SURFACE, foreground=ink, anchor="w",
                             justify="left", padx=0, pady=0, wraplength=px(wrap))
 
         self._rows, self._crowded = rows, len(rows) > MOST
+        columns = self._columns([list(group) for _key, group in itertools.groupby(rows, key=lambda row: row.group)],
+                                max(1, (window.winfo_screenwidth() - px(40)) // px(self.COLUMN + 24)))
         label(box, "勾選要帶入的診斷", 16, bold=True).pack(fill="x")
         label(box, f"最多 {MOST} 個。" + ("沒有勾的原有診斷，只有在格子不夠時才會被取代。" if self._crowded else "原有的診斷會保留。"),
-              13, theme.MUTED).pack(fill="x", pady=(px(3), px(10)))
+              13, theme.MUTED, wrap=self.COLUMN * len(columns)).pack(fill="x", pady=(px(3), px(8)))
         self._ticks = [tk.BooleanVar(window, row.ticked) for row in rows]
-        self._boxes = []
-        for row, tick in zip(rows, self._ticks, strict=True):
-            line = tk.Frame(box, background=theme.SURFACE)
-            line.pack(fill="x", pady=px(3))
-            line.columnconfigure(2, weight=1)
-            check = ttk.Checkbutton(line, variable=tick, command=self._count, takefocus=True)
-            check.grid(row=0, column=0, sticky="n")
-            code = label(line, row.code, 14, bold=True)
-            code.configure(width=9)
-            code.grid(row=0, column=1, sticky="nw", padx=(px(2), px(6)))
-            words = [code, label(line, row.name or "（沒有中文名稱）", 14, wrap=self.WIDTH - 130),
-                     label(line, row.note, 12, theme.MUTED, wrap=self.WIDTH - 130)]
-            words[1].grid(row=0, column=2, sticky="w")
-            words[2].grid(row=1, column=2, sticky="w")
-            for word in words:
-                word.bind("<Button-1>", lambda _e, check=check: check.invoke())
-            self._boxes.append(check)
+        area, sheet = None, tk.Frame(box, background=theme.SURFACE)
+        if max(sum(len(group) + 1 for group in column) for column in columns) > self.SHOWN + 1:
+            area = ScrollArea(box, 4 * self.COLUMN)
+            sheet = tk.Frame(area.body, background=theme.SURFACE)
+        (area or sheet).pack(fill="both", expand=True)
+        if area is not None:
+            sheet.pack(fill="both", expand=True)
+        made: dict[int, ttk.Checkbutton] = {}
+        for at, column in enumerate(columns):
+            side = tk.Frame(sheet, background=theme.SURFACE)
+            side.grid(row=0, column=at, sticky="new", padx=(px(24) if at else 0, 0))
+            side.columnconfigure(0, minsize=px(self.COLUMN))
+            for n, group in enumerate(column):
+                head = tk.Frame(side, background=theme.SURFACE)
+                head.grid(sticky="ew", pady=(px(14) if n else px(4), 0))
+                label(head, group[0].group, 13, bold=True).pack(side="left")
+                label(head, group[0].when, 12, theme.MUTED).pack(side="right")
+                tk.Frame(side, height=1, background=theme.LINE).grid(sticky="ew", pady=(px(3), px(3)))
+                for row in group:
+                    line = tk.Frame(side, background=theme.SURFACE)
+                    line.grid(sticky="ew", pady=px(3))
+                    line.columnconfigure(2, weight=1)
+                    check = ttk.Checkbutton(line, variable=self._ticks[rows.index(row)], command=self._count, takefocus=True)
+                    check.grid(row=0, column=0, sticky="n")
+                    code = label(line, row.code, 14, bold=True)
+                    code.configure(width=6 if len(row.code) < 7 else 8)
+                    code.grid(row=0, column=1, sticky="nw", padx=(px(2), px(4)))
+                    words = [code, label(line, row.name or "（沒有中文名稱）", 14, wrap=self.COLUMN - 100)]
+                    words[1].grid(row=0, column=2, sticky="w")
+                    if row.note:
+                        words.append(label(line, row.note, 12, theme.MUTED, wrap=self.COLUMN - 100))
+                        words[2].grid(row=1, column=2, sticky="w")
+                    for word in words:
+                        word.bind("<Button-1>", lambda _e, check=check: check.invoke())
+                    made[rows.index(row)] = check
+        self._boxes = [made[n] for n in range(len(rows))]
+        if area is not None:
+            window.update_idletasks()
+            area.ask_for(sheet.winfo_reqwidth(), min(sheet.winfo_reqheight(), px(56) * self.SHOWN), theme.SURFACE)
+            area.follow_wheel()
         foot = tk.Frame(box, background=theme.SURFACE)
         foot.pack(fill="x", pady=(px(12), 0))
         self._total = label(foot, "", 13, theme.MUTED)
@@ -107,6 +148,18 @@ class Chooser:
         window.bind("<Escape>", lambda _e: self.close())
         window.protocol("WM_DELETE_WINDOW", self.close)
         self._count()
+
+    @staticmethod
+    def _columns(groups: Sequence[list[Option]], most: int) -> list[list[list[Option]]]:
+        """每個問題放進目前最短的一欄（最多兩欄）；原有診斷和其他病史自己一欄，放在最右邊。"""
+        side = [group for group in groups if group[0].group in (EXISTING, OTHERS)]
+        problems = [group for group in groups if group not in side]
+        if most < 2:
+            return [[*problems, *side]]
+        columns: list[list[list[Option]]] = [[] for _ in range(min(len(problems), 2, most - bool(side)))]
+        for group in problems:
+            min(columns, key=lambda column: sum(len(one) + 1 for one in column)).append(group)
+        return [*columns, side] if side else columns
 
     def show(self) -> None:
         window = self.window

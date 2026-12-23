@@ -32,13 +32,55 @@ def reader(book):
 
 @pytest.fixture
 def codes(reader):
-    return lambda *notes, have=(): [one.code for one in reader.read(*notes, have=have, today=TODAY)]
+    return lambda *notes, have=(): [one.code for one in reader.read(*notes, have=have, today=TODAY) if not one.spare]
 
 
 # ── 從病歷找診斷 ─────────────────────────────────────────────────────
-def test_a_row_of_rule_outs_gives_only_the_first_one_of_the_latest_date(codes):
+def test_a_row_of_rule_outs_suggests_only_the_first_one_of_the_latest_date(codes):
     signs = "(2026/1/2) A: r/o tinea, r/o eczema (2026/12/20) plaque on right foot, r/o granuloma annulare, r/o tinea pedis, r/o psoriasis"
     assert codes("", signs) == ["L92.0"]
+
+
+def _groups(reader, *notes, have=()):
+    rows = fill.options([("", "")] * 6, reader.read(*notes, have=have, today=TODAY), lambda _code: "")
+    return [(row.group, row.when, row.code, row.ticked) for row in rows]
+
+
+def test_each_problem_is_a_group_with_its_own_rule_outs(reader):
+    signs = """(2025/3/1) scabies, URI (2026/1/2) r/o acne
+    (2026/12/20) plaque on right foot, r/o granuloma annulare, r/o tinea pedis
+    r/o psoriasis
+    2. r/o rosacea, r/o seborrheic dermatitis"""
+    assert _groups(reader, "HTN, DM", signs) == [
+        ("問題 1", "最近一次", "L92.0", True), ("問題 1", "最近一次", "B35.3", False), ("問題 1", "最近一次", "L40.9", False),
+        ("問題 2", "最近一次", "L71.9", False), ("問題 2", "最近一次", "L21.9", False),
+        ("問題 3", "2026/01/02", "L70.9", False), ("問題 4", "2025/03/01", "B86", False),                # 舊的感冒不列
+        ("其他病史", "", "I10", True), ("其他病史", "", "E11.9", True)]
+
+
+def test_definite_diagnoses_are_separate_problems(reader):
+    assert _groups(reader, "psoriasis for years", "(2026/12/20) A: acne, scabies, r/o contact dermatitis") == [
+        ("問題 1", "最近一次", "L70.9", True), ("問題 2", "最近一次", "B86", True), ("問題 2", "最近一次", "L25.9", True),
+        ("問題 3", "過去病史", "L40.9", True)]
+
+
+def test_a_ticked_older_problem_is_typed_before_the_other_diseases(reader):
+    rows = fill.options([("", "")] * 6, reader.read("HTN", "(2026/1/2) acne (2026/12/20) A: scabies", today=TODAY), lambda _code: "")
+    assert fill.plan([("", "")] * 6, rows, [True] * 3) == [(0, "B86"), (1, "L70.9"), (2, "I10")]
+
+
+def test_different_diagnoses_of_one_family_are_all_listed(reader):
+    assert [row[2:] for row in _groups(reader, "", "r/o BCC on nose, r/o SCC on nose")] == [("C44.311", True), ("C44.321", False)]
+    assert len(_groups(reader, "", "1. r/o SCC on right ear 2. r/o BCC on left ear")) == 2
+
+
+def test_the_list_does_not_repeat_or_blur_what_is_already_there(reader):
+    assert [row[2] for row in _groups(reader, "", "(2026/1/2) psoriasis, eczema, pruritus (2026/12/20) A: psoriasis, atopic dermatitis")] == ["L40.9", "L20.9"]
+    assert [row[2] for row in _groups(reader, "", "(2026/1/2) psoriasis (2026/12/20) A: acne", have=["L40.0"])] == ["L70.9"]
+
+
+def test_undated_text_beside_dated_entries_says_so(reader):
+    assert [row[1] for row in _groups(reader, "", "r/o scabies (2026/12/20) A: acne")] == ["最近一次", "沒有寫日期"]
 
 
 def test_roc_and_western_dates_are_compared_as_the_same_calendar(codes):
@@ -356,7 +398,7 @@ def test_names_of_rare_and_unknown_codes_do_not_break_the_list(reader):
 
 def test_existing_codes_are_replaced_only_when_the_cells_run_out():
     now = [("L40.9", "696.1"), ("B07.9", "078.10"), ("L20.9", "691.8"), ("I10", "401.9"), ("", ""), ("", "")]
-    found = [SimpleNamespace(code=code, name="", text="", unsure=False) for code in ("E11.9", "M10.9", "N18.6")]
+    found = [SimpleNamespace(code=code, name="", text="", unsure=False, spare=False, problem=0, when="") for code in ("E11.9", "M10.9", "N18.6")]
     rows = fill.options(now, found, lambda _code: "")
     assert fill.plan(now, rows, [True, True, False, True, True, True, False]) == [(4, "E11.9"), (5, "M10.9")]
     assert fill.plan(now, rows, [True, False, True, True, True, True, True]) == [(4, "E11.9"), (5, "M10.9"), (1, "N18.6")]
@@ -400,6 +442,28 @@ def test_existing_codes_can_only_be_given_up_when_six_cells_are_not_enough(tk_ro
     assert not any(box.instate(["disabled"]) for box in crowded._boxes[:3])
     roomy.close()
     crowded.close()
+
+
+def test_problems_share_two_columns_and_the_rest_has_its_own():
+    def group(name, size):
+        return [fill.Option(f"{name}{n}", "", "", None, False, name) for n in range(size)]
+
+    kept, first, second, third, others = groups = [group(fill.EXISTING, 1), group("問題 1", 3), group("問題 2", 1), group("問題 3", 1), group(fill.OTHERS, 2)]
+    assert fill.Chooser._columns(groups, 3) == [[first], [second, third], [kept, others]]
+    assert fill.Chooser._columns(groups, 2) == [[first, second, third], [kept, others]]
+    assert fill.Chooser._columns(groups, 1) == [[first, second, third, kept, others]]
+    assert fill.Chooser._columns([others], 3) == [[others]] and fill.Chooser._columns([first], 3) == [[first]]
+
+
+def test_a_long_list_scrolls_instead_of_leaving_the_screen(tk_root):
+    fonts = theme.Fonts(tk_root)
+    long = fill.Chooser(tk_root, fonts, _rows(40))
+    tk_root.update_idletasks()
+    assert long.window.winfo_reqheight() < fonts.px(56) * long.SHOWN + fonts.px(180) and len(long._boxes) == 40
+    long._boxes[4].invoke()
+    long._boxes[39].invoke()
+    long._accept()
+    assert long.answer[39] is True and sum(long.answer) == 5
 
 
 def test_nothing_new_ticked_cannot_be_confirmed(tk_root):

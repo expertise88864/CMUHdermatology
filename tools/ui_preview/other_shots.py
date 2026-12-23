@@ -128,11 +128,17 @@ elif which == "choose":
     r = tk.Tk()
     r.withdraw()
     ui_widgets.install(r)
-    names = [("L40.9", "乾癬", "原有", 0), ("B07.9", "病毒性疣", "原有", 1), ("L92.0", "環狀肉芽腫", "病歷寫「granuloma annulare」，r/o", None),
-             ("I10", "本態性(原發性)高血壓", "病歷寫「HTN」", None), ("N18.6", "末期腎疾病", "病歷寫「ESRD」", None),
-             ("E11.9", "第二型糖尿病，未伴有併發症", "病歷寫「DM」", None), ("M10.9", "痛風", "病歷寫「gout」", None)]
-    for name, some in (("choose_few", names[:5]), ("choose", names)):
-        c = Chooser(r, ui_theme.Fonts(r), [Option(*row, n < 5) for n, row in enumerate(some)])
+    old = [Option("L40.9", "乾癬", "", 0, True, "原有診斷")]
+    first = [Option("L92.0", "環狀肉芽腫", "病歷寫「granuloma annulare」，r/o", None, True, "問題 1", "最近一次"),
+             Option("B35.3", "足癬", "病歷寫「tinea pedis」，r/o", None, False, "問題 1", "最近一次"),
+             Option("L30.9", "皮膚炎", "病歷寫「eczema」，r/o", None, False, "問題 1", "最近一次")]
+    more = [Option("L70.9", "痤瘡", "病歷寫「acne」", None, False, "問題 2", "2026/11/08"),
+            Option("L21.9", "脂漏性皮膚炎", "病歷寫「SD」", None, False, "問題 3", "2026/06/12")]
+    rest = [Option("I10", "本態性(原發性)高血壓", "病歷寫「HTN」", None, True, "其他病史"), Option("N18.6", "末期腎疾病", "病歷寫「ESRD」", None, True, "其他病史"),
+            Option("E11.9", "第二型糖尿病，未伴有併發症", "病歷寫「DM」", None, True, "其他病史")]
+    many = [Option(f"L{n}.0", "較早的診斷", "病歷寫「…」", None, False, f"問題 {n}", "2025/01/01") for n in range(60, 74)]
+    for name, some in (("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_many", old + first + more + many + rest)):
+        c = Chooser(r, ui_theme.Fonts(r), some)
         c.window.attributes("-topmost", False)
         c.window.update_idletasks()
         off(c.window, c.window.winfo_reqwidth(), c.window.winfo_reqheight())

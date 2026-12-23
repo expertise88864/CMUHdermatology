@@ -2,7 +2,7 @@
 
 規則（使用者定案 2026-12-23）：
   * 高血壓、ESRD 這類過去病史：不管哪一天寫的都帶入。
-  * 皮膚科診斷：只看最近日期那一段。確定的診斷全部帶入，再加 r/o；一整排 r/o 只取第一個。
+  * 皮膚科診斷：只看最近日期那一段。確定的診斷全部帶入，再加 r/o；一整排 r/o 建議第一個；其餘的 r/o 和較早日期的皮膚科診斷也列出來，讓醫師自己勾。
   * 病史開頭沒有日期的皮膚科診斷，當成一直都有的病，也帶入。
   * 否認、no、(-)、已排除、家族史：不帶入。
   * 病人已經有同一類（代碼前三碼相同）的就不再加。
@@ -28,6 +28,9 @@ class Finding(NamedTuple):
     text: str               # 病歷裡寫的字
     skin: bool
     unsure: bool = False    # r/o、疑似
+    spare: bool = False     # 同一排其他的 r/o、較早日期的皮膚科診斷：列出來，但不建議
+    problem: int = 0        # 第幾個問題；同一個問題的鑑別診斷號碼相同，其他病史是 0
+    when: str = ""          # 哪一次寫的
 
 
 class _Member(NamedTuple):
@@ -74,6 +77,8 @@ _CLAUSE = re.compile(r"\n|;|；|。|\.(?=\s|$)|(?=\b(?:[SOAP]|imp|impression|dx|
 _LABEL = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:A|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
 _UNSURE = re.compile(r"r\s*/\s*o\b|\brule[\s-]?out\b|\bsusp(?:ect(?:ed)?|\.)?(?![a-z])|\bd/?dx?\b|\bd/d\b|\bdifferential\b|\b(?:possible|possibly|probable|probably|likely|"
                      r"maybe|favou?r|consider)\b|疑似|懷疑|疑|可能|鑑別|待排除", re.I)
+#: 這一句只是接著上一句寫鑑別診斷；有編號就是另一個問題
+_GOES_ON = re.compile(r"\s*(?:r\s*/\s*o\b|rule[\s-]?out\b|d/dx?\b|ddx\b|vs\b|versus\b|susp|鑑別|疑|待排除)", re.I)
 _VERSUS = re.compile(r"\bvs\.?(?![a-z])|\bversus\b", re.I)
 _NOT_TO_COMMA = re.compile(r"\b(?:no|not|non|without|w/o|never|negative for|prevent|avoid|risk of)\b(?!\s+(?:\w+\s+)?(?:improv|chang|better|respon|effect|control))|無(?!菌)|沒有|並未|未曾", re.I)
 _NOT_TO_END = re.compile(r"\b(?:den(?:y|ies|ied)|ruled out|family history|fhx?)\b|\b(?:mother|father|brother|sister|parents?|son|daughter)(?:'s\b|\s*[:(]|\s+(?:has|had|have|with|also)\b)"
@@ -271,7 +276,7 @@ class Reader:
                 yield Finding(code, self._names[code], written, entry.skin, unsure)
 
     def read(self, history: str, signs: str = "", plan: str = "", have: Iterable[str] = (), today: date | None = None) -> list[Finding]:
-        """建議新增哪些診斷，最該帶入的在前面。`have`：病人已經有的 ICD-10。"""
+        """可以新增哪些診斷，最該帶入的在前面。`have`：病人已經有的 ICD-10。"""
         today = today or date.today()
         others: list[Finding] = []
         always: list[Finding] = []
@@ -279,20 +284,42 @@ class Reader:
         fields = [(field, unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n")))
                   for field, text in ((HISTORY, history), (SIGNS, signs), (PLAN, plan))]
         undated = date.min if any(_dates(text, today) for _field, text in fields) else today    # 完全沒有日期，就是這次寫的
+        problem = 0
         for field, text in fields:
             for day, entry in _entries(text, today):
-                for clause in _CLAUSE.split(entry):
-                    for one in self._clause(clause or ""):
+                same = False                    # 上一個皮膚科診斷是不是同一個問題
+                for clause in filter(str.strip, _CLAUSE.split(entry)):
+                    same = same and bool(_GOES_ON.match(clause))
+                    for one in self._clause(clause):
+                        if one.skin or one.unsure:
+                            problem += not (same and one.unsure)
+                            one, same = one._replace(problem=problem), True
                         if not one.skin and not one.unsure and not _SHORT.match(one.code):
                             others.append(one)
                         elif one.skin and day is None and field == HISTORY and not one.unsure:
-                            always.append(one)
+                            always.append(one._replace(when="過去病史"))
                         else:
                             dated.append((day or undated, one))
         latest = max((day for day, _one in dated), default=None)
+        dated = [(day, one._replace(when="最近一次" if day == latest else "沒有寫日期" if day == date.min else f"{day:%Y/%m/%d}") if one.problem else one)
+                 for day, one in dated]
         recent = [one for day, one in dated if day == latest]
         sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))
-        return self._distinct([*sure, *unsure[:1], *always, *others], have)
+        found = self._distinct([*sure, *unsure[:1], *always, *others], have)
+        return found + self._spare(sorted(dated, key=lambda one: one[0], reverse=True), latest, found, have)
+
+    @staticmethod
+    def _spare(dated: Sequence[tuple[date, Finding]], latest: date | None, found: Sequence[Finding], have: Iterable[str]) -> list[Finding]:
+        """沒有建議、但也寫在病歷裡的，由近到遠。同一類的不同診斷都列；已經有同一類的，就不再列「未明示」的。"""
+        known, spare = [*have, *(one.code for one in found)], []
+        for day, one in dated:
+            vague = (one.code.endswith("9") and one.code[0] not in "CD" and any(code[:3] == one.code[:3] for code in known)
+                     or one.code == "L30.9" and any(code[:2] == "L2" for code in known)
+                     or one.code[:3] == "L29" and any(code[0] == "L" for code in known))
+            if one.code not in known and not vague and (day == latest or not _SHORT.match(one.code)):
+                spare.append(one._replace(spare=True))
+                known.append(one.code)
+        return spare
 
     def _distinct(self, found: Sequence[Finding], have: Iterable[str]) -> list[Finding]:
         """同一類只留一個，寫得比較明確的優先（CKD 和 ESRD 留 ESRD）。"""
