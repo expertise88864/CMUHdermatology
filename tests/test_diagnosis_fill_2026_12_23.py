@@ -83,8 +83,9 @@ def test_who_brought_the_child_is_not_family_history(codes):
     assert codes("brought by mother, atopic dermatitis") == ["L20.9"]
 
 
-def test_a_definite_diagnosis_beats_the_rule_outs_beside_it(codes):
-    assert codes("", "herpes zoster over left T5, r/o cellulitis") == ["B02.9"]
+def test_definite_diagnoses_come_first_then_one_rule_out(codes):
+    assert codes("", "herpes zoster over left T5, r/o cellulitis") == ["B02.9", "L03.90"]
+    assert codes("HTN", "(2026/12/20) r/o tinea pedis, r/o scabies. A: acne") == ["L70.9", "B35.3", "I10"]
     assert codes("", "Imp: 1. atopic dermatitis 2. xerosis") == ["L20.9", "L85.3"]
     assert codes("", "suspect bullous pemphigoid vs drug eruption") == ["L12.0"]
 

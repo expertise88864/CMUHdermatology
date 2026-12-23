@@ -2,7 +2,7 @@
 
 規則（使用者定案 2026-12-23）：
   * 高血壓、ESRD 這類過去病史：不管哪一天寫的都帶入。
-  * 皮膚科診斷：只看最近日期那一段。一整排 r/o 只取第一個；同一天有確定的診斷就用確定的。
+  * 皮膚科診斷：只看最近日期那一段。確定的診斷全部帶入，再加 r/o；一整排 r/o 只取第一個。
   * 病史開頭沒有日期的皮膚科診斷，當成一直都有的病，也帶入。
   * 否認、no、(-)、已排除、家族史：不帶入。
   * 病人已經有同一類（代碼前三碼相同）的就不再加。
@@ -284,8 +284,8 @@ class Reader:
                             dated.append((day or undated, one))
         latest = max((day for day, _one in dated), default=None)
         recent = [one for day, one in dated if day == latest]
-        sure = [one for one in recent if not one.unsure]
-        return self._distinct([*(sure or recent[:1]), *always, *others], have)
+        sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))
+        return self._distinct([*sure, *unsure[:1], *always, *others], have)
 
     def _distinct(self, found: Sequence[Finding], have: Iterable[str]) -> list[Finding]:
         """同一類只留一個，寫得比較明確的優先（CKD 和 ESRD 留 ESRD）。"""
