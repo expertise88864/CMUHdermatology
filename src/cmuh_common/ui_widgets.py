@@ -164,7 +164,7 @@ def install(root: tk.Misc, large: int = 10, medium: int = 9, small: int = 8) -> 
     style.theme_create(THEME, parent="clam")
     style.theme_use(THEME)
     images = _Images(root, max(1.0, root.winfo_fpixels("1i") / 96.0))
-    root._ui_widget_images = images        # type: ignore[attr-defined]
+    root.nametowidget(".")._ui_widget_images = images       # 樣式是整個程式共用的，圖不能跟著某個視窗消失
     fonts = [(theme.TEXT_FAMILY, size) for size in (large, medium, small)]
     style.configure(".", background=theme.SURFACE, foreground=theme.INK, font=fonts[1], borderwidth=0,
                     troughcolor=theme.SURFACE, selectbackground=theme.PICKED.fill, selectforeground=theme.INK,

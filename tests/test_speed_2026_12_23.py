@@ -1,6 +1,7 @@
 """開程式和換頁的速度：不量時間（每台電腦不同），只看會拖慢的做法有沒有回來。"""
 import subprocess
 import sys
+import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 
@@ -17,7 +18,7 @@ def test_the_updater_loads_the_network_library_only_when_it_connects():
 
 
 def test_a_whole_page_card_is_not_tiled_from_a_button_sized_picture(tk_root):
-    ui_widgets.install(tk_root)
+    ui_widgets.install(tk.Toplevel(tk_root))             # 從哪個視窗裝上都一樣
     pictures = tk_root._ui_widget_images.kept
     large = [p for p in pictures if p.width() >= 400 and p.height() >= 300]
     assert len(large) == 3                              # 卡片、可以點的卡片（平常、滑鼠指到）
