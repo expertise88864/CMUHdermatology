@@ -216,9 +216,10 @@ class ClinicTable(tk.Canvas):
     def _cell(self, column: int, y: float, text: str, size: float, ink: str, *, bold: bool = False,
               side: str = "e", tags: Any = ()) -> None:
         pad, (left, right) = self.fonts.px(10), self._edges[column:column + 2]
-        x = {"e": right - pad, "w": left + pad, "c": (left + right) / 2}[side]
-        self.create_text(x, y, text=text, fill=ink, tags=tags, anchor="center" if side == "c" else side,
-                         justify={"e": "right", "w": "left", "c": "center"}[side],
+        where: dict[str, tuple[float, Any, Any]] = {
+            "w": (left + pad, "w", "left"), "c": ((left + right) / 2, "center", "center"), "e": (right - pad, "e", "right")}
+        x, anchor, justify = where[side]
+        self.create_text(x, y, text=text, fill=ink, tags=tags, anchor=anchor, justify=justify,
                          width=right - left - pad, font=self.fonts.get(size, bold, text.isascii()))
 
     def _number(self, column: int, y: float, text: str, ink: str, bold: bool, tag: str) -> None:
