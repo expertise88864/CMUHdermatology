@@ -26,9 +26,7 @@ import concurrent.futures
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Callable, Optional
-
-import requests
+from typing import Any, Callable, Optional
 
 from cmuh_common.paths import get_app_dir, is_frozen, restart_self
 from cmuh_common.update_policy import get_auto_update_suspend_until
@@ -52,6 +50,14 @@ API_REF_URL = (
     f"/git/ref/heads/{GITHUB_BRANCH}"
 )
 RELEASE_URL = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
+
+def __getattr__(name: str) -> Any:
+    """`requests` 要一百多毫秒才載得完。設定頁只是要用這個模組的幾個函式，等真的連線再載。"""
+    if name == "requests":
+        import requests
+        return requests
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 UPDATE_TIMEOUT = 15
 MANIFEST_TIMEOUT = 8
@@ -844,6 +850,7 @@ def _resolve_commit_sha(timeout: float) -> str:
     - 失敗（403 限流 / 連線中斷）→ 沿用上次成功的快取 SHA（釘住下載、避免 branch 舊版）。
     - 連快取都沒有 → 回 ''（呼叫端最後才退回 branch 路徑）。
     """
+    import requests
     global _commit_sha_from_cache
     _commit_sha_from_cache = False
     try:
@@ -884,6 +891,7 @@ def _fetch_manifest(timeout: float = MANIFEST_TIMEOUT) -> dict:
     此時改走 branch 最新版（搭配 cache-buster），以「一定拿得到最新」為優先（branch CDN
     至多短暫舊，下次排程檢查即修正），徹底避免「永久卡在舊版」。
     """
+    import requests
     commit_sha = _resolve_commit_sha(timeout)
     # 只有「API 當下成功取得的新 commit」才用來釘；舊快取(_commit_sha_from_cache=True)走 branch。
     pinned_sha = "" if _commit_sha_from_cache else commit_sha
@@ -929,6 +937,7 @@ def _download_verified(key: str, base_url: str, expected_sha: str) -> Optional[s
     第一次用乾淨網址（保留多台電腦共用 CDN 快取的好處）；重試時才加 nanotime
     旁路掉可能的舊快取。成功回 content；嘗試 _DOWNLOAD_ATTEMPTS 次仍失敗回 None。
     """
+    import requests
     last_err = ""
     for attempt in range(1, _DOWNLOAD_ATTEMPTS + 1):
         # 第一次保持原網址讓多台電腦共用 CDN 快取；重試才打 nanotime 防快取

@@ -116,11 +116,11 @@ class _Images:
         self.kept.append(image)
         return image
 
-    def frame(self, fill: str, edge: str, line: float = 1.0) -> tk.PhotoImage:
+    def frame(self, fill: str, edge: str, line: float = 1.0, wide: int = 96, tall: int = 40) -> tk.PhotoImage:
         """按鈕、輸入框的圓角框。"""
         radius = self.px(5)
         size, line = radius * 2 + 3, line * max(1.0, round(self._factor))
-        return self.paint(size, size, ((_box(size, size, radius), edge), (_box(size, size, radius, line), fill)), 96, 40)
+        return self.paint(size, size, ((_box(size, size, radius), edge), (_box(size, size, radius, line), fill)), wide, tall)
 
     def mark(self, fill: str, edge: str, tick: str = "", dot: bool = False) -> tk.PhotoImage:
         """勾選框；`dot` 是圓的（單選）。右邊留一點空，和文字隔開。"""
@@ -214,10 +214,14 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
         style.element_create(f"{name}.face", "image", *faces, border=border, padding=0, width=border * 2, height=border * 2,
                              sticky="nswe")
 
-    style.element_create("Card.face", "image", frame(white, theme.LINE), border=border, padding=0,
+    def card(edge: str) -> tk.PhotoImage:
+        """卡片常常佔滿整頁，用按鈕那種小圖要鋪上千次，每畫一次多花 20 毫秒。"""
+        return frame(white, edge, wide=480, tall=320)
+
+    style.element_create("Card.face", "image", card(theme.LINE), border=border, padding=0,
                          width=border * 2, height=border * 2, sticky="nswe")
     style.layout("Card.TFrame", [("Card.face", {"sticky": "nswe"})])
-    style.element_create("Tool.face", "image", frame(white, theme.LINE), ("active", frame(white, theme.LINK)), border=border, padding=0,
+    style.element_create("Tool.face", "image", card(theme.LINE), ("active", card(theme.LINK)), border=border, padding=0,
                          width=border * 2, height=border * 2, sticky="nswe")
     style.layout("Tool.TFrame", [("Tool.face", {"sticky": "nswe"})])              # 整塊可以點的卡片
 

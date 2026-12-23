@@ -56,7 +56,7 @@ def day_text(at: datetime, now: datetime) -> str:
 class ShuttlePage(ttk.Frame):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, now: Callable[[], datetime] = datetime.now) -> None:
         super().__init__(parent)
-        self._fonts, self._now, self._line, self._timer = fonts, now, shuttle.LINES[0], ""
+        self._fonts, self._now, self._line, self._timer, self._waiting = fonts, now, shuttle.LINES[0], "", ""
         px = fonts.px
         area = ScrollArea(self, PAGE_WIDTH, centered=True)
         area.pack(fill="both", expand=True)
@@ -101,7 +101,7 @@ class ShuttlePage(ttk.Frame):
         self._this_day()
         self._today = self._now().date()
         self.bind("<Map>", lambda _e: self._tick())
-        self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
+        self.bind("<Destroy>", lambda e: self._gone() if e.widget is self else None)
 
     def _arrange(self, narrow: bool) -> None:
         """寬的時候三塊並排；窄的時候停靠站放到下面，時刻才不會擠在一起。"""
@@ -117,8 +117,17 @@ class ShuttlePage(ttk.Frame):
 
     def _canvas(self, parent: tk.Misc, height: int) -> tk.Canvas:
         canvas = tk.Canvas(parent, background=theme.SURFACE, highlightthickness=0, height=self._fonts.px(height), width=10)
-        canvas.bind("<Configure>", lambda _e: self.show())
+        canvas.bind("<Configure>", lambda _e: self._soon())
         return canvas
+
+    def _soon(self) -> None:
+        """排版時四塊畫面會一起改大小好幾次，等都排好再畫一次。"""
+        if not self._waiting:
+            self._waiting = self.after_idle(self._drawn)
+
+    def _drawn(self) -> None:
+        self._waiting = ""
+        self.show()
 
     # ── 時間與選路線 ─────────────────────────────────────────────────
     def way(self, line: Line) -> Way:
@@ -138,6 +147,12 @@ class ShuttlePage(ttk.Frame):
         if self._timer:
             self.after_cancel(self._timer)
             self._timer = ""
+
+    def _gone(self) -> None:
+        self._stop()
+        if self._waiting:
+            self.after_cancel(self._waiting)
+            self._waiting = ""
 
     def _tick(self) -> None:
         self._stop()
