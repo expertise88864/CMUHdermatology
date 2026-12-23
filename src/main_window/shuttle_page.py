@@ -53,6 +53,11 @@ def day_text(at: datetime, now: datetime) -> str:
     return "今天" if days == 0 else "明天" if days == 1 else f"週{_DAYS[at.weekday()]}"
 
 
+def kind_of(day: datetime) -> int:
+    """這一天看哪一張時刻表：平日 0、週六 5、週日 6。"""
+    return day.weekday() if day.weekday() > 4 else 0
+
+
 class ShuttlePage(ttk.Frame):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, now: Callable[[], datetime] = datetime.now) -> None:
         super().__init__(parent)
@@ -100,7 +105,7 @@ class ShuttlePage(ttk.Frame):
         area.follow_wheel()
         self._this_day()
         self._today = self._now().date()
-        self.bind("<Map>", lambda _e: self._tick())
+        self.bind("<Map>", lambda _e: self._opened())
         self.bind("<Destroy>", lambda e: self._gone() if e.widget is self else None)
 
     def _arrange(self, narrow: bool) -> None:
@@ -139,9 +144,8 @@ class ShuttlePage(ttk.Frame):
         self.show()
 
     def _this_day(self) -> None:
-        """整天發車時間先看下一班車那一天的。"""
-        weekday = next(shuttle.departures(self.way(self._line), self._now())).at.weekday()
-        self.kind.set(weekday if weekday > 4 else 0)
+        """整天發車時間照電腦的日期選：週一到週五是平日，週六、週日各自一張（使用者定案 2026-12-23）。"""
+        self.kind.set(kind_of(self._now()))
 
     def _stop(self) -> None:
         if self._timer:
@@ -153,6 +157,11 @@ class ShuttlePage(ttk.Frame):
         if self._waiting:
             self.after_cancel(self._waiting)
             self._waiting = ""
+
+    def _opened(self) -> None:
+        """每次打開這一頁都回到今天；看別天的只在這一次有效。"""
+        self._this_day()
+        self._tick()
 
     def _tick(self) -> None:
         self._stop()
@@ -227,7 +236,8 @@ class ShuttlePage(ttk.Frame):
         f, canvas = self._fonts, self.day
         canvas.delete("all")
         kind = self.kind.get()
-        current = kind == (first.weekday() if first.weekday() > 4 else 0)          # 正在看的就是下一班車那一天的
+        current, over = kind == kind_of(first), first.date() != now.date()         # 下一班車在這張表上；今天已經沒有車了
+        finished = kind == kind_of(now) and over and not current                    # 例如週五晚上：整張都開走了
         hours = [(hour, [t[3:] for t in group]) for hour, group in itertools.groupby(way.table(kind), key=lambda t: t[:2])]
         if not hours:
             canvas.create_text(0, f.px(20), text="沒有車", anchor="w", font=f.get(16), fill=theme.MUTED)
@@ -238,7 +248,7 @@ class ShuttlePage(ttk.Frame):
             canvas.create_text(x, y, text=hour, anchor="w", font=f.get(16, bold=True, number=True), fill=theme.MUTED)
             for k, minute in enumerate(minutes):
                 at, start = f"{hour}:{minute}", x + f.px(36) + pitch * k
-                nearest, gone = current and at == f"{first:%H:%M}", current and first.date() == now.date() and at < f"{first:%H:%M}"
+                nearest, gone = current and at == f"{first:%H:%M}", finished or current and not over and at < f"{first:%H:%M}"
                 if nearest:
                     theme.rounded(canvas, start - f.px(6), y - f.px(12), start + f.px(25), y + f.px(12), f.px(6), theme.LINK)
                 canvas.create_text(start, y, text=minute, anchor="w", font=f.get(16, bold=nearest, number=True),

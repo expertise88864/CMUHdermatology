@@ -142,10 +142,44 @@ def test_the_whole_day_can_be_shown_for_other_days(page):
     assert _words(page.day) == ["沒有車"]
 
 
+@pytest.mark.parametrize("day, text, kind", [
+    (date(2026, 12, 21), "09:00", 0), (date(2026, 12, 25), "09:00", 0), (date(2026, 12, 18), "23:30", 0),        # 週五最後一班開走後還是平日
+    (date(2026, 12, 26), "09:00", 5), (date(2026, 12, 26), "23:00", 5), (date(2026, 12, 27), "09:00", 6)])
+def test_the_whole_day_starts_with_what_day_it_is(page, day, text, kind):
+    _when(page, day, text)
+    assert page.kind.get() == kind
+
+
+def _faded(page):
+    return [page.day.itemcget(i, "fill") for i in page.day.find_all() if page.day.type(i) == "text"].count(shuttle_page._GONE)
+
+
+def test_a_day_that_is_over_is_faded_but_other_days_are_not(page):
+    _when(page, date(2026, 12, 18), "23:30")
+    assert _faded(page) == len(page.way(page._line).table(0))
+    page.kind.set(5)
+    page.show()
+    assert _faded(page) == 0
+    _when(page, WEDNESDAY, "23:30")                             # 明天也是平日：標出明天第一班，不變淡
+    assert _faded(page) == 0
+
+
+def test_opening_the_page_again_and_midnight_both_go_back_to_today(page, monkeypatch):
+    page.kind.set(6)
+    page._opened()
+    assert page.kind.get() == 0
+    page.kind.set(6)
+    monkeypatch.setattr(page, "winfo_viewable", lambda: True)
+    page._now = lambda: _at(date(2026, 12, 26), "00:00")
+    page._tick()
+    page._stop()
+    assert page.kind.get() == 5
+
+
 def test_other_situations_are_explained(page):
     assert "明天第一班" in (late := _when(page, WEDNESDAY, "22:30")) and "今天已經開完" in late and "接著  07:40" in late
     holiday = _when(page, date(2026, 12, 25), "10:00")
-    assert "國定假日" in holiday and "請先確認" in holiday and "明天  07:30" in holiday and page.kind.get() == 5
+    assert "國定假日" in holiday and "請先確認" in holiday and "明天  07:30" in holiday
     assert "今天沒有車" in _when(page, date(2026, 12, 27), "10:00")
     assert "開車中" in _when(page, WEDNESDAY, "16:50")
     page._line = LINE["peide"]
