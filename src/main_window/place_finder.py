@@ -81,7 +81,10 @@ class PlaceFinder(ttk.Frame):
                 row.show(place.short, f"{place.name}\n{place.building}", place, strong=n == 0)
             else:
                 row.show()
-        if asked and not self._found:
+        waiting = floor_guide.awaiting(asked)
+        if waiting and not self._found:
+            self.rows[0].show(waiting, "是院內的護理站，但還沒有位置資料。")
+        elif asked and not self._found:
             self.rows[0].show("找不到", "換個縮寫、診號或中文名稱試試。")
         elif not asked:
             self.rows[0].show("在哪一棟、幾樓", "打字就會顯示；也可以直接點右邊的樓層。")
