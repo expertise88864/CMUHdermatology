@@ -63,6 +63,7 @@ class Duty:
     tries: int = 0                          # 這一張按過幾次都沒有紀錄
     before: list[str] = field(default_factory=list)     # 按之前網頁上已經有的同類紀錄
     pressed: datetime | None = None         # 上一次成功的是什麼時候按的（電腦時間）
+    cards: list[list[str]] = field(default_factory=list)    # 每一張：[網頁記錄的時間, 自己打的才有 "hand"]
 
     @property
     def waiting_out(self) -> bool:
@@ -137,6 +138,24 @@ def new_duty(username: str, start: datetime, count: int) -> Duty:
 def planned(start: datetime, count: int) -> list[tuple[datetime, datetime]]:
     """預計的每一次（上班, 下班）。"""
     return [(at, at + WORK) for at in (start + n * (WORK + REST) for n in range(count))]
+
+
+def card_texts(duty: Duty, ended: bool = False) -> list[tuple[str, str]]:
+    """每一組的（上班, 下班）現在是什麼情況。`ended`：已經結束，後面不會再打。"""
+    texts = [f"{datetime.fromisoformat(at):%H:%M} " + ("自己打的" if hand else "已記錄") for at, hand in duty.cards]
+    texts = ["已記錄"] * (duty.done * 2 + duty.waiting_out - len(texts)) + texts     # 更新程式之前打的，沒有記時間
+    kind, due = duty.next()
+    left = duty.count * 2 - len(texts)
+    if left and duty.clicked:
+        texts.append(f"{duty.clicked:%H:%M} 已按，" + ("沒有看到紀錄" if ended else "等網頁紀錄"))
+    elif left and not ended:
+        texts.append(f"{due:%H:%M} 下一張")
+    while len(texts) < duty.count * 2:
+        due += WORK if kind == IN else REST
+        kind = OUT if kind == IN else IN
+        late = due + (WORK if kind == IN else timedelta(0)) > duty.end
+        texts.append("沒有打" if ended else "來不及打" if late else f"約 {due:%H:%M}")
+    return list(zip(texts[::2], texts[1::2], strict=True))
 
 
 def day_text(when: date) -> str:

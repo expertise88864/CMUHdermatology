@@ -245,6 +245,7 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     style.configure("Primary.TButton", foreground=theme.SURFACE)
     style.configure("Link.TButton", foreground=theme.MUTED, padding=(images.px(8), images.px(3)), anchor="w")
     style.map("Link.TButton", foreground=[("active", theme.INK)])
+    style.configure("Tall.Link.TButton", padding=(images.px(8), images.px(7)))                     # 一整排的捷徑：高一點才好點
     style.layout("Choice.TRadiobutton", layout("Choice", "Radiobutton"))
     style.configure("Choice.TRadiobutton", font=font, padding=padding, foreground=theme.MUTED)
     style.map("Choice.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])

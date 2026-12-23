@@ -15,6 +15,7 @@ from cmuh_common import ui_theme as theme
 
 _ROW, _HEADING = 56, 46
 _CODE, _NAME, _OLD = 14, 132, 128       # 代碼、名稱從左邊算起，ICD-9 這一欄的寬度
+_OLD_AT_MOST = 860                      # 視窗很寬時 ICD-9 也不離名稱太遠，不然對不起來是哪一列
 
 
 @dataclass(frozen=True)
@@ -111,7 +112,7 @@ class ResultList(ttk.Frame):
         self._zones = []
         width, height = canvas.winfo_width(), canvas.winfo_height()
         self._head.delete("all")
-        for x, text in ((px(_CODE), "ICD-10"), (px(_NAME), "診斷"), (width - px(_OLD), "ICD-9（≈ 相近）")):
+        for x, text in ((px(_CODE), "ICD-10"), (px(_NAME), "診斷"), (self._old_at(width), "ICD-9（≈ 相近）")):
             self._head.create_text(x, px(12), text=text if self.lines else "", anchor="w", font=get(12), fill=theme.MUTED)
         if not self.lines:
             canvas.create_text(px(_CODE), px(24), text=self._empty, anchor="nw", font=get(15), fill=theme.MUTED,
@@ -128,6 +129,9 @@ class ResultList(ttk.Frame):
                 canvas.create_text(px(_CODE), self._tops[n + 1] - px(8), text=self.lines[n].title, anchor="sw",
                                    font=get(15, True), fill=theme.LINK)
 
+    def _old_at(self, width: int) -> int:
+        return min(width - self.fonts.px(_OLD), self.fonts.px(_OLD_AT_MOST))
+
     def _draw_line(self, line: Line, top: int, width: int) -> None:
         canvas, px, get = self._canvas, self.fonts.px, self.fonts.get
         bottom, upper, lower = top + px(_ROW), top + px(19), top + px(39)
@@ -141,7 +145,7 @@ class ResultList(ttk.Frame):
         else:
             canvas.create_text(px(_CODE), (top + bottom) // 2, text="選部位" if line.name.startswith("@") else "無 ICD-10", anchor="w",
                                font=get(14), fill=theme.MUTED)
-        left, right = px(_NAME), width - px(_OLD)
+        left, right = px(_NAME), self._old_at(width)
         room = right - left - px(26 if line.pinned else 8)
         title = get(16) if get(16).measure(line.title) <= room else get(14)
         text = self._short(line.title, title, room)

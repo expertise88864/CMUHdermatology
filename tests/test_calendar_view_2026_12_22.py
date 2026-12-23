@@ -535,3 +535,11 @@ def test_a_doctor_keeps_the_same_colour_everywhere(tk_root):
     assert [bar(f"name{n}") for n in range(3)] == [[colour] for colour in ui_theme.PEOPLE[:3]]
     assert bar("day0_0_0_0") == bar("day1_4_0_0") == bar("name2")
     assert len(set(ui_theme.PEOPLE)) == len(ui_theme.PEOPLE) == 14
+
+
+def test_the_names_at_the_top_follow_the_order_the_user_gave():
+    from cmuh_common.app_settings import DEFAULT_DOCTOR_SETTINGS
+    from main_window.calendar_grid import _DOCTOR_ORDER, in_order
+    everyone = [row["name"] for row in DEFAULT_DOCTOR_SETTINGS]
+    assert sorted(everyone) == sorted(_DOCTOR_ORDER)                # 名字寫錯一個字就會跑到最後
+    assert in_order(["新醫師乙", *everyone, "新醫師甲"]) == [*_DOCTOR_ORDER, "新醫師乙", "新醫師甲"]

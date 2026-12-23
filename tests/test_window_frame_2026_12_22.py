@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from _main_sources import SRC
 
-from cmuh_common import ui_theme as theme
+from cmuh_common import ui_theme as theme, ui_widgets
 from main_window import hotkey_status, shell
 from main_window.hotkey_status import HotkeyStatus
 from main_window.shell import ShellMixin
@@ -188,6 +188,27 @@ def test_every_page_has_the_links_and_keeps_its_size(tk_root):
         assert app.links_frame.winfo_ismapped(), page.title
         assert app.notebook.winfo_y() + app.notebook.winfo_height() <= app.links_frame.winfo_y()      # 內容不會被捷徑蓋住
     assert before == (app.notebook.winfo_width(), app.notebook.winfo_height()) and not sizes
+    window.destroy()
+
+
+def test_the_links_are_tall_enough_to_hit(tk_root):
+    """上下太窄不好點（使用者 2026-12-23）；兩列之間也不留點不到的空隙。"""
+    window = tk.Toplevel(tk_root)
+    window.geometry("1100x700+0+0")
+    ui_widgets.install(window)
+    app = _Frame(window)
+    app._create_window_frame()
+    window.update()
+    links = []
+
+    def look(widget):
+        for child in widget.winfo_children():
+            links.append(child) if child.winfo_class() == "TButton" else look(child)
+
+    look(app.links_frame)
+    lines = sorted({(b.winfo_rooty(), b.winfo_height()) for b in links})
+    assert len(lines) == 2 and all(high >= app._shell_fonts.px(28) for _y, high in lines)
+    assert lines[0][0] + lines[0][1] >= lines[1][0] - 1
     window.destroy()
 
 

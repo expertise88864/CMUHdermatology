@@ -69,6 +69,16 @@ def leave_page(driver: Any) -> None:
             return
 
 
+def click_to_clock(driver: Any, button: Any) -> None:
+    """按「執行刷卡」。網頁已經閒置登出的話，這一下確定沒有打到。"""
+    try:
+        driver.execute_script("arguments[0].click();", button)
+    except UnexpectedAlertPresentException as exc:
+        if "閒置" in (exc.alert_text or ""):
+            raise NotPressed(exc.alert_text) from exc
+        raise
+
+
 class DutyPortal:
     def __init__(self, driver: Any, wait: Any, login: Callable, health: Callable,
                  find: Callable[[str], tuple[str, str]], refused: type[Exception]) -> None:
@@ -133,12 +143,7 @@ class DutyPortal:
 
     def press(self) -> str:
         """打卡。回網頁跳出來的訊息，沒有就是空的。"""
-        try:
-            self._driver.execute_script("arguments[0].click();", self._button)
-        except UnexpectedAlertPresentException as exc:
-            if "閒置" in (exc.alert_text or ""):
-                raise NotPressed(exc.alert_text) from exc
-            raise
+        click_to_clock(self._driver, self._button)
         try:
             alert = WebDriverWait(self._driver, 5).until(EC.alert_is_present())
         except TimeoutException:

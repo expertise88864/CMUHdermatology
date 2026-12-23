@@ -28,6 +28,7 @@ from cmuh_common.dpapi_seal import is_sealed, seal_text, unseal_text
 
 from .duty_plan import IN, LEAD, OUT, REST, WORK, Duty, Regular, day_text, must_wait
 from .duty_portal import DutyPortal, DutyRefused, NotPressed, Swipe
+from .trouble import plain
 
 _READY = timedelta(seconds=60)              # 提早多久登入，先看時間差和紀錄
 _FRESH = timedelta(seconds=12)              # 提早多久重新登入，選好就按
@@ -48,7 +49,8 @@ class DutyClock:
     def __init__(self, state_file: Path, session: Callable[[], AbstractContextManager[DutyPortal]],
                  notify: Callable[[str, list[str]], None],
                  regular: Callable[[str, datetime], list[Regular]] = lambda _user, _now: [], changed: Callable[[], None] = lambda: None,
-                 now: Callable[[], datetime] = datetime.now, sleep: Callable[[float], None] = time.sleep) -> None:
+                 now: Callable[[], datetime] = datetime.now, sleep: Callable[[float], None] = time.sleep,
+                 last_file: Path | None = None) -> None:
         self._file, self._session, self._notify, self._changed = state_file, session, notify, changed
         self._regular = regular
         self._now, self._sleep = now, sleep
@@ -56,6 +58,9 @@ class DutyClock:
         self._password = ""
         self._ahead: timedelta | None = None
         self._said = ""                     # 上一次按下去網頁跳出來的訊息
+        self.trouble: tuple[datetime, str] | None = None        # 最近一次沒有成功的時間和原因；成功就清掉
+        self._last_file = last_file or state_file.with_name("duty_last.json")
+        self.last = self._read_last()       # 上一班的結果：(做到哪裡, 為什麼結束)
         self._guard = threading.RLock()     # 「還開著嗎」到「按下去」之間不能被關掉
         self._wake = threading.Event()
 
@@ -76,7 +81,7 @@ class DutyClock:
         with self._guard:
             if self._duty is not None:
                 raise RuntimeError("值班定時打卡已經開著")
-            self._duty, self._password = duty, password
+            self._duty, self._password, self.trouble = duty, password, None
             try:
                 self._save()
             except Exception:
@@ -84,10 +89,13 @@ class DutyClock:
                 raise
         self._run_in_background(duty)
 
-    def stop(self) -> None:
+    def stop(self, why: str = "已經由使用者停止") -> None:
         with self._guard:
+            duty = self._duty
             self._duty, self._password = None, ""
             self._forget()
+            if duty is not None:
+                self._keep_last(duty, why)
         self._wake.set()
         self._changed()
 
@@ -108,6 +116,27 @@ class DutyClock:
             return
         self._duty, self._password = duty, password
         self._run_in_background(duty)
+
+    def press_time(self) -> datetime | None:
+        """下一張卡，電腦幾點會按。"""
+        duty = self._duty
+        return None if duty is None or duty.clicked else duty.press_at(self._ahead)
+
+    def _keep_last(self, duty: Duty, why: str) -> None:
+        """留下這一班的結果給使用者看；不留帳號密碼。"""
+        self.last = duty, why
+        try:
+            atomic_write_json(str(self._last_file), {"why": why, "duty": {**duty.to_dict(), "username": ""}})
+        except Exception:                   # 只是給人看的，不能擋住「停止」
+            logging.warning("[值班打卡] 這一班的結果存不起來", exc_info=True)
+
+    def _read_last(self) -> tuple[Duty, str] | None:
+        try:
+            data = safe_load_json(str(self._last_file), default=None)
+            return (Duty.from_dict(data["duty"]), str(data["why"])) if data else None
+        except (KeyError, TypeError, ValueError):
+            logging.warning("[值班打卡] 上一班的結果讀不出來", exc_info=True)
+            return None
 
     def text(self) -> str:
         """給系統列圖示用的一行狀態；沒有開著時是空的。"""
@@ -135,9 +164,11 @@ class DutyClock:
             except DutyRefused:
                 self._give_up("帳號或密碼不對")
                 return
-            except Exception:
+            except Exception as problem:
                 logging.warning("[值班打卡] 這次沒有成功，稍後再試", exc_info=True)
-                pause = _RETRY
+                self.trouble, pause = (self._now(), plain(problem)), _RETRY
+            else:
+                self.trouble = None
             if self._duty is duty:
                 self._wake.wait(pause)
 
@@ -225,7 +256,7 @@ class DutyClock:
         if made := self._made_by_hand(duty, kind, due, swipes):
             logging.info("[值班打卡] 網頁上已經有 %s 的 %s，不再打一次", made.strftime("%H:%M"), kind)
             latest_press = made + timedelta(seconds=59) + LEAD              # 不知道是幾秒按的，算最晚
-            self._done(duty, kind, made, min(latest_press, self._now()))
+            self._done(duty, kind, made, min(latest_press, self._now()), by_hand=True)
             return True
         if kind == OUT:
             later = [at for at, what in swipes if what == IN and duty.last_in is not None and at > duty.last_in]
@@ -280,14 +311,15 @@ class DutyClock:
                and duty.expected - _NEAR <= at <= latest]
         if not new:
             return False
-        self._done(duty, kind, min(new), duty.clicked)
+        self._done(duty, kind, min(new), duty.clicked, by_hand=min(new) > duty.expected + _NEAR)
         return True
 
-    def _done(self, duty: Duty, kind: str, recorded: datetime, pressed: datetime | None) -> None:
+    def _done(self, duty: Duty, kind: str, recorded: datetime, pressed: datetime | None, by_hand: bool = False) -> None:
         """網頁上有紀錄了。下一張卡從網頁記錄的時間往後算。"""
         with self._guard:
             duty.clicked, duty.expected, duty.before, duty.tries = None, None, [], 0
             duty.pressed, duty.earliest, self._said = pressed, None, ""
+            duty.cards.append([recorded.isoformat(), "hand" if by_hand else ""])
             if kind == IN:
                 duty.last_in = recorded
             else:
@@ -307,13 +339,13 @@ class DutyClock:
         """全部打完，或再打一組就會超過 07:00。"""
         if self._duty is duty:
             logging.info("[值班打卡] 結束，完成 %d/%d 組", duty.done, duty.count)
-            self.stop()
+            self.stop("全部打完" if duty.done >= duty.count else f"{duty.end:%H:%M} 以前來不及再打一組")
 
     def _give_up(self, why: str) -> None:
         duty = self._duty
         if duty is None:
             return
-        self.stop()
+        self.stop(why)
         lines = [f"{why}。", f"已完成 {duty.done} 組，後面不會再打。"]
         if duty.clicked is not None:
             lines.append(f"{duty.next()[1]:%H:%M} 的{duty.next()[0]}已經按了，不確定有沒有成功。")

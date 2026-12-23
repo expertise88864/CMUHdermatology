@@ -51,6 +51,40 @@ elif which == "duty":
     shot(r, "duty")
     dialog.day.set(list(dialog._days)[3])
     shot(r, "duty_weekend")
+elif which == "duty_status":
+    import tempfile
+    from datetime import datetime, timedelta
+    from pathlib import Path
+
+    from clock.duty_clock import DutyClock
+    from clock.duty_plan import new_duty
+    from clock.duty_status import DutyStatus
+
+    day = datetime(2026, 12, 23, 18, 0)
+    clock = DutyClock(Path(tempfile.mkdtemp()) / "duty.json", None, None)       # type: ignore[arg-type]
+    clock._ahead = timedelta(seconds=-46)
+    duty = new_duty("A12345", day, 8)
+    clock._duty = duty
+    r = tk.Tk()
+    view = DutyStatus(r, clock, duty)
+    r.update()
+    off(r, r.winfo_width(), r.winfo_height())
+
+    def state(name, **values):
+        for key, value in values.items():
+            setattr(duty, key, value)
+        view.show()
+        shot(r, name)
+
+    state("duty_status_start")
+    cards = [[(day + timedelta(minutes=m)).isoformat(), "hand" if m == 38 else ""] for m in (0, 7, 38, 45, 76)]
+    state("duty_status_running", cards=cards, done=2, last_out=day + timedelta(minutes=45), last_in=day + timedelta(minutes=76))
+    clock.trouble = day + timedelta(minutes=82), "打卡網頁沒有回應（ERR_CONNECTION_RESET）"
+    state("duty_status_trouble")
+    clock.trouble = None
+    state("duty_status_pressed", clicked=day + timedelta(minutes=85))
+    view._why = "19:23 的下班按了 3 次，網頁上都沒有紀錄"
+    state("duty_status_ended")
 elif which == "codes":
     from cmuh_common.paths import get_conf_path
     from dxcodes.usage import Usage
@@ -70,8 +104,7 @@ elif which == "codes":
     w._open("L40.0")
     shot(r, "codes_copied" + size)
     w.query.set("")
-    w._picked.set("發炎性/乾癬與鱗屑")
-    w._browse()
+    w.search_for("乾癬")
     shot(r, "codes_section" + size)
     w._open("@a")
     shot(r, "codes_map" + size)

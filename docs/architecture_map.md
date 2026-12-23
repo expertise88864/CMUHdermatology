@@ -62,7 +62,7 @@
 | 止掛提醒：提醒誰、寄過沒有、未來四週檢查 | `stop_signup_alerts.py`；紀錄檔 `alert_state.py`；近期診次的彈窗在 `main.py` 的 `_update_grid_data` |
 | 止掛與維護通知的寄送、回查 | `alert_mail.py` |
 | 縮寫展開 | 鍵盤攔截與展開 `abbrev_engine.py`；頁面與掛載 `abbrev_tab.py` |
-| 值班定時打卡（系統列右鍵；上班後 7 分鐘下班、隔 31 分鐘再上班；規定是 6 和 30） | 時間規則 `clock/duty_plan.py`、流程與存檔 `duty_clock.py`、網頁操作 `duty_portal.py`、視窗與選單 `duty_dialog.py`／`duty_menu.py` |
+| 值班定時打卡（系統列右鍵；上班後 7 分鐘下班、隔 31 分鐘再上班；規定是 6 和 30） | 時間規則 `clock/duty_plan.py`、流程與存檔 `duty_clock.py`、網頁操作 `duty_portal.py`、啟動視窗、進度視窗與選單 `duty_dialog.py`／`duty_status.py`／`duty_menu.py`、失敗原因 `trouble.py` |
 | 打卡狀態燈號（只查詢，不打卡）、點燈號設定查詢帳號 | `clock_status.py` |
 | 值班醫師兩行（今天、本週六） | `duty_query.py`；文字排法 `duty_summary.py` |
 | 全黑螢幕 | `screen_blackout.py` |

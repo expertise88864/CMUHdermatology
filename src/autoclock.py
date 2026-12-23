@@ -61,7 +61,8 @@ from clock.action_state import (  # noqa: E402
 from clock.duty_clock import DutyClock  # noqa: E402
 from clock.duty_menu import DutyMenu  # noqa: E402
 from clock.duty_plan import Regular  # noqa: E402
-from clock.duty_portal import DutyPortal, leave_page  # noqa: E402
+from clock.duty_portal import DutyPortal, NotPressed, click_to_clock, leave_page  # noqa: E402
+from clock.trouble import plain  # noqa: E402
 from clock.portal_port import ClockPortalPort  # noqa: E402
 from cmuh_common.atomic_io import (  # noqa: E402
     atomic_write_json, safe_load_json, safe_load_json_ex,
@@ -191,6 +192,7 @@ _self_watchdog_lock = threading.Lock()
 # scheduler 仍每分鐘 tick,但單一 Selenium 打卡任務可能 hang;原本 watchdog 只看
 # scheduler tick、看不到卡住的任務)。started 為 monotonic 秒;0=無任務在跑。
 import contextlib as _contextlib  # noqa: E402
+import typing as _typing  # noqa: E402
 
 
 class ClockLockBusy(RuntimeError):
@@ -875,6 +877,7 @@ def login(driver, wait, username: str, password: str) -> None:
         return (getattr(By, LOCATORS[key][0].upper()), LOCATORS[key][1])
 
     max_retries = 5
+    trouble: Exception | None = None
     for attempt in range(max_retries):
         try:
             diagnostic = _CURRENT_CLOCK_DIAGNOSTIC_RUN.get()
@@ -934,6 +937,7 @@ def login(driver, wait, username: str, password: str) -> None:
             return
 
         except (StaleElementReferenceException, WebDriverException) as e:
+            trouble = e
             logging.warning(
                 "登入嘗試 %s/%s 遇到問題: %s（%s）。重新整理頁面後重試...",
                 attempt + 1, max_retries, type(e).__name__, ((e.msg or "").splitlines() or [""])[0][:100],
@@ -945,7 +949,7 @@ def login(driver, wait, username: str, password: str) -> None:
             except WebDriverException:
                 pass
 
-    raise RuntimeError("多次登入失敗，請檢查網路或帳號密碼")
+    raise RuntimeError(f"多次登入失敗：{plain(trouble)}") from trouble
 
 
 def handle_health_declaration(driver, wait, short_wait, get_loc) -> None:
@@ -1125,6 +1129,25 @@ def _mark_clock_click_pending(schedule_key, username) -> bool:
         if _clock_click_pending.get((schedule_key, username)) == today:
             _clock_click_pending.pop((schedule_key, username), None)
     return False
+
+
+# 按下去之後網頁跳出來的訊息，和「已經說過沒有紀錄」的日期；只給通知用，重開程式就不記得
+_page_said: dict = {}
+_told_not_recorded: dict = {}
+
+
+def _tell_not_recorded(key, username, act_name, check_end) -> None:
+    """按了、下一分鐘重讀還是沒有紀錄：趁還在打卡時段內就說，一天說一次，讓使用者自己補打。"""
+    today = _clock_today().isoformat()
+    if _told_not_recorded.get((key, username)) == today:
+        return
+    _told_not_recorded[(key, username)] = today
+    said = _page_said.get((key, username))
+    notify_clock_failure(
+        f"{act_name}可能沒有打到",
+        [f"帳號 {username} 已經按了{act_name}，網頁上還沒有紀錄。",
+         f"請在 {check_end:%H:%M} 以前到打卡網頁確認，沒有就自己打。",
+         *([f"網頁訊息：{said[:60]}"] if said else [])])
 
 
 def _is_clock_click_pending(schedule_key, username) -> bool:
@@ -1435,13 +1458,19 @@ class _SeleniumClockPortal:
         driver.execute_script("arguments[0].style.border='5px solid red'", button)
 
     def submit(self, driver, button):
-        driver.execute_script("arguments[0].click();", button)
+        click_to_clock(driver, button)
 
     def accept_alert(self, driver):
+        """關掉網頁跳出來的訊息，並回傳內容。"""
         try:
-            WebDriverWait(driver, 5).until(EC.alert_is_present()).accept()
+            alert = WebDriverWait(driver, 5).until(EC.alert_is_present())
         except TimeoutException:
-            pass
+            return ""
+        said = (getattr(alert, "text", "") or "").strip()
+        alert.accept()
+        if "閒置" in said:
+            raise NotPressed(said)
+        return said
 
     def verify(self, driver, get_loc, act_name, check_start, check_end, username):
         return _verify_clock_recorded(
@@ -1559,6 +1588,7 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
                 logging.warning(
                     "%s 本窗已送出打卡但官方紀錄仍未確認；本次只回讀、不重複點擊。"
                     "請確認電子刷卡系統，必要時人工處理。", acc["username"])
+                _tell_not_recorded(pending_key, acc["username"], act_name, check_end)
                 return
             if not dry_run:
                 logging.info(
@@ -1619,7 +1649,9 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
             started = diag.start()
             phase = "submit"
             portal.submit(driver, exec_btn)
-            portal.accept_alert(driver)
+            said = portal.accept_alert(driver) or ""
+            _page_said[(pending_key, acc["username"])] = said
+            logging.info("%s 按了 %s；網頁訊息：%s", acc["username"], act_name, said[:80] or "沒有")
             diag.emit("submit", "click_pending", since=started,
                       reason="verify_clock")
 
@@ -1666,6 +1698,12 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
                 _handle_clock_failure(driver, acc.get("username", "?"),
                                       task_label, e, dry_run)
             return
+        except NotPressed as told:
+            # 網頁閒置登出：確定沒有打到。下一次重試會先重讀刷卡表，沒有紀錄才按。
+            diag.emit("submit", "failed", error="portal", reason="check_portal")
+            _clear_clock_click_pending(pending_key, acc["username"])
+            click_may_have_been_sent, last_exc = False, told
+            logging.warning("%s 沒有打到，馬上重來：%s", acc["username"], told)
         except (StaleElementReferenceException, WebDriverException) as e:
             if phase == "read":
                 diag.emit("read", "read_unknown", error="read",
@@ -1950,7 +1988,7 @@ def _regular_left_today(username: str, now: datetime) -> list[Regular]:
 
 
 duty_clock = DutyClock(SETTINGS_DIR / "duty_clock.json", _duty_session, notify_clock_failure,
-                       _regular_left_today, _show_duty_state)
+                       _regular_left_today, _show_duty_state, last_file=SETTINGS_DIR / "duty_last.json")
 
 
 def get_sched_key() -> str | None:
@@ -3107,10 +3145,12 @@ def main() -> None:
             import pystray  # type: ignore[import-not-found]
 
             img = Image.open(ICON_FILE) if ICON_FILE.exists() else Image.new("RGB", (64, 64), "grey")
-            duty = DutyMenu(duty_clock, load_config, notify_clock_failure)
+            duty = DutyMenu(duty_clock, load_config, notify_clock_failure, open_log)
+            has_last: _typing.Any = lambda _item: duty_clock.last is not None  # noqa: E731  pystray 可以收函式，型別檔沒寫
             menu = (
                 pystray.MenuItem("設定", _open_settings, default=True),
                 pystray.MenuItem(duty.label, duty.clicked, checked=lambda _item: duty_clock.duty is not None),
+                pystray.MenuItem("上次值班打卡的結果", duty.last_clicked, visible=has_last),
                 pystray.MenuItem("測試登入", run_immediate_test),
                 pystray.MenuItem("開啟執行紀錄", open_log),
                 pystray.MenuItem("退出", exit_action),

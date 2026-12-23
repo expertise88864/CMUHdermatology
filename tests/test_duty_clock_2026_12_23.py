@@ -6,7 +6,7 @@ import pytest
 
 from clock import duty_clock
 from clock.duty_clock import DutyClock, web_clock_text
-from clock.duty_plan import IN, OUT, REST, WORK, Duty, Regular, most_rounds, must_wait, new_duty, planned, shift_end, start_on
+from clock.duty_plan import IN, OUT, REST, WORK, Duty, Regular, card_texts, most_rounds, must_wait, new_duty, planned, shift_end, start_on
 from clock.duty_portal import DutyPortal, DutyRefused, NotPressed, leave_page, web_time
 
 WED = datetime(2026, 12, 23, 18, 0)
@@ -676,7 +676,7 @@ def test_the_menu_text_follows_the_state(make):
     menu = DutyMenu(clock, list, lambda *_a: None)
     assert menu.label() == "啟動值班定時打卡…"
     clock.start(new_duty("A", WED, 3), "pw")
-    assert menu.label() == "關閉值班定時打卡（0/3 組，下一張 18:00 上班）"
+    assert menu.label() == "值班打卡進度與停止（0/3 組，下一張 18:00 上班）"
     menu._ask_and_stop()
     assert clock.duty is None and menu.label() == "啟動值班定時打卡…"
 
@@ -723,3 +723,167 @@ def test_the_log_can_be_opened_from_the_menu(monkeypatch):
     monkeypatch.setattr(autoclock.subprocess, "Popen", lambda _a: (_ for _ in ()).throw(OSError))
     autoclock.open_log()
     assert str(autoclock.LOG_FILE) in told[0][1][0]
+
+
+# ── 進度視窗、失敗原因 ───────────────────────────────────────────────
+def test_every_card_says_what_happened(make):
+    web = _Web(_at(23, "17:58"), -46.0)
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 3), "pw")
+    assert card_texts(clock.duty) == [("18:00 下一張", "約 18:07"), ("約 18:38", "約 18:45"), ("約 19:16", "約 19:23")]
+    _run(clock, web, until=_at(23, "18:04"))
+    web.rows.append((_at(23, "18:07"), OUT))                        # 使用者自己打的
+    web.pc = _at(23, "18:08:30")
+    _run(clock, web, until=_at(23, "18:20"))
+    duty = clock.duty
+    assert card_texts(duty) == [("18:00 已記錄", "18:07 自己打的"), ("18:38 下一張", "約 18:45"), ("約 19:16", "約 19:23")]
+    duty.clicked = _at(23, "18:39")
+    assert card_texts(duty)[1] == ("18:39 已按，等網頁紀錄", "約 18:45")
+    assert card_texts(duty, ended=True)[1:] == [("18:39 已按，沒有看到紀錄", "沒有打"), ("沒有打", "沒有打")]
+
+
+def test_cards_that_no_longer_fit_and_cards_from_an_older_version():
+    duty = new_duty("A", _at(24, "06:00"), 2)
+    duty.last_in = _at(24, "06:20")
+    assert card_texts(duty) == [("已記錄", "06:27 下一張"), ("來不及打", "來不及打")]       # 舊版沒有記每一張的時間
+    old = {k: v for k, v in duty.to_dict().items() if k != "cards"}
+    assert Duty.from_dict(old).cards == []
+
+
+def test_the_result_of_the_last_shift_is_kept_without_the_account(make, tmp_path):
+    web = _Web(_at(23, "17:58"), -46.0)
+    clock, _notes = make(web)
+    clock.start(new_duty("SECRET", WED, 1), "pw-secret")
+    _run(clock, web)
+    text = (tmp_path / "duty_last.json").read_text(encoding="utf-8")
+    assert "SECRET" not in text and "secret" not in text
+    duty, why = make(web)[0].last                                   # 重開程式也看得到
+    assert why == "全部打完" and card_texts(duty, ended=True) == [("18:00 已記錄", "18:07 已記錄")]
+    (tmp_path / "duty_last.json").write_text('{"why": 1}', encoding="utf-8")
+    assert make(web)[0].last is None
+
+
+@pytest.mark.parametrize("message, words", [
+    ("unknown error: net::ERR_NAME_NOT_RESOLVED", "這台電腦連不到院內網路（ERR_NAME_NOT_RESOLVED）"),
+    ("unknown error: net::ERR_CONNECTION_RESET", "打卡網頁沒有回應（ERR_CONNECTION_RESET）")])
+def test_the_real_reason_of_a_failed_login_is_told(monkeypatch, message, words):
+    from types import SimpleNamespace
+
+    from selenium.common.exceptions import WebDriverException
+
+    import autoclock
+    from clock.trouble import plain
+
+    def get(_url):
+        raise WebDriverException(message)
+
+    monkeypatch.setattr(autoclock, "exponential_backoff_sleep", lambda *_a, **_k: None)
+    with pytest.raises(RuntimeError, match="多次登入失敗") as failed:
+        autoclock.login(SimpleNamespace(get=get, refresh=lambda: None), None, "A", "pw")
+    assert plain(failed.value) == words and words in str(failed.value)
+
+
+def test_trouble_is_shown_and_cleared(make, monkeypatch):
+    web = _Web(_at(23, "18:01"))
+    clock, _notes = make(web)
+    web.down = True
+    clock.start(new_duty("A", WED, 1), "pw")
+    seen = []
+
+    def wait(_pause):
+        seen.append(clock.trouble)
+        web.down = False
+        if len(seen) == 2:
+            clock.stop()
+
+    monkeypatch.setattr(clock._wake, "wait", wait)
+    clock._run(clock.duty)
+    assert "RuntimeError" in seen[0][1] and seen[1] is None
+
+
+def _status(tk_root, clock, **more):
+    import tkinter as tk
+
+    from clock.duty_status import DutyStatus
+    return DutyStatus(tk.Toplevel(tk_root), clock, clock.duty, **more)
+
+
+def test_the_progress_window_follows_the_clock(tk_root, make):
+    web = _Web(_at(23, "17:58"), -46.0)
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 2), "pw")
+    raised = [True]
+    view = _status(tk_root, clock, stop=clock.stop, lift=lambda: bool(raised and raised.pop()))
+
+    def rows():
+        return [tuple(str(v) for v in view.table.item(i, "values")) for i in view.table.get_children()]
+
+    assert rows()[0] == ("1", "18:00 下一張", "約 18:07") and "下一張" in view.head.cget("text")
+    assert "18:01:31" in view.more.cget("text") or "18:01:30" in view.more.cget("text")
+    _run(clock, web, until=_at(23, "18:10"))
+    clock.trouble = _at(23, "18:10"), "打卡網頁沒有回應（ERR_CONNECTION_RESET）"
+    view._again()
+    assert rows()[0] == ("1", "18:00 已記錄", "18:07 已記錄") and "完成 1／2 組" in view.count.cget("text") and not raised
+    assert "18:10 打卡網頁沒有回應" in view.more.cget("text") and "會自動再試" in view.more.cget("text")
+    view.stop.invoke()
+    assert clock.duty is None and rows()[1] == ("2", "沒有打", "沒有打") and "已結束" in view.head.cget("text")
+    assert view.stop.instate(["disabled"])
+    view.window.destroy()
+
+
+def test_an_open_clock_in_is_pointed_out_after_stopping(make):
+    from clock.duty_status import progress
+    web = _Web(_at(23, "17:58"), -46.0)
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 2), "pw")
+    _run(clock, web, until=_at(23, "18:04"))
+    duty = clock.duty
+    clock.stop()
+    head, more, careful = progress(clock, duty, clock.last[1])
+    assert "已結束" in head and "18:00 的上班還沒有下班" in more and careful
+
+
+def test_the_menu_opens_the_progress_while_it_runs(make, monkeypatch):
+    from clock.duty_menu import DutyMenu
+    web = _Web(_at(23, "17:58"))
+    clock, _notes = make(web)
+    menu, opened = DutyMenu(clock, list, lambda *_a: None), []
+    monkeypatch.setattr(menu, "_start", lambda work: opened.append(work.__name__))
+    menu.clicked()
+    clock.start(new_duty("A", WED, 1), "pw")
+    menu.clicked()
+    menu.last_clicked()
+    assert opened == ["_ask_and_start", "_show_progress", "_show_last"]
+    with menu._open:                                                # 視窗已經開著：把它拿到最前面，不再開一個
+        menu._once(lambda: opened.append("second"))
+    assert "second" not in opened and menu._asked_again() and not menu._asked_again()
+
+
+# ── 平常的自動打卡 ───────────────────────────────────────────────────
+def test_the_regular_clock_presses_again_only_when_the_page_had_logged_out(monkeypatch):
+    from datetime import time
+
+    import autoclock
+    from test_clock_action_state_2026_09_24 import _FakePortal
+
+    class Portal(_FakePortal):
+        def accept_alert(self, *_a):
+            if self.submits == 1:
+                raise NotPressed("閒置時間過長")
+            return "刷卡失敗，請洽資訊室"
+
+    told, today = [], {}
+    for name in ("_clock_click_pending", "_page_said", "_told_not_recorded"):
+        monkeypatch.setattr(autoclock, name, dict(today))
+    monkeypatch.setattr(autoclock, "_clock_state_persistence_enabled", True)
+    monkeypatch.setattr(autoclock, "_save_clock_state", lambda: True)
+    monkeypatch.setattr(autoclock, "_clock_window_passed", lambda *_a, **_k: False)
+    monkeypatch.setattr(autoclock.time_module, "sleep", lambda _s: None)
+    monkeypatch.setattr(autoclock, "notify_clock_failure", lambda title, lines, *_a: told.append((title, lines)))
+    portal = Portal()
+    portal.reads = iter([[]] * 5)
+    args = (None, None, {"username": "A", "password": "x"}, False, time(17, 0), time(17, 30))
+    for _minute in range(3):
+        autoclock._perform_clock_action_locked(*args, task_label="wed_pm_out", portal=portal)
+    assert portal.submits == 2                                      # 第一下沒打到才再按；第二下不確定，就不再按
+    assert len(told) == 1 and "17:30 以前" in told[0][1][1] and "刷卡失敗" in told[0][1][2]

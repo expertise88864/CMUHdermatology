@@ -310,7 +310,7 @@ class ShellMixin:
             self._buttons: list[ttk.Button] = []
 
         def add(self, text: str, command: Callable[[], Any], padx: int, pady: int) -> ttk.Button:
-            btn = ttk.Button(self.box, text=text, style="Link.TButton", command=command, cursor="hand2")
+            btn = ttk.Button(self.box, text=text, style="Tall.Link.TButton", command=command, cursor="hand2")
             column = self.first + len(self._buttons)
             btn.grid(row=self.row, column=column, padx=padx, pady=pady, sticky="ew")
             self.box.grid_columnconfigure(column, weight=1, uniform="links")

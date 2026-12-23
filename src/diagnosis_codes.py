@@ -82,6 +82,7 @@ def main() -> int:
         logging.exception("[診斷碼] 開不起來")
         messagebox.showerror(TITLE, "診斷碼快查開不起來。請更新主程式後再試一次。")
         return 1
+    window.state("zoomed")                  # 一打開就是最大化（使用者 2026-12-23）
     window.mainloop()
     return 0
 

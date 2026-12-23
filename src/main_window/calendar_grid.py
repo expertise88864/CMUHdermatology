@@ -17,6 +17,7 @@ import logging
 import threading
 import time
 import tkinter as tk
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta, time as dt_time
 from tkinter import ttk
 from typing import TYPE_CHECKING, Any
@@ -54,6 +55,17 @@ _OVERVIEW_PRIMARY_ROOMS = ("A101診", "A102診", "A103診", "A104診", "A105診"
 
 #: 不知道這一診關了沒有時（沒有監看、分院），過了幾點就當成已經結束
 _SESSION_ENDS = {"上午": dt_time(12, 0), "下午": dt_time(17, 0), "晚上": dt_time(21, 0)}
+
+
+#: 總覽上方醫師姓名的順序（使用者 2026-12-23 指定）
+_DOCTOR_ORDER = ("吳伯元", "黃建仁", "許致榮", "方心禹", "邵湘德", "張廖年峰", "陳駿升", "沈冠宇", "謝佳陵", "蔡李澄",
+                 "李威儒", "張育瑞", "蔡明洋", "陳翊嘉")
+
+
+def in_order(names: Iterable[str]) -> list[str]:
+    """不在上面名單裡的（之後在設定加的醫師）照原本的順序排在最後。"""
+    rank = {name: n for n, name in enumerate(_DOCTOR_ORDER)}
+    return sorted(names, key=lambda name: rank.get(name, len(rank)))
 
 
 _BRANCHES = frozenset(name.strip("()") for name in _EXT_BRANCH_DISPLAY_SUFFIX.values())
@@ -206,7 +218,7 @@ class CalendarGridMixin:
 
     def _create_calendar_view(self, parent):
         view = CalendarView(parent, scale=self.ui_font_scale, on_pick=self._pick_doctor,
-                            doctors=lambda: [doctor["name"] for doctor in self.doctors_list])
+                            doctors=lambda: in_order(doctor["name"] for doctor in self.doctors_list))
         view.pick(getattr(self, "_picked_doctor", ""))
         view.pack(fill="both", expand=True)
         return view
