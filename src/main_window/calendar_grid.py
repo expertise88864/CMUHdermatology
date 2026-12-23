@@ -205,7 +205,8 @@ class CalendarGridMixin:
         self._future_tab_grid_stale = False
 
     def _create_calendar_view(self, parent):
-        view = CalendarView(parent, scale=self.ui_font_scale, on_pick=self._pick_doctor)
+        view = CalendarView(parent, scale=self.ui_font_scale, on_pick=self._pick_doctor,
+                            doctors=lambda: [doctor["name"] for doctor in self.doctors_list])
         view.pick(getattr(self, "_picked_doctor", ""))
         view.pack(fill="both", expand=True)
         return view

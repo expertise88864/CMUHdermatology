@@ -217,9 +217,9 @@ def _texts(view):
     return [view.itemcget(i, "text") for i in view.find_all() if view.type(i) == "text"]
 
 
-def _draw(tk_root, rows, width=1000, height=640, scale=1.0):
+def _draw(tk_root, rows, width=1000, height=640, scale=1.0, doctors=None):
     tk_root.geometry(f"{width}x{height}")
-    view = CalendarView(tk_root, scale=scale)
+    view = CalendarView(tk_root, scale=scale, doctors=doctors and (lambda: doctors))
     view.place(x=0, y=0, width=width, height=height)
     tk_root.update_idletasks()
     days = tuple(Day(f"12/{21 + i}", "週一", sessions=(rows, (), ())) for i in range(6))
@@ -406,3 +406,74 @@ def test_new_lights_redraw_the_calendar(shown, closing, redrawn):
     window._redraw_calendar_after_lights()
     assert len(calls) == redrawn
     assert "self.summary_calendar = " in (SRC / "main_window" / "calendar_grid.py").read_text(encoding="utf-8")
+
+
+# ── 上方的姓名、小色條、滑鼠指到 ───────────────────────────────────────
+FOURTEEN = [f"醫師{i}" for i in range(14)]
+
+
+def _lit(view):
+    from cmuh_common import ui_theme
+    return {tag for i in view.find_all() if view.itemcget(i, "fill") == ui_theme.PICKED.fill for tag in view.gettags(i)}
+
+
+@pytest.mark.parametrize("width, height", [(820, 560), (1000, 590), (1650, 870)])
+def test_every_doctor_is_listed_above_the_calendar_inside_the_window(tk_root, width, height):
+    factor = tk_root.winfo_fpixels("1i") / 96
+    view = _draw(tk_root, _doctors(2), round(width * factor), round(height * factor), doctors=FOURTEEN)
+    names = view._layout.names
+    assert names is not None and view._layout.rows == 4
+    for n, name in enumerate(FOURTEEN):
+        x0, y0, x1, y1 = view.bbox(f"name{n}")
+        assert name in {view.itemcget(i, "text") for i in view.find_withtag(f"name{n}") if view.type(i) == "text"}
+        assert 0 <= x0 and x1 <= view.winfo_width() and y1 <= view._layout.tops[0][0] + 1
+
+
+def test_the_names_give_way_when_the_calendar_would_lose_a_line(tk_root):
+    factor = tk_root.winfo_fpixels("1i") / 96
+    sizes = [(name, h) for h in range(420, 560, 10) for name in [
+        _draw(tk_root, _doctors(4), round(1000 * factor), round(h * factor), doctors=FOURTEEN)._layout]]
+    assert all(layout.rows == 4 or layout.names is None for layout, _h in sizes)
+    assert sizes[-1][0].names is not None
+
+
+def test_pointing_at_a_doctor_lights_only_that_doctor_and_redraws_nothing(tk_root):
+    view = _draw(tk_root, _doctors(6), 1600, 1000, doctors=FOURTEEN[:6])
+    items = view.find_all()
+    view._hover("醫師1")
+    assert {"name1", "day0_0_0_1", "day1_5_0_1"} <= _lit(view) and "day0_0_0_2" not in _lit(view)
+    view.pick("醫師2")
+    assert "day0_0_0_2" not in _lit(view)                      # 滑鼠還指著別人
+    view._hover("")
+    assert {"name2", "day0_0_0_2"} <= _lit(view) and "name1" not in _lit(view)
+    view.pick("")
+    assert not _lit(view) and view.find_all() == items
+    view._hover("醫師5")
+    assert "day0_0_0" in _lit(view)                            # 收在「還有 N 位」裡的也看得出來
+
+
+def test_pointing_at_a_name_waits_a_moment_and_leaving_turns_it_off(tk_root):
+    view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
+    x0, y0, x1, y1 = view.bbox("name1")
+    view.event_generate("<Motion>", x=int(x0 + x1) // 2, y=int(y0 + y1) // 2)
+    assert not _lit(view) and view._hover_job is not None      # 掃過去不會閃
+    view.after(120, lambda: done.set(1))
+    done = tk.IntVar(view)
+    view.wait_variable(done)
+    assert "name1" in _lit(view)
+    view._point_at("")
+    view.after(120, lambda: done.set(2))
+    view.wait_variable(done)
+    assert not _lit(view)
+
+
+def test_a_doctor_keeps_the_same_colour_everywhere(tk_root):
+    from cmuh_common import ui_theme
+    view = _draw(tk_root, tuple(reversed(_doctors(3))), 1200, 700, doctors=FOURTEEN[:3])
+
+    def bar(tag):
+        return [view.itemcget(i, "fill") for i in view.find_withtag(tag) if view.type(i) == "rectangle"]
+
+    assert [bar(f"name{n}") for n in range(3)] == [[colour] for colour in ui_theme.PEOPLE[:3]]
+    assert bar("day0_0_0_0") == bar("day1_4_0_0") == bar("name2")
+    assert len(set(ui_theme.PEOPLE)) == len(ui_theme.PEOPLE) == 14

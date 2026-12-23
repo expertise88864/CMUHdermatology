@@ -41,7 +41,7 @@
 | 門診動態分頁：抓燈號、更新迴圈 | `main_window/clinic_tab.py`；看診／關診判斷 `clinic_state.py`、歷史統計 `clinic_history.py`、存檔 `clinic_store.py` |
 | 門診月曆（總覽、未來週次）的資料與止掛提醒 | `main_window/calendar_grid.py` |
 | 門診動態的表格 | `main_window/clinic_table.py` |
-| 門診月曆的畫面 | `main_window/calendar_view.py` |
+| 門診月曆的畫面、醫師的小色條與滑鼠指到就亮起來 | `main_window/calendar_view.py` |
 | 點醫師後列出八週門診 | `main_window/doctor_panel.py` |
 | 今天哪一診還在看、哪一診看完了（總覽用） | `main_window/today_sessions.py`；由 `clinic_tab.py` 記錄 |
 | 額滿後仍顯示最後一次讀到的人數 | `main_window/last_counts.py` |

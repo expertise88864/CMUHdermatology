@@ -43,7 +43,17 @@ STOPPED = Tone("#A8231C", "#FBEBE9")     # 止掛、達門檻
 NEAR = Tone("#7D4A00", "#FFF4DD")        # 快到門檻
 OFF = Tone(FADED)                        # 休診、已結束
 NORMAL = Tone(INK)
-PICKED = Tone(INK, "#D3E3F2")            # 點選的醫師
+PICKED = Tone(INK, "#D3E3F2")            # 點選或滑鼠指到的醫師
+
+#: 醫師姓名前的小色條，照醫師清單的順序輪流用。亮度與彩度都一樣、只差色相，滿版才不會花（使用者 2026-12-23）；
+#: 相鄰兩個的色相離得遠，也避開代表止掛的紅色。
+PEOPLE = ("#8BA8C6", "#87B099", "#AA9DC3", "#B2A47D", "#7BAFB2", "#B999B5", "#9DAB86",
+          "#7FACBF", "#BF9D82", "#9AA2C8", "#7FB0A6", "#B29BBD", "#A8A780", "#84ABC3")
+
+
+def paler(colour: str) -> str:
+    """和白底混合後的淡色；用在已結束、休診的列。"""
+    return "#" + "".join(f"{round(int(colour[i:i + 2], 16) * 0.45 + 255 * 0.55):02X}" for i in (1, 3, 5))
 
 
 def contrast(ink: str, fill: str) -> float:
