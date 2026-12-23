@@ -38,6 +38,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
@@ -231,6 +232,31 @@ _TK_ROOT: list = []
 _TK_GAVE_UP: list = []
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _tk_objects_are_freed_by_the_main_thread():
+    """Tk 的圖片、變數在背景執行緒被回收時，會停下來等主執行緒處理 Tk 事件；測試沒有主迴圈，
+    那條執行緒就卡住，害到剛好用到執行緒的別支測試。背景執行緒回收時不必通知 Tk，行程結束就沒了。"""
+    try:
+        import tkinter as tk
+
+        from PIL import ImageTk
+    except Exception:              # noqa: BLE001  headless 環境可能沒有 tkinter 或 Pillow
+        yield
+        return
+    kinds = (tk.Variable, tk.Image, ImageTk.PhotoImage, ImageTk.BitmapImage)
+    originals = [kind.__del__ for kind in kinds]
+    main = threading.main_thread()
+
+    def guarded(original):
+        return lambda self: original(self) if threading.current_thread() is main else None
+
+    for kind, original in zip(kinds, originals, strict=True):
+        kind.__del__ = guarded(original)
+    yield
+    for kind, original in zip(kinds, originals, strict=True):
+        kind.__del__ = original
+
+
 @pytest.fixture
 def tk_root():
     """全 session 共用的 Tk root（無可用 Tk → skip）。每支測試前後清掉子視窗。"""
@@ -259,6 +285,7 @@ def tk_root():
     r = _TK_ROOT[0]
     # 放大比例由同一個行程的所有 Tk 共用：前面的測試載入主程式、或自己開過程式視窗，都會改到它
     r.tk.call("tk", "scaling", 96 / 72)
+    r.geometry("")                  # 前面的測試定死的大小：太小時後面的畫面會被擠到不顯示
     _drop_children(r)
     yield r
     # 收尾必須吞掉任何例外：monkeypatch 是 autouse 夾具先要到的，所以它的還原
