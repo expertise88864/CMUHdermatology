@@ -1,0 +1,471 @@
+"""值班定時打卡（使用者 2026-12-23）。用假的打卡網頁和假的時鐘跑完整個晚上，不連線、不真的打卡。"""
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from clock import duty_clock
+from clock.duty_clock import DutyClock, web_clock_text
+from clock.duty_plan import IN, OUT, REST, WORK, Duty, most_rounds, new_duty, planned, shift_end, start_on
+from clock.duty_portal import DutyPortal, DutyRefused, web_time
+
+WED = datetime(2026, 12, 23, 18, 0)
+
+
+class _Web:
+    """比電腦慢 30 秒的打卡網頁，只記到分鐘；兩次上班離上次下班不到 30 分鐘就算測試失敗。"""
+
+    def __init__(self, now, ahead=-30.0):
+        self.now, self.pc = now, now
+        self.ahead_seconds, self.rows, self.presses = ahead, [], []
+        self.records, self.refuse, self.down, self.selected = True, False, False, None
+
+    @property
+    def web_now(self):
+        return self.pc + timedelta(seconds=self.ahead_seconds)
+
+    def sleep(self, seconds):
+        self.pc += timedelta(seconds=seconds)
+
+    @contextmanager
+    def session(self):
+        if self.down:
+            raise RuntimeError("連不上")
+        yield self
+
+    def login(self, _user, _password):
+        if self.refuse:
+            raise DutyRefused
+        self.sleep(4)
+
+    def ahead(self, _now):
+        return timedelta(seconds=self.ahead_seconds)
+
+    def swipes(self):
+        return list(self.rows)
+
+    def prepare(self, kind):
+        self.selected = kind
+
+    def press(self):
+        at = self.web_now
+        if self.selected == IN and self.presses:
+            assert at - self.presses[-1][0] >= REST, "離上次下班不到 30 分鐘"
+        self.presses.append((at, self.selected))
+        if self.records:
+            self.rows.append((at.replace(second=0, microsecond=0), self.selected))
+        self.sleep(1)
+        return ""
+
+
+@pytest.fixture
+def make(tmp_path, monkeypatch):
+    monkeypatch.setattr(duty_clock, "seal_text", lambda text: "dpapi1:" + text[::-1])
+    monkeypatch.setattr(duty_clock, "unseal_text", lambda text: (text.removeprefix("dpapi1:")[::-1], True))
+    monkeypatch.setattr(DutyClock, "_run_in_background", lambda self, duty: None)
+
+    def build(web, notes=None):
+        notes = [] if notes is None else notes
+        clock = DutyClock(tmp_path / "duty.json", web.session, lambda title, lines: notes.append((title, lines)),
+                          now=lambda: web.pc, sleep=web.sleep)
+        return clock, notes
+    return build
+
+
+def _run(clock, web, until=None):
+    for _ in range(20000):
+        if clock.duty is None or (until and web.pc >= until):
+            return
+        try:
+            pause = clock.step()
+        except DutyRefused:
+            clock._give_up("帳號或密碼不對")
+            return
+        except RuntimeError:
+            pause = 20
+        web.sleep(pause)
+    raise AssertionError("一直沒有結束")
+
+
+def _times(web):
+    return [f"{at:%H:%M} {kind}" for at, kind in web.rows]
+
+
+# ── 時間規則 ─────────────────────────────────────────────────────────
+def test_the_example_the_user_gave():
+    assert [f"{a:%H:%M} {b:%H:%M}" for a, b in planned(WED, 3)] == ["18:00 18:06", "18:36 18:42", "19:12 19:18"]
+
+
+def _at(day, clock, month=12):
+    return datetime.fromisoformat(f"2026-{month}-{day:02d} {clock}")
+
+
+@pytest.mark.parametrize("day, text, now, expected", [
+    (23, "18:00", _at(23, "14:00"), WED),
+    (23, "1800", _at(23, "18:00:50"), WED),                 # 電腦還沒到 18:01，來得及
+    (23, "02：00", _at(22, "20:00"), _at(23, "02:00")),     # 選哪天就是哪天，不會變成 12/24
+    (24, "02:30", _at(24, "01:00"), _at(24, "02:30")),
+    (26, "08:00", _at(23, "14:00"), _at(26, "08:00")),      # 預約週六
+    (26, "06:00", _at(23, "14:00"), _at(26, "06:00")),      # 週五的班到週六早上
+    (28, "06:00", _at(23, "14:00"), _at(28, "06:00")),      # 週日的班到週一早上
+])
+def test_the_chosen_date_is_the_real_date(day, text, now, expected):
+    assert start_on(date(2026, 12, day), text, now) == expected
+
+
+@pytest.mark.parametrize("day, text", [
+    (23, "17:59"), (23, "07:00"), (23, "08:00"), (26, "07:59"), (27, "07:00"), (28, "08:00"), (23, "25:00"), (23, "晚上六點"),
+])
+def test_other_times_are_refused(day, text):
+    with pytest.raises(ValueError):
+        start_on(date(2026, 12, day), text, _at(23, "14:00"))
+
+
+def test_a_time_that_has_passed_is_refused():
+    for text in ("02:00", "18:00"):
+        with pytest.raises(ValueError, match="已經過了"):
+            start_on(WED.date(), text, _at(23, "20:00"))
+
+
+@pytest.mark.parametrize("day, start, end", [
+    (23, "18:00", 24), (23, "02:00", 23), (26, "08:00", 27), (26, "02:00", 26), (27, "08:00", 28), (28, "00:00", 28)])
+def test_the_last_one_ends_before_seven(day, start, end):
+    first = _at(day, start)
+    assert shift_end(first) == _at(end, "07:00")
+    most = most_rounds(first)
+    assert planned(first, most)[-1][1] <= shift_end(first) < planned(first, most + 1)[-1][1]
+    for count in (0, most + 1):
+        with pytest.raises(ValueError):
+            new_duty("A", first, count)
+
+
+# ── 一整晚 ───────────────────────────────────────────────────────────
+@pytest.mark.parametrize("ahead", [-30.0, -31.0, -55.0, 0.0, 20.0])
+def test_a_whole_evening(make, ahead):
+    web = _Web(datetime(2026, 12, 23, 17, 0), ahead)
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 3), "pw")
+    _run(clock, web)
+    kinds = [kind for _at, kind in web.rows]
+    assert kinds == [IN, OUT] * 3
+    if ahead == -30.0:
+        assert _times(web) == ["18:00 上班", "18:06 下班", "18:36 上班", "18:42 下班", "19:12 上班", "19:18 下班"]
+        assert web.presses[0][0] - timedelta(seconds=ahead) >= WED + timedelta(minutes=1)      # 電腦 18:01 才按
+    for (at_in, _), (at_out, _) in zip(web.rows[::2], web.rows[1::2], strict=True):
+        assert at_out - at_in >= WORK
+    for (at_out, _), (at_in, _) in zip(web.rows[1::2], web.rows[2::2], strict=False):
+        assert at_in - at_out >= REST
+    assert notes[-1][0] == "值班打卡結束" and not clock._file.exists()
+
+
+def test_the_longest_night_never_breaks_the_rules_or_passes_seven(make):
+    web = _Web(datetime(2026, 12, 23, 17, 0))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, most_rounds(WED)), "pw")
+    _run(clock, web)
+    assert web.rows[-1][1] == OUT and web.rows[-1][0] <= datetime(2026, 12, 24, 7, 0)
+
+
+def test_a_reservation_waits_for_its_day_and_survives_a_restart(make):
+    web = _Web(_at(23, "14:00"))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", _at(26, "08:00"), 2), "pw")
+    assert clock.text() == "值班打卡 0/2 次，下一張 12/26 週六 08:00 上班"
+    _run(clock, web, until=_at(25, "12:00"))
+    assert not web.presses
+    again, _notes = make(web)
+    again.resume()
+    _run(again, web)
+    assert web.rows == [(_at(26, "08:00"), IN), (_at(26, "08:06"), OUT), (_at(26, "08:36"), IN), (_at(26, "08:42"), OUT)]
+
+
+def test_a_web_clock_far_behind_is_waited_for(make):
+    web = _Web(datetime(2026, 12, 23, 17, 50), ahead=-400.0)
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web)
+    assert _times(web) == ["18:00 上班", "18:06 下班"]
+
+
+def test_an_earlier_clock_out_on_the_page_delays_the_next_clock_in(make):
+    web = _Web(datetime(2026, 12, 23, 17, 55))
+    web.rows = [(datetime(2026, 12, 23, 7, 31), IN), (datetime(2026, 12, 23, 17, 50), OUT)]
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web)
+    assert _times(web)[2:] == ["18:20 上班", "18:26 下班"]
+    assert notes[0][0] == "上班卡延到 18:20"
+
+
+def test_a_clock_out_made_by_someone_else_is_not_repeated(make):
+    web = _Web(datetime(2026, 12, 23, 20, 50))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", datetime(2026, 12, 23, 20, 58), 2), "pw")
+    _run(clock, web, until=datetime(2026, 12, 23, 21, 1))
+    web.rows.append((datetime(2026, 12, 23, 21, 1), OUT))           # 平常的「晚退」自動打卡
+    _run(clock, web)
+    assert _times(web) == ["20:58 上班", "21:01 下班", "21:31 上班", "21:37 下班"]
+
+
+def test_an_open_clock_in_from_elsewhere_stops_it(make):
+    web = _Web(datetime(2026, 12, 23, 18, 20))
+    web.rows = [(datetime(2026, 12, 23, 18, 10), IN)]
+    clock, notes = make(web)
+    clock.start(new_duty("A", datetime(2026, 12, 23, 18, 30), 1), "pw")
+    _run(clock, web)
+    assert not web.presses and "18:10" in notes[-1][1][0]
+
+
+# ── 出錯的時候 ───────────────────────────────────────────────────────
+def test_an_uncertain_press_is_never_pressed_again(make):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    web.records = False
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 3), "pw")
+    _run(clock, web)
+    assert len(web.presses) == 1
+    assert "不確定有沒有成功" in "".join(notes[-1][1])
+
+
+def test_a_late_record_is_accepted_after_a_restart(make):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    web.records = False
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web, until=datetime(2026, 12, 23, 18, 2))
+    again, _notes = make(web)
+    again.resume()                                                  # 程式重開
+    assert again.duty is not None and again.duty.clicked is not None and again._password == "pw"
+    web.records = True
+    web.rows.append((WED, IN))
+    _run(again, web)
+    assert _times(web) == ["18:00 上班", "18:06 下班"] and len(web.presses) == 2
+
+
+def test_nothing_is_pressed_when_progress_cannot_be_saved(make, monkeypatch):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    monkeypatch.setattr(duty_clock, "atomic_write_json", lambda *_a: (_ for _ in ()).throw(RuntimeError("磁碟滿了")))
+    _run(clock, web)
+    assert not web.presses and notes[-1][0].startswith("值班打卡已停止")
+
+
+def test_a_wrong_password_stops_at_once(make):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    web.refuse = True
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web)
+    assert not web.presses and "密碼不對" in notes[-1][1][0]
+
+
+@pytest.mark.parametrize("back, pressed", [(datetime(2026, 12, 23, 18, 20), 2), (datetime(2026, 12, 24, 2, 0), 0)])
+def test_it_catches_up_for_half_an_hour_only(make, back, pressed):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    web.down = True
+    web.pc = back                                                   # 這段時間網站連不上或電腦在睡
+    web.down = False
+    _run(clock, web)
+    assert len(web.presses) == pressed
+
+
+def test_a_missing_clock_out_is_reported(make):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web, until=datetime(2026, 12, 23, 18, 2))
+    web.down = True
+    _run(clock, web)
+    assert _times(web) == ["18:00 上班"] and "請自己打下班卡" in "".join(notes[-1][1])
+
+
+def test_turning_it_off_just_before_the_press(make):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    real = web.prepare
+    web.prepare = lambda kind: (real(kind), clock.stop())
+    _run(clock, web)
+    assert not web.presses and not clock._file.exists()
+
+
+def test_a_file_that_cannot_be_deleted_does_not_start_again(make, monkeypatch):
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    monkeypatch.setattr(type(clock._file), "unlink", lambda *_a, **_k: (_ for _ in ()).throw(PermissionError))
+    clock.stop()
+    again, _notes = make(web)
+    again.resume()
+    assert again.duty is None
+
+
+def test_the_password_is_not_written_in_the_clear(make):
+    web = _Web(datetime(2026, 12, 23, 17, 0))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "secret-pw")
+    assert "secret-pw" not in clock._file.read_text(encoding="utf-8")
+
+
+def test_progress_survives_saving():
+    duty = new_duty("A", WED, 3)
+    duty.last_in, duty.clicked, duty.before = WED, WED, [WED.isoformat()]
+    assert Duty.from_dict(duty.to_dict()) == duty
+
+
+# ── 網頁 ─────────────────────────────────────────────────────────────
+def test_the_time_on_the_page():
+    near = datetime(2026, 12, 23, 18, 1, 0)
+    assert web_time("115年12月23日 18:00:30", near) == near - timedelta(seconds=30)
+    assert web_time("115年12月23日 星期三 下午 06:00:30", near) == near - timedelta(seconds=30)
+    assert web_time("115年12月23日 18時00分30秒", near) == near - timedelta(seconds=30)
+    assert web_time("115年12月23日", near) is None and web_time("18:00", near) is None
+    midnight = datetime(2026, 12, 24, 0, 0, 10)
+    assert web_time("23:59:40", midnight) == midnight - timedelta(seconds=30)
+    assert web_clock_text(timedelta(seconds=-30)) == "打卡網頁比電腦慢 30 秒"
+
+
+@pytest.mark.parametrize("texts, received, expected", [
+    (["115年12月23日 18:00:26"] * 2, _at(23, "18:00:56"), -30),                       # 停著的時間：和網頁送來的時候比
+    (["115年12月23日 18:00:29", "115年12月23日 18:00:30"], _at(23, "18:00:56"), -30),  # 自己會走的時間：和現在比
+])
+def test_the_difference_is_measured_against_the_right_moment(monkeypatch, texts, received, expected):
+    from types import SimpleNamespace
+
+    from clock import duty_portal
+    monkeypatch.setattr(duty_portal.time, "sleep", lambda _s: None)
+    shown = iter(texts)
+    driver = SimpleNamespace(find_element=lambda *_a: SimpleNamespace(text=next(shown)),
+                             execute_script=lambda _s: received.timestamp() * 1000)
+    portal = DutyPortal(driver, None, None, None, lambda key: ("id", key), ValueError)
+    assert portal.ahead(lambda: _at(23, "18:01:00")) == timedelta(seconds=expected)
+
+
+@pytest.mark.parametrize("rows", [None, [["1151223", "18:00", "上班"]], [["2026/12/23", "1800", "上班"]]])
+def test_an_unreadable_table_is_not_an_empty_one(rows):
+    driver = type("D", (), {"execute_script": lambda *_a: rows})()
+    portal = DutyPortal(driver, None, None, None, None, ValueError)
+    with pytest.raises(Exception, match="打卡紀錄"):
+        portal.swipes()
+    driver.__class__.execute_script = lambda *_a: [["1151223", "1800", " 上班 "]]
+    assert portal.swipes() == [(WED, IN)]
+
+
+# ── 小視窗和選單 ─────────────────────────────────────────────────────
+class _Clock:
+    def __init__(self, answer):
+        self.answer, self.started, self.duty = answer, [], None
+
+    def check(self, *_a):
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    def start(self, duty, password):
+        self.started.append((duty.username, duty.count, password))
+
+
+def _dialog(tk_root, clock, done=None):
+    import tkinter as tk
+
+    from clock.duty_dialog import DutyDialog
+    window = tk.Toplevel(tk_root)
+    return DutyDialog(window, clock, {"A": "pw"}, lambda *a: done.append(a) if done is not None else None,
+                      now=lambda: datetime(2026, 12, 23, 14, 0))
+
+
+def _wait(dialog, until):
+    import time
+    end = time.monotonic() + 5
+    while not until() and time.monotonic() < end:
+        dialog.window.update()
+        time.sleep(0.02)
+    assert until()
+
+
+def test_the_window_shows_the_plan_and_starts_only_after_logging_in(tk_root):
+    clock, done = _Clock(timedelta(seconds=-31)), []
+    dialog = _dialog(tk_root, clock, done)
+    rows = [dialog.table.item(i, "values") for i in dialog.table.get_children()]
+    assert [str(row[1])[-5:] + " " + str(row[2]) for row in rows] == ["18:00 18:06", "18:36 18:42", "19:12 19:18"]
+    assert dialog.password.get() == "pw"                            # 只有一個帳號：自動帶入
+    dialog.go.invoke()
+    assert not clock.started
+    _wait(dialog, lambda: bool(done))
+    assert clock.started == [("A", 3, "pw")] and done[0][1] == "打卡網頁比電腦慢 31 秒"
+
+
+@pytest.mark.parametrize("problem, words", [(DutyRefused("x"), "密碼不對"), (RuntimeError("x"), "連不上")])
+def test_a_failed_login_does_not_start(tk_root, problem, words):
+    clock = _Clock(problem)
+    dialog = _dialog(tk_root, clock)
+    dialog.go.invoke()
+    _wait(dialog, lambda: words in str(dialog.note.cget("text")))
+    assert not clock.started and not dialog.go.instate(["disabled"])
+    dialog.window.destroy()
+
+
+def test_choosing_a_weekend_day_changes_the_first_time(tk_root):
+    clock, done = _Clock(None), []
+    dialog = _dialog(tk_root, clock, done)
+    dialog.day.set(next(text for text in dialog._days if text.startswith("12/26")))
+    assert dialog.start.get() == "08:00"
+    assert "12/26 週六" in str(dialog.table.item(dialog.table.get_children()[0], "values")[1])
+    dialog.go.invoke()
+    _wait(dialog, lambda: bool(done))
+    assert done[0][0].start == _at(26, "08:00") and done[0][0].end == _at(27, "07:00")
+
+
+@pytest.mark.parametrize("start, count", [("17:00", "3"), ("18:00", "99"), ("18:00", ""), ("", "3")])
+def test_a_wrong_plan_cannot_be_started(tk_root, start, count):
+    clock = _Clock(None)
+    dialog = _dialog(tk_root, clock)
+    dialog.start.set(start)
+    dialog.count.set(count)
+    dialog.go.invoke()
+    assert not dialog.table.get_children() and not dialog.go.instate(["disabled"])
+    dialog.window.destroy()
+
+
+def test_the_menu_text_follows_the_state(make):
+    from clock.duty_menu import DutyMenu
+    web = _Web(datetime(2026, 12, 23, 17, 0))
+    clock, _notes = make(web)
+    menu = DutyMenu(clock, list, lambda *_a: None)
+    assert menu.label() == "啟動值班定時打卡…"
+    clock.start(new_duty("A", WED, 3), "pw")
+    assert menu.label() == "關閉值班定時打卡（0/3 次，下一張 18:00 上班）"
+    menu._ask_and_stop()
+    assert clock.duty is None and menu.label() == "啟動值班定時打卡…"
+
+
+@pytest.mark.parametrize("answer, still_on", [(7, True), (6, False)])
+def test_closing_between_in_and_out_asks_first(make, monkeypatch, answer, still_on):
+    from types import SimpleNamespace
+
+    from clock import duty_menu
+    asked = []
+    box = SimpleNamespace(MessageBoxW=lambda _h, text, *_a: asked.append(text) or answer)
+    monkeypatch.setattr(duty_menu, "ctypes", SimpleNamespace(windll=SimpleNamespace(user32=box)))
+    web = _Web(datetime(2026, 12, 23, 17, 59))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web, until=datetime(2026, 12, 23, 18, 2))
+    duty_menu.DutyMenu(clock, list, lambda *_a: None)._ask_and_stop()
+    assert "18:00 的上班還沒有打下班" in asked[0] and (clock.duty is not None) is still_on
+
+
+def test_the_browser_is_borrowed_and_always_given_back(monkeypatch):
+    import autoclock
+    monkeypatch.setattr(autoclock, "_get_or_create_clock_driver", object)
+    pool = autoclock._persistent_driver_pool
+    with pytest.raises(RuntimeError, match="中途"), autoclock._duty_session():
+        assert pool["in_use"] and autoclock._active_clock_task_age()[0] == "duty"     # 重啟要求會等它做完
+        raise RuntimeError("中途")
+    assert not pool["in_use"] and autoclock._active_clock_task_age()[0] is None
+    monkeypatch.setattr(autoclock, "_get_or_create_clock_driver", lambda: None)
+    with pytest.raises(RuntimeError, match="Chrome"), autoclock._duty_session():
+        pass

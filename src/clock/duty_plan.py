@@ -1,0 +1,114 @@
+"""值班定時打卡的時間規則（使用者 2026-12-23）。只有計算，不碰網頁和檔案。
+
+  * 週一到週五 18:00、週六週日 08:00 開始，都到隔天早上 07:00；
+  * 上班卡之後 6 分鐘打下班卡，下班卡之後至少 30 分鐘才能再打上班卡；
+  * 時間一律以打卡網頁記錄的為準，下一次從網頁上的時間往後算，不從電腦時間算；
+  * 網頁比電腦慢約 30 秒，所以電腦時間要晚 1 分鐘才按：網頁 18:00 的卡，電腦 18:01 按。
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, time, timedelta
+from typing import Any
+
+IN, OUT = "上班", "下班"
+SHIFT_END = time(7, 0)                      # 隔天早上
+WORK, REST = timedelta(minutes=6), timedelta(minutes=30)
+LEAD = timedelta(minutes=1)                 # 電腦時間晚多久才按
+LATE = timedelta(minutes=30)                # 晚超過這麼久就不補打，請使用者自己處理
+_TIMES = {"start", "end", "last_in", "last_out", "clicked", "pressed", "earliest"}
+
+
+@dataclass
+class Duty:
+    """一個班的值班打卡，做到哪裡都記在這裡；會存檔，重開程式後接著做。"""
+    username: str
+    start: datetime
+    end: datetime                           # 這一班結束，07:00
+    count: int
+    done: int = 0                           # 上下班都打完的次數
+    last_in: datetime | None = None         # 以下兩個是網頁上記錄的時間
+    last_out: datetime | None = None
+    earliest: datetime | None = None        # 網頁上另有下班紀錄，要等到這個時間才能打上班
+    clicked: datetime | None = None         # 按了、但還沒在網頁上看到紀錄（電腦時間）
+    before: list[str] = field(default_factory=list)     # 按之前網頁上已經有的同類紀錄
+    pressed: datetime | None = None         # 上一次成功的是什麼時候按的（電腦時間）
+
+    @property
+    def waiting_out(self) -> bool:
+        return self.last_in is not None and (self.last_out is None or self.last_out < self.last_in)
+
+    def next(self) -> tuple[str, datetime]:
+        """下一張卡：(上班或下班, 網頁上的時間)。"""
+        if self.last_in is not None and self.waiting_out:
+            return OUT, self.last_in + WORK
+        due = self.start if self.last_out is None else self.last_out + REST
+        return IN, max(due, self.earliest or due)
+
+    def press_at(self, web_ahead: timedelta | None) -> datetime:
+        """電腦時間幾點按。`web_ahead`：網頁比電腦快多少（慢是負的）；還不知道時是 None。"""
+        kind, due = self.next()
+        times = [due + LEAD]
+        if web_ahead is not None:
+            times.append(due + timedelta(seconds=2) - web_ahead)
+        if self.pressed is not None and kind == IN:
+            times.append(self.pressed + REST + timedelta(seconds=3))    # 網頁若算到秒，也要滿 30 分鐘
+        return max(times)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: v.isoformat() if isinstance(v, datetime) else v for k, v in asdict(self).items()}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Duty:
+        values: dict[str, Any] = {k: datetime.fromisoformat(v) if k in _TIMES and v else v for k, v in data.items()}
+        return cls(**values)
+
+
+def shift_start(day: date) -> datetime:
+    """`day` 這天的班幾點開始。"""
+    return datetime.combine(day, time(18, 0) if day.weekday() < 5 else time(8, 0))
+
+
+def shift_end(start: datetime) -> datetime:
+    """`start` 開始打卡的話，那一班幾點結束；07:00 以前是前一天的班。"""
+    return datetime.combine(start.date() + timedelta(days=int(start.time() >= SHIFT_END)), SHIFT_END)
+
+
+def start_on(day: date, text: str, now: datetime) -> datetime:
+    """使用者選的日期和填的時間（18:00 或 1800），就是真正開始的時間。
+
+    不能用時 ValueError 的內容直接給使用者看。
+    """
+    found = re.fullmatch(r"\s*(\d{1,2})\s*[:：]?\s*(\d{2})\s*", text)
+    if not found or int(found[1]) > 23 or int(found[2]) > 59:
+        raise ValueError("開始時間請填成 18:00 這樣。")
+    start = datetime.combine(day, time(int(found[1]), int(found[2])))
+    if SHIFT_END <= start.time() and start < shift_start(day):
+        raise ValueError(f"{day_text(day)} 可以打卡的時間是 07:00 以前，或 {shift_start(day):%H:%M} 以後。")
+    if start + LEAD < now:
+        raise ValueError(f"{day_text(start)} {start:%H:%M} 已經過了，請改晚一點。")
+    return start
+
+
+def most_rounds(start: datetime) -> int:
+    """從 `start` 開始，到這一班結束最多可以打幾次。"""
+    return max(0, (shift_end(start) - start - WORK) // (WORK + REST) + 1)
+
+
+def new_duty(username: str, start: datetime, count: int) -> Duty:
+    most = most_rounds(start)
+    if most == 0:
+        raise ValueError("這個時間到 07:00 不夠打一次上下班。")
+    if not 1 <= count <= most:
+        raise ValueError(f"從 {start:%H:%M} 開始，到 07:00 最多 {most} 次。")
+    return Duty(username, start, shift_end(start), count)
+
+
+def planned(start: datetime, count: int) -> list[tuple[datetime, datetime]]:
+    """預計的每一次（上班, 下班）。"""
+    return [(at, at + WORK) for at in (start + n * (WORK + REST) for n in range(count))]
+
+
+def day_text(when: date) -> str:
+    return f"{when.month}/{when.day} 週{'一二三四五六日'[when.weekday()]}"

@@ -57,6 +57,9 @@ from clock.webdriver_setup import initialize_driver  # noqa: E402
 from clock.action_state import (  # noqa: E402
     ClockActionState, classify_clock_observation,
 )
+from clock.duty_clock import DutyClock  # noqa: E402
+from clock.duty_menu import DutyMenu  # noqa: E402
+from clock.duty_portal import DutyPortal  # noqa: E402
 from clock.portal_port import ClockPortalPort  # noqa: E402
 from cmuh_common.atomic_io import (  # noqa: E402
     atomic_write_json, safe_load_json, safe_load_json_ex,
@@ -1896,6 +1899,39 @@ def process_clock_task(schedule_key: str | None) -> None:
             logging.info("任務 %s 執行週期結束（driver 保留以待下次任務）。", schedule_key)
 
 
+@_contextlib.contextmanager
+def _duty_session():
+    """借用共用的瀏覽器給值班定時打卡；和平常的自動打卡輪流用，不會同時操作。"""
+    with bounded_clock_lock("duty"), _active_clock_task_scope("duty"):
+        driver = _get_or_create_clock_driver()
+        if not driver:
+            raise RuntimeError("無法開啟 Chrome")
+        pool = _persistent_driver_pool
+        with pool["lock"]:
+            pool["in_use"] = True
+        try:
+            yield DutyPortal(driver, WebDriverWait(driver, 20), login, handle_health_declaration,
+                             lambda key: (getattr(By, LOCATORS[key][0].upper()), LOCATORS[key][1]), ClockAuthError)
+        finally:
+            with pool["lock"]:
+                pool["last_used"], pool["in_use"] = time_module.time(), False
+
+
+def _show_duty_state() -> None:
+    if tray_icon_object:
+        tray_icon_object.title = "\n".join(filter(None, (f"自動打卡 v{CURRENT_VERSION}", duty_clock.text())))
+        tray_icon_object.update_menu()
+
+
+def _open_settings(_icon=None, _item=None) -> None:
+    if duty_clock.duty:
+        notify_clock_failure("設定視窗開著時不會打卡", ["關閉設定之後，值班打卡會接著做。"])
+    restart_program("--configure")
+
+
+duty_clock = DutyClock(SETTINGS_DIR / "duty_clock.json", _duty_session, notify_clock_failure, _show_duty_state)
+
+
 def get_sched_key() -> str | None:
     n = datetime.now()
     w = n.weekday()
@@ -3052,14 +3088,17 @@ def main() -> None:
             import pystray  # type: ignore[import-not-found]
 
             img = Image.open(ICON_FILE) if ICON_FILE.exists() else Image.new("RGB", (64, 64), "grey")
+            duty = DutyMenu(duty_clock, load_config, notify_clock_failure)
             menu = (
-                pystray.MenuItem("設定", lambda i, t: restart_program("--configure"), default=True),
+                pystray.MenuItem("設定", _open_settings, default=True),
+                pystray.MenuItem(duty.label, duty.clicked, checked=lambda _item: duty_clock.duty is not None),
                 pystray.MenuItem("測試登入", run_immediate_test),
                 pystray.MenuItem("顯示/隱藏控制台", toggle_console),
                 pystray.MenuItem("退出", exit_action),
             )
             tray_icon_object = pystray.Icon(
                 "AutoClock", img, f"自動打卡 v{CURRENT_VERSION}", menu)
+            duty_clock.resume()
             tray_icon_object.run()
         except ImportError:
             while running.is_set():

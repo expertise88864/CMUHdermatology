@@ -33,6 +33,18 @@ elif which == "clock":
             for time in ("am_in", "midday_in", "midday_out", "pm_out", "eve_out")}
     r = m.ClockApp([{"username": name, "password": "example", "schedule": week} for name in ("A12345", "B23456")])
     pages(r, "clock")
+elif which == "duty":
+    from datetime import datetime
+
+    from clock.duty_dialog import DutyDialog
+
+    r = tk.Tk()
+    dialog = DutyDialog(r, None, {"A12345": "example"}, lambda *_a: None, now=lambda: datetime(2026, 12, 23, 14, 0))
+    r.update()
+    off(r, r.winfo_width(), r.winfo_height())
+    shot(r, "duty")
+    dialog.day.set(list(dialog._days)[3])
+    shot(r, "duty_weekend")
 elif which == "coord":
     import coord_detector as m
 
