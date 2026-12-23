@@ -1,9 +1,9 @@
-"""F7 門診動態上的「帶入診斷碼」：讀病歷 → 找診斷 → 打進 HIS 的診斷欄。
+"""F7 門診動態上的「帶入診斷碼」：讀病歷 → 找診斷 → 醫師勾選 → 打進 HIS 的診斷欄。
 
 使用者定案（2026-12-23）：
-  * 直接輸入，不先預覽，輸入完醫師會再確認；
-  * 病人原有的診斷留著，補到最多 5 個；加起來超過 5 個就開視窗讓醫師勾，最多 6 個；
-  * 沒有勾的原有診斷，只有在空格不夠時才會被取代。
+  * 一律先開視窗列出找到的診斷，醫師勾選並按「帶入」之後才輸入；
+  * 先幫忙勾到合計 5 個，最多可以勾 6 個；
+  * 病人原有的診斷留著；全部放不下 6 格時才可以取消勾選，而且空格不夠時才會被取代。
 
 怎麼從病歷找診斷在 `dxcodes/notes.py`，怎麼讀寫 HIS 在 `cmuh_common/his_diagnosis.py`。
 """
@@ -25,7 +25,7 @@ from cmuh_common.hotkey_state import SubsystemInterrupted, _hotkey_awaiting_user
 if TYPE_CHECKING:
     from dxcodes.notes import Finding, Reader
 
-AUTO, MOST = 5, 6
+SUGGESTED, MOST = 5, 6
 NAME = "帶入診斷碼"
 
 
@@ -41,7 +41,7 @@ class Option(NamedTuple):
 def options(codes: Sequence[tuple[str, str]], found: Sequence[Finding], name_of: Callable[[str], str]) -> list[Option]:
     """原有的全部先勾，再依序勾新的，合計勾到 5 個。"""
     rows = [Option(ten or nine, name_of(ten), "原有", place, True) for place, (ten, nine) in enumerate(codes) if ten or nine]
-    room = AUTO - len(rows)
+    room = SUGGESTED - len(rows)
     return rows + [Option(one.code, one.name, f"病歷寫「{one.text}」" + ("，r/o" if one.unsure else ""), None, n < room)
                    for n, one in enumerate(found)]
 
@@ -54,7 +54,7 @@ def plan(codes: Sequence[tuple[str, str]], rows: Sequence[Option], ticked: Seque
 
 
 class Chooser:
-    """診斷太多時的勾選視窗。`answer` 是每一列有沒有勾；取消或關掉是 None。"""
+    """勾選要帶入哪些診斷。`answer` 是每一列有沒有勾；取消或關掉是 None。"""
 
     WIDTH = 520
 
@@ -74,8 +74,10 @@ class Chooser:
             return tk.Label(parent, text=text, font=fonts.get(size, bold), background=theme.SURFACE, foreground=ink, anchor="w",
                             justify="left", padx=0, pady=0, wraplength=px(wrap))
 
-        label(box, f"診斷超過 {AUTO} 個，請勾選要用的", 16, bold=True).pack(fill="x")
-        label(box, f"最多 {MOST} 個。沒有勾的原有診斷，只有在格子不夠時才會被取代。", 13, theme.MUTED).pack(fill="x", pady=(px(3), px(10)))
+        self._rows, self._crowded = rows, len(rows) > MOST
+        label(box, "勾選要帶入的診斷", 16, bold=True).pack(fill="x")
+        label(box, f"最多 {MOST} 個。" + ("沒有勾的原有診斷，只有在格子不夠時才會被取代。" if self._crowded else "原有的診斷會保留。"),
+              13, theme.MUTED).pack(fill="x", pady=(px(3), px(10)))
         self._ticks = [tk.BooleanVar(window, row.ticked) for row in rows]
         self._boxes = []
         for row, tick in zip(rows, self._ticks, strict=True):
@@ -98,7 +100,7 @@ class Chooser:
         foot.pack(fill="x", pady=(px(12), 0))
         self._total = label(foot, "", 13, theme.MUTED)
         self._total.pack(side="left")
-        self._enter = theme.button(foot, "輸入", self._accept)
+        self._enter = theme.button(foot, "帶入", self._accept)
         self._enter.pack(side="right")
         theme.button(foot, "取消", self.close).pack(side="right", padx=(0, px(8)))
         window.bind("<Return>", lambda _e: self._accept())
@@ -118,17 +120,26 @@ class Chooser:
     def _count(self) -> None:
         total = sum(tick.get() for tick in self._ticks)
         self._total.configure(text=f"已勾 {total} 個，最多 {MOST} 個")
-        for tick, check in zip(self._ticks, self._boxes, strict=True):
-            check.state(["disabled" if total >= MOST and not tick.get() else "!disabled"])
+        for row, tick, check in zip(self._rows, self._ticks, self._boxes, strict=True):
+            kept = row.place is not None and not self._crowded           # 放得下就一定保留，不必選
+            check.state(["disabled" if kept or total >= MOST and not tick.get() else "!disabled"])
+        self._enter.state(["!disabled" if self._any_new() else "disabled"])
+
+    def _any_new(self) -> bool:
+        return any(tick.get() for row, tick in zip(self._rows, self._ticks, strict=True) if row.place is None)
 
     def _accept(self) -> None:
+        if not self._any_new():
+            return
         self.answer = [tick.get() for tick in self._ticks]
         self.close()
 
     def close(self) -> None:
         if not self.closed.is_set():
-            self.closed.set()
-            self.window.destroy()
+            try:
+                self.window.destroy()           # 先消失再通知：接下來會檢查診斷欄有沒有被蓋住
+            finally:
+                self.closed.set()
 
 
 class DiagnosisFillMixin:
@@ -184,12 +195,9 @@ class DiagnosisFillMixin:
         return "\n".join(f"{code}  {names[code].name}" + ("（病歷寫 r/o）" if names[code].unsure else "") for code in done)
 
     def _decide(self, chart: Chart, found: Sequence[Finding]) -> list[tuple[int, str]]:
-        """五個以內全部帶入；超過就讓醫師勾。取消時回空的。"""
-        if sum(any(pair) for pair in chart.codes) + len(found) <= AUTO:
-            return list(zip(his_diagnosis.targets(chart.codes), [one.code for one in found], strict=False))
-        from dxcodes.book import Book
-        book = Book()
-        rows = options(chart.codes, found, lambda code: book.chinese[book.row[code]] if code in book.row else "")
+        """讓醫師勾選。取消時回空的。"""
+        assert self._note_reader is not None
+        rows = options(chart.codes, found, self._note_reader.names([ten for ten, _nine in chart.codes if ten]).__getitem__)
         ticked = self._ask_which(rows)
         return plan(chart.codes, rows, ticked) if ticked else []
 

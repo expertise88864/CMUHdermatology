@@ -176,6 +176,13 @@ class Reader:
                     self._remember(book, usual)
                     self._add(usual, (english, re.sub(r"\s*[\[(][^\])]*[\])]", "", english), chinese))
 
+    def names(self, codes: Sequence[str]) -> dict[str, str]:
+        """這些代碼的正式中文名稱；查不到的是空字串。病歷很少寫到的代碼要重新打開整本才查得到。"""
+        if not all(code in self._names for code in codes):
+            book = Book()
+            self._names.update({code: book.chinese[book.row[code]] if code in book.row else "" for code in codes})
+        return {"": ""} | {code: self._names[code] for code in codes}
+
     # ── 讀病歷 ──
     def _terms(self, clause: str) -> list[tuple[int, int, _Entry]]:
         """這一句裡的診斷：（從哪裡, 到哪裡, 是什麼）；長的優先。"""

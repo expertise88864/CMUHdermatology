@@ -131,11 +131,12 @@ elif which == "choose":
     names = [("L40.9", "乾癬", "原有", 0), ("B07.9", "病毒性疣", "原有", 1), ("L92.0", "環狀肉芽腫", "病歷寫「granuloma annulare」，r/o", None),
              ("I10", "本態性(原發性)高血壓", "病歷寫「HTN」", None), ("N18.6", "末期腎疾病", "病歷寫「ESRD」", None),
              ("E11.9", "第二型糖尿病，未伴有併發症", "病歷寫「DM」", None), ("M10.9", "痛風", "病歷寫「gout」", None)]
-    c = Chooser(r, ui_theme.Fonts(r), [Option(*row, n < 5) for n, row in enumerate(names)])
-    c.window.attributes("-topmost", False)
-    c.window.update_idletasks()
-    off(c.window, c.window.winfo_reqwidth(), c.window.winfo_reqheight())
-    shot(c.window, "choose")
+    for name, some in (("choose_few", names[:5]), ("choose", names)):
+        c = Chooser(r, ui_theme.Fonts(r), [Option(*row, n < 5) for n, row in enumerate(some)])
+        c.window.attributes("-topmost", False)
+        c.window.update_idletasks()
+        off(c.window, c.window.winfo_reqwidth(), c.window.winfo_reqheight())
+        shot(c.window, name)
 elif which == "splash":
     from cmuh_common.splash import StartupSplash
 

@@ -1,4 +1,4 @@
-"""F7「帶入診斷碼」：從病歷找診斷、認 HIS 欄位、輸入、超過五個時的勾選。病歷都是編的。"""
+"""F7「帶入診斷碼」：從病歷找診斷、認 HIS 欄位、勾選、輸入。病歷都是編的。"""
 from __future__ import annotations
 
 from datetime import date
@@ -306,7 +306,7 @@ def test_a_covered_row_is_not_touched(monkeypatch):
     assert hospital.typed == []
 
 
-# ── 五個以內直接輸入，超過就勾選 ────────────────────────────────────────
+# ── 一律先勾選再輸入 ────────────────────────────────────────
 class App(fill.DiagnosisFillMixin):
     def __init__(self, reader, answer=None):
         self._note_reader, self.answer, self.asked, self.notices = reader, answer, [], []
@@ -319,22 +319,39 @@ class App(fill.DiagnosisFillMixin):
         return self.answer(rows) if self.answer else None
 
 
-def test_up_to_five_go_in_without_asking(monkeypatch, reader):
+def test_the_ticked_ones_go_in_after_asking(monkeypatch, reader):
     hospital = Hospital(monkeypatch, texts=("HTN, ESRD, DM", "A: eczema", ""), codes=[("L40.9", "696.1")])
-    app = App(reader)
+
+    def answer(rows):
+        assert hospital.typed == []                                           # 還沒勾選之前什麼都不打
+        return [row.code != "N18.6" for row in rows]
+
+    app = App(reader, answer)
     assert app._fill_diagnoses_now() is True
-    assert hospital.shown == ["L40.9", "L30.9", "I10", "N18.6", "E11.9", ""] and app.asked == []
-    assert app.notices[0][0] == "已帶入 4 個診斷碼"
+    assert [(row.code, row.name) for row in app.asked[0]][:2] == [("L40.9", "乾癬"), ("L30.9", "皮膚炎")]
+    assert hospital.shown == ["L40.9", "L30.9", "I10", "E11.9", "", ""]
+    assert app.notices[0][0] == "已帶入 3 個診斷碼"
 
 
-def test_more_than_five_asks_and_keeps_what_was_there(monkeypatch, reader):
-    hospital = Hospital(monkeypatch, texts=("HTN, ESRD, DM, gout, asthma", "", ""), codes=[("L40.9", "696.1"), ("B07.9", "078.10")])
+def test_cancelling_changes_nothing(monkeypatch, reader):
+    hospital = Hospital(monkeypatch, texts=("HTN", "", ""))
+    app = App(reader)
+    assert app._fill_diagnoses_now() is True and len(app.asked) == 1
+    assert hospital.typed == [] and app.notices == []
+
+
+def test_five_are_ticked_beforehand_starting_with_what_was_there(monkeypatch, reader):
+    Hospital(monkeypatch, texts=("HTN, ESRD, DM, gout, asthma", "", ""), codes=[("L40.9", "696.1"), ("B07.9", "078.10")])
     app = App(reader)
     app._fill_diagnoses_now()
     rows, = app.asked
     assert [(row.code, row.ticked) for row in rows] == [("L40.9", True), ("B07.9", True), ("I10", True), ("N18.6", True), ("E11.9", True),
                                                        ("M10.9", False), ("J45.909", False)]
-    assert hospital.typed == [] and app.notices == []                         # 取消就什麼都不做
+
+
+def test_names_of_rare_and_unknown_codes_do_not_break_the_list(reader):
+    names = reader.names(["L40.9", "S82.899A", "Z99.999", ""])
+    assert names["L40.9"] == "乾癬" and names["S82.899A"] and names["Z99.999"] == names[""] == ""
 
 
 def test_existing_codes_are_replaced_only_when_the_cells_run_out():
@@ -353,7 +370,7 @@ def test_problems_are_explained_and_reported_as_unfinished(monkeypatch, reader):
 
 
 def test_f12_is_passed_on_with_what_was_already_typed(monkeypatch, reader):
-    hospital, app = Hospital(monkeypatch, texts=("HTN, DM", "", "")), App(reader)
+    hospital, app = Hospital(monkeypatch, texts=("HTN, DM", "", "")), App(reader, lambda rows: [True] * len(rows))
 
     def stop():
         if len(hospital.typed) == 2:
@@ -372,8 +389,26 @@ def test_nothing_new_says_so(monkeypatch, reader):
 
 
 # ── 視窗 ───────────────────────────────────────────────────────────
-def _rows(count, ticked=5):
-    return [fill.Option(f"L{n}0", "測試診斷", "原有", n, n < ticked) for n in range(count)]
+def _rows(count, ticked=5, existing=0):
+    return [fill.Option(f"L{n}0", "測試診斷", "", n if n < existing else None, n < ticked) for n in range(count)]
+
+
+def test_existing_codes_can_only_be_given_up_when_six_cells_are_not_enough(tk_root):
+    roomy = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(6, existing=2))
+    crowded = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(7, existing=2))
+    assert [box.instate(["disabled"]) for box in roomy._boxes[:3]] == [True, True, False]
+    assert not any(box.instate(["disabled"]) for box in crowded._boxes[:3])
+    roomy.close()
+    crowded.close()
+
+
+def test_nothing_new_ticked_cannot_be_confirmed(tk_root):
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(3, ticked=2, existing=2))
+    window._accept()
+    assert window._enter.instate(["disabled"]) and not window.closed.is_set()
+    window._boxes[2].invoke()
+    assert window._enter.instate(["!disabled"])
+    window.close()
 
 
 def test_the_seventh_cannot_be_ticked(tk_root):
