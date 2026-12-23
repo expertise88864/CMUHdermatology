@@ -309,7 +309,7 @@ class Reader:
         since = _three_months_before(today)
         dated = [(day, one) for day, one in dated if day >= since or day == date.min]
         latest = max((day for day, _one in dated), default=None)
-        dated = [(day, one._replace(when="沒有寫日期" if day == date.min else "最近一次" if day == latest else f"{day:%Y/%m/%d}") if one.problem else one)
+        dated = [(day, one._replace(when="沒有寫日期" if day == date.min else ("最近一次" if undated == today else f"最近一次　{day:%Y/%m/%d}") if day == latest else f"{day:%Y/%m/%d}") if one.problem else one)
                  for day, one in dated]
         recent = [one for day, one in dated if day == latest]
         sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))

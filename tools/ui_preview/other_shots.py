@@ -128,17 +128,21 @@ elif which == "choose":
     r = tk.Tk()
     r.withdraw()
     ui_widgets.install(r)
+    last = "最近一次　2026/12/20"
     old = [Option("L40.9", "乾癬", "", 0, True, "原有診斷")]
-    first = [Option("L92.0", "環狀肉芽腫", "病歷寫「granuloma annulare」，r/o", None, True, "問題 1", "最近一次"),
-             Option("B35.3", "足癬", "病歷寫「tinea pedis」，r/o", None, False, "問題 1", "最近一次"),
-             Option("L30.9", "皮膚炎", "病歷寫「eczema」，r/o", None, False, "問題 1", "最近一次")]
-    more = [Option("L70.9", "痤瘡", "病歷寫「acne」", None, False, "問題 2", "2026/11/08"),
-            Option("L21.9", "脂漏性皮膚炎", "病歷寫「SD」", None, False, "問題 3", "2026/06/12")]
-    rest = [Option("I10", "本態性(原發性)高血壓", "病歷寫「HTN」", None, True, "其他病史"), Option("N18.6", "末期腎疾病", "病歷寫「ESRD」", None, True, "其他病史"),
-            Option("E11.9", "第二型糖尿病，未伴有併發症", "病歷寫「DM」", None, True, "其他病史")]
-    many = [Option(f"L{n}.0", "較早的診斷", "病歷寫「…」", None, False, f"問題 {n}", "2025/01/01") for n in range(60, 74)]
-    for name, some in (("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_many", old + first + more + many + rest)):
+    first = [Option("L92.0", "環狀肉芽腫", "r/o granuloma annulare", None, True, "問題 1", last),
+             Option("B35.3", "足癬", "r/o tinea pedis", None, False, "問題 1", last), Option("L30.9", "皮膚炎", "r/o eczema", None, False, "問題 1", last),
+             Option("L70.0", "尋常性痤瘡", "acne vulgaris", None, True, "問題 2", last)]
+    more = [Option("B35.1", "甲癬", "onychomycosis", None, False, "問題 3", "2026/11/08"), Option("L21.9", "脂漏性皮膚炎", "SD", None, False, "問題 4", "2026/11/08"),
+            Option("B02.9", "帶狀疱疹未伴有併發症", "herpes zoster", None, False, "問題 5", "2026/10/03")]
+    rest = [Option("I10", "本態性(原發性)高血壓", "HTN", None, True, "其他病史"), Option("N18.6", "末期腎疾病", "ESRD", None, True, "其他病史"),
+            Option("E11.9", "第二型糖尿病，未伴有併發症", "DM", None, False, "其他病史")]
+    many = [Option(f"L{n}.0", "較早的診斷", "…", None, False, f"問題 {n}", "2026/10/01") for n in range(60, 74)]
+    for name, some in (("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_open", old + first + more + rest),
+                       ("choose_many", old + first + more + many + rest)):
         c = Chooser(r, ui_theme.Fonts(r), some)
+        if name in ("choose_open", "choose_many"):
+            next(one for one in c._boxes[1].master.master.winfo_children() if one.winfo_class() == "TButton").invoke()
         c.window.attributes("-topmost", False)
         c.window.update_idletasks()
         off(c.window, c.window.winfo_reqwidth(), c.window.winfo_reqheight())

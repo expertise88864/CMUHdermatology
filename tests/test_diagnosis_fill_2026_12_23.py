@@ -41,6 +41,9 @@ def test_a_row_of_rule_outs_suggests_only_the_first_one_of_the_latest_date(codes
     assert codes("", signs) == ["L92.0"]
 
 
+LAST = "最近一次　2026/12/20"
+
+
 def _groups(reader, *notes, have=()):
     rows = fill.options([("", "")] * 6, reader.read(*notes, have=have, today=TODAY), lambda _code: "")
     return [(row.group, row.when, row.code, row.ticked) for row in rows]
@@ -52,15 +55,15 @@ def test_each_problem_is_a_group_with_its_own_rule_outs(reader):
     r/o psoriasis
     2. r/o rosacea, r/o seborrheic dermatitis"""
     assert _groups(reader, "HTN, DM", signs) == [
-        ("問題 1", "最近一次", "L92.0", True), ("問題 1", "最近一次", "B35.3", False), ("問題 1", "最近一次", "L40.9", False),
-        ("問題 2", "最近一次", "L71.9", False), ("問題 2", "最近一次", "L21.9", False),
+        ("問題 1", LAST, "L92.0", True), ("問題 1", LAST, "B35.3", False), ("問題 1", LAST, "L40.9", False),
+        ("問題 2", LAST, "L71.9", False), ("問題 2", LAST, "L21.9", False),
         ("問題 3", "2026/11/02", "L70.9", False), ("問題 4", "2026/09/28", "B86", False),       # 舊的感冒、超過三個月的不列
         ("其他病史", "", "I10", True), ("其他病史", "", "E11.9", True)]
 
 
 def test_definite_diagnoses_are_separate_problems(reader):
     assert _groups(reader, "psoriasis for years", "(2026/12/20) A: acne, scabies, r/o contact dermatitis") == [
-        ("問題 1", "最近一次", "L70.9", True), ("問題 2", "最近一次", "B86", True), ("問題 2", "最近一次", "L25.9", True),
+        ("問題 1", LAST, "L70.9", True), ("問題 2", LAST, "B86", True), ("問題 2", LAST, "L25.9", True),
         ("問題 3", "過去病史", "L40.9", True)]
 
 
@@ -87,7 +90,7 @@ def test_dated_skin_diagnoses_older_than_three_months_are_left_out(reader):
 
 
 def test_undated_text_beside_dated_entries_says_so(reader):
-    assert [row[1] for row in _groups(reader, "", "r/o scabies (2026/12/20) A: acne")] == ["最近一次", "沒有寫日期"]
+    assert [row[1] for row in _groups(reader, "", "r/o scabies (2026/12/20) A: acne")] == [LAST, "沒有寫日期"]
 
 
 def test_roc_and_western_dates_are_compared_as_the_same_calendar(codes):
@@ -451,22 +454,32 @@ def test_existing_codes_can_only_be_given_up_when_six_cells_are_not_enough(tk_ro
     crowded.close()
 
 
-def test_problems_share_two_columns_and_the_rest_has_its_own():
-    def group(name, size):
-        return [fill.Option(f"{name}{n}", "", "", None, False, name) for n in range(size)]
+def test_earlier_problems_are_folded_only_when_the_list_is_long(tk_root):
+    def look(early):
+        rows = ([fill.Option("I10", "", "HTN", None, True, fill.OTHERS)] + [fill.Option(f"L0{n}", "", "", None, n == 0, "問題 1", fill.LATEST) for n in range(4)]
+                + [fill.Option(f"L1{n}", "", "", None, False, f"問題 {n + 2}", "2026/11/02") for n in range(early)])
+        window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows)
+        tk_root.update_idletasks()
+        return window, [bool(box.master.winfo_manager()) for box in window._boxes]
 
-    kept, first, second, third, others = groups = [group(fill.EXISTING, 1), group("問題 1", 3), group("問題 2", 1), group("問題 3", 1), group(fill.OTHERS, 2)]
-    assert fill.Chooser._columns(groups, 3) == [[first], [second, third], [kept, others]]
-    assert fill.Chooser._columns(groups, 2) == [[first, second, third], [kept, others]]
-    assert fill.Chooser._columns(groups, 1) == [[first, second, third, kept, others]]
-    assert fill.Chooser._columns([others], 3) == [[others]] and fill.Chooser._columns([first], 3) == [[first]]
+    short, seen = look(2)
+    assert all(seen)
+    long, seen = look(4)
+    assert seen == [True] * 5 + [False] * 4
+    fold, = [child for child in long._boxes[1].master.master.winfo_children() if child.winfo_class() == "TButton"]
+    fold.invoke()
+    assert all(box.master.winfo_manager() for box in long._boxes) and not fold.winfo_manager()
+    long._boxes[8].invoke()
+    long._accept()
+    assert long.answer == [True, True] + [False] * 6 + [True]
+    short.close()
 
 
 def test_a_long_list_scrolls_instead_of_leaving_the_screen(tk_root):
     fonts = theme.Fonts(tk_root)
     long = fill.Chooser(tk_root, fonts, _rows(40))
     tk_root.update_idletasks()
-    assert long.window.winfo_reqheight() < fonts.px(56) * long.SHOWN + fonts.px(180) and len(long._boxes) == 40
+    assert long.window.winfo_reqheight() < fonts.px(34) * long.SHOWN + fonts.px(180) and len(long._boxes) == 40
     long._boxes[4].invoke()
     long._boxes[39].invoke()
     long._accept()
