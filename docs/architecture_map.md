@@ -42,6 +42,7 @@
 | 門診月曆的畫面 | `main_window/calendar_view.py` |
 | 點醫師後列出八週門診 | `main_window/doctor_panel.py` |
 | 今天哪一診還在看、哪一診看完了（總覽用） | `main_window/today_sessions.py`；由 `clinic_tab.py` 記錄 |
+| 額滿後仍顯示最後一次讀到的人數 | `main_window/last_counts.py` |
 | 主視窗外框：頁首、分頁切換、捷徑、狀態列、資料時間 | `main_window/shell.py` |
 | 左側選單、值班、打卡燈號 | `main_window/sidebar.py` |
 | 左下角的熱鍵狀態文字 | `main_window/hotkey_status.py` |

@@ -42,7 +42,8 @@ for i, (c, _n) in enumerate(DOCS):
                     it.append(
                         {
                             "session": s,
-                            "count": "休診" if x < 0.08 else k,
+                            "count": "休診" if x < 0.08 else "已額滿" if x < 0.14 else k,
+                            "last_count": 61,
                             "room": rooms[(i + wd) % 6],
                             "is_stopped": x > 0.86,
                         }
@@ -65,14 +66,14 @@ if os.environ.get("UI_NOW"):         # UI_NOW=13:50：假裝現在是這個時�
         app._today_sessions.note(name, "上午", ended=i % 3 != 1)
         app._reg64_last_good_total[(name, "上午")] = 31 + 7 * i
 off(root, W, H)
+now = datetime.now().timestamp()
+app._live_data_times = {c: now - 600 for c, _n in DOCS[1:]}
 app.refresh_all_calendars()
 app.duty_row1_prefix_var.set("今日(12/22 週二) 值班:")
 app.duty_row1_name_var.set("許若晴")
 app.duty_row1_vs_lbl_var.set("VS")
 app.duty_row1_vs_name_var.set("林書宇")
 app.duty_row2_prefix_var.set("當週(12/26 週六) 值班:")
-now = datetime.now().timestamp()
-app._live_data_times = {c: now - 600 for c, _n in DOCS[1:]}
 app._heavy_modules_ready = True
 app.last_refresh_text.set("更新: 10:00:00")
 app.status_text.set("狀態: 閒置（最新更新: 10:00:00）")

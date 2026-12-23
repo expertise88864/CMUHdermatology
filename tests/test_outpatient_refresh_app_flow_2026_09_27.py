@@ -8,6 +8,7 @@ import main
 from _his_sources import patch_his  # noqa: E402
 from cmuh_common.bounded_executor import RejectedExecutionError
 from cmuh_common.outpatient_refresh_lifecycle import OutpatientRefreshLifecycle
+from main_window.last_counts import LastCounts
 from cmuh_common.ui_messages import (
     UiClinicDataMessage, UiRefreshTickMessage, UiStatusMessage, put_ui_message,
 )
@@ -98,6 +99,7 @@ def _app(monkeypatch, *, clock=None, reject=False):
     app._alert_state_lock = threading.Lock()
     app._live_clinic_data_keys = set()
     app.all_doctors_data = {}
+    app._last_counts = LastCounts()
     app.ui_queue = Queue(maxsize=100)
     app.log_queue = Queue()
     app._log_backlog = []

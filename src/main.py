@@ -265,6 +265,7 @@ from main_window.shell import ShellMixin
 from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
 from cmuh_common import ui_widgets
+from main_window.last_counts import LastCounts
 from main_window.today_sessions import TodaySessions
 from cmuh_common.abbrev_tab import AbbrevTabMixin
 from cmuh_common.alert_mail import (
@@ -6531,6 +6532,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # [O15] Queue 加上界，避免極端狀況 OOM；UI 端用 get_nowait 批次拉取
         self.ui_queue = Queue(maxsize=10000)
         self.all_doctors_data = {}
+        self._last_counts = LastCounts()
         self.master_schedule = master_schedule
         self._master_schedule_by_weekday = defaultdict(list)
         self._master_schedule_self_paid = {}
@@ -7179,6 +7181,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                         if isinstance(doc_data, dict) and 'error' not in doc_data:
                             with self._doctor_data_lock:
                                 self.all_doctors_data[doc_no] = _decode_cache_date_keys(doc_data)
+                                self._last_counts.fill(doc_no, self.all_doctors_data[doc_no])
                     logging.info("[O22] 已載入門診人數快取（SQLite，%d 醫師）", len(raw_data))
             except Exception:
                 logging.warning("[O22] SQLite cache 載入失敗，fallback 到 JSON", exc_info=True)
@@ -7190,6 +7193,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                         if isinstance(doc_data, dict) and 'error' not in doc_data:
                             with self._doctor_data_lock:
                                 self.all_doctors_data[doc_no] = _decode_cache_date_keys(doc_data)
+                                self._last_counts.fill(doc_no, self.all_doctors_data[doc_no])
                     logging.info("已載入門診人數快取（JSON fallback）。")
 
             # [perf r5] 清一次過老(>30天)的門診人數 row,避免 DB 隨運行天數累積舊日期
@@ -8109,6 +8113,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 ):
                                     cache_protected = True
                                 else:
+                                    self._last_counts.fill(doctor_name, appointment_data)
                                     self.all_doctors_data[doctor_name] = appointment_data
                                     # [codex 2026-07-17] 遠期止掛掃描的資格【綁在目前存著的這筆
                                     # 資料】,不是「這位醫師曾經拿過即時資料」:因為每一筆 payload

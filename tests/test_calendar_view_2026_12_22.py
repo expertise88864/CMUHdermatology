@@ -15,6 +15,7 @@ from main_window.today_sessions import TodaySessions
 
 MONDAY = date(2026, 12, 21)
 WEDNESDAY = MONDAY + timedelta(days=2)
+THURSDAY = MONDAY + timedelta(days=3)
 
 
 class _Var:
@@ -196,6 +197,19 @@ def test_all_sessions_of_one_doctor_from_now_on(monkeypatch):
     assert summary(visits) == "今天起八週 3 節，1 節止掛"
     assert summary([]) == "今天起八週沒有門診"
     assert not app._live_count_samples and not app.alert_frequency
+
+
+def test_full_and_stopped_clinics_still_show_the_last_number():
+    """使用者 2026-12-23：止掛、額滿也要顯示人數；從來沒讀到過才只寫已額滿。"""
+    app = _App({"甲": {THURSDAY: [_clinic("上午", "已額滿", last_count=61), _clinic("下午", 0, stopped=True, last_count=58),
+                                 _clinic("晚上", "已額滿")],
+                      WEDNESDAY: [_clinic("晚上", "已額滿", last_count=40)]}}, {"甲": {(3, "上午"): 50}})
+    app._reg64_last_good_total[("甲", "晚上")] = 44            # 今天的診，門診動態的人數比較新
+    view = _View()
+    app._update_grid_data(MONDAY, view, ("本週",))
+    assert [view.rows(0, 3, s)[0].parts() for s in range(3)] == [("61", "已額滿"), ("58", "止掛"), ("", "已額滿")]
+    assert view.rows(0, 2, 2)[0].parts() == ("44", "已額滿")
+    assert not app.alert_frequency                             # 舊人數只供顯示，不會拿去發止掛提醒
 
 
 # ── 畫面 ─────────────────────────────────────────────────────────────

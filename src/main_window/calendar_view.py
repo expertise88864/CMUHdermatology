@@ -25,7 +25,7 @@ _TONES = {"full": theme.STOPPED, "alert": theme.NEAR,
           "dayoff": theme.OFF, "no_clinic": theme.OFF, "session_past": theme.OFF}
 #: 窄螢幕放不下全名時的分院簡稱
 _SHORT_PLACE = {"東區分院": "東區", "惠和醫院": "惠和", "惠盛醫院": "惠盛", "老人醫院": "老人"}
-_SHORT_NOTE = {"結束看診": "看完", "看診中": "看診"}
+_SHORT_NOTE = {"結束看診": "看完", "看診中": "看診", "已額滿": "額滿"}
 
 
 @dataclass(frozen=True)

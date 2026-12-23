@@ -152,6 +152,12 @@ class CalendarGridMixin:
             return f"{lastg}人", "session_past"
         return None
 
+    def _last_count_text(self, doctor, session, clinic, live):
+        """院方額滿後不再給人數：回傳最後一次讀到的「61人」，從來沒讀到過就是空的。`live`：今天的診，先看門診動態。"""
+        total = self._reg64_total_for_calendar_cell(doctor, session) if live else None
+        last = clinic.get("last_count") if isinstance(clinic, dict) else None
+        return total[0] if total else f"{last}人" if last else ""
+
     def _today_status(self, doctor, session, now, branch=None):
         """今天這一節的（文字, 樣式）；還沒到結束時間、也還沒關診時回 None，照一般的方式顯示。
 
@@ -335,6 +341,8 @@ class CalendarGridMixin:
                                 raw_count      = appt_item.get('count', 0)
                                 room           = appt_item.get('room', '')
                                 is_stopped_signup = appt_item.get('is_stopped', False)
+                                if raw_count == 0 and is_stopped_signup:
+                                    raw_count = appt_item.get('last_count', 0)
                                 status_text    = str(raw_count)
                                 if isinstance(raw_count, int):
                                     status_text += "人"
@@ -378,8 +386,10 @@ class CalendarGridMixin:
 
                                 if not is_timeout:
                                     if "休診" in status_text or "停診" in status_text: tag = 'dayoff'
-                                    elif "已額滿" in status_text: tag = 'full'
-                                    elif "截止" in status_text: tag = 'past_time'
+                                    elif "已額滿" in status_text or "截止" in status_text:
+                                        tag = 'full' if "已額滿" in status_text else 'past_time'
+                                        live = current_date == today_date and not ext_branch
+                                        status_text = self._last_count_text(doc_name, session_name, appt_item, live) + status_text
                                     else:
                                         if is_stopped_signup:
                                             tag = 'full'
