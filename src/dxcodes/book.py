@@ -67,15 +67,16 @@ class Book:
                 aliases.setdefault(n, []).extend([group.name, *filter(None, group.aliases.split("、"))])
         self.aliases = aliases
         # 一列一種寫法：|正式名稱|俗名|俗名||ICD-9 名稱|
-        names, none = self._old_names, []
+        names = self._old_names
+        olds = {old: "|".join(names[o.rstrip("=")] for o in old.split()) for old in set(self._old)}     # 很多代碼對應同一組
         self.chinese_text = words.chinese("\n".join(
-            f"|{name}|{'|'.join(a for a in aliases.get(n, none) if not a.isascii())}||{'|'.join(names[o.rstrip('=')] for o in old.split())}|"
+            f"|{name}|{'|'.join(a for a in aliases[n] if not a.isascii()) if n in aliases else ''}||{olds[old]}|"
             for n, (name, old) in enumerate(zip(self.chinese, self._old, strict=True)))).split("\n")
         self.latin_text = words.latin("\n".join(
             f"|{name}|{'|'.join(aliases[n])}|" if n in aliases else f"|{name}|"
             for n, name in enumerate(self.english))).split("\n")
-        self.plain = [code.replace(".", "").lower() for code in self.codes]
-        self.old_text = [" " + old.replace(".", "").replace("=", "").lower() for old in self._old]
+        self.plain = "\n".join(self.codes).replace(".", "").lower().split("\n")
+        self.old_text = (" " + "\n ".join(self._old).replace(".", "").replace("=", "").lower()).split("\n")
         self.skin = bytearray(len(self.codes))
         everything = " ".join(section.rest for _name, sections in catalog.CHAPTERS for section in sections)
         for n in (*self.under(everything), *self.under(" ".join(catalog.ALIASES)), *(n for rows in self.members.values() for n in rows)):
@@ -94,6 +95,10 @@ class Book:
     def _more(self) -> list[list[More]]:
         from . import packed_more
         return [[More(name, tuple(codes.split()), not use) for name, codes, use in zip(*part, strict=True)] for part in tables.unpack(packed_more.DATA)]
+
+    def prepare(self) -> None:
+        """第一次搜尋才會用到的表先算好，打第一個字就不用等。"""
+        _ = self.by_term, self._more
 
     @property
     def more_english(self) -> list[More]:

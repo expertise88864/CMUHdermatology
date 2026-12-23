@@ -781,7 +781,7 @@ def _ipv4_aware_create_connection(address, *args, **kwargs):
     return _orig_create_connection(address, *args, **kwargs)
 
 
-def _create_ipv4_connection(address, *args, **kwargs):
+def _create_ipv4_connection(address, timeout: object = "not given", source_address=None, socket_options=None):
     """socket 連線 wrapper：強制 AF_INET（IPv4 only）+ ★最多試前
     `IPV4_MAX_ADDRS` 個 IP★。
 
@@ -789,6 +789,9 @@ def _create_ipv4_connection(address, *args, **kwargs):
     每個 timeout 2s × 10 個 = 20-40s 才失敗。
     ★但只試 1 個等於沒有備援★（外審 R3-P2-03）：第一個 A 不通、其它還活著時
     整台被判成不通。改成試前幾個 —— 最壞 2×逾時,備援回來了。
+
+    參數的順序要和 urllib3 的 `create_connection` 相同：它用位置傳 `timeout`。以前只從 kwargs 找，
+    逾時設定從來沒有生效，連不上的主機每次等作業系統的 21 秒（2026-12-23 由執行紀錄查到）。
     """
     host, port = address
     addrs = _socket.getaddrinfo(host, port, _socket.AF_INET, _socket.SOCK_STREAM)
@@ -798,12 +801,12 @@ def _create_ipv4_connection(address, *args, **kwargs):
     for af, socktype, proto, _canonname, sa in addrs[:IPV4_MAX_ADDRS]:
         sock = _socket.socket(af, socktype, proto)
         try:
-            timeout = kwargs.get("timeout", _socket._GLOBAL_DEFAULT_TIMEOUT)
-            if timeout is not _socket._GLOBAL_DEFAULT_TIMEOUT:
+            for option in socket_options or ():
+                sock.setsockopt(*option)
+            if timeout is None or isinstance(timeout, (int, float)):        # 其餘是「沒有指定」的記號
                 sock.settimeout(timeout)
-            source_addr = kwargs.get("source_address")
-            if source_addr:
-                sock.bind(source_addr)
+            if source_address:
+                sock.bind(source_address)
             sock.connect(sa)
             return sock
         except OSError as e:
@@ -5410,6 +5413,11 @@ def _reg52_stale_fallback(cache_key, label, degraded):
     return value
 
 
+def _has_clinic_from_today(appointments) -> bool:
+    today = date.today()
+    return isinstance(appointments, dict) and any(
+        slots for day, slots in appointments.items() if not isinstance(day, date) or day >= today)
+
 def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorConfig):
     session = _get_thread_local_reg52_session()
     # ★[外審 SB #2] 這一輪的世代戳,跟著每一筆 UiClinicDataMessage 走★
@@ -5468,6 +5476,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             #   只要有任何一個來源退回 stale，這位醫師就【不是】完整的即時資料，
             #   不可以取得止掛提醒的寄信資格。
             degraded_sources: set = set()
+            unanswered: set = set()         # 這一輪沒有回答、也沒有備援的來源：不能說「沒有診」
             # backoff key 在兩條抓取路徑裡各自定義；解析後的判定也要用它，
             # 所以提到這裡統一宣告（值是決定性的，不依賴走了哪一條）。
             sk_main = f"main:{doc_no}"
@@ -5747,6 +5756,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                         REG52_MAIN_BACKOFF_BASE_SECONDS,
                         REG52_MAIN_BACKOFF_MAX_SECONDS,
                     )
+                    unanswered.add("main")
                     logging.warning("[BACKOFF] main semantic-invalid %s %s, "
                                     "fail=%s, delay=%.1fs",
                                     doctor_name, doc_no, cnt, delay)
@@ -5817,6 +5827,8 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                         source_timing[timing_key] = 0  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         stale = _reg52_stale_fallback(cache_key, label, degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                        if not stale:
+                            unanswered.add(label)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         return stale or ""
                 # ★只是備援候選，不是「用了舊資料」★（見 _reg52_stale_candidate）
                 stale = _reg52_stale_candidate(cache_key)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
@@ -5885,6 +5897,8 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     # ★這裡才是「確實用了舊資料」★ 即時抓取失敗、改吃備援。
                     html = stale_html
                     degraded_sources.add(label)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                else:
+                    unanswered.add(label)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                 return label, html, int((time.perf_counter() - t0) * 1000)
 
             if external_jobs:
@@ -6022,7 +6036,8 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     _merge_dayoff_overrides(appointments_by_date, tcmc_dayoff)
 
             data_count = sum(len(v) for v in appointments_by_date.values())
-            if data_count == 0:
+            if data_count == 0 and (degraded_sources or unanswered or _has_clinic_from_today(cached_appointments)):
+                # 有來源沒回答，或上次還看得到往後的診：不確定是不是真的沒有，照舊當成沒查到
                 raise ValueError("查無任何可用門診資料")
 
             if source_timing:
@@ -7297,6 +7312,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             return
         if total > 0:
             self.status_text.set(f"狀態: 整理人數 {done}/{total} ({doc_name})")
+            self._show_progress(done, total)
 
     def _select_adaptive_hotkey_profile(self):
         target_w = max(1, int(self.screen_width))
@@ -7708,6 +7724,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         doctors_to_check = specific_doctors if specific_doctors is not None else DOCTORS
         self._refresh_progress_total = len(doctors_to_check)
         self._refresh_progress_done = 0
+        self._show_progress(0, len(doctors_to_check))
 
         def run_parallel_checks():
             try:
@@ -7826,6 +7843,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     self._last_full_refresh_snapshot = snapshot
                     self._last_full_refresh_ts = time.time()
             self._cancel_pending_refresh_tick_ui()
+            self._show_data_time()
             if completed.next_run is None:
                 self.refresh_button.config(state="normal")
                 if not completed.rejected:

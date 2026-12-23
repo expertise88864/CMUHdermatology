@@ -3,6 +3,7 @@
 from concurrent.futures import Future
 from queue import Queue
 import threading
+from types import SimpleNamespace
 
 import main
 from _his_sources import patch_his  # noqa: E402
@@ -109,6 +110,10 @@ def _app(monkeypatch, *, clock=None, reject=False):
     app.startup_phase_text = _Var()
     app.last_refresh_text = _Var()
     app.refresh_button = _Button()
+    app.doctors_list = [{"name": "A", "doc_no": "A"}]
+    app._live_data_times = {}
+    app.shown = []
+    app._data_time = SimpleNamespace(configure=lambda text, **_k: app.shown.append(text))
     app.bg_executor = _Executor(reject=reject)
     app._refresh_progress_total = 0
     app._refresh_progress_done = 0
@@ -681,3 +686,16 @@ def test_window_close_cleanup_stops_refresh_before_executor_shutdown(monkeypatch
     assert app.bg_executor.closed
     app._trigger_refresh(False, [_doctor("C")])
     assert len(app.bg_executor.submitted) == 1
+
+
+def test_the_top_of_the_page_shows_progress_and_then_the_time(monkeypatch):
+    app, _ = _app(monkeypatch)
+    app._appointment_fetcher = lambda queue, config: _emit(queue, config, 1)
+    app._trigger_refresh(True, [_doctor("A"), _doctor("B")])
+    assert app.shown == ["更新中 0/2"]
+    app._pending_refresh_tick_ui = (1, 2, "A", app._refresh_lifecycle.generation)
+    app._flush_refresh_tick_ui()
+    assert app.shown[-1] == "更新中 1/2"
+    app.bg_executor.run(0).join(timeout=5)
+    app.process_ui_queue()
+    assert "更新中 " not in app.shown[-1]

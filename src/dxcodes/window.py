@@ -48,8 +48,8 @@ class DiagnosisWindow:
         self.entry.focus_set()
 
         self._loaded: queue.Queue[Book | None] = queue.Queue()
-        threading.Thread(target=self._load, args=(load,), name="DiagnosisCodes", daemon=True).start()
-        self._wait()
+        # 視窗畫好才開始讀：兩件事同時做會互相搶，視窗要多等將近一秒才出現
+        window.after_idle(lambda: window.after(1, lambda: self._start(load)))
 
     # ── 畫面 ──
     def _build(self) -> None:
@@ -115,12 +115,19 @@ class DiagnosisWindow:
         return not self.query.get().strip() and not self._group
 
     # ── 讀資料 ──
+    def _start(self, load: Callable[[], Book]) -> None:
+        threading.Thread(target=self._load, args=(load,), name="DiagnosisCodes", daemon=True).start()
+        self._wait()
+
     def _load(self, load: Callable[[], Book]) -> None:
         try:
-            self._loaded.put(load())
+            book = load()
         except Exception:
             logging.exception("[診斷碼] 讀不到資料")
             self._loaded.put(None)
+            return
+        self._loaded.put(book)
+        book.prepare()
 
     def _wait(self) -> None:
         try:

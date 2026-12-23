@@ -261,6 +261,12 @@ def _get_thread_local_reg52_external_session():
     return s
 
 
+def _unreachable(error: Exception) -> bool:
+    """連不上主機：換姓名的寫法再試也一樣，只是讓同一批的醫師多等一次逾時。"""
+    import requests
+    return isinstance(error, requests.exceptions.ConnectTimeout)
+
+
 def _fetch_east_district_reg52_html(session, doc_no: str, doctor_name: str):
     """東區 fh1/reg52.cgi；Docname 先試 Big5 再試 UTF-8（不同醫師連結慣例不同）。"""
     # ★延遲載入★ 見模組 docstring：module 層 import 會讓相依壞掉時
@@ -325,6 +331,8 @@ def _fetch_east_district_reg52_html(session, doc_no: str, doctor_name: str):
         except requests.exceptions.RequestException as e:
             logging.debug(f"東區 reg52 請求失敗 ({url[:64]}…): {e}")
             last_error = e
+            if _unreachable(e):
+                break
             continue
     # ★語意失敗也是失敗★ 只認 RequestException 的話，維護頁會讓
     #   backoff 與熔斷器永遠不動，每一輪都再打一次同一個壞頁。
@@ -406,6 +414,8 @@ def _fetch_huihe_reg52_html(session, doc_no: str, doctor_name: str):
         except requests.exceptions.RequestException as e:
             logging.debug(f"惠和 reg52 請求失敗 ({url[:64]}…): {e}")
             last_error = e
+            if _unreachable(e):
+                break
             continue
     # ★語意失敗也是失敗★ 只認 RequestException 的話，維護頁會讓
     #   backoff 與熔斷器永遠不動，每一輪都再打一次同一個壞頁。
@@ -491,6 +501,8 @@ def _fetch_tcmc_reg52_html(session, doc_no: str, doctor_name: str):
         except requests.exceptions.RequestException as e:
             logging.debug(f"老人醫院 reg52 請求失敗 ({url[:64]}…): {e}")
             last_error = e
+            if _unreachable(e):
+                break
             continue
     # ★語意失敗也是失敗★ 只認 RequestException 會讓維護頁永遠不進退避
     if last_error or last_semantic:
@@ -570,6 +582,8 @@ def _fetch_huisheng_reg52_html(session, doc_no: str, doctor_name: str):
         except requests.exceptions.RequestException as e:
             logging.debug(f"惠盛 reg52 請求失敗 ({url[:64]}…): {e}")
             last_error = e
+            if _unreachable(e):
+                break
             continue
     # ★語意失敗也是失敗★ 只認 RequestException 的話，維護頁會讓
     #   backoff 與熔斷器永遠不動，每一輪都再打一次同一個壞頁。

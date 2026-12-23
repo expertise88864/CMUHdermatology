@@ -281,6 +281,10 @@ class ShellMixin:
             text += f"　{'、'.join(old) if len(old) <= 3 else f'{len(old)} 位醫師'}還是舊資料"
         self._data_time.configure(text=text, foreground=theme.NEAR.ink if old else theme.MUTED)
 
+    def _show_progress(self, done: int, total: int) -> None:
+        """更新時寫在按鈕旁邊，按了「整理人數」就看得到做到哪裡；結束後換回更新時間。"""
+        self._data_time.configure(text=f"更新中 {done}/{total}", foreground=theme.MUTED)
+
     def _panel_fits_beside(self, width: int) -> bool:
         return width >= self._shell_fonts.px(PANEL_BESIDE)
 

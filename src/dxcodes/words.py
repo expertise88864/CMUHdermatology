@@ -11,7 +11,8 @@ _PHRASES = (*zip("皰溼癥臺霉跖痲廇粘淤佔腳庖", "疱濕症台黴蹠�
             ("右側", "右"), ("左側", "左"), ("雙側", "雙"), ("顏面", "臉"), ("眼臉", "眼瞼"), ("瘜肉", "息肉"), ("青春痘", "痤瘡"),
             ("粉刺", "痤瘡"), ("蛇皮", "蛇"), ("發炎", "炎"), ("帶狀泡疹", "帶狀疱疹"), ("皮膚炎炎", "皮膚炎"))
 _NOT_CHINESE = re.compile(r"[^\u4e00-\u9fff\n|]+")
-_NOT_LATIN = re.compile(r"[^a-z0-9\n|]+")
+_ASCII_NOT_CHINESE = bytes(n for n in range(128) if chr(n) not in "\n|")
+_LATIN = bytes(n if chr(n) in "abcdefghijklmnopqrstuvwxyz0123456789\n|" else 32 for n in range(256))    # 其他都當空白
 _OWNER = re.compile(r"['’]s\b")
 
 
@@ -27,6 +28,7 @@ def clean(text: str) -> str:
 
 def chinese(text: str) -> str:
     """只留中文；「|」和換行保留，用來分開不同的名稱。`text` 是官方資料，全形字在打包時已經處理過。"""
+    text = text.encode("utf-8").translate(None, _ASCII_NOT_CHINESE).decode("utf-8")        # 先去掉英數標點，比整串用正規式快很多
     return _unified(_NOT_CHINESE.sub("", text))
 
 
@@ -35,8 +37,11 @@ def latin(text: str) -> str:
     text = "\n".join(line if line.isascii() else unicodedata.normalize("NFKD", line).replace("\u0301", "")
                      for line in text.split("\n"))             # é → e
     text = _OWNER.sub("", text.lower())
-    text = _NOT_LATIN.sub(" ", text).replace("|", " | ").replace("\n", " \n ")
-    return re.sub(" +", " ", f" {text} ")
+    text = text.encode("ascii", "replace").translate(_LATIN).decode("ascii").replace("|", " | ").replace("\n", " \n ")
+    text = f" {text} "
+    while "  " in text:
+        text = text.replace("  ", " ")
+    return text
 
 
 _IRREGULAR = {"nevi": "nevus", "emboli": "embolus", "thrombi": "thrombus", "calculi": "calculus", "fungi": "fungus", "verruce": "verruca",
