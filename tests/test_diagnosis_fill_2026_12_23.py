@@ -47,14 +47,14 @@ def _groups(reader, *notes, have=()):
 
 
 def test_each_problem_is_a_group_with_its_own_rule_outs(reader):
-    signs = """(2025/3/1) scabies, URI (2026/1/2) r/o acne
+    signs = """(2025/3/1) lichen planus (2026/9/28) scabies, URI (2026/11/2) r/o acne
     (2026/12/20) plaque on right foot, r/o granuloma annulare, r/o tinea pedis
     r/o psoriasis
     2. r/o rosacea, r/o seborrheic dermatitis"""
     assert _groups(reader, "HTN, DM", signs) == [
         ("問題 1", "最近一次", "L92.0", True), ("問題 1", "最近一次", "B35.3", False), ("問題 1", "最近一次", "L40.9", False),
         ("問題 2", "最近一次", "L71.9", False), ("問題 2", "最近一次", "L21.9", False),
-        ("問題 3", "2026/01/02", "L70.9", False), ("問題 4", "2025/03/01", "B86", False),                # 舊的感冒不列
+        ("問題 3", "2026/11/02", "L70.9", False), ("問題 4", "2026/09/28", "B86", False),       # 舊的感冒、超過三個月的不列
         ("其他病史", "", "I10", True), ("其他病史", "", "E11.9", True)]
 
 
@@ -65,7 +65,7 @@ def test_definite_diagnoses_are_separate_problems(reader):
 
 
 def test_a_ticked_older_problem_is_typed_before_the_other_diseases(reader):
-    rows = fill.options([("", "")] * 6, reader.read("HTN", "(2026/1/2) acne (2026/12/20) A: scabies", today=TODAY), lambda _code: "")
+    rows = fill.options([("", "")] * 6, reader.read("HTN", "(2026/11/2) acne (2026/12/20) A: scabies", today=TODAY), lambda _code: "")
     assert fill.plan([("", "")] * 6, rows, [True] * 3) == [(0, "B86"), (1, "L70.9"), (2, "I10")]
 
 
@@ -75,8 +75,15 @@ def test_different_diagnoses_of_one_family_are_all_listed(reader):
 
 
 def test_the_list_does_not_repeat_or_blur_what_is_already_there(reader):
-    assert [row[2] for row in _groups(reader, "", "(2026/1/2) psoriasis, eczema, pruritus (2026/12/20) A: psoriasis, atopic dermatitis")] == ["L40.9", "L20.9"]
-    assert [row[2] for row in _groups(reader, "", "(2026/1/2) psoriasis (2026/12/20) A: acne", have=["L40.0"])] == ["L70.9"]
+    assert [row[2] for row in _groups(reader, "", "(2026/11/2) psoriasis, eczema, pruritus (2026/12/20) A: psoriasis, atopic dermatitis")] == ["L40.9", "L20.9"]
+    assert [row[2] for row in _groups(reader, "", "(2026/11/2) psoriasis (2026/12/20) A: acne", have=["L40.0"])] == ["L70.9"]
+
+
+def test_dated_skin_diagnoses_older_than_three_months_are_left_out(reader):
+    assert [row[2] for row in _groups(reader, "", "(2026/9/22) acne (2026/9/23) scabies (115/12/1) r/o tinea pedis")] == ["B35.3", "B86"]
+    assert _groups(reader, "[109/07/08] HTN, psoriasis", "(2026/3/1) acne") == [("其他病史", "", "I10", True)]      # 慢性病不受限制
+    assert _groups(reader, "", "r/o scabies (2026/3/1) acne") == [("問題 1", "沒有寫日期", "B86", True)]
+    assert _groups(reader, "", "acne, scabies") == [("問題 1", "最近一次", "L70.9", True), ("問題 2", "最近一次", "B86", True)]
 
 
 def test_undated_text_beside_dated_entries_says_so(reader):
@@ -89,7 +96,7 @@ def test_roc_and_western_dates_are_compared_as_the_same_calendar(codes):
 
 
 def test_a_date_inside_a_sentence_does_not_start_a_new_entry(codes):
-    assert codes("", "(109/07/08) A: psoriasis", "UVB: 740 mj/cm2 (19) on (2021/4/7), add 30") == ["L40.9"]
+    assert codes("", "(115/11/08) A: psoriasis", "UVB: 740 mj/cm2 (19) on (2026/12/7), add 30") == ["L40.9"]
 
 
 def test_a_future_date_is_not_a_visit(codes):

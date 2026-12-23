@@ -2,7 +2,7 @@
 
 使用者定案（2026-12-23）：
   * 一律先開視窗列出找到的診斷，醫師勾選並按「帶入」之後才輸入；
-  * 病歷裡的診斷全部列出（含每一個 r/o、較早日期的皮膚科診斷），先幫忙勾到合計 5 個，最多可以勾 6 個；
+  * 病歷裡的診斷全部列出（含每一個 r/o、三個月內較早日期的皮膚科診斷），先幫忙勾到合計 5 個，最多可以勾 6 個；
   * 病人原有的診斷留著；全部放不下 6 格時才可以取消勾選，而且空格不夠時才會被取代。
 
 怎麼從病歷找診斷在 `dxcodes/notes.py`，怎麼讀寫 HIS 在 `cmuh_common/his_diagnosis.py`。
@@ -227,7 +227,7 @@ class DiagnosisFillMixin:
             found = self._note_reader.read(*chart.texts, have=[ten for ten, _nine in chart.codes if ten])
             logging.info("[診斷碼] 原有 %d 個，病歷找到 %d 個", sum(any(pair) for pair in chart.codes), len(found))
             if not found:
-                self._show_notice("沒有新增診斷碼", "病歷裡沒有找到還沒輸入的診斷。")
+                self._show_notice("沒有新增診斷碼", "病歷裡沒有找到還沒輸入的診斷（皮膚科只看三個月內和沒寫日期的）。")
                 return True
             steps = self._decide(chart, found)
             if steps:

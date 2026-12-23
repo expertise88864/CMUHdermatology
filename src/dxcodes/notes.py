@@ -3,6 +3,7 @@
 規則（使用者定案 2026-12-23）：
   * 高血壓、ESRD 這類過去病史：不管哪一天寫的都帶入。
   * 皮膚科診斷：只看最近日期那一段。確定的診斷全部帶入，再加 r/o；一整排 r/o 建議第一個；其餘的 r/o 和較早日期的皮膚科診斷也列出來，讓醫師自己勾。
+  * 寫了日期而且超過三個月的皮膚科診斷不列；沒寫日期的都列。
   * 病史開頭沒有日期的皮膚科診斷，當成一直都有的病，也帶入。
   * 否認、no、(-)、已排除、家族史：不帶入。
   * 病人已經有同一類（代碼前三碼相同）的就不再加。
@@ -103,6 +104,11 @@ def _dates(text: str, today: date) -> list[tuple[int, int, date]]:
         if day <= today and marked and not _INSIDE.search(text[:match.start()]):
             found.append((match.start(), match.end(), day))
     return found
+
+
+def _three_months_before(day: date) -> date:
+    year, month = divmod(day.year * 12 + day.month - 1 - 3, 12)
+    return date(year, month + 1, min(day.day, 28))
 
 
 def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
@@ -300,8 +306,10 @@ class Reader:
                             always.append(one._replace(when="過去病史"))
                         else:
                             dated.append((day or undated, one))
+        since = _three_months_before(today)
+        dated = [(day, one) for day, one in dated if day >= since or day == date.min]
         latest = max((day for day, _one in dated), default=None)
-        dated = [(day, one._replace(when="最近一次" if day == latest else "沒有寫日期" if day == date.min else f"{day:%Y/%m/%d}") if one.problem else one)
+        dated = [(day, one._replace(when="沒有寫日期" if day == date.min else "最近一次" if day == latest else f"{day:%Y/%m/%d}") if one.problem else one)
                  for day, one in dated]
         recent = [one for day, one in dated if day == latest]
         sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))
