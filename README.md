@@ -41,19 +41,22 @@
 ## 系統架構
 
 ```mermaid
-flowchart LR
+flowchart TB
   GH["GitHub main"] -->|"manifest＋SHA-256"| L
   subgraph PC["每台診間電腦"]
-    L["*.pyw 啟動器<br/>復原、選版本"] --> M["主程式"] & C["會診"] & A["打卡"] & S["排班"]
-    W["守護程式"] -. "心跳／重啟" .-> C & A
-    M --> Q["診斷碼快查"]
+    L["*.pyw 啟動器<br/>復原、選版本"]
+    L --> M["主程式<br/>＋診斷碼快查"]
+    L --> C["會診通知"]
+    L --> A["打卡"]
+    L --> S["排班"]
+    W["守護程式"] -.->|"重啟"| C & A
   end
-  M <-->|"視窗訊息"| HIS["HIS 桌面程式"]
-  C <-->|"視窗訊息"| HIS
-  M -->|"HTTP"| REG["掛號與燈號網頁"]
-  A <-->|"Selenium"| CLK["打卡網頁"]
-  C <-->|"SMTP／IMAP"| MAIL["信箱"]
-  S <-->|"Git"| GR["班表儲存庫（私有）"]
+  M --> REG["掛號網頁<br/>HTTP"]
+  M <--> HIS["HIS<br/>視窗訊息"]
+  C <--> HIS
+  C <--> MAIL["信箱<br/>SMTP／IMAP"]
+  A <--> CLK["打卡網頁<br/>Selenium"]
+  S <--> GR["班表儲存庫<br/>私有 Git"]
 ```
 
 ### 行程
@@ -112,7 +115,7 @@ flowchart TB
 ### 寫入 HIS（以 F1–F3 照光為例）
 
 ```mermaid
-flowchart LR
+flowchart TB
   A["定位視窗與欄位"] --> B["讀取全文、解析"]
   B --> C{"規則判斷"}
   C -->|"間隔太短／有歧義"| X["停止，請醫師判斷"]
@@ -133,7 +136,7 @@ flowchart LR
 這一段全部在本機以查表和規則完成，不使用語言模型；病歷文字不離開這台電腦，也不寫進紀錄。
 
 ```mermaid
-flowchart LR
+flowchart TB
   A["病史、徵候、處置"] --> B["斷句與日期"]
   B --> C["比對病名<br/>俗名、索引、同義詞、縮寫"]
   C --> D{"真的是這個病人<br/>現在的診斷？"}
