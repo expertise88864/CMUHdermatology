@@ -57,7 +57,7 @@
 | 設定分頁：分類、欄位、未儲存提示 | `main_window/settings_page.py` |
 | 設定分頁：存檔、還原預設、醫師名單 | `main_window/settings_tab.py`；讀檔 `app_settings.py`、預設值 `settings_defaults.py` |
 | 診間浮動小視窗 | 顯示哪些診間 `main_window/clinic_widget.py`；畫面 `floating_clinic.py` |
-| F7 上的「帶入診斷碼」 | 流程與勾選視窗 `main_window/diagnosis_fill.py`；從病歷找診斷 `dxcodes/notes.py`；讀寫 HIS 診斷欄 `his_diagnosis.py` |
+| 「帶入診斷碼」（F6、F7 上的按鈕） | 流程與勾選視窗 `main_window/diagnosis_fill.py`，視窗裡的搜尋 `diagnosis_search.py`；從病歷找診斷 `dxcodes/notes.py`；讀寫 HIS 診斷欄 `his_diagnosis.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
 | 止掛人數門檻 | `threshold_policy.py` |
 | 設定頁「止掛提醒」：加入醫師、各診人數、收件人 | `main_window/alert_settings.py`；規則和舊設定的沿用在 `threshold_policy.py` 的 `alert_doctors` |

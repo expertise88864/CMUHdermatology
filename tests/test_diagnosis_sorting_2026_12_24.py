@@ -193,7 +193,7 @@ def test_the_window_keeps_the_denied_ones_behind_one_button(tk_root, reader):
     assert window.window.winfo_reqheight() > before and [rows[n].ticked for n in denied] == [False] * 3
     window._boxes[denied[0]].invoke()                       # 真的要也可以勾
     window._accept()
-    assert window.answer[denied[0]] is True
+    assert window.answer[denied[0]].ticked
 
 
 # ── 科別存在哪裡 ───────────────────────────────────────────────────

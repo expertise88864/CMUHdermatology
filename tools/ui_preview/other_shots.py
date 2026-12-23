@@ -185,9 +185,11 @@ elif which == "choose":
 
     from dxcodes.book import Book
     from dxcodes.notes import Reader
+    from dxcodes.search import Search
     from main_window.diagnosis_fill import Chooser, Option, aside, options
 
-    reader = Reader(Book())
+    book = Book()
+    reader, engine = Reader(book), Search(book)
     reading = reader.sort_out("PH: no DM, HBV/HCV, CAD s/p PCI. HTN(+), CKD stage 3", "(2026/12/20) A: psoriasis, IH over left cheek, drug-induced eczema",
                               today=date(2026, 12, 23))
     real = [*options([("", "")] * 6, reading.found, lambda _code: ""), *aside(reading)]
@@ -205,12 +207,18 @@ elif which == "choose":
             Option("E11.9", "第二型糖尿病，未伴有併發症", "DM", None, False, "其他病史")]
     many = [Option(f"L{n}.0", "較早的診斷", "…", None, False, f"問題 {n}", "2026/10/01") for n in range(60, 74)]
     for name, some in (("choose_sorted", real), ("choose_refused", real), ("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_open", old + first + more + rest),
-                       ("choose_many", old + first + more + many + rest)):
-        c = Chooser(r, ui_theme.Fonts(r), some)
+                       ("choose_many", old + first + more + many + rest), ("choose_search", old + first + rest), ("choose_added", old + first + rest),
+                       ("choose_none", old)):
+        c = Chooser(r, ui_theme.Fonts(r), some, engine, ("病歷裡的診斷都已經輸入了", "乾癬 L40.9") if name == "choose_none" else ("", ""))
         if name in ("choose_open", "choose_many"):
             next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("顯示較早")).invoke()
         if name == "choose_refused":
             next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("病歷寫沒有")).invoke()
+        if name == "choose_search":
+            c._search.begin("seborr")
+            c._search._look()
+        if name == "choose_added":
+            c._add("L82.1", "其他脂漏性角化病")
         c.window.attributes("-topmost", False)
         c.window.update_idletasks()
         off(c.window, c.window.winfo_reqwidth(), c.window.winfo_reqheight())

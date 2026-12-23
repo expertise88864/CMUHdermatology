@@ -16,6 +16,7 @@ from cmuh_common.hotkey_state import SubsystemInterrupted
 from dxcodes import general, sites
 from dxcodes.book import Book
 from dxcodes.notes import Reader
+from dxcodes.search import Search
 from main_window import diagnosis_fill as fill
 
 TODAY = date(2026, 12, 23)
@@ -70,7 +71,7 @@ def test_definite_diagnoses_are_separate_problems(reader):
 
 def test_a_ticked_older_problem_is_typed_before_the_other_diseases(reader):
     rows = fill.options([("", "")] * 6, reader.read("HTN", "(2026/11/2) acne (2026/12/20) A: scabies", today=TODAY), lambda _code: "")
-    assert fill.plan([("", "")] * 6, rows, [True] * 3) == [(0, "B86"), (1, "L70.9"), (2, "I10")]
+    assert fill.plan([("", "")] * 6, _ticked(rows, [True] * 3)) == [(0, "B86"), (1, "L70.9"), (2, "I10")]
 
 
 def test_different_diagnoses_of_one_family_are_all_listed(reader):
@@ -383,6 +384,14 @@ def test_a_covered_row_is_not_touched(monkeypatch):
 
 
 # ── 一律先勾選再輸入 ────────────────────────────────────────
+def _ticked(rows, ticks):
+    return [row._replace(ticked=tick) for row, tick in zip(rows, ticks, strict=True)]
+
+
+def _ticks(window):
+    return [row.ticked for row in window.answer]
+
+
 class App(fill.DiagnosisFillMixin):
     def __init__(self, reader, answer=None):
         self._note_reader, self.answer, self.asked, self.notices = reader, answer, [], []
@@ -391,9 +400,10 @@ class App(fill.DiagnosisFillMixin):
     def _show_notice(self, title, message="", level="info", auto_close_ms=4000):
         self.notices.append((title, message, level))
 
-    def _ask_which(self, rows):
+    def _ask_which(self, rows, note):
         self.asked.append(rows)
-        return self.answer(rows) if self.answer else None
+        self.notes = [*getattr(self, "notes", []), note]
+        return _ticked(rows, self.answer(rows)) if self.answer else None
 
 
 def test_the_ticked_ones_go_in_after_asking(monkeypatch, reader):
@@ -435,8 +445,8 @@ def test_existing_codes_are_replaced_only_when_the_cells_run_out():
     now = [("L40.9", "696.1"), ("B07.9", "078.10"), ("L20.9", "691.8"), ("I10", "401.9"), ("", ""), ("", "")]
     found = [SimpleNamespace(code=code, name="", text="", unsure=False, spare=False, problem=0, when="") for code in ("E11.9", "M10.9", "N18.6")]
     rows = fill.options(now, found, lambda _code: "")
-    assert fill.plan(now, rows, [True, True, False, True, True, True, False]) == [(4, "E11.9"), (5, "M10.9")]
-    assert fill.plan(now, rows, [True, False, True, True, True, True, True]) == [(4, "E11.9"), (5, "M10.9"), (1, "N18.6")]
+    assert fill.plan(now, _ticked(rows, [True, True, False, True, True, True, False])) == [(4, "E11.9"), (5, "M10.9")]
+    assert fill.plan(now, _ticked(rows, [True, False, True, True, True, True, True])) == [(4, "E11.9"), (5, "M10.9"), (1, "N18.6")]
 
 
 def test_problems_are_explained_and_reported_as_unfinished(monkeypatch, reader):
@@ -462,7 +472,7 @@ def test_f12_is_passed_on_with_what_was_already_typed(monkeypatch, reader):
 def test_nothing_new_says_so(monkeypatch, reader):
     hospital, app = Hospital(monkeypatch, texts=("Psoriasis", "", ""), codes=[("L40.9", "696.1")]), App(reader)
     assert app._fill_diagnoses_now() is True and hospital.typed == []
-    assert app.notices[0][0] == "病歷裡的診斷都已經輸入了" and "L40.9" in app.notices[0][1]
+    assert app.notes[0][0] == "病歷裡的診斷都已經輸入了" and "L40.9" in app.notes[0][1] and app.notices == []
 
 
 def test_urticaria_already_entered_is_not_reported_as_missing(monkeypatch, reader):
@@ -472,7 +482,7 @@ def test_urticaria_already_entered_is_not_reported_as_missing(monkeypatch, reade
     app._fill_diagnoses_now()
     Hospital(monkeypatch, texts=("cough", "", ""))
     app._fill_diagnoses_now()
-    assert [title for title, *_ in app.notices] == ["病歷裡的診斷都已經輸入了", "病歷裡沒有找到診斷"]
+    assert [title for title, _text in app.notes] == ["病歷裡的診斷都已經輸入了", "病歷裡沒有找到診斷"]
 
 
 # ── 視窗 ───────────────────────────────────────────────────────────
@@ -506,7 +516,7 @@ def test_earlier_problems_are_folded_only_when_the_list_is_long(tk_root):
     assert all(box.master.winfo_manager() for box in long._boxes) and not fold.winfo_manager()
     long._boxes[8].invoke()
     long._accept()
-    assert long.answer == [True, True] + [False] * 6 + [True]
+    assert _ticks(long) == [True, True] + [False] * 6 + [True]
     short.close()
 
 
@@ -518,7 +528,7 @@ def test_a_long_list_scrolls_instead_of_leaving_the_screen(tk_root):
     long._boxes[4].invoke()
     long._boxes[39].invoke()
     long._accept()
-    assert long.answer[39] is True and sum(long.answer) == 5
+    assert _ticks(long)[39] is True and sum(_ticks(long)) == 5
 
 
 def test_nothing_new_ticked_cannot_be_confirmed(tk_root):
@@ -537,13 +547,102 @@ def test_the_seventh_cannot_be_ticked(tk_root):
     window._boxes[0].invoke()
     assert window._boxes[6].instate(["!disabled"])
     window._accept()
-    assert window.answer == [False, True, True, True, True, True, False, False] and window.closed.is_set()
+    assert _ticks(window) == [False, True, True, True, True, True, False, False] and window.closed.is_set()
 
 
 def test_closing_the_window_changes_nothing(tk_root):
     window = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(6))
     window.close()
     assert window.answer is None and window.closed.is_set()
+
+
+@pytest.fixture
+def searching(tk_root, book):
+    """有搜尋欄的視窗：六列，勾了五個。"""
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(6), Search(book))
+    yield window
+    window.close()
+
+
+def _key(window, letter, widget=None, state=0):
+    window._typed(SimpleNamespace(char=letter, widget=widget or window.window, state=state))
+
+
+def _look(window, text):
+    window._search.text.set(text)
+    window._search._look()
+    return window._search._names
+
+
+def test_number_keys_tick_the_row_with_that_number(searching):
+    assert [str(box.cget("text")) for box in searching._boxes] == list("123456")
+    _key(searching, "6")
+    _key(searching, "1")
+    _key(searching, "9")                                # 沒有這一列
+    _key(searching, "2", state=4)                       # Ctrl+2 不是勾選
+    searching._accept()
+    assert _ticks(searching) == [False, True, True, True, True, True]
+
+
+def test_folded_rows_are_numbered_only_after_they_are_shown(tk_root):
+    rows = ([fill.Option(f"L0{n}", "", "", None, n == 0, "問題 1", fill.LATEST) for n in range(4)]
+            + [fill.Option(f"L1{n}", "", "", None, False, f"問題 {n + 2}", "2026/11/02") for n in range(4)])
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows)
+    assert [str(box.cget("text")) for box in window._boxes] == ["1", "2", "3", "4", "", "", "", ""]
+    fold, = [child for child in window._boxes[7].master.master.winfo_children() if child.winfo_class() == "TButton"]
+    fold.invoke()
+    assert [str(box.cget("text")) for box in window._boxes] == list("12345678")
+    window.close()
+
+
+def test_letters_start_a_search_and_enter_adds_the_first_one(searching):
+    _key(searching, "e")
+    assert searching._search.busy and searching.answer is None
+    assert "L30.9" == _look(searching, "eczema")[0]
+    searching._search.take()
+    assert not searching._search.busy and not searching.closed.is_set()              # 只是加入，還沒帶入
+    searching._accept()
+    assert searching.answer[-1][:2] == ("L30.9", "皮膚炎") and searching.answer[-1].ticked
+    assert fill.plan([("", "")] * 6, searching.answer)[-1] == (5, "L30.9")
+
+
+def test_digits_typed_in_the_search_field_are_not_ticks(searching):
+    _key(searching, "1", widget=searching._search.entry)
+    assert searching._ticks[0].get()
+
+
+def test_a_seventh_diagnosis_is_refused_with_an_explanation(searching):
+    searching._add("L30.9", "皮膚炎")
+    searching._add("I10", "高血壓")
+    assert "先取消一個" in searching._total.cget("text") and len(searching._rows) == 7
+
+
+def test_a_diagnosis_already_listed_is_ticked_instead_of_listed_twice(searching):
+    searching._add("L50", "")
+    assert searching._ticks[5].get() and len(searching._rows) == 6
+    searching._add("L50", "")
+    assert "已經勾了" in searching._total.cget("text")
+
+
+def test_a_diagnosis_divided_by_site_lists_its_codes_first(searching, book):
+    group = next(name for name in _look(searching, "burn") if name[0] == "@")
+    searching._search._take(searching._search._names.index(group))
+    codes = searching._search._names
+    assert codes and all(code in book.row for code in codes) and len(searching._rows) == 6
+    assert _look(searching, searching._search.text.get() + "右腳")                   # 接著打部位可以縮小
+
+
+def test_codes_without_a_current_icd10_cannot_be_added(searching):
+    assert not any(name.startswith("~") for name in _look(searching, "e850"))
+
+
+def test_a_search_works_when_nothing_was_found_in_the_notes(tk_root, book):
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), [], Search(book), ("病歷裡沒有找到診斷", ""))
+    assert window._enter.instate(["disabled"])
+    _look(window, "psoriasis")
+    window._search.take()
+    window._accept()
+    assert [row.code for row in window.answer] == ["L40.9"]
 
 
 def test_the_button_sits_on_the_title_bar_and_only_there_when_wanted(tk_root):

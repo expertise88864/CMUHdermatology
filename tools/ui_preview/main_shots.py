@@ -79,7 +79,7 @@ app._heavy_modules_ready = True
 app.last_refresh_text.set("更新: 10:00:00")
 app.status_text.set("狀態: 閒置（最新更新: 10:00:00）")
 app.hotkey_text_label.config(
-    text="F1–F3 照光　F4 冷凍　F5 KOH　F7 門診動態　F8 快速輸入　F9 腫瘤　F10 切片　F11 快速完成　F12 中止"
+    text="F1–F3 照光　F4 冷凍　F5 KOH　F6 診斷碼　F7 門診動態　F8 快速輸入　F9 腫瘤　F10 切片　F11 快速完成　F12 中止"
 )
 app._refresh_hotkey_state()
 root.after(200, app._refresh_hotkey_state)

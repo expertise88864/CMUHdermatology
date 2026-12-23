@@ -8506,13 +8506,14 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 'F3':  (script_F3_adaptive,  "F3: 照光(3) — 51019+療程3"),
                 'F4':  (script_F4_adaptive,  "F4: 冷凍 — 51017"),
                 'F5':  (script_F5_adaptive,  "F5: KOH — 13017"),
+                'F6':  (self._fill_diagnoses_now, "F6: 帶入診斷碼"),
                 'F7':  (self._request_floating_clinic_toggle, "F7: 浮動門診動態 顯示/隱藏"),
                 'F8':  (script_F8_quick_text, "F8: 快速輸入文字 (設定頁可改)"),
                 'F9':  (script_F9_adaptive,  "F9: 腫瘤同意書"),
                 'F10': (script_F10_adaptive, "F10: 切片同意書"),
                 'F11': (script_F11_adaptive, "F11: 快速完成 (全部完成→疼痛→預約)"),
             }
-            hotkey_info_text = ("F1–F3 照光　F4 冷凍　F5 KOH　F7 門診動態　F8 快速輸入　"
+            hotkey_info_text = ("F1–F3 照光　F4 冷凍　F5 KOH　F6 診斷碼　F7 門診動態　F8 快速輸入　"
                                 "F9 腫瘤　F10 切片　F11 快速完成　F12 中止")
             if his_disabled_reason:
                 hotkeys_to_register = {'F7': _adaptive_descs['F7']}
@@ -8544,7 +8545,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 "TFAllergyB",      # 藥物過敏記錄
                 "TFrmAllergyM01",  # 過敏記錄維護-醫師端
             }
-            STRICT_HOTKEYS = {'F1', 'F2', 'F3', 'F4', 'F5'}
+            STRICT_HOTKEYS = {'F1', 'F2', 'F3', 'F4', 'F5', 'F6'}
             NO_GUARD_HOTKEYS = {'F7', 'F8'}  # 跳過 class 檢查，任何 app 都能觸發
 
             def _hotkey_guard(action_fn, key_name, strict):
