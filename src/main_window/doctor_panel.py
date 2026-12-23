@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+from datetime import date
 from tkinter import ttk
 from typing import Callable, NamedTuple
 
@@ -15,6 +16,8 @@ class Visit(NamedTuple):
     session: str
     row: Row
     week: int = 0       # 0 是本週，1 是 1 週後
+    day: date | None = None
+    bookable: bool = False      # 可以在這裡預約掛號
 
 
 def summary(visits: list[Visit]) -> str:
@@ -31,7 +34,8 @@ class DoctorPanel(tk.Frame):
     _COLUMNS = (("date", "日期", 82, "w"), ("session", "時段", 42, "w"), ("place", "診間", 62, "w"),
                 ("count", "人數", 38, "e"), ("note", "", 52, "w"))
 
-    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_close: Callable[[], None]) -> None:
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_close: Callable[[], None],
+                 on_book: Callable[[Visit], None] = lambda _visit: None) -> None:
         super().__init__(parent, background=theme.SURFACE, width=fonts.px(self.WIDTH), highlightthickness=1,
                          highlightbackground=theme.LINE)
         self.pack_propagate(False)
@@ -64,6 +68,28 @@ class DoctorPanel(tk.Frame):
         bar.pack(side="right", fill="y")
         self._table.pack(side="left", fill="both", expand=True)
         self._shown: tuple[str, list[Visit], str] | None = None
+        self._rows: dict[str, Visit] = {}
+        self._under = ""
+        self._table.tag_configure("under", foreground=theme.LINK, background=theme.SELECTED)
+        self._table.bind("<Motion>", lambda event: self._point_at(self._table.identify_row(event.y)))
+        self._table.bind("<Leave>", lambda _event: self._point_at(""))
+        self._table.bind("<ButtonRelease-1>", lambda event: self._pressed(self._table.identify_row(event.y), on_book))
+
+    def _pressed(self, line: str, on_book: Callable[[Visit], None]) -> None:
+        if line in self._rows:
+            on_book(self._rows[line])
+
+    def _point_at(self, line: str) -> None:
+        """可以掛號的那一列，滑鼠指到時變色。"""
+        line = line if line in self._rows else ""
+        if line == self._under:
+            return
+        if self._under and self._table.exists(self._under):
+            self._table.item(self._under, tags=self._table.item(self._under, "tags")[:1])
+        if line:
+            self._table.item(line, tags=(*self._table.item(line, "tags"), "under"))
+        self._under = line
+        self._table.configure(cursor="hand2" if line else "")
 
     def show(self, doctor: str, visits: list[Visit], seen_at: str) -> None:
         """`seen_at`：這位醫師的人數幾點查到的；空字串表示還是舊資料。"""
@@ -73,8 +99,10 @@ class DoctorPanel(tk.Frame):
         place = self._table.yview()[0] if same_doctor else 0.0
         self._shown = (doctor, visits, seen_at)
         self._name.configure(text=doctor)
-        self._summary.configure(text=f"{summary(visits)}\n" + (f"{seen_at} 的人數" if seen_at else "還是上次的人數，更新中"))
+        self._summary.configure(text=f"{summary(visits)}\n" + (f"{seen_at} 的人數" if seen_at else "還是上次的人數，更新中")
+                                + ("　·　點一節可以預約掛號" if any(v.bookable for v in visits) else ""))
         self._table.delete(*self._table.get_children())
+        self._rows.clear()
         last, week = "", -1
         for visit in visits:
             if visit.week != week:
@@ -82,7 +110,9 @@ class DoctorPanel(tk.Frame):
                 self._table.insert("", "end", tags=("week",), values=(f"{week} 週後" if week else "本週",))
             number, note = visit.row.parts()
             tag = "off" if visit.row.tone is theme.OFF else visit.row.tag
-            self._table.insert("", "end", tags=(tag,), values=(
+            line = self._table.insert("", "end", tags=(tag,), values=(
                 visit.date_text if visit.date_text != last else "", visit.session, visit.row.place, number, note))
             last = visit.date_text
+            if visit.bookable:
+                self._rows[line] = visit
         self._table.yview_moveto(place)

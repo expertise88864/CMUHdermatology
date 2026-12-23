@@ -51,6 +51,33 @@ elif which == "duty":
     shot(r, "duty")
     dialog.day.set(list(dialog._days)[3])
     shot(r, "duty_weekend")
+elif which == "booking":
+    from datetime import date
+
+    from cmuh_common import booking, ui_widgets
+    from cmuh_common import ui_theme as theme
+    from main_window.booking_dialog import BookingDialog, Clinic
+
+    r = tk.Tk()
+    fonts = theme.Fonts(r, 1.0)
+    ui_widgets.install(r)
+    r.geometry("900x700+0+0")
+    window = BookingDialog(r, fonts, Clinic("吳承翰", "D00004", date(2027, 1, 11), "上午", "104", 3), lambda: None,
+                           lambda *_a: booking.Slot("1160111#1#D00004", "台中", False), lambda *_a: None)
+
+    def look(name):
+        window.update()
+        off(window, window.winfo_reqwidth(), window.winfo_reqheight())
+        shot(window, name)
+
+    window._found(booking.Slot("1160111#1#D00004", "台中", False))
+    look("booking_ask")
+    window._confirm("A123456789", "身分證字號", "01", "05")
+    look("booking_check")
+    window._replied(booking.Reply("（這裡會照原文顯示院方網頁的回覆）\n例如日期、診間和看診號", False))
+    look("booking_reply")
+    window._replied(booking.Unsure())
+    look("booking_unsure")
 elif which == "duty_status":
     import tempfile
     from datetime import datetime, timedelta

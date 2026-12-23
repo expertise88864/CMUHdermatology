@@ -36,6 +36,8 @@ from cmuh_common.stop_signup_alerts import (
     _EXT_BRANCH_DISPLAY_SUFFIX,
     _stop_alerts_suspended_reason,
 )
+from cmuh_common import ui_theme as theme
+from main_window.booking_dialog import BookingDialog, Clinic
 from main_window.calendar_view import SESSIONS, CalendarView, Day, Row
 from main_window.doctor_panel import DoctorPanel, Visit
 from main_window.today_sessions import TodaySessions
@@ -57,9 +59,9 @@ _OVERVIEW_PRIMARY_ROOMS = ("A101診", "A102診", "A103診", "A104診", "A105診"
 _SESSION_ENDS = {"上午": dt_time(12, 0), "下午": dt_time(17, 0), "晚上": dt_time(21, 0)}
 
 
-#: 總覽上方醫師姓名的順序（使用者 2026-12-23 指定）
 WEEKS_AHEAD = 10        # 院方掛號表列到大約九週後
 
+#: 總覽上方醫師姓名的順序（使用者 2026-12-23 指定）
 _DOCTOR_ORDER = ("吳伯元", "黃建仁", "許致榮", "方心禹", "邵湘德", "張廖年峰", "陳駿升", "沈冠宇", "謝佳陵", "蔡李澄",
                  "李威儒", "張育瑞", "蔡明洋", "陳翊嘉")
 
@@ -100,6 +102,7 @@ class CalendarGridMixin:
         _reg64_last_good_total: dict
         _reg64_public_snapshot: dict
         _shell_fonts: Any
+        _trigger_refresh: Any
         _today_sessions: TodaySessions
         alert_email_recipients: Any
         alert_frequency: Any
@@ -245,9 +248,26 @@ class CalendarGridMixin:
 
     def _fill_doctor_panel(self):
         if not hasattr(self, "doctor_panel"):
-            self.doctor_panel = DoctorPanel(self.notebook.master, self._shell_fonts, lambda: self._pick_doctor(""))
+            self.doctor_panel = DoctorPanel(self.notebook.master, self._shell_fonts, lambda: self._pick_doctor(""),
+                                            self._open_booking)
         self.doctor_panel.show(self._picked_doctor, self._doctor_visits(self._picked_doctor),
                                self._data_seen_at(self._picked_doctor))
+
+    def _open_booking(self, visit):
+        """點面板上的一節門診：打開預約掛號。已經在打字的視窗不換掉。"""
+        already = getattr(self, "_booking", None)
+        if already is not None and already.winfo_exists():
+            if already.in_use:
+                already.lift()
+                return
+            already.destroy()
+        doctor = next((d for d in self.doctors_list if d["name"] == self._picked_doctor), None)
+        if doctor is None or visit.day is None:
+            return
+        clinic = Clinic(doctor["name"], str(doctor["doc_no"]).strip(), visit.day, visit.session,
+                        visit.row.place, visit.week)
+        self._booking = BookingDialog(self.root, self._shell_fonts, clinic,
+                                      lambda: self._trigger_refresh(False, [doctor]))
 
     def _doctor_visits(self, doctor):
         """現在起十週。`is_future=True`：只取資料，不發提醒；今天已經看完的在這裡去掉。"""
@@ -268,7 +288,9 @@ class CalendarGridMixin:
                             continue
                         status = self._today_status(doctor, session, now, row.place in _BRANCHES) if when == today else None
                         if status is None or status[1] == "session_running":
-                            visits.append(Visit(f"{day.date_text} {day.weekday}", session, row, week))
+                            visits.append(Visit(
+                                f"{day.date_text} {day.weekday}", session, row, week, when, row.tone is not theme.OFF
+                                and (row.place not in _BRANCHES or row.place.startswith("東區"))))
         return visits
 
     @staticmethod

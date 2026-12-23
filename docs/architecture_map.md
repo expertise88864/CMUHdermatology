@@ -43,6 +43,7 @@
 | 小工具頁：程式卡片、院內地點查詢 | `main_window/tool_card.py`、`place_finder.py`、`floor_chart.py`（各棟樓層圖）；查詢與護理站縮寫在 `floor_guide.py`（`WARDS` 是人工補的位置，`UNPLACED` 是還不知道位置的），樓層資料由 `tools/floor_guide/build.py` 從醫院網頁產生 |
 | 門診月曆的畫面、醫師的小色條與滑鼠指到就亮起來 | `main_window/calendar_view.py` |
 | 點醫師後列出十週門診 | `main_window/doctor_panel.py` |
+| 點一節門診預約掛號 | `main_window/booking_dialog.py`、`cmuh_common/booking.py` |
 | 今天哪一診還在看、哪一診看完了（總覽用） | `main_window/today_sessions.py`；由 `clinic_tab.py` 記錄 |
 | 額滿後仍顯示最後一次讀到的人數 | `main_window/last_counts.py` |
 | 主視窗外框：頁首、分頁切換、捷徑、狀態列、資料時間 | `main_window/shell.py` |
