@@ -225,11 +225,11 @@ def verify(sha: str, phase: str, cfg: dict, api: API) -> list:
     return evidence
 
 
-# User decision 2026-12-19: reviews run Gemini 4 Neon / xhigh through tools/gemini_review.py
+# User decision 2026-12-23 (xhigh from 2026-12-19): reviews run Gemini 4 Neon / high through tools/gemini_review.py
 # (replacing 2026-12-12's gpt-6.3-astra / medium). Statuses from the retired reviewer contexts
 # (codex-review/gpt-6.3-astra, codex-review/gpt-6.2-astra, codex-review/gpt-6.1-sol) no longer
 # approve a promotion.
-REVIEW_CONTEXT = "gemini-review/gemini-4-neon-xhigh"
+REVIEW_CONTEXT = "gemini-review/gemini-4-neon-high"
 REVIEW_DESCRIPTION = re.compile(r"(APPROVE|quota-pending) base=([0-9a-f]{40})")
 
 

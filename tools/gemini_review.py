@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Read-only PR review and second opinions with Gemini 4 Neon xhigh (Antigravity CLI).
+"""Read-only PR review and second opinions with Gemini 4 Neon high (Antigravity CLI).
 
-使用者 2026-12-19 定案:所有 diff review、PR review(首審、續審、反駁續審、quota-pending
-補審)與諮詢第二意見,一律 Gemini 4 Neon / xhigh(`agy` 的 `gemini-4-neon-xhigh`),取代
+使用者 2026-12-19 定案(2026-12-23 因額度由 xhigh 改 high):所有 diff review、PR review(首審、續審、反駁續審、quota-pending
+補審)與諮詢第二意見,一律 Gemini 4 Neon / high(`agy` 的 `gemini-4-neon-high`),取代
 2026-12-12 的 gpt-6.3-astra / medium;不得 fallback 到其他模型或 effort。
 
 Same command-line contract as the old tools/codex_review.sh, so tools/pr_review.py only
@@ -26,7 +26,7 @@ closed (2026-12-19 實測):
   * after the run every executed tool step is audited, and HEAD plus the working-tree
     status must be unchanged — any write or non-git command makes the round an ERROR;
   * the served model must be proven from the local conversation record: every
-    generation must be `gemini-4-neon` with the xhigh model enum of the pinned CLI.
+    generation must be `gemini-4-neon` with the high model enum of the pinned CLI.
 
 Exit codes: 0 APPROVE, 2 REQUEST_CHANGES, 4 quota/rate limit, 5 no explicit verdict
 (or an aborted turn), 6 model/read-only not proven (not a round), 64 usage error.
@@ -44,13 +44,13 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL_SLUG = "gemini-4-neon-xhigh"
+MODEL_SLUG = "gemini-4-neon-high"
 MODEL = "gemini-4-neon"
-EFFORT = "xhigh"
+EFFORT = "high"
 #: CLI version the model enum below was observed with (2026-12-19). The enum is an opaque
 #: placeholder that can change between releases, so another version fails closed.
 CLI_VERSION = "1.6.1"
-MODEL_ENUM = b"MODEL_PLACEHOLDER_M535"
+MODEL_ENUM = b"MODEL_PLACEHOLDER_M532"
 AGENT = "ro-reviewer"
 SETTINGS = ROOT / "tools" / "gemini_review_settings.json"
 STATE = ROOT / ".codex-review"
@@ -221,21 +221,33 @@ def git(cwd: Path, *args: str) -> str:
 
 
 # ---------------------------------------------------------------- environment checks
+def agy_env() -> dict[str, str]:
+    """A review must not upgrade the pinned CLI behind our back."""
+    return {**os.environ, "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
+
+
 def agy_binary() -> str:
-    """The Antigravity CLI pinned to CLI_VERSION; no other version is accepted."""
+    """The installed Antigravity CLI that is exactly CLI_VERSION; no other version is accepted.
+
+    The CLI replaces its own file when it updates itself (2026-12-22: the WinGet link became
+    1.6.2 while the package folder still held 1.6.1), so every installed copy is checked."""
     candidates = [os.environ.get("GEMINI_REVIEW_AGY", ""), shutil.which("agy") or ""]
     local = os.environ.get("LOCALAPPDATA")
     if local:
         candidates.append(str(Path(local) / "Microsoft" / "WinGet" / "Packages"
                               / "Google.AntigravityCLI_Microsoft.Winget.Source_8wekyb3d8bbwe" / "agy.exe"))
+    other: list[str] = []
     for candidate in filter(None, candidates):
         if not Path(candidate).is_file():
             continue
-        r = subprocess.run([candidate, "--version"], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([candidate, "--version"], capture_output=True, text=True, timeout=60,
+                           env=agy_env())
         if r.stdout.strip() == CLI_VERSION:
             return candidate
-        raise Fail(6, f"Antigravity CLI {r.stdout.strip() or '?'} at {candidate}; this wrapper "
-                      f"was verified only with {CLI_VERSION}. Re-verify the model enum before upgrading.")
+        other.append(f"{r.stdout.strip() or '?'} at {candidate}")
+    if other:
+        raise Fail(6, f"Antigravity CLI {'; '.join(other)}; this wrapper was verified only with "
+                      f"{CLI_VERSION}. Re-verify the model enum before upgrading.")
     raise Fail(64, "Antigravity CLI (agy) not found; install Google.AntigravityCLI "
                    f"{CLI_VERSION} with winget and sign in once with `agy login`.")
 
@@ -283,7 +295,7 @@ def run_agy(agy: str, prompt: str, cwd: Path, conversation: str | None) -> tuple
     if conversation:
         cmd += ["--conversation", conversation]
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", stdin=subprocess.DEVNULL)
+                       errors="replace", stdin=subprocess.DEVNULL, env=agy_env())
     events = []
     for line in r.stdout.splitlines():
         try:
@@ -348,7 +360,7 @@ def audit(events: list[dict], resumed: str | None = None) -> tuple[str, str, dic
 
 
 def prove_model(cid: str, started: float) -> None:
-    """Every generation of this conversation must be gemini-4-neon at the xhigh enum."""
+    """Every generation of this conversation must be gemini-4-neon at the high enum."""
     db = gemini_home() / "antigravity-cli" / "conversations" / f"{cid}.db"
     if not db.is_file() or db.stat().st_mtime < started - 1:
         raise Fail(6, "no conversation record written by this run")
