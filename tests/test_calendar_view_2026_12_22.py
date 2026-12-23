@@ -3,12 +3,13 @@ import threading
 import tkinter as tk
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from main_window import calendar_grid
 from main_window.calendar_grid import CalendarGridMixin
-from main_window.calendar_view import CalendarView, Day, Row, share_rows
+from main_window.calendar_view import CalendarView, Day, Row
 from main_window.doctor_panel import summary
 from main_window.today_sessions import TodaySessions
 
@@ -227,18 +228,41 @@ def test_no_doctor_disappears_without_a_word(tk_root, count, width, height, scal
     assert len(more) in (0, 12)
 
 
-def test_the_crowded_session_gets_more_room_than_the_empty_ones(tk_root):
-    """一格七位時，那一段變高；不會一邊寫「還有 N 位」，一邊空著半個畫面。"""
-    view = _draw(tk_root, _doctors(7), 930, 590)
-    assert not [t for t in _texts(view) if t.startswith("還有")]
-    morning, afternoon, evening = (b - a for a, b in zip(view._layout.tops[0][1:], view._layout.tops[0][2:], strict=False))
-    assert morning > afternoon * 2 and afternoon == pytest.approx(evening)
+@pytest.mark.parametrize("width, height", [(930, 590), (1650, 870)])
+def test_every_session_has_the_same_height_and_at_most_four_lines(tk_root, width, height):
+    """使用者 2026-12-23：四位就列四位；更多時第四列改成「還有 N 位」，整張表上下左右都要對齊。"""
+    layouts = []
+    for count, names, more in ((4, 4, []), (5, 3, ["還有 2 位"]), (7, 3, ["還有 4 位"])):
+        view = _draw(tk_root, _doctors(count), width, height)
+        texts = _texts(view)
+        assert sum(t.startswith("醫師") for t in texts) == names * 12
+        assert [t for t in texts if t.startswith("還有")] == more * 12
+        layouts.append(view._layout)
+        view.destroy()
+    assert layouts[0] == layouts[1] == layouts[2]            # 人多人少，字級和列高都一樣
+    for week in layouts[0].tops:
+        sessions = [b - a for a, b in zip(week[1:], week[2:], strict=False)]
+        assert sessions == pytest.approx([sessions[0]] * 3)
 
 
-def test_rows_are_taken_from_the_longest_session_first():
-    assert share_rows([[7, 2, 2], [4, 4, 2]], 21) == [[7, 2, 2], [4, 4, 2]]
-    assert share_rows([[7, 2, 2], [4, 4, 2]], 18) == [[4, 2, 2], [4, 4, 2]]
-    assert share_rows([[7, 2, 2]], 1) == [[1, 1, 1]]
+def test_more_lists_only_the_doctors_not_already_shown(tk_root, monkeypatch):
+    monkeypatch.setattr("tkinter.Menu.tk_popup", lambda *_a: None)
+    view = _draw(tk_root, _doctors(6), 1000, 640)
+    view._commands["day0_0_0"](SimpleNamespace(x_root=0, y_root=0))
+    menu = view._menu
+    assert [menu.entrycget(i, "label").split("　")[0] for i in range(menu.index("end") + 1)] == ["醫師3", "醫師4", "醫師5"]
+
+
+def test_a_picked_doctor_who_is_not_listed_still_marks_the_cell(tk_root):
+    from cmuh_common import ui_theme
+    view = _draw(tk_root, _doctors(6), 1000, 640)
+
+    def marked():
+        return any(view.itemcget(i, "fill") == ui_theme.PICKED.fill for i in view.find_withtag("day0_0_0"))
+
+    assert not marked()
+    view.pick("醫師5")
+    assert marked()
 
 
 def test_four_doctors_always_fit_on_a_1024x768_screen(tk_root):
@@ -323,7 +347,7 @@ def test_staying_open_all_day_does_not_pile_up_commands(tk_root):
         title, days = weeks[0]
         view.show([(title, (*days[:3], Day("12/24", "週四", sessions=(_doctors(3), (), ())), *days[4:])), weeks[1]])
         view.show(weeks)
-        view._show_all(type("E", (), {"x_root": 0, "y_root": 0}), weeks[0][1][3].sessions[0])
+        view._show_hidden(type("E", (), {"x_root": 0, "y_root": 0}), weeks[0][1][3].sessions[0])
 
     popup, tk.Menu.tk_popup = tk.Menu.tk_popup, lambda *_a: None
     try:
