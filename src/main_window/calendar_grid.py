@@ -62,10 +62,17 @@ _DOCTOR_ORDER = ("吳伯元", "黃建仁", "許致榮", "方心禹", "邵湘德"
                  "李威儒", "張育瑞", "蔡明洋", "陳翊嘉")
 
 
-def in_order(names: Iterable[str]) -> list[str]:
-    """不在上面名單裡的（之後在設定加的醫師）照原本的順序排在最後。"""
+def in_order(doctors: Iterable[dict[str, Any]]) -> list[str]:
+    """醫師姓名。不在上面名單裡的排在後面，照代號：D 開頭的比較資深，排在純數字的前面，號碼小的在前。"""
     rank = {name: n for n, name in enumerate(_DOCTOR_ORDER)}
-    return sorted(names, key=lambda name: rank.get(name, len(rank)))
+
+    def place(doctor: dict[str, Any]) -> tuple[int, bool, int]:
+        code = str(doctor.get("doc_no", "")).strip().upper()
+        number = code.removeprefix("D")
+        return (rank.get(doctor["name"], len(rank)), not code.startswith("D"),
+                int(number) if number.isdecimal() else 10 ** 9)            # 代號看不懂的放最後
+
+    return [doctor["name"] for doctor in sorted(doctors, key=place)]
 
 
 _BRANCHES = frozenset(name.strip("()") for name in _EXT_BRANCH_DISPLAY_SUFFIX.values())
@@ -218,7 +225,7 @@ class CalendarGridMixin:
 
     def _create_calendar_view(self, parent):
         view = CalendarView(parent, scale=self.ui_font_scale, on_pick=self._pick_doctor,
-                            doctors=lambda: in_order(doctor["name"] for doctor in self.doctors_list))
+                            doctors=lambda: in_order(self.doctors_list))
         view.pick(getattr(self, "_picked_doctor", ""))
         view.pack(fill="both", expand=True)
         return view

@@ -540,6 +540,7 @@ def test_a_doctor_keeps_the_same_colour_everywhere(tk_root):
 def test_the_names_at_the_top_follow_the_order_the_user_gave():
     from cmuh_common.app_settings import DEFAULT_DOCTOR_SETTINGS
     from main_window.calendar_grid import _DOCTOR_ORDER, in_order
-    everyone = [row["name"] for row in DEFAULT_DOCTOR_SETTINGS]
-    assert sorted(everyone) == sorted(_DOCTOR_ORDER)                # 名字寫錯一個字就會跑到最後
-    assert in_order(["新醫師乙", *everyone, "新醫師甲"]) == [*_DOCTOR_ORDER, "新醫師乙", "新醫師甲"]
+    assert sorted(row["name"] for row in DEFAULT_DOCTOR_SETTINGS) == sorted(_DOCTOR_ORDER)      # 名字寫錯一個字就會跑到最後
+    new = [{"name": name, "doc_no": code} for name, code in (
+        ("沒有代號", ""), ("數字大", "105999"), ("D大", "D40000"), ("數字小", "100123"), ("D小", "d9000"))]
+    assert in_order([*new, *DEFAULT_DOCTOR_SETTINGS]) == [*_DOCTOR_ORDER, "D小", "D大", "數字小", "數字大", "沒有代號"]
