@@ -103,8 +103,9 @@ class TestProcessStartedAt:
             @staticmethod
             def Process(_pid):
                 raise OSError("拿不到")
-        monkeypatch.setattr(cq, "psutil", _Boom)
-        assert cq._process_started_at(12345) is None
+        # 函式裡自己 import psutil，換 cq.psutil 沒有作用；用自己的 pid，才不會只因為那個 pid 不存在而通過
+        monkeypatch.setitem(sys.modules, "psutil", _Boom)
+        assert cq._process_started_at(os.getpid()) is None
 
     def test_it_reads_a_real_process(self):
         """自己這個行程一定讀得到 —— 否則整個機制在這台機器上等於沒有。"""

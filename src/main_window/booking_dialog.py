@@ -7,18 +7,17 @@
 from __future__ import annotations
 
 import logging
-import queue
-import threading
 import tkinter as tk
 import webbrowser
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from tkinter import ttk
 from typing import Any, Callable
 
 from cmuh_common import booking
 from cmuh_common import ui_theme as theme
-from cmuh_common.window_icon import apply_tk_window_icon
+from main_window.page_dialog import PageDialog
+from main_window.records_dialog import RecordsDialog
 
 
 @dataclass(frozen=True)
@@ -41,105 +40,38 @@ class Clinic:
         return self.place.startswith("東區")
 
 
-class BookingDialog(tk.Toplevel):
+class BookingDialog(PageDialog):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, clinic: Clinic, on_sent: Callable[[], None],
                  find: Callable[..., booking.Slot] = booking.open_slot,
                  send: Callable[..., booking.Reply] = booking.book) -> None:
-        super().__init__(parent, background=theme.SURFACE)
-        self.withdraw()
-        self.title("預約掛號")
-        apply_tk_window_icon(self)
-        self.transient(parent.winfo_toplevel())
-        self.resizable(False, False)
-        self._fonts, self._clinic, self._on_sent, self._send = fonts, clinic, on_sent, send
+        super().__init__(parent, fonts, "預約掛號", clinic.title)
+        self._clinic, self._on_sent, self._send = clinic, on_sent, send
         self._patient, self._month, self._day = (tk.StringVar(self) for _ in range(3))
         self._status = tk.StringVar(self, value="正在確認這一節還能不能掛…")
         self._slot: booking.Slot | None = None
         self._sent = False
-        self._answers: queue.SimpleQueue[tuple[Callable[[Any], None], Any]] = queue.SimpleQueue()
-        self.bind("<Escape>", lambda _e: self.destroy())
+        self._typed = ("", "", "")      # 剛送出的那位，馬上要取消時不用再打；視窗關掉就沒了
         self._ask()
         self._in_background(lambda: find(clinic.doc_no, clinic.day, clinic.session, clinic.east), self._found)
-        self._listen()
-        self.update_idletasks()
-        top = parent.winfo_toplevel()
-        x = top.winfo_rootx() + (top.winfo_width() - self.winfo_reqwidth()) // 2
-        self.geometry(f"+{max(0, x)}+{top.winfo_rooty() + fonts.px(140)}")
-        self.deiconify()
+        self._appear(parent)
 
     @property
     def in_use(self) -> bool:
         """已經打了字或正在送出：不可以被另一節門診換掉。"""
         return self._sent or any(var.get().strip() for var in (self._patient, self._month, self._day))
 
-    # ── 背景工作 ─────────────────────────────────────────────────────
-    def _in_background(self, work: Callable[[], Any], then: Callable[[Any], None]) -> None:
-        def run() -> None:
-            try:
-                answer: Any = work()
-            except Exception as error:
-                answer = error
-            self._answers.put((then, answer))
-        threading.Thread(target=run, name="booking", daemon=True).start()
-
-    def _listen(self) -> None:
-        try:
-            while True:
-                then, answer = self._answers.get_nowait()
-                then(answer)
-        except queue.Empty:
-            pass
-        self.after(80, self._listen)
-
-    # ── 畫面 ─────────────────────────────────────────────────────────
-    def _page(self, title: str, note: str = "") -> tuple[ttk.Frame, ttk.Frame]:
-        for old in self.winfo_children():
-            old.destroy()
-        px = self._fonts.px
-        page = ttk.Frame(self, padding=(px(22), px(18)))
-        page.pack(fill="both", expand=True)
-        ttk.Label(page, text=title, style="Heading.TLabel", padding=0).pack(anchor="w")
-        ttk.Label(page, text=self._clinic.title, padding=0, font=self._fonts.get(15)).pack(anchor="w", pady=(px(8), 0))
-        if note:
-            ttk.Label(page, text=note, style="Note.TLabel", padding=0, justify="left",
-                      wraplength=px(440)).pack(anchor="w", pady=(px(6), 0))
-        body, buttons = ttk.Frame(page), ttk.Frame(page)
-        body.pack(fill="both", expand=True)
-        buttons.pack(anchor="e", pady=(px(18), 0))
-        return body, buttons
-
-    def _buttons(self, frame: ttk.Frame, *wanted: tuple[str, Callable[[], object], str]) -> list[ttk.Button]:
-        made = []
-        for n, (text, command, style) in enumerate(wanted):
-            button = ttk.Button(frame, text=text, command=command, style=style or "TButton")
-            button.pack(side="left", padx=(self._fonts.px(8) if n else 0, 0))
-            made.append(button)
-        return made
-
     def _open_page(self) -> None:
         webbrowser.open(booking.page_address(self._clinic.doc_no))
 
     def _open_records(self) -> None:
-        webbrowser.open(booking.RECORDS_PAGE)
+        now = (self._patient.get(), self._month.get(), self._day.get())
+        RecordsDialog(self.master, self._fonts, now if now[0].strip() else self._typed,
+                      booking.cancel_note(self._clinic.day, self._clinic.session, datetime.now()))
+        self.destroy()
 
     def _ask(self) -> None:
-        px = self._fonts.px
         body, buttons = self._page("預約掛號", "院方網路掛號只給來看過診的病人用；第一次來的請走初診掛號。")
-        body.columnconfigure(1, weight=1)
-        ttk.Label(body, text="身分證字號或病歷號碼", padding=0).grid(row=0, column=0, sticky="w", pady=(px(14), 0))
-        patient = ttk.Entry(body, textvariable=self._patient, width=18)
-        patient.grid(row=0, column=1, sticky="w", padx=(px(14), 0), pady=(px(14), 0))
-        ttk.Label(body, text="生日", padding=0).grid(row=1, column=0, sticky="w", pady=(px(10), 0))
-        birthday = ttk.Frame(body)
-        birthday.grid(row=1, column=1, sticky="w", padx=(px(14), 0), pady=(px(10), 0))
-        for var, unit in ((self._month, "月"), (self._day, "日")):
-            entry = ttk.Entry(birthday, textvariable=var, width=4)
-            entry.pack(side="left")
-            entry.bind("<Return>", lambda _e: self._check())
-            ttk.Label(birthday, text=unit, padding=0).pack(side="left", padx=(px(6), px(12)))
-        patient.bind("<Return>", lambda _e: self._check())
-        ttk.Label(body, textvariable=self._status, style="Note.TLabel", padding=0, justify="left",
-                  wraplength=px(440)).grid(row=2, column=0, columnspan=2, sticky="w", pady=(px(12), 0))
+        patient = self._form(body, self._patient, ((self._month, "月"), (self._day, "日")), self._status, self._check)
         self._buttons(buttons, ("下一步", self._check, "Primary.TButton"), ("開啟院方網頁", self._open_page, ""),
                       ("查詢或取消掛號", self._open_records, ""), ("關閉", self.destroy, ""))
         patient.focus_set()
@@ -184,7 +116,7 @@ class BookingDialog(tk.Toplevel):
         def send() -> None:
             if self._sent:
                 return
-            self._sent = True
+            self._sent, self._typed = True, (patient, month, day)
             self._page("正在送出…", "請等院方回覆，最久約半分鐘。先不要關閉這個視窗。")
             self._in_background(lambda: self._send(slot, patient, month, day), self._replied)
 

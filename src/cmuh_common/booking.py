@@ -15,7 +15,7 @@ import ssl
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time
 from typing import Callable
 from urllib.parse import quote_from_bytes, urlencode, urlsplit
 
@@ -102,6 +102,36 @@ def clean_birthday(month: str, day: str) -> tuple[str, str]:
     except ValueError:
         raise NotBooked("請輸入生日的月和日，例如 1 月 5 日。") from None
     return f"{found.month:02d}", f"{found.day:02d}"
+
+
+def clean_birth_date(year: str, month: str, day: str, today: date) -> tuple[str, str, str]:
+    """(民國年, 月, 日)。查詢頁要整個生日；四位數當成西元年。"""
+    try:
+        typed = int(year)
+        found = date(typed if typed > 999 else typed + 1911, int(month), int(day))
+    except ValueError:
+        raise NotBooked("請輸入完整的生日，例如 65 年 10 月 9 日。") from None
+    if not 1911 < found.year or found > today:
+        raise NotBooked("生日的年不對，請再看一次。")
+    return str(found.year - 1911), f"{found.month:02d}", f"{found.day:02d}"
+
+
+# ── 取消的期限 ───────────────────────────────────────────────────────
+# 院方「如何掛號」頁（2026-12-24 查）：開診前才能取消；預約未到三次只能現場掛號。
+_STARTS = {"上午": time(8, 30), "下午": time(13, 30), "晚上": time(18, 30)}
+CANCEL_RULE = "開診前才能取消：上午 8:30、下午 1:30、晚上 6:30。\n沒取消也沒去滿三次，之後只能現場掛號。"
+PHONE = "也可以打人工掛號 04-22056631，週一到週五 8:00–17:00，週六到 12:00。"
+
+
+def cancel_note(day: date, session: str, now: datetime) -> str:
+    """剛才點的這一節還來不來得及取消。"""
+    start = _STARTS.get(session)
+    if start is None:
+        return ""
+    which = f"{day.month}/{day.day} {session}這一節"
+    if now >= datetime.combine(day, start):
+        return f"{which}已經過了取消時間。"
+    return f"{which}，最晚要在 {day.month}/{day.day} {start:%H:%M} 以前取消。"
 
 
 # ── 院方網頁 ─────────────────────────────────────────────────────────

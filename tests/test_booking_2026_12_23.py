@@ -225,7 +225,7 @@ def test_a_confirmed_booking_shows_the_number_first(desk, caplog):
 
 def test_a_repeated_booking_is_explained_and_leads_to_the_records(desk, monkeypatch):
     opened = []
-    monkeypatch.setattr("main_window.booking_dialog.webbrowser.open", opened.append)
+    monkeypatch.setattr("main_window.booking_dialog.RecordsDialog", lambda *args: opened.append(args[2:]))
     one = desk(booking.Reply("掛號失敗 !! 錯誤原因:重複掛號...", False))
     one.type()
     one.press("下一步")
@@ -234,7 +234,20 @@ def test_a_repeated_booking_is_explained_and_leads_to_the_records(desk, monkeypa
     big = [w.cget("text") for w in _walk(one.window) if type(w) is tk.Label]
     assert big[0] == "重複掛號" and "已經有掛號" in big[1] and len(one.sent) == 1 and "確定掛號" not in one.text()
     one.press("查詢或取消掛號")
-    assert opened == [booking.RECORDS_PAGE] and "A123456789" not in opened[0]
+    typed, about = opened[0]
+    assert typed == ("A123456789", "1", "5") and "12/28 上午這一節" in about and not one.window.winfo_exists()
+
+
+def test_the_patient_just_booked_can_be_cancelled_without_typing_again(desk, monkeypatch):
+    opened = []
+    monkeypatch.setattr("main_window.booking_dialog.RecordsDialog", lambda *args: opened.append(args[2]))
+    one = desk(booking.read_reply(DONE))
+    one.type()
+    one.press("下一步")
+    one.press("確定掛號")
+    one.until(lambda: "掛號成功" in one.text())
+    one.press("查詢或取消掛號")
+    assert opened == [("A123456789", "01", "05")]
 
 
 def test_a_full_clinic_says_so_before_anything_is_typed(desk):
