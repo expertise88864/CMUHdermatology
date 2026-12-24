@@ -58,7 +58,7 @@ _EXITS: dict[tuple[str, str], tuple[_Point, ...]] = {
     ("huihe", "第一醫療"): ((156, 150), (142, 150), (142, 366)),
     ("peide", "第一醫療"): ((156, 150),),
 }
-_QUIET, _EMPTY = "#D8D4CE", "#B5B0A9"               # 沒選到的路線；這條路線不停的那幾棟
+_QUIET, _EMPTY = "#D8D4CE", "#8C867F"               # 沒選到的路線；這條路線不停的那幾棟
 
 
 class Sign(NamedTuple):
@@ -179,10 +179,11 @@ class RouteMap(tk.Canvas):
 
     def _building(self, at: _Point, name: str, stops: bool, boards: bool) -> None:
         f, (x, y) = self._fonts, at
-        r = f.px(7 if boards else 6 if stops else 5)
-        self.create_oval(x - r, y - r, x + r, y + r, width=f.px(2), outline=theme.LINK if stops else _EMPTY,
-                         fill=theme.LINK if boards else theme.SURFACE)
-        self.create_text(x + f.px(11), y - f.px(16), text=f"{name}上車" if boards and name else name, anchor="w", font=f.get(14, bold=boards),
+        # 上車：最大的實心藍點；會停：白底粗藍圈；不停：實心灰點。院內螢幕偏白，細的空心圈看不見
+        r, edge = (f.px(11), 1) if boards else (f.px(8), f.px(4)) if stops else (f.px(7), 1)
+        self.create_oval(x - r, y - r, x + r, y + r, width=edge, outline=theme.LINK if stops else _EMPTY,
+                         fill=theme.LINK if boards else theme.SURFACE if stops else _EMPTY)
+        self.create_text(x + f.px(13), y - f.px(18), text=f"{name}上車" if boards and name else name, anchor="w", font=f.get(15, bold=stops),
                          fill=theme.LINK if boards else theme.INK if stops else theme.MUTED)
 
     def _sign(self, sign: Sign) -> None:

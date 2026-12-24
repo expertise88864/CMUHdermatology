@@ -196,7 +196,7 @@ def test_each_route_passes_its_buildings_in_order_without_covering_a_name(key, w
         across, down = abs(before[0] - after[0]), abs(before[1] - after[1])
         assert not across or not down or across == down          # 只有直線、橫線和斜 45 度
         for (x, y), name in shuttle_map._CAMPUS.values():
-            assert not name or not _crosses(before, after, (x + 13, y - 23, x + 11 + 13 * len(name), y - 9)), name
+            assert not name or not _crosses(before, after, (x + 14, y - 26, x + 13 + 14 * len(name), y - 10)), name
 
 
 def test_every_stop_on_the_campus_is_on_the_map():
