@@ -8,7 +8,7 @@ from datetime import date, datetime, time
 import pytest
 
 from cmuh_common import shuttle, ui_theme as theme
-from main_window import shuttle_page
+from main_window import shuttle_map, shuttle_page
 from main_window.shuttle_page import ShuttlePage
 from main_window.sidebar import PAGES, ShuttleLine, Sidebar
 
@@ -124,12 +124,100 @@ def test_turning_round_turns_every_line(page):
     assert "臺中監獄大門口" in _words(page.board)
 
 
+def _row(page, key):
+    n = [line.key for line in shuttle.LINES].index(key)
+    return page._fonts.px(shuttle_page._HEAD) + page._fonts.px(shuttle_page._ROW) * n + 5
+
+
 def test_a_click_on_a_line_shows_that_line(page):
-    row = page._fonts.px(shuttle_page._ROW)
-    page._clicked(type("E", (), {"y": 2 * row + 3}))
+    page._clicked(type("E", (), {"y": _row(page, "city")}))
     assert page._line is LINE["city"] and "17:55" in _words(page.stops)
     page._clicked(type("E", (), {"y": 3}))                      # 標題列不能點
     assert page._line is LINE["city"]
+
+
+def _sign(page, key):
+    x0, y0, x1, y1 = page.map._boxes[key]
+    return (x0 + x1) / 2, (y0 + y1) / 2
+
+
+@pytest.mark.parametrize("back", [False, True])
+def test_a_click_on_the_map_shows_that_line(page, back):
+    page.back.set(back)
+    page.choose(page._line)
+    for line in shuttle.LINES:
+        x, y = _sign(page, line.key)
+        page.map._clicked(type("E", (), {"x": x, "y": y}))
+        assert page._line is line and page.map._chosen == line.key
+    page.map._clicked(type("E", (), {"x": 1, "y": 1}))          # 空白處不會換路線
+    assert page._line is shuttle.LINES[-1]
+
+
+def test_the_map_and_the_list_light_up_together(page):
+    paper = lambda key: page.board.itemcget(page._rows[key][0], "fill")
+    page._point("asia")
+    assert page.map._over == "asia" and paper("asia") == theme.HOVER and paper("main") == theme.KEY
+    page._point("")
+    assert not page.map._over and paper("asia") == theme.SURFACE
+
+
+def test_the_arrow_keys_go_through_the_lines(page):
+    page._step(1)
+    assert page._line is shuttle.LINES[1]
+    page._step(-1)
+    page._step(-1)
+    assert page._line is shuttle.LINES[-1]
+
+
+def test_the_countdown_is_top_left_and_the_map_on_the_right(page):
+    page.update()
+    assert page.next.winfo_rootx() < page.map.winfo_rootx() and page.next.winfo_rooty() <= page.map.winfo_rooty() + 2
+    page.winfo_toplevel().geometry("820x900")                   # 窄的時候倒數在上面
+    page.update()
+    assert page.next.winfo_rooty() < page.map.winfo_rooty()
+
+
+# ── 路線圖 ──────────────────────────────────────────────────────────
+def _crosses(a, b, box):
+    """線段 a–b 有沒有經過這個方框。"""
+    steps = [(a[0] + (b[0] - a[0]) * n / 60, a[1] + (b[1] - a[1]) * n / 60) for n in range(61)]
+    return any(box[0] < x < box[2] and box[1] < y < box[3] for x, y in steps)
+
+
+@pytest.mark.parametrize(("key", "way"), WAYS)
+def test_each_route_passes_its_buildings_in_order_without_covering_a_name(key, way):
+    path = shuttle_map.route(LINE[key], way)
+    stops = shuttle_map.buildings(way)
+    wanted = stops if way is LINE[key].there else stops[::-1]
+    at = [path.index(shuttle_map._CAMPUS[name][0]) for name in wanted]
+    assert stops and at == sorted(at)
+    assert key == "main" or path[-1] == shuttle_map._PLACES[key][1]
+    for before, after in itertools.pairwise(path):
+        across, down = abs(before[0] - after[0]), abs(before[1] - after[1])
+        assert not across or not down or across == down          # 只有直線、橫線和斜 45 度
+        for (x, y), name in shuttle_map._CAMPUS.values():
+            assert not name or not _crosses(before, after, (x + 13, y - 23, x + 11 + 13 * len(name), y - 9)), name
+
+
+def test_every_stop_on_the_campus_is_on_the_map():
+    known = {"立夫", "第一", "眼耳", "兒童", "急重"}
+    for _key, way in WAYS:
+        assert len(shuttle_map.buildings(way)) == sum(stop[:2] in known for stop in way.stops)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25, 1.5])
+def test_no_two_signs_overlap(tk_root, scale):
+    window = tk.Toplevel(tk_root)
+    window.geometry(f"{int(640 * scale)}x{int(420 * scale)}")
+    chart = shuttle_map.RouteMap(window, theme.Fonts(tk_root, scale), lambda _line: None, lambda _key: None)
+    chart.pack(fill="both", expand=True)
+    window.update()
+    chart.show([shuttle_map.Sign(line, line.there, "1 小時 28 分", theme.NORMAL, False) for line in shuttle.LINES], "city")
+    boxes = list(chart._boxes.values())
+    for one, other in itertools.combinations(boxes, 2):
+        assert one[2] <= other[0] or other[2] <= one[0] or one[3] <= other[1] or other[3] <= one[1]
+    assert all(box[0] >= 0 and box[2] <= chart.winfo_width() for box in boxes)
+    window.destroy()
 
 
 def test_the_whole_day_can_be_shown_for_other_days(page):
