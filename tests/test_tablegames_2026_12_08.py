@@ -6,6 +6,8 @@ import random
 import sys
 from datetime import date
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common.tablegames import colorcard as cc  # noqa: E402
@@ -181,6 +183,36 @@ def test_dicepoker_window_click_flow(tk_root, tmp_path):
         assert sum(json.loads(path.read_text(encoding="utf-8"))["dicepoker"][k] for k in ("win", "loss", "draw")) == 1
     finally:
         w.close()
+
+
+@pytest.mark.parametrize("scale", (1.0, 1.45))
+@pytest.mark.parametrize("game", ("colorcard", "checkers", "xiangqi", "mahjong", "bigtwo", "sevens"))
+def test_every_button_fits_the_smallest_window_in_the_main_program(tk_root, tmp_path, game, scale):
+    """主程式的按鈕比較寬：以前「換色接龍」縮小後少了抽牌，象棋和跳棋少了新局。"""
+    from tkinter import ttk
+
+    from cmuh_common import ui_widgets
+    from cmuh_common.cards.ui import CardTableWindow
+    from cmuh_common.tablegames import checkers_ui, colorcard_ui, mahjong_ui, xiangqi_ui
+    kinds = {"colorcard": colorcard_ui.ColorCardWindow, "checkers": checkers_ui.CheckersWindow,
+             "xiangqi": xiangqi_ui.XiangqiWindow, "mahjong": mahjong_ui.MahjongWindow}
+    style = ttk.Style(tk_root)
+    before = style.theme_use()
+    ui_widgets.install(tk_root)
+    font = style.lookup("TButton", "font")
+    style.configure("TButton", font=("Microsoft JhengHei UI", round(9 * scale)))
+    path = str(tmp_path / "r.json")
+    w = kinds[game](tk_root, records_path=path) if game in kinds else CardTableWindow(tk_root, game_id=game, records_path=path)
+    try:
+        w.win.geometry("1x1")
+        tk_root.update()
+        shown = [part for part in w.foot.winfo_children() if part.winfo_manager()]
+        assert len(shown) >= 5
+        assert all(part.winfo_ismapped() and part.winfo_width() >= part.winfo_reqwidth() for part in shown)
+    finally:
+        w.close()
+        style.configure("TButton", font=font)
+        style.theme_use(before)
 
 
 def test_footer_stays_visible_at_minimum_size(tk_root, tmp_path):

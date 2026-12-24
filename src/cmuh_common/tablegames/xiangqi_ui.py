@@ -12,7 +12,7 @@ from typing import Callable, Optional
 
 from .. import cardart, game_options
 from ..game_review import Review, Turn, xiangqi as find_turn
-from ..game_window import FONT, ScaledGameWindow
+from ..game_window import FONT, ScaledGameWindow, keep_buttons
 from . import xiangqi as xq
 
 GAP = 58
@@ -41,6 +41,7 @@ class XiangqiWindow(ScaledGameWindow):
         self.turning: Optional[Turn] = None          # 正在看的關鍵一步
         self._again = self.button("從這一步重下", self.replay)
         self._again.configure(width=13)
+        keep_buttons(self.foot)
         self._again.pack_forget()
         self.think_id = 0
         self.thinking = False

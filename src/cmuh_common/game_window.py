@@ -48,6 +48,15 @@ def redraw_on_resize(canvas: Any, render: Callable[[], None]) -> None:
         canvas.bind(event, changed)
 
 
+def keep_buttons(foot: Any) -> None:
+    """視窗最窄也要放得下整列按鈕：主程式的按鈕比較寬，排不下的會整個不見，玩家就沒辦法出牌。"""
+    win = foot.winfo_toplevel()
+    need = 20 + sum(part.winfo_reqwidth() + 6 for part in foot.winfo_children())       # 也留位置給暫時收起來的按鈕
+    least, tall = win.minsize()
+    if need > least:
+        win.minsize(min(need, win.winfo_screenwidth()), tall)
+
+
 class ScaledGameWindow(Resumable):
     W, H = 960, 640
     BG = "#1f5f3f"
@@ -103,6 +112,7 @@ class ScaledGameWindow(Resumable):
         from tkinter import ttk
         button = ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text) + 1))
         button.pack(side="right", padx=(0, 4))
+        keep_buttons(self.foot)
         return button
 
     # ── 視窗 ──

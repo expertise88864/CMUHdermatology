@@ -13,7 +13,7 @@ from typing import Any, Callable, Optional
 
 from .. import cardart, game_feats
 from ..game_saves import Resumable
-from ..game_window import redraw_on_resize
+from ..game_window import keep_buttons, redraw_on_resize
 from . import bigtwo, pickred, players, sevens
 from .deck import Card
 
@@ -492,6 +492,7 @@ def level_box(foot: Any, records_path: str, game_id: str, changed: Callable[[str
         game_options.set_level(records_path, game_id, picked)
         changed(picked)
     box.bind("<<ComboboxSelected>>", chosen)
+    keep_buttons(foot)
     return level
 
 
