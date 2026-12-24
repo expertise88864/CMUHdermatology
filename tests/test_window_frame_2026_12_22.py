@@ -262,3 +262,53 @@ def test_the_doctor_panel_moves_when_the_window_changes_size(tk_root):
     size[0] = wide + 50
     assert at(size[0]) == "grid"
     window.destroy()
+
+
+def _with_pages(tk_root, build):
+    app = _Frame(tk.Toplevel(tk_root))
+    app._create_window_frame()
+    waits = []
+    app.root.after = lambda ms, call: waits.append(ms)              # 不等計時器，由測試一次一次呼叫
+    for page in PAGES:
+        app._register_lazy_tab(page.title, lambda frame, title=page.title: build(title))
+    return app, waits
+
+
+def test_slow_pages_are_built_one_by_one_while_nobody_uses_the_computer(tk_root, monkeypatch):
+    built, idle = [], [0.0]
+    monkeypatch.setattr(shell, "get_idle_duration", lambda: idle[0])
+    app, waits = _with_pages(tk_root, built.append)
+    app._prepare_pages()
+    assert not built and waits                                      # 有人在用：等下一次
+    idle[0], app._subsystem_running = 60.0, True
+    app._prepare_pages()
+    assert not built                                                # 熱鍵在跑：也等
+    app._subsystem_running = False
+    app._open_page(shell.PREPARED_PAGES[0])
+    app._on_tab_changed(None)
+    assert built == [shell.PREPARED_PAGES[0]]                       # 使用者自己先打開的，不會再建一次
+    for _ in range(5):
+        app._prepare_pages()
+    assert built == list(shell.PREPARED_PAGES)
+    waits.clear()
+    app._prepare_pages()
+    assert not waits                                                # 都建好就不再看
+
+
+def test_a_page_that_could_not_be_prepared_is_built_again_when_opened(tk_root, monkeypatch):
+    tries = []
+
+    def build(title):
+        tries.append(title)
+        if len(tries) == 1:
+            raise OSError("讀不到")
+
+    monkeypatch.setattr(shell, "get_idle_duration", lambda: 60.0)
+    app, waits = _with_pages(tk_root, build)
+    app._prepare_pages()
+    assert not waits and app._ensure_lazy_tab_initialized(shell.PREPARED_PAGES[0]) and len(tries) == 2
+
+
+def test_pages_that_ask_the_hospital_or_read_settings_are_never_built_early():
+    assert not {"門診動態", "設定", "縮寫速寫", "診斷書", "未來週次查詢"} & set(shell.PREPARED_PAGES)
+    assert set(shell.PREPARED_PAGES) <= {page.title for page in PAGES}

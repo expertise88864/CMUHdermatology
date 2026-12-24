@@ -263,7 +263,7 @@ from main_window.notices import NoticesMixin
 from main_window.calendar_grid import CalendarGridMixin
 from main_window.settings_page import SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
-from main_window.shell import RETRY_STALE_MINUTES, ShellMixin
+from main_window.shell import PREPARE_FIRST_MS, RETRY_STALE_MINUTES, ShellMixin
 from main_window.shuttle_page import ShuttlePage
 from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
@@ -7498,6 +7498,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 self.root.after(800, self._apply_clinic_widget_mode)
         except Exception:
             pass
+        _step("先建好較慢的分頁", lambda: self.root.after(PREPARE_FIRST_MS, self._prepare_pages))
         # 桌面寵物:上次有勾「寵物模式」才叫出來(延後,讓主視窗先完成啟動)
         try:
             _pet = getattr(self, "desk_pet", None)
@@ -7837,7 +7838,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     self.last_refresh_text.set(f"更新: {refresh_time}")
                     if self._heavy_modules_ready:
                         self.startup_phase_text.set("完成")
-                    self.status_text.set(f"狀態: 閒置（最新更新: {refresh_time}）")
+                    self.status_text.set("狀態: 閒置")
                 else:
                     self.status_text.set("狀態: 門診刷新未啟動，稍後重試")
                 if (getattr(self, "_startup_defer_full_until_priority_done", False)

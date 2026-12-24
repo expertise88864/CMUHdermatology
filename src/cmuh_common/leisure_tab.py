@@ -78,7 +78,8 @@ class LeisurePage(ScrollArea):
         _pictures_row(body)
         self.follow_wheel()
         self._waiting = list(self._tiles)
-        self.bind("<Map>", self._shown)
+        self.after(30, self._next_picture)              # 還沒打開這一頁也先畫，打開時就都有了
+        self.bind("<Map>", lambda _e: self._look())
         self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
 
     def _list_card(self, column: ttk.Frame, title: str) -> ttk.Frame:
@@ -91,14 +92,9 @@ class LeisurePage(ScrollArea):
         return rows
 
     # ── 更新 ──
-    def _shown(self, _event: Any) -> None:
-        self._look()
-        if self._waiting:
-            self.after(30, self._next_picture)
-
     def _next_picture(self) -> None:
         """小圖一張一張畫，畫面不會卡住。"""
-        if self._waiting:
+        if self._waiting and self.winfo_exists():
             game_id = self._waiting.pop(0)
             try:
                 from .game_pictures import picture

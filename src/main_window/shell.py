@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import logging
 import time
 import tkinter as tk
 from datetime import date, timedelta
@@ -13,6 +14,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Any, Callable
 
 from cmuh_common import ui_theme as theme
+from cmuh_common.platform_win import get_idle_duration
 from cmuh_common.program_launcher import open_local_program, open_url
 from cmuh_common.stop_signup_alerts import _EXT_BRANCH_DISPLAY_SUFFIX
 from main_window import hotkey_status
@@ -28,6 +30,10 @@ RETRY_STALE_MINUTES = 10        # 沒查成功的醫師隔多久再查一次
 RETRY_AT_MOST = 3
 #: 這兩頁是月曆，頁首要有更新時間和「整理人數」
 _CALENDAR_PAGES = ("總覽", "未來週次查詢")
+#: 第一次打開最慢的三頁；沒有人在用電腦時先建好。其他頁一建立就會查詢或讀設定檔，等真的打開才建
+PREPARED_PAGES = ("接駁車資訊", "小工具", "休閒模式")
+PREPARE_AFTER_IDLE_SEC = 5
+PREPARE_FIRST_MS, _PREPARE_NEXT_MS = 15_000, 2000
 #: 標題和每一頁內容共用的左右留白；分頁從 `_PAGE_EDGE` 開始，其餘由各頁自己補足
 _GUTTER, _PAGE_EDGE = 20, 14
 
@@ -198,6 +204,19 @@ class ShellMixin:
         tab_info["builder"](frame)
         tab_info["built"] = True
         return True
+
+    def _prepare_pages(self) -> None:
+        """沒有人在用電腦、熱鍵也沒在跑時，一次先建好一頁。"""
+        waiting = [title for title in PREPARED_PAGES if title in self.lazy_tabs and not self.lazy_tabs[title]["built"]]
+        if not waiting or getattr(self, "_shutting_down", False):
+            return
+        if get_idle_duration() >= PREPARE_AFTER_IDLE_SEC and not getattr(self, "_subsystem_running", False):
+            try:
+                self._ensure_lazy_tab_initialized(waiting[0])
+            except Exception:  # noqa: BLE001 — 沒先建好也沒關係，使用者打開時會再建一次
+                logging.warning("[分頁] 先建立「%s」失敗", waiting[0], exc_info=True)
+                return
+        self.root.after(_PREPARE_NEXT_MS, self._prepare_pages)
 
     def _open_page(self, title: str) -> None:
         for tab in self.notebook.tabs():

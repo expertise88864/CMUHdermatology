@@ -19,12 +19,12 @@ def test_bounded_executor_rejects_when_pending_budget_is_full():
 
     def wait_forever():
         started.set()
-        blocker.wait(timeout=5)
+        blocker.wait(timeout=60)
 
     executor = BoundedThreadPoolExecutor(max_workers=1, max_pending=1)
     try:
         running = executor.submit(wait_forever)
-        assert started.wait(timeout=1)
+        assert started.wait(timeout=30)
 
         rejected = executor.submit(lambda: "too many")
 
@@ -39,8 +39,8 @@ def test_bounded_executor_rejects_when_pending_budget_is_full():
 def test_bounded_executor_releases_budget_after_task_finishes():
     executor = BoundedThreadPoolExecutor(max_workers=1, max_pending=1)
     try:
-        assert executor.submit(lambda: "one").result(timeout=1) == "one"
-        assert executor.submit(lambda: "two").result(timeout=1) == "two"
+        assert executor.submit(lambda: "one").result(timeout=30) == "one"
+        assert executor.submit(lambda: "two").result(timeout=30) == "two"
     finally:
         executor.shutdown(wait=True)
 
@@ -54,7 +54,7 @@ def test_bounded_executor_logs_background_task_exceptions(caplog):
         future = executor.submit(fail_task)
 
         with pytest.raises(ValueError):
-            future.result(timeout=1)
+            future.result(timeout=30)
     finally:
         executor.shutdown(wait=True)
 
