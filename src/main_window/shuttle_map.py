@@ -5,7 +5,10 @@
 """
 from __future__ import annotations
 
+import ctypes
 import itertools
+import math
+import time
 import tkinter as tk
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
@@ -58,6 +61,7 @@ _EXITS: dict[tuple[str, str], tuple[_Point, ...]] = {
     ("huihe", "第一醫療"): ((156, 150), (142, 150), (142, 366)),
     ("peide", "第一醫療"): ((156, 150),),
 }
+_FRAME, _REST = 40, 0.8                            # 圓點每 40 毫秒移一次；到站停 0.8 秒
 _QUIET, _EMPTY = "#D8D4CE", "#8C867F"               # 沒選到的路線；這條路線不停的那幾棟
 
 
@@ -113,6 +117,33 @@ def _rounded_path(points: Sequence[_Point], radius: float) -> list[float]:
     return [*path, *points[-1]]
 
 
+def _animated() -> bool:
+    """Windows 的「動畫效果」有沒有開；讀不到就當作有開。"""
+    on = ctypes.c_int(1)
+    try:
+        ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)     # SPI_GETCLIENTAREAANIMATION
+    except (AttributeError, OSError):
+        return True
+    return bool(on.value)
+
+
+class _Trip:
+    """圓點沿著路線走一趟：慢慢起步、慢慢停下，到了停一下再從頭開始。"""
+
+    def __init__(self, path: Sequence[float], seconds: float) -> None:
+        self._points = list(zip(path[::2], path[1::2], strict=True))
+        self._far = [0.0, *itertools.accumulate(math.dist(a, b) for a, b in itertools.pairwise(self._points))]
+        self._seconds = seconds
+
+    def at(self, elapsed: float) -> _Point:
+        part = min(elapsed % (self._seconds + _REST) / self._seconds, 1.0)
+        gone = part * part * (3 - 2 * part) * self._far[-1]
+        n = max(1, next((n for n, far in enumerate(self._far) if far >= gone), len(self._far) - 1))
+        (x0, y0), (x1, y1), step = self._points[n - 1], self._points[n], self._far[n] - self._far[n - 1]
+        share = (gone - self._far[n - 1]) / step if step else 0.0
+        return x0 + (x1 - x0) * share, y0 + (y1 - y0) * share
+
+
 class RouteMap(tk.Canvas):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_pick: Callable[[Line], None], on_point: Callable[[str], None]) -> None:
         super().__init__(parent, background=theme.SURFACE, highlightthickness=0, borderwidth=0, width=10, height=fonts.px(HEIGHT))
@@ -120,6 +151,11 @@ class RouteMap(tk.Canvas):
         self._signs: Sequence[Sign] = ()
         self._chosen = self._over = ""
         self._boxes: dict[str, tuple[float, float, float, float]] = {}
+        self._trip: _Trip | None = None
+        self._trip_of, self._since, self._timer, self._moving = "", 0.0, "", _animated()
+        self.bind("<Map>", lambda _e: self._run())
+        self.bind("<Unmap>", lambda _e: self._rest())
+        self.bind("<Destroy>", lambda _e: self._rest())
         self.bind("<Motion>", lambda e: self._on_point(self.key_at(e.x, e.y)))
         self.bind("<Leave>", lambda _e: self._on_point(""))
         self.bind("<Button-1>", self._clicked)
@@ -152,9 +188,43 @@ class RouteMap(tk.Canvas):
         self.create_line(*_rounded_path([self._at(p) for p in points], self._fonts.px(14)), fill=colour, width=self._fonts.px(width),
                          capstyle="round", joinstyle="round")
 
+    # ── 沿著路線走的圓點（只是好看，不是車子的位置） ─────────────────
+    def _start(self, chosen: Sign) -> None:
+        """換路線或換方向才從頭走；重畫時接著原來的地方。"""
+        points = [self._at(p) for p in route(chosen.line, chosen.way)]
+        if chosen.way is chosen.line.back:              # 路線一律從院區畫出去，回程要倒過來走
+            points.reverse()
+        self._trip = _Trip(_rounded_path(points, self._fonts.px(14)), 6 if len(points) > 6 else 4)
+        if self._trip_of != (name := f"{chosen.line.key}{chosen.way is chosen.line.back}"):
+            self._trip_of, self._since = name, time.monotonic()
+        self.create_oval(0, 0, 0, 0, fill=theme.SURFACE, outline=theme.LINK, width=self._fonts.px(2), tags="bus")
+        self._place()
+        self._run()
+
+    def _place(self) -> None:
+        if self._trip:
+            (x, y), r = self._trip.at(time.monotonic() - self._since), self._fonts.px(6)
+            self.coords("bus", x - r, y - r, x + r, y + r)
+
+    def _run(self) -> None:
+        if not self._timer and self._trip and self.winfo_viewable():
+            self._timer = self.after(_FRAME, self._tick)
+
+    def _tick(self) -> None:
+        self._timer = ""
+        self._place()
+        self._run()
+
+    def _rest(self) -> None:
+        """這一頁沒有顯示時不用動。"""
+        if self._timer:
+            self.after_cancel(self._timer)
+            self._timer = ""
+
     def _draw(self) -> None:
         self.delete("all")
         self._boxes.clear()
+        self._trip = None
         f, chosen = self._fonts, next((s for s in self._signs if s.line.key == self._chosen), None)
         x0, y0 = self._at(_BOX[:2])
         x1, y1 = self._at(_BOX[2:])
@@ -167,6 +237,8 @@ class RouteMap(tk.Canvas):
         stops = buildings(chosen.way) if chosen else []
         if chosen:
             self._track(route(chosen.line, chosen.way), theme.LINK, 5)
+            if self._moving:
+                self._start(chosen)
         for key, (point, name) in _CAMPUS.items():
             self._building(self._at(point), name, key in stops, key == stops[:1][0] and self._boards_here(chosen) if stops else False)
         for sign in self._signs:

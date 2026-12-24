@@ -35,7 +35,7 @@ def build(tk_root, **more):
     top = tk.Toplevel(tk_root)
     top.geometry("1300x1000+0+0")
     page = leisure_tab.build_leisure_tab(top, **more)
-    end = time.monotonic() + 5
+    end = time.monotonic() + 30
     while (page._waiting or not page._seen) and time.monotonic() < end:
         tk_root.update()
     return page

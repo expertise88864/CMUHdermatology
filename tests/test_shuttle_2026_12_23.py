@@ -199,6 +199,59 @@ def test_each_route_passes_its_buildings_in_order_without_covering_a_name(key, w
             assert not name or not _crosses(before, after, (x + 14, y - 26, x + 13 + 14 * len(name), y - 10)), name
 
 
+def test_the_dot_goes_along_the_line_and_starts_again():
+    trip = shuttle_map._Trip([0, 0, 30, 0, 30, 10], 4)
+    assert trip.at(0) == (0, 0) and trip.at(2) == pytest.approx((20, 0)) and trip.at(4) == trip.at(4.5) == (30, 10)
+    assert trip.at(4 + shuttle_map._REST) == pytest.approx((0, 0))
+    far = [trip.at(n / 10) for n in range(41)]
+    assert far == sorted(far)
+
+
+def _dot(chart):
+    x0, y0, x1, y1 = chart.coords("bus")
+    return pytest.approx(((x0 + x1) / 2, (y0 + y1) / 2), abs=3)
+
+
+@pytest.mark.parametrize("back", [False, True])
+def test_the_dot_leaves_from_where_people_get_on_and_rests_when_the_page_is_hidden(tk_root, monkeypatch, back):
+    clock = [100.0]
+    monkeypatch.setattr(shuttle_map.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(shuttle_map, "_animated", lambda: True)
+    window = tk.Toplevel(tk_root)
+    window.geometry("640x420")
+    chart = shuttle_map.RouteMap(window, theme.Fonts(tk_root, 1.0), lambda _line: None, lambda _key: None)
+    chart.pack(fill="both", expand=True)
+    window.update()
+    line = LINE["city"]
+    way = line.back if back else line.there
+    signs = [shuttle_map.Sign(line, way, "4 分", theme.NORMAL, True)]
+    chart.show(signs, "city")
+    ends = [chart._at(point) for point in (shuttle_map.route(line, way)[0], shuttle_map._PLACES["city"][1])]
+    start, end = reversed(ends) if back else ends
+    assert start == _dot(chart) and chart._timer
+    clock[0] += 6.5 if len(shuttle_map.route(line, way)) > 6 else 4.5
+    chart.show(signs, "city")                                   # 每分鐘重畫：不會跳回起點
+    assert end == _dot(chart)
+    chart.pack_forget()
+    window.update()
+    assert not chart._timer
+    chart.pack(fill="both", expand=True)
+    window.update()
+    assert chart._timer
+    window.destroy()
+
+
+def test_no_dot_when_windows_animations_are_off(tk_root, monkeypatch):
+    monkeypatch.setattr(shuttle_map, "_animated", lambda: False)
+    window = tk.Toplevel(tk_root)
+    chart = shuttle_map.RouteMap(window, theme.Fonts(tk_root, 1.0), lambda _line: None, lambda _key: None)
+    chart.pack()
+    window.update()
+    chart.show([shuttle_map.Sign(LINE["city"], LINE["city"].there, "4 分", theme.NORMAL, True)], "city")
+    assert not chart.find_withtag("bus") and not chart._timer
+    window.destroy()
+
+
 def test_every_stop_on_the_campus_is_on_the_map():
     known = {"立夫", "第一", "眼耳", "兒童", "急重"}
     for _key, way in WAYS:

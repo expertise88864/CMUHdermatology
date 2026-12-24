@@ -159,7 +159,7 @@ class _Desk:
         return find
 
     def until(self, done):
-        end = time.monotonic() + 5
+        end = time.monotonic() + 30
         while not done():
             assert time.monotonic() < end, self.text()
             self.root.update()

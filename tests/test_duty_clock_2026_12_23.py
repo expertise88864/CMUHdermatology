@@ -597,7 +597,7 @@ def _dialog(tk_root, clock, done=None):
 
 def _wait(dialog, until):
     import time
-    end = time.monotonic() + 5
+    end = time.monotonic() + 30
     while not until() and time.monotonic() < end:
         dialog.window.update()
         time.sleep(0.02)

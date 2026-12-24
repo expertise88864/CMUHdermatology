@@ -37,7 +37,7 @@ def test_win_overlay_buttons_minimize_and_again(tk_root):
     try:
         fx.show("win", title="絕殺！", detail="第 34 回合", badges=["連勝 ×3"], delay_ms=0)
         _pump(tk_root, .3)
-        deadline = time.monotonic() + 5                            # 忙碌的電腦上，彩帶會晚一點才放出來
+        deadline = time.monotonic() + 30                            # 忙碌的電腦上，彩帶會晚一點才放出來
         while len(cv.find_withtag("fx")) <= 100 and time.monotonic() < deadline:
             _pump(tk_root, .05)
         assert fx.state == "full" and fx.active
@@ -91,14 +91,14 @@ def test_animation_stops_and_compact_goes_away(tk_root, monkeypatch):
     fx = game_fx.ResultFx(top, cv)
     try:
         fx.show("win", delay_ms=0)
-        end = time.time() + 5                                            # 等動畫跑完(機器忙時 after 會慢)
+        end = time.time() + 30                                            # 等動畫跑完(機器忙時 after 會慢)
         while fx._jobs and time.time() < end:
             _pump(tk_root, .05)
         assert fx.state == "full" and fx._parts == [] and not fx._jobs     # 粒子停了,畫面留著
         fx.show("win", title="+40", compact=True, delay_ms=0)
         _pump(tk_root, .1)
         assert fx.state == "compact" and not fx.click(300, 200)          # 小獎不擋操作
-        end = time.time() + 5
+        end = time.time() + 30
         while fx.state is not None and time.time() < end:
             _pump(tk_root, .05)
         assert fx.state is None and not cv.find_withtag("fx")

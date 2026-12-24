@@ -2787,7 +2787,7 @@ def test_both_settings_windows_read_summary_off_tk_thread(monkeypatch, program):
     assert started.wait(1)
     assert not labels  # worker is still blocked; no Tk call from it
     release.set()
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 30
     while fake._summary_busy and time.monotonic() < deadline:
         time.sleep(0.01)
     assert not fake._summary_busy

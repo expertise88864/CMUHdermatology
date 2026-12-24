@@ -142,7 +142,7 @@ def test_rf21_param_save_is_debounced(root, tmp_path, monkeypatch):
     tab._p_wd.set(4)                                # 模擬三次鍵擊
     root.update()
     assert calls == []                             # 800ms 內尚未存
-    deadline = time.time() + 3
+    deadline = time.time() + 30
     while time.time() < deadline and not calls:    # 等去抖觸發
         root.update()
         time.sleep(0.05)

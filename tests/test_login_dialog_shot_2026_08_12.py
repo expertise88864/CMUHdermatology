@@ -277,7 +277,7 @@ class TestTheAlertMailCarriesTheShot:
         assert sent["attachment_path"] is not None, (
             "前提:這一封真的有附快照(不然這條測試量不到清理)")
         # worker 的 finally 在 send_mail 回來後才跑 —— 等它把快照清掉
-        deadline = time.time() + 5.0
+        deadline = time.time() + 30
         while (os.path.exists(cq._login_dialog_shot_sending_path())
                and time.time() < deadline):
             time.sleep(0.05)

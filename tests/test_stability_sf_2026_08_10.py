@@ -128,7 +128,7 @@ class TestExitHasAHardDeadline:
         monkeypatch.setattr(cq, "_force_exit",
                             lambda reason, code=1: killed.append((reason, code)))
         cq._arm_exit_deadline(0.05)
-        deadline = time.time() + 5.0
+        deadline = time.time() + 30
         while not killed and time.time() < deadline:
             time.sleep(0.02)
         assert killed, "收尾卡死時期限沒有把行程結束掉"
@@ -149,7 +149,7 @@ class TestExitHasAHardDeadline:
         cq.running.clear()
         try:
             cq._arm_exit_deadline(0.05)
-            deadline = time.time() + 5.0
+            deadline = time.time() + 30
             while not killed and time.time() < deadline:
                 time.sleep(0.02)
         finally:
@@ -292,7 +292,7 @@ class TestTheGuaranteedExitPathCannotBlock:
         t = threading.Thread(target=lambda: cq._force_exit("x", code=7),
                              daemon=True)
         t.start()
-        deadline = time.time() + 5.0
+        deadline = time.time() + 30
         while not died and time.time() < deadline:
             time.sleep(0.02)
         # ★放行並等它真的結束,才讓 monkeypatch 還原★

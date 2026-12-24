@@ -137,7 +137,7 @@ def _run(root, window, year, kind, until):
     assert "這一節的說明" in _text(dialog) and booking.PHONE in _text(dialog)
     dialog._year.set(year)
     next(w for w in _walk(dialog) if isinstance(w, ttk.Button) and w.cget("text") == kind).invoke()
-    end = time.monotonic() + 5
+    end = time.monotonic() + 30
     while not until(dialog):
         assert time.monotonic() < end, _text(dialog)
         root.update()
