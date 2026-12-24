@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import tkinter as tk
 import webbrowser
 from datetime import datetime
@@ -27,6 +28,7 @@ class RecordsDialog(PageDialog):
                  window: Callable[[], FormWindow] = FormWindow) -> None:
         super().__init__(parent, fonts, "查詢或取消掛號")
         self._about, self._window = about, window
+        self._now_open: FormWindow | None = None
         self._patient, self._year, self._month, self._day, self._status = (tk.StringVar(self) for _ in range(5))
         for var, value in zip((self._patient, self._month, self._day), typed, strict=True):
             var.set(value)
@@ -59,14 +61,22 @@ class RecordsDialog(PageDialog):
         words = (("病歷號", patient), ("年", year), ("月", month), ("日", day))
 
         def work() -> str:
-            if not window.open(booking.RECORDS_PAGE + "#form02", _SIZE, place):
-                return "none"
-            return "filled" if window.fill(booking.RECORDS_PAGE, words) else "empty"
+            try:
+                if not window.open(booking.RECORDS_PAGE + "#form02", _SIZE, place):
+                    return "none"
+                done = window.fill(booking.RECORDS_PAGE, words)
+                if window.unwanted and not done:
+                    window.close()
+                return "filled" if done else "empty"
+            finally:            # 不等對話框：它可能已經關掉了
+                threading.Thread(target=window.wait_and_clean, name="page-dialog", daemon=True).start()
+        self._now_open = window
+        self._in_background(work, self._opened)
 
-        def shown(answer: Any) -> None:
-            self._in_background(window.wait_and_clean, lambda _answer: None)
-            self._opened(answer)
-        self._in_background(work, shown)
+    def destroy(self) -> None:
+        if self._now_open:
+            self._now_open.unwanted = True
+        super().destroy()
 
     def _beside(self) -> tuple[int, int]:
         """院方網頁放在這個視窗右邊；放不下就靠同一個螢幕的右緣。"""

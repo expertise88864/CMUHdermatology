@@ -31,6 +31,13 @@ def test_an_impossible_birthday_is_refused(typed):
         booking.clean_birth_date(*typed, TODAY)
 
 
+def test_a_very_long_number_is_refused_like_any_other_mistake():
+    with pytest.raises(booking.NotBooked):
+        booking.clean_birth_date("65", "9" * 30, "1", date(2026, 12, 24))
+    with pytest.raises(booking.NotBooked):
+        booking.clean_birth_date("9" * 30, "1", "1", date(2026, 12, 24))
+
+
 def test_the_deadline_is_the_start_of_the_session():
     day = date(2026, 12, 28)
     assert "12/28 08:30 以前" in booking.cancel_note(day, "上午", datetime(2026, 12, 28, 8, 29))
@@ -59,8 +66,9 @@ LABELS = ("請輸入病歷號或身份證字號", "請輸入「年」", "年 月
 WORDS = (("病歷號", "TEST"), ("年", "65"), ("月", "01"), ("日", "05"))
 
 
-def _fill(monkeypatch, boxes):
+def _fill(monkeypatch, boxes, folder="own"):
     window = browser_form.FormWindow()
+    window._folder = folder
     monkeypatch.setattr(window, "_boxes", lambda _address: boxes)
     with ThreadPoolExecutor(1) as own:           # 和程式裡一樣在自己的執行緒：主執行緒的 COM 可能已被別的測試設成另一種模式
         return own.submit(window.fill, "https://example.test/", WORDS, 0.4).result()
@@ -77,8 +85,31 @@ def test_a_changed_page_is_left_empty(monkeypatch, labels):
     assert not _fill(monkeypatch, boxes) and not any(box.words for box in boxes)
 
 
+def test_a_window_of_the_everyday_browser_is_never_filled(monkeypatch):
+    """它可能是使用者自己開的另一張掛號表。"""
+    boxes = [_Box(name) for name in LABELS]
+    assert not _fill(monkeypatch, boxes, folder="") and not any(box.words for box in boxes)
+
+
 def test_a_box_that_does_not_keep_the_words_is_not_called_filled(monkeypatch):
     assert not _fill(monkeypatch, [_Box(LABELS[0]), _Box(LABELS[1], keeps=False), _Box(LABELS[2]), _Box(LABELS[3])])
+
+
+def test_filling_stops_when_the_dialog_is_closed(monkeypatch):
+    window = browser_form.FormWindow()
+    window._folder, window.unwanted = "own", True
+    monkeypatch.setattr(window, "_boxes", lambda _address: [_Box(name) for name in LABELS])
+    with ThreadPoolExecutor(1) as own:
+        assert not own.submit(window.fill, "https://example.test/", WORDS, 5).result()
+
+
+@pytest.mark.parametrize("admin", [0, 1])
+def test_an_administrator_only_uses_browsers_registered_for_the_whole_computer(monkeypatch, admin):
+    asked = []
+    monkeypatch.setattr(browser_form.ctypes.windll.shell32, "IsUserAnAdmin", lambda: admin)
+    monkeypatch.setattr(browser_form.winreg, "QueryValue", lambda root, _path: asked.append(root) or "")
+    assert not browser_form._browsers()
+    assert (browser_form.winreg.HKEY_CURRENT_USER in asked) is not bool(admin)
 
 
 def test_left_over_folders_are_removed_but_not_those_in_use(monkeypatch, tmp_path):
@@ -139,9 +170,17 @@ def test_the_next_browser_is_used_when_the_first_shows_nothing(monkeypatch, tmp_
 
 def test_waiting_ends_early_when_the_browser_is_gone(monkeypatch):
     window = browser_form.FormWindow()
+    window._folder = "nothing-uses-this"
     monkeypatch.setattr(browser_form, "_browser_windows", lambda: [])
     begin = time.monotonic()
     assert not window._appeared(seconds=30, gone=0.3) and time.monotonic() - begin < 20
+
+
+def test_a_slow_everyday_browser_is_waited_for(monkeypatch):
+    window, begin = browser_form.FormWindow(), time.monotonic()
+    monkeypatch.setattr(browser_form, "_browser_windows", lambda: [7] if time.monotonic() - begin > 0.8 else [])
+    monkeypatch.setattr(browser_form.win32gui, "SetForegroundWindow", lambda _window: None)
+    assert window._appeared(seconds=10, gone=0.2)
 
 
 def test_the_browser_is_private_and_nothing_personal_is_on_its_command_line(monkeypatch, tmp_path):
@@ -155,7 +194,7 @@ def test_the_browser_is_private_and_nothing_personal_is_on_its_command_line(monk
 
 # ── 視窗 ─────────────────────────────────────────────────────────────
 class _Window:
-    opens, fills = True, True
+    opens, fills, unwanted = True, True, False
     made: list[_Window] = []
 
     def __init__(self):
@@ -208,6 +247,24 @@ def test_the_page_is_filled_and_the_rest_is_left_to_the_user(tk_root, caplog):
     assert "我不是機器人" in _text(dialog) and "送出查詢" in _text(dialog)
     assert "A123456789" not in caplog.text
     dialog.destroy()
+
+
+def test_closing_the_dialog_first_leaves_nothing_filled_or_behind(tk_root):
+    class Slow(_Window):
+        def fill(self, address, words):
+            end = time.monotonic() + 20
+            while not self.unwanted and time.monotonic() < end:
+                time.sleep(0.02)
+            return False
+
+        def close(self):
+            self.calls.append(("close",))
+    dialog = _run(tk_root, Slow, "65", "開啟院方網頁並填好", lambda _d: ("open", booking.RECORDS_PAGE + "#form02") in _Window.made[0].calls)
+    dialog.destroy()
+    end = time.monotonic() + 10
+    while ("clean",) not in _Window.made[0].calls and time.monotonic() < end:
+        time.sleep(0.02)
+    assert _Window.made[0].calls[1:] == [("close",), ("clean",)]
 
 
 def test_when_it_cannot_fill_it_says_so(tk_root):

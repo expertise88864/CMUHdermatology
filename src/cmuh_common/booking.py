@@ -99,7 +99,7 @@ def clean_patient(typed: str) -> tuple[str, str]:
 def clean_birthday(month: str, day: str) -> tuple[str, str]:
     try:
         found = date(2000, int(month), int(day))        # 2000 年有 2/29
-    except ValueError:
+    except (ValueError, OverflowError):
         raise NotBooked("請輸入生日的月和日，例如 1 月 5 日。") from None
     return f"{found.month:02d}", f"{found.day:02d}"
 
@@ -109,7 +109,7 @@ def clean_birth_date(year: str, month: str, day: str, today: date) -> tuple[str,
     try:
         typed = int(year)
         found = date(typed if typed > 999 else typed + 1911, int(month), int(day))
-    except ValueError:
+    except (ValueError, OverflowError):
         raise NotBooked("請輸入完整的生日，例如 65 年 10 月 9 日。") from None
     if not 1911 < found.year or found > today:
         raise NotBooked("生日的年不對，請再看一次。")

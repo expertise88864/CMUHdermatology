@@ -163,10 +163,13 @@ LINES = (
 )
 
 
+_LOOK_AHEAD = 32             # 天。春節前一晚的末班車開走後，下一班在八天以後；只找八天的話主程式會打不開
+
+
 def departures(way: Way, now: datetime) -> Iterator[Departure]:
     """從現在起的每一班，今天沒有了就接著明天、後天。開車的那一分鐘內還算這一班。"""
     this_minute, staff = now.replace(second=0, microsecond=0), way.staff.split()
-    for ahead in range(8):
+    for ahead in range(_LOOK_AHEAD):
         day = (now + timedelta(days=ahead)).date()
         times = way.times(day)
         for text in times:

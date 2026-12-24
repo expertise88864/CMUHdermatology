@@ -130,10 +130,14 @@ class _Node:
 
 
 def _browsers() -> list[tuple[str, str]]:
-    """裝了的瀏覽器：(執行檔, 無痕模式的參數)。先用 Edge，每台 Windows 都有。"""
-    found = []
+    """裝了的瀏覽器：(執行檔, 無痕模式的參數)。先用 Edge，每台 Windows 都有。
+
+    以系統管理員身分執行時，只認整台電腦共用的登記：使用者自己的那一份，一般程式就能改成別的執行檔。
+    """
+    everyone, found = winreg.HKEY_LOCAL_MACHINE, []
+    places = (everyone,) if ctypes.windll.shell32.IsUserAnAdmin() else (winreg.HKEY_CURRENT_USER, everyone)
     for name, private in _BROWSERS:
-        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for root in places:
             try:
                 path = winreg.QueryValue(root, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}")
             except OSError:
@@ -184,6 +188,7 @@ class FormWindow:
 
     def __init__(self) -> None:
         self._folder = ""
+        self.unwanted = False                   # 使用者先關掉對話框了：還沒填的就不填
         self._before: set[int] = set()          # 不用臨時資料夾時，開之前就有的瀏覽器視窗
 
     def open(self, address: str, size: tuple[int, int], place: tuple[int, int]) -> bool:
@@ -227,7 +232,7 @@ class FormWindow:
                 except pywintypes.error:
                     pass                        # 別的程式正在最前面；視窗還是開著
                 return True
-            if waited > gone and not self._processes():
+            if self._folder and waited > gone and not self._processes():
                 return False
             time.sleep(0.2)
         return False
@@ -251,12 +256,17 @@ class FormWindow:
         return []
 
     def fill(self, address: str, words: Sequence[tuple[str, str]], seconds: float = 25) -> bool:
-        """`words` 是（這一格名稱裡要有的字, 要填的字）。等空格出現，數目和名稱都對才填，再讀回來核對。"""
+        """`words` 是（這一格名稱裡要有的字, 要填的字）。等空格出現，數目和名稱都對才填，再讀回來核對。
+
+        只填用臨時資料夾開的視窗。平常的瀏覽器分不出哪個視窗是這裡開的，可能填到使用者自己開的另一張，所以不填。
+        """
+        if not self._folder:
+            return False
         ole = ctypes.OleDLL("ole32")
         ole.CoInitializeEx(None, 0)
         try:
             end = time.monotonic() + seconds
-            while time.monotonic() < end:
+            while time.monotonic() < end and not self.unwanted:
                 done = self._try(address, words)
                 if done is not None:
                     return done

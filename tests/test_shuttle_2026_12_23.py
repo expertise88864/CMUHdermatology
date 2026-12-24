@@ -4,7 +4,7 @@ from __future__ import annotations
 import inspect
 import itertools
 import tkinter as tk
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
@@ -194,6 +194,27 @@ def test_the_last_line_is_not_cut_off(tk_root, size, scale):
     window.destroy()
 
 
+@pytest.mark.parametrize(("day", "text"), [(date(2026, 12, 25), "10:00"), (date(2026, 12, 24), "18:11"), (date(2026, 12, 24), "10:20")])
+@pytest.mark.parametrize("size", ["972x820", "1070x820", "1500x900"])
+def test_words_never_lie_on_top_of_each_other(tk_root, size, day, text):
+    window = tk.Toplevel(tk_root)
+    window.geometry(size)
+    page = ShuttlePage(window, theme.Fonts(tk_root), lambda: _at(day, text))
+    page.pack(fill="both", expand=True)
+    window.update()
+    window.update()
+    for line, back in itertools.product(shuttle.LINES, (False, True)):
+        page.back.set(back)
+        page.choose(line)
+        for canvas in (page.next, page.stops, page.board):
+            boxes = [(canvas.bbox(item), canvas.itemcget(item, "text")) for item in canvas.find_all() if canvas.type(item) == "text"]
+            for (one, said), (other, also) in itertools.combinations([box for box in boxes if box[1]], 2):
+                across = min(one[2], other[2]) - max(one[0], other[0])
+                down = min(one[3], other[3]) - max(one[1], other[1])
+                assert across <= 2 or down <= 6, (line.key, back, said, also)      # 字框上下本來就留白
+    window.destroy()
+
+
 @pytest.mark.parametrize(("stop", "words"), [
     ("國際醫療教研服務中心", "國際醫療教研\n服務中心"), ("急重症大樓門口", "急重症大樓\n門口"), ("復健長照／產後護理", "復健長照／\n產後護理"), ("太原火車站", "太原\n火車站")])
 def test_long_stops_break_between_words(stop, words):
@@ -341,6 +362,13 @@ def test_a_day_that_is_over_is_faded_but_other_days_are_not(page):
     assert _faded(page) == 0
 
 
+def test_every_line_has_a_next_bus_on_any_evening():
+    """2027 春節連放七天：前一晚只找八天會找不到下一班，側邊欄就建不起來（2026-12-24 審查）。"""
+    for line, ahead in itertools.product(shuttle.LINES, range(400)):
+        now = datetime.combine(date(2026, 12, 24) + timedelta(days=ahead), datetime.max.time())
+        assert next(shuttle.departures(line.there, now)) and next(shuttle.departures(line.back, now))
+
+
 def test_opening_the_page_again_and_midnight_both_go_back_to_today(page, monkeypatch):
     page.kind.set(6)
     page._opened()
@@ -351,6 +379,16 @@ def test_opening_the_page_again_and_midnight_both_go_back_to_today(page, monkeyp
     page._tick()
     page._stop()
     assert page.kind.get() == 5
+
+
+def test_a_day_chosen_after_a_night_on_another_page_stays(page, monkeypatch):
+    page._today = date(2026, 12, 22)
+    page._opened()
+    page.kind.set(6)
+    monkeypatch.setattr(page, "winfo_viewable", lambda: True)
+    page._tick()
+    page._stop()
+    assert page.kind.get() == 6
 
 
 def test_other_situations_are_explained(page):
