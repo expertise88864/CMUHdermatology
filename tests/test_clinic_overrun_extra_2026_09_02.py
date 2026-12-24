@@ -104,6 +104,15 @@ class TestTheOverrunRoomsCurrentSessionIsPolled:
         ("--", 0, True, False, False), ("--", 3, True, False, True), ("--", 0, True, True, True), ("--", 0, False, True, False)])
     def test_when_a_clinic_has_begun(self, light, completed, activity, past_end, begun):
         assert _has_begun(light, completed, activity, past_end) is begun
+        assert not _has_begun(light, completed, activity, past_end, old=True)       # 連不上時拿到的舊資料
+
+    def test_old_data_while_the_network_is_down_does_not_count(self, monkeypatch):
+        h = _Host()
+        monkeypatch.setattr(m.time, "sleep", lambda _s: None)
+        h._reg64_last_backoff_skip = True
+        h._fake_results[("101", "3")] = {"reg64_time_code": "3", "doc_name": "王醫師", "light": "5"}
+        h._poll_overrun_current_sessions([("101", "3")])
+        assert h._today_sessions.ended("王醫師", "晚上") is None
 
     @pytest.mark.parametrize("light, called", [("5", True), (182, True), ("--", False), ("0", False), ("", False), (None, False), ("休", False)])
     def test_a_number_on_the_light_means_it_has_begun(self, light, called):
