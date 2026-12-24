@@ -44,7 +44,9 @@ def test_the_smallest_window_fits_every_screen(factor, monitors, size):
 
 class _Window(WindowMemoryMixin):
     def __init__(self, page="設定"):
-        self.root, self.opened, self.page = SimpleNamespace(minsize=lambda *size: setattr(self, "smallest", size)), [], page
+        self.root, self.opened, self.page = SimpleNamespace(
+            minsize=lambda *size: setattr(self, "smallest", size),
+            winfo_screenwidth=lambda: 1366, winfo_screenheight=lambda: 768), [], page
         self._shell_fonts = SimpleNamespace(factor=2.0)
         self.notebook = SimpleNamespace(select=lambda: "t", tab=lambda _t, _k: self.page)
 
@@ -62,6 +64,15 @@ def desk(tmp_path, monkeypatch):
     monkeypatch.setattr(window_memory, "place_tk_window_on_preferred_monitor",
                         lambda _w: setattr(desk, "default", desk.default + 1))
     return desk
+
+
+def test_the_window_has_a_smallest_size_even_when_the_screens_are_unknown(desk, monkeypatch):
+    window = _Window()
+    window._restore_window()
+    assert window.smallest == (1280, 800)
+    monkeypatch.setattr(window_memory, "get_active_physical_monitors", list)
+    window._restore_window()
+    assert window.smallest == (1229, 645) and desk.default
 
 
 def _open_and_close(page):

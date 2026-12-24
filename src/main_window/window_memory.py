@@ -72,8 +72,9 @@ class WindowMemoryMixin:
         self._window_opened = True
         saved = load_json_dict(get_conf_path(FILENAME), {}, merge_defaults=False)
         monitors = get_active_physical_monitors()
-        if monitors:
-            self.root.minsize(*smallest_size(self._shell_fonts.factor, monitors))
+        # 讀不到螢幕清單時，照 Tk 說的主螢幕大小
+        screens = monitors or [MonitorRect(0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight(), True)]
+        self.root.minsize(*smallest_size(self._shell_fonts.factor, screens))
         place = usable_place(saved, monitors)
         if place is None or not set_window_place(self.root, place, bool(saved.get("maximised"))):
             place_tk_window_on_preferred_monitor(self.root)
