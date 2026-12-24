@@ -182,11 +182,13 @@ def test_the_countdown_is_top_left_and_the_map_on_the_right(page):
 def test_the_last_line_is_not_cut_off(tk_root, size, scale):
     """2026-12-24 使用者回報：1920×1080 的螢幕，清單最後一列只看得到一點點。"""
     window = tk.Toplevel(tk_root)
+    window.overrideredirect(True)                   # 有外框的視窗不能比螢幕大；自動檢查的螢幕只有 1024×768
     window.geometry(size)
     page = ShuttlePage(window, theme.Fonts(tk_root, scale), lambda: _at(WEDNESDAY, "16:36"))
     page.pack(fill="both", expand=True)
     window.update()
     window.update()
+    assert f"{window.winfo_width()}x{window.winfo_height()}" == size
     area = page.winfo_children()[0]
     assert area.body.winfo_height() <= area._canvas.winfo_height()
     bottom = max(page.board.bbox("all")[3], page.day.bbox("all")[3] - page.day.winfo_height() + page.board.winfo_height())
