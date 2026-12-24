@@ -5,7 +5,7 @@
 
 原則和 `his_input.py` 相同，**不確定就不寫**：
   * 欄位靠相對位置認，不寫死座標；數目、排列或原本的內容有一點不像，就停下來；
-  * 每打一格之前重看一次病歷和病人橫幅，換了病人或內容變了就停；
+  * 每打一格之前重看一次病歷和診斷欄，內容變了就停；是哪一位病人由醫師自己看（使用者 2026-12-24）；
   * 打完要讀回來，而且旁邊的 ICD-9 要自己帶出來，才算成功；沒帶出來就不再打下一格。
 
 病歷文字只在記憶體裡比對，不寫進任何紀錄。
@@ -18,7 +18,6 @@ import re
 import time
 from collections.abc import Sequence
 from ctypes import wintypes
-from datetime import date
 from typing import NamedTuple
 
 from cmuh_common.action_ledger import OUTCOME_FAILED, OUTCOME_OK, SURFACE_HIS_FIELD
@@ -38,7 +37,6 @@ from cmuh_common.his_window import (
 )
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import _sleep_interruptible, check_stop
-from cmuh_common.patient_locator import parse_banner
 from cmuh_common.win32_safe import WIN_ENUM_TIMEOUT_SEC, call_with_timeout
 
 PAIRS = 6                       # HIS 最多幾個診斷
@@ -48,10 +46,6 @@ _FILLED_WITHIN = 2.5            # 打完之後，等 HIS 帶出另一格的秒�
 _SHOWN_WITHIN = 0.6             # 字送過去之後，等那一格顯示出來的秒數
 _LEFT_WITHIN = 0.1              # ICD-9 出來之後，等 HIS 把游標移走的秒數
 _LOOK = 0.01                    # 等的時候多久看一次；一好就往下做，不固定等
-_BANNER_WITHIN = 0.3            # 找病人橫幅最多花幾秒
-_BANNER_WAIT_MS = 120
-_NUMBER = "號碼"
-_LONG_NUMBER = re.compile(r"(?<!\d)\d{6,10}(?!\d)")
 _EM_SETSEL = 0x00B1
 
 
@@ -97,8 +91,6 @@ class Chart(NamedTuple):
     texts: tuple[str, ...]
     pairs: tuple[Pair, ...]
     codes: tuple[tuple[str, str], ...]              # 每一組現在的 ICD-10、ICD-9
-    banner: int = 0                                 # 寫著診間、診號的那一條；找不到是 0
-    patient: tuple[tuple[str, str], ...] = ()       # 那一條的診間、診號、病歷號，只用來比對有沒有換病人
 
 
 # ── 認欄位 ──────────────────────────────────────────────────────────
@@ -160,37 +152,6 @@ def _text(control: Control) -> str:
     return text
 
 
-def _patient(hwnd: int) -> tuple[tuple[str, str], ...]:
-    """這個控制項寫的是哪一位病人；不是病人橫幅就回空的。不含姓名、生日。
-
-    橫幅的寫法改了、認不出來時，用上面的長號碼（病歷號之類）代替；只在記憶體裡比對，不寫進任何紀錄。"""
-    text, ok = _wm_gettext_timeout_ex(hwnd, timeout_ms=_BANNER_WAIT_MS)
-    if not ok:
-        return ()
-    if known := parse_banner(text):
-        return tuple(sorted(known.items()))
-    today = date.today()
-    dates = {f"{today:%Y%m%d}", f"{today.year - 1911}{today:%m%d}"}         # 每位病人都一樣，不能拿來分辨
-    return tuple((_NUMBER, number) for number in _LONG_NUMBER.findall(text) if number not in dates)
-
-
-def _find_patient(controls: Sequence[Control], pairs: Sequence[Pair]) -> tuple[int, tuple[tuple[str, str], ...]]:
-    """診斷欄上面找病人橫幅。兩位病人的病歷都空白，或套同一個範本時，只有這裡看得出換了人。"""
-    deadline, spare = time.monotonic() + _BANNER_WITHIN, None
-    for control in sorted((c for c in controls if c.bottom <= pairs[0].icd10.top + 4), key=lambda c: c.top):
-        if time.monotonic() > deadline:
-            break
-        if patient := _patient(control.hwnd):
-            if patient[0][0] != _NUMBER:
-                return control.hwnd, patient
-            spare = spare or (control.hwnd, patient)
-    if spare:
-        logging.info("[診斷碼] 認不出病人橫幅，改用病歷上方的號碼比對")
-        return spare
-    logging.info("[診斷碼] 找不到病人橫幅，只比對病歷內容")
-    return 0, ()
-
-
 def _log_layout(controls: Sequence[Control], main_box: wintypes.RECT) -> None:
     """認不出欄位時，記下各欄位的種類與位置（不記內容），之後才有辦法調整。"""
     logging.warning("[診斷碼] 認不出欄位：%s", [
@@ -218,8 +179,7 @@ def read_chart() -> Chart:
         _record_his_action(SURFACE_HIS_FIELD, "帶入診斷碼", main_hwnd=main, target="field:診斷", outcome=OUTCOME_FAILED,
                            detail=Reason("field_value_unexpected"))
         raise Stopped("診斷欄裡有不像診斷碼的內容，為了避免打錯欄位，沒有輸入。")
-    banner, patient = _find_patient(controls, pairs)
-    return Chart(main, memos, tuple(_text(memo) for memo in memos), pairs, codes, banner, patient)
+    return Chart(main, memos, tuple(_text(memo) for memo in memos), pairs, codes)
 
 
 # ── 輸入 ───────────────────────────────────────────────────────────
@@ -232,15 +192,14 @@ def _same(one: str, other: str) -> bool:
     return one.replace(".", "").strip().upper() == other.replace(".", "").strip().upper()
 
 
-def _same_patient(chart: Chart) -> None:
+def _same_notes(chart: Chart) -> None:
     check_stop()
-    if (_find_hospital_main_window() != chart.main or tuple(_text(memo) for memo in chart.memos) != chart.texts
-            or chart.banner and _patient(chart.banner) != chart.patient):
+    if _find_hospital_main_window() != chart.main or tuple(_text(memo) for memo in chart.memos) != chart.texts:
         raise Stopped(_CHANGED)
 
 
 def _still_same(chart: Chart, number: int) -> None:
-    _same_patient(chart)
+    _same_notes(chart)
     pair = chart.pairs[number]
     if (_text(pair.icd10).strip().upper(), _text(pair.icd9).strip().upper()) != chart.codes[number]:
         raise Stopped(_CHANGED)
@@ -255,7 +214,7 @@ def _type(chart: Chart, field: int, code: str) -> bool:
             if send_chars_to_window(field, code, pause=0) and _shows(field, code):
                 if wait_field_focus(field, timeout=0):      # 打字時游標被移走：HIS 可能已經拿半截代碼去查，重打一次
                     return True
-    _same_patient(chart)                                    # 前面可能等了一會兒，重打之前再看一次是不是同一位病人
+    _same_notes(chart)                                    # 前面可能等了一會兒，重打之前再看一次內容有沒有變
     logging.info("[診斷碼] 不能直接輸入，改成點那一格")
     return _replace_edit_text(field, code, main_hwnd=chart.main)
 

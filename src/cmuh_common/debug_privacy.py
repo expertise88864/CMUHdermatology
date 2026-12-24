@@ -128,8 +128,15 @@ def store_page_source_enabled(path=None) -> bool:
 _PHOTOTHERAPY_LINE = re.compile(r"\bn?b?-?uv[ab]?\d*\b|nbuvb|excimer|\bphoto ?(?:therapy|tx)|光療|照光|紫外線|準分子", re.IGNORECASE)
 
 
-# 劑量、次數、年份都不超過四位數；更長的（病歷號、電話、身分證號）和分段寫的電話都換掉
-_LONG_NUMBER = re.compile(r"\d{2,4}[-\s]\d{3,4}[-\s]\d{3,4}(?!\d)|\d{5,}")
+# 只留看得出是日期、劑量、次數的數字；其他的（病歷號、電話、身分證號）每一位換成 #，格式還看得出來
+_END = r"(?!\d|[-–./]\d|[\s)）]*[-–]?\s*\d{3})"
+_DOSE_NUMBER = re.compile(
+    r"(?<![\d/.-])(?:(?:19|20)\d\d|1\d\d)[/.-]\d{1,2}[/.-]\d{1,2}(?![\d-])"                     # 日期
+    r"|(?<![\d/.-])\d{1,2}/\d{1,2}(?![\d/-])"
+    r"|(?<![\d/.-])\d{1,4}(?:\.\d)?(?=\s*(?:mj|j\b|cm|m?w\b|x\b|%|焦|毫|次|週|天|日|月))|(?<=cm)\d"      # 有單位
+    r"|[(（]\s*\d{1,3}\s*[)）]" + _END +                                                          # 次數
+    r"|(?:uv[ab]?|excimer|dos(?:e|age)|increased?|add|inc|decreased?|dec|reduced?|taper|lower|by|to|max(?:imum)?|limit|minus|plus"
+    r"|每次|增加|增|加|減少|減量|減到|減|降到|降低|調降|到|至|最大|最高|上限|劑量)\s*[:：,，=]?\s*\d{1,4}" + _END, re.IGNORECASE)
 # 照光那一行也可能夾著別的病情：只留數字、標點和寫劑量會用到的字，其他字換成 □
 _DOSE_WORDS = frozenset(
     "uv uva uvb nb nbuvb bb excimer phototherapy photo therapy tx mj j cm m mw s sec on in at to by of the and if for from then "
@@ -142,8 +149,16 @@ _DOSE_PIECE = re.compile(
     r"|([A-Za-z]+)|([\u3400-\u9fff]+?)")
 
 
+def _hide_numbers(text: str) -> str:
+    out, at = [], 0
+    for known in _DOSE_NUMBER.finditer(text):
+        out += [re.sub(r"\d", "#", text[at:known.start()]), known[0]]
+        at = known.end()
+    return "".join(out) + re.sub(r"\d", "#", text[at:])
+
+
 def _only_dose(text: str) -> str:
-    kept = _DOSE_PIECE.sub(lambda m: m[0] if m[1] or (m[2] or "").lower() in _DOSE_WORDS else "□", _LONG_NUMBER.sub("□", text))
+    kept = _DOSE_PIECE.sub(lambda m: m[0] if m[1] or (m[2] or "").lower() in _DOSE_WORDS else "□", _hide_numbers(text))
     return re.sub(r"□(?:[\s□]*□)?", "□", kept)
 
 

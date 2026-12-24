@@ -13,6 +13,8 @@ import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common import debug_privacy as dp  # noqa: E402
@@ -518,7 +520,17 @@ def test_other_illnesses_on_or_near_a_phototherapy_line_are_left_out():
     assert not any(word in kept for word in ("HIV", "肝", "帶原", "hepatitis"))
 
 
-def test_long_numbers_on_a_phototherapy_line_are_left_out():
-    kept = dp.phototherapy_lines("UVB: 1200 mj/cm2 (105) on 2026/12/15, 2026-12-20, MAX:1500 24994923 A123456789 0912-345-678 04-22052121 0912 345 678")
-    assert "UVB: 1200 mj/cm2 (105) on 2026/12/15, 2026-12-20" in kept and "1500" in kept
-    assert not any(part in kept for part in ("24994923", "123456", "345", "678", "2205", "0912"))
+@pytest.mark.parametrize("number", ["24994923", "A123456789", "0912-345-678", "0912 345 678", "04-22052121", "(04) 2205-2121", "(04)22052121",
+                                    "（04）2205 2121", "04/2205-2121", "0912-34-5678", "#C0024322", "分機 2205", "to 2205-2121", "886.4.2205.2121"])
+def test_other_numbers_on_a_phototherapy_line_are_left_out(number):
+    kept = dp.phototherapy_lines("UVB: 1200 mj/cm2 (105) on 2026/12/15, MAX:1500 " + number)
+    known = "UVB: 1200 mj/cm2 (105) on 2026/12/15, MAX:"
+    assert kept.startswith(known)
+    rest = kept.removeprefix(known).removeprefix("1500")         # 緊跟著不明的號碼時，連上限也一起遮掉：寧可多遮
+    assert sum(letter.isdigit() for letter in rest) <= 2, kept
+
+
+@pytest.mark.parametrize("line", ["UVB: 950 mj/cm2(15) on 2026/12/15, increase 50 each time, MAX:1500", "NB-UVB 1200 (39) on 115/12/15 maintain dose",
+                                  "Excimer 300 mj (2) on 12/15 每次增加 50 上限 900", "UVB:800mj/cm2 (05) on 2026-12-15, 每次加50"])
+def test_the_dose_line_itself_stays_readable(line):
+    assert dp.phototherapy_lines(line) == line

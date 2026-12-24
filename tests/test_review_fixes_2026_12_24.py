@@ -9,7 +9,7 @@ from test_diagnosis_fill_2026_12_23 import App, Hospital, _rows
 
 from cmuh_common import his_diagnosis as his
 from cmuh_common import ui_theme as theme
-from cmuh_common.his_diagnosis import Control, Stopped
+from cmuh_common.his_diagnosis import Stopped
 from cmuh_common.hotkey_state import SubsystemInterrupted
 from dxcodes.book import Book
 from dxcodes.notes import Reader, _three_months_before
@@ -89,52 +89,7 @@ def test_opening_a_group_keeps_what_was_searched_for(book):
 
 
 # ── 打進醫院系統 ──
-def _banner(room="101", seq="7", chart="12345678"):
-    return f"1151224 上午 {room}診 {seq}號 {chart}"
-
-
-def _with_banner(monkeypatch, text, **more):
-    hospital = Hospital(monkeypatch, **more)
-    bar = Control(9000, "tpanel", 0, 0, 900, 24)
-    hospital.controls = [bar, *hospital.controls]
-    hospital.text[9000] = text
-    monkeypatch.setattr(his, "_wm_gettext_timeout_ex", lambda hwnd, timeout_ms=2500: (hospital.text[hwnd], True))
-    return hospital
-
-
-def test_two_blank_charts_are_told_apart_by_the_patient_line(monkeypatch):
-    assert his.parse_banner(_banner()), "範例橫幅要像真的"
-    hospital = _with_banner(monkeypatch, _banner())
-    chart = his.read_chart()
-    assert chart.banner == 9000 and chart.patient
-    hospital.text[9000] = _banner(seq="8", chart="87654321")
-    with pytest.raises(Stopped, match="換了病人"):
-        his.write_codes(chart, [(0, "I10")], [])
-    assert hospital.typed == []
-
-
-def test_an_unfamiliar_patient_line_is_compared_by_its_number(monkeypatch):
-    """橫幅的寫法認不出來時，兩份空白病歷仍然要分得出來；今天的日期不算。"""
-    today = date.today()
-    line = f"{today.year - 1911}{today:%m%d} 病歷號 {{}} 複診"
-    hospital = _with_banner(monkeypatch, line.format("12345678"))
-    assert not his.parse_banner(hospital.text[9000])
-    chart = his.read_chart()
-    assert chart.banner == 9000 and [number for _name, number in chart.patient] == ["12345678"]
-    hospital.text[9000] = line.format("87654321")
-    with pytest.raises(Stopped, match="換了病人"):
-        his.write_codes(chart, [(0, "I10")], [])
-    hospital.text[9000] = line.format("")
-    assert his.read_chart().banner == 0
-
-
-def test_the_same_patient_is_not_stopped(monkeypatch):
-    hospital, done = _with_banner(monkeypatch, _banner()), []
-    his.write_codes(his.read_chart(), [(0, "I10"), (1, "E11.9")], done)
-    assert done == ["I10", "E11.9"] and hospital.shown[:2] == ["I10", "E11.9"]
-
-
-def test_the_patient_is_checked_again_before_typing_with_the_mouse(monkeypatch):
+def test_the_notes_are_checked_again_before_typing_with_the_mouse(monkeypatch):
     hospital = Hospital(monkeypatch, texts=("HTN", "", ""))
     chart = his.read_chart()
 
