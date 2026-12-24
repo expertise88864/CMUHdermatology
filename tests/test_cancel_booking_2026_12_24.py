@@ -5,6 +5,7 @@ import logging
 import time
 import tkinter as tk
 from datetime import date, datetime
+from concurrent.futures import ThreadPoolExecutor
 from tkinter import ttk
 
 import pytest
@@ -59,7 +60,8 @@ WORDS = (("病歷號", "TEST"), ("年", "65"), ("月", "01"), ("日", "05"))
 def _fill(monkeypatch, boxes):
     window = browser_form.FormWindow()
     monkeypatch.setattr(window, "_boxes", lambda _address: boxes)
-    return window.fill("https://example.test/", WORDS, 0.4)
+    with ThreadPoolExecutor(1) as own:           # 和程式裡一樣在自己的執行緒：主執行緒的 COM 可能已被別的測試設成另一種模式
+        return own.submit(window.fill, "https://example.test/", WORDS, 0.4).result()
 
 
 def test_every_box_is_filled_and_read_back(monkeypatch):

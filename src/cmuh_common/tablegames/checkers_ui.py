@@ -33,6 +33,8 @@ def _ease(t: float) -> float:
 class CheckersWindow(ScaledGameWindow):
     BG = "#3b2414"
     FELT = "wood"
+    SAVE_FIELDS = ("game", "level", "n_players", "hinted")
+    SAVE_TYPES = (ck.Game, ck.Player)
     FX_TITLES = {"win": "全員到家！", "loss": "被搶先了", "draw": "和局"}
     SEAT_NAMES = ("你", "電腦甲", "電腦乙")
 
@@ -71,6 +73,21 @@ class CheckersWindow(ScaledGameWindow):
         if players:
             self.n_players = players
         self.new_game()
+
+    def stop_turn(self) -> None:
+        super().stop_turn()
+        self._stop_anim()
+
+    def resumed(self) -> None:
+        self.sel, self.hint_mv, self.recorded, self._waved, self._streak = None, None, False, False, 0
+        self.render()
+        self._next()
+
+    def started(self) -> bool:
+        return bool(self.game.history)
+
+    def progress_note(self) -> str:
+        return f"你到家 {self.game.arrived(0)}/10 顆"
 
     def close(self) -> None:
         self._stop_anim()

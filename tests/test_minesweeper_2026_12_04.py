@@ -256,6 +256,7 @@ def test_window_modes_sizes_theme_flags_and_hex_hit_test(tk_root, tmp_path):
         w.mode_box.current(1)                     # 六角形
         w.diff_box.current(0)
         w.new_game()
+        w.board.rng.seed(5)                       # 不固定時，偶爾第一下就整盤打開、直接過關
         _click(w, 40)
         assert w.board.placed and not w.generating
         hidden = next(i for i in range(w.board.n) if not w.board.opened[i])
@@ -307,30 +308,6 @@ def test_new_game_while_generating_discards_old_result(tk_root, tmp_path):
         assert w.board is not old and not w.board.placed and not w.generating
     finally:
         w.close()
-
-
-def test_leisure_tab_builds(tk_root):
-    import tkinter as tk
-    from tkinter import ttk
-    from cmuh_common.leisure_tab import build_leisure_tab
-    calls = []
-    frame = ttk.Frame(tk_root)
-    var = tk.BooleanVar(master=tk_root, value=False)
-    build_leisure_tab(frame, pet_var=var, on_pet_toggle=lambda: calls.append("pet"), pet_available=True,
-                      open_minesweeper=lambda: calls.append("ms"))
-
-    def walk(w):
-        yield w
-        for c in w.winfo_children():
-            yield from walk(c)
-    buttons = [w for w in walk(frame) if isinstance(w, ttk.Button)]
-    checks = [w for w in walk(frame) if isinstance(w, ttk.Checkbutton)]
-    assert [b.cget("text") for b in buttons] == [
-        "我的戰績", "大老二", "撿紅點", "牌七", "換色接龍", "麻將", "橋牌", "踩地雷", "五子棋", "象棋", "跳棋", "數獨", "數織",
-        "戀愛遊戲", "推理晚宴", "骰子撲克", "拉霸"] and len(checks) == 1
-    next(b for b in buttons if b.cget("text") == "踩地雷").invoke()
-    checks[0].invoke()
-    assert calls == ["ms", "pet"] and var.get() is True
 
 
 def test_daily_layout_depends_on_attempts_not_time():

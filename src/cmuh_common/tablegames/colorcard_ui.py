@@ -17,6 +17,8 @@ AI_DELAY_MS = 750
 
 class ColorCardWindow(ScaledGameWindow):
     FX_TITLES = {"win": "出完了！", "loss": "被搶先了"}
+    SAVE_FIELDS = ("game", "pending_wild")
+    SAVE_TYPES = (cc.Card, cc.Game)
     BG = "#24324a"
     FELT = True
 
@@ -43,6 +45,17 @@ class ColorCardWindow(ScaledGameWindow):
         self.hint_card = None
         self.render()
         self._next()
+
+    def resumed(self) -> None:
+        self.hint_card, self.recorded = None, False
+        self.render()
+        if self.pending_wild is not None:
+            self.say("選下一個顏色。")
+        else:
+            self._next()
+
+    def progress_note(self) -> str:
+        return f"你還有 {len(self.game.hands[0])} 張牌"
 
     # ── 流程 ──
     def _next(self) -> None:
@@ -98,6 +111,7 @@ class ColorCardWindow(ScaledGameWindow):
         g = self.game
         if g.over or g.turn != 0 or self.pending_wild is not None:
             return
+        self.touch()
         if g.drawn is None and g.options(0):
             self.say("你有牌可以出喔（也可以照規則抽一張）。")
         g.draw(0)

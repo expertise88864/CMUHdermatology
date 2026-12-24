@@ -44,6 +44,9 @@ class SlotsWindow(ScaledGameWindow):
         self.render()
         self.say("押注後按「拉！」（空白鍵）。代幣沒有任何價值，只是好玩。")
 
+    def progress(self) -> None:
+        """沒有下到一半的局；代幣每轉一次就存。"""
+
     # ── 代幣存檔 ──
     def _load(self) -> tuple:
         from ..atomic_io import safe_load_json_ex

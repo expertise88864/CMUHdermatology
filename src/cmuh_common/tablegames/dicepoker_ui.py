@@ -16,6 +16,7 @@ PIPS = {1: [(.5, .5)], 2: [(.25, .25), (.75, .75)], 3: [(.25, .25), (.5, .5), (.
 
 class DicePokerWindow(ScaledGameWindow):
     BG = "#2f3e46"
+    SAVE_TYPES = (dp.Game, dp.Player, dp.Sheet)
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="骰子撲克", game_id="dicepoker", records_path=records_path)
@@ -33,6 +34,15 @@ class DicePokerWindow(ScaledGameWindow):
         self.recorded = False
         self.render()
         self._status()
+
+    def resumed(self) -> None:
+        self.recorded = False
+        self.render()
+        self._status()
+
+    def progress_note(self) -> str:
+        me, cpu = self.game.me.sheet, self.game.cpu.sheet
+        return f"第 {min(13, len(me.filled) + 1)} 回合，{me.total()}：{cpu.total()}"
 
     def _status(self) -> None:
         g = self.game
@@ -52,6 +62,7 @@ class DicePokerWindow(ScaledGameWindow):
     def roll(self) -> None:
         if self.game.over or not self.game.me.roll():
             return
+        self.touch()
         self.render()
         self._status()
 

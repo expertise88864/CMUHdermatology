@@ -2,7 +2,7 @@
 """撲克牌桌視窗(大老二、撿紅點、牌七 共用;使用者 2026-12-08)。
 
 你坐下方,電腦坐右家、對家、左家(出牌順序:你 → 右家 → 對家 → 左家)。
-畫面用 960×640 的基準座標畫,再依畫布實際大小等比例放大並置中;可以拉大視窗或全螢幕(F11,Esc 離開)。
+畫面用 960×640 的基準座標畫,再依畫布實際大小等比例放大並置中;可以拉大視窗或全螢幕(F11)。Esc 馬上收起。
 電腦每一步間隔約 0.7 秒,看得到牠們出了什麼。一局結束記進「我的戰績」(settings/game_records.json)。
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ import random
 from typing import Any, Optional
 
 from .. import cardart
+from ..game_saves import Resumable
 from . import bigtwo, pickred, sevens
 from .deck import Card
 
@@ -24,7 +25,9 @@ GAMES = {"bigtwo": (bigtwo, "大老二"), "pickred": (pickred, "撿紅點"), "se
 FELT = ("#1f5f3f", "#2c7a52")
 
 
-class CardTableWindow:
+class CardTableWindow(Resumable):
+    SAVE_TYPES = (Card, bigtwo.Game, pickred.Game, sevens.Game)
+
     def __init__(self, root, *, game_id: str, records_path: str, rng: Optional[random.Random] = None) -> None:
         import tkinter as tk
         from tkinter import ttk
@@ -58,13 +61,13 @@ class CardTableWindow:
         self.cv.pack(fill="both", expand=True)
         self.cv.bind("<Configure>", lambda _e: self.render())
         self.cv.bind("<Button-1>", self._click)
-        for text, cmd in (("全螢幕", self.toggle_fullscreen), ("規則", self.show_rules), ("新局", self.new_game),
+        for text, cmd in (("收起 Esc", self.hide), ("全螢幕", self.toggle_fullscreen), ("規則", self.show_rules), ("新局", self.new_game),
                           ("提示", self.hint)) + ((("過", self.pass_turn), ("出牌", self.play_selected))
                                                 if game_id == "bigtwo" else ()):
-            ttk.Button(foot, text=text, command=cmd, width=7).pack(side="right", padx=(0, 4))
+            ttk.Button(foot, text=text, command=cmd, width=max(7, len(text))).pack(side="right", padx=(0, 4))
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: None if self.fx.active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
+        self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.win.bind("<Return>", lambda _e: self.play_selected())
         self._after = None
         self.game: Any = None                 # bigtwo.Game / pickred.Game / sevens.Game
@@ -84,9 +87,17 @@ class CardTableWindow:
         except Exception:  # noqa: BLE001
             return False
 
-    def present(self) -> None:
-        self.win.deiconify()
-        self.win.lift()
+    def stop_turn(self) -> None:
+        self._cancel()
+        self.fx.dismiss()
+
+    def resumed(self) -> None:
+        self.selected, self.hint_cards, self.prompt, self.recorded = set(), set(), "", False
+        self.render()
+        self._schedule_ai()
+
+    def progress_note(self) -> str:
+        return f"你還有 {len(self.game.hands[0])} 張牌"
 
     def close(self) -> None:
         self._cancel()
@@ -223,6 +234,7 @@ class CardTableWindow:
         g = self.game
         if g is None or g.over or g.turn != 0:
             return
+        self.touch()
         self.hint_cards = set()
         if kind == "hand":
             if self.game_id == "bigtwo":
@@ -265,6 +277,7 @@ class CardTableWindow:
         g = self.game
         if self.game_id != "bigtwo" or g is None or g.over or g.turn != 0:
             return
+        self.touch()
         if not g.pass_turn(0):
             self._say("現在是你自由出牌，不能過。")
             return

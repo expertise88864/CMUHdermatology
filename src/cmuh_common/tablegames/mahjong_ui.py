@@ -2,7 +2,7 @@
 """麻將視窗(使用者 2026-12-08)。你坐下方,出牌順序:你 → 右家 → 對家 → 左家。
 
 點手牌打出去;能胡、槓、碰、吃時畫面中間會出現按鈕(不要就按「過」)。
-一局結束列出台數與得失分;累計分數在這次開著視窗的期間一直加。莊家沒胡就換下一家當莊。
+一局結束列出台數與得失分;累計分數和莊家會跟著進度一起留下來。莊家沒胡就換下一家當莊。
 """
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ SUIT_COLOR = ("#c62828", "#1565c0", "#2e7d32")
 
 
 class MahjongWindow(ScaledGameWindow):
+    SAVE_FIELDS = ("game", "total", "hands_played", "dealer")
+    SAVE_TYPES = (mj.Game, mj.Meld)
     FX_AGAIN = "下一局"
     FX_AGAIN_METHOD = "next_hand"
 
@@ -67,6 +69,22 @@ class MahjongWindow(ScaledGameWindow):
                     self.dealer = (self.dealer + 1) % mj.PLAYERS
             self.hands_played += 1
         self.new_hand()
+
+    def finished(self) -> bool:
+        return False
+
+    def resumed(self) -> None:
+        self.hint_tile = None
+        self.recorded = False
+        if self.game.over:                            # 上次停在一局結束:直接開下一局
+            self.next_hand()
+            self.touch()
+            return
+        self.render()
+        self._next()
+
+    def progress_note(self) -> str:
+        return f"第 {self.hands_played + 1} 局，你累計 {self.total[0]:+d} 分"
 
     def _next(self) -> None:
         g = self.game
@@ -140,9 +158,9 @@ class MahjongWindow(ScaledGameWindow):
         g = self.game
         if g.over or g.turn != 0 or g.phase != "discard":
             return
-        self.hint_tile = g.ai_discard(0)
+        self.hint_tile = tile = g.ai_discard(0)
         self.render()
-        self.say(f"建議打「{mj.tile_name(self.hint_tile)}」。")
+        self.say(f"建議打「{mj.tile_name(tile)}」。")
 
     def _finish(self) -> None:
         g = self.game

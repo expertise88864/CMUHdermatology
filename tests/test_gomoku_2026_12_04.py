@@ -346,17 +346,11 @@ def test_leisure_tab_opens_gomoku_once(tk_root, tmp_path, monkeypatch):
     import tkinter as tk
     monkeypatch.setattr(paths, "get_conf_path", lambda name: str(tmp_path / name))
     frame = ttk.Frame(tk_root)
-    build_leisure_tab(frame, pet_var=tk.BooleanVar(master=tk_root), on_pet_toggle=lambda: None,
-                      pet_available=False, open_minesweeper=lambda: None)
+    page = build_leisure_tab(frame)
 
-    def walk(wd):
-        yield wd
-        for c in wd.winfo_children():
-            yield from walk(c)
-    btn = next(b for b in walk(frame) if isinstance(b, ttk.Button) and b.cget("text") == "五子棋")
     before = set(tk_root.winfo_children())
-    btn.invoke()
-    btn.invoke()                                              # 第二次只叫到前面,不開第二個
+    page._tiles["gomoku"]._command()
+    page._tiles["gomoku"]._command()                          # 第二次只叫到前面,不開第二個
     tops = [c for c in tk_root.winfo_children() if c not in before and isinstance(c, tk.Toplevel)]
     assert len(tops) == 1 and tops[0].title() == "五子棋"
     tops[0].destroy()

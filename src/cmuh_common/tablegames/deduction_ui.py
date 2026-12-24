@@ -19,6 +19,8 @@ MARK_CYCLE = {"": "?", "?": "✕", "✕": ""}
 class DeductionWindow(ScaledGameWindow):
     FX_TITLES = {"win": "真相大白！", "loss": "被搶先猜中", "draw": "懸案未解"}
     BG = "#2b2233"
+    SAVE_FIELDS = ("game", "pick", "asked")
+    SAVE_TYPES = (dd.Game, dd.Knowledge)
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="推理晚宴：誰偷吃了生日蛋糕？", game_id="deduction", records_path=records_path)
@@ -38,6 +40,14 @@ class DeductionWindow(ScaledGameWindow):
         self.recorded = False
         self.render()
         self._next()
+
+    def resumed(self) -> None:
+        self.recorded = False
+        self.render()
+        self._next()
+
+    def progress_note(self) -> str:
+        return f"已經有 {len(self.game.log)} 條紀錄"
 
     # ── 流程 ──
     def _next(self) -> None:
@@ -73,6 +83,7 @@ class DeductionWindow(ScaledGameWindow):
         g = self.game
         if g.over or g.turn != 0:
             return
+        self.touch()
         if self.asked:                          # 已經問過了:按推測 = 結束這一回合
             self.asked = False
             g.end_turn()

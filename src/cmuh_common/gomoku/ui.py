@@ -12,6 +12,7 @@ import random
 import threading
 from typing import Optional
 
+from ..game_saves import Resumable
 from . import ai, engine, records
 
 FONT = "Microsoft JhengHei UI"
@@ -30,7 +31,9 @@ THEMES = {
 COLOR_NAME = {engine.BLACK: "黑", engine.WHITE: "白"}
 
 
-class GomokuWindow:
+class GomokuWindow(Resumable):
+    game_id = "gomoku"
+
     def __init__(self, root, *, stats_path: str, rng: Optional[random.Random] = None) -> None:
         import tkinter as tk
         from tkinter import ttk
@@ -75,7 +78,8 @@ class GomokuWindow:
 
         self.cv = tk.Canvas(self.win, highlightthickness=0, bd=0, cursor="hand2")
         self.cv.pack(fill="both", expand=True)
-        self.cv.bind("<Configure>", lambda _e: self._fit())
+        for event in ("<Configure>", "<Map>"):         # 剛顯示出來時大小不會再變,只有 <Map>
+            self.cv.bind(event, lambda _e: self._fit())
         self.cv.bind("<Button-1>", self._click)
         self.cv.bind("<Motion>", self._motion)
         self.cv.bind("<Leave>", lambda _e: self._set_hover(None))
@@ -84,12 +88,13 @@ class GomokuWindow:
         foot.pack(fill="x")
         self.msg = ttk.Label(foot, text="", foreground="#2c7c76", font=(FONT, 10, "bold"))
         self.msg.pack(side="left")
-        ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right")
+        ttk.Button(foot, text="收起 Esc", command=self.hide).pack(side="right")
+        ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right", padx=(0, 4))
         ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right", padx=4)
         ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
         ttk.Button(foot, text="悔棋", command=self.undo).pack(side="right")
         ttk.Button(foot, text="新局", command=self.new_game).pack(side="right", padx=4)
-        ttk.Label(self.win, text="F2 新局、Ctrl+Z 悔棋、F11 全螢幕（視窗也可以拉大）。用了「提示」的那一局不列入戰績；中途開新局不算輸。",
+        ttk.Label(self.win, text="F2 新局、Ctrl+Z 悔棋、F11 全螢幕、Esc 收起，下次接著下。用了「提示」的那一局不列入戰績；中途開新局不算輸。",
                   foreground="#5b6a68", padding=(8, 0, 8, 8)).pack(fill="x")
 
         self.opp_box.current(self._index([i for i, _n in OPPONENTS], prefs.get("opponent"), 1))
@@ -103,7 +108,7 @@ class GomokuWindow:
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: None if self._fx().active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
+        self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.new_game()
 
     def _combo(self, parent, label: str, values: list, width: int, col: int):
@@ -159,6 +164,32 @@ class GomokuWindow:
         self._hover = None
         self._save_prefs()
         self._layout()
+        self._draw()
+        self._after_move()
+
+    # ── 進度：存走過的每一手，接回來時重走一遍 ──
+    def progress(self) -> Optional[dict]:
+        g = self.game
+        if not g.moves or g.over:
+            return None
+        return {"size": g.size, "rule": g.rule, "moves": list(g.moves), "level": self.level, "human": self.human,
+                "hinted": self.hinted}
+
+    def progress_note(self) -> str:
+        return f"{dict(OPPONENTS)[self.level]}，下了 {len(self.game.moves)} 手"
+
+    def restore(self, state: dict) -> None:
+        game = engine.Game(state["size"], state["rule"])
+        if not all(game.play(i) for i in state["moves"]) or game.over:
+            raise ValueError("棋步對不上")
+        self.opp_box.current([i for i, _n in OPPONENTS].index(state["level"]))
+        self.side_box.current([c for c, _n in SIDES].index(state["human"]))
+        self.rule_box.current(list(engine.RULES).index(game.rule))
+        self.size_box.current(engine.SIZES.index(game.size))
+        self.new_game()                             # 其他狀態照新局歸零,再換上原來的棋
+        self._think_id += 1
+        self.thinking = False
+        self.game, self.hinted = game, bool(state["hinted"])
         self._draw()
         self._after_move()
 
@@ -474,6 +505,7 @@ class GomokuWindow:
         top = tk.Toplevel(self.win)
         top.title("五子棋戰績")
         top.transient(self.win)
+        top.bind("<Escape>", lambda _e: self.hide())
         frm = ttk.Frame(top, padding=12)
         frm.pack(fill="both", expand=True)
         heads = ("對手", "規則", "勝", "敗", "和", "勝率", "目前連勝", "最多連勝")
@@ -506,14 +538,6 @@ class GomokuWindow:
             return bool(self.win.winfo_exists())
         except Exception:  # noqa: BLE001
             return False
-
-    def lift(self) -> None:
-        try:
-            self.win.deiconify()
-            self.win.lift()
-            self.win.focus_force()
-        except Exception:  # noqa: BLE001
-            pass
 
     def close(self) -> None:
         self._fx().dismiss()

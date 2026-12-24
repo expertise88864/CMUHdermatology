@@ -132,6 +132,48 @@ def rows(conf_path: Callable[[str], str]) -> list:
     return out
 
 
+ENDINGS = 69                                        # 等於 romance.engine.ALL_ENDING_COUNT；從那邊讀要載入全部劇本，太慢
+
+
+def short(conf_path: Callable[[str], str]) -> dict[str, str]:
+    """每個遊戲一句話的戰績（沒玩過的不在裡面）。"""
+    out: dict[str, str] = {}
+
+    def won(game_id: str, win: int, loss: int, streak: int = 0) -> None:
+        if win or loss:
+            out[game_id] = f"贏 {win}　輸 {loss}" + (f"　{streak} 連勝" if streak >= 2 else "")
+
+    for game_id in GENERIC_GAMES:
+        row = _d((_load(conf_path(GENERIC_FILE)) or {}).get(game_id))
+        if game_id in ("sudoku", "nonogram"):
+            if _int(row.get("win")):
+                out[game_id] = f"完成 {_int(row.get('win'))} 題"
+        elif game_id != "slots":
+            won(game_id, _int(row.get("win")), _int(row.get("loss")), _int(row.get("streak")))
+    mines = _load(conf_path("minesweeper_stats.json")) or {}
+    won("minesweeper", _int(mines.get("won")), max(0, _int(mines.get("played")) - _int(mines.get("won"))))
+    boards = [_d(row) for row in _d((_load(conf_path("gomoku_stats.json")) or {}).get("vs")).values()]
+    won("gomoku", sum(_int(row.get("win")) for row in boards), sum(_int(row.get("loss")) for row in boards),
+        max((_int(row.get("streak")) for row in boards), default=0))
+    coins = _d(_load(conf_path("slots.json")) or {}).get("coins")
+    if coins is not None:
+        out["slots"] = f"{_int(coins)} 枚代幣"
+    endings = (_load(conf_path("romance_save.json")) or {}).get("endings")
+    if isinstance(endings, list) and endings:
+        out["romance"] = f"結局 {len({e for e in endings if isinstance(e, str)})}/{ENDINGS}"
+    return out
+
+
+def daily_seconds(conf_path: Callable[[str], str], game_id: str, day: str) -> float:
+    """今天的每日一題花了幾秒；還沒完成是 0。"""
+    if game_id == "minesweeper":
+        value = _d((_load(conf_path("minesweeper_stats.json")) or {}).get("daily")).get(day)
+    else:
+        daily = _d(_d((_load(conf_path("puzzles.json")) or {}).get(game_id)).get("daily"))
+        value = daily.get(day if game_id == "sudoku" else f"d10|{day}")
+    return float(value) if isinstance(value, (int, float)) and value > 0 else 0.0
+
+
 def show_dialog(parent, conf_path: Callable[[str], str]) -> None:
     """「我的戰績」視窗:一個遊戲一列,每次打開都重新讀檔。"""
     import tkinter as tk

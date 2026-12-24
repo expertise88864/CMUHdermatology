@@ -1,78 +1,264 @@
-# -*- coding: utf-8 -*-
-"""主程式「休閒模式」分頁(2026-12-04 使用者定案:放在「設定」前面)。
+"""主程式的「休閒模式」頁：小蟎現況、繼續上次、今日挑戰、全部的遊戲（使用者 2026-12-24 定案的排法）。
 
-內容:桌面寵物小蟎的開關(從「小工具」分頁搬過來)、小遊戲(踩地雷、五子棋、撲克、棋類、戀愛遊戲)、我的戰績。
-主程式只呼叫 build_leisure_tab,把寵物勾選框的變數/回呼和開遊戲的回呼傳進來;
-五子棋沒傳回呼時由這裡自己開(視窗掛在分頁所在的主視窗下)。
+主程式只呼叫 `build_leisure_tab`。遊戲怎麼開在 `game_launcher`，小圖在 `game_pictures`，小蟎的卡片在 `desk_pet/card.py`。
 """
 from __future__ import annotations
 
 import logging
-from typing import Callable, Optional
+import tkinter as tk
+from collections.abc import Callable
+from datetime import date, datetime
+from tkinter import ttk
+from typing import Any
+
+from . import game_records, game_saves
+from . import ui_theme as theme
+from .desk_pet.card import PetCard
+from .game_launcher import DAILY, GAMES, Launcher
+from .ui_layout import PAGE_WIDTH, Columns, ScrollArea
+
+GROUPS = (("牌類", ("bigtwo", "pickred", "sevens", "colorcard", "mahjong", "bridge")),
+          ("棋類與益智", ("minesweeper", "gomoku", "xiangqi", "checkers", "sudoku", "nonogram")),
+          ("故事與運氣", ("romance", "deduction", "dicepoker", "slots")))
+_LOOK_EVERY_MS = 3000
+_RESUME_MOST = 3
 
 
-def build_leisure_tab(parent, *, pet_var, on_pet_toggle: Callable[[], None], pet_available: bool,
-                      open_minesweeper: Callable[[], None],
-                      open_gomoku: Optional[Callable[[], None]] = None) -> None:
-    from tkinter import ttk
+def build_leisure_tab(parent: Any, *, pet: Any = None, pet_var: Any = None,
+                      on_pet_toggle: Callable[[], None] = lambda: None, scale: float = 1.0) -> LeisurePage:
+    page = LeisurePage(parent, pet, pet_var, on_pet_toggle, scale)
+    page.pack(fill="both", expand=True)
+    return page
 
-    from .ui_layout import PAGE_WIDTH, Columns, ScrollArea, card, px, row, section
 
-    area = ScrollArea(parent, PAGE_WIDTH, centered=True)
-    area.pack(fill="both", expand=True)
-    page = area.body
-    section(page, "桌面寵物小蟎", first=True)
-    ttk.Checkbutton(
-        row(card(page), "寵物模式", "在桌面下緣爬來爬去，不會搶走 HIS 的輸入焦點。按右鍵可以餵食、換衣服、看圖鑑。"),
-        style="Switch.TCheckbutton", variable=pet_var, command=on_pet_toggle,
-        state="normal" if pet_available else "disabled").pack()
+def ago(at: float, now: datetime) -> str:
+    """「12 分鐘前」「昨天」「12/20」。"""
+    then = datetime.fromtimestamp(at)
+    minutes = int((now - then).total_seconds() // 60)
+    if minutes < 1:
+        return "剛剛"
+    if minutes < 60:
+        return f"{minutes} 分鐘前"
+    days = (now.date() - then.date()).days
+    if days == 0:
+        return f"{minutes // 60} 小時前"
+    return "昨天" if days == 1 else f"{then.month}/{then.day}"
 
-    head = ttk.Frame(page)
-    head.pack(fill="x", pady=(px(page, 26), px(page, 8)))
-    ttk.Button(head, text="我的戰績", command=lambda: _show_records(parent)).pack(side="right")
-    ttk.Label(head, text="小遊戲", style="Heading.TLabel", padding=0).pack(side="left")
-    ttk.Label(head, text="看診空檔放鬆一下，戰績只存在這台電腦。", style="Note.TLabel", padding=0).pack(side="left", padx=10)
 
-    def table(game_id: str) -> Callable[[], None]:
-        return _table_opener(parent, game_id)
+class LeisurePage(ScrollArea):
+    def __init__(self, parent: tk.Misc, pet: Any, shown: Any, on_toggle: Callable[[], None], scale: float) -> None:
+        super().__init__(parent, PAGE_WIDTH, centered=True)
+        self._fonts = fonts = theme.Fonts(self, scale)
+        self._games = Launcher(parent, self._changed)
+        self._timer = ""
+        self._seen: Any = None
+        body = self.body
+        PetCard(body, fonts, pet, shown, on_toggle).pack(fill="x")
 
-    def cards(game_id: str) -> Callable[[], None]:
-        return _cards_opener(parent, game_id)
+        pair = Columns(body, least=420, gap=16)
+        pair.pack(fill="x", pady=(fonts.px(16), 0))
+        self._resume = self._list_card(pair.add(), "繼續上次")
+        self._daily = self._list_card(pair.add(), "今日挑戰")
 
-    groups: tuple = (
-        ("牌類", (("大老二", "跟 3 位電腦玩家", cards("bigtwo")), ("撿紅點", "跟 3 位電腦玩家", cards("pickred")),
-                 ("牌七", "跟 3 位電腦玩家", cards("sevens")), ("換色接龍", "跟 3 位電腦玩家", table("colorcard")),
-                 ("麻將", "台灣十六張", table("mahjong")), ("橋牌", "電腦當你的同伴", table("bridge")))),
-        ("棋類與益智", (("踩地雷", "六種玩法，可選不用猜", open_minesweeper),
-                    ("五子棋", "跟電腦或兩人輪流", open_gomoku or _gomoku_opener(parent)),
-                    ("象棋", "跟電腦，三種難度", table("xiangqi")), ("跳棋", "跟一位或兩位電腦", table("checkers")),
-                    ("數獨", "每日一題", table("sudoku")), ("數織", "每日一題", table("nonogram")))),
-        ("故事與運氣", (("戀愛遊戲", "白袍之下，八種結局", _romance_opener(parent)),
-                    ("推理晚宴", "誰偷吃了生日蛋糕？", table("deduction")),
-                    ("骰子撲克", "跟電腦比總分", table("dicepoker")), ("拉霸", "只用虛擬代幣", table("slots")))),
-    )
-    columns = Columns(page, least=250, gap=12)
-    columns.pack(fill="x")
-    for title, games in groups:
-        box = ttk.Frame(columns.add(), style="Card.TFrame", padding=px(page, 14))
+        head = ttk.Frame(body)
+        head.pack(fill="x", pady=(fonts.px(22), 0))
+        ttk.Label(head, text="全部遊戲", font=fonts.get(17, bold=True), padding=0).pack(side="left")
+        ttk.Label(head, text="玩到一半按 Esc 收起來，下次接著玩。", font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(
+            side="left", padx=(fonts.px(12), 0), pady=(fonts.px(3), 0))
+        ttk.Button(head, text="我的戰績", command=self._show_records).pack(side="right")
+        self._tiles: dict[str, GameTile] = {}
+        for title, group in GROUPS:
+            ttk.Label(body, text=title, font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(
+                anchor="w", pady=(fonts.px(14), fonts.px(6)))
+            grid = _TileGrid(body, fonts.px(172), fonts.px(12))
+            grid.pack(fill="x")
+            for game_id in group:
+                self._tiles[game_id] = tile = GameTile(grid, fonts, GAMES[game_id].name, lambda g=game_id: self._games.open(g))
+                grid.add(tile)
+        _pictures_row(body)
+        self.follow_wheel()
+        self._waiting = list(self._tiles)
+        self.bind("<Map>", self._shown)
+        self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
+
+    def _list_card(self, column: ttk.Frame, title: str) -> ttk.Frame:
+        fonts = self._fonts
+        box = ttk.Frame(column, style="Card.TFrame", padding=(fonts.px(18), fonts.px(14)))
         box.pack(fill="both", expand=True)
-        box.columnconfigure(1, weight=1)
-        ttk.Label(box, text=title, style="Note.TLabel", padding=0).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
-        for line, (name, note, command) in enumerate(games, 1):
-            ttk.Button(box, text=name, command=command, width=8).grid(row=line, column=0, pady=4)
-            ttk.Label(box, text=note, style="Note.TLabel", padding=0).grid(row=line, column=1, sticky="w", padx=(10, 0))
-    _pictures_row(page)
-    area.follow_wheel()
+        ttk.Label(box, text=title, font=fonts.get(17, bold=True), padding=0).pack(anchor="w", pady=(0, fonts.px(6)))
+        rows = ttk.Frame(box)
+        rows.pack(fill="both", expand=True)
+        return rows
+
+    # ── 更新 ──
+    def _shown(self, _event: Any) -> None:
+        self._look()
+        if self._waiting:
+            self.after(30, self._next_picture)
+
+    def _next_picture(self) -> None:
+        """小圖一張一張畫，畫面不會卡住。"""
+        if self._waiting:
+            game_id = self._waiting.pop(0)
+            try:
+                from .game_pictures import picture
+                self._tiles[game_id].picture(picture(game_id, self._fonts.factor * 0.94))
+            except Exception:  # noqa: BLE001 — 少一張圖還是可以玩
+                logging.warning("[休閒模式] %s 的小圖畫不出來", game_id, exc_info=True)
+            self.after(5, self._next_picture)
+
+    def _changed(self) -> None:
+        if self.winfo_exists():
+            self._look()
+
+    def _look(self) -> None:
+        """看得到這一頁時每隔一下更新；換到別頁就停。"""
+        self._stop()
+        self._show()
+        if self.winfo_viewable():
+            self._timer = self.after(_LOOK_EVERY_MS, self._look)
+
+    def _stop(self) -> None:
+        if self._timer:
+            self.after_cancel(self._timer)
+            self._timer = ""
+
+    def _show(self) -> None:
+        from .paths import get_conf_path
+        now = datetime.now()
+        today = date.today().isoformat()
+        saves = [(slot, row) for slot, row in game_saves.saved(get_conf_path(game_saves.FILE))
+                 if slot.split(":")[0] in GAMES and row["state"].get("day") in (None, "", today)]
+        resume = [(slot, GAMES[slot.split(":")[0]].name, str(row["note"]), ago(row["at"], now)) for slot, row in saves[:_RESUME_MOST]]
+        halfway = {slot for slot, _row in saves}
+        daily = [(game_id, name, game_records.daily_seconds(get_conf_path, game_id, today), slot in halfway)
+                 for game_id, (name, slot) in DAILY.items()]
+        records = game_records.short(get_conf_path)
+        seen = resume, daily, records, halfway
+        if seen == self._seen:
+            return
+        self._seen = seen
+        self._fill_resume(resume)
+        self._fill_daily(daily)
+        playing = {slot.split(":")[0] for slot in halfway}
+        for game_id, tile in self._tiles.items():
+            tile.note("下到一半" if game_id in playing else records.get(game_id) or GAMES[game_id].note, game_id in playing)
+        self.follow_wheel()
+
+    def _fill_resume(self, rows: list[tuple[str, str, str, str]]) -> None:
+        _clear(self._resume)
+        if not rows:
+            self._line(self._resume, 0, "", "沒有下到一半的遊戲。")
+        for n, (slot, name, note, when) in enumerate(rows):
+            line = self._line(self._resume, n, name, f"{note}　{when}")
+            ttk.Button(line, text="繼續", style="Primary.TButton" if n == 0 else "TButton",
+                       command=lambda s=slot: self._games.open(s.split(":")[0], slot=s)).pack(side="right")
+
+    def _fill_daily(self, rows: list[tuple[str, str, float, bool]]) -> None:
+        _clear(self._daily)
+        for n, (game_id, name, seconds, halfway) in enumerate(rows):
+            line = self._line(self._daily, n, GAMES[game_id].name, name)
+            if seconds:
+                ttk.Label(line, text=f"完成　{int(seconds) // 60}:{int(seconds) % 60:02d}", font=self._fonts.get(14),
+                          foreground=theme.GOOD, padding=(0, self._fonts.px(6))).pack(side="right")
+            else:
+                ttk.Button(line, text="繼續" if halfway else "開始", command=lambda g=game_id: self._games.open(g, daily=True)).pack(side="right")
+
+    def _line(self, parent: ttk.Frame, n: int, name: str, note: str) -> ttk.Frame:
+        fonts = self._fonts
+        if n:
+            tk.Frame(parent, background=theme.HAIRLINE, height=1).pack(fill="x")
+        line = ttk.Frame(parent)
+        line.pack(fill="x", pady=fonts.px(6))
+        if name:
+            ttk.Label(line, text=name, font=fonts.get(15, bold=True), padding=0).pack(side="left", padx=(0, fonts.px(12)))
+        ttk.Label(line, text=note, font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(side="left")
+        return line
+
+    def _show_records(self) -> None:
+        try:
+            from .paths import get_conf_path
+            game_records.show_dialog(self, get_conf_path)
+        except Exception:  # noqa: BLE001
+            logging.warning("[戰績] 開啟失敗（不影響其他功能）", exc_info=True)
 
 
-def _pictures_row(games) -> None:
+def _clear(frame: ttk.Frame) -> None:
+    for child in frame.winfo_children():
+        child.destroy()
+
+
+class GameTile(ttk.Frame):
+    """一個遊戲：小圖、名稱、一行戰績；整塊可以點，也可以用 Tab 和 Enter。"""
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, title: str, command: Callable[[], None]) -> None:
+        super().__init__(parent, style="Tool.TFrame", padding=fonts.px(6), cursor="hand2", takefocus=True)
+        self.title, self._command, self._down = title, command, False
+        self._blank = tk.PhotoImage(master=self)
+        self._picture = tk.Label(self, bd=0, height=fonts.px(98), width=1, background=theme.HAIRLINE, image=self._blank)
+        self._picture.pack(fill="x")
+        ttk.Label(self, text=title, font=fonts.get(15, bold=True), padding=0).pack(anchor="w", padx=fonts.px(8), pady=(fonts.px(8), 0))
+        self._note = ttk.Label(self, font=fonts.get(12.5), foreground=theme.MUTED, padding=0)
+        self._note.pack(anchor="w", padx=fonts.px(8), pady=(fonts.px(1), fonts.px(6)))
+        for event, on in (("<Enter>", True), ("<Leave>", False), ("<FocusIn>", True), ("<FocusOut>", False)):
+            self.bind(event, lambda _e, on=on: self.state(["active" if on else "!active"]))
+        for part in (self, *self.winfo_children()):
+            part.bind("<Button-1>", self._pressed)
+            part.bind("<ButtonRelease-1>", self._released)
+        for key in ("<Return>", "<space>"):
+            self.bind(key, lambda _e: self._command())
+
+    def picture(self, image: Any) -> None:
+        from PIL import ImageTk
+        self._photo = ImageTk.PhotoImage(image, master=self)
+        self._picture.configure(image=self._photo)
+
+    def note(self, text: str, playing: bool) -> None:
+        self._note.configure(text=text, foreground=theme.LINK if playing else theme.MUTED)
+
+    def _pressed(self, _event: Any) -> None:
+        self._down = True
+
+    def _released(self, event: Any) -> None:
+        pressed, self._down = self._down, False
+        x, y = event.x_root - self.winfo_rootx(), event.y_root - self.winfo_rooty()
+        if pressed and 0 <= x < self.winfo_width() and 0 <= y < self.winfo_height():       # 按住後移開再放：不開
+            self._command()
+
+
+class _TileGrid(ttk.Frame):
+    """一樣寬的格子，照寬度決定一列放幾個（最多六個）。"""
+
+    def __init__(self, parent: tk.Misc, least: int, gap: int) -> None:
+        super().__init__(parent)
+        self._least, self._gap, self._across = least, gap, 0
+        self._tiles: list[GameTile] = []
+        self.bind("<Configure>", lambda e: self._arrange(e.width))
+
+    def add(self, tile: GameTile) -> None:
+        self._tiles.append(tile)
+        self._across = 0
+        self._arrange(6 * (self._least + self._gap))
+
+    def _arrange(self, width: int) -> None:
+        across = max(2, min(6, (width + self._gap) // (self._least + self._gap)))
+        if across == self._across:
+            return
+        self._across = across
+        for n, tile in enumerate(self._tiles):
+            line, place = divmod(n, across)
+            tile.grid(row=line, column=place, sticky="nsew", pady=(self._gap if line else 0, 0),
+                      padx=(self._gap * place // across, self._gap * (across - 1 - place) // across))
+        for n in range(6):
+            self.columnconfigure(n, weight=int(n < across), uniform="tiles" if n < across else "")
+
+
+def _pictures_row(page: ttk.Frame) -> None:
     """遊戲圖片的下載狀況(romance/assets.py:閒置時背景下載)與「立即下載」。全部到齊就收起這一列。"""
-    from tkinter import ttk
-
     from .romance import assets
     if not assets.missing():
         return
-    row = ttk.Frame(games)
+    row = ttk.Frame(page)
     row.pack(fill="x", pady=(8, 0))
     button = ttk.Button(row, text="立即下載圖片", width=12)
     button.pack(side="left")
@@ -111,125 +297,3 @@ def _pictures_row(games) -> None:
 
     button.configure(command=now)
     tick()
-
-
-def _gomoku_opener(parent) -> Callable[[], None]:
-    """開五子棋視窗;已經開著就叫到前面。戰績存在 settings/gomoku_stats.json。"""
-    holder: dict = {}
-
-    def open_window() -> None:
-        win = holder.get("win")
-        if win is not None and win.exists():
-            win.lift()
-            return
-        try:
-            from .gomoku.ui import GomokuWindow
-            from .paths import get_conf_path
-            holder["win"] = GomokuWindow(parent.winfo_toplevel(), stats_path=get_conf_path("gomoku_stats.json"))
-        except Exception:  # noqa: BLE001
-            logging.warning("[五子棋] 開啟失敗(不影響其他功能)", exc_info=True)
-            holder.pop("win", None)
-
-    return open_window
-
-
-def _romance_opener(parent) -> Callable[[], None]:
-    """開戀愛遊戲;已經開著(或被 Esc 收起來)就叫回前面。存檔在 settings/romance_save.json。"""
-    holder: dict = {}
-
-    def open_window() -> None:
-        win = holder.get("win")
-        if win is not None and win.exists():
-            win.present()
-            return
-        try:
-            from .paths import get_conf_path
-            from .romance.ui import RomanceWindow
-            holder["win"] = RomanceWindow(parent.winfo_toplevel(), save_path=get_conf_path("romance_save.json"))
-        except Exception:  # noqa: BLE001
-            logging.warning("[戀愛遊戲] 開啟失敗(不影響其他功能)", exc_info=True)
-            holder.pop("win", None)
-
-    return open_window
-
-
-def _show_records(parent) -> None:
-    try:
-        from .game_records import show_dialog
-        from .paths import get_conf_path
-        show_dialog(parent, get_conf_path)
-    except Exception:  # noqa: BLE001
-        logging.warning("[戰績] 開啟失敗(不影響其他功能)", exc_info=True)
-
-
-def _cards_opener(parent, game_id: str) -> Callable[[], None]:
-    """開撲克牌桌(大老二/撿紅點/牌七);同一種已經開著就叫到前面。戰績記在 settings/game_records.json。"""
-    holder: dict = {}
-
-    def open_window() -> None:
-        win = holder.get("win")
-        if win is not None and win.exists():
-            win.present()
-            return
-        try:
-            from .cards.ui import CardTableWindow
-            from .game_records import GENERIC_FILE
-            from .paths import get_conf_path
-            holder["win"] = CardTableWindow(parent.winfo_toplevel(), game_id=game_id,
-                                            records_path=get_conf_path(GENERIC_FILE))
-        except Exception:  # noqa: BLE001
-            logging.warning("[撲克] 開啟失敗(不影響其他功能)", exc_info=True)
-            holder.pop("win", None)
-
-    return open_window
-
-
-def _table_opener(parent, game_id: str) -> Callable[[], None]:
-    """開換色接龍/骰子撲克/拉霸/數獨/數織/推理晚宴/象棋/跳棋/麻將/橋牌;已經開著就叫到前面。
-    戰績記在 settings/game_records.json。"""
-    holder: dict = {}
-
-    def open_window() -> None:
-        win = holder.get("win")
-        if win is not None and win.exists():
-            win.present()
-            return
-        try:
-            from .game_records import GENERIC_FILE
-            from .paths import get_conf_path
-            top, rec = parent.winfo_toplevel(), get_conf_path(GENERIC_FILE)
-            if game_id == "colorcard":
-                from .tablegames.colorcard_ui import ColorCardWindow
-                holder["win"] = ColorCardWindow(top, records_path=rec)
-            elif game_id in ("sudoku", "nonogram"):
-                if game_id == "sudoku":
-                    from .tablegames.sudoku_ui import SudokuWindow as PuzzleWindow
-                else:
-                    from .tablegames.nonogram_ui import NonogramWindow as PuzzleWindow
-                holder["win"] = PuzzleWindow(top, records_path=rec, store_path=get_conf_path("puzzles.json"))
-            elif game_id == "xiangqi":
-                from .tablegames.xiangqi_ui import XiangqiWindow
-                holder["win"] = XiangqiWindow(top, records_path=rec)
-            elif game_id == "checkers":
-                from .tablegames.checkers_ui import CheckersWindow
-                holder["win"] = CheckersWindow(top, records_path=rec)
-            elif game_id == "bridge":
-                from .tablegames.bridge_ui import BridgeWindow
-                holder["win"] = BridgeWindow(top, records_path=rec)
-            elif game_id == "mahjong":
-                from .tablegames.mahjong_ui import MahjongWindow
-                holder["win"] = MahjongWindow(top, records_path=rec)
-            elif game_id == "deduction":
-                from .tablegames.deduction_ui import DeductionWindow
-                holder["win"] = DeductionWindow(top, records_path=rec)
-            elif game_id == "dicepoker":
-                from .tablegames.dicepoker_ui import DicePokerWindow
-                holder["win"] = DicePokerWindow(top, records_path=rec)
-            else:
-                from .tablegames.slots_ui import SlotsWindow
-                holder["win"] = SlotsWindow(top, records_path=rec, coins_path=get_conf_path("slots.json"))
-        except Exception:  # noqa: BLE001
-            logging.warning("[桌上遊戲] 開啟失敗(不影響其他功能)", exc_info=True)
-            holder.pop("win", None)
-
-    return open_window

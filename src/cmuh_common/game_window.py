@@ -4,7 +4,7 @@
 子類別用 W×H 的基準座標在 self.cv 上畫(render_scene),底座負責:
   - 依畫布實際大小等比例放大並置中(主程式是 DPI 感知,字級用 self.fs(點數) 跟著縮放);
   - 點擊換回基準座標,交給 self.hits 裡的區塊(hit(x1, y1, x2, y2, 回呼));
-  - 全螢幕按鈕、F11、Esc;一局結束用 record(結果) 記進「我的戰績」(每局只記一次)。
+  - 全螢幕按鈕、F11;Esc 馬上收起、下到一半會存進度(game_saves);一局結束用 record(結果) 記進「我的戰績」(每局只記一次)。
   - 一局結束的勝負演出(game_fx,使用者 2026-12-09):record() 之後自動播;標題用 FX_TITLES 或 fx_title(),
     副標取遊戲在狀態列寫的結果文字;「再來一局」呼叫 fx_again()(預設 FX_AGAIN_METHOD)。
 """
@@ -14,10 +14,12 @@ import logging
 import re
 from typing import Callable, Optional
 
+from .game_saves import Resumable
+
 FONT = "Microsoft JhengHei UI"
 
 
-class ScaledGameWindow:
+class ScaledGameWindow(Resumable):
     W, H = 960, 640
     BG = "#1f5f3f"
     FELT: object = False                      # True:鋪絨布牌桌;"wood":鋪木頭桌面(cardart)
@@ -56,9 +58,10 @@ class ScaledGameWindow:
         self.cv.pack(fill="both", expand=True)
         self.cv.bind("<Configure>", lambda _e: self.render())
         self.cv.bind("<Button-1>", self._click)
-        ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7).pack(side="right")
+        ttk.Button(self.foot, text="收起 Esc", command=self.hide, width=8).pack(side="right")
+        ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7).pack(side="right", padx=(0, 4))
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: None if self.fx.active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
+        self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.hits: list = []
         self.recorded = False
         self._after = None
@@ -77,10 +80,6 @@ class ScaledGameWindow:
             return bool(self.win.winfo_exists())
         except Exception:  # noqa: BLE001
             return False
-
-    def present(self) -> None:
-        self.win.deiconify()
-        self.win.lift()
 
     def close(self) -> None:
         self.cancel()
@@ -108,6 +107,10 @@ class ScaledGameWindow:
             self._after = None
             fn()
         self._after = self.win.after(ms, run)
+
+    def stop_turn(self) -> None:
+        self.cancel()
+        self.fx.dismiss()
 
     def cancel(self) -> None:
         if self._after is not None:
@@ -180,6 +183,7 @@ class ScaledGameWindow:
         x, y = (e.x - self.ox) / self.s, (e.y - self.oy) / self.s
         for x1, y1, x2, y2, cb in reversed(self.hits):
             if x1 <= x <= x2 and y1 <= y <= y2:
+                self.touch()
                 cb()
                 return
 

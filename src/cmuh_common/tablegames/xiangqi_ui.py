@@ -21,6 +21,8 @@ BOARD_M = 34                     # 木紋棋盤四周的邊(棋子半徑約 25,�
 
 class XiangqiWindow(ScaledGameWindow):
     BG = "#e9d3a6"
+    SAVE_FIELDS = ("game", "level", "human", "hinted")
+    SAVE_TYPES = (xq.Game,)
     FELT = "wood"                                  # 木頭桌面 + 木紋棋盤、木頭棋子(cardart)
     FX_TITLES = {"win": "絕殺！", "loss": "被將死了", "draw": "和棋"}
 
@@ -49,6 +51,22 @@ class XiangqiWindow(ScaledGameWindow):
         self.recorded = False
         self.render()
         self._next()
+
+    def stop_turn(self) -> None:
+        super().stop_turn()
+        self.think_id += 1
+        self.thinking = False
+
+    def resumed(self) -> None:
+        self.sel, self.hint_mv, self.recorded = None, None, False
+        self.render()
+        self._next()
+
+    def started(self) -> bool:
+        return bool(self.game.history)
+
+    def progress_note(self) -> str:
+        return f"第 {len(self.game.history) // 2 + 1} 回合，{ {'easy': '簡單', 'hard': '困難'}.get(self.level, '普通') }"
 
     def set_option(self, level: Optional[str] = None, human: Optional[int] = None) -> None:
         if level:

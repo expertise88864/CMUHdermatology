@@ -7,19 +7,21 @@
 from __future__ import annotations
 
 import random
-import time
 from datetime import date
 from typing import Callable, Optional
 
-from ..game_window import FONT, ScaledGameWindow
+from ..game_window import FONT
 from . import nonogram
 from .puzzle_store import PuzzleStore
+from .puzzle_window import PuzzleWindow
 
 MODES = (("d10", "每日 10×10"), ("d15", "每日 15×15"), ("r10", "隨機 10×10"), ("r15", "隨機 15×15"))
 AREA = 520                       # 盤面(含提示)可用的邊長
 
 
-class NonogramWindow(ScaledGameWindow):
+class NonogramWindow(PuzzleWindow):
+    SAVE_TYPES = (nonogram.Game,)
+    DAILY = "d10"
     FX_TITLES = {"win": "完成！"}
     FX_AGAIN = "再來一題"
 
@@ -37,10 +39,21 @@ class NonogramWindow(ScaledGameWindow):
         self.button("規則", lambda: self.show_text("數織規則", nonogram.RULES))
         self.button("提示", self.hint)
         self.cv.bind("<Button-3>", self._right)
-        self.mode = "d10"
         self.start("d10")
 
+    def resumed(self) -> None:
+        self.recorded = False
+
+    def started(self) -> bool:
+        return any(self.game.marks)
+
+    def progress_note(self) -> str:
+        g = self.game
+        return f"{dict(MODES)[self.mode]}，已塗 {g.marks.count(1)}/{sum(map(bool, g.solution))} 格"
+
     def start(self, mode: str) -> None:
+        if self.change_mode(mode):
+            return
         self.mode = mode
         size = 15 if mode.endswith("15") else 10
         self.day = self._today().isoformat() if mode.startswith("d") else ""
@@ -49,8 +62,7 @@ class NonogramWindow(ScaledGameWindow):
         else:
             rows, cols, sol = nonogram.generate(size, random.Random(self.rng.randrange(1 << 30)))
         self.game = nonogram.Game(rows, cols, sol)
-        self.t0 = time.monotonic()
-        self.done_secs: Optional[float] = None
+        self.start_clock()
         self.recorded = False
         self._tick()
 
@@ -64,8 +76,7 @@ class NonogramWindow(ScaledGameWindow):
     def _tick(self) -> None:
         self.render()
         if self.done_secs is None:
-            s = int(time.monotonic() - self.t0)
-            txt = f"用時 {s // 60}:{s % 60:02d}　塗錯 {self.game.mistakes} 次"
+            txt = f"用時 {self.clock_text()}　塗錯 {self.game.mistakes} 次"
             if self.day and self.store.daily_time("nonogram", f"{self.mode}|{self.day}"):
                 txt += "　（今天這題已經完成過）"
             self.say(txt)
@@ -75,6 +86,7 @@ class NonogramWindow(ScaledGameWindow):
         g = self.game
         if self.done_secs is not None:
             return
+        self.touch()
         g.set(i, 0 if g.marks[i] == mark else mark)    # 再點一次同樣的就取消
         self._check()
 
@@ -92,11 +104,10 @@ class NonogramWindow(ScaledGameWindow):
     def _check(self) -> None:
         g = self.game
         if g.solved and self.done_secs is None:
-            self.done_secs = time.monotonic() - self.t0
+            self.done_secs = self.secs()
             self.cancel()
             self.record("win")
-            s = int(self.done_secs)
-            text = f"完成！用時 {s // 60}:{s % 60:02d}"
+            text = f"完成！用時 {self.clock_text()}"
             if g.hinted:
                 text += "（用了提示，不列入最佳時間）"
             elif self.store.finish("nonogram", self.mode, self.done_secs,

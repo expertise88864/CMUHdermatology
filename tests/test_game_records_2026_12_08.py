@@ -64,8 +64,7 @@ def test_records_dialog_from_leisure_tab(tk_root, tmp_path, monkeypatch):
     from cmuh_common import leisure_tab, paths
     monkeypatch.setattr(paths, "get_conf_path", _conf(tmp_path))
     frame = ttk.Frame(tk_root)
-    leisure_tab.build_leisure_tab(frame, pet_var=None, on_pet_toggle=lambda: None, pet_available=False,
-                                  open_minesweeper=lambda: None)
+    leisure_tab.build_leisure_tab(frame)
 
     def walk(w):
         for c in w.winfo_children():

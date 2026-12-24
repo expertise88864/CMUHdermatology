@@ -7,20 +7,21 @@
 from __future__ import annotations
 
 import random
-import time
 from datetime import date
 from typing import Callable, Optional
 
-from ..game_window import FONT, ScaledGameWindow
+from ..game_window import FONT
 from . import sudoku
 from .puzzle_store import PuzzleStore
+from .puzzle_window import PuzzleWindow
 
 CELL = 60
 X0, Y0 = 40, 50
 MODES = (("daily", "每日一題"), ("easy", "簡單"), ("normal", "普通"), ("hard", "困難"))
 
 
-class SudokuWindow(ScaledGameWindow):
+class SudokuWindow(PuzzleWindow):
+    SAVE_TYPES = (sudoku.Game,)
     FX_TITLES = {"win": "完成！"}
     FX_AGAIN = "再來一題"
 
@@ -46,11 +47,12 @@ class SudokuWindow(ScaledGameWindow):
         self.win.bind("n", lambda _e: self.toggle_notes())
         self.sel = 40
         self.notes_mode = False
-        self.mode = "daily"
         self.start("daily")
 
     # ── 盤面 ──
     def start(self, mode: str) -> None:
+        if self.change_mode(mode):
+            return
         self.mode = mode
         self.day = self._today().isoformat() if mode == "daily" else ""
         if mode == "daily":
@@ -58,19 +60,26 @@ class SudokuWindow(ScaledGameWindow):
         else:
             puzzle, sol = sudoku.generate(mode, random.Random(self.rng.randrange(1 << 30)))
         self.game = sudoku.Game(puzzle, sol)
-        self.t0 = time.monotonic()
-        self.done_secs: Optional[float] = None
+        self.start_clock()
         self.recorded = False
         self.sel = next((i for i in range(81) if not puzzle[i]), 0)
         self._tick()
 
-    def _secs(self) -> float:
-        return self.done_secs if self.done_secs is not None else time.monotonic() - self.t0
+    def resumed(self) -> None:
+        self.recorded = False
+        self.sel = next((i for i in range(81) if not self.game.grid[i]), 0)
+
+    def started(self) -> bool:
+        return self.game.grid != self.game.puzzle or any(self.game.notes)
+
+    def progress_note(self) -> str:
+        left = self.game.grid.count(0)
+        return f"{dict(MODES)[self.mode]}，還有 {left} 格"
 
     def _tick(self) -> None:
         self.render()
         g = self.game
-        txt = f"用時 {int(self._secs()) // 60}:{int(self._secs()) % 60:02d}　填錯 {g.mistakes} 次"
+        txt = f"用時 {self.clock_text()}　填錯 {g.mistakes} 次"
         if self.mode == "daily" and self.store.daily_time("sudoku", self.day):
             txt += "　（今天這題已經完成過）"
         if self.done_secs is None:
@@ -94,6 +103,7 @@ class SudokuWindow(ScaledGameWindow):
         g = self.game
         if self.done_secs is not None:
             return
+        self.touch()
         if self.notes_mode and v:
             g.toggle_note(self.sel, v)
         else:
@@ -107,10 +117,10 @@ class SudokuWindow(ScaledGameWindow):
     def _check(self) -> None:
         g = self.game
         if g.solved and self.done_secs is None:
-            self.done_secs = time.monotonic() - self.t0
+            self.done_secs = self.secs()
             self.cancel()
             self.record("win")
-            text = f"完成！用時 {int(self.done_secs) // 60}:{int(self.done_secs) % 60:02d}"
+            text = f"完成！用時 {self.clock_text()}"
             if g.hinted:
                 text += "（用了提示，不列入最佳時間）"
             else:

@@ -20,6 +20,8 @@ AI_DELAY_MS = 650
 
 class BridgeWindow(ScaledGameWindow):
     FX_TITLES = {"win": "這副贏了！", "loss": "這副輸了", "draw": "平分秋色"}
+    SAVE_FIELDS = ("game", "total", "dealer")
+    SAVE_TYPES = (br.Game, Card)
     FX_AGAIN = "下一副"
     FX_AGAIN_METHOD = "new_deal"
     W, H = 1040, 720
@@ -45,6 +47,21 @@ class BridgeWindow(ScaledGameWindow):
         self.recorded = False
         self.render()
         self._next()
+
+    def finished(self) -> bool:
+        return False                                  # 累計分數要留著,下一副接著算
+
+    def resumed(self) -> None:
+        self.recorded = False
+        if self.game.phase == "over":
+            self.new_deal()
+            self.touch()
+            return
+        self.render()
+        self._next()
+
+    def progress_note(self) -> str:
+        return f"累計 南北 {self.total[0]}：東西 {self.total[1]}"
 
     def _human_controls(self, p: int) -> bool:
         g = self.game

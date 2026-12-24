@@ -7536,25 +7536,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             parent,
             pet_var=self.desk_pet_enabled,
             on_pet_toggle=self._apply_desk_pet,
-            pet_available=getattr(self, "desk_pet", None) is not None,
-            open_minesweeper=self._open_minesweeper,
+            pet=getattr(self, "desk_pet", None),
+            scale=self.ui_font_scale,
         )
-
-    def _open_minesweeper(self):
-        """開踩地雷視窗;已經開著就叫到前面。紀錄存在 settings/minesweeper_stats.json。"""
-        if getattr(self, "_shutting_down", False):
-            return
-        win = getattr(self, "_minesweeper_win", None)
-        if win is not None and win.exists():
-            win.lift()
-            return
-        try:
-            from cmuh_common.minesweeper.ui import MinesweeperWindow
-            self._minesweeper_win = MinesweeperWindow(
-                self.root, stats_path=get_conf_path('minesweeper_stats.json'))
-        except Exception:
-            logging.warning("[踩地雷] 開啟失敗(不影響其他功能)", exc_info=True)
-            self._minesweeper_win = None
 
     def _apply_desk_pet(self):
         """依「寵物模式」勾選框開關桌面寵物(設定存在 settings/desk_pet_state.json)。"""

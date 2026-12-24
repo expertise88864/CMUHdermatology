@@ -71,7 +71,7 @@ def test_loss_has_cheer_and_keys_work(tk_root):
         _pump(tk_root, .5)
         assert fx.title == "惜敗" and fx.detail in game_fx.CHEER        # 沒有結果文字時配一句打氣的話
         assert any("再挑戰" in x for x in _texts(cv))
-        fx._esc()
+        fx.minimize()
         assert fx.state == "mini"
         fx._enter()                                                  # 收起來之後 Enter 不會誤開新局
         assert calls == []
@@ -294,7 +294,7 @@ def test_resizing_keeps_one_small_set_of_ray_images(tk_root):
         top.destroy()
 
 
-def test_escape_collapses_the_scene_without_leaving_fullscreen(tk_root, tmp_path):
+def test_escape_hides_the_window_and_the_scene_is_still_there_afterwards(tk_root, tmp_path):
     from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow
     w = XiangqiWindow(tk_root, records_path=str(tmp_path / "r.json"))
     try:
@@ -305,10 +305,10 @@ def test_escape_collapses_the_scene_without_leaving_fullscreen(tk_root, tmp_path
         w.win.focus_force()
         w.win.event_generate("<Escape>")
         _pump(tk_root, .1)
-        assert w.fx.state == "mini" and w.fullscreen
-        w.win.event_generate("<Escape>")                               # 再按一次:照舊離開全螢幕
-        _pump(tk_root, .3)
-        assert not w.fullscreen
+        assert w.win.state() == "withdrawn"
+        w.present()
+        _pump(tk_root, .1)
+        assert w.win.state() != "withdrawn" and w.fx.state == "full"
     finally:
         w.toggle_fullscreen(False)
         w.close()

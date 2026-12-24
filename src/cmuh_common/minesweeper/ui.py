@@ -14,6 +14,7 @@ import time
 from datetime import date
 from typing import Optional
 
+from ..game_saves import Resumable
 from . import engine, records, solver
 
 FONT = "Microsoft JhengHei UI"
@@ -43,7 +44,9 @@ def _crop(sp) -> "object":
     return Sprite(x1 - x0 + 1, y1 - y0 + 1, px)
 
 
-class MinesweeperWindow:
+class MinesweeperWindow(Resumable):
+    game_id = "minesweeper"
+
     def __init__(self, root, *, stats_path: str, today=date.today) -> None:
         import tkinter as tk
         from tkinter import ttk
@@ -67,6 +70,7 @@ class MinesweeperWindow:
         self.items: list = []
         self.started_at: Optional[float] = None
         self.ended_secs: Optional[float] = None
+        self._paused_at: Optional[float] = None  # 收起來的時候;計時停在這裡
         self.hinted = False
         self.generating = False
         self._gen_id = 0                  # 每一次產生盤面一個編號;新局會讓舊的作廢
@@ -76,6 +80,7 @@ class MinesweeperWindow:
         self._press_cell: Optional[int] = None
         self._imgs: dict = {}
         self.no_guess_ok = True
+        self._playing = ("classic", "easy", True)  # 這一局的玩法、大小、保證不用猜(視窗關掉時選單已經讀不到)
 
         mode_names = [m.name for m in engine.MODES] + ["每日挑戰"]
         self.mode_ids = [m.id for m in engine.MODES] + [DAILY]
@@ -126,7 +131,8 @@ class MinesweeperWindow:
 
         self.cv = tk.Canvas(self.win, highlightthickness=0, bd=0)
         self.cv.pack(fill="both", expand=True)
-        self.cv.bind("<Configure>", lambda _e: self._fit())
+        for event in ("<Configure>", "<Map>"):         # 剛顯示出來時大小不會再變,只有 <Map>
+            self.cv.bind(event, lambda _e: self._fit())
         self.cv.bind("<ButtonPress-1>", self._press)
         self.cv.bind("<ButtonRelease-1>", self._release)
         self.cv.bind("<Button-3>", self._right)
@@ -136,7 +142,8 @@ class MinesweeperWindow:
         foot.pack(fill="x")
         self.msg = ttk.Label(foot, text="", foreground="#2c7c76")
         self.msg.pack(side="left")
-        ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right")
+        ttk.Button(foot, text="收起 Esc", command=self.hide).pack(side="right")
+        ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right", padx=(0, 4))
         ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right", padx=4)
         ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
         self.rule = ttk.Label(self.win, text="", foreground="#5b6a68", wraplength=int(520 * self.kd), justify="left",
@@ -152,7 +159,7 @@ class MinesweeperWindow:
         self.theme_box.bind("<<ComboboxSelected>>", lambda _e: self._apply_theme())
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.win.bind("<Escape>", lambda _e: None if self._fx().active else self.toggle_fullscreen(False))  # 勝負演出整頁時 Esc 只收起演出、不離開全螢幕(外審第 1 輪)
+        self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.new_game()
 
     @staticmethod
@@ -210,9 +217,10 @@ class MinesweeperWindow:
         self.daily_day = self._today().isoformat() if daily else ""
         seed = engine.daily_seed(self.daily_day) if daily else None
         self.board = engine.Board(mode.id, w, h, m, seed=seed)
+        self._playing = (self.mode_id, self.diff_id, bool(self.no_guess.get()))
         self.hinted = False
         self.started_at = None
-        self.ended_secs = None
+        self.ended_secs = self._paused_at = None
         self.no_guess_ok = True
         self.rule.configure(text=("每日挑戰：今天每台電腦都是同一盤（中級、保證不用猜），第一次完成的時間列入紀錄。"
                                   if daily else f"{mode.name}：{mode.rule}"))
@@ -594,7 +602,69 @@ class MinesweeperWindow:
     def _elapsed(self) -> float:
         if self.ended_secs is not None:
             return self.ended_secs
-        return 0.0 if self.started_at is None else time.monotonic() - self.started_at
+        if self.started_at is None:
+            return 0.0
+        return (time.monotonic() if self._paused_at is None else self._paused_at) - self.started_at
+
+    def pause_clock(self, paused: bool) -> None:
+        if paused and self._paused_at is None:
+            self._paused_at = time.monotonic()
+        elif not paused and self._paused_at is not None:
+            if self.started_at is not None:
+                self.started_at += time.monotonic() - self._paused_at
+            self._paused_at = None
+
+    # ── 進度：雷在哪、開了哪些、插了哪些旗；每日挑戰自己一格 ──
+    def save_slot(self) -> str:
+        return f"{self.game_id}:{DAILY}" if self.daily_day else self.game_id
+
+    def play_daily(self) -> None:
+        if self.daily_day == self._today().isoformat():
+            return
+        self.save_progress()
+        if not self.load_slot(f"{self.game_id}:{DAILY}"):
+            self.mode_box.current(self.mode_ids.index(DAILY))
+            self.new_game()
+
+    def progress(self) -> Optional[dict]:
+        b = self.board
+        if not b.placed or b.over or self.generating or self.started_at is None:
+            return None
+        mode, diff, no_guess = self._playing
+        return {"mode": mode, "diff": diff, "size": [b.w, b.h], "no_guess": no_guess,
+                "day": self.daily_day, "mine": list(b.mine), "opened": [int(o) for o in b.opened], "flags": list(b.flags),
+                "hinted": self.hinted, "secs": round(self._elapsed(), 1)}
+
+    def progress_note(self) -> str:
+        return f"{'每日挑戰' if self.daily_day else self.board.mode.name}，剩 {self.board.flags_left()} 顆"
+
+    def restore(self, state: dict) -> None:
+        day = state["day"]
+        if day and day != self._today().isoformat():
+            raise ValueError("不是今天的每日挑戰")
+        w, h = state["size"]
+        if not len(state["mine"]) == len(state["opened"]) == len(state["flags"]) == w * h:
+            raise ValueError("盤面大小對不上")
+        self.mode_box.current(self.mode_ids.index(state["mode"]))
+        self.diff_box.current(self.diff_ids.index(state["diff"]))
+        self.no_guess.set(bool(state["no_guess"]))
+        if state["diff"] == "custom":
+            self.cw.set(w)
+            self.ch.set(h)
+            self.cm.set(sum(state["mine"]))
+        self.new_game()
+        self._stop_timer()
+        self._gen_id += 1                         # 每日挑戰會在背景重排一次:不用了
+        self.generating = False
+        b = engine.Board("classic" if day else state["mode"], w, h, 0)
+        b.set_layout(state["mine"])
+        b.opened, b.flags = [bool(o) for o in state["opened"]], list(state["flags"])
+        self.board, self.daily_day, self.hinted = b, day, bool(state["hinted"])
+        self.started_at = time.monotonic() - float(state["secs"])
+        self.msg.configure(text="接著上次的進度。")
+        self._build_canvas()
+        self._update_counter()
+        self._tick_timer()
 
     def _tick_timer(self) -> None:
         secs = min(999, int(self._elapsed()))
@@ -678,6 +748,7 @@ class MinesweeperWindow:
         d = tk.Toplevel(self.win)
         d.title("踩地雷紀錄")
         d.transient(self.win)
+        d.bind("<Escape>", lambda _e: self.hide())
         box = ttk.Frame(d, padding=12)
         box.pack(fill="both", expand=True)
         st = self.stats
@@ -707,14 +778,6 @@ class MinesweeperWindow:
             return bool(self.win.winfo_exists())
         except Exception:  # noqa: BLE001
             return False
-
-    def lift(self) -> None:
-        try:
-            self.win.deiconify()
-            self.win.lift()
-            self.win.focus_force()
-        except Exception:  # noqa: BLE001
-            pass
 
     def close(self) -> None:
         self._fx().dismiss()

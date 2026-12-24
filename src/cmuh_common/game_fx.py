@@ -7,7 +7,7 @@
   - 和局:紅藍兩色的光點從兩側飄向中間。
 手感:
   - 最後一步先讓你看清楚(延遲約半秒才出現);動畫約三秒就停,之後是靜止畫面。
-  - 「再來一局」(Enter)直接開新局;「看看盤面」(Esc 或點空白處)收成頂端的小橫幅,盤面完整露出,
+  - 「再來一局」(Enter)直接開新局;「看看盤面」(或點空白處)收成頂端的小橫幅,盤面完整露出,
     橫幅點一下一樣開新局。
   - 拉霸這種一直轉的遊戲用 compact:中獎只在畫面上爆一下、不擋操作,沒中不打擾。
   - 不發出聲音(在診間)。沒有 Pillow 時退回 Tk 的簡單版本,功能一樣。
@@ -68,7 +68,7 @@ class ResultFx:
         self._ray_item = None
         self._shown_at_size = (0, 0)
         self.rng = random.Random()
-        for key, fn in (("<Escape>", self._esc), ("<Return>", self._enter), ("<KP_Enter>", self._enter)):
+        for key, fn in (("<Return>", self._enter), ("<KP_Enter>", self._enter)):
             try:
                 win.bind(key, fn, add="+")
             except Exception:  # noqa: BLE001
@@ -226,9 +226,6 @@ class ResultFx:
         self._hits = []
         self._title_item = self._ray_item = None
 
-    def _esc(self, _e=None) -> None:
-        self.minimize()
-
     def _enter(self, _e=None) -> None:
         if self.state == "full":
             self.again()
@@ -302,7 +299,7 @@ class ResultFx:
         by = h * .80
         again = "再挑戰" if self.result == "loss" and self.again_text == "再來一局" else self.again_text
         font = (FONT, self._fs(13), "bold")
-        texts = (f"{again}（Enter）", "看看盤面（Esc）")
+        texts = (f"{again}（Enter）", "看看盤面")
         bws = [max(150 * u, self._text_w(t, font) + 44 * u) for t in texts]
         gap = 24 * u
         x = cx - (bws[0] + bws[1] + gap) / 2
