@@ -10,7 +10,7 @@ import logging
 import time
 import tkinter as tk
 from datetime import date, timedelta
-from tkinter import ttk
+from tkinter import font as tkfont, ttk
 from typing import TYPE_CHECKING, Any, Callable
 
 from cmuh_common import ui_theme as theme
@@ -150,6 +150,7 @@ class ShellMixin:
         self._page_title.pack(side="left")
         self.week_choice = WeekChoice(bar, fonts, lambda start: self._show_weeks(start))
         self.refresh_button = theme.button(bar, "整理人數", lambda: self._trigger_refresh(is_manual=True))
+        self._data_words = ""
         self._data_time = tk.Label(bar, font=fonts.get(13), background=theme.SURFACE, foreground=theme.MUTED)
         # 高度固定，換頁時內容才不會上下跳
         tk.Frame(bar, background=theme.SURFACE, width=1, height=self.refresh_button.winfo_reqheight()).pack(side="left")
@@ -261,10 +262,16 @@ class ShellMixin:
             self.week_choice.pack_forget()
 
     def _fit_weeks(self) -> None:
-        """程式開著過週末，月曆換週時按鈕上的日期也要跟著換（`refresh_all_calendars`）。"""
-        right = self.refresh_button.winfo_reqwidth() + self._data_time.winfo_reqwidth() + self._shell_fonts.px(12) * 2
-        room = self._page_title.master.winfo_width() - self._page_title.winfo_reqwidth() - self._shell_fonts.px(18) - right
-        self.week_choice.fit(room, date.today() - timedelta(days=date.today().weekday()))
+        """五顆按鈕都要看得到：放不下時按鈕寫短，再不行右邊的更新時間也寫短。
+
+        程式開著過週末，月曆換週時按鈕上的日期也要跟著換（`refresh_all_calendars`）。"""
+        right = self.refresh_button.winfo_reqwidth() + self._shell_fonts.px(12) * 2 + self._shell_fonts.px(18) + 4
+        room = self._page_title.master.winfo_width() - self._page_title.winfo_reqwidth() - right
+        first = self._data_words.split("　")[0].split("，")[-1]        # 「19:30 更新」；再短就只有「19:30」。顏色不變
+        words = (self._data_words, first, first.split(" ")[0])
+        measure = tkfont.Font(font=self._data_time.cget("font")).measure
+        used = self.week_choice.fit([room - measure(w) for w in words], date.today() - timedelta(days=date.today().weekday()))
+        self._data_time.configure(text=words[used])
 
     # ── 資料時間 ─────────────────────────────────────────────────────
     def _seen_at(self, doctor: dict) -> float:
@@ -318,7 +325,7 @@ class ShellMixin:
         missing = self._unanswered_places()
         if missing:
             text += f"　{'、'.join(missing)}這次查不到"
-        self._data_time.configure(text=text, foreground=theme.NEAR.ink if old or missing else theme.MUTED)
+        self._write_data_time(text, theme.NEAR.ink if old or missing else theme.MUTED)
 
     def _unanswered_places(self) -> list[str]:
         """這一輪沒有回答的院區；月曆上那裡的人數是上次的，寫成淡色。"""
@@ -331,7 +338,12 @@ class ShellMixin:
 
     def _show_progress(self, done: int, total: int) -> None:
         """更新時寫在按鈕旁邊，按了「整理人數」就看得到做到哪裡；結束後換回更新時間。"""
-        self._data_time.configure(text=f"更新中 {done}/{total}", foreground=theme.MUTED)
+        self._write_data_time(f"更新中 {done}/{total}", theme.MUTED)
+
+    def _write_data_time(self, words: str, ink: str) -> None:
+        self._data_words = words
+        self._data_time.configure(text=words, foreground=ink)
+        self._fit_weeks()
 
     def _panel_fits_beside(self, width: int) -> bool:
         return width >= self._shell_fonts.px(PANEL_BESIDE)

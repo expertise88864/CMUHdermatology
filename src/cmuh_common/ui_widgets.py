@@ -258,6 +258,8 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     style.layout("Later.TRadiobutton", layout("Later", "Radiobutton"))       # 選到時要特別醒目：看的不是平常那一份
     style.configure("Later.TRadiobutton", font=font, padding=padding, foreground=theme.MUTED)
     style.map("Later.TRadiobutton", foreground=[("selected", theme.SURFACE), ("active", theme.INK)])
+    for name in ("Choice", "Later"):                                        # 視窗很窄時用的
+        style.configure(f"Narrow.{name}.TRadiobutton", padding=(images.px(3), padding[1]))
     style.layout("Side.TRadiobutton", layout("Side", "Radiobutton"))         # 頁內左邊的分類
     style.configure("Side.TRadiobutton", font=font, padding=(images.px(12), images.px(7)), foreground=theme.MUTED)
     style.map("Side.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])

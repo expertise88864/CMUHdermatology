@@ -115,6 +115,7 @@ def _app(monkeypatch, *, clock=None, reject=False):
     app._live_data_times = {}
     app.shown = []
     app._data_time = SimpleNamespace(configure=lambda text, **_k: app.shown.append(text))
+    app._fit_weeks = lambda: None
     app.bg_executor = _Executor(reject=reject)
     app._refresh_progress_total = 0
     app._refresh_progress_done = 0

@@ -130,6 +130,8 @@ class _Window(ShellMixin):
     def _schedule_refresh(self):
         self.redrawn = True
 
+    def _fit_weeks(self): ...
+
 
 def _clock(minutes_ago):
     return time.strftime("%H:%M", time.localtime(time.time() - minutes_ago * 60))

@@ -79,6 +79,13 @@ class _Names(NamedTuple):
     height: float
 
 
+class _DateStyle(NamedTuple):
+    """日期那一格寫多少；六天都一樣，欄位窄的時候依序省略。"""
+    size: int
+    weekday: bool                           # 寫「週四」；不然只寫「四」
+    today: bool                             # 今天那一格右邊再寫「今天」
+
+
 class _Layout(NamedTuple):
     """一次畫面的尺寸；只跟視窗大小有關，跟人數無關。"""
     width: int
@@ -92,6 +99,7 @@ class _Layout(NamedTuple):
     col: float
     tops: tuple[tuple[float, ...], ...]     # 每一週：日期列、上午、下午、晚上的上緣，和這一週的下緣
     names: _Names | None                    # 上方的醫師姓名；放了會讓月曆少一列時就不放
+    date: _DateStyle
 
 
 class CalendarView(tk.Canvas):
@@ -195,7 +203,22 @@ class CalendarView(tk.Canvas):
                      for y in (top + week * (h - top + gap) / weeks for week in range(weeks)))
         gutter = max(f.get(size - 1).measure("上午") + f.px(18 if roomy else 12),
                      max(f.get(size, True).measure(title) for title, _days in self._weeks) + f.px(12))
-        return _Layout(w, h, roomy, head, size, rows, row_h, gutter, (w - gutter - 1) / 6, tops, names)
+        col = (w - gutter - 1) / 6
+        return _Layout(w, h, roomy, head, size, rows, row_h, gutter, col, tops, names, self._measure_date(col, size, roomy))
+
+    def _measure_date(self, col: float, size: int, roomy: bool) -> _DateStyle:
+        """最寬的日期也要放得下。省掉「今天」時，深藍線和淡藍底還在。"""
+        f, normal = self._fonts, 18 if roomy else 15
+        room = col - 2 * f.px(10 if roomy else 7)
+        weekday = f.get(size + (1 if roomy else 0), True)
+        for style in (_DateStyle(normal, True, True), _DateStyle(normal, True, False), _DateStyle(13, True, False),
+                      _DateStyle(13, False, False), _DateStyle(11, False, False)):
+            need = weekday.measure("週三" if style.weekday else "三") + f.px(8) + f.get(style.size, True, True).measure("12/28")
+            if style.today:
+                need += f.px(8) + f.get(size, True).measure("今天")
+            if need <= room:
+                break
+        return style
 
     def _measure_names(self, width: int, roomy: bool) -> _Names | None:
         """一行放得下就一行；放不下先縮小字級，再不行才分成兩行。"""
@@ -308,10 +331,11 @@ class CalendarView(tk.Canvas):
         ink = theme.FADED if day.past else theme.TODAY if day.today else theme.INK
         if day.today:
             self.create_rectangle(x + 1, top, x + page.col, top + f.px(3), fill=theme.TODAY, width=0, tags=tag)
+        if day.today and page.date.today:
             self._text(x + page.col - pad, middle, "今天", page.size, ink, bold=True, anchor="e", tags=tag)
-        weekday = self._text(x + pad, middle + 1, day.weekday, page.size + (1 if page.roomy else 0), ink,
+        weekday = self._text(x + pad, middle + 1, day.weekday if page.date.weekday else day.weekday[-1], page.size + (1 if page.roomy else 0), ink,
                              bold=not day.past, tags=tag)
-        self._text(self.bbox(weekday)[2] + f.px(8), middle, day.date_text, 18 if page.roomy else 15, ink,
+        self._text(self.bbox(weekday)[2] + f.px(8), middle, day.date_text, page.date.size, ink,
                    bold=not day.past, number=True, tags=tag)
 
     def _draw_session(self, x: float, y: float, pad: int, rows: tuple[Row, ...], tag: str, more_tag: str) -> None:

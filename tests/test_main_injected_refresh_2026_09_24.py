@@ -39,6 +39,7 @@ def test_refresh_uses_injected_fetcher_and_stamps_its_generation(monkeypatch):
     app.startup_phase_text = SimpleNamespace(set=lambda _value: None)
     app.refresh_button = SimpleNamespace(config=lambda **_kwargs: None)
     app._data_time = SimpleNamespace(configure=lambda **_kwargs: None)
+    app._fit_weeks = lambda: None
     app._sweep_alert_pending = lambda: None
     app._appointment_fetcher = lambda queue, config: fetched.append(
         (queue, dict(config)))

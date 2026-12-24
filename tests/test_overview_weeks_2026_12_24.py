@@ -11,6 +11,7 @@ from main_window import calendar_grid
 from main_window.calendar_grid import BACK_AFTER_MIN, CalendarGridMixin
 from main_window.shell import ShellMixin
 from main_window.sidebar import PAGES
+from main_window.calendar_view import CalendarView, Day
 from main_window.week_choice import STARTS, WeekChoice, titles
 
 MONDAY = date(2026, 12, 21)
@@ -32,7 +33,7 @@ def _texts(choice):
 
 
 def test_a_wide_window_shows_the_dates_of_every_choice(choice):
-    choice.fit(5000, MONDAY)
+    choice.fit([5000], MONDAY)
     assert _texts(choice) == ["本週・下週　12/21–1/2", "2–3 週後　1/4–1/16", "4–5 週後　1/18–1/30",
                               "6–7 週後　2/1–2/13", "8–9 週後　2/15–2/27"]
 
@@ -41,19 +42,19 @@ def test_the_choices_get_shorter_until_they_fit(choice):
     choice.choose(4)
     seen = []
     for room in range(1600, 200, -20):
-        choice.fit(room, MONDAY)
-        width = sum(b.winfo_reqwidth() for b in choice._buttons) + 40
+        choice.fit([room], MONDAY)
+        width = sum(b.winfo_reqwidth() for b in choice._buttons)
         texts = _texts(choice)
-        assert width <= room or texts == ["本週・下週", "2–3 週", "4–5 週", "6–7 週", "8–9 週"]
+        assert width <= room or texts == ["本週", "2–3", "4–5", "6–7", "8–9"]
         if texts not in seen:
             seen.append(texts)
-    assert len(seen) == 4                                   # 全部日期 → 只有選到的 → 縮短 → 沒有日期
+    assert len(seen) == 5                                   # 全部日期 → 只有選到的 → 縮短 → 沒有日期 → 沒有「週」
     assert seen[1][2] == "4–5 週後　1/18–1/30" and seen[1][1] == "2–3 週後"
 
 
 def test_a_new_week_changes_the_dates(choice):
-    choice.fit(5000, MONDAY)
-    choice.fit(5000, MONDAY + timedelta(weeks=1))
+    choice.fit([5000], MONDAY)
+    choice.fit([5000], MONDAY + timedelta(weeks=1))
     assert _texts(choice)[0] == "本週・下週　12/28–1/9"
 
 
@@ -62,6 +63,28 @@ def test_clicking_a_choice_reports_its_first_week(choice):
         button.invoke()
     assert tuple(choice.chosen) == STARTS
     assert choice.start == 8 and titles(0) == ("本週", "下週") and titles(8) == ("8 週後", "9 週後")
+
+
+# ── 日期列 ───────────────────────────────────────────────────────────
+@pytest.mark.parametrize("width, height, today", [(520, 560, False), (600, 560, False), (690, 560, False),
+                                                  (920, 560, True), (1680, 860, True)])
+def test_dates_never_run_into_each_other(tk_root, width, height, today):
+    window = tk.Toplevel(tk_root)
+    window.geometry(f"{width}x{height}+0+0")
+    view = CalendarView(window)
+    view.pack(fill="both", expand=True)
+    window.update()
+    days = [Day(f"12/{23 + i}", f"週{n}", today=i == 3) for i, n in enumerate("一二三四五六")]
+    view.show([("本週", days), ("下週", days)])
+    window.update()
+    texts = [i for i in view.find_all() if view.type(i) == "text"]
+    dates = [i for i in texts if view.itemcget(i, "text").startswith("12/")]
+    assert len(dates) == 12 and any(view.itemcget(i, "text") == "今天" for i in texts) is today
+    for item in texts:
+        x0, y0, x1, y1 = view.bbox(item)
+        assert x1 <= width and not [o for o in texts if o != item and view.bbox(o)[0] < x1 - 1 and x0 < view.bbox(o)[2] - 1
+                                    and view.bbox(o)[1] < y1 - 1 and y0 < view.bbox(o)[3] - 1], view.itemcget(item, "text")
+    window.destroy()
 
 
 # ── 換週、回本週 ─────────────────────────────────────────────────────
@@ -155,6 +178,27 @@ class _Frame(ShellMixin):
     def open_clock_account_dialog(self, _event=None): ...
     def _schedule_refresh(self): ...
     def _trigger_refresh(self, is_manual=False, specific_doctors=None): ...
+
+
+@pytest.mark.parametrize("width", [640, 700, 800, 1024, 1366])
+def test_every_choice_is_visible_beside_a_long_status(tk_root, width):
+    """視窗縮到最小、右邊又有好幾家分院沒回應時，按鈕也不能被擠掉（window_memory.SMALLEST）。"""
+    window = tk.Toplevel(tk_root)
+    ui_widgets.install(window)
+    window.geometry(f"{width}x700+0+0")
+    app = _Frame(window)
+    app._create_window_frame()
+    app._show_header_for("總覽")
+    app._write_data_time("22:39 更新　8 位醫師還是舊資料　惠盛醫院、惠和醫院這次查不到", theme.NEAR.ink)
+    for start in STARTS:
+        app._show_weeks(start)
+        window.update()
+        last = app.week_choice._buttons[-1]
+        assert last.winfo_width() >= last.winfo_reqwidth(), (start, _texts(app.week_choice))
+        assert last.winfo_rootx() + last.winfo_width() <= app._data_time.winfo_rootx()
+        assert app._data_time.winfo_width() >= app._data_time.winfo_reqwidth()
+        assert str(app._data_time.cget("text")).startswith("22:39")
+    window.destroy()
 
 
 def test_another_page_or_a_second_click_returns_to_this_week(tk_root):

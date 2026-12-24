@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from tkinter import ttk
 
@@ -33,13 +33,15 @@ class WeekChoice(tk.Frame):
 
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_choose: Callable[[int], None]) -> None:
         super().__init__(parent, background=theme.SURFACE)
-        self._chosen, self._room, self._monday = tk.IntVar(self, 0), 0, date.today()
-        self._buttons = []
+        self._chosen, self._monday = tk.IntVar(self, 0), date.today()
+        self._rooms: tuple[int, ...] = ()
+        self._used = 0
+        self._buttons, self._gap = [], fonts.px(6)
         for start in STARTS:
             button = ttk.Radiobutton(self, value=start, variable=self._chosen, cursor="hand2",
                                      style="Later.TRadiobutton" if start else "Choice.TRadiobutton",
                                      command=lambda: self._clicked(on_choose))
-            button.pack(side="left", padx=(0, fonts.px(6)))
+            button.pack(side="left", padx=(0, self._gap))
             self._buttons.append(button)
 
     @property
@@ -54,16 +56,24 @@ class WeekChoice(tk.Frame):
         self._chosen.set(start)
         self._write()
 
-    def fit(self, room: int, monday: date) -> None:
-        """`room`：這一列還剩多寬。"""
-        if (room, monday) != (self._room, self._monday):
-            self._room, self._monday = room, monday
-            self._write()
+    def fit(self, rooms: Sequence[int], monday: date) -> int:
+        """`rooms`：這一列還剩多寬；右邊的字可以寫短一點時有好幾種，從最窄的試起。回傳用了第幾種。"""
+        if (tuple(rooms), monday) != (self._rooms, self._monday):
+            self._rooms, self._monday = tuple(rooms), monday
+            self._used = self._write()
+        return self._used
 
-    def _write(self) -> None:
+    def _write(self) -> int:
         """寬的時候每一顆都寫日期；放不下就只有選到的寫，再不行都不寫（月曆上本來就有日期）。"""
-        for dates, short in ((STARTS, False), ((self.start,), False), ((self.start,), True), ((), True)):
-            for start, button in zip(STARTS, self._buttons, strict=True):
-                button.configure(text=label(start, self._monday, start in dates, short))
-            if self.winfo_children() and sum(b.winfo_reqwidth() for b in self._buttons) + 40 <= self._room:
-                break
+        for used, room in enumerate(self._rooms):
+            for dates, short in ((STARTS, False), ((self.start,), False), ((self.start,), True), ((), True)):
+                if self._try([label(start, self._monday, start in dates, short) for start in STARTS], "") <= room:
+                    return used
+        self._try(["本週" if start == 0 else f"{start}–{start + 1}" for start in STARTS], "Narrow.")
+        return max(0, len(self._rooms) - 1)
+
+    def _try(self, texts: Sequence[str], narrow: str) -> int:
+        """寫上去，回傳一共多寬。"""
+        for start, button, text in zip(STARTS, self._buttons, texts, strict=True):
+            button.configure(text=text, style=f"{narrow}{'Later' if start else 'Choice'}.TRadiobutton")
+        return sum(b.winfo_reqwidth() + self._gap for b in self._buttons)
