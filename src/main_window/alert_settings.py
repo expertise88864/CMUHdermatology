@@ -85,7 +85,7 @@ class AlertTable(ttk.Frame):
     def refresh(self) -> None:
         """門診資料更新了：人數跟著改；多了診次就重畫，正在這裡打字時等下一次更新。"""
         now = {name: self._clinics(name) for name in self._limits}
-        focus = str(self.focus_get() or "") if self.focus_displayof() else ""
+        focus = str(self.tk.call("focus", "-displayof", self))        # 下拉清單不是 Python 的元件，focus_get() 會出錯
         if any(now[name].keys() - limits.keys() for name, limits in self._limits.items()) \
                 and not focus.startswith(str(self._table)):
             self._draw()

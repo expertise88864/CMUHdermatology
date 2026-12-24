@@ -407,7 +407,7 @@ _RETRYING = re.compile(r"retry|retrying|will try again|backing off", re.I)
 def quota_error(events: list[dict], stderr: str) -> bool:
     """Quota-pending needs affirmative evidence from the CLI itself, in one of two shapes:
     no result event at all and a last stderr line that is a terminal quota error; or (CLI
-    1.6.1, 2026-12-22 實測) one empty ERROR result naming the quota and a last stderr line
+    1.6.1, 2026-12-22 實測) the CLI's own error step, one empty ERROR result naming the quota and a last stderr line
     `AGY_ERROR: {...}` with RESOURCE_EXHAUSTED and 429. Reviewed content, agent messages,
     IDs or a retried rate limit never qualify (fail closed)."""
     results = [e.get("result") or {} for e in events if e.get("event") == "result"]
@@ -417,7 +417,9 @@ def quota_error(events: list[dict], stderr: str) -> bool:
     if not results:
         return bool(_QUOTA.search(lines[-1])) and not _RETRYING.search(lines[-1])
     result = results[0]
-    if (len(results) != 1 or result.get("status") != "ERROR" or result.get("denied_actions")
+    steps = [e.get("step_update") or {} for e in events if e.get("event") == "step_update"]
+    if (not any(s.get("step_type") == "error_message" and not s.get("tool_name") for s in steps)
+            or len(results) != 1 or result.get("status") != "ERROR" or result.get("denied_actions")
             or str(result.get("response") or "").strip()
             or not re.search(r"\bquota\b", str(result.get("error") or ""), re.I)
             or not lines[-1].startswith("AGY_ERROR:")):

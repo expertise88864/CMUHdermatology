@@ -2,6 +2,7 @@
 """會診查詢程式設定視窗的畫面。讀檔、存檔與通知背景由 `ConfigApp` 處理。"""
 from __future__ import annotations
 
+import re
 import tkinter as tk
 from tkinter import ttk
 from typing import TYPE_CHECKING, Any
@@ -96,7 +97,7 @@ class ConsultSettingsView:
         known = [str(a).lower() for a in self.rcp_list.get(0, tk.END)]
         problem = ("已經在清單裡了。" if address.lower() in known
                    else f"最多 {self._most_recipients} 位，請先刪除一位。" if len(known) >= self._most_recipients
-                   else "這不像是電子郵件信箱，請再確認。" if "@" not in address.strip("@") or " " in address else "")
+                   else "這不像是電子郵件信箱，請再確認。" if not re.fullmatch(r"[^\s@,;<>\"]+@[^\s@,;<>\"]+", address) else "")
         self.rcp_note.configure(text=problem)
         if not problem:
             self.rcp_list.insert(tk.END, address)

@@ -16,8 +16,14 @@ SLOW_CLOCK = timedelta(minutes=5)
 Key = tuple[str, str]       # （時段, 帳號）
 
 
-def not_recorded_lines(username: str, action: str, until: time, again: datetime | None, page_said: str) -> list[str]:
-    """按了卻看不到紀錄時的通知。`again`：什麼時候會自動再按，不會再按時是 None。"""
+def not_recorded_lines(username: str, action: str, until: time, again: datetime | None, page_said: str,
+                       early: time | None = None) -> list[str]:
+    """按了卻看不到紀錄時的通知。`again`：什麼時候會自動再按，不會再按時是 None。
+
+    `early`：有紀錄，但醫院的鐘比較慢，記在時段開始之前。"""
+    if early:
+        return [f"帳號 {username} 的{action}記在 {early:%H:%M}，比打卡時段早（醫院的鐘比較慢）。",
+                f"程式不會再按了。請在 {until:%H:%M} 以前到打卡網頁確認算不算，不算就自己再打一次。"]
     what = (f"{again:%H:%M} 還是沒有的話，程式會自動再按一次。" if again else
             f"程式不會再按了。請在 {until:%H:%M} 以前到打卡網頁確認，沒有就自己打。")
     said = [f"網頁訊息：{page_said[:60]}"] if page_said else []
@@ -63,8 +69,13 @@ class Clicks:
 
         記下的時間比電腦慢，可能落在時段開始之前：那也是已經打到了，所以往前多看幾分鐘。
         """
-        pressed, again = self.pressed_at(key, now), self.next_at(key, now)
-        return (pressed - SLOW_CLOCK).time() if pressed and again and now >= again else None
+        again = self.next_at(key, now)
+        return self.earliest(key, now) if again and now >= again else None
+
+    def earliest(self, key: Key, now: datetime) -> time | None:
+        """按下去的那一張，網頁最早可能記在幾點。"""
+        pressed = self.pressed_at(key, now)
+        return (pressed - SLOW_CLOCK).time() if pressed else None
 
     def dump(self, now: datetime) -> list[list]:
         with self._lock:

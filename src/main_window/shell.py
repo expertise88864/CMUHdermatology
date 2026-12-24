@@ -242,10 +242,8 @@ class ShellMixin:
     def _show_header_for(self, title: str) -> None:
         department = "" if title not in _CALENDAR_PAGES or self.shown_department == HOME else f"　{self.shown_department}"
         self._page_title.configure(text=title + department)
-        monday = date.today() - timedelta(days=date.today().weekday())
-        end = monday + timedelta(days=12)
-        self._page_dates.configure(
-            text=f"{monday.month} 月 {monday.day} 日 – {end.month} 月 {end.day} 日" if title == "總覽" else "")
+        self._shown_page = title
+        self._show_dates(title)
         if title in _CALENDAR_PAGES:
             gap = self._shell_fonts.px(12)
             self.refresh_button.pack(side="right")
@@ -256,6 +254,13 @@ class ShellMixin:
             self._show_doctor_panel(False)
             self.refresh_button.pack_forget()
             self._data_time.pack_forget()
+
+    def _show_dates(self, title: str) -> None:
+        """總覽是哪兩週。程式開著過週末，月曆換週時這裡也要跟著換（`refresh_all_calendars`）。"""
+        monday = date.today() - timedelta(days=date.today().weekday())
+        end = monday + timedelta(days=12)
+        self._page_dates.configure(
+            text=f"{monday.month} 月 {monday.day} 日 – {end.month} 月 {end.day} 日" if title == "總覽" else "")
 
     # ── 資料時間 ─────────────────────────────────────────────────────
     def _seen_at(self, doctor: dict) -> float:

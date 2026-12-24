@@ -1158,6 +1158,9 @@ _MAINTAIN_ONLY_RE = re.compile(
     r"(?<!\w)maintain(?:\s+the)?\s+dose\b(?=\s*(?:$|[,，.;；]))", re.IGNORECASE)
 
 
+_LESS_DOSE_RE = re.compile(r"\b(?:decreas|reduc|taper|lower|minus)|減量|減到|減至|減少|減為|每次減|降到|降至|降低|降為|(?<![\w/])[-−–]\s*\d{2,3}(?!\d)", re.IGNORECASE)
+
+
 def _maintain_without_max_end(line: str, dose_end: int) -> Optional[int]:
     """沒寫 MAX、但明寫維持劑量的行，回 maintain dose 的結尾；看不懂就回 None。
 
@@ -1173,6 +1176,8 @@ def _maintain_without_max_end(line: str, dose_end: int) -> Optional[int]:
         return None
     left = between[:date_m.start()] + " " + between[date_m.end():]
     after = line[m.end():].lstrip(" ,，.;；\t")
+    if _LESS_DOSE_RE.search(after):         # 「maintain dose, decrease 50 each time」：使用者定案 2026-12-24，停下交醫師
+        return None
     if _MAINTAIN_FILLER_RE.sub("", left) or re.match(r"if|when|unless|until|till|after|then|直到|如|若|等", after, re.IGNORECASE):
         return None
     return m.end()

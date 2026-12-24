@@ -428,6 +428,7 @@ def test_an_exhausted_plan_is_quota_pending():
 @pytest.mark.parametrize("events, stderr", [
     (_quota_run(), f"error: {QUOTA_TEXT}"),                                   # 沒有結構化的錯誤行
     (_quota_run(), QUOTA_STDERR + "error: connection reset"),                 # 之後又是別的錯誤
+    ([e for e in _quota_run() if e is not ERROR_STEP], QUOTA_STDERR),         # 少了 CLI 自己的錯誤步驟
     (_quota_run(), "AGY_ERROR: {broken"),
     (_quota_run(), "AGY_ERROR: []"),
     (_quota_run(), AGY_429.replace("429,", "500,")),

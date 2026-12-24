@@ -11,7 +11,7 @@ from tkinter import ttk
 from cmuh_common import ui_theme as theme, ui_widgets
 from cmuh_common.ui_layout import open_window, px
 
-from .duty_clock import DutyClock
+from .duty_clock import MOST_TRIES, DutyClock
 from .duty_plan import Duty, card_texts, day_text
 
 _EVERY = 1000                               # 幾毫秒看一次有沒有變
@@ -23,12 +23,16 @@ def progress(clock: DutyClock, duty: Duty, why: str = "") -> tuple[str, str, boo
     if why:
         if duty.clicked:
             return f"已結束：{why}", f"{duty.clicked:%H:%M} 按的{kind}沒有看到紀錄，請到打卡網頁確認。", True
+        if duty.newer_in and duty.last_in:
+            return (f"已結束：{why}", f"{duty.last_in:%H:%M} 的上班沒有下班紀錄。現在不要打下班，"
+                    "會變成新那一班的下班；請用補登的方式處理。", True)
         if duty.waiting_out and duty.last_in:
             return f"已結束：{why}", f"{duty.last_in:%H:%M} 的上班還沒有下班，請自己到打卡網頁打下班。", True
         return f"已結束：{why}", "", duty.done < duty.count
     if duty.clicked:
         head = f"{duty.clicked:%H:%M} 已按{kind}，等網頁出現紀錄"
-        more = "會一直重讀網頁；10 分鐘後確定沒有，才會再按一次。"
+        more = "會一直重讀網頁；10 分鐘後確定沒有，" + (
+            "才會再按一次。" if duty.tries + 1 < MOST_TRIES else f"就會停止並通知您，因為已經按了 {MOST_TRIES} 次。")
     else:
         press = clock.press_time()
         head = f"下一張：{day_text(due)} {due:%H:%M} {kind}"
@@ -41,10 +45,9 @@ def progress(clock: DutyClock, duty: Duty, why: str = "") -> tuple[str, str, boo
 
 class DutyStatus:
     def __init__(self, window: tk.Tk, clock: DutyClock, duty: Duty, why: str = "",
-                 stop: Callable[[], None] = lambda: None, open_log: Callable[[], None] = lambda: None,
-                 lift: Callable[[], bool] = lambda: False) -> None:
-        """`why` 有內容是看上一班的結果；`lift`：使用者在選單又點了一次，把視窗拿到最前面。"""
-        self.window, self._clock, self._duty, self._why, self._stop, self._lift = window, clock, duty, why, stop, lift
+                 stop: Callable[[], None] = lambda: None, open_log: Callable[[], None] = lambda: None) -> None:
+        """`why` 有內容是看上一班的結果。"""
+        self.window, self._clock, self._duty, self._why, self._stop = window, clock, duty, why, stop
         self._shown: object = None
         ui_widgets.install(window)
         window.title("值班打卡進度")
@@ -81,10 +84,6 @@ class DutyStatus:
         window.after(_EVERY, self._again)
 
     def _again(self) -> None:
-        if self._lift():
-            self.window.deiconify()
-            self.window.lift()
-            self.window.focus_force()
         self.show()
         self.window.after(_EVERY, self._again)
 

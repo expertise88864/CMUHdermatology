@@ -302,8 +302,7 @@ def test_a_failed_save_is_told_and_nothing_is_queried(credentials, monkeypatch):
 
 
 def test_changing_the_account_drops_the_query_that_uses_the_old_one(credentials, monkeypatch):
-    calls = _answer(monkeypatch, cs._clock_error("密碼錯誤", cs.CLOCK_ERR_AUTH),
-                    {"上班": True, "下班": True})
+    calls = _answer(monkeypatch, {"上班": True, "下班": True})
     discarded = []
     monkeypatch.setattr(cs, "_discard_status_driver", lambda: discarded.append(1))
     app = _App()
@@ -313,7 +312,7 @@ def test_changing_the_account_drops_the_query_that_uses_the_old_one(credentials,
     old()
     new()
     app.drain()
-    assert discarded == [1] and calls[-1] == ("new", "secret2")
+    assert discarded == [1] and calls == [("new", "secret2")]           # 還在排隊的那一個不可以拿舊帳密去登入
     assert app.lights == (GREEN, GREEN) and app.words == ("上班", "下班")
 
 

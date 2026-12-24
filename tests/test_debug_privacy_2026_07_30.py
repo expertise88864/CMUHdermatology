@@ -508,3 +508,11 @@ def test_only_the_phototherapy_lines_of_a_note_reach_the_log():
     assert "UVB: 950 mj/cm2(15) on 2026/12/15" in kept and "Excimer 300" in kept
     assert "MTX" not in kept and "hypertension" not in kept and max(map(len, kept.splitlines())) <= 110
     assert dp.phototherapy_lines("hypertension") == ""
+
+
+def test_other_illnesses_on_or_near_a_phototherapy_line_are_left_out():
+    for line in ("photophobia, HIV follow up", "take photograph of lesion"):
+        assert dp.phototherapy_lines(line) == ""
+    kept = dp.phototherapy_lines("HIV(+) NB-UVB 950 mj/cm2 (15) on 2026/12/15, maintain dose, 肝炎帶原 每次增加 50, hepatitis B")
+    assert "UVB 950 mj/cm2 (15) on 2026/12/15, maintain dose" in kept and "每次增加 50" in kept
+    assert not any(word in kept for word in ("HIV", "肝", "帶原", "hepatitis"))

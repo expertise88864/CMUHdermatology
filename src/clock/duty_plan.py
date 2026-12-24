@@ -19,11 +19,11 @@ from typing import Any
 
 IN, OUT = "上班", "下班"
 SHIFT_END = time(7, 0)                      # 隔天早上
-LEAST_REST = timedelta(minutes=30)
+LEAST_WORK, LEAST_REST = timedelta(minutes=6), timedelta(minutes=30)
 WORK, REST = timedelta(minutes=7), LEAST_REST + timedelta(minutes=1)      # 規定是 6 和 30，各多留 1 分鐘
 LEAD = timedelta(seconds=90)                # 電腦時間晚多久才按
 RECORD_BEHIND = timedelta(seconds=45)       # 紀錄的時間比網頁上顯示的再慢多少，取寬一點
-_TIMES = {"start", "end", "last_in", "last_out", "clicked", "expected", "pressed", "earliest"}
+_TIMES = {"start", "end", "last_in", "last_out", "clicked", "expected", "pressed", "earliest", "newer_in"}
 
 
 @dataclass(frozen=True)
@@ -64,6 +64,7 @@ class Duty:
     before: list[str] = field(default_factory=list)     # 按之前網頁上已經有的同類紀錄
     pressed: datetime | None = None         # 上一次成功的是什麼時候按的（電腦時間）
     cards: list[list[str]] = field(default_factory=list)    # 每一張：[網頁記錄的時間, 自己打的才有 "hand"]
+    newer_in: datetime | None = None        # 還沒打下班，網頁上就有了別的班的上班：不能再打下班
 
     @property
     def waiting_out(self) -> bool:

@@ -189,3 +189,24 @@ def test_a_failed_update_says_what_to_do_and_stays_short(errors, reason, more):
     text = main._update_failed_text(errors)
     assert "版本與更新" in text and ("原因：" in text) is reason and ("系統日誌" in text) is more
     assert len(text) < 220
+
+
+# ── 2026-12-24 補審 ──────────────────────────────────────────────────
+@pytest.mark.parametrize("answers", [True, False])
+def test_a_hotkey_starts_only_after_the_notices_are_gone(monkeypatch, answers):
+    """熱鍵在另一條執行緒；要等主視窗真的把提示收好才能動 HIS。主視窗一直沒有回應時也不會卡住。"""
+    import queue
+    import threading
+
+    import main
+    app, order, waiting, done = main.AutomationApp.__new__(main.AutomationApp), [], [], threading.Event()
+    app._subsystem_lock, app._subsystem_running, app._subsystem_token = threading.Lock(), False, 0
+    app._shutting_down, app.ui_queue, app._notice_stack = False, queue.Queue(), object()
+    app._run_on_ui_thread = waiting.append
+    app._refresh_notices = lambda: order.append("hidden")
+    monkeypatch.setattr(main.time, "sleep", lambda _s: None)
+    app.run_subsystem_in_thread(lambda: (order.append("hotkey"), done.set()), "F2")
+    if answers:
+        assert not done.wait(0.2) and order == []
+        waiting.pop()()
+    assert done.wait(5) and order == (["hidden", "hotkey"] if answers else ["hotkey"])

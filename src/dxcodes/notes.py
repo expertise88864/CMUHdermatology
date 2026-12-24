@@ -16,6 +16,7 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
+from calendar import monthrange
 from collections.abc import Iterable, Sequence
 from datetime import date
 from functools import lru_cache
@@ -48,7 +49,7 @@ _ORGANS = (("lungs?|bronchus|肺", "C34.90"), ("larynx|laryngeal|glottis|喉", "
            ("tongue|舌", "C02.9"), ("bucca|buccal(?: mucosa)?|頰黏膜", "C06.0"), ("gingiva|gingival|gums?|牙齦", "C03.9"), ("oral(?: cavity)?|mouth|口腔", "C06.9"), ("hypopharynx|hypopharyngeal|下咽", "C13.9"),
            ("oropharynx|oropharyngeal|口咽", "C10.9"), ("nasopharynx|nasopharyngeal|鼻咽", "C11.9"), ("tonsils?|扁桃腺", "C09.9"), ("bladder|膀胱", "C67.9"))
 _ORGAN = "|".join(f"(?P<o{n}>{names})" for n, (names, _code) in enumerate(_ORGANS))
-_ORGAN_AFTER = re.compile(rf"[\s,，(]*(?:(?:of|at|in|over|on)\s+)?(?:the\s+)?(?:left\s+|right\s+|upper\s+|lower\s+)?(?:{_ORGAN})(?![a-z])(?!\s*(?:met|轉移|node|lymph))", re.I)
+_ORGAN_AFTER = re.compile(rf"[\s,，(]*(?:(?:of|at|in|over|on)\s+)?(?:the\s+)?(?:left\s+|right\s+|upper\s+|lower\s+)?(?:{_ORGAN})(?![a-z])(?!\s*(?:met|轉移|node|lymph))(?=\s*(?:$|[,，、;；.。()（）/+\-?？]|ca\b|cancer|carcinoma|primary|s/p|st(?:age|\.)|c?T\d|\d|癌|腫瘤|原發|第)|(?<=[一-鿿]))", re.I)
 _ORGAN_BEFORE = re.compile(rf"(?<![A-Za-z])(?:{_ORGAN})\s*$", re.I)
 
 
@@ -163,7 +164,7 @@ _JOINED = re.compile(f"{_AND}*(?:(?:no|not|無|沒有)\\s*)?", re.I)
 _BARE = re.compile(rf"(?:{_AND}|\b(?:any|known|other|previous|past|of|history|hx|disease|infection|etc|before|either)\b|病史|疾病|感染|病|史|過|等|的|任何)*", re.I)
 _HAS = re.compile(r"carrier|帶原|^(?:old|post)\b", re.I)          # 這樣寫就是有
 _ENOUGH = re.compile(r"[,，、/]|\b(?:and|or|nor)\b|以及|及|和|或|跟|與", re.I)
-_AFTER_NO = re.compile(r"\s*(?:exposure|contact|colonization|tender|knock|percussion|risk|surveillance|prophylaxis|(?:clinic|education|unit)\b)|\s*(?:接觸|暴露|敲痛|衛教|預防)|\s*(?:vaccin|screen|疫苗|篩檢)", re.I)
+_AFTER_NO = re.compile(r"\s*(?:病毒)?\s*(?:表面|核心|[esc]\s*)?\s*(?:抗體|抗原)|\s*(?:virus\s+)?(?:surface\s+|core\s+|[esc]\s+)?(?:antibod|antigen)|\s*(?:exposure|contact|colonization|tender|knock|percussion|risk|surveillance|prophylaxis|(?:clinic|education|unit)\b)|\s*(?:接觸|暴露|敲痛|衛教|預防)|\s*(?:vaccin|screen|疫苗|篩檢)", re.I)
 #: 這些字緊接在病名前面時是另一個病；合起來查不到代碼就不列，寧可漏掉也不要給錯的
 _CHANGES = re.compile(r"(?:\b(?:gestational|neonatal|newborn|congenital|hereditary|familial|patholog(?:ic|ical)|juvenile|infantile|postpartum|puerperal|traumatic|tuberculous|malignant|"
                       r"secondary|autoimmune|pseudo|non|(?:drug|steroid|radiation|alcohol|chemo(?:therapy)?|exercise)[- ]?(?:induced|related|associated)?)|"
@@ -199,7 +200,7 @@ def _dates(text: str, today: date) -> list[tuple[int, int, date]]:
             day = date(year, int(match[3]), int(match[4]))
         except ValueError:
             continue
-        marked = match[0].lstrip()[:1] in "([" or not text[:match.start()].rpartition("\n")[2].strip()
+        marked = match[0].lstrip()[:1] in "([" or not text[:match.start(1)].rpartition("\n")[2].strip()
         if day <= today and marked and not _INSIDE.search(text[:match.start()]):
             found.append((match.start(), match.end(), day))
     return found
@@ -207,7 +208,12 @@ def _dates(text: str, today: date) -> list[tuple[int, int, date]]:
 
 def _three_months_before(day: date) -> date:
     year, month = divmod(day.year * 12 + day.month - 1 - 3, 12)
-    return date(year, month + 1, min(day.day, 28))
+    return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
+
+
+def _dotted(code: str) -> str:
+    """HIS 裡的代碼有時沒有小數點：N186 → N18.6。"""
+    return f"{code[:3]}.{code[3:]}" if len(code) > 3 and code[3] != "." else code
 
 
 def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
@@ -622,7 +628,9 @@ class Reader:
                 states[n] = _SKIP
             run = chain(n)
             if (marks := _MARKS.match(clause, end)) and len(each := re.findall(r"[+\-−–]", marks[1])) == len(run):
-                states.update({one: "" if mark == "+" else DENIED for one, mark in zip(run, each, strict=True)})
+                states.update({one: "" if mark == "+" else DENIED for one, mark in zip(run, each, strict=True) if states.get(one) != FAMILY})
+            elif states.get(n) == FAMILY:                                   # 「FHx: psoriasis (+)」：有的是家人
+                continue
             elif _PLUS.match(clause, end):
                 states[n] = ""
             elif _MINUS.match(clause, end):
@@ -693,7 +701,7 @@ class Reader:
                 doubt = DOUBTFUL
             unsure = unsure_at(start, end)
             written = clause[start:end]
-            if self._owners.get(written.lower(), ticked[0] if ticked else "") not in ticked and _is_short(written):
+            if (owner := self._owners.get(written.lower())) and owner not in ticked:
                 continue
             if re.match(r"\s*[:=]?\s*\d", clause[end:]) and len(written) == 2:       # 「BP 130/80」「PR: 80」
                 continue
@@ -726,7 +734,7 @@ class Reader:
                  ticked: Sequence[str] = specialty.DEFAULT) -> Reading:
         """讀病歷，分成確定有的、不確定的、寫沒有的。`ticked`：縮寫認哪幾科。"""
         today = today or date.today()
-        have = list(have)
+        have = [_dotted(code) for code in have]
         aside: list[tuple[date, Finding]] = []
         others: list[Finding] = []
         always: list[Finding] = []
@@ -797,10 +805,10 @@ class Reader:
 
         腎病、心衰竭的代碼照樣留著，用來說明第幾期。病人原本已經有的診斷也算在內，但不去改它。
         """
-        have = list(have)
+        have = [_dotted(code) for code in have]
         sure = [one for one in found if not one.unsure]
         codes = [*have, *(one.code for one in sure)]
-        kidney = next((code for code in codes if code.startswith("N18")), "")
+        kidney = max((code for code in codes if code.startswith("N18")), key=lambda code: code.replace("N18.9", ""), default="")      # 寫了 CKD 又寫 ESRD：看比較明確、比較後期的
         heart = next((code for code in codes if code.startswith("I50")), "")
         late = kidney in ("N18.5", "N18.6")
         pressure = {(True, True): "I13.2" if late else "I13.0", (True, False): "I12.0" if late else "I12.9", (False, True): "I11.0"}.get((bool(kidney), bool(heart)), "")

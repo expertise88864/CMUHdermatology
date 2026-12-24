@@ -128,6 +128,7 @@ def test_every_game_continues_where_it_was_left(play, tk_root, tmp_path, game_id
     again = play(game_id, fresh=True)
     assert frozen(again) == before
     assert again.win.winfo_exists() and not (hasattr(again, "recorded") and again.recorded)
+    assert type(again.game if hasattr(again, "game") else again.board) is type(w.game if hasattr(w, "game") else w.board)
 
 
 @pytest.mark.parametrize("game_id", KEPT)
@@ -326,3 +327,73 @@ def test_the_board_is_centred_as_soon_as_it_opens(play, tk_root, monkeypatch, ga
         wide, tall = w._board_size(w.z)
     assert w.cv.winfo_width() - wide > 20                # 視窗比棋盤寬，看得出有沒有置中
     assert abs(w.ox - (w.cv.winfo_width() - wide) / 2) < 1 and abs(w.oy - (w.cv.winfo_height() - tall) / 2) < 1
+
+
+# ── 2026-12-24 補審 ──────────────────────────────────────────────────
+@pytest.mark.parametrize("game_id", ["mahjong", "bridge"])
+def test_the_running_total_survives_going_to_the_next_hand(play, tk_root, tmp_path, game_id):
+    w = play(game_id)
+    w.touch()
+    w.stop_turn()
+    if game_id == "mahjong":
+        w.game.exhausted = True
+        w.total = [5, -5, 0, 0]
+        w.next_hand()
+    else:
+        w.game.phase = "over"
+        w.total = [40, 0]
+        w.new_deal()
+    total, dealer = list(w.total), w.dealer
+    w.win.destroy()
+    again = play(game_id, fresh=True)
+    assert again.total == total and again.dealer == dealer
+
+
+@pytest.mark.parametrize("game_id", ["sudoku", "nonogram"])
+def test_a_hint_alone_is_worth_keeping(play, tmp_path, game_id):
+    w = play(game_id)
+    w.hint()
+    before = frozen(w)
+    w.win.destroy()
+    assert frozen(play(game_id, fresh=True)) == before
+
+
+def test_a_save_that_failed_is_tried_again(play, tmp_path, monkeypatch):
+    w = play("sudoku")
+    w.hint()
+    real = game_saves._load
+    monkeypatch.setattr(game_saves, "_load", lambda _path: None)
+    w.save_progress()
+    monkeypatch.setattr(game_saves, "_load", real)
+    assert not slots(tmp_path)
+    w.save_progress()
+    assert slots(tmp_path)
+
+
+def test_a_finished_game_that_could_not_be_removed_is_removed_later(play, tmp_path, monkeypatch):
+    w = play("sudoku")
+    w.hint()
+    w.save_progress()
+    w._touched = None                                    # 開了新的一局，還沒動
+    real = game_saves._load
+    monkeypatch.setattr(game_saves, "_load", lambda _path: None)
+    w.save_progress()
+    monkeypatch.setattr(game_saves, "_load", real)
+    assert slots(tmp_path)
+    w.save_progress()
+    assert not slots(tmp_path)
+
+
+def test_a_minefield_ready_while_hidden_starts_at_zero(play, monkeypatch):
+    w = play("minesweeper")
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    w.no_guess.set(False)
+    w.new_game()
+    w.pause_clock(True)
+    now[0] += 50
+    w._act(w.board.reveal(0))
+    assert w._elapsed() == 0
+    w.pause_clock(False)
+    now[0] += 3
+    assert w._elapsed() == 3

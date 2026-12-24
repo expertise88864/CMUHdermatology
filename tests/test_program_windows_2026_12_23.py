@@ -89,6 +89,21 @@ def test_a_failed_save_keeps_the_clock_window_open(clock, said, monkeypatch):
     assert not _alive(clock)
 
 
+def test_changes_that_were_not_saved_are_not_saved_later(clock, said, monkeypatch):
+    works = autoclock.save_config
+    monkeypatch.setattr(autoclock, "save_config", lambda: False)
+    clock.schedule_vars["tue_am_in"].set(True)
+    clock.save_account()
+    assert clock.schedule_vars["tue_am_in"].get() and clock._edited()        # 填的還在畫面上
+    monkeypatch.setattr(autoclock, "save_config", works)
+    said.answer = False
+    clock._select_account("B2")
+    clock.schedule_vars["wed_am_in"].set(True)
+    clock.save_account()
+    first, second = clock.saved[-1]
+    assert not first["schedule"].get("tue_am_in") and second["schedule"]["wed_am_in"]
+
+
 def test_starting_the_clock_saves_what_was_just_changed(clock, monkeypatch):
     clock.schedule_vars["tue_am_in"].set(True)
     clock.save_and_bg()
@@ -161,7 +176,8 @@ def test_save_config_says_whether_it_was_written(monkeypatch):
 
 
 def test_recipients_are_checked_before_they_are_added(consult):
-    for text, kept in (("one@example.com", False), ("ONE@example.com", False), ("nobody", False), ("two@example.com", True)):
+    for text, kept in (("one@example.com", False), ("ONE@example.com", False), ("nobody", False),
+                       ("three@example.com;four@example.com", False), ("three@example.com,", False), ("two@example.com", True)):
         consult.rcp_entry.delete(0, "end")
         consult.rcp_entry.insert(0, text)
         consult._add_rcp()

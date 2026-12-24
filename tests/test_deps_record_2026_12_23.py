@@ -36,7 +36,7 @@ def env(tmp_path, monkeypatch):
     for name in ("main", "consult"):
         scripts[name] = app / f"{name}.py"
         scripts[name].write_text("", encoding="utf-8")
-    monkeypatch.setattr(sys, "path", [str(site), *sys.path])
+    monkeypatch.setattr(sys, "path", [str(app), str(site), *sys.path])      # 真的程式：第一個就是程式自己的資料夾
     monkeypatch.setattr(dr, "is_frozen", lambda: False)
     monkeypatch.setattr(dr, "get_app_dir", lambda: str(app))
     monkeypatch.setattr(dr, "_repair_lock_path", lambda: str(tmp_path / "repair.lock"))

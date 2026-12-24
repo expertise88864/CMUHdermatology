@@ -26,7 +26,7 @@ from cmuh_common.cross_process_claim import exclusive_claim
 from cmuh_common.debug_privacy import install_log_secret_filter
 from cmuh_common.dpapi_seal import is_sealed, seal_text, unseal_text
 
-from .duty_plan import IN, LEAD, OUT, REST, WORK, Duty, Regular, day_text, must_wait
+from .duty_plan import IN, LEAD, LEAST_REST, LEAST_WORK, OUT, REST, WORK, Duty, Regular, day_text, must_wait
 from .duty_portal import DutyPortal, DutyRefused, NotPressed, Swipe
 from .trouble import plain
 
@@ -34,7 +34,7 @@ _READY = timedelta(seconds=60)              # 提早多久登入，先看時間�
 _FRESH = timedelta(seconds=12)              # 提早多久重新登入，選好就按
 _UNSURE = timedelta(minutes=10)             # 按了以後找多久的紀錄才當作沒打到
 _NEAR = timedelta(minutes=3)                # 紀錄的時間和按下去的時間差這麼多以內，才是這一張
-_MOST_TRIES = 3
+MOST_TRIES = 3
 _RETRY = 20.0
 
 
@@ -177,11 +177,14 @@ class DutyClock:
         duty = self._duty
         if duty is None:
             return 0
+        if duty.done >= duty.count:         # 打完最後一張、還沒收尾就被關掉：不能再打
+            self._finish(duty)
+            return 0
         kind, due = duty.next()
         if duty.clicked is not None:
             return self._look_again(duty, kind, due)
         now, press_at = self._now(), duty.press_at(self._ahead)
-        at = max(due, now + (self._ahead or -LEAD))         # 現在打的話，網頁上大約是幾點
+        at = max(due, self._if_pressed_now())
         if kind == IN and at + WORK > duty.end:
             self._finish(duty)
             return 0
@@ -212,6 +215,9 @@ class DutyClock:
             portal.prepare(kind)
             if not self._wait_until(duty, press_at):
                 return 0
+            if kind == IN and self._if_pressed_now() + WORK > duty.end:     # 登入太久，或電腦睡著過
+                self._finish(duty)
+                return 0
             with self._guard:
                 if self._duty is not duty:
                     return 0
@@ -241,6 +247,10 @@ class DutyClock:
                 self._sleep(2)
         return 1
 
+    def _if_pressed_now(self) -> datetime:
+        """現在打的話，網頁上大約是幾點。"""
+        return self._now() + (self._ahead or -LEAD)
+
     def _wait_until(self, duty: Duty, when: datetime) -> bool:
         """等到 `when`；中途被關掉就回 False。"""
         while (left := (when - self._now()).total_seconds()) > 0:
@@ -255,13 +265,19 @@ class DutyClock:
             return True                                     # 上次按的那張，紀錄晚了很久才出現
         if made := self._made_by_hand(duty, kind, due, swipes):
             logging.info("[值班打卡] 網頁上已經有 %s 的 %s，不再打一次", made.strftime("%H:%M"), kind)
+            if kind == OUT and duty.last_in is not None and made - duty.last_in < LEAST_WORK:
+                self._notify("值班打卡請確認", [
+                    f"{made:%H:%M} 的下班離 {duty.last_in:%H:%M} 的上班不到 6 分鐘，這一組可能不算。",
+                    "程式不會重複打下班，會照時間繼續打下一組。"])
             latest_press = made + timedelta(seconds=59) + LEAD              # 不知道是幾秒按的，算最晚
             self._done(duty, kind, made, min(latest_press, self._now()), by_hand=True)
             return True
         if kind == OUT:
-            later = [at for at, what in swipes if what == IN and duty.last_in is not None and at > duty.last_in]
-            if later and self._now() > duty.end:            # 這一班早就結束，又上了別的班：現在打會變成那一班的下班
-                self._give_up(f"補打下班之前，{max(later):%H:%M} 已經有新的上班紀錄")
+            # 又上了別的班：現在打會變成那一班的下班。這一班還沒結束時，半小時內的是同一張按了兩次
+            after = duty.last_in + (LEAST_REST if self._now() <= duty.end else timedelta(0)) if duty.last_in else duty.end
+            if later := [at for at, what in swipes if what == IN and at > after]:
+                duty.newer_in = max(later)
+                self._give_up(f"補打下班之前，{duty.newer_in:%H:%M} 已經有新的上班紀錄")
                 return True
             return False
         last_out = max((at for at, what in swipes if what == OUT), default=None)
@@ -280,7 +296,7 @@ class DutyClock:
             last_in = duty.last_in
             return min((at for at, what in swipes if what == OUT and last_in is not None and last_in < at <= duty.end),
                        default=None)
-        after = max(due, duty.last_out or due)
+        after = due if due == duty.start else due - (REST - LEAST_REST)      # 自己打的剛好滿 30 分鐘也算
         return min((at for at, what in swipes if what == IN and after <= at <= duty.end - WORK), default=None)
 
     def _look_again(self, duty: Duty, kind: str, due: datetime) -> float:
@@ -291,8 +307,8 @@ class DutyClock:
             if self._recorded(duty, kind, portal.swipes()):
                 return 1
         if self._duty is duty and self._now() - duty.clicked > _UNSURE:
-            if duty.tries + 1 >= _MOST_TRIES:
-                self._give_up(f"{due:%H:%M} 的{kind}按了 {_MOST_TRIES} 次，網頁上都沒有紀錄")
+            if duty.tries + 1 >= MOST_TRIES:
+                self._give_up(f"{due:%H:%M} 的{kind}按了 {MOST_TRIES} 次，網頁上都沒有紀錄")
                 return 0
             logging.warning("[值班打卡] 確定沒有 %s 的紀錄，再打一次", kind)
             duty.clicked, duty.tries = None, duty.tries + 1
@@ -328,6 +344,8 @@ class DutyClock:
         logging.info("[值班打卡] %s 已記錄 %s（第 %d 次）", kind, recorded.strftime("%H:%M"),
                      duty.done + (kind == IN))
         if self._duty is not duty:                          # 按下去之後使用者關掉了
+            if self.last and self.last[0] is duty:
+                self._keep_last(duty, self.last[1])         # 存下來的結果還寫著「沒有看到紀錄」
             return
         if duty.done >= duty.count:
             self._finish(duty)
@@ -349,6 +367,8 @@ class DutyClock:
         lines = [f"{why}。", f"已完成 {duty.done} 組，後面不會再打。"]
         if duty.clicked is not None:
             lines.append(f"{duty.next()[1]:%H:%M} 的{duty.next()[0]}已經按了，不確定有沒有成功。")
+        elif duty.newer_in is not None and duty.last_in is not None:
+            lines.append(f"{duty.last_in:%H:%M} 的上班沒有下班紀錄。現在不要打下班，會變成新那一班的下班；請用補登的方式處理。")
         elif duty.waiting_out and duty.last_in is not None:
             lines.append(f"{duty.last_in:%H:%M} 的上班還沒有下班紀錄，請自己打下班卡。")
         if self._said and (duty.clicked is not None or duty.tries):

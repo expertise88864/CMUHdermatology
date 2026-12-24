@@ -76,10 +76,13 @@ def saved(path: str) -> list[tuple[str, dict]]:
     return sorted(rows, key=lambda r: -r[1]["at"])
 
 
-def _store(path: str, slot: str, row: Optional[dict]) -> None:
+def _store(path: str, slot: str, row: Optional[dict]) -> bool:
+    """寫進這一格（`row` 是 None 就刪掉）；沒有寫成是 False，下次再試。"""
     data = _load(path)
-    if data is None or (row is None and slot not in data):
-        return
+    if data is None:
+        return False
+    if row is None and slot not in data:
+        return True
     if row is None:
         del data[slot]
     else:
@@ -89,6 +92,8 @@ def _store(path: str, slot: str, row: Optional[dict]) -> None:
         atomic_write_json(path, data)
     except Exception:  # noqa: BLE001 — 存不了進度不能影響正在玩的這一局
         logging.warning("[小遊戲進度] 存檔失敗", exc_info=True)
+        return False
+    return True
 
 
 class Resumable:
@@ -209,14 +214,13 @@ class Resumable:
             logging.warning("[小遊戲進度] 整理不出進度", exc_info=True)
             return
         if state is None:
-            if self._saved_slot == slot:            # 下完了，或放棄這一局開了新的
-                _store(self._saves, slot, None)
+            if self._saved_slot == slot and _store(self._saves, slot, None):      # 下完了，或放棄這一局開了新的
                 self._saved_slot = self._saved_text = ""
             return
         text = f"{slot} {json.dumps({k: v for k, v in state.items() if k != 'secs'}, ensure_ascii=False)}"
         if text != self._saved_text or (final and "secs" in state):
-            _store(self._saves, slot, {"rev": REV, "at": round(time.time()), "note": note, "state": state})
-            self._saved_slot, self._saved_text = slot, text
+            if _store(self._saves, slot, {"rev": REV, "at": round(time.time()), "note": note, "state": state}):
+                self._saved_slot, self._saved_text = slot, text
 
     # ── 收起、叫回 ──
     def hide(self) -> None:

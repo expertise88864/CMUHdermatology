@@ -169,7 +169,7 @@ def remove_doctor_history(history: list, doc_name: str) -> list:
 def restore_doctor_history(history: list, removed: list) -> list:
     """把 `remove_doctor_history` 拿掉的列放回去。
 
-    清除之後同一診可能又存過一次；那時以人數較多、時間較新的為準，不會變成兩列。
+    清除之後同一診可能又存過一次：合成一列。完成人數是網頁上的總數，取多的；照光和時長是清除後從頭算的，加起來。
     """
     def key(row: dict) -> tuple:
         return tuple(str(row.get(k, "")) for k in ("date", "doctor", "room", "session"))
@@ -179,9 +179,17 @@ def restore_doctor_history(history: list, removed: list) -> list:
         new = next((row for row in rows if key(row) == key(old)), None)
         if new is not None:
             rows.remove(new)
+            samples = old.get("valid_sample_count") or 0, new.get("valid_sample_count") or 0
+            if all(samples):
+                old = {**old, "avg_time_min": round(((old.get("avg_time_min") or 0) * samples[0]
+                                                     + (new.get("avg_time_min") or 0) * samples[1]) / sum(samples), 1),
+                       "valid_sample_count": sum(samples),
+                       "raw_sample_count": (old.get("raw_sample_count") or 0) + (new.get("raw_sample_count") or 0)}
+            elif samples[1]:
+                old = {**old, **{k: new.get(k) for k in ("avg_time_min", "valid_sample_count", "raw_sample_count")}}
             old = {**old,
                    "completed_count": max(old.get("completed_count") or 0, new.get("completed_count") or 0),
-                   "phototherapy": max(old.get("phototherapy") or 0, new.get("phototherapy") or 0),
+                   "phototherapy": (old.get("phototherapy") or 0) + (new.get("phototherapy") or 0),
                    "closing_time": new.get("closing_time") or old.get("closing_time", ""),
                    "total_reg": new.get("total_reg") if new.get("total_reg") is not None else old.get("total_reg")}
         rows.append(old)

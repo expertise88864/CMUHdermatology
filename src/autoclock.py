@@ -1145,15 +1145,24 @@ def _may_press_again(key, username, check_end) -> bool:
     return again is not None and again.time() <= check_end
 
 
-def _tell_not_recorded(key, username, act_name, check_end) -> None:
+def _recorded_early(key, username, act_name, check_start, swipes) -> dt_time | None:
+    """按的那一張記在時段開始之前（醫院的鐘比較慢）：不會再按，也不算準時；回傳記在幾點。"""
+    since = _clicks.earliest((key, username), _clock_now())
+    times = [] if since is None else [
+        dt_time(h, m) for h in range(since.hour, check_start.hour + 1) for m in range(60)
+        if since <= dt_time(h, m) < check_start]
+    return next((at for at in times if _check_swipes(act_name, at, at, swipes)), None)
+
+
+def _tell_not_recorded(key, username, act_name, check_end, early=None) -> None:
     """按了、下一分鐘重讀還是沒有紀錄：趁還在打卡時段內就說。還會再按時說一次，不會再按時再說一次。"""
-    again, today = _may_press_again(key, username, check_end), _clock_today().isoformat()
+    again, today = early is None and _may_press_again(key, username, check_end), _clock_today().isoformat()
     if _told_not_recorded.get((key, username)) in ((today, again), (today, False)):
         return
     _told_not_recorded[(key, username)] = (today, again)
     notify_clock_failure(f"{act_name}可能沒有打到", not_recorded_lines(
         username, act_name, check_end, _clicks.next_at((key, username), _clock_now()) if again else None,
-        _page_said.get((key, username)) or ""))
+        _page_said.get((key, username)) or "", early))
 
 
 def _is_clock_click_pending(schedule_key, username) -> bool:
@@ -1600,7 +1609,8 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
                 logging.warning(
                     "%s 本窗已送出打卡但官方紀錄仍未確認；這次只重讀，不按。"
                     "請確認電子刷卡系統，必要時人工處理。", acc["username"])
-                _tell_not_recorded(pending_key, acc["username"], act_name, check_end)
+                _tell_not_recorded(pending_key, acc["username"], act_name, check_end, _recorded_early(
+                    pending_key, acc["username"], act_name, check_start, swipes))
                 return
             if not dry_run:
                 logging.info(
@@ -2465,28 +2475,25 @@ class ClockApp(ClockSettingsView, tk.Tk):
         if not u or u == ADD_NEW_ACCOUNT_TEXT:
             messagebox.showwarning("還沒有儲存", "請先填員工編號。")
             return
-        exist = next((a for a in self.accounts if a["username"] == u), None)
-        if exist:
-            exist.update(form)
-        else:
-            self.accounts.append(form)
-
         global accounts_data
-        accounts_data = self.accounts
+        before = self.accounts
+        changed = [{**a, **form} if a["username"] == u else a for a in before]
+        accounts_data = self.accounts = changed if any(a["username"] == u for a in before) else [*before, form]
 
         # [2026-07-25 審查] 存檔失敗不可還報「成功」——舊版忽略回傳值,使用者以為
         # 存好了、重啟後卻載回舊設定,新班表無聲失效。
-        ok = save_config()
+        if not save_config():
+            # 帳號清單放回原樣，不然之後存別的帳號會一起寫進去。填的內容留在畫面上
+            accounts_data = self.accounts = before
+            self._as_loaded = {}             # 仍然算有修改，關閉前會再問
+            messagebox.showerror(
+                "沒有儲存",
+                f"帳號 {u} 沒有寫進設定檔，變更還沒生效。\n"
+                "請再按一次；還是不行的話請看「執行狀況」的紀錄。")
+            return
         self.populate_listbox()
         self._select_account(u)
-        if ok:
-            self.saved_note.configure(text="已儲存")
-            return
-        self._as_loaded = {}                 # 沒有寫進檔案：仍然算有修改，關閉前會再問
-        messagebox.showerror(
-            "沒有儲存",
-            f"帳號 {u} 沒有寫進設定檔，變更還沒生效。\n"
-            "請再按一次；還是不行的話請看「執行狀況」的紀錄。")
+        self.saved_note.configure(text="已儲存")
 
     def _select_account(self, username: str) -> None:
         self._choose(1 + next((i for i, a in enumerate(self.accounts) if a["username"] == username), -1))

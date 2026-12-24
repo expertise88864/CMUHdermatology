@@ -117,7 +117,7 @@ def today_app(monkeypatch):
     monkeypatch.setattr("main_window.today_sessions.date", calendar_grid.date)
     app = _App({"甲": {WEDNESDAY: [_clinic("上午", 30), _clinic("下午", 31)]},
                 "乙": {WEDNESDAY: [_clinic("上午", 9, ext_branch="east", is_east_branch=True)]}})
-    app._reg64_last_good_total = {("甲", "上午"): 58, ("甲", "下午"): 33}
+    app._reg64_last_good_total = {("甲", "上午"): (WEDNESDAY, 58), ("甲", "下午"): (WEDNESDAY, 33)}
     return app
 
 
@@ -150,7 +150,9 @@ def test_closing_is_remembered_after_a_restart_but_not_until_tomorrow(monkeypatc
     clock = [1_000_000.0]
     monkeypatch.setattr(today_sessions.time, "time", lambda: clock[0])
     seen = TodaySessions({"101/1": {"doctor": "甲", "session": "早上", "is_ended": True},
+                          "103/1": {"doctor": "丙", "session": "早上", "is_ended": True, "last_result": {"status": "本日停診"}},
                           "102/1": {"doctor": "乙", "session": "早上", "is_ended": False}, "壞掉": None})
+    assert seen.ended("丙", "上午") is None                  # 停診不是看完了
     assert seen.ended("甲", "上午") is True and seen.ended("乙", "上午") is None
     seen.note("乙", "下午", ended=False)
     assert seen.ended("乙", "下午") is False
@@ -205,12 +207,15 @@ def test_full_and_stopped_clinics_still_show_the_last_number():
     app = _App({"甲": {THURSDAY: [_clinic("上午", "已額滿", last_count=61), _clinic("下午", 0, stopped=True, last_count=58),
                                  _clinic("晚上", "已額滿")],
                       WEDNESDAY: [_clinic("晚上", "已額滿", last_count=40)]}}, {"甲": {(3, "上午"): 50}})
-    app._reg64_last_good_total[("甲", "晚上")] = 44            # 今天的診，門診動態的人數比較新
+    app._reg64_last_good_total[("甲", "晚上")] = WEDNESDAY, 44            # 今天的診，門診動態的人數比較新
     view = _View()
     app._update_grid_data(MONDAY, view, ("本週",))
     assert [view.rows(0, 3, s)[0].parts() for s in range(3)] == [("61", "已額滿"), ("58", "止掛"), ("", "已額滿")]
     assert view.rows(0, 2, 2)[0].parts() == ("44", "已額滿")
     assert not app.alert_frequency                             # 舊人數只供顯示，不會拿去發止掛提醒
+    app._reg64_last_good_total[("甲", "晚上")] = WEDNESDAY - timedelta(days=1), 44      # 程式開著過夜：昨天的不算
+    app._update_grid_data(MONDAY, view, ("本週",))
+    assert view.rows(0, 2, 2)[0].parts() == ("40", "已額滿")
 
 
 # ── 畫面 ─────────────────────────────────────────────────────────────
@@ -527,6 +532,15 @@ def test_a_redraw_under_a_resting_mouse_does_not_leave_the_light_on(tk_root):
     view.event_generate("<Leave>")
     _wait(view, 200)
     assert not _lit(view)
+
+
+def test_leaving_just_before_a_redraw_gives_the_cursor_back(tk_root):
+    view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
+    view.event_generate("<Motion>", **_middle(view, "name1"))
+    view.event_generate("<Leave>")
+    view._draw(everything=True)
+    _wait(view, 200)
+    assert str(view.master.cget("cursor")) == ""
 
 
 def test_a_doctor_keeps_the_same_colour_everywhere(tk_root):

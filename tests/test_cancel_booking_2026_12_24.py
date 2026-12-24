@@ -292,3 +292,39 @@ def test_a_missing_year_stays_on_the_first_page(tk_root):
     dialog = _run(tk_root, _Window, "", "開啟院方網頁並填好", lambda d: "完整的生日" in d._status.get())
     assert not _Window.made and isinstance(dialog, tk.Toplevel)
     dialog.destroy()
+
+
+def test_closing_while_the_boxes_are_being_filled_stops_there(monkeypatch):
+    window = browser_form.FormWindow()
+    window._folder = "own"
+    boxes = [_Box(name) for name in LABELS]
+
+    def write(words):
+        window.unwanted = True
+        boxes[0].words = words
+        return True
+
+    boxes[0].write = write
+    monkeypatch.setattr(window, "_boxes", lambda _address: boxes)
+    with ThreadPoolExecutor(1) as own:
+        assert not own.submit(window.fill, "https://example.test/", WORDS, 5).result()
+    assert not any(box.words for box in boxes[1:])
+
+
+def test_closing_while_the_browser_starts_opens_no_other_one(monkeypatch, tmp_path):
+    window = browser_form.FormWindow()
+
+    def shows(_args):
+        window.unwanted = True
+        return False
+
+    started = _browsers(monkeypatch, tmp_path, shows)
+    assert not window.open(booking.RECORDS_PAGE, (720, 640), (10, 20)) and len(started) == 1
+
+
+def test_a_cancelled_window_is_not_brought_to_the_front(monkeypatch):
+    window = browser_form.FormWindow()
+    window.unwanted = True
+    monkeypatch.setattr(browser_form, "_browser_windows", lambda: [7])
+    monkeypatch.setattr(browser_form.win32gui, "SetForegroundWindow", lambda _window: pytest.fail("不該跳出來"))
+    assert not window._appeared(seconds=5)

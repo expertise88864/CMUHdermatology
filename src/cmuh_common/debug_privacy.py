@@ -125,17 +125,34 @@ def store_page_source_enabled(path=None) -> bool:
     return bool(load_privacy_settings(path).get("store_page_source"))
 
 
-_PHOTOTHERAPY_LINE = re.compile(r"uv\b|uvb|excimer|photo|光療|照光|紫外線|準分子", re.IGNORECASE)
+_PHOTOTHERAPY_LINE = re.compile(r"\bn?b?-?uv[ab]?\d*\b|nbuvb|excimer|\bphoto ?(?:therapy|tx)|光療|照光|紫外線|準分子", re.IGNORECASE)
+
+
+# 照光那一行也可能夾著別的病情：只留數字、標點和寫劑量會用到的字，其他字換成 □
+_DOSE_WORDS = frozenset(
+    "uv uva uvb nb nbuvb bb excimer phototherapy photo therapy tx mj j cm m mw s sec on in at to by of the and if for from then "
+    "dose doses increase increased inc add decrease decreased dec reduce reduced taper tapering lower minus plus up down "
+    "each every time times next visit session sessions per week weeks wk w day days d qw biw tiw qd qod "
+    "max maximum maintain maintenance keep hold stop limit until till start same last total whole body local "
+    "erythema burn no with".split())
+_DOSE_PIECE = re.compile(
+    r"(光療|照光|紫外線|準分子|局部|全身|增加|減少|減量|減到|降到|降低|每次|最大|最高|上限|維持|劑量|下次|停止|暫停|焦耳|毫|[加減停次天週月日年到至])"
+    r"|([A-Za-z]+)|([\u3400-\u9fff]+?)")
+
+
+def _only_dose(text: str) -> str:
+    kept = _DOSE_PIECE.sub(lambda m: m[0] if m[1] or (m[2] or "").lower() in _DOSE_WORDS else "□", text)
+    return re.sub(r"□(?:[\s□]*□)?", "□", kept)
 
 
 def phototherapy_lines(text: str, each: int = 110) -> str:
-    """紀錄檔只留照光那幾行（每行從關鍵字前一點開始、只留一段），其他病史和用藥不寫進去。"""
+    """紀錄檔只留照光那幾行（每行從關鍵字前一點開始、只留一段）；其他病史和用藥不寫進去。"""
     kept = []
     for line in text.splitlines():
         found = _PHOTOTHERAPY_LINE.search(line)
         if found:
             start = max(0, found.start() - 12)
-            kept.append(line[start:start + each])
+            kept.append(_only_dose(line[start:])[:each])
     return "\n".join(kept[:6])
 
 

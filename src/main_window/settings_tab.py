@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from cmuh_common.app_settings import (
     DEFAULT_DOCTOR_SETTINGS,
     settings_recovery_incomplete as _settings_recovery_incomplete,
+    doctors_added_done_write as _doctors_added_done_write,
     doctors_overwrite_done_write as _doctors_overwrite_done_write,
     clear_load_failed as _clear_settings_load_failed,
     settings_load_failed as _settings_load_failed,
@@ -179,6 +180,10 @@ class SettingsTabMixin:
                 parent=self.root)
             self._open_settings_category("止掛提醒")
             return
+        if not self.doctors_tree.get_children():            # 空的名單下次啟動會變回預設，和選的科別對不上
+            messagebox.showwarning("設定未儲存", "醫師名單是空的，至少要有一位。\n要整科放回來，請按「重新帶入整科」。", parent=self.root)
+            self._open_settings_category("醫師名單")
+            return
         try:
             _font_scale = float(self.ui_font_scale_var.get())
         except (tk.TclError, TypeError, ValueError):       # 空白或打到一半
@@ -251,6 +256,7 @@ class SettingsTabMixin:
         # [2026-12-02 使用者] 醫師清單一次性覆蓋:使用者存過的清單就是答案 → 記號跟
         #   清單同一筆交易寫,之後啟動不會再蓋回預設(外審 PR #39 第 2 輪)。
         _pending_writes.append(_doctors_overwrite_done_write())
+        _pending_writes.append(_doctors_added_done_write())
 
         # ★[2026-08-06 外審 P1-07] 三個檔一起 commit(兩階段:全部寫 tmp → 全部 replace)★
         #   失敗時要【講清楚】哪些生效了,不可以只丟一個例外讓使用者以為全存了。
@@ -575,6 +581,7 @@ class SettingsTabMixin:
         """
         self.r_doctor_map = self.load_r_doctor_settings()
         self.threshold_settings = self.load_threshold_settings()
+        saved = [(str(one["doc_no"]), one["name"]) for one in self.doctors_list]        # 還原前存著的名單
         self.doctors_list = self.load_doctors_settings()
         self.alert_email_recipients = list(
             self.threshold_settings.get('alert_email_recipients') or [])
@@ -597,7 +604,7 @@ class SettingsTabMixin:
         if getattr(self, 'doctors_tree', None) is not None:
             self.refresh_doctors_treeview()
             if {str(one["doc_no"]) for one in self.doctors_list} == {one["doc_no"] for one in DEFAULT_DOCTOR_SETTINGS}:
-                self._back_to_home_department()
+                self._back_to_home_department(saved)
             self._show_department()
         self._settings_saved()
 
@@ -609,8 +616,12 @@ class SettingsTabMixin:
         return {name: {slot_key(slot): value for slot, value in limits.items()}
                 for name, limits in alert_doctors(self.threshold_settings).items()}
 
-    def _back_to_home_department(self) -> None:
-        """名單還原成預設，就是回到皮膚科；其他科記住的名單留著。"""
+    def _back_to_home_department(self, saved: list[tuple[str, str]]) -> None:
+        """名單還原成預設，就是回到皮膚科；其他科記住的名單留著。`saved`：還原前那一科的名單。"""
+        self._other_lists = dict(self._doctor_lists.others)
+        before = self._doctor_lists.department
+        if before != doctor_directory.HOME and {code for code, _name in saved} != {one.code for one in doctor_directory.of(before)}:
+            self._other_lists[before] = saved
         self._department = self.shown_department = doctor_directory.HOME
         self._other_lists.pop(doctor_directory.HOME, None)
         if self._doctor_lists.department != doctor_directory.HOME and self._doctor_lists.readable:

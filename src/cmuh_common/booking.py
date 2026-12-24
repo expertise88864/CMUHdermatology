@@ -135,12 +135,23 @@ def cancel_note(day: date, session: str, now: datetime) -> str:
 
 
 # ── 院方網頁 ─────────────────────────────────────────────────────────
-def find_slot(page: str, day: date, session: str, east: bool = False) -> Slot:
+def _place_of(tag: str) -> str:
+    found = re.search(r"""\blocation\s*=\s*["']?([^\s"'>]+)""", tag, re.IGNORECASE)
+    return found[1] if found else ""
+
+
+def _same_doctor(one: str, other: str) -> bool:
+    """「D12345」「12345」是同一位；六個數字的就是完整代號。"""
+    plain = [code.strip().upper().removeprefix("D").lstrip("0") for code in (one, other)]
+    return plain[0] == plain[1] and (len(one.strip()) < 6 or len(other.strip()) < 6 or one.strip().upper() == other.strip().upper())
+
+
+def find_slot(page: str, day: date, session: str, east: bool = False, doc_no: str = "") -> Slot:
     """在院方剛給的網頁裡找這一節；找不到、已停止或這裡不能處理時說明原因。"""
     wanted = f'value="{day.year - 1911}{day:%m%d}#{_SESSIONS.get(session, "?")}#'
     tags = [tag for tag in re.findall(r"<input\b[^>]*>", page, re.IGNORECASE)
             if re.search(r"""name=["']?sResult\b""", tag) and wanted in tag
-            and ("location=東區" in tag) == east]
+            and (_place_of(tag) == "東區") == east]
     if 'name="CrtIdno"' not in page:
         raise NotBooked("院方掛號網頁現在打不開，或格式改了。請改用院方網頁。")
     if not tags:
@@ -150,13 +161,15 @@ def find_slot(page: str, day: date, session: str, east: bool = False) -> Slot:
     tag = tags[0]
     if re.search(r"\bdisabled\b", tag, re.IGNORECASE):
         raise NotBooked("這一節已經停止網路掛號（額滿、止掛或時間已過）。")
-    location = re.search(r"""location=["']?([^\s"'>]+)""", tag)
+    location = _place_of(tag)
     asks = re.search(r"onclick=\"(\w+)\(", tag, re.IGNORECASE)
-    if not location or location[1] not in _SEND or not asks or asks[1] not in (_PLAIN, _PAID):
+    if location not in _SEND or not asks or asks[1] not in (_PLAIN, _PAID):
         raise NotBooked("這一節要在院方網頁多填資料，請到院方網頁掛。")
     value = re.search(r'value="([^"]+)"', tag)
     assert value is not None
-    return Slot(value[1], location[1], asks[1] == _PAID)
+    if doc_no and not _same_doctor(value[1].split("#")[2], doc_no):
+        raise NotBooked("院方網頁上這一節寫的是另一位醫師，請到院方網頁確認。")
+    return Slot(value[1], location, asks[1] == _PAID)
 
 
 def read_reply(page: str) -> Reply:
@@ -195,20 +208,28 @@ def refusal(reply: Reply) -> str:
 class _StayHere(urllib.request.HTTPRedirectHandler):
     """只跟著院方同一台主機轉址，不把資料帶到別的地方。"""
 
+    moved = False               # 院方已經回覆過（要我們換一頁）
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         there = urlsplit(newurl)
         if there.scheme != "https" or there.hostname != HOST:
             raise urllib.error.HTTPError(HOST, code, "redirected away", headers, fp)
+        self.moved = True
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _get(url: str) -> str:
     """一定驗證對方是院方的憑證。不用 requests：它的除錯紀錄會寫出整個網址。"""
-    opener = urllib.request.build_opener(
-        urllib.request.HTTPSHandler(context=ssl.create_default_context()), _StayHere())
+    stay = _StayHere()
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context()), stay)
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": PAGE})
-    with opener.open(request, timeout=_TIMEOUT) as answer:
-        return answer.read(2_000_000).decode("cp950", "replace")
+    try:
+        with opener.open(request, timeout=_TIMEOUT) as answer:
+            return answer.read(2_000_000).decode("cp950", "replace")
+    except _BROKEN:
+        if stay.moved:          # 第一次已經送到院方，是換頁之後才斷線：不能說「沒有送出」
+            raise ConnectionAbortedError("lost after the hospital answered") from None
+        raise
 
 
 def open_slot(doc_no: str, day: date, session: str, east: bool = False, get: Get = _get) -> Slot:
@@ -216,7 +237,7 @@ def open_slot(doc_no: str, day: date, session: str, east: bool = False, get: Get
         page = get(page_address(doc_no))
     except _BROKEN:
         raise NotBooked("連不上院方掛號網頁，請稍後再試。") from None
-    return find_slot(page, day, session, east)
+    return find_slot(page, day, session, east, doc_no)
 
 
 def _never_left(error: BaseException) -> bool:

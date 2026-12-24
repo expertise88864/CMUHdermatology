@@ -107,9 +107,10 @@ def _has_blank_week(soup) -> bool:
     這是正常的回答，不是連線失敗；算成失敗的話，同一分院的其他醫師也會跟著暫停查詢。
     """
     for table in soup.find_all("table"):
-        firsts = {re.sub(r"\s", "", row.find(["td", "th"]).get_text()) for row in table.find_all("tr") if row.find(["td", "th"])}
-        if {"上午", "下午", "晚上"} <= firsts and "星期六" in table.get_text():
-            return True
+        rows = [[re.sub(r"\s", "", cell.get_text()) for cell in row.find_all(["td", "th"])] for row in table.find_all("tr")]
+        week = {row[0]: row[1:] for row in rows if row and row[0] in ("上午", "下午", "晚上")}
+        if len(week) == 3 and "星期六" in table.get_text() and not any(any(cells) for cells in week.values()):
+            return True         # 格子裡有字卻認不出掛號的標記：是版面改了，不是沒有開診
     return False
 
 

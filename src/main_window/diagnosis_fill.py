@@ -130,9 +130,10 @@ class Chooser:
         unsure, refused = ([row for row in rows if row.group == group] for group in (UNSURE, REFUSED))
         shown = len(left) + 2 * len(unsure)                 # 不確定的多一行原文
         meanings = Counter((row.text, row.quote) for row in unsure)
+        dates = sum(1 for _when in itertools.groupby(left, key=lambda row: row.when))           # 每個日期多一行小標題
         beside = len(rows) - len(left) - len(unsure) - len(refused)
         area, sheet = None, tk.Frame(page, background=theme.SURFACE)
-        if max(shown, beside) > self.SHOWN:
+        if max(shown, beside) > self.SHOWN or shown + dates > self.SHOWN + 3:
             area = ScrollArea(page, 5 * self.NAME)
             sheet = tk.Frame(area.body, background=theme.SURFACE)
         (area or sheet).pack(fill="both", expand=True)
@@ -307,15 +308,15 @@ class Chooser:
         full = sum(tick.get() for tick in self._ticks) >= MOST
         if at is not None and self._ticks[at].get():
             self._say(f"{code} 已經勾了")
-        elif full:
+        elif full and (at is not None or self._any_new() or len(self._rows) > MOST):
             self._say(f"已經勾 {MOST} 個。先取消一個，再加 {code}。")
         elif at is not None:
             self._ticks[at].set(True)
             self._count()
         else:
             line, px = len(self._extra.winfo_children()), self._px
-            self._rows.append(Option(code, name, "", None, True, ADDED))
-            self._ticks.append(tk.BooleanVar(self.window, True))
+            self._rows.append(Option(code, name, "", None, not full, ADDED))        # 六格都是原有的診斷：先列出來，等醫師選要換掉哪一個
+            self._ticks.append(tk.BooleanVar(self.window, not full))
             check = ttk.Checkbutton(self._extra, variable=self._ticks[-1], command=self._count)
             check.grid(row=line, column=0, sticky="nw", pady=px(3))
             self._boxes.append(check)
@@ -324,6 +325,8 @@ class Chooser:
                 word.grid(row=line, column=at, sticky="nw", pady=px(3), padx=(px(2 if at == 1 else 12), 0))
                 word.bind("<Button-1>", lambda _e: check.invoke())
             self._count()
+            if full:
+                self._say(f"六格都滿了。先取消一個原有的診斷，再勾 {code}。")
 
     def _say(self, text: str) -> None:
         self._total.configure(text=text, foreground=theme.NEAR.ink)
@@ -422,7 +425,7 @@ class DiagnosisFillMixin:
             steps = plan(chart.codes, rows)
             if steps:
                 his_diagnosis.write_codes(chart, steps, done)
-                self._show_notice(f"已帶入 {len(done)} 個診斷碼", self._listed(done, rows) + "\n請確認後再存檔。", auto_close_ms=8000)
+                logging.info("[診斷碼] 已帶入 %d 個", len(done))      # 全部打成就不跳提示：醫師剛剛才自己勾的（使用者 2026-12-24）
             return True
         except Stopped as reason:
             title = "診斷碼沒有全部帶入" if done else "沒有帶入診斷碼"
@@ -449,11 +452,6 @@ class DiagnosisFillMixin:
         names = reader.names(have)
         return "病歷裡的診斷都已經輸入了", "、".join(f"{names[code]} {code}" for code in have)
 
-    @staticmethod
-    def _listed(done: Sequence[str], rows: Sequence[Option]) -> str:
-        names = {row.code: row for row in rows if row.place is None}
-        return "\n".join(f"{code}  {names[code].name}" + ("（病歷寫 r/o）" if names[code].text.startswith("r/o ") else "") for code in done)
-
     def _decide(self, chart: Chart, reading: Reading, note: tuple[str, str]) -> list[Option]:
         """讓醫師勾選。取消時回空的。"""
         assert self._note_reader is not None
@@ -471,9 +469,11 @@ class DiagnosisFillMixin:
         """在主執行緒開視窗，這條執行緒等醫師回答；按 F12 會關掉視窗並中止。"""
         search = self._code_search()
         shown: list[Chooser] = []
-        failed = threading.Event()
+        failed, stopped = threading.Event(), threading.Event()
 
         def open_window() -> None:
+            if stopped.is_set():                # 還沒輪到開視窗就按了 F12
+                return
             try:
                 shown.append(Chooser(self.root, self._shell_fonts, rows, search, note))
                 shown[0].show()
@@ -492,7 +492,7 @@ class DiagnosisFillMixin:
                     if not shown:
                         time.sleep(0.01)
             except (SubsystemInterrupted, Stopped):
-                if shown:
-                    self._run_on_ui_thread(shown[0].close)
+                stopped.set()
+                self._run_on_ui_thread(lambda: [window.close() for window in shown] and None)       # 排在開視窗的後面，正在開的也關得到
                 raise
         return shown[0].answer

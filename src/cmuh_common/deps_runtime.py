@@ -178,13 +178,13 @@ def _all_modules_discoverable(required_libs: Iterable[tuple], *,
     return True
 
 
-def _snapshot(required_libs: Iterable[tuple]) -> list | None:
+def _snapshot(required_libs: Iterable[tuple], cache: str) -> list | None:
     """這份清單目前的安裝狀態(見 deps_record.snapshot);解析不了規格 → None。"""
     try:
         requirements = [_requirement_class()(_resolve_requirement_spec(pkg))
                         for pkg, _imp in required_libs]
         return deps_record.snapshot(
-            r.name for r in requirements if r.marker is None or r.marker.evaluate())
+            [r.name for r in requirements if r.marker is None or r.marker.evaluate()], cache)
     except Exception:  # noqa: BLE001  拍不成只是少一條捷徑
         return None
 
@@ -230,11 +230,11 @@ def ensure_dependencies(
     try:
         record = deps_record.find(deps_cache_file, fingerprint, main_script)
         if record is not None:
-            if deps_record.unchanged(record):
+            if deps_record.unchanged(record, deps_cache_file):
                 if _all_modules_discoverable(required_libs, versions_known=True):
                     return
             else:
-                installed = _snapshot(required_libs)
+                installed = _snapshot(required_libs, deps_cache_file)
                 if _all_modules_discoverable(required_libs):
                     _refresh_record(deps_cache_file, fingerprint, main_script, installed)
                     return
@@ -296,7 +296,7 @@ def ensure_dependencies(
 def _ensure_dependencies_locked(required_libs, fingerprint, deps_cache_file, lock_fd,
                                 *, script: str, bootstrap: bool = False) -> None:
     """完整檢查 + 安裝 + 寫快取。★呼叫端已持有修復鎖★。"""
-    installed = _snapshot(required_libs)
+    installed = _snapshot(required_libs, deps_cache_file)
     # 完整檢查：哪些缺
     missing_libs = _find_missing_libs(required_libs)
 
@@ -322,7 +322,7 @@ def _ensure_dependencies_locked(required_libs, fingerprint, deps_cache_file, loc
             sys.exit(1)
         # pip exit code 0 不等於 import 一定成功（例如 transitive dependency
         # 損壞或 .pyw 關聯切到另一套 Python）。成功前再做一次完整驗證。
-        installed = _snapshot(required_libs)
+        installed = _snapshot(required_libs, deps_cache_file)
         missing_after_install = _find_missing_libs(required_libs)
         if missing_after_install:
             logging.error("安裝後仍缺少依賴: %s", missing_after_install)

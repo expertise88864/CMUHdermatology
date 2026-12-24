@@ -126,6 +126,9 @@ class DutyDialog:
     def _say(self, text: str, wrong: bool = False) -> None:
         self.note.configure(text=text, foreground=theme.STOPPED.ink if wrong else theme.FADED)
 
+    def _filled_in(self) -> list[str]:
+        return [var.get() for var in (self.user, self.password, self.day, self.start, self.count)]
+
     def _check(self) -> None:
         try:
             duty, password = self._wanted(), self.password.get()
@@ -135,6 +138,7 @@ class DutyDialog:
         if not duty.username or not password:
             self._say("請填員工編號和密碼。", wrong=True)
             return
+        self._checked = self._filled_in()
         self.go.state(["disabled"])
         self._say("正在登入確認，並比對網頁時間…（不會打卡）")
         threading.Thread(target=self._log_in, args=(duty, password), name="DutyCheck", daemon=True).start()
@@ -158,6 +162,9 @@ class DutyDialog:
         self.go.state(["!disabled"])
         if isinstance(answer, str):
             self._say(answer, wrong=True)
+            return
+        if self._filled_in() != self._checked:
+            self._say("登入確認時改了內容，還沒有啟動。請再按一次「登入確認並啟動」。", wrong=True)
             return
         duty, password, clock_text = answer
         try:

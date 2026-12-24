@@ -9,7 +9,7 @@ import difflib
 import re
 import unicodedata
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import zip_longest
 
@@ -39,6 +39,7 @@ class Found:
     total: int
     note: str = ""
     visits: str = ""            # 結果裡有哪幾種外傷照護（A、D、S）
+    only: dict[str, frozenset[int]] = field(default_factory=dict)       # 部位診斷只有一部分符合時，是哪幾列（「第二度灼傷」不含其他度數）
 
 
 class Search:
@@ -261,6 +262,9 @@ class Search:
         if len(tokens) > 1 and tokens[0].isascii():
             whole = f"| {' '.join(tokens)} |"
             found = {n: 0 if whole in book.latin_text[n] else far + 1 for n, far in found.items()}
+        matched: dict[str, set[int]] = {}
+        for n in found:
+            matched.setdefault(book.groups[n], set()).add(n)
         present = {visit(codes[n]) for n in found}
         typed_full = any(len(token.replace(".", "")) == 7 and _ICD10.fullmatch(token) for token in tokens)
         if visits and not typed_full and visits in present:
@@ -279,6 +283,8 @@ class Search:
             note = note or (_MANY if len(items) > 1 else "")
         mine = shorthand.everywhere(query, self._ticked())      # 勾選的科別的意思先列
         ours = list(dict.fromkeys((*mine, *shorthand.everywhere(query))))
+        if front and mine and specialty.SKIN not in self._ticked():             # 沒有勾皮膚科：勾選的科別在前面
+            front = []
         first_is_ours = bool(items) and (items[0] in mine or bool(specialty.of(self._book.codes[self._first_row(items[0])]) & (set(self._ticked()) - {specialty.GENERAL})))
         if ours := [code for code in ours if code not in items[:max(1, len(front))] or mine and not front and not first_is_ours]:     # 其他科的意思接在後面，再來才是「開頭像」的
             n = len(front) or int(bool(items) and (first_is_ours or not mine) and (items[0] == exact or self._is_called(items[0], query)))
@@ -287,7 +293,9 @@ class Search:
         if extra := [code for code in short if code not in items and "@" + book.groups[book.row[code]] not in items]:
             note = note or (_MANY if len(items) + len(extra) > 1 else "")
             items += extra
-        return Found(items[:limit], len(items), note, "".join(v for v in "ADS" if v in present))
+        only = {name: frozenset(matched[name[1:]]) for name in items[:limit]
+                if name[0] == "@" and 0 < len(matched.get(name[1:], ())) < len(book.members[name[1:]])}
+        return Found(items[:limit], len(items), note, "".join(v for v in "ADS" if v in present), only)
 
     def _several(self, query: str, visits: str, limit: int) -> Found | None:
         """「psoriasis with psoriatic arthritis」這種一次打好幾個診斷：每一個都找得到才分開列，輪流放。"""
@@ -301,7 +309,8 @@ class Search:
         if any(not one.items or one.note and one.note != _MANY for one in each):
             return None
         items = list(dict.fromkeys(name for row in zip_longest(*(one.items for one in each)) for name in row if name))
-        return Found(items[:limit], len(items), f"分開找「{'」「'.join(parts)}」。", "".join(v for v in "ADS" if any(v in one.visits for one in each)))
+        return Found(items[:limit], len(items), f"分開找「{'」「'.join(parts)}」。", "".join(v for v in "ADS" if any(v in one.visits for one in each)),
+                     {name: rows for one in reversed(each) for name, rows in one.only.items()})
 
     def _first_row(self, name: str) -> int:
         return self._book.members[name[1:]][0] if name[0] == "@" else self._book.row[name]

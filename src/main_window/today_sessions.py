@@ -26,7 +26,10 @@ class TodaySessions:
         """`states`：上次存檔的門診動態狀態。重開程式後，早上已經關診的不會再查一次，只能從這裡知道。"""
         self._seen: dict[tuple[str, str], tuple[date, bool, float]] = {}
         for state in (states or {}).values():
-            if isinstance(state, dict) and (state.get("is_ended") or state.get("actual_closing_dt")):
+            if not isinstance(state, dict) or not (state.get("is_ended") or state.get("actual_closing_dt")):
+                continue
+            said = str((state.get("last_result") or {}).get("status", ""))
+            if "停診" not in said and "休診" not in said:             # 停診也記成 is_ended，但沒有看診
                 self.note(state.get("doctor"), state.get("session"), ended=True)
 
     def note(self, doctor: Any, session: Any, *, ended: bool) -> None:

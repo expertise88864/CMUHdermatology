@@ -43,6 +43,7 @@ class SearchBox:
         self._engine, self._book, self._picked, self._fonts = search, search._book, picked, fonts
         self._window = box.winfo_toplevel()
         self._names: list[str] = []
+        self._only: dict[str, frozenset[int]] = {}          # 部位診斷只有一部分符合時，是哪幾列
         self._at = 0
         self._timer = ""
         px = fonts.px
@@ -113,9 +114,11 @@ class SearchBox:
         self._timer = ""
         query = self.text.get().strip()
         if len(query) < 2 and query.isascii():
+            self._only = {}
             self._list([], "再打一個字")
             return
         found = self._engine.find(query, limit=LINES)
+        self._only = found.only
         names = [name for name in found.items if name[0] != "~"]                # 只有 ICD-9 的舊碼不能帶入
         more = found.total - len(names)
         self._list(names, found.note or (f"還有 {more} 個，多打一個詞可以縮小範圍。" if more > 0 else "") if names else "找不到。可以試試英文，或只打前面幾個字。")
@@ -166,9 +169,10 @@ class SearchBox:
         name = self._names[n]
         if name[0] == "@":                  # 分部位的診斷：列出它的代碼，再打部位可以縮小
             from dxcodes.book import visit
-            rows = [row for row in self._book.members[name[1:]] if visit(self._book.codes[row]) in ("", "A")]
+            only = self._only.get(name)                     # 「第二度灼傷」只列第二度的
+            rows = [row for row in self._book.members[name[1:]] if visit(self._book.codes[row]) in ("", "A") and (only is None or row in only)]
             rows.sort(key=lambda row: "nspecified" not in self._book.english[row])          # 沒寫部位的排第一
-            title = self._words(name)[0]
+            title = self._words(name)[0] if only is None else self.text.get().strip()
             self.text.set(title + " ")
             self.entry.after_cancel(self._timer)
             self._timer = ""

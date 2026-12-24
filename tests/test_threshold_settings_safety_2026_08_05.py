@@ -12,6 +12,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import settings_defaults as sd  # noqa: E402
@@ -212,3 +214,10 @@ def test_shen_thresholds_unchanged_by_this_batch():
     assert build_doctor_threshold_map("陳駿升", {}) == {
         (0, "下午"): 69, (1, "晚上"): 59, (3, "上午"): 54, (3, "下午"): 69,
     }
+
+
+@pytest.mark.parametrize("written, on", [(True, True), (1, True), ("true", True), ("1", True),
+                                         (False, False), ("false", False), ("0", False), ("", False), ("看不懂", False), (None, False)])
+def test_an_old_switch_written_as_text_means_what_it_says(written, on):
+    from cmuh_common.threshold_policy import alert_doctors
+    assert bool(alert_doctors({"alert_chen_enabled": written})) is on

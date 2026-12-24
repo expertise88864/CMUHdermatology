@@ -32,6 +32,7 @@ class DiagnosisWindow:
         self.window, self._usage, self._to_clipboard = window, usage, copy
         self.book: Book | None = None
         self._group, self._place = "", "常用"           # 正在選部位的診斷；左邊的分類
+        self._only: dict[str, frozenset[int]] = {}      # 搜尋時，部位診斷裡只有這幾列符合
         ui_widgets.install(window)
         window.title(TITLE)
         window.configure(background=theme.SURFACE)
@@ -183,11 +184,12 @@ class DiagnosisWindow:
         if not self._group and query:
             found = self._search.find(query, self.visit.get())
             lines = [replace(line, known_as=self._search.known_as(line.name, query)) for line in self._lines((("", found.items),))]
-            note, visits = found.note, found.visits
+            note, visits, self._only = found.note, found.visits, found.only
             more = found.total - len(found.items)
             title = f"找到 {found.total} 個"
             note += f"先列 {len(found.items)} 個，多打一個詞可以縮小範圍。" if more else ""
         elif not self._group:
+            self._only = {}
             lines, title = self._category_lines()
         self.heading.configure(text=title if lines or not query else "找不到")
         if visits and visits != "A":
@@ -236,7 +238,7 @@ class DiagnosisWindow:
         """畫出這個診斷有哪些部位可以選；回傳它的代碼在第幾列。"""
         book, wanted = self.book, self.visit.get()
         assert book is not None
-        rows = [n for n in book.members[key] if not wanted or visit(book.codes[n]) in ("", wanted)]
+        rows = [n for n in book.members[key] if (not wanted or visit(book.codes[n]) in ("", wanted)) and n in self._only.get(key, book.members[key])]
         counts = {region: sum(1 for n in rows if book.sites[n] & sites.bit(region)) for region in sites.REGIONS}
         self.map.show(counts, self.map.region if counts.get(self.map.region) else "")
         self._map_side.pack(side="top", fill="x")
@@ -325,8 +327,8 @@ class DiagnosisWindow:
             self._refresh()
         elif name:
             code = only_old(name) or name
-            self._copy_code(name, code)
-            self.list.flash(f"{name} {code}")
+            if self._copy_code(name, code):
+                self.list.flash(f"{name} {code}")
 
     def _copy_old(self) -> str:
         """Shift+Enter：只有一個 ICD-9 就複製；有好幾個要自己選。"""
@@ -334,26 +336,27 @@ class DiagnosisWindow:
         if self.book is not None and name in self.book.row:
             old = self.book.old(self.book.row[name])
             if len(old) == 1:
-                self._copy_code(name, old[0].code)
-                self.list.flash(f"{name} {old[0].code}")
+                if self._copy_code(name, old[0].code):
+                    self.list.flash(f"{name} {old[0].code}")
             else:
                 self.status.configure(text=f"{name} 對應 {len(old)} 個 ICD-9，請在右邊點選要哪一個。" if old
                                       else f"{name} 沒有對應的 ICD-9。", foreground=theme.INK)
         return "break"
 
-    def _copy_code(self, name: str, code: str) -> None:
-        self._copy(code, code, name)
+    def _copy_code(self, name: str, code: str) -> bool:
+        return self._copy(code, code, name)
 
-    def _copy(self, text: str, what: str, name: str = "") -> None:
+    def _copy(self, text: str, what: str, name: str = "") -> bool:
         if not self._to_clipboard(text):
             self.status.configure(text="複製失敗：剪貼簿正被其他程式使用，請再按一次。", foreground=theme.STOPPED.ink)
-            return
+            return False
         self.status.configure(text=f"已複製　{what}", foreground=theme.GOOD)
         used = name or self.list.current
         if used:
             self._usage.add(used)
             if self._group:
                 self._usage.add("@" + self._group)
+        return True
 
     def _pin(self, name: str) -> None:
         pinned = self._usage.toggle_pin(name)

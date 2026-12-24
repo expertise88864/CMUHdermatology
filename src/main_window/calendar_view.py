@@ -123,7 +123,7 @@ class CalendarView(tk.Canvas):
         self.bind("<Configure>", self._on_resize)
         self.bind("<Button-1>", self._on_press)
         self.bind("<Motion>", self._on_motion)
-        self.bind("<Leave>", lambda _e: self._point_at(""))
+        self.bind("<Leave>", self._on_leave)
 
     def show(self, weeks: list[tuple[str, tuple[Day, ...]]]) -> None:
         """每週一組（左上角的標題，週一到週六）。內容沒變的日期不重畫。"""
@@ -332,6 +332,10 @@ class CalendarView(tk.Canvas):
 
     def _on_motion(self, event: Any) -> None:
         self._point_at(self._tag_at(event))
+
+    def _on_leave(self, _event: Any) -> None:
+        theme.hand(self, False)             # 游標設在外框：不馬上放掉，旁邊的東西也會是手指
+        self._point_at("")
 
     def _point_at(self, tag: str) -> None:
         if tag == self._pointed:

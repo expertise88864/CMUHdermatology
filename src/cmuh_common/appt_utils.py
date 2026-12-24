@@ -64,15 +64,30 @@ def _strip_ext_appointments(appointments_by_date: dict) -> None:
         ]
 
 
+def mark_old(appointments: dict, places) -> "tuple[str, ...]":
+    """這些院區這次用的是先前留下的網頁：人數照樣顯示，但標成 `unconfirmed`，不拿來提醒。in-place，不改到原本的 record。"""
+    places = set(places) - {"dayoff"}
+    for day, items in appointments.items() if places else ():
+        appointments[day] = [{**item, "unconfirmed": True} if isinstance(item, dict) and (_appt_dict_ext_branch(item) or "main") in places else item
+                             for item in items]
+    return tuple(sorted(places))
+
+
+def _is_day_off(item) -> bool:
+    return any(word in str(item.get("count")) for word in ("休診", "停診"))
+
+
 def keep_last_known(appointments: dict, before, unanswered, today: date) -> "tuple[str, ...]":
     """這次沒有回答的院區（本院是 main），把上次查到、今天以後的診留著並標成 `unconfirmed`，
     不能讓它們從總覽消失。只供顯示：止掛提醒不看有這個標記的。in-place。
 
-    回傳真的查不到的院區。東區主機沒回答、但主院網頁已經列出東區的診時，不算查不到。"""
+    回傳真的查不到的院區。東區主機沒回答、但主院網頁已經列出東區的診時，不算查不到；
+    只列出東區某一節休診，不代表整個東區都查到了。"""
     def spot(item):
         return item.get("session"), _appt_dict_ext_branch(item) or "main"
 
-    answered = {spot(item)[1] for items in appointments.values() for item in items if isinstance(item, dict)} - {"main"}
+    answered = {spot(item)[1] for items in appointments.values() for item in items
+                if isinstance(item, dict) and not _is_day_off(item)} - {"main"}
     missing = tuple(sorted(set(unanswered) - answered))
     for day, items in before.items() if isinstance(before, dict) and missing else ():
         if isinstance(day, date) and day >= today and isinstance(items, list):

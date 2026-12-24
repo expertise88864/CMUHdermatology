@@ -512,6 +512,12 @@ def _overwrite_doctors_once(target: str, rows: list, raw) -> tuple:
     return out, out != rows, mark, False
 
 
+def doctors_added_done_write() -> tuple:
+    """同上：使用者存過的清單不再補那兩位（可能已經換成別的科）。"""
+    folder = os.path.dirname(get_conf_path("doctors.json"))
+    return os.path.join(folder, _DOCTORS_ADD_ONCE_MARK), {"saved_by_user": True}
+
+
 def doctors_overwrite_done_write() -> tuple:
     """設定頁存檔時跟醫師清單【同一筆交易】寫入的記號 → (路徑, 內容)。
 

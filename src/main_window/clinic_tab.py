@@ -59,7 +59,7 @@ from cmuh_common.clinic_store import (
     load_clinic_settings as _cs_load_clinic_settings,
     save_light_sample as _cs_save_light_sample,
 )
-from cmuh_common.config_io import load_json_dict, load_json_list
+from cmuh_common.config_io import load_json_dict, load_json_list, load_json_list_ex
 from cmuh_common.fetch_resilience import (
     _cache_get,
     _cache_set,
@@ -213,7 +213,7 @@ class ClinicTabMixin:
     """由主程式的 `AutomationApp` 繼承；下面列的是它向主視窗借用的東西。"""
 
     #: 最近一次清除的統計，供復原；只記在記憶體裡
-    _cleared_stats: dict[str, Any] | None = None
+    _cleared_stats: tuple[dict[str, Any], ...] = ()         # 可以復原的清除，最近的在最後
 
     if TYPE_CHECKING:
         _clinic_duplicate_rooms_notice: Any
@@ -423,7 +423,7 @@ class ClinicTabMixin:
             table.add(self.clinic_room_vars[i], self.clinic_display_mode_vars[i],
                       on_change=self.force_refresh_clinic_lights,
                       on_reset=lambda idx=i: self.reset_clinic_stats(idx),
-                      cleared=lambda: (self._cleared_stats or {}).get("doctor", ""),
+                      cleared=lambda: self._cleared_stats[-1]["doctor"] if self._cleared_stats else "",
                       on_restore=self.restore_clinic_stats).show(
                 RoomView(slot=slot_name(resolve_clinic_reg64_time_code(self.clinic_display_mode_vars[i].get()))))
         self.clinic_rows = table.rows
@@ -480,7 +480,7 @@ class ClinicTabMixin:
                 "room": str(room_code),
                 "ts": time.time(),
             }
-            self._reg64_last_good_total[(dn, sn)] = tot
+            self._reg64_last_good_total[(dn, sn)] = date.today(), tot
 
     def _refine_clinic_reg64_for_display(self, data, mode, now_dt, tc_effective):
         """網頁 (未開診) 未必是停診：手動選未到的時段→尚未開診；否則對照今日掛號快取是否休診。"""
@@ -1560,7 +1560,11 @@ class ClinicTabMixin:
         file_path = get_conf_path('clinic_stats_history.json')
 
         with self._history_lock:
-            history_data = load_json_list(file_path, [])
+            try:
+                history_data = self._read_clinic_history(file_path)
+            except OSError as e:                     # 讀不到就寫回去會蓋掉所有紀錄；下一輪再存
+                logging.warning("統計紀錄這次沒有存：%s", e)
+                return
             history_data, changed = upsert_session_stat(
                 history_data,
                 today_str=today_str,
@@ -1617,7 +1621,7 @@ class ClinicTabMixin:
             path = get_conf_path('clinic_stats_history.json')
             try:
                 with self._history_lock:         # 與背景的存檔排隊，免得互相蓋掉
-                    history = load_json_list(path, [])
+                    history = self._read_clinic_history(path)
                     removed = [row for row in history if isinstance(row, dict) and row.get("doctor") == doc_name]
                     self._write_clinic_history(path, remove_doctor_history(history, doc_name))
             except Exception:
@@ -1627,25 +1631,34 @@ class ClinicTabMixin:
                 raise
             # 這裡用另一把鎖而且會寫檔，不可以放進上面的鎖裡
             self._clear_clinic_dynamic_state(room_code, time_code, doc_name)
-            self._cleared_stats = {"doctor": doc_name, "history": removed, "tracker": key, "kept": kept}
+            cleared = {"doctor": doc_name, "history": removed, "tracker": key, "kept": kept}
+            self._cleared_stats += (cleared,)
             logging.info("[%s] 統計已清除（近一個月 %d 筆）", room_code, len(removed))
             self.force_refresh_clinic_lights()
             self._show_notice(f"已清除 {doc_name} 的統計", "從現在開始重新計算。", auto_close_ms=10_000,
-                              action=("復原", self.restore_clinic_stats))
+                              action=("復原", lambda: self.restore_clinic_stats(cleared)))
         except Exception as e:
             logging.exception("清除統計失敗")
             messagebox.showerror("沒有清除", f"清除統計時發生錯誤：\n{e}\n\n請再試一次；還是不行的話請看「設定」的「系統日誌」。")
 
-    def restore_clinic_stats(self) -> None:
-        """復原最近一次的清除；清除之後新量到的會保留。"""
-        cleared = self._cleared_stats
-        if cleared is None:
-            return
+    @staticmethod
+    def _read_clinic_history(path: str) -> list:
+        """讀不到時丟出例外：當成空的寫回去，會把所有醫師的紀錄蓋掉。"""
+        history, status = load_json_list_ex(path, [])
+        if status == "error":
+            raise OSError("統計紀錄暫時讀不到")
+        return history
+
+    def restore_clinic_stats(self, cleared: dict[str, Any] | None = None) -> None:
+        """復原 `cleared` 這一次的清除，沒有指定就是最近一次；清除之後新量到的會保留。"""
+        cleared = cleared or (self._cleared_stats[-1] if self._cleared_stats else None)
+        if not any(one is cleared for one in self._cleared_stats) or cleared is None:
+            return                               # 已經復原過
         try:
             path = get_conf_path('clinic_stats_history.json')
             with self._history_lock:
-                self._write_clinic_history(path, restore_doctor_history(load_json_list(path, []), cleared["history"]))
-            self._cleared_stats = None
+                self._write_clinic_history(path, restore_doctor_history(self._read_clinic_history(path), cleared["history"]))
+            self._cleared_stats = tuple(one for one in self._cleared_stats if one is not cleared)
             with self._tracker_lock:
                 tracker = self.clinic_trackers.get(cleared["tracker"])
                 if tracker is not None and cleared["kept"] is not None:

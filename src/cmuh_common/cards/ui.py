@@ -27,14 +27,13 @@ FELT = ("#1f5f3f", "#2c7a52")
 
 
 class CardTableWindow(Resumable):
-    SAVE_TYPES = (Card, bigtwo.Game, pickred.Game, sevens.Game)
-
     def __init__(self, root, *, game_id: str, records_path: str, rng: Optional[random.Random] = None) -> None:
         import tkinter as tk
         from tkinter import ttk
         self.root = root
         self.game_id = game_id
         self.mod, self.title = GAMES[game_id]
+        self.SAVE_TYPES = (Card, self.mod.Game)      # 三種遊戲的引擎都叫 Game，只能放自己的
         self.records_path = records_path
         self.rng = rng or random.Random()
         self.win = tk.Toplevel(root)

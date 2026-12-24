@@ -17,12 +17,14 @@ PAST = {TODAY - timedelta(days=3): [{"session": "上午", "count": 9, "room": "A
 
 @pytest.fixture
 def ask(monkeypatch):
-    def run(page=EMPTY, cached=None, east=None):
+    def run(page=EMPTY, cached=None, east=None, dayoff=True):
         asked = []
 
         class Session:
             def get(self, url, **_k):
                 asked.append(url)
+                if not dayoff and url.endswith("DocNo=dayoff"):
+                    raise requests.exceptions.ReadTimeout
                 return SimpleNamespace(text=page, encoding="big5", raise_for_status=lambda: None)
         monkeypatch.setattr(main, "time", SimpleNamespace(**{**vars(main.time), "sleep": lambda _s: None}))
         monkeypatch.setattr(main, "requests", requests)
@@ -53,7 +55,7 @@ def test_clinics_seen_before_are_kept(ask):
     assert last.data == CLINIC and not last.is_live_final
 
 
-@pytest.mark.parametrize("how", [{"page": "維護中" * 400}, {"east": ""}])
+@pytest.mark.parametrize("how", [{"page": "維護中" * 400}, {"east": ""}, {"dayoff": False}])
 def test_a_source_that_did_not_answer_is_not_no_clinics(ask, how):
     last, asked = ask(**how)
     assert "error" in last.data and not last.is_live_final and asked == 3

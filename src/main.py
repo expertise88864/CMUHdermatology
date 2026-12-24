@@ -304,6 +304,7 @@ from cmuh_common.hotkey_guardian import (
 from cmuh_common.appt_utils import (  # noqa: E402
     appointment_data_count as _appointments_data_count,
     keep_last_known,
+    mark_old,
     _strip_ext_appointments,
     _merge_appointments_by_date,
     _merge_dayoff_overrides,
@@ -6042,10 +6043,12 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     _merge_dayoff_overrides(appointments_by_date, tcmc_dayoff)
 
             data_count = sum(len(v) for v in appointments_by_date.values())
-            if data_count == 0 and (degraded_sources or unanswered or _has_clinic_from_today(cached_appointments)):
+            no_dayoff = need_dayoff and not html_dayoff         # 問了休診表但沒有回答，也沒有先前留下的
+            if data_count == 0 and (degraded_sources or unanswered or no_dayoff or _has_clinic_from_today(cached_appointments)):
                 # 有來源沒回答，或上次還看得到往後的診：不確定是不是真的沒有，照舊當成沒查到
                 raise ValueError("查無任何可用門診資料")
-            missing = keep_last_known(appointments_by_date, cached_appointments, unanswered, date.today())
+            old = mark_old(appointments_by_date, degraded_sources)
+            missing = tuple(sorted({*old, *keep_last_known(appointments_by_date, cached_appointments, unanswered, date.today())}))
 
             if source_timing:
                 logging.info(f"[SOURCE_TIMING] {doctor_name}: {source_timing}")
@@ -8064,7 +8067,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 _mgen, lifecycle.generation, doctor_name)
                             continue
                         if doctor_name and appointment_data is not None:
-                            self._note_refresh(doctor_name, is_live_final, missing)
+                            if is_live_final or missing is not None or "error" in appointment_data:
+                                self._note_refresh(doctor_name, is_live_final, missing)     # 查到一半先送來的不算失敗
                             # A background request may take over after the fast
                             # generation check above. Hold the lifecycle lock
                             # through the clinic and alert-state writes.
@@ -8279,8 +8283,12 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 subsystem_token = self._subsystem_token
                 self._subsystem_current_hotkey = hotkey_name
 
+        notices_hidden = threading.Event()
         if not is_busy and getattr(self, "_notice_stack", None) is not None:
-            self._run_on_ui_thread(self._refresh_notices)       # 提示不可以蓋住熱鍵要操作的欄位
+            # 提示不可以蓋住熱鍵要操作的欄位：收好了才開始（見下面 wrapper）
+            self._run_on_ui_thread(lambda: (self._refresh_notices(), notices_hidden.set()))
+        else:
+            notices_hidden.set()
         if is_busy:
             if busy_reason_restart:
                 put_ui_message(self.ui_queue, UiStatusMessage(
@@ -8324,6 +8332,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 _his_correlation.cid = f"{_SESSION_NONCE}#{hotkey_name}#{subsystem_token}"
                 # 啟動前若已被 F12(stop_event)或後續搶占(取消集合)中止 → 先行 bail。
                 check_stop()
+                if not notices_hidden.wait(1.0):
+                    logging.info("[hotkey] %s 等不到提示收起，照常開始", hotkey_name)
+                    check_stop()
                 result = func()
                 if result is False:
                     logging.warning("Subsystem from %s returned incomplete status", hotkey_name)

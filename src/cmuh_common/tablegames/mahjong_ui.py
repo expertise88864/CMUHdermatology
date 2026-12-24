@@ -55,6 +55,8 @@ class MahjongWindow(ScaledGameWindow):
         self.cancel()
         self.game = mj.Game(random.Random(self.rng.randrange(1 << 30)), dealer=self.dealer,
                             round_wind=(self.hands_played // 4) % 4)
+        if self.hands_played:                         # 累計分數和莊家要留著，還沒出牌就關掉也一樣
+            self.touch()
         self.recorded = False
         self.hint_tile = None
         self.render()

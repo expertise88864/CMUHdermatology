@@ -632,6 +632,9 @@ class ClockStatusMixin:
         # 唯一改 generation 者)比對 gen → 過時世代直接拒收、gen 相符才套用結果並清 running
         # 旗標。比對與清旗標同在主緒 = 原子,徹底消除「舊 worker 晚到覆寫新結果/誤清新旗標」。
         def run_check(gen=gen):
+            if gen != self._clock_status_generation:
+                logging.info("打卡狀態查詢還在排隊時換了帳號，不查了")
+                return
             try:
                 status_result = _get_swipe_status_from_web(username, password)
             except Exception:

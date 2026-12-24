@@ -41,9 +41,12 @@ class BridgeWindow(ScaledGameWindow):
     def new_deal(self) -> None:
         self.cancel()
         g = getattr(self, "game", None)
+        going_on = any(self.total) or (g is not None and g.phase == "over" and self._touched is g)
         if g is not None and g.phase == "over":
             self.dealer = (g.dealer + 1) % 4       # 用這副真正的莊家(四家 pass 重發時引擎已經換過,外審第 1 輪)
         self.game = br.Game(random.Random(self.rng.randrange(1 << 30)), dealer=self.dealer)
+        if going_on:                               # 累計分數和莊家要留著，還沒叫牌就關掉也一樣
+            self.touch()
         self.recorded = False
         self.render()
         self._next()

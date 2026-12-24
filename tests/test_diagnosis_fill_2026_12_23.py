@@ -263,7 +263,7 @@ class Hospital:
         monkeypatch.setattr(his, "_FILLED_WITHIN", 0.05)
         for name, stand_in in {
             "_find_hospital_main_window": lambda: self.main, "_controls": lambda _main: self.controls,
-            "_wm_gettext_timeout_ex": lambda hwnd: (self.text[hwnd], True), "ensure_hospital_foreground": lambda _h: None,
+            "_wm_gettext_timeout_ex": lambda hwnd, **_k: (self.text[hwnd], True), "ensure_hospital_foreground": lambda _h: None,
             "focus_control": lambda _h: self.reachable, "wait_field_focus": lambda _h, **_k: self.reachable,
             "_send_message_timeout_ex": self.select, "send_chars_to_window": self.receive, "_replace_edit_text": self.click,
             "send_enter_to_window": self.enter, "foreground_focus": lambda: self.focus,
@@ -417,7 +417,7 @@ def test_the_ticked_ones_go_in_after_asking(monkeypatch, reader):
     assert app._fill_diagnoses_now() is True
     assert [(row.code, row.name) for row in app.asked[0]][:2] == [("L40.9", "乾癬"), ("L30.9", "皮膚炎")]
     assert hospital.shown == ["L40.9", "L30.9", "I12.0", "E11.22", "", ""]
-    assert app.notices[0][0] == "已帶入 3 個診斷碼"
+    assert app.notices == []                   # 醫師剛剛才自己勾的，不必再跳提示
 
 
 def test_cancelling_changes_nothing(monkeypatch, reader):

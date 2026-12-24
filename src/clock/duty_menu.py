@@ -17,8 +17,9 @@ class DutyMenu:
     def __init__(self, clock: DutyClock, accounts: Callable[[], list[dict[str, Any]]],
                  notify: Callable[[str, list[str]], None], open_log: Callable[[], None] = lambda: None) -> None:
         self._clock, self._accounts, self._notify, self._open_log = clock, accounts, notify, open_log
+        self._showing: Callable[[], None] | None = None
         self._open = threading.Lock()       # 一次只開一個視窗
-        self._again = threading.Event()     # 視窗開著時又點了一次選單
+        self._asked: Callable[[], None] | None = None       # 視窗開著時又點了選單的哪一項
 
     def label(self, _item: Any = None) -> str:
         state = self._clock.text()
@@ -34,12 +35,13 @@ class DutyMenu:
         threading.Thread(target=self._once, args=(work,), name="DutyMenu", daemon=True).start()
 
     def _once(self, work: Callable[[], None]) -> None:
+        self._asked = work
         if not self._open.acquire(blocking=False):
-            self._again.set()
-            return
+            return                          # 開著的視窗自己會看（`_asked_again`）
         try:
-            self._again.clear()
-            work()
+            while next_one := self._asked:
+                self._asked, self._showing = None, next_one
+                next_one()
         except Exception:
             logging.exception("[值班打卡] 視窗發生錯誤")
         finally:
@@ -65,18 +67,27 @@ class DutyMenu:
     def _show(self, duty: Duty, why: str) -> None:
         from .duty_status import DutyStatus
         window = tk.Tk()
-        DutyStatus(window, self._clock, duty, why, self._ask_and_stop, self._open_log, self._asked_again)
+        DutyStatus(window, self._clock, duty, why, self._ask_and_stop, self._open_log)
         self._run(window)
 
     def _run(self, window: tk.Tk) -> None:
+        window.after(300, self._look_at_menu, window)
         window.lift()
         window.focus_force()
         window.mainloop()
 
-    def _asked_again(self) -> bool:
-        asked = self._again.is_set()
-        self._again.clear()
-        return asked
+    def _look_at_menu(self, window: tk.Tk) -> None:
+        """又點了選單：同一項就把視窗拿到最前面；另一項就關掉，換成那一項。正在填預約時只拿到最前面。"""
+        asked = self._asked
+        if asked is not None and self._showing not in (asked, self._ask_and_start):
+            window.destroy()
+            return
+        if asked is not None:
+            self._asked = None
+            window.deiconify()
+            window.lift()
+            window.focus_force()
+        window.after(300, self._look_at_menu, window)
 
     def _started(self, duty: Duty, clock_text: str) -> None:
         self._notify("值班打卡已預約", [

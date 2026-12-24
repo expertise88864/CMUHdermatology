@@ -165,8 +165,16 @@ def test_new_numbers_do_not_disturb_typing(window, monkeypatch):
     window.root.update()
     table, monday = window.alert_table, date.today() + timedelta(days=7 - date.today().weekday())
     entry = next(w for w in _all(table) if isinstance(w, ttk.Entry) and not isinstance(w, ttk.Combobox))
-    monkeypatch.setattr(table, "focus_get", lambda: entry)
-    monkeypatch.setattr(table, "focus_displayof", lambda: entry)
+    focus, real = [str(entry)], table.tk
+
+    class Tk:                                            # 只回答「游標在哪」；其他照舊
+        def call(self, *args):
+            return focus[0] if args[0] == "focus" else real.call(*args)
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+    monkeypatch.setattr(table, "tk", Tk())
     window.all_doctors_data["D20"] = {monday: [{"session": "上午", "count": 20}]}
     table.refresh()
     assert entry.winfo_exists() and "週一上午" not in _labels(table)
@@ -452,3 +460,49 @@ def test_deleting_without_a_choice_only_says_so(window):
     before = window._doctor_rows()
     window._delete_doctor()
     assert window._doctor_rows() == before and "_show_notice" in window.calls and not _changed(window)
+
+
+# ── 2026-12-24 補審 ──────────────────────────────────────────────────
+def _drop(window, count):
+    tree = window.doctors_tree
+    tree.selection_set(tree.get_children()[:count])
+    window._delete_doctor()
+
+
+def test_edits_to_another_department_count_as_unsaved(window):
+    _choose(window, "外科", "骨科部")
+    _drop(window, 2)
+    _choose(window, "內科", "皮膚科") if "皮膚科" in dict(doctor_directory.GROUPS).get("內科", ()) else _choose(window, doctor_directory.group_of("皮膚科"), "皮膚科")
+    assert _changed(window) and "骨科部" in window._other_lists
+    window._discard_settings_changes()
+    assert not _changed(window)
+
+
+def test_an_emptied_list_stays_empty_and_cannot_be_saved(window, monkeypatch):
+    said = []
+    monkeypatch.setattr(settings_tab.messagebox, "showwarning", lambda _title, text, **_k: said.append(text))
+    _choose(window, "外科", "骨科部")
+    _drop(window, 999)
+    window.save_all_settings()
+    assert "至少要有一位" in said[0] and "doctors.json" not in window.written
+    _choose(window, doctor_directory.group_of("皮膚科"), "皮膚科")
+    _choose(window, "外科", "骨科部")
+    assert window._doctor_rows() == []
+
+
+def test_restoring_the_defaults_keeps_the_list_of_the_other_department(window):
+    _choose(window, "外科", "骨科部")
+    _drop(window, 2)
+    kept = window._doctor_rows()
+    window.save_all_settings()
+    window.load_r_doctor_settings, window.load_threshold_settings = lambda: window.r_doctor_map, lambda: window.threshold_settings
+    window.load_doctors_settings = lambda: [dict(one) for one in settings_tab.DEFAULT_DOCTOR_SETTINGS]
+    window._reload_settings_into_ui()
+    assert sorted(map(tuple, window.written["doctor_lists.json"]["others"]["骨科部"])) == sorted(kept)
+    _choose(window, "外科", "骨科部")
+    assert window._doctor_rows() == kept
+
+
+def test_a_saved_list_is_not_added_to_at_the_next_start(window):
+    window.save_all_settings()
+    assert window.written["doctors_added_2026_11_24.json"] == {"saved_by_user": True}

@@ -12,7 +12,7 @@ from .book import Book, only_old
 
 
 class Details(ScrollArea):
-    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, copy: Callable[[str, str], None],
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, copy: Callable[[str, str], bool],
                  look_up: Callable[[str], None], pin: Callable[[str], None]) -> None:
         """`copy(要複製的文字, 說明)`；`look_up(文字)`：拿去搜尋；`pin(代碼)`：釘選或取消。"""
         super().__init__(parent)

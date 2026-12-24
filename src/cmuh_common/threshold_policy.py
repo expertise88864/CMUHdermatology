@@ -81,11 +81,16 @@ def suggested_limits(doctor_name: str, threshold_settings: Any) -> dict[Slot, An
     return {slot: value for slot, value in limits.items() if str(value).strip()}
 
 
+def _switched_on(value: Any) -> bool:
+    """舊設定檔的開關；手改過的檔案可能是文字，"false" 和看不懂的都當成關。"""
+    return value in (True, 1) or str(value).strip().lower() in ("true", "1", "yes", "on")
+
+
 def alert_doctors(threshold_settings: Any) -> dict[str, dict[Slot, Any]]:
     """要提醒的醫師，和他每一診的人數（還沒驗證）。內容看不懂時當成沒有設定，不寄。"""
     ts = threshold_settings if isinstance(threshold_settings, dict) else {}
     if ALERTS_KEY not in ts:
-        return {name: suggested_limits(name, ts) for name, switch in _OLD_SWITCHES.items() if ts.get(switch)}
+        return {name: suggested_limits(name, ts) for name, switch in _OLD_SWITCHES.items() if _switched_on(ts.get(switch))}
     chosen = ts[ALERTS_KEY]
     if not isinstance(chosen, dict):
         return {}

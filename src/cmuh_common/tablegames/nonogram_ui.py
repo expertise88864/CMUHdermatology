@@ -99,6 +99,7 @@ class NonogramWindow(PuzzleWindow):
 
     def hint(self) -> None:
         if self.done_secs is None and self.game.hint() is not None:
+            self.touch()
             self._check()
 
     def _check(self) -> None:

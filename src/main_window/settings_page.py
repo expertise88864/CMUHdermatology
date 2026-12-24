@@ -208,6 +208,7 @@ class SettingsPageMixin:
             "doctors": [tuple(str(v) for v in tree.item(i, "values")) for i in tree.get_children()],
             "mails": self.alert_mails.value(),
             "department": self._department,
+            "other_departments": {name: list(rows) for name, rows in self._other_lists.items()},
         }
 
     def _watch_settings_fields(self) -> None:
@@ -390,7 +391,8 @@ class SettingsPageMixin:
         if {code for code, _name in rows} != {doctor.code for doctor in doctor_directory.of(self._department)}:
             self._other_lists[self._department] = rows          # 改過的才記；沒改過的下次帶最新的整科名單
         self._department = chosen
-        self._show_doctor_rows(self._other_lists.pop(chosen, None) or [(one.code, one.name) for one in doctor_directory.of(chosen)])
+        kept = self._other_lists.pop(chosen, None)                  # 自己刪到空的也照樣還原，不會又長出整科
+        self._show_doctor_rows([(one.code, one.name) for one in doctor_directory.of(chosen)] if kept is None else kept)
         self._show_department()
         self._settings_edited()
 

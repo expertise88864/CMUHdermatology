@@ -123,6 +123,7 @@ class CalendarGridMixin:
         def _release_alert_email_claim(self, *args: Any, **kwargs: Any) -> Any: ...
         def _data_seen_at(self, doctor: str) -> str: ...
         def _clinics_updated(self) -> None: ...
+        def _show_dates(self, title: str) -> None: ...
         def _show_doctor_panel(self, shown: bool) -> None: ...
         def _stale_doctors(self) -> set[str]: ...
         def _scan_future_stop_signup_alerts(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -171,10 +172,11 @@ class CalendarGridMixin:
             snap = self._reg64_public_snapshot.get((doc_name, session_name))
             lastg = self._reg64_last_good_total.get((doc_name, session_name))
         now_ts = time.time()
-        if snap and (now_ts - snap.get("ts", 0)) <= 3 * 3600:
+        today = date.today()
+        if snap and now_ts - snap.get("ts", 0) <= 3 * 3600 and date.fromtimestamp(snap["ts"]) == today:
             return f"{snap['total']}人", "session_past"
-        if lastg is not None:
-            return f"{lastg}人", "session_past"
+        if lastg is not None and lastg[0] == today:         # 程式開著過夜：昨天同一個時段的不算
+            return f"{lastg[1]}人", "session_past"
         return None
 
     def _last_count_text(self, doctor, session, clinic, live):
@@ -643,7 +645,7 @@ class CalendarGridMixin:
 
                 for doc_name, session_name, is_self_paid in self._master_schedule_by_weekday.get(weekday_idx, ()):
                     key_main = (doc_name, None)
-                    if key_main not in display_data[session_name]:
+                    if doc_name in order_map and key_main not in display_data[session_name]:        # 剛換科別時，門診表可能還是上一科的
                         status_text = "休診"
                         tag = "no_clinic"
                         if not is_future and current_date == today_date:
@@ -707,6 +709,8 @@ class CalendarGridMixin:
         if getattr(self, "_picked_doctor", ""):
             self._fill_doctor_panel()
         self._clinics_updated()
+        if page := getattr(self, "_shown_page", ""):
+            self._show_dates(page)
         # [2026-07-17] 行事曆只涵蓋本週一+2 週且未來分頁不寄信 → 遠期掛滿的診次靠這支
         # 不依賴 UI 的掃描補上(純讀既有快取,不增加院方請求)。
         self._scan_future_stop_signup_alerts()

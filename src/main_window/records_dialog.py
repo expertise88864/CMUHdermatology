@@ -76,6 +76,8 @@ class RecordsDialog(PageDialog):
     def destroy(self) -> None:
         if self._now_open:
             self._now_open.unwanted = True
+        for typed in (self._patient, self._year, self._month, self._day):
+            typed.set("")
         super().destroy()
 
     def _beside(self) -> tuple[int, int]:

@@ -6,7 +6,7 @@ import pytest
 
 import main
 from cmuh_common import reg52_contract, reg52_fetch, reg52_parse
-from cmuh_common.appt_utils import keep_last_known
+from cmuh_common.appt_utils import keep_last_known, mark_old
 from cmuh_common.fetch_resilience import reset_all
 from test_no_clinics_2026_12_23 import ask  # noqa: F401  同一套假的院方網頁
 
@@ -92,3 +92,33 @@ def test_a_whole_update_keeps_the_branch_and_says_so(ask, monkeypatch):  # noqa:
     assert last.data == {SOON: [clinic(None, 20), clinic("east", 8, "下午", unconfirmed=True)]}
     last, _asked = ask(cached=last.data, east=week())
     assert last.missing == () and last.data == {SOON: [clinic(None, 20)]}
+
+
+# ── 2026-12-24 補審 ──────────────────────────────────────────────────
+def test_one_cancelled_session_does_not_stand_for_the_whole_branch():
+    now = {SOON: [clinic("east", "休診", "晚上")]}
+    before = {SOON: [clinic("east", 8, "下午"), clinic("east", 6, "晚上")]}
+    assert keep_last_known(now, before, {"east"}, TODAY) == ("east",)
+    assert now == {SOON: [clinic("east", "休診", "晚上"), clinic("east", 8, "下午", unconfirmed=True)]}
+
+
+def test_counts_from_an_older_page_are_marked():
+    first = clinic("east", 30)
+    now = {SOON: [first, clinic(None, 20)]}
+    assert mark_old(now, {"east", "dayoff"}) == ("east",)
+    assert now == {SOON: [clinic("east", 30, unconfirmed=True), clinic(None, 20)]} and "unconfirmed" not in first
+    assert mark_old(now, {"dayoff"}) == ()
+
+
+@pytest.mark.parametrize("classify", [reg52_contract.classify_branch_html, reg52_contract.classify_auh_html])
+def test_a_week_with_unfamiliar_contents_is_not_a_blank_one(classify):
+    changed = classify(week("<span class='new'>12/30 已掛 7 人</span>"))
+    assert not changed.ok and changed.blames_remote
+
+
+def test_an_old_branch_page_is_shown_but_reported(ask, monkeypatch):  # noqa: F811
+    cell = f"<div class='visitDate'><b>{SOON.year - 1911}/{SOON:%m/%d}</b><div>已掛號：7 人</div></div>"
+    monkeypatch.setattr(main, "_reg52_stale_candidate", lambda _key: week(cell))
+    last, _asked = ask(east="")
+    assert last.missing == ("east",) and not last.is_live_final
+    assert [(one["count"], one["unconfirmed"]) for one in last.data[SOON]] == [(7, True)]

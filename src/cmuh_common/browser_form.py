@@ -196,6 +196,8 @@ class FormWindow:
         sweep()
         browsers = _browsers()
         for program, private in browsers:
+            if self.unwanted:
+                return False
             self._folder = os.path.join(tempfile.gettempdir(), _FOLDER + secrets.token_hex(8))
             os.mkdir(self._folder)              # 權限照上一層資料夾，瀏覽器改回一般身分也進得去
             if self._start([program, f"--user-data-dir={self._folder}", private, "--no-first-run", "--no-default-browser-check",
@@ -204,6 +206,8 @@ class FormWindow:
                 return True
             self.close()
         for program, private in browsers:
+            if self.unwanted:
+                return False
             self._before = set(_browser_windows())
             if self._start([program, private, "--new-window", address]):
                 return True
@@ -225,7 +229,7 @@ class FormWindow:
     def _appeared(self, seconds: float = 15, gone: float = 5) -> bool:
         """等視窗出現並放到最前面。瀏覽器會自己結束再重開，所以 `gone` 秒之後還沒有程序才算開不成。"""
         begin = time.monotonic()
-        while (waited := time.monotonic() - begin) < seconds:
+        while (waited := time.monotonic() - begin) < seconds and not self.unwanted:
             if windows := self._windows():
                 try:
                     win32gui.SetForegroundWindow(windows[0])
@@ -269,7 +273,7 @@ class FormWindow:
             while time.monotonic() < end and not self.unwanted:
                 done = self._try(address, words)
                 if done is not None:
-                    return done
+                    return done and not self.unwanted       # 填到一半才關掉對話框的，也算沒填，網頁會一起關掉
                 time.sleep(0.3)
             return False
         finally:
@@ -279,7 +283,7 @@ class FormWindow:
         boxes = self._boxes(address)
         if len(boxes) != len(words) or not all(label in box.name() for box, (label, _word) in zip(boxes, words, strict=True)):
             return None
-        done = all([box.write(word) for box, (_label, word) in zip(boxes, words, strict=True)])
+        done = all([not self.unwanted and box.write(word) for box, (_label, word) in zip(boxes, words, strict=True)])
         time.sleep(0.3)
         return done and all(box.text() == word for box, (_label, word) in zip(boxes, words, strict=True))
 

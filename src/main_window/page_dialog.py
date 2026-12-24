@@ -21,7 +21,8 @@ class PageDialog(tk.Toplevel):
         self.resizable(False, False)
         self._fonts, self._subject = fonts, subject
         self._answers: queue.SimpleQueue[tuple[Callable[[Any], None], Any]] = queue.SimpleQueue()
-        self.bind("<Escape>", lambda _e: self.destroy())
+        self.bind("<Escape>", lambda _e: self._leave())
+        self.protocol("WM_DELETE_WINDOW", self._leave)
 
     def _appear(self, parent: tk.Misc) -> None:
         """第一頁排好之後才出現，不會先閃一個空視窗。"""
@@ -31,6 +32,10 @@ class PageDialog(tk.Toplevel):
         x = top.winfo_rootx() + (top.winfo_width() - self.winfo_reqwidth()) // 2
         self.geometry(f"+{max(0, x)}+{top.winfo_rooty() + self._fonts.px(140)}")
         self.deiconify()
+
+    def _leave(self) -> None:
+        """使用者按 Esc 或右上角的關閉。"""
+        self.destroy()
 
     # ── 背景工作 ─────────────────────────────────────────────────────
     def _in_background(self, work: Callable[[], Any], then: Callable[[Any], None]) -> None:

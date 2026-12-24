@@ -1,6 +1,7 @@
 """點一節門診預約掛號。全部用假網頁和假病人，不連線、不送出。"""
 import logging
 import socket
+import threading
 import time
 import tkinter as tk
 import urllib.error
@@ -292,3 +293,60 @@ def test_only_clinics_that_can_be_booked_react(tk_root):
     panel.show("乙", visits, "10:00")
     assert len(panel._rows) == 1
     panel.destroy()
+
+
+# ── 2026-12-24 補審 ────────────────────────────────────────────────────
+def test_the_slot_must_be_of_the_doctor_that_was_clicked():
+    for code in ("D00001", "00001", "d00001"):
+        assert booking.find_slot(PAGE, MONDAY, "上午", doc_no=code).value.endswith("D00001")
+    for code in ("D00002", "100001"):
+        with pytest.raises(NotBooked, match="另一位醫師"):
+            booking.find_slot(PAGE, MONDAY, "上午", doc_no=code)
+    with pytest.raises(NotBooked, match="另一位醫師"):
+        booking.open_slot("D00002", MONDAY, "上午", get=lambda _url: PAGE)
+
+
+def test_the_branch_is_recognised_however_it_is_written():
+    page = _radio("1151229#1#D00001", location='"東區"') + '<input type="text" name="CrtIdno">'
+    with pytest.raises(NotBooked, match="沒有這一節"):
+        booking.find_slot(page, date(2026, 12, 29), "上午")
+    assert booking.find_slot(page, date(2026, 12, 29), "上午", east=True).location == "東區"
+
+
+def test_a_connection_lost_after_a_redirect_is_not_called_unsent(monkeypatch):
+    """第一次已經送到院方；換頁時才連不上，不能說沒有送出。"""
+    class Opener:
+        def __init__(self, stay):
+            self.stay = stay
+
+        def open(self, request, timeout):
+            self.stay.redirect_request(request, None, 302, "Found", {}, f"https://{booking.HOST}/cgi-bin/done.cgi")
+            raise booking.urllib.error.URLError(ConnectionRefusedError())
+
+    monkeypatch.setattr(booking.urllib.request, "build_opener", lambda _https, stay: Opener(stay))
+    with pytest.raises(booking.Unsure):
+        booking.book(Slot("1151228#1#D00001", "台中", False), "A123456789", "01", "05")
+
+
+def test_the_window_stays_while_the_booking_is_on_its_way(desk):
+    release = threading.Event()
+    one = desk(booking.Reply("掛號完成", False))
+    one.window._send = lambda *_a: release.wait(20) and booking.Reply("掛號完成\n看診號 12", False)
+    one.type()
+    one.press("下一步")
+    one.press("確定掛號")
+    one.window._leave()                                 # Esc、右上角的關閉
+    assert one.window.winfo_exists()
+    release.set()
+    one.until(lambda: "看診號 12" in one.text())
+    one.window._leave()
+    assert not one.window.winfo_exists()
+
+
+def test_nothing_about_the_patient_is_kept_after_closing(desk):
+    one = desk(booking.Reply("掛號完成", False))
+    one.type()
+    one.window._typed = ("A123456789", "01", "05")
+    window = one.window
+    window.destroy()
+    assert window._typed == ("", "", "") and all(one.root.globalgetvar(str(var)) == "" for var in (window._patient, window._month, window._day))

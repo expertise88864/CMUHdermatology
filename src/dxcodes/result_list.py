@@ -32,7 +32,7 @@ class Line:
 
 class ResultList(ttk.Frame):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, select: Callable[[str], None], opened: Callable[[str], None],
-                 copy: Callable[[str, str], None]) -> None:
+                 copy: Callable[[str, str], bool]) -> None:
         """`select`：換一列；`opened`：按 Enter 或點兩下；`copy(name, 代碼)`：點了代碼。"""
         super().__init__(parent)
         self.fonts, self._select, self._opened, self._copy = fonts, select, opened, copy
@@ -197,8 +197,8 @@ class ResultList(ttk.Frame):
     def _click(self, event: Any) -> None:
         name, action, value = self._at(event)
         if action == "copy":
-            self._copy(*value.split(" "))
-            self.flash(value)
+            if self._copy(*value.split(" ")):
+                self.flash(value)
         elif name:
             self.pick(name)
             if name.startswith("@"):

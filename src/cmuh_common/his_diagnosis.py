@@ -5,7 +5,7 @@
 
 原則和 `his_input.py` 相同，**不確定就不寫**：
   * 欄位靠相對位置認，不寫死座標；數目、排列或原本的內容有一點不像，就停下來；
-  * 每打一格之前重看一次病歷，換了病人或內容變了就停；
+  * 每打一格之前重看一次病歷和病人橫幅，換了病人或內容變了就停；
   * 打完要讀回來，而且旁邊的 ICD-9 要自己帶出來，才算成功；沒帶出來就不再打下一格。
 
 病歷文字只在記憶體裡比對，不寫進任何紀錄。
@@ -36,6 +36,7 @@ from cmuh_common.his_window import (
 )
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import _sleep_interruptible, check_stop
+from cmuh_common.patient_locator import parse_banner
 from cmuh_common.win32_safe import WIN_ENUM_TIMEOUT_SEC, call_with_timeout
 
 PAIRS = 6                       # HIS 最多幾個診斷
@@ -45,6 +46,8 @@ _FILLED_WITHIN = 2.5            # 打完之後，等 HIS 帶出另一格的秒�
 _SHOWN_WITHIN = 0.6             # 字送過去之後，等那一格顯示出來的秒數
 _LEFT_WITHIN = 0.1              # ICD-9 出來之後，等 HIS 把游標移走的秒數
 _LOOK = 0.01                    # 等的時候多久看一次；一好就往下做，不固定等
+_BANNER_WITHIN = 0.3            # 找病人橫幅最多花幾秒
+_BANNER_WAIT_MS = 120
 _EM_SETSEL = 0x00B1
 
 
@@ -53,6 +56,9 @@ _WHY = {
     "readback_mismatch": "第 {} 個診斷欄打完 {} 之後，讀回來的內容不一樣，所以停下來。請看一下那一格。",
     "no_readback": "第 {} 個診斷輸入 {} 之後，醫院系統沒有帶出對應的 ICD-9，所以停下來。請看一下那一格。",
 }
+
+
+_CHANGED = "病歷或診斷欄的內容剛剛變了，可能換了病人，所以停下來。"
 
 
 class Stopped(Exception):
@@ -87,6 +93,8 @@ class Chart(NamedTuple):
     texts: tuple[str, ...]
     pairs: tuple[Pair, ...]
     codes: tuple[tuple[str, str], ...]              # 每一組現在的 ICD-10、ICD-9
+    banner: int = 0                                 # 寫著診間、診號的那一條；找不到是 0
+    patient: tuple[tuple[str, str], ...] = ()       # 那一條的診間、診號、病歷號，只用來比對有沒有換病人
 
 
 # ── 認欄位 ──────────────────────────────────────────────────────────
@@ -148,6 +156,24 @@ def _text(control: Control) -> str:
     return text
 
 
+def _patient(hwnd: int) -> tuple[tuple[str, str], ...]:
+    """這個控制項寫的是哪一位病人；不是病人橫幅就回空的。不含姓名、生日。"""
+    text, ok = _wm_gettext_timeout_ex(hwnd, timeout_ms=_BANNER_WAIT_MS)
+    return tuple(sorted((parse_banner(text) or {}).items())) if ok else ()
+
+
+def _find_patient(controls: Sequence[Control], pairs: Sequence[Pair]) -> tuple[int, tuple[tuple[str, str], ...]]:
+    """診斷欄上面找病人橫幅。兩位病人的病歷都空白，或套同一個範本時，只有這裡看得出換了人。"""
+    deadline = time.monotonic() + _BANNER_WITHIN
+    for control in sorted((c for c in controls if c.bottom <= pairs[0].icd10.top + 4), key=lambda c: c.top):
+        if time.monotonic() > deadline:
+            break
+        if patient := _patient(control.hwnd):
+            return control.hwnd, patient
+    logging.info("[診斷碼] 找不到病人橫幅，只比對病歷內容")
+    return 0, ()
+
+
 def _log_layout(controls: Sequence[Control], main_box: wintypes.RECT) -> None:
     """認不出欄位時，記下各欄位的種類與位置（不記內容），之後才有辦法調整。"""
     logging.warning("[診斷碼] 認不出欄位：%s", [
@@ -175,7 +201,8 @@ def read_chart() -> Chart:
         _record_his_action(SURFACE_HIS_FIELD, "帶入診斷碼", main_hwnd=main, target="field:診斷", outcome=OUTCOME_FAILED,
                            detail=Reason("field_value_unexpected"))
         raise Stopped("診斷欄裡有不像診斷碼的內容，為了避免打錯欄位，沒有輸入。")
-    return Chart(main, memos, tuple(_text(memo) for memo in memos), pairs, codes)
+    banner, patient = _find_patient(controls, pairs)
+    return Chart(main, memos, tuple(_text(memo) for memo in memos), pairs, codes, banner, patient)
 
 
 # ── 輸入 ───────────────────────────────────────────────────────────
@@ -188,22 +215,30 @@ def _same(one: str, other: str) -> bool:
     return one.replace(".", "").strip().upper() == other.replace(".", "").strip().upper()
 
 
-def _still_same(chart: Chart, number: int) -> None:
+def _same_patient(chart: Chart) -> None:
     check_stop()
+    if (_find_hospital_main_window() != chart.main or tuple(_text(memo) for memo in chart.memos) != chart.texts
+            or chart.banner and _patient(chart.banner) != chart.patient):
+        raise Stopped(_CHANGED)
+
+
+def _still_same(chart: Chart, number: int) -> None:
+    _same_patient(chart)
     pair = chart.pairs[number]
-    now = (_text(pair.icd10).strip().upper(), _text(pair.icd9).strip().upper())
-    if _find_hospital_main_window() != chart.main or tuple(_text(memo) for memo in chart.memos) != chart.texts or now != chart.codes[number]:
-        raise Stopped("病歷或診斷欄的內容剛剛變了，可能換了病人，所以停下來。")
+    if (_text(pair.icd10).strip().upper(), _text(pair.icd9).strip().upper()) != chart.codes[number]:
+        raise Stopped(_CHANGED)
 
 
 def _type(chart: Chart, field: int, code: str) -> bool:
     """游標放進那一格，全選後把字直接交給它，不動滑鼠。放不進去或字不對，才改成點那一格再打。"""
     if focus_control(field) and wait_field_focus(field, poll=_LOOK):
         check_stop()
-        if _send_message_timeout_ex(field, _EM_SETSEL, 0, -1)[0] and send_chars_to_window(field, code, pause=0) and _shows(field, code):
-            if wait_field_focus(field, timeout=0):          # 打字時游標被移走：HIS 可能已經拿半截代碼去查，重打一次
-                return True
-    check_stop()
+        if _send_message_timeout_ex(field, _EM_SETSEL, 0, -1)[0]:
+            check_stop()                                    # 醫院系統可能過一會兒才回應，這段時間按了 F12 就不打
+            if send_chars_to_window(field, code, pause=0) and _shows(field, code):
+                if wait_field_focus(field, timeout=0):      # 打字時游標被移走：HIS 可能已經拿半截代碼去查，重打一次
+                    return True
+    _same_patient(chart)                                    # 前面可能等了一會兒，重打之前再看一次是不是同一位病人
     logging.info("[診斷碼] 不能直接輸入，改成點那一格")
     return _replace_edit_text(field, code, main_hwnd=chart.main)
 
@@ -226,15 +261,20 @@ def _settle(field: int) -> None:
         _sleep_interruptible(_LOOK)
 
 
-def _brought_out(chart: Chart, number: int, code: str) -> bool:
-    """等 HIS 帶出旁邊那一格 ICD-9。取代原有診斷時，新舊的 ICD-9 可能剛好一樣，所以不要求它一定要變。"""
+def _brought_out(chart: Chart, number: int, code: str, left: bool = True) -> bool:
+    """等 HIS 帶出旁邊那一格 ICD-9。
+
+    取代原有診斷時，新舊的 ICD-9 可能剛好一樣；沒有變的話，要看到 HIS 自己把游標移到別格（`left`）才算查過了，
+    不然可能還是舊診斷的 ICD-9。
+    """
     pair, before = chart.pairs[number], chart.codes[number][1]
     deadline = time.monotonic() + _FILLED_WITHIN
     while True:
         check_stop()
         nine = _text(pair.icd9).strip()
         late = time.monotonic() >= deadline
-        if nine and _ICD9.fullmatch(nine) and _same(_text(pair.icd10), code) and (late or not _same(nine, before)):
+        if nine and _ICD9.fullmatch(nine) and _same(_text(pair.icd10), code) and (
+                not _same(nine, before) or late and left and foreground_focus() not in (0, None, pair.icd10.hwnd)):
             return True
         if late:
             return False
@@ -276,4 +316,4 @@ def _leave(chart: Chart, number: int, code: str) -> bool:
         return False
     check_stop()
     hotkey_modules.pyautogui.press("tab")
-    return _brought_out(chart, number, code)
+    return _brought_out(chart, number, code, left=False)            # 游標是我們移走的，不能當成 HIS 查過了

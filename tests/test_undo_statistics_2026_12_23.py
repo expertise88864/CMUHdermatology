@@ -130,7 +130,7 @@ def test_a_file_that_cannot_be_written_leaves_everything_as_it_was(page, monkeyp
     monkeypatch.setattr(clinic_tab, "_atomic_write_json", locked)
     page.reset_clinic_stats(0)
     assert page.errors == ["沒有清除"] and page.saved() == before
-    assert page.clinic_trackers["101/1"] == tracker and page._cleared_stats is None and not page.notices
+    assert page.clinic_trackers["101/1"] == tracker and not page._cleared_stats and not page.notices
 
 
 def test_undo_can_be_tried_again_after_a_failed_write(page, monkeypatch):
@@ -180,3 +180,41 @@ def test_the_menu_offers_undo_only_after_clearing(tk_root):
     menu.invoke("end")
     cleared["doctor"] = ""
     assert restored == [1] and last() == "清除這位醫師的統計…"
+
+
+# ── 2026-12-24 補審 ──────────────────────────────────────────────────
+def test_undo_never_replaces_everything_when_the_file_cannot_be_read(page, monkeypatch):
+    before = page.saved()
+    page.reset_clinic_stats(0)
+    after = page.saved()
+    with monkeypatch.context() as m:
+        m.setattr(clinic_tab, "load_json_list_ex", lambda *_a: ([], "error"))
+        page.restore_clinic_stats()
+        page.clinic_trackers["101/1"]["doc_name"] = "陳"
+        page.reset_clinic_stats(0)
+    assert page.errors == ["沒有復原", "沒有清除"] and page.saved() == after
+    page.restore_clinic_stats()
+    assert page.saved() == before
+
+
+def test_each_notice_undoes_its_own_doctor(page):
+    before = page.saved()
+    page.reset_clinic_stats(0)
+    page.clinic_trackers["101/1"] = {**_tracker(), "doc_name": "陳"}
+    page.reset_clinic_stats(0)
+    assert page.saved() == [] and page._cleared_stats[-1]["doctor"] == "陳"
+    first, second = (action[1] for _title, action in page.notices)
+    first()
+    assert [r["doctor"] for r in page.saved()] == ["王"]
+    second()
+    assert sorted(r["doctor"] for r in page.saved()) == sorted(r["doctor"] for r in before) and not page._cleared_stats
+
+
+def test_measurements_saved_after_clearing_are_combined():
+    old = {**_row("2026/12/23", completed=12), "avg_time_min": 10.0, "valid_sample_count": 3, "raw_sample_count": 4,
+           "phototherapy": 5}
+    saved, _ = upsert_session_stat([], today_str="2026/12/23", week_str="", room_code="101", doc_name="王",
+                                   completed_count=15, durations=[1200.0], session="上午", phototherapy=2)
+    back, = restore_doctor_history(saved, [old])
+    assert (back["avg_time_min"], back["valid_sample_count"], back["raw_sample_count"]) == (12.5, 4, 5)
+    assert back["phototherapy"] == 7 and back["completed_count"] == 15

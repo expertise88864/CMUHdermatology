@@ -538,7 +538,7 @@ class MinesweeperWindow(Resumable):
         if not changed:
             return
         if self.started_at is None:
-            self.started_at = time.monotonic()
+            self.started_at = self._paused_at or time.monotonic()      # 排雷時就收起來了：從收起的那一刻算
             self._tick_timer()
         if b.over:
             self._finish()

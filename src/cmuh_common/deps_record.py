@@ -32,7 +32,14 @@ def _stat(path: str) -> list:
     return [path, info.st_mtime_ns, None if os.path.isdir(path) else info.st_size]
 
 
-def snapshot(distributions: Iterable[str]) -> list | None:
+def _search_folders(cache: str) -> list[str]:
+    """Python 找套件的資料夾,不含紀錄檔自己所在的那一個:寫紀錄就會改到它的時間,而套件不裝在那裡。"""
+    own = os.path.normcase(os.path.dirname(os.path.abspath(cache)))
+    folders = dict.fromkeys(os.path.abspath(entry) for entry in sys.path)
+    return [folder for folder in folders if os.path.normcase(folder) != own]
+
+
+def snapshot(distributions: Iterable[str], cache: str) -> list | None:
     """目前安裝狀態的指紋;有任何一個套件找不到、或拿不到它的位置 → None。
 
     資料夾的修改時間會在底下新增、刪除、改名時更新,而 pip 的安裝、升級、移除一定會動到
@@ -41,7 +48,7 @@ def snapshot(distributions: Iterable[str]) -> list | None:
     """
     import importlib.metadata
     try:
-        state = [_stat(os.path.abspath(entry)) for entry in dict.fromkeys(sys.path)]
+        state = [_stat(folder) for folder in _search_folders(cache)]
         for name in distributions:
             # 套件的實際資料夾沒有公開的取得方式;拿不到就不走捷徑
             folder = getattr(importlib.metadata.distribution(name), "_path", None)
@@ -56,14 +63,14 @@ def snapshot(distributions: Iterable[str]) -> list | None:
         return None
 
 
-def unchanged(record: dict) -> bool:
+def unchanged(record: dict, cache: str) -> bool:
     """核對之後安裝套件的地方是否完全沒動過。看不出來一律 False。"""
     state = record.get("installed")
     if not isinstance(state, list) or not state:
         return False
     try:
-        if [entry[0] for entry in state[:len(dict.fromkeys(sys.path))]] != [
-                os.path.abspath(entry) for entry in dict.fromkeys(sys.path)]:
+        folders = _search_folders(cache)
+        if [entry[0] for entry in state[:len(folders)]] != folders:
             return False                 # 搜尋順序不同,同名套件可能換成另一份
         return all(_stat(entry[0]) == entry for entry in state)
     except Exception:  # noqa: BLE001

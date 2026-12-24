@@ -24,7 +24,8 @@ def load() -> Lists:
     """沒有檔案、或內容看不懂時就是皮膚科。"""
     data, status = load_json_dict_ex(get_conf_path(FILE), {}, merge_defaults=False)
     department, others = data.get("department"), data.get("others")
-    kept = {str(name): rows for name, value in (others.items() if isinstance(others, dict) else ()) if (rows := _rows(value))}
+    kept = {str(name): _rows(value) for name, value in (others.items() if isinstance(others, dict) else ())
+            if isinstance(value, list) and (_rows(value) or not value)}         # 使用者刪光的留著空的；看不懂的當作沒有
     return Lists(department if isinstance(department, str) and department else HOME, kept, status != "error")
 
 

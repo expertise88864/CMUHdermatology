@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Callable
 
@@ -39,6 +39,7 @@ class RoomView:
     slot: str = ""
     values: tuple[str, ...] = (NONE,) * len(VALUES)
     foot: str = ""               # 資料時間那一格
+    old: bool = False            # 上次存的數字，不是剛查到的
 
 
 def _text(value: Any) -> str:
@@ -55,7 +56,8 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
         light = NONE
     closed_at = tracker.get("actual_closing_dt")
     saved = str(result.get("saved_at", ""))[11:16]
-    foot = ""
+    foot, old = "", False
+    saved_foot = (f"{saved} 的資料" if saved else "上次的資料") + ("，連不上，自動重試中" if retrying else "，更新中")
     if closed_at:
         kind, state, foot = "closed", "已關診", f"{closed_at:%H:%M} 關診"
     elif result.get("is_closed"):
@@ -65,11 +67,13 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
         kind, state = "off", "休診"
     elif "尚未開診" in status:
         kind, state = "not_open", "尚未開診"
+        old = bool(result.get("from_cache"))
+        foot = saved_foot if old else ""
     elif "本日停診" in status or (result.get("is_stopped") and result.get("true_schedule_dayoff")):
         kind, state = "off", "本日停診"
     elif result.get("from_cache") or "快取" in status:
         kind, state = "stale", "不是即時資料"
-        foot = (f"{saved} 的資料" if saved else "上次的資料") + ("，連不上，自動重試中" if retrying else "，更新中")
+        old, foot = True, saved_foot
     else:
         kind, state = "live", "看診中"
         foot = f"{now:%H:%M} 更新"
@@ -88,7 +92,7 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
                   _text(est).replace("~", "約 ").replace("分", " 分").replace("時", " 小時"),
                   _text(hist), _text(prev))
     return RoomView(kind, state, number, waiting, str(result.get("doc_name") or tracker.get("doc_name") or ""),
-                    slot_name(result.get("reg64_time_code")), values, foot)
+                    slot_name(result.get("reg64_time_code")), values, foot, old)
 
 
 def error_view(result: dict) -> RoomView:
@@ -143,10 +147,13 @@ class ClinicRow:
     def _refresh_slot(self) -> None:
         fixed = self._mode.get() != "auto"
         slot = slot_name(self._mode.get()) if fixed else self.view.slot
+        if fixed and self.view.slot not in ("", slot):          # 前一節還沒看完：這一列現在是那一節的
+            fixed, slot = False, self.view.slot
         self.slot.configure(text=("固定" if fixed else "") + (slot or "時段") + " ▾")
 
     # ── 輸入 ─────────────────────────────────────────────────────────
     def _mode_chosen(self) -> None:
+        self.view = replace(self.view, slot="")          # 還是上一個時段的資料；新的查到之前先寫選的時段
         self._refresh_slot()
         self._on_change()
 
@@ -235,9 +242,9 @@ class ClinicTable(tk.Canvas):
         tag, view = f"row{index}", row.view
         self.delete(tag)
         y = self._head + (index + 0.5) * self._row
-        fresh = view.kind in ("live", "not_open")
+        fresh = view.kind in ("live", "not_open") and not view.old
         ink = theme.INK if fresh else theme.FADED
-        alarm = {"stale": theme.NEAR.ink, "error": theme.STOPPED.ink}.get(view.kind)
+        alarm = {"stale": theme.NEAR.ink, "error": theme.STOPPED.ink}.get("stale" if view.old else view.kind)
         self._cell(1, y, view.doctor, 16, theme.FADED if view.kind == "off" else theme.INK, bold=True, side="w",
                    tags=tag)
         if view.light:

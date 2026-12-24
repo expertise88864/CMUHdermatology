@@ -197,6 +197,22 @@ def test_a_fixed_session_is_visible_in_the_table(table):
     assert table.row.slot.cget("text") == "固定上午 ▾" and table.calls == ["101"]
 
 
+def test_a_row_still_showing_the_session_before_says_so(table):
+    """固定看晚上，但下午那一節還沒看完：這一列是下午的資料，不能寫晚上。"""
+    table.mode.set("3")
+    table.row._mode_chosen()
+    table.row.show(_view(reg64_time_code="2"))
+    assert table.row.slot.cget("text") == "下午 ▾"
+    table.row.show(_view())
+    assert table.row.slot.cget("text") == "固定晚上 ▾"
+
+
+def test_numbers_saved_before_the_clinic_opened_do_not_look_new():
+    view = _view(status="尚未開診", waiting=4, from_cache=True, saved_at="2026-12-22 17:05:00")
+    assert view.kind == "not_open" and view.old and view.waiting == "4" and "17:05 的資料" in view.foot
+    assert not _view(status="尚未開診", waiting=4).old
+
+
 def test_the_number_and_the_people_waiting_stand_out(table):
     """使用者定案 2026-12-23：目前診號和待診人數最重要，其他只是輔助。"""
     assert [title for title, _weight, _side in COLUMNS[:5]] == ["診間", "醫師", "時段", "目前診號", "待診人數"]

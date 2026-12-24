@@ -1,4 +1,5 @@
 """值班定時打卡（使用者 2026-12-23）。用假的打卡網頁和假的時鐘跑完整個晚上，不連線、不真的打卡。"""
+import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
@@ -497,7 +498,7 @@ def test_a_clock_out_is_not_made_up_inside_the_next_working_day(make):
     web.pc = _at(24, "09:00")
     web.rows.append((_at(24, "07:31"), IN))
     _run(clock, web)
-    assert len(web.presses) == 1 and "請自己打下班卡" in "".join(notes[-1][1])
+    assert len(web.presses) == 1 and "現在不要打下班" in "".join(notes[-1][1])
 
 
 def test_turning_it_off_just_before_the_press(make):
@@ -813,8 +814,7 @@ def test_the_progress_window_follows_the_clock(tk_root, make):
     web = _Web(_at(23, "17:58"), -46.0)
     clock, _notes = make(web)
     clock.start(new_duty("A", WED, 2), "pw")
-    raised = [True]
-    view = _status(tk_root, clock, stop=clock.stop, lift=lambda: bool(raised and raised.pop()))
+    view = _status(tk_root, clock, stop=clock.stop)
 
     def rows():
         return [tuple(str(v) for v in view.table.item(i, "values")) for i in view.table.get_children()]
@@ -824,7 +824,7 @@ def test_the_progress_window_follows_the_clock(tk_root, make):
     _run(clock, web, until=_at(23, "18:10"))
     clock.trouble = _at(23, "18:10"), "打卡網頁沒有回應（ERR_CONNECTION_RESET）"
     view._again()
-    assert rows()[0] == ("1", "18:00 已記錄", "18:07 已記錄") and "完成 1／2 組" in view.count.cget("text") and not raised
+    assert rows()[0] == ("1", "18:00 已記錄", "18:07 已記錄") and "完成 1／2 組" in view.count.cget("text")
     assert "18:10 打卡網頁沒有回應" in view.more.cget("text") and "會自動再試" in view.more.cget("text")
     view.stop.invoke()
     assert clock.duty is None and rows()[1] == ("2", "沒有打", "沒有打") and "已結束" in view.head.cget("text")
@@ -855,9 +855,149 @@ def test_the_menu_opens_the_progress_while_it_runs(make, monkeypatch):
     menu.clicked()
     menu.last_clicked()
     assert opened == ["_ask_and_start", "_show_progress", "_show_last"]
-    with menu._open:                                                # 視窗已經開著：把它拿到最前面，不再開一個
-        menu._once(lambda: opened.append("second"))
-    assert "second" not in opened and menu._asked_again() and not menu._asked_again()
+
+
+def test_choosing_another_entry_changes_the_open_window(make):
+    from clock.duty_menu import DutyMenu
+    clock, _notes = make(_Web(_at(23, "17:58")))
+    menu, opened = DutyMenu(clock, list, lambda *_a: None), []
+
+    class Window:                                                   # 只記下選單對視窗做了什麼
+        def after(self, _ms, call, *args):
+            self.next = lambda: call(*args)
+
+        def destroy(self):
+            opened.append("closed")
+
+        def deiconify(self):
+            opened.append("raised")
+
+        lift = focus_force = lambda self: None
+
+        def mainloop(self):
+            for work in (menu._show_last, menu._show_progress):     # 同一項，再來是另一項
+                threading.Thread(target=menu._once, args=(work,)).start()
+                while menu._asked != work:
+                    pass
+                self.next()
+
+    def last():
+        opened.append("last")
+        menu._run(Window())
+
+    menu._show_last, menu._show_progress = last, lambda: opened.append("progress")
+    menu._once(menu._show_last)
+    assert opened == ["last", "raised", "closed", "progress"] and not menu._open.locked()
+
+
+# ── 2026-12-24 補審 ──────────────────────────────────────────────────
+def test_a_finished_night_is_not_continued_after_a_crash(make):
+    web = _Web(_at(23, "17:58"))
+    clock, _notes = make(web)
+    duty = new_duty("A", WED, 1)
+    duty.last_in, duty.last_out, duty.done = _at(23, "18:00"), _at(23, "18:07"), 1
+    clock.start(duty, "pw")
+    web.pc = _at(23, "18:50")
+    _run(clock, web)
+    assert not web.presses and clock.last[1] == "全部打完"
+
+
+def test_a_late_clock_out_does_not_end_a_newer_shift_of_the_same_night(make):
+    web = _Web(_at(23, "17:59"))
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 3), "pw")
+    _run(clock, web, until=_at(23, "18:03"))
+    web.pc = _at(23, "22:00")
+    web.rows.append((_at(23, "21:01"), IN))
+    _run(clock, web)
+    assert len(web.presses) == 1 and "21:01 已經有新的上班紀錄" in notes[-1][1][0]
+    from clock.duty_status import progress
+    assert "現在不要打下班" in progress(clock, *clock.last)[1]
+    assert DutyClock(clock._file, web.session, lambda *_a: None).last[0].newer_in == _at(23, "21:01")
+
+
+def test_the_same_clock_in_recorded_twice_still_gets_its_clock_out(make):
+    web = _Web(_at(23, "17:59"))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web, until=_at(23, "18:03"))
+    web.rows.insert(0, (_at(23, "18:01"), IN))
+    _run(clock, web)
+    assert _times(web)[-1].endswith(OUT) and clock.last[1] == "全部打完"
+
+
+def test_a_login_that_takes_too_long_does_not_open_a_round_that_cannot_end(make):
+    web = _Web(_at(24, "06:45"))
+    clock, _notes = make(web)
+    duty = new_duty("A", WED, 1)
+    clock.start(duty, "pw")
+    real = web.prepare
+    web.prepare = lambda kind: (real(kind), web.sleep(10 * 60))      # 電腦睡著
+    _run(clock, web)
+    assert not web.presses and "來不及" in clock.last[1]
+
+
+def test_a_clock_in_made_by_hand_exactly_thirty_minutes_later_is_used(make):
+    web = _Web(_at(23, "17:59"))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 2), "pw")
+    _run(clock, web, until=_at(23, "18:12"))
+    out = web.rows[-1][0]
+    web.rows.append((out + LEAST_REST, IN))
+    web.pc = out + LEAST_REST + timedelta(minutes=1)
+    _run(clock, web)
+    assert [what for _at_, what in web.rows] == [IN, OUT, IN, OUT] and len(web.presses) == 3
+
+
+def test_a_clock_out_made_too_early_by_hand_is_pointed_out(make):
+    web = _Web(_at(23, "17:59"))
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web, until=_at(23, "18:03"))
+    web.rows.append((web.rows[0][0] + timedelta(minutes=5), OUT))
+    web.pc = _at(23, "18:06")
+    _run(clock, web)
+    assert len(web.presses) == 1 and "不到 6 分鐘" in notes[0][1][0]
+
+
+def test_a_record_that_appears_after_stopping_is_kept_for_the_result(make):
+    web = _Web(_at(23, "17:59"))
+    clock, _notes = make(web)
+    duty = new_duty("A", WED, 1)
+    clock.start(duty, "pw")
+    real = web.press
+
+    def press():
+        said = real()
+        clock.stop()
+        return said
+
+    web.press = press
+    _run(clock, web)
+    kept = DutyClock(clock._file, web.session, lambda *_a: None).last[0]
+    assert kept.clicked is None and len(kept.cards) == 1 and not clock._file.exists()
+
+
+def test_the_last_try_does_not_promise_another(make):
+    from clock.duty_status import progress
+    clock, _notes = make(_Web(_at(23, "17:59")))
+    duty = new_duty("A", WED, 1)
+    duty.clicked = _at(23, "18:01")
+    assert "再按一次" in progress(clock, duty)[1]
+    duty.tries = 2
+    assert "再按一次" not in progress(clock, duty)[1] and "停止" in progress(clock, duty)[1]
+
+
+def test_changing_the_form_while_logging_in_starts_nothing(tk_root):
+    clock, done = _Clock(timedelta(seconds=-31)), []
+    dialog = _dialog(tk_root, clock, done)
+    dialog.go.invoke()
+    dialog.count.set("1")
+    _wait(dialog, lambda: "改了內容" in dialog.note.cget("text"))
+    assert not clock.started and not done
+    dialog.go.invoke()
+    _wait(dialog, lambda: bool(done))
+    assert clock.started == [("A", 1, "pw")]
 
 
 # ── 平常的自動打卡 ───────────────────────────────────────────────────
@@ -932,8 +1072,10 @@ def test_the_regular_clock_presses_again_after_ten_minutes_without_a_record(monk
     now[0] = datetime(2026, 12, 23, 17, 1)
     autoclock._mark_clock_click_pending("wed_pm_out", "A")
     now[0] += timedelta(minutes=1)
+    told.clear()
+    autoclock._told_not_recorded.clear()
     each_minute([("1659", "下班")])
-    assert pressed == []
+    assert pressed == [] and len(told) == 1 and "不會再按" in told[0]         # 不可以答應會再按
 
 
 def test_clicks_survive_a_restart_and_ignore_broken_entries():

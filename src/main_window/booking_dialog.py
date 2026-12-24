@@ -60,6 +60,17 @@ class BookingDialog(PageDialog):
         """已經打了字或正在送出：不可以被另一節門診換掉。"""
         return self._sent or any(var.get().strip() for var in (self._patient, self._month, self._day))
 
+    def _leave(self) -> None:
+        if self._sent:                  # 正在送出：關掉就看不到有沒有掛到
+            self.bell()
+            return
+        self.destroy()
+
+    def destroy(self) -> None:
+        self._forget()
+        self._typed = ("", "", "")
+        super().destroy()
+
     def _open_page(self) -> None:
         webbrowser.open(booking.page_address(self._clinic.doc_no))
 
