@@ -6,7 +6,7 @@ from test_calendar_view_2026_12_22 import _draw
 
 from cmuh_common import ui_theme as theme
 from main_window import hotkey_status
-from main_window.calendar_view import Day, Row
+from main_window.calendar_view import CalendarView, Day, Row
 from main_window.hotkey_status import HotkeyStatus
 from main_window.sidebar import Sidebar
 
@@ -28,6 +28,31 @@ def test_only_full_clinics_get_a_label_and_what_can_be_booked_is_black(tk_root):
     fills = [view.itemcget(i, "fill") for i in view.find_withtag("day0_3") if view.type(i) == "rectangle"]
     assert fills.count(theme.LIMIT_TAG.fill) == fills.count(theme.FULL_TAG.fill) == 1
     assert ink["達門檻"] == theme.LIMIT_TAG.ink and ink["止掛"] == theme.FULL_TAG.ink
+
+
+@pytest.mark.parametrize("row", [
+    Row("張廖年峰", "老人醫院", "58人", "full"), Row("張廖年峰", "101", "108人(止掛)", "full"), Row("王小明", "101", "58人", "full"),
+    Row("王小明*", "東區分院", "61人已額滿", "full"), Row("王小明", "101", "55人", "alert", short_of=3), Row("張廖年峰", "", "休診", "dayoff")])
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_one_clinic_is_readable_in_the_narrowest_window(tk_root, row, scale):
+    """最窄的視窗：標籤放不下時人數自己變成標籤，不可以壓到姓名。"""
+    window = tk.Toplevel(tk_root)
+    window.maxsize(3000, 3000)
+    fonts = theme.Fonts(window, scale)
+    window.geometry(f"{fonts.px(640 - Sidebar.NARROW - 38)}x{fonts.px(300)}+0+0")
+    view = CalendarView(window, scale=scale)
+    view.pack(fill="both", expand=True)
+    window.update()
+    view.show([("本週", [Day("12/25", "週五", sessions=((row,), (), ()))] * 6)] * 2)
+    window.update()
+    boxes = [view.bbox(i) for i in view.find_withtag("day0_3_0_0") if view.type(i) == "text" and view.itemcget(i, "text")]
+    assert len(boxes) >= 2
+    for n, a in enumerate(boxes):
+        assert not [b for b in boxes[n + 1:] if a[0] < b[2] - 1 and b[0] < a[2] - 1], boxes
+    fills = {view.itemcget(i, "fill") for i in view.find_withtag("day0_3_0_0")}
+    if row.kind in ("limit", "full"):
+        assert (theme.LIMIT_TAG if row.kind == "limit" else theme.FULL_TAG).fill in fills            # 還是看得出來
+    window.destroy()
 
 
 @pytest.mark.parametrize("rows, said", [
@@ -103,12 +128,33 @@ def test_only_news_is_repeated_beside_the_hotkeys(text, said):
     assert hotkey_status.message(text) == said
 
 
+def _state(**given):
+    base = {"loading": False, "failed": "", "disabled": "", "running": "", "said": ("已複製", 100.0), "now": 101.0}
+    return hotkey_status.describe(**base | given)
+
+
 def test_a_problem_matters_more_than_a_message(monkeypatch):
     monkeypatch.setattr(hotkey_status, "_last_skip", None)
+    assert _state().hint == "已複製" and _state(disabled="院外模式").hint == "已複製"
+    assert "已複製" not in _state(failed="x").hint + _state(running="F2").hint + _state(loading=True).hint
+    assert _state(disabled="院外模式", now=109.0).hint.endswith("F7 可用") and _state(now=109.0).hint == ""
 
-    def shown(**given):
-        return hotkey_status.describe(**{"loading": False, "failed": "", "disabled": "", "running": "", "said": "已複製"} | given)
 
-    assert shown().hint == "已複製" and shown(disabled="院外模式").hint == "已複製"
-    assert "已複製" not in shown(failed="x").hint + shown(running="F2").hint + shown(loading=True).hint
-    assert shown(disabled="院外模式", said="").hint.endswith("F7 可用")
+@pytest.mark.parametrize("skipped, title", [(98.0, "熱鍵可用"), (100.5, "F2 沒有執行")])
+def test_the_result_of_the_second_try_replaces_the_first_one(monkeypatch, skipped, title):
+    """先在別的視窗按了 F2（沒有執行），再按一次卻沒做完：要看到的是「請檢查畫面」。"""
+    monkeypatch.setattr(hotkey_status, "_last_skip", ("F2", "不屬 HIS", skipped))
+    state = _state(said=("F2 - 操作未完成，請檢查畫面", 100.0))
+    assert state.title == title and ("請檢查畫面" in state.hint) is (title == "熱鍵可用")
+
+
+def test_the_whole_reason_is_visible_when_only_f7_works(bar):
+    side = bar(700)
+    side.show_keys("F7 門診動態　HIS 熱鍵已停用 (院外模式)")
+    side.show_hotkeys(_state(disabled="院外模式", said=("", 0.0)))
+    side.update()
+    assert side._hint.winfo_ismapped() and side._hint.winfo_height() >= side._hint.winfo_reqheight()
+    assert side._hint.winfo_rooty() + side._hint.winfo_height() <= side._version.winfo_rooty()
+    side.show_hotkeys(HotkeyStatus("ready", "熱鍵可用"))
+    side.update()
+    assert side._keys.winfo_ismapped() and not side._hint.winfo_ismapped()

@@ -43,8 +43,10 @@ def _advice(reason: str) -> str:
 
 
 def describe(*, loading: bool, failed: str, disabled: str, running: str, retrying: bool = True,
-             said: str = "", now: float | None = None) -> HotkeyStatus:
-    """`failed`、`disabled`：註冊失敗、停用的原因；`running`：正在執行的熱鍵。`said`：剛才的訊息。空字串表示沒有。"""
+             said: tuple[str, float] = ("", 0.0), now: float | None = None) -> HotkeyStatus:
+    """`failed`、`disabled`：註冊失敗、停用的原因；`running`：正在執行的熱鍵。空字串表示沒有。
+
+    `said`：剛才的訊息和時間。它和「沒有執行」只顯示比較新的那一個：先按錯、再按一次時，看到的要是這一次的結果。"""
     if running:
         return HotkeyStatus("busy", f"{running} 執行中", "按 F12 可以中止")
     if failed:
@@ -52,9 +54,10 @@ def describe(*, loading: bool, failed: str, disabled: str, running: str, retryin
     if loading:
         return HotkeyStatus("loading", "熱鍵載入中", "完成前請先不要按")
     skip, now = _last_skip, time.monotonic() if now is None else now
-    if skip is not None and 0 <= now - skip[2] < SKIP_SHOWN_SEC:
+    words = said[0] if 0 <= now - said[1] < MESSAGE_SHOWN_SEC else ""
+    if skip is not None and not (words and said[1] > skip[2]) and 0 <= now - skip[2] < SKIP_SHOWN_SEC:
         return HotkeyStatus("skipped", f"{skip[0]} 沒有執行", _advice(skip[1]))
     if disabled:
         hint = "可到「設定」關閉院外模式" if disabled == "院外模式" else "這台的螢幕解析度不支援"
-        return HotkeyStatus("off", "HIS 熱鍵停用", said or f"{hint}；F7 可用")
-    return HotkeyStatus("ready", "熱鍵可用", said)
+        return HotkeyStatus("off", "HIS 熱鍵停用", words or f"{hint}；F7 可用")
+    return HotkeyStatus("ready", "熱鍵可用", words)

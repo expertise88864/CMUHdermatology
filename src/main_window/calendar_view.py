@@ -216,7 +216,7 @@ class CalendarView(tk.Canvas):
         row_h = max(line, min(line + f.px(8), (band - edge) / rows))
         tops = tuple(tuple([y, *(y + head + band * s for s in range(len(SESSIONS) + 1))])
                      for y in (top + week * (h - top + gap) / weeks for week in range(weeks)))
-        between = f.px(34 if roomy else 14)
+        between = f.px(34 if roomy else 14 if w > f.px(620) else 10)
         col = (w - gutter - f.px(8) - between * 5) / 6
         return _Layout(w, h, roomy, head, size, rows, row_h, gutter, col, between, tops, names,
                        self._measure_date(col, size, roomy))
@@ -445,9 +445,14 @@ class CalendarView(tk.Canvas):
             note = _SHORT_NOTE.get(note, note.replace(" ", ""))
             if place_font.measure(place) + note_width(note) > room:
                 place = ""                  # 只有右邊開著醫師面板的小螢幕會到這裡；關掉面板就看得到
+        tight = bool(note and number) and name_font.measure(row.name) + f.px(3) + note_width(note) > note_x - x
+        if tight:
+            note = ""                       # 連姓名旁邊都放不下：人數自己變成標籤，或只留警示色
         self._text(x, middle, row.name, size, theme.TODAY if kind == "running" else theme.INK if strong else theme.QUIET, bold=bold, tags=tag)
         self._text(place_x, middle, place, size - 1, theme.FADED, number=True, tags=tag)
-        if number:
+        if tight and label:
+            self._tag(right, middle, number, tag_size, label, tag)
+        elif number:
             self.create_text(right, middle, text=number, anchor="e", fill=value_ink, font=number_font, tags=tag)
         if note and label:
             self._tag(note_x, middle, note, tag_size, label, tag)

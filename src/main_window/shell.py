@@ -357,13 +357,12 @@ class ShellMixin:
         """由 `process_ui_queue` 每輪呼叫；內容沒變就不重畫。"""
         note = self.hotkey_display_note.get()
         broken = "失敗" in self.hotkey_text.get()
-        said, at = self._said
         self.sidebar.show_hotkeys(hotkey_status.describe(
             loading=not self._heavy_modules_ready,
             failed=note if note.startswith("熱鍵註冊失敗") else "熱鍵模組載入失敗" if broken else "",
             retrying=self._heavy_modules_ready and getattr(self, "_hotkey_register_retry_count", 0) <= 5,
             disabled=note.partition("(")[2].partition(")")[0] if note.startswith("HIS 熱鍵停用") else "",
-            said=said if time.monotonic() - at < hotkey_status.MESSAGE_SHOWN_SEC else "",
+            said=self._said,
             running=(self._subsystem_current_hotkey or "") if self._subsystem_running else ""))
 
     # ── 院內系統捷徑 ─────────────────────────────────────────────────

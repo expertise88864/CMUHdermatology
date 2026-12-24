@@ -387,7 +387,13 @@ class Sidebar(tk.Frame):
         self._hint.configure(text=text)
         self._hint.place_forget()
         self._hint.grid_forget()
-        if text and self._keys_inline:
+        covers = self._keys_inline and self._hint.winfo_reqheight() <= self._keys.winfo_reqheight()
+        if self._keys_inline:
+            if covers or not text:
+                self._keys.grid()
+            else:
+                self._keys.grid_remove()                    # 院外模式只列 F7 一行，蓋不住兩行的說明：改成只寫說明
+        if text and covers:
             self._hint.place(in_=self._keys, x=0, y=0, relwidth=1, relheight=1, width=self._fonts.px(self.WIDE - SIDE) - self._keys.winfo_reqwidth())
             self._hint.configure(anchor="nw")
             self._hint.tkraise()
