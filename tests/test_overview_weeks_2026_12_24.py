@@ -203,17 +203,16 @@ def test_every_choice_is_visible_beside_a_long_status(tk_root, width):
     window.destroy()
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.25, 1.45])
-def test_the_smallest_window_grows_with_the_text(tk_root, scale):
-    """放大 200% 的螢幕上，640 像素只有一半的字放得下。"""
+@pytest.mark.parametrize("scale, screen, smallest", [
+    (1.0, (1920, 1080), 640), (2.0, (3840, 2160), 1280), (1.96, (1366, 768), 1229), (1.45, (1024, 768), 921)])
+def test_the_smallest_window_grows_with_the_text_and_fits_the_screen(tk_root, scale, screen, smallest):
+    """放大 200% 的螢幕上，640 像素只有一半的字放得下；小螢幕上也要留位置給視窗的框和工作列。"""
     window = tk.Toplevel(tk_root)
+    window.winfo_screenwidth, window.winfo_screenheight = lambda: screen[0], lambda: screen[1]
     app = _Frame(window)
     app.ui_font_scale = scale
     app._create_window_frame()
-    window.geometry("300x200+0+0")
-    window.update()
-    assert window.minsize()[0] == min(round(640 * scale), window.winfo_screenwidth())
-    assert window.winfo_width() >= window.minsize()[0]
+    assert window.minsize() == (smallest, 400)
     window.destroy()
 
 

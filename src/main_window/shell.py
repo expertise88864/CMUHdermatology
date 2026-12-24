@@ -94,9 +94,9 @@ class ShellMixin:
         self._picked_doctor = ""
         self._shell_fonts = fonts = theme.Fonts(self.root, self.ui_font_scale)
         self.root.configure(background=theme.WINDOW)
-        # 再小按鈕和日期就會擠在一起；字放大時跟著變大，但不超過螢幕
-        self.root.minsize(min(fonts.px(SMALLEST[0]), self.root.winfo_screenwidth()),
-                          min(fonts.px(SMALLEST[1]), self.root.winfo_screenheight()))
+        # 再窄按鈕和日期就會擠在一起；字放大時跟著變寬，但要留位置給視窗的框和直放的工作列。
+        # 高度不跟著放大：月曆矮的時候自己會少列幾位，小螢幕才放得下
+        self.root.minsize(min(fonts.px(SMALLEST[0]), self.root.winfo_screenwidth() * 9 // 10), SMALLEST[1])
         self.root.grid_rowconfigure(0, weight=1)
         self.root.grid_columnconfigure(1, weight=1)
         self._create_duty_texts()
