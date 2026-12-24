@@ -7391,7 +7391,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._heavy_modules_loading = False
         self._heavy_modules_ready = False
         self.startup_phase_text.set("熱鍵失敗")
-        self.hotkey_text_label.config(text="熱鍵模組載入失敗")
+        self.hotkey_text.set("熱鍵模組載入失敗")
         self.status_text.set("狀態: 熱鍵模組載入失敗，請檢查環境")
         logging.error(f"Hotkey module initialization failed: {error}")
         # [第九輪 §4] 「試過了、失敗也已處理」同樣算關鍵初始化完成:本行程會繼續以無熱鍵
@@ -7409,7 +7409,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             return
 
         self._heavy_modules_loading = True
-        self.hotkey_text_label.config(text="熱鍵模組載入中...")
+        self.hotkey_text.set("熱鍵模組載入中...")
         self.status_text.set("狀態: 啟動中，正在背景載入熱鍵模組...")
         self.startup_phase_text.set("載入熱鍵")
 
@@ -7427,7 +7427,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
             def _retry_hotkey_loader():
                 self._heavy_modules_loading = False
-                self.hotkey_text_label.config(text="熱鍵模組等待重試...")
+                self.hotkey_text.set("熱鍵模組等待重試...")
                 self.status_text.set("狀態: 背景佇列忙碌，熱鍵模組稍後重試")
                 self.startup_phase_text.set("熱鍵待重試")
                 if not getattr(self, '_shutting_down', False):
@@ -8469,7 +8469,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         if keyboard_backend is None:
             keyboard_backend = hotkey_modules.keyboard
         if not self._heavy_modules_ready or keyboard_backend is None:
-            self.hotkey_text_label.config(text="熱鍵模組載入中...")
+            self.hotkey_text.set("熱鍵模組載入中...")
             self.status_text.set("狀態: 熱鍵模組尚未就緒")
             return
         profile = getattr(self, 'hotkey_profile', None) or self.hotkey_version
@@ -8500,8 +8500,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 'F10': (script_F10_adaptive, "F10: 切片同意書"),
                 'F11': (script_F11_adaptive, "F11: 快速完成 (全部完成→疼痛→預約)"),
             }
-            hotkey_info_text = ("F1–F3 照光　F4 醫令　F6 診斷碼　F7 門診動態　F8 快速輸入　"
-                                "F9 腫瘤　F10 切片　F11 快速完成　F12 中止")
+            hotkey_info_text = ("F1–F3 照光　F4 醫令　F6 診斷碼　F7 門診動態　F8 輸入　"
+                                "F9 腫瘤　F10 切片　F11 完成　F12 中止")
             if his_disabled_reason:
                 hotkeys_to_register = {'F7': _adaptive_descs['F7']}
                 hotkey_info_text = f"F7 門診動態　HIS 熱鍵已停用 ({his_disabled_reason})"
@@ -8723,7 +8723,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             self._hotkey_txn_committed = _txn
             self._floating_hotkey_registered = True
 
-            self.hotkey_text_label.config(text=hotkey_info_text)
+            self.hotkey_text.set(hotkey_info_text)
             put_ui_message(self.ui_queue, UiStatusMessage(text=f'狀態: 熱鍵註冊成功 ({profile})，等待指令...'))
             logging.info(f"Hotkeys registered successfully for {profile}.")
             # [穩定性] 註冊成功 → 重置 retry 計數
@@ -8762,7 +8762,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             except Exception:
                 logging.exception("[abbrev] 熱鍵註冊失敗路徑 install 失敗")
             put_ui_message(self.ui_queue, UiStatusMessage(text='狀態: 熱鍵註冊失敗! 請檢查權限'))
-            self.hotkey_text_label.config(text="熱鍵註冊失敗!")
+            self.hotkey_text.set("熱鍵註冊失敗!")
             es = str(e)
             self.hotkey_display_note.set(f"熱鍵註冊失敗 · {es[:42]}…" if len(es) > 42 else f"熱鍵註冊失敗 · {es}")
             # [穩定性] 失敗自動 retry：30 秒後重試，最多 5 次 (給管理員授權 / 鍵盤

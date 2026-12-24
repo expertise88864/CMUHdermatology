@@ -74,6 +74,7 @@ def test_clicking_a_choice_reports_its_first_week(choice):
 def test_dates_never_run_into_each_other(tk_root, width, height, today, scale):
     width, height = int(width * scale), int(height * scale)
     window = tk.Toplevel(tk_root)
+    window.maxsize(4000, 3000)                      # 測試機的螢幕只有 1024×768，不放開就會被縮小
     window.geometry(f"{width}x{height}+0+0")
     view = CalendarView(window, scale=scale)
     view.pack(fill="both", expand=True)

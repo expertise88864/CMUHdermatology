@@ -201,8 +201,34 @@ class ShuttleLine(tk.Canvas):
             self.create_text(f.px(SIDE) + f.px(SECOND), tall / 2, text=words, anchor="w", font=f.get(13, soon), fill=ink)
 
 
+class KeyList(tk.Canvas):
+    """每個熱鍵做什麼，排成兩欄；第二欄對齊上面值班和燈號的第二欄。"""
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, background: str = theme.WINDOW) -> None:
+        super().__init__(parent, background=background, highlightthickness=0, borderwidth=0, width=1, height=1)
+        self._fonts, self.pairs = fonts, ()
+
+    def show(self, keys: tuple[tuple[str, str], ...], inset: int = 0) -> None:
+        self.pairs = keys
+        self.delete("all")
+        f, font = self._fonts, self._fonts.get(12)
+        line = f.px(19)
+        for column in (0, 1):
+            mine = keys[column::2]
+            x = inset + column * f.px(SECOND)
+            beside = x + max((font.measure(key) for key, _what in mine), default=0) + f.px(5)
+            for row, (key, what) in enumerate(mine):
+                y = inset + line * (row + 0.5)
+                self.create_text(x, y, text=key, anchor="w", font=font, fill=theme.INK)
+                self.create_text(beside, y, text=what, anchor="w", font=font, fill=theme.MUTED)
+        box = self.bbox("all") or (0, 0, 0, 0)
+        self.configure(width=box[2] + inset, height=line * -(-len(keys) // 2) + 2 * inset)
+
+
 class Sidebar(tk.Frame):
-    """由上到下：分頁選單、接駁車、值班、上下班燈號、熱鍵狀態、版本。"""
+    """由上到下：分頁選單、接駁車、值班、上下班燈號、熱鍵狀態與按鍵說明、版本。
+
+    視窗不夠高（或選單縮窄）時按鍵說明收起來，滑鼠移到「熱鍵可用」上才顯示。"""
 
     WIDE, NARROW = 188, 72
 
@@ -238,6 +264,12 @@ class Sidebar(tk.Frame):
                                anchor="w", justify="left", padx=0, pady=0, borderwidth=0)
         self._hint = tk.Label(self._hotkey, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED,
                               anchor="w", justify="left", padx=0, pady=0, borderwidth=0)
+        self._keys = KeyList(self._hotkey, fonts)
+        self._keys_popup: KeyList | None = None
+        self._keys_inline = False
+        self._hotkey.bind("<Enter>", lambda _e: self._pop_keys(True))
+        self._hotkey.bind("<Leave>", self._left_hotkeys)
+        self.bind("<Configure>", lambda _e: self._fit_keys())
         self.lights = tk.Canvas(self, background=theme.WINDOW, highlightthickness=0, cursor="hand2",
                                 height=fonts.px(24))
         self.lights.pack(side="bottom", anchor="w")
@@ -317,10 +349,9 @@ class Sidebar(tk.Frame):
         f = self._fonts
         self._dot.grid(row=0, column=0, sticky="w", padx=(0, f.px(5)), pady=(f.px(4), 0) if narrow else 0)
         self._title.grid(row=1 if narrow else 0, column=0 if narrow else 1, sticky="w", columnspan=2 if narrow else 1)
-        self._hint.grid(row=2, column=0, columnspan=2, sticky="w")
         self._title.configure(wraplength=width if narrow else width - f.px(15), font=f.get(12 if narrow else 13, True))
         self._hint.configure(wraplength=width)
-        self._show_hint()
+        self._fit_keys()
 
     def show_hotkeys(self, state: HotkeyStatus) -> None:
         if state == self._state:
@@ -331,9 +362,53 @@ class Sidebar(tk.Frame):
                               foreground=_DOTS[state.kind] if state.kind in ("skipped", "failed") else theme.INK)
         self._show_hint()
 
-    def _show_hint(self) -> None:
-        self._hint.configure(text=self._state.hint)
-        if self._state.hint:
-            self._hint.grid()
+    def show_keys(self, text: str) -> None:
+        """`text`：「F1–F3 照光　F4 醫令…」，其他的字不理會。"""
+        self._keys.show(tuple(re.findall(r"(F\d+(?:–F\d+)?) (\S+)", text)))
+        self._fit_keys()
+
+    def _fit_keys(self) -> None:
+        """放得下才把按鍵說明排在下面。"""
+        rest = (self.nav, self.shuttle, self._duty_box, self._line, self.lights, self._title, self._version)
+        used = sum(part.winfo_reqheight() for part in rest) + self._fonts.px(50)      # 50：各區之間的留白
+        self._keys_inline = bool(self._keys.pairs) and not self._narrow and used + self._keys.winfo_reqheight() <= self.winfo_height()
+        if self._keys_inline:
+            self._keys.grid(row=2, column=0, columnspan=2, sticky="w", pady=(self._fonts.px(3), 0))
+            self._pop_keys(False)
         else:
-            self._hint.grid_remove()
+            self._keys.grid_remove()
+        self._show_hint()
+
+    def _show_hint(self) -> None:
+        """說明和訊息蓋在按鍵說明上面，出現和消失時上面的值班才不會跟著跳。"""
+        text = self._state.hint
+        if self._narrow and len(text) > 24:
+            text = text[:23] + "…"
+        self._hint.configure(text=text)
+        self._hint.place_forget()
+        self._hint.grid_forget()
+        if text and self._keys_inline:
+            self._hint.place(in_=self._keys, x=0, y=0, relwidth=1, relheight=1, width=self._fonts.px(self.WIDE - SIDE) - self._keys.winfo_reqwidth())
+            self._hint.configure(anchor="nw")
+            self._hint.tkraise()
+        elif text:
+            self._hint.grid(row=2, column=0, columnspan=2, sticky="w")
+
+    def _left_hotkeys(self, event: Any) -> None:
+        """移到裡面的字上也會收到離開；真的出去了才收起來。"""
+        if not (0 <= event.x < self._hotkey.winfo_width() and 0 <= event.y < self._hotkey.winfo_height()):
+            self._pop_keys(False)
+
+    def _pop_keys(self, shown: bool) -> None:
+        if self._keys_popup is not None:
+            self._keys_popup.destroy()
+            self._keys_popup = None
+        if not shown or self._keys_inline or not self._keys.pairs:
+            return
+        window = self.winfo_toplevel()
+        popup = self._keys_popup = KeyList(window, self._fonts, theme.SURFACE)
+        popup.configure(highlightthickness=1, highlightbackground=theme.LINE)
+        popup.show(self._keys.pairs, self._fonts.px(10))
+        popup.place(x=self._hotkey.winfo_rootx() - window.winfo_rootx(), y=self._hotkey.winfo_rooty() - window.winfo_rooty(),
+                    anchor="sw")
+        tk.Misc.tkraise(popup)

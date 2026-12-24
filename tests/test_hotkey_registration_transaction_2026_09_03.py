@@ -78,11 +78,6 @@ class _Var:
         self.v = v
 
 
-class _Label:
-    def config(self, **kw):
-        pass
-
-
 class _Root:
     def __init__(self, events):
         self.events = events
@@ -115,7 +110,7 @@ def _app(monkeypatch, kb):
     app.hotkey_profile = "1920x1080"
     app.hotkey_version = None
     app.hotkey_display_note = _Var("")
-    app.hotkey_text_label = _Label()
+    app.hotkey_text = _Var("")
     app.status_text = _Var("")
     app.ui_queue = _Queue()
     app.root = _Root(events)
@@ -312,17 +307,17 @@ def test_a_failure_after_the_commit_point_still_closes_the_gate(monkeypatch):
     kb = _FakeKeyboard(fail_at=None, unhook_all_raises=True)
     app, actions = _app(monkeypatch, kb)
 
-    class _LabelThatBreaksOnce:
-        """只在成功路徑那一次 config 拋例外;except 分支再呼叫時要正常,
+    class _TextThatBreaksOnce:
+        """只在成功路徑那一次 set 拋例外;except 分支再呼叫時要正常,
         否則量到的是「except 分支自己也炸」,不是被測的閘門規則。"""
         calls = 0
 
-        def config(self, **kw):
+        def set(self, _text):
             self.calls += 1
             if self.calls == 1:
-                raise RuntimeError("Tk label destroyed mid-update")
+                raise RuntimeError("Tk variable destroyed mid-update")
 
-    app.hotkey_text_label = _LabelThatBreaksOnce()
+    app.hotkey_text = _TextThatBreaksOnce()
 
     app.setup_hotkeys()
 

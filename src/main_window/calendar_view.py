@@ -7,8 +7,11 @@
 
 每個時段都是同樣高的 4 列，整張表才會對齊。超過 4 位時最後一列改成「還有 N 位」，
 點下去看沒列出來的那幾位（使用者 2026-12-23）。
-每位醫師有固定的小色條，月曆上方是全部醫師的姓名（照醫師清單的順序，位置不變）。
+月曆上方是全部醫師的姓名（照醫師清單的順序，位置不變）。
 滑鼠指到誰，他的每一節就亮起來，其他人不變暗；點下去則一直亮著（`on_pick` 通知外面，兩張月曆才會一起標）。
+
+用字的粗細分輕重，顏色很少（使用者 2026-12-24）：還掛得進去的是黑色粗體，掛不進去和已結束的退成灰色；
+紅色只有「止掛」「額滿」「達門檻」的小標籤和人數，深黃色是「差 N 人」，深藍色是今天和看診中。
 """
 from __future__ import annotations
 
@@ -29,7 +32,7 @@ _TONES = {"full": theme.STOPPED, "alert": theme.NEAR,
           "dayoff": theme.OFF, "no_clinic": theme.OFF, "session_past": theme.OFF, "session_running": theme.DONE}
 #: 窄螢幕放不下全名時的分院簡稱
 _SHORT_PLACE = {"東區分院": "東區", "惠和醫院": "惠和", "惠盛醫院": "惠盛", "老人醫院": "老人"}
-_SHORT_NOTE = {"結束看診": "看完", "看診中": "看診", "已額滿": "額滿"}
+_SHORT_NOTE = {"結束看診": "看完", "看診中": "看診"}
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,7 @@ class Row:
     status: str       # 例：「58人」「58人(止掛)」「休診」
     tag: str          # normal / full / alert / dayoff / no_clinic / past_time / session_past / session_running
     old: bool = False # 人數不是最近查到的
+    short_of: int = 0 # 再幾個人就到門檻；只有 alert 才有
 
     @property
     def doctor(self) -> str:
@@ -57,8 +61,15 @@ class Row:
         if self.tag == "session_past" and not number:
             rest = "已結束"
         elif not rest:
-            rest = {"full": "達門檻", "alert": "將滿"}.get(self.tag, "")
+            rest = {"full": "達門檻", "alert": f"差 {self.short_of} 人" if self.short_of else "將滿"}.get(self.tag, "")
         return number, rest
+
+    @property
+    def kind(self) -> str:
+        """open：還能掛；near：快到門檻；limit：到了門檻、院方還沒停掛；full：止掛或額滿；running：看診中；off：其他。"""
+        if self.tag == "full":
+            return "limit" if self.parts()[1] == "達門檻" else "full"
+        return {"normal": "open", "alert": "near", "session_running": "running"}.get(self.tag, "off")
 
 
 @dataclass(frozen=True)
@@ -68,6 +79,14 @@ class Day:
     today: bool = False
     past: bool = False                      # 過去的日期只留標題
     sessions: tuple[tuple[Row, ...], ...] = ((), (), ())
+
+    def summary(self) -> str:
+        """日期右邊的「6 診可掛」。有一診的人數不是最近查到的，就不下結論。"""
+        rows = [row for rows in self.sessions for row in rows if row.kind != "off"]
+        free = [row for row in rows if row.kind != "full"]
+        if self.today or not rows or any(row.old for row in rows) or not all(row.parts()[0] for row in free):
+            return ""
+        return f"{len(free)} 診可掛" if free else "都滿了"
 
 
 class _Names(NamedTuple):
@@ -84,6 +103,7 @@ class _DateStyle(NamedTuple):
     size: int
     weekday: bool                           # 寫「週四」；不然只寫「四」
     today: bool                             # 今天那一格右邊再寫「今天」
+    summary: bool                           # 其他日期右邊再寫「6 診可掛」
 
 
 class _Layout(NamedTuple):
@@ -97,6 +117,7 @@ class _Layout(NamedTuple):
     row_h: float
     gutter: float                           # 左邊「上午」那一欄
     col: float
+    gap: float                              # 兩天之間的留白；沒有直線
     tops: tuple[tuple[float, ...], ...]     # 每一週：日期列、上午、下午、晚上的上緣，和這一週的下緣
     names: _Names | None                    # 上方的醫師姓名；放了會讓月曆少一列時就不放
     date: _DateStyle
@@ -112,7 +133,6 @@ class CalendarView(tk.Canvas):
         self._on_pick = on_pick or self.pick
         self._doctors = doctors                 # 全部醫師，照醫師清單的順序；沒給就不畫上方的姓名
         self._names: tuple[str, ...] = ()
-        self._colours: dict[str, str] = {}
         self._picked = ""
         self._hovered = ""
         self._hover_job: str | None = None
@@ -127,7 +147,6 @@ class CalendarView(tk.Canvas):
         self._commands: dict[str, Callable[[Any], Any]] = {}      # 標籤 → 點下去做什麼（「還有 N 位」）
         self._menu: tk.Menu | None = None
         self._drawing = False
-        self._ground = theme.SURFACE            # 正在畫的那一天的底色
         # 整張只綁一次。每列各自綁定的話，重畫不會釋放舊的，開著一整天會越積越多。
         self.bind("<Configure>", self._on_resize)
         self.bind("<Button-1>", self._on_press)
@@ -141,18 +160,13 @@ class CalendarView(tk.Canvas):
         self._weeks = weeks
         names = tuple(dict.fromkeys(self._doctors())) if self._doctors else ()
         if names != self._names:
-            self._names, self._colours, same_frame = names, {}, False
-            for name in names:
-                self._colour(name)
+            self._names, same_frame = names, False
         self._draw(everything=not same_frame)
 
     def pick(self, doctor: str) -> None:
         """標出這位醫師；空字串取消。"""
         self._picked = doctor
         self._light()
-
-    def _colour(self, doctor: str) -> str:
-        return self._colours.setdefault(doctor, theme.PEOPLE[len(self._colours) % len(theme.PEOPLE)])
 
     def _light(self) -> None:
         """一次只亮一位：滑鼠指到的優先，移開後回到點選的那位。
@@ -188,7 +202,8 @@ class CalendarView(tk.Canvas):
         f, w, h, weeks = self._fonts, self.winfo_width(), self.winfo_height(), len(self._weeks)
         roomy = h / weeks > f.px(330)
         gap, head, edge = f.px(12), f.px(40 if roomy else 28), f.px(6)
-        for names in (self._measure_names(w, roomy), None):
+        gutter = f.get(14, True).measure("8 週後") + f.px(20 if roomy else 14)      # 最長的標題；換看別週時欄位才不會移動
+        for names in (self._measure_names(w - gutter, roomy), None):
             top = names.height if names else 0
             band = ((h - top - gap * (weeks - 1)) / weeks - head) / len(SESSIONS)
             for size in (14, 13, 12, 11):
@@ -201,22 +216,23 @@ class CalendarView(tk.Canvas):
         row_h = max(line, min(line + f.px(8), (band - edge) / rows))
         tops = tuple(tuple([y, *(y + head + band * s for s in range(len(SESSIONS) + 1))])
                      for y in (top + week * (h - top + gap) / weeks for week in range(weeks)))
-        gutter = max(f.get(size - 1).measure("上午") + f.px(18 if roomy else 12),
-                     max(f.get(size, True).measure(title) for title, _days in self._weeks) + f.px(12))
-        col = (w - gutter - 1) / 6
-        return _Layout(w, h, roomy, head, size, rows, row_h, gutter, col, tops, names, self._measure_date(col, size, roomy))
+        between = f.px(34 if roomy else 14)
+        col = (w - gutter - f.px(8) - between * 5) / 6
+        return _Layout(w, h, roomy, head, size, rows, row_h, gutter, col, between, tops, names,
+                       self._measure_date(col, size, roomy))
 
     def _measure_date(self, col: float, size: int, roomy: bool) -> _DateStyle:
-        """最寬的日期也要放得下。省掉「今天」時，深藍線和淡藍底還在。"""
+        """最寬的日期也要放得下。省掉「今天」時，深藍線還在。"""
         f, normal = self._fonts, 18 if roomy else 15
-        room = col - 2 * f.px(10 if roomy else 7)
-        weekday = f.get(size + (1 if roomy else 0), True)
-        for style in (_DateStyle(normal, True, True), _DateStyle(normal, True, False), _DateStyle(13, True, False),
-                      _DateStyle(13, False, False), _DateStyle(11, False, False)):
+        weekday = f.get(size)
+        for style in (_DateStyle(normal, True, True, True), _DateStyle(normal, True, True, False), _DateStyle(normal, True, False, False),
+                      _DateStyle(13, True, False, False), _DateStyle(13, False, False, False), _DateStyle(11, False, False, False)):
             need = weekday.measure("週三" if style.weekday else "三") + f.px(8) + f.get(style.size, True, True).measure("12/28")
             if style.today:
-                need += f.px(8) + f.get(size, True).measure("今天")
-            if need <= room:
+                need += f.px(8) + f.get(size - 1, True).measure("今天")
+            if style.summary:
+                need += f.get(size - 1).measure("12 診可掛") - f.get(size - 1, True).measure("今天")
+            if need <= col:
                 break
         return style
 
@@ -225,15 +241,15 @@ class CalendarView(tk.Canvas):
         if not self._names:
             return None
         f = self._fonts
-        room = width - f.px(12)
+        room = width - f.px(8)
         for size in (14, 13, 12):
-            need = max(f.get(size).measure(name) for name in self._names) + f.px(24 if roomy else 19)
+            need = max(f.get(size).measure(name) for name in self._names) + f.px(24 if roomy else 14)
             per_line = max(1, min(len(self._names), int(room // need)))
             if per_line == len(self._names):
                 break
         line_h = f.px(34 if roomy else 25)
         lines = -(-len(self._names) // per_line)
-        return _Names(size, per_line, min(f.px(118), room / per_line), line_h, line_h * lines + f.px(4 if roomy else 1))
+        return _Names(size, per_line, min(need + f.px(6), room / per_line), line_h, line_h * lines + f.px(4 if roomy else 1))
 
     def _draw(self, everything: bool) -> None:
         if not self._weeks or self.winfo_width() < 50 or self.winfo_height() < 50:
@@ -279,28 +295,36 @@ class CalendarView(tk.Canvas):
         names, f = self._page().names, self._fonts
         if names is None:
             return
+        edge = f.px(5)
         for n, name in enumerate(self._names):
             line, column = divmod(n, names.per_line)
-            x, y, tag = f.px(6) + column * names.step, line * names.line_h, f"name{n}"
-            self._cell("names", (x, y + 1, x + names.step - f.px(4), y + names.line_h - 1), theme.SURFACE, frozenset((name,)), tag)
-            self._bar(x + f.px(4), y + names.line_h / 2, names.size, self._colour(name), tag)
-            self._text(x + f.px(12), y + names.line_h / 2, name, names.size, theme.INK, tags=tag)
+            x, y, tag = self._page().gutter + column * names.step, line * names.line_h, f"name{n}"
+            self._cell("names", (x - edge, y + 1, x + names.step - edge - f.px(2), y + names.line_h - 1), theme.SURFACE, frozenset((name,)), tag)
+            self._text(x, y + names.line_h / 2, name, names.size, theme.INK, tags=tag)
             self._people[tag] = name
 
-    def _bar(self, x: float, middle: float, size: float, colour: str, tags: Any) -> None:
-        half = self._fonts.px(size) * 0.5
-        self.create_rectangle(x, middle - half, x + self._fonts.px(3), middle + half, fill=colour, width=0, tags=tags)
+    def _tag(self, right: float, middle: float, text: str, size: float, tone: theme.Tone, tags: Any) -> None:
+        """一小塊底色上的字，靠右放。"""
+        f, font = self._fonts, self._tag_font(size)
+        half, left = font.metrics("linespace") / 2, right - self._tag_width(text, size)
+        self.create_rectangle(left, middle - half + f.px(1), right, middle + half, fill=tone.fill, width=0, tags=tags)
+        self.create_text((left + right) / 2, middle, text=text, font=font, fill=tone.ink, tags=tags)
+
+    def _tag_width(self, text: str, size: float) -> int:
+        return self._tag_font(size).measure(text) + self._fonts.px(6 if size > 11 else 4) * 2
+
+    def _tag_font(self, size: float) -> Any:
+        """粗體的小字在一般螢幕上筆畫會糊在一起，小的改用一般粗細。"""
+        return self._fonts.get(size, self._fonts.px(size) > 11)
 
     def _draw_frame(self, week: int, title: str) -> None:
         page, f = self._page(), self._fonts
-        top, right = page.tops[week][0], page.gutter + page.col * 6
-        middle = top + (page.head - f.px(3)) / 2
+        middle = page.tops[week][0] + (page.head - f.px(3)) / 2
         self._text(f.px(6), middle, title, page.size, theme.INK, bold=True)
-        self.create_line(0, top + page.head - f.px(3), right, top + page.head - f.px(3), fill=theme.RULE)
         for s, name in enumerate(SESSIONS):
             y = page.tops[week][s + 1]
-            if s:
-                self.create_line(0, y, right, y, fill=theme.HAIRLINE)
+            for x in (page.gutter + column * (page.col + page.gap) for column in range(6 if s else 0)):
+                self.create_line(x, y, x + page.col, y, fill=theme.LINE)
             self._text(f.px(6), y + f.px(3) + page.row_h / 2, name, page.size - 1, theme.MUTED)
 
     def _page(self) -> _Layout:
@@ -309,47 +333,42 @@ class CalendarView(tk.Canvas):
 
     def _draw_day(self, week: int, column: int, day: Day) -> None:
         page = self._page()
-        roomy, gutter, col = page.roomy, page.gutter, page.col
-        f, tag, edges = self._fonts, f"day{week}_{column}", page.tops[week]
-        x, top = gutter + column * col, edges[0]
-        pad = f.px(10 if roomy else 7)
-        self.create_line(x, top + f.px(4), x, edges[-1], fill=theme.HAIRLINE, tags=tag)
-        if day.today:
-            self.tag_lower(self.create_rectangle(x + 1, top, x + col, edges[-1], fill=theme.TODAY_COLUMN, width=0, tags=tag))
-        self._draw_date(x, top, pad, day, tag)
-        if day.past:
-            return
-        self._ground = theme.TODAY_COLUMN if day.today else theme.SURFACE
-        for s, rows in enumerate(day.sessions):
-            self._draw_session(x, edges[s + 1], pad, rows, tag, f"{tag}_{s}")
+        tag, edges = f"day{week}_{column}", page.tops[week]
+        x = page.gutter + column * (page.col + page.gap)
+        self._draw_date(x, edges[0], day, tag)
+        for s, rows in enumerate(day.sessions if not day.past else ()):
+            self._draw_session(x, edges[s + 1], rows, tag, f"{tag}_{s}")
 
-    def _draw_date(self, x: float, top: float, pad: int, day: Day, tag: str) -> None:
-        """「週四 12/24」。只標今天：上面一條深藍線、深藍字，整欄淡藍底（使用者 2026-12-24 選的樣式）；
-        紅色只留給止掛和額滿。"""
+    def _draw_date(self, x: float, top: float, day: Day, tag: str) -> None:
+        """「週四 12/24」和下面一條線。今天是深藍字、粗的深藍線；紅色只留給止掛和額滿。"""
         page, f = self._page(), self._fonts
         middle = top + (page.head - f.px(3)) / 2
         ink = theme.FADED if day.past else theme.TODAY if day.today else theme.INK
-        if day.today:
-            self.create_rectangle(x + 1, top, x + page.col, top + f.px(3), fill=theme.TODAY, width=0, tags=tag)
+        base = top + page.head - f.px(3)
+        self.create_rectangle(x, base - (f.px(2) if day.today else 0), x + page.col, base + 1,
+                              fill=theme.LINE if day.past else ink, width=0, tags=tag)
         if day.today and page.date.today:
-            self._text(x + page.col - pad, middle, "今天", page.size, ink, bold=True, anchor="e", tags=tag)
-        weekday = self._text(x + pad, middle + 1, day.weekday if page.date.weekday else day.weekday[-1], page.size + (1 if page.roomy else 0), ink,
-                             bold=not day.past, tags=tag)
+            self._text(x + page.col, middle, "今天", page.size - 1, ink, bold=True, anchor="e", tags=tag)
+        elif page.date.summary and not day.past:
+            self._text(x + page.col, middle, day.summary(), page.size - 1, theme.MUTED, anchor="e", tags=tag)
+        weekday = self._text(x, middle + 1, day.weekday if page.date.weekday else day.weekday[-1], page.size,
+                             theme.MUTED if ink == theme.INK else ink, tags=tag)
         self._text(self.bbox(weekday)[2] + f.px(8), middle, day.date_text, page.date.size, ink,
                    bold=not day.past, number=True, tags=tag)
 
-    def _draw_session(self, x: float, y: float, pad: int, rows: tuple[Row, ...], tag: str, more_tag: str) -> None:
+    def _draw_session(self, x: float, y: float, rows: tuple[Row, ...], tag: str, more_tag: str) -> None:
         page, f = self._page(), self._fonts
         size, row_h, col = page.size, page.row_h, page.col
         shown = rows if len(rows) <= page.rows else rows[:page.rows - 1]
         for i, row in enumerate(shown):
-            self._draw_row(x, y + f.px(3) + i * row_h, col, row_h, pad, row, size, tag, f"{more_tag}_{i}")
+            self._draw_row(x, y + f.px(3) + i * row_h, col, row_h, row, size, tag, f"{more_tag}_{i}")
         if hidden := rows[len(shown):]:
-            top, edge = y + f.px(3) + len(shown) * row_h, f.px(3)
-            self._cell(tag, (x + edge, top, x + col - edge, top + row_h - 1), self._ground,
+            top, edge = y + f.px(3) + len(shown) * row_h, f.px(5)
+            self._cell(tag, (x - edge, top, x + col + edge, top + row_h - 1), theme.SURFACE,
                        frozenset(row.doctor for row in hidden), (tag, more_tag))      # 沒列出來的醫師被指到，這裡也要亮
-            ink = theme.STOPPED.ink if any(row.tone is theme.STOPPED for row in hidden) else theme.LINK
-            self._text(x + pad, top + row_h / 2, f"還有 {len(hidden)} 位", size - 1, ink, bold=True, tags=(tag, more_tag))
+            kinds = {row.kind for row in hidden}
+            ink = theme.STOPPED.ink if "limit" in kinds else theme.NEAR.ink if "near" in kinds else theme.LINK
+            self._text(x, top + row_h / 2, f"還有 {len(hidden)} 位", size - 1, ink, bold=ink != theme.LINK, tags=(tag, more_tag))
             self._commands[more_tag] = lambda e: self._show_hidden(e, hidden)
 
     def _tag_at(self, event: Any) -> str:
@@ -397,40 +416,44 @@ class CalendarView(tk.Canvas):
             theme.hand(self, False)
         self._light()
 
-    def _draw_row(self, x: float, y: float, col: float, row_h: float, pad: int, row: Row,
+    def _draw_row(self, x: float, y: float, col: float, row_h: float, row: Row,
                   size: float, day_tag: str, row_tag: str) -> None:
-        f, tone, middle, tag = self._fonts, row.tone, y + row_h / 2, (day_tag, row_tag)
-        edge, off, colour = f.px(3), tone is theme.OFF, self._colour(row.doctor)
-        self._cell(day_tag, (x + edge, y, x + col - edge, y + row_h - 1), tone.fill or self._ground,
-                   frozenset((row.doctor,)), tag)
-        self._bar(x + pad - f.px(1 if self._page().roomy else 2), middle, size, theme.paler(colour) if off else colour, tag)
-        name_x = x + pad + f.px(7 if self._page().roomy else 4)
-        strong = bool(tone.fill)
+        f, kind, middle, tag, edge = self._fonts, row.kind, y + row_h / 2, (day_tag, row_tag), self._fonts.px(5)
+        self._cell(day_tag, (x - edge, y, x + col + edge, y + row_h - 1), theme.SURFACE, frozenset((row.doctor,)), tag)
         number, note = row.parts()
-        value_ink = theme.FADED if row.old and not strong else tone.ink
-        right = x + col - pad
-        number_font = f.get(size + 1, strong and not row.old, True)
-        note_x = right - (number_font.measure(number) + f.px(7) if number else 0)
-        note_w = f.get(size - 1).measure(note) if note else 0
-        name_font = f.get(size, not off)
-        place_font = f.get(size - 1, False, True)
-        place_x = name_x + max(name_font.measure("王王王"), name_font.measure(row.name)) + f.px(6)
-        place = row.place
-        room = note_x - f.px(3) - place_x
-        if place_font.measure(place) + note_w > room:
+        alarm = {"limit": theme.STOPPED.ink, "full": theme.STOPPED.ink, "near": theme.NEAR.ink}.get(kind)
+        label = {"limit": theme.LIMIT_TAG, "full": theme.FULL_TAG}.get(kind)
+        if kind == "full":
+            note = note.replace("已額滿", "額滿")
+        strong = kind not in ("off", "full")                     # 還掛得進去、正在看的才用粗體
+        tag_size = max(11, size - 2)
+        value_ink = alarm or (theme.FADED if kind == "off" or row.old else theme.INK)
+        number_font = f.get(size + 1, kind != "off" and not row.old, True)
+
+        def note_width(text: str) -> int:
+            return 0 if not text else self._tag_width(text, tag_size) if label else f.get(size - 1, kind == "near").measure(text)
+
+        right = x + col
+        note_x = right - (number_font.measure(number) + f.px(9 if label else 7) if number else 0)
+        bold = strong and f.px(size) > 12                        # 更小的粗體字筆畫會糊在一起
+        name_font, place_font = f.get(size, bold), f.get(size - 1, False, True)
+        place_x = x + max(name_font.measure("王王王"), name_font.measure(row.name)) + f.px(6)
+        place, room = row.place, note_x - f.px(3) - place_x
+        if place_font.measure(place) + note_width(note) > room:
             place, note = _SHORT_PLACE.get(place, place), note.partition("・")[0]
-            note_w = f.get(size - 1).measure(note)
-        if place_font.measure(place) + note_w > room:
-            note = _SHORT_NOTE.get(note, note)
-            note_w = f.get(size - 1).measure(note) if note else 0
-            if place_font.measure(place) + note_w > room:
+        if place_font.measure(place) + note_width(note) > room:
+            note = _SHORT_NOTE.get(note, note.replace(" ", ""))
+            if place_font.measure(place) + note_width(note) > room:
                 place = ""                  # 只有右邊開著醫師面板的小螢幕會到這裡；關掉面板就看得到
-        self._text(name_x, middle, row.name, size, tone.ink, bold=not off, tags=tag)
-        self._text(place_x, middle, place, size - 1, tone.ink if strong else theme.FADED, number=True, tags=tag)
+        self._text(x, middle, row.name, size, theme.TODAY if kind == "running" else theme.INK if strong else theme.QUIET, bold=bold, tags=tag)
+        self._text(place_x, middle, place, size - 1, theme.FADED, number=True, tags=tag)
         if number:
             self.create_text(right, middle, text=number, anchor="e", fill=value_ink, font=number_font, tags=tag)
-        if note:
-            self._text(note_x, middle, note, size - 1, tone.ink, anchor="e", tags=tag)
+        if note and label:
+            self._tag(note_x, middle, note, tag_size, label, tag)
+        elif note:
+            self._text(note_x, middle, note, size - 1, theme.TODAY if kind == "running" else alarm or theme.FADED, bold=kind == "near",
+                       anchor="e", tags=tag)
         self._people[row_tag] = row.doctor
 
     def _show_hidden(self, event: Any, rows: tuple[Row, ...]) -> None:

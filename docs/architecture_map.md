@@ -43,12 +43,12 @@
 | 門診動態的表格 | `main_window/clinic_table.py` |
 | 小工具頁：程式卡片、院內地點查詢 | `main_window/tool_card.py`、`place_finder.py`、`floor_chart.py`（各棟樓層圖）；查詢與護理站縮寫在 `floor_guide.py`（`WARDS` 是人工補的位置，`UNPLACED` 是還不知道位置的），樓層資料由 `tools/floor_guide/build.py` 從醫院網頁產生 |
 | 接駁車頁與左側欄的下一班 | 畫面 `main_window/shuttle_page.py`、路線圖 `shuttle_map.py`、圖片 `shuttle_art.py`；時刻表與推算 `shuttle.py` |
-| 門診月曆的畫面、醫師的小色條與滑鼠指到就亮起來 | `main_window/calendar_view.py` |
+| 門診月曆的畫面與滑鼠指到就亮起來 | `main_window/calendar_view.py` |
 | 點醫師後列出十週門診 | `main_window/doctor_panel.py` |
 | 點一節門診預約掛號 | `main_window/booking_dialog.py`、`cmuh_common/booking.py` |
 | 今天哪一診還在看、哪一診看完了（總覽用） | `main_window/today_sessions.py`；由 `clinic_tab.py` 記錄 |
 | 額滿後仍顯示最後一次讀到的人數 | `main_window/last_counts.py` |
-| 主視窗外框：頁首、分頁切換、捷徑、狀態列、資料時間 | `main_window/shell.py` |
+| 主視窗外框：頁首、分頁切換、捷徑、資料時間 | `main_window/shell.py` |
 | 左側選單、值班、打卡燈號 | `main_window/sidebar.py` |
 | 左下角的熱鍵狀態文字 | `main_window/hotkey_status.py` |
 | 共用的顏色、字型、依螢幕大小放大（改畫面先看這裡；預覽工具在 `tools/ui_preview/`） | `cmuh_common/ui_theme.py` |

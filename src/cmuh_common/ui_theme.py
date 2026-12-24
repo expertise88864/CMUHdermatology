@@ -22,13 +22,12 @@ SURFACE = "#FFFFFF"         # 內容底色
 INK = "#1F1E1D"             # 主要文字
 MUTED = "#6B6762"           # 次要文字
 FADED = "#73706B"           # 已結束、休診、不是最新的資料
+QUIET = "#625E59"           # 掛不進去的診的醫師姓名；滑鼠指到、變成藍底時也要讀得清楚
 LINE = "#E3E0DC"            # 區塊之間的線
 HAIRLINE = "#EFEDEA"        # 區塊之內的線
 SELECTED = "#E9E6E2"        # 選單目前頁、按鈕按下
 HOVER = "#F0EEEB"
 TODAY = "#234E75"           # 今天：日期的字和上面那條線，和接駁車看板同一個藍色
-TODAY_COLUMN = "#F0F6FB"    # 今天那一欄的底色
-RULE = "#B9C8D6"            # 日期列下面的線
 KEY = "#EFF4F9"             # 最重要的數字後面的底色
 LINK = "#2B5F8C"            # 可以按的文字、輸入框的焦點
 GOOD = "#2E7D46"            # 熱鍵可用、已打卡
@@ -42,20 +41,12 @@ class Tone(NamedTuple):
 
 STOPPED = Tone("#A8231C", "#FBEBE9")     # 止掛、達門檻
 NEAR = Tone("#7D4A00", "#FFF4DD")        # 快到門檻
+FULL_TAG = Tone("#A8231C", "#F9DEDB")    # 總覽的「止掛」「額滿」小標籤
+LIMIT_TAG = Tone("#FFFFFF", "#B3261E")   # 總覽的「達門檻」：人數到了、院方還沒停掛，最醒目
 OFF = Tone(FADED)                        # 休診、已結束
 NORMAL = Tone(INK)
 DONE = Tone("#1E6B3A", "#E8F3EB")        # 確定完成（掛號成功）
 PICKED = Tone(INK, "#D3E3F2")            # 點選或滑鼠指到的醫師
-
-#: 醫師姓名前的小色條，照醫師清單的順序輪流用。亮度與彩度都一樣、只差色相，滿版才不會花（使用者 2026-12-23）；
-#: 相鄰兩個的色相離得遠，也避開代表止掛的紅色。
-PEOPLE = ("#8BA8C6", "#87B099", "#AA9DC3", "#B2A47D", "#7BAFB2", "#B999B5", "#9DAB86",
-          "#7FACBF", "#BF9D82", "#9AA2C8", "#7FB0A6", "#B29BBD", "#A8A780", "#84ABC3")
-
-
-def paler(colour: str) -> str:
-    """和白底混合後的淡色；用在已結束、休診的列。"""
-    return "#" + "".join(f"{round(int(colour[i:i + 2], 16) * 0.45 + 255 * 0.55):02X}" for i in (1, 3, 5))
 
 
 def contrast(ink: str, fill: str) -> float:

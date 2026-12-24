@@ -10,7 +10,16 @@ import time
 from typing import NamedTuple
 
 SKIP_SHOWN_SEC = 12.0
+MESSAGE_SHOWN_SEC = 8.0
+#: 畫面別處已經看得到的狀態（熱鍵那一行、右上角的更新時間），不再寫一次
+_SHOWN_ELSEWHERE = ("閒置", "整理人數", "手動整理中", "自動更新中", "熱鍵註冊", "熱鍵模組", "啟動中", "初始化中")
 _last_skip: tuple[str, str, float] | None = None
+
+
+def message(text: str) -> str:
+    """主程式的「狀態: …」要不要寫在熱鍵那一行下面；不必寫時是空的。"""
+    text = text.removeprefix("狀態:").strip()
+    return "" if text.startswith(_SHOWN_ELSEWHERE) or text.endswith("執行中...") else text
 
 
 class HotkeyStatus(NamedTuple):
@@ -34,8 +43,8 @@ def _advice(reason: str) -> str:
 
 
 def describe(*, loading: bool, failed: str, disabled: str, running: str, retrying: bool = True,
-             now: float | None = None) -> HotkeyStatus:
-    """`failed`、`disabled`：註冊失敗、停用的原因；`running`：正在執行的熱鍵。空字串表示沒有。"""
+             said: str = "", now: float | None = None) -> HotkeyStatus:
+    """`failed`、`disabled`：註冊失敗、停用的原因；`running`：正在執行的熱鍵。`said`：剛才的訊息。空字串表示沒有。"""
     if running:
         return HotkeyStatus("busy", f"{running} 執行中", "按 F12 可以中止")
     if failed:
@@ -47,5 +56,5 @@ def describe(*, loading: bool, failed: str, disabled: str, running: str, retryin
         return HotkeyStatus("skipped", f"{skip[0]} 沒有執行", _advice(skip[1]))
     if disabled:
         hint = "可到「設定」關閉院外模式" if disabled == "院外模式" else "這台的螢幕解析度不支援"
-        return HotkeyStatus("off", "HIS 熱鍵停用", f"{hint}；F7 可用")
-    return HotkeyStatus("ready", "熱鍵可用")
+        return HotkeyStatus("off", "HIS 熱鍵停用", said or f"{hint}；F7 可用")
+    return HotkeyStatus("ready", "熱鍵可用", said)

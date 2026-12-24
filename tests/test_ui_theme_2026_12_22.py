@@ -9,12 +9,12 @@ from cmuh_common import ui_theme as theme
         theme.SURFACE, theme.WINDOW, theme.HOVER, theme.SELECTED)),
     *((theme.FADED, fill) for fill in (theme.SURFACE, theme.WINDOW)),
     *((theme.LINK, fill) for fill in (theme.SURFACE, theme.WINDOW)),
-    (theme.TODAY, theme.TODAY_COLUMN), (theme.FADED, theme.TODAY_COLUMN), (theme.MUTED, theme.TODAY_COLUMN),
+    (theme.TODAY, theme.SURFACE), (theme.TODAY, theme.PICKED.fill), (theme.QUIET, theme.PICKED.fill),
     (theme.STOPPED.ink, theme.WINDOW), (theme.NEAR.ink, theme.WINDOW),
     # 點選的醫師可能同時是止掛或將滿
     (theme.STOPPED.ink, theme.PICKED.fill), (theme.NEAR.ink, theme.PICKED.fill),
     *((tone.ink, tone.fill or theme.SURFACE)
-      for tone in (theme.STOPPED, theme.NEAR, theme.OFF, theme.NORMAL, theme.PICKED)),
+      for tone in (theme.STOPPED, theme.NEAR, theme.FULL_TAG, theme.LIMIT_TAG, theme.OFF, theme.NORMAL, theme.PICKED)),
 ])
 def test_text_reaches_wcag_aa(ink, fill):
     assert theme.contrast(ink, fill) >= 4.5, (ink, fill, theme.contrast(ink, fill))

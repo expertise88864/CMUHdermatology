@@ -96,7 +96,7 @@ def test_every_state_is_named_in_words_not_only_in_colour():
     assert [(r.name, r.place, *r.parts(), r.tag) for r in morning] == [
         ("甲", "101", "58", "達門檻", "full"), ("乙", "102", "12", "止掛", "full")]
     assert [(r.name, *r.parts(), r.tag) for r in afternoon] == [
-        ("甲", "52", "將滿", "alert"), ("乙", "", "休診", "dayoff")]
+        ("甲", "52", "差 8 人", "alert"), ("乙", "", "休診", "dayoff")]
     assert [(r.name, *r.parts(), r.tag) for r in evening] == [("甲", "40", "", "normal")]
 
 
@@ -316,12 +316,16 @@ def test_four_doctors_always_fit_on_a_1024x768_screen(tk_root):
     assert not any(t.startswith("還有") for t in texts)
 
 
-def test_a_hidden_full_clinic_still_warns(tk_root):
-    rows = (*_doctors(8), Row("最後", "105", "60人(止掛)", "full"))
-    view = _draw(tk_root, rows, 1000, 400)
+@pytest.mark.parametrize("last, ink", [
+    (Row("最後", "105", "60人", "full"), "STOPPED"), (Row("最後", "105", "55人", "alert", short_of=5), "NEAR"),
+    (Row("最後", "105", "60人(止掛)", "full"), "")])
+def test_a_hidden_clinic_that_needs_attention_still_warns(tk_root, last, ink):
+    """達門檻、快滿的診收在「還有 N 位」裡也看得出來；已經止掛的不必再處理，不用警示色。"""
+    view = _draw(tk_root, (*_doctors(8), last), 1000, 400)
     from cmuh_common import ui_theme
     more = [i for i in view.find_all() if view.type(i) == "text" and view.itemcget(i, "text").startswith("還有")]
-    assert more and all(view.itemcget(i, "fill") == ui_theme.STOPPED.ink for i in more)
+    colour = getattr(ui_theme, ink).ink if ink else ui_theme.LINK
+    assert more and all(view.itemcget(i, "fill") == colour for i in more)
 
 
 def test_rows_stay_inside_their_own_cell(tk_root):
@@ -566,18 +570,6 @@ def test_leaving_just_before_a_redraw_gives_the_cursor_back(tk_root):
     view._draw(everything=True)
     _wait(view, 200)
     assert str(view.master.cget("cursor")) == ""
-
-
-def test_a_doctor_keeps_the_same_colour_everywhere(tk_root):
-    from cmuh_common import ui_theme
-    view = _draw(tk_root, tuple(reversed(_doctors(3))), 1200, 700, doctors=FOURTEEN[:3])
-
-    def bar(tag):
-        return [view.itemcget(i, "fill") for i in view.find_withtag(tag) if view.type(i) == "rectangle"]
-
-    assert [bar(f"name{n}") for n in range(3)] == [[colour] for colour in ui_theme.PEOPLE[:3]]
-    assert bar("day0_0_0_0") == bar("day1_4_0_0") == bar("name2")
-    assert len(set(ui_theme.PEOPLE)) == len(ui_theme.PEOPLE) == 14
 
 
 def test_the_names_at_the_top_follow_the_order_the_user_gave():

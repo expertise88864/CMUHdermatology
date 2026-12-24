@@ -301,14 +301,14 @@ class CalendarGridMixin:
 
         collected, today, now = _Collect(), date.today(), datetime.now().time()
         monday = today - timedelta(days=today.weekday())
-        self._update_grid_data(monday, collected, [""] * WEEKS_AHEAD, is_future=True)
+        self._update_grid_data(monday, collected, [""] * WEEKS_AHEAD, is_future=True, only={doctor})
         visits = []
         for week, (_title, days) in enumerate(collected.weeks):
             for column, day in enumerate(days):
                 when = monday + timedelta(days=week * 7 + column)
                 for session, rows in zip(SESSIONS, day.sessions, strict=True):
                     for row in rows:
-                        if row.doctor != doctor or when < today:
+                        if when < today:
                             continue
                         status = self._today_status(doctor, session, now, row.place in _BRANCHES) if when == today else None
                         if status is None or status[1] == "session_running":
@@ -355,8 +355,9 @@ class CalendarGridMixin:
                         return True
         return False
 
-    def _update_grid_data(self, start_date, view, week_titles, is_future=False):
-        """從 `start_date`（週一）起，每個標題畫一週。達門檻的提醒也由這裡發出。"""
+    def _update_grid_data(self, start_date, view, week_titles, is_future=False, only=None):
+        """從 `start_date`（週一）起，每個標題畫一週。達門檻的提醒也由這裡發出。`only`：只要這幾位醫師的。"""
+        doctors = [d for d in self.doctors_list if only is None or d['name'] in only]
         today_date = date.today()
         now = datetime.now()
         now_time = now.time()
@@ -367,13 +368,14 @@ class CalendarGridMixin:
         doctor_threshold_maps = self._enabled_doctor_threshold_maps()
 
         # [優化] 移出內層迴圈：每次 refresh 只建一次，而非每個格子(12次)都重建
-        current_order = [d['name'] for d in self.doctors_list]
+        current_order = [d['name'] for d in doctors]
         order_map = {name: i for i, name in enumerate(current_order)}
 
         # [perf r5] 東區休診推論索引：每次 refresh 只全掃一次建索引(取代每格重掃整月，
         # 見 _build_east_weekday_index 上方說明)。只在顯示東區時才建。
         east_weekday_index = (
-            _build_east_weekday_index(self.all_doctors_data, self._appt_item_session_ext)
+            _build_east_weekday_index({key: self.all_doctors_data[key] for d in doctors for key in (str(d['doc_no']), d['name'])
+                                       if key in self.all_doctors_data}, self._appt_item_session_ext)
             if self.show_external_clinics.get() else {}
         )
 
@@ -393,7 +395,7 @@ class CalendarGridMixin:
                 display_data = {"上午": {}, "下午": {}, "晚上": {}}; weekday_idx = current_date.weekday()
 
                 show_ext_clinics = self.show_external_clinics.get()
-                for doc_info in self.doctors_list:
+                for doc_info in doctors:
                     doc_name = doc_info['name']
                     doc_no = str(doc_info['doc_no'])
                     doc_order_idx = order_map.get(doc_name, 99)
@@ -447,7 +449,7 @@ class CalendarGridMixin:
                                 slot_key = (doc_name, ext_branch)
 
                                 tag = 'normal'
-                                is_timeout = False
+                                is_timeout, short_of = False, 0
                                 if not is_future and current_date == today_date:
                                     if today_status := self._today_status(doc_name, session_name, now_time, ext_branch):
                                         status_text, tag = today_status
@@ -492,8 +494,8 @@ class CalendarGridMixin:
                                                 if full_threshold is not None and count >= full_threshold:
                                                     tag = 'full'
 
-                                                if alert_threshold is not None and tag not in ('full', 'dayoff', 'no_clinic', 'session_past') and count >= alert_threshold:
-                                                    tag = 'alert'
+                                                if full_threshold is not None and alert_threshold is not None and tag not in ('full', 'dayoff', 'no_clinic', 'session_past') and count >= alert_threshold:
+                                                    tag, short_of = 'alert', full_threshold - count
 
                                                 if tag == 'full' and not is_future and not is_stopped_signup and not unsure:
                                                     # [R2-P2-01 B案] 設定無法證明版本 → 暫停止掛提醒
@@ -664,7 +666,7 @@ class CalendarGridMixin:
 
                                 if not is_future and current_date == today_date and not is_timeout and self._is_running(doc_name, session_name, ext_branch):
                                     status_text, tag = self._running_text(status_text, tag), "session_running"
-                                display_data[session_name][slot_key] = (display_name, place, status_text, tag, unsure, sort_key)
+                                display_data[session_name][slot_key] = (display_name, place, status_text, tag, unsure, short_of, sort_key)
 
                 for doc_name, session_name, is_self_paid in self._master_schedule_by_weekday.get(weekday_idx, ()):
                     key_main = (doc_name, None)
@@ -680,11 +682,11 @@ class CalendarGridMixin:
                         suffix = "*" if is_self_paid else ""
                         # 主院預設列無掛號資料＝休診：置底；區域視為本院其他診間
                         sort_key = (1, len(_OVERVIEW_PRIMARY_ROOMS), 0, order_map.get(doc_name, 99))
-                        display_data[session_name][key_main] = (doc_name + suffix, "", status_text, tag, False, sort_key)
+                        display_data[session_name][key_main] = (doc_name + suffix, "", status_text, tag, False, 0, sort_key)
 
                 # 東區慣例推論：其他「同星期幾」曾出現東區同診別，當日卻無東區列時，補「休診」(與網頁未列東區休診之情形)
                 if show_ext_clinics:
-                    for doc_info in self.doctors_list:
+                    for doc_info in doctors:
                         doc_name = doc_info['name']
                         doc_no = str(doc_info['doc_no'])
                         for session_name in ("上午", "下午", "晚上"):
@@ -701,14 +703,15 @@ class CalendarGridMixin:
                                 doc_name, "東區分院",
                                 "休診",
                                 "dayoff",
-                                False,
+                                False, 0,
                                 (1, len(_OVERVIEW_PRIMARY_ROOMS) + 1, 0, order_map.get(doc_name, 99)),
                             )
 
                 days.append(Day(
                     date_text, weekday_text, today=not is_future and current_date == today_date,
                     sessions=tuple(
-                        tuple(Row(name, place, status, tag, old=unsure or name.removesuffix("*") in stale) for name, place, status, tag, unsure, _order
+                        tuple(Row(name, place, status, tag, old=unsure or name.removesuffix("*") in stale, short_of=short_of)
+                              for name, place, status, tag, unsure, short_of, _order
                               in sorted(display_data[session_name].values(), key=lambda row: row[-1]))
                         for session_name in SESSIONS)))
 

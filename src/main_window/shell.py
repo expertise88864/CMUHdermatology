@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""主視窗的外框：左側選單、頁首、分頁、院內系統捷徑、最下面的狀態列。
+"""主視窗的外框：左側選單、頁首、分頁、院內系統捷徑。
 
 分頁仍由 ttk.Notebook 管理，只是把它的頁籤藏起來、改由左側選單切換；程式其他地方
 照舊用分頁名稱認頁。每頁的內容在各自的檔案裡，第一次打開時才建立。
@@ -101,6 +101,10 @@ class ShellMixin:
             (self.duty_row2_prefix_var, self.duty_row2_name_var, self.duty_row2_vs_name_var),
         ), self.app_version_text)
         self.sidebar.grid(row=0, column=0, sticky="ns")
+        self._said = ("", 0.0)                           # 剛才的訊息、什麼時候寫的
+        self.status_text, self.hotkey_text = tk.StringVar(value="初始化中"), tk.StringVar()
+        self.status_text.trace_add("write", self._note_message)
+        self.hotkey_text.trace_add("write", lambda *_a: self.sidebar.show_keys(self.hotkey_text.get()))
         self.clock_canvas = self.sidebar.lights          # 燈號的更新在 clock_status.py
         self.light_in, self.text_in = self.sidebar.light_in, self.sidebar.text_in
         self.light_out, self.text_out = self.sidebar.light_out, self.sidebar.text_out
@@ -120,9 +124,8 @@ class ShellMixin:
         self.notebook.enable_traversal()                 # Ctrl+Tab 換頁
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self.links_frame = tk.Frame(content, background=theme.SURFACE)
-        self.links_frame.grid(row=2, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER - 8), pady=(fonts.px(4), 0))
+        self.links_frame.grid(row=2, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER - 8), pady=fonts.px(4))
         self._populate_link_buttons(*self._build_links_grid(self.links_frame))
-        self._create_status_line(content)
         self.root.bind("<Configure>", self._on_window_resized, add="+")
         self.root.bind("<Escape>", lambda _e: self._pick_doctor("") if self._picked_doctor else None, add="+")
 
@@ -157,25 +160,6 @@ class ShellMixin:
         self.last_refresh_text.trace_add("write", self._after_refresh)
         for part in (bar, self._data_time):                 # 視窗變窄、右邊的字變長，週次按鈕就寫短一點
             part.bind("<Configure>", lambda _e: self._fit_weeks())
-
-    def _create_status_line(self, parent: tk.Misc) -> None:
-        fonts = self._shell_fonts
-        tk.Frame(parent, background=theme.LINE, height=1).grid(row=3, column=0, columnspan=2, sticky="ew", pady=(fonts.px(6), 0))
-        line = tk.Frame(parent, background=theme.SURFACE)
-        line.grid(row=4, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER), pady=fonts.px(7))
-        line.grid_columnconfigure(0, weight=1)
-        self.status_text = tk.StringVar(value="初始化中")
-        status = tk.Label(line, font=fonts.get(12), background=theme.SURFACE, foreground=theme.INK, anchor="w", padx=0, pady=0)
-        status.grid(row=0, column=0, sticky="ew")
-
-        def show(*_args: Any) -> None:
-            status.configure(text=self.status_text.get().removeprefix("狀態:").strip())
-
-        self.status_text.trace_add("write", show)
-        show()
-        self.hotkey_text_label = tk.Label(line, text="準備中...", font=fonts.get(12), background=theme.SURFACE,
-                                          foreground=theme.MUTED, padx=0, pady=0)
-        self.hotkey_text_label.grid(row=0, column=1, sticky="e")
 
     def _on_window_resized(self, event: Any) -> None:
         if event.widget is not self.root:
@@ -365,15 +349,21 @@ class ShellMixin:
             panel.tkraise()
 
     # ── 熱鍵狀態 ─────────────────────────────────────────────────────
+    def _note_message(self, *_args: Any) -> None:
+        if words := hotkey_status.message(self.status_text.get()):
+            self._said = (words, time.monotonic())
+
     def _refresh_hotkey_state(self) -> None:
         """由 `process_ui_queue` 每輪呼叫；內容沒變就不重畫。"""
         note = self.hotkey_display_note.get()
-        broken = "失敗" in str(self.hotkey_text_label.cget("text"))
+        broken = "失敗" in self.hotkey_text.get()
+        said, at = self._said
         self.sidebar.show_hotkeys(hotkey_status.describe(
             loading=not self._heavy_modules_ready,
             failed=note if note.startswith("熱鍵註冊失敗") else "熱鍵模組載入失敗" if broken else "",
             retrying=self._heavy_modules_ready and getattr(self, "_hotkey_register_retry_count", 0) <= 5,
             disabled=note.partition("(")[2].partition(")")[0] if note.startswith("HIS 熱鍵停用") else "",
+            said=said if time.monotonic() - at < hotkey_status.MESSAGE_SHOWN_SEC else "",
             running=(self._subsystem_current_hotkey or "") if self._subsystem_running else ""))
 
     # ── 院內系統捷徑 ─────────────────────────────────────────────────
