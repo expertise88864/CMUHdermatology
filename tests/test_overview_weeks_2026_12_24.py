@@ -66,12 +66,14 @@ def test_clicking_a_choice_reports_its_first_week(choice):
 
 
 # ── 日期列 ───────────────────────────────────────────────────────────
+@pytest.mark.parametrize("scale", [1.0, 2.0])
 @pytest.mark.parametrize("width, height, today", [(520, 560, False), (600, 560, False), (690, 560, False),
                                                   (920, 560, True), (1680, 860, True)])
-def test_dates_never_run_into_each_other(tk_root, width, height, today):
+def test_dates_never_run_into_each_other(tk_root, width, height, today, scale):
+    width, height = int(width * scale), int(height * scale)
     window = tk.Toplevel(tk_root)
     window.geometry(f"{width}x{height}+0+0")
-    view = CalendarView(window)
+    view = CalendarView(window, scale=scale)
     view.pack(fill="both", expand=True)
     window.update()
     days = [Day(f"12/{23 + i}", f"週{n}", today=i == 3) for i, n in enumerate("一二三四五六")]
@@ -198,6 +200,20 @@ def test_every_choice_is_visible_beside_a_long_status(tk_root, width):
         assert last.winfo_rootx() + last.winfo_width() <= app._data_time.winfo_rootx()
         assert app._data_time.winfo_width() >= app._data_time.winfo_reqwidth()
         assert str(app._data_time.cget("text")).startswith("22:39")
+    window.destroy()
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25, 1.45])
+def test_the_smallest_window_grows_with_the_text(tk_root, scale):
+    """放大 200% 的螢幕上，640 像素只有一半的字放得下。"""
+    window = tk.Toplevel(tk_root)
+    app = _Frame(window)
+    app.ui_font_scale = scale
+    app._create_window_frame()
+    window.geometry("300x200+0+0")
+    window.update()
+    assert window.minsize()[0] == min(round(640 * scale), window.winfo_screenwidth())
+    assert window.winfo_width() >= window.minsize()[0]
     window.destroy()
 
 
