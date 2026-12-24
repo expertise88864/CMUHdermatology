@@ -97,6 +97,22 @@ def plain_points(widget: tk.Misc, points: float) -> int:
     return -max(1, round(points * float(widget.winfo_fpixels("1i")) / 72 / scale))
 
 
+class _Font(tkfont.Font):
+    """記住量過的寬度：總覽換一次週要量近百次，每次都問 Tk 就要好幾毫秒。字型建立後不會再改。"""
+    _KEPT = 5000
+
+    def __init__(self, **options: Any) -> None:
+        super().__init__(**options)
+        self._widths: dict[str, int] = {}
+
+    def measure(self, text: str, displayof: tk.Misc | None = None) -> int:
+        if (width := self._widths.get(text)) is None:
+            if len(self._widths) >= self._KEPT:
+                self._widths.clear()
+            width = self._widths[text] = super().measure(text, displayof)
+        return width
+
+
 class Fonts:
     """依螢幕縮放與使用者的字體縮放給字型；同一種只建立一次。
 
@@ -118,7 +134,7 @@ class Fonts:
     def get(self, size: float, bold: bool = False, number: bool = False) -> tkfont.Font:
         key = (self.px(size), bold, number)
         if key not in self._cache:
-            self._cache[key] = tkfont.Font(
+            self._cache[key] = _Font(
                 root=self._root, family=self._number_family if number else TEXT_FAMILY,
                 size=-key[0], weight="bold" if bold else "normal")
         return self._cache[key]

@@ -1,4 +1,6 @@
 """共用配色：每一組實際會用到的文字與底色都要看得清楚。"""
+from tkinter import font as tkfont
+
 import pytest
 
 from cmuh_common import ui_theme as theme
@@ -27,5 +29,7 @@ def test_contrast_matches_the_published_reference_values():
 
 def test_fonts_are_created_once_and_follow_the_scale(tk_root):
     fonts = theme.Fonts(tk_root, scale=1.0)
-    assert fonts.get(14) is fonts.get(14)
+    font = fonts.get(14)
+    assert font is fonts.get(14)
+    assert font.measure("王小明") == font.measure("王小明") == tkfont.Font.measure(font, "王小明") > font.measure("王")
     assert theme.Fonts(tk_root, scale=1.45).px(20) > fonts.px(20)
