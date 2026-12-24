@@ -24,7 +24,7 @@ from cmuh_common.platform_win import (
 from main_window.sidebar import PAGES
 
 FILENAME = "main_window.json"
-#: 比這個小就不套用（多半是存壞了）。也是視窗能縮到的最小尺寸（字放大時會變寬，見 `shell.py`）
+#: 比這個小就不套用（多半是存壞了）。也是視窗能縮到的最小尺寸（字放大時照比例，見 `shell.py`）
 SMALLEST = (640, 400)
 #: 休閒模式不記：下次打開主程式不要直接跳到遊戲
 _NOT_REMEMBERED = "休閒模式"

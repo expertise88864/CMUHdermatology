@@ -11,7 +11,7 @@ from main_window import calendar_grid
 from main_window.calendar_grid import BACK_AFTER_MIN, CalendarGridMixin
 from main_window.shell import ShellMixin
 from main_window.sidebar import PAGES
-from main_window.calendar_view import CalendarView, Day
+from main_window.calendar_view import CalendarView, Day, Row
 from main_window.week_choice import STARTS, WeekChoice, titles
 
 MONDAY = date(2026, 12, 21)
@@ -204,7 +204,8 @@ def test_every_choice_is_visible_beside_a_long_status(tk_root, width):
 
 
 @pytest.mark.parametrize("scale, screen, smallest", [
-    (1.0, (1920, 1080), 640), (2.0, (3840, 2160), 1280), (1.96, (1366, 768), 1229), (1.45, (1024, 768), 921)])
+    (1.0, (1920, 1080), (640, 400)), (2.0, (3840, 2160), (1280, 800)), (1.96, (1366, 768), (1229, 645)),
+    (1.45, (1024, 768), (921, 580))])
 def test_the_smallest_window_grows_with_the_text_and_fits_the_screen(tk_root, scale, screen, smallest):
     """放大 200% 的螢幕上，640 像素只有一半的字放得下；小螢幕上也要留位置給視窗的框和工作列。"""
     window = tk.Toplevel(tk_root)
@@ -212,7 +213,25 @@ def test_the_smallest_window_grows_with_the_text_and_fits_the_screen(tk_root, sc
     app = _Frame(window)
     app.ui_font_scale = scale
     app._create_window_frame()
-    assert window.minsize() == (smallest, 400)
+    assert window.minsize() == smallest
+
+    # 縮到這麼小時，月曆的每一列都還讀得到
+    window.maxsize(3000, 3000)
+    page = tk.Frame(app.notebook)
+    app.notebook.add(page, text="總覽")
+    view = CalendarView(page, scale=scale)
+    view.pack(fill="both", expand=True)
+    app._show_header_for("總覽")
+    window.geometry(f"{smallest[0]}x{smallest[1]}+0+0")
+    window.update()
+    rows = tuple(Row(name, "101", "52", "normal") for name in ("林書宇", "陳怡安", "張以恩", "吳承翰"))
+    days = [Day(f"12/{23 + i}", f"週{n}", today=i == 3, sessions=(rows,) * 3) for i, n in enumerate("一二三四五六")]
+    view.show([("本週", days), ("下週", days)])
+    window.update()
+    texts = [view.bbox(i) for i in view.find_all() if view.type(i) == "text"]
+    assert len(texts) >= 68 and max(box[3] for box in texts) <= view.winfo_height() + 2
+    for n, a in enumerate(texts):
+        assert not [b for b in texts[n + 1:] if a[0] < b[2] - 1 and b[0] < a[2] - 1 and a[1] < b[3] - 3 and b[1] < a[3] - 3]
     window.destroy()
 
 
