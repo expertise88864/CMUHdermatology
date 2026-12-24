@@ -707,11 +707,11 @@ def test_pet_only_crawls_when_keyboard_and_mouse_idle(tk_root, tmp_path):
         assert v.x == x0
         box["idle"] = 20.0
         ctl._tick()
-        walked = False
+        seen = set()
         for _ in range(600):
             v.step(1 / 30, 0.0)
-            walked = walked or v.state == "walk"
-        assert walked and v.x != x0
+            seen.add((v.state, v.x != x0))          # 爬出去又剛好走回原位也算爬過
+        assert ("walk", True) in seen
         v.state, v.t = "walk", 5.0
         box["idle"] = 0.5                       # 一碰滑鼠就停
         ctl._tick()
