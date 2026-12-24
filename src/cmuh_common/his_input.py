@@ -219,7 +219,8 @@ def _script_code_input_adaptive(code: str, label: str = "",
                                   set_療程=None,
                                   warn_on_silent_failure: bool = True,
                                   trust_focus: bool = True,
-                                  cells: list[CodeCell] | None = None) -> bool:
+                                  cells: list[CodeCell] | None = None,
+                                  main_hwnd: int = 0) -> bool:
     """共通流程：找視窗 → SendMessage 觸發代碼輸入 → 等焦點 → 打代碼 → Enter。
     可選 set_療程：完成代碼輸入後動態找頂部「療程」欄並改成該值。
 
@@ -235,6 +236,8 @@ def _script_code_input_adaptive(code: str, label: str = "",
     trust_focus=False：焦點剛被別的視窗搶走、還沒確定回到原位,只收正面辨識出的格線輸入器。
     cells：連續打好幾個代碼時傳同一個 list；第一個打在哪一欄會記在裡面,之後的只能打在同一欄的空格。
 
+    main_hwnd：只能打進這個主視窗（F4 比對過病歷的那一個）；現在找到的不是它就什麼都不送。
+
     set_療程=None 表示不改 療程（F4 用）。
     set_療程=1/2/3 用於 F1/F2/F3 照光不同療程次數。
 
@@ -244,6 +247,9 @@ def _script_code_input_adaptive(code: str, label: str = "",
         logging.warning("[%s adaptive] 找不到主程式視窗 (class=%s, title 含 %s)",
                         label or "code-input", _HOSPITAL_WIN_CLASS,
                         _HOSPITAL_WIN_TITLE_KW)
+        return False
+    if main_hwnd and hwnd != main_hwnd:
+        logging.warning("[%s adaptive] 主視窗和比對過的不是同一個，沒有送出", label or "code-input")
         return False
     workflow_ok = True
     _ensure_hospital_foreground(hwnd)

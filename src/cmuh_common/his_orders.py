@@ -3,9 +3,9 @@
 使用者定案（2026-12-24）：F4 改成選單，可以勾好幾個；原本的 F5（KOH）併進來。清單在設定頁可以改。
 
 輸入走的是和以前 F4 一樣的「醫令 → 代碼輸入」（`his_input._script_code_input_adaptive`）。多出來的保護：
-  * 選單開著的時候病人可能換了：開之前記下病歷三欄、病人橫幅和游標，按「帶入」後再比對一次；
+  * 選單開著的時候病人可能換了：開之前記下病歷的內容和游標，按「帶入」後再比對一次；讀不到病歷就不開選單；
   * 第二個之後，只認和第一個同一欄、而且是空的那一格，不會打進次數或別的欄位；
-  * HIS 跳出訊息時等醫師回答，答完先確認還是同一位病人再繼續；
+  * HIS 跳出訊息時等醫師回答，答完先確認還是同一個視窗再繼續，視窗關掉了就停；
   * 有一個沒打成就停，不接著打後面的。
 """
 from __future__ import annotations
@@ -88,6 +88,8 @@ def look() -> Page:
     box = wintypes.RECT()
     ctypes.windll.user32.GetWindowRect(main, ctypes.byref(box))
     memos = [c for c in controls_of(main) if ("memo" in c.kind or "rich" in c.kind) and c.right - c.left >= (box.right - box.left) * 0.45]
+    if not memos:                       # 沒有東西可以比對，就看不出選的時候病歷有沒有換
+        raise Stopped("讀不到病史、徵候和處置欄，所以沒有打開選單。請確認畫面停在「基本」頁，再按一次 F4。")
     return Page(main, focus, tuple((c, text_of(c)) for c in memos))
 
 
@@ -105,6 +107,8 @@ def _wait_for_answer(main: int) -> None:
         return
     with _hotkey_awaiting_user_scope():
         while not ctypes.windll.user32.IsWindowEnabled(main):
+            if not ctypes.windll.user32.IsWindow(main):     # 視窗已經關掉，等不到回答
+                raise Stopped("醫院系統的視窗關掉了，所以停下來。")
             _sleep_interruptible(0.05)
 
 
@@ -128,6 +132,7 @@ def enter(page: Page, orders: Sequence[Order], done: list[Order]) -> None:
         if done:
             _wait_for_answer(page.main)
             _same_page(page, notes=False)
-        if not _script_code_input_adaptive(order.code, label="F4", warn_on_silent_failure=False, trust_focus=known, cells=cells):
+        if not _script_code_input_adaptive(order.code, label="F4", warn_on_silent_failure=False, trust_focus=known, cells=cells,
+                                           main_hwnd=page.main):
             raise Stopped(f"「{order.name}」（{order.code}）沒有輸入：等不到代碼輸入欄。請看一下輸入欄有沒有打到一半的代碼，再手動輸入。")
         done.append(order)

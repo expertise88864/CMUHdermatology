@@ -208,6 +208,11 @@ def _is_called(light) -> bool:
     return str(light or "").strip().isdigit() and int(light) > 0
 
 
+def _has_begun(light, completed: int, had_activity: bool, past_end: bool) -> bool:
+    """這一診開始看了沒有。只有人報到、還沒叫過號不算；第一位一叫進去，等待和看完都是 0 也算。過了結束時間就不必分了。"""
+    return _is_called(light) or bool(had_activity) and (completed > 0 or past_end)
+
+
 def _saved_estimates(display):
     """上次存下來的推估值 → `update_single_clinic_ui` 的參數。"""
     return {"est": display.get("est_remain", ""), "hist": display.get("hist_light", ""),
@@ -1159,9 +1164,8 @@ class ClinicTabMixin:
                             # [2026-06-19] 持久化關診狀態供早診拖班(overrun)判定:actual_closing_dt 在
                             # 「網頁已關診但解析不到關診時刻」時會維持 None,故另存 is_ended 旗標。
                             tracker['is_ended'] = bool(is_ended)
-                            # 只有人報到、還沒叫過號，不算開始看診（過了結束時間就不必分了）
-                            called = completed_count_ui > 0 or _is_called(data.get('light')) or now >= boundary
-                            if tracker['doc_name'] and (is_ended or is_closed_page or tracker.get('had_any_activity') and called):
+                            begun = _has_begun(data.get('light'), completed_count_ui, tracker.get('had_any_activity'), now >= boundary)
+                            if tracker['doc_name'] and (is_ended or is_closed_page or begun):
                                 self._today_sessions.note(tracker['doc_name'], curr_session_i, ended=is_ended)
 
                             should_save = False
@@ -1449,8 +1453,11 @@ class ClinicTabMixin:
                 rs = self._build_floating_status(room_code, data or {}, {})
                 if rs is not None:
                     extras[str(room_code)] = rs
-                    if rs.fetched and rs.doctor and not rs.closed and not rs.stale and _is_called(rs.light):         # 總覽這一節也要寫「看診中」
-                        self._today_sessions.note(rs.doctor, rs.slot, ended=False)
+                    if rs.fetched and rs.doctor and not rs.stale:           # 總覽這一節也要寫「看診中」；看完了也要改
+                        if not rs.closed and _is_called(rs.light):
+                            self._today_sessions.note(rs.doctor, rs.slot, ended=False)
+                        elif rs.closed and self._today_sessions.ended(rs.doctor, rs.slot) is False:
+                            self._today_sessions.note(rs.doctor, rs.slot, ended=True)
             except Exception:
                 logging.debug("[浮動門診] 拖班診間目前時段查詢失敗:%s",
                               room_code, exc_info=True)

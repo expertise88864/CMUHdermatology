@@ -50,7 +50,7 @@ class Hospital:
         self.where = {self.CELL: (300, 80), self.NOTE: (0, 1000), 60: (420, 40), 7: (0, 1920)}
         self.kind = {self.CELL: "TInplaceEdit", self.NOTE: "TMemo", 60: "TInplaceEdit"}
         self.text = {self.NOTE: "acne"}
-        self.sent, self.enabled, self.main = [], True, self.MAIN
+        self.sent, self.enabled, self.main, self.alive = [], True, self.MAIN, True
         self.on_enter = self.on_menu = lambda: None
 
         def rect(hwnd, box):
@@ -58,13 +58,13 @@ class Hospital:
             box._obj.left, box._obj.right, box._obj.top, box._obj.bottom = left, left + wide, 0, 1000
             return 1
 
-        windll = SimpleNamespace(user32=SimpleNamespace(GetWindowRect=rect, IsWindowEnabled=lambda _h: self.enabled))
+        windll = SimpleNamespace(user32=SimpleNamespace(GetWindowRect=rect, IsWindowEnabled=lambda _h: self.enabled, IsWindow=lambda _h: self.alive))
         for module in (his_input, his_orders):
             monkeypatch.setattr(module, "ctypes", SimpleNamespace(windll=windll, byref=his_input.ctypes.byref))
-        controls = [Control(self.NOTE, "tmemo", 0, 300, 1000, 500)]
+        self.controls = [Control(self.NOTE, "tmemo", 0, 300, 1000, 500)]
         for module, names in {
             his_orders: {
-                "_find_hospital_main_window": lambda: self.main, "controls_of": lambda _m: controls, "text_of": lambda c: self.text[c.hwnd],
+                "_find_hospital_main_window": lambda: self.main, "controls_of": lambda _m: self.controls, "text_of": lambda c: self.text[c.hwnd],
                 "ensure_hospital_foreground": lambda _h: None, "get_thread_focus": lambda _h: self.focus, "_FOCUS_BACK": 0.05, "_SETTLE": 0.0},
             his_input: {
                 "_find_hospital_main_window": lambda: self.main, "_ensure_hospital_foreground": lambda _h: None, "_force_ime_english": lambda _h: None,
@@ -146,6 +146,33 @@ def test_another_window_between_two_orders_stops_the_rest(monkeypatch):
     hospital.on_enter = lambda: setattr(hospital, "main", 8)
     done, why = _enter(hospital, KOH, FREEZE)
     assert done == [KOH] and hospital.sent == ["13017"] and "換了病人" in why
+
+
+@pytest.mark.parametrize("controls", [[], [Control(20, "tmemo", 0, 300, 200, 500)]])
+def test_no_menu_when_the_chart_cannot_be_read(monkeypatch, controls):
+    hospital = Hospital(monkeypatch)
+    hospital.controls = controls
+    with pytest.raises(Stopped, match="沒有打開選單"):
+        his_orders.look()
+
+
+def test_a_window_that_was_not_compared_gets_nothing(monkeypatch):
+    """比對完到送出之間換了一個主視窗。"""
+    hospital = Hospital(monkeypatch)
+    monkeypatch.setattr(his_orders, "_focus_is_back", lambda _page: setattr(hospital, "main", 8) or True)
+    done, why = _enter(hospital, KOH)
+    assert done == [] and hospital.sent == [] and "沒有輸入" in why
+
+
+def test_closing_the_hospital_window_ends_the_wait(monkeypatch):
+    hospital = Hospital(monkeypatch)
+
+    def gone():
+        hospital.enabled = hospital.alive = False
+
+    hospital.on_enter = gone
+    done, why = _enter(hospital, KOH, FREEZE)
+    assert done == [KOH] and "關掉了" in why
 
 
 def test_the_hospital_may_write_the_order_into_the_chart(monkeypatch):

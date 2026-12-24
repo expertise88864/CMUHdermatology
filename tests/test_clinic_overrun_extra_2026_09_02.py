@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main as m  # noqa: E402
 from cmuh_common import floating_clinic  # noqa: E402
-from main_window.clinic_tab import _is_called  # noqa: E402
+from main_window.clinic_tab import _has_begun, _is_called  # noqa: E402
 from main_window.today_sessions import TodaySessions  # noqa: E402
 
 
@@ -89,6 +89,21 @@ class TestTheOverrunRoomsCurrentSessionIsPolled:
         h._poll_overrun_current_sessions([("101", "3")])
         assert h._today_sessions.ended("王醫師", "晚上") is seen
         assert "101" in h._floating_extra_status_by_room
+
+    def test_the_overview_knows_when_this_session_is_over(self, monkeypatch):
+        """看到關診就改，不可以讓「看診中」再留半小時。"""
+        h = _Host()
+        monkeypatch.setattr(m.time, "sleep", lambda _s: None)
+        for closed in (False, True):
+            h._fake_results[("101", "3")] = {"reg64_time_code": "3", "doc_name": "王醫師", "light": "5", "is_closed": closed}
+            h._poll_overrun_current_sessions([("101", "3")])
+            assert h._today_sessions.ended("王醫師", "晚上") is closed
+
+    @pytest.mark.parametrize("light, completed, activity, past_end, begun", [
+        ("1", 0, False, False, True),                       # 第一位剛叫進去，沒有別人在等
+        ("--", 0, True, False, False), ("--", 3, True, False, True), ("--", 0, True, True, True), ("--", 0, False, True, False)])
+    def test_when_a_clinic_has_begun(self, light, completed, activity, past_end, begun):
+        assert _has_begun(light, completed, activity, past_end) is begun
 
     @pytest.mark.parametrize("light, called", [("5", True), (182, True), ("--", False), ("0", False), ("", False), (None, False), ("休", False)])
     def test_a_number_on_the_light_means_it_has_begun(self, light, called):
