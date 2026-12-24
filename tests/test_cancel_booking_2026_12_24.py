@@ -5,10 +5,12 @@ import logging
 import time
 import tkinter as tk
 from datetime import date, datetime
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from tkinter import ttk
 
 import pytest
+import win32security
 
 from cmuh_common import booking, browser_form
 from cmuh_common import ui_theme as theme
@@ -88,11 +90,62 @@ def test_left_over_folders_are_removed_but_not_those_in_use(monkeypatch, tmp_pat
     assert [one.name for one in tmp_path.glob("cmuh_form_*")] == ["cmuh_form_open"] and (tmp_path / "other").exists()
 
 
-def test_the_browser_is_private_and_nothing_personal_is_on_its_command_line(monkeypatch, tmp_path):
+class _Started:
+    def poll(self):
+        return 21
+
+
+def _browsers(monkeypatch, tmp_path, shows):
+    """不真的開瀏覽器；`shows(命令列)` 決定視窗有沒有出現。回傳每一次的命令列。"""
     started = []
-    monkeypatch.setattr(browser_form, "_browser", lambda: ("browser.exe", "--inprivate"))
+    monkeypatch.setattr(browser_form, "_browsers", lambda: [("edge.exe", "--inprivate"), ("chrome.exe", "--incognito")])
+    monkeypatch.setattr(browser_form, "_using", lambda _folder: [])
+    monkeypatch.setattr(browser_form, "_browser_windows", lambda: [])
     monkeypatch.setattr(browser_form.tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(browser_form.subprocess, "Popen", lambda args, **_k: started.append(args))
+    monkeypatch.setattr(browser_form.subprocess, "Popen", lambda args, **_k: started.append(args) or _Started())
+    monkeypatch.setattr(browser_form.FormWindow, "_appeared", lambda _self: shows(started[-1]))
+    return started
+
+
+def test_the_folder_can_be_used_by_a_browser_without_administrator_rights(monkeypatch, tmp_path):
+    """mkdtemp 的資料夾只准管理員進去；瀏覽器改回一般身分後一開就結束，什麼視窗都沒有（2026-12-24 診間實機）。"""
+    monkeypatch.setattr(browser_form.tempfile, "mkdtemp", lambda **_k: pytest.fail("不可以用 mkdtemp"))
+    _browsers(monkeypatch, tmp_path, lambda _args: True)
+    window = browser_form.FormWindow()
+    assert window.open(booking.RECORDS_PAGE, (720, 640), (10, 20))
+    (tmp_path / "plain").mkdir()
+    dacl = win32security.DACL_SECURITY_INFORMATION
+    rights = {win32security.ConvertSecurityDescriptorToStringSecurityDescriptor(win32security.GetFileSecurity(str(one), dacl), 1, dacl)
+              for one in (Path(window._folder), tmp_path / "plain")}
+    assert len(rights) == 1
+    window.clean()
+
+
+def test_a_browser_that_shows_no_window_is_not_called_open(monkeypatch, tmp_path, caplog):
+    started = _browsers(monkeypatch, tmp_path, lambda _args: False)
+    assert not browser_form.FormWindow().open(booking.RECORDS_PAGE, (720, 640), (10, 20))
+    assert [(args[0], any("user-data-dir" in one for one in args)) for args in started] == [
+        ("edge.exe", True), ("chrome.exe", True), ("edge.exe", False), ("chrome.exe", False)]
+    assert all("--inprivate" in args or "--incognito" in args for args in started)
+    assert "edge.exe（臨時資料夾）沒有出現視窗，結束碼 21" in caplog.text and not list(tmp_path.glob("cmuh_form_*"))
+
+
+def test_the_next_browser_is_used_when_the_first_shows_nothing(monkeypatch, tmp_path):
+    started = _browsers(monkeypatch, tmp_path, lambda args: args[0] == "chrome.exe")
+    window = browser_form.FormWindow()
+    assert window.open(booking.RECORDS_PAGE, (720, 640), (10, 20)) and len(started) == 2
+    window.clean()
+
+
+def test_waiting_ends_early_when_the_browser_is_gone(monkeypatch):
+    window = browser_form.FormWindow()
+    monkeypatch.setattr(browser_form, "_browser_windows", lambda: [])
+    begin = time.monotonic()
+    assert not window._appeared(seconds=30, gone=0.3) and time.monotonic() - begin < 20
+
+
+def test_the_browser_is_private_and_nothing_personal_is_on_its_command_line(monkeypatch, tmp_path):
+    started = _browsers(monkeypatch, tmp_path, lambda _args: True)
     window = browser_form.FormWindow()
     assert window.open(booking.RECORDS_PAGE, (720, 640), (10, 20))
     assert "--inprivate" in started[0] and started[0][-1] == f"--app={booking.RECORDS_PAGE}" and "CrtIdno" not in str(started)
@@ -172,6 +225,9 @@ def test_without_a_known_browser_the_official_page_still_opens(tk_root, monkeypa
     monkeypatch.setattr("main_window.records_dialog.webbrowser.open", opened.append)
     dialog = _run(tk_root, Missing, "65", "開啟院方網頁並填好", lambda d: "沒有自動填好" in _text(d))
     assert opened == [booking.RECORDS_PAGE]
+    assert "網頁已經打開" not in _text(dialog) and "清除瀏覽紀錄" in _text(dialog)
+    next(w for w in _walk(dialog) if isinstance(w, ttk.Button) and w.cget("text") == "再開一次網頁").invoke()
+    assert len(opened) == 2
     dialog.destroy()
 
 

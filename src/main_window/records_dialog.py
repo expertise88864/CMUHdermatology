@@ -12,6 +12,8 @@ from datetime import datetime
 from tkinter import ttk
 from typing import Any, Callable
 
+import win32api
+
 from cmuh_common import booking
 from cmuh_common import ui_theme as theme
 from cmuh_common.browser_form import FormWindow
@@ -67,20 +69,28 @@ class RecordsDialog(PageDialog):
         self._in_background(work, shown)
 
     def _beside(self) -> tuple[int, int]:
-        """院方網頁放在這個視窗右邊；放不下就靠螢幕右緣。"""
+        """院方網頁放在這個視窗右邊；放不下就靠同一個螢幕的右緣。"""
         zoom = max(1.0, self.winfo_fpixels("1i") / 96)
         right = (self.winfo_rootx() + self.winfo_width()) / zoom + 12
-        return max(0, int(min(right, self.winfo_screenwidth() / zoom - _SIZE[0]))), max(0, int(self.winfo_rooty() / zoom) - 40)
+        left, top, end, _bottom = win32api.GetMonitorInfo(win32api.MonitorFromWindow(self.winfo_id(), 2))["Work"]
+        return int(max(left / zoom, min(right, end / zoom - _SIZE[0]))), int(max(top / zoom, self.winfo_rooty() / zoom - 40))
 
     def _opened(self, answer: Any) -> None:
-        filled = answer == "filled"
-        logging.info("[取消掛號] 院方網頁%s", "已填好" if filled else "沒有自動填好")
-        if answer == "none":
-            webbrowser.open(booking.RECORDS_PAGE)
-        body, buttons = self._page("已經填好，接著在院方網頁完成" if filled else "這次沒有自動填好",
-                                   "" if filled else "院方網頁已經打開，請在那裡自己填證號和生日，再照下面做。")
+        filled, missing = answer == "filled", answer not in ("filled", "empty")
+        logging.info("[取消掛號] 院方網頁%s", "已填好" if filled else "沒有打開，改用平常的瀏覽器" if missing else "打開了，但沒有自動填好")
+        if missing:
+            self._plain_browser()
+        body, buttons = self._page(
+            "已經填好，接著在院方網頁完成" if filled else "這次沒有自動填好",
+            "" if filled else "已改用平常的瀏覽器開院方網頁，請在那裡自己填證號和生日。沒看到網頁的話，按「再開一次網頁」。" if missing
+            else "院方網頁已經打開，請在那裡自己填證號和生日，再照下面做。")
         for n, step in enumerate(("勾「我不是機器人」。院方有時會要你選圖片。", "按「送出查詢」。", "查到之後，選要取消的那一筆。"), 1):
             ttk.Label(body, text=f"{n}.  {step}", padding=0, font=self._fonts.get(15)).pack(anchor="w", pady=(self._fonts.px(10), 0))
-        ttk.Label(body, text="看到院方說取消完成才算數。用完請把院方網頁關掉，病人資料就會清掉。", style="Note.TLabel", padding=0,
+        after = "用完請清除瀏覽紀錄，院方會把證號放在網址裡。" if missing else "用完請把院方網頁關掉，病人資料就會清掉。"
+        ttk.Label(body, text=f"看到院方說取消完成才算數。{after}", style="Note.TLabel", padding=0,
                   justify="left", wraplength=self._fonts.px(440)).pack(anchor="w", pady=(self._fonts.px(14), 0))
-        self._buttons(buttons, ("關閉", self.destroy, "Primary.TButton"), ("重新填一次", self._ask, ""))
+        again = (("再開一次網頁", self._plain_browser, ""),) if missing else ()
+        self._buttons(buttons, ("關閉", self.destroy, "Primary.TButton"), *again, ("重新填一次", self._ask, ""))
+
+    def _plain_browser(self) -> None:
+        webbrowser.open(booking.RECORDS_PAGE)

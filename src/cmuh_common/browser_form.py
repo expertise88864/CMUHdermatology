@@ -4,6 +4,9 @@
 填完讀回來核對。網址和每一格的名稱都要對，差一項就整張不填。只填空格；「我不是機器人」和送出一律由使用者自己按。
 
 瀏覽器用無痕模式和臨時的使用者資料夾，視窗關掉就刪。院方表單送出時會把證號放在網址，這樣才不會留在這台電腦的瀏覽紀錄。
+
+主程式以系統管理員身分執行，瀏覽器會自己改回一般身分重開。所以臨時資料夾不可以用 `tempfile.mkdtemp`：它只准管理員進去，
+瀏覽器一開就結束，沒有任何視窗（2026-12-24 診間實機，關掉 UAC 的電腦測不出來）。叫起來不算打開，看到視窗才算。
 """
 from __future__ import annotations
 
@@ -11,6 +14,7 @@ import ctypes
 import glob
 import logging
 import os
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +25,9 @@ from ctypes import wintypes
 from typing import Any
 
 import psutil
+import pywintypes
+import win32gui
+import win32process
 
 _BROWSERS = (("msedge.exe", "--inprivate"), ("chrome.exe", "--incognito"))
 _FOLDER = "cmuh_form_"
@@ -122,8 +129,9 @@ class _Node:
                 yield from child.boxes(address, inside, deep + 1)
 
 
-def _browser() -> tuple[str, str] | None:
-    """(執行檔, 無痕模式的參數)。先用 Edge，每台 Windows 都有。"""
+def _browsers() -> list[tuple[str, str]]:
+    """裝了的瀏覽器：(執行檔, 無痕模式的參數)。先用 Edge，每台 Windows 都有。"""
+    found = []
     for name, private in _BROWSERS:
         for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
             try:
@@ -131,8 +139,9 @@ def _browser() -> tuple[str, str] | None:
             except OSError:
                 continue
             if path and os.path.isfile(path.strip('"')):
-                return path.strip('"'), private
-    return None
+                found.append((path.strip('"'), private))
+                break
+    return found
 
 
 def _using(folder: str) -> list[psutil.Process]:
@@ -151,6 +160,18 @@ def _using(folder: str) -> list[psutil.Process]:
     return found
 
 
+def _browser_windows() -> list[int]:
+    found: list[int] = []
+
+    def look(window: int, _more: Any) -> bool:
+        if win32gui.IsWindowVisible(window) and win32gui.GetClassName(window) == "Chrome_WidgetWin_1" and win32gui.GetWindowText(window):
+            found.append(window)
+        return True
+
+    win32gui.EnumWindows(look, None)
+    return found
+
+
 def sweep() -> None:
     """主程式先關掉時沒刪到的臨時資料夾；還開著的不動。"""
     for folder in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), f"{_FOLDER}*")):
@@ -163,38 +184,62 @@ class FormWindow:
 
     def __init__(self) -> None:
         self._folder = ""
+        self._before: set[int] = set()          # 不用臨時資料夾時，開之前就有的瀏覽器視窗
 
     def open(self, address: str, size: tuple[int, int], place: tuple[int, int]) -> bool:
-        found = _browser()
-        if not found:
-            return False
+        """看到視窗才回 True。先用臨時資料夾開；每種瀏覽器都開不成，才用平常的瀏覽器開無痕視窗。"""
         sweep()
-        self._folder = tempfile.mkdtemp(prefix=_FOLDER)
+        browsers = _browsers()
+        for program, private in browsers:
+            self._folder = os.path.join(tempfile.gettempdir(), _FOLDER + secrets.token_hex(8))
+            os.mkdir(self._folder)              # 權限照上一層資料夾，瀏覽器改回一般身分也進得去
+            if self._start([program, f"--user-data-dir={self._folder}", private, "--no-first-run", "--no-default-browser-check",
+                            "--force-renderer-accessibility", f"--window-size={size[0]},{size[1]}",
+                            f"--window-position={place[0]},{place[1]}", f"--app={address}"]):
+                return True
+            self.close()
+        for program, private in browsers:
+            self._before = set(_browser_windows())
+            if self._start([program, private, "--new-window", address]):
+                return True
+        return False
+
+    def _start(self, command: list[str]) -> bool:
+        name, own = os.path.basename(command[0]), "臨時資料夾" if self._folder else "平常的瀏覽器"
         try:
-            subprocess.Popen([found[0], f"--user-data-dir={self._folder}", found[1], "--no-first-run", "--no-default-browser-check",
-                              "--force-renderer-accessibility", f"--window-size={size[0]},{size[1]}",
-                              f"--window-position={place[0]},{place[1]}", f"--app={address}"], close_fds=True)
-        except OSError:
-            self.clean()
+            started = subprocess.Popen(command, close_fds=True)
+        except OSError as error:
+            logging.warning("[院方網頁] %s（%s）叫不起來：%s", name, own, type(error).__name__)
             return False
-        return True
+        if self._appeared():
+            logging.info("[院方網頁] %s（%s）視窗已出現", name, own)
+            return True
+        logging.warning("[院方網頁] %s（%s）沒有出現視窗，結束碼 %s，程序 %d 個", name, own, started.poll(), len(self._processes()))
+        return False
+
+    def _appeared(self, seconds: float = 15, gone: float = 5) -> bool:
+        """等視窗出現並放到最前面。瀏覽器會自己結束再重開，所以 `gone` 秒之後還沒有程序才算開不成。"""
+        begin = time.monotonic()
+        while (waited := time.monotonic() - begin) < seconds:
+            if windows := self._windows():
+                try:
+                    win32gui.SetForegroundWindow(windows[0])
+                except pywintypes.error:
+                    pass                        # 別的程式正在最前面；視窗還是開著
+                return True
+            if waited > gone and not self._processes():
+                return False
+            time.sleep(0.2)
+        return False
 
     def _processes(self) -> list[psutil.Process]:
         return _using(self._folder) if self._folder else []
 
     def _windows(self) -> list[int]:
-        import win32gui
-        import win32process
-        mine, found = {one.pid for one in self._processes()}, []
-
-        def look(window: int, _more: Any) -> bool:
-            if win32gui.GetClassName(window) == "Chrome_WidgetWin_1" and win32gui.IsWindowVisible(window) \
-                    and win32process.GetWindowThreadProcessId(window)[1] in mine:
-                found.append(window)
-            return True
-
-        win32gui.EnumWindows(look, None)
-        return found
+        if not self._folder:
+            return [one for one in _browser_windows() if one not in self._before]
+        mine = {one.pid for one in self._processes()}
+        return [one for one in _browser_windows() if win32process.GetWindowThreadProcessId(one)[1] in mine]
 
     def _boxes(self, address: str) -> list[_Node]:
         for window in self._windows():
