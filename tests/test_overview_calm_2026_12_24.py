@@ -32,21 +32,25 @@ def test_only_full_clinics_get_a_label_and_what_can_be_booked_is_black(tk_root):
 
 @pytest.mark.parametrize("row", [
     Row("張廖年峰", "老人醫院", "58人", "full"), Row("張廖年峰", "101", "108人(止掛)", "full"), Row("王小明", "101", "58人", "full"),
-    Row("王小明*", "東區分院", "61人已額滿", "full"), Row("王小明", "101", "55人", "alert", short_of=3), Row("張廖年峰", "", "休診", "dayoff")])
-@pytest.mark.parametrize("scale", [1.0, 2.0])
-def test_one_clinic_is_readable_in_the_narrowest_window(tk_root, row, scale):
+    Row("王小明*", "東區分院", "61人已額滿", "full"), Row("王小明", "101", "55人", "alert", short_of=3), Row("張廖年峰", "", "休診", "dayoff"),
+    Row("張廖年峰*", "101", "108人", "full")])
+@pytest.mark.parametrize("scale, width, height", [(1.0, 530, 300), (1.0, 530, 760), (2.0, 530, 300), (1.0, 700, 760), (1.0, 900, 760)])
+def test_one_clinic_is_readable_in_a_narrow_window(tk_root, row, scale, width, height):
     """最窄的視窗：標籤放不下時人數自己變成標籤，不可以壓到姓名。"""
     window = tk.Toplevel(tk_root)
     window.maxsize(3000, 3000)
     fonts = theme.Fonts(window, scale)
-    window.geometry(f"{fonts.px(640 - Sidebar.NARROW - 38)}x{fonts.px(300)}+0+0")
+    window.geometry(f"{fonts.px(width)}x{fonts.px(height)}+0+0")
     view = CalendarView(window, scale=scale)
     view.pack(fill="both", expand=True)
     window.update()
     view.show([("本週", [Day("12/25", "週五", sessions=((row,), (), ()))] * 6)] * 2)
     window.update()
-    boxes = [view.bbox(i) for i in view.find_withtag("day0_3_0_0") if view.type(i) == "text" and view.itemcget(i, "text")]
-    assert len(boxes) >= 2
+    items = [i for i in view.find_withtag("day0_3_0_0") if view.type(i) == "rectangle" or view.type(i) == "text" and view.itemcget(i, "text")]
+    boxes = [view.bbox(i) for i in items if view.type(i) == "text"]
+    labels = [view.bbox(i) for i in items if view.type(i) == "rectangle"]
+    name = next(view.bbox(i) for i in items if view.type(i) == "text" and view.itemcget(i, "text") == row.name)
+    assert len(boxes) >= 2 and all(name[2] <= label[0] + 1 for label in labels), (name, labels)      # 標籤的底色也不能蓋到
     for n, a in enumerate(boxes):
         assert not [b for b in boxes[n + 1:] if a[0] < b[2] - 1 and b[0] < a[2] - 1], boxes
     fills = {view.itemcget(i, "fill") for i in view.find_withtag("day0_3_0_0")}
@@ -146,6 +150,8 @@ def test_the_result_of_the_second_try_replaces_the_first_one(monkeypatch, skippe
     monkeypatch.setattr(hotkey_status, "_last_skip", ("F2", "不屬 HIS", skipped))
     state = _state(said=("F2 - 操作未完成，請檢查畫面", 100.0))
     assert state.title == title and ("請檢查畫面" in state.hint) is (title == "熱鍵可用")
+    later = _state(said=("F2 - 操作未完成，請檢查畫面", 100.0), now=109.0)          # 訊息收起來以後，舊的提示也不可以再冒出來
+    assert later.title == title
 
 
 def test_the_whole_reason_is_visible_when_only_f7_works(bar):

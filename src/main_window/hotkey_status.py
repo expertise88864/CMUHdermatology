@@ -55,7 +55,7 @@ def describe(*, loading: bool, failed: str, disabled: str, running: str, retryin
         return HotkeyStatus("loading", "熱鍵載入中", "完成前請先不要按")
     skip, now = _last_skip, time.monotonic() if now is None else now
     words = said[0] if 0 <= now - said[1] < MESSAGE_SHOWN_SEC else ""
-    if skip is not None and not (words and said[1] > skip[2]) and 0 <= now - skip[2] < SKIP_SHOWN_SEC:
+    if skip is not None and said[1] <= skip[2] and 0 <= now - skip[2] < SKIP_SHOWN_SEC:
         return HotkeyStatus("skipped", f"{skip[0]} 沒有執行", _advice(skip[1]))
     if disabled:
         hint = "可到「設定」關閉院外模式" if disabled == "院外模式" else "這台的螢幕解析度不支援"

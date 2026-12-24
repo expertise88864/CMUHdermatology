@@ -32,7 +32,7 @@ _TONES = {"full": theme.STOPPED, "alert": theme.NEAR,
           "dayoff": theme.OFF, "no_clinic": theme.OFF, "session_past": theme.OFF, "session_running": theme.DONE}
 #: 窄螢幕放不下全名時的分院簡稱
 _SHORT_PLACE = {"東區分院": "東區", "惠和醫院": "惠和", "惠盛醫院": "惠盛", "老人醫院": "老人"}
-_SHORT_NOTE = {"結束看診": "看完", "看診中": "看診"}
+_SHORT_NOTE = {"結束看診": "看完", "已結束": "結束", "看診中": "看診"}
 
 
 @dataclass(frozen=True)
@@ -198,26 +198,33 @@ class CalendarView(tk.Canvas):
         self._draw(everything=True)
 
     def _measure(self) -> _Layout:
-        """由視窗大小決定字級和列高。字級先照設定，四列放不下才縮小；每個時段一樣高。"""
+        """由視窗大小決定字級和列高。字級先照設定，四列放不下、或姓名和人數放不進一欄才縮小；每個時段一樣高。"""
         f, w, h, weeks = self._fonts, self.winfo_width(), self.winfo_height(), len(self._weeks)
         roomy = h / weeks > f.px(330)
         gap, head, edge = f.px(12), f.px(40 if roomy else 28), f.px(6)
         gutter = f.get(14, True).measure("8 週後") + f.px(20 if roomy else 14)      # 最長的標題；換看別週時欄位才不會移動
+        between = f.px(8 if w < f.px(620) else 34 if roomy and w > f.px(1100) else 14)
+        col = (w - gutter - f.px(8) - between * 5) / 6
+        longest = max((row.name for _title, days in self._weeks for day in days for rows in day.sessions for row in rows), key=len, default="")
+
+        def wide(size: int) -> int:             # 最長的姓名加上三位數的人數標籤
+            return self._row_font(size, True).measure(longest) + f.px(3) + self._tag_width("100", max(11, size - 2))
+
         for names in (self._measure_names(w - gutter, roomy), None):
             top = names.height if names else 0
             band = ((h - top - gap * (weeks - 1)) / weeks - head) / len(SESSIONS)
             for size in (14, 13, 12, 11):
                 line = f.get(size).metrics("linespace") + 1
-                if line * ROWS + edge <= band:
+                if line * ROWS + edge <= band and wide(size) <= col:
                     break
             rows = max(1, min(ROWS, int((band - edge) // line)))
             if rows == ROWS:
                 break
+        if wide(size) > col:
+            size = 10
         row_h = max(line, min(line + f.px(8), (band - edge) / rows))
         tops = tuple(tuple([y, *(y + head + band * s for s in range(len(SESSIONS) + 1))])
                      for y in (top + week * (h - top + gap) / weeks for week in range(weeks)))
-        between = f.px(34 if roomy else 14 if w > f.px(620) else 10)
-        col = (w - gutter - f.px(8) - between * 5) / 6
         return _Layout(w, h, roomy, head, size, rows, row_h, gutter, col, between, tops, names,
                        self._measure_date(col, size, roomy))
 
@@ -311,7 +318,10 @@ class CalendarView(tk.Canvas):
         self.create_text((left + right) / 2, middle, text=text, font=font, fill=tone.ink, tags=tags)
 
     def _tag_width(self, text: str, size: float) -> int:
-        return self._tag_font(size).measure(text) + self._fonts.px(6 if size > 11 else 4) * 2
+        return self._tag_font(size).measure(text) + self._fonts.px(6 if size > 11 else 3) * 2
+
+    def _row_font(self, size: float, strong: bool) -> Any:
+        return self._fonts.get(size, strong and self._fonts.px(size) > 12)       # 更小的粗體字筆畫會糊在一起
 
     def _tag_font(self, size: float) -> Any:
         """粗體的小字在一般螢幕上筆畫會糊在一起，小的改用一般粗細。"""
@@ -363,7 +373,7 @@ class CalendarView(tk.Canvas):
         for i, row in enumerate(shown):
             self._draw_row(x, y + f.px(3) + i * row_h, col, row_h, row, size, tag, f"{more_tag}_{i}")
         if hidden := rows[len(shown):]:
-            top, edge = y + f.px(3) + len(shown) * row_h, f.px(5)
+            top, edge = y + f.px(3) + len(shown) * row_h, min(f.px(5), page.gap // 2)
             self._cell(tag, (x - edge, top, x + col + edge, top + row_h - 1), theme.SURFACE,
                        frozenset(row.doctor for row in hidden), (tag, more_tag))      # 沒列出來的醫師被指到，這裡也要亮
             kinds = {row.kind for row in hidden}
@@ -418,7 +428,7 @@ class CalendarView(tk.Canvas):
 
     def _draw_row(self, x: float, y: float, col: float, row_h: float, row: Row,
                   size: float, day_tag: str, row_tag: str) -> None:
-        f, kind, middle, tag, edge = self._fonts, row.kind, y + row_h / 2, (day_tag, row_tag), self._fonts.px(5)
+        f, kind, middle, tag, edge = self._fonts, row.kind, y + row_h / 2, (day_tag, row_tag), min(self._fonts.px(5), self._page().gap // 2)
         self._cell(day_tag, (x - edge, y, x + col + edge, y + row_h - 1), theme.SURFACE, frozenset((row.doctor,)), tag)
         number, note = row.parts()
         alarm = {"limit": theme.STOPPED.ink, "full": theme.STOPPED.ink, "near": theme.NEAR.ink}.get(kind)
@@ -435,8 +445,7 @@ class CalendarView(tk.Canvas):
 
         right = x + col
         note_x = right - (number_font.measure(number) + f.px(9 if label else 7) if number else 0)
-        bold = strong and f.px(size) > 12                        # 更小的粗體字筆畫會糊在一起
-        name_font, place_font = f.get(size, bold), f.get(size - 1, False, True)
+        name_font, place_font = self._row_font(size, strong), f.get(size - 1, False, True)
         place_x = x + max(name_font.measure("王王王"), name_font.measure(row.name)) + f.px(6)
         place, room = row.place, note_x - f.px(3) - place_x
         if place_font.measure(place) + note_width(note) > room:
@@ -448,7 +457,8 @@ class CalendarView(tk.Canvas):
         tight = bool(note and number) and name_font.measure(row.name) + f.px(3) + note_width(note) > note_x - x
         if tight:
             note = ""                       # 連姓名旁邊都放不下：人數自己變成標籤，或只留警示色
-        self._text(x, middle, row.name, size, theme.TODAY if kind == "running" else theme.INK if strong else theme.QUIET, bold=bold, tags=tag)
+        self.create_text(x, middle, text=row.name, anchor="w", font=name_font, tags=tag,
+                         fill=theme.TODAY if kind == "running" else theme.INK if strong else theme.QUIET)
         self._text(place_x, middle, place, size - 1, theme.FADED, number=True, tags=tag)
         if tight and label:
             self._tag(right, middle, number, tag_size, label, tag)
