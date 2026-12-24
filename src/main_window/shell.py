@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.program_launcher import open_local_program, open_url
+from cmuh_common.stop_signup_alerts import _EXT_BRANCH_DISPLAY_SUFFIX
 from main_window import hotkey_status
 from main_window.sidebar import Sidebar
 
@@ -56,6 +57,7 @@ class ShellMixin:
         _heavy_modules_ready: bool
         _hotkey_register_retry_count: int
         _live_data_times: dict[str, float]
+        _missing_places: dict[str, tuple[str, ...]]
         _refresh_misses: dict[str, int]
         _picked_doctor: str
         _subsystem_current_hotkey: str | None
@@ -67,6 +69,7 @@ class ShellMixin:
         last_refresh_text: tk.StringVar
         lazy_tabs: dict
         root: tk.Tk
+        show_external_clinics: tk.BooleanVar
         ui_font_scale: float
 
         def _pick_doctor(self, doctor: str) -> None: ...
@@ -242,9 +245,11 @@ class ShellMixin:
         limit = time.time() - STALE_AFTER_SEC
         return {d["name"] for d in self.doctors_list if self._seen_at(d) < limit}
 
-    def _note_refresh(self, doctor: str, complete: bool) -> None:
-        """記下這位醫師這一輪有沒有完整查到；`doctor` 是代號或姓名。"""
-        if complete:
+    def _note_refresh(self, doctor: str, complete: bool, missing: tuple[str, ...] | None = None) -> None:
+        """記下這位醫師這一輪有沒有完整查到；`doctor` 是代號或姓名，`missing` 是沒有回答的院區。"""
+        if missing is not None:
+            self._missing_places[doctor] = missing
+        if complete and not missing:
             self._refresh_misses.pop(doctor, None)
         else:
             self._refresh_misses.setdefault(doctor, 0)
@@ -279,7 +284,19 @@ class ShellMixin:
             text = "還是上次的人數，更新中"
         elif old:
             text += f"　{'、'.join(old) if len(old) <= 3 else f'{len(old)} 位醫師'}還是舊資料"
-        self._data_time.configure(text=text, foreground=theme.NEAR.ink if old else theme.MUTED)
+        missing = self._unanswered_places()
+        if missing:
+            text += f"　{'、'.join(missing)}這次查不到"
+        self._data_time.configure(text=text, foreground=theme.NEAR.ink if old or missing else theme.MUTED)
+
+    def _unanswered_places(self) -> list[str]:
+        """這一輪沒有回答的院區；月曆上那裡的人數是上次的，寫成淡色。"""
+        codes = {code for doctor in self.doctors_list for key in (str(doctor["doc_no"]), doctor["name"])
+                 for code in self._missing_places.get(key, ())}
+        if codes and not self.show_external_clinics.get():
+            codes &= {"main"}
+        return ["本院" if code == "main" else _EXT_BRANCH_DISPLAY_SUFFIX[code].strip("()")
+                for code in ("main", *_EXT_BRANCH_DISPLAY_SUFFIX) if code in codes]
 
     def _show_progress(self, done: int, total: int) -> None:
         """更新時寫在按鈕旁邊，按了「整理人數」就看得到做到哪裡；結束後換回更新時間。"""

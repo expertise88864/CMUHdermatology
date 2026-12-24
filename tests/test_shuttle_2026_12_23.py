@@ -10,7 +10,7 @@ import pytest
 from cmuh_common import shuttle, ui_theme as theme
 from main_window import shuttle_page
 from main_window.shuttle_page import ShuttlePage
-from main_window.sidebar import PAGES, ShuttleLine
+from main_window.sidebar import PAGES, ShuttleLine, Sidebar
 
 LINE = {line.key: line for line in shuttle.LINES}
 WAYS = [(line.key, way) for line in shuttle.LINES for way in (line.there, line.back)]
@@ -194,18 +194,41 @@ def test_nothing_runs_in_the_background_while_the_page_is_hidden(page):
 
 
 def test_the_line_in_the_side_bar(tk_root):
-    opened: list[int] = []
-    line = ShuttleLine(tk_root, theme.Fonts(tk_root), lambda: opened.append(1), lambda: _at(WEDNESDAY, "16:36"))
-    assert line.cget("text") == "往急重症　14 分" and str(line.cget("background")) == theme.WINDOW
+    line = ShuttleLine(tk_root, theme.Fonts(tk_root), lambda: None, lambda: _at(WEDNESDAY, "16:36"))
+    line.arrange(188, False)
+
+    def seen():
+        items = [(line.type(i), line.itemcget(i, "text") if line.type(i) == "text" else line.itemcget(i, "fill")) for i in line.find_all()]
+        return [v for kind, v in items if kind == "text"], [v for kind, v in items if kind == "polygon"]
+
+    assert seen() == (["往急重症", "14 分"], [])
     for text, colour in (("16:45", shuttle_page._YELLOW), ("16:47", shuttle_page._RED)):
         line._now = lambda text=text: _at(WEDNESDAY, text)
         line.show()
-        assert str(line.cget("background")) == colour.fill
+        assert seen()[1] == [colour.fill]
     for day, text, words in ((WEDNESDAY, "22:00", "今天沒車了"), (date(2026, 12, 25), "09:00", "假日請確認"), (date(2026, 12, 27), "09:00", "今天沒有車")):
         line._now = lambda day=day, text=text: _at(day, text)
         line.show()
-        assert words in line.cget("text") and str(line.cget("background")) == theme.WINDOW
+        assert seen() == (["往急重症", words], [])
+    line._point(True)
+    assert seen()[1] == [theme.HOVER]
     line.destroy()
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25])
+def test_the_left_corner_lines_up(tk_root, scale):
+    """接駁車、值班、燈號共用同樣的兩條線（使用者 2026-12-24）。"""
+    fonts = theme.Fonts(tk_root, scale)
+    duty = [tuple(tk.StringVar(tk_root, text) for text in (head, "R3 甲乙丙", "丁戊己庚")) for head in ("今日(12/24 週四) 值班:", "當週(12/26 週六) 值班:")]
+    bar = Sidebar(tk_root, fonts, lambda _page: None, duty, tk.StringVar(tk_root, "v1"))
+    bar.place(x=0, y=0, height=700)
+    tk_root.update()
+    starts = {child.winfo_rootx() - bar.winfo_rootx() for child in bar._duty_box.winfo_children()}
+    ends = {child.winfo_rootx() + child.winfo_width() - bar.winfo_rootx() for child in bar._duty_box.winfo_children()}
+    texts = [i for i in bar.shuttle.find_all() if bar.shuttle.type(i) == "text"]
+    assert starts == {bar.shuttle.coords(i)[0] for i in texts} == {bar.lights.coords(i)[0] for i in (bar.light_in, bar.light_out)}
+    assert len(starts) == 2 and max(ends) <= bar.winfo_width()
+    bar.destroy()
 
 
 def test_the_order_of_the_pages():

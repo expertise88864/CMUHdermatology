@@ -48,10 +48,14 @@ class TestEachBranchGetsTheRightTrustLevel:
         """★核心★:惠和走 https,但主機在 INTERNAL_HOSTS → 憑證沒驗。"""
         assert transport_trust("huihe") == TRUST_UNVERIFIED_TLS
 
-    def test_plaintext_branches_stay_plaintext(self):
-        """明文那兩家的判定不可以被這次改動弄丟(它們更嚴重)。"""
+    def test_no_branch_is_plaintext_any_more(self):
+        """東區和惠盛 2026-12-24 起改走 https；和惠和同一台,一樣是沒驗憑證。"""
+        assert transport_trust("east") == transport_trust("huisheng") == TRUST_UNVERIFIED_TLS
+
+    def test_a_plaintext_address_is_still_recognised(self, monkeypatch):
+        """★以後若有來源又只能走明文,標示要自己出現★"""
+        monkeypatch.setattr(rf, "EAST_DISTRICT_REG52_URL", "http://example.test/reg52.cgi")
         assert transport_trust("east") == TRUST_PLAINTEXT
-        assert transport_trust("huisheng") == TRUST_PLAINTEXT
 
     def test_the_external_https_branch_is_verified(self):
         """★對照組★:亞大走外部網域 → 有驗憑證 → 不需要標註
@@ -77,11 +81,12 @@ class TestEachBranchGetsTheRightTrustLevel:
 
 
 class TestTheTwoNotesSayDifferentThings:
-    def test_plaintext_and_unverified_tls_do_not_share_a_sentence(self):
+    def test_plaintext_and_unverified_tls_do_not_share_a_sentence(self, monkeypatch):
         """★兩種情況的實際保證不同★:
           * 明文 HTTP:連內容都可能被改寫;
           * 未驗證 TLS:內容有加密,但無法確認對方就是那台主機。
         講得比實際知道的多或少都不行。"""
+        monkeypatch.setattr(rf, "EAST_DISTRICT_REG52_URL", "http://example.test/reg52.cgi")
         assert transport_note("east") == UNVERIFIED_TRANSPORT_NOTE
         assert transport_note("huihe") == UNVERIFIED_TLS_NOTE
         assert UNVERIFIED_TLS_NOTE != UNVERIFIED_TRANSPORT_NOTE
@@ -92,9 +97,10 @@ class TestTheTwoNotesSayDifferentThings:
         assert "無法確認對方" in UNVERIFIED_TLS_NOTE
         assert "加密" in UNVERIFIED_TLS_NOTE
 
-    def test_the_legacy_helper_still_answers_the_narrow_question(self):
+    def test_the_legacy_helper_still_answers_the_narrow_question(self, monkeypatch):
         """`is_plaintext_source()` 的語意不變(只問「有沒有 TLS」)——
         它現在委派新判準,但★不可以★因此把惠和也算成明文。"""
+        monkeypatch.setattr(rf, "EAST_DISTRICT_REG52_URL", "http://example.test/reg52.cgi")
         assert is_plaintext_source("east") is True
         assert is_plaintext_source("huihe") is False
 

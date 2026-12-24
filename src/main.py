@@ -302,6 +302,7 @@ from cmuh_common.hotkey_guardian import (
 # 【重構 2026-05-21】門診預約合併純函式（與 scheduler.py 共用）
 from cmuh_common.appt_utils import (  # noqa: E402
     appointment_data_count as _appointments_data_count,
+    keep_last_known,
     _strip_ext_appointments,
     _merge_appointments_by_date,
     _merge_dayoff_overrides,
@@ -6039,6 +6040,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             if data_count == 0 and (degraded_sources or unanswered or _has_clinic_from_today(cached_appointments)):
                 # 有來源沒回答，或上次還看得到往後的診：不確定是不是真的沒有，照舊當成沒查到
                 raise ValueError("查無任何可用門診資料")
+            missing = keep_last_known(appointments_by_date, cached_appointments, unanswered, date.today())
 
             if source_timing:
                 logging.info(f"[SOURCE_TIMING] {doctor_name}: {source_timing}")
@@ -6064,7 +6066,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     "、".join(sorted(degraded_sources)))
             put_ui_message(ui_queue, UiClinicDataMessage(
                 doctor_name=doc_no, data=appointments_by_date,
-                is_live_final=live_final, refresh_gen=_rgen))
+                is_live_final=live_final, refresh_gen=_rgen, missing=missing))
             return
 
         except Reg52BackoffActive as e:
@@ -6600,6 +6602,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 故:只有本次執行【已收到該醫師的即時 reg52 資料】才納入掃描。存的是 all_doctors_data
         # 用到的 key(doc_no 或醫師姓名皆可能)。
         self._live_clinic_data_keys = set()
+        self._missing_places = {}           # 醫師 → 這一輪沒有回答的院區
         self._refresh_misses = {}           # 這一輪沒有完整查到的醫師 → 已經再查幾次
         self._live_data_times = {}          # 同一組 key → 查到的時間；畫面用來標示舊資料
         self._alert_state_lock = threading.Lock()
@@ -8054,7 +8057,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     case UiAlertErrorMessage(title=title, msg=emsg):
                         self._show_notice(title, emsg, level="error", auto_close_ms=7000)
                     case UiClinicDataMessage(doctor_name=doctor_name, data=appointment_data,
-                                            is_live_final=is_live_final):
+                                            is_live_final=is_live_final, missing=missing):
                         # ★[外審 SB #2] 殭屍 worker 的過期資料不得覆蓋新資料★
                         #   被 age takeover 接管的那一輪醒來後仍會把舊掛號數丟進
                         #   佇列;世代不符就整筆丟棄(None=非 refresh 來源,照收)。
@@ -8067,7 +8070,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 _mgen, lifecycle.generation, doctor_name)
                             continue
                         if doctor_name and appointment_data is not None:
-                            self._note_refresh(doctor_name, is_live_final)
+                            self._note_refresh(doctor_name, is_live_final, missing)
                             # A background request may take over after the fast
                             # generation check above. Hold the lifecycle lock
                             # through the clinic and alert-state writes.

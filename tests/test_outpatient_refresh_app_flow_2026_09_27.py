@@ -98,6 +98,7 @@ def _app(monkeypatch, *, clock=None, reject=False):
     app._heavy_modules_ready = True
     app._doctor_data_lock = threading.Lock()
     app._refresh_misses = {}
+    app._missing_places = {}
     app._alert_state_lock = threading.Lock()
     app._live_clinic_data_keys = set()
     app.all_doctors_data = {}

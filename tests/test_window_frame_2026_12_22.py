@@ -123,6 +123,7 @@ def test_a_problem_is_shown_in_words(sidebar):
 class _Window(ShellMixin):
     def __init__(self, **minutes_ago):
         self.doctors_list = [{"name": n, "doc_no": f"D{n}"} for n in "甲乙丙丁"]
+        self._missing_places = {}
         self._live_data_times = {k: time.time() - v * 60 for k, v in minutes_ago.items()}
         self._data_time = SimpleNamespace(configure=lambda **kw: setattr(self, "said", kw))
 
@@ -147,6 +148,22 @@ def test_doctors_who_could_not_be_updated_are_named():
     assert window._stale_doctors() == {"乙", "丁"} and window._data_seen_at("丁") == ""
     assert window.said["text"] == f"{_clock(10)} 更新　乙、丁還是舊資料"
     assert window.said["foreground"] == theme.NEAR.ink
+
+
+def test_a_branch_that_did_not_answer_is_named_and_asked_again():
+    """分院查不到時，不能看起來像那裡沒有診（2026-12-24）。"""
+    window = _Window(D甲=10, D乙=10, D丙=10, D丁=10)
+    window._refresh_misses, window.show_external_clinics = {}, SimpleNamespace(get=lambda: True)
+    window._note_refresh("D乙", True, ("huisheng",))
+    window._note_refresh("D乙", False)                              # 下一輪查到一半的資料不算
+    window._show_data_time()
+    assert window.said == {"text": f"{_clock(10)} 更新　惠盛醫院這次查不到", "foreground": theme.NEAR.ink}
+    assert [d["name"] for d in window._doctors_to_retry()] == ["乙"]
+    window.show_external_clinics = SimpleNamespace(get=lambda: False)   # 沒有要看分院
+    window._show_data_time()
+    assert window.said["text"] == f"{_clock(10)} 更新"
+    window._note_refresh("D乙", True, ())
+    assert not window._unanswered_places() and not window._doctors_to_retry()
 
 
 def test_right_after_starting_nothing_claims_to_be_current():

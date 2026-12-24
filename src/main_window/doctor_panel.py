@@ -109,6 +109,8 @@ class DoctorPanel(tk.Frame):
                 week = visit.week
                 self._table.insert("", "end", tags=("week",), values=(f"{week} 週後" if week else "本週",))
             number, note = visit.row.parts()
+            if visit.row.old and seen_at:           # 只有這個分院沒查到
+                note = "　".join(filter(None, (note, "上次的人數")))
             tag = "off" if visit.row.tone is theme.OFF else visit.row.tag
             line = self._table.insert("", "end", tags=(tag,), values=(
                 visit.date_text if visit.date_text != last else "", visit.session, visit.row.place, number, note))

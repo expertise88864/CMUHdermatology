@@ -35,6 +35,8 @@ class UiClinicDataMessage:
     # 只能用最後這種來判斷要不要寄信(拿舊/半套資料寄會寄錯,而且會把該診次永久標記已寄,
     # 害之後真的爆掉反而不提醒)。故用本旗標明確標示來源,預設 False(不解鎖提醒掃描)。
     is_live_final: bool = False
+    #: 這一輪沒有回答的分院代號；還沒查完的中途資料是 None
+    missing: "tuple[str, ...] | None" = None
 
 
 @dataclass(frozen=True, slots=True)

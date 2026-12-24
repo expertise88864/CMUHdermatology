@@ -64,6 +64,26 @@ def _strip_ext_appointments(appointments_by_date: dict) -> None:
         ]
 
 
+def keep_last_known(appointments: dict, before, unanswered, today: date) -> "tuple[str, ...]":
+    """這次沒有回答的院區（本院是 main），把上次查到、今天以後的診留著並標成 `unconfirmed`，
+    不能讓它們從總覽消失。只供顯示：止掛提醒不看有這個標記的。in-place。
+
+    回傳真的查不到的院區。東區主機沒回答、但主院網頁已經列出東區的診時，不算查不到。"""
+    def spot(item):
+        return item.get("session"), _appt_dict_ext_branch(item) or "main"
+
+    answered = {spot(item)[1] for items in appointments.values() for item in items if isinstance(item, dict)} - {"main"}
+    missing = tuple(sorted(set(unanswered) - answered))
+    for day, items in before.items() if isinstance(before, dict) and missing else ():
+        if isinstance(day, date) and day >= today and isinstance(items, list):
+            taken = {spot(item) for item in appointments.get(day, ()) if isinstance(item, dict)}
+            kept = [{**item, "unconfirmed": True} for item in items
+                    if isinstance(item, dict) and spot(item)[1] in missing and spot(item) not in taken]
+            if kept:
+                appointments.setdefault(day, []).extend(kept)
+    return missing
+
+
 def _normalize_dayoff_session(cell_text) -> Optional[str]:
     """DoctorInfo 停診表「診別」欄常見變體 → 上午/下午/晚上。無法辨識則回傳 None。"""
     if not cell_text:

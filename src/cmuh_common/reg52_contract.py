@@ -32,6 +32,7 @@ SEMANTIC_INVALID 要累加 backoff／熔斷，並且**不可以覆蓋**上一份
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 SUCCESS = "success"
@@ -100,6 +101,18 @@ def transport_error(reason: str) -> FetchOutcome:
     return FetchOutcome(TRANSPORT_ERROR, reason=reason)
 
 
+def _has_blank_week(soup) -> bool:
+    """分院的週表在、只是一節都沒有：這位醫師在那裡目前沒有開診。
+
+    這是正常的回答，不是連線失敗；算成失敗的話，同一分院的其他醫師也會跟著暫停查詢。
+    """
+    for table in soup.find_all("table"):
+        firsts = {re.sub(r"\s", "", row.find(["td", "th"]).get_text()) for row in table.find_all("tr") if row.find(["td", "th"])}
+        if {"上午", "下午", "晚上"} <= firsts and "星期六" in table.get_text():
+            return True
+    return False
+
+
 def classify_branch_html(text) -> FetchOutcome:
     """東區／惠和／惠盛的掛號表。
 
@@ -120,7 +133,7 @@ def classify_branch_html(text) -> FetchOutcome:
         # ★但也不可以記在遠端頭上★（LOCAL_ERROR，見模組頂端 P2-01 說明）。
         return FetchOutcome(LOCAL_ERROR, reason="parser_unavailable",
                             length=len(body))
-    if not any(probe.select_one(sel) for sel in BRANCH_REQUIRED_SELECTORS):
+    if not any(probe.select_one(sel) for sel in BRANCH_REQUIRED_SELECTORS) and not _has_blank_week(probe):
         return FetchOutcome(SEMANTIC_INVALID, reason="missing_schedule_markup",
                             length=len(body))
     return FetchOutcome(SUCCESS, html=body, length=len(body))
@@ -133,8 +146,14 @@ def classify_auh_html(text) -> FetchOutcome:
         return FetchOutcome(SEMANTIC_INVALID, reason="page_too_short",
                             length=len(body))
     if not any(m in body for m in AUH_REQUIRED_MARKERS):
-        return FetchOutcome(SEMANTIC_INVALID, reason="missing_booking_field",
-                            length=len(body))
+        try:
+            from bs4 import BeautifulSoup      # ★延遲載入★ 見 reg52_fetch 說明
+            blank = _has_blank_week(BeautifulSoup(body, "lxml"))
+        except Exception:
+            return FetchOutcome(LOCAL_ERROR, reason="parser_unavailable", length=len(body))
+        if not blank:
+            return FetchOutcome(SEMANTIC_INVALID, reason="missing_booking_field",
+                                length=len(body))
     return FetchOutcome(SUCCESS, html=body, length=len(body))
 
 

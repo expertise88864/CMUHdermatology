@@ -174,8 +174,8 @@ def test_east_success_is_unaffected(monkeypatch, _no_penalties):
     assert _no_penalties["ok_backoff"] and _no_penalties["ok_circuit"]
 
 
-def test_auh_has_no_parser_failure_mode_at_all(monkeypatch, _no_penalties):
-    """★亞大根本不解析★ —— 所以它沒有「本機解析器壞掉」這條路。
+def test_auh_with_clinics_does_not_need_the_parser(monkeypatch, _no_penalties):
+    """★有診的亞大頁不解析★ —— 所以解析器壞掉不影響它。沒有診的那種見下一條。
 
     我第一版在這裡寫了「解析器壞掉不可以懲罰遠端」，結果測試紅在
     `got == ""` —— 因為 `classify_auh_html` 是**純文字標記**判定
@@ -188,25 +188,11 @@ def test_auh_has_no_parser_failure_mode_at_all(monkeypatch, _no_penalties):
     assert _no_penalties["backoff"] == [] and _no_penalties["circuit"] == []
 
 
-def test_if_auh_ever_starts_parsing_the_local_branch_becomes_required():
-    """★守衛要跟著程式碼走★
-
-    `_fetch_auh_reg52_html` 裡的 `not outcome.blames_remote` 分支目前是
-    **防禦性的**（亞大不會回 LOCAL_ERROR）。哪天有人把 `classify_auh_html`
-    改成用 BeautifulSoup，這條會紅 —— 提醒去補「本機錯不記遠端」的測試，
-    而不是讓那個分支繼續掛著一個沒人驗過的宣稱。
-    """
-    import ast
-    import inspect
-    src = inspect.getsource(contract.classify_auh_html)
-    assert "BeautifulSoup" not in src, (
-        "classify_auh_html 開始解析了 → 請補亞大的 LOCAL_ERROR 測試")
-    import textwrap
-    fsrc = textwrap.dedent(inspect.getsource(fetch._fetch_auh_reg52_html))
-    names = {n.attr for n in ast.walk(ast.parse(fsrc))
-             if isinstance(n, ast.Attribute)}
-    assert "blames_remote" in names, (
-        "亞大的分流分支被拿掉了 —— 將來加解析器就會直接誤罰遠端")
+def test_auh_without_clinics_does_not_blame_the_host_when_our_parser_breaks(monkeypatch, _no_penalties):
+    """沒有「已掛號」字樣時要看版面才知道是空白班表還是維護頁(2026-12-24)；這時解析器壞掉是本機的錯。"""
+    _break_the_parser(monkeypatch)
+    assert fetch._fetch_auh_reg52_html(_Sess(_BAD), _AUH_DOCTOR) == ""
+    assert _no_penalties["backoff"] == [] and _no_penalties["circuit"] == []
 
 
 def test_auh_still_penalises_a_maintenance_page(monkeypatch, _no_penalties):
@@ -232,7 +218,7 @@ def test_the_other_branches_behave_the_same(monkeypatch, _no_penalties,
 
 # ★惠和沒有熔斷器是【刻意】的，不是漏抄★（2026-08-09 查證，原本我以為是漏抄）
 #   熔斷器來自 `d555f5c`「加 O36 **院外**熔斷器」。看四個來源的 host 就清楚了：
-#       東區   http://61.66.117.10/cgi-bin/fh1/…
+#       東區   http://61.66.117.10/cgi-bin/fh1/…   ← 2026-12-24 起改走 https,其實和主院同一台
 #       惠盛   http://61.66.117.10/cgi-bin/hs1/…   ← 與東區同一台
 #       亞大   https://appointment.auh.org.tw/…
 #       惠和   https://appointment.cmuh.org.tw/…   ← ★主院自己那台★

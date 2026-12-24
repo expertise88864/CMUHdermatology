@@ -548,3 +548,15 @@ def test_the_names_at_the_top_follow_the_order_the_user_gave():
     new = [{"name": name, "doc_no": code} for name, code in (
         ("沒有代號", ""), ("數字大", "105999"), ("D大", "D40000"), ("數字小", "100123"), ("D小", "d9000"))]
     assert in_order([*new, *DEFAULT_DOCTOR_SETTINGS]) == [*_DOCTOR_ORDER, "D小", "D大", "數字小", "數字大", "沒有代號"]
+
+
+def test_a_branch_that_did_not_answer_shows_the_old_count_and_sends_nothing(monkeypatch):
+    """分院這次查不到：留著上次的人數、標成舊的，達門檻也不提醒（2026-12-24）。"""
+    monkeypatch.setattr(calendar_grid, "_stop_alerts_suspended_reason", lambda: "")
+    friday, view = WEDNESDAY + timedelta(days=2), _View()
+    app = _App({"甲": {friday: [_clinic("上午", 20), _clinic("下午", 90, ext_branch="huisheng", unconfirmed=True)]}},
+               {"甲": {(4, "下午"): 60}})
+    app._update_grid_data(MONDAY, view, ("本週",))
+    (main,), (branch,) = view.rows(0, 4, 0), view.rows(0, 4, 1)
+    assert not main.old and branch.old and branch.parts() == ("90", "達門檻") and branch.place == "惠盛醫院"
+    assert not app.alert_frequency

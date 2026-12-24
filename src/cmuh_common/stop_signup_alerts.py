@@ -441,6 +441,8 @@ class StopSignupAlertsMixin:
                     for cur, items in sorted(by_date.items()):
                         for appt_item in items:
                             try:
+                                if isinstance(appt_item, dict) and appt_item.get("unconfirmed"):
+                                    continue   # 分院這次沒有回答，是上次的人數，不能拿來寄提醒
                                 parsed = _parse_appt_item_for_alert(appt_item)
                                 if not parsed:
                                     continue

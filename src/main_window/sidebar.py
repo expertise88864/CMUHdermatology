@@ -36,6 +36,8 @@ PAGES = (
 )
 #: 設定不常用，和上面隔開
 _GAP_BEFORE = "設定"
+#: 下面那一區的文字從 SIDE 開始，第二欄再往右 SECOND；接駁車、值班、燈號都用同一條線，才不會參差不齊（使用者 2026-12-24）
+SIDE, SECOND = 20, 82
 _DOTS = {"ready": theme.GOOD, "busy": theme.LINK, "skipped": theme.NEAR.ink, "off": theme.FADED,
          "loading": theme.FADED, "failed": theme.STOPPED.ink}
 
@@ -142,19 +144,28 @@ def duty_title(text: str) -> str:
     return f"{found[1]}值班　{found[2]}" if found else text
 
 
-class ShuttleLine(tk.Label):
-    """值班上面的一行：往急重症中心的下一班還有幾分鐘。顏色和接駁車頁相同，點了就到那一頁。"""
+class ShuttleLine(tk.Canvas):
+    """值班上面的一行：往急重症中心的下一班還有幾分鐘。顏色和接駁車頁相同，點了就到那一頁。
+
+    底色和選單選到的那一塊一樣寬、一樣圓角；裡面的字對齊下面值班的兩欄。"""
 
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_open: Callable[[], None], now: Callable[[], datetime] = datetime.now) -> None:
-        super().__init__(parent, font=fonts.get(13), anchor="w", justify="left", cursor="hand2", borderwidth=0, padx=fonts.px(6), pady=fonts.px(3))
-        self._now, self.narrow, self._shown = now, False, ("", theme.NORMAL)
+        super().__init__(parent, background=theme.WINDOW, highlightthickness=0, borderwidth=0, cursor="hand2")
+        self._fonts, self._now, self.narrow, self._over = fonts, now, False, False
+        self.shown: tuple[str, theme.Tone, bool] = ("", theme.NORMAL, False)
         self.bind("<Button-1>", lambda _e: on_open())
+        self.bind("<Enter>", lambda _e: self._point(True))
+        self.bind("<Leave>", lambda _e: self._point(False))
         self._tick()
 
     def _tick(self) -> None:
         self.show()
         now = datetime.now()
         self.after(60_100 - now.second * 1000 - now.microsecond // 1000, self._tick)
+
+    def _point(self, over: bool) -> None:
+        self._over = over
+        self._draw()
 
     def show(self) -> None:
         now = self._now()
@@ -164,10 +175,31 @@ class ShuttleLine(tk.Label):
             words = "假日請確認" if shuttle.is_holiday(today) else "今天沒車了" if shuttle.LINES[0].there.times(today) else "今天沒有車"
         else:
             words, tone = shuttle_page.left_text(left), shuttle_page.tone(left)
-        text = f"往急重症\n{words}" if self.narrow else f"往急重症　{words}"
-        if (text, tone) != self._shown:                     # 一分鐘看一次，有變才重畫
-            self._shown = text, tone
-            self.configure(text=text, foreground=tone.ink, background=tone.fill if left <= shuttle_page.SOON and first.date() == today else theme.WINDOW)
+        shown = words, tone, left <= shuttle_page.SOON and first.date() == today
+        if shown != self.shown:                             # 一分鐘看一次，有變才重畫
+            self.shown = shown
+            self._draw()
+
+    def arrange(self, width: int, narrow: bool) -> None:
+        self.narrow = narrow
+        self.configure(width=width, height=self._fonts.px(40 if narrow else 30))
+        self._draw()
+
+    def _draw(self) -> None:
+        self.delete("all")
+        f, (words, tone, soon) = self._fonts, self.shown
+        width, tall = int(self["width"]), int(self["height"])
+        edge = f.px(4 if self.narrow else 10)
+        fill = tone.fill if soon else theme.HOVER if self._over else ""
+        if fill:
+            theme.rounded(self, edge, 0, width - edge, tall - 1, f.px(6), fill)
+        ink, quiet = (tone.ink, tone.ink) if soon else (theme.INK, theme.MUTED)
+        if self.narrow:
+            self.create_text(f.px(8), tall * 0.3, text="往急重症", anchor="w", font=f.get(12), fill=quiet)
+            self.create_text(f.px(8), tall * 0.72, text=words, anchor="w", font=f.get(12, soon), fill=ink)
+        else:
+            self.create_text(f.px(SIDE), tall / 2, text="往急重症", anchor="w", font=f.get(13), fill=quiet)
+            self.create_text(f.px(SIDE) + f.px(SECOND), tall / 2, text=words, anchor="w", font=f.get(13, soon), fill=ink)
 
 
 class Sidebar(tk.Frame):
@@ -181,27 +213,32 @@ class Sidebar(tk.Frame):
         self.pack_propagate(False)
         self._fonts, self._duty, self._version_text = fonts, duty, version
         self._no_text = tk.StringVar(self)
-        self._titles = [tk.StringVar(self, duty_title(head.get())) for head, _name, _vs in duty]
+        self._titles = [(tk.StringVar(self), tk.StringVar(self)) for _one in duty]     # 「今日值班」和「12/22 週二」各在一欄
         for shown, (head, _name, _vs) in zip(self._titles, duty, strict=True):
-            head.trace_add("write", lambda *_a, shown=shown, head=head: shown.set(duty_title(head.get())))
+            def split(*_a: Any, shown: tuple[tk.StringVar, tk.StringVar] = shown, head: tk.StringVar = head) -> None:
+                for var, text in zip(shown, (*duty_title(head.get()).split("　", 1), ""), strict=False):
+                    var.set(text)
+
+            split()
+            head.trace_add("write", split)
         self._narrow: bool | None = None
         self._state = HotkeyStatus("loading", "熱鍵載入中")
         self.nav = NavList(self, fonts, on_open)
         self.nav.pack(side="top", anchor="nw")
 
         self._version = tk.Label(self, textvariable=version, font=fonts.get(11), background=theme.WINDOW,
-                                 foreground=theme.FADED, anchor="w", padx=0, pady=0)
+                                 foreground=theme.FADED, anchor="w", padx=0, pady=0, borderwidth=0)
         self._version.pack(side="bottom", fill="x")
         self._hotkey = tk.Frame(self, background=theme.WINDOW)
         self._hotkey.pack(side="bottom", fill="x")
         self._hotkey.columnconfigure(1, weight=1)
         self._dot = tk.Canvas(self._hotkey, width=fonts.px(10), height=fonts.px(10), background=theme.WINDOW,
                               highlightthickness=0)
-        self._dot.create_oval(1, 1, fonts.px(9), fonts.px(9), outline="", fill=theme.FADED, tags="dot")
+        self._dot.create_oval(0, 0, fonts.px(9), fonts.px(9), outline="", fill=theme.FADED, tags="dot")
         self._title = tk.Label(self._hotkey, font=fonts.get(13, True), background=theme.WINDOW, foreground=theme.INK,
-                               anchor="w", justify="left", padx=0, pady=0)
+                               anchor="w", justify="left", padx=0, pady=0, borderwidth=0)
         self._hint = tk.Label(self._hotkey, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED,
-                              anchor="w", justify="left", padx=0, pady=0)
+                              anchor="w", justify="left", padx=0, pady=0, borderwidth=0)
         self.lights = tk.Canvas(self, background=theme.WINDOW, highlightthickness=0, cursor="hand2",
                                 height=fonts.px(24))
         self.lights.pack(side="bottom", anchor="w")
@@ -210,6 +247,8 @@ class Sidebar(tk.Frame):
             self.lights.create_text(0, 0, text="上班", anchor="w", font=fonts.get(13), fill=theme.INK),
             self.lights.create_oval(0, 0, 0, 0, fill="gray", outline="gray"),
             self.lights.create_text(0, 0, text="下班", anchor="w", font=fonts.get(13), fill=theme.INK))
+        self._line = tk.Frame(self, background=theme.LINE, height=1)
+        self._line.pack(side="bottom", fill="x")
         self._duty_box = tk.Frame(self, background=theme.WINDOW)
         self._duty_box.pack(side="bottom", fill="x")
         self.shuttle = ShuttleLine(self, fonts, lambda: on_open("接駁車資訊"))
@@ -222,24 +261,24 @@ class Sidebar(tk.Frame):
             return
         self._narrow = narrow
         f = self._fonts
-        width, side = f.px(self.NARROW if narrow else self.WIDE), f.px(8 if narrow else 20)
+        width, side = f.px(self.NARROW if narrow else self.WIDE), f.px(8 if narrow else SIDE)
         self.configure(width=width)
         self.nav.arrange(width, narrow)
         # 窄的放不下版本號；視窗標題也有
         self._version.configure(textvariable=self._no_text if narrow else self._version_text)
-        self._version.pack_configure(padx=(side, 0), pady=(f.px(4), f.px(8)))
+        self._version.pack_configure(padx=(side, 0), pady=(f.px(6), f.px(8)))
         self._hotkey.pack_configure(padx=(side, f.px(4)), pady=(f.px(4), 0))
-        self._duty_box.pack_configure(padx=(side, 0), pady=(0, f.px(8)))
-        self.shuttle.narrow = narrow
-        self.shuttle.show()
-        self.shuttle.pack_configure(padx=(side - f.px(4), 0), pady=(0, f.px(4)))
+        self._duty_box.pack_configure(padx=(side, 0), pady=0)
+        self._line.pack_configure(padx=(side, f.px(8 if narrow else 12)), pady=f.px(3 if narrow else 8))
+        self.shuttle.pack_configure(pady=(0, f.px(2 if narrow else 8)))
+        self.shuttle.arrange(width, narrow)
         self._place_lights(side, narrow)
         self._place_duty(narrow)
         self._place_hotkey(width - side - f.px(6), narrow)
 
     def _place_lights(self, side: int, narrow: bool) -> None:
-        f, r, gap = self._fonts, self._fonts.px(10), self._fonts.px(15)
-        spots = (((side, 0), (side, 1)) if narrow else ((side, 0), (side + f.px(72), 0)))
+        f, r, gap = self._fonts, self._fonts.px(9), self._fonts.px(15)
+        spots = (((side, 0), (side, 1)) if narrow else ((side, 0), (side + f.px(SECOND), 0)))
         line = f.px(20)
         for (x, row), light, text in zip(spots, (self.light_in, self.light_out), (self.text_in, self.text_out),
                                          strict=True):
@@ -256,19 +295,23 @@ class Sidebar(tk.Frame):
 
         def label(var: tk.StringVar, ink: str, parent: tk.Misc = self._duty_box) -> tk.Label:
             return tk.Label(parent, textvariable=var, font=f.get(12 if narrow else 13), foreground=ink,
-                            background=theme.WINDOW, anchor="w", padx=0, pady=0)
+                            background=theme.WINDOW, anchor="w", padx=0, pady=0, borderwidth=0)
 
+        self._duty_box.columnconfigure(0, minsize=0 if narrow else f.px(SECOND))
         for i, (_head, name, vs) in enumerate(self._duty):
-            above = (f.px(6), 0)
-            title = tk.Label(self._duty_box, text=("今日", "週六")[i], font=f.get(12), foreground=theme.MUTED,
-                             background=theme.WINDOW, padx=0, pady=0) if narrow else label(self._titles[i], theme.MUTED)
-            title.grid(row=i * 3, column=0, columnspan=2, sticky="w", pady=above)
-            label(name, theme.INK).grid(row=i * 3 + 1, column=0, sticky="w")
+            above = (f.px(9 if i else 0), f.px(1 if narrow else 3))
+            if narrow:
+                tk.Label(self._duty_box, text=("今日", "週六")[i], font=f.get(12), foreground=theme.MUTED,
+                         background=theme.WINDOW, padx=0, pady=0, borderwidth=0).grid(row=i * 3, column=0, sticky="w", pady=above)
+            else:
+                for column, var in enumerate(self._titles[i]):
+                    label(var, theme.MUTED).grid(row=i * 3, column=column, sticky="w", pady=above)
+            label(name, theme.INK).grid(row=i * 3 + 1, column=0, sticky="w", pady=(0, f.px(1)))
             second = tk.Frame(self._duty_box, background=theme.WINDOW)
             second.grid(row=i * 3 + (2 if narrow else 1), column=0 if narrow else 1, sticky="w",
-                        padx=0 if narrow else (f.px(12), 0))
+                        padx=0)
             tk.Label(second, text="VS", font=f.get(11), foreground=theme.MUTED, background=theme.WINDOW,
-                     padx=0, pady=0).pack(side="left", padx=(0, f.px(3)))
+                     padx=0, pady=0, borderwidth=0).pack(side="left", padx=(0, f.px(3)))
             label(vs, theme.INK, second).pack(side="left")
 
     def _place_hotkey(self, width: int, narrow: bool) -> None:

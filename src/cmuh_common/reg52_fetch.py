@@ -59,7 +59,10 @@ _reg52_external_tls = threading.local()
 # ★★★ 明文 HTTP 來源：傳輸過程不可信 ★★★
 # （2026-08-02 外部 code review P2-03）
 #
-# 東區與惠盛走 `http://61.66.117.10`：**沒有 TLS，也沒有主機名可驗證**。
+# ★2026-12-24 起沒有任何來源走明文 HTTP★ 東區與惠盛原本是 `http://61.66.117.10`：
+# 院方已不開放那台的 80 埠（實測一律逾時，2026 年 5 月起的紀錄也沒有成功過），
+# 而它就是 `appointment.cmuh.org.tw`，同樣的路徑走 https 正常，所以改了網址。
+# 下面說明當時的威脅，以後若有來源又只能走明文時適用：**沒有 TLS，也沒有主機名可驗證**。
 # 在院內網路上任何位於路徑上的裝置（交換器、Wi-Fi AP、被入侵的同網段機器、
 # 被投毒的 ARP/DNS）都可以【無聲地改寫】回應內容，而我們完全看不出來。
 # 惠和與亞大走 https。★但「走 https」不等於「驗證過對方是誰」★——見下面
@@ -73,10 +76,6 @@ _reg52_external_tls = threading.local()
 #   * 對應處置在 `reg52_parse`：所有從這些頁面來的數值都要**先過範圍檢查**
 #     （見 `_MAX_PLAUSIBLE_APPT_COUNT` / `_MAX_ROOM_LEN`），且頁面文字
 #     **一律不進 log／稽核帳本**（維護頁可能夾帶任何東西）。
-#
-# ★為什麼不直接改成 https★ 沒有辦法在這裡驗證院方那台主機有沒有開 443、
-# 憑證是否對得上（它用的是 IP，憑證幾乎不可能匹配）。沒實測過就改，等於把
-# 「資料可能被竄改」換成「整個來源直接不通」。要改需要在院內實測後再動。
 #
 # ★[外審第三輪 R3-P2-02] 「走 https」不等於「驗證過對方是誰」★
 # 上面那段原本寫著「惠和與亞大走 https,不在此列」—— 那句話不準確。
@@ -93,7 +92,7 @@ _reg52_external_tls = threading.local()
 # 「安全宣稱還在、實際保護沒了」。所以下面用 URL + `http_client.is_internal()`
 # 現算 —— 日後有人把某台主機加進 INTERNAL_HOSTS(等於關掉它的驗證),
 # 對應分院的標示會自動出現(有測試釘住這個性質)。
-PLAINTEXT_REG52_SOURCES = ("east", "huisheng")
+PLAINTEXT_REG52_SOURCES: tuple[str, ...] = ()
 
 #: 傳輸信任等級。plaintext=完全沒有 TLS;unverified_tls=有加密但沒驗身分;
 #: verified=正常 HTTPS(憑證有驗);unknown=這個代碼不是我們認得的分院。
@@ -196,16 +195,14 @@ def is_plaintext_source(ext_branch) -> bool:
     """
     return transport_trust(ext_branch) == TRUST_PLAINTEXT
 
-# 東區分院掛號（與主院 appointment.cmuh.org.tw 不同主機）
-# ★明文 HTTP★ 見上面 PLAINTEXT_REG52_SOURCES
-EAST_DISTRICT_REG52_URL = "http://61.66.117.10/cgi-bin/fh1/reg52.cgi"
+# 東區分院掛號（與主院同網域，路徑為 fh1/reg52.cgi）
+EAST_DISTRICT_REG52_URL = "https://appointment.cmuh.org.tw/cgi-bin/fh1/reg52.cgi"
 
 # 惠和醫院掛號（與主院同網域，路徑為 wh1/reg52.cgi）
 HUIHE_REG52_URL = "https://appointment.cmuh.org.tw/cgi-bin/wh1/reg52.cgi"
 
-# 惠盛醫院掛號（與東區同主機 61.66.117.10，路徑為 hs1/reg52.cgi）
-# ★明文 HTTP★ 見上面 PLAINTEXT_REG52_SOURCES
-HUISHENG_REG52_URL = "http://61.66.117.10/cgi-bin/hs1/reg52.cgi"
+# 惠盛醫院掛號（與主院同網域，路徑為 hs1/reg52.cgi）
+HUISHENG_REG52_URL = "https://appointment.cmuh.org.tw/cgi-bin/hs1/reg52.cgi"
 
 # 臺中市立老人復健綜合醫院（老人醫院）掛號
 # ★與主院、惠和同網域(appointment.cmuh.org.tw)，路徑為 tcmc/reg52.cgi★

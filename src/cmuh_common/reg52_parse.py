@@ -39,7 +39,7 @@ from cmuh_common.appt_utils import (
 # --- 模組級 Regex 常數 (只 compile 一次，避免每次呼叫重複編譯) ---
 _RE_COUNT_DIGIT = re.compile(r'(\d+)')          # 用於 _update_grid_data 計算人數
 
-_RE_ROOM        = re.compile(r'\(([A-Za-z0-9]+診)\)')  # 診間號:含字母前綴(如 A101診)+純數字(101診)
+_RE_ROOM        = re.compile(r'\(([A-Za-z0-9]+\s*診)\)')  # 分院寫成「(303 診)」，中間有空白; 診間號:含字母前綴(如 A101診)+純數字(101診)
 
                                                  # [2026-06-19] 原本只配 \d+診 → 漏掉含字母前綴的診間(如 A101診)→ 止掛信顯示「診間未提供」
 _RE_COUNT_APPT  = re.compile(r'已掛號：(\d+)')   # 用於 check_appointment_count 掛號數
@@ -101,6 +101,7 @@ def _bounded_room(raw: str, where: str) -> str:
     ★不截斷★ 截斷會生出一個看起來合理、實際上是編造的診間號，而診間號會被
     印在止掛通知裡 —— 寧可說「未提供」，不要說一個錯的。
     """
+    raw = "".join(raw.split())              # 分院寫成「303 診」
     room = raw or ""
     if len(room) > _MAX_ROOM_LEN:
         logging.warning("%s：忽略過長的診間號（%d 字）", where, len(room))
@@ -341,7 +342,7 @@ def _parse_fh_like_weekly_schedule(soup, ext_branch):
 
 
 def parse_east_fh1_schedule(soup):
-    """東區 61.66.117.10 fh1/reg52 週表。"""
+    """東區 fh1/reg52 週表。"""
     return _parse_fh_like_weekly_schedule(soup, "east")
 
 
@@ -351,7 +352,7 @@ def parse_huihe_schedule(soup):
 
 
 def parse_huisheng_schedule(soup):
-    """惠盛 61.66.117.10 hs1/reg52 週表。"""
+    """惠盛 hs1/reg52 週表。"""
     return _parse_fh_like_weekly_schedule(soup, "huisheng")
 
 

@@ -384,6 +384,7 @@ class CalendarGridMixin:
                                 session_name   = appt_item.get('session', '')
                                 ext_branch     = _appt_dict_ext_branch(appt_item)
                                 raw_count      = appt_item.get('count', 0)
+                                unsure         = bool(appt_item.get("unconfirmed"))
                                 room           = appt_item.get('room', '')
                                 is_stopped_signup = appt_item.get('is_stopped', False)
                                 if raw_count == 0 and is_stopped_signup:
@@ -394,7 +395,7 @@ class CalendarGridMixin:
                             else:
                                 parts = appt_item.split('|')
                                 status_part = parts[0]
-                                ext_branch = None
+                                ext_branch, unsure = None, False
                                 is_stopped_signup = False
                                 room = ""
                                 for p in parts[1:]:
@@ -471,7 +472,7 @@ class CalendarGridMixin:
                                                 if alert_threshold is not None and tag not in ('full', 'dayoff', 'no_clinic', 'session_past') and count >= alert_threshold:
                                                     tag = 'alert'
 
-                                                if tag == 'full' and not is_future and not is_stopped_signup:
+                                                if tag == 'full' and not is_future and not is_stopped_signup and not unsure:
                                                     # [R2-P2-01 B案] 設定無法證明版本 → 暫停止掛提醒
                                                     #   (在 claim 之前擋:不佔提醒次數,復原完成自動恢復)。
                                                     if _stop_alerts_suspended_reason():
@@ -638,7 +639,7 @@ class CalendarGridMixin:
                                     brank = 0
                                 sort_key = (dayoff_tier, zone_bucket, brank, doc_order_idx)
 
-                                display_data[session_name][slot_key] = (display_name, place, status_text, tag, sort_key)
+                                display_data[session_name][slot_key] = (display_name, place, status_text, tag, unsure, sort_key)
 
                 for doc_name, session_name, is_self_paid in self._master_schedule_by_weekday.get(weekday_idx, ()):
                     key_main = (doc_name, None)
@@ -652,7 +653,7 @@ class CalendarGridMixin:
                         suffix = "*" if is_self_paid else ""
                         # 主院預設列無掛號資料＝休診：置底；區域視為本院其他診間
                         sort_key = (1, len(_OVERVIEW_PRIMARY_ROOMS), 0, order_map.get(doc_name, 99))
-                        display_data[session_name][key_main] = (doc_name + suffix, "", status_text, tag, sort_key)
+                        display_data[session_name][key_main] = (doc_name + suffix, "", status_text, tag, False, sort_key)
 
                 # 東區慣例推論：其他「同星期幾」曾出現東區同診別，當日卻無東區列時，補「休診」(與網頁未列東區休診之情形)
                 if show_ext_clinics:
@@ -673,13 +674,14 @@ class CalendarGridMixin:
                                 doc_name, "東區分院",
                                 "休診",
                                 "dayoff",
+                                False,
                                 (1, len(_OVERVIEW_PRIMARY_ROOMS) + 1, 0, order_map.get(doc_name, 99)),
                             )
 
                 days.append(Day(
                     date_text, weekday_text, today=not is_future and current_date == today_date,
                     sessions=tuple(
-                        tuple(Row(name, place, status, tag, old=name.removesuffix("*") in stale) for name, place, status, tag, _order
+                        tuple(Row(name, place, status, tag, old=unsure or name.removesuffix("*") in stale) for name, place, status, tag, unsure, _order
                               in sorted(display_data[session_name].values(), key=lambda row: row[-1]))
                         for session_name in SESSIONS)))
 

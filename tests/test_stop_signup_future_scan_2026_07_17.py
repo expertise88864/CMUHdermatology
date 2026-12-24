@@ -197,6 +197,18 @@ def test_stale_startup_cache_is_not_alerted(monkeypatch):
     assert len(mails) == 1
 
 
+def test_a_count_left_from_last_time_is_not_alerted(monkeypatch):
+    """分院這次沒有回答時留在總覽上的舊人數，不能寄提醒（2026-12-24）。"""
+    clinic = {"session": "晚上", "count": 200, "ext_branch": "huisheng", "unconfirmed": True}
+    app, _ = _app(monkeypatch, {date(2026, 7, 29): [clinic]})
+    mails = _dispatch_sync(monkeypatch, app)
+    app._scan_future_stop_signup_alerts(today=date(2026, 7, 17))
+    assert mails == []
+    del clinic["unconfirmed"]
+    app._scan_future_stop_signup_alerts(today=date(2026, 7, 17))
+    assert len(mails) == 1
+
+
 def test_only_final_live_payload_unlocks_scanning():
     """[codex P2] UiClinicDataMessage 有多種來源:磁碟舊快取 fallback、漸進式部分結果、
     快照重播、錯誤 payload,以及最後那筆完整成功的即時資料。只有最後那種可以解鎖遠期止掛

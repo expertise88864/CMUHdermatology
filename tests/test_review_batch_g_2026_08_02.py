@@ -247,7 +247,7 @@ class TestUntrustedPlaintextSources:
                 if node.value.value.startswith("http://"):
                     plaintext += [t.id for t in node.targets
                                   if isinstance(t, ast.Name)]
-        assert plaintext, "找不到任何明文 URL（測試失效了）"
+        assert rf.EAST_DISTRICT_REG52_URL and rf.HUISHENG_REG52_URL      # 名字還在，上面才找得到
         declared = set(rf.PLAINTEXT_REG52_SOURCES)
         for name in plaintext:
             key = name.split("_")[0].lower()
@@ -398,7 +398,7 @@ class TestUntrustedPlaintextSources:
             f"這些地方建了止掛提醒訊息卻沒有標註不可信來源：{missing}")
 
     @pytest.mark.parametrize("branch,marked", [
-        ("east", True), ("huisheng", True),
+        ("east", False), ("huisheng", False),       # 2026-12-24 起改走 https
         ("huihe", False), ("auh", False), ("", False), (None, False),
     ])
     def test_only_plaintext_branches_are_classified_untrusted(self, branch,
@@ -418,7 +418,7 @@ class TestUntrustedPlaintextSources:
         counts = [a["count"] for slots in parsed.values() for a in slots]
         assert counts == [130], "看起來合理的偽造值本來就擋不住 —— 它會照樣進來"
 
-        assert rf.is_plaintext_source("east") is True
+        assert rf.transport_note("east") and rf.transport_note("huisheng")
         assert "無法驗證" in rf.UNVERIFIED_TRANSPORT_NOTE
 
     def test_the_note_does_not_overstate_what_we_know(self):
