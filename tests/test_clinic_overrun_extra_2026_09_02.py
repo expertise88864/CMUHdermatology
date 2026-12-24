@@ -27,6 +27,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main as m  # noqa: E402
 from cmuh_common import floating_clinic  # noqa: E402
+from main_window.clinic_tab import _is_called  # noqa: E402
+from main_window.today_sessions import TodaySessions  # noqa: E402
 
 
 class _Var:
@@ -45,6 +47,7 @@ class _Host:
         self._floating_status_by_room = {}
         self._floating_extra_status_by_room = {}
         self._floating_error_streak = {}
+        self._today_sessions = TodaySessions()
         self.fetched = []
         self._fake_results = {}
 
@@ -75,6 +78,21 @@ class TestTheOverrunRoomsCurrentSessionIsPolled:
         assert h.fetched == [("101", "3")], h.fetched
         ex = h._floating_extra_status_by_room.get("101")
         assert ex is not None and ex.slot and ex.doctor == "王醫師", ex
+
+    @pytest.mark.parametrize("result, seen", [({"light": "5"}, False), ({"light": "--", "waiting": 6}, None),
+                                              ({"light": "5", "is_closed": True}, None)])
+    def test_the_overview_knows_this_session_has_begun(self, monkeypatch, result, seen):
+        """下午拖班、晚診已經開始：總覽的晚上那一節也要寫「看診中」；只有人報到還不算。"""
+        h = _Host()
+        monkeypatch.setattr(m.time, "sleep", lambda _s: None)
+        h._fake_results[("101", "3")] = {"reg64_time_code": "3", "doc_name": "王醫師", **result}
+        h._poll_overrun_current_sessions([("101", "3")])
+        assert h._today_sessions.ended("王醫師", "晚上") is seen
+        assert "101" in h._floating_extra_status_by_room
+
+    @pytest.mark.parametrize("light, called", [("5", True), (182, True), ("--", False), ("0", False), ("", False), (None, False), ("休", False)])
+    def test_a_number_on_the_light_means_it_has_begun(self, light, called):
+        assert _is_called(light) is called
 
     def test_nothing_is_polled_when_no_room_overruns(self, monkeypatch):
         """★不可以每輪都多打★:沒有診間在拖班時,一次額外請求都不該送出。"""

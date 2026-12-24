@@ -115,7 +115,7 @@ def _when(page, day, text):
 def test_it_opens_with_the_main_hospital_to_the_emergency_centre(page):
     words = _words(page.next)
     assert "總院 → 急重症中心" in words and "14" in words and "16:50 開" in words
-    assert "接著  17:00（24 分後）   17:15   17:25" in words
+    assert "接著  17:00   17:15   17:25" in words
 
 
 def test_turning_round_turns_every_line(page):
@@ -285,6 +285,36 @@ def test_the_dot_leaves_from_where_people_get_on_and_rests_when_the_page_is_hidd
     window.destroy()
 
 
+def test_a_bus_on_the_way_is_placed_by_the_timetable():
+    main, city = LINE["main"].there, LINE["city"].there
+    start = _at(WEDNESDAY, "16:50")
+    assert shuttle.on_the_way(main, start) == (start, 0.0, main.ride)
+    half = shuttle.on_the_way(main, start + timedelta(minutes=main.ride / 2))
+    assert half and half.part == pytest.approx(0.5) and half.left == main.ride // 2
+    assert shuttle.on_the_way(main, start + timedelta(minutes=main.ride)) is None       # 到了
+    assert shuttle.on_the_way(main, _at(WEDNESDAY, "06:00")) is None
+    assert shuttle.on_the_way(main, _at(date(2026, 12, 25), "16:51")) is None           # 國定假日
+    ride = shuttle.on_the_way(city, _at(WEDNESDAY, "07:35"))                            # 院方有公布每一站的時間
+    assert ride and ride.part == pytest.approx(0.25) and ride.left == 35
+
+
+def test_every_way_has_a_ride_time():
+    for _key, way in WAYS:
+        assert way.later or 0 < way.ride <= 60
+
+
+def test_the_stops_line_only_moves_while_a_bus_is_on_the_way(page):
+    """使用者 2026-12-24：告示牌下面不要一直動；車開走以後才照推估的車程慢慢走。"""
+    page.choose(LINE["main"])
+    _when(page, WEDNESDAY, "16:45")
+    assert "開的車" not in " ".join(_words(page.stops)) and page.stops.itemcget("ride", "state") == "hidden"
+    half = _at(WEDNESDAY, "16:50") + timedelta(minutes=LINE["main"].there.ride / 2)
+    _when(page, WEDNESDAY, f"{half:%H:%M}")
+    assert "16:50 開的車，約 2 分後到" in _words(page.stops)
+    start, end, y = page._ride
+    assert page.stops.itemcget("ride", "state") == "normal" and page.stops.coords("ride") == pytest.approx([(start + end) / 2, y], abs=2)
+
+
 def test_the_dot_runs_also_when_windows_animations_are_off(tk_root):
     """2026-12-24 使用者回報：院內電腦關了動畫效果，圓點就不見了。"""
     source = inspect.getsource(shuttle_map)
@@ -303,6 +333,8 @@ def test_the_same_picture_is_drawn_only_once(page, monkeypatch):
     """滑鼠指來指去和每分鐘更新時不能重畫底圖，不然會頓。"""
     page._point("asia")
     page._point("")
+    page.map._since = shuttle_map.time.monotonic()
+    monkeypatch.setattr(page, "_show_second", lambda _now: None)      # 時鐘的圓點每秒走一格，本來就要換圖
     drawn = []
     monkeypatch.setattr(shuttle_map.art, "Sheet", lambda *_a: drawn.append(1))
     page._point("asia")
@@ -383,6 +415,21 @@ def test_opening_the_page_again_and_midnight_both_go_back_to_today(page, monkeyp
     assert page.kind.get() == 5
 
 
+def test_the_clock_shows_seconds_and_only_a_new_minute_draws_again(page, monkeypatch):
+    drawn = []
+    monkeypatch.setattr(page, "winfo_viewable", lambda: True)
+    page._now = lambda: datetime(2026, 12, 23, 16, 36, 7)
+    page.show()
+    monkeypatch.setattr(page, "_draw_next", lambda *_a: drawn.append(_a[-1]))
+    page._now = lambda: datetime(2026, 12, 23, 16, 36, 8)
+    page._tick()
+    assert page.next.itemcget("minute", "text") == "16:36" and page.next.itemcget("second", "text") == "08" and not drawn and page._timer
+    page._now = lambda: datetime(2026, 12, 23, 16, 37, 0)
+    page._tick()
+    page._stop()
+    assert drawn == [datetime(2026, 12, 23, 16, 37, 0)]
+
+
 def test_a_day_chosen_after_a_night_on_another_page_stays(page, monkeypatch):
     page._today = date(2026, 12, 22)
     page._opened()
@@ -400,7 +447,7 @@ def test_other_situations_are_explained(page):
     assert "今天沒有車" in _when(page, date(2026, 12, 27), "10:00")
     assert "開車中" in _when(page, WEDNESDAY, "16:50")
     page._line = LINE["peide"]
-    assert "還有 1 小時 39 分" in _when(page, WEDNESDAY, "16:36") and "19:50（3 小時 14 分後，末班）" in _when(page, WEDNESDAY, "16:36")
+    assert "還有 1 小時 39 分" in _when(page, WEDNESDAY, "16:36") and "接著  19:50（末班）" in _when(page, WEDNESDAY, "16:36")
 
 
 def test_nothing_runs_in_the_background_while_the_page_is_hidden(page):

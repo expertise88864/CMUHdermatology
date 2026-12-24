@@ -26,7 +26,7 @@ HOVER_MS = 35                               # 指到的那一列馬上亮；停�
 LEAVE_MS = 90                               # 離開這麼久才熄；列與列之間有縫，經過時不能閃
 _COUNT = re.compile(r"^(\d+)人(.*)$")
 _TONES = {"full": theme.STOPPED, "alert": theme.NEAR,
-          "dayoff": theme.OFF, "no_clinic": theme.OFF, "session_past": theme.OFF}
+          "dayoff": theme.OFF, "no_clinic": theme.OFF, "session_past": theme.OFF, "session_running": theme.DONE}
 #: 窄螢幕放不下全名時的分院簡稱
 _SHORT_PLACE = {"東區分院": "東區", "惠和醫院": "惠和", "惠盛醫院": "惠盛", "老人醫院": "老人"}
 _SHORT_NOTE = {"結束看診": "看完", "看診中": "看診", "已額滿": "額滿"}
@@ -381,7 +381,10 @@ class CalendarView(tk.Canvas):
         place = row.place
         room = note_x - f.px(3) - place_x
         if place_font.measure(place) + note_w > room:
-            place, note = _SHORT_PLACE.get(place, place), _SHORT_NOTE.get(note, note)
+            place, note = _SHORT_PLACE.get(place, place), note.partition("・")[0]
+            note_w = f.get(size - 1).measure(note)
+        if place_font.measure(place) + note_w > room:
+            note = _SHORT_NOTE.get(note, note)
             note_w = f.get(size - 1).measure(note) if note else 0
             if place_font.measure(place) + note_w > room:
                 place = ""                  # 只有右邊開著醫師面板的小螢幕會到這裡；關掉面板就看得到

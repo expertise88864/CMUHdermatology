@@ -32,9 +32,7 @@ def test_code_input_warns_when_nothing_happened():
     for name in ("script_F1_adaptive", "script_F2_adaptive", "script_F3_adaptive"):
         caller = _code_only(inspect.getsource(getattr(main, name)))
         assert "warn_on_silent_failure=False" in caller, f"{name} 不可重複跳窗"
-    for name in ("script_F4_adaptive", "script_F5_adaptive"):
-        caller = _code_only(inspect.getsource(getattr(main, name)))
-        assert "warn_on_silent_failure" not in caller, f"{name} 要保留警告(預設 True)"
+    # F4 選單(2026-12-24)自己說明哪幾個送出、哪幾個還沒:見 test_order_menu_2026_12_24
 
 
 def test_deferred_initialization_isolates_each_step():

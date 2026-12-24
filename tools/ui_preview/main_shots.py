@@ -65,7 +65,7 @@ if os.environ.get("UI_NOW"):         # UI_NOW=13:50：假裝現在是這個時�
     morning = [n for c, n in DOCS for it in app.all_doctors_data[c].get(date.today(), []) if it["session"] == "上午"]
     for i, name in enumerate(morning):
         app._today_sessions.note(name, "上午", ended=i % 3 != 1)
-        app._reg64_last_good_total[(name, "上午")] = 31 + 7 * i
+        app._reg64_last_good_total[(name, "上午")] = (date.today(), 31 + 7 * i)
 off(root, W, H)
 now = datetime.now().timestamp()
 app._live_data_times = {c: now - 600 for c, _n in DOCS[1:]}
@@ -79,7 +79,7 @@ app._heavy_modules_ready = True
 app.last_refresh_text.set("更新: 10:00:00")
 app.status_text.set("狀態: 閒置（最新更新: 10:00:00）")
 app.hotkey_text_label.config(
-    text="F1–F3 照光　F4 冷凍　F5 KOH　F6 診斷碼　F7 門診動態　F8 快速輸入　F9 腫瘤　F10 切片　F11 快速完成　F12 中止"
+    text="F1–F3 照光　F4 醫令　F6 診斷碼　F7 門診動態　F8 快速輸入　F9 腫瘤　F10 切片　F11 快速完成　F12 中止"
 )
 app._refresh_hotkey_state()
 root.after(200, app._refresh_hotkey_state)

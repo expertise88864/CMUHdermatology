@@ -127,7 +127,7 @@ def find_pairs(controls: Sequence[Control], memos: Sequence[Control]) -> tuple[P
     return pairs if max(inside[1:]) < min(between) and min(inside) > -8 else ()
 
 
-def _controls(main: int) -> list[Control]:
+def controls_of(main: int) -> list[Control]:
     """主視窗裡看得見的控制項。"""
     def collect() -> list[Control]:
         found: dict[int, Control] = {}
@@ -145,7 +145,7 @@ def _controls(main: int) -> list[Control]:
     return call_with_timeout(collect, WIN_ENUM_TIMEOUT_SEC, default=[], name="his_diagnosis_controls")
 
 
-def _text(control: Control) -> str:
+def text_of(control: Control) -> str:
     text, ok = _wm_gettext_timeout_ex(control.hwnd)
     if not ok:
         raise Stopped("醫院系統沒有回應，讀不到畫面上的內容。請稍後再按一次。")
@@ -167,19 +167,19 @@ def read_chart() -> Chart:
     box = wintypes.RECT()
     if ctypes.windll.user32.IsIconic(main) or not ctypes.windll.user32.GetWindowRect(main, ctypes.byref(box)):
         raise Stopped("醫院系統的視窗縮小了。請先把它打開再按一次。")
-    controls = _controls(main)
+    controls = controls_of(main)
     memos = find_memos(controls, box.right - box.left)
     pairs = find_pairs(controls, memos) if memos else ()
     if not pairs:
         _log_layout(controls, box)
         raise Stopped("認不出病史、徵候、處置或診斷欄的位置，所以沒有輸入。請確認畫面停在「基本」頁。")
-    codes = tuple((_text(pair.icd10).strip().upper(), _text(pair.icd9).strip().upper()) for pair in pairs)
+    codes = tuple((text_of(pair.icd10).strip().upper(), text_of(pair.icd9).strip().upper()) for pair in pairs)
     if not all((not ten or _ICD10.fullmatch(ten)) and (not nine or _ICD9.fullmatch(nine)) for ten, nine in codes):
         _log_layout(controls, box)
         _record_his_action(SURFACE_HIS_FIELD, "帶入診斷碼", main_hwnd=main, target="field:診斷", outcome=OUTCOME_FAILED,
                            detail=Reason("field_value_unexpected"))
         raise Stopped("診斷欄裡有不像診斷碼的內容，為了避免打錯欄位，沒有輸入。")
-    return Chart(main, memos, tuple(_text(memo) for memo in memos), pairs, codes)
+    return Chart(main, memos, tuple(text_of(memo) for memo in memos), pairs, codes)
 
 
 # ── 輸入 ───────────────────────────────────────────────────────────
@@ -194,14 +194,14 @@ def _same(one: str, other: str) -> bool:
 
 def _same_notes(chart: Chart) -> None:
     check_stop()
-    if _find_hospital_main_window() != chart.main or tuple(_text(memo) for memo in chart.memos) != chart.texts:
+    if _find_hospital_main_window() != chart.main or tuple(text_of(memo) for memo in chart.memos) != chart.texts:
         raise Stopped(_CHANGED)
 
 
 def _still_same(chart: Chart, number: int) -> None:
     _same_notes(chart)
     pair = chart.pairs[number]
-    if (_text(pair.icd10).strip().upper(), _text(pair.icd9).strip().upper()) != chart.codes[number]:
+    if (text_of(pair.icd10).strip().upper(), text_of(pair.icd9).strip().upper()) != chart.codes[number]:
         raise Stopped(_CHANGED)
 
 
@@ -253,9 +253,9 @@ def _brought_out(chart: Chart, number: int, code: str, left: bool = True) -> boo
     deadline = time.monotonic() + _FILLED_WITHIN
     while True:
         check_stop()
-        nine = _text(pair.icd9).strip()
+        nine = text_of(pair.icd9).strip()
         late = time.monotonic() >= deadline
-        if nine and _ICD9.fullmatch(nine) and _same(_text(pair.icd10), code) and (
+        if nine and _ICD9.fullmatch(nine) and _same(text_of(pair.icd10), code) and (
                 not _same(nine, before) or late and left and _moved_on(chart, pair.icd10.hwnd)):
             return True
         if late:

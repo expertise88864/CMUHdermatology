@@ -15,7 +15,6 @@ import ctypes
 import itertools
 import logging
 import threading
-import time
 import tkinter as tk
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -28,9 +27,10 @@ from cmuh_common.his_diagnosis import Chart, Stopped
 from cmuh_common.paths import get_conf_path
 from cmuh_common.ui_layout import ScrollArea
 from cmuh_common.hotkey_modules import hotkey_modules
-from cmuh_common.hotkey_state import SubsystemInterrupted, _hotkey_awaiting_user_scope, check_stop
+from cmuh_common.hotkey_state import SubsystemInterrupted, check_stop
 from cmuh_common.his_window import bring_window_front
 from cmuh_common.window_icon import apply_tk_window_icon
+from main_window.ask_doctor import ask
 from main_window.diagnosis_search import SearchBox, typing_method
 
 if TYPE_CHECKING:
@@ -468,31 +468,5 @@ class DiagnosisFillMixin:
     def _ask_which(self, rows: Sequence[Option], note: tuple[str, str]) -> list[Option] | None:
         """在主執行緒開視窗，這條執行緒等醫師回答；按 F12 會關掉視窗並中止。"""
         search = self._code_search()
-        shown: list[Chooser] = []
-        failed, stopped = threading.Event(), threading.Event()
-
-        def open_window() -> None:
-            if stopped.is_set():                # 還沒輪到開視窗就按了 F12
-                return
-            try:
-                shown.append(Chooser(self.root, self._shell_fonts, rows, search, note))
-                shown[0].show()
-            except Exception:
-                logging.exception("[診斷碼] 勾選視窗開不起來")
-                failed.set()
-
-        if not self._run_on_ui_thread(open_window):
-            return None
-        with _hotkey_awaiting_user_scope():
-            try:
-                while not (shown and shown[0].closed.wait(0.02)):
-                    if failed.is_set():
-                        raise Stopped("勾選視窗開不起來，沒有輸入。")
-                    check_stop()
-                    if not shown:
-                        time.sleep(0.01)
-            except (SubsystemInterrupted, Stopped):
-                stopped.set()
-                self._run_on_ui_thread(lambda: [window.close() for window in shown] and None)       # 排在開視窗的後面，正在開的也關得到
-                raise
-        return shown[0].answer
+        window = ask(self._run_on_ui_thread, lambda: Chooser(self.root, self._shell_fonts, rows, search, note))
+        return window.answer if window else None

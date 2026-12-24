@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""把資料送進 HIS：找主視窗、打醫令代碼、改療程與身份欄。F1–F5、F11 共用。
+"""把資料送進 HIS：找主視窗、打醫令代碼、改療程與身份欄。F1–F4、F11 共用。
 
 三個原則，改這裡的程式時不可以放鬆：
   * **不確定就不寫**：找不到焦點、讀不到原值、原值不像療程，一律停下來請醫師手動；
@@ -16,7 +16,7 @@ import logging
 import re
 import time
 from ctypes import wintypes
-from typing import Callable
+from typing import Callable, NamedTuple
 
 from cmuh_common.action_ledger import (
     OUTCOME_FAILED as _LEDGER_FAILED,
@@ -181,22 +181,61 @@ def _wait_for_code_input_focus(target_hwnd: int, *,
     return 0
 
 
+class CodeCell(NamedTuple):
+    """打過代碼的那一格：種類、左邊界和寬度（同一欄的每一列都一樣）。"""
+    kind: str
+    left: int
+    wide: int
+
+
+def _code_cell(hwnd: int) -> CodeCell:
+    box = wintypes.RECT()
+    ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(box))
+    return CodeCell(_get_class_name_of(hwnd).lower(), box.left, box.right - box.left)
+
+
+def _wait_for_next_code_cell(target_hwnd: int, before: CodeCell, timeout: float = 1.5, poll: float = 0.03) -> int:
+    """接著打下一個代碼時，等游標到同一欄的空格。
+
+    Delphi 的格線整張共用一個輸入框，視窗代號不會變，不能像第一個那樣看「焦點有沒有移開」；
+    改看位置和內容：和上一個代碼同一欄，而且是空的。等不到回 0。"""
+    deadline = time.monotonic() + timeout
+    cell, long = None, -1
+    while time.monotonic() < deadline:
+        focus = _get_thread_focus(target_hwnd)
+        if focus and focus != target_hwnd:
+            cell = _code_cell(focus)
+            if cell.kind == before.kind and abs(cell.left - before.left) <= 3 and abs(cell.wide - before.wide) <= 3:
+                text, ok = _wm_gettext_timeout_ex(focus)
+                if ok and not text.strip():
+                    return focus
+                long = len(text) if ok else -1
+        _sleep_interruptible(poll)
+    logging.warning("[代碼輸入] 等不到同一欄的空格：上一個 %s，現在 %s，內容長度 %d", before, cell, long)      # 不記內容
+    return 0
+
+
 def _script_code_input_adaptive(code: str, label: str = "",
                                   set_療程=None,
-                                  warn_on_silent_failure: bool = True) -> bool:
+                                  warn_on_silent_failure: bool = True,
+                                  trust_focus: bool = True,
+                                  cells: list[CodeCell] | None = None) -> bool:
     """共通流程：找視窗 → SendMessage 觸發代碼輸入 → 等焦點 → 打代碼 → Enter。
     可選 set_療程：完成代碼輸入後動態找頂部「療程」欄並改成該值。
 
     code="" 時跳過 typewrite + Enter（只開啟代碼輸入 dialog，由使用者手動
-    輸入代碼+Enter）。用於 F5 KOH 場景。
+    輸入代碼+Enter）。
 
     warn_on_silent_failure：「什麼都沒發生」時要不要在這裡跳警告視窗。
     [2026-07-26 外審] F1/F2/F3 的呼叫端已有 `_show_light_code_incomplete_warning`,
     那則訊息更重要(會說明 UVB 劑量已經被改、處於半套狀態、該怎麼收拾)。這裡再跳一個
     通用視窗只會擋在前面、延後真正該看的訊息,程式若在第一個視窗開著時結束更會讓它
-    完全不出現。故 F1-F3 傳 False;F4/F5(呼叫端沒有自己的警告)維持 True。
+    完全不出現。故 F1-F3 傳 False;F4 選單會自己說明哪幾個沒打,也傳 False。
 
-    set_療程=None 表示不改 療程（F4 冷凍 / F5 KOH 用）。
+    trust_focus=False：焦點剛被別的視窗搶走、還沒確定回到原位,只收正面辨識出的格線輸入器。
+    cells：連續打好幾個代碼時傳同一個 list；第一個打在哪一欄會記在裡面,之後的只能打在同一欄的空格。
+
+    set_療程=None 表示不改 療程（F4 用）。
     set_療程=1/2/3 用於 F1/F2/F3 照光不同療程次數。
 
     回傳 True 表示代碼輸入與可選療程修改皆確認完成；False 表示任一步驟失敗。"""
@@ -212,7 +251,7 @@ def _script_code_input_adaptive(code: str, label: str = "",
     # 雖然我們用 WM_CHAR 不經 IME，但 _force_ime_english 留著保險（萬一某
     # 控制項對 IME 狀態敏感）
     _force_ime_english(hwnd)
-    previous_focus = _get_thread_focus(hwnd)
+    previous_focus = _get_thread_focus(hwnd) if trust_focus else 0
     menu_id = _his_menu_id("MENU_ID_代碼輸入", hwnd)
     if not menu_id or not _send_yiling_menu_command(hwnd, menu_id):    # 0 = 版本讀不到、不敢送
         logging.warning("[%s] 代碼輸入 menu command 送出失敗", label)
@@ -225,7 +264,10 @@ def _script_code_input_adaptive(code: str, label: str = "",
         _mark_hotkey_action_time()
         return False
     # 等焦點移到醫令代碼欄；快時立即通過，慢時最多等 0.6 秒。
-    focused = _wait_for_code_input_focus(hwnd, previous_focus=previous_focus)
+    focused = (_wait_for_next_code_cell(hwnd, cells[0]) if cells
+               else _wait_for_code_input_focus(hwnd, previous_focus=previous_focus))
+    if focused and cells is not None and not cells:
+        cells.append(_code_cell(focused))
     _force_ime_english(hwnd)
     check_stop()
     # code 非空才打字 + Enter

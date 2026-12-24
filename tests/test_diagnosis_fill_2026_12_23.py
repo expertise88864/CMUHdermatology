@@ -262,7 +262,7 @@ class Hospital:
         monkeypatch.setattr(his.ctypes, "windll", SimpleNamespace(user32=SimpleNamespace(IsIconic=lambda _h: 0, GetWindowRect=rect)))
         monkeypatch.setattr(his, "_FILLED_WITHIN", 0.05)
         for name, stand_in in {
-            "_find_hospital_main_window": lambda: self.main, "_controls": lambda _main: self.controls,
+            "_find_hospital_main_window": lambda: self.main, "controls_of": lambda _main: self.controls,
             "_wm_gettext_timeout_ex": lambda hwnd, **_k: (self.text[hwnd], True), "ensure_hospital_foreground": lambda _h: None,
             "focus_control": lambda _h: self.reachable, "wait_field_focus": lambda _h, **_k: self.reachable,
             "_send_message_timeout_ex": self.select, "send_chars_to_window": self.receive, "_replace_edit_text": self.click,

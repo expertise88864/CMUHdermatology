@@ -37,6 +37,17 @@ from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS
 # 放在 16,000 行的 main.py 中段等於沒人找得到。main.py 仍以同名 import 沿用。
 F8_QUICK_TEXT_DEFAULT = "dtderm25"     # [2026-12-22 使用者定案]
 
+# F4 選單的醫令，由上到下。[2026-12-24 使用者定案：KOH 是 13017]
+ORDER_MENU_DEFAULT = (
+    {"name": "KOH examination", "code": "13017"},
+    {"name": "Cryotherapy-simple", "code": "51021"},
+    {"name": "Liquid nitrogen", "code": "51017"},
+    {"name": "Intradermal injection", "code": "51009"},
+    {"name": "Change dressing", "code": "48011"},
+    {"name": "Remove stitches", "code": "48025"},
+    {"name": "Skin surgery, no suture, each", "code": "51004"},
+)
+
 # 勿擾窗(不跳彈窗的時段)。與 main.py 的 NOTIFY_DO_NOT_DISTURB_* 同值。
 DEFAULT_NOTIFY_DND_START_HOUR = 0
 DEFAULT_NOTIFY_DND_END_HOUR = 8
@@ -59,7 +70,7 @@ def default_threshold_settings() -> dict:
     這支檔案是個大雜燴(門檻、寄信收件人、F8 文字、字體縮放、勿擾、各種開關),
     歷史上沒有一份完整的預設宣告 —— 「還原預設」若只還原門檻就會留下半套狀態。
     """
-    out = dict(DEFAULT_THRESHOLDS)
+    out: dict[str, Any] = dict(DEFAULT_THRESHOLDS)
     out.update({
         # ★[2026-08-05 外審第 5 輪 P2-11] 原廠預設是【關】★
         #   我當天先設成 True(理由:「使用者要的是新增提醒,不是新增一個要自己去勾
@@ -81,6 +92,7 @@ def default_threshold_settings() -> dict:
         "notify_dnd_start_time": f"{DEFAULT_NOTIFY_DND_START_HOUR:02d}:00",
         "notify_dnd_end_time": f"{DEFAULT_NOTIFY_DND_END_HOUR:02d}:00",
         "quick_text_f8": F8_QUICK_TEXT_DEFAULT,
+        "order_menu": [dict(one) for one in ORDER_MENU_DEFAULT],
         # 只在設定檔【沒有】這個鍵時套用。使用者刻意清空時檔案裡是 `[]`(鍵存在),
         # 不會被這份預設復活(同一個坑在 smtp_mail 的帳密快取踩過一次)。
         "alert_email_recipients": mail_contacts.contacts("stop_signup"),
@@ -128,6 +140,7 @@ def _summarize_thresholds(value: Any) -> str:
     return ("止掛提醒的醫師清空、"
             f"止掛提醒收件人={('、'.join(rcpt) if rcpt else '(空)')}、"
             f"F8 文字={value.get('quick_text_f8', '')}、"
+            f"F4 選單 {len(value.get('order_menu') or [])} 項、"
             f"字體縮放={value.get('ui_font_scale', 1.0)}")
 
 

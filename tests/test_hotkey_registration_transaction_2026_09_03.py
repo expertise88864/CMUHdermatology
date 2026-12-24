@@ -3,7 +3,7 @@
 
 `setup_hotkeys()` 開頭 `safe_unhook_all_hotkeys()`,然後 F1~F11 逐一 `add_hotkey`,
 F12(中止=救援鍵)排最後。第 k 鍵拋例外時,前 k-1 鍵★已經掛上而且仍然有效★:
-畫面說「熱鍵註冊失敗」,實際上會對 HIS 寫劑量/計費的 F1~F5 還按得動,而中止鍵
+畫面說「熱鍵註冊失敗」,實際上會對 HIS 寫劑量/計費的 F1~F4 還按得動,而中止鍵
 可能剛好不存在。30 秒後 retry 才會再 unhook_all;第 5 次仍失敗就放棄 → 半套
 熱鍵一直留到手動重啟。
 
@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import main  # noqa: E402
 
-_ALL_KEYS = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"]
+_ALL_KEYS = ["F1", "F2", "F3", "F4", "F6", "F7", "F8", "F9", "F10", "F11", "F12"]
 
 
 class _FakeKeyboard:
@@ -226,9 +226,9 @@ def test_the_registry_really_had_keys_before_the_failure(monkeypatch):
     app.setup_hotkeys()
 
     added = [e[1] for e in kb.events if e[0] == "add"]
-    assert added == _ALL_KEYS[:-1], "F12 之前的九鍵應該都已掛上才對"
+    assert added == _ALL_KEYS[:-1], "F12 之前的每一鍵應該都已掛上才對"
     assert ("raise", "F12") in kb.events
-    assert kb.registry == {}, "所以 rollback 必須把那九鍵全部拔掉"
+    assert kb.registry == {}, "所以 rollback 必須把它們全部拔掉"
 
 
 # ─── 2. ★rollback 本身失敗★:留在 registry 裡的鍵一顆都不會執行 ──────────────
@@ -259,7 +259,7 @@ def test_the_probe_reaches_the_action_when_the_transaction_commits(monkeypatch):
 
 def test_the_abort_key_is_gated_too_when_it_is_the_last_one_in(monkeypatch):
     """失敗在 F12 且 rollback 失敗:F1~F11 全在 registry、F12 不在。這是最危險
-    的一格 —— 會寫劑量的鍵存在、救援鍵不存在;閘門要把前面十一鍵全部封住。"""
+    的一格 —— 會寫劑量的鍵存在、救援鍵不存在;閘門要把前面的鍵全部封住。"""
     kb = _FakeKeyboard(fail_at="F12", unhook_all_raises=True)
     app, actions = _app(monkeypatch, kb)
 
@@ -365,7 +365,7 @@ def test_rollback_happens_before_abbrev_is_reinstalled(monkeypatch):
 
 # ─── 4. retry 仍然有排 ───────────────────────────────────────────────────────
 def test_retry_is_still_scheduled_after_rollback(monkeypatch):
-    kb = _FakeKeyboard(fail_at="F5")
+    kb = _FakeKeyboard(fail_at="F4")
     app, _ = _app(monkeypatch, kb)
 
     app.setup_hotkeys()

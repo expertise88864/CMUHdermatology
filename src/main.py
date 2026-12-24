@@ -4,7 +4,7 @@
 這個檔案的順序（用函式或類別名稱搜尋最快）：
 
 1. 啟動準備：套件檢查、設定、日誌、共用狀態。
-2. HIS 熱鍵 F1–F5、F8–F11：`script_F…_adaptive`；照光劑量的計算規則在 `cmuh_common/uvb_dose.py`。
+2. HIS 熱鍵 F1–F3、F8–F11：`script_F…_adaptive`（F4 在 `main_window/order_menu.py`）；照光劑量的計算規則在 `cmuh_common/uvb_dose.py`。
 3. 門診與掛號：抓取、刷新排程、門診燈號資料。
 4. `AutomationApp`：主視窗、設定頁、月曆表格、燈號小視窗、關閉流程。
 5. 檔尾 `if __name__ == "__main__"`：管理員權限、確認沒有重複開啟、啟動畫面、建立主視窗。
@@ -259,6 +259,7 @@ from cmuh_common.his_input import (
 from cmuh_common.foreground_guard import _run_with_foreground_protector
 from main_window.clinic_widget import ClinicWidgetMixin
 from main_window.diagnosis_fill import DiagnosisFillMixin
+from main_window.order_menu import OrderMenuMixin
 from main_window.clinic_tab import ClinicTabMixin, REG64_MICRO_CACHE_SECONDS
 from main_window.notices import NoticesMixin
 from main_window.calendar_grid import CalendarGridMixin
@@ -2605,14 +2606,6 @@ def script_F3_adaptive():
     return True
 
 
-def script_F5_adaptive():
-    """F5: KOH — 醫令→代碼輸入 → 13017 → Enter (不改療程)。"""
-    logging.info("--- Executing F5 (KOH 13017) ---")
-    ok = _script_code_input_adaptive("13017", label="F5", set_療程=None)
-    logging.info("F5 (KOH): %s", "done" if ok else "skipped")
-    return bool(ok)
-
-
 # =============================================================================
 # F8 — 快速輸入文字 (可在設定頁修改，預設見 settings_defaults)
 # =============================================================================
@@ -4216,14 +4209,6 @@ def _autofill_卡號_from_醫師上次(label: str = "") -> None:
         raise
     except Exception:
         logging.error("[%s 卡號] 自動帶卡號流程例外(已忽略)", label, exc_info=True)
-
-
-def script_F4_adaptive():
-    """F4: 冷凍 — 51017 (no 療程)。"""
-    logging.info("--- Executing F4 (冷凍 51017) ---")
-    ok = _script_code_input_adaptive("51017", label="F4", set_療程=None)
-    logging.info("F4 (冷凍): %s", "done" if ok else "skipped")
-    return bool(ok)
 
 
 # =============================================================================
@@ -6391,29 +6376,6 @@ from cmuh_common.his_window import (
 )
 
 
-def _hotkey_builtin_map_for_profile(profile: str) -> dict:
-    """profile → 熱鍵鍵名 → 內建函式（覆寫載入失敗時回退）。
-
-    新熱鍵配置 (2026-05-18 重排, F11 adaptive 2026-05-19)：
-      F1=照光1, F2=照光2, F3=照光3, F4=冷凍, F5=KOH(13017),
-      F9=腫瘤同意書, F10=切片同意書, F11=快速完成 (adaptive),
-      F12=中止 (special key)
-    F1-F5 + F9 + F10 + F11 全部 adaptive (Win32, 跨解析度)。"""
-    common_adaptive = {
-        "F1": script_F1_adaptive,
-        "F2": script_F2_adaptive,
-        "F3": script_F3_adaptive,
-        "F4": script_F4_adaptive,
-        "F5": script_F5_adaptive,
-        "F9": script_F9_adaptive,
-        "F10": script_F10_adaptive,
-        "F11": script_F11_adaptive,
-    }
-    if profile in ("1920x1080", "1280x1024", "1024x768"):
-        return dict(common_adaptive)
-    return {}
-
-
 def _update_failed_text(errors: list[str]) -> str:
     """更新失敗的提示：接下來怎麼做，加上第一個原因；全部原因在系統日誌。"""
     reason = (errors[0] if errors else "").strip().replace("\n", " ")
@@ -6423,7 +6385,7 @@ def _update_failed_text(errors: list[str]) -> str:
 
 
 # --- 9. UI 與應用程式主體 ---
-class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, DiagnosisFillMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
+class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, DiagnosisFillMixin, OrderMenuMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
     def __init__(self, root: tk.Tk, master_schedule: dict):
         # [perf r5] splash 已顯示 → 此時才載入延後的重量級網路相依(requests/urllib3/bs4)，
         # 填入模組全域供後續抓網函式使用。必須在任何網路呼叫之前(放 __init__ 最前)。
@@ -8527,13 +8489,12 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         try:
             hotkeys_to_register = {}
             hotkey_info_text = ""
-            # 統一熱鍵 (F1-F5 + F9 + F10 + F11 全 adaptive, 跨解析度)
+            # 統一熱鍵 (F1-F4 + F9 + F10 + F11 全 adaptive, 跨解析度)
             _adaptive_descs = {
                 'F1':  (script_F1_adaptive,  "F1: 照光(1) — 51019+療程1"),
                 'F2':  (script_F2_adaptive,  "F2: 照光(2) — 51019+療程2"),
                 'F3':  (script_F3_adaptive,  "F3: 照光(3) — 51019+療程3"),
-                'F4':  (script_F4_adaptive,  "F4: 冷凍 — 51017"),
-                'F5':  (script_F5_adaptive,  "F5: KOH — 13017"),
+                'F4':  (self._order_menu_now, "F4: 醫令選單"),
                 'F6':  (self._fill_diagnoses_now, "F6: 帶入診斷碼"),
                 'F7':  (self._request_floating_clinic_toggle, "F7: 浮動門診動態 顯示/隱藏"),
                 'F8':  (script_F8_quick_text, "F8: 快速輸入文字 (設定頁可改)"),
@@ -8541,7 +8502,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 'F10': (script_F10_adaptive, "F10: 切片同意書"),
                 'F11': (script_F11_adaptive, "F11: 快速完成 (全部完成→疼痛→預約)"),
             }
-            hotkey_info_text = ("F1–F3 照光　F4 冷凍　F5 KOH　F6 診斷碼　F7 門診動態　F8 快速輸入　"
+            hotkey_info_text = ("F1–F3 照光　F4 醫令　F6 診斷碼　F7 門診動態　F8 快速輸入　"
                                 "F9 腫瘤　F10 切片　F11 快速完成　F12 中止")
             if his_disabled_reason:
                 hotkeys_to_register = {'F7': _adaptive_descs['F7']}
@@ -8549,7 +8510,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             else:
                 hotkeys_to_register = dict(_adaptive_descs)
 
-            # ─── 熱鍵守門：F1-F5 嚴格 (僅 TFopdmain)；F9-F12 寬鬆 (含醫院子視窗) ────
+            # ─── 熱鍵守門：F1-F4、F6 嚴格 (僅 TFopdmain)；F9-F12 寬鬆 (含醫院子視窗) ────
             # 使用者反映：
             #   1. F5 在 Chrome 會卡到瀏覽器刷新 → suppress=False (放過 keypress)
             #   2. F1-F5 在 TfrmOpdCS (排檢) 不能執行 → 必須嚴格 (only TFopdmain)
@@ -8573,7 +8534,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 "TFAllergyB",      # 藥物過敏記錄
                 "TFrmAllergyM01",  # 過敏記錄維護-醫師端
             }
-            STRICT_HOTKEYS = {'F1', 'F2', 'F3', 'F4', 'F5', 'F6'}
+            STRICT_HOTKEYS = {'F1', 'F2', 'F3', 'F4', 'F6'}
             NO_GUARD_HOTKEYS = {'F7', 'F8'}  # 跳過 class 檢查，任何 app 都能觸發
 
             def _hotkey_guard(action_fn, key_name, strict):

@@ -51,9 +51,10 @@ from cmuh_common.settings_defaults import (
     group as _settings_group,
     restore_defaults as _restore_settings_defaults,
 )
-from cmuh_common import doctor_directory, doctor_lists
+from cmuh_common import doctor_directory, doctor_lists, his_orders
 from cmuh_common.threshold_policy import ALERTS_KEY, alert_doctors, slot_key, slot_of, slot_words, validate_threshold_entry
 from main_window.alert_settings import AlertTable, MailList
+from main_window.order_menu import OrderList
 
 # _appt_dict_ext_branch / _calendar_branch_sort_rank: 抽到 cmuh_common.appt_utils
 def _doctor_code_sort_key(doc_no) -> tuple:
@@ -82,6 +83,7 @@ class SettingsTabMixin:
         _canary_status_var: tk.StringVar
         _update_clinic_lights_loop: Any
         alert_mails: MailList
+        order_list: OrderList
         alert_table: AlertTable
         doctors_tree: ttk.Treeview
         new_doctor_code_var: tk.StringVar
@@ -180,6 +182,12 @@ class SettingsTabMixin:
                 parent=self.root)
             self._open_settings_category("止掛提醒")
             return
+        orders = self.order_list.value()
+        wrong = his_orders.problem(orders)
+        if wrong:
+            messagebox.showwarning("設定未儲存", f"F4 選單的醫令：{wrong}\n這次沒有存檔，請更正後再按一次儲存。", parent=self.root)
+            self._open_settings_category("F4 醫令")
+            return
         if not self.doctors_tree.get_children():            # 空的名單下次啟動會變回預設，和選的科別對不上
             messagebox.showwarning("設定未儲存", "醫師名單是空的，至少要有一位。\n要整科放回來，請按「重新帶入整科」。", parent=self.root)
             self._open_settings_category("醫師名單")
@@ -233,6 +241,7 @@ class SettingsTabMixin:
         except Exception:
             qt = F8_QUICK_TEXT_DEFAULT
         _new_thresholds['quick_text_f8'] = qt if qt else F8_QUICK_TEXT_DEFAULT
+        _new_thresholds[his_orders.KEY] = his_orders.dump(orders)
         _new_alert_recipients = self.alert_mails.value()
         _new_thresholds['alert_email_recipients'] = list(_new_alert_recipients)
 
@@ -601,6 +610,7 @@ class SettingsTabMixin:
         if getattr(self, 'alert_table', None) is not None:
             self.alert_table.set(self._saved_alerts())
             self.alert_mails.set(self.alert_email_recipients)
+            self.order_list.set(his_orders.load(self.threshold_settings))
         if getattr(self, 'doctors_tree', None) is not None:
             self.refresh_doctors_treeview()
             if {str(one["doc_no"]) for one in self.doctors_list} == {one["doc_no"] for one in DEFAULT_DOCTOR_SETTINGS}:

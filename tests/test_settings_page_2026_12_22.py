@@ -254,6 +254,32 @@ def test_saving_clears_the_mark(window):
     assert window.written["threshold_settings.json"]["stop_alerts"] == {"林書宇": {"2晚上": 90}}
 
 
+def test_the_f4_menu_can_be_changed(window):
+    orders = window.order_list
+    codes = [row.code for row in orders.value()]
+    orders.move(2, 1)
+    orders.remove(0)
+    orders.add()
+    assert _changed(window)
+    name, code = orders._rows[-1]
+    name.set(" 新的醫令 ")
+    code.set("51005")
+    window.save_all_settings()
+    saved = window.written["threshold_settings.json"]["order_menu"]
+    assert [one["code"] for one in saved] == [codes[2], codes[1], *codes[3:], "51005"] and saved[-1]["name"] == "新的醫令"
+    assert not _changed(window)
+
+
+def test_a_wrong_code_in_the_f4_menu_is_not_saved(window, monkeypatch):
+    said = []
+    monkeypatch.setattr(settings_tab.messagebox, "showwarning", lambda _t, text, **_k: said.append(text))
+    window.order_list._rows[1][1].set("5102l")
+    window.save_all_settings()
+    assert "第 2 項" in said[0] and not window.written and window._settings_category.get() == "F4 醫令"
+    window._discard_settings_changes()
+    assert window.order_list.value()[1].code == "51021" and not _changed(window)
+
+
 def test_a_wrong_number_is_shown_where_it_can_be_fixed(window, monkeypatch):
     said = []
     monkeypatch.setattr(settings_tab.messagebox, "showwarning", lambda _t, text, **_k: said.append(text))

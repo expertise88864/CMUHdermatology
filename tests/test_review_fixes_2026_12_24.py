@@ -14,7 +14,7 @@ from cmuh_common.hotkey_state import SubsystemInterrupted
 from dxcodes.book import Book
 from dxcodes.notes import Reader, _three_months_before
 from dxcodes.search import Search
-from main_window import diagnosis_fill as fill
+from main_window import ask_doctor, diagnosis_fill as fill
 
 TODAY = date(2026, 12, 24)
 
@@ -163,7 +163,7 @@ def test_f12_before_the_window_opens_leaves_nothing_behind(monkeypatch, reader):
     def stop():
         raise SubsystemInterrupted("F12")
 
-    monkeypatch.setattr(fill, "check_stop", stop)
+    monkeypatch.setattr(ask_doctor, "check_stop", stop)
     with pytest.raises(SubsystemInterrupted):
         fill.DiagnosisFillMixin._ask_which(app, _rows(3), ("", ""))
     for call in later:

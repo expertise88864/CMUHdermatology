@@ -199,6 +199,16 @@ class CalendarGridMixin:
         text = text if text.endswith("人") else ""
         return (f"{text}結束看診", "session_past") if ended else (f"{text}看診中", "session_running")
 
+    def _is_running(self, doctor, session, branch=None):
+        """門診動態看到這一節已經開始叫號、還沒關診。沒有監看的診間不知道，照平常顯示。"""
+        return not branch and self._today_sessions.ended(doctor, session) is False
+
+    @staticmethod
+    def _running_text(status_text, tag):
+        """看診中的那一格：人數照舊，額滿、止掛接在後面。例：「95人看診中・已額滿」。"""
+        number, note = Row("", "", status_text, tag).parts()
+        return f"{number}人" * bool(number) + "看診中" + (f"・{note}" if note and tag in ("full", "alert") else "")
+
     def _calendar_today_session_ended_text(self, doc_name, session_name):
         """今日該診別已過顯示時段：優先門診動態總掛號，否則最近一次成功人數，再否則「逾時」。"""
         pair = self._reg64_total_for_calendar_cell(doc_name, session_name)
@@ -641,6 +651,8 @@ class CalendarGridMixin:
                                     brank = 0
                                 sort_key = (dayoff_tier, zone_bucket, brank, doc_order_idx)
 
+                                if not is_future and current_date == today_date and not is_timeout and self._is_running(doc_name, session_name, ext_branch):
+                                    status_text, tag = self._running_text(status_text, tag), "session_running"
                                 display_data[session_name][slot_key] = (display_name, place, status_text, tag, unsure, sort_key)
 
                 for doc_name, session_name, is_self_paid in self._master_schedule_by_weekday.get(weekday_idx, ()):
@@ -651,6 +663,8 @@ class CalendarGridMixin:
                         if not is_future and current_date == today_date:
                             if today_status := self._today_status(doc_name, session_name, now_time):
                                 status_text, tag = today_status
+                            elif self._is_running(doc_name, session_name):
+                                status_text, tag = self._running_text("", ""), "session_running"
 
                         suffix = "*" if is_self_paid else ""
                         # 主院預設列無掛號資料＝休診：置底；區域視為本院其他診間

@@ -366,8 +366,6 @@ def test_hotkey_scripts_return_completion_status():
         "script_F1_adaptive",
         "script_F2_adaptive",
         "script_F3_adaptive",
-        "script_F4_adaptive",
-        "script_F5_adaptive",
         "script_F9_adaptive",
         "script_F10_adaptive",
         "script_F11_adaptive",

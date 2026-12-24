@@ -5,6 +5,7 @@ Tk 的 Canvas 畫斜線和圓角會有鋸齒，所以這些先用 Pillow 畫成�
 """
 from __future__ import annotations
 
+import math
 import tkinter as tk
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -14,6 +15,7 @@ GROUND, ROAD = "#E8EEF3", "#FFFFFF"                 # 路線圖的底、路
 CAMPUS, PATH = "#F8FAFC", "#E3EAF1"                 # 院區、院區裡的路
 RUNS, OVER_TODAY = "#A9B8C6", "#C5CFD9"             # 沒選到的路線：今天還有車、今天沒有車
 BLUE, DEEP = "#2B5F8C", "#234E75"
+TRACK = "#D3E0EB"                                   # 停靠站那條線還沒走到的部分
 _Point = tuple[float, float]
 
 
@@ -133,6 +135,39 @@ def board(width: int, height: int, radius: float, fill: str, strip: float) -> An
     layer.putalpha(ImageChops.multiply(dark, sheet.image.getchannel("A")))
     sheet.image.alpha_composite(layer)
     return sheet.done("#FFFFFF")
+
+
+def clock(width: int, height: int, radius: float, at: _Point, r: float, second: int) -> Any:
+    """時鐘：和路線圖同一塊底色，外圈是一條路線，圓點一分鐘走一圈，就是秒針。"""
+    def spot(turn: float, far: float) -> _Point:
+        return at[0] + math.sin(turn * math.tau) * far, at[1] - math.cos(turn * math.tau) * far
+
+    sheet = Sheet(width, height)
+    sheet.box(0, 0, width, height, radius, GROUND)
+    thick = r * 0.085
+    sheet.ring(at, r + thick * 1.6, ROAD)
+    sheet.ring(at, r + thick / 2, PATH)
+    sheet.ring(at, r - thick / 2, ROAD)
+    if second:
+        sheet.line([spot(n / 240, r) for n in range(second * 4 + 1)], BLUE, thick)
+    x, y = spot(second / 60, r)
+    ball = thick * 1.25
+    sheet.shade(x - ball, y - ball * 0.8, x + ball, y + ball * 1.2, ball, ball * 0.25, 120)
+    sheet.ring((x, y), ball, "#FFFFFF", BLUE, ball * 0.36)
+    return sheet.done("#FFFFFF")
+
+
+def track(width: float, thick: float) -> Any:
+    """停靠站那條淡色的線。"""
+    sheet = Sheet(width + thick, thick, -thick / 2, -thick / 2)
+    sheet.line([(0, 0), (width, 0)], TRACK, thick)
+    return sheet.done()
+
+
+def stop(r: float, fill: str) -> Any:
+    sheet = Sheet(r * 3, r * 3, -r * 1.5, -r * 1.5)
+    sheet.ring((0, 0), r, fill, BLUE, r * 0.38)
+    return sheet.done()
 
 
 def dot(r: float) -> Any:

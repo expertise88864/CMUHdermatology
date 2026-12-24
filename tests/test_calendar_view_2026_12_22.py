@@ -139,10 +139,35 @@ def test_a_clinic_that_runs_late_stays_until_it_really_closes(today_app):
 
 def test_a_clinic_that_closes_early_is_shown_as_finished(today_app):
     assert _today_rows(today_app, 1)["甲"] == ("31", "", "normal")
-    today_app._today_sessions.note("甲", "下午", ended=False)
-    assert _today_rows(today_app, 1)["甲"] == ("31", "", "normal")                # 還沒到結束時間，照平常
     today_app._today_sessions.note("甲", "下午", ended=True)
     assert _today_rows(today_app, 1)["甲"] == ("33", "結束看診", "session_past")
+
+
+@pytest.mark.parametrize("item, threshold, shown", [
+    ({"count": 31}, 0, ("31", "看診中")),
+    ({"count": 31, "is_stopped": True}, 0, ("31", "看診中・止掛")),
+    ({"count": 55}, 60, ("55", "看診中・將滿")), ({"count": 60}, 60, ("60", "看診中・達門檻")),
+    ({"count": "已額滿"}, 0, ("33", "看診中・已額滿")),
+    ({"count": "休診"}, 0, ("", "看診中")),
+])
+def test_a_clinic_that_is_being_seen_says_so_at_once(today_app, item, threshold, shown):
+    """使用者 2026-12-24：晚診正在看，總覽卻只寫人數。監看的診間叫過號就寫「看診中」，不必等到時段結束。"""
+    today_app.all_doctors_data["甲"][WEDNESDAY][1].update(item)
+    today_app._thresholds = {"甲": {(2, "下午"): threshold}} if threshold else {}
+    before = _today_rows(today_app, 1)["甲"]
+    assert "看診中" not in before[1]
+    today_app._today_sessions.note("甲", "下午", ended=False)
+    assert _today_rows(today_app, 1)["甲"] == (*shown, "session_running")
+    today_app._today_sessions.note("甲", "下午", ended=True)
+    assert _today_rows(today_app, 1)["甲"][1] == "結束看診"
+
+
+def test_only_today_can_be_running(today_app):
+    today_app.all_doctors_data["甲"][WEDNESDAY + timedelta(days=1)] = [_clinic("下午", 20)]
+    today_app._today_sessions.note("甲", "下午", ended=False)
+    view = _View()
+    today_app._update_grid_data(MONDAY, view, ("本週", "下週"))
+    assert [row.tag for row in view.rows(0, 3, 1)] == ["normal"]
 
 
 def test_closing_is_remembered_after_a_restart_but_not_until_tomorrow(monkeypatch):

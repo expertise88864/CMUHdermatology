@@ -15,7 +15,7 @@ from datetime import date
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
-from cmuh_common import doctor_directory, doctor_lists, ui_theme as theme, updater as _updater_mod
+from cmuh_common import doctor_directory, doctor_lists, his_orders, ui_theme as theme, updater as _updater_mod
 from cmuh_common.clock_status import CLOCK_ERR_DISABLED, _clock_error
 from cmuh_common.paths import get_settings_dir
 from cmuh_common.settings_defaults import F8_QUICK_TEXT_DEFAULT
@@ -26,8 +26,9 @@ from cmuh_common.ui_messages import UiClockStatusMessage, put_ui_message
 from cmuh_common.version import CURRENT_VERSION
 from main_window.alert_settings import AlertTable, MailList
 from main_window.doctor_finder import DoctorFinder
+from main_window.order_menu import OrderList
 
-GENERAL, DOCTORS, ALERTS, CHECKS, LOG, ABOUT = "一般", "醫師名單", "止掛提醒", "系統檢查", "系統日誌", "版本與更新"
+GENERAL, ORDERS, DOCTORS, ALERTS, CHECKS, LOG, ABOUT = "一般", "F4 醫令", "醫師名單", "止掛提醒", "系統檢查", "系統日誌", "版本與更新"
 
 #: 存檔時會一起寫入的主視窗變數
 _SAVED_VARIABLES = ("out_of_hospital_var", "quick_text_f8_var", "ui_font_scale_var")
@@ -86,7 +87,7 @@ class SettingsPageMixin:
         # 靠左，緊接著主選單：放中間的話，眼睛要跳過一大片空白才看到分類（使用者 2026-12-23）
         settings_tab.grid_columnconfigure(1, weight=1)
         settings_tab.grid_rowconfigure(0, weight=1)
-        builders = {GENERAL: self._build_general_settings, DOCTORS: self._build_doctor_settings,
+        builders = {GENERAL: self._build_general_settings, ORDERS: self._build_order_settings, DOCTORS: self._build_doctor_settings,
                     ALERTS: self._build_alert_settings, CHECKS: self._build_check_settings,
                     LOG: self._create_log_tab, ABOUT: self._build_about_settings}
         menu = ttk.Frame(settings_tab)
@@ -158,6 +159,9 @@ class SettingsPageMixin:
         self._doctor_lists = doctor_lists.load()            # 已存檔的；下面兩個是畫面上的
         self._department, self._other_lists = self._doctor_lists.department, dict(self._doctor_lists.others)
 
+        self.order_list = OrderList(self._settings_frames[ORDERS], self._settings_edited, lambda: self._settings_area.follow_wheel(self.order_list))
+        self.order_list.set(his_orders.load(self.threshold_settings))
+
         frame = self._settings_frames[ALERTS]
         self.alert_table = AlertTable(
             frame, lambda: [doctor["name"] for doctor in self.doctors_list], self._weekly_clinics,
@@ -207,6 +211,7 @@ class SettingsPageMixin:
             "alerts": self.alert_table.value(),
             "doctors": [tuple(str(v) for v in tree.item(i, "values")) for i in tree.get_children()],
             "mails": self.alert_mails.value(),
+            "orders": self.order_list.value(),
             "department": self._department,
             "other_departments": {name: list(rows) for name, rows in self._other_lists.items()},
         }
@@ -250,6 +255,7 @@ class SettingsPageMixin:
         self._department, self._other_lists = before["department"], dict(self._doctor_lists.others)
         self._show_department()
         self.alert_mails.set(before["mails"])
+        self.order_list.set(before["orders"])
         if self.out_of_hospital_var.get() != outside:
             self._out_of_hospital_changed()
         self._show_settings_changes()
@@ -297,6 +303,10 @@ class SettingsPageMixin:
         ttk.Spinbox(row(box, "字體大小", "0.85 到 1.45 倍。儲存後，重新啟動程式才會改變。"),
                     from_=0.85, to=1.45, increment=0.05, width=6, format="%.2f",
                     textvariable=self.ui_font_scale_var).pack()
+
+    def _build_order_settings(self, page: ttk.Frame) -> None:
+        section(page, "F4 選單的醫令", "按 F4 會跳出這份清單，勾選後依照由上到下的順序輸入。前九項可以按數字鍵勾選。", first=True)
+        self.order_list.pack(anchor="w")
 
     def _out_of_hospital_changed(self) -> None:
         self.val_out_of_hospital = self.out_of_hospital_var.get()
