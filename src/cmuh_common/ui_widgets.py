@@ -205,12 +205,14 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
              ("focus", "!active", frame(white, theme.LINK)), ("active", frame(theme.HOVER, theme.HOVER)))
     choice = (frame(white, _EDGE), ("focus", "selected", frame(theme.SELECTED, theme.LINK)), ("focus", frame(white, theme.LINK)),
               ("selected", frame(theme.SELECTED, _EDGE_HOVER)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
+    later = (frame(white, _EDGE), ("focus", "selected", frame(theme.LINK, theme.INK)), ("focus", frame(white, theme.LINK)),
+             ("selected", frame(theme.LINK, theme.LINK)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
     side = (frame(white, white), ("focus", "selected", frame(theme.SELECTED, theme.LINK)),
             ("selected", frame(theme.SELECTED, theme.SELECTED)), ("active", frame(theme.HOVER, theme.HOVER)))
     border = images.px(5) + 1
     style.element_create("Field.downarrow", "image", images.arrow(_ARROW, size=20),
                          ("disabled", images.arrow(theme.LINE, size=20)), sticky="")
-    for name, faces in (("Quiet", quiet), ("Primary", primary), ("Plain", plain), ("Choice", choice), ("Side", side)):
+    for name, faces in (("Quiet", quiet), ("Primary", primary), ("Plain", plain), ("Choice", choice), ("Later", later), ("Side", side)):
         style.element_create(f"{name}.face", "image", *faces, border=border, padding=0, width=border * 2, height=border * 2,
                              sticky="nswe")
 
@@ -253,6 +255,9 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     style.layout("Choice.TRadiobutton", layout("Choice", "Radiobutton"))
     style.configure("Choice.TRadiobutton", font=font, padding=padding, foreground=theme.MUTED)
     style.map("Choice.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])
+    style.layout("Later.TRadiobutton", layout("Later", "Radiobutton"))       # 選到時要特別醒目：看的不是平常那一份
+    style.configure("Later.TRadiobutton", font=font, padding=padding, foreground=theme.MUTED)
+    style.map("Later.TRadiobutton", foreground=[("selected", theme.SURFACE), ("active", theme.INK)])
     style.layout("Side.TRadiobutton", layout("Side", "Radiobutton"))         # 頁內左邊的分類
     style.configure("Side.TRadiobutton", font=font, padding=(images.px(12), images.px(7)), foreground=theme.MUTED)
     style.map("Side.TRadiobutton", foreground=[("selected", theme.INK), ("active", theme.INK)])

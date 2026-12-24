@@ -39,7 +39,7 @@
 | HIS 改版通知、熱鍵操作紀錄與健康檢查 | `his_audit.py`；紀錄檔 `action_ledger.py` |
 | 熱鍵註冊與失效自救 | `main.py` 的 `setup_hotkeys`；`hotkey_guardian.py` |
 | 門診動態分頁：抓燈號、更新迴圈 | `main_window/clinic_tab.py`；看診／關診判斷 `clinic_state.py`、歷史統計 `clinic_history.py`、存檔 `clinic_store.py` |
-| 門診月曆（總覽、未來週次）的資料與止掛提醒 | `main_window/calendar_grid.py` |
+| 門診月曆（總覽，含上方的週次按鈕 `week_choice.py`）的資料與止掛提醒 | `main_window/calendar_grid.py` |
 | 門診動態的表格 | `main_window/clinic_table.py` |
 | 小工具頁：程式卡片、院內地點查詢 | `main_window/tool_card.py`、`place_finder.py`、`floor_chart.py`（各棟樓層圖）；查詢與護理站縮寫在 `floor_guide.py`（`WARDS` 是人工補的位置，`UNPLACED` 是還不知道位置的），樓層資料由 `tools/floor_guide/build.py` 從醫院網頁產生 |
 | 接駁車頁與左側欄的下一班 | 畫面 `main_window/shuttle_page.py`、路線圖 `shuttle_map.py`、圖片 `shuttle_art.py`；時刻表與推算 `shuttle.py` |

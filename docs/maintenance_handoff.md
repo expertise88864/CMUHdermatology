@@ -589,7 +589,7 @@ $rebuildPython = '.pytest_cache/rebuild-venv/Scripts/python.exe'
 
 ## 點一節門診預約掛號（2026-12-23）
 
-- 入口：總覽或未來週次點醫師，右邊清單再點一節。畫面在 `src/main_window/booking_dialog.py`，連線在 `src/cmuh_common/booking.py`。
+- 入口：總覽（本週或上方選的未來週次）點醫師，右邊清單再點一節。畫面在 `src/main_window/booking_dialog.py`，連線在 `src/cmuh_common/booking.py`。
 - 使用者定案：在程式裡輸入身分證或病歷號和生日（月、日），核對後由程式送出。核對頁按 Enter 不會送出，同一個視窗最多送一次。
 - 打開視窗時會重新讀院方網頁（`reg52.cgi`）確認這一節還能掛；欄位和送出網址照院方表單（總院 `reg02.cgi`、東區 `fh1/reg02.cgi`）。其他院區和視訊診要到院方網頁掛。
 - 只有院方回覆「預約掛號成功」，而且日期、時段、醫師代號都和送出的那一節相同、也有掛號號碼時，才顯示「掛號成功」（`booking.ticket`；2026-12-23 使用者第一次實際掛號時的格式）。差一項就照原文顯示，由使用者判斷。院方回「掛號失敗 !! 錯誤原因:重複掛號...」時顯示原因（`booking.refusal`）。

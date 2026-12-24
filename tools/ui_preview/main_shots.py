@@ -89,7 +89,6 @@ app.duty_row2_vs_name_var.set("陳怡安")
 app.load_clinic_settings() if False else None
 names = {
     "總覽": "overview",
-    "未來週次查詢": "future",
     "診斷書": "cert",
     "門診動態": "clinic",
     "小工具": "tools",
@@ -152,7 +151,7 @@ for t in app.notebook.tabs():
         root.update()
         nm = "小工具_hover"
         names[nm] = "tools_hover"
-    if nm in ("總覽", "未來週次查詢"):
+    if nm == "總覽":
         root.after(300, lambda: None)
         shot(root, f"main_{names[nm]}{SFX}")
         app._pick_doctor("吳承翰")

@@ -9,7 +9,8 @@ from cmuh_common import ui_theme as theme
         theme.SURFACE, theme.WINDOW, theme.HOVER, theme.SELECTED)),
     *((theme.FADED, fill) for fill in (theme.SURFACE, theme.WINDOW)),
     *((theme.LINK, fill) for fill in (theme.SURFACE, theme.WINDOW)),
-    (theme.ON_TODAY, theme.TODAY), (theme.STOPPED.ink, theme.WINDOW), (theme.NEAR.ink, theme.WINDOW),
+    (theme.TODAY, theme.TODAY_COLUMN), (theme.FADED, theme.TODAY_COLUMN), (theme.MUTED, theme.TODAY_COLUMN),
+    (theme.STOPPED.ink, theme.WINDOW), (theme.NEAR.ink, theme.WINDOW),
     # 點選的醫師可能同時是止掛或將滿
     (theme.STOPPED.ink, theme.PICKED.fill), (theme.NEAR.ink, theme.PICKED.fill),
     *((tone.ink, tone.fill or theme.SURFACE)

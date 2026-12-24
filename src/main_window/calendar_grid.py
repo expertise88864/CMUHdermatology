@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""主視窗的門診月曆：總覽（本週與下週）與「未來週次查詢」分頁。
+"""主視窗的門診月曆：總覽的本週與下週，以及用上方按鈕換看的未來週次。
 
   * 畫面本身在 `calendar_view.py`，這裡只準備資料；
   * `_update_grid_data` 把各醫師的掛號人數、休診、門檻狀態整理成每天的資料交給畫面；達到止掛門檻時，
@@ -16,10 +16,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
-import tkinter as tk
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta, time as dt_time
-from tkinter import ttk
 from typing import TYPE_CHECKING, Any
 
 from cmuh_common.alert_mail import _send_alert_email_via_smtp, _warn_alert_has_no_recipients
@@ -41,6 +39,7 @@ from main_window.booking_dialog import BookingDialog, Clinic
 from main_window.calendar_view import SESSIONS, CalendarView, Day, Row
 from main_window.doctor_panel import DoctorPanel, Visit
 from main_window.today_sessions import TodaySessions
+from main_window.week_choice import WeekChoice, titles
 
 # 總覽門診表「本科主診間」:A101→A102→A103→A104→A105(自家固定診間)。語意:
 #   1) [2026-11-03 user] 醫師列一律在名字後標診間(例「沈冠宇(101診)」);這五間顯示時
@@ -59,6 +58,7 @@ _OVERVIEW_PRIMARY_ROOMS = ("A101診", "A102診", "A103診", "A104診", "A105診"
 _SESSION_ENDS = {"上午": dt_time(12, 0), "下午": dt_time(17, 0), "晚上": dt_time(21, 0)}
 
 
+BACK_AFTER_MIN = 15     # 停在未來週次多久沒動就回本週（使用者 2026-12-24）
 WEEKS_AHEAD = 10        # 院方掛號表列到大約九週後
 
 #: 總覽上方醫師姓名的順序（使用者 2026-12-23 指定）
@@ -110,6 +110,7 @@ class CalendarGridMixin:
         doctors_list: Any
         notebook: Any
         root: Any
+        week_choice: WeekChoice
         show_external_clinics: Any
         status_text: Any
         ui_font_scale: float
@@ -123,13 +124,18 @@ class CalendarGridMixin:
         def _release_alert_email_claim(self, *args: Any, **kwargs: Any) -> Any: ...
         def _data_seen_at(self, doctor: str) -> str: ...
         def _clinics_updated(self) -> None: ...
-        def _show_dates(self, title: str) -> None: ...
+        def _fit_weeks(self) -> None: ...
         def _show_doctor_panel(self, shown: bool) -> None: ...
         def _stale_doctors(self) -> set[str]: ...
         def _scan_future_stop_signup_alerts(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _create_summary_tab_content(self, summary_tab):
+        self.future_calendar = self._create_calendar_view(summary_tab)       # 未來週次；平常收著
+        self.future_calendar.pack_forget()
+        for event in ("<Motion>", "<Button-1>"):
+            self.future_calendar.bind(event, self._touch_weeks, add="+")
         self.summary_calendar = self._create_calendar_view(summary_tab)
+        self._weeks_job, self._weeks_touched = None, 0.0
 
     def _appointment_today_shows_dayoff(self, doc_name, session_cn):
         """主程式快取中，今日該醫師該診別是否明確為休診／停診。"""
@@ -216,30 +222,36 @@ class CalendarGridMixin:
             return pair[0]
         return "逾時"
 
-    def _create_future_weeks_tab(self, future_tab):
-        """2～9 週後，和醫師面板說法相同。四段週次直接排成按鈕，一按就換。"""
-        monday = date.today() - timedelta(days=date.today().weekday())
-        self.future_week_ranges = {
-            f"{week}–{week + 1} 週後": (monday + timedelta(weeks=week), [f"{week}週後", f"{week + 1}週後"])
-            for week in range(2, WEEKS_AHEAD, 2)
-        }
-        self.future_week_selector = tk.StringVar(value=next(iter(self.future_week_ranges)))
-        choices = ttk.Frame(future_tab)
-        choices.pack(fill="x", padx=6, pady=(2, 6))
-        for label, (start, _titles) in self.future_week_ranges.items():
-            end = start + timedelta(days=12)
-            ttk.Radiobutton(choices, text=f"{label}　{start.month}/{start.day}–{end.month}/{end.day}",
-                            value=label, variable=self.future_week_selector, style="Choice.TRadiobutton",
-                            command=self.on_future_week_selected).pack(side="left", padx=(0, 6))
-        self.future_calendar = self._create_calendar_view(future_tab)
-        self.on_future_week_selected()
+    def _show_weeks(self, start):
+        """換成從第 `start` 週起的兩週；0 是本週。本週的月曆一直都在更新（達門檻的提醒由它發出），這裡只換看哪一張。"""
+        self.week_choice.choose(start)
+        self._weeks_touched = time.monotonic()
+        shown, hidden = (self.future_calendar, self.summary_calendar) if start else (self.summary_calendar, self.future_calendar)
+        if start:
+            self._fill_future_weeks()
+        hidden.pack_forget()
+        shown.pack(fill="both", expand=True)
+        if start and self._weeks_job is None:
+            self._weeks_job = self.root.after(BACK_AFTER_MIN * 60_000, self._weeks_left_alone)
 
-    def on_future_week_selected(self, event=None):
-        if getattr(self, '_shutting_down', False):
+    def _fill_future_weeks(self):
+        start = self.week_choice.start
+        monday = date.today() - timedelta(days=date.today().weekday())
+        self._update_grid_data(monday + timedelta(weeks=start), self.future_calendar, titles(start), is_future=True)
+
+    def _weeks_left_alone(self):
+        """停在未來週次一段時間沒有動就回本週，免得把一個月後的人數看成今天的（使用者 2026-12-24）。"""
+        self._weeks_job = None
+        if getattr(self, "_shutting_down", False) or not self.week_choice.start:
             return
-        start_date, week_names = self.future_week_ranges[self.future_week_selector.get()]
-        self._update_grid_data(start_date, self.future_calendar, week_names, is_future=True)
-        self._future_tab_grid_stale = False
+        left = BACK_AFTER_MIN * 60 - (time.monotonic() - self._weeks_touched)
+        if left <= 0:
+            self._show_weeks(0)
+        else:
+            self._weeks_job = self.root.after(int(left * 1000) + 1, self._weeks_left_alone)
+
+    def _touch_weeks(self, _event=None):
+        self._weeks_touched = time.monotonic()
 
     def _create_calendar_view(self, parent):
         view = CalendarView(parent, scale=self.ui_font_scale, on_pick=self._pick_doctor,
@@ -252,9 +264,8 @@ class CalendarGridMixin:
     def _pick_doctor(self, doctor):
         """兩張月曆都標出這位醫師，右邊列出他的門診；空字串取消。"""
         self._picked_doctor = doctor
-        for view in (self.summary_calendar, getattr(self, "future_calendar", None)):
-            if view is not None:
-                view.pick(doctor)
+        for view in (self.summary_calendar, self.future_calendar):
+            view.pick(doctor)
         if doctor:
             self._fill_doctor_panel()
         self._show_doctor_panel(bool(doctor))
@@ -723,19 +734,9 @@ class CalendarGridMixin:
         if getattr(self, "_picked_doctor", ""):
             self._fill_doctor_panel()
         self._clinics_updated()
-        if page := getattr(self, "_shown_page", ""):
-            self._show_dates(page)
+        self._fit_weeks()
         # [2026-07-17] 行事曆只涵蓋本週一+2 週且未來分頁不寄信 → 遠期掛滿的診次靠這支
         # 不依賴 UI 的掃描補上(純讀既有快取,不增加院方請求)。
         self._scan_future_stop_signup_alerts()
-        # [修正] 只有在「未來週次查詢」分頁被選中時才更新，避免隱藏分頁也跑全量重繪
-        if hasattr(self, 'future_week_selector') and self.future_week_selector.get():
-            try:
-                current_tab = self.notebook.tab(self.notebook.select(), "text")
-                if current_tab == "未來週次查詢":
-                    self.on_future_week_selected()
-                else:
-                    self._future_tab_grid_stale = True
-            except Exception:
-                logging.debug("未來週次分頁狀態偵測失敗，標記為需重繪", exc_info=True)
-                self._future_tab_grid_stale = True
+        if self.week_choice.start:
+            self._fill_future_weeks()

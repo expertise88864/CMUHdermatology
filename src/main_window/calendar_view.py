@@ -119,6 +119,7 @@ class CalendarView(tk.Canvas):
         self._commands: dict[str, Callable[[Any], Any]] = {}      # 標籤 → 點下去做什麼（「還有 N 位」）
         self._menu: tk.Menu | None = None
         self._drawing = False
+        self._ground = theme.SURFACE            # 正在畫的那一天的底色
         # 整張只綁一次。每列各自綁定的話，重畫不會釋放舊的，開著一整天會越積越多。
         self.bind("<Configure>", self._on_resize)
         self.bind("<Button-1>", self._on_press)
@@ -178,7 +179,7 @@ class CalendarView(tk.Canvas):
         """由視窗大小決定字級和列高。字級先照設定，四列放不下才縮小；每個時段一樣高。"""
         f, w, h, weeks = self._fonts, self.winfo_width(), self.winfo_height(), len(self._weeks)
         roomy = h / weeks > f.px(330)
-        gap, head, edge = f.px(12), f.px(36 if roomy else 26), f.px(6)
+        gap, head, edge = f.px(12), f.px(40 if roomy else 28), f.px(6)
         for names in (self._measure_names(w, roomy), None):
             top = names.height if names else 0
             band = ((h - top - gap * (weeks - 1)) / weeks - head) / len(SESSIONS)
@@ -192,7 +193,8 @@ class CalendarView(tk.Canvas):
         row_h = max(line, min(line + f.px(8), (band - edge) / rows))
         tops = tuple(tuple([y, *(y + head + band * s for s in range(len(SESSIONS) + 1))])
                      for y in (top + week * (h - top + gap) / weeks for week in range(weeks)))
-        gutter = f.get(size - 1).measure("上午") + f.px(18 if roomy else 12)
+        gutter = max(f.get(size - 1).measure("上午") + f.px(18 if roomy else 12),
+                     max(f.get(size, True).measure(title) for title, _days in self._weeks) + f.px(12))
         return _Layout(w, h, roomy, head, size, rows, row_h, gutter, (w - gutter - 1) / 6, tops, names)
 
     def _measure_names(self, width: int, roomy: bool) -> _Names | None:
@@ -269,10 +271,13 @@ class CalendarView(tk.Canvas):
     def _draw_frame(self, week: int, title: str) -> None:
         page, f = self._page(), self._fonts
         top, right = page.tops[week][0], page.gutter + page.col * 6
-        self._text(f.px(6), top + page.head / 2, title, page.size - 1, theme.MUTED)
+        middle = top + (page.head - f.px(3)) / 2
+        self._text(f.px(6), middle, title, page.size, theme.INK, bold=True)
+        self.create_line(0, top + page.head - f.px(3), right, top + page.head - f.px(3), fill=theme.RULE)
         for s, name in enumerate(SESSIONS):
             y = page.tops[week][s + 1]
-            self.create_line(0, y, right, y, fill=theme.HAIRLINE if s else theme.LINE)
+            if s:
+                self.create_line(0, y, right, y, fill=theme.HAIRLINE)
             self._text(f.px(6), y + f.px(3) + page.row_h / 2, name, page.size - 1, theme.MUTED)
 
     def _page(self) -> _Layout:
@@ -281,25 +286,33 @@ class CalendarView(tk.Canvas):
 
     def _draw_day(self, week: int, column: int, day: Day) -> None:
         page = self._page()
-        roomy, head, size, gutter, col = page.roomy, page.head, page.size, page.gutter, page.col
+        roomy, gutter, col = page.roomy, page.gutter, page.col
         f, tag, edges = self._fonts, f"day{week}_{column}", page.tops[week]
         x, top = gutter + column * col, edges[0]
         pad = f.px(10 if roomy else 7)
         self.create_line(x, top + f.px(4), x, edges[-1], fill=theme.HAIRLINE, tags=tag)
-        ink, middle, big = theme.FADED if day.past else theme.INK, top + head / 2, 16 if roomy else 14
-        weekday = self._text(x + pad, middle, day.weekday, size - 1, theme.FADED if day.past else theme.MUTED, tags=tag)
-        left = self.bbox(weekday)[2] + f.px(6)
         if day.today:
-            left += f.px(6)
-            wide, tall = f.get(big, True, True).measure(day.date_text), min(head / 2 - 1, f.px(12))
-            theme.rounded(self, left - f.px(6), middle - tall, left + wide + f.px(6), middle + tall, f.px(5),
-                          theme.TODAY, tags=tag)
-        self._text(left, middle, day.date_text, big, theme.ON_TODAY if day.today else ink, bold=day.today,
-                   number=True, tags=tag)
+            self.tag_lower(self.create_rectangle(x + 1, top, x + col, edges[-1], fill=theme.TODAY_COLUMN, width=0, tags=tag))
+        self._draw_date(x, top, pad, day, tag)
         if day.past:
             return
+        self._ground = theme.TODAY_COLUMN if day.today else theme.SURFACE
         for s, rows in enumerate(day.sessions):
             self._draw_session(x, edges[s + 1], pad, rows, tag, f"{tag}_{s}")
+
+    def _draw_date(self, x: float, top: float, pad: int, day: Day, tag: str) -> None:
+        """「週四 12/24」。只標今天：上面一條深藍線、深藍字，整欄淡藍底（使用者 2026-12-24 選的樣式）；
+        紅色只留給止掛和額滿。"""
+        page, f = self._page(), self._fonts
+        middle = top + (page.head - f.px(3)) / 2
+        ink = theme.FADED if day.past else theme.TODAY if day.today else theme.INK
+        if day.today:
+            self.create_rectangle(x + 1, top, x + page.col, top + f.px(3), fill=theme.TODAY, width=0, tags=tag)
+            self._text(x + page.col - pad, middle, "今天", page.size, ink, bold=True, anchor="e", tags=tag)
+        weekday = self._text(x + pad, middle + 1, day.weekday, page.size + (1 if page.roomy else 0), ink,
+                             bold=not day.past, tags=tag)
+        self._text(self.bbox(weekday)[2] + f.px(8), middle, day.date_text, 18 if page.roomy else 15, ink,
+                   bold=not day.past, number=True, tags=tag)
 
     def _draw_session(self, x: float, y: float, pad: int, rows: tuple[Row, ...], tag: str, more_tag: str) -> None:
         page, f = self._page(), self._fonts
@@ -309,7 +322,7 @@ class CalendarView(tk.Canvas):
             self._draw_row(x, y + f.px(3) + i * row_h, col, row_h, pad, row, size, tag, f"{more_tag}_{i}")
         if hidden := rows[len(shown):]:
             top, edge = y + f.px(3) + len(shown) * row_h, f.px(3)
-            self._cell(tag, (x + edge, top, x + col - edge, top + row_h - 1), theme.SURFACE,
+            self._cell(tag, (x + edge, top, x + col - edge, top + row_h - 1), self._ground,
                        frozenset(row.doctor for row in hidden), (tag, more_tag))      # 沒列出來的醫師被指到，這裡也要亮
             ink = theme.STOPPED.ink if any(row.tone is theme.STOPPED for row in hidden) else theme.LINK
             self._text(x + pad, top + row_h / 2, f"還有 {len(hidden)} 位", size - 1, ink, bold=True, tags=(tag, more_tag))
@@ -364,7 +377,7 @@ class CalendarView(tk.Canvas):
                   size: float, day_tag: str, row_tag: str) -> None:
         f, tone, middle, tag = self._fonts, row.tone, y + row_h / 2, (day_tag, row_tag)
         edge, off, colour = f.px(3), tone is theme.OFF, self._colour(row.doctor)
-        self._cell(day_tag, (x + edge, y, x + col - edge, y + row_h - 1), tone.fill or theme.SURFACE,
+        self._cell(day_tag, (x + edge, y, x + col - edge, y + row_h - 1), tone.fill or self._ground,
                    frozenset((row.doctor,)), tag)
         self._bar(x + pad - f.px(1 if self._page().roomy else 2), middle, size, theme.paler(colour) if off else colour, tag)
         name_x = x + pad + f.px(7 if self._page().roomy else 4)

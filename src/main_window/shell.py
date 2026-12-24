@@ -20,6 +20,7 @@ from cmuh_common.program_launcher import open_local_program, open_url
 from cmuh_common.stop_signup_alerts import _EXT_BRANCH_DISPLAY_SUFFIX
 from main_window import hotkey_status
 from main_window.sidebar import Sidebar
+from main_window.week_choice import WeekChoice
 
 #: 比這個窄（96 dpi 的像素）時，左側選單只留圖示和兩個字
 NARROW_WINDOW = 1180
@@ -29,8 +30,8 @@ PANEL_BESIDE = 1240
 STALE_AFTER_SEC = 3.5 * 3600
 RETRY_STALE_MINUTES = 10        # 沒查成功的醫師隔多久再查一次
 RETRY_AT_MOST = 3
-#: 這兩頁是月曆，頁首要有更新時間和「整理人數」
-_CALENDAR_PAGES = ("總覽", "未來週次查詢")
+#: 月曆那一頁，頁首要有週次、更新時間和「整理人數」
+_HOME_PAGE = "總覽"
 #: 第一次打開最慢的三頁；沒有人在用電腦時先建好。其他頁一建立就會查詢或讀設定檔，等真的打開才建
 PREPARED_PAGES = ("接駁車資訊", "小工具", "休閒模式")
 PREPARE_AFTER_IDLE_SEC = 5
@@ -60,7 +61,6 @@ class ShellMixin:
     """由主程式的 `AutomationApp` 繼承。"""
 
     if TYPE_CHECKING:        # 向主視窗借用的東西
-        _future_tab_grid_stale: bool
         _heavy_modules_ready: bool
         _hotkey_register_retry_count: int
         _live_data_times: dict[str, float]
@@ -85,7 +85,7 @@ class ShellMixin:
         def _refresh_duty_summary_text(self) -> None: ...
         def _show_launch_error(self, outcome: Any) -> None: ...
         def _trigger_refresh(self, is_manual: bool = False, specific_doctors: Any = None) -> Any: ...
-        def on_future_week_selected(self, event: Any = None) -> None: ...
+        def _show_weeks(self, start: int) -> None: ...
         def open_clock_account_dialog(self, _event: Any = None) -> Any: ...
 
     def _create_window_frame(self) -> None:
@@ -148,13 +148,14 @@ class ShellMixin:
         self._page_title = tk.Label(bar, font=fonts.get(17, True), background=theme.SURFACE, foreground=theme.INK,
                                     padx=0, pady=0)
         self._page_title.pack(side="left")
-        self._page_dates = tk.Label(bar, font=fonts.get(14), background=theme.SURFACE, foreground=theme.MUTED)
-        self._page_dates.pack(side="left", padx=fonts.px(8))
+        self.week_choice = WeekChoice(bar, fonts, lambda start: self._show_weeks(start))
         self.refresh_button = theme.button(bar, "整理人數", lambda: self._trigger_refresh(is_manual=True))
         self._data_time = tk.Label(bar, font=fonts.get(13), background=theme.SURFACE, foreground=theme.MUTED)
         # 高度固定，換頁時內容才不會上下跳
         tk.Frame(bar, background=theme.SURFACE, width=1, height=self.refresh_button.winfo_reqheight()).pack(side="left")
         self.last_refresh_text.trace_add("write", self._after_refresh)
+        for part in (bar, self._data_time):                 # 視窗變窄、右邊的字變長，週次按鈕就寫短一點
+            part.bind("<Configure>", lambda _e: self._fit_weeks())
 
     def _create_status_line(self, parent: tk.Misc) -> None:
         fonts = self._shell_fonts
@@ -185,7 +186,7 @@ class ShellMixin:
 
     # ── 分頁 ─────────────────────────────────────────────────────────
     def _page_padding(self, title: str) -> tuple[int, int, int, int]:
-        edge = 0 if title in (*_CALENDAR_PAGES, "門診動態") else self._shell_fonts.px(_GUTTER - _PAGE_EDGE)
+        edge = 0 if title in (_HOME_PAGE, "門診動態") else self._shell_fonts.px(_GUTTER - _PAGE_EDGE)
         return edge, edge, edge, 0
 
     def _register_lazy_tab(self, title: str, builder: Callable[[Any], Any]) -> None:
@@ -223,6 +224,8 @@ class ShellMixin:
     def _open_page(self, title: str) -> None:
         for tab in self.notebook.tabs():
             if self.notebook.tab(tab, "text") == title:
+                if title == getattr(self, "_shown_page", ""):
+                    self._back_to_this_week()           # 已經在這一頁：再點一次就回本週
                 self.notebook.select(tab)
                 return
 
@@ -232,35 +235,36 @@ class ShellMixin:
         except tk.TclError:
             return
         self.sidebar.nav.select(title)
-        just_built = self._ensure_lazy_tab_initialized(title)
+        self._ensure_lazy_tab_initialized(title)
         self._show_header_for(title)
+        self._back_to_this_week()
 
-        # 未來週次：第一次打開時分頁自己會畫；之後只有資料變過才重畫
-        if title == "未來週次查詢" and not just_built and getattr(self, "_future_tab_grid_stale", True):
-            self.root.after(0, self.on_future_week_selected)
+    def _back_to_this_week(self) -> None:
+        if self.week_choice.start:
+            self._show_weeks(0)
 
     def _show_header_for(self, title: str) -> None:
-        department = "" if title not in _CALENDAR_PAGES or self.shown_department == HOME else f"　{self.shown_department}"
+        department = "" if title != _HOME_PAGE or self.shown_department == HOME else f"　{self.shown_department}"
         self._page_title.configure(text=title + department)
         self._shown_page = title
-        self._show_dates(title)
-        if title in _CALENDAR_PAGES:
+        if title == _HOME_PAGE:
             gap = self._shell_fonts.px(12)
             self.refresh_button.pack(side="right")
             self._data_time.pack(side="right", padx=gap)
+            self.week_choice.pack(side="left", padx=(self._shell_fonts.px(18), 0))
             self._show_data_time()
             self._show_doctor_panel(bool(self._picked_doctor))
         else:
             self._show_doctor_panel(False)
             self.refresh_button.pack_forget()
             self._data_time.pack_forget()
+            self.week_choice.pack_forget()
 
-    def _show_dates(self, title: str) -> None:
-        """總覽是哪兩週。程式開著過週末，月曆換週時這裡也要跟著換（`refresh_all_calendars`）。"""
-        monday = date.today() - timedelta(days=date.today().weekday())
-        end = monday + timedelta(days=12)
-        self._page_dates.configure(
-            text=f"{monday.month} 月 {monday.day} 日 – {end.month} 月 {end.day} 日" if title == "總覽" else "")
+    def _fit_weeks(self) -> None:
+        """程式開著過週末，月曆換週時按鈕上的日期也要跟著換（`refresh_all_calendars`）。"""
+        right = self.refresh_button.winfo_reqwidth() + self._data_time.winfo_reqwidth() + self._shell_fonts.px(12) * 2
+        room = self._page_title.master.winfo_width() - self._page_title.winfo_reqwidth() - self._shell_fonts.px(18) - right
+        self.week_choice.fit(room, date.today() - timedelta(days=date.today().weekday()))
 
     # ── 資料時間 ─────────────────────────────────────────────────────
     def _seen_at(self, doctor: dict) -> float:

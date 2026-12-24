@@ -189,7 +189,6 @@ class _Frame(ShellMixin):
     def __init__(self, root):
         self.root, self.ui_font_scale, self.lazy_tabs, self.doctors_list = root, 1.0, {}, []
         self.app_version_text, self.last_refresh_text = tk.StringVar(root), tk.StringVar(root)
-        self._future_tab_grid_stale = False
 
     def _refresh_duty_summary_text(self): ...
     def open_clock_account_dialog(self, _event=None): ...
@@ -310,5 +309,5 @@ def test_a_page_that_could_not_be_prepared_is_built_again_when_opened(tk_root, m
 
 
 def test_pages_that_ask_the_hospital_or_read_settings_are_never_built_early():
-    assert not {"門診動態", "設定", "縮寫速寫", "診斷書", "未來週次查詢"} & set(shell.PREPARED_PAGES)
+    assert not {"門診動態", "設定", "縮寫速寫", "診斷書"} & set(shell.PREPARED_PAGES)
     assert set(shell.PREPARED_PAGES) <= {page.title for page in PAGES}

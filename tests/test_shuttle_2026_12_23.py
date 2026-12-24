@@ -497,4 +497,4 @@ def test_the_left_corner_lines_up(tk_root, scale):
 
 def test_the_order_of_the_pages():
     """使用者定案（2026-12-23）。"""
-    assert [page.title for page in PAGES] == ["總覽", "未來週次查詢", "診斷書", "門診動態", "接駁車資訊", "小工具", "縮寫速寫", "休閒模式", "設定"]
+    assert [page.title for page in PAGES] == ["總覽", "診斷書", "門診動態", "接駁車資訊", "小工具", "縮寫速寫", "休閒模式", "設定"]
