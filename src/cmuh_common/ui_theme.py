@@ -140,6 +140,14 @@ class Fonts:
         return self._icon
 
 
+def padding(frame: tk.Misc) -> tuple[int, int, int, int]:
+    """ttk 外框四邊的留白：左、上、右、下（只寫一兩個數字時，照 ttk 的規則補齊）。"""
+    given = [int(float(str(n))) for n in frame.tk.splitlist(frame.cget("padding"))] or [0]
+    left = given[0]
+    top = given[1] if len(given) > 1 else left
+    return left, top, given[2] if len(given) > 2 else left, given[3] if len(given) > 3 else top
+
+
 def rounded(canvas: tk.Canvas, x0: float, y0: float, x1: float, y1: float, radius: float, fill: str,
             outline: str = "", tags: Any = ()) -> int:
     """圓角方塊。"""

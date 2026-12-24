@@ -1,6 +1,7 @@
 """接駁車：從時刻表算下一班、整天時刻、換方向、顏色，和左側欄的那一行。"""
 from __future__ import annotations
 
+import inspect
 import itertools
 import tkinter as tk
 from datetime import date, datetime, time
@@ -125,8 +126,8 @@ def test_turning_round_turns_every_line(page):
 
 
 def _row(page, key):
-    n = [line.key for line in shuttle.LINES].index(key)
-    return page._fonts.px(shuttle_page._HEAD) + page._fonts.px(shuttle_page._ROW) * n + 5
+    n, tall = [line.key for line in shuttle.LINES].index(key), page._fonts.px(page._row())
+    return int(page.board.cget("height")) - tall * (len(shuttle.LINES) - n) + 5
 
 
 def test_a_click_on_a_line_shows_that_line(page):
@@ -177,6 +178,28 @@ def test_the_countdown_is_top_left_and_the_map_on_the_right(page):
     assert page.next.winfo_rooty() < page.map.winfo_rooty()
 
 
+@pytest.mark.parametrize(("size", "scale"), [("1700x800", 1.125), ("1150x570", 1.0), ("1070x820", 1.0), ("1700x1100", 1.0), ("2200x1100", 1.5)])
+def test_the_last_line_is_not_cut_off(tk_root, size, scale):
+    """2026-12-24 使用者回報：1920×1080 的螢幕，清單最後一列只看得到一點點。"""
+    window = tk.Toplevel(tk_root)
+    window.geometry(size)
+    page = ShuttlePage(window, theme.Fonts(tk_root, scale), lambda: _at(WEDNESDAY, "16:36"))
+    page.pack(fill="both", expand=True)
+    window.update()
+    window.update()
+    area = page.winfo_children()[0]
+    assert area.body.winfo_height() <= area._canvas.winfo_height()
+    bottom = max(page.board.bbox("all")[3], page.day.bbox("all")[3] - page.day.winfo_height() + page.board.winfo_height())
+    assert bottom <= page.board.winfo_height() + 1
+    window.destroy()
+
+
+@pytest.mark.parametrize(("stop", "words"), [
+    ("國際醫療教研服務中心", "國際醫療教研\n服務中心"), ("急重症大樓門口", "急重症大樓\n門口"), ("復健長照／產後護理", "復健長照／\n產後護理"), ("太原火車站", "太原\n火車站")])
+def test_long_stops_break_between_words(stop, words):
+    assert shuttle_page.two_lines(stop) == words
+
+
 # ── 路線圖 ──────────────────────────────────────────────────────────
 def _crosses(a, b, box):
     """線段 a–b 有沒有經過這個方框。"""
@@ -208,15 +231,13 @@ def test_the_dot_goes_along_the_line_and_starts_again():
 
 
 def _dot(chart):
-    x0, y0, x1, y1 = chart.coords("bus")
-    return pytest.approx(((x0 + x1) / 2, (y0 + y1) / 2), abs=3)
+    return pytest.approx(tuple(chart.coords("bus")), abs=3)
 
 
 @pytest.mark.parametrize("back", [False, True])
 def test_the_dot_leaves_from_where_people_get_on_and_rests_when_the_page_is_hidden(tk_root, monkeypatch, back):
     clock = [100.0]
     monkeypatch.setattr(shuttle_map.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(shuttle_map, "_animated", lambda: True)
     window = tk.Toplevel(tk_root)
     window.geometry("640x420")
     chart = shuttle_map.RouteMap(window, theme.Fonts(tk_root, 1.0), lambda _line: None, lambda _key: None)
@@ -229,7 +250,7 @@ def test_the_dot_leaves_from_where_people_get_on_and_rests_when_the_page_is_hidd
     ends = [chart._at(point) for point in (shuttle_map.route(line, way)[0], shuttle_map._PLACES["city"][1])]
     start, end = reversed(ends) if back else ends
     assert start == _dot(chart) and chart._timer
-    clock[0] += 6.5 if len(shuttle_map.route(line, way)) > 6 else 4.5
+    clock[0] += 7.4 if len(shuttle_map.route(line, way)) > 6 else 5.4
     chart.show(signs, "city")                                   # 每分鐘重畫：不會跳回起點
     assert end == _dot(chart)
     chart.pack_forget()
@@ -241,15 +262,30 @@ def test_the_dot_leaves_from_where_people_get_on_and_rests_when_the_page_is_hidd
     window.destroy()
 
 
-def test_no_dot_when_windows_animations_are_off(tk_root, monkeypatch):
-    monkeypatch.setattr(shuttle_map, "_animated", lambda: False)
-    window = tk.Toplevel(tk_root)
+def test_the_dot_runs_also_when_windows_animations_are_off(tk_root):
+    """2026-12-24 使用者回報：院內電腦關了動畫效果，圓點就不見了。"""
+    source = inspect.getsource(shuttle_map)
+    assert "SystemParametersInfo" not in source
+    window = tk.Toplevel(tk_root, width=640, height=420)
     chart = shuttle_map.RouteMap(window, theme.Fonts(tk_root, 1.0), lambda _line: None, lambda _key: None)
-    chart.pack()
+    window.pack_propagate(False)
+    chart.pack(fill="both", expand=True)
     window.update()
     chart.show([shuttle_map.Sign(LINE["city"], LINE["city"].there, "4 分", theme.NORMAL, True)], "city")
-    assert not chart.find_withtag("bus") and not chart._timer
+    assert chart.find_withtag("bus") and chart._timer
     window.destroy()
+
+
+def test_the_same_picture_is_drawn_only_once(page, monkeypatch):
+    """滑鼠指來指去和每分鐘更新時不能重畫底圖，不然會頓。"""
+    page._point("asia")
+    page._point("")
+    drawn = []
+    monkeypatch.setattr(shuttle_map.art, "Sheet", lambda *_a: drawn.append(1))
+    page._point("asia")
+    page._point("")
+    page.show()
+    assert not drawn
 
 
 def test_every_stop_on_the_campus_is_on_the_map():

@@ -1,5 +1,6 @@
 """「接駁車」頁。左邊是選到的那一條：還有幾分鐘（左上角，使用者定案 2026-12-24）、停哪裡、整天時刻；
-右邊選路線：上面路線圖、下面全部路線的下一班。點圖上的牌子或清單的一行，左邊就換成那一條；滑鼠指到時圖和清單一起亮。1080p 的螢幕不用捲動就看得完。
+右邊選路線：上面路線圖、下面全部路線的下一班。點圖上的牌子或清單的一行，左邊就換成那一條；滑鼠指到時圖和清單一起亮。
+每一塊的高度跟著視窗分配（`_share`），1920×1080 和 1366×768 都不用捲動就看得完；更矮的視窗或上下排時才捲動。
 
 排法參考各國車站（2026-12-24）：倫敦公車站的「從這裡出發」路線圖、瑞士鐵路月台看板（時間和目的地最大、停靠站在旁）、
 新加坡公車站（全部班次列在同一頁，分鐘數最醒目）。顏色只用一種深藍，時間快到才變黃、變紅。
@@ -14,10 +15,12 @@ import tkinter as tk
 from collections.abc import Callable
 from datetime import datetime
 from tkinter import ttk
+from typing import Any
 
 from cmuh_common import shuttle, ui_theme as theme
 from cmuh_common.shuttle import Departure, Line, Way
-from cmuh_common.ui_layout import ScrollArea
+from cmuh_common.ui_layout import ScrollArea, px as limit_px
+from main_window import shuttle_art as art
 from main_window.shuttle_map import RouteMap, Sign
 
 SOON, _NOW = 5, 3                                  # 剩幾分鐘時變黃、變紅
@@ -26,7 +29,8 @@ _YELLOW, _RED = theme.Tone("#4A3000", "#FFDD7A"), theme.Tone("#FFFFFF", "#C2382C
 _GONE = "#B4AFA9"                                   # 已經開走的班次
 _DAYS = "一二三四五六日"
 _WIDEST = 1500                                      # 1920 的螢幕剛好滿版；更寬的螢幕放中間（使用者定案 2026-12-24）
-_HEAD, _ROW = 26, 31                                # 全部路線：標題列和每一列多高
+_HEAD, _ROW = 26, 31                                # 全部路線：標題列和每一列多高（夠高的時候）
+_LOW, _HIGH = 474, 640                              # 兩張卡片裡面的高度：最擠、不用再擠；再高就給路線圖和整天時刻
 
 
 def tone(minutes: int) -> theme.Tone:
@@ -45,6 +49,14 @@ def later_text(coming: list[Departure], now: datetime) -> str:
     if words and coming[1].at.date() == now.date():
         words[0] = f"{coming[1].at:%H:%M}（{left_text(shuttle.minutes_left(coming[1].at, now))}後" + ("，末班）" if coming[1].last else "）")
     return "接著  " + "   ".join(words) if words else ""
+
+
+def two_lines(stop: str) -> str:
+    """太長的站名分兩行，從詞的中間斷開才好讀，也不會只剩一個字在下一行。"""
+    if "／" in stop:
+        return stop.replace("／", "／\n")
+    cut = next((stop.rfind(word) for word in ("服務中心", "大門口", "門口", "星巴克", "大樓", "中心") if stop.rfind(word) > 1), len(stop) // 2)
+    return f"{stop[:cut]}\n{stop[cut:]}"
 
 
 def why_none(way: Way, now: datetime) -> str:
@@ -69,6 +81,16 @@ def kind_of(day: datetime) -> int:
     return day.weekday() if day.weekday() > 4 else 0
 
 
+def _next_size(tab: tk.Misc) -> tuple[int, int]:
+    """還沒打開的分頁，打開後會多大：和現在顯示的那一頁一樣。不知道時是 (1, 1)。"""
+    book = tab.master
+    if tab.winfo_width() > 1 or not isinstance(book, ttk.Notebook) or not book.select():
+        return 1, 1
+    shown = book.nametowidget(book.select())
+    left, top, right, bottom = theme.padding(tab)
+    return shown.winfo_width() - left - right, shown.winfo_height() - top - bottom
+
+
 class ShuttlePage(ttk.Frame):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, now: Callable[[], datetime] = datetime.now) -> None:
         super().__init__(parent)
@@ -77,6 +99,10 @@ class ShuttlePage(ttk.Frame):
         area = ScrollArea(self, _WIDEST, centered=True)
         area.pack(fill="both", expand=True)
 
+        # 閒置時先準備好的頁還沒有大小；先撐到打開後的寬度，畫好的圖打開時就能直接用
+        self._ahead = _next_size(parent)
+        bar = next((part.winfo_reqwidth() for part in area.winfo_children() if part.winfo_class() == "TScrollbar"), 0)
+        ttk.Frame(area.body, width=max(1, min(self._ahead[0] - bar, limit_px(self, _WIDEST))), height=0).pack()
         head = ttk.Frame(area.body)
         head.pack(fill="x", pady=(0, px(12)))
         self.back = tk.BooleanVar(self, False)
@@ -92,24 +118,29 @@ class ShuttlePage(ttk.Frame):
         self._choice, self._detail = (ttk.Frame(body, style="Card.TFrame", padding=px(12)) for _ in range(2))
         self._body, self._over = body, ""
         self._narrow: bool | None = None
+        self._sizes: tuple[str, ...] = ()
         self._rows: dict[str, tuple[int, str]] = {}         # 路線 → 那一列的底色方塊、平常的顏色
-        self.next, self.stops = self._canvas(self._detail, 190), self._canvas(self._detail, 180)
+        self._pictures = art.Pictures(self, 24)
+        self._tight, self._room = 0.0, (0, 0, 0)            # 0 是夠高，1 是最擠；`_room` 是上次照哪些高度分配的
+        self.next, self.stops = self._canvas(self._detail, 196), self._canvas(self._detail, 132)
         self.next.pack(fill="x")
-        self.stops.pack(fill="x", padx=px(8), pady=(px(14), 0))
+        self.stops.pack(fill="x", padx=px(6), pady=(px(12), 0))
         top = tk.Frame(self._detail, background=theme.SURFACE)
-        top.pack(fill="x", padx=px(8), pady=(px(10), px(4)))
+        top.pack(fill="x", padx=px(6), pady=(px(6), px(4)))
         tk.Label(top, text="整天發車時間", font=fonts.get(15, bold=True), foreground=theme.INK, background=theme.SURFACE, padx=0).pack(side="left")
         self.kind = tk.IntVar(self, 0)              # 看平日、週六還是週日的班次；和星期幾一樣，平日是 0
         for text, value in (("週日", 6), ("週六", 5), ("平日", 0)):
             ttk.Radiobutton(top, text=text, value=value, variable=self.kind, style="Choice.TRadiobutton", command=self.show,
                             cursor="hand2").pack(side="right", padx=(px(4), 0))
-        self.day = self._canvas(self._detail, 226)
-        self.day.pack(fill="x", padx=px(8))
+        self.day = self._canvas(self._detail, 236)
+        self.day.pack(fill="x", padx=px(6))
         self.map = RouteMap(self._choice, fonts, self.choose, self._point)
         self.board = self._canvas(self._choice, _HEAD + _ROW * len(shuttle.LINES))
         self.map.pack(fill="x")
         self.board.pack(fill="x", pady=(px(6), 0))
+        self._head, self._title = head, top
         body.bind("<Configure>", lambda e: self._arrange(e.width < px(940)))
+        self.bind("<Configure>", lambda e: self._share() if e.widget is self else None)
         self._arrange(False)
 
         self.map.bind("<Configure>", lambda _e: self._soon())
@@ -136,6 +167,35 @@ class ShuttlePage(ttk.Frame):
             self._body.columnconfigure(column, weight=weight, uniform="part" if weight else "")
         self._detail.grid(row=0, column=0, sticky="nsew")
         self._choice.grid(row=1 if narrow else 0, column=0 if narrow else 1, sticky="nsew", padx=(0 if narrow else px(12), 0), pady=(px(12) if narrow else 0, 0))
+        self._room = (0, 0, 0)
+        self._share()
+
+    def _share(self) -> None:
+        """把看得到的高度分給每一塊，最後一列才不會被切掉。上下排時一定要捲動，就用寬鬆的高度。"""
+        px, factor = self._fonts.px, self._fonts.factor
+        room = 0 if self._narrow else self.winfo_height() if self.winfo_height() > 1 else self._ahead[1]
+        given = room, self._head.winfo_reqheight(), self._title.winfo_reqheight()       # 剛建好時按鈕多高還不知道，之後再算一次
+        if given == self._room or 0 < room < 50:
+            return
+        self._room = given
+        inside = min(820.0, max(float(_LOW), (room - self._head.winfo_reqheight() - px(12)) / factor - 26)) if room else 700.0
+        tight = self._tight = min(1.0, max(0.0, (_HIGH - inside) / (_HIGH - _LOW)))
+
+        def between(roomy: float, low: float) -> int:
+            return round(roomy + (low - roomy) * tight)
+
+        board = between(_HEAD, 22) + self._row() * len(shuttle.LINES)
+        top, stops, gap = between(196, 152), between(132, 100), between(12, 8)
+        title = self._title.winfo_reqheight() / factor + 10
+        self.stops.pack_configure(pady=(px(gap), 0))
+        heights = {self.next: top, self.stops: stops, self.day: inside - top - stops - gap - title, self.board: board, self.map: inside - board - 6}
+        for canvas, height in heights.items():
+            if int(canvas.cget("height")) != int(height * factor):
+                canvas.configure(height=int(height * factor))
+
+    def _row(self) -> int:
+        """清單一列多高。"""
+        return round(_ROW + (24 - _ROW) * self._tight)
 
     def _canvas(self, parent: tk.Misc, height: int) -> tk.Canvas:
         canvas = tk.Canvas(parent, background=theme.SURFACE, highlightthickness=0, height=self._fonts.px(height), width=10)
@@ -145,11 +205,21 @@ class ShuttlePage(ttk.Frame):
     def _soon(self) -> None:
         """排版時四塊畫面會一起改大小好幾次，等都排好再畫一次。"""
         if not self._waiting:
+            self._sizes = ()
             self._waiting = self.after_idle(self._drawn)
 
     def _drawn(self) -> None:
+        """連續兩次看到一樣的大小才是排好了；排到一半就畫，打開這一頁會多畫好幾次。"""
+        self._share()
+        sizes = tuple(part.winfo_geometry() for part in (self, self.next, self.stops, self.day, self.map, self.board))
+        if sizes != self._sizes:
+            self._sizes = sizes
+            self._waiting = self.after_idle(self._drawn)
+            return
         self._waiting = ""
-        self.show()
+        # 剛打開還沒有大小、或裡面還沒跟著改時不畫；排好了會再叫一次
+        if not self.winfo_viewable() or 1 < self._body.winfo_width() <= self.winfo_width():
+            self.show()
 
     # ── 時間與選路線 ─────────────────────────────────────────────────
     def way(self, line: Line) -> Way:
@@ -178,7 +248,8 @@ class ShuttlePage(ttk.Frame):
     def _opened(self) -> None:
         """每次打開這一頁都回到今天；看別天的只在這一次有效。"""
         self._this_day()
-        self._tick()
+        self._soon()                                    # 這時還沒排好版，等一下再畫
+        self._wait_a_minute()
 
     def _tick(self) -> None:
         self._stop()
@@ -187,8 +258,13 @@ class ShuttlePage(ttk.Frame):
                 self._today = self._now().date()
                 self._this_day()
             self.show()
-            now = datetime.now()
-            self._timer = self.after(60_100 - now.second * 1000 - now.microsecond // 1000, self._tick)
+            self._wait_a_minute()
+
+    def _wait_a_minute(self) -> None:
+        """整分的時候再更新。"""
+        self._stop()
+        now = datetime.now()
+        self._timer = self.after(60_100 - now.second * 1000 - now.microsecond // 1000, self._tick)
 
     def show(self) -> None:
         now, way = self._now(), self.way(self._line)
@@ -205,14 +281,20 @@ class ShuttlePage(ttk.Frame):
         canvas.delete("all")
         left, today = shuttle.minutes_left(first.at, now), first.at.date() == now.date()
         ink, paper = tone(left) if today else _CALM
-        theme.rounded(canvas, 0, 0, canvas.winfo_width(), canvas.winfo_height(), f.px(12), paper)
-        x = f.px(22)
+        wide, tall, x, k = canvas.winfo_width(), int(canvas.cget("height")), f.px(20), int(canvas.cget("height")) / f.px(196)
+        if wide < 50:                                   # 還沒排好版
+            return
+        strip = f.px(40) * max(k, 0.85)
+        canvas.create_image(0, 0, anchor="nw", image=self._pictures.get(
+            ("next", wide, tall, paper), lambda: art.board(wide, tall, f.px(10), paper, strip)))
 
         def write(y: float, text: str, size: float, bold: bool = False, number: bool = False, at: float = x) -> int:
-            return canvas.create_text(at, f.px(y), text=text, anchor="w", fill=ink, font=f.get(size, bold, number))
+            return canvas.create_text(at, y, text=text, anchor="w", fill=ink, font=f.get(size, bold, number))
 
-        write(28, f"{way.start} → {way.end}", 22, bold=True)
-        write(56, f"在{way.stops[0]}上車", 15)
+        name, where = f"{way.start} → {way.end}", f"在{way.stops[0]}上車"
+        fits = f.get(22, bold=True).measure(name) + f.get(15).measure(where) + f.px(24) < wide - 2 * x
+        write(f.px(28) * k, name, 22 if fits else 18, bold=True)
+        canvas.create_text(wide - x, f.px(28) * k, text=where, anchor="e", fill=ink, font=f.get(15 if fits else 13))
         closed = shuttle.is_holiday(now.date())
         if closed:
             big, unit, below = "國定假日", "", "院方沒有公告有沒有開車，請先確認"
@@ -223,33 +305,47 @@ class ShuttlePage(ttk.Frame):
         else:
             big, unit = f"{first.at:%H:%M}", f"{day_text(first.at, now)}第一班"
             below = why_none(way, now)
-        words = closed or today and not left
-        number = write(110, big, 40 if words else 64, bold=True, number=not words)
-        write(126, unit, 18, at=canvas.bbox(number)[2] + f.px(8))
+        words, middle = closed or today and not left, f.px(98) * k
+        number = write(middle, big, (44 if words else 76) * max(k, 0.8), bold=True, number=not words)
+        write(middle + f.px(17) * k, unit, 18, at=canvas.bbox(number)[2] + f.px(8))
         below += "" if closed else ("，醫護專車" if first.staff else "") + ("，末班車" if first.last else "")
-        side = f.get(18, bold=True)                     # 幾點開寫在右邊
-        canvas.create_text(canvas.winfo_width() - x, f.px(126), text=below, anchor="e", fill=ink, font=side)
-        room, later = canvas.winfo_width() - 2 * x, coming
+        canvas.create_text(wide - x, middle + f.px(15) * k, text=below, anchor="e", fill=ink, font=f.get(20 if len(below) < 9 else 16, bold=True))
+        room, later = wide - 2 * x, coming
         while f.get(16).measure(later_text(later, now)) > room and len(later) > 2:     # 寫不下就少列一班
             later = later[:-1]
-        write(164, later_text(later, now), 16)
+        write(tall - strip / 2, later_text(later, now), 16)
 
     def _draw_stops(self, way: Way, first: Departure) -> None:
+        """橫的停靠站，像車廂裡的路線條：由左往右開，左邊第一站上車。"""
         f, canvas = self._fonts, self.stops
         canvas.delete("all")
-        times, step, top = shuttle.arrivals(way, first.at), f.px(29), f.px(46)
-        clock, timed = f.get(15, number=True), any(shuttle.arrivals(way, first.at)[1:])
-        canvas.create_text(0, f.px(14), text="停靠站", anchor="w", font=f.get(15, bold=True), fill=theme.INK)
-        x, last = clock.measure("00:00") + f.px(18) if timed else f.px(7), len(way.stops) - 1
-        canvas.create_line(x, top, x, top + step * last, fill=theme.LINK, width=f.px(3))
-        for n, (stop, at) in enumerate(zip(way.stops, times, strict=True)):
-            y, r, end = top + step * n, f.px(6), n in (0, last)
-            canvas.create_oval(x - r, y - r, x + r, y + r, fill=theme.LINK if n == 0 else theme.SURFACE, outline=theme.LINK, width=f.px(2))
-            if timed:
-                canvas.create_text(0, y, text=at, anchor="w", font=clock, fill=theme.INK if n == 0 else theme.MUTED)
-            canvas.create_text(x + f.px(18), y, text=stop, anchor="w", font=f.get(16, bold=n == 0), fill=theme.INK if end else theme.MUTED)
+        wide, tall, times = canvas.winfo_width(), int(canvas.cget("height")), shuttle.arrivals(way, first.at)
+        if wide < 50:
+            return
+        canvas.create_text(0, f.px(12), text="停靠站", anchor="w", font=f.get(15, bold=True), fill=theme.INK)
         if self._line.note:
-            canvas.create_text(0, canvas.winfo_height(), text=self._line.note, anchor="sw", font=f.get(14), fill=theme.MUTED)
+            canvas.create_text(wide, f.px(12), text=self._line.note.replace("\n", ""), anchor="e", font=f.get(13), fill=theme.MUTED)
+        part, last, y = wide / len(way.stops), len(way.stops) - 1, f.px(24) + (tall - f.px(24)) * 0.4
+        spots = [part * (n + 0.5) for n in range(last + 1)]
+        r, thick = f.px(8), f.px(6)
+
+        def track() -> Any:
+            sheet = art.Sheet(wide, r * 3, 0, -r * 1.5)
+            sheet.line([(spots[0], 0), (spots[-1], 0)], theme.LINK, thick)
+            for n, x in enumerate(spots):
+                sheet.ring((x, 0), r if n in (0, last) else r * 0.8, theme.LINK if n == 0 else "#FFFFFF", theme.LINK, r * 0.38)
+            return sheet.done(theme.SURFACE)
+
+        canvas.create_image(0, round(y - r * 1.5), anchor="nw", image=self._pictures.get(("stops", wide, last, r), track))
+        for n, (stop, at) in enumerate(zip(way.stops, times, strict=True)):
+            end = n in (0, last)
+            if at:
+                canvas.create_text(spots[n], y - f.px(19), text=at, font=f.get(16 if end else 15, bold=end, number=True), fill=theme.INK if end else theme.MUTED)
+            font = f.get(15 if part > f.px(120) else 13, bold=n == 0)
+            if font.measure(stop) > part - f.px(6):
+                stop = two_lines(stop)
+            canvas.create_text(spots[n], y + f.px(14), text=stop, anchor="n", justify="center", width=int(part - f.px(4)),
+                               font=font, fill=theme.INK if end else theme.MUTED)
 
     def _draw_day(self, way: Way, first: datetime, now: datetime) -> None:
         """站牌式的整天時刻：一小時一行，開走的變淡，下一班標出來。"""
@@ -262,15 +358,18 @@ class ShuttlePage(ttk.Frame):
         if not hours:
             canvas.create_text(0, f.px(20), text="沒有車", anchor="w", font=f.get(16), fill=theme.MUTED)
         pitch = min(f.px(34), (canvas.winfo_width() // 2 - f.px(40)) // 5)
-        half, tall = max(6, -(-len(hours) // 2)), f.px(27)
+        half = max(6, -(-len(hours) // 2))
+        tall = min(f.px(32), max(f.px(20), int(canvas.cget("height")) // max(8, half)))
         for n, (hour, minutes) in enumerate(hours):
-            x, y = canvas.winfo_width() // 2 * (n // half), f.px(16) + tall * (n % half)
+            x, y = canvas.winfo_width() // 2 * (n // half), tall // 2 + tall * (n % half)
             canvas.create_text(x, y, text=hour, anchor="w", font=f.get(16, bold=True, number=True), fill=theme.MUTED)
             for k, minute in enumerate(minutes):
                 at, start = f"{hour}:{minute}", x + f.px(36) + pitch * k
                 nearest, gone = current and at == f"{first:%H:%M}", finished or current and not over and at < f"{first:%H:%M}"
                 if nearest:
-                    theme.rounded(canvas, start - f.px(6), y - f.px(12), start + f.px(25), y + f.px(12), f.px(6), theme.LINK)
+                    wide, high = f.px(31), min(f.px(24), tall)
+                    canvas.create_image(start - f.px(6), y - high // 2, anchor="nw", image=self._pictures.get(
+                        ("nearest", wide, high), lambda wide=wide, high=high: art.card(wide, high, f.px(6), theme.LINK)))
                 canvas.create_text(start, y, text=minute, anchor="w", font=f.get(16, bold=nearest, number=True),
                                    fill=theme.SURFACE if nearest else _GONE if gone else theme.INK)
 
@@ -279,7 +378,8 @@ class ShuttlePage(ttk.Frame):
         f, canvas = self._fonts, self.board
         canvas.delete("all")
         self._rows.clear()
-        width, head, tall, signs = canvas.winfo_width(), f.px(_HEAD), f.px(_ROW), []
+        width, tall, signs = canvas.winfo_width(), f.px(self._row()), []
+        head = max(f.px(20), int(canvas.cget("height")) - tall * len(shuttle.LINES))
         at = [f.px(12), *(int(width * part) for part in (0.36, 0.62, 0.78, 0.9))]
         for x, title in zip(at, ("往" if not self.back.get() else "從", "在哪裡上車", "還有", "下一班", "末班"), strict=True):
             canvas.create_text(x, head / 2, text=title, anchor="w", font=f.get(13), fill=theme.MUTED)
@@ -289,18 +389,22 @@ class ShuttlePage(ttk.Frame):
             today, chosen = first.at.date() == now.date(), line is self._line
             left, middle, paper = shuttle.minutes_left(first.at, now), top + tall // 2, theme.KEY if chosen else theme.SURFACE
             soon = today and left <= SOON
-            signs.append(Sign(line, way, left_text(left) if today else none_words(way, now), tone(left) if soon else theme.NORMAL if today else theme.OFF, soon))
+            signs.append(Sign(line, way, left_text(left) if today else none_words(way, now), tone(left) if soon else theme.NORMAL if today else theme.OFF, soon,
+                              f"{first.at:%H:%M}" if today else ""))
             focused = chosen and self.focus_get() is canvas
             row = theme.rounded(canvas, 1, top + 1, width - 1, top + tall - 1, f.px(8), paper, theme.LINK if focused else "")
             self._rows[line.key] = row, paper
-            canvas.create_text(at[0], middle, text=line.name, anchor="w", font=f.get(16, bold=chosen), fill=theme.INK if today else theme.MUTED)
+            size = 16 if f.get(16, bold=chosen).measure(line.name) < at[1] - at[0] else 13
+            canvas.create_text(at[0], middle, text=line.name, anchor="w", font=f.get(size, bold=chosen), fill=theme.INK if today else theme.MUTED)
             canvas.create_text(at[1], middle, text=way.stops[0], anchor="w", font=f.get(14), fill=theme.MUTED)
             if not today:
                 canvas.create_text(at[2], middle, text=f"{none_words(way, now)}，{day_text(first.at, now)} {first.at:%H:%M}", anchor="w", font=f.get(14), fill=theme.MUTED)
                 continue
             words, bold = left_text(left), f.get(16, bold=True)
             if soon:
-                theme.rounded(canvas, at[2] - f.px(10), middle - f.px(12), at[2] + bold.measure(words) + f.px(10), middle + f.px(12), f.px(8), tone(left).fill)
+                wide, high, fill = bold.measure(words) + f.px(20), min(f.px(24), tall - 2), tone(left).fill
+                canvas.create_image(at[2] - f.px(10), middle, anchor="w", image=self._pictures.get(
+                    ("soon", wide, high, fill), lambda wide=wide, high=high, fill=fill: art.card(wide, high, f.px(7), fill)))
             canvas.create_text(at[2], middle, text=words, anchor="w", font=bold if left < 60 else f.get(14, bold=True), fill=tone(left).ink if soon else theme.INK)
             canvas.create_text(at[3], middle, text=f"{first.at:%H:%M}", anchor="w", font=f.get(16, number=True), fill=theme.INK)
             canvas.create_text(at[4], middle, text=way.times(now.date())[-1], anchor="w", font=f.get(15, number=True), fill=theme.MUTED)
@@ -308,7 +412,8 @@ class ShuttlePage(ttk.Frame):
         self._light()
 
     def _row_at(self, y: int) -> str:
-        n = (y - self._fonts.px(_HEAD)) // self._fonts.px(_ROW)
+        tall = self._fonts.px(self._row())
+        n = (y - int(self.board.cget("height")) + tall * len(shuttle.LINES)) // tall
         return shuttle.LINES[n].key if 0 <= n < len(shuttle.LINES) else ""
 
     def _point(self, key: str) -> None:
