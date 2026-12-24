@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cmuh_common import settings_defaults as sd
+from cmuh_common import doctor_directory, doctor_lists, settings_defaults as sd
 from main_window import settings_page, settings_tab
 from main_window.settings_page import ABOUT, ALERTS, CHECKS, DOCTORS, GENERAL, LOG, SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
@@ -22,6 +22,7 @@ class _Window(SettingsPageMixin, SettingsTabMixin):
         self.r_doctor_map = {"R1": {"name": "趙安"}, "R4": {"name": "李和"}}
         self.doctors_list = [{"name": "林書宇", "doc_no": "D20", "notifications": True},
                              {"name": "陳怡安", "doc_no": "D3", "notifications": False}]
+        self.shown_department = doctor_lists.load().department
         self.alert_email_recipients = ["duty@example.com"]
         self.out_of_hospital_var = tk.BooleanVar(root, False)
         self.quick_text_f8_var = tk.StringVar(root, "abc")
@@ -40,13 +41,14 @@ class _Window(SettingsPageMixin, SettingsTabMixin):
     def __getattr__(self, name):        # 其餘向主視窗借用的方法只記下有沒有被呼叫
         if name in ("setup_hotkeys", "update_clock_status_from_web", "_sync_alert_enabled_snapshot", "refresh_all_calendars",
                     "_trigger_refresh", "_publish_doctor_list", "_show_notice", "shutdown_app", "_blackout_now",
-                    "_submit_update_check"):
+                    "_submit_update_check", "_department_changed"):
             return lambda *_a, **_k: self.calls.append(name)
         raise AttributeError(name)
 
 
 @pytest.fixture
 def window(tk_root, monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor_lists, "get_conf_path", lambda name: str(tmp_path / name))
     window = _Window(tk_root)
     window.written = {}
     monkeypatch.setattr(settings_tab, "get_conf_path", lambda name: str(tmp_path / name))
@@ -321,3 +323,132 @@ def test_closing_without_changes_or_without_opening_settings_never_asks(window, 
     untouched = _Window(tk_root)
     untouched._close_window()
     assert window.calls == untouched.calls == ["shutdown_app"]
+
+
+# ── 總覽顯示哪一科（2026-12-24 使用者）──────────────────────────────
+def _choose(window, group, department):
+    window._open_settings_category(DOCTORS)
+    window._group_box.set(group)
+    window._group_chosen()
+    window._department_box.set(department)
+    window._department_chosen()
+
+
+def _codes(department):
+    return {doctor.code for doctor in doctor_directory.of(department)}
+
+
+def _listed(window):
+    return {code for code, _name in window._doctor_rows()}
+
+
+def test_choosing_a_department_brings_in_all_its_doctors_after_saving(window):
+    _choose(window, "外科", "骨科部")
+    assert _listed(window) == _codes("骨科部") and _changed(window) and window.doctors_list[0]["name"] == "林書宇"
+    assert "林書宇不在這份名單裡，止掛提醒會暫停" in window._department_note.cget("text")
+    window.save_all_settings()
+    assert {row["doc_no"] for row in window.written["doctors.json"]} == _codes("骨科部") == {d["doc_no"] for d in window.doctors_list}
+    assert window.written["doctor_lists.json"] == {"department": "骨科部", "others": {"皮膚科": [["D3", "陳怡安"], ["D20", "林書宇"]]}}
+    assert window.written["threshold_settings.json"]["stop_alerts"] == {"林書宇": {"2晚上": 100}}        # 提醒的設定留著
+    assert "_department_changed" in window.calls and window.shown_department == "骨科部" and not _changed(window)
+    assert "儲存" not in window._department_note.cget("text")
+
+
+def test_the_list_the_user_changed_comes_back(window):
+    mine = window._doctor_rows()
+    _choose(window, "外科", "骨科部")
+    window._take_doctor("D9999", "王小明")
+    _choose(window, "內科", "心臟科")
+    assert _listed(window) == _codes("心臟科")
+    _choose(window, "外科", "骨科部")
+    assert _listed(window) == _codes("骨科部") | {"D9999"}
+    _choose(window, "皮膚、眼、耳鼻喉、牙科", "皮膚科")
+    assert window._doctor_rows() == mine
+    window._whole_department()
+    assert _listed(window) == _codes("皮膚科") | {"D20", "D3"}
+
+
+def test_discarding_goes_back_to_the_saved_department(window):
+    before = window._settings_values()
+    _choose(window, "外科", "骨科部")
+    window._discard_settings_changes()
+    assert window._settings_values() == before and window._department_box.get() == "皮膚科" and "皮膚科" not in window._other_lists
+
+
+def test_a_failed_save_changes_nothing(window, monkeypatch):
+    def broken(_writes):
+        raise OSError("磁碟已滿")
+
+    monkeypatch.setattr(settings_tab, "_atomic_write_json_multi", broken)
+    monkeypatch.setattr(settings_tab.messagebox, "showerror", lambda *_a, **_k: None)
+    _choose(window, "外科", "骨科部")
+    window.save_all_settings()
+    assert window.shown_department == "皮膚科" and window.doctors_list[0]["name"] == "林書宇" and "_department_changed" not in window.calls
+
+
+def test_saving_something_else_does_not_reload_the_timetable(window):
+    window.quick_text_f8_var.set("xyz")
+    window.save_all_settings()
+    assert "doctor_lists.json" not in window.written and "_department_changed" not in window.calls
+
+
+def test_finding_a_doctor_and_adding_only_by_code(window):
+    window._open_settings_category(DOCTORS)
+    known = doctor_directory.of("心臟科")[0]
+    window.doctor_finder.query.set(known.name)
+    window.doctor_finder.take()
+    assert known.code in _listed(window) and window.doctor_finder.query.get() == ""
+    other = next(doctor for doctor in doctor_directory.of("眼科") if doctor.code.startswith("D"))
+    window.new_doctor_code_var.set(other.code[1:])                    # 門診表上的寫法，沒有 D
+    window._add_doctor()
+    assert (other.code, other.name) in window._doctor_rows()
+    count = len(window._doctor_rows())
+    window.new_doctor_code_var.set(other.code)
+    window._add_doctor()
+    assert len(window._doctor_rows()) == count
+
+
+def test_an_unreadable_department_file_is_never_overwritten(window):
+    window._doctor_lists = window._doctor_lists._replace(readable=False)
+    window._open_settings_category(DOCTORS)
+    assert str(window._department_box.cget("state")) == "disabled"
+    window.quick_text_f8_var.set("xyz")
+    window.save_all_settings()
+    assert "doctor_lists.json" not in window.written
+
+
+def test_restoring_the_default_doctors_goes_back_to_dermatology(window):
+    _choose(window, "外科", "骨科部")
+    window.save_all_settings()
+    window.written.clear()
+    window.load_r_doctor_settings, window.load_threshold_settings = lambda: window.r_doctor_map, lambda: window.threshold_settings
+    window.load_doctors_settings = lambda: [dict(one) for one in settings_tab.DEFAULT_DOCTOR_SETTINGS]
+    window._reload_settings_into_ui()
+    assert window.shown_department == window._department_box.get() == "皮膚科" and not _changed(window)
+    assert window.written["doctor_lists.json"] == {"department": "皮膚科", "others": {}}
+
+
+def test_added_doctors_go_where_their_code_belongs(window):
+    window.new_doctor_code_var.set("D7")
+    window.new_doctor_name_var.set("張以恩")
+    window._add_doctor()
+    window._take_doctor("D1", "吳承翰")
+    assert [code for code, _name in window._doctor_rows()] == ["D1", "D3", "D7", "D20"]
+
+
+def test_several_doctors_can_be_deleted_at_once_and_brought_back(window):
+    _choose(window, "外科", "骨科部")
+    tree, before = window.doctors_tree, window._doctor_rows()
+    tree.selection_set(tree.get_children()[1:4])
+    window._delete_doctor()
+    assert window._doctor_rows() == before[:1] + before[4:] and _changed(window)
+    window.save_all_settings()
+    assert len(window.written["doctors.json"]) == len(before) - 3           # 存的是改過的名單，不是整科
+    window._whole_department()
+    assert window._doctor_rows() == before
+
+
+def test_deleting_without_a_choice_only_says_so(window):
+    before = window._doctor_rows()
+    window._delete_doctor()
+    assert window._doctor_rows() == before and "_show_notice" in window.calls and not _changed(window)

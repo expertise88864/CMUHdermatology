@@ -60,6 +60,7 @@ from cmuh_common.threshold_policy import (
     build_doctor_threshold_map,
     is_near_alert_threshold,
 )
+from cmuh_common import doctor_directory, doctor_lists
 from cmuh_common import his_contract as _HIS_CONTRACT
 from cmuh_common import mail_contacts as _mail_contacts
 from cmuh_common.alert_dedupe import AlertDeduper as _AlertDeduper
@@ -5334,7 +5335,11 @@ def _ime_restore(was_open: bool) -> None:
 # --- 7. 門診檢查與動態門診表 ---
 # =============================================================================
 def create_master_schedule_from_web():
-    master_schedule_url = "https://www.cmuh.cmu.edu.tw/OnlineAppointment/DymSchedule?table=37000A&flag=second"
+    table_code = doctor_directory.table_of(doctor_lists.load().department)
+    if not table_code:
+        logging.info("這一科沒有總院的門診表，自費診不另外標記")
+        return {}
+    master_schedule_url = f"https://www.cmuh.cmu.edu.tw/OnlineAppointment/DymSchedule?table={table_code}&flag=second"
     logging.info(f"Attempting to create master schedule from {master_schedule_url}")
     # [修正] 重命名為 result_schedule 避免遮蔽全域 schedule 模組
     result_schedule = {}
@@ -6589,6 +6594,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         self.r_doctor_map = self.load_r_doctor_settings()
         self.doctors_list = self.load_doctors_settings()
+        self.shown_department = doctor_lists.load().department
 
         self.notified_counts = defaultdict(int)
         self.alert_frequency = defaultdict(int)
@@ -7377,6 +7383,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         DOCTORS = self.doctors_list
         DOCTOR_NAMES = [d["name"] for d in DOCTORS]
 
+    def _department_changed(self):
+        """總覽換了科別：自費診的標記來自那一科的門診表，馬上重讀。"""
+        self.bg_executor.submit(load_master_schedule_in_background, self.ui_queue, force=True)
 
     def load_heavy_modules(self):
         """將拖慢啟動速度的硬體綁定庫延遲至背景載入"""

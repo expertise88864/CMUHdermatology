@@ -20,6 +20,7 @@ from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
 from cmuh_common.app_settings import (
+    DEFAULT_DOCTOR_SETTINGS,
     settings_recovery_incomplete as _settings_recovery_incomplete,
     doctors_overwrite_done_write as _doctors_overwrite_done_write,
     clear_load_failed as _clear_settings_load_failed,
@@ -49,6 +50,7 @@ from cmuh_common.settings_defaults import (
     group as _settings_group,
     restore_defaults as _restore_settings_defaults,
 )
+from cmuh_common import doctor_directory, doctor_lists
 from cmuh_common.threshold_policy import ALERTS_KEY, alert_doctors, slot_key, slot_of, slot_words, validate_threshold_entry
 from main_window.alert_settings import AlertTable, MailList
 
@@ -108,6 +110,15 @@ class SettingsTabMixin:
         ui_queue: Any
         val_out_of_hospital: Any
 
+        _department: str
+        _doctor_lists: doctor_lists.Lists
+        _other_lists: dict[str, doctor_lists.Rows]
+        shown_department: str
+
+        def _department_changed(self) -> None: ...
+        def _doctor_rows(self) -> list[tuple[str, str]]: ...
+        def _show_department(self) -> None: ...
+        def _take_doctor(self, code: str, name: str) -> None: ...
         def _open_settings_category(self, title: str) -> None: ...
         def _publish_doctor_list(self, *args: Any, **kwargs: Any) -> Any: ...
         def _run_on_ui_thread(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -233,6 +244,10 @@ class SettingsTabMixin:
             notifications = existing_doctor.get('notifications', False) if existing_doctor else False
             new_doctors_list.append({"name": name, "doc_no": str(doc_no), "notifications": notifications})
         _pending_writes.append((get_conf_path('doctors.json'), new_doctors_list))
+        new_lists = self._doctor_lists._replace(department=self._department, others=dict(self._other_lists))
+        department_changed = new_lists.department != self._doctor_lists.department
+        if new_lists != self._doctor_lists and new_lists.readable:
+            _pending_writes.append(doctor_lists.write(new_lists))
         # [2026-12-02 使用者] 醫師清單一次性覆蓋:使用者存過的清單就是答案 → 記號跟
         #   清單同一筆交易寫,之後啟動不會再蓋回預設(外審 PR #39 第 2 輪)。
         _pending_writes.append(_doctors_overwrite_done_write())
@@ -304,6 +319,7 @@ class SettingsTabMixin:
         self.alert_table.set(validated_thresholds)
         self._sync_alert_enabled_snapshot()
         self.doctors_list = new_doctors_list
+        self._doctor_lists, self.shown_department = new_lists, new_lists.department
 
         # [2026-07-04] 設定變更後立即讓門診監測套用新的「半夜監測」設定：取消可能仍
         # 停在 07:00 的排程、立刻重跑一次（否則在 00–07 點重新開啟時要等到 07:00）。
@@ -319,6 +335,8 @@ class SettingsTabMixin:
         self._settings_saved()
         self._show_notice("設定已儲存", "字體大小要重新啟動主程式才會改變。" if font_scale_changed else "")
         self._publish_doctor_list()
+        if department_changed:
+            self._department_changed()
         self.refresh_all_calendars()
         self._trigger_refresh(is_manual=True)
 
@@ -578,6 +596,9 @@ class SettingsTabMixin:
             self.alert_mails.set(self.alert_email_recipients)
         if getattr(self, 'doctors_tree', None) is not None:
             self.refresh_doctors_treeview()
+            if {str(one["doc_no"]) for one in self.doctors_list} == {one["doc_no"] for one in DEFAULT_DOCTOR_SETTINGS}:
+                self._back_to_home_department()
+            self._show_department()
         self._settings_saved()
 
         self._publish_doctor_list()
@@ -587,6 +608,14 @@ class SettingsTabMixin:
     def _saved_alerts(self) -> dict[str, dict[str, object]]:
         return {name: {slot_key(slot): value for slot, value in limits.items()}
                 for name, limits in alert_doctors(self.threshold_settings).items()}
+
+    def _back_to_home_department(self) -> None:
+        """名單還原成預設，就是回到皮膚科；其他科記住的名單留著。"""
+        self._department = self.shown_department = doctor_directory.HOME
+        self._other_lists.pop(doctor_directory.HOME, None)
+        if self._doctor_lists.department != doctor_directory.HOME and self._doctor_lists.readable:
+            self._doctor_lists = doctor_lists.Lists(doctor_directory.HOME, dict(self._other_lists))
+            _atomic_write_json_multi([doctor_lists.write(self._doctor_lists)])
 
     def _fit_doctors(self) -> None:
         """醫師全部攤開，不在清單裡另外捲動。"""
@@ -619,25 +648,30 @@ class SettingsTabMixin:
         self._fit_doctors()
 
     def _add_doctor(self):
-        name = self.new_doctor_name_var.get().strip()
-        doc_no = self.new_doctor_code_var.get().strip()
-        if name and doc_no:
-            # [修改] 配合欄位順序: values=(doc_no, name)
-            self.doctors_tree.insert('', 'end', values=(doc_no, name))
-            self._sort_doctors_treeview()
+        doc_no = self.new_doctor_code_var.get().strip().upper()
+        known = doctor_directory.by_code(doc_no)
+        if known is not None:                       # 只填代號就好；「34899」補成 D34899
+            doc_no = known.code
+        name = self.new_doctor_name_var.get().strip() or (known.name if known else "")
+        if doc_no in {code.upper() for code, _name in self._doctor_rows()}:
+            self._show_notice("這位醫師已經在名單裡", f"代號 {doc_no}", level="warn")
+        elif name and doc_no:
+            self._take_doctor(doc_no, name)
             self.new_doctor_name_var.set("")
             self.new_doctor_code_var.set("")
-            self._settings_edited()
         else:
             self._show_notice("還沒有新增醫師", "請填好代號和姓名，再按「新增」。", level="warn")
 
-    def _delete_doctor(self):
-        selected_items = self.doctors_tree.selection()
-        if not selected_items: messagebox.showwarning("操作錯誤", "請先在列表中選擇要刪除的醫師！"); return
-        if messagebox.askyesno("確認刪除", "您確定要刪除選定的醫師嗎？"):
-            for item in selected_items: self.doctors_tree.delete(item)
-            self._fit_doctors()
-            self._settings_edited()
+    def _delete_doctor(self) -> None:
+        """刪掉選取的醫師。還沒存檔前按「捨棄修改」都救得回來，所以不另外確認。"""
+        chosen = self.doctors_tree.selection()
+        if not chosen:
+            self._show_notice("還沒有選醫師", "先在名單上點要刪除的醫師。", level="warn")
+            return
+        self.doctors_tree.delete(*chosen)
+        self._fit_doctors()
+        self._show_department()
+        self._settings_edited()
 
     def ensure_settings_promo_loaded(self):
         if self._settings_promo_loaded or self._settings_promo_loading:

@@ -14,6 +14,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Any, Callable
 
 from cmuh_common import ui_theme as theme
+from cmuh_common.doctor_directory import HOME
 from cmuh_common.platform_win import get_idle_duration
 from cmuh_common.program_launcher import open_local_program, open_url
 from cmuh_common.stop_signup_alerts import _EXT_BRANCH_DISPLAY_SUFFIX
@@ -76,6 +77,7 @@ class ShellMixin:
         lazy_tabs: dict
         root: tk.Tk
         show_external_clinics: tk.BooleanVar
+        shown_department: str
         ui_font_scale: float
 
         def _pick_doctor(self, doctor: str) -> None: ...
@@ -238,7 +240,8 @@ class ShellMixin:
             self.root.after(0, self.on_future_week_selected)
 
     def _show_header_for(self, title: str) -> None:
-        self._page_title.configure(text=title)
+        department = "" if title not in _CALENDAR_PAGES or self.shown_department == HOME else f"　{self.shown_department}"
+        self._page_title.configure(text=title + department)
         monday = date.today() - timedelta(days=date.today().weekday())
         end = monday + timedelta(days=12)
         self._page_dates.configure(

@@ -76,7 +76,7 @@ def test_every_nursing_station_of_the_inpatient_system_is_known():
     for code in listed:
         assert bool(floor_guide.find(code)) != bool(floor_guide.awaiting(code)), code
         assert floor_guide.awaiting(f"{code.lower()} 護理站") == floor_guide.awaiting(code)
-    assert floor_guide.awaiting("RCU1") == "RCU1" and len(floor_guide.UNPLACED) == 16 and not floor_guide.awaiting("") and not floor_guide.awaiting("ZZZ")
+    assert floor_guide.awaiting("RCU1") == "RCU1" and len(floor_guide.UNPLACED) == 15 and not floor_guide.awaiting("") and not floor_guide.awaiting("ZZZ")
 
 
 def test_the_ward_of_a_floor_comes_first():
@@ -182,3 +182,11 @@ def test_a_click_on_a_floor_asks_for_it(finder):
     assert "內科加護病房（MICU）" in [one.name for one in floor_guide.find("G12")]
     finder.chart.event_generate("<ButtonRelease-1>", x=2, y=2)          # 空白處不動
     assert finder.asked.get() == "G12"
+
+
+@pytest.mark.parametrize("code, where", [
+    ("SNCU", "H 棟 11 樓"), ("NSCU", "H 棟 3 樓"), ("SCU2", "H 棟 2 樓"), ("SCU1", "C 棟 8 樓"), ("MICU", "G 棟 12 樓"), ("CCU", "G 棟 8 樓"),
+    ("BURN", "G 棟 14 樓"), ("RICU", "G 棟 9 樓"), ("RCC1", "B 棟 10 樓"), ("RCC2", "G 棟 14 樓"), ("NICU", "B 棟 5 樓"), ("PICU", "B 棟 5 樓"), ("SBR", "B 棟 5 樓")])
+def test_the_intensive_care_units_match_the_printed_timetable(code, where):
+    """院方 2026 年 12 月門診時間表第 3 頁「加護病房位置及探訪時間」。"""
+    assert [place.short for place in floor_guide.find(code)] == [where]

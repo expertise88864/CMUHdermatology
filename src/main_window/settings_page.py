@@ -15,7 +15,7 @@ from datetime import date
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
-from cmuh_common import ui_theme as theme, updater as _updater_mod
+from cmuh_common import doctor_directory, doctor_lists, ui_theme as theme, updater as _updater_mod
 from cmuh_common.clock_status import CLOCK_ERR_DISABLED, _clock_error
 from cmuh_common.paths import get_settings_dir
 from cmuh_common.settings_defaults import F8_QUICK_TEXT_DEFAULT
@@ -25,6 +25,7 @@ from cmuh_common.ui_layout import ScrollArea, card, row, section
 from cmuh_common.ui_messages import UiClockStatusMessage, put_ui_message
 from cmuh_common.version import CURRENT_VERSION
 from main_window.alert_settings import AlertTable, MailList
+from main_window.doctor_finder import DoctorFinder
 
 GENERAL, DOCTORS, ALERTS, CHECKS, LOG, ABOUT = "一般", "醫師名單", "止掛提醒", "系統檢查", "系統日誌", "版本與更新"
 
@@ -48,6 +49,7 @@ class SettingsPageMixin:
         alert_email_recipients: list
         all_doctors_data: dict[str, Any]
         doctors_list: list
+        shown_department: str
         out_of_hospital_var: tk.BooleanVar
         quick_text_f8_var: tk.StringVar
         r_doctor_map: dict
@@ -64,6 +66,7 @@ class SettingsPageMixin:
         def _check_audit_health_ui(self) -> None: ...
         def _create_log_tab(self, parent: Any) -> None: ...
         def _delete_doctor(self) -> None: ...
+        def _sort_doctors_treeview(self) -> None: ...
         def _fit_doctors(self) -> None: ...
         def _on_watchdog_toggle(self) -> None: ...
         def _recalibrate_his_canary(self) -> None: ...
@@ -149,8 +152,11 @@ class SettingsPageMixin:
             tree.heading(column, text=title, anchor="w")
             tree.column(column, width=width, anchor="w")
         tree.bind("<MouseWheel>", self._settings_area.wheel)
+        tree.bind("<Delete>", lambda _e: self._delete_doctor())
         tree.pack(fill="x")
         self.refresh_doctors_treeview()
+        self._doctor_lists = doctor_lists.load()            # 已存檔的；下面兩個是畫面上的
+        self._department, self._other_lists = self._doctor_lists.department, dict(self._doctor_lists.others)
 
         frame = self._settings_frames[ALERTS]
         self.alert_table = AlertTable(
@@ -201,6 +207,7 @@ class SettingsPageMixin:
             "alerts": self.alert_table.value(),
             "doctors": [tuple(str(v) for v in tree.item(i, "values")) for i in tree.get_children()],
             "mails": self.alert_mails.value(),
+            "department": self._department,
         }
 
     def _watch_settings_fields(self) -> None:
@@ -225,6 +232,7 @@ class SettingsPageMixin:
         if getattr(self, "_settings_baseline", None) is not None:
             self._settings_baseline = self._settings_values()
             self._show_settings_changes()
+            self._show_department()
 
     def _discard_settings_changes(self) -> None:
         before = self._settings_baseline
@@ -238,6 +246,8 @@ class SettingsPageMixin:
         for values in before["doctors"]:
             self.doctors_tree.insert("", "end", values=values)
         self._fit_doctors()
+        self._department, self._other_lists = before["department"], dict(self._doctor_lists.others)
+        self._show_department()
         self.alert_mails.set(before["mails"])
         if self.out_of_hospital_var.get() != outside:
             self._out_of_hospital_changed()
@@ -300,15 +310,34 @@ class SettingsPageMixin:
             self.update_clock_status_from_web()
 
     def _build_doctor_settings(self, page: ttk.Frame) -> None:
-        section(page, "門診醫師", "月曆會查這些醫師的掛號人數。", first=True)
-        self._doctors_box.pack(fill="x")
+        section(page, "總覽顯示哪一科", "選一科，那一科的醫師會全部帶進下面的名單。每一科改過的名單都會記住，換回來就還原。", first=True)
         line = ttk.Frame(page)
-        line.pack(fill="x", pady=(8, 0))
+        line.pack(fill="x")
+        self._group_box = ttk.Combobox(line, state="readonly", width=24, values=[title for title, _names in doctor_directory.GROUPS])
+        self._department_box = ttk.Combobox(line, state="readonly", width=30, height=20)
+        for box, chosen in ((self._group_box, self._group_chosen), (self._department_box, self._department_chosen)):
+            box.pack(side="left", padx=(0, 12))
+            box.bind("<<ComboboxSelected>>", lambda _e, chosen=chosen: chosen())
+        ttk.Button(line, text="重新帶入整科", command=self._whole_department).pack(side="left")
+        self._department_note = ttk.Label(page, style="Note.TLabel", padding=0)
+        self._department_note.pack(anchor="w", pady=(8, 0))
+        if not self._doctor_lists.readable:
+            for box in (self._group_box, self._department_box):
+                box.configure(state="disabled")
+        self._show_department()
+
+        section(page, "門診醫師", "總覽會查這些醫師的掛號人數。可以自己加減，別科的醫師也能加；按住 Ctrl 或 Shift 可以一次選多位，再按 Delete 刪除。")
+        finder = self.doctor_finder = DoctorFinder(page, self._take_doctor, lambda: [code for code, _name in self._doctor_rows()])
+        finder.pack(fill="x")
+        line = ttk.Frame(page)
+        line.pack(fill="x", pady=(8, 10))
+        ttk.Label(line, text="查不到的，自己填", padding=0).pack(side="left", padx=(0, 12))
         for text, var, width in (("代號", self.new_doctor_code_var, 9), ("姓名", self.new_doctor_name_var, 11)):
             ttk.Label(line, text=text, padding=0).pack(side="left", padx=(0, 6))
             ttk.Entry(line, textvariable=var, width=width).pack(side="left", padx=(0, 12))
         ttk.Button(line, text="新增", command=self._add_doctor).pack(side="left")
         ttk.Button(line, text="刪除選取的醫師", command=self._delete_doctor).pack(side="right")
+        self._doctors_box.pack(fill="x")
 
         section(page, "住院醫師", "值班表上的 R1–R4 會換成這裡的姓名。")
         line = ttk.Frame(page)
@@ -317,6 +346,66 @@ class SettingsPageMixin:
             ttk.Label(line, text=key, padding=0).grid(row=0, column=column * 2, padx=(0 if column == 0 else 18, 6))
             ttk.Entry(line, textvariable=entry["name_var"], width=9).grid(row=0, column=column * 2 + 1, sticky="ew")
             line.columnconfigure(column * 2 + 1, weight=1)
+
+    # ── 換科別 ───────────────────────────────────────────────────────
+    def _doctor_rows(self) -> list[tuple[str, str]]:
+        """名單目前的（代號, 姓名）。"""
+        tree = self.doctors_tree
+        return [(str(tree.set(item, "doc_no")), str(tree.set(item, "name"))) for item in tree.get_children()]
+
+    def _show_doctor_rows(self, rows: list[tuple[str, str]]) -> None:
+        self.doctors_tree.delete(*self.doctors_tree.get_children())
+        for values in rows:
+            self.doctors_tree.insert("", "end", values=values)
+        self._sort_doctors_treeview()
+
+    def _show_department(self) -> None:
+        """選單和說明跟上目前的科別；這一頁還沒畫過就不必。"""
+        if not hasattr(self, "_department_box"):
+            return
+        group = doctor_directory.group_of(self._department)
+        self._group_box.set(group)
+        self._department_box.configure(values=dict(doctor_directory.GROUPS).get(group, ()))
+        self._department_box.set(self._department)
+        names = {name for _code, name in self._doctor_rows()}
+        paused = [name for name in self.alert_table.value() if name not in names]
+        if not self._doctor_lists.readable:
+            self._department_note.configure(text="科別設定檔暫時讀不到，這次不能換科。請重新啟動主程式。")
+            return
+        self._department_note.configure(text=f"現在是 {self._department}，{len(names)} 位醫師。" + ("按「儲存所有設定」後總覽才會換。" if self._department != self.shown_department else "") + (
+            f"\n{'、'.join(paused)}不在這份名單裡，止掛提醒會暫停，換回來就恢復。" if paused else ""))
+
+    def _group_chosen(self) -> None:
+        """換了分類：右邊改列這一類的科別，等使用者選。"""
+        self._group_box.selection_clear()
+        self._department_box.configure(values=dict(doctor_directory.GROUPS)[self._group_box.get()])
+        self._department_box.set("選科別…")
+
+    def _department_chosen(self) -> None:
+        self._department_box.selection_clear()
+        chosen = self._department_box.get()
+        if chosen == self._department:
+            return
+        rows = self._doctor_rows()
+        if {code for code, _name in rows} != {doctor.code for doctor in doctor_directory.of(self._department)}:
+            self._other_lists[self._department] = rows          # 改過的才記；沒改過的下次帶最新的整科名單
+        self._department = chosen
+        self._show_doctor_rows(self._other_lists.pop(chosen, None) or [(one.code, one.name) for one in doctor_directory.of(chosen)])
+        self._show_department()
+        self._settings_edited()
+
+    def _whole_department(self) -> None:
+        """把這一科門診表上的醫師全部放回名單；自己加的留著。"""
+        rows = self._doctor_rows()
+        have = {doctor_directory.clean_code(code) for code, _name in rows}
+        self._show_doctor_rows(rows + [(one.code, one.name) for one in doctor_directory.of(self._department) if one.code not in have])
+        self._show_department()
+        self._settings_edited()
+
+    def _take_doctor(self, code: str, name: str) -> None:
+        self._show_doctor_rows([*self._doctor_rows(), (code, name)])
+        self._show_department()
+        self._settings_edited()
 
     def _build_alert_settings(self, page: ttk.Frame) -> None:
         # 按儲存才生效：背景提醒讀的是存檔成功後才更新的名單（2026-08-08 外審）

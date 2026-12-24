@@ -512,6 +512,7 @@ HIS 基線、會診顯示與 maintain 降量是使用者後續另行指定的修
 | SQLite | `delivery_ledger.sqlite3` 及診斷資料庫在 WAL 模式下可能另有 `-wal`、`-shm`；先停止所有 writer、關閉連線後備份完整狀態，不能在持續寫入時只複製主檔。無法確認停機一致性時先保留整組原檔，不自行拼接。 |
 | 稽核鏈 | `action_ledger.jsonl`、anchor 及輪替代檔成組保存；單獨留最新 JSONL 不能證明完整鏈。 |
 | 復原證據 | `.updater_commit.journal`、相應 `.bak`／交易備份、`.multiwrite.manifest.json` 與其備份一起保留，交由正式復原；不任意清除。 |
+| 總覽的科別與各科名單 | 目前顯示的名單仍是 `settings/doctors.json`；`settings/doctor_lists.json` 記選了哪一科，以及其他科改過的名單。內建名單在 `src/cmuh_common/doctor_directory_data.py`，由 `tools/doctor_directory/` 產生（更新方式見 `build.py` 開頭），不要手改。診間不存，隨人數即時查。 |
 | 診斷碼快查的常用、釘選與縮寫科別 | `settings/diagnosis_codes.json`，只有代碼、次數、日期與科別；刪掉只會回到預設的常用清單和科別。只有快查會寫這個檔，主程式只讀。官方代碼的更新方式見 `tools/diagnosis_codes/build.py` 開頭。 |
 | 可重建快取 | `.deps_cache`（各程式的「套件已核對過」紀錄，見 `src/cmuh_common/deps_record.py`；刪掉只會讓下次啟動重新核對）、Python bytecode 可重新建立；不是寄送／打卡去重紀錄。抑制旗標與鎖檔不是業務去重解鎖工具，不以刪檔作為恢復手段。 |
 

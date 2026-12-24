@@ -91,8 +91,9 @@ class TestDoctorCodesSortNumerically:
 
     def test_adding_a_doctor_re_sorts(self):
         """新增一律插在最後 —— 不重排的話新加的醫師會停在尾巴。"""
-        src = inspect.getsource(main.AutomationApp._add_doctor)
+        src = inspect.getsource(main.AutomationApp._show_doctor_rows)
         assert "_sort_doctors_treeview" in src, src
+        # 實際加入後的順序見 test_settings_page_2026_12_22.py::test_added_doctors_go_where_their_code_belongs
 
 
 # ══ 3. 照光:開始療程的醫囑寫法 ═══════════════════════════════════════════
