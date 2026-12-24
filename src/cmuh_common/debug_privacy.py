@@ -128,6 +128,8 @@ def store_page_source_enabled(path=None) -> bool:
 _PHOTOTHERAPY_LINE = re.compile(r"\bn?b?-?uv[ab]?\d*\b|nbuvb|excimer|\bphoto ?(?:therapy|tx)|光療|照光|紫外線|準分子", re.IGNORECASE)
 
 
+# 劑量、次數、年份都不超過四位數；更長的（病歷號、電話、身分證號）和分段寫的電話都換掉
+_LONG_NUMBER = re.compile(r"\d{2,4}[-\s]\d{3,4}[-\s]\d{3,4}(?!\d)|\d{5,}")
 # 照光那一行也可能夾著別的病情：只留數字、標點和寫劑量會用到的字，其他字換成 □
 _DOSE_WORDS = frozenset(
     "uv uva uvb nb nbuvb bb excimer phototherapy photo therapy tx mj j cm m mw s sec on in at to by of the and if for from then "
@@ -141,7 +143,7 @@ _DOSE_PIECE = re.compile(
 
 
 def _only_dose(text: str) -> str:
-    kept = _DOSE_PIECE.sub(lambda m: m[0] if m[1] or (m[2] or "").lower() in _DOSE_WORDS else "□", text)
+    kept = _DOSE_PIECE.sub(lambda m: m[0] if m[1] or (m[2] or "").lower() in _DOSE_WORDS else "□", _LONG_NUMBER.sub("□", text))
     return re.sub(r"□(?:[\s□]*□)?", "□", kept)
 
 

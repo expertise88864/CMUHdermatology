@@ -113,6 +113,21 @@ def test_two_blank_charts_are_told_apart_by_the_patient_line(monkeypatch):
     assert hospital.typed == []
 
 
+def test_an_unfamiliar_patient_line_is_compared_by_its_number(monkeypatch):
+    """橫幅的寫法認不出來時，兩份空白病歷仍然要分得出來；今天的日期不算。"""
+    today = date.today()
+    line = f"{today.year - 1911}{today:%m%d} 病歷號 {{}} 複診"
+    hospital = _with_banner(monkeypatch, line.format("12345678"))
+    assert not his.parse_banner(hospital.text[9000])
+    chart = his.read_chart()
+    assert chart.banner == 9000 and [number for _name, number in chart.patient] == ["12345678"]
+    hospital.text[9000] = line.format("87654321")
+    with pytest.raises(Stopped, match="換了病人"):
+        his.write_codes(chart, [(0, "I10")], [])
+    hospital.text[9000] = line.format("")
+    assert his.read_chart().banner == 0
+
+
 def test_the_same_patient_is_not_stopped(monkeypatch):
     hospital, done = _with_banner(monkeypatch, _banner()), []
     his.write_codes(his.read_chart(), [(0, "I10"), (1, "E11.9")], done)
@@ -148,13 +163,13 @@ def test_f12_while_the_hospital_is_slow_stops_before_typing(monkeypatch):
     assert hospital.typed == []
 
 
-@pytest.mark.parametrize("moved, fine", [(True, True), (False, False)])
+@pytest.mark.parametrize("moved, fine", [(1, True), (0, False), (10001, False)])          # 移到下一格、沒有動、別的程式搶走
 def test_an_unchanged_icd9_needs_proof_that_the_hospital_looked_it_up(monkeypatch, moved, fine):
     hospital, done = Hospital(monkeypatch, codes=[("L20.9", "691.8")]), []
     field = hospital.pairs[0].icd10.hwnd
     hospital.focus = field
-    hospital.enter_works = lambda: setattr(hospital, "focus", 1) if moved else False        # 回 None：ICD-9 沒有變
-    monkeypatch.setattr(his.hotkey_modules, "pyautogui", type("P", (), {"press": staticmethod(lambda _k: setattr(hospital, "focus", 1))}), raising=False)
+    hospital.enter_works = lambda: setattr(hospital, "focus", moved) if moved else False        # 回 None：ICD-9 沒有變
+    monkeypatch.setattr(his.hotkey_modules, "pyautogui", type("P", (), {"press": staticmethod(lambda _k: setattr(hospital, "focus", moved or 1))}), raising=False)
     if fine:
         his.write_codes(his.read_chart(), [(0, "L30.9")], done)
     else:

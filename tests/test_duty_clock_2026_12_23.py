@@ -478,6 +478,13 @@ def test_missed_groups_are_made_up_in_pairs(make, back, groups):
         assert WORK <= at_out - at_in <= WORK + timedelta(minutes=1)
 
 
+@pytest.mark.parametrize("now, enough", [("06:53", True), ("06:54", False)])
+def test_a_web_clock_that_agrees_is_not_taken_for_an_unknown_one(make, now, enough):
+    clock, _notes = make(_Web(_at(24, now)))
+    clock._ahead = timedelta(0)
+    assert (clock._if_pressed_now() + WORK <= _at(24, "07:00")) is enough
+
+
 @pytest.mark.parametrize("back", [_at(23, "20:00"), _at(24, "07:05")])
 def test_a_missing_clock_out_is_made_up(make, back):
     web = _Web(datetime(2026, 12, 23, 17, 59))

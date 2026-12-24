@@ -238,6 +238,15 @@ def test_the_first_page_is_the_common_diagnoses(window):
     assert _names(window) == list(catalog.COMMON)
 
 
+def test_opening_a_group_shows_only_what_was_searched_for(window):
+    window.query.set("corrosion of second degree")
+    window._refresh()
+    name = next(name for name in _names(window) if name in window._only)
+    window._open(name)
+    book, shown = window.book, _names(window)
+    assert shown and all("second degree" in book.english[book.row[code]].lower() for code in shown)
+
+
 def test_type_and_press_enter(window):
     window.query.set("香港腳")
     window._open(window.list.current)

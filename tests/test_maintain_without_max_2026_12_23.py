@@ -45,6 +45,9 @@ def test_other_plain_ways_to_write_it(tail):
     "maintain dose, decrease 50 each time",                   # 後面又要減量（使用者定案 2026-12-24）
     "increase 50 each time, maintain dose, then reduce 100",
     "maintain dose, 每次減 50",
+    "maintain dose, 減 50",
+    "maintain dose, 調降 50",
+    "maintain dose, 調降劑量",
     "increase 50 each time, do not maintain dose",
     "increase 50 each time, maintain dose for 2 weeks",
     "increase 50 each time",                                  # 沒寫維持，也沒寫上限

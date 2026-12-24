@@ -267,6 +267,8 @@ class Hospital:
             "focus_control": lambda _h: self.reachable, "wait_field_focus": lambda _h, **_k: self.reachable,
             "_send_message_timeout_ex": self.select, "send_chars_to_window": self.receive, "_replace_edit_text": self.click,
             "send_enter_to_window": self.enter, "foreground_focus": lambda: self.focus,
+            "window_is_ancestor": lambda main, focus: main == self.main and 0 < focus < 10000,        # 一萬以上的是別的程式
+
             "_record_his_action": lambda *a, **k: self.ledger.append((a, k)),
         }.items():
             monkeypatch.setattr(his, name, stand_in)

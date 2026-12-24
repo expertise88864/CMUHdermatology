@@ -18,6 +18,7 @@ import re
 import time
 from collections.abc import Sequence
 from ctypes import wintypes
+from datetime import date
 from typing import NamedTuple
 
 from cmuh_common.action_ledger import OUTCOME_FAILED, OUTCOME_OK, SURFACE_HIS_FIELD
@@ -33,6 +34,7 @@ from cmuh_common.his_window import (
     send_chars_to_window,
     send_enter_to_window,
     wait_field_focus,
+    window_is_ancestor,
 )
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import _sleep_interruptible, check_stop
@@ -48,6 +50,8 @@ _LEFT_WITHIN = 0.1              # ICD-9 出來之後，等 HIS 把游標移走�
 _LOOK = 0.01                    # 等的時候多久看一次；一好就往下做，不固定等
 _BANNER_WITHIN = 0.3            # 找病人橫幅最多花幾秒
 _BANNER_WAIT_MS = 120
+_NUMBER = "號碼"
+_LONG_NUMBER = re.compile(r"(?<!\d)\d{6,10}(?!\d)")
 _EM_SETSEL = 0x00B1
 
 
@@ -157,19 +161,32 @@ def _text(control: Control) -> str:
 
 
 def _patient(hwnd: int) -> tuple[tuple[str, str], ...]:
-    """這個控制項寫的是哪一位病人；不是病人橫幅就回空的。不含姓名、生日。"""
+    """這個控制項寫的是哪一位病人；不是病人橫幅就回空的。不含姓名、生日。
+
+    橫幅的寫法改了、認不出來時，用上面的長號碼（病歷號之類）代替；只在記憶體裡比對，不寫進任何紀錄。"""
     text, ok = _wm_gettext_timeout_ex(hwnd, timeout_ms=_BANNER_WAIT_MS)
-    return tuple(sorted((parse_banner(text) or {}).items())) if ok else ()
+    if not ok:
+        return ()
+    if known := parse_banner(text):
+        return tuple(sorted(known.items()))
+    today = date.today()
+    dates = {f"{today:%Y%m%d}", f"{today.year - 1911}{today:%m%d}"}         # 每位病人都一樣，不能拿來分辨
+    return tuple((_NUMBER, number) for number in _LONG_NUMBER.findall(text) if number not in dates)
 
 
 def _find_patient(controls: Sequence[Control], pairs: Sequence[Pair]) -> tuple[int, tuple[tuple[str, str], ...]]:
     """診斷欄上面找病人橫幅。兩位病人的病歷都空白，或套同一個範本時，只有這裡看得出換了人。"""
-    deadline = time.monotonic() + _BANNER_WITHIN
+    deadline, spare = time.monotonic() + _BANNER_WITHIN, None
     for control in sorted((c for c in controls if c.bottom <= pairs[0].icd10.top + 4), key=lambda c: c.top):
         if time.monotonic() > deadline:
             break
         if patient := _patient(control.hwnd):
-            return control.hwnd, patient
+            if patient[0][0] != _NUMBER:
+                return control.hwnd, patient
+            spare = spare or (control.hwnd, patient)
+    if spare:
+        logging.info("[診斷碼] 認不出病人橫幅，改用病歷上方的號碼比對")
+        return spare
     logging.info("[診斷碼] 找不到病人橫幅，只比對病歷內容")
     return 0, ()
 
@@ -261,6 +278,12 @@ def _settle(field: int) -> None:
         _sleep_interruptible(_LOOK)
 
 
+def _moved_on(chart: Chart, field: int) -> bool:
+    """游標離開那一格，而且還在醫院系統的主視窗裡。別的程式或跳出的訊息搶走游標，不算 HIS 查過了。"""
+    focus = foreground_focus()
+    return focus != field and window_is_ancestor(chart.main, focus)
+
+
 def _brought_out(chart: Chart, number: int, code: str, left: bool = True) -> bool:
     """等 HIS 帶出旁邊那一格 ICD-9。
 
@@ -274,7 +297,7 @@ def _brought_out(chart: Chart, number: int, code: str, left: bool = True) -> boo
         nine = _text(pair.icd9).strip()
         late = time.monotonic() >= deadline
         if nine and _ICD9.fullmatch(nine) and _same(_text(pair.icd10), code) and (
-                not _same(nine, before) or late and left and foreground_focus() not in (0, None, pair.icd10.hwnd)):
+                not _same(nine, before) or late and left and _moved_on(chart, pair.icd10.hwnd)):
             return True
         if late:
             return False

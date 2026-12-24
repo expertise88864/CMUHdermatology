@@ -249,7 +249,7 @@ class DutyClock:
 
     def _if_pressed_now(self) -> datetime:
         """現在打的話，網頁上大約是幾點。"""
-        return self._now() + (self._ahead or -LEAD)
+        return self._now() + (-LEAD if self._ahead is None else self._ahead)       # 量到剛好 0 也是量到
 
     def _wait_until(self, duty: Duty, when: datetime) -> bool:
         """等到 `when`；中途被關掉就回 False。"""

@@ -516,3 +516,9 @@ def test_other_illnesses_on_or_near_a_phototherapy_line_are_left_out():
     kept = dp.phototherapy_lines("HIV(+) NB-UVB 950 mj/cm2 (15) on 2026/12/15, maintain dose, 肝炎帶原 每次增加 50, hepatitis B")
     assert "UVB 950 mj/cm2 (15) on 2026/12/15, maintain dose" in kept and "每次增加 50" in kept
     assert not any(word in kept for word in ("HIV", "肝", "帶原", "hepatitis"))
+
+
+def test_long_numbers_on_a_phototherapy_line_are_left_out():
+    kept = dp.phototherapy_lines("UVB: 1200 mj/cm2 (105) on 2026/12/15, 2026-12-20, MAX:1500 24994923 A123456789 0912-345-678 04-22052121 0912 345 678")
+    assert "UVB: 1200 mj/cm2 (105) on 2026/12/15, 2026-12-20" in kept and "1500" in kept
+    assert not any(part in kept for part in ("24994923", "123456", "345", "678", "2205", "0912"))

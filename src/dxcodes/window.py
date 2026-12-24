@@ -238,7 +238,7 @@ class DiagnosisWindow:
         """畫出這個診斷有哪些部位可以選；回傳它的代碼在第幾列。"""
         book, wanted = self.book, self.visit.get()
         assert book is not None
-        rows = [n for n in book.members[key] if (not wanted or visit(book.codes[n]) in ("", wanted)) and n in self._only.get(key, book.members[key])]
+        rows = [n for n in book.members[key] if (not wanted or visit(book.codes[n]) in ("", wanted)) and n in self._only.get("@" + key, book.members[key])]
         counts = {region: sum(1 for n in rows if book.sites[n] & sites.bit(region)) for region in sites.REGIONS}
         self.map.show(counts, self.map.region if counts.get(self.map.region) else "")
         self._map_side.pack(side="top", fill="x")
