@@ -29,7 +29,8 @@ def clean(raw: Any, state: PetState) -> dict:
         return fresh()
     wall = raw.get("wall")
     out: dict = {"wall": wall if isinstance(wall, str) and state.has("walls", wall) else "skin", "items": []}
-    for row in raw.get("items") if isinstance(raw.get("items"), list) else []:
+    items = raw.get("items")
+    for row in items if isinstance(items, list) else []:
         if (isinstance(row, list) and len(row) == 3 and isinstance(row[0], str) and all(type(v) is int for v in row[1:])
                 and row[0] in furniture.BY_ID and state.has("furniture", row[0]) and not placed(out, row[0])):
             out["items"].append([row[0], *_inside(furniture.BY_ID[row[0]], row[1], row[2])])
