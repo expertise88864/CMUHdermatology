@@ -24,7 +24,7 @@ from cmuh_common.platform_win import (
 from main_window.sidebar import PAGES
 
 FILENAME = "main_window.json"
-#: 比這個小就不套用（多半是存壞了）。也是視窗能縮到的最小尺寸（字放大時照比例，見 `shell.py`）
+#: 比這個小就不套用（多半是存壞了）。字沒有放大時，也是視窗能縮到的最小尺寸
 SMALLEST = (640, 400)
 #: 休閒模式不記：下次打開主程式不要直接跳到遊戲
 _NOT_REMEMBERED = "休閒模式"
@@ -47,6 +47,13 @@ def usable_place(saved: dict, monitors: list[MonitorRect]) -> tuple[int, int, in
     return None
 
 
+def smallest_size(factor: float, monitors: list[MonitorRect]) -> tuple[int, int]:
+    """再小按鈕、日期和每一列就會擠在一起。字放大 `factor` 倍時跟著變大，但在最小的那個螢幕上，
+    也要留位置給視窗的框和工作列。"""
+    return (min(round(SMALLEST[0] * factor), *(m.width * 9 // 10 for m in monitors)),
+            min(round(SMALLEST[1] * factor), *(m.height * 84 // 100 for m in monitors)))
+
+
 class WindowMemoryMixin:
     """由主程式的 `AutomationApp` 繼承。"""
 
@@ -54,6 +61,7 @@ class WindowMemoryMixin:
     _window_opened = False
 
     if TYPE_CHECKING:        # 向主視窗借用的東西
+        _shell_fonts: Any
         notebook: Any
         root: tk.Tk
 
@@ -63,7 +71,10 @@ class WindowMemoryMixin:
         """第一次打開視窗時呼叫。"""
         self._window_opened = True
         saved = load_json_dict(get_conf_path(FILENAME), {}, merge_defaults=False)
-        place = usable_place(saved, get_active_physical_monitors())
+        monitors = get_active_physical_monitors()
+        if monitors:
+            self.root.minsize(*smallest_size(self._shell_fonts.factor, monitors))
+        place = usable_place(saved, monitors)
         if place is None or not set_window_place(self.root, place, bool(saved.get("maximised"))):
             place_tk_window_on_preferred_monitor(self.root)
         page = saved.get("page")

@@ -7,7 +7,7 @@ import pytest
 
 from cmuh_common.platform_win import MonitorRect
 from main_window import window_memory
-from main_window.window_memory import WindowMemoryMixin, usable_place
+from main_window.window_memory import WindowMemoryMixin, smallest_size, usable_place
 
 MAIN = MonitorRect(0, 0, 1920, 1080, True)
 LEFT = MonitorRect(-1280, 0, 1280, 1024)
@@ -32,9 +32,20 @@ def test_a_damaged_file_is_ignored(saved):
     assert usable_place(saved, [MAIN]) is None
 
 
+@pytest.mark.parametrize("factor, monitors, size", [
+    (1.0, [MAIN], (640, 400)),
+    (2.0, [MonitorRect(0, 0, 3840, 2160, True)], (1280, 800)),
+    (2.0, [MonitorRect(0, 0, 3840, 2160, True), MonitorRect(3840, 0, 1600, 900)], (1280, 756)),    # 副螢幕比較小
+    (1.96, [MonitorRect(0, 0, 1366, 768, True)], (1229, 645)),
+])
+def test_the_smallest_window_fits_every_screen(factor, monitors, size):
+    assert smallest_size(factor, monitors) == size
+
+
 class _Window(WindowMemoryMixin):
     def __init__(self, page="設定"):
-        self.root, self.opened, self.page = object(), [], page
+        self.root, self.opened, self.page = SimpleNamespace(minsize=lambda *size: setattr(self, "smallest", size)), [], page
+        self._shell_fonts = SimpleNamespace(factor=2.0)
         self.notebook = SimpleNamespace(select=lambda: "t", tab=lambda _t, _k: self.page)
 
     def _open_page(self, title):

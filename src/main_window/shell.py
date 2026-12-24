@@ -21,7 +21,6 @@ from cmuh_common.stop_signup_alerts import _EXT_BRANCH_DISPLAY_SUFFIX
 from main_window import hotkey_status
 from main_window.sidebar import Sidebar
 from main_window.week_choice import WeekChoice
-from main_window.window_memory import SMALLEST
 
 #: 比這個窄（96 dpi 的像素）時，左側選單只留圖示和兩個字
 NARROW_WINDOW = 1180
@@ -94,9 +93,6 @@ class ShellMixin:
         self._picked_doctor = ""
         self._shell_fonts = fonts = theme.Fonts(self.root, self.ui_font_scale)
         self.root.configure(background=theme.WINDOW)
-        # 再小按鈕、日期和每一列就會擠在一起；字放大時跟著變大，但要留位置給視窗的框和工作列
-        self.root.minsize(min(fonts.px(SMALLEST[0]), self.root.winfo_screenwidth() * 9 // 10),
-                          min(fonts.px(SMALLEST[1]), self.root.winfo_screenheight() * 84 // 100))
         self.root.grid_rowconfigure(0, weight=1)
         self.root.grid_columnconfigure(1, weight=1)
         self._create_duty_texts()
