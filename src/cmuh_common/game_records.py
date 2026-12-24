@@ -10,7 +10,10 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Callable, Optional
+
+from . import game_feats
 
 RESULTS = ("win", "loss", "draw")
 GENERIC_FILE = "game_records.json"
@@ -51,6 +54,9 @@ def _row(name: str, win: int, loss: int, draw: int = 0, note: str = "", played: 
     return {"game": name, "played": played, "win": win, "loss": loss, "draw": draw, "rate": rate, "note": note}
 
 
+_QUIET = {"hideseek", "slots"}               # 捉迷藏小蟎自己會反應；拉霸每轉都記，中大獎才說
+
+
 def record(path: str, game_id: str, result: str) -> bool:
     """新遊戲記一局(result:win / loss / draw)。檔案暫時讀不到時不寫,以免蓋掉紀錄。"""
     if game_id not in GENERIC_GAMES or result not in RESULTS:
@@ -71,6 +77,9 @@ def record(path: str, game_id: str, result: str) -> bool:
     try:
         from .atomic_io import atomic_write_json
         atomic_write_json(path, data)
+        if game_id not in _QUIET:                           # 桌面寵物有開就一起慶祝或安慰
+            from . import fun_events
+            fun_events.emit(game_id, result=result, counted=True, streak=row["streak"])
         return True
     except Exception:  # noqa: BLE001
         logging.warning("[戰績] 寫入失敗", exc_info=True)
@@ -164,6 +173,19 @@ def short(conf_path: Callable[[str], str]) -> dict[str, str]:
     return out
 
 
+def wins(conf_path: Callable[[str], str]) -> dict[str, int]:
+    """每個遊戲贏了幾次；戀愛遊戲是看過幾種結局。讀不到的當作 0。"""
+    rows = _load(conf_path(GENERIC_FILE)) or {}
+    out = {game_id: _int(_d(rows.get(game_id)).get("win")) for game_id in GENERIC_GAMES if game_id != "hideseek"}
+    out["minesweeper"] = _int((_load(conf_path("minesweeper_stats.json")) or {}).get("won"))
+    boards = _d((_load(conf_path("gomoku_stats.json")) or {}).get("vs")).values()
+    out["gomoku"] = sum(_int(_d(row).get("win")) for row in boards)
+    endings = (_load(conf_path("romance_save.json")) or {}).get("endings")
+    out["romance"] = len({e for e in endings if isinstance(e, str)}) if isinstance(endings, list) else 0
+    out["feats"] = len(game_feats.earned(os.path.dirname(conf_path(GENERIC_FILE))))
+    return out
+
+
 def daily_seconds(conf_path: Callable[[str], str], game_id: str, day: str) -> float:
     """今天的每日一題花了幾秒；還沒完成是 0。"""
     if game_id == "minesweeper":
@@ -172,24 +194,3 @@ def daily_seconds(conf_path: Callable[[str], str], game_id: str, day: str) -> fl
         daily = _d(_d((_load(conf_path("puzzles.json")) or {}).get(game_id)).get("daily"))
         value = daily.get(day if game_id == "sudoku" else f"d10|{day}")
     return float(value) if isinstance(value, (int, float)) and value > 0 else 0.0
-
-
-def show_dialog(parent, conf_path: Callable[[str], str]) -> None:
-    """「我的戰績」視窗:一個遊戲一列,每次打開都重新讀檔。"""
-    import tkinter as tk
-    from tkinter import ttk
-    d = tk.Toplevel(parent)
-    d.title("我的戰績")
-    d.transient(parent.winfo_toplevel())
-    cols = (("game", "遊戲", 190), ("played", "局數", 60), ("win", "勝", 50), ("loss", "負", 50),
-            ("draw", "和", 50), ("rate", "勝率", 60), ("note", "備註", 260))
-    tree = ttk.Treeview(d, columns=[c for c, _t, _w in cols], show="headings", height=10)
-    for c, title, width in cols:
-        tree.heading(c, text=title)
-        tree.column(c, width=width, anchor="w" if c in ("game", "note") else "center")
-    for r in rows(conf_path):
-        tree.insert("", "end", values=[r[c] for c, _t, _w in cols])
-    tree.pack(fill="both", expand=True, padx=10, pady=(10, 4))
-    ttk.Label(d, text="只記在這台電腦。踩地雷用了提示的局也算在勝場（但不進排行榜）；五子棋用了提示的局不算。",
-              foreground="gray").pack(anchor="w", padx=10)
-    ttk.Button(d, text="關閉", command=d.destroy).pack(pady=8)

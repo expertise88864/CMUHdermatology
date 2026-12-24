@@ -184,12 +184,13 @@ def pet_state():
 def test_pet_words():
     state, now = pet_state(), datetime(2026, 12, 18, 9, 30)
     pet = state.pets[0]
+    pet.nature = "curious"
     said = card.words(state, pet, now)
-    assert (said.kind, said.goal, said.done, said.need, said.can_feed) == ("卵", "再 17 餐長成蟲", 0, 17, False)
+    assert (said.kind, said.goal, said.done, said.need, said.can_feed) == ("卵・好奇", "再 17 餐長成蟲", 0, 17, False)
     state.meals = {"date": "2026-12-18", "seen": [1], "fed": [], "done": [], "snack": []}
     pet.stage, pet.growth, pet.hungry = 3, 2, True
     said = card.words(state, pet, now)
-    assert (said.kind, said.goal, said.can_feed) == ("若蟲", "再 4 餐長成蟲", True) and said.mood == "肚子餓了。現在可以餵。"
+    assert (said.kind, said.goal, said.can_feed) == ("若蟲・好奇", "再 4 餐長成蟲", True) and said.mood == "肚子餓了。現在可以餵。"
     pet.stage, pet.adult_meals, pet.hungry, pet.variety = catalog.ADULT, 5, False, "cream"
     assert card.words(state, pet, now).goal == "再 3 餐生下一顆蛋"
     state.enabled = False
@@ -218,6 +219,12 @@ class FakePet:
     def open_dex(self):
         self.calls.append("dex")
 
+    def open_nest(self):
+        self.calls.append("nest")
+
+    def refresh_wins(self):
+        self.calls.append("wins")
+
 
 def test_pet_card_follows_the_pet(tk_root, conf, opened):
     pet = FakePet()
@@ -229,9 +236,9 @@ def test_pet_card_follows_the_pet(tk_root, conf, opened):
     left, right = box._spans[1]
     box._scene.event_generate("<ButtonRelease-1>", x=(left + right) // 2, y=50)
     assert box._name.cget("text") == "第二隻"
-    for button in (box._feed, box._wardrobe, box._dex):
+    for button in (box._feed, box._nest, box._wardrobe, box._dex):
         button.invoke()
-    assert pet.calls == ["feed", 77, "dex"] and box._feed.instate(["disabled"])
+    assert pet.calls == ["wins", "feed", "nest", 77, "dex"] and box._feed.instate(["disabled"])
     del pet.state.pets[1]                                                   # 送去毛囊家族
     box.show()
     assert box._name.cget("text") == pet.state.pets[0].name

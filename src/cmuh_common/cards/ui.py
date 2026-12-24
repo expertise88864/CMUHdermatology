@@ -9,18 +9,19 @@ from __future__ import annotations
 
 import logging
 import random
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from .. import cardart
+from .. import cardart, game_feats
 from ..game_saves import Resumable
-from . import bigtwo, pickred, sevens
+from ..game_window import redraw_on_resize
+from . import bigtwo, pickred, players, sevens
 from .deck import Card
 
 FONT = "Microsoft JhengHei UI"
 W, H = 960, 640
 CW, CH = 62, 88                      # 牌的大小(基準座標)
 AI_DELAY_MS = 700
-SEAT_NAMES = ("你", "右家", "對家", "左家")
+SEAT_NAMES = ("你", *(friend.name for friend in players.FRIENDS))
 GAMES = {"bigtwo": (bigtwo, "大老二"), "pickred": (pickred, "撿紅點"), "sevens": (sevens, "牌七")}
 FELT = ("#1f5f3f", "#2c7a52")
 
@@ -59,7 +60,7 @@ class CardTableWindow(Resumable):
         self.cv = tk.Canvas(self.win, width=int(W * self.kd), height=int(H * self.kd), highlightthickness=0,
                             bd=0, bg=FELT[0])
         self.cv.pack(fill="both", expand=True)
-        self.cv.bind("<Configure>", lambda _e: self.render())
+        redraw_on_resize(self.cv, self.render)
         self.cv.bind("<Button-1>", self._click)
         for text, cmd in (("收起 Esc", self.hide), ("全螢幕", self.toggle_fullscreen), ("規則", self.show_rules), ("新局", self.new_game),
                           ("提示", self.hint)) + ((("過", self.pass_turn), ("出牌", self.play_selected))
@@ -69,6 +70,7 @@ class CardTableWindow(Resumable):
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.win.bind("<Return>", lambda _e: self.play_selected())
+        self.level = level_box(self.foot, records_path, game_id, self._set_level)
         self._after = None
         self.game: Any = None                 # bigtwo.Game / pickred.Game / sevens.Game
         self.selected: set = set()
@@ -79,6 +81,10 @@ class CardTableWindow(Resumable):
         from ..game_fx import ResultFx        # 一局結束的勝負演出(使用者 2026-12-09)
         self.fx = ResultFx(self.win, self.cv, on_again=self.new_game)
         self.new_game()
+
+    def _set_level(self, level: str) -> None:
+        self.level = level
+        self._say(f"牌友換成「{players.LEVELS[level]}」，從下一手開始。")
 
     # ── 視窗 ──
     def exists(self) -> bool:
@@ -120,7 +126,7 @@ class CardTableWindow(Resumable):
 
     def show_rules(self) -> None:
         from tkinter import messagebox
-        messagebox.showinfo(f"{self.title}規則", self.mod.RULES, parent=self.win)
+        messagebox.showinfo(f"{self.title}規則", f"{self.mod.RULES}\n\n{players.about(self.game_id)}", parent=self.win)
 
     def _cancel(self) -> None:
         if self._after is not None:
@@ -159,7 +165,7 @@ class CardTableWindow(Resumable):
         if g is None or g.over or g.turn == 0:
             return
         try:
-            g.ai_move(g.turn)
+            players.move(g, g.turn, self.level, self.rng)
         except Exception:  # noqa: BLE001
             logging.warning("[%s] 電腦出牌失敗", self.title, exc_info=True)
             return
@@ -180,7 +186,7 @@ class CardTableWindow(Resumable):
             self.prompt = ""
             if not self.recorded:
                 self.recorded = True
-                streak = 0
+                streak, feats = 0, game_feats.settle(self, result)
                 try:
                     from .. import game_records
                     if game_records.record(self.records_path, self.game_id, result):
@@ -190,7 +196,7 @@ class CardTableWindow(Resumable):
                 titles = {"bigtwo": {"win": "出完了！"}, "pickred": {"win": "紅點全收！"}, "sevens": {"win": "牌七稱王！"}}
                 detail = "　".join(f"{SEAT_NAMES[p]} {g.score(p)} 分" for p in range(4)) if self.game_id != "bigtwo"                     else ("" if result == "win" else f"{SEAT_NAMES[g.winner]}先出完了")
                 self.fx.show(result, title=titles[self.game_id].get(result, ""), detail=detail,
-                             badges=[f"連勝 ×{streak}"] if result == "win" and streak >= 2 else [])
+                             badges=([f"連勝 ×{streak}"] if result == "win" and streak >= 2 else []) + feats)
             return
         if g.turn != 0:                                         # 電腦的回合:不要叫你出牌(外審第 1 輪)
             self.prompt = ""
@@ -313,6 +319,7 @@ class CardTableWindow(Resumable):
 
     # ── 畫面 ──
     def _fs(self, pt: float) -> int:
+        pt *= 1.15                                # 牌桌留白多，文字放大一點比較好讀
         return max(6, round(pt * self.s / self.kd))
 
     def _card(self, x: float, y: float, c: Optional[Card], *, up: bool = True, raised: bool = False,
@@ -363,7 +370,8 @@ class CardTableWindow(Resumable):
         else:                                                  # 右家:字往左排
             lx, ly, anchor = x + CW * .6 + 20, y + 176, "e"
         cv.create_text(lx, ly, text=label, anchor=anchor, fill="#ffe082" if turn else "#ffffff",
-                       font=(FONT, self._fs(11), "bold"))
+                       font=(FONT, self._fs(12), "bold"))
+        cv.create_text(lx, ly + 20, text=players.FRIENDS[p - 1].note, anchor=anchor, fill="#cfe8d8", font=(FONT, self._fs(10)))
 
     def render(self) -> None:
         cv, g = self.cv, self.game
@@ -464,6 +472,27 @@ class CardTableWindow(Resumable):
                        font=(FONT, self._fs(11)))
         if g.log:
             cv.create_text(W / 2, H / 2 + 110, text=g.log[-1], fill="#ffe082", font=(FONT, self._fs(11)))
+
+
+def level_box(foot: Any, records_path: str, game_id: str, changed: Callable[[str], None]) -> str:
+    """按鈕列左邊的難度選單；回傳上次選的。"""
+    from tkinter import ttk
+
+    from .. import game_options
+    names = players.levels(game_id)
+    level = game_options.level(records_path, game_id, names)
+    ttk.Label(foot, text="牌友").pack(side="left", padx=(0, 6))
+    box = ttk.Combobox(foot, values=list(names.values()), state="readonly", width=5)
+    box.set(names[level])
+    box.pack(side="left")
+
+    def chosen(_event: Any) -> None:
+        picked = list(names)[box.current()]
+        box.selection_clear()
+        game_options.set_level(records_path, game_id, picked)
+        changed(picked)
+    box.bind("<<ComboboxSelected>>", chosen)
+    return level
 
 
 def match_any(selected, c: Card) -> bool:

@@ -65,7 +65,7 @@ class LeisurePage(ScrollArea):
         ttk.Label(head, text="全部遊戲", font=fonts.get(17, bold=True), padding=0).pack(side="left")
         ttk.Label(head, text="玩到一半按 Esc 收起來，下次接著玩。", font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(
             side="left", padx=(fonts.px(12), 0), pady=(fonts.px(3), 0))
-        ttk.Button(head, text="我的戰績", command=self._show_records).pack(side="right")
+        ttk.Button(head, text="戰績與成就", command=self._show_records).pack(side="right")
         self._tiles: dict[str, GameTile] = {}
         for title, group in GROUPS:
             ttk.Label(body, text=title, font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(
@@ -177,8 +177,9 @@ class LeisurePage(ScrollArea):
 
     def _show_records(self) -> None:
         try:
+            from . import game_trophies
             from .paths import get_conf_path
-            game_records.show_dialog(self, get_conf_path)
+            game_trophies.TrophyWindow(self, get_conf_path)
         except Exception:  # noqa: BLE001
             logging.warning("[戰績] 開啟失敗（不影響其他功能）", exc_info=True)
 

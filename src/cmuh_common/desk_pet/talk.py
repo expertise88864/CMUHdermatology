@@ -44,10 +44,10 @@ def _time_line(now: datetime) -> Optional[str]:
     return None
 
 
-def pick_line(points: int, now: datetime, owner: str, name: str, rng) -> str:
+def pick_line(points: int, now: datetime, owner: str, name: str, rng, extra: tuple = ()) -> str:
     """隨口說一句話:親密度等級以下的句子都可能出現,偶爾說跟時間有關的話。"""
     lv = bond_level(points)
-    pool = [line for level in range(1, lv + 1) for line in _LINES[level]]
+    pool = [line for level in range(1, lv + 1) for line in _LINES[level]] + list(extra)       # extra 是性格的口頭禪
     tl = _time_line(now)
     if tl and rng.random() < .3:
         pool = [tl]

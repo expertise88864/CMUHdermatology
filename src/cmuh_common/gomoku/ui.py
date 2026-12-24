@@ -12,6 +12,8 @@ import random
 import threading
 from typing import Optional
 
+from .. import cardart, game_art
+from ..game_review import Review, Turn, gomoku as find_turn
 from ..game_saves import Resumable
 from . import ai, engine, records
 
@@ -23,10 +25,12 @@ TWO_PLAYER = "two"
 OPPONENTS = [("easy", "電腦．簡單"), ("normal", "電腦．普通"), ("hard", "電腦．困難"), (TWO_PLAYER, "兩人對下")]
 SIDES = [(engine.BLACK, "執黑（先下）"), (engine.WHITE, "執白（後下）")]
 THEMES = {
-    "wood": {"name": "木紋", "board": "#e6c48a", "line": "#7a5a2e", "black": "#222222", "black_hi": "#555555",
-             "white": "#f7f7f2", "white_hi": "#ffffff", "edge": "#9a9a9a", "last": "#d32f2f", "win": "#d32f2f"},
+    "wood": {"name": "木紋", "board": "#e6c48a", "line": "#7a5a2e", "black": "#222222", "black_hi": "#77777c",
+             "white": "#f7f7f2", "white_hi": "#ffffff", "edge": "#9a9a9a", "last": "#d32f2f", "win": "#d32f2f",
+             "table": "#5a3a20", "black_deep": "#0c0c0e", "white_deep": "#c3bfb4"},
     "mite": {"name": "小蟎", "board": "#f7e3d8", "line": "#c99a83", "black": "#7a4a3a", "black_hi": "#a06a55",
-             "white": "#fffaf3", "white_hi": "#ffffff", "edge": "#d8b5a3", "last": "#ff5c8a", "win": "#ff5c8a"},
+             "white": "#fffaf3", "white_hi": "#ffffff", "edge": "#d8b5a3", "last": "#ff5c8a", "win": "#ff5c8a",
+             "table": "#ead0c2", "black_deep": "#5c3528", "white_deep": "#e2cdbf"},
 }
 COLOR_NAME = {engine.BLACK: "黑", engine.WHITE: "白"}
 
@@ -57,6 +61,11 @@ class GomokuWindow(Resumable):
         self.hinted = False
         self.recorded = False
         self.settled = False
+        self._board: Optional[tuple] = None          # (大小與外觀, 棋盤圖)
+        self._settling: Optional[str] = None         # 拉完視窗要換成木紋棋盤的那次排程
+        self._settled = False
+        self._review: Optional[Review] = None
+        self.turning: Optional[Turn] = None          # 正在看的關鍵一步
         self.pet_rewarded = False         # 這一局已經通知過桌面寵物(悔棋重下不再給一次)
         self.thinking = False
         self._think_id = 0                # 每次電腦算棋一個編號;新局/悔棋會讓舊的作廢
@@ -78,6 +87,7 @@ class GomokuWindow(Resumable):
 
         self.cv = tk.Canvas(self.win, highlightthickness=0, bd=0, cursor="hand2")
         self.cv.pack(fill="both", expand=True)
+        self.cv.bind("<Destroy>", lambda _e: self._stop_settling())
         for event in ("<Configure>", "<Map>"):         # 剛顯示出來時大小不會再變,只有 <Map>
             self.cv.bind(event, lambda _e: self._fit())
         self.cv.bind("<Button-1>", self._click)
@@ -94,6 +104,7 @@ class GomokuWindow(Resumable):
         ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
         ttk.Button(foot, text="悔棋", command=self.undo).pack(side="right")
         ttk.Button(foot, text="新局", command=self.new_game).pack(side="right", padx=4)
+        self._again = ttk.Button(foot, text="從這一手重下", command=self.replay)
         ttk.Label(self.win, text="F2 新局、Ctrl+Z 悔棋、F11 全螢幕、Esc 收起，下次接著下。用了「提示」的那一局不列入戰績；中途開新局不算輸。",
                   foreground="#5b6a68", padding=(8, 0, 8, 8)).pack(fill="x")
 
@@ -147,8 +158,41 @@ class GomokuWindow(Resumable):
             records.save(self.stats_path, self.stats)
 
     # ── 對局 ──
+    # ── 輸了之後看關鍵的一手 ──
+    def show_turning(self) -> None:
+        if self._review is not None:
+            self.msg.configure(text="正在看這一局…")
+            self._review.when_ready(self._show_turn)
+
+    def _show_turn(self, turn: Optional[Turn]) -> None:
+        if turn is None:
+            self.msg.configure(text="這一局沒有找到明顯的失誤。")
+            return
+        self._fx().dismiss()
+        self.turning = turn
+        self._again.pack(side="right")
+        self._draw()
+        self.msg.configure(text=f"第 {turn.ply + 1} 手是關鍵：你下在紅圈，改下綠圈就擋得住。")
+
+    def replay(self) -> None:
+        """回到關鍵的那一手接著下；不列入戰績。"""
+        if self.turning is None:
+            return
+        self.game.undo(len(self.game.moves) - self.turning.ply)
+        self._stop_review()
+        self.hinted, self.recorded, self.settled = True, False, False
+        self._draw()
+        self._after_move()
+
+    def _stop_review(self) -> None:
+        if self._review is not None:
+            self._review.cancel()
+        self._review = self.turning = None
+        self._again.pack_forget()
+
     def new_game(self) -> None:
         self._fx().dismiss()
+        self._stop_review()
         self._think_id += 1               # 還在算的電腦棋步一律作廢
         self.thinking = False
         size = engine.SIZES[max(0, self.size_box.current())]
@@ -316,6 +360,7 @@ class GomokuWindow(Resumable):
             self.msg.configure(text="這一局已經記入戰績，請開新局")
             return
         self._fx().dismiss()
+        self._stop_review()
         self._think_id += 1
         self.thinking = False
         self.settled = False              # 沒記入戰績的已結束局(用了提示)悔棋後繼續下
@@ -379,6 +424,9 @@ class GomokuWindow(Resumable):
                     self.pet_rewarded = True
                     from .. import fun_events
                     fun_events.emit("gomoku", counted=bool(counted), level=self.level, streak=streak)
+                elif result == "loss":
+                    from .. import fun_events
+                    fun_events.emit("gomoku", result="loss")
             else:
                 records.add_two_player(self.stats)
                 self.recorded = True
@@ -391,9 +439,17 @@ class GomokuWindow(Resumable):
                 kind = result or "draw"
                 title = {"win": "五子連珠！", "loss": "被連成五子", "draw": "和局"}[kind]
             marks = [f"連勝 ×{streak}"] if streak >= 2 else []
+            if self.vs_ai and counted_now:
+                from .. import game_feats
+                marks += game_feats.settle(self, kind)
+            look = None
+            if self.vs_ai and kind == "loss":
+                moves, size, rule, human = list(g.moves), g.size, g.rule, self.human
+                self._review = Review(self.win, lambda: find_turn(moves, size, rule, human))
+                look = "看關鍵一手", self.show_turning
             if self.vs_ai and not counted_now:
                 marks.append("提示局・不列入戰績")
-            self._fx().show(kind, title=title, badges=marks,
+            self._fx().show(kind, title=title, badges=marks, look=look,
                             detail="棋盤下滿了" if g.draw else f"共 {len(g.moves)} 手")
 
     # ── 畫面 ──
@@ -419,32 +475,70 @@ class GomokuWindow(Resumable):
         cv.delete("all")
         self._hint_item = None
         side = pad * 2 + c * (n - 1)
-        cv.configure(bg=t["board"])
-        cv.create_rectangle(ox, oy, ox + side, oy + side, fill=t["board"], outline="")
-        lw = max(1, round(z * .8))
-        for k in range(n):
-            a = pad + k * c
-            cv.create_line(ox + pad, oy + a, ox + pad + c * (n - 1), oy + a, fill=t["line"], width=lw)
-            cv.create_line(ox + a, oy + pad, ox + a, oy + pad + c * (n - 1), fill=t["line"], width=lw)
+        cv.configure(bg=t["table"])
+        cardart._photos(self).new_frame()
         stars = (3, 7, 11) if n == 15 else (3, 9, 15)
-        sr = 3 * z
-        for sx in stars:
-            for sy in stars:
-                x, y = ox + pad + sx * c, oy + pad + sy * c
-                cv.create_oval(x - sr, y - sr, x + sr, y + sr, fill=t["line"], outline="")
-        for i, col in enumerate(g.cells):
-            if col:
-                self._stone(i, col)
-        if g.moves:
-            x, y = self._xy(g.moves[-1])
+        if not self._board_image(round(side), pad, c, stars):
+            cv.create_rectangle(ox, oy, ox + side, oy + side, fill=t["board"], outline="")
+            lw = max(1, round(z * .8))
+            for k in range(n):
+                a = pad + k * c
+                cv.create_line(ox + pad, oy + a, ox + pad + c * (n - 1), oy + a, fill=t["line"], width=lw)
+                cv.create_line(ox + a, oy + pad, ox + a, oy + pad + c * (n - 1), fill=t["line"], width=lw)
+            sr = 3 * z
+            for sx in stars:
+                for sy in stars:
+                    x, y = ox + pad + sx * c, oy + pad + sy * c
+                    cv.create_oval(x - sr, y - sr, x + sr, y + sr, fill=t["line"], outline="")
+        shown = g.moves[:self.turning.ply] if self.turning is not None else g.moves
+        for n_th, i in enumerate(shown):
+            self._stone(i, engine.WHITE if n_th % 2 else engine.BLACK)
+        if self.turning is not None:                # 看關鍵一手：退回那時候的盤面
+            for i, colour in ((self.turning.played, "#d32f2f"), (self.turning.better, "#2e7d32")):
+                self._stone(i, self.human)
+                x, y = self._xy(i)
+                r = c * .5
+                cv.create_oval(x - r, y - r, x + r, y + r, outline=colour, width=max(3, round(3 * z)))
+        if shown:
+            x, y = self._xy(shown[-1])
             lr = 4 * self.z
             cv.create_oval(x - lr, y - lr, x + lr, y + lr, fill=t["last"], outline="")
-        if g.win_line:
+        if g.win_line and self.turning is None:
             (x0, y0), (x1, y1) = self._xy(g.win_line[0]), self._xy(g.win_line[-1])
             cv.create_line(x0, y0, x1, y1, fill=t["win"], width=max(2, round(4 * self.z)), capstyle="round")
         self._hover_items = []                      # delete("all") 已經清掉
         self._set_hover(self._hover)
         self._fx().redraw()                         # 勝負演出放回最上層
+
+    def _board_image(self, side: int, pad: float, gap: float, stars: tuple[int, ...]) -> bool:
+        """貼上木紋棋盤；只留目前大小和外觀的這一張。拉視窗時先用 Tk 畫，停下來才換。"""
+        t, n = self.theme, self.game.size
+        key = side, n, t["board"]
+        if self._board is None or self._board[0] != key:
+            if self._board is not None and self._board[0][1:] == key[1:] and not self._settled:      # 只是大小變了：還在拉
+                self._stop_settling()
+                self._settling = self.cv.after(80, self._settle)
+                return False
+            try:
+                from PIL import ImageTk
+                self._board = key, ImageTk.PhotoImage(game_art.go_board(side, pad, gap, n, stars, t["board"], t["line"]), master=self.cv)
+            except Exception:  # noqa: BLE001 — 沒有 Pillow 時用 Tk 畫
+                logging.debug("[五子棋] 棋盤圖畫不出來", exc_info=True)
+                return False
+        self.cv.create_image(self.ox, self.oy, image=self._board[1], anchor="nw")
+        return True
+
+    def _settle(self) -> None:
+        self._settling, self._settled = None, True
+        try:
+            self._draw()
+        finally:
+            self._settled = False
+
+    def _stop_settling(self) -> None:
+        if self._settling is not None:
+            self.cv.after_cancel(self._settling)
+            self._settling = None
 
     def _fx(self):
         """一局結束的勝負演出(game_fx);第一次用到才建立。"""
@@ -460,6 +554,13 @@ class GomokuWindow(Resumable):
         r = CELL[self.game.size] * self.z * .44
         fill = t["black"] if col == engine.BLACK else t["white"]
         hi = t["black_hi"] if col == engine.BLACK else t["white_hi"]
+        face = ("#3a2018" if col == engine.WHITE else "#fff4ee") if self.theme is THEMES["mite"] else ""
+        d = max(6, round(2 * r))
+        dark = t["black_deep"] if col == engine.BLACK else t["white_deep"]
+        image = game_art.stone(d, dark, hi, t["edge"] if col == engine.WHITE else t["black_deep"], face, ghost)
+        photo = cardart._photos(self).get(image) if image is not None else None
+        if photo is not None:
+            return [cv.create_image(x, y, image=photo)]
         if ghost:                                   # 滑鼠移過去的預覽:虛線圈
             return [cv.create_oval(x - r, y - r, x + r, y + r, outline=fill, width=2, dash=(3, 2))]
         items = [cv.create_oval(x - r, y - r, x + r, y + r, fill=fill, outline=t["edge"])]

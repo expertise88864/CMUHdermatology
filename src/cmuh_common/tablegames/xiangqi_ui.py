@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import random
 import threading
-from typing import Optional
+from typing import Callable, Optional
 
-from .. import cardart
+from .. import cardart, game_options
+from ..game_review import Review, Turn, xiangqi as find_turn
 from ..game_window import FONT, ScaledGameWindow
 from . import xiangqi as xq
 
@@ -35,13 +36,19 @@ class XiangqiWindow(ScaledGameWindow):
         self.button("新局", self.new_game)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
-        self.level, self.human = "normal", xq.RED
+        self.level, self.human = game_options.level(records_path, "xiangqi", xq.LEVELS), xq.RED
+        self._review: Optional[Review] = None
+        self.turning: Optional[Turn] = None          # 正在看的關鍵一步
+        self._again = self.button("從這一步重下", self.replay)
+        self._again.configure(width=13)
+        self._again.pack_forget()
         self.think_id = 0
         self.thinking = False
         self.new_game()
 
     def new_game(self) -> None:
         self.cancel()
+        self._stop_review()
         self.think_id += 1
         self.thinking = False
         self.game = xq.Game(self.human, self.level, random.Random(self.rng.randrange(1 << 30)))
@@ -54,6 +61,7 @@ class XiangqiWindow(ScaledGameWindow):
 
     def stop_turn(self) -> None:
         super().stop_turn()
+        self._stop_review()
         self.think_id += 1
         self.thinking = False
 
@@ -71,6 +79,7 @@ class XiangqiWindow(ScaledGameWindow):
     def set_option(self, level: Optional[str] = None, human: Optional[int] = None) -> None:
         if level:
             self.level = level
+            game_options.set_level(self.records_path, "xiangqi", level)
         if human:
             self.human = human
         self.new_game()
@@ -80,6 +89,9 @@ class XiangqiWindow(ScaledGameWindow):
         g = self.game
         if g.over:
             res = "draw" if g.drawn else ("win" if g.winner == self.human else "loss")
+            if res == "loss" and self._review is None:
+                moves, human = [move for move, _taken in g.history], self.human
+                self._review = Review(self.win, lambda: find_turn(moves, human))
             if not self.hinted:
                 self.record(res)
             else:
@@ -115,6 +127,44 @@ class XiangqiWindow(ScaledGameWindow):
             self._next()
         self.later(60, poll)
 
+    # ── 輸了之後看關鍵的一步 ──
+    def look_back(self) -> tuple[str, Callable[[], None]]:
+        return "看關鍵一步", self.show_turning
+
+    def show_turning(self) -> None:
+        if self._review is not None:
+            self.say("正在看這一局…")
+            self._review.when_ready(self._show_turn)
+
+    def _show_turn(self, turn: Optional[Turn]) -> None:
+        if turn is None:
+            self.say("這一局沒有明顯的失誤，是慢慢被磨掉的。")
+            return
+        self.fx.dismiss()
+        self.turning = turn
+        self._again.pack(side="right", padx=(0, 4))
+        self.render()
+        self.say(f"第 {turn.ply // 2 + 1} 回合是關鍵：你走了紅色那一步，改走綠色會好很多。")
+
+    def replay(self) -> None:
+        """回到關鍵的那一步接著下；不列入戰績。"""
+        turn, g = self.turning, self.game
+        if turn is None:
+            return
+        while len(g.history) > turn.ply:
+            g.undo()
+        self._stop_review()
+        self.hinted, self.recorded = True, False
+        self.touch()
+        self.render()
+        self._next()
+
+    def _stop_review(self) -> None:
+        if self._review is not None:
+            self._review.cancel()
+        self._review = self.turning = None
+        self._again.pack_forget()
+
     def click_point(self, i: int) -> None:
         g = self.game
         if g.over or self.thinking or g.turn != self.human:
@@ -132,6 +182,7 @@ class XiangqiWindow(ScaledGameWindow):
         g = self.game
         if not g.history or self.recorded:
             return
+        self._stop_review()
         self.fx.dismiss()                          # 提示局結束後悔棋:收掉(含還沒出現的)勝負演出(外審第 1 輪)
         self.think_id += 1
         self.thinking = False
@@ -166,9 +217,13 @@ class XiangqiWindow(ScaledGameWindow):
         if not hifi:
             self._tk_board(x1, y1)
         targets = {t for f, t in g.moves() if f == self.sel} if self.sel is not None else set()
-        last = g.history[-1][0] if g.history else None
+        board, last = g.board, g.history[-1][0] if g.history else None
+        if self.turning is not None:                   # 看關鍵一步：退回那時候的盤面
+            board, last = xq.initial(), None
+            for move, _taken in g.history[:self.turning.ply]:
+                board = xq.apply(board, move)
         r = GAP * .43
-        for i, p in enumerate(g.board):
+        for i, p in enumerate(board):
             x, y = self._xy(i)
             if p:
                 s = xq.side(p)
@@ -191,7 +246,18 @@ class XiangqiWindow(ScaledGameWindow):
             if last and i == last[0]:
                 cv.create_rectangle(x - 8, y - 8, x + 8, y + 8, outline="#ff8f00", width=2)
             self.hit(x - GAP / 2, y - GAP / 2, x + GAP / 2, y + GAP / 2, lambda i=i: self.click_point(i))
+        if self.turning is not None:
+            self._arrow(self.turning.played, "#d32f2f")
+            self._arrow(self.turning.better, "#2e7d32")
         self._side_panel()
+
+    def _arrow(self, move: tuple[int, int], colour: str) -> None:
+        (x0, y0), (x1, y1) = self._xy(move[0]), self._xy(move[1])
+        far = max(1.0, ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** .5)
+        dx, dy = (x1 - x0) / far * GAP * .43, (y1 - y0) / far * GAP * .43
+        x0, y0, x1, y1 = x0 + dx, y0 + dy, x1 - dx, y1 - dy      # 從棋子邊緣畫到棋子邊緣，不蓋住字
+        width = round(6 * self.s)
+        self.cv.create_line(x0, y0, x1, y1, fill=colour, width=width, arrow="last", arrowshape=(width * 3, width * 4, width * 1.5))
 
     def _tk_board(self, x1: float, y1: float) -> None:
         """沒有 Pillow 時的棋盤(原本的 Tk 畫法)。"""

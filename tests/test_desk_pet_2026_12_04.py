@@ -332,7 +332,7 @@ def test_catalog_counts_match_user_decision():
     assert len(catalog.VARIETIES) == 22
     assert sum(s.need for s in catalog.STAGES[:-1]) == 17
     assert catalog.MAX_ON_SCREEN == 3
-    assert model.dex_progress(model.PetState())[1] == 22 + 28 + 10       # 2026-12-04 小遊戲連動 +2 件
+    assert model.dex_progress(model.PetState())[1] == 22 + 30 + 10       # 2026-12-04 小遊戲連動 +2 件；2026-12-24 遊戲成就 +2 件
 
 
 # ── GUI ──────────────────────────────────────────────────────────────
@@ -417,15 +417,14 @@ def test_dialogs_open_and_apply(tk_root, tmp_path):
     ctl.state.family.append(model.Pet(id=50, name="休息中", stage=0))
     ctl.set_enabled(True)
     try:
-        from cmuh_common.desk_pet.window import DexDialog, WardrobeDialog
+        from cmuh_common.desk_pet.rooms import DexDialog, WardrobeDialog
         pid = ctl.state.pets[0].id
         w = WardrobeDialog(ctl, pid)
-        box, _ = w.boxes["acc"]
-        box.current(1)                                     # 口罩
-        w._choose("acc")
+        w.slots.value.set("acc")
+        w.wear("mask")                                     # 口罩
         assert ctl.state.pets[0].outfit["acc"] == "mask"
         w.name_var.set("阿蟎")
-        w._rename()
+        w.rename()
         assert ctl.state.pets[0].name == "阿蟎"
         d = DexDialog(ctl)
         d._bring(0)

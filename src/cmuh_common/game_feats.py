@@ -1,0 +1,124 @@
+"""小遊戲的成就：每個遊戲兩、三個，達成的日期記在 settings/game_feats.json（使用者 2026-12-24）。
+
+一局結束時遊戲視窗呼叫 `settle(視窗, 結果)`，條件直接看視窗和這一局的引擎。達成幾個會解鎖小蟎的衣服和小窩家具。
+"""
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import Callable
+from datetime import date
+from typing import Any, NamedTuple
+
+FILE = "game_feats.json"
+#: 達成幾個 → 小蟎得到什麼（衣服在 desk_pet.catalog，家具在 desk_pet.furniture）
+GIFTS = {"medals": (5, "獎牌牆"), "laurel": (10, "桂冠"), "arcade": (16, "大型電玩"), "champion": (24, "冠軍外套")}
+
+Test = Callable[[Any, str], bool]
+
+
+class Feat(NamedTuple):
+    id: str
+    game: str
+    name: str
+    how: str
+    test: Test                                      # (遊戲視窗, 這一局的結果) → 達成了嗎
+
+
+def _won(_window: Any, result: str) -> bool:
+    return result == "win"
+
+
+def _beat(*levels: str) -> Test:
+    return lambda w, result: result == "win" and w.level in levels
+
+
+def _when(test: Callable[[Any], bool]) -> Test:
+    return lambda w, result: result == "win" and test(w)
+
+
+def _bridge(level: int) -> Test:
+    def test(w: Any, _result: str) -> bool:
+        g = w.game
+        return g.contract is not None and g.declarer is not None and g.declarer % 2 == 0 and g.score()[2] and g.contract[0] >= level
+    return test
+
+
+def _triple(w: Any, _result: str) -> bool:
+    return len(set(w.machine.reels)) == 1
+
+
+FEATS = (
+    Feat("bigtwo_win", "bigtwo", "先走一步", "贏一局", _won),
+    Feat("bigtwo_shut", "bigtwo", "關門", "贏的時候，有一家還剩 10 張以上", _when(lambda w: max(map(len, w.game.hands)) >= 10)),
+    Feat("bigtwo_hard", "bigtwo", "牌桌老手", "贏過「困難」", _beat("hard")),
+    Feat("pickred_win", "pickred", "開張大吉", "贏一局", _won),
+    Feat("pickred_90", "pickred", "滿江紅", "一局拿到 90 分", _when(lambda w: w.game.score(0) >= 90)),
+    Feat("sevens_win", "sevens", "接龍高手", "贏一局", _won),
+    Feat("sevens_clean", "sevens", "一張不蓋", "整局沒有蓋牌", _when(lambda w: not w.game.covered[0])),
+    Feat("colorcard_win", "colorcard", "出清", "贏一局", _won),
+    Feat("colorcard_action", "colorcard", "漂亮收尾", "最後一張用功能牌或換色牌贏", _when(lambda w: not w.game.top.face.isdigit())),
+    Feat("colorcard_far", "colorcard", "遙遙領先", "贏的時候，另外三家一共還有 20 張以上", _when(lambda w: sum(map(len, w.game.hands)) >= 20)),
+    Feat("mahjong_win", "mahjong", "胡了", "胡一次", _won),
+    Feat("mahjong_self", "mahjong", "自己來", "自摸一次", _when(lambda w: w.game.self_drawn)),
+    Feat("mahjong_five", "mahjong", "大牌", "一次胡 5 台以上", _when(lambda w: sum(n for _name, n in w.game.result_tai) >= 5)),
+    Feat("bridge_made", "bridge", "說到做到", "你這一邊做成合約", _bridge(1)),
+    Feat("bridge_slam", "bridge", "滿貫", "做成 6 線以上的合約", _bridge(6)),
+    Feat("minesweeper_win", "minesweeper", "全身而退", "完成一局，不用提示", _when(lambda w: not w.hinted)),
+    Feat("minesweeper_expert", "minesweeper", "拆彈專家", "完成高級，不用提示", _when(lambda w: not w.hinted and w.diff_id == "expert" and not w.daily_day)),
+    Feat("gomoku_win", "gomoku", "五子連珠", "贏過電腦", _beat("easy", "normal", "hard")),
+    Feat("gomoku_white", "gomoku", "後發先至", "執白贏過「普通」或「困難」", _when(lambda w: w.human == 2 and w.level in ("normal", "hard"))),
+    Feat("gomoku_hard", "gomoku", "棋高一著", "贏過「困難」", _beat("hard")),
+    Feat("xiangqi_win", "xiangqi", "將軍", "贏過電腦", _won),
+    Feat("xiangqi_normal", "xiangqi", "運籌帷幄", "贏過「普通」或「困難」", _beat("normal", "hard")),
+    Feat("xiangqi_hard", "xiangqi", "楚河霸主", "贏過「困難」", _beat("hard")),
+    Feat("checkers_win", "checkers", "全員到家", "贏一局", _won),
+    Feat("checkers_three", "checkers", "以一敵二", "贏過兩位電腦", _when(lambda w: w.n_players == 3)),
+    Feat("checkers_hard", "checkers", "跳躍大師", "贏過「困難」", _beat("hard")),
+    Feat("sudoku_win", "sudoku", "數字有序", "完成一題，不用提示", _when(lambda w: not w.game.hinted)),
+    Feat("sudoku_hard", "sudoku", "燒腦", "完成「困難」，不用提示", _when(lambda w: w.mode == "hard" and not w.game.hinted)),
+    Feat("nonogram_win", "nonogram", "看出來了", "完成一題，不用提示", _when(lambda w: not w.game.hinted)),
+    Feat("nonogram_big", "nonogram", "大畫家", "完成 15×15，不用提示", _when(lambda w: w.game.w == 15 and not w.game.hinted)),
+    Feat("deduction_win", "deduction", "真相大白", "破案一次", _won),
+    Feat("deduction_fast", "deduction", "神探", "紀錄不到 13 條就破案", _when(lambda w: len(w.game.log) < 13)),
+    Feat("dicepoker_win", "dicepoker", "手氣不錯", "贏一局", _won),
+    Feat("dicepoker_five", "dicepoker", "五顆一樣", "填到「五同」50 分", lambda w, _r: w.game.me.sheet.filled.get("five") == 50),
+    Feat("dicepoker_250", "dicepoker", "高分", "一局 250 分以上", lambda w, _r: w.game.me.sheet.total() >= 250),
+    Feat("slots_triple", "slots", "三個一樣", "轉出三個相同的圖", _triple),
+    Feat("slots_big", "slots", "大獎", "一次中押注的 10 倍以上", _when(lambda w: (w.last_win or 0) >= w.bet * w.BIG_WIN)),
+)
+
+
+def _load(folder: str) -> dict[str, str] | None:
+    """{成就: 哪一天}；檔案暫時讀不到是 None（這時不能寫，以免蓋掉）。"""
+    from .atomic_io import safe_load_json_ex
+    try:
+        data, status = safe_load_json_ex(os.path.join(folder, FILE), None)
+    except Exception:  # noqa: BLE001
+        return None
+    if status == "error":
+        return None
+    known = {feat.id for feat in FEATS}
+    return {k: v for k, v in data.items() if k in known and isinstance(v, str) and len(v) == 10} if isinstance(data, dict) else {}
+
+
+def earned(folder: str) -> dict[str, str]:
+    """達成了哪些、哪一天。"""
+    return _load(folder) or {}
+
+
+def settle(window: Any, result: str) -> list[str]:
+    """這一局新達成的成就，回傳要放在結果畫面上的字。"""
+    try:
+        folder = os.path.dirname(os.path.abspath(getattr(window, "records_path", "") or window.stats_path))
+        have = _load(folder)
+        if have is None:
+            return []
+        new = [feat for feat in FEATS if feat.game == window.game_id and feat.id not in have and feat.test(window, result)]
+        if new:
+            from .atomic_io import atomic_write_json
+            atomic_write_json(os.path.join(folder, FILE), have | {feat.id: date.today().isoformat() for feat in new})
+        return [f"成就：{feat.name}" for feat in new]
+    except Exception:  # noqa: BLE001 — 成就壞掉不能影響遊戲
+        logging.warning("[小遊戲] 成就算不出來", exc_info=True)
+        return []

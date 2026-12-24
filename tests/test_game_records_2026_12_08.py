@@ -70,12 +70,11 @@ def test_records_dialog_from_leisure_tab(tk_root, tmp_path, monkeypatch):
         for c in w.winfo_children():
             yield c
             yield from walk(c)
-    btn = next(b for b in walk(frame) if isinstance(b, ttk.Button) and b.cget("text") == "我的戰績")
+    btn = next(b for b in walk(frame) if isinstance(b, ttk.Button) and b.cget("text") == "戰績與成就")
     import tkinter as tk
     btn.invoke()
     new = [c for c in walk(frame) if isinstance(c, tk.Toplevel)]
-    assert len(new) == 1 and new[0].title() == "我的戰績"
-    tree = next(c for c in walk(new[0]) if isinstance(c, ttk.Treeview))
-    assert len(tree.get_children()) >= 5
+    assert len(new) == 1 and new[0].title() == "戰績與成就"
+    assert "還沒玩過" in [c.cget("text") for c in walk(new[0]) if isinstance(c, ttk.Label)]
     new[0].destroy()
     frame.destroy()

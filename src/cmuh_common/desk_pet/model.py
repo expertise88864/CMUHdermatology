@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Optional
 
-from . import catalog, festivals, talk
+from ..game_feats import GIFTS
+from . import catalog, festivals, furniture, nature, nest, talk
 from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
@@ -43,14 +44,19 @@ class Pet:
     laid_on: str = ""
     hatched_on: str = ""
     bond: int = 0                                   # 親密度點數(talk.BOND_LEVELS)
-    daily: dict = field(default_factory=lambda: {"day": "", "pat": 0, "dance": 0, "play": 0, "game": 0})
+    daily: dict = field(default_factory=lambda: {"day": "", "pat": 0, "dance": 0, "play": 0, "game": 0, "liked": 0})
+    nature: str = ""                                # 性格（nature.NATURES）
+
+    def __post_init__(self) -> None:
+        if self.nature not in nature.BY_ID:
+            self.nature = nature.pick(self.id, self.laid_on)
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "stage": self.stage, "variety": self.variety,
                 "growth": self.growth, "adult_meals": self.adult_meals, "hungry": self.hungry,
                 "outfit": dict(self.outfit), "care": dict(self.care),
                 "laid_on": self.laid_on, "hatched_on": self.hatched_on,
-                "bond": self.bond, "daily": dict(self.daily)}
+                "bond": self.bond, "daily": dict(self.daily), "nature": self.nature}
 
 
 @dataclass
@@ -75,7 +81,8 @@ class PetState:
         "eggs_laid": 0, "streak": 0, "last_fed_day": "", "rainbow_given": False,
         "snacks_total": 0, "games_won": 0, "mine_wins": 0, "gomoku_wins": 0, "plays_total": 0})
     unlocked: dict = field(default_factory=lambda: {
-        "varieties": [], "items": ["mask"], "foods": [], "stages": [0]})
+        "varieties": [], "items": ["mask"], "foods": [], "stages": [0],
+        "furniture": ["bed", "rug", "cushion"], "walls": ["skin"]})
     next_id: int = 1
     name_i: int = 0
     owner: str = "醫師"            # 寵物怎麼叫你
@@ -84,6 +91,9 @@ class PetState:
     fortune_seen: str = ""         # 今日運勢:"YYYY-MM-DD|節次" 這一節已經自動秀過籤
     offwork: str = offwork_mod.DEFAULT   # 下班時間 "HH:MM";"" = 關閉倒數
     offwork_done: str = ""         # 哪一天已經放過下班煙火
+    met_on: str = ""               # 開始一起生活的日子
+    nest: dict = field(default_factory=nest.fresh)       # 毛囊小窩的擺設
+    wins: dict = field(default_factory=dict)             # 各遊戲贏了幾次（從戰績讀來的，不存檔）
 
     # ── 小工具 ──
     def pet(self, pet_id) -> Optional[Pet]:
@@ -111,7 +121,8 @@ class PetState:
                 "next_id": self.next_id, "name_i": self.name_i,
                 "owner": self.owner, "tease": self.tease,
                 "fortune_salt": self.fortune_salt, "fortune_seen": self.fortune_seen,
-                "offwork": self.offwork, "offwork_done": self.offwork_done}
+                "offwork": self.offwork, "offwork_done": self.offwork_done,
+                "met_on": self.met_on, "nest": self.nest}
 
 
 # ── 建立/命名 ─────────────────────────────────────────────────────────
@@ -152,7 +163,7 @@ def new_egg(state: PetState, today: date, rng: random.Random) -> Pet:
 
 def new_state(today: date, rng: random.Random) -> PetState:
     """第一次開啟寵物模式：送一顆蛋。"""
-    st = PetState()
+    st = PetState(met_on=today.isoformat())
     st.fortune_salt = fortune_mod.new_salt(rng)
     st.pets.append(new_egg(st, today, rng))
     check_unlocks(st, today)
@@ -352,17 +363,22 @@ DAILY_KEYS = ("pat", "dance", "play", "game")
 def add_bond(p: Pet, kind: str, today: date) -> list:
     day = today.isoformat()
     if p.daily.get("day") != day:
-        p.daily = {"day": day, **{k: 0 for k in DAILY_KEYS}}
+        p.daily = {"day": day, **{k: 0 for k in (*DAILY_KEYS, "liked")}}
+    kind_of = nature.BY_ID[p.nature]
+    liked = kind_of.likes == kind and p.stage > 0
     cap = BOND_DAILY_CAP.get(kind)
     if cap is not None:
         if p.daily.get(kind, 0) >= cap:
             return []
         p.daily[kind] = p.daily.get(kind, 0) + 1
     before = talk.bond_level(p.bond)
-    p.bond += BOND_GAIN.get(kind, 0)
+    p.bond += BOND_GAIN.get(kind, 0) + liked
     after = talk.bond_level(p.bond)
     if after > before:
         return [Event("bond", p.id, f"親密度升到 Lv{after}！{talk.hearts(p.bond)}", str(after))]
+    if liked and not p.daily.get("liked"):                       # 每天第一次說一句就好
+        p.daily["liked"] = 1
+        return [Event("liked", p.id, kind_of.glad)]
     return []
 
 
@@ -499,6 +515,7 @@ def _unlock_rules(state: PetState, today: date) -> list:
         ("hoodie", st.get("pats_total", 0) >= 50), ("shades", st.get("dances_total", 0) >= 30),
         ("raincoat", st.get("streak", 0) >= 5), ("boots", st.get("streak", 0) >= 5),
         ("redshoe", st.get("eggs_laid", 0) >= 1), ("slipper", st.get("adults_raised", 0) >= 3),
+        ("laurel", state.wins.get("feats", 0) >= GIFTS["laurel"][0]), ("champion", state.wins.get("feats", 0) >= GIFTS["champion"][0]),
         ("headband", st.get("mine_wins", 0) >= 1), ("gosock", st.get("gomoku_wins", 0) >= 1),
         ("party", any(p.hatched_on and festivals.is_anniversary(p.hatched_on, today)
                       for p in state.pets + state.family)),
@@ -515,6 +532,9 @@ def check_unlocks(state: PetState, today: date) -> list:
     for key in _unlock_rules(state, today):
         if state.unlock("items", key):
             ev.append(Event("unlock", None, f"衣櫃新增：{catalog.ITEM_BY_ID[key].name}", key))
+    for kind, thing in nest.earned(state, today):
+        if state.unlock(kind, thing.id):
+            ev.append(Event("unlock", None, f"小窩新增：{thing.name}", thing.id))
     return ev
 
 
@@ -557,12 +577,20 @@ def _pet_from(d) -> Optional[Pet]:
                    growth=_int(d.get("growth")), adult_meals=_int(d.get("adult_meals")),
                    hungry=bool(d.get("hungry", False)), outfit=outfit, care=care,
                    laid_on=str(d.get("laid_on") or ""), hatched_on=str(d.get("hatched_on") or ""),
-                   bond=_int(d.get("bond")),
+                   bond=_int(d.get("bond")), nature=str(d.get("nature") or ""),
                    daily={"day": str(_dict(d.get("daily")).get("day") or ""),
-                          **{k: _int(_dict(d.get("daily")).get(k)) for k in DAILY_KEYS}})
+                          **{k: _int(_dict(d.get("daily")).get(k)) for k in (*DAILY_KEYS, "liked")}})
     except Exception:  # noqa: BLE001
         logging.debug("[桌面寵物] 略過壞掉的寵物資料", exc_info=True)
         return None
+
+
+def _day(value) -> str:
+    """看得懂的日期才用。"""
+    try:
+        return date.fromisoformat(str(value or "")[:10]).isoformat()
+    except ValueError:
+        return ""
 
 
 def state_from_dict(d, today: date, rng: random.Random) -> PetState:
@@ -593,6 +621,8 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
         "items": [x for x in (u.get("items") or []) if x in catalog.ITEM_BY_ID],
         "foods": [x for x in (u.get("foods") or []) if x in catalog.FOOD_BY_ID and x != catalog.SNACK.id],
         "stages": [x for x in (u.get("stages") or []) if isinstance(x, int) and 0 <= x <= catalog.ADULT],
+        "furniture": [x for x in (u.get("furniture") or []) if x in furniture.BY_ID],
+        "walls": [x for x in (u.get("walls") or []) if x in furniture.WALL_BY_ID],
     }
     for k, v in (("items", "mask"), ("stages", 0)):
         if v not in st.unlocked[k]:
@@ -613,10 +643,12 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     st.fortune_seen = str(d.get("fortune_seen") or "")[:12]
     st.offwork = offwork_mod.normalize(d["offwork"]) if "offwork" in d else offwork_mod.DEFAULT
     st.offwork_done = str(d.get("offwork_done") or "")[:10]
+    st.met_on = _day(d.get("met_on")) or min(filter(None, (_day(p.laid_on) for p in st.pets + st.family)), default=today.isoformat())
     if not st.pets:
         if st.family:
             st.pets.append(st.family.pop(0))
         else:
             st.pets.append(new_egg(st, today, rng))
     check_unlocks(st, today)
+    st.nest = nest.clean(d.get("nest"), st)
     return st

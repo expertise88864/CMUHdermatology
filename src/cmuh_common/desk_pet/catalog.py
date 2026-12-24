@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
+from ..game_feats import GIFTS
+
 
 def _pal(b, s, r, h, o, legs=None, foot=None, pattern=None) -> dict:
     """品種調色盤。鍵：b 底色 s 陰影 r 環紋 h 亮面 o 輪廓 l 腳 f 腳掌 x 花紋。"""
@@ -164,6 +166,8 @@ HATS: tuple[Item, ...] = (
          ("...o...", "..oKo..", "..oYo..", ".oUYUo.", ".oYUYo.", "oUYUYUo", "ooooooo")),
     Item("headband", "hat", "勝利頭帶", "踩地雷過關一次（不用提示）",
          ("....o....", "...oYo...", "ooooYoooo", "oRRRRRRRo", "ooooooooo")),
+    Item("laurel", "hat", "桂冠", f"達成 {GIFTS['laurel'][0]} 個遊戲成就",
+         ("oo.......oo", "oYo.....oYo", "oTYo...oYTo", ".oYYo.oYYo.", "oYTYoooYTYo", ".oTYYTYYTo.", "..ooooooo..")),
 )
 CLOTHES: tuple[Item, ...] = (
     Item("coat", "cloth", "小白袍", "累積吃 30 餐",
@@ -176,6 +180,8 @@ CLOTHES: tuple[Item, ...] = (
          colors={"1": "#d9443d", "2": "#a82e2a", "3": "#ffffff"}, deco="band"),
     Item("tang", "cloth", "小唐裝", "春節",
          colors={"1": "#e2473f", "2": "#b02f2a", "3": "#f6c445"}, deco="buttons"),
+    Item("champion", "cloth", "冠軍外套", f"達成 {GIFTS['champion'][0]} 個遊戲成就",
+         colors={"1": "#3d5a99", "2": "#2b4275", "3": "#f6c445"}, deco="stripe"),
 )
 FEET: tuple[Item, ...] = (
     Item("stripe", "feet", "條紋襪", "累積吃 50 餐", colors={"5": "#ffffff", "6": "#e8577e"}),

@@ -7,18 +7,21 @@
 from __future__ import annotations
 
 import random
-from typing import Optional
+from typing import Any, Optional
 
+from .. import game_art
 from ..game_window import FONT, ScaledGameWindow
 from . import deduction as dd
 
 AI_DELAY_MS = 900
+_INK, _QUIET = "#3e2f22", "#8a7a63"
 MARK_CYCLE = {"": "?", "?": "✕", "✕": ""}
 
 
 class DeductionWindow(ScaledGameWindow):
     FX_TITLES = {"win": "真相大白！", "loss": "被搶先猜中", "draw": "懸案未解"}
-    BG = "#2b2233"
+    BG = "#4a2f1c"
+    FELT = "wood"
     SAVE_FIELDS = ("game", "pick", "asked")
     SAVE_TYPES = (dd.Game, dd.Knowledge)
 
@@ -27,8 +30,6 @@ class DeductionWindow(ScaledGameWindow):
         self.rng = rng or random.Random()
         self.button("規則", lambda: self.show_text("推理晚宴規則", dd.RULES))
         self.button("新局", self.new_game)
-        self.button("指認", self.accuse)
-        self.button("推測", self.suggest)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.new_game()
 
@@ -118,48 +119,69 @@ class DeductionWindow(ScaledGameWindow):
         self.render()
 
     # ── 畫面 ──
+    def _text(self, x: float, y: float, text: str, size: float, colour: str = _INK, *, bold: bool = False, anchor: Any = "w", width: float = 0) -> None:
+        self.cv.create_text(x, y, text=text, fill=colour, anchor=anchor, width=width * self.s, font=(FONT, self.fs(size), "bold" if bold else "normal"))
+
     def render_scene(self) -> None:
+        self._choices()
+        self._log()
+        self._notebook()
+
+    def _choices(self) -> None:
         cv, g = self.cv, self.game
-        cv.create_text(20, 18, text="你的推測", anchor="w", fill="#ffe082", font=(FONT, self.fs(12), "bold"))
+        game_art.draw_panel(self, 14, 12, 488, 406)
+        yours = not g.over and g.turn == 0
         for k, (cat, title) in enumerate(zip(dd.CATEGORIES, ("誰", "用什麼", "在哪裡"), strict=True)):
-            x0 = 20 + k * 120
-            cv.create_text(x0 + 50, 44, text=title, fill="#ffffff", font=(FONT, self.fs(10), "bold"))
+            x = 28 + k * 156
+            self._text(x + 4, 34, title, 13, bold=True)
             for j, card in enumerate(cat):
-                y = 60 + j * 34
-                on = self.pick[k] == card
-                mine = card in g.hands[0]
-                cv.create_rectangle(x0, y, x0 + 110, y + 28, fill="#ffb300" if on else ("#4a3f55" if mine else "#3a3045"),
-                                    outline="#7e6c8c")
-                cv.create_text(x0 + 55, y + 14, text=card + ("（我）" if mine else ""), fill="#2b2233" if on else "#ffffff",
-                               font=(FONT, self.fs(9)))
-                self.hit(x0, y, x0 + 110, y + 28, lambda k=k, card=card: self.choose(k, card))
-        cv.create_text(20, 384, text="你的手牌：" + "、".join(g.hands[0]), anchor="nw", fill="#d1c4e9",
-                       font=(FONT, self.fs(9)), width=360 * self.s)
-        cv.create_text(20, 440, text="紀錄", anchor="w", fill="#ffe082", font=(FONT, self.fs(11), "bold"))
-        for k, line in enumerate(g.log[-6:]):
-            cv.create_text(20, 462 + k * 28, text=line, anchor="w", fill="#ffffff", font=(FONT, self.fs(9)),
-                           width=560 * self.s)
-        # 推理筆記
-        x0, y0, rh = 600, 14, 26.5
-        cv.create_text(x0 + 60, y0, text="推理筆記", fill="#ffe082", font=(FONT, self.fs(11), "bold"))
+                y, on, mine = 54 + j * 31, self.pick[k] == card, card in g.hands[0]
+                cv.create_rectangle(x, y, x + 148, y + 27, fill="#8c3f35" if on else "#fffaf0", outline="#8c3f35" if on else "#d8c7a1")
+                self._text(x + 10, y + 14, card, 12, "#ffffff" if on else _QUIET if mine else _INK, bold=on)
+                if mine:
+                    self._text(x + 140, y + 14, "你的牌", 9.5, "#f0cfc6" if on else _QUIET, anchor="e")
+                self.hit(x, y, x + 148, y + 27, lambda k=k, card=card: self.choose(k, card))
+        who, tool, room = self.pick
+        self._text(32, 352, f"{who}在{room}用{tool}", 14.5, bold=True, width=270)
+        can_ask = yours and not self.asked
+        self._text(32, 390, "選好就問別人有沒有這三張牌" if can_ask else "看完線索了，換下一家或指認" if yours else "等別人推理", 11, _QUIET)
+        game_art.button(self, 300, 350, 92, 48, "推測" if not self.asked else "換下一家", 12.5, yours)
+        game_art.button(self, 402, 350, 86, 48, "指認", 12.5, yours)
+        if yours:
+            self.hit(300, 350, 392, 398, self.suggest)
+            self.hit(402, 350, 488, 398, self.accuse)
+
+    def _log(self) -> None:
+        game_art.draw_panel(self, 14, 436, 488, 192)
+        self._text(32, 456, "紀錄", 13, bold=True)
+        lines = self.game.log[-5:]
+        if not lines:
+            self._text(32, 486, "還沒有人推測。", 12, _QUIET)
+        for k, line in enumerate(lines):
+            self._text(32, 484 + k * 29, line, 11, _INK if k == len(lines) - 1 else _QUIET, bold=k == len(lines) - 1, width=458)
+
+    def _notebook(self) -> None:
+        cv, g = self.cv, self.game
+        x0, x1, y0, rh, cell = 520, 946, 12, 26.3, 62
+        game_art.draw_panel(self, x0, y0, x1 - x0, 616)
+        self._text(x0 + 18, y0 + 24, "推理筆記", 13, bold=True)
+        first = x1 - 14 - cell * dd.PLAYERS
         for p in range(dd.PLAYERS):
-            cv.create_text(x0 + 150 + p * 52, y0, text=dd.NAMES[p] + ("（出局）" if g.out[p] else ""),
-                           fill="#ffffff", font=(FONT, self.fs(8)))
-        kn = g.know[0]
-        kn.propagate()
-        possible = {c for cat in dd.CATEGORIES for c in kn.possible(cat)}
-        for j, card in enumerate(dd.ALL_CARDS):
-            y = y0 + 16 + j * rh
-            sep = card in (dd.TOOLS[0], dd.ROOMS[0])
-            if sep:
-                cv.create_line(x0, y - 2, x0 + 350, y - 2, fill="#7e6c8c", width=2)
-            cv.create_text(x0 + 4, y + rh / 2, text=card, anchor="w",
-                           fill="#ffffff" if card in possible else "#7e6c8c", font=(FONT, self.fs(9)))
+            self._text(first + (p + .5) * cell, y0 + 24, "出局" if g.out[p] else dd.NAMES[p], 11.5, _QUIET if g.out[p] else _INK, bold=True, anchor="center")
+        known = g.know[0]
+        known.propagate()
+        possible = {c for cat in dd.CATEGORIES for c in known.possible(cat)}
+        y = y0 + 40.0
+        for card in dd.ALL_CARDS:
+            if card in (dd.TOOLS[0], dd.ROOMS[0]):
+                y += 7
+            left = card in possible
+            self._text(x0 + 18, y + rh / 2, card, 12, _INK if left else "#b3a488", bold=left)
             for p in range(dd.PLAYERS):
-                x = x0 + 128 + p * 52
-                v = kn.has[card][p]
-                txt = "✓" if v else ("✕" if v is False else g.notes.get((card, p), ""))
-                col = "#a5d6a7" if v else ("#ef9a9a" if v is False else "#ffe082")
-                cv.create_rectangle(x, y, x + 46, y + rh - 3, fill="#3a3045", outline="#4a3f55")
-                cv.create_text(x + 23, y + rh / 2 - 1, text=txt, fill=col, font=(FONT, self.fs(10), "bold"))
-                self.hit(x, y, x + 46, y + rh - 3, lambda card=card, p=p: self.note(card, p))
+                x, has = first + p * cell, known.has[card][p]
+                mark = "✓" if has else "✕" if has is False else g.notes.get((card, p), "")
+                fill = "#d9ecd6" if has else "#f3e9d2" if has is False else "#fffaf0"
+                cv.create_rectangle(x + 2, y + 1.5, x + cell - 2, y + rh - 1.5, fill=fill, outline="#dccdaa")
+                self._text(x + cell / 2, y + rh / 2, mark, 12, "#2f7d4f" if has else "#b8a98c" if has is False else "#b3541e", bold=True, anchor="center")
+                self.hit(x, y, x + cell, y + rh, lambda card=card, p=p: self.note(card, p))
+            y += rh

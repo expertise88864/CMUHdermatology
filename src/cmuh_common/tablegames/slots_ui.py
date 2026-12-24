@@ -7,13 +7,16 @@ import random
 from datetime import date
 from typing import Callable, Optional
 
+from .. import cardart, fun_events, game_art, game_feats
 from ..game_window import FONT, ScaledGameWindow
 from . import slots
 
 SYMBOL_COLOR = {"7": "#e53935", "小蟎": "#d9826a", "BAR": "#263238", "鈴鐺": "#f9a825", "星星": "#fbc02d",
                 "櫻桃": "#c2185b"}
-SPIN_FRAMES = 14
-FRAME_MS = 60
+SPIN_FRAMES = 22
+FRAME_MS = 45
+STOP_GAP = 5                                       # 右邊的轉輪晚幾格才停
+REEL, ROW = (148, 216), 118
 
 
 class SlotsWindow(ScaledGameWindow):
@@ -25,7 +28,8 @@ class SlotsWindow(ScaledGameWindow):
     def fx_title(self, result: str) -> str:
         w = self.last_win or 0
         return "大獎！" if w >= self.bet * self.BIG_WIN else f"+{w}"
-    BG = "#3b1f4a"
+    BG = "#3a2417"
+    FELT = "wood"
 
     def __init__(self, root, *, records_path: str, coins_path: str, rng: Optional[random.Random] = None,
                  today: Callable[[], date] = date.today) -> None:
@@ -36,6 +40,7 @@ class SlotsWindow(ScaledGameWindow):
         self.bet = slots.BETS[0]
         self.spinning = 0
         self.last_win: Optional[int] = None
+        self._beside = [("星星", "櫻桃")] * 3             # 停下來時上下露出的圖
         self.state, self._can_save = self._load()
         self.machine = slots.Machine(self.state["coins"], rng=self.rng)
         self._refill()
@@ -98,6 +103,7 @@ class SlotsWindow(ScaledGameWindow):
             return
         self.fx.dismiss()                          # 新的一轉:上一轉的演出(含還沒出現的)收掉(外審第 1 輪)
         self.last_win = win
+        self._beside = [(self.rng.choice(slots.SYMBOLS), self.rng.choice(slots.SYMBOLS)) for _ in range(3)]
         self.state["spins"] = self.state.get("spins", 0) + 1
         self.state["best"] = max(self.state.get("best", 0), win)
         self._save()
@@ -115,37 +121,83 @@ class SlotsWindow(ScaledGameWindow):
             self.later(FRAME_MS, self._animate)
         else:
             w = self.last_win or 0
-            self.say(f"中了 {w} 枚！" if w else "沒中，再試一次？")
+            feats = game_feats.settle(self, "win" if w else "loss")
+            self.say("　".join([f"中了 {w} 枚！" if w else "沒中，再試一次？", *feats]))
             if w > 0:                              # 中獎才演出;小獎在畫面上爆一下、不擋下一轉
-                self.end_fx("win", compact=w < self.bet * self.BIG_WIN)
+                self.end_fx("win", compact=w < self.bet * self.BIG_WIN, badges=feats)
+                if w >= self.bet * self.BIG_WIN:
+                    fun_events.emit("slots", result="win", counted=True)
 
     # ── 畫面 ──
+    def _symbol(self, name: str, x: float, y: float, size: float) -> None:
+        d = cardart.px(self, size)
+        image = game_art.symbol(name, d)
+        photo = cardart._photos(self).get(image) if image is not None else None
+        if photo is not None:
+            self.cv.create_image(x, y, image=photo)
+        else:
+            self.cv.create_text(x, y, text=name, fill=SYMBOL_COLOR[name], font=(FONT, self.fs(26), "bold"))
+
+    def _reel(self, k: int, x: float, y: float) -> None:
+        """一個轉輪：中間那格是結果，上下露出半格。左邊的先停。"""
+        w, h = REEL
+        wpx, hpx = cardart.px(self, w), cardart.px(self, h)
+        image = game_art.reel(wpx, hpx)
+        photo = cardart._photos(self).get(image) if image is not None else None
+        if photo is not None:
+            self.cv.create_image(x, y, image=photo, anchor="nw")
+        else:
+            self.cv.create_rectangle(x, y, x + w, y + h, fill="#fffdf6", outline="")
+        turning = self.spinning > (2 - k) * STOP_GAP
+        slide = self.rng.uniform(-.5, .5) * ROW if turning else 0
+        for row in (-1, 0, 1):
+            steady = self.machine.reels[k] if row == 0 else self._beside[k][row > 0]
+            self._symbol(self.rng.choice(slots.SYMBOLS) if turning else steady, x + w / 2, y + h / 2 + row * ROW + slide, 92)
+
     def render_scene(self) -> None:
-        cv, W = self.cv, self.W
-        m = self.machine
-        cv.create_rectangle(170, 60, W - 170, 420, fill="#7b1fa2", outline="#ffd54f", width=6)
-        cv.create_text(W / 2, 95, text="小 蟎 拉 霸", fill="#ffd54f", font=(FONT, self.fs(22), "bold"))
-        for k in range(3):
-            x = 230 + k * 175
-            sym = m.reels[k] if not self.spinning else self.rng.choice(slots.SYMBOLS)
-            cv.create_rectangle(x, 140, x + 150, 330, fill="#fffdf6", outline="#4a148c", width=4)
-            cv.create_text(x + 75, 235, text=sym, fill=SYMBOL_COLOR[sym],
-                           font=(FONT, self.fs(34 if len(sym) <= 2 else 26), "bold"))
-        cv.create_line(220, 235, W - 220, 235, fill="#ffd54f", width=2, dash=(6, 4))
-        cv.create_text(W / 2, 380, text=f"代幣 {m.coins}　押注 {self.bet}", fill="#ffffff",
-                       font=(FONT, self.fs(16), "bold"))
+        cv, m = self.cv, self.machine
+        cx, cy, cw, ch = 40, 24, 560, 590
+        windows = [(44 + k * 162, 116) for k in range(3)]
+        for k, (x, y) in enumerate(windows):
+            self._reel(k, cx + x, cy + y)
+        wpx = cardart.px(self, cw)
+        holes = tuple((cardart.px(self, x), cardart.px(self, y), cardart.px(self, x + REEL[0]), cardart.px(self, y + REEL[1])) for x, y in windows)
+        if not cardart.draw_image(self, cx, cy, game_art.cabinet(wpx, cardart.px(self, ch), holes), wpx):
+            cv.create_rectangle(cx, cy, cx + cw, cy + ch, outline="#e2b659", width=6)
+        cv.create_text(cx + cw / 2, cy + 58, text="小蟎拉霸", fill="#ffe3a3", font=(FONT, self.fs(26), "bold"))
+        mid = cy + 116 + REEL[1] / 2
+        for x, tip in ((cx + 22, 12), (cx + cw - 22, -12)):                      # 中間那一排才算
+            cv.create_polygon(x, mid - 10, x, mid + 10, x + tip, mid, fill="#ffd76a", outline="")
+        cv.create_text(cx + cw / 2, cy + 374, text=f"代幣 {m.coins - (self.last_win or 0 if self.spinning else 0)}", fill="#fff6df", font=(FONT, self.fs(19), "bold"))
         for k, b in enumerate(slots.BETS):
-            x = 230 + k * 120
-            sel = b == self.bet
-            cv.create_rectangle(x, 450, x + 100, 495, fill="#ffd54f" if sel else "#5e35b1", outline="#ffffff", width=2)
-            cv.create_text(x + 50, 472, text=f"押 {b}", fill="#3b1f4a" if sel else "#ffffff",
-                           font=(FONT, self.fs(12), "bold"))
-            self.hit(x, 450, x + 100, 495, lambda b=b: self.set_bet(b))
-        bx = 600
-        cv.create_oval(bx, 440, bx + 130, 510, fill="#e53935", outline="#ffffff", width=3)
-        cv.create_text(bx + 65, 475, text="拉！", fill="#ffffff", font=(FONT, self.fs(18), "bold"))
-        self.hit(bx, 440, bx + 130, 510, self.spin)
-        pay = "　".join(f"{s}×3 ={v}倍" for s, v in slots.TRIPLE.items()) + "　兩個櫻桃 ×3"
-        cv.create_text(W / 2, 560, text=pay, fill="#e1bee7", font=(FONT, self.fs(10)), width=(W - 80) * self.s)
-        cv.create_text(W / 2, 600, text=f"轉過 {self.state.get('spins', 0)} 次，單次最多中 {self.state.get('best', 0)} 枚",
-                       fill="#ce93d8", font=(FONT, self.fs(10)))
+            x, y, on = cx + 44 + k * 98, cy + 420, b == self.bet
+            game_art.draw_panel(self, x, y, 88, 54, *(("#ffe08a", "#f0b93a", "#8a5a12") if on else ("#8c3a36", "#74292a", "#c99a4a")))
+            cv.create_text(x + 44, y + 27, text=f"押 {b}", fill="#4a2a0a" if on else "#ffe9c4", font=(FONT, self.fs(13), "bold"))
+            self.hit(x, y, x + 88, y + 54, lambda b=b: self.set_bet(b))
+        x, y = cx + 352, cy + 410
+        ready = not self.spinning
+        game_art.draw_panel(self, x, y, 164, 74, *(("#ffcf5a", "#e09a1f", "#7a4b0c") if ready else ("#b59a68", "#97804f", "#6b5a35")))
+        cv.create_text(x + 82, y + 37, text="拉！", fill="#4a2a0a", font=(FONT, self.fs(22), "bold"))
+        self.hit(x, y, x + 164, y + 74, self.spin)
+        cv.create_text(cx + cw / 2, cy + 536, text="轉動中…" if self.spinning else
+                       f"轉過 {self.state.get('spins', 0)} 次，單次最多中 {self.state.get('best', 0)} 枚", fill="#f1cfa8",
+                       font=(FONT, self.fs(12)))
+        self._pay_table()
+
+    def _pay_table(self) -> None:
+        cv, x, y = self.cv, 636, 24
+        game_art.draw_panel(self, x, y, 288, 590)
+        cv.create_text(x + 24, y + 32, text="中間一排", anchor="w", fill="#3e2f22", font=(FONT, self.fs(15), "bold"))
+        cv.create_text(x + 264, y + 32, text=f"押 {self.bet} 可得", anchor="e", fill="#8a7a63", font=(FONT, self.fs(12)))
+        reels = [] if self.spinning else self.machine.reels
+        pays = [((name,) * 3, times) for name, times in slots.TRIPLE.items()] + [(("櫻桃",) * 2, 3)]
+        for k, (names, times) in enumerate(pays):
+            top = y + 56 + k * 73
+            hit = tuple(reels) == names or (len(names) == 2 and self.last_win and reels.count("櫻桃") == 2)
+            if hit and self.last_win:
+                cv.create_rectangle(x + 10, top + 2, x + 278, top + 71, fill="#ffe7a6", outline="#d9a441")
+            elif k:
+                cv.create_line(x + 20, top, x + 268, top, fill="#dccdaa")
+            for j, name in enumerate(names):
+                self._symbol(name, x + 48 + j * 52, top + 36, 44)
+            cv.create_text(x + 264, top + 36, text=str(self.bet * times), anchor="e", fill="#3e2f22", font=(FONT, self.fs(16), "bold"))

@@ -67,6 +67,7 @@ class ResultFx:
         self._title_item = None
         self._ray_item = None
         self._shown_at_size = (0, 0)
+        self._look: Optional[tuple[str, Callable[[], None]]] = None
         self.rng = random.Random()
         for key, fn in (("<Return>", self._enter), ("<KP_Enter>", self._enter)):
             try:
@@ -86,7 +87,8 @@ class ResultFx:
         return self.state == "full"
 
     def show(self, result: str, *, title: str = "", detail: str = "", detail_fn: Optional[Callable[[], str]] = None,
-             badges: Optional[list] = None, delay_ms: int = 450, compact: bool = False) -> None:
+             badges: Optional[list] = None, delay_ms: int = 450, compact: bool = False,
+             look: Optional[tuple[str, Callable[[], None]]] = None) -> None:
         """result:win / loss / draw。detail_fn 在真的出現時才取(遊戲通常在記戰績之後才寫結果文字)。"""
         self.dismiss()
         self.result = result if result in TITLES else "draw"
@@ -94,6 +96,7 @@ class ResultFx:
         self.detail, self._detail_fn = detail, detail_fn
         self.badges = [b for b in (badges or []) if b]
         self._pending_compact = compact
+        self._look = look                           # (按鈕文字, 動作)：取代「看看盤面」
         self._after(max(0, delay_ms), self._start)
 
     def minimize(self) -> None:
@@ -101,6 +104,11 @@ class ResultFx:
             self._stop()
             self.state = "mini"
             self.redraw()
+
+    def _look_back(self) -> None:
+        self.minimize()
+        if self._look:
+            self._look[1]()
 
     def dismiss(self) -> None:
         self._stop()
@@ -299,12 +307,12 @@ class ResultFx:
         by = h * .80
         again = "再挑戰" if self.result == "loss" and self.again_text == "再來一局" else self.again_text
         font = (FONT, self._fs(13), "bold")
-        texts = (f"{again}（Enter）", "看看盤面")
+        texts = (f"{again}（Enter）", self._look[0] if self._look else "看看盤面")
         bws = [max(150 * u, self._text_w(t, font) + 44 * u) for t in texts]
         gap = 24 * u
         x = cx - (bws[0] + bws[1] + gap) / 2
         self._button(x + bws[0] / 2, by, bws[0], 50 * u, texts[0], primary=True, act=self.again)
-        self._button(x + bws[0] + gap + bws[1] / 2, by, bws[1], 50 * u, texts[1], primary=False, act=self.minimize)
+        self._button(x + bws[0] + gap + bws[1] / 2, by, bws[1], 50 * u, texts[1], primary=False, act=self._look_back)
 
     def _button(self, x: float, y: float, bw: float, bh: float, text: str, *, primary: bool,
                 act: Callable[[], None]) -> None:

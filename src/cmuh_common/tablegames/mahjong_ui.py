@@ -35,6 +35,7 @@ class MahjongWindow(ScaledGameWindow):
     W, H = 1120, 760
     BG = "#1e5a45"
     FELT = True
+    TEXT = 1.12
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="麻將", game_id="mahjong", records_path=records_path)
@@ -236,12 +237,12 @@ class MahjongWindow(ScaledGameWindow):
         cv, g, W, H = self.cv, self.game, self.W, self.H
         # 中間資訊
         cx, cy = W / 2, H / 2 - 80
-        cv.create_rectangle(cx - 110, cy - 50, cx + 110, cy + 50, fill="#174536", outline="#a5d6a7")
+        cv.create_rectangle(cx - 168, cy - 50, cx + 168, cy + 50, fill="#174536", outline="#a5d6a7")
         cv.create_text(cx, cy - 22, text=f"{mj.HONOR_NAMES[g.round_wind]}風圈　莊家：{mj.NAMES[g.dealer]}",
                        fill="#ffffff", font=(FONT, self.fs(11), "bold"))
         cv.create_text(cx, cy + 6, text=f"剩 {g.live()} 張", fill="#ffe082", font=(FONT, self.fs(12), "bold"))
         cv.create_text(cx, cy + 32, text="累計　" + "　".join(f"{mj.NAMES[p]} {self.total[p]:+d}" for p in range(4)),
-                       fill="#c8e6c9", font=(FONT, self.fs(8)))
+                       fill="#c8e6c9", font=(FONT, self.fs(10)))
         # 打出去的牌(各家前面)
         # 各家打出去的牌:上下每排 8 張、左右每排 6 張,不壓到手牌與中間的資訊框
         areas = {0: (W / 2 - 120, H - 280, 8), 1: (W - 420, H / 2 - 200, 6), 2: (W / 2 - 120, 120, 8),

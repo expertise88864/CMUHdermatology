@@ -7,9 +7,11 @@ from typing import Optional
 
 from .. import cardart
 from ..game_window import FONT, ScaledGameWindow
+from ..cards import players
+from ..cards.ui import level_box
 from . import colorcard as cc
 
-SEAT_NAMES = ("你", "右家", "對家", "左家")
+SEAT_NAMES = ("你", *(friend.name for friend in players.FRIENDS))
 COLOR_HEX = ("#e53935", "#fbc02d", "#43a047", "#1e88e5")
 CW, CH = 62, 92
 AI_DELAY_MS = 750
@@ -21,11 +23,13 @@ class ColorCardWindow(ScaledGameWindow):
     SAVE_TYPES = (cc.Card, cc.Game)
     BG = "#24324a"
     FELT = True
+    TEXT = 1.15
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="換色接龍", game_id="colorcard", records_path=records_path)
         self.rng = rng or random.Random()
-        self.button("規則", lambda: self.show_text("換色接龍規則", cc.RULES))
+        self.level = level_box(self.foot, records_path, "colorcard", self._set_level)
+        self.button("規則", lambda: self.show_text("換色接龍規則", f"{cc.RULES}\n\n{players.about('colorcard')}"))
         self.button("新局", self.new_game)
         self.button("提示", self.hint)
         self.button("不出", self.pass_drawn)
@@ -36,6 +40,10 @@ class ColorCardWindow(ScaledGameWindow):
         self.game = cc.Game(random.Random(self.rng.randrange(1 << 30)))
         self.render()
         self._next()
+
+    def _set_level(self, level: str) -> None:
+        self.level = level
+        self.say(f"牌友換成「{players.LEVELS[level]}」，從下一手開始。")
 
     def new_game(self) -> None:
         self.cancel()
@@ -80,7 +88,7 @@ class ColorCardWindow(ScaledGameWindow):
         g = self.game
         if g.over or g.turn == 0:
             return
-        g.ai_move(g.turn)
+        players.move(g, g.turn, self.level, self.rng)
         self.render()
         self._next()
 

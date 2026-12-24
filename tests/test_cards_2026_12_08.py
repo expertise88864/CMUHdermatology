@@ -243,7 +243,7 @@ def test_status_text_follows_turn_and_keeps_prompts(tk_root, tmp_path):
         g = w.game
         g.turn = 2
         w.render()
-        assert "對家出牌中" in w.msg.cget("text")                # 電腦回合不叫你出牌
+        assert "老穩出牌中" in w.msg.cget("text")                # 電腦回合不叫你出牌
     finally:
         w.close()
     hands = [[C("♣3"), C("♦K")], [C("♣2")], [C("♣4")], [C("♣6")]]

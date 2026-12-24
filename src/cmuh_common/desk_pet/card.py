@@ -8,14 +8,13 @@ from tkinter import ttk
 from typing import Any, NamedTuple
 
 from .. import ui_theme as theme
-from . import catalog, model, sprites, talk
+from . import catalog, furniture, model, nature, nest, sprites, talk
 
 _LOOK_EVERY_MS = 3000
-_AIR, _SKIN, _DEEP, _HAIR = "#F8F0EA", "#EFD3C2", "#E3BBA5", "#6B4B3E"
 
 
 class Words(NamedTuple):
-    kind: str           # 「抹茶蟎」「若蟲」
+    kind: str           # 「抹茶蟎・愛撒嬌」
     mood: str
     goal: str           # 下一個目標，後面接進度條
     done: int
@@ -33,47 +32,20 @@ def words(state: model.PetState, pet: model.Pet, now: datetime) -> Words:
     else:
         mood = f"心情很好，{when}。" if not can_feed else f"等著吃{when}。"
     if pet.stage >= catalog.ADULT:
-        return Words(catalog.VARIETY_BY_ID[pet.variety].name, mood, f"再 {catalog.LAY_EVERY - pet.adult_meals} 餐生下一顆蛋",
+        return Words(f"{catalog.VARIETY_BY_ID[pet.variety].name}・{nature.BY_ID[pet.nature].name}", mood, f"再 {catalog.LAY_EVERY - pet.adult_meals} 餐生下一顆蛋",
                      pet.adult_meals, catalog.LAY_EVERY, can_feed and state.enabled)
     eaten = sum(stage.need for stage in catalog.STAGES[:pet.stage]) + pet.growth
     need = sum(stage.need for stage in catalog.STAGES)
-    return Words(catalog.STAGES[pet.stage].name, mood, f"再 {need - eaten} 餐長成蟲", eaten, need, can_feed and state.enabled)
+    return Words(f"{catalog.STAGES[pet.stage].name}・{nature.BY_ID[pet.nature].name}", mood, f"再 {need - eaten} 餐長成蟲", eaten, need, can_feed and state.enabled)
 
 
-def scene(pets: list[tuple[sprites.Look, bool]], width: int, height: int, scale: int, chosen: int) -> tuple[Any, list[tuple[int, int]]]:
-    """皮膚的小風景和站在上面的小蟎；回傳圖和每一隻的左右範圍。"""
-    from PIL import Image, ImageDraw
-    big = 3
-    image = Image.new("RGB", (width * big, height * big), _AIR)
-    draw = ImageDraw.Draw(image)
-    ground = height * 0.74
-
-    def at(*values: float) -> list[float]:
-        return [v * big for v in values]
-
-    draw.ellipse(at(-width * .25, ground, width * 1.25, ground + height * 1.4), fill=_SKIN)
-    draw.ellipse(at(-width * .25, ground + height * .13, width * 1.25, ground + height * 1.6), fill=_DEEP)
-    for place, tall, lean in ((.07, .5, .03), (.95, .66, -.05), (.885, .36, -.02)):              # 毛囊和毛
-        x, y = width * place, ground + height * .06
-        draw.ellipse(at(x - scale * 2, y - scale * .7, x + scale * 2, y + scale * .7), fill="#C99680")
-        top = x + width * lean, y - height * tall
-        draw.polygon(at(x - scale * .55, y, x + scale * .55, y, *top), fill=_HAIR)
-    image = image.resize((width, height), Image.Resampling.LANCZOS)
-    spans, count = [], len(pets)
-    for n, (look, mirrored) in enumerate(pets):
-        sprite = sprites.render(look)
-        sprite = sprite.mirrored() if mirrored else sprite
-        cells = Image.new("RGBA", (sprite.w, sprite.h))
-        cells.putdata([(0, 0, 0, 0) if c is None else (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16), 255) for c in sprite.px])
-        box = cells.getbbox() or (0, 0, 1, 1)
-        cells = cells.crop(box).resize(((box[2] - box[0]) * scale, (box[3] - box[1]) * scale), Image.Resampling.NEAREST)
-        middle = round(width * (.12 + .76 * (n + .5) / count))
-        feet = round(ground + height * .1)
-        if count > 1 and n == chosen:
-            ImageDraw.Draw(image).rounded_rectangle((middle - scale * 8, feet + scale * 3, middle + scale * 8, feet + scale * 4), scale, fill=_HAIR)
-        image.paste(cells, (middle - cells.width // 2, feet - cells.height), cells)
-        spans.append((middle - cells.width // 2, middle + cells.width // 2))
-    return image, spans
+def next_goal(state: model.PetState, now: datetime) -> str:
+    """最接近的收集目標。"""
+    goals = nest.goals(state, now.date())
+    if not goals:
+        return "小窩的東西都收集到了。"
+    _kind, thing, have = goals[0]
+    return f"下一件：{thing.name}　{thing.how}" + (f"（{have}/{thing.need}）" if thing.need > 1 else "")
 
 
 class PetCard(ttk.Frame):
@@ -85,8 +57,9 @@ class PetCard(ttk.Frame):
         self._seen: Any = None
         self._spans: list[tuple[int, int]] = []
         self._timer = ""
-        self._size = fonts.px(380), fonts.px(168)
-        self._scene = tk.Label(self, bd=0, width=self._size[0], height=self._size[1], background=_AIR, image=tk.PhotoImage(master=self))
+        self._k = max(2, round(2.6 * fonts.factor))
+        self._size = furniture.ROOM_W * self._k, furniture.ROOM_H * self._k
+        self._scene = tk.Label(self, bd=0, width=self._size[0], height=self._size[1], background=theme.HAIRLINE, image=tk.PhotoImage(master=self))
         self._scene.grid(row=0, column=0, rowspan=2, sticky="nw", padx=(0, fonts.px(24)))
         self._scene.bind("<ButtonRelease-1>", self._choose)
         self.columnconfigure(1, weight=1)
@@ -116,17 +89,22 @@ class PetCard(ttk.Frame):
         self._bar.pack(side="left")
         self._goal = ttk.Label(line, font=fonts.get(13), foreground=theme.MUTED, padding=0)
         self._goal.pack(side="left", padx=(fonts.px(12), 0))
+        self._next = ttk.Label(body, font=fonts.get(13), foreground=theme.MUTED, padding=0)
+        self._next.pack(anchor="w", pady=(fonts.px(8), 0))
         row = ttk.Frame(body)
         row.pack(anchor="w", side="bottom", pady=(0, fonts.px(4)))
         self._feed = ttk.Button(row, text="餵食", style="Primary.TButton", command=self._feed_now)
+        self._nest = ttk.Button(row, text="佈置小窩", command=lambda: pet.open_nest())
         self._wardrobe = ttk.Button(row, text="換衣服", command=lambda: pet.open_wardrobe(self._current().id))
         self._dex = ttk.Button(row, text="圖鑑", command=lambda: pet.open_dex())
-        for button in (self._feed, self._wardrobe, self._dex):
+        for button in (self._feed, self._nest, self._wardrobe, self._dex):
             button.pack(side="left", padx=(0, fonts.px(8)))
             button.state(["!disabled" if pet else "disabled"])
         if pet is None:
             self._name.configure(text="小蟎")
             self._mood.configure(text="這台電腦的桌面寵物沒有啟動。")
+        else:
+            pet.refresh_wins()
         self.bind("<Map>", lambda _e: self._look())
         self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
 
@@ -165,12 +143,13 @@ class PetCard(ttk.Frame):
                                **{k: v for k, v in self._pet.outfit_cache(p).items() if k in ("hat", "cloth", "feet", "acc")}), n % 2 == 1)
                  for n, p in enumerate(state.pets)]
         have, total = model.dex_progress(state)
-        seen = (now, looks, self._chosen, pet.name, pet.bond, have, total)
+        goal = next_goal(state, self._pet._now())
+        seen = (now, goal, looks, self._chosen, pet.name, pet.bond, have, total, repr(state.nest))
         if seen == self._seen:
             return
         self._seen = seen
         from PIL import ImageTk
-        picture, self._spans = scene(looks, *self._size, max(2, round((6, 4, 3)[min(len(looks), 3) - 1] * self._fonts.factor)), self._chosen)
+        picture, self._spans = nest.picture(state.nest, looks, self._k, self._chosen)
         self._photo = ImageTk.PhotoImage(picture, master=self)
         self._scene.configure(image=self._photo)
         self._name.configure(text=pet.name)
@@ -178,6 +157,7 @@ class PetCard(ttk.Frame):
         self._hearts.configure(text=talk.hearts(pet.bond))
         self._mood.configure(text=now.mood)
         self._goal.configure(text=now.goal)
+        self._next.configure(text=goal)
         self._dex.configure(text=f"圖鑑 {have}/{total}")
         self._feed.state(["!disabled" if now.can_feed else "disabled"])
         width, tall = self._fonts.px(220), self._fonts.px(8)

@@ -51,7 +51,8 @@ def test_index_matches_the_files_and_pictures_stay_out_of_the_update():
     entries = _load_script("sync_manifest").collect_entries("test")
     size = sum(os.path.getsize(os.path.join(ROOT, e["local_filename"])) for e in entries)
     assert not [e for e in entries if e["remote_path"].endswith(".webp")]
-    assert size < 9_000_000, f"線上更新又變大了:{size / 1e6:.1f} MB(以前含圖片約 46 MB)"
+    # 圖片在上一行擋；總量只防意外變大。9 MB 的上限在加入診斷碼資料（2 MB）後用完，2026-12-24 改成 10 MB
+    assert size < 10_000_000, f"線上更新又變大了:{size / 1e6:.1f} MB(以前含圖片約 46 MB)"
 
 
 def test_github_zip_leaves_the_pictures_out_but_keeps_every_shipped_file(tmp_path):

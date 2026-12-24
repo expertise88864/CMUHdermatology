@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import random
-from typing import Optional
+from typing import Any, Optional
 
+from .. import cardart, game_art
 from ..game_window import FONT, ScaledGameWindow
 from . import dicepoker as dp
 
-PIPS = {1: [(.5, .5)], 2: [(.25, .25), (.75, .75)], 3: [(.25, .25), (.5, .5), (.75, .75)],
-        4: [(.25, .25), (.75, .25), (.25, .75), (.75, .75)],
-        5: [(.25, .25), (.75, .25), (.5, .5), (.25, .75), (.75, .75)],
-        6: [(.25, .22), (.75, .22), (.25, .5), (.75, .5), (.25, .78), (.75, .78)]}
+_INK, _QUIET = "#3e2f22", "#8a7a63"
+_ROLL_FRAMES, _ROLL_MS = 7, 45
 
 
 class DicePokerWindow(ScaledGameWindow):
-    BG = "#2f3e46"
+    BG = "#4a2f1c"
+    FELT = "wood"
     SAVE_TYPES = (dp.Game, dp.Player, dp.Sheet)
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
@@ -25,17 +25,21 @@ class DicePokerWindow(ScaledGameWindow):
         self.button("新局", self.new_game)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<space>", lambda _e: self.roll())
+        self.rolling = 0
         self.game = dp.Game(random.Random(self.rng.randrange(1 << 30)))
         self.render()
         self._status()
 
     def new_game(self) -> None:
+        self.cancel()
+        self.rolling = 0
         self.game = dp.Game(random.Random(self.rng.randrange(1 << 30)))
         self.recorded = False
         self.render()
         self._status()
 
     def resumed(self) -> None:
+        self.rolling = 0
         self.recorded = False
         self.render()
         self._status()
@@ -63,8 +67,8 @@ class DicePokerWindow(ScaledGameWindow):
         if self.game.over or not self.game.me.roll():
             return
         self.touch()
-        self.render()
         self._status()
+        self._roll_frames(_ROLL_FRAMES)
 
     def toggle(self, i: int) -> None:
         if self.game.me.toggle(i):
@@ -74,72 +78,93 @@ class DicePokerWindow(ScaledGameWindow):
         g = self.game
         if g.over or not g.me.fill(cat):
             return
+        self.cancel()
+        self.rolling = 0
         g.after_my_fill()
         self.render()
         self._status()
 
     # ── 畫面 ──
-    def _die(self, x: float, y: float, face: int, held: bool, cb=None) -> None:
-        cv, size = self.cv, 78
-        cv.create_rectangle(x, y, x + size, y + size, fill="#fffdf6", outline="#ffd54f" if held else "#90a4ae",
-                            width=6 if held else 2)
-        for px, py in PIPS[face]:
-            r = 7
-            cv.create_oval(x + px * size - r, y + py * size - r, x + px * size + r, y + py * size + r,
-                           fill="#c62828" if face == 1 else "#263238", outline="")
-        if held:
-            cv.create_text(x + size / 2, y + size + 16, text="留著", fill="#ffd54f", font=(FONT, self.fs(10), "bold"))
-        if cb is not None:
-            self.hit(x, y, x + size, y + size, cb)
+    def _roll_frames(self, left: int) -> None:
+        """骰子滾一下才停；結果在按下去時就定了。"""
+        self.rolling = left
+        self.render()
+        if left:
+            self.later(_ROLL_MS, lambda: self._roll_frames(left - 1))
+
+    def _die(self, x: float, y: float, size: float, face: int, held: bool = False) -> None:
+        d = cardart.px(self, size)
+        if not cardart.draw_image(self, x, y, game_art.die(face, d, held), d):
+            self.cv.create_rectangle(x, y, x + size, y + size, fill="#fffdf6", outline="#ffd54f" if held else "#90a4ae", width=4 if held else 2)
+            for px, py in game_art.PIPS[face]:
+                r = size * .09
+                self.cv.create_oval(x + px * size - r, y + py * size - r, x + px * size + r, y + py * size + r, fill="#263238", outline="")
+
+    def _text(self, x: float, y: float, text: str, size: float, colour: str = _INK, *, bold: bool = False, anchor: Any = "center") -> None:
+        self.cv.create_text(x, y, text=text, fill=colour, anchor=anchor, font=(FONT, self.fs(size), "bold" if bold else "normal"))
 
     def render_scene(self) -> None:
-        g, cv = self.game, self.cv
-        me = g.me
-        cv.create_text(250, 40, text="你的骰子", fill="#ffffff", font=(FONT, self.fs(14), "bold"))
+        g, me = self.game, self.game.me
+        # 左邊：骰盤
+        game_art.draw_panel(self, 26, 40, 450, 296, "#7d5030", "#5f3a20", "#d9b071")
+        game_art.draw_panel(self, 42, 56, 418, 264, "#2f6b52", "#255541", "#1c4132")
+        left = 3 - me.rolls
+        self._text(251, 84, f"第 {min(13, len(me.sheet.filled) + 1)} 回合", 13, "#dcebe2", bold=True)
         for i in range(5):
-            self._die(30 + i * 92, 90, me.dice[i], me.held[i] and me.rolls > 0,
-                      cb=(lambda i=i: self.toggle(i)) if me.rolls else None)
-        bx, by = 160, 230
-        ok = me.rolls < 3 and not g.over
-        cv.create_rectangle(bx, by, bx + 180, by + 54, fill="#43a047" if ok else "#607d8b", outline="#ffffff", width=2)
-        cv.create_text(bx + 90, by + 27, text=f"擲骰（剩 {3 - me.rolls} 次）", fill="#ffffff",
-                       font=(FONT, self.fs(13), "bold"))
-        if ok:
-            self.hit(bx, by, bx + 180, by + 54, self.roll)
+            x, y = 58 + i * 79, 112
+            held = me.held[i] and me.rolls > 0
+            face = me.dice[i] if held or not self.rolling else self.rng.randint(1, 6)
+            shake = self.rng.uniform(-5, 5) if self.rolling and not held else 0
+            self._die(x, y + shake, 68, face, held)
+            if held:
+                self._text(x + 34, y + 86, "留著", 11.5, "#ffd76a", bold=True)
+            if me.rolls:
+                self.hit(x, y, x + 68, y + 96, lambda i=i: self.toggle(i))
+        ready = left > 0 and not g.over
+        game_art.button(self, 151, 236, 200, 58, f"擲骰（剩 {left} 次）" if ready else "選一格填分", 14, ready)
+        if ready:
+            self.hit(151, 236, 351, 294, self.roll)
+        # 左下：電腦上一回合
+        game_art.draw_panel(self, 26, 372, 450, 230)
+        self._text(251, 400, "電腦上一回合" if g.cpu_log else "電腦", 13, bold=True)
         if g.cpu_log:
-            cat, dice, pts = g.cpu_log[-1]
-            cv.create_text(250, 340, text="電腦上一回合", fill="#cfd8dc", font=(FONT, self.fs(11)))
+            cat, dice, points = g.cpu_log[-1]
             for i, d in enumerate(dice):
-                x, y, s = 95 + i * 64, 370, 50
-                cv.create_rectangle(x, y, x + s, y + s, fill="#eceff1", outline="#90a4ae")
-                cv.create_text(x + s / 2, y + s / 2, text=str(d), fill="#263238", font=(FONT, self.fs(14), "bold"))
-            cv.create_text(250, 450, text=f"填了 {dp.CAT_NAME[cat]}：{pts} 分", fill="#ffe082",
-                           font=(FONT, self.fs(11), "bold"))
-        # 計分表
-        x0, y0, rh = 520, 24, 34
-        cv.create_text(x0 + 70, y0, text="項目", fill="#ffffff", font=(FONT, self.fs(11), "bold"))
-        cv.create_text(x0 + 220, y0, text="你", fill="#ffffff", font=(FONT, self.fs(11), "bold"))
-        cv.create_text(x0 + 330, y0, text="電腦", fill="#ffffff", font=(FONT, self.fs(11), "bold"))
-        rows = list(dp.UPPER) + ["bonus"] + list(dp.LOWER) + ["total"]
+                self._die(76 + i * 72, 428, 54, d)
+            self._text(251, 520, f"填了「{dp.CAT_NAME[cat]}」，{points} 分", 14, bold=True)
+        else:
+            self._text(251, 480, "你填完一格，就換電腦擲。", 13, _QUIET)
+        ahead = me.sheet.total() - g.cpu.sheet.total()
+        self._text(251, 566, f"你領先 {ahead} 分" if ahead > 0 else f"電腦領先 {-ahead} 分" if ahead else "目前平手", 13, _QUIET)
+        self._score_sheet()
+
+    def _score_sheet(self) -> None:
+        g, me, cv = self.game, self.game.me, self.cv
+        x0, x1, y0, rh = 508, 936, 14, 36
+        game_art.draw_panel(self, x0, y0, x1 - x0, 612)
+        mine, theirs = x0 + 262, x0 + 366
+        self._text(mine, y0 + 22, "你", 13, bold=True)
+        self._text(theirs, y0 + 22, "電腦", 13, bold=True)
+        rows = [*dp.UPPER, "bonus", *dp.LOWER, "total"]
         for k, cat in enumerate(rows):
-            y = y0 + 22 + k * rh
-            cv.create_rectangle(x0, y, x0 + 400, y + rh - 4, fill="#37474f" if k % 2 else "#3e5059", outline="")
-            name = {"bonus": "上半部獎勵（≥63）", "total": "總分"}.get(cat, dp.CAT_NAME.get(cat, cat))
-            cv.create_text(x0 + 12, y + rh / 2 - 2, text=name, anchor="w", fill="#ffffff", font=(FONT, self.fs(11)))
-            for col, pl in ((220, me), (330, g.cpu)):
-                sh = pl.sheet
+            y = y0 + 40 + k * rh + (6 if k > 6 else 0) + (6 if cat == "total" else 0)
+            mid, total = y + rh / 2, cat == "total"
+            if cat in ("bonus", "total"):
+                cv.create_rectangle(x0 + 10, y + 1, x1 - 10, y + rh - 1, fill="#e6d6b2" if total else "#efe3c7", outline="")
+            elif rows[k - 1] in dp.CATS and k:
+                cv.create_line(x0 + 16, y, x1 - 16, y, fill="#dccdaa")
+            name = {"bonus": "上半部滿 63 分，加 35 分", "total": "總分"}.get(cat, dp.CAT_NAME.get(cat, cat))
+            self._text(x0 + 20, mid, name, 14 if total else 11 if cat == "bonus" else 13, bold=total, anchor="w")
+            for x, player in ((mine, me), (theirs, g.cpu)):
+                sheet = player.sheet
                 if cat == "bonus":
-                    txt, fg = f"{sh.bonus()}（{sh.upper()}）", "#cfd8dc"
-                elif cat == "total":
-                    txt, fg = str(sh.total()), "#ffe082"
-                elif cat in sh.filled:
-                    txt, fg = str(sh.filled[cat]), "#ffffff"
-                elif pl is me and me.rolls:
-                    txt, fg = f"[{dp.score(cat, me.dice)}]", "#a5d6a7"
-                else:
-                    txt, fg = "", "#ffffff"
-                cv.create_text(x0 + col, y + rh / 2 - 2, text=txt, fill=fg, font=(FONT, self.fs(11), "bold"))
-            if cat in dp.CATS and cat not in me.sheet.filled and me.rolls and not g.over:
-                self.hit(x0, y, x0 + 270, y + rh - 4, lambda cat=cat: self.fill(cat))
-        cv.create_text(x0 + 200, y0 + 22 + len(rows) * rh + 6, text="綠色 [數字] = 現在填這格會得幾分，點一下填入",
-                       fill="#a5d6a7", font=(FONT, self.fs(9)))
+                    self._text(x, mid, "+35" if sheet.bonus() else f"{sheet.upper()}/63", 12, "#2f7d4f" if sheet.bonus() else _QUIET, bold=bool(sheet.bonus()))
+                elif total:
+                    self._text(x, mid, str(sheet.total()), 16, bold=True)
+                elif cat in sheet.filled:
+                    self._text(x, mid, str(sheet.filled[cat]), 13.5, bold=True)
+            if cat in dp.CATS and cat not in me.sheet.filled and me.rolls and not g.over and not self.rolling:
+                points = dp.score(cat, me.dice)
+                cv.create_rectangle(mine - 40, y + 4, mine + 40, y + rh - 4, fill="#dcefdc" if points else "#f4ecd8", outline="#7fb48c" if points else "#d3c6a6")
+                self._text(mine, mid, f"填 {points}", 12.5, "#1f6b3c" if points else _QUIET, bold=bool(points))
+                self.hit(x0 + 10, y, mine + 50, y + rh, lambda cat=cat: self.fill(cat))

@@ -1252,11 +1252,15 @@ class RomanceWindow:
 
     def _ending(self, e: dict, after: bool = False) -> None:
         s = self.story
-        if e["id"] not in self.data["endings"]:
+        new = e["id"] not in self.data["endings"]
+        if new:
             self.data["endings"] = sorted(set(self.data["endings"]) | {e["id"]})
         if self.slot is None:                        # 舊版故事:結局後清掉進度;存檔槽保留結局,卡片上可回顧
             self.data["save"] = None
         self._save()
+        if new:                                      # 桌面寵物有開就一起開心
+            from .. import fun_events
+            fun_events.emit("romance", result="win", counted=True)
         cv = self.cv
         cv.delete("char")
         if self._ui_image(uiart.textbox(self._px(W - 140), self._px(H - 120)), 70, 60) is None:

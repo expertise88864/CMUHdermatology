@@ -12,17 +12,47 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from .game_saves import Resumable
 
 FONT = "Microsoft JhengHei UI"
 
 
+def redraw_on_resize(canvas: Any, render: Callable[[], None]) -> None:
+    """畫布大小變了才重畫。剛顯示時馬上畫；拉動視窗時等停下來再畫，不然每動一下都要重做整張底圖。"""
+    drawn: list[tuple[int, int]] = []
+    job: list[str] = []
+
+    def draw() -> None:
+        job.clear()
+        size = canvas.winfo_width(), canvas.winfo_height()
+        if drawn != [size]:
+            drawn[:] = [size]
+            render()
+
+    def changed(_event: Any) -> None:
+        if not drawn and canvas.winfo_ismapped():
+            draw()
+            return
+        if job:
+            canvas.after_cancel(job.pop())
+        job.append(canvas.after(60, draw))
+
+    def gone(_event: Any) -> None:
+        if job:
+            canvas.after_cancel(job.pop())
+
+    canvas.bind("<Destroy>", gone)
+    for event in ("<Configure>", "<Map>"):             # 顯示前就定好大小的話，只會收到 <Map>
+        canvas.bind(event, changed)
+
+
 class ScaledGameWindow(Resumable):
     W, H = 960, 640
     BG = "#1f5f3f"
     FELT: object = False                      # True:鋪絨布牌桌;"wood":鋪木頭桌面(cardart)
+    TEXT = 1.0                                # 畫面上文字的大小；牌桌留白多，放大一點比較好讀
     FX = True                                 # 一局結束播勝負演出(拉霸自己決定什麼時候播)
     FX_TITLES: dict = {}                      # 結果 → 大字;沒有就用「勝利！／惜敗／和局」
     FX_AGAIN = "再來一局"
@@ -56,7 +86,7 @@ class ScaledGameWindow(Resumable):
         self.cv = tk.Canvas(self.win, width=int(self.W * self.kd), height=int(self.H * self.kd),
                             highlightthickness=0, bd=0, bg=self.BG)
         self.cv.pack(fill="both", expand=True)
-        self.cv.bind("<Configure>", lambda _e: self.render())
+        redraw_on_resize(self.cv, self.render)
         self.cv.bind("<Button-1>", self._click)
         ttk.Button(self.foot, text="收起 Esc", command=self.hide, width=8).pack(side="right")
         ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7).pack(side="right", padx=(0, 4))
@@ -69,10 +99,11 @@ class ScaledGameWindow(Resumable):
         self.fx = ResultFx(self.win, self.cv, on_again=self.fx_again, again_text=self.FX_AGAIN)
         self._fx_token: object = None         # 演出是哪一局的(換局就收掉)
 
-    def button(self, text: str, cmd: Callable[[], None]) -> None:
+    def button(self, text: str, cmd: Callable[[], None]) -> Any:
         from tkinter import ttk
-        ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text) + 1)).pack(side="right",
-                                                                                      padx=(0, 4))
+        button = ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text) + 1))
+        button.pack(side="right", padx=(0, 4))
+        return button
 
     # ── 視窗 ──
     def exists(self) -> bool:
@@ -140,7 +171,8 @@ class ScaledGameWindow(Resumable):
         except Exception:  # noqa: BLE001
             logging.warning("[%s] 記戰績失敗", self.game_id, exc_info=True)
         if self.FX:
-            self.end_fx(result, streak=streak)
+            from . import game_feats
+            self.end_fx(result, streak=streak, badges=game_feats.settle(self, result))
 
     # ── 勝負演出 ──
     def end_fx(self, result: str, *, streak: int = 0, badges: Optional[list] = None, compact: bool = False) -> None:
@@ -152,7 +184,12 @@ class ScaledGameWindow(Resumable):
         marks = list(badges or [])
         if result == "win" and streak >= 2:
             marks.insert(0, f"連勝 ×{streak}")
-        self.fx.show(result, title=self.fx_title(result), detail_fn=self._fx_detail, badges=marks, compact=compact)
+        self.fx.show(result, title=self.fx_title(result), detail_fn=self._fx_detail, badges=marks, compact=compact,
+                     look=self.look_back() if result == "loss" else None)
+
+    def look_back(self) -> Optional[tuple[str, Callable[[], None]]]:
+        """輸了可以看什麼：(按鈕文字, 動作)。沒有就是「看看盤面」。"""
+        return None
 
     def fx_title(self, result: str) -> str:
         return self.FX_TITLES.get(result, "")
@@ -172,7 +209,7 @@ class ScaledGameWindow(Resumable):
 
     # ── 畫面 ──
     def fs(self, pt: float) -> int:
-        return max(6, round(pt * self.s / self.kd))
+        return max(6, round(pt * self.TEXT * self.s / self.kd))
 
     def hit(self, x1: float, y1: float, x2: float, y2: float, cb: Callable[[], None]) -> None:
         self.hits.append((x1, y1, x2, y2, cb))

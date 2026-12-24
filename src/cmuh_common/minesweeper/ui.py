@@ -717,10 +717,14 @@ class MinesweeperWindow(Resumable):
             marks.append("新紀錄！")
         elif b.won and rank:
             marks.append(f"第 {rank} 名")
+        from .. import game_feats
+        marks += game_feats.settle(self, "win" if b.won else "loss")
         self._fx().show("win" if b.won else "loss", title="完成！" if b.won else "踩到了！", badges=marks,
                         detail=f"用時 {self.ended_secs:.1f} 秒" if b.won else "")
-        if b.won:                                  # 桌面寵物有開就一起慶祝(沒開什麼都不做)
-            from .. import fun_events
+        from .. import fun_events
+        if not b.won:
+            fun_events.emit("minesweeper", result="loss")
+        else:                                      # 桌面寵物有開就一起慶祝(沒開什麼都不做)
             counted = not self.hinted                # 沒用提示就算過關(不管有沒有進前 5 名)
             fun_events.emit("minesweeper", counted=counted, record=counted and rank == 1 and not daily)
 

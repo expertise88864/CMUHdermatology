@@ -11,7 +11,7 @@ import math
 import random
 from typing import Optional
 
-from .. import cardart
+from .. import cardart, game_feats, game_options
 from ..game_window import FONT, ScaledGameWindow
 from . import checkers as ck
 from . import checkers_art as art
@@ -47,7 +47,7 @@ class CheckersWindow(ScaledGameWindow):
         self.button("新局", self.new_game)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
-        self.level, self.n_players = "normal", 2
+        self.level, self.n_players = game_options.level(records_path, "checkers", ck.LEVELS), 2
         self.anim: Optional[dict] = None
         self.wave: Optional[dict] = None
         self._anim_after = None
@@ -70,6 +70,7 @@ class CheckersWindow(ScaledGameWindow):
     def set_option(self, level: Optional[str] = None, players: Optional[int] = None) -> None:
         if level:
             self.level = level
+            game_options.set_level(self.records_path, "checkers", level)
         if players:
             self.n_players = players
         self.new_game()
@@ -145,6 +146,7 @@ class CheckersWindow(ScaledGameWindow):
             return
         self.recorded = True
         self._streak = 0
+        self._feats = game_feats.settle(self, res)
         try:
             from .. import game_records
             if game_records.record(self.records_path, self.game_id, res):
@@ -166,7 +168,7 @@ class CheckersWindow(ScaledGameWindow):
         else:
             self.say(text + "（F2 新局）")
             self._persist(res)                    # 平常在落子時就記了;這裡只是保險
-            self.end_fx(res, streak=getattr(self, "_streak", 0))
+            self.end_fx(res, streak=getattr(self, "_streak", 0), badges=getattr(self, "_feats", []))
 
     # ── 玩家操作 ──
     def click_hole(self, i: int) -> None:

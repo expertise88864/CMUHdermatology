@@ -22,6 +22,7 @@ from typing import Callable, Optional
 
 from . import catalog, model, sprites, talk
 from . import fortune as fortune_mod
+from . import nature
 from . import offwork as offwork_mod
 from .festivals import holiday_info
 from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
@@ -301,6 +302,11 @@ def fling_velocity(samples) -> tuple:
     def _clamp(v: float) -> float:
         return max(-FLING_MAX, min(FLING_MAX, v * FLING_SCALE))
     return _clamp((x1 - x0) / span), _clamp((y1 - y0) / span)
+
+
+_CHEERS = {"sudoku": "全部填對了！", "nonogram": "畫出來了，好漂亮！", "slots": "中大獎了！", "romance": "看到新的結局了！",
+           "deduction": "名偵探{owner}！", "gomoku": "贏了電腦！好厲害～", "mahjong": "胡了胡了！"}
+_COMFORT = ("差一點點而已！", "沒關係，再來一局？", "{owner}已經很棒了", "（拍拍）", "我陪你再玩一次")
 
 
 class PetView:
@@ -646,7 +652,7 @@ class PetView:
                 if random.random() < dt * .25:
                     self.wob = .5
             else:
-                self.t -= dt
+                self.t -= dt / nature.BY_ID[self.pet.nature].pace
                 if self.t <= 0:
                     r = random.random()
                     side = ctl.peek_side(self) if ctl.user_away and r < .1 else 0
@@ -1395,6 +1401,16 @@ class DeskPetController:
         except Exception:  # noqa: BLE001
             logging.warning("[桌面寵物] 存檔失敗", exc_info=True)
 
+    def refresh_wins(self) -> list:
+        """重讀各遊戲贏了幾次；因此拿到的家具一起回報（一次很多件時只說件數）。"""
+        from ..game_records import wins
+        folder = os.path.dirname(self.state_path)
+        self.state.wins = wins(lambda name: os.path.join(folder, name))
+        events = model.check_unlocks(self.state, self.today())
+        if events:
+            self.mark()
+        return events if len(events) < 3 else [model.Event("unlock", None, f"小窩和衣櫃多了 {len(events)} 件東西")]
+
     def mark(self) -> None:
         self._dirty = True
         self._outfits.clear()
@@ -1725,7 +1741,7 @@ class DeskPetController:
         if not cands:
             return
         v = self.rng.choice(cands)
-        v.say(talk.pick_line(v.pet.bond, self._now(), self.state.owner, v.pet.name, self.rng), 3.0)
+        v.say(talk.pick_line(v.pet.bond, self._now(), self.state.owner, v.pet.name, self.rng, nature.BY_ID[v.pet.nature].lines), 3.0)
 
     def _poll_status(self, first: bool = False) -> None:
         try:
@@ -1953,7 +1969,7 @@ class DeskPetController:
                 continue
             v = self._view(e.pet_id) if e.pet_id is not None else first
             if v is not None:
-                v.say(e.text, 2.6)
+                v.say(e.text.format(owner=self.state.owner) if e.kind == "liked" else e.text, 2.6)
                 if e.kind == "bond":
                     v.emit("heart", 4)
 
@@ -2473,10 +2489,17 @@ class DeskPetController:
 
     # ── 小遊戲贏了 ──
     def _on_game(self, kind: str, info: dict) -> None:
+        """每個遊戲結束都會來：贏了一起慶祝，輸了安慰一句（使用者 2026-12-24）。"""
         if not self.state.enabled:
             return
+        if info.get("result", "win") != "win":
+            talker = self._talker()
+            if talker is not None and not self.state.hidden and info["result"] == "loss":
+                talker.say(self.rng.choice(_COMFORT).format(owner=self.state.owner), 2.6)
+                self.wake_fast()
+            return
         events = model.record_game(self.state, kind, self.today(), counted=bool(info.get("counted")),
-                                   level=str(info.get("level") or ""))
+                                   level=str(info.get("level") or "")) + self.refresh_wins()
         self.mark()
         self.save()
         talker = self._talker()
@@ -2486,8 +2509,10 @@ class DeskPetController:
         streak = int(info.get("streak") or 0)
         if kind == "minesweeper":
             line = "破紀錄了！太強了～" if record else "過關了！好厲害～"
+        elif streak >= 3:
+            line = f"{streak} 連勝！{self.state.owner}好強"
         else:
-            line = f"{streak} 連勝！{self.state.owner}好強" if streak >= 3 else "贏了電腦！好厲害～"
+            line = _CHEERS.get(kind, "贏了！好厲害～").format(owner=self.state.owner)
         big = record or streak >= 3
         self._cheer(small=not big)
         talker.say(line, 3.0)
@@ -2616,6 +2641,7 @@ class DeskPetController:
         m.add_command(label="摸摸", command=lambda: self.pat(v))
         m.add_command(label="叫醒" if v.state == "sleep" else "睡覺", command=lambda: self.toggle_sleep(v))
         m.add_separator()
+        m.add_command(label="毛囊小窩…", command=self.open_nest)
         m.add_command(label="衣櫃、改名與稱呼…", command=lambda: self.open_wardrobe(p.id))
         have, total = model.dex_progress(self.state)
         m.add_command(label=f"圖鑑與毛囊家族…（{have}/{total}）", command=self.open_dex)
@@ -2680,274 +2706,13 @@ class DeskPetController:
         return d
 
     def open_wardrobe(self, pet_id: int) -> None:
+        from .rooms import WardrobeDialog
         WardrobeDialog(self, pet_id)
 
     def open_dex(self) -> None:
+        from .rooms import DexDialog
         DexDialog(self)
 
-
-# ── 衣櫃 ──────────────────────────────────────────────────────────────
-
-class WardrobeDialog:
-    def __init__(self, ctl: DeskPetController, pet_id: int) -> None:
-        import tkinter as tk
-        from tkinter import ttk
-        self.ctl = ctl
-        self.d = ctl._dialog("小蟎的衣櫃")
-        self.pets = list(ctl.state.pets)
-        self.pet_var = tk.StringVar()
-        top = ttk.Frame(self.d, padding=10)
-        top.pack(fill="both", expand=True)
-        ttk.Label(top, text="寵物：").grid(row=0, column=0, sticky="w")
-        self.pet_box = ttk.Combobox(top, textvariable=self.pet_var, state="readonly", width=16,
-                                    values=[p.name for p in self.pets])
-        self.pet_box.grid(row=0, column=1, sticky="w", pady=2)
-        self.pet_box.bind("<<ComboboxSelected>>", lambda _e: self._load())
-        self.pic = tk.Canvas(top, width=sprites.GW * 4, height=sprites.GH * 4, bg="#e3ecea",
-                             highlightthickness=0)
-        self.pic.grid(row=1, column=0, columnspan=2, pady=8)
-        self.pic_item = self.pic.create_image(0, 0, anchor="nw")
-        ttk.Label(top, text="名字：").grid(row=2, column=0, sticky="w")
-        self.name_var = tk.StringVar()
-        nf = ttk.Frame(top)
-        nf.grid(row=2, column=1, sticky="w")
-        ttk.Entry(nf, textvariable=self.name_var, width=12).pack(side="left")
-        ttk.Button(nf, text="改名", command=self._rename).pack(side="left", padx=4)
-        self.boxes: dict = {}
-        for i, (slot, label) in enumerate(catalog.SLOT_NAMES.items()):
-            ttk.Label(top, text=f"{label}:").grid(row=3 + i, column=0, sticky="w")
-            var = tk.StringVar()
-            box = ttk.Combobox(top, textvariable=var, state="readonly", width=16)
-            box.grid(row=3 + i, column=1, sticky="w", pady=2)
-            box.bind("<<ComboboxSelected>>", lambda _e, s=slot: self._choose(s))
-            self.boxes[slot] = (box, var)
-        ttk.Label(top, text="親密度：").grid(row=7, column=0, sticky="w")
-        self.bond_lbl = ttk.Label(top, text="", foreground="#e8577e")
-        self.bond_lbl.grid(row=7, column=1, sticky="w")
-        ttk.Label(top, text="牠叫你：").grid(row=8, column=0, sticky="w")
-        self.owner_var = tk.StringVar(value=ctl.state.owner)
-        of = ttk.Frame(top)
-        of.grid(row=8, column=1, sticky="w")
-        ttk.Entry(of, textvariable=self.owner_var, width=12).pack(side="left")
-        ttk.Button(of, text="設定", command=self._set_owner).pack(side="left", padx=4)
-        ttk.Label(top, text=("還沒解鎖的衣服在圖鑑可以看到條件。\n節日前一週起，沒戴帽子的話會自動戴上節日帽。\n"
-                             "親密度：餵食、點心、摸摸、跳舞、丟球、小遊戲贏了都會增加，越高說的話越多。"),
-                  foreground="#5b6a68").grid(row=9, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ttk.Button(top, text="完成", command=self.d.destroy).grid(row=10, column=1, sticky="e", pady=(8, 0))
-        idx = next((i for i, p in enumerate(self.pets) if p.id == pet_id), 0)
-        if self.pets:
-            self.pet_box.current(idx)
-        self._load()
-
-    def _pet(self) -> Optional[model.Pet]:
-        i = self.pet_box.current()
-        return self.pets[i] if 0 <= i < len(self.pets) else None
-
-    def _load(self) -> None:
-        p = self._pet()
-        if p is None:
-            return
-        self.name_var.set(p.name)
-        self.bond_lbl.configure(text=f"{talk.hearts(p.bond)}  Lv{talk.bond_level(p.bond)}")
-        st = self.ctl.state
-        for slot, (box, var) in self.boxes.items():
-            items = [it for it in catalog.ALL_ITEMS if it.slot == slot and st.has("items", it.id)]
-            names = ["（不穿）"] + [it.name for it in items]
-            box.configure(values=names, state="readonly" if (p.stage > 0 or slot == "hat") else "disabled")
-            box._items = [""] + [it.id for it in items]   # type: ignore[attr-defined]
-            cur = p.outfit.get(slot, "")
-            var.set(names[box._items.index(cur)] if cur in box._items else names[0])  # type: ignore[attr-defined]
-        self._draw()
-
-    def _draw(self) -> None:
-        p = self._pet()
-        if p is None:
-            return
-        o = model.effective_outfit(self.ctl.state, p, self.ctl.today())
-        look = sprites.Look(stage=p.stage, variety=p.variety, mood="happy", hat=o["hat"], cloth=o["cloth"],
-                            feet=o["feet"], acc=o["acc"])
-        self._img = self.ctl.images.look(look, 4, mirrored=False, bg="#e3ecea")
-        self.pic.itemconfigure(self.pic_item, image=self._img)
-
-    def _choose(self, slot: str) -> None:
-        p = self._pet()
-        box, _var = self.boxes[slot]
-        i = box.current()
-        if p is None or i < 0:
-            return
-        if model.set_outfit(self.ctl.state, p, slot, box._items[i]):  # type: ignore[attr-defined]
-            self.ctl.mark()
-            v = self.ctl.views.get(p.id)
-            if v is not None:
-                v.say("好看嗎？", 1.6)
-        self._draw()
-
-    def _set_owner(self) -> None:
-        if model.set_owner(self.ctl.state, self.owner_var.get()):
-            self.ctl.mark()
-            self.owner_var.set(self.ctl.state.owner)
-            p = self._pet()
-            v = self.ctl.views.get(p.id) if p is not None else None
-            if v is not None:
-                v.say(f"知道了，{self.ctl.state.owner}！", 1.8)
-
-    def _rename(self) -> None:
-        p = self._pet()
-        if p is not None and model.rename(p, self.name_var.get()):
-            self.ctl.mark()
-            self.pet_box.configure(values=[x.name for x in self.pets])
-            self.pet_box.current(self.pets.index(p))
-
-
-def _item_look(it: "catalog.Item") -> "sprites.Look":
-    """穿著這一件的成蟲(圖鑑用)。"""
-    return sprites.Look(stage=catalog.ADULT, mood="happy" if it.slot != "acc" else "normal",
-                        hat=it.id if it.slot == "hat" else "", cloth=it.id if it.slot == "cloth" else "",
-                        feet=it.id if it.slot == "feet" else "", acc=it.id if it.slot == "acc" else "")
-
-
-# ── 圖鑑與毛囊家族 ────────────────────────────────────────────────────
-
-class DexDialog:
-    CELL_BG = "#e3ecea"
-
-    def __init__(self, ctl: DeskPetController) -> None:
-        from tkinter import ttk
-        self.ctl = ctl
-        self.d = ctl._dialog("小蟎圖鑑")
-        self.d.geometry("760x560")
-        self._imgs: list = []
-        have, total = model.dex_progress(ctl.state)
-        ttk.Label(self.d, text=f"已收集 {have} / {total}", font=(FONT, 12, "bold")).pack(anchor="w", padx=12, pady=(10, 2))
-        self.nb = ttk.Notebook(self.d)
-        self.nb.pack(fill="both", expand=True, padx=8, pady=8)
-        st = ctl.state
-        self._grid_tab("品種", [(sprites.Look(stage=catalog.ADULT, variety=v.id), st.has("varieties", v.id),
-                                 v.name, f"{v.kind}:{v.how}" + (f"\n{v.fact}" if v.fact else ""))
-                                for v in catalog.VARIETIES])
-        self._grid_tab("成長", [(sprites.Look(stage=i), st.has("stages", i),
-                                 s.name + (f"（{s.legs} 對腳）" if s.legs else ""), s.fact)
-                                for i, s in enumerate(catalog.STAGES)])
-        for slot, label in catalog.SLOT_NAMES.items():
-            items = [it for it in catalog.ALL_ITEMS if it.slot == slot]
-            self._grid_tab(label, [(_item_look(it), st.has("items", it.id),
-                                    it.name, f"解鎖：{it.unlock}") for it in items])
-        self._grid_tab("食物", [(f.rows, st.has("foods", f.id), f.name,
-                                 f"出現：{f.unlock}" + (f"\n{f.fact}" if f.fact else "")) for f in catalog.FOODS])
-        self.family_tab = ttk.Frame(self.nb, padding=8)
-        self.nb.add(self.family_tab, text="毛囊家族")
-        self._family()
-
-    def _scroll_area(self, title: str):
-        import tkinter as tk
-        from tkinter import ttk
-        outer = ttk.Frame(self.nb)
-        self.nb.add(outer, text=title)
-        cv = tk.Canvas(outer, bg="#f4f7f6", highlightthickness=0)
-        sb = ttk.Scrollbar(outer, orient="vertical", command=cv.yview)
-        inner = tk.Frame(cv, bg="#f4f7f6")
-        inner.bind("<Configure>", lambda _e: cv.configure(scrollregion=cv.bbox("all")))
-        cv.create_window(0, 0, window=inner, anchor="nw")
-        cv.configure(yscrollcommand=sb.set)
-        cv.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        cv.bind("<MouseWheel>", lambda e: cv.yview_scroll(-1 if e.delta > 0 else 1, "units"))
-        return inner
-
-    def _grid_tab(self, title: str, entries) -> None:
-        import tkinter as tk
-        inner = self._scroll_area(title)
-        for i, (look, unlocked, name, desc) in enumerate(entries):
-            cell = tk.Frame(inner, bg="#ffffff", bd=1, relief="solid", padx=6, pady=6)
-            cell.grid(row=i // 4, column=i % 4, padx=5, pady=5, sticky="nsew")
-            if isinstance(look, sprites.Look):
-                sp = sprites.render(look)
-                scale = 2
-            else:
-                sp = sprites.render_rows(look)
-                scale = 5
-            if not unlocked:
-                sp = sprites.silhouette(sp)
-            img = self.ctl.images.photo(sp, scale, bg=self.CELL_BG)
-            self._imgs.append(img)
-            tk.Label(cell, image=img, bg=self.CELL_BG).pack()
-            tk.Label(cell, text=name if unlocked else "???", bg="#ffffff",
-                     font=(FONT, 10, "bold")).pack(anchor="w")
-            tk.Label(cell, text=desc if unlocked or not desc.startswith(("普通", "照顧", "稀有", "節日", "隱藏"))
-                     else desc.split("\n")[0], bg="#ffffff", fg="#5b6a68", font=(FONT, 9),
-                     wraplength=150, justify="left").pack(anchor="w")
-
-    def _family(self) -> None:
-        import tkinter as tk
-        from tkinter import ttk
-        for w in self.family_tab.winfo_children():
-            w.destroy()
-        st = self.ctl.state
-        ttk.Label(self.family_tab, text=f"畫面上（{len(st.pets)}/{catalog.MAX_ON_SCREEN})",
-                  font=(FONT, 11, "bold")).pack(anchor="w")
-        for p in st.pets:
-            self._row(self.family_tab, p, "送回毛囊", lambda pid=p.id: self._send(pid),
-                      enabled=len(st.pets) > 1)
-        ttk.Label(self.family_tab, text=f"毛囊家族裡在休息的（{len(st.family)})",
-                  font=(FONT, 11, "bold")).pack(anchor="w", pady=(10, 0))
-        if len(st.pets) >= catalog.MAX_ON_SCREEN:
-            ttk.Label(self.family_tab, text="畫面已滿 3 隻：帶出來時會和下面選的那隻交換。",
-                      foreground="#5b6a68").pack(anchor="w")
-            self.swap_var = tk.StringVar(value=st.pets[0].name)
-            ttk.Combobox(self.family_tab, textvariable=self.swap_var, state="readonly", width=14,
-                         values=[p.name for p in st.pets]).pack(anchor="w", pady=2)
-        box = self._scroll_frame(self.family_tab)
-        for i, p in enumerate(st.family):
-            self._row(box, p, "帶出來", lambda idx=i: self._bring(idx), enabled=True)
-        if not st.family:
-            ttk.Label(box, text="還沒有。成蟲每吃 8 餐會生一顆蛋，畫面滿了就會住進這裡。",
-                      foreground="#5b6a68").pack(anchor="w")
-
-    def _scroll_frame(self, parent):
-        import tkinter as tk
-        from tkinter import ttk
-        holder = ttk.Frame(parent)
-        holder.pack(fill="both", expand=True)
-        cv = tk.Canvas(holder, highlightthickness=0, height=220)
-        sb = ttk.Scrollbar(holder, orient="vertical", command=cv.yview)
-        inner = ttk.Frame(cv)
-        inner.bind("<Configure>", lambda _e: cv.configure(scrollregion=cv.bbox("all")))
-        cv.create_window(0, 0, window=inner, anchor="nw")
-        cv.configure(yscrollcommand=sb.set)
-        cv.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        return inner
-
-    def _row(self, parent, p: model.Pet, btn: str, cmd, *, enabled: bool) -> None:
-        import tkinter as tk
-        from tkinter import ttk
-        row = ttk.Frame(parent)
-        row.pack(fill="x", pady=2)
-        img = self.ctl.images.look(sprites.Look(stage=p.stage, variety=p.variety), 1, mirrored=False,
-                                   bg="#f4f7f6")
-        self._imgs.append(img)
-        tk.Label(row, image=img).pack(side="left")
-        kind = catalog.VARIETY_BY_ID[p.variety].name if p.stage == catalog.ADULT else catalog.STAGES[p.stage].name
-        ttk.Label(row, text=f"{p.name}・{kind}", width=18).pack(side="left", padx=6)
-        ttk.Label(row, text=talk.hearts(p.bond), foreground="#e8577e").pack(side="left", padx=(0, 6))
-        b = ttk.Button(row, text=btn, command=cmd)
-        b.pack(side="left")
-        if not enabled:
-            b.state(["disabled"])
-
-    def _send(self, pid: int) -> None:
-        if model.send_to_family(self.ctl.state, pid):
-            self.ctl.mark()
-            self.ctl._sync_views()
-        self._family()
-
-    def _bring(self, idx: int) -> None:
-        st = self.ctl.state
-        swap = None
-        if len(st.pets) >= catalog.MAX_ON_SCREEN:
-            name = getattr(self, "swap_var", None)
-            swap = next((p.id for p in st.pets if name is not None and p.name == name.get()), None)
-        if model.bring_out(st, idx, swap):
-            self.ctl.mark()
-            self.ctl._sync_views()
-        self._family()
+    def open_nest(self) -> None:
+        from .rooms import NestWindow
+        NestWindow(self)
