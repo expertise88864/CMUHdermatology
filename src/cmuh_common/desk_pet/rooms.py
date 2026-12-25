@@ -244,9 +244,12 @@ class NestWindow:
                 self._stack()
 
     # ── 用家具 ──
-    def _spot(self, one: _Resident) -> tuple[int, int, bool]:
-        x, y = next(row[1:] for row in self.state.nest["items"] if row[0] == one.use)
-        return living.spot(one.use, x, y, nest.cells(_look(self.ctl, one.pet)).width, one.x)
+    def _spot(self, one: _Resident) -> tuple[int, int, bool] | None:
+        """站在哪裡用那件家具；家具剛被收走（另一個小窩視窗也能收）時是 None。"""
+        for name, x, y in self.state.nest["items"]:
+            if name == one.use:
+                return living.spot(name, x, y, nest.cells(_look(self.ctl, one.pet)).width, one.x)
+        return None
 
     def _set_off(self, one: _Resident) -> None:
         """想好下一步去哪裡：找一件沒有人在用的家具，或隨便走走。"""
@@ -254,8 +257,8 @@ class NestWindow:
         one.wait = 0
         taken = {other.use for other in self.residents if other is not one}
         one.use = living.choose(self.state.nest["items"], taken, one.pet.nature, self._light)
-        if one.use:
-            one.goal, one.level, _left = self._spot(one)
+        if spot := self._spot(one):
+            one.goal, one.level, _left = spot
         else:
             one.goal = random.uniform(14, furniture.ROOM_W - 14)
 
@@ -264,7 +267,11 @@ class NestWindow:
         if not one.use:
             one.wait = random.uniform(15, 50) * pace
             return
-        one.x, one.feet, one.left = self._spot(one)
+        spot = self._spot(one)
+        if spot is None:
+            self._leave(one)
+            return
+        one.x, one.feet, one.left = spot
         one.there, one.wait = True, random.uniform(60, 130) * (1.6 if living.USES[one.use].mood == "sleep" else 1)
         if not self._bubble and random.random() < .4:
             self._say(one, living.USES[one.use].line)

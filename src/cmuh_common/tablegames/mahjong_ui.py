@@ -223,8 +223,8 @@ class MahjongWindow(ScaledGameWindow):
         if cb is not None:
             self.hit(x, y, x + w, y + h, cb)
 
-    def _melds(self, x: float, y: float, p: int, scale: float = 1.0, wide: float = 9999) -> None:
-        """吃碰槓和花牌；超過 `wide` 就換下一排。"""
+    def _melds(self, x: float, y: float, p: int, scale: float = .75, wide: float = 9999) -> float:
+        """吃碰槓和花牌；超過 `wide` 就換下一排。回傳右邊到哪裡。"""
         g = self.game
         w, h = SW * scale, SH * scale
         left = x
@@ -240,6 +240,7 @@ class MahjongWindow(ScaledGameWindow):
                 x, y = left, y + h + 5
             self._tile(x, y, t, w, h)
             x += w
+        return x
 
     def _seats(self) -> None:
         """三位牌友：對家的牌排在上面，左右兩家的牌沿著桌邊直排，吃碰槓放在牌的內側。"""
@@ -251,11 +252,11 @@ class MahjongWindow(ScaledGameWindow):
             if p == 2:
                 for k in range(n):
                     self._tile(x + SEAT_W + 16 + k * 19, y + 8, None, 18, 27, back=True)
-                self._melds(x + SEAT_W + 28 + n * 19, y + 6, p, .75)
+                self._melds(x + SEAT_W + 28 + n * 19, y + 6, p)
             else:
                 for k in range(n):
                     self._tile(x + (SEAT_W - 28 if p == 1 else 6), y + 56 + k * 23.5, None, 22, 27, back=True)
-                self._melds(x + (28 if p == 1 else 42), y + 58, p, .75, 112)
+                self._melds(x + (28 if p == 1 else 42), y + 58, p, wide=112)
 
     def _post(self, p: int) -> str:
         """名牌下面那一行：這一局坐哪個風位、是不是莊家。"""
@@ -332,11 +333,10 @@ class MahjongWindow(ScaledGameWindow):
             if my_turn:
                 self.hover.lift(self.hits[-1][:4], f"hand{k}")
         game_table.seat(self, 28, top - 62, SEAT_W, 0, "你", self._post(0), f"{self.total[0]:+d}", turn=my_turn)
-        self._melds(28 + SEAT_W + 18, top - 60, 0)
-        self._actions(my_turn)
+        self._actions(my_turn, self._melds(28 + SEAT_W + 18, top - 54, 0))
 
-    def _actions(self, my_turn: bool) -> None:
-        """自摸、槓、胡、碰、吃、過。"""
+    def _actions(self, my_turn: bool, melds_end: float) -> None:
+        """自摸、槓、胡、碰、吃、過。放在手牌右上方；會碰到吃碰槓的牌（到 `melds_end`）時，前面幾顆移到上面一排。"""
         g = self.game
         todo: list[tuple[str, float, Callable[[], None], game_table.Tone]] = []
         gold, red = game_table.GOLD, game_table.RED
@@ -350,16 +350,20 @@ class MahjongWindow(ScaledGameWindow):
                 if o == "win":
                     todo.append(("胡！", 94, lambda: self.resolve("win"), red))
                 elif o in ("kong", "pung"):
-                    todo.append(("槓" if o == "kong" else "碰", 84, lambda o=o: self.resolve(o), gold))
+                    todo.append(("槓" if o == "kong" else "碰", 74, lambda o=o: self.resolve(o), gold))
                 else:
                     label = "吃 " + "".join(mj.NUM_CN[v % 9] for v in sorted((o[1], o[2], taken))) + mj.SUIT_NAMES[taken // 9]
-                    todo.append((label, 134, lambda o=o: self.resolve(o), gold))
+                    todo.append((label, 118, lambda o=o: self.resolve(o), gold))
             if todo:
                 todo.append(("過", 84, lambda: self.resolve(None), game_table.WOOD))
-        x = self.W - 28 - (sum(w + 12 for _t, w, _c, _tone in todo) - 12)            # 手牌右上方，不蓋住桌上的牌
-        for text, w, command, tone in todo:
-            game_table.button(self, x, self.H - TH - 90, w, 46, text, command, tone=tone, on=text != "過", size=13)
-            x += w + 12
+        x, y = self.W - 28.0, self.H - TH - 90
+        for text, w, command, tone in reversed(todo):
+            if x - w < melds_end + 12:
+                x, y = self.W - 28.0, y - 52
+                melds_end = 0
+            x -= w
+            game_table.button(self, x, y, w, 46, text, command, tone=tone, on=text != "過", size=13)
+            x -= 12
 
     def scene_ready(self) -> None:
         """剛打出來的牌從那一家滑到桌上。"""

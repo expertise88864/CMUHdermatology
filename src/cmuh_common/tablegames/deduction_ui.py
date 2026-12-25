@@ -143,9 +143,9 @@ class DeductionWindow(ScaledGameWindow):
                 y, on, mine = 54 + j * 31, self.pick[k] == card, card in g.hands[0]
                 cv.create_rectangle(x, y, x + 148, y + 27, fill="#8c3f35" if on else "#fffaf0", outline="#8c3f35" if on else "#d8c7a1")
                 self._icon(x + 5, y + 2, 23, card, mine and not on)
-                self._text(x + 33, y + 14, card, 12, "#ffffff" if on else _QUIET if mine else _INK, bold=on)
+                self._text(x + 33, y + 14, card, 12 if len(card) < 5 else 10.5, "#ffffff" if on else _QUIET if mine else _INK, bold=on)
                 if mine:
-                    self._text(x + 140, y + 14, "你的牌", 9.5, "#f0cfc6" if on else _QUIET, anchor="e")
+                    self._text(x + 143, y + 14, "手牌", 9, "#f0cfc6" if on else _QUIET, anchor="e")
                 self.hit(x, y, x + 148, y + 27, lambda k=k, card=card: self.choose(k, card))
         who, tool, room = self.pick
         game_art.draw_panel(self, 28, 248, 304, 82, "#fffaf0", "#f6ead0", "#d8c7a1")          # 現在猜的這一幕

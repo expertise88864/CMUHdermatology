@@ -319,6 +319,26 @@ def test_living_things_move_and_the_clock_tells_the_time():
     assert furniture.beat_of("bed", 5, 3, 0) == -1
 
 
+def test_a_thing_taken_away_in_another_window_does_not_stop_the_pet(ctl, monkeypatch):
+    monkeypatch.setattr(living, "choose", lambda *_a, **_k: "bed")
+    window, other = rooms.NestWindow(ctl), rooms.NestWindow(ctl)
+    for each in (window, other):
+        each.win.after_cancel(each._timer)
+    one = window.residents[0]
+    one.x, one.wait = 60, 1
+    window._tick()
+    window.win.after_cancel(window._timer)
+    assert one.use == "bed" and not one.there
+    other.pick("bed")
+    monkeypatch.setattr(living, "choose", lambda *_a, **_k: "")
+    for _ in range(120):
+        window._tick()
+        window.win.after_cancel(window._timer)
+    assert one.use == "" and not one.there
+    window.win.destroy()
+    other.win.destroy()
+
+
 def test_a_pet_walks_to_its_thing_uses_it_and_leaves_when_it_is_taken_away(ctl, monkeypatch):
     monkeypatch.setattr(living, "choose", lambda *_a, **_k: "bed")
     window = rooms.NestWindow(ctl)
