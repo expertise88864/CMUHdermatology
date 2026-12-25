@@ -259,6 +259,71 @@ def test_dex_pages_and_family_without_the_desktop_pet(ctl):
     assert [p.id for p in ctl.state.pets] == [5]
 
 
+def test_dex_shows_how_to_get_what_is_missing(ctl):
+    """還沒收集到的也能點：看得到怎麼得到，看不到名字和冷知識；穿在誰身上寫得出來。"""
+    ctl.state.unlocked["varieties"] = ["cream"]
+    ctl.state.unlocked["items"] += ["crown"]
+    ctl.state.pets[0].outfit["hat"] = "crown"
+    window = rooms.DexDialog(ctl)
+    window.win.update()
+    assert window.name.cget("text") == "原味蟎" and window.fact.cget("text")
+    assert window.tabs.buttons["varieties"].cget("text") == f"品種 1/{len(rooms.catalog.VARIETIES)}"
+    x0, y0, x1, y1 = window.shelf._box(1)
+    click(window.shelf._canvas, (x0 + x1) // 2, (y0 + y1) // 2)
+    assert window.chosen["varieties"] == "brevis" and window.name.cget("text") == "？？？"
+    assert "1/5" in window.how.cget("text") and not window.fact.cget("text")
+    window.tabs.value.set("hat")
+    window.show()
+    window.pick("crown")
+    assert ctl.state.pets[0].name in window.who.cget("text")
+    window.tabs.value.set("varieties")
+    window.show()
+    assert window.chosen["varieties"] == "brevis"                          # 換頁回來還在原來那一格
+    window.win.destroy()
+
+
+def test_missing_things_do_not_look_alike():
+    from cmuh_common.desk_pet import catalog, showcase
+    eggs = {showcase.egg(v.id).tobytes() for v in catalog.VARIETIES}
+    assert len(eggs) == len(catalog.VARIETIES)
+    for slot in catalog.SLOT_NAMES:
+        items = [i for i in catalog.ALL_ITEMS if i.slot == slot]
+        assert len({showcase.only(rooms._wearing({slot: i.id}), slot).tobytes() for i in items}) == len(items), slot
+
+
+def test_wardrobe_tries_on_without_wearing(ctl):
+    window = rooms.WardrobeDialog(ctl, 1)
+    window.win.update()
+    before = dict(ctl.state.pets[0].outfit)
+    window.shelf._hover(3)                                                  # 還沒拿到的也能試
+    shown = window.shelf._entries[3]
+    assert shown.locked and window.mirror._subject.hat == shown.id and shown.title in window.about.cget("text")
+    assert ctl.state.pets[0].outfit == before
+    window.shelf._hover(-1)
+    assert window.mirror._subject.hat == before["hat"] and "最喜歡" in window.about.cget("text")
+    window.win.destroy()
+
+
+def test_showcase_blinks_and_stops_with_the_window(tk_root):
+    from cmuh_common.desk_pet import showcase, sprites
+    top = tk.Toplevel(tk_root)
+    stage = showcase.Showcase(top, 2, "skin")
+    stage.pack()
+    top.update()
+    stage.show(sprites.Look(4))
+    top.update()
+    first = stage.cget("image")
+    seen = set()
+    for _ in range(showcase._BLINK * 2):
+        stage.after_cancel(stage._timer)
+        stage._tick()
+        seen.add(stage.cget("image"))
+    assert len(seen) == 2 and first in seen
+    timer = stage._timer
+    top.destroy()
+    assert timer not in tk_root.tk.splitlist(tk_root.tk.call("after", "info"))
+
+
 def test_shelf_fits_any_width(tk_root):
     from cmuh_common import ui_theme
     top = tk.Toplevel(tk_root)

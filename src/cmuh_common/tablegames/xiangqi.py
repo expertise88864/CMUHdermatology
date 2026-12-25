@@ -149,6 +149,40 @@ def apply(b: list, mv: tuple) -> list:
     return nb
 
 
+_DIGITS = {RED: "一二三四五六七八九", BLACK: "123456789"}
+
+
+def notation(b: list, mv: tuple) -> str:
+    """這一步的棋譜寫法：「炮二平五」「馬8進7」。直線由自己的右邊數起，紅方用國字、黑方用數字。
+
+    同一條直線上有兩顆一樣的寫「前炮」「後炮」；兵三顆以上寫前、二、三…、後。不只一條直線有重疊的兵時，後面接直線的數字。
+    """
+    frm, to = mv
+    s = side(b[frm])
+    kind, digits = abs(b[frm]), _DIGITS[s]
+
+    def file_of(i: int) -> int:
+        return W - 1 - i % W if s == RED else i % W
+
+    def ahead(i: int) -> int:                               # 離對方底線越近越小
+        return i // W if s == RED else H - 1 - i // W
+
+    name, start = NAMES[s][kind], digits[file_of(frm)]
+    same = sorted((i for i, p in enumerate(b) if p == b[frm] and i % W == frm % W), key=ahead)
+    head = name + start
+    if len(same) > 1 and kind in (HORSE, ROOK, CANNON, PAWN):
+        place = same.index(frm)
+        which = "前" if place == 0 else "後" if place == len(same) - 1 else "中" if len(same) == 3 else "一二三四五"[place]
+        files = [i % W for i, p in enumerate(b) if p == b[frm]]
+        crowded = sum(files.count(x) > 1 for x in set(files)) > 1
+        head = which + (start if crowded else name)
+    if frm // W == to // W:
+        return f"{head}平{digits[file_of(to)]}"
+    way = "進" if ahead(to) < ahead(frm) else "退"
+    steps = digits[abs(to // W - frm // W) - 1] if frm % W == to % W else digits[file_of(to)]
+    return head + way + steps
+
+
 def legal_moves(b: list, s: int) -> list:
     return [m for m in pseudo_moves(b, s) if not in_check(apply(b, m), s)]
 

@@ -17,6 +17,7 @@ from . import xiangqi as xq
 
 GAP = 57
 X0, Y0 = 74, 61.5
+ROW = 26                         # 棋譜一行多高
 BOARD_M = 45.5                   # 木紋棋盤四周的邊：邊上的子不會壓到木框；上下和右邊的面板切齊
 
 
@@ -36,6 +37,10 @@ class XiangqiWindow(ScaledGameWindow):
         self.button("新局", self.new_game)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
+        self.win.bind("<Left>", lambda _e: self.step(-1))
+        self.win.bind("<Right>", lambda _e: self.step(1))
+        self.peek: Optional[int] = None              # 正在回頭看第幾手之後的盤面；None 是現在
+        self._notes: tuple[Optional[xq.Game], list, list] = (None, [], [])        # 寫好的棋譜：哪一局、走了哪些、寫法
         self._shown: tuple[Optional[xq.Game], int] = (None, 0)       # 上次畫的是哪一局、走了幾步
         self.level, self.human = game_options.level(records_path, "xiangqi", xq.LEVELS), xq.RED
         self._review: Optional[Review] = None
@@ -55,6 +60,7 @@ class XiangqiWindow(ScaledGameWindow):
         self.thinking = False
         self.game = xq.Game(self.human, self.level, random.Random(self.rng.randrange(1 << 30)))
         self.sel: Optional[int] = None
+        self.peek = None
         self.hint_mv: Optional[tuple] = None
         self.hinted = False
         self.recorded = False
@@ -68,7 +74,7 @@ class XiangqiWindow(ScaledGameWindow):
         self.thinking = False
 
     def resumed(self) -> None:
-        self.sel, self.hint_mv, self.recorded = None, None, False
+        self.sel, self.hint_mv, self.peek, self.recorded = None, None, None, False
         self.render()
         self._next()
 
@@ -125,6 +131,7 @@ class XiangqiWindow(ScaledGameWindow):
             self.thinking = False
             if holder["mv"] is not None:
                 g.play(holder["mv"])
+            self.peek = None
             self.render()
             self._next()
         self.later(60, poll)
@@ -143,7 +150,7 @@ class XiangqiWindow(ScaledGameWindow):
             self.say("這一局沒有明顯的失誤，是慢慢被磨掉的。")
             return
         self.fx.dismiss()
-        self.turning = turn
+        self.turning, self.peek = turn, None
         self._again.pack(side="right", padx=(0, 4))
         self.render()
         self.say(f"第 {turn.ply // 2 + 1} 回合是關鍵：你走了紅色那一步，改走綠色會好很多。")
@@ -156,6 +163,7 @@ class XiangqiWindow(ScaledGameWindow):
         while len(g.history) > turn.ply:
             g.undo()
         self._stop_review()
+        self.peek = None
         self.hinted, self.recorded = True, False
         self.touch()
         self.render()
@@ -167,7 +175,37 @@ class XiangqiWindow(ScaledGameWindow):
         self._review = self.turning = None
         self._again.pack_forget()
 
+    # ── 棋譜：回頭看某一手之後的盤面 ──
+    def look_at(self, ply: Optional[int]) -> None:
+        """`ply` 手之後的盤面；看到最後一手就是現在。只是看，不影響正在下的這一局。"""
+        total = len(self.game.history)
+        ply = None if ply is None or ply >= total else max(0, ply)
+        if ply == self.peek or self.turning is not None:
+            return
+        self.peek, self.sel, self.hint_mv = ply, None, None
+        self.render()
+        if ply is not None:
+            self.say(f"回頭看{f'第 {(ply + 1) // 2} 回合' if ply else '開局'}。左右鍵換步，點棋盤回到現在。")
+        elif not self.game.over:
+            self.say("電腦思考中…" if self.thinking else "輪到你：點自己的棋子，再點要去的位置。")
+        else:
+            self.say("這一局已經結束（F2 新局）。")
+
+    def step(self, by: int) -> None:
+        now = len(self.game.history) if self.peek is None else self.peek
+        if self.game.history:
+            self.look_at(now + by)
+
+    def _board_after(self, ply: int) -> list:
+        board = xq.initial()
+        for move, _taken in self.game.history[:ply]:
+            board = xq.apply(board, move)
+        return board
+
     def click_point(self, i: int) -> None:
+        if self.peek is not None:
+            self.look_at(None)
+            return
         g = self.game
         if g.over or self.thinking or g.turn != self.human:
             return
@@ -191,7 +229,7 @@ class XiangqiWindow(ScaledGameWindow):
         g.undo()
         while g.history and g.turn != self.human:
             g.undo()
-        self.sel = self.hint_mv = None
+        self.sel = self.hint_mv = self.peek = None
         self.render()
         self._next()
 
@@ -199,6 +237,7 @@ class XiangqiWindow(ScaledGameWindow):
         g = self.game
         if g.over or self.thinking or g.turn != self.human:
             return
+        self.peek = None
         self.hint_mv = g.suggest("normal")
         self.hinted = True
         self.render()
@@ -221,9 +260,9 @@ class XiangqiWindow(ScaledGameWindow):
         targets = {t for f, t in g.moves() if f == self.sel} if self.sel is not None else set()
         board, last = g.board, g.history[-1][0] if g.history else None
         if self.turning is not None:                   # 看關鍵一步：退回那時候的盤面
-            board, last = xq.initial(), None
-            for move, _taken in g.history[:self.turning.ply]:
-                board = xq.apply(board, move)
+            board, last = self._board_after(self.turning.ply), None
+        elif self.peek is not None:
+            board, last = self._board_after(self.peek), g.history[self.peek - 1][0] if self.peek else None
         r = GAP * .43
         for i, p in enumerate(board):
             x, y = self._xy(i)
@@ -293,28 +332,63 @@ class XiangqiWindow(ScaledGameWindow):
             game_table.button(self, x + k * 138, 164, 130, 40, name, lambda sd=sd: self.set_option(human=sd), on=sd == self.human)
         game_table.heading(self, x, 246, "被吃掉的子")
         taken: dict[int, list[str]] = {xq.RED: [], xq.BLACK: []}
-        for _mv, cap in g.history:
+        for _mv, cap in g.history[:self.peek]:
             if cap:
                 taken[xq.side(cap)].append(xq.NAMES[xq.side(cap)][abs(cap)])
-        size = 30
-        for row, side in enumerate((xq.RED, xq.BLACK)):
-            top = 268 + row * 92
+        size, top = 30, 266
+        for side in (xq.RED, xq.BLACK):
             if not taken[side]:
-                cv.create_text(x, top + 16, text="紅方還沒有" if side == xq.RED else "黑方還沒有", anchor="w", fill="#a08a70", font=(FONT, self.fs(10)))
+                cv.create_text(x, top + size / 2, text="紅方還沒有" if side == xq.RED else "黑方還沒有", anchor="w", fill="#8a745a", font=(FONT, self.fs(10)))
             for k, name in enumerate(taken[side]):
                 left, high = x + k % 8 * (size + 4), top + k // 8 * (size + 5)
                 d = cardart.px(self, size)
                 if not cardart.draw_image(self, left, high, cardart.xiangqi_piece(name, side == xq.RED, d), d):
                     cv.create_text(left + size / 2, high + size / 2, text=name, fill="#c62828" if side == xq.RED else "#1d1d1d", font=(FONT, self.fs(12)))
-        cv.create_line(x, 566, x + wide - 40, 566, fill="#d9c69e")
-        cv.create_text(x, 590, text=f"第 {len(g.history) // 2 + 1} 回合", anchor="w", fill="#5d4037", font=(FONT, self.fs(11)))
+            top += (size + 5) * (2 if len(taken[side]) > 8 else 1)
+        self._record_list(x, top + 26, wide - 40)
+
+    def _record_list(self, x: float, y: float, wide: float) -> None:
+        """棋譜：一行一回合，點一步就看那時候的盤面。"""
+        cv, moves = self.cv, [mv for mv, _taken in self.game.history]
+        game_table.heading(self, x, y, "棋譜")
+        if not moves:
+            cv.create_text(x, y + 28, text="每一步會記在這裡，點一步可以回頭看。", anchor="w", fill="#8a745a", font=(FONT, self.fs(10)))
+            return
+        if self._notes[0] is not self.game or self._notes[1][:len(moves)] != moves or len(self._notes[2]) < len(moves):
+            board, written = xq.initial(), []
+            for mv in moves:
+                written.append(xq.notation(board, mv))
+                board = xq.apply(board, mv)
+            self._notes = self.game, moves, written
+        written = self._notes[2]
+        at = len(moves) if self.peek is None else self.peek
+        rows, fit = (len(moves) + 1) // 2, int((604 - y - 14) // ROW)
+        first = max(0, min(rows - fit, max(0, (at - 1) // 2) - fit // 2 if self.peek is not None else rows - fit))
+        for n in range(first, min(rows, first + fit)):
+            middle = y + 28 + (n - first) * ROW
+            cv.create_text(x + 24, middle, text=str(n + 1), anchor="e", fill="#8a745a", font=(FONT, self.fs(10)))
+            for k in (0, 1):
+                ply = n * 2 + k
+                if ply >= len(moves):
+                    break
+                left, on = x + 36 + k * 112, ply + 1 == at
+                box = left, middle - ROW / 2 + 1, left + 104, middle + ROW / 2 - 1
+                if on:
+                    cv.create_rectangle(*box, fill="#e9d6b0", outline="")
+                else:
+                    tag = f"light{len(self.hits)}"
+                    cv.create_rectangle(*box, fill="#f2e6cb", outline="", state="hidden", tags=tag)
+                    self.hover.light(box, tag)
+                cv.create_text(left + 10, middle, text=written[ply], anchor="w", fill="#a3271f" if k == 0 else "#2b2420",
+                               font=(FONT, self.fs(11), "bold" if on else "normal"))
+                self.hit(*box, lambda ply=ply: self.look_at(ply + 1))
 
     def scene_ready(self) -> None:
         """剛走的棋子從原來的位置滑過去。"""
         g = self.game
         game, before = self._shown
         self._shown = g, len(g.history)
-        if game is g and len(g.history) == before + 1 and self.turning is None:
+        if game is g and len(g.history) == before + 1 and self.turning is None and self.peek is None:
             (start, end), _taken = g.history[-1]
             (x0, y0), (x1, y1) = self._xy(start), self._xy(end)
             self.cv.tag_raise("fresh")

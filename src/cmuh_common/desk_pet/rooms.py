@@ -7,11 +7,11 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 from tkinter import ttk
-from typing import Any
+from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import catalog, furniture, living, model, nature, nest, sprites, talk
+from . import catalog, furniture, living, model, nature, nest, showcase, sprites, talk
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
@@ -412,8 +412,7 @@ class WardrobeDialog:
         self.whose = _Choices(side, {str(p.id): p.name for p in self.pets}, str(self.pet.id), self._other)
         if len(self.pets) > 1:
             self.whose.pack(anchor="w", pady=(0, fonts.px(10)))
-        self.k = fonts.px(6)
-        self.mirror = tk.Label(side, bd=0, width=sprites.GW * self.k, height=sprites.GH * self.k, background="#F8E9DF", image=tk.PhotoImage(master=self.win))
+        self.mirror = showcase.Showcase(side, fonts.px(5.4), self.state.nest["wall"])
         self.mirror.pack()
         self.about = _label(side, fonts, 13, quiet=True)
         self.about.pack(anchor="w", pady=(fonts.px(10), 0))
@@ -432,7 +431,7 @@ class WardrobeDialog:
         right.grid(row=0, column=1, sticky="nsew")
         self.slots = _Choices(right, dict(catalog.SLOT_NAMES), "hat", lambda: self.show(top=True))
         self.slots.pack(anchor="w", pady=(0, fonts.px(10)))
-        self.shelf = Shelf(right, fonts, self.wear, tall=100, lines=2)
+        self.shelf = Shelf(right, fonts, self.wear, tall=100, lines=2, look=self.try_on)
         self.shelf.pack(fill="both", expand=True)
         self.show()
 
@@ -441,16 +440,8 @@ class WardrobeDialog:
         self.show()
 
     def show(self, top: bool = False) -> None:
-        from PIL import Image, ImageTk
         pet, state = self.pet, self.state
-        sprite = nest.cells(_look(self.ctl, pet, "happy"))
-        stand = Image.new("RGB", (sprites.GW, sprites.GH), "#F8E9DF")
-        stand.paste("#EFCDB9", (0, sprites.GH - 7, sprites.GW, sprites.GH))
-        stand.paste(sprite, ((sprites.GW - sprite.width) // 2, sprites.GH - 2 - sprite.height), sprite)
-        self._photo = ImageTk.PhotoImage(stand.resize((sprites.GW * self.k, sprites.GH * self.k), Image.Resampling.NEAREST), master=self.win)
-        self.mirror.configure(image=self._photo)
-        kind = nature.BY_ID[pet.nature]
-        self.about.configure(text=f"{kind.name}，最喜歡{kind.likes_text}")
+        self.try_on(None)
         self.hearts.configure(text=f"{talk.hearts(pet.bond)}  Lv{talk.bond_level(pet.bond)}")
         self.name_var.set(pet.name)
         slot = self.slots.value.get()
@@ -462,10 +453,20 @@ class WardrobeDialog:
         entries = [Entry("", "不穿", "穿著節日服裝" if seen and not worn else "", nest.cells(_look(self.ctl, pet, **{slot: ""})), not worn)]
         for item in catalog.ALL_ITEMS:
             if item.slot == slot:
-                have = state.has("items", item.id)
+                have, look = state.has("items", item.id), _look(self.ctl, pet, **{slot: item.id})
                 entries.append(Entry(item.id, item.name, "穿著" if item.id == worn else "" if have else item.unlock,
-                                     nest.cells(_look(self.ctl, pet, **{slot: item.id})), item.id == worn, not have))
+                                     nest.cells(look), item.id == worn, not have, hint=None if have else showcase.only(look, slot)))
         self.shelf.fill(sorted(entries, key=lambda e: e.locked), top=top)
+
+    def try_on(self, item_id: str | None) -> None:
+        """滑鼠移到哪一件，左邊的小蟎就先穿給你看；移開變回來。還沒拿到的也能看。"""
+        kind, slot = nature.BY_ID[self.pet.nature], self.slots.value.get()
+        about = f"{kind.name}，最喜歡{kind.likes_text}"
+        if item_id is not None:
+            item = catalog.ITEM_BY_ID.get(item_id)
+            about = "什麼都不戴" if item is None else f"試穿：{item.name}" + ("" if self.state.has("items", item_id) else "（還沒拿到）")
+        self.about.configure(text=about)
+        self.mirror.show(_look(self.ctl, self.pet, "" if item_id is None else "happy", **({} if item_id is None else {slot: item_id})), hop=item_id is not None)
 
     def wear(self, item_id: str) -> None:
         """點一下就穿上，再點一下脫掉。"""
@@ -494,44 +495,107 @@ class WardrobeDialog:
 
 # ── 圖鑑與毛囊家族 ────────────────────────────────────────────────────
 
+class _Card(NamedTuple):
+    entry: Entry
+    subject: Any                    # 大展示台上擺的：小蟎的樣子，或食物的圖
+    how: str
+    fact: str
+
+
 class DexDialog:
+    """左邊大大地看一種，右邊是全部；還沒拿到的也能點，看怎麼得到。"""
+
     def __init__(self, ctl: Any) -> None:
         self.ctl, self.state = ctl, ctl.state
-        self.win, self.fonts, body = _window(ctl, "小蟎圖鑑", 900, 680)
+        self.win, self.fonts, body = _window(ctl, "小蟎圖鑑", 960, 660)
         fonts, (have, total) = self.fonts, model.dex_progress(self.state)
         head = ttk.Frame(body)
-        head.pack(fill="x", pady=(0, fonts.px(10)))
+        head.pack(fill="x", pady=(0, fonts.px(12)))
         _label(head, fonts, 19, bold=True, text="小蟎圖鑑").pack(side="left")
         _label(head, fonts, 14, quiet=True, text=f"已收集 {have} / {total}").pack(side="left", padx=(fonts.px(12), 0), pady=(fonts.px(4), 0))
+        bar = tk.Canvas(head, width=fonts.px(200), height=fonts.px(8), highlightthickness=0, background=theme.SURFACE)
+        bar.pack(side="left", padx=(fonts.px(12), 0), pady=(fonts.px(4), 0))
+        theme.rounded(bar, 0, 0, fonts.px(200), fonts.px(8), fonts.px(4), theme.SELECTED)
+        if have:
+            theme.rounded(bar, 0, 0, max(fonts.px(8), fonts.px(200) * have / total), fonts.px(8), fonts.px(4), "#C98468")
         self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "family": "毛囊家族"}, "varieties", self.show)
-        self.tabs.pack(anchor="w", pady=(0, fonts.px(10)))
-        self.shelf = Shelf(body, fonts, None, wide=186, tall=92, lines=4)
+        self.tabs.pack(anchor="w", pady=(0, fonts.px(14)))
+        for kind, button in self.tabs.buttons.items():
+            if kind != "family":
+                cards = self._cards(kind)
+                button.configure(text=f"{button.cget('text')} {sum(not c.entry.locked for c in cards)}/{len(cards)}")
+        self.pages = ttk.Frame(body)
+        self.pages.columnconfigure(1, weight=1)
+        self.pages.rowconfigure(0, weight=1)
+        side = ttk.Frame(self.pages)
+        side.grid(row=0, column=0, sticky="ns", padx=(0, fonts.px(24)))
+        self.stage = showcase.Showcase(side, fonts.px(5.8), self.state.nest["wall"])
+        self.stage.pack()
+        wide = showcase.WIDE * fonts.px(5.8)
+        self.name = _label(side, fonts, 19, bold=True)
+        self.name.pack(anchor="w", pady=(fonts.px(12), 0))
+        self.how, self.fact, self.who = _label(side, fonts, 14), _label(side, fonts, 14, quiet=True), _label(side, fonts, 14)
+        for line in (self.how, self.fact, self.who):
+            line.configure(wraplength=wide)
+        self.who.configure(foreground="#B5525F")
+        self.shelf = Shelf(self.pages, fonts, self.pick, wide=118, tall=84, lines=0, any_card=True)
+        self.shelf.grid(row=0, column=1, sticky="nsew")
         self.family = ui_layout.ScrollArea(body)
+        self.chosen: dict[str, str] = {}
         self.show()
 
     def show(self) -> None:
         kind = self.tabs.value.get()
-        shown, other = (self.family, self.shelf) if kind == "family" else (self.shelf, self.family)
+        shown, other = (self.family, self.pages) if kind == "family" else (self.pages, self.family)
         other.pack_forget()
         shown.pack(fill="both", expand=True)
         if kind == "family":
             self._family()
-        else:
-            self.shelf.fill(self._entries(kind), top=True)
+            return
+        cards = self._cards(kind)
+        self.chosen.setdefault(kind, next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id))
+        self._fill(top=True)
 
-    def _entries(self, kind: str) -> list[Entry]:
-        has, adult = self.state.has, catalog.ADULT
+    def pick(self, card_id: str) -> None:
+        self.chosen[self.tabs.value.get()] = card_id
+        self._fill()
+
+    def _fill(self, top: bool = False) -> None:
+        kind = self.tabs.value.get()
+        cards, chosen = self._cards(kind), self.chosen[kind]
+        self.shelf.fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
+        card = next(c for c in cards if c.entry.id == chosen)
+        self.stage.show(card.entry.hint if card.entry.locked else card.subject, hop=True)
+        self.name.configure(text=card.entry.title)
+        for label, text in ((self.how, card.how), (self.fact, card.fact), (self.who, showcase.owners(self.state, kind, chosen))):
+            label.configure(text=text)
+            label.pack_forget()
+            if text:
+                label.pack(anchor="w", pady=(self.fonts.px(8), 0))
+
+    def _cards(self, kind: str) -> list[_Card]:
+        has, cards = self.state.has, []
         if kind == "varieties":
-            return [Entry(v.id, v.name if has(kind, v.id) else "？？？", v.how.rstrip("。") + (f"\n{v.fact.rstrip(chr(12290))}" if v.fact and has(kind, v.id) else ""),
-                          nest.cells(sprites.Look(stage=adult, variety=v.id)), locked=not has(kind, v.id)) for v in catalog.VARIETIES]
-        if kind == "stages":
-            return [Entry(str(n), (s.name + (f"（{s.legs} 對腳）" if s.legs else "")) if has(kind, n) else "？？？", s.fact if has(kind, n) else "",
-                          nest.cells(sprites.Look(stage=n)), locked=not has(kind, n)) for n, s in enumerate(catalog.STAGES)]
-        if kind == "foods":
-            return [Entry(f.id, f.name if has(kind, f.id) else "？？？", f"出現：{f.unlock}" + (f"\n{f.fact}" if f.fact and has(kind, f.id) else ""),
-                          nest.small(f.rows), locked=not has(kind, f.id)) for f in catalog.FOODS]
-        return [Entry(i.id, i.name, f"解鎖：{i.unlock}", nest.cells(_wearing({kind: i.id}, mood="happy" if kind != "acc" else "normal")),
-                      locked=not has("items", i.id)) for i in catalog.ALL_ITEMS if i.slot == kind]
+            for v in catalog.VARIETIES:
+                have, look = has(kind, v.id), sprites.Look(catalog.ADULT, v.id)
+                cards.append(_Card(Entry(v.id, v.name if have else "？？？", "", nest.cells(look), locked=not have, hint=showcase.egg(v.id)), look, v.how, v.fact if have else ""))
+        elif kind == "stages":
+            for n, s in enumerate(catalog.STAGES):
+                have, look = has(kind, n), sprites.Look(n)
+                cards.append(_Card(Entry(str(n), s.name if have else "？？？", "", nest.cells(look), locked=not have, hint=showcase.shade(nest.cells(look))),
+                                   look, f"{s.legs} 對腳" if s.legs and have else "" if have else "把小蟎養大就會看到。", s.fact if have else ""))
+        elif kind == "foods":
+            for food in catalog.FOODS:
+                have, image = has(kind, food.id), nest.small(food.rows)
+                cards.append(_Card(Entry(food.id, food.name if have else "？？？", "", image, locked=not have, hint=showcase.shade(image)),
+                                   image, f"出現：{food.unlock}", food.fact if have else ""))
+        else:
+            for i in catalog.ALL_ITEMS:
+                if i.slot == kind:
+                    have, look = has("items", i.id), _wearing({kind: i.id}, mood="happy" if kind != "acc" else "normal")
+                    cards.append(_Card(Entry(i.id, i.name, "", nest.cells(look), locked=not have, hint=None if have else showcase.only(look, kind)),
+                                       look, f"{'拿到的方法' if have else '怎麼拿到'}：{i.unlock}", ""))
+        return cards
 
     def _family(self) -> None:
         body, fonts, state = self.family.body, self.fonts, self.state

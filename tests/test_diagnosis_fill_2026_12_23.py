@@ -467,6 +467,28 @@ def test_the_ticked_ones_go_in_after_asking(monkeypatch, reader):
     assert app.notices == []                   # 醫師剛剛才自己勾的，不必再跳提示
 
 
+def test_the_cells_end_up_exactly_as_ticked(monkeypatch, reader):
+    """六格都滿、勾三個新的：換掉沒勾的那三格，最後診斷欄和勾選的一樣。"""
+    was = [("L90.5", "709.2"), ("L70.8", "706.1"), ("L25.9", "692.9"), ("B35.3", "110.4"), ("L50.9", "708.9"), ("L70.0", "706.1")]
+    hospital = Hospital(monkeypatch, texts=("HTN, ESRD, DM", "A: eczema", ""), codes=was)
+    app = App(reader, lambda rows: [row.place in (0, 1, 2) or row.code in ("L30.9", "I12.0", "E11.22") for row in rows])
+    assert app._fill_diagnoses_now() is True and app.notices == []
+    assert sorted(hospital.shown) == sorted(row.code for row in _ticked(app.asked[0], app.answer(app.asked[0])) if row.ticked) and len(hospital.typed) == 3
+
+
+def test_a_code_the_hospital_took_away_again_is_reported(monkeypatch, reader):
+    hospital = Hospital(monkeypatch, texts=("", "A: eczema", ""), codes=[("L40.9", "696.1")])
+    settled = his._settle
+
+    def taken_away(field):
+        settled(field)
+        hospital.text[field] = ""
+
+    monkeypatch.setattr(his, "_settle", taken_away)
+    app = App(reader, lambda rows: [True for _row in rows])
+    assert app._fill_diagnoses_now() is False and "L30.9" in app.notices[0][1]
+
+
 def test_cancelling_changes_nothing(monkeypatch, reader):
     hospital = Hospital(monkeypatch, texts=("HTN", "", ""))
     app = App(reader)
@@ -488,12 +510,13 @@ def test_names_of_rare_and_unknown_codes_do_not_break_the_list(reader):
     assert names["L40.9"] == "乾癬" and names["S82.899A"] and names["Z99.999"] == names[""] == ""
 
 
-def test_existing_codes_are_replaced_only_when_the_cells_run_out():
+def test_what_was_not_ticked_is_replaced_before_empty_cells_are_used():
     now = [("L40.9", "696.1"), ("B07.9", "078.10"), ("L20.9", "691.8"), ("I10", "401.9"), ("", ""), ("", "")]
     found = [SimpleNamespace(code=code, name="", text="", unsure=False, spare=False, problem=0, when="") for code in ("E11.9", "M10.9", "N18.6")]
     rows = fill.options(now, found, lambda _code: "")
-    assert fill.plan(now, _ticked(rows, [True, True, False, True, True, True, False])) == [(4, "E11.9"), (5, "M10.9")]
-    assert fill.plan(now, _ticked(rows, [True, False, True, True, True, True, True])) == [(4, "E11.9"), (5, "M10.9"), (1, "N18.6")]
+    assert fill.plan(now, _ticked(rows, [True, True, False, True, True, True, False])) == [(2, "E11.9"), (4, "M10.9")]
+    assert fill.plan(now, _ticked(rows, [True, False, True, True, True, True, True])) == [(1, "E11.9"), (4, "M10.9"), (5, "N18.6")]
+    assert fill.plan(now, _ticked(rows, [True] * 6 + [False])) == [(4, "E11.9"), (5, "M10.9")]        # 放得下：原有的都不動
 
 
 def test_problems_are_explained_and_reported_as_unfinished(monkeypatch, reader):
@@ -566,6 +589,33 @@ def test_existing_codes_can_only_be_given_up_when_six_cells_are_not_enough(tk_ro
     assert not any(box.instate(["disabled"]) for box in crowded._boxes[:3])
     roomy.close()
     crowded.close()
+
+
+def test_a_new_diagnosis_takes_the_place_of_the_last_existing_one(tk_root):
+    """原有 4 個再勾 3 個：最後面的原有診斷讓位，新的三個都進得去；取消新的，原有的就回來。"""
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), [row._replace(group=fill.EXISTING if row.place is not None else "問題 1") for row in _rows(8, ticked=4, existing=4)])
+    for n in (4, 5, 6):
+        window._boxes[n].invoke()
+    assert [tick.get() for tick in window._ticks] == [True, True, True, False, True, True, True, False]
+    assert "會被取代" in window._codes[3].cget("text") and "會被取代" not in window._codes[2].cget("text")
+    window._boxes[6].invoke()
+    assert window._ticks[3].get() and "會被取代" not in window._codes[3].cget("text")
+    window._boxes[6].invoke()
+    window._boxes[1].invoke()                               # 想換掉的是第二個：取消它，第四個就回來
+    assert [tick.get() for tick in window._ticks[:4]] == [True, False, True, True]
+    window._accept()
+    cells = [(row.code, "1") for row in window.answer[:4]] + [("", "")] * 2
+    assert fill.plan(cells, window.answer) == [(1, "L40"), (4, "L50"), (5, "L60")]
+
+
+def test_a_searched_diagnosis_goes_in_even_when_all_six_cells_are_taken(tk_root, book):
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), [row._replace(group=fill.EXISTING) for row in _rows(6, ticked=6, existing=6)], Search(book))
+    for code in ("L30.9", "L40.9", "B35.3", "L80", "L63.9", "L70.0"):
+        window._add(code, "")
+    assert not any(tick.get() for tick in window._ticks[:6]) and all(tick.get() for tick in window._ticks[6:])
+    window._add("L82.1", "")
+    assert "先取消一個" in window._total.cget("text") and len(window._rows) == 12
+    window.close()
 
 
 def test_earlier_problems_are_folded_only_when_the_list_is_long(tk_root):

@@ -8,6 +8,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common.tablegames import mahjong as mj  # noqa: E402
+import pytest  # noqa: E402
+
 from cmuh_common.tablegames import xiangqi as xq  # noqa: E402
 
 
@@ -145,6 +147,80 @@ def test_mahjong_ai_games_finish_and_conserve_tiles():
 
 
 # ── 視窗 ──────────────────────────────────────────────────────────────
+
+def _board(**pieces):
+    """`r7_3=5`：第 7 欄、第 3 列放紅俥；b 開頭是黑方。"""
+    b = [0] * 90
+    for where, kind in pieces.items():
+        x, y = (int(n) for n in where[1:].split("_"))
+        b[xq.idx(x, y)] = kind if where[0] == "r" else -kind
+    return b
+
+
+@pytest.mark.parametrize("move, text", [
+    (((7, 7), (4, 7)), "炮二平五"), (((1, 9), (2, 7)), "傌八進七"), (((8, 9), (8, 8)), "俥一進一"),
+    (((7, 0), (6, 2)), "馬8進7"), (((7, 2), (4, 2)), "砲8平5"), (((4, 6), (4, 5)), "兵五進一"), (((2, 3), (2, 4)), "卒3進1"),
+])
+def test_xiangqi_moves_are_written_the_usual_way(move, text):
+    assert xq.notation(xq.initial(), tuple(xq.idx(*p) for p in move)) == text
+
+
+def test_xiangqi_notation_when_two_pieces_share_a_line():
+    b = _board(r4_9=1, b4_0=1, r1_3=5, r1_7=5, b6_2=6, b6_6=6)
+    assert xq.notation(b, (xq.idx(1, 3), xq.idx(1, 5))) == "前俥退二"
+    assert xq.notation(b, (xq.idx(1, 7), xq.idx(5, 7))) == "後俥平四"
+    assert xq.notation(b, (xq.idx(6, 6), xq.idx(6, 8))) == "前砲進2"          # 黑方往下走是前進
+    assert xq.notation(b, (xq.idx(6, 2), xq.idx(6, 1))) == "後砲退1"
+    pawns = _board(r4_1=7, r4_2=7, r4_3=7)
+    assert [xq.notation(pawns, (xq.idx(4, y), xq.idx(5, y))) for y in (1, 2, 3)] == ["前兵平四", "中兵平四", "後兵平四"]
+    pairs = _board(r4_1=7, r4_2=7, r2_1=7, r2_3=7)
+    assert xq.notation(pairs, (xq.idx(4, 1), xq.idx(5, 1))) == "前五平四" and xq.notation(pairs, (xq.idx(2, 3), xq.idx(2, 2))) == "後七進一"
+
+
+def test_xiangqi_notation_tells_every_opening_move_apart():
+    rng = random.Random(8)
+    for _ in range(12):
+        b, s = xq.initial(), xq.RED
+        for _ply in range(60):
+            moves = xq.legal_moves(b, s)
+            if not moves:
+                break
+            plain = [m for m in moves if abs(b[m[0]]) not in (xq.ADVISOR, xq.ELEPHANT)]
+            assert len({xq.notation(b, m) for m in plain}) == len(plain)
+            b, s = xq.apply(b, rng.choice(moves)), -s
+
+
+def test_xiangqi_looking_back_does_not_touch_the_game(tk_root, tmp_path):
+    from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow
+    w = XiangqiWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(3))
+    try:
+        g = w.game
+        w.step(-1)
+        assert w.peek is None                                         # 還沒走，沒有可以回頭看的
+        rng = random.Random(5)
+        for _ in range(40):
+            g.play(rng.choice(g.moves()))
+        now = list(g.board)
+        w.render()
+        texts = [w.cv.itemcget(i, "text") for i in w.cv.find_all() if w.cv.type(i) == "text"]
+        assert xq.notation(w._board_after(39), g.history[39][0]) in texts and "20" in texts
+        w.step(-1)
+        assert w.peek == 39
+        w.look_at(0)
+        assert w.peek == 0 and w._board_after(0) == xq.initial()
+        w.step(-1)
+        assert w.peek == 0 and g.board == now and len(g.history) == 40
+        w.click_point(xq.idx(4, 9))                                   # 點棋盤只是回到現在，不會選到棋子
+        assert w.peek is None and w.sel is None and g.board == now
+        w.look_at(3)
+        w.undo()
+        assert w.peek is None
+        w.look_at(3)
+        w.new_game()
+        assert w.peek is None
+    finally:
+        w.close()
+
 
 def test_xiangqi_window_click_move_and_ai_reply(tk_root, tmp_path):
     from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow

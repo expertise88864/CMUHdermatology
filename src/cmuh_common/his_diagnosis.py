@@ -184,8 +184,14 @@ def read_chart() -> Chart:
 
 # ── 輸入 ───────────────────────────────────────────────────────────
 def targets(codes: Sequence[tuple[str, str]], drop: Sequence[int] = ()) -> list[int]:
-    """新的診斷依序放哪幾組：先用空的，不夠才取代 `drop`（醫師沒有勾選的原有診斷）。"""
-    return [n for n, pair in enumerate(codes) if not any(pair)] + list(drop)
+    """新的診斷依序放哪幾組：先取代 `drop`（醫師沒有勾選的原有診斷），再用空的。最後留在診斷欄的就是勾選的那幾個。"""
+    return [*drop, *(n for n, pair in enumerate(codes) if not any(pair))]
+
+
+def not_shown(chart: Chart, codes: Sequence[str]) -> list[str]:
+    """打完之後再讀一次診斷欄：這些代碼裡，哪幾個不在上面。"""
+    there = [text_of(field) for pair in chart.pairs for field in pair]
+    return [code for code in codes if not any(_same(code, one) for one in there)]
 
 
 def _same(one: str, other: str) -> bool:

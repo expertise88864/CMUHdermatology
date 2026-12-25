@@ -235,7 +235,7 @@ _IN_CHARTS = {
     "Q82.5": "PWS、nevus flammeus、epidermal nevus、nevus sebaceous、皮脂腺痣、表皮痣", "D18.01": "venous lake、靜脈湖",
     "D36.10": "neurofibroma、神經纖維瘤", "L56.9": "photodermatitis、光敏性皮膚炎", "L57.8": "photoaging、光老化、dermatoheliosis",
     "L29.0": "anal itching、anal pruritus", "L29.1": "scrotal pruritus、scrotal itching、陰囊癢、陰囊搔癢", "L29.8": "uremic pruritus、senile pruritus、老年性搔癢、尿毒性搔癢、notalgia paresthetica",
-    "Q82.8": "pseudoxanthoma elasticum、PXE、Darier disease、Hailey-Hailey disease", "D47.01": "urticaria pigmentosa、色素性蕁麻疹", "Q82.2": "cutaneous mastocytosis、皮膚肥大細胞增生症",
+    "Q82.8": "pseudoxanthoma elasticum、PXE、Darier disease、Hailey-Hailey disease", "D47.01": "urticaria pigmentosa、色素性蕁麻疹、telangiectasia macularis eruptiva perstans、TMEP、cutaneous mastocytosis、皮膚肥大細胞增生症、solitary mastocytoma", "Q82.2": "congenital cutaneous mastocytosis",
     "E75.5": "xanthoma、黃色瘤", "H02.60": "xanthelasma、眼瞼黃斑瘤", "L26": "erythroderma", "D89.813": "GVHD", "K11.6": "mucocele、黏液囊腫、mucous cyst of lip",
     "M67.40": "digital mucous cyst、digital myxoid cyst、指端黏液囊腫、ganglion cyst、腱鞘囊腫", "F42.4": "neurotic excoriation、prurigo excoriee", "L93.2": "lupus panniculitis、lupus profundus",
     "M79.3": "lipodermatosclerosis、脂質皮膚硬化症", "Q38.6": "Fordyce spots、Fordyce disease", "D76.3": "juvenile xanthogranuloma、JXG、幼年性黃色肉芽腫",

@@ -5,7 +5,8 @@
   * 病歷裡的診斷全部列出（含每一個 r/o、三個月內較早日期的皮膚科診斷；超過三個月的收在一顆按鈕裡，點了才列；近三個月完全沒有診斷時直接列出來），先幫忙勾到合計 5 個，最多可以勾 6 個；
   * 不確定的也列出來、附病歷原文、不先勾；病歷寫沒有的收在最下面一行，點開才看得到；
   * 視窗裡可以打字找其他診斷，加進來的先勾好；病歷裡沒找到診斷時也開視窗；
-  * 病人原有的診斷留著；全部放不下 6 格時才可以取消勾選，而且空格不夠時才會被取代。
+  * 帶入之後，診斷欄就是勾選的那幾個（使用者 2026-12-25）：放得下 6 格時原有的都留著，只填空格；
+    放不下時，勾新的就從最後面的原有診斷開始讓位，沒有勾的先被換掉。打完再核對一次。
 
 怎麼從病歷找診斷在 `dxcodes/notes.py`，怎麼讀寫 HIS 在 `cmuh_common/his_diagnosis.py`。
 """
@@ -143,11 +144,14 @@ class Chooser:
         if area is not None:
             sheet.pack(fill="both", expand=True)
         made: dict[int, ttk.Checkbutton] = {}
+        self._gave_way: list[int] = []                      # 自動取消的原有診斷；格子空出來就勾回去
+        self._codes: dict[int, tk.Label] = {}               # 原有診斷的代碼那一行，會被取代時寫在這裡
 
         def tick(parent: tk.Misc, row: Option, line: int) -> ttk.Checkbutton:
-            check = ttk.Checkbutton(parent, variable=self._ticks[rows.index(row)], command=self._count, takefocus=True)
+            n = rows.index(row)
+            check = ttk.Checkbutton(parent, variable=self._ticks[n], command=lambda: self._tick(n), takefocus=True)
             check.grid(row=line, column=0, sticky="nw", pady=px(3))
-            made[rows.index(row)] = check
+            made[n] = check
             return check
 
         def heading(parent: tk.Misc, text: str, line: int) -> None:
@@ -226,6 +230,8 @@ class Chooser:
                     for at, word in enumerate(words):
                         word.grid(row=line + at, column=1, sticky="w", padx=(px(2), 0), pady=(0 if at else px(3), px(3) if at else 0))
                         word.bind("<Button-1>", lambda _e, check=check: check.invoke())
+                    if row.place is not None:
+                        self._codes[rows.index(row)] = words[1]
                     line += 2
         if refused:
             self._refused(box, refused, fonts, tick, label)
@@ -310,28 +316,26 @@ class Chooser:
     def _add(self, code: str, name: str) -> None:
         """加上搜尋到的診斷並勾好；清單裡已經有的就勾那一列。"""
         at = next((n for n, row in enumerate(self._rows) if row.code == code), None)
-        full = sum(tick.get() for tick in self._ticks) >= MOST
         if at is not None and self._ticks[at].get():
             self._say(f"{code} 已經勾了")
-        elif full and (at is not None or self._any_new() or len(self._rows) > MOST):
-            self._say(f"已經勾 {MOST} 個。先取消一個，再加 {code}。")
         elif at is not None:
             self._ticks[at].set(True)
-            self._count()
+            self._tick(at)
+        elif sum(tick.get() for tick in self._ticks) >= MOST and self._gives_way() is None:
+            self._say(f"已經勾 {MOST} 個。先取消一個，再加 {code}。")
         else:
             line, px = len(self._extra.winfo_children()), self._px
-            self._rows.append(Option(code, name, "", None, not full, ADDED))        # 六格都是原有的診斷：先列出來，等醫師選要換掉哪一個
-            self._ticks.append(tk.BooleanVar(self.window, not full))
-            check = ttk.Checkbutton(self._extra, variable=self._ticks[-1], command=self._count)
+            self._rows.append(Option(code, name, "", None, True, ADDED))
+            self._ticks.append(tk.BooleanVar(self.window, True))
+            new = len(self._rows) - 1
+            check = ttk.Checkbutton(self._extra, variable=self._ticks[-1], command=lambda: self._tick(new))
             check.grid(row=line, column=0, sticky="nw", pady=px(3))
             self._boxes.append(check)
             for at, (text, ink) in enumerate(((name or "（沒有中文名稱）", theme.INK), (f"{code}　自己加的", theme.MUTED)), 1):
                 word = self._label(self._extra, text, 14 if at == 1 else 13, ink, bold=at == 1, wrap=420)
                 word.grid(row=line, column=at, sticky="nw", pady=px(3), padx=(px(2 if at == 1 else 12), 0))
                 word.bind("<Button-1>", lambda _e: check.invoke())
-            self._count()
-            if full:
-                self._say(f"六格都滿了。先取消一個原有的診斷，再勾 {code}。")
+            self._tick(new)
 
     def _say(self, text: str) -> None:
         self._total.configure(text=text, foreground=theme.NEAR.ink)
@@ -350,14 +354,44 @@ class Chooser:
         if self._search:
             typing_method(window, False)
 
+    def _gives_way(self, but: int = -1) -> int | None:
+        """滿了的時候讓位給新診斷的：勾著的原有診斷裡最後面的那一個。第一個通常是主診斷，最後才輪到。"""
+        return max((n for n, row in enumerate(self._rows) if row.place is not None and n != but and self._ticks[n].get()), default=None)
+
+    def _tick(self, n: int) -> None:
+        """第 n 列剛剛勾了或取消。超過 6 個就讓一個原有診斷讓位；空出來了就勾回去。"""
+        if n in self._gave_way:
+            self._gave_way.remove(n)
+        total = sum(tick.get() for tick in self._ticks)
+        if total > MOST:
+            other = self._gives_way(but=n)
+            if other is None:
+                self._ticks[n].set(False)
+            else:
+                self._ticks[other].set(False)
+                self._gave_way.append(other)
+        elif self._gave_way and total < MOST and not self._ticks[n].get():
+            self._ticks[self._gave_way.pop()].set(True)
+        self._count()
+
+    def _replaced(self) -> set[int]:
+        """現在按「帶入」的話，哪幾列原有診斷會被新的取代。"""
+        new = sum(tick.get() for row, tick in zip(self._rows, self._ticks, strict=True) if row.place is None)
+        return set([n for n, row in enumerate(self._rows) if row.place is not None and not self._ticks[n].get()][:new])
+
     def _count(self) -> None:
         total = sum(tick.get() for tick in self._ticks)
         crowded = len(self._rows) > MOST
-        self._rule.configure(text=self._note or f"最多 {MOST} 個。" + ("沒有勾的原有診斷，只有在格子不夠時才會被取代。" if crowded else "原有的診斷會保留。"))
+        self._rule.configure(text=self._note or f"最多 {MOST} 個。" + ("帶入後，診斷欄就是您勾的這幾個。" if crowded else "原有的診斷會保留。"))
         self._total.configure(text=f"已勾 {total} 個，最多 {MOST} 個", foreground=theme.MUTED)
+        full = total >= MOST and self._gives_way() is None
         for row, tick, check in zip(self._rows, self._ticks, self._boxes, strict=True):
             kept = row.place is not None and not crowded                 # 放得下就一定保留，不必選
-            check.state(["disabled" if kept or total >= MOST and not tick.get() else "!disabled"])
+            check.state(["disabled" if kept or full and not tick.get() else "!disabled"])
+        replaced = self._replaced()
+        for n, word in self._codes.items():
+            stays = "" if self._ticks[n].get() else "　會被取代" if n in replaced else "　沒有新的可換，會留著"
+            word.configure(text=self._rows[n].code + stays, foreground=theme.NEAR.ink if stays else theme.MUTED)
         self._enter.state(["!disabled" if self._any_new() else "disabled"])
 
     def _any_new(self) -> bool:
@@ -433,6 +467,8 @@ class DiagnosisFillMixin:
             steps = plan(chart.codes, rows)
             if steps:
                 his_diagnosis.write_codes(chart, steps, done)
+                if missing := his_diagnosis.not_shown(chart, [row.code for row in rows if row.ticked]):
+                    raise Stopped(f"診斷欄裡沒有看到您勾的 {'、'.join(missing)}，請看一下。")
                 logging.info("[診斷碼] 已帶入 %d 個", len(done))      # 全部打成就不跳提示：醫師剛剛才自己勾的（使用者 2026-12-24）
             return True
         except Stopped as reason:

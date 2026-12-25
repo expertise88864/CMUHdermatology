@@ -137,9 +137,8 @@ def test_an_unchanged_icd9_needs_proof_that_the_hospital_looked_it_up(monkeypatc
 def test_a_full_row_of_existing_codes_can_still_be_replaced(tk_root, book):
     window = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(6, ticked=6, existing=6), Search(book), ("", ""))
     window._add("L30.9", "皮膚炎")
-    assert "先取消一個原有的" in window._total.cget("text") and window._boxes[6].instate(["disabled"])
-    window._boxes[2].invoke()
-    window._boxes[6].invoke()
+    assert [tick.get() for tick in window._ticks] == [True] * 5 + [False, True]      # 最後一個原有診斷讓位
+    window._boxes[2].invoke()                                                       # 改成讓第三個走
     window._accept()
     assert fill.plan([(f"L{n}0", "1") for n in range(6)], window.answer) == [(2, "L30.9")]
 

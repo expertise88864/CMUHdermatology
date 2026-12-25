@@ -19,17 +19,18 @@ class Entry(NamedTuple):
     on: bool = False                # 擺出來了、穿著
     locked: bool = False
     done: float = 0.0               # 還沒拿到的：做到幾成
+    hint: Any = None                # 還沒拿到時改畫這張；沒有就是灰影子
 
 
 class Shelf(ttk.Frame):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, pick: Callable[[str], None] | None, *,
-                 wide: int = 132, tall: int = 78, lines: int = 1) -> None:
+                 wide: int = 132, tall: int = 78, lines: int = 1, look: Callable[[str | None], None] | None = None, any_card: bool = False) -> None:
         super().__init__(parent)
-        self._fonts, self._pick = fonts, pick
+        self._fonts, self._pick, self._look, self._any = fonts, pick, look, any_card      # `look`：滑鼠移到哪一格；`any_card`：還沒拿到的也能點
         self._least, self._tall, self._lines = fonts.px(wide), fonts.px(tall), lines
         self._entries: Sequence[Entry] = ()
         self._photos: dict[tuple[str, bool], Any] = {}
-        self._over = -1
+        self._over = self._under = -1
         self._across = 1
         self._canvas = tk.Canvas(self, highlightthickness=0, width=10, height=10, background=theme.SURFACE)
         bar = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
@@ -66,11 +67,14 @@ class Shelf(ttk.Frame):
 
     def _clicked(self, event: Any) -> None:
         n = self._at(event.x, event.y)
-        if n >= 0 and self._pick is not None and not self._entries[n].locked:
+        if n >= 0 and self._pick is not None and (self._any or not self._entries[n].locked):
             self._pick(self._entries[n].id)
 
     def _hover(self, n: int) -> None:
-        if n >= 0 and (self._pick is None or self._entries[n].locked):
+        if self._look is not None and n != self._under:
+            self._under = n
+            self._look(self._entries[n].id if n >= 0 else None)
+        if n >= 0 and (self._pick is None or self._entries[n].locked and not self._any):
             n = -1
         if n != self._over:
             for place, colour in ((self._over, None), (n, theme.LINK)):
@@ -86,7 +90,7 @@ class Shelf(ttk.Frame):
     def _box(self, n: int) -> tuple[int, int, int, int]:
         gap, wide = self._fonts.px(10), self._canvas.winfo_width() - self._fonts.px(6)
         each = (wide - gap * (self._across - 1)) // self._across
-        high = self._tall + self._fonts.px(41 + 17 * self._lines)
+        high = self._tall + self._fonts.px(41 + 17 * self._lines if self._lines else 38)
         line, place = divmod(n, self._across)
         return place * (each + gap), line * (high + gap), place * (each + gap) + each, line * (high + gap) + high
 
@@ -94,13 +98,13 @@ class Shelf(ttk.Frame):
         from PIL import Image, ImageTk
         key = entry.id, entry.locked
         if key not in self._photos:
-            image = entry.picture
-            if entry.locked:
+            image = entry.hint if entry.locked and entry.hint is not None else entry.picture
+            if entry.locked and entry.hint is None:
                 image = Image.new("RGBA", image.size)
                 image.paste((*_SHADOW, 255), (0, 0), entry.picture.getchannel("A"))
                 if entry.picture.getchannel("A").getextrema()[0]:                 # 整塊的背景只有剪影看不出是什麼：變淡就好
                     image = Image.blend(image, entry.picture, .3)
-            k = max(1, min(self._fonts.px(4), wide // image.width, self._tall // image.height))
+            k = max(1, min(self._fonts.px(4 if image.width > 12 else 6), wide // image.width, self._tall // image.height))
             self._photos[key] = ImageTk.PhotoImage(image.resize((image.width * k, image.height * k), Image.Resampling.NEAREST), master=self)
         return self._photos[key]
 
@@ -120,8 +124,9 @@ class Shelf(ttk.Frame):
                 cv.create_image(middle, y0 + fonts.px(8) + self._tall // 2, image=self._photo(entry, x1 - x0 - fonts.px(12)))
             top = y0 + self._tall + fonts.px(13)
             cv.create_text(middle, top, text=entry.title, anchor="n", font=fonts.get(13, bold=True), fill=theme.MUTED if entry.locked else theme.INK)
-            cv.create_text(middle, top + fonts.px(18), text=entry.note, anchor="n", width=x1 - x0 - fonts.px(10), justify="center", font=fonts.get(12),
-                           fill=theme.LINK if entry.on else theme.MUTED)
+            if self._lines:
+                cv.create_text(middle, top + fonts.px(18), text=entry.note.replace(" ", "\u00a0"), anchor="n", width=x1 - x0 - fonts.px(10), justify="center", font=fonts.get(12),
+                               fill=theme.LINK if entry.on else theme.MUTED)
             if entry.locked and entry.done > 0:
                 left, right, high = x0 + fonts.px(16), x1 - fonts.px(16), y1 - fonts.px(9)
                 theme.rounded(cv, left, high, right, high + fonts.px(4), fonts.px(2), theme.SELECTED)
