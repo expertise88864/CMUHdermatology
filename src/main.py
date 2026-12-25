@@ -1681,6 +1681,18 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
         from cmuh_common.uvb_dose import UvbAction, update_uvb_in_text
         # route="excimer":醫師在並存視窗選了 Excimer → 只動 excimer 行(同欄的 UVB 行不動)
         result = update_uvb_in_text(text, route=route)
+        counts: frozenset[int] = frozenset()
+        while result.count_to_confirm is not None:      # 次數 1000 以上：先問對不對；說不對就什麼都不動(含身份)
+            count = result.count_to_confirm
+            _confirmed = _photo_confirm_yesno(
+                main_hwnd, f"Excimer 次數確認 - {label}", "處置寫的照光次數很大",
+                result.confirm_reason or "", tag="Excimer", label=label)
+            check_stop()
+            if not _confirmed or count in counts:
+                logging.info("[%s][Excimer] 次數未確認 → 劑量與身份都不動", label)
+                return _F23_PURE_EXCIMER_ABORTED
+            counts |= {count}
+            result = update_uvb_in_text(text, route=route, confirmed_counts=counts)
         if result.action == UvbAction.UPDATED and result.new_text:
             write_status = _write_excimer_memo_checked(
                 main_hwnd, memo_hwnd, text, result, label,
@@ -1721,7 +1733,7 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
             check_stop()
             if _confirmed:
                 result = update_uvb_in_text(
-                    text, skip_dose_sanity=True, skip_stale_check=True, route=route)
+                    text, skip_dose_sanity=True, skip_stale_check=True, route=route, confirmed_counts=counts)
                 if result.action == UvbAction.UPDATED and result.new_text:
                     write_status = _write_excimer_memo_checked(
                         main_hwnd, memo_hwnd, text, result, label,
@@ -1977,7 +1989,13 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         # [v20.17] 沒日期已改成 silent first-time update，不會再跳到這裡。
         # 這個 path 只剩 dose-over-limit / stale-record 兩種。
         is_stale = "距今" in confirm_reason and "天" in confirm_reason
-        if is_stale:
+        count = result.count_to_confirm
+        if count is not None:                                       # 次數 1000 以上(使用者 2026-12-25)：說對才繼續
+            dialog_title = f"UVB 次數確認 - {label}"
+            dialog_intro = "處置寫的照光次數很大"
+            kind = f"count {count}"
+            skip_flag = "confirmed_counts"
+        elif is_stale:
             dialog_title = f"UVB 距上次照光時間過長 - {label}"
             dialog_intro = "請確認是否要按舊紀錄繼續更新"
             kind = "stale"
@@ -2006,7 +2024,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             logging.info("[%s][UVB] CONFIRM_NEEDED user 按否/取消/失敗 → 停止", label)
             return False
         _confirmed_kinds.add(kind)
-        _skip_flags[skip_flag] = True
+        _skip_flags[skip_flag] = True if count is None else _skip_flags.get(skip_flag, frozenset()) | {count}
         logging.info("[%s][UVB] CONFIRM_NEEDED (%s) user 按是 → 重 call 帶 %s",
                      label, kind, skip_flag)
         result = update_uvb_in_text(text, route=_uvb_route, **_skip_flags)

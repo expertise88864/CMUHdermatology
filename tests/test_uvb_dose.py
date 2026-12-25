@@ -601,11 +601,11 @@ def test_sanity_fail_dose_too_high_returns_confirm_needed():
 
 
 def test_sanity_fail_count_too_high():
-    """次數 > MAX_COUNT (999) → SANITY_FAIL"""
-    text = "UVB 500 (1500) on (2026/05/20), increase 30, MAX:800"
+    """次數五位數以上 → SANITY_FAIL（1000–9999 先問醫師，見 test_uvb_big_count_2026_12_25.py）"""
+    text = "UVB 500 (15000) on (2026/05/20), increase 30, MAX:800"
     r = update_uvb_in_text(text, today=date(2026, 5, 26))
     assert r.action == UvbAction.SANITY_FAIL
-    assert "1500" in r.sanity_reason or "次數" in r.sanity_reason
+    assert "15000" in r.sanity_reason and "次數" in r.sanity_reason
 
 
 def test_sanity_fail_date_in_future():

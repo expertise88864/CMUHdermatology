@@ -81,7 +81,9 @@ def test_a_sliding_card_ends_in_its_place_and_stops_when_redrawn(play, tk_root):
         assert w.cv.coords("fresh") == [100, 100, 120, 120]
         return
     assert w.cv.coords("fresh")[0] == pytest.approx(100 + 50 * w.s)
-    pump(tk_root, .6)
+    end = time.monotonic() + 30                                 # 忙的電腦上會慢很多：等到滑完為止
+    while w.slide._job and time.monotonic() < end:
+        pump(tk_root, .02)
     assert w.cv.coords("fresh") == pytest.approx([100, 100, 120, 120], abs=.01) and not w.slide._job
     w.slide.come("fresh", 50, 0)
     w.render()

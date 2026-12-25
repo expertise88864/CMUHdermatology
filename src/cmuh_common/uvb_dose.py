@@ -76,7 +76,8 @@ DECAY_50_FACTOR = 0.5
 # 直接 sanity_fail，給 caller 跳警告終止，不嘗試自動計算。
 MIN_DOSE = 50              # UVB 劑量正常 200-1500 mj/cm2，給寬點 50 為下限
 MAX_DOSE = 1500            # [v20.12] 上限改回 1500，超過跳 Yes/No 確認
-MAX_COUNT = 999            # 治療次數不該超過 999 (~5 年週週照)
+MAX_COUNT = 999            # 超過就先問醫師「次數 N 是正確的嗎？」(使用者 2026-12-25)：長年照光的病人真的會超過
+COUNT_LIMIT = 9999         # 五位數以上不是次數(日期、病歷號) → 不問，直接停
 MAX_GAP_DAYS = 730         # 距上次照光超過 2 年 → 異常 (病歷可能跑掉)
 # [v20.14 2026-05-26] 病歷可能有好幾個月前甚至好幾年前的照光紀錄，user 不希望
 # 程式直接拿舊紀錄套日期/decay 自動更新。距上次 > 此值 → CONFIRM_NEEDED 跳
@@ -520,7 +521,7 @@ _CEILING_KEYWORD_BEFORE_RE = re.compile(
 #   1500mj/cm2 (44) on (2026/5/25) add 50 each time, fixed at 1500
 # 中間限制無括號避免跨越獨立 segment。
 _TRIPLET_RE = re.compile(
-    r"[\(（]\s*(\d{1,3})\s*[\)）]"                  # (count)
+    r"[\(（]\s*(\d{1,4})\s*[\)）]"                  # (count)；四位數的先問過醫師才改
     r"([^()（）\r\n]{0,120}?)"                       # 中間 (same line only)
     r"[\(（]\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*[\)）]" # (YYYY/MM/DD)
 )
@@ -1563,6 +1564,7 @@ class UvbUpdateResult:
     parsed: Optional[UvbLineInfo] = None # 原 parse 結果 (debug 用)
     sanity_reason: Optional[str] = None  # action=SANITY_FAIL 時的失敗原因 (給警告顯示)
     confirm_reason: Optional[str] = None # [v20.12] action=CONFIRM_NEEDED 時的提問內容
+    count_to_confirm: Optional[int] = None  # CONFIRM_NEEDED 是在問這個次數對不對(大於 MAX_COUNT)
     uvb_line_count: int = 0              # 處置內有幾行 UVB (≥2 給 info log)
     additional_lines_updated: int = 0    # [v20.11] 同日期額外更新的 UVB 行數
     additional_triplets_updated: int = 0 # [v20.12] 同日期非 UVB 關鍵字 triplet 額外更新數
@@ -1613,9 +1615,20 @@ def _looks_like_excimer_continuation(line: str) -> bool:
     return True
 
 
+class _BigCount(Exception):
+    """有個大於 MAX_COUNT 的次數，醫師還沒說對不對。"""
+
+
+def _ask_big_count(count: Optional[int], confirmed: frozenset[int]) -> None:
+    """要動到這個次數之前呼叫；要問就中斷整次計算，由 update_uvb_in_text 變成那一題。"""
+    if count is not None and count > MAX_COUNT and count not in confirmed:
+        raise _BigCount(count)
+
+
 def _compute_excimer_segment_edit(
         line: str, seg_start: int, dose_bound: int, tail_start: int, today: date,
-        allow_undated: bool, skip_stale: bool):
+        allow_undated: bool, skip_stale: bool,
+        confirmed_counts: frozenset[int] = frozenset()):
     """對 line 的一個 excimer 劑量段算更新(flexible_dose 路徑用)。
 
     劑量/次數限制在 [seg_start, dose_bound) 內(同行多 marker 時不可抓到下一段的劑量/次數)。
@@ -1727,7 +1740,7 @@ def _compute_excimer_segment_edit(
     # 先擋真正無效/太久遠/舊段(靜默略過,跟原本一樣)
     if (dose < MIN_DOSE or max_dose < MIN_DOSE
             or increase < 0 or increase > 200
-            or (count is not None and not (1 <= count <= MAX_COUNT))
+            or (count is not None and not (1 <= count <= COUNT_LIMIT))
             # [2026-06-24] >2 年(MAX_GAP_DAYS)一律不動 —— 即使 skip_stale(Yes),
             # 太久遠的紀錄可能跑錯病人,與 UVB 路徑的硬停一致,不可照舊更新。
             or days_diff > MAX_GAP_DAYS
@@ -1744,6 +1757,7 @@ def _compute_excimer_segment_edit(
         dose=dose, increase=increase, max_dose=max_dose, days_diff=days_diff)
     if new_dose is None:
         return [], None, None, recognized, False
+    _ask_big_count(count, confirmed_counts)
     if _seg_maintain():
         new_dose = min(new_dose, dose)
     new_count = count + 1 if count is not None else None
@@ -1767,6 +1781,7 @@ def _update_excimer_lines(text: str, today: date,
                           flexible_dose: bool = False,
                           companion_only: bool = False,
                           companion_date: Optional[date] = None,
+                          confirmed_counts: frozenset[int] = frozenset(),
                           ) -> tuple[str, int, Optional[dict], Optional[int],
                                      Optional[str]]:
     """Update structured excimer lines independently from UVB lines.
@@ -1825,7 +1840,7 @@ def _update_excimer_lines(text: str, today: date,
                 edits, seg_first, seg_too_close, recognized, seg_decrease = \
                     _compute_excimer_segment_edit(
                         line, seg_start, dose_bound, tail_start,
-                        today, allow_undated, skip_stale)
+                        today, allow_undated, skip_stale, confirmed_counts)
                 if recognized:
                     line_recognized = True
                 if seg_decrease and not decrease_seen:
@@ -1935,7 +1950,7 @@ def _update_excimer_lines(text: str, today: date,
         # 先擋真正無效/太久遠/舊段(這些靜默略過,跟原本一樣)
         if (dose < MIN_DOSE or max_dose < MIN_DOSE
                 or increase < 0 or increase > 200
-                or (count is not None and not (1 <= count <= MAX_COUNT))
+                or (count is not None and not (1 <= count <= COUNT_LIMIT))
                 # [2026-06-24] >2 年(MAX_GAP_DAYS)一律不動 —— 即使 skip_stale(Yes),
                 # 太久遠的紀錄可能跑錯病人,與 UVB 路徑的硬停一致,不可照舊更新。
                 or days_diff > MAX_GAP_DAYS
@@ -1955,6 +1970,7 @@ def _update_excimer_lines(text: str, today: date,
             days_diff=days_diff)
         if new_dose is None:
             continue
+        _ask_big_count(count, confirmed_counts)
         if _has_maintain_dose(line):
             new_dose = min(new_dose, dose)
         new_count = count + 1 if count is not None else None
@@ -2174,10 +2190,10 @@ def _first_time_update(parsed: UvbLineInfo, today: date,
     v20.17 起此 path 是 silent — 不再需要 Yes/No 確認。
     """
     # [UC-06] first-time 原本跳過所有 sanity → 一次加 500(add 500)、或 (20260708) 被當次數 +1 都
-    #  照寫。補上與 dated 路徑相同的結構把關:count 需 1..MAX_COUNT、increase 需 0..200、dose 需
+    #  照寫。補上與 dated 路徑相同的結構把關:count 需 1..COUNT_LIMIT(大於 MAX_COUNT 的呼叫端先問過)、increase 需 0..200、dose 需
     #  >= MIN_DOSE;超出 → 不猜、回 PARSE_FAIL 交醫師。(刻意【不】套用全域 1500 上限確認 —— 醫師
     #  親手寫的 dose+max 仍視為可信,維持既有 silent first-time 設計。)
-    if parsed.count is not None and not (1 <= parsed.count <= MAX_COUNT):
+    if parsed.count is not None and not (1 <= parsed.count <= COUNT_LIMIT):
         return UvbUpdateResult(action=UvbAction.PARSE_FAIL, uvb_line_count=uvb_lines)
     if parsed.increase is not None and not (0 <= parsed.increase <= 200):
         return UvbUpdateResult(action=UvbAction.PARSE_FAIL, uvb_line_count=uvb_lines)
@@ -2368,7 +2384,8 @@ def uvb_updated_lines_written_back_ok(text: str, expected: dict[int, str]) -> bo
 
 def _finish_undated_uvb_lines(text: str, result: UvbUpdateResult, today: date,
                              skip_dose_sanity: bool, skip_stale_check: bool,
-                             route: Optional[str] = None) -> UvbUpdateResult:
+                             route: Optional[str] = None,
+                             confirmed_counts: frozenset[int] = frozenset()) -> UvbUpdateResult:
     """Continue after the undated driver, using each later UVB line's own rules.
 
     Compute everything before the caller writes. Any required confirmation or
@@ -2398,7 +2415,7 @@ def _finish_undated_uvb_lines(text: str, result: UvbUpdateResult, today: date,
                 offset += len(working[index])
                 continue
             extra = update_uvb_in_text(line, today, skip_dose_sanity, skip_stale_check, route=route,
-                                       _isolated_uvb=True)
+                                       _isolated_uvb=True, confirmed_counts=confirmed_counts)
             if extra.action == UvbAction.CONFIRM_NEEDED:
                 confirmations.append(extra)
                 offset += len(working[index])
@@ -2431,20 +2448,30 @@ def update_uvb_in_text(text: str, today: Optional[date] = None,
                        skip_dose_sanity: bool = False,
                        skip_stale_check: bool = False, *,
                        _isolated_uvb: bool = False,
-                       route: Optional[str] = None) -> UvbUpdateResult:
+                       route: Optional[str] = None,
+                       confirmed_counts: frozenset[int] = frozenset()) -> UvbUpdateResult:
     """主入口(見 _update_uvb_in_text_impl)。暫停中的照光行(見 _is_held_photo_line)
     先遮成等長空白再計算 —— 整行不動、也不參與分流/驅動行選擇;算完把原行原樣放回。
 
     route="excimer":醫師在「UVB 與 Excimer 並存」視窗選了 Excimer(見 needs_route_choice)→
     只更新 excimer 行,UVB 行一律不動;找不到可更新的 excimer 也【不】退回 UVB 路徑。
     route="uvb":醫師選了 UVB → 走 UVB 路徑但【不做 Step D】(不順手更新各自有日期的 excimer;
-    與 UVB 同日的搭配段仍照舊一起更新)。"""
+    與 UVB 同日的搭配段仍照舊一起更新)。
+
+    confirmed_counts:醫師已經說「正確」的大次數(見 count_to_confirm)；每個數字各問一次。"""
     if route not in (None, "excimer", "uvb"):
         raise ValueError(f"unknown route {route!r}")
     masked, held = _mask_held_photo_lines(text)
-    result = _update_uvb_in_text_impl(
-        masked, today, skip_dose_sanity, skip_stale_check,
-        _isolated_uvb=_isolated_uvb, route=route)
+    try:
+        result = _update_uvb_in_text_impl(
+            masked, today, skip_dose_sanity, skip_stale_check,
+            _isolated_uvb=_isolated_uvb, route=route, confirmed_counts=confirmed_counts)
+    except _BigCount as asked:
+        if _isolated_uvb:
+            raise                                                   # 只算其中一行：由外面那一次來問
+        count = asked.args[0]
+        return UvbUpdateResult(action=UvbAction.CONFIRM_NEEDED, count_to_confirm=count,
+                               confirm_reason=f"次數 {count} 是正確的嗎？", uvb_line_count=_count_uvb_lines(text))
     if not held or result.new_text is None:
         return result
     original_lines = _split_keep_line_ends(text)
@@ -2467,7 +2494,8 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
                              skip_dose_sanity: bool = False,
                              skip_stale_check: bool = False, *,
                              _isolated_uvb: bool = False,
-                             route: Optional[str] = None) -> UvbUpdateResult:
+                             route: Optional[str] = None,
+                             confirmed_counts: frozenset[int] = frozenset()) -> UvbUpdateResult:
     """主入口：給整段「處置」text，回更新後 text + 動作類型。
 
     today=None 用今天日期；測試時傳 fixed date 方便 reproducible。
@@ -2524,7 +2552,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
             (excimer_text, excimer_count, excimer_first,
              excimer_too_close, excimer_decrease) = _update_excimer_lines(
                 text, today, allow_undated=True, skip_stale=skip_stale_check,
-                flexible_dose=True)
+                flexible_dose=True, confirmed_counts=confirmed_counts)
             # [2026-06-25 user] 只要有「有效但日期距今 < 2 天」的 excimer 行 → 一律回 TOO_CLOSE,
             # 跳「太近」提示、不加劑量、不設身份(同一般 UVB)。此判斷【優先於 UPDATED】:即使另一行
             # 可更新,只要存在當天行就保守不自動動作、交醫師手動(Codex 指出:否則會更新到別行又設
@@ -2604,6 +2632,8 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
             # 註：first-time 刻意只受 phrase 內「本地 max」約束(_first_time_update
             # 已 min(dose+increase, 本地max) 夾住)，不套用全域 MAX_DOSE 上限確認
             # ——醫師當下親手寫的 dose+max 視為可信(見 test_silent_first_time_*)。
+            if partial.count is not None and partial.count <= COUNT_LIMIT:
+                _ask_big_count(partial.count, confirmed_counts)
             result = _first_time_update(partial, today, uvb_lines)
             # [UC-06] first-time 的 sanity 沒過會回 PARSE_FAIL(無 new_text)→ 不可 splice,直接回。
             if result.action != UvbAction.UPDATED or result.new_text is None:
@@ -2617,7 +2647,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
                 return result
             return _finish_undated_uvb_lines(text, result, today,
                                              skip_dose_sanity, skip_stale_check,
-                                             route=route)
+                                             route=route, confirmed_counts=confirmed_counts)
         # partial 有 date 但少 increase 之類 — fall through to PARSE_FAIL
         # (theoretically 應該被 strict parse_uvb_line 抓到才對)
         return UvbUpdateResult(action=UvbAction.PARSE_FAIL,
@@ -2664,10 +2694,10 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         )
     # count sanity (count 可能 None — 處置沒寫，跳過 sanity)
     if parsed.count is not None and (
-            parsed.count <= 0 or parsed.count > MAX_COUNT):
+            parsed.count <= 0 or parsed.count > COUNT_LIMIT):
         return UvbUpdateResult(
             action=UvbAction.SANITY_FAIL,
-            sanity_reason=f"次數 ({parsed.count}) 異常 [1-{MAX_COUNT}]",
+            sanity_reason=f"次數 ({parsed.count}) 異常 [1-{COUNT_LIMIT}]",
             parsed=parsed, uvb_line_count=uvb_lines,
         )
     # increase=0(保持/不加量)合法的兩種情況：(a)明寫 maintain dose；(b)劑量已達/超過
@@ -2713,6 +2743,8 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
             days_diff=days_diff,
             parsed=parsed, uvb_line_count=uvb_lines,
         )
+
+    _ask_big_count(parsed.count, confirmed_counts)
 
     # [UC-11 audit 2026-07-12] 病歷矛盾:原劑量已 > 本行 MAX(如 900 但 MAX:800)。原本 2-6 天
     # 會靜默 min() 壓回 800、7 天卻保持 900 → 行為不一致且都在靜默處理。改為交醫師確認(dose==MAX
@@ -2786,6 +2818,9 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         # 各別 sanity (additional segment 也要過 dose 上下限)
         if (next_uvb.dose < MIN_DOSE or next_uvb.max_dose < MIN_DOSE):
             break
+        if next_uvb.count is not None and next_uvb.count > COUNT_LIMIT:
+            break
+        _ask_big_count(next_uvb.count, confirmed_counts)
         # [2026-06-18] additional 行的 MAX 與本次劑量都可超過 1500;是否 >1500 由
         # 函式尾端 max_applied_dose 統一確認(不在此 break,以免漏更新同日其他行)。
         # [review C 2026-06-12] increase=0 的豁免條件與第一行檢查同步：明寫 maintain、
@@ -2851,7 +2886,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
             old_count = int(m.group(1))
         except ValueError:
             continue
-        if not (1 <= old_count <= MAX_COUNT):
+        if not (1 <= old_count <= COUNT_LIMIT):
             continue
         # 要求 same line 內有 UVB-相關標記 (uvb/excimer/數字mj/phototherapy)
         # 不跨換行 — 避免誤動其他「(N) ... (date)」內容 (e.g. 上一行才是 UVB
@@ -2904,6 +2939,9 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         if (seg_date != parsed.last_date
                 and seg_date < _months_before(today, MODIFY_STALE_MONTHS)):
             continue
+        if old_count > MAX_COUNT and continuation_m is None:
+            continue                     # 大數字前面沒有劑量：不確定是不是照光次數，跟以前一樣不動
+        _ask_big_count(old_count, confirmed_counts)
         # 構造該 triplet 替換內容: count→count+1, date→today
         seg_text = m.group(0)
         seg_text = _replace_count_token(seg_text, old_count, old_count + 1)
@@ -2939,7 +2977,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
     # (同次兩種都照;逐段比自己的日期,見 _update_excimer_lines 的 companion_only)。
     working, excimer_count, _, _, excimer_decrease = _update_excimer_lines(
         working, today, companion_only=(route == "uvb"),
-        companion_date=parsed.last_date)
+        companion_date=parsed.last_date, confirmed_counts=confirmed_counts)
     triplet_count += excimer_count
 
     new_text = working

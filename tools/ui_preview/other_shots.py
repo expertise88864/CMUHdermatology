@@ -222,11 +222,10 @@ elif which == "choose":
                        ("choose_none", old), ("choose_old", past), ("choose_old_open", past)):
         c = Chooser(r, ui_theme.Fonts(r), some, engine,
                     ("病歷裡的診斷都已經輸入了", "乾癬 L40.9") if name == "choose_none" else
-                    ("近三個月的病歷裡沒有找到診斷", "較早的收在下面，點開可以選。") if name.startswith("choose_old") else ("", ""))
+                    ("近三個月的診斷都已經輸入了", "皮膚炎 L30.9。較早的收在下面，點開可以選。") if name == "choose_old" else
+                    ("近三個月的病歷裡沒有找到診斷", "下面是較早的診斷，需要的再勾。") if name == "choose_old_open" else ("", ""), name == "choose_old_open")
         if name in ("choose_open", "choose_many"):
             next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("顯示較早")).invoke()
-        if name == "choose_old_open":
-            next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("超過三個月")).invoke()
         if name == "choose_refused":
             next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("病歷寫沒有")).invoke()
         if name == "choose_search":

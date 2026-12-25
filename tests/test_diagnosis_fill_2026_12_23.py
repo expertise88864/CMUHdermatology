@@ -120,6 +120,17 @@ def test_old_diagnoses_wait_behind_a_button(tk_root):
     assert _ticks(window) == [True, True, True]
 
 
+def test_old_diagnoses_can_be_listed_without_a_button(tk_root):
+    rows = [fill.Option("L30.9", "", "", 0, True, fill.EXISTING), fill.Option("L28.1", "", "PN", None, False, "問題 1", "2025/01/17　超過三個月")]
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows, open_old=True)
+    tk_root.update_idletasks()
+    assert window._boxes[1].master.winfo_manager() and window._keys == [window._boxes[1]]
+    assert not [child for child in window._boxes[1].master.master.winfo_children() if child.winfo_class() == "TButton"]
+    window._keys[0].invoke()
+    window._accept()
+    assert _ticks(window) == [True, True]
+
+
 def test_skin_lesions_is_a_description_and_not_a_diagnosis(codes):
     assert codes("(2026/12/20) itchy skin lesions on trunk", "(2026/12/20) skin lesion on face, A: scabies") == ["B86"]
 
@@ -435,8 +446,9 @@ class App(fill.DiagnosisFillMixin):
     def _show_notice(self, title, message="", level="info", auto_close_ms=4000):
         self.notices.append((title, message, level))
 
-    def _ask_which(self, rows, note):
+    def _ask_which(self, rows, note, open_old=False):
         self.asked.append(rows)
+        self.open_old = open_old
         self.notes = [*getattr(self, "notes", []), note]
         return _ticked(rows, self.answer(rows)) if self.answer else None
 
@@ -507,7 +519,23 @@ def test_f12_is_passed_on_with_what_was_already_typed(monkeypatch, reader):
 def test_an_old_diagnosis_is_explained_and_left_to_the_physician(monkeypatch, reader):
     hospital, app = Hospital(monkeypatch, texts=("", "(2020/1/17) A: Prurigo nodularis", "")), App(reader)
     assert app._fill_diagnoses_now() is True and hospital.typed == []
-    assert app.notes[0][0] == "近三個月的病歷裡沒有找到診斷" and "點開" in app.notes[0][1] and [(row.code, row.ticked) for row in app.asked[0]] == [("L28.1", False)]
+    assert app.notes[0][0] == "近三個月的病歷裡沒有找到診斷" and app.open_old and "點開" not in app.notes[0][1] and [(row.code, row.ticked) for row in app.asked[0]] == [("L28.1", False)]
+
+
+@pytest.mark.parametrize("texts, have, opened, title", [
+    (("DM, HTN", "(2020/1/17) A: Prurigo nodularis", ""), [], True, ""),                                    # 慢性病每次都有，不算近三個月的診斷
+    (("DM", "(2020/1/17) A: Prurigo nodularis", ""), [("E11.9", "250.00")], True, "近三個月沒有找到皮膚科診斷"),
+    (("", "(2020/1/17) A: Prurigo nodularis (2099/1/1)", ""), [("L30.9", "692.9")], True, "近三個月的病歷裡沒有找到診斷"),
+    (("", "(2020/1/17) A: Prurigo nodularis", "r/o scabies"), [], False, ""),
+    (("", "(2020/1/17) A: Prurigo nodularis", "r/o scabies"), [("B86", "133.0")], False, "近三個月的診斷都已經輸入了"),      # 有診斷，只是輸入過了
+    (("", "A: scabies", ""), [], False, "")])
+def test_old_diagnoses_are_listed_at_once_only_when_nothing_is_recent(monkeypatch, reader, texts, have, opened, title):
+    """使用者 2026-12-25：近三個月完全沒有診斷，要讓「超過三個月的診斷」自動展開。"""
+    hospital, app = Hospital(monkeypatch, texts=texts, codes=have), App(reader)
+    assert app._fill_diagnoses_now() is True and hospital.typed == []
+    assert (app.open_old, app.notes[0][0]) == (opened, title)
+    assert ("點開" in app.notes[0][1]) is bool(title and not opened)
+    assert not any(row.ticked for row in app.asked[0] if row.code == "L28.1")
 
 
 def test_nothing_new_says_so(monkeypatch, reader):

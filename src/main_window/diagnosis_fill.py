@@ -2,7 +2,7 @@
 
 使用者定案（2026-12-23）：
   * 一律先開視窗列出找到的診斷，醫師勾選並按「帶入」之後才輸入；
-  * 病歷裡的診斷全部列出（含每一個 r/o、三個月內較早日期的皮膚科診斷；超過三個月的收在一顆按鈕裡，點了才列），先幫忙勾到合計 5 個，最多可以勾 6 個；
+  * 病歷裡的診斷全部列出（含每一個 r/o、三個月內較早日期的皮膚科診斷；超過三個月的收在一顆按鈕裡，點了才列；近三個月完全沒有診斷時直接列出來），先幫忙勾到合計 5 個，最多可以勾 6 個；
   * 不確定的也列出來、附病歷原文、不先勾；病歷寫沒有的收在最下面一行，點開才看得到；
   * 視窗裡可以打字找其他診斷，加進來的先勾好；病歷裡沒找到診斷時也開視窗；
   * 病人原有的診斷留著；全部放不下 6 格時才可以取消勾選，而且空格不夠時才會被取代。
@@ -92,14 +92,15 @@ def plan(codes: Sequence[tuple[str, str]], rows: Sequence[Option]) -> list[tuple
 class Chooser:
     """勾選要帶入哪些診斷。`answer` 是全部的列（含自己加的）和最後有沒有勾；取消或關掉是 None。
 
-    `search`：給了才有搜尋欄。`note`：病歷裡沒有新的診斷時，要告訴醫師的標題和說明。
+    `search`：給了才有搜尋欄。`note`：病歷裡沒有新的診斷時，要告訴醫師的標題和說明。`open_old`：超過三個月的直接列出來。
     """
 
     TEXT, NAME, SIDE = 190, 200, 230        # 左邊的「病歷寫的字」「中文名稱」、右邊一欄各多寬
     SHOWN = 12                              # 左邊超過這麼多列就捲動
     FOLD = 6                                # 左邊超過這麼多列，就把較早的先收起來
 
-    def __init__(self, root: tk.Misc, fonts: theme.Fonts, rows: Sequence[Option], search: Search | None = None, note: tuple[str, str] = ("", "")) -> None:
+    def __init__(self, root: tk.Misc, fonts: theme.Fonts, rows: Sequence[Option], search: Search | None = None, note: tuple[str, str] = ("", ""),
+                 open_old: bool = False) -> None:
         self.answer: list[Option] | None = None
         self.closed = threading.Event()
         px = fonts.px
@@ -203,7 +204,7 @@ class Chooser:
             open_groups = {row.group for row in left if row.ticked or row.when.startswith(LATEST)} or {row.group for row in left[:1]}
             early = [row for row in left if row.group not in open_groups] if len(left) > self.FOLD else []
             for some, title in (([row for row in left if row not in early], ""), (early, f"顯示較早的 {len(early)} 個"),
-                                (unsure, ""), (old, f"{OLD}的診斷（{len(old)}）")):
+                                (unsure, ""), (old, "" if open_old else f"{OLD}的診斷（{len(old)}）")):
                 if some and title:
                     folded(main, some, title)
                 elif some:
@@ -421,12 +422,14 @@ class DiagnosisFillMixin:
                 self._show_notice("正在準備診斷碼", "開主程式後第一次要等一下。", auto_close_ms=1500)
             reader = self._reader()
             check_stop()
-            reading = reader.sort_out(*chart.texts, have=[ten for ten, _nine in chart.codes if ten], ticked=self._specialties())
+            ticked = self._specialties()
+            reading = reader.sort_out(*chart.texts, have=[ten for ten, _nine in chart.codes if ten], ticked=ticked)
             logging.info("[診斷碼] 原有 %d 個，病歷找到 %d 個，不確定 %d 個，寫沒有 %d 個",
                          sum(any(pair) for pair in chart.codes), len(reading.found), len(reading.doubtful), len(reading.denied))
             older = [one for one in reading.found if one.when.endswith(OLD)]
-            note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, bool(older))
-            rows = self._decide(chart, reading, note)
+            open_old = bool(older) and not reading.doubtful and not self._recent(reader.sort_out(*chart.texts, have=(), ticked=ticked))
+            note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, bool(older), open_old)
+            rows = self._decide(chart, reading, note, open_old)
             steps = plan(chart.codes, rows)
             if steps:
                 his_diagnosis.write_codes(chart, steps, done)
@@ -448,22 +451,29 @@ class DiagnosisFillMixin:
         return specialty.clean(saved.get("specialties", older) if isinstance(saved, dict) else older)
 
     @staticmethod
-    def _nothing_new(chart: Chart, reader: Reader, older: bool = False) -> tuple[str, str]:
-        """病歷裡的診斷都輸入過了，和病歷裡沒有診斷，是兩回事。`older`：還有超過三個月的收在下面。"""
+    def _recent(everything: Reading) -> bool:
+        """近三個月（或沒寫日期）有沒有診斷，已經輸入的也算。高血壓這類其他病史每次都有，不算。"""
+        return bool(everything.doubtful) or any(one.problem and not one.when.endswith(OLD) for one in everything.found)
+
+    @staticmethod
+    def _nothing_new(chart: Chart, reader: Reader, older: bool = False, open_old: bool = False) -> tuple[str, str]:
+        """病歷裡的診斷都輸入過了，和病歷裡沒有診斷，是兩回事。`older`：下面還有超過三個月的，收著或（`open_old`）已經列出來。"""
         history, signs, plan = chart.texts
         found = [one for one in reader.read(history, signs, plan) if not one.when.endswith(OLD)]
-        below = "較早的收在下面，點開可以選。" if older else ""
+        below = "" if not older else "下面是較早的診斷，需要的再勾。" if open_old else "較早的收在下面，點開可以選。"
         if not found:
             return "近三個月的病歷裡沒有找到診斷" if older else "病歷裡沒有找到診斷", below or "皮膚科診斷只看三個月內和沒寫日期的。"
+        if open_old:
+            return "近三個月沒有找到皮膚科診斷", below
         have = [ten for ten, _nine in chart.codes if ten]
         names = reader.names(have)
         return ("近三個月的" if older else "病歷裡的") + "診斷都已經輸入了", "、".join(f"{names[code]} {code}" for code in have) + ("。" + below if older else "")
 
-    def _decide(self, chart: Chart, reading: Reading, note: tuple[str, str]) -> list[Option]:
+    def _decide(self, chart: Chart, reading: Reading, note: tuple[str, str], open_old: bool) -> list[Option]:
         """讓醫師勾選。取消時回空的。"""
         assert self._note_reader is not None
         rows = [*options(chart.codes, reading.found, self._note_reader.names([ten for ten, _nine in chart.codes if ten]).__getitem__), *aside(reading)]
-        return self._ask_which(rows, note) or []
+        return self._ask_which(rows, note, open_old) or []
 
     def _code_search(self) -> Search | None:
         """視窗裡的搜尋：和快查用同一本、同一套排序。"""
@@ -472,8 +482,8 @@ class DiagnosisFillMixin:
         usage = Usage(get_conf_path("diagnosis_codes.json"), older=self.threshold_settings.get("diagnosis_specialties"))
         return Search(self._code_book, usage.score, lambda: usage.specialties) if self._code_book else None
 
-    def _ask_which(self, rows: Sequence[Option], note: tuple[str, str]) -> list[Option] | None:
+    def _ask_which(self, rows: Sequence[Option], note: tuple[str, str], open_old: bool = False) -> list[Option] | None:
         """在主執行緒開視窗，這條執行緒等醫師回答；按 F12 會關掉視窗並中止。"""
         search = self._code_search()
-        window = ask(self._run_on_ui_thread, lambda: Chooser(self.root, self._shell_fonts, rows, search, note))
+        window = ask(self._run_on_ui_thread, lambda: Chooser(self.root, self._shell_fonts, rows, search, note, open_old))
         return window.answer if window else None

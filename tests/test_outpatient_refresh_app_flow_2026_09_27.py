@@ -1,9 +1,13 @@
 """Real AutomationApp refresh flow against controllable anonymous sources."""
 
 from concurrent.futures import Future
+import faulthandler
+from pathlib import Path
 from queue import Queue
+import tempfile
 import threading
 from types import SimpleNamespace
+import warnings
 
 import main
 from _his_sources import patch_his  # noqa: E402
@@ -17,6 +21,20 @@ from cmuh_common.ui_messages import (
 
 def _doctor(name):
     return {"name": name, "doc_no": name}
+
+
+class _Worker(threading.Thread):
+    """Starting or ending a thread sometimes stalls for ten seconds on the hosted runner; say where when it does."""
+
+    def join(self, timeout=None):
+        super().join(5)
+        if self.is_alive():
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "stacks.txt"
+                with path.open("w") as out:
+                    faulthandler.dump_traceback(out, all_threads=True)
+                warnings.warn("worker still busy after 5 s\n" + path.read_text(), stacklevel=2)
+        super().join(timeout)
 
 
 class _Var:
@@ -79,7 +97,7 @@ class _Executor:
             else:
                 future.set_result(None)
 
-        thread = threading.Thread(target=worker)
+        thread = _Worker(target=worker)
         thread.start()
         return thread
 
@@ -147,14 +165,14 @@ def test_duplicate_and_queued_refresh_use_one_executor_worker_at_a_time(monkeypa
     assert len(app.bg_executor.submitted) == 1
     assert app._refresh_lifecycle.queue_size == 1
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     assert not worker.is_alive()
     assert len(app.bg_executor.submitted) == 1  # worker did not dispatch next/Tk
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 2
     assert app.all_doctors_data["A"] == {"value": "A"}
     worker = app.bg_executor.run(1)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert app.all_doctors_data["B"] == {"value": "B"}
     assert seen == [("A", 1), ("B", 2)]
@@ -169,22 +187,22 @@ def test_old_worker_finishing_after_takeover_cannot_overwrite_or_clear_new_run(m
     def source(queue, config):
         if config["name"] == "OLD":
             entered.set()
-            assert release.wait(5)
+            assert release.wait(60)
         _emit(queue, config, config["name"])
 
     app._appointment_fetcher = source
     app._trigger_refresh(False, [_doctor("OLD")])
     old_worker = app.bg_executor.run(0)
-    assert entered.wait(5)
+    assert entered.wait(60)
     clock[0] += 901
     app._trigger_refresh(True, [_doctor("NEW")])
     assert len(app.bg_executor.submitted) == 2
     new_worker = app.bg_executor.run(1)
-    new_worker.join(timeout=5)
+    new_worker.join(timeout=60)
     app.process_ui_queue()
     assert app.all_doctors_data == {"NEW": {"value": "NEW"}}
     release.set()
-    old_worker.join(timeout=5)
+    old_worker.join(timeout=60)
     assert not old_worker.is_alive()
     app.process_ui_queue()
     assert app.all_doctors_data == {"NEW": {"value": "NEW"}}
@@ -205,19 +223,19 @@ def test_taken_over_worker_does_not_fetch_remaining_doctor_batch(monkeypatch):
         fetched.append(config["name"])
         if config["name"] == "OLD-A":
             entered.set()
-            assert release.wait(5)
+            assert release.wait(60)
 
     app._appointment_fetcher = source
     app._trigger_refresh(False, [_doctor("OLD-A"), _doctor("OLD-B")])
     old_worker = app.bg_executor.run(0)
     try:
-        assert entered.wait(5)
+        assert entered.wait(60)
         clock[0] += 901
         app._trigger_refresh(True, [_doctor("NEW")])
         assert app._refresh_lifecycle.generation == 2
     finally:
         release.set()
-        old_worker.join(timeout=5)
+        old_worker.join(timeout=60)
 
     assert not old_worker.is_alive()
     assert fetched == ["OLD-A"]
@@ -241,7 +259,7 @@ def test_takeover_after_message_check_cannot_write_old_clinic_data(monkeypatch):
             worker = threading.Thread(
                 target=lambda: app._trigger_refresh(True, [_doctor("NEW")]))
             worker.start()
-            worker.join(timeout=5)
+            worker.join(timeout=60)
             assert not worker.is_alive()
             took_over.append(True)
         return accepted
@@ -268,7 +286,7 @@ def test_old_progress_callback_cannot_update_new_generation_before_ui_poll(monke
     clock[0] += 901
     caller = threading.Thread(target=lambda: app._trigger_refresh(False, [_doctor("B")]))
     caller.start()
-    caller.join(timeout=5)
+    caller.join(timeout=60)
     assert not caller.is_alive()
     assert app._refresh_lifecycle.generation == old_generation + 1
     app._flush_refresh_tick_ui()
@@ -281,13 +299,13 @@ def test_background_request_never_calls_tk_and_ui_poll_starts_it(monkeypatch):
     app._appointment_fetcher = lambda queue, config: _emit(queue, config, "OK")
     thread = threading.Thread(target=lambda: app._trigger_refresh(True, [_doctor("A")]))
     thread.start()
-    thread.join(timeout=5)
+    thread.join(timeout=60)
     assert app.root.calls == 0
     assert len(app.bg_executor.submitted) == 0
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 1
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert app.all_doctors_data["A"] == {"value": "OK"}
 
@@ -299,7 +317,7 @@ def test_background_claim_starts_despite_unrelated_ui_backlog(monkeypatch):
         app.ui_queue.put(UiStatusMessage(f"synthetic {index}"))
     thread = threading.Thread(target=lambda: app._trigger_refresh(True, [_doctor("A")]))
     thread.start()
-    thread.join(timeout=5)
+    thread.join(timeout=60)
     assert len(app.bg_executor.submitted) == 0
     app.process_ui_queue()  # first 250 messages; backlog remains
     assert len(app.bg_executor.submitted) == 1
@@ -318,7 +336,7 @@ def test_completion_waits_until_all_batched_ui_messages_are_applied(monkeypatch)
     app._trigger_refresh(False, [_doctor("A")])
     app._trigger_refresh(True, [_doctor("B")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 1
     assert len(app.all_doctors_data) == 250
@@ -370,7 +388,7 @@ def test_unrelated_ui_backlog_does_not_starve_queued_refresh(monkeypatch):
     app._trigger_refresh(False, [_doctor("A")])
     app._trigger_refresh(True, [_doctor("B")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     for index in range(500):
         app.ui_queue.put(UiStatusMessage(f"unrelated {index}"))
     app.process_ui_queue()
@@ -384,7 +402,7 @@ def test_network_failure_and_executor_rejection_release_ui(monkeypatch):
     app._appointment_fetcher = lambda *_a: (_ for _ in ()).throw(OSError("fake network"))
     app._trigger_refresh(True, [_doctor("A")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert app.refresh_button.state == "normal"
     assert app._refresh_lifecycle.pending_callback_count == 0
@@ -405,18 +423,18 @@ def test_stop_blocks_later_dispatch_even_when_old_worker_finishes(monkeypatch):
 
     def source(queue, config):
         entered.set()
-        assert release.wait(5)
+        assert release.wait(60)
         _emit(queue, config, "OLD")
 
     app._appointment_fetcher = source
     app._trigger_refresh(False, [_doctor("OLD")])
     old_worker = app.bg_executor.run(0)
-    assert entered.wait(5)
+    assert entered.wait(60)
     app._trigger_refresh(True, [_doctor("QUEUED")])
     app._shutting_down = True
     app._refresh_lifecycle.stop()
     release.set()
-    old_worker.join(timeout=5)
+    old_worker.join(timeout=60)
     app._trigger_refresh(False, [_doctor("LATE")])
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 1
@@ -449,12 +467,12 @@ def test_priority_startup_refresh_chains_a_full_run_on_ui_without_extra_hop(monk
         queue, config, config["_refresh_gen"])
     app._trigger_refresh(False, [_doctor("A")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 2
     assert app._startup_defer_full_until_priority_done is False
     worker = app.bg_executor.run(1)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert app.all_doctors_data["A"] == {"value": 2}
     assert app.refresh_button.state == "normal"
@@ -473,14 +491,14 @@ def test_queued_full_run_consumes_startup_defer_without_second_full(monkeypatch)
 
     for index in range(3):
         worker = app.bg_executor.run(index)
-        worker.join(timeout=5)
+        worker.join(timeout=60)
         app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 3
     assert app._startup_defer_full_until_priority_done is False
 
     app._trigger_refresh(False, [_doctor("A")])
     worker = app.bg_executor.run(3)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 4
     assert app._refresh_lifecycle.queue_size == 0
@@ -495,7 +513,7 @@ def test_startup_waits_for_delayed_phase_b_before_full(monkeypatch):
         queue, config, config["_refresh_gen"])
     app._trigger_refresh(False, [_doctor("A")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 1
     assert app._startup_defer_full_until_priority_done
@@ -503,7 +521,7 @@ def test_startup_waits_for_delayed_phase_b_before_full(monkeypatch):
     app._startup_priority_phase_b_pending = False
     app._trigger_refresh(False, [_doctor("B")])
     worker = app.bg_executor.run(1)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 3
     assert app._startup_defer_full_until_priority_done is False
@@ -518,7 +536,7 @@ def test_rejected_delayed_phase_b_still_attempts_full_refresh(monkeypatch):
         queue, config, config["_refresh_gen"])
     app._trigger_refresh(False, [_doctor("A")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert len(app.bg_executor.submitted) == 1
 
@@ -530,7 +548,7 @@ def test_rejected_delayed_phase_b_still_attempts_full_refresh(monkeypatch):
     assert len(app.bg_executor.submitted) == 2
     assert app._startup_defer_full_until_priority_done is False
     worker = app.bg_executor.run(1)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert app.refresh_button.state == "normal"
 
@@ -566,7 +584,7 @@ def test_close_between_worker_check_and_alert_kickoff_starts_no_alert(monkeypatc
         _ for _ in ()).throw(AssertionError("doctor fetch after close"))
     app._trigger_refresh(False, [_doctor("A")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     assert not worker.is_alive()
     assert started == []
 
@@ -580,7 +598,7 @@ def test_alert_reconcile_finishing_after_close_skips_app_callback(monkeypatch):
     app._appointment_fetcher = lambda queue, config: _emit(queue, config, "OK")
     app._trigger_refresh(False, [_doctor("A")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     assert len(after_callbacks) == 1
     app._refresh_lifecycle.stop()
     after_callbacks[0]()
@@ -596,7 +614,7 @@ def test_alert_cleanup_runs_after_owning_refresh_has_finished(monkeypatch):
     app._appointment_fetcher = lambda queue, config: _emit(queue, config, "OK")
     app._trigger_refresh(False, [_doctor("A")])
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert len(after_callbacks) == 1
     assert not app._refresh_lifecycle.owns(1)
@@ -616,19 +634,19 @@ def test_alert_cleanup_from_taken_over_run_still_sweeps_global_pending_state(mon
     def source(_queue, config):
         if config["name"] == "OLD":
             entered.set()
-            assert release.wait(5)
+            assert release.wait(60)
 
     app._appointment_fetcher = source
     app._trigger_refresh(False, [_doctor("OLD")])
     old_worker = app.bg_executor.run(0)
-    assert entered.wait(5)
+    assert entered.wait(60)
     clock[0] += 901
     app._trigger_refresh(False, [_doctor("NEW")])
     assert app._refresh_lifecycle.generation == 2
     after_callbacks[0]()
     assert swept == [True]
     release.set()
-    old_worker.join(timeout=5)
+    old_worker.join(timeout=60)
     assert not old_worker.is_alive()
 
 
@@ -661,7 +679,7 @@ def test_uncopyable_full_snapshot_does_not_leave_refresh_button_disabled(monkeyp
     app._appointment_fetcher = lambda _queue, _config: None
     app._trigger_refresh(False)
     worker = app.bg_executor.run(0)
-    worker.join(timeout=5)
+    worker.join(timeout=60)
     app.process_ui_queue()
     assert app.refresh_button.state == "normal"
     assert app._refresh_lifecycle.pending_callback_count == 0
@@ -698,6 +716,6 @@ def test_the_top_of_the_page_shows_progress_and_then_the_time(monkeypatch):
     app._pending_refresh_tick_ui = (1, 2, "A", app._refresh_lifecycle.generation)
     app._flush_refresh_tick_ui()
     assert app.shown[-1] == "更新中 1/2"
-    app.bg_executor.run(0).join(timeout=5)
+    app.bg_executor.run(0).join(timeout=60)
     app.process_ui_queue()
     assert "更新中 " not in app.shown[-1]
