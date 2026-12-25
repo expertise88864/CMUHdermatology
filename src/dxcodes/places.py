@@ -201,7 +201,9 @@ _SMALL = frozenset(("heel", "calf", "ankle", "umbilicus"))
 _LOW_BACK = re.compile(r"\b(?:low(?:er)? back|lumbar|flanks?)\b|下背|腰", re.I)
 #: 「BCC back」是背部；「came back」「back to clinic」不是
 _ONLY_BACK = re.compile(r"(?<!upper )(?<!lower )(?<!low )(?<!\bcome )(?<!\bcame )(?<!\bcomes )(?<!\bcoming )(?<!\bgo )(?<!\bwent )(?<!\bsent )(?<!\brefer )(?<!\breferred )(?<!\bcall )\bbacks?\b(?!\s+(?:to|in|from|again|on|for|if|when|after)\b)")
-_NODES = re.compile(r"\b(?:(?:R|L|right|left)\s+)?(?:(?:inguinal|groin|axill\w+|neck|cervical)\s+)?(?:LNs?|lymph nodes?|nodal)\b[^,，;；。]*", re.I)
+_NODES = re.compile(r"\b(?:(?:R|L|right|left)\s+)?(?:(?:inguinal|groin|axill\w+|neck|cervical)\s+)?(?:LNs?|lymph nodes?|nodal)\b[^,，;；。]*"
+                    r"|\b(?:flaps?|grafts?|[SF]TSG)\s+from\b[^,，;；。]*|\bmet(?:s|astas[ie]s)\s+(?:to|in|at|over)\b[^,，;；。]*"
+                    r"|[一-鿿]{0,6}(?:轉移|皮瓣|植皮|取皮)|(?:非|無|沒有|不是)[一-鿿]{1,4}", re.I)
 _LIDS = frozenset(("upper", "lower"))
 _FACE_PART = re.compile(r"cheek|eyebrow|眉|forehead|chin\b|temple|jaw|glabella|nasolabial|preauricular|頰|額|下巴|太陽穴|法令", re.I)
 #: 病歷上的說法 → 官方名稱用的字
@@ -235,7 +237,7 @@ def chosen(key: str, members: Sequence[Member], clause: str) -> str:
 
 def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
     clause = re.sub("乳房外|乳頭(?=狀|瘤)", "", clause)                    # 是病名的一部分，不是部位
-    if key in "abcdefg" and mentioned(first := _NODES.sub("", clause)):     # 「melanoma L sole, LN mets L groin」：淋巴結在哪裡不是腫瘤的部位
+    if key in "abcdefghijlmn" and mentioned(first := _NODES.sub("", clause)):     # 「melanoma L sole, LN mets L groin」：淋巴結、轉移、皮瓣在哪裡不是腫瘤的部位
         clause = first
     if key == "o" and _SACRAL.search(clause):
         clause += " sacral region"
@@ -278,15 +280,15 @@ def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
     return min((m.either != 0 or "limb" in m.english, -m.english.count("nspecified"), len(m.english), m.code) for m in members)[-1]
 
 
-_NOT_PLACE_WORDS = re.compile(r"\b(?:on|over|of|at|the|both|bil|bilateral|bil\.|right|left|rt|lt|r|l|upper|lower|medial|lateral|dorsal|volar|dorsum|tip)\b\.?|[左右雙兩側上下]", re.I)
+_NOT_PLACE_WORDS = re.compile(r"\b(?:on|over|of|at|the|both|bil|bilateral|bil\.|right|left|rt|lt|r|l|upper|lower|medial|lateral|dorsal|volar|dorsum|tip)\b\.?|[左右雙兩側上下內外前後]", re.I)
 
 
 def only_places(text: str) -> bool:
     """只寫了部位，沒有別的字。"""
     if not mentioned(text):
         return False
-    rest = _NOT_PLACE_WORDS.sub(" ", sites.without_places(_ONLY_BACK.sub("upper back", text.lower())))
-    return not re.search(r"[a-z]", rest) and (text.isascii() or len(HAN.sub("", rest).strip()) == 0)
+    rest = HAN.sub(lambda part: sites.without_words(words.clean(part[0])), sites.without_places(_ONLY_BACK.sub("upper back", text.lower())))
+    return not re.search(r"[a-z\u4e00-\u9fff]", _NOT_PLACE_WORDS.sub(" ", rest))               # 「額頭皮瓣」「頸部轉移」「非頭皮」不是另一處
 
 
 def mentioned(text: str) -> bool:

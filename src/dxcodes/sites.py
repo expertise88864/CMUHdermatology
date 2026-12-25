@@ -52,6 +52,11 @@ def without_places(text: str) -> str:
     return text
 
 
+def without_words(word: str) -> str:
+    """同上，中文的；`word` 要先經過 `words.clean`。"""
+    return _WORD.sub("", word)
+
+
 def from_english(name: str) -> int:
     text, _, without = _SAME_THING.sub(" ", name.lower()).partition("except")
     if without:                         # 「上肢，手腕及手部除外」

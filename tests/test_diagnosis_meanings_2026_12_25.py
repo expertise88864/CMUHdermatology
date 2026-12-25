@@ -579,3 +579,26 @@ def test_the_ninth_exam(reader, history, signs, plan, sure):
 def test_a_second_complication_of_diabetes_is_listed(reader):
     reading = reader.sort_out("T2DM, PAOD", "L foot dorsum ulcer", "DM foot ulcer, L foot", today=TODAY)
     assert [(one.code, one.spare) for one in reading.found] == [("E11.621", False), ("L97.529", False), ("E11.51", True)]
+
+
+@pytest.mark.parametrize("plan, sure", [
+    # 轉移、皮瓣、否定的部位不是另一顆；真的列了好幾處才都勾
+    ("BCC, 鼻, 額頭皮瓣", "C44.311"), ("melanoma, 左足底, 頸部轉移", "C43.72"), ("nevus, 背部, 非頭皮", "D22.5"), ("melanoma L sole, mets to scalp", "C43.72"), ("nevus, 右前臂內側, 左大腿外側", "D22.61 D22.72"),
+    ("nevus, 背部和頭皮", "D22.5 D22.4"), ("nevus, left palm wart", "D22.62 B07.9"), ("multiple nevi, TBSE yearly", "D22.9"), ("multiple nevi trunk", "D22.5"),
+    # 已經寫了是哪一種潰瘍，不改成慢性潰瘍
+    ("venous leg ulcer, left ankle", "I83.023"), ("pressure L lateral malleolus ulcer, stage 2", ""), ("venous L ankle ulcer", ""), ("stasis R shin ulcer", ""), ("DM, left ankle ulcer", "E11.9 L97.329"),
+    ("eczema, Tetanus shot given", "L30.9"), ("cellulitis, augmentin, Tetanus", "L03.90"),
+    ("sebaceous carcinoma: R upper eyelid and L upper eyelid", "C44.1321 C44.1391"), ("DFSP: nose and R ear", "C44.391 C44.292"),
+    ("drug-induced paronychia: R thumb & R great toe", ""),
+])
+def test_what_the_review_found_about_two_places(reader, plan, sure):
+    assert sorted(_ticked(reader, "", "", plan)[0].split()) == sorted(sure.split())
+
+
+@pytest.mark.parametrize("history, plan, code", [
+    ("2026/11/01 PAOD\n2026/12/01 PAOD", "DM foot ulcer, L foot", "E11.51"), ("2026/11/01 DM nephropathy\n2026/12/01 DM nephropathy", "DM foot ulcer, L foot", "E11.21"),
+    ("PAOD", "DM with peripheral angiopathy", "E11.51"),
+])
+def test_a_complication_written_twice_is_one_row(reader, history, plan, code):
+    codes = [one.code for one in reader.sort_out(history, "", plan, today=TODAY).found]
+    assert codes.count(code) == 1 and len(codes) == len(set(codes))
