@@ -30,6 +30,10 @@ def test_the_shuttle_page_is_drawn_once_after_the_sizes_settle(tk_root, monkeypa
     tk_root.update_idletasks()
     drawn = []
     monkeypatch.setattr(page, "show", lambda: drawn.append(1))
+    page._soon()
+    tk_root.update_idletasks()
+    assert drawn == []                                  # 還沒打開，也不知道會多大：不畫
+    page._ahead = 1200, 800                             # 閒置時先準備好的頁
     for _ in range(4):
         page._soon()
     tk_root.update_idletasks()

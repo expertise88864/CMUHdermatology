@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import types
 
 import pytest
 
@@ -100,3 +101,43 @@ def test_scheduler_opens_maximized():
     import inspect
     src = inspect.getsource(scheduler.ScheduleApp.__init__)
     assert 'state("zoomed")' in src
+
+
+def _tabs(builders, idle, monkeypatch):
+    app = scheduler.ScheduleApp.__new__(scheduler.ScheduleApp)
+    waits = []
+    app.root = types.SimpleNamespace(after=lambda _ms, call: waits.append(call))
+    app._builders, app._built = builders, {"首頁": object()}
+    app._containers = dict.fromkeys(builders)
+    monkeypatch.setattr(scheduler, "get_idle_duration", lambda: idle[0])
+    return app, waits
+
+
+def test_the_other_tabs_are_built_one_by_one_while_nobody_uses_the_computer(monkeypatch):
+    built, idle = [], [0.0]
+    app, waits = _tabs({name: lambda _c, name=name: built.append(name) or name for name in ("首頁", "日排班", "設定")}, idle, monkeypatch)
+    app._prepare_tabs()
+    assert built == [] and len(waits) == 1          # 有人在用：等下一次
+    idle[0] = 60.0
+    waits.pop()()
+    assert built == ["日排班"]
+    waits.pop()()
+    assert built == ["日排班", "設定"]
+    waits.pop()()
+    assert built == ["日排班", "設定"] and not waits     # 都建好就不再看
+
+
+def test_a_tab_that_could_not_be_prepared_is_built_again_when_opened(monkeypatch):
+    tries = []
+
+    def build(_container):
+        tries.append(1)
+        if len(tries) == 1:
+            raise OSError("讀不到")
+        return "建好了"
+
+    app, waits = _tabs({"首頁": None, "設定": build}, [60.0], monkeypatch)
+    app._prepare_tabs()
+    assert not waits and "設定" not in app._built
+    app._ensure_built("設定")
+    assert app._built["設定"] == "建好了"

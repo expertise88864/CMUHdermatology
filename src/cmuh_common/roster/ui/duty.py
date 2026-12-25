@@ -17,9 +17,9 @@ from cmuh_common import ui_theme as theme
 from cmuh_common.deps_runtime import ensure_dependencies
 from cmuh_common.roster.model import day_point, is_weekend, week_key
 from cmuh_common.roster.ui.common import (
-    BRUSH_ACTIVE_BORDER, BRUSH_IDLE_BORDER, EMPTY_FG, LEAVE_MARK, LINE_CHIP, OVR_FONT, OVR_STYLE,
-    TALLY_GONE_FG, TALLY_NEG_FG, TALLY_POS_FG, WARN_SEVERITY_FG, WEEK_COLOR_CHIP, WEEKDAY_HEADERS,
-    MonthSelector, SideColumn, StatusBar, WarningList, archive_finalize_pdf_async, calendar_matrix, day_mark,
+    BRUSH_ACTIVE_BORDER, BRUSH_IDLE_BORDER, EMPTY_FG, LEAVE_MARK, LINE_CHIP, OVR_STYLE,
+    TALLY_GONE_FG, TALLY_NEG_FG, TALLY_POS_FG, WEEK_COLOR_CHIP, WEEKDAY_HEADERS,
+    MonthSelector, SideColumn, StatusBar, Warn, WarningList, archive_finalize_pdf_async, calendar_matrix, day_mark, days_in,
     fg_for, fit_rows, guard_write, member_color, next_in_cycle, right_click_menu, shade_color, tint_color,
     vs_member_color,
 )
@@ -30,8 +30,8 @@ from cmuh_common.ui_layout import Flow, px, section
 _SCOPE_TITLE = {"r": "R 排班", "vs": "VS 排班"}
 _ORTOOLS_DEP = [("ortools==9.15.6755", "ortools")]
 # [2026-07-24 UI] 閒置時狀態列＝操作提示（左鍵輪換/右鍵選單原本無處可發現）。
-_IDLE_HINT = ("就緒｜圖例點一位＝筆刷,之後點格直接指派｜月曆格：左鍵輪換、"
-              "右鍵指定/鎖定/請假/清空｜⚠＝該人當天請假")
+_IDLE_HINT = ("點上面的人名，再點月曆，就排那個人｜月曆：左鍵輪流換人，右鍵指定、鎖定、請假、清空｜"
+              "人名後面是平日／假日班數｜⚠ 是當天請假")
 
 
 class LeaveEditor(tk.Toplevel):
@@ -217,6 +217,7 @@ class CalendarDutyTab(ttk.Frame):
         #: 畫面上每一格【顯示的】鎖定狀態(右鍵選單照它算目標狀態)。要在第一次重畫之前準備好。
         self._shown_locked: dict = {}
 
+        self._fonts = theme.Fonts(self)
         self._build_toolbar()
         # 先放最下面這一列，內容放不下時才不會把它擠掉
         self._status = StatusBar(self)
@@ -226,11 +227,9 @@ class CalendarDutyTab(ttk.Frame):
         self._side = SideColumn(body, width=330, board_width=680)
         left = ttk.Frame(body)
         left.pack(side="left", fill="both", expand=True)
-        self._legend_holder = ttk.Frame(left, padding=(4, 2, 4, 0))
-        self._legend_holder.pack(fill="x")
         self._board = MonthBoard(left, self._on_press)
         self._board.pack(fill="both", expand=True, padx=px(self, 4))
-        self._lines.add(self._side.make_switch(self._lines), before=20)
+        self._side.make_switch(self._bar).pack(side="right")
         self._build_side(self._side.area.body)
 
         self.refresh()
@@ -238,7 +237,7 @@ class CalendarDutyTab(ttk.Frame):
 
     # ── 版面 ─────────────────────────────────────────────────────────────
     def _build_toolbar(self) -> None:
-        bar = ttk.Frame(self, padding=(px(self, 8), px(self, 8), px(self, 8), px(self, 4)))
+        bar = self._bar = ttk.Frame(self, padding=(px(self, 8), px(self, 8), px(self, 8), px(self, 4)))
         bar.pack(fill="x")
         self._selector = MonthSelector(bar, self.app.ym, self._on_month_change)
         self._selector.pack(side="left")
@@ -250,25 +249,28 @@ class CalendarDutyTab(ttk.Frame):
         self._final_chk.pack(side="right", padx=px(self, 14))
         self._toolbar.append(self._final_chk)
 
-        lines = self._lines = Flow(self)
-        lines.pack(fill="x", padx=px(self, 8))
+        self._lines: dict[str, Flow] = {}
         self._auto_btns: dict = {}
         self._clear_btns: dict = {}
         self._undo_btns: dict = {}
         self._report_btns: dict = {}
         self._resettle_btns: dict = {}
-        # 每線一組操作鈕；復原見 undo.py
-        for scope in ("r", "vs"):
-            lines.add(ttk.Label(lines, text=f"{scope.upper()} {LINE_CHIP[scope][2]}", style="Heading.TLabel"),
-                      before=0 if scope == "r" else 20)
+        # 每線一列：線別、操作鈕、成員色籤（`_build_legend`）；復原見 undo.py
+        for scope, (fill, ink, name) in LINE_CHIP.items():
+            line = self._lines[scope] = Flow(self)
+            line.pack(fill="x", padx=px(self, 8), pady=(0, px(self, 5)))
+            line.add(tk.Label(line, text=name, background=fill, foreground=ink, font=self._fonts.get(13, bold=True),
+                              padx=px(self, 8), pady=px(self, 4), borderwidth=0))
             for kept, text, action in ((self._auto_btns, "自動排班", self._on_auto),
                                        (self._clear_btns, "清除未鎖定", self._on_clear_unlocked),
                                        (self._undo_btns, "復原…", self._on_undo),
                                        (self._report_btns, "報告", self._on_report),
                                        (self._resettle_btns, "重算帳本", self._on_resettle)):
-                button = lines.add(ttk.Button(lines, text=text, command=lambda s=scope, act=action: act(s)))
+                button = line.add(ttk.Button(line, text=text, command=lambda s=scope, act=action: act(s),
+                                             style="Primary.TButton" if action == self._on_auto else "TButton"))
                 kept[scope] = button
                 self._toolbar.append(button)
+        self._line_parts = 6                 # 每列前面固定的線別和按鈕，後面才是色籤
 
     def _side_table(self, parent, title: str, columns, hint: str = "") -> ttk.Treeview:
         """右側的一張統計表；欄位是（代號, 標題, 寬）。"""
@@ -282,9 +284,8 @@ class CalendarDutyTab(ttk.Frame):
 
     def _build_side(self, parent) -> None:
         section(parent, "警告", first=True)
-        self._warnings = WarningList(parent)
+        self._warnings = WarningList(parent, self._board.point)
         self._warnings.pack(fill="x")
-        self._warns = self._warnings.list
         # [2026-07-23 整合] R（一線）與 VS（三線）各一張結算
         self._sum = {}
         for scope in ("r", "vs"):
@@ -456,46 +457,27 @@ class CalendarDutyTab(ttk.Frame):
         return tally
 
     def _build_legend(self, members, tallies) -> None:
-        """[2026-07-24 使用者] 月曆上方成員圖例：色塊＋代號姓名＋平日/假日次數。
+        """[2026-07-24 使用者] 每線那一列後面的成員色籤：代號姓名＋平日/假日次數。
         點一位＝設為「筆刷」,之後點月曆格即直接指派該人（免左鍵輪換 N 次）；
         再點一次同一位＝取消筆刷。定案月不顯示（唯讀,無從編輯）。"""
-        for w in self._legend_holder.winfo_children():
-            w.destroy()
-        self._legend_chips = {}
-        if self._finalized:
-            return
-        for scope in ("r", "vs"):
-            info_map = members[scope]
-            if not info_map:
-                continue
-            chip_bg, chip_fg, line = LINE_CHIP[scope]
-            row = ttk.Frame(self._legend_holder)
-            row.pack(fill="x", pady=1)
-            tk.Label(row, text=line, bg=chip_bg, fg=chip_fg, padx=4,
-                     font=(OVR_FONT, 8, "bold")).pack(side="left")
-            for mid, info in info_map.items():
-                t = tallies[scope].get(mid) or {"wd": 0, "we": 0}
-                base = info["color"]
-                # 一線實心/三線淡底——與月曆格內同一套結構性區分,圖例才對得上格子
-                if scope == "r":
-                    pbg, pfg = base, fg_for(base)
-                else:
-                    pbg, pfg = tint_color(base), shade_color(base)
-                active = (self._brush[scope] == mid)
-                chip = tk.Label(
-                    row, text=f"{self._who_label(mid, info)} {t['wd']}/{t['we']}",
-                    bg=pbg, fg=pfg, padx=5, pady=1, cursor="hand2",
-                    highlightthickness=2,
-                    highlightbackground=(BRUSH_ACTIVE_BORDER if active
-                                         else BRUSH_IDLE_BORDER),
-                    font=(OVR_FONT, 9, "bold" if active else "normal"))
-                chip.pack(side="left", padx=2)
-                chip.bind("<Button-1>",
-                          lambda _e, s=scope, mm=mid: self._on_brush_pick(s, mm))
-                self._legend_chips[(scope, mid)] = chip
-            if row is self._legend_holder.winfo_children()[0]:
-                tk.Label(row, text="（點成員＝筆刷；數字＝平日/假日）",
-                         fg=theme.MUTED, font=(OVR_FONT, 8)).pack(side="left", padx=6)
+        wanted = [] if self._finalized else [(scope, mid) for scope in LINE_CHIP for mid in members[scope]]
+        if wanted != list(self._legend_chips):          # 人沒變時只換字和顏色，不拆掉重建
+            for line in self._lines.values():
+                line.cut(self._line_parts)
+            self._legend_chips = {}
+            for scope, mid in wanted:
+                line, first = self._lines[scope], not any(s == scope for s, _mid in self._legend_chips)
+                chip = tk.Label(line, padx=px(self, 6), pady=px(self, 3), cursor="hand2", borderwidth=0, highlightthickness=px(self, 2),
+                                font=self._fonts.get(13))
+                chip.bind("<Button-1>", lambda _e, s=scope, m=mid: self._on_brush_pick(s, m))
+                self._legend_chips[scope, mid] = line.add(chip, before=px(self, 14) if first else 0)
+        for (scope, mid), chip in self._legend_chips.items():
+            info, count = members[scope][mid], tallies[scope].get(mid) or {"wd": 0, "we": 0}
+            # 一線實心/三線淡底——與月曆格內同一套結構性區分,圖例才對得上格子
+            fill = info["color"] if scope == "r" else tint_color(info["color"])
+            ink = fg_for(fill) if scope == "r" else shade_color(info["color"])
+            chip.configure(text=f"{self._who_label(mid, info)}　{count['wd']}/{count['we']}", background=fill, foreground=ink,
+                           highlightbackground=BRUSH_ACTIVE_BORDER if self._brush[scope] == mid else BRUSH_IDLE_BORDER)
 
     def _on_brush_pick(self, scope: str, mid) -> None:
         """圖例點選 → 設/取消筆刷。設定後點月曆格即指派該人（不再輪換）。"""
@@ -518,8 +500,7 @@ class CalendarDutyTab(ttk.Frame):
             parts.append(f"{line} {self._who_label(mid, info)}")
         if parts:
             return ("筆刷：" + "、".join(parts)
-                    + "｜點月曆格＝直接指派（點已是該人的格＝清空）；"
-                      "再點一次圖例取消筆刷")
+                    + "｜點月曆就排這個人，點他已經排的那格就清空；再點一次上面的人名就取消")
         return _IDLE_HINT
 
     def _day(self, d: date, duty: dict, holidays, params, members: dict, biopsy: dict, week_colors, leaves: dict,
@@ -573,14 +554,11 @@ class CalendarDutyTab(ttk.Frame):
                 self._on_cell_left(d, hit)
 
     def _refresh_warnings(self) -> None:
-        """兩線警告合併顯示（[R]/[VS] 前綴）。
-        [2026-07-24 易讀性] 逐列依嚴重度上色（error 紅/warn 橘/info 灰）——
-        原本整面黑字,掃不出哪列是真擋排班的錯。"""
-        mark = {"error": "✗", "warn": "⚠", "info": "・"}
+        """兩線警告合併顯示，擋排班的（紅）在最前面，其次是要注意的（橘）、僅供參考的（灰）。"""
         found = [(scope, ck) for scope in ("r", "vs") for ck in self.service.quick_validate(scope, self.app.ym)]
         self._side.count(sum(ck.severity in ("error", "warn") for _scope, ck in found))
-        self._warnings.fill([(f"[{scope.upper()}]{mark.get(ck.severity, '?')} {ck.msg}",
-                              WARN_SEVERITY_FG.get(ck.severity, theme.INK)) for scope, ck in found], "（無）")
+        found.sort(key=lambda one: ("error", "warn", "info").index(one[1].severity) if one[1].severity in ("error", "warn", "info") else 1)
+        self._warnings.fill([Warn(ck.msg, ck.severity, scope, days_in(ck.msg, self.app.ym)) for scope, ck in found], "沒有警告")
 
     def _refresh_side(self, ctx, members, tree, tally) -> None:
         """結算面板（統計由 _compute_tally 預先算好,與上方圖例同一份數字）。

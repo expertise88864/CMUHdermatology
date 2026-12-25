@@ -9,9 +9,10 @@ import pytest
 import autoclock
 import consult_query
 from cmuh_common import clock_settings_view
+from cmuh_common.roster.rules import Precheck
 from cmuh_common.roster.service import RosterService
 from cmuh_common.roster.storage import RosterStorage
-from cmuh_common.roster.ui.common import WarningList
+from cmuh_common.roster.ui.common import WARN_SEVERITY_FG, Warn, WarningList, days_in, plain_dates
 from cmuh_common.roster.ui.day_tab import DayScheduleTab
 from cmuh_common.roster.ui.duty import CalendarDutyTab
 from cmuh_common.roster.ui.settings import SettingsTab
@@ -246,21 +247,110 @@ def test_every_monthly_action_is_still_reachable(tk_root, service):
         tab.destroy()
 
 
-def test_a_long_warning_can_be_read_in_full(tk_root):
-    panel = WarningList(tk_root)
+@pytest.fixture
+def warnings(tk_root):
+    pointed = []
+    panel = WarningList(tk_root, pointed.append)
+    panel.pointed = pointed
+    panel.place(x=0, y=0, width=300)
+    tk_root.update()
+    yield panel
+    panel.destroy()
+
+
+def _said(panel):
+    return [panel.itemcget(item, "text") for item in panel.find_all() if panel.type(item) == "text"]
+
+
+def test_a_long_warning_can_be_read_in_full(warnings, tk_root):
+    text = "這是一句很長、一行放不下的警告。" * 5
+    warnings.fill([Warn(text, "error")], "沒有警告")
+    tk_root.update()
+    (item,) = [i for i in warnings.find_all() if warnings.type(i) == "text"]
+    rows = warnings.itemcget(item, "text").split("\n")
+    assert "".join(rows) == text and len(rows) > 2
+    assert not any(row[0] in "，。、；）" for row in rows)          # 標點不放在一行的開頭
+    left, _top, right, bottom = warnings.bbox(item)
+    assert left >= 0 and right <= 300 and bottom <= int(warnings.cget("height"))
+    warnings.fill([], "沒有警告")
+    assert _said(warnings) == ["沒有警告"]
+
+
+def test_the_colour_tells_how_serious_a_warning_is(warnings):
+    warnings.fill([Warn(kind, kind) for kind in ("error", "warn", "info")], "沒有警告")
+    dots = [warnings.itemcget(i, "fill") for i in warnings.find_all() if warnings.type(i) == "oval"]
+    assert dots == [WARN_SEVERITY_FG[kind] for kind in ("error", "warn", "info")] and len(set(dots)) == 3
+
+
+def test_warnings_that_block_come_first(tk_root, service, monkeypatch):
+    found = [Precheck("info", "x", "參考"), Precheck("warn", "x", "注意"), Precheck("error", "x", "擋下")]
+    monkeypatch.setattr(service, "quick_validate", lambda scope, _ym: found if scope == "r" else [])
+    tab = CalendarDutyTab(tk_root, service, SimpleNamespace(ym="2026-10"))
     try:
-        text = "這是一句很長、清單放不下的警告。" * 5
-        panel.pack()
-        panel.fill([(text, "#A8231C")], "（無）")
-        tk_root.update()
-        panel.list.selection_set(0)
-        panel.list.event_generate("<<ListboxSelect>>")
-        assert panel._full.cget("text") == text
-        assert str(panel.list.itemcget(0, "foreground")) == "#A8231C"
-        panel.fill([], "（無）")
-        assert panel.list.get(0) == "（無）" and panel._full.cget("text") == ""
+        assert tab._warnings.texts() == ["擋下", "注意", "參考"]
     finally:
-        panel.destroy()
+        tab.destroy()
+
+
+def test_many_warnings_open_with_one_click(warnings):
+    warnings.fill([Warn(f"第 {n} 則") for n in range(12)], "沒有警告")
+    assert _said(warnings) == [*(f"第 {n} 則" for n in range(6)), "還有 6 則，全部顯示"]
+    warnings._press(6)
+    assert _said(warnings) == [*(f"第 {n} 則" for n in range(12)), "收合"]
+    warnings._press(12)
+    assert len(_said(warnings)) == 7 and warnings.pointed == []
+
+
+def test_a_warning_with_a_date_points_at_the_calendar(warnings):
+    days = days_in("週末連休段 1/2-3 排給不同人", "2027-01")
+    warnings.fill([Warn("沒有日期"), Warn("有日期", line="r", days=days)], "沒有警告")
+    warnings._press(0)
+    warnings._press(1)
+    assert warnings.pointed == [(date(2027, 1, 2), date(2027, 1, 3))]
+    assert "一線" in _said(warnings)
+
+
+@pytest.mark.parametrize(("text", "days"), [
+    ("1/9 排的 K 不在名單", [9]), ("週末連休段 1/30-31 有日期未排班", [30, 31]), ("2027-01-05 上午：切片室今天沒有開放", [5]),
+    ("P1 2027-W01 跟診 8 次", [4, 5, 6, 7, 8, 9, 10]), ("P1 2026-W53 跟診 1 次", [1, 2, 3]), ("2/3 是下個月", []),
+    ("每人平均 1/2027/01 班", []), ("成員名單為空", [])])
+def test_dates_in_a_warning(text, days):
+    assert [day.day for day in days_in(text, "2027-01")] == days
+
+
+def test_dates_are_written_the_way_people_say_them():
+    assert plain_dates("P1 2027-W01 跟診、2027-01-05 上午") == "P1 1/4 那週 跟診、1/5 上午"
+    assert plain_dates("壞掉的 2027-W99") == "壞掉的 2027-W99"
+
+
+def test_clicking_a_warning_frames_the_day_for_a_moment(tk_root, service, monkeypatch):
+    tab = CalendarDutyTab(tk_root, service, SimpleNamespace(ym="2026-10"))
+    try:
+        tab.place(x=0, y=0, width=1200, height=300)              # 矮到要捲動才看得到月底
+        tk_root.update()
+        framed = lambda: [tab._board.canvas.coords(i) for i in tab._board.canvas.find_withtag("pointed")]
+        tab._board.point((date(2026, 10, 30), date(2026, 10, 31)))
+        assert len(framed()) == 2
+        canvas = tab._board.canvas
+        assert canvas.canvasy(0) <= framed()[0][1] and framed()[0][3] <= canvas.canvasy(canvas.winfo_height()) + 1
+        tab._board.point((date(2026, 10, 1),))
+        assert len(framed()) == 1 and framed()[0][1] >= canvas.canvasy(0)
+        tab._board._unpoint()
+        assert not framed()
+    finally:
+        tab.destroy()
+
+
+def test_the_member_chips_are_updated_not_rebuilt(tk_root, service):
+    tab = CalendarDutyTab(tk_root, service, SimpleNamespace(ym="2026-10"))
+    try:
+        before = dict(tab._legend_chips)
+        assert before
+        service.set_cell("r", "2026-10", date(2026, 10, 14), "A")
+        tab.refresh()
+        assert tab._legend_chips == before and tab._legend_chips["r", "A"].cget("text").endswith("1/0")
+    finally:
+        tab.destroy()
 
 
 def test_every_setting_has_a_category(tk_root, service):

@@ -84,6 +84,7 @@ class MonthBoard(ttk.Frame):
         self._drawn: Any = None
         self._places: list[tuple[float, float, float, float, Day, list[tuple[float, float, str]]]] = []
         self._over: date | None = None
+        self._timer = ""
         self._fonts = theme.Fonts(self)
         self._widths: dict[tuple[str, str], int] = {}
         self._tight = False
@@ -252,6 +253,33 @@ class MonthBoard(ttk.Frame):
     def _left(self, _event: Any) -> None:
         self._light(None)
         theme.hand(self.canvas, False)
+
+    def point(self, days: tuple[date, ...]) -> None:
+        """把這幾天框起來一下子，看不到時先捲過去；點警告時用。"""
+        places = [place for place in self._places if place[4].day in days]
+        if not places:
+            return
+        self._unpoint()
+        px, canvas = self._fonts.px, self.canvas
+        whole = float(str(canvas.cget("scrollregion")).split()[3])
+        top, bottom, seen = places[0][1], places[0][3], canvas.canvasy(0)
+        if top < seen or bottom > seen + canvas.winfo_height():
+            canvas.yview_moveto(max(0.0, top - px(24)) / whole)
+        for x0, y0, x1, y1, *_rest in places:
+            canvas.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1, outline=theme.LINK, width=px(3), tags="pointed")
+        self._timer = self.after(1600, self._unpoint)
+
+    def _unpoint(self) -> None:
+        if self._timer:
+            self.after_cancel(self._timer)
+            self._timer = ""
+        self.canvas.delete("pointed")
+
+    def destroy(self) -> None:
+        if self._timer:                      # 視窗關掉後就不再收框線
+            self.after_cancel(self._timer)
+            self._timer = ""
+        super().destroy()
 
     def _light(self, day: date | None) -> None:
         """滑鼠指到的那一格換框線顏色，表示可以點。"""

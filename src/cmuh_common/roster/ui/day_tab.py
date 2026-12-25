@@ -34,8 +34,8 @@ from cmuh_common.roster.solve_day import (
     day_owner_batch,
 )
 from cmuh_common.roster.ui.common import (
-    OVR_FONT, OVR_STYLE, MonthSelector, SideColumn, StatusBar, WarningList, archive_finalize_pdf_async,
-    calendar_matrix, fit_rows, guard_write, menu_button, right_click_menu,
+    OVR_FONT, OVR_STYLE, MonthSelector, SideColumn, StatusBar, Warn, WarningList, archive_finalize_pdf_async,
+    calendar_matrix, days_in, fit_rows, guard_write, menu_button, right_click_menu,
 )
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
 from cmuh_common.roster.held import HELD_LOCAL, HELD_PEOPLE
@@ -295,9 +295,8 @@ class DayScheduleTab(ttk.Frame):
             return tree
 
         section(side, "警告", first=True)
-        self._warnings = WarningList(side)
+        self._warnings = WarningList(side, self._show_days)
         self._warnings.pack(fill="x")
-        self._warns = self._warnings.list
         section(side, "PGY 這個月", "總量是照光、治療、跟診的合計，週三午已算在照光裡。\n先平衡照光與治療，再由跟診調整總量。")
         self._stats_pgy = table((
             ("c", "代號", 48), ("p", "照光", 40), ("w", "週三午", 50), ("t", "治療", 40), ("f", "跟診", 40),
@@ -438,8 +437,14 @@ class DayScheduleTab(ttk.Frame):
 
     def _refresh_warnings(self, warnings) -> None:
         self._side.count(len(warnings))
-        self._warnings.fill([(f"⚠ {w}", theme.NEAR.ink) for w in warnings], "（無警告）")
+        self._warnings.fill([Warn(w, days=days_in(w, self.app.ym)) for w in warnings], "沒有警告")
         self._side.area.follow_wheel()
+
+    def _show_days(self, days) -> None:
+        """點了警告：回到月曆，標出那幾天。"""
+        self._show_view("cal")
+        self.update_idletasks()
+        self._board.point(days)
 
     # ── 名單 ─────────────────────────────────────────────────────────────
     def _roster_members(self, scope: str) -> list:

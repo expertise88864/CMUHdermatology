@@ -27,7 +27,7 @@ from cmuh_common.paths import (
     mutex_retry_sec, restart_handshake_active, restart_handshake_signal,
     restart_self,
 )
-from cmuh_common.platform_win import set_dpi_awareness, set_app_user_model_id
+from cmuh_common.platform_win import get_idle_duration, set_app_user_model_id, set_dpi_awareness
 from cmuh_common.window_icon import apply_tk_window_icon
 from cmuh_common.logging_setup import setup_logging
 from cmuh_common.single_instance import (
@@ -59,6 +59,7 @@ from cmuh_common.roster.ui.settings import SettingsTab  # noqa: E402
 BASE_DIR = get_app_dir()
 LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), "automation_ui.log")    # [2026-12-10] 放在 <app>/logs
 setup_logging(LOG_FILE)
+_PREPARE_AFTER_IDLE_SEC, _PREPARE_EVERY_MS = 2, 1500     # 見 `ScheduleApp._prepare_tabs`
 
 SINGLE_INSTANCE_MUTEX = "Local\\CMUH_Skin_Scheduler_SingleInstance_v1"
 WINDOW_TITLE = "中國醫皮膚科排班程式"
@@ -273,6 +274,21 @@ class ScheduleApp:
             self._builders[name] = builder
         nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self._ensure_built(specs[0][0])   # 首頁先建好
+        self.root.after(_PREPARE_EVERY_MS, self._prepare_tabs)
+
+    def _prepare_tabs(self) -> None:
+        """沒有人在用電腦時，一次先建好一個分頁；第一次打開「設定」就不必等半秒。
+        分頁顯示時本來就會重讀資料（`on_shown`），所以早一點建好，內容也不會是舊的。"""
+        waiting = [name for name in self._builders if name not in self._built]
+        if not waiting:
+            return
+        if get_idle_duration() >= _PREPARE_AFTER_IDLE_SEC:
+            try:
+                self._ensure_built(waiting[0])
+            except Exception:  # noqa: BLE001 — 沒先建好也沒關係，使用者打開時會再建一次
+                logging.warning("[分頁] 先建立「%s」失敗", waiting[0], exc_info=True)
+                return
+        self.root.after(_PREPARE_EVERY_MS, self._prepare_tabs)
 
     def _on_tab_changed(self, _event) -> None:
         try:

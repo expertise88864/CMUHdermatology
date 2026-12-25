@@ -93,10 +93,11 @@ class ShuttlePage(ttk.Frame):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, now: Callable[[], datetime] = datetime.now) -> None:
         super().__init__(parent)
         self._fonts, self._now, self._line, self._timer, self._waiting = fonts, now, shuttle.LINES[0], "", ""
+        self._late = ""                         # 大小一直對不齊時，到時候照樣畫
         self._ride = 0.0, 0.0, 0                # 停靠站那條線的起點、終點和高度
         self._minute = ""                       # 畫面上的倒數是幾點幾分算的
         px = fonts.px
-        area = ScrollArea(self, _WIDEST, centered=True)
+        area = self._area = ScrollArea(self, _WIDEST, centered=True)
         area.pack(fill="both", expand=True)
 
         # 閒置時先準備好的頁還沒有大小；先撐到打開後的寬度，畫好的圖打開時就能直接用
@@ -215,9 +216,18 @@ class ShuttlePage(ttk.Frame):
             self._waiting = self.after_idle(self._drawn)
             return
         self._waiting = ""
-        # 剛打開還沒有大小、或裡面還沒跟著改時不畫；排好了會再叫一次
-        if not self.winfo_viewable() or 1 < self._body.winfo_width() <= self.winfo_width():
-            self.show()
+        # 剛打開還沒有大小、或裡面還沒跟著改時不畫，排好了會再叫一次；還沒打開時，知道會多大才先畫
+        settled = self._area.settled() and self._body.winfo_width() == self._area.body.winfo_width()
+        if settled if self.winfo_viewable() else self._ahead[0] > 1:
+            self._draw_now()
+        elif self.winfo_viewable() and not self._late:   # 萬一大小一直對不齊，也不能留白
+            self._late = self.after(200, self._draw_now)
+
+    def _draw_now(self) -> None:
+        if self._late:
+            self.after_cancel(self._late)
+            self._late = ""
+        self.show()
 
     # ── 時間與選路線 ─────────────────────────────────────────────────
     def way(self, line: Line) -> Way:
@@ -242,6 +252,9 @@ class ShuttlePage(ttk.Frame):
         if self._waiting:
             self.after_cancel(self._waiting)
             self._waiting = ""
+        if self._late:
+            self.after_cancel(self._late)
+            self._late = ""
 
     def _opened(self) -> None:
         """每次打開這一頁都回到今天；看別天的只在這一次有效。"""

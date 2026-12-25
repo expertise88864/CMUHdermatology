@@ -83,12 +83,12 @@ def test_lock_refresh_reuses_calendar_but_refreshes_validation_and_list(panel, m
     assert panel.service.is_day_locked("2026-10", date(2026, 10, 5), "上午")
     assert panel._tree.item("2026-10-05|上午", "values")[2] == "🔒"
     assert calls == ["2026-10"]
-    assert "⚠ anonymous current warning 1" in panel._warns.get(0, "end")
+    assert "anonymous current warning 1" in panel._warnings.texts()
     assert _drawn(panel) == drawn
     panel.refresh()
     assert calls == ["2026-10", "2026-10"]
-    assert "⚠ anonymous current warning 2" in panel._warns.get(0, "end")
-    assert "⚠ anonymous current warning 1" not in panel._warns.get(0, "end")
+    assert "anonymous current warning 2" in panel._warnings.texts()
+    assert "anonymous current warning 1" not in panel._warnings.texts()
     assert _drawn(panel) == drawn
 
 

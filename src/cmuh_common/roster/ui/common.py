@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import tkinter as tk
+from collections.abc import Callable, Sequence
 from datetime import date
 from tkinter import messagebox, ttk
-from typing import Any
+from typing import Any, NamedTuple
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.roster.model import month_dates
@@ -113,15 +115,15 @@ def bind_canvas_mousewheel(canvas, wrap) -> None:
     canvas.bind_all("<Shift-MouseWheel>",
                     lambda e: _scroll(e, horizontal=True), add="+")
 
-# 成員色：色盲友善固定調色盤（藍/橙/綠/紫/棕/粉/青/黃）。
+# 成員色：固定調色盤（藍/橙/綠/紫/棕/粉/青/黃），柔和、都配白字（對比 4.5 以上）。
 # [2026-07-24 使用者] R 與 VS 各用【完全不相交】的調色盤——合併月曆每格上下並列
 # 一線/三線,若共用同一盤且各自從第 0 色起算,R 第 n 位與 VS 第 n 位必同色
 # （實測 K/吳伯元同藍、林于喬/陳駿升同橘）→ 很難閱讀。
-MEMBER_PALETTE = (                      # R（一線）用：亮色系
-    "#4C78A8", "#F58518", "#54A24B", "#B279A2",
-    "#8C564B", "#E377C2", "#17BECF", "#BCBD22",
+MEMBER_PALETTE = (                      # R（一線）用
+    "#4A6D94", "#A5652A", "#4B7A48", "#80607F",
+    "#7A5A4E", "#A3587A", "#2F7A85", "#76702A",
 )
-VS_MEMBER_PALETTE = (                   # VS（三線）用：深色系,與上盤零重疊
+VS_MEMBER_PALETTE = (                   # VS（三線）用：與上盤零重疊
     "#7D3C98", "#117A65", "#B9770E", "#5D6D7E",
     "#C2185B", "#00838F", "#8D6E63", "#556B2F",
 )
@@ -222,31 +224,153 @@ def day_mark(button: tk.Button, level: float) -> None:
                   highlightbackground=theme.LINE, highlightcolor=theme.INK)
 
 
-class WarningList(ttk.Frame):
-    """警告清單。清單放不下整句，滑鼠指到或選到哪一列，下面就顯示那一列的全文。"""
+def days_in(text: str, ym: str) -> tuple[date, ...]:
+    """警告裡寫到這個月的哪幾天：「1/2-3」、年-月-日，或「2026-W41」這種第幾週。"""
+    whole = month_dates(int(ym[:4]), int(ym[5:7]))
+    if found := re.search(r"\d{4}-\d\d-\d\d", text):
+        wanted = {found[0]}
+    elif found := re.search(r"(\d{4})-W(\d\d)", text):
+        wanted = {d.isoformat() for d in whole if d.isocalendar()[:2] == (int(found[1]), int(found[2]))}
+    elif (found := re.search(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?:-(\d{1,2}))?(?![\d/])", text)) and int(found[1]) == whole[0].month:
+        wanted = {d.isoformat() for d in whole if int(found[2]) <= d.day <= int(found[3] or found[2])}
+    else:
+        return ()
+    return tuple(d for d in whole if d.isoformat() in wanted)
 
-    def __init__(self, master: tk.Misc) -> None:
-        super().__init__(master)
-        self.list = tk.Listbox(self, height=5, exportselection=False)
-        self.list.pack(fill="x")
-        self._full = ttk.Label(self, style="Note.TLabel", justify="left", padding=(2, 2))
-        self._full.pack(fill="x")
-        self.bind("<Configure>", lambda e: self._full.configure(wraplength=max(120, e.width - px(self, 8))))
-        self.list.bind("<Motion>", lambda e: self._show(self.list.nearest(e.y)))
-        self.list.bind("<Leave>", lambda _e: self._show(next(iter(self.list.curselection()), -1)))
-        self.list.bind("<<ListboxSelect>>", lambda _e: self._show(next(iter(self.list.curselection()), -1)))
 
-    def _show(self, row: int) -> None:
-        self._full.configure(text=self.list.get(row) if 0 <= row < self.list.size() else "")
+def plain_dates(text: str) -> str:
+    """年-月-日寫成「10/5」，「2026-W41」寫成「10/5 那週」（那一週的星期一）。"""
+    def week(found: re.Match[str]) -> str:
+        try:
+            first = date.fromisocalendar(int(found[1]), int(found[2]), 1)
+        except ValueError:
+            return found[0]
+        return f"{first.month}/{first.day} 那週"
 
-    def fill(self, rows: list[tuple[str, str]], nothing: str) -> None:
-        """`rows` 是（文字, 文字色）；沒有警告時只剩一列 `nothing`。"""
-        self.list.delete(0, tk.END)
-        for text, colour in rows or [(nothing, theme.MUTED)]:
-            self.list.insert(tk.END, text)
-            self.list.itemconfig(tk.END, foreground=colour)
-        self.list.configure(height=max(1, min(8, len(rows))))
-        self._full.configure(text="")
+    text = re.sub(r"(\d{4})-W(\d\d)", week, text)
+    return re.sub(r"\d{4}-(\d\d)-(\d\d)", lambda found: f"{int(found[1])}/{int(found[2])}", text)
+
+
+def broken_up(text: str, font: Any, width: float) -> str:
+    """放不下就換行。中文每個字都可以換，英文和數字不從中間斷；標點不放在一行的開頭。"""
+    rows, row = [], ""
+    for part in re.findall(r"[\x21-\x7e]+[，。、；：）」]*|\s|[^\x21-\x7e\s][，。、；：）」]*", text):
+        if row and font.measure(row + part) > width:
+            rows.append(row.rstrip())
+            row = ""
+        if row or not part.isspace():
+            row += part
+    return "\n".join([*rows, row])
+
+
+class Warn(NamedTuple):
+    """一則警告。`line` 是線別（"r"、"vs"），`days` 是寫到的日期，點了會在月曆上標出來。"""
+    text: str
+    severity: str = "warn"
+    line: str = ""
+    days: tuple[date, ...] = ()
+
+
+class WarningList(tk.Canvas):
+    """警告清單，每一則都看得到整句。先列前 `FIRST` 則，其他的按一下再展開。
+
+    有寫日期的可以點，月曆上會標出那一天；用 Tab 移過來後，上下鍵選、Enter 等於點。
+    """
+
+    FIRST = 6
+
+    def __init__(self, master: tk.Misc, on_days: Callable[[tuple[date, ...]], None] | None = None) -> None:
+        super().__init__(master, highlightthickness=0, background=theme.SURFACE, height=1, width=10, takefocus=True)
+        self._on_days, self._fonts = on_days, theme.Fonts(self)
+        self.rows: list[Warn] = []
+        self._nothing, self._all, self._over = "", False, -1
+        self._drawn: Any = None
+        self._places: list[tuple[float, float]] = []         # 每一列的上下；最後可能多一列「還有 N 則」
+        self.bind("<Configure>", lambda _e: self._draw())
+        self.bind("<Motion>", lambda e: self._point(self._row_at(e.y)))
+        self.bind("<Leave>", lambda _e: self._point(-1))
+        self.bind("<Button-1>", lambda e: self._press(self._row_at(e.y)))
+        for key, by in (("<Up>", -1), ("<Down>", 1)):
+            self.bind(key, lambda _e, by=by: self._point(max(0, min(len(self._places) - 1, self._over + by))))
+        self.bind("<Return>", lambda _e: self._press(self._over))
+        self.bind("<FocusOut>", lambda _e: self._point(-1))
+
+    def fill(self, rows: Sequence[Warn], nothing: str) -> None:
+        """沒有警告時只寫 `nothing`。內容沒變就不重畫。"""
+        if [row.text for row in rows] != [row.text for row in self.rows]:
+            self._all = False
+        self.rows, self._nothing = list(rows), nothing
+        self._draw()
+
+    def texts(self) -> list[str]:
+        return [row.text for row in self.rows] or [self._nothing]
+
+    def _shown(self) -> list[Warn]:
+        # 只多一兩則時直接列完，不為了一則多一個按鈕
+        return self.rows if self._all or len(self.rows) <= self.FIRST + 2 else self.rows[:self.FIRST]
+
+    def _draw(self) -> None:
+        width = self.winfo_width()
+        wanted = (tuple(self.rows), self._nothing, self._all, width)
+        if width <= 10 or wanted == self._drawn:
+            return
+        self._drawn, self._over, self._places = wanted, -1, []
+        f, px = self._fonts, self._fonts.px
+        self.delete("all")
+        font, small, y = f.get(13), f.get(11, bold=True), float(px(2))
+        if not self.rows:
+            self.create_text(px(2), y, text=self._nothing, anchor="nw", font=font, fill=theme.MUTED)
+            y += font.metrics("linespace") + px(4)
+        tall = font.metrics("linespace")
+        for n, row in enumerate(self._shown()):
+            paper = self.create_rectangle(0, y, width, y, outline="", fill=theme.SURFACE, tags=f"row{n}")
+            left, middle = float(px(4)), y + px(5) + tall / 2
+            dot = px(3.5)
+            self.create_oval(left, middle - dot, left + 2 * dot, middle + dot, outline="", fill=WARN_SEVERITY_FG.get(row.severity, theme.MUTED))
+            left += 2 * dot + px(7)
+            if row.line:
+                fill, ink, name = LINE_CHIP[row.line]
+                right = left + small.measure(name) + px(8)
+                theme.rounded(self, left, middle - tall * 0.46, right, middle + tall * 0.46, px(4), fill)
+                self.create_text((left + right) / 2, middle, text=name, font=small, fill=ink)
+                left = right + px(6)
+            words = self.create_text(left, y + px(5), text=broken_up(plain_dates(row.text), font, max(px(60), width - left - px(4))),
+                                     anchor="nw", font=font, fill=WARN_SEVERITY_FG["error"] if row.severity == "error" else theme.MUTED if row.severity == "info" else theme.INK)
+            bottom = self.bbox(words)[3] + px(5)
+            self.coords(paper, 0, y, width, bottom)
+            self._places.append((y, bottom))
+            y = bottom
+        if len(self.rows) > self.FIRST + 2:
+            more = "收合" if self._all else f"還有 {len(self.rows) - self.FIRST} 則，全部顯示"
+            self.create_rectangle(0, y, width, y + tall + px(10), outline="", fill=theme.SURFACE, tags=f"row{len(self._places)}")
+            self.create_text(px(4), y + px(5), text=more, anchor="nw", font=font, fill=theme.LINK)
+            self._places.append((y, y + tall + px(10)))
+            y += tall + px(10)
+        self.configure(height=int(y))
+
+    def _row_at(self, y: float) -> int:
+        return next((n for n, (top, bottom) in enumerate(self._places) if top <= y < bottom), -1)
+
+    def _clickable(self, n: int) -> bool:
+        shown = self._shown()
+        return n == len(shown) if n >= len(shown) else n >= 0 and bool(shown[n].days and self._on_days)
+
+    def _point(self, n: int) -> None:
+        if n != self._over:
+            self.itemconfigure(f"row{self._over}", fill=theme.SURFACE)
+            if self._clickable(n) or str(self.tk.call("focus")) == str(self):
+                self.itemconfigure(f"row{n}", fill=theme.HOVER)
+            self._over = n
+        theme.hand(self, self._clickable(n))
+
+    def _press(self, n: int) -> None:
+        if not 0 <= n < len(self._places) or not self._clickable(n):
+            return
+        if n == len(self._shown()):
+            self._all = not self._all
+            self._draw()
+        elif self._on_days:
+            self._on_days(self._shown()[n].days)
 
 
 class SideColumn(ttk.Frame):

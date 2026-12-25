@@ -5791,8 +5791,8 @@ class RosterService:
                 elif len(persons) > 1:
                     checks.append(Precheck(
                         "warn", "weekend_pair",
-                        f"週末連休段 {span} 被手動排給不同人 "
-                        f"{sorted(p for p in persons if p)}（成對被改破）"))
+                        f"週末連休段 {span} 排給不同人："
+                        f"{'、'.join(sorted(p for p in persons if p))}（成對被改破）"))
         return checks
 
     @staticmethod

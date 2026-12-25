@@ -501,8 +501,7 @@ def test_rs07_day_tab_refresh_populates_warnings(root, tmp_path):
     tab.pack(fill="both", expand=True)
     root.update()
     tab.refresh()
-    items = [tab._warns.get(i) for i in range(tab._warns.size())]
-    assert any("週三下午" in it for it in items)
+    assert any("週三下午" in it for it in tab._warnings.texts())
 
 
 def test_rs01_day_tab_export_cancel_no_crash(root, tmp_path, monkeypatch):

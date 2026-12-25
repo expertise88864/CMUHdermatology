@@ -5,6 +5,7 @@ import inspect
 import itertools
 import tkinter as tk
 from datetime import date, datetime, time, timedelta
+from tkinter import ttk
 
 import pytest
 
@@ -498,3 +499,42 @@ def test_the_left_corner_lines_up(tk_root, scale):
 def test_the_order_of_the_pages():
     """使用者定案（2026-12-23）。"""
     assert [page.title for page in PAGES] == ["總覽", "診斷書", "門診動態", "接駁車資訊", "小工具", "縮寫速寫", "休閒模式", "設定"]
+
+
+def test_opening_the_page_draws_it_once(tk_root):
+    """打開時版面由外到內一層一層變寬；排到一半就畫會多畫一次（2026-12-25 實測差 80–110 毫秒）。"""
+    window = tk.Toplevel(tk_root)
+    try:
+        window.geometry("1200x700+0+0")
+        book = ttk.Notebook(window)
+        book.pack(fill="both", expand=True)
+        home, tab = ttk.Frame(book), ttk.Frame(book)
+        book.add(home)
+        book.add(tab)
+        window.update()
+        book.select(tab)                                # 和主程式一樣：先換頁，才建這一頁
+        opened = shuttle_page.ShuttlePage(tab, theme.Fonts(tab), lambda: datetime(2026, 12, 23, 17, 40))
+        drawn, show = [], opened.show
+        opened.show = lambda: (drawn.append(opened._body.winfo_width()), show())
+        opened.pack(fill="both", expand=True)
+        window.update()
+        assert len(drawn) == 1 and drawn[0] > 1000
+    finally:
+        window.destroy()
+
+
+def test_a_size_that_never_settles_still_shows_the_page(tk_root, monkeypatch):
+    window = tk.Toplevel(tk_root)
+    try:
+        window.geometry("1200x700+0+0")
+        opened = shuttle_page.ShuttlePage(window, theme.Fonts(window), lambda: datetime(2026, 12, 23, 17, 40))
+        monkeypatch.setattr(opened._area, "settled", lambda: False)
+        opened.pack(fill="both", expand=True)
+        window.update()
+        assert not opened.map.find_all()
+        done = tk.BooleanVar(window)
+        window.after(400, done.set, True)
+        window.wait_variable(done)
+        assert opened.map.find_all() and not opened._late
+    finally:
+        window.destroy()

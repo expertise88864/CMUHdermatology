@@ -55,6 +55,13 @@ class Flow(ttk.Frame):
         self._arrange(self.winfo_width())
         return widget
 
+    def cut(self, count: int) -> None:
+        """只留最前面 `count` 個，其他的移除。"""
+        gone, self._items = self._items[count:], self._items[:count]
+        for widget, _before in gone:
+            widget.destroy()
+        self._arrange(self.winfo_width())
+
     def _arrange(self, width: int) -> None:
         places, line, x, y = [], [], 0, 0
 
@@ -166,13 +173,13 @@ class ScrollArea(ttk.Frame):
     def __init__(self, parent: tk.Misc, widest: int = FORM_WIDTH, centered: bool = False) -> None:
         super().__init__(parent)
         self._canvas = tk.Canvas(self, highlightthickness=0, width=10, height=10)
-        bar = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
+        bar = self._bar = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
         self._canvas.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self._canvas.pack(side="left", fill="both", expand=True)
         self.body = ttk.Frame(self._canvas)
         inside = self._canvas.create_window((0, 0), window=self.body, anchor="nw")
-        limit = px(parent, widest)
+        limit = self._limit = px(parent, widest)
 
         def fit(event: Any) -> None:
             width = min(event.width, limit)
@@ -183,6 +190,11 @@ class ScrollArea(ttk.Frame):
         self.body.bind("<Configure>", lambda _e: self._canvas.configure(
             scrollregion=(0, 0, 1, self.body.winfo_height())))
         self._canvas.bind("<MouseWheel>", self.wheel)
+
+    def settled(self) -> bool:
+        """已經是最後的寬度；剛打開時由外到內一層一層變寬，內容最晚。放滿整個上層時才能這樣問。"""
+        room = self.master.winfo_width() - self._bar.winfo_width()
+        return self._canvas.winfo_width() == room and self.body.winfo_width() == min(room, self._limit)
 
     def wheel(self, event: Any) -> str:
         if self._canvas.yview() != (0.0, 1.0):

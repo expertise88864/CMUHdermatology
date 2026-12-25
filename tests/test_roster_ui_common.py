@@ -147,14 +147,13 @@ def test_warn_severity_fg_covers_all_severities():
 
 def test_duty_cell_uses_body_bg_week_chip_and_uniform_grid():
     """源碼守衛(比照 OneDrive 事故教訓):duty 月曆格真的用了格身淡底、週六週色籤、
-    等寬欄/等高列;警告面板逐列依嚴重度上色。"""
+    等寬欄/等高列。警告的顏色見 test_program_windows_2026_12_23。"""
     import inspect
 
     from cmuh_common.roster.ui import duty
     src = inspect.getsource(duty)
     assert "WEEK_COLOR_CHIP" in src and "week_key(d)" in src, \
         "週六標頭應顯示粉週/綠週色籤(ColorRule 週色)"
-    assert "WARN_SEVERITY_FG" in src, "警告面板應逐列依嚴重度上色"
     assert "_IDLE_HINT" in src, "閒置狀態列應顯示操作提示"
 
 

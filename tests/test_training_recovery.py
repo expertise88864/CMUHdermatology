@@ -37,7 +37,7 @@ def test_invalid_rules_open_settings_and_day_then_recover(tk_root, tmp_path, raw
         else:
             assert all(v.get() == "" for v in editor.variables.values())
         assert not day._tree.get_children()
-        assert "教學排班參數無效" in day._warns.get(0)
+        assert "教學排班參數無效" in day._warnings.texts()[0]
         assert path.read_bytes() == before
         with pytest.raises(TrainingParamsError):
             svc.build_day_input("2026-10")
@@ -49,7 +49,7 @@ def test_invalid_rules_open_settings_and_day_then_recover(tk_root, tmp_path, raw
         assert not editor._invalid and editor._status.get() == "已儲存"
         assert svc.build_day_input("2026-10").training == TrainingParams()
         day.refresh()
-        assert "教學排班參數無效" not in day._warns.get(0)
+        assert "教學排班參數無效" not in day._warnings.texts()[0]
         cfg = svc.storage.load_config()
         assert cfg["pgy_members"] == [{"id": "P1"}]
         assert cfg["room_capacity"] == 3 and cfg["future_config"] == {"keep": True}
