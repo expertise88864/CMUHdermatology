@@ -20,6 +20,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
+_SIDES = frozenset(("left", "right", "bilateral"))
 SRC = Path(__file__).resolve().parents[2] / "src"
 sys.path.insert(0, str(SRC))
 
@@ -135,14 +136,29 @@ def terms(body: str, index: str, tabular: str) -> str:
     codes = [row[0] for row in rows if not row[0].startswith("~")]
     english, group = {row[0]: row[2] for row in rows}, {row[0]: row[4] for row in rows}
 
-    def usable(code: str) -> str:
+    plain_words = frozenset("unspecified other not elsewhere classified site limb and or of with without in due to initial encounter specified the side by "
+                            "disease disorder syndrome condition complicating childbirth less than infection".split())
+
+    def said(text: str) -> set[str]:
+        return {words.root(part) for part in re.findall("[a-z]+", text.lower()) if part not in plain_words}
+
+    def usable(code: str, name: str) -> str:
+        """索引只給到前幾碼（L02.41-）時補成完整的：名稱沒寫的左右、併發症不猜，有這個病名特有的字的優先，再來才是「未明示」的。"""
         code = code.rstrip("-.")
         if code in english:
             return code
         below = [one for one in codes if one.startswith(code)] if len(code) > 2 else []
         plain = [one for one in below if len(one) < 8 or one[7] in "ABC0"]
-        return min(plain, key=lambda one: (len(re.findall(r"\bwith\b|(?<!without )ruptured?|in relapse|in remission", english[one])), one[7:] > "A", -len(re.findall("nspecified", english[one])),
-                                           len(english[one]), one), default="")
+        known = said(name)
+        sideless = {frozenset(said(english[one]) - _SIDES) for one in plain}
+        telling = {word for word in known if sum(word in one for one in sideless) < 3}         # 好幾個代碼都有的字分不出是哪一個
+
+        def rank(one: str) -> tuple[object, ...]:
+            own = said(english[one])
+            return (one[7:] > "A", len((own & _SIDES) - known), len(re.findall(r"\bwith\b|(?<!without )ruptured?|in relapse|in remission", english[one])),
+                    -len(own & telling), -len(re.findall("nspecified", english[one])), -len(own & known), len(english[one]), one)
+
+        return min(plain, key=rank, default="")
 
     def included() -> Iterator[tuple[int, str, str]]:
         for diag in ET.parse(tabular).getroot().iter("diag"):
@@ -156,8 +172,8 @@ def terms(body: str, index: str, tabular: str) -> str:
         key = words.bag(name)
         if not key or len(key.split()) > 7 or key in seen:
             continue
-        code = usable(code)
-        if code and not group[code]:
+        code = usable(code, name)
+        if code and not group[code] and ("eyelid" in name or "eyelid" not in english[code]):       # 沒說是眼皮的不能變成眼皮
             seen[key] = name, code
     return "\n".join(f"{name}\t{code}" for name, code in sorted(seen.values(), key=lambda one: (one[1], one[0])))
 

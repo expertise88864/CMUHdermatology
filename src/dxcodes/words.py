@@ -9,7 +9,7 @@ from functools import lru_cache
 #: 異體字、常見的不同寫法；官方名稱與使用者打的字都改成右邊這個
 _PHRASES = (*zip("皰溼癥臺霉跖痲廇粘淤佔腳庖", "疱濕症台黴蹠麻瘤黏瘀占足疱", strict=True), *((c, "") for c in "性之的"),
             ("右側", "右"), ("左側", "左"), ("雙側", "雙"), ("顏面", "臉"), ("眼臉", "眼瞼"), ("瘜肉", "息肉"), ("青春痘", "痤瘡"),
-            ("粉刺", "痤瘡"), ("蛇皮", "蛇"), ("發炎", "炎"), ("帶狀泡疹", "帶狀疱疹"), ("皮膚炎炎", "皮膚炎"))
+            ("粉刺", "痤瘡"), ("蛇皮", "蛇"), ("發炎", "炎"), ("泡疹", "疱疹"), ("皮膚炎炎", "皮膚炎"))
 _NOT_CHINESE = re.compile(r"[^\u4e00-\u9fff\n|]+")
 _ASCII_NOT_CHINESE = bytes(n for n in range(128) if chr(n) not in "\n|")
 _LATIN = bytes(n if chr(n) in "abcdefghijklmnopqrstuvwxyz0123456789\n|" else 32 for n in range(256))    # 其他都當空白
@@ -45,7 +45,7 @@ def latin(text: str) -> str:
 
 
 _IRREGULAR = {"nevi": "nevus", "emboli": "embolus", "thrombi": "thrombus", "calculi": "calculus", "fungi": "fungus", "verruce": "verruca",
-              "acuminata": "acuminatum", "metastases": "metastasis", "diagnoses": "diagnosis", "feet": "foot", "diabetic": "diabetes", "diab": "diabetes", "syphilitic": "syphilis", "syphylis": "syphilis", "ii": "2", "iii": "3", "teeth": "tooth", "lice": "louse"}
+              "acuminata": "acuminatum", "metastases": "metastasis", "diagnoses": "diagnosis", "feet": "foot", "diabetic": "diabetes", "diab": "diabetes", "syphilitic": "syphilis", "syphylis": "syphilis", "ii": "2", "iii": "3", "1st": "first", "2nd": "second", "3rd": "third", "teeth": "tooth", "lice": "louse"}
 
 
 @lru_cache(maxsize=1 << 17)

@@ -215,13 +215,13 @@ def test_the_more_specific_of_the_same_family_wins(codes):
 
 @pytest.mark.parametrize("word, code", [
     ("multiple myeloma", "C90.00"), ("CLL", "C91.10"), ("graves disease", "E05.00"), ("肝硬化", "K74.60"), ("lung cancer", "C34.90"),
-    ("prostate cancer", "C61"), ("stroke", "I63.9"), ("IHD", "I25.10"), ("GERD", "K21.9"), ("hyperthyroidism", "E05.90"), ("失智症", "F03.90")])
+    ("prostate cancer", "C61"), ("stroke", "I63.9"), ("IHD", "I25.9"), ("GERD", "K21.9"), ("hyperthyroidism", "E05.90"), ("失智症", "F03.90")])
 def test_a_bare_name_never_becomes_a_worse_disease(codes, word, code):
     assert codes(word) == [code]
 
 
 def test_everything_the_reader_can_give_is_a_current_code(book, reader):
-    given = {entry.code for entry in reader._words.values() if entry.code[0] != "@"}
+    given = {code for entry in reader._words.values() if entry.code[0] != "@" for code in entry.code.split()}      # 有兩種可能的寫在一起
     assert given <= set(book.row) and given <= set(reader._names)
 
 

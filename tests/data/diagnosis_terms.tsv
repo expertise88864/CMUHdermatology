@@ -1242,7 +1242,7 @@ C型肝炎	B18.2 B19.2
 登革熱	A90
 肺結核	A15.0 A15.9
 愛滋病	B20
-蠶豆症	D55.0
+蠶豆症	D75.A
 乾燥症	M35.0
 itchy eczema	L30.9
 contact dermatitis due to nickel	L23.0
@@ -1358,7 +1358,7 @@ Bartholin cyst	N75.0
 cervical dysplasia	N87.9
 hydatidiform mole	O01.9
 sickle cell disease	D57.1
-G6PD deficiency	D55.0
+G6PD deficiency	D75.A
 von Willebrand disease	D68.0
 DIC	D65
 hemolytic anemia	D58 D59 D55 D64
@@ -1660,3 +1660,29 @@ TMEP	D47.01
 telangiectasia macularis eruptiva perstans	D47.01
 cutaneous mastocytosis	D47.01
 solitary mastocytoma	D47.01
+乳房外柏哲德氏病	C44.99
+sebaceous carcinoma	C44.99
+leg ulcer	L97.909
+left leg ulcer	L97.929
+足跟潰瘍	L97.409
+toe ulcer	L97.509
+facial cellulitis	L03.211
+preseptal cellulitis	L03.213
+薦部褥瘡	L89.159
+hand, foot and mouth disease	B08.4
+腸病毒手足口病	B08.4
+日光性小痣	L81.4
+異物肉芽腫	L92.3
+contact dermatitis due to hair dye	L25.2
+SCC in situ, left forearm	D04.62
+AML, in remission	C92.01
+lung cancer, RLL	C34.31
+CKD stage IIIb	N18.32
+慢性腎臟病第三期	N18.30
+type 2 DM in pregnancy	O24.119
+HS, Hurley stage II	L73.2
+頭皮毛囊炎	L73.9
+口腔扁平苔癬	L43.8
+肢端黑色素瘤	C43.9
+nondisplaced fracture of left patella	S82.0
+足底多汗症	L74.513

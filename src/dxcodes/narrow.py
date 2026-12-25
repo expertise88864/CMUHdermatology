@@ -18,7 +18,7 @@ _SIDES = frozenset(("right", "left", "bilateral"))
 _PLACES = frozenset("knee hip shoulder elbow wrist hand ankle foot heel toe finger thumb index middle ring little sacral buttock back leg arm calf thigh "
                     "midfoot forearm eye ear eyelid upper lower head neck axilla groin breast cervical thoracic lumbar lumbosacral femur tibia fibula radius ulna "
                     "humerus clavicle patella quadrant outer inner central nipple areola lobe bronchus kidney ovary testis descended undescended".split())
-_GRADES = frozenset((*(f"stage{n}" for n in range(5)), *(f"degree{n}" for n in range(1, 4)), "mild", "moderate", "severe"))
+_GRADES = frozenset((*(f"stage{n}" for n in range(5)), *(f"degree{n}" for n in range(1, 4)), "mild", "moderate", "severe", "unstageable"))
 _DETAILS = _SIDES | _PLACES | _GRADES
 _FILLER = frozenset("of the a in on at and or site part region side joint area skin over stage severity degree".split())
 

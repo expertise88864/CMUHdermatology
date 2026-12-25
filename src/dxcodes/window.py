@@ -16,6 +16,7 @@ from . import catalog, general, sites
 from .body_map import BodyMap
 from .book import Book, only_old, visit
 from .details import Details
+from .notes import Reader
 from .result_list import Line, ResultList
 from .search import Search
 from .side import SideList, SpecialtyPicker
@@ -48,6 +49,7 @@ class DiagnosisWindow:
         self.query.trace_add("write", lambda *_a: self._typed())
         self.entry.focus_set()
 
+        self._reader: Reader | None = None
         self._loaded: queue.Queue[Book | None] = queue.Queue()
         # 視窗畫好才開始讀：兩件事同時做會互相搶，視窗要多等將近一秒才出現
         window.after_idle(lambda: window.after(1, lambda: self._start(load)))
@@ -129,6 +131,7 @@ class DiagnosisWindow:
             return
         self._loaded.put(book)
         book.prepare()
+        self._reader = Reader(book)                 # 準備好之前（約一秒）先用一般的搜尋
 
     def _wait(self) -> None:
         try:
@@ -139,7 +142,7 @@ class DiagnosisWindow:
         if self.book is None:
             self.list.show((), "讀不到診斷碼資料。請關掉這個視窗，從主程式重新開啟；還是不行請更新主程式。")
             return
-        self._search = Search(self.book, self._usage.score, lambda: self._usage.specialties)
+        self._search = Search(self.book, self._usage.score, lambda: self._usage.specialties, lambda: self._reader)
         year, month, day = self.book.edition[:3], self.book.edition[3:5], self.book.edition[5:]
         self._source = f"資料來源：衛生福利部中央健康保險署（{year}/{month}/{day} 更新）"
         self.status.configure(text=self._source)

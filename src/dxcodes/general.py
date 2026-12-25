@@ -157,7 +157,7 @@ ALIASES = {
     "D27": "卵巢良性腫瘤、卵巢畸胎瘤、ovarian teratoma", "O00": "子宮外孕、ectopic pregnancy", "O20.0": "先兆性流產、threatened abortion", "O21": "孕吐、妊娠劇吐、hyperemesis gravidarum", "O60": "早產、preterm labor", "O44": "前置胎盤、placenta previa", "O80": "自然產、順產、NSD delivery", "O82": "剖腹產、cesarean section",
     "N61": "乳腺炎、乳房發炎、mastitis", "N60.1": "乳房纖維囊腫、fibrocystic breast", "N64.4": "乳房疼痛、mastalgia", "N62": "男性女乳症、乳房肥大、gynecomastia", "D05.1": "乳管原位癌、DCIS", "Z30": "避孕、contraception", "Z12.4": "子宮頸抹片、抹片、pap smear", "Z12.31": "乳房攝影、mammography",
     # 血液、腫瘤
-    "D55.0": "蠶豆症、G6PD、G6PD deficiency", "D57": "鐮刀型貧血、sickle cell", "D59.1": "自體免疫性溶血性貧血、AIHA", "D61.81": "全血球低下、pancytopenia", "D72.819": "白血球過低、白血球低下、leukopenia", "D68.0": "類血友病、von Willebrand disease、VWD", "D65": "瀰漫性血管內凝血、DIC", "D75.1": "紅血球過多、polycythemia",
+    "D55.0": "G6PD deficiency anemia", "D57": "鐮刀型貧血、sickle cell", "D59.1": "自體免疫性溶血性貧血、AIHA", "D61.81": "全血球低下、pancytopenia", "D72.819": "白血球過低、白血球低下、leukopenia", "D68.0": "類血友病、von Willebrand disease、VWD", "D65": "瀰漫性血管內凝血、DIC", "D75.1": "紅血球過多、polycythemia",
     "R16.1": "脾臟腫大、脾腫大、splenomegaly", "C17": "小腸癌", "C21": "肛門癌、anal ca", "C24": "膽管癌、壺腹癌、extrahepatic cholangiocarcinoma", "C49.9": "angiosarcoma、血管肉瘤", "C22.1": "肝內膽管癌、cholangiocarcinoma、intrahepatic cholangiocarcinoma", "C37": "胸腺癌、thymic ca", "D15.0": "胸腺瘤、thymoma", "C45": "間皮瘤、mesothelioma", "C48": "後腹腔惡性腫瘤", "C49": "軟組織肉瘤、肉瘤、sarcoma",
     "C40 C41": "骨癌、骨肉瘤、osteosarcoma", "C51": "外陰癌、vulvar ca", "C52": "陰道癌、vaginal ca", "C60": "陰莖癌、penile ca", "C74": "腎上腺癌", "C30 C31": "鼻腔癌、鼻竇癌", "C10": "口咽癌、oropharyngeal ca", "C09": "扁桃腺癌、tonsil ca", "C12 C13": "下咽癌、hypopharyngeal ca", "C07 C08": "唾液腺癌、腮腺癌、parotid ca", "C77": "淋巴結轉移、lymph node metastasis",
     "C80": "原發部位不明癌症、CUP", "C81": "何杰金氏淋巴瘤、Hodgkin", "C83.3": "瀰漫性大B細胞淋巴瘤、DLBCL", "C82": "濾泡性淋巴瘤、follicular lymphoma", "D47.2": "意義未明單株免疫球蛋白增高、MGUS", "D37 D38 D39 D40 D41 D44 D48": "性質未明腫瘤、行為未明腫瘤", "Z85": "癌症病史、history of cancer",
@@ -202,7 +202,7 @@ MEANS = {
     "C24.0": "bile duct cancer、bile duct carcinoma、cancer of bile duct、cancer of the bile duct",
     "C25.9": "pancreatic cancer、pancreatic carcinoma、pancreas cancer、pancreas carcinoma、cancer of pancreatic、cancer of pancreas、cancer of the pancreatic、cancer of the pancreas",
     "C32.9": "laryngeal cancer、laryngeal carcinoma、larynx cancer、larynx carcinoma、cancer of laryngeal、cancer of larynx、cancer of the laryngeal、cancer of the larynx、laryngeal squamous cell carcinoma、laryngeal SCC",
-    "C34.90": "lung adenocarcinoma、lung cancer、lung ca、肺腺癌、NSCLC、SCLC、lung carcinoma、bronchogenic cancer、bronchogenic carcinoma、cancer of lung、cancer of bronchogenic、cancer of the lung、cancer of the bronchogenic、pulmonary cancer、small cell lung cancer、lung squamous cell carcinoma、lung SCC、SCC of lung、squamous cell carcinoma of lung、squamous cell lung cancer、肺鱗狀細胞癌",
+    "C34.90": "lung adenocarcinoma、lung adenoca、lung adeno ca、lung adenoCA、lung cancer、lung ca、肺腺癌、NSCLC、SCLC、lung carcinoma、bronchogenic cancer、bronchogenic carcinoma、cancer of lung、cancer of bronchogenic、cancer of the lung、cancer of the bronchogenic、pulmonary cancer、small cell lung cancer、lung squamous cell carcinoma、lung SCC、SCC of lung、squamous cell carcinoma of lung、squamous cell lung cancer、肺鱗狀細胞癌",
     "C41.9": "Ewing sarcoma、osteosarcoma、骨肉瘤、osteogenic sarcoma、chondrosarcoma、bone cancer、骨癌",
     "C44.90": "skin cancer、skin carcinoma、cancer of skin、cancer of the skin",
     "C44.99": "extramammary Paget disease、extramammary Paget、EMPD、乳房外柏哲德氏病、乳房外Paget氏病",

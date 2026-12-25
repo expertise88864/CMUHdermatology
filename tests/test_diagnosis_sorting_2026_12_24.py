@@ -128,7 +128,8 @@ def _codes(some):
 
 
 def test_every_meaning_of_an_abbreviation_is_listed_skin_first_and_never_ticked(reader):
-    reading = reader.sort_out("CAD s/p PCI", today=TODAY)
+    assert _codes(reader.sort_out("CAD s/p PCI", today=TODAY).found) == ["I25.10"]                 # 後面寫了放支架，只剩一種意思
+    reading = reader.sort_out("CAD under aspirin", today=TODAY)
     assert reading.found == [] and _codes(reading.doubtful) == ["L57.1", "I25.10"]
     rows = fill.aside(reading)
     assert not any(row.ticked for row in rows) and {row.group for row in rows} == {fill.UNSURE}
@@ -179,7 +180,7 @@ def _every(widget):
 
 
 def test_the_window_keeps_the_denied_ones_behind_one_button(tk_root, reader):
-    reading = reader.sort_out("no DM, HBV/HCV\nCAD s/p PCI\npsoriasis", today=TODAY)
+    reading = reader.sort_out("no DM, HBV/HCV\nCAD under aspirin\npsoriasis", today=TODAY)
     rows = [*fill.options([("", "")] * 6, reading.found, lambda _code: ""), *fill.aside(reading)]
     window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows)
     texts = [str(one.cget("text")) for one in _every(window.window) if isinstance(one, (tk.Label, ttk.Label))]

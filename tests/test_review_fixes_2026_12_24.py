@@ -12,7 +12,8 @@ from cmuh_common import ui_theme as theme
 from cmuh_common.his_diagnosis import Stopped
 from cmuh_common.hotkey_state import SubsystemInterrupted
 from dxcodes.book import Book
-from dxcodes.notes import Reader, _three_months_before
+from dxcodes.dates import three_months_before
+from dxcodes.notes import Reader
 from dxcodes.search import Search
 from main_window import ask_doctor, diagnosis_fill as fill
 
@@ -70,8 +71,8 @@ def test_dates_without_brackets_start_a_new_visit(reader):
 
 
 def test_three_months_ends_on_the_last_day_of_a_short_month():
-    assert _three_months_before(date(2026, 12, 31)) == date(2026, 9, 30)
-    assert _three_months_before(date(2028, 5, 31)) == date(2028, 2, 29)
+    assert three_months_before(date(2026, 12, 31)) == date(2026, 9, 30)
+    assert three_months_before(date(2028, 5, 31)) == date(2028, 2, 29)
 
 
 # ── 查診斷碼 ──

@@ -516,7 +516,7 @@ class DiagnosisFillMixin:
         from dxcodes.search import Search
         from dxcodes.usage import Usage
         usage = Usage(get_conf_path("diagnosis_codes.json"), older=self.threshold_settings.get("diagnosis_specialties"))
-        return Search(self._code_book, usage.score, lambda: usage.specialties) if self._code_book else None
+        return Search(self._code_book, usage.score, lambda: usage.specialties, lambda: self._note_reader) if self._code_book else None
 
     def _ask_which(self, rows: Sequence[Option], note: tuple[str, str], open_old: bool = False) -> list[Option] | None:
         """在主執行緒開視窗，這條執行緒等醫師回答；按 F12 會關掉視窗並中止。"""

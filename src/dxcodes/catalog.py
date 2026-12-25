@@ -53,9 +53,9 @@ GROUPS = (
     Group("x", "挫傷", "Contusion", "Contusion", _WOUND, "瘀青、瘀傷、撞傷、contusion、bruise", True),
     Group("y", "水泡（非熱源）", "Blister (nonthermal)", "Blister", _WOUND, "水疱、摩擦水泡、blister", True),
     Group("z", "表淺異物", "Superficial foreign body", "Superficial foreign body", _WOUND, "刺、木刺、splinter", True),
-    Group("A", "一度燙傷", "Burn of first degree", "Burn of first degree", _BURN, "燒傷、灼傷、燒燙傷、burn、first degree burn", True),
-    Group("B", "二度燙傷", "Burn of second degree", "Burn of second degree", _BURN, "燒傷、灼傷、燒燙傷、burn、second degree burn", True),
-    Group("C", "三度燙傷", "Burn of third degree", "Burn of third degree", _BURN, "燒傷、灼傷、燒燙傷、burn、third degree burn", True),
+    Group("A", "一度燙傷", "Burn of first degree", "Burn of first degree", _BURN, "燒傷、灼傷、燒燙傷、burn、first degree burn、燙傷一度、一度燒傷、1度燙傷", True),
+    Group("B", "二度燙傷", "Burn of second degree", "Burn of second degree", _BURN, "燒傷、灼傷、燒燙傷、burn、second degree burn、燙傷二度、二度燒傷、2度燙傷", True),
+    Group("C", "三度燙傷", "Burn of third degree", "Burn of third degree", _BURN, "燒傷、灼傷、燒燙傷、burn、third degree burn、燙傷三度、三度燒傷、3度燙傷", True),
     Group("D", "燙傷，未明示度數", "Burn of unspecified degree", "Burn of unspecified degree", _BURN, "燒傷、灼傷、燒燙傷、burn", True),
     Group("E", "化學灼傷", "Corrosion", "Corrosion of", _BURN, "腐蝕傷、強酸、強鹼、chemical burn", True),
 )
@@ -213,7 +213,7 @@ ALIASES = {
 _IN_CHARTS = {
     "L40.8": "inverse psoriasis、flexural psoriasis、反轉型乾癬、erythrodermic psoriasis、紅皮性乾癬、nail psoriasis、指甲乾癬、scalp psoriasis、頭皮乾癬",
     "L30.1": "dyshidrotic eczema、dyshidrosis", "L30.0": "nummular dermatitis、discoid eczema", "L30.8": "asteatotic eczema、eczema craquele、xerotic eczema",
-    "L21.9": "seborrheic dermatitis、seb derm", "L28.0": "lichen simplex chronicus、neurodermatitis", "L28.1": "nodular prurigo", "L25.9": "接觸性皮膚炎",
+    "L21.9": "seborrheic dermatitis、seb derm", "L28.0": "lichen simplex chronicus、neurodermatitis", "L28.1": "nodular prurigo", "L25.9": "接觸性皮膚炎、contact derm", "L24.9": "irritant contact derm、IrCD", "L23.9": "allergic contact derm、AlCD", "L23.4": "allergic contact dermatitis due to hair dye",
     "L70.8": "steroid acne、acneiform eruption、類固醇痤瘡、痤瘡樣疹", "L71.8": "steroid rosacea、類固醇酒糟", "L90.5": "acne scar、痘疤",
     "B36.0": "pityrosporum folliculitis、malassezia folliculitis、皮屑芽孢菌毛囊炎、TV", "L73.8": "eosinophilic folliculitis、eosinophilic pustular folliculitis",
     "L82.0": "irritated seborrheic keratosis、inflamed SK、irritated SK", "L82.1": "stucco keratosis、dermatosis papulosa nigra、DPN",
@@ -254,10 +254,10 @@ for _code, _names in _IN_CHARTS.items():
 
 #: 皮膚科常用、別科也在用的縮寫：快查把這些意思排在最前面並請醫師確認；讀病歷時不自動猜
 SHORT = {short: tuple(codes.split()) for short, codes in {
-    "NF": "Q85.00 M72.6", "MM": "C43.9 C90.00", "KS": "C46.9", "KD": "M30.3", "BD": "M35.2", "SS": "M35.00 M34.9 L00", "RP": "I73.00", "LV": "L95.0", "PAN": "M30.0",
+    "NF": "Q85.00 M72.6", "MM": "C43.9 C90.00", "KS": "C46.9", "KD": "M30.3", "BD": "M35.2 D04.9", "SS": "M35.00 M34.9 L00", "RP": "I73.00 M94.1", "LV": "L95.0", "PAN": "M30.0",
     "SPD": "L13.1", "SPP": "L41.3", "NLD": "L92.1", "CMN": "D22.9 Q82.5", "IDN": "D22.9", "DN": "D22.9 E11.21", "IH": "D18.01 K40.90", "GW": "A63.0", "VV": "B07.8 I83.90", "SU": "L56.3",
     "MPE": "L27.0 J91.0", "HLD": "E78.5 M51.26", "DLP": "E78.5", "PEP": "O26.86", "ICP": "O26.619", "TE": "L65.0", "AN": "L83", "VZV": "B02.9 B01.9", "PG": "L88 L98.0",
-    "CAD": "I25.10 L57.1", "EPP": "E80.0", "PCT": "E80.1", "ALCL": "C86.6 C84.60", "RPC": "L87.1", "ACA": "L90.4",
+    "HAE": "D84.1", "PV": "L10.0 B36.0", "IBD": "K50.90 K51.90", "CRC": "C18.9 C20 C19", "CAD": "I25.10 L57.1", "EPP": "E80.0", "PCT": "E80.1", "ALCL": "C86.6 C84.60", "RPC": "L87.1", "OM": "B35.1 H66.90", "HT": "I10 E06.3", "PD": "G20 Z99.2", "PU": "L89.90 K27.9", "CD": "L25.9 K50.90", "ACA": "L90.4",
 }.items()}
 
 #: 皮膚科病歷上只有一個意思的寫法：讀病歷和快查都直接用

@@ -102,7 +102,7 @@ def test_synonyms_from_the_public_lists_are_found(find, read):
 @pytest.mark.parametrize("text, codes", [
     ("A: PsO", ["L40.9"]), ("A: PSO", []), ("A: SCCIS", ["D04.9"]), ("A: CCCA", ["L66.8"]), ("A: ISK", ["L82.0"]), ("A: DFU", ["E11.621"]), ("A: IgAV", ["D69.0"]),
     ("A: infantile hemangioma", ["D18.01"]), ("A: intrahepatic cholestasis of pregnancy", ["O26.619"]),
-    ("A: NF", []), ("A: DN", []), ("A: HLD", []), ("A: CAD", []), ("A: BD", ["M35.2"]),            # 有好幾種意思的不自動猜
+    ("A: NF", []), ("A: DN", []), ("A: HLD", []), ("A: CAD", []), ("A: BD", []), ("A: DCM", []),       # 有好幾種意思的不自動猜
 ])
 def test_only_abbreviations_with_one_meaning_are_read(read, text, codes):
     assert read(text) == codes

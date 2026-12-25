@@ -13,8 +13,10 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import zip_longest
 
-from . import catalog, general, shorthand, sites, specialty, words
+from . import catalog, general, places, shorthand, sites, specialty, words
+from . import names as reviewed
 from .book import Book, only_old, visit
+from .notes import Reader
 
 _ICD10 = re.compile(r"[a-z]\d[0-9a-z]?(?:\.?[0-9a-z]{0,4})?")
 _ICD9 = re.compile(r"\d{3}(?:\.?\d{0,2})?|v\d{2}(?:\.?\d{0,2})?|e\d{3}(?:\.?\d)?")
@@ -44,8 +46,8 @@ class Found:
 
 class Search:
     def __init__(self, book: Book, score: Callable[[str], float] = lambda _name: 0.0,
-                 ticked: Callable[[], Iterable[str]] = lambda: specialty.DEFAULT) -> None:
-        self._book, self._score, self._ticked = book, score, ticked
+                 ticked: Callable[[], Iterable[str]] = lambda: specialty.DEFAULT, reader: Callable[[], Reader | None] = lambda: None) -> None:
+        self._book, self._score, self._ticked, self._reader = book, score, ticked, reader
 
     # ── 一個詞對上哪些代碼 ──
     def _codes(self, token: str) -> dict[int, int]:
@@ -129,6 +131,16 @@ class Search:
     @cached_property
     def _short(self) -> dict[str, tuple[str, ...]]:
         return {one.name: one.codes for one in self._book.more_short}
+
+    @cached_property
+    def _reviewed(self) -> dict[str, tuple[str, ...]]:
+        """逐條審過的病名 → 代碼（要看部位的是那一組）；有好幾種意思的全部列出來。"""
+        book = self._book
+        found = {words.clean(name): tuple(codes.split()) for name, codes in reviewed.many().items()}
+        for code, said in reviewed.rows():
+            group = book.groups[book.row[code]]
+            found |= dict.fromkeys(map(words.clean, said), (f"@{group}" if group else code,))
+        return found
 
     def _listed(self, tokens: list[str]) -> dict[int, int]:
         """用索引裡的同義詞、舊病名找；打到一半也行。多出來的字越少越準。"""
@@ -224,7 +236,28 @@ class Search:
         return all(sites.from_word(t)[0] for t in tokens), not found, found
 
     def find(self, query: str, visits: str = "A", limit: int = 200) -> Found:
-        """`visits`：外傷代碼要列哪一種照護；空字串是全部。"""
+        """`visits`：外傷代碼要列哪一種照護；空字串是全部。
+
+        打的是一整個病名時，用讀病歷的同一套規則解讀，兩邊的答案才會一樣；它認得的排最前面，其他照舊列在後面。
+        """
+        first = self._as_in_a_note(query)
+        result = self._find(query, visits, limit, relax=not first)
+        if not first or result.items[:1] == first[:1]:
+            return result
+        items = [*first, *(name for name in result.items if name not in first)]
+        return replace(result, items=items[:limit], total=max(result.total, len(items)), note="" if result.note != _MANY else _MANY)
+
+    def _as_in_a_note(self, query: str) -> list[str]:
+        """把打的字當成病歷上的診斷來讀；審過的寫法、縮寫、代碼照原來的搜尋。"""
+        reader, query = self._reader(), query.strip()
+        if reader is None or len(query) < 3 or words.clean(query) in self._reviewed or query.upper() in catalog.SHORT or any(_ICD10.fullmatch(t) or _ICD9.fullmatch(t) for t in words.tokens(query)):
+            return []
+        book, found = self._book, reader.name(query, tuple(self._ticked()))
+        placed = places.mentioned(query)
+        return list(dict.fromkeys(code if placed or not (group := book.groups[book.row[code]]) else f"@{group}" for code in found))
+
+    def _find(self, query: str, visits: str = "A", limit: int = 200, relax: bool = True) -> Found:
+        """`relax`：沒有全部符合的時候，要不要放寬（改拼字、拿掉一個詞）。"""
         typed = words.tokens(query)
         tokens = list(typed)
         if not tokens:
@@ -234,7 +267,8 @@ class Search:
         if not found:
             found = self._named(query)
         latin = all(token.isascii() for token in tokens)
-        meant = _MEANS.get(words.clean(query))                  # 自己訂的寫法優先，再來是索引
+        said = self._reviewed.get(words.clean(query), ())       # 審過的、自己訂的寫法優先，再來是索引
+        meant = said[0] if said else _MEANS.get(words.clean(query))
         exact = meant or (self._book.by_term.get(words.bag(query)) if latin and not placed and words.bag(query) not in general.NOT_FROM_INDEX else None)
         short = self._abbreviated(query)
         if not exact and not short:
@@ -243,18 +277,18 @@ class Search:
             placed = True
         if not found and latin:
             found = self._listed(tokens)
-        if not found and not exact and not short and latin:                   # 拼錯的英文：改對之後重找一次
+        if relax and not found and not exact and not short and latin:                   # 拼錯的英文：改對之後重找一次
             fixed = [token if self._one(token) else self._similar(token) for token in tokens]
-            if fixed != tokens and (better := self.find(" ".join(fixed), visits, limit)).items and not better.note:
+            if fixed != tokens and (better := self._find(" ".join(fixed), visits, limit)).items and not better.note:
                 return replace(better, note=f"找不到完全一樣的，改找「{' '.join(typed.get(t, t) for t in fixed)}」。")
-        if not found and not exact and not short and latin and not placed and (several := self._several(query, visits, limit)):
+        if relax and not found and not exact and not short and latin and not placed and (several := self._several(query, visits, limit)):
             return several
-        if not found and not exact and not short and latin:      # 「AK on forehead」：這個病的代碼不分部位
+        if relax and not found and not exact and not short and latin:      # 「AK on forehead」：這個病的代碼不分部位
             rest, mask = sites.split_english(query)
             rest = " ".join(part for part in rest.split() if part.lower() not in _LITTLE)
-            if mask and rest and (better := self.find(rest, visits, limit)).items and not better.note:
+            if mask and rest and (better := self._find(rest, visits, limit)).items and not better.note:
                 return replace(better, note=f"這個診斷的代碼不分部位，改找「{rest}」。")
-        if not found and not exact and not short:
+        if relax and not found and not exact and not short:
             found, note = self._relaxed(typed)
             placed = placed or any(sites.from_word(part)[0] for t in tokens for part in self._split(t))
         book, codes = self._book, self._book.codes
@@ -277,7 +311,7 @@ class Search:
                      and not meant and (name in _FIRST or name[:3] != exact[:3])]
             items = [*first, exact, *items[len(first):]]
         front: list[str] = []
-        if ours := catalog.SHORT.get(query.strip().upper()):    # 皮膚科常用的縮寫：先列我們的意思
+        if ours := catalog.SHORT.get(query.strip().upper()) or (said if len(said) > 1 else None):    # 皮膚科常用的縮寫：先列我們的意思
             front = [name if (name := "@" + book.groups[book.row[code]]) in items else code for code in ours]
             items = [*front, *(name for name in items if name not in front and name not in ours)]
             note = note or (_MANY if len(items) > 1 else "")
@@ -300,12 +334,12 @@ class Search:
     def _several(self, query: str, visits: str, limit: int) -> Found | None:
         """「psoriasis with psoriatic arthritis」這種一次打好幾個診斷：每一個都找得到才分開列，輪流放。"""
         spelled = " ".join(words.spelled_out(query.lower().split()))
-        if spelled != " ".join(query.lower().split()) and (whole := self.find(spelled, visits, limit)).items and not whole.note:
+        if spelled != " ".join(query.lower().split()) and (whole := self._find(spelled, visits, limit)).items and not whole.note:
             return whole
         parts = [part.strip() for part in _AND.split(query) if part.strip()]
         if not 1 < len(parts) < 5:
             return None
-        each = [self.find(part, visits, limit) for part in parts]
+        each = [self._find(part, visits, limit) for part in parts]
         if any(not one.items or one.note and one.note != _MANY for one in each):
             return None
         items = list(dict.fromkeys(name for row in zip_longest(*(one.items for one in each)) for name in row if name))
