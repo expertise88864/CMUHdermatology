@@ -116,17 +116,19 @@ class _Images:
         self.kept.append(image)
         return image
 
-    def frame(self, fill: str, edge: str, line: float = 1.0, wide: int = 96, tall: int = 40) -> tk.PhotoImage:
-        """按鈕、輸入框的圓角框。"""
+    def frame(self, fill: str, edge: str, line: float = 1.0, wide: int = 96, tall: int = 40, on: str = "") -> tk.PhotoImage:
+        """按鈕、輸入框的圓角框；`on` 是圓角外面的底色。"""
         radius = self.px(5)
         size, line = radius * 2 + 3, line * max(1.0, round(self._factor))
-        return self.paint(size, size, ((_box(size, size, radius), edge), (_box(size, size, radius, line), fill)), wide, tall)
+        ground = [(_box(size, size, 0), on)] if on else []
+        return self.paint(size, size, [*ground, (_box(size, size, radius), edge), (_box(size, size, radius, line), fill)], wide, tall)
 
-    def mark(self, fill: str, edge: str, tick: str = "", dot: bool = False) -> tk.PhotoImage:
+    def mark(self, fill: str, edge: str, tick: str = "", dot: bool = False, on: str = "") -> tk.PhotoImage:
         """勾選框；`dot` 是圓的（單選）。右邊留一點空，和文字隔開。"""
         side, gap = self.px(16), self.px(6)
         radius, line = side / 2 if dot else self.px(4), max(1.0, round(self._factor))
-        layers: list[_Layer] = [(_box(side, side, radius), edge), (_box(side, side, radius, line), fill)]
+        layers: list[_Layer] = [(_box(side + gap, side, 0), on)] if on else []
+        layers += [(_box(side, side, radius), edge), (_box(side, side, radius, line), fill)]
         if tick and dot:
             layers.append((_box(side, side, radius, side * 0.31), tick))
         elif tick:
@@ -404,6 +406,43 @@ def _classic(root: tk.Misc, images: _Images, font: Any) -> None:
         root.option_add(f"*{kind}.background", theme.SURFACE)
     root.option_add("*Listbox.activeStyle", "none")
     root.option_add("*Text.insertBackground", theme.INK)
+
+
+def coloured_ground(widget: tk.Misc, name: str, ground: str, quiet: tuple[str, str, str], primary: tuple[str, str, str], ink: str,
+                    edge: str = "") -> None:
+    """放在有顏色的底上的元件：`{name}.TButton`、`{name}.Primary.TButton`、
+    `{name}.TCombobox`、`{name}.TSpinbox`、`{name}.TCheckbutton`。
+
+    `quiet`、`primary` 是平常、滑鼠移過去、按下去的顏色；`edge` 是一般按鈕的邊，沒給就沒有。圖沒有透明的部分，所以每種底色要自己一組。
+    """
+    style = ttk.Style(widget)
+    images = getattr(widget.nametowidget("."), "_ui_widget_images", None)
+    if images is None or style.theme_use() != THEME or f"{name}.Quiet.face" in style.element_names():
+        return
+    border = images.px(5) + 1
+    size: Any = {"border": border, "padding": 0, "width": border * 2, "height": border * 2, "sticky": "nswe"}
+
+    def face(kind: str, plain: str, over: str, down: str, line: str = "") -> None:
+        style.element_create(f"{name}.{kind}.face", "image", images.frame(plain, line or plain, on=ground),
+                             ("pressed", images.frame(down, line or down, on=ground)), ("active", images.frame(over, line or over, on=ground)),
+                             ("focus", images.frame(plain, theme.LINK, on=ground)), **size)
+    face("Quiet", *quiet, edge)
+    face("Primary", *primary)
+    face("Field", theme.SURFACE, theme.SURFACE, theme.SURFACE, edge)
+    for kind, own in (("TButton", "Quiet"), ("Primary.TButton", "Primary"), ("TCombobox", "Field"), ("TSpinbox", "Field")):
+        layout: Any = style.layout(kind)
+        style.layout(f"{name}.{kind}", [(f"{name}.{own}.face", {"sticky": "nswe", "children": layout[0][1]["children"]})])
+        style.configure(f"{name}.{kind}", background=ground, foreground=ink)
+
+    def box(fill: str, line: str, tick: str = "") -> tk.PhotoImage:
+        return images.mark(fill, line, tick, on=ground)
+    style.element_create(f"{name}.mark", "image", box(theme.SURFACE, _CHECK_EDGE),
+                         ("selected", "active", box(_PRIMARY_HOVER, _PRIMARY_HOVER, theme.SURFACE)), ("selected", box(theme.LINK, theme.LINK, theme.SURFACE)),
+                         ("focus", box(theme.SURFACE, theme.LINK)), ("active", box(theme.WINDOW, theme.MUTED)), sticky="")
+    style.layout(f"{name}.TCheckbutton", [("Checkbutton.padding", {"sticky": "nswe", "children": [
+        (f"{name}.mark", {"side": "left", "sticky": ""}),
+        ("Checkbutton.focus", {"side": "left", "sticky": "", "children": [("Checkbutton.label", {"sticky": "nswe"})]})]})])
+    style.configure(f"{name}.TCheckbutton", background=ground, foreground=ink, focuscolor=ground)
 
 
 def scrolled_text(parent: tk.Misc, **options: Any) -> tk.Text:

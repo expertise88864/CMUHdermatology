@@ -302,7 +302,7 @@ def test_win_is_recorded_once_and_hint_excludes(tk_root, tmp_path):
 
         w.new_game()
         w.hint()
-        assert w.hinted and w._hint_item is not None
+        assert w.hinted and w.hint_at is not None
         g = w.game
         for x, y, c in [(3, 7, BLACK), (4, 7, BLACK), (5, 7, BLACK), (6, 7, BLACK),
                         (0, 0, WHITE), (2, 0, WHITE), (4, 0, WHITE), (6, 0, WHITE)]:
@@ -316,19 +316,25 @@ def test_win_is_recorded_once_and_hint_excludes(tk_root, tmp_path):
 
 
 def test_two_player_mode_and_board_options(tk_root, tmp_path):
+    from cmuh_common.gomoku import ui as UI
     w, path = _window(tk_root, tmp_path, opponent="two")
     try:
-        assert not w.vs_ai and str(w.side_box.cget("state")) == "disabled"
+        assert not w.vs_ai
+        buttons = len([box for box in w.hits if box[0] > UI.PANEL_X])
+        w.set_option(level="easy")
+        assert len([box for box in w.hits if box[0] > UI.PANEL_X]) == buttons + 2      # 兩人對下時不能選執子
+        w.set_option(level="two")
         assert w.play(0) and w.play(1) and not w.thinking and len(w.game.moves) == 2
         w.undo()
         assert w.game.moves == [0]
-        w.size_box.current(1)
-        w.rule_box.current(1)
-        w.theme_box.current(1)
-        w.new_game()
+        game = w.game
+        w.set_theme("mite")
+        assert w.game is game                                  # 換棋子的樣子不會丟掉這一局
+        w.set_option(rule="exact")
+        w.set_option(size=19)
         assert w.game.size == 19 and w.game.rule == "exact"
         assert w.play(w.game.idx(9, 9))
-        w._draw()
+        w.render()
         assert w.cell_at(*w._xy(w.game.idx(3, 4))) == w.game.idx(3, 4)
         assert w.cell_at(-50, 5) is None
         prefs = json.loads(path.read_text(encoding="utf-8"))["prefs"]
@@ -404,21 +410,19 @@ def test_hinted_win_replayed_after_undo_rewards_pet_once(tk_root, tmp_path):
 
 
 def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
-    """使用者 2026-12-08:棋盤太小、要能全螢幕。棋盤跟著畫布大小縮放並置中,點擊座標一起換算。"""
-    from cmuh_common.gomoku import ui as UI
+    """使用者 2026-12-08:棋盤太小、要能全螢幕。棋盤跟著視窗放大，點哪裡就下在哪裡。"""
     w, _path = _window(tk_root, tmp_path, opponent="two")
     try:
         tk_root.update()
-        assert w.z >= w.kd * UI.ZOOM_DEFAULT - .05                # 預設比原本大
-        small = w.z
-        w.cv.configure(width=1400, height=1100)
-        w.win.geometry("")
-        tk_root.update()
-        w._fit()
-        assert w.z > small                                         # 視窗變大,棋盤跟著變大
-        i = w.game.idx(7, 7)
-        x, y = w._xy(i)
-        assert w.cell_at(x, y) == i and w.ox >= 0 and w.oy >= 0
+        small = w.s
+        w.win.geometry(f"{w.win.winfo_width() + 120}x{w.win.winfo_height() + 90}")
+        _pump(tk_root, .4)
+        assert w.s > small and w._board[0][0] == round(604 * w.s)
+        for i in (0, w.game.idx(7, 7), w.game.idx(14, 14)):
+            w.click_at(*w._xy(i))
+        assert w.game.moves == [0, w.game.idx(7, 7), w.game.idx(14, 14)]
+        w.click_at(*w._xy(0))                                  # 已經有子：不會動
+        assert len(w.game.moves) == 3
         w.toggle_fullscreen(True)
         tk_root.update()
         assert w.fullscreen
@@ -429,39 +433,47 @@ def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
         w.close()
 
 
-def test_resize_keeps_hit_test_in_sync_shrinks_to_fit_and_keeps_manual_size(tk_root, tmp_path):
-    """外審第 1 輪:慢慢拖不能讓點擊與畫面錯開;縮小視窗整盤都要放得下;手動拉大後開新局不縮回。"""
+def test_pointing_shows_a_stone_only_where_one_can_go(tk_root, tmp_path):
+    from types import SimpleNamespace
     w, _path = _window(tk_root, tmp_path, opponent="two")
     try:
         tk_root.update()
-        size = {"w": 500, "h": 400}
-        w.cv.winfo_width = lambda: size["w"]
-        w.cv.winfo_height = lambda: size["h"]
-        for _ in range(40):                                   # 一次寬 1 px
-            size["w"] += 1
-            w._fit()
-            i = w.game.idx(14, 14)
+
+        def at(i):
             x, y = w._xy(i)
-            lines = [w.cv.coords(it) for it in w.cv.find_all() if w.cv.type(it) == "line"]
-            assert any(abs(c[1] - y) < .01 for c in lines if c[1] == c[3])   # 畫出來的線就在算出來的位置
-            assert w.cell_at(x, y) == i
-        size["w"], size["h"] = 240, 240                       # 縮小:整盤放得下
-        w._fit()
-        assert w._side(w.z) <= 240 + .5
-        size["w"], size["h"] = 300, 49                        # 外審第 2 輪:不到 50 px 也要整盤放得下
-        w._fit()
-        assert w._side(w.z) <= 49.5
-        size["w"], size["h"] = 300, 20                        # 外審第 3 輪:再小也照實際比例
-        w._fit()
-        assert w._side(w.z) <= 20.5
-        del w.cv.winfo_width, w.cv.winfo_height
-        big = min(w.win.winfo_screenwidth(), w.win.winfo_screenheight()) - 80   # CI 螢幕可能只有 1024 寬
-        w.win.geometry(f"{big}x{big - 40}")                   # 像使用者拖拉放大
-        tk_root.update()
-        assert not w._auto_sized()
-        before = w.win.winfo_width()
-        w.new_game()
-        tk_root.update()
-        assert abs(w.win.winfo_width() - before) <= 2         # 開新局不縮回
+            w._motion(SimpleNamespace(x=w.ox + x * w.s, y=w.oy + y * w.s))
+            return w.cv.find_withtag("ghost")
+        assert len(at(40)) == 1
+        w.play(40)
+        assert not w.cv.find_withtag("ghost") and not at(40)
+        assert len(at(41)) == 1
+        w._motion(SimpleNamespace(x=w.ox + 700 * w.s, y=w.oy + 300 * w.s))       # 移到右邊的面板
+        assert not w.cv.find_withtag("ghost")
+    finally:
+        w.close()
+
+
+def test_bad_saved_choices_fall_back(tk_root, tmp_path):
+    from cmuh_common.gomoku import ui
+    path = tmp_path / "gomoku_stats.json"
+    path.write_text(json.dumps({"prefs": {"opponent": "?", "side": "1", "rule": 3, "size": 17, "theme": None}}), encoding="utf-8")
+    w = ui.GomokuWindow(tk_root, stats_path=str(path))
+    try:
+        assert (w.level, w.human, w.rule, w.size, w.theme_id) == ("normal", BLACK, "free", 15, "wood")
+    finally:
+        w.close()
+
+
+def test_the_tally_counts_the_game_that_just_ended(tk_root, tmp_path):
+    w, _path = _window(tk_root, tmp_path, opponent="easy")
+    try:
+        g = w.game
+        for x, y, c in [(3, 7, BLACK), (4, 7, BLACK), (5, 7, BLACK), (6, 7, BLACK),
+                        (0, 0, WHITE), (2, 0, WHITE), (4, 0, WHITE), (6, 0, WHITE)]:
+            g.cells[g.idx(x, y)] = c
+            g.moves.append(g.idx(x, y))
+        w.play(g.idx(7, 7))
+        texts = [w.cv.itemcget(item, "text") for item in w.cv.find_all() if w.cv.type(item) == "text"]
+        assert any(text.startswith("贏 1　輸 0") for text in texts)
     finally:
         w.close()

@@ -77,6 +77,7 @@ class NonogramWindow(PuzzleWindow):
         self.game = nonogram.Game(rows, cols, sol)
         self.start_clock()
         self.recorded = False
+        self.render()
         self._tick()
 
     def _geom(self) -> tuple:
@@ -88,7 +89,6 @@ class NonogramWindow(PuzzleWindow):
         return left + clue_w, top + clue_h, cell, clue_w, clue_h
 
     def _tick(self) -> None:
-        self.render()
         if self.done_secs is None:
             txt = f"用時 {self.clock_text()}　塗錯 {self.game.mistakes} 次"
             if self.day and self.store.daily_time("nonogram", f"{self.mode}|{self.day}"):
@@ -144,12 +144,12 @@ class NonogramWindow(PuzzleWindow):
             done = g.line_done(row=r)
             txt = " ".join(str(n) for n in g.rows[r])
             cv.create_text(gx - 8, gy + r * cell + cell / 2, text=txt, anchor="e",
-                           fill="#b0a99a" if done else "#3e3a33", font=(FONT, self.fs(11), "bold"))
+                           fill="#b0a99a" if done else "#3e3a33", font=(FONT, self.fs(12.5), "bold"))
         for c in range(g.w):
             done = g.line_done(col=c)
             for k, n in enumerate(reversed(g.cols[c])):
                 cv.create_text(gx + c * cell + cell / 2, gy - 14 - k * 22, text=str(n),
-                               fill="#b0a99a" if done else "#3e3a33", font=(FONT, self.fs(11), "bold"))
+                               fill="#b0a99a" if done else "#3e3a33", font=(FONT, self.fs(12.5), "bold"))
         for i, m in enumerate(g.marks):
             r, c = divmod(i, g.w)
             x, y = gx + c * cell, gy + r * cell
@@ -176,14 +176,14 @@ class NonogramWindow(PuzzleWindow):
         cv.create_rectangle(px, 222, px + 264, 232, fill="#e6dac0", outline="")
         if have:
             cv.create_rectangle(px, 222, px + 264 * have / want, 232, fill="#7a5a48", outline="")
-        cv.create_text(px, 252, text=f"塗了 {have} 格，共 {want} 格", anchor="w", fill="#6d6457", font=(FONT, self.fs(10)))
+        cv.create_text(px, 252, text=f"塗了 {have} 格，共 {want} 格", anchor="w", fill="#6d6457", font=(FONT, self.fs(11.5)))
         game_table.heading(self, px, 308, "玩法")
         cv.create_text(px, 328, text="左鍵塗黑，右鍵打叉，再點一次取消。\n按住拖過去可以一次塗好幾格。\n做完的那一排，數字會變淡。", anchor="nw", fill="#6d6457",
-                       font=(FONT, self.fs(10)))
+                       font=(FONT, self.fs(11.5)))
         best = self.store.best("nonogram", self.mode)
         if best:
             cv.create_text(px, 548, anchor="w", text=f"這個大小最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#6d6457",
-                           font=(FONT, self.fs(10)))
+                           font=(FONT, self.fs(11.5)))
 
     def scene_ready(self) -> None:
         self._line_up(*self._mouse)

@@ -84,14 +84,14 @@ class ScaledGameWindow(Resumable):
         # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉。
         # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把按鈕擠出視窗
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
-        self.msg, self.foot = game_table.foot_bar(self.win, self.kd)
+        self.msg, self.foot = game_table.foot_bar(self.win, self.kd, game_table.foot_shade(self.BG, self.FELT))
         self.cv = tk.Canvas(self.win, width=int(self.W * self.kd), height=int(self.H * self.kd),
                             highlightthickness=0, bd=0, bg=self.BG)
         self.cv.pack(fill="both", expand=True)
         redraw_on_resize(self.cv, self.render)
         self.cv.bind("<Button-1>", self._click)
-        ttk.Button(self.foot, text="收起 Esc", command=self.hide, width=8).pack(side="right")
-        ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7).pack(side="right", padx=(0, 4))
+        ttk.Button(self.foot, text="收起 Esc", command=self.hide, width=8, style=game_table.foot_style(self.foot)).pack(side="right")
+        ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7, style=game_table.foot_style(self.foot)).pack(side="right", padx=(0, 4))
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.hits: list = []
@@ -104,7 +104,9 @@ class ScaledGameWindow(Resumable):
 
     def button(self, text: str, cmd: Callable[[], None]) -> Any:
         from tkinter import ttk
-        button = ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text) + 1))
+
+        from . import game_table
+        button = ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text) + 1), style=game_table.foot_style(self.foot))
         button.pack(side="right", padx=(0, 4))
         keep_buttons(self.foot)
         return button

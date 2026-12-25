@@ -214,9 +214,9 @@ def test_card_table_gomoku_and_minesweeper_have_the_overlay(tk_root, tmp_path):
         game.winner = g.human                                           # over 由 winner 推出
         g._finish()
         _pump(tk_root, .7)
-        fx = g._fx()
+        fx = g.fx
         assert fx.state == "full" and fx.title == "五子連珠！"
-        g._draw()
+        g.render()
         assert g.cv.find_withtag("fx")
         g.new_game()
         assert fx.state is None

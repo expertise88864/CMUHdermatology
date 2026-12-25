@@ -9,7 +9,7 @@ from collections.abc import Callable
 from tkinter import ttk
 from typing import Any, NamedTuple
 
-from . import cardart, game_art
+from . import cardart, game_art, ui_widgets
 from . import ui_theme as theme
 
 FONT = "Microsoft JhengHei UI"
@@ -19,15 +19,53 @@ _SLIDE_MS, _FRAME_MS = 180, 15
 
 # ── 下方的說明列 ──────────────────────────────────────────────────────
 
-def foot_bar(win: Any, kd: float) -> tuple[Any, Any]:
-    """一行說明，下面一列按鈕；回傳 (說明的標籤, 按鈕列)。說明再長也不會把按鈕擠出視窗。"""
-    box = ttk.Frame(win, padding=(int(14 * kd), int(8 * kd), int(12 * kd), int(8 * kd)))
+def foot_bar(win: Any, kd: float, shade: str = "") -> tuple[Any, Any]:
+    """一行說明，下面一列按鈕；回傳 (說明的標籤, 按鈕列)。說明再長也不會把按鈕擠出視窗。
+
+    `shade` 是桌面的顏色：說明列接著同一個顏色，不會像桌子下面多一條白紙。
+    """
+    name = ground(win, shade or theme.SURFACE)
+    box = ttk.Frame(win, padding=(int(14 * kd), int(8 * kd), int(12 * kd), int(10 * kd)), style=f"{name}.TFrame")
     box.pack(side="bottom", fill="x")
-    message = ttk.Label(box, text="", foreground=theme.INK, font=(FONT, 11), padding=0, wraplength=int(520 * kd))
+    message = ttk.Label(box, text="", font=(FONT, 11), padding=0, wraplength=int(520 * kd), style=f"{name}.TLabel")
     message.pack(side="top", anchor="w")
-    foot = ttk.Frame(box)
+    foot = ttk.Frame(box, style=f"{name}.TFrame")
     foot.pack(side="top", fill="x", pady=(int(6 * kd), 0))
     return message, foot
+
+
+def ground(win: Any, shade: str) -> str:
+    """準備放在 `shade` 這個底色上的一組樣式，回傳名稱（`{名稱}.TFrame`、`.TLabel`、`.TButton`……）。"""
+    name = f"Foot{shade[1:]}"
+    style = ttk.Style(win)
+    dark = sum(int(shade[i:i + 2], 16) * part for i, part in ((1, .3), (3, .59), (5, .11))) < 128
+    style.configure(f"{name}.TFrame", background=shade)
+    style.configure(f"{name}.TLabel", background=shade, foreground="#f6ecd8" if dark else theme.INK)
+    if dark:
+        ui_widgets.coloured_ground(win, name, shade, ("#f5ebd6", "#fffaf0", "#e2d3b4"), ("#eebb4a", "#f8cf6e", "#d29f2e"), "#3f2f25")
+    else:
+        over, down, edge = (cardart._mix(shade, "#000000", part) for part in (.03, .1, .16))
+        ui_widgets.coloured_ground(win, name, shade, ("#ffffff", over, down), ("#35699a", "#234e75", "#1b3d5c"), theme.INK, edge)
+    return name
+
+
+def put_on(part: Any, name: str) -> None:
+    """`part` 和裡面的每個 ttk 元件都換成 `ground` 那一組樣式。"""
+    kind = part.winfo_class()
+    if kind in ("TFrame", "TLabel", "TButton", "TCombobox", "TSpinbox", "TCheckbutton"):
+        part.configure(style=f"{name}.{kind}")
+    for child in part.winfo_children():
+        put_on(child, name)
+
+
+def foot_shade(ground: str, felt: object) -> str:
+    """說明列的顏色：木桌是桌邊的深木色，絨布桌深一點，其他和背景一樣。"""
+    return "#3a2313" if felt == "wood" else cardart._mix(ground, "#000000", .3) if felt else ground
+
+
+def foot_style(foot: Any, kind: str = "TButton") -> str:
+    """放在說明列裡的東西要用的樣式：圓角外面才會是說明列的顏色。"""
+    return str(foot.cget("style")).replace("TFrame", kind)
 
 
 # ── 滑鼠移過去 ────────────────────────────────────────────────────────

@@ -66,10 +66,12 @@ class PuzzleWindow(ScaledGameWindow):
             raise ValueError("不是今天的每日一題")
         super().restore(state)
         self.start_clock(float(state["secs"]))
+        self.render()
         self._tick()
 
     def today_text(self) -> str:
         return self._today().isoformat()
 
     def _tick(self) -> None:
+        """每秒更新用時；盤面沒有變，不重畫。"""
         raise NotImplementedError

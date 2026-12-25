@@ -130,9 +130,9 @@ def test_gomoku_window_shows_it_and_replays_from_there(tk_root, tmp_path):
         size, moves = lost_gomoku()
         for i in moves:
             assert w.game.play(i)
-        w._draw()
+        w.render()
         w._after_move()
-        assert w._fx()._look[0] == "看關鍵一手"
+        assert w.fx._look[0] == "看關鍵一手"
         w.show_turning()
         wait_for(tk_root, lambda: w.turning is not None)
         assert "第 7 手是關鍵" in w.msg.cget("text") and w._again.winfo_manager()
@@ -300,10 +300,10 @@ def test_a_dragged_board_gets_its_picture_when_the_window_rests(tk_root, tmp_pat
         width, height = w.win.winfo_width(), w.win.winfo_height()
         w.win.geometry(f"{width + 90}x{height + 90}")
         end = time.monotonic() + 10
-        while (w._board[0] == first or w._settling) and time.monotonic() < end:
+        while w._board[0] == first and time.monotonic() < end:
             tk_root.update()
             time.sleep(.01)
-        assert w._board[0][0] == round(w._side(w.z)) != first[0]
+        assert w._board[0][0] == round(604 * w.s) != first[0]
     finally:
         w.close()
 

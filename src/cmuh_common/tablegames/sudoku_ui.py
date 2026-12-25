@@ -64,6 +64,7 @@ class SudokuWindow(PuzzleWindow):
         self.start_clock()
         self.recorded = False
         self.sel = next((i for i in range(81) if not puzzle[i]), 0)
+        self.render()
         self._tick()
 
     def resumed(self) -> None:
@@ -78,7 +79,6 @@ class SudokuWindow(PuzzleWindow):
         return f"{dict(MODES)[self.mode]}，還有 {left} 格"
 
     def _tick(self) -> None:
-        self.render()
         g = self.game
         txt = f"用時 {self.clock_text()}　填錯 {g.mistakes} 次"
         if self.mode == "daily" and self.store.daily_time("sudoku", self.day):

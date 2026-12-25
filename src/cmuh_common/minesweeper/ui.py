@@ -154,6 +154,7 @@ class MinesweeperWindow(Resumable):
         self.rule = ttk.Label(self.win, text="", foreground=theme.MUTED, wraplength=int(520 * self.kd), justify="left",
                               padding=(8, 0, 8, 8))
         self.rule.pack(fill="x")
+        self._bands = top, foot, self.rule
 
         self.mode_box.current(self._index(self.mode_ids, prefs.get("mode"), 0))
         self.diff_box.current(self._index(self.diff_ids, prefs.get("diff"), 0))
@@ -373,6 +374,9 @@ class MinesweeperWindow(Resumable):
         self.cv.configure(bg=th["bg"])
         for part in (self.bar, self.face, *self._captions):
             part.configure(bg=th["bg"])
+        name = game_table.ground(self.win, th["bg"])           # 上面的選單、下面的說明和棋盤同一個底色
+        for part in self._bands:
+            game_table.put_on(part, name)
         self.cv.delete("all")
         self.items = []
         self._lit = None

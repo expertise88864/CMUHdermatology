@@ -93,6 +93,17 @@ def test_a_sliding_card_ends_in_its_place_and_stops_when_redrawn(play, tk_root):
     assert not w.slide._job
 
 
+@pytest.mark.parametrize("game_id", ["sudoku", "nonogram"])
+def test_the_clock_does_not_redraw_the_board(play, monkeypatch, game_id):
+    w = play(game_id)
+    drawn = []
+    monkeypatch.setattr(w, "render", lambda: drawn.append(1))
+    w._tick()
+    assert not drawn and "用時" in w.msg.cget("text")
+    w.start(w.mode)
+    assert drawn
+
+
 def test_closing_the_window_stops_a_sliding_card(play, tk_root, monkeypatch):
     w = play("sudoku")
     w.cv.create_rectangle(100, 100, 120, 120, tags="fresh")
@@ -288,3 +299,28 @@ def test_every_card_of_the_dinner_mystery_has_its_own_picture():
     pictures = {deduction_art.icon(card, 32).tobytes() for card in deduction.ALL_CARDS}
     assert len(pictures) == len(deduction.ALL_CARDS) == len(deduction_art.DRAW)
     assert deduction_art.icon("大廳", 27, True).size == (27, 27)
+
+
+@pytest.mark.parametrize("game_id, shade", [("gomoku", "#3a2313"), ("bigtwo", "#15422c"), ("sudoku", "#eef2f5")])
+def test_the_strip_under_the_table_has_its_colour(tk_root, tmp_path, monkeypatch, game_id, shade):
+    """按鈕的圓角外面也要是桌面的顏色：圖沒有透明的部分，用錯會露出白色的角。"""
+    from tkinter import ttk
+
+    from cmuh_common import game_launcher, paths, ui_widgets
+    monkeypatch.setattr(paths, "get_conf_path", lambda name: str(tmp_path / name))
+    before = ttk.Style(tk_root).theme_use()
+    style = ui_widgets.install(tk_root)
+    window = game_launcher.Launcher(tk_root)._build(game_id)
+    try:
+        assert style.lookup(window.foot.cget("style"), "background") == shade == style.lookup(window.msg.cget("style"), "background")
+        name = f"Foot{shade[1:]}"
+        for part in window.foot.winfo_children():
+            assert part.cget("style").startswith(name), part
+            if part.winfo_class() == "TButton":
+                assert style.layout(part.cget("style"))[0][0].startswith(name)
+        images = tk_root.nametowidget(".")._ui_widget_images
+        corner = images.frame("#f5ebd6", "#f5ebd6", on=shade).get(0, 0)
+        assert corner == tuple(int(shade[i:i + 2], 16) for i in (1, 3, 5))
+    finally:
+        window.close()
+        style.theme_use(before)

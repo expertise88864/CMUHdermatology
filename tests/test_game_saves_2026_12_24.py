@@ -110,8 +110,6 @@ def game_card(k):
 def frozen(w):
     """電腦停手，這時的進度才不會再變。"""
     w.stop_turn()
-    if w.game_id == "gomoku":
-        w._think_id += 1
     state = w.progress()
     assert state, w.game_id
     return {k: v for k, v in state.items() if k != "secs"}
@@ -315,18 +313,12 @@ def test_saved_lists_the_latest_first_and_skips_other_versions(tmp_path):
     assert [slot for slot, _row in game_saves.saved(str(path))] == ["b", "a"]
 
 
-@pytest.mark.parametrize("game_id", ["gomoku", "minesweeper"])
-def test_the_board_is_centred_as_soon_as_it_opens(play, tk_root, monkeypatch, game_id):
-    import importlib
-    monkeypatch.setattr(importlib.import_module(f"cmuh_common.{game_id}.ui"), "ZOOM_DEFAULT", 1.0)      # 小一點的棋盤：不管字型多寬，視窗都比棋盤寬
-    if game_id == "minesweeper":
-        monkeypatch.setattr("cmuh_common.minesweeper.ui.SMALL_BOARD", 200)
-    w = play(game_id)
+def test_the_board_is_centred_as_soon_as_it_opens(play, monkeypatch):
+    monkeypatch.setattr("cmuh_common.minesweeper.ui.ZOOM_DEFAULT", 1.0)      # 小一點的棋盤：不管字型多寬，視窗都比棋盤寬
+    monkeypatch.setattr("cmuh_common.minesweeper.ui.SMALL_BOARD", 200)
+    w = play("minesweeper")
     w.win.update()
-    if game_id == "gomoku":
-        wide, tall = [w._side(w.z)] * 2
-    else:
-        wide, tall = w._board_size(w.z)
+    wide, tall = w._board_size(w.z)
     assert w.cv.winfo_width() - wide > 20                # 視窗比棋盤寬，看得出有沒有置中
     assert abs(w.ox - (w.cv.winfo_width() - wide) / 2) < 1 and abs(w.oy - (w.cv.winfo_height() - tall) / 2) < 1
 

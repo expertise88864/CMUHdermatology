@@ -46,7 +46,7 @@ class CardTableWindow(Resumable):
         # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉(外審第 1 輪)。
         # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把「過」擠出視窗(外審第 2 輪)
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
-        self.msg, self.foot = game_table.foot_bar(self.win, self.kd)
+        self.msg, self.foot = game_table.foot_bar(self.win, self.kd, game_table.foot_shade(FELT[0], True))
         self.cv = tk.Canvas(self.win, width=int(W * self.kd), height=int(H * self.kd), highlightthickness=0,
                             bd=0, bg=FELT[0])
         self.cv.pack(fill="both", expand=True)
@@ -56,7 +56,7 @@ class CardTableWindow(Resumable):
                           ("提示", self.hint)) + ((("過", self.pass_turn), ("出牌", self.play_selected))
                                                 if game_id == "bigtwo" else ()):
             ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text)),
-                       style="Primary.TButton" if text == "出牌" else "TButton").pack(side="right", padx=(0, 4))
+                       style=game_table.foot_style(self.foot, "Primary.TButton" if text == "出牌" else "TButton")).pack(side="right", padx=(0, 4))
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
@@ -502,8 +502,8 @@ def level_box(foot: Any, records_path: str, game_id: str, changed: Callable[[str
     from .. import game_options
     names = players.levels(game_id)
     level = game_options.level(records_path, game_id, names)
-    ttk.Label(foot, text="牌友").pack(side="left", padx=(0, 6))
-    box = ttk.Combobox(foot, values=list(names.values()), state="readonly", width=5)
+    ttk.Label(foot, text="牌友", style=game_table.foot_style(foot, "TLabel")).pack(side="left", padx=(0, 6))
+    box = ttk.Combobox(foot, values=list(names.values()), state="readonly", width=5, style=game_table.foot_style(foot, "TCombobox"))
     box.set(names[level])
     box.pack(side="left")
 
