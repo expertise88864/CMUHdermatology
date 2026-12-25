@@ -88,16 +88,24 @@ def test_a_big_number_without_a_dose_in_front_is_left_alone():
     assert done.action == uvb.UvbAction.UPDATED and done.new_text.endswith("(1234) on (2026/12/21)")
 
 
-@pytest.mark.parametrize("yes", [True, False])
-def test_excimer_asks_the_same_question(monkeypatch, fake_his, yes):  # noqa: F811
-    day = (date.today() - timedelta(days=4)).strftime("%Y/%m/%d")
+def _excimer(monkeypatch, days, answers):
+    day = (date.today() - timedelta(days=days)).strftime("%Y/%m/%d")
     port, asked = FakeMemoPort(f"excimer light 600 mj/cm2 (1048) on ({day}), increase 50, MAX 900"), []
-    port.kind, before = "pure_excimer", port.text
+    port.kind = "pure_excimer"
     monkeypatch.setattr(main, "_excimer_identity_target_current", lambda _anchor, **_k: True)
-    monkeypatch.setattr(main, "_photo_confirm_yesno", lambda _hwnd, title, intro, reason, **_k: asked.append((title, reason)) or yes)
+    monkeypatch.setattr(main, "_photo_confirm_yesno", lambda _hwnd, title, *_a, **_k: asked.append(title.split(" - ")[0]) or answers.pop(0))
+    before = port.text
     result = main._update_uvb_dose_core("F2", strict=True, memo_port=port)
-    assert asked == [("Excimer 次數確認 - F2", "次數 1048 是正確的嗎？")]
+    assert answers == []                                            # every question was asked
+    return port, asked, result, port.text == before
+
+
+@pytest.mark.parametrize(("days", "before"), [(4, []), (40, ["Excimer 距上次照光時間過長"])])
+@pytest.mark.parametrize("yes", [True, False])
+def test_excimer_asks_the_same_question(monkeypatch, fake_his, days, before, yes):  # noqa: F811
+    port, asked, result, same = _excimer(monkeypatch, days, [True] * len(before) + [yes])
+    assert asked == [*before, "Excimer 次數確認"]
     if yes:
         assert result == main._F23_PURE_EXCIMER and "(1049)" in port.text
     else:                                                           # nothing at all: no dose, no identity
-        assert result is main._F23_PURE_EXCIMER_ABORTED and port.writes == [] and port.text == before
+        assert result is main._F23_PURE_EXCIMER_ABORTED and port.writes == [] and same

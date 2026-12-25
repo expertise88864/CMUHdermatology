@@ -75,6 +75,9 @@ def test_a_button_lights_up_and_a_disabled_one_does_nothing(play):
 
 def test_a_sliding_card_ends_in_its_place_and_stops_when_redrawn(play, tk_root):
     w = play("sudoku")
+    for event in ("<Configure>", "<Map>"):                       # 忙的電腦上視窗大小會晚到，中途重畫會清掉下面這一塊
+        w.cv.unbind(event)
+    pump(tk_root, .1)                                           # 已經排好的那一次先畫完
     w.cv.create_rectangle(100, 100, 120, 120, tags="fresh")
     w.slide.come("fresh", 50, -40)
     if not w.cv.winfo_viewable():

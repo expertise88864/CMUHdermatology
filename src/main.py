@@ -1680,19 +1680,28 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
     try:
         from cmuh_common.uvb_dose import UvbAction, update_uvb_in_text
         # route="excimer":醫師在並存視窗選了 Excimer → 只動 excimer 行(同欄的 UVB 行不動)
-        result = update_uvb_in_text(text, route=route)
-        counts: frozenset[int] = frozenset()
-        while result.count_to_confirm is not None:      # 次數 1000 以上：先問對不對；說不對就什麼都不動(含身份)
-            count = result.count_to_confirm
-            _confirmed = _photo_confirm_yesno(
-                main_hwnd, f"Excimer 次數確認 - {label}", "處置寫的照光次數很大",
-                result.confirm_reason or "", tag="Excimer", label=label)
-            check_stop()
-            if not _confirmed or count in counts:
-                logging.info("[%s][Excimer] 次數未確認 → 劑量與身份都不動", label)
-                return _F23_PURE_EXCIMER_ABORTED
-            counts |= {count}
-            result = update_uvb_in_text(text, route=route, confirmed_counts=counts)
+        counts: set[int] = set()
+
+        def compute(*, old_ok: bool = False):
+            """算一次；次數 1000 以上先問對不對。說不對回 None：什麼都不動(含身份)。"""
+            while True:
+                found = update_uvb_in_text(text, skip_dose_sanity=old_ok, skip_stale_check=old_ok,
+                                           route=route, confirmed_counts=frozenset(counts))
+                count = found.count_to_confirm
+                if count is None:
+                    return found
+                confirmed = _photo_confirm_yesno(
+                    main_hwnd, f"Excimer 次數確認 - {label}", "處置寫的照光次數很大",
+                    found.confirm_reason or "", tag="Excimer", label=label)
+                check_stop()
+                if not confirmed or count in counts:
+                    logging.info("[%s][Excimer] 次數未確認 → 劑量與身份都不動", label)
+                    return None
+                counts.add(count)
+
+        result = compute()
+        if result is None:
+            return _F23_PURE_EXCIMER_ABORTED
         if result.action == UvbAction.UPDATED and result.new_text:
             write_status = _write_excimer_memo_checked(
                 main_hwnd, memo_hwnd, text, result, label,
@@ -1732,8 +1741,9 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
             # 啟新熱鍵 → 兩流程並行操作 HIS(W1 力避)。移到 if 之前,涵蓋 Yes/No 兩分支。
             check_stop()
             if _confirmed:
-                result = update_uvb_in_text(
-                    text, skip_dose_sanity=True, skip_stale_check=True, route=route, confirmed_counts=counts)
+                result = compute(old_ok=True)
+                if result is None:
+                    return _F23_PURE_EXCIMER_ABORTED
                 if result.action == UvbAction.UPDATED and result.new_text:
                     write_status = _write_excimer_memo_checked(
                         main_hwnd, memo_hwnd, text, result, label,
