@@ -40,10 +40,12 @@ def test_uc02_dotted_date_not_first_time():
 
 
 def test_uc02_eight_digit_concat_not_first_time():
-    # (20260708) 8 位連寫日期，原本被當 count → 寫回 (20260709)
+    # (20260708) 8 位連寫日期，原本被當 count → 寫回 (20260709)；2026-12-25 起認得，當日期算間隔
     text = "UVB 500 mj/cm2 (20260708) add 30, MAX: 800"
     r, nt = _run(text)
-    assert r.action != "updated", f"8 位連寫被當無日期 first-time（UC-02）：{r.action} {nt!r}"
+    assert (r.last_date, r.days_diff) == (date(2026, 7, 8), 2), f"8 位連寫被當無日期 first-time（UC-02）：{r.action} {nt!r}"
+    assert nt == "UVB 530 mj/cm2 (20260710) add 30, MAX: 800"
+    assert _run(text.replace("20260708", "20260709"))[0].action == "too_close"
     assert "20260709" not in nt, f"日期樣數字被 +1（UC-02）：{nt!r}"
 
 

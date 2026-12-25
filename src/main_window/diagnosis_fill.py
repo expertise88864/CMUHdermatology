@@ -2,7 +2,7 @@
 
 使用者定案（2026-12-23）：
   * 一律先開視窗列出找到的診斷，醫師勾選並按「帶入」之後才輸入；
-  * 病歷裡的診斷全部列出（含每一個 r/o、三個月內較早日期的皮膚科診斷），先幫忙勾到合計 5 個，最多可以勾 6 個；
+  * 病歷裡的診斷全部列出（含每一個 r/o、三個月內較早日期的皮膚科診斷；超過三個月的收在一顆按鈕裡，點了才列），先幫忙勾到合計 5 個，最多可以勾 6 個；
   * 不確定的也列出來、附病歷原文、不先勾；病歷寫沒有的收在最下面一行，點開才看得到；
   * 視窗裡可以打字找其他診斷，加進來的先勾好；病歷裡沒找到診斷時也開視窗；
   * 病人原有的診斷留著；全部放不下 6 格時才可以取消勾選，而且空格不夠時才會被取代。
@@ -42,6 +42,7 @@ SUGGESTED, MOST = 5, 6
 EXISTING, OTHERS, ADDED = "原有診斷", "其他病史", "自己加的"
 LATEST, LASTING = "最近一次", "過去病史"
 UNSURE, REFUSED = "不確定，請對照病歷原文", "病歷寫沒有"
+OLD = "超過三個月"
 NAME = "帶入診斷碼"
 
 
@@ -126,14 +127,15 @@ class Chooser:
         self._extra = tk.Frame(page, background=theme.SURFACE)
         self._extra.pack(fill="x")
         self._ticks = [tk.BooleanVar(window, row.ticked) for row in rows]
-        left = [row for row in rows if row.group not in (EXISTING, OTHERS, UNSURE, REFUSED)]
+        left = [row for row in rows if row.group not in (EXISTING, OTHERS, UNSURE, REFUSED) and not row.when.endswith(OLD)]
+        old = [row for row in rows if row.when.endswith(OLD)]
         unsure, refused = ([row for row in rows if row.group == group] for group in (UNSURE, REFUSED))
         shown = len(left) + 2 * len(unsure)                 # 不確定的多一行原文
         meanings = Counter((row.text, row.quote) for row in unsure)
         dates = sum(1 for _when in itertools.groupby(left, key=lambda row: row.when))           # 每個日期多一行小標題
-        beside = len(rows) - len(left) - len(unsure) - len(refused)
+        beside = len(rows) - len(left) - len(old) - len(unsure) - len(refused)
         area, sheet = None, tk.Frame(page, background=theme.SURFACE)
-        if max(shown, beside) > self.SHOWN or shown + dates > self.SHOWN + 3:
+        if max(shown, beside) > self.SHOWN or shown + dates + 2 * len(old) > self.SHOWN + 3:
             area = ScrollArea(page, 5 * self.NAME)
             sheet = tk.Frame(area.body, background=theme.SURFACE)
         (area or sheet).pack(fill="both", expand=True)
@@ -193,13 +195,15 @@ class Chooser:
             button = theme.button(holder, title, unfold)
             button.pack(anchor="w", pady=(px(10), px(2)))
 
-        if left or unsure:
+        if left or unsure or old:
             main = tk.Frame(sheet, background=theme.SURFACE)
             main.grid(row=0, column=0, sticky="new", padx=(0, px(28)))
+            if not (left or unsure):                                    # 只有收起來的：先留好寬度，點開時右邊才不會跳
+                tk.Frame(main, width=px(self.TEXT + self.NAME + 122), height=1, background=theme.SURFACE).pack()
             open_groups = {row.group for row in left if row.ticked or row.when.startswith(LATEST)} or {row.group for row in left[:1]}
             early = [row for row in left if row.group not in open_groups] if len(left) > self.FOLD else []
             for some, title in (([row for row in left if row not in early], ""), (early, f"顯示較早的 {len(early)} 個"),
-                                (unsure, "")):
+                                (unsure, ""), (old, f"{OLD}的診斷（{len(old)}）")):
                 if some and title:
                     folded(main, some, title)
                 elif some:
@@ -226,7 +230,7 @@ class Chooser:
             self._refused(box, refused, fonts, tick, label)
         self._boxes = [made[n] for n in range(len(rows))]
         self._keys: list[ttk.Checkbutton] = []
-        order = [*left, *unsure, *(row for row in rows if row.group == OTHERS), *(row for row in rows if row.group == EXISTING and len(rows) > MOST)]
+        order = [*left, *unsure, *old, *(row for row in rows if row.group == OTHERS), *(row for row in rows if row.group == EXISTING and len(rows) > MOST)]
         self._number([n for n in map(rows.index, order) if made[n].master.winfo_manager()])
 
         def fit() -> None:
@@ -420,7 +424,8 @@ class DiagnosisFillMixin:
             reading = reader.sort_out(*chart.texts, have=[ten for ten, _nine in chart.codes if ten], ticked=self._specialties())
             logging.info("[診斷碼] 原有 %d 個，病歷找到 %d 個，不確定 %d 個，寫沒有 %d 個",
                          sum(any(pair) for pair in chart.codes), len(reading.found), len(reading.doubtful), len(reading.denied))
-            note = ("", "") if reading.found or reading.doubtful else self._nothing_new(chart, reader)
+            older = [one for one in reading.found if one.when.endswith(OLD)]
+            note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, bool(older))
             rows = self._decide(chart, reading, note)
             steps = plan(chart.codes, rows)
             if steps:
@@ -443,14 +448,16 @@ class DiagnosisFillMixin:
         return specialty.clean(saved.get("specialties", older) if isinstance(saved, dict) else older)
 
     @staticmethod
-    def _nothing_new(chart: Chart, reader: Reader) -> tuple[str, str]:
-        """病歷裡的診斷都輸入過了，和病歷裡沒有診斷，是兩回事。"""
+    def _nothing_new(chart: Chart, reader: Reader, older: bool = False) -> tuple[str, str]:
+        """病歷裡的診斷都輸入過了，和病歷裡沒有診斷，是兩回事。`older`：還有超過三個月的收在下面。"""
         history, signs, plan = chart.texts
-        if not reader.read(history, signs, plan):
-            return "病歷裡沒有找到診斷", "皮膚科診斷只看三個月內和沒寫日期的。"
+        found = [one for one in reader.read(history, signs, plan) if not one.when.endswith(OLD)]
+        below = "較早的收在下面，點開可以選。" if older else ""
+        if not found:
+            return "近三個月的病歷裡沒有找到診斷" if older else "病歷裡沒有找到診斷", below or "皮膚科診斷只看三個月內和沒寫日期的。"
         have = [ten for ten, _nine in chart.codes if ten]
         names = reader.names(have)
-        return "病歷裡的診斷都已經輸入了", "、".join(f"{names[code]} {code}" for code in have)
+        return ("近三個月的" if older else "病歷裡的") + "診斷都已經輸入了", "、".join(f"{names[code]} {code}" for code in have) + ("。" + below if older else "")
 
     def _decide(self, chart: Chart, reading: Reading, note: tuple[str, str]) -> list[Option]:
         """讓醫師勾選。取消時回空的。"""

@@ -12,6 +12,7 @@ import pytest
 from cmuh_common import shuttle, ui_theme as theme
 from main_window import shuttle_map, shuttle_page
 from main_window.shuttle_page import ShuttlePage
+from main_window.hotkey_status import HotkeyStatus
 from main_window.sidebar import PAGES, ShuttleLine, Sidebar
 
 LINE = {line.key: line for line in shuttle.LINES}
@@ -482,20 +483,25 @@ def test_the_line_in_the_side_bar(tk_root):
 
 @pytest.mark.parametrize("scale", [1.0, 1.25])
 def test_the_left_corner_lines_up(tk_root, scale):
-    """接駁車、值班、打卡、熱鍵共用同樣的兩條線（使用者 2026-12-25：左下角看起來亂）。"""
+    """值班、接駁車、燈號、鍵帽的左邊同一條線；三個燈號各對齊一欄鍵帽（使用者 2026-12-25 選的「丙」）。"""
     fonts = theme.Fonts(tk_root, scale)
     duty = [tuple(tk.StringVar(tk_root, text) for text in (head, "R3 甲乙丙", "丁戊己庚")) for head in ("今日(12/24 週四) 值班:", "當週(12/26 週六) 值班:")]
     bar = Sidebar(tk_root, fonts, lambda _page: None, duty, tk.StringVar(tk_root, "v1"))
-    bar.place(x=0, y=0, height=700)
+    bar.show_keys("F1–F3 照光　F4 醫令　F6 診斷碼")
+    bar.show_hotkeys(HotkeyStatus("ready", "熱鍵可用"))
+    bar.place(x=0, y=0, height=900)
     tk_root.update()
-    starts = {child.winfo_rootx() - bar.winfo_rootx() for child in bar._duty_box.winfo_children()}
-    ends = {child.winfo_rootx() + child.winfo_width() - bar.winfo_rootx() for child in bar._duty_box.winfo_children()}
-    texts = [i for i in bar.shuttle.find_all() if bar.shuttle.type(i) == "text"]
-    assert starts == {bar.shuttle.coords(i)[0] for i in texts} == {bar.lights.coords(i)[0] for i in (bar._clock, bar.light_in)}
-    assert len(starts) == 2 and max(ends) <= bar.winfo_width() and bar.lights.bbox(bar.text_out)[2] <= bar.winfo_width()
-    bar.show_keys("F1–F3 照光　F7 門診動態")
-    left = bar._hotkey.winfo_x()
-    assert {bar._keys.coords(i)[0] + left for i in bar._keys.find_all()} == starts == {bar._head.winfo_x() + left, bar._dot.winfo_x() + left}
+
+    def left(canvas, item):
+        return canvas.winfo_rootx() - bar.winfo_rootx() + canvas.coords(item)[0]
+
+    def first(canvas):
+        return min(left(canvas, i) for i in canvas.find_all() if canvas.type(i) == "text")
+
+    assert first(bar.duty) == first(bar.shuttle) == left(bar.lights, bar.light_in) == fonts.px(18)
+    lights = [left(bar.lights, bar.light_in), left(bar.lights, bar.light_out), left(bar._hotkey, bar._dot)]
+    caps = sorted({round(bar._keys.winfo_rootx() - bar.winfo_rootx() + min(bar._keys.coords(i)[::2])) for i in bar._keys.find_all() if bar._keys.type(i) == "polygon"})
+    assert lights == caps
     bar.destroy()
 
 
@@ -504,7 +510,20 @@ def test_the_order_of_the_pages():
     assert [page.title for page in PAGES] == ["總覽", "診斷書", "門診動態", "接駁車資訊", "小工具", "縮寫速寫", "休閒模式", "設定"]
 
 
-def test_opening_the_page_draws_it_once(tk_root):
+def _hold_the_late_drawing(page, monkeypatch):
+    """0.2 秒的保底改成手動觸發；忙碌的電腦排版會超過 0.2 秒，測試不能看運氣。"""
+    after, held = page.after, []
+
+    def later(ms, call=None, *args):
+        if call == page._draw_now:
+            held.append((ms, call))
+            return after(600_000, call)
+        return after(ms, call, *args)
+    monkeypatch.setattr(page, "after", later)
+    return held
+
+
+def test_opening_the_page_draws_it_once(tk_root, monkeypatch):
     """打開時版面由外到內一層一層變寬；排到一半就畫會多畫一次（2026-12-25 實測差 80–110 毫秒）。"""
     window = tk.Toplevel(tk_root)
     try:
@@ -517,6 +536,7 @@ def test_opening_the_page_draws_it_once(tk_root):
         window.update()
         book.select(tab)                                # 和主程式一樣：先換頁，才建這一頁
         opened = shuttle_page.ShuttlePage(tab, theme.Fonts(tab), lambda: datetime(2026, 12, 23, 17, 40))
+        _hold_the_late_drawing(opened, monkeypatch)
         drawn, show = [], opened.show
         opened.show = lambda: (drawn.append(opened._body.winfo_width()), show())
         opened.pack(fill="both", expand=True)
@@ -532,12 +552,13 @@ def test_a_size_that_never_settles_still_shows_the_page(tk_root, monkeypatch):
         window.geometry("1200x700+0+0")
         opened = shuttle_page.ShuttlePage(window, theme.Fonts(window), lambda: datetime(2026, 12, 23, 17, 40))
         monkeypatch.setattr(opened._area, "settled", lambda: False)
+        held = _hold_the_late_drawing(opened, monkeypatch)
         opened.pack(fill="both", expand=True)
         window.update()
+        assert not opened.map.find_all() and [ms for ms, _call in held] == [200]
+        opened._tick()                                  # 很慢的電腦：還沒排好，秒針就先走了
         assert not opened.map.find_all()
-        done = tk.BooleanVar(window)
-        window.after(400, done.set, True)
-        window.wait_variable(done)
+        held[0][1]()
         assert opened.map.find_all() and not opened._late
     finally:
         window.destroy()

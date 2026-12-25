@@ -1,4 +1,4 @@
-"""記住主視窗的大小、位置和上次看的頁面。"""
+"""記住主視窗的大小和位置；打開程式一律先看總覽的本週（使用者 2026-12-25）。"""
 import json
 import sys
 from types import SimpleNamespace
@@ -43,12 +43,11 @@ def test_the_smallest_window_fits_every_screen(factor, monitors, size):
 
 
 class _Window(WindowMemoryMixin):
-    def __init__(self, page="設定"):
-        self.root, self.opened, self.page = SimpleNamespace(
+    def __init__(self):
+        self.root, self.opened = SimpleNamespace(
             minsize=lambda *size: setattr(self, "smallest", size),
-            winfo_screenwidth=lambda: 1366, winfo_screenheight=lambda: 768), [], page
+            winfo_screenwidth=lambda: 1366, winfo_screenheight=lambda: 768), []
         self._shell_fonts = SimpleNamespace(factor=2.0)
-        self.notebook = SimpleNamespace(select=lambda: "t", tab=lambda _t, _k: self.page)
 
     def _open_page(self, title):
         self.opened.append(title)
@@ -75,43 +74,36 @@ def test_the_window_has_a_smallest_size_even_when_the_screens_are_unknown(desk, 
     assert window.smallest == (1229, 645) and desk.default
 
 
-def _open_and_close(page):
-    window = _Window(page)
+def _open_and_close():
+    window = _Window()
     window._restore_window()
     window._remember_window()
 
 
-def test_the_next_start_looks_like_the_last_one(desk):
-    _open_and_close("設定")
+def test_the_next_start_has_the_same_place_and_opens_the_overview(desk):
+    _open_and_close()
     assert desk.default == 1                    # 第一次用：主螢幕、最大化
+    assert json.loads(desk.file.read_text(encoding="utf-8")) == {"place": [100, 80, 1300, 900], "maximised": True}
+    desk.file.write_text('{"place": [100, 80, 1300, 900], "maximised": true, "page": "設定"}', encoding="utf-8")      # 舊版記下的頁不再用
     window = _Window()
     window._restore_window()
-    assert desk.put == [((100, 80, 1300, 900), True)] and window.opened == ["設定"] and desk.default == 1
-
-
-def test_games_are_not_what_opens_in_the_morning(desk):
-    _open_and_close("休閒模式")
-    assert json.loads(desk.file.read_text(encoding="utf-8"))["page"] == "總覽"
-    desk.file.write_text('{"page": "休閒模式"}', encoding="utf-8")
-    window = _Window()
-    window._restore_window()
-    assert window.opened == []
+    assert desk.put == [((100, 80, 1300, 900), True)] and window.opened == ["總覽"] and desk.default == 1
 
 
 def test_a_window_that_was_never_opened_keeps_what_was_saved(desk):
     """主程式開啟後先縮在工作列；沒打開就關掉（例如自動更新重啟）不可以蓋掉上次的位置。"""
-    _open_and_close("設定")
+    _open_and_close()
     before = desk.file.read_bytes()
     desk.place = ((0, 0, 700, 500), False)
     _Window()._remember_window()
     assert desk.file.read_bytes() == before
 
 
-def test_an_unknown_page_or_a_locked_file_never_stops_the_program(desk, monkeypatch):
+def test_a_damaged_or_locked_file_never_stops_the_program(desk, monkeypatch):
     desk.file.write_text('{"page": "以前的頁", "place": [1]}', encoding="utf-8")
     window = _Window()
     window._restore_window()
-    assert window.opened == [] and desk.default == 1
+    assert window.opened == ["總覽"] and desk.default == 1
 
     def locked(*_a):
         raise PermissionError("被鎖住")

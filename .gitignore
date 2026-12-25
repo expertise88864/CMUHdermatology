@@ -55,3 +55,10 @@ junit.xml
 
 # Local independent review evidence is not published to the website/repository.
 .claude-review/
+
+# 每月讀取門診表時留下的網頁
+tools/doctor_directory/pages*/
+tools/doctor_directory/names*.json
+tools/doctor_directory/monthly.log*
+tools/doctor_directory/departments.json
+tools/doctor_directory/doctor_list_unknown.txt

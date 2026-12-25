@@ -24,7 +24,7 @@
 
 | 想改 | 看這裡 |
 | --- | --- |
-| F1–F3 照光劑量的計算 | `uvb_dose.py`（不碰畫面，有測試） |
+| F1–F3 照光劑量的計算 | `uvb_dose.py`；日期怎麼讀、怎麼寫回在 `uvb_dates.py`（都不碰畫面，有測試） |
 | F1–F3 照光的讀寫流程 | `main.py` 的 `_update_uvb_dose_core`；備註欄讀寫 `his_memo_port.py` |
 | F9／F10 同意書 | `main.py` 的 `script_F9_F10_consent_form_adaptive`、`_f9_f10_round*` |
 | F11 | `main.py` 的 `_f11_*`；療程欄讀值 `course_value.py` |

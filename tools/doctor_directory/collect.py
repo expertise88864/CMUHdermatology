@@ -151,7 +151,7 @@ def main() -> int:
     names = [{"id": p["id"], "name": p["name"], "dep": "、".join(p["deps"]), "when": p["when"]} for p in people.values()]
     (HERE / "names.json").write_text(json.dumps(names, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"完成：{len(names)} 位醫師、{len(tables) - len(missed)} 科。" + (f"沒讀到：{'、'.join(missed)}" if missed else ""))
-    return 0
+    return 1 if missed else 0
 
 
 if __name__ == "__main__":

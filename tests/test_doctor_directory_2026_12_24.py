@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -90,3 +91,45 @@ def test_building_the_list_from_saved_pages(build, tmp_path, capsys):
                                         ("D34899", "林一二", "精神科、精神科成人門診", "1上午"), ("D0063", "張三四", "兒童心臟科", "1上午")]
     build.OUT = tmp_path / "out.py"
     assert build.main(["build.py", "2026-12-24", str(tmp_path)]) == 1 and not build.OUT.exists()        # 太少就不寫
+
+
+def test_a_monthly_update_says_what_changed_and_refuses_a_broken_page(build):
+    old = {"DOCTORS": tuple((f"D{n}", f"王{n}", "眼科", "1上午") for n in range(1000, 1100)), "TABLES": {"眼科": "1"}}
+    made = [*old["DOCTORS"][2:], ("D2000", "陳新", "眼科", "2上午")]
+    made[0] = ("D1002", "王1002", "眼科", "3上午")
+    says, too_many = build.differences(made, {"眼科": "1"}, old)
+    assert says == ["新增 1 位：陳新", "離開 2 位：王1000、王1001", "科別或看診時間有改 1 位", "少了 0 科："] and not too_many
+    assert build.differences(made[:80], {"眼科": "1"}, old)[1]          # 一次少了二十位
+    assert build.differences(list(old["DOCTORS"]), {}, old)[1]          # 整科不見
+
+
+def test_the_same_list_is_not_written_again(build, tmp_path, monkeypatch, capsys):
+    rows = [(f"D{n}", f"王{n}", "眼科", "1上午") for n in range(1000, 1600)]
+    monkeypatch.setattr(build, "read", lambda _folder: ([("感官", {"1": "眼科"})], {"1": ""}))
+    monkeypatch.setattr(build, "rows", lambda *_: rows)
+    monkeypatch.setattr(build.collect, "doctors", lambda _page: ({"D1000": "王1000"}, []))
+    build.OUT = tmp_path / "out.py"
+    assert build.main(["build.py", "2026-12-24"]) == 0
+    before = build.OUT.read_bytes()
+    assert build.main(["build.py", "2027-01-01"]) == 3 and build.OUT.read_bytes() == before
+    del rows[:100]
+    assert build.main(["build.py", "2027-01-01"]) == 1 and build.OUT.read_bytes() == before
+    assert "一次少太多" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 工作排程器用的小程式")
+@pytest.mark.parametrize("child, code", [("print('child')", 0), ("import sys; print('沒讀到'); sys.exit(1)", 1)])
+def test_the_monthly_reader_runs_both_and_says_how_it_went(tmp_path, child, code):
+    """只用假的抓取程式試，不連網、不建立系統排程。資料夾名稱有空白和中文也要能用。"""
+    folder = tmp_path / "門診表 1"
+    folder.mkdir()
+    script = (TOOLS / "monthly.ps1").read_bytes()
+    assert script.isascii()                                 # Windows PowerShell 5.1 讀沒有 BOM 的中文會變亂碼
+    (folder / "monthly.ps1").write_bytes(script)
+    (folder / "collect.py").write_text("print('讀好了')", encoding="utf-8")
+    (folder / "collect_child.py").write_text(child, encoding="utf-8")
+    done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(folder / "monthly.ps1"), "-Python", sys.executable],
+                          capture_output=True, timeout=120)
+    lines = (folder / "monthly.log").read_text(encoding="utf-8-sig").split("\n")
+    assert done.returncode == code, done.stderr
+    assert lines[0].startswith("start ") and "讀好了" in lines[1] and lines[-2].startswith(f"done {code} ")

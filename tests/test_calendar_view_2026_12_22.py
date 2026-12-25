@@ -479,14 +479,17 @@ def test_pointing_at_a_doctor_lights_only_that_doctor_and_redraws_nothing(tk_roo
     view = _draw(tk_root, _doctors(6), 1600, 1000, doctors=FOURTEEN[:6])
     items = view.find_all()
     view._hover("醫師1")
+    view._paint(None)
     assert {"name1", "day0_0_0_1", "day1_5_0_1"} <= _lit(view) and "day0_0_0_2" not in _lit(view)
     view.pick("醫師2")
     assert "day0_0_0_2" not in _lit(view)                      # 滑鼠還指著別人
     view._hover("")
+    view._paint(None)
     assert {"name2", "day0_0_0_2"} <= _lit(view) and "name1" not in _lit(view)
     view.pick("")
     assert not _lit(view) and view.find_all() == items
     view._hover("醫師5")
+    view._paint(None)
     assert "day0_0_0" in _lit(view)                            # 收在「還有 N 位」裡的也看得出來
 
 
@@ -494,6 +497,8 @@ def _wait(view, ms):
     done = tk.BooleanVar(view)
     view.after(ms, lambda: done.set(True))
     view.wait_variable(done)
+    while view._paint_job is not None:              # 忙碌的電腦：分小段的還沒畫完
+        view.update()
 
 
 def _middle(view, tag):
@@ -510,6 +515,23 @@ def test_the_row_under_the_pointer_lights_at_once_and_the_rest_follows(tk_root):
     view.event_generate("<Leave>")
     _wait(view, 200)
     assert not _lit(view) and str(view.master.cget("cursor")) == ""
+
+
+def test_a_fast_mouse_never_waits_for_the_whole_group(tk_root, monkeypatch):
+    """使用者 2026-12-25：滑鼠移動很快就頓。整組分小段畫，換到別人時前一位的馬上開始熄。"""
+    from main_window import calendar_view
+    view = _draw(tk_root, _doctors(3), 1200, 700, doctors=FOURTEEN[:3])
+    monkeypatch.setattr(calendar_view, "PAINT_MS", 0)                    # 一次只畫一格
+    view._hover("醫師1")
+    view._paint(0)
+    assert len(view._lit) == 1 < len(view._want) and view._paint_job is not None
+    view._paint(None)
+    view.event_generate("<Motion>", **_middle(view, "name2"))
+    assert "name2" in _lit(view) and view._want == {view.find_withtag("name2")[0]}
+    view._paint(None)
+    assert view._lit == view._want and "name1" not in _lit(view)
+    _wait(view, 200)
+    assert {"name2", "day0_0_0_2"} <= _lit(view) and "day0_0_0_1" not in _lit(view)
 
 
 def test_the_rest_follows_even_while_the_mouse_keeps_moving(tk_root):

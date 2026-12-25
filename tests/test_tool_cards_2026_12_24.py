@@ -1,6 +1,7 @@
 """「小工具」頁：每個程式一張卡片，整塊都可以點；開著的程式說明去哪裡找它。"""
 import subprocess
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 
@@ -140,13 +141,13 @@ def test_a_program_without_a_place_can_be_opened_again(make):
     assert made.opened == 1 and str(made.card._state.cget("text")) == "● 執行中"
 
 
-def test_it_stops_looking_when_the_page_is_hidden(make):
+def test_a_hidden_page_keeps_the_timer_but_does_not_ask(make):
     made = make()
+    made.on = True
     made.card.pack_forget()
     made.window.update()
-    made.card._timers.clear()
     made.card._look()
-    assert made.card._timers == {}
+    assert not made.card._already and "look" in made.card._timers
 
 
 def test_the_words_stay_inside_and_clear_of_the_button(make):
@@ -177,3 +178,40 @@ def test_the_names_match_the_programs_themselves():
     assert (program_launcher.SCHEDULER_MUTEX, program_launcher.DIAGNOSIS_MUTEX) == (scheduler.SINGLE_INSTANCE_MUTEX, diagnosis_codes.MUTEX)
     for program, file in ((program_launcher.AUTOCLOCK, "autoclock.py"), (program_launcher.CONSULT_QUERY, "consult_query.py")):
         assert program.single_instance_mutex.rsplit("\\")[-1] in (SRC / file).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("hide, back", [("withdraw", "deiconify"), ("iconify", "deiconify")])
+def test_closing_the_program_is_noticed_after_the_window_was_away(make, monkeypatch, hide, back):
+    """使用者 2026-12-25：從右下角關掉打卡程式，這一頁還一直寫執行中，換頁再回來才能按開啟。"""
+    monkeypatch.setattr(tool_card, "_LOOK_EVERY_MS", 30)
+    made = make(where="在右下角")
+    made.on = True
+    _pump(made.window, .2)
+    assert made.card._already
+    getattr(made.window, hide)()                    # 主視窗縮小或收起來：卡片自己不會收到「重新出現」
+    _pump(made.window, .2)
+    getattr(made.window, back)()
+    _pump(made.window, .2)
+    made.on = False
+    _pump(made.window, .3)
+    assert not made.card._already and made.card.button.winfo_ismapped()
+    made.click()
+    assert made.opened == 1
+
+
+def test_pointing_at_the_card_looks_at_once(make, monkeypatch):
+    monkeypatch.setattr(tool_card, "_LOOK_EVERY_MS", 60_000)
+    made = make(where="在右下角")
+    made.on = True
+    made.card._look()
+    assert made.card._already
+    made.on = False
+    made.card.event_generate("<Enter>", x=5, y=5)
+    assert not made.card._already and made.card.button.winfo_manager()
+
+
+def _pump(window, secs):
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        window.update()
+        time.sleep(.005)

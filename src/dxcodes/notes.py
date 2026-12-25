@@ -3,7 +3,7 @@
 規則（使用者定案 2026-12-23）：
   * 高血壓、ESRD 這類過去病史：不管哪一天寫的都帶入。
   * 皮膚科診斷：只看最近日期那一段。確定的診斷全部帶入，再加 r/o；一整排 r/o 建議第一個；其餘的 r/o 和較早日期的皮膚科診斷也列出來，讓醫師自己勾。
-  * 寫了日期而且超過三個月的皮膚科診斷不列；沒寫日期的都列。
+  * 優先帶三個月內的。寫了日期而且超過三個月的皮膚科診斷另外放、不建議，視窗裡先收起來（使用者 2026-12-25）；沒寫日期的當成三個月內。
   * 病史開頭沒有日期的皮膚科診斷，當成一直都有的病，也帶入。
   * 分三種（`Reading`）：確定有的照上面的規則；不確定的列出來附原文、不建議；病歷寫沒有的（否認、no、(-)、已排除、家族史）另外放。
   * 不確定：縮寫有好幾種意思、「no DM, HTN 後面又接別的話」看不出 HTN 有沒有、只有一個公開來源的病名、前面的字可能讓它變成別的病。
@@ -29,6 +29,8 @@ HISTORY, SIGNS, PLAN = "病史", "徵候", "處置"
 DOUBTFUL, DENIED, FAMILY = "不確定", "病歷寫沒有", "家人"
 _SKIP = "不算"                       # 「避免」「疫苗」：不是說病人有沒有
 _MOST_DOUBTFUL = 10
+_MOST_OLD = 8
+TOO_OLD = "超過三個月"
 
 
 class Finding(NamedTuple):
@@ -89,7 +91,7 @@ _LOOKS = frozenset("blister scar ulcer abrasion bruise contusion laceration punc
                    "comedone blackhead whitehead proteinuria hematuria ascites splenomegaly epistaxis vertigo 蛋白尿 血尿 腹水 脾腫大 流鼻血 眩暈".split())
 #: 和一般的字或用藥寫法撞在一起的縮寫：要全部大寫，而且前面有「A:」「Imp」或 r/o
 _CAPITALS = frozenset("bad hs ga ppd ten dress en pg lm tv iga igh lsa pws carp ffa edp dpn as mr ms mg ar cap age als".split())
-_NOT_DIAGNOSES = re.compile(r"R(?!23\.[13])|T(?!69\.1|78\.[23])|[SVWXY~]|Z(?!94)|D3[7-9]|D4[0148]")
+_NOT_DIAGNOSES = re.compile(r"R(?!23\.[13])|T(?!69\.1|78\.[23])|[SVWXY~]|Z(?!94)|D3[7-9]|D4[0148]|L98\.9")      # L98.9：「skin lesions」只是在描述
 #: 官方索引裡只有一個字的條目很多是「abnormal」「skin」這種一般的字；像病名的，或列在這裡的才認
 _DISEASE = re.compile(r"(?:itis|osis|oma|emia|iasis|pathy|rrhea|ism|derma|dermia|plasia|trophy|cele|ectasia|ectasis|penia|plegia|philia|dactyly|"
                       r"cephaly|cephalus|toxicosis|rrhagia|malacia|onychia|trichia|trichosis|hidrosis|cheilia|glossia|mastia|thelia)$")
@@ -762,6 +764,7 @@ class Reader:
                         else:
                             dated.append((day or undated, one))
         since = _three_months_before(today)
+        older = [(day, one) for day, one in dated if date.min < day < since and one.skin]
         dated = [(day, one) for day, one in dated if day >= since or day == date.min]
         latest = max((day for day, _one in dated), default=None)
         dated = [(day, one._replace(when="沒有寫日期" if day == date.min else ("最近一次" if undated == today else f"最近一次　{day:%Y/%m/%d}") if day == latest else f"{day:%Y/%m/%d}") if one.problem else one)
@@ -770,6 +773,8 @@ class Reader:
         sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))
         found = self._distinct(self._together([*sure, *unsure[:1], *always, *others], have), have)
         found += self._spare(sorted(dated, key=lambda one: one[0], reverse=True), latest, found, have)
+        found += self._spare([(day, one._replace(when=f"{day:%Y/%m/%d}　{TOO_OLD}")) for day, one in sorted(older, key=lambda one: one[0], reverse=True)],
+                             None, found, have)[:_MOST_OLD]
         known = {*have, *(one.code for one in found)}
         rest: dict[bool, list[Finding]] = {}
         for certain in (False, True):                               # 不確定的先放：同一個病一處寫沒有、一處看不出來時算不確定

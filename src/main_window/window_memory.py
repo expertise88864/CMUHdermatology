@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""記住主視窗的大小、位置、是否最大化，以及上次看的那一頁。
+"""記住主視窗的大小、位置和是否最大化。打開程式一律先看總覽的本週（使用者 2026-12-25）。
 
 主程式開啟後先縮在工作列（使用者 2026-07-08 定案），第一次打開視窗時才套用。存在
 `settings/main_window.json`，每台電腦各記各的。原本那個螢幕拔掉、或換了解析度而放不下時，
@@ -21,13 +21,10 @@ from cmuh_common.platform_win import (
     read_window_place,
     set_window_place,
 )
-from main_window.sidebar import PAGES
 
 FILENAME = "main_window.json"
 #: 比這個小就不套用（多半是存壞了）。字沒有放大時，也是視窗能縮到的最小尺寸
 SMALLEST = (640, 400)
-#: 休閒模式不記：下次打開主程式不要直接跳到遊戲
-_NOT_REMEMBERED = "休閒模式"
 
 
 def usable_place(saved: dict, monitors: list[MonitorRect]) -> tuple[int, int, int, int] | None:
@@ -62,7 +59,6 @@ class WindowMemoryMixin:
 
     if TYPE_CHECKING:        # 向主視窗借用的東西
         _shell_fonts: Any
-        notebook: Any
         root: tk.Tk
 
         def _open_page(self, title: str) -> None: ...
@@ -78,9 +74,7 @@ class WindowMemoryMixin:
         place = usable_place(saved, monitors)
         if place is None or not set_window_place(self.root, place, bool(saved.get("maximised"))):
             place_tk_window_on_preferred_monitor(self.root)
-        page = saved.get("page")
-        if page != _NOT_REMEMBERED and page in [p.title for p in PAGES]:
-            self._open_page(str(page))
+        self._open_page("總覽")                 # 已經在總覽時會回到本週
 
     def _remember_window(self) -> None:
         """縮小或關閉時呼叫。存不進去只記錄，不影響關閉。"""
@@ -91,8 +85,7 @@ class WindowMemoryMixin:
             if found is None:
                 return
             place, maximised = found
-            page = self.notebook.tab(self.notebook.select(), "text")
-            now = {"place": list(place), "maximised": maximised, "page": "總覽" if page == _NOT_REMEMBERED else page}
+            now = {"place": list(place), "maximised": maximised}
             path = get_conf_path(FILENAME)
             if load_json_dict(path, {}, merge_defaults=False) != now:
                 atomic_write_json(path, now)

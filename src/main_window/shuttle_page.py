@@ -274,7 +274,7 @@ class ShuttlePage(ttk.Frame):
             if f"{now:%H:%M}" == self._minute:
                 self._show_second(now)
                 self._go(now)
-            else:
+            elif not self._waiting and not self._late:      # 還在排版：排好了自己會畫，先畫會變成畫兩次
                 self.show()
             self._wait_a_second()
 

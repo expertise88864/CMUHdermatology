@@ -42,7 +42,7 @@ class ToolCard(ttk.Frame):
         self._state = ttk.Label(self, text="", font=fonts.get(13), foreground=theme.GOOD, padding=0)
         self._state.grid(row=2, column=1, sticky="w", padx=(fonts.px(12), 0), pady=(fonts.px(16), 0))
         self.bind("<Configure>", lambda e: wrap_to(self._note, max(fonts.px(100), e.width - 2 * fonts.px(22))))
-        self.bind("<Enter>", lambda _e: self._light(True))
+        self.bind("<Enter>", self._entered)
         self.bind("<Leave>", lambda _e: self._light(False))
         for part in (self, *(one for one in self.winfo_children() if one is not self.button)):
             part.bind("<Button-1>", self._pressed)
@@ -64,15 +64,20 @@ class ToolCard(ttk.Frame):
         self._look()
 
     def _look(self) -> None:
-        """看得到這一頁時，每隔一下看程式有沒有開著；換到別頁就停。"""
+        """每隔一下看程式有沒有開著；看不到這一頁時不查，但計時不停。
+
+        使用者 2026-12-25：從右下角關掉打卡程式後一直寫執行中，換頁再回來才能按開啟。
+        當時的原因沒有重現出來，所以不只靠重新出現時才接著查，滑鼠移到卡片上也會馬上查。
+        """
+        self._later("look", _LOOK_EVERY_MS, self._look)
+        if not self.winfo_viewable():
+            return
         running = self._running()
         self._already = running and bool(self._where)
         if self._already:
             self._opening = False
         self._state.configure(text="● 執行中" if running else "")
         self._show()
-        if self.winfo_viewable():
-            self._later("look", _LOOK_EVERY_MS, self._look)
 
     def _show(self) -> None:
         self._note.configure(text=self._where if self._already else self._note_text)
@@ -86,6 +91,10 @@ class ToolCard(ttk.Frame):
             self.button.grid()
             self._state.grid(column=1, columnspan=1, padx=self._apart)
         self.configure(cursor="arrow" if self._opening or self._already else "hand2")
+
+    def _entered(self, _event: Any) -> None:
+        self._look()
+        self._light(True)
 
     def _light(self, on: bool) -> None:
         on = on and not self._already

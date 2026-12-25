@@ -39,6 +39,19 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
+from cmuh_common.uvb_dates import (
+    _ANY_DATE,
+    _COMPACT_DATE,
+    _DATE_THEN,
+    _UVB_DATE_RE,
+    _date_left_unread,
+    _first_resolvable_date,
+    _has_unparsed_date_shape,
+    _resolve_date_match,
+    _today_in_format,
+    _with_date_after_max,
+)
+
 
 # ─── Constants ──────────────────────────────────────────────────────────
 # [2026-06-02] 至少間隔一天；同日或隔天重複照光都警告:
@@ -271,32 +284,21 @@ class UvbLineInfo:
 #   (zero-width lookahead)。少了它,「phototherapy, start 3 times per week」
 #   會把 3 當成劑量。起始詞與劑量之間只允許空白/冒號,不允許任何其他文字:
 #   範圍剛好涵蓋實機寫法而不多吃。
+# [2026-12-25 使用者實機] 「Phototherapy 20261223 Start phototherapy 900mj」：關鍵字後面先寫日期。
+#   日期不是劑量（以前把 20261223 當成劑量）；日期後面緊接「start … N mj」或「N mj」時，N 才是劑量。
+#   start 和劑量之間可以再寫一次 phototherapy（常拼錯，所以只認 photo 開頭的一個字）。
 _UVB_DOSE_RE = re.compile(
     r"(UVB|Phototherapy|UV)(?:\s*[:：,，]?\s*"
     r"|\s+[^\r\n,，]{0,40}?\bdose\s*[:：]?\s*"
     r"|\s+[^\r\n,，]{0,40}?\bto\s+(?=\d+\s*mj)"
-    r"|[\s,，:：]*(?:re[-\s]?)?"
+    r"|[\s,，:：]*" + _DATE_THEN + r"(?=\d+\s*m\s*j)"
+    r"|[\s,，:：]*" + _DATE_THEN + r"?(?:re[-\s]?)?"
     r"(?:start(?:s|ing|ed)?|begin(?:s|ning)?|initial(?:ly)?|from"
     r"|起始|初始|開始|從)"
+    r"(?:\s+photo[a-z]{3,12}\b)?"
     r"\s*[:：]?\s*(?=\d+\s*m\s*j)"
-    r"|[^\r\n\d,，]{0,40}?[:：]\s*)(\d+)",
+    r"|[^\r\n\d,，]{0,40}?[:：]\s*)(?!" + _ANY_DATE + r")(\d+)",
     re.IGNORECASE)
-# [v20.11] 接受帶 paren 跟不帶 paren 兩種:
-#   (2026/05/24) — group 1-3
-#    2026/05/24  — group 4-6
-# [v20.15] 新增民國年支援:
-#   (115/05/24)   — group 7-9   (ROC 3-digit year + slash/dash)
-#   (1150524)     — group 10-12 (ROC 7-digit concatenated YYYMMDD)
-# year 100-150 視為民國年 (對應 AD 2011-2061)
-_UVB_DATE_RE = re.compile(
-    r"[\(（]\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*[\)）]"     # AD paren
-    r"|"
-    r"\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b"                    # AD bare
-    r"|"
-    r"[\(（]\s*(\d{3})[-/](\d{1,2})[-/](\d{1,2})\s*[\)）]"     # ROC paren slash
-    r"|"
-    r"[\(（]\s*(\d{3})(\d{2})(\d{2})\s*[\)）]"                  # ROC concat
-)
 # count: \(\s*\d+\s*\) — 任何 paren 內純數字。
 # 為了不抓到日期 (年是 4 位)，caller 會先 mask date span 再 search。
 # 大於 MAX_COUNT 的會在 sanity check 時擋下，這裡先放寬接受任意位數。
@@ -586,6 +588,8 @@ def _find_excimer_dose(line: str, start: int, date_span=None):
         # 與日期分隔符 '/'、'-' 相鄰且另一側也是數字(像 2026/6/22 的年月日片段)→ 不是劑量
         if ((s > 1 and line[s - 1] in "/-" and line[s - 2].isdigit())
                 or (e + 1 < len(line) and line[e] in "/-" and line[e + 1].isdigit())):
+            continue
+        if re.fullmatch(_COMPACT_DATE, nm.group(0)):      # 連寫的日期(20261223)→ 不是劑量
             continue
         # 在括號內(次數 (102)/日期)→ 不是劑量;容許「( 102 )」括號與數字間有空白(Codex 指出)
         j = s - 1
@@ -1209,104 +1213,6 @@ def _replace_uvb_dose(src: str, old_dose: int, new_dose: int) -> str:
     return src[:match.start(2)] + str(new_dose) + src[match.end(2):]
 
 
-def _resolve_date_match(date_m) -> Optional[tuple]:
-    """[v20.15] _UVB_DATE_RE 有 4 個 alternative，回 (year_ad, month, day) 或 None。
-
-    Group layout:
-        1-3:  AD paren  (\\d{4}/\\d{1,2}/\\d{1,2})
-        4-6:  AD bare    \\d{4}/\\d{1,2}/\\d{1,2}
-        7-9:  ROC paren slash  (\\d{3}/\\d{1,2}/\\d{1,2})    民國年 + 1911
-        10-12: ROC concat       (\\d{3}\\d{2}\\d{2})         民國年 + 1911
-    """
-    g = date_m.groups()
-    is_ad = False
-    # AD slashed (paren or bare)
-    if g[0]:    # AD paren
-        y, m, d = int(g[0]), int(g[1]), int(g[2])
-        is_ad = True
-    elif g[3]:  # AD bare
-        y, m, d = int(g[3]), int(g[4]), int(g[5])
-        is_ad = True
-    elif g[6]:  # ROC paren slash (3-digit)
-        roc_y = int(g[6])
-        if not (60 <= roc_y <= 200):  # 民國 60-200 = AD 1971-2111
-            return None
-        y, m, d = roc_y + 1911, int(g[7]), int(g[8])
-    elif g[9]:  # ROC concat 7-digit
-        roc_y = int(g[9])
-        if not (60 <= roc_y <= 200):
-            return None
-        y, m, d = roc_y + 1911, int(g[10]), int(g[11])
-    else:
-        return None
-    # [2026-06-23] 4 位數「西元年」< 1911 不是真實病歷的西元年:幾乎都是補零的民國年
-    # (例 '0115' = 民國 115 = 2026)。在民國合理範圍就換算成西元;否則視為無法解析(回 None,
-    # 呼叫端當『無日期』處理)→ 絕不把當前治療的日期誤判成上古而誤丟(Codex 第 9 輪指出)。
-    if is_ad and y < 1911:
-        if 60 <= y <= 200:
-            y += 1911
-        else:
-            return None
-    return y, m, d
-
-
-# [UC-02 2026-07-10] 「日期形狀殘跡」偵測 —— 比 _UVB_DATE_RE 寬,用來抓「看起來像日期但沒被
-# 解析成功」的殘跡(裸民國 115/7/9、點分隔 2026.7.9、括號 7-8 位純數字/病歷號連寫日期)。有這種
-# 殘跡就【不是】真正無日期的 first-time,而是『日期存在但解析不出』→ 走 first-time 會繞過
-# TOO_CLOSE/decay/stale 全部間隔防線(昨天照過也照樣 +increase)。
-# [codex P2] 限縮到「合理日期範圍」避免誤判量測值:年只收西元 1900-2099 或民國 100-199(_UVB_DATE_RE
-#  /_resolve_date_match 實際支援的範圍)、月 1-12、日 1-31。這樣血壓 'BP 120/80/70'(月 80 超範圍)、
-#  檢驗 'lab 500/10/20'(年 500 非合理年)都不會被當日期而誤 PARSE_FAIL。
-_UNPARSED_DATE_SHAPE_RE = re.compile(
-    r"\b(?:(?:19|20)\d{2}|1\d{2})"           # 年:西元 1900-2099 或民國 100-199
-    r"[./-](?:0?[1-9]|1[0-2])"                # 月 1-12
-    r"[./-](?:0?[1-9]|[12]\d|3[01])\b"        # 日 1-31
-    r"|[(（]\s*\d{7,8}\s*[)）]")                # 括號 7-8 位連寫(日期/病歷號)
-
-
-def _has_unparsed_date_shape(segment: str) -> bool:
-    """segment 內是否含『看起來像日期但沒被 _UVB_DATE_RE 解析成功』的殘跡。[UC-02]"""
-    return bool(_UNPARSED_DATE_SHAPE_RE.search(segment))
-
-
-def _first_resolvable_date(segment: str, dose_off: int):
-    """[UC-02] 回 (date_m, last_date):用 finditer 逐一試,回第一個能解析成合法日期者;優先『劑量
-    之後』的日期(典型 'dose (count) on (date)')。原本只試第一個【形狀】match、resolve 失敗就整段
-    放棄 → 7-8 位病歷號 (1234567)/壞日期會讓真正合法的 (2026/7/9) 被跳過、整段誤當『無日期』走
-    first-time。找不到任何可解析日期回 (None, None)。
-
-    [codex P1] 劑量之後若【出現過】日期形狀但都不可解析(如 'on (2026/2/30)' 二月卅日)→ 不可退回用
-    劑量【之前】的日期(那可能是 'since 起始日' 等不相關日期,會把治療時序算錯);安全 fail 交醫師。
-    只有劑量之後【完全沒有】任何日期形狀時,才用劑量之前的(罕見 '(date) UVB ...' 寫法)。"""
-    post_dose_shape_seen = False
-    best_before = None
-    for m in _UVB_DATE_RE.finditer(segment):
-        after_dose = m.start() >= dose_off
-        if after_dose:
-            post_dose_shape_seen = True
-        ymd = _resolve_date_match(m)
-        d = None
-        if ymd is not None:
-            try:
-                d = date(*ymd)
-            except (ValueError, TypeError):
-                d = None
-        if d is None:
-            continue
-        if after_dose:
-            return m, d            # 劑量之後、可解析 → 直接用(最典型)
-        if best_before is None:
-            best_before = (m, d)   # 劑量之前第一個可解析的,僅在「劑量之後完全無日期形狀」時才用
-    if post_dose_shape_seen:
-        return None, None          # 劑量之後有(被 _UVB_DATE_RE 認出的)日期形狀但都壞 → 安全 fail
-    # [codex P1-2] 劑量之後即使 _UVB_DATE_RE 沒認出(不支援格式:點分隔 2026.7.9、裸民國),仍可能
-    #  有日期 → 用更寬的形狀偵測;有 → 不可退回劑量【之前】的日期(那可能是 since 起始日,會把治療
-    #  時序算錯)。安全 fail 交醫師。
-    if _UNPARSED_DATE_SHAPE_RE.search(segment, dose_off):
-        return None, None
-    return best_before if best_before else (None, None)
-
-
 def parse_uvb_line(text: str) -> Optional[UvbLineInfo]:
     """從 text 中找第一個 UVB 行，回 UvbLineInfo 或 None。
 
@@ -1365,7 +1271,7 @@ def parse_uvb_line(text: str) -> Optional[UvbLineInfo]:
             max_dose = int(max_m.group(1))
         except ValueError:
             return None
-        max_end = max_m.end()
+        max_end = _with_date_after_max(text, dose_start, max_m.end(), _line_end)
     else:
         _maintain_end = _maintain_without_max_end(text[:_line_end], dose_m.end(2))
         if _maintain_end is None:
@@ -1475,7 +1381,7 @@ def parse_uvb_partial(text: str) -> Optional[UvbLineInfo]:
         max_dose = int(max_m.group(1))
     except ValueError:
         return None
-    max_end = max_m.end()
+    max_end = _with_date_after_max(text, dose_start, max_m.end(), _line_end)
 
     line_start = text.rfind("\n", 0, dose_start) + 1
     segment = text[line_start:max_end]
@@ -1553,46 +1459,6 @@ def compute_new_dose(*, dose: int, increase: int, max_dose: int,
 
 
 # ─── 寫回行內容 ──────────────────────────────────────────────────────────
-def _today_in_format(today: date, sample_text: str) -> str:
-    """[v20.15] 把 today 格式化成跟 sample_text 一樣的 format。
-
-    sample_text 是 _UVB_DATE_RE 的原 match (e.g. "(115/05/24)" / "(1150524)" /
-    "(2026/05/24)" / "2026/5/24")。
-
-    支援格式:
-      - AD slashed: 2026/5/24 → 2026/05/26
-      - AD paren: (2026/5/24) → (2026/05/26)
-      - ROC slashed: (115/05/24) → (115/05/26)
-      - ROC concat 7-digit: (1150524) → (1150526)
-      - 全形 paren: （115/05/24）→（115/05/26）
-    """
-    stripped = sample_text.strip()
-    has_paren_full = stripped.startswith("（")
-    has_paren_half = stripped.startswith("(")
-    inner = stripped.strip("()（）").strip()
-    sep = "-" if "-" in inner else "/"
-
-    if "-" not in inner and "/" not in inner:
-        # ROC concat 7-digit YYYMMDD
-        roc_y = today.year - 1911
-        body = f"{roc_y:03d}{today.month:02d}{today.day:02d}"
-    else:
-        year_part = inner.split(sep)[0]
-        if len(year_part) == 3:
-            # ROC slashed (3-digit year)
-            roc_y = today.year - 1911
-            body = f"{roc_y:03d}{sep}{today.month:02d}{sep}{today.day:02d}"
-        else:
-            # AD slashed (4-digit year)
-            body = f"{today.year}{sep}{today.month:02d}{sep}{today.day:02d}"
-
-    if has_paren_full:
-        return f"（{body}）"
-    if has_paren_half:
-        return f"({body})"
-    return body
-
-
 def format_uvb_line(original: UvbLineInfo, *, new_dose: int,
                     new_count: Optional[int], today: date) -> str:
     """產生新的 UVB 行內容，shape 維持跟 original 一樣。
@@ -2729,7 +2595,8 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
             #  點分隔 2026.7.9、括號 7-8 位純數字/病歷號),代表這【不是】真正無日期的 first-time,
             #  而是『日期存在但解析不出』→ 走 first-time 會繞過 TOO_CLOSE/decay/stale 全部間隔防線
             #  (昨天照過也照樣 +increase)。一律 PARSE_FAIL 交醫師,不猜。
-            if _has_unparsed_date_shape(partial.full_match):
+            if (_has_unparsed_date_shape(partial.full_match) or _UVB_DATE_RE.search(partial.full_match)
+                    or _date_left_unread(text, partial.span[1], today)):
                 return UvbUpdateResult(action=UvbAction.PARSE_FAIL,
                                        uvb_line_count=uvb_lines)
             # [v20.17] 真的沒 date → silent first-time 更新，不跳對話框

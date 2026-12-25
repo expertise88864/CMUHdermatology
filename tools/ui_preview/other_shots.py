@@ -213,13 +213,20 @@ elif which == "choose":
             Option("B02.9", "帶狀疱疹未伴有併發症", "herpes zoster", None, False, "問題 5", "2026/10/03")]
     rest = [Option("I10", "本態性(原發性)高血壓", "HTN", None, True, "其他病史"), Option("N18.6", "末期腎疾病", "ESRD", None, True, "其他病史"),
             Option("E11.9", "第二型糖尿病，未伴有併發症", "DM", None, False, "其他病史")]
+    past = [Option("I10", "本態性(原發性)高血壓", "", 0, True, "原有診斷"), Option("L30.9", "皮膚炎", "", 1, True, "原有診斷"),
+            Option("L28.1", "結節性癢疹", "Prurigo nodularis", None, False, "問題 1", "2025/01/17　超過三個月"),
+            Option("B86", "疥瘡", "scabies", None, False, "問題 2", "2024/11/08　超過三個月")]
     many = [Option(f"L{n}.0", "較早的診斷", "…", None, False, f"問題 {n}", "2026/10/01") for n in range(60, 74)]
     for name, some in (("choose_sorted", real), ("choose_refused", real), ("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_open", old + first + more + rest),
                        ("choose_many", old + first + more + many + rest), ("choose_search", old + first + rest), ("choose_added", old + first + rest),
-                       ("choose_none", old)):
-        c = Chooser(r, ui_theme.Fonts(r), some, engine, ("病歷裡的診斷都已經輸入了", "乾癬 L40.9") if name == "choose_none" else ("", ""))
+                       ("choose_none", old), ("choose_old", past), ("choose_old_open", past)):
+        c = Chooser(r, ui_theme.Fonts(r), some, engine,
+                    ("病歷裡的診斷都已經輸入了", "乾癬 L40.9") if name == "choose_none" else
+                    ("近三個月的病歷裡沒有找到診斷", "較早的收在下面，點開可以選。") if name.startswith("choose_old") else ("", ""))
         if name in ("choose_open", "choose_many"):
             next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("顯示較早")).invoke()
+        if name == "choose_old_open":
+            next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("超過三個月")).invoke()
         if name == "choose_refused":
             next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("病歷寫沒有")).invoke()
         if name == "choose_search":

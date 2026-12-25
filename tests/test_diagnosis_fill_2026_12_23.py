@@ -59,7 +59,8 @@ def test_each_problem_is_a_group_with_its_own_rule_outs(reader):
     assert _groups(reader, "HTN, DM", signs) == [
         ("問題 1", LAST, "L92.0", True), ("問題 1", LAST, "B35.3", False), ("問題 1", LAST, "L40.9", False),
         ("問題 2", LAST, "L71.9", False), ("問題 2", LAST, "L21.9", False),
-        ("問題 3", "2026/11/02", "L70.9", False), ("問題 4", "2026/09/28", "B86", False),       # 舊的感冒、超過三個月的不列
+        ("問題 3", "2026/11/02", "L70.9", False), ("問題 4", "2026/09/28", "B86", False),       # 舊的感冒不列
+        ("問題 5", "2025/03/01　超過三個月", "L43.9", False),
         ("其他病史", "", "I10", True), ("其他病史", "", "E11.9", True)]
 
 
@@ -84,11 +85,43 @@ def test_the_list_does_not_repeat_or_blur_what_is_already_there(reader):
     assert [row[2] for row in _groups(reader, "", "(2026/11/2) psoriasis (2026/12/20) A: acne", have=["L40.0"])] == ["L70.9"]
 
 
-def test_dated_skin_diagnoses_older_than_three_months_are_left_out(reader):
-    assert [row[2] for row in _groups(reader, "", "(2026/9/22) acne (2026/9/23) scabies (115/12/1) r/o tinea pedis")] == ["B35.3", "B86"]
-    assert _groups(reader, "[109/07/08] HTN, psoriasis", "(2026/3/1) acne") == [("其他病史", "", "I10", True)]      # 慢性病不受限制
-    assert _groups(reader, "", "r/o scabies (2026/3/1) acne") == [("問題 1", "沒有寫日期", "B86", True)]
+def test_dated_skin_diagnoses_older_than_three_months_are_kept_apart(reader):
+    assert _groups(reader, "", "(2026/9/22) acne (2026/9/23) scabies (115/12/1) r/o tinea pedis") == [
+        ("問題 1", "最近一次　2026/12/01", "B35.3", True), ("問題 2", "2026/09/23", "B86", False), ("問題 3", "2026/09/22　超過三個月", "L70.9", False)]
+    assert _groups(reader, "[109/07/08] HTN, psoriasis", "(2026/3/1) acne") == [
+        ("問題 1", "2026/03/01　超過三個月", "L70.9", False), ("問題 2", "2020/07/08　超過三個月", "L40.9", False), ("其他病史", "", "I10", True)]             # 慢性病不受限制
+    assert _groups(reader, "", "r/o scabies (2026/3/1) acne") == [
+        ("問題 1", "沒有寫日期", "B86", True), ("問題 2", "2026/03/01　超過三個月", "L70.9", False)]
     assert _groups(reader, "", "acne, scabies") == [("問題 1", "最近一次", "L70.9", True), ("問題 2", "最近一次", "B86", True)]
+
+
+def test_an_old_skin_diagnosis_can_still_be_chosen(reader):
+    """使用者 2026-12-25「為何沒跳出診斷」：診斷寫在快兩年前，之後只寫 improve。"""
+    signs = "(114/01/10) A: scabies\n(114/01/17) nodules with erosions. A: Prurigo nodularis\n(114/02/07) improve\n(114/02/21) improve"
+    notes = "(114/01/17) itchy skin lesions\nmedical hx: DM", signs, "UVB: 970 mj/cm2 (31) on (2026/12/18), add 30 each time"
+    old = [("問題 1", "2025/01/17　超過三個月", "L28.1", False), ("問題 2", "2025/01/10　超過三個月", "B86", False)]
+    assert _groups(reader, *notes) == [*old, ("其他病史", "", "E11.9", True)]
+    assert _groups(reader, *notes, have=["A49.9", "L30.9", "E11.9"]) == old
+    assert _groups(reader, *notes, have=["L28.1", "B86", "E11.9"]) == []
+
+
+def test_old_diagnoses_wait_behind_a_button(tk_root):
+    rows = [fill.Option("L70.9", "", "acne", None, True, "問題 1", fill.LATEST), fill.Option("L28.1", "", "PN", None, False, "問題 2", "2025/01/17　超過三個月"),
+            fill.Option("I10", "", "HTN", None, True, fill.OTHERS)]
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows)
+    tk_root.update_idletasks()
+    assert [bool(box.master.winfo_manager()) for box in window._boxes] == [True, False, True] and len(window._keys) == 2
+    fold, = [child for child in window._boxes[1].master.master.winfo_children() if child.winfo_class() == "TButton"]
+    assert fold.cget("text") == "超過三個月的診斷（1）"
+    fold.invoke()
+    assert window._boxes[1].master.winfo_manager() and window._keys[2] is window._boxes[1]
+    window._keys[2].invoke()
+    window._accept()
+    assert _ticks(window) == [True, True, True]
+
+
+def test_skin_lesions_is_a_description_and_not_a_diagnosis(codes):
+    assert codes("(2026/12/20) itchy skin lesions on trunk", "(2026/12/20) skin lesion on face, A: scabies") == ["B86"]
 
 
 def test_undated_text_beside_dated_entries_says_so(reader):
@@ -469,6 +502,12 @@ def test_f12_is_passed_on_with_what_was_already_typed(monkeypatch, reader):
     with pytest.raises(SubsystemInterrupted):
         app._fill_diagnoses_now()
     assert "已輸入：I10" in app.notices[0][1]
+
+
+def test_an_old_diagnosis_is_explained_and_left_to_the_physician(monkeypatch, reader):
+    hospital, app = Hospital(monkeypatch, texts=("", "(2020/1/17) A: Prurigo nodularis", "")), App(reader)
+    assert app._fill_diagnoses_now() is True and hospital.typed == []
+    assert app.notes[0][0] == "近三個月的病歷裡沒有找到診斷" and "點開" in app.notes[0][1] and [(row.code, row.ticked) for row in app.asked[0]] == [("L28.1", False)]
 
 
 def test_nothing_new_says_so(monkeypatch, reader):

@@ -72,7 +72,10 @@ def sidebar(tk_root):
 
 
 def _all_text(widget):
+    """看得到的字：文字標籤，和畫在畫布上的字。"""
     out = [str(widget.cget("text"))] if isinstance(widget, tk.Label) else []
+    if isinstance(widget, tk.Canvas):
+        out += [widget.itemcget(i, "text") for i in widget.find_all() if widget.type(i) == "text"]
     return out + [t for child in widget.winfo_children() for t in _all_text(child)]
 
 
@@ -106,17 +109,41 @@ def test_duty_names_are_readable_in_both_widths(sidebar, narrow, tk_root):
     texts = _all_text(sidebar.bar)
     for name in ("許若晴", "林書宇", "蔡明哲", "陳怡安"):
         assert name in texts
-    box = sidebar.bar._duty_box
-    assert max(c.winfo_x() + c.winfo_width() for c in box.winfo_children()) <= box.winfo_width()
+    card = sidebar.bar.duty
+    assert card.bbox("all")[2] <= int(card["width"]) + 1
     sidebar.texts[1].set("新的人")
+    tk_root.update_idletasks()
     assert "新的人" in _all_text(sidebar.bar)
+
+
+@pytest.mark.parametrize("name", ["R3 歐陽大明", "查詢失敗", "R3 歐陽大明明明明"])
+def test_a_long_name_stays_in_its_half_of_the_card(sidebar, name, tk_root):
+    """先縮小字，還是放不下才省略；不可以壓到隔壁。"""
+    for i in (1, 4):
+        sidebar.texts[i].set(name)
+        sidebar.texts[i + 1].set(name.removeprefix("R3 "))          # 主治醫師前面沒有 R
+    tk_root.update_idletasks()
+    card = sidebar.bar.duty
+    middle = int(card["width"]) / 2
+    for item in card.find_all():
+        if card.type(item) == "text":
+            left, _top, right, _bottom = card.bbox(item)
+            assert right <= middle if left < middle else right <= int(card["width"]) - 8
+    seen = _all_text(card)
+    assert "…" not in "".join(seen) if len(name) < 9 else sum(t.endswith("…") for t in seen) == 4
+
+
+def test_only_the_clock_lights_open_the_account_window(sidebar):
+    """熱鍵的燈號另外一張，點了不會跳出打卡帳號設定。"""
+    bar = sidebar.bar
+    assert bar._hotkey is not bar.lights and str(bar.lights.cget("cursor")) == "hand2" and not str(bar._hotkey.cget("cursor"))
 
 
 def test_a_problem_is_shown_in_words(sidebar):
     sidebar.bar.show_hotkeys(HotkeyStatus("skipped", "F2 沒有執行", "請先點一下 HIS 門診畫面"))
     assert {"F2 沒有執行", "請先點一下 HIS 門診畫面"} <= set(_all_text(sidebar.bar))
     sidebar.bar.show_hotkeys(HotkeyStatus("ready", "熱鍵可用"))
-    assert {"熱鍵", "可用"} <= set(_all_text(sidebar.bar)) and not sidebar.bar._hint.winfo_manager()
+    assert not sidebar.bar._says.winfo_manager()                    # 可以用的時候只亮燈，不寫字
 
 
 # ── 資料時間 ─────────────────────────────────────────────────────────

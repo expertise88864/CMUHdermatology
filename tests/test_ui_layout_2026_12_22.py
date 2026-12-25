@@ -74,9 +74,10 @@ def test_the_wheel_scrolls_only_when_there_is_more_below(stage, lines, moves):
 
 
 def test_the_duty_heading_is_readable_and_unknown_text_is_kept():
-    from main_window.sidebar import duty_title
-    assert duty_title("今日(12/22 週二) 值班:") == "今日值班　12/22 週二"
-    assert duty_title("今日值班: ...") == "今日值班: ..."
+    from main_window.sidebar import duty_day
+    assert duty_day("今日(12/22 週二) 值班:") == ("今天", "12/22")
+    assert duty_day("當週(12/26 週六) 值班:") == ("週六", "12/26")
+    assert duty_day("今日 值班:") == ("今日", "")
 
 
 # ── 各種螢幕大小 ─────────────────────────────────────────────────────
