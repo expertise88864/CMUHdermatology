@@ -200,7 +200,7 @@ def icon(card: str, size: int, faded: bool = False) -> Any:
         whole = Image.new("RGBA", (CELLS, CELLS))
         whole.alpha_composite(art, ((CELLS - art.width) // 2, (CELLS - art.height + 1) // 2))
         if faded:
-            whole.putalpha(whole.getchannel("A").point(lambda alpha: alpha * 2 // 5))
+            whole.putalpha(whole.getchannel("A").point([alpha * 2 // 5 for alpha in range(256)]))
         step = max(1, round(size / CELLS))
-        return whole.resize((CELLS * step,) * 2, Image.Resampling.NEAREST).resize((size, size), Image.Resampling.LANCZOS)
+        return whole.resize((CELLS * step, CELLS * step), Image.Resampling.NEAREST).resize((size, size), Image.Resampling.LANCZOS)
     return _cached("dinner", make, card, size, faded)
