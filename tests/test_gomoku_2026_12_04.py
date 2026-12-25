@@ -433,6 +433,17 @@ def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
         w.close()
 
 
+def test_a_smaller_board_forgets_where_the_mouse_was(tk_root, tmp_path):
+    w, _path = _window(tk_root, tmp_path, opponent="two")
+    try:
+        w.set_option(size=19)
+        w._point_at(300)
+        w.set_option(size=15)
+        assert w._ghost is None and not w.cv.find_withtag("ghost")
+    finally:
+        w.close()
+
+
 def test_pointing_shows_a_stone_only_where_one_can_go(tk_root, tmp_path):
     from types import SimpleNamespace
     w, _path = _window(tk_root, tmp_path, opponent="two")

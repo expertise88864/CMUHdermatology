@@ -301,6 +301,14 @@ def test_every_card_of_the_dinner_mystery_has_its_own_picture():
     assert deduction_art.icon("大廳", 27, True).size == (27, 27)
 
 
+def _contrast(one: str, other: str) -> float:
+    def light(colour: str) -> float:
+        parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        return sum(w * (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for w, c in zip((.2126, .7152, .0722), parts, strict=True))
+    high, low = sorted((light(one), light(other)), reverse=True)
+    return (high + .05) / (low + .05)
+
+
 @pytest.mark.parametrize("game_id, shade", [("gomoku", "#3a2313"), ("bigtwo", "#15422c"), ("sudoku", "#eef2f5")])
 def test_the_strip_under_the_table_has_its_colour(tk_root, tmp_path, monkeypatch, game_id, shade):
     """按鈕的圓角外面也要是桌面的顏色：圖沒有透明的部分，用錯會露出白色的角。"""
@@ -319,6 +327,9 @@ def test_the_strip_under_the_table_has_its_colour(tk_root, tmp_path, monkeypatch
             if part.winfo_class() == "TButton":
                 assert style.layout(part.cget("style"))[0][0].startswith(name)
         images = tk_root.nametowidget(".")._ui_widget_images
+        for kind, face in (("TButton", "#ffffff" if shade == "#eef2f5" else "#f5ebd6"), ("Primary.TButton", "#35699a" if shade == "#eef2f5" else "#eebb4a"), ("TCheckbutton", shade)):
+            game_table.ground(window.win, shade)
+            assert _contrast(str(style.lookup(f"{name}.{kind}", "foreground")), face) >= 4.5, kind
         corner = images.frame("#f5ebd6", "#f5ebd6", on=shade).get(0, 0)
         assert corner == tuple(int(shade[i:i + 2], 16) for i in (1, 3, 5))
     finally:

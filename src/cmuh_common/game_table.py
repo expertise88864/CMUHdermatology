@@ -42,10 +42,11 @@ def ground(win: Any, shade: str) -> str:
     style.configure(f"{name}.TFrame", background=shade)
     style.configure(f"{name}.TLabel", background=shade, foreground="#f6ecd8" if dark else theme.INK)
     if dark:
-        ui_widgets.coloured_ground(win, name, shade, ("#f5ebd6", "#fffaf0", "#e2d3b4"), ("#eebb4a", "#f8cf6e", "#d29f2e"), "#3f2f25")
+        ui_widgets.coloured_ground(win, name, shade, ("#f5ebd6", "#fffaf0", "#e2d3b4"), ("#eebb4a", "#f8cf6e", "#d29f2e"), "#3f2f25", ground_ink="#f6ecd8")
     else:
         over, down, edge = (cardart._mix(shade, "#000000", part) for part in (.03, .1, .16))
-        ui_widgets.coloured_ground(win, name, shade, ("#ffffff", over, down), ("#35699a", "#234e75", "#1b3d5c"), theme.INK, edge)
+        ui_widgets.coloured_ground(win, name, shade, ("#ffffff", over, down), ("#35699a", "#234e75", "#1b3d5c"), theme.INK, edge,
+                                   primary_ink=theme.SURFACE)
     return name
 
 

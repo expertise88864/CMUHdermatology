@@ -37,6 +37,22 @@ def test_a_list_that_belongs_to_an_old_visit_stays_old(reader):
     assert sorted(_read(reader, "1. some rash\n(2025/3/1)\n1. acne\n2. scabies")) == sorted(old)
 
 
+@pytest.mark.parametrize("text", ["(2025/3/1) A: 1. acne\n2. scabies", "(2025/3/1)\n2. scabies", "(2025/3/1) 2. scabies"])
+def test_a_list_of_an_old_visit_that_does_not_start_on_its_own_line(reader, text):
+    assert ("B86", "2025/03/01　超過三個月", False) in _read(reader, text)
+
+
+@pytest.mark.parametrize("date_text", ["(2025/8/21)", "2025/8/21"])
+def test_a_date_on_the_same_line_belongs_to_the_item(reader, date_text):
+    found = _read(reader, f"1. acne\n{date_text} 2. scabies\n3. nevus sebaceous")
+    assert ("B86", "2025/08/21　超過三個月", False) in found and ("Q82.5", "沒有寫日期", False) in found
+
+
+def test_a_list_that_starts_after_a_colon_without_a_date(reader):
+    text = "Dx: 1. acne\n(2026/12/7) better\n2. some rash\n(2025/8/21) arm\n3. nevus sebaceous"
+    assert ("Q82.5", "沒有寫日期", False) in _read(reader, text)
+
+
 def test_an_old_note_inside_the_item_is_still_old(reader):
     text = OLD + "3. some lump\n(2025/9/1) scabies"
     assert _read(reader, text)[-1] == ("B86", "2025/09/01　超過三個月", False)

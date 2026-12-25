@@ -221,8 +221,8 @@ def _dotted(code: str) -> str:
 
 #: 接續編號、沒寫日期的項目：列出來（「沒有寫日期」），但不先勾
 _ITEM_DAY = date.min.replace(day=2)
-#: 一行開頭的編號：「8. r/o nevus sebaceous」
-_ITEM = re.compile(r"^[ \t]*(\d{1,2})[.、)](?!\d)", re.M)
+#: 一行開頭或冒號後面的編號：「8. r/o nevus sebaceous」「A: 1. acne」
+_ITEM = re.compile(r"(?:^|[:：])[ \t]*(\d{1,2})[.、)](?!\d)", re.M)
 
 
 def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
@@ -233,15 +233,18 @@ def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
         return
     since = _three_months_before(today)
     last = 0                                    # 編號寫到第幾項
-    undated = True                              # 這一串編號是不是從沒有日期的地方開始的
-    for day, body in ((None, text[:marks[0][0]]), *((day, text[end:marks[n + 1][0] if n + 1 < len(marks) else len(text)]) for n, (_start, end, day) in enumerate(marks))):
+    undated = False                             # 這一串編號是不是從沒有日期的地方開始的
+    stops = [start for start, _end, _day in marks[1:]] + [len(text)]
+    for day, at, stop in ((None, 0, marks[0][0]), *((day, end, stop) for (_start, end, day), stop in zip(marks, stops, strict=True))):
+        body = text[at:stop]
         begin, when = 0, day
         for item in _ITEM.finditer(body):
             number = int(item[1])
-            if number <= last or number == 1:           # 重新從頭編號：這一串是這一天寫的
+            if not last or number <= last or number == 1:           # 重新從頭編號：這一串是這一天寫的
                 undated = day is None
             last = number
-            new = _ITEM_DAY if undated and day and day < since else day
+            beside = day is not None and item.start() == 0 and text[at - 1] != "\n"      # 日期就寫在這一項前面、同一行
+            new = _ITEM_DAY if undated and day and day < since and not beside else day
             if new != when:
                 yield when, body[begin:item.start()]
                 begin, when = item.start(), new

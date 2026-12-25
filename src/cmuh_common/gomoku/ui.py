@@ -160,6 +160,7 @@ class GomokuWindow(ScaledGameWindow):
         self.game = engine.Game(self.size, self.rule)
         self.hinted = self.recorded = self.settled = self.pet_rewarded = False
         self.hint_at: Optional[int] = None
+        self._ghost: Optional[int] = None            # 滑鼠停在哪一點；換了棋盤大小就不是同一點了
         self._drawn: tuple[Any, int] = (None, 0)     # 上次畫的是哪一局、下了幾手
         self._save_prefs()
         self.render()
