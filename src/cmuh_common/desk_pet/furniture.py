@@ -478,3 +478,126 @@ def room(wall_id: str) -> Any:
         for x, lean in ((7, 4), (161, -5), (150, -3)):                # 毛囊裡的毛
             draw.line((x, FLOOR + 1, x + lean, 8 + abs(lean) * 2), fill="#8A6251", width=1)
     return image
+
+
+# ── 光線（只改看起來的樣子，和規則無關）──────────────────────────────
+
+DAY, DUSK, NIGHT = "day", "dusk", "night"
+_TINT = {DUSK: (255, 236, 218), NIGHT: (186, 186, 214)}
+_SKY = {DUSK: {"#A8D3EA": "#F2B391", "#FFFFFF": "#FBDCC6", "#FFE08A": "#F0874A"}, NIGHT: {"#A8D3EA": "#2F3F66", "#FFFFFF": "#46587F", "#FFE08A": "#F6E3A1"}}
+_SHINES = {"lamp": 7, "lantern": 8, "tank": 8, "tree": 14, "arcade": 10, "moon": 7, "pumpkin": 7}       # 晚上會發光的；光的中心在上面算下來第幾格
+
+
+def light_at(hour: int) -> str:
+    return DAY if 6 <= hour < 17 else DUSK if 17 <= hour < 19 else NIGHT
+
+
+def _rgb(colour: str) -> tuple[int, int, int]:
+    return int(colour[1:3], 16), int(colour[3:5], 16), int(colour[5:7], 16)
+
+
+def tinted(image: Any, light: str) -> Any:
+    """傍晚偏暖、晚上變暗；透明的地方不變。"""
+    from PIL import Image, ImageChops
+    if light not in _TINT:
+        return image
+    out = ImageChops.multiply(image.convert("RGB"), Image.new("RGB", image.size, _TINT[light]))
+    if image.mode == "RGBA":
+        out.putalpha(image.getchannel("A"))
+    return out
+
+
+@lru_cache(maxsize=None)
+def lit_picture(thing_id: str, light: str) -> Any:
+    """一件家具在這個時候的樣子，連同影子（下面多一列，見 `grounded`）。"""
+    image = picture(thing_id)
+    if thing_id == "window" and light in _SKY:
+        from PIL import Image
+        inside = image
+        for old, new in _SKY[light].items():
+            glass = Image.new("L", image.size)
+            glass.putdata([255 * (inside.getpixel((n % image.width, n // image.width)) == (*_rgb(old), 255)) for n in range(image.width * image.height)])
+            image = Image.composite(Image.new("RGBA", image.size, new), image, glass)
+    elif light != DAY and thing_id not in _SHINES:
+        image = tinted(image, light)
+    return hung(image) if BY_ID[thing_id].wall else image if thing_id == "rug" else grounded(image)
+
+
+def grounded(image: Any) -> Any:
+    """站在地上的東西：腳邊一道淡淡的影子，圖的大小不變。"""
+    from PIL import Image, ImageDraw
+    feet = image.crop((0, max(0, image.height - 3), image.width, image.height)).getbbox()
+    if feet is None:
+        return image
+    out = Image.new("RGBA", image.size)
+    ImageDraw.Draw(out).ellipse((feet[0] - 1, image.height - 3, feet[2], image.height + 1), fill=(60, 34, 26, 62))
+    out.alpha_composite(image)
+    return out
+
+
+def hung(image: Any) -> Any:
+    """掛在牆上的東西：影子往右下偏一格，圖的大小不變。"""
+    from PIL import Image
+    out = Image.new("RGBA", image.size)
+    shade = Image.new("RGBA", image.size, (60, 34, 26, 60))
+    out.paste(shade, (1, 1), image.getchannel("A"))
+    out.alpha_composite(image)
+    return out
+
+
+@lru_cache(maxsize=None)
+def lit_room(wall_id: str, light: str) -> Any:
+    """空房間加上光：牆面上亮下暗、踢腳板、地板的木紋由遠到近，角落暗一點。"""
+    from PIL import Image, ImageDraw
+    image = tinted(room(wall_id), light if wall_id != "night" else DAY).convert("RGBA")
+    veil = Image.new("RGBA", image.size)
+    draw = ImageDraw.Draw(veil)
+    for n in range(4):                                              # 牆：一階一階往下變暗，和像素圖同一種畫法
+        draw.rectangle((0, FLOOR - 16 + n * 4, ROOM_W, FLOOR - 1), fill=(70, 40, 30, 5 + n * 5))
+    for n in range(4):                                              # 兩邊的角落
+        for x0, x1 in ((0, 11 - n * 3), (ROOM_W - 12 + n * 3, ROOM_W)):
+            draw.rectangle((x0, 0, x1, FLOOR - 1), fill=(70, 40, 30, 4 + n * 3))
+    outdoors = wall_id in ("sea", "snow", "night")
+    if not outdoors:
+        draw.rectangle((0, FLOOR - 3, ROOM_W, FLOOR - 1), fill=(255, 255, 255, 120))      # 踢腳板
+        draw.rectangle((0, FLOOR - 3, ROOM_W, FLOOR - 3), fill=(255, 255, 255, 190))
+        for y in (FLOOR + 5, FLOOR + 12, FLOOR + 20):                                   # 木板的縫
+            draw.rectangle((0, y, ROOM_W, y), fill=(90, 50, 35, 26))
+    for n in range(3):                                              # 牆腳下的地板比較暗
+        draw.rectangle((0, FLOOR + 1, ROOM_W, FLOOR + 1 + n), fill=(70, 40, 30, 16))
+    draw.rectangle((0, ROOM_H - 9, ROOM_W, ROOM_H), fill=(255, 255, 255, 18))
+    image.alpha_composite(veil)
+    return image.convert("RGB")
+
+
+@lru_cache(maxsize=None)
+def glow(thing_id: str, light: str) -> tuple[Any, int] | None:
+    """這件家具照出來的光：（圖, 光的中心在家具最下面往上幾格）。白天的窗戶是地上一塊陽光，圖最上面是第 `FLOOR + 2` 列、高度記成 -1。"""
+    from PIL import Image, ImageDraw
+    if thing_id == "window" and light != NIGHT:
+        image = Image.new("RGBA", (40, 18))
+        draw = ImageDraw.Draw(image)
+        warm = (255, 246, 214, 105) if light == DAY else (255, 190, 130, 105)
+        for left in (4, 15):
+            draw.polygon(((left + 6, 0), (left + 15, 0), (left + 9, 17), (left, 17)), fill=warm)
+        return image, -1
+    if light == DAY or thing_id not in _SHINES:
+        return None
+    big = 30 if thing_id in ("lamp", "tree", "lantern") else 19
+    image = Image.new("RGBA", (big * 2 + 1, big * 2 + 1))
+    strong = 1.0 if light == NIGHT else .5
+    for n in range(5):                                              # 五圈，越裡面越亮
+        r = big * (5 - n) // 5
+        layer = Image.new("RGBA", image.size)
+        ImageDraw.Draw(layer).ellipse((big - r, big - r, big + r, big + r), fill=(255, 214, 140, round((14 + n * 6) * strong)))
+        image.alpha_composite(layer)
+    return image, BY_ID[thing_id].size[1] + 2 - _SHINES[thing_id]
+
+
+def glow_spot(thing_id: str, light: str, x: int, y: int) -> tuple[Any, int, int] | None:
+    """光畫在哪裡：（圖, 左, 上）。`x`、`y` 是家具中間和最下面那一格。"""
+    shine = glow(thing_id, light)
+    if shine is None:
+        return None
+    image, up = shine
+    return image, x - image.width // 2 - (5 if up < 0 else 0), FLOOR + 2 if up < 0 else y + 2 - up - image.height // 2

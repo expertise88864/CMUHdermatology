@@ -144,7 +144,12 @@ class LeisurePage(ScrollArea):
     def _fill_resume(self, rows: list[tuple[str, str, str, str]]) -> None:
         _clear(self._resume)
         if not rows:
-            self._line(self._resume, 0, "", "沒有下到一半的遊戲。")
+            self._line(self._resume, 0, "", "沒有下到一半的遊戲。今天可以試試：")
+            others = [game_id for game_id in GAMES if game_id not in DAILY]
+            first = date.today().toordinal() * 2 % len(others)
+            for n, game_id in enumerate((others[first], others[(first + 1) % len(others)]), 1):
+                line = self._line(self._resume, n, GAMES[game_id].name, GAMES[game_id].note)
+                ttk.Button(line, text="開始", command=lambda g=game_id: self._games.open(g)).pack(side="right")
         for n, (slot, name, note, when) in enumerate(rows):
             line = self._line(self._resume, n, name, f"{note}　{when}")
             ttk.Button(line, text="繼續", style="Primary.TButton" if n == 0 else "TButton",

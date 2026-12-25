@@ -86,7 +86,7 @@ class Shelf(ttk.Frame):
     def _box(self, n: int) -> tuple[int, int, int, int]:
         gap, wide = self._fonts.px(10), self._canvas.winfo_width() - self._fonts.px(6)
         each = (wide - gap * (self._across - 1)) // self._across
-        high = self._tall + self._fonts.px(48 + 17 * self._lines)
+        high = self._tall + self._fonts.px(41 + 17 * self._lines)
         line, place = divmod(n, self._across)
         return place * (each + gap), line * (high + gap), place * (each + gap) + each, line * (high + gap) + high
 
@@ -123,7 +123,7 @@ class Shelf(ttk.Frame):
             cv.create_text(middle, top + fonts.px(18), text=entry.note, anchor="n", width=x1 - x0 - fonts.px(10), justify="center", font=fonts.get(12),
                            fill=theme.LINK if entry.on else theme.MUTED)
             if entry.locked and entry.done > 0:
-                left, right, high = x0 + fonts.px(16), x1 - fonts.px(16), y1 - fonts.px(8)
+                left, right, high = x0 + fonts.px(16), x1 - fonts.px(16), y1 - fonts.px(9)
                 theme.rounded(cv, left, high, right, high + fonts.px(4), fonts.px(2), theme.SELECTED)
                 theme.rounded(cv, left, high, left + max(fonts.px(4), (right - left) * entry.done), high + fonts.px(4), fonts.px(2), "#C98468")
         cv.configure(scrollregion=(0, 0, 1, bottom + 2), yscrollincrement=fonts.px(40))

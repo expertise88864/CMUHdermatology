@@ -116,7 +116,7 @@ def test_a_problem_is_shown_in_words(sidebar):
     sidebar.bar.show_hotkeys(HotkeyStatus("skipped", "F2 沒有執行", "請先點一下 HIS 門診畫面"))
     assert {"F2 沒有執行", "請先點一下 HIS 門診畫面"} <= set(_all_text(sidebar.bar))
     sidebar.bar.show_hotkeys(HotkeyStatus("ready", "熱鍵可用"))
-    assert "熱鍵可用" in _all_text(sidebar.bar) and not sidebar.bar._hint.winfo_manager()
+    assert {"熱鍵", "可用"} <= set(_all_text(sidebar.bar)) and not sidebar.bar._hint.winfo_manager()
 
 
 # ── 資料時間 ─────────────────────────────────────────────────────────

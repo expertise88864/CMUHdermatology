@@ -166,5 +166,23 @@ class OverlayGuard:
         finally:
             self.resume()
 
+    @contextlib.contextmanager
+    def shown(self):
+        """在 hidden() 裡面：等使用者選東西的時候先讓寵物出來，離開時再藏好。
+
+            with GUARD.shown() as away: 等使用者
+            if not away(): 中止            # 寵物還看得見，不能點 HIS
+
+        離開時一定會再藏一次（中途例外也一樣），和外面的 hidden() 才對得起來。"""
+        hidden = [False]
+        with self._lock:
+            ours = self._count > 0
+        if ours:
+            self.resume()
+        try:
+            yield lambda: hidden[0]
+        finally:
+            hidden[0] = self.suspend() if ours else True
+
 
 GUARD = OverlayGuard()

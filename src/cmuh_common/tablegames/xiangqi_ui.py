@@ -10,7 +10,7 @@ import random
 import threading
 from typing import Callable, Optional
 
-from .. import cardart, game_options
+from .. import cardart, game_art, game_options, game_table
 from ..game_review import Review, Turn, xiangqi as find_turn
 from ..game_window import FONT, ScaledGameWindow, keep_buttons
 from . import xiangqi as xq
@@ -36,6 +36,7 @@ class XiangqiWindow(ScaledGameWindow):
         self.button("新局", self.new_game)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
+        self._shown: tuple[Optional[xq.Game], int] = (None, 0)       # 上次畫的是哪一局、走了幾步
         self.level, self.human = game_options.level(records_path, "xiangqi", xq.LEVELS), xq.RED
         self._review: Optional[Review] = None
         self.turning: Optional[Turn] = None          # 正在看的關鍵一步
@@ -233,6 +234,8 @@ class XiangqiWindow(ScaledGameWindow):
                 d = cardart.px(self, 2 * r)
                 if hifi and cardart.draw_image(self, x - r, y - r,
                                                cardart.xiangqi_piece(xq.NAMES[s][abs(p)], s == xq.RED, d), d):
+                    if last and i == last[1]:
+                        cv.itemconfigure(cv.find_all()[-1], tags="fresh")
                     if hl:                             # 選取／上一步／提示:外圈發亮
                         cv.create_oval(x - r - 3, y - r - 3, x + r + 3, y + r + 3, outline=hl, width=4)
                 else:
@@ -280,30 +283,39 @@ class XiangqiWindow(ScaledGameWindow):
 
     def _side_panel(self) -> None:
         cv, g = self.cv, self.game
-        # 右邊:難度、執紅執黑(放在米色面板上,木頭桌面上的字才看得清楚)
-        px = 640
-        cv.create_rectangle(px - 18, 18, px + 300, 410, fill="#f6e7c8", outline="#8d6e63", width=2)
-        cv.create_text(px + 130, 40, text="對手", fill="#5d4037", font=(FONT, self.fs(11), "bold"))
+        x, wide = 620, 312
+        game_art.draw_panel(self, x - 20, 16, wide, 604)
+        game_table.heading(self, x, 48, "對手")
         for k, (lv, name) in enumerate(xq.LEVELS.items()):
-            x = px + k * 90
-            on = lv == self.level
-            cv.create_rectangle(x, 60, x + 80, 100, fill="#8d6e63" if on else "#fff6e0", outline="#8d6e63")
-            cv.create_text(x + 40, 80, text=f"電腦{name}", fill="#ffffff" if on else "#5d4037", font=(FONT, self.fs(10)))
-            self.hit(x, 60, x + 80, 100, lambda lv=lv: self.set_option(level=lv))
-        for k, (sd, name) in enumerate(((xq.RED, "我執紅（先下）"), (xq.BLACK, "我執黑"))):
-            x = px + k * 135
-            on = sd == self.human
-            cv.create_rectangle(x, 120, x + 125, 160, fill="#8d6e63" if on else "#fff6e0", outline="#8d6e63")
-            cv.create_text(x + 62, 140, text=name, fill="#ffffff" if on else "#5d4037", font=(FONT, self.fs(10)))
-            self.hit(x, 120, x + 125, 160, lambda sd=sd: self.set_option(human=sd))
-        caps = {xq.RED: [], xq.BLACK: []}
+            game_table.button(self, x + k * 92, 68, 84, 40, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
+        game_table.heading(self, x, 144, "執子")
+        for k, (sd, name) in enumerate(((xq.RED, "紅，先下"), (xq.BLACK, "黑，後下"))):
+            game_table.button(self, x + k * 138, 164, 130, 40, name, lambda sd=sd: self.set_option(human=sd), on=sd == self.human)
+        game_table.heading(self, x, 246, "被吃掉的子")
+        taken: dict[int, list[str]] = {xq.RED: [], xq.BLACK: []}
         for _mv, cap in g.history:
             if cap:
-                caps[xq.side(cap)].append(xq.NAMES[xq.side(cap)][abs(cap)])
-        cv.create_text(px, 200, text="被吃掉的子", anchor="w", fill="#5d4037", font=(FONT, self.fs(10), "bold"))
-        cv.create_text(px, 228, text="紅：" + " ".join(caps[xq.RED]), anchor="nw", fill="#c62828",
-                       font=(FONT, self.fs(11)), width=270 * self.s)
-        cv.create_text(px, 300, text="黑：" + " ".join(caps[xq.BLACK]), anchor="nw", fill="#1d1d1d",
-                       font=(FONT, self.fs(11)), width=270 * self.s)
-        cv.create_text(px, 380, text=f"第 {len(g.history) // 2 + 1} 回合", anchor="w", fill="#5d4037",
-                       font=(FONT, self.fs(11)))
+                taken[xq.side(cap)].append(xq.NAMES[xq.side(cap)][abs(cap)])
+        size = 30
+        for row, side in enumerate((xq.RED, xq.BLACK)):
+            top = 268 + row * 92
+            if not taken[side]:
+                cv.create_text(x, top + 16, text="紅方還沒有" if side == xq.RED else "黑方還沒有", anchor="w", fill="#a08a70", font=(FONT, self.fs(10)))
+            for k, name in enumerate(taken[side]):
+                left, high = x + k % 8 * (size + 4), top + k // 8 * (size + 5)
+                d = cardart.px(self, size)
+                if not cardart.draw_image(self, left, high, cardart.xiangqi_piece(name, side == xq.RED, d), d):
+                    cv.create_text(left + size / 2, high + size / 2, text=name, fill="#c62828" if side == xq.RED else "#1d1d1d", font=(FONT, self.fs(12)))
+        cv.create_line(x, 566, x + wide - 40, 566, fill="#d9c69e")
+        cv.create_text(x, 590, text=f"第 {len(g.history) // 2 + 1} 回合", anchor="w", fill="#5d4037", font=(FONT, self.fs(11)))
+
+    def scene_ready(self) -> None:
+        """剛走的棋子從原來的位置滑過去。"""
+        g = self.game
+        game, before = self._shown
+        self._shown = g, len(g.history)
+        if game is g and len(g.history) == before + 1 and self.turning is None:
+            (start, end), _taken = g.history[-1]
+            (x0, y0), (x1, y1) = self._xy(start), self._xy(end)
+            self.cv.tag_raise("fresh")
+            self.slide.come("fresh", x0 - x1, y0 - y1)

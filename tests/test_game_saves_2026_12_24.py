@@ -319,6 +319,8 @@ def test_saved_lists_the_latest_first_and_skips_other_versions(tmp_path):
 def test_the_board_is_centred_as_soon_as_it_opens(play, tk_root, monkeypatch, game_id):
     import importlib
     monkeypatch.setattr(importlib.import_module(f"cmuh_common.{game_id}.ui"), "ZOOM_DEFAULT", 1.0)      # 小一點的棋盤：不管字型多寬，視窗都比棋盤寬
+    if game_id == "minesweeper":
+        monkeypatch.setattr("cmuh_common.minesweeper.ui.SMALL_BOARD", 200)
     w = play(game_id)
     w.win.update()
     if game_id == "gomoku":

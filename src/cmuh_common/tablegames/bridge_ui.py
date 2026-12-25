@@ -9,12 +9,13 @@ from __future__ import annotations
 import random
 from typing import Optional
 
-from .. import cardart
+from .. import cardart, game_art, game_table
 from ..cards.deck import Card
 from ..game_window import FONT, ScaledGameWindow
 from . import bridge as br
 
-CW, CH = 54, 78
+SEAT_W = 150
+CW, CH = 62, 88
 AI_DELAY_MS = 650
 
 
@@ -36,6 +37,7 @@ class BridgeWindow(ScaledGameWindow):
         self.win.bind("<F2>", lambda _e: self.new_deal())
         self.dealer = 0
         self.total = [0, 0]
+        self._shown: tuple[Optional[br.Game], int] = (None, 0)       # 上次畫的是哪一副、已經出了幾張
         self.new_deal()
 
     def new_deal(self) -> None:
@@ -130,7 +132,7 @@ class BridgeWindow(ScaledGameWindow):
 
     # ── 畫面 ──
     def _card(self, x: float, y: float, c: Optional[Card], *, up: bool = True, glow: bool = False, small: float = 1.0,
-              cb=None, hit_w: Optional[float] = None) -> None:
+              cb=None, hit_w: Optional[float] = None, tag: str = "") -> None:
         cv = self.cv
         w, h = CW * small, CH * small
         wpx = cardart.px(self, w)
@@ -138,6 +140,8 @@ class BridgeWindow(ScaledGameWindow):
         img = cardart.poker(c.rank if face and c else None, c.suit if face and c else None, wpx, cardart.px(self, h),
                             up=face, glow=glow)
         if cardart.draw_image(self, x, y, img, wpx):          # 高畫質牌面;不行才用下面的 Tk 畫法
+            if tag:
+                cv.itemconfigure(cv.find_all()[-1], tags=tag)
             if cb is not None and face:
                 self.hit(x, y, x + (hit_w if hit_w is not None else w), y + h, cb)
             return
@@ -167,66 +171,75 @@ class BridgeWindow(ScaledGameWindow):
             else:
                 cb = None
             self._card(x0 + k * gap, y, c, up=up, glow=c in legal, small=small, cb=cb,
-                       hit_w=None if last else gap)
+                       hit_w=None if last else gap, tag=f"hand{p}-{k}")
+            if c in legal:
+                self.hover.lift(self.hits[-1][:4], f"hand{p}-{k}")
 
     def _hand_col(self, p: int, x: float, y0: float, up: bool) -> None:
         g = self.game
         for k, c in enumerate(g.hands[p]):
-            self._card(x, y0 + k * 26, c, up=up, small=.75)
+            self._card(x, y0 + k * 24, c, up=up, small=.75)
 
     def render_scene(self) -> None:
         cv, g, W, H = self.cv, self.game, self.W, self.H
         dummy_up = g.dummy_visible
-        # 南(你)
-        self._hand_row(0, W / 2 - (len(g.hands[0]) - 1) * 20 - CW / 2, H - CH - 30, True)
-        # 北:是夢家且攤牌了才看得到
-        north_up = dummy_up and g.dummy == 2
-        self._hand_row(2, W / 2 - (len(g.hands[2]) - 1) * 20 - CW / 2, 30, north_up)
-        self._hand_col(1, 30, 150, dummy_up and g.dummy == 1)
-        self._hand_col(3, W - 30 - CW * .75, 150, dummy_up and g.dummy == 3)
-        for p, (x, y) in {0: (W / 2, H - 14), 1: (70, 130), 2: (W / 2, 125), 3: (W - 70, 130)}.items():
-            tag = ""
-            if g.declarer is not None:
-                tag = "（莊家）" if p == g.declarer else ("（夢家）" if p == g.dummy else "")
-            turn = g.phase != "over" and g.turn == p
-            cv.create_text(x, y, text=f"{br.SEATS[p]}{'・你' if p == 0 else ''}{tag}" + ("◀" if turn else ""),
-                           fill="#ffe082" if turn else "#ffffff", font=(FONT, self.fs(11), "bold"))
+        north_up = dummy_up and g.dummy == 2                 # 夢家攤牌了才看得到
+        gap = 42
+        self._hand_row(0, W / 2 - (len(g.hands[0]) - 1) * gap / 2 - CW / 2, H - CH - 30, True, gap)
+        self._hand_row(2, W / 2 - 366 + SEAT_W + 16, 26, north_up, gap)
+        self._hand_col(1, 30, 182, dummy_up and g.dummy == 1)
+        self._hand_col(3, W - 30 - CW * .75, 182, dummy_up and g.dummy == 3)
+        for p, (x, y) in {0: (28, H - CH - 92), 1: (28, 124), 2: (W / 2 - 366, 46), 3: (W - 28 - SEAT_W, 124)}.items():
+            role = "" if g.declarer is None else "莊家" if p == g.declarer else "夢家" if p == g.dummy else ""
+            game_table.seat(self, x, y, SEAT_W, p, f"{br.SEATS[p]}{'　你' if p == 0 else ''}", role,
+                            turn=g.phase != "over" and g.turn == p)
         # 中間
         cx, cy = W / 2, H / 2 - 10
         if g.phase == "bidding":
-            cv.create_text(cx, 175, text="叫牌", fill="#ffe082", font=(FONT, self.fs(12), "bold"))
-            cols = [(k + g.dealer) % 4 for k in range(4)]
-            for j, p in enumerate(cols):
-                cv.create_text(cx - 150 + j * 100, 200, text=br.SEATS[p], fill="#ffffff", font=(FONT, self.fs(10), "bold"))
-            for k, (_p, b) in enumerate(g.bids[-16:]):
-                row, col = divmod(k, 4)
-                cv.create_text(cx - 150 + col * 100, 224 + row * 22, text=br.bid_text(b), fill="#c8e6c9",
-                               font=(FONT, self.fs(10)))
-            if g.turn == 0:
-                for lv in range(1, 8):
-                    for st in range(5):
-                        b = (lv, st)
-                        ok = g.legal_bid(b)
-                        x, y = cx - 190 + st * 76, 330 + (lv - 1) * 30
-                        cv.create_rectangle(x, y, x + 70, y + 26, fill="#fffdf8" if ok else "#35624d", outline="#a5d6a7")
-                        cv.create_text(x + 35, y + 13, text=br.bid_text(b),
-                                       fill=("#c62828" if st in (1, 2) else "#1d1d1d") if ok else "#5b8a74",
-                                       font=(FONT, self.fs(10), "bold"))
-                        if ok:
-                            self.hit(x, y, x + 70, y + 26, lambda b=b: self.bid(b))
-                cv.create_rectangle(cx + 200, 330, cx + 280, 366, fill="#b0bec5", outline="#ffffff")
-                cv.create_text(cx + 240, 348, text="Pass", fill="#1d1d1d", font=(FONT, self.fs(11), "bold"))
-                self.hit(cx + 200, 330, cx + 280, 366, lambda: self.bid(None))
+            self._bidding(cx)
             return
         if g.contract is None or g.declarer is None:
             return
         lv, st = g.contract
-        cv.create_text(cx, cy - 120, text=f"合約 {lv}{br.STRAINS[st]}　莊家 {br.SEATS[g.declarer]}",
+        game_art.draw_panel(self, cx + 190, cy - 116, 172, 66, "#1d5440", "#133c2d", "#5f9c80")
+        cv.create_text(cx + 276, cy - 96, text=f"合約 {lv}{br.STRAINS[st]}　莊家 {br.SEATS[g.declarer]}",
                        fill="#ffe082", font=(FONT, self.fs(12), "bold"))
-        cv.create_text(cx, cy - 96, text=f"墩數　南北 {g.tricks_won[0]}　東西 {g.tricks_won[1]}",
+        cv.create_text(cx + 276, cy - 71, text=f"墩數　南北 {g.tricks_won[0]}　東西 {g.tricks_won[1]}",
                        fill="#ffffff", font=(FONT, self.fs(10)))
         shown = g.trick or (g.last_trick if g.phase == "over" or not g.trick else [])
-        pos = {0: (cx - CW / 2, cy + 20), 1: (cx - CW * 1.8, cy - 40), 2: (cx - CW / 2, cy - 80),
-               3: (cx + CW * .8, cy - 40)}
-        for p, c in shown:
-            self._card(*pos[p], c)
+        pos = {0: (cx - CW / 2, cy + 44), 1: (cx - CW * 1.75, cy - 24), 2: (cx - CW / 2, cy - 92),
+               3: (cx + CW * .75, cy - 24)}
+        for k, (p, c) in enumerate(shown):
+            self._card(*pos[p], c, tag="fresh" if k == len(shown) - 1 else "")
+
+    def _bidding(self, cx: float) -> None:
+        """叫牌：上面是四家叫過的，下面是可以叫的。"""
+        cv, g = self.cv, self.game
+        top = 148
+        game_art.draw_panel(self, cx - 215, top, 430, 142, "#1d5440", "#133c2d", "#5f9c80")
+        for j in range(4):
+            cv.create_text(cx - 150 + j * 100, top + 20, text=br.SEATS[(j + g.dealer) % 4], fill="#ffe082", font=(FONT, self.fs(11), "bold"))
+        cv.create_line(cx - 200, top + 36, cx + 200, top + 36, fill="#3f7d63")
+        kept = g.bids[len(g.bids) // 4 * 4 - 12:] if len(g.bids) >= 16 else g.bids     # 最多四排，一次捲掉整排
+        for k, (_p, b) in enumerate(kept):
+            row, col = divmod(k, 4)
+            cv.create_text(cx - 150 + col * 100, top + 52 + row * 23, text=br.bid_text(b), fill="#ffffff" if b else "#9fc2b1",
+                           font=(FONT, self.fs(11), "bold" if b else "normal"))
+        if g.turn != 0:
+            return
+        for lv in range(1, 8):
+            for st in range(5):
+                b = (lv, st)
+                game_table.button(self, cx - 215 + st * 68, 304 + (lv - 1) * 36, 62, 31, br.bid_text(b),
+                                  (lambda b=b: self.bid(b)) if g.legal_bid(b) else None, size=11.5, ink="#c62828" if st in (1, 2) else "")
+        game_table.button(self, cx + 131, 304, 84, 45, "Pass", lambda: self.bid(None), tone=game_table.GOLD, on=True, size=13)
+
+    def scene_ready(self) -> None:
+        """剛出的牌從那一家滑到桌上。"""
+        g = self.game
+        count = sum(g.tricks_won) * 4 + len(g.trick)
+        game, before = self._shown
+        self._shown = g, count
+        if game is g and count > before:
+            p = (g.trick or g.last_trick)[-1][0]
+            self.slide.come("fresh", *((0, 130), (-170, 0), (0, -110), (170, 0))[p])

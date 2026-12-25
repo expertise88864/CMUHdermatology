@@ -11,7 +11,7 @@ import logging
 import random
 from typing import Any, Callable, Optional
 
-from .. import cardart, game_feats
+from .. import cardart, game_feats, game_table
 from ..game_saves import Resumable
 from ..game_window import keep_buttons, redraw_on_resize
 from . import bigtwo, pickred, players, sevens
@@ -19,7 +19,8 @@ from .deck import Card
 
 FONT = "Microsoft JhengHei UI"
 W, H = 960, 640
-CW, CH = 62, 88                      # 牌的大小(基準座標)
+SEAT_W = 180
+CW, CH = 74, 105                     # 牌的大小(基準座標)
 AI_DELAY_MS = 700
 SEAT_NAMES = ("你", *(friend.name for friend in players.FRIENDS))
 GAMES = {"bigtwo": (bigtwo, "大老二"), "pickred": (pickred, "撿紅點"), "sevens": (sevens, "牌七")}
@@ -40,22 +41,12 @@ class CardTableWindow(Resumable):
         self.win.title(self.title)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.win.minsize(1, 1)                   # 下面依螢幕縮放再設一次
-        try:
-            self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
-        except Exception:  # noqa: BLE001
-            self.kd = 1.0
+        self.kd = game_table.screen_scale(self.win)
         self.s, self.ox, self.oy = self.kd, 0.0, 0.0
         # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉(外審第 1 輪)。
         # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把「過」擠出視窗(外審第 2 輪)
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
-        foot_box = ttk.Frame(self.win, padding=(8, 2))
-        foot_box.pack(side="bottom", fill="x")
-        self.msg = ttk.Label(foot_box, text="", foreground="#2c7c76", font=(FONT, 10, "bold"),
-                             wraplength=int(520 * self.kd))     # 很長也只換行,不把視窗撐寬
-        self.msg.pack(side="top", anchor="w")
-        foot = ttk.Frame(foot_box)
-        foot.pack(side="top", fill="x", pady=(2, 2))
-        self.foot = foot
+        self.msg, self.foot = game_table.foot_bar(self.win, self.kd)
         self.cv = tk.Canvas(self.win, width=int(W * self.kd), height=int(H * self.kd), highlightthickness=0,
                             bd=0, bg=FELT[0])
         self.cv.pack(fill="both", expand=True)
@@ -64,7 +55,8 @@ class CardTableWindow(Resumable):
         for text, cmd in (("收起 Esc", self.hide), ("全螢幕", self.toggle_fullscreen), ("規則", self.show_rules), ("新局", self.new_game),
                           ("提示", self.hint)) + ((("過", self.pass_turn), ("出牌", self.play_selected))
                                                 if game_id == "bigtwo" else ()):
-            ttk.Button(foot, text=text, command=cmd, width=max(7, len(text))).pack(side="right", padx=(0, 4))
+            ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text)),
+                       style="Primary.TButton" if text == "出牌" else "TButton").pack(side="right", padx=(0, 4))
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
@@ -79,6 +71,8 @@ class CardTableWindow(Resumable):
         self.prompt = ""                      # 這一步專用的提示(選桌牌、建議);換手或出牌後清掉
         from ..game_fx import ResultFx        # 一局結束的勝負演出(使用者 2026-12-09)
         self.fx = ResultFx(self.win, self.cv, on_again=self.new_game)
+        self.hover, self.slide = game_table.Hover(self), game_table.Slide(self)
+        self._shown: tuple[Any, int, frozenset] = (None, 0, frozenset())     # 上次畫的是哪一局、輪到誰、桌上有哪些牌
         self.new_game()
 
     def _set_level(self, level: str) -> None:
@@ -317,12 +311,12 @@ class CardTableWindow(Resumable):
         self._schedule_ai()
 
     # ── 畫面 ──
-    def _fs(self, pt: float) -> int:
+    def fs(self, pt: float) -> int:
         pt *= 1.15                                # 牌桌留白多，文字放大一點比較好讀
         return max(6, round(pt * self.s / self.kd))
 
     def _card(self, x: float, y: float, c: Optional[Card], *, up: bool = True, raised: bool = False,
-              glow: bool = False, small: float = 1.0, kind: str = "", obj=None) -> None:
+              glow: bool = False, small: float = 1.0, kind: str = "", obj=None, tag: str = "") -> None:
         cv = self.cv
         w, h = CW * small, CH * small
         if raised:
@@ -332,6 +326,8 @@ class CardTableWindow(Resumable):
         img = cardart.poker(c.rank if c is not None and up else None, c.suit if c is not None and up else None,
                             wpx, hpx, up=face, glow=glow)
         if cardart.draw_image(self, x, y, img, wpx):
+            if tag:
+                cv.itemconfigure(cv.find_all()[-1], tags=tag)
             if kind and face:
                 self.hits.append((x, y, x + w, y + h, kind, obj))
             return
@@ -343,41 +339,32 @@ class CardTableWindow(Resumable):
                             width=4 if glow else 1)
         color = "#c62828" if c.red else "#1d1d1d"
         cv.create_text(x + 7 * small, y + 6 * small, text=c.rank_text, anchor="nw", fill=color,
-                       font=(FONT, self._fs(12 * small), "bold"))
+                       font=(FONT, self.fs(12 * small), "bold"))
         cv.create_text(x + 7 * small, y + 24 * small, text="♣♦♥♠"[c.suit], anchor="nw", fill=color,
-                       font=(FONT, self._fs(10 * small)))
-        cv.create_text(x + w / 2, y + h * .62, text="♣♦♥♠"[c.suit], fill=color, font=(FONT, self._fs(24 * small)))
+                       font=(FONT, self.fs(10 * small)))
+        cv.create_text(x + w / 2, y + h * .62, text="♣♦♥♠"[c.suit], fill=color, font=(FONT, self.fs(24 * small)))
         if kind:
             self.hits.append((x, y, x + w, y + h, kind, obj))
 
     def _seat(self, p: int, count: int, extra: str = "") -> None:
-        cv = self.cv
-        pos = {1: (W - 120, H / 2 - 60, "v"), 2: (W / 2 - 120, 18, "h"), 3: (40, H / 2 - 60, "v")}[p]
-        x, y, d = pos
-        g = self.game
-        turn = g is not None and not g.over and g.turn == p
+        """名牌和蓋著的牌：對家排在上面一列，左右兩家的牌在名牌下面。"""
+        g, friend = self.game, players.FRIENDS[p - 1]
+        x, y = {1: (W - 28 - SEAT_W, 116), 2: (W / 2 - 205, 28), 3: (28, 116)}[p]
+        game_table.seat(self, x, y, SEAT_W, p, friend.name, extra or friend.note, f"{count}", turn=not g.over and g.turn == p)
         for k in range(min(count, 13)):
-            if d == "h":
-                self._card(x + k * 14, y, None, up=False, small=.6)
+            if p == 2:
+                self._card(x + SEAT_W + 14 + k * 14, 22, None, up=False, small=.52)
             else:
-                self._card(x, y + k * 8, None, up=False, small=.6)
-        label = f"{SEAT_NAMES[p]}　{count} 張{extra}" + ("　◀ 出牌中" if turn else "")
-        if d == "h":
-            lx, ly, anchor = x + 120, y + 64, "center"
-        elif p == 3:                                           # 左家:字往右排,不會超出左邊
-            lx, ly, anchor = x - 20, y + 176, "w"
-        else:                                                  # 右家:字往左排
-            lx, ly, anchor = x + CW * .6 + 20, y + 176, "e"
-        cv.create_text(lx, ly, text=label, anchor=anchor, fill="#ffe082" if turn else "#ffffff",
-                       font=(FONT, self._fs(12), "bold"))
-        cv.create_text(lx, ly + 20, text=players.FRIENDS[p - 1].note, anchor=anchor, fill="#cfe8d8", font=(FONT, self._fs(10)))
+                self._card(x + (14 if p == 3 else SEAT_W - 14 - CW * .52), y + 58 + k * 9, None, up=False, small=.52)
 
     def render(self) -> None:
         cv, g = self.cv, self.game
         if g is None:
             return
+        self.slide.stop()
         cv.delete("all")
         self.hits = []
+        self.hover.clear()
         cw, ch = cv.winfo_width(), cv.winfo_height()
         if not cv.winfo_ismapped() or cw < 2 or ch < 2:        # 還沒顯示出來:用預設大小
             cw, ch = int(W * self.kd), int(H * self.kd)
@@ -393,10 +380,10 @@ class CardTableWindow(Resumable):
                 cv.create_rectangle(0, k * H / steps, W, (k + 1) * H / steps + 1, fill=col, outline="")
         if self.game_id == "pickred":
             def extra(p: int) -> str:
-                return f"　{g.score(p)} 分"
+                return f"{g.score(p)} 分"
         elif self.game_id == "sevens":                         # 蓋的牌是暗的:只顯示張數,結束才算分
             def extra(p: int) -> str:
-                return f"　蓋 {len(g.covered[p])} 張"
+                return f"蓋 {len(g.covered[p])} 張" if g.covered[p] else ""
         else:
             def extra(p: int) -> str:
                 return ""
@@ -406,71 +393,106 @@ class CardTableWindow(Resumable):
         self._hand()
         cv.scale("all", 0, 0, self.s, self.s)
         cv.move("all", self.ox, self.oy)
+        self._slide_in()
         self.fx.redraw()                            # 勝負演出在最上層(實際像素)
+        self.hover.again()
         self._after_turn()
+
+    def _on_table(self) -> list[Card]:
+        g = self.game
+        if self.game_id == "bigtwo":
+            return list(g.last[0]) if g.last else []
+        if self.game_id == "pickred":
+            return list(g.table)
+        return [Card(r, s) for s, row in g.rows.items() if row for r in range(row[0], row[1] + 1)]
+
+    def _slide_in(self) -> None:
+        """剛出的牌從那一家滑到桌上。"""
+        g = self.game
+        game, mover, before = self._shown
+        now = frozenset(self._on_table())
+        self._shown = g, g.turn, now
+        fresh = now - before
+        if game is g and fresh and mover != g.turn:
+            for card in now - fresh:
+                self.cv.dtag(f"table{card.rank}-{card.suit}", "fresh")
+            dx, dy = ((0, 190), (330, 0), (0, -170), (-330, 0))[mover]
+            self.slide.come("fresh", dx, dy)
+
+    def _table_card(self, x: float, y: float, c: Card, **how: Any) -> None:
+        self._card(x, y, c, tag=f"table{c.rank}-{c.suit}", **how)
+        self.cv.addtag_withtag("fresh", f"table{c.rank}-{c.suit}")
 
     def _hand(self) -> None:
         g = self.game
         hand = g.hands[0]
         n = len(hand)
+        my_turn = g.turn == 0 and not g.over
+        extra = f"{g.score(0)} 分" if self.game_id == "pickred" else f"蓋 {len(g.covered[0])} 張" if self.game_id == "sevens" and g.covered[0] else ""
+        top = H - CH - 30
+        game_table.seat(self, 28, top - 72, SEAT_W, 0, "你", extra, f"{n}", turn=my_turn)
         if not n:
             return
-        gap = min(CW + 6, (W - 160) / max(1, n))
+        gap = min(CW + 6, (W - 76 - CW) / max(1, n - 1))
         x0 = W / 2 - (gap * (n - 1) + CW) / 2
-        playable = set(g.options(0)) if self.game_id == "sevens" and g.turn == 0 and not g.over else set()
+        playable = set(g.options(0)) if self.game_id == "sevens" and my_turn else set()
         for k, c in enumerate(hand):
-            glow = c in playable or c in self.hint_cards
-            self._card(x0 + k * gap, H - CH - 28, c, raised=c in self.selected, glow=glow, kind="hand", obj=c)
-        mine = ""
-        if self.game_id == "pickred":
-            mine = f"　{g.score(0)} 分"
-        elif self.game_id == "sevens":
-            mine = f"　蓋 {len(g.covered[0])} 張"
-        self.cv.create_text(W / 2, H - 12, text=f"你　{n} 張{mine}",
-                            fill="#ffe082" if g.turn == 0 and not g.over else "#ffffff",
-                            font=(FONT, self._fs(11), "bold"))
+            up = c in self.selected
+            self._card(x0 + k * gap, top, c, raised=up, glow=c in playable or c in self.hint_cards, kind="hand", obj=c, tag=f"hand{k}")
+            if my_turn and not up and (c in playable or not playable) and self.hits:
+                self.hover.lift(self.hits[-1][:4], f"hand{k}")
 
     def _center_bigtwo(self) -> None:
         g = self.game
         cv = self.cv
+        y = H / 2 - 118
         if g.last is None:
-            cv.create_text(W / 2, H / 2 - 30, text="（自由出牌）", fill="#cfe8d8", font=(FONT, self._fs(12)))
+            game_table.slot(self, W / 2 - CW / 2, y, CW, CH, "自由\n出牌")
             return
         cards, who, kind = g.last
-        x0 = W / 2 - (len(cards) * 40 + CW - 40) / 2
+        x0 = W / 2 - (len(cards) * 46 + CW - 46) / 2
         for k, c in enumerate(cards):
-            self._card(x0 + k * 40, H / 2 - 90, c)
-        cv.create_text(W / 2, H / 2 + 14, text=f"{SEAT_NAMES[who]}出：{bigtwo.KIND_NAME[kind[0]]}",
-                       fill="#ffffff", font=(FONT, self._fs(12), "bold"))
+            self._table_card(x0 + k * 46, y, c)
+        cv.create_text(W / 2, y + CH + 24, text=f"{SEAT_NAMES[who]}出：{bigtwo.KIND_NAME[kind[0]]}",
+                       fill="#ffffff", font=(FONT, self.fs(12), "bold"))
         if g.passed:
-            cv.create_text(W / 2, H / 2 + 38, text="pass：" + "、".join(SEAT_NAMES[p] for p in sorted(g.passed)),
-                           fill="#cfe8d8", font=(FONT, self._fs(10)))
+            cv.create_text(W / 2, y + CH + 48, text="、".join(SEAT_NAMES[p] for p in sorted(g.passed)) + "　過",
+                           fill="#cfe8d8", font=(FONT, self.fs(10)))
 
     def _center_sevens(self) -> None:
         g = self.game
+        small, step, left = .6, 48, W / 2 - 310
+        w, h = CW * small, CH * small
         for s in range(4):
-            y = 130 + s * 62
-            self.cv.create_text(W / 2 - 330, y + 26, text="♣♦♥♠"[s], fill="#ffffff", font=(FONT, self._fs(18)))
+            y = 168 + s * 68
             row = g.rows.get(s)
-            if row is None:
-                continue
-            for r in range(row[0], row[1] + 1):
-                self._card(W / 2 - 300 + (r - 1) * 46, y, Card(r, s), small=.62)
+            for r in range(1, 14):
+                x = left + (r - 1) * step
+                if row is None or not row[0] <= r <= row[1]:
+                    if r == 7 or row is not None and r in (row[0] - 1, row[1] + 1):          # 接下來可以放的位置
+                        game_table.slot(self, x, y, w, h)
+                        self.cv.create_text(x + w / 2, y + h / 2, text="♣♦♥♠"[s], fill="#8dbba3", font=(FONT, self.fs(14)))
+                    continue
+                self._table_card(x, y, Card(r, s), small=small)
 
     def _center_pickred(self) -> None:
         g = self.game
         cv = self.cv
         n = len(g.table)
-        per_row = 8
+        per_row, gap, small = (7, 82, 1.0) if n <= 14 else (9, 62, .76)
+        top = 290 - ((n + per_row - 1) // per_row) * (CH * small + 8) / 2
         for k, c in enumerate(g.table):
-            x = W / 2 - (min(n, per_row) * 70) / 2 + (k % per_row) * 70
-            y = H / 2 - 120 + (k // per_row) * 96
+            x = W / 2 - (min(n - k // per_row * per_row, per_row) * gap - gap + CW * small) / 2 + (k % per_row) * gap
+            y = top + (k // per_row) * (CH * small + 8)
             glow = c in self.hint_cards or (self.selected and match_any(self.selected, c))
-            self._card(x, y, c, glow=bool(glow), kind="table", obj=c)
-        cv.create_text(W / 2 + 330, H / 2 - 150, text=f"牌堆 {len(g.stock)}", fill="#ffffff",
-                       font=(FONT, self._fs(11)))
+            self._table_card(x, y, c, glow=bool(glow), kind="table", obj=c, small=small)
+            if self.selected and glow and self.hits:
+                self.hover.lift(self.hits[-1][:4], f"table{c.rank}-{c.suit}")
+        for k in range(min(3, len(g.stock))):
+            self._card(W - 236 + k * 3, 22 - k * 2, None, up=False, small=.52)
+        cv.create_text(W - 184, 50, text=f"牌堆 {len(g.stock)}", anchor="w", fill="#ffffff", font=(FONT, self.fs(11)))
         if g.log:
-            cv.create_text(W / 2, H / 2 + 110, text=g.log[-1], fill="#ffe082", font=(FONT, self._fs(11)))
+            cv.create_text(W / 2, H - CH - 66, text=g.log[-1], fill="#ffe082", font=(FONT, self.fs(11)))
 
 
 def level_box(foot: Any, records_path: str, game_id: str, changed: Callable[[str], None]) -> str:

@@ -75,7 +75,9 @@ def test_every_game_has_a_tile_a_picture_and_opens_when_clicked(tk_root, conf, o
 
 def test_nothing_played_yet(tk_root, conf, opened):
     page = build(tk_root)
-    assert texts(page._resume) == ["沒有下到一半的遊戲。"]
+    first, *others = texts(page._resume)
+    assert first.startswith("沒有下到一半的遊戲。") and [b.cget("text") for b in buttons(page._resume)] == ["開始"] * 2      # 推薦兩個，不會是今日挑戰那三個
+    assert others and not {"數獨", "數織", "踩地雷"} & set(others)
     assert [b.cget("text") for b in buttons(page._daily)] == ["開始"] * 3
     assert page._tiles["bigtwo"]._note.cget("text") == "跟 3 位電腦玩家"
     page.master.destroy()

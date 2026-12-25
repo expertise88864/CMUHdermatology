@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Protocol, TypeVar
 
+from cmuh_common.desk_pet.overlay import GUARD
 from cmuh_common.his_diagnosis import Stopped
 from cmuh_common.hotkey_state import SubsystemInterrupted, _hotkey_awaiting_user_scope, check_stop
 
@@ -22,7 +23,9 @@ W = TypeVar("W", bound=Window)
 
 
 def ask(run_on_ui: Callable[[Callable[[], Any]], bool], make: Callable[[], W]) -> W | None:
-    """開視窗並等它關掉，回那個視窗；程式正在關閉、開不了時回 None。按 F12 會關掉視窗並中止。"""
+    """開視窗並等它關掉，回那個視窗；程式正在關閉、開不了時回 None。按 F12 會關掉視窗並中止。
+
+    等醫師勾選時不碰 HIS，桌面寵物可以先出來；關掉視窗後要確定牠又躲好了才往下做。"""
     shown: list[W] = []
     failed, stopped = threading.Event(), threading.Event()
 
@@ -38,7 +41,7 @@ def ask(run_on_ui: Callable[[Callable[[], Any]], bool], make: Callable[[], W]) -
 
     if not run_on_ui(open_window):
         return None
-    with _hotkey_awaiting_user_scope():
+    with _hotkey_awaiting_user_scope(), GUARD.shown() as away:
         try:
             while not (shown and shown[0].closed.wait(0.02)):
                 if failed.is_set():
@@ -50,4 +53,6 @@ def ask(run_on_ui: Callable[[Callable[[], Any]], bool], make: Callable[[], W]) -
             stopped.set()
             run_on_ui(lambda: [window.close() for window in shown] and None)       # 排在開視窗的後面，正在開的也關得到
             raise
+    if not away():
+        raise Stopped("桌面寵物沒能及時躲起來，沒有輸入。請再按一次。")
     return shown[0]

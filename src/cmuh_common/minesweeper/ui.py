@@ -12,8 +12,10 @@ import random
 import threading
 import time
 from datetime import date
-from typing import Optional
+from typing import Any, Optional
 
+from .. import cardart, game_art, game_table
+from .. import ui_theme as theme
 from ..game_saves import Resumable
 from . import engine, records, solver
 
@@ -21,15 +23,16 @@ FONT = "Microsoft JhengHei UI"
 CS = 24                      # 方格邊長(100% 縮放、z=1 時;實際 × self.z,見 _fit)
 HEX_S = 13                   # 六角形外接圓半徑
 PAD = 6
+SMALL_BOARD = 430             # 格子少的盤面至少畫這麼高
 ZOOM_DEFAULT = 1.3           # 預設比原本大 30%(使用者 2026-12-08:棋盤太小)
 DAILY = "daily"
-NUM_COLORS = ("", "#1565c0", "#2e7d32", "#c62828", "#283593", "#6d1b1b", "#00838f", "#212121",
-              "#757575", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#ba68c8", "#6a1b9a", "#4a148c",
+NUM_COLORS = ("", "#2566a8", "#2f7d46", "#c4372e", "#3d3a8c", "#8a2f22", "#14808a", "#2b3036",
+              "#6f7880", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#ba68c8", "#6a1b9a", "#4a148c",
               "#311b92")
 THEMES = {
-    "classic": {"name": "經典", "hidden": "#c9d4d8", "edge": "#93a1a7", "open": "#eef2f3",
-                "boom": "#f28b82", "bg": "#dfe6e8"},
-    "mite": {"name": "小蟎", "hidden": "#f1cdb8", "edge": "#c99a83", "open": "#fff4ee",
+    "classic": {"name": "經典", "hidden": "#a9c0cf", "edge": "#7f98a8", "open": "#f3f6f8",
+                "boom": "#f0a39b", "bg": "#d9e2e8"},
+    "mite": {"name": "小蟎", "hidden": "#efc0a6", "edge": "#c99a83", "open": "#fff6f0",
              "boom": "#ff9aa8", "bg": "#f7e3d8"},
 }
 
@@ -60,10 +63,7 @@ class MinesweeperWindow(Resumable):
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.win.minsize(360, 320)               # 視窗不會小到看不到棋盤(外審第 3 輪)
         # 主程式是 DPI 感知:畫布座標是實際像素 → 乘上螢幕縮放;可以拉大視窗或全螢幕(F11)
-        try:
-            self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
-        except Exception:  # noqa: BLE001
-            self.kd = 1.0
+        self.kd = game_table.screen_scale(self.win)
         self.z = self.kd * ZOOM_DEFAULT
         self.ox = self.oy = 0.0
         self.board: engine.Board = engine.Board("classic", 9, 9, 10)   # new_game 會換成真正的盤面
@@ -78,6 +78,7 @@ class MinesweeperWindow(Resumable):
         self._timer_id = None
         self._poll_id = None
         self._press_cell: Optional[int] = None
+        self._lit: Optional[int] = None          # 滑鼠指到、還沒翻開的格子
         self._imgs: dict = {}
         self.no_guess_ok = True
         self._playing = ("classic", "easy", True)  # 這一局的玩法、大小、保證不用猜(視窗關掉時選單已經讀不到)
@@ -111,19 +112,21 @@ class MinesweeperWindow(Resumable):
             ttk.Spinbox(self.custom, from_=lo, to=hi, textvariable=var, width=4).pack(side="left", padx=(2, 8))
         ttk.Button(self.custom, text="套用", command=self.new_game).pack(side="left")
         ttk.Label(self.custom, text=f"（寬 {engine.MIN_W}–{engine.MAX_W}、高 {engine.MIN_H}–{engine.MAX_H}）",
-                  foreground="#5b6a68").pack(side="left", padx=6)
+                  foreground=theme.MUTED).pack(side="left", padx=6)
 
-        bar = tk.Frame(self.win, bg="#dfe6e8", padx=8, pady=6)
+        bar = tk.Frame(self.win, padx=14, pady=8)
         bar.pack(fill="x")
         self.bar = bar
-        self.count_lbl = tk.Label(bar, text="000", font=("Consolas", 18, "bold"), fg="#d32f2f", bg="#1b1b1b",
-                                  width=4)
-        self.count_lbl.pack(side="left")
-        self.time_lbl = tk.Label(bar, text="000", font=("Consolas", 18, "bold"), fg="#d32f2f", bg="#1b1b1b",
-                                 width=4)
-        self.time_lbl.pack(side="right")
+        left, right = tk.Frame(bar), tk.Frame(bar)
+        left.pack(side="left")
+        right.pack(side="right")
+        self.count_lbl, self.time_lbl = (tk.Label(box, text="000", font=(FONT, 19, "bold"), fg="#263038", width=4) for box in (left, right))
+        mines, seconds = (tk.Label(box, text=text, font=(FONT, 10), fg="#5f6b75") for box, text in ((left, "地雷"), (right, "秒")))
+        self._captions = [left, mines, self.count_lbl, right, self.time_lbl, seconds]
+        for part in (mines, self.count_lbl, self.time_lbl, seconds):
+            part.pack(side="left")
         fw, fh = int(44 * self.kd), int(34 * self.kd)
-        self.face = tk.Canvas(bar, width=fw, height=fh, bg="#dfe6e8", highlightthickness=1,
+        self.face = tk.Canvas(bar, width=fw, height=fh, highlightthickness=1,
                               highlightbackground="#93a1a7", cursor="hand2")
         self.face.pack()
         self.face_item = self.face.create_image(fw // 2, fh // 2)
@@ -137,16 +140,18 @@ class MinesweeperWindow(Resumable):
         self.cv.bind("<ButtonRelease-1>", self._release)
         self.cv.bind("<Button-3>", self._right)
         self.cv.bind("<Button-2>", self._middle)
+        self.cv.bind("<Motion>", lambda e: self._point(self.cell_at(e.x, e.y)))
+        self.cv.bind("<Leave>", lambda _e: self._point(None))
 
         foot = ttk.Frame(self.win, padding=(8, 4))
         foot.pack(fill="x")
-        self.msg = ttk.Label(foot, text="", foreground="#2c7c76")
+        self.msg = ttk.Label(foot, text="", foreground=theme.INK, font=(FONT, 11))
         self.msg.pack(side="left")
         ttk.Button(foot, text="收起 Esc", command=self.hide).pack(side="right")
         ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right", padx=(0, 4))
         ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right", padx=4)
         ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
-        self.rule = ttk.Label(self.win, text="", foreground="#5b6a68", wraplength=int(520 * self.kd), justify="left",
+        self.rule = ttk.Label(self.win, text="", foreground=theme.MUTED, wraplength=int(520 * self.kd), justify="left",
                               padding=(8, 0, 8, 8))
         self.rule.pack(fill="x")
 
@@ -176,7 +181,7 @@ class MinesweeperWindow(Resumable):
         return self.diff_ids[max(0, self.diff_box.current())]
 
     @property
-    def theme(self) -> dict:
+    def look(self) -> dict:
         return THEMES[list(THEMES)[max(0, self.theme_box.current())]]
 
     def _save_prefs(self) -> None:
@@ -265,6 +270,11 @@ class MinesweeperWindow(Resumable):
             return PAD * z * 2 + hw * b.w + hw / 2, PAD * z * 2 + HEX_S * z * 2 + (b.h - 1) * HEX_S * z * 1.5
         return PAD * z * 2 + CS * z * b.w, PAD * z * 2 + CS * z * b.h
 
+    def _first_zoom(self) -> float:
+        """視窗沒被拉過時的大小：初級只有 9×9，畫大一點才好點。"""
+        tall = self._board_size(1.0)[1]
+        return self.kd * min(2.0, max(ZOOM_DEFAULT, SMALL_BOARD / tall))
+
     def _auto_sized(self) -> bool:
         """視窗是不是還在自動大小(沒被拖拉放大、沒全螢幕/最大化)。"""
         try:
@@ -298,7 +308,7 @@ class MinesweeperWindow(Resumable):
         bw, bh = self._board_size(1.0)
         cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
         if not self.cv.winfo_ismapped() or cw < 2 or ch < 2:   # 還沒顯示出來才用預設;顯示後一律照實際大小
-            z = self.kd * ZOOM_DEFAULT
+            z = self._first_zoom()
             cw, ch = bw * z, bh * z
         else:
             z = min(cw / bw, ch / bh)                  # 照實際比例:一定整盤放得下(外審:縮小視窗不能切掉)
@@ -352,19 +362,21 @@ class MinesweeperWindow(Resumable):
         b = self.board
         if b is None:
             return
-        th = self.theme
+        th = self.look
         if resize:                                 # 新局:視窗還是自動大小才回到預設;拉大過就保留
             auto = self._auto_sized()
-            W, H = self._board_size(self.kd * ZOOM_DEFAULT)
+            W, H = self._board_size(self._first_zoom())
             self.cv.configure(width=int(W), height=int(H))
             if auto:
                 self.win.geometry("")
             self._fit(redraw=False)
         self.cv.configure(bg=th["bg"])
-        self.bar.configure(bg=th["bg"])
-        self.face.configure(bg=th["bg"])
+        for part in (self.bar, self.face, *self._captions):
+            part.configure(bg=th["bg"])
         self.cv.delete("all")
         self.items = []
+        self._lit = None
+        self._pictures: dict = {}
         for i in range(b.n):
             cx, cy = self._center(i)
             if self._hex():
@@ -376,8 +388,8 @@ class MinesweeperWindow(Resumable):
             else:
                 h = self.cs / 2
                 shape = self.cv.create_rectangle(cx - h + 1, cy - h + 1, cx + h - 1, cy + h - 1,
-                                                 fill=th["hidden"], outline=th["edge"])
-            self.items.append({"shape": shape, "deco": []})
+                                                 fill=th["bg"], outline=th["bg"])
+            self.items.append({"shape": shape, "deco": [], "tile": None if self._hex() else self.cv.create_image(cx - self.cs / 2, cy - self.cs / 2, anchor="nw")})
         self._redraw()
         self._fx().redraw()                        # 勝負演出放回最上層(換主題、縮放時)
 
@@ -399,7 +411,7 @@ class MinesweeperWindow(Resumable):
         self._fx().raise_()
 
     def _draw_cell(self, i: int) -> None:
-        b, th, it = self.board, self.theme, self.items[i]
+        b, th, it = self.board, self.look, self.items[i]
         for d in it["deco"]:
             self.cv.delete(d)
         it["deco"] = []
@@ -407,15 +419,15 @@ class MinesweeperWindow(Resumable):
         show_mine = b.over and b.mine[i] and not (b.won and b.flags[i])
         if b.opened[i] or show_mine:
             fill = th["boom"] if i == b.exploded else th["open"]
-            self.cv.itemconfigure(it["shape"], fill=fill)
+            self._cover(i, "open", fill)
             if b.mine[i]:
                 it["deco"] += self._draw_mine(cx, cy, b.mine[i])
             elif b.number(i):
                 n = b.number(i)
-                it["deco"].append(self.cv.create_text(cx, cy + 1, text=str(n), font=(FONT, self._fs(11), "bold"),
+                it["deco"].append(self.cv.create_text(cx, cy + 1, text=str(n), font=(FONT, self._fs(12), "bold"),
                                                       fill=NUM_COLORS[min(n, len(NUM_COLORS) - 1)]))
         else:
-            self.cv.itemconfigure(it["shape"], fill=th["hidden"])
+            self._cover(i, "lit" if i == self._lit else "shut", th["hidden"])
             if b.flags[i]:
                 it["deco"] += self._draw_flag(cx, cy, b.flags[i])
                 if b.over and not b.won and b.flags[i] != b.mine[i]:
@@ -423,13 +435,50 @@ class MinesweeperWindow(Resumable):
                     it["deco"].append(self.cv.create_line(cx - d, cy - d, cx + d, cy + d, fill="#d32f2f", width=2))
                     it["deco"].append(self.cv.create_line(cx - d, cy + d, cx + d, cy - d, fill="#d32f2f", width=2))
 
+    def _cover(self, i: int, kind: str, colour: str) -> None:
+        """一格的底：方格貼圖，六角形（或沒有 Pillow）用顏色。"""
+        it = self.items[i]
+        if it["tile"] is not None:
+            image = self._picture(kind, colour)
+            if image is not None:
+                self.cv.itemconfigure(it["tile"], image=image)
+                return
+        self.cv.itemconfigure(it["shape"], fill=cardart._mix(colour, "#ffffff", .35) if kind == "lit" else colour, outline=self.look["edge"])
+
+    def _picture(self, kind: str, colour: str = "") -> Any:
+        """方格、旗子、地雷的圖；同一種只做一次，換大小或外觀時重做。畫不出來是 None。"""
+        key = kind, colour
+        if key not in self._pictures:
+            try:
+                from PIL import ImageTk
+                size = max(6, round(self.cs))
+                art = game_art.mine_mark(size, kind) if not colour else game_art.mine_cell(size, kind, colour, self.look["bg"])
+                self._pictures[key] = ImageTk.PhotoImage(art, master=self.cv) if art is not None else None
+            except Exception:  # noqa: BLE001 — 少了圖還是可以玩
+                logging.debug("[踩地雷] 格子的圖做不出來", exc_info=True)
+                self._pictures[key] = None
+        return self._pictures[key]
+
+    def _point(self, i: Optional[int]) -> None:
+        """滑鼠指到的格子亮一點。"""
+        b = self.board
+        if i is not None and (b.over or b.opened[i] or self.generating):
+            i = None
+        if i != self._lit:
+            before, self._lit = self._lit, i
+            for cell in (before, i):
+                if cell is not None and cell < b.n and not b.opened[cell] and not b.over:
+                    self._cover(cell, "lit" if cell == i else "shut", self.look["hidden"])
+
     def _u(self) -> float:
         """裝飾圖案(旗子、地雷)的單位:原本 24 px 格子的 1 px。"""
         return self.cs / CS
 
     def _draw_flag(self, cx, cy, n) -> list:
         u = self._u()
-        out = [self.cv.create_line(cx - 3 * u, cy - 7 * u, cx - 3 * u, cy + 7 * u, fill="#37474f",
+        image = self._picture("flag")
+        out = [self.cv.create_image(cx, cy, image=image)] if image is not None else [
+               self.cv.create_line(cx - 3 * u, cy - 7 * u, cx - 3 * u, cy + 7 * u, fill="#37474f",
                                    width=max(2, round(2 * u))),
                self.cv.create_polygon(cx - 2 * u, cy - 7 * u, cx + 6 * u, cy - 3 * u, cx - 2 * u, cy + u,
                                       fill="#e53935", outline="")]
@@ -442,6 +491,8 @@ class MinesweeperWindow(Resumable):
         if list(THEMES)[max(0, self.theme_box.current())] == "mite":
             img = self._mite_img()
             out = [self.cv.create_image(cx, cy, image=img)]
+        elif (image := self._picture("mine")) is not None:
+            out = [self.cv.create_image(cx, cy, image=image)]
         else:
             u = self._u()
             out = [self.cv.create_oval(cx - 6 * u, cy - 6 * u, cx + 6 * u, cy + 6 * u, fill="#212121", outline="")]
@@ -473,14 +524,14 @@ class MinesweeperWindow(Resumable):
     def _mite_img(self):
         from ..desk_pet import sprites
         sp = _crop(sprites.render(sprites.Look(stage=1, variety="cream")))
-        return self._photo("mite", sp, max(1, round(self._u())), self.theme["open"])
+        return self._photo("mite", sp, max(1, round(self._u())), self.look["open"])
 
     def _set_face(self, kind: str) -> None:
         from ..desk_pet import sprites
         look = {"normal": sprites.Look(stage=1), "wow": sprites.Look(stage=1, mood="wow"),
                 "lost": sprites.Look(stage=1, mood="sad", sy=.8),
                 "won": sprites.Look(stage=1, mood="happy", acc="shades")}[kind]
-        img = self._photo(("face", look), _crop(sprites.render(look)), max(2, round(2 * self.kd)), self.theme["bg"])
+        img = self._photo(("face", look), _crop(sprites.render(look)), max(2, round(2 * self.kd)), self.look["bg"])
         self.face.itemconfigure(self.face_item, image=img)
 
     def _update_counter(self) -> None:
@@ -764,7 +815,7 @@ class MinesweeperWindow(Resumable):
         rows = sorted(st.get("best", {}).items())
         if not rows:
             ttk.Label(box, text="還沒有紀錄。贏一局就會出現在這裡（用提示的那局不算）。",
-                      foreground="#5b6a68").pack(anchor="w", pady=4)
+                      foreground=theme.MUTED).pack(anchor="w", pady=4)
         for key, best in rows:
             mode, diff, ng = (key.split("|") + ["", "", ""])[:3]
             title = f"{names.get(mode, mode)}・{diffs.get(diff, diff)}{'・不用猜' if ng == 'ng' else ''}"

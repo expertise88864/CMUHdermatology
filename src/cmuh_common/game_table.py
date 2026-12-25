@@ -1,0 +1,244 @@
+"""遊戲視窗共用的東西：下方的說明列、座位牌、選項按鈕、滑鼠移過去的反應、出牌時滑到桌上。
+
+都畫在遊戲自己的畫布上，用同一套基準座標；`win` 是遊戲視窗（要有 cv、s、ox、oy、kd、hits、fx、fs）。
+"""
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from tkinter import ttk
+from typing import Any, NamedTuple
+
+from . import cardart, game_art
+from . import ui_theme as theme
+
+FONT = "Microsoft JhengHei UI"
+LIFT = 9                                    # 滑鼠移過去，牌往上浮多少
+_SLIDE_MS, _FRAME_MS = 180, 15
+
+
+# ── 下方的說明列 ──────────────────────────────────────────────────────
+
+def foot_bar(win: Any, kd: float) -> tuple[Any, Any]:
+    """一行說明，下面一列按鈕；回傳 (說明的標籤, 按鈕列)。說明再長也不會把按鈕擠出視窗。"""
+    box = ttk.Frame(win, padding=(int(14 * kd), int(8 * kd), int(12 * kd), int(8 * kd)))
+    box.pack(side="bottom", fill="x")
+    message = ttk.Label(box, text="", foreground=theme.INK, font=(FONT, 11), padding=0, wraplength=int(520 * kd))
+    message.pack(side="top", anchor="w")
+    foot = ttk.Frame(box)
+    foot.pack(side="top", fill="x", pady=(int(6 * kd), 0))
+    return message, foot
+
+
+# ── 滑鼠移過去 ────────────────────────────────────────────────────────
+
+class Hover:
+    """能按的地方游標變成手；登記過的牌會浮起來、按鈕會變亮。畫面重畫後照目前的滑鼠位置接著顯示。"""
+
+    def __init__(self, win: Any) -> None:
+        self._win, self._at = win, (-1.0, -1.0)
+        self._marks: dict[tuple[float, ...], tuple[str, str]] = {}
+        self._now: tuple[str, str] | None = None
+        win.cv.bind("<Motion>", self._moved, add="+")
+        win.cv.bind("<Leave>", self._left, add="+")
+
+    def lift(self, box: tuple[float, float, float, float], tag: str) -> None:
+        """滑鼠在 `box` 裡時，`tag` 的圖往上浮。"""
+        self._marks[box] = "lift", tag
+
+    def light(self, box: tuple[float, float, float, float], tag: str) -> None:
+        """滑鼠在 `box` 裡時，顯示藏起來的 `tag`。"""
+        self._marks[box] = "light", tag
+
+    def clear(self) -> None:
+        """畫布清掉了，重新登記。"""
+        self._marks.clear()
+        self._now = None
+
+    def again(self) -> None:
+        self._point(*self._at)
+
+    def _moved(self, event: Any) -> None:
+        self._at = event.x, event.y
+        self._point(event.x, event.y)
+
+    def _left(self, _event: Any) -> None:
+        self._at = -1.0, -1.0
+        self._point(-1.0, -1.0)
+
+    def _point(self, px: float, py: float) -> None:
+        win = self._win
+        x, y = (px - win.ox) / win.s, (py - win.oy) / win.s
+        box = None
+        if px >= 0 and not win.fx.active:
+            box = next((spot[:4] for spot in reversed(win.hits) if spot[0] <= x <= spot[2] and spot[1] <= y <= spot[3]), None)
+        theme.hand(win.cv, box is not None)
+        mark = self._marks.get(box) if box is not None else None
+        if mark != self._now:
+            self._show(self._now, False)
+            self._show(mark, True)
+            self._now = mark
+
+    def _show(self, mark: tuple[str, str] | None, on: bool) -> None:
+        if mark is None:
+            return
+        kind, tag = mark
+        if kind == "light":
+            self._win.cv.itemconfigure(tag, state="normal" if on else "hidden")
+        else:
+            self._win.cv.move(tag, 0, (-LIFT if on else LIFT) * self._win.s)
+
+
+# ── 出牌滑到桌上 ──────────────────────────────────────────────────────
+
+class Slide:
+    """已經畫在定位的圖，從別的地方滑進來。下一次重畫就停；點得到的位置從頭到尾都是定位。"""
+
+    def __init__(self, win: Any) -> None:
+        self._win, self._job = win, ""
+
+    def stop(self) -> None:
+        if self._job:
+            self._win.cv.after_cancel(self._job)
+            self._job = ""
+
+    def come(self, tag: str, dx: float, dy: float) -> None:
+        """`dx`、`dy`：從定位的哪一邊過來（基準座標）。視窗沒顯示時直接在定位。"""
+        self.stop()
+        canvas = self._win.cv
+        if not canvas.winfo_viewable():
+            return
+        dx, dy = dx * self._win.s, dy * self._win.s
+        frames = _SLIDE_MS // _FRAME_MS
+        canvas.move(tag, dx, dy)
+
+        def step(n: int, left: float) -> None:
+            now = (1 - n / frames) ** 3                              # 剩下多少路：一開始快，到了慢下來
+            canvas.move(tag, dx * (now - left), dy * (now - left))
+            self._job = canvas.after(_FRAME_MS, step, n + 1, now) if n < frames else ""
+        self._job = canvas.after(_FRAME_MS, step, 1, 1.0)
+
+
+# ── 座位牌 ────────────────────────────────────────────────────────────
+
+class _Face(NamedTuple):
+    variety: str
+    hat: str = ""
+    acc: str = ""
+
+
+#: 座位 0～3 的小蟎：你、右家、對家、左家
+_FACES = _Face("cream", hat="crown"), _Face("strawberry", hat="headband"), _Face("cocoa", acc="scarf"), _Face("mint", hat="grad")
+SEAT_H = 46
+
+
+def _portrait(seat: int, size: int) -> Any:
+    """圓框裡的小蟎。"""
+    def make() -> Any:
+        from PIL import Image, ImageDraw
+        from .desk_pet import catalog, nest, sprites
+        face = _FACES[seat]
+        mite = nest.cells(sprites.Look(catalog.ADULT, face.variety, "normal", hat=face.hat, acc=face.acc), False)
+        k = 4
+        n = size * k
+        disc = Image.new("RGBA", (n, n))
+        ImageDraw.Draw(disc).ellipse((0, 0, n - 1, n - 1), fill="#f6eeda")
+        step = max(1, round(n * 1.5 / mite.width))                    # 只露出頭（在右邊），小小的也看得清楚
+        mite = mite.resize((mite.width * step, mite.height * step), Image.Resampling.NEAREST)
+        disc.paste(mite, (round(n * .93) - mite.width, round(n * .92) - mite.height), mite)
+        ring = Image.new("L", (n, n))
+        ImageDraw.Draw(ring).ellipse((0, 0, n - 1, n - 1), fill=255)
+        disc.putalpha(Image.composite(disc.getchannel("A"), Image.new("L", (n, n)), ring))
+        ImageDraw.Draw(disc).ellipse((k // 2, k // 2, n - k // 2, n - k // 2), outline="#c9b48a", width=k)
+        return disc.resize((size, size), Image.Resampling.LANCZOS)
+    return game_art._cached("portrait", make, seat, size)
+
+
+def _seat_plate(w: int, h: int, turn: bool, shade: str) -> Any:
+    def make() -> Any:
+        edge = "#f0c14b" if turn else cardart._mix(shade, "#ffffff", .28)
+        big, _pad, k = game_art._plate(w, h, cardart._mix(shade, "#ffffff", .1), cardart._mix(shade, "#000000", .12), edge, h / 2, 2, turn)
+        return game_art._small(big, k)
+    return game_art._cached("seat", make, w, h, turn, shade)
+
+
+def seat(win: Any, x: float, y: float, w: float, number: int, name: str, note: str, count: str = "", *, turn: bool = False,
+         shade: str = "#164a35") -> None:
+    """一個人的名牌：小蟎、名字、一行說明，右邊是張數或分數。輪到誰，誰的名牌就有金邊。"""
+    canvas, h = win.cv, SEAT_H
+    wpx, hpx = cardart.px(win, w), cardart.px(win, h)
+    if not cardart.draw_image(win, x, y, _seat_plate(wpx, hpx, turn, shade), wpx):
+        canvas.create_rectangle(x, y, x + w, y + h, fill=shade, outline="#f0c14b" if turn else "#7fa893")
+    left = x + 14
+    try:
+        size = cardart.px(win, h - 8)
+        if cardart.draw_image(win, x + 4, y + 4, _portrait(number, size), size):
+            left = x + h + 4
+    except ImportError:                             # 沒有 Pillow：只寫字
+        pass
+    bright = "#ffe082" if turn else "#ffffff"
+    middle = y + h / 2
+    canvas.create_text(left, middle - (9 if note else 0), text=name, anchor="w", fill=bright, font=(FONT, win.fs(11.5), "bold"))
+    if note:
+        canvas.create_text(left, middle + 10, text=note, anchor="w", fill="#c4dccf", font=(FONT, win.fs(8.5)))
+    if count:
+        canvas.create_text(x + w - 16, middle, text=count, anchor="e", fill=bright, font=(FONT, win.fs(12), "bold"))
+
+
+# ── 按鈕 ──────────────────────────────────────────────────────────────
+
+class Tone(NamedTuple):
+    """一組按鈕的顏色：選中的上、下、邊；沒選的上、下、邊；字。"""
+    on: tuple[str, str, str]
+    off: tuple[str, str, str]
+    ink: str
+
+
+WOOD = Tone(("#96745f", "#7a5a48", "#5f4436"), ("#fffaf0", "#f6ead0", "#cbb58c"), "#4a372c")
+BLUE = Tone(("#35699a", "#234e75", "#1b3d5c"), ("#ffffff", "#f1f5f8", "#b9c7d3"), "#22303c")
+RED = Tone(("#c4503f", "#9c3728", "#7d2a1e"), ("#fffaf0", "#f6ead0", "#cbb58c"), "#4a372c")
+GOLD = Tone(("#ffd873", "#eda92a", "#a8730f"), ("#fffaf0", "#f6ead0", "#cbb58c"), "#3b2a10")
+
+
+def button(win: Any, x: float, y: float, w: float, h: float, text: str, command: Callable[[], None] | None, *, tone: Tone = WOOD,
+           on: bool = False, size: float = 10.5, small: str = "", ink: str = "") -> None:
+    """畫布上的按鈕；`on` 是選中的。`small` 是下面一行小字，`command` 是 None 時按不下去。"""
+    colours = tone.on if on else tone.off
+    game_art.draw_panel(win, x, y, w, h, *colours)
+    if command is not None:
+        tag, box = f"light{len(win.hits)}", (x, y, x + w, y + h)
+        before = set(win.cv.find_all())
+        game_art.draw_panel(win, x, y, w, h, *(cardart._mix(c, "#ffffff" if on else tone.on[1], .14) for c in colours))
+        for item in set(win.cv.find_all()) - before:
+            win.cv.itemconfigure(item, state="hidden", tags=tag)
+        win.hover.light(box, tag)
+        win.hit(*box, command)
+    fill = ink or (("#ffffff" if tone is not GOLD else tone.ink) if on else tone.ink)
+    if command is None and not on:
+        fill = cardart._mix(fill, colours[1], .6)
+    win.cv.create_text(x + w / 2, y + h * (.42 if small else .5), text=text, fill=fill, justify="center",
+                       font=(FONT, win.fs(size), "bold" if on or size > 12 else "normal"))
+    if small:
+        win.cv.create_text(x + w / 2, y + h * .8, text=small, fill=cardart._mix(fill, colours[1], .45), font=(FONT, win.fs(8)))
+
+
+def heading(win: Any, x: float, y: float, text: str, tone: Tone = WOOD) -> None:
+    win.cv.create_text(x, y, text=text, anchor="w", fill=tone.ink, font=(FONT, win.fs(11), "bold"))
+
+
+def slot(win: Any, x: float, y: float, w: float, h: float, text: str = "") -> None:
+    """桌上放牌的位置：比絨布深一點的圓角框。"""
+    r, canvas = 7, win.cv
+    points = [x + r, y, x + w - r, y, x + w, y, x + w, y + r, x + w, y + h - r, x + w, y + h, x + w - r, y + h, x + r, y + h, x, y + h,
+              x, y + h - r, x, y + r, x, y]
+    canvas.create_polygon(points, smooth=True, fill="", outline="#6fa287", width=max(1, round(1.4 * win.s)))
+    if text:
+        canvas.create_text(x + w / 2, y + h / 2, text=text, fill="#cfe8d8", justify="center", font=(FONT, win.fs(11)))
+
+
+def screen_scale(win: tk.Misc) -> float:
+    """Windows 把畫面放大幾倍。"""
+    try:
+        return max(1.0, float(win.tk.call("tk", "scaling")) / (96 / 72))
+    except tk.TclError:
+        return 1.0

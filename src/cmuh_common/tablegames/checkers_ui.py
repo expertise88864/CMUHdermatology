@@ -11,7 +11,7 @@ import math
 import random
 from typing import Optional
 
-from .. import cardart, game_feats, game_options
+from .. import cardart, game_art, game_feats, game_options, game_table
 from ..game_window import FONT, ScaledGameWindow
 from . import checkers as ck
 from . import checkers_art as art
@@ -424,29 +424,20 @@ class CheckersWindow(ScaledGameWindow):
     def _panel(self) -> None:
         cv, g = self.cv, self.game
         x0, x1 = PX, 944
-        cv.create_rectangle(x0, 18, x1, 618, fill="#f6e7c8", outline="#8d6e63", width=2)
-        cv.create_text((x0 + x1) / 2, 46, text="跳　棋", fill="#5d4037", font=(FONT, self.fs(20), "bold"))
-        cv.create_text(x0 + 18, 86, text="對手", anchor="w", fill="#5d4037", font=(FONT, self.fs(11), "bold"))
+        game_art.draw_panel(self, x0, 16, x1 - x0, 604)
+        game_table.heading(self, x0 + 18, 48, "對手")
         for k, (n, name) in enumerate(((2, "一位電腦"), (3, "兩位電腦"))):
-            bx = x0 + 18 + k * 148
-            on = n == self.n_players
-            cv.create_rectangle(bx, 100, bx + 138, 134, fill="#8d6e63" if on else "#fff6e0", outline="#8d6e63")
-            cv.create_text(bx + 69, 117, text=name, fill="#ffffff" if on else "#5d4037", font=(FONT, self.fs(10)))
-            self.hit(bx, 100, bx + 138, 134, lambda n=n: self.set_option(players=n))
-        cv.create_text(x0 + 18, 158, text="難度", anchor="w", fill="#5d4037", font=(FONT, self.fs(11), "bold"))
+            game_table.button(self, x0 + 18 + k * 142, 66, 134, 38, name, lambda n=n: self.set_option(players=n), on=n == self.n_players)
+        game_table.heading(self, x0 + 18, 136, "難度")
         for k, (lv, name) in enumerate(ck.LEVELS.items()):
-            bx = x0 + 18 + k * 98
-            on = lv == self.level
-            cv.create_rectangle(bx, 172, bx + 90, 206, fill="#8d6e63" if on else "#fff6e0", outline="#8d6e63")
-            cv.create_text(bx + 45, 189, text=name, fill="#ffffff" if on else "#5d4037", font=(FONT, self.fs(10)))
-            self.hit(bx, 172, bx + 90, 206, lambda lv=lv: self.set_option(level=lv))
-        cv.create_text(x0 + 18, 236, text="到家進度", anchor="w", fill="#5d4037", font=(FONT, self.fs(11), "bold"))
+            game_table.button(self, x0 + 18 + k * 94, 154, 88, 38, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
+        game_table.heading(self, x0 + 18, 236, "到家進度")
         d = cardart.px(self, 30)
         for k, p in enumerate(g.players):
             y = 272 + k * 74
             turn = not g.over and g.turn == k
             if turn:
-                cv.create_rectangle(x0 + 10, y - 26, x1 - 10, y + 36, fill="#fff3d6", outline="#d4a14a", width=2)
+                game_art.draw_panel(self, x0 + 10, y - 26, x1 - x0 - 20, 62, "#fffaf0", "#fbeccb", "#d4a14a")
             img = art.marble(p.color, d, "glow" if turn else "plain")
             photo = cardart._photos(self).get(img) if img is not None else None
             if photo is not None:

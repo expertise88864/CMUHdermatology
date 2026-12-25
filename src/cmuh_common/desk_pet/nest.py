@@ -140,14 +140,18 @@ def spread(count: int) -> list[int]:
     return [round(ROOM_W * (.18 + .64 * (n + .5) / count)) for n in range(count)]
 
 
-def picture(nest: dict, pets: Sequence[tuple[sprites.Look, bool]], scale: int, chosen: int = -1) -> tuple[Any, list[tuple[int, int]]]:
+def picture(nest: dict, pets: Sequence[tuple[sprites.Look, bool]], scale: int, chosen: int = -1,
+            light: str = furniture.DAY) -> tuple[Any, list[tuple[int, int]]]:
     """整間小窩和裡面的小蟎；回傳圖和每一隻的左右範圍（放大後的像素）。"""
     from PIL import Image, ImageDraw
-    image = furniture.room(nest["wall"]).copy()
-    drawn = [(depth(row), furniture.picture(row[0]), row[1], row[2] + 1) for row in nest["items"]]
+    image = furniture.lit_room(nest["wall"], light).copy()
+    for name, x, y in nest["items"]:
+        if spot := furniture.glow_spot(name, light, x, y):
+            image.paste(spot[0], spot[1:], spot[0])
+    drawn = [(depth(row), furniture.lit_picture(row[0], light), row[1], row[2] + 1) for row in nest["items"]]
     spans = []
     for n, ((look, mirrored), middle) in enumerate(zip(pets, spread(len(pets)), strict=True)):
-        body = cells(look, mirrored)
+        body = furniture.grounded(cells(look, mirrored))
         drawn.append(((2, FEET), body, middle, FEET))
         left = middle - body.width // 2
         spans.append((left * scale, (left + body.width) * scale))

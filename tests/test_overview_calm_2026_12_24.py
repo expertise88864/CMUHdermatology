@@ -92,13 +92,13 @@ def bar(tk_root):
 
 
 def test_the_keys_are_listed_when_there_is_room(bar):
-    side = bar(700)
+    side = bar(800)
     assert side._keys.winfo_ismapped() and len(side._keys.pairs) == 9
     assert side._keys.bbox("all")[2] <= side._fonts.px(side.WIDE - 20) + 6
     assert side.shuttle.winfo_y() >= side.nav.winfo_y() + side.nav.winfo_height()       # 沒有擠到別的東西
 
 
-@pytest.mark.parametrize("height, narrow", [(480, False), (700, True)])
+@pytest.mark.parametrize("height, narrow", [(480, False), (800, True)])
 def test_the_keys_appear_when_pointed_at_when_there_is_no_room(bar, height, narrow):
     side = bar(height, narrow)
     assert not side._keys.winfo_ismapped() and side._keys_popup is None
@@ -114,11 +114,12 @@ def test_the_keys_appear_when_pointed_at_when_there_is_no_room(bar, height, narr
 
 
 def test_a_message_does_not_push_the_duty_names_around(bar):
-    side = bar(700)
+    side = bar(800)
     before = side._duty_box.winfo_y()
     side.show_hotkeys(HotkeyStatus("ready", "熱鍵可用", "內容已複製到剪貼簿！"))
     side.update()
     assert side._hint.winfo_ismapped() and side._duty_box.winfo_y() == before
+    assert side._keys.winfo_ismapped() and side._hint.winfo_y() >= side._version.winfo_y() - side._fonts.px(6)      # 說明借用最下面一行，按鍵說明還在
     side.show_hotkeys(HotkeyStatus("ready", "熱鍵可用"))
     side.update()
     assert not side._hint.winfo_ismapped()
@@ -155,7 +156,7 @@ def test_the_result_of_the_second_try_replaces_the_first_one(monkeypatch, skippe
 
 
 def test_the_whole_reason_is_visible_when_only_f7_works(bar):
-    side = bar(700)
+    side = bar(800)
     side.show_keys("F7 門診動態　HIS 熱鍵已停用 (院外模式)")
     side.show_hotkeys(_state(disabled="院外模式", said=("", 0.0)))
     side.update()

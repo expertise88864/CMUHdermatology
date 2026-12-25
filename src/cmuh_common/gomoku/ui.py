@@ -12,7 +12,7 @@ import random
 import threading
 from typing import Optional
 
-from .. import cardart, game_art
+from .. import cardart, game_art, ui_theme
 from ..game_review import Review, Turn, gomoku as find_turn
 from ..game_saves import Resumable
 from . import ai, engine, records
@@ -96,7 +96,7 @@ class GomokuWindow(Resumable):
 
         foot = ttk.Frame(self.win, padding=(8, 6))
         foot.pack(fill="x")
-        self.msg = ttk.Label(foot, text="", foreground="#2c7c76", font=(FONT, 10, "bold"))
+        self.msg = ttk.Label(foot, text="", foreground=ui_theme.INK, font=(FONT, 11))
         self.msg.pack(side="left")
         ttk.Button(foot, text="收起 Esc", command=self.hide).pack(side="right")
         ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right", padx=(0, 4))
@@ -106,7 +106,7 @@ class GomokuWindow(Resumable):
         ttk.Button(foot, text="新局", command=self.new_game).pack(side="right", padx=4)
         self._again = ttk.Button(foot, text="從這一手重下", command=self.replay)
         ttk.Label(self.win, text="F2 新局、Ctrl+Z 悔棋、F11 全螢幕、Esc 收起，下次接著下。用了「提示」的那一局不列入戰績；中途開新局不算輸。",
-                  foreground="#5b6a68", padding=(8, 0, 8, 8)).pack(fill="x")
+                  foreground=ui_theme.MUTED, padding=(8, 0, 8, 8)).pack(fill="x")
 
         self.opp_box.current(self._index([i for i, _n in OPPONENTS], prefs.get("opponent"), 1))
         self.side_box.current(self._index([c for c, _n in SIDES], prefs.get("side"), 0))
@@ -628,7 +628,7 @@ class GomokuWindow(Resumable):
         if row_no == 1:
             ttk.Label(frm, text="還沒有對電腦下完的棋局").grid(row=1, column=0, columnspan=len(heads), sticky="w")
             row_no = 2
-        ttk.Label(frm, text=f"兩人對下：{self.stats.get('two_player', 0)} 盤", foreground="#5b6a68").grid(
+        ttk.Label(frm, text=f"兩人對下：{self.stats.get('two_player', 0)} 盤", foreground=ui_theme.MUTED).grid(
             row=row_no, column=0, columnspan=len(heads), sticky="w", pady=(8, 0))
         ttk.Button(frm, text="關閉", command=top.destroy).grid(row=row_no + 1, column=0, columnspan=len(heads),
                                                               pady=(8, 0))

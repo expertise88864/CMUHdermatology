@@ -255,3 +255,50 @@ def stone(size: int, dark: str, light: str, edge: str, face: str = "", ghost: bo
         big.paste(body, (0, 0), ball)
         return _small(big)
     return _cached("stone", make, size, dark, light, edge, face, ghost)
+
+
+# ── 踩地雷 ────────────────────────────────────────────────────────────
+
+def mine_cell(size: int, kind: str, colour: str, ground: str) -> Any:
+    """一格（正方形、不透明）。`kind`：shut 還沒翻、lit 滑鼠指到、open 翻開了。"""
+    def make() -> Any:
+        from PIL import Image, ImageDraw
+        k = _SS
+        n = size * k
+        image = Image.new("RGB", (n, n), cardart._rgb(ground))
+        d = ImageDraw.Draw(image)
+        if kind == "open":
+            d.rounded_rectangle((k * .5, k * .5, n - k * .5, n - k * .5), n * .08, fill=cardart._rgb(colour))
+            return _small(image)
+        gap, r = n * .04, n * .16
+        box = gap, gap, n - gap, n - gap
+        light, deep = cardart._mix(colour, "#ffffff", .5 if kind == "lit" else .3), cardart._mix(colour, "#000000", .16)
+        d.rounded_rectangle(box, r, fill=cardart._rgb(deep))
+        mask = Image.new("L", (n, n))
+        ImageDraw.Draw(mask).rounded_rectangle((gap, gap, n - gap, n - gap - n * .07), r, fill=255)       # 下緣露出深色：厚度
+        face = cardart._vgrad((n, n), light, cardart._mix(colour, "#ffffff", .18 if kind == "lit" else 0))
+        image.paste(face, (0, 0), mask)
+        return _small(image)
+    return _cached("mine-cell", make, size, kind, colour, ground)
+
+
+def mine_mark(size: int, kind: str) -> Any:
+    """旗子或地雷（透明底）。"""
+    def make() -> Any:
+        from PIL import Image, ImageDraw
+        n = size * _SS
+        image = Image.new("RGBA", (n, n))
+        d = ImageDraw.Draw(image)
+        if kind == "flag":
+            d.ellipse((n * .26, n * .74, n * .66, n * .84), fill=(0, 0, 0, 50))
+            d.rounded_rectangle((n * .4, n * .18, n * .46, n * .8), n * .03, fill="#4a3a32")
+            d.polygon([(n * .46, n * .19), (n * .8, n * .34), (n * .46, n * .5)], fill="#cf3b32")
+            d.polygon([(n * .46, n * .19), (n * .8, n * .34), (n * .46, n * .34)], fill="#e8655a")
+        else:
+            for a in range(8):
+                x, y = math.cos(a * math.pi / 4), math.sin(a * math.pi / 4)
+                d.line((n * .5 + x * n * .2, n * .5 + y * n * .2, n * .5 + x * n * .36, n * .5 + y * n * .36), fill="#2b3036", width=round(n * .07))
+            d.ellipse((n * .24, n * .24, n * .76, n * .76), fill="#2b3036")
+            d.ellipse((n * .33, n * .31, n * .49, n * .46), fill="#8b949d")
+        return _small(image)
+    return _cached("mine-mark", make, size, kind)

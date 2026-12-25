@@ -10,13 +10,14 @@ import random
 from datetime import date
 from typing import Callable, Optional
 
+from .. import game_art, game_table
 from ..game_window import FONT
 from . import sudoku
 from .puzzle_store import PuzzleStore
 from .puzzle_window import PuzzleWindow
 
 CELL = 60
-X0, Y0 = 40, 50
+X0, Y0 = 42, 50
 MODES = (("daily", "每日一題"), ("easy", "簡單"), ("normal", "普通"), ("hard", "困難"))
 
 
@@ -138,19 +139,20 @@ class SudokuWindow(PuzzleWindow):
         cv, g = self.cv, self.game
         sel = self.sel
         same = g.grid[sel]
+        game_art.draw_panel(self, X0 - 16, Y0 - 16, 9 * CELL + 32, 9 * CELL + 32, "#ffffff", "#f6f9fb", "#c3d0da")
         for i in range(81):
             r, c = divmod(i, 9)
             x, y = X0 + c * CELL, Y0 + r * CELL
             peer = i in sudoku.PEERS[sel]
-            fill = "#bbdefb" if i == sel else ("#e3f2fd" if peer else "#ffffff")
+            fill = "#b9d3ea" if i == sel else ("#eaf2f8" if peer else "#ffffff")
             if same and g.grid[i] == same and i != sel:
-                fill = "#c8e6c9"
-            cv.create_rectangle(x, y, x + CELL, y + CELL, fill=fill, outline="#b0bec5")
+                fill = "#cfe3d2"
+            cv.create_rectangle(x, y, x + CELL, y + CELL, fill=fill, outline="#d3dce3")
             v = g.grid[i]
             if v:
-                color = "#263238" if g.fixed(i) else ("#d32f2f" if g.wrong(i) else "#1565c0")
+                color = "#263238" if g.fixed(i) else ("#c62828" if g.wrong(i) else "#235a8c")
                 cv.create_text(x + CELL / 2, y + CELL / 2, text=str(v), fill=color,
-                               font=(FONT, self.fs(20), "bold" if g.fixed(i) else "normal"))
+                               font=(FONT, self.fs(21), "bold" if g.fixed(i) else "normal"))
             elif g.notes[i]:
                 for n in g.notes[i]:
                     nr, nc = divmod(n - 1, 3)
@@ -158,35 +160,23 @@ class SudokuWindow(PuzzleWindow):
                                    font=(FONT, self.fs(8)))
             self.hit(x, y, x + CELL, y + CELL, lambda i=i: self.select(i))
         for k in range(4):
-            cv.create_line(X0, Y0 + k * 3 * CELL, X0 + 9 * CELL, Y0 + k * 3 * CELL, fill="#37474f", width=3)
-            cv.create_line(X0 + k * 3 * CELL, Y0, X0 + k * 3 * CELL, Y0 + 9 * CELL, fill="#37474f", width=3)
+            cv.create_line(X0, Y0 + k * 3 * CELL, X0 + 9 * CELL, Y0 + k * 3 * CELL, fill="#33424d", width=2)
+            cv.create_line(X0 + k * 3 * CELL, Y0, X0 + k * 3 * CELL, Y0 + 9 * CELL, fill="#33424d", width=2)
         # 右邊:模式、數字鍵、筆記
-        px = 640
-        cv.create_text(px + 130, 30, text="模式", fill="#37474f", font=(FONT, self.fs(11), "bold"))
+        px, tone = 652, game_table.BLUE
+        game_table.heading(self, px, 48, "題目", tone)
         for k, (mid, name) in enumerate(MODES):
-            x, y = px + (k % 2) * 140, 50 + (k // 2) * 50
-            on = mid == self.mode
-            cv.create_rectangle(x, y, x + 130, y + 40, fill="#1565c0" if on else "#ffffff", outline="#1565c0")
-            cv.create_text(x + 65, y + 20, text=name, fill="#ffffff" if on else "#1565c0", font=(FONT, self.fs(11)))
-            self.hit(x, y, x + 130, y + 40, lambda mid=mid: self.start(mid))
+            game_table.button(self, px + (k % 2) * 136, 68 + (k // 2) * 48, 128, 40, name, lambda mid=mid: self.start(mid), tone=tone, on=mid == self.mode)
+        game_table.heading(self, px, 200, "填數字", tone)
         for n in range(1, 10):
             r, c = divmod(n - 1, 3)
-            x, y = px + 20 + c * 80, 180 + r * 80
             left = 9 - g.grid.count(n)
-            cv.create_rectangle(x, y, x + 70, y + 70, fill="#ffffff" if left else "#eceff1", outline="#90a4ae")
-            cv.create_text(x + 35, y + 32, text=str(n), fill="#1565c0" if left else "#b0bec5",
-                           font=(FONT, self.fs(20), "bold"))
-            cv.create_text(x + 35, y + 58, text=f"剩 {left}", fill="#90a4ae", font=(FONT, self.fs(8)))
-            self.hit(x, y, x + 70, y + 70, lambda n=n: self.put(n))
-        for k, (label, cmd, on) in enumerate((("清除", lambda: self.put(0), False),
-                                             ("筆記：" + ("開" if self.notes_mode else "關"), self.toggle_notes,
-                                              self.notes_mode))):
-            x = px + 20 + k * 120
-            cv.create_rectangle(x, 430, x + 110, 474, fill="#ffb300" if on else "#ffffff", outline="#90a4ae")
-            cv.create_text(x + 55, 452, text=label, fill="#37474f", font=(FONT, self.fs(11)))
-            self.hit(x, 430, x + 110, 474, cmd)
+            game_table.button(self, px + c * 91, 220 + r * 78, 82, 70, str(n), lambda n=n: self.put(n), tone=tone, size=21,
+                              small=f"剩 {left}" if left > 0 else "填完了", ink="#235a8c" if left > 0 else "#a9b7c3")
+        game_table.button(self, px, 462, 128, 44, "清除", lambda: self.put(0), tone=tone)
+        game_table.button(self, px + 136, 462, 128, 44, "筆記：開" if self.notes_mode else "筆記：關", self.toggle_notes, tone=tone, on=self.notes_mode)
         key = "daily" if self.mode == "daily" else self.mode
         best = self.store.best("sudoku", key)
         if best:
-            cv.create_text(px + 130, 510, text=f"這個模式最佳 {int(best) // 60}:{int(best) % 60:02d}", fill="#546e7a",
+            cv.create_text(px, 548, anchor="w", text=f"這個難度最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#546e7a",
                            font=(FONT, self.fs(10)))

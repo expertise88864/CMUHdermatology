@@ -36,7 +36,7 @@ PAGES = (
 #: 設定不常用，和上面隔開
 _GAP_BEFORE = "設定"
 #: 下面那一區的文字從 SIDE 開始，第二欄再往右 SECOND；接駁車、值班、燈號都用同一條線，才不會參差不齊（使用者 2026-12-24）
-SIDE, SECOND = 20, 82
+SIDE, SECOND = 20, 66
 _DOTS = {"ready": theme.GOOD, "busy": theme.LINK, "skipped": theme.NEAR.ink, "off": theme.FADED,
          "loading": theme.FADED, "failed": theme.STOPPED.ink}
 
@@ -202,7 +202,7 @@ class ShuttleLine(tk.Canvas):
 
 
 class KeyList(tk.Canvas):
-    """每個熱鍵做什麼，排成兩欄；第二欄對齊上面值班和燈號的第二欄。"""
+    """每個熱鍵做什麼，一行一個；按鍵和說明對齊上面值班、燈號的兩欄。"""
 
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, background: str = theme.WINDOW) -> None:
         super().__init__(parent, background=background, highlightthickness=0, borderwidth=0, width=1, height=1)
@@ -211,18 +211,14 @@ class KeyList(tk.Canvas):
     def show(self, keys: tuple[tuple[str, str], ...], inset: int = 0) -> None:
         self.pairs = keys
         self.delete("all")
-        f, font = self._fonts, self._fonts.get(12)
+        f, font = self._fonts, self._fonts.get(13)
         line = f.px(19)
-        for column in (0, 1):
-            mine = keys[column::2]
-            x = inset + column * f.px(SECOND)
-            beside = x + max((font.measure(key) for key, _what in mine), default=0) + f.px(5)
-            for row, (key, what) in enumerate(mine):
-                y = inset + line * (row + 0.5)
-                self.create_text(x, y, text=key, anchor="w", font=font, fill=theme.INK)
-                self.create_text(beside, y, text=what, anchor="w", font=font, fill=theme.MUTED)
+        for row, (key, what) in enumerate(keys):
+            y = inset + line * (row + 0.5)
+            self.create_text(inset, y, text=key, anchor="w", font=font, fill=theme.MUTED)
+            self.create_text(inset + f.px(SECOND), y, text=what, anchor="w", font=font, fill=theme.INK)
         box = self.bbox("all") or (0, 0, 0, 0)
-        self.configure(width=box[2] + inset, height=line * -(-len(keys) // 2) + 2 * inset)
+        self.configure(width=box[2] + inset, height=line * len(keys) + 2 * inset)
 
 
 class Sidebar(tk.Frame):
@@ -256,13 +252,15 @@ class Sidebar(tk.Frame):
         self._version.pack(side="bottom", fill="x")
         self._hotkey = tk.Frame(self, background=theme.WINDOW)
         self._hotkey.pack(side="bottom", fill="x")
-        self._hotkey.columnconfigure(1, weight=1)
+        self._hotkey.columnconfigure(2, weight=1)
+        self._head = tk.Label(self._hotkey, text="熱鍵", font=fonts.get(13), background=theme.WINDOW, foreground=theme.MUTED,
+                              anchor="w", padx=0, pady=0, borderwidth=0)
         self._dot = tk.Canvas(self._hotkey, width=fonts.px(10), height=fonts.px(10), background=theme.WINDOW,
                               highlightthickness=0)
         self._dot.create_oval(0, 0, fonts.px(9), fonts.px(9), outline="", fill=theme.FADED, tags="dot")
-        self._title = tk.Label(self._hotkey, font=fonts.get(13, True), background=theme.WINDOW, foreground=theme.INK,
+        self._title = tk.Label(self._hotkey, font=fonts.get(13), background=theme.WINDOW, foreground=theme.INK,
                                anchor="w", justify="left", padx=0, pady=0, borderwidth=0)
-        self._hint = tk.Label(self._hotkey, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED,
+        self._hint = tk.Label(self, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED,
                               anchor="w", justify="left", padx=0, pady=0, borderwidth=0)
         self._keys = KeyList(self._hotkey, fonts)
         self._keys_popup: KeyList | None = None
@@ -273,6 +271,7 @@ class Sidebar(tk.Frame):
         self.lights = tk.Canvas(self, background=theme.WINDOW, highlightthickness=0, cursor="hand2",
                                 height=fonts.px(24))
         self.lights.pack(side="bottom", anchor="w")
+        self._clock = self.lights.create_text(0, 0, text="打卡", anchor="w", font=fonts.get(13), fill=theme.MUTED)
         self.light_in, self.text_in, self.light_out, self.text_out = (
             self.lights.create_oval(0, 0, 0, 0, fill="gray", outline="gray"),
             self.lights.create_text(0, 0, text="上班", anchor="w", font=fonts.get(13), fill=theme.INK),
@@ -306,10 +305,13 @@ class Sidebar(tk.Frame):
         self._place_lights(side, narrow)
         self._place_duty(narrow)
         self._place_hotkey(width - side - f.px(6), narrow)
+        self._show_title()
 
     def _place_lights(self, side: int, narrow: bool) -> None:
         f, r, gap = self._fonts, self._fonts.px(9), self._fonts.px(15)
-        spots = (((side, 0), (side, 1)) if narrow else ((side, 0), (side + f.px(SECOND), 0)))
+        spots = ((side, 0), (side, 1)) if narrow else ((side + f.px(SECOND), 0), (side + f.px(SECOND + 48), 0))
+        self.lights.itemconfigure(self._clock, state="hidden" if narrow else "normal")
+        self.lights.coords(self._clock, side, f.px(12))
         line = f.px(20)
         for (x, row), light, text in zip(spots, (self.light_in, self.light_out), (self.text_in, self.text_out),
                                          strict=True):
@@ -328,38 +330,51 @@ class Sidebar(tk.Frame):
             return tk.Label(parent, textvariable=var, font=f.get(12 if narrow else 13), foreground=ink,
                             background=theme.WINDOW, anchor="w", padx=0, pady=0, borderwidth=0)
 
+        def names(var: tk.StringVar, row: int, column: int) -> None:
+            """「VS 李威儒」：前面兩個字淡一點。"""
+            line = tk.Frame(self._duty_box, background=theme.WINDOW)
+            line.grid(row=row, column=column, sticky="w")
+            tk.Label(line, text="VS", font=f.get(12 if narrow else 13), foreground=theme.MUTED, background=theme.WINDOW,
+                     padx=0, pady=0, borderwidth=0).pack(side="left", padx=(0, f.px(4)))
+            label(var, theme.INK, line).pack(side="left")
+
         self._duty_box.columnconfigure(0, minsize=0 if narrow else f.px(SECOND))
         for i, (_head, name, vs) in enumerate(self._duty):
-            above = (f.px(9 if i else 0), f.px(1 if narrow else 3))
+            above, row = f.px((9 if narrow else 10) if i else 0), i * 3
             if narrow:
                 tk.Label(self._duty_box, text=("今日", "週六")[i], font=f.get(12), foreground=theme.MUTED,
-                         background=theme.WINDOW, padx=0, pady=0, borderwidth=0).grid(row=i * 3, column=0, sticky="w", pady=above)
+                         background=theme.WINDOW, padx=0, pady=0, borderwidth=0).grid(row=row, column=0, sticky="w", pady=(above, f.px(1)))
             else:
                 for column, var in enumerate(self._titles[i]):
-                    label(var, theme.MUTED).grid(row=i * 3, column=column, sticky="w", pady=above)
-            label(name, theme.INK).grid(row=i * 3 + 1, column=0, sticky="w", pady=(0, f.px(1)))
-            second = tk.Frame(self._duty_box, background=theme.WINDOW)
-            second.grid(row=i * 3 + (2 if narrow else 1), column=0 if narrow else 1, sticky="w",
-                        padx=0)
-            tk.Label(second, text="VS", font=f.get(11), foreground=theme.MUTED, background=theme.WINDOW,
-                     padx=0, pady=0, borderwidth=0).pack(side="left", padx=(0, f.px(3)))
-            label(vs, theme.INK, second).pack(side="left")
+                    label(var, theme.MUTED).grid(row=row, column=column, sticky="w", pady=(above, 0))
+            label(name, theme.INK).grid(row=row + 1, column=0 if narrow else 1, sticky="w", pady=f.px(0 if narrow else 1))
+            names(vs, row + 2, 0 if narrow else 1)
 
     def _place_hotkey(self, width: int, narrow: bool) -> None:
         f = self._fonts
-        self._dot.grid(row=0, column=0, sticky="w", padx=(0, f.px(5)), pady=(f.px(4), 0) if narrow else 0)
-        self._title.grid(row=1 if narrow else 0, column=0 if narrow else 1, sticky="w", columnspan=2 if narrow else 1)
-        self._title.configure(wraplength=width if narrow else width - f.px(15), font=f.get(12 if narrow else 13, True))
+        if narrow:
+            self._head.grid_forget()
+        else:
+            self._head.grid(row=0, column=0, sticky="nw")
+        self._hotkey.columnconfigure(0, minsize=0 if narrow else f.px(SECOND))
+        self._dot.grid(row=0, column=0 if narrow else 1, sticky="nw", padx=(0, f.px(5)), pady=(f.px(4), 0))
+        self._title.grid(row=1 if narrow else 0, column=0 if narrow else 2, sticky="w", columnspan=3 if narrow else 1)
+        self._title.configure(wraplength=width if narrow else width - f.px(SECOND + 15), font=f.get(12, True) if narrow else f.get(13))
         self._hint.configure(wraplength=width)
         self._fit_keys()
+
+    def _show_title(self) -> None:
+        """寬的時候前面已經寫了「熱鍵」，後面只寫「可用」「載入中」。"""
+        text = self._state.title
+        self._title.configure(text=text if self._narrow else text.removeprefix("HIS ").removeprefix("熱鍵"),
+                              foreground=_DOTS[self._state.kind] if self._state.kind in ("skipped", "failed") else theme.INK)
 
     def show_hotkeys(self, state: HotkeyStatus) -> None:
         if state == self._state:
             return
         self._state = state
         self._dot.itemconfigure("dot", fill=_DOTS[state.kind])
-        self._title.configure(text=state.title,
-                              foreground=_DOTS[state.kind] if state.kind in ("skipped", "failed") else theme.INK)
+        self._show_title()
         self._show_hint()
 
     def show_keys(self, text: str) -> None:
@@ -373,32 +388,38 @@ class Sidebar(tk.Frame):
         used = sum(part.winfo_reqheight() for part in rest) + self._fonts.px(50)      # 50：各區之間的留白
         self._keys_inline = bool(self._keys.pairs) and not self._narrow and used + self._keys.winfo_reqheight() <= self.winfo_height()
         if self._keys_inline:
-            self._keys.grid(row=2, column=0, columnspan=2, sticky="w", pady=(self._fonts.px(3), 0))
+            self._keys.grid(row=2, column=0, columnspan=3, sticky="w", pady=(self._fonts.px(3), 0))
             self._pop_keys(False)
         else:
             self._keys.grid_remove()
         self._show_hint()
 
     def _show_hint(self) -> None:
-        """說明和訊息蓋在按鍵說明上面，出現和消失時上面的值班才不會跟著跳。"""
-        text = self._state.hint
+        """說明和訊息先借用最下面版本號那一行，按鍵說明不必收起來；字多才蓋在按鍵說明上。出現和消失時，上面的值班都不會跟著跳。"""
+        text, f = self._state.hint, self._fonts
         if self._narrow and len(text) > 24:
             text = text[:23] + "…"
         self._hint.configure(text=text)
         self._hint.place_forget()
         self._hint.grid_forget()
-        covers = self._keys_inline and self._hint.winfo_reqheight() <= self._keys.winfo_reqheight()
+        tall = self._hint.winfo_reqheight()
+        below = self._keys_inline and tall <= self._version.winfo_reqheight() + f.px(14)
+        covers = self._keys_inline and not below and tall <= self._keys.winfo_reqheight()
         if self._keys_inline:
-            if covers or not text:
+            if below or covers or not text:
                 self._keys.grid()
             else:
-                self._keys.grid_remove()                    # 院外模式只列 F7 一行，蓋不住兩行的說明：改成只寫說明
-        if text and covers:
-            self._hint.place(in_=self._keys, x=0, y=0, relwidth=1, relheight=1, width=self._fonts.px(self.WIDE - SIDE) - self._keys.winfo_reqwidth())
-            self._hint.configure(anchor="nw")
-            self._hint.tkraise()
-        elif text:
-            self._hint.grid(row=2, column=0, columnspan=2, sticky="w")
+                self._keys.grid_remove()                    # 院外模式只列 F7 一行，蓋不住更長的說明：改成只寫說明
+        if not text:
+            return
+        self._hint.configure(anchor="w" if below else "nw")
+        if below:
+            self._hint.place(in_=self._version, x=0, rely=0.5, anchor="w", relwidth=1)
+        elif covers:
+            self._hint.place(in_=self._keys, x=0, y=0, relwidth=1, relheight=1, width=f.px(self.WIDE - SIDE) - self._keys.winfo_reqwidth())
+        else:
+            self._hint.grid(in_=self._hotkey, row=2, column=0, columnspan=3, sticky="w")
+        tk.Misc.tkraise(self._hint)
 
     def _left_hotkeys(self, event: Any) -> None:
         """移到裡面的字上也會收到離開；真的出去了才收起來。"""

@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import random
 from datetime import date
-from typing import Callable, Optional
+from types import SimpleNamespace
+from typing import Any, Callable, Optional
 
+from .. import game_art, game_table
 from ..game_window import FONT
 from . import nonogram
 from .puzzle_store import PuzzleStore
 from .puzzle_window import PuzzleWindow
 
 MODES = (("d10", "每日 10×10"), ("d15", "每日 15×15"), ("r10", "隨機 10×10"), ("r15", "隨機 15×15"))
-AREA = 520                       # 盤面(含提示)可用的邊長
+_AWAY = SimpleNamespace(x=-1, y=-1)
+AREA = 540                       # 盤面(含提示)可用的邊長
 
 
 class NonogramWindow(PuzzleWindow):
@@ -35,11 +38,21 @@ class NonogramWindow(PuzzleWindow):
         super().__init__(root, title="數織", game_id="nonogram", records_path=records_path)
         self.rng = rng or random.Random()
         self._today = today
+        self._mouse = -1.0, -1.0
+        self._brush: Optional[tuple[int, int]] = None        # 按住拖的時候：把哪一種格子改成什麼
         self.store = PuzzleStore(store_path)
         self.button("規則", lambda: self.show_text("數織規則", nonogram.RULES))
         self.button("提示", self.hint)
         self.cv.bind("<Button-3>", self._right)
+        self.cv.bind("<Motion>", self._moved, add="+")
+        self.cv.bind("<Leave>", lambda _e: self._moved(_AWAY), add="+")
+        for button, mark in ((1, 1), (3, 2)):
+            self.cv.bind(f"<B{button}-Motion>", lambda e, mark=mark: self._drag(e, mark))
+            self.cv.bind(f"<ButtonRelease-{button}>", self._let_go, add="+")
         self.start("d10")
+
+    def _let_go(self, _event: Any) -> None:
+        self._brush = None
 
     def resumed(self) -> None:
         self.recorded = False
@@ -71,7 +84,8 @@ class NonogramWindow(PuzzleWindow):
         clue_w = 26 * max(len(r) for r in g.rows) + 10
         clue_h = 24 * max(len(c) for c in g.cols) + 10
         cell = min((AREA - clue_w) / g.w, (AREA - clue_h) / g.h)
-        return 40 + clue_w, 30 + clue_h, cell, clue_w, clue_h
+        left, top = 24 + (584 - clue_w - g.w * cell) / 2, 20 + (596 - clue_h - g.h * cell) / 2
+        return left + clue_w, top + clue_h, cell, clue_w, clue_h
 
     def _tick(self) -> None:
         self.render()
@@ -87,15 +101,15 @@ class NonogramWindow(PuzzleWindow):
         if self.done_secs is not None:
             return
         self.touch()
-        g.set(i, 0 if g.marks[i] == mark else mark)    # 再點一次同樣的就取消
+        old, new = g.marks[i], 0 if g.marks[i] == mark else mark    # 再點一次同樣的就取消
+        self._brush = old if new == 0 else 0, new
+        g.set(i, new)
         self._check()
 
     def _right(self, e) -> None:
-        x, y = (e.x - self.ox) / self.s, (e.y - self.oy) / self.s
-        gx, gy, cell, _cw, _ch = self._geom()
-        c, r = int((x - gx) // cell), int((y - gy) // cell)
-        if 0 <= c < self.game.w and 0 <= r < self.game.h and x >= gx and y >= gy:
-            self.mark(r * self.game.w + c, 2)
+        at = self._cell_at(e.x, e.y)
+        if at is not None and not self.fx.active:
+            self.mark(at[0] * self.game.w + at[1], 2)
 
     def hint(self) -> None:
         if self.done_secs is None and self.game.hint() is not None:
@@ -122,6 +136,10 @@ class NonogramWindow(PuzzleWindow):
     def render_scene(self) -> None:
         cv, g = self.cv, self.game
         gx, gy, cell, clue_w, clue_h = self._geom()
+        game_art.draw_panel(self, 24, 18, 584, 600, "#fffdf8", "#f8f1e1", "#d5c8ab")
+        # 滑鼠所在的那一排：跟著移動，數格子不會看錯排
+        cv.create_rectangle(gx - clue_w, gy, gx, gy + cell, fill="#efe2c4", outline="", tags="line-row", state="hidden")
+        cv.create_rectangle(gx, gy - clue_h, gx + cell, gy, fill="#efe2c4", outline="", tags="line-col", state="hidden")
         for r in range(g.h):
             done = g.line_done(row=r)
             txt = " ".join(str(n) for n in g.rows[r])
@@ -136,8 +154,10 @@ class NonogramWindow(PuzzleWindow):
             r, c = divmod(i, g.w)
             x, y = gx + c * cell, gy + r * cell
             wrong = m == 1 and not g.solution[i]
-            fill = ("#d32f2f" if wrong else "#2f2b26") if m == 1 else "#fffdf7"
-            cv.create_rectangle(x, y, x + cell, y + cell, fill=fill, outline="#c9c1b1")
+            fill = ("#c0392b" if wrong else "#3a3530") if m == 1 else "#fffefb"
+            cv.create_rectangle(x, y, x + cell, y + cell, fill=fill, outline="#d6ccb8")
+            if m == 1:                                                                 # 左上一道光，看起來是一塊一塊的
+                cv.create_line([x + 2, y + cell - 3, x + 2, y + 2, x + cell - 3, y + 2], fill="#e06a5c" if wrong else "#6b635a", width=1)
             if m == 2:
                 d = cell * .28
                 cv.create_line(x + d, y + d, x + cell - d, y + cell - d, fill="#9e9583", width=2)
@@ -147,17 +167,54 @@ class NonogramWindow(PuzzleWindow):
             cv.create_line(gx + k * cell, gy, gx + k * cell, gy + g.h * cell, fill="#5d554a", width=2)
         for k in range(0, g.h + 1, 5):
             cv.create_line(gx, gy + k * cell, gx + g.w * cell, gy + k * cell, fill="#5d554a", width=2)
-        px = 640
-        cv.create_text(px + 130, 30, text="模式", fill="#3e3a33", font=(FONT, self.fs(11), "bold"))
+        px = 652
+        game_table.heading(self, px, 48, "題目")
         for k, (mid, name) in enumerate(MODES):
-            x, y = px + (k % 2) * 140, 50 + (k // 2) * 50
-            on = mid == self.mode
-            cv.create_rectangle(x, y, x + 130, y + 40, fill="#5d4037" if on else "#ffffff", outline="#5d4037")
-            cv.create_text(x + 65, y + 20, text=name, fill="#ffffff" if on else "#5d4037", font=(FONT, self.fs(11)))
-            self.hit(x, y, x + 130, y + 40, lambda mid=mid: self.start(mid))
+            game_table.button(self, px + (k % 2) * 136, 68 + (k // 2) * 48, 128, 40, name, lambda mid=mid: self.start(mid), on=mid == self.mode)
+        game_table.heading(self, px, 200, "進度")
+        want, have = sum(map(bool, g.solution)), sum(1 for m, s in zip(g.marks, g.solution, strict=True) if m == 1 and s)
+        cv.create_rectangle(px, 222, px + 264, 232, fill="#e6dac0", outline="")
+        if have:
+            cv.create_rectangle(px, 222, px + 264 * have / want, 232, fill="#7a5a48", outline="")
+        cv.create_text(px, 252, text=f"塗了 {have} 格，共 {want} 格", anchor="w", fill="#6d6457", font=(FONT, self.fs(10)))
+        game_table.heading(self, px, 308, "玩法")
+        cv.create_text(px, 328, text="左鍵塗黑，右鍵打叉，再點一次取消。\n按住拖過去可以一次塗好幾格。\n做完的那一排，數字會變淡。", anchor="nw", fill="#6d6457",
+                       font=(FONT, self.fs(10)))
         best = self.store.best("nonogram", self.mode)
-        cv.create_text(px + 130, 190, text="左鍵：塗黑　右鍵：打叉\n再點一次同樣的就取消", fill="#6d6457",
-                       font=(FONT, self.fs(10)), justify="center")
         if best:
-            cv.create_text(px + 130, 250, text=f"這個模式最佳 {int(best) // 60}:{int(best) % 60:02d}", fill="#6d6457",
+            cv.create_text(px, 548, anchor="w", text=f"這個大小最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#6d6457",
                            font=(FONT, self.fs(10)))
+
+    def scene_ready(self) -> None:
+        self._line_up(*self._mouse)
+
+    # ── 滑鼠 ──
+    def _cell_at(self, px: float, py: float) -> Optional[tuple[int, int]]:
+        gx, gy, cell, _cw, _ch = self._geom()
+        c, r = int(((px - self.ox) / self.s - gx) // cell), int(((py - self.oy) / self.s - gy) // cell)
+        return (r, c) if 0 <= r < self.game.h and 0 <= c < self.game.w else None
+
+    def _moved(self, event: Any) -> None:
+        self._mouse = event.x, event.y
+        self._line_up(event.x, event.y)
+
+    def _line_up(self, px: float, py: float) -> None:
+        """把滑鼠所在那一排的數字標出來。"""
+        at = self._cell_at(px, py) if px >= 0 and self.done_secs is None else None
+        gx, gy, cell, clue_w, clue_h = self._geom()
+        for tag, box in (("line-row", at and (gx - clue_w, gy + at[0] * cell, gx, gy + (at[0] + 1) * cell)),
+                         ("line-col", at and (gx + at[1] * cell, gy - clue_h, gx + (at[1] + 1) * cell, gy))):
+            if box:
+                self.cv.coords(tag, *(v * self.s + (self.oy if k % 2 else self.ox) for k, v in enumerate(box)))
+            self.cv.itemconfigure(tag, state="normal" if box else "hidden")
+
+    def _drag(self, event: Any, mark: int) -> None:
+        """按住拖過去：跟第一格做一樣的事（塗、打叉或取消），不會改到已經做了別種記號的格子。"""
+        self._moved(event)
+        at = self._cell_at(event.x, event.y)
+        if at is None or self._brush is None or self.done_secs is not None or self.fx.active:
+            return
+        i, (old, new) = at[0] * self.game.w + at[1], self._brush
+        if self.game.marks[i] == old:
+            self.game.set(i, new)
+            self._check()

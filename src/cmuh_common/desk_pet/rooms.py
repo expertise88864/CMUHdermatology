@@ -62,6 +62,7 @@ class _Resident:
         self.pet, self.x, self.feet, self.asleep = pet, x, feet, asleep
         self.goal, self.wait, self.frame, self.left = x, random.uniform(5, 25), 0, random.random() < .5
         self.happy = 0
+        self.blink = False
 
 
 class NestWindow:
@@ -88,6 +89,7 @@ class NestWindow:
         self._photos: dict[Any, Any] = {}
         self._drag: tuple[str, float, float] | None = None
         self._bubble = 0
+        self._light = furniture.light_at(ctl._now().hour)
         away = [p for p in self.state.family if p.stage > 0][:3]
         places = nest.spread(len(self.state.pets))
         self.residents = [_Resident(p, places[n], nest.FEET + n % 2, False) for n, p in enumerate(self.state.pets)]
@@ -152,6 +154,7 @@ class NestWindow:
         spot = nest.move(self.state, name, round((event.x + dx) / self.k), round((event.y + dy) / self.k) - 2)
         if spot:
             self.room.coords(f"thing:{name}", spot[0] * self.k, (spot[1] + 2) * self.k)
+            self._shine(name, *spot)
             self._stack()
 
     def _drop(self, _event: Any) -> None:
@@ -192,12 +195,16 @@ class NestWindow:
 
     def _tick(self) -> None:
         self._timer = self.win.after(_TICK_MS, self._tick)
+        if self._drag is None and (light := furniture.light_at(self.ctl._now().hour)) != self._light:
+            self._light = light
+            self.draw()
         if self._bubble:
             self._bubble -= 1
             if not self._bubble:
                 self.room.delete("bubble")
         for n, one in enumerate(self.residents):
             one.happy = max(0, one.happy - 1)
+            one.blink = not one.blink and random.random() < .03                 # 偶爾眨一下眼睛
             if one.asleep or one.pet.stage == 0:
                 continue
             if one.wait > 0:
@@ -223,24 +230,36 @@ class NestWindow:
         cv, k = self.room, self.k
         cv.delete("all")
         wall = self.state.nest["wall"]
-        cv.create_image(0, 0, anchor="nw", image=self._photo(("wall", wall), furniture.room(wall)), tags="wall")
+        cv.create_image(0, 0, anchor="nw", image=self._photo(("wall", wall, self._light), furniture.lit_room(wall, self._light)), tags="wall")
         for name, x, y in self.state.nest["items"]:
-            cv.create_image(x * k, (y + 2) * k, anchor="s", image=self._photo(("thing", name), furniture.picture(name)), tags=f"thing:{name}")
+            cv.create_image(x * k, (y + 2) * k, anchor="s", tags=f"thing:{name}",
+                            image=self._photo(("thing", name, self._light), furniture.lit_picture(name, self._light)))
+            cv.create_image(0, 0, anchor="nw", tags=("glow", f"glow:{name}"))
+            self._shine(name, x, y)
         for n, one in enumerate(self.residents):
             cv.create_image(0, 0, anchor="s", tags=f"pet:{n}")
             self._place(n, one)
         self._stack()
 
+    def _shine(self, name: str, x: int, y: int) -> None:
+        """窗戶照進來的陽光、晚上檯燈的光，跟著家具走。"""
+        spot = furniture.glow_spot(name, self._light, x, y)
+        if spot is not None:
+            self.room.itemconfigure(f"glow:{name}", image=self._photo(("glow", name, self._light), spot[0]))
+            self.room.coords(f"glow:{name}", spot[1] * self.k, spot[2] * self.k)
+
     def _place(self, n: int, one: _Resident) -> None:
         walking = one.wait <= 0 and not one.asleep and one.pet.stage > 0
-        look = _look(self.ctl, one.pet, "sleep" if one.asleep else "happy" if one.happy else "")
+        look = _look(self.ctl, one.pet, "sleep" if one.asleep or one.blink and one.pet.stage else "happy" if one.happy else "")
         if walking:
             look = replace(look, walk=True, frame=one.frame)
         tag = f"pet:{n}"
-        self.room.itemconfigure(tag, image=self._photo((look, one.left), nest.cells(look, one.left)))
+        self.room.itemconfigure(tag, image=self._photo((look, one.left), furniture.grounded(nest.cells(look, one.left))))
         self.room.coords(tag, round(one.x * self.k), (one.feet + 1) * self.k)
 
     def _stack(self) -> None:
+        self.room.tag_lower("glow")
+        self.room.tag_lower("wall")
         order = [(nest.depth(row), f"thing:{row[0]}") for row in self.state.nest["items"]]
         order += [((2, one.feet), f"pet:{n}") for n, one in enumerate(self.residents)]
         for _depth, tag in sorted(order):
@@ -269,7 +288,7 @@ class NestWindow:
 
 def _swatch(wall_id: str) -> Any:
     """背景的縮圖：房間中間的一段。"""
-    return furniture.room(wall_id).crop((108, 14, 168, 64)).convert("RGBA").resize((48, 40), 0)
+    return furniture.lit_room(wall_id, furniture.DAY).crop((108, 14, 168, 64)).convert("RGBA").resize((48, 40), 0)
 
 
 # ── 衣櫃 ──────────────────────────────────────────────────────────────

@@ -70,6 +70,8 @@ class ScaledGameWindow(Resumable):
     def __init__(self, root, *, title: str, game_id: str, records_path: str) -> None:
         import tkinter as tk
         from tkinter import ttk
+
+        from . import game_table
         self.root = root
         self.game_id = game_id
         self.records_path = records_path
@@ -77,21 +79,12 @@ class ScaledGameWindow(Resumable):
         self.win.title(title)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.win.minsize(1, 1)                   # 下面依螢幕縮放再設一次
-        try:
-            self.kd = max(1.0, float(self.win.tk.call("tk", "scaling")) / (96 / 72))
-        except Exception:  # noqa: BLE001
-            self.kd = 1.0
+        self.kd = game_table.screen_scale(self.win)
         self.s, self.ox, self.oy = self.kd, 0.0, 0.0
         # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉。
         # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把按鈕擠出視窗
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
-        foot_box = ttk.Frame(self.win, padding=(8, 2))
-        foot_box.pack(side="bottom", fill="x")
-        self.msg = ttk.Label(foot_box, text="", foreground="#2c7c76", font=(FONT, 10, "bold"),
-                             wraplength=int(520 * self.kd))     # 很長也只換行,不把視窗撐寬
-        self.msg.pack(side="top", anchor="w")
-        self.foot = ttk.Frame(foot_box)
-        self.foot.pack(side="top", fill="x", pady=(2, 2))
+        self.msg, self.foot = game_table.foot_bar(self.win, self.kd)
         self.cv = tk.Canvas(self.win, width=int(self.W * self.kd), height=int(self.H * self.kd),
                             highlightthickness=0, bd=0, bg=self.BG)
         self.cv.pack(fill="both", expand=True)
@@ -106,6 +99,7 @@ class ScaledGameWindow(Resumable):
         self._after = None
         from .game_fx import ResultFx
         self.fx = ResultFx(self.win, self.cv, on_again=self.fx_again, again_text=self.FX_AGAIN)
+        self.hover, self.slide = game_table.Hover(self), game_table.Slide(self)
         self._fx_token: object = None         # 演出是哪一局的(換局就收掉)
 
     def button(self, text: str, cmd: Callable[[], None]) -> Any:
@@ -241,8 +235,10 @@ class ScaledGameWindow(Resumable):
 
     def render(self) -> None:
         cv = self.cv
+        self.slide.stop()
         cv.delete("all")
         self.hits = []
+        self.hover.clear()
         cw, ch = cv.winfo_width(), cv.winfo_height()
         if not cv.winfo_ismapped() or cw < 2 or ch < 2:
             cw, ch = int(self.W * self.kd), int(self.H * self.kd)
@@ -261,6 +257,11 @@ class ScaledGameWindow(Resumable):
         if getattr(self, "game", None) is not self._fx_token and (self.fx.state is not None or self.fx.pending):
             self.fx.dismiss()                       # 已經換新局(F2、新局按鈕):收掉上一局的演出(含還沒出現的)
         self.fx.redraw()                            # 演出畫在縮放之後(用實際像素),放在最上層
+        self.scene_ready()
+        self.hover.again()
+
+    def scene_ready(self) -> None:
+        """畫好、也放大到定位之後；要讓牌滑進來的遊戲在這裡做。"""
 
     def render_scene(self) -> None:          # 子類別畫
         raise NotImplementedError

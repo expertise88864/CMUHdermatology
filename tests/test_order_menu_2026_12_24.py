@@ -322,3 +322,86 @@ def test_the_answer_is_waited_for():
             self.closed.set()
 
     assert ask_doctor.ask(lambda call: call() or True, Window).closed.is_set()
+
+
+# ── 等醫師勾選的時候，寵物先出來（使用者 2026-12-25：用熱鍵時寵物會消失）──
+
+class Screen:
+    """假的 Windows：一個寵物視窗；`stuck` 時藏不起來。"""
+
+    def __init__(self):
+        self.visible, self.stuck = True, False
+
+    def IsWindow(self, _hwnd):
+        return True
+
+    def IsWindowVisible(self, _hwnd):
+        return self.visible
+
+    def ShowWindowAsync(self, _hwnd, _how):
+        self.visible = self.visible and self.stuck
+
+    def ShowWindow(self, _hwnd, _how):
+        self.visible = True
+
+
+@pytest.fixture
+def pet(monkeypatch):
+    from cmuh_common.desk_pet import overlay
+    screen, guard = Screen(), overlay.OverlayGuard()
+    guard.register(1)
+    monkeypatch.setattr(overlay, "_user32", lambda: screen)
+    monkeypatch.setattr(overlay, "HIDE_WAIT_S", .05)
+    monkeypatch.setattr(ask_doctor, "GUARD", guard)
+    return SimpleNamespace(screen=screen, guard=guard)
+
+
+def _later(job):
+    """主執行緒：過一下才輪到。"""
+    threading.Timer(.05, job).start()
+    return True
+
+
+def _window(pet, seen):
+    closed = threading.Event()
+
+    def show():
+        pet.guard.restore_pending()                 # 主執行緒的寵物動畫
+        seen.append(pet.screen.visible)
+        closed.set()
+    return SimpleNamespace(closed=closed, show=show, close=closed.set)
+
+
+def test_the_pet_is_there_while_choosing_and_hidden_again_before_typing(pet):
+    seen = []
+    with pet.guard.hidden() as ok:
+        assert ok and not pet.screen.visible
+        assert ask_doctor.ask(_later, lambda: _window(pet, seen)) is not None
+        assert seen == [True] and not pet.screen.visible and pet.guard.suspended
+    pet.guard.restore_pending()
+    assert pet.screen.visible and not pet.guard.suspended
+
+
+def test_nothing_is_typed_when_the_pet_cannot_hide_again(pet):
+    def window():
+        made = _window(pet, [])
+        pet.screen.stuck = True
+        return made
+    with pet.guard.hidden():
+        pet.screen.stuck = False
+        with pytest.raises(Stopped, match="寵物"):
+            ask_doctor.ask(_later, window)
+        assert pet.guard.suspended
+    assert not pet.guard.suspended
+
+
+def test_the_pet_is_hidden_again_after_f12(pet, monkeypatch):
+    def stop():
+        raise SubsystemInterrupted("F12")
+    monkeypatch.setattr(ask_doctor, "check_stop", stop)
+    open_window = SimpleNamespace(closed=threading.Event(), show=lambda: pet.guard.restore_pending(), close=lambda: None)
+    with pet.guard.hidden():
+        with pytest.raises(SubsystemInterrupted):
+            ask_doctor.ask(_later, lambda: open_window)
+        assert pet.guard.suspended and not pet.screen.visible
+    assert not pet.guard.suspended

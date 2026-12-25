@@ -482,7 +482,7 @@ def test_the_line_in_the_side_bar(tk_root):
 
 @pytest.mark.parametrize("scale", [1.0, 1.25])
 def test_the_left_corner_lines_up(tk_root, scale):
-    """接駁車、值班、燈號共用同樣的兩條線（使用者 2026-12-24）。"""
+    """接駁車、值班、打卡、熱鍵共用同樣的兩條線（使用者 2026-12-25：左下角看起來亂）。"""
     fonts = theme.Fonts(tk_root, scale)
     duty = [tuple(tk.StringVar(tk_root, text) for text in (head, "R3 甲乙丙", "丁戊己庚")) for head in ("今日(12/24 週四) 值班:", "當週(12/26 週六) 值班:")]
     bar = Sidebar(tk_root, fonts, lambda _page: None, duty, tk.StringVar(tk_root, "v1"))
@@ -491,8 +491,11 @@ def test_the_left_corner_lines_up(tk_root, scale):
     starts = {child.winfo_rootx() - bar.winfo_rootx() for child in bar._duty_box.winfo_children()}
     ends = {child.winfo_rootx() + child.winfo_width() - bar.winfo_rootx() for child in bar._duty_box.winfo_children()}
     texts = [i for i in bar.shuttle.find_all() if bar.shuttle.type(i) == "text"]
-    assert starts == {bar.shuttle.coords(i)[0] for i in texts} == {bar.lights.coords(i)[0] for i in (bar.light_in, bar.light_out)}
-    assert len(starts) == 2 and max(ends) <= bar.winfo_width()
+    assert starts == {bar.shuttle.coords(i)[0] for i in texts} == {bar.lights.coords(i)[0] for i in (bar._clock, bar.light_in)}
+    assert len(starts) == 2 and max(ends) <= bar.winfo_width() and bar.lights.bbox(bar.text_out)[2] <= bar.winfo_width()
+    bar.show_keys("F1–F3 照光　F7 門診動態")
+    left = bar._hotkey.winfo_x()
+    assert {bar._keys.coords(i)[0] + left for i in bar._keys.find_all()} == starts == {bar._head.winfo_x() + left, bar._dot.winfo_x() + left}
     bar.destroy()
 
 
