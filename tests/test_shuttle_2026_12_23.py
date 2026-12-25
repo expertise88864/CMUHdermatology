@@ -65,10 +65,10 @@ def test_the_next_departures_go_on_to_the_next_day():
     assert _next(way, _at(WEDNESDAY, "21:46")) == ["12/24 07:30"]
 
 
-def test_public_holidays_have_no_departures_because_nothing_is_announced():
-    for key in ("main", "peide"):
-        assert _next(LINE[key].there, _at(THURSDAY, "23:00"))[0].startswith("12/26")            # 12/25 行憲紀念日
-    assert shuttle.is_holiday(date(2027, 2, 9)) and not shuttle.is_holiday(date(2027, 2, 11))
+def test_a_public_holiday_runs_like_any_other_day_of_the_week():
+    """國定假日照常開診（使用者 2026-12-25）：12/25 週五行憲紀念日、2027/1/1 週五元旦都照平日。"""
+    for _key, way in WAYS:
+        assert way.times(date(2026, 12, 25)) == way.times(date(2027, 1, 1)) == way.times(THURSDAY) == way.weekday.split()
 
 
 def test_only_one_line_runs_on_sundays():
@@ -295,7 +295,7 @@ def test_a_bus_on_the_way_is_placed_by_the_timetable():
     assert half and half.part == pytest.approx(0.5) and half.left == main.ride // 2
     assert shuttle.on_the_way(main, start + timedelta(minutes=main.ride)) is None       # 到了
     assert shuttle.on_the_way(main, _at(WEDNESDAY, "06:00")) is None
-    assert shuttle.on_the_way(main, _at(date(2026, 12, 25), "16:51")) is None           # 國定假日
+    assert shuttle.on_the_way(main, _at(date(2026, 12, 25), "16:51")) is not None       # 國定假日也開車
     ride = shuttle.on_the_way(city, _at(WEDNESDAY, "07:35"))                            # 院方有公布每一站的時間
     assert ride and ride.part == pytest.approx(0.25) and ride.left == 35
 
@@ -444,8 +444,8 @@ def test_a_day_chosen_after_a_night_on_another_page_stays(page, monkeypatch):
 
 def test_other_situations_are_explained(page):
     assert "明天第一班" in (late := _when(page, WEDNESDAY, "22:30")) and "今天已經開完" in late and "接著  07:40" in late
-    holiday = _when(page, date(2026, 12, 25), "10:00")
-    assert "國定假日" in holiday and "請先確認" in holiday and "明天  07:30" in holiday
+    holiday = _when(page, date(2026, 12, 25), "10:01")
+    assert "10:10 開" in holiday and "假日" not in holiday
     assert "今天沒有車" in _when(page, date(2026, 12, 27), "10:00")
     assert "開車中" in _when(page, WEDNESDAY, "16:50")
     page._line = LINE["peide"]
@@ -472,7 +472,7 @@ def test_the_line_in_the_side_bar(tk_root):
         line._now = lambda text=text: _at(WEDNESDAY, text)
         line.show()
         assert seen()[1] == [colour.fill]
-    for day, text, words in ((WEDNESDAY, "22:00", "今天沒車了"), (date(2026, 12, 25), "09:00", "假日請確認"), (date(2026, 12, 27), "09:00", "今天沒有車")):
+    for day, text, words in ((WEDNESDAY, "22:00", "今天沒車了"), (date(2026, 12, 27), "09:00", "今天沒有車")):
         line._now = lambda day=day, text=text: _at(day, text)
         line.show()
         assert seen() == (["往急重症", words], [])

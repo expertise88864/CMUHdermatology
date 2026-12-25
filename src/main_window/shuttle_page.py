@@ -5,7 +5,7 @@
 排法參考各國車站（2026-12-24）：倫敦公車站的「從這裡出發」路線圖、瑞士鐵路月台看板（時間和目的地最大、停靠站在旁）、
 新加坡公車站（全部班次列在同一頁，分鐘數最醒目）。顏色只用一種深藍，時間快到才變黃、變紅。
 
-上方切換「從總院出發」和「回總院」，全部路線一起換方向。國定假日院方沒有公告，不列班次。剩 5 分鐘變黃、3 分鐘變紅。
+上方切換「從總院出發」和「回總院」，全部路線一起換方向。國定假日也照星期幾的班次。剩 5 分鐘變黃、3 分鐘變紅。
 時鐘每秒走，其他的整分才更新；看不到這一頁時就停。
 """
 from __future__ import annotations
@@ -43,8 +43,6 @@ def left_text(minutes: int) -> str:
 
 def later_text(coming: list[Departure], now: datetime) -> str:
     """大字那一班之後的三班，只寫時間（使用者 2026-12-24）。"""
-    if shuttle.is_holiday(now.date()):                  # 大字沒有寫時間，從下一個有車的第一班開始列
-        return f"{day_text(coming[0].at, now)}  " + "   ".join(f"{one.at:%H:%M}" for one in coming[:3])
     words = [f"{one.at:%H:%M}" + ("（末班）" if one.last else "") for one in coming[1:4] if one.at.date() == coming[0].at.date()]
     return "接著  " + "   ".join(words) if words else ""
 
@@ -59,14 +57,12 @@ def two_lines(stop: str) -> str:
 
 def why_none(way: Way, now: datetime) -> str:
     """今天沒有下一班的原因。"""
-    if shuttle.is_holiday(now.date()):
-        return "國定假日，請先向院方確認"
     return "今天已經開完" if way.times(now.date()) else "今天沒有車"
 
 
 def none_words(way: Way, now: datetime) -> str:
     """同上，寫在路線圖牌子上的短句。"""
-    return "假日請確認" if shuttle.is_holiday(now.date()) else "今天開完了" if way.times(now.date()) else "今天沒車"
+    return "今天開完了" if way.times(now.date()) else "今天沒車"
 
 
 def day_text(at: datetime, now: datetime) -> str:
@@ -343,20 +339,17 @@ class ShuttlePage(ttk.Frame):
         write(f.px(28) * k, name, size, bold=True)
         if small:
             canvas.create_text(wide - x, f.px(28) * k, text=where, anchor="e", fill=ink, font=f.get(small))
-        closed = shuttle.is_holiday(now.date())
-        if closed:
-            big, unit, below = "國定假日", "", "院方沒有公告有沒有開車，請先確認"
-        elif today and left < 60:
+        if today and left < 60:
             big, unit, below = (str(left), "分鐘後開車", f"{first.at:%H:%M} 開") if left else ("開車中", "", f"{first.at:%H:%M} 開")
         elif today:
             big, unit, below = f"{first.at:%H:%M}", "開車", f"還有 {left_text(left)}"
         else:
             big, unit = f"{first.at:%H:%M}", f"{day_text(first.at, now)}第一班"
             below = why_none(way, now)
-        words, middle, slim = closed or today and not left, f.px(98) * k, wide < f.px(360)
+        words, middle, slim = today and not left, f.px(98) * k, wide < f.px(360)
         number = write(middle, big, ((32 if slim else 44) if words else 50 if len(big) > 2 and slim else 76) * max(k, 0.8), bold=True, number=not words)
         beside = canvas.bbox(number)[2] + f.px(8 if unit else 16)
-        below += "" if closed else ("，醫護專車" if first.staff else "") + ("，末班車" if first.last else "")
+        below += ("，醫護專車" if first.staff else "") + ("，末班車" if first.last else "")
         font = f.get(20 if len(below) < 9 else 16, bold=True)
         if beside + f.get(18).measure(unit) + f.px(16) + font.measure(below) < wide - x:
             write(middle + f.px(17) * k, unit, 18, at=beside)

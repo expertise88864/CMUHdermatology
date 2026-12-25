@@ -235,7 +235,7 @@ class ShuttleLine(tk.Canvas):
         first, today = next(shuttle.departures(shuttle.LINES[0].there, now)).at, now.date()
         left, tone = shuttle.minutes_left(first, now), theme.NORMAL
         if first.date() != today:
-            words = "假日請確認" if shuttle.is_holiday(today) else "今天沒車了" if shuttle.LINES[0].there.times(today) else "今天沒有車"
+            words = "今天沒車了" if shuttle.LINES[0].there.times(today) else "今天沒有車"
         else:
             words, tone = shuttle_page.left_text(left), shuttle_page.tone(left)
         shown = words, tone, left <= shuttle_page.SOON and first.date() == today

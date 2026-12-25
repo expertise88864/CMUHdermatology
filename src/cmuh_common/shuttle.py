@@ -14,13 +14,6 @@ from typing import NamedTuple
 #: 最後一次和院方公告核對的日期
 CHECKED = date(2026, 12, 23)
 OFFICIAL_PAGE = "https://www.cmuh.cmu.edu.tw/Contact/HospitalShuttle"
-#: 週一到週六遇到的國定假日與補假（人事行政總處辦公日曆表）。院方公告沒寫這些日子開不開車，所以不列班次、請使用者確認。
-_HOLIDAYS = {2026: "12/25", 2027: "1/1 2/4 2/5 2/6 2/7 2/8 2/9 2/10 2/28 3/1 4/4 4/5 4/6 4/30 5/1 6/9 9/15 9/28 10/10 10/11 10/25 12/24 12/25 12/31"}
-
-
-def is_holiday(day: date) -> bool:
-    return f"{day.month}/{day.day}" in _HOLIDAYS.get(day.year, "").split()
-
 
 @dataclass(frozen=True)
 class Way:
@@ -36,11 +29,12 @@ class Way:
     ride: int = 0                   # 從第一站到最後一站大約幾分鐘；院方沒有公布，是推估的（使用者 2026-12-24：不用很精確）
 
     def table(self, weekday: int) -> list[str]:
-        """一般的星期幾有哪些班次；星期一是 0。"""
+        """星期幾有哪些班次；星期一是 0。"""
         return (self.saturday if weekday == 5 else self.sunday if weekday == 6 else self.weekday).split()
 
     def times(self, day: date) -> list[str]:
-        return [] if is_holiday(day) else self.table(day.weekday())
+        """只看星期幾：國定假日照常開診，也照平常的班次（使用者 2026-12-25）。"""
+        return self.table(day.weekday())
 
 
 @dataclass(frozen=True)
