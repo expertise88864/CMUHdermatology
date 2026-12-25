@@ -3,6 +3,8 @@
 #   -Mode Full    程式檔 → Python → 必要套件 → 捷徑 → (最後)排班、匯出用的大型套件
 #   -Mode Python  只處理 Python 與套件(程式檔就在這個資料夾)
 #   -Mode Update  只把這個資料夾的程式檔換成最新版(維護工具\pull_update.bat)
+#   -Mode Open    開安裝視窗(「第一次執行先點我.bat」);視窗開不了就改在黑底視窗裡跑 Full
+#   -Mode Window  安裝視窗本身:另外開一個 Full 來做事,這裡只顯示進度
 #
 # 原則:
 #   * 不刪、不覆蓋 settings\;重裝永遠是「疊上去」,不清空資料夾。
@@ -11,7 +13,7 @@
 #   * 路徑用環境變數傳進來(資料,不是原始碼):CMUH_APP_DIR = .bat 所在資料夾。
 # 這支要存成 UTF-8 with BOM(Windows PowerShell 5.1 才讀得懂中文)。
 param(
-    [ValidateSet('Full', 'Python', 'Update')][string]$Mode = 'Full',
+    [ValidateSet('Full', 'Python', 'Update', 'Open', 'Window')][string]$Mode = 'Full',
     [string]$DefaultDir = (Join-Path $env:USERPROFILE 'CMUHdermatology'),
     [string]$DesktopDir = [Environment]::GetFolderPath('Desktop'),
     [switch]$SkipAssociation,
@@ -35,6 +37,7 @@ $Programs = '中國醫皮膚科主程式', '中國醫皮膚科排班程式', '�
 function Stop-Setup([string]$Message) { throw "SETUP:$Message" }
 function Write-Step([string]$Text) { Write-Host ''; Write-Host $Text -ForegroundColor Cyan }
 function Write-Info([string]$Text) { Write-Host "      $Text" }
+function Write-Mark([string]$Text) { if ($env:CMUH_SETUP_MARKS) { Write-Host "@$Text" } }    # 給安裝視窗看的
 
 # ── 程式資料夾 ──
 function Test-AppFolder([string]$Dir) {
@@ -396,8 +399,13 @@ function Assert-Computer {
     }
 }
 
+function Get-SetupFolder {
+    if ($env:CMUH_APP_DIR) { return $env:CMUH_APP_DIR.TrimEnd('\') }
+    return Split-Path -Parent (Split-Path -Parent $PSCommandPath)
+}
+
 function Invoke-Setup {
-    $here = if ($env:CMUH_APP_DIR) { $env:CMUH_APP_DIR.TrimEnd('\') } else { Split-Path -Parent (Split-Path -Parent $PSCommandPath) }
+    $here = Get-SetupFolder
     Write-Host '============================================================'
     Write-Host '  中國醫皮膚科常用程式　安裝'
     Write-Host '============================================================'
@@ -416,6 +424,7 @@ function Invoke-Setup {
     elseif (Test-AppFolder $here) { $plan = @{ Action = 'InPlace'; Source = $here; Target = $here } }
     else { Stop-Setup '這個資料夾裡沒有完整的程式。第一次安裝請改點「第一次執行先點我.bat」。' }
     $app = $plan.Target
+    Write-Mark "app $app"
     if ($Mode -eq 'Full') { Install-AppFiles $plan }
     else {
         # 只裝套件:不動程式檔,但檔案少了要講,不能說「完成」。更新過的(有 current.txt)用的是 versions\,不看這裡。
@@ -460,6 +469,7 @@ function Invoke-Setup {
     $made = @(New-Shortcuts $app $pythonw $DesktopDir)
     if ($made.Count) { Write-Info "建立了 $($made.Count) 個：$($made -join '、')" }
     else { Write-Host "      桌面捷徑沒有建立成功。請直接到 $app 點兩下程式。" -ForegroundColor Yellow }
+    Write-Mark 'ready'
     Write-Host '      現在就可以開始用了。下面最後一步只影響排班與匯出，可以放著讓它跑。' -ForegroundColor Green
 
     Write-Step "[5/$total] 排班與匯出用的大型套件（約 100 MB）"
@@ -475,8 +485,255 @@ function Invoke-Setup {
     Write-Host '============================================================'
 }
 
+# ── 安裝視窗 ──
+# 真正做事的是另外一個 -Mode Full 的程式;這裡把它印出來的進度畫成一列一列的步驟。
+$StepNames = '程式檔', 'Python', '必要套件', '桌面捷徑', '排班與匯出用的大型套件'
+$AutoStart = @(
+    @{ Key = 'main'; Text = '開機後自動開啟主程式'; On = $true },
+    @{ Key = 'clock'; Text = '這台電腦負責自動打卡（全科一台就好）'; On = $false },
+    @{ Key = 'consult'; Text = '這台電腦負責寄會診單（全科一台就好）'; On = $false })
+
+function New-SetupState { return @{ Step = 0; Detail = ''; App = ''; Ready = $false; Result = ''; Message = @() } }
+
+function Read-SetupLine([hashtable]$State, [string]$Line) {
+    $text = $Line.Trim()
+    if ($text -match '^\[(\d)/\d\]') { $State.Step = [int]$Matches[1]; $State.Detail = ''; return }
+    if ($text -match '^@app (.+)$') { $State.App = $Matches[1]; return }
+    if ($text -eq '@ready') { $State.Ready = $true; return }
+    if ($text.StartsWith('[沒有完成]')) { $State.Message = @($text.Substring(6).Trim()); return }
+    if (-not $text -or $text.StartsWith('====')) { return }
+    if ($State.Message.Count) { $State.Message += $text } elseif ($State.Step) { $State.Detail = $text }
+}
+
+function Open-SetupWindow {
+    # 用看不見的主控台開視窗;過半分鐘還沒出現就回報失敗,由呼叫的人改用黑底視窗安裝
+    try {
+        $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -File `"$PSCommandPath`" -Mode Window"
+        $null = $p.Handle
+        foreach ($i in 1..120) {
+            Start-Sleep -Milliseconds 250
+            $p.Refresh()
+            if ($p.HasExited) { return $p.ExitCode -eq 0 }
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero) { return $true }
+        }
+        $p.Kill()
+    } catch { }
+    return $false
+}
+
+function New-SetupWindow {
+    # 回傳 @{ Form; State; Start; Tick };分開是為了不按按鈕也能測
+    if (-not ('CmuhSetup.Screen' -as [type])) {
+        Add-Type -Namespace CmuhSetup -Name Screen -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+    }
+    [void][CmuhSetup.Screen]::SetProcessDPIAware()
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    [Windows.Forms.Application]::EnableVisualStyles()
+    $k = [Drawing.Graphics]::FromHwnd([IntPtr]::Zero).DpiX / 96
+    $color = @{}
+    foreach ($c in @{ Navy = '#234E75'; Ink = '#1F2A33'; Muted = '#5F6B75'; Line = '#C9D1D8'; Good = '#2E7D4F'; Bad = '#B3261E'; Soft = '#D5E1EC' }.GetEnumerator()) {
+        $color[$c.Key] = [Drawing.ColorTranslator]::FromHtml($c.Value)
+    }
+    $font = { param($size, $style = 'Regular') New-Object Drawing.Font('Microsoft JhengHei UI', $size, [Drawing.FontStyle]$style) }
+    $big, $normal, $bold, $small = (& $font 17 'Bold'), (& $font 11), (& $font 11 'Bold'), (& $font 9.5)
+    $px = { param($n) [int]($n * $k) }.GetNewClosure()
+
+    $form = New-Object Windows.Forms.Form
+    $form.Text = '中國醫皮膚科常用程式　安裝'
+    $form.ClientSize = New-Object Drawing.Size((& $px 600), (& $px 560))
+    $form.StartPosition = 'CenterScreen'; $form.FormBorderStyle = 'FixedSingle'; $form.MaximizeBox = $false
+    $form.BackColor = [Drawing.Color]::White; $form.ForeColor = $color.Ink; $form.Font = $normal
+    $icon = Join-Path (Split-Path -Parent (Split-Path -Parent $PSCommandPath)) 'assets\cmuh_app.ico'
+    if (Test-Path -LiteralPath $icon) { try { $form.Icon = New-Object Drawing.Icon $icon } catch { } }
+
+    $add = {
+        param($control, $x, $y, $w, $h, $parent = $form)
+        $control.SetBounds((& $px $x), (& $px $y), (& $px $w), (& $px $h)); $parent.Controls.Add($control); return $control
+    }.GetNewClosure()
+    $label = { param($text, $f, $c) $l = New-Object Windows.Forms.Label; $l.Text = $text; $l.Font = $f; $l.ForeColor = $c; $l.BackColor = [Drawing.Color]::Transparent; return $l }
+    $button = {
+        param($text, $primary)
+        $b = New-Object Windows.Forms.Button; $b.Text = $text; $b.FlatStyle = 'Flat'; $b.Font = $bold; $b.Cursor = 'Hand'
+        $b.FlatAppearance.BorderColor = if ($primary) { $color.Navy } else { $color.Line }
+        $b.BackColor = if ($primary) { $color.Navy } else { [Drawing.Color]::White }
+        $b.ForeColor = if ($primary) { [Drawing.Color]::White } else { $color.Ink }
+        return $b
+    }.GetNewClosure()
+
+    $band = New-Object Windows.Forms.Panel; $band.BackColor = $color.Navy
+    [void](& $add $band 0 0 600 92)
+    [void](& $add (& $label '中國醫皮膚科常用程式' $big ([Drawing.Color]::White)) 30 18 540 36 $band)
+    $sub = & $add (& $label '安裝到這台電腦' $normal $color.Soft) 32 54 540 26 $band
+
+    # 開始前:一句說明和三個勾選
+    $before = New-Object Windows.Forms.Panel
+    [void](& $add $before 0 92 600 380)
+    [void](& $add (& $label '按「開始安裝」就好，其他的會自己完成。' $bold $color.Ink) 30 28 540 28 $before)
+    [void](& $add (& $label "約 3 到 5 分鐘，需要網路，不需要系統管理員。`n以前裝過也可以再按一次：會修好缺少的檔案，設定都會留著。" $normal $color.Muted) 30 60 540 56 $before)
+    [void](& $add (& $label '這台電腦要做的事' $bold $color.Ink) 30 144 540 28 $before)
+    $checks = @{}; $y = 176
+    foreach ($a in $AutoStart) {
+        $c = New-Object Windows.Forms.CheckBox; $c.Text = $a.Text; $c.Checked = $a.On; $c.Cursor = 'Hand'
+        $checks[$a.Key] = & $add $c 34 $y 530 30 $before; $y += 34
+    }
+    [void](& $add (& $label '有勾的話，裝完按「開啟主程式」時 Windows 會問一次，請按「是」。之後可以改。' $small $color.Muted) 34 ($y + 4) 540 24 $before)
+
+    # 進行中:五個步驟
+    $state = New-SetupState
+    $view = @{ Angle = 0; Child = $null; Read = $null; Opened = $false; Asked = $false; Watch = (New-Object Diagnostics.Stopwatch) }
+    $steps = New-Object Windows.Forms.PictureBox; $steps.Visible = $false         # PictureBox 本來就不會閃
+    [void](& $add $steps 0 92 600 380)
+    $steps.Add_Paint({
+        param($unused, $e)
+        $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'ClearTypeGridFit'
+        for ($i = 1; $i -le $StepNames.Count; $i++) {
+            $top = (& $px (26 + 56 * ($i - 1))); $d = & $px 24; $x = & $px 32
+            $done = $i -lt $state.Step -or $state.Result -eq 'ok'
+            $now = $i -eq $state.Step -and -not $done
+            $bad = $now -and $state.Result -eq 'bad'
+            $ink = if ($done -or $now) { $color.Ink } else { $color.Muted }
+            if ($done -or $bad) {
+                $fill = New-Object Drawing.SolidBrush $(if ($bad) { $color.Bad } else { $color.Navy })
+                $g.FillEllipse($fill, $x, $top, $d, $d); $fill.Dispose()
+                $pen = New-Object Drawing.Pen ([Drawing.Color]::White), (2.4 * $k); $pen.StartCap = $pen.EndCap = 'Round'
+                if ($bad) { $g.DrawLine($pen, $x + $d * .34, $top + $d * .34, $x + $d * .66, $top + $d * .66); $g.DrawLine($pen, $x + $d * .66, $top + $d * .34, $x + $d * .34, $top + $d * .66) }
+                else { $g.DrawLines($pen, [Drawing.PointF[]]@((New-Object Drawing.PointF ($x + $d * .28), ($top + $d * .52)), (New-Object Drawing.PointF ($x + $d * .44), ($top + $d * .67)), (New-Object Drawing.PointF ($x + $d * .72), ($top + $d * .36)))) }
+                $pen.Dispose()
+            } else {
+                $pen = New-Object Drawing.Pen $color.Line, (2.4 * $k); $g.DrawEllipse($pen, $x + 1, $top + 1, $d - 2, $d - 2); $pen.Dispose()
+                if ($now) { $pen = New-Object Drawing.Pen $color.Navy, (2.8 * $k); $g.DrawArc($pen, $x + 1, $top + 1, $d - 2, $d - 2, $view.Angle, 100); $pen.Dispose() }
+            }
+            $brush = New-Object Drawing.SolidBrush $ink
+            $g.DrawString($StepNames[$i - 1], $(if ($now) { $bold } else { $normal }), $brush, (& $px 70), $top); $brush.Dispose()
+            if ($now -and $state.Detail) {
+                $brush = New-Object Drawing.SolidBrush $color.Muted
+                $area = New-Object Drawing.RectangleF (& $px 71), ($top + (& $px 25)), (& $px 500), (& $px 22)
+                $one = New-Object Drawing.StringFormat 'NoWrap'; $one.Trimming = 'EllipsisCharacter'
+                $g.DrawString($state.Detail, $small, $brush, $area, $one); $one.Dispose(); $brush.Dispose()
+            }
+        }
+    }.GetNewClosure())
+
+    $note = & $add (& $label '' $normal $color.Ink) 30 384 540 86
+    $note.Visible = $false
+    $go = & $add (& $button '開始安裝' $true) 430 496 140 42
+    $go.Add_EnabledChanged({ $go.BackColor = if ($go.Enabled) { $color.Navy } else { $color.Soft } }.GetNewClosure())
+    $log = & $add (& $button '打開紀錄' $false) 300 496 118 42
+    $log.Visible = $false
+    $target = (Get-InstallPlan (Get-SetupFolder) $DefaultDir).Target
+    $place = & $add (& $label "安裝位置：$target" $small $color.Muted) 30 508 390 24
+    $place.AutoEllipsis = $true
+
+    $start = {
+        $state.Step = 0; $state.Detail = ''; $state.Ready = $false; $state.Result = ''; $state.Message = @()
+        $before.Visible = $false; $steps.Visible = $true; $note.Visible = $true; $note.ForeColor = $color.Muted
+        $go.Text = '安裝中…'; $go.Enabled = $false; $log.Visible = $false; $place.Visible = $true; $sub.Text = '安裝中，可以先做別的事'
+        $view.Watch.Restart()
+        $info = New-Object Diagnostics.ProcessStartInfo
+        $info.FileName = 'powershell'; $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+        $info.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Mode Full -Unattended"
+        $info.RedirectStandardOutput = $true; $info.StandardOutputEncoding = New-Object Text.UTF8Encoding $false
+        $info.EnvironmentVariables['CMUH_SETUP_MARKS'] = '1'
+        $view.Child = [Diagnostics.Process]::Start($info)
+        $view.Read = $view.Child.StandardOutput.ReadLineAsync()
+    }.GetNewClosure()
+
+    $finish = {
+        param([int]$code)
+        $view.Child = $null; $view.Watch.Stop(); $go.Enabled = $true
+        if ($code -eq 0) {
+            $state.Result = 'ok'; $sub.Text = '安裝完成'; $go.Text = '開啟主程式'; $go.Tag = 'open'
+            $note.ForeColor = $color.Good
+            $note.Text = '裝好了。桌面上有四個程式的捷徑，以後會自動更新。'
+            if ($view.Opened) { $go.Text = '完成' }
+        } else {
+            $state.Result = 'bad'; $sub.Text = '沒有完成'; $go.Text = '再試一次'; $go.Tag = ''
+            $note.ForeColor = $color.Bad
+            $note.Text = if ($state.Message.Count) { $state.Message -join "`n" } else { '沒有完成，原因寫在紀錄裡。請再試一次。' }
+            $log.Visible = [bool]$state.App -and (Test-Path -LiteralPath (Join-Path $state.App 'settings\python_setup.log'))
+            $place.Visible = -not $log.Visible
+        }
+        $steps.Invalidate()
+    }.GetNewClosure()
+
+    $tick = {
+        if (-not $view.Child) { return }
+        while ($view.Read -and $view.Read.IsCompleted) {
+            $line = $view.Read.Result
+            if ($null -eq $line) { $view.Read = $null; break }
+            Read-SetupLine $state $line
+            $view.Read = $view.Child.StandardOutput.ReadLineAsync()
+        }
+        if ($state.App) { $place.Text = "安裝位置：$($state.App)" }
+        $view.Angle = ($view.Angle + 24) % 360
+        $gone = [int][Math]::Floor($view.Watch.Elapsed.TotalSeconds)
+        $note.Text = if ($state.Ready) { '已經可以開始用了。最後一步只影響排班與匯出，會在背景裝完。' } else { '已經過了 {0}:{1:00}' -f [int][Math]::Floor($gone / 60), ($gone % 60) }
+        if ($state.Ready -and -not $view.Opened -and -not $go.Enabled) { $go.Text = '開啟主程式'; $go.Tag = 'open'; $go.Enabled = $true }
+        $steps.Invalidate()
+        if (-not $view.Read -and $view.Child.WaitForExit(50)) { & $finish $view.Child.ExitCode }
+    }.GetNewClosure()
+
+    $go.Add_Click({
+        if ($go.Tag -ne 'open') { & $start; return }
+        if ($view.Opened) { $form.Close(); return }
+        # 這時人就在電腦前面,Windows 的同意視窗不會沒人按
+        $keys = @($AutoStart | Where-Object { $checks[$_.Key].Checked } | ForEach-Object { $_.Key })
+        if ($keys.Count -and -not $view.Asked) {
+            $view.Asked = $true
+            if (-not (Set-AutoStart $state.App $keys)) {
+                $sub.Text = '開機自動開啟沒有設定好，其他都可以用。需要時點程式資料夾的「安裝開機自動啟動.cmd」'
+                if (-not $view.Child) { return }                # 留在畫面上讓人看到;再按一次就開程式
+            }
+        }
+        Start-Process -FilePath (Get-PythonwFor $state.App) -ArgumentList "`"$(Join-Path $state.App '中國醫皮膚科主程式.pyw')`"" -WorkingDirectory $state.App
+        if ($view.Child) { $view.Opened = $true; $go.Enabled = $false; $go.Text = '已開啟' } else { $form.Close() }
+    }.GetNewClosure())
+    $log.Add_Click({ Start-Process notepad "`"$(Join-Path $state.App 'settings\python_setup.log')`"" }.GetNewClosure())
+    $form.Add_FormClosing({
+        param($unused, $e)
+        if (-not $view.Child) { return }
+        $answer = [Windows.Forms.MessageBox]::Show($form, "還沒裝完。要停止安裝嗎？`n之後再執行一次就會接著裝好。", '安裝', 'YesNo', 'Question')
+        if ($answer -ne 'Yes') { $e.Cancel = $true; return }
+        try { Start-Process taskkill -ArgumentList "/PID $($view.Child.Id) /T /F" -WindowStyle Hidden -Wait } catch { }
+    }.GetNewClosure())
+    return @{ Form = $form; State = $state; View = $view; Start = $start; Tick = $tick; Finish = $finish; Checks = $checks; Go = $go; Note = $note; Steps = $steps }
+}
+
+function Get-PythonwFor([string]$AppDir) {
+    $exe = (Get-Content -LiteralPath (Join-Path $AppDir 'settings\python_path.txt') -Raw -Encoding UTF8).Trim()
+    return Join-Path (Split-Path -Parent $exe) 'pythonw.exe'
+}
+
+function Set-AutoStart([string]$AppDir, [string[]]$Keys) {
+    # 建立工作排程要系統管理員:Windows 會問一次。按「否」不算安裝失敗。
+    $script = Join-Path $AppDir '維護工具\安裝開機自動啟動.ps1'
+    try {
+        $p = Start-Process powershell -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList (
+            "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Enable $($Keys -join ',') -User `"$env:USERDOMAIN\$env:USERNAME`"")
+        return $p.ExitCode -eq 0
+    } catch { return $false }
+}
+
+function Show-SetupWindow {
+    $w = New-SetupWindow
+    $timer = New-Object Windows.Forms.Timer; $timer.Interval = 90
+    $timer.Add_Tick($w.Tick); $timer.Start()
+    [void]$w.Form.ShowDialog()
+    $timer.Dispose()
+}
+
 if ($env:CMUH_SETUP_LOAD_ONLY) { return }       # 測試用:只載入函式
-try { Invoke-Setup; exit 0 }
+if ($Mode -eq 'Window') { Show-SetupWindow; exit 0 }
+$wait = $false
+if ($Mode -eq 'Open') {
+    if (Open-SetupWindow) { exit 0 }
+    $Mode = 'Full'; $wait = $true                # 視窗開不了:在這個黑底視窗裡裝,裝好了先別關
+}
+try {
+    Invoke-Setup
+    if ($wait) { [void](Read-Host '按 Enter 關閉') }
+    exit 0
+}
 catch {
     $m = $_.Exception.Message
     Write-Host ''

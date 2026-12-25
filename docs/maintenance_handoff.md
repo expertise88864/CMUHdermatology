@@ -148,6 +148,8 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
 
 - 兩支 `.bat` 只寫 ASCII、只負責呼叫 `scripts/setup_windows.ps1`（UTF-8 with BOM，PowerShell 5.1 才讀得懂中文）；
   `-Mode Full`＝第一次執行，`-Mode Python`＝只裝 Python 與套件。腳本不在旁邊時，第一次執行那支會從 GitHub 抓。
+- 第一次執行用 `-Mode Open` 開安裝視窗（`-Mode Window`，隱藏的 PowerShell）；30 秒沒看到視窗或中途壞掉，就在原本的黑色視窗裡裝完。視窗自己不裝東西：它執行 `-Mode Full -Unattended`，讀輸出裡的 `@app`、`@ready` 和步驟文字更新畫面。
+- 視窗勾選的開機自動啟動，在按「開啟主程式」時才呼叫 `安裝開機自動啟動.ps1 -Enable main,clock,consult -User 網域\帳號`（只問一次權限）；拒絕也能開啟程式。
 - 順序：程式檔 → Python → 必要套件（驗證匯入，含 tkinter）→ 捷徑（此時已可使用）→ 大型延後套件（失敗不影響其他功能）。
 - 程式檔：資料夾完整就地使用；在「下載」或暫存區且沒用過的，複製到 `%USERPROFILE%\CMUHdermatology`；不完整才下載。
   來源與放好後的檔都照 manifest 的 SHA256 逐檔核對；就地使用時有檔案缺少、不同，或已自動更新過，就重新下載一份放上去
