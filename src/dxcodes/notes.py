@@ -4,6 +4,7 @@
   * 高血壓、ESRD 這類過去病史：不管哪一天寫的都帶入。
   * 皮膚科診斷：只看最近日期那一段。確定的診斷全部帶入，再加 r/o；一整排 r/o 建議第一個；其餘的 r/o 和較早日期的皮膚科診斷也列出來，讓醫師自己勾。
   * 優先帶三個月內的。寫了日期而且超過三個月的皮膚科診斷另外放、不建議，視窗裡先收起來（使用者 2026-12-25）；沒寫日期的當成三個月內。
+    「8. r/o …」這樣接續編號的新項目沒寫日期時，不算在上一項的舊日期裡：列出來、不先勾（使用者 2026-12-25）。
   * 病史開頭沒有日期的皮膚科診斷，當成一直都有的病，也帶入。
   * 分三種（`Reading`）：確定有的照上面的規則；不確定的列出來附原文、不建議；病歷寫沒有的（否認、no、(-)、已排除、家族史）另外放。
   * 不確定：縮寫有好幾種意思、「no DM, HTN 後面又接別的話」看不出 HTN 有沒有、只有一個公開來源的病名、前面的字可能讓它變成別的病。
@@ -218,14 +219,33 @@ def _dotted(code: str) -> str:
     return f"{code[:3]}.{code[3:]}" if len(code) > 3 and code[3] != "." else code
 
 
+#: 接續編號、沒寫日期的項目：列出來（「沒有寫日期」），但不先勾
+_ITEM_DAY = date.min.replace(day=2)
+#: 一行開頭的編號：「8. r/o nevus sebaceous」
+_ITEM = re.compile(r"^[ \t]*(\d{1,2})[.、)](?!\d)", re.M)
+
+
 def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
+    """每一段文字是哪一天寫的。編號接續前面的下一項沒寫日期時，不算在上一項的舊日期裡（`_ITEM_DAY`）。"""
     marks = _dates(text, today)
     if not marks:
         yield None, text
         return
-    yield None, text[:marks[0][0]]
-    for n, (_start, end, day) in enumerate(marks):
-        yield day, text[end:marks[n + 1][0] if n + 1 < len(marks) else len(text)]
+    since = _three_months_before(today)
+    last = 0                                    # 編號寫到第幾項
+    undated = True                              # 這一串編號是不是從沒有日期的地方開始的
+    for day, body in ((None, text[:marks[0][0]]), *((day, text[end:marks[n + 1][0] if n + 1 < len(marks) else len(text)]) for n, (_start, end, day) in enumerate(marks))):
+        begin, when = 0, day
+        for item in _ITEM.finditer(body):
+            number = int(item[1])
+            if number <= last or number == 1:           # 重新從頭編號：這一串是這一天寫的
+                undated = day is None
+            last = number
+            new = _ITEM_DAY if undated and day and day < since else day
+            if new != when:
+                yield when, body[begin:item.start()]
+                begin, when = item.start(), new
+        yield when, body[begin:]
 
 
 def _one_off(one: str, other: str) -> bool:
@@ -764,10 +784,10 @@ class Reader:
                         else:
                             dated.append((day or undated, one))
         since = _three_months_before(today)
-        older = [(day, one) for day, one in dated if date.min < day < since and one.skin]
-        dated = [(day, one) for day, one in dated if day >= since or day == date.min]
-        latest = max((day for day, _one in dated), default=None)
-        dated = [(day, one._replace(when="沒有寫日期" if day == date.min else ("最近一次" if undated == today else f"最近一次　{day:%Y/%m/%d}") if day == latest else f"{day:%Y/%m/%d}") if one.problem else one)
+        older = [(day, one) for day, one in dated if _ITEM_DAY < day < since and one.skin]
+        dated = [(day, one) for day, one in dated if day >= since or day <= _ITEM_DAY]
+        latest = max((day for day, _one in dated if day != _ITEM_DAY), default=None)
+        dated = [(day, one._replace(when="沒有寫日期" if day <= _ITEM_DAY else ("最近一次" if undated == today else f"最近一次　{day:%Y/%m/%d}") if day == latest else f"{day:%Y/%m/%d}") if one.problem else one)
                  for day, one in dated]
         recent = [one for day, one in dated if day == latest]
         sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))
@@ -779,7 +799,7 @@ class Reader:
         rest: dict[bool, list[Finding]] = {}
         for certain in (False, True):                               # 不確定的先放：同一個病一處寫沒有、一處看不出來時算不確定
             some = [one for day, one in sorted(aside, key=lambda one: (not one[1].skin, one[1].doubt == FAMILY, -one[0].toordinal()))
-                    if (one.doubt != DOUBTFUL) is certain and (certain or day >= since or day == date.min or not (one.skin or _SHORT.match(one.code)))]
+                    if (one.doubt != DOUBTFUL) is certain and (certain or day >= since or day <= _ITEM_DAY or not (one.skin or _SHORT.match(one.code)))]
             rest[certain] = []
             for one in some:
                 vague = one.code.endswith("9") and any(code[:3] == one.code[:3] for code in known)      # 已經有寫得更明確的

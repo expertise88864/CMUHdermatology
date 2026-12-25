@@ -1,0 +1,50 @@
+"""編號接續的下一項沒寫日期時，不算在上一項的舊日期裡（使用者 2026-12-25）。"""
+from datetime import date
+
+import pytest
+
+from dxcodes.book import Book
+from dxcodes.notes import HISTORY, SIGNS, Reader
+
+TODAY = date(2026, 12, 25)
+
+
+@pytest.fixture(scope="module")
+def reader():
+    return Reader(Book())
+
+
+def _read(reader, text, field=SIGNS):
+    found = reader.sort_out(text if field == HISTORY else "", text if field == SIGNS else "", "", (), TODAY).found
+    return [(one.code, one.when, not one.spare) for one in found]
+
+
+OLD = "1. acne\n(2026/12/7) better\n2. some rash on legs\n(2025/8/21) now on the arm\n"
+
+
+@pytest.mark.parametrize("line", ["3. r/o nevus sebaceous, scalp", "3. r/o nevus sebeceous, scalp", "3) nevus sebaceous", " 3、nevus sebaceous"])
+def test_the_next_item_is_not_as_old_as_the_note_above_it(reader, line):
+    assert ("Q82.5", "沒有寫日期", False) in _read(reader, OLD + line)
+
+
+def test_items_after_a_recent_note_stay_as_they_were(reader):
+    assert _read(reader, "1. some rash\n(2026/12/7) better\n2. scabies") == [("B86", "最近一次　2026/12/07", True)]
+
+
+def test_a_list_that_belongs_to_an_old_visit_stays_old(reader):
+    old = [("L70.9", "2025/03/01　超過三個月", False), ("B86", "2025/03/01　超過三個月", False)]
+    assert sorted(_read(reader, "(2025/3/1)\n1. acne\n2. scabies")) == sorted(old)
+    assert sorted(_read(reader, "1. some rash\n(2025/3/1)\n1. acne\n2. scabies")) == sorted(old)
+
+
+def test_an_old_note_inside_the_item_is_still_old(reader):
+    text = OLD + "3. some lump\n(2025/9/1) scabies"
+    assert _read(reader, text)[-1] == ("B86", "2025/09/01　超過三個月", False)
+
+
+def test_numbers_that_are_not_items(reader):
+    assert ("B86", "2025/08/21　超過三個月", False) in _read(reader, OLD + "3.5 mg for scabies")
+
+
+def test_nothing_recent_does_not_tick_the_item(reader):
+    assert _read(reader, "1. some rash\n(2025/8/21) arm\n2. scabies", HISTORY) == [("B86", "沒有寫日期", False)]
