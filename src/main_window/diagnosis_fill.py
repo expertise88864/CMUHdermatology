@@ -318,11 +318,11 @@ class Chooser:
         at = next((n for n, row in enumerate(self._rows) if row.code == code), None)
         if at is not None and self._ticks[at].get():
             self._say(f"{code} 已經勾了")
+        elif sum(tick.get() for tick in self._ticks) >= MOST and self._gives_way() is None:
+            self._say(f"已經勾 {MOST} 個。先取消一個，再加 {code}。")
         elif at is not None:
             self._ticks[at].set(True)
             self._tick(at)
-        elif sum(tick.get() for tick in self._ticks) >= MOST and self._gives_way() is None:
-            self._say(f"已經勾 {MOST} 個。先取消一個，再加 {code}。")
         else:
             line, px = len(self._extra.winfo_children()), self._px
             self._rows.append(Option(code, name, "", None, True, ADDED))

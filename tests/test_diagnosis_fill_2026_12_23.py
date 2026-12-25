@@ -736,6 +736,22 @@ def test_a_seventh_diagnosis_is_refused_with_an_explanation(searching):
     assert "先取消一個" in searching._total.cget("text") and len(searching._rows) == 7
 
 
+def test_a_listed_diagnosis_that_does_not_fit_is_refused_with_an_explanation(tk_root, book):
+    """六個新的都勾著，再搜尋清單裡沒勾的那一個：要說明，不可以默默不勾；讓位的原有診斷也要記得。"""
+    new = [fill.Option(code, "", code, None, True, "", "") for code in ("L70.0", "L82.1", "B07.9", "L20.9", "L40.0", "L50.9")]
+    rows = [fill.Option("I10", "高血壓", "HTN", 0, False, "", ""), *new, fill.Option("E11.9", "糖尿病", "DM", None, False, "", "")]
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows, Search(book))
+    window._gave_way.append(0)
+    for code in ("I10", "E11.9"):
+        window._add(code, "")
+        assert "先取消一個" in window._total.cget("text") and code in window._total.cget("text")
+        assert [row.code for row, tick in zip(window._rows, window._ticks, strict=True) if tick.get()] == [one.code for one in new]
+    window._ticks[1].set(False)
+    window._tick(1)
+    assert window._ticks[0].get()                                    # 空出來了，原有的勾回去
+    window.window.destroy()
+
+
 def test_a_diagnosis_already_listed_is_ticked_instead_of_listed_twice(searching):
     searching._add("L50", "")
     assert searching._ticks[5].get() and len(searching._rows) == 6
