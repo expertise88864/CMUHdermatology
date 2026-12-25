@@ -287,11 +287,11 @@ class WarningList(tk.Canvas):
         self._drawn: Any = None
         self._places: list[tuple[float, float]] = []         # 每一列的上下；最後可能多一列「還有 N 則」
         self.bind("<Configure>", lambda _e: self._draw())
-        self.bind("<Motion>", lambda e: self._point(self._row_at(e.y)))
-        self.bind("<Leave>", lambda _e: self._point(-1))
+        self.bind("<Motion>", lambda e: self._hover(self._row_at(e.y)))
+        self.bind("<Leave>", lambda _e: self._hover(-1))
         self.bind("<Button-1>", lambda e: self._press(self._row_at(e.y)))
         for key, by in (("<Up>", -1), ("<Down>", 1)):
-            self.bind(key, lambda _e, by=by: self._point(max(0, min(len(self._places) - 1, self._over + by))))
+            self.bind(key, lambda _e, by=by: self._point(min(len(self._places) - 1, max(0, self._over + by))))
         self.bind("<Return>", lambda _e: self._press(self._over))
         self.bind("<FocusOut>", lambda _e: self._point(-1))
 
@@ -353,7 +353,9 @@ class WarningList(tk.Canvas):
 
     def _clickable(self, n: int) -> bool:
         shown = self._shown()
-        return n == len(shown) if n >= len(shown) else n >= 0 and bool(shown[n].days and self._on_days)
+        if not 0 <= n < len(self._places) or not shown:
+            return False
+        return n == len(shown) or bool(shown[n].days and self._on_days)
 
     def _point(self, n: int) -> None:
         if n != self._over:
@@ -361,6 +363,9 @@ class WarningList(tk.Canvas):
             if self._clickable(n) or str(self.tk.call("focus")) == str(self):
                 self.itemconfigure(f"row{n}", fill=theme.HOVER)
             self._over = n
+
+    def _hover(self, n: int) -> None:
+        self._point(n)
         theme.hand(self, self._clickable(n))
 
     def _press(self, n: int) -> None:

@@ -470,7 +470,7 @@ class CalendarDutyTab(ttk.Frame):
                 chip = tk.Label(line, padx=px(self, 6), pady=px(self, 3), cursor="hand2", borderwidth=0, highlightthickness=px(self, 2),
                                 font=self._fonts.get(13))
                 chip.bind("<Button-1>", lambda _e, s=scope, m=mid: self._on_brush_pick(s, m))
-                self._legend_chips[scope, mid] = line.add(chip, before=px(self, 14) if first else 0)
+                self._legend_chips[scope, mid] = line.add(chip, before=14 if first else 0)
         for (scope, mid), chip in self._legend_chips.items():
             info, count = members[scope][mid], tallies[scope].get(mid) or {"wd": 0, "we": 0}
             # 一線實心/三線淡底——與月曆格內同一套結構性區分,圖例才對得上格子

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """打卡、會診設定視窗與排班程式的版面：按鈕一直看得到、改過的內容不會不見、存不了會說。"""
 import time
+import tkinter as tk
 from datetime import date
 from types import SimpleNamespace
 
@@ -339,6 +340,46 @@ def test_clicking_a_warning_frames_the_day_for_a_moment(tk_root, service, monkey
         assert not framed()
     finally:
         tab.destroy()
+
+
+def test_the_frame_stays_when_the_calendar_comes_back_at_another_size(tk_root, service):
+    window = tk.Toplevel(tk_root)
+    try:
+        window.geometry("1200x700+0+0")
+        tab = DayScheduleTab(window, service, SimpleNamespace(ym="2026-10"))
+        tab.pack(fill="both", expand=True)
+        window.update()
+        tab._show_view("list")
+        window.geometry("1000x600+0+0")
+        window.update()
+        tab._show_days((date(2026, 10, 30),))
+        window.update()                                          # 大小變了會重畫，但在畫框線之前就畫好了
+        canvas = tab._board.canvas
+        (frame,) = canvas.find_withtag("pointed")
+        assert canvas.canvasy(0) <= canvas.coords(frame)[1] and canvas.coords(frame)[2] <= canvas.winfo_width()
+    finally:
+        window.destroy()
+
+
+def test_the_arrow_keys_do_nothing_without_warnings(warnings, tk_root):
+    warnings.fill([], "沒有警告")
+    for key in ("<Down>", "<Up>"):
+        warnings.focus_force()
+        tk_root.update()
+        warnings.event_generate(key)
+    warnings._hover(warnings._row_at(5))
+    assert warnings._over == -1 and not str(tk_root.cget("cursor"))
+    warnings.fill([Warn("一"), Warn("二", days=(date(2026, 10, 1),))], "沒有警告")
+    for _ in range(3):
+        warnings.event_generate("<Down>")
+    assert warnings._over == 1 and not str(tk_root.cget("cursor"))      # 手指游標只跟著滑鼠
+    warnings._hover(1)
+    assert str(tk_root.cget("cursor")) == "hand2"
+    warnings._hover(-1)
+    assert not str(tk_root.cget("cursor"))
+    warnings._point(1)
+    warnings.event_generate("<Return>")
+    assert warnings.pointed == [(date(2026, 10, 1),)]
 
 
 def test_the_member_chips_are_updated_not_rebuilt(tk_root, service):
