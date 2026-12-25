@@ -48,6 +48,21 @@ def test_a_date_on_the_same_line_belongs_to_the_item(reader, date_text):
     assert ("B86", "2025/08/21　超過三個月", False) in found and ("Q82.5", "沒有寫日期", False) in found
 
 
+@pytest.mark.parametrize("text", ["seen at 14:30. scabies", "ratio 1:2. scabies", "A: 2. scabies", "arm\nA: 2. scabies"])
+def test_a_time_or_a_label_is_not_a_new_item(reader, text):
+    assert ("B86", "2025/08/21　超過三個月", False) in _read(reader, "1. acne\n(2025/8/21) " + text)
+
+
+def test_the_item_after_a_time_is_still_the_next_one(reader):
+    assert ("Q82.5", "沒有寫日期", False) in _read(reader, "1. acne\n(2025/8/21) seen at 14:30.\n2. nevus sebaceous")
+
+
+def test_a_label_stays_with_its_list(reader):
+    text = "1. acne\n(2025/8/21) arm\n2. nevus sebaceous\nDx: 1. scabies"
+    found = _read(reader, text)
+    assert ("Q82.5", "沒有寫日期", False) in found and ("B86", "2025/08/21　超過三個月", False) in found
+
+
 def test_a_list_that_starts_after_a_colon_without_a_date(reader):
     text = "Dx: 1. acne\n(2026/12/7) better\n2. some rash\n(2025/8/21) arm\n3. nevus sebaceous"
     assert ("Q82.5", "沒有寫日期", False) in _read(reader, text)

@@ -221,8 +221,8 @@ def _dotted(code: str) -> str:
 
 #: 接續編號、沒寫日期的項目：列出來（「沒有寫日期」），但不先勾
 _ITEM_DAY = date.min.replace(day=2)
-#: 一行開頭或冒號後面的編號：「8. r/o nevus sebaceous」「A: 1. acne」
-_ITEM = re.compile(r"(?:^|[:：])[ \t]*(\d{1,2})[.、)](?!\d)", re.M)
+#: 一行開頭的編號：「8. r/o nevus sebaceous」。標題後面只認「1.」（「A: 1. acne」是一串的開頭），時間「14:30.」不算
+_ITEM = re.compile(r"(?:^[ \t]*|(?<!\d)[:：][ \t]*(?=1[.、)]))(\d{1,2})[.、)](?!\d)", re.M)
 
 
 def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
@@ -246,8 +246,9 @@ def _entries(text: str, today: date) -> Iterable[tuple[date | None, str]]:
             beside = day is not None and item.start() == 0 and text[at - 1] != "\n"      # 日期就寫在這一項前面、同一行
             new = _ITEM_DAY if undated and day and day < since and not beside else day
             if new != when:
-                yield when, body[begin:item.start()]
-                begin, when = item.start(), new
+                line = body.rfind("\n", 0, item.start()) + 1          # 連同前面的標題一起，不拆開「A:」
+                yield when, body[begin:max(begin, line)]
+                begin, when = max(begin, line), new
         yield when, body[begin:]
 
 
