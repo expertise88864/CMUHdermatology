@@ -1,5 +1,6 @@
 """讀診斷的規則（2026-12-25 全面檢查後加的）：錯的代碼比沒有代碼更糟，看不準的列出來讓醫師選。題目都是自己編的。"""
 import re
+import time
 from datetime import date
 
 import pytest
@@ -488,3 +489,17 @@ def test_a_reviewed_name_does_not_deny_itself(reader):
 ])
 def test_an_existing_diabetes_code_does_not_hide_a_new_diagnosis(reader, have, plan, found):
     assert " ".join(one.code for one in reader.sort_out("", "", f"A: {plan}", have=have, today=TODAY).found if not one.spare) == found
+
+
+@pytest.mark.parametrize("word", ["suspect", "favor", "suspect ", "favor ", "懷疑", "no ", "R L ", "左右", "multiple "])
+def test_a_long_repetition_does_not_stall_the_reader(reader, word):
+    begun = time.perf_counter()
+    reader.sort_out("", "", "path: BCC. clinical " + word * 40 + "SK", today=TODAY)
+    assert time.perf_counter() - begun < 5
+
+
+@pytest.mark.parametrize("run", [" ", "\t", "\u3000", "-", "=", ".", "\n", "*", " \n", "- ", ", ", "/ "])
+def test_a_long_run_of_blanks_does_not_stall_the_reader(reader, run):
+    begun = time.perf_counter()
+    reading = reader.sort_out(f"eczema{run * 300}psoriasis", f"scales{run * 300}leg", f"A: tinea pedis{run * 300}HBV{run * 300}", today=TODAY)
+    assert time.perf_counter() - begun < 5 and "B35.3" in [one.code for one in reading.found]

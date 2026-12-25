@@ -251,8 +251,11 @@ _ONLY_LOOK = re.compile(r"I78\.1|L90\.5|L81")                             # 寫�
 _LUPUS = re.compile(r"M3[2-6]|L93")
 _ATTACK = re.compile(r"\battack\b|發作", re.I)                        # 「gout attack」只算那一次的
 _VOLUME = re.compile(r"\d+\s*ml", re.I)                               # 「ILI 0.2 ml」不是 mucolipidosis II
+#: 排版用的一長串空白、線、點：縮短，不然後面的規則會越找越慢
+_SPACES = re.compile(r"[^\S\n]{3,}")
+_LONG_RUN = re.compile(r"([^\w])\1{3,}")
 #: 「clinically SK」：當天病理報告是別的病時，臨床的印象不算
-_THOUGHT = re.compile(r"(?:\bclin(?:ical(?:ly)?|\.)?\s*(?:(?:dx|diagnosis|impression|suspect\w*|favou?r\w*|looks? like|as|r/o)\s*)*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
+_THOUGHT = re.compile(r"(?:\bclin(?:ical(?:ly)?|\.)?(?:\s*\b(?:dx|diagnosis|impression|suspect\w*|favou?r\w*|looks? like|as|r/o)\b)*\s*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
 _STROKE = re.compile("I6[0-3]")
 _PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
 _TYPE_1 = re.compile(r"\s*,?\s*(?:\(?type\s*(?:1|I)\b|第一型)", re.I)
@@ -948,7 +951,7 @@ class Reader:
         others: list[Finding] = []
         always: list[Finding] = []
         dated: list[tuple[date, Finding]] = []
-        fields = [(field, unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n")))
+        fields = [(field, _LONG_RUN.sub(r"\1\1\1", _SPACES.sub("  ", unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n")))))
                   for field, text in ((HISTORY, history), (SIGNS, signs), (PLAN, plan))]
         fields = [(field, _DOTTED.sub(lambda m: m[0].replace(".", ""), _STUCK_ITEM.sub(" ", _STUCK_RO.sub(r"\1 ", _THEN_GONE.sub(" ", _BOTH_SIDES.sub("bilateral", _RADIATION.sub("radiotherapy", text))))))) for field, text in fields]
         undated = date.min if any(dates(text, today) for _field, text in fields) else today    # 完全沒有日期，就是這次寫的
