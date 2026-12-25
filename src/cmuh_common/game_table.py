@@ -96,6 +96,7 @@ class Slide:
 
     def __init__(self, win: Any) -> None:
         self._win, self._job = win, ""
+        win.cv.bind("<Destroy>", lambda _event: self.stop(), add="+")          # 滑到一半關掉視窗：計時器不會跟著消失
 
     def stop(self) -> None:
         if self._job:

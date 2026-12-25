@@ -7,6 +7,7 @@ import pytest
 
 from cmuh_common import game_launcher, game_table, paths
 from cmuh_common.desk_pet import furniture, nest, sprites
+from cmuh_common.tablegames import bridge_ui
 
 
 @pytest.fixture
@@ -85,6 +86,45 @@ def test_a_sliding_card_ends_in_its_place_and_stops_when_redrawn(play, tk_root):
     w.slide.come("fresh", 50, 0)
     w.render()
     assert not w.slide._job
+
+
+def test_closing_the_window_stops_a_sliding_card(play, tk_root, monkeypatch):
+    w = play("sudoku")
+    w.cv.create_rectangle(100, 100, 120, 120, tags="fresh")
+    monkeypatch.setattr(w.cv, "winfo_viewable", lambda: True)
+    w.slide.come("fresh", 50, 0)
+    job = w.slide._job
+    assert job in tk_root.tk.splitlist(tk_root.tk.call("after", "info"))
+    w.win.destroy()
+    assert not w.slide._job and job not in tk_root.tk.splitlist(tk_root.tk.call("after", "info"))
+
+
+def test_nothing_covers_the_cards_at_the_bridge_table(play, monkeypatch):
+    """叫牌的按鈕、四家的名牌都不能蓋住牌：量真的畫出來的位置。"""
+    w = play("bridge")
+    w.cancel()
+    cards, others = [], []
+    draw, button, seat = w._card, game_table.button, game_table.seat
+
+    def card(x, y, c, **more):
+        size = more.get("small", 1.0)
+        cards.append((x, y, x + bridge_ui.CW * size, y + bridge_ui.CH * size))
+        draw(x, y, c, **more)
+
+    def one_button(win, x, y, wide, high, *rest, **more):
+        others.append((x, y, x + wide, y + high))
+        button(win, x, y, wide, high, *rest, **more)
+
+    def one_seat(win, x, y, wide, *rest, **more):
+        others.append((x, y, x + wide, y + game_table.SEAT_H))
+        seat(win, x, y, wide, *rest, **more)
+    monkeypatch.setattr(w, "_card", card)
+    monkeypatch.setattr(game_table, "button", one_button)
+    monkeypatch.setattr(game_table, "seat", one_seat)
+    w.game.turn = 0
+    w.render()
+    assert w.game.phase == "bidding" and len(cards) == 52 and len(others) == 36 + 4
+    assert not [(c, o) for c in cards for o in others if c[0] < o[2] and o[0] < c[2] and c[1] < o[3] and o[1] < c[3]]
 
 
 @pytest.mark.parametrize("game_id", ["colorcard", "mahjong", "bridge", "xiangqi"])
