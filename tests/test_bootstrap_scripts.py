@@ -322,10 +322,20 @@ def test_the_setup_window_follows_the_installer_and_opens_the_program(tmp_path):
     got = _window(tmp_path, ["[1/5] 程式檔", f"@app {app}", "[4/5] 桌面捷徑", "@ready", "[5/5] 大型套件", "      完成。"], """
 & $w.Start; $busy = $w.Go.Enabled; Wait-End
 $text = $w.Go.Text; $w.Go.PerformClick()
-ConvertTo-Json @{ busy = $busy; step = $w.State.Step; result = $w.State.Result; app = $w.State.App; text = $text; asked = @($script:asked); closed = $w.Form.IsDisposed } -Compress""")
+ConvertTo-Json @{ percent = $w.View.Percent; busy = $busy; step = $w.State.Step; result = $w.State.Result; app = $w.State.App; text = $text; asked = @($script:asked); closed = $w.Form.IsDisposed } -Compress""")
     assert (got["busy"], got["step"], got["result"], got["app"], got["text"]) == (False, 5, "ok", str(app), "開啟主程式")
     assert got["asked"][0] == "auto:main" and "pythonw.exe" in got["asked"][1] and "中國醫皮膚科主程式.pyw" in got["asked"][1]
-    assert got["closed"]
+    assert got["closed"] and got["percent"] == 100
+
+
+@windows
+def test_the_bar_only_moves_forward_and_nothing_covers_the_words(tmp_path):
+    got = _window(tmp_path, [], """
+$n = 1..5 | ForEach-Object { $s = $_; foreach ($t in 0, 5, 30, 300, 9000) { Get-SetupPercent $s $t '' } }
+ConvertTo-Json @{ percents = @($n); before = (Get-SetupPercent 0 9 ''); done = (Get-SetupPercent 5 1 'ok'); above = $w.Steps.Bottom; note = $w.Note.Top; under = $w.Note.Bottom; go = $w.Go.Top } -Compress""")
+    percents = got["percents"]
+    assert percents == sorted(percents) and percents[0] == got["before"] == 0 and percents[-1] < 100 == got["done"]
+    assert got["above"] <= got["note"] and got["under"] <= got["go"]                 # 外審：先加的會蓋住後加的
 
 
 @windows
@@ -344,9 +354,9 @@ def test_refusing_the_windows_question_still_lets_the_program_open(tmp_path):
     (tmp_path / "settings" / "python_path.txt").write_text("C:\\Py\\python.exe", encoding="utf-8")
     got = _window(tmp_path, ["[1/5] 程式檔", f"@app {tmp_path}", "@ready"], """
 $script:allow = $false; $w.Checks['clock'].Checked = $true
-& $w.Start; Wait-End; $w.Go.PerformClick(); $stays = -not $w.Form.IsDisposed; $w.Go.PerformClick()
-ConvertTo-Json @{ stays = $stays; closed = $w.Form.IsDisposed; asked = @($script:asked) } -Compress""")
-    assert got["stays"] and got["closed"]
+& $w.Start; Wait-End; $w.Go.PerformClick(); $stays = -not $w.Form.IsDisposed; $said = $w.Note.Text; $w.Go.PerformClick()
+ConvertTo-Json @{ said = $said; stays = $stays; closed = $w.Form.IsDisposed; asked = @($script:asked) } -Compress""")
+    assert got["stays"] and got["closed"] and "安裝開機自動啟動.cmd" in got["said"]
     assert got["asked"][0] == "auto:main,clock" and len(got["asked"]) == 2          # 只問一次
 
 

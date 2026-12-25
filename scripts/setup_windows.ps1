@@ -505,6 +505,15 @@ function Read-SetupLine([hashtable]$State, [string]$Line) {
     if ($State.Message.Count) { $State.Message += $text } elseif ($State.Step) { $State.Detail = $text }
 }
 
+function Get-SetupPercent([int]$Step, [double]$Seconds, [string]$Result) {
+    # 進度條:五步各占一段(依平常花的時間),在一段裡越走越慢、不會先走完;pip 不會說還剩多少,所以是估計
+    if ($Result -eq 'ok') { return 100 }
+    $share = 10, 20, 32, 3, 35; $usual = 15, 40, 60, 5, 90
+    if ($Step -lt 1) { return 0 }
+    $before = 0; for ($i = 0; $i -lt $Step - 1; $i++) { $before += $share[$i] }
+    return [int][Math]::Floor($before + $share[$Step - 1] * 0.95 * (1 - [Math]::Exp(-$Seconds / $usual[$Step - 1])))
+}
+
 function Open-SetupWindow {
     # 用看不見的主控台開視窗;過半分鐘還沒出現就回報失敗,由呼叫的人改用黑底視窗安裝
     try {
@@ -580,14 +589,14 @@ function New-SetupWindow {
 
     # 進行中:五個步驟
     $state = New-SetupState
-    $view = @{ Angle = 0; Child = $null; Read = $null; Opened = $false; Asked = $false; Watch = (New-Object Diagnostics.Stopwatch) }
+    $view = @{ Angle = 0; Child = $null; Read = $null; Opened = $false; Asked = $false; Step = 0; Since = 0.0; Percent = 0; Warn = ''; Watch = (New-Object Diagnostics.Stopwatch) }
     $steps = New-Object Windows.Forms.PictureBox; $steps.Visible = $false         # PictureBox 本來就不會閃
-    [void](& $add $steps 0 92 600 380)
+    [void](& $add $steps 0 92 600 304)                                     # 說明文字在它下面,不能重疊:先加的會蓋住後加的
     $steps.Add_Paint({
         param($unused, $e)
         $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'ClearTypeGridFit'
         for ($i = 1; $i -le $StepNames.Count; $i++) {
-            $top = (& $px (26 + 56 * ($i - 1))); $d = & $px 24; $x = & $px 32
+            $top = (& $px (22 + 50 * ($i - 1))); $d = & $px 24; $x = & $px 32
             $done = $i -lt $state.Step -or $state.Result -eq 'ok'
             $now = $i -eq $state.Step -and -not $done
             $bad = $now -and $state.Result -eq 'bad'
@@ -605,16 +614,22 @@ function New-SetupWindow {
             }
             $brush = New-Object Drawing.SolidBrush $ink
             $g.DrawString($StepNames[$i - 1], $(if ($now) { $bold } else { $normal }), $brush, (& $px 70), $top); $brush.Dispose()
-            if ($now -and $state.Detail) {
+            if ($now -and -not $bad -and $state.Detail) {
                 $brush = New-Object Drawing.SolidBrush $color.Muted
                 $area = New-Object Drawing.RectangleF (& $px 71), ($top + (& $px 25)), (& $px 500), (& $px 22)
                 $one = New-Object Drawing.StringFormat 'NoWrap'; $one.Trimming = 'EllipsisCharacter'
                 $g.DrawString($state.Detail, $small, $brush, $area, $one); $one.Dispose(); $brush.Dispose()
             }
         }
+        $x = & $px 32; $top = & $px 290; $wide = & $px 480; $high = & $px 8             # 進度條
+        $brush = New-Object Drawing.SolidBrush $color.Soft; $g.FillRectangle($brush, $x, $top, $wide, $high); $brush.Dispose()
+        $brush = New-Object Drawing.SolidBrush $(if ($state.Result -eq 'bad') { $color.Bad } else { $color.Navy })
+        $g.FillRectangle($brush, $x, $top, [int]($wide * $view.Percent / 100), $high); $brush.Dispose()
+        $brush = New-Object Drawing.SolidBrush $color.Ink
+        $g.DrawString("$($view.Percent)%", $bold, $brush, ($x + $wide + (& $px 10)), ($top - (& $px 8))); $brush.Dispose()
     }.GetNewClosure())
 
-    $note = & $add (& $label '' $normal $color.Ink) 30 384 540 86
+    $note = & $add (& $label '' $normal $color.Ink) 30 402 540 84
     $note.Visible = $false
     $go = & $add (& $button '開始安裝' $true) 430 496 140 42
     $go.Add_EnabledChanged({ $go.BackColor = if ($go.Enabled) { $color.Navy } else { $color.Soft } }.GetNewClosure())
@@ -628,6 +643,7 @@ function New-SetupWindow {
         $state.Step = 0; $state.Detail = ''; $state.Ready = $false; $state.Result = ''; $state.Message = @()
         $before.Visible = $false; $steps.Visible = $true; $note.Visible = $true; $note.ForeColor = $color.Muted
         $go.Text = '安裝中…'; $go.Enabled = $false; $log.Visible = $false; $place.Visible = $true; $sub.Text = '安裝中，可以先做別的事'
+        $view.Step = 0; $view.Since = 0.0; $view.Percent = 0
         $view.Watch.Restart()
         $info = New-Object Diagnostics.ProcessStartInfo
         $info.FileName = 'powershell'; $info.UseShellExecute = $false; $info.CreateNoWindow = $true
@@ -642,9 +658,9 @@ function New-SetupWindow {
         param([int]$code)
         $view.Child = $null; $view.Watch.Stop(); $go.Enabled = $true
         if ($code -eq 0) {
-            $state.Result = 'ok'; $sub.Text = '安裝完成'; $go.Text = '開啟主程式'; $go.Tag = 'open'
+            $state.Result = 'ok'; $view.Percent = 100; $sub.Text = '安裝完成'; $go.Text = '開啟主程式'; $go.Tag = 'open'
             $note.ForeColor = $color.Good
-            $note.Text = '裝好了。桌面上有四個程式的捷徑，以後會自動更新。'
+            $note.Text = '裝好了。桌面上有四個程式的捷徑，以後會自動更新。' + $(if ($view.Warn) { "`n" + $view.Warn })
             if ($view.Opened) { $go.Text = '完成' }
         } else {
             $state.Result = 'bad'; $sub.Text = '沒有完成'; $go.Text = '再試一次'; $go.Tag = ''
@@ -666,8 +682,11 @@ function New-SetupWindow {
         }
         if ($state.App) { $place.Text = "安裝位置：$($state.App)" }
         $view.Angle = ($view.Angle + 24) % 360
-        $gone = [int][Math]::Floor($view.Watch.Elapsed.TotalSeconds)
-        $note.Text = if ($state.Ready) { '已經可以開始用了。最後一步只影響排班與匯出，會在背景裝完。' } else { '已經過了 {0}:{1:00}' -f [int][Math]::Floor($gone / 60), ($gone % 60) }
+        $all = $view.Watch.Elapsed.TotalSeconds
+        if ($state.Step -ne $view.Step) { $view.Step = $state.Step; $view.Since = $all }
+        $view.Percent = [Math]::Max($view.Percent, (Get-SetupPercent $state.Step ($all - $view.Since) $state.Result))
+        $gone = [int][Math]::Floor($all)
+        $note.Text = if ($view.Warn) { $view.Warn } elseif ($state.Ready) { '已經可以開始用了。最後一步只影響排班與匯出，會在背景裝完。' } else { '已經過了 {0}:{1:00}' -f [int][Math]::Floor($gone / 60), ($gone % 60) }
         if ($state.Ready -and -not $view.Opened -and -not $go.Enabled) { $go.Text = '開啟主程式'; $go.Tag = 'open'; $go.Enabled = $true }
         $steps.Invalidate()
         if (-not $view.Read -and $view.Child.WaitForExit(50)) { & $finish $view.Child.ExitCode }
@@ -681,7 +700,8 @@ function New-SetupWindow {
         if ($keys.Count -and -not $view.Asked) {
             $view.Asked = $true
             if (-not (Set-AutoStart $state.App $keys)) {
-                $sub.Text = '開機自動開啟沒有設定好，其他都可以用。需要時點程式資料夾的「安裝開機自動啟動.cmd」'
+                $view.Warn = "開機自動開啟沒有設定好，其他都可以用。`n需要時點程式資料夾裡的「安裝開機自動啟動.cmd」。"
+                $note.ForeColor = $color.Ink; $note.Text = $view.Warn
                 if (-not $view.Child) { return }                # 留在畫面上讓人看到;再按一次就開程式
             }
         }
