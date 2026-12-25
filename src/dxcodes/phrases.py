@@ -68,7 +68,7 @@ _NOT_TO_COMMA = re.compile(r"\bnon[- ](?=(?:DM|HTN|diabet\w*|hypertensive)\b)|\b
                            r"|無(?!菌|法)|沒有|未達|並未|未曾|\bunlikely\b|\bless likely\b|\brather than\b|\binstead of\b|\bfree (?:of|from)\b|不像|並非|不是|未見|非(?!典型|結核|常|特異|何)", re.I)
 _NOT_TO_END = re.compile(r"\b(?:den(?:y|ies|ied)|ruled out|fam(?:il(?:y|ial))?\.?\s*(?:history|hist|hx|h/o|h)|f/?hx?)\b|\b(?:(?:grand)?(?:mother|father)|grand(?:ma|pa)|brother|sister|parents?|son|daughter|wife|husband|spouse|aunt|uncle|"
                          r"cousin|room-?mate|colleague|classmate|co-?worker|friend|caregiver|partner|boyfriend|girlfriend|neighbou?r|bro|sis|mom|mum|dad|cat|dog|pets?|kitten|puppy)(?:'s\b|\s*[:(]|\s+(?:has|had|have|with|also|got|died|passed|suffer\w*|(?:(?:is|was) )?diagnosed)\b)"
-                         r"|否認|(?:已|可|陰性[,，]?|negative[,，]?|[(（]-[)）][,，]?)\s*(?:可|以|故)?排除|家族|(?:父親|母親|爸爸|媽媽|父母|哥哥|弟弟|姊姊|妹妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|家人|爺爺|奶奶|外公|外婆|祖父|祖母|阿姨|叔叔|舅舅|姑姑|看護|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居|朋友)也?(?:有|患|得)?|(?<![祖伯師])[父母]\s*(?=[:：(A-Za-z])|\b[FM]\s*[:：](?=.{0,60}\b[FM]\s*[:：])|(?:小孩|孩子|舅舅)(?=也|有|得|患|上週|最近|被)|[貓狗](?=身上|也|的)|[貓狗]\s*有|獸醫|寵物|(?:學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護中心|養護所|長照機構|機構|宿舍|軍中|部隊|公司|病房)[^,，;；]{0,6}(?:有|流行|爆發|多人|群聚)", re.I)
+                         r"|否認|(?:已|可|陰性[,，]?|negative[,，]?|[(（]-[)）][,，]?)\s*(?:可|以|故)?排除|家族(?!性)|(?:父親|母親|爸爸|媽媽|父母|哥哥|弟弟|姊姊|妹妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|家人|爺爺|奶奶|外公|外婆|祖父|祖母|阿姨|叔叔|舅舅|姑姑|看護|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居|朋友)也?(?:有|患|得)?|(?<![祖伯師])[父母]\s*(?=[:：(A-Za-z])|\b[FM]\s*[:：](?=.{0,60}\b[FM]\s*[:：])|(?:小孩|孩子|舅舅)(?=也|有|得|患|上週|最近|被)|[貓狗](?=身上|也|的)|[貓狗]\s*有|獸醫|寵物|(?:學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護中心|養護所|長照機構|機構|宿舍|軍中|部隊|公司|病房)[^,，;；]{0,6}(?:有|流行|爆發|多人|群聚)", re.I)
 _FAMILY = re.compile(r"fam(?:il(?:y|ial))?\b|f/?hx?|(?:grand)?(?:mother|father)|grand|brother|sister|parent|son|daughter|wife|husband|spouse|aunt|uncle|cousin|room|colleague|classmate|co-?worker|friend|caregiver|partner|boyfriend|girlfriend|neighbou?r|bro|sis|mom|mum|dad|[FM]\s*[:：]|小孩|孩子|舅|cat|dog|pet|kitten|puppy|[貓狗]|獸醫|寵物|學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護|機構|宿舍|軍中|部隊|公司|病房|姑姑|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居"
                      r"|家族|家人|[父母]|爸|媽|哥|弟|姊|妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|爺爺|奶奶|外公|外婆|祖|阿姨|叔叔|舅舅|看護|朋友", re.I)
 _ONLY_AVOID = re.compile(r"prevent|avoid|risk", re.I)
@@ -282,6 +282,10 @@ class _Clause(NamedTuple):
         """`at` 後面第一個標點在哪裡；沒有就是 `limit`。"""
         return min(next((m.start() for m in marks.finditer(self.text) if m.start() > at), limit), limit)
 
+    def within(self, sign: re.Match[str]) -> bool:
+        """這幾個字是病名自己的一部分（「無汗症」「非酒精性脂肪肝炎」「媽媽手」）。"""
+        return any(start <= sign.start() < end for start, end, _entry in self.terms)
+
     def but(self, at: int) -> int:
         return next((m.start() for m in _BUT.finditer(self.text, at)), len(self.text))
 
@@ -312,7 +316,7 @@ def refused(clause: str, terms: Sequence[Term], this_year: int) -> dict[int, str
 
 def _said_no(c: _Clause, states: dict[int, str]) -> None:
     """no、沒有：到逗號為止；「no DM, HBV/HCV」逗號後面還是同一串時一起算。"""
-    signs, lists = list(_NOT_TO_COMMA.finditer(c.text)), []
+    signs, lists = [sign for sign in _NOT_TO_COMMA.finditer(c.text) if not c.within(sign)], []
     for sign in signs:
         state = SKIP if _ONLY_AVOID.match(sign[0]) else DENIED
         limit = c.but(sign.end())
@@ -342,7 +346,7 @@ def _said_no_to_the_end(c: _Clause, states: dict[int, str]) -> None:
     """否認、家族史：到這一句結束（或「但是」）為止。"""
     starts = {start for start, _end, _entry in c.terms}
     kin = [m for start in starts if (m := _KIN.search(c.text[:start]))]
-    for sign in [*_NOT_TO_END.finditer(c.text), *kin]:
+    for sign in [*(sign for sign in _NOT_TO_END.finditer(c.text) if not c.within(sign)), *kin]:
         if re.match("ruled|.*排除", sign[0], re.I) and (_ENDS.match(c.text, sign.end()) or any(_WAS.fullmatch(c.text[end:sign.start()]) for _start, end, _entry in c.terms if end <= sign.start())):
             continue                                                    # 「melanoma ruled out by pathology, junctional nevus」說的是前面那一個
         if c.text[:sign.start()].rstrip()[-1:] in ("(", "（") and re.match(r"\s*[)）]", c.text[sign.end():]):

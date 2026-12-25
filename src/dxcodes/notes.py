@@ -168,7 +168,11 @@ _ORDINARY_ADJECTIVE = re.compile(r"(?:慢|急|亞急|復發|反覆|頑固|嚴重
                                 r"角化|增生|多處|單一|新發|進行|暫時|習慣|頑強|難治|非典型|炎症|典)[性型樣狀]$")
 #: 「AML, in remission」「lung cancer, RLL」：逗號後面說的還是同一個病
 _QUALIFIER = re.compile(r",(?=\s*(?:foot,? and mouth|and mouth disease|(?:a|de)scending aorta|pyoderma gangrenosum|and acne syndrome|in (?:CR|remission)|recurrent|congenital|nontraumatic|functional|juvenile|stage|poor(?:ly)? control\w*|(?:RU|RM|RL|LU|LL)L|L5.S1|unspecified)\b)", re.I)
-_ALONE = re.compile(r"\s*(?:(?:A|imp(?:ression)?|dx|diagnosis|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)]\s*)?([痣疣癬癤癰疤繭])\s*(?:[(（]?(?:s/p|術後)|$)", re.I)      # 平常「痣」一個字太容易誤認
+#: 「背部痣」「左手臂的痣」「臉部多顆痣」：前面只寫了部位、幾顆
+_SOME = r"(?:(?:多發性?|良性|[一二兩三多數\d]+[顆個處])的?)?"
+_PLACE_BEFORE = r"(?:[左右雙兩側手腳足臂腿背胸腹臉頰額眉鼻唇耳頸頭皮肩臀膝踝肘腕指趾掌底部上下大小前後腰]{1,6}的?)?"
+_ALONE = re.compile(r"\s*(?:(?:A|imp(?:ression)?|dx|diagnosis|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)]\s*)?" + _SOME + _PLACE_BEFORE + _SOME
+                    + r"([痣疣癬癤癰疤繭])\s*(?:[(（]?(?:s/p|術後)|[(（]" + _PLACE_BEFORE + r"[)）]|[,，]|$)", re.I)      # 平常「痣」一個字太容易誤認
 _ONE_CHARACTER = {"痣": "@h", "疣": "B07.9", "癬": "B35.9", "癤": "@m", "癰": "@n", "疤": "L90.5", "繭": "L84"}
 _COLOURS = frozenset("紅黑褐棕白紫黃灰藍粉")
 _CHRONICUS = re.compile(r"\bLSC\b|simplex|神經性|\beczema$|濕疹$", re.I)              # 寫的是診斷，不是在描述樣子
@@ -239,6 +243,7 @@ _WITH_IT = re.compile(r"\s*(?:[,，、+/&]|\band\b|[和及與])+\s*(?:multiple\s
 _NEXT_WORD = re.compile(r"\s+([A-Za-z]{3,})")
 #: 「breast cancer s/p RT」「RT 25 fx」是放射治療，不是右邊；「s/p RT knee surgery」是右邊
 _RADIATION = re.compile(r"(?:(?<=s/p )|(?<=post )|(?<=after )|(?<=under )|(?<=during )|(?<=received )|(?<=[a-z] and )|(?<=\+ ))RT(?=\s*(?:$|[,，;；.)）\n+]|(?:for|on|in|since|x|\d)\b))|\bRT(?=\s*(?:\d+\s*(?:fx|fr|c?Gy)|planned|done|completed|finished|course|field)\b)", re.I | re.M)
+_BOTH_SIDES = re.compile(r"\b(?:(?:right|rt|r)\s*(?:and|&|\+)\s*(?:left|lt|l)|(?:left|lt|l)\s*(?:and|&|\+)\s*(?:right|rt|r))(?=\s+[a-z])", re.I)       # 「right and left leg ulcer」
 _AND_PLACE = re.compile(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|right|left)\b)|(?=[左右])", re.I)
 _MANY_PLACES = re.compile(r"\b(?:limbs|extremities|generali[sz]ed|widespread|whole body|diffuse|disseminated)\b|全身|四肢|多處|到處", re.I)
 _ITCHING = re.compile(r"\bpruritus\b|搔癢症", re.I)
@@ -945,7 +950,7 @@ class Reader:
         dated: list[tuple[date, Finding]] = []
         fields = [(field, unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n")))
                   for field, text in ((HISTORY, history), (SIGNS, signs), (PLAN, plan))]
-        fields = [(field, _DOTTED.sub(lambda m: m[0].replace(".", ""), _STUCK_ITEM.sub(" ", _STUCK_RO.sub(r"\1 ", _THEN_GONE.sub(" ", _RADIATION.sub("radiotherapy", text)))))) for field, text in fields]
+        fields = [(field, _DOTTED.sub(lambda m: m[0].replace(".", ""), _STUCK_ITEM.sub(" ", _STUCK_RO.sub(r"\1 ", _THEN_GONE.sub(" ", _BOTH_SIDES.sub("bilateral", _RADIATION.sub("radiotherapy", text))))))) for field, text in fields]
         undated = date.min if any(dates(text, today) for _field, text in fields) else today    # 完全沒有日期，就是這次寫的
         problem = 0
         decided = date.min                      # 處置欄、「A:」後面有確定的診斷：最近是哪一天寫的
@@ -1209,13 +1214,17 @@ class Reader:
         have = [_dotted(code) for code in have]
         sure = [one for one in found if not one.unsure]
         codes = [*have, *(one.code for one in sure)]
-        if any(re.match(r"E1[013]\.9", code) for code in codes) and (why := next((one for one in sure if one.code in _WITH_DIABETES), None)):
+        before = {code[4:] for code in have if re.match(r"E1[013]\.", code)}         # 原本就有糖尿病的代碼：不改它，新的併發症照樣列出來
+        if not before and any(re.match(r"E1[013]\.9", one.code) for one in sure) and (why := next((one for one in sure if one.code in _WITH_DIABETES), None)):
             # 糖尿病＋多發性神經病變、周邊血管病變…：官方索引寫成「with」的，也用合併的代碼
             found = [one._replace(code=(new := one.code[:4] + _WITH_DIABETES[why.code]), name=self._names[new], text=f"{one.text}＋{why.text}") if one.code in ("E11.9", "E10.9", "E13.9") and not one.unsure else one
                      for one in found if one is not why]
             sure = [one for one in found if not one.unsure]
             codes = [*have, *(one.code for one in sure)]
-        elif any(re.match(r"E1[013]\.[2-8]", code) for code in codes):                 # 「DM foot ulcer, neuropathy」：已經有合併碼，不另外寫未明示的神經病變
+        elif before:
+            found = [one for one in found if one.unsure or _WITH_DIABETES.get(one.code) not in before]
+            sure = [one for one in found if not one.unsure]
+        elif any(re.match(r"E1[013]\.[2-8]", one.code) for one in sure):                 # 「DM foot ulcer, neuropathy」：已經有合併碼，不另外寫未明示的神經病變
             found = [one for one in found if one.unsure or one.code not in _WITH_DIABETES or one.code == "L92.1"]
             sure = [one for one in found if not one.unsure]
         if any(one.code[:5] in ("L97.4", "L97.5") for one in sure):                  # 糖尿病＋足部潰瘍；潰瘍的代碼照樣留著

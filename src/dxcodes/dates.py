@@ -39,8 +39,9 @@ _HALVES = frozenset((2, 3, 4, 5, 10))
 
 
 def _on(year: int, month: int, day: int) -> date | None:
+    """兩位數的年份：90 以上是民國（98 年），其他是西元（26 年）。"""
     try:
-        return date(year + (2000 if year < 100 else 1911 if year < 1000 else 0), month, day)
+        return date(year + (2000 if year < 90 else 1911 if year < 1000 else 0), month, day)
     except ValueError:
         return None
 

@@ -455,3 +455,36 @@ def test_these_abbreviations_are_asked(reader, text, codes):
 def test_the_seventh_exam(reader, history, signs, plan, sure, maybe):
     ticked = _ticked(reader, history, signs, plan)
     assert (sorted(ticked[0].split()), ticked[1]) == (sorted(sure.split()), maybe)
+
+
+@pytest.mark.parametrize(("history", "plan", "sure"), [
+    # 民國兩位數的年份
+    ("98/05/01 eczema\n115/12/20 psoriasis", "", "L40.9"), ("99/06/10 eczema\n115/12/20 psoriasis", "", "L40.9"),
+    # 接觸性皮膚炎後面寫的是治療、注意事項，不是病因
+    ("", "接觸性皮膚炎, 擦藥膏", "L25.9"), ("", "ACD, topical ointment bid", "L23.9"), ("", "ICD, wear gloves", "L24.9"), ("", "ACD topical ointment", "L23.9"), ("", "ICD, to wear gloves", "L24.9"),
+    ("", "mometasone ointment for ACD", "L23.9"), ("", "contact dermatitis, avoid soap", "L25.9"),
+    ("", "ACD (nickel)", "L23.0"), ("", "ACD, nickel", "L23.0"), ("", "ACD, due to gloves", "L23.5"), ("", "ICD (soap)", "L24.0"), ("", "hair dye related ACD", "L23.4"), ("", "接觸性皮膚炎(染髮後)", "L25.2"),
+    # 左右
+    # 兩側都寫、沒有兩側的代碼：不挑一邊
+    ("", "bilateral leg cellulitis", "L03.119"), ("", "cellulitis, right and left leg", "L03.119"), ("", "雙腳蜂窩性組織炎", "L03.119"), ("", "nevus, right and left arm", "D22.60"), ("", "SCC in situ R/L legs", "D04.70"), ("", "abscess, L leg and R arm", "L02.416"), ("", "nevus, right thigh and left forearm", "D22.71"),
+    ("", "left leg ulcer, bright red", "L97.929"), ("", "right and left leg ulcer", "L97.909"), ("", "左右腳潰瘍", "L97.509"), ("", "右腳潰瘍", "L97.519"),
+    # 「痣」前後只寫了部位、幾顆
+    ("", "背部痣", "D22.5"), ("", "左手臂的痣", "D22.62"), ("", "臉部多顆痣, 想除", "D22.30"), ("", "痣(背)", "D22.5"), ("", "點痣", ""), ("", "無痣", ""), ("", "父親有痣", ""), ("背部痣變大", "", ""),
+    # 病名自己帶著「無」「非」「家族性」
+    ("", "家族性高膽固醇血症, 濕疹", "E78.01 L30.9"), ("", "家族史: 乾癬", ""), ("", "無乾癬", ""),
+])
+def test_what_the_reviewer_found(reader, history, plan, sure):
+    assert sorted(_ticked(reader, history, "", plan)[0].split()) == sorted(sure.split())
+
+
+def test_a_reviewed_name_does_not_deny_itself(reader):
+    book = reader
+    denied = [name for _code, some in names.rows() for name in some if book.sort_out("", "", f"A: {name}", today=TODAY).denied]
+    assert not denied
+
+
+@pytest.mark.parametrize(("have", "plan", "found"), [
+    (["E11.9"], "necrobiosis lipoidica", "L92.1"), (["E11.22"], "PAOD", "I73.9"), (["E11.9"], "DM, PAOD", "I73.9"), (["E11.51"], "PAOD", ""), ([], "DM, PAOD", "E11.51"),
+])
+def test_an_existing_diabetes_code_does_not_hide_a_new_diagnosis(reader, have, plan, found):
+    assert " ".join(one.code for one in reader.sort_out("", "", f"A: {plan}", have=have, today=TODAY).found if not one.spare) == found

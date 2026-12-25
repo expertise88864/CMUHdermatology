@@ -109,9 +109,24 @@ _CAUSES = tuple((re.compile(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])|{chinese}", 
     ("cosmetics?|make-?up|sunscreen", "化妝品|保養品", ("L23.2", "L24.3", "L25.0")), ("detergents?|soaps?|dish ?washing", "清潔劑|洗碗精|肥皂", ("", "L24.0", "L24.0")),
     ("plants?|mango|poison (?:ivy|oak|sumac)|sumac", "植物|芒果|漆樹", ("L23.7", "L24.7", "L25.5")), ("rubber|latex|gloves?|cement|chemicals?", "橡膠|手套|水泥", ("L23.5", "L24.5", "L25.3")),
     ("topical (?:medications?|drugs?|agents?|antibiotics?)|neomycin|ointments?", "藥膏", ("L23.3", "L24.4", "L25.1"))))
-_BECAUSE = re.compile(r"\s*(?:[(,，]\s*)?(?:(?:is |was )?(?:due to|d/t|caused by|related to|secondary to|2nd to|from|to|by|after)\b\s*|[與因]\s*)?(?:the\s+|a\s+)?([^,，;；。.)]{2,40})", re.I)
-_RIGHT_BEFORE = re.compile(r"((?:[A-Za-z]+[\s\-]+){1,2}|[一-鿿]{2,6})$")
+#: 寫明是它引起的：「ACD due to gloves」「ACD, from hair dye」
+_BECAUSE = re.compile(r"\s*(?:[(（]\s*|[,，]\s*(?!to\b))?(?:(?:is |was )?(?:due to|d/t|caused by|related to|secondary to|2nd to|from|to|by|after)\b\s*|[與因]\s*)(?:the\s+|a\s+)?([^,，;；。.)）]{2,40})", re.I)
+#: 只接著寫一樣東西：「ACD (nickel)」「ACD nickel」「ACD, nickel」
+_JUST_NAMED = re.compile(r"\s*(?:(?P<inside>[(（])|(?P<comma>[,，]))?\s*(?P<what>[^,，;；。.)）(（\n]{2,40})")
+_INDUCED = r"(?:[\s\-]*(?:induced|related|allergy|allergic|exposure|contact)|後|引起的?|造成的?|所?致|過敏)*\s*"
+#: 這些也是治療、保養、防護的用品：「ACD, topical ointment」「ICD, wear gloves」不是在說病因
+_CARE = re.compile(r"ointment|topical|neomycin|glove|sunscreen|soap|bandage|tape|detergent|wash|藥膏|手套|保養品|貼布|膠帶|OK繃|肥皂|清潔劑|洗碗精", re.I)
+_RIGHT_BEFORE = re.compile(r"((?:[A-Za-z]+[\s\-]+){1,3}|[一-鿿]{2,8})$")
 _KIND = {"L23.9": 0, "L24.9": 1, "L25.9": 2}
+
+
+def _named(match: re.Match[str]) -> str:
+    """病名後面單獨寫的那一樣東西；看起來是治療或注意事項時不算。"""
+    what = match["what"]
+    if not match["inside"] and _CARE.search(what):
+        return ""
+    alone = any(re.match(rf"(?:{cause.pattern}){_INDUCED}{'$' if match['inside'] or match['comma'] else ''}", what, re.I) for cause, _codes in _CAUSES)
+    return what if alone else ""
 
 
 def by_cause(code: str, after: str, before: str = "") -> str:
@@ -119,8 +134,10 @@ def by_cause(code: str, after: str, before: str = "") -> str:
     kind = _KIND.get(code)
     if kind is None:
         return code
-    for near in (_BECAUSE.match(after), _RIGHT_BEFORE.search(before)):
-        hits = {codes[kind] for cause, codes in _CAUSES if near and cause.search(near[1])} - {""}
+    because, named, ahead = _BECAUSE.match(after), _JUST_NAMED.match(after), _RIGHT_BEFORE.search(before)
+    for near in (because[1] if because else "", _named(named) if named and not because else "", ahead[1] if ahead else ""):
+        ends = near == (ahead[1] if ahead else "")
+        hits = {codes[kind] for cause, codes in _CAUSES if near and (re.search(rf"(?:{cause.pattern}){_INDUCED}$", near, re.I) if ends else cause.search(near))} - {""}
         if hits:
             return hits.pop() if len(hits) == 1 else code
     return code
@@ -192,10 +209,20 @@ _LEG_PART = re.compile(r"thigh|calf|calves|ankle|midfoot|shin|lower leg|大腿|�
 _LEG_ULCER = re.compile(r"(\bheel|足跟|腳跟)|(\b(?:foot|feet|toes?|plantar|sole|perforans)\b|[足腳]|趾)|\b(?:legs?|lower (?:limb|leg|extremity)s?)\b|[腿]|下肢", re.I)
 
 
+_BILATERAL = re.compile(r"\bbil(?:at(?:eral)?)?\b\.?|\bboth\b|\b(?:R|L|right|left)\s*(?:/|&|\+|and)\s*(?:R|L|right|left)\b|雙側?|兩側|兩邊|左右兩?側?|[左右]側?[、和跟與及][左右]側?", re.I)
+
+_ONE_SIDE = re.compile(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|right|left)\b)|(?=[左右])", re.I)
+
+
 def chosen(key: str, members: Sequence[Member], clause: str) -> str:
     """要選部位的診斷：句子裡有寫部位就用那個部位，沒有就用「未明示部位」；外傷沒寫部位就不帶。"""
+    if _RIGHT.search(clause) and _LEFT.search(clause) and not _BILATERAL.search(clause):       # 「L leg and R arm」：一次看一處，用先寫的那一處
+        clause = next((part for part in _ONE_SIDE.split(clause) if mentioned(part)), clause)
     code = _nearest(key, members, clause)
     member = next((m for m in members if m.code == code), None)
+    if member and re.search(r"\b(?:right|left)\b", member.english) and _BILATERAL.search(clause):     # 「雙腳」沒有兩側的代碼時，不能挑其中一邊
+        code = _nearest(key, members, _BILATERAL.sub(" ", clause))
+        member = next((m for m in members if m.code == code), None)
     if member and "unspecified part" in member.english and _FACE_PART.search(clause):        # 臉頰、額頭、下巴是「臉部其他部位」，不是「未明示部位」
         other = re.sub(r"unspecified parts?", "other parts", member.english)
         return next((m.code for m in members if re.sub(r"other parts?", "other parts", m.english) == other), code)
@@ -231,7 +258,7 @@ def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
         return len(small - said), -len(small & said)
 
     if key == "p" and not _LEG_PART.search(text) and (part := _LEG_ULCER.search(text)):            # 只寫腿、腳：未明示部位的那一個
-        side = "1" if re.search(r"right|右", text) else "2" if re.search(r"left|左", text) else "0"
+        side = str(_side(text) % 9)
         return f"L97.{'4' if part[1] else '5' if part[2] else '9'}{side}9"
     for place, there in ((wanted, [(m.where, m) for m in members]), (either, [(m.either, m) for m in members if not m.where and not either & ~m.either])):
         fits = [(-(mask & place).bit_count(), (mask & ~place).bit_count(), unsaid(m.english), -m.english.count("nspecified"), len(m.english), m.code)
