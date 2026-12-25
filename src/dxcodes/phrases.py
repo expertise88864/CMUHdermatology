@@ -68,9 +68,9 @@ _NOT_TO_COMMA = re.compile(r"\bnon[- ](?=(?:DM|HTN|diabet\w*|hypertensive)\b)|\b
                            r"|無(?!菌|法)|沒有|未達|並未|未曾|\bunlikely\b|\bless likely\b|\brather than\b|\binstead of\b|\bfree (?:of|from)\b|不像|並非|不是|未見|非(?!典型|結核|常|特異|何)", re.I)
 _NOT_TO_END = re.compile(r"\b(?:den(?:y|ies|ied)|ruled out|fam(?:il(?:y|ial))?\.?\s*(?:history|hist|hx|h/o|h)|f/?hx?)\b|\b(?:(?:grand)?(?:mother|father)|grand(?:ma|pa)|brother|sister|parents?|son|daughter|wife|husband|spouse|aunt|uncle|"
                          r"cousin|room-?mate|colleague|classmate|co-?worker|friend|caregiver|partner|boyfriend|girlfriend|neighbou?r|bro|sis|mom|mum|dad|cat|dog|pets?|kitten|puppy)(?:'s\b|\s*[:(]|\s+(?:has|had|have|with|also|got|died|passed|suffer\w*|(?:(?:is|was) )?diagnosed)\b)"
-                         r"|否認|(?:已|可|陰性[,，]?|negative[,，]?|[(（]-[)）][,，]?)\s*(?:可|以|故)?排除|家族(?!性)|(?:父親|母親|爸爸|媽媽|父母|哥哥|弟弟|姊姊|妹妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|家人|爺爺|奶奶|外公|外婆|祖父|祖母|阿姨|叔叔|舅舅|姑姑|看護|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居|朋友)也?(?:有|患|得)?|(?<![祖伯師])[父母]\s*(?=[:：(A-Za-z])|\b[FM]\s*[:：](?=.{0,60}\b[FM]\s*[:：])|(?:小孩|孩子|舅舅)(?=也|有|得|患|上週|最近|被)|[貓狗](?=身上|也|的)|[貓狗]\s*有|獸醫|寵物|(?:學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護中心|養護所|長照機構|機構|宿舍|軍中|部隊|公司|病房)[^,，;；]{0,6}(?:有|流行|爆發|多人|群聚)", re.I)
+                         r"|否認|(?:已|可|陰性[,，]?|negative[,，]?|[(（]-[)）][,，]?)\s*(?:可|以|故)?排除|家族(?!性)|(?<!傳到)(?<!傳給)(?<!傳染)(?<!染給)(?:阿嬤|阿公|阿媽|伯父|伯伯|伯母|叔公|姨媽|姨丈|姑丈|嬸嬸|舅媽|[表堂][哥姊姐弟妹]|姐姐|孫子|孫女|公公|婆婆|岳[父母]|姪子|姪女|外甥|父親|母親|爸爸|媽媽|父母|哥哥|弟弟|姊姊|妹妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|家人|爺爺|奶奶|外公|外婆|祖父|祖母|阿姨|叔叔|舅舅|姑姑|看護|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居|朋友)也?(?:有|患|得)?|(?<![祖伯師])[父母]\s*(?=[:：(A-Za-z])|\b[FM]\s*[:：](?=.{0,60}\b[FM]\s*[:：])|(?:小孩|孩子|舅舅)(?=也|有|得|患|上週|最近|被)|[貓狗](?=身上|也|的)|[貓狗]\s*有|獸醫|寵物|(?:學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護中心|養護所|長照機構|機構|宿舍|軍中|部隊|公司|病房)[^,，;；]{0,6}(?:有|流行|爆發|多人|群聚)", re.I)
 _FAMILY = re.compile(r"fam(?:il(?:y|ial))?\b|f/?hx?|(?:grand)?(?:mother|father)|grand|brother|sister|parent|son|daughter|wife|husband|spouse|aunt|uncle|cousin|room|colleague|classmate|co-?worker|friend|caregiver|partner|boyfriend|girlfriend|neighbou?r|bro|sis|mom|mum|dad|[FM]\s*[:：]|小孩|孩子|舅|cat|dog|pet|kitten|puppy|[貓狗]|獸醫|寵物|學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護|機構|宿舍|軍中|部隊|公司|病房|姑姑|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居"
-                     r"|家族|家人|[父母]|爸|媽|哥|弟|姊|妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|爺爺|奶奶|外公|外婆|祖|阿姨|叔叔|舅舅|看護|朋友", re.I)
+                     r"|家族|家人|阿嬤|阿公|阿媽|伯父|伯伯|伯母|叔公|姨媽|姨丈|姑丈|嬸嬸|舅媽|[表堂][哥姊姐弟妹]|姐姐|孫子|孫女|公公|婆婆|岳[父母]|姪子|姪女|外甥|[父母]|爸|媽|哥|弟|姊|妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|爺爺|奶奶|外公|外婆|祖|阿姨|叔叔|舅舅|看護|朋友", re.I)
 _ONLY_AVOID = re.compile(r"prevent|avoid|risk", re.I)
 #: 「AD, father asthma」：家人後面直接接病名
 _KIN = re.compile(r"(?<!by )(?<!per )(?<!to )(?<!with )(?<!from )(?<!told )(?<!nursing )(?<!feeding )\b(?:(?:grand)?(?:mother|father)|grand(?:ma|pa)|brother|sister|parents?|son|daughter|wife|husband|spouse|aunt|uncle|cousin|room-?mate|colleague|classmate|co-?worker|caregiver|partner|boyfriend|girlfriend|neighbou?r|mom|mum|dad)\s+(?:(?:severe|mild|childhood|old|chronic)\s+)?$", re.I)
@@ -92,8 +92,8 @@ _ENOUGH = re.compile(r"[,，、/]|\b(?:and|or|nor)\b|以及|及|和|或|跟|與"
 # ── 只是提到 ──
 #: 緊接在病名後面：檢查、用品、衛教，不是病
 _AFTER_NO = re.compile(r"\s*(?:病毒)?\s*(?:表面|核心|[esc]\s*)?\s*(?:抗體|抗原)|\s*(?:virus\s+)?(?:surface\s+|core\s+|[esc]\s+)?(?:antibod|antigen)"
-                       r"|\s*(?:consult|exposure|contact|colonization|tender|knock|percussion|risk|survey|work-?up|surveillance|prophylaxis|prevention|(?:(?:special )?(?:clinic|education|unit))\b|特別?門?診)|\s*(?:接觸|暴露|敲痛|衛教|預防|護理|照護)|\s*(?:vaccin|screen|疫苗|篩檢)"
-                       r"|\s*(?:pending\b|panel\b|(?:的)?(?:藥膏|軟膏|藥水)|說明書|QFT|IGRA|quantiferon|T-?SPOT|support group|leaflet|handout|協會|病友會)|\s*(?:virus\s+)?(?:-?\s?\d+\.\d(?=\s*(?:$|[,;，]))|-\s?47|Ab|Ag|PCR|prep(?:aration)?|smear|serology|scraping|test(?:ing)?)\b"
+                       r"|\s*(?:consult|exposure|contact|colonization|tender|knock|percussion|risk|survey|work-?up|surveillance|prophylaxis|prevention|warning|(?:(?:special )?(?:clinic|education|unit))\b|特別?門?診)|\s*(?:接觸|暴露|敲痛|衛教|預防|護理|照護)|\s*(?:vaccin|screen|疫苗|篩檢)"
+                       r"|(?:/[A-Za-z]{2,6}){0,3}\s*(?:check\b|(?:亦|也|都|皆)?可用|(?:亦|也|都|皆)適用|不適用|不給付)|\s*(?:pending\b|panel\b|(?:的)?(?:藥膏|軟膏|藥水)|說明書|QFT|IGRA|quantiferon|T-?SPOT|support group|leaflet|handout|協會|病友會)|\s*(?:virus\s+)?(?:-?\s?\d+\.\d(?=\s*(?:$|[,;，]))|-\s?47|Ab|Ag|PCR|prep(?:aration)?|smear|serology|scraping|test(?:ing)?)\b"
                        r"|\s*(?:cream|ointment|soap|shampoo|remover|lotion|paint|patch(?:es)?(?= (?:use|apply)))\b|-like\b| like\b|樣", re.I)
 #: 「HSV IgM」「mycoplasma IgG」是檢查；「atopic dermatitis IGA 2」是嚴重度、「urticaria IgE 300」是這個病的數值，前面的病還是有
 _ANTIBODY, _INFECTION = re.compile(r"\s*(?:virus\s+)?Ig[MGAE]\b"), re.compile("[AB]|J1|U07")
@@ -179,13 +179,13 @@ def abbreviation_of_something_else(clause: str, start: int, end: int) -> bool:
 #: 醫囑、衛教、副作用：提到的病不是病人現在有的
 _NOT_THE_PATIENT = re.compile(r"\bwatch(?:ing)?\s+(?:out|for)\b|\b(?:culture|swab|smear|PCR|stain)\s+(?:for|to r/?o)\b|\bbeware\b|\bwarn(?:ed|ing)?\b|\b(?:may|might|could) (?:cause|develop|induce|result)|\b(?:side|adverse) effects?\b|\bSE (?:of|:)|\bSE:|\bif\b|\bin case of\b"
                               r"|\bscreen(?:ing|ed)?(?: test)? for\b|\bprophyla\w+ (?:for|against|of)\b|\bworr\w+ about\b|\bafraid of\b|\bconcern\w* about\b|\bfear of\b|\beducat\w+ (?:about|on)\b"
-                              r"|\bvaccin\w*\s+(?:for|against)\b|\bexam(?:ination)?\s+for\b|\b(?:OPH|ophthal\w*|eye|fundus)\b[^,，;:：]{0,12}\bfor\b|(?:檢查|篩檢|抽血|檢驗|驗)\s*[:：]?\s*(?=(?:TB|結核|[BC]\s*型?肝|肝炎|H[BC]V|HIV|愛滋|RPR|梅毒|甲狀腺|糖尿|血糖|膽固醇))"
+                              r"|\bvaccin\w*\s+(?:for|against)\b|\bvaccin\w*\s*[:：]|疫苗\s*[:：]|\b(?:leaflet|handout|pamphlet)s?\s*[:：]|衛教單\s*[:：]|\bexam(?:ination)?\s+for\b|\b(?:OPH|ophthal\w*|eye|fundus)\b[^,，;:：]{0,12}\bfor\b|(?:檢查|篩檢|抽血|檢驗|驗)\s*[:：]?\s*(?=(?:TB|結核|[BC]\s*型?肝|肝炎|H[BC]V|HIV|愛滋|RPR|梅毒|甲狀腺|糖尿|血糖|膽固醇))"
                               r"|\bIGRA for\b|\bs/e\b|\bexplain\w*\b|\brisks?\s*(?:of|for|[:：])|\bbefore\b[^,，;:：]{0,25}\bcheck\b|\bmimic\w*|(?<!skin )\b(?:check(?!\s*[:：])|screen|test(?:ed)? for)\b|\b(?:turn|progress|transform|develop)\w* (?:in)?to\b"
-                              r"|衛教|說明|告知|提醒|注意(?!力)|小心|擔心|怕|減少|降低|\bto (?:reduce|prevent|avoid|minimi[sz]e)\b|如果|如有|若(?!干)|避免|預防|以防|以免|防止|同意書(?!已?[簽填]|[,，])|\bconsent\b(?!\s*(?:forms?\s*)?(?:for|signed|obtained|given|done|,))|禁忌|\bcontraindicat\w*|健保[^,，)）:：]{0,6}[:：]|\b(?:aggravated|exacerbated|worsened|triggered) by\b|網路[^,，]{0,4}(?:查|看)|會(?:變|轉|演變)|轉變成|演變成|風險|機率|副作用|原本?(?:是)?用[於在來]|(?:是|可|能|會)用[於來]治?療?|適應症", re.I)
+                              r"|衛教|說明|告知|提醒|注意(?!力)|小心|擔心|怕|減少|降低|\bto (?:reduce|prevent|avoid|minimi[sz]e)\b|如果|如有|若(?!干)|避免|預防|以防|以免|防止|同意書(?!已?[簽填]|[,，])|\bconsent\b(?!\s*(?:forms?\s*)?(?:for|signed|obtained|given|done|,))|禁忌|\bcontraindicat\w*|健保[^,，)）:：]{0,6}[:：]|健保\s*(?:有|不|沒有?)?給付|\b(?:aggravated|exacerbated|worsened|triggered) by\b|網路[^,，]{0,4}(?:查|看)|會(?:變|轉|演變)|可能會?(?:變|轉|演變|惡化)|轉變成|演變成|風險|機率|副作用|原本?(?:是)?用[於在來]|(?:是|可|能|會)用[於來]治?療?|適應症", re.I)
 _TO_THE_END = re.compile(r"effect|s/?e\b|check|檢查|篩檢|抽血|驗|screen|test|risk|變|轉|風險|機率|副作用|同意書|consent|禁忌|contraindicat|健保", re.I)
 _TELLS = re.compile(r"warn|explain|educat|避免|預防|防止|衛教|說明|告知|提醒", re.I)                      # 後面一整串都是在說明的；中間換了話題就看不出來
 _WATCHES = re.compile(r"watch|beware", re.I)
-_LISTS = re.compile(r"warn|explain|ed by", re.I)                                           # 逗號後面多半還是同一串
+_LISTS = re.compile(r"warn|explain|ed by|[:：]$", re.I)                                           # 逗號後面多半還是同一串
 _THEN_THINK = re.compile(r"\s*(?:則|就|再|要|需|考慮|consider|then\b|may\b|will\b)", re.I)       # 「若長輩也癢, 考慮疥瘡一起治療」
 _SUSPECTS = re.compile(r"r\s*/\s*o\b|\brule[\s-]?out\b|\bsusp|疑", re.I)
 _LIST_ONLY = re.compile(r"(?:[\s,，、/&]|\b(?:and|or|possible|w/|skin)\b|和|或|及|與)*", re.I)
@@ -195,19 +195,20 @@ _REACTION = re.compile(r"(?:[(（]|-+>|→|=|\b(?:causing|caused|induced|with|wi
 _TOLD = re.compile(r"\b(?:treated|told|diagnosed|used|as|for)\b[^\"“「,，;；]{0,40}[\"“「][^\"”」]*$", re.I)
 #: 以前以為是、別家診所說是的：現在不一定是
 _OPINION = re.compile(r"\b(?:previously|initially|formerly|originally|once|first|mis-?)\s*(?:been\s+)?(?:dx(?:ed)?|diagnosed|treated|thought|suspected|labell?ed)\b[^,，;；]{0,12}$"
-                      r"|\b(?:treated|thought|labell?ed|mistaken)\s+(?:as|to be)\s+(?:an?\s+)?$|\bLMD\s*(?:dx(?:ed)?|said|diagnosed|told)[^,，;；]{0,12}$"
+                      r"|\b(?:treated|thought|labell?ed|mistaken)\s+(?:as|to be)\s+(?:an?\s+)?$|\bLMD\s*(?:dx(?:ed)?|said|diagnosed|told)[^,，;；]{0,12}$|\bself[- ]?(?:dx(?:ed)?|diagnos\w+)\s*(?:as|with|of|:)?\s*(?:an?\s+)?$"
                       r"|(?:當成|當作|當做|當|以為是?|覺得(?:可能)?是|(?:病人|患者|自己|病患)(?:認為|懷疑|猜測?)(?:可能)?是?|(?:曾|被)[經]?(?:被)?診斷[為是成]|誤診為?|誤認為?|(?:外院|診所|別家|之前|先前|他院|LMD|[一-鿿]{2,3}科)[^,，;；]{0,6}(?:說|診斷|認為)是?為?)\s*$"
                       r"|\b(?:patient|pt|he|she|mother|mom|father|wife|husband|family|parents?|google|internet|chatgpt|AI)\s+(?:himself |herself |also )?(?:thinks?|thought|believes?|believed|suspects?|suspected|considers?|says?|said|claims?|afraid|fears?)\b[^,，;；]{0,20}$"
                       r"|(?:google|chatgpt|(?<![A-Za-z])AI|網路上?|上網|網友|藥局|藥師|鄰居|朋友|家人)\s*(?:查到?|搜尋)?[^,，;；]{0,4}(?:說|認為|覺得|查到?|寫)(?:可能)?是?\s*$", re.I)
 #: 「皮膚癌??, 其實是老人斑」「urticaria pigmentosa suspected but Darier neg」：前面懷疑的已經不算
-_WRONG_CHART = re.compile(r"(?:是|為)[^,，;；]{0,4}(?:太太|先生|丈夫|妻子|媽媽|爸爸|父親|母親|哥哥|弟弟|姊姊|妹妹|兒子|女兒|家人|室友|同事|別人|他人)的|誤植|貼錯|複製錯|(?:copy|key)\s*錯|不是(?:這個|本)病人|\bwrong (?:chart|patient)\b|please ignore", re.I)
+_WRONG_CHART = re.compile(r"[(（]\s*(?:the\s+)?(?:patient|pt|he|she|family|病人|患者)\s*(?:denie[sd]|否認)\s*[)）]|\bper (?:old )?(?:chart|record)s? (?:is|was) (?:an? )?(?:error|wrong|mistake)|(?:是|為)[^,，;；]{0,4}(?:太太|先生|丈夫|妻子|媽媽|爸爸|父親|母親|哥哥|弟弟|姊姊|妹妹|兒子|女兒|家人|室友|同事|別人|他人)的|誤植|貼錯|複製錯|(?:copy|key)\s*錯|不是(?:這個|本)病人|\bwrong (?:chart|patient)\b|please ignore", re.I)
 _COPIED = re.compile(r"\b(?:copied|copy|c/p)(?: from [^:：]{1,20})?\s*[:：]|(?:複製|舊病歷|前次病歷|他院病歷)[^:：,，]{0,6}[:：]", re.I)       # 從以前的病歷貼過來的
 _MONITOR = re.compile(r"\bmonitor(?:ing)?\b[^,，;；]{0,40}$", re.I)                             # 「cyclosporine: monitor renal failure and hypertension」
 _ACTUALLY = re.compile(r"其實是|實際上是|結果是|\bactually\b|\bturn(?:s|ed) out to be\b|\b(?:suspected|suspicious|likely) but\b", re.I)
 _USED_FOR, _CLOSED = re.compile(r"[(（]\s*(?:for|indicated for|用於|治療)\s+(?:\w+\s+)?$", re.I), re.compile(r"\s*[)）]")          # 「Protopic (for atopic dermatitis)」說的是藥
 #: 「(approved for RA, AD, AA)」「(also used in tinea)」：藥的適應症
-_APPROVED = re.compile(r"(?:[(（][^()（）]*?\b(?:approved|indicated|licen[sc]ed|effective)\s+(?:in|for)|\balso\s+(?:used|approved|indicated|effective)\s+(?:in|for)|\b(?:drugs?|medicines?|medications?|biologics?|agents?|藥)\s*(?:is |are )?(?:also )?used\s+(?:in|for|to treat))\b|\b(?:approved|licen[sc]ed)\s+for\b", re.I)
+_APPROVED = re.compile(r"(?:[(（][^()（）]*?\b(?:approved|indicated|licen[sc]ed|effective)\s+(?:in|for)|\balso\s+(?:used|approved|indicated|effective)\s+(?:in|for)|\bused\s+also\s+(?:in|for)|\boriginally\s+(?:used\s+|developed\s+|approved\s+)?for|\b(?:drugs?|medicines?|medications?|biologics?|agents?|藥)\s*(?:is |are )?(?:also )?used\s+(?:in|for|to treat))\b|\b(?:approved|licen[sc]ed)\s+for\b", re.I)
 _INDICATED = re.compile(r"\bindicated\s+(?:in|for)\s+(?:\w+\s+)?$", re.I)
+_KOH_NEGATIVE = re.compile(r"\s*[(（]?\s*KOH\s*:?\s*(?:[(（]\s*[-−–]\s*[)）]|[-−–](?!\w)|neg)", re.I)       # 「tinea capitis KOH(-)」
 _IF_USED = re.compile(r"\s+if\s+(?:over|long|abus|un(?:treated|controlled)|not\b|use|stop|left\b)", re.I)
 _MEDICINE_FOR = re.compile(r"\s*(?:的)?(?:用藥|的藥)\s*[)）]")
 _FOLLOWED = re.compile(r"(?:\bf/u|追蹤|\bmonitor(?:ing)?|監測)\s*(?:for\s+)?$", re.I)                         # 處置欄的「f/u lymphoma」「眼科追蹤 retinopathy」
@@ -252,6 +253,11 @@ class Doubt:
         self._against, self._first = bool(_VERSUS.search(clause)), _UNSURE.search(clause)
         self._either = {(a, b) for n, (a, b, _entry) in enumerate(terms) for m in (n - 1, n + 1)
                         if 0 <= m < len(terms) and _OR.fullmatch(clause[min(b, terms[m][1]):max(a, terms[m][0])])}      # 「eczema or psoriasis」
+
+        for n, (_a, b, _entry) in enumerate(terms):                                            # 「EM / EN?」：問號說的是兩個
+            while n and _QUESTION.match(clause, b) and _SLASH.fullmatch(clause[terms[n - 1][1]:terms[n][0]]):
+                n -= 1
+                self._either.add((terms[n][0], terms[n][1]))
 
     def at(self, start: int, end: int) -> bool:
         clause, first = self._clause, self._first
@@ -379,6 +385,8 @@ def _only_mentioned(c: _Clause, states: dict[int, str]) -> None:
             states[n] = DOUBTFUL
         elif not states.get(n) and (_TOLD.search(c.text[:start]) or _OPINION.search(c.text[:start]) or copied and copied.end() <= start):
             states[n] = TOLD
+        if not states.get(n) and re.match("B3[5-7]", _entry.code) and _KOH_NEGATIVE.match(c.text, _end):
+            states[n] = DOUBTFUL
         if states.get(n) != FAMILY and _IF_USED.match(c.text, _end):       # 「steroid acne if overused」
             states[n] = SKIP
         elif not states.get(n) and _INDICATED.search(c.text[:start]):
@@ -442,7 +450,7 @@ _GERMS = re.compile("A1[5-9]|A5[0-3]|B1[5-9]|B2[04]|Z21")
 
 def _marked(c: _Clause, states: dict[int, str]) -> None:
     """緊接在病名後面的 (+)、(-)、negative，還有「HBV 抗體」這種不算病的。"""
-    for n, (_start, end, _entry) in enumerate(c.terms):
+    for n, (start, end, _entry) in enumerate(c.terms):
         if (place := _PLACE.match(c.text, end)) and place.end() <= c.after(n) and sites.from_english(place[0].lower()):
             end = place.end()                                           # 「BCC of the nose(-)」
         elif c.text[end:end + 1] in ("症", "病", "變"):
@@ -461,7 +469,7 @@ def _marked(c: _Clause, states: dict[int, str]) -> None:
                     break
                 one -= 1
             continue
-        if _AFTER_NO.match(c.text, end) or _INFECTION.match(_entry.code) and _ANTIBODY.match(c.text, end):
+        if _AFTER_NO.match(c.text, end) or c.text[:start].endswith("抗") and c.text[end:].lstrip("症病").startswith("藥") or _INFECTION.match(_entry.code) and _ANTIBODY.match(c.text, end):
             states[n] = SKIP
             one = n                                                     # 「TB QFT, HBV, HCV screening」：前面幾個也是要驗的
             while one and _GERMS.match(c.terms[one][2].code) and _GERMS.match(c.terms[one - 1][2].code) and _JOINED.fullmatch(c.text[c.terms[one - 1][1]:c.terms[one][0]]):

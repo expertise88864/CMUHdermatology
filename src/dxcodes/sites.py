@@ -22,7 +22,7 @@ _ENGLISH = tuple((re.compile(rf"\b(?:{pattern})\b"), names.split()) for pattern,
     (r"(?:back wall of|posterior) thorax|(?:upper|lower) back(?: and pelvis)?|sacral region|contiguous site of back|back(?=\s*$)", "back"),
     (r"(?:front wall of|anterior) thorax|chest(?: wall)?|breasts?|thorax", "chest"),
     (r"abdominal wall|abdomen|umbilicus", "abdomen"),
-    (r"buttocks?|anus|anal skin|perianal skin", "buttock"),
+    (r"buttocks?|ischi(?:um|al(?: tuberosity)?)|anus|anal skin|perianal skin", "buttock"),
     (r"groin|inguinal region", "groin"),
     (r"perineum|penis|scrotum(?: and testes)?|vulva|vagina|genital(?: organs?| region)?|female genitalia|male genitalia", "genital"),
     (r"trunk", _TRUNK),
@@ -31,17 +31,25 @@ _ENGLISH = tuple((re.compile(rf"\b(?:{pattern})\b"), names.split()) for pattern,
     (r"(?:ring |index |middle |little )?fingers?(?: \(nail\))?|thumb(?: \(nail\))?", "finger"),
     (r"hand|palm", "hand"), (r"shoulder(?! )", "shoulder"),
     (r"upper (?:limb|extremity)|arm", _ARM),
-    (r"lower leg|calf", "lowerleg"), (r"thigh", "thigh"), (r"knee", "knee"), (r"ankle", "ankle"),
+    (r"lower leg|calf|shanks?|shins?", "lowerleg"), (r"thigh", "thigh"), (r"knee", "knee"), (r"ankle|(?:medial |lateral )?malleol(?:us|i|ar)", "ankle"),
     (r"hallux|big toe|(?:great |lesser )?toes?(?: \(nail\))?(?:\(s\))?", "toe"), (r"foot|heel|midfoot|sole", "foot"), (r"hip", "hip"),
     (r"lower (?:limb|extremity)|leg", _LEG),
     (r"eyelids?(?: and periocular area)?|canthus|periorbital", "eyelid"), (r"ears?|auricular canal|auricle|earlobe|pinna", "ear"),
     (r"scalp|occiput|vertex", "scalp"), (r"forehead", "forehead"), (r"ala nasi|nasal (?:ala|tip|bridge|dorsum)|nose|nasal", "nose"), (r"lips?|oral cavity", "lip"),
-    (r"cheek|chin|eyebrows?|temporomandibular area", "face"), (r"face", "face forehead"), (r"head", "scalp forehead face"),
+    (r"cheek|chin|temples?|eyebrows?|temporomandibular area", "face"), (r"face", "face forehead"), (r"head", "scalp forehead face"),
     (r"neck|throat", "neck"),
 ))
 _SAME_THING = re.compile(  # 不是在說部位的字
     r"with(?:out)? damage to nails?|with(?:out)? foreign body|with(?:out)? penetration.*?cavity|including \w+"
     r"|\(?any part\)?, except ear drum|\[any part,? except buttock\]")
+
+
+def without_places(text: str) -> str:
+    """把部位的字拿掉，剩下的。"""
+    text = re.sub(r"(?<=[a-z]{3})s\b", "", text)
+    for pattern, _names in _ENGLISH:
+        text = pattern.sub(" ", text)
+    return text
 
 
 def from_english(name: str) -> int:
@@ -80,7 +88,7 @@ _CHINESE = {
     "下巴": "face", "鼻": "nose", "嘴唇": "lip", "唇": "lip", "嘴": "lip", "眼皮": "eyelid", "眼瞼": "eyelid", "上眼皮": "eyelid",
     "下眼皮": "eyelid", "眼睛": "eyelid", "耳朵": "ear", "耳": "ear", "脖": "neck", "頸": "neck", "胸口": "chest", "前胸": "chest",
     "胸": "chest", "乳房": "chest", "肚": "abdomen", "腹": "abdomen", "肚臍": "abdomen", "背": "back", "後背": "back", "腰": "back",
-    "薦骨": "back", "屁股": "buttock", "臀": "buttock", "肛門": "buttock", "鼠蹊": "groin", "腹股溝": "groin", "生殖器": "genital",
+    "薦骨": "back", "屁股": "buttock", "坐骨": "buttock", "臀": "buttock", "肛門": "buttock", "鼠蹊": "groin", "腹股溝": "groin", "生殖器": "genital",
     "會陰": "genital", "陰囊": "genital", "陰莖": "genital", "龜頭": "genital", "陰唇": "genital", "身體": _TRUNK, "軀幹": _TRUNK,
     "肩膀": "shoulder", "肩": "shoulder", "腋下": "axilla", "腋窩": "axilla", "腋": "axilla", "上臂": "upperarm", "手肘": "elbow",
     "肘": "elbow", "前臂": "forearm", "手腕": "wrist", "腕": "wrist", "手掌": "hand", "手背": "hand", "手": "hand finger wrist",

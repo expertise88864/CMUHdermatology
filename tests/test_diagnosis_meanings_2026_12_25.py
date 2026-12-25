@@ -467,7 +467,7 @@ def test_the_seventh_exam(reader, history, signs, plan, sure, maybe):
     ("", "ACD (nickel)", "L23.0"), ("", "ACD, nickel", "L23.0"), ("", "ACD, due to gloves", "L23.5"), ("", "ICD (soap)", "L24.0"), ("", "hair dye related ACD", "L23.4"), ("", "接觸性皮膚炎(染髮後)", "L25.2"),
     # 左右
     # 兩側都寫、沒有兩側的代碼：不挑一邊
-    ("", "bilateral leg cellulitis", "L03.119"), ("", "cellulitis, right and left leg", "L03.119"), ("", "雙腳蜂窩性組織炎", "L03.119"), ("", "nevus, right and left arm", "D22.60"), ("", "SCC in situ R/L legs", "D04.70"), ("", "abscess, L leg and R arm", "L02.416"), ("", "nevus, right thigh and left forearm", "D22.71"),
+    ("", "bilateral leg cellulitis", "L03.119"), ("", "cellulitis, right and left leg", "L03.119"), ("", "雙腳蜂窩性組織炎", "L03.119"), ("", "nevus, right and left arm", "D22.60"), ("", "SCC in situ R/L legs", "D04.70"),
     ("", "left leg ulcer, bright red", "L97.929"), ("", "right and left leg ulcer", "L97.909"), ("", "左右腳潰瘍", "L97.509"), ("", "右腳潰瘍", "L97.519"),
     # 「痣」前後只寫了部位、幾顆
     ("", "背部痣", "D22.5"), ("", "左手臂的痣", "D22.62"), ("", "臉部多顆痣, 想除", "D22.30"), ("", "痣(背)", "D22.5"), ("", "點痣", ""), ("", "無痣", ""), ("", "父親有痣", ""), ("背部痣變大", "", ""),
@@ -503,3 +503,79 @@ def test_a_long_run_of_blanks_does_not_stall_the_reader(reader, run):
     begun = time.perf_counter()
     reading = reader.sort_out(f"eczema{run * 300}psoriasis", f"scales{run * 300}leg", f"A: tinea pedis{run * 300}HBV{run * 300}", today=TODAY)
     assert time.perf_counter() - begun < 5 and "B35.3" in [one.code for one in reading.found]
+
+
+@pytest.mark.parametrize(("history", "signs", "plan", "sure", "maybe"), [
+    # 寫到別的病名，但不是在說這個病人有
+    ("dog bite", "", "cellulitis, augmentin, tetanus", "L03.90", ""), ("", "", "eczema, tetanus shot given", "L30.9", ""), ("", "", "打破傷風, 傷口照護", "", ""), ("trismus", "", "tetanus", "A35", ""),
+    ("", "", "psoriasis; vaccine: influenza, pneumococcal, shingles vaccine advised", "L40.9", ""), ("", "", "AGA on minoxidil (originally for hypertension)", "L64.9", ""),
+    ("", "", "PN: thalidomide, used also in leprosy & myeloma", "L28.1", ""), ("", "", "acne vulgaris; isotretinoin: avoid pregnancy, depression warning", "L70.0", ""),
+    ("self dx psoriasis from internet", "", "just eczema", "L30.9", ""), ("", "", "eczema. info leaflet: eczema, psoriasis, tinea differences", "L30.9", ""),
+    ("previous hx of anaphylaxis to shrimp per chart is error (patient denies)", "", "urticaria", "L50.9", ""),
+    ("", "", "tinea capitis KOH(-)", "", ""), ("", "white plaques tongue", "oral candidiasis", "B37.0", ""),
+    # 縮寫
+    ("", "", "PRP #3 today", "", ""), ("", "", "AGA, PRP", "L64.9", ""), ("", "", "PRP, acitretin", "L44.0", ""), ("", "", "LE, HCQ", "", ""), ("", "", "excision under GA", "", ""), ("", "", "AU, JAKi", "L63.1", ""),
+    # 部位
+    ("", "", "insect bite, lower back", "S30.860A", ""), ("", "", "lower leg eczema, back insect bite", "L30.9 S20.469A", ""), ("", "", "cellulitis L shank", "L03.116", ""), ("", "", "pressure ulcer L ischium stage 2", "L89.322", ""),
+    ("", "", "path report: (A) back: BCC, nodular (B) R arm: seborrheic keratosis (C) L thigh: intradermal nevus", "C44.519 L82.1 D22.72", ""), ("", "", "multiple lipomas both arms", "D17.20", ""), ("", "", "Bowen L calf", "D04.72", ""),
+    # 度數寫在後面、兩個一起寫
+    ("", "", "burn R hand 2nd degree", "T23.201A", ""), ("", "", "右手燙傷 二度", "T23.201A", ""), ("", "", "scabies with secondary eczema", "B86 L30.9", ""), ("", "", "varicose veins bil legs w/ stasis dermatitis", "I83.10", ""),
+    ("", "", "TE superimposed on AGA", "L65.0 L64.9", ""), ("", "", "excise 2 nevus, back", "D22.5", ""), ("Crohn's on Humira", "", "HS", "L73.2 K50.90", ""),
+])
+def test_the_eighth_exam(reader, history, signs, plan, sure, maybe):
+    ticked = _ticked(reader, history, signs, plan)
+    assert (sorted(ticked[0].split()), sorted(ticked[1].split())) == (sorted(sure.split()), sorted(maybe.split()))
+
+
+@pytest.mark.parametrize(("plan", "asked"), [("tinea capitis KOH(-)", "B35.0"), ("LE, HCQ", "L93.0 M32.9"), ("PL, erythro", "L41.1 L41.0"), ("EM / EN? biopsy", "")])
+def test_these_are_asked_and_never_ticked(reader, plan, asked):
+    ticked = _ticked(reader, "", "", plan)
+    assert not ticked[0] and set(asked.split()) <= set(ticked[2])
+
+
+@pytest.mark.parametrize(("plan", "sure"), [
+    # 診斷欄清楚寫了兩個不同的病、不同的部位：都勾（使用者定案 2026-12-25）
+    ("1. cellulitis R leg 2. tinea pedis 3. onychomycosis", "L03.115 B35.3 B35.1"), ("Psoriasis vulgaris, PsA", "L40.0 L40.50"), ("nevus R forearm, nevus L thigh - both excised", "D22.61 D22.72"),
+    ("plantar wart L sole, common warts on fingers", "B07.0 B07.8"), ("CSU with symptomatic dermographism", "L50.1 L50.3"), ("BCC nose, SCC R ear", "C44.311 C44.222"), ("melasma, solar lentigines", "L81.1 L81.4"),
+    ("pressure ulcer sacrum stage 3, R heel stage 2", "L89.153 L89.612"), ("LSC, PN", "L28.0 L28.1"),
+    ("nevus, right thigh and left forearm", "D22.71 D22.62"), ("abscess, L leg and R arm", "L02.416 L02.413"), ("BCC, nose and back", "C44.311 C44.519"), ("SCC nose, BCC back", "C44.321 C44.519"), ("SK face, nevus back", "L82.1 D22.5"),
+    ("AGA, TE", "L64.9 L65.0"), ("nevus, R forearm and hand", "D22.61"), ("BCC nose, s/p flap from forehead", "C44.311"), ("melanoma L sole, LN mets L groin", "C43.72"), ("eczema came back", "L30.9"),
+    # 只是寫得比較籠統、或同一個病換個說法：還是一個
+    ("nevus, R arm. nevus excision", "D22.61"), ("BP (bullous pemphigoid)", "L12.0"), ("AA, alopecia totalis", "L63.0"), ("SCC in situ L arm, Bowen disease L arm", "D04.62"), ("chronic urticaria (CSU)", "L50.8"),
+    ("tinea, tinea pedis", "B35.3"), ("poison ivy dermatitis", "L23.7"), ("HZ; r/o PHN", "B02.9"),
+])
+def test_two_clearly_written_diagnoses_are_both_ticked(reader, plan, sure):
+    assert sorted(_ticked(reader, "", "", plan)[0].split()) == sorted(sure.split())
+
+
+def test_an_older_one_of_the_same_family_is_only_listed(reader):
+    reading = reader.sort_out("2026/10/20 tinea pedis", "", "2026/12/20 onychomycosis", today=TODAY)
+    assert [(one.code, one.spare) for one in reading.found] == [("B35.1", False), ("B35.3", True)]
+
+
+def test_a_later_report_replaces_what_the_lump_looked_like(reader):
+    reading = reader.sort_out("2026/11/20 nevus back excision\n2026/12/11 path: atypical melanocytic proliferation, uncertain behavior", "scar back", "refer PS", today=TODAY)
+    assert "D22.5" not in [one.code for one in reading.found if not one.spare] and "D22.5" in [one.code for one in reading.doubtful]
+
+
+@pytest.mark.parametrize(("history", "signs", "plan", "sure"), [
+    # 不是在說這個病人有的病
+    ("阿嬤有SLE", "", "SD", "L21.9"), ("表哥 psoriasis", "", "eczema", "L30.9"), ("12/22 黃痂 傳到姐姐, impetigo", "", "Keflex", "L01.00"), ("", "", "AD, Olumiant 4mg (RA/AA 亦可用)", "L20.9"), ("", "", "LPP, Plaquenil (抗瘧疾藥)", "L66.1"),
+    ("", "", "axillary hyperhidrosis, Botox (健保給付 dystonia 不適用)", "L74.510"), ("", "", "condyloma acuminata, LN2; suggest HIV/RPR check", "A63.0"), ("剖腹產疤痕凸起癢", "", "keloid", "L91.0"),
+    ("", "", "molluscum contagiosum, MC (viral infection), curettage", "B08.1"), ("手肘膝黃褐斑塊", "", "erythema elevatum diutinum, dapsone", "L95.1"), ("", "", "AK; 不治療可能轉變 SCC, 說明", "L57.0"),
+    # 哪一種寫在後面
+    ("", "", "eczema, nummular type", "L30.0"), ("", "", "Psoriasis, plaque type, scalp & trunk", "L40.0"), ("", "", "contact dermatitis, allergic, nickel", "L23.0"), ("", "", "eczema, atopic dermatitis", "L20.9"), ("", "", "irritant contact dermatitis due to Epiduo", "L24.4"),
+    ("", "", "non-scarring cutaneous lupus (tumid LE)", "L93.2"), ("", "", "SCLE, DLE", "L93.1 L93.0"), ("", "", "skin cancer, nose: basal cell carcinoma, nodular type", "C44.311"), ("", "", "epidermal inclusion cyst (sebaceous cyst), back", "L72.0"),
+    ("", "", "non-melanoma skin cancer s/p excision", "C44.90"),
+    # 部位
+    ("左內踝潰瘍 右腳正常", "L medial malleolus ulcer 1cm", "ulcer, left ankle", "L97.329"), ("", "", "left ankle ulcer", "L97.329"), ("", "", "左踝潰瘍", "L97.329"), ("", "", "SK temple", "L82.1"),
+    ("", "", "furuncles: back, right axilla", "L02.222 L02.421"), ("", "", "melanocytic nevi: left palm, left sole; excision", "D22.62 D22.72"), ("", "", "nevus: face, back", "D22.30 D22.5"), ("", "", "paronychia: right thumb & right great toe", "L03.011 L03.031"),
+    ("", "", "2nd deg burn face & R forearm, SSD", "T20.26XA T22.211A"), ("", "", "eczema legs; SD keep Elidel", "L30.9 L21.9"), ("", "", "seb derm, eczema", "L21.9"), ("", "", "wart: LN2 ; corn: paring", "B07.9 L84"),
+])
+def test_the_ninth_exam(reader, history, signs, plan, sure):
+    assert sorted(_ticked(reader, history, signs, plan)[0].split()) == sorted(sure.split())
+
+
+def test_a_second_complication_of_diabetes_is_listed(reader):
+    reading = reader.sort_out("T2DM, PAOD", "L foot dorsum ulcer", "DM foot ulcer, L foot", today=TODAY)
+    assert [(one.code, one.spare) for one in reading.found] == [("E11.621", False), ("L97.529", False), ("E11.51", True)]

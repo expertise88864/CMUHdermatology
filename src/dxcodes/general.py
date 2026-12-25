@@ -11,7 +11,7 @@ ALIASES = {
     "R73.9": "高血糖、hyperglycemia", "E78": "高血脂、血脂異常、hyperlipidemia、dyslipidemia", "E78.0": "高膽固醇、膽固醇過高",
     "E78.1": "高三酸甘油脂、三酸甘油脂過高、hypertriglyceridemia", "E05": "甲亢、甲狀腺亢進、甲狀腺機能亢進、hyperthyroidism",
     "E05.00": "pretibial myxedema、脛前黏液水腫", "E05.0": "Graves disease、葛瑞夫茲病、凸眼性甲狀腺腫", "E03": "甲低、甲狀腺低下、甲狀腺機能低下、hypothyroidism", "E04": "甲狀腺腫大、goiter",
-    "E04.1": "甲狀腺結節、thyroid nodule", "E06.3": "橋本氏甲狀腺炎、Hashimoto", "E66": "肥胖症、obesity", "E87.6": "低血鉀、hypokalemia",
+    "E04.1": "甲狀腺結節、thyroid nodule", "E06.3": "橋本氏甲狀腺炎、Hashimoto", "E66": "肥胖症、obesity、obese", "E87.6": "低血鉀、hypokalemia",
     "E87.5": "高血鉀、hyperkalemia", "E87.1": "低血鈉、hyponatremia", "E24": "庫欣氏症、Cushing", "E27.4": "腎上腺功能不全、adrenal insufficiency",
     "E22.1": "高泌乳激素", "E86.0": "脫水、dehydration", "E46": "營養不良、malnutrition", "E55.9": "維生素D缺乏、vitamin D deficiency",
     # 血液

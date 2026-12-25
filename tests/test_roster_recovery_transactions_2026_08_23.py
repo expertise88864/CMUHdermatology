@@ -103,7 +103,8 @@ class TestThePendingFileIsWrittenTransactionally:
         monkeypatch.setattr(svc.storage, "_pending_for_write", _hook)
         svc.storage.mark_pending_settle("r", OCT, kind="biopsy")
         for t in threads:
-            t.join(5.0)
+            t.join(60.0)                         # 雲端主機寫檔偶爾會卡好幾秒
+            assert not t.is_alive(), "合併還沒寫完，下面的比對沒有意義"
         got = {(x["ym"], svc.storage.pending_kind(x))
                for x in svc.storage.load_pending_settles()}
         assert (SEP, "ledger") in got, f"★他機的義務被覆蓋掉了★ {got}"

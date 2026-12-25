@@ -183,7 +183,7 @@ C92.10 慢性骨髓性白血病; chronic myeloid leukemia
 C96.0 letterer siwe; letterer-siwe
 C96.6 LCH; 蘭格漢氏細胞組織球增生症
 D03.9 惡性雀斑樣痣; malignant melanoma in situ
-D04.9 squamous cell carcinoma in situ; SCC in situ; sccis; 原位鱗狀細胞癌; Bowen病; Bowen氏病; 鮑溫氏病; 鮑文氏病; 波文氏病; 鮑恩氏病; intraepidermal carcinoma
+D04.9 squamous cell carcinoma in situ; Bowen; Bowens; SCC in situ; sccis; 原位鱗狀細胞癌; Bowen病; Bowen氏病; 鮑溫氏病; 鮑文氏病; 波文氏病; 鮑恩氏病; intraepidermal carcinoma
 D05.00 lobular carcinoma in situ
 D06.9 cervical CIS; cervical carcinoma in situ
 D07.1 Bowen disease of vulva; VIN III; vulvar intraepithelial neoplasia grade 3; vulvar carcinoma in situ
@@ -226,7 +226,7 @@ D67 B型血友病; hemophilia B
 D68.61 Sneddon syndrome
 D68.9 凝血功能異常; coagulopathy
 D69.0 IgA血管炎
-D69.2 Gardner-Diamond; Gardner Diamond syndrome; Gardner-Diamond syndrome; solar purpura; actinic purpura; 老人性紫斑; 日光性紫斑
+D69.2 Gardner-Diamond; nonthrombocytopenic purpura; non-thrombocytopenic purpura; senile (nonthrombocytopenic) purpura; Gardner Diamond syndrome; Gardner-Diamond syndrome; solar purpura; actinic purpura; 老人性紫斑; 日光性紫斑
 D69.3 免疫性血小板低下紫斑症; 免疫性血小板低下症; 特發性血小板低下性紫斑症
 D69.6 血小板減少症; 血小板低下; thrombocytopenia
 D70.9 嗜中性白血球低下; neutropenia
@@ -712,7 +712,8 @@ L81.6 hypopigmentation; 色素減退; 無色素痣; 貧血痣; postinflammatory 
 L81.7 gougerot blum; gougerot-blum; lichen aureus; purpura annularis telangiectodes of Majocchi; purpura annularis telangiectodes; progressive pigmented purpura; pigmented purpuric lichenoid dermatosis of Gougerot and Blum; eczematid-like purpura of Doucas and Kapetanakis; itching purpura; capillaritis; 金黃色苔癬; 金色苔癬
 L81.8 dowling degos; dowling-degos; acropigmentation of Kitamura; reticulate acropigmentation of Kitamura; tattoo removal; tattoo; 刺青; hemosiderin pigmentation; idiopathic eruptive macular pigmentation; IEMP; argyria; drug-induced hyperpigmentation; minocycline-induced hyperpigmentation; minocycline pigmentation; chrysiasis; flagellate hyperpigmentation; bleomycin flagellate pigmentation; 紋身; 持久性色素異常性紅斑; 銀沉著症; 藥物性色素沉著; amalgam tattoo skin; dermatosis cenicienta
 L81.9 dyschromia; skin discoloration; pigmentary disorder; 色素異常; 色素沉積異常; dark circles; 黑眼圈
-L82.1 seb keratosis; seb. keratosis; Leser-Trélat sign; Leser-Trelat; dermatosis papulosa nigra; verruca senilis; Leser-Trelat sign; sign of Leser-Trelat; Leser-Trélat; 老年疣; 脂溢性角化症; 灰泥角化症; 黑色丘疹性皮膚病; melanoacanthoma
+K50.90 Crohn; Crohns
+L82.1 seb keratosis; seb. keratosis; seb K; seb. K; Leser-Trélat sign; Leser-Trelat; dermatosis papulosa nigra; verruca senilis; Leser-Trelat sign; sign of Leser-Trelat; Leser-Trélat; 老年疣; 脂溢性角化症; 灰泥角化症; 黑色丘疹性皮膚病; melanoacanthoma
 L83 gougerot carteaud; gougerot-carteaud; confluent and reticulated papillomatosis of Gougerot-Carteaud; confluent and reticulated papillomatosis; Gougerot-Carteaud syndrome; 融合性網狀乳頭瘤病; tripe palms; pseudoacanthosis nigricans
 L84 calluses; callus; 胼胝; heloma molle; plantar callus; soft corn; tyloma; 腳底硬繭
 L85.1 acquired palmoplantar keratoderma; 掌蹠角皮症
@@ -741,7 +742,7 @@ L92.8 metastatic Crohn disease of skin; metastatic Crohn disease
 L92.9 granuloma gluteale infantum
 L93.0 chronic cutaneous lupus erythematosus; cutaneous lupus erythematosus; CLE; CCLE; 皮膚型紅斑性狼瘡; hypertrophic DLE
 L93.1 subacute cutaneous LE; subacute cutaneous lupus; subacute cutaneous lupus erythematosus; subacute LE; 亞急性皮膚型紅斑性狼瘡
-L93.2 LE profundus; lupus erythematosus profundus; acute cutaneous lupus erythematosus; lupus panniculitis; lupus profundus; lupus tumidus; tumid lupus; chilblain lupus erythematosus; 狼瘡性脂膜炎; 深在性紅斑性狼瘡
+L93.2 LE profundus; lupus erythematosus profundus; acute cutaneous lupus erythematosus; lupus panniculitis; lupus profundus; lupus tumidus; tumid lupus; tumid LE; LE tumidus; chilblain lupus erythematosus; 狼瘡性脂膜炎; 深在性紅斑性狼瘡
 L94.0 guttate morphea; bullous morphea; 限局性硬皮症; 局部性硬皮症; 硬斑病; morphea profunda; 局限性硬皮病
 L94.1 en coup de sabre; linear morphea; morphea en coup de sabre; scleroderma en coup de sabre; 線狀硬皮症; 線性硬皮症; 刀砍狀硬皮症; 刀傷型硬皮症; linear morphoea
 L94.2 皮膚鈣化症; scrotal calcinosis; idiopathic scrotal calcinosis; subepidermal calcified nodule; dystrophic calcinosis cutis; 陰囊鈣化; 皮膚鈣沉著症; 鈣質沉著症; cutaneous calcification
@@ -816,7 +817,7 @@ M72.0 掌筋膜攣縮症
 M72.2 plantar fasciitis; plantar fascitis; 足底纖維瘤病
 M72.4 結節性筋膜炎
 M72.6 necrotizing fasciitis; 壞死性筋膜炎; nec fasc
-M79.3 脂膜炎; lobular panniculitis; septal panniculitis; sclerosing panniculitis
+M79.3 脂膜炎; nonsuppurative panniculitis; non-suppurative panniculitis; lobular panniculitis; septal panniculitis; sclerosing panniculitis
 M80.00XA 骨質疏鬆性骨折; osteoporotic fracture; osteoporosis with pathological fracture
 M81.8 steroid-induced osteoporosis; steroid induced osteoporosis; glucocorticoid-induced osteoporosis; drug-induced osteoporosis
 M85.80 骨質缺乏; osteopenia

@@ -26,7 +26,7 @@ _NUMBER = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "first": "1", "second": "
            "一": "1", "二": "2", "三": "3", "四": "4"}
 _SAME = tuple((re.compile(pattern), new) for pattern, new in (
     (r"\blower (?:extremit(?:y|ies)|limbs?|legs?)\b", "leg"), (r"\bupper (?:extremit(?:y|ies)|limbs?)\b", "arm"), (r"\bboth\b|\bbil\b\.?|\bbilat\b\.?", "bilateral"),
-    (r"\b(?:index|middle|ring|little) finger\b", lambda m: m[0].split()[0]), (r"\bcoccy(?:x|geal)\b|\bsacr(?:um|al) region\b|\bsacrum\b", "sacral"),
+    (r"\b(?:index|middle|ring|little) finger\b", lambda m: m[0].split()[0]), (r"\bcoccy(?:x|geal)\b|\bsacr(?:um|al) region\b|\bsacrum\b", "sacral"), (r"\bischi(?:um|al(?: tuberosity)?)\b", "buttock"),
     (r"\b(?:stage|grade|st\.?)\s*(iv|i{1,3}|[0-4])\b", lambda m: f"stage{_NUMBER.get(m[1], m[1])}"),
     (r"\b(1st|2nd|3rd|first|second|third)[- ]degree\b", lambda m: f"degree{_NUMBER[m[1]]}"),
     (r"\bfemoral\b", "femur"), (r"\btibial\b", "tibia"), (r"\bc[- ]?spine\b", "cervical"), (r"\bl[- ]?spine\b", "lumbar"), (r"\bt[- ]?spine\b", "thoracic"),
@@ -36,7 +36,7 @@ _EYES = {"OD": "right", "OS": "left", "OU": "bilateral"}
 _CHINESE = tuple((re.compile(pattern), f" {new} ") for pattern, new in (
     ("雙側|兩側|雙(?=[眼耳手足腳腿膝肩髖踝肘腕])", "bilateral"), ("右側?", "right"), ("左側?", "left"), ("足跟|腳跟", "heel"), ("尾骨|薦骨|薦椎", "sacral"),
     ("膝蓋?", "knee"), ("肩", "shoulder"), ("髖", "hip"), ("踝", "ankle"), ("肘", "elbow"), ("腕", "wrist"), ("拇指", "thumb"), ("食指", "index"), ("中指", "middle"),
-    ("無名指", "ring"), ("小指", "little"), ("上眼[皮瞼]", "upper eyelid"), ("下眼[皮瞼]", "lower eyelid"), ("眼", "eye"), ("耳", "ear"), ("臀", "buttock"), ("手", "hand"), ("[足腳]", "foot"),
+    ("無名指", "ring"), ("小指", "little"), ("上眼[皮瞼]", "upper eyelid"), ("下眼[皮瞼]", "lower eyelid"), ("眼", "eye"), ("耳", "ear"), ("臀", "buttock"), ("手", "hand"), ("坐骨", "buttock"), ("[足腳]", "foot"),
     ("頸椎", "cervical"), ("胸椎", "thoracic"), ("腰椎", "lumbar"), ("乳", "breast"), ("腿", "leg"),
 ))
 _CHINESE_GRADE = re.compile(r"第?\s*([1-4一二三四])\s*([期級度])")

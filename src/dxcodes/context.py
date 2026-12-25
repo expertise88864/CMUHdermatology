@@ -32,7 +32,7 @@ _MEANINGS: dict[str, tuple[tuple[str, str], ...]] = {
     "TEN": (("L51.2", r"epidermal necrolysis|表皮[^,，]{0,3}壞死|\bBSA\b|scorten|\bIVIG\b|\bSJS\b|nikolsky|detachment|etanercept"),),
     "EN": (("L52", r"nodosum|結節性紅斑|\bshins?\b|小腿|colchicine|\bNSAIDs?\b"), ("Q82.5", r"epidermal n[ae]?evus|表皮痣"), ("", r"enteral|\bNG\b|灌食")),
     "PIH": (("L81.0", r"hyperpigment|色素沉[著澱]|反黑|黑斑|斑|macules?|hydroquinone|\bHQ\b|azela|tretinoin|sunscreen|防曬|\blaser"), ("O13.9", r"pregnan|eclampsia|孕|\bGA ?\d")),
-    "TE": (("L65.0", r"effluvium|hair|掉髮|落髮|脫髮|minoxidil"),),
+    "TE": (("L65.0", r"effluvium|hair|alopecia|\bAGA\b|\bAA\b|雄性禿|圓禿|圓形禿|掉髮|落髮|脫髮|minoxidil"),),
     "CAD": (("L57.1", r"actinic|光化|光敏|photo|\bUV[AB]\b"), ("I25.10", r"coronary|冠狀|冠心|\bPCI\b|stent|支架|\bCABG\b|angina")),
     "lupus": (("L93.0", r"(?:discoid|cutaneous|chronic cutaneous) lupus|皮膚型?(?:紅斑性)?狼瘡|\bDLE\b"), ("M32.9", r"systemic lupus|全身性(?:紅斑性)?狼瘡|\bSLE\b|nephritis")),
     "PLE": (("L56.4", r"\bsun|\bUV|photo|light eruption|曬|陽光|日光|光敏"),),
@@ -42,14 +42,18 @@ _MEANINGS: dict[str, tuple[tuple[str, str], ...]] = {
     "PU": (("L89.90", r"sacr|heel|braden|bedridden|臥床|褥瘡|壓瘡|pressure|coccyx|trochanter|ischi|hip"), ("K27.9", r"peptic|gastric|duoden|\bPPI\b|胃|melena|H\.? ?pylori")),
     "水瘤": (("B08.1", r"軟疣|mollusc|umbilicat|\bMC\b|curett"), ("M67.40", r"digital mucous|mucous cyst|myxoid|末節|\bDIP\b|ganglion")),
     "乾燥症": (("L85.3", r"xero(?:sis|tic)|乾燥[^,，]{0,3}脫屑|皮膚乾|乳液|lotion|emollient"), ("M35.00", r"sj[oö]gren|\bSSA\b|sicca|乾眼|口乾|眼乾|schirmer|dry (?:eyes?|mouth)|免疫")),
+    "PRP": (("L44.0", r"pityriasis|rubra|acitretin|follicular|palmoplantar|erythroderm|islands?\b|methotrexate|\bMTX\b|biopsy|毛孔性紅"), ("", r"\bPRP\s*(?:#|第|inj|session|treatment|tx\b|療程|治療|\d|x\s*\d|for (?:hair|scalp|scars?|AGA)\b)|platelet|血小板|\bAGA\b|alopecia|hair|掉髮|落髮|雄性禿|microneedl|微針")),
+    "tetanus": (("A35", r"trismus|lock-?jaw|opisthoton|破傷風(?:感染|發作)|牙關緊閉"),
+                ("", r"tetanus\s*(?:shot|vaccin|toxoid|inj|booster|IG\b|prophyl)|[打補]\s*破傷風|破傷風(?:針|疫苗|類毒素|免疫)|\bbite|\bwound|lacerat|abras|\bburn|augmentin|咬|傷口|外傷|[擦割燙撕]傷")),              # 多半是打針
     "老人斑": (("L81.4", r"lentig|曬斑|日光性黑子"),),                       # 平常是脂漏性角化症；診斷寫了曬斑就是曬斑
     "plant dermatitis": (("L23.7", r"\ballergic|過敏"), ("L24.7", r"irritant|刺激")),
 }
+_MEANINGS["破傷風"] = _MEANINGS["tetanus"]
 _MEANINGS["紅斑性狼瘡"] = _MEANINGS["狼瘡"] = _MEANINGS["lupus"]
 _FIND = {written: tuple((code, re.compile(clue, re.I)) for code, clue in rows) for written, rows in _MEANINGS.items()}
 _WRITTEN = {written: re.compile(rf"(?<![A-Za-z0-9]){re.escape(written)}(?![A-Za-z0-9])", 0 if written.isupper() else re.I) for written in _MEANINGS}
 #: 本來有固定意思，但病歷別處寫了另一種的
-OTHERWISE = frozenset(("老人斑", "水瘤", "乾燥症"))
+OTHERWISE = frozenset(("PRP", "tetanus", "破傷風", "老人斑", "水瘤", "乾燥症"))
 #: 會用到的代碼
 CODES = tuple(dict.fromkeys(code for rows in _MEANINGS.values() for code, _clue in rows if code))
 
@@ -69,8 +73,8 @@ def meanings(text: str) -> dict[str, str]:
 _PARTS = tuple((re.compile(disease), re.compile(parts)) for disease, parts in (
     (r"Q85\.0", r"L81\.[23]|D36\.1|H21"), (r"Q85\.1", r"D23|L81\.[568]|D36"), (r"L88|L95|M31\.0|M35\.2|L10|L12|L13|A5[1-3]|D69\.0", r"L97|L98\.4|K12\.[01]|N48\.5|N76\.6|N50\.8"),
     (r"C4[346]|D0[34]|C84", r"L98\.4|L97|L85\.8"), (r"L71", r"I78\.1|L73\.8|L73\.9"), (r"B35\.1|L40|L43|L62", r"L60\.[3589]|L60\.1"), (r"L91\.0", r"L90\.5"), (r"E85\.4", r"L81"), (r"L66\.3|L73\.2|L70\.1", r"L02|L03\.8|L73\.9|L98\.8"),
-    (r"L56|L57\.1|L23|L24|L25|L27|B86|L20", r"L30\.9|L28\.0"), (r"L95\.0", r"R23\.1|L90\.[589]|L81\.7"), (r"D69\.2|L57\.4", r"L90\.[89]"), (r"M33", r"L94\.4|L53"), (r"M34", r"L94\.3|I78\.1"),
-    (r"B35\.0|L63|L64|L65\.0|L66|L93|A51", r"L65\.9"), (r"I87\.2|I83", r"L81\.[789]"), (r"I83\.[0-2]", r"I83\.9"), (r"L58", r"I78\.1|L90\.[89]"),
+    (r"B37\.0", r"K13\.[23]"), (r"L56|L57\.1|L23|L24|L25|L27|B86|L20", r"L30\.9|L28\.0"), (r"L95\.0", r"R23\.1|L90\.[589]|L81\.7"), (r"D69\.2|L57\.4", r"L90\.[89]"), (r"M33", r"L94\.4|L53"), (r"M34", r"L94\.3|I78\.1"),
+    (r"B35\.0|L63|L64|L65\.0|L66|L93|A51", r"L65\.9"), (r"I87\.2|I83", r"L81\.[789]"), (r"I83\.[0-2]", r"I83\.9"), (r"L58", r"I78\.1|L90\.[89]"), (r"A63\.0|B0[0-8]|B1|B27|B33", r"B34\.9"),
 ))
 
 

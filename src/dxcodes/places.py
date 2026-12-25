@@ -108,7 +108,7 @@ _CAUSES = tuple((re.compile(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])|{chinese}", 
     ("(?:hair )?dyes?", "染髮|染劑", ("L23.4", "L24.89", "L25.2")), ("nickel|metals?|chromium|cobalt", "鎳|金屬", ("L23.0", "L24.81", "")), ("adhesives?|tapes?|bandages?", "膠帶|貼布|OK繃", ("L23.1", "L24.5", "")),
     ("cosmetics?|make-?up|sunscreen", "化妝品|保養品", ("L23.2", "L24.3", "L25.0")), ("detergents?|soaps?|dish ?washing", "清潔劑|洗碗精|肥皂", ("", "L24.0", "L24.0")),
     ("plants?|mango|poison (?:ivy|oak|sumac)|sumac", "植物|芒果|漆樹", ("L23.7", "L24.7", "L25.5")), ("rubber|latex|gloves?|cement|chemicals?", "橡膠|手套|水泥", ("L23.5", "L24.5", "L25.3")),
-    ("topical (?:medications?|drugs?|agents?|antibiotics?)|neomycin|ointments?", "藥膏", ("L23.3", "L24.4", "L25.1"))))
+    ("epiduo|retinoids?|retinoic acid|tretinoin|adapalene|benzoyl peroxide|BPO|differin|hydroquinone|topical (?:medications?|drugs?|agents?|antibiotics?)|neomycin|ointments?", "藥膏", ("L23.3", "L24.4", "L25.1"))))
 #: 寫明是它引起的：「ACD due to gloves」「ACD, from hair dye」
 _BECAUSE = re.compile(r"\s*(?:[(（]\s*|[,，]\s*(?!to\b))?(?:(?:is |was )?(?:due to|d/t|caused by|related to|secondary to|2nd to|from|to|by|after)\b\s*|[與因]\s*)(?:the\s+|a\s+)?([^,，;；。.)）]{2,40})", re.I)
 #: 只接著寫一樣東西：「ACD (nickel)」「ACD nickel」「ACD, nickel」
@@ -198,6 +198,10 @@ class Member(NamedTuple):
 
 #: 名稱裡的這些小地方，病歷沒寫就不要選
 _SMALL = frozenset(("heel", "calf", "ankle", "umbilicus"))
+_LOW_BACK = re.compile(r"\b(?:low(?:er)? back|lumbar|flanks?)\b|下背|腰", re.I)
+#: 「BCC back」是背部；「came back」「back to clinic」不是
+_ONLY_BACK = re.compile(r"(?<!upper )(?<!lower )(?<!low )(?<!\bcome )(?<!\bcame )(?<!\bcomes )(?<!\bcoming )(?<!\bgo )(?<!\bwent )(?<!\bsent )(?<!\brefer )(?<!\breferred )(?<!\bcall )\bbacks?\b(?!\s+(?:to|in|from|again|on|for|if|when|after)\b)")
+_NODES = re.compile(r"\b(?:(?:R|L|right|left)\s+)?(?:(?:inguinal|groin|axill\w+|neck|cervical)\s+)?(?:LNs?|lymph nodes?|nodal)\b[^,，;；。]*", re.I)
 _LIDS = frozenset(("upper", "lower"))
 _FACE_PART = re.compile(r"cheek|eyebrow|眉|forehead|chin\b|temple|jaw|glabella|nasolabial|preauricular|頰|額|下巴|太陽穴|法令", re.I)
 #: 病歷上的說法 → 官方名稱用的字
@@ -205,7 +209,7 @@ _SAME = tuple((re.compile(rf"\b{old}\b", re.I), new) for old, new in (("jaw", "c
 _ONLY_IF_SAID = tuple((re.compile(name, re.I), re.compile(said, re.I)) for name, said in ((r"\bbreast\b", "breast|areola|乳"), (r"\banal\b", r"\ban(?:al|us)\b|肛"), (r"umbilicus", "umbilic|navel|臍")))
 
 
-_LEG_PART = re.compile(r"thigh|calf|calves|ankle|midfoot|shin|lower leg|大腿|小腿|踝", re.I)
+_LEG_PART = re.compile(r"thigh|calf|calves|ankle|malleol|midfoot|shin|lower leg|大腿|小腿|踝", re.I)
 _LEG_ULCER = re.compile(r"(\bheel|足跟|腳跟)|(\b(?:foot|feet|toes?|plantar|sole|perforans)\b|[足腳]|趾)|\b(?:legs?|lower (?:limb|leg|extremity)s?)\b|[腿]|下肢", re.I)
 
 
@@ -231,6 +235,8 @@ def chosen(key: str, members: Sequence[Member], clause: str) -> str:
 
 def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
     clause = re.sub("乳房外|乳頭(?=狀|瘤)", "", clause)                    # 是病名的一部分，不是部位
+    if key in "abcdefg" and mentioned(first := _NODES.sub("", clause)):     # 「melanoma L sole, LN mets L groin」：淋巴結在哪裡不是腫瘤的部位
+        clause = first
     if key == "o" and _SACRAL.search(clause):
         clause += " sacral region"
     for old, new in _SAME:
@@ -248,13 +254,13 @@ def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
                 either |= hits[0]
                 wanted |= hits[0] if re.search("[左右雙]", part) or hits[0].bit_count() == 1 else 0
                 break
-    said = {*re.findall("[a-z]+", text), *(["upper"] if "上眼" in clause else []), *(["lower"] if "下眼" in clause else [])}
+    said = {*re.findall("[a-z]+", text), *(["upper"] if "上眼" in clause else []), *(["lower"] if "下眼" in clause else []), *(["lower back"] if _LOW_BACK.search(clause) else [])}
     members = [m for m in members if all(said_so.search(clause) or not name.search(m.english) for name, said_so in _ONLY_IF_SAID)] or list(members)
 
     def unsaid(english: str) -> tuple[int, int]:
         """名稱裡的足跟、小腿肚這種小地方：病歷沒寫的越少越好，有寫的越多越好。"""
         parts = set(re.findall("[a-z]+", english))
-        small = _SMALL & parts | (_LIDS & parts if "eyelid" in english else set())
+        small = _SMALL & parts | (_LIDS & parts if "eyelid" in english else set()) | ({"lower back"} if "lower back" in english else set())
         return len(small - said), -len(small & said)
 
     if key == "p" and not _LEG_PART.search(text) and (part := _LEG_ULCER.search(text)):            # 只寫腿、腳：未明示部位的那一個
@@ -272,9 +278,20 @@ def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
     return min((m.either != 0 or "limb" in m.english, -m.english.count("nspecified"), len(m.english), m.code) for m in members)[-1]
 
 
+_NOT_PLACE_WORDS = re.compile(r"\b(?:on|over|of|at|the|both|bil|bilateral|bil\.|right|left|rt|lt|r|l|upper|lower|medial|lateral|dorsal|volar|dorsum|tip)\b\.?|[左右雙兩側上下]", re.I)
+
+
+def only_places(text: str) -> bool:
+    """只寫了部位，沒有別的字。"""
+    if not mentioned(text):
+        return False
+    rest = _NOT_PLACE_WORDS.sub(" ", sites.without_places(_ONLY_BACK.sub("upper back", text.lower())))
+    return not re.search(r"[a-z]", rest) and (text.isascii() or len(HAN.sub("", rest).strip()) == 0)
+
+
 def mentioned(text: str) -> bool:
     """這段文字有沒有寫部位。"""
-    lower = text.lower()
+    lower = _ONLY_BACK.sub("upper back", text.lower())
     return bool(sites.from_english(lower + " bilateral") or sites.from_english(re.sub(r"s\b", "", lower) + " bilateral")
                 or any(sites.from_word(words.clean(part[at:at + size]))[1] for part in HAN.findall(text) for size in range(1, 6) for at in range(len(part) - size + 1)))
 
