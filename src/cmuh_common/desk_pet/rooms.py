@@ -11,10 +11,11 @@ from typing import Any
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import catalog, furniture, model, nature, nest, sprites, talk
+from . import catalog, furniture, living, model, nature, nest, sprites, talk
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
+_BEAT = 4                       # 家具每隔幾次動一下
 
 
 def _wearing(worn: dict[str, str], stage: int = catalog.ADULT, variety: str = "cream", mood: str = "normal") -> sprites.Look:
@@ -63,6 +64,8 @@ class _Resident:
         self.goal, self.wait, self.frame, self.left = x, random.uniform(5, 25), 0, random.random() < .5
         self.happy = 0
         self.blink = False
+        self.base = self.level = feet           # 平常走路時腳在第幾列、現在要走到第幾列（用家具時會走過去）
+        self.use, self.there = "", False        # 要去用哪一件家具、已經到了沒有
 
 
 class NestWindow:
@@ -89,6 +92,8 @@ class NestWindow:
         self._photos: dict[Any, Any] = {}
         self._drag: tuple[str, float, float] | None = None
         self._bubble = 0
+        self._step = 0
+        self._marks: list[tuple[int, float, float, int]] = []          # 飄著的小符號：（畫布編號, x, y, 還剩幾格時間）
         self._light = furniture.light_at(ctl._now().hour)
         away = [p for p in self.state.family if p.stage > 0][:3]
         places = nest.spread(len(self.state.pets))
@@ -126,6 +131,9 @@ class NestWindow:
 
     def _changed(self) -> None:
         self.ctl.mark()
+        for one in self.residents:
+            if one.use and not nest.placed(self.state.nest, one.use):
+                self._leave(one)
         self.draw()
         self._shelf()
 
@@ -155,6 +163,9 @@ class NestWindow:
         if spot:
             self.room.coords(f"thing:{name}", spot[0] * self.k, (spot[1] + 2) * self.k)
             self._shine(name, *spot)
+            for one in self.residents:
+                if one.use == name:
+                    self._leave(one)
             self._stack()
 
     def _drop(self, _event: Any) -> None:
@@ -174,7 +185,8 @@ class NestWindow:
         else:
             model.record_pat(self.state, pet, self._today())
             self.ctl.mark()
-        resident.happy, resident.wait = 12, 16
+        resident.happy, resident.wait = 12, max(16, resident.wait) if resident.there else 16
+        self._float(resident, "heart")
         kind = nature.BY_ID[pet.nature]
         said = kind.glad if kind.likes == "pat" and random.random() < .5 else random.choice(kind.lines)
         self._say(resident, said.format(owner=self.state.owner) if pet.stage else "（蛋動了一下）")
@@ -195,6 +207,10 @@ class NestWindow:
 
     def _tick(self) -> None:
         self._timer = self.win.after(_TICK_MS, self._tick)
+        self._step += 1
+        self._drift()
+        if self._step % _BEAT == 0:
+            self._liven()
         if self._drag is None and (light := furniture.light_at(self.ctl._now().hour)) != self._light:
             self._light = light
             self.draw()
@@ -207,17 +223,84 @@ class NestWindow:
             one.blink = not one.blink and random.random() < .03                 # 偶爾眨一下眼睛
             if one.asleep or one.pet.stage == 0:
                 continue
+            before = one.feet, one.there
             if one.wait > 0:
                 one.wait -= 1
                 if one.wait <= 0:
-                    one.goal = random.uniform(14, furniture.ROOM_W - 14)
-            elif abs(one.goal - one.x) < 1:
-                one.wait = random.uniform(15, 50) * nature.BY_ID[one.pet.nature].pace
+                    self._set_off(one)
+                elif one.there and self._step % 16 == n * 5 % 16:
+                    self._float(one, living.USES[one.use].mark)
+            elif abs(one.goal - one.x) < 1 and one.feet == one.level:
+                self._arrive(one)
             else:
-                one.left = one.goal < one.x
-                one.x += -.7 if one.left else .7
+                if abs(one.goal - one.x) >= 1:
+                    one.left = one.goal < one.x
+                    one.x += -.7 if one.left else .7
+                if self._step % 3 == 0:
+                    one.feet += (one.level > one.feet) - (one.level < one.feet)
                 one.frame ^= 1
             self._place(n, one)
+            if before != (one.feet, one.there):
+                self._stack()
+
+    # ── 用家具 ──
+    def _spot(self, one: _Resident) -> tuple[int, int, bool]:
+        x, y = next(row[1:] for row in self.state.nest["items"] if row[0] == one.use)
+        return living.spot(one.use, x, y, nest.cells(_look(self.ctl, one.pet)).width, one.x)
+
+    def _set_off(self, one: _Resident) -> None:
+        """想好下一步去哪裡：找一件沒有人在用的家具，或隨便走走。"""
+        self._leave(one)
+        one.wait = 0
+        taken = {other.use for other in self.residents if other is not one}
+        one.use = living.choose(self.state.nest["items"], taken, one.pet.nature, self._light)
+        if one.use:
+            one.goal, one.level, _left = self._spot(one)
+        else:
+            one.goal = random.uniform(14, furniture.ROOM_W - 14)
+
+    def _arrive(self, one: _Resident) -> None:
+        pace = nature.BY_ID[one.pet.nature].pace
+        if not one.use:
+            one.wait = random.uniform(15, 50) * pace
+            return
+        one.x, one.feet, one.left = self._spot(one)
+        one.there, one.wait = True, random.uniform(60, 130) * (1.6 if living.USES[one.use].mood == "sleep" else 1)
+        if not self._bubble and random.random() < .4:
+            self._say(one, living.USES[one.use].line)
+
+    def _leave(self, one: _Resident) -> None:
+        if one.there:
+            one.wait = min(one.wait, 1)
+        one.use, one.there, one.level = "", False, one.base
+
+    def _liven(self) -> None:
+        """魚游、時鐘走、電玩和聖誕樹閃：換那一張圖。"""
+        now, used = self.ctl._now(), {one.use for one in self.residents if one.there and living.USES[one.use].way in (living.IN, living.PEEK)}
+        for name, _x, _y in self.state.nest["items"]:
+            beat = furniture.beat_of(name, self._step // _BEAT, now.hour, now.minute)
+            if beat >= 0 and name not in used:
+                self.room.itemconfigure(f"thing:{name}", image=self._photo(("thing", name, self._light, beat), furniture.lit_picture(name, self._light, beat)))
+
+    def _float(self, one: _Resident, mark: str) -> None:
+        if not mark or one.pet.stage == 0:
+            return
+        body = nest.cells(_look(self.ctl, one.pet))
+        x = one.x + (-1 if one.left else 1) * (body.width // 2 - 4)
+        y = one.feet - body.height - 1
+        item = self.room.create_image(x * self.k, y * self.k, anchor="s", tags="mark", image=self._photo(("mark", mark), living.floating(mark)))
+        self._marks.append((item, x, y, 14))
+
+    def _drift(self) -> None:
+        """小符號慢慢往上飄，左右晃一下就消失。"""
+        still = []
+        for item, x, y, left in self._marks:
+            if left:
+                self.room.coords(item, round((x + (left // 3 % 2)) * self.k), round((y - .5) * self.k))
+                still.append((item, x, y - .5, left - 1))
+            else:
+                self.room.delete(item)
+        self._marks = still
 
     # ── 畫面 ──
     def _photo(self, key: Any, image: Any) -> Any:
@@ -229,6 +312,7 @@ class NestWindow:
     def draw(self) -> None:
         cv, k = self.room, self.k
         cv.delete("all")
+        self._marks = []
         wall = self.state.nest["wall"]
         cv.create_image(0, 0, anchor="nw", image=self._photo(("wall", wall, self._light), furniture.lit_room(wall, self._light)), tags="wall")
         for name, x, y in self.state.nest["items"]:
@@ -239,6 +323,7 @@ class NestWindow:
         for n, one in enumerate(self.residents):
             cv.create_image(0, 0, anchor="s", tags=f"pet:{n}")
             self._place(n, one)
+        self._liven()
         self._stack()
 
     def _shine(self, name: str, x: int, y: int) -> None:
@@ -250,22 +335,35 @@ class NestWindow:
 
     def _place(self, n: int, one: _Resident) -> None:
         walking = one.wait <= 0 and not one.asleep and one.pet.stage > 0
-        look = _look(self.ctl, one.pet, "sleep" if one.asleep or one.blink and one.pet.stage else "happy" if one.happy else "")
+        use = living.USES[one.use] if one.there else None
+        mood = "sleep" if one.asleep or one.blink and one.pet.stage else "happy" if one.happy else ""
+        if use and not mood:
+            mood = "normal" if use.mood == "chomp" and self._step // 5 % 3 else use.mood
+        look = _look(self.ctl, one.pet, mood)
         if walking:
             look = replace(look, walk=True, frame=one.frame)
-        tag = f"pet:{n}"
+        tag, hop = f"pet:{n}", int(bool(use and use.hop and self._step // 3 % 2))
+        if use and use.way in (living.IN, living.PEEK):
+            beat = hop if use.hop else self._step // 12 % 2
+            self.room.itemconfigure(tag, image=self._photo((one.use, look, self._light, beat), living.inside(one.use, look, self._light, beat)))
+            self.room.coords(tag, round(one.x * self.k), (one.feet + 2) * self.k)
+            return
+        if use and use.hop:                                                     # 跳舞：左右轉、跳一下
+            one.left ^= self._step % 12 == 0
         self.room.itemconfigure(tag, image=self._photo((look, one.left), furniture.grounded(nest.cells(look, one.left))))
-        self.room.coords(tag, round(one.x * self.k), (one.feet + 1) * self.k)
+        self.room.coords(tag, round(one.x * self.k), (one.feet + 1 - hop) * self.k)
 
     def _stack(self) -> None:
         self.room.tag_lower("glow")
         self.room.tag_lower("wall")
         order = [(nest.depth(row), f"thing:{row[0]}") for row in self.state.nest["items"]]
-        order += [((2, one.feet), f"pet:{n}") for n, one in enumerate(self.residents)]
+        deep = {row[0]: row[2] for row in self.state.nest["items"]}
+        order += [((2, max(one.feet, deep.get(one.use, 0)) + .5 if one.there else one.feet), f"pet:{n}") for n, one in enumerate(self.residents)]   # 用家具的畫在前面
         for _depth, tag in sorted(order):
             self.room.tag_raise(tag)
-        if self.room.find_withtag("bubble"):
-            self.room.tag_raise("bubble")
+        for tag in ("mark", "bubble"):
+            if self.room.find_withtag(tag):
+                self.room.tag_raise(tag)
 
     def _shelf(self, top: bool = False) -> None:
         today, state = self._today(), self.state

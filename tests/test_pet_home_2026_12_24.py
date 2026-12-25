@@ -7,7 +7,7 @@ from datetime import date, datetime
 import pytest
 
 from cmuh_common import fun_events, game_records
-from cmuh_common.desk_pet import card, catalog, furniture, model, nature, nest, rooms, shelf, sprites, talk
+from cmuh_common.desk_pet import card, catalog, furniture, living, model, nature, nest, rooms, shelf, sprites, talk
 from cmuh_common.desk_pet.window import DeskPetController
 
 DAY = date(2026, 11, 4)                         # 不是節日期間
@@ -274,3 +274,74 @@ def test_shelf_fits_any_width(tk_root):
     click(rack._canvas, 5, 5)
     assert picked == ["0"]
     top.destroy()
+
+
+# ── 小蟎會用家具（使用者 2026-12-25）──────────────────────────────────
+
+def test_every_use_belongs_to_a_real_thing_and_stays_in_the_room():
+    for name, use in living.USES.items():
+        thing = furniture.BY_ID[name]
+        assert use.mark in ("", *living.FLOATS) and use.line
+        for x in (thing.size[0] // 2 + 1, furniture.ROOM_W // 2, furniture.ROOM_W - thing.size[0] // 2 - 1):
+            for body in (17, 30):
+                at, feet, _left = living.spot(name, x, 24 if thing.wall else 54, body, 80)
+                assert furniture.FLOOR < feet < furniture.ROOM_H, name
+                assert use.way != living.BY or thing.wall or body // 2 <= at <= furniture.ROOM_W - body // 2, name
+    assert {name for names in living._LOVES.values() for name in names} <= set(living.USES)
+    assert set(living._LOVES) == set(nature.BY_ID)
+
+
+def test_nobody_takes_a_thing_that_is_in_use():
+    items, rng = [["bed", 24, 53], ["tank", 60, 53], ["lamp", 90, 53]], random.Random(1)
+    assert {living.choose(items, {"bed"}, "sleepy", furniture.NIGHT, rng) for _ in range(60)} == {"", "tank"}
+    assert living.choose(items, {"bed", "tank"}, "shy", furniture.DAY, rng) == ""
+    night = [living.choose(items, set(), "sleepy", furniture.NIGHT, rng) for _ in range(200)]
+    assert night.count("bed") > 3 * night.count("tank")
+
+
+@pytest.mark.parametrize("name", ["bed", "balls", "tent"])
+def test_pets_of_every_size_fit_inside(name):
+    for stage in range(1, 5):
+        for light in (furniture.DAY, furniture.NIGHT):
+            image = living.inside(name, sprites.Look(stage, "cream", living.USES[name].mood), light, 1)
+            empty = furniture.lit_picture(name, light)
+            assert image.height == empty.height + 16 and image.width >= empty.width
+            assert image.tobytes() != living.inside(name, sprites.Look(stage, "cream", "wow"), light, 1).tobytes()        # 看得到臉
+
+
+def test_living_things_move_and_the_clock_tells_the_time():
+    for name, count in furniture.BEATS.items():
+        size = furniture.picture(name).size
+        frames = {furniture.picture(name, beat).tobytes() for beat in range(count)}
+        assert len(frames) > 1 and {furniture.picture(name, beat).size for beat in range(count)} == {size}, name
+    assert furniture.beat_of("clock", 0, 15, 0) == furniture.beat_of("clock", 99, 3, 4) == 36
+    assert furniture.picture("clock", 36).tobytes() == furniture.picture("clock").tobytes() != furniture.picture("clock", 72).tobytes()
+    assert furniture.beat_of("bed", 5, 3, 0) == -1
+
+
+def test_a_pet_walks_to_its_thing_uses_it_and_leaves_when_it_is_taken_away(ctl, monkeypatch):
+    monkeypatch.setattr(living, "choose", lambda *_a, **_k: "bed")
+    window = rooms.NestWindow(ctl)
+    window.win.after_cancel(window._timer)
+    one = window.residents[0]
+    one.x, one.wait = 60, 1
+
+    def tick(times):
+        for _ in range(times):
+            window._tick()
+            window.win.after_cancel(window._timer)
+
+    tick(120)
+    x, y = next(row[1:] for row in ctl.state.nest["items"] if row[0] == "bed")
+    assert one.there and (one.x, one.feet) == (x, y) and one.left
+    order = window.room.find_all()
+    assert order.index(window.room.find_withtag("pet:0")[0]) > order.index(window.room.find_withtag("thing:bed")[0])
+    tick(16)
+    assert window._marks                                            # 頭上有 Z
+    window.pick("bed")
+    assert not one.there and one.use == ""
+    monkeypatch.setattr(living, "choose", lambda *_a, **_k: "")
+    tick(60)
+    assert one.feet == one.base and not window._marks
+    assert ctl.state.pets[0].bond == 0                              # 只是看起來的樣子，不影響親密度
+    window.win.destroy()

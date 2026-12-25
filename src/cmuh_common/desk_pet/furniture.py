@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from datetime import date
 from functools import lru_cache
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
     from .model import PetState
 
 ROOM_W, ROOM_H, FLOOR = 168, 72, 44             # 小窩有幾格寬、高；第幾列開始是地板
-_LINE = "#4A2F24"
+OUTLINE = "#4A2F24"
 _CARDS = ("bigtwo", "pickred", "sevens", "colorcard", "bridge")
 _BOARDS = ("gomoku", "xiangqi", "checkers")
 
@@ -108,7 +109,7 @@ BY_ID = {t.id: t for t in THINGS}
 WALL_BY_ID = {t.id: t for t in WALLS}
 
 
-class _Pen:
+class Pen:
     """在格子上畫。座標都是格子編號，頭尾都包含。"""
 
     def __init__(self) -> None:
@@ -136,12 +137,12 @@ class _Pen:
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             around = ImageChops.lighter(around, ImageChops.offset(solid, dx, dy))
         out = Image.new("RGBA", self.image.size)
-        out.paste(_LINE, (0, 0, *self.image.size), around)
+        out.paste(OUTLINE, (0, 0, *self.image.size), around)
         out.alpha_composite(self.image)
         return out
 
 
-def _bed(p: _Pen) -> None:
+def _bed(p: Pen) -> None:
     p.box(0, 2, 2, 12, "#A9713F")
     p.box(27, 5, 29, 12, "#A9713F")
     p.box(3, 8, 26, 10, "#C58B52")
@@ -151,19 +152,19 @@ def _bed(p: _Pen) -> None:
     p.oval(3, 3, 10, 7, "#FFFFFF")
 
 
-def _rug(p: _Pen) -> None:
+def _rug(p: Pen) -> None:
     p.oval(0, 0, 35, 6, "#C9796B")
     p.oval(3, 1, 32, 5, "#EFD9C0")
     p.oval(8, 2, 27, 4, "#C9796B")
 
 
-def _cushion(p: _Pen) -> None:
+def _cushion(p: Pen) -> None:
     p.oval(0, 0, 14, 5, "#D9A441")
     p.oval(2, 0, 12, 3, "#EBC06A")
     p.dots("#A87726", (7, 1))
 
 
-def _plant(p: _Pen) -> None:
+def _plant(p: Pen) -> None:
     for points in (((6, 12), (1, 3), (4, 2)), ((6, 12), (11, 4), (8, 2)), ((5, 12), (6, 0), (8, 12))):
         p.shape("#4F8F57", *points)
     p.dots("#7DB97F", (3, 5), (6, 3), (6, 6), (9, 6), (4, 8))
@@ -171,42 +172,48 @@ def _plant(p: _Pen) -> None:
     p.box(1, 12, 11, 13, "#DB8A61")
 
 
-def _window(p: _Pen) -> None:
+def _window(p: Pen, beat: int = 0) -> None:
     p.oval(0, 0, 18, 18, "#A9713F")
     p.oval(2, 2, 16, 16, "#A8D3EA")
-    p.oval(4, 9, 12, 13, "#FFFFFF")
+    drift = (0, 1, 2, 1, 0, -1)[beat]                              # 雲慢慢飄
+    p.oval(4 + drift, 9, 11 + drift, 13, "#FFFFFF")
     p.oval(10, 4, 14, 8, "#FFE08A")
     p.box(9, 2, 9, 16, "#A9713F")
     p.box(2, 9, 16, 9, "#A9713F")
 
 
-def _tank(p: _Pen) -> None:
+def _tank(p: Pen, beat: int = 0) -> None:
+    x, left = ((4, True), (3, True), (2, True), (4, False), (5, False), (7, False), (9, False), (10, False), (9, True), (8, True), (7, True), (5, True))[beat]
     p.box(0, 0, 21, 14, "#CFE8F1")
     p.box(1, 3, 20, 13, "#86C3DD")
     p.box(1, 12, 20, 13, "#E3CC98")
-    p.oval(4, 5, 8, 8, "#F08A45")
-    p.shape("#F08A45", (8, 6), (10, 5), (10, 8))
-    p.dots("#2B1D17", (5, 6))
+    p.oval(x, 5, x + 4, 8, "#F08A45")
+    tail = (x + 4, x + 6) if left else (x, x - 2)
+    p.shape("#F08A45", (tail[0], 6), (tail[1], 5), (tail[1], 8))
+    p.dots("#2B1D17", (x + 1 if left else x + 3, 6))
     p.oval(13, 8, 16, 10, "#F3D25C")
     p.shape("#4F8F57", (17, 12), (18, 5), (19, 12))
-    p.dots("#FFFFFF", (3, 3), (12, 5), (13, 4))
+    rise = beat % 6
+    p.dots("#FFFFFF", (3, 3), (12, 9 - rise), (13, 4 + (3 - rise) % 6))
     p.box(1, 15, 20, 18, "#8A5A38")
 
 
-def _lamp(p: _Pen) -> None:
+def _lamp(p: Pen) -> None:
     p.shape("#F6D98B", (3, 0), (9, 0), (12, 9), (0, 9))
     p.box(1, 8, 11, 9, "#E0B354")
     p.box(6, 10, 6, 24, "#7A5A44")
     p.box(3, 25, 9, 26, "#7A5A44")
 
 
-def _clock(p: _Pen) -> None:
+def _clock(p: Pen, beat: int = 36) -> None:
     p.oval(0, 0, 10, 10, "#7F9CB5")
     p.oval(2, 2, 8, 8, "#FFFFFF")
-    p.dots("#2B1D17", (5, 3), (5, 4), (5, 5), (6, 5), (7, 5))
+    for turn, far in ((beat % 12 / 12, 3), (beat / 144, 2)):       # 分針、時針：真正的時間
+        for n in range(far + 1):
+            p.dots("#2B1D17", (round(5 + n * math.sin(turn * math.tau)), round(5 - n * math.cos(turn * math.tau))))
 
 
-def _player(p: _Pen) -> None:
+def _player(p: Pen) -> None:
     p.shape("#E0B354", (9, 7), (6, 0), (16, 3))
     p.oval(5, 0, 11, 5, "#F2CF78")
     p.box(11, 5, 12, 9, "#B98631")
@@ -216,14 +223,14 @@ def _player(p: _Pen) -> None:
     p.dots("#F2CF78", (4, 13), (8, 13), (12, 13))
 
 
-def _balls(p: _Pen) -> None:
+def _balls(p: Pen) -> None:
     for n, colour in enumerate(("#D9635A", "#EBC06A", "#6FA4C9", "#7DB97F", "#D9635A", "#EBC06A", "#6FA4C9")):
         p.oval(1 + n * 4 - n // 6, n % 2, 5 + n * 4 - n // 6, 4 + n % 2, colour)
     p.box(0, 4, 28, 11, "#8FB3CF")
     p.box(0, 4, 28, 5, "#B9D2E4")
 
 
-def _fridge(p: _Pen) -> None:
+def _fridge(p: Pen) -> None:
     p.box(0, 0, 12, 19, "#B8D8C8")
     p.box(0, 7, 12, 7, "#7FA894")
     p.box(9, 3, 10, 5, "#FFFFFF")
@@ -231,7 +238,7 @@ def _fridge(p: _Pen) -> None:
     p.dots("#D9635A", (3, 3), (2, 3), (3, 4))
 
 
-def _photo(p: _Pen) -> None:
+def _photo(p: Pen) -> None:
     p.box(0, 0, 18, 13, "#B98631")
     p.box(2, 2, 16, 11, "#F8F0EA")
     for x, colour in ((3, "#E8CBA4"), (8, "#A7CF9A"), (12, "#F2B8C6")):
@@ -239,14 +246,14 @@ def _photo(p: _Pen) -> None:
         p.dots("#2B1D17", (x + 1, 8), (x + 3, 8))
 
 
-def _tent(p: _Pen) -> None:
+def _tent(p: Pen) -> None:
     p.shape("#E8B75B", (15, 0), (16, 0), (31, 23), (0, 23))
     p.shape("#C98B34", (15, 0), (16, 0), (20, 23), (11, 23))
     p.shape("#5A3A28", (15, 8), (16, 8), (20, 23), (11, 23))
     p.dots("#FFF3D0", (7, 16), (5, 20), (24, 16), (26, 20), (11, 11), (21, 11))
 
 
-def _scope(p: _Pen) -> None:
+def _scope(p: Pen) -> None:
     p.box(1, 16, 13, 18, "#5C6B78")
     p.box(10, 5, 12, 16, "#5C6B78")
     p.box(5, 3, 12, 6, "#7F909E")
@@ -256,20 +263,20 @@ def _scope(p: _Pen) -> None:
     p.dots("#D77FA1", (5, 11), (6, 11))
 
 
-def _table(p: _Pen, top: str, feet: int) -> None:
+def _table(p: Pen, top: str, feet: int) -> None:
     p.box(0, 4, 22, 7, top)
     for x in (2, 18):
         p.box(x, 8, x + 2, feet, "#8A5A38")
 
 
-def _cards(p: _Pen) -> None:
+def _cards(p: Pen) -> None:
     _table(p, "#3F7A5A", 13)
     for x, colour in ((3, "#C0392B"), (9, "#2B1D17"), (15, "#C0392B")):
         p.box(x, 0, x + 4, 5, "#FFFFFF")
         p.dots(colour, (x + 2, 1), (x + 1, 2), (x + 2, 2), (x + 3, 2), (x + 2, 3))
 
 
-def _tiles(p: _Pen) -> None:
+def _tiles(p: Pen) -> None:
     for x, y in ((0, 9), (7, 9), (14, 9), (7, 0)):
         p.box(x, y, x + 6, y + 6, "#FBF7EA")
         p.box(x, y + 7, x + 6, y + 7, "#2E8B62")
@@ -282,20 +289,20 @@ def _tiles(p: _Pen) -> None:
     p.dots("#FBF7EA", (17, 12), (10, 3))
 
 
-def _board(p: _Pen) -> None:
+def _board(p: Pen) -> None:
     _table(p, "#D9A864", 12)
     p.box(1, 3, 21, 4, "#E9C48A")
     for x, colour in ((3, "#2B2B2B"), (8, "#FFFFFF"), (13, "#2B2B2B"), (17, "#FFFFFF")):
         p.oval(x, 1, x + 3, 3, colour)
 
 
-def _flag(p: _Pen) -> None:
+def _flag(p: Pen) -> None:
     p.shape("#D8453A", (3, 0), (11, 4), (3, 8))
     p.box(2, 0, 2, 16, "#5A3A28")
     p.oval(0, 15, 6, 19, "#A8B8C0")
 
 
-def _shelf(p: _Pen) -> None:
+def _shelf(p: Pen) -> None:
     p.box(0, 0, 19, 24, "#A9713F")
     colours = "#C9584C", "#5E8FB5", "#E0B354", "#6FA277", "#A98BBF", "#E9E2D4"
     for row in range(3):
@@ -305,21 +312,21 @@ def _shelf(p: _Pen) -> None:
             p.box(2 + n * 3, top + (n + row) % 2, 4 + n * 3, top + 5, colours[(n * 2 + row) % 6])
 
 
-def _frame(p: _Pen) -> None:
+def _frame(p: Pen) -> None:
     p.box(0, 0, 14, 14, "#5A3A28")
     p.box(1, 1, 13, 13, "#FFFFFF")
     for x0, y0, x1, y1 in ((3, 4, 5, 5), (8, 4, 10, 5), (2, 6, 11, 7), (3, 8, 10, 8), (4, 9, 9, 9), (5, 10, 8, 10), (6, 11, 7, 11)):
         p.box(x0, y0, x1, y1, "#B5525F")
 
 
-def _dice(p: _Pen) -> None:
+def _dice(p: Pen) -> None:
     p.box(0, 0, 11, 11, "#FFFFFF")
     p.box(0, 10, 11, 11, "#D8D3CC")
     for x, y in ((2, 2), (8, 2), (5, 5), (2, 8), (8, 8)):
         p.box(x, y, x + 1, y + (0 if y == 8 else 1), "#C0392B" if (x, y) == (5, 5) else "#2B1D17")
 
 
-def _slot(p: _Pen) -> None:
+def _slot(p: Pen) -> None:
     p.box(0, 2, 13, 21, "#8E3B4A")
     p.box(3, 0, 10, 2, "#E0B354")
     p.box(2, 5, 11, 11, "#FFFFFF")
@@ -331,14 +338,14 @@ def _slot(p: _Pen) -> None:
     p.oval(14, 3, 16, 5, "#D8453A")
 
 
-def _lens(p: _Pen) -> None:
+def _lens(p: Pen) -> None:
     p.oval(0, 0, 12, 12, "#8A5A38")
     p.oval(2, 2, 10, 10, "#CFE8F1")
     p.dots("#FFFFFF", (4, 4), (5, 3), (4, 5))
     p.box(5, 12, 7, 17, "#8A5A38")
 
 
-def _mailbox(p: _Pen) -> None:
+def _mailbox(p: Pen) -> None:
     p.box(5, 10, 7, 20, "#8A5A38")
     p.box(0, 2, 12, 10, "#C9584C")
     p.box(1, 1, 11, 1, "#C9584C")
@@ -347,7 +354,7 @@ def _mailbox(p: _Pen) -> None:
     p.box(10, 0, 11, 4, "#E0B354")
 
 
-def _trophy(p: _Pen) -> None:
+def _trophy(p: Pen) -> None:
     p.box(0, 1, 12, 5, "#D9A441")
     p.box(2, 2, 10, 4, "#F6D67A")
     p.box(3, 0, 9, 8, "#EBC06A")
@@ -356,7 +363,7 @@ def _trophy(p: _Pen) -> None:
     p.box(2, 12, 10, 15, "#6E4527")
 
 
-def _medals(p: _Pen) -> None:
+def _medals(p: Pen) -> None:
     p.box(0, 0, 20, 1, "#8A5A38")
     for x, ribbon, medal in ((1, "#4F7FB0", "#C9D1D6"), (8, "#C9584C", "#F0C75A"), (15, "#5F9A6B", "#D29A6A")):
         p.shape(ribbon, (x, 2), (x + 4, 2), (x + 2, 7))
@@ -364,13 +371,13 @@ def _medals(p: _Pen) -> None:
         p.dots("#FFFFFF", (x + 1, 8))
 
 
-def _arcade(p: _Pen) -> None:
+def _arcade(p: Pen, beat: int = 0) -> None:
     p.box(0, 0, 14, 27, "#4B4A73")
     p.box(1, 1, 13, 4, "#F0C75A")
     p.box(3, 2, 11, 3, "#C9584C")
     p.box(2, 6, 12, 14, "#1F2A33")
-    p.dots("#7DD3A0", (4, 8), (6, 8), (8, 8), (10, 8), (5, 9), (7, 9), (9, 9))
-    p.dots("#F6D67A", (7, 13), (7, 11))
+    p.dots("#7DD3A0", *((x + beat % 2, y) for x, y in ((3, 8), (5, 8), (7, 8), (9, 8), (4, 9), (6, 9), (8, 9))))
+    p.dots("#F6D67A", (6 + beat % 2, 13), (7, 12 - beat % 3))
     p.box(0, 16, 14, 19, "#6B6A9C")
     p.box(3, 15, 3, 17, "#D9D5CC")
     p.dots("#D8453A", (3, 15))
@@ -378,7 +385,7 @@ def _arcade(p: _Pen) -> None:
     p.box(5, 22, 9, 24, "#34335A")
 
 
-def _lantern(p: _Pen) -> None:
+def _lantern(p: Pen) -> None:
     p.box(5, 0, 5, 2, "#B98631")
     p.oval(0, 3, 10, 12, "#D8453A")
     p.box(3, 2, 7, 3, "#E0B354")
@@ -387,14 +394,14 @@ def _lantern(p: _Pen) -> None:
     p.box(5, 13, 5, 16, "#E0B354")
 
 
-def _moon(p: _Pen) -> None:
+def _moon(p: Pen) -> None:
     p.oval(0, 0, 14, 14, "#F6D98B")
     p.oval(3, 3, 6, 6, "#E8C168")
     p.oval(8, 8, 11, 11, "#E8C168")
     p.oval(9, 3, 11, 5, "#E8C168")
 
 
-def _pumpkin(p: _Pen) -> None:
+def _pumpkin(p: Pen) -> None:
     p.box(6, 0, 8, 2, "#4F8F57")
     p.oval(0, 2, 14, 12, "#E9812F")
     p.oval(4, 2, 10, 12, "#F29A4B")
@@ -404,28 +411,39 @@ def _pumpkin(p: _Pen) -> None:
     p.dots("#5A2C10", (3, 8), (11, 8))
 
 
-def _tree(p: _Pen) -> None:
+def _tree(p: Pen, beat: int = 0) -> None:
     p.box(9, 24, 11, 28, "#8A5A38")
     for top, wide in ((13, 10), (8, 8), (3, 6)):
         p.shape("#3F7F55", (10, top - 2), (10 + wide, top + 10), (10 - wide, top + 10))
-    p.dots("#D8453A", (6, 21), (14, 19), (9, 15), (12, 11))
-    p.dots("#F6D67A", (13, 22), (7, 17), (11, 17), (8, 11), (4, 23), (16, 23))
+    lights = "#D8453A", "#F6D67A"
+    p.dots(lights[beat % 2], (6, 21), (14, 19), (9, 15), (12, 11))
+    p.dots(lights[1 - beat % 2], (13, 22), (7, 17), (11, 17), (8, 11), (4, 23), (16, 23))
     p.shape("#F6D67A", (10, 0), (12, 3), (8, 3))
 
 
-_DRAW: dict[str, Callable[[_Pen], None]] = {
+_DRAW: dict[str, Callable[..., None]] = {
     "bed": _bed, "rug": _rug, "cushion": _cushion, "plant": _plant, "window": _window, "tank": _tank, "lamp": _lamp,
     "clock": _clock, "player": _player, "balls": _balls, "fridge": _fridge, "photo": _photo, "tent": _tent, "scope": _scope,
     "cards": _cards, "tiles": _tiles, "board": _board, "flag": _flag, "shelf": _shelf, "frame": _frame, "dice": _dice,
     "slot": _slot, "lens": _lens, "mailbox": _mailbox, "trophy": _trophy, "medals": _medals, "arcade": _arcade, "lantern": _lantern, "moon": _moon,
     "pumpkin": _pumpkin, "tree": _tree}
 
+#: 會動的家具有幾種樣子（`picture` 的 `beat`）；時鐘是十二小時、每五分鐘一種
+BEATS = {"tank": 12, "window": 6, "arcade": 6, "tree": 2, "clock": 144}
 
-@lru_cache(maxsize=None)
-def picture(thing_id: str) -> Any:
+
+def beat_of(thing_id: str, step: int, hour: int, minute: int) -> int:
+    """現在是第幾種樣子；不會動的是 -1。`step` 大約半秒加 1。"""
+    if thing_id == "clock":
+        return hour % 12 * 12 + minute // 5
+    return step // (12 if thing_id == "window" else 1) % BEATS[thing_id] if thing_id in BEATS else -1
+
+
+@lru_cache(maxsize=512)
+def picture(thing_id: str, beat: int = -1) -> Any:
     """一件家具（每格 1 點的 Pillow 圖，四邊多 1 格外框，空白切掉）。"""
-    pen = _Pen()
-    _DRAW[thing_id](pen)
+    pen = Pen()
+    _DRAW[thing_id](pen, *(() if beat < 0 else (beat,)))
     image = pen.outlined()
     return image.crop(image.getbbox())
 
@@ -507,10 +525,10 @@ def tinted(image: Any, light: str) -> Any:
     return out
 
 
-@lru_cache(maxsize=None)
-def lit_picture(thing_id: str, light: str) -> Any:
+@lru_cache(maxsize=512)
+def lit_picture(thing_id: str, light: str, beat: int = -1) -> Any:
     """一件家具在這個時候的樣子，連同影子（下面多一列，見 `grounded`）。"""
-    image = picture(thing_id)
+    image = picture(thing_id, beat)
     if thing_id == "window" and light in _SKY:
         from PIL import Image
         inside = image

@@ -13,6 +13,8 @@ from __future__ import annotations
 import random
 from typing import Optional
 
+from ..cards.players import FRIENDS
+
 RULES = (__doc__ or "").split("規則(畫面上的「規則」按鈕顯示同一份):")[1].strip()
 SUSPECTS = ("主廚阿德", "園丁小林", "管家老周", "鋼琴老師", "推理小說家", "退休船長")
 TOOLS = ("湯匙", "叉子", "筷子", "吸管", "紙盤", "隔熱手套")
@@ -20,7 +22,7 @@ ROOMS = ("大廳", "廚房", "書房", "花園", "溫室", "琴房", "餐廳", "
 CATEGORIES = (SUSPECTS, TOOLS, ROOMS)
 ALL_CARDS = SUSPECTS + TOOLS + ROOMS
 PLAYERS = 4
-NAMES = ("你", "右家", "對家", "左家")
+NAMES = ("你", *(friend.name for friend in FRIENDS))         # 你、右家、對家、左家
 
 
 class Knowledge:

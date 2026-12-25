@@ -9,9 +9,10 @@ from __future__ import annotations
 import random
 from typing import Any, Optional
 
-from .. import game_art
+from .. import cardart, game_art
 from ..game_window import FONT, ScaledGameWindow
 from . import deduction as dd
+from . import deduction_art
 
 AI_DELAY_MS = 900
 _INK, _QUIET = "#3e2f22", "#8a7a63"
@@ -122,6 +123,10 @@ class DeductionWindow(ScaledGameWindow):
     def _text(self, x: float, y: float, text: str, size: float, colour: str = _INK, *, bold: bool = False, anchor: Any = "w", width: float = 0) -> None:
         self.cv.create_text(x, y, text=text, fill=colour, anchor=anchor, width=width * self.s, font=(FONT, self.fs(size), "bold" if bold else "normal"))
 
+    def _icon(self, x: float, y: float, size: float, card: str, faded: bool = False) -> None:
+        px = cardart.px(self, size)
+        cardart.draw_image(self, x, y, deduction_art.icon(card, px, faded), px)
+
     def render_scene(self) -> None:
         self._choices()
         self._log()
@@ -137,11 +142,15 @@ class DeductionWindow(ScaledGameWindow):
             for j, card in enumerate(cat):
                 y, on, mine = 54 + j * 31, self.pick[k] == card, card in g.hands[0]
                 cv.create_rectangle(x, y, x + 148, y + 27, fill="#8c3f35" if on else "#fffaf0", outline="#8c3f35" if on else "#d8c7a1")
-                self._text(x + 10, y + 14, card, 12, "#ffffff" if on else _QUIET if mine else _INK, bold=on)
+                self._icon(x + 5, y + 2, 23, card, mine and not on)
+                self._text(x + 33, y + 14, card, 12, "#ffffff" if on else _QUIET if mine else _INK, bold=on)
                 if mine:
                     self._text(x + 140, y + 14, "你的牌", 9.5, "#f0cfc6" if on else _QUIET, anchor="e")
                 self.hit(x, y, x + 148, y + 27, lambda k=k, card=card: self.choose(k, card))
         who, tool, room = self.pick
+        game_art.draw_panel(self, 28, 248, 304, 82, "#fffaf0", "#f6ead0", "#d8c7a1")          # 現在猜的這一幕
+        for k, card in enumerate((who, tool, room)):
+            self._icon(56 + k * 96, 257, 60, card)
         self._text(32, 352, f"{who}在{room}用{tool}", 14.5, bold=True, width=270)
         can_ask = yours and not self.asked
         self._text(32, 390, "選好就問別人有沒有這三張牌" if can_ask else "看完線索了，換下一家或指認" if yours else "等別人推理", 11, _QUIET)
@@ -176,7 +185,8 @@ class DeductionWindow(ScaledGameWindow):
             if card in (dd.TOOLS[0], dd.ROOMS[0]):
                 y += 7
             left = card in possible
-            self._text(x0 + 18, y + rh / 2, card, 12, _INK if left else "#b3a488", bold=left)
+            self._icon(x0 + 16, y + 1.5, 23, card, not left)
+            self._text(x0 + 46, y + rh / 2, card, 12, _INK if left else "#b3a488", bold=left)
             for p in range(dd.PLAYERS):
                 x, has = first + p * cell, known.has[card][p]
                 mark = "✓" if has else "✕" if has is False else g.notes.get((card, p), "")

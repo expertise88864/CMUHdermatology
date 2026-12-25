@@ -144,13 +144,14 @@ class PetCard(ttk.Frame):
                  for n, p in enumerate(state.pets)]
         have, total = model.dex_progress(state)
         goal = next_goal(state, self._pet._now())
-        light = furniture.light_at(self._pet._now().hour)
-        seen = (light, now, goal, looks, self._chosen, pet.name, pet.bond, have, total, repr(state.nest))
+        at = self._pet._now()
+        light, clock = furniture.light_at(at.hour), (at.hour, at.minute // 5 * 5)
+        seen = (light, clock, now, goal, looks, self._chosen, pet.name, pet.bond, have, total, repr(state.nest))
         if seen == self._seen:
             return
         self._seen = seen
         from PIL import ImageTk
-        picture, self._spans = nest.picture(state.nest, looks, self._k, self._chosen, light)
+        picture, self._spans = nest.picture(state.nest, looks, self._k, self._chosen, light, clock)
         self._photo = ImageTk.PhotoImage(picture, master=self)
         self._scene.configure(image=self._photo)
         self._name.configure(text=pet.name)

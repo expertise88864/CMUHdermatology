@@ -7,7 +7,7 @@ import pytest
 
 from cmuh_common import game_launcher, game_table, paths
 from cmuh_common.desk_pet import furniture, nest, sprites
-from cmuh_common.tablegames import bridge_ui
+from cmuh_common.tablegames import bridge_ui, deduction, deduction_art, mahjong, mahjong_ui
 
 
 @pytest.fixture
@@ -223,3 +223,44 @@ def test_lamps_shine_at_night_and_the_window_lets_the_sun_in():
     look = [(sprites.Look(stage=4), False)]
     day, night = (nest.picture(nest.fresh(), look, 1, light=light)[0] for light in (furniture.DAY, furniture.NIGHT))
     assert day.convert("L").resize((1, 1)).getpixel((0, 0)) > night.convert("L").resize((1, 1)).getpixel((0, 0))
+
+
+def test_a_full_mahjong_table_has_no_tile_on_top_of_another(play, monkeypatch):
+    w = play("mahjong")
+    w.cancel()
+    game, boxes = w.game, []
+    game.turn, game.phase, game.last_discard = 1, "discard", None
+    for p in range(4):
+        game.discards[p] = list(range(24))
+        game.melds[p] = [mahjong.Meld("pung", [t] * 3) for t in range(3)]
+        game.hands[p] = list(range(7))
+        game.flowers[p] = [34, 35]
+    plates = []
+    monkeypatch.setattr(w, "_tile", lambda x, y, _t, width=mahjong_ui.TW, height=mahjong_ui.TH, **_k: boxes.append((x, y, x + width, y + height)))
+    monkeypatch.setattr(game_table, "seat", lambda _w, x, y, width, *_a, **_k: plates.append((x, y, x + width, y + game_table.SEAT_H)))
+    w.render()
+    middle = (w.W / 2 - 92, mahjong_ui.MIDDLE - 92, w.W / 2 + 92, mahjong_ui.MIDDLE + 92)
+    everything = [*boxes, *plates, middle]
+    assert len(plates) == 4 and len(boxes) == 4 * (24 + 9 + 7 + 2)
+    for k, a in enumerate(everything):
+        assert a[0] >= 18 and a[1] >= 18 and a[2] <= w.W - 18 and a[3] <= w.H - 18
+        for b in everything[k + 1:]:
+            assert a[2] <= b[0] + 1 or b[2] <= a[0] + 1 or a[3] <= b[1] + 4 or b[3] <= a[1] + 4, (a, b)       # 直排的牌背本來就疊一點邊
+
+
+def test_the_end_of_a_mahjong_hand_shows_who_won_and_the_scores(play):
+    w = play("mahjong")
+    w.cancel()
+    w.game.hands[2] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 27]
+    w.game.last_discard = (0, 27)
+    w.game._finish(2, 0)
+    w.render()
+    words = [w.cv.itemcget(item, "text") for item in w.cv.find_all() if w.cv.type(item) == "text"]
+    assert any(word.startswith("老穩胡你的牌") for word in words)
+    assert sum(any(word.startswith(f"{name}　") for word in words) for name in mahjong.NAMES) == 4
+
+
+def test_every_card_of_the_dinner_mystery_has_its_own_picture():
+    pictures = {deduction_art.icon(card, 32).tobytes() for card in deduction.ALL_CARDS}
+    assert len(pictures) == len(deduction.ALL_CARDS) == len(deduction_art.DRAW)
+    assert deduction_art.icon("大廳", 27, True).size == (27, 27)

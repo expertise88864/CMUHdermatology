@@ -15,9 +15,9 @@ from ..game_review import Review, Turn, xiangqi as find_turn
 from ..game_window import FONT, ScaledGameWindow, keep_buttons
 from . import xiangqi as xq
 
-GAP = 58
-X0, Y0 = 60, 40
-BOARD_M = 34                     # 木紋棋盤四周的邊(棋子半徑約 25,邊上的子不會超出棋盤)
+GAP = 57
+X0, Y0 = 74, 61.5
+BOARD_M = 45.5                   # 木紋棋盤四周的邊：邊上的子不會壓到木框；上下和右邊的面板切齊
 
 
 class XiangqiWindow(ScaledGameWindow):

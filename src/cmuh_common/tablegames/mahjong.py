@@ -20,9 +20,11 @@ from collections import Counter
 from functools import lru_cache
 from typing import Optional
 
+from ..cards.players import FRIENDS
+
 RULES = (__doc__ or "").split("規則(畫面上的「規則」按鈕顯示同一份):")[1].strip()
 PLAYERS = 4
-NAMES = ("你", "右家", "對家", "左家")
+NAMES = ("你", *(friend.name for friend in FRIENDS))         # 你、右家、對家、左家；和撲克牌是同一群牌友
 BASE, PER_TAI = 10, 5
 # 牌的編號:0–8 萬、9–17 筒、18–26 條、27–33 東南西北中發白、34–41 花(春夏秋冬梅蘭竹菊)
 SUIT_NAMES = ("萬", "筒", "條")

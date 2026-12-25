@@ -11,10 +11,12 @@ from typing import Optional
 
 from .. import cardart, game_art, game_table
 from ..cards.deck import Card
+from ..cards.players import FRIENDS
 from ..game_window import FONT, ScaledGameWindow
 from . import bridge as br
 
-SEAT_W = 150
+SEAT_W = 176
+NAMES = ("你", *(friend.name for friend in FRIENDS))         # 南、西、北（同伴）、東
 CW, CH = 62, 88
 AI_DELAY_MS = 650
 
@@ -91,7 +93,7 @@ class BridgeWindow(ScaledGameWindow):
                 self.say("輪到你叫牌：點中間的叫品，或 Pass。")
                 self.render()
                 return
-            self.say(f"{br.SEATS[g.turn]}家叫牌中…")
+            self.say(f"{NAMES[g.turn]}（{br.SEATS[g.turn]}）叫牌中…")
             self.later(AI_DELAY_MS, self._ai_bid)
             return
         if self._human_controls(g.turn):
@@ -99,7 +101,7 @@ class BridgeWindow(ScaledGameWindow):
             self.say(f"輪到{who}出牌：點發亮的牌。")
             self.render()
             return
-        self.say(f"{br.SEATS[g.turn]}家出牌中…")
+        self.say(f"{NAMES[g.turn]}（{br.SEATS[g.turn]}）出牌中…")
         self.later(AI_DELAY_MS, self._ai_play)
 
     def _ai_bid(self) -> None:
@@ -186,12 +188,12 @@ class BridgeWindow(ScaledGameWindow):
         north_up = dummy_up and g.dummy == 2                 # 夢家攤牌了才看得到
         gap = 42
         self._hand_row(0, W / 2 - (len(g.hands[0]) - 1) * gap / 2 - CW / 2, H - CH - 30, True, gap)
-        self._hand_row(2, W / 2 - 366 + SEAT_W + 16, 26, north_up, gap)
+        self._hand_row(2, W / 2 - 366 + SEAT_W + 16, 26, north_up, *((gap,) if north_up else (24, .6)))
         self._hand_col(1, 30, 182, dummy_up and g.dummy == 1)
         self._hand_col(3, W - 30 - CW * .75, 182, dummy_up and g.dummy == 3)
         for p, (x, y) in {0: (28, H - CH - 92), 1: (28, 124), 2: (W / 2 - 366, 46), 3: (W - 28 - SEAT_W, 124)}.items():
-            role = "" if g.declarer is None else "莊家" if p == g.declarer else "夢家" if p == g.dummy else ""
-            game_table.seat(self, x, y, SEAT_W, p, f"{br.SEATS[p]}{'　你' if p == 0 else ''}", role,
+            role = "" if g.declarer is None else "　莊家" if p == g.declarer else "　夢家" if p == g.dummy else ""
+            game_table.seat(self, x, y, SEAT_W, p, NAMES[p], f"{br.SEATS[p]}{'　你的同伴' if p == 2 else ''}{role}",
                             turn=g.phase != "over" and g.turn == p)
         # 中間
         cx, cy = W / 2, H / 2 - 10
@@ -218,7 +220,8 @@ class BridgeWindow(ScaledGameWindow):
         top = 148
         game_art.draw_panel(self, cx - 215, top, 430, 142, "#1d5440", "#133c2d", "#5f9c80")
         for j in range(4):
-            cv.create_text(cx - 150 + j * 100, top + 20, text=br.SEATS[(j + g.dealer) % 4], fill="#ffe082", font=(FONT, self.fs(11), "bold"))
+            p = (j + g.dealer) % 4
+            cv.create_text(cx - 150 + j * 100, top + 20, text=f"{br.SEATS[p]}　{NAMES[p]}", fill="#ffe082", font=(FONT, self.fs(11), "bold"))
         cv.create_line(cx - 200, top + 36, cx + 200, top + 36, fill="#3f7d63")
         kept = g.bids[len(g.bids) // 4 * 4 - 12:] if len(g.bids) >= 16 else g.bids     # 最多四排，一次捲掉整排
         for k, (_p, b) in enumerate(kept):
@@ -233,6 +236,10 @@ class BridgeWindow(ScaledGameWindow):
                 game_table.button(self, cx - 215 + st * 68, 304 + (lv - 1) * 36, 62, 31, br.bid_text(b),
                                   (lambda b=b: self.bid(b)) if g.legal_bid(b) else None, size=11.5, ink="#c62828" if st in (1, 2) else "")
         game_table.button(self, cx + 131, 304, 84, 45, "Pass", lambda: self.bid(None), tone=game_table.GOLD, on=True, size=13)
+        hand, long = g.hands[0], max(range(4), key=lambda s: (br.suit_len(g.hands[0], s), s))
+        for k, (label, value) in enumerate((("大牌點", str(br.hcp(hand))), ("最長花色", f"{br.STRAINS[long]} {br.suit_len(hand, long)} 張"))):
+            cv.create_text(cx + 173, 378 + k * 58, text=label, fill="#c4dccf", font=(FONT, self.fs(9.5)))
+            cv.create_text(cx + 173, 400 + k * 58, text=value, fill="#ffffff", font=(FONT, self.fs(14), "bold"))
 
     def scene_ready(self) -> None:
         """剛出的牌從那一家滑到桌上。"""
