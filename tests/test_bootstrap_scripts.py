@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PS1 = ROOT / "scripts" / "setup_windows.ps1"
-BATS = {"第一次執行先點我.bat": "Full", "安裝Python.bat": "Python"}
+BATS = {"第一次執行先點我.bat": "Open", "安裝Python.bat": "Python"}
 windows = pytest.mark.skipif(os.name != "nt", reason="要真的跑 cmd.exe／PowerShell")
 
 
@@ -282,6 +282,112 @@ def test_wrapper_passes_the_folder_as_data_and_keeps_the_exit_code(tmp_path, nam
     p = subprocess.run([str(app / name)], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     assert p.returncode == 1                                       # 失敗要看得出來
     assert (app / "seen.txt").read_text(encoding="utf-8") == f"{mode}|{app}\\"
+
+
+# ── 安裝視窗 ──
+def _window(tmp_path, steps, code, exit_code=0, **env):
+    """真的開視窗程式（放在螢幕外）、真的跑一個子程式，但那個子程式只印出假的進度，不安裝任何東西。"""
+    text = PS1.read_text(encoding="utf-8-sig")
+    real = "try {\n    Invoke-Setup\n"
+    text = text.replace("\r\n", "\n")
+    assert text.count(real) == 1
+    said = "; ".join(f"Write-Host '{line}'" for line in steps)
+    fake = tmp_path / "setup_windows.ps1"
+    fake.write_text(text.replace(real, f"try {{\n    {said}; exit {exit_code}\n"), encoding="utf-8-sig")
+    run = tmp_path / "run.ps1"
+    run.write_text(f"""$env:CMUH_SETUP_LOAD_ONLY = '1'
+. '{fake}'
+$env:CMUH_SETUP_LOAD_ONLY = ''
+function Start-Process {{ $script:asked += ,($args -join ' ') }}
+$script:asked = @()
+function Set-AutoStart([string]$AppDir, [string[]]$Keys) {{ $script:asked += "auto:$($Keys -join ',')"; return $script:allow }}
+$script:allow = $true
+$w = New-SetupWindow
+$w.Form.StartPosition = 'Manual'; $w.Form.Location = New-Object Drawing.Point 20000, 0; $w.Form.ShowInTaskbar = $false
+$w.Form.Show()
+function Wait-End {{ foreach ($i in 1..600) {{ & $w.Tick; [Windows.Forms.Application]::DoEvents(); if (-not $w.View.Child) {{ return }}; Start-Sleep -Milliseconds 50 }}; throw 'timeout' }}
+{code}
+""", encoding="utf-8-sig")
+    p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", str(run)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env={**os.environ, **env})
+    assert p.returncode == 0, p.stdout + p.stderr
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+@windows
+def test_the_setup_window_follows_the_installer_and_opens_the_program(tmp_path):
+    app = tmp_path / "程式 (1)"
+    (app / "settings").mkdir(parents=True)
+    (app / "settings" / "python_path.txt").write_text("C:\\Py\\python.exe", encoding="utf-8")
+    got = _window(tmp_path, ["[1/5] 程式檔", f"@app {app}", "[4/5] 桌面捷徑", "@ready", "[5/5] 大型套件", "      完成。"], """
+& $w.Start; $busy = $w.Go.Enabled; Wait-End
+$text = $w.Go.Text; $w.Go.PerformClick()
+ConvertTo-Json @{ percent = $w.View.Percent; busy = $busy; step = $w.State.Step; result = $w.State.Result; app = $w.State.App; text = $text; asked = @($script:asked); closed = $w.Form.IsDisposed } -Compress""")
+    assert (got["busy"], got["step"], got["result"], got["app"], got["text"]) == (False, 5, "ok", str(app), "開啟主程式")
+    assert got["asked"][0] == "auto:main" and "pythonw.exe" in got["asked"][1] and "中國醫皮膚科主程式.pyw" in got["asked"][1]
+    assert got["closed"] and got["percent"] == 100
+
+
+@windows
+def test_the_bar_only_moves_forward_and_nothing_covers_the_words(tmp_path):
+    got = _window(tmp_path, [], """
+$n = 1..5 | ForEach-Object { $s = $_; foreach ($t in 0, 5, 30, 300, 9000) { Get-SetupPercent $s $t '' } }
+ConvertTo-Json @{ percents = @($n); before = (Get-SetupPercent 0 9 ''); done = (Get-SetupPercent 5 1 'ok'); above = $w.Steps.Bottom; note = $w.Note.Top; under = $w.Note.Bottom; go = $w.Go.Top } -Compress""")
+    percents = got["percents"]
+    assert percents == sorted(percents) and percents[0] == got["before"] == 0 and percents[-1] < 100 == got["done"]
+    assert got["above"] <= got["note"] and got["under"] <= got["go"]                 # 外審：先加的會蓋住後加的
+
+
+@windows
+def test_a_failed_setup_says_why_and_can_be_tried_again(tmp_path):
+    got = _window(tmp_path, ["[3/5] 必要套件", "[沒有完成] 套件安裝失敗。連不到套件網站。", "紀錄檔：C:\\x\\python_setup.log"], """
+& $w.Start; Wait-End; $first = $w.Note.Text; $text = $w.Go.Text
+$w.Go.PerformClick(); $again = [bool]$w.View.Child; Wait-End
+ConvertTo-Json @{ first = $first; text = $text; again = $again; result = $w.State.Result; asked = @($script:asked) } -Compress""", exit_code=1)
+    assert "連不到套件網站" in got["first"] and "python_setup.log" in got["first"]
+    assert got["text"] == "再試一次" and got["again"] and got["result"] == "bad" and got["asked"] == []
+
+
+@windows
+def test_refusing_the_windows_question_still_lets_the_program_open(tmp_path):
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "settings" / "python_path.txt").write_text("C:\\Py\\python.exe", encoding="utf-8")
+    got = _window(tmp_path, ["[1/5] 程式檔", f"@app {tmp_path}", "@ready"], """
+$script:allow = $false; $w.Checks['clock'].Checked = $true
+& $w.Start; Wait-End; $w.Go.PerformClick(); $stays = -not $w.Form.IsDisposed; $said = $w.Note.Text; $w.Go.PerformClick()
+ConvertTo-Json @{ said = $said; stays = $stays; closed = $w.Form.IsDisposed; asked = @($script:asked) } -Compress""")
+    assert got["stays"] and got["closed"] and "安裝開機自動啟動.cmd" in got["said"]
+    assert got["asked"][0] == "auto:main,clock" and len(got["asked"]) == 2          # 只問一次
+
+
+@windows
+@pytest.mark.parametrize("window, opened", [("[void]$w.Form.ShowDialog()", True), ("exit 5", False)])
+def test_opening_reports_whether_the_window_came_up(tmp_path, window, opened):
+    text = PS1.read_text(encoding="utf-8-sig")
+    call = "if ($Mode -eq 'Window') { Show-SetupWindow; exit 0 }"
+    assert text.count(call) == 1
+    shown = ("if ($Mode -eq 'Window') { $w = New-SetupWindow; $w.Form.StartPosition = 'Manual'; $w.Form.Location = New-Object Drawing.Point 20000, 0; "
+             "$t = New-Object Windows.Forms.Timer; $t.Interval = 3000; $t.Add_Tick({ $w.Form.Close() }); $t.Start(); " + window + "; exit 0 }")
+    fake = tmp_path / "setup_windows.ps1"
+    fake.write_text(text.replace(call, shown).replace("if (Open-SetupWindow) { exit 0 }", "Write-Host \"opened=$(Open-SetupWindow)\"; exit 0"),
+                    encoding="utf-8-sig")
+    p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(fake), "-Mode", "Open"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert f"opened={opened}" in p.stdout, p.stdout + p.stderr
+
+
+def test_without_a_window_the_console_installs_instead():
+    text = PS1.read_text(encoding="utf-8-sig")
+    tail = text[text.index("if ($env:CMUH_SETUP_LOAD_ONLY)"):]
+    assert tail.index("Show-SetupWindow") < tail.index("if (Open-SetupWindow) { exit 0 }") < tail.index("$Mode = 'Full'") < tail.index("Invoke-Setup")
+
+
+def test_autostart_can_be_turned_on_by_the_setup_window_without_touching_the_others():
+    text = (ROOT / "維護工具" / "安裝開機自動啟動.ps1").read_text(encoding="utf-8-sig")
+    apply = text[text.index("# === 套用設定 ==="):]
+    assert "if ($wanted -and $p.Key -notin $wanted) { continue }" in apply
+    assert text.index("if (-not $wanted) {") < text.index("New-Object System.Windows.Forms.Form") < text.index("# === 套用設定 ===")
+    assert "-UserId $user" in apply and "[string]$User = ''" in text                 # 替登入的人設定，不是替同意的管理員
 
 
 def test_autostart_uses_the_python_the_packages_went_into():

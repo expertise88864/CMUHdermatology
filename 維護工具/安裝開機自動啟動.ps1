@@ -1,6 +1,9 @@
 ﻿# -*- coding: utf-8 -*-
 # 安裝開機自動啟動 — 三個程式可勾選哪些要在登入時自動啟動。
 # 必須存成 UTF-8 with BOM。
+#   -Enable main,clock,consult  不開視窗，直接啟用這幾個，其他的不動（安裝視窗用；已經是系統管理員）
+#   -User 網域\帳號            要替誰啟用（用別的系統管理員帳號同意時，不能變成那個人）
+param([string]$Enable = '', [string]$User = '')
 
 $ErrorActionPreference = 'Stop'
 chcp 65001 > $null
@@ -13,7 +16,8 @@ $scriptDir = Split-Path -Parent $PSCommandPath
 if (-not (Get-ChildItem -LiteralPath $scriptDir -Filter '*.pyw' -ErrorAction SilentlyContinue)) {
     $scriptDir = Split-Path -Parent $scriptDir
 }
-$user      = "$env:USERDOMAIN\$env:USERNAME"
+if (-not $User) { $User = "$env:USERDOMAIN\$env:USERNAME" }
+$wanted = @($Enable -split ',' | Where-Object { $_ })
 
 # === 三個目標程式定義 ===
 # defaultChecked：主程式預設勾選（每台電腦都要）；打卡、會診查詢預設不勾
@@ -51,7 +55,8 @@ $programs = @(
 # === 檢查 .pyw 存在 ===
 foreach ($p in $programs) {
     $pywPath = Join-Path $scriptDir $p.Pyw
-    if (-not (Test-Path $pywPath)) {
+    if (-not (Test-Path -LiteralPath $pywPath)) {
+        if ($wanted) { exit 1 }
         [System.Windows.Forms.MessageBox]::Show(
             "找不到主程式檔案：`n$pywPath`n`n請確認程式資料夾完整（.pyw 在程式資料夾，這支 .ps1 在程式資料夾或它的「維護工具」子資料夾）。",
             '錯誤', 'OK', 'Error') | Out-Null
@@ -81,6 +86,7 @@ if (-not $pythonw) {
     if (Test-Path $embed) { $pythonw = $embed }
 }
 if (-not $pythonw) {
+    if ($wanted) { exit 1 }
     [System.Windows.Forms.MessageBox]::Show(
         "找不到 pythonw.exe`n`n請先執行程式資料夾的 第一次執行先點我.bat。",
         '錯誤', 'OK', 'Error') | Out-Null
@@ -96,6 +102,7 @@ foreach ($p in $programs) {
     $p | Add-Member -NotePropertyName InitialChecked -NotePropertyValue ([bool]$checked)
 }
 
+if (-not $wanted) {
 # === 建立 GUI ===
 # 注意：之前 Size=560x420 在某些 DPI / Chinese font 下會把按鈕擠出可視範圍
 # （bug 報告：2026-05-18 1280x1024 + admin cmd 視窗下，套用設定按鈕看不到）。
@@ -199,6 +206,7 @@ if ($result -ne [System.Windows.Forms.DialogResult]::OK) {
     Write-Host '使用者取消，未做任何變更。' -ForegroundColor Yellow
     exit 0
 }
+}
 
 # === 套用設定 ===
 Write-Host ''
@@ -209,8 +217,8 @@ Write-Host ''
 
 $summary = @()
 foreach ($p in $programs) {
-    $cb = $checkboxes[$p.Key]
-    $shouldEnable = $cb.Checked
+    if ($wanted -and $p.Key -notin $wanted) { continue }
+    $shouldEnable = if ($wanted) { $true } else { $checkboxes[$p.Key].Checked }
     if ($shouldEnable) {
         try {
             # Periodic 程式 (watchdog 外層 C) 用 schtasks.exe /SC MINUTE 改最穩
@@ -335,4 +343,5 @@ Write-Host '完成！下次登入時，被勾選的程式會自動以 admin 啟�
 Write-Host '要修改：重跑這個安裝器。'
 Write-Host '要全部移除：執行 移除開機自動啟動.cmd'
 Write-Host '============================================================' -ForegroundColor Cyan
+if (@($summary | Where-Object { $_.Status -like '失敗*' }).Count) { exit 1 }
 exit 0
