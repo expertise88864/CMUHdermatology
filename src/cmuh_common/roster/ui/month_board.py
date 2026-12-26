@@ -180,6 +180,8 @@ class MonthBoard(ttk.Frame):
             out = []
             for line in day.lines:
                 room = across - gap - self._pad(10) - lead - self._measure("tag", line.tag.text) - self._pad(8) - self._pad(10)
+                if line.who is not None:
+                    room -= px(8)                       # 人名前面多留的位置（`_cell`）
                 rows = self._wrap(line.text, room, "name" if line.bold else "plain")
                 out.append((line, rows, max(tag_height, len(rows) * name_height + px(2))))
             return out

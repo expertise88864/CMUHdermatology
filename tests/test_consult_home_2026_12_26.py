@@ -10,6 +10,7 @@ import pytest
 import consult_query as cq
 from cmuh_common import consult_glance as cg
 from cmuh_common.consult_home import ConsultHome
+from cmuh_common.runtime_diagnostics import DiagnosticEvents
 from cmuh_common.runtime_summary import recent_consult_letters
 
 NOW = datetime(2026, 12, 26, 14, 40).timestamp()
@@ -79,6 +80,47 @@ def test_a_query_in_progress_and_nothing_yet():
 def test_a_letter_that_may_not_have_arrived(letter, tone, words):
     seen = cg.glance(GOOD, letter, [], LISTED, FINE, NOW)
     assert seen.mail.tone == tone and words in seen.mail.note and seen.head.tone == tone
+
+
+@pytest.mark.parametrize(("event", "tone"), [
+    (_event("0", "send", "pending", 30, 0, "verify_delivery", "transport"), "wait"),
+    (_event("0", "send", "pending", 30, 0, "verify_delivery", "ledger"), "wait"),
+    (_event("0", "send", "refused", 30, 0, "fix_recipient", "ledger"), "bad"),
+    (_event("0", "reconcile", "failed", 30, 0, "verify_delivery", "ledger"), "wait")])
+@pytest.mark.parametrize("letter", [None, _letter(68)])
+def test_a_letter_the_ledger_does_not_know_about_is_still_told(event, tone, letter):
+    seen = _see([event, *GOOD], letter=letter)
+    assert seen.head.tone == seen.mail.tone == tone
+    resolved = _event("0", "send", "accepted", 29, 0.5)
+    if tone == "bad":
+        assert _see([event, resolved, *GOOD], letter=letter).head.tone == "good"         # 後來補寄成功
+
+
+@pytest.mark.parametrize("later", [
+    _event("c", "query", "read_failed", 1, 9, "verify_his", "read"), _event("c", "query", "started", 1, 9)])
+def test_a_list_nobody_could_read_is_not_a_good_query(later):
+    unknown = [_event("b", "query", "ok", 3, 1), _event("b", "roster", "roster_unknown", 3, 2, "verify_his", "parse")]
+    head = _see([*unknown, later]).head
+    assert head.tone in ("bad", "wait") and "3 分鐘前" not in head.note
+
+
+@pytest.mark.parametrize("flag", ["unavailable", "retry_later", "clock_anomaly", "ordering_uncertain"])
+def test_records_with_holes_are_never_called_normal(flag):
+    assert _see(DiagnosticEvents(GOOD, **{flag: True})).head.tone == "wait"
+
+
+def test_a_run_older_than_a_lost_one_is_not_the_present():
+    seen = _see(DiagnosticEvents(GOOD, ordering_uncertain=True, current_run_floor=10))
+    assert seen.query.text == "—" and seen.head.tone == "wait"
+
+
+@pytest.mark.parametrize(("events", "setup"), [
+    ([*GOOD, _event("b", "query", "read_failed", 1, 5, "verify_his", "read")], FINE), (GOOD, FINE._replace(enabled=False)),
+    (GOOD, FINE._replace(resting=True)), ([], FINE)])
+def test_a_letter_in_trouble_comes_first(events, setup):
+    assert _see(events, letter=_letter(5, "failed", 0), setup=setup).head.tone == "bad"
+    unsure = _see(events, letter=_letter(5, "dispatch_unknown", 0, unknown=3), setup=setup).head
+    assert unsure.tone == "wait" and "寄到" in unsure.text
 
 
 def test_yesterdays_count_is_not_todays():

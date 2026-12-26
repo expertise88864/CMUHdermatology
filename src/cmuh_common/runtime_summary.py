@@ -328,6 +328,26 @@ def _freshness(value: float | None, now: float, max_age: float) -> str:
     return f"過期（{int(age // 60)} 分鐘前；不是目前執行狀態）"
 
 
+def reconcile_failure(events: list[dict]) -> dict | None:
+    """最近一次核對寄送結果失敗。"""
+    latest = max((item for item in events if item["stage"] == "reconcile" and item["outcome"] in {"ok", "failed"}),
+                 key=event_order, default=None)
+    return latest if latest and latest["outcome"] == "failed" else None
+
+
+def untracked_letters(events: list[dict]) -> list[dict]:
+    """帳本沒有記到、也不知道有沒有寄到的信。"""
+    return [item for item in events if item["stage"] == "send" and item["outcome"] == "pending"
+            and item["error"] in {"ledger", "transport"}]
+
+
+def untracked_refusals(events: list[dict]) -> list[dict]:
+    """帳本沒有記到、確定被拒收，之後也沒有補寄成功的信。"""
+    return [item for item in events if item["stage"] == "send" and item["outcome"] == "refused" and item["error"] == "ledger"
+            and not any(resolved["run_id"] == item["run_id"] and resolved["stage"] == "send"
+                        and resolved["outcome"] == "accepted" and event_not_after(item, resolved) for resolved in events)]
+
+
 def consult_summary(events: list[dict], delivery: dict | None, *,
                     now: float | None = None) -> str:
     instant = time.time() if now is None else now
@@ -472,21 +492,14 @@ def consult_summary(events: list[dict], delivery: dict | None, *,
         action = "請核對系統時鐘"
         if action not in reason:
             reason = action if reason == "無" else reason + "；" + action
-    reconcile_events = [item for item in events
-                        if item["stage"] == "reconcile" and
-                        item["outcome"] in {"ok", "failed"}]
-    latest_reconcile = max(reconcile_events, key=event_order, default=None)
-    if latest_reconcile and latest_reconcile["outcome"] == "failed":
+    if reconcile_failure(events):
         outcome += "；另有寄送核對失敗"
         if "寄送帳本" not in error:
             error = "寄送帳本" if error == "無" else error + "；寄送帳本"
         action = _REASON_LABELS["verify_delivery"]
         if action not in reason:
             reason = action if reason == "無" else reason + "；" + action
-    untracked_pending = [
-        item for item in events if item["stage"] == "send" and
-        item["outcome"] == "pending" and
-        item["error"] in {"ledger", "transport"}]
+    untracked_pending = untracked_letters(events)
     if untracked_pending:
         current_pending = (event and event["stage"] == "send" and
                            event["outcome"] == "pending" and
@@ -505,15 +518,7 @@ def consult_summary(events: list[dict], delivery: dict | None, *,
         action = _REASON_LABELS["verify_delivery"]
         if action not in reason:
             reason = action if reason == "無" else reason + "；" + action
-    ledgerless_refusal = any(
-        item["stage"] == "send" and item["outcome"] == "refused" and
-        item["error"] == "ledger" and not any(
-            resolved["run_id"] == item["run_id"] and
-            resolved["stage"] == "send" and
-            resolved["outcome"] == "accepted" and
-            event_not_after(item, resolved) for resolved in events)
-        for item in events)
-    if ledgerless_refusal and not (
+    if untracked_refusals(events) and not (
             event and event["stage"] == "send" and
             event["outcome"] == "refused" and event["error"] == "ledger"):
         outcome += "；另有無帳本確認拒收"

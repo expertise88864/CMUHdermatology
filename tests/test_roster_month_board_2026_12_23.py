@@ -62,9 +62,17 @@ def test_a_narrow_window_scrolls_sideways_instead_of_squeezing(board, tk_root):
     assert board.canvas.xview()[1] < 1.0
 
 
-def test_a_long_name_wraps_and_stays_inside_its_cell(board):
-    name = "D0001 名字非常非常非常非常非常長的醫師"
-    board.show(_weeks([Line(_TAG, name)]))
+@pytest.mark.parametrize("name", ["D0001 名字非常非常非常非常非常長的醫師", *(f"D0001 {'醫' * n}" for n in range(3, 9))])
+@pytest.mark.parametrize("width", [1000, 700])
+def test_a_long_name_wraps_and_stays_inside_its_cell(board, tk_root, name, width):
+    tk_root.geometry(f"{width}x700+0+0")
+    tk_root.update()
+    board.show(_weeks([Line(_TAG, name, who=("vs", "D0001"))]))
+    if not name.endswith("醫師"):
+        x0, _y0, x1, *_ = _place(board, date(2026, 10, 14))
+        inside = [board.canvas.bbox(i) for i in board.canvas.find_all() if board.canvas.type(i) == "text"]
+        assert all(box[2] <= x1 for box in inside if x0 < box[0] < x1)
+        return
     assert name in [text.replace("\n", "") for text in board.texts()]
     canvas = board.canvas
     x0, y0, x1, y1, *_ = _place(board, date(2026, 10, 14))
