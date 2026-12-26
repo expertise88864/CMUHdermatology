@@ -113,6 +113,26 @@ def test_every_kind_can_be_drawn(key, who):
     assert image.size == (showcase.WIDE, showcase.TALL) and image.tobytes() != showcase.floor("skin").tobytes()
 
 
+@pytest.mark.parametrize("key, who", [("egg:1", 1), ("egg:1", 3), ("feast:bogus:2026", 1), ("feast", 2), ("", 1), ("grow", 3)])
+def test_odd_rows_from_the_file_still_draw(key, who):
+    rows = album.clean([album._photo(key, "2026-12-07", "x", [[4, "cream", {}]] * who)])
+    assert album.picture(rows[0]).size == (48, 42)
+
+
+def test_patting_in_the_nest_keeps_the_photo_when_the_pet_is_not_on_the_desktop(tk_root, tmp_path):
+    from cmuh_common.desk_pet import rooms, talk
+    from cmuh_common.desk_pet import window as w
+    ctl = w.DeskPetController(tk_root, state_path=str(tmp_path / "pet.json"), status_provider=lambda: [], now=lambda: datetime(2026, 12, 7, 10), rng=random.Random(3))
+    pet = ctl.state.pets[0]
+    pet.stage, pet.bond = 4, talk.BOND_LEVELS[1] - 1
+    nest = rooms.NestWindow(ctl)
+    try:
+        nest.pat(next(one for one in nest.residents if one.pet is pet))
+        assert f"bond:{pet.id}:2" in _keys(ctl.state)
+    finally:
+        nest.win.destroy()
+
+
 def test_controller_and_window(tk_root, tmp_path):
     from cmuh_common.desk_pet import rooms
     from cmuh_common.desk_pet import window as w

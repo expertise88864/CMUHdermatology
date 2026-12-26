@@ -151,7 +151,8 @@ def picture(photo: dict) -> Any:
     """一張照片（`showcase.WIDE`×`TALL`，每格 1 點）。"""
     who = tuple((stage, variety, tuple(sorted(outfit.items()))) for stage, variety, outfit in photo["who"])
     kind, _, rest = photo["key"].partition(":")
-    return _draw(kind, rest.partition(":")[0] if kind == "feast" else "", who, photo["wall"])
+    feast = rest.partition(":")[0]
+    return _draw(kind, feast if kind == "feast" and feast in catalog.HOLIDAY_BY_ID else "", who, photo["wall"])
 
 
 @lru_cache(maxsize=KEEP)
@@ -177,7 +178,7 @@ def _draw(kind: str, feast: str, who: tuple, wall: str) -> Any:
         for n, x in enumerate(range(2, wide, 6)):
             y = 4 + round(2.2 * (1 - ((x % 16) / 8 - 1) ** 2))
             draw.rectangle((x, y, x + 1, y + 1), fill=("#e2473f", "#f6c445", "#5aa552", "#3f78d8")[n % 4])
-    if kind == "egg":
+    if kind == "egg" and len(who) == 2:
         put(mite(0), wide * .37, 2)
         put(mite(1), wide * .82, -2)
     elif len(who) == 1:

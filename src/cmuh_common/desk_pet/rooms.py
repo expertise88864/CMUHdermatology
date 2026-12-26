@@ -183,7 +183,7 @@ class NestWindow:
         if view is not None and not self.state.hidden:
             self.ctl.pat(view, "head")
         else:
-            model.record_pat(self.state, pet, self._today())
+            self.ctl.remember(model.record_pat(self.state, pet, self._today()))
             self.ctl.mark()
         resident.happy, resident.wait = 12, max(16, resident.wait) if resident.there else 16
         self._float(resident, "heart")
