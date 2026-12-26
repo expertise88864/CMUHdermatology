@@ -226,7 +226,7 @@ D67 B型血友病; hemophilia B
 D68.61 Sneddon syndrome
 D68.9 凝血功能異常; coagulopathy
 D69.0 IgA血管炎
-D69.2 Gardner-Diamond; nonthrombocytopenic purpura; non-thrombocytopenic purpura; senile (nonthrombocytopenic) purpura; Gardner Diamond syndrome; Gardner-Diamond syndrome; solar purpura; actinic purpura; 老人性紫斑; 日光性紫斑
+D69.2 Gardner-Diamond; nonthrombocytopenic purpura; non-thrombocytopenic purpura; senile (nonthrombocytopenic) purpura; Gardner Diamond syndrome; Gardner-Diamond syndrome; solar purpura; actinic purpura; 老人性紫斑; 日光性紫斑; purpura senilis
 D69.3 免疫性血小板低下紫斑症; 免疫性血小板低下症; 特發性血小板低下性紫斑症
 D69.6 血小板減少症; 血小板低下; thrombocytopenia
 D70.9 嗜中性白血球低下; neutropenia
@@ -728,11 +728,12 @@ L87.8 acquired perforating dermatosis; acquired perforating disorder; 後天性�
 L88 bullous pyoderma gangrenosum
 L89.90 壓力性損傷; 壓力性潰瘍; pressure injury; 壓瘡; 褥瘡
 L90.0 lichen sclerosis; LSEA; white spot disease; extragenital lichen sclerosus; 硬化性苔癬; 白點病
-L90.5 atrophic acne scars; atrophic acne scar; acne scars; acne scar; 痘疤; 青春痘疤; surgical scar; scar contracture; depressed scar; ice pick scar; 凹疤
+L90.5 atrophic acne scars; atrophic acne scar; acne scars; acne scar; 痘疤; 青春痘疤; surgical scar; scar contracture; depressed scar; ice pick scar; 凹疤; burn scar; scar of burn; laceration scar; traumatic scar; post-traumatic scar; 燙傷疤痕; 燒傷疤痕; 外傷疤痕
 L90.6 striae distensae; striae gravidarum; linea atrophica; 皮膚擴張紋; steroid-induced striae
 L90.8 mid-dermal elastolysis; anetoderma; 斑狀萎縮; steroid atrophy; steroid-induced skin atrophy; 類固醇皮膚萎縮; NSF
 L90.9 皮膚萎縮
-L91.0 耳垂蟹足腫; ear keloid; earlobe keloid; spontaneous keloid; sternal keloid; 瘢痕疙瘩; 肥大性疤痕; 增生性瘢痕
+T81.31XA wound dehiscence after excision; surgical wound dehiscence; operation wound dehiscence; 手術傷口裂開; 術後傷口裂開
+L91.0 hypertrophic burn scar; 耳垂蟹足腫; ear keloid; earlobe keloid; spontaneous keloid; sternal keloid; 瘢痕疙瘩; 肥大性疤痕; 增生性瘢痕
 L91.8 fibroepithelial polyp; cutaneous tag; 皮膚贅生物; 纖維上皮息肉
 L92.0 GGA; subcutaneous granuloma annulare; 環形肉芽腫
 L92.1 脂質漸進性壞死
@@ -1116,6 +1117,8 @@ Q85.1 L81.6: ash leaf spot
 Q85.1 L98.8: shagreen patch
 Q85.89 Q82.5: phakomatosis pigmentovascularis
 T81.41XA L02.91: stitch abscess
+T81.31XA T81.30XA: wound dehiscence
+T81.31XA T81.30XA: 傷口裂開
 T81.49XA: surgical site infection
 T81.49XA L08.9: wound infection
 T81.49XA L08.9: 傷口感染

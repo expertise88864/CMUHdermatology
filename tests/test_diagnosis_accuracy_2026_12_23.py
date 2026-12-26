@@ -31,7 +31,13 @@ def reader(book):
 
 def test_the_note_reader_finds_the_right_code(reader):
     wrong = []
+    asked = ("hepatitis B", "HBV", "HCV", "B型肝炎", "C型肝炎")              # 沒寫慢性：列出來、不勾（使用者定案 2026-12-26）
+    for name in asked:
+        reading = reader.sort_out("", f"A: {name}", today=TODAY)
+        assert not reading.found and {one.code[:3] for one in reading.doubtful} == {"B18", "B19"}, name
     for name, codes in TERMS:
+        if name in asked:
+            continue
         found = [one.code for one in reader.read("", f"A: {name}", today=TODAY)]
         if len(found) != 1 or not found[0].startswith(codes):
             wrong.append((name, codes, found))
@@ -57,7 +63,7 @@ def test_ordinary_sentences_are_not_diagnoses(reader):
 
 @pytest.mark.parametrize("note, code", [
     ("hemorrhagic stroke", "I61.9"), ("ischemic stroke", "I63.9"), ("thyroid storm", "E05.91"), ("NSTEMI", "I21.4"), ("old MI", "I25.2"),
-    ("type 1 DM", "E10.9"), ("DM neuropathy", "E11.40"), ("B型肝炎", "B18.1"), ("維生素D缺乏", "E55.9"), ("Sjögren syndrome", "M35.00"),
+    ("type 1 DM", "E10.9"), ("DM neuropathy", "E11.40"), ("慢性B型肝炎", "B18.1"), ("維生素D缺乏", "E55.9"), ("Sjögren syndrome", "M35.00"),
     ("C. difficile colitis", "A04.72"), ("psoriasis vulgairs", "L40.0"), ("cancer of the testis", "C62.90"),
 ])
 def test_words_that_change_the_diagnosis_are_not_dropped(reader, note, code):

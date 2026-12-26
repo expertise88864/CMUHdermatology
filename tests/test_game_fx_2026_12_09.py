@@ -34,16 +34,23 @@ def test_win_overlay_buttons_minimize_and_again(tk_root):
     top, cv = _canvas(tk_root)
     calls = []
     fx = game_fx.ResultFx(top, cv, on_again=lambda: calls.append("again"))
+    seen, move = [0], fx._move_parts
+
+    def counted():                                                # 很忙的電腦會在一次 update() 裡播完整段，要邊播邊數
+        seen.append(len(cv.find_withtag("fx")))
+        move()
+
+    fx._move_parts = counted
     try:
         fx.show("win", title="絕殺！", detail="第 34 回合", badges=["連勝 ×3"], delay_ms=0)
         _pump(tk_root, .3)
         deadline = time.monotonic() + 30                            # 忙碌的電腦上，彩帶會晚一點才放出來
-        while len(cv.find_withtag("fx")) <= 100 and time.monotonic() < deadline:
+        while max(seen) <= 100 and time.monotonic() < deadline:
             _pump(tk_root, .05)
         assert fx.state == "full" and fx.active
         t = _texts(cv)
         assert "第 34 回合" in t and "連勝 ×3" in t and any("再來一局" in x for x in t)
-        assert len(cv.find_withtag("fx")) > 100                   # 彩帶、光芒、大字都在
+        assert max(seen) > 100                                    # 彩帶、光芒、大字都在
         primary, secondary = fx._hits[0], fx._hits[1]
         assert fx.click(500, 5) and fx.state == "mini"            # 點空白處 = 看看盤面
         assert cv.find_withtag("fx") and not fx.active

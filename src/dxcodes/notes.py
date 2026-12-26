@@ -24,7 +24,7 @@ from functools import lru_cache
 from itertools import accumulate
 from typing import NamedTuple
 
-from . import catalog, context, general, narrow, phrases, places, shorthand, sites, specialty, words
+from . import catalog, context, general, injuries, narrow, phrases, places, shorthand, sites, specialty, words
 from . import names as reviewed
 from .book import Book, visit
 from .dates import ITEM_DAY, dates, entries, three_months_before
@@ -66,6 +66,11 @@ class _Entry(NamedTuple):
     """字典裡的一個詞：直接是代碼，或「@」加上部位診斷的字母。"""
     code: str
     skin: bool
+
+
+_B_OR_C = {code: kinds for kinds in (("B18.1", "B19.10"), ("B18.2", "B19.20")) for code in kinds}
+_LASTING = re.compile(r"chronic|carrier|\bCH[BC]\b|慢性|帶原", re.I)
+_INJURY = _Entry("S", True)     # 外傷：代碼由 `injuries` 決定
 
 
 # ── 哪些字不認 ──
@@ -339,7 +344,7 @@ _TIDY = ((re.compile(r"\bdeg\.?(?=\s+(?:burn|scald))", re.I), "degree"), (re.com
 def _tidied(text: str) -> str:
     for pattern, new in _TIDY:
         text = pattern.sub(new, text)
-    return _DOTTED.sub(lambda m: m[0].replace(".", ""), text)
+    return injuries.joined(_DOTTED.sub(lambda m: m[0].replace(".", ""), text))
 
 
 class Reader:
@@ -369,6 +374,9 @@ class Reader:
             for member in members:
                 self._remember(book, member.code)
             self._add("@" + key, [catalog.GROUP[key].name, catalog.GROUP[key].english, *catalog.GROUP[key].aliases.split("、")])
+        self._hurts = injuries.every_code()
+        for code in (*self._hurts, *_B_OR_C):
+            self._remember(book, code)
         self._learn(book, general.MEANS, symptoms=True)
         self._learn(book, catalog.ALIASES)
         self._learn(book, general.ALIASES)
@@ -443,6 +451,8 @@ class Reader:
         def loose(code: str, text: str = "") -> bool:
             return self._vague(code) or code in self._no_site and any(other[:5] == code[:5] for other in (*others, one.code) if other != code) or code in ("L50.8", "L20.89", "L72.3") or self._rough(code, text)
         same = [code for code in others if code[:3] == one.code[:3]]
+        if one.code[0] in "ST" and one.code in self._hurts:        # 兩處外傷：左膝、右膝
+            return bool(same) and one.code not in same and not injuries.repeats(one.code, same)
         return bool(same) and one.code[:3] != "L27" and one.code not in same and all(not loose(one.code, one.text) and not loose(code) or one.code[:3] == "C44" == code[:3] and one.code[5:6] != code[5:6] and "0" not in (one.code[5:6], code[5:6]) for code in same)
 
     def _family(self, entry: _Entry) -> str:
@@ -824,6 +834,10 @@ class Reader:
         def shown(start: int, end: int) -> bool:                    # 縮寫：病理報告裡的、寫「confirmed」的也確定是在說診斷
             return stated(start, end) or first and bool(_BEFORE_ALONE.fullmatch(clause[:start]) and _AFTER_ALONE.match(clause, end)) or bool(_CONFIRMED.match(clause, end) or phrases.PATHOLOGY.match(clause))
         terms = [one for one in self._terms(clause) if one[0] >= body]
+        hurt = {(one.start, one.end): one for one in injuries.find(clause) if one.start >= body and not any(
+            a <= one.start and one.end <= b and b - a > one.end - one.start and entry.code[0] not in "@ST" for a, b, entry in terms)}
+        if hurt:                                                    # 外傷有自己的規則，不從病名表找
+            terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b in hurt)), *((a, b, _INJURY) for a, b in hurt)], key=lambda one: one[0])
         clear = [(m.start(), m.end(), self._settled[settled[m[0]]]) for m in _ABBREVIATION.finditer(clause, body) if settled.get(m[0])] if settled else []
         clear = [one for one in clear if not any(a <= one[0] and one[1] <= b and b - a > one[1] - one[0] for a, b, _entry in terms)]
         terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b, _entry in clear)), *clear], key=lambda one: one[0])
@@ -877,6 +891,9 @@ class Reader:
                               quote=_quote(clause, start, end))
         for n, (start, end, entry) in enumerate(terms):
             doubt = state[start, end]
+            if entry is _INJURY:
+                yield from self._hurt(clause, hurt[start, end], doubt, first, assessed or listed or bool(phrases.NUMBERED.match(clause)), unsure_at(start, end))
+                continue
             over = doubt == TOLD or doubt == PAST and bool(_ACUTE.match(entry.code))
             doubt = doubt.replace(TOLD, DOUBTFUL)
             if clause[start:end].lower() == "g6pd" and not (past or shown(start, end)):       # 「Dapsone after G6PD」說的是檢查
@@ -978,6 +995,10 @@ class Reader:
                 code = more.code                                # 「radiation dermatitis, acute」
             if code[:3] in ("I10", "E11", "E10", "N28", "D64", "D50") and _PREGNANT.match(clause[end:]):
                 continue                                        # 妊娠的高血壓、糖尿病、貧血是另外的代碼
+            if not doubt and not unsure and (kinds := _B_OR_C.get(code)) and not _LASTING.search(clause):       # 「B肝」沒寫慢性：列出來，不先勾（使用者定案 2026-12-26）
+                for kind in kinds:
+                    yield Finding(kind, self._names[kind], written, False, False, doubt=DOUBTFUL, quote=_quote(clause, start, end))
+                continue
             if code:
                 if not doubt and (code[0] not in "@C" and _CHANGES.search(clause[:start]) and not (entry.code[:3] in _ALSO_INFECTED and _WITH_SECONDARY.search(clause[:start])) or places.by_cause(entry.code, clause[end:], clause[:start]) == entry.code and self._another(clause, terms, n, code)):
                     doubt = DOUBTFUL
@@ -1003,6 +1024,17 @@ class Reader:
                     at = more_tinea.end()
                     if (also := _TINEAS[more_tinea[1].lower()]) != code:
                         yield Finding(also, self._names[also], f"tinea {more_tinea[1].lower()}", entry.skin, unsure)
+
+    def _hurt(self, clause: str, one: injuries.Injury, doubt: str, first: bool, assessed: bool, unsure: bool) -> Iterable[Finding]:
+        """外傷：寫在診斷欄、或病史一開頭就寫的先勾；夾在敘述裡的列出來問。徵候欄只是描述，不算。"""
+        if doubt == SKIP or not (assessed or first):
+            return
+        sure = one.sure and (one.leads or assessed and one.placed)
+        if not sure and not (assessed and (one.placed or one.leads)) and (one.weak or not one.leads) or one.weak and not assessed:      # 「避免抓傷」「傷口半年不會好」
+            return
+        doubt = doubt.replace(TOLD, DOUBTFUL).replace(PAST, DOUBTFUL) or ("" if sure else DOUBTFUL)
+        for code in one.codes:
+            yield Finding(code, self._names[code], clause[one.start:one.end], True, unsure, doubt=doubt, quote=_quote(clause, one.start, one.end) if doubt else "")
 
     def name(self, text: str, ticked: Sequence[str] = specialty.DEFAULT) -> list[str]:
         """打字搜尋用：這段字就是一個（或幾個）病名時是哪些代碼；只認得其中一小段、看不出來的回空的。"""
@@ -1157,6 +1189,8 @@ class Reader:
         aside += [(day, one._replace(doubt=DOUBTFUL)) for day, one in dated if (one.code, one.text) in no_longer]
         dated = [(day, one) for day, one in dated if (one.code, one.text) not in no_longer]
         always, others = ([one for one in group if (one.code, one.text) not in no_longer] for group in (always, others))
+        burns = [one.code for _day, one in dated if one.code[:2] == "T2"]
+        dated = [(day, one._replace(code=code, name=self._names[code]) if (code := injuries.finer(one.code, burns)) != one.code else one) for day, one in dated]
         dated = self._sited(dated, always)
         dated = [(day, self._where_taken(one, [clause for on, clause in lesions if on <= day]) if (day, one.code) in reported else one) for day, one in dated]
         always = [self._where_taken(one, [clause for _on, clause in lesions]) if (undated, one.code) in reported else one for one in always]
@@ -1226,12 +1260,14 @@ class Reader:
         answered = {(one.text, one.quote) for _day, one in aside if one.doubt == DOUBTFUL and any(
             code == one.code or code[:3] == one.code[:3] and self._vague(one.code) or one.code == "L30.9" and _ECZEMAS.match(code) for code in (each.code for each in found if not each.spare and not each.unsure))}
         for certain in (False, True):                               # 不確定的先放：同一個病一處寫沒有、一處看不出來時算不確定
-            some = [one for day, one in sorted(aside, key=lambda one: (not one[1].skin, one[1].doubt == FAMILY, -one[0].toordinal()))
+            some = [(day, one) for day, one in sorted(aside, key=lambda one: (not one[1].skin, one[1].doubt == FAMILY, -one[0].toordinal()))
                     if (one.doubt != DOUBTFUL) is certain and (certain or day >= since or day <= ITEM_DAY or not (one.skin or _SHORT.match(one.code)))]
             rest[certain] = []
-            for one in some:
+            for day, one in some:
                 vague = self._vague(one.code) and any(code[:3] == one.code[:3] and not (self._vague(code) and len(code) < len(one.code)) for code in known)      # 已經有寫得更明確的
-                if (one.text, one.quote) in answered and one.doubt == DOUBTFUL:
+                if one.code in injuries.NOWHERE and (there := injuries.same_place(seen.get(day, {}).get(SIGNS, ()), one.text)):
+                    one = one._replace(code=there, name=self._names[there])
+                if (one.text, one.quote) in answered and one.doubt == DOUBTFUL or injuries.repeats(one.code, known):
                     continue                                            # 有好幾種意思的，已經知道是哪一種
                 if one.code not in known and not (vague and not certain):
                     rest[certain].append(one)

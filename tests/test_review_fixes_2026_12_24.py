@@ -62,7 +62,7 @@ def test_kidney_stage_and_high_blood_pressure_agree(reader):
 @pytest.mark.parametrize("text", ["B型肝炎表面抗體陽性", "B肝表面抗原陽性", "hepatitis B surface antibody (+)"])
 def test_a_hepatitis_blood_test_is_not_a_diagnosis(reader, text):
     assert _found(reader, text) == []
-    assert _found(reader, "B型肝炎") == ["B18.1"]
+    assert _found(reader, "慢性B型肝炎") == ["B18.1"]
 
 
 def test_dates_without_brackets_start_a_new_visit(reader):

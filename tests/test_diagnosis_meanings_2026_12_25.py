@@ -570,7 +570,7 @@ def test_a_later_report_replaces_what_the_lump_looked_like(reader):
     # 部位
     ("左內踝潰瘍 右腳正常", "L medial malleolus ulcer 1cm", "ulcer, left ankle", "L97.329"), ("", "", "left ankle ulcer", "L97.329"), ("", "", "左踝潰瘍", "L97.329"), ("", "", "SK temple", "L82.1"),
     ("", "", "furuncles: back, right axilla", "L02.222 L02.421"), ("", "", "melanocytic nevi: left palm, left sole; excision", "D22.62 D22.72"), ("", "", "nevus: face, back", "D22.30 D22.5"), ("", "", "paronychia: right thumb & right great toe", "L03.011 L03.031"),
-    ("", "", "2nd deg burn face & R forearm, SSD", "T20.26XA T22.211A"), ("", "", "eczema legs; SD keep Elidel", "L30.9 L21.9"), ("", "", "seb derm, eczema", "L21.9"), ("", "", "wart: LN2 ; corn: paring", "B07.9 L84"),
+    ("", "", "2nd deg burn face & R forearm, SSD", "T20.20XA T22.211A"), ("", "", "eczema legs; SD keep Elidel", "L30.9 L21.9"), ("", "", "seb derm, eczema", "L21.9"), ("", "", "wart: LN2 ; corn: paring", "B07.9 L84"),
 ])
 def test_the_ninth_exam(reader, history, signs, plan, sure):
     assert sorted(_ticked(reader, history, signs, plan)[0].split()) == sorted(sure.split())
