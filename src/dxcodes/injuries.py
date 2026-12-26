@@ -300,7 +300,11 @@ _AFTER = re.compile(r"(?:after|post|from|due to|following|secondary to|since)[- 
 _PROCEDURE = re.compile(r"biopsy|excision|excised|laser|cryo|surgery|surgical|operation|\bop\b|curettage|I ?& ?D|incision|debridement|\bED&?C\b|切除|切片|手術|開刀|雷射|冷凍|電燒|引流|清創", re.I)
 _LEFT_BY = re.compile(r"(?:keloids?|scars?|scarring|PIH|pigmentation|milia|alopecia|fibrosis|疤|瘢|蟹足腫|色素沉[著澱])[^;；]{0,20}(?:after|post|from|due to|following|secondary to|since|因|於)\s*(?:\w+ )?$", re.I)
 _CHEMICAL = re.compile("chemical|acid|alkali|化學|[酸鹼]", re.I)
-_CORROSIVE = re.compile(r"(?:chemical|acid|alkali(?:ne)?|caustic|化學性?|[酸鹼]性?)\s*$|\b(?:by|with|from) (?:an? |the )?(?:strong |concentrated |sulph?uric |hydrochloric |hydrofluoric |nitric |trichloroacetic )*(?:acid|alkali|bleach|chemicals?)\b|強[酸鹼]|[硫鹽硝]酸|氫氧化|化學藥|漂白水|鹽酸", re.I)
+_ACIDS = r"(?:strong |concentrated |sul(?:f|ph)uric |hydrochloric |hydrofluoric |nitric |trichloroacetic )"
+_MEDICINE = re.compile(r"(?:fusidic|hyaluronic|tranexamic|folic|azelaic|retinoic|ascorbic)\s+$", re.I)
+#: 寫在「灼傷」前面的；fusidic acid、夫西地酸是擦的藥
+_CORROSIVE_AHEAD = re.compile(rf"(?:\b(?:chemical|alkali(?:ne)?|caustic)|(?:^|[^A-Za-z\s]\s*|{_ACIDS})acid|化學性?|(?<![一-鿿])[酸鹼]性?|強[酸鹼]性?|[硫鹽硝]酸)\s*$", re.I)
+_CORROSIVE = re.compile(rf"\b(?:by|with|from) (?:an? |the )?{_ACIDS}*(?:acid|alkali|bleach|chemicals?)\b|強[酸鹼]|[硫鹽硝]酸|氫氧化|化學藥|漂白水", re.I)
 #: 很久以前的傷，不是這次的
 _AGO = r"(?:\d+|one|two|three|four|five|six|ten|many|several|some|[一二兩三四五六七八九十幾數多]+)\+?"
 _ONCE_BEFORE = re.compile(rf"(?:\b(?:h/o|hx of|history of|previous|prior|remote|childhood|last year|{_AGO}\s*(?:years?|yrs?)\s*(?:ago|before)\b)|去年|[早前]年|年前|小時候|兒時|幼時|幼年|以前|曾經?)[^,，;；。:：]{{0,20}}$", re.I)
@@ -442,7 +446,7 @@ def _made(kind: str, m: re.Match[str], clause: str, nearby: str, behind: str, ch
         around = re.search(rf"({_SIDE})\s*$", clause[:m.start()], re.I) or _SIDE_ONLY.match(clause + ",", m.end()) or re.search("([左右雙])[眼側]?$", clause[:m.start()])
         chain = [_Site(m.start(), m.end(), "eyelid", _side(around[1]) if around else "", "")]
     places = list(_each(chain))
-    chemical = kind == "burn" and bool(_CHEMICAL.search(m[0]) or _CORROSIVE.search(clause[:m.start()]) or _CORROSIVE.search(nearby))
+    chemical = kind == "burn" and bool(_CHEMICAL.search(m[0]) and not _MEDICINE.search(clause[:m.start()]) or _CORROSIVE_AHEAD.search(clause[:m.start()]) or _CORROSIVE.search(nearby))
     if kind == "burn" and len(chain) > 1:                   # 「burn, face 1st degree & R hand 2nd degree」：各有各的度數
         ends = [*(site.start for site in chain[1:]), len(clause)]
         own = [_degree(clause[site.end:stop]) or _degree(m[0]) for site, stop in zip(chain, ends, strict=True)]

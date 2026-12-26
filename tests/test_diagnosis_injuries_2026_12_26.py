@@ -137,6 +137,8 @@ def test_the_degree_may_be_in_another_visit(reader):
     # 化學灼傷有自己的代碼；擦夫西地酸（fusidic acid）不是
     ("", "chemical burn R hand 2nd degree", "T23.601A", ""), ("", "acid burn of left forearm, 2nd degree", "T22.612A", ""), ("", "chemical burn face 1st degree & R hand 2nd degree", "T20.50XA T23.601A", ""),
     ("", "化學灼傷 二度 右手", "T23.601A", ""), ("", "強酸灼傷 二度 右手", "T23.601A", ""), ("", "右手燙傷 硫酸", "T23.401A", ""), ("", "2nd degree burn R hand with fusidic acid cream", "T23.201A", ""),
+    ("", "2nd degree burn R hand, fusidic acid", "T23.201A", ""), ("", "scald burn R hand, fusidic acid", "T23.001A", ""), ("", "右手二度燙傷, 夫西地酸", "T23.201A", ""), ("", "熱水燙傷 右手 夫西地酸", "T23.001A", ""),
+    ("", "fusidic acid, burn R hand", "T23.001A", ""), ("", "fusidic acid burn R hand", "T23.001A", ""), ("", "salicylic acid burn L foot", "T25.422A", ""), ("", "夫西地酸 燙傷 右手", "T23.001A", ""), ("", "burn R hand, hyaluronic acid dressing", "T23.001A", ""), ("", "right hand burn, by sulfuric acid", "T23.401A", ""), ("", "鹽酸灼傷 右手", "T23.401A", ""),
     # 罐頭、菸頭、石頭、椅背、手機都不是部位
     ("", "罐頭割傷 右手食指", "S61.210A", ""), ("", "菸頭燙傷 左手背", "T23.062A", ""), ("", "石頭砸傷 右腳大拇趾", "S97.111A", ""), ("", "跌倒頭撕裂傷", "S01.91XA", ""), ("", "手機燙傷 左大腿", "T24.012A", ""),
     ("", "桌腳撞傷 右小腿", "S80.11XA", ""), ("", "椅背撞傷 右前臂", "S50.11XA", ""),
