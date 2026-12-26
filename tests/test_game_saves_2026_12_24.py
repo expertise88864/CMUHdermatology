@@ -96,7 +96,7 @@ def one_move(w, root):
     elif name == "gomoku":
         w.play(g.size * 7 + 7)
     else:                                                # 踩地雷
-        w.no_guess.set(False)
+        w.no_guess = False
         w.new_game()
         w._act(w.board.reveal(0))
         w.board.toggle_flag(w.board.mine.index(1))
@@ -272,7 +272,7 @@ def test_minesweeper_keeps_the_seconds(play, tk_root):
     w.started_at -= 42
     w.win.destroy()
     again = play("minesweeper", fresh=True)
-    assert 42 <= again._elapsed() < 44 and int(again.time_lbl.cget("text")) >= 42
+    assert 42 <= again._elapsed() < 44 and int(again.panel.secs) >= 42
     assert again._timer_id is not None
 
 
@@ -314,8 +314,6 @@ def test_saved_lists_the_latest_first_and_skips_other_versions(tmp_path):
 
 
 def test_the_board_is_centred_as_soon_as_it_opens(play, monkeypatch):
-    monkeypatch.setattr("cmuh_common.minesweeper.ui.ZOOM_DEFAULT", 1.0)      # 小一點的棋盤：不管字型多寬，視窗都比棋盤寬
-    monkeypatch.setattr("cmuh_common.minesweeper.ui.SMALL_BOARD", 200)
     w = play("minesweeper")
     w.win.update()
     wide, tall = w._board_size(w.z)
@@ -382,7 +380,7 @@ def test_a_minefield_ready_while_hidden_starts_at_zero(play, monkeypatch):
     w = play("minesweeper")
     now = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
-    w.no_guess.set(False)
+    w.no_guess = False
     w.new_game()
     w.pause_clock(True)
     now[0] += 50

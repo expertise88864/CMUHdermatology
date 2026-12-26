@@ -146,8 +146,7 @@ def test_the_daily_button_opens_todays_puzzle_without_losing_another_one(tk_root
             window.mark(0, 2)
         window.save_progress()
         if game_id == "minesweeper":
-            window.mode_box.current(0)
-            window.new_game()
+            window.set_mode("classic")
         else:
             window.start("r10" if game_id == "nonogram" else "easy")
         assert window.save_slot() != slot

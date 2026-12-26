@@ -68,8 +68,8 @@ def _cards(p: _Picture, cards: tuple[tuple[int, int], ...], spread: float, step:
 
 
 def _colorcard(p: _Picture) -> None:
-    for n, colour in enumerate(("#e53935", "#fbc02d", "#1e88e5")):
-        p.paste(cardart.color_card(colour, p.size(50), p.size(72)), 90 + (n - 1) * 34, 54 + abs(n - 1) * 3, -(n - 1) * 12)
+    for n, (colour, face) in enumerate(((0, "7"), (1, "3"), (3, "轉"))):
+        p.paste(cardart.color_card(colour, face, p.size(50), p.size(72)), 90 + (n - 1) * 34, 54 + abs(n - 1) * 3, -(n - 1) * 12)
 
 
 def _mahjong(p: _Picture) -> None:

@@ -13,7 +13,7 @@ from . import colorcard as cc
 
 SEAT_NAMES = ("你", *(friend.name for friend in players.FRIENDS))
 SHADE = "#2a3a57"                    # 名牌的底色
-COLOR_HEX = ("#e53935", "#fbc02d", "#43a047", "#1e88e5")
+COLOR_HEX = ("#d9544d", "#f2b632", "#5aa552", "#3f7fc4")
 SEAT_W = 180
 CW, CH = 72, 107
 AI_DELAY_MS = 750
@@ -149,33 +149,23 @@ class ColorCardWindow(ScaledGameWindow):
         cv = self.cv
         w, h = CW * small, CH * small
         wpx = cardart.px(self, w)
-        img = cardart.color_card(None if c is None or c.wild else COLOR_HEX[c.color], wpx, cardart.px(self, h),
-                                 wild=c is not None and c.wild, back=c is None, glow=glow, quad=COLOR_HEX)
-        hifi = cardart.draw_image(self, x, y, img, wpx)        # 高畫質牌身;牌面文字仍用 Tk 疊上去
-        if hifi and tag:
-            cv.itemconfigure(cv.find_all()[-1], tags=tag)
-        if c is None:
-            if not hifi:
-                cv.create_rectangle(x, y, x + w, y + h, fill="#2b2b2b", outline="#ffffff", width=2)
-                cv.create_oval(x + w * .2, y + h * .3, x + w * .8, y + h * .7, fill="#e53935", outline="")
-            return
-        if not hifi:
-            fill = "#3a3a3a" if c.wild else COLOR_HEX[c.color]
-            cv.create_rectangle(x, y, x + w, y + h, fill=fill, outline="#ffe082" if glow else "#ffffff",
-                                width=5 if glow else 2)
-            cv.create_oval(x + w * .12, y + h * .22, x + w * .88, y + h * .78, fill="#ffffff", outline="")
-            if c.wild:
-                for k, col in enumerate(COLOR_HEX):
-                    cv.create_arc(x + w * .2, y + h * .3, x + w * .8, y + h * .7, start=90 * k, extent=90, fill=col,
-                                  outline="")
-        txt = c.face.replace("換色", "換色\n") if c.wild and len(c.face) > 2 else c.face
-        cv.create_text(x + w / 2, y + h / 2, text=txt, fill="#1d1d1d" if not c.wild else "#ffffff", justify="center",
-                       font=(FONT, self.fs((20 if not c.wild else 12) * small), "bold"), tags=tag)
-        if not c.wild:
-            cv.create_text(x + 9 * small, y + 7 * small, text=txt, anchor="nw", fill="#ffffff",
-                           font=(FONT, self.fs(9 * small), "bold"), tags=tag)
+        img = cardart.color_card(-1 if c is None else c.color, "" if c is None else c.face, wpx, cardart.px(self, h), glow=glow, quad=COLOR_HEX)
+        if cardart.draw_image(self, x, y, img, wpx):
+            if tag:
+                cv.itemconfigure(cv.find_all()[-1], tags=tag)
+        else:
+            self._plain(x, y, w, h, c, glow, small, tag)
         if cb is not None:
             self.hit(x, y, x + w, y + h, cb)
+
+    def _plain(self, x: float, y: float, w: float, h: float, c: Optional[cc.Card], glow: bool, small: float, tag: str) -> None:
+        """沒有 Pillow 時的牌：色塊加文字。"""
+        cv = self.cv
+        fill = "#2c3558" if c is None else "#34303c" if c.wild else COLOR_HEX[c.color]
+        cv.create_rectangle(x, y, x + w, y + h, fill=fill, outline="#ffe082" if glow else "#ffffff", width=5 if glow else 2, tags=tag)
+        if c is not None:
+            cv.create_text(x + w / 2, y + h / 2, text=c.face.replace("換色+4", "換色\n+4"), fill="#ffffff", justify="center",
+                           font=(FONT, self.fs((12 if c.wild else 20) * small), "bold"), tags=tag)
 
     def render_scene(self) -> None:
         g, cv, W, H = self.game, self.cv, self.W, self.H

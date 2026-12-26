@@ -20,7 +20,7 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Callable, Optional
 
-from . import catalog, model, sprites, talk
+from . import album, catalog, model, sprites, talk
 from . import fortune as fortune_mod
 from . import nature
 from . import offwork as offwork_mod
@@ -1962,7 +1962,13 @@ class DeskPetController:
         self._clinic["pending"] = False
         self.mark()
 
+    def remember(self, events=()) -> None:
+        """值得留念的事：相簿多一張照片。"""
+        if album.keep(self.state, self.today(), events, model.effective_outfit):
+            self._dirty = True
+
     def _show_events(self, events) -> None:
+        self.remember(events)
         first = next(iter(self.views.values()), None)
         for e in events:
             if e.kind in ("fed", "info", "snack"):
@@ -2501,6 +2507,7 @@ class DeskPetController:
         events = model.record_game(self.state, kind, self.today(), counted=bool(info.get("counted")),
                                    level=str(info.get("level") or "")) + self.refresh_wins()
         self.mark()
+        self.remember(events)
         self.save()
         talker = self._talker()
         if self.state.hidden or talker is None:
@@ -2645,6 +2652,7 @@ class DeskPetController:
         m.add_command(label="衣櫃、改名與稱呼…", command=lambda: self.open_wardrobe(p.id))
         have, total = model.dex_progress(self.state)
         m.add_command(label=f"圖鑑與毛囊家族…（{have}/{total}）", command=self.open_dex)
+        m.add_command(label="小蟎相簿…", command=lambda: self.open_dex("album"))
         m.add_command(label="再抽一支籤", command=lambda: self.show_fortune(v))
         off = tk.Menu(m, tearoff=0, font=(FONT, 10))
         off.add_command(label=offwork_mod.label(now, self.state.offwork), state="disabled")
@@ -2709,9 +2717,9 @@ class DeskPetController:
         from .rooms import WardrobeDialog
         WardrobeDialog(self, pet_id)
 
-    def open_dex(self) -> None:
+    def open_dex(self, tab: str = "varieties") -> None:
         from .rooms import DexDialog
-        DexDialog(self)
+        DexDialog(self, tab)
 
     def open_nest(self) -> None:
         from .rooms import NestWindow

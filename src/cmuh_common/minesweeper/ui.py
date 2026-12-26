@@ -2,7 +2,8 @@
 """踩地雷視窗(tkinter)。從主程式「休閒模式」分頁開啟。
 
 操作和 Windows 踩地雷一樣:左鍵開格、右鍵插旗、在已開的數字上按左鍵/右鍵/中鍵 = 展開周圍、
-F2 或點中間的小蟎 = 新局。「保證不用猜」的盤面在背景執行緒產生,不卡主程式。
+F2 或點小蟎的臉 = 新局。「保證不用猜」的盤面在背景執行緒產生,不卡主程式。
+左邊是盤面，右邊的選項在 `panel`，下面的說明和按鈕跟其他遊戲同一套(game_table)。
 """
 from __future__ import annotations
 
@@ -17,23 +18,27 @@ from typing import Any, Optional
 from .. import cardart, game_art, game_table
 from .. import ui_theme as theme
 from ..game_saves import Resumable
+from ..game_window import keep_buttons
 from . import engine, records, solver
+from .panel import Panel
 
 FONT = "Microsoft JhengHei UI"
 CS = 24                      # 方格邊長(100% 縮放、z=1 時;實際 × self.z,見 _fit)
 HEX_S = 13                   # 六角形外接圓半徑
 PAD = 6
-SMALL_BOARD = 430             # 格子少的盤面至少畫這麼高
+BOARD_AREA, BOARD_WIDE = 604, 1120    # 盤面平常佔多高、最寬多少：格子少就畫大一點
+MARGIN = 14                   # 盤面和視窗邊的距離
 ZOOM_DEFAULT = 1.3           # 預設比原本大 30%(使用者 2026-12-08:棋盤太小)
 DAILY = "daily"
+START = "左鍵翻開，右鍵插旗。第一下一定安全。"
 NUM_COLORS = ("", "#2566a8", "#2f7d46", "#c4372e", "#3d3a8c", "#8a2f22", "#14808a", "#2b3036",
               "#6f7880", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#ba68c8", "#6a1b9a", "#4a148c",
               "#311b92")
 THEMES = {
     "classic": {"name": "經典", "hidden": "#a9c0cf", "edge": "#7f98a8", "open": "#f3f6f8",
-                "boom": "#f0a39b", "bg": "#d9e2e8"},
+                "boom": "#f0a39b", "bg": "#d9e2e8", "ground": "#eef2f5"},
     "mite": {"name": "小蟎", "hidden": "#efc0a6", "edge": "#c99a83", "open": "#fff6f0",
-             "boom": "#ff9aa8", "bg": "#f7e3d8"},
+             "boom": "#ff9aa8", "bg": "#f7e3d8", "ground": "#fdf6f2"},
 }
 
 
@@ -49,6 +54,7 @@ def _crop(sp) -> "object":
 
 class MinesweeperWindow(Resumable):
     game_id = "minesweeper"
+    DAILY, LOOKS, PAPER = DAILY, THEMES, "#ffffff"
 
     def __init__(self, root, *, stats_path: str, today=date.today) -> None:
         import tkinter as tk
@@ -61,9 +67,9 @@ class MinesweeperWindow(Resumable):
         self.win = tk.Toplevel(root)
         self.win.title("踩地雷")
         self.win.protocol("WM_DELETE_WINDOW", self.close)
-        self.win.minsize(360, 320)               # 視窗不會小到看不到棋盤(外審第 3 輪)
         # 主程式是 DPI 感知:畫布座標是實際像素 → 乘上螢幕縮放;可以拉大視窗或全螢幕(F11)
         self.kd = game_table.screen_scale(self.win)
+        self.win.minsize(int(560 * self.kd), int(420 * self.kd))
         self.z = self.kd * ZOOM_DEFAULT
         self.ox = self.oy = 0.0
         self.board: engine.Board = engine.Board("classic", 9, 9, 10)   # new_game 會換成真正的盤面
@@ -81,113 +87,78 @@ class MinesweeperWindow(Resumable):
         self._lit: Optional[int] = None          # 滑鼠指到、還沒翻開的格子
         self._imgs: dict = {}
         self.no_guess_ok = True
-        self._playing = ("classic", "easy", True)  # 這一局的玩法、大小、保證不用猜(視窗關掉時選單已經讀不到)
 
-        mode_names = [m.name for m in engine.MODES] + ["每日挑戰"]
+        # 選了什麼；改了玩法、大小、怎麼排就開新局
         self.mode_ids = [m.id for m in engine.MODES] + [DAILY]
-        diff_names = [d[1] for d in engine.DIFFICULTIES] + ["自訂"]
         self.diff_ids = [d[0] for d in engine.DIFFICULTIES] + ["custom"]
-        top = ttk.Frame(self.win, padding=(8, 6))
-        top.pack(fill="x")
-        ttk.Label(top, text="玩法").grid(row=0, column=0, sticky="w")
-        self.mode_box = ttk.Combobox(top, values=mode_names, state="readonly", width=8)
-        self.mode_box.grid(row=0, column=1, padx=(4, 10))
-        ttk.Label(top, text="難度").grid(row=0, column=2, sticky="w")
-        self.diff_box = ttk.Combobox(top, values=diff_names, state="readonly", width=6)
-        self.diff_box.grid(row=0, column=3, padx=(4, 10))
-        self.no_guess = tk.BooleanVar(value=bool(prefs.get("no_guess", True)))
-        ttk.Checkbutton(top, text="保證不用猜", variable=self.no_guess,
-                        command=self.new_game).grid(row=0, column=4, padx=(0, 10))
-        ttk.Label(top, text="外觀").grid(row=0, column=5, sticky="w")
-        self.theme_box = ttk.Combobox(top, values=[t["name"] for t in THEMES.values()],
-                                      state="readonly", width=5)
-        self.theme_box.grid(row=0, column=6, padx=(4, 0))
-        self.custom = ttk.Frame(top)
-        self.custom.grid(row=1, column=0, columnspan=7, sticky="w", pady=(4, 0))
+        self.mode_id: str = self._pick(self.mode_ids, prefs.get("mode"))
+        self.diff_id: str = self._pick(self.diff_ids, prefs.get("diff"))
+        self.theme_id: str = self._pick(list(THEMES), prefs.get("theme"))
+        self.no_guess = bool(prefs.get("no_guess", True))
         cw, ch, cm = prefs.get("custom") or (20, 12, 40)
         self.cw, self.ch, self.cm = tk.IntVar(value=cw), tk.IntVar(value=ch), tk.IntVar(value=cm)
-        for label, var, lo, hi in (("寬", self.cw, engine.MIN_W, engine.MAX_W),
-                                   ("高", self.ch, engine.MIN_H, engine.MAX_H), ("地雷", self.cm, 1, 800)):
-            ttk.Label(self.custom, text=label).pack(side="left")
-            ttk.Spinbox(self.custom, from_=lo, to=hi, textvariable=var, width=4).pack(side="left", padx=(2, 8))
-        ttk.Button(self.custom, text="套用", command=self.new_game).pack(side="left")
-        ttk.Label(self.custom, text=f"（寬 {engine.MIN_W}–{engine.MAX_W}、高 {engine.MIN_H}–{engine.MAX_H}）",
-                  foreground=theme.MUTED).pack(side="left", padx=6)
+        self._playing = (self.mode_id, self.diff_id, self.no_guess)       # 這一局的玩法、大小、保證不用猜
+        self.rule_text = ""
 
-        bar = tk.Frame(self.win, padx=14, pady=8)
-        bar.pack(fill="x")
-        self.bar = bar
-        left, right = tk.Frame(bar), tk.Frame(bar)
-        left.pack(side="left")
-        right.pack(side="right")
-        self.count_lbl, self.time_lbl = (tk.Label(box, text="000", font=(FONT, 19, "bold"), fg="#263038", width=4) for box in (left, right))
-        mines, seconds = (tk.Label(box, text=text, font=(FONT, 10), fg="#5f6b75") for box, text in ((left, "地雷"), (right, "秒")))
-        self._captions = [left, mines, self.count_lbl, right, self.time_lbl, seconds]
-        for part in (mines, self.count_lbl, self.time_lbl, seconds):
-            part.pack(side="left")
-        fw, fh = int(44 * self.kd), int(34 * self.kd)
-        self.face = tk.Canvas(bar, width=fw, height=fh, highlightthickness=1,
-                              highlightbackground="#93a1a7", cursor="hand2")
-        self.face.pack()
-        self.face_item = self.face.create_image(fw // 2, fh // 2)
-        self.face.bind("<Button-1>", lambda _e: self.new_game())
-
+        self.msg, self.foot = game_table.foot_bar(self.win, self.kd, self.ground)
+        for text, command in (("收起 Esc", self.hide), ("全螢幕", self.toggle_fullscreen), ("紀錄", self.show_records), ("提示", self.hint),
+                              ("新局", self.new_game)):
+            ttk.Button(self.foot, text=text, command=command, width=max(7, len(text) + 1), style=game_table.foot_style(self.foot)).pack(side="right", padx=(4, 0))
+        keep_buttons(self.foot)
+        self.panel = Panel(self)
+        self.panel.cv.pack(side="right", fill="y")
         self.cv = tk.Canvas(self.win, highlightthickness=0, bd=0)
-        self.cv.pack(fill="both", expand=True)
+        self.cv.pack(side="left", fill="both", expand=True)
         for event in ("<Configure>", "<Map>"):         # 剛顯示出來時大小不會再變,只有 <Map>
-            self.cv.bind(event, lambda _e: self._fit())
+            self.cv.bind(event, lambda _e: self._resized())
         self.cv.bind("<ButtonPress-1>", self._press)
         self.cv.bind("<ButtonRelease-1>", self._release)
         self.cv.bind("<Button-3>", self._right)
         self.cv.bind("<Button-2>", self._middle)
         self.cv.bind("<Motion>", lambda e: self._point(self.cell_at(e.x, e.y)))
         self.cv.bind("<Leave>", lambda _e: self._point(None))
-
-        foot = ttk.Frame(self.win, padding=(8, 4))
-        foot.pack(fill="x")
-        self.msg = ttk.Label(foot, text="", foreground=theme.INK, font=(FONT, 11))
-        self.msg.pack(side="left")
-        ttk.Button(foot, text="收起 Esc", command=self.hide).pack(side="right")
-        ttk.Button(foot, text="紀錄", command=self.show_records).pack(side="right", padx=(0, 4))
-        ttk.Button(foot, text="全螢幕", command=self.toggle_fullscreen).pack(side="right", padx=4)
-        ttk.Button(foot, text="提示", command=self.hint).pack(side="right", padx=4)
-        self.rule = ttk.Label(self.win, text="", foreground=theme.MUTED, wraplength=int(520 * self.kd), justify="left",
-                              padding=(8, 0, 8, 8))
-        self.rule.pack(fill="x")
-        self._bands = top, foot, self.rule
-
-        self.mode_box.current(self._index(self.mode_ids, prefs.get("mode"), 0))
-        self.diff_box.current(self._index(self.diff_ids, prefs.get("diff"), 0))
-        theme_ids = list(THEMES)
-        self.theme_box.current(self._index(theme_ids, prefs.get("theme"), 0))
-        for box in (self.mode_box, self.diff_box):
-            box.bind("<<ComboboxSelected>>", lambda _e: self.new_game())
-        self.theme_box.bind("<<ComboboxSelected>>", lambda _e: self._apply_theme())
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.new_game()
 
     @staticmethod
-    def _index(ids, value, default) -> int:
-        return ids.index(value) if value in ids else default
+    def _pick(ids: list, value: Any) -> str:
+        return value if value in ids else ids[0]
 
     # ── 設定 ──
     @property
-    def mode_id(self) -> str:
-        return self.mode_ids[max(0, self.mode_box.current())]
-
-    @property
-    def diff_id(self) -> str:
-        return self.diff_ids[max(0, self.diff_box.current())]
-
-    @property
     def look(self) -> dict:
-        return THEMES[list(THEMES)[max(0, self.theme_box.current())]]
+        return THEMES[self.theme_id]
+
+    @property
+    def ground(self) -> str:
+        """盤面外面的底色。"""
+        return self.look["ground"]
+
+    def set_mode(self, mode: str) -> None:
+        self.mode_id = mode
+        self.new_game()
+
+    def set_size(self, diff: str) -> None:
+        self.diff_id = diff
+        self.new_game()
+
+    def set_no_guess(self, on: bool) -> None:
+        self.no_guess = on
+        self.new_game()
+
+    def set_theme(self, theme_id: str) -> None:
+        self.theme_id = theme_id
+        self._save_prefs()
+        self._build_canvas()
+        self._set_face(self._mood)
+
+    def say(self, text: str) -> None:
+        self.msg.configure(text=text)
 
     def _save_prefs(self) -> None:
-        self.stats["prefs"] = {"mode": self.mode_id, "diff": self.diff_id, "no_guess": bool(self.no_guess.get()),
-                               "theme": list(THEMES)[max(0, self.theme_box.current())],
+        self.stats["prefs"] = {"mode": self.mode_id, "diff": self.diff_id, "no_guess": self.no_guess, "theme": self.theme_id,
                                "custom": [self.cw.get(), self.ch.get(), self.cm.get()]}
         if self._can_save:
             records.save(self.stats_path, self.stats)
@@ -200,10 +171,8 @@ class MinesweeperWindow(Resumable):
         self._gen_id += 1                 # 還在背景產生的舊盤面一律作廢
         daily = self.mode_id == DAILY
         if daily:
-            self.diff_box.configure(state="disabled")
             mode, (w, h, m) = engine.MODE_BY_ID["classic"], (16, 16, 40)
         else:
-            self.diff_box.configure(state="readonly")
             mode = engine.MODE_BY_ID[self.mode_id]
             if self.diff_id == "custom":
                 try:
@@ -215,33 +184,24 @@ class MinesweeperWindow(Resumable):
                 self.cm.set(m)
             else:
                 _id, _name, w, h, m = engine.DIFF_BY_ID[self.diff_id]
-        if self.diff_id == "custom" and not daily:
-            self.custom.grid()
-        else:
-            self.custom.grid_remove()
         # 每日挑戰的日期在開局時就定下來;跨過午夜才完成,成績仍記在這一盤的日期
         self.daily_day = self._today().isoformat() if daily else ""
         seed = engine.daily_seed(self.daily_day) if daily else None
         self.board = engine.Board(mode.id, w, h, m, seed=seed)
-        self._playing = (self.mode_id, self.diff_id, bool(self.no_guess.get()))
+        self._playing = (self.mode_id, self.diff_id, self.no_guess)
         self.hinted = False
         self.started_at = None
         self.ended_secs = self._paused_at = None
         self.no_guess_ok = True
-        self.rule.configure(text=("每日挑戰：今天每台電腦都是同一盤（中級、保證不用猜），第一次完成的時間列入紀錄。"
-                                  if daily else f"{mode.name}：{mode.rule}"))
-        self.msg.configure(text="")
+        self.rule_text = "今天每台電腦都是同一盤（中級、保證不用猜），第一次完成的時間列入紀錄。" if daily else mode.rule
+        self.say(START)
         self._build_canvas()
         self._set_face("normal")
         self._update_counter()
-        self.time_lbl.configure(text="000")
+        self.panel.show_secs("000")
         self._save_prefs()
         if daily:   # 盤面固定、在背景產生(不卡主程式),產生好就幫你開好中間那一片
             self._generate(self.board.n // 2 + w // 2, daily_seed=seed)
-
-    def _apply_theme(self) -> None:
-        self._save_prefs()
-        self._build_canvas()
 
     # ── 幾何 ──
     def _hex(self) -> bool:
@@ -271,10 +231,14 @@ class MinesweeperWindow(Resumable):
             return PAD * z * 2 + hw * b.w + hw / 2, PAD * z * 2 + HEX_S * z * 2 + (b.h - 1) * HEX_S * z * 1.5
         return PAD * z * 2 + CS * z * b.w, PAD * z * 2 + CS * z * b.h
 
-    def _first_zoom(self) -> float:
-        """視窗沒被拉過時的大小：初級只有 9×9，畫大一點才好點。"""
-        tall = self._board_size(1.0)[1]
-        return self.kd * min(2.0, max(ZOOM_DEFAULT, SMALL_BOARD / tall))
+    def _first_size(self) -> tuple[float, int, int]:
+        """視窗沒被拉過時：(格子放大幾倍, 畫布寬, 畫布高)。格子少就畫大一點，格子多的盤面把視窗撐寬。"""
+        kd, (bw, bh) = self.kd, self._board_size(1.0)
+        wide = self.win.winfo_screenwidth() - self.panel.cv.winfo_reqwidth() - 60 * kd
+        tall = self.win.winfo_screenheight() - 200 * kd
+        z = min(max(kd * ZOOM_DEFAULT, min(kd * 2.6, BOARD_WIDE * kd / bw, BOARD_AREA * kd / bh)), wide / bw, tall / bh)
+        edge = 2 * MARGIN * kd
+        return z, round(max(bw * z, BOARD_AREA * kd) + edge), round(max(bh * z, min(BOARD_AREA * kd, tall)) + edge)
 
     def _auto_sized(self) -> bool:
         """視窗是不是還在自動大小(沒被拖拉放大、沒全螢幕/最大化)。"""
@@ -302,6 +266,13 @@ class MinesweeperWindow(Resumable):
         if not on:
             self.win.geometry("")
 
+    def _resized(self) -> None:
+        before = self.panel.s
+        self.panel.fit(self.win.winfo_width(), self.cv.winfo_height())
+        if self.panel.s != before:
+            self._set_face(self._mood)
+        self._fit()
+
     def _fit(self, redraw: bool = True) -> None:
         """依畫布實際大小決定格子要多大(拉大視窗、全螢幕都跟著變),並置中。"""
         if self.board is None:
@@ -309,10 +280,10 @@ class MinesweeperWindow(Resumable):
         bw, bh = self._board_size(1.0)
         cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
         if not self.cv.winfo_ismapped() or cw < 2 or ch < 2:   # 還沒顯示出來才用預設;顯示後一律照實際大小
-            z = self._first_zoom()
-            cw, ch = bw * z, bh * z
+            z, cw, ch = self._first_size()
         else:
-            z = min(cw / bw, ch / bh)                  # 照實際比例:一定整盤放得下(外審:縮小視窗不能切掉)
+            edge = 2 * min(MARGIN * self.kd, .04 * cw, .04 * ch)
+            z = min((cw - edge) / bw, (ch - edge) / bh)      # 照實際比例:一定整盤放得下(外審:縮小視窗不能切掉)
         ox, oy = max(0.0, (cw - bw * z) / 2), max(0.0, (ch - bh * z) / 2)
         if (z, ox, oy) == (self.z, self.ox, self.oy):
             return
@@ -366,21 +337,23 @@ class MinesweeperWindow(Resumable):
         th = self.look
         if resize:                                 # 新局:視窗還是自動大小才回到預設;拉大過就保留
             auto = self._auto_sized()
-            W, H = self._board_size(self._first_zoom())
-            self.cv.configure(width=int(W), height=int(H))
+            _z, wide, tall = self._first_size()
+            self.cv.configure(width=wide, height=tall)
             if auto:
                 self.win.geometry("")
             self._fit(redraw=False)
-        self.cv.configure(bg=th["bg"])
-        for part in (self.bar, self.face, *self._captions):
-            part.configure(bg=th["bg"])
-        name = game_table.ground(self.win, th["bg"])           # 上面的選單、下面的說明和棋盤同一個底色
-        for part in self._bands:
-            game_table.put_on(part, name)
+        self.cv.configure(bg=self.ground)
+        self.paper = game_table.ground(self.win, self.ground)           # 說明列、右邊的選項和盤面外面同一個底色
+        self.win.configure(bg=self.ground)
+        game_table.put_on(self.foot.master, self.paper)
+        self.panel.render()
         self.cv.delete("all")
         self.items = []
         self._lit = None
         self._pictures: dict = {}
+        wide, tall = self._board_size(self.z)                       # 盤面底下的托盤
+        theme.rounded(self.cv, self.ox - 4, self.oy - 4, self.ox + wide + 4, self.oy + tall + 4, 10 * self.kd, th["bg"],
+                      cardart._mix(th["bg"], "#000000", .12))
         for i in range(b.n):
             cx, cy = self._center(i)
             if self._hex():
@@ -492,7 +465,7 @@ class MinesweeperWindow(Resumable):
         return out
 
     def _draw_mine(self, cx, cy, n) -> list:
-        if list(THEMES)[max(0, self.theme_box.current())] == "mite":
+        if self.theme_id == "mite":
             img = self._mite_img()
             out = [self.cv.create_image(cx, cy, image=img)]
         elif (image := self._picture("mine")) is not None:
@@ -532,16 +505,17 @@ class MinesweeperWindow(Resumable):
 
     def _set_face(self, kind: str) -> None:
         from ..desk_pet import sprites
+        self._mood = kind
         look = {"normal": sprites.Look(stage=1), "wow": sprites.Look(stage=1, mood="wow"),
                 "lost": sprites.Look(stage=1, mood="sad", sy=.8),
                 "won": sprites.Look(stage=1, mood="happy", acc="shades")}[kind]
-        img = self._photo(("face", look), _crop(sprites.render(look)), max(2, round(2 * self.kd)), self.look["bg"])
-        self.face.itemconfigure(self.face_item, image=img)
+        img = self._photo(("face", look), _crop(sprites.render(look)), max(1, round(3 * self.panel.s)), self.PAPER)
+        self.panel.show_face(img)
 
     def _update_counter(self) -> None:
         b = self.board
         left = b.flags_left() if b is not None else 0
-        self.count_lbl.configure(text=f"{left:03d}" if left >= 0 else f"-{abs(left):02d}")
+        self.panel.show_mines(f"{left:03d}" if left >= 0 else f"-{abs(left):02d}")
 
     # ── 滑鼠 ──
     def _press(self, e) -> None:
@@ -564,7 +538,7 @@ class MinesweeperWindow(Resumable):
             return
         if b.opened[i]:
             self._act(b.chord(i))
-        elif not b.placed and (self.no_guess.get()):
+        elif not b.placed and self.no_guess:
             self._generate(i)
         else:
             self._act(b.reveal(i))
@@ -613,7 +587,7 @@ class MinesweeperWindow(Resumable):
         holder: dict = {}
         self.generating = True
         daily = daily_seed is not None
-        self.msg.configure(text="正在產生今天的盤面…" if daily else "正在產生保證不用猜的盤面…")
+        self.say("正在產生今天的盤面…" if daily else "正在產生保證不用猜的盤面…")
         seed = daily_seed if daily else b.rng.randrange(1 << 30)
 
         def work() -> None:
@@ -644,11 +618,12 @@ class MinesweeperWindow(Resumable):
             if daily:
                 b.reveal(first)                 # 每日挑戰幫你開好起點;計時從你第一下開始
                 self._redraw()
-                self.msg.configure(text="" if ok else "今天這盤找不到完全不用猜的排法，可能要猜一次。")
+                self.say("" if ok else "今天這盤找不到完全不用猜的排法，可能要猜一次。")
                 if not ok:
-                    self.rule.configure(text="每日挑戰：今天每台電腦都是同一盤（中級），第一次完成的時間列入紀錄。")
+                    self.rule_text = "今天每台電腦都是同一盤（中級），第一次完成的時間列入紀錄。"
+                    self.panel.render()
             else:
-                self.msg.configure(text="" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
+                self.say("" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
                 self._act(b.reveal(first))
 
         self._poll_id = self.win.after(30, poll)
@@ -678,8 +653,7 @@ class MinesweeperWindow(Resumable):
             return
         self.save_progress()
         if not self.load_slot(f"{self.game_id}:{DAILY}"):
-            self.mode_box.current(self.mode_ids.index(DAILY))
-            self.new_game()
+            self.set_mode(DAILY)
 
     def progress(self) -> Optional[dict]:
         b = self.board
@@ -700,9 +674,9 @@ class MinesweeperWindow(Resumable):
         w, h = state["size"]
         if not len(state["mine"]) == len(state["opened"]) == len(state["flags"]) == w * h:
             raise ValueError("盤面大小對不上")
-        self.mode_box.current(self.mode_ids.index(state["mode"]))
-        self.diff_box.current(self.diff_ids.index(state["diff"]))
-        self.no_guess.set(bool(state["no_guess"]))
+        if state["mode"] not in self.mode_ids or state["diff"] not in self.diff_ids:
+            raise ValueError("設定認不得")
+        self.mode_id, self.diff_id, self.no_guess = state["mode"], state["diff"], bool(state["no_guess"])
         if state["diff"] == "custom":
             self.cw.set(w)
             self.ch.set(h)
@@ -716,14 +690,14 @@ class MinesweeperWindow(Resumable):
         b.opened, b.flags = [bool(o) for o in state["opened"]], list(state["flags"])
         self.board, self.daily_day, self.hinted = b, day, bool(state["hinted"])
         self.started_at = time.monotonic() - float(state["secs"])
-        self.msg.configure(text="接著上次的進度。")
+        self.say("接著上次的進度。")
         self._build_canvas()
         self._update_counter()
         self._tick_timer()
 
     def _tick_timer(self) -> None:
         secs = min(999, int(self._elapsed()))
-        self.time_lbl.configure(text=f"{secs:03d}")
+        self.panel.show_secs(f"{secs:03d}")
         if self.board is not None and not self.board.over:
             self._timer_id = self.win.after(250, self._tick_timer)
 
@@ -741,12 +715,12 @@ class MinesweeperWindow(Resumable):
         b = self.board
         self.ended_secs = self._elapsed()
         self._stop_timer()
-        self.time_lbl.configure(text=f"{min(999, int(self.ended_secs)):03d}")
+        self.panel.show_secs(f"{min(999, int(self.ended_secs)):03d}")
         self._redraw()
         self._set_face("won" if b.won else "lost")
         daily = self.mode_id == DAILY
         key = records.record_key(b.mode.id, "daily" if daily else self.diff_id,
-                                 bool(self.no_guess.get()) or daily)
+                                 self.no_guess or daily)
         day = self.daily_day if daily else self._today().isoformat()
         rank = records.add_result(self.stats, key, self.ended_secs, day,
                                   won=b.won, hinted=self.hinted, daily=daily)
@@ -758,11 +732,12 @@ class MinesweeperWindow(Resumable):
                 text += "，今日挑戰完成！" if rank else "（今天的成績已經記過了）"
             elif rank:
                 text += f"，第 {rank} 名！"
-            self.msg.configure(text=text)
+            self.say(text)
         else:
-            self.msg.configure(text="踩到了！點中間的小蟎再來一局")
+            self.say("踩到了！點小蟎的臉再來一局")
         if self._can_save:
             records.save(self.stats_path, self.stats)
+        self.panel.render()                        # 最佳紀錄換成記完這一局的
         marks = []                                 # 勝負演出(使用者 2026-12-09)
         if self.hinted:
             marks.append("提示局・不列入紀錄")
@@ -789,17 +764,17 @@ class MinesweeperWindow(Resumable):
         if b is None or b.over or self.generating:
             return
         if not b.placed:
-            self.msg.configure(text="先點任何一格開始，第一下一定安全。")
+            self.say("先點任何一格開始，第一下一定安全。")
             return
         i = solver.safe_hint(b)
         if i is None:
-            self.msg.configure(text="現在推不出一定安全的格子，要猜了。")
+            self.say("現在推不出一定安全的格子，要猜了。")
             return
         self.hinted = True
         cx, cy = self._center(i)
         r = self.cv.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#fbc02d", width=3)
         self.win.after(1500, lambda: self.cv.delete(r))
-        self.msg.configure(text="黃色圈起來的格子一定安全（這局不列入紀錄）")
+        self.say("黃色圈起來的格子一定安全（這局不列入紀錄）")
 
     def show_records(self) -> None:
         import tkinter as tk

@@ -37,9 +37,9 @@ def test_red_and_black_suits_use_their_colors():
 
 
 def test_color_cards_tiles_and_felt():
-    for col in ("#e53935", "#1e88e5", None):
-        assert cardart.color_card(col, 62, 92, wild=col is None) is not None
-    assert cardart.color_card(None, 62, 92, back=True) is not None
+    cards = [cardart.color_card(c, f, 62, 92) for c, f in ((0, "7"), (3, "7"), (0, "禁"), (0, "轉"), (0, "+2"), (-1, "換色"), (-1, "換色+4"), (0, ""))]
+    assert all(c is not None for c in cards), cardart.last_error
+    assert len({c.tobytes() for c in cards}) == len(cards)       # 每一種都認得出來
     face, back = cardart.tile(46, 64), cardart.tile(46, 64, back=True)
     assert face is not None and back is not None and face.tobytes() != back.tobytes()
     f = cardart.felt(400, 260, "#1f5f3f")

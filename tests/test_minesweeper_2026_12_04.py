@@ -216,7 +216,7 @@ def test_window_plays_a_no_guess_game_to_the_end(tk_root, tmp_path):
     path = str(tmp_path / "ms.json")
     w = MinesweeperWindow(tk_root, stats_path=path)
     try:
-        assert w.mode_id == "classic" and w.diff_id == "beginner" and w.no_guess.get()
+        assert w.mode_id == "classic" and w.diff_id == "beginner" and w.no_guess
         _click(w, 40)
         assert w.generating
         _wait_generated(w, tk_root)
@@ -242,29 +242,27 @@ def test_window_modes_sizes_theme_flags_and_hex_hit_test(tk_root, tmp_path):
     from cmuh_common.minesweeper.ui import MinesweeperWindow
     w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"))
     try:
-        w.no_guess.set(False)
-        for k, mid in enumerate(w.mode_ids[:-1]):
-            w.mode_box.current(k)
+        w.no_guess = False
+        for mid in w.mode_ids[:-1]:
+            w.mode_id = mid
             for d in range(3):
-                w.diff_box.current(d)
+                w.diff_id = w.diff_ids[d]
                 w.new_game()
                 assert w.board.mode.id == mid
                 assert (w.board.w, w.board.h, w.board.mines) == engine.DIFFICULTIES[d][2:]
                 for i in (0, w.board.n // 2, w.board.n - 1):
                     cx, cy = w._center(i)
                     assert w.cell_at(cx, cy) == i
-        w.mode_box.current(1)                     # 六角形
-        w.diff_box.current(0)
-        w.new_game()
+        w.set_mode("hex")
+        w.set_size("beginner")
         w.board.rng.seed(5)                       # 不固定時，偶爾第一下就整盤打開、直接過關
         _click(w, 40)
         assert w.board.placed and not w.generating
         hidden = next(i for i in range(w.board.n) if not w.board.opened[i])
         _click(w, hidden, right=True)
-        assert w.board.flags[hidden] == 1 and w.count_lbl.cget("text") == "009"
-        w.theme_box.current(1)                    # 小蟎外觀
-        w._apply_theme()
-        w.diff_box.current(3)                     # 自訂
+        assert w.board.flags[hidden] == 1 and w.panel.mines == "009"
+        w.set_theme("mite")
+        w.diff_id = "custom"
         w.cw.set(99)
         w.ch.set(2)
         w.cm.set(5000)
@@ -283,8 +281,7 @@ def test_daily_challenge_is_the_same_board_each_time(tk_root, tmp_path):
     for _ in range(2):
         w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"), today=lambda: date(2027, 3, 10))
         try:
-            w.mode_box.current(len(w.mode_ids) - 1)
-            w.new_game()
+            w.set_mode("daily")
             _wait_generated(w, tk_root)
             assert w.board.placed and any(w.board.opened) and w.started_at is None
             assert (w.board.w, w.board.h, w.board.mines) == (16, 16, 40)
@@ -361,8 +358,7 @@ def test_daily_finished_after_midnight_counts_for_its_own_day(tk_root, tmp_path)
     days = [date(2027, 3, 10)]
     w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"), today=lambda: days[0])
     try:
-        w.mode_box.current(len(w.mode_ids) - 1)
-        w.new_game()
+        w.set_mode("daily")
         _wait_generated(w, tk_root)
         days[0] = date(2027, 3, 11)            # 過了午夜才完成
         b = w.board
@@ -424,9 +420,7 @@ def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
         assert w.cs > small
         for i in (0, 40, w.board.n - 1):
             assert w.cell_at(*w._center(i)) == i
-        hex_i = next(k for k, m in enumerate(w.mode_ids) if m == "hex")
-        w.mode_box.current(hex_i)
-        w.new_game()
+        w.set_mode("hex")
         tk_root.update()
         w._fit()
         for i in (0, 13, w.board.n - 1):

@@ -18,7 +18,7 @@ from datetime import date, datetime
 from typing import Optional
 
 from ..game_feats import GIFTS
-from . import catalog, festivals, furniture, nature, nest, talk
+from . import album, catalog, festivals, furniture, nature, nest, talk
 from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
@@ -93,6 +93,7 @@ class PetState:
     offwork_done: str = ""         # 哪一天已經放過下班煙火
     met_on: str = ""               # 開始一起生活的日子
     nest: dict = field(default_factory=nest.fresh)       # 毛囊小窩的擺設
+    album: list = field(default_factory=list)            # 小蟎相簿（見 `album`）
     wins: dict = field(default_factory=dict)             # 各遊戲贏了幾次（從戰績讀來的，不存檔）
 
     # ── 小工具 ──
@@ -122,7 +123,7 @@ class PetState:
                 "owner": self.owner, "tease": self.tease,
                 "fortune_salt": self.fortune_salt, "fortune_seen": self.fortune_seen,
                 "offwork": self.offwork, "offwork_done": self.offwork_done,
-                "met_on": self.met_on, "nest": self.nest}
+                "met_on": self.met_on, "nest": self.nest, "album": list(self.album)}
 
 
 # ── 建立/命名 ─────────────────────────────────────────────────────────
@@ -651,4 +652,5 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
             st.pets.append(new_egg(st, today, rng))
     check_unlocks(st, today)
     st.nest = nest.clean(d.get("nest"), st)
+    st.album = album.clean(d.get("album"))
     return st

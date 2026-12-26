@@ -11,7 +11,7 @@ from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import catalog, furniture, living, model, nature, nest, showcase, sprites, talk
+from . import album, catalog, furniture, living, model, nature, nest, showcase, sprites, talk
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
@@ -505,8 +505,9 @@ class _Card(NamedTuple):
 class DexDialog:
     """左邊大大地看一種，右邊是全部；還沒拿到的也能點，看怎麼得到。"""
 
-    def __init__(self, ctl: Any) -> None:
+    def __init__(self, ctl: Any, tab: str = "varieties") -> None:
         self.ctl, self.state = ctl, ctl.state
+        ctl.remember()
         self.win, self.fonts, body = _window(ctl, "小蟎圖鑑", 960, 660)
         fonts, (have, total) = self.fonts, model.dex_progress(self.state)
         head = ttk.Frame(body)
@@ -518,10 +519,10 @@ class DexDialog:
         theme.rounded(bar, 0, 0, fonts.px(200), fonts.px(8), fonts.px(4), theme.SELECTED)
         if have:
             theme.rounded(bar, 0, 0, max(fonts.px(8), fonts.px(200) * have / total), fonts.px(8), fonts.px(4), "#C98468")
-        self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "family": "毛囊家族"}, "varieties", self.show)
+        self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "album": "相簿", "family": "毛囊家族"}, tab, self.show)
         self.tabs.pack(anchor="w", pady=(0, fonts.px(14)))
         for kind, button in self.tabs.buttons.items():
-            if kind != "family":
+            if kind not in ("album", "family"):
                 cards = self._cards(kind)
                 button.configure(text=f"{button.cget('text')} {sum(not c.entry.locked for c in cards)}/{len(cards)}")
         self.pages = ttk.Frame(body)
@@ -539,7 +540,7 @@ class DexDialog:
             line.configure(wraplength=wide)
         self.who.configure(foreground="#B5525F")
         self.shelf = Shelf(self.pages, fonts, self.pick, wide=118, tall=84, lines=0, any_card=True)
-        self.shelf.grid(row=0, column=1, sticky="nsew")
+        self.photos = Shelf(self.pages, fonts, self.pick, wide=150, tall=showcase.TALL * 3, any_card=True)
         self.family = ui_layout.ScrollArea(body)
         self.chosen: dict[str, str] = {}
         self.show()
@@ -552,6 +553,8 @@ class DexDialog:
         if kind == "family":
             self._family()
             return
+        (self.shelf if kind == "album" else self.photos).grid_remove()
+        (self.photos if kind == "album" else self.shelf).grid(row=0, column=1, sticky="nsew")
         cards = self._cards(kind)
         self.chosen.setdefault(kind, next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id))
         self._fill(top=True)
@@ -563,10 +566,10 @@ class DexDialog:
     def _fill(self, top: bool = False) -> None:
         kind = self.tabs.value.get()
         cards, chosen = self._cards(kind), self.chosen[kind]
-        self.shelf.fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
+        (self.photos if kind == "album" else self.shelf).fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
         card = next(c for c in cards if c.entry.id == chosen)
         self.stage.show(card.entry.hint if card.entry.locked else card.subject, hop=True)
-        self.name.configure(text=card.entry.title)
+        self.name.configure(text=card.entry.note if kind == "album" else card.entry.title)
         for label, text in ((self.how, card.how), (self.fact, card.fact), (self.who, showcase.owners(self.state, kind, chosen))):
             label.configure(text=text)
             label.pack_forget()
@@ -589,6 +592,11 @@ class DexDialog:
                 have, image = has(kind, food.id), nest.small(food.rows)
                 cards.append(_Card(Entry(food.id, food.name if have else "？？？", "", image, locked=not have, hint=showcase.shade(image)),
                                    image, f"出現：{food.unlock}", food.fact if have else ""))
+        elif kind == "album":
+            soon = f"下一張：{album.coming(self.state, self.ctl.today())}"
+            for photo in reversed(self.state.album):
+                image, day = album.picture(photo), photo["day"].replace("-", "/")
+                cards.append(_Card(Entry(photo["key"], day, photo["text"], image), image, day, soon))
         else:
             for i in catalog.ALL_ITEMS:
                 if i.slot == kind:

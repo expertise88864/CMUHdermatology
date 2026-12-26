@@ -94,11 +94,12 @@ class PetCard(ttk.Frame):
         row = ttk.Frame(body)
         row.pack(anchor="w", side="bottom", pady=(0, fonts.px(4)))
         self._feed = ttk.Button(row, text="餵食", style="Primary.TButton", command=self._feed_now)
-        self._nest = ttk.Button(row, text="佈置小窩", command=lambda: pet.open_nest())
+        self._nest = ttk.Button(row, text="小窩", command=lambda: pet.open_nest())
         self._wardrobe = ttk.Button(row, text="換衣服", command=lambda: pet.open_wardrobe(self._current().id))
         self._dex = ttk.Button(row, text="圖鑑", command=lambda: pet.open_dex())
-        for button in (self._feed, self._nest, self._wardrobe, self._dex):
-            button.pack(side="left", padx=(0, fonts.px(8)))
+        self._album = ttk.Button(row, text="相簿", command=lambda: pet.open_dex("album"))
+        for button in (self._feed, self._nest, self._wardrobe, self._dex, self._album):
+            button.pack(side="left", padx=(0, fonts.px(6)))
             button.state(["!disabled" if pet else "disabled"])
         if pet is None:
             self._name.configure(text="小蟎")

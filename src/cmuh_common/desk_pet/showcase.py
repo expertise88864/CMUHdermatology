@@ -13,7 +13,7 @@ from . import catalog, furniture, nest, sprites
 
 WIDE, TALL = 48, 42                              # 展示台幾格寬、高
 _LEFT, _TOP = 60, 24                             # 從房間的哪裡切下來（中間，避開兩邊的毛）
-_FEET = nest.FEET - _TOP
+FEET = nest.FEET - _TOP
 _BODY, _EDGE = (229, 225, 219), (190, 184, 176)  # 灰影子的身體和輪廓
 _PAPER = (255, 255, 255)
 _BEAT_MS = 420
@@ -63,15 +63,18 @@ def only(look: sprites.Look, slot: str) -> Any:
 
 
 @lru_cache(maxsize=16)
-def _floor(wall: str) -> Any:
+def floor(wall: str) -> Any:
+    """空的展示台。"""
     return furniture.lit_room(wall, furniture.DAY).crop((_LEFT, _TOP, _LEFT + WIDE, _TOP + TALL)).convert("RGBA")
 
 
 def scene(wall: str, subject: Any, lift: int = 0) -> Any:
     """`subject` 站在小窩的地板上；`lift` 是跳起來幾格。"""
-    image = _floor(wall).copy()
+    if subject.size == (WIDE, TALL):                 # 相簿裡的照片：已經是一整張
+        return subject
+    image = floor(wall).copy()
     body = furniture.grounded(subject)
-    image.paste(body, ((WIDE - body.width) // 2, _FEET - body.height - lift), body)
+    image.paste(body, ((WIDE - body.width) // 2, FEET - body.height - lift), body)
     return image
 
 

@@ -2,9 +2,9 @@
 """牌類遊戲的高畫質牌面與牌桌(使用者 2026-12-09:牌面、桌面要更細緻)。
 
 全部用 Pillow 即時畫(超取樣後縮小 → 抗鋸齒),沒有外部圖檔:
-  - 撲克牌:圓角、紙張漸層、牌角索引(上下對稱)、2–10 照傳統點位排花色、A 大花色、J/Q/K 有框的人頭牌
-    圖樣(皇冠／后冠／星章,不是任何既有牌組的圖)、牌背格紋。花色用向量畫,不靠字型。
-  - 換色接龍(色牌)與麻將:只畫牌身(圓角、厚度、陰影、高光),牌面文字仍由 Tk 疊上去(中文字清楚)。
+  - 撲克牌:圓角、紙張漸層、牌角索引(上下對稱)、2–10 照傳統點位排花色、A 大花色、J/Q/K 是
+    上下對稱的小蟎(card_figures)、牌背格紋。花色用向量畫,不靠字型。
+  - 換色接龍:整張牌(card_figures);麻將:牌身與牌面。
   - 牌桌:絨布顏色 + 細雜訊紋理 + 中央打光 + 四角壓暗 + 木頭桌緣。
 
 每張圖都帶透明的外框(PAD 像素),放陰影與發亮的金邊;呼叫端把左上角往左上移 PAD。
@@ -206,51 +206,11 @@ def _index(big, rank, suit, x0, y0, w, h, color) -> None:
 
 
 def _court(big, rank, suit, x0, y0, w, h, color) -> None:
-    """J/Q/K:內框 + 底色漸層 + 冠飾 + 大字母 + 四角小花色。原創的簡化圖樣。"""
-    from PIL import ImageDraw
+    """J/Q/K:牌角索引裡面整塊是小蟎的圖(card_figures),上下對稱。"""
+    from .card_figures import court
     k = SS
-    fx0, fy0 = x0 + w * k * .2, y0 + h * k * .16
-    fx1, fy1 = x0 + w * k * .8, y0 + h * k * .84
-    tint = ("#fbe3b0", "#f3c77a") if rank == 13 else (("#f9d3d8", "#eba5b2") if rank == 12 else ("#d6e4f7", "#a9c3ea"))
-    grad = _vgrad((int(fx1 - fx0), int(fy1 - fy0)), tint[0], tint[1])
-    big.paste(grad, (int(fx0), int(fy0)))
-    d = ImageDraw.Draw(big)
-    lw = max(1, round(w * k * .015))
-    d.rectangle((fx0, fy0, fx1, fy1), outline=_rgb(color), width=lw)
-    d.rectangle((fx0 + lw * 2.5, fy0 + lw * 2.5, fx1 - lw * 2.5, fy1 - lw * 2.5), outline=_rgb("#b8902c"),
-                width=max(1, lw // 2))
-    cx, fw = (fx0 + fx1) / 2, fx1 - fx0
-    gold, dark = _rgb("#d4a017"), _rgb("#8a6508")
-    top = fy0 + (fy1 - fy0) * .12
-    if rank == 13:                                        # 皇冠
-        base = top + fw * .32
-        d.polygon([(cx - fw * .32, base), (cx - fw * .34, top + fw * .06), (cx - fw * .16, top + fw * .2),
-                   (cx, top), (cx + fw * .16, top + fw * .2), (cx + fw * .34, top + fw * .06), (cx + fw * .32, base)],
-                  fill=gold, outline=dark)
-        for dx in (-.34, 0, .34):
-            r = fw * .045
-            d.ellipse((cx + fw * dx - r, top + (0 if dx == 0 else fw * .06) - r, cx + fw * dx + r,
-                       top + (0 if dx == 0 else fw * .06) + r), fill=_rgb("#e53935"))
-    elif rank == 12:                                      # 后冠:弧形 + 珍珠
-        d.chord((cx - fw * .3, top, cx + fw * .3, top + fw * .5), 180, 360, fill=gold, outline=dark)
-        for j in range(5):
-            a = math.pi * (j + .5) / 5
-            px, py = cx - math.cos(a) * fw * .3, top + fw * .25 - math.sin(a) * fw * .25
-            r = fw * .04
-            d.ellipse((px - r, py - r, px + r, py + r), fill=(255, 250, 240), outline=dark)
-    else:                                                 # 星章
-        pts = []
-        for j in range(10):
-            a = -math.pi / 2 + math.pi * j / 5
-            rr = fw * (.2 if j % 2 == 0 else .085)
-            pts.append((cx + math.cos(a) * rr, top + fw * .2 + math.sin(a) * rr))
-        d.polygon(pts, fill=gold, outline=dark)
-    letter = RANK_TEXT[rank]
-    d.text((cx, (fy0 + fy1) / 2 + (fy1 - fy0) * .12), letter, font=_serif(round((fy1 - fy0) * .46)), fill=color,
-           anchor="mm")
-    s = fw * .16
-    for px, py, flip in ((fx0 + s * .9, fy0 + s * 1.0, False), (fx1 - s * .9, fy1 - s * 1.0, True)):
-        _pip(big, suit, px, py, s, color, flip)
+    image = court(rank, suit, round(w * k * .56), round(h * k * .78), color)
+    big.alpha_composite(image, (round(x0 + (w * k - image.width) / 2), round(y0 + (h * k - image.height) / 2)))
 
 
 def _poker_face(rank: int, suit: int, w: int, h: int, glow: bool):
@@ -323,51 +283,28 @@ def poker(rank: Optional[int], suit: Optional[int], w: int, h: int, *, up: bool 
     return _remember(("poker", rank, suit, w, h, glow), lambda: _poker_face(rank, suit, w, h, glow))
 
 
-# ── 換色接龍(色牌)牌身 ────────────────────────────────────────────────
-def _color_card(color: Optional[str], wild: bool, back: bool, w: int, h: int, glow: bool, quad: tuple):
+# ── 換色接龍的牌 ─────────────────────────────────────────────────────
+def _color_card(color: int, face: str, w: int, h: int, glow: bool, quad: tuple):
     from PIL import Image, ImageDraw
+
+    from . import card_figures
     big, (x0, y0), r = _frame(w, h, glow)
     k = SS
     _body(big, x0, y0, w, h, r, "#ffffff", border="#c8c8c8", glow=glow)
-    m = max(2, round(w * .06)) * k
-    inner = (x0 + m, y0 + m, x0 + w * k - m, y0 + h * k - m)
-    base = "#26262b" if (wild or back) else (color or "#888888")
-    grad = _vgrad((int(inner[2] - inner[0]), int(inner[3] - inner[1])), _mix(base, "#ffffff", .18),
-                  _mix(base, "#000000", .12))
-    mask = Image.new("L", grad.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, grad.width - 1, grad.height - 1), max(1, r // 2), fill=255)
-    layer = grad.convert("RGBA")
-    layer.putalpha(mask)
-    big.alpha_composite(layer, (int(inner[0]), int(inner[1])))
-    # 中間斜的白色橢圓(畫在小圖上再轉)
-    ew, eh = int((inner[2] - inner[0]) * .74), int((inner[3] - inner[1]) * .9)
-    ell = Image.new("RGBA", (int(eh * 1.1), int(eh * 1.1)), (0, 0, 0, 0))
-    ed = ImageDraw.Draw(ell)
-    box = ((ell.width - ew) / 2, (ell.height - eh) / 2, (ell.width + ew) / 2, (ell.height + eh) / 2)
-    if wild:
-        for j, col in enumerate(quad):
-            ed.pieslice(box, 90 * j - 90, 90 * j, fill=_rgb(col))
-    elif back:
-        ed.ellipse(box, fill=_rgb("#e53935"))
-    else:
-        ed.ellipse(box, fill=(255, 255, 255))
-    ell = ell.rotate(-28, resample=Image.Resampling.BICUBIC)
-    big.alpha_composite(ell, (int((inner[0] + inner[2]) / 2 - ell.width / 2), int((inner[1] + inner[3]) / 2 - ell.height / 2)))
-    # 左上的光澤
-    gl = Image.new("L", big.size, 0)
-    ImageDraw.Draw(gl).polygon([(inner[0], inner[1]), (inner[0] + (inner[2] - inner[0]) * .55, inner[1]),
-                                (inner[0], inner[1] + (inner[3] - inner[1]) * .35)], fill=46)
-    shine = Image.new("RGBA", big.size, (255, 255, 255, 0))
-    shine.putalpha(gl)
-    big.alpha_composite(shine)
+    m = max(2, round(w * .045)) * k
+    iw, ih, ir = w * k - 2 * m, h * k - 2 * m, max(1, round(r * .7))
+    art = card_figures.colour_face(color, face, iw, ih, ir, quad) if face else card_figures.colour_back(iw, ih, ir)
+    mask = Image.new("L", (iw, ih), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, iw - 1, ih - 1), ir, fill=255)
+    big.paste(art, (int(x0 + m), int(y0 + m)), mask)
     return _finish(big, w, h)
 
 
-def color_card(color: Optional[str], w: int, h: int, *, wild: bool = False, back: bool = False, glow: bool = False,
-               quad: tuple = ("#e53935", "#fbc02d", "#43a047", "#1e88e5")):
+def color_card(color: int, face: str, w: int, h: int, *, glow: bool = False,
+               quad: tuple = ("#d9544d", "#f2b632", "#5aa552", "#3f7fc4")):
+    """換色接龍的一張牌:color 是 0..3(換色牌 -1),face 是牌面的字;face 空的是牌背。"""
     w, h = max(8, int(w)), max(10, int(h))
-    return _remember(("cc", color, wild, back, w, h, glow, quad),
-                     lambda: _color_card(color, wild, back, w, h, glow, quad))
+    return _remember(("cc", color, face, w, h, glow, quad), lambda: _color_card(color, face, w, h, glow, quad))
 
 
 # ── 麻將牌身 ─────────────────────────────────────────────────────────
