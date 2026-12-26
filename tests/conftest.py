@@ -234,16 +234,17 @@ _TK_GAVE_UP: list = []
 
 @pytest.fixture(scope="session", autouse=True)
 def _tk_objects_are_freed_by_the_main_thread():
-    """Tk 的圖片、變數在背景執行緒被回收時，會停下來等主執行緒處理 Tk 事件；測試沒有主迴圈，
+    """Tk 的圖片、變數、字型在背景執行緒被回收時，會停下來等主執行緒處理 Tk 事件；測試沒有主迴圈，
     那條執行緒就卡住，害到剛好用到執行緒的別支測試。背景執行緒回收時不必通知 Tk，行程結束就沒了。"""
     try:
         import tkinter as tk
+        from tkinter import font as tkfont
 
         from PIL import ImageTk
     except Exception:              # noqa: BLE001  headless 環境可能沒有 tkinter 或 Pillow
         yield
         return
-    kinds = (tk.Variable, tk.Image, ImageTk.PhotoImage, ImageTk.BitmapImage)
+    kinds = (tk.Variable, tk.Image, tkfont.Font, ImageTk.PhotoImage, ImageTk.BitmapImage)
     originals = [kind.__del__ for kind in kinds]
     main = threading.main_thread()
 

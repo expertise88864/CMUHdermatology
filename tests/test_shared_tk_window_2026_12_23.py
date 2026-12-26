@@ -1,6 +1,7 @@
 """共用的 Tk 視窗：一支測試留下的東西不可以影響下一支。"""
 import threading
 import tkinter as tk
+from tkinter import font as tkfont
 
 import pytest
 from PIL import Image, ImageTk
@@ -21,7 +22,8 @@ def test_the_next_one_gets_the_natural_size_back(tk_root):
 
 
 @pytest.mark.parametrize("make", [
-    lambda root: ImageTk.PhotoImage(Image.new("RGB", (2, 2)), master=root), lambda root: tk.PhotoImage(master=root), lambda root: tk.StringVar(root)])
+    lambda root: ImageTk.PhotoImage(Image.new("RGB", (2, 2)), master=root), lambda root: tk.PhotoImage(master=root), lambda root: tk.StringVar(root),
+    lambda root: tkfont.Font(root, size=9)])
 def test_a_background_thread_that_frees_a_tk_object_is_not_held_up(tk_root, make):
     held = [make(tk_root) for _n in range(8)]
     worker = threading.Thread(target=held.clear, daemon=True)
