@@ -560,15 +560,6 @@ def test_merged_day_tab_has_both_stats_and_cell_menu(root, tmp_path, monkeypatch
     assert [text[:4] for text in labels] == ["編輯上午", "編輯下午", "鎖定上午", "鎖定下午"]
 
 
-def test_member_map_uses_disjoint_palettes(root, tmp_path):
-    """[2026-07-24 使用者] 合併分頁：R 第 n 位與 VS 第 n 位不得同色。"""
-    svc = _svc(tmp_path)
-    tab = CalendarDutyTab(root, svc, _app())
-    r_colors = {v["color"] for v in tab._member_map("r").values()}
-    vs_colors = {v["color"] for v in tab._member_map("vs").values()}
-    assert r_colors.isdisjoint(vs_colors)
-
-
 # ── 2026-07-24 互動強化：筆刷指派 / 圖例 / 請假標記 / 點選式編輯 ──────────────
 def test_brush_assigns_directly_and_toggles_off(root, tmp_path):
     """[筆刷] 圖例選一位 → 點格直接指派該人（不再左鍵輪換）；點「已是該人」的格

@@ -19,27 +19,27 @@ from cmuh_common.ui_layout import ScrollArea, px
 WEEKDAY_HEADERS = ("一", "二", "三", "四", "五", "六", "日")
 
 # ── 月曆卡片共用視覺（2026-07-23 使用者：PGY/Clerk 總覽樣式套用到 R/VS）────────
-# 色籤配色（chip 底色, chip 字色）——淡底深字，一眼分得出角色
+# [2026-12-26 使用者] 顏色減少，和主程式一致：只有深藍和灰。一定要有人的工作淡藍，跟診房淺灰，放假只有灰字
+_NAVY_TINT = "#DFE8F1"
 OVR_STYLE = {
-    "photo": ("#FFE9A8", "#7A5C00"),    # 照光=琥珀
-    "tx": ("#CDEBDC", "#1B6B45"),       # 治療室=綠
-    "biopsy": ("#E5D6F5", "#5E3B8C"),   # 切片室=紫
-    "room": ("#D6E6F7", "#1F4E8C"),     # 跟診房=藍
-    "rest": ("#EAEAEA", "#808080"),     # 放假=灰
+    "photo": (_NAVY_TINT, theme.TODAY),
+    "tx": (_NAVY_TINT, theme.TODAY),
+    "biopsy": (_NAVY_TINT, theme.TODAY),
+    "room": (theme.HOVER, theme.MUTED),
+    "rest": (theme.SURFACE, theme.FADED),
 }
-OVR_FONT = "Microsoft JhengHei UI"
 CARD_BG = theme.SURFACE
-CARD_BORDER = "#D3CEC8"
-CARD_TODAY_BORDER = "#E8A317"           # 今日=金框（一眼定位今天）
-CARD_HDR_NORMAL = (theme.HOVER, theme.INK)   # 平日標頭（底, 字）
-CARD_HDR_WEEKEND = ("#F3DDDD", "#8B2020")    # 週末標頭
-CARD_HDR_HOLIDAY = ("#FFE3B8", "#8A5A00")    # 平日國定假日標頭
+CARD_BORDER = theme.LINE
+CARD_TODAY_BORDER = theme.TODAY         # 今天：深藍粗框，和主程式的總覽一樣
+CARD_HDR_NORMAL = (theme.SURFACE, theme.INK)  # 平日標頭（底, 字）
+CARD_HDR_WEEKEND = (theme.WINDOW, theme.STOPPED.ink)     # 週末標頭：和紙本月曆一樣，只有日期是紅字
+CARD_HDR_HOLIDAY = (theme.NEAR.fill, theme.NEAR.ink)     # 平日國定假日標頭
 CARD_SEP = theme.LINE                   # 早/午分隔線
 CARD_HOVER_BORDER = theme.LINK          # 滑鼠懸停框（可點擊格的視覺回饋）
 # [2026-07-24 使用者易讀性] 格「身」也上淡底（原本只有標頭有色、格身全白 → 掃視時
 # 週末/假日欄不突出）。淡到不干擾成員色塊，但整欄一眼可辨。
-CARD_BODY_WEEKEND = "#FBF3F5"           # 週末格身＝極淡粉
-CARD_BODY_HOLIDAY = "#FDF6E7"           # 平日國定假日格身＝極淡橘
+CARD_BODY_WEEKEND = theme.WINDOW        # 週末格身＝極淡灰
+CARD_BODY_HOLIDAY = "#FFFBF2"           # 平日國定假日格身＝極淡黃
 # 週色塊（粉/綠，ColorRule「連續兩週末同色須換人」的依據）→ 週六格標頭色籤，
 # 讓「為什麼這兩週換人」直接在月曆上看得懂。鍵值對齊 calendar_colors.PINK/GREEN。
 WEEK_COLOR_CHIP = {"pink": ("#F8BBD0", "#7A2044", "粉週"),
@@ -47,12 +47,7 @@ WEEK_COLOR_CHIP = {"pink": ("#F8BBD0", "#7A2044", "粉週"),
 # 警告面板逐列前景色（依 Precheck.severity）——紅=擋、橘=注意、灰=僅供參考。
 WARN_SEVERITY_FG = {"error": theme.STOPPED.ink, "warn": theme.NEAR.ink, "info": theme.MUTED}
 # [2026-07-24 使用者互動] 「筆刷」＝在圖例點一位成員後,直接點月曆格即指派該人
-# （不必左鍵輪換 N 次或右鍵翻選單）。選中的圖例籤用粗深色框標示。
-BRUSH_ACTIVE_BORDER = theme.INK
-BRUSH_IDLE_BORDER = theme.SURFACE
-# 結算面板帳本結轉正負色（正=別人欠他/綠、負=他欠班/紅）。
-TALLY_POS_FG = "#1B6B45"
-TALLY_NEG_FG = theme.STOPPED.ink
+# （不必左鍵輪換 N 次或右鍵翻選單）。選中的那一位，月曆上他的每一班都會亮起來。
 TALLY_GONE_FG = theme.FADED             # 已離名單列
 EMPTY_FG = "#A8A29B"                    # 還沒排人的「—」
 LEAVE_MARK = "⚠"                        # 值班者當天請假 → 格內警示（手動排班誤指派）
@@ -67,10 +62,10 @@ def card_body_bg(weekend: bool, holiday: bool) -> str:
         return CARD_BODY_WEEKEND
     return CARD_BG
 # R/VS 合併分頁的線別色籤（chip 底色, chip 字色, 標籤）。
-# [2026-07-24 使用者] 淡底色籤在小尺寸下一線/三線幾乎分不出來 → 改深底白字高對比：
-# 一線=深紅底白字、三線=深藍底白字，一眼可辨。
-LINE_CHIP = {"r": ("#C0392B", "#FFFFFF", "一線"),
-             "vs": ("#1F4E8C", "#FFFFFF", "三線")}
+# [2026-07-24 使用者] 兩個都淡底時一線/三線幾乎分不出來 → 一深一淺：
+# 一線=深藍底白字、三線=淡藍底深藍字（2026-12-26 使用者：顏色減少，紅色留給真的有問題的地方）。
+LINE_CHIP = {"r": (theme.TODAY, theme.SURFACE, "一線"),
+             "vs": (_NAVY_TINT, theme.TODAY, "三線")}
 
 
 def right_click_menu(owner) -> tk.Menu:
@@ -114,64 +109,6 @@ def bind_canvas_mousewheel(canvas, wrap) -> None:
     canvas.bind_all("<MouseWheel>", _scroll, add="+")
     canvas.bind_all("<Shift-MouseWheel>",
                     lambda e: _scroll(e, horizontal=True), add="+")
-
-# 成員色：固定調色盤（藍/橙/綠/紫/棕/粉/青/黃），柔和、都配白字（對比 4.5 以上）。
-# [2026-07-24 使用者] R 與 VS 各用【完全不相交】的調色盤——合併月曆每格上下並列
-# 一線/三線,若共用同一盤且各自從第 0 色起算,R 第 n 位與 VS 第 n 位必同色
-# （實測 K/吳伯元同藍、林于喬/陳駿升同橘）→ 很難閱讀。
-MEMBER_PALETTE = (                      # R（一線）用
-    "#4A6D94", "#A5652A", "#4B7A48", "#80607F",
-    "#7A5A4E", "#A3587A", "#2F7A85", "#76702A",
-)
-VS_MEMBER_PALETTE = (                   # VS（三線）用：與上盤零重疊
-    "#7D3C98", "#117A65", "#B9770E", "#5D6D7E",
-    "#C2185B", "#00838F", "#8D6E63", "#556B2F",
-)
-
-
-def member_color(index: int) -> str:
-    """R 成員依名單序位取固定色（超過調色盤數量則循環）。"""
-    return MEMBER_PALETTE[index % len(MEMBER_PALETTE)]
-
-
-def vs_member_color(index: int) -> str:
-    """VS 成員色（獨立深色盤,與 R 盤零重疊 → 一線/三線同格不撞色）。"""
-    return VS_MEMBER_PALETTE[index % len(VS_MEMBER_PALETTE)]
-
-
-def _mix(hex_color: str, target: int, ratio: float) -> str:
-    """把顏色朝 target(0=黑,255=白)混合 ratio 比例。壞值回原色。純函式。"""
-    try:
-        r = int(hex_color[1:3], 16)
-        g = int(hex_color[3:5], 16)
-        b = int(hex_color[5:7], 16)
-    except (ValueError, IndexError, TypeError):
-        return hex_color
-    mix = [round(c + (target - c) * ratio) for c in (r, g, b)]
-    return "#{:02X}{:02X}{:02X}".format(*mix)
-
-
-def tint_color(hex_color: str, ratio: float = 0.82) -> str:
-    """淡化（朝白混合）。[2026-07-24 使用者] 三線改「淡底深字」與一線「實心白字」
-    做結構性區分——即使兩盤色相接近（橘vs赭、綠vs藍綠）也一眼分辨,不再賭選色。"""
-    return _mix(hex_color, 255, ratio)
-
-
-def shade_color(hex_color: str, ratio: float = 0.35) -> str:
-    """加深（朝黑混合）——淡底上的文字色。"""
-    return _mix(hex_color, 0, ratio)
-
-
-def fg_for(bg_hex: str) -> str:
-    """依背景色亮度回傳可讀的前景色（深底→白字，淺底→黑字）。"""
-    try:
-        r = int(bg_hex[1:3], 16)
-        g = int(bg_hex[3:5], 16)
-        b = int(bg_hex[5:7], 16)
-    except (ValueError, IndexError):
-        return "#000000"
-    lum = 0.299 * r + 0.587 * g + 0.114 * b
-    return "#000000" if lum > 150 else "#ffffff"
 
 
 def ym_add(ym: str, delta_months: int) -> str:
@@ -224,18 +161,26 @@ def day_mark(button: tk.Button, level: float) -> None:
                   highlightbackground=theme.LINE, highlightcolor=theme.INK)
 
 
+_DATE_IN_WARNING = (r"\d{4}-\d\d-\d\d", r"(\d{4})-W(\d\d)", r"(?<![\d/])(\d{1,2})/(\d{1,2})(?:-(\d{1,2}))?(?![\d/])")
+
+
 def days_in(text: str, ym: str) -> tuple[date, ...]:
     """警告裡寫到這個月的哪幾天：「1/2-3」、年-月-日，或「2026-W41」這種第幾週。"""
     whole = month_dates(int(ym[:4]), int(ym[5:7]))
-    if found := re.search(r"\d{4}-\d\d-\d\d", text):
-        wanted = {found[0]}
-    elif found := re.search(r"(\d{4})-W(\d\d)", text):
-        wanted = {d.isoformat() for d in whole if d.isocalendar()[:2] == (int(found[1]), int(found[2]))}
-    elif (found := re.search(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?:-(\d{1,2}))?(?![\d/])", text)) and int(found[1]) == whole[0].month:
-        wanted = {d.isoformat() for d in whole if int(found[2]) <= d.day <= int(found[3] or found[2])}
-    else:
-        return ()
-    return tuple(d for d in whole if d.isoformat() in wanted)
+    one, week, short = (re.search(pattern, text) for pattern in _DATE_IN_WARNING)
+    if one:
+        return tuple(d for d in whole if d.isoformat() == one[0])
+    if week:
+        return tuple(d for d in whole if d.isocalendar()[:2] == (int(week[1]), int(week[2])))
+    if short and int(short[1]) == whole[0].month:
+        return tuple(d for d in whole if int(short[2]) <= d.day <= int(short[3] or short[2]))
+    return ()
+
+
+def date_words(text: str) -> str:
+    """`days_in` 用的是哪幾個字，寫成畫面上的樣子（「1/2-3」「1/4 那週」）。"""
+    found = next(filter(None, (re.search(pattern, text) for pattern in _DATE_IN_WARNING)), None)
+    return plain_dates(found[0]) if found else ""
 
 
 def plain_dates(text: str) -> str:
@@ -269,6 +214,18 @@ class Warn(NamedTuple):
     severity: str = "warn"
     line: str = ""
     days: tuple[date, ...] = ()
+
+
+def alarms(rows: Sequence[Warn]) -> dict[date, str]:
+    """月曆上哪幾天要標記號、什麼顏色；一天有好幾則時用最嚴重的。
+    寫一整週的不標，不然那一週每天都有記號，看不出是哪一天。"""
+    order = ("error", "warn", "info")
+    worst: dict[date, str] = {}
+    for row in rows:
+        whole_week = date_words(row.text).endswith("那週")
+        for day in row.days if row.severity in ("error", "warn") and not whole_week else ():
+            worst[day] = min(worst.get(day, "info"), row.severity, key=order.index)
+    return {day: WARN_SEVERITY_FG[severity] for day, severity in worst.items()}
 
 
 class WarningList(tk.Canvas):
@@ -334,9 +291,9 @@ class WarningList(tk.Canvas):
                 theme.rounded(self, left, middle - tall * 0.46, right, middle + tall * 0.46, px(4), fill)
                 self.create_text((left + right) / 2, middle, text=name, font=small, fill=ink)
                 left = right + px(6)
-            words = self.create_text(left, y + px(5), text=broken_up(plain_dates(row.text), font, max(px(60), width - left - px(4))),
-                                     anchor="nw", font=font, fill=WARN_SEVERITY_FG["error"] if row.severity == "error" else theme.MUTED if row.severity == "info" else theme.INK)
-            bottom = self.bbox(words)[3] + px(5)
+            text = broken_up(plain_dates(row.text), font, max(px(60), width - left - px(4)))
+            ink = WARN_SEVERITY_FG["error"] if row.severity == "error" else theme.MUTED if row.severity == "info" else theme.INK
+            bottom = self._words(left, y + px(5), text, date_words(row.text) if row.days and self._on_days else "", ink) + px(5)
             self.coords(paper, 0, y, width, bottom)
             self._places.append((y, bottom))
             y = bottom
@@ -347,6 +304,22 @@ class WarningList(tk.Canvas):
             self._places.append((y, y + tall + px(10)))
             y += tall + px(10)
         self.configure(height=int(y))
+
+    def _words(self, left: float, y: float, text: str, link: str, ink: str) -> float:
+        """寫一則警告，`link`（日期）用連結的顏色，看得出來可以點。回傳最下面的位置。"""
+        font = self._fonts.get(13)
+        if not link or link not in text:
+            return float(self.bbox(self.create_text(left, y, text=text, anchor="nw", font=font, fill=ink))[3])
+        done = False                                # 只有第一個是可以點的那一天
+        for line in text.split("\n"):
+            before, found, after = (line, "", "") if done else line.partition(link)
+            done, x = done or bool(found), left
+            for part, fill in ((before, ink), (found, theme.LINK), (after, ink)):
+                if part:
+                    self.create_text(x, y, text=part, anchor="nw", font=font, fill=fill)
+                    x += font.measure(part)
+            y += font.metrics("linespace")
+        return y
 
     def _row_at(self, y: float) -> int:
         return next((n for n, (top, bottom) in enumerate(self._places) if top <= y < bottom), -1)
@@ -443,6 +416,19 @@ def menu_button(master: tk.Misc, text: str, items: tuple[tuple[str, Any], ...]) 
         menu.add_command(label=label, command=command)
     button.configure(menu=menu)
     return button
+
+
+class MenuItem:
+    """選單裡的一項，用法和按鈕一樣可以 `config(state=…)`。"""
+
+    def __init__(self, button: ttk.Menubutton, index: int) -> None:
+        self._menu, self._index = button.nametowidget(button.cget("menu")), index
+
+    def config(self, **options: Any) -> None:
+        self._menu.entryconfigure(self._index, **options)
+
+    def __getitem__(self, option: str) -> str:
+        return str(self._menu.entrycget(self._index, option))
 
 
 class MonthSelector(ttk.Frame):

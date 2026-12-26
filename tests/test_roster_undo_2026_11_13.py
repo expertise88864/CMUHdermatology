@@ -243,7 +243,7 @@ def _src(name):
 def test_both_tabs_have_an_undo_button_without_emoji():
     day, duty = _src("day_tab.py"), _src("duty.py")
     assert 'button("復原排班…", self._on_undo)' in day
-    assert '"復原…", self._on_undo)' in duty
+    assert 'text="復原…", command=lambda s=scope: self._on_undo(s))' in duty
     for src in (day, duty, _src("undo_dialog.py")):
         for node in ast.walk(ast.parse(src)):
             if (isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "Button"):

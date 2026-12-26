@@ -64,7 +64,7 @@ def test_a_narrow_window_scrolls_sideways_instead_of_squeezing(board, tk_root):
 
 def test_a_long_name_wraps_and_stays_inside_its_cell(board):
     name = "D0001 名字非常非常非常非常非常長的醫師"
-    board.show(_weeks([Line(_TAG, name, fill="#DDDDDD")]))
+    board.show(_weeks([Line(_TAG, name)]))
     assert name in [text.replace("\n", "") for text in board.texts()]
     canvas = board.canvas
     x0, y0, x1, y1, *_ = _place(board, date(2026, 10, 14))

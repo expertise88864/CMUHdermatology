@@ -3255,7 +3255,7 @@ class RosterService:
                     f"{'、'.join(_stale)} 的帳本結算與該月實際排班不一致"
                     f"（班表改過之後沒有重算，或上一次結算沒有完成）；"
                     f"直接排 {ym} 會用錯誤的公平目標（帳本結轉是下個月的"
-                    f"基準）。請先到那個月按「重算帳本」（或重開排班程式，"
+                    f"基準）。請先到那個月按「更多」→「重算帳本」（或重開排班程式，"
                     f"開啟時會自動收斂），再回來排班。"
                     f"（若該月早於帳本保留期而無法重算，"
                     f"請直接調整 ledger.json 的餘額。）")
@@ -3266,7 +3266,7 @@ class RosterService:
             res.diagnosis = list(res.diagnosis) + [
                 f"{'、'.join(_unknown)} 的帳本結算沒有可比對的識別"
                 f"（舊版程式所記或月檔已不在），無法確認它是否仍與該月實際"
-                f"排班一致；若那幾個月曾手動換班，請先按「重算帳本」。"]
+                f"排班一致；若那幾個月曾手動換班，請先按「更多」→「重算帳本」。"]
         res.month_revision = month_rev
         return res
 
@@ -4591,7 +4591,7 @@ class RosterService:
                 logging.warning(
                     "[roster.service] ★%s %s 的帳本分錄與該月班表對不上★ ——"
                     "可能是舊版換班後沒有重算,也可能只是點數/名單/假日改過。"
-                    "分不出來就不代為改寫:請到該月按「重算帳本」再決定。",
+                    "分不出來就不代為改寫:請到該月按「更多」→「重算帳本」再決定。",
                     scope, ym)
           if not proven:
             return out
@@ -5592,14 +5592,14 @@ class RosterService:
         for m in stale:
             out.append(Precheck(
                 "error", "LEDGER-STALE",
-                f"{m} 的帳本結算與該月班表不一致 —— 請到該月按「重算帳本」"
+                f"{m} 的帳本結算與該月班表不一致 —— 請到該月按「更多」→「重算帳本」"
                 f"（否則本月的公平目標會用錯的結轉計算）"))
         for m in unknown:
             out.append(Precheck(
                 "warn", "LEDGER-UNKNOWN",
                 f"{m} 的帳本結算沒有可比對的識別（舊版程式所記，或月檔已不在），"
                 f"無法確認它是否仍與該月實際排班一致；若那個月曾手動換班，"
-                f"請先到該月按「重算帳本」"))
+                f"請先到該月按「更多」→「重算帳本」"))
         return out
 
     def _biopsy_checks(self, ctx: SolveContext, ym: str) -> list:

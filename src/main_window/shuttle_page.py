@@ -90,6 +90,7 @@ class ShuttlePage(ttk.Frame):
         super().__init__(parent)
         self._fonts, self._now, self._line, self._timer, self._waiting = fonts, now, shuttle.LINES[0], "", ""
         self._late = ""                         # 大小一直對不齊時，到時候照樣畫
+        self._rest = ""                         # 第一次打開：右邊等左邊出現後再畫
         self._ride = 0.0, 0.0, 0                # 停靠站那條線的起點、終點和高度
         self._minute = ""                       # 畫面上的倒數是幾點幾分算的
         px = fonts.px
@@ -251,6 +252,9 @@ class ShuttlePage(ttk.Frame):
         if self._late:
             self.after_cancel(self._late)
             self._late = ""
+        if self._rest:
+            self.after_cancel(self._rest)
+            self._rest = ""
 
     def _opened(self) -> None:
         """每次打開這一頁都回到今天；看別天的只在這一次有效。"""
@@ -279,12 +283,25 @@ class ShuttlePage(ttk.Frame):
         self._timer = self.after(1_005 - datetime.now().microsecond // 1000, self._tick)
 
     def show(self) -> None:
+        first = not self._minute
+        self._draw_left()
+        if first and self._minute:                      # 第一次要載入字型和地圖：先出現倒數，右邊緊接著畫
+            self._rest = self._rest or self.after(1, self._draw_right)
+        else:
+            self._draw_right()
+
+    def _draw_right(self) -> None:
+        if self._rest:
+            self.after_cancel(self._rest)
+            self._rest = ""
+        self._draw_board(self._now())
+
+    def _draw_left(self) -> None:
         now, way = self._now(), self.way(self._line)
         coming = list(itertools.islice(shuttle.departures(way, now), 4))
         self._draw_next(way, coming, now)
         self._draw_stops(way, coming[0])
         self._draw_day(way, coming[0].at, now)
-        self._draw_board(now)
 
     def _show_second(self, now: datetime) -> None:
         """只換鐘面那一張圖和秒數，其他的不動。"""

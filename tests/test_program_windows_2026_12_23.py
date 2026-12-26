@@ -324,7 +324,7 @@ def test_dates_are_written_the_way_people_say_them():
     assert plain_dates("壞掉的 2027-W99") == "壞掉的 2027-W99"
 
 
-def test_clicking_a_warning_frames_the_day_for_a_moment(tk_root, service, monkeypatch):
+def test_clicking_a_warning_frames_the_day(tk_root, service, monkeypatch):
     tab = CalendarDutyTab(tk_root, service, SimpleNamespace(ym="2026-10"))
     try:
         tab.place(x=0, y=0, width=1200, height=300)              # 矮到要捲動才看得到月底

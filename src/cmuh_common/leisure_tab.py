@@ -5,13 +5,14 @@
 from __future__ import annotations
 
 import logging
+import time
 import tkinter as tk
 from collections.abc import Callable
 from datetime import date, datetime
 from tkinter import ttk
 from typing import Any
 
-from . import game_records, game_saves
+from . import game_records, game_saves, picture_store
 from . import ui_theme as theme
 from .desk_pet.card import PetCard
 from .game_launcher import DAILY, GAMES, Launcher
@@ -93,15 +94,17 @@ class LeisurePage(ScrollArea):
 
     # ── 更新 ──
     def _next_picture(self) -> None:
-        """小圖一張一張畫，畫面不會卡住。"""
-        if self._waiting and self.winfo_exists():
+        """小圖分批放，一次最多忙 15 毫秒左右，畫面不會卡住。"""
+        end = time.monotonic() + 0.015
+        while self._waiting and self.winfo_exists():
             game_id = self._waiting.pop(0)
             try:
-                from .game_pictures import picture
-                self._tiles[game_id].picture(picture(game_id, self._fonts.factor * 0.94))
+                self._tiles[game_id].picture(picture_store.picture(game_id, self._fonts.factor * 0.94, _drawn))
             except Exception:  # noqa: BLE001 — 少一張圖還是可以玩
                 logging.warning("[休閒模式] %s 的小圖畫不出來", game_id, exc_info=True)
-            self.after(5, self._next_picture)
+            if time.monotonic() > end:
+                self.after(5, self._next_picture)
+                return
 
     def _changed(self) -> None:
         if self.winfo_exists():
@@ -183,6 +186,11 @@ class LeisurePage(ScrollArea):
             game_trophies.TrophyWindow(self, get_conf_path)
         except Exception:  # noqa: BLE001
             logging.warning("[戰績] 開啟失敗（不影響其他功能）", exc_info=True)
+
+
+def _drawn(game_id: str, scale: float) -> Any:
+    from .game_pictures import picture
+    return picture(game_id, scale)
 
 
 def _clear(frame: ttk.Frame) -> None:

@@ -237,13 +237,12 @@ def test_hotkeys_are_gated_while_the_blackout_is_up():
 
 
 def test_line_chip_high_contrast():
-    """[2026-07-24 使用者] 一線/三線色籤高對比：深紅 vs 深藍、白字，不再相近。"""
+    """一線是深藍底白字、三線是淺藍底深藍字：深淺不同，黑白影印也分得出來（使用者 2026-12-26：減少顏色）。"""
+    def light(colour):
+        return sum(k * int(colour[n:n + 2], 16) for k, n in ((0.299, 1), (0.587, 3), (0.114, 5)))
+
     r_bg, r_fg, r_lab = LINE_CHIP["r"]
     v_bg, v_fg, v_lab = LINE_CHIP["vs"]
     assert (r_lab, v_lab) == ("一線", "三線")
-    assert r_fg == v_fg == "#FFFFFF"              # 深底白字
-    assert r_bg != v_bg
-    # 紅/藍分道：R 紅色分量壓過藍、VS 藍色分量壓過紅（數值上明確分離）
-    rr, rb = int(r_bg[1:3], 16), int(r_bg[5:7], 16)
-    vr, vb = int(v_bg[1:3], 16), int(v_bg[5:7], 16)
-    assert rr - rb > 80 and vb - vr > 80, f"對比不足: r={r_bg}, vs={v_bg}"
+    assert light(v_bg) - light(r_bg) > 120
+    assert light(r_fg) - light(r_bg) > 120 and light(v_bg) - light(v_fg) > 120

@@ -8,6 +8,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Any
 
 from . import ui_theme as theme, ui_widgets
+from .consult_home import ConsultHome
 from .ui_layout import SidePages, card, open_window, px, row, section
 
 #: 幾分鐘查一次。下限和讀設定檔時相同（見 `load_config`）
@@ -24,6 +25,7 @@ class ConsultSettingsView:
         def _close(self) -> None: ...
         def _export_runtime_summary(self) -> None: ...
         def _save_and_close(self) -> None: ...
+        def _run_now(self) -> None: ...
         def _test_run(self) -> None: ...
 
     def _build_view(self, window: tk.Tk, primary_failures: int, most_recipients: int) -> None:
@@ -33,19 +35,32 @@ class ConsultSettingsView:
         self._window, self._most_recipients = window, most_recipients
         pages = self.pages = SidePages(window)
         pages.pack(fill="both", expand=True, padx=px(window, 20), pady=px(window, 16))
+        home = pages.add("首頁")
         accounts, recipients, schedule, trigger = map(pages.add, ("登入帳號", "收件人", "查詢時間", "寄信觸發"))
         status = pages.add("執行狀況", scroll=False)
-        self._build_accounts(accounts, primary_failures)
-        ttk.Button(pages.footer, text="儲存並關閉", style="Primary.TButton", command=self._save_and_close).pack(side="left")
-        ttk.Button(pages.footer, text="儲存並立刻查一次", command=self._test_run).pack(side="left", padx=px(window, 8))
+        self.home = ConsultHome(home)
+        self.home.pack(fill="x")
+        saving, asking = self._footers = ttk.Frame(pages.footer), ttk.Frame(pages.footer)
+        ttk.Button(saving, text="儲存並關閉", style="Primary.TButton", command=self._save_and_close).pack(side="left")
+        ttk.Button(saving, text="儲存並立刻查一次", command=self._test_run).pack(side="left", padx=px(window, 8))
+        ttk.Button(asking, text="立刻查一次", style="Primary.TButton", command=self._run_now).pack(side="left")
         self.note = ttk.Label(pages.footer, style="Note.TLabel")
-        self.note.pack(side="left", padx=px(window, 4))
-        pages.open("登入帳號")
+        self.note.pack(side="right", padx=px(window, 4))
+        pages.current.trace_add("write", lambda *_a: self._show_footer())
+        self._build_accounts(accounts, primary_failures)
+        pages.open("首頁" if self.cfg.get("username") else "登入帳號")       # 第一次用要先填帳號
         window.update_idletasks()          # 先讓人看到第一頁，再做還沒打開的幾頁
         self._build_recipients(recipients)
         self._build_schedule(schedule)
         self._build_trigger(trigger)
         self._build_status(status)
+
+    def _show_footer(self) -> None:
+        """首頁沒有東西要存，只放「立刻查一次」。"""
+        saving, asking = self._footers
+        at_home = self.pages.current.get() == "首頁"
+        (saving if at_home else asking).pack_forget()
+        (asking if at_home else saving).pack(side="left")
 
     def _text(self, key: str, default: Any = "") -> tk.StringVar:
         return tk.StringVar(self._window, str(self.cfg.get(key, default)))

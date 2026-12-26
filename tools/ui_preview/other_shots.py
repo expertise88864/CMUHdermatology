@@ -21,6 +21,22 @@ def every(widget):
         yield from every(child)
 
 
+def consult_day():
+    """會診首頁的一天（編造的）。"""
+    import time
+
+    from cmuh_common.consult_glance import Setup, glance
+
+    now = time.time()
+    done = [{"run_id": "a", "stage": stage, "outcome": outcome, "observed_at": now - 180, "run_started_at": now - 180, "seq": n,
+             "run_order": 1, "reason": "none", "error": "none"}
+            for n, (stage, outcome) in enumerate((("query", "ok"), ("roster", "ok"), ("done", "no_new")))]
+    letters = [{"state": "confirmed", "created_at": now - 60 * n, "observed_at": now - 60 * n,
+                "counts": {"confirmed": 2, "transient_refused": 0, "permanent_refused": 0, "unknown": 0}} for n in (68, 195, 1290)]
+    notified = {"ids": ["x"] * 7, "today": {"date": time.strftime("%Y-%m-%d"), "new": 4}}
+    return glance(done, letters[0], letters, notified, Setup(True, True, False, 3), now)
+
+
 which = sys.argv[0] and os.environ["UI_WHICH"]
 if which == "consult":
     import consult_query as m
@@ -29,7 +45,9 @@ if which == "consult":
     m.load_config = lambda: m.DEFAULT_CONFIG | {
         "username": "A12345", "password": "example", "backup_username": "", "backup_password": "",
         "recipients": ["one@example.com", "two@example.com"]}
+    m.ConfigApp._refresh_runtime_summary = lambda self: None
     r = m.ConfigApp()
+    r.home.show(consult_day())
     pages(r, "consult")
 elif which == "clock":
     import autoclock as m

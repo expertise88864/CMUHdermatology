@@ -241,6 +241,24 @@ def read_consult_delivery(path: str | Path) -> dict | None:
     return snapshot
 
 
+def recent_consult_letters(path: str | Path, limit: int = 5) -> list[dict]:
+    """最近幾封會診信：只有狀態、時間和各種結果的人數。讀不到就當作沒有。"""
+    path = Path(path)
+    try:
+        if not path.is_file():
+            return []
+        with closing(sqlite3.connect(read_only_sqlite_uri(path), uri=True, timeout=0.1)) as conn:
+            conn.execute("PRAGMA query_only=ON")
+            columns = {column[1] for column in conn.execute("PRAGMA table_info(deliveries)")}
+            active = " AND (superseded_by='' OR superseded_by IS NULL)" if "superseded_by" in columns else ""
+            rows = conn.execute(
+                "SELECT state,updated_at,recipients,created_at FROM deliveries WHERE category='consult' AND parent_id=''"
+                + active + " ORDER BY rowid DESC LIMIT ?", (limit,)).fetchall()
+    except (OSError, sqlite3.Error):
+        return []
+    return [parsed for row in rows if (parsed := _parse_consult_parent(*row)) is not None]
+
+
 def read_clock_state(path: str | Path) -> dict | None:
     """Read a bounded daily snapshot; names never leave this function."""
     path = Path(path)

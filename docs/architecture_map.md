@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | 主程式 | `src/main.py` | HIS 熱鍵、門診動態、掛號人數、止掛提醒 |
 | 排班程式 | `src/scheduler.py` | 只開視窗；內容全在 `src/cmuh_common/roster/` |
-| 會診查詢 | `src/consult_query.py` | 查會診清單、去識別、寄信；設定視窗的版面 `cmuh_common/consult_settings_view.py` |
+| 會診查詢 | `src/consult_query.py` | 查會診清單、去識別、寄信；設定視窗的版面 `cmuh_common/consult_settings_view.py`；首頁 `consult_home.py`，要說什麼話在 `consult_glance.py` |
 | 打卡程式 | `src/autoclock.py` | 時間到自動打卡、回讀官方紀錄；設定視窗的版面 `cmuh_common/clock_settings_view.py` |
 | 守護程式 | `src/watchdog_runner.py` | 監看並重啟其他程式；邏輯在 `watchdog_core.py` |
 

@@ -100,6 +100,7 @@ def page(tk_root):
     page.pack(fill="both", expand=True)
     page.update_idletasks()
     page.show()
+    page.show()                                         # 第一次只先畫左邊，右邊稍後才畫
     yield page
     window.destroy()
 
@@ -559,6 +560,7 @@ def test_a_size_that_never_settles_still_shows_the_page(tk_root, monkeypatch):
         opened._tick()                                  # 很慢的電腦：還沒排好，秒針就先走了
         assert not opened.map.find_all()
         held[0][1]()
-        assert opened.map.find_all() and not opened._late
+        window.update()
+        assert opened.next.find_all() and opened.map.find_all() and not opened._late
     finally:
         window.destroy()

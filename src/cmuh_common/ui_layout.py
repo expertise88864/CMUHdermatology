@@ -46,7 +46,16 @@ class Flow(ttk.Frame):
         super().__init__(parent)
         self._gap = px(self, gap)
         self._items: list[tuple[tk.Widget, int]] = []
+        self._hidden: set[tk.Widget] = set()
         self.bind("<Configure>", lambda e: self._arrange(e.width))
+
+    def show(self, widget: tk.Widget, shown: bool) -> None:
+        """暫時收起來或再放出來；其他按鈕會補上位置。"""
+        if shown != (widget not in self._hidden):
+            (self._hidden.discard if shown else self._hidden.add)(widget)
+            if not shown:
+                widget.place_forget()
+            self._arrange(self.winfo_width())
 
     def add(self, widget: Any, before: int = 0) -> Any:
         """`before`：不在一列開頭時，左邊多留多少。"""
@@ -59,6 +68,7 @@ class Flow(ttk.Frame):
         """只留最前面 `count` 個，其他的移除。"""
         gone, self._items = self._items[count:], self._items[:count]
         for widget, _before in gone:
+            self._hidden.discard(widget)
             widget.destroy()
         self._arrange(self.winfo_width())
 
@@ -71,6 +81,8 @@ class Flow(ttk.Frame):
             return tall
 
         for widget, before in self._items:
+            if widget in self._hidden:
+                continue
             need = widget.winfo_reqwidth()
             if line and x + before + need > width > 1:
                 y += close_line() + self._gap

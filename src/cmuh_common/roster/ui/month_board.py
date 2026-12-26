@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import math
 import tkinter as tk
 from collections.abc import Callable
 from datetime import date
@@ -31,7 +32,8 @@ class Line(NamedTuple):
     tag: Tag
     text: str
     ink: str = theme.INK
-    fill: str = ""              # 人名的底色；有底色時畫滿到格子右邊
+    who: Any = None             # 這一列是誰；`light` 用它找出同一個人的每一班
+    bold: bool = True
     lead: str = ""              # 標籤前面的字（早、午）
     lead_ink: str = theme.MUTED
     rule: bool = False          # 上面先畫一條細線
@@ -50,6 +52,7 @@ class Day(NamedTuple):
     note: str = ""              # 標題右邊的小字
     tag: Tag | None = None      # 標題後面的標籤
     lines: tuple[Line, ...] = ()
+    alarm: str = ""             # 這一天有警告：標題後面的小圓點是什麼顏色
 
 
 def day_card(day: date, holiday: bool, today: bool, **more: Any) -> Day:
@@ -84,7 +87,9 @@ class MonthBoard(ttk.Frame):
         self._drawn: Any = None
         self._places: list[tuple[float, float, float, float, Day, list[tuple[float, float, str]]]] = []
         self._over: date | None = None
-        self._timer = ""
+        self._rows_of: dict[Any, list[int]] = {}                # 每個人的每一班在畫布上的底色
+        self._lit: Any = None                                   # 滑鼠指到的人
+        self._held: frozenset[Any] = frozenset()                # 一直亮著的人
         self._fonts = theme.Fonts(self)
         self._widths: dict[tuple[str, str], int] = {}
         self._tight = False
@@ -98,6 +103,11 @@ class MonthBoard(ttk.Frame):
     def show(self, weeks: list[list[Day | None]], active: bool = True) -> None:
         """`active=False`：只能看，點了沒有反應（例如已定案的月份）。"""
         self.weeks, self.active = weeks, active
+        self._draw()
+
+    def mark(self, alarms: dict[date, str]) -> None:
+        """只換警告的記號，其他內容不變。"""
+        self.weeks = [[day and day._replace(alarm=alarms.get(day.day, "")) for day in week] for week in self.weeks]
         self._draw()
 
     def message(self, text: str) -> None:
@@ -120,20 +130,23 @@ class MonthBoard(ttk.Frame):
         return self._widths[key]
 
     def _face(self, kind: str) -> Any:
-        size = {"title": 12.5, "name": 13, "tag": 11, "note": 11, "week": 12}[kind]
+        size = {"title": 12.5, "name": 13, "plain": 13, "tag": 11, "note": 11, "week": 12}[kind]
         return self._fonts.get(size - 1 if self._tight else size, bold=kind in ("title", "name", "tag"))
 
     def _pad(self, size: float) -> int:
         """格子裡的左右間距。"""
         return self._fonts.px(size / 2 if self._tight else size)
 
-    def _wrap(self, text: str, width: float) -> list[str]:
+    def _wrap(self, text: str, width: float, kind: str) -> list[str]:
         """放不下就換行；人名不可以被切掉。"""
-        if self._measure("name", text) <= width:
+        if self._measure(kind, text) <= width:
             return [text]
+        code, space, name = text.partition(" ")
+        if space and max(self._measure(kind, code), self._measure(kind, name)) <= width:
+            return [code, name]                 # 代號一行、姓名一行，不把姓名拆開
         rows, row = [], ""
         for letter in text:
-            if row and self._measure("name", row + letter) > width:
+            if row and self._measure(kind, row + letter) > width:
                 rows.append(row)
                 row = ""
             row += letter
@@ -151,7 +164,7 @@ class MonthBoard(ttk.Frame):
             self._fonts, self._widths = theme.Fonts(self), {}
         px, canvas = self._fonts.px, self.canvas
         canvas.delete("all")
-        self._places, self._over = [], None
+        self._places, self._over, self._rows_of, self._lit = [], None, {}, None
         gap, top = px(3), px(24)
         width = max(self.canvas.winfo_width(), 7 * px(self.NARROWEST) + 8 * gap)
         across = (width - gap) / 7
@@ -167,14 +180,16 @@ class MonthBoard(ttk.Frame):
             out = []
             for line in day.lines:
                 room = across - gap - self._pad(10) - lead - self._measure("tag", line.tag.text) - self._pad(8) - self._pad(10)
-                rows = self._wrap(line.text, room)
+                rows = self._wrap(line.text, room, "name" if line.bold else "plain")
                 out.append((line, rows, max(tag_height, len(rows) * name_height + px(2))))
             return out
 
+        most = max((len(day.lines) for week in self.weeks for day in week if day), default=0)
         plan = [[(day, laid(day)) if day else None for day in week] for week in self.weeks]
         needs = [max((head + px(8) + sum(h + px(3) + (px(6) if line.rule else 0) for line, _r, h in cell[1])
                       for cell in week if cell), default=0.0) + gap for week in plan]
         spare = max(0.0, (canvas.winfo_height() - top - gap - sum(needs)) / len(needs))
+        self._gap = px(3) + min(px(5), int(spare / (most + 2)))      # 格子有空時，每一列之間寬一點
         for column, name in enumerate(WEEKDAY_HEADERS):
             canvas.create_text(gap + across * column + (across - gap) / 2, top / 2, text=name, font=self._face("week"),
                                fill=theme.STOPPED.ink if column >= 5 else theme.MUTED)
@@ -198,9 +213,15 @@ class MonthBoard(ttk.Frame):
         if day.tag:
             left = x0 + self._pad(10) + self._measure("title", day.title)
             self._tag(day.tag, left, middle, head - px(3))
-        if day.note:
+        if day.alarm:
+            left = x0 + self._pad(11) + self._measure("title", day.title)
+            left += self._measure("tag", day.tag.text) + self._pad(12) if day.tag else 0
+            canvas.create_oval(left, middle - px(3.5), left + px(7), middle + px(3.5), outline="", fill=day.alarm)
+        crowded = day.alarm and left + px(9) > x1 - self._pad(6) - self._measure("note", day.note)
+        if day.note and not crowded:            # 格子太窄時，警告比點數重要
             canvas.create_text(x1 - self._pad(6), middle, text=day.note, anchor="e", font=self._face("note"), fill=day.title_ink)
-        y, rows = y0 + head + px(4), []
+        canvas.create_line(x0, y0 + head, x1, y0 + head, fill=theme.HAIRLINE)
+        y, rows = y0 + head + self._gap + px(1), []
         for line, words, height in lines:
             if line.rule:
                 canvas.create_line(x0 + px(5), y + px(2), x1 - px(5), y + px(2), fill=CARD_SEP)
@@ -211,12 +232,14 @@ class MonthBoard(ttk.Frame):
                 canvas.create_text(left + px(1), first, text=line.lead, anchor="w", font=self._face("tag"), fill=line.lead_ink)
             left += lead
             left = self._tag(line.tag, left, first, tag_height) + self._pad(3)
-            if line.fill:
-                theme.rounded(canvas, left, y, x1 - self._pad(4), y + height, px(4), line.fill)
+            if line.who is not None:
+                self._rows_of.setdefault(line.who, []).append(
+                    theme.rounded(canvas, left, y, x1 - self._pad(4), y + height, px(4), self._shade(line.who)))
+                left += px(8)
             canvas.create_text(left + self._pad(5), y + height / 2 if len(words) > 1 else first, text="\n".join(words), anchor="w",
-                               font=self._face("name"), fill=line.ink)
-            rows.append((y, y + height + px(3), line.hit))
-            y += height + px(3)
+                               font=self._face("name" if line.bold else "plain"), fill=line.ink)
+            rows.append((y, y + height + self._gap, line.hit))
+            y += height + self._gap
         canvas.create_rectangle(x0, y0, x1, y1, outline=day.border, width=day.border_width, tags=f"edge{day.day.day}")
         self._places.append((x0, y0, x1, y1, day, rows))
 
@@ -240,6 +263,7 @@ class MonthBoard(ttk.Frame):
         return self.at(self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)) if self.active else None
 
     def _press(self, event: Any) -> None:
+        self._unpoint()
         if found := self._under(event):
             self._on_press(event, found[0].day, found[1])
 
@@ -249,13 +273,36 @@ class MonthBoard(ttk.Frame):
         # 有些頁只有其中幾列可以點；其他頁整格都可以。
         can = found and (found[1] or not any(line.hit for line in found[0].lines))
         theme.hand(self.canvas, bool(can))
+        self.light(next((line.who for line in found[0].lines if line.hit == found[1]), None) if found and found[1] else None)
 
     def _left(self, _event: Any) -> None:
         self._light(None)
+        self.light(None)
         theme.hand(self.canvas, False)
 
+    # ── 找一個人的每一班 ─────────────────────────────────────────────
+    def light(self, who: Any) -> None:
+        """滑鼠指到一個人：他這個月的每一班都亮起來；`None` 是沒有指到人。"""
+        if who != self._lit:
+            before, self._lit = self._lit, who
+            self._paint({before, who})
+
+    def hold(self, people: frozenset[Any]) -> None:
+        """這些人一直亮著（選起來準備排班的人）。"""
+        if people != self._held:
+            before, self._held = self._held, people
+            self._paint(before | people)
+
+    def _shade(self, who: Any) -> str:
+        return theme.PICKED.fill if who is not None and (who == self._lit or who in self._held) else ""
+
+    def _paint(self, people: Any) -> None:
+        for who in people:
+            for item in self._rows_of.get(who, ()):
+                self.canvas.itemconfigure(item, fill=self._shade(who))
+
     def point(self, days: tuple[date, ...]) -> None:
-        """把這幾天框起來一下子，看不到時先捲過去；點警告時用。"""
+        """框起這幾天，看不到時先捲過去；點警告時用。框線留到點了月曆或別的警告為止。"""
         places = [place for place in self._places if place[4].day in days]
         if not places:
             return
@@ -264,22 +311,14 @@ class MonthBoard(ttk.Frame):
         whole = float(str(canvas.cget("scrollregion")).split()[3])
         top, bottom, seen = places[0][1], places[0][3], canvas.canvasy(0)
         if top < seen or bottom > seen + canvas.winfo_height():
-            canvas.yview_moveto(max(0.0, top - px(24)) / whole)
+            step = int(canvas.cget("yscrollincrement"))             # 畫布只能停在整格；停在這一天的上緣之前
+            place = math.ceil(max(top - px(24), bottom - canvas.winfo_height()) / step) * step
+            canvas.yview_moveto(max(0, place if place <= top else int(top // step) * step) / whole)
         for x0, y0, x1, y1, *_rest in places:
             canvas.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1, outline=theme.LINK, width=px(3), tags="pointed")
-        self._timer = self.after(1600, self._unpoint)
 
     def _unpoint(self) -> None:
-        if self._timer:
-            self.after_cancel(self._timer)
-            self._timer = ""
         self.canvas.delete("pointed")
-
-    def destroy(self) -> None:
-        if self._timer:                      # 視窗關掉後就不再收框線
-            self.after_cancel(self._timer)
-            self._timer = ""
-        super().destroy()
 
     def _light(self, day: date | None) -> None:
         """滑鼠指到的那一格換框線顏色，表示可以點。"""

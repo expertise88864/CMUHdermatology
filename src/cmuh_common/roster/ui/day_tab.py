@@ -34,7 +34,7 @@ from cmuh_common.roster.solve_day import (
     day_owner_batch,
 )
 from cmuh_common.roster.ui.common import (
-    OVR_FONT, OVR_STYLE, MonthSelector, SideColumn, StatusBar, Warn, WarningList, archive_finalize_pdf_async,
+    OVR_STYLE, MenuItem, MonthSelector, SideColumn, StatusBar, Warn, WarningList, alarms, archive_finalize_pdf_async,
     calendar_matrix, days_in, fit_rows, guard_write, menu_button, right_click_menu,
 )
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
@@ -116,11 +116,6 @@ def _overview_cell_rows(sessions: dict) -> list:
     return out
 
 
-# 總覽色籤配色/字型改由 ui.common 共用（R/VS 月曆卡片同套視覺；別名保留舊名稱）
-_OVR_STYLE = OVR_STYLE
-_OVR_FONT = OVR_FONT
-
-
 class DayScheduleTab(ttk.Frame):
     """[2026-07-23 使用者整合] PGY + 見習 Clerk 合併為單一分頁（本來就是同一份
     day_slots）：月曆總覽為預設檢視、右側同時放 PGY / Clerk 兩個週期統計面板。"""
@@ -133,6 +128,8 @@ class DayScheduleTab(ttk.Frame):
         self._day_solving = False
         self._day_control = None
         self._day_poll_id = None
+        self._view_mode = "cal"
+        self._alarms: dict = {}
 
         self._build_toolbar()
         # 先放最下面這一列，內容放不下時才不會把它擠掉
@@ -158,24 +155,26 @@ class DayScheduleTab(ttk.Frame):
         self._final_chk = ttk.Checkbutton(bar, text="定案", variable=self._final_var, command=self._on_finalize)
         self._final_chk.pack(side="right", padx=px(self, 10))
 
-        self._buttons = Flow(bar)
+        self._buttons = Flow(bar, gap=8)
         self._buttons.pack(side="left", fill="x", expand=True)
 
         def button(text, command, **options):
             return self._buttons.add(ttk.Button(self._buttons, text=text, command=command, **options))
 
         self._auto_btn = button("自動排班", self._on_auto, style="Primary.TButton")
-        self._cancel_btn = button("取消排班", self._cancel_day_solve, state="disabled")
-        # [2026-11-10 使用者] 人員固定的兩個按鈕(見 ui/held_dialog.py)
-        self._people_btn = button("只排未鎖定人員…", self._on_held_people)
-        self._local_btn = button("局部重排（請假）…", self._on_held_local)
-        self._lock_btn = button("鎖定/解鎖選取", self._on_toggle_lock)
-        self._clear_btn = button("清除未鎖定", self._on_clear)
+        self._cancel_btn = button("取消排班", self._cancel_day_solve, state="disabled")      # 排班時才出現
+        # [2026-11-10 使用者] 人員固定的兩種排法(見 ui/held_dialog.py)
+        again = self._buttons.add(menu_button(self._buttons, "重排", (
+            ("只排未鎖定人員…", self._on_held_people), ("局部重排（請假）…", self._on_held_local),
+            ("清除未鎖定", self._on_clear))))
+        self._people_btn, self._local_btn, self._clear_btn = (MenuItem(again, n) for n in range(3))
         # [2026-11-13 使用者] 排錯之後回到先前排好的版本(見 undo.py)
         self._undo_btn = button("復原排班…", self._on_undo)
         button("報告/警告", self._on_report)
         # [2026-07-23 使用者] 月曆總覽改為分頁內建預設檢視;此鈕切換 列表↔月曆
         self._view_btn = button("切換列表檢視", self._on_toggle_view)
+        self._lock_btn = button("鎖定/解鎖選取", self._on_toggle_lock)                       # 列表才能選取
+        self._show_buttons()
 
         # 第二列：這個月的人員、請假與停診，同一群人收在同一個選單
         people = ttk.Frame(self, padding=(px(self, 8), 0, px(self, 8), px(self, 4)))
@@ -185,7 +184,7 @@ class DayScheduleTab(ttk.Frame):
         self._page_var = tk.StringVar(value="schedule")
         self._doctor_tab = ttk.Button(alone, text="個人跟診醫師與次數", command=self._show_doctor_stats)
         self._doctor_tab.pack()
-        people = Flow(people)
+        people = Flow(people, gap=8)
         people.pack(side="left", fill="x", expand=True)
         people.add(ttk.Label(people, text="這個月", style="Heading.TLabel"))
         self._edit_btns: list = [                        # 定案時一併停用的編輯鈕
@@ -205,6 +204,12 @@ class DayScheduleTab(ttk.Frame):
             people.add(made)
         people.add(ttk.Label(people, text="跟診優先：Clerk ＞ 家醫科 ＞ 外訓 ＞ PGY。Clerk 梯次與切片室開放在「設定」。",
                   style="Note.TLabel"), before=6)
+
+    def _show_buttons(self) -> None:
+        """現在用得到的按鈕才出現：排班中是「取消排班」，看列表時才有「鎖定/解鎖選取」。"""
+        self._buttons.show(self._auto_btn, not self._day_solving)
+        self._buttons.show(self._cancel_btn, self._day_solving)
+        self._buttons.show(self._lock_btn, self._view_mode == "list")
 
     def _show_doctor_stats(self) -> None:
         if self._doctor_stats is None:
@@ -251,15 +256,8 @@ class DayScheduleTab(ttk.Frame):
         self._tree.bind("<Double-1>", self._on_edit_row)
         # ── 月曆總覽檢視（預設顯示；refresh 時重繪）───────────────────────
         self._cal_wrap = ttk.Frame(wrap)
-        legend = ttk.Frame(self._cal_wrap, padding=(px(self, 6), px(self, 2)))
-        legend.pack(fill="x")
-        for kind, name in (("photo", "照光"), ("tx", "治療室"), ("biopsy", "切片室"), ("room", "跟診"), ("rest", "放假")):
-            fill, ink = _OVR_STYLE[kind]
-            tk.Label(legend, text=name, bg=fill, fg=ink, padx=px(self, 6), font=(_OVR_FONT, 9)).pack(
-                side="left", padx=(0, px(self, 6)))
         self._board = MonthBoard(self._cal_wrap, lambda event, d, _hit: self._open_day_menu(event, d))
         self._board.pack(fill="both", expand=True, padx=px(self, 4))
-        self._view_mode = "cal"
         self._cal_wrap.pack(fill="both", expand=True)
 
     def _show_view(self, mode: str) -> None:
@@ -275,6 +273,7 @@ class DayScheduleTab(ttk.Frame):
             self._list_wrap.pack(fill="both", expand=True)
             self._view_btn.config(text="切換月曆檢視")
         self._view_mode = mode
+        self._show_buttons()
 
     def _on_toggle_view(self) -> None:
         self._show_schedule()
@@ -294,7 +293,7 @@ class DayScheduleTab(ttk.Frame):
             tree.pack(fill="x")
             return tree
 
-        section(side, "警告", first=True)
+        section(side, "警告", "點一下有日期的，月曆會框出那幾天。", first=True)
         self._warnings = WarningList(side, self._show_days)
         self._warnings.pack(fill="x")
         section(side, "PGY 這個月", "總量是照光、治療、跟診的合計，週三午已算在照光裡。\n先平衡照光與治療，再由跟診調整總量。")
@@ -437,7 +436,9 @@ class DayScheduleTab(ttk.Frame):
 
     def _refresh_warnings(self, warnings) -> None:
         self._side.count(len(warnings))
-        self._warnings.fill([Warn(w, days=days_in(w, self.app.ym)) for w in warnings], "沒有警告")
+        found = [Warn(w, days=days_in(w, self.app.ym)) for w in warnings]
+        self._warnings.fill(found, "沒有警告")
+        self._alarms = alarms(found)
         self._side.area.follow_wheel()
 
     def _show_days(self, days) -> None:
@@ -629,6 +630,7 @@ class DayScheduleTab(ttk.Frame):
         self._local_btn.config(state="disabled")
         self._undo_btn.config(state="disabled")
         self._cancel_btn.config(state="normal")
+        self._show_buttons()
         self._status.set("排班準備中；可按「取消排班」")
         result = {}
 
@@ -669,6 +671,7 @@ class DayScheduleTab(ttk.Frame):
             self._day_poll_id = None
             self._day_solving = False
             self._day_control = None
+            self._show_buttons()
             self._auto_btn.config(state="disabled" if self._finalized else "normal")
             for _b in (self._people_btn, self._local_btn, self._undo_btn):
                 _b.config(state="disabled" if self._finalized else "normal")
@@ -761,6 +764,7 @@ class DayScheduleTab(ttk.Frame):
                 fresh = []
             merged = list(warnings) + [w for w in fresh if w not in warnings]
             self._refresh_warnings(merged)
+            self._board.mark(self._alarms)
             self._show_view("cal")   # [2026-07-23 使用者] 套用後直接顯示月曆總覽
         ttk.Button(bar, text="套用", command=apply).pack(side="right", padx=6)
         ttk.Button(bar, text="取消", command=win.destroy).pack(side="right")
@@ -1229,12 +1233,12 @@ class DayScheduleTab(ttk.Frame):
         [2026-07-24 易讀性] 平日的國定假日也有假日標題與底色。"""
         lines, last = [], ""
         for session, kind, name, people in _overview_cell_rows(sessions):
-            fill, ink = _OVR_STYLE[kind]
+            fill, ink = OVR_STYLE[kind]
             changed = session != last
             lines.append(Line(Tag(name, fill, ink), people, lead=("早" if session == "上午" else "午") if changed else "",
-                              lead_ink=theme.NEAR.ink if session == "上午" else theme.LINK, rule=bool(last) and changed))
+                              rule=bool(last) and changed))
             last = session
-        return day_card(d, d in holidays, d == date.today(), lines=tuple(lines))
+        return day_card(d, d in holidays, d == date.today(), lines=tuple(lines), alarm=self._alarms.get(d, ""))
 
     def _open_day_menu(self, event, d: date) -> None:
         """[2026-07-23 使用者②] 點月曆格 → 編輯上午/下午（強制指定照光/治療室/切片/跟診/放假）

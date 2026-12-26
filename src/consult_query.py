@@ -71,7 +71,7 @@ from cmuh_common.runtime_diagnostics import (  # noqa: E402
     DiagnosticRun, DiagnosticStore, render_safe_events,
 )
 from cmuh_common.runtime_summary import (  # noqa: E402
-    consult_summary, read_consult_delivery,
+    consult_summary, read_consult_delivery, recent_consult_letters,
 )
 from datetime import datetime, time as dt_time  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -105,13 +105,14 @@ from cmuh_common.atomic_io import (  # noqa: E402
 )
 from cmuh_common.logging_setup import attach_queue_handler, setup_logging  # noqa: E402
 from cmuh_common.paths import get_app_dir, get_settings_dir, restart_self  # noqa: E402
+from cmuh_common.consult_glance import Setup, add_new, glance  # noqa: E402
 from cmuh_common.consult_settings_view import ConsultSettingsView  # noqa: E402
 from cmuh_common.platform_win import is_admin, run_as_admin  # noqa: E402
 from cmuh_common.process_launch import launch_python_script  # noqa: E402
 from cmuh_common.win32_safe import call_with_timeout  # noqa: E402
 from cmuh_common.single_instance import (  # noqa: E402
     INSTANCE_ACQUIRED, INSTANCE_ALREADY_RUNNING, INSTANCE_UNKNOWN,
-    ensure_single_instance, release_single_instance, startup_instance_state,
+    ensure_single_instance, is_instance_open, release_single_instance, startup_instance_state,
 )
 from cmuh_common.task_gate import (  # noqa: E402
     ActiveTaskGate, current_worker_superseded, worker_lease_scope,
@@ -677,6 +678,8 @@ _notified_is_legacy = False
 # 上一次讀基準檔的結果:"ok" | "missing" | "corrupt" | "error"(見 safe_load_json_ex)。
 # ★[2026-08-04 外審 P1-05] 這四種不可以混為一談★ 見 `_baseline_absence_reason`。
 _notified_load_status = None
+# 今天通知了幾筆新會診（{"date", "new"}），給首頁看；和基準存在同一個檔案。
+_notified_today: dict | None = None
 
 # 「這台機器成功建立過基準」的標記。★不是啟動時寫,是第一次成功存基準之後才寫★
 #   啟動時寫的話,真正的首次安裝在第一輪 poll 就已經有標記,會被誤判成「基準遺失」
@@ -740,7 +743,7 @@ def _load_notified() -> set:
     global _notified_memory, _notified_initialized
     if _notified_memory is not None:
         return set(_notified_memory)
-    global _notified_is_legacy
+    global _notified_is_legacy, _notified_today
     try:
         data, _status = safe_load_json_ex(str(_NOTIFIED_FILE), default=None)
         global _notified_load_status
@@ -752,6 +755,7 @@ def _load_notified() -> set:
             #   所以認得舊格式，並在下面的比對降級成病歷號粒度一輪；
             #   `_save_notified` 一寫就是新格式，之後就恢復完整鑑別力。
             ids = data.get("ids")
+            _notified_today = data["today"] if isinstance(data.get("today"), dict) else None
             if ids is not None:
                 _notified_memory = {str(x) for x in ids}
                 _notified_is_legacy = False
@@ -824,7 +828,10 @@ def _save_notified(charts: set) -> None:
     `charts` 是給【舊版程式】看的 —— 診間電腦不是同時更新的,新版寫的檔可能被還沒
     更新的舊版讀到。舊版只認得 `charts`,少了它會把整份清單當成新會診重寄。
     """
-    global _notified_memory, _notified_initialized, _notified_is_legacy
+    global _notified_memory, _notified_initialized, _notified_is_legacy, _notified_today
+    # 還沒有基準時（剛安裝），清單上的都是本來就有的，不算今天新增
+    _notified_today = add_new(_notified_today, len(_new_consult_ids(charts)) if _baseline_initialized() else 0,
+                              datetime.now().date())
     _notified_memory = set(charts)
     _notified_initialized = True
     _notified_is_legacy = False        # 寫下去的就是新格式
@@ -834,7 +841,7 @@ def _save_notified(charts: set) -> None:
                           {"ids": sorted(charts),
                            "charts": sorted(
                                {_chart_of_consult_id(x) for x in charts}),
-                           "initialized": True})
+                           "initialized": True, "today": _notified_today})
         saved = True
     except Exception:
         logging.warning("寫入 consult_notified 失敗(記憶體已記住,本行程不會重寄)", exc_info=True)
@@ -10717,6 +10724,30 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
         if self._save(RELOAD_FLAG, RUNNOW_FLAG):
             self.note.configure(text="已儲存，背景正在查詢，結果會寄到信箱。")
 
+    def _run_now(self) -> None:
+        """首頁的「立刻查一次」：只通知背景的那一個去查，不動設定。"""
+        if not is_instance_open(MUTEX_NAME):
+            self.note.configure(text="會診程式沒有在執行，請先從主程式的「小工具」開啟。")
+            return
+        try:
+            RUNNOW_FLAG.write_text(datetime.now().isoformat(), encoding="utf-8")
+        except OSError:
+            logging.exception("通知背景程式查詢失敗")
+            self.note.configure(text="沒有通知到背景程式，請再按一次。")
+        else:
+            self.note.configure(text="已通知背景查詢，通常一兩分鐘內完成。")
+
+    def _glance(self, events, delivery, letters):
+        """首頁的內容。用存檔裡的設定，不用畫面上還沒儲存的。"""
+        saved, now = self._as_loaded, datetime.now()
+        try:                    # 只看：背景程式剛好在寫也不處理，下一次再讀
+            notified = json.loads(_NOTIFIED_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            notified = None
+        return glance(events, delivery, letters, notified,
+                      Setup(is_instance_open(MUTEX_NAME), bool(saved.get("enabled", True)), _in_quiet_hours(now, saved),
+                            int(saved["poll_interval_minutes"]), int(saved["quiet_end_hour"])), now.timestamp())
+
     def _close(self) -> None:
         if self._collect() != self._as_loaded:
             answer = messagebox.askyesnocancel("還沒儲存", "設定有修改還沒儲存。要先儲存再關閉嗎？")
@@ -10745,20 +10776,25 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
     def _refresh_runtime_summary(self) -> None:
         try:
             while True:
-                self.runtime_summary_var.set(self._summary_queue.get_nowait())
+                said, shown = self._summary_queue.get_nowait()
+                self.runtime_summary_var.set(said)
+                if shown is not None:
+                    self.home.show(shown)
         except queue.Empty:
             pass
         if not self._summary_busy:
             self._summary_busy = True
 
             def read_only_worker() -> None:
+                value: tuple = ("摘要暫時無法讀取；請稍後重試。", None)
                 try:
                     from cmuh_common.delivery_ledger import DB_FILENAME
-                    value = consult_summary(
-                        DIAGNOSTICS.read(),
-                        read_consult_delivery(SETTINGS_DIR / DB_FILENAME))
+                    ledger = SETTINGS_DIR / DB_FILENAME
+                    events, delivery = DIAGNOSTICS.read(), read_consult_delivery(ledger)
+                    value = consult_summary(events, delivery), None
+                    value = value[0], self._glance(events, delivery, recent_consult_letters(ledger))
                 except Exception:
-                    value = "摘要暫時無法讀取；請稍後重試。"
+                    logging.debug("[首頁] 讀取執行狀況失敗", exc_info=True)
                 try:
                     if self._summary_queue.full():
                         self._summary_queue.get_nowait()
