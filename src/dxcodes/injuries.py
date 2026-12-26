@@ -53,16 +53,18 @@ _ENGLISH: tuple[tuple[str, str], ...] = (
     ("groin", r"groins?|inguinal(?: area| region)?"), ("abdomen", r"abdom(?:en|inal wall)|abdominal(?: area)?|belly|flanks?"), ("buttock", r"buttocks?"),
     ("penis", r"penis|penile(?: shaft)?|glans(?: penis)?|foreskin"), ("scrotum", r"scrotum|scrotal(?: area)?"), ("vulva", r"vulvar?|labi(?:a|um)(?: majora| minora)?"),
 )
+#: 「罐頭割傷」「菸頭燙傷」「石頭砸傷」的頭不是部位
+_THINGS = "石木磚罐斧榔鎯鎚錘槌菸煙龍插骨針枕碼饅芋拳乳龜鋤水鏡箭線接街念鐵釘鑽噴蓮斷源車床"
 _CHINESE: tuple[tuple[str, str], ...] = (
     ("thumb", "大?拇指|姆指|第[一1]指"), ("great", "[腳足]?大?[拇姆]趾|大[腳足]趾|[腳足]第?[一1]趾|第[一1]趾|[腳足]大?[拇姆]指|大[腳足]指"),
     ("nthtoe", "[腳足]?第?[二三四五2345][腳足]?趾|[腳足]?小[腳足]?趾|[腳足]小指"), ("toe", "[腳足]趾頭?|[腳足]指頭?|趾頭?"),
     ("nth", "食指|中指|無名指|小拇指|小指|尾指|第?[二三四五2345]指"), ("finger", "手指頭?|指頭|指尖|指腹"),
     ("palm", "手掌心?|掌心|手心"), ("handback", "手背"), ("wrist", "手?腕"), ("elbow", "手?肘"), ("forearm", "前臂|下臂"), ("arm", "上手?臂|手臂|胳膊|臂|上肢"),
-    ("axilla", "腋下|腋窩|腋"), ("shoulder", "肩膀|肩胛|肩"), ("ankle", "[腳足]?踝"), ("foot", "[腳足](?:[底背跟掌]|後跟|板)?"), ("thigh", "大腿"), ("knee", "膝蓋?|膕窩"),
-    ("leg", "小腿肚?|脛前|脛|下肢|腿"), ("hip", "髖"), ("hand", "手"), ("scalp", "頭皮|後腦勺?|枕部"), ("eyelid", "[上下]?眼[皮瞼]|眉毛|眉[頭尾骨]?|眼角|眼[周眶]"),
+    ("axilla", "腋下|腋窩|腋"), ("shoulder", "肩膀|肩胛|肩"), ("ankle", "[腳足]?踝"), ("foot", "(?<![桌椅床架])[腳足](?![踏架])(?:[底背跟掌]|後跟|板)?"), ("thigh", "大腿"), ("knee", "膝蓋?|膕窩"),
+    ("leg", "小腿肚?|脛前|脛|下肢|腿"), ("hip", "髖"), ("hand", "(?<![扶把對])手(?![機錶套推術])"), ("scalp", "頭皮|後腦勺?|枕部"), ("eyelid", "[上下]?眼[皮瞼]|眉毛|眉[頭尾骨]?|眼角|眼[周眶]"),
     ("ear", "耳[朵垂廓]?"), ("nose", "鼻[樑翼頭尖]?"), ("cheek", "臉?頰"), ("chin", "下巴|下頷|下顎"), ("forehead", "前?額頭?"), ("face", "臉|顏面|面部|太陽穴|顴骨?"),
-    ("lip", "[上下]?嘴?唇"), ("mouth", "舌頭?|口腔|牙齦|嘴巴內?"), ("head", "頭"), ("neck", "脖|頸"), ("breast", "乳[房頭暈]"), ("chest", "前?胸口?"),
-    ("lowback", "下背|後?腰|薦骨|尾椎"), ("back", "上?後?背"), ("groin", "鼠蹊|腹股溝"), ("abdomen", "腹|肚[子臍皮]?"), ("buttock", "臀|屁股"),
+    ("lip", "[上下]?嘴?唇"), ("mouth", "舌頭?|口腔|牙齦|嘴巴內?"), ("head", rf"(?<![{_THINGS}])頭"), ("neck", "脖|頸"), ("breast", "乳[房頭暈]"), ("chest", "前?胸口?"),
+    ("lowback", "下背|後?腰|薦骨|尾椎"), ("back", "(?<![椅靠刀])(?:上?後?背)"), ("groin", "鼠蹊|腹股溝"), ("abdomen", "腹|肚[子臍皮]?"), ("buttock", "臀|屁股"),
     ("penis", "陰莖|龜頭|包皮"), ("scrotum", "陰囊"), ("vulva", "外陰|陰唇"),
 )
 _SIDES = {"right": "r", "rt": "r", "r": "r", "右": "r", "left": "l", "lt": "l", "l": "l", "左": "l"}
@@ -277,6 +279,8 @@ _KINDS: tuple[tuple[str, str], ...] = (
     ("hurt", r"(?:blunt )?(?:trauma|injury)(?= (?:of|to|over|on)\b)|外傷(?!後|性)"),
 )
 _HEAD = re.compile("|".join(f"(?P<{name}>(?<![a-z])(?:{said})(?![a-z]))" for name, said in _KINDS), re.I)
+_WHOSE = re.compile(r"([A-Za-z]+)[ -]+$")
+_PLAIN_INJURY = frozenset("a an and at blunt by due finger foot for from hand head knee left minor of old right skin sport sports sustained the tissue to toe traumatic with work".split())
 _WEAK = frozenset(("wound", "hurt", "hematoma", "nailhurt", "foreign", "bruise", "somebee"))
 #: 沒寫部位：「未明示部位」「未明示的多處」
 NOWHERE = ("T14.8XXA", "T07.XXXA", "T30.0", "T30.4")
@@ -296,6 +300,13 @@ _AFTER = re.compile(r"(?:after|post|from|due to|following|secondary to|since)[- 
 _PROCEDURE = re.compile(r"biopsy|excision|excised|laser|cryo|surgery|surgical|operation|\bop\b|curettage|I ?& ?D|incision|debridement|\bED&?C\b|切除|切片|手術|開刀|雷射|冷凍|電燒|引流|清創", re.I)
 _LEFT_BY = re.compile(r"(?:keloids?|scars?|scarring|PIH|pigmentation|milia|alopecia|fibrosis|疤|瘢|蟹足腫|色素沉[著澱])[^;；]{0,20}(?:after|post|from|due to|following|secondary to|since|因|於)\s*(?:\w+ )?$", re.I)
 _CHEMICAL = re.compile("chemical|acid|alkali|化學|[酸鹼]", re.I)
+_CORROSIVE = re.compile(r"(?:chemical|acid|alkali(?:ne)?|caustic|化學性?|[酸鹼]性?)\s*$|\b(?:by|with|from) (?:an? |the )?(?:strong |concentrated |sulph?uric |hydrochloric |hydrofluoric |nitric |trichloroacetic )*(?:acid|alkali|bleach|chemicals?)\b|強[酸鹼]|[硫鹽硝]酸|氫氧化|化學藥|漂白水|鹽酸", re.I)
+#: 很久以前的傷，不是這次的
+_AGO = r"(?:\d+|one|two|three|four|five|six|ten|many|several|some|[一二兩三四五六七八九十幾數多]+)\+?"
+_ONCE_BEFORE = re.compile(rf"(?:\b(?:h/o|hx of|history of|previous|prior|remote|childhood|last year|{_AGO}\s*(?:years?|yrs?)\s*(?:ago|before)\b)|去年|[早前]年|年前|小時候|兒時|幼時|幼年|以前|曾經?)[^,，;；。:：]{{0,20}}$", re.I)
+_ONCE_AFTER = re.compile(rf"[\s,，(（]*(?:about |since |in |during |as |at |於|在)?(?:(?:a )?child(?:hood)?\b|young\b|last year|{_AGO}\s*(?:years?|yrs?|y)\s*(?:ago|before)|{_AGO}\s*年前|去年|前年|小時候|兒時)", re.I)
+_LATELY = re.compile(r"(?:days?|hours?|hrs?|weeks?|wks?|mins?|minutes?)\s*ago|today|yesterday|last night|this (?:morning|week)|[天日週周時]前|小時前|昨|今[天早日]|剛", re.I)
+_YEAR = re.compile(r"(?<![\d/.\-])((?:19|20)\d\d)(?![\d/.\-]|\s*(?:ml|mg|cc|g|u|iu|元)\b)", re.I)
 _BLISTERED = re.compile(r"(?<!no )(?<!without )(?:with|\+|,|and|併|有|起|及)\s*(?:multiple |tense |large |small )?(?:blisters?|bullae?|vesicles?|水[泡疱])", re.I)
 _MANY = re.compile(r"multiple|several|多處|多發|全身", re.I)
 _NOT_THERE = re.compile(r"\b(?:except|excluding|spar(?:ed|ing)|no|not|without)\b|除了|以外|非", re.I)
@@ -377,6 +388,12 @@ def find(clause: str) -> list[Injury]:
         elif before and after and n and mine[n - 1][0].lastgroup != "skip":
             before = []
         chain = before or after
+        first = min([m.start(), *(site.start for site in before)])
+        if (_ONCE_BEFORE.search(clause[:first]) or _ONCE_AFTER.match(clause, max([m.end(), *(site.end for site in after)]))) and not _LATELY.search(clause):
+            found.append(Injury(m.start(), m.end(), (), False, True, False, False))     # 「burn injury on left hand in childhood」
+            continue
+        if kind == "hurt" and (whose := _WHOSE.search(ahead)) and whose[1].lower() not in _PLAIN_INJURY:       # 「pressure injury of sacrum」「nerve injury of hand」是別的病
+            continue
         if not before and after and n + 1 < len(mine) and mine[n + 1][1] and not mine[n + 1][2] and len(after) > 1:
             chain = after[:-1]
         stop = heads[n + 1].start() if n + 1 < len(heads) else len(clause)
@@ -425,11 +442,11 @@ def _made(kind: str, m: re.Match[str], clause: str, nearby: str, behind: str, ch
         around = re.search(rf"({_SIDE})\s*$", clause[:m.start()], re.I) or _SIDE_ONLY.match(clause + ",", m.end()) or re.search("([左右雙])[眼側]?$", clause[:m.start()])
         chain = [_Site(m.start(), m.end(), "eyelid", _side(around[1]) if around else "", "")]
     places = list(_each(chain))
+    chemical = kind == "burn" and bool(_CHEMICAL.search(m[0]) or _CORROSIVE.search(clause[:m.start()]) or _CORROSIVE.search(nearby))
     if kind == "burn" and len(chain) > 1:                   # 「burn, face 1st degree & R hand 2nd degree」：各有各的度數
         ends = [*(site.start for site in chain[1:]), len(clause)]
         own = [_degree(clause[site.end:stop]) or _degree(m[0]) for site, stop in zip(chain, ends, strict=True)]
         if all(own) and len(set(own)) > 1:
-            chemical = bool(_CHEMICAL.search(m[0]))
             yield out([_burnt(*place, degree, chemical) for site, degree in zip(chain, own, strict=True) for place in _each([site])], not _REPAIRED.search(nearby))
             return
     nail = bool(_WITH_NAIL.search(nearby)) or kind in ("contusion", "bruise") and bool(re.search("subungual|甲下", clause, re.I))
@@ -449,7 +466,6 @@ def _made(kind: str, m: re.Match[str], clause: str, nearby: str, behind: str, ch
         return
     if kind == "burn":
         degree = _degree(m[0] + " " + nearby) or ("2" if _BLISTERED.search(behind) else "0")
-        chemical = bool(_CHEMICAL.search(m[0]))
         if not places:
             yield out(["T30.4" if chemical else "T30.0"], False)
             return
@@ -503,6 +519,11 @@ def _made(kind: str, m: re.Match[str], clause: str, nearby: str, behind: str, ch
         return
     if any(codes):
         yield out(codes, fresh and kind not in ("wound", "nailhurt", "foreign") and (kind != "hematoma" or bool(_TRAUMA.search(clause))))
+
+
+def years_ago(clause: str, one: Injury, this_year: int) -> bool:
+    """「2020 laceration left forearm」：往年的傷。"""
+    return any(int(year[1]) < this_year and not re.search("[,，;；。]", clause[min(year.end(), one.end):max(year.start(), one.start)]) for year in _YEAR.finditer(clause)) and not _LATELY.search(clause)
 
 
 def same_place(clauses: Iterable[str], said: str) -> str:

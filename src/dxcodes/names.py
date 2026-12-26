@@ -71,6 +71,8 @@ B08.20 幼兒急疹
 B08.3 papular purpuric gloves and socks; parvovirus B19 erythema
 B08.4 hand, foot and mouth disease; hand, foot, and mouth disease; hand foot and mouth disease; 腸病毒手足口病; 手足口病
 B09 viral rash; 病毒性皮疹; 病毒性發疹
+B16.9 急性B肝; acute HBV; acute HBV infection
+B17.10 急性C肝; acute hepatitis C; acute HCV; acute HCV infection
 B17.2 hepatitis E; E型肝炎; acute hepatitis E
 B20 人類免疫缺乏病毒感染; AIDS; HIV disease
 B27.00 EBV infection; EBV infectious mononucleosis

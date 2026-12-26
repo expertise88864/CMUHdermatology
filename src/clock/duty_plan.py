@@ -8,7 +8,8 @@
   * 每週固定的自動打卡優先，和這裡分開算：快到它的時間就先讓它打，不影響它；
   * 寫進紀錄的時間比電腦慢 1 分鐘多，也比網頁上顯示的時間慢（2026-12-23 實機：電腦 18:30:00 按，
     網頁顯示 18:29:13，記成 18:28），所以電腦要晚 1 分半才按：18:00 的卡，電腦 18:01:30 按；
-  * 相隔的時間從上一張「按下去」的時刻算。兩張慢的差不多，多留的 1 分鐘夠用。
+  * 相隔的時間從網頁上「實際記錄的時間」算，電腦卡住而晚打，下一張就跟著往後（使用者 2026-12-26）。
+    另外也不會早於上一張按下去的時刻加上同樣的間隔；量不到網頁的時間時，從看到紀錄的那一刻起算。
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ LEAST_WORK, LEAST_REST = timedelta(minutes=6), timedelta(minutes=30)
 WORK, REST = timedelta(minutes=7), LEAST_REST + timedelta(minutes=1)      # 規定是 6 和 30，各多留 1 分鐘
 LEAD = timedelta(seconds=90)                # 電腦時間晚多久才按
 RECORD_BEHIND = timedelta(seconds=45)       # 紀錄的時間比網頁上顯示的再慢多少，取寬一點
-_TIMES = {"start", "end", "last_in", "last_out", "clicked", "expected", "pressed", "earliest", "newer_in"}
+_TIMES = {"start", "end", "last_in", "last_out", "clicked", "expected", "pressed", "earliest", "newer_in", "seen"}
 
 
 @dataclass(frozen=True)
@@ -57,13 +58,14 @@ class Duty:
     done: int = 0                           # 上下班都打完的次數
     last_in: datetime | None = None         # 以下兩個是網頁上記錄的時間
     last_out: datetime | None = None
-    earliest: datetime | None = None        # 網頁上另有下班紀錄，要等到這個時間才能打上班
+    earliest: datetime | None = None        # 網頁上另有比較晚的紀錄，要等到這個時間才能打這一張
     clicked: datetime | None = None         # 按了、但還沒在網頁上看到紀錄（電腦時間）
     expected: datetime | None = None        # 那一張在網頁上應該是什麼時間
     tries: int = 0                          # 這一張按過幾次都沒有紀錄
     before: list[str] = field(default_factory=list)     # 按之前網頁上已經有的同類紀錄
     pressed: datetime | None = None         # 上一次成功的是什麼時候按的（電腦時間）
     cards: list[list[str]] = field(default_factory=list)    # 每一張：[網頁記錄的時間, 自己打的才有 "hand"]
+    seen: datetime | None = None            # 什麼時候在網頁上看到上一張的紀錄（電腦時間）
     newer_in: datetime | None = None        # 還沒打下班，網頁上就有了別的班的上班：不能再打下班
 
     @property
@@ -73,7 +75,7 @@ class Duty:
     def next(self) -> tuple[str, datetime]:
         """下一張卡：(上班或下班, 網頁上的時間)。"""
         if self.last_in is not None and self.waiting_out:
-            return OUT, self.last_in + WORK
+            return OUT, max(self.last_in + WORK, self.earliest or self.last_in)
         due = self.start if self.last_out is None else self.last_out + REST
         return IN, max(due, self.earliest or due)
 
@@ -83,6 +85,8 @@ class Duty:
         times = [due + LEAD]
         if web_ahead is not None:
             times.append(due + RECORD_BEHIND - web_ahead)
+        elif self.seen is not None:                         # 看到的時候，網頁的時間一定已經過了那一分鐘
+            times.append(self.seen + (REST if kind == IN else WORK))
         if self.pressed is not None:
             times.append(self.pressed + (REST if kind == IN else WORK))
         return max(times)

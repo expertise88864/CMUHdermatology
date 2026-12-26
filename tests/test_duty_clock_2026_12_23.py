@@ -216,6 +216,95 @@ def test_an_earlier_clock_out_on_the_page_delays_the_next_clock_in(make):
     assert not notes
 
 
+# ── 以打卡網頁的時間和實際紀錄為準（使用者 2026-12-26）──────────────
+def _gaps(web):
+    return [int((b[0] - a[0]).total_seconds() // 60) for a, b in zip(web.rows, web.rows[1:], strict=False)]
+
+
+@pytest.mark.parametrize("late", [60, 100, 170, 400])
+@pytest.mark.parametrize("known", [True, False])
+def test_a_slow_computer_moves_the_next_card_with_it(make, late, known):
+    """按下去之後電腦卡住，網頁晚了才收到：下一張從網頁實際記錄的時間往後算。"""
+    web = _Web(_at(23, "17:58"), -48.0)
+    clock, notes = make(web)
+    if not known:
+        web.ahead = lambda _now: None                               # 連網頁的時間都量不到
+    real, slow = web.press, [late, 0, 0, late, late, 0]
+
+    def press():
+        web.sleep(slow.pop(0) if slow else 0)
+        web.logged_in = web.pc
+        return real()
+    web.press = press
+    clock.start(new_duty("A", WED, 3), "pw")
+    _run(clock, web)
+    assert [kind for _at_, kind in web.rows] == [IN, OUT] * 3 and not notes
+    assert min(_gaps(web)[::2]) >= 6 and min(_gaps(web)[1::2]) >= 30
+
+
+@pytest.mark.parametrize("jump", [-300, -45, 45, 300])
+def test_a_corrected_computer_clock_does_not_shorten_the_gap(make, jump):
+    """登入之後、按下去之前，Windows 把電腦的時鐘校正了：網頁的時間沒有變。"""
+    web = _Web(_at(23, "17:58"), -48.0)
+    clock, notes = make(web)
+    leave, turns = web.leave, []
+
+    def correct():
+        leave()
+        turns.append(1)
+        if len(turns) in (2, 3):                                    # 第一組的下班、第二組的上班
+            web.pc += timedelta(seconds=jump)
+            web.ahead_seconds -= jump
+            web.logged_in = web.pc
+    web.leave = correct
+    clock.start(new_duty("A", WED, 2), "pw")
+    _run(clock, web)
+    assert [kind for _at_, kind in web.rows] == [IN, OUT] * 2 and not notes
+    assert min(_gaps(web)[::2]) >= 6 and min(_gaps(web)[1::2]) >= 30
+
+
+def test_the_measured_48_seconds_are_part_of_the_plan(make):
+    """使用者 2026-12-26 實測：網頁比電腦慢 48 秒左右。"""
+    web = _Web(_at(23, "17:58"), -48.0)
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 2), "pw")
+    _run(clock, web)
+    pressed = [at - timedelta(seconds=-48) for at, _kind in web.presses]
+    assert timedelta(seconds=93) <= pressed[0] - WED < timedelta(seconds=100)
+    assert _times(web) == ["18:00 上班", "18:07 下班", "18:38 上班", "18:45 下班"]
+
+
+def test_a_web_clock_that_cannot_be_read_keeps_the_last_difference(make):
+    web = _Web(_at(23, "17:58"), -200.0)
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web, until=_at(23, "18:05"))
+    web.ahead = lambda _now: None
+    _run(clock, web)
+    assert clock._ahead == timedelta(seconds=-200) and _times(web) == ["18:00 上班", "18:07 下班"]
+
+
+def test_the_clock_out_counts_from_the_later_of_two_clock_ins(make):
+    web = _Web(_at(23, "17:59"))
+    clock, _notes = make(web)
+    clock.start(new_duty("A", WED, 1), "pw")
+    _run(clock, web, until=_at(23, "18:03"))
+    web.rows.append((_at(23, "18:04"), IN))
+    _run(clock, web)
+    assert _times(web) == ["18:00 上班", "18:04 上班", "18:11 下班"]
+
+
+def test_a_gap_that_is_too_short_is_always_pointed_out(make):
+    """網頁自己記錯、差太近：不管是誰打的都要說。"""
+    web = _Web(_at(23, "17:59"))
+    clock, notes = make(web)
+    clock.start(new_duty("A", WED, 2), "pw")
+    _run(clock, web, until=_at(23, "18:03"))
+    clock._done(clock.duty, OUT, _at(23, "18:05"), web.pc)
+    clock._done(clock.duty, IN, _at(23, "18:34"), web.pc)
+    assert "不到 6 分鐘" in notes[0][1][0] and "不到 30 分鐘" in notes[1][1][0]
+
+
 # ── 固定打卡優先，兩邊分開 ───────────────────────────────────────────
 def _left(kind, start, end, mine=True):
     return [Regular(kind, _at(23, start), _at(23, end), mine)]

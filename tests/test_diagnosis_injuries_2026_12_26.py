@@ -127,6 +127,29 @@ def test_the_degree_may_be_in_another_visit(reader):
     assert _read(reader, "silver cream", history)[0] == "T24.232A"
 
 
+@pytest.mark.parametrize("history, plan, ticked, asked", [
+    # 「pressure injury of sacrum」是壓瘡；神經損傷也不是皮膚的外傷
+    ("", "pressure injury of sacrum, stage 2", "L89.152", ""), ("", "pressure injury over right heel", "L89.619", ""), ("", "nerve injury of left hand", "", ""), ("", "blunt injury to left knee", "", "S81.002A S80.02XA"),
+    # 很久以前的傷；幾天前的還是這次的，別的事是幾年前也不影響
+    ("burn injury on left hand in childhood", "vitiligo", "L80", ""), ("dog bite on right hand 5 years ago", "vitiligo", "L80", ""), ("2020 laceration left forearm", "vitiligo", "L80", ""), ("去年右前臂燙傷", "白斑", "L80", ""),
+    ("", "h/o burn, left hand", "", ""), ("", "laceration L forearm 2019", "", ""), ("", "history of dog bite 2 days ago, right hand", "S61.451A", ""), ("", "3天前右前臂燙傷", "T22.011A", ""),
+    ("", "dog bite R hand, tetanus vaccine 5 years ago", "S61.451A", ""),
+    # 化學灼傷有自己的代碼；擦夫西地酸（fusidic acid）不是
+    ("", "chemical burn R hand 2nd degree", "T23.601A", ""), ("", "acid burn of left forearm, 2nd degree", "T22.612A", ""), ("", "chemical burn face 1st degree & R hand 2nd degree", "T20.50XA T23.601A", ""),
+    ("", "化學灼傷 二度 右手", "T23.601A", ""), ("", "強酸灼傷 二度 右手", "T23.601A", ""), ("", "右手燙傷 硫酸", "T23.401A", ""), ("", "2nd degree burn R hand with fusidic acid cream", "T23.201A", ""),
+    # 罐頭、菸頭、石頭、椅背、手機都不是部位
+    ("", "罐頭割傷 右手食指", "S61.210A", ""), ("", "菸頭燙傷 左手背", "T23.062A", ""), ("", "石頭砸傷 右腳大拇趾", "S97.111A", ""), ("", "跌倒頭撕裂傷", "S01.91XA", ""), ("", "手機燙傷 左大腿", "T24.012A", ""),
+    ("", "桌腳撞傷 右小腿", "S80.11XA", ""), ("", "椅背撞傷 右前臂", "S50.11XA", ""),
+    # 「慢性」說的是別的病
+    ("", "慢性濕疹, B肝", "L30.9", "B18.1 B19.10"), ("", "B肝 慢性蕁麻疹", "L50.8", "B18.1 B19.10"), ("", "B肝, 慢性C肝", "B18.2", "B18.1 B19.10"), ("PMH: chronic kidney disease, hepatitis B", "eczema", "L30.9 N18.9", "B18.1 B19.10"),
+    ("", "慢性B肝、慢性C肝", "B18.1 B18.2", ""), ("PMH: HBV carrier, HCV carrier", "eczema", "L30.9 B18.1 B18.2", ""), ("", "急性B肝", "B16.9", ""),
+    ("", "hepatitis B, chronic", "B18.1", ""), ("", "HBV, inactive carrier", "B18.1", ""), ("", "chronic viral hepatitis C", "B18.2", ""), ("", "B肝帶原", "B18.1", ""),
+])
+def test_what_the_review_found(reader, history, plan, ticked, asked):
+    given, unsure = _read(reader, plan, history)
+    assert _same(given, ticked) and _same(unsure, asked)
+
+
 @pytest.mark.parametrize("plan, ticked, asked", [
     # 使用者 2026-12-26 逐項定案
     ("紅斑性狼瘡", "", "M32.9 L93.0"), ("DM", "E11.9", ""), ("AD", "L20.9", ""), ("AA", "L63.9", ""), ("PR", "L42", ""), ("LS", "L90.0", ""), ("MF", "C84.00", ""),

@@ -4,6 +4,7 @@
   * 按之前先存檔。按了以後不確定有沒有成功時，先重讀網頁紀錄 10 分鐘；讀得到網頁、
     確定沒有這張才再按，同一張最多按 3 次；
   * 讀不到網頁紀錄就不打卡；
+  * 時間以打卡網頁的為準：按之前再量一次網頁的時間，還沒到就再等（使用者 2026-12-26）；
   * 按之前重新登入，選好就按，和平常的自動打卡一樣。停在網頁上將近一分鐘，
     它就會說閒置太久而登出，按了也沒有用（使用者 2026-12-23 第一次值班就這樣沒打到）；
   * 帳號密碼不對就停止，不重試；
@@ -40,7 +41,7 @@ _RETRY = 20.0
 
 def web_clock_text(ahead: timedelta | None) -> str:
     if ahead is None:
-        return "量不到打卡網頁的時間，會用電腦時間晚 1 分半打卡"
+        return "量不到打卡網頁的時間，會晚 1 分半打卡，間隔從看到紀錄的時候算"
     seconds = round(ahead.total_seconds())
     return f"打卡網頁比電腦{'快' if seconds > 0 else '慢'} {abs(seconds)} 秒" if seconds else "打卡網頁和電腦時間一樣"
 
@@ -196,7 +197,7 @@ class DutyClock:
             if not mine:
                 return _RETRY
             portal.login(duty.username, self._password)
-            self._ahead = portal.ahead(self._now)
+            self._measure(portal)
             logging.info("[值班打卡] 準備打 %s 卡（%s）；%s", kind, due.strftime("%H:%M"), web_clock_text(self._ahead))
             swipes = portal.swipes()
             if self._must_not_press(duty, kind, due, swipes):
@@ -211,6 +212,11 @@ class DutyClock:
             portal.login(duty.username, self._password)
             swipes = portal.swipes()
             if self._must_not_press(duty, kind, due, swipes):
+                return 1
+            self._measure(portal)                           # 電腦的時鐘可能剛校正過，前面量的不算數
+            press_at = duty.press_at(self._ahead)
+            if press_at - self._now() > 2 * _FRESH:         # 在網頁上等太久會被登出：重來
+                portal.leave()
                 return 1
             portal.prepare(kind)
             if not self._wait_until(duty, press_at):
@@ -247,6 +253,11 @@ class DutyClock:
                 self._sleep(2)
         return 1
 
+    def _measure(self, portal: DutyPortal) -> None:
+        """量網頁和電腦差多少；這次量不到就沿用上一次的。"""
+        ahead = portal.ahead(self._now)
+        self._ahead = self._ahead if ahead is None else ahead
+
     def _if_pressed_now(self) -> datetime:
         """現在打的話，網頁上大約是幾點。"""
         return self._now() + (-LEAD if self._ahead is None else self._ahead)       # 量到剛好 0 也是量到
@@ -265,10 +276,6 @@ class DutyClock:
             return True                                     # 上次按的那張，紀錄晚了很久才出現
         if made := self._made_by_hand(duty, kind, due, swipes):
             logging.info("[值班打卡] 網頁上已經有 %s 的 %s，不再打一次", made.strftime("%H:%M"), kind)
-            if kind == OUT and duty.last_in is not None and made - duty.last_in < LEAST_WORK:
-                self._notify("值班打卡請確認", [
-                    f"{made:%H:%M} 的下班離 {duty.last_in:%H:%M} 的上班不到 6 分鐘，這一組可能不算。",
-                    "程式不會重複打下班，會照時間繼續打下一組。"])
             latest_press = made + timedelta(seconds=59) + LEAD              # 不知道是幾秒按的，算最晚
             self._done(duty, kind, made, min(latest_press, self._now()), by_hand=True)
             return True
@@ -279,7 +286,13 @@ class DutyClock:
                 duty.newer_in = max(later)
                 self._give_up(f"補打下班之前，{duty.newer_in:%H:%M} 已經有新的上班紀錄")
                 return True
-            return False
+            again = max((at for at, what in swipes if what == IN and duty.last_in and at > duty.last_in), default=None)
+            if again is None or again + WORK <= due:
+                return False
+            duty.earliest = again + WORK                    # 同一張上班記了兩次：從後面那一次算
+            self._save_if_open(duty)
+            logging.info("[值班打卡] %s 又有一筆上班，下班延到 %s", again.strftime("%H:%M"), duty.earliest.strftime("%H:%M"))
+            return True
         last_out = max((at for at, what in swipes if what == OUT), default=None)
         if last_out is None or last_out + REST <= due:
             return False
@@ -335,6 +348,8 @@ class DutyClock:
         with self._guard:
             duty.clicked, duty.expected, duty.before, duty.tries = None, None, [], 0
             duty.pressed, duty.earliest, self._said = pressed, None, ""
+            duty.seen = self._now()
+            before = duty.last_in if kind == OUT else duty.last_out
             duty.cards.append([recorded.isoformat(), "hand" if by_hand else ""])
             if kind == IN:
                 duty.last_in = recorded
@@ -343,6 +358,11 @@ class DutyClock:
             self._save_if_open(duty)
         logging.info("[值班打卡] %s 已記錄 %s（第 %d 次）", kind, recorded.strftime("%H:%M"),
                      duty.done + (kind == IN))
+        least = LEAST_WORK if kind == OUT else LEAST_REST
+        if before is not None and recorded - before < least:
+            self._notify("值班打卡請確認", [
+                f"{recorded:%H:%M} 的{kind}離 {before:%H:%M} 的{IN if kind == OUT else OUT}不到 {least.seconds // 60} 分鐘，這一組可能不算。",
+                f"程式不會重複打{kind}，會照時間繼續打下一張。"])
         if self._duty is not duty:                          # 按下去之後使用者關掉了
             if self.last and self.last[0] is duty:
                 self._keep_last(duty, self.last[1])         # 存下來的結果還寫著「沒有看到紀錄」
