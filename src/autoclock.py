@@ -94,6 +94,7 @@ from cmuh_common.paths import (  # noqa: E402
     restart_self,
 )
 from cmuh_common.clock_settings_view import ADD_NEW_ACCOUNT_TEXT, ClockSettingsView  # noqa: E402
+from cmuh_common.pidfile import window_alive  # noqa: E402
 from cmuh_common.platform_win import set_dpi_awareness  # noqa: E402
 from cmuh_common.single_instance import (  # noqa: E402
     INSTANCE_ACQUIRED, INSTANCE_ALREADY_RUNNING, INSTANCE_UNKNOWN,
@@ -3020,8 +3021,7 @@ def main() -> None:
         _setup_clock_logging()
         logging.info("=== autoclock v%s 啟動 ===", CURRENT_VERSION)
         report_single_instance_state(_inst_state)
-        # [2026-08-04] 自報 PID 給 watchdog 的半死救援用（理由見 cmuh_common/pidfile）。
-        # 設定視窗不報：它沒有定時紀錄，會被當成半死而關掉（2026-12-27）。
+        # 自報 PID 給 watchdog 的半死救援用（理由見 cmuh_common/pidfile）；設定視窗不報，它沒有定時紀錄。
         try:
             from cmuh_common.pidfile import write_pid_file  # noqa: PLC0415
             if {"--configure", "--test-login"}.isdisjoint(sys.argv):
@@ -3123,6 +3123,7 @@ def main() -> None:
                 logging.info("[autoclock] 無可用設定 + %s → 開設定視窗",
                              CONFIGURE_IF_EMPTY_FLAG)
                 window = ClockApp(accounts_data)
+                window_alive(window)
                 _say_ready()
                 window.mainloop()
                 return

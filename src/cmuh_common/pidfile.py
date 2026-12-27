@@ -163,6 +163,15 @@ def write_pid_file(name: str) -> bool:
         return False
 
 
+def window_alive(window, every_ms: int = 60_000) -> None:
+    """背景模式還沒有設定、先開設定視窗時：每分鐘記一筆，守護程式才不會把它當成卡住而關掉。
+
+    命令列有 `--configure` 的視窗守護程式認得出來；這一種跟背景模式的命令列一樣，只能靠紀錄。
+    視窗真的卡死時計時器也會停，照樣會被重啟。"""
+    logging.info("[設定視窗] 開著，等使用者填好")
+    window.after(every_ms, lambda: window_alive(window, every_ms))
+
+
 def clear_pid_file(name: str) -> None:
     """正常結束時清掉自己的 PID 檔（留著只是讓下次多做一次驗證，不致命）。"""
     try:

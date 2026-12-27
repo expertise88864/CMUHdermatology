@@ -106,6 +106,7 @@ from cmuh_common.atomic_io import (  # noqa: E402
 )
 from cmuh_common.logging_setup import attach_queue_handler, setup_logging  # noqa: E402
 from cmuh_common.paths import get_app_dir, get_settings_dir, restart_self  # noqa: E402
+from cmuh_common.pidfile import window_alive  # noqa: E402
 from cmuh_common.consult_glance import Setup, add_new, glance  # noqa: E402
 from cmuh_common.consult_settings_view import ConsultSettingsView  # noqa: E402
 from cmuh_common.platform_win import is_admin, run_as_admin  # noqa: E402
@@ -11361,7 +11362,9 @@ def main() -> None:
             return
         if not CONFIG_FILE.exists() or not _has_his_credentials(cfg):
             logging.info("首次啟動或尚未設定 HIS 帳號/密碼，先開啟設定視窗")
-            ConfigApp().mainloop()
+            window = ConfigApp()
+            window_alive(window)
+            window.mainloop()
             if not _has_his_credentials(load_config()):
                 logging.info("設定視窗關閉但仍未填 HIS 帳號/密碼，結束"
                              "(不以空帳密啟動,避免每輪登入失敗)")

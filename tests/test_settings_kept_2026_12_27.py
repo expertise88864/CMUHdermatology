@@ -2,6 +2,7 @@
 import json
 import sys
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -119,7 +120,8 @@ def start(monkeypatch):
     monkeypatch.setattr(autoclock, "accounts_data", [])
     monkeypatch.setattr(autoclock, "_config_load_failed", False)
     monkeypatch.setattr(autoclock, "_config_restart_requested", True)
-    monkeypatch.setattr(autoclock, "ClockApp", lambda _a: did.append("window") or SimpleNamespace(mainloop=lambda: did.append("closed")))
+    monkeypatch.setattr(autoclock, "ClockApp", lambda _a: did.append("window") or SimpleNamespace(
+        mainloop=lambda: did.append("closed"), after=lambda ms, _again: did.append(f"alive {ms}")))
     monkeypatch.setattr(autoclock, "_run_test_ui", lambda: did.append("test"))
     monkeypatch.setattr(autoclock, "restart_handshake_active", lambda: True)
     monkeypatch.setattr(autoclock, "restart_handshake_signal", lambda state: did.append(state) or True)
@@ -141,10 +143,28 @@ def start(monkeypatch):
     (["--configure"], ["window", "ready", "closed"]),
     (["--configure-if-empty", "--configure"], ["window", "ready", "closed"]),
     (["--test-login"], ["ready", "test"]),
-    (["--configure-if-empty"], ["pid autoclock", "window", "ready", "closed"]),
+    (["--configure-if-empty"], ["pid autoclock", "window", "alive 60000", "ready", "closed"]),
 ])
 def test_a_settings_window_says_it_is_ready(start, flags, order):
     assert start(*flags) == order
+
+
+def test_a_first_setup_window_keeps_telling_the_watchdog_it_is_open(caplog):
+    """命令列跟背景模式一樣的設定視窗：紀錄一直有更新，填多久都不會被當成卡住。"""
+    from cmuh_common.pidfile import window_alive
+    later = []
+    window = SimpleNamespace(after=lambda ms, again: later.append((ms, again)))
+    with caplog.at_level("INFO"):
+        window_alive(window)
+        for _ in range(6):                                      # 六分鐘
+            later.pop()[1]()
+    assert len(caplog.records) == 7 and later[0][0] == 60_000 and 60 < min(p["max_stale_sec"] or 999 for p in wd.DEFAULT_CONFIG["programs"])
+
+
+def test_the_consult_window_opened_without_an_account_does_the_same():
+    src = Path(cq.__file__).read_text(encoding="utf-8")
+    first = src[src.index("首次啟動或尚未設定 HIS 帳號/密碼，先開啟設定視窗"):][:260]
+    assert first.index("window = ConfigApp()") < first.index("window_alive(window)") < first.index("window.mainloop()")
 
 
 # ── 守護程式 ──
