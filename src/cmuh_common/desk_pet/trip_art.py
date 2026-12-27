@@ -1,4 +1,4 @@
-"""旅行明信片的畫（`trip_book` 有 27 張）。和相簿的照片一樣大，所以圖鑑、展示台直接能用。純畫圖，不碰 Tk。
+"""旅行明信片的畫（`trip_book` 有 36 張）。和相簿的照片一樣大，所以圖鑑、展示台直接能用。純畫圖，不碰 Tk。
 
 每張是：天空、地面、那個地方的東西、牠自己，最後是郵票框。牠用自己現在的品種和衣服入鏡。
 """
@@ -103,6 +103,19 @@ class _Page:
             thick = 2 if n < tall * .6 else 1
             self.box(x + shift, foot - n, x + shift + thick, foot - n + 1, colour)
         self.box(x - 1, foot, x + 3, foot + 1, _SKIN_EDGE)
+
+    def ear(self, x: float, y: float, k: float = 1.0, *, inside: bool = True) -> None:
+        """一座耳朵山；`inside` 是從前面看（有耳廓和洞口），不然是背面，光光的一面。"""
+        self.disc(x, y, 10 * k, _SKIN_EDGE, 13 * k)
+        self.disc(x - 1 * k, y + 10 * k, 5.6 * k, _SKIN_EDGE, 6 * k)
+        self.disc(x, y, 10 * k - 1.1, _SKIN, 13 * k - 1.1)
+        self.disc(x - 1 * k, y + 10 * k, 5.6 * k - 1.1, _SKIN, 6 * k - 1.1)
+        if inside:
+            self.disc(x + .6 * k, y - .6 * k, 6.6 * k, _SKIN_LOW, 9.4 * k)
+            self.disc(x + 1.8 * k, y + .6 * k, 4.6 * k, _SKIN, 6.8 * k)
+            self.disc(x + .2 * k, y + 2.6 * k, 2.5 * k, "#8f5a45", 2.9 * k)
+        else:
+            self.disc(x + 3 * k, y - 3 * k, 3.4 * k, "#fbe0c6", 6.4 * k)
 
     def star(self, x: int, y: int, colour: str = "#fff3b8") -> None:
         self.dot(x, y, colour)
@@ -382,8 +395,100 @@ def _lash(p: _Page, card: str, mite: Mite) -> None:
         mite(15, 40, pose=poses.STAND, mood="happy")
 
 
-_SKY = {"owl": _NIGHT, "meteor": _NIGHT, "shining": _NIGHT, "dawn": _DAWN, "dusk": _DUSK, "dust": _BEIGE, "dryer": _DAWN, "snow": _MILK, "wash": _MILK, "palm": _DAY, "paint": _DAWN}
-_DRAW = {"scalp": _scalp, "tzone": _tzone, "lash": _lash}
+def _ear(p: _Page, card: str, mite: Mite) -> None:
+    if card == "path":
+        import math
+        p.ear(9, 14, .95, inside=False)
+        p.disc(36, 35, 23, _SKIN_EDGE, 25)
+        p.disc(36, 35, 22, _SKIN, 24)
+        for y in range(11, TALL):                           # 路彎彎地爬上山坡
+            x, half = 35 + math.sin((y - 11) * .42) * (3 + (y - 11) * .32), 1 + (y - 11) * .09
+            p.box(x - half - 1, y, x + half + 1, y + 1, _SKIN_EDGE)
+            p.box(x - half, y, x + half, y + 1, "#fff3dc")
+        mite(12, 41)
+    elif card == "shell":
+        p.ear(24, 15, 1.1)
+        for n, (x, y) in enumerate(((4, 13), (8, 21), (40, 12), (43, 21))):
+            for i, up in enumerate((0, -1, -1, 0, 1, 1)):   # 海的聲音
+                p.dot(x + i - 2, y + up, _SEA_DEEP if n % 2 else _SEA)
+        mite(10, 41, mood="wow")
+    elif card == "strap":
+        p.ear(33, 17, 1.1, inside=False)
+        for n in range(27):                                 # 繩子繞過山頂，另一頭往左拉
+            p.box(n, 9 + ((n - 13) / 13) ** 2 * -4 + 4, n + 1, 11 + ((n - 13) / 13) ** 2 * -4 + 4, "#ffffff")
+            p.dot(n, 11 + ((n - 13) / 13) ** 2 * -4 + 4, "#b8c7d0")
+        for x, colour in ((5, "#f9adc0"), (14, "#8cc4dc")):
+            p.box(x, 14, x + 7, 23, colour)
+            p.box(x, 16, x + 7, 17, "#ffffff")
+            p.box(x, 20, x + 7, 21, "#ffffff")
+        mite(33, 41, mood="happy")
+    elif card == "bridge":
+        p.ear(38, 32, 1.05, inside=False)
+        p.box(0, 21, 40, 25, "#2a2430")
+        p.box(0, 21, 40, 22, "#5b5468")
+        for n in range(9):
+            p.box(39 + n * .6, 23 + n, 43 + n * .6, 24 + n, "#2a2430")
+        p.box(0, 17, 5, 39, "#2a2430")
+        p.box(0, 19, 4, 37, "#ffffff")
+        for n in range(8):
+            p.dot(3 - n % 4, 22 + n, "#bfe3f2")
+        mite(22, 22, mood="happy")
+    elif card == "ring":
+        p.disc(24, 1, 16, _SKIN_EDGE, 10)
+        p.disc(24, 0, 15, _SKIN, 9.8)
+        p.disc(24, 7, 1.4, _SKIN_EDGE)
+        p.disc(24, 21, 12, "#c99a35", 13)
+        p.disc(24, 21, 10, "#f6c445", 11)
+        p.disc(24, 21, 8.6, _DAY[1], 9.6)
+        p.dots(((15, 15), (15, 16), (16, 14)), "#fffbe6")
+        for x in (6, 41):
+            for y in (17, 21, 25):
+                p.box(x - (y == 21), y, x + 2, y + 1, "#ffffff")
+        mite(24, 32, mood="happy")
+    elif card == "lobe":
+        p.disc(40, 9, 17, _SKIN_EDGE, 22)
+        p.disc(40, 8.4, 15.8, _SKIN, 21)
+        p.disc(42, 6, 7, "#fbe0c6", 13)
+        for x, y in ((8, 28), (12, 30), (16, 28)):          # 彈起來的線
+            p.box(x, y, x + 1, y + 4, _SKIN_EDGE)
+        mite(12, 26, pose=poses.STAND, mood="happy")
+    elif card == "phone":
+        p.ear(33, 17, 1.05)
+        p.box(3, 2, 19, 34, "#141a33")
+        p.box(4, 4, 18, 32, "#a8e4ff")
+        p.disc(11, 12, 3.6, "#ffffff")
+        p.box(7, 19, 15, 20, "#ffffff")
+        p.disc(11, 27, 2.2, "#e2473f")
+        for y in (9, 15, 21):
+            p.box(20, y, 23, y + 1, "#f58e2a")
+        mite(30, 41, mood="wow")
+    elif card == "steth":
+        p.ear(9, 14, .95)
+        p.ear(39, 14, .95)
+        for n in range(17):                                 # 兩根管子在中間接起來
+            y = 16 + (1 - ((n - 8) / 8) ** 2) * 4
+            p.box(15 + n, y, 17 + n, y + 2, "#3d5a80")
+        p.box(10, 15, 16, 17, "#8b98a6")
+        p.box(32, 15, 38, 17, "#8b98a6")
+        p.box(23, 21, 25, 32, "#3d5a80")
+        p.disc(24, 34, 4.4, "#5f6b78")
+        p.disc(24, 33.6, 3.2, "#dfe7ee")
+        p.dots([(x + dx, y + dy) for x, y in ((24, 7), (30, 27)) for dx, dy in ((-1, 0), (1, 0), (-2, 1), (-1, 1), (0, 1), (1, 1), (2, 1), (-1, 2), (0, 2), (1, 2), (0, 3))], "#e2473f")
+        mite(6, 41, mood="happy")
+    else:                                                   # 悄悄話
+        p.dots(((4, 4), (22, 3), (31, 8), (27, 15)), "#fff3b8")
+        p.ear(12, 16, 1.05)
+        p.disc(43, 17, 6, "#c9566a", 3.2)
+        p.disc(40.6, 14.6, 1.6, "#c9566a")
+        p.disc(45.4, 14.6, 1.6, "#c9566a")
+        p.box(37, 17, WIDE, 18, "#8f3347")
+        for x in (25, 29, 33):
+            p.box(x, 17, x + 2, 19, "#ffffff")
+        mite(29, 41, mood="wow")
+
+
+_SKY = {"whisper": _DUSK, "phone": _MILK, "strap": _DAWN, "owl": _NIGHT, "meteor": _NIGHT, "shining": _NIGHT, "dawn": _DAWN, "dusk": _DUSK, "dust": _BEIGE, "dryer": _DAWN, "snow": _MILK, "wash": _MILK, "palm": _DAY, "paint": _DAWN}
+_DRAW = {"scalp": _scalp, "tzone": _tzone, "lash": _lash, "ear": _ear}
 
 
 def picture(card_id: str, who: tuple[int, str, dict[str, str]] = (4, "cream", {})) -> Any:
@@ -425,6 +530,8 @@ def unseen(place: str) -> Any:
     elif place == "tzone":
         page.pores()
         page.puddle(24, 35, 12)
+    elif place == "ear":
+        page.ear(24, 16, 1.1)
     else:
         page.sea()
         page.shore()

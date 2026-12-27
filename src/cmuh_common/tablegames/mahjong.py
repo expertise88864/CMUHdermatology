@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""台灣十六張麻將(使用者 2026-12-08)。你和 3 位電腦玩家,一局一局打。
+"""台灣十六張麻將(使用者 2026-12-08)。你和 3 位電腦玩家,一輪四局。台數在 mahjong_tai,電腦怎麼打在 mahjong_ai。
 
 規則(畫面上的「規則」按鈕顯示同一份):
   - 144 張:萬、筒、條 1–9 各 4 張,東南西北中發白各 4 張,花牌 8 張(春夏秋冬梅蘭竹菊)。
@@ -8,10 +8,8 @@
   - 吃:只能吃上家(左家)打的牌湊順子。碰:任何人打的牌湊刻子。槓:明槓、暗槓、加槓,槓完從牌尾補一張。
   - 同一張牌有人要胡、有人要碰,胡優先;碰、槓比吃優先。
   - 牌牆剩 16 張(留給補花補槓)還沒人胡就流局。
-  - 台數(常見算法,一局最多算到 16 台以上照算):莊家 1、門清 1、自摸 1(門清自摸共 3)、
-    風牌刻(圈風、門風各 1)、三元牌刻(中發白各 1)、花牌(自己位置的花各 1)、平胡 2、碰碰胡 4、
-    混一色 4、清一色 8、字一色 16、小三元 4、大三元 8、槓上開花 1、海底撈月 1、全求人 2、搶槓 1。
-  - 計分:底 10 分、每台 5 分。放槍的人付給胡牌的人;自摸三家都付。
+  - 計分:底 10 分、每台 5 分。放槍的人付給胡牌的人;自摸三家都付。台數在下面。
+  - 一輪四局,分數加起來最高的是第一名。莊家胡牌或流局就繼續當莊,最多連兩次;不然換下一家。
 """
 from __future__ import annotations
 
@@ -97,52 +95,48 @@ def is_win(concealed) -> bool:
     return False
 
 
-@lru_cache(maxsize=500_000)
-def _shanten_rec(c: tuple, sets: int, partials: int, pair: int, need: int) -> int:
-    i = next((k for k in range(34) if c[k]), -1)
+@lru_cache(maxsize=200_000)
+def _parts(c: tuple) -> frozenset:
+    """一種花色（或字牌）的每一種拆法：{(幾組, 幾個搭子, 有沒有留一對當眼)}。"""
+    i = next((k for k, n in enumerate(c) if n), -1)
     if i < 0:
-        p = min(partials, need - sets)
-        return 2 * (need - sets) - p - pair
-    best = 99
-    lst = list(c)
-    if lst[i] >= 3:
-        lst[i] -= 3
-        best = min(best, _shanten_rec(tuple(lst), sets + 1, partials, pair, need))
-        lst[i] += 3
-    if i < 27 and i % 9 <= 6 and lst[i + 1] and lst[i + 2]:
-        lst[i] -= 1
-        lst[i + 1] -= 1
-        lst[i + 2] -= 1
-        best = min(best, _shanten_rec(tuple(lst), sets + 1, partials, pair, need))
-        lst[i] += 1
-        lst[i + 1] += 1
-        lst[i + 2] += 1
-    if lst[i] >= 2:
-        lst[i] -= 2
-        if not pair:
-            best = min(best, _shanten_rec(tuple(lst), sets, partials, 1, need))
-        best = min(best, _shanten_rec(tuple(lst), sets, partials + 1, pair, need))
-        lst[i] += 2
-    if i < 27:
+        return frozenset({(0, 0, 0)})
+    out: set = set()
+    left = list(c)
+
+    def take(tiles: tuple, sets: int, partials: int, pair: int) -> None:
+        for t in tiles:
+            left[t] -= 1
+        out.update((a + sets, b + partials, e or pair) for a, b, e in _parts(tuple(left)))
+        for t in tiles:
+            left[t] += 1
+    take((i,), 0, 0, 0)
+    if c[i] >= 3:
+        take((i, i, i), 1, 0, 0)
+    if c[i] >= 2:
+        take((i, i), 0, 1, 0)
+        take((i, i), 0, 0, 1)
+    if len(c) == 9:                                                         # 字牌沒有順子
+        if i <= 6 and c[i + 1] and c[i + 2]:
+            take((i, i + 1, i + 2), 1, 0, 0)
         for d in (1, 2):
-            if i % 9 + d <= 8 and lst[i + d]:
-                lst[i] -= 1
-                lst[i + d] -= 1
-                best = min(best, _shanten_rec(tuple(lst), sets, partials + 1, pair, need))
-                lst[i] += 1
-                lst[i + d] += 1
-    lst[i] -= 1
-    best = min(best, _shanten_rec(tuple(lst), sets, partials, pair, need))
-    return best
+            if i + d <= 8 and c[i + d]:
+                take((i, i + d), 0, 1, 0)
+    return frozenset(one for one in out                                     # 別種拆法每一項都不輸的，不用留
+                     if not any(o != one and o[0] >= one[0] and o[1] >= one[1] and o[2] >= one[2] for o in out))
 
 
 def shanten(concealed, melds: int) -> int:
     """向聽數(-1 = 已經胡了)。melds = 已經吃碰槓的組數。"""
     need = 5 - melds
-    return _shanten_rec(_counts(concealed), 0, 0, 0, need)
+    c = _counts(concealed)
+    ways = {(0, 0, 0)}
+    for part in (c[:9], c[9:18], c[18:27], c[27:]):
+        ways = {(a + x, b + y, e or z) for a, b, e in ways for x, y, z in _parts(part)}
+    return min(2 * (need - min(a, need)) - min(b, need - min(a, need)) - e for a, b, e in ways)
 
 
-def waits(concealed, melds: int) -> list:
+def waits(concealed) -> list:
     """聽哪些牌(手牌 3n+1 張時)。"""
     out = []
     c = _counts(concealed)
@@ -161,9 +155,10 @@ class Meld:
 
 
 class Game:
-    def __init__(self, rng: Optional[random.Random] = None, dealer: int = 0, round_wind: int = 0) -> None:
+    def __init__(self, rng: Optional[random.Random] = None, dealer: int = 0, round_wind: int = 0, again: int = 0) -> None:
         self.rng = rng or random.Random()
         self.dealer = dealer
+        self.again = again                      # 莊家已經連了幾次
         self.round_wind = round_wind            # 0 東 1 南 2 西 3 北
         self.wall = new_wall(self.rng)
         self.hands: list = [[] for _ in range(PLAYERS)]
@@ -180,7 +175,8 @@ class Game:
         self.scores = [0] * PLAYERS             # 這一局的得失分
         self.after_kong = False
         self.robbing = False
-        self.last_drawn: Optional[int] = None   # 剛摸到的牌(畫面放在手牌最右邊)
+        self.win_tile: Optional[int] = None     # 胡的那一張
+        self.last_drawn: Optional[int] = None   # 剛摸到的牌(畫面放在手牌最右邊);摸到花就是最後補到的那張
         self.drew = True                        # 這一手是摸牌開始的(開局、摸牌、槓後補牌);吃碰後不是 → 不能自摸
         self.log: list = []
         for _ in range(16):
@@ -199,16 +195,19 @@ class Game:
     def seat_wind(self, p: int) -> int:
         return (p - self.dealer) % PLAYERS
 
-    def _replace_flowers(self, p: int) -> None:
+    def _replace_flowers(self, p: int) -> Optional[int]:
+        """花亮出來、從牌尾補;回最後補到的那張(沒有花就是 None)。"""
+        got: Optional[int] = None
         while True:
             fl = [t for t in self.hands[p] if is_flower(t)]
             if not fl:
-                return
+                return got
             for t in fl:
                 self.hands[p].remove(t)
                 self.flowers[p].append(t)
-                if self.wall:
-                    self.hands[p].append(self.wall.pop())     # 從牌尾補
+                got = self.wall.pop() if self.wall else None
+                if got is not None:
+                    self.hands[p].append(got)
 
     def live(self) -> int:
         return max(0, len(self.wall) - DEAD_WALL)
@@ -219,9 +218,9 @@ class Game:
         t = self.wall.pop() if from_tail else self.wall.pop(0)
         self.drew = True
         self.hands[p].append(t)
-        self._replace_flowers(p)
+        got = self._replace_flowers(p)
         self.hands[p].sort()
-        self.last_drawn = None if is_flower(t) else t   # 摸到花補上來的那張不特別標
+        self.last_drawn = got if is_flower(t) else t
         return t
 
     # ── 輪到某人:摸牌 ──
@@ -323,6 +322,7 @@ class Game:
         for p in order:                           # 胡:從下家起第一個
             if choices.get(p) == "win" and "win" in self.claim_options(p):
                 self.hands[p].append(t)
+                self.win_tile = t
                 if self.robbing:                  # 槓沒有成：退回碰，第四張給胡的人
                     pung = next(m for m in self.melds[who] if m.kind == "kong" and m.tiles[0] == t)
                     pung.kind, pung.tiles = "pung", [t] * 3
@@ -371,190 +371,23 @@ class Game:
 
     # ── 結算 ──
     def _finish(self, p: int, loser: Optional[int]) -> None:
+        from . import mahjong_tai
         self.winner, self.loser = p, loser
         self.self_drawn = loser is None
+        if self.self_drawn:
+            self.win_tile = self.last_drawn
         self.phase = "over"
-        self.result_tai = self.count_tai(p)
+        self.result_tai = mahjong_tai.count(self, p)
         tai = sum(n for _name, n in self.result_tai)
-        pay = BASE + tai * PER_TAI
-        if loser is None:
-            for q in range(PLAYERS):
-                if q != p:
-                    self.scores[q] -= pay
-                    self.scores[p] += pay
-        else:
-            self.scores[loser] -= pay
-            self.scores[p] += pay
+        for q in range(PLAYERS) if loser is None else (loser,):
+            if q != p:
+                pay = BASE + (tai + self.dealer_pays(q)) * PER_TAI
+                self.scores[q] -= pay
+                self.scores[p] += pay
         how = "自摸" if loser is None else f"胡{NAMES[loser]}的牌"
         self.log.append(f"{NAMES[p]}{how}！{tai} 台")
 
-    def count_tai(self, p: int) -> list:
-        hand = list(self.hands[p])
-        melds = self.melds[p]
-        out: list = []
-        all_tiles = hand + [t for m in melds for t in m.tiles]
-        concealed = all(not m.open for m in melds)
-        if p == self.dealer:
-            out.append(("莊家", 1))
-        if concealed and self.self_drawn:
-            out.append(("門清自摸", 3))
-        elif concealed:
-            out.append(("門清", 1))
-        elif self.self_drawn:
-            out.append(("自摸", 1))
-        c = Counter(all_tiles)
-        # 刻子(含槓)
-        triplets = {t for t, n in c.items() if n >= 3 and self._is_triplet_in_hand(p, t)}
-        rw, sw = 27 + self.round_wind, 27 + self.seat_wind(p)
-        if rw in triplets:
-            out.append(("圈風", 1))
-        if sw in triplets:
-            out.append(("門風", 1))
-        dragons = [t for t in DRAGONS if t in triplets]
-        for t in dragons:
-            out.append((tile_name(t), 1))
-        pair_dragon = any(c[t] == 2 for t in DRAGONS)
-        if len(dragons) == 3:
-            out.append(("大三元", 8))
-        elif len(dragons) == 2 and pair_dragon:
-            out.append(("小三元", 4))
-        seat = self.seat_wind(p)
-        mine = [f for f in self.flowers[p] if (f - 34) % 4 == seat]
-        if mine:
-            out.append(("花牌", len(mine)))
-        suits = {t // 9 for t in all_tiles if t < 27}
-        honors = any(t >= 27 for t in all_tiles)
-        if not suits and honors:
-            out.append(("字一色", 16))
-        elif len(suits) == 1 and not honors:
-            out.append(("清一色", 8))
-        elif len(suits) == 1 and honors:
-            out.append(("混一色", 4))
-        if self._all_triplets(p):
-            out.append(("碰碰胡", 4))
-        elif self._pinghu(p):
-            out.append(("平胡", 2))
-        if self.after_kong and self.self_drawn:
-            out.append(("槓上開花", 1))
-        if self.robbing:
-            out.append(("搶槓", 1))
-        if self.self_drawn and self.live() <= 0:
-            out.append(("海底撈月", 1))
-        if not self.self_drawn and len(hand) == 2 and all(m.open for m in melds) and len(melds) == 5:
-            out.append(("全求人", 2))
-        return out
-
-    def _is_triplet_in_hand(self, p: int, t: int) -> bool:
-        if any(m.kind in ("pung", "kong") and m.tiles[0] == t for m in self.melds[p]):
-            return True
-        c = list(_counts(self.hands[p]))
-        if c[t] < 3:
-            return False
-        c[t] -= 3
-        for i in range(34):                       # 拿掉這組刻子後,剩下的仍要能胡
-            if c[i] >= 2:
-                c[i] -= 2
-                if _can_sets(tuple(c)):
-                    return True
-                c[i] += 2
-        return False
-
-    def _all_triplets(self, p: int) -> bool:
-        if any(m.kind == "chow" for m in self.melds[p]):
-            return False
-        c = Counter(self.hands[p])
-        pairs = [t for t, n in c.items() if n == 2]
-        return len(pairs) == 1 and all(n in (2, 3) for n in c.values())
-
-    def _pinghu(self, p: int) -> bool:
-        if self.flowers[p] or self.self_drawn:          # 平胡:沒有花、不是自摸、全是順子、沒有字
-            return False
-        if any(m.kind != "chow" for m in self.melds[p]) or any(t >= 27 for t in self.hands[p]):
-            return False
-        c = list(_counts(self.hands[p]))
-        for i in range(27):
-            if c[i] >= 2:
-                c[i] -= 2
-                if self._all_chows(tuple(c)):
-                    return True
-                c[i] += 2
-        return False
-
-    @staticmethod
-    def _all_chows(c: tuple) -> bool:
-        lst = list(c)
-        for i in range(27):
-            while lst[i]:
-                if i % 9 > 6 or not lst[i + 1] or not lst[i + 2]:
-                    return False
-                lst[i] -= 1
-                lst[i + 1] -= 1
-                lst[i + 2] -= 1
-        return True
-
-    # ── 電腦 ──
-    def ai_discard(self, p: int) -> int:
-        """打出去之後向聽數最小的那張;一樣時先打字牌、孤張、別人打過的。"""
-        hand = self.hands[p]
-        melds = len(self.melds[p])
-        best, best_key = hand[0], None
-        seen = Counter(t for d in self.discards for t in d)
-        for t in set(hand):
-            rest = list(hand)
-            rest.remove(t)
-            sh = shanten(rest, melds)
-            lonely = hand.count(t) == 1 and not any(abs(t - u) <= 2 and u != t and u // 9 == t // 9 and t < 27
-                                                    for u in hand)
-            key = (sh, -(t >= 27), -lonely, -seen[t], -(abs((t % 9) - 4) if t < 27 else 5))
-            if best_key is None or key < best_key:
-                best, best_key = t, key
-        return best
-
-    def ai_claim(self, p: int) -> Optional[object]:
-        opts = self.claim_options(p)
-        if "win" in opts:
-            return "win"
-        who, t = self.last_discard or (0, 0)
-        hand, melds = self.hands[p], len(self.melds[p])
-        if "kong" in opts and shanten([x for x in hand if x != t], melds + 1) <= shanten(hand, melds):
-            return "kong"                        # 槓了不會離胡更遠，才槓(補一張)
-        now = shanten(hand, melds) if len(hand) % 3 == 1 else 9
-        for o in opts:
-            if o in ("pung", "kong"):
-                rest = list(hand)
-                for _ in range(2):
-                    rest.remove(t)
-                if o == "pung" and (t in DRAGONS or t == 27 + self.seat_wind(p) or
-                                    self._best_after(rest, melds + 1) < now):
-                    return o
-        for o in opts:
-            if isinstance(o, tuple):
-                rest = list(hand)
-                rest.remove(o[1])
-                rest.remove(o[2])
-                if self._best_after(rest, melds + 1) < now:
-                    return o
-        return None
-
-    @staticmethod
-    def _best_after(hand: list, melds: int) -> int:
-        """吃碰之後還要打一張:打完最好的向聽數。"""
-        best = 99
-        for t in set(hand):
-            rest = list(hand)
-            rest.remove(t)
-            best = min(best, shanten(rest, melds))
-        return best
-
-    def ai_turn_action(self, p: int) -> tuple:
-        """輪到 p 打牌(已經摸了):("win",) / ("kong", t) / ("discard", t)。"""
-        if self.can_self_win(p):
-            return ("win",)
-        hand, melds = self.hands[p], len(self.melds[p])
-        kongs = self.self_kongs(p) if self.live() > 0 else []
-        now = self._best_after(hand, melds) if kongs else 0
-        for t in kongs:      # 槓了不會離胡更遠，才槓(補一張、多一次機會)
-            rest = [x for x in hand if x != t]
-            if shanten(rest, melds + (len(hand) - len(rest) == 4)) <= now:
-                return ("kong", t)
-        return ("discard", self.ai_discard(p))
+    def dealer_pays(self, q: int) -> int:
+        """別人自摸時,莊家 `q` 要多付的台(放槍的已經算在台數裡)。"""
+        from . import mahjong_tai
+        return sum(n for _name, n in mahjong_tai.dealer_tai(self)) if self.self_drawn and q == self.dealer != self.winner else 0

@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from cmuh_common.tablegames import mahjong as mj  # noqa: E402
+from cmuh_common.tablegames import mahjong as mj, mahjong_ai as ai  # noqa: E402
 import pytest  # noqa: E402
 
 from cmuh_common.tablegames import xiangqi as xq  # noqa: E402
@@ -78,7 +78,7 @@ def test_xiangqi_ai_levels():
 def test_mahjong_win_and_shanten():
     win = [0, 1, 2, 9, 10, 11, 18, 19, 20, 27, 27, 27, 31, 31, 31, 33, 33]
     assert mj.is_win(win) and mj.shanten(win, 0) == -1
-    assert mj.shanten(win[:-1], 0) == 0 and mj.waits(win[:-1], 0) == [33]
+    assert mj.shanten(win[:-1], 0) == 0 and mj.waits(win[:-1]) == [33]
     assert not mj.is_win([0, 1, 3] + win[3:])
     assert mj.tile_name(0) == "一萬" and mj.tile_name(31) == "中" and mj.tile_name(34) == "春"
 
@@ -132,7 +132,7 @@ def test_mahjong_ai_games_finish_and_conserve_tiles():
             n += 1
             assert n < 2000
             if g.phase == "discard":
-                act = g.ai_turn_action(g.turn)
+                act = ai.turn(g, g.turn)
                 if act[0] == "win":
                     g.declare_self_win(g.turn)
                 elif act[0] == "kong":
@@ -140,7 +140,7 @@ def test_mahjong_ai_games_finish_and_conserve_tiles():
                 else:
                     g.discard(g.turn, act[1])
             else:
-                g.resolve_claims({p: g.ai_claim(p) for p in range(4) if p != g.last_discard[0]})
+                g.resolve_claims({p: ai.claim(g, p) for p in range(4) if p != g.last_discard[0]})
         tiles = (sum(len(h) for h in g.hands) + sum(len(m.tiles) for ms in g.melds for m in ms)
                  + sum(len(f) for f in g.flowers) + sum(len(d) for d in g.discards) + len(g.wall))
         assert tiles == 144 and sum(g.scores) == 0
@@ -259,18 +259,19 @@ def test_mahjong_window_plays_a_hand_and_records(tk_root, tmp_path):
                     if g.can_self_win(0):
                         w.self_win()
                     else:
-                        w.discard(g.ai_discard(0))
+                        w.discard(ai.discard(g, 0))
                 else:
                     w._ai_turn()
             else:
-                mine = g.ai_claim(0) if g.last_discard[0] != 0 else None
+                mine = ai.claim(g, 0) if g.last_discard[0] != 0 else None
                 w.resolve(mine)
         assert w.game.over
         data = json.loads(path.read_text(encoding="utf-8"))
         assert sum(data["mahjong"][k] for k in ("win", "loss", "draw")) == 1
-        total = list(w.total)
-        w.next_hand()
-        assert not w.game.over and w.total == total                  # 下一局:累計分數保留
+        total = list(w.round.score)
+        w._light_all()
+        w.go_on()
+        assert not w.game.over and w.round.score == total and w.round.number == 2       # 下一局:累計分數保留
     finally:
         w.close()
 
@@ -374,7 +375,7 @@ def test_mahjong_ai_claims_exposed_kong():
     g.hands[1].append(7)
     assert g.discard(1, 7)
     assert "kong" in g.claim_options(0)
-    assert g.ai_claim(0) == "kong"
+    assert ai.claim(g, 0) == "kong"
 
 
 def test_xiangqi_move_limit_draw_is_terminal():

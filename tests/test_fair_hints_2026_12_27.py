@@ -9,7 +9,7 @@ import pytest
 from cmuh_common.cards import bigtwo, pickred, players
 from cmuh_common.cards.deck import Card
 from cmuh_common.minesweeper import engine, solver
-from cmuh_common.tablegames import bridge as br, checkers, deduction as dd, mahjong as mj, nonogram, sudoku
+from cmuh_common.tablegames import bridge as br, checkers, deduction as dd, mahjong as mj, mahjong_ai as ai, nonogram, sudoku
 
 C = "♣♦♥♠"
 
@@ -224,14 +224,14 @@ def test_the_computer_takes_the_tile_that_makes_it_ready():
     game = mj.Game(random.Random(1))
     game.hands[1] = [0, 1, 2, 3, 4, 5, 9, 10, 11, 18, 19, 27, 27, 23, 24, 31]
     game.last_discard, game.phase = (0, 20), "claim"
-    assert mj.shanten(game.hands[1], 0) == 1 and game.ai_claim(1) == ("chow", 18, 19)
+    assert mj.shanten(game.hands[1], 0) == 1 and ai.claim(game, 1) == ("chow", 18, 19)
 
 
 def test_the_computer_does_not_break_its_hand_for_a_kong():
     game = mj.Game(random.Random(1))
     game.hands[1] = [0, 0, 0, 0, 1, 2, 3, 4, 5, 9, 10, 11, 18, 19, 20, 31, 32]          # 拆掉一二三萬就不聽牌了
     game.turn, game.phase, game.drew = 1, "discard", False
-    assert game.self_kongs(1) == [0] and game.ai_turn_action(1)[0] != "kong"
+    assert game.self_kongs(1) == [0] and ai.turn(game, 1)[0] != "kong"
 
 
 # ── 繼續上次 ──
@@ -262,12 +262,18 @@ def test_a_mahjong_hand_from_the_version_before_is_kept(tk_root, tmp_path):
     from cmuh_common.tablegames.mahjong_ui import MahjongWindow
     window = MahjongWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(1))
     window.cancel()
-    state = {name: game_saves.pack(getattr(window, name)) for name in window.SAVE_FIELDS}
-    del state["game"]["fields"]["robbing"]
-    state["hands_played"] = 3
+    window.game = mj.Game(random.Random(2), dealer=2, round_wind=1)
+    hand = list(window.game.hands[0])
+    state = {"game": game_saves.pack(window.game), "total": [25, -25, 0, 0], "hands_played": 5, "dealer": 2}
+    for name in ("robbing", "again", "win_tile"):
+        del state["game"]["fields"][name]
     try:
         window.restore(state)
-        assert window.hands_played == 3 and window.game.robbing is False
+        assert window.game.hands[0] == hand and window.game.robbing is False and window.game.win_tile is None
+        assert (window.round.number, window.round.dealer, window.round.wind) == (1, 2, 1)       # 手上這一局是新一輪的第一局
+        state["game"]["fields"]["exhausted"] = True                                             # 舊版停在一局結束
+        window.restore(state)
+        assert not window.game.over and window.round.number == 1 and not (tmp_path / "r.json").exists()
     finally:
         window.close()
 

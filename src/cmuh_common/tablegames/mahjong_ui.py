@@ -1,98 +1,128 @@
-# -*- coding: utf-8 -*-
-"""麻將視窗(使用者 2026-12-08)。你坐下方,出牌順序:你 → 右家 → 對家 → 左家。
+"""麻將視窗(使用者 2026-12-08；2026-12-27 改成一輪四局)。你坐下方,出牌順序:你 → 右家 → 對家 → 左家。
 
-點手牌打出去;能胡、槓、碰、吃時畫面中間會出現按鈕(不要就按「過」)。
-一局結束列出台數與得失分;累計分數和莊家會跟著進度一起留下來。莊家沒胡就換下一家當莊。
+點手牌打出去;能胡、槓、碰、吃時畫面中間會出現按鈕(不要就按「過」)。快胡時手牌上面會寫等哪些牌。
+一局結束,台數一台一台亮起來(點一下就全部亮);四局打完比總分。
 """
 from __future__ import annotations
 
 import random
 from collections.abc import Callable
-from typing import Optional
+from datetime import date
+from typing import Any, Optional
 
-from .. import cardart, game_art, game_table
+from .. import cardart, game_art, game_feats, game_options, game_records, game_table
 from ..game_window import FONT, ScaledGameWindow
-from . import mahjong as mj
+from . import mahjong as mj, mahjong_ai as ai, mahjong_book, mahjong_tai
+from .mahjong_round import HANDS, Round
 
 SEAT_W = 184
 TW, TH = 52, 72                  # 你的手牌大小
 SW, SH = 30, 42                  # 桌上(打出去、吃碰槓)的牌
 MIDDLE = 334                     # 桌子中間的高度
-AI_DELAY_MS = 550
+AI_DELAY_MS = 420
+_FIRST_MS, _EACH_MS = 500, 240   # 胡牌後隔多久開始亮、每一台隔多久
 SUIT_COLOR = ("#c62828", "#1565c0", "#2e7d32")
+_PALE, _GOLD, _QUIET = "#fbf5e6", "#ffe082", "#c4dccf"
+RULES = f"{mj.RULES}\n\n{mahjong_tai.TEXT}\n\n{ai.ABOUT}"
 
 
 class MahjongWindow(ScaledGameWindow):
-    SAVE_FIELDS = ("game", "total", "hands_played", "dealer")
-    SAVE_TYPES = (mj.Game, mj.Meld)
-    SAVE_NEW = ("robbing",)
-    FX_AGAIN = "下一局"
-    FX_AGAIN_METHOD = "next_hand"
-
-    def fx_title(self, result: str) -> str:
-        g = self.game
-        if g.winner is None:
-            return "流局"
-        if result == "win":
-            return "自摸！" if g.self_drawn or g.loser is None else "胡了！"
-        return "放槍了" if g.loser == 0 else "被自摸了" if g.self_drawn else "別家胡了"
+    SAVE_FIELDS = ("game", "round")
+    SAVE_TYPES = (mj.Game, mj.Meld, Round)
+    SAVE_NEW = ("robbing", "again", "win_tile", "round")
+    FX_AGAIN = "再來一輪"
+    FX_AGAIN_METHOD = "new_round"
     W, H = 1120, 760
     BG = cardart.TABLE
     FELT = True
     TEXT = 1.12
+    MORE = True
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="麻將", game_id="mahjong", records_path=records_path)
         self.rng = rng or random.Random()
-        self.button("規則", lambda: self.show_text("麻將規則", mj.RULES))
-        self.button("下一局", self.next_hand)
+        self.level = game_options.level(records_path, "mahjong", ai.LEVELS)
         self.button("提示", self.hint)
-        self.win.bind("<F2>", lambda _e: self.next_hand())
-        self.total = [0] * mj.PLAYERS
-        self.hands_played = 0
-        self.dealer = 0
+        self.win.bind("<F2>", lambda _e: self.go_on() if self.game.over else self.new_round())
+        self.win.bind("<Return>", lambda _e: self.go_on(), add="+")
         self.hint_tile: Optional[int] = None
+        self.reading = False                                         # 正在看胡牌收藏
+        self._lit, self._news = 0, ""                                # 台數亮到第幾個、亮完要說的話
+        self._new: list[str] = []                                    # 這一局新收藏到的
+        self._closed = False                                         # 四局打完，正在看總分
         self._shown: tuple[Optional[mj.Game], int] = (None, 0)       # 上次畫的是哪一局、已經打出幾張
-        self.new_hand()
+        self._first = self.rng.randrange(mj.PLAYERS)                 # 這一輪誰先當莊
+        self.round = Round(self._first)
+        self.deal()
 
-    # ── 一局 ──
-    def new_hand(self) -> None:
+    def fill_more(self, menu: Any) -> None:
+        self.more.choices("牌友", ai.LEVELS, self.level, self._set_level)
+        menu.add_command(label="胡牌收藏", command=self.toggle_book)
+        menu.add_command(label="重新開始一輪", command=self.new_round)
+        menu.add_command(label="規則和台數", command=lambda: self.show_text("麻將規則", RULES))
+
+    def _set_level(self, level: str) -> None:
+        self.level = level
+        game_options.set_level(self.records_path, "mahjong", level)
+        self.say(f"牌友改成{ai.LEVELS[level]}，下一張牌開始。")
+
+    def toggle_book(self) -> None:
+        self.reading = not self.reading
+        self.render()
+
+    @property
+    def collected(self) -> int:
+        """胡牌收藏有幾種。"""
+        return len(mahjong_book.load(self.records_path))
+
+    # ── 一輪、一局 ──
+    def new_round(self) -> None:
+        self._first = (self._first + 1) % mj.PLAYERS                 # 每一輪換人先當莊，圈風也換
+        self.round = Round(self._first, (self.round.wind + 1) % 4)
+        self.deal()
+
+    def deal(self) -> None:
         self.cancel()
-        self.game = mj.Game(random.Random(self.rng.randrange(1 << 30)), dealer=self.dealer,
-                            round_wind=(self.hands_played // 4) % 4)
-        if self.hands_played:                         # 累計分數和莊家要留著，還沒出牌就關掉也一樣
+        r = self.round
+        self.game = mj.Game(random.Random(self.rng.randrange(1 << 30)), r.dealer, r.wind, r.again)
+        if r.number > 1:                                             # 前幾局的分數要留著，還沒出牌就關掉也一樣
             self.touch()
-        self.recorded = False
-        self.hint_tile = None
+        self.hint_tile, self.reading, self._lit, self._new, self._closed = None, False, 0, [], False
         self.render()
         self._next()
 
-    def next_hand(self) -> None:
-        g = self.game
-        if not g.over and self.hands_played:          # 打到一半重開:這局不算
-            pass
-        if g.over:
-            if g.winner != g.dealer:                  # 莊家沒胡(流局也連莊):換下一家
-                if g.winner is not None:
-                    self.dealer = (self.dealer + 1) % mj.PLAYERS
-            self.hands_played += 1
-        self.new_hand()
+    def go_on(self) -> None:
+        """一局結束之後：先把台數亮完，再打下一局；四局打完看總分。"""
+        if not self.game.over or self.fx.active:
+            return
+        if self._lit < len(self.game.result_tai):
+            self._light_all()
+        elif self._closed:
+            self.new_round()
+        elif self.round.over:
+            self._close()
+        else:
+            self.round.next_hand(self.game)
+            self.deal()
 
     def finished(self) -> bool:
-        return False
+        return self.round.over
 
     def resumed(self) -> None:
-        self.hint_tile = None
-        self.recorded = False
-        if self.game.over:                            # 上次停在一局結束:直接開下一局
-            self.next_hand()
+        self.hint_tile, self.reading, self._new, self._closed = None, False, [], False
+        r, g = self.round, self.game
+        self._lit = len(g.result_tai)
+        if not r.changes and (r.dealer, r.wind) != (g.dealer, g.round_wind):
+            r = self.round = Round(g.dealer, g.round_wind)           # 舊版的存檔沒有「一輪」：從手上這一局算起
+        if g.over and not r.changes:                                 # 舊版停在一局結束：直接開新的一局
+            self.deal()
             self.touch()
             return
         self.render()
         self._next()
 
     def progress_note(self) -> str:
-        return f"第 {self.hands_played + 1} 局，你累計 {self.total[0]:+d} 分"
+        return f"第 {self.round.number} 局，你 {self.round.score[0]:+d} 分"
 
     def _next(self) -> None:
         g = self.game
@@ -105,17 +135,17 @@ class MahjongWindow(ScaledGameWindow):
                 if g.robbing:
                     self.say(f"{mj.NAMES[who]}要加槓「{mj.tile_name(t)}」，正好是你等的牌：可以搶槓胡。")
                 else:
-                    self.say(f"{mj.NAMES[who]}打了「{mj.tile_name(t)}」：要的話按上面的按鈕，不要按「過」。")
+                    self.say(f"{mj.NAMES[who]}打了「{mj.tile_name(t)}」：要的話按手牌上面的按鈕，不要就按「過」。")
                 self.render()
                 return
-            if any(g.ai_claim(p) for p in range(1, mj.PLAYERS) if p != who):
+            if any(ai.claim(g, p, self.level) for p in range(1, mj.PLAYERS) if p != who):
                 self.later(AI_DELAY_MS, lambda: self.resolve(None))
             else:                                       # 沒有人要：不用等，下一家直接摸牌
                 self.resolve(None)
             return
         if g.turn == 0:
-            extra = "（可以自摸！）" if g.can_self_win(0) else ""
-            self.say("輪到你：點一張手牌打出去。" + extra)
+            first = not g.discards[0] and not g.melds[0]
+            self.say("可以自摸！" if g.can_self_win(0) else first and ai.goal(g) or "輪到你：點一張手牌打出去。")
             self.render()
             return
         self.later(AI_DELAY_MS, self._ai_turn)
@@ -124,7 +154,7 @@ class MahjongWindow(ScaledGameWindow):
         g = self.game
         if g.over or g.phase != "discard" or g.turn == 0:
             return
-        act = g.ai_turn_action(g.turn)
+        act = ai.turn(g, g.turn, self.level)
         if act[0] == "win":
             g.declare_self_win(g.turn)
         elif act[0] == "kong":
@@ -140,7 +170,7 @@ class MahjongWindow(ScaledGameWindow):
         if g.over or g.phase != "claim" or g.last_discard is None:
             return
         who = g.last_discard[0]
-        choices = {p: g.ai_claim(p) for p in range(1, mj.PLAYERS) if p != who}
+        choices = {p: ai.claim(g, p, self.level) for p in range(1, mj.PLAYERS) if p != who}
         if who != 0:
             choices[0] = mine
         g.resolve_claims(choices)
@@ -170,31 +200,78 @@ class MahjongWindow(ScaledGameWindow):
 
     def hint(self) -> None:
         g = self.game
-        if g.over or g.turn != 0 or g.phase != "discard":
+        if g.over:
             return
-        self.hint_tile = tile = g.ai_discard(0)
-        self.render()
-        self.say(f"建議打「{mj.tile_name(tile)}」。")
+        if g.phase == "claim" and g.last_discard and g.last_discard[0] != 0 and g.claim_options(0):
+            self.say(ai.claim_advice(g))
+        elif g.turn == 0 and g.phase == "discard":
+            self.hint_tile, why = ai.advice(g)
+            self.render()
+            self.say(why)
 
+    # ── 一局結束 ──
     def _finish(self) -> None:
-        g = self.game
-        if not self.recorded:
-            for p in range(mj.PLAYERS):
-                self.total[p] += g.scores[p]
-        if g.winner == 0:
-            res = "win"
-        elif g.loser == 0 or (g.winner is not None and g.self_drawn):
-            res = "loss"
-        else:
-            res = "draw"
-        self.record(res)
-        if g.winner is None:
-            self.say("流局。按「下一局」（F2）繼續。")
-        else:
-            tai = sum(n for _n, n in g.result_tai)
-            how = "自摸" if g.self_drawn or g.loser is None else f"胡{mj.NAMES[g.loser]}的牌"
-            self.say(f"{mj.NAMES[g.winner]}{how}，{tai} 台。按「下一局」（F2）繼續。")
+        g, r = self.game, self.round
+        if r.settle(g):
+            won = g.winner == 0
+            res = "win" if won else "loss" if g.loser == 0 or g.winner is not None and g.self_drawn else "draw"
+            self._new = mahjong_book.add(self.records_path, g, date.today()) if won else []
+            game_records.record(self.records_path, self.game_id, res)
+            feats = game_feats.settle(self, res)
+            self._news, self._lit = "　".join([self._told(), *feats]), 0
+            if g.result_tai:                                         # 分數等台數亮完再說
+                self.say(f"{self._what()}。")
+            self.later(_FIRST_MS, self._light)
         self.render()
+
+    def _told(self) -> str:
+        """狀態列：這一局怎麼了，接下來按什麼。"""
+        r = self.round
+        news = f"「{'」「'.join(self._new)}」收進胡牌收藏。" if self._new else ""
+        return f"{self._what()}，你 {r.changes[0]:+d} 分。{news}按 Enter {'看這一輪的結果' if r.over else f'打第 {r.number + 1} 局'}。"
+
+    def _what(self) -> str:
+        g = self.game
+        return "流局" if g.winner is None else f"{mj.NAMES[g.winner]}{self._how()}"
+
+    def _how(self) -> str:
+        g = self.game
+        return "自摸" if g.self_drawn or g.loser is None else f"胡{mj.NAMES[g.loser]}的牌"
+
+    def _light(self) -> None:
+        """下一個台數亮起來；全部亮完，按鈕才出來。"""
+        tai = self.game.result_tai
+        if self._lit < len(tai):
+            self._lit += 1
+            self.cv.itemconfigure(f"tai{self._lit - 1}", state="normal")
+            self.cv.itemconfigure("sum", text=f"{sum(n for _name, n in tai[:self._lit])} 台")
+            self.later(_EACH_MS, self._light)
+        else:
+            self.say(self._news)
+            self.render()
+
+    def _light_all(self) -> None:
+        self.cancel()
+        self._lit = len(self.game.result_tai)
+        self.say(self._news)
+        self.render()
+
+    def _click(self, e) -> None:
+        if self.game.over and self._lit < len(self.game.result_tai) and not self.reading:
+            self._light_all()
+            return
+        super()._click(e)
+
+    def _close(self) -> None:
+        """四局打完：總分、和每位牌友的對戰紀錄。"""
+        r, self._closed = self.round, True
+        game_records.meet(self.records_path, {mj.NAMES[p]: (r.score[0], r.score[p]) for p in (1, 2, 3)}, self.game_id)
+        self.say("四局打完。按 Enter 再來一輪。")
+        self.render()
+        result, (first, second) = r.result(), r.places()[:2]
+        gap = r.score[first] - r.score[second if first == 0 else 0]
+        title = {"win": "這一輪第一名！", "loss": f"{mj.NAMES[first]}拿下第一名", "draw": "並列第一"}[result]
+        self.fx.show(result, title=title, detail=f"領先{mj.NAMES[second]} {gap} 分" if result == "win" else f"只差 {gap} 分" if result == "loss" and gap <= 20 else "", delay_ms=900)
 
     # ── 畫面 ──
     def _tile(self, x: float, y: float, t: Optional[int], w: float = TW, h: float = TH, *, glow: bool = False,
@@ -255,20 +332,26 @@ class MahjongWindow(ScaledGameWindow):
         for p in (1, 2, 3):
             n = len(g.hands[p])
             x, y = {1: (W - 28 - SEAT_W, 84), 2: (W / 2 - 262, 26), 3: (28, 84)}[p]
-            game_table.seat(self, x, y, SEAT_W, p, mj.NAMES[p], self._post(p), f"{self.total[p]:+d}", turn=self._turn_of(p))
+            game_table.seat(self, x, y, SEAT_W, p, mj.NAMES[p], self._post(p), self._score(p), turn=self._turn_of(p))
             if p == 2:
                 for k in range(n):
                     self._tile(x + SEAT_W + 16 + k * 19, y + 8, None, 18, 27, back=True)
                 self._melds(x + SEAT_W + 28 + n * 19, y + 6, p)
             else:
                 for k in range(n):
-                    self._tile(x + (SEAT_W - 28 if p == 1 else 6), y + 56 + k * 23.5, None, 22, 27, back=True)
+                    self._tile(x + (SEAT_W - 28 if p == 1 else 6), y + 56 + k * 23.5, None, 26, 22, back=True)
                 self._melds(x + (28 if p == 1 else 42), y + 58, p, wide=112)
+
+    def _score(self, p: int) -> str:
+        """目前的總分；台數還沒亮完時是這一局之前的。"""
+        r = self.round
+        now = r.score[p] - (r.changes[p] if r.changes and self._lit < len(self.game.result_tai) else 0)
+        return f"{now:+d}" if now else "0"
 
     def _post(self, p: int) -> str:
         """名牌下面那一行：這一局坐哪個風位、是不是莊家。"""
         g = self.game
-        return f"{mj.HONOR_NAMES[g.seat_wind(p)]}風" + ("　莊家" if p == g.dealer else "")
+        return f"{mj.HONOR_NAMES[g.seat_wind(p)]}風" + (("　莊家" + (f"　連 {g.again}" if g.again else "")) if p == g.dealer else "")
 
     def _turn_of(self, p: int) -> bool:
         g = self.game
@@ -286,30 +369,106 @@ class MahjongWindow(ScaledGameWindow):
             cv.create_text(x + dx, y + dy, text=mj.HONOR_NAMES[g.seat_wind(p)], fill="#3b2a10" if on else "#cfe5d9",
                            font=(FONT, self.fs(11), "bold"))
 
-    def _outcome(self, winner: int) -> None:
-        """一局結束：胡的人的牌、台數和這一局的輸贏。"""
-        g, cv, x, y = self.game, self.cv, self.W / 2, MIDDLE
-        game_art.draw_panel(self, x - 300, y - 106, 600, 212, "#1c5240", "#123a2c", "#d8b45a")
-        how = "自摸" if g.self_drawn or g.loser is None else f"胡{mj.NAMES[g.loser]}的牌"
-        cv.create_text(x, y - 80, text=f"{mj.NAMES[winner]}{how}　{sum(n for _name, n in g.result_tai)} 台", fill="#ffe082", font=(FONT, self.fs(15), "bold"))
-        groups = [sorted(g.hands[winner]), *(m.tiles for m in g.melds[winner])]
-        w = min(SW, (560 - 10 * len(groups)) / max(1, sum(map(len, groups))))
-        left = x - (sum(map(len, groups)) * w + 10 * (len(groups) - 1)) / 2
-        for tiles in groups:
-            for t in tiles:
-                self._tile(left, y - 56, t, w, w * SH / SW)
-                left += w
-            left += 10
-        cv.create_text(x, y + 26, text="、".join(f"{n} {t}台" for n, t in g.result_tai) or "沒有台", fill="#ffffff", justify="center",
-                       font=(FONT, self.fs(11.5)), width=550 * self.s)
-        cv.create_line(x - 270, y + 56, x + 270, y + 56, fill="#3f7d63")
+    def _outcome(self) -> None:
+        """一局結束：胡的人的牌、一台一台的台數、四個人的增減和現在的總分。"""
+        g, r, cv = self.game, self.round, self.cv
+        x, w, h = self.W / 2, 640, 316
+        y = MIDDLE - h / 2 - 8
+        game_art.draw_panel(self, x - w / 2, y, w, h, "#1c5240", "#123a2c", "#d8b45a")
+        if g.winner is None:
+            cv.create_text(x, y + 72, text="流局", fill=_GOLD, font=(FONT, self.fs(20), "bold"))
+            cv.create_text(x, y + 112, text="牌摸完了，沒有人胡。", fill=_QUIET, font=(FONT, self.fs(11)))
+        else:
+            self._won(g.winner, x, y, w)
+        cv.create_line(x - w / 2 + 28, y + 192, x + w / 2 - 28, y + 192, fill="#3f7d63")
+        ready = self._lit >= len(g.result_tai)
         for p in range(mj.PLAYERS):
-            won = g.scores[p]
-            cv.create_text(x + (p - 1.5) * 138, y + 80, text=f"{mj.NAMES[p]}　{won:+d}", fill="#ffe082" if won > 0 else "#c4dccf",
-                           font=(FONT, self.fs(12), "bold" if won > 0 else "normal"))
+            at, change = x + (p - 1.5) * 146, r.changes[p] if r.changes else g.scores[p]
+            cv.create_text(at, y + 212, text=f"{mj.NAMES[p]}　{self._score(p) if ready else ''}", fill=_PALE, font=(FONT, self.fs(11)))
+            cv.create_text(at, y + 236, text=f"{change:+d}" if change and ready else "—", fill=_GOLD if change > 0 else "#f0a493" if change else _QUIET,
+                           font=(FONT, self.fs(13), "bold"))
+        if ready:
+            game_table.button(self, x - 92, y + h - 56, 184, 40, "這一輪的結果" if r.over else f"第 {r.number + 1} 局", self.go_on, tone=game_table.GOLD, on=True, size=12.5)
+
+    def _won(self, winner: int, x: float, y: float, w: float) -> None:
+        g, cv = self.game, self.cv
+        game_table.portrait(self, x - w / 2 + 26, y + 16, winner, 40)
+        cv.create_text(x - w / 2 + 78, y + 36, text=f"{mj.NAMES[winner]}{self._how()}", anchor="w", fill=_PALE, font=(FONT, self.fs(14), "bold"))
+        cv.create_text(x + w / 2 - 28, y + 36, text=f"{sum(n for _name, n in g.result_tai[:self._lit])} 台", anchor="e", fill=_GOLD, font=(FONT, self.fs(20), "bold"), tags="sum")
+        hand = sorted(g.hands[winner])
+        if g.win_tile in hand:                                       # 胡的那張放最後，亮起來
+            hand.remove(g.win_tile)
+            hand.append(g.win_tile)
+        groups = [hand, *(m.tiles for m in g.melds[winner])]
+        wide = min(SW, (w - 56 - 10 * len(groups)) / max(1, sum(map(len, groups))))
+        left = x - (sum(map(len, groups)) * wide + 10 * (len(groups) - 1)) / 2
+        for n, tiles in enumerate(groups):
+            for k, t in enumerate(tiles):
+                self._tile(left, y + 66, t, wide, wide * SH / SW, glow=n == 0 and k == len(hand) - 1 and t == g.win_tile)
+                left += wide
+            left += 10
+        self._tags(x, y + 124, w - 56)
+
+    def _tags(self, x: float, y: float, wide: float) -> None:
+        """台數排成一顆一顆，置中，放不下就換行；還沒亮到的先藏著。"""
+        tai, cv = self.game.result_tai, self.cv
+        if not tai:
+            cv.create_text(x, y + 14, text="沒有台，只算底分", fill=_QUIET, font=(FONT, self.fs(11)))
+        sizes = [30 + 17 * len(name) + 12 * len(str(n)) for name, n in tai]
+        lines: list[list[int]] = [[]]
+        for k, size in enumerate(sizes):
+            if lines[-1] and sum(sizes[i] + 8 for i in lines[-1]) + size > wide:
+                lines.append([])
+            lines[-1].append(k)
+        for row, line in enumerate(lines):
+            left = x - (sum(sizes[k] + 8 for k in line) - 8) / 2
+            for k in line:
+                (name, n), before = tai[k], set(cv.find_all())
+                new = name in self._new
+                game_art.draw_panel(self, left, y + row * 32, sizes[k], 27, *(("#ffd873", "#eda92a", "#a8730f") if new else ("#2a6650", "#235643", "#5f9c80")))
+                cv.create_text(left + sizes[k] / 2, y + row * 32 + 13.5, text=f"{name} {n}", fill="#3b2a10" if new else _PALE, font=(FONT, self.fs(10.5), "bold"))
+                for item in set(cv.find_all()) - before:
+                    cv.itemconfigure(item, tags=f"tai{k}", state="normal" if k < self._lit else "hidden")
+                left += sizes[k] + 8
+
+    def _standings(self) -> None:
+        """四局打完的總分表。"""
+        r, met = self.round, game_records.met(self.records_path, self.game_id)
+        rows = [game_table.Standing(p, mj.NAMES[p], "" if p == 0 else "對你 {1} 勝 {0} 負".format(*met.get(mj.NAMES[p], (0, 0))), r.changes[p], r.score[p]) for p in r.places()]
+        game_table.standings(self, self.W / 2, 136, "四局打完", rows, last="末局")
+
+    # ── 聽牌 ──
+    def _waiting(self, hand: list[int], tag: str = "", state: str = "normal") -> bool:
+        """手牌上面那一條：等哪幾種牌、各剩幾張、胡了至少幾台。沒有聽牌就不畫。"""
+        waits = mj.waits(hand)
+        if not waits:
+            return False
+        g, cv, before = self.game, self.cv, set(self.cv.find_all())
+        known = ai.seen(g, 0)
+        shown = waits[:6]
+        each = 118
+        wide = 58 + each * len(shown) + (44 if len(waits) > 6 else 0)
+        x, y = self.W / 2 - wide / 2, self.H - TH - 26 - 94
+        game_table.lane(self, x, y, wide, 30)
+        cv.create_text(x + 16, y + 15, text="聽", anchor="w", fill=_GOLD, font=(FONT, self.fs(12.5), "bold"))
+        for k, t in enumerate(shown):
+            at = x + 46 + k * each
+            self._tile(at, y + 2, t, 18, 25)
+            cv.create_text(at + 24, y + 15, text=f"剩{4 - known[t]}張 {mahjong_tai.at_least(g, 0, hand, t)}台", anchor="w", fill=_PALE, font=(FONT, self.fs(9.5)))
+        if len(waits) > 6:
+            cv.create_text(x + wide - 12, y + 15, text=f"共{len(waits)}種", anchor="e", fill=_QUIET, font=(FONT, self.fs(9.5)))
+        if tag:
+            for item in set(cv.find_all()) - before:
+                cv.itemconfigure(item, tags=tag, state=state)
+        return True
 
     def render_scene(self) -> None:
         g, W, H = self.game, self.W, self.H
+        if self.reading:
+            mahjong_book.draw(self)
+            return
+        self.cv.create_text(30, 38, text=f"第 {self.round.number} 局", anchor="w", fill=_PALE, font=(FONT, self.fs(12), "bold"))
+        self.cv.create_text(30, 60, text=f"{mj.HONOR_NAMES[g.round_wind]}風圈，一輪 {HANDS} 局", anchor="w", fill="#c6d6c9", font=(FONT, self.fs(9)))
         self._middle()
         # 各家打出去的牌圍在中間四邊：上下每排 8 張、左右每排 6 張
         areas = {0: (W / 2 - 120, MIDDLE + 108, 8), 1: (W / 2 + 108 + 28, MIDDLE - 2 * SH, 6), 2: (W / 2 - 120, MIDDLE - 108 - 3 * SH, 8),
@@ -321,8 +480,6 @@ class MahjongWindow(ScaledGameWindow):
                 glow = last is not None and not g.robbing and last[0] == p and k == len(g.discards[p]) - 1
                 self._tile(x, y, t, SW, SH, glow=glow, tag="fresh" if glow else "")
         self._seats()
-        if g.over and g.winner is not None:
-            self._outcome(g.winner)
         # 你的手牌
         hand = list(g.hands[0])
         drawn = g.last_drawn if (g.turn == 0 and g.phase == "discard" and g.last_drawn in hand) else None
@@ -335,12 +492,24 @@ class MahjongWindow(ScaledGameWindow):
         row = [(x0 + k * (TW + 2), t) for k, t in enumerate(hand)]
         if drawn is not None:
             row.append((x0 + len(hand) * (TW + 2) + 16, drawn))
+        ready = {c.tile for c in ai.choices(g, 0) if c.shanten == 0} if my_turn else set()        # 打出去就聽牌的
         for k, (x, t) in enumerate(row):
             self._tile(x, top, t, glow=t == self.hint_tile, cb=(lambda t=t: self.discard(t)) if my_turn else None, tag=f"hand{k}")
+            if t in ready:
+                self.cv.create_oval(x + TW / 2 - 4, top + TH + 5, x + TW / 2 + 4, top + TH + 13, fill="#e9bc62", outline="")
             if my_turn:
-                self.hover.lift(self.hits[-1][:4], f"hand{k}")
-        game_table.seat(self, 28, top - 62, SEAT_W, 0, "你", self._post(0), f"{self.total[0]:+d}", turn=my_turn)
+                self.hover.lift(self.hits[-1][:4], f"hand{k}", f"wait{t}" if t in ready else "")
+        for t in ready:                                              # 滑鼠移到那張才看得到
+            self._waiting([x for i, x in enumerate(g.hands[0]) if i != g.hands[0].index(t)], f"wait{t}", "hidden")
+        asked = g.phase == "claim" and bool(g.claim_options(0))     # 正在問要不要：那裡要放按鈕
+        if not (my_turn or g.over or asked) and len(g.hands[0]) % 3 == 1:
+            self._waiting(g.hands[0])
+        game_table.seat(self, 28, top - 62, SEAT_W, 0, "你", self._post(0), self._score(0), turn=my_turn)
         self._actions(my_turn, self._melds(28 + SEAT_W + 18, top - 54, 0))
+        if self._closed:
+            self._standings()
+        elif g.over:
+            self._outcome()
 
     def _actions(self, my_turn: bool, melds_end: float) -> None:
         """自摸、槓、胡、碰、吃、過。放在手牌右上方；會碰到吃碰槓的牌（到 `melds_end`）時，前面幾顆移到上面一排。"""

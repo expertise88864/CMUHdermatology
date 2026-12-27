@@ -57,29 +57,29 @@ def _row(name: str, win: int, loss: int, draw: int = 0, note: str = "", played: 
 _QUIET = {"hideseek", "slots"}               # 捉迷藏小蟎自己會反應；拉霸每轉都記，中大獎才說
 
 
-_MET = "friends"                             # 三局一場：和每位牌友的對戰
+_MET = {"bigtwo": "friends", "mahjong": "mahjong_friends"}     # 打完一場（一輪）：和每位牌友的對戰
 
 
-def meet(path: str, scores: dict[str, tuple[int, int]]) -> None:
+def meet(path: str, scores: dict[str, tuple[int, int]], game_id: str = "bigtwo") -> None:
     """一場打完：和每位牌友比總分。`scores` 是 {牌友: (你的分數, 牠的分數)}。"""
     data = _load(path)
     if data is None:
         return
-    rows = dict(_d(data.get(_MET)))
+    rows = dict(_d(data.get(_MET[game_id])))
     for name, (mine, theirs) in scores.items():
         row = _d(rows.get(name))
         key = "win" if mine > theirs else "loss" if mine < theirs else "draw"
         rows[name] = {k: _int(row.get(k)) + (k == key) for k in RESULTS} | {"last": [mine, theirs]}
     try:
         from .atomic_io import atomic_write_json
-        atomic_write_json(path, data | {_MET: rows})
+        atomic_write_json(path, data | {_MET[game_id]: rows})
     except Exception:  # noqa: BLE001
         logging.warning("[戰績] 對戰紀錄寫入失敗", exc_info=True)
 
 
-def met(path: str) -> dict[str, tuple[int, int]]:
+def met(path: str, game_id: str = "bigtwo") -> dict[str, tuple[int, int]]:
     """和每位牌友：{牌友: (你贏幾場, 你輸幾場)}。"""
-    rows = _d((_load(path) or {}).get(_MET))
+    rows = _d((_load(path) or {}).get(_MET[game_id]))
     return {name: (_int(_d(row).get("win")), _int(_d(row).get("loss"))) for name, row in rows.items()}
 
 

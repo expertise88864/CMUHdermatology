@@ -6,14 +6,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import game_art, game_feats, game_records, game_table
+from .. import game_feats, game_records, game_table
 from . import players
 from .match import HANDS, Match
 
 NAMES = ("你", *(friend.name for friend in players.FRIENDS))
 _TALK = .4                                  # 出大牌時有幾成會說話
-_GOLD, _INK, _SOFT = "#e9bc62", "#3b2f25", "#8a7460"
-_UP, _DOWN = "#2f6b4f", "#a13a2c"
+_GOLD = "#e9bc62"
 
 
 class Rounds:
@@ -144,7 +143,7 @@ class Rounds:
         cv.create_text(30, 38, text=f"第 {match.number} 局", anchor="w", fill="#fbf5e6", font=(font, win.fs(12), "bold"))
         cv.create_text(30, 60, text=f"一場 {HANDS} 局", anchor="w", fill="#c6d6c9", font=(font, win.fs(9)))
         if game.over:
-            self._table(wide, tall, font)
+            self._table(wide / 2)
             return
         if match.times > 1:
             cv.create_text(wide / 2 + 212, 240, text=f"×{match.times}", fill=_GOLD, font=(font, win.fs(24), "bold"))
@@ -155,34 +154,19 @@ class Rounds:
         elif match.can_raise(game, 0):
             game_table.button(win, wide - 172, y, 144, 44, "加碼 ×2", self.raise_stakes, tone=game_table.GOLD, on=True, size=11.5)
 
-    def _table(self, wide: float, tall: float, font: str) -> None:
+    def _table(self, middle: float) -> None:
         """一局結束的比分表：誰剩幾張、這局幾分、現在總分。"""
         win, match, game = self._win, self.match, self._win.game
-        cv, w, h = win.cv, 460, 246 if match.over else 300                 # 打完三局：按鈕在勝負卡上
-        x, y = wide / 2 - w / 2, 136
-        game_art.draw_panel(win, x, y, w, h)
-        title = "三局打完" if match.over else f"第 {match.number} 局"
-        cv.create_text(x + 26, y + 30, text=title, anchor="w", fill=_INK, font=(font, win.fs(13), "bold"))
-        if match.times > 1:
-            cv.create_text(x + 26 + 118, y + 31, text=f"分數 ×{match.times}", anchor="w", fill=_SOFT, font=(font, win.fs(9.5)))
-        for text, at in (("這局", 336), ("總分", 432)):
-            cv.create_text(x + at, y + 31, text=text, anchor="e", fill=_SOFT, font=(font, win.fs(9.5)))
         met = game_records.met(win.records_path) if match.over else {}
-        for row, p in enumerate(match.places()):
-            middle = y + 72 + row * 42
-            if row:
-                cv.create_line(x + 24, middle - 21, x + w - 24, middle - 21, fill="#e2d3b0")
-            game_table.portrait(win, x + 24, middle - 16, p, 32)
-            cv.create_text(x + 68, middle, text=NAMES[p], anchor="w", fill=_INK, font=(font, win.fs(11.5), "bold" if p == 0 else "normal"))
+        rows = []
+        for p in match.places():
             left = len(game.hands[p])
             note = "出完" if p == game.winner and not left else "收手" if p in match.paid else f"剩 {left} 張"
             if p in range(1, 4) and NAMES[p] in met:
                 wins, losses = met[NAMES[p]]
                 note = f"對你 {losses} 勝 {wins} 負"
-            cv.create_text(x + 134, middle, text=note, anchor="w", fill=_SOFT, font=(font, win.fs(9.5)))
-            change = match.changes[p]
-            cv.create_text(x + 336, middle, text=f"{change:+d}" if change else "0", anchor="e",
-                           fill=_UP if change > 0 else _DOWN if change else _SOFT, font=(font, win.fs(11.5)))
-            cv.create_text(x + 432, middle, text=self.count(p), anchor="e", fill=_INK, font=(font, win.fs(13), "bold"))
+            rows.append(game_table.Standing(p, NAMES[p], note, match.changes[p], match.score[p]))
+        bottom = game_table.standings(win, middle, 136, "三局打完" if match.over else f"第 {match.number} 局", rows,          # 打完三局：按鈕在勝負卡上
+                                      side=f"分數 ×{match.times}" if match.times > 1 else "", foot=0 if match.over else 54)
         if not match.over:
-            game_table.button(win, x + w / 2 - 82, y + h - 58, 164, 40, f"第 {match.number + 1} 局", self.next, tone=game_table.GOLD, on=True, size=12.5)
+            game_table.button(win, middle - 82, bottom - 58, 164, 40, f"第 {match.number + 1} 局", self.next, tone=game_table.GOLD, on=True, size=12.5)

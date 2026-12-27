@@ -44,7 +44,7 @@ def test_a_card_under_the_mouse_rises_and_comes_back(play):
     w._cancel()
     w.game.turn = 0                                             # 輪到自己才會浮起來
     w.render()
-    boxes = [box for box, (kind, _tag) in w.hover._marks.items() if kind == "lift"]
+    boxes = [box for box, (kind, _tag, _note) in w.hover._marks.items() if kind == "lift"]
     assert boxes
     box = boxes[-1]
     tag = w.hover._marks[box][1]
@@ -253,6 +253,7 @@ def test_a_full_mahjong_table_has_no_tile_or_button_on_top_of_another(play, monk
         game.melds[p] = [mahjong.Meld("pung", [t] * 3) for t in range(3)]
         game.hands[p] = list(range(7))
         game.flowers[p] = [34, 35]
+    game.hands[0] = [0, 1, 2, 3, 4, 5, 9]                          # 聽一筒：手牌上面多一條，也不能疊到
     game.melds[0] = [mahjong.Meld("pung", [t] * 3) for t in range(melds)]
     game.flowers[0] = [34 + t for t in range(flowers)]
     plates, buttons = [], []
@@ -262,7 +263,7 @@ def test_a_full_mahjong_table_has_no_tile_or_button_on_top_of_another(play, monk
     w.render()
     middle = (w.W / 2 - 92, mahjong_ui.MIDDLE - 92, w.W / 2 + 92, mahjong_ui.MIDDLE + 92)
     everything = [*boxes, *plates, *buttons, middle]
-    assert len(plates) == 4 and len(boxes) == 4 * (24 + 7) + 3 * (9 + 2) + 3 * melds + flowers and len(buttons) >= len(claims) + bool(claims)
+    assert len(plates) == 4 and len(boxes) == 4 * (24 + 7) + 3 * (9 + 2) + 3 * melds + flowers + (not claims) and len(buttons) >= len(claims) + bool(claims)
     for k, a in enumerate(everything):
         assert a[0] >= 18 and a[1] >= 18 and a[2] <= w.W - 18 and a[3] <= w.H - 18
         for b in everything[k + 1:]:

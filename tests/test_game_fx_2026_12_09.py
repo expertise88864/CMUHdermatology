@@ -171,20 +171,14 @@ def test_table_game_plays_fx_after_recording_and_new_game_clears_it(tk_root, tmp
         w.close()
 
 
-def test_mahjong_titles_and_next_hand_button(tk_root, tmp_path):
+def test_mahjong_again_starts_a_new_round(tk_root, tmp_path):
     from cmuh_common.tablegames.mahjong_ui import MahjongWindow
     w = MahjongWindow(tk_root, records_path=str(tmp_path / "r.json"))
     try:
-        g = w.game
-        g.winner, g.loser, g.self_drawn = 0, None, True
-        assert w.fx_title("win") == "自摸！" and w.FX_AGAIN == "下一局"
-        g.winner, g.loser, g.self_drawn = 2, 0, False
-        assert w.fx_title("loss") == "放槍了"
-        g.winner = None
-        assert w.fx_title("draw") == "流局"
-        old = w.game
+        old, dealer = w.game, w.round.dealer
+        assert w.FX_AGAIN == "再來一輪"
         w.fx_again()
-        assert w.game is not old
+        assert w.game is not old and w.round.dealer == (dealer + 1) % 4 and w.round.wind == 1
     finally:
         w.close()
 

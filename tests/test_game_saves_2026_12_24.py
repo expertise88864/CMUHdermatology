@@ -65,7 +65,11 @@ def one_move(w, root):
     elif name == "colorcard":
         w.draw()
     elif name == "mahjong":
-        assert pump(root, lambda: g.over or (g.turn == 0 and g.phase == "discard" and len(g.hands[0]) % 3 == 2), 15)
+        for _ in range(9):                               # 有人打出能碰、能吃的：說「過」，等到自己摸牌
+            assert pump(root, lambda: g.over or bool(w.hits and g.phase == "claim" and g.claim_options(0)) or (g.turn == 0 and g.phase == "discard" and len(g.hands[0]) % 3 == 2), 15)
+            if g.phase != "claim":
+                break
+            w.resolve(None)
         w.click_at(*next(((h[0] + h[2]) / 2, (h[1] + h[3]) / 2) for h in reversed(w.hits)))
     elif name == "bridge":
         assert pump(root, lambda: g.phase == "bidding" and g.turn == 0, 15)
@@ -195,10 +199,13 @@ def test_the_running_total_of_mahjong_and_bridge_survives_a_finished_hand(play, 
     w = play("mahjong")
     w.touch()
     w.stop_turn()
-    w.total, w.hands_played, w.game.exhausted = [5, -5, 0, 0], 1, True
+    w.round.score, w.game.exhausted = [5, -5, 0, 0], True
+    w._finish()
     w.win.destroy()
     again = play("mahjong", fresh=True)
-    assert again.total == [5, -5, 0, 0] and not again.game.over
+    assert again.round.score == [5, -5, 0, 0] and again.game.over and again.round.number == 1
+    again.go_on()
+    assert again.round.number == 2 and not again.game.over
     w = play("bridge")
     w.touch()
     w.stop_turn()
@@ -329,16 +336,18 @@ def test_the_running_total_survives_going_to_the_next_hand(play, tk_root, tmp_pa
     w.stop_turn()
     if game_id == "mahjong":
         w.game.exhausted = True
-        w.total = [5, -5, 0, 0]
-        w.next_hand()
+        w.round.score = [5, -5, 0, 0]
+        w._finish()
+        w.go_on()
     else:
         w.game.phase = "over"
         w.total = [40, 0]
         w.new_deal()
-    total, dealer = list(w.total), w.dealer
+    def now(window):
+        return (list(window.round.score), window.round.dealer) if game_id == "mahjong" else (list(window.total), window.dealer)
+    before = now(w)
     w.win.destroy()
-    again = play(game_id, fresh=True)
-    assert again.total == total and again.dealer == dealer
+    assert now(play(game_id, fresh=True)) == before
 
 
 @pytest.mark.parametrize("game_id", ["sudoku", "nonogram"])

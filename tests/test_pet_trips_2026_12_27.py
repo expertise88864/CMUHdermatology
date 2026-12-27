@@ -38,7 +38,9 @@ def test_everything_in_the_book_can_be_drawn():
 
 def test_every_line_is_said_only_once_in_the_book():
     texts = [c.text for c in trip_book.CARDS] + [t.text for t in trip_book.THINGS]
+    texts += [line for lines in trip_book.STORIES.values() for line in lines]
     assert len(texts) == len(set(texts)) and all(texts)
+    assert set(trip_book.STORIES) == set(trip_book.PLACE) and all(any(c.place == p and c.rare for c in trip_book.CARDS) for p in trip_book.PLACE)
 
 
 @pytest.mark.parametrize("variety", [v.id for v in catalog.VARIETIES])
@@ -49,6 +51,11 @@ def test_every_kind_can_curl_up_stand_and_leave_a_pillow(variety):
 
 
 # ── 出門與回來 ──
+def test_the_path_behind_the_ear_opens_on_the_tenth_trip():
+    st = _state()
+    found = _go(st, 10)
+    assert all(f.place != "ear" for f in found[:9]) and found[9].place == "ear"           # 剛開放就去看
+
 def test_a_trip_brings_back_one_thing():
     st = _state()
     trips.leave(st, datetime(2027, 3, 10, 9))

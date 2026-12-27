@@ -111,6 +111,8 @@ def test_the_same_list_is_not_written_again(build, tmp_path, monkeypatch, capsys
     build.OUT = tmp_path / "out.py"
     assert build.main(["build.py", "2026-12-24"]) == 0
     before = build.OUT.read_bytes()
+    capsys.readouterr()
+    assert build.main(["build.py"]) == 0 and capsys.readouterr().out.splitlines()[0] == "　".join(rows[0])      # 不加參數：列出內容
     assert build.main(["build.py", "2027-01-01"]) == 3 and build.OUT.read_bytes() == before
     del rows[:100]
     assert build.main(["build.py", "2027-01-01"]) == 1 and build.OUT.read_bytes() == before

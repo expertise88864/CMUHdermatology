@@ -124,18 +124,18 @@ class Hover:
 
     def __init__(self, win: Any) -> None:
         self._win, self._at = win, (-1.0, -1.0)
-        self._marks: dict[tuple[float, ...], tuple[str, str]] = {}
-        self._now: tuple[str, str] | None = None
+        self._marks: dict[tuple[float, ...], tuple[str, str, str]] = {}
+        self._now: tuple[str, str, str] | None = None
         win.cv.bind("<Motion>", self._moved, add="+")
         win.cv.bind("<Leave>", self._left, add="+")
 
-    def lift(self, box: tuple[float, float, float, float], tag: str) -> None:
-        """滑鼠在 `box` 裡時，`tag` 的圖往上浮。"""
-        self._marks[box] = "lift", tag
+    def lift(self, box: tuple[float, float, float, float], tag: str, note: str = "") -> None:
+        """滑鼠在 `box` 裡時，`tag` 的圖往上浮；`note` 是同時顯示的說明（平常藏著）。"""
+        self._marks[box] = "lift", tag, note
 
     def light(self, box: tuple[float, float, float, float], tag: str) -> None:
         """滑鼠在 `box` 裡時，顯示藏起來的 `tag`。"""
-        self._marks[box] = "light", tag
+        self._marks[box] = "light", tag, ""
 
     def clear(self) -> None:
         """畫布清掉了，重新登記。"""
@@ -166,10 +166,12 @@ class Hover:
             self._show(mark, True)
             self._now = mark
 
-    def _show(self, mark: tuple[str, str] | None, on: bool) -> None:
+    def _show(self, mark: tuple[str, str, str] | None, on: bool) -> None:
         if mark is None:
             return
-        kind, tag = mark
+        kind, tag, note = mark
+        if note:
+            self._win.cv.itemconfigure(note, state="normal" if on else "hidden")
         if kind == "light":
             self._win.cv.itemconfigure(tag, state="normal" if on else "hidden")
         else:
@@ -326,6 +328,39 @@ def button(win: Any, x: float, y: float, w: float, h: float, text: str, command:
                        font=(FONT, win.fs(size), "bold" if on or size > 12 else "normal"))
     if small:
         win.cv.create_text(x + w / 2, y + h * .8, text=small, fill=cardart._mix(fill, colours[1], .45), font=(FONT, win.fs(8)))
+
+
+class Standing(NamedTuple):
+    """總分表的一列。"""
+    seat: int
+    name: str
+    note: str
+    change: int                                 # 這一局的增減
+    total: int
+
+
+def standings(win: Any, centre: float, y: float, title: str, rows: list[Standing], *, side: str = "", last: str = "這局", foot: float = 0) -> float:
+    """總分表，左右以 `centre` 置中；`rows` 由高到低，`foot` 是下面留給按鈕的高度。回傳底邊。"""
+    cv, w, h = win.cv, 460, 246 + foot
+    x = centre - w / 2
+    ink, soft = "#3b2f25", "#8a7460"
+    game_art.draw_panel(win, x, y, w, h)
+    cv.create_text(x + 26, y + 30, text=title, anchor="w", fill=ink, font=(FONT, win.fs(13), "bold"))
+    if side:
+        cv.create_text(x + 144, y + 31, text=side, anchor="w", fill=soft, font=(FONT, win.fs(9.5)))
+    for text, at in ((last, 336), ("總分", 432)):
+        cv.create_text(x + at, y + 31, text=text, anchor="e", fill=soft, font=(FONT, win.fs(9.5)))
+    for k, row in enumerate(rows):
+        middle = y + 72 + k * 42
+        if k:
+            cv.create_line(x + 24, middle - 21, x + w - 24, middle - 21, fill="#e2d3b0")
+        portrait(win, x + 24, middle - 16, row.seat, 32)
+        cv.create_text(x + 68, middle, text=row.name, anchor="w", fill=ink, font=(FONT, win.fs(11.5), "bold" if row.seat == 0 else "normal"))
+        cv.create_text(x + 134, middle, text=row.note, anchor="w", fill=soft, font=(FONT, win.fs(9.5)))
+        cv.create_text(x + 336, middle, text=f"{row.change:+d}" if row.change else "0", anchor="e",
+                       fill="#2f6b4f" if row.change > 0 else "#a13a2c" if row.change else soft, font=(FONT, win.fs(11.5)))
+        cv.create_text(x + 432, middle, text=f"{row.total:+d}" if row.total else "0", anchor="e", fill=ink, font=(FONT, win.fs(13), "bold"))
+    return y + h
 
 
 def heading(win: Any, x: float, y: float, text: str, tone: Tone = WOOD) -> None:

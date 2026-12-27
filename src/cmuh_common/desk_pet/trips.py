@@ -23,7 +23,7 @@ _HEARD = 40                                                 # 最近幾則見聞
 _ENDS = 40                                                  # 記得最近幾節是幾點看完的
 _LISTENS = .6                                               # 建議去哪裡時，牠聽話的機會
 
-_FAVOURITE = {"cuddly": "lash", "glutton": "tzone", "lively": "scalp", "sleepy": "lash", "shy": "lash", "curious": "tzone"}
+_FAVOURITE = {"cuddly": "lash", "glutton": "tzone", "lively": "scalp", "sleepy": "lash", "shy": "ear", "curious": "ear"}
 BACK = {                                                    # 回來的第一句，看性格
     "cuddly": ("我帶了一個給你", "這個我抱著回來的"),
     "glutton": ("本來有三個，路上變一個了", "有點像吃的，我先忍住了"),
@@ -220,7 +220,7 @@ def _facts(state: Any, now: datetime, slot: int) -> list[tuple[str, str]]:
     if trips["count"] in (10, 50, 100):
         out.append((f"trip:{trips['count']}", f"這是我第 {trips['count']} 次出門。前面幾次你好像都沒發現。"))
     if len(trips["cards"]) >= len(trip_book.CARDS):
-        out.append(("all", "這三個地方我都走遍了。最喜歡的還是這裡。"))
+        out.append(("all", "每個地方我都走遍了。最喜歡的還是這裡。"))
     return out
 
 

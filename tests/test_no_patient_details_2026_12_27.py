@@ -32,8 +32,8 @@ def _found(text):
 
 def _doctors():
     if not hasattr(_doctors, "names"):
-        directory = (ROOT / "src/cmuh_common/doctor_directory_data.py").read_text(encoding="utf-8")
-        _doctors.names = set(re.findall(r"'([一-鿿]{2,4})'", directory))
+        from cmuh_common.doctor_directory_data import DOCTORS
+        _doctors.names = {name for _code, name, _departments, _times in DOCTORS}
     return _doctors.names
 
 

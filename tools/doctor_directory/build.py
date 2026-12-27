@@ -5,11 +5,14 @@
     python tools/doctor_directory/build.py 2026-12-24   # 讀這兩支留下的 pages、pages_child
 院方網站不讓 AI 的程式讀取，前兩支由使用者自己、或 Windows 工作排程器（monthly.ps1，每月 1 號）執行。
 參數是讀取的日期。頁面放在別的資料夾時，寫在日期後面。
+不加參數：列出目前內建的名單。
 會列出和上次名單的差別。結束代碼：0 已寫入；1 有問題，沒有寫入（人數太少，或一次少了太多醫師或科別，
 多半是網頁格式改了或有頁面沒讀到）；3 和上次一樣，不用更新。
 """
 from __future__ import annotations
 
+import base64
+import lzma
 import re
 import runpy
 import sys
@@ -99,6 +102,9 @@ def differences(made: list[tuple[str, str, str, str]], tables: dict[str, str], o
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        print("\n".join("　".join(row) for row in runpy.run_path(str(OUT))["DOCTORS"]))
+        return 0
     listed, text = read(Path(argv[2]) if len(argv) > 2 else HERE)
     made = rows(listed, text)
     if len(made) < 500:
@@ -123,14 +129,23 @@ def main(argv: list[str]) -> int:
         if (tuple(made), tuple(shown), tables) == (old["DOCTORS"], old["GROUPS"], old["TABLES"]):
             print("和上次一樣，不用更新。")
             return 3
-    lines = ['"""全院門診醫師，由 tools/doctor_directory/build.py 產生，不要手動修改。', "",
-             f"來源：中國醫藥大學附設醫院與兒童醫院網站的門診表，{argv[1]} 讀取。", '"""', "",
-             "#: 代號、姓名、科別、固定看診時間（1 是星期一）", "DOCTORS = (", *(f"    {row!r}," for row in made), ")", "",
-             "#: 分類 → 科別，照院方網頁的順序", "GROUPS = (", *(f"    {row!r}," for row in shown), ")", "",
-             "#: 科別 → 總院門診表的代碼；兒童醫院的表在另一個網站，留空", "TABLES = {", *(f"    {name!r}: {table!r}," for name, table in tables.items()), "}", ""]
-    OUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    write(OUT, argv[1], made, shown, tables)
     print(f"{len(made)} 位醫師，{len(tables)} 科")
     return 0
+
+
+def write(out: Path, day: str, made: list[tuple[str, str, str, str]], shown: list[tuple[str, tuple[str, ...]]], tables: dict[str, str]) -> None:
+    """每台電腦都要下載這個檔，所以名單壓縮過；要看內容：`python tools/doctor_directory/build.py`。"""
+    text = "\n".join("\t".join(row) for row in made)
+    data = base64.b85encode(lzma.compress(text.encode("utf-8"), preset=9 | lzma.PRESET_EXTREME)).decode("ascii")
+    lines = ['"""全院門診醫師，由 tools/doctor_directory/build.py 產生，不要手動修改（不加參數執行會列出內容）。', "",
+             f"來源：中國醫藥大學附設醫院與兒童醫院網站的門診表，{day} 讀取。", '"""', "import base64", "import lzma", "",
+             "_DATA = (", *(f'    "{data[n:n + 120]}"' for n in range(0, len(data), 120)), ")", "",
+             "#: 代號、姓名、科別、固定看診時間（1 是星期一）",
+             'DOCTORS = tuple(tuple(line.split("\\t")) for line in lzma.decompress(base64.b85decode(_DATA)).decode("utf-8").split("\\n"))', "",
+             "#: 分類 → 科別，照院方網頁的順序", "GROUPS = (", *(f"    {row!r}," for row in shown), ")", "",
+             "#: 科別 → 總院門診表的代碼；兒童醫院的表在另一個網站，留空", "TABLES = {", *(f"    {name!r}: {table!r}," for name, table in tables.items()), "}", ""]
+    out.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

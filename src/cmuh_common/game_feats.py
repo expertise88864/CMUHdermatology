@@ -70,6 +70,8 @@ FEATS = (
     Feat("mahjong_win", "mahjong", "胡了", "胡一次", _won),
     Feat("mahjong_self", "mahjong", "自己來", "自摸一次", _when(lambda w: w.game.self_drawn)),
     Feat("mahjong_five", "mahjong", "大牌", "一次胡 5 台以上", _when(lambda w: sum(n for _name, n in w.game.result_tai) >= 5)),
+    Feat("mahjong_first", "mahjong", "一輪第一", "四局打完，總分最高", lambda w, _result: w.round.over and w.round.result() == "win"),
+    Feat("mahjong_book", "mahjong", "會胡的人", "胡牌收藏有 10 種", _when(lambda w: w.collected >= 10)),
     Feat("bridge_made", "bridge", "說到做到", "你這一邊做成合約", _bridge(1)),
     Feat("bridge_slam", "bridge", "滿貫", "做成 6 線以上的合約", _bridge(6)),
     Feat("minesweeper_win", "minesweeper", "全身而退", "完成一局，不用提示", _when(lambda w: not w.hinted)),
