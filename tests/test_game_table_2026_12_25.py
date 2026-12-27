@@ -309,12 +309,12 @@ def _contrast(one: str, other: str) -> float:
     return (high + .05) / (low + .05)
 
 
-@pytest.mark.parametrize("game_id, shade", [("gomoku", "#3a2313"), ("bigtwo", "#15422c"), ("sudoku", "#eef2f5")])
+@pytest.mark.parametrize("game_id, shade", [("gomoku", "#2b1e17"), ("bigtwo", "#2b1e17"), ("sudoku", "#eef2f5")])
 def test_the_strip_under_the_table_has_its_colour(tk_root, tmp_path, monkeypatch, game_id, shade):
     """按鈕的圓角外面也要是桌面的顏色：圖沒有透明的部分，用錯會露出白色的角。"""
     from tkinter import ttk
 
-    from cmuh_common import game_launcher, paths, ui_widgets
+    from cmuh_common import cardart, game_launcher, paths, ui_widgets
     monkeypatch.setattr(paths, "get_conf_path", lambda name: str(tmp_path / name))
     before = ttk.Style(tk_root).theme_use()
     style = ui_widgets.install(tk_root)
@@ -327,7 +327,9 @@ def test_the_strip_under_the_table_has_its_colour(tk_root, tmp_path, monkeypatch
             if part.winfo_class() == "TButton":
                 assert style.layout(part.cget("style"))[0][0].startswith(name)
         images = tk_root.nametowidget(".")._ui_widget_images
-        for kind, face in (("TButton", "#ffffff" if shade == "#eef2f5" else "#f5ebd6"), ("Primary.TButton", "#35699a" if shade == "#eef2f5" else "#eebb4a"), ("TCheckbutton", shade)):
+        plain = "#ffffff" if shade == "#eef2f5" else cardart._mix(shade, "#fff5e1", .09)
+        for kind, face in (("TButton", plain), ("Primary.TButton", "#35699a" if shade == "#eef2f5" else "#e9bc62"), ("TCheckbutton", shade),
+                           ("TCombobox", "#ffffff")):
             game_table.ground(window.win, shade)
             assert _contrast(str(style.lookup(f"{name}.{kind}", "foreground")), face) >= 4.5, kind
         corner = images.frame("#f5ebd6", "#f5ebd6", on=shade).get(0, 0)

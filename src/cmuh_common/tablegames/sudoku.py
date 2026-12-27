@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """數獨(使用者 2026-12-08)。9×9,每一列、每一行、每個 3×3 宮都要剛好有 1–9。
 
-題目保證只有一個解。難度用提示數區分(簡單約 40、普通約 32、困難約 26 個);
+題目保證只有一個解,而且一定推得出來。簡單、普通(約 40、32 個數字)只要看「哪個數字只剩一格能放」;
+困難一定要用到「數字被限制在一排」或「兩格兩個數字」這種想法,但不會更難(2026-12-27);
 每日一題用日期當種子,每台電腦同一天是同一題。
 """
 from __future__ import annotations
@@ -80,23 +81,24 @@ def _full(rng: random.Random) -> list:
 
 
 def generate(level: str, rng: random.Random) -> tuple:
-    """(題目, 答案)。題目空格是 0。"""
-    target = LEVELS.get(level, LEVELS["normal"])[1]
-    solution = _full(rng)
-    puzzle = list(solution)
-    order = list(range(81))
-    rng.shuffle(order)
-    clues = 81
-    for i in order:
-        if clues <= target:
-            break
-        keep = puzzle[i]
-        puzzle[i] = 0
-        if count_solutions(puzzle) != 1:
-            puzzle[i] = keep
-        else:
-            clues -= 1
-    return puzzle, solution
+    """(題目, 答案)。題目空格是 0。每挖一格都確認還推得出來(推得出來就只有一個解)。"""
+    target, hard = LEVELS.get(level, LEVELS["normal"])[1], level == "hard"
+    while True:
+        solution = _full(rng)
+        puzzle = list(solution)
+        order = list(range(81))
+        rng.shuffle(order)
+        clues = 81
+        for i in order:
+            if clues <= target:
+                break
+            keep, puzzle[i] = puzzle[i], 0
+            if solvable(puzzle, pairs=hard):
+                clues -= 1
+            else:
+                puzzle[i] = keep
+        if not hard or not solvable(puzzle, pairs=False):
+            return puzzle, solution
 
 
 def daily(day: str, level: str = "normal") -> tuple:
@@ -106,6 +108,84 @@ def daily(day: str, level: str = "normal") -> tuple:
 _UNITS = ([("這一列", [r * 9 + c for c in range(9)]) for r in range(9)]
           + [("這一行", [r * 9 + c for r in range(9)]) for c in range(9)]
           + [("這個粗框", [(b // 3 * 3 + k // 3) * 9 + b % 3 * 3 + k % 3 for k in range(9)]) for b in range(9)])
+
+
+_LINES, _BOXES = [frozenset(cells) for _n, cells in _UNITS[:18]], [frozenset(cells) for _n, cells in _UNITS[18:]]
+_ALL_UNITS = [(name, tuple(cells)) for name, cells in _UNITS]
+
+
+def _single(options: dict) -> Optional[tuple]:
+    """不用刪候選數就看得出來的一格:(格子, 數字, 哪一排)。"""
+    for name, cells in reversed(_ALL_UNITS):                    # 粗框最容易看,先找
+        seen: dict = {}
+        for i in cells:
+            for v in options.get(i, ()):
+                seen[v] = -1 if v in seen else i
+        for v in sorted(seen):
+            if seen[v] >= 0:
+                return seen[v], v, (name, cells)
+    return next(((i, next(iter(c)), None) for i, c in options.items() if len(c) == 1), None)
+
+
+def _narrow(options: dict) -> Optional[tuple]:
+    """刪掉一些候選數:({(格子, 數字)}, 為什麼, 看哪幾格)。找不到是 None。"""
+    for box in _BOXES:                                          # 數字被限制在一排
+        for line in _LINES:
+            both = box & line
+            if not both:
+                continue
+            for v in range(1, 10):
+                here = [i for i in both if v in options.get(i, ())]
+                if not here:
+                    continue
+                in_box = [i for i in box - line if v in options.get(i, ())]
+                in_line = [i for i in line - box if v in options.get(i, ())]
+                if in_line and not in_box:
+                    return {(i, v) for i in in_line}, f"有一個粗框裡的 {v} 都擠在同一排，所以那一排的其他格不能放 {v}", box
+                if in_box and not in_line:
+                    return {(i, v) for i in in_box}, f"有一排的 {v} 都擠在同一個粗框裡，所以那一框的其他格不能放 {v}", line
+    for name, cells in _ALL_UNITS:                              # 兩格兩個數字
+        free = [i for i in cells if i in options]
+        for k, a in enumerate(free):
+            for b in free[k + 1:]:
+                pair = options[a] | options[b]
+                if len(pair) == 2:
+                    gone = {(i, v) for i in free if i not in (a, b) for v in options[i] & pair}
+                    x, y = sorted(pair)
+                    if gone:
+                        return gone, f"{name}有兩格只能放 {x} 和 {y}，所以其他格不能放這兩個數字", frozenset((a, b))
+        spots = {v: [i for i in free if v in options[i]] for v in range(1, 10)}
+        for v in range(1, 10):
+            for w in range(v + 1, 10):
+                if len(spots[v]) == 2 and spots[v] == spots[w]:
+                    gone = {(i, n) for i in spots[v] for n in options[i] - {v, w}}
+                    if gone:
+                        return gone, f"{name}的 {v} 和 {w} 都只剩同樣兩格能放，所以那兩格不能放別的", frozenset(spots[v])
+    return None
+
+
+def solvable(grid: list, pairs: bool) -> bool:
+    """只靠推理解得完嗎;`pairs` = 可以用刪候選數的想法。"""
+    options = {i: candidates(grid, i) for i in range(81) if not grid[i]}
+    while options:
+        found = _single(options)
+        if found is not None:
+            i, v, _unit = found
+            del options[i]
+            for j in PEERS[i]:
+                if j in options:
+                    options[j].discard(v)
+                    if not options[j]:
+                        return False
+            continue
+        cut = _narrow(options) if pairs else None
+        if cut is None:
+            return False
+        for i, v in cut[0]:
+            options[i].discard(v)
+            if not options[i]:
+                return False
+    return True
 
 
 class Step(NamedTuple):
@@ -127,14 +207,19 @@ def next_step(grid: list, solution: list) -> Optional[Step]:
     if not empty:
         return None
     options = {i: candidates(grid, i) for i in empty}
-    for name, cells in reversed(_UNITS):                        # 粗框最容易看，先找
-        for v in range(1, 10):
-            fits = [i for i in cells if v in options.get(i, ())]
-            if len(fits) == 1 and all(grid[j] != v for j in cells):
-                return Step(fits[0], v, f"{name}裡，{v} 只剩這一格能放。", frozenset(cells))
-    for i in empty:
-        if len(options[i]) == 1:
-            return Step(i, solution[i], f"同列、同行、同一框的數字都去掉，只剩 {solution[i]}。", frozenset(PEERS[i]))
+    cuts: list = []
+    while (found := _single(options)) is None and (cut := _narrow(options)) is not None:
+        cuts.append(cut)
+        for i, v in cut[0]:
+            options[i].discard(v)
+    if found is not None:
+        i, v, unit = found
+        area = {(j, v) for j in unit[1]} if unit else {(i, n) for n in range(1, 10)}
+        used = [cut for cut in cuts if cut[0] & area]                        # 只說跟這一格有關的
+        end = f"{unit[0]}裡，{v} 只剩這一格能放。" if unit else f"{'這格' if used else '同列、同行、同一框的數字都去掉，'}只剩 {v}。"
+        around = frozenset().union(*(cut[2] for cut in used)) if used else frozenset(unit[1] if unit else PEERS[i])
+        return Step(i, v, "；".join(cut[1] for cut in used[-2:]) + ("。所以" if used else "") + end, around)
+    options = {i: candidates(grid, i) for i in empty}
     i = min(empty, key=lambda k: (len(options[k]), k))
     left = "、".join(str(v) for v in sorted(options[i]))
     return Step(i, solution[i], f"這裡要多想幾步。這格可能是 {left}，答案是 {solution[i]}。", frozenset())

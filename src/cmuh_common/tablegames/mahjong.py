@@ -259,16 +259,23 @@ class Game:
         if pung is not None:                      # 加槓
             self.hands[p].remove(t)
             pung.kind, pung.tiles = "kong", [t] * 4
+            if any(is_win(self.hands[q] + [t]) for q in range(PLAYERS) if q != p):     # 搶槓：有人就等這一張
+                self.log.append(f"{NAMES[p]}加槓 {tile_name(t)}")
+                self.last_discard, self.robbing, self.phase = (p, t), True, "claim"
+                return True
         else:                                     # 暗槓
             for _ in range(4):
                 self.hands[p].remove(t)
             self.melds[p].append(Meld("kong", [t] * 4, open_=False))
+        self._kong_draw(p, t)
+        return True
+
+    def _kong_draw(self, p: int, t: int) -> None:
         self.log.append(f"{NAMES[p]}槓 {tile_name(t)}")
         if self._draw(p, from_tail=True) is None:
             self.exhausted = True
-            return True
-        self.after_kong = True
-        return True
+        else:
+            self.after_kong = True
 
     def discard(self, p: int, t: int) -> bool:
         if self.over or p != self.turn or self.phase != "discard" or t not in self.hands[p]:
@@ -293,6 +300,8 @@ class Game:
         out = []
         if is_win(self.hands[p] + [t]):
             out.append("win")
+        if self.robbing:                          # 搶槓只能胡，不能碰、不能吃
+            return out
         n = self.hands[p].count(t)
         if n == 3 and self.live() > 0:
             out.append("kong")
@@ -314,9 +323,17 @@ class Game:
         for p in order:                           # 胡:從下家起第一個
             if choices.get(p) == "win" and "win" in self.claim_options(p):
                 self.hands[p].append(t)
-                self.discards[who].pop()
+                if self.robbing:                  # 槓沒有成：退回碰，第四張給胡的人
+                    pung = next(m for m in self.melds[who] if m.kind == "kong" and m.tiles[0] == t)
+                    pung.kind, pung.tiles = "pung", [t] * 3
+                else:
+                    self.discards[who].pop()
                 self._finish(p, who)
                 return p
+        if self.robbing:                          # 沒有人搶：槓的人照樣補牌
+            self.robbing, self.last_discard, self.phase = False, None, "discard"
+            self._kong_draw(who, t)
+            return None
         for p in order:
             ch = choices.get(p)
             if ch in ("kong", "pung") and ch in self.claim_options(p):
@@ -419,6 +436,8 @@ class Game:
             out.append(("平胡", 2))
         if self.after_kong and self.self_drawn:
             out.append(("槓上開花", 1))
+        if self.robbing:
+            out.append(("搶槓", 1))
         if self.self_drawn and self.live() <= 0:
             out.append(("海底撈月", 1))
         if not self.self_drawn and len(hand) == 2 and all(m.open for m in melds) and len(melds) == 5:
@@ -495,10 +514,10 @@ class Game:
         opts = self.claim_options(p)
         if "win" in opts:
             return "win"
-        if "kong" in opts:                       # 能明槓就槓(補一張,外審第 1 輪)
-            return "kong"
         who, t = self.last_discard or (0, 0)
         hand, melds = self.hands[p], len(self.melds[p])
+        if "kong" in opts and shanten([x for x in hand if x != t], melds + 1) <= shanten(hand, melds):
+            return "kong"                        # 槓了不會離胡更遠，才槓(補一張)
         now = shanten(hand, melds) if len(hand) % 3 == 1 else 9
         for o in opts:
             if o in ("pung", "kong"):
@@ -513,8 +532,8 @@ class Game:
                 rest = list(hand)
                 rest.remove(o[1])
                 rest.remove(o[2])
-                if self._best_after(rest, melds + 1) < now - 0:
-                    return o if now >= 2 else None
+                if self._best_after(rest, melds + 1) < now:
+                    return o
         return None
 
     @staticmethod
@@ -531,7 +550,11 @@ class Game:
         """輪到 p 打牌(已經摸了):("win",) / ("kong", t) / ("discard", t)。"""
         if self.can_self_win(p):
             return ("win",)
-        kongs = self.self_kongs(p)                 # 能槓就槓(補一張、多一次機會)
-        if kongs and self.live() > 0:
-            return ("kong", kongs[0])
+        hand, melds = self.hands[p], len(self.melds[p])
+        kongs = self.self_kongs(p) if self.live() > 0 else []
+        now = self._best_after(hand, melds) if kongs else 0
+        for t in kongs:      # 槓了不會離胡更遠，才槓(補一張、多一次機會)
+            rest = [x for x in hand if x != t]
+            if shanten(rest, melds + (len(hand) - len(rest) == 4)) <= now:
+                return ("kong", t)
         return ("discard", self.ai_discard(p))

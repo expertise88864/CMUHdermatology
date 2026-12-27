@@ -15,13 +15,15 @@ from __future__ import annotations
 import logging
 import math
 import os
-from typing import Optional
+from typing import Any, Optional
 
 SS = 4                                   # 超取樣倍數
 _FONT_DIR = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
 _cache: dict = {}
 _CACHE_MAX = 600
 last_error: Optional[str] = None
+TABLE = "#2f5f4e"                        # 牌桌的灰綠色
+_LAMP = "#f3dcae"                        # 左上那盞暖燈
 
 
 def pad(px_w: int) -> int:
@@ -55,7 +57,7 @@ def _serif(size: int):
     return _font(size, "georgiab.ttf", "timesbd.ttf", "arialbd.ttf", "msjhbd.ttc")
 
 
-def _remember(key, make):
+def _remember(key, make) -> Any:
     global last_error
     if key in _cache:
         return _cache[key]
@@ -107,6 +109,13 @@ def _frame(w: int, h: int, glow: bool, lift: float = 1.0):
     shadow = Image.new("RGBA", big.size, (0, 0, 0, 0))
     shadow.putalpha(sh)
     big.alpha_composite(shadow)
+    if w < 40:                                             # 很小的牌只有一層，不然影子會超出圖的邊
+        return big, (x0, y0), r
+    far = Image.new("L", big.size, 0)                      # 第二層影子：離得遠、比較淡
+    drop = round(w * .05 * k)
+    ImageDraw.Draw(far).rounded_rectangle((x0 + drop * .4, y0 + drop, x0 + w * k + drop * .4, y0 + h * k + drop), r, fill=70)
+    shadow.putalpha(far.reduce(4).filter(ImageFilter.GaussianBlur(max(1, w * .02) * k)).resize(far.size))
+    big.alpha_composite(shadow)
     return big, (x0, y0), r
 
 
@@ -127,9 +136,12 @@ def _body(big, x0, y0, w, h, r, fill, *, top: Optional[str] = None, border: str 
     return d
 
 
-def _finish(big, w, h):
+def _finish(big, w, h, fine: int = 1):
+    """縮成實際大小；`fine` 是 2 就留兩倍大，之後要轉角度的用。"""
     from PIL import Image
     p = pad(w)
+    if fine > 1:
+        return big.resize(((w + 2 * p) * fine, (h + 2 * p) * fine), Image.Resampling.BOX)
     return big.resize((w + 2 * p, h + 2 * p), Image.Resampling.LANCZOS)
 
 
@@ -171,7 +183,7 @@ PIPS = {
     10: [(0, 0), (1, 0), (.5, 1 / 6), (0, 1 / 3), (1, 1 / 3), (0, 2 / 3), (1, 2 / 3), (.5, 5 / 6), (0, 1), (1, 1)],
 }
 RANK_TEXT = {1: "A", 11: "J", 12: "Q", 13: "K"}
-RED, BLACK = "#c8102e", "#1b1b22"
+RED, BLACK = "#b3262f", "#22252b"
 
 
 def _pip(big, suit, cx, cy, size, color, flip) -> None:
@@ -213,10 +225,14 @@ def _court(big, rank, suit, x0, y0, w, h, color) -> None:
     big.alpha_composite(image, (round(x0 + (w * k - image.width) / 2), round(y0 + (h * k - image.height) / 2)))
 
 
-def _poker_face(rank: int, suit: int, w: int, h: int, glow: bool):
+def _poker_face(rank: int, suit: int, w: int, h: int, glow: bool, fine: int = 1):
     from PIL import ImageDraw
-    big, (x0, y0), r = _frame(w, h, glow)
-    _body(big, x0, y0, w, h, r, "#fbf7ee", top="#ffffff", glow=glow)
+    def blank() -> tuple:                                  # 每張都一樣的空白牌身：只畫一次
+        made = _frame(w, h, glow)
+        _body(made[0], *made[1], w, h, made[2], "#f5f0e4", top="#fffdf8", border="#a89c86", glow=glow)
+        return made
+    paper, (x0, y0), _r = _remember(("blank", w, h, glow), blank)
+    big = paper.copy()
     color = RED if suit in (1, 2) else BLACK
     k = SS
     if w >= 34:
@@ -227,7 +243,7 @@ def _poker_face(rank: int, suit: int, w: int, h: int, glow: bool):
                fill=color, anchor="mt")
         suit_shape(d, suit, x0 + w * k / 2, y0 + h * k * .35, h * k * .15, color)
         suit_shape(d, suit, x0 + w * k / 2, y0 + h * k * .7, h * k * .3, color)
-        return _finish(big, w, h)
+        return _finish(big, w, h, fine)
     if rank == 1:
         size = w * k * (.58 if suit == 3 else .46)
         suit_shape(ImageDraw.Draw(big), suit, x0 + w * k / 2, y0 + h * k / 2, size, color)
@@ -244,10 +260,10 @@ def _poker_face(rank: int, suit: int, w: int, h: int, glow: bool):
         size = w * k * (.19 if rank <= 8 else .17)
         for px, py in PIPS[rank]:
             _pip(big, suit, ax0 + (ax1 - ax0) * px, ay0 + (ay1 - ay0) * py, size, color, py > .55)
-    return _finish(big, w, h)
+    return _finish(big, w, h, fine)
 
 
-def _poker_back(w: int, h: int, glow: bool, color: str = "#22427a"):
+def _poker_back(w: int, h: int, glow: bool, color: str = "#34557a", fine: int = 1):
     from PIL import ImageDraw
     big, (x0, y0), r = _frame(w, h, glow)
     _body(big, x0, y0, w, h, r, "#fdfdfd", border="#8a8a8a", glow=glow)
@@ -256,31 +272,38 @@ def _poker_back(w: int, h: int, glow: bool, color: str = "#22427a"):
     ix0, iy0, ix1, iy1 = x0 + m, y0 + m, x0 + w * k - m, y0 + h * k - m
     d = ImageDraw.Draw(big)
     d.rounded_rectangle((ix0, iy0, ix1, iy1), max(1, r // 2), fill=_rgb(color))
-    from PIL import Image
-    step = max(4, round(w * .12)) * k
-    line = _rgb(_mix(color, "#ffffff", .32))
-    lw = max(1, round(k * .7))
-    pw, ph = int(ix1 - ix0), int(iy1 - iy0)
-    pat = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))          # 斜格紋畫在內框大小的圖上,不會超出去
-    pd = ImageDraw.Draw(pat)
-    for xx in range(-ph, pw, step):
-        pd.line((xx, 0, xx + ph, ph), fill=line, width=lw)
-        pd.line((xx + ph, 0, xx, ph), fill=line, width=lw)
-    big.alpha_composite(pat, (int(ix0), int(iy0)))
-    d.rounded_rectangle((ix0, iy0, ix1, iy1), max(1, r // 2), outline=_rgb("#ffffff"), width=max(1, round(k * 1.2)))
-    cx, cy, rr = (ix0 + ix1) / 2, (iy0 + iy1) / 2, (ix1 - ix0) * .22
-    d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=_rgb(_mix(color, "#000000", .25)), outline=_rgb("#e8c25a"),
-              width=max(1, round(k * 1.2)))
-    suit_shape(d, 2, cx, cy, rr * 1.0, _rgb("#e8c25a"))
-    return _finish(big, w, h)
+    dot, step = max(1, w * .016) * k, max(4, round(w * .12)) * k                     # 小圓點：遠看是一塊布，近看有花紋
+    row, y = 0, iy0 + step
+    while y < iy1 - step * .5:
+        x = ix0 + step * (1 if row % 2 else .5) + step * .2
+        while x < ix1 - step * .4:
+            d.ellipse((x - dot, y - dot, x + dot, y + dot), fill=_rgb(_mix(color, "#ffffff", .26)))
+            x += step
+        row, y = row + 1, y + step * .8
+    inset = max(1, round(w * .05)) * k
+    d.rounded_rectangle((ix0 + inset, iy0 + inset, ix1 - inset, iy1 - inset), max(1, r // 3), outline=_rgb(_mix(color, "#ffffff", .5)), width=max(1, round(k * .8)))
+    return _finish(big, w, h, fine)
 
 
-def poker(rank: Optional[int], suit: Optional[int], w: int, h: int, *, up: bool = True, glow: bool = False):
-    """撲克牌 → PIL RGBA(含 PAD 透明邊)。up=False 或 rank=None 是牌背。"""
+def poker(rank: Optional[int], suit: Optional[int], w: int, h: int, *, up: bool = True, glow: bool = False, angle: float = 0):
+    """撲克牌 → PIL RGBA(含 PAD 透明邊)。up=False 或 rank=None 是牌背。`angle`：逆時針轉幾度，圖會變大，中心不變。"""
     w, h = max(8, int(w)), max(10, int(h))
+    if angle:
+        return _poker_turned(None if not up else rank, suit, w, h, glow, angle)
     if not up or rank is None or suit is None:
         return _remember(("back", w, h, glow), lambda: _poker_back(w, h, glow))
     return _remember(("poker", rank, suit, w, h, glow), lambda: _poker_face(rank, suit, w, h, glow))
+
+
+def _poker_turned(rank: Optional[int], suit: Optional[int], w: int, h: int, glow: bool, angle: float):
+    from PIL import Image
+    hidden = rank is None or suit is None
+    twice = _remember(("poker2", None if hidden else (rank, suit), w, h, glow),
+                      lambda: _poker_back(w, h, glow, fine=2) if hidden else _poker_face(rank or 1, suit or 0, w, h, glow, 2))
+    if twice is None:
+        return None
+    return _remember(("turned", None if hidden else (rank, suit), w, h, glow, angle),
+                     lambda: twice.rotate(angle, Image.Resampling.BICUBIC, expand=True).reduce(2))
 
 
 # ── 換色接龍的牌 ─────────────────────────────────────────────────────
@@ -492,41 +515,61 @@ def _mj_face(big, t: int, x0: float, y0: float, fw: float, fh: float) -> None:
 
 
 # ── 牌桌 ─────────────────────────────────────────────────────────────
-def _felt(w: int, h: int, color: str, rim: bool):
-    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+def _speckle(w: int, h: int, spread: float, seed: int):
+    """固定的細雜訊，128 上下 `spread` 倍。"""
+    from PIL import Image
     import random
-    base = Image.new("RGB", (w, h), _rgb(color))
-    rnd = random.Random(7)                               # 固定的絨布紋理
-    noise = Image.frombytes("L", (max(1, w // 2), max(1, h // 2)),
-                            bytes(rnd.randrange(108, 148) for _ in range(max(1, w // 2) * max(1, h // 2))))
-    noise = noise.resize((w, h), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(.6))
-    tex = Image.merge("RGB", (noise, noise, noise))
-    base = ImageChops.overlay(base, tex)
-    light = Image.new("L", (w, h), 0)                    # 中央打光
-    ImageDraw.Draw(light).ellipse((w * .12, h * .05, w * .88, h * .95), fill=255)
-    light = light.filter(ImageFilter.GaussianBlur(min(w, h) * .18))
-    bright = Image.new("RGB", (w, h), _rgb(_mix(color, "#ffffff", .2)))
-    base = Image.composite(bright, base, light.point(lambda v: int(v * .55)))
-    dark = Image.new("L", (w, h), 255)                   # 四角壓暗
-    ImageDraw.Draw(dark).ellipse((-w * .2, -h * .3, w * 1.2, h * 1.3), fill=0)
-    dark = dark.filter(ImageFilter.GaussianBlur(min(w, h) * .12))
-    base = Image.composite(Image.new("RGB", (w, h), (6, 14, 10)), base, dark.point(lambda v: int(v * .55)))
-    if rim:                                              # 木頭桌緣
-        b = max(6, round(min(w, h) * .022))
-        d = ImageDraw.Draw(base)
-        for j in range(b):
-            t = j / max(1, b - 1)
-            col = _rgb(_mix("#3e2414", "#8a5a33", math.sin(t * math.pi)))
-            d.rectangle((j, j, w - 1 - j, h - 1 - j), outline=col)
-        d.rectangle((b, b, w - 1 - b, h - 1 - b), outline=_rgb("#c9a227"))
-        inner = Image.new("L", (w, h), 0)               # 桌緣在絨布上的影子
-        ImageDraw.Draw(inner).rectangle((b, b, w - 1 - b, h - 1 - b), outline=255, width=max(2, b // 2))
-        inner = inner.filter(ImageFilter.GaussianBlur(b * .6))
-        base = Image.composite(Image.new("RGB", (w, h), (0, 0, 0)), base, inner.point(lambda v: int(v * .5)))
+    w, h = max(1, w), max(1, h)
+    noise = Image.frombytes("L", (w, h), random.Random(seed).randbytes(w * h))
+    return noise.point([round(128 + (v - 128) * spread) for v in range(256)])
+
+
+def _lamp(w: int, h: int, x: float, y: float, reach_x: float, reach_y: float, most: float):
+    """一盞燈照出來的亮度：中心最亮、往外平滑變暗。"""
+    from PIL import Image
+    pool = Image.radial_gradient("L").point([round(255 * most * max(0.0, 1 - v / 178) ** 1.2) for v in range(256)])
+    pool = pool.resize((max(2, round(reach_x * 2)), max(2, round(reach_y * 2))), Image.Resampling.BICUBIC)
+    out = Image.new("L", (w, h))
+    out.paste(pool, (round(x - reach_x), round(y - reach_y)))
+    return out
+
+
+def _lit(base, light: float = .13, shade: float = .55):
+    """左上一盞暖燈，四周暗下去。"""
+    from PIL import Image, ImageChops
+    w, h = base.size
+    far = ImageChops.invert(_lamp(w, h, w * .46, h * .42, w * .95, h * 1.08, 1))
+    base = Image.composite(Image.new("RGB", base.size, (8, 14, 12)), base, far.point([round(v * shade) for v in range(256)]))
+    return Image.composite(Image.new("RGB", base.size, _rgb(_LAMP)), base, _lamp(w, h, w * .42, h * .36, w * .62, h * .72, light))
+
+
+def _felt(w: int, h: int, color: str, rim: bool):
+    """絨布：橫、直兩個方向的細毛，左上一盞燈；外面一圈木頭桌緣。"""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    box, cubic = Image.Resampling.BOX, Image.Resampling.BICUBIC
+    across = _speckle(w, h, .5, 3).resize((max(1, w // 3), h), box).resize((w, h), cubic)
+    down = _speckle(w, h, .5, 4).resize((w, max(1, h // 3)), box).resize((w, h), cubic)
+    nap = Image.blend(across, down, .5)
+    base = _lit(ImageChops.overlay(Image.new("RGB", (w, h), _rgb(color)), Image.merge("RGB", (nap,) * 3)))
+    if not rim:
+        return base
+    b = max(6, round(min(w, h) * .02))
+    inner = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(inner).rectangle((b, b, w - 1 - b, h - 1 - b), fill=255)
+    edge = ImageChops.invert(ImageChops.offset(inner, b // 4, b // 2).filter(ImageFilter.GaussianBlur(b * .6)))          # 桌緣落在絨布上的影子
+    base = Image.composite(Image.new("RGB", (w, h), (4, 9, 8)), base, ImageChops.multiply(edge, inner).point([round(v * .7) for v in range(256)]))
+    long, tall = _wood(w, b, "#7a5236", "#4a2e1d", 8), _wood(h, b, "#7a5236", "#4a2e1d", 9).rotate(90, expand=True)
+    for y in (0, h - b):
+        base.paste(long, (0, y))
+    for x in (0, w - b):
+        base.paste(tall, (x, 0))
+    d = ImageDraw.Draw(base)
+    d.rectangle((b - 1, b - 1, w - b, h - b), outline=_rgb("#2a180e"))
+    d.line((b, h - b, w - b, h - b), fill=_rgb("#a57f59"))
     return base
 
 
-def felt(w: int, h: int, color: str = "#1f5f3f", *, rim: bool = True):
+def felt(w: int, h: int, color: str = TABLE, *, rim: bool = True):
     """牌桌背景(RGB),大小 w×h 像素。不進共用快取(每種視窗大小一張會吃掉大量記憶體,外審第 1 輪);
     視窗自己只留目前這一張(draw_felt)。"""
     global last_error
@@ -589,8 +632,17 @@ def draw_image(win, x: float, y: float, img, wpx: int) -> bool:
     photo = _photos(win).get(img)
     if photo is None:
         return False
-    p = (img.width - wpx) / 2
+    p = (img.width - wpx) / 2                  # 轉過角度的圖比較大：用 `draw_centred`
     win.cv.create_image(x - p / win.s, y - p / win.s, image=photo, anchor="nw")
+    return True
+
+
+def draw_centred(win, x: float, y: float, img) -> bool:
+    """把圖的中心放在基準座標 (x, y)。"""
+    photo = _photos(win).get(img) if img is not None else None
+    if photo is None:
+        return False
+    win.cv.create_image(x, y, image=photo)
     return True
 
 
@@ -638,6 +690,27 @@ def _wood(w: int, h: int, light: str, dark: str, seed: int = 11):
                            mask.point(lambda v: int(v * .55)))
 
 
+def grain(w: int, h: int, pale: str, deep: str, rings: float, seed: int, bend: float = 1.0, contrast: float = .5):
+    """木紋：從一根樹幹斜斜切下來的年輪，加上細導管。"""
+    from PIL import Image, ImageFilter
+    import random
+    rnd = random.Random(seed)
+    nw, nh = max(2, w // 8), max(2, h // 2)
+    a, b, c = (rnd.uniform(0, math.tau) for _ in range(3))
+    curves = [(.055 * math.sin(x / nw * 2.6 + a) * bend - .38, .028 * bend, x / nw * 6.1 + b, .012 * bend, x / nw * 13 + c, ((x / nw - .35) * .16) ** 2)
+              for x in range(nw)]
+    shade = [round(255 * (f / 256) ** 2.2) if f < 230 else round(255 * (256 - f) / 32) for f in range(256)]       # 慢慢變深、突然變淺：真的年輪是這樣
+    data, sine, root = bytearray(), math.sin, math.sqrt
+    for y in range(nh):
+        v = y / nh
+        for base, big, one, small, two, far in curves:
+            data.append(shade[int(root((v + base + big * sine(one + v * 2) + small * sine(two + v * 5)) ** 2 + far) * rings * 256) & 255])
+    ring = Image.frombytes("L", (nw, nh), bytes(data)).resize((w, h), Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(.7))
+    out = Image.composite(Image.new("RGB", (w, h), _rgb(deep)), Image.new("RGB", (w, h), _rgb(pale)), ring.point([round(v * contrast) for v in range(256)]))
+    pores = _speckle(w // 30, h, 1, seed + 1).resize((w, h), Image.Resampling.BICUBIC).point([max(0, v - 190) for v in range(256)])
+    return Image.composite(Image.new("RGB", (w, h), _rgb(deep)), out, pores)
+
+
 def draw_wood_table(win, cw: int, ch: int) -> bool:
     """整張畫布鋪深色木頭桌面(象棋)。只留目前大小的一張。"""
     _photos(win).new_frame()
@@ -646,14 +719,8 @@ def draw_wood_table(win, cw: int, ch: int) -> bool:
     if cur is None or cur[0] != key:
         win._felt = None
         try:
-            from PIL import ImageDraw, ImageFilter, ImageTk
-            img = _wood(max(2, int(cw)), max(2, int(ch)), "#6b4426", "#3e2412")
-            dark = img.copy()
-            vig = __import__("PIL.Image", fromlist=["Image"]).new("L", img.size, 255)
-            ImageDraw.Draw(vig).ellipse((-cw * .2, -ch * .3, cw * 1.2, ch * 1.3), fill=0)
-            vig = vig.filter(ImageFilter.GaussianBlur(min(cw, ch) * .12)).point(lambda v: int(v * .5))
-            dark.paste((20, 10, 4), (0, 0, img.width, img.height))
-            img.paste(dark, (0, 0), vig)
+            from PIL import ImageTk
+            img = _lit(grain(max(2, int(cw)), max(2, int(ch)), "#5a3d2b", "#2e1c12", 5, 21), .10, .6)
             photo = ImageTk.PhotoImage(img, master=win.cv)
         except Exception as e:  # noqa: BLE001
             global last_error

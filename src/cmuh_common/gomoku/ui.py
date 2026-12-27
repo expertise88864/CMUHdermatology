@@ -4,7 +4,7 @@
 對手:電腦(簡單/普通/困難)或兩人輪流下。可選執黑(先下)或執白、規則(自由/標準)、
 棋盤 15×15 或 19×19、棋子(木紋/小蟎)。電腦在背景執行緒算棋,不卡主程式;
 每一次算棋有自己的編號,開新局或悔棋會讓還在算的結果作廢。
-桌面、選項面板和象棋、跳棋同一套(`game_window`、`game_table`)。
+桌面和按鈕列是共用的(`game_window`、`game_table`);對手、規則、棋盤這些設定收在「更多」。
 """
 from __future__ import annotations
 
@@ -19,18 +19,19 @@ from ..game_review import Review, Turn, gomoku as find_turn
 from ..game_window import FONT, ScaledGameWindow, keep_buttons
 from . import ai, engine, records
 
-BOARD_X, BOARD_Y, BOARD = 18, 18, 604        # 棋盤圖的左上角和邊長
+BOARD_X, BOARD_Y, BOARD = 24, 14, 598        # 棋盤圖的左上角和邊長
 EDGE = {15: 36, 19: 30}                      # 第一條線離棋盤邊多遠
-PANEL_X, PANEL_W = 638, 304
+PANEL_X, PANEL_W = 650, 286
+_LIGHT, _QUIET = "#fbf3e2", "#d9c7a8"          # 深木桌上的字
 TWO_PLAYER = "two"
 FRIEND, _FACE = FRIENDS[0].name, 1                # 對手是阿急
 OPPONENTS = {"easy": "簡單", "normal": "普通", "hard": "困難", TWO_PLAYER: "兩人"}
 SIDES = {engine.BLACK: "黑，先下", engine.WHITE: "白，後下"}
 RULES = {"free": "五子以上", "exact": "剛好五子"}
 THEMES = {
-    "wood": {"name": "木紋", "board": "#e6c48a", "line": "#7a5a2e", "black": "#222222", "black_hi": "#77777c",
-             "white": "#f7f7f2", "white_hi": "#ffffff", "edge": "#9a9a9a", "last": "#d32f2f", "win": "#d32f2f",
-             "black_deep": "#0c0c0e", "white_deep": "#c3bfb4"},
+    "wood": {"name": "木紋", "board": "#e2bd83", "line": "#5b3a1e", "black": "#222222", "black_hi": "#565b64",
+             "white": "#f7f7f2", "white_hi": "#fffdf6", "edge": "#b3a88f", "last": "#c0572f", "win": "#c0572f",
+             "black_deep": "#15171b", "white_deep": "#c9bfab"},
     "mite": {"name": "小蟎", "board": "#f7e3d8", "line": "#c99a83", "black": "#7a4a3a", "black_hi": "#a06a55",
              "white": "#fffaf3", "white_hi": "#ffffff", "edge": "#d8b5a3", "last": "#ff5c8a", "win": "#ff5c8a",
              "black_deep": "#5c3528", "white_deep": "#e2cdbf"},
@@ -54,6 +55,7 @@ def _pick(options: Any, value: Any, default: Any) -> Any:
 class GomokuWindow(ScaledGameWindow):
     BG = "#5a3a20"
     FELT = "wood"
+    MORE = True
 
     def __init__(self, root, *, stats_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="五子棋", game_id="gomoku", records_path=stats_path)
@@ -75,11 +77,9 @@ class GomokuWindow(ScaledGameWindow):
         self._ghost: Optional[int] = None            # 滑鼠停在哪一點
         self._review: Optional[Review] = None
         self.turning: Optional[Turn] = None          # 正在看的關鍵一步
-        self.button("紀錄", self.show_records)
-        self.button("規則", lambda: self.show_text("五子棋規則", HOW))
+        self.button("新局", self.new_game)
         self.button("提示", self.hint)
         self.button("悔棋", self.undo)
-        self.button("新局", self.new_game)
         self._again = self.button("從這一手重下", self.replay)
         self._again.configure(width=13)
         keep_buttons(self.foot)
@@ -89,6 +89,18 @@ class GomokuWindow(ScaledGameWindow):
         self.cv.bind("<Motion>", self._motion, add="+")
         self.cv.bind("<Leave>", lambda _e: self._point_at(None), add="+")
         self.new_game()
+
+    def fill_more(self, menu: Any) -> None:
+        more = self.more
+        more.choices("對手", OPPONENTS, self.level, lambda v: self.set_option(level=v))
+        if self.vs_ai:
+            more.choices("執子", SIDES, self.human, lambda v: self.set_option(human=v))
+        more.choices("怎樣算贏", RULES, self.rule, lambda v: self.set_option(rule=v))
+        more.choices("棋盤", {n: f"{n}×{n}" for n in engine.SIZES}, self.size, lambda v: self.set_option(size=v))
+        more.choices("棋子", {k: t["name"] for k, t in THEMES.items()}, self.theme_id, self.set_theme)
+        menu.add_separator()
+        menu.add_command(label="紀錄", command=self.show_records)
+        menu.add_command(label="規則", command=lambda: self.show_text("五子棋規則", HOW))
 
     # ── 設定 ──
     @property
@@ -279,7 +291,7 @@ class GomokuWindow(ScaledGameWindow):
         if not self._my_turn():
             return
         self.hinted = True
-        mv = ai.choose_move(g.cells, g.size, g.turn, g.rule, "normal", rng=self.rng)
+        mv = ai.choose_move(g.cells, g.size, g.turn, g.rule, "hard" if self.level == "hard" else "normal", rng=self.rng)
         if mv < 0:
             return
         self.hint_at = mv
@@ -381,8 +393,7 @@ class GomokuWindow(ScaledGameWindow):
             if self.theme_id == "mite":              # 點在中間會蓋住小蟎的臉
                 self._ring(shown[-1], gap * .47, t["last"], 2, tags="fresh")
             else:
-                x, y = self._xy(shown[-1])
-                cv.create_oval(x - 4.5, y - 4.5, x + 4.5, y + 4.5, fill=t["last"], outline="", tags="fresh")
+                self._ring(shown[-1], gap * .2, t["last"], 2, tags="fresh")
         if g.win_line and self.turning is None:
             (x0, y0), (x1, y1) = self._xy(g.win_line[0]), self._xy(g.win_line[-1])
             cv.create_line(x0, y0, x1, y1, fill=t["win"], width=max(2, round(5 * self.s)), capstyle="round")
@@ -411,11 +422,12 @@ class GomokuWindow(ScaledGameWindow):
             try:
                 from PIL import ImageTk
                 image = game_art.go_board(side, EDGE[n] * self.s, self._gap * self.s, n, self._stars(), t["board"], t["line"])
-                self._board = key, ImageTk.PhotoImage(image, master=self.cv)
+                self._board = key, ImageTk.PhotoImage(image[0], master=self.cv), image[1]
             except Exception:  # noqa: BLE001 — 沒有 Pillow 時用 Tk 畫
                 logging.debug("[五子棋] 棋盤圖畫不出來", exc_info=True)
                 return False
-        self.cv.create_image(BOARD_X, BOARD_Y, image=self._board[1], anchor="nw")
+        off = self._board[2] / self.s
+        self.cv.create_image(BOARD_X - off, BOARD_Y - off, image=self._board[1], anchor="nw")
         return True
 
     def _tk_board(self) -> None:
@@ -448,49 +460,42 @@ class GomokuWindow(ScaledGameWindow):
         return cv.create_oval(x - r, y - r, x + r, y + r, fill=fill, outline=t["edge"])
 
     def _side_panel(self) -> None:
+        """右邊：兩個人、第幾手、戰績。設定都在「更多」。"""
         cv, g = self.cv, self.game
-        game_art.draw_panel(self, PANEL_X, 18, PANEL_W, 604)
-        left, wide = PANEL_X + 18, PANEL_W - 36
-        groups: list[tuple[str, dict, Any, Any]] = [
-            ("對手", OPPONENTS, self.level, lambda v: self.set_option(level=v)),
-            ("執子", SIDES, self.human if self.vs_ai else None, (lambda v: self.set_option(human=v)) if self.vs_ai else None),
-            ("怎樣算贏", RULES, self.rule, lambda v: self.set_option(rule=v)),
-            ("棋盤", {n: f"{n}×{n}" for n in engine.SIZES}, self.size, lambda v: self.set_option(size=v)),
-            ("棋子", {k: t["name"] for k, t in THEMES.items()}, self.theme_id, self.set_theme),
-        ]
-        for row, (title, choices, now, pick) in enumerate(groups):
-            top = 42 + row * 75
-            game_table.heading(self, left, top, title)
-            each = (wide - 8 * (len(choices) - 1)) / len(choices)
-            for k, (value, name) in enumerate(choices.items()):
-                game_table.button(self, left + k * (each + 8), top + 15, each, 36, name,
-                                  None if pick is None else lambda pick=pick, value=value: pick(value), on=value == now)
-        cv.create_line(left, 420, left + wide, 420, fill="#d9c69e")
-        for row, col in enumerate((engine.BLACK, engine.WHITE)):
-            self._player(left, 434 + row * 54, wide, col)
+        for row, col in enumerate((engine.BLACK, engine.WHITE) if self.human == engine.WHITE else (engine.WHITE, engine.BLACK)):
+            self._player(PANEL_X, 34 + row * 104, PANEL_W, col)
         row = self.stats["vs"].get(records.record_key(self.level, g.rule)) if self.vs_ai else None
         tally = f"贏 {row['win']}　輸 {row['loss']}" if row else "還沒有戰績"
         if not self.vs_ai:
             tally = f"兩人下過 {self.stats.get('two_player', 0)} 盤"
         elif row and row["streak"] >= 2:
             tally += f"　{row['streak']} 連勝"
-        cv.create_text(left, 567, text=f"第 {len(g.moves) + (not g.over)} 手", anchor="w", fill="#4a372c", font=(FONT, self.fs(11)))
-        cv.create_text(left, 594, text=tally, anchor="w", fill="#8a7460", font=(FONT, self.fs(10)))
+        left = PANEL_X + 16
+        for y, text, size, ink in ((270, f"第 {len(g.moves) + (not g.over)} 手", 15, _LIGHT), (300, tally, 11, _QUIET),
+                                   (324, f"{RULES[g.rule]}，{g.size}×{g.size}", 11, _QUIET)):
+            cv.create_text(left, y, text=text, anchor="w", fill=ink, font=(FONT, self.fs(size), "bold" if size > 12 else "normal"))
 
     def _player(self, x: float, y: float, w: float, col: int) -> None:
-        """黑白兩方各一列：棋子、是誰；輪到的那一方有框。"""
-        g = self.game
+        """黑白兩方各一塊：臉和棋子、是誰、輪到誰；輪到的那一方淡淡亮起來。"""
+        g, middle = self.game, y + 44
+        wide, tall = cardart.px(self, w), cardart.px(self, 88)
+        mine = self.vs_ai and col == self.human
         if not g.over and g.turn == col:
-            game_art.draw_panel(self, x - 6, y, w + 12, 46, "#fffdf6", "#fbf1da", "#d9b264")
+            try:
+                cardart.draw_centred(self, x + w / 2, middle, game_art.glass(wide, tall))
+            except ImportError:                                 # 沒有 Pillow
+                self.cv.create_rectangle(x, y, x + w, y + 88, outline="#e9bc62")
         if self.vs_ai:                                          # 臉的右下角是牠的棋子
-            game_table.portrait(self, x, y + 3, 0 if col == self.human else _FACE, 40)
-            self._stone(x + 35, y + 35, 8, col)
+            game_table.portrait(self, x + 16, middle - 28, 0 if mine else _FACE, 56)
+            self._stone(x + 64, middle + 20, 11, col)
         else:
-            self._stone(x + 18, y + 23, 14, col)
-        name = f"{COLOR_NAME[col]}棋" if not self.vs_ai else ("你" if col == self.human else FRIEND)
-        self.cv.create_text(x + 52, y + 23, text=name, anchor="w", fill="#4a372c", font=(FONT, self.fs(11.5)))
-        note = "贏了" if g.winner == col else ("" if g.over or g.turn != col else "思考中" if self._ai_turn() else "輪到你" if self.vs_ai else "輪到")
-        self.cv.create_text(x + w - 6, y + 23, text=note, anchor="e", fill="#9a5b1c", font=(FONT, self.fs(10)))
+            self._stone(x + 44, middle, 21, col)
+        name = "你" if mine else FRIEND if self.vs_ai else f"{COLOR_NAME[col]}棋"
+        note = "贏了" if g.winner == col else "" if g.over else ("輪到你" if self.vs_ai else "輪到") if g.turn == col and not self._ai_turn() else ""
+        if self.vs_ai and not mine:
+            note = note or ("思考中…" if self._ai_turn() else OPPONENTS[self.level])
+        self.cv.create_text(x + 88, middle - (12 if note else 0), text=name, anchor="w", fill=_LIGHT, font=(FONT, self.fs(15), "bold"))
+        self.cv.create_text(x + 88, middle + 15, text=note, anchor="w", fill=_QUIET, font=(FONT, self.fs(11)))
 
     def scene_ready(self) -> None:
         """剛下的那一顆輕輕落到定位；滑鼠停著的那一點接著顯示預覽。"""

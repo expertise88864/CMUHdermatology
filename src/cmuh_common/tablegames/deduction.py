@@ -99,8 +99,17 @@ class Game:
         return self.winner is not None or all(self.out)
 
     # ── 推測與給牌 ──
-    def suggest(self, p: int, trio: tuple) -> tuple:
-        """p 提出推測 → (給牌的人 或 None, 給的牌 或 None)。所有人的推理表都會更新。"""
+    def yours_to_show(self, p: int, trio: tuple) -> list:
+        """p 這樣推測會輪到你給牌、而且你有得選時：可以給的牌。"""
+        for k in range(1, PLAYERS):
+            q = (p + k) % PLAYERS
+            have = [c for c in trio if c in self.hands[q]]
+            if have:
+                return have if q == 0 and len(have) > 1 else []
+        return []
+
+    def suggest(self, p: int, trio: tuple, mine: str = "") -> tuple:
+        """p 提出推測 → (給牌的人 或 None, 給的牌 或 None)。所有人的推理表都會更新。`mine` 是你選要給的牌。"""
         if self.over or p != self.turn or self.out[p]:
             return None, None
         if not (trio[0] in SUSPECTS and trio[1] in TOOLS and trio[2] in ROOMS):
@@ -111,7 +120,7 @@ class Game:
             have = [c for c in trio if c in self.hands[q]]
             if have:
                 shower = q
-                card = self._choose_show(q, p, have)
+                card = mine if q == 0 and mine in have else self._choose_show(q, p, have)
                 break
             for kn in self.know:                   # 大家都看到 q 沒有這三張
                 for c in trio:
@@ -133,9 +142,7 @@ class Game:
         return shower, card
 
     def _choose_show(self, q: int, to: int, have: list) -> str:
-        """電腦給牌:先給已經給過這個人看的,免得透露更多。"""
-        if q == 0:
-            return have[0]                        # 你的手牌由畫面讓你選;這裡給第一張(自動代打時)
+        """先給已經給過這個人看的,免得透露更多。你只有一張能給時也走這裡。"""
         shown = [c for c in have if self.know[to].has[c][q]]
         return shown[0] if shown else self.rng.choice(have)
 
@@ -177,7 +184,8 @@ class Game:
         return tuple(trio), f"{why}還剩 {counts}。", False
 
     # ── 電腦 ──
-    def ai_move(self, p: int) -> None:
+    def ai_move(self, p: int, trio: Optional[tuple] = None, mine: str = "") -> None:
+        """電腦的一回合。`trio`、`mine`：剛才 `ai_asks` 的推測，和你選要給的牌。"""
         kn = self.know[p]
         kn.propagate()
         sol = kn.solved()
@@ -186,16 +194,16 @@ class Game:
             if not self.over:
                 self.end_turn()
             return
-        trio = []
-        for cat in CATEGORIES:
-            poss = kn.possible(cat)
-            trio.append(self.rng.choice(poss) if poss else self.rng.choice(cat))
-        self.suggest(p, tuple(trio))
+        self.suggest(p, trio or self.ai_asks(p), mine)
         sol = kn.solved()
         if sol is not None:                       # 剛好問出來了:這一回合就指認
             self.accuse(p, sol)
         if not self.over:
             self.end_turn()
+
+    def ai_asks(self, p: int) -> tuple:
+        """電腦這次要推測的三張。"""
+        return tuple(self.rng.choice(self.know[p].possible(cat) or cat) for cat in CATEGORIES)
 
     def result(self) -> str:
         return "win" if self.winner == 0 else "loss"

@@ -12,7 +12,6 @@ from ..cards.ui import level_box
 from . import colorcard as cc
 
 SEAT_NAMES = ("你", *(friend.name for friend in players.FRIENDS))
-SHADE = "#2a3a57"                    # 名牌的底色
 COLOR_HEX = ("#d9544d", "#f2b632", "#5aa552", "#3f7fc4")
 SEAT_W = 180
 CW, CH = 72, 107
@@ -40,9 +39,15 @@ class ColorCardWindow(ScaledGameWindow):
         self._shown: tuple[Optional[cc.Game], int] = (None, 0)       # 上次畫的是哪一局、已經出了幾張
         self.pending_wild: Optional[cc.Card] = None      # 出了換色牌、正在選顏色
         self.hint_card: Optional[cc.Card] = None
-        self.game = cc.Game(random.Random(self.rng.randrange(1 << 30)))
+        self._starter = self.rng.randrange(cc.PLAYERS)       # 每局換人先出
+        self.game = self._deal()
         self.render()
         self._next()
+
+    def _deal(self) -> cc.Game:
+        game = cc.Game(random.Random(self.rng.randrange(1 << 30)))
+        self._starter = game.turn = (self._starter + 1) % cc.PLAYERS
+        return game
 
     def _set_level(self, level: str) -> None:
         self.level = level
@@ -50,7 +55,7 @@ class ColorCardWindow(ScaledGameWindow):
 
     def new_game(self) -> None:
         self.cancel()
-        self.game = cc.Game(random.Random(self.rng.randrange(1 << 30)))
+        self.game = self._deal()
         self.recorded = False
         self.pending_wild = None
         self.hint_card = None
@@ -173,7 +178,7 @@ class ColorCardWindow(ScaledGameWindow):
             n = len(g.hands[p])
             x, y = {1: (W - 28 - SEAT_W, 116), 2: (W / 2 - 205, 28), 3: (28, 116)}[p]
             game_table.seat(self, x, y, SEAT_W, p, SEAT_NAMES[p], "剩一張！" if n == 1 else players.FRIENDS[p - 1].note, f"{n}",
-                            turn=g.turn == p and not g.over, shade=SHADE)
+                            turn=g.turn == p and not g.over)
             for k in range(min(n, 12)):
                 if p == 2:
                     self._card(x + SEAT_W + 14 + k * 15, 22, None, small=.52)
@@ -203,7 +208,7 @@ class ColorCardWindow(ScaledGameWindow):
         hand = g.hands[0]
         n = len(hand)
         my_turn = g.turn == 0 and not g.over
-        game_table.seat(self, 28, H - CH - 102, SEAT_W, 0, "你", "剩一張！" if n == 1 else "", f"{n}", turn=my_turn, shade=SHADE)
+        game_table.seat(self, 28, H - CH - 102, SEAT_W, 0, "你", "剩一張！" if n == 1 else "", f"{n}", turn=my_turn)
         if n:
             gap = min(CW + 6, (W - 76 - CW) / max(1, n - 1))
             x0 = W / 2 - (gap * (n - 1) + CW) / 2

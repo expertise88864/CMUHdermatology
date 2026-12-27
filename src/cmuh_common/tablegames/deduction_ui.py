@@ -23,8 +23,9 @@ class DeductionWindow(ScaledGameWindow):
     FX_TITLES = {"win": "真相大白！", "loss": "被搶先猜中", "draw": "懸案未解"}
     BG = "#4a2f1c"
     FELT = "wood"
-    SAVE_FIELDS = ("game", "pick", "asked")
+    SAVE_FIELDS = ("game", "pick", "asked", "asking")
     SAVE_TYPES = (dd.Game, dd.Knowledge)
+    SAVE_NEW = ("asking",)
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="推理晚宴：誰偷吃了生日蛋糕？", game_id="deduction", records_path=records_path)
@@ -40,6 +41,7 @@ class DeductionWindow(ScaledGameWindow):
         self.game = dd.Game(random.Random(self.rng.randrange(1 << 30)))
         self.pick = [dd.SUSPECTS[0], dd.TOOLS[0], dd.ROOMS[0]]
         self.asked = False                     # 這一回合已經推測過(之後只能指認或結束)
+        self.asking: tuple = ()                # 牌友問了、等你選一張給他看
         self.recorded = False
         self.render()
         self._next()
@@ -63,6 +65,9 @@ class DeductionWindow(ScaledGameWindow):
                       else "大家都猜錯了。") + f"　答案：{ans}（F2 新局）")
             self.render()
             return
+        if self.asking:
+            self.say(f"{dd.NAMES[g.turn]}問：{'、'.join(self.asking)}。你有不只一張，選一張只給他看。")
+            return
         if g.turn != 0:
             self.say(f"{dd.NAMES[g.turn]}正在推理…")
             self.later(AI_DELAY_MS, self._ai)
@@ -74,7 +79,25 @@ class DeductionWindow(ScaledGameWindow):
         g = self.game
         if g.over or g.turn == 0:
             return
-        g.ai_move(g.turn)
+        g.know[g.turn].propagate()
+        if g.know[g.turn].solved() is None:
+            trio = g.ai_asks(g.turn)
+            if g.yours_to_show(g.turn, trio):             # 輪到你給牌、有得選：等你決定
+                self.asking = trio
+                self.render()
+                self._next()
+                return
+            g.ai_move(g.turn, trio)
+        else:
+            g.ai_move(g.turn)
+        self.render()
+        self._next()
+
+    def show_card(self, card: str) -> None:
+        g, trio, self.asking = self.game, self.asking, ()
+        if trio and not g.over and g.turn != 0:
+            self.touch()
+            g.ai_move(g.turn, trio, card)
         self.render()
         self._next()
 
@@ -150,6 +173,9 @@ class DeductionWindow(ScaledGameWindow):
     def _choices(self) -> None:
         cv, g = self.cv, self.game
         game_art.draw_panel(self, 14, 12, 488, 406)
+        if self.asking:
+            self._pick_card()
+            return
         yours = not g.over and g.turn == 0
         for k, (cat, title) in enumerate(zip(dd.CATEGORIES, ("誰", "用什麼", "在哪裡"), strict=True)):
             x = 28 + k * 156
@@ -176,6 +202,22 @@ class DeductionWindow(ScaledGameWindow):
         if yours:
             self.hit(300, 350, 392, 398, self.suggest)
             self.hit(402, 350, 488, 398, self.accuse)
+
+    def _pick_card(self) -> None:
+        """牌友問的三張裡，你選哪一張給他看。給過他的先標出來：再給同一張，他就沒有學到新的。"""
+        g, who = self.game, self.game.turn
+        self._text(32, 40, f"{dd.NAMES[who]}問你", 15, bold=True)
+        self._text(32, 72, f"{self.asking[0]}用{self.asking[1]}在{self.asking[2]}？", 13)
+        self._text(32, 100, "選一張只給他看，其他人只知道你給了牌。", 11, _QUIET)
+        have = g.yours_to_show(who, self.asking)
+        for k, card in enumerate(have):
+            x, seen = 32 + k * 152, bool(g.know[who].has[card][0])
+            game_art.draw_panel(self, x, 128, 140, 190, "#fffaf0", "#f6ead0", "#d8c7a1")
+            self._icon(x + 30, 146, 80, card)
+            self._text(x + 70, 246, card, 13, bold=True, anchor="center")
+            self._text(x + 70, 270, "給他看過了" if seen else "他還沒看過", 10.5, "#2f7d4f" if seen else _QUIET, anchor="center")
+            game_art.button(self, x + 16, 284, 108, 28, "給這張", 11.5, True)
+            self.hit(x, 128, x + 140, 318, lambda card=card: self.show_card(card))
 
     def _log(self) -> None:
         game_art.draw_panel(self, 14, 436, 488, 192)

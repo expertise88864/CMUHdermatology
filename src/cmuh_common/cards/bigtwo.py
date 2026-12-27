@@ -125,6 +125,7 @@ class Game:
         self.first = True                      # 第一手要包含梅花 3
         self.last: Optional[tuple] = None      # (牌, 出牌的人, 牌型)
         self.passed: set = set()
+        self.out: set[int] = set()             # 收手的人（三局一場才有）
         self.winner: Optional[int] = None
         self.log: list = []                    # (玩家, 牌 或 None=pass)
 
@@ -165,15 +166,33 @@ class Game:
         if not self.hands[p]:
             self.winner = p
             return True
-        self.turn = (p + 1) % PLAYERS
+        self.turn = self._next(p)
         return True
+
+    def _next(self, p: int) -> int:
+        """下一個還在打的人。"""
+        return next(q for q in ((p + k) % PLAYERS for k in range(1, PLAYERS + 1)) if q not in self.out)
+
+    def rivals(self, p: int) -> list[int]:
+        """另外幾家還在打的，手上各剩幾張。"""
+        return [len(h) for q, h in enumerate(self.hands) if q != p and q not in self.out]
+
+    def fold(self, p: int) -> None:
+        """收手：這一局不打了。只剩一個人時，那個人就算贏。"""
+        self.out.add(p)
+        self.log.append((p, None))
+        self.turn = self._next(p)
+        if len(self.out) == PLAYERS - 1:
+            self.winner = self.turn
+        elif self.last is not None and self.turn == self.last[1]:
+            self.last, self.passed = None, set()
 
     def pass_turn(self, p: int) -> bool:
         if not self.can_pass(p):
             return False
         self.passed.add(p)
         self.log.append((p, None))
-        nxt = (p + 1) % PLAYERS
+        nxt = self._next(p)
         if self.last is not None and nxt == self.last[1]:   # 其他三家都 pass:出牌的人重新自由出
             self.last = None
             self.passed = set()
@@ -181,13 +200,22 @@ class Game:
         return True
 
     # ── 電腦 ──
+    def options(self, p: int) -> list:
+        """想得到的合法出法。下家只剩一張時，單張只留最大的那張（不然等於送他出完）。"""
+        out = [c for c in combos(self.hands[p]) if self.legal(p, c)]
+        singles = [c for c in out if len(c) == 1]
+        if len(self.hands[self._next(p)]) == 1 and len(singles) > 1:
+            top = max(singles, key=rank_key)
+            out = [c for c in out if len(c) > 1 or c == top]
+        return out
+
     def suggest(self, p: int) -> Optional[list]:
         """建議出的牌;None = pass。也是電腦的出法。"""
         hand = self.hands[p]
-        options = [c for c in combos(hand) if self.legal(p, c)]
+        options = self.options(p)
         if not options:
             return None
-        danger = min(len(h) for i, h in enumerate(self.hands) if i != p) <= 2     # 有人快出完了
+        danger = min(self.rivals(p)) <= 2     # 有人快出完了
         if self.last is None:
             # 自由出:能一次丟掉越多越好(五張 > 對子 > 單張),同張數先丟小的
             return min(options, key=lambda c: (-len(c),) + rank_key(c))

@@ -5,7 +5,7 @@
   - 依畫布實際大小等比例放大並置中(主程式是 DPI 感知,字級用 self.fs(點數) 跟著縮放);
   - 點擊換回基準座標,交給 self.hits 裡的區塊(hit(x1, y1, x2, y2, 回呼));
   - 全螢幕按鈕、F11;Esc 馬上收起、下到一半會存進度(game_saves);一局結束用 record(結果) 記進「我的戰績」(每局只記一次)。
-  - 一局結束的勝負演出(game_fx,使用者 2026-12-09):record() 之後自動播;標題用 FX_TITLES 或 fx_title(),
+  - 一局結束的勝負卡片(game_fx):record() 之後自動播;標題用 FX_TITLES 或 fx_title(),
     副標取遊戲在狀態列寫的結果文字;「再來一局」呼叫 fx_again()(預設 FX_AGAIN_METHOD)。
 """
 from __future__ import annotations
@@ -62,6 +62,7 @@ class ScaledGameWindow(Resumable):
     BG = "#1f5f3f"
     FELT: object = False                      # True:鋪絨布牌桌;"wood":鋪木頭桌面(cardart)
     TEXT = 1.0                                # 畫面上文字的大小；牌桌留白多，放大一點比較好讀
+    MORE = False                              # True:說明和按鈕排成一行,不常按的收進「更多」(`fill_more`)
     FX = True                                 # 一局結束播勝負演出(拉霸自己決定什麼時候播)
     FX_TITLES: dict = {}                      # 結果 → 大字;沒有就用「勝利！／惜敗／和局」
     FX_AGAIN = "再來一局"
@@ -84,14 +85,17 @@ class ScaledGameWindow(Resumable):
         # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉。
         # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把按鈕擠出視窗
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
-        self.msg, self.foot = game_table.foot_bar(self.win, self.kd, game_table.foot_shade(self.BG, self.FELT))
+        self.msg, self.foot = game_table.foot_bar(self.win, self.kd, game_table.foot_shade(self.BG, self.FELT), one_line=self.MORE)
         self.cv = tk.Canvas(self.win, width=int(self.W * self.kd), height=int(self.H * self.kd),
                             highlightthickness=0, bd=0, bg=self.BG)
         self.cv.pack(fill="both", expand=True)
         redraw_on_resize(self.cv, self.render)
         self.cv.bind("<Button-1>", self._click)
-        ttk.Button(self.foot, text="收起 Esc", command=self.hide, width=8, style=game_table.foot_style(self.foot)).pack(side="right")
-        ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7, style=game_table.foot_style(self.foot)).pack(side="right", padx=(0, 4))
+        ttk.Button(self.foot, text="收起" if self.MORE else "收起 Esc", command=self.hide, width=6 if self.MORE else 8,
+                   style=game_table.foot_style(self.foot)).pack(side="right", padx=(0, 4 if self.MORE else 0))
+        self.more: Any = game_table.More(self.win, self.foot, self._fill_more) if self.MORE else None
+        if not self.MORE:
+            ttk.Button(self.foot, text="全螢幕", command=self.toggle_fullscreen, width=7, style=game_table.foot_style(self.foot)).pack(side="right", padx=(0, 4))
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.hits: list = []
@@ -106,10 +110,18 @@ class ScaledGameWindow(Resumable):
         from tkinter import ttk
 
         from . import game_table
-        button = ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text) + 1), style=game_table.foot_style(self.foot))
-        button.pack(side="right", padx=(0, 4))
+        button = ttk.Button(self.foot, text=text, command=cmd, width=len(text) * 2 + 2 if self.MORE else max(7, len(text) + 1), style=game_table.foot_style(self.foot))
+        button.pack(side="right", padx=(0, 6 if self.MORE else 4))
         keep_buttons(self.foot)
         return button
+
+    def _fill_more(self, menu: Any) -> None:
+        self.fill_more(menu)
+        menu.add_separator()
+        menu.add_command(label="離開全螢幕" if self.fullscreen else "全螢幕", accelerator="F11", command=self.toggle_fullscreen)
+
+    def fill_more(self, menu: Any) -> None:
+        """「更多」裡這個遊戲自己的項目。"""
 
     # ── 視窗 ──
     def exists(self) -> bool:

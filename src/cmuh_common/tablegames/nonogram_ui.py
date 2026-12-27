@@ -32,6 +32,7 @@ class NonogramWindow(PuzzleWindow):
     earned = ""                                              # 這一題拿到的成就
     fresh = False                                            # 這張圖是第一次收集到
     shown = 0                                                # 上色到第幾條斜線
+    clue: Optional[tuple] = None                             # 提示正在說的那一格
 
     def fx_again(self) -> None:
         """每日一題做完,「再來一題」換成隨機的同大小題目。"""
@@ -62,11 +63,11 @@ class NonogramWindow(PuzzleWindow):
 
     def resumed(self) -> None:
         self.book.close()
-        self.picture, self.earned, self.fresh, self.shown = None, "", False, 0          # 上一題的圖不能留在這一題上
+        self.picture, self.earned, self.fresh, self.shown, self.clue = None, "", False, 0, None    # 上一題的不能留在這一題上
         self.recorded = False
 
     def started(self) -> bool:
-        return any(self.game.marks)
+        return any(self.game.marks) or self.game.hinted
 
     def progress_note(self) -> str:
         g = self.game
@@ -80,7 +81,7 @@ class NonogramWindow(PuzzleWindow):
         size = 15 if mode.endswith("15") else 10
         self.day = self._today().isoformat() if mode.startswith("d") else ""
         self.game = nonogram.Game(*self._puzzle(size))
-        self.picture, self.earned, self.fresh, self.shown = None, "", False, 0
+        self.picture, self.earned, self.fresh, self.shown, self.clue = None, "", False, 0, None
         self.start_clock()
         self.recorded = False
         self.render()
@@ -115,6 +116,9 @@ class NonogramWindow(PuzzleWindow):
         if self.done_secs is not None:
             return
         self.touch()
+        if self.clue is not None:
+            self.clue = None
+            self._tick()
         old, new = g.marks[i], 0 if g.marks[i] == mark else mark    # 再點一次同樣的就取消
         self._brush = old if new == 0 else 0, new
         g.set(i, new)
@@ -126,9 +130,22 @@ class NonogramWindow(PuzzleWindow):
             self.mark(at[0] * self.game.w + at[1], 2)
 
     def hint(self) -> None:
-        if self.done_secs is None and not self.book.open and self.game.hint() is not None:
-            self.touch()
-            self._check()
+        """第一下說明看哪一排、為什麼；第二下幫你做。"""
+        if self.done_secs is not None or self.book.open:
+            return
+        self.touch()
+        if self.clue is not None:
+            self.game.hint()
+            self.clue = None
+        else:
+            self.clue = self.game.why()
+            self.game.hinted = True
+        self._check()
+        if self.clue is not None:
+            self.cancel()                                  # 計時的字先停，讓你看完說明
+            self.say(f"{self.clue[2]}　再按一次提示幫你做。")
+        elif self.done_secs is None:
+            self._tick()
 
     def _check(self) -> None:
         g = self.game
@@ -213,6 +230,9 @@ class NonogramWindow(PuzzleWindow):
             cv.create_line(gx + k * cell, gy, gx + k * cell, gy + g.h * cell, fill="#5d554a", width=2)
         for k in range(0, g.h + 1, 5 if self.picture is None else g.h):
             cv.create_line(gx, gy + k * cell, gx + g.w * cell, gy + k * cell, fill="#5d554a", width=2)
+        if self.clue is not None:
+            r, c = divmod(self.clue[0], g.w)
+            cv.create_rectangle(gx + c * cell + 2, gy + r * cell + 2, gx + (c + 1) * cell - 2, gy + (r + 1) * cell - 2, outline="#c98a1b", width=3)
         px = 652
         game_table.heading(self, px, 48, "題目")
         for k, (mid, name) in enumerate(MODES):

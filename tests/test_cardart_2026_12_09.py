@@ -83,6 +83,7 @@ def test_card_tables_draw_felt_and_card_images(tk_root, tmp_path):
 def test_card_table_falls_back_to_tk_when_art_fails(tk_root, tmp_path, monkeypatch):
     from cmuh_common.cards.ui import CardTableWindow
     monkeypatch.setattr(cardart, "draw_image", lambda *a, **k: False)
+    monkeypatch.setattr(cardart, "draw_centred", lambda *a, **k: False)
     monkeypatch.setattr(cardart, "draw_felt", lambda *a, **k: False)
     w = CardTableWindow(tk_root, game_id="pickred", records_path=str(tmp_path / "rec.json"), rng=random.Random(2))
     try:

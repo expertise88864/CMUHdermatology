@@ -73,6 +73,7 @@ class Game:
         self.trick: list = []               # [(玩家, 牌)]
         self.tricks_won = [0, 0]            # 南北、東西
         self.last_trick: list = []
+        self.voids: set = set()             # (玩家, 花色):大家都看到他沒有跟
         self.leader: Optional[int] = None
         self.passed_out = False
 
@@ -137,45 +138,102 @@ class Game:
     def ai_bid(self, p: int):
         return self.think_bid(p)[0]
 
+    def _shown(self, q: int) -> tuple:
+        """從 q 叫過的牌推估：(大牌點大約幾點, 每種花色大約幾張)。只看叫牌，不看牌。"""
+        pts, lens, said, last = 0, [0] * 4, False, None
+        for k, (who, b) in enumerate(self.bids):
+            if b is None:
+                continue
+            if who == q:
+                lv, st = b
+                mate = [x for w, x in self.bids[:k] if w == (q + 2) % 4 and x is not None]
+                jump = lv - (last[0] + (st <= last[1]) if last else 1)
+                if not said and not mate:                           # 開叫、爭叫
+                    pts = {1: 16, 2: 20}.get(lv, 23) if st == NT else 10 if last else 13
+                    if st != NT:
+                        lens[st] = 5
+                elif st == NT and mate and mate[-1][1] == NT:       # 接同伴的無王：剛好湊到成局
+                    pts = max(pts, 26 - {1: 16, 2: 20}.get(mate[0][0], 16) if mate[0][1] == NT else 11)
+                elif st == NT:
+                    pts = max(pts + 2 * jump, {1: 8, 2: 11, 3: 12}.get(lv, 16))
+                elif mate and mate[-1][1] == st:                    # 支持同伴
+                    lens[st] = max(lens[st], 4 if jump > 0 else 3)
+                    pts = pts + 3 * min(jump, 2) if said else 11 if jump == 1 else 8 if jump <= 0 else 12
+                else:
+                    pts = pts + 3 * min(max(jump, 0), 2) if said else 8 if lv == 1 else 11
+                    lens[st] = 6 if lens[st] else 4 if lv == 1 else 5
+                said = True
+            last = b
+        return pts, lens
+
     def think_bid(self, p: int) -> tuple:
-        """(叫什麼, 為什麼)。電腦叫牌和提示用同一套。"""
+        """(叫什麼, 為什麼)。電腦叫牌和提示用同一套：兩家大約合起來幾點、合起來哪門最長，夠做幾線才叫幾線。"""
         hand = self.hands[p]
-        pts = hcp(hand)
-        h = self.highest()
-        partner = [b for q, b in self.bids if q == (p + 2) % 4 and b is not None]
-        longest = max(range(4), key=lambda s: (suit_len(hand, s), s))
+        pts, lens = hcp(hand), [suit_len(hand, s) for s in range(4)]
+        high = self.highest()
+        ours = high is not None and next(team(q) for q, b in reversed(self.bids) if b is not None) == team(p)
+        mate = [b for q, b in self.bids if q == (p + 2) % 4 and b is not None]
         mine = [b for q, b in self.bids if q == p and b is not None]
+        longest = max(range(4), key=lambda s: (lens[s], s))
+        have, suit = f"大牌點 {pts}", f"{STRAINS[longest]} 有 {lens[longest]} 張"
 
-        def ok(b):
-            return b if self.legal_bid(b) else None
+        def low(st: int) -> int:                                     # 這門現在最低要叫到幾線
+            return 1 if high is None else high[0] + (st <= high[1])
 
-        def say(b, why: str) -> tuple:
-            return (b, why) if b is not None else (None, "想叫的已經被叫過了，再往上叫牌力不夠。")
-        have = f"大牌點 {pts}"
-        suit = f"{STRAINS[longest]} 有 {suit_len(hand, longest)} 張"
-        if not partner and not mine:
-            if 15 <= pts <= 17 and balanced(hand):
-                return say(ok((1, NT)), f"{have}，牌型平均：開叫無王。")
-            if pts >= 12:
-                return say(ok((1, longest)) or ok((2, longest)), f"{have}，夠開叫；{suit}，最長。")
-            if pts >= 6 and h is not None and suit_len(hand, longest) >= 6:   # 爭叫:長花色
-                return say(ok((h[0] + (1 if longest <= h[1] else 0), longest)), f"{suit}夠長，可以搶叫。")
-            return None, f"{have}，不到 12 點，還不夠開叫。"
-        if partner:
-            pb = partner[-1]
-            fit = pb[1] < 4 and suit_len(hand, pb[1]) >= 3
-            total = pts + (16 if pb == (1, NT) else 13)
-            target = 3 if total >= 25 else 2 if total >= 22 else 1
-            if pb[1] == NT and pts >= 8:
-                target = 3 if pts >= 10 else 2
-                return say(ok((target, NT)), f"同伴叫無王，你{have}，兩家合起來夠多。")
-            if fit and pts >= 6:
-                lv = 4 if total >= 26 and pb[1] >= 2 else (5 if total >= 29 else target + (1 if total >= 23 else 0))
-                return say(ok((min(lv, 7), pb[1])), f"同伴叫 {STRAINS[pb[1]]}，你也有 {suit_len(hand, pb[1])} 張，{have}：支持他。")
-            if pts >= 6 and not mine:
-                return say(ok((1, longest)) or ok((2, longest)) or (ok((1, NT)) if balanced(hand) else None), f"{have}，回答同伴：{suit}。")
-            return None, f"{have}，同伴叫的已經夠高了。" if pts >= 6 else f"{have}，不到 6 點，幫不上同伴。"
-        return None, "你已經叫過了，同伴沒有接，就停在這裡。"
+        if not mate:
+            if mine:
+                if not ours and lens[mine[0][1] % 4] >= 6 and mine[0][1] != NT and pts >= 14 and low(mine[0][1]) <= 2:
+                    return (low(mine[0][1]), mine[0][1]), f"{have}，{STRAINS[mine[0][1]]} 有 {lens[mine[0][1]]} 張，還可以再叫一次。"
+                return None, "你已經叫過了，同伴沒有接，就停在這裡。"
+            if high is None:
+                if balanced(hand) and (15 <= pts <= 17 or 20 <= pts <= 21):
+                    return (1 if pts <= 17 else 2, NT), f"{have}，牌型平均：開叫無王。"
+                if pts >= 12 or (pts >= 10 and lens[longest] >= 6):
+                    return (1, longest), f"{have}，夠開叫；{suit}，最長。"
+                return None, f"{have}，不到 12 點，還不夠開叫。"
+            if 15 <= pts <= 18 and balanced(hand) and low(NT) == 1:
+                return (1, NT), f"{have}，牌型平均：搶叫無王。"
+            level = low(longest)
+            if (level == 1 and lens[longest] >= 5 and pts >= 9) or (level == 2 and lens[longest] >= 6 and pts >= 11):
+                return (level, longest), f"{suit}，{have}：可以搶叫。"
+            return None, f"{have}，{suit}，搶叫要更好的牌。"
+
+        partner, shown = self._shown((p + 2) % 4)
+        fits = [s for s in range(4) if lens[s] + shown[s] >= 8]
+        fit = max(fits, key=lambda s: (s >= 2, lens[s] + shown[s], s)) if fits else None
+        total = pts + partner
+        ruff = sum({0: 4, 1: 2}.get(n, 0) for s, n in enumerate(lens) if s != fit) if fit is not None else 0
+        about = f"{have}，同伴大約 {partner} 點"
+        if fit is None or (fit < 2 and total >= 25 and min(lens) >= 2):      # 低花合得來但點數夠：打無王只要九墩
+            st, need = NT, (17, 21, 25, 31, 32, 33, 37)
+        else:
+            st, need = fit, (0, 17, 22, 25, 28, 32, 36)
+        points = total + (ruff if st != NT else 0)
+        most = sum(1 for n in need if points >= n)                   # 做得到幾線
+        game = 3 if st == NT else 4 if st >= 2 else 5
+        name = "無王" if st == NT else f"{STRAINS[st]}（兩家至少 {lens[st] + shown[st]} 張）"
+        now = high[0] * (20 if high[1] < 2 else 30) + 10 * (high[1] == NT) if high is not None else 0
+        if ours and (now >= 100 or (high is not None and high[1] == st and most <= high[0])) and most < 6:
+            return None, f"{about}，叫到這裡剛好。"
+        if most >= game:
+            level = max(most if most >= 6 else game, low(st))
+            if level <= max(most, game):
+                return (level, st), f"{about}，夠做成局：叫 {name}。" if level < 6 else f"{about}，牌力很強：叫滿貫。"
+            return None, f"{about}，再往上叫就太高了。"
+        if not mine and st == NT:                                    # 第一次回答同伴、還沒找到合的花色
+            new = [s for s in range(4) if lens[s] >= (4 if low(s) == 1 else 5) and not shown[s]]
+            new = [s for s in new if low(s) == 1 and pts >= 6 or low(s) == 2 and pts >= 10]
+            if new and mate[-1][1] != NT:
+                s = max(new, key=lambda n: (lens[n], -n))
+                return (low(s), s), f"{have}，回答同伴：{STRAINS[s]} 有 {lens[s]} 張。"
+        if mine and ours and st == NT and lens[mine[0][1] % 4] >= 6 and mine[0][1] != NT and low(mine[0][1]) <= 2:
+            return (low(mine[0][1]), mine[0][1]), f"{STRAINS[mine[0][1]]} 有 {lens[mine[0][1]]} 張，再叫一次自己的長花色。"
+        if low(st) <= most and pts >= 5 and (not ours or high is None or high[1] != st or most > high[0]):
+            if ours and st == NT and high is not None and high[1] == NT and most <= high[0]:
+                return None, f"{about}，叫到這裡剛好。"
+            level = most if ours and st != NT and most == game - 1 else low(st)
+            return (level, st), f"{about}：{'支持同伴，' if shown[st % 4] and st != NT else ''}叫 {name}。"
+        return None, f"{about}，同伴叫的已經夠高了。" if pts >= 6 else f"{have}，不到 6 點，幫不上同伴。"
 
     # ── 打牌 ──
     def controller(self, p: int) -> int:
@@ -195,6 +253,8 @@ class Game:
         if self.phase != "play" or p != self.turn or c not in self.legal_cards(p):
             return False
         self.hands[p].remove(c)
+        if self.trick and c.suit != self.trick[0][1].suit:
+            self.voids = {*self.voids, (p, self.trick[0][1].suit)}
         self.trick.append((p, c))
         if len(self.trick) == 4:
             w = self._trick_winner()
@@ -221,6 +281,58 @@ class Game:
 
     def ai_card(self, p: int) -> Card:
         return self.think_card(p)[0]
+
+    # 想得深一點:把看不到的牌照「可能的樣子」發幾次,每張能出的牌都照基本打法打到底,選平均拿最多墩的
+    def _copy(self) -> "Game":
+        g = Game.__new__(Game)
+        g.__dict__.update(self.__dict__)
+        g.hands, g.trick, g.tricks_won = [list(h) for h in self.hands], list(self.trick), list(self.tricks_won)
+        return g
+
+    def _guess(self, p: int, rng: random.Random) -> dict:
+        """看不到的牌隨機分給看不到的人;已經知道沒有某花色的人不會分到。不看真正的分布。"""
+        see = {p}
+        if self.dummy is not None and (self.dummy_visible or p == self.declarer):
+            see.add(self.dummy)
+        if self.declarer is not None and p == self.dummy:
+            see.add(self.declarer)
+        hidden = [q for q in range(4) if q not in see]
+        pool = [c for q in hidden for c in self.hands[q]]
+        voids = self.voids
+        for tries in range(6):
+            rng.shuffle(pool)
+            room, dealt = {q: len(self.hands[q]) for q in hidden}, {q: [] for q in hidden}
+            for c in sorted(pool, key=lambda c: -sum((q, c.suit) in voids for q in hidden)):
+                who = [q for q in hidden if len(dealt[q]) < room[q] and (tries == 5 or (q, c.suit) not in voids)]
+                if not who:
+                    break
+                dealt[rng.choices(who, [room[q] - len(dealt[q]) for q in who])[0]].append(c)
+            else:
+                return dealt
+        return {}
+
+    def clever_card(self, p: int, rng: random.Random, samples: int = 10) -> tuple:
+        """(出哪張, 為什麼)。視窗裡的電腦和提示用這個。"""
+        plain, why = self.think_card(p)
+        cards = self.legal_cards(p)
+        if len(cards) == 1:
+            return plain, "只有這張能出。"
+        got = dict.fromkeys(cards, 0)
+        for _ in range(samples):
+            dealt = self._guess(p, rng)
+            for c in cards:
+                g = self._copy()
+                for q, hand in dealt.items():
+                    g.hands[q] = list(hand)
+                g.play(p, c)
+                while g.phase != "over":
+                    g.play(g.turn, g.ai_card(g.turn))
+                got[c] += g.tricks_won[team(p)]
+        best = max(cards, key=lambda c: (got[c], c == plain, -rank(c)))
+        if best == plain:
+            return plain, why
+        more = (got[best] - got[plain]) / samples
+        return best, f"看不到的牌試排了 {samples} 種，這張平均多拿 {more:.1f} 墩。" if more else "幾種可能都試過，這張一樣好又比較省大牌。"
 
     def think_card(self, p: int) -> tuple:
         """(出哪張, 為什麼)。只看自己的牌和桌上的牌。"""

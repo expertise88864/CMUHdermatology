@@ -56,7 +56,7 @@ def test_nonogram_game():
     g = ng.Game(rows, cols, sol)
     bad = sol.index(0)
     assert g.set(bad, 1) and g.mistakes == 1
-    assert g.hint() == bad and g.marks[bad] == 2                # 提示先改錯
+    assert g.hint()[0] == bad and g.marks[bad] == 2                # 提示先改錯
     for i, s in enumerate(sol):
         g.set(i, 1 if s else 2)
     assert g.solved and g.line_done(row=0) and g.line_done(col=9)

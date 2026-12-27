@@ -198,29 +198,57 @@ def cabinet(w: int, h: int, holes: tuple[tuple[int, int, int, int], ...]) -> Any
 
 # ── 五子棋 ────────────────────────────────────────────────────────────
 
-def go_board(side: int, first: float, gap: float, count: int, stars: tuple[int, ...], board: str, line: str) -> Any:
-    """整張棋盤：木紋、邊框、格線、星位。`first` 是第一條線的位置。很大，由視窗自己留一張。"""
-    from PIL import Image, ImageDraw
-    k = 2 if side < 1400 else 1
-    n = side * k
-    image = cardart._wood(n, n, board, cardart._mix(board, line, .28), seed=29).convert("RGB")
-    d = ImageDraw.Draw(image)
-    edge = max(2, round(n * .006))
-    d.rectangle((0, 0, n - 1, n - 1), outline=cardart._mix(line, "#000000", .25), width=edge)
-    d.line([(edge, n - edge * 1.5), (edge, edge), (n - edge * 1.5, edge)], fill=cardart._mix(board, "#ffffff", .45), width=max(1, edge // 2))
-    a, b = first * k, (first + gap * (count - 1)) * k
-    thin = max(1, round(gap * k * .032))
+def go_board(side: int, first: float, gap: float, count: int, stars: tuple[int, ...], board: str, line: str) -> tuple[Any, int]:
+    """一整塊有厚度的棋盤：木紋、刻進去的格線、星位、桌上的影子。`first` 是第一條線的位置。
+
+    回傳 (圖, 棋盤左上角在圖裡的位置)。很大，由視窗自己留一張。
+    """
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    top = cardart.grain(side, side, board, cardart._mix(board, line, .42), 16, 33, .45, .38)
+    top = Image.composite(Image.new("RGB", top.size, "#fff0cf"), top, cardart._lamp(side, side, side * .3, side * .22, side * .85, side * .85, .28))
+    k = 3
+    cut = Image.new("L", (side * k, side * k))                            # 格線
+    d = ImageDraw.Draw(cut)
+    a, b, thin = first * k, (first + gap * (count - 1)) * k, max(2, round(gap * k * .03))
     for j in range(count):
-        at = a + j * gap * k
-        wide = thin * 2 if j in (0, count - 1) else thin
-        d.line((a - wide / 2, at, b + wide / 2, at), fill=line, width=wide)
-        d.line((at, a - wide / 2, at, b + wide / 2), fill=line, width=wide)
-    r = gap * k * .11
+        at, wide = a + j * gap * k, thin * 2 if j in (0, count - 1) else thin
+        d.line((a - wide / 2, at, b + wide / 2, at), fill=235, width=wide)
+        d.line((at, a - wide / 2, at, b + wide / 2), fill=235, width=wide)
+    r = gap * k * .1
     for sx in stars:
         for sy in stars:
             x, y = a + sx * gap * k, a + sy * gap * k
-            d.ellipse((x - r, y - r, x + r, y + r), fill=line)
-    return image.resize((side, side), Image.Resampling.LANCZOS) if k > 1 else image
+            d.ellipse((x - r, y - r, x + r, y + r), fill=255)
+    cut = cut.resize((side, side), Image.Resampling.LANCZOS)
+    top = Image.composite(Image.new("RGB", top.size, "#ffe9c2"), top, ImageChops.offset(cut, 1, 1).point(_times(.35)))       # 刻痕右下有一點反光
+    top = Image.composite(Image.new("RGB", top.size, line), top, cut.point(_times(.85)))
+    d = ImageDraw.Draw(top)
+    shine = max(1, side // 340)
+    d.line((0, 0, side, 0), fill="#fbe3b6", width=shine)
+    d.line((0, 0, 0, side), fill="#f3d5a2", width=shine)
+    thick, pad = max(4, round(side * .018)), round(side * .11)
+    out = Image.new("RGBA", (side + pad * 2, side + thick + pad * 2))
+    for off, soft, dark in ((.008, .008, 140), (.03, .03, 140)):
+        shade = Image.new("L", (out.width // 2, out.height // 2))
+        x = (pad + side * off / 2) / 2
+        ImageDraw.Draw(shade).rectangle((x, x + side * off / 4, x + side / 2, x + side * off / 4 + (side + thick) / 2), fill=dark)
+        layer = Image.new("RGBA", out.size, (8, 5, 3, 255))
+        layer.putalpha(shade.filter(ImageFilter.GaussianBlur(side * soft / 2)).resize(out.size))
+        out.alpha_composite(layer)
+    out.paste(cardart.grain(side, thick, cardart._mix(board, "#6b4320", .35), cardart._mix(board, "#3c2210", .6), 2, 40), (pad, pad + side))
+    out.paste(top, (pad, pad))
+    return out, pad
+
+
+def glass(w: int, h: int) -> Any:
+    """深色桌面上淡淡亮起來的一塊，有金邊：輪到誰。"""
+    def make() -> Any:
+        from PIL import Image, ImageDraw
+        k = 3
+        big = Image.new("RGBA", (w * k, h * k))
+        ImageDraw.Draw(big).rounded_rectangle((k, k, w * k - k, h * k - k), 11 * k, fill=(255, 236, 200, 26), outline=(233, 188, 98, 190), width=round(k * 1.3))
+        return _small(big, k)
+    return _cached("glass", make, w, h)
 
 
 def stone(size: int, dark: str, light: str, edge: str, face: str = "", ghost: bool = False) -> Any:
@@ -236,6 +264,10 @@ def stone(size: int, dark: str, light: str, edge: str, face: str = "", ghost: bo
             ImageDraw.Draw(shadow).ellipse((pad + n * .03, pad + n * .08, pad + n * 1.03, pad + n * 1.08), fill=130)
             layer = Image.new("RGBA", big.size, (0, 0, 0, 255))
             layer.putalpha(shadow.filter(ImageFilter.GaussianBlur(n * .04)))
+            big.alpha_composite(layer)
+            shadow = Image.new("L", big.size)                             # 離得遠、比較淡的那一層影子
+            ImageDraw.Draw(shadow).ellipse((pad + n * .03, pad + n * .05, pad + n * 1.03, pad + n * 1.05), fill=80)
+            layer.putalpha(shadow.reduce(4).filter(ImageFilter.GaussianBlur(n * .008)).resize(big.size))
             big.alpha_composite(layer)
         ball = Image.new("L", big.size)
         ImageDraw.Draw(ball).ellipse((pad, pad, pad + n, pad + n), fill=255)

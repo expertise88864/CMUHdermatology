@@ -11,7 +11,7 @@ from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import album, catalog, furniture, guests, living, model, nature, nest, showcase, sprites, talk
+from . import album, catalog, furniture, guests, living, model, nature, nest, showcase, sprites, talk, trip_art, trip_book
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
@@ -553,7 +553,7 @@ class DexDialog:
         theme.rounded(bar, 0, 0, fonts.px(200), fonts.px(8), fonts.px(4), theme.SELECTED)
         if have:
             theme.rounded(bar, 0, 0, max(fonts.px(8), fonts.px(200) * have / total), fonts.px(8), fonts.px(4), "#C98468")
-        self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "album": "相簿", "family": "毛囊家族"}, tab, self.show)
+        self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "trips": "旅行", "album": "相簿", "family": "毛囊家族"}, tab, self.show)
         self.tabs.pack(anchor="w", pady=(0, fonts.px(14)))
         for kind, button in self.tabs.buttons.items():
             if kind not in ("album", "family"):
@@ -588,8 +588,9 @@ class DexDialog:
         if kind == "family":
             self._family()
             return
-        (self.shelf if kind == "album" else self.photos).grid_remove()
-        (self.photos if kind == "album" else self.shelf).grid(row=0, column=1, sticky="nsew")
+        wide = kind in ("album", "trips")
+        (self.shelf if wide else self.photos).grid_remove()
+        (self.photos if wide else self.shelf).grid(row=0, column=1, sticky="nsew")
         cards = self._cards(kind)
         self.chosen.setdefault(kind, next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id))
         self._fill(top=True)
@@ -601,7 +602,7 @@ class DexDialog:
     def _fill(self, top: bool = False) -> None:
         kind = self.tabs.value.get()
         cards, chosen = self._cards(kind), self.chosen[kind]
-        (self.photos if kind == "album" else self.shelf).fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
+        (self.photos if kind in ("album", "trips") else self.shelf).fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
         card = next(c for c in cards if c.entry.id == chosen)
         self.stage.show(card.entry.hint if card.entry.locked else card.subject, hop=True)
         self.name.configure(text=card.entry.note if kind == "album" else card.entry.title)
@@ -637,6 +638,8 @@ class DexDialog:
                 have, image = has(kind, food.id), nest.small(food.rows)
                 cards.append(_Card(Entry(food.id, food.name if have else "？？？", "", image, locked=not have, hint=showcase.shade(image)),
                                    image, f"出現：{food.unlock}", food.fact if have else ""))
+        elif kind == "trips":
+            cards = self._journeys()
         elif kind == "album":
             soon = f"下一張：{album.coming(self.state, self.ctl.today())}"
             for photo in reversed(self.state.album):
@@ -648,6 +651,20 @@ class DexDialog:
                     have, look = has("items", i.id), _wearing({kind: i.id}, mood="happy" if kind != "acc" else "normal")
                     cards.append(_Card(Entry(i.id, i.name, "", nest.cells(look), locked=not have, hint=None if have else showcase.only(look, kind)),
                                        look, f"{'拿到的方法' if have else '怎麼拿到'}：{i.unlock}", ""))
+        return cards
+
+    def _journeys(self) -> list[_Card]:
+        """旅行帶回來的：每個地方的明信片，再來是小東西。還沒去過的只看得到是哪裡。"""
+        trip, cards = self.state.trips, []
+        who = next((p for p in self.state.pets if p.stage), self.state.pets[0])
+        looks = who.stage, who.variety, self.ctl.outfit_cache(who)
+        for kind, items, have in (("card", trip_book.CARDS, trip["cards"]), ("thing", trip_book.THINGS, trip["things"])):
+            for item in items:
+                place, day = trip_book.PLACE[item.place], have.get(item.id, "")
+                image = trip_art.show(kind, item.id, looks) if day else trip_art.unseen(item.place)
+                name = item.title if isinstance(item, trip_book.Card) else item.name
+                how = f"{place.name}　{day.replace('-', '/')}" if day else f"{place.name}，還沒帶回來過" if trip["count"] >= place.opens else f"{place.name}，還沒去過"
+                cards.append(_Card(Entry(f"{kind}:{item.id}", name if day else "？？？", "", image, locked=not day, hint=image), image, how, item.text if day else ""))
         return cards
 
     def _family(self) -> None:

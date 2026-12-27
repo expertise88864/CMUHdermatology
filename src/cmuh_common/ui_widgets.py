@@ -411,12 +411,12 @@ def _classic(root: tk.Misc, images: _Images, font: Any) -> None:
 
 
 def coloured_ground(widget: tk.Misc, name: str, ground: str, quiet: tuple[str, str, str], primary: tuple[str, str, str], ink: str,
-                    edge: str = "", *, primary_ink: str = "", ground_ink: str = "") -> None:
+                    edge: str = "", *, primary_ink: str = "", ground_ink: str = "", field_ink: str = "") -> None:
     """放在有顏色的底上的元件：`{name}.TButton`、`{name}.Primary.TButton`、
     `{name}.TCombobox`、`{name}.TSpinbox`、`{name}.TCheckbutton`。
 
     `quiet`、`primary` 是平常、滑鼠移過去、按下去的顏色；`edge` 是一般按鈕的邊，沒給就沒有。
-    字的顏色：`ink` 在一般按鈕和欄位上，`primary_ink` 在主要按鈕上，`ground_ink` 直接在底色上（核取方塊）；沒給就同 `ink`。圖沒有透明的部分，所以每種底色要自己一組。
+    字的顏色：`ink` 在一般按鈕和欄位上，`primary_ink` 在主要按鈕上，`field_ink` 在白色的欄位上，`ground_ink` 直接在底色上（核取方塊）；沒給就同 `ink`。圖沒有透明的部分，所以每種底色要自己一組。
     """
     style = ttk.Style(widget)
     images = getattr(widget.nametowidget("."), "_ui_widget_images", None)
@@ -431,11 +431,11 @@ def coloured_ground(widget: tk.Misc, name: str, ground: str, quiet: tuple[str, s
                              ("focus", images.frame(plain, theme.LINK, on=ground)), **size)
     face("Quiet", *quiet, edge)
     face("Primary", *primary)
-    face("Field", theme.SURFACE, theme.SURFACE, theme.SURFACE, edge)
+    face("Field", theme.SURFACE, theme.SURFACE, theme.SURFACE, "" if field_ink else edge)
     for kind, own in (("TButton", "Quiet"), ("Primary.TButton", "Primary"), ("TCombobox", "Field"), ("TSpinbox", "Field")):
         layout: Any = style.layout(kind)
         style.layout(f"{name}.{kind}", [(f"{name}.{own}.face", {"sticky": "nswe", "children": layout[0][1]["children"]})])
-        style.configure(f"{name}.{kind}", background=ground, foreground=primary_ink or ink if own == "Primary" else ink)
+        style.configure(f"{name}.{kind}", background=ground, foreground=(primary_ink if own == "Primary" else field_ink if own == "Field" else "") or ink)
 
     def box(fill: str, line: str, tick: str = "") -> tk.PhotoImage:
         return images.mark(fill, line, tick, on=ground)

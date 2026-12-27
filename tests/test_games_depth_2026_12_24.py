@@ -266,8 +266,10 @@ def test_the_pictures_are_drawn_and_have_their_size():
     edge = (cabinet.width - 300) // 2
     assert cabinet.getpixel((edge + 60, edge + 110))[3] == 0               # 轉輪的窗是空的，看得到後面
     assert cabinet.getpixel((edge + 150, edge + 250))[3] == 255
-    board = game_art.go_board(300, 20, 18.5, 15, (3, 7, 11), "#e6c48c", "#7a5630")
-    assert board.size == (300, 300) and sum(board.getpixel((20 + 37, 150))) < sum(board.getpixel((20 + 46, 150)))
+    board, at = game_art.go_board(300, 20, 18.5, 15, (3, 7, 11), "#e6c48c", "#7a5630")
+    assert board.width == 300 + 2 * at < board.height                                    # 有厚度，四周留影子
+    assert sum(board.getpixel((at + 20 + 37, at + 150))) < sum(board.getpixel((at + 20 + 46, at + 150)))
+    assert board.getpixel((0, 0))[3] == 0 and board.getpixel((board.width - 1, at + 150))[3] < 6        # 影子沒有被切齊
 
 
 def test_dice_roll_shows_the_real_result_when_it_stops(tk_root, tmp_path):
@@ -292,7 +294,7 @@ def test_dice_roll_shows_the_real_result_when_it_stops(tk_root, tmp_path):
 
 
 def test_a_dragged_board_gets_its_picture_when_the_window_rests(tk_root, tmp_path):
-    from cmuh_common.gomoku.ui import GomokuWindow
+    from cmuh_common.gomoku.ui import BOARD, GomokuWindow
     w = GomokuWindow(tk_root, stats_path=str(tmp_path / "r.json"))
     try:
         tk_root.update()
@@ -303,7 +305,7 @@ def test_a_dragged_board_gets_its_picture_when_the_window_rests(tk_root, tmp_pat
         while w._board[0] == first and time.monotonic() < end:
             tk_root.update()
             time.sleep(.01)
-        assert w._board[0][0] == round(604 * w.s) != first[0]
+        assert w._board[0][0] == round(BOARD * w.s) != first[0]
     finally:
         w.close()
 

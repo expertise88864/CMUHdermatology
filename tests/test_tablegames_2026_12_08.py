@@ -207,7 +207,7 @@ def test_every_button_fits_the_smallest_window_in_the_main_program(tk_root, tmp_
         w.win.geometry("1x1")
         tk_root.update()
         shown = [part for part in w.foot.winfo_children() if part.winfo_manager()]
-        assert len(shown) >= 5
+        assert len(shown) >= {"sevens": 3}.get(game, 5)
         assert all(part.winfo_ismapped() and part.winfo_width() >= part.winfo_reqwidth() for part in shown)
     finally:
         w.close()

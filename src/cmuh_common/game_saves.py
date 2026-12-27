@@ -96,11 +96,17 @@ def _store(path: str, slot: str, row: Optional[dict]) -> bool:
     return True
 
 
+def bookmark(path: str, slot: str, note: str) -> bool:
+    """進度存在別處的（戀愛小說有自己的存檔槽）：這裡只記看到哪裡，讓「繼續上次」列得出來。`note` 空白就拿掉。"""
+    return _store(path, slot, {"rev": REV, "at": round(time.time()), "note": note, "state": {}} if note else None)
+
+
 class Resumable:
     """遊戲視窗共用的進度與收起。子類別要有 `win`、`game_id`、`game`（有 `over`）。"""
     game_id = ""
     SAVE_FIELDS: tuple[str, ...] = ("game",)        # 視窗上要一起存的屬性
     SAVE_TYPES: tuple[type, ...] = ()               # `SAVE_FIELDS` 裡會出現的類別
+    SAVE_NEW: tuple[str, ...] = ()                  # 後來才加的（視窗或引擎的欄位）：舊存檔沒有就用新局的，不丟掉舊局
 
     win: Any
     game: Any
@@ -135,7 +141,10 @@ class Resumable:
     def restore(self, state: dict) -> None:
         """把 `progress` 存的放回視窗並重畫。"""
         types = {t.__name__: t for t in self.SAVE_TYPES}
-        values = {name: unpack(state[name], types) for name in self.SAVE_FIELDS}
+        values = {name: unpack(state[name], types) for name in self.SAVE_FIELDS if name in state or name not in self.SAVE_NEW}
+        for name in self.SAVE_NEW:
+            if name in vars(self.game) and name not in vars(values["game"]):
+                setattr(values["game"], name, getattr(self.game, name))
         if vars(values["game"]).keys() != vars(self.game).keys():
             raise ValueError("引擎的欄位改過了")
         self.stop_turn()

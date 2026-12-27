@@ -65,6 +65,8 @@ class RomanceWindow:
         self._cg_cache: dict = {}                  # 演出圖 → 已排好版的 PIL 圖(整個畫面大小)
         # 第二季存檔槽(使用者 2026-12-09):None = 舊版故事(進度在 romance_save.json 的 "save")
         self.slot: Optional[int] = None
+        self.bookmarks = ""                        # 「繼續上次」的清單檔；開視窗的人給
+        self._marked = ""
         self._slot_seq = 0
         self._slot_state = "ok"                    # ok / error(寫不進去)/ conflict(別的視窗存了較新的)
         self._shared_sig: Optional[str] = None     # 共用檔(結局、設定)上次寫入的內容,沒變就不重寫
@@ -197,6 +199,8 @@ class RomanceWindow:
             except Exception:  # noqa: BLE001
                 pass
         self._dialogs = []
+        if self.slot is not None and self.story is not None:
+            self._bookmark(self.slot, self.story, final=True)
         self._auto = self._skip = self._skip_held = False
         self._cancel_jobs()
         self._finish_typing(quiet=True)
@@ -263,6 +267,8 @@ class RomanceWindow:
                 state, self._slot_seq = slots.write(slots.slot_path(self.save_path, self.slot), self.story,
                                                     self._slot_seq)
                 self._slot_state = state
+                if state == "ok":
+                    self._bookmark(self.slot, self.story)
             self._save_shared()
             return
         if not self._can_save:
@@ -275,6 +281,20 @@ class RomanceWindow:
                 self._shared_sig = self._shared_now()
             return
         self._save_shared()                              # 標題畫面:沿用磁碟上的舊版進度(外審第 1 輪)
+
+    def _bookmark(self, slot: int, story: "engine.Story", final: bool = False) -> None:
+        """讓休閒頁的「繼續上次」知道看到哪一章；換章、收起時才寫。看完結局就拿掉。"""
+        note = f"{story.profile.name}　{story.chapter_title()}" if story.ending is None else ""
+        if self.bookmarks and (final or self._marked != f"{slot}{note}"):
+            from ..game_saves import bookmark
+            if bookmark(self.bookmarks, f"romance:{slot}", note):
+                self._marked = f"{slot}{note}"
+
+    def switch_to(self, slot: str) -> None:
+        """從「繼續上次」打開：直接接著看那一份。"""
+        number = int(slot.split(":")[1])
+        if self.story is None or self.slot != number:
+            self.open_slot(number)
 
     def _shared_now(self) -> str:
         import json

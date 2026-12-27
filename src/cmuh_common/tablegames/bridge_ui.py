@@ -25,10 +25,11 @@ class BridgeWindow(ScaledGameWindow):
     FX_TITLES = {"win": "這副贏了！", "loss": "這副輸了", "draw": "平分秋色"}
     SAVE_FIELDS = ("game", "total", "dealer")
     SAVE_TYPES = (br.Game, Card)
+    SAVE_NEW = ("voids",)
     FX_AGAIN = "下一副"
     FX_AGAIN_METHOD = "new_deal"
     W, H = 1040, 720
-    BG = "#1f4f3a"
+    BG = cardart.TABLE
     FELT = True
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
@@ -82,7 +83,7 @@ class BridgeWindow(ScaledGameWindow):
             pick, why = g.think_bid(0)
             name = br.bid_text(pick)
         elif g.phase == "play" and self._human_controls(g.turn):
-            pick, why = g.think_card(g.turn)
+            pick, why = g.clever_card(g.turn, self.rng)
             name = str(pick)
         else:
             return
@@ -133,7 +134,7 @@ class BridgeWindow(ScaledGameWindow):
         g = self.game
         if g.phase != "play" or self._human_controls(g.turn):
             return
-        g.play(g.turn, g.ai_card(g.turn))
+        g.play(g.turn, g.clever_card(g.turn, self.rng)[0])
         self.render()
         self._next()
 

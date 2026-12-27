@@ -36,21 +36,21 @@ def test_win_overlay_buttons_minimize_and_again(tk_root):
     fx = game_fx.ResultFx(top, cv, on_again=lambda: calls.append("again"))
     seen, move = [0], fx._move_parts
 
-    def counted():                                                # 很忙的電腦會在一次 update() 裡播完整段，要邊播邊數
-        seen.append(len(cv.find_withtag("fx")))
-        move()
+    def counted(t):                                               # 很忙的電腦會在一次 update() 裡播完整段，要邊播邊數
+        seen.append(len(fx._parts))
+        move(t)
 
     fx._move_parts = counted
     try:
         fx.show("win", title="絕殺！", detail="第 34 回合", badges=["連勝 ×3"], delay_ms=0)
         _pump(tk_root, .3)
-        deadline = time.monotonic() + 30                            # 忙碌的電腦上，彩帶會晚一點才放出來
-        while max(seen) <= 100 and time.monotonic() < deadline:
+        deadline = time.monotonic() + 5
+        while max(seen) < game_fx.PAPERS and time.monotonic() < deadline:
             _pump(tk_root, .05)
         assert fx.state == "full" and fx.active
         t = _texts(cv)
         assert "第 34 回合" in t and "連勝 ×3" in t and any("再來一局" in x for x in t)
-        assert max(seen) > 100                                    # 彩帶、光芒、大字都在
+        assert max(seen) == game_fx.PAPERS and len(cv.find_withtag("fx")) < 60    # 一小把紙片，不蓋整頁
         primary, secondary = fx._hits[0], fx._hits[1]
         assert fx.click(500, 5) and fx.state == "mini"            # 點空白處 = 看看盤面
         assert cv.find_withtag("fx") and not fx.active
@@ -92,8 +92,7 @@ def test_loss_has_cheer_and_keys_work(tk_root):
 
 
 def test_animation_stops_and_compact_goes_away(tk_root, monkeypatch):
-    monkeypatch.setattr(game_fx, "ANIM_TICKS", 6)
-    monkeypatch.setattr(game_fx, "COMPACT_TICKS", 6)
+    monkeypatch.setattr(game_fx, "LASTS", .4)
     top, cv = _canvas(tk_root, 600, 400)
     fx = game_fx.ResultFx(top, cv)
     try:
@@ -118,7 +117,6 @@ def test_works_without_pillow(tk_root, monkeypatch):
     top, cv = _canvas(tk_root, 400, 300)
     fx = game_fx.ResultFx(top, cv)
     monkeypatch.setattr(fx, "_photo", lambda *a, **k: None)
-    monkeypatch.setattr(fx, "_ray_frames", lambda *a: [])
     try:
         fx.show("win", title="完成！", delay_ms=0)
         _pump(tk_root, .2)
@@ -282,24 +280,53 @@ def test_next_spin_removes_the_previous_jackpot(tk_root, tmp_path):
         w.close()
 
 
-def test_resizing_keeps_one_small_set_of_ray_images(tk_root):
+def test_resizing_keeps_only_the_latest_pictures(tk_root):
     top, cv = _canvas(tk_root, 600, 400)
     fx = game_fx.ResultFx(top, cv)
     try:
         fx.show("win", delay_ms=0)
         _pump(tk_root, .1)
-        for wpx, hpx in ((700, 460), (1400, 1000), (2400, 1600), (800, 520)):
+        for wpx, hpx in ((700, 460), (1400, 1000), (2400, 1600), (800, 520), (260, 260)):
             cv.configure(width=wpx, height=hpx)
             tk_root.update()
             fx.redraw()
-        side, frames = fx._cache["rays"]
-        assert side <= game_fx.RAY_MAX and side % game_fx.RAY_STEP == 0 and len(frames) == 8
-        assert all(isinstance(v, tuple) and len(v) == 2 for v in fx._cache.values())   # 每種圖只留一份
-        assert len(fx._cache) <= 12
+            assert all(0 <= x1 < x2 <= wpx and 0 <= y1 < y2 <= hpx for x1, y1, x2, y2, _a in fx._hits)   # 按鈕都在畫面裡
+        assert set(fx._cache) == {"sheet", "medal"}
     finally:
         fx.dismiss()
         top.destroy()
 
+
+def test_the_card_rises_and_the_buttons_are_where_it_stops(tk_root):
+    top, cv = _canvas(tk_root)
+    fx = game_fx.ResultFx(top, cv)
+    try:
+        fx.show("loss", delay_ms=0)
+        while fx.state is None:
+            tk_root.update()
+        _pump(tk_root, .5)
+        x1, y1, x2, y2, _act = fx._hits[0]
+        box = cv.bbox("fx_card")
+        assert fx._down == 0 and box[0] < x1 and box[3] > y2 and box[1] > 200      # 桌面上半部看得見
+        fx.redraw()                                                                 # 桌面重畫：卡片在原地，不再升一次
+        assert cv.bbox("fx_card") == box
+    finally:
+        fx.dismiss()
+        top.destroy()
+
+
+def test_no_motion_when_windows_animations_are_off(tk_root, monkeypatch):
+    monkeypatch.setattr(game_fx, "_calm", lambda: True)
+    top, cv = _canvas(tk_root)
+    fx = game_fx.ResultFx(top, cv)
+    try:
+        fx.show("win", delay_ms=0)
+        while fx.state is None:
+            tk_root.update()
+        assert fx._parts == [] and fx._down == 0
+    finally:
+        fx.dismiss()
+        top.destroy()
 
 def test_escape_hides_the_window_and_the_scene_is_still_there_afterwards(tk_root, tmp_path):
     from cmuh_common.tablegames.xiangqi_ui import XiangqiWindow

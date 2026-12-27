@@ -131,16 +131,36 @@ class Game:
         c = col or 0
         return clues([1 if m == 1 else 0 for m in self.marks[c::self.w]]) == self.cols[c]
 
-    def hint(self) -> Optional[int]:
-        """改正一格(先改錯的,再塗一格該塗的)。用了提示這局不列入最佳時間。"""
+    def _lines(self) -> list:
+        """(哪一排, 那一排的數字, 那一排的格子)。"""
+        return ([(f"第 {r + 1} 列", self.rows[r], range(r * self.w, (r + 1) * self.w)) for r in range(self.h)]
+                + [(f"第 {c + 1} 行", self.cols[c], range(c, self.h * self.w, self.w)) for c in range(self.w)])
+
+    def why(self) -> Optional[tuple]:
+        """現在最好想的一格:(格子, 塗黑 1 或打叉 2, 為什麼)。先改做錯的,再找只看一排就確定的。"""
         for i, (m, s) in enumerate(zip(self.marks, self.solution, strict=True)):
-            if m == 1 and not s:
-                self.marks[i] = 2
-                self.hinted = True
-                return i
-        for i, (m, s) in enumerate(zip(self.marks, self.solution, strict=True)):
-            if s and m != 1:
-                self.marks[i] = 1
-                self.hinted = True
-                return i
-        return None
+            if (m == 1 and not s) or (m == 2 and s):
+                return i, 1 if s else 2, f"第 {i // self.w + 1} 列第 {i % self.w + 1} 格{'應該塗黑，不是打叉' if s else '不該塗黑'}，先改過來。"
+        known = [{0: -1, 1: 1, 2: 0}[m] for m in self.marks]
+        best: Optional[tuple] = None
+        for name, clue, cells in self._lines():
+            line = [known[i] for i in cells]
+            found = _solve_line(line, clue) or line
+            new = [(i, v) for i, was, v in zip(cells, line, found, strict=True) if was < 0 <= v]
+            black = [i for i, v in new if v]
+            if new and (best is None or (bool(black), len(new)) > best[0]):       # 能塗黑的、一次確定最多格的那一排最好看懂
+                best = (bool(black), len(new)), name, clue, black[0] if black else new[0][0], bool(black), len(new)
+        if best is None:
+            return None
+        _rank, name, clue, i, paint, count = best
+        spot = f"第 {i % self.w + 1} 格" if name.endswith("列") else f"第 {i // self.w + 1} 格"
+        more = f"（這一排還有 {count - 1} 格也能確定）" if count > 1 else ""
+        return i, 1 if paint else 2, f"看{name}「{' '.join(map(str, clue))}」：不管怎麼排，{spot}一定{'是黑的' if paint else '是空的'}。{more}"
+
+    def hint(self) -> Optional[tuple]:
+        """照 `why` 做一格,回傳同樣的內容。用了提示這局不列入最佳時間。"""
+        step = self.why()
+        if step is not None:
+            self.marks[step[0]] = step[1]
+            self.hinted = True
+        return step

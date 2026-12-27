@@ -13,20 +13,34 @@ from . import cardart, game_art, ui_widgets
 from . import ui_theme as theme
 
 FONT = "Microsoft JhengHei UI"
+WOOD_SHADE = "#2b1e17"                      # 說明列：桌子前緣的深木色
+LOW = "#f2b06a"                             # 名牌上要注意的字（快出完了）
 LIFT = 9                                    # 滑鼠移過去，牌往上浮多少
 _SLIDE_MS, _FRAME_MS = 180, 15
 
 
 # ── 下方的說明列 ──────────────────────────────────────────────────────
 
-def foot_bar(win: Any, kd: float, shade: str = "") -> tuple[Any, Any]:
+def foot_bar(win: Any, kd: float, shade: str = "", one_line: bool = False) -> tuple[Any, Any]:
     """一行說明，下面一列按鈕；回傳 (說明的標籤, 按鈕列)。說明再長也不會把按鈕擠出視窗。
+
+    `one_line`：按鈕少的遊戲，說明在左、按鈕在右排成一行；說明太長會折成兩行，高度不變。
 
     `shade` 是桌面的顏色：說明列接著同一個顏色，不會像桌子下面多一條白紙。
     """
     name = ground(win, shade or theme.SURFACE)
     box = ttk.Frame(win, padding=(int(14 * kd), int(8 * kd), int(12 * kd), int(10 * kd)), style=f"{name}.TFrame")
     box.pack(side="bottom", fill="x")
+    if one_line:
+        box.configure(padding=(int(20 * kd), int(12 * kd), int(16 * kd), int(12 * kd)))
+        box.columnconfigure(0, weight=1)
+        box.rowconfigure(0, minsize=int(44 * kd))
+        message = ttk.Label(box, text="", font=(FONT, 12), padding=0, style=f"{name}.TLabel")
+        message.grid(row=0, column=0, sticky="w")
+        foot = ttk.Frame(box, style=f"{name}.TFrame")
+        foot.grid(row=0, column=1, sticky="e", padx=(int(12 * kd), 0))
+        box.bind("<Configure>", lambda e: message.configure(wraplength=max(120, e.width - foot.winfo_reqwidth() - int(52 * kd))))
+        return message, foot
     message = ttk.Label(box, text="", font=(FONT, 11), padding=0, wraplength=int(520 * kd), style=f"{name}.TLabel")
     message.pack(side="top", anchor="w")
     foot = ttk.Frame(box, style=f"{name}.TFrame")
@@ -42,7 +56,9 @@ def ground(win: Any, shade: str) -> str:
     style.configure(f"{name}.TFrame", background=shade)
     style.configure(f"{name}.TLabel", background=shade, foreground="#f6ecd8" if dark else theme.INK)
     if dark:
-        ui_widgets.coloured_ground(win, name, shade, ("#f5ebd6", "#fffaf0", "#e2d3b4"), ("#eebb4a", "#f8cf6e", "#d29f2e"), "#3f2f25", ground_ink="#f6ecd8")
+        plain, over, down, edge = (cardart._mix(shade, "#fff5e1", part) for part in (.09, .19, .04, .27))
+        ui_widgets.coloured_ground(win, name, shade, (plain, over, down), ("#e9bc62", "#f4cd7c", "#cfa24a"), "#f1e7d3", edge,
+                                   primary_ink="#33240a", ground_ink="#f6ecd8", field_ink=theme.INK)
     else:
         over, down, edge = (cardart._mix(shade, "#000000", part) for part in (.03, .1, .16))
         ui_widgets.coloured_ground(win, name, shade, ("#ffffff", over, down), ("#35699a", "#234e75", "#1b3d5c"), theme.INK, edge,
@@ -60,13 +76,45 @@ def put_on(part: Any, name: str) -> None:
 
 
 def foot_shade(ground: str, felt: object) -> str:
-    """說明列的顏色：木桌是桌邊的深木色，絨布桌深一點，其他和背景一樣。"""
-    return "#3a2313" if felt == "wood" else cardart._mix(ground, "#000000", .3) if felt else ground
+    """說明列的顏色：有桌子的是桌子前緣的深木色，其他和背景一樣。"""
+    return WOOD_SHADE if felt else ground
 
 
 def foot_style(foot: Any, kind: str = "TButton") -> str:
     """放在說明列裡的東西要用的樣式：圓角外面才會是說明列的顏色。"""
     return str(foot.cget("style")).replace("TFrame", kind)
+
+
+class More:
+    """「更多」按鈕：不常按的都收在這裡。`fill(選單)` 每次打開前重新填。"""
+
+    def __init__(self, win: Any, foot: Any, fill: Callable[[tk.Menu], None]) -> None:
+        self._fill, self._font = fill, (FONT, 11)
+        self.menu = tk.Menu(win, tearoff=0, font=self._font)
+        self._button = ttk.Button(foot, text="更多", command=self.open, width=6, style=foot_style(foot))
+        self._button.pack(side="right", padx=(0, 6))
+
+    def refill(self) -> tk.Menu:
+        self.menu.delete(0, "end")
+        for child in self.menu.winfo_children():
+            child.destroy()
+        self._values: list[tk.StringVar] = []                              # 沒留著的話，打勾會不見
+        self._fill(self.menu)
+        return self.menu
+
+    def open(self) -> None:
+        menu = self.refill()
+        menu.update_idletasks()
+        menu.tk_popup(self._button.winfo_rootx(), max(0, self._button.winfo_rooty() - menu.winfo_reqheight() - 4))
+
+    def choices(self, title: str, options: dict[Any, str], now: Any, pick: Callable[[Any], None]) -> None:
+        """一個子選單，現在用的那一項打勾。"""
+        sub = tk.Menu(self.menu, tearoff=0, font=self._font)
+        value = tk.StringVar(sub, str(now))
+        self._values.append(value)
+        for key, name in options.items():
+            sub.add_radiobutton(label=name, value=key, variable=value, command=lambda key=key: pick(key))
+        self.menu.add_cascade(label=f"{title}：{options.get(now, '')}", menu=sub)
 
 
 # ── 滑鼠移過去 ────────────────────────────────────────────────────────
@@ -194,29 +242,53 @@ def _portrait(seat: int, size: int) -> Any:
     return game_art._cached("portrait", make, seat, size)
 
 
-def _seat_plate(w: int, h: int, turn: bool, shade: str) -> Any:
+def _halo(size: int, turn: bool) -> Any:
+    """圓臉後面：平常是影子；輪到誰，誰就有一圈金邊和一小片暖光。"""
     def make() -> Any:
-        edge = "#f0c14b" if turn else cardart._mix(shade, "#ffffff", .28)
-        big, _pad, k = game_art._plate(w, h, cardart._mix(shade, "#ffffff", .1), cardart._mix(shade, "#000000", .12), edge, h / 2, 2, turn)
-        return game_art._small(big, k)
-    return game_art._cached("seat", make, w, h, turn, shade)
+        from PIL import Image, ImageDraw, ImageFilter
+        n, middle, r = size * 3, size * 1.5, size / 2
+        out = Image.new("RGBA", (n, n))
+        if turn:
+            glow = Image.new("RGBA", (n, n), (*cardart._rgb("#ffe2a4"), 0))
+            glow.putalpha(cardart._lamp(n, n, middle, middle, middle, middle, .42))
+            out.alpha_composite(glow)
+        shade = Image.new("L", (n, n))
+        ImageDraw.Draw(shade).ellipse((middle - r, middle - r + size * .06, middle + r, middle + r + size * .06), fill=150)
+        dark = Image.new("RGBA", (n, n), (4, 9, 8, 0))
+        dark.putalpha(shade.filter(ImageFilter.GaussianBlur(size * .06)))
+        out.alpha_composite(dark)
+        if turn:
+            k = 4
+            ring = Image.new("L", (n * k, n * k))
+            edge = (r + size * .055) * k
+            ImageDraw.Draw(ring).ellipse((middle * k - edge, middle * k - edge, middle * k + edge, middle * k + edge), fill=255)
+            out.paste(cardart._rgb("#e9bc62"), (0, 0), ring.resize((n, n), Image.Resampling.LANCZOS))
+        return out
+    return game_art._cached("halo", make, size, turn)
 
 
 def seat(win: Any, x: float, y: float, w: float, number: int, name: str, note: str, count: str = "", *, turn: bool = False,
-         shade: str = "#164a35") -> None:
-    """一個人的名牌：小蟎、名字、一行說明，右邊是張數或分數。輪到誰，誰的名牌就有金邊。"""
-    canvas, h = win.cv, SEAT_H
-    wpx, hpx = cardart.px(win, w), cardart.px(win, h)
-    if not cardart.draw_image(win, x, y, _seat_plate(wpx, hpx, turn, shade), wpx):
-        canvas.create_rectangle(x, y, x + w, y + h, fill=shade, outline="#f0c14b" if turn else "#7fa893")
-    left = x + h + 4 if portrait(win, x + 4, y + 4, number, h - 8) else x + 14
-    bright = "#ffe082" if turn else "#ffffff"
-    middle = y + h / 2
-    canvas.create_text(left, middle - (9 if note else 0), text=name, anchor="w", fill=bright, font=(FONT, win.fs(11.5), "bold"))
-    if note:
-        canvas.create_text(left, middle + 10, text=note, anchor="w", fill="#c4dccf", font=(FONT, win.fs(8.5)))
+         right: bool = False, note_ink: str = "") -> None:
+    """一個人：圓臉、名字、一行說明，名字旁邊是分數。`right`：靠右排，臉在最右邊。輪到誰，誰的臉有金邊和暖光。"""
+    canvas, size = win.cv, SEAT_H - 2
+    side = x + w - size if right else x
+    try:
+        cardart.draw_centred(win, side + size / 2, y + size / 2, _halo(cardart.px(win, size), turn))
+    except ImportError:                             # 沒有 Pillow：只有字
+        pass
+    if not portrait(win, side, y, number, size):
+        canvas.create_oval(side, y, side + size, y + size, outline="#e9bc62" if turn else "#7fa893", width=2)
+    way, anchor = (-1, "e") if right else (1, "w")
+    at = side - 11 if right else side + size + 11
+    middle = y + size / 2
+    title = canvas.create_text(at, middle - (10 if note else 0), text=name, anchor=anchor, fill="#ffe2a4" if turn else "#fbf5e6",
+                               font=(FONT, win.fs(12), "bold"))
     if count:
-        canvas.create_text(x + w - 16, middle, text=count, anchor="e", fill=bright, font=(FONT, win.fs(12), "bold"))
+        left, _top, end, _bottom = canvas.bbox(title)               # 這時還沒放大：量到的是字的實際大小
+        canvas.create_text(at + way * ((end - left) / win.s + 9), middle - (10 if note else 0), text=count, anchor=anchor, fill="#e9bc62",
+                           font=(FONT, win.fs(12), "bold"))
+    if note:
+        canvas.create_text(at, middle + 12, text=note, anchor=anchor, fill=note_ink or "#c6d6c9", font=(FONT, win.fs(9)))
 
 
 # ── 按鈕 ──────────────────────────────────────────────────────────────

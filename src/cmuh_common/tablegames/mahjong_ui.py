@@ -36,7 +36,7 @@ class MahjongWindow(ScaledGameWindow):
             return "自摸！" if g.self_drawn or g.loser is None else "胡了！"
         return "放槍了" if g.loser == 0 else "被自摸了" if g.self_drawn else "別家胡了"
     W, H = 1120, 760
-    BG = "#1e5a45"
+    BG = cardart.TABLE
     FELT = True
     TEXT = 1.12
 
@@ -101,10 +101,16 @@ class MahjongWindow(ScaledGameWindow):
         if g.phase == "claim" and g.last_discard is not None:
             who, t = g.last_discard
             if who != 0 and g.claim_options(0):
-                self.say(f"{mj.NAMES[who]}打了「{mj.tile_name(t)}」：要的話按上面的按鈕，不要按「過」。")
+                if g.robbing:
+                    self.say(f"{mj.NAMES[who]}要加槓「{mj.tile_name(t)}」，正好是你等的牌：可以搶槓胡。")
+                else:
+                    self.say(f"{mj.NAMES[who]}打了「{mj.tile_name(t)}」：要的話按上面的按鈕，不要按「過」。")
                 self.render()
                 return
-            self.later(AI_DELAY_MS, lambda: self.resolve(None))
+            if any(g.ai_claim(p) for p in range(1, mj.PLAYERS) if p != who):
+                self.later(AI_DELAY_MS, lambda: self.resolve(None))
+            else:                                       # 沒有人要：不用等，下一家直接摸牌
+                self.resolve(None)
             return
         if g.turn == 0:
             extra = "（可以自摸！）" if g.can_self_win(0) else ""
@@ -311,7 +317,7 @@ class MahjongWindow(ScaledGameWindow):
         for p, (ax, ay, per) in areas.items():
             for k, t in enumerate(g.discards[p]):
                 x, y = ax + (k % per) * SW, ay + (k // per) * SH
-                glow = last is not None and last[0] == p and k == len(g.discards[p]) - 1
+                glow = last is not None and not g.robbing and last[0] == p and k == len(g.discards[p]) - 1
                 self._tile(x, y, t, SW, SH, glow=glow, tag="fresh" if glow else "")
         self._seats()
         if g.over and g.winner is not None:

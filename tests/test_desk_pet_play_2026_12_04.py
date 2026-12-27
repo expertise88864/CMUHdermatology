@@ -269,40 +269,26 @@ def test_peek_at_free_edge_and_caught_when_user_returns(tk_root, tmp_path, monke
 
 # ── 8. 門診心情 ───────────────────────────────────────────────────────
 
-def test_busy_clinic_sweats_and_session_done_flops(tk_root, tmp_path, monkeypatch):
-    ctl, clock, box = _ctl(tk_root, tmp_path, [_rs(waiting=18)], now=_at(9), monkeypatch=monkeypatch)
+def test_a_busy_clinic_is_quiet_and_flopping_still_works(tk_root, tmp_path, monkeypatch):
+    ctl, clock, box = _ctl(tk_root, tmp_path, [_rs(waiting=3)], now=_at(9), monkeypatch=monkeypatch)
     try:
         v = _one(ctl)
-        assert ctl.clinic_busy                                # 剛開程式:只記下,不說
-        assert not any("好多人" in t for t in _said(v))
-        clock.t = _at(9, 1)
-        ctl._poll_status()
-        assert not any("好多人" in t for t in _said(v))        # 同一節只說一次(已記下)
-        box["statuses"] = [_rs(waiting=4)]
-        ctl._poll_status()
-        assert not ctl.clinic_busy
         v.said_log = []
+        box["statuses"] = [_rs(waiting=20)]
+        for minute in (1, 2):
+            clock.t = _at(9, minute)
+            ctl._poll_status()
+        ctl._chat()
+        assert _said(v) == []                                  # 人很多：不說話、不冒汗
         box["statuses"] = [_rs(waiting=0, closed=True)]
         clock.t = _at(11, 50)
         ctl._poll_status()
-        assert any("看完" in t for t in _said(v))
+        assert len(_said(v)) == 1
         v.state = "idle"
         ctl._flop()
         assert v.state == "flop" and v.look().sy < 1
         ctl.pat(v)
         assert v.state != "flop"
-    finally:
-        ctl.shutdown()
-
-
-def test_busy_line_said_once_when_clinic_gets_busy(tk_root, tmp_path, monkeypatch):
-    ctl, clock, box = _ctl(tk_root, tmp_path, [_rs(waiting=3)], now=_at(9), monkeypatch=monkeypatch)
-    try:
-        v = _one(ctl)
-        box["statuses"] = [_rs(waiting=20)]
-        ctl._poll_status()
-        ctl._poll_status()
-        assert sum("好多人在等" in t for t in _said(v)) == 1
     finally:
         ctl.shutdown()
 

@@ -18,9 +18,10 @@ from .desk_pet.card import PetCard
 from .game_launcher import DAILY, GAMES, Launcher
 from .ui_layout import PAGE_WIDTH, Columns, ScrollArea
 
-GROUPS = (("牌類", ("bigtwo", "pickred", "sevens", "colorcard", "mahjong", "bridge")),
+GROUPS = (("牌類", ("bigtwo", "pickred", "sevens", "mahjong", "bridge")),
           ("棋類與益智", ("minesweeper", "gomoku", "xiangqi", "checkers", "sudoku", "nonogram")),
-          ("故事與運氣", ("romance", "deduction", "dicepoker", "slots")))
+          ("故事與運氣", ("romance", "deduction", "dicepoker")))
+MORE = ("colorcard", "slots")                      # 平常收在最下面的「更多遊戲」（使用者 2026-12-27）
 _LOOK_EVERY_MS = 3000
 _RESUME_MOST = 3
 
@@ -71,17 +72,36 @@ class LeisurePage(ScrollArea):
         for title, group in GROUPS:
             ttk.Label(body, text=title, font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(
                 anchor="w", pady=(fonts.px(14), fonts.px(6)))
-            grid = _TileGrid(body, fonts.px(172), fonts.px(12))
-            grid.pack(fill="x")
-            for game_id in group:
-                self._tiles[game_id] = tile = GameTile(grid, fonts, GAMES[game_id].name, lambda g=game_id: self._games.open(g))
-                grid.add(tile)
+            self._grid(body, group).pack(fill="x")
+        more = ttk.Frame(body)
+        more.pack(fill="x", pady=(fonts.px(16), 0))
+        self._more = ttk.Button(more, command=self._toggle_more)
+        self._more.pack(anchor="w")
+        self._more_grid = self._grid(more, MORE)
+        self._toggle_more(False)
         _pictures_row(body)
         self.follow_wheel()
         self._waiting = list(self._tiles)
         self.after(30, self._next_picture)              # 還沒打開這一頁也先畫，打開時就都有了
         self.bind("<Map>", lambda _e: self._look())
         self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
+
+    def _grid(self, parent: ttk.Frame, group: tuple[str, ...]) -> _TileGrid:
+        fonts = self._fonts
+        grid = _TileGrid(parent, fonts.px(172), fonts.px(12))
+        for game_id in group:
+            self._tiles[game_id] = tile = GameTile(grid, fonts, GAMES[game_id].name, lambda g=game_id: self._games.open(g))
+            grid.add(tile)
+        return grid
+
+    def _toggle_more(self, show: bool | None = None) -> None:
+        show = not self._more_grid.winfo_manager() if show is None else show
+        self._more.configure(text="收起" if show else f"更多遊戲（{len(MORE)}）")
+        if show:
+            self._more_grid.pack(fill="x", pady=(self._fonts.px(10), 0))
+        else:
+            self._more_grid.pack_forget()
+        self.follow_wheel()
 
     def _list_card(self, column: ttk.Frame, title: str) -> ttk.Frame:
         fonts = self._fonts
@@ -141,14 +161,14 @@ class LeisurePage(ScrollArea):
         self._fill_daily(daily)
         playing = {slot.split(":")[0] for slot in halfway}
         for game_id, tile in self._tiles.items():
-            tile.note("下到一半" if game_id in playing else records.get(game_id) or GAMES[game_id].note, game_id in playing)
+            tile.note(("看到一半" if game_id == "romance" else "下到一半") if game_id in playing else records.get(game_id) or GAMES[game_id].note, game_id in playing)
         self.follow_wheel()
 
     def _fill_resume(self, rows: list[tuple[str, str, str, str]]) -> None:
         _clear(self._resume)
         if not rows:
             self._line(self._resume, 0, "", "沒有下到一半的遊戲。今天可以試試：")
-            others = [game_id for game_id in GAMES if game_id not in DAILY]
+            others = [game_id for game_id in GAMES if game_id not in DAILY and game_id not in MORE]
             first = date.today().toordinal() * 2 % len(others)
             for n, game_id in enumerate((others[first], others[(first + 1) % len(others)]), 1):
                 line = self._line(self._resume, n, GAMES[game_id].name, GAMES[game_id].note)

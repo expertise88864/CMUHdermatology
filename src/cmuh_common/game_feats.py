@@ -48,10 +48,18 @@ def _triple(w: Any, _result: str) -> bool:
     return len(set(w.machine.reels)) == 1
 
 
+def _came_back(w: Any) -> bool:
+    """大老二三局一場：第三局開始前只有你墊底，最後總分最高。"""
+    match = getattr(w, "match", None)
+    return match is not None and match.over and match.result() == "win" and match.before[0] < min(match.before[1:])
+
+
 FEATS = (
     Feat("bigtwo_win", "bigtwo", "先走一步", "贏一局", _won),
     Feat("bigtwo_shut", "bigtwo", "關門", "贏的時候，有一家還剩 10 張以上", _when(lambda w: max(map(len, w.game.hands)) >= 10)),
     Feat("bigtwo_hard", "bigtwo", "牌桌老手", "贏過「困難」", _beat("hard")),
+    Feat("bigtwo_turn", "bigtwo", "逆轉", "三局一場，第三局開始前墊底，最後贏了", lambda w, _r: _came_back(w)),
+    Feat("bigtwo_fold", "bigtwo", "見好就收", "靠收手少扣 10 分以上", lambda w, _r: getattr(getattr(w, "match", None), "saved", 0) >= 10),
     Feat("pickred_win", "pickred", "開張大吉", "贏一局", _won),
     Feat("pickred_90", "pickred", "滿江紅", "一局拿到 90 分", _when(lambda w: w.game.score(0) >= 90)),
     Feat("sevens_win", "sevens", "接龍高手", "贏一局", _won),

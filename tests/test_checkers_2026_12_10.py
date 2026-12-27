@@ -101,7 +101,7 @@ def test_turn_limit_is_a_draw():
 
 
 @pytest.mark.parametrize("n", [2, 3])
-@pytest.mark.parametrize("level", ["easy", "normal", "hard"])
+@pytest.mark.parametrize("level", ["easy", "normal"])
 def test_computer_games_always_finish_with_a_winner(n, level):
     for seed in range(3):
         g = ck.Game(n, level, random.Random(seed))
@@ -123,7 +123,6 @@ def test_harder_levels_are_stronger():
             w += g.winner == first
         return w
     assert duel("normal", "easy") >= 7
-    assert duel("hard", "easy") >= 7
 
 
 def test_records_list_and_leisure_button_include_checkers():
@@ -182,8 +181,8 @@ def test_window_undo_hint_and_options(tk_root, tmp_path):
         assert not g.history and g.turn == 0
         w.hint()
         assert w.hinted and w.hint_mv and w.sel == w.hint_mv[0]
-        w.set_option(players=3, level="hard")
-        assert len(w.game.players) == 3 and w.game.level == "hard" and not w.hinted
+        w.set_option(players=3, level="easy")
+        assert len(w.game.players) == 3 and w.game.level == "easy" and not w.hinted
     finally:
         w.close()
 
@@ -197,7 +196,7 @@ def test_window_full_game_waves_then_records_and_shows_result(tk_root, tmp_path)
             if g.over:
                 break
             if g.turn == 0:
-                w._move(*g.suggest("hard"))
+                w._move(*g.suggest("normal"))
         w.finish_animations()
         assert g.over and w.recorded and w.wave is None
         row = json.load(open(tmp_path / "r.json", encoding="utf-8"))["checkers"]
@@ -220,7 +219,7 @@ def test_hinted_game_is_not_recorded(tk_root, tmp_path):
             if g.over:
                 break
             if g.turn == 0:
-                w._move(*g.suggest("hard"))
+                w._move(*g.suggest("normal"))
         w.finish_animations()
         assert g.over and not os.path.exists(tmp_path / "r.json")
     finally:

@@ -82,6 +82,7 @@ class CheckersWindow(ScaledGameWindow):
 
     def resumed(self) -> None:
         self.sel, self.hint_mv, self.recorded, self._waved, self._streak = None, None, False, False, 0
+        self.level = self.level if self.level in ck.LEVELS else "normal"       # 舊存檔可能是「困難」
         self.render()
         self._next()
 
@@ -202,7 +203,7 @@ class CheckersWindow(ScaledGameWindow):
         g = self.game
         if g.over or self.busy or g.turn != 0:
             return
-        self.hint_mv = g.suggest("hard")
+        self.hint_mv = g.suggest("normal")
         self.hinted = True
         self.sel = self.hint_mv[0] if self.hint_mv else None
         self.render()
@@ -431,7 +432,7 @@ class CheckersWindow(ScaledGameWindow):
             game_table.button(self, x0 + 18 + k * 142, 66, 134, 38, name, lambda n=n: self.set_option(players=n), on=n == self.n_players)
         game_table.heading(self, x0 + 18, 136, "難度")
         for k, (lv, name) in enumerate(ck.LEVELS.items()):
-            game_table.button(self, x0 + 18 + k * 94, 154, 88, 38, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
+            game_table.button(self, x0 + 18 + k * 142, 154, 134, 38, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
         game_table.heading(self, x0 + 18, 236, "到家進度")
         d = cardart.px(self, 22)
         for k, p in enumerate(g.players):

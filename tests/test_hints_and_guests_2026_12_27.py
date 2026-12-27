@@ -41,7 +41,9 @@ def test_every_step_is_right_and_its_reason_is_true(level):
     grid = list(puzzle)
     while (step := sudoku.next_step(grid, solution)) is not None:
         assert not grid[step.cell] and step.value == solution[step.cell]
-        if "只剩這一格能放" in step.why:
+        if "所以" in step.why:                              # 先刪候選數：那幾格真的只剩說的那些數字，見 test_fair_hints
+            assert level == "hard" and step.around
+        elif "只剩這一格能放" in step.why:
             assert [i for i in step.around if not grid[i] and step.value in sudoku.candidates(grid, i)] == [step.cell]
         elif "只剩" in step.why:
             assert sudoku.candidates(grid, step.cell) == {step.value}

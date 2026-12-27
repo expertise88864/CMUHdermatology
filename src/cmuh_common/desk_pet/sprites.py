@@ -93,6 +93,7 @@ class Look:
     feet: str = ""
     acc: str = ""
     crack: bool = False        # 蛋快孵化的裂痕
+    pose: str = ""             # 另外的姿勢，見 `poses`；空的是平常四隻腳站著
 
 
 @dataclass
@@ -157,6 +158,7 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     st = catalog.STAGES[look.stage]
     v = catalog.VARIETY_BY_ID.get(look.variety, catalog.VARIETIES[0])
     R, Lt, n = st.R, st.Lt, st.legs
+    lying = look.pose == "loaf"                      # 趴著：腳收在身體下面
     if v.short:
         Lt = max(3, _r(Lt * .5))
         R += .5
@@ -270,7 +272,7 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     ft = catalog.ITEM_BY_ID.get(look.feet) if look.feet else None
     sock = ft is not None and "5" in ft.colors
     shoe = ft is not None and "7" in ft.colors
-    for k in range(n):
+    for k in range(0 if lying else n):
         lx = _r(hx - R * 1.55 + (R * 2.05) * k / (n - 1))
         lift = look.walk and ((k + look.frame) % 2 == 1)
         foot_y = YB + 1 if lift else YB + 2
@@ -335,6 +337,10 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
         g.set(mx, my, "m")
         g.set(mx + 1, my, "m")
         g.set(mx, my + 1, "t")
+    elif mood == "sad":
+        g.set(mx + 1, my, "m")
+        g.set(mx, my + 1, "m")
+        g.set(mx + 2, my + 1, "m")
     elif big:
         g.set(mx, my, "m")
         g.set(mx + 1, my + 1, "m")
@@ -403,14 +409,22 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
 
 def render(look: Look) -> Sprite:
     """產生一張寵物圖（朝右）。"""
+    from . import poses
     g = _Grid(GW, GH)
-    if look.stage == 0:
+    draw = poses.DRAW.get(look.pose)
+    if draw is not None:
+        draw(g, look)
+    elif look.stage == 0:
         _egg(g, look)
     else:
         _body(g, look)
     pal = palette_for(look)
+    if look.pose == poses.PILLOW:
+        pal.update(poses.PILLOW_COLOURS)
     item_outline = pal["o"]
     px = []
+    if look.pose == poses.LOAF:                          # 沒有腳，整隻往下兩格貼著地面
+        g.a = [None] * (GW * 2) + g.a[:-GW * 2]
     for c in g.a:
         if c is None:
             px.append(None)

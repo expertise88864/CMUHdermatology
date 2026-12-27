@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import random
 from collections import deque
 from dataclasses import dataclass
@@ -202,4 +203,4 @@ class Board:
 
 def daily_seed(day: str) -> int:
     """每日挑戰:同一天每台電腦都是同一盤。"""
-    return sum(ord(c) * (i + 7) for i, c in enumerate(day)) * 7919 + 20261204
+    return int.from_bytes(hashlib.sha256(f"cmuh-mines|{day}".encode()).digest()[:6], "big")

@@ -61,6 +61,10 @@ def save(at, note, day=""):
 
 def test_every_game_has_a_tile_a_picture_and_opens_when_clicked(tk_root, conf, opened):
     page = build(tk_root)
+    assert not page._more_grid.winfo_manager() and page._more.cget("text") == "更多遊戲（2）"       # 換色接龍、拉霸平常收著
+    page._more.invoke()
+    tk_root.update()
+    assert page._more_grid.winfo_ismapped() and page._more.cget("text") == "收起"
     assert sorted(page._tiles) == sorted(game_launcher.GAMES) == sorted(game_pictures._DRAW)
     for game_id, tile in page._tiles.items():
         assert tile.title == game_launcher.GAMES[game_id].name and tile._photo.width() > 100

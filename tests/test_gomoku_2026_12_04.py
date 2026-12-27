@@ -320,9 +320,12 @@ def test_two_player_mode_and_board_options(tk_root, tmp_path):
     w, path = _window(tk_root, tmp_path, opponent="two")
     try:
         assert not w.vs_ai
-        buttons = len([box for box in w.hits if box[0] > UI.PANEL_X])
+        def menu() -> list[str]:
+            m = w.more.refill()
+            return [m.entrycget(i, "label").split("：")[0] for i in range(m.index("end") + 1) if m.type(i) != "separator"]
+        assert menu() == ["對手", "怎樣算贏", "棋盤", "棋子", "紀錄", "規則", "全螢幕"]      # 兩人對下時不能選執子
         w.set_option(level="easy")
-        assert len([box for box in w.hits if box[0] > UI.PANEL_X]) == buttons + 2      # 兩人對下時不能選執子
+        assert menu()[:2] == ["對手", "執子"] and not [box for box in w.hits if box[0] > UI.PANEL_X]     # 設定不在畫面上
         w.set_option(level="two")
         assert w.play(0) and w.play(1) and not w.thinking and len(w.game.moves) == 2
         w.undo()
@@ -411,13 +414,14 @@ def test_hinted_win_replayed_after_undo_rewards_pet_once(tk_root, tmp_path):
 
 def test_board_scales_with_window_and_fullscreen(tk_root, tmp_path):
     """使用者 2026-12-08:棋盤太小、要能全螢幕。棋盤跟著視窗放大，點哪裡就下在哪裡。"""
+    from cmuh_common.gomoku import ui as UI
     w, _path = _window(tk_root, tmp_path, opponent="two")
     try:
         tk_root.update()
         small = w.s
         w.win.geometry(f"{w.win.winfo_width() + 120}x{w.win.winfo_height() + 90}")
         _pump(tk_root, .4)
-        assert w.s > small and w._board[0][0] == round(604 * w.s)
+        assert w.s > small and w._board[0][0] == round(UI.BOARD * w.s)
         for i in (0, w.game.idx(7, 7), w.game.idx(14, 14)):
             w.click_at(*w._xy(i))
         assert w.game.moves == [0, w.game.idx(7, 7), w.game.idx(14, 14)]

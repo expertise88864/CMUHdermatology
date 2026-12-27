@@ -79,6 +79,8 @@ class Launcher:
                            **{key: get_conf_path(file) for key, file in game.files.items()})
             if game.keeps:
                 window.keep_progress(get_conf_path(SAVES_FILE))
+            elif hasattr(window, "bookmarks"):
+                window.bookmarks = get_conf_path(SAVES_FILE)
             window.win.bind("<Unmap>", lambda e, top=window.win: self._closed(e, top), add="+")
             self._windows[game_id] = window
             return window

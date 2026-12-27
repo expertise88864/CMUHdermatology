@@ -6,10 +6,12 @@
 """
 from __future__ import annotations
 
+import math
 import random
 from typing import Any, NamedTuple
 
 from . import bigtwo, pickred, sevens
+from .match import Match, points
 
 LEVELS = {"easy": "簡單", "normal": "普通", "hard": "困難"}
 _CARELESS = 0.45                    # 簡單：這個比例隨手出
@@ -74,17 +76,30 @@ def _turns(hand: list) -> float:
     return turns
 
 
+_NOBODY = Friend("你", "", 0.0, .5)          # 給你的提示：不帶任何牌友的個性
+
+
+def advice(game: bigtwo.Game, level: str) -> list | None:
+    """大老二給你的提示，跟著難度走：選困難就用困難的算法。None = 過。"""
+    return _pick(game, 0, "hard" if level == "hard" else "normal", random.Random(0), _NOBODY)
+
+
 def _bigtwo(game: bigtwo.Game, p: int, level: str, rng: random.Random, friend: Friend) -> None:
-    hand = game.hands[p]
-    options = [c for c in bigtwo.combos(hand) if game.legal(p, c)]
+    cards = _pick(game, p, level, rng, friend)
+    if (cards is None or not game.play(p, cards)) and not game.pass_turn(p):
+        game.play(p, min(game.options(p), key=bigtwo.rank_key))
+
+
+def _pick(game: bigtwo.Game, p: int, level: str, rng: random.Random, friend: Friend) -> list | None:
+    """這一手出什麼；None = 過。"""
+    hand, options = game.hands[p], game.options(p)
     if not options:
-        game.pass_turn(p)
-        return
-    fewest = min(len(h) for i, h in enumerate(game.hands) if i != p)
+        return None
+    fewest = min(game.rivals(p))
     if level == "easy" and rng.random() < _CARELESS:
         picks = [*options, None] if game.can_pass(p) else options
-        cards = rng.choice(picks)
-    elif level == "hard":
+        return rng.choice(picks)
+    if level == "hard":
         now = _turns(hand)
 
         def worth(cards: list) -> float:
@@ -94,20 +109,58 @@ def _bigtwo(game: bigtwo.Game, p: int, level: str, rng: random.Random, friend: F
             gain = now - _turns(rest)
             strong = max(bigtwo.order(c.rank) for c in cards) / 12
             lead = .35 * strong if len(cards) >= fewest else 0                 # 有人快出完：出得大一點才擋得住
-            return gain - .12 * strong + lead * (1 + friend.chases) + friend.eager * .05 * strong + len(cards) * (.06 if game.last is None else 0)
+            return gain - .12 * strong + lead * (1 + friend.chases) + max(0, friend.eager) * .18 * strong + len(cards) * (.06 if game.last is None else 0)
 
+        if friend.eager < 0 and fewest > 4 and len(hand) > 6:                  # 老穩：A 和 2 先留著
+            options = [c for c in options if all(x.rank > 2 for x in c)] or options
         cards = max(options, key=worth)
         if game.can_pass(p) and fewest > 3 and worth(cards) < .28 - friend.eager * .06:
             cards = None                                                      # 拆牌才壓得過、又沒有人快贏：先過
     else:
         cards = game.suggest(p)
-        if cards is None and friend.eager > 0 and len(hand) <= 7:            # 阿急：手牌不多就用 2 搶出牌權
+        if cards is None and friend.eager > 0 and len(hand) <= 10:           # 阿急：早早就用 2 搶出牌權
             cards = min(options, key=bigtwo.rank_key)
+        elif friend.chases > 1 and fewest <= 2 and game.last is not None and len(game.last[0]) < 5:
+            cards = max(options, key=bigtwo.rank_key)                         # 小算：有人快出完，出最大的擋
         elif cards is not None and friend.eager < 0 and game.can_pass(p) and fewest > 5 and any(c.rank == 1 for c in cards):
             cards = None                                                      # 老穩：還早，A 先留著
-    if cards is None or not game.play(p, cards):
-        if not game.pass_turn(p):
-            game.play(p, min(options, key=bigtwo.rank_key))
+    return cards
+
+
+# ── 三局一場：加碼、收手 ──────────────────────────────────────────────
+
+_RAISE = {"阿急": .27, "老穩": .43, "小算": .4}
+
+
+def chance(game: bigtwo.Game, p: int) -> float:
+    """這一局大約有幾成會贏：看自己還要幾手、別家最少剩幾張。算式是用電腦自己打的 420 局、16,394 個牌面定的。"""
+    hand = game.hands[p]
+    x = -.55 - .354 * _turns(hand) + .0615 * len(hand) + .086 * min(min(game.rivals(p)), 8) + .5 * (game.last is None)
+    return 1 / (1 + math.exp(-x))
+
+
+def stakes(match: Match, game: bigtwo.Game, p: int) -> str:
+    """出牌之前先想：`raise` 加碼、`fold` 收手，都不要是空字串。"""
+    friend, hand = FRIENDS[(p - 1) % 3], game.hands[p]
+    if match.can_fold(game, p):
+        won, left = chance(game, p), max(1, len(hand) - min(game.rivals(p)) // 2)
+        if won * 14 - (1 - won) * points(left) < -points(len(hand)) / 2:
+            return "fold"
+    if match.can_raise(game, p) and (friend.eager <= 0 or len(hand) <= 6) and chance(game, p) >= _RAISE[friend.name]:
+        return "raise"
+    return ""
+
+
+#: 牌友偶爾說的一句話；沒有的情況就不說
+_LINES = {
+    "阿急": {"raise": "這局我要了，加碼！", "fold": "這把不行，先收。", "big": "先走囉。", "win": "早說了，要快。", "last": "剩一張，看好了。"},
+    "老穩": {"raise": "想了很久，加碼。", "fold": "這手牌不值得。", "big": "留到現在，剛好。", "win": "不急，也會到。", "last": "只剩一張了。"},
+    "小算": {"raise": "算過了，加碼。", "fold": "收手比較划算。", "big": "這張外面沒人壓得過。", "win": "跟我算的一樣。", "last": "還有一張，你猜。"},
+}
+
+
+def line(p: int, what: str) -> str:
+    return _LINES[FRIENDS[(p - 1) % 3].name].get(what, "")
 
 
 # ── 運氣成分高的三種：只有簡單、普通 ──────────────────────────────────

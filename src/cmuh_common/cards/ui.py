@@ -3,28 +3,37 @@
 
 你坐下方,電腦坐右家、對家、左家(出牌順序:你 → 右家 → 對家 → 左家)。
 畫面用 960×640 的基準座標畫,再依畫布實際大小等比例放大並置中;可以拉大視窗或全螢幕(F11)。Esc 馬上收起。
-電腦每一步間隔約 0.7 秒,看得到牠們出了什麼。一局結束記進「我的戰績」(settings/game_records.json)。
+電腦每一步間隔約半秒,看得到牠們出了什麼。大老二可以打三局一場(`match.py`、`match_ui.py`)。一局結束記進「我的戰績」(settings/game_records.json)。
 """
 from __future__ import annotations
 
 import logging
+import math
 import random
 from typing import Any, Callable, Optional
 
-from .. import cardart, game_feats, game_table
+from .. import cardart, game_feats, game_options, game_table
 from ..game_saves import Resumable
 from ..game_window import keep_buttons, redraw_on_resize
 from . import bigtwo, pickred, players, sevens
 from .deck import Card
+from .match import RULES as MATCH_RULES, Match
+from .match_ui import Rounds
 
 FONT = "Microsoft JhengHei UI"
 W, H = 960, 640
 SEAT_W = 180
 CW, CH = 74, 105                     # 牌的大小(基準座標)
-AI_DELAY_MS = 700
+HAND_SIZE = {"bigtwo": 1.24, "pickred": 1.1, "sevens": 1.1}          # 自己的手牌大一點
+BACK = .54                           # 別人的牌
+TILT = .9                            # 手牌攤成扇形：每張差幾度
+AI_DELAY_MS = 470                    # 看一手牌的時間；有人過就短一點，出大牌多留一下
+PASS_PACE, BIG_PACE = .55, 1.5
+AUTO_PASS_MS = 650                   # 沒有牌能壓：讓你看清楚桌上那手才幫你過
+ROUNDS = {"match": "三局一場", "single": "單局"}
 SEAT_NAMES = ("你", *(friend.name for friend in players.FRIENDS))
 GAMES = {"bigtwo": (bigtwo, "大老二"), "pickred": (pickred, "撿紅點"), "sevens": (sevens, "牌七")}
-FELT = ("#1f5f3f", "#2c7a52")
+FELT = (cardart.TABLE, "#3b7461")
 
 
 class CardTableWindow(Resumable):
@@ -34,7 +43,9 @@ class CardTableWindow(Resumable):
         self.root = root
         self.game_id = game_id
         self.mod, self.title = GAMES[game_id]
-        self.SAVE_TYPES = (Card, self.mod.Game)      # 三種遊戲的引擎都叫 Game，只能放自己的
+        self.SAVE_TYPES = (Card, self.mod.Game, Match)      # 三種遊戲的引擎都叫 Game，只能放自己的
+        if game_id == "bigtwo":
+            self.SAVE_FIELDS, self.SAVE_NEW = ("game", "match"), ("match", "out")
         self.records_path = records_path
         self.rng = rng or random.Random()
         self.win = tk.Toplevel(root)
@@ -44,24 +55,34 @@ class CardTableWindow(Resumable):
         self.kd = game_table.screen_scale(self.win)
         self.s, self.ox, self.oy = self.kd, 0.0, 0.0
         # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉(外審第 1 輪)。
-        # 狀態文字自己一行、按鈕另一行(固定寬度):訊息再長也不會把「過」擠出視窗(外審第 2 輪)
+        # 說明太長會折行,不會把「過」擠出視窗(外審第 2 輪)
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
-        self.msg, self.foot = game_table.foot_bar(self.win, self.kd, game_table.foot_shade(FELT[0], True))
+        self.msg, self.foot = game_table.foot_bar(self.win, self.kd, game_table.foot_shade(FELT[0], True), one_line=True)
         self.cv = tk.Canvas(self.win, width=int(W * self.kd), height=int(H * self.kd), highlightthickness=0,
                             bd=0, bg=FELT[0])
         self.cv.pack(fill="both", expand=True)
         redraw_on_resize(self.cv, self.render)
         self.cv.bind("<Button-1>", self._click)
-        for text, cmd in (("收起 Esc", self.hide), ("全螢幕", self.toggle_fullscreen), ("規則", self.show_rules), ("新局", self.new_game),
-                          ("提示", self.hint)) + ((("過", self.pass_turn), ("出牌", self.play_selected))
-                                                if game_id == "bigtwo" else ()):
-            ttk.Button(self.foot, text=text, command=cmd, width=max(7, len(text)),
-                       style=game_table.foot_style(self.foot, "Primary.TButton" if text == "出牌" else "TButton")).pack(side="right", padx=(0, 4))
+        self.more: Any = None
+        for text, cmd in (("收起", self.hide), ("更多", None), ("提示", self.hint)) + (
+                (("過", self.pass_turn), ("出牌", self.play_selected)) if game_id == "bigtwo" else ()):
+            if cmd is None:
+                self.more = game_table.More(self.win, self.foot, self._fill_more)
+                continue
+            ttk.Button(self.foot, text=text, command=cmd, width=10 if text == "出牌" else 6,
+                       style=game_table.foot_style(self.foot, "Primary.TButton" if text == "出牌" else "TButton")).pack(side="right", padx=(0, 6))
+        keep_buttons(self.foot)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<F11>", lambda _e: self.toggle_fullscreen())
         self.win.bind("<Escape>", lambda _e: self.hide())        # 有人靠近時馬上收起來；離開全螢幕按 F11
         self.win.bind("<Return>", lambda _e: self.play_selected())
-        self.level = level_box(self.foot, records_path, game_id, self._set_level)
+        self.level = game_options.level(records_path, game_id, players.levels(game_id))
+        self.mode = game_options.level(records_path, "bigtwo_mode", ROUNDS, "match") if game_id == "bigtwo" else "single"
+        self.auto_pass = game_options.level(records_path, "bigtwo_pass", ("auto", "ask"), "auto") == "auto"
+        self.match: Optional[Match] = None               # 大老二三局一場；單局和其他遊戲是 None
+        self.rounds = Rounds(self)
+        self._pace = 1.0
+        self._starter = self.rng.randrange(4)        # 撿紅點：先出的人吃虧，所以每局換人先出
         self._after = None
         self.game: Any = None                 # bigtwo.Game / pickred.Game / sevens.Game
         self.selected: set = set()
@@ -70,13 +91,37 @@ class CardTableWindow(Resumable):
         self.hint_cards: set = set()
         self.prompt = ""                      # 這一步專用的提示(選桌牌、建議);換手或出牌後清掉
         from ..game_fx import ResultFx        # 一局結束的勝負演出(使用者 2026-12-09)
-        self.fx = ResultFx(self.win, self.cv, on_again=self.new_game)
+        self.fx = ResultFx(self.win, self.cv, on_again=self.new_game, again_text="再來一局")
         self.hover, self.slide = game_table.Hover(self), game_table.Slide(self)
         self._shown: tuple[Any, int, frozenset] = (None, 0, frozenset())     # 上次畫的是哪一局、輪到誰、桌上有哪些牌
         self.new_game()
 
+    def _fill_more(self, menu: Any) -> None:
+        more = self.more
+        menu.add_command(label="新的一場" if self.match else "新局", accelerator="F2", command=self.new_game)
+        menu.add_command(label="規則", command=self.show_rules)
+        menu.add_command(label="離開全螢幕" if self.fullscreen else "全螢幕", accelerator="F11", command=self.toggle_fullscreen)
+        menu.add_separator()
+        more.choices("牌友", players.levels(self.game_id), self.level, self._set_level)
+        if self.game_id == "bigtwo":
+            more.choices("打法", ROUNDS, self.mode, self._set_mode)
+            more.choices("沒有牌能壓時", {"auto": "自動過", "ask": "自己按"}, "auto" if self.auto_pass else "ask", self._set_pass)
+
+    def _set_mode(self, mode: str) -> None:
+        """換打法就重新開始。"""
+        if mode != self.mode:
+            self.mode = mode
+            game_options.set_level(self.records_path, "bigtwo_mode", mode)
+            self.new_game()
+
+    def _set_pass(self, how: str) -> None:
+        self.auto_pass = how == "auto"
+        game_options.set_level(self.records_path, "bigtwo_pass", how)
+        self.render()
+
     def _set_level(self, level: str) -> None:
         self.level = level
+        game_options.set_level(self.records_path, self.game_id, level)
         self._say(f"牌友換成「{players.LEVELS[level]}」，從下一手開始。")
 
     # ── 視窗 ──
@@ -95,7 +140,12 @@ class CardTableWindow(Resumable):
         self.render()
         self._schedule_ai()
 
+    def finished(self) -> bool:
+        return self.game.over and (self.match is None or self.match.over)          # 三局之間收起來也要留著
+
     def progress_note(self) -> str:
+        if self.match is not None:
+            return f"第 {self.match.number} 局，你 {self.match.score[0]:+d} 分"
         return f"你還有 {len(self.game.hands[0])} 張牌"
 
     def close(self) -> None:
@@ -119,7 +169,7 @@ class CardTableWindow(Resumable):
 
     def show_rules(self) -> None:
         from tkinter import messagebox
-        messagebox.showinfo(f"{self.title}規則", f"{self.mod.RULES}\n\n{players.about(self.game_id)}", parent=self.win)
+        messagebox.showinfo(f"{self.title}規則", f"{self.mod.RULES}\n\n{MATCH_RULES + chr(10) * 2 if self.match else ''}{players.about(self.game_id)}", parent=self.win)
 
     def _cancel(self) -> None:
         if self._after is not None:
@@ -131,9 +181,20 @@ class CardTableWindow(Resumable):
 
     # ── 對局 ──
     def new_game(self) -> None:
+        self.match = Match() if self.mode == "match" else None
+        self.fx.again_text = "再來一場" if self.match else "再來一局"
+        self.deal()
+
+    def deal(self) -> None:
+        """發一局新的牌；三局一場的分數不動。"""
         self._cancel()
+        self.rounds.deal()
         self.fx.dismiss()
         self.game = self.mod.Game(rng=random.Random(self.rng.randrange(1 << 30)))
+        self._pace = 1.0
+        if self.game_id == "pickred":
+            self._starter = (self._starter + 1) % 4
+            self.game.turn = self._starter
         self.selected = set()
         self.hint_cards = set()
         self.prompt = ""
@@ -150,7 +211,7 @@ class CardTableWindow(Resumable):
             self._after_turn()
             return
         self._cancel()
-        self._after = self.win.after(AI_DELAY_MS, self._ai_step)
+        self._after = self.win.after(round(AI_DELAY_MS * self._pace), self._ai_step)
 
     def _ai_step(self) -> None:
         self._after = None
@@ -158,10 +219,22 @@ class CardTableWindow(Resumable):
         if g is None or g.over or g.turn == 0:
             return
         try:
-            players.move(g, g.turn, self.level, self.rng)
+            who = g.turn
+            if self.match is not None and self.rounds.think(who):
+                self.render()
+                self._schedule_ai()
+                return
+            players.move(g, who, self.level, self.rng)
+            if self.match is not None:
+                self.rounds.moved(who)
         except Exception:  # noqa: BLE001
             logging.warning("[%s] 電腦出牌失敗", self.title, exc_info=True)
             return
+        if isinstance(g, bigtwo.Game):
+            cards = g.log[-1][1]
+            self._pace = PASS_PACE if cards is None else BIG_PACE if len(cards) == 5 or cards[-1].rank == 2 else 1.0
+            if 0 in g.out:
+                self._pace *= .6                                  # 你收手了：剩下的打快一點
         self.render()
         self._schedule_ai()
 
@@ -169,6 +242,10 @@ class CardTableWindow(Resumable):
         """輪到你或結束時:更新提示文字、結束就記戰績。"""
         g = self.game
         if g is None:
+            return
+        if g.over and self.match is not None:
+            self.prompt = ""
+            self.rounds.finish()
             return
         if g.over:
             result = self.result()
@@ -195,11 +272,18 @@ class CardTableWindow(Resumable):
             self.prompt = ""
             self._say(f"{SEAT_NAMES[g.turn]}出牌中…")
             return
+        if self._must_pass():
+            self._say("沒有能壓的牌，幫你過。")
+            self._cancel()
+            self._after = self.win.after(AUTO_PASS_MS, self._pass_for_you)
+            return
         if self.prompt:                                         # 選桌牌、提示:重畫後保留
             self._say(self.prompt)
             return
         if self.game_id == "bigtwo":
-            if g.first:
+            if self.match is not None and self.rounds.asking():
+                self._say(self.rounds.asking())
+            elif g.first:
                 self._say("你有梅花 3，第一手要包含它。點牌選取，按「出牌」（或 Enter）。")
             elif g.last is None:
                 self._say("輪到你自由出牌。")
@@ -209,6 +293,17 @@ class CardTableWindow(Resumable):
             self._say("輪到你：點一張發亮的牌出牌。" if g.options(0) else "沒有牌能出：點一張要蓋起來的牌。")
         else:
             self._say("輪到你：點一張手牌（能配對就撿走，配不到就放到桌上）。")
+
+    def _must_pass(self) -> bool:
+        """大老二：輪到你、桌上有牌、手上沒有一手壓得過，也沒有收手可以選。"""
+        g = self.game
+        return (self.game_id == "bigtwo" and self.auto_pass and g.turn == 0 and g.can_pass(0) and not g.options(0)
+                and not (self.match is not None and self.match.can_fold(g, 0)))
+
+    def _pass_for_you(self) -> None:
+        self._after = None
+        if self._must_pass():
+            self.pass_turn()
 
     def result(self) -> str:
         g = self.game
@@ -226,8 +321,15 @@ class CardTableWindow(Resumable):
         x, y = (e.x - self.ox) / self.s, (e.y - self.oy) / self.s
         for x1, y1, x2, y2, kind, obj in reversed(self.hits):
             if x1 <= x <= x2 and y1 <= y <= y2:
-                self.click_item(kind, obj)
+                if kind == "do":
+                    obj()
+                else:
+                    self.click_item(kind, obj)
                 return
+
+    def hit(self, x1: float, y1: float, x2: float, y2: float, command: Callable[[], None]) -> None:
+        """畫布上的按鈕。"""
+        self.hits.append((x1, y1, x2, y2, "do", command))
 
     def click_item(self, kind: str, obj) -> None:
         g = self.game
@@ -264,6 +366,10 @@ class CardTableWindow(Resumable):
 
     def play_selected(self) -> None:
         g = self.game
+        if self.match is not None and g.over:                   # Enter：接著打下一局
+            self.fx.dismiss()
+            self.rounds.next()
+            return
         if self.game_id != "bigtwo" or g is None or g.over or g.turn != 0:
             return
         if not g.play(0, sorted(self.selected, key=bigtwo.value)):
@@ -288,13 +394,18 @@ class CardTableWindow(Resumable):
         if g is None or g.over or g.turn != 0:
             return
         if self.game_id == "bigtwo":
-            cards = g.suggest(0)
+            stakes = self.rounds.advice() if self.match is not None else ""
+            if stakes == "fold":
+                self.prompt = "建議：收手。這手牌不容易贏，現在付比較少。"
+                self.render()
+                return
+            cards = players.advice(g, self.level)
             if cards is None:
                 self.prompt = "建議：過。"
                 self.render()
                 return
             self.selected = set(cards)
-            self.prompt = "建議出選起來的牌，按「出牌」。"
+            self.prompt = "建議出選起來的牌，按「出牌」。" + ("勝算不錯，也可以先加碼。" if stakes == "raise" else "")
         elif self.game_id == "sevens":
             c, cover = g.suggest(0)
             self.hint_cards = {c}
@@ -307,6 +418,9 @@ class CardTableWindow(Resumable):
 
     def _done(self) -> None:
         self.prompt = ""
+        self._pace = 1.0
+        if self.match is not None:
+            self.rounds.moved(0)
         self.render()
         self._schedule_ai()
 
@@ -316,16 +430,16 @@ class CardTableWindow(Resumable):
         return max(6, round(pt * self.s / self.kd))
 
     def _card(self, x: float, y: float, c: Optional[Card], *, up: bool = True, raised: bool = False,
-              glow: bool = False, small: float = 1.0, kind: str = "", obj=None, tag: str = "") -> None:
+              glow: bool = False, small: float = 1.0, kind: str = "", obj=None, tag: str = "", angle: float = 0) -> None:
         cv = self.cv
         w, h = CW * small, CH * small
         if raised:
-            y -= 18
+            y -= 26
         wpx, hpx = cardart.px(self, w), cardart.px(self, h)       # 高畫質牌面(Pillow);不行才用下面的 Tk 畫法
         face = c is not None and up
         img = cardart.poker(c.rank if c is not None and up else None, c.suit if c is not None and up else None,
-                            wpx, hpx, up=face, glow=glow)
-        if cardart.draw_image(self, x, y, img, wpx):
+                            wpx, hpx, up=face, glow=glow, angle=angle)
+        if cardart.draw_centred(self, x + w / 2, y + h / 2, img):
             if tag:
                 cv.itemconfigure(cv.find_all()[-1], tags=tag)
             if kind and face:
@@ -349,19 +463,37 @@ class CardTableWindow(Resumable):
     def _seat(self, p: int, count: int, extra: str = "") -> None:
         """名牌和蓋著的牌：對家排在上面一列，左右兩家的牌在名牌下面。"""
         g, friend = self.game, players.FRIENDS[p - 1]
-        x, y = {1: (W - 28 - SEAT_W, 116), 2: (W / 2 - 205, 28), 3: (28, 116)}[p]
-        game_table.seat(self, x, y, SEAT_W, p, friend.name, extra or friend.note, f"{count}", turn=not g.over and g.turn == p)
-        for k in range(min(count, 13)):
-            if p == 2:
-                self._card(x + SEAT_W + 14 + k * 14, 22, None, up=False, small=.52)
+        x, y = {1: (W - 30 - SEAT_W, 104), 2: (W / 2 - 172, 32), 3: (30, 104)}[p]
+        score, note, ink = extra, f"剩 {count} 張", game_table.LOW if count <= 3 else ""
+        if self.match is not None:
+            score, (note, ink) = self.rounds.count(p), self.rounds.note(p, count)
+        game_table.seat(self, x, y, SEAT_W, p, friend.name, note, score, turn=not g.over and g.turn == p, right=p == 1, note_ink=ink)
+        if g.over and self.game_id == "bigtwo":                    # 打完了：剩下的牌翻開
+            for k, c in enumerate(g.hands[p]):
+                at = (W / 2 + 6 + k * 17, 24) if p == 2 else ({1: W - 30 - CW * .6, 3: 30}[p], 164 + k * 20)
+                self._card(*at, c, small=.6)
+            return
+        self._backs(min(count, 13), *{1: (W - 58, 166, 90), 2: (W / 2 + 16, 56, 180), 3: (58, 166, 270)}[p])
+
+    def _backs(self, n: int, x: float, y: float, base: int) -> None:
+        """蓋著的牌攤成扇形；(x, y) 是靠名牌那一端，`base` 是朝哪一邊。"""
+        step = 15
+        for i in range(n):
+            q = i - (n - 1) / 2
+            bow = abs(q) ** 1.6 * .5
+            if base == 180:
+                at = x + 26 + (n - 1 - i) * step, y + bow - 4, 180 - q * 1.6
             else:
-                self._card(x + (14 if p == 3 else SEAT_W - 14 - CW * .52), y + 58 + k * 9, None, up=False, small=.52)
+                at = x + (bow if base == 270 else -bow), y + 22 + i * step, (270 if base == 270 else 90) + (-q if base == 270 else q) * 1.6
+            self._card(at[0] - CW * BACK / 2, at[1] - CH * BACK / 2, None, up=False, small=BACK, angle=round(at[2] * 2) / 2)
 
     def render(self) -> None:
         cv, g = self.cv, self.game
         if g is None:
             return
         self.slide.stop()
+        if self.match is not None:
+            self.rounds.settle()
         cv.delete("all")
         self.hits = []
         self.hover.clear()
@@ -389,8 +521,11 @@ class CardTableWindow(Resumable):
                 return ""
         for p in (1, 2, 3):
             self._seat(p, len(g.hands[p]), extra(p))
-        getattr(self, f"_center_{self.game_id}")()
+        if not (self.match is not None and g.over):
+            getattr(self, f"_center_{self.game_id}")()
         self._hand()
+        if self.match is not None:
+            self.rounds.draw(W, H, FONT)
         cv.scale("all", 0, 0, self.s, self.s)
         cv.move("all", self.ox, self.oy)
         self._slide_in()
@@ -429,16 +564,23 @@ class CardTableWindow(Resumable):
         n = len(hand)
         my_turn = g.turn == 0 and not g.over
         extra = f"{g.score(0)} 分" if self.game_id == "pickred" else f"蓋 {len(g.covered[0])} 張" if self.game_id == "sevens" and g.covered[0] else ""
-        top = H - CH - 30
-        game_table.seat(self, 28, top - (54 if self.game_id == "sevens" else 72), SEAT_W, 0, "你", extra, f"{n}", turn=my_turn)
+        size = HAND_SIZE[self.game_id]
+        wide, tall = CW * size, CH * size
+        top = H - tall - 34
+        note, ink, score = f"{n} 張", "", extra
+        if self.match is not None:
+            (note, ink), score = self.rounds.note(0, n), self.rounds.count(0)
+        game_table.seat(self, 30, top - (52 if self.game_id == "sevens" else 74), SEAT_W, 0, "你", note, score, turn=my_turn, note_ink=ink)
         if not n:
             return
-        gap = min(CW + 6, (W - 76 - CW) / max(1, n - 1))
-        x0 = W / 2 - (gap * (n - 1) + CW) / 2
+        gap = min(wide * .86, (W - 84 - wide) / max(1, n - 1))
         playable = set(g.options(0)) if self.game_id == "sevens" and my_turn else set()
+        bend = gap / math.radians(TILT)                          # 扇形的半徑
         for k, c in enumerate(hand):
-            up = c in self.selected
-            self._card(x0 + k * gap, top, c, raised=up, glow=c in playable or c in self.hint_cards, kind="hand", obj=c, tag=f"hand{k}")
+            up, q = c in self.selected, k - (n - 1) / 2
+            x = W / 2 + q * gap - wide / 2
+            self._card(x, top + bend * (1 - math.cos(math.radians(q * TILT))), c, raised=up, glow=c in playable or c in self.hint_cards,
+                       small=size, kind="hand", obj=c, tag=f"hand{k}", angle=round(-q * TILT, 2))
             if my_turn and not up and (c in playable or not playable) and self.hits:
                 self.hover.lift(self.hits[-1][:4], f"hand{k}")
 
@@ -452,7 +594,7 @@ class CardTableWindow(Resumable):
         cards, who, kind = g.last
         x0 = W / 2 - (len(cards) * 46 + CW - 46) / 2
         for k, c in enumerate(cards):
-            self._table_card(x0 + k * 46, y, c)
+            self._table_card(x0 + k * 46, y, c, angle=(1.5, -2, 2.5, -1, 1.5)[(k + c.rank) % 5])       # 隨手放下的，不會整整齊齊
         cv.create_text(W / 2, y + CH + 24, text=f"{SEAT_NAMES[who]}出：{bigtwo.KIND_NAME[kind[0]]}",
                        fill="#ffffff", font=(FONT, self.fs(12), "bold"))
         if g.passed:
@@ -472,7 +614,7 @@ class CardTableWindow(Resumable):
                 if row is None or not row[0] <= r <= row[1]:
                     if r == 7 or row is not None and r in (row[0] - 1, row[1] + 1):          # 接下來可以放的位置
                         game_table.slot(self, x, y, w, h)
-                        self.cv.create_text(x + w / 2, y + h / 2, text="♣♦♥♠"[s], fill="#8dbba3", font=(FONT, self.fs(14)))
+                        self.cv.create_text(x + w / 2, y + h / 2, text="♣♦♥♠"[s], fill="#9dbcae", font=(FONT, self.fs(14)))
                     continue
                 self._table_card(x, y, Card(r, s), small=small)
 
@@ -493,7 +635,7 @@ class CardTableWindow(Resumable):
             self._card(W - 236 + k * 3, 22 - k * 2, None, up=False, small=.52)
         cv.create_text(W - 184, 50, text=f"牌堆 {len(g.stock)}", anchor="w", fill="#ffffff", font=(FONT, self.fs(11)))
         if g.log:
-            cv.create_text(W / 2, H - CH - 66, text=g.log[-1], fill="#ffe082", font=(FONT, self.fs(11)))
+            cv.create_text(W / 2, H - CH * HAND_SIZE["pickred"] - 82, text=g.log[-1], fill="#ffe082", font=(FONT, self.fs(11)))
 
 
 def level_box(foot: Any, records_path: str, game_id: str, changed: Callable[[str], None]) -> str:

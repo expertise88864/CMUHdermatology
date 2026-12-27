@@ -125,7 +125,7 @@ def _controller(tk_root, tmp_path, statuses, now):
 
 
 def test_fortune_card_shows_once_per_session_without_taking_focus(tk_root, tmp_path):
-    ctl, clock = _controller(tk_root, tmp_path, [_rs()], _at(9))
+    ctl, clock = _controller(tk_root, tmp_path, [_rs(closed=True)], _at(9))
     ctl.set_enabled(True)
     try:
         assert ctl.card is not None and ctl.state.fortune_seen == f"{D.isoformat()}|1"
@@ -176,7 +176,7 @@ def test_offwork_countdown_and_celebration(tk_root, tmp_path):
         v.bubbles.clear()
         clock.t = _at(16, 0, 20)
         ctl._poll_status()
-        assert any("一小時" in b[0] for b in v.bubbles)
+        assert not v.bubbles and v._sign == "剩 60 分"          # 看診中不說話，寫在牌子上
         v.bubbles.clear()
         ctl._poll_status()                                     # 同一個提醒點不重說
         assert not v.bubbles
@@ -194,7 +194,7 @@ def test_offwork_countdown_and_celebration(tk_root, tmp_path):
         v.state = "idle"
         clock.t = _at(17, 1)
         ctl._poll_status()
-        assert v.state == "idle" and not v.bubbles             # 一天只放一次
+        assert v.state != "dance" and not v.bubbles             # 一天只放一次
         clock.t = _at(17, 30, 5)
         ctl._poll_status()
         assert ctl.card is None                                # 沒有夜診:17:30 不跳夜診的籤
@@ -282,14 +282,14 @@ def test_progress_reminders_and_session_done(tk_root, tmp_path):
         v.bubbles.clear()
         rooms[0] = _rs("下午", waiting=9)
         ctl._poll_status()
-        assert any("還剩 9 位" in b[0] for b in v.bubbles)
+        assert not v.bubbles and v._sign == "剩 9 位"
         v.bubbles.clear()
         rooms[0] = _rs("下午", waiting=8)
         ctl._poll_status()
         assert not v.bubbles                                              # 同一門檻不重說
         rooms[0] = _rs("下午", waiting=0, closed=True)
         ctl._poll_status()
-        assert any("午診看完了" in b[0] for b in v.bubbles) and v.state == "dance"
+        assert len(v.bubbles) == 1 and v.state == "dance" and v._sign == ""
         assert ctl.state.offwork_done == ""                               # 還沒到下班時間:不放煙火
         v.bubbles.clear()
         clock.t = _at(17, 30, 5)                                          # 時鐘換節也不重複說辛苦了
@@ -309,11 +309,11 @@ def test_offwork_waits_for_clinic_to_close(tk_root, tmp_path):
         v.bubbles.clear()
         clock.t = _at(16, 50, 10)
         ctl._poll_status()
-        assert any("（還有 4 位）" in b[0] for b in v.bubbles)            # 時間提醒附上進度
+        assert not v.bubbles and v._sign == "剩 10 分"
         v.bubbles.clear()
         clock.t = _at(17, 0, 5)
         ctl._poll_status()
-        assert any("還有 4 位，再撐一下" in b[0] for b in v.bubbles)
+        assert not v.bubbles and v._sign == "剩 4 位"
         assert ctl.state.offwork_done == "" and v.state != "dance"
         v.bubbles.clear()
         clock.t = _at(17, 1)
@@ -377,7 +377,7 @@ def test_admit_blocks_hotkey_hide_until_new_window_is_registered(monkeypatch):
 
 def test_fortune_waits_while_hotkey_runs(tk_root, tmp_path):
     from cmuh_common.desk_pet.overlay import GUARD
-    ctl, _clock = _controller(tk_root, tmp_path, [_rs()], _at(9))
+    ctl, _clock = _controller(tk_root, tmp_path, [_rs(closed=True)], _at(9))
     with GUARD._lock:
         GUARD._count += 1                           # 模擬熱鍵進行中
     try:
@@ -538,11 +538,11 @@ def test_unresolved_room_makes_waiting_unknown(tk_root, tmp_path):
         rooms[:] = [_rs("下午", room="102", waiting=0)]
         clock.t = _at(15, 13)
         ctl._poll_status()
-        assert not any("最後一位" in b[0] or "還剩" in b[0] for b in v.bubbles)
+        assert v._sign == ""
         rooms[:] = [_rs("下午", waiting=0), _rs("下午", room="102", waiting=0)]   # 101 回報了
         clock.t = _at(15, 14)
         ctl._poll_status()
-        assert any("最後一位" in b[0] for b in v.bubbles)
+        assert v._sign == "看完了"
     finally:
         ctl.shutdown()
 

@@ -240,7 +240,7 @@ class XiangqiWindow(ScaledGameWindow):
         if g.over or self.thinking or g.turn != self.human:
             return
         self.peek = None
-        self.hint_mv = g.suggest("normal")
+        self.hint_mv = g.suggest("hard" if g.level == "hard" else "normal")       # 跟對手一樣強，不會越幫越忙
         self.hinted = True
         self.render()
         self.say("建議走綠色框的那一步（這局不列入戰績）。")

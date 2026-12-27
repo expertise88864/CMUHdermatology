@@ -20,7 +20,7 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Callable, Optional
 
-from . import album, catalog, model, sprites, talk
+from . import album, catalog, model, poses, sprites, talk, trips
 from . import fortune as fortune_mod
 from . import nature
 from . import offwork as offwork_mod
@@ -28,6 +28,7 @@ from .festivals import holiday_info
 from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
 from .menu_watch import MenuWatch
 from .overlay import GUARD
+from .trip_view import TripMixin, held
 from .. import fun_events
 from ..ui_theme import plain_points
 from ..platform_win import set_no_activate, toplevel_hwnd as _hwnd_of
@@ -42,7 +43,6 @@ IDLE_CRAWL_SECS = 15.0       # 鍵盤滑鼠閒置這麼久才開始慢慢爬(使
 IDLE_CRAWL_MAX = 30 * 60.0   # 閒置超過 30 分鐘(人不在)就停下來,省電
 NAP_SECS = IDLE_CRAWL_MAX     # 閒置這麼久:打瞌睡(使用者 2026-12-04)
 WELCOME_SECS = 10 * 60.0     # 離開超過 10 分鐘,回來時說「歡迎回來」
-BUSY_WAIT = 15               # 看診中的診間合計待診這麼多人:小蟎緊張冒汗
 POKE_WINDOW = 6.0            # 這幾秒內戳太多下會鬧脾氣
 POKE_LIMIT = 5
 GRUMPY_SECS = 8.0
@@ -351,6 +351,12 @@ class PetView:
         self.peek: Optional[dict] = None         # 在螢幕邊緣探頭:{"side", "x0", "out", "said"}
         self.hide_depth = 0.0                    # 捉迷藏:陷進地面的比例(0 = 沒在躲)
         self.jump_cd = 0.0                       # 跳完要等一下才能再跳
+        self.breath = 0.0                        # 呼吸：每 4 秒一次
+        self.blink = 3.0 + random.random() * 4   # 幾秒後眨眼；負的是正在眨
+        self.rest = ""                           # 發呆時的姿勢：站著或趴著
+        self.rest_t = 60.0 + random.random() * 120
+        self._sign = ""                          # 床邊小牌子上的字（看診中）
+        self._sign_items: list = []
         self._pos: Optional[tuple] = None
         self._img_key = None
         self.win = tk.Toplevel(ctl.root)
@@ -367,6 +373,7 @@ class PetView:
         self.cv.pack()
         self.img_item = self.cv.create_image(0, 0, anchor="nw")
         self.food_item = self.cv.create_image(0, 0, anchor="nw", state="hidden")
+        self.held_item = self.cv.create_image(0, 0, anchor="sw", state="hidden")
         self.bubble_items: list = []
         self.cv.bind("<ButtonPress-1>", self._press)
         self.cv.bind("<B1-Motion>", self._motion)
@@ -420,6 +427,11 @@ class PetView:
             mood = "sleep"
         elif st == "eat":
             mood = "chomp" if int(self.t / .2) % 2 else "happy"
+        elif st in ("curl", "pillow", "back"):
+            mood, sy = "sleep" if st == "curl" else mood, 1.0
+            frame = frame if st == "pillow" else int(self.breath / 2) % 2
+        elif st == "idle" and p.stage > 0 and mood == "normal":
+            mood = "sleep" if self.blink < 0 else mood
         elif st in ("dance", "spin"):
             b = self.beat % 4
             sy = 1.12 if b in (0, 2) else .88
@@ -430,12 +442,15 @@ class PetView:
         if st == "evolve" and self.evo_from is not None and int(self.evo_t / .1) % 2 == 0:
             stage = self.evo_from
         o = self.ctl.outfit_cache(p)
+        if st == "idle" and stage and not p.hungry and self.squash <= 0 and int(self.breath / 2) % 2:
+            sy = 1.05                                # 吸氣
+        pose = {"curl": poses.CURL, "pillow": poses.PILLOW, "back": poses.HOLD}.get(st, self.rest if st == "idle" else "") if stage else ""
         if stage == 0:
             o = {"hat": o.get("hat", ""), "cloth": "", "feet": "", "acc": ""}
         crack = stage == 0 and p.growth >= catalog.STAGES[0].need - 1
         return sprites.Look(stage=stage, variety=p.variety, mood=mood, frame=frame, walk=walk,
                             sy=round(sy, 2), hat=o.get("hat", ""), cloth=o.get("cloth", ""),
-                            feet=o.get("feet", ""), acc=o.get("acc", ""), crack=crack)
+                            feet=o.get("feet", ""), acc=o.get("acc", ""), crack=crack, pose=pose)
 
     def move_now(self, force: bool = False) -> None:
         """把視窗搬到 (x, y)。用 SetWindowPos(不啟用、維持置頂),拖曳時每個滑鼠事件都直接搬。"""
@@ -459,8 +474,41 @@ class PetView:
             self._img_key = key
             self.cv.itemconfigure(self.img_item, image=self.ctl.images.look(look, sc, mirrored=self.dir < 0))
         sink = max(self.sink, self.hide_depth) * sprites.BASELINE_ROW * sc
-        self.cv.coords(self.img_item, self.w / 2 - sprites.GW * sc / 2 + wob, TOP + hop + sink)
+        left = self.w / 2 - sprites.GW * sc / 2 + wob
+        self.cv.coords(self.img_item, left, TOP + hop + sink)
+        self._place_held(look, left, TOP + sink)
         self.move_now()
+
+    def _place_held(self, look: "sprites.Look", left: float, top: float) -> None:
+        """站著等你看時，手上那一樣東西。"""
+        rows = held(self.ctl.state) if look.pose == poses.HOLD else ()
+        if not rows:
+            self.cv.itemconfigure(self.held_item, state="hidden")
+            return
+        sc = self.ctl.scale
+        x, y = poses.hand(look)
+        if self.dir < 0:
+            x = sprites.GW - x
+        self.cv.itemconfigure(self.held_item, image=self.ctl.images.rows(rows, sc), state="normal", anchor="sw" if self.dir > 0 else "se")
+        self.cv.coords(self.held_item, left + x * sc, top + (y - look.frame) * sc)
+
+    def sign(self, text: str) -> None:
+        """看診中要告訴你的事，寫在床邊的小牌子上，不動也不說話；空的是收起來。"""
+        if text == self._sign and bool(self._sign_items) == bool(text):
+            return
+        self._sign = text
+        for item in self._sign_items:
+            self.cv.delete(item)
+        self._sign_items = []
+        if not text or self.sink > 0:
+            return
+        base = TOP + sprites.BASELINE_ROW * self.ctl.scale
+        words = self.cv.create_text(6, base - 27, text=text, font=(FONT, plain_points(self.cv, 9)), fill="#5b4033", anchor="nw")
+        x1, y1, x2, y2 = self.cv.bbox(words)
+        post = self.cv.create_line((x1 + x2) / 2, y2, (x1 + x2) / 2, base - 1, fill="#8a6b55", width=3)
+        board = self.cv.create_rectangle(x1 - 4, y1 - 2, x2 + 4, y2 + 2, fill="#fbf3e4", outline="#8a6b55", width=2)
+        self.cv.tag_raise(words)
+        self._sign_items = [post, board, words]
 
     # ── 對話泡泡 / 特效 ──
     def say(self, text: str, secs: float = 2.4) -> None:
@@ -646,23 +694,43 @@ class PetView:
         speed = (14 if hungry else 28) * (sc / 3) * (1 if self.pet.stage == catalog.ADULT else .8)
         crawl = speed * .4                         # 閒置時的慢慢爬(約 11 px/s)
         self.ft += dt
+        self.breath += dt
+        self.blink -= dt
+        if self.blink < -.16:
+            self.blink = 3.0 + random.random() * 5
         st = self.state
-        if st == "idle":
+        if st == "idle" and ctl.quiet and self.pet.stage > 0 and self.t <= .3:
+            self.state, self.rest = "curl", ""
+        elif st == "curl":
+            if not ctl.quiet:
+                self.state, self.t = "idle", 1.0
+        elif st == "pillow":
+            self.t -= dt
+            if self.t <= 0:
+                self.state, self.frame = "curl" if ctl.quiet else "idle", 0
+        elif st == "back":
+            self.t -= dt
+            if self.t <= 0 or not ctl.state.trips["waiting"]:
+                self.state, self.t = "idle", 1.0
+        elif st == "idle":
             if self.pet.stage == 0:
                 if random.random() < dt * .25:
                     self.wob = .5
             else:
                 self.t -= dt / nature.BY_ID[self.pet.nature].pace
+                self.rest_t -= dt
+                if self.rest_t <= 0:                       # 站久了趴下來，趴久了站起來
+                    self.rest, self.rest_t = "" if self.rest else poses.LOAF, 120.0 + random.random() * 240
                 if self.t <= 0:
                     r = random.random()
                     side = ctl.peek_side(self) if ctl.user_away and r < .1 else 0
                     if side:                            # 沒人在用:偶爾爬到螢幕邊緣探頭
                         self.state, self.dir, self.t = "peek_go", side, 0.0
                     elif ctl.user_away and r < .75:     # 沒人在用電腦才慢慢爬
-                        self.state, self.t = "walk", 3 + random.random() * 6
+                        self.state, self.t, self.rest = "walk", 3 + random.random() * 6, ""
                         if random.random() < .4:
                             self.dir *= -1
-                    elif r < .85:
+                    elif r > (.8 if ctl.user_away else .996):   # 有人在用電腦：一小時轉身幾次就好，不要在眼角一直動
                         self.dir *= -1
                         self.t = 1.5 + random.random() * 2
                     else:
@@ -732,7 +800,7 @@ class PetView:
                     self.emit("note")
             if self.dance_t <= 0:
                 self.state, self.t, self.mood = "idle", 1.0, "normal"
-                self.say("跳完了！", 1.4)
+                ctl.danced(self)
         elif st == "spin":
             self.dance_t -= dt
             self.t += dt
@@ -827,9 +895,6 @@ class PetView:
                 self.x += r[0] - self.surface_rect[0]
                 self.y = float(r[1])
                 self.surface_rect = r
-        # 門診很忙:偶爾冒一滴汗
-        if ctl.clinic_busy and self.pet.stage > 0 and self.state != "sleep" and random.random() < dt * .25:
-            self.emit("sweat")
         # 閃亮皮脂 / 金閃 / 彩虹
         v = catalog.VARIETY_BY_ID[self.pet.variety]
         if (self.shiny_until > now_mono or (v.shine and self.pet.stage == catalog.ADULT)) \
@@ -1328,7 +1393,7 @@ class FortuneCard:
 
 # ── 控制器 ────────────────────────────────────────────────────────────
 
-class DeskPetController:
+class DeskPetController(TripMixin):
     """主程式只跟這個類別說話:set_enabled / shutdown。"""
 
     def __init__(self, root, *, state_path: str, status_provider: Callable[[], list],
@@ -1355,6 +1420,7 @@ class DeskPetController:
         self._dialogs: list = []
         self._menu_watch = MenuWatch(root)
         self._greeted = ""
+        self._chatted: list = []                     # 最近說過的幾句，不要一直重複
         self._last_slot: Optional[tuple] = None
         self.card: Optional[FortuneCard] = None
         self._offwork_said: tuple = ("", set())      # (哪一天, 已經提醒過的分鐘數)
@@ -1370,7 +1436,6 @@ class DeskPetController:
         self.bubbles: list = []                      # 吹出來的泡泡(SoapBubble)
         self.wand: Optional[TeaserWand] = None
         self.hide: Optional[dict] = None             # 捉迷藏:{"pet": id, "t": 剩幾秒}
-        self.clinic_busy = False                     # 看診中待診很多(小蟎冒汗)
         self._edges = (False, False)                 # 螢幕左右邊可不可以探頭
         self._away_max = 0.0                         # 這次離開最久閒置了幾秒
         self._napping = False
@@ -1480,6 +1545,7 @@ class DeskPetController:
         self.remove_ball()
         self.clear_toys()
         self.close_fortune()
+        self._trip_stop()
         for v in list(self.views.values()):
             v.destroy()
         self.views.clear()
@@ -1592,6 +1658,7 @@ class DeskPetController:
             self._track_cursor(mono)
             if self.user_away and self._due("social", mono, 1.0):   # 互相走過去也算爬,一樣等沒人在用
                 self._social()
+            self._alone_poll(mono)
             if mono >= self._timers.get("chat", 0.0):
                 self._timers["chat"] = mono + self.rng.uniform(*CHAT_SECS)
                 self._chat()
@@ -1736,12 +1803,14 @@ class DeskPetController:
             v.walk_to(egg.x + side * (ehw + 40), then=_welcome)
 
     def _chat(self) -> None:
+        if self.quiet:                               # 看診中不閒聊
+            return
         cands = [v for v in self.views.values() if v.pet.stage > 0 and not v.busy and v.sink == 0
                  and not v.bubbles and v.bubble_t <= 0]
         if not cands:
             return
         v = self.rng.choice(cands)
-        v.say(talk.pick_line(v.pet.bond, self._now(), self.state.owner, v.pet.name, self.rng, nature.BY_ID[v.pet.nature].lines), 3.0)
+        v.say(talk.pick_line(v.pet.bond, self._now(), self.state.owner, v.pet.name, self.rng, nature.BY_ID[v.pet.nature].lines, self._chatted), 3.0)
 
     def _poll_status(self, first: bool = False) -> None:
         try:
@@ -1766,15 +1835,14 @@ class DeskPetController:
         progress = offwork_mod.carry_over(fresh, clinic["rooms"], now, clinic["unresolved"])
         talker = self._talker()
         if talker is not None and not first:
-            if cur in seen and cur not in before:
-                talker.say(talk.session_start_line(SLOT_LABEL[cur]), 2.8)
             last = self._last_slot
             # 換節的「辛苦了」:那一節還在看(拖班)、上一輪還在看(交給關診判斷說)、或已經說過,就不用時鐘說
             if (last is not None and last[0] == today and last[1] != cur and last[1] in before
                     and last[1] not in offwork_mod.running_slots(progress)
                     and last[1] not in clinic["running"] and last[1] not in clinic["ended"]):
                 clinic["ended"].add(last[1])
-                talker.say(talk.session_end_line(SLOT_LABEL[last[1]], self.state.owner), 3.0)
+                if not self._away():
+                    talker.say(talk.session_end_line(SLOT_LABEL[last[1]], self.state.owner), 3.0)
         self._last_slot = (today, cur)
         if self._greeted != today:
             self._greeted = today
@@ -1814,7 +1882,10 @@ class DeskPetController:
         # 今日運勢:早診、午診各自動跳一次(下午才上班的人也抽得到);夜診只在真的有夜診時跳,
         # 免得 17:30 換節時沒有夜診的人也跳一張籤、跟下班煙火擠在一起
         night_ok = slot != 3 or 3 in set(self.state.meals.get("seen", []))
-        if self.state.fortune_seen != key and night_ok and not self.state.hidden and self.views:
+        if self.state.fortune_seen != key and slot in offwork_mod.running_slots(progress):
+            self.state.fortune_seen = key              # 已經在看診了：這一節不自動跳，右鍵隨時可以抽
+            self.mark()
+        elif self.state.fortune_seen != key and night_ok and not self.state.hidden and self.views:
             if self.show_fortune(auto_slot=slot):      # 熱鍵進行中沒跳 → 下一輪再跳
                 self.state.fortune_seen = key
                 self.mark()
@@ -1825,13 +1896,6 @@ class DeskPetController:
         blocking = set(clinic["unresolved"]) | set(unknown or ())
         unresolved_slots = {k[1] for k in blocking}
         waiting = None if unresolved_slots else offwork_mod.waiting_total(progress)
-        # 門診心情:看診中合計待診很多 → 冒汗,每一節說一次加油(剛開程式時只記下不說)
-        self.clinic_busy = bool(running) and waiting is not None and waiting >= BUSY_WAIT
-        busy_said = clinic.setdefault("busy_said", set())
-        if self.clinic_busy and max(running) not in busy_said:
-            busy_said.add(max(running))
-            if not first and talker is not None:
-                talker.say(f"好多人在等，{self.state.owner}加油！", 3.0)
         # 上一輪還在看的節次結束了:
         # - 診間全部關診 →「看完了」並跳一下;
         # - 資料不見了(沒有關診旗標)但時鐘已經過了那一節 → 照時鐘換節的說法「結束了」;
@@ -1842,18 +1906,23 @@ class DeskPetController:
             if s in clinic["ended"] or (s not in finished and s == slot):
                 continue
             clinic["ended"].add(s)
+            if s in finished:
+                trips.session_ended(self.state, s, now)
             if clinic["pending"]:
                 if s in finished and not blocking:
                     clinic["pending"] = False
                     self._celebrate_now(today)
             elif talker is not None and s in finished:
-                talker.say(offwork_mod.session_done_line(s, self.state.owner), 3.0)
+                if not self._away() or running:             # 出門的那一隻回來，會自己說話
+                    talker.say(offwork_mod.session_done_line(s, self.state.owner), 3.0)
                 self._cheer(small=True)
-                self.root.after(2300, self._flop)
-            elif talker is not None:
+                if self._traveller() is None:
+                    self.root.after(2300, self._flop)
+            elif talker is not None and (not self._away() or running):
                 talker.say(talk.session_end_line(SLOT_LABEL[s], self.state.owner), 3.0)
         clinic["running"] = running
         self._progress = progress
+        self._trip_poll(now, running, bool(fresh) and not blocking)
         if clinic["pending"] and fresh and not running and not blocking:
             # 等關診的期間沒收到乾淨的「全部關診」,但這一輪有查到新鮮資料、確定已經沒有在看的診間
             # (這一輪沒有新鮮資料、或還有一直查不到的診間,就不算,避免查詢失敗就放煙火)
@@ -1866,7 +1935,7 @@ class DeskPetController:
                  else offwork_mod.waiting_total([p for p in progress if p.slot == s]))
             n = offwork_mod.wait_due(w, said)
             if n is not None and not first and talker is not None:
-                talker.say(offwork_mod.wait_line(n), 3.0)
+                self.notice(talker, offwork_mod.wait_line(n), f"剩 {n} 位" if n else "看完了")
         if not clinic_today:               # 今天沒有真的門診(週日、休診):不倒數
             return
         if self._offwork_said[0] != today:
@@ -1876,8 +1945,7 @@ class DeskPetController:
             if kind == "left":
                 said_t.add(m)
                 if talker is not None:
-                    extra = f"（還有 {waiting} 位）" if running and waiting else ""
-                    talker.say(offwork_mod.line(m) + extra, 3.0)
+                    self.notice(talker, offwork_mod.line(m), f"剩 {m} 分")
             elif running or not fresh or blocking:
                 # 時間到了但還在看診 —— 或這一輪根本沒查到新鮮資料、不知道看完沒 ——
                 # 先不放煙火(一天只有一次),等真的關診或下一輪有新鮮資料再說
@@ -1885,7 +1953,7 @@ class DeskPetController:
                     clinic["pending"] = True
                     if talker is not None:
                         rest = f"還有 {waiting} 位，" if running and waiting else ""
-                        talker.say(f"下班時間到了，{rest}再撐一下！", 3.5)
+                        self.notice(talker, f"下班時間到了，{rest}再撐一下！", f"剩 {waiting} 位" if waiting else "快好了", 3.5)
             else:
                 self._celebrate_now(today)
 
@@ -2090,6 +2158,7 @@ class DeskPetController:
             else:
                 v.start_eating(food, at_mouth=v is target)
         self._show_events(events)
+        self._smelled()
         self.save()
         self.wake_fast()
 
@@ -2097,6 +2166,8 @@ class DeskPetController:
     def pat(self, v: PetView, zone: str = "body") -> None:
         """點一下:摸頭 → 瞇眼享受;摸身體 → 怕癢跳一下;幾秒內戳太多下 → 鬧脾氣跳開(使用者 2026-12-04)。"""
         now = time.monotonic()
+        if self._poke_quiet(v):
+            return
         if v.state in ("sleep", "flop"):
             if v.state == "sleep":
                 v.say("嗯…醒了")
@@ -2135,6 +2206,7 @@ class DeskPetController:
             if not v.busy:
                 v.state, v.vx, v.vy = "fall", 0.0, -170.0
                 v.cand = (v.surface, v.surface_rect) if v.surface is not None and v.surface_rect else None
+        trips.rubbed(self.state, zone == "head")
         self._show_events(model.record_pat(self.state, v.pet, self.today()))
         self.mark()
         self.wake_fast()
@@ -2562,6 +2634,7 @@ class DeskPetController:
             self.clear_toys()
         if hidden:
             self.close_fortune()
+            self.close_find(again=False)
         self.mark()
         self.save()
         self._update_pore()
@@ -2660,6 +2733,7 @@ class DeskPetController:
         m.add_command(label="衣櫃、改名與稱呼…", command=lambda: self.open_wardrobe(p.id))
         have, total = model.dex_progress(self.state)
         m.add_command(label=f"圖鑑與毛囊家族…（{have}/{total}）", command=self.open_dex)
+        self._trip_menu(m, v)
         m.add_command(label="小蟎相簿…", command=lambda: self.open_dex("album"))
         m.add_command(label="再抽一支籤", command=lambda: self.show_fortune(v))
         off = tk.Menu(m, tearoff=0, font=(FONT, 10))

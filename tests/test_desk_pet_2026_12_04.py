@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from cmuh_common.desk_pet import catalog, festivals, meals, model, sprites  # noqa: E402
+from cmuh_common.desk_pet import catalog, festivals, meals, model, sprites, trips  # noqa: E402
 from cmuh_common.floating_clinic import RoomStatus  # noqa: E402
 from _his_sources import his_text  # noqa: E402
 
@@ -213,6 +213,26 @@ def test_decide_adult(care, variety, expect):
     assert model.decide_adult(p) == expect
 
 
+@pytest.mark.parametrize("care,expect", [
+    ({"pats": 30, "dances": 15}, "tiger"), ({"pats": 30, "ev": 4, "am": 5}, "night"),
+    ({"pats": 45, "am": 6, "pm": 6, "ev": 2}, "gold"), ({"pats": 30, "am": 12}, "sunny"),
+])
+def test_petting_does_not_hide_the_other_ways_to_care(care, expect):
+    p = model.Pet(id=1, name="x", stage=3, variety="mint")
+    p.care.update(care)
+    assert model.decide_adult(p) == expect
+
+
+def test_the_second_one_of_a_kind_takes_twice_the_care():
+    """每天摸摸的人以前養幾隻都是草莓蟎；現在第二隻起長成蛋本來的顏色，想要再一隻就多摸一倍。"""
+    p = model.Pet(id=1, name="x", stage=3, variety="mint")
+    p.care.update(pats=45)
+    assert model.decide_adult(p) == "strawberry"
+    assert model.decide_adult(p, {"strawberry"}.__contains__) == "mint"
+    p.care.update(pats=60)
+    assert model.decide_adult(p, {"strawberry"}.__contains__) == "strawberry"
+
+
 def test_adult_lays_egg_every_8_meals_and_family_when_full():
     st = _state(stage=catalog.ADULT, n=3)
     _feed_days(st, 8)
@@ -406,7 +426,7 @@ def test_feeding_animation_finishes_and_evolves(tk_root, tmp_path):
         assert p.stage == 2 and v.evo_from == 1 and v.state == "eat"
         for _ in range(60):
             v.step(0.1, 0.0)
-        assert v.state in ("idle", "walk") and v.evo_from is None and v.food is None
+        assert v.state == "curl" and v.evo_from is None and v.food is None
     finally:
         ctl.shutdown()
 
@@ -497,7 +517,6 @@ def test_talk_lines_use_owner_and_level():
     high = {talk.pick_line(200, datetime(2027, 3, 10, 15), "學長", "豆豆", rng) for _ in range(200)}
     assert any("學長" in s for s in high)
     assert "{" not in "".join(high)
-    assert talk.session_start_line("早診") == "早診開始了，加油！"
     assert "學長辛苦了" in talk.session_end_line("午診", "學長")
 
 
@@ -713,12 +732,13 @@ def test_session_start_and_end_lines(tk_root, tmp_path):
         v.bubbles.clear()
         statuses.append(_rs("早上", light="1"))
         ctl._poll_status()
-        assert any("早診開始了" in t for t, _ in v.bubbles)
+        assert not v.bubbles and ctl.quiet                 # 開診了：安靜，不說話
         v.bubbles.clear()
         clock.t = datetime(2027, 3, 10, 13, 5)
         statuses.clear()
         ctl._poll_status()
-        assert any("早診結束了" in t and "醫師辛苦了" in t for t, _ in v.bubbles)
+        assert v.bubbles[-1][0] in trips.BACK[v.pet.nature] and ctl.state.trips["count"] == 1
+        assert not any("結束了" in t for t, _ in v.bubbles)
     finally:
         ctl.shutdown()
 

@@ -16,7 +16,7 @@ import random
 from typing import Optional
 
 RULES = (__doc__ or "").split("規則(畫面上的「規則」按鈕顯示同一份):")[1].strip()
-LEVELS = {"easy": "簡單", "normal": "普通", "hard": "困難"}
+LEVELS = {"easy": "簡單", "normal": "普通"}      # 試過往後多想一步，50 局 24:26 沒有比較強，所以不放「困難」
 MAX_TURNS = 150                                   # 每人最多幾步
 DIRS = ((1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1))
 
@@ -187,35 +187,9 @@ class Game:
             board[frm], board[to] = seat, -1
             scored.append((s, frm, to))
         scored.sort(key=lambda t: -t[0])
-        if level == "hard":
-            # 想兩步,但只在「這一步就夠好」的走法裡比(外加下一步能再多走多少);不為了遠期計畫先退一步,
-            # 否則收尾時會在終點旁邊繞圈
-            near = [t for t in scored[:12] if t[0] >= scored[0][0] - 2]
-            best2 = []
-            for s0, frm, to in near:
-                b1 = self._after(board, frm, to, seat)
-                nxt = max((g for g, _f, _t, _p in self._top(b1, seat, 6)), default=0.0)
-                best2.append((s0 + .5 * max(0.0, nxt), frm, to))
-            best2.sort(key=lambda t: -t[0])
-            scored = best2 + [t for t in scored if t not in near]
         if level == "easy" and self.arrived(seat) < 7:   # 簡單:在前段的好棋裡隨便挑;快到家時照普通收尾(不拖成和局)
             k = max(1, len(scored) // 3)
             return self.rng.choice(scored[:k])[1:]
         best = scored[0][0]
         top = [t for t in scored if t[0] >= best - 1e-9]
         return self.rng.choice(top)[1:]
-
-    def _after(self, board: list, frm: int, to: int, seat: int) -> list:
-        b = list(board)
-        b[frm], b[to] = -1, seat
-        return b
-
-    def _top(self, board: list, seat: int, n: int) -> list:
-        base = self._score(board, seat)
-        out = []
-        for frm, to, path in all_moves(board, seat):
-            board[frm], board[to] = -1, seat
-            out.append((self._score(board, seat) - base, frm, to, path))
-            board[frm], board[to] = seat, -1
-        out.sort(key=lambda t: -t[0])
-        return out[:n]

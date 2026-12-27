@@ -768,7 +768,7 @@ class MinesweeperWindow(Resumable):
             return
         i = solver.safe_hint(b)
         if i is None:
-            self.say("現在推不出一定安全的格子，要猜了。")
+            self.say("每一種可能都排過了：現在沒有一定安全的格子，要猜了。" if solver.must_guess(b) else "這裡牽連太多，我也看不出來。")
             return
         self.hinted = True
         cx, cy = self._center(i)

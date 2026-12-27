@@ -154,6 +154,8 @@ def test_table_plays_to_the_end_and_records(tk_root, tmp_path, gid):
     from cmuh_common import game_records
     from cmuh_common.cards import ui
     path = str(tmp_path / game_records.GENERIC_FILE)
+    from cmuh_common import game_options
+    game_options.set_level(path, "bigtwo_mode", "single")          # 三局一場在 test_bigtwo_match
     w = ui.CardTableWindow(tk_root, game_id=gid, records_path=path, rng=random.Random(7))
     try:
         for _ in range(400):                                  # 你這一家也讓提示/電腦代打,直到結束

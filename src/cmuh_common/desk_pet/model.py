@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import logging
 import random
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Optional
 
 from ..game_feats import GIFTS
-from . import album, catalog, festivals, furniture, nature, nest, talk
+from . import album, catalog, festivals, furniture, nature, nest, talk, trips
 from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
@@ -94,6 +95,7 @@ class PetState:
     met_on: str = ""               # 開始一起生活的日子
     nest: dict = field(default_factory=nest.fresh)       # 毛囊小窩的擺設
     album: list = field(default_factory=list)            # 小蟎相簿（見 `album`）
+    trips: dict = field(default_factory=trips.fresh)     # 旅行和帶回來的東西（見 `trips`）
     wins: dict = field(default_factory=dict)             # 各遊戲贏了幾次（從戰績讀來的，不存檔）
 
     # ── 小工具 ──
@@ -123,7 +125,7 @@ class PetState:
                 "owner": self.owner, "tease": self.tease,
                 "fortune_salt": self.fortune_salt, "fortune_seen": self.fortune_seen,
                 "offwork": self.offwork, "offwork_done": self.offwork_done,
-                "met_on": self.met_on, "nest": self.nest, "album": list(self.album)}
+                "met_on": self.met_on, "nest": self.nest, "album": list(self.album), "trips": self.trips}
 
 
 # ── 建立/命名 ─────────────────────────────────────────────────────────
@@ -173,23 +175,27 @@ def new_state(today: date, rng: random.Random) -> PetState:
 
 # ── 長大 ──────────────────────────────────────────────────────────────
 
-def decide_adult(p: Pet) -> str:
-    """若蟲長成成蟲時決定品種：固定血統 > 照顧方式 > 原本血統。"""
+def decide_adult(p: Pet, have: Callable[[str], bool] = lambda _variety: False) -> str:
+    """若蟲長成成蟲時決定品種：固定血統 > 照顧方式 > 原本血統。
+
+    少見的照顧方式先看：每天摸三次就滿 30 下，以前排第一，幾乎每一隻都變草莓蟎。
+    已經收過的（`have`）要加倍才會再出現，不然就長成蛋本來的顏色。
+    """
     if p.variety in catalog.FIXED_LINEAGES:
         return p.variety
     c = p.care
     meals = c.get("am", 0) + c.get("pm", 0) + c.get("ev", 0)
-    if c.get("pats", 0) >= 30:
-        return "strawberry"
-    if c.get("dances", 0) >= 15:
+    if c.get("dances", 0) >= (30 if have("tiger") else 15):
         return "tiger"
-    if c.get("ev", 0) >= 4:
+    if c.get("ev", 0) >= (8 if have("night") else 4):
         return "night"
-    if meals >= 10 and c.get("am", 0) / meals >= .7:
-        return "sunny"
     if (c.get("missed", 0) == 0 and meals > 0
             and c.get("am", 0) and c.get("pm", 0) and c.get("ev", 0)):
         return "gold"
+    if meals >= 10 and c.get("am", 0) / meals >= (.95 if have("sunny") else .7):
+        return "sunny"
+    if c.get("pats", 0) >= (60 if have("strawberry") else 30):
+        return "strawberry"
     return p.variety
 
 
@@ -219,7 +225,7 @@ def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
         p.hatched_on = today.isoformat()
         ev.append(Event("evolve", p.id, "孵出來了！", "1"))
     elif p.stage == catalog.ADULT:
-        p.variety = decide_adult(p)
+        p.variety = decide_adult(p, lambda variety: state.has("varieties", variety))
         state.unlock("varieties", p.variety)
         state.stats["adults_raised"] = state.stats.get("adults_raised", 0) + 1
         name = catalog.VARIETY_BY_ID[p.variety].name
@@ -651,6 +657,7 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
         else:
             st.pets.append(new_egg(st, today, rng))
     st.album = album.clean(d.get("album"))                      # 有照片才有相框，要在 check_unlocks 前面
+    st.trips = trips.clean(d.get("trips"))
     check_unlocks(st, today)
     st.nest = nest.clean(d.get("nest"), st)
     return st
