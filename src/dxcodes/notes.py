@@ -241,6 +241,7 @@ _AFTER_IT = re.compile(r"\b(?:after|post|following|since)[\s-]+(?:an?\s+|recent\
 _THEN = re.compile(r"\s*(?:之?後|\d+\s*(?:天|週|周|個月)後)")
 _WHOLE_BODY = re.compile(r"M3[0-6]|D86|E80|Q8|D89")                  # 會有皮膚表現的全身性疾病
 _PLAN = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:P|plan|tx|treatment|處置|治療計[畫劃])\s*[:：]", re.I)
+_PRESSURE_CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(?:HTN|hypertension)\s+(?:control|meds?\b|medicat|medicine|drugs?\b|pills?\b|f/u)|\b(?:BP|blood pressure)\s+(?:for|due to|d/t)\s+(?:HTN|hypertension)\b", re.I)
 _ASKING = re.compile(r"\s*(?:(?:A|imp(?:ression)?|dx)\s*[:：]\s*)?(?:r\s*/\s*o|rule[- ]?out|d/?dx|d/d|differential(?: diagnos[ei]s)?|suspect(?:ed)?|鑑別(?:診斷)?|疑似?|待排除)\s*[:：]?\s*", re.I)
 _OBJECTIVE = re.compile(r"\s*(?:O|PE|P/E|exam(?:ination)?|理學檢查)\s*[:：]", re.I)
 _SECTION = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:[SOA]|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
@@ -1077,6 +1078,7 @@ class Reader:
         firm: set[tuple[date, str]] = set()                 # 哪一天、哪個代碼寫成確定的診斷，不是上面那種
         chosen: set[str] = set()                            # 寫在診斷欄的
         chosen_on: dict[str, date] = {}                     # 最近是哪一天寫在診斷欄的；全身性紅斑狼瘡這類，寫在有日期的病史裡也算
+        written_on: dict[str, date] = {}                    # 每個確定的診斷最近寫在哪一天
         own_place: set[str] = set()                         # 診斷欄的濕疹自己寫了部位
         examined: list[tuple[date, Finding]] = []           # 徵候欄（和「O:」後面）寫的
         reports: list[date] = []                # 哪幾天有病理報告的確定診斷
@@ -1124,6 +1126,8 @@ class Reader:
                         stages.append((day or undated, clause))
                     said = list(self._clause(clause, ticked, listed and numbered and not planned, today.year, field == PLAN and not planned, field == HISTORY, gone := [], vulva, settled, drained))
                     news += [(day, "") for _one in gone if day]           # 這一次寫的是「已經好了」：更早那幾次的不再先勾
+                    if (planned or field == PLAN) and (care := _PRESSURE_CARE.search(clause)) and not phrases.DENIES.search(clause[:care.start()]):
+                        chosen_on["I10"] = max(day or undated, chosen_on.get("I10", date.min))      # 單靠這一句不當成診斷，病史有寫高血壓時才用得到
                     told = field != PLAN and not listed and not numbered
                     described = told and all(one.doubt or _SIGNS.match(one.code) for one in said)
                     for one in said:
@@ -1137,6 +1141,10 @@ class Reader:
                             firm.add((day or undated, one.code))
                             if day and _WHOLE_BODY.match(one.code):
                                 chosen_on[one.code] = max(day, chosen_on.get(one.code, date.min))
+                        if not one.doubt and not one.unsure and not _SIGNS.match(one.code):
+                            written_on[one.code] = max(day or undated, written_on.get(one.code, date.min))
+                            if planned:                                     # 「P: HTN control」：處置寫到的病，過去病史裡的那一個算這一次的
+                                chosen_on[one.code] = max(day or undated, chosen_on.get(one.code, date.min))
                         if not planned and (field == PLAN or listed) and not one.doubt and not one.unsure:
                             chosen.add(one.code)
                             chosen_on[one.code] = max(day or undated, chosen_on.get(one.code, date.min))
@@ -1225,6 +1233,13 @@ class Reader:
             recent = main
             always, others = ([one for one in group if (one.code, one.text) not in weak_ever] for group in (always, others))
             aside = [(day, one) for day, one in aside if one.doubt != DOUBTFUL or not _SIGNS.match(one.code) or (one.code, one.text) not in weak_ever]
+        systemic = max((day for code, day in chosen_on.items() if _WHOLE_BODY.match(code)), default=date.min)
+        this_time = {code for code, day in chosen_on.items() if day >= max(latest or date.min, decided, systemic)}       # 這一次的診斷、處置寫到的
+        rank = {one.code: (one.code in this_time, written_on.get(one.code, date.min)) for one in others}
+        replaced = [one for one in others if one.code[:3] != "B18" and not self._vague(one.code) and any(                # 「PH: CKD stage 3」＋這一次「CKD stage 4」：照這一次的；都是病史就照日期近的
+            two.code[:3] == one.code[:3] and not self._vague(two.code) and rank[two.code] > rank[one.code] for two in others)]
+        others = [one for one in others if one not in replaced]
+        minor += [one for one in replaced if one.code[:3] != "N18"]                                                      # 腎病以前的期別不必列
         sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))
         if latest is not None and any(day >= latest for day in reports):                        # 病理報告出來了：r/o 不先勾
             unsure = []
@@ -1285,7 +1300,6 @@ class Reader:
         for one in rest[False]:
             order.setdefault((one.text, one.quote), len(order))
         doubtful = sorted(rest[False], key=lambda one: order[one.text, one.quote])       # 同一個縮寫的幾種意思排在一起
-        this_time = {code for code, day in chosen_on.items() if day >= max(latest or date.min, decided)}       # 這一次的診斷、處置寫到的
         only_history = not (sure or always or unsure or any(one.skin for one in doubtful) or any(one.skin and not one.spare for one in found) or any(one.code in this_time for one in others))
         apart_today = set() if only_history else self._only_history(others, this_time, [*sure, *always], have)
         found = [one._replace(spare=True) if one.unsure or not one.skin and one.code in apart_today else one for one in found]

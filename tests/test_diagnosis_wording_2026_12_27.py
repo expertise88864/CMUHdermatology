@@ -90,6 +90,13 @@ def test_a_suspected_diagnosis_is_listed_and_not_ticked(reader, plan, code):
     ("(2025/05/01) A: HTN, DM", "(2026/12/20) eczema", "L30.9", "I10 E11.9"), ("", "(2026/10/01) HTN\n(2026/12/20) eczema", "L30.9", "I10"),       # 以前那一次的診斷欄不算這一次
     ("PH: CKD stage 3, CHF", "eczema, DM", "L30.9 N18.30 E11.22", "I50.9"), ("PH: CKD stage 3, CHF", "eczema, HTN", "L30.9 N18.30 I50.9 I13.0", ""),
     ("2026/10/10 photodermatitis, face\n2026/12/12 SLE, HCQ", "", "M32.9", "L56.8"), ("2026/12/12 dermatomyositis, HTN", "wart", "M33.90 B07.9", "I10"), ("PH: SLE", "wart", "B07.9", "M32.9"),
+    ("PH: CKD stage 3", "CKD stage 4", "N18.4", ""), ("PH: CKD stage 3", "eczema, CKD stage 4", "L30.9 N18.4", ""),       # 這一次寫的期別優先
+    ("PH: CKD stage 3, HTN, DM", "eczema, CKD stage 4", "L30.9 N18.4 I12.9 E11.22", ""), ("(2026/10/01) CKD stage 3\n(2026/12/20) CKD stage 4", "eczema", "L30.9", "N18.4"),
+    ("PH: lung cancer, R", "eczema, lung cancer, L", "L30.9 C34.92", "C34.91"),
+    ("(2026/10/01) A: HTN\n(2026/12/20) SLE", "", "M32.9", "I10"), ("(2026/10/01) A: HTN\n(2026/12/20) SLE", "A: wart", "M32.9 B07.9", "I10"),
+    ("PH: HTN, DM, gout", "A: eczema\nP: refer for DM", "L30.9 E11.9", "I10 M10.9"), ("PH: HTN, DM", "A: eczema\nPlan: 1. HTN: amlodipine 2. moisturizer", "L30.9 I10", "E11.9"),      # 處置寫到的
+    ("PH: HTN, DM", "A: eczema\nP: HTN control", "L30.9 I10", "E11.9"), ("", "A: eczema\nP: HTN control", "L30.9", ""), ("PH: HTN, DM", "A: eczema\nP: r/o DM", "L30.9", "E11.9 I10"),
+    ("PH: HTN", "A: eczema\nP: no HTN med", "L30.9", ""), ("PH: HTN, DM", "A: eczema\nP: topical steroid", "L30.9", "I10 E11.9"),
     ("DM with nephropathy", "Dx: diabetic gangrene, R toe", "E11.52", "E11.21"), ("PH: DM nephropathy", "eczema, DM", "L30.9 E11.21", ""), ("PH: CKD stage 3", "wart, CKD", "B07.9 N18.30", ""),
     ("external hemorrhoid", "hemorrhoid", "K64.4", ""),
     ("DM, HTN f/u", "", "E11.9 I10", ""), ("DM, HTN f/u", "P: amlodipine", "E11.9 I10", ""),           # 整份只有這些：就是來看這個的
