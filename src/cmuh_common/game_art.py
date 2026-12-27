@@ -85,6 +85,20 @@ def button(win: Any, x: float, y: float, w: float, h: float, text: str, size: fl
 
 # ── 骰子 ──────────────────────────────────────────────────────────────
 
+def shade(w: int, h: int) -> Any:
+    """飛在桌面上方的東西留在桌上的影子：軟邊，方的牌是圓角、圓的棋子是圓。`w`、`h` 是那張圖（含透明邊）的大小。"""
+    def make() -> Any:
+        from PIL import Image, ImageDraw, ImageFilter
+        small = Image.new("L", (max(4, w // 2), max(4, h // 2)))
+        edge = min(small.size) * .16
+        box = edge, edge, small.width - edge, small.height - edge
+        ImageDraw.Draw(small).rounded_rectangle(box, min(small.size) * (.4 if abs(w - h) <= .08 * w else .06), fill=105)
+        out = Image.new("RGBA", (w, h), (6, 10, 8, 0))
+        out.putalpha(small.filter(ImageFilter.GaussianBlur(edge * .45)).resize((w, h)))
+        return out
+    return _cached("shade", make, w, h)
+
+
 def die(face: int, size: int, held: bool = False) -> Any:
     def make() -> Any:
         from PIL import ImageDraw

@@ -754,6 +754,17 @@ def remap_pos(old_rev: int, ch: int, pos: int):
     return order[pos]
 
 
+def guess_marks(story) -> dict:
+    """2026-12-27 以前的存檔沒有記每一章開頭的樣子。已經在約會、或看完結局的，至少讓他回到第九章改選另一個人：
+    約會線加上去的旗標拿掉，心動值照留（何映秋第九章還有一次對話，先退到一次心動）。"""
+    if story.ch < FIRST_DATE_CH:
+        return {}
+    later = ("route_", "date_", "kiss_", "slow_", "close_", "lean_")
+    flags = frozenset(f for f in story.flags if not f.startswith(later) and f != "alone")
+    stats = {p: min(v, WARM if p == "he" else 2 * WARM) for p, v in story.stats.items()}
+    return {FIRST_DATE_CH - 1: (stats, flags)}
+
+
 def migrate(story, old_rev: int) -> None:
     """舊版劇本的存檔(engine 已把位置放到所在章的開頭)。
     - 第 1 版(2026-12-09 晚上以前):約會線之前最多回到第 9 章;答應過的邀約(inv_/date_<人>)算成心動過。

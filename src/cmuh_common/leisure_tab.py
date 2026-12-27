@@ -8,11 +8,11 @@ import logging
 import time
 import tkinter as tk
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from tkinter import ttk
 from typing import Any
 
-from . import game_records, game_saves, picture_store
+from . import game_feats, game_records, game_saves, picture_store
 from . import ui_theme as theme
 from .desk_pet.card import PetCard
 from .game_launcher import DAILY, GAMES, Launcher
@@ -24,6 +24,8 @@ GROUPS = (("牌類", ("bigtwo", "pickred", "sevens", "mahjong", "bridge")),
 MORE = ("deduction", "colorcard", "slots")                      # 平常收在最下面的「更多遊戲」（使用者 2026-12-27）
 _LOOK_EVERY_MS = 3000
 _RESUME_MOST = 3
+_STRIP_DAYS = 14                                                # 今日挑戰下面那排小格：最近兩週
+_FILLED = ("#EFEDEA", "#CFE2D4", "#9CC7A8", "#62A678", "#2E7D46")      # 那天做完 0～4 題
 
 
 def build_leisure_tab(parent: Any, *, pet: Any = None, pet_var: Any = None,
@@ -47,6 +49,33 @@ def ago(at: float, now: datetime) -> str:
     return "昨天" if days == 1 else f"{then.month}/{then.day}"
 
 
+def _median(values: list[float]) -> float:
+    return sorted(values)[len(values) // 2]
+
+
+def _span(seconds: float) -> str:
+    """「不到 1 分鐘」「約 4 分鐘」。"""
+    return "不到 1 分鐘" if seconds < 55 else f"約 {max(1, round(seconds / 60))} 分鐘"
+
+
+def daily_words(game_id: str, note: str, today: date, days: dict[str, float], food: str = "", picture: str = "") -> str:
+    """今日挑戰一列的說明：還沒做的寫你平常要多久，做完的寫今天得到什麼。`days` 是以前每一天花的秒數。"""
+    key = today.isoformat()
+    before = [secs for day, secs in days.items() if day < key and secs > 0]
+    secs = days.get(key, 0.0)
+    if not secs:
+        return f"{note}，你平常{_span(_median(before))}" if len(before) >= 3 else note
+    if food:
+        return f"偷吃{food}的找到了"
+    if picture:
+        return f"畫出「{picture}」，收進畫冊"
+    if len(before) >= 3 and 0 < secs < min(before):
+        return "最近兩個月最快的一次"
+    if len(before) >= 3 and 0 < secs < _median(before) * .9:
+        return f"比平常快 {round(_median(before) - secs)} 秒" if _median(before) - secs < 90 else f"比平常快 {round((_median(before) - secs) / 60)} 分鐘"
+    return f"這個月第 {sum(day[:7] == key[:7] for day in days)} 題"
+
+
 class LeisurePage(ScrollArea):
     def __init__(self, parent: tk.Misc, pet: Any, shown: Any, on_toggle: Callable[[], None], scale: float) -> None:
         super().__init__(parent, PAGE_WIDTH, centered=True)
@@ -59,8 +88,11 @@ class LeisurePage(ScrollArea):
 
         pair = Columns(body, least=420, gap=16)
         pair.pack(fill="x", pady=(fonts.px(16), 0))
-        self._resume = self._list_card(pair.add(), "繼續上次")
-        self._daily = self._list_card(pair.add(), "今日挑戰")
+        self._resume, _head = self._list_card(pair.add(), "繼續上次")
+        self._daily, head = self._list_card(pair.add(), "今日挑戰")
+        self._daily_note = ttk.Label(head, font=fonts.get(13), foreground=theme.MUTED, padding=0)
+        self._daily_note.pack(side="right", pady=(fonts.px(3), 0))
+        self._strip = tk.Canvas(self._daily.master, height=fonts.px(18), width=1, highlightthickness=0, background=theme.SURFACE)
 
         head = ttk.Frame(body)
         head.pack(fill="x", pady=(fonts.px(22), 0))
@@ -103,14 +135,17 @@ class LeisurePage(ScrollArea):
             self._more_grid.pack_forget()
         self.follow_wheel()
 
-    def _list_card(self, column: ttk.Frame, title: str) -> ttk.Frame:
+    def _list_card(self, column: ttk.Frame, title: str) -> tuple[ttk.Frame, ttk.Frame]:
+        """一張卡片；回傳 (放每一列的地方, 標題那一行)。"""
         fonts = self._fonts
         box = ttk.Frame(column, style="Card.TFrame", padding=(fonts.px(18), fonts.px(14)))
         box.pack(fill="both", expand=True)
-        ttk.Label(box, text=title, font=fonts.get(17, bold=True), padding=0).pack(anchor="w", pady=(0, fonts.px(6)))
+        head = ttk.Frame(box)
+        head.pack(fill="x", pady=(0, fonts.px(6)))
+        ttk.Label(head, text=title, font=fonts.get(17, bold=True), padding=0).pack(side="left")
         rows = ttk.Frame(box)
         rows.pack(fill="both", expand=True)
-        return rows
+        return rows, head
 
     # ── 更新 ──
     def _next_picture(self) -> None:
@@ -150,18 +185,20 @@ class LeisurePage(ScrollArea):
                  if slot.split(":")[0] in GAMES and row["state"].get("day") in (None, "", today)]
         resume = [(slot, GAMES[slot.split(":")[0]].name, str(row["note"]), ago(row["at"], now)) for slot, row in saves[:_RESUME_MOST]]
         halfway = {slot for slot, _row in saves}
-        daily = [(game_id, name, game_records.daily_seconds(get_conf_path, game_id, today), slot in halfway)
-                 for game_id, (name, slot) in DAILY.items()]
-        records = game_records.short(get_conf_path)
-        seen = resume, daily, records, halfway
+        history = game_records.daily_history(get_conf_path)
+        daily = [(game_id, name, history[game_id].get(today, 0.0), slot in halfway) for game_id, (name, slot) in DAILY.items()]
+        records, wins = game_records.short(get_conf_path), game_records.wins(get_conf_path)
+        seen = resume, daily, records, halfway, history, wins, today
         if seen == self._seen:
             return
         self._seen = seen
         self._fill_resume(resume)
-        self._fill_daily(daily)
+        self._fill_daily(daily, history)
+        self._fill_strip(history)
         playing = {slot.split(":")[0] for slot in halfway}
         for game_id, tile in self._tiles.items():
-            tile.note(("看到一半" if game_id == "romance" else "下到一半") if game_id in playing else records.get(game_id) or GAMES[game_id].note, game_id in playing)
+            tile.note(("看到一半" if game_id == "romance" else "下到一半") if game_id in playing else records.get(game_id) or GAMES[game_id].note, game_id in playing,
+                      game_feats.DAN_NAMES[game_feats.dan(game_id, wins.get(game_id, 0))])
         self.follow_wheel()
 
     def _fill_resume(self, rows: list[tuple[str, str, str, str]]) -> None:
@@ -178,15 +215,38 @@ class LeisurePage(ScrollArea):
             ttk.Button(line, text="繼續", style="Primary.TButton" if n == 0 else "TButton",
                        command=lambda s=slot: self._games.open(s.split(":")[0], slot=s)).pack(side="right")
 
-    def _fill_daily(self, rows: list[tuple[str, str, float, bool]]) -> None:
+    def _fill_daily(self, rows: list[tuple[str, str, float, bool]], history: dict[str, dict[str, float]]) -> None:
         _clear(self._daily)
+        done = sum(bool(row[2]) for row in rows)
+        self._daily_note.configure(text="都做完了，明天換新的" if done == len(rows) else f"{done} / {len(rows)}" if done else "")
         for n, (game_id, name, seconds, halfway) in enumerate(rows):
-            line = self._line(self._daily, n, GAMES[game_id].name, name)
+            food, picture = _gains(game_id) if seconds else ("", "")
+            line = self._line(self._daily, n, GAMES[game_id].name, daily_words(game_id, name, date.today(), history[game_id], food, picture))
             if seconds:
-                ttk.Label(line, text=f"完成　{int(seconds) // 60}:{int(seconds) % 60:02d}" if seconds > 0 else "破案了", font=self._fonts.get(14),
+                ttk.Label(line, text=f"完成　{int(seconds) // 60}:{int(seconds) % 60:02d}" if seconds > 0 else "破案了" if game_id == "dinner" else "解開了", font=self._fonts.get(14),
                           foreground=theme.GOOD, padding=(0, self._fonts.px(6))).pack(side="right")
             else:
                 ttk.Button(line, text="繼續" if halfway else "開始", command=lambda g=game_id: self._games.open(g, daily=True)).pack(side="right")
+
+    def _fill_strip(self, history: dict[str, dict[str, float]]) -> None:
+        """最近兩週每天做完幾題：一天一格，越多題越綠。空的日子就是空的，不提醒也不算連續。"""
+        fonts, strip, today = self._fonts, self._strip, date.today()
+        days = [(today - timedelta(back)).isoformat() for back in range(_STRIP_DAYS - 1, -1, -1)]
+        counts = [sum(day in done for done in history.values()) for day in days]
+        strip.delete("all")
+        if not any(counts):
+            strip.pack_forget()
+            return
+        side, gap = fonts.px(12), fonts.px(4)
+        top = (int(strip["height"]) - side) / 2
+        words = strip.create_text(0, top + side / 2, text="最近兩週", anchor="w", font=fonts.get(12.5), fill=theme.MUTED)
+        left = strip.bbox(words)[2] + fonts.px(10)
+        for n, count in enumerate(counts):
+            x = left + n * (side + gap)
+            theme.rounded(strip, x, top, x + side, top + side, fonts.px(3), _FILLED[min(count, 4)], theme.MUTED if n == _STRIP_DAYS - 1 else "")
+        month = sum(day[:7] == days[-1][:7] for done in history.values() for day in done)
+        strip.create_text(left + _STRIP_DAYS * (side + gap) + fonts.px(6), top + side / 2, text=f"這個月 {month} 題", anchor="w", font=fonts.get(12.5), fill=theme.MUTED)
+        strip.pack(fill="x", pady=(fonts.px(8), 0))
 
     def _line(self, parent: ttk.Frame, n: int, name: str, note: str) -> ttk.Frame:
         fonts = self._fonts
@@ -198,6 +258,13 @@ class LeisurePage(ScrollArea):
             ttk.Label(line, text=name, font=fonts.get(15, bold=True), padding=0).pack(side="left", padx=(0, fonts.px(12)))
         ttk.Label(line, text=note, font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(side="left")
         return line
+
+    def show_tile(self, tile: GameTile) -> None:
+        """用鍵盤走到畫面外的格子時，捲到看得見。"""
+        top = tile.winfo_rooty() - self.body.winfo_rooty()
+        seen, room, whole = self._canvas.canvasy(0), self._canvas.winfo_height(), max(1, self.body.winfo_height())
+        if top < seen or top + tile.winfo_height() > seen + room:
+            self._canvas.yview_moveto(max(0, top - (room - tile.winfo_height()) / 2) / whole)
 
     def _show_records(self) -> None:
         try:
@@ -211,6 +278,20 @@ class LeisurePage(ScrollArea):
 def _drawn(game_id: str, scale: float) -> Any:
     from .game_pictures import picture
     return picture(game_id, scale)
+
+
+def _gains(game_id: str) -> tuple[str, str]:
+    """今天做完的這一題得到什麼：(晚宴被偷吃的菜, 數織畫出來的圖)。"""
+    from .paths import get_conf_path
+    try:
+        if game_id == "dinner":
+            return game_records.dinner_food(get_conf_path, date.today().isoformat()), ""
+        if game_id == "nonogram":
+            from .tablegames import nonogram_pictures
+            return "", nonogram_pictures.daily(date.today().isoformat(), 10).name
+    except Exception:  # noqa: BLE001 — 說不出來就照平常的說明
+        logging.debug("[休閒模式] 今天得到的東西讀不出來", exc_info=True)
+    return "", ""
 
 
 def _clear(frame: ttk.Frame) -> None:
@@ -227,30 +308,57 @@ class GameTile(ttk.Frame):
         self._blank = tk.PhotoImage(master=self)
         self._picture = tk.Label(self, bd=0, height=fonts.px(98), width=1, background=theme.HAIRLINE, image=self._blank)
         self._picture.pack(fill="x")
-        ttk.Label(self, text=title, font=fonts.get(15, bold=True), padding=0).pack(anchor="w", padx=fonts.px(8), pady=(fonts.px(8), 0))
+        head = ttk.Frame(self)
+        head.pack(fill="x", padx=fonts.px(8), pady=(fonts.px(8), 0))
+        ttk.Label(head, text=title, font=fonts.get(15, bold=True), padding=0).pack(side="left")
+        self._rank = ttk.Label(head, font=fonts.get(12), foreground="#80520F", padding=0)
+        self._rank.pack(side="right", pady=(fonts.px(3), 0))
+        self._pads = tuple((fonts.px(6), fonts.px(6) + sink, fonts.px(6), fonts.px(6) - sink) for sink in (0, 1))
         self._note = ttk.Label(self, font=fonts.get(12.5), foreground=theme.MUTED, padding=0)
         self._note.pack(anchor="w", padx=fonts.px(8), pady=(fonts.px(1), fonts.px(6)))
         for event, on in (("<Enter>", True), ("<Leave>", False), ("<FocusIn>", True), ("<FocusOut>", False)):
             self.bind(event, lambda _e, on=on: self.state(["active" if on else "!active"]))
-        for part in (self, *self.winfo_children()):
+        for part in (self, *self.winfo_children(), *head.winfo_children()):
             part.bind("<Button-1>", self._pressed)
             part.bind("<ButtonRelease-1>", self._released)
         for key in ("<Return>", "<space>"):
             self.bind(key, lambda _e: self._command())
+        for key, way in (("<Left>", "left"), ("<Right>", "right"), ("<Up>", "up"), ("<Down>", "down")):
+            self.bind(key, lambda _e, way=way: self._go(way))
 
     def picture(self, image: Any) -> None:
         from PIL import ImageTk
         self._photo = ImageTk.PhotoImage(image, master=self)
         self._picture.configure(image=self._photo)
 
-    def note(self, text: str, playing: bool) -> None:
+    def note(self, text: str, playing: bool, rank: str = "") -> None:
         self._note.configure(text=text, foreground=theme.LINK if playing else theme.MUTED)
+        self._rank.configure(text=rank)
+
+    def _go(self, way: str) -> str:
+        """方向鍵：移到旁邊那一格；上下可以走到另一類。"""
+        page: Any = self.master
+        while not isinstance(page, LeisurePage):
+            page = page.master
+        x, y = self.winfo_rootx() + self.winfo_width() / 2, self.winfo_rooty()
+        dx, dy = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}[way]
+        spots = [(tile.winfo_rootx() + tile.winfo_width() / 2 - x, tile.winfo_rooty() - y, tile) for tile in page._tiles.values()
+                 if tile is not self and tile.winfo_viewable()]
+        ahead = [(abs(right) * (1 if dx else 3) + abs(below) * (1 if dy else 9), tile) for right, below, tile in spots
+                 if (right * dx > 1 and abs(below) < 2) or below * dy > 1]
+        if ahead:
+            tile = min(ahead, key=lambda one: one[0])[1]
+            tile.focus_set()
+            page.show_tile(tile)
+        return "break"
 
     def _pressed(self, _event: Any) -> None:
         self._down = True
+        self.configure(padding=self._pads[1])                        # 按下去沉一點
 
     def _released(self, event: Any) -> None:
         pressed, self._down = self._down, False
+        self.configure(padding=self._pads[0])
         x, y = event.x_root - self.winfo_rootx(), event.y_root - self.winfo_rooty()
         if pressed and 0 <= x < self.winfo_width() and 0 <= y < self.winfo_height():       # 按住後移開再放：不開
             self._command()

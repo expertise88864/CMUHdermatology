@@ -5,10 +5,12 @@
   - 一開始先知道幾位。每認出一位，那一位就會多說一句話。
   - 點一位，再按「偷吃了」或「沒偷吃」。線索還不夠時會說「還看不出來」，不用猜。
   - 「旁邊」包含斜的，最多 8 位。橫的是排（一到四），直的是行（甲到丁）。
+  - 「至少一位」是一位或更多，兩位都是也算。
   - 認出全部 16 位就破案。沒有失敗，也不計時。
 
 作法：16 位的有或沒有一共 65536 種，一句話是「哪幾種說得通」的集合，存成一個 65536 位元的整數。
 幾句話合起來是交集；交集裡每一種都說某一位偷吃了，那一位就推得出來。出題時每一步都這樣驗證過，所以一定不用猜。
+`dinner_story.FIRST` 起的案子有更多種句子（`_fresh`），開場和結局照 `dinner_story` 一天接一天；在那之前的日期題目永遠不變。
 玩法的靈感來自這一類「大家都說真話」的推理題；人物、句子和題目都是自己的。
 """
 from __future__ import annotations
@@ -20,6 +22,8 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from functools import lru_cache
 from typing import NamedTuple
+
+from . import dinner_story
 
 RULES = (__doc__ or "").split("規則（畫面上的「規則」顯示同一份）：")[1].split("作法：")[0].strip()
 SIDE = 4
@@ -78,6 +82,8 @@ class Case(NamedTuple):
     food: str
     ending: str
     effort: tuple[int, ...]                                  # 每一步最少要合起來看幾句
+    week: str = ""                                           # 這一週的故事叫什麼；多玩的和早期的案子沒有
+    opening: str = ""
 
     def says(self, seat: int) -> str:
         clue = self.clues[seat]
@@ -141,6 +147,7 @@ def _exactly(seats: Sequence[int], eaten: set[int]) -> int:
     return out
 
 
+@lru_cache(maxsize=SEATS)
 def around(seat: int) -> tuple[int, ...]:
     """旁邊的座位，包含斜的。"""
     x, y = seat % SIDE, seat // SIDE
@@ -148,6 +155,7 @@ def around(seat: int) -> tuple[int, ...]:
 
 
 _LINES = {name: tuple(range(n * SIDE, n * SIDE + SIDE)) for n, name in enumerate(ROWS)} | {name: tuple(range(n, SEATS, SIDE)) for n, name in enumerate(COLUMNS)}
+_SHARED = [(a, b, both) for a, b in itertools.combinations(range(SEATS), 2) if 2 <= len(both := tuple(s for s in around(a) if s in around(b))) <= 4]
 _CORNERS = (0, SIDE - 1, SEATS - SIDE, SEATS - 1)
 _MIDDLE = tuple(y * SIDE + x for y in range(1, SIDE - 1) for x in range(1, SIDE - 1))
 
@@ -207,11 +215,83 @@ def _sayings(ate: Sequence[bool], me: int, names: Sequence[str], wears: Sequence
     return out
 
 
+def _fresh(key: str) -> bool:
+    """這個案子用新的句子：指定日期起的每日案件，和現在「換一件」開的。以前存下來的 `more-…` 還是原來那一題。"""
+    return key.startswith("new-") or key[:1].isdigit() and key >= dinner_story.FIRST.isoformat()
+
+
+def _apart(line: tuple[int, ...]) -> int:
+    """這一排剛好兩位偷吃，而且沒有坐在一起。"""
+    return _union(_exactly(line, {line[a], line[b]}) for a, b in itertools.combinations(range(SIDE), 2) if b - a > 1)
+
+
+def _new_sayings(rng: random.Random, ate: Sequence[bool], me: int, names: Sequence[str], wears: Sequence[str]) -> list[Clue]:
+    """後來加的句子，也都是真話。能說的很多的那幾種只抽一些，才不會一直講同一種。"""
+    everyone = tuple(range(SEATS))
+
+    def total(seats: Iterable[int]) -> int:
+        return sum(ate[s] for s in seats)
+
+    out: list[Clue] = []
+    row, column = everyone[me // SIDE * SIDE:][:SIDE], everyone[me % SIDE::SIDE]
+    for words, seats in (("跟我同一排、在我左邊的", row[:me % SIDE]), ("跟我同一排、在我右邊的", row[me % SIDE + 1:]),
+                         ("跟我同一行、在我前面的", column[:me // SIDE]), ("跟我同一行、在我後面的", column[me // SIDE + 1:])):
+        if len(seats) > 1:
+            k = total(seats)
+            out.append(Clue("side", f"{words} {len(seats)} 位，{_how_many(k, len(seats))}。", _counts(seats)[k], seats))
+    for name, line in _LINES.items():
+        eaten = [i for i in range(SIDE) if ate[line[i]]]
+        if len(eaten) == 2 and eaten[1] - eaten[0] > 1:
+            out.append(Clue("apart", f"{name}剛好 2 位偷吃，而且沒有坐在一起。", _apart(line), line))
+    for word, group in (("排", ROWS), ("行", COLUMNS)):
+        counts = [total(_LINES[name]) for name in group]
+        for (a, x), (b, y) in itertools.combinations(zip(group, counts, strict=True), 2):
+            if x == y:
+                both = _union(m & n for m, n in zip(_counts(_LINES[a]), _counts(_LINES[b]), strict=True))
+                out.append(Clue("same", f"{a}和{b}，偷吃的人數一樣多。", both, _LINES[a] + _LINES[b]))
+        if counts.count(max(counts)) == 1:
+            top = group[counts.index(max(counts))]
+            worlds = _ALL
+            for name in group:
+                worlds &= _more(_LINES[top], _LINES[name]) if name != top else _ALL
+            out.append(Clue("most", f"四{word}裡面，{top}偷吃的最多。", worlds, _LINES[top]))
+        for words, side, fine in (("偷吃", _ATE, min(counts) > 0), ("沒偷吃", _NOT, max(counts) < SIDE)):
+            if fine:
+                worlds = _ALL
+                for name in group:
+                    worlds &= _union(side[s] for s in _LINES[name])
+                out.append(Clue("every", f"每一{word}都至少有一位{words}。", worlds, everyone))
+    out.append(Clue("total", f"算過了，一共 {total(everyone)} 位偷吃。", _counts(everyone)[total(everyone)], everyone))
+    groups = {key: tuple(s for s in everyone if wears[s] == key) for key in WEARS}
+    for a, b in itertools.permutations(WEARS, 2):
+        if total(groups[a]) > total(groups[b]):
+            out.append(Clue("dress", f"偷吃的裡面，{WEARS[a][0]}的比{WEARS[b][0]}的多。", _more(groups[a], groups[b]), groups[a] + groups[b]))
+    others = [s for s in everyone if s != me]
+    many: list[Clue] = []
+    for a, b, shared in rng.sample(_SHARED, 16):
+        first, second = ("我", names[b if a == me else a]) if me in (a, b) else (names[a], names[b])
+        out.append(Clue("shared", f"同時在{first}和{second}旁邊的 {len(shared)} 位，{_how_many(total(shared), len(shared))}。", _counts(shared)[total(shared)], shared))
+    many = []
+    for a, b in itertools.combinations(others, 2):
+        for words, side, fine in (("偷吃", _ATE, ate[a] or ate[b]), ("沒偷吃", _NOT, not (ate[a] and ate[b]))):
+            if fine:
+                many.append(Clue("either", f"{names[a]}和{names[b]}，至少一位{words}。", side[a] | side[b], (a, b)))
+    out += rng.sample(many, 16)
+    many = [Clue("three", f"{'、'.join(names[s] for s in some)}，三位裡剛好 {total(some)} 位偷吃。", _counts(some)[total(some)], some)
+            for some in rng.sample(list(itertools.combinations(others, 3)), 40) if 0 < total(some) < 3]
+    return out + many[:16]
+
+
 # ── 推理 ──────────────────────────────────────────────────────────────
 
 def forced(worlds: int) -> dict[int, bool]:
     """在這些情況裡，哪幾位已經確定；座位 → 有沒有偷吃。"""
-    return {seat: not worlds & _NOT[seat] for seat in range(SEATS) if not worlds & _NOT[seat] or not worlds & _ATE[seat]}
+    out = {}
+    for seat in range(SEATS):
+        ate = worlds & _ATE[seat]
+        if not ate or ate == worlds:
+            out[seat] = bool(ate) or not worlds
+    return out
 
 
 def _facts(case_ate: Sequence[bool], known: Iterable[int]) -> int:
@@ -241,7 +321,7 @@ def reason(ate: Sequence[bool], clues: Sequence[Clue | None], known: Sequence[in
 
 # ── 出題 ──────────────────────────────────────────────────────────────
 
-def _attempt(rng: random.Random, level: str) -> Case | None:
+def _attempt(rng: random.Random, level: str, fresh: bool = False) -> Case | None:
     guests = rng.sample(GUESTS, SEATS)
     names = [g.name for g in guests]
     wears = [key for key, (_words, n) in WEARS.items() for _ in range(n)]
@@ -258,7 +338,10 @@ def _attempt(rng: random.Random, level: str) -> Case | None:
         if not todo:
             return None
         who = todo.pop(0)
-        clue = _choose(rng, level, worlds, ate, known, kinds, bool(todo), _sayings(ate, who, names, wears), {c.text for c in said if c})
+        sayings = _sayings(ate, who, names, wears)
+        if fresh:
+            sayings = [c for c in sayings if c.kind != "pair"] + rng.sample([c for c in sayings if c.kind == "pair"], 24) + _new_sayings(rng, ate, who, names, wears)
+        clue = _choose(rng, level, worlds, ate, known, kinds, bool(todo), sayings, {c.text for c in said if c}, 2 if fresh else 0)
         if clue is not None:
             said[who], worlds = clue, worlds & clue.worlds
             kinds[clue.kind] += 1
@@ -287,7 +370,7 @@ def _attempt(rng: random.Random, level: str) -> Case | None:
 
 
 def _choose(rng: random.Random, level: str, worlds: int, ate: Sequence[bool], known: Sequence[int], kinds: Counter[str], waiting: bool,
-            sayings: list[Clue], used: set[str]) -> Clue | None:
+            sayings: list[Clue], used: set[str], cap: int = 0) -> Clue | None:
     """挑一句：會往前走一步，但不要一下子說完。沒有合適的就說些別的。"""
     sure = set(forced(worlds))
     ready = bool(sure - set(known))                                                                   # 不靠這一句也還有路走
@@ -296,7 +379,7 @@ def _choose(rng: random.Random, level: str, worlds: int, ate: Sequence[bool], kn
     rng.shuffle(sayings)
     looked = 0
     for clue in sayings:
-        if kinds[clue.kind] >= 3 + (clue.kind in ("cross", "near", "pair")) or clue.text in used or looked >= 48:
+        if kinds[clue.kind] >= (cap or 3) + (clue.kind in ("cross", "near", "pair")) or clue.text in used or looked >= 48:
             continue
         looked += 1
         both = worlds & clue.worlds
@@ -306,10 +389,9 @@ def _choose(rng: random.Random, level: str, worlds: int, ate: Sequence[bool], kn
         gain = len([s for s in forced(both) if s not in sure])
         if not gain and not ready and not waiting:
             continue
-        alone = len([s for s in forced(base & clue.worlds) if s not in known]) if level != "easy" else 0
         score = abs(gain - 1) * 3 + rng.random() * 2 - 2.2 * left / size
-        if level != "easy":
-            score += alone * _ALONE[level]
+        if level != "easy" and (best is None or score < best[0]):                                    # 只會再加分，已經輸了就不用算
+            score += len([s for s in forced(base & clue.worlds) if s not in known]) * _ALONE[level]
         if best is None or score < best[0]:
             best = score, clue
     return best[1] if best else None
@@ -319,10 +401,23 @@ def _choose(rng: random.Random, level: str, worlds: int, ate: Sequence[bool], kn
 def make(key: str, level: str) -> Case:
     """`key` 一樣，題目就一樣。"""
     for n in range(400):
-        case = _attempt(random.Random(f"{key}/{level}/{n}"), level)
+        rng = random.Random(f"{key}/{level}/{n}")
+        case = _attempt(rng, level, _fresh(key))
         if case is not None:
-            return case
+            return _told(case, key, rng) if _fresh(key) else case
     raise RuntimeError(f"出不了題：{key} {level}")                                                     # 量過：平均不到 5 次
+
+
+def _told(case: Case, key: str, rng: random.Random) -> Case:
+    """換上每一位自己的口頭禪；有日期的再接上那一週的故事。"""
+    chatter = tuple(rng.choice(dinner_story.HABITS[name]) for name in case.names)
+    if not key[:1].isdigit():
+        return case._replace(chatter=chatter)
+    night = dinner_story.night(date.fromisoformat(key))
+    free = [s for s in range(SEATS) if case.names[s] not in night.opening + night.ending]             # 故事裡已經有名字的，不再輪到牠
+    a, c = rng.sample([case.names[s] for s in free if case.ate[s]], 2)
+    b = rng.choice([case.names[s] for s in free if not case.ate[s]])
+    return case._replace(chatter=chatter, food=night.food, ending=night.ending.format(a=a, b=b, c=c), week=night.week, opening=night.opening)
 
 
 def daily_level(day: date) -> str:

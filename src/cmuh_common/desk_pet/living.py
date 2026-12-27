@@ -41,6 +41,9 @@ USES = {
     "scope": Use(BY, "wow", "", "哇，看到親戚了"),
     "lens": Use(BY, "wow", "", "線索在哪裡呢"),
     "shelf": Use(BY, "normal", "", "看到第三頁了"),
+    "feast": Use(BY, "chomp", "", "這道是主菜"),
+    "cases": Use(BY, "normal", "", "這條線連到我？"),
+    "cabinet": Use(BY, "happy", "", "這些我都記得在哪裡撿的"),
     "arcade": Use(BY, "wow", "bit", "差一點就破關了", True),
     "slot": Use(BY, "wow", "bit", "再一次就好"),
     "board": Use(BY, "normal", "", "換誰下了？"),
@@ -50,8 +53,8 @@ USES = {
     "plant": Use(BY, "normal", "", "又長高一點了"),
     "tree": Use(BY, "happy", "bit", "亮晶晶的"),
 }
-_LOVES = {"cuddly": ("rug", "cushion", "photo"), "glutton": ("fridge",), "lively": ("balls", "arcade", "player", "dice"), "sleepy": ("bed", "rug", "tent"),
-          "shy": ("tent", "player", "shelf"), "curious": ("tank", "scope", "lens", "window", "shelf")}
+_LOVES = {"cuddly": ("rug", "cushion", "photo"), "glutton": ("fridge", "feast"), "lively": ("balls", "arcade", "player", "dice"), "sleepy": ("bed", "rug", "tent"),
+          "shy": ("tent", "player", "shelf", "cabinet"), "curious": ("tank", "scope", "lens", "window", "shelf", "cases")}
 
 
 def choose(items: Sequence[Sequence], taken: Collection[str], nature: str, light: str, rng: Any = random) -> str:

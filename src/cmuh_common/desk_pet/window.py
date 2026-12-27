@@ -20,207 +20,36 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Callable, Optional
 
-from . import album, catalog, model, poses, sprites, talk, trips
+from . import acts, album, catalog, feel, life, model, poses, sprites, talk, trips
 from . import fortune as fortune_mod
 from . import nature
 from . import offwork as offwork_mod
 from .festivals import holiday_info
 from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
+from .desk import (IDLE_CRAWL_MAX, IDLE_CRAWL_SECS, cursor_pos, destroy_quietly, foreground_window, free_edges, input_idle_seconds,
+                   move_window, restore_foreground, user_away, window_rect, window_top_below, work_area)
+from .life_view import LifeMixin, LifeView
 from .menu_watch import MenuWatch
 from .overlay import GUARD
+from .toys import FLING_MAX, FLING_SCALE  # noqa: F401 — 其他地方從這裡拿
+from .toys import FONT, GRAVITY, KEY, Ball, FoodToken, FortuneCard, SoapBubble, TeaserWand, fling_velocity
 from .trip_view import TripMixin, held
 from .. import fun_events
 from ..ui_theme import plain_points
 from ..platform_win import set_no_activate, toplevel_hwnd as _hwnd_of
 
-KEY = "#ff00fe"              # 色鍵（透明）;任何圖都不會用到這個顏色
 TICK_FAST_MS = 33            # 有東西在動(拖曳、甩出去、走路):約 30 fps
 TICK_SLOW_MS = 100           # 大家都在發呆/睡覺:10 fps,省電
+TICK_CLINIC_MS = 250         # 看診中大家都捲著:更慢
 STATUS_SECS = 30.0           # 每 30 秒看一次門診燈號
 SAVE_SECS = 20.0             # 有變更時最多每 20 秒存一次
-CHAT_SECS = (150.0, 300.0)   # 每 2.5–5 分鐘有一隻隨口說句話
-IDLE_CRAWL_SECS = 15.0       # 鍵盤滑鼠閒置這麼久才開始慢慢爬(使用者 2026-12-04)
-IDLE_CRAWL_MAX = 30 * 60.0   # 閒置超過 30 分鐘(人不在)就停下來,省電
 NAP_SECS = IDLE_CRAWL_MAX     # 閒置這麼久:打瞌睡(使用者 2026-12-04)
 WELCOME_SECS = 10 * 60.0     # 離開超過 10 分鐘,回來時說「歡迎回來」
 POKE_WINDOW = 6.0            # 這幾秒內戳太多下會鬧脾氣
 POKE_LIMIT = 5
 GRUMPY_SECS = 8.0
 TOP = 46                     # 視窗上方留給對話泡泡/特效的高度
-FONT = "Microsoft JhengHei UI"
 _MAX_ERRORS = 30
-
-
-# ── Win32 小工具（非 Windows 或失敗時安靜退回） ─────────────────────────
-
-def _user32():
-    try:
-        import ctypes
-        return ctypes.windll.user32
-    except Exception:  # noqa: BLE001
-        return None
-
-
-_IDLE_API = None
-
-
-def input_idle_seconds() -> Optional[float]:
-    """距離最後一次鍵盤/滑鼠輸入幾秒(GetLastInputInfo);查不到回 None(當作有人在用,不爬)。
-    綁在自己的 WinDLL 上,不動共用的 ctypes.windll.user32。"""
-    global _IDLE_API
-    try:
-        import ctypes
-        from ctypes import wintypes
-        if _IDLE_API is None:
-            class _LII(ctypes.Structure):
-                _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
-            u = ctypes.WinDLL("user32")
-            k = ctypes.WinDLL("kernel32")
-            u.GetLastInputInfo.argtypes = [ctypes.POINTER(_LII)]
-            u.GetLastInputInfo.restype = wintypes.BOOL
-            k.GetTickCount.argtypes = []
-            k.GetTickCount.restype = wintypes.DWORD
-            _IDLE_API = (u.GetLastInputInfo, k.GetTickCount, _LII)
-        get_last, tick, lii = _IDLE_API
-        info = lii()
-        info.cbSize = ctypes.sizeof(lii)
-        if not get_last(ctypes.byref(info)):
-            return None
-        return ((int(tick()) - int(info.dwTime)) & 0xFFFFFFFF) / 1000.0
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def user_away(idle: Optional[float]) -> bool:
-    """有人在用電腦(或查不到)→ False;閒置 15 秒到 30 分鐘 → True(慢慢爬)。純函式。"""
-    return idle is not None and IDLE_CRAWL_SECS <= idle < IDLE_CRAWL_MAX
-
-
-def foreground_window() -> int:
-    u = _user32()
-    try:
-        return int(u.GetForegroundWindow()) if u else 0
-    except Exception:  # noqa: BLE001
-        return 0
-
-
-def restore_foreground(hwnd: int) -> None:
-    u = _user32()
-    if not u or not hwnd:
-        return
-    try:
-        if u.IsWindow(hwnd) and int(u.GetForegroundWindow() or 0) != hwnd:
-            u.SetForegroundWindow(hwnd)
-    except Exception:  # noqa: BLE001
-        logging.debug("[桌面寵物] 還原前景視窗失敗", exc_info=True)
-
-
-def work_area() -> tuple:
-    """主螢幕扣掉工作列的範圍 （left, top, right, bottom）。"""
-    try:
-        import ctypes
-        from ctypes import wintypes
-        rc = wintypes.RECT()
-        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rc), 0):
-            return rc.left, rc.top, rc.right, rc.bottom
-    except Exception:  # noqa: BLE001
-        pass
-    return 0, 0, 1280, 720
-
-
-def free_edges(wa: tuple) -> tuple:
-    """(左邊可以探頭, 右邊可以探頭):工作區的左右邊就是整個虛擬桌面的邊才算(旁邊沒有別的螢幕)。"""
-    u = _user32()
-    if u is None:
-        return False, False
-    try:
-        vx, vw = int(u.GetSystemMetrics(76)), int(u.GetSystemMetrics(78))   # SM_XVIRTUALSCREEN / SM_CXVIRTUALSCREEN
-        if vw <= 0:
-            return False, False
-        return wa[0] <= vx, wa[2] >= vx + vw
-    except Exception:  # noqa: BLE001
-        return False, False
-
-
-def window_rect(hwnd: int) -> Optional[tuple]:
-    """看得見、沒縮小的視窗 → (left, top, right, bottom);否則 None。"""
-    try:
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        if not u.IsWindow(hwnd) or not u.IsWindowVisible(hwnd) or u.IsIconic(hwnd):
-            return None
-        rc = wintypes.RECT()
-        if not u.GetWindowRect(hwnd, ctypes.byref(rc)):
-            return None
-        return rc.left, rc.top, rc.right, rc.bottom
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def window_top_below(x: int, y: int, own: set) -> Optional[tuple]:
-    """放開寵物時，正下方最近、而且在那一點看得到的視窗上緣 → (hwnd, top);沒有回 None。"""
-    try:
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        u.WindowFromPoint.argtypes = [wintypes.POINT]
-        u.WindowFromPoint.restype = wintypes.HWND
-        u.GetAncestor.argtypes = [wintypes.HWND, ctypes.c_uint]
-        u.GetAncestor.restype = wintypes.HWND
-        found: list = []
-        proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-
-        def _cb(hwnd, _lp):
-            h = int(hwnd or 0)
-            if h and h not in own and u.GetWindowTextLengthW(h) > 0:
-                r = window_rect(h)
-                if r and r[2] - r[0] >= 150 and r[0] + 8 <= x <= r[2] - 8 and r[1] >= y - 2:
-                    found.append((r[1], h))
-            return True
-
-        u.EnumWindows(proto(_cb), 0)
-        for top, h in sorted(found):
-            root = int(u.GetAncestor(u.WindowFromPoint(wintypes.POINT(x, top + 4)), 2) or 0)
-            if root == h:
-                return h, top
-    except Exception:  # noqa: BLE001
-        logging.debug("[桌面寵物] 找視窗上緣失敗", exc_info=True)
-    return None
-
-
-def _destroy_quietly(widget) -> None:
-    try:
-        widget.destroy()
-    except Exception:  # noqa: BLE001
-        pass
-
-
-def move_window(hwnd: int, x: int, y: int) -> bool:
-    """搬視窗但不啟用它、維持置頂(SetWindowPos + SWP_NOACTIVATE)。比 Tk geometry 快很多。"""
-    try:
-        import ctypes
-        from ctypes import wintypes
-        u = ctypes.windll.user32
-        u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
-                                   ctypes.c_int, ctypes.c_int, ctypes.c_uint]
-        u.SetWindowPos.restype = wintypes.BOOL
-        # HWND_TOPMOST = -1;SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
-        return bool(u.SetWindowPos(hwnd, wintypes.HWND(-1), x, y, 0, 0, 0x0001 | 0x0010 | 0x0200))
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def cursor_pos() -> Optional[tuple]:
-    try:
-        import ctypes
-        from ctypes import wintypes
-        pt = wintypes.POINT()
-        if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
-            return pt.x, pt.y
-    except Exception:  # noqa: BLE001
-        pass
-    return None
 
 
 # ── 圖片快取 ──────────────────────────────────────────────────────────
@@ -273,10 +102,7 @@ class ImageCache:
 
 # ── 一隻寵物的畫面 ────────────────────────────────────────────────────
 
-GRAVITY = 1500.0             # px/s²
 BOUNCE_MIN_VY = 380.0        # 落地速度超過這個就彈一下
-FLING_SCALE = 0.45           # 甩出去只用滑鼠速度的一部分(使用者 2026-12-04:原本太快)
-FLING_MAX = 900.0            # 甩出去的最大速度
 ACTIVE_STATES = frozenset({"walk", "fall", "slide", "drag", "dance", "spin", "chase", "goto", "eat", "evolve",
                            "peek_go", "peek", "peek_back", "ball", "bubble", "wand"})
 WALK_LOOK_STATES = frozenset({"walk", "chase", "goto", "peek_go", "peek_back", "ball", "bubble", "wand"})
@@ -284,32 +110,12 @@ JUMP_VY = 520.0              # 跳起來接飛盤/戳泡泡/撲逗貓棒的初�
 JUMP_REACH = 95.0            # 頭頂上方多高以內的東西,牠會跳起來碰
 
 
-def fling_velocity(samples) -> tuple:
-    """拖曳最後約 80 ms 的 (秒, x, y) 取樣 → 放手時的 (vx, vy):滑鼠速度 × FLING_SCALE,
-    夾在 ±FLING_MAX。純函式。"""
-    if len(samples) < 2:
-        return 0.0, 0.0
-    t1, x1, y1 = samples[-1]
-    t0, x0, y0 = samples[0]
-    for s in samples:
-        if t1 - s[0] <= .08:
-            t0, x0, y0 = s
-            break
-    span = t1 - t0
-    if span <= 1e-3:
-        return 0.0, 0.0
-
-    def _clamp(v: float) -> float:
-        return max(-FLING_MAX, min(FLING_MAX, v * FLING_SCALE))
-    return _clamp((x1 - x0) / span), _clamp((y1 - y0) / span)
-
-
 _CHEERS = {"sudoku": "全部填對了！", "nonogram": "畫出來了，好漂亮！", "slots": "中大獎了！", "romance": "看到新的結局了！",
            "deduction": "名偵探{owner}！", "gomoku": "贏了電腦！好厲害～", "mahjong": "胡了胡了！"}
 _COMFORT = ("差一點點而已！", "沒關係，再來一局？", "{owner}已經很棒了", "（拍拍）", "我陪你再玩一次")
 
 
-class PetView:
+class PetView(LifeView):
     def __init__(self, ctl: "DeskPetController", pet: model.Pet, x: float, y: float) -> None:
         import tkinter as tk
         self.ctl = ctl
@@ -337,7 +143,7 @@ class PetView:
         self.evo_t = 0.0
         self.sink = 1.0 if ctl.state.hidden else 0.0
         self.wob = 0.0
-        self.squash = 0.0
+        self._live()
         self.beat = -1
         self.dance_t = 0.0
         self.drag: Optional[dict] = None
@@ -377,6 +183,7 @@ class PetView:
         self.bubble_items: list = []
         self.cv.bind("<ButtonPress-1>", self._press)
         self.cv.bind("<B1-Motion>", self._motion)
+        self.cv.bind("<Motion>", lambda e: self._stroked(ctl.mono(), e.x_root))
         self.cv.bind("<ButtonRelease-1>", self._release)
         self.cv.bind("<Double-Button-1>", self._double)
         self.cv.bind("<Button-3>", self._menu)
@@ -407,50 +214,45 @@ class PetView:
 
     def look(self) -> "sprites.Look":
         p = self.pet
-        mood, sy, walk, frame = self.mood, 1.0, False, self.frame
-        if p.hungry and p.stage > 0:
-            sy = .8
-            if mood == "normal":
-                mood = "sad"
+        mood, sy, walk, frame, pose, gaze = self.mood, 1.0, False, self.frame, "", ""
         st = self.state
+        if p.hungry and p.stage > 0 and mood == "normal":
+            mood = "sad"
+        if st == "idle" and p.stage > 0 and mood == "normal" and self.blink < 0:
+            mood = "sleep"
+        if p.stage:
+            pose, mood, frame, gaze = self._bearing(st, mood, frame)
+        if p.hungry and p.stage > 0 and not pose:
+            sy = .8
         if st in WALK_LOOK_STATES:
             walk = True
             if st in ("chase", "ball"):
                 mood = "happy"
         elif st == "flop":                       # 看完一節:癱平
             sy, mood = .72, "happy"
-        elif st == "drag":
-            walk, frame, mood = True, int(time.monotonic() * 14) % 2, "wow"
         elif st in ("fall", "slide") and (abs(self.vx) > 200 or self.vy < -150):
             mood = "wow"
-        elif st == "sleep":
-            mood = "sleep"
         elif st == "eat":
             mood = "chomp" if int(self.t / .2) % 2 else "happy"
-        elif st in ("curl", "pillow", "back"):
-            mood, sy = "sleep" if st == "curl" else mood, 1.0
-            frame = frame if st == "pillow" else int(self.breath / 2) % 2
-        elif st == "idle" and p.stage > 0 and mood == "normal":
-            mood = "sleep" if self.blink < 0 else mood
         elif st in ("dance", "spin"):
             b = self.beat % 4
             sy = 1.12 if b in (0, 2) else .88
             walk, frame, mood = True, b % 2, "happy"
-        if self.squash > 0:
-            sy *= .86
         stage = p.stage
         if st == "evolve" and self.evo_from is not None and int(self.evo_t / .1) % 2 == 0:
             stage = self.evo_from
         o = self.ctl.outfit_cache(p)
-        if st == "idle" and stage and not p.hungry and self.squash <= 0 and int(self.breath / 2) % 2:
+        if self.spring.moving:
+            sy *= self.spring.tall
+        elif st in ("idle", "offer") and stage and not p.hungry and pose not in (poses.CURL, poses.HOLD) and int(self.breath / 2) % 2:
             sy = 1.05                                # 吸氣
-        pose = {"curl": poses.CURL, "pillow": poses.PILLOW, "back": poses.HOLD}.get(st, self.rest if st == "idle" else "") if stage else ""
         if stage == 0:
+            pose = gaze = ""
             o = {"hat": o.get("hat", ""), "cloth": "", "feet": "", "acc": ""}
         crack = stage == 0 and p.growth >= catalog.STAGES[0].need - 1
         return sprites.Look(stage=stage, variety=p.variety, mood=mood, frame=frame, walk=walk,
                             sy=round(sy, 2), hat=o.get("hat", ""), cloth=o.get("cloth", ""),
-                            feet=o.get("feet", ""), acc=o.get("acc", ""), crack=crack, pose=pose)
+                            feet=o.get("feet", ""), acc=o.get("acc", ""), crack=crack, pose=pose, gaze=gaze)
 
     def move_now(self, force: bool = False) -> None:
         """把視窗搬到 (x, y)。用 SetWindowPos(不啟用、維持置頂),拖曳時每個滑鼠事件都直接搬。"""
@@ -468,7 +270,9 @@ class PetView:
         sc = self.ctl.scale
         hop = -3 * sc if self.state in ("dance", "spin") and self.beat % 4 in (0, 2) else 0
         wob = (sc if int(self.wob / .08) % 2 else -sc) if self.wob > 0 and self.pet.stage == 0 else 0
+        hop -= int(self._hop() * sc)
         look = self.look()
+        self._settle(look)
         key = (look, self.dir < 0)
         if key != self._img_key:
             self._img_key = key
@@ -480,8 +284,10 @@ class PetView:
         self.move_now()
 
     def _place_held(self, look: "sprites.Look", left: float, top: float) -> None:
-        """站著等你看時，手上那一樣東西。"""
-        rows = held(self.ctl.state) if look.pose == poses.HOLD else ()
+        """手上或旁邊的東西：正在演的，或站著等你看時帶回來的那一樣。"""
+        if self._place_prop(look, left, top):
+            return
+        rows = held(self.ctl.state) if self.state == "back" and look.stage else ()
         if not rows:
             self.cv.itemconfigure(self.held_item, state="hidden")
             return
@@ -518,13 +324,13 @@ class PetView:
     def _draw_bubble(self, text: Optional[str]) -> None:
         for it in self.bubble_items:
             self.cv.delete(it)
-        self.bubble_items = []
+        self.bubble_items, self.bubble_text = [], text or ""
         if not text or self.sink > 0:
             return
         t = self.cv.create_text(0, 0, text=text, font=(FONT, plain_points(self.cv, 10)), fill="#3a2820", anchor="nw")
         x1, y1, x2, y2 = self.cv.bbox(t)
         tw, th = x2 - x1, y2 - y1
-        _hw, h = self.extent()
+        h = self.top()
         bw = tw + 14
         bx = max(1, min(self.w - bw - 1, self.w / 2 - bw / 2))
         by = max(1, TOP + sprites.BASELINE_ROW * self.ctl.scale - h - th - 22)
@@ -544,12 +350,16 @@ class PetView:
         hw, h = self.extent()
         base = TOP + sprites.BASELINE_ROW * sc
         for _ in range(n):
-            img = self.ctl.images.rows(catalog.PARTICLES[kind], max(2, sc - 1))
-            x = self.w / 2 + (random.random() - .5) * hw * 1.4
+            img = self.ctl.images.rows(catalog.PARTICLES.get(kind) or acts.MARKS[kind], max(2, sc - 1))
+            side = random.random() * 2 - 1
+            x = self.w / 2 + side * hw * .7
             y = base - h * (.6 + random.random() * .3)
+            vx, vy, secs = side * 9, -20 - random.random() * 25, 1.1 + random.random() * .5
+            if kind == "puff":                           # 腳邊的灰塵往兩旁散開
+                side = 1 if len(self.parts) % 2 else -1
+                x, y, vx, vy, secs = self.w / 2 + side * hw * .8, base - 5, side * (26 + random.random() * 22), -9, .55
             it = self.cv.create_image(x, y, image=img, anchor="center")
-            self.parts.append({"it": it, "x": x, "y": y, "vx": (random.random() - .5) * 18,
-                               "vy": -20 - random.random() * 25, "life": 1.1 + random.random() * .5, "age": 0.0})
+            self.parts.append({"it": it, "x": x, "y": y, "vx": vx, "vy": vy, "life": secs, "age": 0.0})
 
     # ── 滑鼠:拖曳 / 甩出去 / 點一下 / 雙擊 ──
     def _press(self, e) -> None:
@@ -567,7 +377,9 @@ class PetView:
             return
         if not d["moved"] and abs(e.x_root - d["x"]) + abs(e.y_root - d["y"]) > 4:
             d["moved"] = True
-            self.state = "drag"
+            self.state, self.act = "drag", None
+            self.held_at, self.swing = None, feel.Swing()
+            self.ctl.lifted(self)
             self.surface = self.surface_rect = self.cand = None
             self.goal = None
             self.peek = None                   # 從探頭的位置被抓走:就從這裡開始拖
@@ -654,13 +466,14 @@ class PetView:
         if self.y < land:
             return
         self.y = land
+        self.impact = max(self.impact, self.vy)
         if self.vy > BOUNCE_MIN_VY:
+            self._thud(self.vy)
             self.vy = -self.vy * .38
             self.vx *= .7
-            self.squash = .12
             return
+        self._thud(self.vy)
         self.vy = 0.0
-        self.squash = .15
         self.surface, self.surface_rect, self.cand = hwnd, rect, None
         if self.food is not None:
             self.state, self.t = "eat", 0.0
@@ -669,6 +482,10 @@ class PetView:
         else:
             self.vx = 0.0
             self.state, self.t = "idle", .6
+        speed, self.impact = self.impact, 0.0
+        if self.tossed:
+            self.tossed = False
+            ctl.put_down(self, speed)
 
     # ── 每一格 ──
     def step(self, dt: float, now_mono: float) -> None:  # noqa: C901 — 狀態機
@@ -686,18 +503,19 @@ class PetView:
             return
         if self.peek is not None and self.state not in ("peek", "peek_back"):
             self.x, self.peek = self.peek["x0"], None    # 探頭被別的動作打斷(跳舞、餵食…):回到螢幕內
-        for attr in ("mood_t", "wob", "squash", "social_cd", "tease_cd", "jump_cd"):
+        for attr in ("mood_t", "wob", "social_cd", "tease_cd", "jump_cd"):
             setattr(self, attr, getattr(self, attr) - dt)
         if self.mood_t <= 0 and self.mood != "normal":
             self.mood = "normal"
         hungry = self.pet.hungry and self.pet.stage > 0
         speed = (14 if hungry else 28) * (sc / 3) * (1 if self.pet.stage == catalog.ADULT else .8)
-        crawl = speed * .4                         # 閒置時的慢慢爬(約 11 px/s)
+        crawl = speed * .4 * acts.WALK[self.pet.nature]    # 閒置時的慢慢爬(約 11 px/s，看性格)
         self.ft += dt
         self.breath += dt
         self.blink -= dt
         if self.blink < -.16:
             self.blink = 3.0 + random.random() * 5
+        self._step_life(dt)
         st = self.state
         if st == "idle" and ctl.quiet and self.pet.stage > 0 and self.t <= .3:
             self.state, self.rest = "curl", ""
@@ -714,21 +532,24 @@ class PetView:
                 self.state, self.t = "idle", 1.0
         elif st == "idle":
             if self.pet.stage == 0:
-                if random.random() < dt * .25:
+                if not ctl.quiet and random.random() < dt * .25:
                     self.wob = .5
             else:
                 self.t -= dt / nature.BY_ID[self.pet.nature].pace
                 self.rest_t -= dt
-                if self.rest_t <= 0:                       # 站久了趴下來，趴久了站起來
-                    self.rest, self.rest_t = "" if self.rest else poses.LOAF, 120.0 + random.random() * 240
+                if self.rest_t <= 0:                       # 站久了換個姿勢：坐著、趴著、捲著，看性格
+                    self.rest, self.rest_t = acts.rest(self.pet.nature, ctl.rng), 120.0 + random.random() * 240
                 if self.t <= 0:
                     r = random.random()
                     side = ctl.peek_side(self) if ctl.user_away and r < .1 else 0
                     if side:                            # 沒人在用:偶爾爬到螢幕邊緣探頭
                         self.state, self.dir, self.t = "peek_go", side, 0.0
                     elif ctl.user_away and r < .75:     # 沒人在用電腦才慢慢爬
-                        self.state, self.t, self.rest = "walk", 3 + random.random() * 6, ""
-                        if random.random() < .4:
+                        self.state, self.t, self.rest, self.rest_t = "walk", 3 + random.random() * 6, "", min(self.rest_t, 25.0)
+                        home = ctl.homeward(self)
+                        if home and random.random() < .7:
+                            self.dir = home
+                        elif random.random() < .4:
                             self.dir *= -1
                     elif r > (.8 if ctl.user_away else .996):   # 有人在用電腦：一小時轉身幾次就好，不要在眼角一直動
                         self.dir *= -1
@@ -861,7 +682,11 @@ class PetView:
                     self.emit("heart", 3)
                     if f["kind"] == "shiny":
                         self.shiny_until = now_mono + 30 * 60
-                    self.say("好飽～" if f["kind"] == "sebum" else f"好吃！{catalog.FOOD_BY_ID[f['kind']].name}")
+                    self.fed_at = now_mono
+                    if f["kind"] == "sebum":
+                        ctl.touch(self, "munch", 2.4)
+                    else:
+                        self.say(f"好吃！{catalog.FOOD_BY_ID[f['kind']].name}")
                     if self.evo_from is not None:
                         self.state, self.evo_t = "evolve", 1.3
                     else:
@@ -881,7 +706,7 @@ class PetView:
                 if hatched:
                     ctl.on_hatch(self)
         elif st == "sleep":
-            if random.random() < dt * .9:
+            if not ctl.quiet and random.random() < dt * .3:
                 self.emit("z")
         # 站在視窗上緣:視窗移動就跟著走,不見了就掉下來
         self.surf_check -= dt
@@ -897,7 +722,7 @@ class PetView:
                 self.surface_rect = r
         # 閃亮皮脂 / 金閃 / 彩虹
         v = catalog.VARIETY_BY_ID[self.pet.variety]
-        if (self.shiny_until > now_mono or (v.shine and self.pet.stage == catalog.ADULT)) \
+        if not ctl.quiet and (self.shiny_until > now_mono or (v.shine and self.pet.stage == catalog.ADULT)) \
                 and random.random() < dt * .8:
             self.emit("spark")
         # 泡泡
@@ -972,7 +797,7 @@ class PetView:
 
     @property
     def animating(self) -> bool:
-        return (self.state in ACTIVE_STATES or bool(self.parts) or self.wob > 0
+        return (self.state in ACTIVE_STATES or self._hurry() or bool(self.parts) or self.wob > 0
                 or 0 < self.sink < 1 or self.sink != (1.0 if self.ctl.state.hidden else 0.0))
 
     def _draw_food(self) -> None:
@@ -998,402 +823,9 @@ class PetView:
         self.state, self.t = "eat", 0.0
 
 
-# ── 可以拖的食物 ──────────────────────────────────────────────────────
-
-class FoodToken:
-    """選「餵食」後出現在寵物頭上的食物:拖到哪一隻嘴邊就給牠吃;點一下或放著 25 秒就自動餵。"""
-
-    TIMEOUT = 25.0
-
-    def __init__(self, ctl: "DeskPetController", kind: str, x: float, y: float) -> None:
-        import tkinter as tk
-        self.ctl = ctl
-        self.kind = kind
-        self.x, self.y = x, y
-        self.age = 0.0
-        self.drag: Optional[dict] = None
-        scale = max(3, ctl.scale)
-        self.size = 8 * scale + 8
-        img = ctl.images.rows(catalog.FOOD_BY_ID[kind].rows, scale)
-        self.win = tk.Toplevel(ctl.root)
-        self.win.overrideredirect(True)
-        try:
-            self.win.attributes("-topmost", True)
-            self.win.attributes("-transparentcolor", KEY)
-        except Exception:  # noqa: BLE001
-            pass
-        self.win.configure(bg=KEY)
-        self.cv = tk.Canvas(self.win, width=self.size, height=self.size, bg=KEY, highlightthickness=0,
-                            bd=0, cursor="hand2")
-        self.cv.pack()
-        self.cv.create_image(4, 4, image=img, anchor="nw")
-        self._img = img
-        self.cv.bind("<ButtonPress-1>", self._press)
-        self.cv.bind("<B1-Motion>", self._motion)
-        self.cv.bind("<ButtonRelease-1>", self._release)
-        self._place(0.0)
-        self.win.update_idletasks()
-        set_no_activate(self.win)
-        self.hwnd = _hwnd_of(self.win)
-        GUARD.register(self.hwnd)
-
-    def _place(self, bob: float) -> None:
-        x, y = int(self.x - self.size / 2), int(self.y - self.size / 2 + bob)
-        if not (getattr(self, "hwnd", 0) and move_window(self.hwnd, x, y)):
-            self.win.geometry(f"{self.size}x{self.size}+{x}+{y}")
-
-    def step(self, dt: float) -> None:
-        if self.drag is not None:
-            return
-        self.age += dt
-        if self.age >= self.TIMEOUT:
-            self.ctl.feed_from_token(None)
-            return
-        self._place(math.sin(self.age * 5) * 4)
-
-    def _press(self, e) -> None:
-        self.drag = {"x": e.x_root, "y": e.y_root, "ox": e.x_root - self.x, "oy": e.y_root - self.y,
-                     "moved": False}
-
-    def _motion(self, e) -> None:
-        d = self.drag
-        if not d:
-            return
-        if abs(e.x_root - d["x"]) + abs(e.y_root - d["y"]) > 4:
-            d["moved"] = True
-        if d["moved"]:
-            self.x, self.y = e.x_root - d["ox"], e.y_root - d["oy"]
-            self._place(0.0)
-            self.ctl.wake_fast()
-
-    def _release(self, _e) -> None:
-        d, self.drag = self.drag, None
-        if d and d["moved"]:
-            v = self.ctl.view_near(self.x, self.y)
-            if v is not None:
-                self.ctl.feed_from_token(v)
-            else:
-                self.age = min(self.age, self.TIMEOUT - 10)   # 放在空地上:再等 10 秒
-        else:
-            self.ctl.feed_from_token(None)
-
-    def destroy(self) -> None:
-        GUARD.unregister(getattr(self, "hwnd", 0))
-        try:
-            self.win.destroy()
-        except Exception:  # noqa: BLE001
-            pass
-
-
-class Ball:
-    """右鍵「丟球給牠玩」的小球(使用者 2026-12-04):在螢幕上彈、滾,小蟎會追;抓到就頂在頭上,
-    抓起球再甩出去可以一直玩。沒人理 40 秒、或頂在頭上 30 秒就收起來。不搶焦點、熱鍵期間一起藏。"""
-
-    REST_LIMIT = 40.0
-    HOLD_LIMIT = 30.0
-
-    def __init__(self, ctl: "DeskPetController", x: float, y: float, vx: float, vy: float,
-                 kind: str = "ball") -> None:
-        import tkinter as tk
-        self.ctl = ctl
-        self.kind = kind                         # ball / frisbee(飛盤:在空中滑翔,小蟎會跳起來接)
-        self.r = 4 * ctl.scale
-        self.size = int(2 * self.r * (1.8 if kind == "frisbee" else 1)) + 6
-        self.air_catch = False                   # 在空中被接住的(小蟎落地前不算掉)
-        self.x, self.y, self.vx, self.vy = x, y, vx, vy
-        self.held_by: Optional[PetView] = None
-        self.hold_t = 0.0
-        self.rest_t = 0.0
-        self.drag: Optional[dict] = None
-        self.win = tk.Toplevel(ctl.root)
-        self.win.overrideredirect(True)
-        try:
-            self.win.attributes("-topmost", True)
-            self.win.attributes("-transparentcolor", KEY)
-        except Exception:  # noqa: BLE001
-            pass
-        self.win.configure(bg=KEY)
-        self.cv = tk.Canvas(self.win, width=self.size, height=self.size, bg=KEY, highlightthickness=0,
-                            bd=0, cursor="hand2")
-        self.cv.pack()
-        c, r = self.size / 2, self.r
-        if kind == "frisbee":
-            rx, ry = r * 1.8, r * .7
-            self.cv.create_oval(c - rx, c - ry, c + rx, c + ry, fill="#4fc3f7", outline="#4a2f24", width=2)
-            self.cv.create_oval(c - rx * .55, c - ry * .5, c + rx * .55, c + ry * .5, outline="#ffffff", width=2)
-        else:
-            self.cv.create_oval(c - r, c - r, c + r, c + r, fill="#ff7a6b", outline="#4a2f24", width=2)
-            self.cv.create_arc(c - r + 2, c - r + 2, c + r - 2, c + r - 2, start=100, extent=70,
-                               style="arc", outline="#ffffff", width=2)
-        self.cv.bind("<ButtonPress-1>", self._press)
-        self.cv.bind("<B1-Motion>", self._motion)
-        self.cv.bind("<ButtonRelease-1>", self._release)
-        self._place()
-        self.win.update_idletasks()
-        set_no_activate(self.win)
-        self.hwnd = _hwnd_of(self.win)
-        GUARD.register(self.hwnd)
-
-    @property
-    def resting(self) -> bool:
-        return self.held_by is None and self.drag is None and self.vx == 0 and self.vy == 0
-
-    @property
-    def airborne(self) -> bool:
-        return self.held_by is None and self.drag is None and self.y + self.r < self.ctl.floor_y() - 1
-
-    def _place(self) -> None:
-        x, y = int(self.x - self.size / 2), int(self.y - self.size / 2)
-        if not (getattr(self, "hwnd", 0) and move_window(self.hwnd, x, y)):
-            self.win.geometry(f"{self.size}x{self.size}+{x}+{y}")
-
-    def step(self, dt: float) -> Optional[str]:
-        """回 "expire" 代表該收起來了。"""
-        if self.drag is not None:
-            return None
-        v = self.held_by
-        if v is not None:
-            if v.state != "fall":
-                self.air_catch = False
-            falling = v.state == "fall" and not self.air_catch
-            if v.sink > 0 or v.state == "drag" or falling or self.ctl.views.get(v.pet.id) is not v:
-                self.held_by = None              # 被抓走/收起來:球掉下來
-                self.vx, self.vy = 0.0, -120.0
-            else:
-                hw, h = v.extent()
-                self.x, self.y = v.x + v.dir * hw * .35, v.y - h - self.r + 2
-                self.hold_t += dt
-                self._place()
-                return "expire" if self.hold_t >= self.HOLD_LIMIT else None
-        left, top, right, _b = self.ctl._wa
-        floor = self.ctl.floor_y()
-        if not (self.vy == 0 and self.y + self.r >= floor - .5):   # 停在地上就不再加重力(慢節奏也不會一直微彈)
-            self.vy += GRAVITY * dt * (.22 if self.kind == "frisbee" else 1)
-        if self.kind == "frisbee" and self.y + self.r < floor - 1:  # 飛盤:滑翔(往下掉得慢、水平慢慢減速)
-            self.vx *= max(0.0, 1 - .3 * dt)
-            if self.vy > 0:
-                self.vy *= max(0.0, 1 - 1.5 * dt)
-        self.x += self.vx * dt
-        self.y += self.vy * dt
-        if self.x < left + self.r:
-            self.x, self.vx = left + self.r, abs(self.vx) * .7
-        elif self.x > right - self.r:
-            self.x, self.vx = right - self.r, -abs(self.vx) * .7
-        if self.y < top + self.r:
-            self.y, self.vy = top + self.r, abs(self.vy) * .5
-        if self.y + self.r >= floor:
-            self.y = floor - self.r
-            if self.kind == "frisbee":               # 飛盤落地不彈,滑一下就停
-                self.vy = 0.0
-                self.vx *= max(0.0, 1 - 5 * dt)
-                if abs(self.vx) < 6:
-                    self.vx = 0.0
-            elif self.vy > 120:
-                self.vy = -self.vy * .55
-            else:
-                self.vy = 0.0
-                self.vx *= max(0.0, 1 - 1.6 * dt)
-                if abs(self.vx) < 6:
-                    self.vx = 0.0
-        if self.resting:
-            self.rest_t += dt
-        else:
-            self.rest_t = 0.0
-        self._place()
-        return "expire" if self.rest_t >= self.REST_LIMIT else None
-
-    def _press(self, e) -> None:
-        now = time.monotonic()
-        self.held_by = None
-        self.hold_t = self.rest_t = 0.0
-        self.drag = {"x": e.x_root, "y": e.y_root, "ox": e.x_root - self.x, "oy": e.y_root - self.y,
-                     "moved": False, "samples": [(now, float(e.x_root), float(e.y_root))]}
-        self.vx = self.vy = 0.0
-
-    def _motion(self, e) -> None:
-        d = self.drag
-        if not d:
-            return
-        if abs(e.x_root - d["x"]) + abs(e.y_root - d["y"]) > 4:
-            d["moved"] = True
-        if d["moved"]:
-            d["samples"].append((time.monotonic(), float(e.x_root), float(e.y_root)))
-            del d["samples"][:-12]
-            self.x, self.y = e.x_root - d["ox"], e.y_root - d["oy"]
-            self._place()
-            self.ctl.wake_fast()
-
-    def _release(self, _e) -> None:
-        d, self.drag = self.drag, None
-        if d and d["moved"]:
-            self.vx, self.vy = fling_velocity(d["samples"])
-        else:                                    # 點一下:踢出去
-            self.vx = random.choice((-1, 1)) * (300 + random.random() * 200)
-            self.vy = -420.0
-        self.ctl.wake_fast()
-
-    def destroy(self) -> None:
-        GUARD.unregister(getattr(self, "hwnd", 0))
-        try:
-            self.win.destroy()
-        except Exception:  # noqa: BLE001
-            pass
-
-
-class _ToyWindow:
-    """小玩具共用:無邊框、置頂、色鍵透明、不搶焦點、熱鍵期間一起藏。"""
-
-    def _make(self, ctl: "DeskPetController", w: int, h: int, cursor: str = "hand2"):
-        import tkinter as tk
-        self.ctl = ctl
-        self.w, self.h = w, h
-        self.win = tk.Toplevel(ctl.root)
-        self.win.overrideredirect(True)
-        try:
-            self.win.attributes("-topmost", True)
-            self.win.attributes("-transparentcolor", KEY)
-        except Exception:  # noqa: BLE001
-            pass
-        self.win.configure(bg=KEY)
-        self.cv = tk.Canvas(self.win, width=w, height=h, bg=KEY, highlightthickness=0, bd=0, cursor=cursor)
-        self.cv.pack()
-        return self.cv
-
-    def _show(self, x: float, y: float) -> None:
-        self.place(x, y)
-        self.win.update_idletasks()
-        set_no_activate(self.win)
-        self.hwnd = _hwnd_of(self.win)
-        GUARD.register(self.hwnd)
-
-    def place(self, x: float, y: float) -> None:
-        px, py = int(x - self.w / 2), int(y - self.h / 2)
-        if not (getattr(self, "hwnd", 0) and move_window(self.hwnd, px, py)):
-            self.win.geometry(f"{self.w}x{self.h}+{px}+{py}")
-
-    def destroy(self) -> None:
-        GUARD.unregister(getattr(self, "hwnd", 0))
-        try:
-            self.win.destroy()
-        except Exception:  # noqa: BLE001
-            pass
-
-
-class SoapBubble(_ToyWindow):
-    """吹泡泡(使用者 2026-12-08):慢慢往上飄、左右晃;小蟎跳起來戳破,或你點一下也會破。"""
-
-    LIFE = 14.0
-
-    def __init__(self, ctl: "DeskPetController", x: float, y: float, rng: random.Random) -> None:
-        self.r = (4 + rng.random() * 3) * ctl.scale
-        size = int(self.r * 2 + 6)
-        cv = self._make(ctl, size, size)
-        c, r = size / 2, self.r
-        cv.create_oval(c - r, c - r, c + r, c + r, outline="#7fc8f8", width=2)
-        cv.create_arc(c - r * .7, c - r * .7, c + r * .7, c + r * .7, start=100, extent=60, style="arc",
-                      outline="#ffffff", width=2)
-        cv.bind("<ButtonPress-1>", lambda _e: ctl.pop_bubble(self, None))
-        self.x, self.y = x, y
-        self.vy = -(26 + rng.random() * 22)
-        self.phase = rng.random() * 6.28
-        self.age = 0.0
-        self._show(x, y)
-
-    def step(self, dt: float) -> bool:
-        """回 False 代表飄走了(太高或太久)。"""
-        self.age += dt
-        self.x += math.sin(self.age * 1.8 + self.phase) * 22 * dt
-        self.y += self.vy * dt
-        self.place(self.x, self.y)
-        return self.age < self.LIFE and self.y > self.ctl._wa[1] + self.r
-
-
-class TeaserWand(_ToyWindow):
-    """逗貓棒(使用者 2026-12-08):跟著滑鼠走,羽毛那端在游標右上方(不擋住點擊)。"""
-
-    LIFE = 20.0
-
-    def __init__(self, ctl: "DeskPetController") -> None:
-        cv = self._make(ctl, 46, 60, cursor="arrow")
-        cv.create_line(4, 58, 30, 20, fill="#8d6e63", width=3)
-        for k, col in enumerate(("#f48fb1", "#ce93d8", "#ffcc80")):
-            cv.create_oval(22 + k * 4, 4 + k * 5, 42 + k * 2, 22 + k * 4, fill=col, outline="")
-        self.age = 0.0
-        self.x = self.y = 0.0
-        cur = cursor_pos() or (0, 0)
-        self.follow(cur)
-        self._show(self.x, self.y)
-
-    def follow(self, cur: tuple) -> None:
-        self.x, self.y = cur[0] + 30, cur[1] - 34
-
-    @property
-    def tip(self) -> tuple:
-        return self.x + 10, self.y - 14
-
-
-class FortuneCard:
-    """今日運勢的籤:出現在小蟎頭上,點一下或 25 秒後收起來。
-
-    跟寵物一樣無邊框、置頂、WS_EX_NOACTIVATE —— 自動跳出來也不會搶走 HIS 的輸入焦點;
-    熱鍵期間由 GUARD 一起藏起來。"""
-
-    TIMEOUT_MS = 25_000
-    W = 250
-
-    def __init__(self, ctl: "DeskPetController", fortune, anchor_x: float, anchor_top: float,
-                 title: str = "今日運勢") -> None:
-        import tkinter as tk
-        self.ctl = ctl
-        self.win = tk.Toplevel(ctl.root)
-        self.win.overrideredirect(True)
-        try:
-            self.win.attributes("-topmost", True)
-        except Exception:  # noqa: BLE001
-            pass
-        self.win.configure(bg="#4a2f24")
-        cv = tk.Canvas(self.win, width=self.W, height=10, bg="#fff8ef", highlightthickness=2,
-                       highlightbackground="#4a2f24", bd=0, cursor="hand2")
-        cv.pack()
-        y = 10
-        cv.create_text(self.W / 2, y, text=title, font=(FONT, plain_points(cv, 10), "bold"), fill="#8a5a44", anchor="n")
-        y += 22
-        cv.create_text(self.W / 2, y, text=fortune.rank, font=(FONT, plain_points(cv, 24), "bold"), fill="#c62828", anchor="n")
-        y += 44
-        t = cv.create_text(self.W / 2, y, text=fortune.message, font=(FONT, plain_points(cv, 10)), fill="#3a2820", anchor="n",
-                           width=self.W - 28, justify="center")
-        y = cv.bbox(t)[3] + 10
-        for label, value in (("幸運小物", fortune.item), ("幸運色", fortune.color), ("小叮嚀", fortune.tip)):
-            cv.create_text(18, y, text=f"{label}：{value}", font=(FONT, plain_points(cv, 9)), fill="#5b4033", anchor="nw")
-            y += 19
-        y += 4
-        cv.create_text(self.W / 2, y, text="（點一下收起來）", font=(FONT, plain_points(cv, 8)), fill="#a08878", anchor="n")
-        self.h = y + 22
-        cv.configure(height=self.h)
-        cv.bind("<Button-1>", lambda _e: self.ctl.close_fortune())
-        self.cv = cv
-        left, top, right, _bottom = ctl._wa
-        x = int(min(max(left + 4, anchor_x - self.W / 2), right - self.W - 4))
-        yy = int(max(top + 4, anchor_top - self.h - 8))
-        self.win.geometry(f"{self.W + 4}x{self.h + 4}+{x}+{yy}")
-        self.win.update_idletasks()
-        set_no_activate(self.win)
-        self.hwnd = _hwnd_of(self.win)
-        GUARD.register(self.hwnd)
-        self._timer = ctl.root.after(self.TIMEOUT_MS, ctl.close_fortune)
-
-    def destroy(self) -> None:
-        GUARD.unregister(getattr(self, "hwnd", 0))
-        try:
-            self.ctl.root.after_cancel(self._timer)
-        except Exception:  # noqa: BLE001
-            pass
-        _destroy_quietly(self.win)
-
-
 # ── 控制器 ────────────────────────────────────────────────────────────
 
-class DeskPetController(TripMixin):
+class DeskPetController(LifeMixin, TripMixin):
     """主程式只跟這個類別說話:set_enabled / shutdown。"""
 
     def __init__(self, root, *, state_path: str, status_provider: Callable[[], list],
@@ -1420,7 +852,6 @@ class DeskPetController(TripMixin):
         self._dialogs: list = []
         self._menu_watch = MenuWatch(root)
         self._greeted = ""
-        self._chatted: list = []                     # 最近說過的幾句，不要一直重複
         self._last_slot: Optional[tuple] = None
         self.card: Optional[FortuneCard] = None
         self._offwork_said: tuple = ("", set())      # (哪一天, 已經提醒過的分鐘數)
@@ -1528,7 +959,8 @@ class DeskPetController(TripMixin):
         mono = time.monotonic()
         self._last_mono = mono
         self._timers = {"status": mono + STATUS_SECS, "save": mono + SAVE_SECS, "wa": mono + 5,
-                        "social": mono + 1, "chat": mono + self.rng.uniform(*CHAT_SECS)}
+                        "social": mono + 1}
+        self._life_start(mono)
         self._after = self.root.after(TICK_SLOW_MS, self._tick)
 
     def stop(self) -> None:
@@ -1590,6 +1022,9 @@ class DeskPetController(TripMixin):
                 v.pet = p
             if v is None:
                 x = right - 160 - i * 170 - self.rng.random() * 40
+                spot = life.spot(self.state, p.id)       # 你上次把牠放在哪裡，就從那裡出來
+                if spot is not None:
+                    x = min(right - 80, left + spot * (right - left))
                 self.views[p.id] = PetView(self, p, max(left + 80, x), self.floor_y())
 
     def rebuild(self) -> None:
@@ -1627,6 +1062,9 @@ class DeskPetController(TripMixin):
             self._after = self.root.after(TICK_FAST_MS, self._tick)
 
     # ── tick ──
+    def mono(self) -> float:
+        return time.monotonic()
+
     def _due(self, name: str, mono: float, every: float) -> bool:
         if mono >= self._timers.get(name, 0.0):
             self._timers[name] = mono + every
@@ -1644,7 +1082,7 @@ class DeskPetController(TripMixin):
             return
         try:
             mono = time.monotonic()
-            dt = min(.1, max(0.0, mono - self._last_mono))
+            dt = min(.3 if self.quiet else .1, max(0.0, mono - self._last_mono))
             self._last_mono = mono
             if self._due("status", mono, STATUS_SECS):
                 self._poll_status()
@@ -1661,9 +1099,7 @@ class DeskPetController(TripMixin):
             if self.user_away and self._due("social", mono, 1.0):   # 互相走過去也算爬,一樣等沒人在用
                 self._social()
             self._alone_poll(mono)
-            if mono >= self._timers.get("chat", 0.0):
-                self._timers["chat"] = mono + self.rng.uniform(*CHAT_SECS)
-                self._chat()
+            self._life_tick(mono, dt, idle)
             for v in list(self.views.values()):
                 v.step(dt, mono)
             if self.token is not None:
@@ -1672,6 +1108,7 @@ class DeskPetController(TripMixin):
                 if self.ball.step(dt) == "expire":
                     self.remove_ball()
                 else:
+                    self._fetch()
                     self._chase_ball()
             self._play_toys(dt)
             if self._dirty and self._due("save", mono, SAVE_SECS):
@@ -1689,7 +1126,7 @@ class DeskPetController(TripMixin):
                 self.stop()
                 return
         if self.state.enabled:
-            self._after = self.root.after(TICK_FAST_MS if fast else TICK_SLOW_MS, self._tick)
+            self._after = self.root.after(TICK_FAST_MS if fast else TICK_CLINIC_MS if self.quiet else TICK_SLOW_MS, self._tick)
 
     # ── 滑鼠逗牠玩 ──
     def _track_cursor(self, mono: float) -> None:
@@ -1710,7 +1147,7 @@ class DeskPetController(TripMixin):
             return
         for v in self.views.values():
             if (v.pet.stage > 0 and not v.busy and v.tease_cd <= 0 and v.sink == 0
-                    and self._near(v, cur, 150)):
+                    and self._near(v, cur, 150) and mono - v.rub.last > .4):         # 手在牠身上是在摸，不是在逗
                 v.state, v.t = "chase", 4.0
                 if self.rng.random() < .35:
                     v.say(self.rng.choice(("抓得到嗎？", "等等我～", "嘿嘿")), 1.5)
@@ -1721,7 +1158,7 @@ class DeskPetController(TripMixin):
         return abs(pt[0] - v.x) < reach and v.y - h - 120 < pt[1] < v.y + 30
 
     def _cursor_near_pet(self) -> bool:
-        return (self.state.tease and self.cursor is not None
+        return (not self.quiet and self.state.tease and self.cursor is not None
                 and any(self._near(v, self.cursor, 220) for v in self.views.values() if v.sink == 0))
 
     def cursor_still_for(self, secs: float) -> bool:
@@ -1804,16 +1241,6 @@ class DeskPetController(TripMixin):
                 v.emit("heart", 2)
             v.walk_to(egg.x + side * (ehw + 40), then=_welcome)
 
-    def _chat(self) -> None:
-        if self.quiet:                               # 看診中不閒聊
-            return
-        cands = [v for v in self.views.values() if v.pet.stage > 0 and not v.busy and v.sink == 0
-                 and not v.bubbles and v.bubble_t <= 0]
-        if not cands:
-            return
-        v = self.rng.choice(cands)
-        v.say(talk.pick_line(v.pet.bond, self._now(), self.state.owner, v.pet.name, self.rng, nature.BY_ID[v.pet.nature].lines, self._chatted), 3.0)
-
     def _poll_status(self, first: bool = False) -> None:
         try:
             statuses = self.status_provider() or []
@@ -1828,7 +1255,7 @@ class DeskPetController(TripMixin):
         events += model.check_unlocks(self.state, now.date())
         if events:
             self.mark()
-        self._show_events(events)
+        self._show_events(events, unasked=True)
         cur = clock_slot(now)
         seen = set(self.state.meals.get("seen", []))
         fresh = offwork_mod.clinic_progress(statuses)
@@ -2045,8 +1472,21 @@ class DeskPetController(TripMixin):
             self._dirty = True
             model.check_unlocks(self.state, self.today())
 
-    def _show_events(self, events) -> None:
+    def _come_home(self, now: datetime) -> None:
+        super()._come_home(now)
+        self._life_start(self.mono())
+        self._offer_soon()
+
+    def _recall(self, on: bool) -> None:
+        super()._recall(on)
+        if not on:
+            life.forget(self.state)
+
+    def _show_events(self, events, unasked: bool = False) -> None:
+        """`unasked`：不是你剛剛做了什麼，是時間到了自己發生的；看診中先記著，看完再說。"""
         events = [*events, *self.remember(events)]
+        if unasked:
+            events = self._hold_words(events)
         first = next(iter(self.views.values()), None)
         for e in events:
             if e.kind in ("fed", "info", "snack"):
@@ -2093,6 +1533,9 @@ class DeskPetController(TripMixin):
     def feed_from_token(self, target: Optional[PetView]) -> None:
         tok, self.token = self.token, None
         kind = tok.kind if tok is not None else None
+        if target is not None:
+            life.add(self.state, "hand_fed", self.today())
+            self._learned(target)
         if tok is not None:
             tok.destroy()
         if kind == catalog.SNACK.id:
@@ -2168,8 +1611,10 @@ class DeskPetController(TripMixin):
     def pat(self, v: PetView, zone: str = "body") -> None:
         """點一下:摸頭 → 瞇眼享受;摸身體 → 怕癢跳一下;幾秒內戳太多下 → 鬧脾氣跳開(使用者 2026-12-04)。"""
         now = time.monotonic()
-        if self._poke_quiet(v):
+        if self._poke_quiet(v) or self._take_offer(v):
             return
+        if v.state == "act":
+            v.act, v.state, v.t = None, "idle", 1.0
         if v.state in ("sleep", "flop"):
             if v.state == "sleep":
                 v.say("嗯…醒了")
@@ -2198,13 +1643,11 @@ class DeskPetController(TripMixin):
             v.mood, v.mood_t = "happy", 1.8
             v.emit("heart", 3)
             v.squash = .12
-            if self.rng.random() < .6:
-                v.say(self.rng.choice(("好舒服～", "呼嚕呼嚕", "再摸一下嘛")), 1.6)
+            self.touch(v, "head", 1.6, .6)
         else:
             v.mood, v.mood_t = "wow", 1.0
             v.emit("heart", 2)
-            if self.rng.random() < .6:
-                v.say(self.rng.choice(("好癢！", "嘻嘻不要啦", "哈哈哈")), 1.4)
+            self.touch(v, "body", 1.4, .6)
             if not v.busy:
                 v.state, v.vx, v.vy = "fall", 0.0, -170.0
                 v.cand = (v.surface, v.surface_rect) if v.surface is not None and v.surface_rect else None
@@ -2256,10 +1699,11 @@ class DeskPetController(TripMixin):
             if rect is not None:
                 v.cand = (hwnd, rect)
         v.vx, v.vy = vx, vy
-        v.state = "fall"
+        v.state, v.tossed, v.impact = "fall", True, 0.0
         v.y = min(v.y, self.floor_y())
-        if abs(vx) > 600 or vy < -600:
-            v.say(self.rng.choice(("哇～飛起來了", "咻——", "啊啊啊")), 1.2)
+        v.flung = abs(vx) > 600 or vy < -600
+        if v.flung:
+            self.touch(v, "fling", 1.2)
         self.wake_fast()
 
     # ── 丟球 ──
@@ -2277,6 +1721,8 @@ class DeskPetController(TripMixin):
             if not ok:
                 return
             self.ball = Ball(self, v.x, v.y - h - 20, vx, vy, kind=kind)
+        life.played(self.state, kind, self.today())
+        self.mark()
         v.say("去接飛盤囉～" if kind == "frisbee" else "去撿球囉～", 1.6)
         self.wake_fast()
 
@@ -2383,6 +1829,7 @@ class DeskPetController(TripMixin):
             if o is not v and o.state == "ball":
                 o.state, o.t = "idle", 1.0
         self._show_events(model.record_play(self.state, v.pet, self.today()))
+        self._learned(v)
         self.mark()
 
     def blow_bubbles(self, v: PetView) -> None:
@@ -2396,6 +1843,8 @@ class DeskPetController(TripMixin):
                 if len(self.bubbles) >= 14:
                     break
                 self.bubbles.append(SoapBubble(self, v.x + v.dir * (20 + k * 14), v.y - h - 10 - k * 8, self.rng))
+        life.played(self.state, "bubble", self.today())
+        self.mark()
         v.say("呼～泡泡！", 1.4)
         self.wake_fast()
 
@@ -2421,6 +1870,8 @@ class DeskPetController(TripMixin):
             if not ok:
                 return
             self.wand = TeaserWand(self)
+        life.played(self.state, "wand", self.today())
+        self.mark()
         self.wake_fast()
 
     def remove_wand(self) -> None:
@@ -2452,6 +1903,8 @@ class DeskPetController(TripMixin):
         v.bubbles.clear()
         v.move_now(force=True)
         self.hide = {"pet": v.pet.id, "t": self.HIDE_SECS}
+        life.played(self.state, "hide", self.today())
+        self.mark()
         for o in self.views.values():
             if o is not v and o.pet.stage > 0:
                 o.say("1、2、3…（偷看）", 2.0)
@@ -2500,7 +1953,7 @@ class DeskPetController(TripMixin):
 
     def _chase_ball(self) -> None:
         b = self.ball
-        if b is None or b.held_by is not None or b.drag is not None:
+        if b is None or b.held_by is not None or b.drag is not None or b.returned:
             return
         for v in self.views.values():
             if (v.pet.stage > 0 and v.sink == 0 and v.surface is None
@@ -2522,6 +1975,7 @@ class DeskPetController(TripMixin):
                 if o is not v and o.state == "ball":
                     o.state, o.t = "idle", 1.0
             self._show_events(model.record_play(self.state, v.pet, self.today()))
+            self._learned(v)
             self.mark()
 
     # ── 螢幕邊緣探頭 ──
@@ -2568,7 +2022,11 @@ class DeskPetController(TripMixin):
                     v.state, v.t, v.squash = "idle", 1.0, .2
                     woke = True
         talker = self._talker()
-        if away >= WELCOME_SECS and talker is not None and not self.state.hidden:
+        if away >= WELCOME_SECS and talker is not None and not self.state.hidden and not self.quiet:   # 看診中不說話
+            life.add(self.state, "returns", self.today())
+            self.mark()
+            if life.knows(self.state, "wave") and talker.pet.stage and talker.state == "idle":
+                talker.play(acts.WAVE)
             if woke:
                 talker.say("（伸懶腰）", 1.4)
             talker.say(f"歡迎回來～離開了 {int(away // 60)} 分鐘", 3.0)
@@ -2736,6 +2194,7 @@ class DeskPetController(TripMixin):
         have, total = model.dex_progress(self.state)
         m.add_command(label=f"圖鑑與毛囊家族…（{have}/{total}）", command=self.open_dex)
         self._trip_menu(m, v)
+        self._life_menu(m)
         m.add_command(label="小蟎相簿…", command=lambda: self.open_dex("album"))
         m.add_command(label="再抽一支籤", command=lambda: self.show_fortune(v))
         off = tk.Menu(m, tearoff=0, font=(FONT, 10))
@@ -2776,7 +2235,7 @@ class DeskPetController(TripMixin):
             if prev and prev not in self.own_hwnds():
                 self.root.after(30, _give_focus_back)
             # 用完就銷毀(外審 P3:每開一次都留一個選單與回呼);等選到的指令執行完再銷毀
-            self.root.after(500, lambda: _destroy_quietly(m))
+            self.root.after(500, lambda: destroy_quietly(m))
 
     # ── 對話框 ──
     def _dialog(self, title: str):

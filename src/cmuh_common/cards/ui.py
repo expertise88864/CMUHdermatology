@@ -17,6 +17,7 @@ from ..game_saves import Resumable
 from ..game_window import keep_buttons, redraw_on_resize
 from . import bigtwo, pickred, players, sevens
 from .deck import Card
+from .flight import Flight
 from .match import RULES as MATCH_RULES, Match
 from .match_ui import Rounds
 
@@ -29,6 +30,8 @@ BACK = .54                           # 別人的牌
 TILT = .9                            # 手牌攤成扇形：每張差幾度
 AI_DELAY_MS = 470                    # 看一手牌的時間；有人過就短一點，出大牌多留一下
 PASS_PACE, BIG_PACE = .55, 1.5
+HURRY = .15                          # 牌七按了「剩下的自動打完」：打快一點
+LEFTOVER = 5                         # 剩這麼多張以下、又沒有牌能出，才有那個按鈕
 AUTO_PASS_MS = 650                   # 沒有牌能壓：讓你看清楚桌上那手才幫你過
 ROUNDS = {"match": "三局一場", "single": "單局"}
 SEAT_NAMES = ("你", *(friend.name for friend in players.FRIENDS))
@@ -82,6 +85,7 @@ class CardTableWindow(Resumable):
         self.match: Optional[Match] = None               # 大老二三局一場；單局和其他遊戲是 None
         self.rounds = Rounds(self)
         self._pace = 1.0
+        self._rush = False                               # 牌七：剩下的自動打完
         self._starter = self.rng.randrange(4)        # 撿紅點：先出的人吃虧，所以每局換人先出
         self._after = None
         self.game: Any = None                 # bigtwo.Game / pickred.Game / sevens.Game
@@ -93,7 +97,9 @@ class CardTableWindow(Resumable):
         from ..game_fx import ResultFx        # 一局結束的勝負演出(使用者 2026-12-09)
         self.fx = ResultFx(self.win, self.cv, on_again=self.new_game, again_text="再來一局")
         self.hover, self.slide = game_table.Hover(self), game_table.Slide(self)
-        self._shown: tuple[Any, int, frozenset] = (None, 0, frozenset())     # 上次畫的是哪一局、輪到誰、桌上有哪些牌
+        self.hover.keys()
+        self.flight = Flight(self)
+        self._shown: tuple[Any, int] = (None, 0)     # 上次畫的是哪一局、輪到誰
         self.new_game()
 
     def _fill_more(self, menu: Any) -> None:
@@ -191,7 +197,7 @@ class CardTableWindow(Resumable):
         self.rounds.deal()
         self.fx.dismiss()
         self.game = self.mod.Game(rng=random.Random(self.rng.randrange(1 << 30)))
-        self._pace = 1.0
+        self._pace, self._rush = 1.0, False
         if self.game_id == "pickred":
             self._starter = (self._starter + 1) % 4
             self.game.turn = self._starter
@@ -209,9 +215,18 @@ class CardTableWindow(Resumable):
         g = self.game
         if g is None or g.over or g.turn == 0:
             self._after_turn()
+            if self._rush and g is not None and not g.over:
+                self._cancel()
+                self._after = self.win.after(round(AI_DELAY_MS * HURRY), self._play_rest)
             return
         self._cancel()
-        self._after = self.win.after(round(AI_DELAY_MS * self._pace), self._ai_step)
+        self._after = self.win.after(round(AI_DELAY_MS * (HURRY if self._rush else self._pace)), self._ai_step)
+
+    def hurry(self) -> None:
+        """牌友在想的時候點一下桌面：馬上出。"""
+        if self._after is not None and self.game is not None and not self.game.over and self.game.turn != 0:
+            self._cancel()
+            self._ai_step()
 
     def _ai_step(self) -> None:
         self._after = None
@@ -225,7 +240,7 @@ class CardTableWindow(Resumable):
                 self._schedule_ai()
                 return
             players.move(g, who, self.level, self.rng)
-            if self.match is not None:
+            if self.game_id == "bigtwo":
                 self.rounds.moved(who)
         except Exception:  # noqa: BLE001
             logging.warning("[%s] 電腦出牌失敗", self.title, exc_info=True)
@@ -264,7 +279,8 @@ class CardTableWindow(Resumable):
                 except Exception:  # noqa: BLE001
                     logging.warning("[%s] 記戰績失敗", self.title, exc_info=True)
                 titles = {"bigtwo": {"win": "出完了！"}, "pickred": {"win": "紅點全收！"}, "sevens": {"win": "牌七稱王！"}}
-                detail = "　".join(f"{SEAT_NAMES[p]} {g.score(p)} 分" for p in range(4)) if self.game_id != "bigtwo"                     else ("" if result == "win" else f"{SEAT_NAMES[g.winner]}先出完了")
+                detail = ("　".join(f"{SEAT_NAMES[p]} {g.score(p)} 分" for p in range(4)) if self.game_id != "bigtwo"
+                          else self.rounds.story() or ("" if result == "win" else f"{SEAT_NAMES[g.winner]}先出完了"))
                 self.fx.show(result, title=titles[self.game_id].get(result, ""), detail=detail,
                              badges=([f"連勝 ×{streak}"] if result == "win" and streak >= 2 else []) + feats)
             return
@@ -283,6 +299,8 @@ class CardTableWindow(Resumable):
         if self.game_id == "bigtwo":
             if self.match is not None and self.rounds.asking():
                 self._say(self.rounds.asking())
+            elif self.rounds.careful():
+                self._say(self.rounds.careful())
             elif g.first:
                 self._say("你有梅花 3，第一手要包含它。點牌選取，按「出牌」（或 Enter）。")
             elif g.last is None:
@@ -326,6 +344,8 @@ class CardTableWindow(Resumable):
                 else:
                     self.click_item(kind, obj)
                 return
+        if y < H * .62:
+            self.hurry()
 
     def hit(self, x1: float, y1: float, x2: float, y2: float, command: Callable[[], None]) -> None:
         """畫布上的按鈕。"""
@@ -363,6 +383,26 @@ class CardTableWindow(Resumable):
             if g.play(0, c, obj, name="你"):
                 self.selected = set()
                 self._done()
+
+    # ── 牌七：剩下的自動打完 ──
+    def nearly_done(self) -> bool:
+        """牌七：輪到你、沒有牌能出，手上也沒幾張了：接下來多半只能一張一張蓋，可以交給提示的打法。"""
+        g = self.game
+        return self.game_id == "sevens" and not g.over and g.turn == 0 and not self._rush and 0 < len(g.hands[0]) <= LEFTOVER and not g.options(0)
+
+    def finish_hand(self) -> None:
+        if self.nearly_done():
+            self.touch()
+            self._rush = True
+            self._play_rest()
+
+    def _play_rest(self) -> None:
+        self._after = None
+        g = self.game
+        if self._rush and not g.over and g.turn == 0 and g.hands[0]:
+            card, cover = g.suggest(0)
+            (g.cover if cover else g.play)(0, card)
+            self._done()
 
     def play_selected(self) -> None:
         g = self.game
@@ -419,7 +459,7 @@ class CardTableWindow(Resumable):
     def _done(self) -> None:
         self.prompt = ""
         self._pace = 1.0
-        if self.match is not None:
+        if self.game_id == "bigtwo":
             self.rounds.moved(0)
         self.render()
         self._schedule_ai()
@@ -485,14 +525,16 @@ class CardTableWindow(Resumable):
                 at = x + 26 + (n - 1 - i) * step, y + bow - 4, 180 - q * 1.6
             else:
                 at = x + (bow if base == 270 else -bow), y + 22 + i * step, (270 if base == 270 else 90) + (-q if base == 270 else q) * 1.6
-            self._card(at[0] - CW * BACK / 2, at[1] - CH * BACK / 2, None, up=False, small=BACK, angle=round(at[2] * 2) / 2)
+            self._card(at[0] - CW * BACK / 2, at[1] - CH * BACK / 2, None, up=False, small=BACK, angle=round(at[2] * 2) / 2,
+                       glow=n == 1 and self.game_id == "bigtwo")                 # 只剩一張：那張亮著
 
     def render(self) -> None:
         cv, g = self.cv, self.game
         if g is None:
             return
         self.slide.stop()
-        if self.match is not None:
+        self.flight.begin(g)
+        if self.game_id == "bigtwo":
             self.rounds.settle()
         cv.delete("all")
         self.hits = []
@@ -524,39 +566,28 @@ class CardTableWindow(Resumable):
         if not (self.match is not None and g.over):
             getattr(self, f"_center_{self.game_id}")()
         self._hand()
-        if self.match is not None:
+        if self.game_id == "bigtwo":
             self.rounds.draw(W, H, FONT)
+        elif self.nearly_done():
+            game_table.button(self, W - 226, H - CH * HAND_SIZE["sevens"] - 86, 196, 40, "剩下的自動打完", self.finish_hand, tone=game_table.GOLD, on=True, size=11.5)
         cv.scale("all", 0, 0, self.s, self.s)
         cv.move("all", self.ox, self.oy)
-        self._slide_in()
+        self._shown = g, g.turn
+        self.flight.land()
         self.fx.redraw()                            # 勝負演出在最上層(實際像素)
         self.hover.again()
         self._after_turn()
 
-    def _on_table(self) -> list[Card]:
-        g = self.game
-        if self.game_id == "bigtwo":
-            return list(g.last[0]) if g.last else []
-        if self.game_id == "pickred":
-            return list(g.table)
-        return [Card(r, s) for s, row in g.rows.items() if row for r in range(row[0], row[1] + 1)]
-
-    def _slide_in(self) -> None:
-        """剛出的牌從那一家滑到桌上。"""
-        g = self.game
-        game, mover, before = self._shown
-        now = frozenset(self._on_table())
-        self._shown = g, g.turn, now
-        fresh = now - before
-        if game is g and fresh and mover != g.turn:
-            for card in now - fresh:
-                self.cv.dtag(f"table{card.rank}-{card.suit}", "fresh")
-            dx, dy = ((0, 190), (330, 0), (0, -170), (-330, 0))[mover]
-            self.slide.come("fresh", dx, dy)
+    def _from(self) -> tuple[float, float]:
+        """桌上新出現的牌是從哪裡來的：剛出牌的那一家。"""
+        game, mover = self._shown
+        return ((W / 2, H - 80), (W - 58, 260), (W / 2 + 110, 58), (58, 260))[mover if game is self.game else 0]
 
     def _table_card(self, x: float, y: float, c: Card, **how: Any) -> None:
-        self._card(x, y, c, tag=f"table{c.rank}-{c.suit}", **how)
-        self.cv.addtag_withtag("fresh", f"table{c.rank}-{c.suit}")
+        tag, small = f"table{c.rank}-{c.suit}", how.get("small", 1.0)
+        self._card(x, y, c, tag=tag, **how)
+        self.flight.put(c, tag, x + CW * small / 2, y + CH * small / 2, CW * small, CH * small, flies=True,
+                        start=None if self.flight.dealt else self._from())
 
     def _hand(self) -> None:
         g = self.game
@@ -579,7 +610,10 @@ class CardTableWindow(Resumable):
         for k, c in enumerate(hand):
             up, q = c in self.selected, k - (n - 1) / 2
             x = W / 2 + q * gap - wide / 2
-            self._card(x, top + bend * (1 - math.cos(math.radians(q * TILT))), c, raised=up, glow=c in playable or c in self.hint_cards,
+            y = top + bend * (1 - math.cos(math.radians(q * TILT)))
+            self.flight.put(c, f"hand{k}", x + wide / 2, y + tall / 2 - (26 if up else 0), wide, tall, wait=k * 28 if self.flight.dealt else 0,
+                            start=(W / 2, H / 2 - 60) if self.flight.dealt else None)
+            self._card(x, y, c, raised=up, glow=c in playable or c in self.hint_cards,
                        small=size, kind="hand", obj=c, tag=f"hand{k}", angle=round(-q * TILT, 2))
             if my_turn and not up and (c in playable or not playable) and self.hits:
                 self.hover.lift(self.hits[-1][:4], f"hand{k}")

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import Any, NamedTuple
 
+from . import game_feats
 from .game_records import ENDINGS, GENERIC_FILE
 from .game_saves import FILE as SAVES_FILE
 
@@ -33,7 +34,7 @@ GAMES: dict[str, Game] = {
     "minesweeper": Game("踩地雷", "六種玩法，可選不用猜", "minesweeper.ui:MinesweeperWindow",
                         {"stats_path": "minesweeper_stats.json"}),
     "gomoku": Game("五子棋", "跟電腦或兩人輪流", "gomoku.ui:GomokuWindow", {"stats_path": "gomoku_stats.json"}),
-    "xiangqi": Game("象棋", "跟電腦，三種難度", "tablegames.xiangqi_ui:XiangqiWindow", _RECORDS),
+    "xiangqi": Game("象棋", "跟電腦，四種難度", "tablegames.xiangqi_ui:XiangqiWindow", _RECORDS),
     "checkers": Game("跳棋", "跟一位或兩位電腦", "tablegames.checkers_ui:CheckersWindow", _RECORDS),
     "sudoku": Game("數獨", "每日一題", "tablegames.sudoku_ui:SudokuWindow", _PUZZLE),
     "nonogram": Game("數織", "每日一題", "tablegames.nonogram_ui:NonogramWindow", _PUZZLE),
@@ -48,7 +49,7 @@ GAMES: dict[str, Game] = {
 
 
 #: 每天一題的遊戲：畫面上的說明、進度存在哪一格（`game_saves`）
-DAILY = {"dinner": ("今天誰偷吃了？", "dinner:daily"), "sudoku": ("普通難度", "sudoku:daily"), "nonogram": ("10×10", "nonogram:d10"), "minesweeper": ("中級，保證不用猜", "minesweeper:daily")}
+DAILY = {"dinner": ("今天誰偷吃了？", "dinner:daily"), "xiangqi": ("殘局，三步以內將死", "xiangqi:daily"), "sudoku": ("普通難度", "sudoku:daily"), "nonogram": ("10×10", "nonogram:d10"), "minesweeper": ("中級，保證不用猜", "minesweeper:daily")}
 
 
 class Launcher:
@@ -82,6 +83,7 @@ class Launcher:
                 window.keep_progress(get_conf_path(SAVES_FILE))
             elif hasattr(window, "bookmarks"):
                 window.bookmarks = get_conf_path(SAVES_FILE)
+            game_feats.watch(window)
             window.win.bind("<Unmap>", lambda e, top=window.win: self._closed(e, top), add="+")
             self._windows[game_id] = window
             return window

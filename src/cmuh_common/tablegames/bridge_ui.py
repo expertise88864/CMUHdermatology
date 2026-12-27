@@ -2,7 +2,7 @@
 """橋牌視窗(使用者 2026-12-08;簡化叫牌)。你坐南,同伴北家。
 
 叫牌:輪到你時點中間的叫品(或 Pass)。打牌:點發亮的牌;你是莊家時北家(夢家)的牌也由你點。
-同伴當莊家時你是夢家,電腦會幫你們打,你看著就好。
+同伴當莊家時你是夢家,電腦會幫你們打:可以看著,也可以按「直接打完」。牌友在想時點一下桌面就不用等。
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Optional
 
 from .. import cardart, game_art, game_table
 from ..cards.deck import Card
+from ..cards.flight import Flight
 from ..cards.players import FRIENDS
 from ..game_window import FONT, ScaledGameWindow
 from . import bridge as br
@@ -18,7 +19,9 @@ from . import bridge as br
 SEAT_W = 176
 NAMES = ("你", *(friend.name for friend in FRIENDS))         # 南、西、北（同伴）、東
 CW, CH = 62, 88
-AI_DELAY_MS = 650
+AI_DELAY_MS = 450                                            # 出一張牌
+TRICK_MS = 950                                               # 一墩打完，看清楚是誰贏
+FAST_MS = 40                                                 # 「直接打完」
 
 
 class BridgeWindow(ScaledGameWindow):
@@ -41,7 +44,8 @@ class BridgeWindow(ScaledGameWindow):
         self.win.bind("<F2>", lambda _e: self.new_deal())
         self.dealer = 0
         self.total = [0, 0]
-        self._shown: tuple[Optional[br.Game], int] = (None, 0)       # 上次畫的是哪一副、已經出了幾張
+        self.flight = Flight(self)
+        self._fast = False                                           # 你是夢家，按了「直接打完」
         self.advice: tuple = ()                                      # 提示：（叫什麼或出哪張,）
         self.new_deal()
 
@@ -54,7 +58,7 @@ class BridgeWindow(ScaledGameWindow):
         self.game = br.Game(random.Random(self.rng.randrange(1 << 30)), dealer=self.dealer)
         if going_on:                               # 累計分數和莊家要留著，還沒叫牌就關掉也一樣
             self.touch()
-        self.recorded = False
+        self.recorded = self._fast = False
         self.render()
         self._next()
 
@@ -62,7 +66,7 @@ class BridgeWindow(ScaledGameWindow):
         return False                                  # 累計分數要留著,下一副接著算
 
     def resumed(self) -> None:
-        self.recorded = False
+        self.recorded = self._fast = False
         if self.game.phase == "over":
             self.new_deal()
             self.touch()
@@ -119,8 +123,30 @@ class BridgeWindow(ScaledGameWindow):
             self.say(f"輪到{who}出牌：點發亮的牌。")
             self.render()
             return
-        self.say(f"{NAMES[g.turn]}（{br.SEATS[g.turn]}）出牌中…")
-        self.later(AI_DELAY_MS, self._ai_play)
+        self.say(f"{NAMES[g.turn]}（{br.SEATS[g.turn]}）出牌中…" if g.declarer != 2 else f"你是夢家，{NAMES[2]}幫你們打。看著就好，也可以按「直接打完」。")
+        self.later(FAST_MS if self._fast else TRICK_MS if not g.trick and g.last_trick else AI_DELAY_MS, self._ai_play)
+
+    def finish_fast(self) -> None:
+        """你是夢家：剩下的很快打完。"""
+        g = self.game
+        if g.phase == "play" and g.declarer == 2:
+            self._fast = True
+            self.hurry()
+
+    def hurry(self) -> None:
+        """牌友在想的時候點一下桌面：馬上叫、馬上出。"""
+        g = self.game
+        if self._after is None or g.phase == "over" or (g.turn == 0 if g.phase == "bidding" else self._human_controls(g.turn)):
+            return
+        self.cancel()
+        (self._ai_bid if g.phase == "bidding" else self._ai_play)()
+
+    def _click(self, e) -> None:
+        x, y = (e.x - self.ox) / self.s, (e.y - self.oy) / self.s
+        if not self.fx.active and 130 < y < self.H * .75 and not any(box[0] <= x <= box[2] and box[1] <= y <= box[3] for box in self.hits):
+            self.hurry()
+            return
+        super()._click(e)
 
     def _ai_bid(self) -> None:
         g = self.game
@@ -191,6 +217,10 @@ class BridgeWindow(ScaledGameWindow):
                 cb = (lambda: self.say("這張現在不能出：有同花色要跟出同花色。"))
             else:
                 cb = None
+            if up:
+                w, h = CW * small, CH * small
+                self.flight.put(c, f"hand{p}-{k}", x0 + k * gap + w / 2, y - (18 if hinted else 0) + h / 2, w, h, wait=k * 26 if self.flight.dealt else 0,
+                                start=(self.W / 2, self.H / 2) if self.flight.dealt else None)
             self._card(x0 + k * gap, y - (18 if hinted else 0), c, up=up, glow=c in legal, small=small, cb=cb,
                        hit_w=None if last else gap, tag=f"hand{p}-{k}")
             if c in legal:
@@ -203,6 +233,7 @@ class BridgeWindow(ScaledGameWindow):
 
     def render_scene(self) -> None:
         cv, g, W, H = self.cv, self.game, self.W, self.H
+        self.flight.begin(g)
         dummy_up = g.dummy_visible
         north_up = dummy_up and g.dummy == 2                 # 夢家攤牌了才看得到
         gap = 42
@@ -230,8 +261,12 @@ class BridgeWindow(ScaledGameWindow):
         shown = g.trick or (g.last_trick if g.phase == "over" or not g.trick else [])
         pos = {0: (cx - CW / 2, cy + 44), 1: (cx - CW * 1.75, cy - 24), 2: (cx - CW / 2, cy - 92),
                3: (cx + CW * .75, cy - 24)}
-        for k, (p, c) in enumerate(shown):
-            self._card(*pos[p], c, tag="fresh" if k == len(shown) - 1 else "")
+        home = ((W / 2, H - 74), (54, H / 2), (W / 2 - 60, 60), (W - 54, H / 2))
+        for p, c in shown:
+            self.flight.put(c, f"trick{p}", pos[p][0] + CW / 2, pos[p][1] + CH / 2, CW, CH, start=None if self.flight.dealt else home[p], flies=True)
+            self._card(*pos[p], c, tag=f"trick{p}")
+        if g.phase == "play" and g.declarer == 2 and not self._fast:
+            game_table.button(self, W - 192, H - CH - 96, 164, 42, "直接打完", self.finish_fast, tone=game_table.GOLD, on=True, size=12)
 
     def _bidding(self, cx: float) -> None:
         """叫牌：上面是四家叫過的，下面是可以叫的。"""
@@ -262,11 +297,5 @@ class BridgeWindow(ScaledGameWindow):
             cv.create_text(cx + 173, 400 + k * 58, text=value, fill="#ffffff", font=(FONT, self.fs(14), "bold"))
 
     def scene_ready(self) -> None:
-        """剛出的牌從那一家滑到桌上。"""
-        g = self.game
-        count = sum(g.tricks_won) * 4 + len(g.trick)
-        game, before = self._shown
-        self._shown = g, count
-        if game is g and count > before:
-            p = (g.trick or g.last_trick)[-1][0]
-            self.slide.come("fresh", *((0, 130), (-170, 0), (0, -110), (170, 0))[p])
+        """剛出的牌從那一家飛到桌上，手牌自己靠攏。"""
+        self.flight.land()

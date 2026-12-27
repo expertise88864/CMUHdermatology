@@ -55,7 +55,9 @@ def _lock(path: str, deadline_sec: float = 3.0):
                     pass
 
 SLOTS = (1, 2)
-SLOT_NAMES = {1: "玩家一", 2: "玩家二"}
+LONG_SLOT = 3                                    # 長篇《先欠著》自己的一格
+SLOT_NAMES = {1: "玩家一", 2: "玩家二", LONG_SLOT: "先欠著"}
+SLOT_ROUTES = {1: engine.SEASON2, 2: engine.SEASON2, LONG_SLOT: engine.LONG_BAI}
 SLOT_REV = 1
 
 
@@ -78,7 +80,7 @@ def _parse(data) -> Optional[SlotInfo]:
     if not isinstance(data, dict):
         return None
     story = engine.Story.from_dict(data.get("story"))
-    if story is None or story.profile.route != engine.SEASON2:
+    if story is None or story.profile.route not in SLOT_ROUTES.values():
         return None
     try:
         seq = max(0, int(data.get("seq", 0)))

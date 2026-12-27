@@ -231,7 +231,7 @@ def test_trophy_window_lists_every_game(tk_root, tmp_path):
             if widget.winfo_class() == "TLabel":
                 seen.append(str(widget.cget("text")))
         assert "3 勝 1 負　勝率 75%　最多 2 連勝" in seen and "12/24" in seen
-        assert f"成就 1 / {len(game_feats.FEATS)}" in seen and "再 4 個，小蟎會得到「獎牌牆」。" in seen
+        assert f"成就 1 / {len(game_feats.FEATS)}" in seen and "再 2 個，小蟎會得到「獎牌牆」。" in seen          # 1 個成就，加上大老二二段
         assert all(game.name in seen for game in GAMES.values()) and all(feat.how in seen for feat in game_feats.FEATS)
     finally:
         window.destroy()

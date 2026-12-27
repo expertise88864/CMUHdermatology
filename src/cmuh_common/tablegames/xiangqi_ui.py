@@ -2,24 +2,30 @@
 """象棋視窗(使用者 2026-12-08)。點自己的棋子會標出能走的位置,再點目的地。
 
 你執紅先下或執黑(棋盤會轉成你在下方);電腦在背景執行緒想棋,不卡主程式。
-每一次想棋有編號,悔棋或開新局會讓還在想的結果作廢。超過 300 手算和棋。
+每一次想棋有編號,悔棋或開新局會讓還在想的結果作廢。
+「每日殘局」在同一個視窗裡換過去(`xiangqi_puzzle_ui.Endgame`);正在下的那一局先收好,回來接著下。
 """
 from __future__ import annotations
 
 import random
 import threading
-from typing import Callable, Optional
+import time
+from datetime import date
+from typing import Any, Callable, Iterable, Optional
 
 from .. import cardart, game_art, game_options, game_table
 from ..cards.players import FRIENDS
 from ..game_review import Review, Turn, xiangqi as find_turn
 from ..game_window import FONT, ScaledGameWindow, keep_buttons
 from . import xiangqi as xq
+from .xiangqi_puzzle_ui import Endgame, load as solved_days, next_day
 
 GAP = 57
 X0, Y0 = 74, 61.5
 ROW = 26                         # 棋譜一行多高
 FRIEND, _FACE = FRIENDS[1].name, 2                # 對手是老穩
+LEAST_MS = 420                   # 電腦至少想這麼久：你的棋先滑到定位，牠才動
+_GO, _FRESH, _CHECK = "#2f7a45", "#e08a00", "#c62828"
 BOARD_M = 45.5                   # 木紋棋盤四周的邊：邊上的子不會壓到木框；上下和右邊的面板切齊
 
 
@@ -28,15 +34,18 @@ class XiangqiWindow(ScaledGameWindow):
     SAVE_FIELDS = ("game", "level", "human", "hinted")
     SAVE_TYPES = (xq.Game,)
     FELT = "wood"                                  # 木頭桌面 + 木紋棋盤、木頭棋子(cardart)
+    MORE = True
     FX_TITLES = {"win": "絕殺！", "loss": "被將死了", "draw": "和棋"}
 
-    def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
+    def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None, today: Callable[[], date] = date.today) -> None:
         super().__init__(root, title="象棋", game_id="xiangqi", records_path=records_path)
-        self.rng = rng or random.Random()
-        self.button("規則", lambda: self.show_text("象棋規則", xq.RULES))
+        self.rng, self.today = rng or random.Random(), today
+        self.endgame: Optional[Endgame] = None       # 正在解殘局；None 是在跟老穩下棋
+        self._parked: Optional[tuple] = None         # 去解殘局時收著的那一局：(局, 用過提示, 動過)
+        self._new = self.button("新局", self.new_game)
         self.button("提示", self.hint)
         self.button("悔棋", self.undo)
-        self.button("新局", self.new_game)
+        self._switch = self.button("每日殘局", self.switch)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
         self.win.bind("<Left>", lambda _e: self.step(-1))
@@ -55,7 +64,13 @@ class XiangqiWindow(ScaledGameWindow):
         self.thinking = False
         self.new_game()
 
+    def fill_more(self, menu: Any) -> None:
+        menu.add_command(label="規則", command=lambda: self.show_text("象棋規則", xq.RULES))
+
     def new_game(self) -> None:
+        if self.endgame is not None:
+            self.endgame.again()
+            return
         self.cancel()
         self._stop_review()
         self.think_id += 1
@@ -80,11 +95,98 @@ class XiangqiWindow(ScaledGameWindow):
         self.render()
         self._next()
 
+    # ── 每日殘局：同一個視窗換過去，兩邊的進度分開存 ──
+    def play_daily(self) -> None:
+        """今天的殘局。"""
+        today = self.today().isoformat()
+        if self.endgame is None or self.endgame.play.day != today:
+            self.open_day(today)
+
+    def switch(self) -> None:
+        if self.endgame is not None:
+            self.back_to_game()
+            return
+        self.open_day(next_day(solved_days(self.records_path), self.today()))
+
+    def open_day(self, day: str) -> None:
+        self.save_progress()
+        if not (self._saves and day == self.today().isoformat() and self.load_slot("xiangqi:daily")):
+            self._show_endgame(Endgame(self, day))
+
+    def _show_endgame(self, endgame: Endgame) -> None:
+        if self.endgame is None:
+            self._parked = self.game, self.hinted, self._touched is self.game
+        self.stop_turn()
+        self.endgame, self.game = endgame, endgame.play
+        self.recorded = True                                    # 殘局不算勝負，不進戰績
+        self.fx.again_text = "再解一題"
+        self._new.configure(text="重來")
+        self._switch.configure(text="回到對局")
+        self.render()
+        endgame.start()
+
+    def back_to_game(self) -> None:
+        """回到跟老穩下的那一局。"""
+        if self.endgame is None or self._parked is None:
+            return
+        self.save_progress()
+        self.stop_turn()
+        game, hinted, touched = self._parked
+        self.endgame = self._parked = None
+        self.fx.again_text = self.FX_AGAIN
+        self._new.configure(text="新局")
+        self._switch.configure(text="每日殘局")
+        self.game, self.hinted, self.sel, self.hint_mv = game, hinted, None, None
+        if touched:
+            self.touch()
+        elif self.load_slot("xiangqi"):                         # 開窗後直接去解殘局的：上次那一局還在存檔裡
+            return
+        if game.over:
+            self.new_game()
+            return
+        self.resumed()
+        self.save_progress()
+
+    def fx_again(self) -> None:
+        if self.endgame is not None:
+            self.open_day(next_day(self.endgame.done, self.today()))
+        else:
+            self.new_game()
+
+    def _fx_detail(self) -> str:
+        return super()._fx_detail() if self.endgame is None else self.endgame.way
+
+    # ── 進度 ──
+    def save_slot(self) -> str:
+        if self.endgame is None:
+            return self.game_id
+        return "xiangqi:daily" if self.endgame.play.day == self.today().isoformat() else "xiangqi:old"
+
+    def progress(self) -> Optional[dict]:
+        if self.endgame is None:
+            return super().progress()
+        kept = self._touched is self.game and self.save_slot() == "xiangqi:daily"      # 補以前的題目最多才走兩步，不留
+        return self.endgame.progress() if kept else None
+
+    def restore(self, state: dict) -> None:
+        if "moves" not in state:
+            if self.endgame is not None:
+                self.back_to_game()
+            super().restore(state)
+            return
+        if state["day"] != self.today().isoformat():
+            self.load_slot(self.game_id)                        # 以前的殘局不接了，改接跟老穩的那一局
+            raise ValueError("不是今天的殘局")
+        self._show_endgame(Endgame(self, state["day"], state["moves"], int(state["hints"])))
+        self.touch()
+
     def started(self) -> bool:
         return bool(self.game.history)
 
     def progress_note(self) -> str:
-        return f"第 {len(self.game.history) // 2 + 1} 回合，{ {'easy': '簡單', 'hard': '困難'}.get(self.level, '普通') }"
+        if self.endgame is not None:
+            return f"每日殘局，還有 {self.endgame.play.left} 步"
+        return f"第 {len(self.game.history) // 2 + 1} 回合，{xq.LEVELS.get(self.level, '')}"
 
     def set_option(self, level: Optional[str] = None, human: Optional[int] = None) -> None:
         if level:
@@ -106,7 +208,7 @@ class XiangqiWindow(ScaledGameWindow):
                 self.record(res)
             else:
                 self.end_fx(res, badges=["提示局・不列入戰績"])
-            self.say({"win": "你贏了！", "loss": f"{FRIEND}贏了，再來一局？", "draw": "超過 300 手，和棋。"}[res]
+            self.say({"win": "你贏了！", "loss": f"{FRIEND}贏了，再來一局？", "draw": f"{g.why_drawn()}，和棋。"}[res]
                      + ("（用了提示，不列入戰績）" if self.hinted else "") + "（F2 新局）")
             return
         check = "　將軍！" if xq.in_check(g.board, g.turn) else ""
@@ -114,11 +216,23 @@ class XiangqiWindow(ScaledGameWindow):
             self.say("輪到你：點自己的棋子，再點要去的位置。" + check)
             return
         self.say(f"{FRIEND}思考中…" + check)
+
+        def moved(mv: Optional[tuple]) -> None:
+            if mv is not None:
+                g.play(mv)
+            self.peek = None
+            self.render()
+            self._next()
+        self._think(g.level, moved)
+
+    def _think(self, level: str, done: Callable[[Optional[tuple]], None]) -> None:
+        """在背景想現在這個盤面，想好了在畫面這邊呼叫 `done`；中途悔棋、換局就作廢。"""
         self.thinking = True
-        tid = self.think_id
+        tid, g = self.think_id, self.game
         holder: dict = {}
-        snap = xq.Game(self.human, self.level, random.Random(self.rng.randrange(1 << 30)))
-        snap.board, snap.turn = list(g.board), g.turn
+        snap = xq.Game(self.human, level, random.Random(self.rng.randrange(1 << 30)))
+        snap.board, snap.turn, snap.history = list(g.board), g.turn, list(g.history)
+        ready = time.monotonic() + LEAST_MS / 1000
 
         def work() -> None:
             holder["mv"] = snap.suggest()
@@ -127,16 +241,12 @@ class XiangqiWindow(ScaledGameWindow):
         def poll() -> None:
             if tid != self.think_id:
                 return
-            if "mv" not in holder:
-                self.later(60, poll)
+            if "mv" not in holder or time.monotonic() < ready:
+                self.later(40, poll)
                 return
             self.thinking = False
-            if holder["mv"] is not None:
-                g.play(holder["mv"])
-            self.peek = None
-            self.render()
-            self._next()
-        self.later(60, poll)
+            done(holder["mv"])
+        self.later(40, poll)
 
     # ── 輸了之後看關鍵的一步 ──
     def look_back(self) -> tuple[str, Callable[[], None]]:
@@ -180,6 +290,8 @@ class XiangqiWindow(ScaledGameWindow):
     # ── 棋譜：回頭看某一手之後的盤面 ──
     def look_at(self, ply: Optional[int]) -> None:
         """`ply` 手之後的盤面；看到最後一手就是現在。只是看，不影響正在下的這一局。"""
+        if self.endgame is not None:
+            return
         total = len(self.game.history)
         ply = None if ply is None or ply >= total else max(0, ply)
         if ply == self.peek or self.turning is not None:
@@ -194,6 +306,8 @@ class XiangqiWindow(ScaledGameWindow):
             self.say("這一局已經結束（F2 新局）。")
 
     def step(self, by: int) -> None:
+        if self.endgame is not None:
+            return
         now = len(self.game.history) if self.peek is None else self.peek
         if self.game.history:
             self.look_at(now + by)
@@ -205,6 +319,9 @@ class XiangqiWindow(ScaledGameWindow):
         return board
 
     def click_point(self, i: int) -> None:
+        if self.endgame is not None:
+            self.endgame.click(i)
+            return
         if self.peek is not None:
             self.look_at(None)
             return
@@ -217,10 +334,16 @@ class XiangqiWindow(ScaledGameWindow):
             self.render()
             self._next()
             return
+        if self.sel is not None and g.forbidden((self.sel, i)):
+            self.say("一直將軍讓盤面重複三次，叫「長將」，不能走。換一步棋。")
+            return
         self.sel = i if xq.side(g.board[i]) == self.human else None
         self.render()
 
     def undo(self) -> None:
+        if self.endgame is not None:
+            self.endgame.take_back()
+            return
         g = self.game
         if not g.history or self.recorded:
             return
@@ -236,14 +359,22 @@ class XiangqiWindow(ScaledGameWindow):
         self._next()
 
     def hint(self) -> None:
+        if self.endgame is not None:
+            self.endgame.hint()
+            return
         g = self.game
         if g.over or self.thinking or g.turn != self.human:
             return
         self.peek = None
-        self.hint_mv = g.suggest("hard" if g.level == "hard" else "normal")       # 跟對手一樣強，不會越幫越忙
         self.hinted = True
         self.render()
-        self.say("建議走綠色框的那一步（這局不列入戰績）。")
+        self.say("想一下…")
+
+        def told(mv: Optional[tuple]) -> None:
+            self.hint_mv = mv
+            self.render()
+            self.say("建議走綠色箭頭那一步（這局不列入戰績）。")
+        self._think("normal" if g.level == "easy" else g.level, told)       # 不比對手弱，才不會越幫越忙
 
     # ── 畫面 ──
     def _xy(self, i: int) -> tuple:
@@ -253,50 +384,80 @@ class XiangqiWindow(ScaledGameWindow):
         return X0 + x * GAP, Y0 + y * GAP
 
     def render_scene(self) -> None:
-        cv, g = self.cv, self.game
-        x1, y1 = X0 + 8 * GAP, Y0 + 9 * GAP
+        g = self.game
+        if self.endgame is not None:
+            self.endgame.draw()
+            return
+        targets = [t for f, t in g.moves() if f == self.sel] if self.sel is not None else []
+        board, last, checked = g.board, g.history[-1][0] if g.history else None, g.turn
+        if self.turning is not None:                   # 看關鍵一步：退回那時候的盤面
+            board, last, checked = self._board_after(self.turning.ply), None, 0
+        elif self.peek is not None:
+            board, last = self._board_after(self.peek), g.history[self.peek - 1][0] if self.peek else None
+            checked = xq.BLACK if self.peek % 2 else xq.RED
+        self.draw_board(board, last=last, sel=self.sel, targets=targets, check=checked)
+        if self.turning is not None:
+            self.arrow(self.turning.played, "#d32f2f")
+            self.arrow(self.turning.better, "#2e7d32")
+        if self.hint_mv:
+            self.arrow(self.hint_mv, "#2e7d32")
+        self._side_panel()
+
+    def draw_board(self, board: list, *, last: Optional[tuple] = None, sel: Optional[int] = None, targets: Iterable[int] = (), check: int = 0) -> None:
+        """棋盤、棋子和記號。`last` 是剛走的那一步，`check` 是要不要標出這一方正被將軍。"""
         hifi = cardart.draw_xiangqi_board(self, X0 - BOARD_M, Y0 - BOARD_M, GAP * self.s, BOARD_M * self.s,
                                           max(1, round(2 * self.s / 1.5)))   # 木紋棋盤(格線、九宮、角標、楚河漢界)
         if not hifi:
-            self._tk_board(x1, y1)
-        targets = {t for f, t in g.moves() if f == self.sel} if self.sel is not None else set()
-        board, last = g.board, g.history[-1][0] if g.history else None
-        if self.turning is not None:                   # 看關鍵一步：退回那時候的盤面
-            board, last = self._board_after(self.turning.ply), None
-        elif self.peek is not None:
-            board, last = self._board_after(self.peek), g.history[self.peek - 1][0] if self.peek else None
-        r = GAP * .43
+            self._tk_board(X0 + 8 * GAP, Y0 + 9 * GAP)
+        cv, r = self.cv, GAP * .43
+        king = xq.king_pos(board, check) if check and xq.in_check(board, check) else -1
+        if king >= 0:                                  # 被將軍：是哪一顆在將，線從那裡連到王
+            for i in xq.attackers(board, king, -check):
+                cv.create_line(*self._xy(i), *self._xy(king), fill=_CHECK, width=max(3, round(5 * self.s)), dash=(10, 6))
+        if last:                                       # 從哪裡走來的：空位上一個淡淡的圈
+            x, y = self._xy(last[0])
+            cv.create_oval(x - 11, y - 11, x + 11, y + 11, outline=_FRESH, width=max(2, round(2 * self.s)), dash=(4, 3))
         for i, p in enumerate(board):
             x, y = self._xy(i)
             if p:
-                s = xq.side(p)
-                hl = "#2e7d32" if self.hint_mv and i == self.hint_mv[0] else \
-                    ("#1565c0" if i == self.sel else ("#ff8f00" if last and i == last[1] else None))
-                d = cardart.px(self, 2 * r)
-                if hifi and cardart.draw_image(self, x - r, y - r,
-                                               cardart.xiangqi_piece(xq.NAMES[s][abs(p)], s == xq.RED, d), d):
-                    if last and i == last[1]:
-                        cv.itemconfigure(cv.find_all()[-1], tags="fresh")
-                    if hl:                             # 選取／上一步／提示:外圈發亮
-                        cv.create_oval(x - r - 3, y - r - 3, x + r + 3, y + r + 3, outline=hl, width=4)
-                else:
-                    cv.create_oval(x - r, y - r, x + r, y + r, fill="#fff6e0", outline=hl or "#5d4037", width=4)
-                    cv.create_oval(x - r * .82, y - r * .82, x + r * .82, y + r * .82, outline="#c9a46a", width=1)
-                    cv.create_text(x, y, text=xq.NAMES[s][abs(p)], fill="#c62828" if s == xq.RED else "#1d1d1d",
-                                   font=(FONT, self.fs(17), "bold"))
-            if i in targets:
-                cv.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#43a047", outline="#e8f5e9", width=2)
-            if self.hint_mv and i == self.hint_mv[1]:
-                cv.create_rectangle(x - r, y - r, x + r, y + r, outline="#2e7d32", width=3, dash=(4, 2))
-            if last and i == last[0]:
-                cv.create_rectangle(x - 8, y - 8, x + 8, y + 8, outline="#ff8f00", width=2)
+                fresh = last is not None and i == last[1]
+                self._piece(x, y - (4 if i == sel else 0), r, p, hifi, "fresh" if fresh else "")
+                if fresh:
+                    self._corners(i, _FRESH, "fresh")
+                if i == sel or i == king:
+                    self.ring(i, "#1565c0" if i == sel else _CHECK, 4 if i == sel else 0)
             self.hit(x - GAP / 2, y - GAP / 2, x + GAP / 2, y + GAP / 2, lambda i=i: self.click_point(i))
-        if self.turning is not None:
-            self._arrow(self.turning.played, "#d32f2f")
-            self._arrow(self.turning.better, "#2e7d32")
-        self._side_panel()
+        for i in targets:
+            x, y = self._xy(i)
+            if board[i]:                               # 吃得到的：框住四個角，不蓋住字
+                self._corners(i, _GO)
+            else:
+                cv.create_oval(x - 7, y - 7, x + 7, y + 7, fill=_GO, outline="#eaf4e6", width=2)
 
-    def _arrow(self, move: tuple[int, int], colour: str) -> None:
+    def _piece(self, x: float, y: float, r: float, p: int, hifi: bool, tag: str) -> None:
+        cv, s, d = self.cv, xq.side(p), cardart.px(self, 2 * r)
+        if hifi and cardart.draw_image(self, x - r, y - r, cardart.xiangqi_piece(xq.NAMES[s][abs(p)], s == xq.RED, d), d):
+            if tag:
+                cv.itemconfigure(cv.find_all()[-1], tags=tag)
+            return
+        cv.create_oval(x - r, y - r, x + r, y + r, fill="#fff6e0", outline="#5d4037", width=4)
+        cv.create_oval(x - r * .82, y - r * .82, x + r * .82, y + r * .82, outline="#c9a46a", width=1)
+        cv.create_text(x, y, text=xq.NAMES[s][abs(p)], fill="#c62828" if s == xq.RED else "#1d1d1d", font=(FONT, self.fs(17), "bold"))
+
+    def ring(self, i: int, colour: str, up: float = 0) -> None:
+        x, y = self._xy(i)
+        r = GAP * .43 + 3
+        self.cv.create_oval(x - r, y - r - up, x + r, y + r - up, outline=colour, width=max(3, round(4 * self.s)))
+
+    def _corners(self, i: int, colour: str, tag: str = "") -> None:
+        """棋子外面的四個角。"""
+        x, y = self._xy(i)
+        far, arm = GAP * .47, GAP * .17
+        for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            px, py = x + dx * far, y + dy * far
+            self.cv.create_line([px - dx * arm, py, px, py, px, py - dy * arm], fill=colour, width=max(2, round(3.5 * self.s)), capstyle="round", joinstyle="round", tags=tag)
+
+    def arrow(self, move: tuple, colour: str) -> None:
         (x0, y0), (x1, y1) = self._xy(move[0]), self._xy(move[1])
         far = max(1.0, ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** .5)
         dx, dy = (x1 - x0) / far * GAP * .43, (y1 - y0) / far * GAP * .43
@@ -328,7 +489,7 @@ class XiangqiWindow(ScaledGameWindow):
         game_art.draw_panel(self, x - 20, 16, wide, 604)
         game_table.heading(self, x, 48, "對手")
         for k, (lv, name) in enumerate(xq.LEVELS.items()):
-            game_table.button(self, x + k * 92, 68, 84, 40, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
+            game_table.button(self, x + k * 69, 68, 63, 40, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
         game_table.heading(self, x, 144, "執子")
         for k, (sd, name) in enumerate(((xq.RED, "紅，先下"), (xq.BLACK, "黑，後下"))):
             game_table.button(self, x + k * 138, 164, 130, 40, name, lambda sd=sd: self.set_option(human=sd), on=sd == self.human)
@@ -397,10 +558,11 @@ class XiangqiWindow(ScaledGameWindow):
     def scene_ready(self) -> None:
         """剛走的棋子從原來的位置滑過去。"""
         g = self.game
+        line = g.history if self.endgame is None else g.line
         game, before = self._shown
-        self._shown = g, len(g.history)
-        if game is g and len(g.history) == before + 1 and self.turning is None and self.peek is None:
-            (start, end), _taken = g.history[-1]
+        self._shown = g, len(line)
+        if game is g and len(line) == before + 1 and self.turning is None and self.peek is None:
+            (start, end), _taken = line[-1]
             (x0, y0), (x1, y1) = self._xy(start), self._xy(end)
             self.cv.tag_raise("fresh")
             self.slide.come("fresh", x0 - x1, y0 - y1)

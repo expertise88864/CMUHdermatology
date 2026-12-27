@@ -8,20 +8,22 @@ Story 依 script.CHAPTERS 一步一步走:自動處理 bg/label/goto/if/set,停�
 from __future__ import annotations
 
 import logging
+import zlib
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import script, script_bai, script_bl, script_cheng, script_ning, script_qiao, script_s2, script_shen, script_wen
+from . import script, script_bai, script_bl, script_cheng, script_long_bai, script_ning, script_qiao, script_s2, script_shen, script_wen
 
 # 路線(使用者 2026-12-08 新增陸星野篇;2026-12-09 依交付的立繪再加四條)。id → 劇本模組;
 # 結局 id 在所有路線之間不重複。模組可設 FIXED_ME／FIXED_LI(固定的主角／對象性別)與 LEAD(主角色 id)。
 SAVE_REV = 2                                    # 存檔格式版本;沒有這欄的是 2026-12-04 第一版
 # 使用者 2026-12-09 第二季:新遊戲一律走 script_s2 的連續十二章(存檔槽見 slots.py);其他八條收進「舊版故事」。
 SEASON2 = "s2"
-ROUTES = {SEASON2: script_s2, "gu": script, "lu": script_bl, "shen": script_shen, "qiao": script_qiao, "wen": script_wen,
+LONG_BAI = "long_bai"                           # 長篇（使用者 2026-12-27：少數人寫深），各有自己的存檔
+ROUTES = {SEASON2: script_s2, LONG_BAI: script_long_bai, "gu": script, "lu": script_bl, "shen": script_shen, "qiao": script_qiao, "wen": script_wen,
           "ning": script_ning, "bai": script_bai, "cheng": script_cheng}
 ROUTE_NAMES = {rid: getattr(m, "ROUTE_NAME", "顧言澈／顧言汐篇") for rid, m in ROUTES.items()}
-LEGACY_ROUTES = {rid: m for rid, m in ROUTES.items() if rid != SEASON2}     # 舊版故事的選線畫面只列這些
+LEGACY_ROUTES = {rid: m for rid, m in ROUTES.items() if rid not in (SEASON2, LONG_BAI)}     # 舊版故事的選線畫面只列這些
 ALL_ENDINGS: dict = {}
 for _mod in ROUTES.values():
     ALL_ENDINGS.update(_mod.ENDING_BY_ID)
@@ -31,9 +33,17 @@ _ALL_NODES = [n for _mod in ROUTES.values() for _ch in _mod.CHAPTERS for n in _c
 _ALL_NODES += [n for _e in ALL_ENDINGS.values() for n in _e.get("after", [])]     # 後日談也有演出圖
 CG_IDS = {n[-1]["cg"] for n in _ALL_NODES if n[0] in ("n", "s") and isinstance(n[-1], dict) and n[-1].get("cg")}
 
+
+def line_id(node: tuple) -> int:
+    """一句話的編號，快進用它認得「這句讀過了」。用原文算，不用位置：劇本改版以後，沒改的句子還是讀過的。"""
+    text = node[3] if node[0] == "s" else node[1]
+    return zlib.crc32(f"{node[1] if node[0] == 's' else node[0]}|{text}".encode())
+
+
 GENDERS = ("f", "m")
 # 文字速度(每秒幾個字;0 = 一次全部顯示)。使用者 2026-12-09:介面與手感
 SPEEDS = {"slow": 22, "normal": 45, "fast": 95, "instant": 0}
+SKIPS = {"read": "只跳讀過的", "all": "全部都跳"}          # 快進跳哪些；沒選過是第一個
 SPEED_NAMES = {"slow": "慢", "normal": "普通", "fast": "快", "instant": "瞬間"}
 NAME_MAX = 8
 LOG_MAX = 120
@@ -144,6 +154,9 @@ class Story:
         self.epilogue: Optional[str] = None          # 正在播哪個結局的後日談(使用者 2026-12-08:後續銜接)
         self.epilogue_done: set = set()
         self.cg = ""                                 # 目前的演出圖(使用者 2026-12-09 交付)
+        #: 每一章開頭時的樣子（累積與旗標），可以回到那一章重讀、改選
+        self.marks: dict = {0: (dict(self.stats), frozenset())}
+        self.unmarked = False                        # 從沒有記這些的舊存檔讀進來的
 
     # ── 走劇本 ──
     def _nodes(self) -> list:
@@ -162,6 +175,25 @@ class Story:
         self.epilogue, self.pos = self.ending, 0
         self.cg = ""
         return True
+
+    def go_to(self, ch: int) -> bool:
+        """回到讀過的某一章開頭，當時的選擇都還在；後面讀過的章也留著，可以再跳回去。"""
+        if ch not in self.marks:
+            return False
+        stats, flags = self.marks[ch]
+        self.stats, self.flags = dict(stats), set(flags)
+        self.ch, self.pos, self.bg, self.cg = ch, 0, "", ""
+        self.quiz_result = self.ending = self.epilogue = None
+        self.epilogue_done = set()
+        self._remember(f"（回到{self.chapter_title()}）")
+        return True
+
+    def node(self) -> Optional[tuple]:
+        """現在停在哪一個節點；結局、小問答解說時是 None。"""
+        if self.quiz_result is not None or (self.ending is not None and self.epilogue is None):
+            return None
+        nodes = self._nodes()
+        return nodes[self.pos] if self.pos < len(nodes) else None
 
     def _jump(self, label: str) -> None:
         for i, node in enumerate(self._nodes()):
@@ -192,6 +224,7 @@ class Story:
                     self._finish()
                     return
                 self.ch, self.pos, self.cg = self.ch + 1, 0, ""
+                self.marks[self.ch] = (dict(self.stats), frozenset(self.flags))
                 continue
             node = nodes[self.pos]
             kind = node[0]
@@ -239,8 +272,8 @@ class Story:
         標題卡、選項、問答一律收起(換背景、換章、結局也會收起)。重複呼叫結果一樣。"""
         if node[0] in ("n", "s"):
             meta = node[-1] if isinstance(node[-1], dict) else {}
-            if "cg" in meta:
-                self.cg = str(meta["cg"] or "")
+            if "cg" in meta:                       # "f"：主角是女生時改用的圖（"" 是不放）
+                self.cg = str((meta["f"] if self.profile.me == "f" and "f" in meta else meta["cg"]) or "")
         else:
             self.cg = ""
 
@@ -334,7 +367,8 @@ class Story:
                             "route": self.profile.route},
                 "ch": self.ch, "pos": self.pos, "stats": dict(self.stats), "flags": sorted(self.flags),
                 "bg": self.bg, "log": list(self.log), "quiz_result": self.quiz_result, "ending": self.ending,
-                "cg": self.cg, "srev": getattr(self.mod, "SCRIPT_REV", 1)}
+                "cg": self.cg, "srev": getattr(self.mod, "SCRIPT_REV", 1),
+                "marks": {str(ch): [stats, sorted(flags)] for ch, (stats, flags) in sorted(self.marks.items())}}
 
     @classmethod
     def from_dict(cls, d) -> Optional["Story"]:
@@ -393,11 +427,55 @@ class Story:
             s.ending = end if end in s.mod.ENDING_BY_ID else None
             if migrate is not None:
                 migrate(s, srev)
+            s.marks, s.unmarked = s._read_marks(d.get("marks"), srev), not isinstance(d.get("marks"), dict)
             s.view()                               # 確認走得下去(劇本改版後的舊存檔)
             return s
         except Exception:  # noqa: BLE001
             logging.debug("[戀愛遊戲] 存檔壞掉,當作沒有", exc_info=True)
             return None
+
+
+    def _read_marks(self, raw, srev: int) -> dict:
+        """存檔裡每一章開頭的樣子；看不懂的那一章就略過。舊存檔沒有這一欄時，由劇本推回能推的（guess_marks）。"""
+        out: dict = {0: (dict(self.mod.START_STATS), frozenset())}
+        for key, row in (raw.items() if isinstance(raw, dict) else ()):
+            try:
+                ch, (stats, flags) = int(key), row
+                if 0 < ch < len(self.mod.CHAPTERS):
+                    out[ch] = ({k: max(0, int(stats.get(k, v))) for k, v in self.mod.START_STATS.items()},
+                               frozenset(f for f in flags if isinstance(f, str)))
+            except (TypeError, ValueError, AttributeError):
+                continue
+        guess = getattr(self.mod, "guess_marks", None)
+        if not isinstance(raw, dict) and guess is not None and srev == getattr(self.mod, "SCRIPT_REV", 1):
+            out.update(guess(self))
+        if self.pos == 0 and self.ending is None:
+            out[self.ch] = (dict(self.stats), frozenset(self.flags))
+        return out
+
+
+# ── 讀過的句子（快進用）──
+def past_lines(story: Story) -> set:
+    """2026-12-27 以前的存檔沒有記讀過哪些句子：前面幾章當作都讀過，快進才不會一路停。約會線每個人不同，不算。"""
+    done = min(story.ch, getattr(story.mod, "FIRST_DATE_CH", story.ch))
+    return {line_id(node) for ch in story.mod.CHAPTERS[:done] for node in ch if node[0] in ("n", "s", "t")}
+
+
+def load_read(path: str) -> set:
+    from ..atomic_io import safe_load_json_ex
+    data, _status = safe_load_json_ex(path, None)
+    text = data.get("lines") if isinstance(data, dict) else None
+    try:
+        raw = bytes.fromhex(text) if isinstance(text, str) else b""
+    except ValueError:
+        raw = b""
+    return {int.from_bytes(raw[k:k + 4], "big") for k in range(0, len(raw) - 3, 4)}
+
+
+def save_read(path: str, lines: set) -> bool:
+    """跟磁碟上的合在一起寫；寫不成也不影響進度，最多是下次快進會停在讀過的地方。"""
+    lines |= load_read(path)
+    return save_file(path, {"rev": 1, "lines": b"".join(n.to_bytes(4, "big") for n in sorted(lines)).hex()})
 
 
 # ── 存檔檔案(進度 + 看過的結局) ──
@@ -414,6 +492,9 @@ def load_file(path: str) -> tuple:
     st = data.get("settings")                    # 玩家設定(文字速度);只留認得的值
     speed = st.get("speed") if isinstance(st, dict) else None
     settings = {"speed": speed} if isinstance(speed, str) and speed in SPEEDS else {}   # 外審第 1 輪:[] 之類不可雜湊
+    skip = st.get("skip") if isinstance(st, dict) else None
+    if isinstance(skip, str) and skip in SKIPS:
+        settings["skip"] = skip
     return {"save": data.get("save"), "endings": sorted(set(endings)), "settings": settings}, True
 
 

@@ -209,11 +209,6 @@ def find_vcf(cells: List[int], size: int, color: int, exact: bool, *, max_depth:
 
 
 # ── 選點 ──
-def _potential(cells, size, color, exact, pts) -> int:
-    top = sorted((cell_score(cells, size, i, color, exact) for i in pts if cells[i] == EMPTY), reverse=True)
-    return sum(top[:3])
-
-
 def choose_move(cells: List[int], size: int, color: int, rule: str = "free", level: str = "normal",
                 *, rng: Optional[random.Random] = None, budget_s: float = 1.5) -> int:
     """回傳要下的格子編號。cells 不會被改動(內部用複本)。"""

@@ -15,8 +15,9 @@ import time
 from datetime import date
 from typing import Any, Optional
 
-from .. import cardart, game_art, game_table
+from .. import cardart, game_art, game_fx, game_table
 from .. import ui_theme as theme
+from ..game_review import Review
 from ..game_saves import Resumable
 from ..game_window import keep_buttons
 from . import engine, records, solver
@@ -30,6 +31,7 @@ BOARD_AREA, BOARD_WIDE = 604, 1120    # 盤面平常佔多高、最寬多少：�
 MARGIN = 14                   # 盤面和視窗邊的距離
 ZOOM_DEFAULT = 1.3           # 預設比原本大 30%(使用者 2026-12-08:棋盤太小)
 DAILY = "daily"
+WAVE, WAVE_MS, WAVES = 10, 16, 12    # 一次翻開超過幾格就像水波一樣散開；每一圈隔多久、最多幾圈
 START = "左鍵翻開，右鍵插旗。第一下一定安全。"
 NUM_COLORS = ("", "#2566a8", "#2f7d46", "#c4372e", "#3d3a8c", "#8a2f22", "#14808a", "#2b3036",
               "#6f7880", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#ba68c8", "#6a1b9a", "#4a148c",
@@ -83,8 +85,16 @@ class MinesweeperWindow(Resumable):
         self.daily_day = ""
         self._timer_id = None
         self._poll_id = None
+        self._was: list = []                     # 踩到地雷之前翻開了哪些
         self._press_cell: Optional[int] = None
-        self._lit: Optional[int] = None          # 滑鼠指到、還沒翻開的格子
+        self._lit: list[int] = []                # 亮起來的格子：滑鼠指到的，或某個數字管到的
+        self._counted = False                    # 亮起來的是某個數字管到的
+        self._chord: Optional[int] = None        # 最後一次是點哪個數字展開的
+        self._wave: list[int] = []               # 已經翻開、還沒畫出來的
+        self._wave_id = None
+        self._marks: tuple = (None, [])          # 圈起來的格子、說明它的數字
+        self._before: Optional[list] = None      # 正在看踩到地雷之前的盤面；None 是現在
+        self._review: Optional[Review] = None
         self._imgs: dict = {}
         self.no_guess_ok = True
 
@@ -167,6 +177,7 @@ class MinesweeperWindow(Resumable):
     def new_game(self) -> None:
         self._fx().dismiss()
         self._stop_timer()
+        self._forget()
         self.generating = False
         self._gen_id += 1                 # 還在背景產生的舊盤面一律作廢
         daily = self.mode_id == DAILY
@@ -349,7 +360,8 @@ class MinesweeperWindow(Resumable):
         self.panel.render()
         self.cv.delete("all")
         self.items = []
-        self._lit = None
+        self._wave = []
+        self._lit = []
         self._pictures: dict = {}
         wide, tall = self._board_size(self.z)                       # 盤面底下的托盤
         theme.rounded(self.cv, self.ox - 4, self.oy - 4, self.ox + wide + 4, self.oy + tall + 4, 10 * self.kd, th["bg"],
@@ -368,6 +380,7 @@ class MinesweeperWindow(Resumable):
                                                  fill=th["bg"], outline=th["bg"])
             self.items.append({"shape": shape, "deco": [], "tile": None if self._hex() else self.cv.create_image(cx - self.cs / 2, cy - self.cs / 2, anchor="nw")})
         self._redraw()
+        self._draw_marks()
         self._fx().redraw()                        # 勝負演出放回最上層(換主題、縮放時)
 
     def _fx(self):
@@ -393,8 +406,9 @@ class MinesweeperWindow(Resumable):
             self.cv.delete(d)
         it["deco"] = []
         cx, cy = self._center(i)
-        show_mine = b.over and b.mine[i] and not (b.won and b.flags[i])
-        if b.opened[i] or show_mine:
+        over = b.over and self._before is None
+        show_mine = over and b.mine[i] and not (b.won and b.flags[i])
+        if (b.opened if self._before is None else self._before)[i] or show_mine:
             fill = th["boom"] if i == b.exploded else th["open"]
             self._cover(i, "open", fill)
             if b.mine[i]:
@@ -404,10 +418,10 @@ class MinesweeperWindow(Resumable):
                 it["deco"].append(self.cv.create_text(cx, cy + 1, text=str(n), font=(FONT, self._fs(12), "bold"),
                                                       fill=NUM_COLORS[min(n, len(NUM_COLORS) - 1)]))
         else:
-            self._cover(i, "lit" if i == self._lit else "shut", th["hidden"])
+            self._cover(i, "lit" if i in self._lit else "shut", self._lit_colour() if i in self._lit else th["hidden"])
             if b.flags[i]:
                 it["deco"] += self._draw_flag(cx, cy, b.flags[i])
-                if b.over and not b.won and b.flags[i] != b.mine[i]:
+                if over and not b.won and b.flags[i] != b.mine[i]:
                     d = 7 * self._u()
                     it["deco"].append(self.cv.create_line(cx - d, cy - d, cx + d, cy + d, fill="#d32f2f", width=2))
                     it["deco"].append(self.cv.create_line(cx - d, cy + d, cx + d, cy - d, fill="#d32f2f", width=2))
@@ -437,15 +451,109 @@ class MinesweeperWindow(Resumable):
         return self._pictures[key]
 
     def _point(self, i: Optional[int]) -> None:
-        """滑鼠指到的格子亮一點。"""
+        """滑鼠指到的格子亮一點。騎士、無邊界：指著數字，亮的是它管到的格子，不然很難看出是哪幾格。"""
         b = self.board
-        if i is not None and (b.over or b.opened[i] or self.generating):
-            i = None
-        if i != self._lit:
-            before, self._lit = self._lit, i
-            for cell in (before, i):
-                if cell is not None and cell < b.n and not b.opened[cell] and not b.over:
-                    self._cover(cell, "lit" if cell == i else "shut", self.look["hidden"])
+        if i is not None and b.opened[i] and b.mode.topo in ("knight", "torus"):
+            self._light(self._around(i), True)
+        else:
+            self._light([] if i is None or b.opened[i] else [i])
+
+    def _around(self, i: int) -> list[int]:
+        b = self.board
+        return [j for j in b.nb[i] if not b.opened[j] and not b.flags[j]] if b.number(i) else []
+
+    def _light(self, cells: list[int], counted: bool = False) -> None:
+        """`counted`：這幾格是某個數字管到的。"""
+        b = self.board
+        if b.over or self.generating:
+            cells = []
+        if cells == self._lit:
+            return
+        before, self._lit, self._counted = self._lit, cells, counted
+        for cell in {*before, *cells}:
+            if cell < b.n and not b.opened[cell] and not b.over:
+                self._cover(cell, "lit" if cell in cells else "shut", self._lit_colour() if cell in cells else self.look["hidden"])
+
+    def _lit_colour(self) -> str:
+        """滑鼠指到的亮一點就好；某個數字管到的好幾格要一眼看得出來。"""
+        return self.look["hidden"] if len(self._lit) == 1 and not self._counted else cardart._mix(self.look["hidden"], "#ffd75e", .6)
+
+    # ── 翻開一大片：從點的地方散開。盤面早就翻好了，只是慢一點畫，不擋下一步 ──
+    def _spread(self, cells: list[int]) -> None:
+        self._flush()
+        if len(cells) <= WAVE or game_fx._calm():
+            self._redraw(cells)
+            return
+        self._wave = cells
+        each = max(WAVE, len(cells) // WAVES + 1)
+
+        def ring() -> None:
+            now, self._wave = self._wave[:each], self._wave[each:]
+            self._redraw(now)
+            self._wave_id = self.win.after(WAVE_MS, ring) if self._wave else None
+        ring()
+
+    def _flush(self) -> None:
+        """還沒畫完的一次畫完。"""
+        if self._wave_id is not None:
+            self.win.after_cancel(self._wave_id)
+            self._wave_id = None
+        cells, self._wave = self._wave, []
+        self._redraw(cells)
+
+    # ── 圈起來的格子和說明它的數字 ──
+    def _mark(self, cell: Optional[int], numbers: list) -> None:
+        self._marks = cell, numbers
+        self._draw_marks()
+
+    def _draw_marks(self) -> None:
+        """黃圈是那一格，藍框是看得出來的數字；形狀不同，不只靠顏色分。"""
+        self.cv.delete("mark")
+        cell, numbers = self._marks
+        wide = max(3, round(2.4 * self._u()))
+        for i in numbers:
+            cx, cy = self._center(i)
+            h = self.hs * .72 if self._hex() else self.cs / 2 - 1
+            self.cv.create_rectangle(cx - h, cy - h, cx + h, cy + h, outline="#1565c0", width=wide, tags="mark")
+        if cell is not None:
+            cx, cy = self._center(cell)
+            r = self.hs * .7 if self._hex() else self.cs * .4
+            for colour, more in (("#6b4a00", 2), ("#ffc928", 0)):
+                self.cv.create_oval(cx - r, cy - r, cx + r, cy + r, outline=colour, width=wide + more, tags="mark")
+        self._fx().raise_()
+
+    def _forget(self) -> None:
+        """換一局：上一局的回頭看、圈起來的都不要了。"""
+        if self._review is not None:
+            self._review.cancel()
+        self._review = self._before = self._chord = None
+        self._marks = None, []
+
+    # ── 踩到之後：那時候看得出來嗎 ──
+    def look_back(self) -> None:
+        if self._review is not None:
+            self.say("看一下那時候的盤面…")
+            self._review.when_ready(self._show_back)
+
+    def _show_back(self, found: Optional[tuple]) -> None:
+        b = self.board
+        kind, cell, numbers = found or ("deep", None, [])
+        self._fx().dismiss()                       # 小橫幅會蓋住最上面兩排
+        self._before = None if kind == "flag" else self._was
+        self._redraw()
+        self._mark(cell, numbers)
+        why = "看藍框的數字，" if numbers else "照剩下的地雷數算，"
+        self.say({"mine": f"踩下去之前：{why}黃圈算得出來是地雷。",
+                  "safe": f"踩下去之前：{why}黃圈一定安全。",
+                  "flag": "展開這個數字的時候，旁邊有一支旗插錯了（打叉的那支）。",
+                  "guess": "踩下去之前，每一種可能都排過了：沒有一格一定安全，那一步只能猜。",
+                  "deep": "那時候牽連太多，我也看不出來。"}[kind] + ("" if kind == "flag" or b.won else "點盤面看結果。"))
+
+    def _what_happened(self, before: list) -> tuple:
+        b, chord = self.board, self._chord
+        if chord is not None:
+            return "flag", None, [chord]
+        return solver.look_back(b, before)
 
     def _u(self) -> float:
         """裝飾圖案(旗子、地雷)的單位:原本 24 px 格子的 1 px。"""
@@ -521,23 +629,32 @@ class MinesweeperWindow(Resumable):
     def _press(self, e) -> None:
         if self.generating or self.board is None or self.board.over:
             return
-        self._press_cell = self.cell_at(e.x, e.y)
-        if self._press_cell is not None:
+        self._press_cell = i = self.cell_at(e.x, e.y)
+        if i is not None:
             self._set_face("wow")
+            if self.board.opened[i]:
+                self._light(self._around(i), True)     # 按著數字：它管到、還沒翻開的格子亮起來
 
     def _release(self, e) -> None:
         if self._fx().click(e.x, e.y):             # 勝負演出在畫面上:先給它
             return
         b = self.board
+        if self._before is not None:               # 正在看踩到之前的盤面：點一下回到結果
+            self._before = None
+            self._mark(None, [])
+            self._redraw()
+            self.say("踩到了！點小蟎的臉再來一局")
+            return
         if self.generating or b is None or b.over:
             return
         i = self.cell_at(e.x, e.y)
         pressed, self._press_cell = self._press_cell, None
         self._set_face("normal")
+        self._light([])
         if i is None or i != pressed:
             return
         if b.opened[i]:
-            self._act(b.chord(i))
+            self._act(b.chord(i), i)
         elif not b.placed and self.no_guess:
             self._generate(i)
         else:
@@ -551,8 +668,9 @@ class MinesweeperWindow(Resumable):
         if i is None:
             return
         if b.opened[i]:
-            self._act(b.chord(i))
+            self._act(b.chord(i), i)
         elif b.toggle_flag(i):
+            self._mark(None, [])
             self._draw_cell(i)
             self._update_counter()
 
@@ -560,19 +678,25 @@ class MinesweeperWindow(Resumable):
         b = self.board
         i = self.cell_at(e.x, e.y)
         if b is not None and i is not None and not self.generating and not b.over and b.opened[i]:
-            self._act(b.chord(i))
+            self._act(b.chord(i), i)
 
-    def _act(self, changed: list) -> None:
+    def _act(self, changed: list, chord: Optional[int] = None) -> None:
+        """翻開了 `changed`；`chord` 是點哪個數字展開的。"""
         b = self.board
         if not changed:
             return
+        self._mark(None, [])
+        self._chord = chord
         if self.started_at is None:
             self.started_at = self._paused_at or time.monotonic()      # 排雷時就收起來了：從收起的那一刻算
             self._tick_timer()
         if b.over:
+            if not b.won:
+                fresh = set(changed)
+                self._was = [o and i not in fresh for i, o in enumerate(b.opened)]
             self._finish()
         else:
-            self._redraw(changed)
+            self._spread(changed)
         self._update_counter()
 
     # ── 保證不用猜:背景產生 ──
@@ -615,6 +739,8 @@ class MinesweeperWindow(Resumable):
             self.generating = False
             self.no_guess_ok = ok
             b.set_layout(layout)
+            if not ok:
+                self.panel.render()
             if daily:
                 b.reveal(first)                 # 每日挑戰幫你開好起點;計時從你第一下開始
                 self._redraw()
@@ -623,8 +749,8 @@ class MinesweeperWindow(Resumable):
                     self.rule_text = "今天每台電腦都是同一盤（中級），第一次完成的時間列入紀錄。"
                     self.panel.render()
             else:
-                self.say("" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
                 self._act(b.reveal(first))
+                self.say("" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
 
         self._poll_id = self.win.after(30, poll)
 
@@ -660,7 +786,7 @@ class MinesweeperWindow(Resumable):
         if not b.placed or b.over or self.generating or self.started_at is None:
             return None
         mode, diff, no_guess = self._playing
-        return {"mode": mode, "diff": diff, "size": [b.w, b.h], "no_guess": no_guess,
+        return {"mode": mode, "diff": diff, "size": [b.w, b.h], "no_guess": no_guess, "sure": self.no_guess_ok,
                 "day": self.daily_day, "mine": list(b.mine), "opened": [int(o) for o in b.opened], "flags": list(b.flags),
                 "hinted": self.hinted, "secs": round(self._elapsed(), 1)}
 
@@ -689,6 +815,7 @@ class MinesweeperWindow(Resumable):
         b.set_layout(state["mine"])
         b.opened, b.flags = [bool(o) for o in state["opened"]], list(state["flags"])
         self.board, self.daily_day, self.hinted = b, day, bool(state["hinted"])
+        self.no_guess_ok = bool(state.get("sure", True))
         self.started_at = time.monotonic() - float(state["secs"])
         self.say("接著上次的進度。")
         self._build_canvas()
@@ -702,7 +829,7 @@ class MinesweeperWindow(Resumable):
             self._timer_id = self.win.after(250, self._tick_timer)
 
     def _stop_timer(self) -> None:
-        for attr in ("_timer_id", "_poll_id"):
+        for attr in ("_timer_id", "_poll_id", "_wave_id"):
             aid = getattr(self, attr)
             if aid is not None:
                 try:
@@ -716,7 +843,11 @@ class MinesweeperWindow(Resumable):
         self.ended_secs = self._elapsed()
         self._stop_timer()
         self.panel.show_secs(f"{min(999, int(self.ended_secs)):03d}")
+        self._flush()
         self._redraw()
+        if not b.won:
+            was = self._was
+            self._review = Review(self.win, lambda: self._what_happened(was))
         self._set_face("won" if b.won else "lost")
         daily = self.mode_id == DAILY
         key = records.record_key(b.mode.id, "daily" if daily else self.diff_id,
@@ -750,7 +881,7 @@ class MinesweeperWindow(Resumable):
         from .. import game_feats
         marks += game_feats.settle(self, "win" if b.won else "loss")
         self._fx().show("win" if b.won else "loss", title="完成！" if b.won else "踩到了！", badges=marks,
-                        detail=f"用時 {self.ended_secs:.1f} 秒" if b.won else "")
+                        detail=f"用時 {self.ended_secs:.1f} 秒" if b.won else "", look=None if b.won else ("那時看得出來嗎", self.look_back))
         from .. import fun_events
         if not b.won:
             fun_events.emit("minesweeper", result="loss")
@@ -766,15 +897,13 @@ class MinesweeperWindow(Resumable):
         if not b.placed:
             self.say("先點任何一格開始，第一下一定安全。")
             return
-        i = solver.safe_hint(b)
+        i, numbers = solver.easiest(b, list(b.opened))
         if i is None:
             self.say("每一種可能都排過了：現在沒有一定安全的格子，要猜了。" if solver.must_guess(b) else "這裡牽連太多，我也看不出來。")
             return
         self.hinted = True
-        cx, cy = self._center(i)
-        r = self.cv.create_oval(cx - 10, cy - 10, cx + 10, cy + 10, outline="#fbc02d", width=3)
-        self.win.after(1500, lambda: self.cv.delete(r))
-        self.say("黃色圈起來的格子一定安全（這局不列入紀錄）")
+        self._mark(i, numbers)
+        self.say(f"{'看藍框的數字' if numbers else '照剩下的地雷數算'}：黃圈這一格一定安全（這局不列入紀錄）")
 
     def show_records(self) -> None:
         import tkinter as tk
@@ -816,6 +945,7 @@ class MinesweeperWindow(Resumable):
     def close(self) -> None:
         self._fx().dismiss()
         self._stop_timer()
+        self._forget()
         self.generating = False
         try:
             self.win.destroy()

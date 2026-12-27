@@ -13,7 +13,7 @@ from typing import Any
 from .. import cardart, game_art, game_feats, game_records, game_table
 from ..game_saves import _store, saved
 from ..game_window import FONT, ScaledGameWindow
-from . import dinner, dinner_book
+from . import dinner, dinner_book, puzzle_month
 
 _INK, _SOFT, _QUIET, _GOLD = "#3b2f25", "#8a7460", "#b9a98f", "#d99a1c"
 _UNKNOWN = ("#fffdf7", "#fbf3e2", "#cdb88f")
@@ -81,6 +81,7 @@ class DinnerWindow(ScaledGameWindow):
         self.key, self.level, self.hints = key, level, hints
         self.game = dinner.Play(dinner.make(key, level), known)
         self.recorded, self.reading = False, False
+        self.learning = len(dinner_book.load(self.records_path)) < 3          # 前幾件還會寫怎麼玩
         self.pick = self.look = self.newest = -1
         self._forget()
         self.say(f"大家說的都是真話。先看已經認出來的 {len(self.game.known)} 位說了什麼。")
@@ -120,7 +121,7 @@ class DinnerWindow(ScaledGameWindow):
     def another(self, level: str = "") -> None:
         """多玩一件，跟今天的案子分開。"""
         self.save_progress()
-        self._open(f"more-{random.randrange(10**9)}", level or self.level)
+        self._open(f"new-{random.randrange(10**9)}", level or self.level)
 
     # ── 進度 ──
     def save_slot(self) -> str:
@@ -237,8 +238,7 @@ class DinnerWindow(ScaledGameWindow):
         self.render()
 
     def turn_page(self, step: int) -> None:
-        months = self.month.year * 12 + self.month.month - 1 + step
-        self.month = date(months // 12, months % 12 + 1, 1)
+        self.month = puzzle_month.turned(self.month, step)
         self.render()
 
     # ── 畫面 ──
@@ -321,18 +321,21 @@ class DinnerWindow(ScaledGameWindow):
         cv.create_text(x, y + 48, text=f"偷吃 {ate}　沒偷吃 {len(play.known) - ate}", anchor="w", fill=_SOFT, font=(FONT, self.fs(10)))
         y += 82
         if play.solved:
-            self._words(x, y, wide, "結局", [case.ending])
+            self._words(x, y, wide, case.week or "結局", [t for t in (case.opening, case.ending) if t])
         elif self.told is not None:
             lines = [f"{case.names[s]}：{case.says(s)}" for s in self.told.because]
             if self.said_who:
                 lines.append(f"所以{case.names[self.told.seat]}{'偷吃了' if self.told.ate else '沒偷吃'}。")
             self._words(x, y, wide, "合起來看" if len(self.told.because) > 1 else "看這一句", lines)
-        elif len(play.known) == len(case.start):
-            self._words(x, y, wide, "怎麼玩", ["滑過一句話，說到的座位會亮框。", "點一位還不知道的，再選偷吃了或沒偷吃。", "旁邊包含斜的。不用猜，線索一定夠。"])
+        else:
+            if case.opening:
+                y = self._words(x, y, wide, case.week, [case.opening]) + 8
+            if len(play.known) == len(case.start) and (self.learning or not case.opening):
+                self._words(x, y, wide, "怎麼玩", ["滑過一句話，說到的座位會亮框。", "點一位還不知道的，再選偷吃了或沒偷吃。", "旁邊包含斜的。不用猜，線索一定夠。"])
         bottom = _TOP + 4 * _CARD_H + 3 * _GAP
         game_table.button(self, x, bottom - 60, wide, 40, "案件簿", self.toggle_book, size=11)
 
-    def _words(self, x: float, y: float, wide: float, title: str, lines: list[str]) -> None:
+    def _words(self, x: float, y: float, wide: float, title: str, lines: list[str]) -> float:
         cv = self.cv
         cv.create_line(x, y, x + wide, y, fill="#e0d2b8", width=max(1, round(self.s)))
         cv.create_text(x, y + 22, text=title, anchor="w", fill=_SOFT, font=(FONT, self.fs(10), "bold"))
@@ -341,3 +344,4 @@ class DinnerWindow(ScaledGameWindow):
             item = cv.create_text(x, y, text=game_table.wrap(self, line, 11, wide), anchor="nw", fill=_INK, font=(FONT, self.fs(11)))
             _left, top, _right, bottom = cv.bbox(item)
             y += (bottom - top) / self.s + 9
+        return y

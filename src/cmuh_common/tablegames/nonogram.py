@@ -12,7 +12,8 @@ from typing import Optional
 
 SIZES = {"10": 10, "15": 15}
 RULES = ("每一列左邊、每一行上面的數字,是那一排連續塗黑格子的長度(照順序,中間至少隔一格空白)。"
-         "左鍵塗黑、右鍵打叉(標示一定是空白);全部塗對就會變成一張彩色的圖,收進畫冊。題目保證一行一行推理就解得完,不用猜。")
+         "左鍵塗黑、右鍵打叉(標示一定是空白),按住拖過去可以一次塗一整段,Ctrl+Z 復原;全部塗對就會變成一張彩色的圖,收進畫冊。"
+         "題目保證一行一行推理就解得完,不用猜。")
 
 
 def clues(line) -> tuple:
@@ -130,6 +131,31 @@ class Game:
             return clues([1 if m == 1 else 0 for m in self.marks[row * self.w:(row + 1) * self.w]]) == self.rows[row]
         c = col or 0
         return clues([1 if m == 1 else 0 for m in self.marks[c::self.w]]) == self.cols[c]
+
+    def right(self, cells) -> bool:
+        """這幾格該塗的都塗了、沒有塗錯。"""
+        return all((self.marks[i] == 1) == bool(self.solution[i]) for i in cells)
+
+    def numbers_done(self, clue: tuple, cells) -> list[bool]:
+        """這一排的每個數字是不是已經確定做完了:從兩頭數過來,中間沒有空著的格子才算。"""
+        marks = [self.marks[i] for i in cells]
+        if clues([m == 1 for m in marks]) == clue:
+            return [True] * len(clue)
+        done = [False] * len(clue)
+        for side in (1, -1):
+            run, k = 0, 0
+            for m in [*marks[::side], 2]:
+                if m == 1:
+                    run += 1
+                    continue
+                if run:
+                    if k >= len(clue) or clue[::side][k] != run:
+                        break
+                    done[k if side == 1 else -1 - k] = True
+                    run, k = 0, k + 1
+                if not m:
+                    break
+        return done
 
     def _lines(self) -> list:
         """(哪一排, 那一排的數字, 那一排的格子)。"""

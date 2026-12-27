@@ -2,16 +2,18 @@
 """跳棋視窗(使用者 2026-12-10:要精緻、細緻度高,勝負要有動態畫面)。
 
 點自己的彈珠,能到的洞會出現半透明的彈珠(連跳也算),再點要去的洞。彈珠會照路線一跳一跳地過去。
-對手是電腦:一位(坐對面)或兩位(三人同桌);每一步算得很快,直接在主執行緒想。
+對手是電腦:一位(坐對面)或兩位(三人同桌);「困難」會想三步,在背景執行緒想。
 有人到家時,終點三角區的彈珠依序彈起發光,然後播共用的勝負演出(game_fx),記進「我的戰績」。
 """
 from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable
 from typing import Optional
 
 from .. import cardart, game_art, game_feats, game_options, game_table
+from ..game_review import Review
 from ..game_window import FONT, ScaledGameWindow
 from . import checkers as ck
 from . import checkers_art as art
@@ -52,11 +54,13 @@ class CheckersWindow(ScaledGameWindow):
         self.anim: Optional[dict] = None
         self.wave: Optional[dict] = None
         self._anim_after = None
+        self._thought: Optional[Review] = None       # 正在背景想的那一步
         self.new_game()
 
     # ── 局 ──
     def new_game(self) -> None:
         self.cancel()
+        self._stop_thinking()
         self._stop_anim()
         self.game = ck.Game(self.n_players, self.level, random.Random(self.rng.randrange(1 << 30)))
         self.sel: Optional[int] = None
@@ -78,11 +82,11 @@ class CheckersWindow(ScaledGameWindow):
 
     def stop_turn(self) -> None:
         super().stop_turn()
+        self._stop_thinking()
         self._stop_anim()
 
     def resumed(self) -> None:
         self.sel, self.hint_mv, self.recorded, self._waved, self._streak = None, None, False, False, 0
-        self.level = self.level if self.level in ck.LEVELS else "normal"       # 舊存檔可能是「困難」
         self.render()
         self._next()
 
@@ -99,6 +103,26 @@ class CheckersWindow(ScaledGameWindow):
     @property
     def busy(self) -> bool:
         return self.anim is not None or self.wave is not None
+
+    def _think(self, level: str, done: Callable[[Optional[tuple]], None]) -> None:
+        """這一步走哪裡。「困難」在背景想，想好了才呼叫 `done`；中途悔棋、換局就作廢。"""
+        g = self.game
+        if level != "hard":
+            done(g.suggest(level))
+            return
+        snap = ck.Game(len(g.players), level, random.Random(self.rng.randrange(1 << 30)))
+        snap.board, snap.turn, snap.history = list(g.board), g.turn, list(g.history)
+        self._thought = Review(self.win, snap.suggest)
+
+        def ready(mv: Optional[tuple]) -> None:
+            self._thought = None
+            done(mv)
+        self._thought.when_ready(ready)
+
+    def _stop_thinking(self) -> None:
+        if self._thought is not None:
+            self._thought.cancel()
+            self._thought = None
 
     def _next(self) -> None:
         g = self.game
@@ -118,14 +142,16 @@ class CheckersWindow(ScaledGameWindow):
 
     def _ai_move(self) -> None:
         g = self.game
-        if g.over or g.turn == 0 or self.busy:
+        if g.over or g.turn == 0 or self.busy or self._thought is not None:
             return
-        mv = g.suggest()
-        if mv is None:                            # 理論上不會發生:沒有路可走就換下一位
-            g.turn = (g.turn + 1) % len(g.players)
-            self._next()
-            return
-        self._move(*mv)
+
+        def moved(mv: Optional[tuple]) -> None:
+            if mv is None:                        # 理論上不會發生:沒有路可走就換下一位
+                g.turn = (g.turn + 1) % len(g.players)
+                self._next()
+                return
+            self._move(*mv)
+        self._think(g.level, moved)
 
     def _move(self, frm: int, to: int) -> None:
         g = self.game
@@ -133,6 +159,7 @@ class CheckersWindow(ScaledGameWindow):
         path = g.play(frm, to)
         if path is None:
             return
+        self._stop_thinking()                     # 提示還在想就自己走了:不用再說
         self.sel, self.hint_mv = None, None
         if g.over:                                # 勝負在這一步就定了:先記戰績(動畫中換局或關視窗也不會漏記,外審第 1 輪)
             self._persist(self._result())
@@ -188,6 +215,7 @@ class CheckersWindow(ScaledGameWindow):
         if self.busy or self.recorded or not any(h[0] == 0 for h in g.history):
             return
         self.cancel()
+        self._stop_thinking()
         self.fx.dismiss()
         while g.history:                          # 退回到你上一步之前
             seat = g.history[-1][0]
@@ -201,13 +229,16 @@ class CheckersWindow(ScaledGameWindow):
 
     def hint(self) -> None:
         g = self.game
-        if g.over or self.busy or g.turn != 0:
+        if g.over or self.busy or g.turn != 0 or self._thought is not None:
             return
-        self.hint_mv = g.suggest("normal")
         self.hinted = True
-        self.sel = self.hint_mv[0] if self.hint_mv else None
-        self.render()
-        self.say("建議走金色那一步（這局不列入戰績）。")
+
+        def told(mv: Optional[tuple]) -> None:
+            self.hint_mv = mv
+            self.sel = mv[0] if mv else None
+            self.render()
+            self.say("建議走金色那一步（這局不列入戰績）。")
+        self._think("normal" if g.level == "easy" else g.level, told)      # 不比對手弱
 
     # ── 動畫 ──
     def _after_frame(self, fn) -> None:
@@ -432,7 +463,7 @@ class CheckersWindow(ScaledGameWindow):
             game_table.button(self, x0 + 18 + k * 142, 66, 134, 38, name, lambda n=n: self.set_option(players=n), on=n == self.n_players)
         game_table.heading(self, x0 + 18, 136, "難度")
         for k, (lv, name) in enumerate(ck.LEVELS.items()):
-            game_table.button(self, x0 + 18 + k * 142, 154, 134, 38, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
+            game_table.button(self, x0 + 18 + k * 95, 154, 86, 38, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
         game_table.heading(self, x0 + 18, 236, "到家進度")
         d = cardart.px(self, 22)
         for k, p in enumerate(g.players):

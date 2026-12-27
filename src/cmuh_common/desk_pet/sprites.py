@@ -84,7 +84,7 @@ class Look:
     """一張圖要長什麼樣子（也是快取鍵）。"""
     stage: int
     variety: str = "cream"
-    mood: str = "normal"       # normal / happy / sleep / sad / wow / chomp
+    mood: str = "normal"       # normal / happy / sleep / sad / wow / chomp / yawn
     frame: int = 0
     walk: bool = False
     sy: float = 1.0            # 垂直縮放（肚子餓變扁、跳舞伸縮）
@@ -94,6 +94,7 @@ class Look:
     acc: str = ""
     crack: bool = False        # 蛋快孵化的裂痕
     pose: str = ""             # 另外的姿勢，見 `poses`；空的是平常四隻腳站著
+    gaze: str = ""             # 眼睛看哪裡：front / back / up / upfront；空的是看前面
 
 
 @dataclass
@@ -110,6 +111,18 @@ class Sprite:
         for y in range(self.h):
             out.extend(reversed(self.px[y * self.w:(y + 1) * self.w]))
         return Sprite(self.w, self.h, out)
+
+
+    def squashed(self, sy: float, ground: int) -> "Sprite":
+        """壓扁或拉長：腳底（`ground` 列的上緣）不動。"""
+        out: list = []
+        for y in range(self.h):
+            at = ground - 1 - _r((ground - 1 - y) / sy) if y < ground else y
+            out.extend(self.px[at * self.w:(at + 1) * self.w] if 0 <= at < self.h else [None] * self.w)
+        return Sprite(self.w, self.h, out)
+
+
+GAZE = {"front": (1, 0), "back": (-1, 0), "up": (0, -1), "upfront": (1, -1)}
 
 
 def palette_for(look: Look) -> dict:
@@ -296,13 +309,14 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     ey = _r(hy - Ry * .28)
     my, mx = ey + eh, e1 + 2
     mood = look.mood
+    turn, lift = GAZE.get(look.gaze, (0, 0)) if mood in ("normal", "wow") else (0, 0)
 
     def eye(ex: int) -> None:
         if mood == "happy":
             g.set(ex, ey + 1, "e")
             g.set(ex + 1, ey, "e")
             g.set(ex + 2, ey + 1, "e")
-        elif mood == "sleep":
+        elif mood in ("sleep", "yawn"):
             g.set(ex, ey + eh - 1, "e")
             g.set(ex + 1, ey + eh - 1, "e")
         elif mood == "sad":
@@ -311,13 +325,14 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
                 g.set(ex + 1, ey + j, "e")
             g.set(ex + 1, ey + 1, "w")
         else:
+            x, y = ex + turn, ey + lift
             for j in range(eh):
-                g.set(ex, ey + j, "e")
-                g.set(ex + 1, ey + j, "e")
+                g.set(x, y + j, "e")
+                g.set(x + 1, y + j, "e")
             if mood != "wow":
-                g.set(ex, ey, "w")
+                g.set(x, y, "w")
                 if big:
-                    g.set(ex + 1, ey + 2, "w")
+                    g.set(x + 1, y + 2, "w")
 
     eye(e1)
     eye(e2)
@@ -333,6 +348,9 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
         g.set(mx + 1, my, "m")
         g.set(mx, my + 1, "t")
         g.set(mx + 1, my + 1, "m")
+    elif mood == "yawn":
+        for dx, dy, c in ((0, 0, "m"), (1, 0, "m"), (-1, 1, "m"), (0, 1, "t"), (1, 1, "t"), (2, 1, "m"), (0, 2, "m"), (1, 2, "m")):
+            g.set(mx + dx, my + dy, c)
     elif mood == "happy":
         g.set(mx, my, "m")
         g.set(mx + 1, my, "m")
@@ -430,7 +448,8 @@ def render(look: Look) -> Sprite:
             px.append(None)
         else:
             px.append(pal.get(c, item_outline))
-    return Sprite(GW, GH, px)
+    out = Sprite(GW, GH, px)
+    return out.squashed(look.sy, BASELINE_ROW) if draw is not None and look.sy != 1 else out
 
 
 def render_rows(rows, outline: str = ITEM_OUTLINE) -> Sprite:

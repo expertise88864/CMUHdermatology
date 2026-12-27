@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from cmuh_common.tablegames import mahjong as mj, mahjong_ai as ai, mahjong_book as book, mahjong_tai as tai
+from cmuh_common.tablegames import mahjong as mj, mahjong_ai as ai, mahjong_book as book, mahjong_read, mahjong_tai as tai
 from cmuh_common.tablegames.mahjong_round import Round
 
 E, S, W, N, RED, GREEN, WHITE = range(27, 34)
@@ -183,8 +183,8 @@ def test_someone_close_to_winning_is_not_fed():
     game = mj.Game(random.Random(1), dealer=2)
     game.hands[2] = [0, 4, 8, 9, 13, 16, 16, 18, 22, 26, 28, 29, 31, 32, 2, 11, 20]
     game.melds[1] = [mj.Meld("pung", [t] * 3) for t in (5, 6, 7)]
-    game.discards[1] = [13]
-    assert ai.danger(game, 2) == [1] and ai.discard(game, 2) == 13
+    game.discards[1] = [13, 27, 30, 33, 3, 17]                    # 吃碰三組、打過六張：大約一半已經在等牌
+    assert mahjong_read.near(game, 2) == [1] and ai.discard(game, 2) == 13
 
 
 def test_waiting_for_a_fifth_copy_is_not_waiting():

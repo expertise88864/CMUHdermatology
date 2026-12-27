@@ -4,18 +4,16 @@
 """
 from __future__ import annotations
 
-import calendar
 import logging
 from datetime import date
 from typing import Any
 
 from .. import game_art, game_records, game_table
 from ..game_window import FONT
-from . import dinner
+from . import dinner, puzzle_month
 
 KEY = "dinner_book"
-FIRST = date(2026, 12, 1)                                    # 月曆最早翻到這個月
-_INK, _SOFT, _PALE, _GOLD, _GREEN = "#3b2f25", "#8a7460", "#c9bba4", "#a8730f", "#3f6b4b"
+_INK, _SOFT = "#3b2f25", "#8a7460"
 
 
 def load(path: str) -> dict[str, dict]:
@@ -43,33 +41,12 @@ def add(path: str, day: str, case: dinner.Case, hints: int) -> bool:
 def draw(win: Any, month: date, today: date) -> None:
     """整頁：左邊是這個月的月曆，右邊是最近幾件的結局。"""
     rows, cv = load(win.records_path), win.cv
-    game_art.draw_panel(win, 28, 24, 780, win.H - 48)
+
+    def cell(at: date) -> puzzle_month.Cell:
+        row = rows.get(at.isoformat())
+        return puzzle_month.Cell(dinner.LEVELS[dinner.daily_level(at)], "" if row is None else "破案" if row.get("hints") else "自己破案")
+    puzzle_month.draw(win, puzzle_month.Sheet(28, 24, 780, win.H - 48), month, today, cell, lambda done: f"破了 {done} 件，沒破的隨時可以補", win.turn_page, win.open_day)
     game_art.draw_panel(win, 824, 24, win.W - 852, win.H - 48)
-    cv.create_text(56, 62, text=f"{month.year} 年 {month.month} 月", anchor="w", fill=_INK, font=(FONT, win.fs(17), "bold"))
-    done = sum(day.startswith(f"{month:%Y-%m}") for day in rows)
-    cv.create_text(230, 64, text=f"破了 {done} 件，沒破的隨時可以補", anchor="w", fill=_SOFT, font=(FONT, win.fs(10.5)))
-    game_table.button(win, 612, 42, 78, 38, "上個月", (lambda: win.turn_page(-1)) if month > FIRST else None, size=10.5)
-    game_table.button(win, 700, 42, 78, 38, "下個月", (lambda: win.turn_page(1)) if (month.year, month.month) < (today.year, today.month) else None, size=10.5)
-    wide, tall, gap = 98, 88, 6
-    for n, name in enumerate("一二三四五六日"):
-        cv.create_text(56 + n * (wide + gap) + wide / 2, 108, text=name, fill=_SOFT, font=(FONT, win.fs(10)))
-    first, days = calendar.monthrange(month.year, month.month)
-    tall = 88 if first + days <= 35 else 88 * 5 / 6 - 1
-    for day in range(1, days + 1):
-        at = date(month.year, month.month, day)
-        x, y = 56 + (first + day - 1) % 7 * (wide + gap), 126 + (first + day - 1) // 7 * (tall + gap)
-        row, late = rows.get(at.isoformat()), at > today
-        colours = ("#e6eee1", "#dbe7d5", "#9db797") if row else ("#fbf6ea", "#f7f0e0", "#e4d9c2") if late else ("#fffdf7", "#fbf3e2", "#cdb88f")
-        if late:
-            game_art.draw_panel(win, x, y, wide, tall, *colours)
-        else:
-            game_table.button(win, x, y, wide, tall, "", lambda at=at: win.open_day(at), tone=game_table.Tone(colours, colours, _INK))
-        cv.create_text(x + 11, y + 16, text=str(day), anchor="w", fill=_PALE if late else _INK, font=(FONT, win.fs(12), "bold" if at == today else "normal"))
-        if at == today:
-            cv.create_text(x + wide - 11, y + 16, text="今天", anchor="e", fill=_GOLD, font=(FONT, win.fs(9), "bold"))
-        cv.create_text(x + 11, y + 40, text=dinner.LEVELS[dinner.daily_level(at)], anchor="w", fill=_PALE if late else _SOFT, font=(FONT, win.fs(9)))
-        if row:
-            cv.create_text(x + 11, y + tall - 15, text="破案" if row.get("hints") else "自己破案", anchor="w", fill=_GREEN, font=(FONT, win.fs(9.5), "bold"))
     x, wide = 848, win.W - 900
     game_table.button(win, x, win.H - 84, wide, 40, "回到案子", win.toggle_book, tone=game_table.GOLD, on=True, size=11.5)
     cv.create_text(x, 62, text="最近的結局", anchor="w", fill=_INK, font=(FONT, win.fs(13), "bold"))

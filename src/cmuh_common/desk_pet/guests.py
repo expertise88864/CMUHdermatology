@@ -1,22 +1,23 @@
-"""牌友來小窩作客：阿急、老穩、小算輪流來玩。不碰 Tk。
+"""朋友來小窩作客：牌友阿急、老穩、小算，和旅行時認識的本地蟎。不碰 Tk。
 
-看日期決定，每三天有一天有客人，每台電腦同一天是同一位。沒遇到不會少什麼，第一次遇到會留一張照片。
-客人不是你的小蟎：不會餓、不算進圖鑑，也不會留在存檔裡（只有照片會）。
+看日期決定，每三天有一天有客人。一個地方帶回來的東西夠多（`_KNOWN`），那裡的朋友就會開始來。第一次遇到會留一張照片；
+每次來都帶一樣小東西（`keepsakes.GIFTS`，依序，送完為止）。那天沒開小窩也沒關係，東西會放在門口，下次打開就看得到。
+客人不是你的小蟎：不會餓、不算進圖鑑，也不會留在存檔裡（只有照片和禮物會）。
 """
 from __future__ import annotations
 
 import random
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, NamedTuple
 
-from . import catalog, sprites
+from . import catalog, keepsakes, sprites
 
 
 class Guest(NamedTuple):
     id: str
     name: str
     variety: str
-    wear: dict[str, str]
+    wear: dict[str, Any]
     nature: str
     games: tuple[str, ...]          # 你贏過牠會提起的遊戲
     lines: tuple[str, ...]
@@ -31,7 +32,37 @@ GUESTS = (
           ("我算過了，今天很適合休息", "你家有幾根毛？我數數看", "下一把的機率對你有利喔", "這件家具放得很剛好")),
 )
 BY_ID = {g.id: g for g in GUESTS}
+LOCALS = (                          # 旅行認識的：代號就是牠住的地方
+    Guest("scalp", "阿捲", "cow", {"hat": "beanie"}, "lively", (), ("你家地板好平，都沒有樹根", "森林最近比較密，我走了三天", "（頭上還黏著一片雪）", "我爬上書架可以嗎")),
+    Guest("tzone", "滑滑", "gold", {"acc": "shades"}, "glutton", (), ("我是滑進來的，門口有點油", "這裡不反光，好不習慣", "（在地毯上擦了擦腳）", "中午要不要一起去平原")),
+    Guest("lash", "眨眨", "grape", {"hat": "bow"}, "cuddly", (), ("你家沒有浪耶", "我每四秒要抱一下東西，不好意思", "（眨眼）", "海邊的日出下次一起看")),
+    Guest("ear", "小聲", "sesame", {"hat": "bunny"}, "shy", (), ("（很小聲）你好", "你們平常說的我都聽得到。都是好話", "這裡好安靜，我喜歡", "噓，地毯在唱歌")),
+    Guest("alar", "哈啾", "mint", {"acc": "mask"}, "curious", (), ("哈…沒事", "一出門就遇到大風", "你家的灰塵很客氣", "（手上拿著一朵面紙）")),
+    Guest("armpit", "阿蒸", "strawberry", {"cloth": "hoodie"}, "sleepy", (), ("外面好冷，你們怎麼受得了", "我帶了一點熱氣來", "先說，我洗過了", "（頭上還有一條毛巾）")),
+    Guest("hand", "沙沙", "cream", {"hat": "straw"}, "curious", (), ("我住手腕。沙漠我只負責帶路", "你家好潤", "可以借我一點乳霜嗎", "（抖了抖腳上的沙）")),
+    Guest("nail", "亮亮", "rainbow", {"acc": "bowtie"}, "shy", (), ("先不要碰我，還沒乾", "這個顏色是昨天擦的，好看嗎", "你家沒有邊邊，很安全", "（對著窗戶照了一下）")),
+    Guest("navel", "圓圓", "brevis", {}, "sleepy", (), ("我家是圓的，你家有角耶", "有沒有聽到咕嚕", "坐下來就不想走了", "棉絮我洗過了，可以摸")),
+    Guest("sole", "老腳", "cocoa", {"feet": "slipper"}, "glutton", (), ("走了好久，先讓我坐一下", "你家的地好軟。喔，是地毯", "鞋子放門口，我知道", "路是走出來的，我是被踩出來的")),
+)
+LOCAL = {g.id: g for g in LOCALS}
 _EVERY = 3
+_KNOWN = 8                          # 那個地方帶回來幾樣以後，那裡的朋友會來
+_DOORSTEP = 3                       # 好幾天沒開，門口最多放幾樣；其他的下次來再帶
+
+
+def person(who: str) -> Guest:
+    return BY_ID.get(who) or LOCAL[who]
+
+
+def friends(state: Any) -> list[Guest]:
+    """會來作客的：三位牌友，加上已經熟的地方的朋友。"""
+    return [*GUESTS, *(g for g in LOCALS if brought(state, g.id) >= _KNOWN)]
+
+
+def brought(state: Any, place: str) -> int:
+    """那個地方已經帶回來幾樣。"""
+    from . import trips                                     # `trips` 經過 `album` 會用到這裡
+    return trips.total(place) - trips.left_there(state.trips, place)
 
 
 def visiting(state: Any, today: date) -> Guest | None:
@@ -39,7 +70,32 @@ def visiting(state: Any, today: date) -> Guest | None:
     if not any(p.stage for p in state.pets):
         return None
     block, day = divmod(today.toordinal(), _EVERY)
-    return GUESTS[block % len(GUESTS)] if day == random.Random(block).randrange(_EVERY) else None
+    known = friends(state)
+    return known[block % len(known)] if day == random.Random(block).randrange(_EVERY) else None
+
+
+class Arrival(NamedTuple):
+    guest: Guest
+    gift: keepsakes.Gift
+    day: str
+
+
+def bring(state: Any, today: date) -> list[Arrival]:
+    """上次看過之後朋友帶來的東西，收進小窩；同一天只算一次。"""
+    book = state.trips
+    if book["door"] >= today.isoformat():
+        return []
+    first = date.fromisoformat(book["door"]) + timedelta(days=1) if book["door"] else today
+    out: list[Arrival] = []
+    for ahead in range(min(90, (today - first).days) + 1):
+        day = today - timedelta(days=min(90, (today - first).days) - ahead)
+        guest = visiting(state, day)
+        gift = next((g for g in keepsakes.GIFTS[guest.id] if g.id not in book["gifts"]), None) if guest and len(out) < _DOORSTEP else None
+        if guest and gift:
+            book["gifts"][gift.id] = day.isoformat()
+            out.append(Arrival(guest, gift, day.isoformat()))
+    book["door"] = today.isoformat()
+    return out
 
 
 def said(guest: Guest, wins: dict, rng: Any = random) -> str:
@@ -54,7 +110,7 @@ def said(guest: Guest, wins: dict, rng: Any = random) -> str:
 
 def look(guest: Guest) -> sprites.Look:
     """在休閒頁的小窩裡的樣子。"""
-    return sprites.Look(catalog.ADULT, guest.variety, "happy", hat=guest.wear.get("hat", ""), acc=guest.wear.get("acc", ""))
+    return sprites.Look(catalog.ADULT, guest.variety, "happy", **guest.wear)
 
 
 def pose(guest: Guest) -> list:

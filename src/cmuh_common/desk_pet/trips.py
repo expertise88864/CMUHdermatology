@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
-from . import album, trip_book
+from . import album, keepsakes, trip_book
 from .meals import SLOT_LABEL
 
 WAITING = 3                                                 # 還沒看的最多放幾件
@@ -19,11 +19,11 @@ ALONE_MOST = 2                                              # 那樣一天最多
 _ODDS = (("card", .46), ("thing", .24), ("story", .27), ("rare", .03))
 _NEW = 4.0                                                  # 沒拿過的機會是拿過的幾倍
 _FRESH = .85                                                # 這一種都看過了：多半改帶沒看過的
-_HEARD = 40                                                 # 最近幾則見聞不重複
 _ENDS = 40                                                  # 記得最近幾節是幾點看完的
 _LISTENS = .6                                               # 建議去哪裡時，牠聽話的機會
 
-_FAVOURITE = {"cuddly": "lash", "glutton": "tzone", "lively": "scalp", "sleepy": "lash", "shy": "ear", "curious": "ear"}
+_FAVOURITE = {                                              # 各性格愛去的地方；開放了的都算
+    "cuddly": ("ear", "hand"), "glutton": ("tzone", "alar"), "lively": ("scalp", "sole"), "sleepy": ("lash", "navel"), "shy": ("ear", "armpit"), "curious": ("lash", "nail")}
 BACK = {                                                    # 回來的第一句，看性格
     "cuddly": ("我帶了一個給你", "這個我抱著回來的"),
     "glutton": ("本來有三個，路上變一個了", "有點像吃的，我先忍住了"),
@@ -59,7 +59,8 @@ class Find(NamedTuple):
 
 
 def fresh() -> dict[str, Any]:
-    return {"count": 0, "away": "", "alone": ["", 0], "cards": {}, "things": {}, "heard": [], "waiting": [], "wish": "", "ends": [], "said": [], "rubs": [0, 0], "recall": True}
+    return {"count": 0, "away": "", "alone": ["", 0], "cards": {}, "things": {}, "heard": [], "waiting": [], "wish": "", "ends": [], "said": [], "rubs": [0, 0], "recall": True,
+            "gifts": {}, "door": ""}                         # 朋友送的小東西；哪一天看過門口（見 `guests.bring`）
 
 
 # ── 出門、回來 ────────────────────────────────────────────────────────
@@ -98,6 +99,18 @@ def _unseen(trips: dict[str, Any], place: str, kind: str) -> bool:
     return any(c.place == place and c.rare == (kind == "rare") and c.id not in trips["cards"] for c in trip_book.CARDS)
 
 
+def total(place: str) -> int:
+    """那個地方一共有幾樣。"""
+    return sum(c.place == place for c in trip_book.CARDS) + sum(t.place == place for t in trip_book.THINGS) + len(trip_book.STORIES[place])
+
+
+def left_there(trips: dict[str, Any], place: str) -> int:
+    """那個地方還有幾樣沒帶回來過（明信片、小東西、見聞一起算）。"""
+    cards = sum(c.place == place and c.id not in trips["cards"] for c in trip_book.CARDS)
+    things = sum(t.place == place and t.id not in trips["things"] for t in trip_book.THINGS)
+    return cards + things + sum(f"{place}:{n}" not in trips["heard"] for n in range(len(trip_book.STORIES[place])))
+
+
 def come_back(state: Any, nature_id: str, today: date, rng: random.Random) -> Find | None:
     """回來了，帶著什麼。沒有出門是 None。"""
     trips = state.trips
@@ -112,10 +125,10 @@ def come_back(state: Any, nature_id: str, today: date, rng: random.Random) -> Fi
     elif places[-1].opens == trips["count"]:                # 剛開放的地方，第一次就去看
         place = places[-1].id
     else:
-        place = _pick(rng, places, lambda p: 2.0 if p.id == _FAVOURITE.get(nature_id) else 1.0).id
+        place = _pick(rng, places, lambda p: (1.6 if p.id in _FAVOURITE.get(nature_id, ()) else 1.0) * (.3 + left_there(trips, p.id) / 32)).id
     kind = _pick(rng, [k for k, _w in _ODDS], dict(_ODDS).__getitem__)
     if not _unseen(trips, place, kind) and rng.random() < _FRESH:
-        kind = next((k for k in ("story", "card", "thing") if _unseen(trips, place, k)), kind)
+        kind = next((k for k in ("story", "card", "thing", "rare") if _unseen(trips, place, k)), kind)      # 稀有的留到最後，但一定會等到
     if trips["count"] == 1:
         kind = "card"                                       # 第一次一定是明信片
     day = today.isoformat()
@@ -123,7 +136,7 @@ def come_back(state: Any, nature_id: str, today: date, rng: random.Random) -> Fi
         heard = trips["heard"]
         options = [f"{place}:{n}" for n in range(len(trip_book.STORIES[place])) if f"{place}:{n}" not in heard]
         found = Find("story", rng.choice(options or [f"{place}:{n}" for n in range(len(trip_book.STORIES[place]))]), day)
-        trips["heard"] = [*heard, found.id][-_HEARD:]
+        trips["heard"] = [*heard, *([] if found.id in heard else [found.id])]
     elif kind == "thing":
         have = trips["things"]
         thing = _pick(rng, [t for t in trip_book.THINGS if t.place == place], lambda t: 1.0 if t.id in have else _NEW)
@@ -243,6 +256,10 @@ def memory_line(state: Any, now: datetime, slot: int, rng: random.Random) -> str
 
 # ── 存讀檔 ────────────────────────────────────────────────────────────
 
+def _story(key: str) -> bool:
+    place, _, n = key.partition(":")
+    return place in trip_book.STORIES and n.isdecimal() and int(n) < len(trip_book.STORIES[place])
+
 def _day(value: Any) -> str:
     return date.fromisoformat(str(value)).isoformat()
 
@@ -284,7 +301,9 @@ def clean(data: Any) -> dict[str, Any]:
     keep("alone", lambda v: [_day(v[0]) if v[0] else "", max(0, int(v[1]))])
     keep("cards", lambda v: {k: _day(d) for k, d in v.items() if k in trip_book.CARD})
     keep("things", lambda v: {k: _day(d) for k, d in v.items() if k in trip_book.THING})
-    keep("heard", lambda v: [str(s) for s in v][-_HEARD:])
+    keep("heard", lambda v: list(dict.fromkeys(s for s in v if isinstance(s, str) and _story(s))))
+    keep("gifts", lambda v: {k: _day(d) for k, d in v.items() if k in keepsakes.GIFT})
+    keep("door", lambda v: _day(v) if v else "")
     keep("wish", lambda v: v if v in trip_book.PLACE else "")
     keep("recall", bool)
     keep("said", lambda v: [str(s) for s in v][-80:])

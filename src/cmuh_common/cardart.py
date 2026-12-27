@@ -732,12 +732,12 @@ def draw_wood_table(win, cw: int, ch: int) -> bool:
 
 
 def _xq_board(gap: float, margin: float, line_w: int):
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageChops, ImageDraw
     k = SS
     river_font = _kai(round(gap * k * .55))              # 先拿字型:沒有就在畫大圖之前失敗(外審第 2 輪)
     g, mg = gap * k, margin * k                          # 小數格距:交叉點跟 Tk 座標完全對齊
     W_, H_ = round((8 * gap + 2 * margin)) * k, round((9 * gap + 2 * margin)) * k
-    img = _wood(W_, H_, "#e9c88e", "#c99a5b", seed=5).convert("RGBA")
+    img = Image.new("RGBA", (W_, H_), (74, 44, 18, 0))   # 只放線和字，畫大再縮小；木紋照實際大小畫，開棋盤快很多
     d = ImageDraw.Draw(img)
     ink = _rgb("#4a2c12")
     lw = max(1, line_w * k)
@@ -774,7 +774,14 @@ def _xq_board(gap: float, margin: float, line_w: int):
     for text, cx in (("楚　河", x0 + 2 * g), ("漢　界", x0 + 6 * g)):
         d.text((cx, river), text, font=river_font, fill=_rgb("#6a3c14"), anchor="mm",
                stroke_width=max(1, round(g * .02)), stroke_fill=_rgb("#6a3c14"))
-    return img.resize((W_ // k, H_ // k), Image.Resampling.LANCZOS)
+    lines = img.resize((W_ // k, H_ // k), Image.Resampling.LANCZOS)
+    w, h = lines.size
+    top = grain(w, h, "#e6c288", "#bf9054", 16, 5, .45, .42)
+    top = Image.composite(Image.new("RGB", top.size, "#fff0cf"), top, _lamp(w, h, w * .3, h * .22, w * .85, h * .85, .28))
+    glint = ImageChops.offset(lines.getchannel("A"), 1, 1).point([round(i * .35) for i in range(256)])      # 刻痕右下有一點反光
+    top = Image.composite(Image.new("RGB", top.size, "#ffe9c2"), top, glint).convert("RGBA")
+    top.alpha_composite(lines)
+    return top
 
 
 def xiangqi_board(gap_px: float, margin_px: float, line_px: int = 2):

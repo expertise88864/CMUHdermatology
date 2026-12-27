@@ -81,8 +81,8 @@ def test_nothing_played_yet(tk_root, conf, opened):
     page = build(tk_root)
     first, *others = texts(page._resume)
     assert first.startswith("沒有下到一半的遊戲。") and [b.cget("text") for b in buttons(page._resume)] == ["開始"] * 2      # 推薦兩個，不會是今日挑戰那幾個
-    assert others and not {"小蟎晚宴", "數獨", "數織", "踩地雷"} & set(others)
-    assert [b.cget("text") for b in buttons(page._daily)] == ["開始"] * 4
+    assert others and not {"小蟎晚宴", "象棋", "數獨", "數織", "踩地雷"} & set(others)
+    assert [b.cget("text") for b in buttons(page._daily)] == ["開始"] * 5
     assert page._tiles["bigtwo"]._note.cget("text") == "跟 3 位電腦玩家"
     page.master.destroy()
 
@@ -98,8 +98,8 @@ def test_unfinished_games_come_first_and_continue_the_right_one(tk_root, conf, o
     buttons(page._resume)[0].invoke()
     buttons(page._resume)[1].invoke()
     assert opened == [("sudoku", "sudoku:daily", False), ("xiangqi", "xiangqi", False)]
-    assert [b.cget("text") for b in buttons(page._daily)] == ["開始", "繼續", "開始", "開始"]             # 昨天的數織不算
-    buttons(page._daily)[2].invoke()
+    assert [b.cget("text") for b in buttons(page._daily)] == ["開始", "開始", "繼續", "開始", "開始"]             # 昨天的數織不算
+    buttons(page._daily)[3].invoke()
     assert opened[-1] == ("nonogram", "", True)
     assert page._tiles["bridge"]._note.cget("text") == "下到一半"
     page.master.destroy()
@@ -108,9 +108,9 @@ def test_unfinished_games_come_first_and_continue_the_right_one(tk_root, conf, o
 def test_finished_daily_puzzles_show_the_time(tk_root, conf, opened):
     conf("puzzles.json", {"sudoku": {"daily": {TODAY: 200}}, "nonogram": {"daily": {f"d10|{TODAY}": 65.4, f"d15|{TODAY}": 9}}})
     conf("minesweeper_stats.json", {"played": 3, "won": 1, "daily": {TODAY: 61.0}})
-    conf("game_records.json", {"dinner_book": {TODAY: {"food": "布丁", "ending": "", "hints": 0}}})
+    conf("game_records.json", {"dinner_book": {TODAY: {"food": "布丁", "ending": "", "hints": 0}}, "xiangqi_book": {TODAY: {"way": "重炮", "hints": 0}}})
     page = build(tk_root)
-    assert [t for t in texts(page._daily) if t.startswith(("完成", "破案"))] == ["破案了", "完成　3:20", "完成　1:05", "完成　1:01"]
+    assert [t for t in texts(page._daily) if t.startswith(("完成", "破案", "解開"))] == ["破案了", "解開了", "完成　3:20", "完成　1:05", "完成　1:01"]
     assert not buttons(page._daily)
     page.master.destroy()
 
@@ -150,6 +150,12 @@ def test_the_daily_button_opens_todays_puzzle_without_losing_another_one(tk_root
         elif game_id == "dinner":
             window.pick = min(window.game.ready())
             window.answer(window.game.case.ate[window.pick])
+        elif game_id == "xiangqi":
+            play = window.game
+            if play.puzzle.steps > 1:                                    # 一步殺沒有「下到一半」
+                play.push(play.puzzle.key)
+                play.push(play.puzzle.reply)
+                window.touch()
         else:
             window.mark(0, 2)
         window.save_progress()
@@ -157,9 +163,13 @@ def test_the_daily_button_opens_todays_puzzle_without_losing_another_one(tk_root
             window.set_mode("classic")
         elif game_id == "dinner":
             window.another("easy")
+        elif game_id == "xiangqi":
+            window.switch()
         else:
             window.start("r10" if game_id == "nonogram" else "easy")
         assert window.save_slot() != slot
+        if game_id == "xiangqi" and play.puzzle.steps == 1:
+            return
         launcher.open(game_id, slot=slot)
         assert window.save_slot() == slot and window.progress()
         assert slot in json.loads((tmp_path / game_saves.FILE).read_text(encoding="utf-8"))
@@ -174,7 +184,7 @@ def test_short_records(conf):
     conf("romance_save.json", {"endings": ["a", "b", "a"]})
     conf("slots.json", {"coins": 480})
     assert game_records.short(paths.get_conf_path) == {
-        "bigtwo": "贏 2　輸 1　2 連勝", "sudoku": "完成 4 題", "gomoku": "贏 3　輸 3　3 連勝", "slots": "480 枚代幣", "romance": "結局 2/69"}
+        "bigtwo": "贏 2　輸 1　2 連勝", "sudoku": "完成 4 題", "gomoku": "贏 3　輸 3　3 連勝", "slots": "480 枚代幣", "romance": "結局 2/74"}
     assert game_records.ENDINGS == romance_engine.ALL_ENDING_COUNT
 
 

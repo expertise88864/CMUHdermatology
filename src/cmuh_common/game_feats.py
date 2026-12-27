@@ -1,6 +1,9 @@
 """小遊戲的成就：每個遊戲兩、三個，達成的日期記在 settings/game_feats.json（使用者 2026-12-24）。
 
-一局結束時遊戲視窗呼叫 `settle(視窗, 結果)`，條件直接看視窗和這一局的引擎。達成幾個會解鎖小蟎的衣服和小窩家具。
+一局結束時遊戲視窗呼叫 `settle(視窗, 結果)`，條件直接看視窗和這一局的引擎。
+
+段位（使用者 2026-12-27）：同一個遊戲贏得越多段越高，從戰績算，不另外存。小蟎的衣服和家具看「成就數＋最熟的兩個遊戲的段數」，
+所以只玩兩個遊戲也拿得到全部的禮物；只多不少，已經拿到的不會不見。
 """
 from __future__ import annotations
 
@@ -11,8 +14,16 @@ from datetime import date
 from typing import Any, NamedTuple
 
 FILE = "game_feats.json"
-#: 達成幾個 → 小蟎得到什麼（衣服在 desk_pet.catalog，家具在 desk_pet.furniture）
+#: 成就加段位到幾 → 小蟎得到什麼（衣服在 desk_pet.catalog，家具在 desk_pet.furniture）
 GIFTS = {"medals": (5, "獎牌牆"), "laurel": (10, "桂冠"), "arcade": (16, "大型電玩"), "champion": (24, "冠軍外套")}
+
+#: 一段到十二段要贏幾次，後面每一段一樣多。四個人打的四次才贏一次，要的次數少一半；換色接龍和拉霸沒有段位
+FOUR_PLAYERS = ("bigtwo", "pickred", "sevens", "mahjong", "deduction")
+_FEW = (1, 3, 6, 10, 15, 20, 25, 30, 35, 40, 45, 50)
+_MANY = tuple(need * 2 for need in _FEW)
+_NO_DAN = ("colorcard", "slots", "romance")
+DAN_NAMES = ("", "一段", "二段", "三段", "四段", "五段", "六段", "七段", "八段", "九段", "十段", "十一段", "十二段")
+BEST_GAMES = 2
 
 Test = Callable[[Any, str], bool]
 
@@ -80,11 +91,13 @@ FEATS = (
     Feat("gomoku_white", "gomoku", "後發先至", "執白贏過「普通」或「困難」", _when(lambda w: w.human == 2 and w.level in ("normal", "hard"))),
     Feat("gomoku_hard", "gomoku", "棋高一著", "贏過「困難」", _beat("hard")),
     Feat("xiangqi_win", "xiangqi", "將軍", "贏過電腦", _won),
-    Feat("xiangqi_normal", "xiangqi", "運籌帷幄", "贏過「普通」或「困難」", _beat("normal", "hard")),
-    Feat("xiangqi_hard", "xiangqi", "楚河霸主", "贏過「困難」", _beat("hard")),
+    Feat("xiangqi_normal", "xiangqi", "運籌帷幄", "贏過「普通」以上", _beat("normal", "hard", "best")),
+    Feat("xiangqi_hard", "xiangqi", "楚河霸主", "贏過「困難」以上", _beat("hard", "best")),
+    Feat("xiangqi_end", "xiangqi", "步步進逼", "解開一題三步的殘局，不用提示", lambda w, r: r == "solved" and w.game.puzzle.steps == 3 and not w.endgame.hints),
+    Feat("xiangqi_ways", "xiangqi", "殺法收藏", "每日殘局用過 5 種有名字的殺法", lambda w, r: r == "solved" and len(w.endgame.ways()) >= 5),
     Feat("checkers_win", "checkers", "全員到家", "贏一局", _won),
     Feat("checkers_three", "checkers", "以一敵二", "贏過兩位電腦", _when(lambda w: w.n_players == 3)),
-    Feat("checkers_hard", "checkers", "跳躍大師", "贏過「普通」，不用提示", _when(lambda w: w.level == "normal" and not w.hinted)),
+    Feat("checkers_hard", "checkers", "跳躍大師", "贏過「普通」以上，不用提示", _when(lambda w: w.level in ("normal", "hard") and not w.hinted)),
     Feat("sudoku_win", "sudoku", "數字有序", "完成一題，不用提示", _when(lambda w: not w.game.hinted)),
     Feat("sudoku_hard", "sudoku", "燒腦", "完成「困難」，不用提示", _when(lambda w: w.mode == "hard" and not w.game.hinted)),
     Feat("nonogram_win", "nonogram", "看出來了", "完成一題，不用提示", _when(lambda w: not w.game.hinted)),
@@ -118,6 +131,52 @@ def _load(folder: str) -> dict[str, str] | None:
 def earned(folder: str) -> dict[str, str]:
     """達成了哪些、哪一天。"""
     return _load(folder) or {}
+
+
+def steps(game_id: str) -> tuple[int, ...]:
+    """這個遊戲每一段要贏幾次；沒有段位的是空的。"""
+    return () if game_id in _NO_DAN else _FEW if game_id in FOUR_PLAYERS else _MANY
+
+
+def dan(game_id: str, wins: int) -> int:
+    """贏了這麼多次是幾段，0 是還沒有。"""
+    return sum(wins >= need for need in steps(game_id))
+
+
+def score(earned_count: int, wins: dict[str, int]) -> int:
+    """換禮物用的數字：成就數，加上段位最高的兩個遊戲。"""
+    return earned_count + sum(sorted((dan(game_id, count) for game_id, count in wins.items()), reverse=True)[:BEST_GAMES])
+
+
+def _dan_now(window: Any) -> int:
+    from . import game_records
+    folder = os.path.dirname(os.path.abspath(getattr(window, "records_path", "") or window.stats_path))
+    return dan(window.game_id, game_records.wins(lambda name: os.path.join(folder, name)).get(window.game_id, 0))
+
+
+def watch(window: Any) -> None:
+    """開視窗時記下現在幾段，之後才知道有沒有升段。"""
+    try:
+        window.dan_seen = _dan_now(window) if steps(window.game_id) else None
+    except Exception:  # noqa: BLE001
+        logging.debug("[小遊戲] 段位讀不到", exc_info=True)
+
+
+def risen(window: Any) -> str:
+    """戰績記好之後：剛升段就回傳「大老二三段」，同一段只說一次。"""
+    seen = getattr(window, "dan_seen", None)
+    if seen is None:
+        return ""
+    try:
+        now = _dan_now(window)
+        window.dan_seen = max(now, seen)
+        if now <= seen:
+            return ""
+        from .game_launcher import GAMES
+        return f"{GAMES[window.game_id].name}{DAN_NAMES[now]}"
+    except Exception:  # noqa: BLE001 — 段位壞掉不能影響結果卡
+        logging.debug("[小遊戲] 段位算不出來", exc_info=True)
+        return ""
 
 
 def settle(window: Any, result: str) -> list[str]:

@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """數獨、數織的本機紀錄(settings/puzzles.json):每日一題的完成時間、各難度/大小的最佳時間。
 
-用了提示的那一盤不列入最佳時間與每日紀錄(但「我的戰績」照樣算完成一盤)。檔案暫時讀不到時不寫,以免蓋掉。
+用了提示的那一盤不列入最佳時間與每日紀錄(但「我的戰績」和月曆照樣算完成一盤)。檔案暫時讀不到時不寫,以免蓋掉。
 """
 from __future__ import annotations
 
 import logging
+from typing import Optional
 
-KEEP_DAYS = 60
+KEEP_DAYS = 400                                    # 月曆翻得到一年前
 
 
 def _f(v) -> float:
@@ -37,9 +38,9 @@ class PuzzleStore:
             daily: dict = raw_d if isinstance(raw_d, dict) else {}
             out[str(game)] = {"best": {str(k): _f(v) for k, v in best.items() if _f(v) > 0},
                               "daily": {str(k): _f(v) for k, v in daily.items() if _f(v) > 0}}
-            pics = d.get("pics")
-            if isinstance(pics, dict):
-                out[str(game)]["pics"] = {str(k): str(v) for k, v in pics.items()}
+            for name in ("pics", "days"):
+                if isinstance(d.get(name), dict):
+                    out[str(game)][name] = {str(k): v for k, v in d[name].items() if isinstance(v, str)}
         return out, True
 
     def _game(self, game: str) -> dict:
@@ -50,6 +51,26 @@ class PuzzleStore:
 
     def daily_time(self, game: str, day: str) -> float:
         return self._game(game)["daily"].get(day, 0.0)
+
+    def day_done(self, game: str, day: str) -> Optional[str]:
+        """這一天的題目做完了嗎：做完是當天的圖（數織的圖案代號，沒有就是空字串），還沒做是 None。用了提示也算做完。"""
+        g = self._game(game)
+        found = g.get("days", {}).get(day)
+        return found if found is not None else "" if day in g["daily"] else None
+
+    def mark_day(self, game: str, day: str, picture: str = "") -> None:
+        """記下這一天的題目做完了（月曆用；時間另外由 `finish` 記）。"""
+        latest, ok = self._load()
+        if not ok:
+            logging.warning("[數字謎題] 紀錄檔暫時讀不到，月曆上沒有記這一天")
+            return
+        self.data = latest
+        days = self._game(game).setdefault("days", {})
+        if day in days:
+            return
+        days[day] = picture
+        self._prune(days)
+        self._write()
 
     def pictures(self, game: str) -> dict[str, str]:
         """收集到的圖案：代號 → 第一次完成的日期。"""

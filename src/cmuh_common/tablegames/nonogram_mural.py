@@ -74,13 +74,13 @@ def draw(book: Any) -> None:
             cv.create_line(x, y + n * cell, x + side, y + n * cell, fill="#eee5d2" if n % 10 else "#cdbfa2")
         game_table.button(win, x + side / 2 - 48, y + side / 2 - 21, 96, 42, "接著拼" if key in book.halfway else f"第 {k + 1} 塊", lambda key=key: book.play(key), size=11.5)
     for n, other in enumerate(murals()):
-        x, left = _LEFT + n * 137, len(other.missing(have))
+        x, y, left = _LEFT + n % 4 * 137, 452 + n // 4 * 78, len(other.missing(have))
         if other is mural:
-            cv.create_rectangle(x - 6, 452, x + 126, 602, fill="#efe2c4", outline="")
-        tall = _small(book, other, x, 462, 120, have)
-        cv.create_text(x + 60, 462 + tall + 18, text=other.name, fill=_INK, font=(FONT, win.fs(10.5)))
-        cv.create_text(x + 60, 462 + tall + 38, text=f"拼好 {6 - left} 塊" if left else "拼好了", fill=_SOFT if left else "#48704a", font=(FONT, win.fs(9.5)))
-        win.hit(x - 6, 452, x + 126, 602, lambda key=other.key: book.look_at(key))
+            cv.create_rectangle(x - 6, y, x + 128, y + 72, fill="#efe2c4", outline="")
+        tall = _small(book, other, x, y + 6, 66, have)
+        cv.create_text(x, y + 6 + tall + 14, text=other.name, anchor="w", fill=_INK, font=(FONT, win.fs(9.5)))
+        cv.create_text(x + 74, y + 6 + tall / 2, text=f"拼好 {6 - left}" if left else "拼好了", anchor="w", fill=_SOFT if left else "#48704a", font=(FONT, win.fs(9.5)))
+        win.hit(x - 6, y, x + 128, y + 72, lambda key=other.key: book.look_at(key))
     _side(book, mural, have, 652)
 
 

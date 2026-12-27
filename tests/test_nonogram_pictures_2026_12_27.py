@@ -104,7 +104,7 @@ def test_the_book_opens_over_the_puzzle_and_gives_it_back(play, tk_root):
     marks = list(play.game.marks)
     play.book.show()
     words = _words(play)
-    assert "愛心" in words and "畫冊　1 / 55" in words and "蝸牛" not in words
+    assert "愛心" in words and f"畫冊　1 / {len(EVERY)}" in words and "蝸牛" not in words
     assert play._paused_at is not None                                              # 看畫冊不算時間
     x, y = 32 + 35, 32 + 30
     play.click_at(x, y)

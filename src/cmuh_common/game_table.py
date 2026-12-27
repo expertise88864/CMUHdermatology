@@ -8,16 +8,16 @@ import re
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
-from . import cardart, game_art, ui_widgets
+from . import cardart, game_art, game_motion, ui_widgets
 from . import ui_theme as theme
 
 FONT = "Microsoft JhengHei UI"
 WOOD_SHADE = "#2b1e17"                      # 說明列：桌子前緣的深木色
 LOW = "#f2b06a"                             # 名牌上要注意的字（快出完了）
 LIFT = 9                                    # 滑鼠移過去，牌往上浮多少
-_SLIDE_MS, _FRAME_MS = 180, 15
 
 
 # ── 下方的說明列 ──────────────────────────────────────────────────────
@@ -127,6 +127,8 @@ class Hover:
         self._win, self._at = win, (-1.0, -1.0)
         self._marks: dict[tuple[float, ...], tuple[str, str, str]] = {}
         self._now: tuple[str, str, str] | None = None
+        self._motion = game_motion.of(win)
+        self._keyed = False                                          # 正在用方向鍵選：畫一圈框
         win.cv.bind("<Motion>", self._moved, add="+")
         win.cv.bind("<Leave>", self._left, add="+")
 
@@ -142,19 +144,95 @@ class Hover:
         """畫布清掉了，重新登記。"""
         self._marks.clear()
         self._now = None
+        self._motion.forget()
 
     def again(self) -> None:
+        """重畫之後：滑鼠下面那張本來就浮著，直接放在浮起來的位置。"""
+        self._point(*self._at, now=True)
+        if self._keyed:
+            self._ring()
+
+    # ── 用鍵盤玩 ──
+    def keys(self) -> None:
+        """方向鍵在能按的東西之間移動，空白鍵按下去。在遊戲綁自己的按鍵之前叫；遊戲自己用了左右或空白鍵，這裡就整組不作用。"""
+        top = self._win.win
+        for key, dx, dy in (("<Right>", 1, 0), ("<Up>", 0, -1), ("<Down>", 0, 1)):
+            top.bind(key, lambda e, dx=dx, dy=dy: self.step(dx, dy) if self._mine(e) else None)
+        self._own = {"<Left>": top.bind("<Left>", lambda e: self.step(-1, 0) if self._mine(e) else None),
+                     "<space>": top.bind("<space>", lambda e: self.press() if self._mine(e) else None)}
+
+    def _mine(self, event: Any) -> bool:
+        """按鈕、選單拿著焦點時，按鍵是給它們的。"""
+        top = self._win.win
+        return event.widget in (top, self._win.cv) and not self._win.fx.active and all(own in top.bind(key) for key, own in self._own.items())
+
+    def step(self, dx: int, dy: int) -> None:
+        """往這個方向最近的一個；第一下從滑鼠的位置（不在畫面上就從最下面一排）找最近的。"""
+        win = self._win
+        spots = [(spot, box) for box in dict.fromkeys(spot[:4] for spot in win.hits) if (spot := self._spot(box))]
+        if not spots:
+            return
+        now = self._box() if self._keyed else None
+        if now is None:
+            low = max(spot[1] for spot, _box in spots)
+            x, y = ((self._at[0] - win.ox) / win.s, (self._at[1] - win.oy) / win.s) if self._at[0] >= 0 else (
+                sum(spot[0] for spot, _box in spots) / len(spots), low)
+            best = min(spots, key=lambda one: abs(one[0][0] - x) + 3 * abs(one[0][1] - y))
+        else:
+            x, y = self._spot(now) or ((now[0] + now[2]) / 2, (now[1] + now[3]) / 2)
+            ahead = [one for one in spots if (one[0][0] - x) * dx + (one[0][1] - y) * dy > 1]
+            if not ahead:
+                return
+            best = min(ahead, key=lambda one: abs(one[0][0] - x) * (1 if dx else 2.5) + abs(one[0][1] - y) * (1 if dy else 2.5))
+        self._keyed = True
+        self._at = best[0][0] * win.s + win.ox, best[0][1] * win.s + win.oy
         self._point(*self._at)
+        self._ring()
+
+    def press(self) -> None:
+        if self._keyed and self._box() is not None:
+            self._win._click(SimpleNamespace(x=self._at[0], y=self._at[1]))
+
+    def _box(self) -> tuple[float, float, float, float] | None:
+        win = self._win
+        x, y = (self._at[0] - win.ox) / win.s, (self._at[1] - win.oy) / win.s
+        return next((spot[:4] for spot in reversed(win.hits) if spot[0] <= x <= spot[2] and spot[1] <= y <= spot[3]), None)
+
+    def _spot(self, box: tuple[float, float, float, float]) -> tuple[float, float] | None:
+        """這一格露在外面、按得到的一點；整個被蓋住是 None。"""
+        x1, y1, x2, y2 = box
+        for x in ((x1 + x2) / 2, x1 + 6, x2 - 6):
+            y = (y1 + y2) / 2
+            top = next(spot[:4] for spot in reversed(self._win.hits) if spot[0] <= x <= spot[2] and spot[1] <= y <= spot[3])
+            if top == box:
+                return x, y
+        return None
+
+    def _ring(self) -> None:
+        win, box = self._win, self._box()
+        win.cv.delete("keyring")
+        if not self._keyed or box is None or win.fx.active:
+            return
+        mark = self._marks.get(box)
+        up = LIFT if mark is not None and mark[0] == "lift" else 0
+        x1, x2 = (v * win.s + win.ox for v in (box[0] - 3, box[2] + 3))
+        y1, y2 = (v * win.s + win.oy for v in (box[1] - 3 - up, box[3] + 3 - up))
+        win.cv.create_rectangle(x1, y1, x2, y2, outline="#e9bc62", width=max(2, round(2 * win.s)), tags="keyring")
 
     def _moved(self, event: Any) -> None:
+        if self._keyed:
+            self._keyed = False
+            self._win.cv.delete("keyring")
         self._at = event.x, event.y
         self._point(event.x, event.y)
 
     def _left(self, _event: Any) -> None:
+        if self._keyed:                                              # 用鍵盤選的時候，滑鼠離開視窗不算
+            return
         self._at = -1.0, -1.0
         self._point(-1.0, -1.0)
 
-    def _point(self, px: float, py: float) -> None:
+    def _point(self, px: float, py: float, now: bool = False) -> None:
         win = self._win
         x, y = (px - win.ox) / win.s, (py - win.oy) / win.s
         box = None
@@ -163,11 +241,11 @@ class Hover:
         theme.hand(win.cv, box is not None)
         mark = self._marks.get(box) if box is not None else None
         if mark != self._now:
-            self._show(self._now, False)
-            self._show(mark, True)
+            self._show(self._now, False, now)
+            self._show(mark, True, now)
             self._now = mark
 
-    def _show(self, mark: tuple[str, str, str] | None, on: bool) -> None:
+    def _show(self, mark: tuple[str, str, str] | None, on: bool, now: bool) -> None:
         if mark is None:
             return
         kind, tag, note = mark
@@ -176,38 +254,27 @@ class Hover:
         if kind == "light":
             self._win.cv.itemconfigure(tag, state="normal" if on else "hidden")
         else:
-            self._win.cv.move(tag, 0, (-LIFT if on else LIFT) * self._win.s)
+            self._motion.lift(tag, LIFT if on else 0, now=now)
 
 
 # ── 出牌滑到桌上 ──────────────────────────────────────────────────────
 
 class Slide:
-    """已經畫在定位的圖，從別的地方滑進來。下一次重畫就停；點得到的位置從頭到尾都是定位。"""
+    """已經畫在定位的圖，從別的地方飛進來（`game_motion`）。下一次重畫就停；點得到的位置從頭到尾都是定位。"""
 
     def __init__(self, win: Any) -> None:
-        self._win, self._job = win, ""
-        win.cv.bind("<Destroy>", lambda _event: self.stop(), add="+")          # 滑到一半關掉視窗：計時器不會跟著消失
+        self._motion = game_motion.of(win)
+
+    @property
+    def _job(self) -> str:
+        return self._motion._job if self._motion.busy else ""
 
     def stop(self) -> None:
-        if self._job:
-            self._win.cv.after_cancel(self._job)
-            self._job = ""
+        self._motion.stop()
 
     def come(self, tag: str, dx: float, dy: float) -> None:
         """`dx`、`dy`：從定位的哪一邊過來（基準座標）。視窗沒顯示時直接在定位。"""
-        self.stop()
-        canvas = self._win.cv
-        if not canvas.winfo_viewable():
-            return
-        dx, dy = dx * self._win.s, dy * self._win.s
-        frames = _SLIDE_MS // _FRAME_MS
-        canvas.move(tag, dx, dy)
-
-        def step(n: int, left: float) -> None:
-            now = (1 - n / frames) ** 3                              # 剩下多少路：一開始快，到了慢下來
-            canvas.move(tag, dx * (now - left), dy * (now - left))
-            self._job = canvas.after(_FRAME_MS, step, n + 1, now) if n < frames else ""
-        self._job = canvas.after(_FRAME_MS, step, 1, 1.0)
+        self._motion.fly(tag, dx, dy, key="slide")
 
 
 # ── 座位牌 ────────────────────────────────────────────────────────────

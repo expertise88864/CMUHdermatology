@@ -104,6 +104,7 @@ class ScaledGameWindow(Resumable):
         from .game_fx import ResultFx
         self.fx = ResultFx(self.win, self.cv, on_again=self.fx_again, again_text=self.FX_AGAIN)
         self.hover, self.slide = game_table.Hover(self), game_table.Slide(self)
+        self.hover.keys()                     # 方向鍵、空白鍵；遊戲自己綁的會蓋過去
         self._fx_token: object = None         # 演出是哪一局的(換局就收掉)
 
     def button(self, text: str, cmd: Callable[[], None]) -> Any:

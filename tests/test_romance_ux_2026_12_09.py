@@ -67,6 +67,7 @@ def test_typing_runs_on_its_own_and_instant_speed_skips_it(tk_root, tmp_path):
 def test_skip_runs_to_the_next_choice_and_auto_advances(tk_root, tmp_path):
     w = _win(tk_root, tmp_path)
     try:
+        w.settings["skip"] = "all"                              # 2026-12-27 起預設只跳讀過的；這裡測的是跳到選項
         w.toggle_skip()
         for _ in range(400):
             if w.view.kind == "choice":
@@ -249,6 +250,7 @@ def test_focus_loss_releases_held_skip_but_keeps_menu_skip(tk_root, tmp_path):
     """外審第 2 輪:按住 Ctrl 時切到別的視窗放開,快進要停;用選單開的快進不受影響。"""
     w = _win(tk_root, tmp_path)
     try:
+        w.settings["skip"] = "all"
         w._hold_skip(True)
         assert w._skip
         w.win.event_generate("<FocusOut>")

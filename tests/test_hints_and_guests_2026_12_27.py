@@ -202,11 +202,12 @@ def test_everyone_comes_about_every_third_day(pet):
     assert not any(guests.visiting(pet.state, day) for day in DAYS)
 
 
-def test_a_guest_leaves_one_photo_and_nothing_else(pet):
+def test_a_guest_leaves_one_photo_one_gift_and_nothing_else(pet):
     day = next(d for d in DAYS if guests.visiting(pet.state, d))
     guest = guests.visiting(pet.state, day)
     pet.set_day(day)
-    before = {k: v for k, v in pet.state.to_dict().items() if k != "album"}
+    before = {k: v for k, v in pet.state.to_dict().items() if k not in ("album", "trips")}
+    trip = {k: v for k, v in pet.state.trips.items() if k not in ("gifts", "door")}
     for _ in range(2):
         room = rooms.NestWindow(pet)
         visitor = room.residents[-1]
@@ -220,7 +221,8 @@ def test_a_guest_leaves_one_photo_and_nothing_else(pet):
     photos = [p for p in pet.state.album if p["key"].startswith("visit:")]
     assert [p["text"] for p in photos] == [f"{guest.name}第一次來作客"] and album.clean(photos) == photos
     assert album.picture(photos[0]).size
-    assert {k: v for k, v in pet.state.to_dict().items() if k != "album"} == before
+    assert {k: v for k, v in pet.state.to_dict().items() if k not in ("album", "trips")} == before
+    assert {k: v for k, v in pet.state.trips.items() if k not in ("gifts", "door")} == trip and len(pet.state.trips["gifts"]) == 1      # 只多一樣伴手禮
 
 
 def test_an_empty_album_still_starts_with_the_first_meeting(pet):

@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from ..game_feats import GIFTS
-from . import festivals, talk
+from . import festivals, talk, trip_book
 
 if TYPE_CHECKING:
     from .model import PetState
@@ -60,6 +60,20 @@ def _feast(name: str) -> Callable[[PetState, date], int]:
     return lambda _state, today: int(festivals.active_holiday(today) == name)
 
 
+def _souvenirs(state: PetState, _today: date) -> int:
+    return len(state.trips["things"])
+
+
+def _presents(state: PetState, _today: date) -> int:
+    return len(state.trips["gifts"])
+
+
+def _toured(place: str) -> tuple[int, Callable[[PetState, date], int]]:
+    """那個地方的明信片一共幾張、已經帶回來幾張。"""
+    cards = {c.id for c in trip_book.CARDS if c.place == place}
+    return len(cards), lambda state, _today: len(cards & set(state.trips["cards"]))
+
+
 def _have(_state: PetState, _today: date) -> int:
     return 1
 
@@ -87,14 +101,19 @@ THINGS = (
     Thing("shelf", "書架", "數獨完成 5 題", 5, _wins("sudoku"), (20, 25)),
     Thing("frame", "格子畫", "數織完成 5 題", 5, _wins("nonogram"), (15, 15), True),
     *(Thing(f"mural_{key}", name, f"數織拼好大圖「{name}」", 1, _wins(f"mural_{key}"), (32, 22), True)
-      for key, name in (("snow", "下雪的晚上"), ("sea", "海邊的黃昏"), ("garden", "小蟎的花園"), ("deep", "海底潛水艇"))),
+      for key, name in (("snow", "下雪的晚上"), ("sea", "海邊的黃昏"), ("garden", "小蟎的花園"), ("deep", "海底潛水艇"),
+                        ("market", "逛夜市"), ("train", "過山的火車"), ("window", "下雨天的貓"), ("space", "小蟎上太空"))),
     Thing("dice", "骰子凳", "骰子撲克贏 3 局", 3, _wins("dicepoker"), (12, 12)),
     Thing("slot", "小拉霸", "拉霸中獎 30 次", 30, _wins("slots"), (17, 22)),
+    Thing("ledge", "層板", "旅行帶回 3 樣小東西", 3, _souvenirs, (34, 4), True),
+    Thing("cabinet", "展示櫃", "朋友送了 5 樣東西", 5, _presents, (34, 27)),
+    Thing("feast", "晚宴餐桌", "小蟎晚宴破案 1 次", 1, _wins("dinner"), (27, 15)),
+    Thing("cases", "案件板", "小蟎晚宴破案 5 次", 5, _wins("dinner"), (30, 19), True),
     Thing("lens", "放大鏡", "推理晚宴贏 1 次", 1, _wins("deduction"), (13, 18)),
     Thing("mailbox", "信箱", "戀愛遊戲看過 1 種結局", 1, _wins("romance"), (13, 21)),
     Thing("trophy", "獎盃", "各種遊戲一共贏 50 局", 50, lambda s, _t: sum(n for g, n in s.wins.items() if g not in ("slots", "romance", "feats") and not g.startswith("mural_")), (13, 16)),
-    Thing("medals", "獎牌牆", f"達成 {GIFTS['medals'][0]} 個遊戲成就", GIFTS["medals"][0], _wins("feats"), (21, 12), True),
-    Thing("arcade", "大型電玩", f"達成 {GIFTS['arcade'][0]} 個遊戲成就", GIFTS["arcade"][0], _wins("feats"), (15, 28)),
+    Thing("medals", "獎牌牆", f"遊戲成就加段位滿 {GIFTS['medals'][0]}", GIFTS["medals"][0], _wins("feats"), (21, 12), True),
+    Thing("arcade", "大型電玩", f"遊戲成就加段位滿 {GIFTS['arcade'][0]}", GIFTS["arcade"][0], _wins("feats"), (15, 28)),
     Thing("lantern", "紅燈籠", "春節", 1, _feast("cny"), (11, 17), True),
     Thing("moon", "月亮燈", "中秋節", 1, _feast("moon"), (15, 15), True),
     Thing("pumpkin", "南瓜燈", "萬聖節", 1, _feast("hallo"), (15, 13)),
@@ -107,7 +126,14 @@ WALLS = (
     Thing("wood", "小木屋", "一起 60 天", 60, days),
     Thing("sea", "海邊", "一起 100 天", 100, days),
     Thing("snow", "雪地", "聖誕節", 1, _feast("xmas")),
+    Thing("garden", "花園", "數織拼好大圖「小蟎的花園」", 1, _wins("mural_garden")),
+    Thing("deep", "海底", "數織拼好大圖「海底潛水艇」", 1, _wins("mural_deep")),
+    Thing("forest", "頭皮森林", "帶回頭皮森林的每一張明信片", *_toured("scalp")),
+    Thing("desert", "手掌沙漠", "帶回手掌沙漠的每一張明信片", *_toured("hand")),
 )
+#: 可以放小東西的平面：（左, 右, 比家具最下面高幾格）；左右從家具中間算
+TOPS: dict[str, tuple[tuple[int, int, int], ...]] = {
+    "ledge": ((-16, 16, 5),), "cabinet": ((-16, 16, 28), (-15, 15, 14), (-15, 15, 2)), "shelf": ((-9, 9, 26),), "fridge": ((-6, 6, 21),), "arcade": ((-7, 7, 29),), "dice": ((-5, 5, 13),)}
 BY_ID = {t.id: t for t in THINGS}
 WALL_BY_ID = {t.id: t for t in WALLS}
 
@@ -249,14 +275,30 @@ def _photo(p: Pen) -> None:
         p.dots("#2B1D17", (x + 1, 8), (x + 3, 8))
 
 
-def _mural(key: str) -> Callable[[Pen], None]:
-    """數織的大圖，一格就是一點，外面一圈木框。"""
-    def draw(p: Pen) -> None:
+def _mural(key: str) -> Callable[..., None]:
+    """數織的大圖，一格就是一點，外面一圈木框；掛起來以後畫裡的雪會下、海會動。"""
+    def draw(p: Pen, beat: int = -1) -> None:
         from ..tablegames.nonogram_pictures import COLOURS, murals
         p.box(0, 0, 31, 21, "#A9713F")
         cells = next(m.cells for m in murals() if m.key == key)
         for i, c in enumerate(cells):
             p.dots(COLOURS[c.upper()], (1 + i % 30, 1 + i // 30))
+        if beat < 0:
+            return
+        if key == "snow":                                           # 只下在天空的地方，不蓋到房子
+            for n in range(9):
+                x, y = (n * 7 + 2 + beat // 4 % 2) % 30, (n * 11 + beat) % 12
+                if cells[y * 30 + x].upper() == "I":
+                    p.dots("#FFFFFF", (1 + x, 1 + y))
+        elif key == "garden":                                       # 一隻蝴蝶繞圈
+            x, y = 14 + round(9 * math.cos(beat * math.tau / 12)), 5 + round(3 * math.sin(beat * math.tau / 6))
+            p.dots("#8b62c4", (x, y - beat % 2), (x + 2, y - beat % 2))
+            p.dots("#3a3530", (x + 1, y))
+        else:                                                       # 海面的反光、海底的泡泡
+            for i, c in enumerate(cells):
+                x, y = i % 30, i // 30
+                if c.upper() in "UB" and (key == "sea" and (x + y * 5 + beat // 2) % 12 == 0 or key == "deep" and x % 9 == 4 and (y + beat) % 12 == x % 5):
+                    p.dots("#cdeaf5", (1 + x, 1 + y))
     return draw
 
 
@@ -362,6 +404,83 @@ def _slot(p: Pen) -> None:
     p.oval(14, 3, 16, 5, "#D8453A")
 
 
+def _ledge(p: Pen) -> None:
+    p.box(0, 0, 33, 1, "#C58B52")
+    p.box(0, 1, 33, 1, "#A9713F")
+    for x in (5, 27):
+        p.box(x, 2, x + 1, 3, "#8A5A38")
+
+
+def _cabinet(p: Pen) -> None:
+    p.box(0, 0, 33, 26, "#A9713F")
+    p.box(0, 0, 33, 0, "#D9A870")
+    for top in (2, 15):
+        p.box(2, top, 31, top + 10, "#6E4527")
+        p.box(2, top, 31, top + 1, "#5A3720")
+        p.box(2, top + 11, 31, top + 11, "#C58B52")
+
+
+def _dinner(p: Pen, beat: int = 0) -> None:
+    """長桌、桌巾、一根蠟燭；中間那道菜每破一個案子就換一道。"""
+    p.box(0, 7, 26, 11, "#F4F1EA")
+    p.box(0, 7, 26, 7, "#FFFFFF")
+    for x in range(0, 27, 4):
+        p.box(x, 11, x + 1, 11, "#C9584C")
+    p.box(2, 12, 3, 14, "#8A5A38")
+    p.box(23, 12, 24, 14, "#8A5A38")
+    p.box(4, 3, 4, 6, "#FBF3DC")
+    p.dots("#F6B93B", (4, 2))
+    p.dots("#FFE9A8", (4, 1))
+    p.box(21, 4, 23, 5, "#B5525F")
+    p.dots("#D7E6EC", (22, 6))
+    p.oval(8, 5, 18, 7, "#C9D3DA")
+    dish = beat % 6
+    if dish == 0:                                                   # 還蓋著的銀罩
+        p.oval(9, 1, 17, 8, "#B9C6CF")
+        p.box(8, 6, 18, 7, "#8FA0AC")
+        p.dots("#FFFFFF", (11, 3), (12, 2))
+        p.dots("#8FA0AC", (13, 0))
+    elif dish == 1:                                                 # 烤雞
+        p.oval(9, 1, 17, 6, "#C98A3E")
+        p.oval(10, 1, 15, 3, "#E3AE62")
+        p.box(17, 3, 18, 4, "#F4F1EA")
+    elif dish == 2:                                                 # 蛋糕
+        p.box(9, 2, 17, 6, "#F9ADC0")
+        p.box(9, 2, 17, 3, "#FFFFFF")
+        p.dots("#D8453A", (11, 1), (13, 1), (15, 1))
+    elif dish == 3:                                                 # 一條魚
+        p.oval(8, 2, 16, 6, "#7FA8BF")
+        p.shape("#7FA8BF", (15, 4), (18, 2), (18, 6))
+        p.dots("#2B1D17", (10, 4))
+    elif dish == 4:                                                 # 布丁
+        p.shape("#F6D67A", (11, 1), (15, 1), (17, 6), (9, 6))
+        p.box(11, 1, 15, 2, "#8A4B20")
+    else:                                                           # 水果塔
+        p.oval(8, 3, 18, 7, "#D9A864")
+        for x, y, colour in ((9, 2, "#D8453A"), (12, 1, "#7DB97F"), (15, 2, "#8B62C4")):
+            p.oval(x, y, x + 2, y + 2, colour)
+
+
+def _cases(p: Pen, beat: int = 5) -> None:
+    """軟木板：每破一個案子多一張紙，用紅線連起來。"""
+    p.box(0, 0, 29, 18, "#8A5A38")
+    p.box(1, 1, 28, 17, "#D9B077")
+    p.dots("#C0955C", (4, 15), (12, 9), (20, 15), (26, 8), (9, 2), (18, 9), (27, 16))
+    spots = (3, 3), (12, 2), (21, 3), (3, 11), (12, 11), (21, 11)
+    notes = min(beat, len(spots) * 3)
+    for a, b in zip(range(6), range(1, 6), strict=False):
+        if b < notes:                                               # 紅線
+            (x0, y0), (x1, y1) = spots[a], spots[b]
+            for n in range(13):
+                p.dots("#C9584C", (round(x0 + 2 + (x1 - x0) * n / 12), round(y0 + (y1 - y0) * n / 12)))
+    for n in range(notes):
+        x, y = spots[n % 6]
+        x, y = x + n // 6, y + n // 6
+        p.box(x, y, x + 4, y + 4, ("#FFFFFF", "#F6E3A1", "#CFE8F1")[(n + n // 6) % 3])
+        p.dots("#9A8D7E", (x + 1, y + 2), (x + 2, y + 2), (x + 1, y + 3), (x + 3, y + 3))
+        p.dots("#D8453A", (x + 2, y))
+
+
 def _lens(p: Pen) -> None:
     p.oval(0, 0, 12, 12, "#8A5A38")
     p.oval(2, 2, 10, 10, "#CFE8F1")
@@ -447,13 +566,13 @@ def _tree(p: Pen, beat: int = 0) -> None:
 
 _DRAW: dict[str, Callable[..., None]] = {
     "bed": _bed, "rug": _rug, "cushion": _cushion, "plant": _plant, "window": _window, "tank": _tank, "lamp": _lamp,
-    "clock": _clock, "player": _player, "balls": _balls, "fridge": _fridge, "photo": _photo, "album": _album, **{f"mural_{key}": _mural(key) for key in ("snow", "sea", "garden", "deep")}, "tent": _tent, "scope": _scope,
+    "clock": _clock, "player": _player, "balls": _balls, "fridge": _fridge, "photo": _photo, "album": _album, **{t.id: _mural(t.id[6:]) for t in THINGS if t.id.startswith("mural_")}, "tent": _tent, "scope": _scope,
     "cards": _cards, "tiles": _tiles, "board": _board, "flag": _flag, "shelf": _shelf, "frame": _frame, "dice": _dice,
-    "slot": _slot, "lens": _lens, "mailbox": _mailbox, "trophy": _trophy, "medals": _medals, "arcade": _arcade, "lantern": _lantern, "moon": _moon,
+    "slot": _slot, "ledge": _ledge, "cabinet": _cabinet, "feast": _dinner, "cases": _cases, "lens": _lens, "mailbox": _mailbox, "trophy": _trophy, "medals": _medals, "arcade": _arcade, "lantern": _lantern, "moon": _moon,
     "pumpkin": _pumpkin, "tree": _tree}
 
 #: 會動的家具有幾種樣子（`picture` 的 `beat`）；時鐘是十二小時、每五分鐘一種
-BEATS = {"tank": 12, "window": 6, "arcade": 6, "tree": 2, "clock": 144}
+BEATS = {"tank": 12, "window": 6, "arcade": 6, "tree": 2, "clock": 144, **{f"mural_{key}": 12 for key in ("snow", "sea", "garden", "deep")}}
 
 
 def beat_of(thing_id: str, step: int, hour: int, minute: int) -> int:
@@ -515,8 +634,59 @@ def room(wall_id: str) -> Any:
             draw.polygon(((x, FLOOR - tall), (x + 7, FLOOR), (x - 7, FLOOR)), fill="#8FAFC0")
         for n in range(48):
             draw.point(((n * 41 + 5) % ROOM_W, (n * 13 + 2) % (FLOOR - 2)), fill="#FFFFFF")
+    elif wall_id == "garden":
+        fill("#CFE8F4", "#7FB36B", "#9CCB82", "#86B96F")
+        for x, y, wide in ((30, 7, 16), (96, 11, 20), (140, 5, 14)):
+            draw.ellipse((x, y, x + wide, y + 5), fill="#FFFFFF")
+            draw.ellipse((x + 4, y - 2, x + wide - 5, y + 4), fill="#FFFFFF")
+        for n in range(15):                                         # 一整排樹籬
+            draw.ellipse((n * 12 - 6, 27 + n * 5 % 4, n * 12 + 10, 48), fill="#7DB573")
+        draw.rectangle((0, 36, ROOM_W, FLOOR - 1), fill="#6BA566")
+        for n in range(22):
+            x, y = (n * 31 + 5) % ROOM_W, 32 + n * 7 % 11
+            draw.rectangle((x, y, x + 1, y + 1), fill=("#F2B8C6", "#FFFFFF", "#F6D67A")[n % 3])
+        for n in range(18):
+            x, y = (n * 29 + 3) % ROOM_W, FLOOR + 4 + n * 7 % 22
+            draw.point(((x, y), (x + 1, y - 1), (x + 2, y)), fill="#76AB62")
+    elif wall_id == "deep":
+        fill("#4E9CC4", "#C9B27E", "#E3D09C", "#CDB67E")
+        for n, colour in enumerate(("#63AFD2", "#5AA6CB", "#4E9CC4", "#4390B9", "#3985AE")):
+            draw.rectangle((0, n * 9, ROOM_W, n * 9 + 8), fill=colour)
+        for x in (24, 70, 124):                                     # 從海面照下來的光
+            draw.polygon(((x, 0), (x + 10, 0), (x + 2, FLOOR - 1), (x - 18, FLOOR - 1)), fill="#6CB6D6")
+        for n, x in enumerate((6, 13, 44, 104, 111, 152, 160)):     # 海草
+            for y in range(FLOOR - 9 - n * 5 % 12, FLOOR):
+                sway = (0, 1, 1, 0, -1, -1)[(y + n) % 6]
+                draw.rectangle((x + sway, y, x + sway + 1, y), fill="#3E8E6E" if n % 2 else "#4FA57C")
+        for n in range(16):
+            draw.point(((n * 43 + 9) % ROOM_W, n * 11 % (FLOOR - 6)), fill="#D5EEF7")
+    elif wall_id == "forest":
+        fill("#F3DCC6", "#C98D63", "#EFC6A4", "#DDA982")
+        for n in range(19):                                         # 遠的淡、近的深，一根一根長出來
+            x, near = 3 + n * 9 + n * 5 % 4, n % 3
+            lean, wide = (-3, 2, 4, -2)[n % 4], (1, 2, 3)[near]
+            for y in range(0, FLOOR):
+                at = x + round(lean * (FLOOR - y) / FLOOR)
+                draw.rectangle((at, y, at + wide - 1, y), fill=("#DDBFA6", "#B98A6C", "#7A5644")[near])
+                if near == 2:
+                    draw.point((at, y), fill="#9A735C")
+            draw.ellipse((x - 3, FLOOR - 2, x + wide + 2, FLOOR + 2), fill="#C98D63" if near else "#E0B596")
+    elif wall_id == "desert":
+        fill("#FBE3BF", "#D9A273", "#F0C79D", "#DDAC80")
+        draw.rectangle((0, 0, ROOM_W, 9), fill="#F9CFA4")
+        draw.rectangle((0, 10, ROOM_W, 19), fill="#FBDAB2")
+        draw.ellipse((126, 5, 138, 17), fill="#FFF6D6")
+        for x, y, wide, colour in ((-30, 28, 90, "#EFC79B"), (90, 26, 100, "#EDC294"), (30, 32, 100, "#E8B887"), (-20, 37, 70, "#E2AE7C"), (110, 36, 90, "#E2AE7C")):
+            draw.ellipse((x, y, x + wide, y + 34), fill=colour)
+        draw.rectangle((0, FLOOR + 1, ROOM_W, ROOM_H), fill="#F0C79D")
+        for n in range(14):                                         # 風吹出來的紋，也是掌紋
+            x, y = (n * 41 + 6) % ROOM_W, FLOOR + 5 + n * 7 % 21
+            draw.rectangle((x, y, x + 7, y), fill="#DDAC80")
+            draw.rectangle((x + 8, y + 1, x + 12, y + 1), fill="#DDAC80")
     else:
         fill("#F8E9DF", "#D9AE97", "#EFCDB9", "#E0B49C")
+        for n in range(84):                                         # 淡淡的毛孔花紋
+            draw.point((4 + n % 14 * 12 + n // 14 % 2 * 6, 3 + n // 14 * 5), fill="#EFD8CB")
         for x, lean in ((7, 4), (161, -5), (150, -3)):                # 毛囊裡的毛
             draw.line((x, FLOOR + 1, x + lean, 8 + abs(lean) * 2), fill="#8A6251", width=1)
     return image
@@ -525,9 +695,12 @@ def room(wall_id: str) -> Any:
 # ── 光線（只改看起來的樣子，和規則無關）──────────────────────────────
 
 DAY, DUSK, NIGHT = "day", "dusk", "night"
-_TINT = {DUSK: (255, 236, 218), NIGHT: (186, 186, 214)}
+NEAR = "near"                                                       # 晚上，但旁邊有燈
+_TINT = {DUSK: (255, 228, 204), NIGHT: (158, 144, 166), NEAR: (244, 214, 186)}
 _SKY = {DUSK: {"#A8D3EA": "#F2B391", "#FFFFFF": "#FBDCC6", "#FFE08A": "#F0874A"}, NIGHT: {"#A8D3EA": "#2F3F66", "#FFFFFF": "#46587F", "#FFE08A": "#F6E3A1"}}
-_SHINES = {"lamp": 7, "lantern": 8, "tank": 8, "tree": 14, "arcade": 10, "moon": 7, "pumpkin": 7}       # 晚上會發光的；光的中心在上面算下來第幾格
+OUTDOORS = {"sea", "snow", "night", "garden", "deep", "forest", "desert"}
+_REACH = {"lamp": 46, "tree": 40, "lantern": 40, "moon": 32, "arcade": 26, "tank": 26, "pumpkin": 26, "feast": 22}
+_SHINES = {"lamp": 7, "lantern": 8, "tank": 8, "tree": 14, "arcade": 10, "moon": 7, "pumpkin": 7, "feast": 4}       # 晚上會發光的；光的中心在上面算下來第幾格
 
 
 def light_at(hour: int) -> str:
@@ -560,7 +733,7 @@ def lit_picture(thing_id: str, light: str, beat: int = -1) -> Any:
             glass = Image.new("L", image.size)
             glass.putdata([255 * (inside.getpixel((n % image.width, n // image.width)) == (*_rgb(old), 255)) for n in range(image.width * image.height)])
             image = Image.composite(Image.new("RGBA", image.size, new), image, glass)
-    elif light != DAY and thing_id not in _SHINES:
+    elif light != DAY and (thing_id not in _SHINES or thing_id == "feast"):
         image = tinted(image, light)
     return hung(image) if BY_ID[thing_id].wall else image if thing_id == "rug" else grounded(image)
 
@@ -599,12 +772,21 @@ def lit_room(wall_id: str, light: str) -> Any:
     for n in range(4):                                              # 兩邊的角落
         for x0, x1 in ((0, 11 - n * 3), (ROOM_W - 12 + n * 3, ROOM_W)):
             draw.rectangle((x0, 0, x1, FLOOR - 1), fill=(70, 40, 30, 4 + n * 3))
-    outdoors = wall_id in ("sea", "snow", "night")
-    if not outdoors:
-        draw.rectangle((0, FLOOR - 3, ROOM_W, FLOOR - 1), fill=(255, 255, 255, 120))      # 踢腳板
-        draw.rectangle((0, FLOOR - 3, ROOM_W, FLOOR - 3), fill=(255, 255, 255, 190))
-        for y in (FLOOR + 5, FLOOR + 12, FLOOR + 20):                                   # 木板的縫
-            draw.rectangle((0, y, ROOM_W, y), fill=(90, 50, 35, 26))
+    if wall_id not in OUTDOORS:
+        bright = 1.0 if light == DAY else .7 if light == DUSK else .4
+        if wall_id != "wood":                                       # 腰板：一片一片的木板，上面一道亮邊
+            draw.rectangle((0, FLOOR - 13, ROOM_W, FLOOR - 1), fill=(120, 74, 52, 26))
+            draw.rectangle((0, FLOOR - 13, ROOM_W, FLOOR - 13), fill=(255, 255, 255, round(170 * bright)))
+            for x in range(6, ROOM_W, 13):
+                draw.rectangle((x, FLOOR - 12, x, FLOOR - 4), fill=(90, 50, 35, 44))
+                draw.rectangle((x + 1, FLOOR - 12, x + 1, FLOOR - 4), fill=(255, 255, 255, round(60 * bright)))
+        draw.rectangle((0, FLOOR - 3, ROOM_W, FLOOR - 1), fill=(255, 255, 255, round(100 * bright)))      # 踢腳板
+        draw.rectangle((0, FLOOR - 3, ROOM_W, FLOOR - 3), fill=(255, 255, 255, round(160 * bright)))
+        for n, (y, tall) in enumerate(((FLOOR + 5, 5), (FLOOR + 12, 7), (FLOOR + 20, 8), (ROOM_H, 8))):       # 木板的縫：越近的越寬
+            draw.rectangle((0, y, ROOM_W, y), fill=(90, 50, 35, 46))
+            draw.rectangle((0, y + 1, ROOM_W, y + 1), fill=(255, 255, 255, round(38 * bright)))
+            for x in range(11 + n * 17 % 29, ROOM_W, 34 + n * 5):
+                draw.rectangle((x, y - tall + 1, x, y - 1), fill=(90, 50, 35, 46))
     for n in range(3):                                              # 牆腳下的地板比較暗
         draw.rectangle((0, FLOOR + 1, ROOM_W, FLOOR + 1 + n), fill=(70, 40, 30, 16))
     draw.rectangle((0, ROOM_H - 9, ROOM_W, ROOM_H), fill=(255, 255, 255, 18))
@@ -612,34 +794,50 @@ def lit_room(wall_id: str, light: str) -> Any:
     return image.convert("RGB")
 
 
+_GRID = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)       # 4×4 的網點：一格一格疏開，不用半透明的圓
+
+
 @lru_cache(maxsize=None)
-def glow(thing_id: str, light: str) -> tuple[Any, int] | None:
-    """這件家具照出來的光：（圖, 光的中心在家具最下面往上幾格）。白天的窗戶是地上一塊陽光，圖最上面是第 `FLOOR + 2` 列、高度記成 -1。"""
+def glow(thing_id: str, light: str, hour: int = 12) -> tuple[Any, int] | None:
+    """這件家具照出來的光：（圖, 光的中心在家具最下面往上幾格）。白天的窗戶是地上的陽光，跟著時間由左走到右，圖最上面是第 `FLOOR + 2` 列、高度記成 -1。"""
     from PIL import Image, ImageDraw
     if thing_id == "window" and light != NIGHT:
-        image = Image.new("RGBA", (40, 18))
+        image = Image.new("RGBA", (64, 22))
         draw = ImageDraw.Draw(image)
-        warm = (255, 246, 214, 105) if light == DAY else (255, 190, 130, 105)
-        for left in (4, 15):
-            draw.polygon(((left + 6, 0), (left + 15, 0), (left + 9, 17), (left, 17)), fill=warm)
+        warm = (255, 249, 206, 185) if light == DAY else (255, 164, 92, 140)
+        lean = round((max(7, min(18, hour)) - 12.5) * 2.6)                  # 早上往左斜，下午往右斜
+        for top, bottom in ((0, 7), (9, 18)):                               # 四格玻璃，中間是窗框的影子
+            for left in (22, 32):
+                draw.polygon([(round(left + x + lean * y / 18), y) for x, y in ((0, top), (8, top), (8, bottom), (0, bottom))], fill=warm)
         return image, -1
     if light == DAY or thing_id not in _SHINES:
         return None
-    big = 30 if thing_id in ("lamp", "tree", "lantern") else 19
+    big = _REACH[thing_id]
     image = Image.new("RGBA", (big * 2 + 1, big * 2 + 1))
-    strong = 1.0 if light == NIGHT else .5
-    for n in range(5):                                              # 五圈，越裡面越亮
-        r = big * (5 - n) // 5
-        layer = Image.new("RGBA", image.size)
-        ImageDraw.Draw(layer).ellipse((big - r, big - r, big + r, big + r), fill=(255, 214, 140, round((14 + n * 6) * strong)))
-        image.alpha_composite(layer)
+    strong, dots = 1.0 if light == NIGHT else .45, []
+    for y in range(-big, big + 1):
+        for x in range(-big, big + 1):
+            near = max(0.0, 1 - math.hypot(x, y) / big) * 6
+            step = int(near) + ((near - int(near)) * 16 > _GRID[(y % 4) * 4 + x % 4])       # 六階，階和階之間用網點過渡
+            dots.append((255, 196, 118, round(min(step, 6) * 21 * strong)))
+    image.putdata(dots)
     return image, BY_ID[thing_id].size[1] + 2 - _SHINES[thing_id]
 
 
-def glow_spot(thing_id: str, light: str, x: int, y: int) -> tuple[Any, int, int] | None:
+def glow_spot(thing_id: str, light: str, x: int, y: int, hour: int = 12) -> tuple[Any, int, int] | None:
     """光畫在哪裡：（圖, 左, 上）。`x`、`y` 是家具中間和最下面那一格。"""
-    shine = glow(thing_id, light)
+    shine = glow(thing_id, light, hour if thing_id == "window" else 12)
     if shine is None:
         return None
     image, up = shine
-    return image, x - image.width // 2 - (5 if up < 0 else 0), FLOOR + 2 if up < 0 else y + 2 - up - image.height // 2
+    return image, x - image.width // 2, FLOOR + 2 if up < 0 else y + 2 - up - image.height // 2
+
+
+def near_light(items: Any, x: int, y: int, light: str) -> str:
+    """晚上放在燈旁邊的東西照得到光。"""
+    if light != NIGHT:
+        return light
+    for name, at, bottom in items:
+        if name in _SHINES and math.hypot(x - at, y - 8 - (bottom + 2 - (BY_ID[name].size[1] + 2 - _SHINES[name]))) < _REACH[name] * .62:
+            return NEAR
+    return NIGHT

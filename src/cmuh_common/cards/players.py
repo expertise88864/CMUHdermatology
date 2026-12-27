@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import math
 import random
+from collections import Counter
 from typing import Any, NamedTuple
 
 from . import bigtwo, pickred, sevens
+from .deck import new_deck
 from .match import Match, points
 
 LEVELS = {"easy": "簡單", "normal": "普通", "hard": "困難"}
@@ -90,6 +92,34 @@ def _bigtwo(game: bigtwo.Game, p: int, level: str, rng: random.Random, friend: F
         game.play(p, min(game.options(p), key=bigtwo.rank_key))
 
 
+def _top(game: bigtwo.Game, p: int, cards: list) -> bool:
+    """看打過的牌就知道，外面沒有人壓得過這張單張或這一對。"""
+    gone = {c for _who, played in game.log for c in played or ()} | set(game.hands[p])
+    above = [c for c in new_deck() if c not in gone and bigtwo.value(c) > bigtwo.value(cards[-1])]
+    return not above if len(cards) == 1 else not any(n >= 2 for n in Counter(c.rank for c in above).values())
+
+
+def _run_out(game: bigtwo.Game, p: int, options: list) -> list | None:
+    """小算記得大牌出過哪些：剩下的牌最多只有一手會被壓過時，先出壓不過的，最後才出那一手。"""
+    hand, ranks = game.hands[p], {}
+    if len(hand) > 7:
+        return None
+    for c in hand:
+        ranks.setdefault(c.rank, []).append(c)
+    groups = [cards[k:k + 2] for cards in ranks.values() for k in range(0, len(cards), 2)]
+    sure = [cards for cards in groups if _top(game, p, cards)]
+    ready = [cards for cards in sure if cards in options]
+    return min(ready, key=bigtwo.rank_key) if ready and len(groups) - len(sure) <= 1 else None
+
+
+def _patient(game: bigtwo.Game, p: int, options: list) -> list | None:
+    """老穩：還沒有人快出完時，五張的牌不拆、A 和 2 先留著；沒有別的就過。"""
+    fives = [c for c in bigtwo.combos(game.hands[p]) if len(c) == 5]
+    keep = set(min(fives, key=bigtwo.rank_key)) if fives else set()
+    spare = [c for c in options if all(x.rank > 2 for x in c) and (len(c) == 5 or not keep & set(c))]
+    return min(spare, key=bigtwo.rank_key) if spare else None
+
+
 def _pick(game: bigtwo.Game, p: int, level: str, rng: random.Random, friend: Friend) -> list | None:
     """這一手出什麼；None = 過。"""
     hand, options = game.hands[p], game.options(p)
@@ -118,12 +148,15 @@ def _pick(game: bigtwo.Game, p: int, level: str, rng: random.Random, friend: Fri
             cards = None                                                      # 拆牌才壓得過、又沒有人快贏：先過
     else:
         cards = game.suggest(p)
+        best = _run_out(game, p, options) if friend.chases > 1 else None
+        if best:
+            return best
         if cards is None and friend.eager > 0 and len(hand) <= 10:           # 阿急：早早就用 2 搶出牌權
             cards = min(options, key=bigtwo.rank_key)
-        elif friend.chases > 1 and fewest <= 2 and game.last is not None and len(game.last[0]) < 5:
-            cards = max(options, key=bigtwo.rank_key)                         # 小算：有人快出完，出最大的擋
-        elif cards is not None and friend.eager < 0 and game.can_pass(p) and fewest > 5 and any(c.rank == 1 for c in cards):
-            cards = None                                                      # 老穩：還早，A 先留著
+        elif friend.chases > 1 and game.last is not None and fewest <= len(game.last[0]) < 5:
+            cards = max(options, key=bigtwo.rank_key)                         # 小算：這一手被接走就有人出完，出最大的擋
+        elif cards is not None and friend.eager < 0 and game.last is not None and fewest > 4:
+            cards = _patient(game, p, options)
     return cards
 
 
@@ -149,18 +182,6 @@ def stakes(match: Match, game: bigtwo.Game, p: int) -> str:
     if match.can_raise(game, p) and (friend.eager <= 0 or len(hand) <= 6) and chance(game, p) >= _RAISE[friend.name]:
         return "raise"
     return ""
-
-
-#: 牌友偶爾說的一句話；沒有的情況就不說
-_LINES = {
-    "阿急": {"raise": "這局我要了，加碼！", "fold": "這把不行，先收。", "big": "先走囉。", "win": "早說了，要快。", "last": "剩一張，看好了。"},
-    "老穩": {"raise": "想了很久，加碼。", "fold": "這手牌不值得。", "big": "留到現在，剛好。", "win": "不急，也會到。", "last": "只剩一張了。"},
-    "小算": {"raise": "算過了，加碼。", "fold": "收手比較划算。", "big": "這張外面沒人壓得過。", "win": "跟我算的一樣。", "last": "還有一張，你猜。"},
-}
-
-
-def line(p: int, what: str) -> str:
-    return _LINES[FRIENDS[(p - 1) % 3].name].get(what, "")
 
 
 # ── 運氣成分高的三種：只有簡單、普通 ──────────────────────────────────

@@ -16,7 +16,9 @@ import random
 from typing import Optional
 
 RULES = (__doc__ or "").split("規則(畫面上的「規則」按鈕顯示同一份):")[1].strip()
-LEVELS = {"easy": "簡單", "normal": "普通"}      # 試過往後多想一步，50 局 24:26 沒有比較強，所以不放「困難」
+LEVELS = {"easy": "簡單", "normal": "普通", "hard": "困難"}
+EASY_PICKS = 10                                   # 簡單：最好的這幾步裡隨便挑
+PLAN, PLAN_WIDE = 3, 5                            # 困難：連自己接下來的三步一起想，每一步留最好的幾種
 MAX_TURNS = 150                                   # 每人最多幾步
 DIRS = ((1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1))
 
@@ -168,28 +170,42 @@ class Game:
                 gap += min(max(abs(c[0] - f[0]), abs(c[1] - f[1]), abs(c[2] - f[2])) for f in free)
         return prog * 10 + worst * 4 - side * 1.2 - gap * 3
 
+    def _ranked(self, seat: int, back: bool = False) -> list:
+        """每一步走完的局面分數,由高到低:[(分數, 起點, 終點)]。`back`:走回上一步的扣分(避免來回晃)。"""
+        board, out = self.board, []
+        last = next(((h[1], h[2]) for h in reversed(self.history) if h[0] == seat), None) if back else None
+        for frm, to, _path in self.moves(seat):
+            board[frm], board[to] = -1, seat
+            out.append((self._score(board, seat) - (8 if (to, frm) == last else 0), frm, to))
+            board[frm], board[to] = seat, -1
+        out.sort(key=lambda t: -t[0])
+        return out
+
+    def _planned(self, seat: int, row: tuple, steps: int) -> float:
+        """走這一步之後,自己再走 `steps - 1` 步最好能到哪裡(當作對手不動)。現在的分數也算一點,一樣好的先走快的。"""
+        score, frm, to = row
+        board = self.board
+        board[frm], board[to] = -1, seat
+        try:
+            if self.finished(seat):
+                return 1e6 * steps
+            if steps == 1:
+                return score
+            return score * .15 + max((self._planned(seat, r, steps - 1) for r in self._ranked(seat)[:PLAN_WIDE]), default=0.0)
+        finally:
+            board[frm], board[to] = seat, -1
+
     def suggest(self, level: Optional[str] = None) -> Optional[tuple]:
         """這一手建議走 (起點, 終點);沒有可走回 None。"""
         level = level or self.level
         seat = self.turn
-        mv = self.moves(seat)
-        if not mv:
+        scored = self._ranked(seat, back=True)
+        if not scored:
             return None
-        board = self.board
-        base = self._score(board, seat)
-        scored = []
-        last = next(((h[1], h[2]) for h in reversed(self.history) if h[0] == seat), None)
-        for frm, to, _path in mv:
-            board[frm], board[to] = -1, seat
-            s = self._score(board, seat) - base
-            if last is not None and (to, frm) == last:  # 不走回上一步(避免來回晃)
-                s -= 8
-            board[frm], board[to] = seat, -1
-            scored.append((s, frm, to))
-        scored.sort(key=lambda t: -t[0])
-        if level == "easy" and self.arrived(seat) < 7:   # 簡單:在前段的好棋裡隨便挑;快到家時照普通收尾(不拖成和局)
-            k = max(1, len(scored) // 3)
-            return self.rng.choice(scored[:k])[1:]
+        if level == "easy" and self.arrived(seat) < 7:   # 簡單:快到家時照普通收尾(不拖成和局)
+            return self.rng.choice(scored[:EASY_PICKS])[1:]
+        if level == "hard":
+            scored = sorted(((self._planned(seat, row, PLAN), *row[1:]) for row in scored[:PLAN_WIDE * 2]), key=lambda t: -t[0])
         best = scored[0][0]
         top = [t for t in scored if t[0] >= best - 1e-9]
         return self.rng.choice(top)[1:]

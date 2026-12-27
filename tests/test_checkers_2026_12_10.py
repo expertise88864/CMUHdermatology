@@ -3,6 +3,7 @@
 import json
 import os
 import random
+import time
 import sys
 
 import pytest
@@ -101,7 +102,7 @@ def test_turn_limit_is_a_draw():
 
 
 @pytest.mark.parametrize("n", [2, 3])
-@pytest.mark.parametrize("level", ["easy", "normal"])
+@pytest.mark.parametrize("level", ["easy", "normal", "hard"])
 def test_computer_games_always_finish_with_a_winner(n, level):
     for seed in range(3):
         g = ck.Game(n, level, random.Random(seed))
@@ -308,3 +309,37 @@ def test_celebration_also_moves_the_tk_fallback_marbles(tk_root, tmp_path, monke
         assert y1 < y0
     finally:
         w.close()
+
+
+def test_the_hard_level_thinks_in_the_background_and_undo_drops_it(tk_root, tmp_path):
+    from cmuh_common.tablegames.checkers_ui import CheckersWindow
+    w = CheckersWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(5))
+    try:
+        w.set_option(level="hard")
+        before = list(w.game.board)
+        w.hint()
+        assert w._thought is not None and w.hint_mv is None and w.hinted
+        w.game.play(*w.game.moves()[0][:2])
+        w.undo()
+        assert w._thought is None and w.game.board == before
+        w.hint()
+        end = time.monotonic() + 20
+        while w.hint_mv is None and time.monotonic() < end:
+            w.win.update()
+        assert w.hint_mv in [m[:2] for m in w.game.moves()] and w.game.board == before
+    finally:
+        w.close()
+
+
+def test_a_long_jump_turns_and_can_pass_over_the_starting_hole():
+    """連跳可以轉彎；自己離開的那個洞是空的，經過它旁邊時不能拿它當跳板。"""
+    g = _empty()
+    start = ck.INDEX[(0, 0, 0)]
+    g.board[start] = 0
+    for cell in ((1, -1, 0), (3, -2, -1)):
+        g.board[ck.INDEX[cell]] = 1
+    reach = ck.moves_from(g.board, start)
+    first, second = ck.INDEX[(2, -2, 0)], ck.INDEX[(4, -2, -2)]
+    assert reach[first] == [start, first] and reach[second] == [start, first, second]
+    g.board[ck.INDEX[(2, -2, 0)]] = 1                              # 落點有子：整條路都不通
+    assert first not in ck.moves_from(g.board, start) and second not in ck.moves_from(g.board, start)

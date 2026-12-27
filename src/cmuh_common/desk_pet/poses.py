@@ -1,4 +1,5 @@
 """小蟎的另外幾個姿勢：捲起來睡、站起來、拿著東西、趴著；還有塞在被窩裡的枕頭（使用者 2026-12-27）。
+坐著、伸懶腰、翻肚子、被拎起來這些在 `poses_play`。
 
 `sprites.render` 依 `Look.pose` 來這裡畫。花色、帽子、衣服和原來的樣子用同一套字元與顏色。純函式。
 """
@@ -57,8 +58,9 @@ def _shine(g: _Grid, x: int, y: int) -> None:
 
 def _face(g: _Grid, look: Look, x: int, y: int, gap: int = 5) -> None:
     mood = look.mood
-    for eye in (x, x + gap):
-        if mood == "sleep":
+    turn, lift = sprites.GAZE.get(look.gaze, (0, 0)) if mood in ("normal", "wow") else (0, 0)
+    for eye in (x + turn, x + gap + turn):
+        if mood in ("sleep", "yawn"):
             for i in range(3):
                 g.set(eye + i, y + 1, "e")
         elif mood == "happy":
@@ -67,11 +69,11 @@ def _face(g: _Grid, look: Look, x: int, y: int, gap: int = 5) -> None:
             g.set(eye + 2, y + 1, "e")
         else:
             for j in range(3):
-                g.set(eye, y + j, "e")
-                g.set(eye + 1, y + j, "e")
+                g.set(eye, y + lift + j, "e")
+                g.set(eye + 1, y + lift + j, "e")
             if mood != "wow":
-                g.set(eye, y, "w")
-                g.set(eye + 1, y + 2, "w")
+                g.set(eye, y + lift, "w")
+                g.set(eye + 1, y + lift + 2, "w")
     for cheek in (x - 1, x, x + gap + 2, x + gap + 3):
         if g.pt(cheek, y + 3) == 1:
             g.set(cheek, y + 3, "p")
@@ -81,6 +83,9 @@ def _face(g: _Grid, look: Look, x: int, y: int, gap: int = 5) -> None:
         g.set(mouth + 1, y + 3, "m")
         g.set(mouth, y + 4, "t")
         g.set(mouth + 1, y + 4, "m")
+    elif mood == "yawn":
+        for dx, dy, c in ((0, 2, "m"), (1, 2, "m"), (-1, 3, "m"), (0, 3, "t"), (1, 3, "t"), (2, 3, "m"), (-1, 4, "m"), (0, 4, "t"), (1, 4, "t"), (2, 4, "m"), (0, 5, "m"), (1, 5, "m")):
+            g.set(mouth + dx, y + dy, c)
     elif mood == "sad":
         g.set(mouth, y + 3, "m")
         g.set(mouth + 1, y + 3, "m")
@@ -268,3 +273,7 @@ def hand(look: Look) -> tuple[int, int]:
 
 PILLOW_COLOURS = {"7": "#f4efe4", "8": "#ddd3c2", "9": "#e9c9cf", "o": "#6b5647"}
 DRAW = {CURL: curl, STAND: stand, HOLD: stand, PILLOW: pillow}
+
+from . import poses_play  # noqa: E402 — 那邊要用上面這些畫法
+
+DRAW.update(poses_play.DRAW)

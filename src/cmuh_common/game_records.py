@@ -167,8 +167,8 @@ def rows(conf_path: Callable[[str], str]) -> list:
     return out
 
 
-MURALS = ("snow", "sea", "garden", "deep")           # 等於 nonogram_pictures.murals() 的代號；從那邊讀要先載入全部的圖
-ENDINGS = 69                                        # 等於 romance.engine.ALL_ENDING_COUNT；從那邊讀要載入全部劇本，太慢
+MURALS = ("snow", "sea", "garden", "deep", "market", "train", "window", "space")  # 等於 nonogram_pictures.murals() 的代號；從那邊讀要先載入全部的圖
+ENDINGS = 74                                        # 等於 romance.engine.ALL_ENDING_COUNT；從那邊讀要載入全部劇本，太慢
 
 
 def short(conf_path: Callable[[str], str]) -> dict[str, str]:
@@ -179,14 +179,19 @@ def short(conf_path: Callable[[str], str]) -> dict[str, str]:
         if win or loss:
             out[game_id] = f"贏 {win}　輸 {loss}" + (f"　{streak} 連勝" if streak >= 2 else "")
 
+    generic = _load(conf_path(GENERIC_FILE)) or {}
     for game_id in GENERIC_GAMES:
-        row = _d((_load(conf_path(GENERIC_FILE)) or {}).get(game_id))
+        row = _d(generic.get(game_id))
         if game_id in ("sudoku", "nonogram"):
             if _int(row.get("win")):
                 out[game_id] = f"完成 {_int(row.get('win'))} 題"
         elif game_id == "dinner":
             if _int(row.get("win")):
                 out[game_id] = f"破了 {_int(row.get('win'))} 件"
+        elif game_id == "xiangqi" and not (_int(row.get("win")) or _int(row.get("loss"))):
+            solved = len(_d((_load(conf_path(GENERIC_FILE)) or {}).get("xiangqi_book")))
+            if solved:
+                out[game_id] = f"殘局解開 {solved} 題"
         elif game_id != "slots":
             won(game_id, _int(row.get("win")), _int(row.get("loss")), _int(row.get("streak")))
     mines = _load(conf_path("minesweeper_stats.json")) or {}
@@ -204,7 +209,7 @@ def short(conf_path: Callable[[str], str]) -> dict[str, str]:
 
 
 def wins(conf_path: Callable[[str], str]) -> dict[str, int]:
-    """每個遊戲贏了幾次；戀愛遊戲是看過幾種結局。讀不到的當作 0。"""
+    """每個遊戲贏了幾次；戀愛遊戲是看過幾種結局，`feats` 是換禮物的成就加段位。讀不到的當作 0。"""
     rows = _load(conf_path(GENERIC_FILE)) or {}
     out = {game_id: _int(_d(rows.get(game_id)).get("win")) for game_id in GENERIC_GAMES if game_id != "hideseek"}
     out["minesweeper"] = _int((_load(conf_path("minesweeper_stats.json")) or {}).get("won"))
@@ -214,17 +219,30 @@ def wins(conf_path: Callable[[str], str]) -> dict[str, int]:
     out["romance"] = len({e for e in endings if isinstance(e, str)}) if isinstance(endings, list) else 0
     pics = _d(_d((_load(conf_path("puzzles.json")) or {}).get("nonogram")).get("pics"))
     out |= {f"mural_{key}": int(all(f"{key}{k}" in pics for k in range(6))) for key in MURALS}
-    out["feats"] = len(game_feats.earned(os.path.dirname(conf_path(GENERIC_FILE))))
+    out["feats"] = game_feats.score(len(game_feats.earned(os.path.dirname(conf_path(GENERIC_FILE)))), out)
     return out
 
 
+def daily_history(conf_path: Callable[[str], str]) -> dict[str, dict[str, float]]:
+    """每日一題做完的日子：{遊戲: {日期: 幾秒}}；不計時的、用了提示才做完的是 -1。`game_launcher.DAILY` 的每一個遊戲都要有。"""
+    records, puzzles = _load(conf_path(GENERIC_FILE)) or {}, _load(conf_path("puzzles.json")) or {}
+    out = {game_id: dict.fromkeys(_d(records.get(f"{game_id}_book")), -1.0) for game_id in ("dinner", "xiangqi")}
+    for game_id, front in (("sudoku", ""), ("nonogram", "d10|")):
+        puzzle = _d(puzzles.get(game_id))
+        out[game_id] = {key[len(front):]: -1.0 for key in _d(puzzle.get("days")) if key.startswith(front)} | _timed(puzzle.get("daily"), front)
+    out["minesweeper"] = _timed((_load(conf_path("minesweeper_stats.json")) or {}).get("daily"))
+    return out
+
+
+def _timed(days: object, front: str = "") -> dict[str, float]:
+    return {key[len(front):]: float(secs) for key, secs in _d(days).items() if key.startswith(front) and isinstance(secs, (int, float)) and secs > 0}
+
+
+def dinner_food(conf_path: Callable[[str], str], day: str) -> str:
+    """晚宴那一天被偷吃的菜；還沒破案是空字串。"""
+    return str(_d(_d((_load(conf_path(GENERIC_FILE)) or {}).get("dinner_book")).get(day)).get("food", ""))
+
+
 def daily_seconds(conf_path: Callable[[str], str], game_id: str, day: str) -> float:
-    """今天的每日一題花了幾秒；還沒完成是 0，完成了但不計時的是 -1。"""
-    if game_id == "dinner":
-        return -1.0 if day in _d((_load(conf_path(GENERIC_FILE)) or {}).get("dinner_book")) else 0.0
-    if game_id == "minesweeper":
-        value = _d((_load(conf_path("minesweeper_stats.json")) or {}).get("daily")).get(day)
-    else:
-        daily = _d(_d((_load(conf_path("puzzles.json")) or {}).get(game_id)).get("daily"))
-        value = daily.get(day if game_id == "sudoku" else f"d10|{day}")
-    return float(value) if isinstance(value, (int, float)) and value > 0 else 0.0
+    """今天的每日一題花了幾秒；還沒完成是 0，完成了但沒有時間的是 -1。"""
+    return daily_history(conf_path)[game_id].get(day, 0.0)

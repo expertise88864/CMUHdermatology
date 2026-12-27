@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """休閒小遊戲的結果卡：一局結束時從下面升起來，桌面留著看得見，所有小遊戲共用（使用者 2026-12-09、2026-12-27）。
 
-  - 贏：金色獎章、中間一小把紙片；輸：不變暗、不裂字、不下雨，說一句話就好；和局：一樣是一張卡。
+  - 贏：金色獎章、中間一小把紙片，升段、破紀錄、拿到成就時多一點；輸：不變暗、不裂字、不下雨，說一件這局做得好的事
+    （`game_praise`）；和局：一樣是一張卡。
   - 最後一步先讓你看清楚（延遲約半秒）；卡片 0.22 秒到位，1.4 秒後完全靜止。
   - 「再來一局」（Enter）直接開新局；「看看盤面」（或點卡片以外）收成頂端的小橫幅，點一下一樣開新局。
   - 拉霸、數織塗滿一行這種連續的事用 compact：爆一下就走，不擋操作。
@@ -22,7 +23,7 @@ FONT = "Microsoft JhengHei UI"
 TICK_MS = 16
 RISE = .22                               # 卡片升上來的秒數
 LASTS = 1.4                              # 紙片多久落完；之後靜止
-PAPERS = 24
+PAPERS, FEW_PAPERS, MANY_PAPERS = 24, 14, 36         # 連勝；平常贏一局；升段、新紀錄、成就
 REACH = 180                              # 紙片只在卡片上方左右這麼寬（底座標）：只重畫一小塊
 TITLES = {"win": "勝利！", "loss": "惜敗", "draw": "和局"}
 CHEER = ("差一點點，下一局扳回來。", "深呼吸，換個開局試試看。", "這局學到一招。", "運氣留給下一局。")
@@ -52,6 +53,9 @@ class ResultFx:
         self.win, self.cv = win, cv
         self.on_again = on_again
         self.again_text = again_text
+        self.host: Any = getattr(on_again, "__self__", None)       # 遊戲視窗：看有沒有升段、這局哪裡打得好
+        self.praise = ""
+        self._known = True                         # 升段、好事查過了嗎
         self.state: Optional[str] = None           # None / "full" / "mini" / "compact"
         self.result = self.title = self.detail = ""
         self.badges: list[str] = []
@@ -94,6 +98,10 @@ class ResultFx:
         self.badges = [b for b in (badges or []) if b]
         self._compact = compact
         self._look = look                           # （按鈕文字, 動作）：取代「看看盤面」
+        self._known = compact
+        if delay_ms >= 200 and not compact:         # 趁你還在看最後一步，分兩次先查戰績、把字型和卡片備好，出來時就不頓
+            self._after(delay_ms // 3, self._learn)
+            self._after(delay_ms * 2 // 3, self._rehearse)
         self._after(max(0, delay_ms), self._start)
 
     def minimize(self) -> None:
@@ -155,13 +163,8 @@ class ResultFx:
 
     # ── 流程 ──
     def _start(self) -> None:
-        if self._detail_fn is not None:
-            try:
-                self.detail = self._detail_fn() or self.detail
-            except Exception:  # noqa: BLE001
-                pass
-        if not self.detail and self.result == "loss":
-            self.detail = self.rng.choice(CHEER)
+        self._learn()
+        self._fill_detail()
         self.state = "compact" if self._compact else "full"
         self._began = time.monotonic()
         still = _calm()
@@ -170,6 +173,38 @@ class ResultFx:
             self._make_parts()
         self.redraw()
         self._after(TICK_MS, self._tick)
+
+    def _learn(self) -> None:
+        """有沒有升段；輸的話，這局哪件事做得好。一局只查一次。"""
+        if self._known:
+            return
+        self._known, self.praise = True, ""
+        for size, bold in ((30, True), (12.5, True), (12.5, False), (13.5, False)):       # 字型第一次用要載入
+            self.cv.delete(self.cv.create_text(0, -999, text=f"{self.title}（Enter）", font=self._font(size, bold)))
+        if self.result == "win":
+            self._photo("medal", _medal, max(24, round(52 * self._u())))
+        if self.host is None:
+            return
+        from . import game_feats, game_praise
+        if rank := game_feats.risen(self.host):
+            self.badges.insert(0, rank)
+        if self.result == "loss":
+            self.praise = game_praise.said(self.host)
+
+    def _fill_detail(self) -> None:
+        if self._detail_fn is not None:
+            try:
+                self.detail = self._detail_fn() or self.detail
+            except Exception:  # noqa: BLE001
+                pass
+        if not self.detail and not self.praise and self.result == "loss":
+            self.detail = self.rng.choice(CHEER)
+
+    def _rehearse(self) -> None:
+        """先排一次卡片再拿掉：紙和字型都進了快取，真的出現時只剩下擺上去。"""
+        self._fill_detail()
+        self._draw_card()
+        self._clear()
 
     def _tick(self) -> None:
         if self.state not in ("full", "compact"):
@@ -275,9 +310,12 @@ class ResultFx:
             cv.create_image(x1 - 10 * u, (y1 + y2) / 2, image=medal, anchor="e", tags=tags)
         y = y2 + 6 * u
         if self.badges:
-            y = self._draw_badges(cx, y, u, tags)
+            y = self._draw_badges(cx, y, u, wide - pad * 2, tags)
         if self.detail:
             item = cv.create_text(cx, y, text=self.detail, fill=SOFT, width=wide - pad * 2, justify="center", font=self._font(12.5), anchor="n", tags=tags)
+            y = cv.bbox(item)[3] + 6 * u
+        if self.praise:
+            item = cv.create_text(cx, y, text=self.praise, fill=INK, width=wide - pad * 2, justify="center", font=self._font(13.5), anchor="n", tags=tags)
             y = cv.bbox(item)[3] + 6 * u
         y += 8 * u
         tall = y + 40 * u + pad
@@ -298,16 +336,24 @@ class ResultFx:
         self._room = h - top + margin
         cv.move("fx_card", 0, top + self._room * self._down)
 
-    def _draw_badges(self, cx: float, y: float, u: float, tags: tuple) -> float:
-        font = self._font(10.5, True)
-        wides = [self._text_w(b, font) + 20 * u for b in self.badges]
-        x = cx - (sum(wides) + 8 * u * (len(wides) - 1)) / 2
-        for text, one in zip(self.badges, wides, strict=True):
-            proud = "連勝" in text or "新紀錄" in text
-            self._pill(x, y, x + one, y + 24 * u, "#fbf0d6" if proud else "#f3eee4", GOLD if proud else EDGE, tags)
-            self.cv.create_text(x + one / 2, y + 12 * u, text=text, fill="#80520f" if proud else SOFT, font=font, tags=tags)
-            x += one + 8 * u
-        return y + 32 * u
+    def _draw_badges(self, cx: float, y: float, u: float, room: float, tags: tuple) -> float:
+        """一排放不下就換下一排。"""
+        font, gap = self._font(10.5, True), 8 * u
+        rows: list[list[tuple[str, float]]] = [[]]
+        for text in self.badges:
+            one = self._text_w(text, font) + 20 * u
+            if rows[-1] and sum(wide + gap for _text, wide in rows[-1]) + one > room:
+                rows.append([])
+            rows[-1].append((text, one))
+        for row in rows:
+            x = cx - (sum(wide + gap for _text, wide in row) - gap) / 2
+            for text, one in row:
+                proud = _proud(text)
+                self._pill(x, y, x + one, y + 24 * u, "#fbf0d6" if proud else "#f3eee4", GOLD if proud else EDGE, tags)
+                self.cv.create_text(x + one / 2, y + 12 * u, text=text, fill="#80520f" if proud else SOFT, font=font, tags=tags)
+                x += one + gap
+            y += 32 * u
+        return y
 
     def _rise(self, t: float) -> None:
         """先快後慢升到位。"""
@@ -350,9 +396,10 @@ class ResultFx:
         w, h = self._size()
         u, rng = self._u(), self.rng
         y = h * (.62 if self.state == "full" else .40)
+        count = MANY_PAPERS if any("連勝" not in b for b in self.badges if _proud(b)) else PAPERS if self.badges or self._compact else FEW_PAPERS
         self._parts = [{"x": w / 2 + rng.uniform(-40, 40) * u, "y": y, "vx": rng.uniform(-REACH, REACH) * u / LASTS, "vy": -rng.uniform(260, 480) * u,
                         "spin": rng.uniform(4, 11), "a": rng.uniform(0, math.pi), "s": rng.uniform(5, 8) * u,
-                        "c": PIECES[k % len(PIECES)], "item": None} for k in range(PAPERS)]
+                        "c": PIECES[k % len(PIECES)], "item": None} for k in range(count)]
 
     def _quad(self, p: dict, t: float) -> list[float]:
         x, y = p["x"] + p["vx"] * t, p["y"] + p["vy"] * t + 520 * self._u() * t * t / 2
@@ -382,6 +429,11 @@ class ResultFx:
                 return None
             self._cache[key] = got
         return got[1]
+
+
+def _proud(badge: str) -> bool:
+    """值得多灑一點紙片的：連勝、新紀錄、成就、升段。"""
+    return any(word in badge for word in ("連勝", "新紀錄", "成就：")) or badge.endswith("段")
 
 
 def _sheet(wide: int, tall: int, margin: int, round_: int, bar: str) -> Any:

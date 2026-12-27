@@ -11,7 +11,8 @@ from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import album, catalog, furniture, guests, living, model, nature, nest, showcase, sprites, talk, trip_art, trip_book
+from . import album, catalog, furniture, guests, keepsakes, living, model, nature, nest, showcase, sprites, talk, trip_art, trip_book, trip_map
+from .album_view import AlbumBook
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
@@ -30,7 +31,7 @@ def _look(ctl: Any, pet: model.Pet, mood: str = "", **wear: str) -> sprites.Look
 
 def _visitor(guest: guests.Guest) -> model.Pet:
     """客人暫時的身分：只給畫面用，不放進存檔。"""
-    return model.Pet(id=-1 - guests.GUESTS.index(guest), name=guest.name, stage=catalog.ADULT, variety=guest.variety, outfit=dict(guest.wear),
+    return model.Pet(id=-1 - [*guests.GUESTS, *guests.LOCALS].index(guest), name=guest.name, stage=catalog.ADULT, variety=guest.variety, outfit=dict(guest.wear),
                      nature=guest.nature)
 
 
@@ -74,6 +75,7 @@ class _Resident:
         self.blink = False
         self.base = self.level = feet           # 平常走路時腳在第幾列、現在要走到第幾列（用家具時會走過去）
         self.use, self.there = "", False        # 要去用哪一件家具、已經到了沒有
+        self.curious = ""                       # 正要走去看的小東西
 
 
 class NestWindow:
@@ -93,12 +95,14 @@ class NestWindow:
         self.room.pack()
         self.note = _label(body, fonts, 13, quiet=True)
         self.note.pack(anchor="w", pady=(fonts.px(8), fonts.px(12)))
-        self.tabs = _Choices(body, {"furniture": "", "walls": ""}, "furniture", lambda: self._shelf(top=True))
+        self.tabs = _Choices(body, {"furniture": "", "small": "", "walls": ""}, "furniture", lambda: self._shelf(top=True))
         self.tabs.pack(anchor="w", pady=(0, fonts.px(10)))
         self.shelf = Shelf(body, fonts, self.pick, lines=2)
         self.shelf.pack(fill="both", expand=True)
         self._photos: dict[Any, Any] = {}
         self._drag: tuple[str, float, float] | None = None
+        self._from: tuple[int, int] = 0, 0                             # 從哪裡按下去的：沒拖動就是「點一下」
+        self._told = ""                                                # 說明列現在講的是哪件小東西
         self._bubble = 0
         self._step = 0
         self._marks: list[tuple[int, float, float, int]] = []          # 飄著的小符號：（畫布編號, x, y, 還剩幾格時間）
@@ -107,6 +111,10 @@ class NestWindow:
         places = nest.spread(len(self.state.pets))
         self.residents = [_Resident(p, places[n], nest.FEET + n % 2, False) for n, p in enumerate(self.state.pets)]
         self.residents += [_Resident(p, 24 + n * 60, 50, True) for n, p in enumerate(away)]
+        came = guests.bring(self.state, self._today())
+        self._news = "　".join(f"{one.guest.name}帶了「{one.gift.name}」來。" for one in came)
+        if came:
+            ctl.mark()
         if guest := guests.visiting(self.state, self._today()):
             self.residents.append(_Resident(_visitor(guest), furniture.ROOM_W - 26, nest.FEET - 4, False, guest))
             _label(head, fonts, 14, text=f"今天{guest.name}來作客").pack(side="right", pady=(fonts.px(4), 0))
@@ -114,7 +122,7 @@ class NestWindow:
         self.room.bind("<Button-1>", self._press)
         self.room.bind("<B1-Motion>", self._pull)
         self.room.bind("<ButtonRelease-1>", self._drop)
-        self.room.bind("<Double-Button-1>", lambda e: self._away(self._thing_at(e)))
+        self.room.bind("<Double-Button-1>", self._twice)
         self.room.bind("<Button-3>", lambda e: self._away(self._thing_at(e)))
         self.draw()
         self._shelf()
@@ -135,6 +143,7 @@ class NestWindow:
 
     # ── 家具 ──
     def pick(self, thing_id: str) -> None:
+        self._told = thing_id if self.tabs.value.get() == "small" else ""
         if self.tabs.value.get() == "walls":
             nest.set_wall(self.state, thing_id)
         elif not nest.take_away(self.state, thing_id):
@@ -142,7 +151,7 @@ class NestWindow:
         self._changed()
 
     def _away(self, thing_id: str) -> None:
-        self._drag = None
+        self._drag, self._told = None, ""
         if thing_id and nest.take_away(self.state, thing_id):
             self._changed()
 
@@ -169,26 +178,54 @@ class NestWindow:
                     return
                 if tag.startswith("thing:"):
                     x, y = self.room.coords(item)
-                    self._drag = tag[6:], x - event.x, y - event.y
+                    self._drag, self._from = (tag[6:], x - event.x, y - event.y), (event.x, event.y)
                     return
 
+    def _twice(self, event: Any) -> None:
+        """連點兩下收起家具；小東西點一下是看說明，剛點完就拖也不能收掉。"""
+        name = self._thing_at(event)
+        if name and nest.is_small(name):
+            self._press(event)
+        else:
+            self._away(name)
+
     def _pull(self, event: Any) -> None:
-        if self._drag is None:
+        if self._drag is None or abs(event.x - self._from[0]) + abs(event.y - self._from[1]) < 4:
             return
+        self._from = -99, -99                                   # 開始拖了
         name, dx, dy = self._drag
-        spot = nest.move(self.state, name, round((event.x + dx) / self.k), round((event.y + dy) / self.k) - 2)
-        if spot:
-            self.room.coords(f"thing:{name}", spot[0] * self.k, (spot[1] + 2) * self.k)
-            self._shine(name, *spot)
+        riders = nest.riders(self.state, name)
+        if nest.move(self.state, name, round((event.x + dx) / self.k), round((event.y + dy) / self.k) - 2):
+            self._follow([name, *riders])
             for one in self.residents:
                 if one.use == name:
                     self._leave(one)
             self._stack()
 
+    def _follow(self, names: list[str]) -> None:
+        """這幾件搬到存檔裡現在的位置。"""
+        for name, x, y in self.state.nest["items"]:
+            if name in names:
+                self.room.coords(f"thing:{name}", x * self.k, (y + 2) * self.k)
+                self._shine(name, x, y)
+
     def _drop(self, _event: Any) -> None:
-        if self._drag is not None:
-            self._drag = None
-            self.ctl.mark()
+        if self._drag is None:
+            return
+        name, moved, self._drag = self._drag[0], self._from == (-99, -99), None
+        if not moved:
+            self._tell(name)
+            return
+        nest.settle(self.state, name)
+        self._relight()
+        self._follow([name])
+        self._stack()
+        self.ctl.mark()
+
+    def _tell(self, name: str) -> None:
+        """點一下小東西：下面那行說它從哪裡來。"""
+        self._told = name if nest.is_small(name) else ""
+        self._hint()
 
     # ── 陪伴 ──
     def pat(self, resident: _Resident) -> None:
@@ -281,6 +318,10 @@ class NestWindow:
         """想好下一步去哪裡：找一件沒有人在用的家具，或隨便走走。"""
         self._leave(one)
         one.wait = 0
+        lying = [row for row in self.state.nest["items"] if nest.is_small(row[0]) and 14 < row[1] < furniture.ROOM_W - 14]
+        if lying and random.random() < .25:                     # 走去看看某件小東西
+            one.curious, one.goal, _y = random.choice(lying)
+            return
         taken = {other.use for other in self.residents if other is not one}
         one.use = living.choose(self.state.nest["items"], taken, one.pet.nature, self._light)
         if spot := self._spot(one):
@@ -292,6 +333,11 @@ class NestWindow:
         pace = nature.BY_ID[one.pet.nature].pace
         if not one.use:
             one.wait = random.uniform(15, 50) * pace
+            if one.curious and nest.placed(self.state.nest, one.curious):
+                one.wait += 20
+                if not self._bubble:
+                    self._say(one, self._remark(one, one.curious))
+            one.curious = ""
             return
         spot = self._spot(one)
         if spot is None:
@@ -302,18 +348,40 @@ class NestWindow:
         if not self._bubble and random.random() < .4:
             self._say(one, living.USES[one.use].line)
 
+    def _remark(self, one: _Resident, name: str) -> str:
+        """站在小東西前面說的一句。"""
+        kind, _, item = name.partition(":")
+        if kind == "gift":
+            mine = one.guest is not None and one.guest.id == keepsakes.GIVER[item]
+            return "你有擺出來耶" if mine else f"這是{guests.person(keepsakes.GIVER[item]).name}送的"
+        where = trip_book.PLACE[trip_book.THING[item].place].name
+        return f"這是{where}的耶" if one.guest else random.choice((f"我在{where}撿的", "這個是我選的", f"下次還想去{where}"))
+
     def _leave(self, one: _Resident) -> None:
         if one.there:
             one.wait = min(one.wait, 1)
-        one.use, one.there, one.level = "", False, one.base
+        one.use, one.there, one.level, one.curious = "", False, one.base, ""
 
     def _liven(self) -> None:
         """魚游、時鐘走、電玩和聖誕樹閃：換那一張圖。"""
         now, used = self.ctl._now(), {one.use for one in self.residents if one.there and living.USES[one.use].way in (living.IN, living.PEEK)}
-        for name, _x, _y in self.state.nest["items"]:
-            beat = furniture.beat_of(name, self._step // _BEAT, now.hour, now.minute)
-            if beat >= 0 and name not in used:
-                self.room.itemconfigure(f"thing:{name}", image=self._photo(("thing", name, self._light, beat), furniture.lit_picture(name, self._light, beat)))
+        for row in self.state.nest["items"]:
+            beat = nest.beat_of(self.state.nest, row[0], self._step // _BEAT, now.hour, now.minute)
+            if beat >= 0 and row[0] not in used:
+                self._show(row, beat)
+
+    def _show(self, row: list, beat: int = -1) -> None:
+        """換上這件東西現在該有的圖；晚上在燈旁邊的比較亮。"""
+        light = furniture.near_light([i for i in self.state.nest["items"] if i[0] != row[0] or row[0] == "feast"], row[1], row[2], self._light)
+        self.room.itemconfigure(f"thing:{row[0]}", image=self._photo(("thing", row[0], light, beat), nest.shown(row, light, beat)))
+
+    def _relight(self) -> None:
+        """搬完家具：晚上誰照得到燈光會變。"""
+        if self._light == furniture.NIGHT:
+            for row in self.state.nest["items"]:
+                if row[0] != album.FRAME:
+                    self._show(row)
+            self._liven()
 
     def _float(self, one: _Resident, mark: str) -> None:
         if not mark or one.pet.stage == 0:
@@ -355,9 +423,10 @@ class NestWindow:
             if name == album.FRAME:
                 photo = album.hanging(self.state)
                 shown = self._photo(("frame", photo and photo["key"], self._light), album.framed(photo, k, self._light), ready=True)
+                cv.create_image(x * k, (y + 2) * k, anchor="s", tags=f"thing:{name}", image=shown)
             else:
-                shown = self._photo(("thing", name, self._light), furniture.lit_picture(name, self._light))
-            cv.create_image(x * k, (y + 2) * k, anchor="s", tags=f"thing:{name}", image=shown)
+                cv.create_image(x * k, (y + 2) * k, anchor="s", tags=f"thing:{name}")
+                self._show([name, x, y])
             cv.create_image(0, 0, anchor="nw", tags=("glow", f"glow:{name}"))
             self._shine(name, x, y)
         for n, one in enumerate(self.residents):
@@ -368,9 +437,10 @@ class NestWindow:
 
     def _shine(self, name: str, x: int, y: int) -> None:
         """窗戶照進來的陽光、晚上檯燈的光，跟著家具走。"""
-        spot = furniture.glow_spot(name, self._light, x, y)
+        hour = self.ctl._now().hour if name == "window" else 0
+        spot = furniture.glow_spot(name, self._light, x, y, hour)
         if spot is not None:
-            self.room.itemconfigure(f"glow:{name}", image=self._photo(("glow", name, self._light), spot[0]))
+            self.room.itemconfigure(f"glow:{name}", image=self._photo(("glow", name, self._light, hour), spot[0]))
             self.room.coords(f"glow:{name}", spot[1] * self.k, spot[2] * self.k)
 
     def _place(self, n: int, one: _Resident) -> None:
@@ -396,9 +466,11 @@ class NestWindow:
     def _stack(self) -> None:
         self.room.tag_lower("glow")
         self.room.tag_lower("wall")
-        order = [(nest.depth(row), f"thing:{row[0]}") for row in self.state.nest["items"]]
+        order: list[tuple[Any, str]] = [(nest.depth(row, self.state.nest), f"thing:{row[0]}") for row in self.state.nest["items"]]
         deep = {row[0]: row[2] for row in self.state.nest["items"]}
-        order += [((2, max(one.feet, deep.get(one.use, 0)) + .5 if one.there else one.feet), f"pet:{n}") for n, one in enumerate(self.residents)]   # 用家具的畫在前面
+        order += [((2, max(one.feet, deep.get(one.use, 0)) + .5 if one.there else one.feet, 0), f"pet:{n}") for n, one in enumerate(self.residents)]   # 用家具的畫在前面
+        if self._drag is not None and nest.is_small(self._drag[0]):
+            order.append(((9, 0, 0), f"thing:{self._drag[0]}"))                         # 手上拿著的在最前面
         for _depth, tag in sorted(order):
             self.room.tag_raise(tag)
         for tag in ("mark", "bubble"):
@@ -409,7 +481,12 @@ class NestWindow:
         today, state = self._today(), self.state
         for kind, things, name in (("furniture", furniture.THINGS, "家具"), ("walls", furniture.WALLS, "背景")):
             self.tabs.buttons[kind].configure(text=f"{name} {sum(state.has(kind, t.id) for t in things)}/{len(things)}")
+        have = keepsakes.have(state)
+        self.tabs.buttons["small"].configure(text=f"小東西 {len(have)}/{len(keepsakes.ALL)}")
         kind = self.tabs.value.get()
+        if kind == "small":
+            self._smalls(have, top)
+            return
         entries = []
         for thing in furniture.THINGS if kind == "furniture" else furniture.WALLS:
             picture = furniture.picture(thing.id) if kind == "furniture" else _swatch(thing.id)
@@ -417,12 +494,42 @@ class NestWindow:
                 on = nest.placed(state.nest, thing.id) if kind == "furniture" else state.nest["wall"] == thing.id
                 entries.append(Entry(thing.id, thing.name, ("擺出來了" if kind == "furniture" else "使用中") if on else "點一下擺出來" if kind == "furniture" else "點一下換上", picture, on))
             else:
-                have = min(thing.need, thing.count(state, today))
-                note = f"{thing.how}\n{have}/{thing.need}" if thing.need > 1 else thing.how
-                entries.append(Entry(thing.id, thing.name, note, picture, locked=True, done=have / thing.need))
+                done = min(thing.need, thing.count(state, today))
+                note = f"{thing.how}\n{done}/{thing.need}" if thing.need > 1 else thing.how
+                entries.append(Entry(thing.id, thing.name, note, picture, locked=True, done=done / thing.need))
         self.shelf.fill(sorted(entries, key=lambda e: (e.locked, -e.done)), top=top)
-        self.note.configure(text="家具可以拖到喜歡的位置，按右鍵收起來。點小蟎可以摸摸牠。" + (
-            "相框的照片在圖鑑的「相簿」裡換。" if nest.placed(state.nest, album.FRAME) else ""))
+        self._hint()
+
+    def _smalls(self, have: dict[str, str], top: bool) -> None:
+        """旅行撿的、朋友送的，最近拿到的在前面；還沒拿到的只說從哪裡來。"""
+        entries = []
+        for name in sorted(have, key=lambda n: have[n], reverse=True):
+            on = nest.placed(self.state.nest, name)
+            entries.append(Entry(name, keepsakes.find(name).name, "擺出來了" if on else keepsakes.origin(name), nest.small(keepsakes.find(name).rows), on))
+        for place in trip_book.PLACES:
+            left = sum(t.place == place.id and keepsakes.key("trip", t.id) not in have for t in trip_book.THINGS)
+            if left:
+                entries.append(Entry(f"more:{place.id}", "？？？", f"{place.name}還有 {left} 樣", nest.small(trip_art.STORY_ROWS), locked=True))
+        for who in (*guests.GUESTS, *guests.LOCALS):
+            left = sum(keepsakes.key("gift", g.id) not in have for g in keepsakes.GIFTS[who.id])
+            if left and any(keepsakes.key("gift", g.id) in have for g in keepsakes.GIFTS[who.id]):
+                entries.append(Entry(f"more:{who.id}", "？？？", f"{who.name}下次再帶", nest.small(trip_art.STORY_ROWS), locked=True))
+        self.shelf.fill(entries, top=top)
+        self._hint()
+
+    def _hint(self) -> None:
+        """下面那行字：剛點的小東西、朋友帶來的，不然就是怎麼操作。"""
+        told = keepsakes.find(self._told) if self._told else None
+        if told is not None:
+            text = f"{told.name}（{keepsakes.origin(self._told)}）：{told.text}"
+        elif self._news:
+            text = f"{self._news}在下面的「小東西」裡，點一下就擺出來。"
+        elif self.tabs.value.get() == "small":
+            text = "小東西可以放在層板、展示櫃、書架、冰箱上，也可以放地上。點一下看它從哪裡來，按右鍵收起來。"
+        else:
+            text = "家具可以拖到喜歡的位置，按右鍵收起來。點小蟎可以摸摸牠。" + (
+                "相框的照片在圖鑑的「相簿」裡換。" if nest.placed(self.state.nest, album.FRAME) else "")
+        self.note.configure(text=text)
 
 
 def _swatch(wall_id: str) -> Any:
@@ -542,7 +649,7 @@ class DexDialog:
     def __init__(self, ctl: Any, tab: str = "varieties") -> None:
         self.ctl, self.state = ctl, ctl.state
         ctl.remember()
-        self.win, self.fonts, body = _window(ctl, "小蟎圖鑑", 960, 660)
+        self.win, self.fonts, body = _window(ctl, "小蟎圖鑑", 1020, 760)
         fonts, (have, total) = self.fonts, model.dex_progress(self.state)
         head = ttk.Frame(body)
         head.pack(fill="x", pady=(0, fonts.px(12)))
@@ -557,8 +664,8 @@ class DexDialog:
         self.tabs.pack(anchor="w", pady=(0, fonts.px(14)))
         for kind, button in self.tabs.buttons.items():
             if kind not in ("album", "family"):
-                cards = self._cards(kind)
-                button.configure(text=f"{button.cget('text')} {sum(not c.entry.locked for c in cards)}/{len(cards)}")
+                got, every = self._count(kind)
+                button.configure(text=f"{button.cget('text')} {got}/{every}")
         self.pages = ttk.Frame(body)
         self.pages.columnconfigure(1, weight=1)
         self.pages.rowconfigure(0, weight=1)
@@ -575,7 +682,20 @@ class DexDialog:
         self.who.configure(foreground="#B5525F")
         self.hang = ttk.Button(side, text="掛到小窩的牆上", command=self._hang)
         self.shelf = Shelf(self.pages, fonts, self.pick, wide=118, tall=84, lines=0, any_card=True)
-        self.photos = Shelf(self.pages, fonts, self.pick, wide=150, tall=showcase.TALL * 3, any_card=True)
+        self.photos = AlbumBook(self.pages, fonts, self.pick)
+        self.journeys = ttk.Frame(self.pages)
+        room = min(fonts.px(660), self.win.winfo_width() - wide - fonts.px(60)) if self.win.winfo_width() > 400 else fonts.px(660)
+        self.map = trip_map.TripMap(self.journeys, fonts, max(3, room // trip_map.WIDE), self._visit)
+        self.map.pack(anchor="w")
+        line = ttk.Frame(self.journeys)
+        line.pack(fill="x", pady=(fonts.px(10), fonts.px(8)))
+        self.kept = _Choices(line, {"found": "", "heard": ""}, "found", lambda: self._fill(top=True))
+        self.kept.pack(side="left")
+        self.wish = ttk.Button(line, command=self._wish)
+        self.wish.pack(side="right")
+        self.found = Shelf(self.journeys, fonts, self.pick, wide=118, tall=84, lines=0, any_card=True)
+        self.notes = ui_layout.ScrollArea(self.journeys, widest=2000)
+        self.place = trip_map.last_place(self.state)
         self.family = ui_layout.ScrollArea(body)
         self.chosen: dict[str, str] = {}
         self.show()
@@ -588,12 +708,60 @@ class DexDialog:
         if kind == "family":
             self._family()
             return
-        wide = kind in ("album", "trips")
-        (self.shelf if wide else self.photos).grid_remove()
-        (self.photos if wide else self.shelf).grid(row=0, column=1, sticky="nsew")
+        for name, part in (("album", self.photos), ("trips", self.journeys), ("", self.shelf)):
+            if name == (kind if kind in ("album", "trips") else ""):
+                part.grid(row=0, column=1, sticky="nsew")
+            else:
+                part.grid_remove()
+        if kind == "trips":
+            self._visit(self.place)
+            return
         cards = self._cards(kind)
         self.chosen.setdefault(kind, next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id))
         self._fill(top=True)
+
+    # ── 旅行地圖 ──
+    def _visit(self, place: str) -> None:
+        """看一個地方：地圖下面換成那裡的收藏，左邊放一張帶回來過的。"""
+        self.place = place
+        cards = self._journeys(place)
+        self.chosen["trips"] = next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id)
+        self._fill(top=True)
+
+    def _wish(self) -> None:
+        """建議下次去這裡；再按一次就是讓牠自己決定。"""
+        book = self.state.trips
+        book["wish"] = "" if book["wish"] == self.place else self.place
+        self.ctl.mark()
+        self._fill()
+
+    def _travel(self, cards: list[_Card], top: bool) -> None:
+        book, place, fonts = self.state.trips, trip_book.PLACE[self.place], self.fonts
+        who = next((p for p in self.state.pets if p.stage), self.state.pets[0])
+        self.map.show(self.state, self.place, _look(self.ctl, who, "happy" if who.stage else "normal"))
+        stories = trip_book.STORIES[self.place]
+        heard = [int(key.partition(":")[2]) for key in book["heard"] if key.partition(":")[0] == self.place]
+        self.kept.buttons["found"].configure(text=f"明信片和小東西 {sum(not c.entry.locked for c in cards)}/{len(cards)}")
+        self.kept.buttons["heard"].configure(text=f"聽來的事 {len(heard)}/{len(stories)}")
+        known = book["count"] >= place.opens
+        self.wish.configure(text="已經建議下次去這裡" if book["wish"] == self.place else "建議下次去這裡", state="normal" if known else "disabled")
+        if self.kept.value.get() == "found":
+            self.notes.pack_forget()
+            self.found.pack(fill="both", expand=True)
+            self.found.fill([c.entry._replace(on=c.entry.id == self.chosen["trips"]) for c in cards], top=top)
+            return
+        self.found.pack_forget()
+        self.notes.pack(fill="both", expand=True)
+        for child in self.notes.body.winfo_children():
+            child.destroy()
+        for n in heard:
+            line = _label(self.notes.body, fonts, 14, text=f"「{stories[n]}」")
+            line.pack(anchor="w", pady=fonts.px(4))
+        left = len(stories) - len(heard)
+        rest = f"還有 {left} 則沒聽過。" if heard and left else "" if heard else "還沒帶故事回來。" if known else f"第 {place.opens} 次出門會到這裡。"
+        if rest:
+            _label(self.notes.body, fonts, 13, quiet=True, text=rest).pack(anchor="w", pady=fonts.px(6))
+        self.notes.follow_wheel()
 
     def pick(self, card_id: str) -> None:
         self.chosen[self.tabs.value.get()] = card_id
@@ -602,7 +770,12 @@ class DexDialog:
     def _fill(self, top: bool = False) -> None:
         kind = self.tabs.value.get()
         cards, chosen = self._cards(kind), self.chosen[kind]
-        (self.photos if kind in ("album", "trips") else self.shelf).fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
+        if kind == "album":
+            self.photos.fill(self.state.album, chosen, album.coming(self.state, self.ctl.today()))
+        elif kind == "trips":
+            self._travel(cards, top)
+        else:
+            self.shelf.fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
         card = next(c for c in cards if c.entry.id == chosen)
         self.stage.show(card.entry.hint if card.entry.locked else card.subject, hop=True)
         self.name.configure(text=card.entry.note if kind == "album" else card.entry.title)
@@ -622,6 +795,16 @@ class DexDialog:
             self.ctl.mark()
             self._fill()
 
+    def _count(self, kind: str) -> tuple[int, int]:
+        """拿到幾樣、一共幾樣；只數數，不必先把每一張圖畫出來。"""
+        if kind == "trips":
+            book = self.state.trips
+            return len(book["cards"]) + len(book["things"]), len(trip_book.CARDS) + len(trip_book.THINGS)
+        ids: dict[str, tuple[str, list[Any]]] = {"varieties": (kind, [v.id for v in catalog.VARIETIES]), "stages": (kind, list(range(len(catalog.STAGES)))),
+                                                 "foods": (kind, [f.id for f in catalog.FOODS])}
+        group, every = ids.get(kind) or ("items", [i.id for i in catalog.ALL_ITEMS if i.slot == kind])
+        return sum(bool(self.state.has(group, one)) for one in every), len(every)
+
     def _cards(self, kind: str) -> list[_Card]:
         has, cards = self.state.has, []
         if kind == "varieties":
@@ -639,7 +822,7 @@ class DexDialog:
                 cards.append(_Card(Entry(food.id, food.name if have else "？？？", "", image, locked=not have, hint=showcase.shade(image)),
                                    image, f"出現：{food.unlock}", food.fact if have else ""))
         elif kind == "trips":
-            cards = self._journeys()
+            cards = self._journeys(self.place)
         elif kind == "album":
             soon = f"下一張：{album.coming(self.state, self.ctl.today())}"
             for photo in reversed(self.state.album):
@@ -653,13 +836,15 @@ class DexDialog:
                                        look, f"{'拿到的方法' if have else '怎麼拿到'}：{i.unlock}", ""))
         return cards
 
-    def _journeys(self) -> list[_Card]:
-        """旅行帶回來的：每個地方的明信片，再來是小東西。還沒去過的只看得到是哪裡。"""
+    def _journeys(self, only: str = "") -> list[_Card]:
+        """旅行帶回來的：明信片，再來是小東西；`only` 是只看哪個地方。還沒去過的只看得到是哪裡。"""
         trip, cards = self.state.trips, []
         who = next((p for p in self.state.pets if p.stage), self.state.pets[0])
         looks = who.stage, who.variety, self.ctl.outfit_cache(who)
         for kind, items, have in (("card", trip_book.CARDS, trip["cards"]), ("thing", trip_book.THINGS, trip["things"])):
             for item in items:
+                if only and item.place != only:
+                    continue
                 place, day = trip_book.PLACE[item.place], have.get(item.id, "")
                 image = trip_art.show(kind, item.id, looks) if day else trip_art.unseen(item.place)
                 name = item.title if isinstance(item, trip_book.Card) else item.name

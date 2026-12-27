@@ -7,7 +7,7 @@ import random
 import pytest
 
 from cmuh_common import game_feats, game_records, game_saves
-from cmuh_common.cards import bigtwo, players
+from cmuh_common.cards import bigtwo, players, talk
 from cmuh_common.cards.deck import Card
 from cmuh_common.cards.match import Match, points
 
@@ -123,7 +123,8 @@ def test_the_hasty_one_waits_until_few_cards_are_left():
 
 @pytest.mark.parametrize("p", (1, 2, 3))
 def test_every_friend_has_something_to_say(p):
-    assert all(players.line(p, what) for what in ("raise", "fold", "big", "win", "last"))
+    name = players.FRIENDS[p - 1].name
+    assert all(talk.LINES[name].get(what) for what in ("raise", "fold", "big", "win", "last", "lost", "beaten", "block", "ahead", "behind"))
 
 
 # ── 視窗 ──

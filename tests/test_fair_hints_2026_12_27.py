@@ -83,7 +83,17 @@ def test_the_nonogram_hint_points_at_a_line_that_proves_it():
 
 
 def test_checkers_offers_no_level_that_is_not_stronger():
-    assert list(checkers.LEVELS) == ["easy", "normal"]
+    """困難要真的贏得過普通，不然就不要放。"""
+    assert list(checkers.LEVELS) == ["easy", "normal", "hard"]
+    won = 0
+    for n in range(6):
+        game = checkers.Game(2, rng=random.Random(n // 2))
+        for _ in range(4):
+            game.play(*game.rng.choice(game.moves())[:2])
+        while not game.over:
+            game.play(*game.suggest("hard" if game.turn == n % 2 else "normal"))
+        won += game.winner == n % 2
+    assert won >= 5
 
 
 # ── 推理晚宴 ──

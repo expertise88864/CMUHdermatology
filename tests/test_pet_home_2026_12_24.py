@@ -7,7 +7,7 @@ from datetime import date, datetime
 import pytest
 
 from cmuh_common import fun_events, game_records
-from cmuh_common.desk_pet import card, catalog, furniture, living, model, nature, nest, rooms, shelf, sprites, talk
+from cmuh_common.desk_pet import card, catalog, furniture, life, living, model, nature, nest, rooms, shelf, sprites
 from cmuh_common.desk_pet.window import DeskPetController
 
 DAY = date(2026, 11, 4)                         # 不是節日期間
@@ -60,7 +60,8 @@ def test_the_favourite_thing_adds_one_and_is_said_once_a_day():
 
 def test_small_talk_includes_the_natures_own_lines():
     lines = nature.BY_ID["sleepy"].lines
-    said = {talk.pick_line(0, datetime(2026, 11, 4, 15), "醫師", "x", random.Random(n), lines) for n in range(200)}
+    st, rng = state(pet(nature="sleepy")), random.Random(1)
+    said = {life.chat_line(st, st.pets[0], datetime(2026, 11, 4, 15), rng) for _ in range(200)}
     assert set(lines) <= said
 
 

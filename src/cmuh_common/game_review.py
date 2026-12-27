@@ -23,40 +23,12 @@ class Turn(NamedTuple):
 
 _LOST = 3000.0                                      # 分數夾在這個範圍：被將死和掉光大子一樣糟
 _WORTH = 150.0                                      # 差到這麼多才算失誤（大約一個過河兵）
-
-
-def _settle(board: list, side: int, alpha: float, beta: float, depth: int) -> float:
-    """只看吃子，吃到平靜為止：不會把「吃得到、但馬上被吃回去」當成賺到。"""
-    from .tablegames import xiangqi as xq
-    best = float(xq.evaluate(board, side))
-    if best >= beta or not depth:
-        return best
-    alpha = max(alpha, best)
-    for move in sorted((m for m in xq.pseudo_moves(board, side) if board[m[1]]), key=lambda m: -xq.VALUE.get(abs(board[m[1]]), 0)):
-        if abs(board[move[1]]) == xq.KING:
-            return _LOST * 2
-        best = max(best, -_settle(xq.apply(board, move), -side, -beta, -alpha, depth - 1))
-        alpha = max(alpha, best)
-        if alpha >= beta:
-            break
-    return best
-
-
-def _after_reply(board: list, human: int, floor: float) -> float:
-    """你下完之後，對手用最好的一手回應，你還剩多少分。"""
-    from .tablegames import xiangqi as xq
-    worst = _LOST
-    for reply in sorted(xq.legal_moves(board, -human), key=lambda m: -xq.VALUE.get(abs(board[m[1]]), 0)):
-        after = xq.apply(board, reply)
-        mated = xq.in_check(after, human) and not xq.legal_moves(after, human)
-        worst = min(worst, -_LOST if mated else max(-_LOST, _settle(after, human, -_LOST * 3, worst, 6)))
-        if worst <= floor:
-            break
-    return worst
+_LOOK = 3                                           # 你下、對手回、你再下，然後把吃子算完
 
 
 def xiangqi(moves: list[tuple[int, int]], human: int, budget: float = BUDGET_S) -> Turn | None:
-    from .tablegames import xiangqi as xq
+    """你的每一手都跟當時最好的一手比（往下看 `_LOOK` 步）；差最多的那一手就是。"""
+    from .tablegames import xiangqi as xq, xiangqi_think as think
     boards = [xq.initial()]
     for move in moves:
         boards.append(xq.apply(boards[-1], move))
@@ -67,15 +39,13 @@ def xiangqi(moves: list[tuple[int, int]], human: int, budget: float = BUDGET_S) 
             continue
         if time.monotonic() > end:
             break
-        board, played = boards[ply], moves[ply]
-        actual = best = _after_reply(boards[ply + 1], human, -_LOST * 2)
-        better = played
-        for move in xq.legal_moves(board, human):
-            got = actual if move == played else _after_reply(xq.apply(board, move), human, best)
-            if got > best:
-                best, better = got, move
-        if best - actual >= _WORTH and (found is None or best - actual > found[0] * 1.2):
-            found = best - actual, Turn(ply, played, better)
+        board, played = boards[ply], tuple(moves[ply])
+        legal = xq.legal_moves(board, human)
+        actual = think.Search(board, human).rank([played], _LOOK, 0)[0][0]
+        best, better = think.Search(board, human).rank(legal, _LOOK, 0)[0]
+        lost = max(-_LOST, min(_LOST, best)) - max(-_LOST, min(_LOST, actual))
+        if better != played and lost >= _WORTH and (found is None or lost > found[0] * 1.2):
+            found = lost, Turn(ply, played, better)
     return found[1] if found else None
 
 
@@ -125,11 +95,11 @@ def gomoku(moves: list[int], size: int, rule: str, human: int, budget: float = B
 # ── 視窗共用 ──────────────────────────────────────────────────────────
 
 class Review:
-    """輸了就開始在背景算；`show` 是把結果畫到棋盤上的函式（算不出來給 None）。"""
+    """輸了就開始在背景算（`find`）；`show` 是把結果畫到棋盤上的函式（算不出來給 None）。"""
 
-    def __init__(self, win: Any, find: Callable[[], Turn | None]) -> None:
+    def __init__(self, win: Any, find: Callable[[], Any]) -> None:
         self._win = win
-        self._result: list[Turn | None] = []
+        self._result: list[Any] = []
         self._cancelled = False
 
         def work() -> None:
@@ -140,7 +110,7 @@ class Review:
                 self._result.append(None)
         threading.Thread(target=work, name="game-review", daemon=True).start()
 
-    def when_ready(self, show: Callable[[Turn | None], None]) -> None:
+    def when_ready(self, show: Callable[[Any], None]) -> None:
         if self._cancelled:
             return
         if self._result:

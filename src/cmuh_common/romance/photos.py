@@ -23,6 +23,16 @@ WORK_SCENES = {"meeting", "corridor_dusk", "oncall_night", "clinic", "office", "
 CROP_TOP = {"ph_shen_work": .22}
 
 
+#: 從情境圖借一張臉當卡片（長篇的對話多，一個人只有兩三種神情不夠）：左、上、寬，都是比例
+FACE_BOX = {"s2_bai_chair": (.32, .0, .66), "s2_bai_invite": (.14, .0, .72), "s2_bai_afterkiss": (.36, .0, .60)}
+
+
+def borrowed(pair: Optional[tuple], scene: str) -> Optional[str]:
+    """`pair` 是（工作場景用的, 其他場景用的）情境圖；沒有、或還沒下載好就 None（照平常的規則挑）。"""
+    name = pair[0 if scene in WORK_SCENES else 1] if pair else ""
+    return name if name and name in FACE_BOX and cg_pack.ready(name) else None
+
+
 def crop_top(name: str) -> float:
     if name in CROP_TOP:
         return CROP_TOP[name]

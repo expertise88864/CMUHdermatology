@@ -99,15 +99,15 @@ ERRRRRRRRE
 ..EEEEEE..
 
 fish 小魚
-..........
-...BBBB...
-B.BCCCCBB.
-BBCCCCCCCB
-.BCCBCCkCB
-.BCCBCCCCB
-BBCCCCCCCB
-B.BCCCCBB.
-...BBBB...
+....BBB...
+...BBBBB..
+B..BCCCCB.
+BBBCCCCCCB
+BBBCCBCkCB
+.BBCCBCCCB
+BBBCCCCCCB
+B..BCCCCB.
+...BBBBB..
 ....BB....
 
 cat 貓咪
@@ -171,16 +171,16 @@ GG.DGGD.GG
 ...NNNN...
 
 key 鑰匙
-..........
 .YYYY.....
+YYYYYY....
 YY..YY....
-Y....YYYYY
-Y....YYYYY
-YY..YY.Y.Y
-.YYYY..Y.Y
-..........
-..OOOOOO..
-..........
+YY..YY....
+YYYYYY....
+.YYYYYY...
+....YYYY..
+.....YYYY.
+....YY.YYY
+.....Y..YY
 
 note 音符
 ...PPPPPPP
@@ -195,15 +195,15 @@ PPPP..PPPP
 .PP....PP.
 
 gift 禮物
-.yyy..yyy.
-y..yyyy..y
-.yyyyyyyy.
+.YYY..YYY.
+Y..YYYY..Y
+.YYYYYYYY.
 RRRRyyRRRR
+R-RRyyRR-R
 RRRRyyRRRR
-..........
+RR-RyyR-RR
 RRRRyyRRRR
-RRRRyyRRRR
-RRRRyyRRRR
+R-RRyyRR-R
 RRRRyyRRRR
 
 icecream 冰淇淋
@@ -219,16 +219,16 @@ MMMMMMMMMM
 ....nT....
 
 boat 帆船
-.....k....
-....WkR...
-...WWkRR..
-..WWWkRRR.
-.WWWWkRRRR
-WWWWWk....
-.....k....
+.....N....
+....WNr...
+...WWNrr..
+..WWWNrrr.
+.WWWWNrrrr
+WWWWWN....
+.....N....
 NNNNNNNNNN
 .NNNNNNNN.
-BBbBBbBBbB
+BBbBBBbBBB
 
 tulip 鬱金香
 .M..MM..M.
@@ -255,16 +255,16 @@ PyyP..PyyP
 .PP....PP.
 
 mite 小蟎
-..........
-..NNNNNNN.
-.NLLLLLLLN
-NLLLLLLLLN
+..NNNNNN..
+.NLLLLLLn.
+NL--LLLLLN
+NL-LLLLLLN
 NLLLLkLLkL
-NLLLLLLLLN
-NtLLLmmLLN
-.NNNNNNNNN
-.N.NN.NN.N
-..........
+NLLLLkLLkn
+NLtLLLmmLn
+NLLLLLLLLn
+.NNNNNNNN.
+.NN.NN.NN.
 
 egg 小蟎的蛋
 ...NNNN...
@@ -327,16 +327,16 @@ WWWKKKKWWW
 .WWKKKKWW.
 
 melon 西瓜
-..........
-RRRRRRRRRR
-gRRkRRkRRg
-gRRRRRRRRg
-gWRRkRRRWg
-DgWRRRRWgD
-.DgWWWWgD.
-..DggggD..
+DgRRRRRRgD
+DgRkRRkRgD
+DgRRRRRRgD
+DgRRkRRRgD
+.DgRRRkgD.
+.DgRRRRgD.
+..DgRRgD..
+..DDggDD..
 ...DDDD...
-..........
+....DD....
 
 penguin 企鵝
 ...KKKK...
@@ -351,40 +351,40 @@ KK------KK
 .OOO..OOO.
 
 ghost 小幽靈
-...pppp...
-..pWWWWp..
-.pWWWWWWp.
-pWWkWWkWWp
-pWWkWWkWWp
-pWmWWWWmWp
-pWWWkkWWWp
-pWWWWWWWWp
-pWWpWWpWWp
-.pp.pp.pp.
+...PPPP...
+.PPwwwwPP.
+PPwwwwwwPP
+PwwKwwKwwP
+PwwKwwKwwP
+PwmwwwwmwP
+PwwwKKwwwP
+PwwwwwwwwP
+PwPPwwPPwP
+PP..PP..PP
 
 crown 皇冠
-..........
 Y...YY...Y
-YY.YYYY.YY
+YY..YY..YY
+YYY.YY.YYY
 YYYYYYYYYY
+YYrYYYYrYY
+YYYYbbYYYY
+YYYYbbYYYY
 YYYYYYYYYY
-YrYYbbYYrY
-YYYYYYYYYY
-oooooooooo
-.YYYYYYYY.
-..........
+OOrrOOrrOO
+O-O-OO-O-O
 
 dice 骰子
 .ssssssss.
-sWWWWWWWWs
-sWkkWWkkWs
-sWkkWWkkWs
-sWWWWWWWWs
-sWWWWWWWWs
-sWkkWWkkWs
-sWkkWWkkWs
-sWWWWWWWWs
-.ssssssss.
+sWWWWWWWWS
+sWkkWWkkWS
+sWkkWWkkWS
+sWWWWWWWWS
+sWWWWWWWWS
+sWkkWWkkWS
+sWkkWWkkWS
+sWWWWWWWWS
+.SSSSSSSS.
 
 owl 貓頭鷹
 N........N
@@ -411,33 +411,561 @@ RReRRRReRR
 ...Y..Y...
 
 phone 手機
-..KKKKKK..
-..KccccK..
-..KccccK..
-..Kc-ccK..
-..K-cccK..
-..KccccK..
-..KccccK..
-..KKKKKK..
-..KKSSKK..
-..KKKKKK..
+KKKKKK....
+KccccK.R.R
+Kc-ccK.RRR
+K-cccK..R.
+KccccK....
+KccccKM.M.
+Kcc-cKMMM.
+Kc-ccK.M..
+KKssKK....
+KKKKKK....
 
 bulb 靈感
-...YYYY...
+O..YYYY..O
 ..YYYYYY..
 .YY-YYYYY.
-.Y-YYYYYY.
+OY-YYYYYYO
+.YYYYYYYY.
 .YYYYYYYY.
 ..YYYYYY..
+O..KKKK..O
+...SSSS...
+....KK....
+
+fried 荷包蛋
+.WWWW.....
+WWWWWWWW..
+WWWyyyWWW.
+WWyyyyyWWW
+WWy-yyyWWW
+WWyyyyyWWW
+.WWyyyWWWW
+.WWWWWWWW.
+..WWWWWW..
+...WWW....
+
+donut 甜甜圈
+..MMMMMM..
+.MMyMMMbM.
+MMMMMMMMMM
+MbMM..MMyM
+MMM....MMM
+MMM....MMM
+MyMM..MMMM
+TMMMMbMMMT
+.TTMMMMTT.
+..TTTTTT..
+
+carrot 胡蘿蔔
+......DD.D
+.......DDD
+.....OODDD
+....OOOOD.
+...OOeOOO.
+..OOOOOO..
+.OOeOoO...
+.OOOOO....
+OOOO......
+OO........
+
+chick 小雞
 ...YYYY...
+..YYYYYY..
+.YYkYYkYY.
+.YYYOOYYY.
+YYYYOOYYYY
+YYYYYYYYYY
+YYYYYYYYYY
+.YYYYYYYY.
+..YYYYYY..
+..OO..OO..
+
+frog 青蛙
+.GG....GG.
+G-kG..Gk-G
+GkkGGGGkkG
+GGGGGGGGGG
+GGGGGGGGGG
+GeeeeeeeeG
+GGGGGGGGGG
+.GGllllGG.
+GG.llll.GG
+GGG....GGG
+
+panda 熊貓
+KK......kk
+KKKWWWWkkk
+.WWWWWWWW.
+WWWWWWWWWW
+WkkWWWWkkW
+Wk-kWWk-kW
+WkkWkkWkkW
+WWWWWWWWWW
+.WWWkkWWW.
+..WWWWWW..
+
+pig 小豬
+MM......MM
+MMMMMMMMMM
+.MMMMMMMM.
+MMkMMMMkMM
+MMMMMMMMMM
+MMllllllMM
+MMlkllklMM
+MMllllllMM
+.MMMMMMMM.
+..MMMMMM..
+
+fox 狐狸
+OO......OO
+OKO....OKO
+OOOOOOOOOO
+OOOOOOOOOO
+OOKOOOOKOO
+wwOOOOOOww
+wwwOOOOwww
+.wwwOOwww.
+..wwKKww..
+....KK....
+
+bee 蜜蜂
+.......K.k
+..CC.CC.K.
+.CCCCCCC..
+..CCCCC...
+.YYkYYkYY.
+YYYkYYkYYY
+kYYkYYkYkY
+YYYkYYkYYY
+.YYkYYkYY.
+..K..K..K.
+
+ladybug 瓢蟲
+...KKKK...
+..K-KK-K..
+.RRRKKRRR.
+RRRRKKRRRR
+RkkRKKRkkR
+RkkRKKRkkR
+RRRRKKRRRR
+RRkRKKRkRR
+.RRRKKRRR.
+..RRKKRR..
+
+turtle 烏龜
+..DDD.....
+.DgDgD.GG.
+DggDggDGkG
+DggDggDGGG
+DDDDDDDGGG
+DggDggDGG.
+DggDggDG..
+DDDDDDDG..
+GGG.GGG...
+GG...GG...
+
+crab 螃蟹
+RR......RR
+R.R....R.R
+RRR....RRR
+.R.K..K.R.
+.RRRRRRRR.
+RRRRRRRRRR
+R.RRRRRR.R
+RRRRRRRRRR
+R.R.RR.R.R
+..R....R..
+
+octopus 章魚
+..PPPPPP..
+.PpPPPPPP.
+PpPPPPPPPP
+PPkPPPPkPP
+PPkPPPPkPP
+PPPPmmPPPP
+.PPPPPPPP.
+PP.PPPP.PP
+P.PP..PP.P
+.PP.PP.PP.
+
+car 小汽車
+..RRRRR...
+.RccRccR..
+.RccRccRR.
+RRRRRRRRRR
+RRRRRRRRRy
+RRRRRRRRRR
+eKKKeeKKKe
+.KSK..KSK.
+.KKK..KKK.
+SSSSSSSSSS
+
+diamond 鑽石
+..CCCCCC..
+.CbCCCCbC.
+CCCbCCbCCC
+bbCbbbbCbb
+CCCbCCbCCC
+.CCbCCbCC.
+..CCbbCC..
+..CCbbCC..
+...CCCC...
+....CC....
+
+cup1 獎盃
+YYYYYYYYYY
+Y.YY-YYY.Y
+Y.Y-YYYY.Y
+YYYYYYYYYY
+..YYYYYY..
+...YYYY...
+....OO....
+....OO....
+..NNNNNN..
+..NNNNNN..
+
+rainbow 彩虹
+..RRRRRR..
+.ROOOOOOR.
+ROOyyyyOOR
+ROyyGGyyOR
+ROyGGGGyOR
+ROyGbbGyOR
+ROyGbbGyOR
+WWWGbbGWWW
+WWWW..WWWW
+WWWW..WWWW
+
+sun 太陽
+O...OO...o
+.o.YYYY.O.
+..YYYYYY..
+.YYkYYkYY.
+OYYYYYYYYo
+OYYYYYYYYo
+.YYkYYkYY.
+..YYkkYY..
+.O.YYYY.o.
+o...OO...O
+
+rain 下雨
+...WWWW...
+..WWWWWWW.
+.WWWWWWWWW
+WWWWWWWWWW
+.SSSSSSSS.
+..bb..BB..
+.bb..BB...
+bb..BB..BB
+...BB..BB.
+..BB..BB..
+
+bolt 閃電
+....YYYYYY
+...YYYYYY.
+..YYYYY...
+.YYyYY....
+YYYYYYYYY.
+...YYYYY..
+...YYYY...
+..YYY.....
+.YYY......
+.Y........
+
+maple 楓葉
+....RR....
+R..RRRR..R
+RR.RooR.RR
+RRRRooRRRR
+.RoRooRoR.
+RRRooooRRR
+.RRRooRRR.
+..RRooRR..
+....NN....
+....NN....
+
+lock 鎖頭
 ...SSSS...
-...SSSS...
-....SS....
+..SS..SS..
+..S....S..
+..S....S..
+YYYYYYYYYY
+YYYYkkYYYY
+YYYYkkYYYY
+YYYYkkYYYY
+YYYYYYYYYY
+.OOOOOOOO.
+
+sand 沙漏
+NNNNNNNNNN
+.SYYYYYYS.
+.SYYYYYYS.
+..SYYYYS..
+...SYYS...
+...SYYS...
+..S.YY.S..
+.S.YYYY.S.
+.SYYYYYYS.
+NNNNNNNNNN
+
+clock 鬧鐘
+RR.RRRR.RR
+.RR----RR.
+RR--K---RR
+R---K----R
+R---KKK--R
+R--------R
+RR------RR
+.RR----RR.
+..RRRRRR..
+.RR....RR.
+
+phones 耳機
+..KKKKKK..
+.KK....KK.
+KK......KK
+K........K
+K........K
+PP......PP
+PPP....PPP
+PPP....PPP
+PPP....PPP
+PP......PP
+
+pad 遊戲手把
+....KK....
+.....K....
+..SSSSSS..
+.SSSSSSSS.
+SSKSSSSrSS
+SKKKSSySbS
+SSKSSSSgSS
+SSSSSSSSSS
+SSS....SSS
+SS......SS
+
+shirt 條紋上衣
+..BB..BB..
+.BBBBBBBB.
+BBBBBBBBBB
+BBwwwwwwBB
+BBBBBBBBBB
+..WWWWWW..
+..BBBBBB..
+..WWWWWW..
+..BBBBBB..
+..WWWWWW..
+
+anchor 船錨
+...BBBB...
+...B..B...
+...BBBB...
+....BB....
+.BBBBBBBB.
+....BB....
+B...BB...B
+BB..BB..BB
+.BBBbBBBB.
+..BBBBBB..
+
+magnet 磁鐵
+..RRRRRR..
+.RRRRRRRR.
+RRRRRRRRRR
+RRRR..RRRR
+RRR....RRR
+RRR....RRR
+RRR....RRR
+SSS....SSS
+SSS....SSS
+SSS....SSS
+
+lens 放大鏡
+..SSSS....
+.SCCCCS...
+SC-CCCCS..
+SCCCCCCS..
+SCCCCCCS..
+SCCCCCCS..
+.SCCCCS...
+..SSSSNN..
+.......NNN
+........NN
+
+burger 漢堡
+..OOOOOO..
+.OOyOOyOO.
+OOOOyOOOOO
+OyOOOOOyOO
+GGGGGGGGGG
+rGrrrGrrGr
+NNNNNNNNNN
+yyNyyyNyyN
+OOOOOOOOOO
+.OOOOOOOO.
+
+pizza 披薩
+OOOOOOOOOO
+OYYYYYYYYO
+.YrrYYYYY.
+.YrrYYrrY.
+..YYYYrr..
+..YYYYYY..
+...YrrY...
+...YrrY...
+....YY....
+....YY....
+
+cupcake 杯子蛋糕
+....RR....
+...RRRR...
+...MMMM...
+..MMyMMM..
+.MMMMMbMM.
+MMgMMMMMMM
+MMMMMyMMMM
+.NtNtNtNt.
+.NtNtNtNt.
+..NtNtNt..
+
+toast 吐司
+..NNNNNN..
+.NTTTTTTN.
+NTTTTTTTTN
+NTTTTTTTTN
+.NTkTTkTN.
+.NTkTTkTN.
+.NmTTTTmN.
+.NTTkkTTN.
+.NTTTTTTN.
+.NNNNNNNN.
+
+eggplant 茄子
+........DD
+......DDD.
+.....DDDD.
+....PDPDD.
+...PPPPPP.
+..PPPPPPP.
+.PP-PPPPP.
+PP-PPPPP..
+PPPPPPPP..
+.PPPPPP...
+
+banana 香蕉
+.......NN.
+.......YY.
+......YYYO
+.....YYYYO
+.....YYYYO
+....YYYYYO
+Y.YYYYYYO.
+YYYYYYYYO.
+NYYYYYOO..
+..OOOO....
+
+grape 葡萄
+....N.GG..
+...NNGGG..
+.PmPPmPPm.
+PPPPPPPPPP
+PmPPmPPmPP
+.PPPPPPPP.
+.PmPPmPPm.
+..PPPPPP..
+...PmPP...
+....PP....
+
+orange 柳橙
+..OOOOOO..
+.OYY--YYO.
+OYYY--YYYO
+O-YY--YY-O
+O--------O
+O--------O
+O-YY--YY-O
+OYYY--YYYO
+.OYY--YYO.
+..OOOOOO..
+
+bird 小鳥
+....BBBB..
+...BBBBBB.
+...BBkBBOO
+B..BBBBBB.
+BBBBBBBB..
+.BcccBBBB.
+.BBcccBcB.
+..BBBBBB..
+...BBBB...
+....O.O...
+
+bear 小熊
+NN......NN
+NtNNNNNNtN
+NNNNNNNNNN
+.NNNNNNNN.
+NNkNNNNkNN
+NNNNttNNNN
+NNNtkktNNN
+NNNttttNNN
+.NNNttNNN.
+..NNNNNN..
+
+tree 大樹
+...GGGG...
+.GGGdGGGG.
+GGdGGGGdGG
+GGGGGdGGGG
+GdGGGGGGGG
+.GGGGdGGG.
+...GNNG...
+....NN....
+....NN....
+..NNNNNN..
+
+tv 電視
+kk......KK
+..K....k..
+...K..K...
+NNNNNNNNNN
+NccccccNyN
+Nc-ccccNNN
+NccccccNyN
+NccccccNNN
+NNNNNNNNNN
+.NN....NN.
+
+ufo 飛碟
+...CCCC...
+..CC-CCC..
+..CCCCCC..
+.SSSSSSSS.
+SYSSYYSSYS
+.SSSSSSSS.
+...YYYY...
+..YYYYYY..
+.YYYYYYYY.
+YYYYYYYYYY
+
+pumpkin 南瓜
+....DD....
+..OODDOO..
+.OOOOOOOO.
+OOkOOOOkOO
+OkkkOOkkkO
+OOOOkkOOOO
+OOOOOOOOOO
+OkOkOOkOkO
+.OkkkkkkO.
+..OOOOOO..
 
 bigcat 睡著的貓
-...............
-.OO.....OO.....
-.OmO...OmO.....
+...........BBB.
+.OO.....OO..B..
+.OmO...OmO.BBB.
 .OOOOOOOOO.....
 OOOOOOOOOOO....
 OkkOOOOkkOOOO..
@@ -453,25 +981,25 @@ O---OOOOOOOOnnn
 
 ramen 拉麵
 ...S...S...S...
-..S...S...S....
+..S...s...S....
 ...S...S...S...
-............nn.
-..........nn.nn
-...GG...nn.nn..
-.TTYwwYTRRnnTT.
-EYYYYYYRRRRYYYE
+............NN.
+..........NN.NN
+...GG...NN.NN..
+.TTyWWyTrrNNTT.
+EyyyyyyrrrryyyE
 EEEEEEEEEEEEEEE
 ERRRRRRRRRRRRRE
 EwRwRwRwRwRwRwE
 .ERRRRRRRRRRRE.
-..ERRRRRRRRRE..
+..ERRRRRRRRRe..
 ....EEEEEEE....
 ....EEEEEEE....
 
 whale 鯨魚
-...c..c........
-....cc.........
-....cc......B.B
+..CC..CC.......
+...CCCC........
+....CC......B.B
 ...........BBBB
 ..BBBBBBB...BB.
 .BBBBBBBBBB.BB.
@@ -480,9 +1008,9 @@ BBkBBBBBBBBBBB.
 BBBBBBBBBBBBBB.
 BBBBBBBBBBBBB..
 -----BBBBBBBB..
-c-c-c-BBBBBB...
-.c-c-c-BBBB....
-..cccccBBB.....
+C-C-C-BBBBBB...
+.C-C-C-BBBB....
+..CCCCCBBB.....
 .....BBB.......
 
 rocket 火箭
@@ -498,7 +1026,7 @@ rocket 火箭
 ...RWWWWWWWR...
 ..RRWWWWWWWRR..
 .RRRWWWWWWWRRR.
-.RR..sssss..RR.
+RRR..sssss..RRR
 .....YOOOY.....
 ......YYY......
 
@@ -551,7 +1079,7 @@ BBBWBWWWBWWWB.B
 ..BBWWWWWWWBB..
 ...BBBBBBBBB...
 ....BBBBBBB....
-...............
+...NNNNNNNNN...
 
 xmastree 聖誕樹
 .......Y.......
@@ -565,26 +1093,26 @@ xmastree 聖誕樹
 ...DGRGGGGGD...
 ..DDDDGGGDDDD..
 ...DGGGGRGGD...
-..DGYGGGGGGGD..
-.DDDDDDDDDDDDD.
-......nnn......
+.DGGYGGGGGGGGD.
+DDDDDDDDDDDDDDD
+......NNN......
 ....RRRRRRR....
 
 snowman 雪人
 .....KKKKK.....
 .....KKKKK.....
 ...KKKKKKKKK...
-....SWWWWWS....
-...SWKWWWKWS...
-...SWWWoooWS...
-...SWWWWWWWS...
-....rrrrrrr....
-...SWWWWrrWS...
-N.SWWWWWrrWWS.N
-.NSWWWKWWWWWSN.
+....SwwwwwS....
+...SwKwwwKwS...
+...SwwwOOOwS...
+...SwwwwwwwS...
+....RRRRRRR....
+...sWWWWRRWs...
+N.SWWWWWRRWWS.N
+.NSWWWkWWWWWSN.
 ..SWWWWWWWWWS..
-..SWWWKWWWWWS..
-...SWWWWWWWS...
+..SWWWkWWWWWS..
+...SWWWWWWWs...
 ....SSSSSSS....
 
 strawberry 草莓
@@ -593,11 +1121,11 @@ strawberry 草莓
 ....DDgDgDD....
 ..EEgggggggEE..
 .ERRRgRgRgRRRE.
-.ERyRRRRRRRyRE.
-.ERRRRyRRyRRRE.
-.ERRRRRRRRRRRE.
+.ERRRgRgRgRRRE.
+ERRyRRRRRRRyRRE
+ERRRRRyRRyRRRRE
+ERRRRRRRRRRRRRE
 .ERRyRRRRyRRRE.
-..ERRRRyRRRRE..
 ..ERRRRRRRRRE..
 ...ERRyRRyRE...
 ....ERRRRRE....
@@ -605,7 +1133,7 @@ strawberry 草莓
 ......EEE......
 
 camera 相機
-...............
+.....SSSSS.....
 ....KKKKK......
 ...KKKKKKK..RR.
 KKKKKKKKKKKKKKK
@@ -619,13 +1147,13 @@ KKKKKKcccKKKKKK
 KssssKKKKKssssK
 KsssssssssssssK
 KKKKKKKKKKKKKKK
-...............
+.KKK.......KKK.
 
 dino 小恐龍
 .......GGGGGG..
 ......GGGGGGGG.
-......GGkGGGGG.
-......GGGGGGGG.
+......GGkGGGGGG
+......GGGGGGGGG
 ......GGGGG....
 ......GGGGGGG..
 G....GGGGG.....
@@ -641,35 +1169,35 @@ GGGGGGyyyG.....
 pineapple 鳳梨
 ......D..D.....
 ...D..DD.D.D...
-...DDDDDDDDD...
-....DDDDDDD....
+DD.DDDDDDDDD.DD
+.DDDDDDDDDDDDD.
 ..DDDDgDgDDDD..
 ....oYYoYYo....
 ...oYoYYoYYo...
-..oYYYoYYoYYo..
-..oYYoYoYYoYo..
-..oYoYYYoYYYo..
-..ooYYoYYoYoo..
-..oYYoYoYYoYo..
-...ooYYYoYYo...
-....oYYoYYo....
-.....ooooo.....
+..oYYYoYYoYYO..
+..oYYoYoYYoYO..
+..oYoYYYoYYYO..
+..ooYYoYYoYOO..
+..oYYoyOYYoyO..
+...OOyyyoYYO...
+....OyyOYYo....
+.....OOOOO.....
 
 boba 珍珠奶茶
 .........RRR...
 .........R.....
 ........RR.....
 ........R......
-..WWWWWWWWWWW..
 .WWWWWWWWWWWWW.
+WWWWWWWWWWWWWWW
 ..TTTTTTTTTTT..
-..TLLLLLLLLLT..
-..TLLLLLLLLLT..
-...TLLLLLLLT...
-...TLLLLLLLT...
-...TkkLkkLkT...
-...TkkkLkkkT...
-....TkLkkkT....
+..TlllllllllT..
+..TlllllllllT..
+...TlllllllT...
+...TlllllllT...
+...TKKlKKlKT...
+...TKKKlKKKT...
+....TKlKKKT....
 ....TTTTTTT....
 
 scope 顯微鏡
@@ -690,13 +1218,13 @@ scope 顯微鏡
 KKKKKKKKKKKKKKK
 
 dog 小狗
-...............
-.NNN.......NNN.
+....TTTTTTT....
+.NNNTTTTTTTNNN.
+NNNNTTTTTTTNNNN
 NNNNTTTTTTTNNNN
 NNNTTTTTTTTTNNN
-NNNTTTTTTTTTNNN
-NNNTkkTTTkkTNNN
-NNNTkkTTTkkTNNN
+NNNTKKTTTKKTNNN
+NNNTKKTTTKKTNNN
 .NNTTTTTTTTTNN.
 ..TTT-KKK-TTT..
 ..TT--KKK--TT..
@@ -707,20 +1235,20 @@ NNNTkkTTTkkTNNN
 .....RRRRR.....
 
 house15 毛囊小窩
-........nn.....
-.......nn......
-......nn.......
-.LLLLnnLLLLLLL.
-LLLLLnnLLLLLLLL
-MMMMMnnMMMMMMMM
-MMMMMnnMMMMMMMM
-MMMMnnnnMMMMMMM
-MMMnn..nnMMMMMM
-MMnn....nnMMMMM
-MMnnOkOknnMMMMM
-MMnnOOOOnnMMMMM
-MMMnnnnnnMMMMMM
-MMMMnnnnMMMMMMM
+........NN.....
+.......NN......
+......NN.......
+.llllNNlllllll.
+lllllNNllllllll
+MMMMMNNMMMMMMMM
+MMMMMNNMMMMMMMM
+MMMMNNNNMMMMMMM
+MMMNN..NNMMMMMM
+MMNN....NNMMMMM
+MMNNokokNNMMMMM
+MMNNooooNNMMMMM
+MMMNNNNNNMMMMMM
+MMMMNNNNMMMMMMM
 .MMMMMMMMMMMMM.
 
 slot 拉霸機
@@ -755,42 +1283,263 @@ snail 蝸牛
 ...nnnnnnnGGGG.
 .GGGGGGGGGGGGG.
 GGGGGGGGGGGGG..
-..............."""
+DD.DDDD.DDD.DDD
+
+sunflower 向日葵
+....YY.Y.YY....
+..YYYYYYYYYYY..
+.YYoYnnnnnYoYY.
+.YYnnTnTnTnnYY.
+YYYnTnTnTnTnYYY
+.YonnTnTnTnnoY.
+YYYnTnTnTnTnYYY
+.YYnnTnTnTnnYY.
+.YYoYnnnnnYoYY.
+..YYYYYYYYYYY..
+....YY.D.YY....
+..GGG..D..GGG..
+...GGG.D.GGG...
+.....GGDGG.....
+.......D.......
+
+cake 生日蛋糕
+...Y...Y...Y...
+...o...O...O...
+...C...M...C...
+...C...M...C...
+.WWWWWWWWWWWWW.
+.MWMMWWMMWWMWM.
+.MMMMMMMMMMMMM.
+.MMrMMMrMMMrMM.
+.MMMMMMMMMMMMM.
+wwwrwwwRwwwRwww
+TwTTwwTTwTTwTTT
+TTTTTTTTTTTTTTT
+TTrTTTrTTTrTTrT
+TTTTTTTTTTTTTTT
+.SSSSSSSSSSSSS.
+
+scooter 機車
+..........KKK..
+...........K.s.
+...........RR..
+KKKKKKK....RRR.
+.KKKKKK....RRY.
+.RRRRRR....RRR.
+RRRRRRRR...RRR.
+eeRRRRRR..RRR..
+.RRRRRRRRRRRR..
+.RRRRRRRRRRRRR.
+.KKKKRRRRRKKKK.
+KKssKK...KKssKK
+KssssK...KssssK
+KKssKK...KKssKK
+.KKKK.....KKKK.
+
+castle 城堡
+.RR....RR....RR
+.K.....k.....K.
+PPP...PPP...PPP
+PPP..PPPPP..PPP
+SSS..SSSSS..SSS
+SkS..SSkSS..SkS
+SSS..SSkSS..SSS
+SSSS.SSSSS.SSSS
+SSSSSSSSSSSSSSS
+SSkSSSSSSSSSkSS
+SSkSSSnnnSSSkSS
+SSSSSnnnnnSSSSS
+SSSSSnnnYnSSSSS
+SSSSSnnnnnSSSSS
+GGGGGGTTTgggggg
+
+train 蒸汽火車
+..SSS..........
+.SSSSS..SS.....
+..SSS..........
+..KK....KKKKKKK
+..KK....RRRRRRR
+..KK..y.RccRccR
+.KKKKKKKRccRccR
+.dddddddRRRRRRR
+ydddddddRRRRRRR
+.dddddddRRRRRRR
+RRRRRRRRRRRRRRR
+RRKKKRKKKRKKKRR
+R.KyK.KyK.KyK..
+..KKK.KKK.KKK..
+nSnnSnnSnnSnnSn
+
+elephant 大象
+.SSS.......SSS.
+SSSSSSSSSSSSSSS
+SmmSSSSSSSSSmmS
+SmmmSSSSSSSmmmS
+SmmmSkSSSkSmmmS
+SmmmSkSSSkSmmmS
+SmmSSSSSSSSSmmS
+.SSSmSSSSSmSSS.
+..SSSSSSSSSSS..
+....WSSSSSW....
+....W.SSS.W....
+......SSS......
+......SSS.SS...
+......SSSSSS...
+.......SSSS....
+
+globe 地球儀
+....BBBBB..K...
+..BBgggBBBB.K..
+.BBggggBBBBB.K.
+.BgggggBBgBB.K.
+BBBgggBBgggBB.K
+BBBBgBBBgggBB.K
+BBBBBgBBgggBB.K
+BBBBgggBBgBBB.K
+BBBBgggBBBBBB.K
+.BBBggBBBBBB.K.
+.BBBgBBBBBBB.K.
+..BBBBBBBBB.K..
+.KK.BBBBB.KK...
+...KKKKKKKK....
+....NNNNNNN....
+
+hotpot 火鍋
+...S....S...S..
+....S..S...S...
+...S....S...S..
+..GG.WW.RR.GG..
+.GGGoWWoRRyGGG.
+KKKKKKKKKKKKKKK
+KKRRRRRRRRRRRKK
+.RRRRRRRRRRRRR.
+.RRyRRyRRyRRyR.
+.RRRRRRRRRRRRR.
+..RRRRRRRRRRR..
+...KKKKKKKKK...
+....BoByBoB....
+..KKKKKKKKKKK..
+..KK.......KK..
+
+bowl 金魚缸
+...CCCCCCCCC...
+....C.....C....
+..CC.......CC..
+.CBBBBBBBBBBBC.
+CBBBBBBBBBBBBBC
+CBBBoooBBoBBBBC
+CBBoooooooBB-BC
+CBoKoooooBBBBBC
+CBooooooooBB-BC
+CBBooooBBooBBBC
+CBBBBBBBBBBBGBC
+CBGBBBBBBBBGGBC
+.CGGBttttBBGtC.
+..CtttttttttC..
+...CCCCCCCCC...
+
+washer 洗衣機
+SSSSSSSSSSSSSSS
+SrbSSSSSSSSkkkS
+SSSSSSSSSSSSSSS
+WWWWWWWWWWWWWWW
+WWWWWkkkkkWWWWW
+WWWkkCCCCCkkWWW
+WWkCC-CCCCCCkWW
+WWkC-CCCCCCCkWW
+WkCCCCCrrCCCCkW
+WkCCCrrrrrCCCkW
+WkCbbbbrrbbCCkW
+WWkbbbbbbbbbkWW
+WWkbbbbbbbbbkWW
+WWWkkbbbbbkkWWW
+SSSSSkkkkkSSSSS
+
+parrot 鸚鵡
+....RRRRR......
+...RRRRRRR.....
+..RR--RRRRR....
+.KK-K-RRRRR....
+KKK---RRRRRR...
+KK.RRRRRRRRR...
+K..RRRRyyyRRR..
+...RRRyyyyyRR..
+...RRRGGGGGyR..
+...RRRRbbbGGy..
+NNNNKKNKKbbbGNN
+NNNNNNNNNbbbNNN
+........RRbb...
+.........RRbb..
+..........RRb..
+
+hedgehog 刺蝟
+....N.N.N.N....
+..N.NNNNNNN.N..
+..NNNNtNNNtNNN.
+.NNNtNNNtNNNNN.
+NNNNNNNNNNtNNNN
+.LLNNtNNNtNNNNN
+LLLLNNNtNNNtNNN
+LLLLLNNNNNNNNNN
+LLkLLLNNtNNNtNN
+kLLLLLNNNNNNNN.
+kkLLmLLNNNNNNN.
+.LLLLLLLLLLLLL.
+...LLLLLLLLLL..
+...NN.....NN...
+..NNN....NNN...
+
+plane 飛機
+.......B.......
+......BBB......
+......BcB......
+......BcB......
+.....BBBBB.....
+....BBBBBBB....
+..BBBBBBBBBBB..
+BBBBBBBBBBBBBBB
+BBBB.BBBBB.BBBB
+Br....BBB....RB
+......BBB......
+......BBB......
+....BBBBBBB....
+...BBBBBBBBB...
+.......R......."""
 
 #: 大圖，30×20
 MURALS = """snow 下雪的晚上
-iIIIIIIIIIiiiiiiiiiiIIIIIIIIII
-IiIIIIIIIIYYYiiiYiiiIIIIwIIIII
-IIIIIwIIIyYiiYiiiiiiIIIIIIIyII
-IIyIIIIIyyYiiiiiiiWiIwwIIIIIII
-IIIIIIIIyyYiiiiiiWEWIeeIIIIIII
-IIIIIyIIIyYiiYiiWEEEweeIIIIIII
-IIwIIwIIIIYYYiiWEEEEeeeIIIyIII
-IIIIwddIIIiiiiWEEEEEeeeIIIIIII
-IyIddddIIIiiiWEEEEEEeeewIIkkkI
-IIIdddwdIIiWWEEEEEEEeeeewIFFFI
-iiDwDrDwDiIwwwwwwwwwwwwwwFkFkF
-iiiDDDDDiiIIINNNNNNNNNNNiFFoFF
-iiDDwDDDDiIIINNyyyNNkkNNiiFFFi
+iIIIIIIIIIIIIIIIIIIIIIIIIIIIII
+IiIIIIIIIIyyyIIIyIIIIIIIwIIIII
+IIIIIwIIIyyIIyIIIIIIIIIIIIIyII
+IIyIIIIIyyyIIIIIIIwIIwwIIIIIII
+IIIIIIIIyyyIIIIIIwewIeeIIIIIII
+IIIIIyIIIyyIIyIIweeeweeIIIIIII
+IIwIIwIIIIyyyIIweeeeeeeIIIyIII
+IIIIwddIIIIIIIweeeeeeeeIIIIIII
+IyIddddIIIIIIweeeeeeeeewIIkkkI
+IIIdddwdIIIwweeeeeeeeeeewIFFFI
+iiDwDrDwDiiWWWWWWWWWwwwwwFkFkF
+iiiDDDDDiiiiiNNNNNNNNNNNiFFoFF
+iiDDwDDDDiiiiNNyyyNNkkNNiiFFFi
 iDwDDDDDwDAAANNyyyNNkkNNArrrrr
 AADDrDDDDAAAANNyyyNNYkNNAFFFFF
 wDDDDDDrDDwwwNNNNNNNkkNNwFFkFF
-DDDDDnDDDDDwwNNNNNNNkkNNwFFFFF
-wwwwwnwwwwwwwwwwwwwwwwwwwFFkFF
+DDDDDNDDDDDwwNNNNNNNkkNNwFFFFF
+wwwwwNwwwwwwwwwwwwwwwwwwwFFkFF
 AAAwwwwwwwwwwAAAwwwwwwwAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 sea 海邊的黃昏
 JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ
 JJJJKrrJJJJJJJJJJJJJJJJJJrrJJJ
-mmmmKmmmmmmmmmmmmmmmmmmmrrrrmm
-mmmmKfmmmKmkmmmmmmmmYYYmYYYYmm
-mmmwKffmmmkmmmmmmmmYYYYmYYYYmm
-HHHwKffHHHhhhYYYYYhhhhhKKKKKKh
-HHwwKfffHHhhYYYYYYYhhhhhWWWWhh
-HHwwKfffHHhYYYYYYYYYKhKhWWWWhh
-HwwwKffffHhYYYYYYYYYhKhhrrrrhh
-OwwwKffffOYYYYYYYYYYYOOOrrrrOO
+mmmmKmmmmmMMMMMMMMMMMMMMrrrrMM
+mmmmKfmmmKMkMMMMMMMMyyyMyyyyMM
+mmmwKffmmmkMMMMMMMMyyyyMyyyyMM
+HHHwKffHHHHHHyyyyyHHhhhKKKKKKh
+HHwwKfffHHHHyyyyyyyHhhhhWWWWhh
+HHwwKfffHHHyyyyyyyyyKhKhWWWWhh
+HwwwKffffHHyyyyyyyyyhKhhrrrrhh
+OwwwKffffOyyyyyyyyyyyOOOrrrrOO
 OOOOkOOOOOYYYYYYYYYYyOOOwwwwOO
 nnnnnnnnnUuuYYYYYYYuUUUUwwwwUU
 UnnnnnnnUcCCuYYYYYuuUUUUrrrrUU
@@ -803,38 +1552,38 @@ TTTfTOOOTTTrrrfTTTTTTTTTTTTTTT
 TTTTTOTOTfTrTrTTTTTTTTTTTTTTTT
 
 garden 小蟎的花園
-CCCCCCCffffCCCCCCCCCccccccYYYY
-CCCCffffffffCCCCCCCCcccccYYYYY
-CCCfffffffffCCCCfRRRRcccccYYYY
-CCCfffffffffCCCfRfRRRRPcPcYYYY
-CCCCfffffffCCCCRRRRRfRmKmccYYY
-CCCCCCCCCCCCCCCRRRfRRRPcPccYcc
-CCCCCCCCCCCCCCClllllLLLccccccc
-CCrrrCCCCCClllllllllLLLccccccc
-CCrYrCCCClllllllllllLLcccPPPcc
-CCrrrCCClTlTlTllllKlLKLccPYPcc
+CCCCCCCfffFcccccccccccccccYYYY
+CCCCffffffFFcccccccccccccYYYYY
+CCCfffffffFFccccFrrrRcccccYYYY
+CCCfffffffFFcccFrFrrRRPcPcYYYY
+CCCCffffffFccccrrrrrfRmKmccYYY
+CCCCCCCCCCcccccrrrFrRRPcPccYcc
+CCCCCCCCCCcccccLLLLLLLLccccccc
+CCrrrCCCCCcLLLLLLLLLLLLccccccc
+CCrYrCCCClLLLLLLLLLLLLcccPPPcc
+CCrrrCCClTLtLtLLLLkLLKLccPYPcc
 CCCDCCCllTLtLtLLLLLLLLLCCpppCC
 CCCDCCCllTLtLtLLLmLeeLMCCCDCCC
 gggDDggllTLtLtLLLLLLLLggggDggg
 ggDDgggllTLtLtLLLLLLLLMMMgDDgg
 gygDggggllLLLLLLLLLLLgMyMDDggg
-gggDggggglLLLLLLLLLgggMMMgDggg
-gggDgggggTgLtLLtLgtggggDggDgyg
-gFgDgggggTggtggtggtggggDggDggg
-DDDDDDyDDDDDyDDDDDDDDDDDDDDfDD
-DDDDDDDDDDDDDDDDfDDDDDDDDDDDDD
+gggDggggglLLLLLLLLLGggMMMgDggg
+gggDgggggTGLtLLtLGtGgggDggDgyg
+gFgDgggggTGGtGGtGGtGgggDggDggg
+DDDDDDyDDDddYdddddddDDDDDDDfDD
+DDDDDDDDDDddddddFdddDDDDDDDDDD
 
 deep 海底潛水艇
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCkkkCCCCCCCCCCC
-bbbbbbFbFbbbbbbbkbbbbbbRRRRbRb
-bbbbbbbbbbbbbbYYkYbbfbRfkRRRRb
-MbMMMbbFbbbbbbYYYYbbbbRRRRRRRb
-MMMMkMbbbbbbbYYYYYYbbbbRRRRbRb
-MMMMMMbbbbbYwwwYYwwwYbbbbbbbbb
-MbMMMbbkbbYYwCwYYwCwYYbbbbbbbb
-bbbbbbbkbYYYwwwYYwwwYYYbbbbbbb
-UUUUUUUkSYYYYYYYYYYYYYYUUUUUfU
+CCCCCCCCCCCCCCCCKKKCCCCCCCCCCC
+BBBBBBfBfBbbbbbbKbbbbbbRRRRbRb
+BBBBBBBBBBbbbbYYKYbbfbRfkRRRRb
+mBmmmBBfBBbbbbYYYYbbbbRRRRRRRb
+mmmmkmBBBBbbbYYYYYYbbbbRRRRbRb
+mmmmmmBBBBbYwwwYYwwwYbbbbbbbbb
+mBmmmBBkBBYYwCwYYwCwYYbbbbbbbb
+BBBBBBBkByYYwwwYYwwwYYYbbbbbbb
+UUUUUUUkSyYYYYYYYYYYYYYUUUUUfU
 uuuGuGuKuOOOOOOOOOOOOOOuuuuuuu
 uuuGuGuKuOOOOOOOOOOOOOOuuMuuuu
 uuGuGuuuuuuOOOOOOOOOOuuuuMuMuu
@@ -844,4 +1593,92 @@ uuuGuGuuuuuuuuuuuuuuuuuMMMMMuT
 uuGuGuuuTuuuRRuuuuuuuuuuTMTTTT
 TTGTGTTTTTTRRRRTTTTppTTTTMTTTT
 TTTTTTyTTTTTRRTTTTyppTTTTTTTTT
-TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"""
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT
+
+market 逛夜市
+iKKKiiiKKKIIIkkkIIIkKKiiiKKKii
+KiiRRRKiiRrrkIIrrrkIiRRRKiiRRR
+iiiRyRiiiRYrIIIrYrjIiRyRiiiRyR
+iiiRRRJiiRrrIIIrrrjIiRRRJJiRRR
+iiiJyJJiiiYjjjjjYjjIiiyJJJiiyi
+JJJJyJJiiiIjjjjjjjjjJJJyJJJJJJ
+RRffRRffRRFFrrFFjYjjJJJJJJJJJJ
+RRffRRffRRFFrrFFjjjjJJJJJJJyJJ
+RRffRRffRRFFrrFFjDDFFddFFddFFd
+RnnnRRnnRRNNrrNjjDDFFddFFddFFd
+InnnFFFFFFFnYnnIIIhhhhhhhhhhhI
+InnYllKllKLnnnnIIIhFFhFFhFFhFI
+InYnlMlllMLnYnnIIIhnMhnGhnOhnI
+InOnlllKllLnOOnIIIhnnhnnhnnhnI
+TTTTTTTTTTttttttItttTTTTTTTTTT
+InnTTTTTTTtttnnIIInnnnnnnnnnnI
+InnTrTTrTTRttnnIIInYnYnYnYnYnI
+InnnnnnnnnnnnnnIIInnnnnnnnnnnI
+SSSSSSwSSSSSSSSwwSSSSSSSwSSSSS
+SSShhSSSShhhSSSSSSSShhSSSShSSS
+
+train 過山的火車
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCfffCCCCC
+CCCCfffCCCCCCCCCCCCCfffffffCCC
+CCfffffffCCCCfffCCCCCCfffCCCCC
+CCCfffffffCCfffffCCCCCCCCCCCCC
+CCCCCCCCCCCfffffffCCCCCCCCCCCC
+CCCbfbCCCCUUfUfUfUUCCCCCbfAACC
+CCbbbbbCCuUUUUUUUUUUCAAAbAAACC
+CbbbRRRRRurrrrrUeeeeuAbbbbbbbC
+ddbRRCRCRRrCrCreeCCeEKKbbbbbbb
+dddRRRRRRRrrrrrEEccEEkkkkkYBBB
+dddRRRRRRRrrrrrEEEEEEkkkkkkBBB
+dddkYkkYkkyKKyKKyKKykkYkkYkccc
+NNNNNNNNNNNNNNNNNNNNNNNNNNNNNN
+SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+SSSSSggSSSSSSggSSSSSSggSSSSSgg
+SwSSggdgSSSSggggSSwSgggdSSSSgg
+SSSSggggSwSSdgggSSSSggggSwSSgg
+SSSSBcBBSSSSBBcBSSSSBcBBSSSSBB
+SSSSBBcBSSSSBcBBSSSSBBcBSSSSBB
+
+window 下雨天的貓
+EEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
+rrrNNNNNNNnnnnnnnnnnNNNNNNNrrr
+rrrNuuuuuucUUUUnUUUUuuuuuuNrrr
+rErNuCuuuucUUcUnUUcUuuuuuuNrEr
+rErNuCuuuuUUUcUnUUcUuuuCuuNrEr
+rErNuuuuOCUUUUUnoUUUuuuCuuNrEr
+rErNuuCuOOUUUUUoocUUIIIuuuNrEr
+rErNuuCIOOoEoEooocUUIyIuuCNrEr
+rErNuuuIOOoooooooIIUIIIuuCNrEr
+rErNIIIIOkKoooKKoIIUIIgIgINrEr
+ReRnIyIIOOOfMfOOOyiUiGGdGGnReR
+ReRnIIIIyOOfffOOiiiUiiGdGinReR
+ReRnWWWIOOOOOOOOOiiUiRRRRRnReR
+RRRnWWWWOeeOOOeeOOiUiiRRRinRRR
+RRffWWWfOOOOOOOOOOfOOeRRRfffRR
+RtffffffOeeOOOeeOOOOeffffffftR
+HHHHHHHHOffOOOffOOOHHHHHHHHHHH
+HyyHHyyHHyyHHyyHHyyHHyyHHyyHHy
+HHHHHHHHHHHHHHHHHHHHHHHHHHHHHH
+HHHyyHHyyHHyyHHyyHHyyHHyyHHyyH
+
+space 小蟎上太空
+IIIIIIIIIIIIIIIIIIfIIIIIIIIIII
+IyIIIIIIIIIIfIiIIIIIIoooIIIfII
+IIIbbbIIIIIIIIIIIIIoooooooIIII
+IIbggbbIIIIIIIIyIIIyYYYYYYIIaa
+IIbbgbbIIIIIIIIIIIoooooooaaaII
+IIbbbgbIIyIIIIIIIIooooaaaooIII
+IIIbbbIIIIIIIIIIIIooaaoooooIII
+IIIIIIIIIIIIIIIIIaaaYYYYYYIIYI
+IIIfIIIfffffffIaaIIoooooooIIII
+IIIIIIffffffffIIIIIIIoooRIIIII
+iiiiiffCCCCCffIIkrrriiirrrFiii
+iiiiifClllLLCffIkrrriiiFFFiiii
+iYiiifCKllkLCffIkIIIiiFFcFFiii
+iiiiifCllMLLCffIkIIIiiFFcFFiii
+iiiiiifCCCCCffoSkSIIiiFFFFFiii
+iiiSSSRfffffffSSSSSSSrrFFFrrii
+SSSSSSffSffSffaaSSSSSrSoyoSrSS
+SaaaSSSSSSSSSSSSSSaaaSSSSSSSSS
+SSSSSSSSSaaaaSSSSSSSSSSSSaaaSS
+SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"""

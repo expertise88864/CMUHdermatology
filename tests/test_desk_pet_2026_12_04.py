@@ -510,11 +510,14 @@ def test_bond_gain_caps_and_level_up():
 
 
 def test_talk_lines_use_owner_and_level():
-    from cmuh_common.desk_pet import talk
-    rng = random.Random(1)
-    low = {talk.pick_line(0, datetime(2027, 3, 10, 15), "學長", "豆豆", rng) for _ in range(60)}
+    from cmuh_common.desk_pet import life, talk
+    st, at, rng = _state(stage=2), datetime(2027, 3, 10, 15), random.Random(1)
+    model.set_owner(st, "學長")
+    st.trips["recall"] = False                                 # 只看閒聊的句子
+    low = {life.chat_line(st, st.pets[0], at, rng) for _ in range(60)}
     assert not any("學長" in s for s in low)                   # Lv1 不會叫你
-    high = {talk.pick_line(200, datetime(2027, 3, 10, 15), "學長", "豆豆", rng) for _ in range(200)}
+    st.pets[0].bond = 200
+    high = {life.chat_line(st, st.pets[0], at, rng) for _ in range(200)}
     assert any("學長" in s for s in high)
     assert "{" not in "".join(high)
     assert "學長辛苦了" in talk.session_end_line("午診", "學長")

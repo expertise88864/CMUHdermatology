@@ -108,7 +108,8 @@ class Panel:
             game_table.button(self, _LEFT + _WIDE - 46, 281, 46, 30, "套用", g.new_game, tone=game_table.BLUE)
         else:
             b = g.board
-            self._line(296, f"{b.w}×{b.h}，{b.mines} 顆地雷")
+            sure = (daily or g.no_guess) and g.no_guess_ok
+            self._line(296, f"{b.w}×{b.h}，{b.mines} 顆地雷{'' if sure else '，可能要猜'}")
         self._row(326, "怎麼排", {True: "保證不用猜", False: "隨機"}, daily or g.no_guess, None if daily else g.set_no_guess)
         self._row(406, "外觀", {key: look["name"] for key, look in g.LOOKS.items()}, g.theme_id, g.set_theme)
         cv.create_line(_LEFT, 480, _LEFT + _WIDE, 480, fill=cardart._mix(g.ground, "#000000", .12))

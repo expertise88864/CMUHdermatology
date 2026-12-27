@@ -1,38 +1,51 @@
-"""大老二「三局一場」的畫面：比分、加碼、收手、牌友說的話、一局結束的比分表。
+"""大老二「三局一場」的畫面：比分、加碼、收手、現在出完能拿幾分、一局結束的比分表；還有牌友說的話和一句回顧（單局也有）。
 
-`win` 是牌桌視窗（`cards.ui.CardTableWindow`）；規則和計分在 `match.py`。
+`win` 是牌桌視窗（`cards.ui.CardTableWindow`）；規則和計分在 `match.py`，話在 `talk.py`，回顧在 `turning.py`。
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from .. import game_feats, game_records, game_table
-from . import players
-from .match import HANDS, Match
+from . import players, turning
+from .match import HANDS, Match, points
+from .talk import Talk
 
 NAMES = ("你", *(friend.name for friend in players.FRIENDS))
-_TALK = .4                                  # 出大牌時有幾成會說話
+_BUBBLES = {1: (858, 156, True, False), 2: (330, 86, False, False), 3: (102, 156, False, False)}         # 紙條靠在誰的名牌下面
 _GOLD = "#e9bc62"
+_CLOSE = 7                                  # 有人剩這麼多張以下，才寫「先出完可以拿幾分」
 
 
 class Rounds:
     def __init__(self, win: Any) -> None:
         self._win = win
-        self.said: dict[int, str] = {}              # 牌友剛說的話，下次輪到牠就收掉
+        self.talk = Talk(win)
         self._told: tuple[Any, int] = (None, 0)     # 這一局的結果說過了
+        self._story: tuple[Any, str] = (None, "")   # 這一局的回顧
 
     @property
     def match(self) -> Match:
-        return self._win.match
+        """三局一場的比分；單局時是 None，呼叫的人先看過。"""
+        return self._win.match                                              # type: ignore[no-any-return]
 
     def deal(self) -> None:
-        self.said = {}
+        self.talk.clear()
+        match: Optional[Match] = self._win.match
+        if match is not None and match.number == HANDS:                     # 最後一局：領先或墊底的牌友說一句
+            places = match.places()
+            for p, what in ((places[0], "ahead"), (places[-1], "behind")):
+                if p and match.score[p] != match.score[places[1 if what == "ahead" else -2]]:
+                    self._say(p, what)
+                    break
+
+    def _say(self, p: int, what: str, chance: float = 1.0) -> bool:
+        return self.talk.say(p, NAMES[p], what, chance)
 
     # ── 電腦 ──
     def think(self, p: int) -> bool:
         """出牌之前：加碼或收手。做了就回 True，下一步才出牌。"""
         win, game = self._win, self._win.game
-        self.said.pop(p, None)
         what = players.stakes(self.match, game, p)
         if what == "raise":
             self.match.raise_stakes(game, p)
@@ -40,21 +53,52 @@ class Rounds:
             self.match.fold(game, p)
         else:
             return False
-        self.said[p] = players.line(p, what)
+        self._say(p, what)
         win._pace = 2.6
         return True
 
     def moved(self, p: int) -> None:
         """`p` 出完一手（或過）了。"""
         game = self._win.game
-        self.match.acted(p)
+        if self._win.match is not None:
+            self.match.acted(p)
+        self.talk.passed()
         cards = game.log[-1][1]
-        if p == 0 or not cards:
+        if not cards or game.over:
             return
-        if len(game.hands[p]) == 1:
-            self.said[p] = players.line(p, "last")
-        elif (len(cards) == 5 or cards[-1].rank == 2) and self._win.rng.random() < _TALK:
-            self.said[p] = players.line(p, "big")
+        before, tried = self._topped(game)
+        big = len(cards) == 5 or cards[-1].rank == 2
+        if p == 0:
+            if before and tried and (len(tried) == 5 or tried[-1].rank <= 2):               # 你壓過他的大牌
+                self._say(before, "beaten", .5)
+        elif len(game.hands[p]) == 1:
+            self._say(p, "last")
+        elif before == 0 and tried and 0 not in game.out and len(game.hands[0]) <= 2:       # 擋下快出完的你
+            self._say(p, "block", .8)
+        elif big:
+            self._say(p, "big", .3)
+
+    @staticmethod
+    def _topped(game: Any) -> tuple[Optional[int], Optional[list]]:
+        """剛出的這一手壓過誰的哪一手；自由出牌時是 (None, None)。"""
+        who = game.log[-1][0]
+        for p, cards in reversed(game.log[:-1]):
+            if p == who and cards:
+                break
+            if cards:
+                return p, cards
+        return None, None
+
+    def careful(self) -> str:
+        """輪到你、有人只剩一張：說明列提醒一句。"""
+        game = self._win.game
+        near = [p for p in (1, 2, 3) if len(game.hands[p]) == 1 and p not in game.out]
+        if not near or game.over or game.last is not None and len(game.last[0]) > 1:
+            return ""
+        name = "、".join(NAMES[p] for p in near)
+        if game.last is None:
+            return f"{name}剩一張：你自由出牌，出對子或五張就接不了。"
+        return f"{name}剩一張：出大一點才擋得住，或按「過」。"
 
     # ── 你 ──
     def raise_stakes(self) -> None:
@@ -84,10 +128,21 @@ class Rounds:
     def settle(self) -> None:
         """畫之前先記分。"""
         game = self._win.game
-        if game.over and not self.match.changes:
+        if not game.over or self._story[0] is game:
+            return
+        self._story = game, turning.look_back(game, NAMES)
+        if self._win.match is not None:
             self.match.settle(game)
-            if game.winner:
-                self.said = {game.winner: players.line(game.winner, "win")}
+        if game.winner:
+            self._say(game.winner, "win")
+        else:                                                               # 你贏了：剩最少的那一位認輸
+            left = [p for p in (1, 2, 3) if p not in game.out]
+            if left:
+                self._say(min(left, key=lambda p: len(game.hands[p])), "lost")
+
+    def story(self) -> str:
+        """這一局的一句回顧。"""
+        return self._story[1] if self._story[0] is self._win.game else ""
 
     def finish(self) -> None:
         win, match = self._win, self.match
@@ -129,8 +184,6 @@ class Rounds:
 
     def note(self, p: int, left: int) -> tuple[str, str]:
         """名牌的第二行和字的顏色。"""
-        if p in self.said:
-            return self.said[p], "#ffe2a4"
         if p in self.match.paid:
             return f"收手，付 {self.match.paid[p]} 分", "#9fb3a5"
         if self._win.game.over and not left:
@@ -138,21 +191,50 @@ class Rounds:
         return f"剩 {left} 張", game_table.LOW if left <= 3 else ""
 
     def draw(self, wide: float, tall: float, font: str) -> None:
+        if self._win.match is not None:
+            self._draw_match(wide, tall, font)
+        self.talk.draw(_BUBBLES, stay=self._win.game.over)
+
+    def worth(self) -> tuple[int, str]:
+        """現在先出完可以拿幾分，最後一局再加一句夠不夠：給你看的，隨著大家出牌變少。"""
+        match, game = self.match, self._win.game
+        lost = [match.paid.get(p, points(len(game.hands[p])) * match.times) for p in range(1, 4)]
+        gain, best = sum(lost), max(match.score[1:])
+        if match.number < HANDS:
+            return gain, ""
+        after = match.score[0] + gain - max(match.score[p] - lost[p - 1] for p in range(1, 4))
+        return gain, ("守住第一" if match.score[0] > best else "就反超第一") if after > 0 else f"還差第一名 {-after} 分" if after < 0 else "就追平第一"
+
+    def _draw_match(self, wide: float, tall: float, font: str) -> None:
         win, match, game = self._win, self.match, self._win.game
         cv = win.cv
         cv.create_text(30, 38, text=f"第 {match.number} 局", anchor="w", fill="#fbf5e6", font=(font, win.fs(12), "bold"))
-        cv.create_text(30, 60, text=f"一場 {HANDS} 局", anchor="w", fill="#c6d6c9", font=(font, win.fs(9)))
+        cv.create_text(30, 60, text=self._standing(), anchor="w", fill="#c6d6c9", font=(font, win.fs(9)))
         if game.over:
             self._table(wide / 2)
             return
         if match.times > 1:
-            cv.create_text(wide / 2 + 212, 240, text=f"×{match.times}", fill=_GOLD, font=(font, win.fs(24), "bold"))
-            cv.create_text(wide / 2 + 212, 270, text="這一局的分數", fill="#c6d6c9", font=(font, win.fs(9)))
+            cv.create_text(wide / 2 + 232, 218, text=f"×{match.times}", fill=_GOLD, font=(font, win.fs(24), "bold"))
+        if 0 not in game.out and min(map(len, game.hands)) <= _CLOSE:
+            gain, enough = self.worth()
+            cv.create_text(wide / 2 + 232, 252, text=f"你先出完：+{gain} 分", fill="#fbf5e6", font=(font, win.fs(11), "bold"))
+            if enough:
+                cv.create_text(wide / 2 + 232, 274, text=enough, fill="#c6d6c9", font=(font, win.fs(9)))
         y = tall - 212
         if match.can_fold(game, 0):
             game_table.button(win, wide - 172, y, 144, 44, f"收手，付 {match.price(game, 0)} 分", self.fold, tone=game_table.WOOD, size=11)
         elif match.can_raise(game, 0):
             game_table.button(win, wide - 172, y, 144, 44, "加碼 ×2", self.raise_stakes, tone=game_table.GOLD, on=True, size=11.5)
+
+    def _standing(self) -> str:
+        """左上角第二行：第一局寫一場幾局，之後寫你領先或落後多少。"""
+        match = self.match
+        if match.number == 1 or self._win.game.over:
+            return f"一場 {HANDS} 局"
+        first, second = match.places()[:2]
+        gap = match.score[first] - match.score[second if first == 0 else 0]
+        told = "目前平手" if not gap else f"領先{NAMES[second]} {gap} 分" if first == 0 else f"落後{NAMES[first]} {gap} 分"
+        return ("最後一局，加倍　" if match.number == HANDS else "") + told
 
     def _table(self, middle: float) -> None:
         """一局結束的比分表：誰剩幾張、這局幾分、現在總分。"""
@@ -170,3 +252,6 @@ class Rounds:
                                       side=f"分數 ×{match.times}" if match.times > 1 else "", foot=0 if match.over else 54)
         if not match.over:
             game_table.button(win, middle - 82, bottom - 58, 164, 40, f"第 {match.number + 1} 局", self.next, tone=game_table.GOLD, on=True, size=12.5)
+        if self.story():
+            win.cv.create_text(middle, bottom + 18, text=game_table.wrap(win, self.story(), 10.5, 600), anchor="n", justify="center", fill="#dfeae2",
+                               font=(game_table.FONT, win.fs(10.5)))

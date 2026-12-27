@@ -7,11 +7,14 @@
   - 上半部:一點到六點,把那個點數的骰子加起來;上半部合計 63 分以上再加 35 分。
   - 下半部:三條(3 顆一樣,五顆總和)、四條(4 顆一樣,五顆總和)、葫蘆(3+2,25 分)、
     小順(4 顆連號,30 分)、大順(5 顆連號,40 分)、五同(50 分)、機會(五顆總和)。
+  - 小算有兩種玩法。輕鬆:哪個點數最多就留哪個。認真:每一種留法都算過平均,挑最高的。
+    兩種都跟你擲一樣的骰子,事先不知道會擲出什麼。輪到你時可以按「問小算」,聽牠會怎麼做。
 """
 from __future__ import annotations
 
 import random
 from collections import Counter
+from collections.abc import Callable
 from typing import Optional
 
 RULES = (__doc__ or "").split("規則(畫面上的「規則」按鈕顯示同一份):")[1].strip()
@@ -139,7 +142,7 @@ def choose_hold(dice, sheet: Sheet) -> list:
 
 
 def ai_turn(p: Player) -> str:
-    """電腦完整走一回合,回填了哪一格。"""
+    """輕鬆的小算完整走一回合,回填了哪一格。認真的在 `dicepoker_brain.turn`。"""
     p.roll()
     for _ in range(2):
         if score("five", p.dice) or score("large", p.dice) and "large" in p.sheet.open():
@@ -162,11 +165,11 @@ class Game:
     def over(self) -> bool:
         return self.me.sheet.done and self.cpu.sheet.done
 
-    def after_my_fill(self) -> Optional[str]:
+    def after_my_fill(self, turn: Callable[[Player], str] = ai_turn) -> Optional[str]:
         """你填完一格後,電腦也走一回合。"""
         if self.cpu.sheet.done:
             return None
-        cat = ai_turn(self.cpu)
+        cat = turn(self.cpu)
         self.cpu_log.append((cat, list(self.cpu.dice), self.cpu.sheet.filled[cat]))
         return cat
 

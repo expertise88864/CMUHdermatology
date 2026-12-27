@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cmuh_common import game_launcher, game_table, paths
+from cmuh_common import game_fx, game_launcher, game_table, paths
 from cmuh_common.desk_pet import furniture, nest, sprites
 from cmuh_common.tablegames import bridge_ui, deduction, deduction_art, mahjong, mahjong_ui
 
@@ -39,7 +39,8 @@ def pump(root, secs):
         time.sleep(.005)
 
 
-def test_a_card_under_the_mouse_rises_and_comes_back(play):
+def test_a_card_under_the_mouse_rises_and_comes_back(play, monkeypatch):
+    monkeypatch.setattr(game_fx, "_calm", lambda: True)         # 直接到定位；慢慢升起來的過程在 test_game_motion
     w = play("bigtwo")
     w._cancel()
     w.game.turn = 0                                             # 輪到自己才會浮起來
@@ -73,7 +74,8 @@ def test_a_button_lights_up_and_a_disabled_one_does_nothing(play):
     assert called == [1]
 
 
-def test_a_sliding_card_ends_in_its_place_and_stops_when_redrawn(play, tk_root):
+def test_a_sliding_card_ends_in_its_place_and_stops_when_redrawn(play, tk_root, monkeypatch):
+    monkeypatch.setattr(game_fx, "_calm", lambda: False)
     w = play("sudoku")
     for event in ("<Configure>", "<Map>"):                       # 忙的電腦上視窗大小會晚到，中途重畫會清掉下面這一塊
         w.cv.unbind(event)
@@ -105,6 +107,7 @@ def test_the_clock_does_not_redraw_the_board(play, monkeypatch, game_id):
 
 
 def test_closing_the_window_stops_a_sliding_card(play, tk_root, monkeypatch):
+    monkeypatch.setattr(game_fx, "_calm", lambda: False)
     w = play("sudoku")
     w.cv.create_rectangle(100, 100, 120, 120, tags="fresh")
     monkeypatch.setattr(w.cv, "winfo_viewable", lambda: True)
@@ -148,8 +151,13 @@ def test_only_a_new_move_slides(play, monkeypatch, game_id):
     w = play(game_id)
     w.cancel()
     came = []
-    monkeypatch.setattr(w.slide, "come", lambda tag, dx, dy: came.append((tag, dx, dy)))
-    g = w.game
+    g, flies = w.game, game_id in ("mahjong", "bridge")         # 這兩張牌桌用 cards.flight，其他用 slide
+    if flies:
+        monkeypatch.setattr(w.cv, "winfo_viewable", lambda: True)
+        monkeypatch.setattr(game_fx, "_calm", lambda: False)
+        monkeypatch.setattr(w.flight, "_go", lambda move: came.append(("fresh", move.dx, move.dy)) if move.spot.flies else None)
+    else:
+        monkeypatch.setattr(w.slide, "come", lambda tag, dx, dy: came.append((tag, dx, dy)))
     if game_id == "bridge":
         for call in ((1, 4), None, None, None):
             assert g.bid(g.turn, call)
@@ -167,7 +175,7 @@ def test_only_a_new_move_slides(play, monkeypatch, game_id):
     w.render()
     w.render()                                                  # 沒有新的牌就不再滑一次
     assert len(came) == 1 and came[0][0] == "fresh" and (came[0][1] or came[0][2])
-    assert w.cv.find_withtag("fresh")
+    assert w.cv.find_withtag({"mahjong": "out1-0", "bridge": "trick1"}.get(game_id, "fresh"))
 
 
 def test_nonogram_paints_by_dragging_without_touching_other_marks(play):

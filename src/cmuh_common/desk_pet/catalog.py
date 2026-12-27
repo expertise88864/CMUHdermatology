@@ -166,7 +166,7 @@ HATS: tuple[Item, ...] = (
          ("...o...", "..oKo..", "..oYo..", ".oUYUo.", ".oYUYo.", "oUYUYUo", "ooooooo")),
     Item("headband", "hat", "勝利頭帶", "踩地雷過關一次（不用提示）",
          ("....o....", "...oYo...", "ooooYoooo", "oRRRRRRRo", "ooooooooo")),
-    Item("laurel", "hat", "桂冠", f"達成 {GIFTS['laurel'][0]} 個遊戲成就",
+    Item("laurel", "hat", "桂冠", f"遊戲成就加段位滿 {GIFTS['laurel'][0]}",
          ("oo.......oo", "oYo.....oYo", "oTYo...oYTo", ".oYYo.oYYo.", "oYTYoooYTYo", ".oTYYTYYTo.", "..ooooooo..")),
 )
 CLOTHES: tuple[Item, ...] = (
@@ -180,7 +180,7 @@ CLOTHES: tuple[Item, ...] = (
          colors={"1": "#d9443d", "2": "#a82e2a", "3": "#ffffff"}, deco="band"),
     Item("tang", "cloth", "小唐裝", "春節",
          colors={"1": "#e2473f", "2": "#b02f2a", "3": "#f6c445"}, deco="buttons"),
-    Item("champion", "cloth", "冠軍外套", f"達成 {GIFTS['champion'][0]} 個遊戲成就",
+    Item("champion", "cloth", "冠軍外套", f"遊戲成就加段位滿 {GIFTS['champion'][0]}",
          colors={"1": "#3d5a99", "2": "#2b4275", "3": "#f6c445"}, deco="stripe"),
 )
 FEET: tuple[Item, ...] = (
