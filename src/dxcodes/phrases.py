@@ -59,7 +59,8 @@ _UNSURE = re.compile(r"r\s*/\s*o\b|\brule[\s-]?out\b|\bsusp(?:ect(?:ed|ing)?|\.)
                      r"(?:cannot|can't|can not|could not) (?:be )?(?:exclude|rule)|(?<!not )exclud(?:e|ing)|exclusion of|either)\b"
                      r"|疑似|懷疑|疑|可能|鑑別|傾向|考慮|無法|(?<![已可])排除|(?:^|(?<=[\s,，(:：]))[?？](?=\s*[A-Za-z一-鿿])", re.I)
 _AROUND_ASKING = re.compile(r"\b(?:the|following|of|for|with|as|to|be|highly|most|very|strongly|clinical(?:ly)?|diagnos[ei]s|dx|imp(?:ression)?|A)\b|診斷|臨床|高度|待|以下|下列|的|是|為|有|[\W_]", re.I)
-_ASKS_NEXT = re.compile(r"(?:r\s*/\s*o|\brule[\s-]?out|\bsusp(?:ect(?:ed|ing)?|icious(?: of| for)?|\.)?|\bd/?dx?|\bd/d|\bconsider|懷疑|疑似?|考慮|鑑別(?:診斷)?)[\s:：(（#]*$", re.I)
+#: 只會寫在病名前面的懷疑：「eczema r/o 1. …」。「scabies suspected」「乾癬疑似」是在說前面那個病，不算
+_ASKS_NEXT = re.compile(r"(?:\br\s*/\s*o|\brule[\s-]?out|\bsuspicious (?:of|for)|\bd/?dx?|\bd/d|\bconsider|懷疑|考慮|鑑別(?:診斷)?|(?<!\S)疑似?)[\s:：(（#]*$", re.I)
 
 
 def only_asks(clause: str) -> bool:
@@ -71,7 +72,8 @@ def only_asks(clause: str) -> bool:
 #: 寫在病名後面的懷疑：「scabies suspected」「乾癬可能性高」
 _UNSURE_AFTER = re.compile(r"\s*(?:\([^)]*\)\s*)?(?:(?:is|was|are|still|also|highly|strongly|most|to|be|can|cannot|can't|not|could)\s+)*"
                            r"(?:suspected|suspicious|likely|probable|possible|favou?red|considered|ruled out|excluded)\b(?!\s+(?:due|related|caused|from|second|induced|triggered))"
-                           r"|\s*susp\b|\s*(?:的)?(?:可能|疑似|待排除|待確認|待查)|\s+or\s+other\b", re.I)
+                           r"|\s*susp\b|\s*(?:的)?(?:可能|疑似|待排除|待確認|待查)|\s+or\s+other\b"
+                           r"|\s*[,，]\s*(?:(?:most|highly|clinically)\s+)?(?:suspected|suspicious|likely|probabl[ey]|possibl[ey]|susp\b|疑似|懷疑|可能|待排除|待確認|待查)[\s.。;；)）]*$", re.I)
 _RULED_OUT = re.compile(r"\s*(?:is |was |has been |have been )?(?:ruled out|excluded)", re.I)
 _VERSUS = re.compile(r"(?<!graft[- ])\bvs\.?(?![a-z])|\bv\.s\.?(?![a-z])|(?<!graft[- ])\bversus\b", re.I)
 _NOT_KNOWN = re.compile(r"\s*(?:an?y?\s+)?underlying\b", re.I)                # 「r/o underlying SCC」還是懷疑

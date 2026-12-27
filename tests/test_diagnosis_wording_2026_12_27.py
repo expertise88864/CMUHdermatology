@@ -128,6 +128,21 @@ def test_a_list_under_a_doubtful_heading_is_never_ticked(reader, asks, mark):
     assert _ticked(reader, f"wart, {asks} {mark.format('乾癬', '濕疹')}") <= {"B07.9"}
 
 
+@pytest.mark.parametrize("doubt", ["{} suspected", "{} susp.", "{}疑似", "{} 疑似", "{}?", "r/o {}", "懷疑{}", "possible {}", "{}, possible", "{}，待排除", "suspicious of {}", "{} to be ruled out"])
+@pytest.mark.parametrize("lead", ["", "A: ", "Imp: ", "(2026/12/20) ", "wart\n"])
+@pytest.mark.parametrize("mark", ["1. {} 2. {}", "(1) {} (2) {}", "#1 {} #2 {}", "1. {}\n2. {}"])
+def test_a_doubtful_item_does_not_touch_the_next_one(reader, doubt, lead, mark):
+    ticked = _ticked(reader, lead + mark.format(doubt.format("乾癬"), "eczema"))
+    assert "L30.9" in ticked and "L40.9" not in ticked
+    if "possible" not in doubt:
+        assert "B07.9" in _ticked(reader, lead + mark.format(f"wart, {doubt.format('乾癬')}", "eczema"))
+
+
+@pytest.mark.parametrize("before", ["wart, 乾癬 suspected", "wart, 乾癬疑似", "wart, r/o 乾癬"])
+def test_a_doubt_on_the_line_above_does_not_touch_the_list(reader, before):
+    assert _ticked(reader, f"{before}\n1. eczema\n2. tinea pedis") == {"B07.9", "L30.9", "B35.3"}
+
+
 @pytest.mark.parametrize("text", ["(2026/12/20) {}", "2026/12/20 {}", "2026/12/20\n{}"])
 @pytest.mark.parametrize("mark", ["1. {} 2. {}", "(1) {} (2) {}", "1、{} 2、{}", "#1 {} #2 {}"])
 def test_the_date_before_a_list_does_not_hide_its_numbers(reader, text, mark):

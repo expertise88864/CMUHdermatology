@@ -1132,8 +1132,9 @@ class Reader:
                 planned = False                 # 在「P:」之後：提到的病多半前面已經寫過
                 asking = False                  # 「R/O: 1. … 2. …」：後面幾項都是懷疑的
                 for clause in filter(str.strip, CLAUSE.split(entry)):
-                    asking = phrases.only_asks(clause) or asking and bool(phrases.NUMBERED.match(clause))
-                    if asking and (item := phrases.NUMBERED.match(clause)):
+                    item = phrases.NUMBERED.match(clause)
+                    asking = asking if item else phrases.only_asks(clause)         # 「1. scabies suspected」只說那一項，管不到 2.
+                    if asking and item:
                         clause = f"r/o {clause[item.end():]}"
                     numbered = bool(phrases.NUMBERED.match(clause))
                     listed = bool(phrases.LABEL.match(clause)) or listed and numbered
