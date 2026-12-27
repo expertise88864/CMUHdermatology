@@ -182,7 +182,7 @@ class LeisurePage(ScrollArea):
         now = datetime.now()
         today = date.today().isoformat()
         saves = [(slot, row) for slot, row in game_saves.saved(get_conf_path(game_saves.FILE))
-                 if slot.split(":")[0] in GAMES and row["state"].get("day") in (None, "", today)]
+                 if slot.split(":")[0] in GAMES and (slot in game_saves.CATCH_UP or row["state"].get("day") in (None, "", today))]
         resume = [(slot, GAMES[slot.split(":")[0]].name, str(row["note"]), ago(row["at"], now)) for slot, row in saves[:_RESUME_MOST]]
         halfway = {slot for slot, _row in saves}
         history = game_records.daily_history(get_conf_path)

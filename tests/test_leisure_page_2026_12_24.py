@@ -271,3 +271,18 @@ def test_without_a_pet_the_page_still_works(tk_root, conf, opened):
     box = next(w for w in walk(page) if isinstance(w, card.PetCard))
     assert box._mood.cget("text") == "這台電腦的桌面寵物沒有啟動。" and box._feed.instate(["disabled"])
     page.master.destroy()
+
+
+def test_a_puzzle_of_an_earlier_day_can_be_continued(tk_root, conf, opened):
+    """從月曆補做的題目做到一半：存的是以前的日期，還是列在「繼續上次」。"""
+    from cmuh_common.tablegames.nonogram_ui import NonogramWindow
+    from cmuh_common.tablegames.sudoku_ui import SudokuWindow
+    assert set(game_saves.CATCH_UP) == {f"{name}:{mode}" for name, window in (("sudoku", SudokuWindow), ("nonogram", NonogramWindow)) for mode in window.CATCH_UP}
+    now = time.time()
+    conf(game_saves.FILE, {"sudoku:past": save(now - 60, "還有 31 格", "2020-01-02"), "nonogram:p10": save(now - 90, "已塗 3/40 格", "2020-01-03"),
+                           "nonogram:d10": save(now - 5, "舊的", "2020-01-01")})
+    page = build(tk_root)
+    assert [text for text in texts(page._resume) if text in ("數獨", "數織")] == ["數獨", "數織"]
+    buttons(page._resume)[0].invoke()
+    assert opened == [("sudoku", "sudoku:past", False)]
+    page.master.destroy()

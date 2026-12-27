@@ -68,6 +68,10 @@ def _load(path: str) -> Optional[dict]:
     return data if isinstance(data, dict) else {}
 
 
+#: 從月曆補做以前某一天的題目（`PuzzleWindow.CATCH_UP`）：存著的 `day` 是那一天，過了今天還能接著做
+CATCH_UP = ("sudoku:past", "nonogram:p10", "nonogram:p15")
+
+
 def saved(path: str) -> list[tuple[str, dict]]:
     """還沒下完的局，最近玩的在前面：[(遊戲或「遊戲:模式」, {at, note, state})]。"""
     rows = [(slot, row) for slot, row in (_load(path) or {}).items()

@@ -517,8 +517,10 @@ class PetView(LifeView):
             self.blink = 3.0 + random.random() * 5
         self._step_life(dt)
         st = self.state
-        if st == "idle" and ctl.quiet and self.pet.stage > 0 and self.t <= .3:
-            self.state, self.rest = "curl", ""
+        if st in ("idle", "walk", "chase") and ctl.quiet and self.pet.stage > 0:      # 看診中不走、不追，站一下就捲起來
+            self.state, self.t = "idle", (min(self.t, 1.5) if st == "idle" else 1.0) - dt
+            if self.t <= .3:
+                self.state, self.rest = "curl", ""
         elif st == "curl":
             if not ctl.quiet:
                 self.state, self.t = "idle", 1.0
@@ -752,12 +754,13 @@ class PetView(LifeView):
         """探頭:爬到邊緣 → 往外退到只露出頭 → 待一下 → 爬回來。有人一動就「被發現了」跳回來。"""
         ctl, st = self.ctl, self.state
         lo, hi = ctl.bounds(self)
-        if not ctl.user_away:
+        if ctl.quiet or not ctl.user_away:
             pk, self.peek = self.peek, None
             if st == "peek" and pk is not None:
                 self.x = pk["x0"]
                 self.squash = .15
-                self.say("被發現了！", 1.6)
+                if not ctl.quiet:
+                    self.say("被發現了！", 1.6)
             elif st == "peek_back" and pk is not None:
                 self.x = pk["x0"]
             self.state, self.t = "idle", 1.5
@@ -1096,7 +1099,7 @@ class DeskPetController(LifeMixin, TripMixin):
             self.user_away = user_away(idle)
             self._track_away(idle)
             self._track_cursor(mono)
-            if self.user_away and self._due("social", mono, 1.0):   # 互相走過去也算爬,一樣等沒人在用
+            if self.user_away and not self.quiet and self._due("social", mono, 1.0):   # 互相走過去也算爬,一樣等沒人在用
                 self._social()
             self._alone_poll(mono)
             self._life_tick(mono, dt, idle)
@@ -1139,7 +1142,7 @@ class DeskPetController(LifeMixin, TripMixin):
             self._cursor_hist.append((mono, cur[0], cur[1]))
         self._cursor_hist = [h for h in self._cursor_hist if mono - h[0] <= .7]
         self.cursor = cur
-        if not self.state.tease or self.state.hidden:
+        if not self.state.tease or self.state.hidden or self.quiet:
             return
         travel = sum(abs(b[1] - a[1]) + abs(b[2] - a[2])
                      for a, b in zip(self._cursor_hist, self._cursor_hist[1:], strict=False))

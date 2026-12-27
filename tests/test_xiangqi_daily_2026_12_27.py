@@ -354,3 +354,15 @@ def test_the_hint_against_the_computer_does_not_block(window, monkeypatch):
         assert w.thinking and w.hint_mv is None
         wait(w, lambda: w.hint_mv is not None)
         assert asked[-1] == helper and w.hinted
+
+
+def test_the_endgame_is_never_upside_down(window):
+    """平常執黑的人打開殘局，紅方還是在下面；回到對局再轉回來。"""
+    w = window()
+    low = w._xy(at(4, 9))
+    w.human = xq.BLACK
+    turned = w._xy(at(4, 9))
+    w.play_daily()
+    assert w._xy(at(4, 9)) == low != turned
+    w.endgame = None
+    assert w._xy(at(4, 9)) == turned

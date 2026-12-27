@@ -466,3 +466,19 @@ def test_the_first_months_dates():
     assert any("滿月" in f.line for f in life.facts(st, st.pets[0], NOON))
     assert acts.MOMENT["candle"].when(acts.Scene(st, st.pets[0], NOON)) == {"n": "1"}
     assert life_view.CHAT_SECS[0] >= 600 and isinstance(date.today(), date)
+
+
+@pytest.mark.parametrize("kind", ("lively", "sleepy", "curious"))
+def test_whatever_it_was_doing_it_curls_up_when_clinic_starts(ctl, clock, kind):
+    """看診中不走、不追游標、不探頭、不找別隻：沒有人在電腦前（15 秒以上沒動）也一樣。"""
+    v = ctl.views[1]
+    v.pet.nature = kind
+    for state, secs in (("idle", .45), ("idle", 3.4), ("walk", 8.0), ("chase", 4.0), ("peek_go", 0.0)):
+        ctl.quiet, v.state, v.t = True, state, secs
+        assert run(ctl, clock, 3, dt=.25, idle=60.0) == [] and v.state == "curl", (state, secs)
+    x = v.x
+    v.state, v.t, v.tease_cd, ctl.state.tease = "idle", 1.4, 0.0, True                      # 剛吃完看診時的一餐
+    ctl._cursor_hist = [(clock[0], int(v.x) - 90, int(v.y) - 20), (clock[0], int(v.x) + 90, int(v.y) - 20)] * 3
+    ctl._track_cursor(clock[0])
+    assert v.state == "idle"
+    assert run(ctl, clock, 60, dt=.25, idle=60.0) == [] and (v.state, v.x) == ("curl", x)

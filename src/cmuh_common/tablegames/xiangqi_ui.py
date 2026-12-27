@@ -379,7 +379,7 @@ class XiangqiWindow(ScaledGameWindow):
     # ── 畫面 ──
     def _xy(self, i: int) -> tuple:
         x, y = i % xq.W, i // xq.W
-        if self.human == xq.BLACK:                 # 執黑:轉 180 度,你在下方
+        if self.human == xq.BLACK and self.endgame is None:      # 執黑:轉 180 度,你在下方；殘局都是紅方在下
             x, y = xq.W - 1 - x, xq.H - 1 - y
         return X0 + x * GAP, Y0 + y * GAP
 
