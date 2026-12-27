@@ -259,16 +259,16 @@ class UvbLineInfo:
 #   2. 在 segment 內**各別**找 dose / date / count / increase
 #   3. 各 field 順序不限，缺任一 field → parse_fail
 
-# [v20.15 2026-05-26] 也接受 "Phototherapy" 當 keyword (劉香君實機 case)
-# [v20.18 2026-05-27] 也接受 "UV" 簡寫當 keyword (陳冠廷實機 case "uv 1150mj")
+# [v20.15 2026-05-26] 也接受 "Phototherapy" 當 keyword (案例03實機 case)
+# [v20.18 2026-05-27] 也接受 "UV" 簡寫當 keyword (案例06實機 case "uv 1150mj")
 # 注意 alternation 順序: UVB|UV 必須長的先 — 否則 "UVB" 會被 UV 部分匹配
 # [2026-06-01] 分隔符也接受逗號:「phototherapy, 950mj」這類關鍵字與劑量數字間
-# 夾逗號的自由寫法(曾大鈞實機 case)。原本只允許冒號/空白,逗號會讓 dose 解析失敗。
-# [2026-06-08] 也接受「keyword … to <N> mj」自由寫法(蔡國華實機 case:
+# 夾逗號的自由寫法(案例02實機 case)。原本只允許冒號/空白,逗號會讓 dose 解析失敗。
+# [2026-06-08] 也接受「keyword … to <N> mj」自由寫法(案例04實機 case:
 #   「keep phototherapy on both lower limbs to 680 mj/cm2」)。關鍵字與劑量間夾一段
 #   文字、用「to」帶出劑量。為避免誤抓(如「want to photo 2 times」)，這個分支要求
 #   數字後面緊跟「mj」單位(zero-width lookahead)，且關鍵字到 to 之間 ≤40 字、不跨逗號。
-# [2026-06-26] 也接受「keyword<描述文字>: <劑量>」自由寫法(簡子泰實機 case:
+# [2026-06-26] 也接受「keyword<描述文字>: <劑量>」自由寫法(案例07實機 case:
 #   「UVB局部臉和後背: 440 mj/cm2(9)…」)。關鍵字後【沒空格】直接接中文描述(局部臉和後背)、再用冒號
 #   帶出劑量 → 原本三個分支都比不到(branch1 要求數字緊跟關鍵字;branch2/3 要求關鍵字後有空白再接
 #   dose/to)。新 branch4:關鍵字後 ≤40 字「非數字、非逗號」的描述 + 冒號 + 劑量。因排除數字,描述段
@@ -306,14 +306,14 @@ _UVB_DOSE_RE = re.compile(
 # [v20.7] 也排除「年」可能性 — 4 位數字當 count 機率極低，先排除避免誤抓
 _UVB_COUNT_RE = re.compile(r"[\(（]\s*(\d+)\s*[\)）]")
 # increase / increased / add / 每次加 / 增加 (case-insensitive)
-# [v20.16] 也接受常見打字錯誤 "incrase" / "incraese" (張耀銘實機 case)
-# [v20.17] 接受 "in crease" 中間有空格 (張智宇實機 case)
+# [v20.16] 也接受常見打字錯誤 "incrase" / "incraese" (案例17實機 case)
+# [v20.17] 接受 "in crease" 中間有空格 (案例18實機 case)
 # [2026-06-02] 兩種寫法都接受：
 #   (a) 關鍵字在前、數字在後：increase/add/adding/added/每次加 … N
-#       add 改 add(?:ing|ed|s)? 以接受「adding 100」(陳珮淇實機 case，原本
+#       add 改 add(?:ing|ed|s)? 以接受「adding 100」(案例08實機 case，原本
 #       "add" 後接 "ing" 就比不到數字 → inc=None → parse_fail)。
 #   (b) 數字在前、"each (time)"/"每次" 在後的自由寫法、無 add/increase 關鍵字：
-#       「50 each time」「100 mj each」「30 每次」(周宗翰實機 case)。
+#       「50 each time」「100 mj each」「30 每次」(案例09實機 case)。
 #       數字落在 group(2)，caller 用 group(1) or group(2) 取值。
 _UVB_INCREASE_RE = re.compile(
     r"(?:(?:in\s*cr(?:e?a?|a?e?)se[d]?|add(?:ing|ed|s)?)(?:\s+by)?"
@@ -463,13 +463,13 @@ def _find_uvb_increase(segment: str) -> Optional[int]:
 # [v20.8] MAX 接受多種同義表達:
 #   MAX:N / MAX N / MAX at N / MAX dose: N / fix N / fixed at N / fixed to N / 固定 N
 # \bfix(?:ed)? 確保 word boundary 避免抓到 "prefix"/"fixing" 等
-# [v20.15] 新增 "MAX dose" 寫法 (鄧仲強實機 case: "MAX dose: 1200mj/cm2")
-# [v20.17] 新增 "MAX UVB / MAX Phototherapy" 寫法 (黃冠輝實機 case:
+# [v20.15] 新增 "MAX dose" 寫法 (案例10實機 case: "MAX dose: 1200mj/cm2")
+# [v20.17] 新增 "MAX UVB / MAX Phototherapy" 寫法 (案例19實機 case:
 #   "max UVB 1800 mj/cm2")
-# [2026-06-01] 新增 "upper limit" / "上限" 同義(曾大鈞實機 case:
+# [2026-06-01] 新增 "upper limit" / "上限" 同義(案例02實機 case:
 #   "...Add 50mj each time, upper limit: 950mj")。
 # [2026-06-09] 分隔符也接受逗號:「fixed at, 1000」「MAX, 800」「固定，1000」這類
-#   關鍵字與數字間夾逗號的自由寫法(劉峻榕實機 case)。原本只允許冒號/空白,逗號會讓
+#   關鍵字與數字間夾逗號的自由寫法(案例11實機 case)。原本只允許冒號/空白,逗號會讓
 #   MAX 抓不到數字 → 整行 parse_fail。與 _UVB_DOSE_RE 已接受逗號的設計一致。
 # [UC-04 2026-07-10] till/until 前加 \b —— 否則 "still 900" 內含 till 會被當上限(把 900 當 MAX,
 #   讓無 MAX 行被誤判結構完整而自動更新);捕獲數字後加 (?![\d/-]) —— 否則 "treat until 2026/9/1"
@@ -942,7 +942,7 @@ def _line_has_undated_active_photo(line: str) -> bool:
 def _line_has_undated_uvb_segment(line: str) -> bool:
     """以照光關鍵字切段、【首段從行首起】(關鍵字前的日期也算進首段)→ 有任一段無合法日期 = 該段照光沒寫
     日期(可能還在做)。與 _line_has_undated_active_photo 差在『首段含關鍵字前文字』→ 正確處理『日期寫在
-    關鍵字前』(楊亮筠實機 '(2026/05/15) UVB 500 ...';parse_uvb_line 也特別支援此格式)。否則舊 UVB 會因
+    關鍵字前』(案例01實機 '(2026/05/15) UVB 500 ...';parse_uvb_line 也特別支援此格式)。否則舊 UVB 會因
     關鍵字後沒日期而被誤判成無日期 active 段而不被忽略(Codex r9)。供 _strip_stale_uvb_when_recent_excimer
     判斷舊 UVB 行是否可忽略;多段時後段日期歸前段、後段判無日期 → 偏保守(整行保留),不會誤丟。"""
     marks = [m.start() for m in _PHOTO_ANY_RE.finditer(line)]
@@ -1096,7 +1096,7 @@ def detect_phototherapy_kind(text: str, today: Optional[date] = None,
     """
     t = _routing_view(text, today, stale_months)
     # [2026-06-27] UVB-specific 也要【有劑量】才算「本次健保 UVB 醫令」(會與別欄位 excimer 形成歧義);
-    # 只有 UVB 字眼【無任何劑量】= 病史/轉介語境(陳韻璇實機:病史 'Previous tx: UVB at singapore',
+    # 只有 UVB 字眼【無任何劑量】= 病史/轉介語境(案例12實機:病史 'Previous tx: UVB at singapore',
     # 處置只有 excimer)→ 不算本次 UVB,讓 excimer 涵蓋,不再誤判 ambiguous 卡住 F2。
     # [2026-06-29 Codex r3] 順序很重要:先判「帶劑量 UVB」→ uvb,再判 excimer → pure_excimer,最後才是
     # bare UVB → uvb_generic。原本「UVB-specific 一律先回(uvb/uvb_generic)」會讓『bare UVB + 同欄位
@@ -1231,10 +1231,10 @@ def parse_uvb_line(text: str) -> Optional[UvbLineInfo]:
       5. 任一 field 缺 → 回 None (parse_fail)
 
     [v20.15] 新增:
-      - keyword 接受 "Phototherapy" (劉香君實機 case)
-      - 民國年 date format (115/05/24, 1150524 — 詹晟凱/陳文海實機 case)
-      - segment 擴到行首吸收 date 在 UVB 前的 case (楊亮筠實機 case)
-      - "MAX dose: N" 寫法 (鄧仲強實機 case)
+      - keyword 接受 "Phototherapy" (案例03實機 case)
+      - 民國年 date format (115/05/24, 1150524 — 案例20/案例13實機 case)
+      - segment 擴到行首吸收 date 在 UVB 前的 case (案例01實機 case)
+      - "MAX dose: N" 寫法 (案例10實機 case)
     """
     lower = text.lower()
     # [v20.18] 也接受 "uv" 簡寫 (但需 word boundary 避免誤抓 uveitis/UVA 等)
@@ -1286,9 +1286,9 @@ def parse_uvb_line(text: str) -> Optional[UvbLineInfo]:
     dose_off = dose_start - line_start  # 劑量在 segment 內的位置
 
     # 3. Date — [2026-06-19] 優先找「劑量之後」的日期(典型寫法 "dose (count) on (date)");
-    #    找不到才回頭找劑量之前的(罕見「(date) UVB ...」寫法,v20.15 楊亮筠 case)。否則
+    #    找不到才回頭找劑量之前的(罕見「(date) UVB ...」寫法,v20.15 案例01 case)。否則
     #    像「UVB since (108/5/31), new UVB: 1300mj (142) on (2026/06/16)」會誤抓 since 起始
-    #    日(108/5/31=民國108=2019)→ days_diff 爆大誤判 SANITY_FAIL(陳松栢實機 case)。
+    #    日(108/5/31=民國108=2019)→ days_diff 爆大誤判 SANITY_FAIL(案例14實機 case)。
     # [UC-02] 用 finditer 逐一試到能解析(原本只試第一個形狀 match、resolve 失敗就整段放棄 →
     #  7-8 位病歷號/壞日期會讓真正合法的日期被跳過、誤當『無日期』first-time 繞過間隔防線)。
     date_m, last_date = _first_resolvable_date(segment, dose_off)
@@ -1323,7 +1323,7 @@ def parse_uvb_line(text: str) -> Optional[UvbLineInfo]:
         elif dose >= max_dose:
             # [2026-06-08] 劑量已達/超過 MAX 且沒寫 increase → 本就無法再加量(會被
             # cap 在 MAX)，視為 increase=0「保持」。涵蓋「keep phototherapy … to 680
-            # mj/cm2 … MAX 680 due to mild pain」這類固定劑量寫法(蔡國華實機 case)。
+            # mj/cm2 … MAX 680 due to mild pain」這類固定劑量寫法(案例04實機 case)。
             # 僅在 dose>=max 這種「無歧義」情況放寬；dose<max 仍維持 return None 的安全
             # 預設(避免醫師漏寫 increase 時程式擅自猜測)。
             increase = 0
@@ -1810,7 +1810,7 @@ def _update_excimer_lines(text: str, today: date,
     decrease_seen: Optional[str] = None
 
     if flexible_dose:
-        # 【純自費 Excimer F2/F3 多段】[2026-07-09 楊智翔實機]原本每個處置欄只改「第一個 excimer
+        # 【純自費 Excimer F2/F3 多段】[2026-07-09 案例05實機]原本每個處置欄只改「第一個 excimer
         # 關鍵字後的第一個劑量」→ 同一行第二段(圖三 440)、沒重複關鍵字的續行(圖一 middle neck、
         # 圖二 頭皮)漏改。改為:逐行取【所有】excimer marker 各自成段(劑量限本段、日期/上限/加量
         # 可共用句尾);無 marker 但結構完整(dose+increase+MAX)且緊接 excimer 段的續行也視為延續。
@@ -2124,7 +2124,7 @@ def _detect_uncertain_triplets(text: str, today: date,
         # [2026-06-19] 只有當這個 (count) 緊鄰前方【就是】一個日期(中間只隔標點/空白,
         # 典型主行更新後格式 "on(date), (count)")才跳過 —— 代表 count 已有自己的日期
         # partner,不該再跟後方 120 字內別欄位的日期(例如 "acitretin w7-9 on (date)")
-        # 湊成「不確定 triplet」誤跳 Yes/No(林章熙實機 case)。
+        # 湊成「不確定 triplet」誤跳 Yes/No(案例15實機 case)。
         # 若日期與 count 之間夾了別的字(如 "(date), excimer (count)"),仍是合法的第二
         # 療程 triplet,要保留(Codex 審查:不可一律用 24 字內有日期就跳)。
         pre = text[max(line_start, m.start() - 24):m.start()]
@@ -2293,7 +2293,7 @@ def _stale_confirm_result(text: str, today: date) -> "UvbUpdateResult":
     confirm_reason 含「距今 N 天」字樣,讓 caller 判定為 stale 確認窗。"""
     # [2026-06-27] 只取「真的早於 1 個月」的日期當『上次照光日期』:否則若文字裡另有近期日期(像近期
     # excimer / 近期藥物日期),max(全部) 會挑到那個近期日期 → 顯示「距今 2 天 (超過 1 個月)」自相矛盾
-    # (林怡君實機)。改只看 stale 的日期 → 顯示的日期與「超過 1 個月」一致。
+    # (案例16實機)。改只看 stale 的日期 → 顯示的日期與「超過 1 個月」一致。
     cutoff = _months_before(today, MODIFY_STALE_MONTHS)
     dts = [d for d in _real_dates_in(text) if d <= today and d < cutoff]
     last = max(dts) if dts else None
@@ -2531,7 +2531,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
     uvb_lines = _count_uvb_lines(text)
 
     parsed = parse_uvb_line(text)
-    # [2026-06-27 林怡君] 本次治療其實是近期 excimer(同欄位另有舊 UVB 病歷紀錄)時,detect_phototherapy_kind
+    # [2026-06-27 案例16] 本次治療其實是近期 excimer(同欄位另有舊 UVB 病歷紀錄)時,detect_phototherapy_kind
     # (會 strip 掉早於 2 個月的舊照光段)會判為 pure_excimer;但 parse_uvb_line 不 strip → 會抓到那條舊 UVB
     # → 落到 UVB 路徑把舊 UVB(2024/11/12)當本次而誤跳「距今超過 1 個月」確認。故 detect 判 pure_excimer
     # 時,即使 parse 到舊 UVB 也把 parsed 歸 None、強制走 excimer 分支(更新近期 excimer、保留舊 UVB 行)。
@@ -2547,7 +2547,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         #   - 泛稱 Phototherapy 且【同行有劑量】—— 像真正的光療醫令行(可能是健保 UVB,保守不當 excimer)。
         # 但【衛教備註裡的裸 phototherapy 字眼(無劑量)】不算 → 照常更新 excimer。
         # 修正:舊版只要文字任一處出現 Phototherapy 字眼(連 'avoid phototherapy days' 這種備註)就誤擋
-        # excimer 劑量更新(楊智翔實機:有 excimer 卻沒辦法修改)。紫外線仍保護 → 不會誤入 allow_undated。
+        # excimer 劑量更新(案例05實機:有 excimer 卻沒辦法修改)。紫外線仍保護 → 不會誤入 allow_undated。
         if _is_pure_excimer or not _has_uvb_or_phototherapy_treatment(text):
             (excimer_text, excimer_count, excimer_first,
              excimer_too_close, excimer_decrease) = _update_excimer_lines(
@@ -2599,8 +2599,8 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         if partial is None:
             # 連結構化 dose+max 都找不到。再細分:
             # - 有「UVB:」或「UVB：」結構 (with garbage 中文 etc.) → PARSE_FAIL
-            #   (e.g. 廖三發「UVB:已打折 1000」中文夾在冒號後)
-            # - [v20.17] 有 UVB/Phototherapy + 數字 但缺 MAX (e.g. 圖三梁雯琳
+            #   (e.g. 案例29「UVB:已打折 1000」中文夾在冒號後)
+            # - [v20.17] 有 UVB/Phototherapy + 數字 但缺 MAX (e.g. 圖三案例25
             #   `keep UVB 850 mj/cm2`) → SILENT_SKIP (不修改處置但繼續執行
             #   51019+療程)
             # - 連 UVB/Phototherapy + 數字 結構都沒有 → NO_UVB_LINE
@@ -2702,7 +2702,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         )
     # increase=0(保持/不加量)合法的兩種情況：(a)明寫 maintain dose；(b)劑量已達/超過
     # MAX→本就無法再加量(會被 cap)。[2026-06-08] 補上 (b)，與 parse_uvb_line 同步，
-    # 涵蓋「keep phototherapy … to 680 … MAX 680」固定劑量寫法(蔡國華實機 case)。
+    # 涵蓋「keep phototherapy … to 680 … MAX 680」固定劑量寫法(案例04實機 case)。
     if ((parsed.increase <= 0
             and not _has_maintain_dose(parsed.full_match)
             and parsed.dose < parsed.max_dose)

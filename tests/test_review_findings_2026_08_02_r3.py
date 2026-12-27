@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 from cmuh_common import patient_locator as pl  # noqa: E402
 from cmuh_common import settings_defaults as sd  # noqa: E402
 
-REAL = "1150728 早上 103診 113號 -呂冠愷(24994923)女 42歲1月 (0730623) #C0024322"
+REAL = "1150101 早上 103診 113號 -測試甲(20000011)女 40歲0月 (0750101) #C0900012"
 
 
 def _code_only(src: str) -> str:
@@ -32,21 +32,21 @@ def _main_src():
 
 # ─── P1:生日不可被當成民國日期 ───────────────────────────────────────────
 def test_birthday_cannot_become_date_roc_when_header_drifts():
-    """★核心隱私防線★ 橫幅本來就含七位的【生日】(0730623)。原本用「任何獨立
+    """★核心隱私防線★ 橫幅本來就含七位的【生日】(0750101)。原本用「任何獨立
     七位數」當日期,只要院方把開頭日期改成西元八碼/斜線/暫時空白,生日就會滿足
     banner 條件並被輸出成 date_roc → 進告警信與索引檔。"""
     for drifted in (
-            "20260728 早上 103診 113號 -某人(24994923)女 42歲1月 (0730623)",
-            "115/07/28 早上 103診 113號 -某人(24994923)女 42歲1月 (0730623)",
-            " 早上 103診 113號 -某人(24994923)女 42歲1月 (0730623)"):
+            "20260728 早上 103診 113號 -某人(20000011)女 40歲0月 (0750101)",
+            "115/07/28 早上 103診 113號 -某人(20000011)女 40歲0月 (0750101)",
+            " 早上 103診 113號 -某人(20000011)女 40歲0月 (0750101)"):
         loc = pl.parse_banner(drifted)
         blob = "" if loc is None else str(loc)
-        assert "0730623" not in blob, f"生日外洩:{drifted[:24]}"
+        assert "0750101" not in blob, f"生日外洩:{drifted[:24]}"
 
 
 def test_valid_roc_date_rejects_a_birthday_shaped_number():
-    assert pl._valid_roc_date("1150728") is True
-    assert pl._valid_roc_date("0730623") is False, "民國年 073 → 不是本世紀的日期"
+    assert pl._valid_roc_date("1150101") is True
+    assert pl._valid_roc_date("0750101") is False, "民國年 073 → 不是本世紀的日期"
     assert pl._valid_roc_date("1151328") is False, "月份 13"
     assert pl._valid_roc_date("1150732") is False, "日 32"
     assert pl._valid_roc_date("abcdefg") is False
@@ -55,8 +55,8 @@ def test_valid_roc_date_rejects_a_birthday_shaped_number():
 def test_normal_banner_still_parses():
     """不可矯枉過正:正常格式仍要完整解析。"""
     assert pl.parse_banner(REAL) == {
-        "date_roc": "1150728", "session": "早上", "room": "103",
-        "seq": "113", "chart_no": "24994923", "visit_no": "C0024322"}
+        "date_roc": "1150101", "session": "早上", "room": "103",
+        "seq": "113", "chart_no": "20000011", "visit_no": "C0900012"}
 
 
 # ─── P1:掃描不可鎖住熱鍵 ─────────────────────────────────────────────────
@@ -82,8 +82,8 @@ def test_sampler_has_deadline_and_cancel_check():
 # ─── P2:一般 log 不可含病歷號 ────────────────────────────────────────────
 def test_general_log_gets_no_chart_number():
     loc = pl.parse_banner(REAL)
-    assert "24994923" not in pl.format_for_log(loc)
-    assert "24994923" in pl.format_for_alert(loc), "告警信仍要有(那是使用者要的)"
+    assert "20000011" not in pl.format_for_log(loc)
+    assert "20000011" in pl.format_for_alert(loc), "告警信仍要有(那是使用者要的)"
     assert "103" in pl.format_for_log(loc) and "113" in pl.format_for_log(loc)
 
 

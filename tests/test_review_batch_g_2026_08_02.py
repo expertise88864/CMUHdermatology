@@ -139,7 +139,7 @@ class TestPruneResult:
         now = datetime.now()
         p = tmp_path / "idx.jsonl"
         self._write(p, [{"ts": (now - timedelta(days=99)).isoformat(),
-                         "action": "舊", "chart_no": "24994923"}])
+                         "action": "舊", "chart_no": "20000011"}])
 
         monkeypatch.setattr(os, "replace",
                             lambda *_a: (_ for _ in ()).throw(OSError("鎖住")))

@@ -84,7 +84,7 @@ class TestDayoffContract:
 
     def test_an_invalid_outcome_never_carries_the_html(self):
         """語意無效的結果不可以把頁面內容帶出去（它會流向 log／快取判斷）。"""
-        got = rc.classify_dayoff_html(_page("<div>病人 24994923</div>"))
+        got = rc.classify_dayoff_html(_page("<div>病人 20000011</div>"))
         assert got.ok is False
         assert got.html == ""
         assert got.usable_html == ""
@@ -97,16 +97,16 @@ class TestDayoffContract:
         確保 `describe()` 本身就不碰內容。
         """
         forged = rc.FetchOutcome(rc.SEMANTIC_INVALID,
-                                 html="<div>病人 24994923 王小明</div>",
+                                 html="<div>病人 20000011 王小明</div>",
                                  reason="missing_reg52_layout", length=99)
         said = forged.describe()
-        assert "24994923" not in said and "王小明" not in said
+        assert "20000011" not in said and "王小明" not in said
 
     def test_the_reason_never_carries_page_text(self):
         """維護頁可能夾帶任何東西，而 log 是會被整包交給開發者的。"""
-        html = _page("<div>病人 24994923 王小明 請洽櫃檯</div>")
+        html = _page("<div>病人 20000011 王小明 請洽櫃檯</div>")
         said = rc.classify_dayoff_html(html).describe()
-        assert "24994923" not in said and "王小明" not in said
+        assert "20000011" not in said and "王小明" not in said
 
     def test_the_layout_check_is_shared_with_the_parser(self):
         """判準要與解析器認得的東西一致，不可以另立一套。"""

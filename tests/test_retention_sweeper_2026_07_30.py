@@ -116,7 +116,7 @@ def test_the_locator_index_is_pruned_without_a_new_mismatch(tmp_path):
     now = datetime(2026, 7, 30, 9, 0, 0)
     rows = [
         {"ts": (now - timedelta(days=40)).isoformat(timespec="seconds"),
-         "action": "舊", "room": "103", "chart_no": "24994923"},
+         "action": "舊", "room": "103", "chart_no": "20000011"},
         {"ts": (now - timedelta(days=5)).isoformat(timespec="seconds"),
          "action": "新", "room": "105", "chart_no": "11111111"},
     ]
@@ -130,7 +130,7 @@ def test_the_locator_index_is_pruned_without_a_new_mismatch(tmp_path):
     left = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()
             if x.strip()]
     assert [r["action"] for r in left] == ["新"]
-    assert "24994923" not in p.read_text(encoding="utf-8"), \
+    assert "20000011" not in p.read_text(encoding="utf-8"), \
         "★過期病歷號必須真的從檔案裡消失★"
 
 

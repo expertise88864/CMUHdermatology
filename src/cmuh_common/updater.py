@@ -99,6 +99,8 @@ class UpdateResult:
     is_frozen: bool = False
     release_url: str = RELEASE_URL
     suspended_until: float = 0.0
+    # 新版清單上 `src/` 底下每一個檔該有的 SHA256（local_filename → sha）。裝好的整棵樹要逐檔對得上。
+    expected_src: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1059,8 +1061,9 @@ def _download_one(file_entry: dict, app_dir: str) -> Optional[tuple]:
     m = re.search(r'CURRENT_VERSION\s*=\s*["\']([\d.]+)["\']', content)
     if m:
         actual_version = m.group(1)
-        if parse_version(actual_version) <= parse_version(local_ver):
-            logging.info("  [%s] 下載內容版本 v%s 並未較新，跳過", key, actual_version)
+        # 版本相同仍要寫:走到這裡代表本機內容和清單不符,是同版修復。跳過它會讓整棵樹永遠核對不過。
+        if parse_version(actual_version) < parse_version(local_ver):
+            logging.info("  [%s] 下載內容版本 v%s 較舊，跳過", key, actual_version)
             return None
     else:
         actual_version = expected_version  # 子模組可能沒有頂層宣告，採 manifest 版本
@@ -1177,6 +1180,7 @@ def check_and_update(
         write_files: None=自動依 is_frozen 判斷; True=強制寫; False=只查不寫
     """
     result = UpdateResult(is_frozen=is_frozen())
+    _hold_running_version()
 
     # ★[P1-08 2026-08-01] 先復原上一批沒走完的更新★
     #   在【檢查/下載之前】做：否則這一輪會拿半套的磁碟狀態去比對版本，
@@ -1278,6 +1282,10 @@ def check_and_update(
     if not file_entries:
         logging.warning("manifest.json 沒有 files 欄位")
         return result
+
+    result.expected_src = {
+        str(fe.get("local_filename", "")): (fe.get("sha256") or "").lower().strip()
+        for fe in file_entries if _is_src_relative(str(fe.get("local_filename", "")))}
 
     _progress("downloading")
     pending_writes = []
@@ -1654,12 +1662,7 @@ def _is_src_relative(local_filename: str) -> bool:
 
 
 def _running_src_dir() -> str:
-    """這一支程式此刻真的在跑的那一棵 `src`(= 本模組的上上層)。
-
-    ★用執行中的位置,不是 `<app>/src`★:上一版可能已經切到
-    `versions/<V-1>/src`,新版本要以【現在跑的這一棵】為底,否則會拿一棵
-    更舊的樹來疊(混版)。
-    """
+    """這一支程式此刻真的在跑的那一棵 `src`(= 本模組的上上層)。不一定是指標指著的那一棵。"""
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -1802,12 +1805,15 @@ def _keep_game_pictures() -> None:
 
 
 def _install_versioned_src(app_dir: str, version: str, src_writes: list,
-                           vp, result: UpdateResult) -> bool:
+                           vp, result: UpdateResult,
+                           installed_src: str = "") -> bool:
     """把整棵 src 裝進 `versions/<V>/src`(全新目錄)。→ 成功嗎。
 
-    ★更新器只下載【有變的】檔,所以版本目錄必須先以現行整棵樹為底再疊★
+    ★更新器只下載【有變的】檔,所以版本目錄必須先以一整棵樹為底再疊★
     —— 只放變更檔的話那個版本目錄根本跑不起來。
-    裝完【逐檔回讀驗 SHA256】,全過才寫 `.complete`(最後一步)。
+    ★底是【指標指著的那一棵】,不是我正在跑的那一棵★:「有變的」是跟指標那一棵比出來的
+    (`_local_read_path`)。別支程式先裝了 V2、我還跑著 V1 時,拿 V1 當底會缺掉 V1→V2 的變更。
+    裝完【逐檔回讀驗 SHA256】,再依清單核對【整棵樹】,全過才寫 `.complete`(最後一步)。
     失敗:整個版本目錄丟掉,`current.txt` 一個位元組都沒動。
     """
     import shutil  # noqa: PLC0415
@@ -1817,7 +1823,7 @@ def _install_versioned_src(app_dir: str, version: str, src_writes: list,
                              "目錄)→ 這一批不寫入")
         return False
     vroot = os.path.join(root, version)
-    base_src = _running_src_dir()
+    base_src = installed_src or _strict_installed_src_dir(vp, app_dir)
     try:
         if os.path.isdir(vroot):
             # 半成品(沒有 .complete)或重裝 —— 整個丟掉重來,不要疊。
@@ -1834,6 +1840,10 @@ def _install_versioned_src(app_dir: str, version: str, src_writes: list,
                 os.fsync(fh.fileno())
             if _sha256_local_file(dst) != _sha256_text(content):
                 raise RuntimeError(f"[{key}] 版本目錄回讀 SHA 不符")
+        wrong = [name for name, sha in result.expected_src.items()
+                 if _sha256_local_file(_resolve_target_path(vroot, name)) != sha]
+        if wrong:
+            raise RuntimeError(f"裝好的整棵樹有 {len(wrong)} 個檔和清單不符(例如 {wrong[0]})")
         # ★`.complete` 是最後一步★:沒有它的版本目錄一律是半成品,
         #   `version_pointer.is_complete()` 不會讓指標指過去。
         marker = os.path.join(vroot, vp.COMPLETE_MARKER)
@@ -1878,6 +1888,45 @@ def _switch_version_pointer(app_dir: str, version: str, vp) -> bool:
         return False
 
 
+_IN_USE_PREFIX = ".in-use-"
+_held_versions: dict = {}
+
+
+def _hold_running_version() -> None:
+    """登記「這支程式正在用這個版本目錄」,讓別支程式清舊版時跳過它。
+
+    用【一直開著的檔】而不是寫下 PID:程式結束(包含當掉)時 Windows 會關掉它,不會留下假的登記,
+    也不怕 PID 被別的程式重用。`<app>/src` 不在版本目錄裡,不必登記。登記失敗只是少一層保護。"""
+    try:
+        vroot = os.path.dirname(os.path.abspath(_running_src_dir()))
+        if (os.path.basename(os.path.dirname(vroot)) != "versions" or vroot in _held_versions
+                or not os.path.isdir(vroot)):
+            return
+        before = os.stat(vroot)
+        _held_versions[vroot] = open(  # noqa: SIM115 刻意開著到程式結束
+            os.path.join(vroot, f"{_IN_USE_PREFIX}{os.getpid()}"), "w", encoding="ascii")
+        # 清舊版靠資料夾時間排新舊;登記不可以把舊版變成「最新」。
+        os.utime(vroot, ns=(before.st_atime_ns, before.st_mtime_ns))
+    except Exception:                                   # noqa: BLE001
+        logging.debug("[更新] 登記使用中的版本失敗", exc_info=True)
+
+
+def _version_in_use(vroot: str) -> bool:
+    """有沒有別支還開著的程式登記了這個版本。刪得掉的登記是已經結束的程式留下的。"""
+    try:
+        marks = [n for n in os.listdir(vroot) if n.startswith(_IN_USE_PREFIX)]
+    except OSError:
+        return True
+    for name in marks:
+        try:
+            os.remove(os.path.join(vroot, name))
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+    return False
+
+
 def _prune_old_versions(app_dir: str, keep_version: str, vp) -> None:
     """只留最近 `KEEP_VERSIONS` 個版本目錄,★現用的那個永遠不刪★。"""
     import shutil  # noqa: PLC0415
@@ -1908,7 +1957,7 @@ def _prune_old_versions(app_dir: str, keep_version: str, vp) -> None:
     for n in names[:KEEP_VERSIONS]:
         keep.add(n)
     for n in names:
-        if n in keep:
+        if n in keep or _version_in_use(os.path.join(root, n)):
             continue
         try:
             shutil.rmtree(os.path.join(root, n))
@@ -1947,6 +1996,7 @@ def _commit_pending_writes(prepared_writes: list, result: UpdateResult) -> Updat
     src_writes = [w for w in prepared_writes if _is_src_relative(w[1])]
     if src_writes and _app_dir_now:
         vp_mod = _load_version_pointer(_app_dir_now)
+        _inst_src = ""
         _app_ver = str(result.manifest_app_version or "")
         # ★resolver 的實際呼叫全部收在這一個 fail-to-in-place 邊界裡★
         #   (外審 L2 第 2 輪 P2):`_load_version_pointer` 已經驗過介面,
@@ -1971,7 +2021,7 @@ def _commit_pending_writes(prepared_writes: list, result: UpdateResult) -> Updat
             versioned_ver = ""
         if versioned_ver and vp_mod is not None:
             versioned_ok = _install_versioned_src(
-                _app_dir_now, versioned_ver, src_writes, vp_mod, result)
+                _app_dir_now, versioned_ver, src_writes, vp_mod, result, _inst_src)
             if not versioned_ok:
                 # ★整批放棄,正式檔一個位元組都沒動★
                 #   (承重的是上面那句 `result.errors.append` —— 既有的

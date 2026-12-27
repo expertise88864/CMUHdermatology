@@ -16,15 +16,24 @@ from cmuh_common import ui_theme as theme
 STARTS = (0, 2, 4, 6, 8)
 
 
-def titles(start: int) -> tuple[str, str]:
-    """兩週各自的標題，和醫師面板說法相同。"""
-    return ("本週", "下週") if start == 0 else (f"{start} 週後", f"{start + 1} 週後")
+def first_week(today: date) -> tuple[date, int]:
+    """總覽從哪個週一開始、那是第幾週。週日這一週的診都看完了，直接從下週開始（使用者 2026-12-27）。"""
+    later = int(today.weekday() == 6)
+    return today + timedelta(days=1 if later else -today.weekday()), later
 
 
-def label(start: int, monday: date, dates: bool, short: bool) -> str:
+def titles(start: int, later: int = 0) -> tuple[str, str]:
+    """兩週各自的標題，和醫師面板說法相同。`later`：總覽從第幾週開始（`first_week`）。"""
+    first, second = (("本週", "下週", "2 週後")[week] if week < 3 else f"{week} 週後"
+                     for week in (start + later, start + later + 1))
+    return first, second
+
+
+def label(start: int, monday: date, dates: bool, short: bool, later: int = 0) -> str:
     first = monday + timedelta(weeks=start)
     last = first + timedelta(days=12)
-    name = "本週・下週" if start == 0 else f"{start}–{start + 1} 週" + "後" * (not short)
+    name = ("・".join(titles(0, later)) if start == 0
+            else f"{start + later}–{start + later + 1} 週" + "後" * (not short))
     return name + f"　{first.month}/{first.day}–{last.month}/{last.day}" * dates
 
 
@@ -35,7 +44,7 @@ class WeekChoice(tk.Frame):
         super().__init__(parent, background=theme.SURFACE)
         self._chosen, self._monday = tk.IntVar(self, 0), date.today()
         self._rooms: tuple[int, ...] = ()
-        self._used = 0
+        self._used = self._later = 0
         self._buttons, self._gap = [], fonts.px(6)
         for start in STARTS:
             button = ttk.Radiobutton(self, value=start, variable=self._chosen, cursor="hand2",
@@ -56,10 +65,10 @@ class WeekChoice(tk.Frame):
         self._chosen.set(start)
         self._write()
 
-    def fit(self, rooms: Sequence[int], monday: date) -> int:
-        """`rooms`：這一列還剩多寬；右邊的字可以寫短一點時有好幾種，從最窄的試起。回傳用了第幾種。"""
-        if (tuple(rooms), monday) != (self._rooms, self._monday):
-            self._rooms, self._monday = tuple(rooms), monday
+    def fit(self, rooms: Sequence[int], monday: date, later: int = 0) -> int:
+        """`monday`、`later`：見 `first_week`。`rooms`：這一列還剩多寬；右邊的字可以寫短一點時有好幾種，從最窄的試起。回傳用了第幾種。"""
+        if (tuple(rooms), monday, later) != (self._rooms, self._monday, self._later):
+            self._rooms, self._monday, self._later = tuple(rooms), monday, later
             self._used = self._write()
         return self._used
 
@@ -67,9 +76,10 @@ class WeekChoice(tk.Frame):
         """寬的時候每一顆都寫日期；放不下就只有選到的寫，再不行都不寫（月曆上本來就有日期）。"""
         for used, room in enumerate(self._rooms):
             for dates, short in ((STARTS, False), ((self.start,), False), ((self.start,), True), ((), True)):
-                if self._try([label(start, self._monday, start in dates, short) for start in STARTS], "") <= room:
+                if self._try([label(start, self._monday, start in dates, short, self._later) for start in STARTS], "") <= room:
                     return used
-        self._try(["本週" if start == 0 else f"{start}–{start + 1}" for start in STARTS], "Narrow.")
+        self._try([f"{start + self._later}–{start + self._later + 1}" if start else titles(0, self._later)[0]
+                   for start in STARTS], "Narrow.")
         return max(0, len(self._rooms) - 1)
 
     def _try(self, texts: Sequence[str], narrow: str) -> int:

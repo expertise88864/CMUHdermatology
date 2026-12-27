@@ -257,7 +257,7 @@ def test_parse_max_at_phrase():
 
 
 def test_parse_max_with_comma_separator():
-    """[2026-06-09] MAX 關鍵字與數字間夾逗號也要解析(劉峻榕實機 case)。
+    """[2026-06-09] MAX 關鍵字與數字間夾逗號也要解析(案例11實機 case)。
     原本「fixed at, 1000」因逗號讓 MAX 抓不到 → 整行 parse_fail。"""
     text = ("UVB: 300 mj/cm2 (8) on (2026/06/04), add 50 each time, "
             "fixed at, 1000")
@@ -517,7 +517,7 @@ def test_update_no_uvb_returns_fallback():
 
 
 def test_update_keep_phototherapy_to_dose_at_max():
-    """[2026-06-08] 自由寫法「keep phototherapy … to <N> mj/cm2 … MAX <N>」(蔡國華
+    """[2026-06-08] 自由寫法「keep phototherapy … to <N> mj/cm2 … MAX <N>」(案例04
     實機 case)：劑量已達 MAX、沒寫 increase → 視為保持(increase=0)，仍正常更新
     count+date。原本因 dose 在「to」後面+缺 increase → NO_UVB_LINE 終止、跳過 51019。"""
     text = ("局部 keep phototherapy on both lower limbs to 680  mj/cm2  on  (2026/6/4) "
@@ -749,7 +749,7 @@ def test_parse_max_word_boundary_not_matching_prefix():
 
 def test_parse_date_without_parens():
     """[v20.11] 日期沒帶 paren — 'on 2026/5/24' 也要 parse 成功。
-    User 5/26 case 1 (劉苔菁) + case 2 (羅紫綺) 都用這格式。
+    User 5/26 case 1 (案例21) + case 2 (案例22) 都用這格式。
     """
     text = "局部 手/ 腳 UVB: 2000 mj/cm2(34) on 2026/5/24 add 100 each time, fixed 2000, take picture on 2026/1/15, W1+4N"
     info = parse_uvb_line(text)
@@ -877,7 +877,7 @@ def test_sanity_dose_2001_requires_confirm():
 
 def test_parse_real_world_case_a_fixed_at():
     """[v20.7 regression] User 5/26 12:17 case A:
-    用 `fixed at 1500` 取代 `MAX:1500` (李璟樂)
+    用 `fixed at 1500` 取代 `MAX:1500` (案例27)
     """
     text = "UVB: 1500 mj/cm2 (59) on (2026/5/24) , add 50 each time, fixed at 1500,  w3n"
     info = parse_uvb_line(text)
@@ -1486,7 +1486,7 @@ def test_image1_real_world_text_should_update_cleanly():
 # ─── v20.14 STALE_DAYS 30 天確認 + 兩張 screenshot 病人不修改 ────────────
 
 def test_image1_zhao_no_uvb_date_silent_first_time_update():
-    """[v20.17] image 1 (趙子勳): UVB 沒 date — 改為 silent first-time
+    """[v20.17] image 1 (案例28): UVB 沒 date — 改為 silent first-time
     update (不跳 CONFIRM dialog)。dose 套用 +increase (300+50=350)，
     沒有的 count/date 不自行補寫。"""
     text = ("UVB: 300 mj/cm2 add 50 every time MAX: 1200 mj/cm2,\n"
@@ -1503,7 +1503,7 @@ def test_image1_zhao_no_uvb_date_silent_first_time_update():
 
 
 def test_image2_liao_chinese_chars_between_colon_and_dose_parse_fail():
-    """[v20.14] image 2 (廖三發): `UVB:已打折 1000...` 冒號跟劑量中間有
+    """[v20.14] image 2 (案例29): `UVB:已打折 1000...` 冒號跟劑量中間有
     中文 → PARSE_FAIL (我們不確定要不要更新，安全為先不動)。
     """
     text = ("UVB:已打折 1000mj/cm2 (132) on  (2026/05/24)   ,"
@@ -1735,7 +1735,7 @@ def test_fresh_excimer_updates_normally():
 
 
 def test_recent_excimer_with_old_uvb_record_updates_not_stale_confirm():
-    """[2026-06-27 林怡君] 近期 excimer + 同欄位舊 UVB 病歷紀錄(>1月,如 2024/11/12)→ detect
+    """[2026-06-27 案例16] 近期 excimer + 同欄位舊 UVB 病歷紀錄(>1月,如 2024/11/12)→ detect
     判 pure_excimer;update_uvb_in_text 也要走 excimer 更新(更新近期 excimer、保留舊 UVB 行),
     不可把舊 UVB 當本次而誤跳『距今超過 1 個月』確認(實機:6/25→6/27 只差 2 天卻顯示超過 1 月)。"""
     text = ("excimer light 700 mj/cm2 (138) on (2026/06/20), increase 50, max 1500\n"
@@ -1768,7 +1768,7 @@ def test_one_to_two_month_old_uvb_defers_to_recent_excimer():
     assert update_uvb_in_text(
         "UVB: 1500 mj/cm2 (232) on (2026/05/15) increase 50 max 2000",
         today=today).action == UvbAction.CONFIRM_NEEDED
-    # [2026-06-29 Codex r9] 舊 UVB 採『日期寫在關鍵字前』格式(楊亮筠實機)也要能忽略 → pure_excimer。
+    # [2026-06-29 Codex r9] 舊 UVB 採『日期寫在關鍵字前』格式(案例01實機)也要能忽略 → pure_excimer。
     text2 = ("(2026/05/15) UVB 500 mj/cm2 increase 30 max 900\n"
              "excimer light 700 mj/cm2 (8) on (2026/06/25), increase 50, max 1500")
     assert detect_phototherapy_kind(text2, today) == "pure_excimer"
@@ -1833,7 +1833,7 @@ def test_calendar_month_threshold_within_month_updates():
 # ─── v20.15 5 張 screenshot 的 parse 擴充 ──────────────────────────────
 
 def test_image1_liu_phototherapy_keyword():
-    """[v20.15] image 1 (劉香君): 用 Phototherapy 而非 UVB 當 keyword，
+    """[v20.15] image 1 (案例03): 用 Phototherapy 而非 UVB 當 keyword，
     沒有 (count)，含 'maintain the dose' → 應 update dose/date 但保留 dose。
     """
     text = ("new Phototherapy 550mj/cm2 on (2026/5/24) , add 50 each time, "
@@ -1852,7 +1852,7 @@ def test_image1_liu_phototherapy_keyword():
 
 
 def test_image2_deng_max_dose_phrase():
-    """[v20.15] image 2 (鄧仲強): MAX dose: 1200mj/cm2 (中間多了 'dose')，
+    """[v20.15] image 2 (案例10): MAX dose: 1200mj/cm2 (中間多了 'dose')，
     也含 '已打7折' 中文 (但是在 (count) on (date) 後)，應該照樣 parse 通過。
     """
     text = ("new UVB: 1200 mj/cm2(156) on   (2026/05/24) 已打7折    , "
@@ -1866,7 +1866,7 @@ def test_image2_deng_max_dose_phrase():
 
 
 def test_image3_zhan_roc_concat_date():
-    """[v20.15] image 3 (詹晟凱): (1150524) 民國年 7-digit concat YYYMMDD,
+    """[v20.15] image 3 (案例20): (1150524) 民國年 7-digit concat YYYMMDD,
     寫回也要用同樣 ROC concat format。"""
     text = ("UVB: 250mj/cm2 (4) on (1150524), add 50 each time, "
             "fixed at 1500,")
@@ -1881,7 +1881,7 @@ def test_image3_zhan_roc_concat_date():
 
 
 def test_image4_yang_date_before_uvb():
-    """[v20.15] image 4 (楊亮筠): date 在 UVB 之前 - "(2026/05/24) UVB 850..."
+    """[v20.15] image 4 (案例01): date 在 UVB 之前 - "(2026/05/24) UVB 850..."
     segment 必須擴到行首才能 parse 到 date。"""
     text = "(2026/05/24) UVB 850 mj/cm2 increase 50 each time max 1200"
     r = update_uvb_in_text(text, today=date(2026, 5, 26))
@@ -1893,7 +1893,7 @@ def test_image4_yang_date_before_uvb():
 
 
 def test_image5_chen_roc_slashed_date():
-    """[v20.15] image 5 (陳文海): (115/05/24) 民國年 slashed，寫回要保留
+    """[v20.15] image 5 (案例13): (115/05/24) 民國年 slashed，寫回要保留
     民國年格式 → (115/05/26)。"""
     text = ("UVB: 660 mj/cm2 (14) on (115/05/24), , add 30 each time, "
             "fixed at 1000")
@@ -1934,7 +1934,7 @@ def test_roc_year_7digit_concat():
 
 
 def test_phototherapy_keyword_recognized():
-    """[v20.15] Phototherapy 也能當 keyword (劉香君實機 case)。"""
+    """[v20.15] Phototherapy 也能當 keyword (案例03實機 case)。"""
     text = "Phototherapy 550 mj/cm2 on (2026/5/24), add 50, fixed at 1000"
     info = parse_uvb_line(text)
     assert info is not None
@@ -1954,7 +1954,7 @@ def test_maintain_dose_keeps_original_dose():
 
 
 def test_date_before_uvb_on_same_line():
-    """[v20.15] date 在 UVB 同行之前 (楊亮筠 case) — parse 仍要成功。"""
+    """[v20.15] date 在 UVB 同行之前 (案例01 case) — parse 仍要成功。"""
     text = "(2026/05/24) UVB 500 mj/cm2 increase 30, max 800"
     info = parse_uvb_line(text)
     assert info is not None
@@ -1966,7 +1966,7 @@ def test_date_before_uvb_on_same_line():
 # ─── v20.16 沒日期 第一次照光 + 拼錯 typo ───────────────────────────────
 
 def test_image1_chen_no_date_silent_first_time():
-    """[v20.17] image 1 (陳佳徵): UVB 有 dose+MAX 但沒 (count)/沒 date →
+    """[v20.17] image 1 (案例30): UVB 有 dose+MAX 但沒 (count)/沒 date →
     silent first-time update (不跳對話框)。dose 780+30=810。"""
     text = ("IL 10mg (2) , no hematologic transmitted disease such as "
             "HBV/ HCV/, HIV\n"
@@ -1982,7 +1982,7 @@ def test_image1_chen_no_date_silent_first_time():
 
 
 def test_image2_zhang_no_date_typo_incrase_silent_update():
-    """[v20.17] image 2 (張耀銘): UVB 有 dose+MAX 沒 date + typo 'incrase' →
+    """[v20.17] image 2 (案例17): UVB 有 dose+MAX 沒 date + typo 'incrase' →
     silent first-time update (no dialog)。dose 1200+100 cap 1500 = 1300。"""
     text = ("UVB 1200 mj/cm2 incrase 100 each time max 1500\n"
             "dupi start on 0606 taper to 4w hold on 0819, restart on 1119")
@@ -2064,7 +2064,7 @@ def test_first_time_with_existing_count_increments():
 # ─── v20.17 5 個新實機 case (沒日期改 silent first-time) ─────────────────
 
 def test_image1_lai_uvb_no_date_silent_update():
-    """[v20.17] image 1 (賴佑昌): UVB 930 mj/cm2 increase 100 each time max 1500
+    """[v20.17] image 1 (案例31): UVB 930 mj/cm2 increase 100 each time max 1500
     沒 (count) 沒 date → silent update，只更新 dose 930+100=1030。"""
     text = ("UVB 930 mj/cm2 increase 100 each time max 1500\n"
             "MTX 6# QW  12w 抗微生物製劑: CEPHRA\n"
@@ -2077,7 +2077,7 @@ def test_image1_lai_uvb_no_date_silent_update():
 
 
 def test_image2_yang_uvb_no_unit_space_silent_update():
-    """[v20.17] image 2 (楊安臻): UVB 150mj/cm2 increase 30 each time, max 1000
+    """[v20.17] image 2 (案例32): UVB 150mj/cm2 increase 30 each time, max 1000
     沒 date → 只更新 dose 150+30=180。"""
     text = "UVB 150mj/cm2 increase 30 each time, max 1000"
     r = update_uvb_in_text(text, today=date(2026, 5, 27))
@@ -2088,7 +2088,7 @@ def test_image2_yang_uvb_no_unit_space_silent_update():
 
 
 def test_image3_liang_keep_uvb_no_max_silent_skip():
-    """[v20.17] image 3 (梁雯琳): keep UVB 850 mj/cm2 (只有 dose 沒 MAX) →
+    """[v20.17] image 3 (案例25): keep UVB 850 mj/cm2 (只有 dose 沒 MAX) →
     SILENT_SKIP — 不修改處置，但 caller 應該繼續執行 51019+療程。"""
     text = "keep UVB 850 mj/cm2"
     r = update_uvb_in_text(text, today=date(2026, 5, 27))
@@ -2096,7 +2096,7 @@ def test_image3_liang_keep_uvb_no_max_silent_skip():
 
 
 def test_image4_zhang_in_crease_typo_silent_update():
-    """[v20.17] image 4 (張智宇): UVB 950 mj/cm2 in crease 50 each time, max 1200
+    """[v20.17] image 4 (案例18): UVB 950 mj/cm2 in crease 50 each time, max 1200
     'in crease' 中間有空格的 typo → 認 increase 50。silent update。"""
     text = ("MTX 3# QW 2w  6# QW 12W\n"
             "acitretin 20mg 12w\n"
@@ -2129,7 +2129,7 @@ def test_no_date_uvb_updates_dose_without_adding_count_or_date():
 
 
 def test_image5_huang_max_uvb_phrase_silent_update():
-    """[v20.17] image 5 (黃冠輝): UVB 1530 mj/cm2, increase 30 each time,
+    """[v20.17] image 5 (案例19): UVB 1530 mj/cm2, increase 30 each time,
     max UVB 1800 mj/cm2 — "max UVB N" 新寫法 + dose 1530 (> 1500 但醫師 max
     自訂 1800)。silent first-time update, dose 1530+30=1560。"""
     text = ("UVB 1530 mj/cm2, increase 30 each time, max UVB 1800 mj/cm2\n"
@@ -2186,7 +2186,7 @@ def test_silent_first_time_when_increase_missing_keeps_dose():
 
 
 def test_image1_hu_max_equals_dose_then_keep_silent_update():
-    """[v20.17] 胡寶昌實機 case: UVB dose 1500 = max 1500，含 "then keep 1500"
+    """[v20.17] 案例23實機 case: UVB dose 1500 = max 1500，含 "then keep 1500"
     後綴，沒 date。silent first-time update: dose+increase cap max → 維持
     1500 (因為 1500+100 cap 1500)。確認其他行的舊日期 (2025/12/10) 不被誤改。"""
     text = ("cyclosporine 100mg since 0106 3M\n"
@@ -2205,7 +2205,7 @@ def test_image1_hu_max_equals_dose_then_keep_silent_update():
 
 
 def test_image1_chen_lowercase_uv_shorthand():
-    """[v20.18] 陳冠廷實機 case: doctor 用 "uv" 簡寫 (沒 b) 當 keyword。
+    """[v20.18] 案例06實機 case: doctor 用 "uv" 簡寫 (沒 b) 當 keyword。
     "uv 1150mj (34) on (2026/5/21) add 30 each, MAX 1200, 3w appoint"
     days_diff = 6 (5/21→5/27) → 套 +increase 公式 dose 1150+30=1180。"""
     text = ("uv 1150mj (34) on (2026/5/21) add 30 each, MAX 1200, "
@@ -2262,7 +2262,7 @@ def test_uv_keyword_preserved_in_output():
     assert "uv 550" in r.new_text or "uv 1000" in r.new_text
 
 
-# ─── [2026-06-01] phototherapy 自由文字格式 (曾大鈞實機 case) ──────────────────
+# ─── [2026-06-01] phototherapy 自由文字格式 (案例02實機 case) ──────────────────
 # 處置寫 "Start phototherapy, 950mj on (date), Add 50mj each time, upper limit: 950mj"
 # (關鍵字與劑量間夾逗號、MAX 用 "upper limit"、無次數)。F2/F3 原本解不出而中止。
 
@@ -2303,7 +2303,7 @@ def test_phototherapy_format_caps_at_upper_limit():
 # ─── [2026-06-02] increase 自由寫法: "adding N" / "N each time" ──────────
 
 def test_parse_increase_adding_suffix():
-    """add 字尾 ing/ed/s 也要認:「adding 100 each time」(陳珮淇實機 case)。
+    """add 字尾 ing/ed/s 也要認:「adding 100 each time」(案例08實機 case)。
     原本 "add" 後接 "ing" 比不到數字 → inc=None → parse_fail。"""
     info = parse_uvb_line(
         "UVB: 380 mj/cm2(48) on (2026/5/2) adding 100 each time, MAX:1000")
@@ -2313,7 +2313,7 @@ def test_parse_increase_adding_suffix():
 
 
 def test_parse_increase_n_each_time_no_keyword():
-    """無 add/increase 關鍵字,只寫「N each time」也要認(周宗翰實機 case)。"""
+    """無 add/increase 關鍵字,只寫「N each time」也要認(案例09實機 case)。"""
     info = parse_uvb_line(
         "UVB: 1500 mj/cm2 (170) on (2026/5/2) 50 each time, fixed at 1500")
     assert info is not None
@@ -2468,7 +2468,7 @@ def test_excimer_on_same_line_as_uvb_updates_its_own_triplet():
     assert "excimer light (28) 1000mJ for nape on (2026/06/02)" in r.new_text
 
 
-# ─── [2026-06-04] 無日期處置 寫回 verify round-trip (沈冠宇實機 case) ──────────
+# ─── [2026-06-04] 無日期處置 寫回 verify round-trip (某醫師實機 case) ──────────
 # 處置 "UVB: 950 mj/cm2 (10) , add 50 each time, fixed at 1500" 無 "on (日期)"。
 # F2/F3 寫回後用 parse_uvb_line 驗證會回 None(它要求日期)→ 誤判 verify 失敗、中止、
 # 跳過 51019。修正:verify 改 parse_uvb_line(...) or parse_uvb_partial(...)。
@@ -2581,7 +2581,7 @@ def test_detect_generic_phototherapy_with_dose_is_uvb():
 
 
 def test_detect_uvb_specific_no_dose_is_uvb_generic():
-    """[2026-06-27 陳韻璇實機] 病史只提到 UVB 字眼【無劑量】(像 'Previous tx: UVB at singapore')→
+    """[2026-06-27 案例12實機] 病史只提到 UVB 字眼【無劑量】(像 'Previous tx: UVB at singapore')→
     弱化成 uvb_generic(不算本次健保 UVB 醫令),才不會與處置的 excimer 形成假 ambiguous 卡住 F2。
     有劑量的真 UVB 醫令(含中文紫外線、無單位寫法)仍是 uvb,與別欄位 excimer 仍 ambiguous(billing 安全)。"""
     assert detect_phototherapy_kind("Previous tx: UVB at singapore") == "uvb_generic"
@@ -2692,7 +2692,7 @@ def test_combine_generic_phototherapy_with_excimer_is_pure_excimer():
 
 
 def test_real_case_referral_phototherapy_plus_excimer_disposition():
-    """[2026-06-19 user 實機 賴源宏] 病史轉介單寫 phototherapy、處置是 excimer 1500 mj/cm2,
+    """[2026-06-19 user 實機 案例24] 病史轉介單寫 phototherapy、處置是 excimer 1500 mj/cm2,
     分屬不同欄位 → 整體應分流成 pure_excimer(不再卡 ambiguous、F2 可觸發)。"""
     history = ("(114/06/24) skin lesion on left nape for 1M\n"
                "refer from Dr. Wang for phototherapy............")
@@ -2862,10 +2862,10 @@ def test_strip_stale_keeps_undated_and_recent_photo_lines():
     assert "skin lesion" in out
 
 
-# ─── [2026-06-25 user 楊智翔] 衛教備註裡的 phototherapy 字眼不可擋掉 excimer 劑量更新 ──────
+# ─── [2026-06-25 user 案例05] 衛教備註裡的 phototherapy 字眼不可擋掉 excimer 劑量更新 ──────
 
 def test_phototherapy_note_word_does_not_block_excimer_update():
-    """[2026-06-25 user 楊智翔實機] 處置是 excimer(近期),但夾了衛教備註
+    """[2026-06-25 user 案例05實機] 處置是 excimer(近期),但夾了衛教備註
     'suggest elidel use (avoid phototherapy days)' —— 裡面的 phototherapy 字眼不可被當成有 UVB
     治療而擋掉 excimer 劑量更新。改用 detect 分流判斷(pure_excimer)→ 照常更新 excimer。"""
     today = date(2026, 6, 25)
@@ -3013,7 +3013,7 @@ def test_excimer_same_day_returns_too_close_image2():
 
 
 def test_uvb_keyword_then_chinese_desc_colon_dose_parses():
-    """[2026-06-26 簡子泰實機] 'UVB局部臉和後背: 440 ...' —— 關鍵字後沒空格直接接中文描述、再用冒號
+    """[2026-06-26 案例07實機] 'UVB局部臉和後背: 440 ...' —— 關鍵字後沒空格直接接中文描述、再用冒號
     帶出劑量,原本三個分支都比不到 → F2「找不到可解析的 UVB 行」。新分支要能解析並正常加劑量。"""
     today = date(2026, 6, 26)
     text = ("UVB局部臉和後背: 440 mj/cm2(9) on (2026/6/24) add 30 each time, "
@@ -3114,7 +3114,7 @@ def test_excimer_no_count_only_updates_dose_and_date():
 # ─── [2026-06-19] 實機:UVB 行有「其他欄位的日期」混入,不可誤判 ──────────────
 
 def test_acitretin_date_not_paired_as_uncertain_triplet():
-    """林章熙實機:處置「on(date),(count)」格式 + 同行有 acitretin 的日期。
+    """案例15實機:處置「on(date),(count)」格式 + 同行有 acitretin 的日期。
     主行 count 不可跟 acitretin 的日期湊成「不確定 triplet」而誤跳 Yes/No。"""
     text = (
         "decrease UVB 1000mj/cm2 on(2026/06/16), (38), increase 20mj/cm2 if no "
@@ -3130,7 +3130,7 @@ def test_acitretin_date_not_paired_as_uncertain_triplet():
 
 
 def test_uvb_since_start_date_not_used_as_photo_date():
-    """陳松栢實機:「UVB since (108/5/31), new UVB: 1300mj (142) on (2026/06/16)」。
+    """案例14實機:「UVB since (108/5/31), new UVB: 1300mj (142) on (2026/06/16)」。
     日期要取劑量之後的 on(2026/06/16),不可抓到 since 起始日 108/5/31(民國108=2019)
     而誤判成「距上次 2576 天」SANITY_FAIL。"""
     text = (

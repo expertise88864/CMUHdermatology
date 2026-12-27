@@ -14,7 +14,7 @@ from main_window.shell import ShellMixin
 from main_window.sidebar import PAGES
 from main_window.calendar_view import CalendarView, Day, Row
 from main_window.window_memory import smallest_size
-from main_window.week_choice import STARTS, WeekChoice, titles
+from main_window.week_choice import STARTS, WeekChoice, first_week, titles
 
 MONDAY = date(2026, 12, 21)
 
@@ -123,10 +123,15 @@ class _Weeks(CalendarGridMixin):
         self._clock[0] = moment
 
 
+def _today(monkeypatch, day):
+    monkeypatch.setattr(calendar_grid, "date", type("Day", (date,), {"today": classmethod(lambda cls: day)}))
+
+
 @pytest.fixture
 def weeks(monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(calendar_grid, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    _today(monkeypatch, date(2026, 12, 23))
     return _Weeks(clock)
 
 
@@ -138,11 +143,27 @@ def test_a_later_week_replaces_the_calendar_and_never_alerts(weeks):
     weeks._show_weeks(4)
     assert _later(weeks) == (4, False, True)
     (monday, view, names, is_future), = weeks.filled
-    today = date.today()
-    assert monday == today - timedelta(days=today.weekday()) + timedelta(weeks=4)
+    assert monday == date(2027, 1, 18)
     assert view is weeks.future_calendar and names == ("4 週後", "5 週後") and is_future
     weeks._show_weeks(0)
     assert _later(weeks) == (0, True, False) and len(weeks.filled) == 1
+
+
+def test_a_sunday_starts_with_the_coming_week(weeks, monkeypatch, choice):
+    """週日這一週的診都看完了，上半頁不留一整週的空白（使用者 2026-12-27）。"""
+    _today(monkeypatch, date(2026, 12, 27))
+    weeks._clinics_updated = weeks._fit_weeks = weeks._scan_future_stop_signup_alerts = lambda: None
+    weeks.refresh_all_calendars()
+    weeks._show_weeks(8)
+    assert [(m, n) for m, _v, n, _f in weeks.filled] == [(date(2026, 12, 28), ("下週", "2 週後")),
+                                                        (date(2027, 2, 22), ("9 週後", "10 週後"))]
+    choice.fit([5000], *first_week(date(2026, 12, 27)))
+    assert _texts(choice)[:2] == ["下週・2 週後　12/28–1/9", "3–4 週後　1/11–1/23"]
+    choice.fit([1], *first_week(date(2026, 12, 27)))
+    assert _texts(choice)[:2] == ["下週", "3–4"]
+    choice.fit([5000], *first_week(date(2026, 12, 28)))            # 過了半夜，同一個週一變回本週
+    assert _texts(choice)[0] == "本週・下週　12/28–1/9"
+    assert first_week(date(2026, 12, 26)) == (MONDAY, 0) and first_week(date(2026, 12, 21)) == (MONDAY, 0)
 
 
 def test_it_returns_to_this_week_when_left_alone(weeks):

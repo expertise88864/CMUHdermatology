@@ -52,7 +52,7 @@ def test_course_values_are_classified(raw, status, value):
 
 
 @pytest.mark.parametrize("phi", ["王小明", "12345678", "A123456789",
-                                 "呂冠愷(24994923)女 42歲"])
+                                 "測試甲(20000011)女 42歲"])
 def test_an_unreadable_value_never_survives_in_the_result(phi):
     """★核心★ 分類器是唯一碰得到原值的地方，回傳值不可以把它帶出來。
 

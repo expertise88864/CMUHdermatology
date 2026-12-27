@@ -210,7 +210,7 @@ def test_writer_loop_passes_the_patient_locator_through(monkeypatch):
     monkeypatch.setattr(his_audit, "_action_ledger",
                         lambda: type("L", (), {"record": lambda s, *a, **k: True})())
     q = main.Queue(maxsize=8)
-    loc = {"room": "103", "seq": "113", "chart_no": "24994923"}
+    loc = {"room": "103", "seq": "113", "chart_no": "20000011"}
     q.put_nowait((al.SURFACE_HIS_FIELD, "F1 UVB 劑量",
                   {"outcome": al.OUTCOME_MISMATCH, "detail": "d"},
                   "2026-07-28T09:15:00", loc))

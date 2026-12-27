@@ -1041,7 +1041,7 @@ def _find_disposition_memo(main_hwnd: int, keywords: tuple = ("UVB",)) -> int:
       4. 回第一個 match
 
     [2026-06-01] keyword 改 keywords(tuple)：處置行可能寫 "phototherapy"/"光療"
-    而非 "UVB"(曾大鈞實機 case)，需多關鍵字才找得到。
+    而非 "UVB"(案例02實機 case)，需多關鍵字才找得到。
 
     同時 log 出所有候選 (class + hwnd + text 前 80 字) 給 debug 用。
     """
@@ -2039,7 +2039,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
                      label, kind, skip_flag)
         result = update_uvb_in_text(text, route=_uvb_route, **_skip_flags)
 
-    # [v20.17] SILENT_SKIP — 處置有 UVB+dose 但缺 MAX/increase (e.g. 梁雯琳
+    # [v20.17] SILENT_SKIP — 處置有 UVB+dose 但缺 MAX/increase (e.g. 案例25
     # "keep UVB 850 mj/cm2") → 不修改處置但繼續執行 51019+療程
     if result.action == UvbAction.SILENT_SKIP:
         logging.info("[%s][UVB] SILENT_SKIP — 處置 UVB 行結構不完整 "
@@ -2288,7 +2288,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         # [2026-06-04] 處置「無日期」時 parse_uvb_line 會回 None(它要求 on (日期))，
         # 但 update_uvb_in_text 是用 parse_uvb_partial 處理無日期 → 寫回後也無日期。
         # verify 必須同樣容忍無日期(partial fallback)，否則「劑量其實已改」卻被誤判
-        # verify 失敗而中止、跳過 51019(沈冠宇實機 case: "UVB: 950 mj/cm2 (10)" 無日期)。
+        # verify 失敗而中止、跳過 51019(某醫師實機 case: "UVB: 950 mj/cm2 (10)" 無日期)。
         # [2026-06-24] 改用 uvb_written_back_ok 掃【所有】UVB 行比對 —— driver 重選
         # (舊行在上、改下面近期行)後,更新的驅動行未必是第一條;只看第一行會把已正確
         # 寫回的 stale-above-fresh 情境誤判失敗。verify 變數仍保留供失敗時的 log/提示顯示。
@@ -2374,7 +2374,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
     # [2026-06-02 修正] first-time 路徑(處置沒日期)的 result.last_date / days_diff
     # 為 None；原本 else 分支呼叫 result.last_date.strftime() → AttributeError →
     # F2/F3 在「UVB 已寫回成功、verify 已通過」之後崩潰 → 例外冒泡 → 51019 沒進、
-    # 療程也沒設(簡碧實機 case，log 連續多次 'NoneType has no strftime')。先處理
+    # 療程也沒設(案例26實機 case，log 連續多次 'NoneType has no strftime')。先處理
     # last_date is None，避免在這個收尾 log 把整個流程帶崩。
     if result.last_date is None:
         logging.info(

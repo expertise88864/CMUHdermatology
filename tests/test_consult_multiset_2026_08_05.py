@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import consult_query as cq  # noqa: E402
 
-ROW = "莊振銘B7(163)1234567(沈)08/05 (10:30)"
+ROW = "測試乙B7(163)1234567(沈)08/05 (10:30)"
 
 
 class TestDuplicateRowsSurviveTheSignature:

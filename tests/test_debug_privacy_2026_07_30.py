@@ -520,8 +520,8 @@ def test_other_illnesses_on_or_near_a_phototherapy_line_are_left_out():
     assert not any(word in kept for word in ("HIV", "肝", "帶原", "hepatitis"))
 
 
-@pytest.mark.parametrize("number", ["24994923", "A123456789", "0912-345-678", "0912 345 678", "04-22052121", "(04) 2205-2121", "(04)22052121",
-                                    "（04）2205 2121", "04/2205-2121", "0912-34-5678", "#C0024322", "分機 2205", "to 2205-2121", "886.4.2205.2121"])
+@pytest.mark.parametrize("number", ["20000011", "A123456789", "0912-345-678", "0912 345 678", "04-22052121", "(04) 2205-2121", "(04)22052121",
+                                    "（04）2205 2121", "04/2205-2121", "0912-34-5678", "#C0900012", "分機 2205", "to 2205-2121", "886.4.2205.2121"])
 def test_other_numbers_on_a_phototherapy_line_are_left_out(number):
     kept = dp.phototherapy_lines("UVB: 1200 mj/cm2 (105) on 2026/12/15, MAX:1500 " + number)
     known = "UVB: 1200 mj/cm2 (105) on 2026/12/15, MAX:"

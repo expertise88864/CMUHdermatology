@@ -1413,7 +1413,7 @@ def _find_text_panes(children: list, min_height: int = 40) -> list:
 
 
 # [2026-06-15 consult-extract 結構修正] 實機 dump(consult_query.log)證實:會診
-# 清單的每位病人是一顆 **TRadioButton**(文字如 '莊振銘B7(163)002958' =
+# 清單的每位病人是一顆 **TRadioButton**(文字如 '測試乙B7(163)090015' =
 # 姓名+床號+房號+病歷號),裝在 TPageControl→TTabSheet 內;清單**不是 Delphi
 # 格線**。舊版只找 class 含 "grid" 的控制項 → 永遠找不到 → 整個逐列點選迴圈
 # 被跳過,實測「0 位病人」。故改為直接從 TRadioButton 文字解析病人清單(免
@@ -1745,7 +1745,7 @@ def _find_patient_radios(children: list) -> list:
 
 def _patient_display_name(text: str) -> str:
     """取病人顯示簡名:開頭連續中文(含·)= 姓名。取不到回前 8 字。
-    '莊振銘B7(163)002958' → '莊振銘'。純函式。"""
+    '測試乙B7(163)090015' → '測試乙'。純函式。"""
     t = (text or "").strip()
     m = _NAME_RE.match(t)
     return m.group(0) if m else t[:8]
@@ -1786,7 +1786,7 @@ _MAIL_SUMMARY_BD = "#3f5d7a"   # 病情摘要(靛)框線/標籤
 _MAIL_SUMMARY_BG = "#eef2f8"   # 病情摘要底
 _MAIL_SUMMARY_FG = "#39434f"
 
-# 病人列結構解析(best-effort):'莊振銘B7(163)0029588049(沈冠宇)06/15(08:20)'
+# 病人列結構解析(best-effort):'測試乙B7(163)0900000013(沈冠宇)06/15(08:20)'
 # → 姓名 / 病房 / 床號 / 病歷號 / 主治 / 時間。解析不到(如外籍病人無中文姓名)
 # 回 None,呼叫端整列顯示原字串 —— 絕不漏人、不亂拆。
 _ROSTER_ROW_RE = re.compile(

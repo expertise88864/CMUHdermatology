@@ -24,7 +24,7 @@ def _write(path, lines):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _row(ts, chart_no="24994923"):
+def _row(ts, chart_no="20000011"):
     return json.dumps({"ts": ts, "action": "測", "chart_no": chart_no},
                       ensure_ascii=False)
 
@@ -46,15 +46,15 @@ class TestCorruptRowsCannotOutliveRetention:
         壞列裡的病歷號就此永久留在磁碟上。
         """
         p = tmp_path / "idx.jsonl"
-        _write(p, ["{這不是 JSON, chart_no: 24994923}",
-                   "另一列壞掉的 24994923"])
+        _write(p, ["{這不是 JSON, chart_no: 20000011}",
+                   "另一列壞掉的 20000011"])
 
         result = pl.prune_index(str(p), now=NOW)
 
         assert result.status == pl.PRUNE_OK
         assert result.invalid_removed == 2
         assert result.corruption_detected is True
-        assert "24994923" not in p.read_text(encoding="utf-8"), (
+        assert "20000011" not in p.read_text(encoding="utf-8"), (
             "★壞列裡的病歷號還在磁碟上★")
 
     def test_a_line_that_is_valid_json_but_not_an_object_also_counts(self,
@@ -66,13 +66,13 @@ class TestCorruptRowsCannotOutliveRetention:
         檔案一樣不會被重寫，裡面的病歷號一樣永久留著。
         """
         p = tmp_path / "idx.jsonl"
-        _write(p, ['["24994923"]', '"24994923"', "12345"])
+        _write(p, ['["20000011"]', '"20000011"', "12345"])
 
         result = pl.prune_index(str(p), now=NOW)
 
         assert result.invalid_removed == 3
         assert result.corruption_detected is True
-        assert "24994923" not in p.read_text(encoding="utf-8")
+        assert "20000011" not in p.read_text(encoding="utf-8")
 
     def test_a_garbage_timestamp_does_not_survive_forever(self, tmp_path):
         """`"zzz" >= cutoff` 在字串比較下恆為真 → 那一列永遠不過期。"""
@@ -82,7 +82,7 @@ class TestCorruptRowsCannotOutliveRetention:
         result = pl.prune_index(str(p), now=NOW)
 
         assert result.corrupt_removed == 1
-        assert "24994923" not in p.read_text(encoding="utf-8")
+        assert "20000011" not in p.read_text(encoding="utf-8")
         assert "11111111" in p.read_text(encoding="utf-8"), "正常列不該被牽連"
 
     def test_a_far_future_timestamp_is_treated_as_corrupt(self, tmp_path):
@@ -94,7 +94,7 @@ class TestCorruptRowsCannotOutliveRetention:
         result = pl.prune_index(str(p), now=NOW)
 
         assert result.corrupt_removed == 1
-        assert "24994923" not in p.read_text(encoding="utf-8")
+        assert "20000011" not in p.read_text(encoding="utf-8")
 
     def test_a_slightly_future_timestamp_is_tolerated(self, tmp_path):
         """★空集合不算通過★ 一天以內的偏差是時區/NTP 誤差，不是壞資料。"""
@@ -106,7 +106,7 @@ class TestCorruptRowsCannotOutliveRetention:
 
         assert result.corrupt_removed == 0
         assert result.status == pl.PRUNE_NOTHING_TO_DO
-        assert "24994923" in p.read_text(encoding="utf-8")
+        assert "20000011" in p.read_text(encoding="utf-8")
 
     def test_mixed_valid_and_broken_rows(self, tmp_path):
         p = tmp_path / "idx.jsonl"
@@ -232,7 +232,7 @@ class TestByteLevelCorruption:
         """
         p = tmp_path / "idx.jsonl"
         good = _row(_iso(1), chart_no="11111111").encode("utf-8")
-        broken = b'{"ts": "x", "chart_no": "24994923\xff\xfe"}'
+        broken = b'{"ts": "x", "chart_no": "20000011\xff\xfe"}'
         p.write_bytes(good + b"\n" + broken + b"\n")
 
         result = pl.prune_index(str(p), now=NOW)
@@ -241,18 +241,18 @@ class TestByteLevelCorruption:
             f"整份修剪被一列壞位元組卡死了：{result.describe()}")
         assert result.invalid_removed == 1
         raw = p.read_bytes()
-        assert b"24994923" not in raw, "★壞位元組那列的病歷號還在磁碟上★"
+        assert b"20000011" not in raw, "★壞位元組那列的病歷號還在磁碟上★"
         assert b"11111111" in raw, "正常列不該被牽連"
 
     def test_a_file_that_is_entirely_binary_garbage(self, tmp_path):
         p = tmp_path / "idx.jsonl"
-        p.write_bytes(b"\x00\x01\xff\xfe 24994923\n\xff\xff\n")
+        p.write_bytes(b"\x00\x01\xff\xfe 20000011\n\xff\xff\n")
 
         result = pl.prune_index(str(p), now=NOW)
 
         assert result.ok is True
         assert result.corruption_detected is True
-        assert b"24994923" not in p.read_bytes()
+        assert b"20000011" not in p.read_bytes()
 
 
 class TestAppendAlsoReportsCorruption:
@@ -264,18 +264,18 @@ class TestAppendAlsoReportsCorruption:
         乾淨檔案 → 損毀事件永久不可觀測。而「刪除但記錄數量」正是不做
         quarantine 的前提。"""
         p = tmp_path / "idx.jsonl"
-        _write(p, [_row("zzz", chart_no="24994923"), "{壞掉的}"])
+        _write(p, [_row("zzz", chart_no="20000011"), "{壞掉的}"])
 
         with caplog.at_level("WARNING"):
             ok = pl.append_index(str(p), ts=_iso(0), action="新", detail="",
                                  locator={"room": "103"}, now=NOW)
 
         assert ok is True
-        assert "24994923" not in p.read_text(encoding="utf-8")
+        assert "20000011" not in p.read_text(encoding="utf-8")
         text = caplog.text
         assert "時間戳異常" in text and "格式損毀" in text, (
             f"append 清掉壞列卻沒有留下任何紀錄：{text}")
-        assert "24994923" not in text, "★log 不可以含病歷號★"
+        assert "20000011" not in text, "★log 不可以含病歷號★"
 
     def test_a_failed_write_does_not_claim_the_rows_were_removed(
             self, tmp_path, caplog, monkeypatch):
@@ -285,7 +285,7 @@ class TestAppendAlsoReportsCorruption:
         —— 對一個 PHI 保留控制來說，那是假的成功訊號。
         """
         p = tmp_path / "idx.jsonl"
-        _write(p, [_row("zzz", chart_no="24994923")])
+        _write(p, [_row("zzz", chart_no="20000011")])
         before = p.read_text(encoding="utf-8")
 
         def _boom(*_a, **_k):
@@ -325,7 +325,7 @@ def test_the_retention_adapter_surfaces_corruption(tmp_path, caplog):
 
     idx = get_conf_path(main._LOCATOR_INDEX_FILENAME)
     with io.open(idx, "w", encoding="utf-8", newline="") as f:
-        f.write(_row("zzz", chart_no="24994923") + "\n")
+        f.write(_row("zzz", chart_no="20000011") + "\n")
 
     with caplog.at_level("WARNING"):
         res = sweep([], extra_tasks=[("定位索引", main._prune_locator_index)])
@@ -341,6 +341,6 @@ def test_the_retention_adapter_surfaces_corruption(tmp_path, caplog):
     assert from_adapter, "清掃層完全沒有把損毀講出來（只有 locator 自己記）"
     assert any("時間戳異常" in m for m in from_adapter), (
         f"清掃摘要看不出有損毀：{from_adapter}")
-    assert "24994923" not in caplog.text
+    assert "20000011" not in caplog.text
     with io.open(idx, encoding="utf-8") as f:
-        assert "24994923" not in f.read()
+        assert "20000011" not in f.read()

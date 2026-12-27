@@ -17,16 +17,18 @@ import logging
 import threading
 import time
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta, time as dt_time
+from datetime import date, datetime, timedelta
+from datetime import time as dt_time
 from typing import TYPE_CHECKING, Any
 
+from cmuh_common import ui_theme as theme
 from cmuh_common.alert_mail import _send_alert_email_via_smtp, _warn_alert_has_no_recipients
 from cmuh_common.appt_utils import (
-    build_east_weekday_index as _build_east_weekday_index,
-    east_index_has_other as _east_index_has_other,
     _appt_dict_ext_branch,
     _calendar_branch_sort_rank,
 )
+from cmuh_common.appt_utils import build_east_weekday_index as _build_east_weekday_index
+from cmuh_common.appt_utils import east_index_has_other as _east_index_has_other
 from cmuh_common.notifications import show_windows_notification, show_winotify_toast
 from cmuh_common.reg52_fetch import transport_note
 from cmuh_common.reg52_parse import _RE_COUNT_DIGIT
@@ -34,12 +36,11 @@ from cmuh_common.stop_signup_alerts import (
     _EXT_BRANCH_DISPLAY_SUFFIX,
     _stop_alerts_suspended_reason,
 )
-from cmuh_common import ui_theme as theme
 from main_window.booking_dialog import BookingDialog, Clinic
 from main_window.calendar_view import SESSIONS, CalendarView, Day, Row
 from main_window.doctor_panel import DoctorPanel, Visit
 from main_window.today_sessions import TodaySessions
-from main_window.week_choice import WeekChoice, titles
+from main_window.week_choice import WeekChoice, first_week, titles
 
 # 總覽門診表「本科主診間」:A101→A102→A103→A104→A105(自家固定診間)。語意:
 #   1) [2026-11-03 user] 醫師列一律在名字後標診間(例「沈冠宇(101診)」);這五間顯示時
@@ -223,7 +224,7 @@ class CalendarGridMixin:
         return "逾時"
 
     def _show_weeks(self, start):
-        """換成從第 `start` 週起的兩週；0 是本週。本週的月曆一直都在更新（達門檻的提醒由它發出），這裡只換看哪一張。"""
+        """換成從第 `start` 週起的兩週；0 是本週（週日是下週）。本週的月曆一直都在更新（達門檻的提醒由它發出），這裡只換看哪一張。"""
         self.week_choice.choose(start)
         self._weeks_touched = time.monotonic()
         shown, hidden = (self.future_calendar, self.summary_calendar) if start else (self.summary_calendar, self.future_calendar)
@@ -236,8 +237,8 @@ class CalendarGridMixin:
 
     def _fill_future_weeks(self):
         start = self.week_choice.start
-        monday = date.today() - timedelta(days=date.today().weekday())
-        self._update_grid_data(monday + timedelta(weeks=start), self.future_calendar, titles(start), is_future=True)
+        monday, later = first_week(date.today())
+        self._update_grid_data(monday + timedelta(weeks=start), self.future_calendar, titles(start, later), is_future=True)
 
     def _weeks_left_alone(self):
         """停在未來週次一段時間沒有動就回本週，免得把一個月後的人數看成今天的（使用者 2026-12-24）。"""
@@ -732,8 +733,8 @@ class CalendarGridMixin:
         self.refresh_all_calendars()
 
     def refresh_all_calendars(self):
-        start_date = date.today() - timedelta(days=date.today().weekday())
-        self._update_grid_data(start_date, self.summary_calendar, ("本週", "下週"))
+        monday, later = first_week(date.today())
+        self._update_grid_data(monday, self.summary_calendar, titles(0, later))
         if getattr(self, "_picked_doctor", ""):
             self._fill_doctor_panel()
         self._clinics_updated()

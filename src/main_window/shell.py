@@ -9,8 +9,9 @@ from __future__ import annotations
 import logging
 import time
 import tkinter as tk
-from datetime import date, timedelta
-from tkinter import font as tkfont, ttk
+from datetime import date
+from tkinter import font as tkfont
+from tkinter import ttk
 from typing import TYPE_CHECKING, Any, Callable
 
 from cmuh_common import ui_theme as theme
@@ -20,7 +21,7 @@ from cmuh_common.program_launcher import open_local_program, open_url
 from cmuh_common.stop_signup_alerts import _EXT_BRANCH_DISPLAY_SUFFIX
 from main_window import hotkey_status
 from main_window.sidebar import Sidebar
-from main_window.week_choice import WeekChoice
+from main_window.week_choice import WeekChoice, first_week
 
 #: 比這個窄（96 dpi 的像素）時，左側選單只留圖示和兩個字
 NARROW_WINDOW = 1180
@@ -254,7 +255,7 @@ class ShellMixin:
         first = self._data_words.split("　")[0].split("，")[-1]        # 「19:30 更新」；再短就只有「19:30」。顏色不變
         words = (self._data_words, first, first.split(" ")[0])
         measure = tkfont.Font(font=self._data_time.cget("font")).measure
-        used = self.week_choice.fit([room - measure(w) for w in words], date.today() - timedelta(days=date.today().weekday()))
+        used = self.week_choice.fit([room - measure(w) for w in words], *first_week(date.today()))
         self._data_time.configure(text=words[used])
 
     # ── 資料時間 ─────────────────────────────────────────────────────

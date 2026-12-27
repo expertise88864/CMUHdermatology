@@ -3,7 +3,7 @@
 
 把【真實病歷格式的輸入 + 今天日期 → 預期 detect 分流 / action / 劑量 / 寫回內容】固定成一張表,
 涵蓋:(1) compute_new_dose 的天數規則(遞增/保持/衰減/長間隔/太近/過舊);(2) 本院實機分流案例
-(陳韻璇 / 林怡君 / 簡子泰 等)與後續 Codex 審查補強的邊角(1-2 月舊 UVB、日期寫在關鍵字前)。
+(案例12 / 案例16 / 案例07 等)與後續 Codex 審查補強的邊角(1-2 月舊 UVB、日期寫在關鍵字前)。
 
 用途:照光劑量算錯=醫療事故、分流錯=健保/自費帳錯。任何改動(尤其把劑量規則外部化成 JSON、或動
 detect_phototherapy_kind)後跑這張表,確保「修一個 case 不會弄壞另一個」。新案例請往 GOLDEN 加一列。
@@ -61,8 +61,8 @@ GOLDEN = [
     Golden("UVB_過舊_45天", "UVB: 500 mj/cm2 (5) on (2026/05/10), increase 30, MAX:800",
            _T, "uvb", UvbAction.CONFIRM_NEEDED),
 
-    # ── 簡子泰:關鍵字後接中文描述 + 冒號劑量(有 mj)──────────────────────
-    Golden("簡子泰_中文desc冒號劑量",
+    # ── 案例07:關鍵字後接中文描述 + 冒號劑量(有 mj)──────────────────────
+    Golden("案例07_中文desc冒號劑量",
            "UVB局部臉和後背: 440 mj/cm2(9) on (2026/6/24) add 30 each time, fixed at 1000mj/cm2",
            date(2026, 6, 26), "uvb", UvbAction.UPDATED, 470,
            contains=("470 mj/cm2(10) on (2026/06/26)",)),
@@ -73,16 +73,16 @@ GOLDEN = [
            _T, "pure_excimer", UvbAction.UPDATED, 750,
            contains=("750 mj/cm2 (139) on (2026/06/24)",)),
 
-    # ── 陳韻璇:病史只「提到」UVB(無劑量)+ excimer → pure_excimer,不卡住 ──
-    Golden("陳韻璇_病史bareUVB加excimer",
+    # ── 案例12:病史只「提到」UVB(無劑量)+ excimer → pure_excimer,不卡住 ──
+    Golden("案例12_病史bareUVB加excimer",
            "Previous tx: UVB at singapore\n"
            "excimer light 700 mj/cm2 (138) on (2026/06/20), increase 50, max 1500",
            _T, "pure_excimer", UvbAction.UPDATED, 750,
            contains=("750 mj/cm2 (139) on (2026/06/24)",),
            preserves=("Previous tx: UVB at singapore",)),
 
-    # ── 林怡君:近期 excimer + 一年多前舊 UVB → 更新 excimer、保留舊 UVB ─────
-    Golden("林怡君_近期excimer加很舊UVB",
+    # ── 案例16:近期 excimer + 一年多前舊 UVB → 更新 excimer、保留舊 UVB ─────
+    Golden("案例16_近期excimer加很舊UVB",
            "excimer light 700 mj/cm2 (138) on (2026/06/20), increase 50, max 1500\n"
            "UVB: 1500 mj/cm2 (232) on (2024/11/12)",
            _T, "pure_excimer", UvbAction.UPDATED, 750,
@@ -97,7 +97,7 @@ GOLDEN = [
            contains=("750 mj/cm2 (139) on (2026/06/29)",),
            preserves=("UVB: 1500 mj/cm2 (232) on (2026/05/15)",)),
 
-    # ── Codex r9:日期寫在 UVB 關鍵字前(楊亮筠格式)+ 近期 excimer ─────────
+    # ── Codex r9:日期寫在 UVB 關鍵字前(案例01格式)+ 近期 excimer ─────────
     Golden("r9_日期在關鍵字前的舊UVB",
            "(2026/05/15) UVB 500 mj/cm2 increase 30 max 900\n"
            "excimer light 700 mj/cm2 (8) on (2026/06/25), increase 50, max 1500",

@@ -1363,16 +1363,16 @@ def test_find_patient_radios_picks_radiobuttons_only_and_sorts():
     """病人 = class 精確 TRadioButton 且文字帶病人結構(床號/房號/病歷號);
     TGroupButton(篩選選項)、空字串、無結構字串一律排除;依上→下、左→右排序。"""
     kids = [
-        (10, "TRadioButton", "莊振銘B7(163)002958", (9, 130, 661, 151)),
+        (10, "TRadioButton", "測試乙B7(163)090015", (9, 130, 661, 151)),
         (11, "TGroupButton", "依醫師查詢", (263, 51, 424, 72)),   # 篩選選項 → 排除
         (12, "TRadioButton", "", (9, 110, 661, 131)),             # 空 → 排除
         (13, "TRadioButton", "全部", (9, 90, 661, 111)),          # 無病人結構 → 排除
         (14, "TRadioButton", "王小明A3(101)001234", (9, 170, 661, 191)),
-        (10, "TRadioButton", "莊振銘B7(163)002958", (9, 130, 661, 151)),  # 同控制項 → 去重
+        (10, "TRadioButton", "測試乙B7(163)090015", (9, 130, 661, 151)),  # 同控制項 → 去重
     ]
     radios = cq._find_patient_radios(kids)
     assert [h for h, _t, _r in radios] == [10, 14]  # 去重後;130 在 170 之前
-    assert radios[0][1] == "莊振銘B7(163)002958"
+    assert radios[0][1] == "測試乙B7(163)090015"
 
 
 def test_two_rows_with_identical_text_are_both_kept():
@@ -1388,8 +1388,8 @@ def test_two_rows_with_identical_text_are_both_kept():
     去重原本要擋的是「同一個控制項被列舉到兩次」—— 那用 hwnd 判斷才對。
     """
     kids = [
-        (10, "TRadioButton", "莊振銘B7(163)002958", (9, 130, 661, 151)),
-        (11, "TRadioButton", "莊振銘B7(163)002958", (9, 152, 661, 173)),
+        (10, "TRadioButton", "測試乙B7(163)090015", (9, 130, 661, 151)),
+        (11, "TRadioButton", "測試乙B7(163)090015", (9, 152, 661, 173)),
     ]
     radios = cq._find_patient_radios(kids)
     assert [h for h, _t, _r in radios] == [10, 11], (
@@ -1410,7 +1410,7 @@ def test_find_patient_radios_includes_foreign_names():
 
 
 def test_patient_display_name_extracts_leading_cjk():
-    assert cq._patient_display_name("莊振銘B7(163)002958") == "莊振銘"
+    assert cq._patient_display_name("測試乙B7(163)090015") == "測試乙"
     assert cq._patient_display_name("  王小明A3(101)  ") == "王小明"
     assert cq._patient_display_name("ABC123") == "ABC123"[:8]
     assert cq._patient_display_name("") == ""
@@ -1418,9 +1418,9 @@ def test_patient_display_name_extracts_leading_cjk():
 
 def test_format_patient_roster():
     out = cq._format_patient_roster(
-        ["莊振銘B7(163)002958", "  ", "王小明A3(101)001234"])
+        ["測試乙B7(163)090015", "  ", "王小明A3(101)001234"])
     assert "今日會診病人(2 位):" in out
-    assert "1. B7 · 163" in out and "莊振銘" not in out and "002958" not in out
+    assert "1. B7 · 163" in out and "測試乙" not in out and "090015" not in out
     assert "2. A3 · 101" in out and "王小明" not in out and "001234" not in out
     assert cq._format_patient_roster([]) == ""
     assert cq._format_patient_roster(["   ", ""]) == ""
@@ -1448,10 +1448,10 @@ def test_consult_slot_label():
 
 
 def test_parse_roster_row_structured():
-    p = cq._parse_roster_row("莊振銘B7(163)0029588049(沈冠宇)06/15(08:20)")
-    assert p["name"] == "莊振銘"
+    p = cq._parse_roster_row("測試乙B7(163)0900000013(沈冠宇)06/15(08:20)")
+    assert p["name"] == "測試乙"
     assert p["ward_bed"] == "B7 · 163"
-    assert p["chart"] == "0029588049"
+    assert p["chart"] == "0900000013"
     assert p["vs"] == "沈冠宇"
     assert p["date"] == "06/15"
     assert p["time"] == "08:20"
@@ -1459,11 +1459,11 @@ def test_parse_roster_row_structured():
 
 def test_parse_roster_row_alphanumeric_bed():
     """床號含英數(如 18A)也要解析得出 —— 否則整列走 raw fallback 會擠成一團。"""
-    p = cq._parse_roster_row("簡志仲I8(18A)0042107068(謝佳陵)06/17(11:23)")
+    p = cq._parse_roster_row("測試丙I8(18A)0900000011(謝佳陵)06/17(11:23)")
     assert p is not None
-    assert p["name"] == "簡志仲"
+    assert p["name"] == "測試丙"
     assert p["ward_bed"] == "I8 · 18A"
-    assert p["chart"] == "0042107068"
+    assert p["chart"] == "0900000011"
     assert p["vs"] == "謝佳陵"
     assert p["date"] == "06/17"
     assert p["time"] == "11:23"
@@ -1473,37 +1473,37 @@ def test_parse_roster_row_letter_only_ward():
     """[2026-06-18] 純字母病房(如燒燙傷病房 BURN)也要解析 —— 原本 ward 正規式要求
     字母後接數字(C16/B7),BURN 沒數字 → 整列 fullmatch 失敗 → 跑版擠成一團、
     且會診內容標題缺病房床位。修法:ward 數字改為可有可無。"""
-    p = cq._parse_roster_row("賴義恩BURN(10B)0000416350(蔡李澄)06/18(11:27)")
+    p = cq._parse_roster_row("測試丁BURN(10B)0900000014(蔡李澄)06/18(11:27)")
     assert p is not None
-    assert p["name"] == "賴義恩"
+    assert p["name"] == "測試丁"
     assert p["ward_bed"] == "BURN · 10B"
-    assert p["chart"] == "0000416350"
+    assert p["chart"] == "0900000014"
     assert p["vs"] == "蔡李澄"
     assert p["date"] == "06/18"
     assert p["time"] == "11:27"
     # 逐病人標題也要帶回病房/床位
-    name, meta = cq._patient_head("賴義恩BURN(10B)0000416350(蔡李澄)06/18(11:27)")
+    name, meta = cq._patient_head("測試丁BURN(10B)0900000014(蔡李澄)06/18(11:27)")
     assert name == "BURN · 10B"
-    assert "蔡李澄" in meta and "0000416350" not in meta and "06/18 11:27" in meta
+    assert "蔡李澄" in meta and "0900000014" not in meta and "06/18 11:27" in meta
 
 
 def test_parse_roster_row_garbled_name():
     """[2026-06-24] 姓名含造字/亂碼字(私用區 EUDC / 替代字 U+FFFD / tofu 方塊 U+25AF)
-    也要解析 —— 否則整列 fullmatch 失敗 → 清單擠成一團跑版(黃琇▯ 實機 case)。"""
+    也要解析 —— 否則整列 fullmatch 失敗 → 清單擠成一團跑版(測琇▯ 實機 case)。"""
     for garble in (chr(0xE123), chr(0xFFFD), chr(0x25AF)):
-        row = f"黃琇{garble}C11(202)0000350887(吳伯元)06/24(11:21)"
+        row = f"測琇{garble}C11(202)0900000012(吳伯元)06/24(11:21)"
         p = cq._parse_roster_row(row)
         assert p is not None, hex(ord(garble))
         assert p["ward_bed"] == "C11 · 202"
-        assert p["chart"] == "0000350887"
+        assert p["chart"] == "0900000012"
         assert p["vs"] == "吳伯元"
 
 
 def test_patient_head_name_plus_meta():
     """逐病人標題:姓名 + 床位/病歷號/日期時間。解析不出結構 → 僅顯示簡名。"""
-    name, meta = cq._patient_head("簡志仲I8(18A)0042107068(謝佳陵)06/17(11:23)")
+    name, meta = cq._patient_head("測試丙I8(18A)0900000011(謝佳陵)06/17(11:23)")
     assert name == "I8 · 18A"
-    assert "謝佳陵" in meta and "0042107068" not in meta and "06/17 11:23" in meta
+    assert "謝佳陵" in meta and "0900000011" not in meta and "06/17 11:23" in meta
     # 純姓名(無結構)→ 回 (姓名, "")
     assert "王小明" not in str(cq._patient_head("王小明"))
 
@@ -1511,11 +1511,11 @@ def test_patient_head_name_plus_meta():
 def test_extracted_entries_head_has_bed_chart_time():
     """會診內容標題要帶床位/病歷號/時間(文字版與 HTML 版皆然)。"""
     entries = [[("內容1", "癢")]]
-    labels = ["簡志仲I8(18A)0042107068(謝佳陵)06/17(11:23)"]
+    labels = ["測試丙I8(18A)0900000011(謝佳陵)06/17(11:23)"]
     txt = cq._format_extracted_entries(entries, labels=labels)
-    assert "簡志仲" not in txt and "0042107068" not in txt and "06/17 11:23" in txt
+    assert "測試丙" not in txt and "0900000011" not in txt and "06/17 11:23" in txt
     html = cq._format_extracted_entries_html(entries, labels=labels)
-    assert "簡志仲" not in html and "0042107068" not in html and "18A" in html
+    assert "測試丙" not in html and "0900000011" not in html and "18A" in html
 
 
 def test_parse_roster_row_fallback():
@@ -1526,19 +1526,19 @@ def test_parse_roster_row_fallback():
     # [codex review] 尾端有未預期文字 → fullmatch 失敗 → None(改顯示原字串,
     # 不靜默丟掉尾端資訊)
     assert cq._parse_roster_row(
-        "莊振銘B7(163)0029588049(沈冠宇)06/15(08:20)備註XYZ") is None
+        "測試乙B7(163)0900000013(沈冠宇)06/15(08:20)備註XYZ") is None
     # 該整列原字串會在 HTML 走 raw fallback、完整保留
     out = cq._format_patient_roster_html(
-        ["莊振銘B7(163)0029588049(沈冠宇)06/15(08:20)備註XYZ"], "下午會診清單")
+        ["測試乙B7(163)0900000013(沈冠宇)06/15(08:20)備註XYZ"], "下午會診清單")
     assert "備註XYZ" not in out and "HIS" in out
 
 
 def test_format_patient_roster_html():
     out = cq._format_patient_roster_html(
-        ["莊振銘B7(163)0029588049(沈冠宇)06/15(08:20)", "JOHN 0099"],
+        ["測試乙B7(163)0900000013(沈冠宇)06/15(08:20)", "JOHN 0099"],
         "昨晚今早會診清單")
     assert "昨晚今早會診清單" in out and "2 位" in out
-    assert "莊振銘" not in out and "0029588049" not in out
+    assert "測試乙" not in out and "0900000013" not in out
     assert "JOHN 0099" not in out and "HIS" in out
     assert "<table" in out
     assert cq._format_patient_roster_html([], "x") == ""
@@ -2102,13 +2102,13 @@ def test_latin_row_without_bed_or_chart_stays_unparsed():
 
 def test_one_foreign_patient_no_longer_hides_every_consult():
     """實機情境:七筆裡一筆外籍,原本整封遮蔽;現在每筆都正常顯示且仍去識別。"""
-    labels = ["莊振銘B7(163)0029588049(沈冠宇)06/15(08:20)", _LATIN_ROW]
+    labels = ["測試乙B7(163)0900000013(沈冠宇)06/15(08:20)", _LATIN_ROW]
     entries = [[("內容1", "癢")],
                [("內容1", "Nur Testname rash for 1 day, chart 0012345678")]]
     html = cq._format_extracted_entries_html(entries, labels=labels)
     assert "識別資料無法可靠解析" not in html
     assert "rash for 1 day" in html
-    for secret in ("TESTNAME", "Testname", "0012345678", "莊振銘", "0029588049"):
+    for secret in ("TESTNAME", "Testname", "0012345678", "測試乙", "0900000013"):
         assert secret not in html, secret
     assert "A6 · 112" in html
 
@@ -2165,13 +2165,13 @@ def test_romanized_name_split_by_spaces_or_line_breaks_is_redacted():
 
 def test_one_unparsed_patient_only_hides_that_consult():
     """[2026-11-10 使用者定案] 七筆裡一筆解析不出 → 只遮那一筆,其餘照常(仍去識別)。"""
-    labels = ["莊振銘B7(163)0029588049(沈冠宇)06/15(08:20)",
+    labels = ["測試乙B7(163)0900000013(沈冠宇)06/15(08:20)",
               "JANE ROERICU(05)0099887766(王大明)11/10(11:28)"]
-    entries = [[("內容1", "莊振銘 0029588049 癢三天")], [("內容1", "Jane Roe rash")]]
+    entries = [[("內容1", "測試乙 0900000013 癢三天")], [("內容1", "Jane Roe rash")]]
     html = cq._format_extracted_entries_html(entries, labels=labels,
                                              roster_complete=False)
     assert "癢三天" in html
-    assert "莊振銘" not in html and "0029588049" not in html
+    assert "測試乙" not in html and "0900000013" not in html
     # 解析不出的那一筆:標題與內容各顯示一次;另一筆完全不受影響。
     assert html.count("識別資料無法可靠解析") == 2
     assert "Jane Roe" not in html and "rash" not in html

@@ -6,7 +6,7 @@
 實機資料來源(使用者提供截圖):HIS 主視窗**標題列只有版本號**
 (`中國醫藥大學附設醫院…作業(海青灣)-- V.1150722.01`),病人資訊在上方一條獨立橫幅:
 
-    1150728 早上 103診 113號 -呂冠愷(24994923)女 42歲1月 (0730623) #C0024322
+    1150101 早上 103診 113號 -測試甲(20000011)女 40歲0月 (0750101) #C0900012
 
 本檔釘三件事:
   1. ★只擷取定位欄位★ 姓名/生日/性別年齡絕不可外流到任何回傳值、信件或檔案。
@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 from cmuh_common import patient_locator as pl  # noqa: E402
 from cmuh_common import his_audit  # noqa: E402
 
-REAL = "1150728 早上 103診 113號 -呂冠愷(24994923)女 42歲1月 (0730623) #C0024322"
+REAL = "1150101 早上 103診 113號 -測試甲(20000011)女 40歲0月 (0750101) #C0900012"
 
 
 def _code_only(src: str) -> str:
@@ -40,8 +40,8 @@ def _main_src():
 # ─── 解析(以實機字串為準)──────────────────────────────────────────────────
 def test_parses_the_real_banner():
     loc = pl.parse_banner(REAL)
-    assert loc == {"date_roc": "1150728", "session": "早上", "room": "103",
-                   "seq": "113", "chart_no": "24994923", "visit_no": "C0024322"}
+    assert loc == {"date_roc": "1150101", "session": "早上", "room": "103",
+                   "seq": "113", "chart_no": "20000011", "visit_no": "C0900012"}
 
 
 def test_never_leaks_name_or_birthday():
@@ -49,14 +49,14 @@ def test_never_leaks_name_or_birthday():
     回傳值或告警文字裡。"""
     loc = pl.parse_banner(REAL)
     blob = json.dumps(loc, ensure_ascii=False) + pl.format_for_alert(loc)
-    for leak in ("呂冠愷", "呂", "冠愷", "0730623", "女", "42歲"):
+    for leak in ("測試甲", "呂", "冠愷", "0750101", "女", "42歲"):
         assert leak not in blob, f"外流了:{leak}"
 
 
 def test_birthday_is_not_mistaken_for_chart_no():
-    """橫幅裡有兩組括號數字:(24994923)=病歷號、(0730623)=生日。
+    """橫幅裡有兩組括號數字:(20000011)=病歷號、(0750101)=生日。
     必須取【診號之後緊接的第一組】,取錯就等於把生日當成病歷號寄出去。"""
-    assert pl.parse_banner(REAL)["chart_no"] == "24994923"
+    assert pl.parse_banner(REAL)["chart_no"] == "20000011"
 
 
 def test_allowed_fields_is_the_mechanical_guard():
@@ -69,14 +69,14 @@ def test_allowed_fields_is_the_mechanical_guard():
 
 def test_rejects_non_banner_controls():
     """畫面上到處都是數字,識別條件必須同時要求 民國日期 + N診 + N號。"""
-    for text in ("", "病人資料", "1150728 早上", "總共 113號", "V.1150722.01",
-                 "103診", "1150728 103診", "x" * 500):
+    for text in ("", "病人資料", "1150101 早上", "總共 113號", "V.1150722.01",
+                 "103診", "1150101 103診", "x" * 500):
         assert pl.parse_banner(text) is None, f"不該把 {text[:20]!r} 當成橫幅"
 
 
 def test_tolerates_missing_optional_parts():
     """沒有就診序號/病歷號時仍要回傳診間診號,不可整個放棄。"""
-    loc = pl.parse_banner("1150728 下午 105診 7號 -某人")
+    loc = pl.parse_banner("1150101 下午 105診 7號 -某人")
     assert loc["room"] == "105" and loc["seq"] == "7"
     assert "chart_no" not in loc
 
@@ -95,8 +95,8 @@ def test_index_appends_and_keeps_only_whitelist(tmp_path):
                            locator=pl.parse_banner(REAL))
     rows = [json.loads(x) for x in open(p, encoding="utf-8") if x.strip()]
     assert len(rows) == 1
-    assert rows[0]["room"] == "103" and rows[0]["chart_no"] == "24994923"
-    assert "呂冠愷" not in open(p, encoding="utf-8").read()
+    assert rows[0]["room"] == "103" and rows[0]["chart_no"] == "20000011"
+    assert "測試甲" not in open(p, encoding="utf-8").read()
 
 
 def test_index_records_every_mismatch_not_just_the_first(tmp_path):
