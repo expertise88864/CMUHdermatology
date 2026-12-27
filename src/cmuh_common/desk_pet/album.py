@@ -117,8 +117,13 @@ def keep(state: Any, today: date, events: Iterable[Any], dress: Callable[[Any, A
 def visited(state: Any, guest: guests.Guest, today: date, dress: Callable[[Any, Any, date], dict]) -> bool:
     """客人第一次來：和你的小蟎合照一張。"""
     host = next((p for p in state.pets if p.stage), None)
-    return host is not None and _add(state, _photo(f"visit:{guest.id}", today.isoformat(), f"{guest.name}第一次來作客",
-                                                   [_pose(host, dress(state, host, today)), guests.pose(guest)], state.nest["wall"]))
+    if host is None:
+        return False
+    count = len(state.album)
+    begin(state)                                            # 第一張永遠是「第一次見面」
+    added = _add(state, _photo(f"visit:{guest.id}", today.isoformat(), f"{guest.name}第一次來作客",
+                               [_pose(host, dress(state, host, today)), guests.pose(guest)], state.nest["wall"]))
+    return added or len(state.album) != count
 
 
 def hanging(state: Any) -> dict | None:

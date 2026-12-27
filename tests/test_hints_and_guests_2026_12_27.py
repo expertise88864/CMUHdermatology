@@ -8,7 +8,7 @@ import pytest
 from cmuh_common import game_launcher, paths
 from cmuh_common.desk_pet import album, catalog, guests, nest, rooms, sprites
 from cmuh_common.desk_pet import window as pet_window
-from cmuh_common.tablegames import bridge, deduction, sudoku
+from cmuh_common.tablegames import bridge, deduction, sudoku, sudoku_ui
 
 
 @pytest.fixture
@@ -71,6 +71,19 @@ def test_sudoku_hint_explains_then_fills(play):
     w.hint()
     w.put(w.game.solution[w.sel])                                       # 自己填也可以
     assert w.clue is None
+
+
+def test_looking_at_another_cell_leaves_the_hint_where_it_is(play):
+    w = play("sudoku")
+    w.hint()
+    cell = w.sel
+    other = next(i for i in range(81) if not w.game.grid[i] and i != cell and i not in w.clue.around)
+    w.select(other)
+    gold = [w.cv.coords(i)[:2] for i in w.cv.find_all() if w.cv.type(i) == "rectangle" and w.cv.itemcget(i, "fill") == "#f6dc9a"]
+    x, y = sudoku_ui.X0 + cell % 9 * sudoku_ui.CELL, sudoku_ui.Y0 + cell // 9 * sudoku_ui.CELL
+    assert len(gold) == 1 and gold[0] == pytest.approx([x * w.s + w.ox, y * w.s + w.oy], abs=2)
+    w.hint()
+    assert w.sel == cell and w.game.grid[cell] == w.game.solution[cell] and not w.game.grid[other]
 
 
 def test_a_right_number_clears_the_notes_around_it():
@@ -141,6 +154,18 @@ def test_deduction_hint_picks_the_cards(play):
     assert tuple(w.pick) == w.game.advise()[0] and "種可能" in _words(w)
 
 
+def test_the_count_on_the_left_agrees_with_the_notebook(play):
+    """沒有人給牌的那一次也可能讓舊線索解開：左邊的數字和右邊的筆記要一致。"""
+    w = play("deduction")
+    known, trio = w.game.know[0], tuple(next(c for c in cat if c not in w.game.hands[0]) for cat in deduction.CATEGORIES)
+    known.clues.append((1, set(trio)))
+    for card in trio[1:]:
+        known.not_held(card, 1)
+    w.render()
+    left = len(known.possible(deduction.SUSPECTS))
+    assert trio[0] not in known.possible(deduction.SUSPECTS) and f"還有 {left} 種可能" in _words(w).split("用什麼")[0]
+
+
 # ── 棋友 ──────────────────────────────────────────────────────────────
 
 def test_the_board_friends_have_names(play):
@@ -194,6 +219,16 @@ def test_a_guest_leaves_one_photo_and_nothing_else(pet):
     assert [p["text"] for p in photos] == [f"{guest.name}第一次來作客"] and album.clean(photos) == photos
     assert album.picture(photos[0]).size
     assert {k: v for k, v in pet.state.to_dict().items() if k != "album"} == before
+
+
+def test_an_empty_album_still_starts_with_the_first_meeting(pet):
+    """以前就養著、相簿還是空的：先放「第一次見面」，再放客人的照片。"""
+    day = next(d for d in DAYS if guests.visiting(pet.state, d))
+    pet.set_day(day)
+    pet.state.album, pet.state.met_on, pet.state.pets[0].hatched_on = [], "2026-12-01", "2026-12-02"
+    rooms.NestWindow(pet)
+    keys = [p["key"] for p in pet.state.album]
+    assert keys[0] == "meet" and keys[1].startswith("grow:") and keys[-1].startswith("visit:")
 
 
 def test_guests_remember_the_games_you_won():

@@ -142,6 +142,7 @@ class DeductionWindow(ScaledGameWindow):
         cardart.draw_image(self, x, y, deduction_art.icon(card, px, faded), px)
 
     def render_scene(self) -> None:
+        self.game.know[0].propagate()                       # 左邊的「還有幾種」和右邊的筆記用同一份
         self._choices()
         self._log()
         self._notebook()
@@ -194,7 +195,6 @@ class DeductionWindow(ScaledGameWindow):
         for p in range(dd.PLAYERS):
             self._text(first + (p + .5) * cell, y0 + 24, "出局" if g.out[p] else dd.NAMES[p], 11.5, _QUIET if g.out[p] else _INK, bold=True, anchor="center")
         known = g.know[0]
-        known.propagate()
         possible = {c for cat in dd.CATEGORIES for c in known.possible(cat)}
         y = y0 + 40.0
         for card in dd.ALL_CARDS:

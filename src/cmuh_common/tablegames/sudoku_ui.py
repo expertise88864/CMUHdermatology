@@ -121,7 +121,7 @@ class SudokuWindow(PuzzleWindow):
             return
         self.touch()
         if self.clue is not None:
-            self.clue = None
+            self.sel, self.clue = self.clue.cell, None
             g.hint()
         elif (step := sudoku.next_step(g.grid, g.solution)) is not None:
             g.hinted, self.clue, self.sel = True, step, step.cell
@@ -158,7 +158,7 @@ class SudokuWindow(PuzzleWindow):
             fill = "#b9d3ea" if i == sel else ("#eaf2f8" if peer else "#ffffff")
             if self.clue:
                 same = self.clue.value
-                fill = "#f6dc9a" if i == sel else "#fbf3dd" if peer else "#ffffff"
+                fill = "#f6dc9a" if i == self.clue.cell else "#b9d3ea" if i == sel else "#fbf3dd" if peer else "#ffffff"
             if same and g.grid[i] == same and i != sel:
                 fill = "#cfe3d2"
             cv.create_rectangle(x, y, x + CELL, y + CELL, fill=fill, outline="#d3dce3")
