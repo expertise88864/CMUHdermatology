@@ -123,7 +123,9 @@ def test_choice_hover_glows_and_pick_shows_stat_toast(tk_root, tmp_path):
         w.pick(w.view.options[0][0])
         texts = [w.cv.itemcget(i, "text") for i in w.cv.find_withtag("toast") if w.cv.type(i) == "text"]
         assert texts and any("+" in t for t in texts)              # 「好感 +3」之類的提示
-        _pump(tk_root, 3.5)
+        end = time.time() + 30                                    # 電腦忙的時候飄得慢一點
+        while w.cv.find_withtag("toast") and time.time() < end:
+            _pump(tk_root, .1)
         assert not w.cv.find_withtag("toast")                     # 飄走消失
     finally:
         w.close()

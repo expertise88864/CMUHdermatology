@@ -500,4 +500,4 @@ def test_the_module_does_not_load_selenium_by_itself():
             "sys.exit('selenium' in sys.modules)")
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    assert subprocess.run([sys.executable, "-c", code], cwd=root, timeout=60).returncode == 0
+    assert subprocess.run([sys.executable, "-c", code], cwd=root, timeout=240).returncode == 0

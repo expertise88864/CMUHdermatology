@@ -465,8 +465,8 @@ def test_bl_route_is_peers_and_stays_non_explicit():
 def test_epilogue_plays_after_ending_and_returns(monkeypatch):
     assert all(e.get("after") for k, e in engine.ALL_ENDINGS.items()
                if k in ("true", "mite", "abroad", "sweet", "lu_true", "lu_together", "lu_wait", "lu_sweet"))
-    for e in engine.ALL_ENDINGS.values():                     # 後日談沒有選項、只有台詞/旁白/背景
-        assert all(n[0] in ("t", "bg", "n", "s") for n in e.get("after", []))
+    for e in engine.ALL_ENDINGS.values():                     # 後日談沒有選項：台詞/旁白/背景，和依先前的選擇換句話
+        assert all(n[0] in ("t", "bg", "n", "s", "if", "goto", "label") for n in e.get("after", []))
     s = engine.Story()
     assert _play(s, TRUE_PATH_NO_QUIZ) == "true"
     v = s.view()

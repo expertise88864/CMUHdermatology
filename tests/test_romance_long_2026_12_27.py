@@ -180,6 +180,21 @@ def test_every_long_story_has_a_slot_and_a_card(mod):
         for f in _as_set(o.get("fx"))}
 
 
+@pytest.mark.parametrize("flags, said, not_said", [
+    ({"holding", "kiss"}, ("跟那次一樣", "你又在記什麼"), ("你在記什麼",)), (set(), ("你在記什麼",), ("跟那次一樣", "你又在記什麼"))])
+def test_the_scene_after_the_end_only_remembers_what_happened(flags, said, not_said):
+    story = engine.Story(engine.Profile(name="小芸", me="f", route=engine.LONG_LIN))
+    story.flags, story.ending = set(flags), "long_lin_shift"
+    assert story.start_epilogue()
+    lines = []
+    while story.epilogue is not None:
+        lines.append(story.view().text)
+        assert len(lines) < 100
+        story.advance()
+    text = "".join(lines)
+    assert all(t in text for t in said) and not any(t in text for t in not_said) and "第二次很準" in text
+
+
 def test_a_chapter_is_a_short_sitting(mod, every_path):
     _visited, lengths, _reached = every_path
     assert len(mod.MINUTES) == len(mod.CHAPTERS) == len(mod.RECAPS) == len(mod.CHAPTER_NAMES)

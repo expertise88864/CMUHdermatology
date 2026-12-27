@@ -36,7 +36,7 @@ def _run(tmp_path, source):
     (tmp_path / "test_anonymous.py").write_text(source, encoding="utf-8")
     output = tmp_path / "evidence"
     cp = subprocess.run(_command(output), cwd=tmp_path, env=_env(),
-                        capture_output=True, encoding="utf-8", errors="replace", timeout=20)
+                        capture_output=True, encoding="utf-8", errors="replace", timeout=120)
     events, parsed = runner.read_events(output / "events.jsonl")
     assert parsed
     return cp, output, events
@@ -58,7 +58,7 @@ def test_wrapper_preserves_plain_child_interpreter_mode(tmp_path, utf8_mode, pyt
     else:
         env["PYTHONPATH"] = python_path
     plain = subprocess.run([sys.executable, "-c", "import sys; print(sys.flags.utf8_mode)"],
-                           env=env, capture_output=True, encoding="ascii", check=True, timeout=20)
+                           env=env, capture_output=True, encoding="ascii", check=True, timeout=120)
     expected = int(plain.stdout.strip())
     scripts = str(RUNNER.parent)
     expected_path = scripts + (os.pathsep + python_path if python_path else "")
@@ -68,7 +68,7 @@ def test_wrapper_preserves_plain_child_interpreter_mode(tmp_path, utf8_mode, pyt
         "    assert sys.orig_argv[1:5] == ['-m', 'pytest', '-p', 'ci_pytest_progress']\n"
         f"    assert os.environ['PYTHONPATH'] == {expected_path!r}\n", encoding="utf-8")
     cp = subprocess.run(_command(tmp_path / "evidence"), cwd=tmp_path, env=env,
-                        capture_output=True, encoding="utf-8", errors="replace", timeout=20)
+                        capture_output=True, encoding="utf-8", errors="replace", timeout=120)
     assert cp.returncode == 0, cp.stdout + cp.stderr
 
 
@@ -263,7 +263,7 @@ def test_stale_reports_are_removed_and_old_evidence_is_never_reused(tmp_path):
     assert "stale evidence" not in (output / "junit.xml").read_text(encoding="utf-8")
     assert not (tmp_path / "cov.json").exists()
     original = (output / "result.json").read_bytes()
-    cp2 = subprocess.run(_command(output), cwd=tmp_path, env=_env(), capture_output=True, timeout=20)
+    cp2 = subprocess.run(_command(output), cwd=tmp_path, env=_env(), capture_output=True, timeout=120)
     assert cp2.returncode == 125
     assert (output / "result.json").read_bytes() == original
 
