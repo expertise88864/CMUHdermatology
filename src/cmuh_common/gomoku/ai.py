@@ -5,12 +5,11 @@
 (成五、活四、衝四、活三、眠三、活二……),棋型用查表快取(同一條線樣式只算一次)。
 - 簡單:進攻為主、防守打折,前幾名裡隨機挑。
 - 普通:進攻+防守分數最高的點。
-- 困難:先找必勝的連續衝四(VCF),再往下看兩手(我下 → 對手最強回應)。
+- 困難:往後推演(search.py):連續衝四、去掉危險的點,再逐層加深。
 """
 from __future__ import annotations
 
 import random
-import time
 from functools import lru_cache
 from typing import Iterable, List, Optional, Tuple
 
@@ -130,18 +129,6 @@ def five_points(cells, size, color, exact, among: Optional[Iterable[int]] = None
     return [i for i in pts if cells[i] == EMPTY and K_FIVE in kinds_at(cells, size, i, color, exact)]
 
 
-def _line_cells(size: int, i: int) -> List[int]:
-    """i 四個方向上 ±4 格內的格子(找「這一子造成的成五點」用)。"""
-    x0, y0 = i % size, i // size
-    out = []
-    for dx, dy in DIRS:
-        for k in range(-4, 5):
-            x, y = x0 + k * dx, y0 + k * dy
-            if k and 0 <= x < size and 0 <= y < size:
-                out.append(y * size + x)
-    return out
-
-
 def scored(cells, size, color, exact, defense: float = 0.9) -> List[Tuple[int, int, int, int]]:
     """[(總分, 進攻分, 防守分, 點)],由高到低。"""
     opp = other(color)
@@ -154,68 +141,13 @@ def scored(cells, size, color, exact, defense: float = 0.9) -> List[Tuple[int, i
     return rows
 
 
-# ── 連續衝四(VCF)──
-def find_vcf(cells: List[int], size: int, color: int, exact: bool, *, max_depth: int = 8,
-             deadline: Optional[float] = None) -> Optional[int]:
-    """color 先下、只用衝四逼對手擋,能否必勝;能的話回傳第一手。cells 用完會還原。"""
-    opp = other(color)
-    if five_points(cells, size, opp, exact):
-        return None                    # 對手已經有四,先擋才是正事
-
-    def timed_out() -> bool:
-        return deadline is not None and time.monotonic() > deadline
-
-    def attempt(i: int, depth: int) -> bool:
-        """在 i 衝四(或成五)之後,是否必勝。"""
-        ks = kinds_at(cells, size, i, color, exact)
-        if K_FIVE in ks:
-            return True
-        if K_OPEN4 not in ks and K_FOUR not in ks:
-            return False
-        cells[i] = color
-        try:
-            blocks = five_points(cells, size, color, exact, _line_cells(size, i))
-            if len(blocks) >= 2:
-                return True            # 活四/雙四:擋不完
-            if len(blocks) != 1 or depth <= 1:
-                return False
-            b = blocks[0]
-            cells[b] = opp
-            try:
-                # 對手擋的那一子若形成他的四,就不再是「只靠衝四」的必勝
-                if five_points(cells, size, opp, exact, _line_cells(size, b)):
-                    return False
-                return any_win(depth - 1)
-            finally:
-                cells[b] = EMPTY
-        finally:
-            cells[i] = EMPTY
-
-    def any_win(depth: int) -> bool:
-        # 衝四的落點可能離現有棋子 2 格(xxx._),候選要看 2 格
-        for i in candidates(cells, size, 2):
-            if timed_out():
-                return False
-            if attempt(i, depth):
-                return True
-        return False
-
-    for i in candidates(cells, size, 2):
-        if timed_out():
-            break
-        if attempt(i, max_depth):
-            return i
-    return None
-
-
 # ── 選點 ──
 def choose_move(cells: List[int], size: int, color: int, rule: str = "free", level: str = "normal",
-                *, rng: Optional[random.Random] = None, budget_s: float = 1.5) -> int:
+                *, rng: Optional[random.Random] = None, budget_s: float = 1.2) -> int:
     """回傳要下的格子編號。cells 不會被改動(內部用複本)。"""
     cells = list(cells)
     rng = rng or random.Random()
     exact = rule == "exact"
-    opp = other(color)
     rows = scored(cells, size, color, exact, defense=0.4 if level == "easy" else 0.9)
     if not rows:
         return -1
@@ -236,23 +168,5 @@ def choose_move(cells: List[int], size: int, color: int, rule: str = "free", lev
         best = rows[0][0]
         near = [r[3] for r in rows if r[0] >= best * .97]
         return rng.choice(near)
-    # 困難
-    deadline = time.monotonic() + budget_s
-    vcf = find_vcf(cells, size, color, exact, deadline=time.monotonic() + budget_s * .4)
-    if vcf is not None:
-        return vcf
-    if rows[0][1] >= SCORE[K_OPEN4]:
-        return rows[0][3]
-    # 依分數由高到低,挑第一個「下了之後對手沒有連續衝四必勝」的點
-    for _total, _a, _d, i in rows[:12]:
-        if time.monotonic() > deadline:
-            break
-        cells[i] = color
-        try:
-            safe = find_vcf(cells, size, opp, exact, max_depth=6,
-                            deadline=min(deadline, time.monotonic() + .08)) is None
-        finally:
-            cells[i] = EMPTY
-        if safe:
-            return i
-    return rows[0][3]
+    from . import search               # 困難；search 用到這裡的棋型表，放在開頭會互相等對方載入
+    return search.best_move(cells, size, color, exact, rng=rng, budget_s=budget_s)

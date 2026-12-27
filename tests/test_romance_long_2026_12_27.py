@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""長篇《先欠著》與閱讀上的改動（使用者 2026-12-27）：每一條路都走得完、選擇都有人記得、快進只跳讀過的、回到讀過的章。"""
+"""長篇（《先欠著》《黃線》《換我》）與閱讀上的改動（使用者 2026-12-27）：每一條路都走得完、選擇都有人記得、快進只跳讀過的、回到讀過的章。"""
 import itertools
 import json
 import os
@@ -61,51 +61,57 @@ def _walk(chapter, stats, flags):
     return out
 
 
+@pytest.fixture(scope="module", params=engine.LONG_ROUTES)
+def mod(request):
+    """每一篇長篇都過同一套檢查。"""
+    return engine.ROUTES[request.param]
+
+
 @pytest.fixture(scope="module")
-def every_path():
+def every_path(mod):
     """一章一章走完全部的組合；兩條路只要後面會讀的東西一樣，就當作同一條。"""
-    later = [set() for _ in range(len(long_bai.CHAPTERS) + 1)]
-    for e in long_bai.ENDINGS:
+    later = [set() for _ in range(len(mod.CHAPTERS) + 1)]
+    for e in mod.ENDINGS:
         _flags(e["need"], later[-1])
-    for i in range(len(long_bai.CHAPTERS) - 1, -1, -1):
+    for i in range(len(mod.CHAPTERS) - 1, -1, -1):
         later[i] = set(later[i + 1])
-        for node in long_bai.CHAPTERS[i]:
+        for node in mod.CHAPTERS[i]:
             for o in node[1] if node[0] == "choice" else ():
                 _flags(o.get("need"), later[i])
             if node[0] == "if":
                 _flags(node[1], later[i])
-    states = {(tuple(long_bai.START_STATS.items()), frozenset())}
+    states = {(tuple(mod.START_STATS.items()), frozenset())}
     visited, lengths, reached = [], [], {}
-    for i, chapter in enumerate(long_bai.CHAPTERS):
+    for i, chapter in enumerate(mod.CHAPTERS):
         nodes, sizes, after = set(), [], set()
         for stats, flags in states:
             for st, fl, path, chars in _walk(chapter, dict(stats), flags):
                 nodes.update(path)
                 sizes.append(chars)
                 after.add((tuple(st.items()), frozenset(fl & later[i + 1])))
-                if i == len(long_bai.CHAPTERS) - 1:
-                    reached.setdefault(engine.ending_for(st, fl, long_bai)["id"], []).append((st, fl))
+                if i == len(mod.CHAPTERS) - 1:
+                    reached.setdefault(engine.ending_for(st, fl, mod)["id"], []).append((st, fl))
         visited.append(nodes)
         lengths.append(sizes)
         states = after
     return visited, lengths, reached
 
 
-def test_every_line_and_every_ending_can_be_reached(every_path):
+def test_every_line_and_every_ending_can_be_reached(mod, every_path):
     visited, _lengths, reached = every_path
-    for i, chapter in enumerate(long_bai.CHAPTERS):
+    for i, chapter in enumerate(mod.CHAPTERS):
         missed = [chapter[p] for p in range(len(chapter)) if p not in visited[i] and chapter[p][0] not in ("goto", "label")]
         assert not missed, (i + 1, missed)
-    assert set(reached) == {e["id"] for e in long_bai.ENDINGS} and len(reached) == 5
+    assert set(reached) == {e["id"] for e in mod.ENDINGS} and len(reached) == 5
 
 
-def test_every_choice_is_remembered_somewhere():
+def test_every_choice_is_remembered_somewhere(mod):
     """選了會設旗標的，每一個選擇至少有一處讀它；沒有讀的旗標只能是那一組裡「其他都不是」的那一個。"""
     read = set()
-    for e in long_bai.ENDINGS:
+    for e in mod.ENDINGS:
         _flags(e["need"], read)
     groups, made = [], set()
-    for node in itertools.chain.from_iterable(long_bai.CHAPTERS):
+    for node in itertools.chain.from_iterable(mod.CHAPTERS):
         if node[0] == "choice":
             for o in node[1]:
                 _flags(o.get("need"), read)
@@ -122,17 +128,17 @@ def test_every_choice_is_remembered_somewhere():
         assert any(flags & read for flags in group) or not any(group), group
 
 
-def test_pictures_and_places_exist():
+def test_pictures_and_places_exist(mod):
     known = {key[3:] for key in assets.INDEX if key.startswith("cg/")}
     used = set()
-    for node in itertools.chain.from_iterable([*long_bai.CHAPTERS, *long_bai.AFTER.values()]):
+    for node in itertools.chain.from_iterable([*mod.CHAPTERS, *mod.AFTER.values()]):
         if node[0] == "bg":
             used.add(node[1])
             assert node[1] in scenes.SCENES
         if node[0] in ("n", "s") and isinstance(node[-1], dict):
             for cg in (node[-1]["cg"], node[-1].get("f", "")):
                 assert not cg or cg in known, cg
-    assert set(long_bai.PLACES) <= used
+    assert set(mod.PLACES) <= used
 
 
 def test_a_woman_does_not_see_herself_drawn_as_a_man():
@@ -154,17 +160,37 @@ def test_a_woman_does_not_see_herself_drawn_as_a_man():
     assert not {"s2_bai_backhug", "s2_bai_night"} & shown("f")
 
 
-def test_a_chapter_is_a_short_sitting(every_path):
+#: 畫面上看得到男生（或男生的手臂、肩膀）的圖：主角是女生時不可以出現
+WITH_A_MAN = {"s2_bai_backhug", "s2_bai_night", "s2_zhu_waist", "s2_zhu_kiss", "s2_zhu_afterkiss", "s2_zhu_slow",
+              "s2_zhu_lastbeat"}
+
+
+def test_pictures_with_a_man_in_them_have_another_for_a_woman(mod):
+    for node in itertools.chain.from_iterable([*mod.CHAPTERS, *mod.AFTER.values()]):
+        if node[0] in ("n", "s") and isinstance(node[-1], dict) and node[-1]["cg"] in WITH_A_MAN:
+            assert node[-1].get("f", node[-1]["cg"]) not in WITH_A_MAN, node
+
+
+def test_every_long_story_has_a_slot_and_a_card(mod):
+    slot, = [s for s, route in slots.LONG_SLOTS.items() if route == mod.ROUTE_ID]
+    assert slot >= slots.LONG_SLOT and slots.SLOT_NAMES[slot] == mod.TITLE and mod.ROUTE_ID not in engine.LEGACY_ROUTES
+    assert mod.WHO and mod.INTRO and max(map(len, mod.BLURB.split("\n"))) <= 14 and mod.BLURB.count("\n") <= 1     # 三張卡片並排時的兩行
+    assert {e["id"] for e in mod.ENDINGS} >= set(mod.AFTER) and set(mod.MEMORIES) <= {
+        f for node in itertools.chain.from_iterable(mod.CHAPTERS) for o in (node[1] if node[0] == "choice" else ())
+        for f in _as_set(o.get("fx"))}
+
+
+def test_a_chapter_is_a_short_sitting(mod, every_path):
     _visited, lengths, _reached = every_path
-    assert len(long_bai.MINUTES) == len(long_bai.CHAPTERS) == len(long_bai.RECAPS) == len(long_bai.CHAPTER_NAMES)
+    assert len(mod.MINUTES) == len(mod.CHAPTERS) == len(mod.RECAPS) == len(mod.CHAPTER_NAMES)
     for i, sizes in enumerate(lengths):
         minutes = max(sizes) / 350 + 1.2                 # 每一下點擊也要時間，抓一分多鐘
-        assert 1.5 <= minutes <= 5 and abs(minutes - long_bai.MINUTES[i]) <= 1.3, (i + 1, minutes)
+        assert 1.5 <= minutes <= 5 and abs(minutes - mod.MINUTES[i]) <= 1.3, (i + 1, minutes)
 
 
-def test_the_prose_keeps_to_the_owners_limits():
+def test_the_prose_keeps_to_the_owners_limits(mod):
     """臉紅心動為止；不是每一句都用刪節號開頭；主角自己也講話；一句放得進對話框。"""
-    nodes = [x for x in itertools.chain.from_iterable([*long_bai.CHAPTERS, *long_bai.AFTER.values()]) if x[0] in "ns"]
+    nodes = [x for x in itertools.chain.from_iterable([*mod.CHAPTERS, *mod.AFTER.values()]) if x[0] in "ns"]
     lines = [x[1] if x[0] == "n" else x[3] for x in nodes]
     text = "".join(lines)
     for word in ("裸", "脫掉", "床上", "解開", "釦子", "扣子", "鎖骨", "喘", "紅印"):
@@ -397,4 +423,71 @@ def test_serious_lines_do_not_borrow_a_smile(monkeypatch):
     assert photos.borrowed(None, "clinic") is None
     monkeypatch.setattr(photos.cg_pack, "ready", lambda name: False)
     assert photos.borrowed(long_bai.FACES[("bai", "sad")], "clinic") is None     # 還沒下載好：照平常的規則挑
-    assert all(name in photos.FACE_BOX for pair in long_bai.FACES.values() for name in pair if name)
+    assert all(name in photos.FACE_BOX or name.startswith("ph_") for route in engine.LONG_ROUTES for pair in engine.ROUTES[route].FACES.values()
+               for name in pair if name)
+
+
+def test_the_long_stories_do_not_touch_each_other(window):
+    w = window()
+    for slot, route in slots.LONG_SLOTS.items():
+        w.show_title()
+        w.new_slot_dialog(slot)
+        w._new_slot["go"]()
+        assert w.story.profile.route == route
+        _forward(w.story, slot - 2)
+        w.render()
+    w.hide()
+    for slot, route in slots.LONG_SLOTS.items():
+        story = slots.read(slots.slot_path(w.save_path, slot)).story
+        assert (story.profile.route, story.ch) == (route, slot - 2)
+
+
+@pytest.mark.parametrize("percent", [100, 125, 150])
+def test_the_title_cards_fit_and_do_not_overlap(tk_root, window, percent):
+    """長篇並排的卡片：字不出卡片，按鈕不互相蓋住。"""
+    before = tk_root.tk.call("tk", "scaling")
+    tk_root.tk.call("tk", "scaling", percent / 100 * 96 / 72)
+    try:
+        w = window()
+        for slot in slots.LONG_SLOTS:
+            w.new_slot_dialog(slot)
+            w._new_slot["go"]()
+            _forward(w.story, 11)
+            w.render()
+            w.show_title()
+        w.win.update()
+        boxes = [w.cv.bbox(i) for i in w.cv.find_all() if w.cv.type(i) == "text" and w.cv.itemcget(i, "text")]
+        for i, one in enumerate(boxes):
+            assert one[0] >= 0 and one[2] <= int(w.cv.cget("width")) and one[3] <= int(w.cv.cget("height"))
+            for two in boxes[i + 1:]:
+                assert one[2] <= two[0] or two[2] <= one[0] or one[3] <= two[1] + 2 or two[3] <= one[1] + 2, (one, two)
+        spots = [b[:4] for b in w._buttons]
+        for left, top, right, bottom in ([v * w.k for v in spot] for spot in spots):       # 按鈕只能蓋到自己的字
+            inside = [b for b in boxes if min(b[2], right) - max(b[0], left) > 2 and min(b[3], bottom) - max(b[1], top) > 2]
+            assert len(inside) == 1, (percent, inside)
+        for i, one in enumerate(spots):
+            for two in spots[i + 1:]:
+                assert one[2] <= two[0] or two[2] <= one[0] or one[3] <= two[1] or two[3] <= one[1], (one, two)
+    finally:
+        tk_root.tk.call("tk", "scaling", before)
+
+
+def test_a_full_stop_does_not_start_a_line():
+    from cmuh_common.romance.ui import keep_marks
+    assert keep_marks("一二三四五。", 5, len) == "一二三四\n五。"
+    assert keep_marks("一二三四」。六", 5, len) == "一二三\n四」。六"
+    assert keep_marks("一二三四五六", 5, len) == "一二三四五\n六" and keep_marks("一二。", 5, len) == "一二。"
+    assert keep_marks("一\n二三四五六。", 5, len) == "一\n二三四五\n六。"
+
+
+def test_the_box_wraps_where_we_said(window):
+    """對話框照量好的地方換行：畫出來的行數跟文字裡的換行一樣多，沒有一行從標點開始。"""
+    w = window()
+    _start_long(w)
+    for size in range(39, 46):
+        w.cv.delete("ui")
+        w._textbox("", "一" * size + "。")
+        texts = [w.cv.itemcget(i, "text") for i in w.cv.find_withtag("ui") if w.cv.type(i) == "text"]
+        body = next(t for t in texts if t.startswith("一"))
+        assert not any(row.startswith("。") for row in body.split("\n"))
+        assert max(map(w._text_font.measure, body.split("\n"))) <= int(w.cv.cget("width"))

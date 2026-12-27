@@ -168,7 +168,7 @@ def rows(conf_path: Callable[[str], str]) -> list:
 
 
 MURALS = ("snow", "sea", "garden", "deep", "market", "train", "window", "space")  # 等於 nonogram_pictures.murals() 的代號；從那邊讀要先載入全部的圖
-ENDINGS = 74                                        # 等於 romance.engine.ALL_ENDING_COUNT；從那邊讀要載入全部劇本，太慢
+ENDINGS = 84                                        # 等於 romance.engine.ALL_ENDING_COUNT；從那邊讀要載入全部劇本，太慢
 
 
 def short(conf_path: Callable[[str], str]) -> dict[str, str]:

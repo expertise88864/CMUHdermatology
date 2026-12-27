@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Optional
+from typing import Callable, Optional
 
 from . import assets, engine, paint, photos, portrait, scenes, script, slots, uiart
 
@@ -34,6 +34,24 @@ FOOT_HELP = "空白 下一句　A 自動　Ctrl 快進　右鍵 隱藏　Esc 收
 RECAP_DAYS = 3                                  # 隔這麼多天再打開，先給兩三句前情（有寫前情的故事才有）
 
 
+def keep_marks(text: str, width: float, measure: Callable[[str], int]) -> str:
+    """句子剛好滿一行時，句號會自己掉到下一行：在前一個字之前先換行，標點就有伴。"""
+    rows, row = [], ""
+    for ch in text:
+        if ch == "\n":
+            rows, row = [*rows, row], ""
+        elif measure(row + ch) <= width:
+            row += ch
+        elif ch in "。，、！？；：」』）〉》…" and len(row) > 2:
+            cut = len(row) - 1
+            while cut > 1 and row[cut] in "。，、！？；：」』）〉》…":
+                cut -= 1
+            rows, row = [*rows, row[:cut]], row[cut:] + ch
+        else:
+            rows, row = [*rows, row], ch
+    return "\n".join([*rows, row])
+
+
 class RomanceWindow:
     def __init__(self, root, *, save_path: str) -> None:
         import tkinter as tk
@@ -53,6 +71,7 @@ class RomanceWindow:
         self._ui_photos: list = []                 # 對話框、按鈕等介面圖(每次重畫換新)
         self._jobs: list = []                      # 打字/閃爍/淡入/自動播放的 after id(重畫時全部取消)
         self._toast_jobs: list = []                # 數值提示自己的動畫(重畫時不取消)
+        self._text_font = None                      # 量對話字寬用
         self._typing: Optional[dict] = None        # 正在打字的那一句 {"item", "text", "n"}
         self._indicator = None                     # ▼ 的 Canvas id
         self._auto = False
@@ -299,7 +318,7 @@ class RomanceWindow:
 
     def _bookmark(self, slot: int, story: "engine.Story", final: bool = False) -> None:
         """讓休閒頁的「繼續上次」知道看到哪一章；換章、收起時才寫。看完結局就拿掉。"""
-        whose = slots.SLOT_NAMES[slot] if slot == slots.LONG_SLOT else story.profile.name
+        whose = slots.SLOT_NAMES[slot] if slot in slots.LONG_SLOTS else story.profile.name
         note = f"{whose}　{story.chapter_title()}" if story.ending is None else ""
         if self.bookmarks and (final or self._marked != f"{slot}{note}"):
             from ..game_saves import bookmark
@@ -376,14 +395,17 @@ class RomanceWindow:
         self.slot = None
         self._refresh_shared()
         cv = self.cv
-        cv.create_text(W / 2, 34, text="白袍之下", font=(FONT, 26, "bold"), fill="#8a2f4a")
+        cv.create_text(W / 2, 30, text="白袍之下", font=(FONT, 26, "bold"), fill="#8a2f4a")
         self._slot_infos = {}
-        self._long_card(70, 66)
-        cv.create_text(74, 236, text="下班以後，叫我的名字　十五位同事，每位一條短篇", font=(FONT, 11), fill="#a05068", anchor="w")
+        gap, count = 13, len(slots.LONG_SLOTS)
+        wide = (680 - gap * (count - 1)) / count
+        for k, slot in enumerate(slots.LONG_SLOTS):
+            self._long_card(slot, 70 + k * (wide + gap), 54, wide)
+        cv.create_text(74, 247, text="下班以後，叫我的名字　十五位同事，每位一條短篇", font=(FONT, 11), fill="#a05068", anchor="w")
         for k, slot in enumerate(slots.SLOTS):
             info = slots.read(slots.slot_path(self.save_path, slot))
             self._slot_infos[slot] = info
-            self._slot_card(slot, info, 70 + k * 350, 256)
+            self._slot_card(slot, info, 70 + k * 350, 262)
         y = 450
         legacy = engine.Story.from_dict(self.data.get("save")) is not None or bool(self.data["endings"])
         if legacy:
@@ -425,36 +447,36 @@ class RomanceWindow:
             cv.create_text(cx, y + 72, text=msg, font=(FONT, 11), fill="#a07080", width=280, justify="center")
             self._button(cx, y + 126, "開始", lambda s=slot: self.new_slot_dialog(s), width=150)
 
-    def _long_card(self, x: float, y: float) -> None:
-        """長篇的卡片:左邊照片,右邊一句話和「開始／繼續」。"""
-        cv, slot, w, h = self.cv, slots.LONG_SLOT, 680, 144
-        mod = engine.ROUTES[engine.LONG_BAI]
+    def _long_card(self, slot: int, x: float, y: float, w: float, h: float = 178) -> None:
+        """一篇長篇的卡片:上面照片、篇名、讀到哪裡,下面一句話和「開始／繼續」。"""
+        cv, mod = self.cv, engine.ROUTES[slots.LONG_SLOTS[slot]]
         info = self._slot_infos[slot] = slots.read(slots.slot_path(self.save_path, slot))
         if self._ui_image(uiart.textbox(self._px(w), self._px(h)), x, y, tags="all_ui") is None:
             cv.create_rectangle(x, y, x + w, y + h, fill="#fffaf6", outline="#b0566f", width=3)
-        self._later(30, lambda: self._long_photo(x + 14, y + 12, h - 24))    # 第一次讀照片要 0.2 秒:視窗先出來
-        tx = x + 130
-        cv.create_text(tx, y + 28, text=mod.TITLE, font=(FONT, 19, "bold"), fill="#8a2f4a", anchor="w")
-        cv.create_text(tx + 100, y + 31, text="長篇　白芷　十二章", font=(FONT, 10), fill="#a07080", anchor="w")
-        cv.create_text(tx, y + 48, text=mod.BLURB, font=(FONT, 11), fill="#3a2830", anchor="nw", width=(w - 150) * self.k)
+        # 第一次讀照片要 0.2 秒:視窗先出來,照片一張一張補上
+        self._later(30 + 40 * (slot - slots.LONG_SLOT), lambda: self._long_photo(mod, x + 12, y + 12, 78))
+        tx, by = x + 82, y + h - 25
         story = info.story if info.state in ("ok", "restored") else None
-        bx, by = x + w - 96, y + h - 30
+        cv.create_text(tx, y + 28, text=mod.TITLE, font=(FONT, 16, "bold"), fill="#8a2f4a", anchor="w")
+        cv.create_text(tx, y + 53, text=f"{mod.WHO}　十二章", font=(FONT, 10), fill="#a07080", anchor="w")
         if story is not None:
-            when = "　（主檔壞了，已從備份讀回）" if info.state == "restored" else ""
-            cv.create_text(tx, by, text=slots.summary(info)[1] + when, font=(FONT, 11), fill="#a03a5a", anchor="w")
-            self._button(bx, by, "回顧結局" if story.ending else "繼續", lambda: self.open_slot(slot), width=150)
-            cv.create_text(bx - 124, by, text="重新開始", font=(FONT, 9, "underline"), fill="#b0566f")
-            self._buttons.append((bx - 156, by - 9, bx - 92, by + 9, lambda: self.confirm_restart(slot)))
+            place = slots.summary(info)[1].split("　")[0] if story.ending is None else "已完結"
+            cv.create_text(tx, y + 75, text=place, font=(FONT, 10), fill="#a03a5a", anchor="w")
+        note = {"busy": "存檔暫時讀不到，稍後再試，進度不會被覆蓋。", "broken": "這個存檔讀不懂，原檔已另外保留。",
+                "restored": "主檔壞了，已從最近一次備份讀回。"}.get(info.state)
+        cv.create_text(x + 14, y + 95, text=str(note or mod.BLURB), font=(FONT, 10), fill="#3a2830", anchor="nw", width=(w - 26) * self.k)
+        bx = x + w - 62
+        if story is not None:
+            self._button(bx, by, "回顧" if story.ending else "繼續", lambda: self.open_slot(slot), width=100)
+            cv.create_text(x + 40, by, text="重新開始", font=(FONT, 9, "underline"), fill="#b0566f")
+            self._buttons.append((x + 8, by - 9, x + 72, by + 9, lambda: self.confirm_restart(slot)))
         elif info.state == "busy":
-            cv.create_text(tx, by, text="存檔暫時讀不到，稍後再試，進度不會被覆蓋。", font=(FONT, 10), fill="#a03a5a", anchor="w")
-            self._button(bx, by, "重新整理", self.show_title, width=150)
+            self._button(bx, by, "重新整理", self.show_title, width=100)
         else:
-            text = "一章三到五分鐘，隨時可以停。" if info.state == "empty" else "這個存檔讀不懂，原檔已另外保留。"
-            cv.create_text(tx, by, text=text, font=(FONT, 10), fill="#a07080", anchor="w")
-            self._button(bx, by, "開始", lambda: self.new_slot_dialog(slot), width=150)
+            self._button(bx, by, "開始", lambda: self.new_slot_dialog(slot), width=100)
 
-    def _long_photo(self, x: float, y: float, h: float) -> None:
-        name = photos.photo_name("bai", "f", "blush", "")
+    def _long_photo(self, mod, x: float, y: float, h: float) -> None:
+        name = photos.photo_name(mod.LEAD, mod.FIXED_LI, "blush", "")
         card = self._photo_card(name) if name and self.story is None else None
         if card is None:
             return
@@ -487,7 +509,7 @@ class RomanceWindow:
         ttk.Label(f, text=f"確定要清掉「{slots.SLOT_NAMES[slot]}」的進度，重新開始嗎？", font=(FONT, 11, "bold")).pack(anchor="w")
         if who:
             ttk.Label(f, text=f"目前：{who}", foreground="#7a2a44").pack(anchor="w", pady=(6, 0))
-        other = "其他故事" if slot == slots.LONG_SLOT else f"「{slots.SLOT_NAMES[2 if slot == 1 else 1]}」"
+        other = "其他故事" if slot in slots.LONG_SLOTS else f"「{slots.SLOT_NAMES[2 if slot == 1 else 1]}」"
         ttk.Label(f, text=f"{other}的存檔和已收集的結局不會受影響。", foreground="gray").pack(anchor="w", pady=(6, 0))
         row = ttk.Frame(f)
         row.pack(fill="x", pady=(12, 0))
@@ -516,8 +538,8 @@ class RomanceWindow:
         ttk.Label(f, text="我是").grid(row=1, column=0, sticky="w")
         ttk.Radiobutton(f, text="女生", variable=me, value="f").grid(row=1, column=1, sticky="w")
         ttk.Radiobutton(f, text="男生", variable=me, value="m").grid(row=1, column=2, sticky="w")
-        long = slot == slots.LONG_SLOT
-        ttk.Label(f, text="你是皮膚科的住院醫師，今天第一次自己看門診。\n你做過的事，她都會記得。" if long else
+        long = slots.LONG_SLOTS.get(slot)
+        ttk.Label(f, text=engine.ROUTES[long].INTRO if long else
                           "你是剛輪調到皮膚科的住院醫師。故事一路往下走，不用選路線；\n"
                           "遇到的每一位同事，不分男女都可能讓你心動。", foreground="gray").grid(
             row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
@@ -1068,7 +1090,12 @@ class RomanceWindow:
         if place:                                       # 同一張背景,每個故事可以是不同的地方
             for item in cv.find_withtag("bg"):
                 if cv.type(item) == "text" and cv.itemcget(item, "text") == scenes.SCENES[scene]["name"]:
-                    cv.itemconfigure(item, text=place)
+                    x, y = cv.coords(item)               # 每張背景深淺不一:白字加一層深色影子,哪裡都看得清楚
+                    for dx, dy in ((1, 1), (-1, 0), (0, -1)):
+                        cv.tag_raise(cv.create_text(x + dx, y + dy, text=place, font=cv.itemcget(item, "font"),
+                                                    anchor=cv.itemcget(item, "anchor"), fill="#2a1a20", tags="bg"), item)
+                    cv.itemconfigure(item, text=place, fill="#ffffff")
+                    cv.tag_raise(item, "bg")
         self._fit("bg")
 
     def _to_photo(self, img):
@@ -1349,6 +1376,10 @@ class RomanceWindow:
                 cv.create_rectangle(30, BOX_TOP - 20, 30 + nw, BOX_TOP + 8, fill="#b0566f", outline="", tags="ui")
             cv.create_text(30 + nw / 2, BOX_TOP - 6, text=name, font=(FONT, 12, "bold"), fill="#ffffff", tags="ui")
         if text:
+            from tkinter import font as tkfont
+            if self._text_font is None:
+                self._text_font = tkfont.Font(cv, font=(FONT, 13))
+            text = keep_marks(text, (W - 90) * self.k, self._text_font.measure)
             instant = (not typing or self._skip or engine.SPEEDS.get(self.settings.get("speed", "normal"), 45) <= 0)
             item = cv.create_text(40, BOX_TOP + 24, text=text if instant else "", anchor="nw",
                                   width=(W - 90) * self.k, font=(FONT, 13), fill="#3a2830", tags="ui")
@@ -1500,7 +1531,7 @@ class RomanceWindow:
         if memories is not None:                     # 第二季:不給分數,只列你記住的小事
             got = [t for f, t in memories.items() if f in s.flags]
             self._info("狀態", f"{s.chapter_title()}\n\n你記得的事：\n" + ("\n".join(f"・{t}" for t in got) or "・還沒有")
-                       + ("\n\n這些事，後面都會有人提起。" if self.slot == slots.LONG_SLOT else ""))
+                       + ("\n\n這些事，後面都會有人提起。" if self.slot in slots.LONG_SLOTS else ""))
             return
         lines = [f"{script.STAT_NAMES[k]}：{v}" for k, v in s.stats.items()]
         self._info("狀態", f"第 {s.ch + 1} 章\n\n" + "\n".join(lines)

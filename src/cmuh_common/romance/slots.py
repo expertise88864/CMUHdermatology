@@ -55,9 +55,10 @@ def _lock(path: str, deadline_sec: float = 3.0):
                     pass
 
 SLOTS = (1, 2)
-LONG_SLOT = 3                                    # 長篇《先欠著》自己的一格
-SLOT_NAMES = {1: "玩家一", 2: "玩家二", LONG_SLOT: "先欠著"}
-SLOT_ROUTES = {1: engine.SEASON2, 2: engine.SEASON2, LONG_SLOT: engine.LONG_BAI}
+LONG_SLOT = 3                                    # 長篇從第 3 格開始，一篇一格：3《先欠著》、4《黃線》、5《換我》
+LONG_SLOTS = {LONG_SLOT + k: route for k, route in enumerate(engine.LONG_ROUTES)}
+SLOT_NAMES = {1: "玩家一", 2: "玩家二", **{s: engine.ROUTES[r].TITLE for s, r in LONG_SLOTS.items()}}
+SLOT_ROUTES = {1: engine.SEASON2, 2: engine.SEASON2, **LONG_SLOTS}
 SLOT_REV = 1
 
 

@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from cmuh_common.gomoku import ai, engine, records  # noqa: E402
+from cmuh_common.gomoku import ai, engine, records, search  # noqa: E402
 from cmuh_common.gomoku.engine import BLACK, EMPTY, WHITE  # noqa: E402
 
 N = 15
@@ -124,7 +124,7 @@ def test_vcf_finds_forced_win_and_restores_cells():
               (12, 12): WHITE, (12, 13): WHITE}
     cells = _cells(stones)
     before = list(cells)
-    mv = ai.find_vcf(cells, N, BLACK, False)
+    mv = search.find_vcf(cells, N, BLACK, False)
     assert cells == before                               # 搜尋完棋盤要還原
     assert mv is not None
     # 照著走:黑衝四 → 白只能擋 → 黑最後一定成五
@@ -134,7 +134,7 @@ def test_vcf_finds_forced_win_and_restores_cells():
     color = BLACK
     for _ in range(10):
         if color == BLACK:
-            m = ai.find_vcf(g.cells, N, BLACK, False)
+            m = search.find_vcf(g.cells, N, BLACK, False)
             assert m is not None
         else:
             pts = ai.five_points(g.cells, N, BLACK, False)
@@ -150,7 +150,7 @@ def test_vcf_finds_forced_win_and_restores_cells():
 def test_vcf_none_when_opponent_already_has_four():
     cells = _cells({(4, 7): BLACK, (5, 7): BLACK, (6, 7): BLACK, (7, 7): BLACK,
                     (0, 0): WHITE, (1, 0): WHITE, (2, 0): WHITE})
-    assert ai.find_vcf(cells, N, WHITE, False) is None
+    assert search.find_vcf(cells, N, WHITE, False) is None
 
 
 def test_ai_first_move_is_center_and_moves_are_legal_and_fast():
@@ -161,7 +161,7 @@ def test_ai_first_move_is_center_and_moves_are_legal_and_fast():
         worst = 0.0
         while not g.over and len(g.moves) < 60:
             t0 = time.monotonic()
-            mv = ai.choose_move(g.cells, g.size, g.turn, "free", levels[len(g.moves) % 2], rng=rng)
+            mv = ai.choose_move(g.cells, g.size, g.turn, "free", levels[len(g.moves) % 2], rng=rng, budget_s=.1)
             worst = max(worst, time.monotonic() - t0)
             assert g.play(mv)
         assert worst < 3.0
@@ -174,9 +174,47 @@ def test_hard_beats_easy():
         rng = random.Random(seed)
         while not g.over:
             lv = "hard" if g.turn == WHITE else "easy"
-            g.play(ai.choose_move(g.cells, g.size, g.turn, "free", lv, rng=rng))
+            g.play(ai.choose_move(g.cells, g.size, g.turn, "free", lv, rng=rng, budget_s=.05))
         wins += g.winner == WHITE
     assert wins >= 3
+
+
+def test_hard_beats_normal_from_both_sides():
+    """算得夠深的那一邊要明顯比較強：不看時間，固定往後看四手。"""
+    wins = 0
+    for seed in range(4):
+        rng, mine = random.Random(seed), WHITE if seed % 2 else BLACK
+        g = _game([(7, 7), (8, 6 + seed % 2)])
+        while not g.over:
+            g.play(search.best_move(g.cells, N, g.turn, False, rng=rng, budget_s=60, max_depth=4) if g.turn == mine
+                   else ai.choose_move(g.cells, N, g.turn, "free", "normal", rng=rng))
+        wins += g.winner == mine
+    assert wins >= 3
+
+
+@pytest.mark.parametrize("exact", (False, True))
+def test_the_search_board_never_drifts_from_the_real_one(exact):
+    rng = random.Random(5)
+    b, done = search.Board([EMPTY] * (N * N), N, exact), []
+    for _ in range(80):
+        if done and rng.random() < .3:
+            b.take(done.pop())
+        else:
+            i = rng.choice([k for k, c in enumerate(b.cells) if c == EMPTY])
+            b.put(i, rng.choice((BLACK, WHITE)))
+            done.append(i)
+    again = search.Board(b.cells, N, exact)
+    assert (b.score, b.value, b.key) == (again.score, again.value, again.key)
+    for c in (BLACK, WHITE):
+        assert all(tuple(b.kinds[c][i]) == ai.kinds_at(b.cells, N, i, c, exact) for i in range(N * N) if b.cells[i] == EMPTY)
+
+
+def test_hard_sees_a_fork_coming():
+    """對手下一手就能同時做出兩條活三（之後擋不完）：困難會先處理，不是只看現在的分數。"""
+    cells = _cells({(6, 7): WHITE, (7, 6): WHITE, (8, 7): WHITE, (7, 8): WHITE, (3, 3): BLACK, (11, 3): BLACK, (3, 11): BLACK, (11, 11): BLACK})
+    before = list(cells)
+    mv = search.best_move(cells, N, BLACK, False, rng=random.Random(1), budget_s=60, max_depth=3)
+    assert cells == before and 5 <= mv % N <= 9 and 5 <= mv // N <= 9
 
 
 def test_19_board_and_exact_rule_play():
@@ -185,7 +223,7 @@ def test_19_board_and_exact_rule_play():
     for _ in range(30):
         if g.over:
             break
-        assert g.play(ai.choose_move(g.cells, 19, g.turn, "exact", "hard", rng=rng))
+        assert g.play(ai.choose_move(g.cells, 19, g.turn, "exact", "hard", rng=rng, budget_s=.1))
 
 
 # ── 戰績 ──────────────────────────────────────────────────────────────

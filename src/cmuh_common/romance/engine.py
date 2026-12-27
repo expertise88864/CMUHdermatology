@@ -12,18 +12,20 @@ import zlib
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import script, script_bai, script_bl, script_cheng, script_long_bai, script_ning, script_qiao, script_s2, script_shen, script_wen
+from . import script, script_bai, script_bl, script_cheng, script_long_bai, script_long_lin, script_long_zhu, script_ning, script_qiao, script_s2, script_shen, script_wen
 
 # 路線(使用者 2026-12-08 新增陸星野篇;2026-12-09 依交付的立繪再加四條)。id → 劇本模組;
 # 結局 id 在所有路線之間不重複。模組可設 FIXED_ME／FIXED_LI(固定的主角／對象性別)與 LEAD(主角色 id)。
 SAVE_REV = 2                                    # 存檔格式版本;沒有這欄的是 2026-12-04 第一版
 # 使用者 2026-12-09 第二季:新遊戲一律走 script_s2 的連續十二章(存檔槽見 slots.py);其他八條收進「舊版故事」。
 SEASON2 = "s2"
-LONG_BAI = "long_bai"                           # 長篇（使用者 2026-12-27：少數人寫深），各有自己的存檔
-ROUTES = {SEASON2: script_s2, LONG_BAI: script_long_bai, "gu": script, "lu": script_bl, "shen": script_shen, "qiao": script_qiao, "wen": script_wen,
+LONG_BAI, LONG_ZHU, LONG_LIN = "long_bai", "long_zhu", "long_lin"     # 長篇（使用者 2026-12-27：少數人寫深），各有自己的存檔
+LONG_ROUTES = (LONG_BAI, LONG_ZHU, LONG_LIN)          # 順序就是存檔格的順序，新的只能加在最後
+ROUTES = {SEASON2: script_s2, LONG_BAI: script_long_bai, LONG_ZHU: script_long_zhu, LONG_LIN: script_long_lin,
+          "gu": script, "lu": script_bl, "shen": script_shen, "qiao": script_qiao, "wen": script_wen,
           "ning": script_ning, "bai": script_bai, "cheng": script_cheng}
 ROUTE_NAMES = {rid: getattr(m, "ROUTE_NAME", "顧言澈／顧言汐篇") for rid, m in ROUTES.items()}
-LEGACY_ROUTES = {rid: m for rid, m in ROUTES.items() if rid not in (SEASON2, LONG_BAI)}     # 舊版故事的選線畫面只列這些
+LEGACY_ROUTES = {rid: m for rid, m in ROUTES.items() if rid not in (SEASON2, *LONG_ROUTES)}     # 舊版故事的選線畫面只列這些
 ALL_ENDINGS: dict = {}
 for _mod in ROUTES.values():
     ALL_ENDINGS.update(_mod.ENDING_BY_ID)

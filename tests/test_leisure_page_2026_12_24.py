@@ -184,7 +184,7 @@ def test_short_records(conf):
     conf("romance_save.json", {"endings": ["a", "b", "a"]})
     conf("slots.json", {"coins": 480})
     assert game_records.short(paths.get_conf_path) == {
-        "bigtwo": "贏 2　輸 1　2 連勝", "sudoku": "完成 4 題", "gomoku": "贏 3　輸 3　3 連勝", "slots": "480 枚代幣", "romance": "結局 2/74"}
+        "bigtwo": "贏 2　輸 1　2 連勝", "sudoku": "完成 4 題", "gomoku": "贏 3　輸 3　3 連勝", "slots": "480 枚代幣", "romance": "結局 2/84"}
     assert game_records.ENDINGS == romance_engine.ALL_ENDING_COUNT
 
 

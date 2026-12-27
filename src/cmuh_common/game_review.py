@@ -55,7 +55,7 @@ _DOUBLE = 100_000                                   # `ai.cell_score`：下一�
 
 
 def gomoku(moves: list[int], size: int, rule: str, human: int, budget: float = BUDGET_S) -> Turn | None:
-    from .gomoku import ai, engine
+    from .gomoku import ai, engine, search
     exact, rival = rule == "exact", engine.other(human)
     cells = [engine.EMPTY] * (size * size)
     for n, i in enumerate(moves):
@@ -72,7 +72,7 @@ def gomoku(moves: list[int], size: int, rule: str, human: int, budget: float = B
                 return False
             if ai.five_points(cells, size, human, exact):              # 你有四，對手只能先擋
                 return True
-            if ai.find_vcf(cells, size, rival, exact, max_depth=6, deadline=time.monotonic() + .15) is not None:
+            if search.find_vcf(cells, size, rival, exact, budget_s=.15) is not None:
                 return False
             return all(ai.cell_score(cells, size, j, rival, exact) < _DOUBLE for j in ai.candidates(cells, size))
         finally:

@@ -291,7 +291,7 @@ class GomokuWindow(ScaledGameWindow):
         if not self._my_turn():
             return
         self.hinted = True
-        mv = ai.choose_move(g.cells, g.size, g.turn, g.rule, "hard" if self.level == "hard" else "normal", rng=self.rng)
+        mv = ai.choose_move(g.cells, g.size, g.turn, g.rule, "hard", rng=self.rng, budget_s=.35)    # 在畫面這邊算，不能讓視窗停太久
         if mv < 0:
             return
         self.hint_at = mv
