@@ -9,6 +9,7 @@ from datetime import date
 from typing import Any
 
 from .. import game_art, game_records, game_table
+from ..game_saves import saved
 from ..game_window import FONT
 from . import dinner, puzzle_month
 
@@ -41,10 +42,12 @@ def add(path: str, day: str, case: dinner.Case, hints: int) -> bool:
 def draw(win: Any, month: date, today: date) -> None:
     """整頁：左邊是這個月的月曆，右邊是最近幾件的結局。"""
     rows, cv = load(win.records_path), win.cv
+    half = {slot.partition(":")[2] for slot, _row in saved(win._saves)} if win._saves else set()        # 做到一半的，一天一格
 
     def cell(at: date) -> puzzle_month.Cell:
         row = rows.get(at.isoformat())
-        return puzzle_month.Cell(dinner.LEVELS[dinner.daily_level(at)], "" if row is None else "破案" if row.get("hints") else "自己破案")
+        note = puzzle_month.HALF if row is None and at.isoformat() in half else dinner.LEVELS[dinner.daily_level(at)]
+        return puzzle_month.Cell(note, "" if row is None else "破案" if row.get("hints") else "自己破案")
     puzzle_month.draw(win, puzzle_month.Sheet(28, 24, 780, win.H - 48), month, today, cell, lambda done: f"破了 {done} 件，沒破的隨時可以補", win.turn_page, win.open_day)
     game_art.draw_panel(win, 824, 24, win.W - 852, win.H - 48)
     x, wide = 848, win.W - 900

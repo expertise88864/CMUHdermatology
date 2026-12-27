@@ -28,7 +28,7 @@ AREA = 540                       # 盤面(含提示)可用的邊長
 
 
 class NonogramWindow(PuzzleWindow):
-    CATCH_UP = tuple(PAST)
+    CATCH_UP, LATE, NAMES = tuple(PAST), {"d10": "p10", "d15": "p15"}, dict(MODES) | PAST
     SAVE_TYPES = (nonogram.Game,)
     DAILY = "d10"
     FX_TITLES = {"win": "完成！"}
@@ -109,7 +109,7 @@ class NonogramWindow(PuzzleWindow):
 
     def progress_note(self) -> str:
         g = self.game
-        name = f"{self.mural.name}第 {int(self.mode[-1]) + 1} 塊" if self.mural else (dict(MODES) | PAST)[self.mode]
+        name = f"{self.mural.name}第 {int(self.mode[-1]) + 1} 塊" if self.mural else self.title()
         return f"{name}，已塗 {g.marks.count(1)}/{sum(map(bool, g.solution))} 格"
 
     def start(self, mode: str) -> None:
@@ -130,12 +130,13 @@ class NonogramWindow(PuzzleWindow):
         self.save_progress()
         self.book.close()
         mode, key = f"p{size}", day.isoformat()
-        if (self.mode, self.day) == (mode, key) or (self.load_slot(f"nonogram:{mode}") and self.day == key):
+        if (self.mode, self.day) == (mode, key) or self.resume_day(mode, key):
             self.render()
             return
         self._open(mode, key)
 
     def _open(self, mode: str, day: str) -> None:
+        self.opening(mode, day)
         self.mode, self.day = mode, day
         if self.mural is not None:
             self.book.mural = self.mural.key
@@ -171,7 +172,7 @@ class NonogramWindow(PuzzleWindow):
             txt = f"用時 {self.clock_text()}　塗錯 {self.game.mistakes} 次"
             if self.day and self.store.day_done("nonogram", self._day_key()) is not None:
                 txt += "　（這一題已經完成過）"
-            self.say(txt)
+            self.say(txt + self.extra_words())
             self.later(1000, self._tick)
 
     def _day_key(self) -> str:
@@ -355,10 +356,20 @@ class NonogramWindow(PuzzleWindow):
         if have:
             cv.create_rectangle(px, 222, px + 264 * have / want, 232, fill="#7a5a48", outline="")
         cv.create_text(px, 252, text=f"塗了 {have} 格，共 {want} 格", anchor="w", fill="#6d6457", font=(FONT, self.fs(11.5)))
-        game_table.heading(self, px, 316, "玩法")
-        cv.create_text(px, 336, text="左鍵塗黑，右鍵打叉，再點一次取消。\n按住拖可以一次塗一整段，不會歪掉。\n做完的數字會變淡。", anchor="nw", fill="#6d6457",
+        first = not self.store.pictures("nonogram")                                    # 還沒畫出第一張：先說數字是什麼意思
+        game_table.heading(self, px, 286 if first else 316, "怎麼看數字" if first else "玩法")
+        cv.create_text(px, 304 if first else 336, text=self._first_words() if first else
+                       "左鍵塗黑，右鍵打叉，再點一次取消。\n按住拖可以一次塗一整段，不會歪掉。\n做完的數字會變淡。", anchor="nw", fill="#6d6457",
                        font=(FONT, self.fs(11.5)))
         self._best(px, 274)
+
+    def _first_words(self) -> str:
+        """拿這一題自己的數字當例子。"""
+        lines = [*self.game.rows, *self.game.cols]
+        ones, twos = [line for line in lines if len(line) == 1], [line for line in lines if len(line) == 2]
+        out = [f"「{max(ones)[0]}」是那一排有 {max(ones)[0]} 格連在一起。"] if ones else []
+        out += [f"「{twos[0][0]} {twos[0][1]}」是先 {twos[0][0]} 格，隔開，再 {twos[0][1]} 格。"] if twos else []
+        return "\n".join([*(out or ["數字是連在一起的有幾格，照順序。"]), "左鍵塗黑，右鍵打叉表示空的。", "從數字最大的那一排開始最好找。"])
 
     def _best(self, px: float, y: float) -> None:
         best = self.store.best("nonogram", self._size_key())

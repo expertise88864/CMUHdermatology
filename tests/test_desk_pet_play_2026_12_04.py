@@ -9,7 +9,7 @@ from datetime import date, datetime
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import fun_events  # noqa: E402
-from cmuh_common.desk_pet import catalog, model  # noqa: E402
+from cmuh_common.desk_pet import catalog, lines, model  # noqa: E402
 from cmuh_common.floating_clinic import RoomStatus  # noqa: E402
 
 D = date(2027, 3, 10)                     # 平日、不是節日
@@ -101,7 +101,7 @@ def test_snack_is_not_a_meal_or_dex_food():
 
 
 def test_snack_menu_and_token_flow(tk_root, tmp_path, monkeypatch):
-    ctl, _clock, _box = _ctl(tk_root, tmp_path, monkeypatch=monkeypatch)
+    ctl, _clock, _box = _ctl(tk_root, tmp_path, now=_at(20), monkeypatch=monkeypatch)       # 沒填診間：白天吃正餐，晚上才有點心
     try:
         v = _one(ctl)
         bond = v.pet.bond
@@ -262,7 +262,7 @@ def test_peek_at_free_edge_and_caught_when_user_returns(tk_root, tmp_path, monke
         assert v.state == "peek" and v.x < lo and v.dir == 1   # 退到邊緣外、臉朝裡面
         box["idle"] = 0.5
         ctl._tick()
-        assert v.state == "idle" and v.x == lo and "被發現了！" in _said(v)
+        assert v.state == "idle" and v.x == lo and any(t in lines.FOUND for t in _said(v))
     finally:
         ctl.shutdown()
 

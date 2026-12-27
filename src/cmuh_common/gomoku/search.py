@@ -24,6 +24,7 @@ FOUR_THREE = 500_000                   # 四三：幾乎必勝，但對手擋的
 K_NONE = 8
 EVAL = (0, 3000, 520, 400, 80, 60, 10, 1, 0)       # 局面評分：每個空點、每個方向，能下出那種棋型的價值
 WIN = 1_000_000
+ENOUGH = .55                           # 時間用掉這麼多，下一層多半看不完：不看了，早點下
 WIDTH = (14, 12, 10, 8)                # 第 0、1、2…手各看幾個點
 
 
@@ -280,6 +281,7 @@ def best_move(cells: List[int], size: int, color: int, exact: bool, *, rng: rand
     moves = safe or moves
     stones = sum(1 for c in cells if c != EMPTY)
     best = moves[0]
+    rows: List[Tuple[int, int]] = []
     try:
         for depth in range(1, max_depth + 1):
             rows, alpha = [], -WIN
@@ -295,8 +297,9 @@ def best_move(cells: List[int], size: int, color: int, exact: bool, *, rng: rand
             rows.sort(key=lambda r: -r[0])
             moves = [i for _v, i in rows]
             best = rng.choice([i for v, i in rows if v >= rows[0][0] - margin])
-            if abs(rows[0][0]) > WIN // 2 or len(moves) == 1:
-                break                  # 已經算到底
+            if abs(rows[0][0]) > WIN // 2 or len(moves) == 1 or time.monotonic() > start + budget_s * ENOUGH:
+                break                  # 已經算到底，或下一層來不及
     except _TimeUp:
-        pass
+        if rows:                       # 這一層看到一半：第一個看的就是上一層最好的，所以看過的裡面最好的一定可以用
+            best = max(rows, key=lambda r: r[0])[1]
     return best

@@ -121,11 +121,13 @@ class Book:
         """每日一題的月曆：做完的那天放當天畫出來的圖。"""
         win, store, by_key = self.win, self.win.store, {p.key: p for p in every()}
 
+        half = win.half_done(f"p{self.size}")
+
         def cell(day: date) -> puzzle_month.Cell:
             key = f"d{self.size}|{day.isoformat()}"
             picture, secs = store.day_done("nonogram", key), store.daily_time("nonogram", key)
             if picture is None:
-                return puzzle_month.Cell()
+                return puzzle_month.Cell(puzzle_month.HALF if day.isoformat() in half else "")
             return puzzle_month.Cell(done=f"{int(secs) // 60}:{int(secs) % 60:02d}" if secs else "完成", image=self._photo(by_key[picture], 32) if picture in by_key else None)
         sheet = puzzle_month.Sheet(24, 18, 584, 600, 20, ("#fffdf8", "#f8f1e1", "#d5c8ab"))
         puzzle_month.draw(win, sheet, win.month or win._today(), win._today(), cell, lambda done: f"畫了 {done} 張，沒畫的隨時可以補", win.turn_page, win.open_day)

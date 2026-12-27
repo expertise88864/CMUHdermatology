@@ -12,7 +12,7 @@ import random
 from collections.abc import Callable
 from typing import Optional
 
-from .. import cardart, game_art, game_feats, game_options, game_table
+from .. import cardart, game_art, game_feats, game_options, game_records, game_table
 from ..game_review import Review
 from ..game_window import FONT, ScaledGameWindow
 from . import checkers as ck
@@ -50,7 +50,7 @@ class CheckersWindow(ScaledGameWindow):
         self.button("新局", self.new_game)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
-        self.level, self.n_players = game_options.level(records_path, "checkers", ck.LEVELS), 2
+        self.level, self.n_players = game_options.level(records_path, "checkers", ck.LEVELS, "normal" if game_records.played(records_path, "checkers") else "easy"), 2
         self.anim: Optional[dict] = None
         self.wave: Optional[dict] = None
         self._anim_after = None
@@ -59,6 +59,7 @@ class CheckersWindow(ScaledGameWindow):
 
     # ── 局 ──
     def new_game(self) -> None:
+        self.set_aside()
         self.cancel()
         self._stop_thinking()
         self._stop_anim()
@@ -73,6 +74,7 @@ class CheckersWindow(ScaledGameWindow):
         self._next()
 
     def set_option(self, level: Optional[str] = None, players: Optional[int] = None) -> None:
+        self.set_aside()
         if level:
             self.level = level
             game_options.set_level(self.records_path, "checkers", level)
@@ -134,11 +136,20 @@ class CheckersWindow(ScaledGameWindow):
             self._finish()
             return
         if g.turn == 0:
-            left = 10 - g.arrived(0)
-            self.say(f"輪到你：點一顆紅色彈珠，再點要去的洞。還差 {left} 顆到家。")
+            self.say(self._your_turn())
             return
         self.say(f"{self.SEAT_NAMES[g.turn]}（{ck.NAMES[g.players[g.turn].color]}）思考中…")
         self.later(AI_DELAY_MS, self._ai_move)
+
+    def worth_keeping(self) -> bool:
+        return any(h[0] == 0 for h in self.game.history)
+
+    def _your_turn(self) -> str:
+        if self.worth_keeping():
+            return f"輪到你：點一顆紅色彈珠，再點要去的洞。還差 {10 - self.game.arrived(0)} 顆到家。"
+        if self._aside:
+            return "開了新的一局。按「悔棋」可以回到剛才那一局。"
+        return "把紅色彈珠全部送到對面的角，先到齊的贏。點一顆，再點要去的洞。"
 
     def _ai_move(self) -> None:
         g = self.game
@@ -160,6 +171,8 @@ class CheckersWindow(ScaledGameWindow):
         if path is None:
             return
         self._stop_thinking()                     # 提示還在想就自己走了:不用再說
+        if seat == 0:
+            self._aside = None
         self.sel, self.hint_mv = None, None
         if g.over:                                # 勝負在這一步就定了:先記戰績(動畫中換局或關視窗也不會漏記,外審第 1 輪)
             self._persist(self._result())
@@ -177,7 +190,6 @@ class CheckersWindow(ScaledGameWindow):
         self._streak = 0
         self._feats = game_feats.settle(self, res)
         try:
-            from .. import game_records
             if game_records.record(self.records_path, self.game_id, res):
                 self._streak = game_records.streak(self.records_path, self.game_id)
         except Exception:  # noqa: BLE001
@@ -207,12 +219,20 @@ class CheckersWindow(ScaledGameWindow):
         if self.sel is not None and i in ck.moves_from(g.board, self.sel):
             self._move(self.sel, i)
             return
+        if self.sel is not None and g.board[i] != 0:      # 到不了：說為什麼，選著的不放掉
+            self.say("那個洞有彈珠了。" if g.board[i] > 0 else "那裡到不了。走到旁邊的空洞，或跳過緊鄰的一顆，落在正後面。")
+            return
         self.sel = i if g.board[i] == 0 and i != self.sel else None
         self.render()
+        self.say("這一顆被擋住了，換一顆。" if self.sel is not None and not ck.moves_from(g.board, i) else
+                 "紅色的才是你的彈珠。" if g.board[i] > 0 else self._your_turn())
 
     def undo(self) -> None:
         g = self.game
-        if self.busy or self.recorded or not any(h[0] == 0 for h in g.history):
+        if self.busy or self.recorded:
+            return
+        if not self.worth_keeping():                     # 這一局還沒動：回到開新局之前那一局
+            self.bring_back()
             return
         self.cancel()
         self._stop_thinking()

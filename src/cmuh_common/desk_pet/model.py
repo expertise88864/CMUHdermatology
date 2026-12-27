@@ -15,7 +15,7 @@ import logging
 import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Optional
 
 from ..game_feats import GIFTS
@@ -26,6 +26,7 @@ from .meals import SLOT_LABEL, clock_slot
 
 STATE_VERSION = 1
 SLOT_KEY = {1: "am", 2: "pm", 3: "ev"}
+WORK_FROM, WORK_TO = time(8, 0), time(17, 30)      # 沒填診間的電腦，平日這段時間能餵
 NAME_MAX = 8
 FAMILY_MAX = 200
 
@@ -98,6 +99,7 @@ class PetState:
     trips: dict = field(default_factory=trips.fresh)     # 旅行和帶回來的東西（見 `trips`）
     life: dict = field(default_factory=life.fresh)       # 你怎麼陪牠、牠學會什麼（見 `life`）
     wins: dict = field(default_factory=dict)             # 各遊戲贏了幾次（從戰績讀來的，不存檔）
+    no_rooms: bool = False                               # 這台電腦總覽沒填診間（每次看門診燈號時更新，不存檔）
 
     # ── 小工具 ──
     def pet(self, pet_id) -> Optional[Pet]:
@@ -280,12 +282,22 @@ def tick_meals(state: PetState, now: datetime, evidence: set) -> list:
     return ev
 
 
+def _by_the_clock(state: PetState, now: datetime) -> bool:
+    """沒填診間的電腦看不到開診：平日上班時間早上、下午各一餐。沒餵也不算錯過，所以不會餓。"""
+    return state.no_rooms and now.weekday() < 5 and WORK_FROM <= now.time() < WORK_TO
+
+
 def feed_status(state: PetState, now: datetime) -> tuple:
     """（可不可以餵， 選單上的字）。"""
     cur = clock_slot(now)
     label = SLOT_LABEL[cur]
-    if state.meals.get("date") != now.date().isoformat() or cur not in state.meals.get("seen", []):
-        return False, f"餵食（{label}開診後才能餵）"
+    today = state.meals.get("date") == now.date().isoformat()
+    if not today or cur not in state.meals.get("seen", []):
+        if not state.no_rooms:
+            return False, f"餵食（{label}開診後才能餵）"
+        if not today or not _by_the_clock(state, now):
+            return False, f"餵食（平日 {WORK_FROM:%H:%M}～{WORK_TO:%H:%M} 能餵）"
+        label = "早上" if cur == 1 else "下午"
     if cur in state.meals.get("fed", []):
         return False, f"餵食（{label}這一餐吃過了）"
     return True, f"餵食（{label}的餐）"
@@ -330,14 +342,14 @@ def feed(state: PetState, now: datetime, rng: random.Random, food: Optional[str]
 
 
 def snack_status(state: PetState, now: datetime) -> tuple:
-    """（可不可以給點心， 選單上的字）。這一節有門診 → 吃正餐，不顯示點心（字是空的）。
+    """（可不可以給點心， 選單上的字）。這一節有正餐 → 不顯示點心（字是空的）。
 
-    使用者 2026-12-04:在家、沒填診間、休診時也能互動 —— 每一節一份點心，只加親密度，不會長大，
+    使用者 2026-12-04:在家、休診時也能互動 —— 每一節一份點心，只加親密度，不會長大，
     也不影響肚子餓與三餐規則。"""
     cur = clock_slot(now)
     label = SLOT_LABEL[cur]
     m = state.meals if state.meals.get("date") == now.date().isoformat() else {}
-    if cur in m.get("seen", []):
+    if cur in m.get("seen", []) or m and _by_the_clock(state, now):
         return False, ""
     if cur in m.get("snack", []):
         return False, f"點心（{label}吃過了）"
@@ -387,7 +399,7 @@ def add_bond(p: Pet, kind: str, today: date) -> list:
         return [Event("bond", p.id, f"親密度升到 Lv{after}！{talk.hearts(p.bond)}", str(after))]
     if liked and not p.daily.get("liked"):                       # 每天第一次說一句就好
         p.daily["liked"] = 1
-        return [Event("liked", p.id, kind_of.glad)]
+        return [Event("liked", p.id, kind_of.glad_on(today))]
     return []
 
 
@@ -561,10 +573,19 @@ def _dict(v) -> dict:
     return v if isinstance(v, dict) else {}
 
 
+def _list(v) -> list:
+    return v if isinstance(v, list) else []
+
+
+def _known(v, table) -> list:
+    """清單裡還認得的代號。"""
+    return [x for x in _list(v) if isinstance(x, str) and x in table]
+
+
 def _int(v, default=0, lo=0, hi=10 ** 9) -> int:
     try:
         return max(lo, min(hi, int(v)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -610,13 +631,13 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     st.enabled = bool(d.get("enabled", False))
     st.hidden = bool(d.get("hidden", False))
     st.scale = 4 if _int(d.get("scale"), 3) == 4 else 3
-    pets = [p for p in (_pet_from(x) for x in (d.get("pets") or [])) if p is not None]
-    fam = [p for p in (_pet_from(x) for x in (d.get("family") or [])) if p is not None]
+    pets = [p for p in (_pet_from(x) for x in _list(d.get("pets"))) if p is not None]
+    fam = [p for p in (_pet_from(x) for x in _list(d.get("family"))) if p is not None]
     st.pets = pets[:catalog.MAX_ON_SCREEN]
     st.family = (pets[catalog.MAX_ON_SCREEN:] + fam)[-FAMILY_MAX:]
     m = _dict(d.get("meals"))
     st.meals = {"date": str(m.get("date") or ""),
-                **{k: sorted({_int(x) for x in (m.get(k) or []) if _int(x) in (1, 2, 3)})
+                **{k: sorted({_int(x) for x in _list(m.get(k)) if _int(x) in (1, 2, 3)})
                    for k in ("seen", "fed", "done", "snack")}}
     s = _dict(d.get("stats"))
     for k in ("meals_total", "pats_total", "dances_total", "adults_raised", "eggs_laid", "streak",
@@ -626,12 +647,12 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     st.stats["rainbow_given"] = bool(s.get("rainbow_given", False))
     u = _dict(d.get("unlocked"))
     st.unlocked = {
-        "varieties": [x for x in (u.get("varieties") or []) if x in catalog.VARIETY_BY_ID],
-        "items": [x for x in (u.get("items") or []) if x in catalog.ITEM_BY_ID],
-        "foods": [x for x in (u.get("foods") or []) if x in catalog.FOOD_BY_ID and x != catalog.SNACK.id],
-        "stages": [x for x in (u.get("stages") or []) if isinstance(x, int) and 0 <= x <= catalog.ADULT],
-        "furniture": [x for x in (u.get("furniture") or []) if x in furniture.BY_ID],
-        "walls": [x for x in (u.get("walls") or []) if x in furniture.WALL_BY_ID],
+        "varieties": _known(u.get("varieties"), catalog.VARIETY_BY_ID),
+        "items": _known(u.get("items"), catalog.ITEM_BY_ID),
+        "foods": [x for x in _known(u.get("foods"), catalog.FOOD_BY_ID) if x != catalog.SNACK.id],
+        "stages": [x for x in _list(u.get("stages")) if isinstance(x, int) and 0 <= x <= catalog.ADULT],
+        "furniture": _known(u.get("furniture"), furniture.BY_ID),
+        "walls": _known(u.get("walls"), furniture.WALL_BY_ID),
     }
     for k, v in (("items", "mask"), ("stages", 0)):
         if v not in st.unlocked[k]:

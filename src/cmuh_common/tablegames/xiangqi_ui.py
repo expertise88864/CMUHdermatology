@@ -13,7 +13,7 @@ import time
 from datetime import date
 from typing import Any, Callable, Iterable, Optional
 
-from .. import cardart, game_art, game_options, game_table
+from .. import cardart, game_art, game_options, game_records, game_table
 from ..cards.players import FRIENDS
 from ..game_review import Review, Turn, xiangqi as find_turn
 from ..game_window import FONT, ScaledGameWindow, keep_buttons
@@ -25,6 +25,7 @@ X0, Y0 = 74, 61.5
 ROW = 26                         # 棋譜一行多高
 FRIEND, _FACE = FRIENDS[1].name, 2                # 對手是老穩
 LEAST_MS = 420                   # 電腦至少想這麼久：你的棋先滑到定位，牠才動
+LEARNING = 2                     # 記過這麼多局以前，選一顆就說牠怎麼走
 _GO, _FRESH, _CHECK = "#2f7a45", "#e08a00", "#c62828"
 BOARD_M = 45.5                   # 木紋棋盤四周的邊：邊上的子不會壓到木框；上下和右邊的面板切齊
 
@@ -53,13 +54,16 @@ class XiangqiWindow(ScaledGameWindow):
         self.peek: Optional[int] = None              # 正在回頭看第幾手之後的盤面；None 是現在
         self._notes: tuple[Optional[xq.Game], list, list] = (None, [], [])        # 寫好的棋譜：哪一局、走了哪些、寫法
         self._shown: tuple[Optional[xq.Game], int] = (None, 0)       # 上次畫的是哪一局、走了幾步
-        self.level, self.human = game_options.level(records_path, "xiangqi", xq.LEVELS), xq.RED
+        games = game_records.played(records_path, "xiangqi")
+        self.learning = games < LEARNING
+        self.level, self.human = game_options.level(records_path, "xiangqi", xq.LEVELS, "normal" if games else "easy"), xq.RED
         self._review: Optional[Review] = None
         self.turning: Optional[Turn] = None          # 正在看的關鍵一步
         self._again = self.button("從這一步重下", self.replay)
         self._again.configure(width=13)
         keep_buttons(self.foot)
         self._again.pack_forget()
+        self.win.minsize(self.win.minsize()[0] + round(130 * self.kd), self.win.minsize()[1])       # 說明折成兩行就放得下，棋盤不會跟著忽大忽小
         self.think_id = 0
         self.thinking = False
         self.new_game()
@@ -71,6 +75,7 @@ class XiangqiWindow(ScaledGameWindow):
         if self.endgame is not None:
             self.endgame.again()
             return
+        self.set_aside()
         self.cancel()
         self._stop_review()
         self.think_id += 1
@@ -189,6 +194,7 @@ class XiangqiWindow(ScaledGameWindow):
         return f"第 {len(self.game.history) // 2 + 1} 回合，{xq.LEVELS.get(self.level, '')}"
 
     def set_option(self, level: Optional[str] = None, human: Optional[int] = None) -> None:
+        self.set_aside()
         if level:
             self.level = level
             game_options.set_level(self.records_path, "xiangqi", level)
@@ -211,11 +217,10 @@ class XiangqiWindow(ScaledGameWindow):
             self.say({"win": "你贏了！", "loss": f"{FRIEND}贏了，再來一局？", "draw": f"{g.why_drawn()}，和棋。"}[res]
                      + ("（用了提示，不列入戰績）" if self.hinted else "") + "（F2 新局）")
             return
-        check = "　將軍！" if xq.in_check(g.board, g.turn) else ""
         if g.turn == self.human:
-            self.say("輪到你：點自己的棋子，再點要去的位置。" + check)
+            self.say(self._your_turn())
             return
-        self.say(f"{FRIEND}思考中…" + check)
+        self.say(f"{FRIEND}思考中…" + ("　將軍！" if xq.in_check(g.board, g.turn) else ""))
 
         def moved(mv: Optional[tuple]) -> None:
             if mv is not None:
@@ -224,6 +229,18 @@ class XiangqiWindow(ScaledGameWindow):
             self.render()
             self._next()
         self._think(g.level, moved)
+
+    def _your_turn(self) -> str:
+        g = self.game
+        if xq.in_check(g.board, g.turn):
+            return f"將軍！{xq.NAMES[g.turn][xq.KING]}會被吃：移開、擋住，或吃掉那顆子。"
+        if self._aside and not self.worth_keeping():
+            return "開了新的一局。按「悔棋」可以回到剛才那一局。"
+        return "輪到你：點自己的棋子，再點要去的位置。"
+
+    def worth_keeping(self) -> bool:
+        """你在這一局走過了沒有（執黑時老穩先走一步）。"""
+        return len(self.game.history) > (self.human == xq.BLACK)
 
     def _think(self, level: str, done: Callable[[Optional[tuple]], None]) -> None:
         """在背景想現在這個盤面，想好了在畫面這邊呼叫 `done`；中途悔棋、換局就作廢。"""
@@ -301,7 +318,7 @@ class XiangqiWindow(ScaledGameWindow):
         if ply is not None:
             self.say(f"回頭看{f'第 {(ply + 1) // 2} 回合' if ply else '開局'}。左右鍵換步，點棋盤回到現在。")
         elif not self.game.over:
-            self.say(f"{FRIEND}思考中…" if self.thinking else "輪到你：點自己的棋子，再點要去的位置。")
+            self.say(f"{FRIEND}思考中…" if self.thinking else self._your_turn())
         else:
             self.say("這一局已經結束（F2 新局）。")
 
@@ -330,22 +347,37 @@ class XiangqiWindow(ScaledGameWindow):
             return
         if self.sel is not None and (self.sel, i) in g.moves():
             g.play((self.sel, i))
-            self.sel, self.hint_mv = None, None
+            self.sel, self.hint_mv, self._aside = None, None, None
             self.render()
             self._next()
             return
         if self.sel is not None and g.forbidden((self.sel, i)):
             self.say("一直將軍讓盤面重複三次，叫「長將」，不能走。換一步棋。")
             return
+        if self.sel is not None and (why := xq.why_not(g.board, (self.sel, i))):        # 走不了：說為什麼，選著的不放掉
+            self.say(why)
+            return
         self.sel = i if xq.side(g.board[i]) == self.human else None
         self.render()
+        self.say(self._about(i) if self.sel is not None else self._your_turn())
+
+    def _about(self, i: int) -> str:
+        """選了這一顆：走不動就說，頭幾局順便說牠怎麼走。"""
+        g = self.game
+        name, kind = xq.NAMES[self.human][abs(g.board[i])], abs(g.board[i])
+        if not any(frm == i for frm, _to in g.moves()):
+            return f"現在被將軍，這顆{name}幫不上忙。" if xq.in_check(g.board, g.turn) else f"這顆{name}現在沒有地方可以走。"
+        return f"{name}{xq.WALKS[kind]}。綠色的地方都能去。" if self.learning else self._your_turn()
 
     def undo(self) -> None:
         if self.endgame is not None:
             self.endgame.take_back()
             return
         g = self.game
-        if not g.history or self.recorded:
+        if self.recorded:
+            return
+        if not self.worth_keeping():                      # 這一局還沒動：回到開新局之前那一局
+            self.bring_back()
             return
         self._stop_review()
         self.fx.dismiss()                          # 提示局結束後悔棋:收掉(含還沒出現的)勝負演出(外審第 1 輪)
@@ -374,7 +406,7 @@ class XiangqiWindow(ScaledGameWindow):
             self.hint_mv = mv
             self.render()
             self.say("建議走綠色箭頭那一步（這局不列入戰績）。")
-        self._think("normal" if g.level == "easy" else g.level, told)       # 不比對手弱，才不會越幫越忙
+        self._think("best" if g.level == "best" else "hard", told)          # 一定比對手強或一樣，才不會越幫越忙
 
     # ── 畫面 ──
     def _xy(self, i: int) -> tuple:
@@ -524,7 +556,7 @@ class XiangqiWindow(ScaledGameWindow):
         cv, moves = self.cv, [mv for mv, _taken in self.game.history]
         game_table.heading(self, x, y, "棋譜")
         if not moves:
-            cv.create_text(x, y + 28, text="每一步會記在這裡，點一步可以回頭看。", anchor="w", fill="#8a745a", font=(FONT, self.fs(10)))
+            cv.create_text(x, y + 18, text=game_table.wrap(self, "每一步會記在這裡，點一步可以回頭看。", 10, wide), anchor="nw", fill="#8a745a", font=(FONT, self.fs(10)))
             return
         if self._notes[0] is not self.game or self._notes[1][:len(moves)] != moves or len(self._notes[2]) < len(moves):
             board, written = xq.initial(), []

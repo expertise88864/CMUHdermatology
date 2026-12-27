@@ -27,6 +27,8 @@ def words(state: model.PetState, pet: model.Pet, now: datetime) -> Words:
     when = label.partition("（")[2].rstrip("）")
     if not state.enabled or state.hidden:
         mood = "在毛囊裡休息。" + ("打開右邊的開關，牠就會出來。" if not state.enabled else "點桌面右下角的小毛孔叫牠回來。")
+    elif pet.stage == 0:
+        mood = f"還是一顆蛋，再吃 {catalog.STAGES[0].need - pet.growth} 餐就孵出來。{'現在可以餵' if can_feed else when}。"
     elif pet.hungry:
         mood = f"肚子餓了。{'現在可以餵。' if can_feed else when + '。'}"
     else:
@@ -106,6 +108,7 @@ class PetCard(ttk.Frame):
             self._mood.configure(text="這台電腦的桌面寵物沒有啟動。")
         else:
             pet.refresh_wins()
+            self.show()                                     # 先填好再排版面，只要排一次
         self.bind("<Map>", lambda _e: self._look())
         self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
 

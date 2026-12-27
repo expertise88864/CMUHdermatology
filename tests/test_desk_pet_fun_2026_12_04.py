@@ -226,15 +226,18 @@ def test_menu_has_fortune_and_offwork(tk_root, tmp_path, monkeypatch):
     seen = {}
 
     def popup(self, x, y, entry=""):
-        labels = []
-        for i in range(self.index("end") + 1):
-            if self.type(i) in ("command", "cascade"):
-                labels.append(self.entrycget(i, "label"))
-                if self.type(i) == "cascade":
-                    sub = self.nametowidget(self.entrycget(i, "menu"))
-                    seen[labels[-1]] = [sub.entrycget(j, "label") for j in range(sub.index("end") + 1)
-                                        if sub.type(j) != "separator"]
-        seen["main"] = labels
+        def read(menu, name):
+            seen[name] = []
+            for i in range(menu.index("end") + 1):
+                if menu.type(i) == "separator":
+                    continue
+                label = menu.entrycget(i, "label")
+                seen[name].append(label)
+                if menu.type(i) == "cascade":
+                    read(menu.nametowidget(menu.entrycget(i, "menu")), label)
+                if menu.type(i) == "radiobutton" and str(menu.getvar(menu.entrycget(i, "variable"))) == str(menu.entrycget(i, "value")):
+                    seen.setdefault("picked", []).append(label)
+        read(self, "main")
     monkeypatch.setattr(tk.Menu, "tk_popup", popup)
     ctl, _clock = _controller(tk_root, tmp_path, [_rs(waiting=7)], _at(15, 37))
     ctl.set_enabled(True)
@@ -245,6 +248,9 @@ def test_menu_has_fortune_and_offwork(tk_root, tmp_path, monkeypatch):
         assert sub[0] == "距離下班（17:00）還有 1 小時 23 分"
         assert sub[1] == "101 早診：看到 5 號・待診 7 位"
         assert sub[2:] == ["12:00", "17:00（預設）", "21:00", "關閉"]
+        assert seen["設定"] == ["下班倒數與門診進度", "滑鼠在旁邊晃，牠會追", "大小"]
+        assert not set(seen["設定"]) & set(seen["main"])
+        assert seen["picked"] == ["17:00（預設）", "3 倍（預設）"]       # 看得出目前選哪一個
     finally:
         ctl.shutdown()
 
@@ -736,7 +742,7 @@ def test_crawl_is_slow(tk_root, tmp_path):
         ctl.shutdown()
 
 
-def test_feed_menu_label_says_feed_even_without_rooms(tk_root, tmp_path):
+def test_feed_menu_label_says_when_even_without_rooms(tk_root, tmp_path):
     ctl, _ = _crawl_ctl(tk_root, tmp_path, 0.0)
     try:
         ctl._poll_status()
@@ -761,7 +767,7 @@ def test_feed_menu_label_says_feed_even_without_rooms(tk_root, tmp_path):
             pass
         finally:
             tk.Menu = orig
-        assert any(lb.startswith("餵食") and "診間" in lb for lb in labels)
+        assert any(lb.startswith("餵食（") and "開診" not in lb for lb in labels)
     finally:
         ctl.shutdown()
 

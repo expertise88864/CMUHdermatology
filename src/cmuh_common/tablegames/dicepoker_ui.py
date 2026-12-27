@@ -6,6 +6,7 @@ import random
 from typing import Any, Optional
 
 from .. import cardart, game_art, game_options, game_table
+from ..cards.coach import LINES, Coach
 from ..game_window import FONT, ScaledGameWindow
 from . import dicepoker as dp
 from . import dicepoker_brain as brain
@@ -13,28 +14,34 @@ from . import dicepoker_brain as brain
 _INK, _QUIET = "#3e2f22", "#8a7a63"
 _ROLL_FRAMES, _ROLL_MS = 7, 45
 FRIEND, _FACE = "小算", 3                           # 對手和牠的臉（跟牌桌上是同一位）
+ABOUT = {**{cat: f"所有 {k} 加起來" for k, cat in enumerate(dp.UPPER, 1)}, "three": "3 顆一樣，五顆加總", "four": "4 顆一樣，五顆加總", "full": "3 顆＋2 顆，25 分",
+         "small": "4 顆連號，30 分", "large": "5 顆連號，40 分", "five": "5 顆一樣，50 分", "chance": "不限，五顆加總"}         # 計分表上每一格要什麼
 LEVELS = {"easy": ("輕鬆", "哪個點數多就留哪個"), "hard": ("認真", "每種留法都算過平均")}
 
 
 class DicePokerWindow(ScaledGameWindow):
     BG = "#4a2f1c"
     FELT = "wood"
+    MORE = True
     SAVE_TYPES = (dp.Game, dp.Player, dp.Sheet)
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="骰子撲克", game_id="dicepoker", records_path=records_path)
         self.rng = rng or random.Random()
-        self.button("規則", lambda: self.show_text("骰子撲克規則", dp.RULES))
-        self.button("新局", self.new_game)
         self.button("問小算", self.ask)
         self.win.bind("<F2>", lambda _e: self.new_game())
-        self.win.bind("<space>", lambda _e: self.roll())
+        self.win.bind("<space>", lambda _e: self.roll_once())
+        self.coach = Coach(self)
         self.rolling = 0
         self.level = game_options.level(records_path, "dicepoker", LEVELS, "easy")
         self.tip = ""                                       # 小算建議填的那一格
         self.game = dp.Game(random.Random(self.rng.randrange(1 << 30)))
         self.render()
         self._status()
+
+    def fill_more(self, menu: Any) -> None:
+        menu.add_command(label="新局", accelerator="F2", command=self.new_game)
+        menu.add_command(label="規則", command=lambda: self.show_text("骰子撲克規則", dp.RULES))
 
     def set_level(self, level: str) -> None:
         """換玩法不用重來，小算的下一回合就照新的。"""
@@ -63,6 +70,7 @@ class DicePokerWindow(ScaledGameWindow):
         self.cancel()
         self.tip = ""
         self.rolling = 0
+        self.coach.start()
         self.game = dp.Game(random.Random(self.rng.randrange(1 << 30)))
         self.recorded = False
         self.render()
@@ -85,13 +93,18 @@ class DicePokerWindow(ScaledGameWindow):
             res = g.result()
             self.record(res)
             a, b = me.sheet.total(), g.cpu.sheet.total()
-            self.say({"win": "你贏了！", "loss": f"{FRIEND}贏了，", "draw": "平手！"}[res] + f"　{a} : {b}（F2 新局）")
+            self.say({"win": "你贏了！", "loss": f"{FRIEND}贏了。", "draw": "平手！"}[res] + f"　你 {a} 分　{FRIEND} {b} 分（F2 新局）")
         elif me.rolls == 0:
             self.say(f"第 {len(me.sheet.filled) + 1} 回合：按「擲骰」（空白鍵）。")
         elif me.rolls < 3:
-            self.say(f"擲了 {me.rolls} 次：點骰子留著，再擲；或在右邊選一格填分。")
+            self.say(f"擲了{'一' if me.rolls == 1 else '兩'}次：點骰子留著，再擲；或在右邊選一格填分。")
         else:
-            self.say("擲完 3 次了：在右邊選一格填分。")
+            self.say("擲完三次了：在右邊選一格填分。")
+
+    def roll_once(self) -> None:
+        """按鈕、空白鍵：骰子還在滾時不算，連點或按住不會白白用掉一次。"""
+        if not self.rolling:
+            self.roll()
 
     def roll(self) -> None:
         if self.game.over or not self.game.me.roll():
@@ -154,9 +167,9 @@ class DicePokerWindow(ScaledGameWindow):
                 self._text(x + 34, y + 86, "留著", 11.5, "#ffd76a", bold=True)
             self.hit(x, y, x + 68, y + 96, lambda i=i: self.toggle(i))
         ready = left > 0 and not g.over
-        game_art.button(self, 151, 236, 200, 58, f"擲骰（剩 {left} 次）" if ready else "選一格填分", 14, ready)
+        game_art.button(self, 151, 236, 200, 58, f"擲骰（剩 {left} 次）" if ready else "打完了" if g.over else "選一格填分", 14, ready)
         if ready:
-            self.hit(151, 236, 351, 294, self.roll)
+            self.hit(151, 236, 351, 294, self.roll_once)
         self._friend()
         self._score_sheet()
 
@@ -173,7 +186,8 @@ class DicePokerWindow(ScaledGameWindow):
             game_table.button(self, 316 + k * 72, 408, 68, 32, name, lambda key=key: self.set_level(key), on=key == self.level, size=10.5)
         self.cv.create_line(46, 450, 456, 450, fill="#dccdaa")
         if not g.cpu_log:
-            self._text(251, 526, f"你先擲。填完一格，就換{FRIEND}。", 13, _QUIET)
+            self._text(251, 526, LINES[self.game_id]["first"] if self.coach.on else f"你先擲。填完一格，就換{FRIEND}。", 12.5 if self.coach.on else 13,
+                       _INK if self.coach.on else _QUIET)
             return
         cat, dice, points = g.cpu_log[-1]
         for i, d in enumerate(dice):
@@ -199,6 +213,8 @@ class DicePokerWindow(ScaledGameWindow):
                 cv.create_line(x0 + 16, y, x1 - 16, y, fill="#dccdaa")
             name = {"bonus": "上半部滿 63 分，加 35 分", "total": "總分"}.get(cat, dp.CAT_NAME.get(cat, cat))
             self._text(x0 + 20, mid, name, 14 if total else 11 if cat == "bonus" else 13, bold=total, anchor="w")
+            if cat in ABOUT:
+                self._text(x0 + 74, mid + 1, ABOUT[cat], 9.5, _QUIET, anchor="w")
             for x, player in ((mine, me), (theirs, g.cpu)):
                 sheet = player.sheet
                 if cat == "bonus":

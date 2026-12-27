@@ -169,6 +169,15 @@ def move_window(hwnd: int, x: int, y: int) -> bool:
         return False
 
 
+def button_down() -> bool:
+    """滑鼠左鍵（左撇子是右鍵）現在按著；查不到當作按著。"""
+    u = _user32()
+    try:
+        return bool(u.GetAsyncKeyState(2 if u.GetSystemMetrics(23) else 1) & 0x8000) if u else True
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def cursor_pos() -> Optional[tuple]:
     try:
         import ctypes

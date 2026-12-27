@@ -62,15 +62,20 @@ def test_xiangqi_checkmate_and_undo():
 
 
 def test_xiangqi_ai_levels():
+    """普通 2026-12-27 放軟成中間一級：不是每局都贏簡單，但要明顯贏；困難明顯贏普通。"""
     def match(red, black, seed):
         g = xq.Game(rng=random.Random(seed))
         lv = {xq.RED: red, xq.BLACK: black}
-        for _ in range(160):
-            if g.over:
-                break
+        while not g.over:
             g.play(g.suggest(lv[g.turn]))
         return g.winner
-    assert match("normal", "easy", 1) == xq.RED and match("easy", "normal", 2) == xq.BLACK
+
+    def ladder(strong, weak, games):
+        out = [match(strong, weak, n) if n % 2 else -match(weak, strong, n) for n in range(games)]
+        return out.count(xq.RED), out.count(xq.BLACK)
+    won, lost = ladder("normal", "easy", 10)
+    assert won >= 7 and lost <= 2
+    assert ladder("hard", "normal", 3)[0] == 3
 
 
 # ── 麻將 ──────────────────────────────────────────────────────────────

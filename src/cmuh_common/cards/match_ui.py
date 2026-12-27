@@ -42,6 +42,11 @@ class Rounds:
     def _say(self, p: int, what: str, chance: float = 1.0) -> bool:
         return self.talk.say(p, NAMES[p], what, chance)
 
+    @property
+    def learning(self) -> bool:
+        """第一次玩的第一局：先不提加碼，第二局再說。"""
+        return self._win.coach.on and self.match.number == 1                # type: ignore[no-any-return]
+
     # ── 電腦 ──
     def think(self, p: int) -> bool:
         """出牌之前：加碼或收手。做了就回 True，下一步才出牌。"""
@@ -122,7 +127,8 @@ class Rounds:
 
     def advice(self) -> str:
         """提示：先看要不要收手；要加碼的話，附在出牌的建議後面。"""
-        return players.stakes(self.match, self._win.game, 0)
+        what = players.stakes(self.match, self._win.game, 0)
+        return "" if what == "raise" and self.learning else what
 
     # ── 一局、一場結束 ──
     def settle(self) -> None:
@@ -215,7 +221,7 @@ class Rounds:
             return
         if match.times > 1:
             cv.create_text(wide / 2 + 232, 218, text=f"×{match.times}", fill=_GOLD, font=(font, win.fs(24), "bold"))
-        if 0 not in game.out and min(map(len, game.hands)) <= _CLOSE:
+        if 0 not in game.out and min(map(len, game.hands)) <= _CLOSE and not self.learning:
             gain, enough = self.worth()
             cv.create_text(wide / 2 + 232, 252, text=f"你先出完：+{gain} 分", fill="#fbf5e6", font=(font, win.fs(11), "bold"))
             if enough:
@@ -223,7 +229,7 @@ class Rounds:
         y = tall - 212
         if match.can_fold(game, 0):
             game_table.button(win, wide - 172, y, 144, 44, f"收手，付 {match.price(game, 0)} 分", self.fold, tone=game_table.WOOD, size=11)
-        elif match.can_raise(game, 0):
+        elif match.can_raise(game, 0) and not self.learning:
             game_table.button(win, wide - 172, y, 144, 44, "加碼 ×2", self.raise_stakes, tone=game_table.GOLD, on=True, size=11.5)
 
     def _standing(self) -> str:
@@ -248,10 +254,14 @@ class Rounds:
                 wins, losses = met[NAMES[p]]
                 note = f"對你 {losses} 勝 {wins} 負"
             rows.append(game_table.Standing(p, NAMES[p], note, match.changes[p], match.score[p]))
+        story = game_table.wrap(win, self.story(), 9.5, 410) if match.over and self.story() else ""                          # 打完三局：回顧寫在表裡，才不會被勝負卡蓋住
+        more = 15 * story.count("\n")
         bottom = game_table.standings(win, middle, 136, "三局打完" if match.over else f"第 {match.number} 局", rows,          # 打完三局：按鈕在勝負卡上
-                                      side=f"分數 ×{match.times}" if match.times > 1 else "", foot=0 if match.over else 54)
+                                      side=f"分數 ×{match.times}" if match.times > 1 else "", foot=more if match.over else 54)
+        if story:
+            win.cv.create_text(middle, bottom - 17 - more / 2, text=story, justify="center", fill="#8a7460", font=(game_table.FONT, win.fs(9.5)))
         if not match.over:
             game_table.button(win, middle - 82, bottom - 58, 164, 40, f"第 {match.number + 1} 局", self.next, tone=game_table.GOLD, on=True, size=12.5)
-        if self.story():
+        if self.story() and not match.over:
             win.cv.create_text(middle, bottom + 18, text=game_table.wrap(win, self.story(), 10.5, 600), anchor="n", justify="center", fill="#dfeae2",
                                font=(game_table.FONT, win.fs(10.5)))

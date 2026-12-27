@@ -112,6 +112,12 @@ def record(path: str, game_id: str, result: str) -> bool:
         return False
 
 
+def played(path: str, game_id: str) -> int:
+    """這個遊戲記過幾局（頭幾局多說一點怎麼玩；沒選過難度的從簡單開始）。檔案讀不到就當作玩過很多局。"""
+    data = _load(path)
+    return 999 if data is None else sum(_int(_d(data.get(game_id)).get(k)) for k in RESULTS)
+
+
 def streak(path: str, game_id: str) -> int:
     """目前的連勝數(讀不到就 0)。"""
     data = _load(path) or {}

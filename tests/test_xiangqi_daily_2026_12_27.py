@@ -348,7 +348,7 @@ def test_the_hint_against_the_computer_does_not_block(window, monkeypatch):
     w = window()
     asked = []
     monkeypatch.setattr(xq.Game, "suggest", lambda self, level=None: asked.append(self.level) or self.moves()[0])
-    for level, helper in (("easy", "normal"), ("best", "best")):
+    for level, helper in (("easy", "hard"), ("normal", "hard"), ("best", "best")):
         w.set_option(level=level)
         w.hint()
         assert w.thinking and w.hint_mv is None

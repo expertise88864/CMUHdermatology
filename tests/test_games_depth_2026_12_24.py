@@ -127,6 +127,7 @@ def test_gomoku_window_shows_it_and_replays_from_there(tk_root, tmp_path):
     from cmuh_common.gomoku.ui import GomokuWindow
     w = GomokuWindow(tk_root, stats_path=str(tmp_path / "gomoku_stats.json"), rng=random.Random(1))
     try:
+        w.set_option(level="normal")
         size, moves = lost_gomoku()
         for i in moves:
             assert w.game.play(i)
@@ -243,6 +244,7 @@ def test_winning_shows_the_feat_and_tells_the_pet(tk_root, tmp_path):
     fun_events.subscribe(listen := lambda kind, info: heard.append((kind, info.get("result"))))
     w = XiangqiWindow(tk_root, records_path=str(tmp_path / game_records.GENERIC_FILE), rng=random.Random(1))
     try:
+        w.set_option(level="normal")
         w.game.winner = xq.RED
         w._next()
         assert w.fx.badges == ["成就：將軍", "成就：運籌帷幄"] and heard == [("xiangqi", "win")]

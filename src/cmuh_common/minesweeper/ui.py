@@ -18,7 +18,7 @@ from typing import Any, Optional
 from .. import cardart, game_art, game_fx, game_table
 from .. import ui_theme as theme
 from ..game_review import Review
-from ..game_saves import Resumable
+from ..game_saves import Resumable, _store, saved
 from ..game_window import keep_buttons
 from . import engine, records, solver
 from .panel import Panel
@@ -33,6 +33,10 @@ ZOOM_DEFAULT = 1.3           # 預設比原本大 30%(使用者 2026-12-08:棋�
 DAILY = "daily"
 WAVE, WAVE_MS, WAVES = 10, 16, 12    # 一次翻開超過幾格就像水波一樣散開；每一圈隔多久、最多幾圈
 START = "左鍵翻開，右鍵插旗。第一下一定安全。"
+FIRST = "把沒有地雷的格子都翻開就贏。左鍵翻開，右鍵插旗，第一下一定安全。"
+READ = "數字是周圍 8 格有幾顆地雷。1 的旁邊只剩一格沒翻，那一格就是。"
+CHORD = "旗插對了以後，點旁邊的數字，其他格會一次翻開。"
+LEARNING = 2                  # 贏過這麼多局以前，多說一點
 NUM_COLORS = ("", "#2566a8", "#2f7d46", "#c4372e", "#3d3a8c", "#8a2f22", "#14808a", "#2b3036",
               "#6f7880", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#ba68c8", "#6a1b9a", "#4a148c",
               "#311b92")
@@ -147,16 +151,33 @@ class MinesweeperWindow(Resumable):
         return self.look["ground"]
 
     def set_mode(self, mode: str) -> None:
+        if mode == self.mode_id and self.progress():            # 點到已經選著的：正在玩的不動
+            return
+        daily, slot = self.mode_id == DAILY, f"{self.game_id}:{DAILY}" if mode == DAILY else self.game_id
+        if daily or mode == DAILY:                               # 每日挑戰和平常的各存一格：換過去時下到一半的接回來
+            self.save_progress()
+            row = dict(saved(self._saves)).get(slot) if self._saves else None
+            if row and row["state"].get("mode") == mode and self.load_slot(slot, row):
+                return
         self.mode_id = mode
         self.new_game()
 
     def set_size(self, diff: str) -> None:
+        if diff == self.diff_id and self.progress():
+            return
         self.diff_id = diff
         self.new_game()
 
     def set_no_guess(self, on: bool) -> None:
+        if on == self.no_guess and self.progress():
+            return
         self.no_guess = on
         self.new_game()
+
+    @property
+    def learning(self) -> bool:
+        """還沒贏過幾局：多說一點怎麼玩。"""
+        return self.stats.get("won", 0) < LEARNING
 
     def set_theme(self, theme_id: str) -> None:
         self.theme_id = theme_id
@@ -205,7 +226,7 @@ class MinesweeperWindow(Resumable):
         self.ended_secs = self._paused_at = None
         self.no_guess_ok = True
         self.rule_text = "今天每台電腦都是同一盤（中級、保證不用猜），第一次完成的時間列入紀錄。" if daily else mode.rule
-        self.say(START)
+        self.say(FIRST if self.learning else START)
         self._build_canvas()
         self._set_face("normal")
         self._update_counter()
@@ -673,6 +694,8 @@ class MinesweeperWindow(Resumable):
             self._mark(None, [])
             self._draw_cell(i)
             self._update_counter()
+            if self.learning and sum(map(bool, b.flags)) == 1:
+                self.say(CHORD)
 
     def _middle(self, e) -> None:
         b = self.board
@@ -750,7 +773,7 @@ class MinesweeperWindow(Resumable):
                     self.panel.render()
             else:
                 self._act(b.reveal(first))
-                self.say("" if ok else "這一盤找不到完全不用猜的排法，可能要猜一次。")
+                self.say("這一盤找不到完全不用猜的排法，可能要猜一次。" if not ok else READ if self.learning and b.mode.id == "classic" else "")
 
         self._poll_id = self.win.after(30, poll)
 
@@ -773,6 +796,19 @@ class MinesweeperWindow(Resumable):
     # ── 進度：雷在哪、開了哪些、插了哪些旗；每日挑戰自己一格 ──
     def save_slot(self) -> str:
         return f"{self.game_id}:{DAILY}" if self.daily_day else self.game_id
+
+    def load_slot(self, slot: str, row: Optional[dict] = None) -> bool:
+        """前幾天的每日挑戰下到一半：平常那一格空著就搬過去當一般的一局，不丟掉。"""
+        row = row or (dict(saved(self._saves)).get(slot) if self._saves else None)
+        if row is None:
+            return False
+        day = row["state"].get("day")
+        if day and day != self._today().isoformat() and self.game_id not in dict(saved(self._saves)):
+            state = row["state"] | {"day": "", "mode": "classic", "diff": "intermediate", "no_guess": True}
+            if _store(self._saves, self.game_id, row | {"note": str(row["note"]).replace("每日挑戰", "以前的每日挑戰"), "state": state}):
+                _store(self._saves, slot, None)
+                return False
+        return super().load_slot(slot, row)
 
     def play_daily(self) -> None:
         if self.daily_day == self._today().isoformat():

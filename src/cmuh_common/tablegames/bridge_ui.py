@@ -7,9 +7,11 @@
 from __future__ import annotations
 
 import random
-from typing import Optional
+import time
+from typing import Any, Optional
 
 from .. import cardart, game_art, game_table
+from ..cards.coach import Coach
 from ..cards.deck import Card
 from ..cards.flight import Flight
 from ..cards.players import FRIENDS
@@ -22,6 +24,7 @@ CW, CH = 62, 88
 AI_DELAY_MS = 450                                            # 出一張牌
 TRICK_MS = 950                                               # 一墩打完，看清楚是誰贏
 FAST_MS = 40                                                 # 「直接打完」
+TWICE_MS = 250                                               # 剛出一張牌，這麼短的時間內再點不算：連點不會多出一張
 
 
 class BridgeWindow(ScaledGameWindow):
@@ -34,23 +37,37 @@ class BridgeWindow(ScaledGameWindow):
     W, H = 1040, 720
     BG = cardart.TABLE
     FELT = True
+    TEXT = 1.12
+    MORE = True
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="橋牌", game_id="bridge", records_path=records_path)
         self.rng = rng or random.Random()
-        self.button("規則", lambda: self.show_text("橋牌規則", br.RULES))
         self.button("提示", self.hint)
-        self.button("下一副", self.new_deal)
         self.win.bind("<F2>", lambda _e: self.new_deal())
         self.dealer = 0
         self.total = [0, 0]
         self.flight = Flight(self)
         self._fast = False                                           # 你是夢家，按了「直接打完」
         self.advice: tuple = ()                                      # 提示：（叫什麼或出哪張,）
+        self._played = 0.0                                           # 你上一張牌是什麼時候出的
+        self.coach = Coach(self)
         self.new_deal()
+
+    def fill_more(self, menu: Any) -> None:
+        menu.add_command(label="換一副牌", accelerator="F2", command=self.new_deal)
+        menu.add_command(label="規則", command=lambda: self.show_text("橋牌規則", br.RULES))
+
+    def pause_clock(self, paused: bool) -> None:
+        """收起來時牌友也停手，叫回來再接著打。"""
+        if paused:
+            self.cancel()
+        elif self.game.phase != "over":
+            self._next()
 
     def new_deal(self) -> None:
         self.cancel()
+        self.coach.start()
         g = getattr(self, "game", None)
         going_on = any(self.total) or (g is not None and g.phase == "over" and self._touched is g)
         if g is not None and g.phase == "over":
@@ -75,7 +92,7 @@ class BridgeWindow(ScaledGameWindow):
         self._next()
 
     def progress_note(self) -> str:
-        return f"累計 南北 {self.total[0]}：東西 {self.total[1]}"
+        return f"累計 你們 {self.total[0]}：對方 {self.total[1]}"
 
     def _human_controls(self, p: int) -> bool:
         g = self.game
@@ -103,28 +120,39 @@ class BridgeWindow(ScaledGameWindow):
             if not self.recorded:
                 self.total[0] += ns
                 self.total[1] += ew
+            side = br.team(g.declarer)
+            need, got = g.contract[0] + 6, g.tricks_won[side]
+            told = (f"{('你們', '對方')[side]}叫 {br.bid_text(g.contract)}，要 {need} 墩，拿到 {got} 墩，{'做成了' if made else f'差 {need - got} 墩'}。"
+                    f"{f'你們 +{ns} 分' if ns else f'對方 +{ew} 分'}，累計 你們 {self.total[0]}：對方 {self.total[1]}")
             self.record(g.result())
-            lv, st = g.contract
-            side = "南北" if br.team(g.declarer) == 0 else "東西"
-            self.say(f"{side} {lv}{br.STRAINS[st]}：{'做成' if made else '沒做成'}（拿到 {g.tricks_won[br.team(g.declarer)]} 墩）"
-                     f"　這副 南北 {ns} : 東西 {ew}　累計 {self.total[0]} : {self.total[1]}（F2 下一副）")
+            self.say(f"{told}（F2 下一副）")
             self.render()
             return
         if g.phase == "bidding":
+            again = "四家都 Pass，重新發牌。" if g.passed_out and len(g.bids) < 4 else ""
             if g.turn == 0:
-                self.say("輪到你叫牌：點中間的叫品，或 Pass。")
+                self.say(f"{again}輪到你叫牌：點中間的叫品，或按 Pass。")
                 self.render()
                 return
-            self.say(f"{NAMES[g.turn]}（{br.SEATS[g.turn]}）叫牌中…")
+            self.say(f"{again}{NAMES[g.turn]}（{br.SEATS[g.turn]}）叫牌中…")
             self.later(AI_DELAY_MS, self._ai_bid)
             return
         if self._human_controls(g.turn):
-            who = "你" if g.turn == 0 else "夢家（北）"
-            self.say(f"輪到{who}出牌：點發亮的牌。")
+            who = "輪到你出牌：點" if g.turn == 0 else f"換{NAMES[2]}那一手，也由你出：點上面"
+            self.say(f"{who}發亮的牌。")
             self.render()
             return
         self.say(f"{NAMES[g.turn]}（{br.SEATS[g.turn]}）出牌中…" if g.declarer != 2 else f"你是夢家，{NAMES[2]}幫你們打。看著就好，也可以按「直接打完」。")
         self.later(FAST_MS if self._fast else TRICK_MS if not g.trick and g.last_trick else AI_DELAY_MS, self._ai_play)
+
+    def _fx_detail(self) -> str:
+        """卡片窄一點，兩行寫短的：要幾墩、拿到幾墩；這副和累計的分數。"""
+        g = self.game
+        if g.contract is None or g.declarer is None:
+            return ""
+        side, (ns, ew, _made) = br.team(g.declarer), g.score()
+        return (f"{('你們', '對方')[side]}叫 {br.bid_text(g.contract)} 要 {g.contract[0] + 6} 墩，拿到 {g.tricks_won[side]} 墩\n"
+                f"{f'你們 +{ns}' if ns else f'對方 +{ew}'}，累計 {self.total[0]}：{self.total[1]}")
 
     def finish_fast(self) -> None:
         """你是夢家：剩下的很快打完。"""
@@ -167,12 +195,20 @@ class BridgeWindow(ScaledGameWindow):
     def bid(self, b) -> None:
         g = self.game
         if g.phase == "bidding" and g.turn == 0 and g.bid(0, b):
+            self.coach.did()
             self.render()
             self._next()
+
+    def _pick(self, p: int, c: Card) -> None:
+        """點了一張牌。自己贏了一墩會馬上再輪到自己，連點的第二下不能算。"""
+        if (time.monotonic() - self._played) * 1000 >= TWICE_MS:
+            self.play(p, c)
 
     def play(self, p: int, c: Card) -> None:
         g = self.game
         if g.phase == "play" and g.turn == p and self._human_controls(p) and g.play(p, c):
+            self._played = time.monotonic()
+            self.coach.did()
             self.render()
             self._next()
 
@@ -212,7 +248,7 @@ class BridgeWindow(ScaledGameWindow):
             last = k == len(hand) - 1
             hinted = mine and self.advice == (c,)
             if c in legal:
-                cb = (lambda c=c, p=p: self.play(p, c))
+                cb = (lambda c=c, p=p: self._pick(p, c))
             elif mine:                                   # 不能出的牌也接住點擊,不會穿透到底下那張(外審第 2 輪)
                 cb = (lambda: self.say("這張現在不能出：有同花色要跟出同花色。"))
             else:
@@ -229,11 +265,12 @@ class BridgeWindow(ScaledGameWindow):
     def _hand_col(self, p: int, x: float, y0: float, up: bool) -> None:
         g = self.game
         for k, c in enumerate(g.hands[p]):
-            self._card(x, y0 + k * 24, c, up=up, small=.75)
+            self._card(x, y0 + k * 22, c, up=up, small=.75)
 
     def render_scene(self) -> None:
         cv, g, W, H = self.cv, self.game, self.W, self.H
         self.flight.begin(g)
+        self.coach.clear()
         dummy_up = g.dummy_visible
         north_up = dummy_up and g.dummy == 2                 # 夢家攤牌了才看得到
         gap = 42
@@ -243,7 +280,7 @@ class BridgeWindow(ScaledGameWindow):
         self._hand_col(3, W - 30 - CW * .75, 182, dummy_up and g.dummy == 3)
         for p, (x, y) in {0: (28, H - CH - 92), 1: (28, 124), 2: (W / 2 - 366, 46), 3: (W - 28 - SEAT_W, 124)}.items():
             role = "" if g.declarer is None else "　莊家" if p == g.declarer else "　夢家" if p == g.dummy else ""
-            game_table.seat(self, x, y, SEAT_W, p, NAMES[p], f"{br.SEATS[p]}{'　你的同伴' if p == 2 else ''}{role}",
+            game_table.seat(self, x, y, SEAT_W, p, NAMES[p], f"{br.SEATS[p]}{('　同伴' if role else '　你的同伴') if p == 2 else ''}{role}",
                             turn=g.phase != "over" and g.turn == p)
         # 中間
         cx, cy = W / 2, H / 2 - 10
@@ -252,12 +289,9 @@ class BridgeWindow(ScaledGameWindow):
             return
         if g.contract is None or g.declarer is None:
             return
-        lv, st = g.contract
-        game_art.draw_panel(self, cx + 190, cy - 116, 172, 66, "#1d5440", "#133c2d", "#5f9c80")
-        cv.create_text(cx + 276, cy - 96, text=f"合約 {lv}{br.STRAINS[st]}　莊家 {br.SEATS[g.declarer]}",
-                       fill="#ffe082", font=(FONT, self.fs(12), "bold"))
-        cv.create_text(cx + 276, cy - 71, text=f"墩數　南北 {g.tricks_won[0]}　東西 {g.tricks_won[1]}",
-                       fill="#ffffff", font=(FONT, self.fs(10)))
+        game_art.draw_panel(self, cx + 165, cy - 126, 254, 92, "#1d5440", "#133c2d", "#5f9c80")
+        for k, line in enumerate(self._target()):
+            cv.create_text(cx + 292, cy - 104 + k * 25, text=line, fill="#ffffff" if k else "#ffe082", font=(FONT, self.fs(10 if k else 12), "normal" if k else "bold"))
         shown = g.trick or (g.last_trick if g.phase == "over" or not g.trick else [])
         pos = {0: (cx - CW / 2, cy + 44), 1: (cx - CW * 1.75, cy - 24), 2: (cx - CW / 2, cy - 92),
                3: (cx + CW * .75, cy - 24)}
@@ -265,8 +299,22 @@ class BridgeWindow(ScaledGameWindow):
         for p, c in shown:
             self.flight.put(c, f"trick{p}", pos[p][0] + CW / 2, pos[p][1] + CH / 2, CW, CH, start=None if self.flight.dealt else home[p], flies=True)
             self._card(*pos[p], c, tag=f"trick{p}")
+        if g.phase == "play" and self._human_controls(g.turn):
+            self.coach.draw("play", cx, 516)
         if g.phase == "play" and g.declarer == 2 and not self._fast:
             game_table.button(self, W - 192, H - CH - 96, 164, 42, "直接打完", self.finish_fast, tone=game_table.GOLD, on=True, size=12)
+
+    def _target(self) -> tuple[str, str, str]:
+        """合約那塊板子的三行：王牌是哪個、莊家那邊要幾墩、另一邊再幾墩就擋下來。"""
+        g = self.game
+        assert g.contract is not None and g.declarer is not None
+        lv, st = g.contract
+        side, need = br.team(g.declarer), lv + 6
+        us, them = ("你們", "對方") if side == 0 else ("對方", "你們")
+        got, lost = g.tricks_won[side], g.tricks_won[1 - side]
+        return (f"合約 {br.bid_text(g.contract)}，{'沒有王牌' if st == br.NT else f'{br.STRAINS[st]} 是王牌'}",
+                f"{us}要 {need} 墩，拿到 {got} 墩" + ("，做成了" if got >= need else ""),
+                f"{them}拿到 {lost} 墩" + ("" if got >= need else "，擋下來了" if lost > 13 - need else f"，再 {14 - need - lost} 墩就擋下"))
 
     def _bidding(self, cx: float) -> None:
         """叫牌：上面是四家叫過的，下面是可以叫的。"""
@@ -295,6 +343,8 @@ class BridgeWindow(ScaledGameWindow):
         for k, (label, value) in enumerate((("大牌點", str(br.hcp(hand))), ("最長花色", f"{br.STRAINS[long]} {br.suit_len(hand, long)} 張"))):
             cv.create_text(cx + 173, 378 + k * 58, text=label, fill="#c4dccf", font=(FONT, self.fs(9.5)))
             cv.create_text(cx + 173, 400 + k * 58, text=value, fill="#ffffff", font=(FONT, self.fs(14), "bold"))
+        if len(g.bids) <= 8:                                 # 蓋在還沒寫到的那兩排上
+            self.coach.draw("bid", cx, top + 84)
 
     def scene_ready(self) -> None:
         """剛出的牌從那一家飛到桌上，手牌自己靠攏。"""

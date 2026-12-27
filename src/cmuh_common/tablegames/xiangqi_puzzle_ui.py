@@ -148,6 +148,9 @@ class Endgame:
         if self.sel is not None and (self.sel, i) in xq.legal_moves(play.board, xq.RED):
             self.move((self.sel, i))
             return
+        if self.sel is not None and (why := xq.why_not(play.board, (self.sel, i))):
+            w.say(why)
+            return
         self.sel = i if play.board[i] > 0 else None
         w.render()
 

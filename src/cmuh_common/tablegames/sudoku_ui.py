@@ -11,7 +11,7 @@ import random
 from datetime import date
 from typing import Any, Callable, Optional
 
-from .. import game_art, game_table
+from .. import game_art, game_records, game_table
 from ..game_window import FONT
 from . import puzzle_month, sudoku
 from .puzzle_store import PuzzleStore
@@ -29,7 +29,7 @@ _ASK, _AROUND, _GLOW = "#f6dc9a", "#fbf3dd", "#bfe0c4"
 
 class SudokuWindow(PuzzleWindow):
     SAVE_TYPES = (sudoku.Game,)
-    CATCH_UP = (PAST,)
+    CATCH_UP, LATE, NAMES = (PAST,), {"daily": PAST}, NAMES
     FX_TITLES = {"win": "完成！"}
     FX_AGAIN = "再來一題"
     game: sudoku.Game
@@ -45,6 +45,7 @@ class SudokuWindow(PuzzleWindow):
         self.rng = rng or random.Random()
         self._today = today
         self.store = PuzzleStore(store_path)
+        self.learning = not game_records.played(records_path, "sudoku")       # 第一題還沒解開：右邊寫怎麼玩
         self.button("規則", lambda: self.show_text("數獨規則", sudoku.RULES))
         self.button("填筆記", self.fill_notes)
         self.button("提示", self.hint)
@@ -72,6 +73,7 @@ class SudokuWindow(PuzzleWindow):
         self._open(mode, self._today().isoformat() if mode == "daily" else "")
 
     def _open(self, mode: str, day: str) -> None:
+        self.opening(mode, day)
         self.mode, self.day = mode, day
         self.game = sudoku.Game(*(sudoku.daily(day) if day else sudoku.generate(mode, random.Random(self.rng.randrange(1 << 30)))))
         self._fresh()
@@ -94,7 +96,7 @@ class SudokuWindow(PuzzleWindow):
         self.save_progress()
         self.close_month()
         key = day.isoformat()
-        if (self.mode, self.day) == (PAST, key) or (self.load_slot("sudoku:past") and self.day == key):
+        if (self.mode, self.day) == (PAST, key) or self.resume_day(PAST, key):
             self.render()
             return
         self._open(PAST, key)
@@ -108,7 +110,7 @@ class SudokuWindow(PuzzleWindow):
 
     def progress_note(self) -> str:
         left = self.game.grid.count(0)
-        return f"{NAMES[self.mode]}，還有 {left} 格"
+        return f"{self.title()}，還有 {left} 格"
 
     def _tick(self) -> None:
         g = self.game
@@ -116,7 +118,7 @@ class SudokuWindow(PuzzleWindow):
         if self.day and self.store.day_done("sudoku", self.day) is not None:
             txt += "　（這一題已經完成過）"
         if self.done_secs is None:
-            self.say(txt)
+            self.say(txt + self.extra_words())
             self.later(1000, self._tick)
 
     # ── 動作 ──
@@ -212,6 +214,7 @@ class SudokuWindow(PuzzleWindow):
             self.done_secs = self.secs()
             self.cancel()
             self.record("win")
+            self.learning = False
             text = f"完成！用時 {self.clock_text()}"
             if self.day:
                 self.store.mark_day("sudoku", self.day)
@@ -231,11 +234,13 @@ class SudokuWindow(PuzzleWindow):
     def _month(self) -> None:
         month, today, store = self.month or self._today(), self._today(), self.store
 
+        half = self.half_done(PAST)
+
         def cell(day: date) -> puzzle_month.Cell:
             key = day.isoformat()
             secs = store.daily_time("sudoku", key)
             done = f"{int(secs) // 60}:{int(secs) % 60:02d}" if secs else "完成" if store.day_done("sudoku", key) is not None else ""
-            return puzzle_month.Cell(done=done)
+            return puzzle_month.Cell(puzzle_month.HALF if key in half and not done else "", done)
         puzzle_month.draw(self, puzzle_month.Sheet(24, 18, 604, 600, 20, ("#ffffff", "#f6f9fb", "#c3d0da"), game_table.BLUE), month, today, cell,
                           lambda done: f"做完 {done} 題，沒做的隨時可以補", self.turn_page, self.open_day)
         px, tone = 652, game_table.BLUE
@@ -318,7 +323,7 @@ class SudokuWindow(PuzzleWindow):
             left = n - g.grid.count(v)
             game_table.button(self, px + c * 91, 194 + r * tall, 82, tall - 8, str(v), lambda v=v: self.put(v), tone=tone, size=19,
                               small=f"剩 {left}" if left > 0 else "填完了", ink="#235a8c" if left > 0 else "#a9b7c3")
-        game_table.button(self, px, 392, 82, 40, "復原", self.undo if self._past else None, tone=tone)
+        game_table.button(self, px, 392, 82, 40, "復原", self.undo if self._past or self._aside else None, tone=tone)
         game_table.button(self, px + 91, 392, 82, 40, "清除", lambda: self.put(0), tone=tone)
         game_table.button(self, px + 182, 392, 82, 40, "筆記：開" if self.notes_mode else "筆記：關", self.toggle_notes, tone=tone, on=self.notes_mode)
         if self.clue:
@@ -337,6 +342,12 @@ class SudokuWindow(PuzzleWindow):
         if self.day and self.mode == PAST:
             cv.create_text(px, y, anchor="w", text=f"補做 {int(self.day[5:7])} 月 {int(self.day[8:])} 日的題目", fill="#22303c", font=(FONT, self.fs(11), "bold"))
             y += 26
+        if self.learning:
+            n = self.game.shape.n
+            game_table.heading(self, px, y, "怎麼玩", game_table.BLUE)
+            cv.create_text(px, y + 16, anchor="nw", fill="#546e7a", font=(FONT, self.fs(11)), text=game_table.wrap(
+                self, f"每一列、每一行、每個粗框，1 到 {n} 都剛好各一次。點一個空格，再按上面的數字；鍵盤也可以。" + ("第一次玩可以先試 6×6，兩分鐘一題。" if n == 9 else ""), 11, 264))
+            return
         needed = self._needed()
         game_table.heading(self, px, y, "這一題會用到", game_table.BLUE)
         for way in [w for w in sudoku.WAYS if w in needed][-2:]:                # 最難的兩種

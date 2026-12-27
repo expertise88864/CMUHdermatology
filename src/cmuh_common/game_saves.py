@@ -68,7 +68,8 @@ def _load(path: str) -> Optional[dict]:
     return data if isinstance(data, dict) else {}
 
 
-#: 從月曆補做以前某一天的題目（`PuzzleWindow.CATCH_UP`）：存著的 `day` 是那一天，過了今天還能接著做
+#: 從月曆補做以前某一天的題目（`PuzzleWindow.CATCH_UP`）：存著的 `day` 是那一天，過了今天還能接著做。
+#: 後面接日期，一天一格（`sudoku:past:2026-12-26`）；沒有日期的是舊版存的
 CATCH_UP = ("sudoku:past", "nonogram:p10", "nonogram:p15")
 
 
@@ -119,6 +120,8 @@ class Resumable:
     _saved_text = ""
     _touched: Any = None
     _save_job: Optional[str] = None
+    _aside: Optional[dict] = None                   # 開新局之前下到一半的那一局
+    _put_by: Any = None                             # 上面那一份是哪一局的
 
     # ── 子類別可以改的 ──
     def save_slot(self) -> str:
@@ -203,6 +206,35 @@ class Resumable:
         if slot != self.save_slot():
             self.save_progress()
             self.load_slot(slot)
+
+    # ── 按錯「新局」拿得回來 ──
+    def set_aside(self) -> None:
+        """要開新的一局了：下到一半的這一局先留著。改難度這類設定要在改之前叫，同一局只留第一次。"""
+        game = getattr(self, "game", None)
+        if game is None or game is self._put_by:
+            return
+        self._put_by = game
+        try:
+            if self.worth_keeping():
+                self._aside = self.progress() or self._aside
+        except Exception:  # noqa: BLE001 — 留不住也要能開新局
+            logging.warning("[小遊戲進度] 這一局留不住", exc_info=True)
+
+    def worth_keeping(self) -> bool:
+        """只有電腦先走了一步的不算下過。"""
+        return True
+
+    def bring_back(self) -> bool:
+        """新的一局還沒動：回到開新局之前那一局。沒有可以回去的是 False。"""
+        state, self._aside = self._aside, None
+        if state is None:
+            return False
+        try:
+            self.restore(state)
+        except Exception:  # noqa: BLE001
+            logging.warning("[小遊戲進度] 回不去上一局", exc_info=True)
+            return False
+        return True
 
     # ── 存 ──
     def touch(self) -> None:

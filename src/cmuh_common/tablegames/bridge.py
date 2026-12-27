@@ -105,9 +105,9 @@ class Game:
             else:
                 break
         if len(self.bids) >= 4 and passes == 4 and self.highest() is None:
-            self.passed_out = True                       # 四家 pass:重發
             self.dealer = (self.dealer + 1) % 4
             self._deal()
+            self.passed_out = True                       # 四家 pass:重發(要在發牌之後記,發牌會清掉)
             return True
         if self.highest() is not None and passes == 3:
             self._start_play()

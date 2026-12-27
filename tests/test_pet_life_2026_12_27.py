@@ -251,6 +251,16 @@ def test_a_caught_ball_comes_back_once_it_knows_how(ctl, clock):
         ctl.remove_ball()
 
 
+def test_hide_and_seek_ends_without_a_word_when_clinic_starts(ctl, clock):
+    v = ctl.views[1]
+    ctl.start_hide(v)
+    ctl._go_quiet(NOON)
+    assert ctl.hide is None and v.hide_depth == 0 and v.state == "idle"
+    ctl.HIDE_SECS = 1
+    run(ctl, clock, 4)
+    assert not v.bubbles and not v.bubble_text
+
+
 def test_after_clinic_it_offers_a_toy_and_a_click_starts_the_game(ctl, clock):
     v = ctl.views[1]
     ctl._offer_soon()

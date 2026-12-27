@@ -5,9 +5,10 @@
 from __future__ import annotations
 
 import zlib
+from datetime import date
 from typing import NamedTuple
 
-from .lines import HABIT
+from .lines import GLAD, HABIT
 
 
 class Nature(NamedTuple):
@@ -18,6 +19,11 @@ class Nature(NamedTuple):
     glad: str               # 你做了牠最喜歡的事時說的話
     lines: tuple[str, ...]
     pace: float = 1.0       # 每個動作之間停多久
+
+    def glad_on(self, day: date) -> str:
+        """這一天說哪一句：一天換一句，連著幾天不會一樣。"""
+        rows = GLAD[self.id]
+        return rows[day.toordinal() % len(rows)]
 
 
 NATURES = (

@@ -87,6 +87,28 @@ def beats(new, old) -> bool:
     return nk == ok and nv > ov
 
 
+def why_not(game: "Game", cards) -> str:
+    """選起來的這幾張為什麼不能出，一句話；能出是空的。"""
+    cards = list(cards)
+    if not cards:
+        return "先點牌選起來，再按「出牌」。"
+    kind = classify(cards)
+    if kind is None:
+        return ("這兩張點數不一樣，不是對子。" if len(cards) == 2 else "這五張湊不成順子、葫蘆、鐵支或同花順。" if len(cards) == 5
+                else "只能出一張、一對，或五張。")
+    if game.first and START not in cards:
+        return "第一手要包含梅花 3。"
+    if game.last is not None:
+        there, _who, old = game.last
+        if len(cards) != len(there):
+            return f"桌上是{KIND_NAME[old[0]]}，你也要出 {len(there)} 張。"
+        if not beats(kind, old):
+            if len(cards) == 5:
+                return f"{KIND_NAME[kind[0]]}比不過桌上的{KIND_NAME[old[0]]}。" if kind[0] != old[0] else f"桌上的{KIND_NAME[old[0]]}比較大。"
+            return f"沒有比桌上的 {max(there, key=value)} 大。"
+    return "" if game.legal(game.turn, cards) else "現在不能出這幾張。"
+
+
 def combos(hand) -> list:
     """手上所有合法牌型(單張、對子、五張)。"""
     hand = sorted(hand, key=value)

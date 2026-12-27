@@ -23,6 +23,7 @@ GROUPS = (("牌類", ("bigtwo", "pickred", "sevens", "mahjong", "bridge")),
           ("故事與運氣", ("dinner", "romance", "dicepoker")))
 MORE = ("deduction", "colorcard", "slots")                      # 平常收在最下面的「更多遊戲」（使用者 2026-12-27）
 _LOOK_EVERY_MS = 3000
+_REST_MS = 10                                                   # 上半頁出來後，隔多久放下面的遊戲
 _RESUME_MOST = 3
 _STRIP_DAYS = 14                                                # 今日挑戰下面那排小格：最近兩週
 _FILLED = ("#EFEDEA", "#CFE2D4", "#9CC7A8", "#62A678", "#2E7D46")      # 那天做完 0～4 題
@@ -83,6 +84,9 @@ class LeisurePage(ScrollArea):
         self._games = Launcher(parent, self._changed)
         self._timer = ""
         self._seen: Any = None
+        self._playing: set[str] = set()
+        self._records: dict[str, str] = {}
+        self._wins: dict[str, int] = {}
         body = self.body
         PetCard(body, fonts, pet, shown, on_toggle).pack(fill="x")
 
@@ -101,35 +105,55 @@ class LeisurePage(ScrollArea):
             side="left", padx=(fonts.px(12), 0), pady=(fonts.px(3), 0))
         ttk.Button(head, text="戰績與成就", command=self._show_records).pack(side="right")
         self._tiles: dict[str, GameTile] = {}
+        self._waiting = [game_id for _title, group in GROUPS for game_id in group]      # 小圖還沒放上去的
+        self._rest = ttk.Frame(body, height=fonts.px(900))      # 先留位置，捲軸才不會跳
+        self._rest.pack(fill="x")
+        self._show()                                    # 先填好再排版面，只要排一次
+        self.follow_wheel()
+        self._soon = self.after_idle(self._first_look)
+        self.bind("<Map>", lambda _e: self._look())
+        self.bind("<Destroy>", lambda e: self._leave() if e.widget is self else None)
+
+    # ── 一開始看到的先畫，下面的遊戲接著放 ──
+    def _first_look(self) -> None:
+        self.update_idletasks()
+        self._soon = self.after(_REST_MS, self._add_games)
+
+    def _leave(self) -> None:
+        self._stop()
+        self.after_cancel(self._soon)
+
+    def _add_games(self) -> None:
+        fonts = self._fonts
         for title, group in GROUPS:
-            ttk.Label(body, text=title, font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(
+            ttk.Label(self._rest, text=title, font=fonts.get(13), foreground=theme.MUTED, padding=0).pack(
                 anchor="w", pady=(fonts.px(14), fonts.px(6)))
-            self._grid(body, group).pack(fill="x")
-        more = ttk.Frame(body)
+            grid = _TileGrid(self._rest, fonts.px(172), fonts.px(12))
+            self._fill_grid(grid, group)
+            grid.pack(fill="x")
+        more = ttk.Frame(self._rest)
         more.pack(fill="x", pady=(fonts.px(16), 0))
         self._more = ttk.Button(more, command=self._toggle_more)
         self._more.pack(anchor="w")
-        self._more_grid = self._grid(more, MORE)
+        self._more_grid = _TileGrid(more, fonts.px(172), fonts.px(12))      # 打開才放遊戲進去
         self._toggle_more(False)
-        _pictures_row(body)
-        self.follow_wheel()
-        self._waiting = list(self._tiles)
-        self.after(30, self._next_picture)              # 還沒打開這一頁也先畫，打開時就都有了
-        self.bind("<Map>", lambda _e: self._look())
-        self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
+        _pictures_row(self._rest)
+        self._next_picture()
 
-    def _grid(self, parent: ttk.Frame, group: tuple[str, ...]) -> _TileGrid:
-        fonts = self._fonts
-        grid = _TileGrid(parent, fonts.px(172), fonts.px(12))
+    def _fill_grid(self, grid: _TileGrid, group: tuple[str, ...]) -> None:
         for game_id in group:
-            self._tiles[game_id] = tile = GameTile(grid, fonts, GAMES[game_id].name, lambda g=game_id: self._games.open(g))
+            self._tiles[game_id] = tile = GameTile(grid, self._fonts, GAMES[game_id].name, lambda g=game_id: self._games.open(g))
             grid.add(tile)
-        return grid
+            self._write_note(game_id)
 
     def _toggle_more(self, show: bool | None = None) -> None:
         show = not self._more_grid.winfo_manager() if show is None else show
         self._more.configure(text="收起" if show else f"更多遊戲（{len(MORE)}）")
         if show:
+            if MORE[0] not in self._tiles:
+                self._fill_grid(self._more_grid, MORE)
+                for game_id in MORE:
+                    self._put_picture(game_id)
             self._more_grid.pack(fill="x", pady=(self._fonts.px(10), 0))
         else:
             self._more_grid.pack_forget()
@@ -152,14 +176,16 @@ class LeisurePage(ScrollArea):
         """小圖分批放，一次最多忙 15 毫秒左右，畫面不會卡住。"""
         end = time.monotonic() + 0.015
         while self._waiting and self.winfo_exists():
-            game_id = self._waiting.pop(0)
-            try:
-                self._tiles[game_id].picture(picture_store.picture(game_id, self._fonts.factor * 0.94, _drawn))
-            except Exception:  # noqa: BLE001 — 少一張圖還是可以玩
-                logging.warning("[休閒模式] %s 的小圖畫不出來", game_id, exc_info=True)
+            self._put_picture(self._waiting.pop(0))
             if time.monotonic() > end:
-                self.after(5, self._next_picture)
+                self._soon = self.after(5, self._next_picture)
                 return
+
+    def _put_picture(self, game_id: str) -> None:
+        try:
+            self._tiles[game_id].picture(picture_store.picture(game_id, self._fonts.factor * 0.94, _drawn))
+        except Exception:  # noqa: BLE001 — 少一張圖還是可以玩
+            logging.warning("[休閒模式] %s 的小圖畫不出來", game_id, exc_info=True)
 
     def _changed(self) -> None:
         if self.winfo_exists():
@@ -182,7 +208,7 @@ class LeisurePage(ScrollArea):
         now = datetime.now()
         today = date.today().isoformat()
         saves = [(slot, row) for slot, row in game_saves.saved(get_conf_path(game_saves.FILE))
-                 if slot.split(":")[0] in GAMES and (slot in game_saves.CATCH_UP or row["state"].get("day") in (None, "", today))]
+                 if slot.split(":")[0] in GAMES and (slot.startswith(game_saves.CATCH_UP) or row["state"].get("day") in (None, "", today))]
         resume = [(slot, GAMES[slot.split(":")[0]].name, str(row["note"]), ago(row["at"], now)) for slot, row in saves[:_RESUME_MOST]]
         halfway = {slot for slot, _row in saves}
         history = game_records.daily_history(get_conf_path)
@@ -195,11 +221,17 @@ class LeisurePage(ScrollArea):
         self._fill_resume(resume)
         self._fill_daily(daily, history)
         self._fill_strip(history)
-        playing = {slot.split(":")[0] for slot in halfway}
-        for game_id, tile in self._tiles.items():
-            tile.note(("看到一半" if game_id == "romance" else "下到一半") if game_id in playing else records.get(game_id) or GAMES[game_id].note, game_id in playing,
-                      game_feats.DAN_NAMES[game_feats.dan(game_id, wins.get(game_id, 0))])
-        self.follow_wheel()
+        self._playing, self._records, self._wins = {slot.split(":")[0] for slot in halfway}, records, wins
+        for game_id in self._tiles:
+            self._write_note(game_id)
+        for rows in (self._resume, self._daily):
+            self.follow_wheel(rows)
+
+    def _write_note(self, game_id: str) -> None:
+        playing = game_id in self._playing
+        halfway = "看到一半" if game_id == "romance" else "下到一半"
+        self._tiles[game_id].note(halfway if playing else self._records.get(game_id) or GAMES[game_id].note, playing,
+                                  game_feats.DAN_NAMES[game_feats.dan(game_id, self._wins.get(game_id, 0))])
 
     def _fill_resume(self, rows: list[tuple[str, str, str, str]]) -> None:
         _clear(self._resume)
@@ -328,6 +360,8 @@ class GameTile(ttk.Frame):
 
     def picture(self, image: Any) -> None:
         from PIL import ImageTk
+        if image.mode == "RGBA" and image.getextrema()[3][0] == 255:
+            image = image.convert("RGB")                    # 沒有透明的地方：不透明的圖 Tk 畫得快很多
         self._photo = ImageTk.PhotoImage(image, master=self)
         self._picture.configure(image=self._photo)
 

@@ -1,4 +1,4 @@
-"""象棋的電腦：四種難度怎麼選步（2026-12-27：難的不能白送子，簡單的不能一面倒）。
+"""象棋的電腦：四種難度怎麼選步（2026-12-27：難的不能白送子，簡單的不能一面倒，普通是中間那一級）。
 
 `Search` 在同一個盤面上走一步、退一步，不複製盤面；由淺到深一層一層看，時間到了就用上一層的結果。看到最後一層時把吃子算完，
 不會把「吃得到、但馬上被吃回去」當成賺到。子力和位置的分數是自己訂的。
@@ -18,6 +18,9 @@ _WORTH = {KING: 0, ADVISOR: 200, ELEPHANT: 200, HORSE: 420, ROOK: 950, CANNON: 4
 _DEEPEST = 40
 #: 高手每一步最多想幾秒、最多看幾步
 BEST_S, BEST_DEPTH = 1.2, 12
+AGAIN = 100                                             # 普通不愛走回下過的盤面，免得兩邊來來去去變成和局
+PLACE = .3                                              # 普通多半這樣看：站得好不好只算三成（站得太好會連連將軍，新手擋不住）
+ENOUGH = .55                                            # 時間用掉這麼多還沒看完的那一層，多半看不完：不看了，早點走
 
 
 class _Late(Exception):
@@ -64,6 +67,7 @@ class Search:
         self.key = self._hash(self.b, side)
         self.seen = {self._hash(old, turn) for old, turn in past}
         self.seen.add(self.key)                                 # 走回現在這個盤面也是和棋
+        self.seconds = seconds
         self.end = time.monotonic() + seconds if seconds else 0.0
         self.most, self.nodes = nodes, 0
         self.table: dict[int, tuple] = {}                       # 盤面 → (看了幾層, 種類, 分數, 最好的一步)
@@ -215,6 +219,16 @@ class Search:
         self._back(mv, taken, key, value)
         return got
 
+    def next_only(self, mv: tuple) -> float:
+        """只看這一步和對方下一步最多能吃掉什麼，不算換子換到最後；會覺得有保護的子也有危險。"""
+        key, value, s = self.key, self.value, self.side
+        taken = self._go(mv)
+        won = _WORTH[abs(taken)] if taken else 0
+        got = won + ((self.value - value) * s - won) * PLACE - .9 * max((_WORTH[abs(self.b[to])] for _f, to in xq.legal_moves(self.b, -s) if self.b[to]), default=0)
+        got -= AGAIN if self.key in self.seen else 0
+        self._back(mv, taken, key, value)
+        return got
+
     def best(self, moves: list, deepest: int) -> tuple[int, tuple]:
         """由淺到深，回傳 (分數, 最好的一步)；時間到就用上一層的。"""
         order, answer = list(moves), (0, moves[0])
@@ -237,7 +251,7 @@ class Search:
                         answer = got, mv
                 order.remove(now)
                 order.insert(0, now)
-                if abs(alpha) > _SURE:
+                if abs(alpha) > _SURE or (self.end and time.monotonic() > self.end - self.seconds * (1 - ENOUGH)):
                     break
         except _Late:
             self.b[:], self.key, self.value, self.seen = board, key, value, seen
@@ -249,9 +263,10 @@ class Search:
 class Style(NamedTuple):
     looks: tuple[float, ...]                            # 這一步往下看 0、1、2……步的機會：看 0 步就是沒注意到對方會吃回來
     near: int                                           # 差這麼多分以內的都可能走（一個兵約 100）
+    plain: float = 0                                    # 只看「吃到什麼、下一步會被吃什麼」的機會（`Search.next_only`）：不會白送子，但不會算換子
 
 
-STYLES = {"easy": Style((.03, .27, .7), 35), "normal": Style((0, .05, .5, .45), 22), "hard": Style((0, 0, 0, .5, .5), 12)}
+STYLES = {"easy": Style((.3, .5, .2), 70), "normal": Style((0, .6, .4), 40, .9), "hard": Style((0, 0, 0, .5, .5), 12)}
 
 
 def choose(game: xq.Game, level: str) -> tuple | None:
@@ -267,6 +282,24 @@ def choose(game: xq.Game, level: str) -> tuple | None:
     depth = rng.choices(range(len(style.looks)), style.looks)[0]
     if not depth:
         return max(moves, key=search.glance)
+    if style.plain:
+        moves = [mv for mv in moves if not _mated_next(game.board, mv, game.turn)] or moves
+        if rng.random() < style.plain and not any(_mates(game.board, mv, game.turn) for mv in moves):
+            worth = {mv: search.next_only(mv) for mv in moves}
+            top = max(worth.values())
+            return rng.choice([mv for mv in moves if worth[mv] >= top - style.near])
     ranked = search.rank(moves, depth, style.near)
     top = ranked[0][0]
     return rng.choice([mv for value, mv in ranked if value == top or top < _SURE])
+
+
+def _mates(board: list, mv: tuple, side: int) -> bool:
+    """`side` 走 `mv` 是不是就將死對方。"""
+    after = xq.apply(board, mv)
+    return xq.in_check(after, -side) and not xq.legal_moves(after, -side)
+
+
+def _mated_next(board: list, mv: tuple, side: int) -> bool:
+    """`side` 走了 `mv` 之後，對方有沒有一步就將死。"""
+    after = xq.apply(board, mv)
+    return any(_mates(after, reply, -side) for reply in xq.legal_moves(after, -side))

@@ -24,6 +24,7 @@ EDGE = {15: 36, 19: 30}                      # 第一條線離棋盤邊多遠
 PANEL_X, PANEL_W = 650, 286
 _LIGHT, _QUIET = "#fbf3e2", "#d9c7a8"          # 深木桌上的字
 TWO_PLAYER = "two"
+LEARNING = 2                                   # 記過這麼多局以前，多說一點
 FRIEND, _FACE = FRIENDS[0].name, 1                # 對手是阿急
 OPPONENTS = {"easy": "簡單", "normal": "普通", "hard": "困難", TWO_PLAYER: "兩人"}
 SIDES = {engine.BLACK: "黑，先下", engine.WHITE: "白，後下"}
@@ -64,7 +65,7 @@ class GomokuWindow(ScaledGameWindow):
         self.stats, self._can_save = records.load(stats_path)
         prefs = self.stats.get("prefs") if isinstance(self.stats.get("prefs"), dict) else {}
         # 這一局的設定；改了就開新的一局(棋子的樣子不用)
-        self.level: str = _pick(OPPONENTS, prefs.get("opponent"), "normal")
+        self.level: str = _pick(OPPONENTS, prefs.get("opponent"), "easy")
         self.human: int = _pick(SIDES, prefs.get("side"), engine.BLACK)
         self.rule: str = _pick(RULES, prefs.get("rule"), "free")
         self.size: int = _pick(engine.SIZES, prefs.get("size"), engine.SIZES[0])
@@ -84,6 +85,7 @@ class GomokuWindow(ScaledGameWindow):
         self._again.configure(width=13)
         keep_buttons(self.foot)
         self._again.pack_forget()
+        self.win.minsize(self.win.minsize()[0] + round(110 * self.kd), self.win.minsize()[1])       # 說明折成兩行就放得下
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
         self.cv.bind("<Motion>", self._motion, add="+")
@@ -112,6 +114,7 @@ class GomokuWindow(ScaledGameWindow):
         return self.level != TWO_PLAYER
 
     def set_option(self, *, level: str = "", human: int = 0, rule: str = "", size: int = 0) -> None:
+        self.set_aside()
         self.level, self.human = level or self.level, human or self.human
         self.rule, self.size = rule or self.rule, size or self.size
         self.new_game()
@@ -170,6 +173,7 @@ class GomokuWindow(ScaledGameWindow):
         self.thinking = False
 
     def new_game(self) -> None:
+        self.set_aside()
         self.stop_turn()
         self.game = engine.Game(self.size, self.rule)
         self.hinted = self.recorded = self.settled = self.pet_rewarded = False
@@ -218,13 +222,40 @@ class GomokuWindow(ScaledGameWindow):
             self._think()
         else:
             who = COLOR_NAME[g.turn]
-            self.say(f"輪到你（{who}）：點棋盤上的交叉點。" if self.vs_ai else f"輪到{who}棋。")
+            self.say(self._your_turn(who) if self.vs_ai else f"輪到{who}棋。")
+
+    @property
+    def learning(self) -> bool:
+        """頭幾局：說清楚怎樣算贏，也提醒快要輸的地方。"""
+        return sum(row[k] for row in self.stats["vs"].values() for k in records.RESULTS) < LEARNING
+
+    def worth_keeping(self) -> bool:
+        """你在這一局下過了沒有（執白時阿急先下一手）。"""
+        return len(self.game.moves) > (self.vs_ai and self.human == engine.WHITE)
+
+    def _your_turn(self, who: str) -> str:
+        g = self.game
+        if not self.worth_keeping():
+            if self._aside:
+                return "開了新的一局。按「悔棋」可以回到剛才那一局。"
+            if self.learning:
+                return f"你是{who}棋，先連成五顆的人贏。點線的交叉點就下。"
+        elif self.learning:
+            exact, foe = g.rule == "exact", engine.other(self.human)
+            if ai.five_points(g.cells, g.size, self.human, exact):
+                return "你再一顆就連成五顆了！"
+            if ai.five_points(g.cells, g.size, foe, exact):
+                return f"小心，{FRIEND}再一顆就連成五顆了，要擋。"
+            rows, sure = ai.scored(g.cells, g.size, self.human, exact), ai.SCORE[ai.K_OPEN4]
+            if any(row[2] >= sure for row in rows) and not any(row[1] >= sure for row in rows):       # 自己先成四也行的就不催
+                return f"{FRIEND}有三顆了，兩頭都空著，先擋一邊。"
+        return f"輪到你（{who}）：點棋盤上的交叉點。"
 
     def play(self, i: int) -> bool:
         """玩家(或兩人對下的任一方)下在 i。"""
         if not self._my_turn() or not self.game.play(i):
             return False
-        self.hint_at = None
+        self.hint_at = self._aside = None
         self.render()
         self._after_move()
         return True
@@ -272,7 +303,8 @@ class GomokuWindow(ScaledGameWindow):
     def undo(self) -> None:
         """悔棋:對電腦時退回到上一次輪到你的時候(通常兩手);兩人對下退一手。"""
         g = self.game
-        if not g.moves:
+        if not self.worth_keeping() and not self.recorded:                  # 這一局還沒動：回到開新局之前那一局
+            self.bring_back()
             return
         if self.recorded:
             self.say("這一局已經記入戰績，請開新局。")
@@ -308,6 +340,9 @@ class GomokuWindow(ScaledGameWindow):
             text, result = "你贏了！", "win"
         else:
             text, result = f"{FRIEND}贏了，再來一局？", "loss"
+            row = self.stats["vs"].get(records.record_key(self.level, g.rule), {})
+            if self.level != "easy" and not row.get("win") and row.get("loss"):          # 這一級一直輸：說哪裡可以換
+                text = f"{FRIEND}贏了。想輕鬆一點，在「更多」可以換成{OPPONENTS['normal' if self.level == 'hard' else 'easy']}。"
         streak, counted_now, first = 0, True, not self.settled
         if not self.settled:
             # settled:這一局結束只結算一次;recorded:真的記入戰績了(之後不能悔棋)。

@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
-"""象棋(使用者 2026-12-08)。9×10 棋盤,你執紅先下或執黑,跟電腦(四種難度)下。
+"""象棋（使用者 2026-12-08）。9×10 棋盤，你執紅先下或執黑，跟電腦（四種難度）下。
 
-規則(畫面上的「規則」按鈕顯示同一份):
-  - 帥(將)、仕(士)只能在九宮裡走;帥一次一格,仕斜走一格。兩個王不能在同一條直線上直接照面。
-  - 相(象)走田字、不能過河,田字中間有子(塞象眼)就不能走。
-  - 馬走日字,緊靠的那一格有子(蹩馬腿)就不能往那邊走。
-  - 車直走不限格數;炮走法跟車一樣,但吃子時中間要剛好隔一顆子(炮架)。
-  - 兵(卒)過河前只能往前一格,過河後可以往前或左右一格,不能後退。
-  - 把對方將死(不管怎麼走王都會被吃)就贏;輪到的一方沒有任何合法步也算輸。
-  - 不能長將:一直將軍、讓同樣的盤面第三次出現的那一步不能走,要換一步。
-  - 和棋:同樣的盤面出現三次、60 回合沒有吃子、雙方都沒有能過河的棋子,或走滿 300 手。
+規則（畫面上的「規則」按鈕顯示同一份）：
+  - 帥（將）、仕（士）只能在九宮裡走；帥一次一格，仕斜走一格。兩個王不能在同一條直線上直接照面。
+  - 相（象）走田字、不能過河，田字中間有子（塞象眼）就不能走。
+  - 馬走日字，緊靠的那一格有子（蹩馬腿）就不能往那邊走。
+  - 車直走不限格數；炮走法跟車一樣，但吃子時中間要剛好隔一顆子（炮架）。
+  - 兵（卒）過河前只能往前一格，過河後可以往前或左右一格，不能後退。
+  - 把對方將死（不管怎麼走王都會被吃）就贏；輪到的一方沒有任何合法步也算輸。
+  - 不能長將：一直將軍、讓同樣的盤面第三次出現的那一步不能走，要換一步。
+  - 和棋：同樣的盤面出現三次、60 回合沒有吃子、雙方都沒有能過河的棋子，或走滿 300 手。
 """
 from __future__ import annotations
 
 import random
 from typing import Optional
 
-RULES = (__doc__ or "").split("規則(畫面上的「規則」按鈕顯示同一份):")[1].strip()
+RULES = (__doc__ or "").split("規則（畫面上的「規則」按鈕顯示同一份）：")[1].strip()
 W, H = 9, 10
 RED, BLACK = 1, -1
 # 棋子:正數紅、負數黑。1 帥 2 仕 3 相 4 馬 5 車 6 炮 7 兵
@@ -234,6 +234,37 @@ def legal_moves(b: list, s: int) -> list:
             out.append((f, t))
         b[f], b[t] = b[t], taken
     return out
+
+
+#: 每一種子怎麼走，一句話（紅黑同一種走法）
+WALKS = {KING: "一次走一格，不能離開九宮", ADVISOR: "一次斜走一格，不能離開九宮", ELEPHANT: "走田字，不能過河", HORSE: "走日字",
+         ROOK: "走直線，幾格都可以", CANNON: "走直線，吃子要剛好隔著一顆", PAWN: "一次往前一格，過了河也能往左右"}
+
+
+def why_not(b: list, mv: tuple) -> str:
+    """這一步為什麼不能走；走得了是空字串。"""
+    frm, to = mv
+    s, kind = side(b[frm]), abs(b[frm])
+    name, king = NAMES[s][kind], NAMES[s][KING]
+    if b[to] * s > 0:
+        return ""                                           # 點到自己的另一顆：是要換一顆走
+    if mv in pseudo_moves(b, s):
+        after = apply(b, mv)
+        if not in_check(after, s):
+            return ""
+        if kings_face(after):
+            return "這樣走，帥和將就面對面了，不行。"
+        return f"現在被將軍，這樣走救不了{king}。" if in_check(b, s) else f"這樣走，{king}會被吃掉。"
+    across, down = to % W - frm % W, to // W - frm // W
+    if kind == HORSE and abs(across * down) == 2:
+        return f"{name}緊鄰的那一格有棋子擋著（蹩馬腿），過不去。"
+    if kind == ELEPHANT and abs(across) == abs(down) == 2:
+        return f"田字中間有棋子擋著（塞象眼），{name}過不去。" if own_half(to // W, s) else f"{name}不能過河。"
+    if kind in (ROOK, CANNON) and not across * down:
+        if kind == CANNON and b[to]:
+            return f"{name}吃子，中間要剛好隔著一顆棋子。"
+        return f"中間有棋子擋著，{name}過不去。"
+    return f"{name}{WALKS[kind]}。"
 
 
 class Game:

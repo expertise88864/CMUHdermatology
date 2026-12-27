@@ -394,6 +394,8 @@ def test_leisure_tab_opens_gomoku_once(tk_root, tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "get_conf_path", lambda name: str(tmp_path / name))
     frame = ttk.Frame(tk_root)
     page = build_leisure_tab(frame)
+    while "gomoku" not in page._tiles:                        # 遊戲在上半頁出來以後才放
+        tk_root.update()
 
     before = set(tk_root.winfo_children())
     page._tiles["gomoku"]._command()
@@ -512,7 +514,7 @@ def test_bad_saved_choices_fall_back(tk_root, tmp_path):
     path.write_text(json.dumps({"prefs": {"opponent": "?", "side": "1", "rule": 3, "size": 17, "theme": None}}), encoding="utf-8")
     w = ui.GomokuWindow(tk_root, stats_path=str(path))
     try:
-        assert (w.level, w.human, w.rule, w.size, w.theme_id) == ("normal", BLACK, "free", 15, "wood")
+        assert (w.level, w.human, w.rule, w.size, w.theme_id) == ("easy", BLACK, "free", 15, "wood")
     finally:
         w.close()
 

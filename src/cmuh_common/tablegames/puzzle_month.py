@@ -11,6 +11,7 @@ from ..game_window import FONT
 
 FIRST = date(2026, 12, 1)                                    # 月曆最早翻到這個月
 _INK, _SOFT, _PALE, _GOLD, _GREEN = "#3b2f25", "#8a7460", "#c9bba4", "#a8730f", "#3f6b4b"
+HALF = "做到一半"
 _DONE = ("#e6eee1", "#dbe7d5", "#9db797")
 _LATE = ("#fbf6ea", "#f7f0e0", "#e4d9c2")
 _OPEN = ("#fffdf7", "#fbf3e2", "#cdb88f")
@@ -19,7 +20,7 @@ _BLUE_LATE, _BLUE_OPEN = ("#f8fafb", "#f3f6f8", "#dde5eb"), ("#ffffff", "#f3f7fa
 
 class Cell(NamedTuple):
     """一天的格子。"""
-    note: str = ""                                           # 日期下面一行小字
+    note: str = ""                                           # 日期下面一行小字；`HALF` 是做到一半
     done: str = ""                                           # 做完了寫什麼；空的就是還沒做
     image: Any = None                                        # 做完的那張圖
 
@@ -76,7 +77,7 @@ def draw(win: Any, sheet: Sheet, month: date, today: date, cell: Callable[[date]
         if look.image is not None:
             cv.create_image(x + wide - 28, y + tall / 2 + (6 if at == today else 0), image=look.image)
         if look.note:
-            cv.create_text(x + 11, y + 40, text=look.note, anchor="w", fill=_PALE if late else _SOFT, font=(FONT, win.fs(9)))
+            cv.create_text(x + 11, y + 40, text=look.note, anchor="w", fill=_PALE if late else _GOLD if look.note == HALF else _SOFT, font=(FONT, win.fs(9)))
         if look.done:
             cv.create_text(x + 11, y + tall - 15, text=look.done, anchor="w", fill=_GREEN, font=(FONT, win.fs(9.5), "bold"))
     cv.create_text(left + 172 if big else left, sheet.y + (40 if big else 54), text=note(done), anchor="w", fill=_SOFT, font=(FONT, win.fs(10.5 if big else 10)))

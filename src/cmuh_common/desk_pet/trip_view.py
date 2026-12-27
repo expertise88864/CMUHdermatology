@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..platform_win import set_no_activate, toplevel_hwnd
 from ..ui_theme import plain_points
-from . import model, trip_art, trip_book, trips
+from . import life, lines, model, trip_art, trip_book, trips
 from .meals import clock_slot
 from .overlay import GUARD
 
@@ -91,6 +91,7 @@ class TripMixin:
     outfit_cache: Callable[[Any], dict[str, str]]
     remove_ball: Callable[[], None]
     clear_toys: Callable[[], None]
+    _end_hide: Callable[[bool | None], None]
 
     quiet = False                                           # 看診中：捲著睡，不閒聊
     find_card: FindCard | None = None
@@ -109,7 +110,7 @@ class TripMixin:
         """看診中餵飯：被子掀開，吃完再出門。"""
         v = self._traveller()
         if self.quiet and v is not None and self._away():
-            v.say("聞到飯的味道，我先回來吃。", 3.0)
+            v.say(life.pick(self.state, lines.SMELL, self.rng), 3.0)
 
     def _trip_poll(self, now: datetime, running: set[int], sure: bool) -> None:
         """每次看門診進度後：開診就出門，看完就回來。`sure`：這一輪確定知道有沒有在看診。"""
@@ -147,6 +148,7 @@ class TripMixin:
         if not self.quiet:                                  # 開診的那一刻收玩具；看診中你自己從選單拿的照樣陪你玩
             self.remove_ball()
             self.clear_toys()
+            self._end_hide(None)                            # 捉迷藏玩到一半：安靜地出來，不算輸贏
         self.quiet = True
         if self._traveller() is not None and trips.leave(self.state, now):
             self.mark()
@@ -170,7 +172,7 @@ class TripMixin:
         self.mark()
         if v.state in ("idle", "walk", "goto", "flop"):
             self._hold_out(v)
-        line = trips.memory_line(self.state, now, clock_slot(now), self.rng) or self.rng.choice(trips.BACK[v.pet.nature])
+        line = trips.memory_line(self.state, now, clock_slot(now), self.rng) or life.pick(self.state, trips.BACK[v.pet.nature], self.rng)
         v.say(line, 4.0)
         self.wake_fast()
 
