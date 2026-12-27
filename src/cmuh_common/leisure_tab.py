@@ -20,8 +20,8 @@ from .ui_layout import PAGE_WIDTH, Columns, ScrollArea
 
 GROUPS = (("牌類", ("bigtwo", "pickred", "sevens", "mahjong", "bridge")),
           ("棋類與益智", ("minesweeper", "gomoku", "xiangqi", "checkers", "sudoku", "nonogram")),
-          ("故事與運氣", ("romance", "deduction", "dicepoker")))
-MORE = ("colorcard", "slots")                      # 平常收在最下面的「更多遊戲」（使用者 2026-12-27）
+          ("故事與運氣", ("dinner", "romance", "dicepoker")))
+MORE = ("deduction", "colorcard", "slots")                      # 平常收在最下面的「更多遊戲」（使用者 2026-12-27）
 _LOOK_EVERY_MS = 3000
 _RESUME_MOST = 3
 
@@ -183,7 +183,7 @@ class LeisurePage(ScrollArea):
         for n, (game_id, name, seconds, halfway) in enumerate(rows):
             line = self._line(self._daily, n, GAMES[game_id].name, name)
             if seconds:
-                ttk.Label(line, text=f"完成　{int(seconds) // 60}:{int(seconds) % 60:02d}", font=self._fonts.get(14),
+                ttk.Label(line, text=f"完成　{int(seconds) // 60}:{int(seconds) % 60:02d}" if seconds > 0 else "破案了", font=self._fonts.get(14),
                           foreground=theme.GOOD, padding=(0, self._fonts.px(6))).pack(side="right")
             else:
                 ttk.Button(line, text="繼續" if halfway else "開始", command=lambda g=game_id: self._games.open(g, daily=True)).pack(side="right")

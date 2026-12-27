@@ -1,249 +1,64 @@
-"""院區大樓配置，由 tools/floor_guide/build.py 產生，不要手動修改。
+"""院區大樓配置，由 tools/floor_guide/build.py 產生，不要手動修改（不加參數執行會列出內容）。
 
 來源：中國醫藥大學附設醫院網站「院區大樓配置」，2026-12-23 讀取。
 """
+import base64
+import lzma
+
+_DATA = (
+    "{Wp48S^xk9=GL@E0stWa8~^|S5YJf5;6{uSEL{L|t1Za4)K>#)*m~U<s=UMteEoYP>vK!!{!D7!gywB5!6^)wghf#idHF1z)mc>GzIzY{^;w?HU|}<mRZLp5"
+    "GuGzF|0XZ|)6A%-Ffjdn6h5ps3n^AGw;QCl>BHF{rT59>t+-jwyr&{%N@_j7ZP6y5dIQ5{M(Rbo8j}698>3C<dt!cIALtf*n9NBA+RKd^EyM6?CD{3SI6_C8"
+    "<<_~VXI@ZyUg&{=m|mqrwDR9ezqyICv|Bt@{FYR7NA4Y}pNJgTxaZujCYTZLPT+6agpQudx-UI3p%`#*|0WRqHA6^O-@y@TeZ+GiR2wT2r)AA;O?&>3`(Dl?"
+    "G3b6Yv|YuKRs=3&?BiX9V(T4dA*M&r<>#=IM*bD*MEEIGvwa+bGx<@o;gaDA?*%X6$SFkM3%Md%Ys}mjV2DK79Y-`pk0RmIte+C?Zj~UYVV(LF@}Ckz@VwDn"
+    "p5%nl^fSCM@Hnqkud%>{ar_2|yi*(gFAU|6_ju2JVewEPD;y3kU!rV{D*if3L0|`mY1_crUG04#Z@@A<m=ofm%n`}3Su3(1?}h&kWPvF9WB$u&i(L{_*aEFo"
+    "G^Ssw%>sIJw8Qp-L+VNRp*==N(L{=szGu^UPlZ8dHqpVFl~Ipqgyqp)=Z~GykIlt)FN{c#hPNUMKC%?4@EhA!+mtdn09Yh^z{y~H`U6z1UG+~&5c&LVXV_1o"
+    "a!+eZu>|^i(8}MMC)0qzuKQcT#2=(q$qh=_2eH$27)@)MzbW@fuH(bw5EtTzp1wy%iUIBG*#?j<@D*M{%Coxy?g*?!PfWSdx@`C7)Lqp}J$GA79&Y<4z&Y$X"
+    "iIis@A*!OipI1UN?V@<NkT63Gc`}pv3ju3~1EH)?UAH_#-v+Im49g$oDCJdg-aX~zN~e=g_wTvadxG*pT`${`!<8P5SSkh!t6-pzz)Lz_b>!-wb;5y`cLE3p"
+    "Be7-oaG=VUS`zZ`U;Z^_KQt{8fq1i5A1{rtq|%Aa4mtOsv^|M$%b$iINY!<3*}zx~g(^oIvP+Mtt!ZqK^we%;73qfO<1YM52KrxU6^D{BR`xjacg~GCe^8C&"
+    "PC1Gg{H)p7H!Dnbx|gby2n5!ZJBMlcZSq$nv1MZ^i0Jvuzshc;4N!Gx`0`~}`e;~opj5On>--`m^Tce*C{4W?2u#aMiIx<deJO#3*_FQl*wU7mL3~87{nFtA"
+    "Rte1Mp@u;e1im-{ve*m;Fq#Fr$d=ino)^Ks#_X&Tp~B)S{fjtf6y{>dZ~1Zy=E-Vb-@JXmc967_i-W6$)a2bU0V33Q1*Q_xRDD_O$|oC!D;@qsP%@0ugZ^Z4"
+    "Db(#tl0C5_`<XI(ZbK%zS@av{7|F$a{*M||eXnkS7k%TXMI&R=Gv%@0QaJMgLIw81O0+*-Fk5JlNV}-gV8%U+umBNkxl)PPN#qE4QC3f0k5pLP_jY`>H%1=k"
+    "sJkK^d51K|ZPg-6&Q4ZJEf(7G!QMv!%Q6=mu(z{6d|UgR!<4%cFi5Ir$6|M<Coz8Zbipek<_uG~P0qP=(w7KK$bT8v3k`sEp_!x4PB#!)##}y1{vHho7??1b"
+    "7~oZlAV~gM4C7_&p&oz#2ri6#+{R>MCK#USc2(X!Jj7Kx2-ZTUBeDL~9h-4n>}$cNM@-2{l9wg2%=~3za@z7bn4knm7uVx@*u@z)LxqA!`b*iYRvTBaK{H^*"
+    "9xnbWPRJdcy3`72gz2XS*fiF&kAxxpOurCZ)?5^VcZ-?{j0ZWb`Y4xQ%8z5%;JF5c8Si;_VLF-v$j@?W2#0NNx(Tts?^Eo9tRn_`5mx?r!Ym=wQfFHh7B=HW"
+    "NIk%ruBL4pW+2B$|B81w6Q)_(6*5y+#N7Zszb2OI3xXo~s-4Ahy(CP!*tfRA$2lkS5o~*hshUZN)x2v}5AbAB*n-<f%`4GY93HQPA72sdhLa@yV*CV0Ns6-0"
+    "WtEs&71CZ9B+xvu*2+Y<(r*sRdrJb5ac#8w%p`g?6$c~Q$LRdw+`_Wg<7D5AQZ812*Ew29>mc7H4~?s;%<V;VgM^9`Gu{a=kuQ~~{W|MU&D%&YIP;3fzYo{T"
+    "w!qkTrE&Fm?jOfv{An^yqEbD1^p?tZ;m{|_S|a_|qS9a9?3C7cDCeRwD7w*;8yjZHeX%UY7gm_cpScqYC`j8s=OOsG9-aKa5O~g|GJD~l!1GE{aYSj`XW#T9"
+    "HyB;c*66DQuicCg?s`@FC9Rot0YaGxMF<XD8>^}6$+{UU=yo%$U{9rJ17r0Q*~)1x2_OhVt7%yy<2aA``jjtfPwV`XfR)u7QGVA>vzWK9P){TF+}scqm#3^l"
+    "@Tzb?E$qBRD)q2trkE<9uaRn<(}4X6G&uv~#X8ALEwXa}rXl%Cgz11VzlysFvHz2xi`2Kva8NC>pCDB0wa@fCv(&A3mzwJdcgvb}gDjTcdGsy$nb1K?@i$^s"
+    "aP4Z3Wl1zbVesTEF0MRV|E-vCBY}2q=Pj2tLck;vyOQvv&6?ooLHrTdum;;hdmNrK+LEogkn5$t(H!HVmFF;4BNc+q{RNdrv$Y9Ixdg-e{dJ&;bE&p&NePFo"
+    "Awzl;asCs#A-@mulwLUaN13^n(CD)EYA~oYrx8fFuMR6j=<XeukfiH9N1rE2z=BDJLD``bJv6Fq|4J>K;!5y!r&~S5%C!Cd38hY{QDo8Gg@I(dmB=c@*d^NE"
+    "`)J3m<}bChxP$>wT4GlRk1;77p*te$Y#=xy+*!nH_nN`u<WeKNcpJC+b9j3b9oF#Y6YWd5Ou+_$2X9VHmp*x<In+4V`{&2Tmq68a<QLXzu%`Z@a4ngZYX06X"
+    "5*85|8;z3!bAinpBq~f@C`ooJ6G8uCo`P128`<py7eb;@i1vpl{<vzh^sETna>w+XljNO&3mE0f3Jt%(X{(V}FvhNOK^k=1#-ci2v#YgZBZGR1)Dcuodd*`-"
+    "846?Uh@mtp==A#pUany#gv+J_Z&HBw9Pnu4I&!1GlqwVh?u&Olj(M-7@-P@|E>`2r7!>;P)pW^$z#$76{&Z6lxFGx8m(`^E*o>oGNZv-xxWWJ*28fYzDTo}2"
+    "V9$1?QPoAn(sJv7qaHS59Oe+hk3l%AH9yy+`Z^M&jFrLgjM~;F`VGdQmVfm&{TP)Ucgp!7S3stFwuTD?OZ{3LGF_Gp>0JVs)#whjV1ot(7#v{2z#7)uu<6<)"
+    "YOZGOxgNzf$@NYUh>gkVOFz>&*$6K{#r<mjc5pH{!pqg-q%ElpC0kRZ=?)C;Y(^SdxE3fS?V~xOft9%ZA?lA7ddMzzp?N~>CaVp~qaq5JSs~$MS;yp9A*fz`"
+    "dS!3~dA8Alf?=i7%UNu^v#oEG$gfn@+TN$0WfU{Mrwlcpi)2AWRCP%p(2#7We?fY<%~#p{_G}Q(!<>S_BTB_T(<j!F8#5LS5eAk2#<6jjoSI#;{ii~W?=uJ<"
+    "o+&8~rm~xjA+W^hP_p`bMi5@g9JbA#q>5~xI<HNf3Rvsuuakfv2%4;euvOMEHQ!J7<F0BFwzU8~L&W95*Y10hap+MKzENT;t;S{Cme9HOj3>+pd>%MdeId~|"
+    "a~J}B-~{MFp+mW#{5SgYzfuYyK?@W0lSuFu96UG?{U;}JszO-bR2jrEL2nH9+`~9JTGk=!x2USY)1r6G8ZEAo767TS4NB<tf)`@fq}ptGO1@nN7F<LmE{1cr"
+    "GZ255>VuH_)YkD*tWB|n#aUV>)g=kM_Htc>XJYw%>HCOb;sw$9xKXQqfO9pDWioby7q$w5#6_^<EGHiuv@qB@`X7o%rhYRW!cjGa*369I{0g@c8#eLXAH}pT"
+    "&6)reuGi9P8cH%Hv86V$Q9B@`9K{jSv_(z*y<0<0&wb!j3&Y7oW5D0n*lh*q&Y+mR^}GE0!P_WSU1)eijjkP)K+b?}bhW>~01H0#(kAZ0G*RDDn#j;-mudx#"
+    "WJT)d@gfOfj9%kg6(1Yn{1}b#ka#e1NHFX25OKJvQmOh;iyk<lSj%T(R)uW5j(~F@L)tq|UefLDllQ^Wx6#p#_nuj<$Gt+mGc2Pm(Rx1mA=@AG3a8kgyT^D;"
+    "!6`u-Je7Y-K(RjF7g!SWi9<wB^rVHjtAjGqp;I$kH&jh?y7WXrBc}GQ5vXZS*qCMSRW5Ls0Ewj$P@R1EesDdQ&%N=avrV}x;2*JXbx?S<i^&z&uW)<474~uV"
+    "|Mn>K0MNaA*<ZIJtb{^@Byo!wGSQtSk@a@ieUkoap21_tY3;ogKs=+yBR+6zxk!S6kd5NsC2Ogbi<VX`&k)<fM8N(}81}bJ5<5^uG|<sAd8PbVPk(9CXfpqp"
+    "?v-7c{zH4EcP3Qq47sckYC}2Z5;{a05@~FEwpxWO1-ZW;tF}?avxG7k0rSLw)8Y6WuG`0)d$VBmrRKAZcNj)WoBy^gg8kii)nHeuRYQ^?xb>n#P6q>Jy`~fx"
+    "1Og!d))hRqmT4@yFn+A6x0|!o9LtqT5EVj~V!xJzR~1(;`nVB<BXEGt*Y#Vr9soH9vNH0{2GucfwjnwD1l+tK?WY+k46$PQy=%_H%4)a$@rhA8uBFc5z@<2K"
+    ";y9Mh^IY>D(FB>`NWRTM(3P<&=<_h=pop!j6suaYF<WBQDLKY{ftnc7uC~Dc3&!v~YzH*zA9#^^C7m!DyfPe_@<SHBRC8$a;o&ERof*#EG<1INVC@JVP>-+Q"
+    "r`hWlOpA;YSG@c()&=EqQB*aN)6=!6)_bg5Mh)o7c=^Cur!Qc-xq02`J=C}pvV#O$$k;W`kL^^Jwm=^3H<54JS}_2kNShcq&+&?OzXYRU6?!LSnItcmkGUe5"
+    "k!6q`^(bG%@fN#RpTQ~8tx!eD?_ujrqMX=@QlC><hpdDf38~8kCr32T%qesR7zw3@+=hSvqXk4WNV7dA>k^RDY8AL2oC5rRd)NW;{}yFzgO9GugUP<LX&Oh4"
+    ";|y)+1nK-^{k%2B`4krP*>bnla8e)A-`I=@7bzT6ZZ1-7((kX$naD(X^jRNlt0Z3#30<uIgsRj@Cgt(x3&TS>hx<??4+>BLk9qeM4ElK(W_yM9yg~zQR3Cmq"
+    "oMm3!UaF)(mq>@{x*WcgU=f?l=O9Y{(`1Koo}HH&kTN7c<vbMo&82cq+(o$L8xqnGj!Qb3EV-t3bz=2HnN@2@!ij9{u~d8GP_9e|?X^tRP9w7-T}>Irqz|P7"
+    ")aB7Y1P*G-=yc;>4g_&jvAS@GN3yY{MfPOyRRGH~wL|^A`tWHOIET%U$`%GAHsDn%FV=&AF^(<JqbW9nBK$PTnj1bKs{AK6cFQYc&FGWh99|FdX>jo?p>?SA"
+    "7_Y=p<M)!Ptq){W$8#>dk|*b&C^|j4a^uAsio_AF=h<>+5J*K}o$iA7tq2*8@x@_=gqm~uEJBa`iUG?>>W!=E8Y|BCZ--zB4Z!;8S^oEyrf;e<!K3WfW)Z3N"
+    "(E;bM2guoQZN7pvh26^X$?->Y=K23dDz?dmEtk4qdUBH2Qov`kVUT<*83YElEt06iIBH(d)`aKn8akIl1LjX&RDY&y{UQUie0#Fv1k(&nRO!r-j8^r+L%q&a"
+    "n#nsplRmY(Ys?~UwtUeMoIQg<8GvnQZ}|cRl#o|c1b3TKi46k@&|}1h2{6Qm{TBpmYLrtRfDWp#y)~dynw5iFh`0Vs5cVtJdR=|9N<j^-xe^@ob;2&1dYXd!"
+    "8l77SsRS0@1PgWw8ul|4X0Qmb|Lkw}|1~DAi?dX!2nKD+T6{}Ss)eoZ0yj3KGIK0pRKf#SK#y<*_*)MS%oO-{BjJGbU;qI&$0?t87?OD)cDg#SZlA&xHiID4"
+    "qeBSgWeJ)(I~3WEUrVtfezdgwi}Z^!U{ofy1qwnStpHL$PVNN;egmgxtj<_m{UezfHj6%GYYd3vV~)%jVQyab5O-)yidat6d#}TmcsTRDug}na+Q%fDAdI!-"
+    "bxh!--ZmL=5{NGv;pd$u6TEc8xMZVk;=t1N3WwS}W*`EH&%=NEQ6D<`27J^D)>)lEiUjGDxZ-Mnb5%~eX!Z0}<;$gXq8Aao$?XMSGa>mHS#=$ZIZh_oHl7Fg"
+    "fU-l1HX256+4{B>gVi)1g0GfuY!?>YssFtex;A{Q=z2>%HlkJ;xk)VfYsgr7Gm}&&xdPxX4lF(A3|xvF`Z`*X7-OpuzRfX}53~|AFUA*%knbEslUvIRHYprA"
+    "9A6oyqv*rUZR&{eUW?(IDqlV0apzT|R%J4t89V;;`ZGB1sYE_hw1MR4_6UCOWGQo`QH~INm*u5?E6PxOMS&>tO97BbJ95wAiEvJhix&NBC_|8uS<OupK9G4W"
+    "0(yLm0-Q-jIeFud*`iD9r47>2y3RXSVa$OKVL)_s>T^0f{fIjdpo=m98h1T<Z&NW200GD*jg0{S)J3YFvBYQl0ssI200dcD"
+)
 
 #: 大樓、棟別、樓層、名稱
-PLACES = (
-    ('第一醫療大樓', 'A', '9F', '居家腹膜透析室 Home Peritoneal Dialysis Room'),
-    ('第一醫療大樓', 'A', '5F-8F', '病房 WARD'),
-    ('第一醫療大樓', 'A', '3F', '手術室 OPERATING ROOM'),
-    ('第一醫療大樓', 'A', '3F', '恢復室 Post Anesthesia Care Unit'),
-    ('第一醫療大樓', 'A', '2F', '檢驗醫學部 DEPT. OF LABORATORY MEDICINE'),
-    ('第一醫療大樓', 'A', '2F', '腎臟科、新陳代謝科門診 Nephrology Clinic/Endocrinology and Metabolism Clinic'),
-    ('第一醫療大樓', 'A', '2F', '居家血液透析訓練中心/血庫組 Home Hemodialysis Training Center/ Blood Bank'),
-    ('第一醫療大樓', 'A', '2F', '哺(集)乳室 BREASTFEEDING RM.'),
-    ('第一醫療大樓', 'A', '1F', '批價&掛號/服務台 CASHIER & REGISTRATION / INFORMATION DESK'),
-    ('第一醫療大樓', 'A', '1F', '整形外科、皮膚科、風濕免疫科門診/X光室/藥局 Plastic Surgery Outpatient Clinic/Dermatology Clinic/Rheumatology and Immunology Clinic/X-RAY Room/Pharmacy'),
-    ('第一醫療大樓', 'A', 'B1F', '加馬刀中心 GAMMA KNIFE SURGERY AND TREATMENT CENTER'),
-    ('第一醫療大樓', 'A', 'B1F', '磁振造影室 MAGNETIC RESONANCE IMAGING UNIT'),
-    ('第一醫療大樓', 'A', 'B1F', '表達性藝術治療中心 CENTER OF EXPRESSIVE ARTS THERAPY UNDERPASS'),
-    ('第一醫療大樓', 'A', 'B1F', '早產兒追蹤小組 FOLLOW-UP FOR PREMATURE'),
-    ('立夫醫療大樓', 'C', '20F', '病房 WARD'),
-    ('立夫醫療大樓', 'C', '19F', '病房 WARD'),
-    ('立夫醫療大樓', 'C', '19F', '血液透析室 HENODIALYSIS UNIT'),
-    ('立夫醫療大樓', 'C', '14-18F', '病房 WARD'),
-    ('立夫醫療大樓', 'C', '13F', '病房 WARD'),
-    ('立夫醫療大樓', 'C', '13F', '泌尿科檢查室 UROLOGY EXAMINATION ROOM'),
-    ('立夫醫療大樓', 'C', '13F', '大腸直腸外科治療室 TREATMENT ROOM, COLO-RECTAL SURGERY'),
-    ('立夫醫療大樓', 'C', '10-12F', '病房 WARD'),
-    ('立夫醫療大樓', 'C', '9F', '病房 WARD'),
-    ('立夫醫療大樓', 'C', '9F', '嬰兒室 BABY ROOM'),
-    ('立夫醫療大樓', 'C', '8F', '病房 WARD'),
-    ('立夫醫療大樓', 'C', '8F', '第一外科加護病房 SURGICAL INTENSIVE CARE UNIT'),
-    ('立夫醫療大樓', 'C', '7F', '婦產科(產房) OBS. & GYN. (DELIVERY RM.)'),
-    ('立夫醫療大樓', 'C', '6F', '手術室 OPERATING ROOM'),
-    ('立夫醫療大樓', 'C', '6F', '婦產科尿道動力室(B98診) OBS. & GYN. URODYNAMIC RM. (B98)'),
-    ('立夫醫療大樓', 'C', '5F', '手術室與恢復室 OPERATING THEATRE AND RECOVERY ROOM'),
-    ('立夫醫療大樓', 'C', '3F', '門診(301~317, 320) OUT-PATIENT CLINICS (301~317, 320)'),
-    ('立夫醫療大樓', 'C', '3F', '震波碎石室 EXTRACORPOREAL SHOCK WAVE LITHOTRIPSY (ESWL) ROOM'),
-    ('立夫醫療大樓', 'C', '3F', '放射線部(X光室) RADIOLOGY DEPT. (X-RAY RM.)'),
-    ('立夫醫療大樓', 'C', '3F', "兒童醫院攝影室 X-RAY RM., CHILDREN'S HOSPITAL OF CMU"),
-    ('立夫醫療大樓', 'C', '2F', '門診(221~239, 250~260) OUT-PATIENT CLINICS (221~239, 250~260)'),
-    ('立夫醫療大樓', 'C', '2F', '老人整合門診 GERONTOLOGY CLINIC'),
-    ('立夫醫療大樓', 'C', '2F', '藥事照護門診 PHARMACEUTICAL CARE CLINIC'),
-    ('立夫醫療大樓', 'C', '2F', '衛教中心 HEALTH EDUCATION CENTER'),
-    ('立夫醫療大樓', 'C', '2F', '營養諮詢 NUTRITION COUNSELING'),
-    ('立夫醫療大樓', 'C', '2F', '門診檢驗中心(抽血/驗尿) LABORATORY UNIT (BLOOD COLLECTION / URINE SAMPLE GATHERING)'),
-    ('立夫醫療大樓', 'C', '2F', "兒童醫院抽血室 CHILDREN'S HOSPITAL BLOOD COLLECTION RM."),
-    ('立夫醫療大樓', 'C', '1F', '住院中心 ADMISSION CENTER'),
-    ('立夫醫療大樓', 'C', '1F', '轉診中心 REFERRAL CENTER'),
-    ('立夫醫療大樓', 'C', '1F', '批價&掛號/服務台/藥局/花店 CASHIER & REGISTRATION / INFORMATION DESK / PHARMACY/FLOWER SHOP'),
-    ('立夫醫療大樓', 'C', '1F', '麻醉術前門診 PRE-ANESTHESIA CLINIC'),
-    ('立夫醫療大樓', 'C', 'B1F', '心功能室(心臟超音波室/運動心電圖室) CARDIAC FUNCTION RM.( ECHOCARDIOGRAPHY RM./ TREADMILL ELECTROCARDIOGRAPHY RM.)'),
-    ('立夫醫療大樓', 'C', 'B4F', '往生室 MORTUARY'),
-    ('復健醫療大樓', 'G', '15F', '生殖醫學中心 REPRODUCTIVE MEDICINE CENTER'),
-    ('復健醫療大樓', 'G', '14F', '燒燙傷中心 BURN CENTER'),
-    ('復健醫療大樓', 'G', '14F', '第二亞急性呼吸照護病房 SECOND RESPIRATORY CENTER(RCC2)'),
-    ('復健醫療大樓', 'G', '12F', '內科加護病房 INTENSIVE CARE UNIT, MEDICAL(MICU)'),
-    ('復健醫療大樓', 'G', '11F', '遺傳中心 GENETIC CENTER'),
-    ('復健醫療大樓', 'G', '10F', '血液透析室 HEMODIALYSIS UNIT'),
-    ('復健醫療大樓', 'G', '9F', '呼吸加護病房 RESPIRATORY INTENSIVE CARE UNIT (RICU)'),
-    ('復健醫療大樓', 'G', '8F', '心臟內科加護病房 CARDIOLOGY INTENSIVE CARE UNIT (CCU)'),
-    ('復健醫療大樓', 'G', '8F', '肺復原檢查室 PULMONARY REHABITATION'),
-    ('復健醫療大樓', 'G', '3F', '復健部 REHABITATION DEPARTMENT'),
-    ('復健醫療大樓', 'G', '2F', '復健部門診(275~277) OUT-PATIENT CLINIC, REHABILITATION (275~277)'),
-    ('復健醫療大樓', 'G', '1F', '婦產科及皮膚科門診(172~182診) OUT-PATIENT CLINIC (172~182)'),
-    ('復健醫療大樓', 'G', '1F', '婦產科衛教室 OBS. & GYN. EDUCATION RM.'),
-    ('復健醫療大樓', 'G', '1F', '抹片室(171診) PAPSMEAR RM.(171)'),
-    ('復健醫療大樓', 'G', '1F', '婦產科內視鏡檢查室(C73診) GYN. ENDOSCOPIC EXAM. RM.(C73)'),
-    ('復健醫療大樓', 'G', '1F', '產前遺傳診斷中心 PRENATAL GENETICS DIAGNOSIS CENTER'),
-    ('復健醫療大樓', 'G', '1F', '羊膜穿刺檢查室 AMNIOCENTESIS RM.'),
-    ('復健醫療大樓', 'G', '1F', '婦產科超音波室 OBS. & GYN. ECHO RM.'),
-    ('復健醫療大樓', 'G', '1F', '批價&掛號/服務台/藥局/哺(集)乳室CASHIER & REGISTRATION / INFORMATION DESK / PHARMACY/ BREASTFEEDING RM.'),
-    ('復健醫療大樓', 'G', '1F', '海芙刀治療中心 CENTER OF HIGH-INTENSITY FOCUS ULTRASOUND'),
-    ('復健醫療大樓', 'G', 'B1-B3F', '停車場 PARKING LOTS'),
-    ('兒童醫院', 'B', '11F', '醫學美容 AESTHETIC MEDICAL & SURGERY CENTER'),
-    ('兒童醫院', 'B', '11F', '病理部 DEPARTMENT OF PATHOLOGY'),
-    ('兒童醫院', 'B', '10F', '第一亞急性呼吸照顧病房 RESPIRATORY CARE CENTER (RCC1)'),
-    ('兒童醫院', 'B', '9F', '兒童超音波檢查室 PEDIATRIC ECHO RM.'),
-    ('兒童醫院', 'B', '9F', '門診(920~931診) PEDIATRICS CLINICS (920~931)'),
-    ('兒童醫院', 'B', '9F', '兒童內視鏡室 PEDIATRIC ENDOSCOPY RM.'),
-    ('兒童醫院', 'B', '9F', '兒童心電圖室 PEDIATRIC ECG RM.'),
-    ('兒童醫院', 'B', '9F', '心理衡鑑暨治療室'),
-    ('兒童醫院', 'B', '9F', '哺(集)乳室 BREASTFEEDING RM.'),
-    ('兒童醫院', 'B', '7-8F', '病房 WARD'),
-    ('兒童醫院', 'B', '6F', '血液腫瘤病房 PEDIATRIC HEMATO / ONCOLOGY WARD'),
-    ('兒童醫院', 'B', '5F', '新生兒與兒童加護病房 PEDIATRIC/NEONATAL INTENSIVE CARE UNIT'),
-    ('兒童醫院', 'B', '5F', '新生兒中重度病房 SICK BABY ROOM'),
-    ('兒童醫院', 'B', '3F', '心電圖室 ECG RM.'),
-    ('兒童醫院', 'B', '3F', '心導管室 CARDIAC CATHETERIZATION RM.'),
-    ('兒童醫院', 'B', '3F', '心臟節律器檢查室 CARDIAC IMPLANTABLE ELECTRONIC DEVICES CLINIC AND LAB.'),
-    ('兒童醫院', 'B', '3F', '兒童肺功能室 PEDIATRIC PULMONARY TESTING RM.'),
-    ('兒童醫院', 'B', '3F', '兒童氣管鏡室 PEDIATRIC BRONCHOSCOPY RM.'),
-    ('兒童醫院', 'B', '3F', '兒童諮商及心理治療室 CHILDREN COUNSELING RM.'),
-    ('兒童醫院', 'B', '3F', '腦血管超音波室 CEREBROVASCULAR ECHO RM.'),
-    ('兒童醫院', 'B', '3F', '腦波檢查室 ELECTROENCEPHALOGRAPHY RM.'),
-    ('兒童醫院', 'B', '3F', '智能檢查室 MENTALITY ASSESSMENT RM.'),
-    ('兒童醫院', 'B', '3F', '神經電生理檢查室 NEUROELECTROPHYSIOLOGICAL EXAM. RM.'),
-    ('兒童醫院', 'B', '3F', '肌電圖室 EMG RM.'),
-    ('兒童醫院', 'B', '2F', '兒童電生理檢查室 PEDIATRIC ELECTROPHYSIOLOGICAL EXAM. RM.'),
-    ('兒童醫院', 'B', '2F', '兒童內視鏡室 PEDIATRIC ENDOSCOPY RM.'),
-    ('兒童醫院', 'B', '2F', '兒科門診(212~215診) PEDIATRICS CLINICS (212~215)'),
-    ('兒童醫院', 'B', '2F', '健兒門診(210~211診) WELL BABY CLINIC (210~211)'),
-    ('兒童醫院', 'B', '2F', '遺傳諮詢中心 GENETIC COUNSELING CENTER'),
-    ('兒童醫院', 'B', '2F', '兒童腦波室(一~二) PEDIATRIC EEG RM. (1~2)'),
-    ('兒童醫院', 'B', '2F', '血友病中心門診(217診) HEMOPHILIA CLINIC (217)'),
-    ('兒童醫院', 'B', '2F', '血友病治療與訓練中心 HEMOPHILIA TREATMENT AND TRAINING CENTER'),
-    ('兒童醫院', 'B', '2F', '兒科門診超音波室 PEDIATRIC ULTRASONIC RM.'),
-    ('兒童醫院', 'B', '2F', '哺(集)乳室 BREASTFEEDING RM.'),
-    ('兒童醫院', 'B', '2F', '肝病中心 HEPATIC DISEASES CENTER'),
-    ('兒童醫院', 'B', '2F', '內視鏡暨超音波診斷治療中心 DIAGNOSTIC AND THERAPEUTIC CENTER OF ENDOSCOPY AND NOGRAPHY'),
-    ('兒童醫院', 'B', '2F', '胸腔檢查治療室(超音波室/肺功能室) CHEST DIAGNOSTIC & THERAPEUTIC UNIT (ECHO PULMONARY FUNCTION EXAM. RM.)'),
-    ('兒童醫院', 'B', '1F', '服務台 INFORMATION'),
-    ('兒童醫院', 'B', '1F', '批價&掛號 CASHIER & REGISTRATION'),
-    ('兒童醫院', 'B', '1F', '藥局 PHARMACY'),
-    ('兒童醫院', 'B', '1F', '餐廳 RESTAURANT'),
-    ('兒童醫院', 'B', '1F', '兒科門診(120~127診) PEDIATRICS CLINICS (120~127)'),
-    ('兒童醫院', 'B', '1F', '親子諮詢中心 PARENT-CHILD COUNSELLING CENTER'),
-    ('兒童醫院', 'B', '1F', '兒科衛教室(一~二) PEDIATRICS COUNSELLING RM. (1~2)'),
-    ('兒童醫院', 'B', '1F', '兒童發展聯合評估中心 INTERDISCIPLINARY ASSESSMENT CENTER FOR CHILDREN DEVELOPMENT.'),
-    ('急重症中心', 'H', '14F', '國際醫療病房 INTERNATIONAL MEDICINE WARD'),
-    ('急重症中心', 'H', '14F', '穆斯林祈禱室 MUSLIM PRAYER ROOM'),
-    ('急重症中心', 'H', '12-13F', '國際醫療病房 INTERNATIONAL MEDICINE WARD'),
-    ('急重症中心', 'H', '11F', '病房 WARD'),
-    ('急重症中心', 'H', '11F', '腦中風暨神經重症加護病房 INTENSIVE CARE UNITS (STROKE, NEUROLOGY)'),
-    ('急重症中心', 'H', '11F', '腦中風中心暨神經內科檢查室 EXAMINATION ROOMS (STROKE CENTER, NEUROLOGY)'),
-    ('急重症中心', 'H', '11F', '復健治療室 REHABILITATION THERAPY RM.'),
-    ('急重症中心', 'H', '5-10F', '病房 WARD'),
-    ('急重症中心', 'H', '3F', '神經外科加護病房 NEURO SURGERY INTENSIVE CARE UNITS'),
-    ('急重症中心', 'H', '3F', '臨床試驗藥局 CLINICAL TRIAL PHARMACY'),
-    ('急重症中心', 'H', '3F', '血液透析室 HEMODIALYSIS RM.'),
-    ('急重症中心', 'H', '2F', '門診(240〜248) OUT-PATIENT CLINIC (240〜248)'),
-    ('急重症中心', 'H', '2F', '手術室與恢復室 OPERATING THEATRE AND RECOVERY ROOM'),
-    ('急重症中心', 'H', '2F', '人體器官保存庫 HUMAN ORGAN BANK'),
-    ('急重症中心', 'H', '2F', '第二外科加護病房 INTENSIVE CARE UNIT'),
-    ('急重症中心', 'H', '2F', '麻醉部 ANESTHESIA'),
-    ('急重症中心', 'H', '1F', '住院中心 ADMISSION CENTER'),
-    ('急重症中心', 'H', '1F', '麻醉諮詢門診 PRE-ANESTHESIA CLINIC'),
-    ('急重症中心', 'H', '1F', '急診室/急診X光室 EMERGENCY ROOM / EMERGENCY X-RAY UNIT'),
-    ('急重症中心', 'H', '1F', '注射室 INJECTION ROOM'),
-    ('急重症中心', 'H', '1F', '心電圖室 ECG ROOM'),
-    ('急重症中心', 'H', '1F', '批價&掛號/服務台/藥局/哺(集)乳室 CASHIER & REGISTRATION / INFORMATION DESK / PHARMACY /BREASTFEEDING ROOM'),
-    ('急重症中心', 'H', '1F', '商店街 SMALL SHOPS, COFFEE SHOP'),
-    ('急重症中心', 'H', 'B1F', '門診(011~027診) OUT-PATIENT CLINIC (011~027)'),
-    ('急重症中心', 'H', 'B1F', '抽血檢驗站 BLOOD COLLECTION STATION'),
-    ('急重症中心', 'H', 'B1F', '內視鏡暨超音波檢查室 EXAMINATION ROOMS (ENDOSCOPY, ULTRASOUND)'),
-    ('急重症中心', 'H', 'B1F', '外科部檢查室、電腦斷層掃描室 EXAMINATION ROOMS (SURGERY , CT)'),
-    ('急重症中心', 'H', 'B1F', '數位乳房攝影室 DIGITAL MAMMOGRAPHY UNIT'),
-    ('急重症中心', 'H', 'B1F', '血管攝影室 ANGIOGRAPHY ROOM'),
-    ('急重症中心', 'H', 'B1F', '磁振造影室 MRI UNIT'),
-    ('急重症中心', 'H', 'B1F', '心導管室 CARDIOVASCULAR DISEASE UNIT (HEART CENTER)'),
-    ('急重症中心', 'H', 'B1F', '商店街 SMALL SHOPS, FOOD COURT, CONVENIENCE STORES'),
-    ('急重症中心', 'H', 'B1F', '高壓氧治療中心 HYPERBARIC OXYGEN THERAPY CENTER'),
-    ('急重症中心', 'H', 'B2F', '汽車停車場 PARKING LOT'),
-    ('急重症中心', 'H', 'B2F', '往生室 MORTUARY'),
-    ('健康醫學中心', 'H', '9F', '健康醫學中心 CENTER OF HEALTH EVALUATION AND PROMOTION'),
-    ('健康醫學中心', 'H', '8F', '健康醫學中心(一般勞工、簽證體檢、居留證體檢) HEALTH EXAMINATION CENTER(LABOR/EMPLOYMENT/VISA)'),
-    ('健康醫學中心', 'H', '7F', 'PRO-CARE'),
-    ('健康醫學中心', 'H', '6F', '健康醫學中心 CENTER OF HEALTH EVALUATION AND PROMOTION'),
-    ('健康醫學中心', 'H', '6F', '健康諮詢 HEALTH COUNSELING'),
-    ('健康醫學中心', 'H', '5F', '健康醫學中心 CENTER OF HEALTH EVALUATION AND PROMOTION'),
-    ('健康醫學中心', 'H', '3F', '消化道內視鏡 GI ENDOSCOPY'),
-    ('健康醫學中心', 'H', '3F', '高階影像檢查 CT/MRI/BONE MARROW DENSITY'),
-    ('健康醫學中心', 'H', '1F', '磁振造影檢查 MRI ROOM'),
-    ('健康醫學中心', 'H', '1F', '細胞治療中心 CELL THERAPY CENTER'),
-    ('癌症中心大樓', 'I', '10F', '病房 WARD'),
-    ('癌症中心大樓', 'I', '9F', '門診(963、966、967、969、970、971、975、976診) OUT-PATIENT CLINIC (963、966、967、969、970、971、975、976)'),
-    ('癌症中心大樓', 'I', '8F', '病房 WARD'),
-    ('癌症中心大樓', 'I', '6F', '國際代謝形體醫學中心 BODY SCIENCE & METABOLIC DISORDERS INTERNATIONAL MEDICAL CENTER'),
-    ('癌症中心大樓', 'I', '5F', '病房 WARD'),
-    ('癌症中心大樓', 'I', '3F', '病房 WARD'),
-    ('癌症中心大樓', 'I', '2F', '門診(202~206, 281~289, 291~299) OUT-PATIENT CLINIC (202~206, 281~289, 291~299)'),
-    ('癌症中心大樓', 'I', '2F', '哺(集)乳室 BREASTFEEDING ROOM'),
-    ('癌症中心大樓', 'I', '2F', '癌症資源中心 CANCER RESOURCE CENTER'),
-    ('癌症中心大樓', 'I', '2F', '衛教室 HEALTH EDUCATION ROOM'),
-    ('癌症中心大樓', 'I', '1F', '門診(191~197) OUT-PATIENT CLINIC (191~197)'),
-    ('癌症中心大樓', 'I', '1F', '批價&掛號/服務台/藥局/哺(集)乳室/親子廁所 CASHIER & REGISTRATION / INFORMATION DESK / PHARMACY / PHARMACY/BREASTFEEDING ROOM / FAMILY RESTROOM'),
-    ('癌症中心大樓', 'I', '1F', '抽血檢驗站 BLOOD COLLECTION STATION'),
-    ('癌症中心大樓', 'I', '1F', 'X光攝影室 RADIOLOGY EXAMINATION ROOM'),
-    ('癌症中心大樓', 'I', 'B1F', '門診(031~039) OUT-PATIENT CLINIC (031~039)'),
-    ('癌症中心大樓', 'I', 'B1F', '核子醫學科 NUCLEAR MEDICINE'),
-    ('癌症中心大樓', 'I', 'B1F', '正子造影室與核醫造影室 EXAMINATION ROOM (POSITRON EMISSION TOMOGRAPHY, NUCLEAR MEDICINE)'),
-    ('癌症中心大樓', 'I', 'B1F', '泌尿部檢查室 VROLOGIC EXAMINATION UNIT'),
-    ('癌症中心大樓', 'I', 'B1F', '婦產科超音波室 OBS. & GYN. ECHO RM.'),
-    ('癌症中心大樓', 'I', 'B1F', '失智醫療中心 DEMENTIA CLINICAL TRANSLATIAL CENTER'),
-    ('癌症中心大樓', 'I', 'B1F', '失智症共照衛教室 INTEGRATED DEMENTIA CARE EDUCATION ROOM'),
-    ('癌症中心大樓', 'I', 'B2F', '門診(051~056) OUT-PATIENT CLINIC (051~056)'),
-    ('癌症中心大樓', 'I', 'B2F', '螺旋光子刀治療室與導航光子刀治療室 TREATMENT ROOM L-3、4'),
-    ('美德醫療大樓', 'E', '11F', '緩和醫療病房 HOSPICE WARD'),
-    ('美德醫療大樓', 'E', '9-10F', '精神科病房 PSYCHIATRIC WARD'),
-    ('美德醫療大樓', 'E', '8F', '日間照護病房 DAY CARE'),
-    ('美德醫療大樓', 'E', '8F', '心理衡鑑室、臨床心理研究室 PSYCHOLOGICAL ASSESSMENT RM. & CLINICAL PSYCHOLOGIST OFFICE'),
-    ('美德醫療大樓', 'E', '7F', '睡眠醫學中心 門診(751診) SLEEP MEDICINE CENTER CLINICS (751)'),
-    ('美德醫療大樓', 'E', '6F', '門診(611、612診) CLINICS (611、612)'),
-    ('美德醫療大樓', 'E', '6F', '藥事照護門診 PHARMACEUTICAL CARE CLINIC'),
-    ('美德醫療大樓', 'E', '5F', '精神科門診(561~567) PSYCHIATRIC CLINICS (561~567)'),
-    ('美德醫療大樓', 'E', '5F', '中藥局 PHARMACY OF CHINESE MEDICINE'),
-    ('美德醫療大樓', 'E', '3F', '門診(321~335) OUT-PATIENT CLINICS (321~335)'),
-    ('美德醫療大樓', 'E', '3F', '檢查室 EXAMINATION ROOMS'),
-    ('美德醫療大樓', 'E', '3F', '復健治療區 REHABILITATION THERAPY'),
-    ('美德醫療大樓', 'E', '2F', '門診(261~273) OUT-PATIENT CLINICS (261~273)'),
-    ('美德醫療大樓', 'E', '1F', '門診(157, 165~168) OUT-PATIENT CLINICS (157, 165~168)'),
-    ('美德醫療大樓', 'E', '1F', '國醫堂(100診) GUO YI TANG(100)'),
-    ('美德醫療大樓', 'E', '1F', '身心障礙功能鑑定 ASSESSMENT OF DISABILITY AND FUNCTIONING'),
-    ('美德醫療大樓', 'E', '1F', '批價&掛號/服務台/藥局 CASHIER & REGISTRATION / INFORMATION DESK / PHARMACY'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '9F', '病房 WARD'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '8F', '病房 WARD'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '7F', '近視雷射中心 REFRACTIVE SURGERY CENTER'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '7F', '手術室 OPERATING ROOM'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '7F', '麻醉部 ANESTHESIA UNIT'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '7F', '恢復室 POST-ANESTHESIA CARE UNIT'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '7F', '門診(888-889診) CLINICS (888-889)'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '6F', '手術室 OPERATING ROOM'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '6F', '麻醉部 ANESTHESIA UNIT'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '6F', '恢復室 POST-ANESTHESIA CARE UNIT'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '5F', '牙醫部 DEPARTMENT OF DENTISTRY'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '5F', '門診(845-887診) CLINICS (845-887)'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '3F', '耳鼻喉部/門診(831-840診) DEPARTMENT OF OTORHINOLARYNGOLOGY(ENT)'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '3F', '全方位聽覺健康中心 CLINICS (831-840) / HOLISTIC HEARING HEALTHCARE CENTER'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '2F', '眼科醫學中心 EYE CENTER'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '2F', '眼底病變尖端治療中心 ADVANCED TREATMENT CENTER FOR OCULAR FUNDUS DISEASES'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '2F', '門診(812-828診) CLINICS (812-828)'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '1F', '商店 STORE'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '1F', '批價&掛號 CASHIER & REGISTRATION'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '1F', '住院中心 ADMISSION CENTER'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '1F', '藥局 PHARMACY'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '1F', '抽血櫃台 BLOOD COLLECTION COUNTER'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '1F', '眼科醫學中心 EYE CENTER'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', '1F', '門診(801-809診) CLINICS 801-809'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', 'B1F', '醫學影像部 DEPARTMENT OF MEDICAL IMAGING'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', 'B1F', '供應中心 CSR'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', 'B1F', '停車場 PARKING LOT'),
-    ('眼耳鼻喉科醫學中心大樓', 'K', 'B2-B4F', '停車場 PARKING LOT'),
-    ('國際醫療教研服務中心', '', '2F', '血液透析室 HEMODIALYSIS UNIT'),
-    ('國際醫療教研服務中心', '', '2F', '復健部 DEPT. OF PHYSICAL MEDICINE AND REHABILITATION'),
-    ('國際醫療教研服務中心', '', '2F', '物理治療區・職能治療區・語言治療區 PHYSICAL THERAPY / OCCUPATIONAL THERAPY / SPEECH THERAPY'),
-    ('國際醫療教研服務中心', '', '1F', '入口大廳・服務檯 LOBBY / INFORMATION DESK'),
-    ('國際醫療教研服務中心', '', '1F', '批價/掛號・抽血櫃檯・門診化療注射室 CASHIER/REGISTRATION / BLOOD COLLECTION STATION / OUTPATIENT CHEMOTHERAPY ROOM'),
-    ('國際醫療教研服務中心', '', '1F', '藥局・中藥局・藥物諮詢室 PHARMACY / CHINESE MEDICINE PHARMACY / PHARMACY CONSULTATION ROOM'),
-    ('國際醫療教研服務中心', '', '1F', '門診(J101~J118) CLINICS (J101~J118)'),
-    ('國際醫療教研服務中心', '', '1F', '檢查室(消化系・泌尿科・耳鼻喉科部・胸腔科) EXAM ROOMS (DIGESTIVE / UROLOGY / ENT / CHEST)'),
-    ('國際醫療教研服務中心', '', 'B1F', '核子醫學科/正子造影中心・醫學影像部 DEPT. OF NUCLEAR MEDICINE / PET IMAGING ROOM / DEPT. OF MEDICAL IMAGING'),
-    ('國際醫療教研服務中心', '', 'B1F', '門診(J001~J005)・X光室 CLINICS (J001~J005) / X-RAY ROOM'),
-    ('國際醫療教研服務中心', '', 'B1F', '檢查室(心臟檢查・磁振造影・電腦斷層・超音波)CARDIAC EXAM ROOM / MRI EXAMINATION ROOM / CT SCAN ROOM / SONOGRAPHY ROOM'),
-    ('國際醫療教研服務中心', '', 'B2F', '質子治療中心・放射腫瘤部 PROTON THERAPY CENTER / DEPT. OF RADIATION ONCOLOGY'),
-    ('國際醫療教研服務中心', '', 'B2F', '放射腫瘤部門診(J021~J026) CLINICS (J021~J026)'),
-    ('國際醫療教研服務中心', '', 'B2F', '報到櫃檯/模擬攝影室 REGISTRY / SIMULATION ROOM'),
-    ('國際醫療教研服務中心', '', 'B2F', '治療室(熱治療・質子治療・光子治療)HYPERTHERMIA THERAPY ROOM / PROTON THERAPY ROOM / LINAC THERAPY ROOM'),
-)
+PLACES = tuple(tuple(line.split("\t")) for line in lzma.decompress(base64.b85decode(_DATA)).decode("utf-8").split("\n"))

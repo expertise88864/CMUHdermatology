@@ -14,7 +14,8 @@ from typing import NamedTuple, Optional
 from . import nonogram
 
 COLOURS = {"R": "#e2473f", "E": "#a52a2f", "O": "#e88a2e", "Y": "#f6c445", "G": "#6cb65a", "D": "#3b7d45", "B": "#3f78d8", "C": "#8ecbee",
-           "P": "#8b62c4", "M": "#f08fae", "K": "#3a3530", "N": "#8a5a3c", "T": "#d9a066", "L": "#fbd9b8", "W": "#d9dfe6", "S": "#9aa5b1", "-": "#ffffff"}
+           "P": "#8b62c4", "M": "#f08fae", "K": "#3a3530", "N": "#8a5a3c", "T": "#d9a066", "L": "#fbd9b8", "W": "#d9dfe6", "S": "#9aa5b1", "-": "#ffffff",
+           "F": "#ffffff", "I": "#2f3d6b", "A": "#cddaea", "U": "#23618f", "H": "#f4a67c", "J": "#7a5f9a"}           # 這一排只有大圖用
 
 
 class Picture(NamedTuple):
@@ -49,6 +50,43 @@ def every() -> tuple[Picture, ...]:
         key, name = head.split(" ", 1)
         out.append(Picture(key, name, len(rows), "".join(rows)))
     return tuple(out)
+
+
+class Mural(NamedTuple):
+    """30×20 的大圖，切成六塊 10×10，每一塊是一題（`nonogram_mural`）。"""
+    key: str
+    name: str
+    cells: str
+    W = 30
+    H = 20
+
+    @staticmethod
+    def piece_at(i: int) -> int:
+        return i // 300 * 3 + i % 30 // 10
+
+    def piece(self, k: int) -> Picture:
+        rows = (self.cells[r * 30 + k % 3 * 10:][:10] for r in range(k // 3 * 10, k // 3 * 10 + 10))
+        return Picture(f"{self.key}{k}", self.name, 10, "".join(rows))
+
+    def missing(self, have: Container[str]) -> list[str]:
+        """還沒拼好的塊。"""
+        return [f"{self.key}{k}" for k in range(6) if f"{self.key}{k}" not in have]
+
+
+@lru_cache(maxsize=1)
+def murals() -> tuple[Mural, ...]:
+    from .nonogram_art import MURALS
+    out = []
+    for block in MURALS.split("\n\n"):
+        head, *rows = block.split("\n")
+        key, name = head.split(" ", 1)
+        out.append(Mural(key, name, "".join(rows)))
+    return tuple(out)
+
+
+@lru_cache(maxsize=1)
+def pieces() -> dict[str, Picture]:
+    return {(piece := mural.piece(k)).key: piece for mural in murals() for k in range(6)}
 
 
 @lru_cache(maxsize=1)

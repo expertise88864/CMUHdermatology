@@ -20,7 +20,7 @@ GENERIC_FILE = "game_records.json"
 # 之後新增的遊戲:id → 顯示名稱(record() 只接受這裡列出的)
 GENERIC_GAMES: dict = {"bigtwo": "大老二", "pickred": "撿紅點", "sevens": "牌七", "colorcard": "換色接龍",
                        "dicepoker": "骰子撲克", "slots": "拉霸（每轉一次，有中算勝）",
-                       "sudoku": "數獨", "nonogram": "數織", "deduction": "推理晚宴", "hideseek": "捉迷藏（小蟎）",
+                       "sudoku": "數獨", "nonogram": "數織", "dinner": "小蟎晚宴", "deduction": "推理晚宴", "hideseek": "捉迷藏（小蟎）",
                        "xiangqi": "象棋", "checkers": "跳棋",
                        "mahjong": "麻將（每局，胡算勝、放槍或被自摸算負）",
                        "bridge": "橋牌（每副，南北得分多算勝）"}
@@ -167,6 +167,7 @@ def rows(conf_path: Callable[[str], str]) -> list:
     return out
 
 
+MURALS = ("snow", "sea", "garden", "deep")           # 等於 nonogram_pictures.murals() 的代號；從那邊讀要先載入全部的圖
 ENDINGS = 69                                        # 等於 romance.engine.ALL_ENDING_COUNT；從那邊讀要載入全部劇本，太慢
 
 
@@ -183,6 +184,9 @@ def short(conf_path: Callable[[str], str]) -> dict[str, str]:
         if game_id in ("sudoku", "nonogram"):
             if _int(row.get("win")):
                 out[game_id] = f"完成 {_int(row.get('win'))} 題"
+        elif game_id == "dinner":
+            if _int(row.get("win")):
+                out[game_id] = f"破了 {_int(row.get('win'))} 件"
         elif game_id != "slots":
             won(game_id, _int(row.get("win")), _int(row.get("loss")), _int(row.get("streak")))
     mines = _load(conf_path("minesweeper_stats.json")) or {}
@@ -208,12 +212,16 @@ def wins(conf_path: Callable[[str], str]) -> dict[str, int]:
     out["gomoku"] = sum(_int(_d(row).get("win")) for row in boards)
     endings = (_load(conf_path("romance_save.json")) or {}).get("endings")
     out["romance"] = len({e for e in endings if isinstance(e, str)}) if isinstance(endings, list) else 0
+    pics = _d(_d((_load(conf_path("puzzles.json")) or {}).get("nonogram")).get("pics"))
+    out |= {f"mural_{key}": int(all(f"{key}{k}" in pics for k in range(6))) for key in MURALS}
     out["feats"] = len(game_feats.earned(os.path.dirname(conf_path(GENERIC_FILE))))
     return out
 
 
 def daily_seconds(conf_path: Callable[[str], str], game_id: str, day: str) -> float:
-    """今天的每日一題花了幾秒；還沒完成是 0。"""
+    """今天的每日一題花了幾秒；還沒完成是 0，完成了但不計時的是 -1。"""
+    if game_id == "dinner":
+        return -1.0 if day in _d((_load(conf_path(GENERIC_FILE)) or {}).get("dinner_book")) else 0.0
     if game_id == "minesweeper":
         value = _d((_load(conf_path("minesweeper_stats.json")) or {}).get("daily")).get(day)
     else:

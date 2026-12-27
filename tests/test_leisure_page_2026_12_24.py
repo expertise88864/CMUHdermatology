@@ -61,7 +61,7 @@ def save(at, note, day=""):
 
 def test_every_game_has_a_tile_a_picture_and_opens_when_clicked(tk_root, conf, opened):
     page = build(tk_root)
-    assert not page._more_grid.winfo_manager() and page._more.cget("text") == "更多遊戲（2）"       # 換色接龍、拉霸平常收著
+    assert not page._more_grid.winfo_manager() and page._more.cget("text") == "更多遊戲（3）"       # 推理晚宴、換色接龍、拉霸平常收著
     page._more.invoke()
     tk_root.update()
     assert page._more_grid.winfo_ismapped() and page._more.cget("text") == "收起"
@@ -80,9 +80,9 @@ def test_every_game_has_a_tile_a_picture_and_opens_when_clicked(tk_root, conf, o
 def test_nothing_played_yet(tk_root, conf, opened):
     page = build(tk_root)
     first, *others = texts(page._resume)
-    assert first.startswith("沒有下到一半的遊戲。") and [b.cget("text") for b in buttons(page._resume)] == ["開始"] * 2      # 推薦兩個，不會是今日挑戰那三個
-    assert others and not {"數獨", "數織", "踩地雷"} & set(others)
-    assert [b.cget("text") for b in buttons(page._daily)] == ["開始"] * 3
+    assert first.startswith("沒有下到一半的遊戲。") and [b.cget("text") for b in buttons(page._resume)] == ["開始"] * 2      # 推薦兩個，不會是今日挑戰那幾個
+    assert others and not {"小蟎晚宴", "數獨", "數織", "踩地雷"} & set(others)
+    assert [b.cget("text") for b in buttons(page._daily)] == ["開始"] * 4
     assert page._tiles["bigtwo"]._note.cget("text") == "跟 3 位電腦玩家"
     page.master.destroy()
 
@@ -98,8 +98,8 @@ def test_unfinished_games_come_first_and_continue_the_right_one(tk_root, conf, o
     buttons(page._resume)[0].invoke()
     buttons(page._resume)[1].invoke()
     assert opened == [("sudoku", "sudoku:daily", False), ("xiangqi", "xiangqi", False)]
-    assert [b.cget("text") for b in buttons(page._daily)] == ["繼續", "開始", "開始"]             # 昨天的數織不算
-    buttons(page._daily)[1].invoke()
+    assert [b.cget("text") for b in buttons(page._daily)] == ["開始", "繼續", "開始", "開始"]             # 昨天的數織不算
+    buttons(page._daily)[2].invoke()
     assert opened[-1] == ("nonogram", "", True)
     assert page._tiles["bridge"]._note.cget("text") == "下到一半"
     page.master.destroy()
@@ -108,8 +108,9 @@ def test_unfinished_games_come_first_and_continue_the_right_one(tk_root, conf, o
 def test_finished_daily_puzzles_show_the_time(tk_root, conf, opened):
     conf("puzzles.json", {"sudoku": {"daily": {TODAY: 200}}, "nonogram": {"daily": {f"d10|{TODAY}": 65.4, f"d15|{TODAY}": 9}}})
     conf("minesweeper_stats.json", {"played": 3, "won": 1, "daily": {TODAY: 61.0}})
+    conf("game_records.json", {"dinner_book": {TODAY: {"food": "布丁", "ending": "", "hints": 0}}})
     page = build(tk_root)
-    assert [t for t in texts(page._daily) if t.startswith("完成")] == ["完成　3:20", "完成　1:05", "完成　1:01"]
+    assert [t for t in texts(page._daily) if t.startswith(("完成", "破案"))] == ["破案了", "完成　3:20", "完成　1:05", "完成　1:01"]
     assert not buttons(page._daily)
     page.master.destroy()
 
@@ -146,11 +147,16 @@ def test_the_daily_button_opens_todays_puzzle_without_losing_another_one(tk_root
             window.started_at = time.monotonic()
         elif game_id == "sudoku":
             window.put(window.game.solution[window.sel])
+        elif game_id == "dinner":
+            window.pick = min(window.game.ready())
+            window.answer(window.game.case.ate[window.pick])
         else:
             window.mark(0, 2)
         window.save_progress()
         if game_id == "minesweeper":
             window.set_mode("classic")
+        elif game_id == "dinner":
+            window.another("easy")
         else:
             window.start("r10" if game_id == "nonogram" else "easy")
         assert window.save_slot() != slot

@@ -169,6 +169,17 @@ def _deduction(p: _Picture) -> None:
     p.text(114, 50, "?", 24, _BLUE)
 
 
+def _dinner(p: _Picture) -> None:
+    from .desk_pet import catalog, nest, sprites
+    from PIL import Image
+    for n, (variety, ate) in enumerate((("cream", False), ("matcha", True), ("strawberry", False), ("night", False), ("cow", False), ("sunny", True))):
+        x, y = 22 + n % 3 * 47, 10 + n // 3 * 44
+        p.box(x, y, 42, 39, "#F3DAD1" if ate else "#FFFDF6", "#B8604E" if ate else "#CDB88F", 5, 1.5)
+        mite = nest.cells(sprites.Look(catalog.ADULT, variety, "happy" if ate else "normal"))
+        k = max(1, round(p.scale * 1.2))
+        p.paste(mite.resize((mite.width * k, mite.height * k), Image.Resampling.NEAREST), x + 21, y + 21)
+
+
 def _dice(p: _Picture) -> None:
     spots = {5: ((-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)), 6: ((-1, -1), (-1, 0), (-1, 1), (1, -1), (1, 0), (1, 1))}
     for x, face in ((60, 5), (120, 6)):
@@ -191,7 +202,7 @@ _DRAW: dict[str, Callable[[_Picture], None]] = {
     "sevens": lambda p: _cards(p, ((6, 3), (7, 3), (8, 3)), 0, 46, 68),
     "bridge": lambda p: _cards(p, ((1, 3), (13, 3), (12, 2), (11, 1), (10, 0)), 9, 25, 72),
     "colorcard": _colorcard, "mahjong": _mahjong, "minesweeper": _minesweeper, "gomoku": _gomoku, "xiangqi": _xiangqi,
-    "checkers": _checkers, "sudoku": _sudoku, "nonogram": _nonogram, "romance": _romance, "deduction": _deduction,
+    "checkers": _checkers, "sudoku": _sudoku, "nonogram": _nonogram, "romance": _romance, "deduction": _deduction, "dinner": _dinner,
     "dicepoker": _dice, "slots": _slots,
 }
 

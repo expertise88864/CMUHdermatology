@@ -39,7 +39,8 @@ GAMES: dict[str, Game] = {
     "nonogram": Game("數織", "每日一題", "tablegames.nonogram_ui:NonogramWindow", _PUZZLE),
     "romance": Game("戀愛遊戲", f"白袍之下，{ENDINGS} 種結局", "romance.ui:RomanceWindow",
                     {"save_path": "romance_save.json"}, keeps=False),
-    "deduction": Game("推理晚宴", "誰偷吃了生日蛋糕？", "tablegames.deduction_ui:DeductionWindow", _RECORDS),
+    "dinner": Game("小蟎晚宴", "每天一件小案子，不用猜", "tablegames.dinner_ui:DinnerWindow", _RECORDS),
+    "deduction": Game("推理晚宴", "跟牌友比誰先猜到", "tablegames.deduction_ui:DeductionWindow", _RECORDS),
     "dicepoker": Game("骰子撲克", "跟電腦比總分", "tablegames.dicepoker_ui:DicePokerWindow", _RECORDS),
     "slots": Game("拉霸", "只用虛擬代幣", "tablegames.slots_ui:SlotsWindow", _RECORDS | {"coins_path": "slots.json"},
                   keeps=False),
@@ -47,7 +48,7 @@ GAMES: dict[str, Game] = {
 
 
 #: 每天一題的遊戲：畫面上的說明、進度存在哪一格（`game_saves`）
-DAILY = {"sudoku": ("普通難度", "sudoku:daily"), "nonogram": ("10×10", "nonogram:d10"), "minesweeper": ("中級，保證不用猜", "minesweeper:daily")}
+DAILY = {"dinner": ("今天誰偷吃了？", "dinner:daily"), "sudoku": ("普通難度", "sudoku:daily"), "nonogram": ("10×10", "nonogram:d10"), "minesweeper": ("中級，保證不用猜", "minesweeper:daily")}
 
 
 class Launcher:

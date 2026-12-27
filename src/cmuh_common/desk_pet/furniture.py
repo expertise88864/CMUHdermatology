@@ -86,11 +86,13 @@ THINGS = (
     Thing("flag", "小紅旗", "踩地雷過關 3 次", 3, _wins("minesweeper"), (12, 20)),
     Thing("shelf", "書架", "數獨完成 5 題", 5, _wins("sudoku"), (20, 25)),
     Thing("frame", "格子畫", "數織完成 5 題", 5, _wins("nonogram"), (15, 15), True),
+    *(Thing(f"mural_{key}", name, f"數織拼好大圖「{name}」", 1, _wins(f"mural_{key}"), (32, 22), True)
+      for key, name in (("snow", "下雪的晚上"), ("sea", "海邊的黃昏"), ("garden", "小蟎的花園"), ("deep", "海底潛水艇"))),
     Thing("dice", "骰子凳", "骰子撲克贏 3 局", 3, _wins("dicepoker"), (12, 12)),
     Thing("slot", "小拉霸", "拉霸中獎 30 次", 30, _wins("slots"), (17, 22)),
     Thing("lens", "放大鏡", "推理晚宴贏 1 次", 1, _wins("deduction"), (13, 18)),
     Thing("mailbox", "信箱", "戀愛遊戲看過 1 種結局", 1, _wins("romance"), (13, 21)),
-    Thing("trophy", "獎盃", "各種遊戲一共贏 50 局", 50, lambda s, _t: sum(n for g, n in s.wins.items() if g not in ("slots", "romance", "feats")), (13, 16)),
+    Thing("trophy", "獎盃", "各種遊戲一共贏 50 局", 50, lambda s, _t: sum(n for g, n in s.wins.items() if g not in ("slots", "romance", "feats") and not g.startswith("mural_")), (13, 16)),
     Thing("medals", "獎牌牆", f"達成 {GIFTS['medals'][0]} 個遊戲成就", GIFTS["medals"][0], _wins("feats"), (21, 12), True),
     Thing("arcade", "大型電玩", f"達成 {GIFTS['arcade'][0]} 個遊戲成就", GIFTS["arcade"][0], _wins("feats"), (15, 28)),
     Thing("lantern", "紅燈籠", "春節", 1, _feast("cny"), (11, 17), True),
@@ -245,6 +247,17 @@ def _photo(p: Pen) -> None:
     for x, colour in ((3, "#E8CBA4"), (8, "#A7CF9A"), (12, "#F2B8C6")):
         p.oval(x, 6, x + 4, 10, colour)
         p.dots("#2B1D17", (x + 1, 8), (x + 3, 8))
+
+
+def _mural(key: str) -> Callable[[Pen], None]:
+    """數織的大圖，一格就是一點，外面一圈木框。"""
+    def draw(p: Pen) -> None:
+        from ..tablegames.nonogram_pictures import COLOURS, murals
+        p.box(0, 0, 31, 21, "#A9713F")
+        cells = next(m.cells for m in murals() if m.key == key)
+        for i, c in enumerate(cells):
+            p.dots(COLOURS[c.upper()], (1 + i % 30, 1 + i // 30))
+    return draw
 
 
 def _album(p: Pen) -> None:
@@ -434,7 +447,7 @@ def _tree(p: Pen, beat: int = 0) -> None:
 
 _DRAW: dict[str, Callable[..., None]] = {
     "bed": _bed, "rug": _rug, "cushion": _cushion, "plant": _plant, "window": _window, "tank": _tank, "lamp": _lamp,
-    "clock": _clock, "player": _player, "balls": _balls, "fridge": _fridge, "photo": _photo, "album": _album, "tent": _tent, "scope": _scope,
+    "clock": _clock, "player": _player, "balls": _balls, "fridge": _fridge, "photo": _photo, "album": _album, **{f"mural_{key}": _mural(key) for key in ("snow", "sea", "garden", "deep")}, "tent": _tent, "scope": _scope,
     "cards": _cards, "tiles": _tiles, "board": _board, "flag": _flag, "shelf": _shelf, "frame": _frame, "dice": _dice,
     "slot": _slot, "lens": _lens, "mailbox": _mailbox, "trophy": _trophy, "medals": _medals, "arcade": _arcade, "lantern": _lantern, "moon": _moon,
     "pumpkin": _pumpkin, "tree": _tree}

@@ -95,6 +95,9 @@ def one_move(w, root):
             if card is None:
                 click(w, (k, game_card(k)))
         w.suggest()
+    elif name == "dinner":
+        w.pick = min(g.ready())
+        w.answer(g.case.ate[w.pick])
     elif name == "dicepoker":
         w.click_at(250, 257)
     elif name == "gomoku":

@@ -1,7 +1,8 @@
-"""把 art.txt 的圖變成數織題目（src/cmuh_common/tablegames/nonogram_art.py）。
+"""把 art.txt、murals.txt 的圖變成數織題目（src/cmuh_common/tablegames/nonogram_art.py）。
 
 大寫是要塗的格子，小寫是解完才上色、不用塗的格子，「-」是白色，「.」是空白。每張圖挑一種
 「哪些顏色不用塗」的方式，讓線推理解得完；都不行時再試著放過一兩格。
+murals.txt 是 30×20 的大圖，切成 6 塊 10×10，每一塊各自挑。
 用法：python tools/nonogram_art/build.py
 """
 import itertools
@@ -27,6 +28,21 @@ def load() -> list[tuple[str, str, list[str]]]:
             out.append((key, name, rows))
         size = 15
     return out
+
+
+def murals() -> list[tuple[str, str, list[str]]]:
+    out = []
+    for block in (Path(__file__).parent / "murals.txt").read_text(encoding="utf-8").strip().split("\n\n"):
+        head, *rows = block.split("\n")
+        if len(rows) != 20 or any(len(row) != 30 for row in rows):
+            raise SystemExit(f"{head}：大小不對")
+        out.append((*head.split(" ", 1), rows))
+    return out
+
+
+def pieces(mural: tuple[str, str, list[str]]) -> list[tuple[str, str, list[str]]]:
+    key, name, rows = mural
+    return [(f"{key}{k}", name, [row[k % 3 * 10:k % 3 * 10 + 10] for row in rows[k // 3 * 10:k // 3 * 10 + 10]]) for k in range(6)]
 
 
 def works(cells: list[bool], size: int) -> int | None:
@@ -77,6 +93,15 @@ if __name__ == "__main__":
     pictures = load()
     with ProcessPoolExecutor(12) as pool:
         made = list(pool.map(pick, pictures))
+        big = murals()
+        cut = [piece for mural in big for piece in pieces(mural)]
+        done = list(pool.map(pick, cut))
+    if missing := [p[0] for p, m in zip(cut, done, strict=True) if m is None]:
+        raise SystemExit(f"大圖解不完：{missing}")
+    walls = []
+    for n, (key, name, _rows) in enumerate(big):
+        six = [str(m).split("\n")[1:] for m in done[n * 6:n * 6 + 6]]
+        walls.append("\n".join([f"{key} {name}", *("".join(six[r // 10 * 3 + c][r % 10] for c in range(3)) for r in range(20))]))
     print("解不完：", [p[0] for p, m in zip(pictures, made, strict=True) if m is None])
     head = '"""數織的圖案。由 tools/nonogram_art/build.py 從 art.txt 產生，不要直接改。\n\n大寫要塗，小寫解完才上色，「-」是白色，「.」是空白。\n"""\nART = """'
-    OUT.write_text(head + "\n\n".join(m for m in made if m) + '"""\n', encoding="utf-8", newline="\n")
+    OUT.write_text(head + "\n\n".join(m for m in made if m) + '"""\n\n#: 大圖，30×20\nMURALS = """' + "\n\n".join(walls) + '"""\n', encoding="utf-8", newline="\n")

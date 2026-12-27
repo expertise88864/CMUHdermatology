@@ -6,8 +6,11 @@
 """
 from __future__ import annotations
 
+import base64
 import html
+import lzma
 import re
+import runpy
 import sys
 from pathlib import Path
 
@@ -38,15 +41,25 @@ def places(page: str) -> list[tuple[str, str, str, str]]:
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) < 3:
+        print("\n".join("　".join(row) for row in runpy.run_path(str(OUT))["PLACES"]))
+        return 0
     rows = places(Path(argv[1]).read_text(encoding="utf-8"))
     if len(rows) < 150 or len({row[0] for row in rows}) < 10:
         print(f"只讀到 {len(rows)} 個地點，網頁格式可能改了，沒有寫入。")
         return 1
-    body = "".join(f"    {row!r},\n" for row in rows)
-    OUT.write_text(f'"""院區大樓配置，由 tools/floor_guide/build.py 產生，不要手動修改。\n\n來源：中國醫藥大學附設醫院網站「院區大樓配置」，{argv[2]} 讀取。\n"""\n\n'
-                   f"#: 大樓、棟別、樓層、名稱\nPLACES = (\n{body})\n", encoding="utf-8", newline="\n")
+    write(OUT, argv[2], rows)
     print(len(rows), "個地點")
     return 0
+
+
+def write(out: Path, day: str, rows: list[tuple[str, str, str, str]]) -> None:
+    """每台電腦都要下載這個檔，所以壓縮過；要看內容：不加參數執行。"""
+    data = base64.b85encode(lzma.compress("\n".join("\t".join(row) for row in rows).encode("utf-8"), preset=9 | lzma.PRESET_EXTREME)).decode("ascii")
+    body = "".join(f'    "{data[n:n + 120]}"\n' for n in range(0, len(data), 120))
+    out.write_text(f'"""院區大樓配置，由 tools/floor_guide/build.py 產生，不要手動修改（不加參數執行會列出內容）。\n\n來源：中國醫藥大學附設醫院網站「院區大樓配置」，{day} 讀取。\n"""\n'
+                   f"import base64\nimport lzma\n\n_DATA = (\n{body})\n\n#: 大樓、棟別、樓層、名稱\n"
+                   'PLACES = tuple(tuple(line.split("\\t")) for line in lzma.decompress(base64.b85decode(_DATA)).decode("utf-8").split("\\n"))\n', encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

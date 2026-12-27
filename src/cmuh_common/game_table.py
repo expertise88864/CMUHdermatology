@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
@@ -361,6 +362,24 @@ def standings(win: Any, centre: float, y: float, title: str, rows: list[Standing
                        fill="#2f6b4f" if row.change > 0 else "#a13a2c" if row.change else soft, font=(FONT, win.fs(11.5)))
         cv.create_text(x + 432, middle, text=f"{row.total:+d}" if row.total else "0", anchor="e", fill=ink, font=(FONT, win.fs(13), "bold"))
     return y + h
+
+
+def wrap(win: Any, text: str, size: float, wide: float) -> str:
+    """折成幾行，盡量斷在標點後面；標點不會跑到行首，數字和單位不拆開。`wide` 是基準座標的寬度。"""
+    from tkinter import font as tkfont
+    measure, room = tkfont.Font(root=win.cv, font=(FONT, win.fs(size))).measure, wide * win.s
+    lines, line = [], ""
+    for phrase in re.findall(r"[^，。：、？！]+[，。：、？！]*|[，。：、？！]+", text):
+        if line and measure((line + phrase).rstrip()) > room:
+            lines.append(line.rstrip())
+            line = ""
+        for piece in re.findall(r"\s?\d+\s?[^\s，。：、？！]?[，。：、？！]*|.[，。：、？！]*", phrase):
+            if line and measure((line + piece).rstrip()) > room:
+                lines.append(line.rstrip())
+                line = piece.lstrip()
+            else:
+                line += piece
+    return "\n".join([*lines, line.rstrip()])
 
 
 def heading(win: Any, x: float, y: float, text: str, tone: Tone = WOOD) -> None:

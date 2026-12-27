@@ -12,8 +12,9 @@ from types import SimpleNamespace
 from typing import Any, Callable, Optional
 
 from .. import game_art, game_table
+from ..game_saves import saved
 from ..game_window import FONT
-from . import nonogram, nonogram_book, nonogram_pictures
+from . import nonogram, nonogram_book, nonogram_mural, nonogram_pictures
 from .puzzle_store import PuzzleStore
 from .puzzle_window import PuzzleWindow
 
@@ -35,7 +36,14 @@ class NonogramWindow(PuzzleWindow):
     clue: Optional[tuple] = None                             # 提示正在說的那一格
 
     def fx_again(self) -> None:
-        """每日一題做完,「再來一題」換成隨機的同大小題目。"""
+        """每日一題做完,「再來一題」換成隨機的同大小題目；大圖換成下一塊。"""
+        if self.mural is not None:
+            left = self.mural.missing(self.store.pictures("nonogram"))
+            if left:
+                self.start(left[0])
+            else:
+                self.book.show("big")
+            return
         self.start({"d10": "r10", "d15": "r15"}.get(self.mode, self.mode))
     BG = "#f4f1ea"
 
@@ -58,6 +66,16 @@ class NonogramWindow(PuzzleWindow):
             self.cv.bind(f"<ButtonRelease-{button}>", self._let_go, add="+")
         self.start("d10")
 
+    @property
+    def mural(self) -> Optional[nonogram_pictures.Mural]:
+        """這一題是哪張大圖的一塊；不是大圖就是 None。"""
+        return next((m for m in nonogram_pictures.murals() if m.key == self.mode[:-1]), None)
+
+    def halfway(self) -> set[str]:
+        """拼到一半的塊。"""
+        self.save_progress()
+        return {slot.split(":")[1] for slot, _row in saved(self._saves) if slot.startswith("nonogram:")} if self._saves else set()
+
     def _let_go(self, _event: Any) -> None:
         self._brush = None
 
@@ -65,21 +83,26 @@ class NonogramWindow(PuzzleWindow):
         self.book.close()
         self.picture, self.earned, self.fresh, self.shown, self.clue = None, "", False, 0, None    # 上一題的不能留在這一題上
         self.recorded = False
+        if self.mural is not None:
+            self.book.mural = self.mural.key
 
     def started(self) -> bool:
         return any(self.game.marks) or self.game.hinted
 
     def progress_note(self) -> str:
         g = self.game
-        return f"{dict(MODES)[self.mode]}，已塗 {g.marks.count(1)}/{sum(map(bool, g.solution))} 格"
+        name = f"{self.mural.name}第 {int(self.mode[-1]) + 1} 塊" if self.mural else dict(MODES)[self.mode]
+        return f"{name}，已塗 {g.marks.count(1)}/{sum(map(bool, g.solution))} 格"
 
     def start(self, mode: str) -> None:
         self.book.close()
         if self.change_mode(mode):
             return
         self.mode = mode
+        if self.mural is not None:
+            self.book.mural = self.mural.key
         size = 15 if mode.endswith("15") else 10
-        self.day = self._today().isoformat() if mode.startswith("d") else ""
+        self.day = self._today().isoformat() if mode in ("d10", "d15") else ""
         self.game = nonogram.Game(*self._puzzle(size))
         self.picture, self.earned, self.fresh, self.shown, self.clue = None, "", False, 0, None
         self.start_clock()
@@ -88,6 +111,8 @@ class NonogramWindow(PuzzleWindow):
         self._tick()
 
     def _puzzle(self, size: int) -> tuple:
+        if self.mural is not None:
+            return nonogram_pictures.pieces()[self.mode].puzzle()
         if self.day:
             return nonogram_pictures.daily(self.day, size).puzzle()
         today = {nonogram_pictures.daily(self.today_text(), n).key for n in (10, 15)}      # 今天的每日一題不先說出來
@@ -152,13 +177,13 @@ class NonogramWindow(PuzzleWindow):
         if g.solved and self.done_secs is None:
             self.done_secs = self.secs()
             self.cancel()
-            self.picture = nonogram_pictures.find(g.solution)
+            self.picture = nonogram_pictures.pieces().get(self.mode) or nonogram_pictures.find(g.solution)
             self.fresh = self.picture is not None and self.store.collect("nonogram", self.picture.key, self.today_text())
             self.record("win")
             text = f"完成！用時 {self.clock_text()}"
             if g.hinted:
                 text += "（用了提示，不列入最佳時間）"
-            elif self.store.finish("nonogram", self.mode, self.done_secs,
+            elif self.store.finish("nonogram", self._size_key(), self.done_secs,
                                    day=f"{self.mode}|{self.day}" if self.day else ""):
                 text += "　新紀錄！"
             self.render()
@@ -166,6 +191,10 @@ class NonogramWindow(PuzzleWindow):
             self._colour()
             return
         self.render()
+
+    def _size_key(self) -> str:
+        """最快時間記在哪裡：大圖的一塊和隨機 10×10 算在一起。"""
+        return "r10" if self.mural is not None else self.mode
 
     def _colour(self) -> None:
         """從左上往右下，一條斜線一條斜線上色。"""
@@ -237,7 +266,10 @@ class NonogramWindow(PuzzleWindow):
         game_table.heading(self, px, 48, "題目")
         for k, (mid, name) in enumerate(MODES):
             game_table.button(self, px + (k % 2) * 136, 68 + (k // 2) * 48, 128, 40, name, lambda mid=mid: self.start(mid), on=mid == self.mode)
-        self.book.corner(px, 428)
+        if self.mural is not None:
+            nonogram_mural.corner(self.book, px, 420)
+        else:
+            self.book.corner(px, 428)
         if self.picture is not None:
             self._result(px)
             return
@@ -253,21 +285,23 @@ class NonogramWindow(PuzzleWindow):
         self._best(px, 274)
 
     def _best(self, px: float, y: float) -> None:
-        best = self.store.best("nonogram", self.mode)
+        best = self.store.best("nonogram", self._size_key())
         if best:
             self.cv.create_text(px, y, anchor="w", text=f"這個大小最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#6d6457", font=(FONT, self.fs(11.5)))
 
     def _result(self, px: float) -> None:
         """解完了：這是什麼、有沒有新的，和下一題。"""
-        cv, picture = self.cv, self.picture
+        cv, picture, mural = self.cv, self.picture, self.mural
+        left = mural.missing(self.store.pictures("nonogram")) if mural else []
         game_table.heading(self, px, 200, "原來是")
         cv.create_text(px, 236, text=picture.name if picture else "", anchor="w", fill="#3e3a33", font=(FONT, self.fs(21), "bold"))
-        cv.create_text(px, 270, text="第一次畫出來，收進畫冊了" if self.fresh else "畫冊裡已經有這一張", anchor="w", fill="#6d6457", font=(FONT, self.fs(11.5)))
+        cv.create_text(px, 270, text=(f"第 {int(self.mode[-1]) + 1} 塊好了，還有 {len(left)} 塊" if left else "六塊都拼好了，小窩可以掛這張") if mural
+                       else "第一次畫出來，收進畫冊了" if self.fresh else "畫冊裡已經有這一張", anchor="w", fill="#6d6457", font=(FONT, self.fs(11.5)))
         if self.earned:
             cv.create_text(px, 292, text=self.earned, anchor="w", width=264, fill="#8a5a14", font=(FONT, self.fs(11.5), "bold"))
         else:
             self._best(px, 292)
-        game_table.button(self, px, 326, 264, 44, self.FX_AGAIN, self.fx_again, on=True)
+        game_table.button(self, px, 326, 264, 44, self.FX_AGAIN if mural is None else "拼下一塊" if left else "看整張圖", self.fx_again, on=True)
 
     def scene_ready(self) -> None:
         self._line_up(*self._mouse)
