@@ -102,6 +102,16 @@ def test_a_half_done_piece_waits_while_another_is_done(play):
     assert play.mode == a and play.game.marks == marks and play.book.mural == MURALS[1].key
 
 
+def test_looking_at_another_picture_does_not_change_the_one_being_done(play):
+    here, there = MURALS[0], MURALS[1]
+    play.start(f"{here.key}0")
+    play.book.show("big")
+    play.book.look_at(there.key)
+    assert f"{there.name}" in _words(play)
+    play.book._back()
+    assert f"{here.name}　0 / 6" in _words(play) and f"{there.name}　0 / 6" not in _words(play)
+
+
 def test_a_solved_piece_can_be_done_again(play):
     key = f"{MURALS[2].key}1"
     play.start(key)

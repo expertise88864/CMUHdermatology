@@ -47,7 +47,7 @@ def _small(book: Any, mural: Mural, x: float, y: float, wide: float, have: Any) 
 
 def corner(book: Any, x: float, y: float) -> None:
     """遊戲右下角：這一塊屬於哪張大圖、拼到哪裡。"""
-    win, have, mural = book.win, book._have(), chosen(book.win)
+    win, have, mural = book.win, book._have(), book.win.mural or chosen(book.win)
     game_table.heading(win, x, y, f"{mural.name}　{6 - len(mural.missing(have))} / 6")
     _small(book, mural, x, y + 18, 114, have)
     win.cv.create_text(x + 128, y + 56, text="六塊都解完，\n小窩可以掛\n這張壁畫。", anchor="w", fill=_SOFT, font=(FONT, win.fs(11)))

@@ -11,6 +11,7 @@ from functools import partial
 from typing import Any
 
 from .. import cardart, game_art, game_feats, game_records, game_table
+from ..game_saves import _store, saved
 from ..game_window import FONT, ScaledGameWindow
 from . import dinner, dinner_book
 
@@ -93,14 +94,22 @@ class DinnerWindow(ScaledGameWindow):
     def open_day(self, day: date) -> None:
         self.save_progress()
         key = day.isoformat()
-        if not (self._saves and self._half(key) and self.load_slot("dinner:daily")):
+        if not self.load_slot(self._slot_of(key)):
             self._open(key, dinner.daily_level(day))
 
-    def _half(self, key: str) -> bool:
-        """這一天的案子做到一半。"""
-        from ..game_saves import saved
-        row = dict(saved(self._saves)).get("dinner:daily")
-        return row is not None and row["state"].get("key") == key
+    def _slot_of(self, key: str) -> str:
+        """今天的案子一格，以前的每一天各一格：翻舊案子不會動到今天的進度。"""
+        return "dinner:daily" if key == self._today().isoformat() else f"dinner:{key}"
+
+    def load_slot(self, slot: str, row: dict | None = None) -> bool:
+        """「今天」那一格裡是前幾天的（隔天才打開）：搬到那一天自己的格子，不當成今天的。"""
+        row = row or (dict(saved(self._saves)).get(slot) if self._saves else None)
+        key = str(row["state"].get("key", "")) if row else ""
+        if row and slot == "dinner:daily" and key != self._today().isoformat():
+            if self._slot_of(key) in dict(saved(self._saves)) or _store(self._saves, self._slot_of(key), row | {"state": row["state"] | {"day": ""}}):
+                _store(self._saves, slot, None)
+            return False
+        return super().load_slot(slot, row)
 
     def play_daily(self) -> None:
         if self.key != self._today().isoformat():
@@ -115,12 +124,12 @@ class DinnerWindow(ScaledGameWindow):
 
     # ── 進度 ──
     def save_slot(self) -> str:
-        return "dinner:daily" if self.dated else "dinner:more"
+        return self._slot_of(self.key) if self.dated else "dinner:more"
 
     def progress(self) -> dict | None:
         if self._touched is not self.game or self.game.solved or len(self.game.known) == len(self.game.case.start):
             return None
-        return {"key": self.key, "level": self.level, "known": list(self.game.known), "hints": self.hints, "day": self.key if self.dated else ""}
+        return {"key": self.key, "level": self.level, "known": list(self.game.known), "hints": self.hints, "day": self.key if self.save_slot() == "dinner:daily" else ""}
 
     def progress_note(self) -> str:
         return f"{self.game.case.food}，認出 {len(self.game.known)} 位"

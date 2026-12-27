@@ -221,6 +221,42 @@ def test_putting_it_away_and_coming_back(play, tmp_path):
     assert "dinner:daily" not in dict(game_saves.saved(str(tmp_path / "s.json")))
 
 
+def test_reading_an_old_case_keeps_todays_progress(play, tmp_path):
+    def slots():
+        return dict(game_saves.saved(str(tmp_path / "s.json")))
+    w = play(saves=True)
+    _finish(w, leave=4)
+    today = list(w.game.known)
+    old = date(2026, 12, 3)
+    w.open_day(old)                                                                             # 只看看
+    w.save_progress()
+    assert slots()["dinner:daily"]["state"]["known"] == today
+    _finish(w, leave=6)                                                                         # 舊案子也做一半
+    then = list(w.game.known)
+    w.play_daily()
+    w.save_progress()
+    assert w.key == DAY.isoformat() and w.game.known == today
+    assert slots()["dinner:2026-12-03"]["state"]["day"] == ""                                   # 「繼續上次」列得出來
+    w.open_day(old)
+    assert w.key == "2026-12-03" and w.game.known == then
+    _finish(w)
+    w.save_progress()
+    assert "dinner:2026-12-03" not in slots() and slots()["dinner:daily"]["state"]["known"] == today
+
+
+def test_yesterdays_half_done_case_is_kept_but_is_not_todays(play, tmp_path):
+    w = play(saves=True)
+    _finish(w, leave=4)
+    known = list(w.game.known)
+    w.win.destroy()
+    later = date(2026, 12, 31)
+    again = play(today=later, saves=True)
+    assert again.key == later.isoformat() and len(again.game.known) == len(again.game.case.start)
+    assert set(dict(game_saves.saved(str(tmp_path / "s.json")))) == {f"dinner:{DAY.isoformat()}"}
+    again.open_day(DAY)
+    assert again.key == DAY.isoformat() and again.game.known == known
+
+
 def test_a_broken_save_or_book_opens_a_fresh_case(play, tmp_path):
     (tmp_path / "s.json").write_text(json.dumps({"dinner:daily": {"rev": game_saves.REV, "at": 1, "note": "", "state": {"key": "2026-12-30", "level": "?", "known": [99]}}}), encoding="utf-8")
     (tmp_path / "r.json").write_text(json.dumps({dinner_book.KEY: {"2026-12-01": 3, "x": {}}}), encoding="utf-8")
