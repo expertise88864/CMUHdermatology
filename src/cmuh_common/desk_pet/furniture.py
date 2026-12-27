@@ -77,6 +77,7 @@ THINGS = (
     Thing("balls", "球池", "接到 20 次球或玩具", 20, _stat("plays_total"), (29, 12)),
     Thing("fridge", "小冰箱", "給點心 20 次", 20, _stat("snacks_total"), (13, 20)),
     Thing("photo", "全家福", "養成 2 隻成蟲", 2, _stat("adults_raised"), (19, 14), True),
+    Thing("album", "相框", "相簿有 3 張照片", 3, lambda state, _today: len(state.album), (28, 22), True),
     Thing("tent", "小帳篷", "親密度到 Lv5", 5, _bond, (32, 24)),
     Thing("scope", "顯微鏡", "圖鑑收集 20 項", 20, _dex, (13, 19)),
     Thing("cards", "撲克牌桌", "牌類遊戲贏 5 局", 5, _wins(*_CARDS), (23, 14)),
@@ -244,6 +245,16 @@ def _photo(p: Pen) -> None:
     for x, colour in ((3, "#E8CBA4"), (8, "#A7CF9A"), (12, "#F2B8C6")):
         p.oval(x, 6, x + 4, 10, colour)
         p.dots("#2B1D17", (x + 1, 8), (x + 3, 8))
+
+
+def _album(p: Pen) -> None:
+    """還沒放照片的相框；掛在牆上時裡面換成真的照片（`album.framed`）。"""
+    p.box(0, 0, 27, 21, "#8A5A3C")
+    p.box(1, 1, 26, 20, "#B07A50")
+    p.box(2, 2, 25, 19, "#F4E3D3")
+    p.box(2, 15, 25, 19, "#D9B89A")
+    p.oval(8, 8, 18, 16, "#FFF3DF")
+    p.dots("#2B1D17", (13, 11), (16, 11))
 
 
 def _tent(p: Pen) -> None:
@@ -423,7 +434,7 @@ def _tree(p: Pen, beat: int = 0) -> None:
 
 _DRAW: dict[str, Callable[..., None]] = {
     "bed": _bed, "rug": _rug, "cushion": _cushion, "plant": _plant, "window": _window, "tank": _tank, "lamp": _lamp,
-    "clock": _clock, "player": _player, "balls": _balls, "fridge": _fridge, "photo": _photo, "tent": _tent, "scope": _scope,
+    "clock": _clock, "player": _player, "balls": _balls, "fridge": _fridge, "photo": _photo, "album": _album, "tent": _tent, "scope": _scope,
     "cards": _cards, "tiles": _tiles, "board": _board, "flag": _flag, "shelf": _shelf, "frame": _frame, "dice": _dice,
     "slot": _slot, "lens": _lens, "mailbox": _mailbox, "trophy": _trophy, "medals": _medals, "arcade": _arcade, "lantern": _lantern, "moon": _moon,
     "pumpkin": _pumpkin, "tree": _tree}

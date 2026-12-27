@@ -49,7 +49,6 @@ def test_nonogram_clues_and_line_solvable():
     for size in (10, 15):
         rows, cols, sol = ng.generate(size, random.Random(size))
         assert ng.line_solve(rows, cols) == sol                 # 不用猜就解得完 → 唯一解
-    assert ng.daily("2026-12-08") == ng.daily("2026-12-08")
 
 
 def test_nonogram_game():

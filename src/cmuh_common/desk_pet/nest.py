@@ -34,6 +34,8 @@ def clean(raw: Any, state: PetState) -> dict:
         if (isinstance(row, list) and len(row) == 3 and isinstance(row[0], str) and all(type(v) is int for v in row[1:])
                 and row[0] in furniture.BY_ID and state.has("furniture", row[0]) and not placed(out, row[0])):
             out["items"].append([row[0], *_inside(furniture.BY_ID[row[0]], row[1], row[2])])
+    if isinstance(raw.get("photo"), str):                       # 相框裡選了哪張照片
+        out["photo"] = raw["photo"][:40]
     return out
 
 
@@ -141,13 +143,15 @@ def spread(count: int) -> list[int]:
 
 
 def picture(nest: dict, pets: Sequence[tuple[sprites.Look, bool]], scale: int, chosen: int = -1,
-            light: str = furniture.DAY, clock: tuple[int, int] = (3, 0)) -> tuple[Any, list[tuple[int, int]]]:
-    """整間小窩和裡面的小蟎；回傳圖和每一隻的左右範圍（放大後的像素）。`clock` 是牆上時鐘的幾點幾分。"""
+            light: str = furniture.DAY, clock: tuple[int, int] = (3, 0), frame: Any = None) -> tuple[Any, list[tuple[int, int]]]:
+    """整間小窩和裡面的小蟎；回傳圖和每一隻的左右範圍（放大後的像素）。`clock` 是牆上時鐘的幾點幾分，`frame` 是放大好的相框（`album.framed`）。"""
     from PIL import Image, ImageDraw
     image = furniture.lit_room(nest["wall"], light).copy()
     for name, x, y in nest["items"]:
         if spot := furniture.glow_spot(name, light, x, y):
             image.paste(spot[0], spot[1:], spot[0])
+    image = image.convert("RGBA")
+    front, hung = image, None
     drawn = [(depth(row), furniture.lit_picture(row[0], light, furniture.beat_of(row[0], 0, *clock)), row[1], row[2] + 1) for row in nest["items"]]
     spans = []
     for n, ((look, mirrored), middle) in enumerate(zip(pets, spread(len(pets)), strict=True)):
@@ -157,6 +161,22 @@ def picture(nest: dict, pets: Sequence[tuple[sprites.Look, bool]], scale: int, c
         spans.append((left * scale, (left + body.width) * scale))
         if len(pets) > 1 and n == chosen:
             ImageDraw.Draw(image).rectangle((middle - 7, FEET + 2, middle + 7, FEET + 2), fill="#6B4B3E")
-    for _depth, part, middle, bottom in sorted(drawn, key=lambda row: row[0]):
-        image.paste(part, (middle - part.width // 2, bottom - part.height + 1), part)
-    return image.resize((image.width * scale, image.height * scale), Image.Resampling.NEAREST), spans
+    spot = next((row for row in nest["items"] if row[0] == "album"), None) if frame is not None else None
+
+    def bigger(cells_: Any) -> Any:
+        return cells_.resize((cells_.width * scale, cells_.height * scale), Image.Resampling.NEAREST)
+
+    for deep, part, middle, bottom in sorted(drawn, key=lambda row: row[0]):
+        left, top = middle - part.width // 2, bottom - part.height + 1
+        if spot and hung is None and deep == depth(spot) and middle == spot[1]:            # 照片比較細：後面的先放大、掛上相框，前面的另外疊上去
+            hung = bigger(image)
+            hung.alpha_composite(frame, (left * scale, top * scale))
+            front = Image.new("RGBA", image.size)
+            continue
+        layer = Image.new("RGBA", image.size)
+        layer.paste(part, (left, top))
+        front.alpha_composite(layer)
+    if hung is None:
+        return bigger(front).convert("RGB"), spans
+    hung.alpha_composite(bigger(front))
+    return hung.convert("RGB"), spans

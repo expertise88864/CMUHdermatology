@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
-"""骰子撲克視窗(使用者 2026-12-08)。左邊擲骰,右邊計分表(你 vs 電腦)。"""
+"""骰子撲克視窗(使用者 2026-12-08)。左邊擲骰,右邊計分表(你 vs 小算,電腦玩)。"""
 from __future__ import annotations
 
 import random
 from typing import Any, Optional
 
-from .. import cardart, game_art
+from .. import cardart, game_art, game_table
 from ..game_window import FONT, ScaledGameWindow
 from . import dicepoker as dp
 
 _INK, _QUIET = "#3e2f22", "#8a7a63"
 _ROLL_FRAMES, _ROLL_MS = 7, 45
+FRIEND, _FACE = "小算", 3                           # 對手和牠的臉（跟牌桌上是同一位）
 
 
 class DicePokerWindow(ScaledGameWindow):
@@ -55,7 +56,7 @@ class DicePokerWindow(ScaledGameWindow):
             res = g.result()
             self.record(res)
             a, b = me.sheet.total(), g.cpu.sheet.total()
-            self.say({"win": "你贏了！", "loss": "電腦贏了，", "draw": "平手！"}[res] + f"　{a} : {b}（F2 新局）")
+            self.say({"win": "你贏了！", "loss": f"{FRIEND}贏了，", "draw": "平手！"}[res] + f"　{a} : {b}（F2 新局）")
         elif me.rolls == 0:
             self.say(f"第 {len(me.sheet.filled) + 1} 回合：按「擲骰」（空白鍵）。")
         elif me.rolls < 3:
@@ -113,30 +114,41 @@ class DicePokerWindow(ScaledGameWindow):
         for i in range(5):
             x, y = 58 + i * 79, 112
             held = me.held[i] and me.rolls > 0
+            if not me.rolls:                                             # 還沒擲：只有放骰子的位置
+                game_table.slot(self, x + 2, y + 2, 64, 64)
+                continue
             face = me.dice[i] if held or not self.rolling else self.rng.randint(1, 6)
             shake = self.rng.uniform(-5, 5) if self.rolling and not held else 0
             self._die(x, y + shake, 68, face, held)
             if held:
                 self._text(x + 34, y + 86, "留著", 11.5, "#ffd76a", bold=True)
-            if me.rolls:
-                self.hit(x, y, x + 68, y + 96, lambda i=i: self.toggle(i))
+            self.hit(x, y, x + 68, y + 96, lambda i=i: self.toggle(i))
         ready = left > 0 and not g.over
         game_art.button(self, 151, 236, 200, 58, f"擲骰（剩 {left} 次）" if ready else "選一格填分", 14, ready)
         if ready:
             self.hit(151, 236, 351, 294, self.roll)
-        # 左下：電腦上一回合
-        game_art.draw_panel(self, 26, 372, 450, 230)
-        self._text(251, 400, "電腦上一回合" if g.cpu_log else "電腦", 13, bold=True)
-        if g.cpu_log:
-            cat, dice, points = g.cpu_log[-1]
-            for i, d in enumerate(dice):
-                self._die(76 + i * 72, 428, 54, d)
-            self._text(251, 520, f"填了「{dp.CAT_NAME[cat]}」，{points} 分", 14, bold=True)
-        else:
-            self._text(251, 480, "你填完一格，就換電腦擲。", 13, _QUIET)
-        ahead = me.sheet.total() - g.cpu.sheet.total()
-        self._text(251, 566, f"你領先 {ahead} 分" if ahead > 0 else f"電腦領先 {-ahead} 分" if ahead else "目前平手", 13, _QUIET)
+        self._friend()
         self._score_sheet()
+
+    def _friend(self) -> None:
+        """左下：對手是誰、誰領先、上一回合擲了什麼。"""
+        g, me = self.game, self.game.me
+        game_art.draw_panel(self, 26, 372, 450, 230)
+        left = 108 if game_table.portrait(self, 46, 388, _FACE, 52) else 46
+        self._text(left, 404, FRIEND, 14, bold=True, anchor="w")
+        self._text(left, 427, "會算機率，慢慢來沒關係", 10.5, _QUIET, anchor="w")
+        ahead = me.sheet.total() - g.cpu.sheet.total()
+        self._text(456, 414, f"你領先 {ahead} 分" if ahead > 0 else f"{FRIEND}領先 {-ahead} 分" if ahead else "目前平手", 12.5, "#8a5a14", bold=True, anchor="e")
+        self.cv.create_line(46, 450, 456, 450, fill="#dccdaa")
+        if not g.cpu_log:
+            self._text(251, 526, f"你先擲。填完一格，就換{FRIEND}。", 13, _QUIET)
+            return
+        cat, dice, points = g.cpu_log[-1]
+        for i, d in enumerate(dice):
+            self._die(80 + i * 71, 464, 52, d)
+        self._text(251, 541, f"剛才填了「{dp.CAT_NAME[cat]}」，{points} 分", 13.5, bold=True)
+        if before := g.cpu_log[-4:-1][::-1]:
+            self._text(251, 574, "再之前　" + "　".join(f"{dp.CAT_NAME[c]} {p}" for c, _dice, p in before), 11, _QUIET)
 
     def _score_sheet(self) -> None:
         g, me, cv = self.game, self.game.me, self.cv
@@ -144,7 +156,7 @@ class DicePokerWindow(ScaledGameWindow):
         game_art.draw_panel(self, x0, y0, x1 - x0, 612)
         mine, theirs = x0 + 262, x0 + 366
         self._text(mine, y0 + 22, "你", 13, bold=True)
-        self._text(theirs, y0 + 22, "電腦", 13, bold=True)
+        self._text(theirs, y0 + 22, FRIEND, 13, bold=True)
         rows = [*dp.UPPER, "bonus", *dp.LOWER, "total"]
         for k, cat in enumerate(rows):
             y = y0 + 40 + k * rh + (6 if k > 6 else 0) + (6 if cat == "total" else 0)

@@ -2,7 +2,7 @@
 """跳棋視窗(使用者 2026-12-10:要精緻、細緻度高,勝負要有動態畫面)。
 
 點自己的彈珠,能到的洞會出現半透明的彈珠(連跳也算),再點要去的洞。彈珠會照路線一跳一跳地過去。
-一位電腦(坐對面)或兩位電腦(三人同桌);電腦每一步算得很快,直接在主執行緒想。
+對手是電腦:一位(坐對面)或兩位(三人同桌);每一步算得很快,直接在主執行緒想。
 有人到家時,終點三角區的彈珠依序彈起發光,然後播共用的勝負演出(game_fx),記進「我的戰績」。
 """
 from __future__ import annotations
@@ -36,7 +36,8 @@ class CheckersWindow(ScaledGameWindow):
     SAVE_FIELDS = ("game", "level", "n_players", "hinted")
     SAVE_TYPES = (ck.Game, ck.Player)
     FX_TITLES = {"win": "全員到家！", "loss": "被搶先了", "draw": "和局"}
-    SEAT_NAMES = ("你", "電腦甲", "電腦乙")
+    SEAT_NAMES = ("你", "老穩", "阿急")
+    SEAT_FACES = (0, 2, 1)                       # 跟牌桌上是同一位
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="跳棋", game_id="checkers", records_path=records_path)
@@ -426,34 +427,49 @@ class CheckersWindow(ScaledGameWindow):
         x0, x1 = PX, 944
         game_art.draw_panel(self, x0, 16, x1 - x0, 604)
         game_table.heading(self, x0 + 18, 48, "對手")
-        for k, (n, name) in enumerate(((2, "一位電腦"), (3, "兩位電腦"))):
+        for k, (n, name) in enumerate(((2, "一位"), (3, "兩位"))):
             game_table.button(self, x0 + 18 + k * 142, 66, 134, 38, name, lambda n=n: self.set_option(players=n), on=n == self.n_players)
         game_table.heading(self, x0 + 18, 136, "難度")
         for k, (lv, name) in enumerate(ck.LEVELS.items()):
             game_table.button(self, x0 + 18 + k * 94, 154, 88, 38, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
         game_table.heading(self, x0 + 18, 236, "到家進度")
-        d = cardart.px(self, 30)
+        d = cardart.px(self, 22)
         for k, p in enumerate(g.players):
-            y = 272 + k * 74
+            y = 284 + k * 78
             turn = not g.over and g.turn == k
             if turn:
-                game_art.draw_panel(self, x0 + 10, y - 26, x1 - x0 - 20, 62, "#fffaf0", "#fbeccb", "#d4a14a")
-            img = art.marble(p.color, d, "glow" if turn else "plain")
+                game_art.draw_panel(self, x0 + 10, y - 32, x1 - x0 - 20, 70, "#fffaf0", "#fbeccb", "#d4a14a")
+            game_table.portrait(self, x0 + 18, y - 24, self.SEAT_FACES[k], 48)
+            img = art.marble(p.color, d, "plain")                # 臉的右下角是牠的彈珠
             photo = cardart._photos(self).get(img) if img is not None else None
             if photo is not None:
-                cv.create_image(x0 + 38, y + 4, image=photo)
+                cv.create_image(x0 + 60, y + 17, image=photo)
             else:
-                cv.create_oval(x0 + 24, y - 10, x0 + 52, y + 18, fill=art.PALETTE[p.color][1], outline="")
-            label = f"{self.SEAT_NAMES[k]}（{ck.NAMES[p.color]}）"
-            cv.create_text(x0 + 64, y - 8, text=label, anchor="w", fill="#3e2723", font=(FONT, self.fs(11), "bold"))
+                cv.create_oval(x0 + 50, y + 7, x0 + 70, y + 27, fill=art.PALETTE[p.color][1], outline="")
+            cv.create_text(x0 + 82, y - 10, text=self.SEAT_NAMES[k], anchor="w", fill="#3e2723", font=(FONT, self.fs(11.5), "bold"))
             n = g.arrived(k)
             cv.create_text(x1 - 22, y - 8, text=f"{n}/10", anchor="e", fill="#5d4037", font=(FONT, self.fs(10)))
-            bx1, bx2 = x0 + 64, x1 - 22
+            bx1, bx2 = x0 + 82, x1 - 22
             cv.create_rectangle(bx1, y + 10, bx2, y + 22, fill="#e6d3ad", outline="")
             if n:
                 cv.create_rectangle(bx1, y + 10, bx1 + (bx2 - bx1) * n / 10, y + 22, fill=art.SEAT_TINT[p.color],
                                     outline="")
         mine = sum(1 for h in g.history if h[0] == 0)
-        cv.create_text(x0 + 18, 520, text=f"你已走 {mine} 步", anchor="w", fill="#5d4037", font=(FONT, self.fs(11)))
-        cv.create_text(x0 + 18, 556, text="可以連跳：一路跳到想停的洞再放。\n跳過誰的彈珠都可以。", anchor="nw",
-                       fill="#8d6e63", font=(FONT, self.fs(9)), width=(x1 - x0 - 30))
+        low = 268 + len(g.players) * 78
+        cv.create_line(x0 + 18, low, x1 - 18, low, fill="#dccdaa")
+        if last := self._last_words():
+            cv.create_text(x0 + 18, low + 20, text=last, anchor="w", fill="#3e2723", font=(FONT, self.fs(11)))
+        cv.create_text(x0 + 18, low + (44 if last else 20), text=f"你走了 {mine} 步", anchor="w", fill="#6d5648", font=(FONT, self.fs(11)))
+        cv.create_text(x0 + 18, 570, text="可以連跳：一路跳到想停的洞再放。\n跳過誰的彈珠都可以。", anchor="nw",
+                       fill="#8d6e63", font=(FONT, self.fs(9.5)), width=(x1 - x0 - 30))
+
+    def _last_words(self) -> str:
+        """剛才那一步：誰、怎麼走、離家近了多少。"""
+        g = self.game
+        if not g.history:
+            return ""
+        seat, frm, to, path = g.history[-1]
+        player = g.players[seat]
+        how = "走了一格" if path[1] in ck.NEIGHBORS[path[0]] else "跳了一次" if len(path) == 2 else f"連跳 {len(path) - 1} 次"
+        nearer = player.progress(to) - player.progress(frm)
+        return f"{self.SEAT_NAMES[seat]}剛才{how}" + (f"，前進 {nearer} 排" if nearer > 0 else "")

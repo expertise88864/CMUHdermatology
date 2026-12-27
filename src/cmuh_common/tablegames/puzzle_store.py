@@ -37,6 +37,9 @@ class PuzzleStore:
             daily: dict = raw_d if isinstance(raw_d, dict) else {}
             out[str(game)] = {"best": {str(k): _f(v) for k, v in best.items() if _f(v) > 0},
                               "daily": {str(k): _f(v) for k, v in daily.items() if _f(v) > 0}}
+            pics = d.get("pics")
+            if isinstance(pics, dict):
+                out[str(game)]["pics"] = {str(k): str(v) for k, v in pics.items()}
         return out, True
 
     def _game(self, game: str) -> dict:
@@ -47,6 +50,24 @@ class PuzzleStore:
 
     def daily_time(self, game: str, day: str) -> float:
         return self._game(game)["daily"].get(day, 0.0)
+
+    def pictures(self, game: str) -> dict[str, str]:
+        """收集到的圖案：代號 → 第一次完成的日期。"""
+        return self._game(game).get("pics", {})
+
+    def collect(self, game: str, key: str, day: str) -> bool:
+        """把圖案收進畫冊；回傳是不是新的一張。"""
+        latest, ok = self._load()
+        if not ok:
+            logging.warning("[數字謎題] 紀錄檔暫時讀不到，這張圖沒有收進畫冊")
+            return False
+        self.data = latest
+        pics = self._game(game).setdefault("pics", {})
+        if key in pics:
+            return False
+        pics[key] = day
+        self._write()
+        return True
 
     def finish(self, game: str, key: str, secs: float, *, day: str = "") -> bool:
         """記一盤完成;回傳是不是新的最佳時間。先重讀檔案再合併(外審:數獨、數織同時開著時不能互相蓋掉)。"""

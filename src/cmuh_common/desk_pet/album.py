@@ -20,6 +20,10 @@ _READY = "準備"
 _BOND = {2: "開始熟了", 3: "變成好朋友", 4: "很信任你", 5: "最喜歡你"}
 
 
+FRAME = "album"                                             # 小窩牆上的相框
+_HOLE = 3, 3, 24, 18                                        # 相框的圖裡，照片放在哪一格、幾格寬高
+
+
 def _photo(key: str, day: str, text: str, who: list, wall: str = "skin") -> dict:
     return {"key": key, "day": day, "text": text, "who": who, "wall": wall}
 
@@ -110,6 +114,21 @@ def keep(state: Any, today: date, events: Iterable[Any], dress: Callable[[Any, A
     return added or len(state.album) != count
 
 
+def hanging(state: Any) -> dict | None:
+    """相框裡是哪一張：自己選的；沒選過就是最新的。"""
+    chosen = state.nest.get("photo")
+    return next((p for p in state.album if p["key"] == chosen), state.album[-1] if state.album else None)
+
+
+def hang(state: Any, key: str) -> bool:
+    """把這張放進牆上的相框；相框收著就順便擺出來。"""
+    if not state.has("furniture", FRAME) or not any(p["key"] == key for p in state.album):
+        return False
+    state.nest["photo"] = key
+    nest.put(state, FRAME)
+    return True
+
+
 def coming(state: Any, today: date) -> str:
     """下一張大概是什麼。"""
     now = together(state, today)
@@ -153,6 +172,24 @@ def picture(photo: dict) -> Any:
     kind, _, rest = photo["key"].partition(":")
     feast = rest.partition(":")[0]
     return _draw(kind, feast if kind == "feast" and feast in catalog.HOLIDAY_BY_ID else "", who, photo["wall"])
+
+
+def framed(photo: dict | None, scale: int, light: str) -> Any:
+    """放好照片的相框，已經放大 `scale` 倍。照片的格子比家具細一半，人物才看得清楚。"""
+    from PIL import Image
+    frame = furniture.lit_picture(FRAME, light)
+    frame = frame.resize((frame.width * scale, frame.height * scale), Image.Resampling.NEAREST)
+    if photo is not None:
+        x, y, wide, tall = _HOLE
+        inside = furniture.tinted(picture(photo).convert("RGB").crop((0, 3, wide * 2, 3 + tall * 2)), light)
+        inside = inside.resize((inside.width * 4, inside.height * 4), Image.Resampling.NEAREST)
+        frame.paste(inside.resize((wide * scale, tall * scale), Image.Resampling.BOX), (x * scale, y * scale))
+    return frame
+
+
+def nest_frame(state: Any, scale: int, light: str) -> Any:
+    """小窩裡擺著相框時，給 `nest.picture` 用的那張圖；沒擺是 None。"""
+    return framed(hanging(state), scale, light) if nest.placed(state.nest, FRAME) else None
 
 
 @lru_cache(maxsize=KEEP)

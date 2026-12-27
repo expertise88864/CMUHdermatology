@@ -1,0 +1,76 @@
+# -*- coding: utf-8 -*-
+"""數織的圖案：解完會上色，收進畫冊。每日一題照日期輪流，全部輪過一次才會重複，第二輪左右相反。
+
+題目本身沒有記是哪張圖，解完後用答案去找（以前存到一半的舊題目找不到，就沒有圖）。
+"""
+from __future__ import annotations
+
+import random
+from collections.abc import Container
+from datetime import date
+from functools import lru_cache
+from typing import NamedTuple, Optional
+
+from . import nonogram
+
+COLOURS = {"R": "#e2473f", "E": "#a52a2f", "O": "#e88a2e", "Y": "#f6c445", "G": "#6cb65a", "D": "#3b7d45", "B": "#3f78d8", "C": "#8ecbee",
+           "P": "#8b62c4", "M": "#f08fae", "K": "#3a3530", "N": "#8a5a3c", "T": "#d9a066", "L": "#fbd9b8", "W": "#d9dfe6", "S": "#9aa5b1", "-": "#ffffff"}
+
+
+class Picture(NamedTuple):
+    key: str
+    name: str
+    size: int
+    cells: str                                      # 一格一個字，由左到右、由上到下
+
+    @property
+    def solution(self) -> list[int]:
+        return [int(c.isupper()) for c in self.cells]
+
+    def colour(self, i: int) -> str:
+        """這一格解完的顏色；空白的格子是空字串。"""
+        return COLOURS.get(self.cells[i].upper(), "")
+
+    def turned(self) -> Picture:
+        rows = (self.cells[k:k + self.size] for k in range(0, len(self.cells), self.size))
+        return self._replace(cells="".join(row[::-1] for row in rows))
+
+    def puzzle(self) -> tuple[list, list, list[int]]:
+        solution, n = self.solution, self.size
+        return ([nonogram.clues(solution[r * n:(r + 1) * n]) for r in range(n)], [nonogram.clues(solution[c::n]) for c in range(n)], solution)
+
+
+@lru_cache(maxsize=1)
+def every() -> tuple[Picture, ...]:
+    from .nonogram_art import ART
+    out = []
+    for block in ART.split("\n\n"):
+        head, *rows = block.split("\n")
+        key, name = head.split(" ", 1)
+        out.append(Picture(key, name, len(rows), "".join(rows)))
+    return tuple(out)
+
+
+@lru_cache(maxsize=1)
+def _by_solution() -> dict[tuple[int, ...], Picture]:
+    return {tuple(look.solution): look for p in every() for look in (p.turned(), p)}
+
+
+def find(solution: list) -> Optional[Picture]:
+    return _by_solution().get(tuple(int(bool(v)) for v in solution))
+
+
+def daily(day: str, size: int) -> Picture:
+    mine = [p for p in every() if p.size == size]
+    turn, at = divmod(date.fromisoformat(day).toordinal(), len(mine))
+    random.Random(f"nonogram|{size}|{turn}").shuffle(mine)
+    return mine[at].turned() if turn % 2 else mine[at]
+
+
+def another(size: int, rng: random.Random, have: Container[str], skip: Container[str]) -> Optional[Picture]:
+    """隨機一張還沒收集到的；都有了就一半機會再出一張舊的。None＝出一題沒有圖案的。"""
+    mine = [p for p in every() if p.size == size and p.key not in skip]
+    fresh = [p for p in mine if p.key not in have]
+    if fresh:
+        return rng.choice(fresh)
+    return rng.choice(mine).turned() if mine and rng.random() < .5 else None

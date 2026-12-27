@@ -209,13 +209,7 @@ def seat(win: Any, x: float, y: float, w: float, number: int, name: str, note: s
     wpx, hpx = cardart.px(win, w), cardart.px(win, h)
     if not cardart.draw_image(win, x, y, _seat_plate(wpx, hpx, turn, shade), wpx):
         canvas.create_rectangle(x, y, x + w, y + h, fill=shade, outline="#f0c14b" if turn else "#7fa893")
-    left = x + 14
-    try:
-        size = cardart.px(win, h - 8)
-        if cardart.draw_image(win, x + 4, y + 4, _portrait(number, size), size):
-            left = x + h + 4
-    except ImportError:                             # 沒有 Pillow：只寫字
-        pass
+    left = x + h + 4 if portrait(win, x + 4, y + 4, number, h - 8) else x + 14
     bright = "#ffe082" if turn else "#ffffff"
     middle = y + h / 2
     canvas.create_text(left, middle - (9 if note else 0), text=name, anchor="w", fill=bright, font=(FONT, win.fs(11.5), "bold"))
@@ -264,6 +258,31 @@ def button(win: Any, x: float, y: float, w: float, h: float, text: str, command:
 
 def heading(win: Any, x: float, y: float, text: str, tone: Tone = WOOD) -> None:
     win.cv.create_text(x, y, text=text, anchor="w", fill=tone.ink, font=(FONT, win.fs(11), "bold"))
+
+
+def lane(win: Any, x: float, y: float, w: float, h: float) -> None:
+    """絨布上淺淺凹下去的一條，牌排在裡面。"""
+    def make() -> Any:
+        from PIL import Image, ImageDraw
+        k = 3
+        big = Image.new("RGBA", (wpx * k, hpx * k))
+        ImageDraw.Draw(big).rounded_rectangle((0, 0, wpx * k - 1, hpx * k - 1), 9 * k, fill=(0, 0, 0, 34), outline=(255, 255, 255, 30), width=k)
+        return big.resize((wpx, hpx), Image.Resampling.LANCZOS)
+    wpx, hpx = cardart.px(win, w), cardart.px(win, h)
+    try:
+        picture = game_art._cached("lane", make, wpx, hpx)
+    except ImportError:                             # 沒有 Pillow：不畫底
+        return
+    cardart.draw_image(win, x, y, picture, wpx)
+
+
+def portrait(win: Any, x: float, y: float, number: int, size: float) -> bool:
+    """圓框裡的小蟎；畫不出來（沒有 Pillow）回傳 False。"""
+    try:
+        pixels = cardart.px(win, size)
+        return bool(cardart.draw_image(win, x, y, _portrait(number, pixels), pixels))
+    except ImportError:
+        return False
 
 
 def slot(win: Any, x: float, y: float, w: float, h: float, text: str = "") -> None:

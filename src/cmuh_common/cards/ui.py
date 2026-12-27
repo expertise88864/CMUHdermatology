@@ -430,7 +430,7 @@ class CardTableWindow(Resumable):
         my_turn = g.turn == 0 and not g.over
         extra = f"{g.score(0)} 分" if self.game_id == "pickred" else f"蓋 {len(g.covered[0])} 張" if self.game_id == "sevens" and g.covered[0] else ""
         top = H - CH - 30
-        game_table.seat(self, 28, top - 72, SEAT_W, 0, "你", extra, f"{n}", turn=my_turn)
+        game_table.seat(self, 28, top - (54 if self.game_id == "sevens" else 72), SEAT_W, 0, "你", extra, f"{n}", turn=my_turn)
         if not n:
             return
         gap = min(CW + 6, (W - 76 - CW) / max(1, n - 1))
@@ -461,11 +461,12 @@ class CardTableWindow(Resumable):
 
     def _center_sevens(self) -> None:
         g = self.game
-        small, step, left = .6, 48, W / 2 - 310
+        small, step, left = .66, 54, W / 2 - 348
         w, h = CW * small, CH * small
         for s in range(4):
-            y = 168 + s * 68
+            y = 171 + s * 69
             row = g.rows.get(s)
+            game_table.lane(self, left - 6, y - 1, 12 * step + w + 12, h - 1)                     # 一種花色一條，從 A 排到 K
             for r in range(1, 14):
                 x = left + (r - 1) * step
                 if row is None or not row[0] <= r <= row[1]:

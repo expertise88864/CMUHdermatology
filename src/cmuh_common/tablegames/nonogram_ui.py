@@ -2,7 +2,7 @@
 """數織視窗(使用者 2026-12-08)。左鍵塗黑、右鍵打叉;完成的那一排提示會變灰。
 
 模式:每日一題 10×10、每日一題 15×15(每台電腦同一天同一題),或隨機 10×10、15×15。
-用了提示的那一盤不列入最佳時間。
+塗完會一格一格變成彩色的圖,收進畫冊(用了提示也收)。用了提示的那一盤不列入最佳時間。
 """
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ from typing import Any, Callable, Optional
 
 from .. import game_art, game_table
 from ..game_window import FONT
-from . import nonogram
+from . import nonogram, nonogram_book, nonogram_pictures
 from .puzzle_store import PuzzleStore
 from .puzzle_window import PuzzleWindow
 
 MODES = (("d10", "每日 10×10"), ("d15", "每日 15×15"), ("r10", "隨機 10×10"), ("r15", "隨機 15×15"))
+BLANK = "#fffefb"
 _AWAY = SimpleNamespace(x=-1, y=-1)
 AREA = 540                       # 盤面(含提示)可用的邊長
 
@@ -27,6 +28,10 @@ class NonogramWindow(PuzzleWindow):
     DAILY = "d10"
     FX_TITLES = {"win": "完成！"}
     FX_AGAIN = "再來一題"
+    picture: Optional[nonogram_pictures.Picture] = None      # 解完才知道是哪一張
+    earned = ""                                              # 這一題拿到的成就
+    fresh = False                                            # 這張圖是第一次收集到
+    shown = 0                                                # 上色到第幾條斜線
 
     def fx_again(self) -> None:
         """每日一題做完,「再來一題」換成隨機的同大小題目。"""
@@ -43,6 +48,7 @@ class NonogramWindow(PuzzleWindow):
         self.store = PuzzleStore(store_path)
         self.button("規則", lambda: self.show_text("數織規則", nonogram.RULES))
         self.button("提示", self.hint)
+        self.book = nonogram_book.Book(self)
         self.cv.bind("<Button-3>", self._right)
         self.cv.bind("<Motion>", self._moved, add="+")
         self.cv.bind("<Leave>", lambda _e: self._moved(_AWAY), add="+")
@@ -65,20 +71,26 @@ class NonogramWindow(PuzzleWindow):
         return f"{dict(MODES)[self.mode]}，已塗 {g.marks.count(1)}/{sum(map(bool, g.solution))} 格"
 
     def start(self, mode: str) -> None:
+        self.book.close()
         if self.change_mode(mode):
             return
         self.mode = mode
         size = 15 if mode.endswith("15") else 10
         self.day = self._today().isoformat() if mode.startswith("d") else ""
-        if self.day:
-            rows, cols, sol = nonogram.daily(self.day, size)
-        else:
-            rows, cols, sol = nonogram.generate(size, random.Random(self.rng.randrange(1 << 30)))
-        self.game = nonogram.Game(rows, cols, sol)
+        self.game = nonogram.Game(*self._puzzle(size))
+        self.picture, self.earned, self.fresh, self.shown = None, "", False, 0
         self.start_clock()
         self.recorded = False
         self.render()
         self._tick()
+
+    def _puzzle(self, size: int) -> tuple:
+        if self.day:
+            return nonogram_pictures.daily(self.day, size).puzzle()
+        today = {nonogram_pictures.daily(self.today_text(), n).key for n in (10, 15)}      # 今天的每日一題不先說出來
+        now = nonogram_pictures.find(self.game.solution) if hasattr(self, "game") else None
+        picture = nonogram_pictures.another(size, self.rng, self.store.pictures("nonogram"), today | ({now.key} if now else set()))
+        return picture.puzzle() if picture else nonogram.generate(size, random.Random(self.rng.randrange(1 << 30)))
 
     def _geom(self) -> tuple:
         g = self.game
@@ -108,7 +120,7 @@ class NonogramWindow(PuzzleWindow):
 
     def _right(self, e) -> None:
         at = self._cell_at(e.x, e.y)
-        if at is not None and not self.fx.active:
+        if at is not None and not self.fx.active and not self.book.open:
             self.mark(at[0] * self.game.w + at[1], 2)
 
     def hint(self) -> None:
@@ -121,6 +133,8 @@ class NonogramWindow(PuzzleWindow):
         if g.solved and self.done_secs is None:
             self.done_secs = self.secs()
             self.cancel()
+            self.picture = nonogram_pictures.find(g.solution)
+            self.fresh = self.picture is not None and self.store.collect("nonogram", self.picture.key, self.today_text())
             self.record("win")
             text = f"完成！用時 {self.clock_text()}"
             if g.hinted:
@@ -130,10 +144,36 @@ class NonogramWindow(PuzzleWindow):
                 text += "　新紀錄！"
             self.render()
             self.say(text)
+            self._colour()
             return
         self.render()
 
+    def _colour(self) -> None:
+        """從左上往右下，一條斜線一條斜線上色。"""
+        picture, n = self.picture, self.game.w
+        if picture is None or self.shown > 2 * n:
+            return
+        for r in range(max(0, self.shown - n + 1), min(n, self.shown + 1)):
+            i = r * n + self.shown - r
+            colour = picture.colour(i) or BLANK
+            self.cv.itemconfigure(f"cell{i}", fill=colour, outline=colour)
+            self.cv.itemconfigure(f"mark{i}", state="hidden")
+        self.shown += 1
+        self.later(28, self._colour)
+
+    def end_fx(self, result: str, *, streak: int = 0, badges: Optional[list] = None, compact: bool = False) -> None:
+        """有圖案時只撒彩帶，不蓋住圖；成就寫在右邊。"""
+        if self.picture is None:
+            super().end_fx(result, streak=streak, badges=badges, compact=compact)
+            return
+        self.earned = "、".join(badges or [])
+        self._fx_token = self.game
+        self.fx.show(result, title=" ", compact=True)
+
     def render_scene(self) -> None:
+        if self.book.open:
+            self.book.draw()
+            return
         cv, g = self.cv, self.game
         gx, gy, cell, clue_w, clue_h = self._geom()
         game_art.draw_panel(self, 24, 18, 584, 600, "#fffdf8", "#f8f1e1", "#d5c8ab")
@@ -155,35 +195,57 @@ class NonogramWindow(PuzzleWindow):
             x, y = gx + c * cell, gy + r * cell
             wrong = m == 1 and not g.solution[i]
             fill = ("#c0392b" if wrong else "#3a3530") if m == 1 else "#fffefb"
-            cv.create_rectangle(x, y, x + cell, y + cell, fill=fill, outline="#d6ccb8")
+            if self.picture is not None and r + c < self.shown:
+                colour = self.picture.colour(i) or BLANK
+                cv.create_rectangle(x, y, x + cell, y + cell, fill=colour, outline=colour)
+                continue
+            cv.create_rectangle(x, y, x + cell, y + cell, fill=fill, outline="#d6ccb8", tags=f"cell{i}")
             if m == 1:                                                                 # 左上一道光，看起來是一塊一塊的
-                cv.create_line([x + 2, y + cell - 3, x + 2, y + 2, x + cell - 3, y + 2], fill="#e06a5c" if wrong else "#6b635a", width=1)
+                cv.create_line([x + 2, y + cell - 3, x + 2, y + 2, x + cell - 3, y + 2], fill="#e06a5c" if wrong else "#6b635a", width=1, tags=f"mark{i}")
             if m == 2:
                 d = cell * .28
-                cv.create_line(x + d, y + d, x + cell - d, y + cell - d, fill="#9e9583", width=2)
-                cv.create_line(x + d, y + cell - d, x + cell - d, y + d, fill="#9e9583", width=2)
+                cv.create_line(x + d, y + d, x + cell - d, y + cell - d, fill="#9e9583", width=2, tags=f"mark{i}")
+                cv.create_line(x + d, y + cell - d, x + cell - d, y + d, fill="#9e9583", width=2, tags=f"mark{i}")
             self.hit(x, y, x + cell, y + cell, lambda i=i: self.mark(i, 1))
-        for k in range(0, g.w + 1, 5):
+        for k in range(0, g.w + 1, 5 if self.picture is None else g.w):               # 圖完成了，只留外框
             cv.create_line(gx + k * cell, gy, gx + k * cell, gy + g.h * cell, fill="#5d554a", width=2)
-        for k in range(0, g.h + 1, 5):
+        for k in range(0, g.h + 1, 5 if self.picture is None else g.h):
             cv.create_line(gx, gy + k * cell, gx + g.w * cell, gy + k * cell, fill="#5d554a", width=2)
         px = 652
         game_table.heading(self, px, 48, "題目")
         for k, (mid, name) in enumerate(MODES):
             game_table.button(self, px + (k % 2) * 136, 68 + (k // 2) * 48, 128, 40, name, lambda mid=mid: self.start(mid), on=mid == self.mode)
+        self.book.corner(px, 428)
+        if self.picture is not None:
+            self._result(px)
+            return
         game_table.heading(self, px, 200, "進度")
         want, have = sum(map(bool, g.solution)), sum(1 for m, s in zip(g.marks, g.solution, strict=True) if m == 1 and s)
         cv.create_rectangle(px, 222, px + 264, 232, fill="#e6dac0", outline="")
         if have:
             cv.create_rectangle(px, 222, px + 264 * have / want, 232, fill="#7a5a48", outline="")
         cv.create_text(px, 252, text=f"塗了 {have} 格，共 {want} 格", anchor="w", fill="#6d6457", font=(FONT, self.fs(11.5)))
-        game_table.heading(self, px, 308, "玩法")
-        cv.create_text(px, 328, text="左鍵塗黑，右鍵打叉，再點一次取消。\n按住拖過去可以一次塗好幾格。\n做完的那一排，數字會變淡。", anchor="nw", fill="#6d6457",
+        game_table.heading(self, px, 316, "玩法")
+        cv.create_text(px, 336, text="左鍵塗黑，右鍵打叉，再點一次取消。\n按住拖過去可以一次塗好幾格。\n做完的那一排，數字會變淡。", anchor="nw", fill="#6d6457",
                        font=(FONT, self.fs(11.5)))
+        self._best(px, 274)
+
+    def _best(self, px: float, y: float) -> None:
         best = self.store.best("nonogram", self.mode)
         if best:
-            cv.create_text(px, 548, anchor="w", text=f"這個大小最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#6d6457",
-                           font=(FONT, self.fs(11.5)))
+            self.cv.create_text(px, y, anchor="w", text=f"這個大小最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#6d6457", font=(FONT, self.fs(11.5)))
+
+    def _result(self, px: float) -> None:
+        """解完了：這是什麼、有沒有新的，和下一題。"""
+        cv, picture = self.cv, self.picture
+        game_table.heading(self, px, 200, "原來是")
+        cv.create_text(px, 236, text=picture.name if picture else "", anchor="w", fill="#3e3a33", font=(FONT, self.fs(21), "bold"))
+        cv.create_text(px, 270, text="第一次畫出來，收進畫冊了" if self.fresh else "畫冊裡已經有這一張", anchor="w", fill="#6d6457", font=(FONT, self.fs(11.5)))
+        if self.earned:
+            cv.create_text(px, 292, text=self.earned, anchor="w", width=264, fill="#8a5a14", font=(FONT, self.fs(11.5), "bold"))
+        else:
+            self._best(px, 292)
+        game_table.button(self, px, 326, 264, 44, self.FX_AGAIN, self.fx_again, on=True)
 
     def scene_ready(self) -> None:
         self._line_up(*self._mouse)
@@ -200,6 +262,8 @@ class NonogramWindow(PuzzleWindow):
 
     def _line_up(self, px: float, py: float) -> None:
         """把滑鼠所在那一排的數字標出來。"""
+        if self.book.open:
+            return
         at = self._cell_at(px, py) if px >= 0 and self.done_secs is None else None
         gx, gy, cell, clue_w, clue_h = self._geom()
         for tag, box in (("line-row", at and (gx - clue_w, gy + at[0] * cell, gx, gy + (at[0] + 1) * cell)),
@@ -212,7 +276,7 @@ class NonogramWindow(PuzzleWindow):
         """按住拖過去：跟第一格做一樣的事（塗、打叉或取消），不會改到已經做了別種記號的格子。"""
         self._moved(event)
         at = self._cell_at(event.x, event.y)
-        if at is None or self._brush is None or self.done_secs is not None or self.fx.active:
+        if at is None or self._brush is None or self.done_secs is not None or self.fx.active or self.book.open:
             return
         i, (old, new) = at[0] * self.game.w + at[1], self._brush
         if self.game.marks[i] == old:

@@ -106,11 +106,16 @@ class NestWindow:
         self.room.bind("<Button-3>", lambda e: self._away(self._thing_at(e)))
         self.draw()
         self._shelf()
+        self._hung = self._frame()
         self._timer = self.win.after(_TICK_MS, self._tick)
         self.win.bind("<Destroy>", lambda e: self._closed() if e.widget is self.win else None, add="+")
 
     def _today(self) -> date:
         return self.ctl.today()
+
+    def _frame(self) -> tuple[bool, str]:
+        """相框有沒有擺出來、裡面是哪一張。"""
+        return nest.placed(self.state.nest, album.FRAME), (album.hanging(self.state) or {}).get("key", "")
 
     def _closed(self) -> None:
         self.win.after_cancel(self._timer)
@@ -214,6 +219,10 @@ class NestWindow:
         if self._drag is None and (light := furniture.light_at(self.ctl._now().hour)) != self._light:
             self._light = light
             self.draw()
+        if self._drag is None and self._hung != (now := self._frame()):         # 圖鑑那邊換了照片，或多了一張新的
+            self._hung = now
+            self.draw()
+            self._shelf()
         if self._bubble:
             self._bubble -= 1
             if not self._bubble:
@@ -310,8 +319,11 @@ class NestWindow:
         self._marks = still
 
     # ── 畫面 ──
-    def _photo(self, key: Any, image: Any) -> Any:
+    def _photo(self, key: Any, image: Any, ready: bool = False) -> Any:
+        """`ready`：已經放大好了。"""
         from PIL import Image, ImageTk
+        if ready and key not in self._photos:
+            self._photos[key] = ImageTk.PhotoImage(image, master=self.win)
         if key not in self._photos:
             self._photos[key] = ImageTk.PhotoImage(image.resize((image.width * self.k, image.height * self.k), Image.Resampling.NEAREST), master=self.win)
         return self._photos[key]
@@ -323,8 +335,12 @@ class NestWindow:
         wall = self.state.nest["wall"]
         cv.create_image(0, 0, anchor="nw", image=self._photo(("wall", wall, self._light), furniture.lit_room(wall, self._light)), tags="wall")
         for name, x, y in self.state.nest["items"]:
-            cv.create_image(x * k, (y + 2) * k, anchor="s", tags=f"thing:{name}",
-                            image=self._photo(("thing", name, self._light), furniture.lit_picture(name, self._light)))
+            if name == album.FRAME:
+                photo = album.hanging(self.state)
+                shown = self._photo(("frame", photo and photo["key"], self._light), album.framed(photo, k, self._light), ready=True)
+            else:
+                shown = self._photo(("thing", name, self._light), furniture.lit_picture(name, self._light))
+            cv.create_image(x * k, (y + 2) * k, anchor="s", tags=f"thing:{name}", image=shown)
             cv.create_image(0, 0, anchor="nw", tags=("glow", f"glow:{name}"))
             self._shine(name, x, y)
         for n, one in enumerate(self.residents):
@@ -388,7 +404,8 @@ class NestWindow:
                 note = f"{thing.how}\n{have}/{thing.need}" if thing.need > 1 else thing.how
                 entries.append(Entry(thing.id, thing.name, note, picture, locked=True, done=have / thing.need))
         self.shelf.fill(sorted(entries, key=lambda e: (e.locked, -e.done)), top=top)
-        self.note.configure(text="家具可以拖到喜歡的位置，按右鍵收起來。點小蟎可以摸摸牠。")
+        self.note.configure(text="家具可以拖到喜歡的位置，按右鍵收起來。點小蟎可以摸摸牠。" + (
+            "相框的照片在圖鑑的「相簿」裡換。" if nest.placed(state.nest, album.FRAME) else ""))
 
 
 def _swatch(wall_id: str) -> Any:
@@ -539,6 +556,7 @@ class DexDialog:
         for line in (self.how, self.fact, self.who):
             line.configure(wraplength=wide)
         self.who.configure(foreground="#B5525F")
+        self.hang = ttk.Button(side, text="掛到小窩的牆上", command=self._hang)
         self.shelf = Shelf(self.pages, fonts, self.pick, wide=118, tall=84, lines=0, any_card=True)
         self.photos = Shelf(self.pages, fonts, self.pick, wide=150, tall=showcase.TALL * 3, any_card=True)
         self.family = ui_layout.ScrollArea(body)
@@ -575,6 +593,16 @@ class DexDialog:
             label.pack_forget()
             if text:
                 label.pack(anchor="w", pady=(self.fonts.px(8), 0))
+        self.hang.pack_forget()
+        if kind == "album" and self.state.has("furniture", album.FRAME):
+            up = nest.placed(self.state.nest, album.FRAME) and (album.hanging(self.state) or {}).get("key") == chosen
+            self.hang.configure(text="掛在小窩的牆上了" if up else "掛到小窩的牆上", state="disabled" if up else "normal")
+            self.hang.pack(anchor="w", pady=(self.fonts.px(14), 0))
+
+    def _hang(self) -> None:
+        if album.hang(self.state, self.chosen["album"]):
+            self.ctl.mark()
+            self._fill()
 
     def _cards(self, kind: str) -> list[_Card]:
         has, cards = self.state.has, []

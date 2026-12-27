@@ -2,7 +2,7 @@
 """數織(使用者 2026-12-08)。照每一列、每一行旁邊的數字,把格子塗黑。
 
 題目用「一行一行推理就能解完」的線推理器驗證過:保證只有一個解,而且不用猜。
-大小 10×10、15×15;每日一題用日期當種子,每台電腦同一天是同一題。
+大小 10×10、15×15;有圖案的題目在 nonogram_pictures,這裡是規則和沒有圖案的隨機題。
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Optional
 
 SIZES = {"10": 10, "15": 15}
 RULES = ("每一列左邊、每一行上面的數字,是那一排連續塗黑格子的長度(照順序,中間至少隔一格空白)。"
-         "左鍵塗黑、右鍵打叉(標示一定是空白);全部塗對就完成。題目保證一行一行推理就解得完,不用猜。")
+         "左鍵塗黑、右鍵打叉(標示一定是空白);全部塗對就會變成一張彩色的圖,收進畫冊。題目保證一行一行推理就解得完,不用猜。")
 
 
 def clues(line) -> tuple:
@@ -103,10 +103,6 @@ def generate(size: int, rng: random.Random) -> tuple:
         if got is not None and got == sol:
             return rows, cols, sol
     raise RuntimeError("數織產生失敗")
-
-
-def daily(day: str, size: int = 10) -> tuple:
-    return generate(size, random.Random(f"nonogram|{day}|{size}"))
 
 
 class Game:
