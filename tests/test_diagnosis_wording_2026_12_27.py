@@ -47,6 +47,7 @@ def test_common_misspellings_and_everyday_names(reader, plan, codes):
 @pytest.mark.parametrize("plan, codes", [
     ("DM foot ulcer, right heel", "E11.621 L97.419"), ("DM foot ulcer, left midfoot", "E11.621 L97.429"), ("糖尿病足潰瘍 右足跟", "E11.621 L97.419"), ("DM foot ulcer, left big toe", "E11.621 L97.529"), ("DM foot ulcer", "E11.621"),
     ("foot ulcer, right heel", "L97.419"), ("足潰瘍 右足跟", "L97.419"), ("foot ulcer, right", "L97.519"), ("toe ulcer, left", "L97.529"),
+    ("腳潰瘍 右腳跟", "L97.419"), ("糖尿病腳潰瘍 右腳跟", "E11.621 L97.419"), ("feet ulcer, right heel", "L97.419"),
 ])
 def test_the_heel_has_its_own_ulcer_code(reader, plan, codes):
     assert _ticked(reader, plan) == set(codes.split())
@@ -56,6 +57,23 @@ def test_a_denial_ends_where_the_patient_does_have_something(reader):
     assert _ticked(reader, "", "否認糖尿病，有高血壓") == {"I10"} and "E11.9" in {one.code for one in reader.sort_out("否認糖尿病，有高血壓", today=TODAY).denied}
     assert _ticked(reader, "", "denies DM, has HTN") == {"I10"}
     assert not _ticked(reader, "", "denies DM, HTN")
+
+
+@pytest.mark.parametrize("first, second", [("{}) ", " "), ("{}、", " "), ("{}）", "\n"), ("({}) ", " "), ("({})", "\n"), ("（{}）", " "), ("#{} ", "\n"), ("# {} ", " ")])
+@pytest.mark.parametrize("head", ["", "A: ", "R/O: ", "疑似 ", "Imp: "])
+@pytest.mark.parametrize("one, two", [("scabies", "eczema"), ("nevus", "callus"), ("乾癬", "疑似濕疹"), ("CKD stage 4", "DM type 2"), ("wart, R hand", "no DM")])
+def test_every_way_to_number_a_list_reads_the_same(reader, first, second, head, one, two):
+    def read(mark, gap, field):
+        note = f"{head}{mark.format(1)}{one}{gap}{mark.format(2)}{two}"
+        reading = reader.sort_out("", *((note, "") if field == "signs" else ("", note)), today=TODAY)
+        return [(row.code, row.spare, row.unsure) for row in reading.found], {row.code for row in reading.doubtful}, {row.code for row in reading.denied}
+    for field in ("signs", "plan"):
+        assert read(first, second, field) == read("{}. ", second, field)
+
+
+@pytest.mark.parametrize("plan, code", [("BCC #2 nose", "C44.311"), ("wart #1 on R hand", "B07.9"), ("縫線 (2) nylon, eczema", "L30.9")])
+def test_a_number_inside_a_sentence_is_not_an_item(reader, plan, code):
+    assert _ticked(reader, plan) == {code}
 
 
 # ── 使用者 2026-12-27：r/o 和無關的過去病史，列出但不先勾 ──
@@ -68,10 +86,21 @@ def test_a_suspected_diagnosis_is_listed_and_not_ticked(reader, plan, code):
     ("PH: DM, HTN", "eczema", "L30.9", "E11.9 I10"), ("PH: lung cancer", "paronychia", "L03.019", "C34.90"), ("PH: DM, HTN", "r/o scabies", "", "B86 E11.9 I10"),
     ("PH: DM", "foot ulcer, right heel", "E11.621 L97.419", ""),                                          # 和這一次的診斷合成一個代碼：有關
     ("PH: CKD stage 3", "HTN", "I12.9 N18.30", ""), ("HTN, DM", "1. HTN 2. DM", "I10 E11.9", ""),       # 這一次的診斷寫到了
+    ("PH: DM, HTN, lung cancer", "SLE", "M32.9", "E11.9 I10 C34.90"), ("PH: DM, HTN, lung cancer", "HTN", "I10", "E11.9 C34.90"),      # 這一次的診斷不屬於皮膚科也一樣
+    ("(2025/05/01) A: HTN, DM", "(2026/12/20) eczema", "L30.9", "I10 E11.9"), ("", "(2026/10/01) HTN\n(2026/12/20) eczema", "L30.9", "I10"),       # 以前那一次的診斷欄不算這一次
+    ("PH: CKD stage 3, CHF", "eczema, DM", "L30.9 N18.30 E11.22", "I50.9"), ("PH: CKD stage 3, CHF", "eczema, HTN", "L30.9 N18.30 I50.9 I13.0", ""),
+    ("2026/10/10 photodermatitis, face\n2026/12/12 SLE, HCQ", "", "M32.9", "L56.8"), ("2026/12/12 dermatomyositis, HTN", "wart", "M33.90 B07.9", "I10"), ("PH: SLE", "wart", "B07.9", "M32.9"),
+    ("DM with nephropathy", "Dx: diabetic gangrene, R toe", "E11.52", "E11.21"), ("PH: DM nephropathy", "eczema, DM", "L30.9 E11.21", ""), ("PH: CKD stage 3", "wart, CKD", "B07.9 N18.30", ""),
+    ("external hemorrhoid", "hemorrhoid", "K64.4", ""),
     ("DM, HTN f/u", "", "E11.9 I10", ""), ("DM, HTN f/u", "P: amlodipine", "E11.9 I10", ""),           # 整份只有這些：就是來看這個的
 ])
 def test_history_is_ticked_only_when_it_belongs_to_this_visit(reader, history, plan, ticked, listed):
     assert _ticked(reader, plan, history) == set(ticked.split()) and _listed(reader, plan, history) == set(listed.split())
+
+
+def test_history_beside_an_itch_in_the_signs_is_not_ticked(reader):
+    found = reader.sort_out("PH: DM, HTN", "generalized pruritus", "", today=TODAY).found
+    assert [(one.code, one.spare) for one in found] == [("E11.9", True), ("I10", True), ("L29.9", False)]
 
 
 def test_what_is_already_in_the_row_stays_ticked(reader):

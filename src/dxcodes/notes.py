@@ -1067,7 +1067,7 @@ class Reader:
         dated: list[tuple[date, Finding]] = []
         fields = [(field, _LONG_RUN.sub(r"\1\1\1", _SPACES.sub("  ", unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n")))))
                   for field, text in ((HISTORY, history), (SIGNS, signs), (PLAN, plan))]
-        fields = [(field, _tidied(text)) for field, text in fields]
+        fields = [(field, phrases.plain_items(_tidied(text))) for field, text in fields]
         undated = date.min if any(dates(text, today) for _field, text in fields) else today    # 完全沒有日期，就是這次寫的
         problem = 0
         decided = date.min                      # 處置欄、「A:」後面有確定的診斷：最近是哪一天寫的
@@ -1076,6 +1076,7 @@ class Reader:
         beside: list[tuple[date, Finding]] = []             # 只在「P:」裡提到的、徵候欄裡描述外觀的：有真正的診斷時不先勾
         firm: set[tuple[date, str]] = set()                 # 哪一天、哪個代碼寫成確定的診斷，不是上面那種
         chosen: set[str] = set()                            # 寫在診斷欄的
+        chosen_on: dict[str, date] = {}                     # 最近是哪一天寫在診斷欄的；全身性紅斑狼瘡這類，寫在有日期的病史裡也算
         own_place: set[str] = set()                         # 診斷欄的濕疹自己寫了部位
         examined: list[tuple[date, Finding]] = []           # 徵候欄（和「O:」後面）寫的
         reports: list[date] = []                # 哪幾天有病理報告的確定診斷
@@ -1134,8 +1135,11 @@ class Reader:
                             examined.append((day or undated, one))
                         elif not one.doubt and not one.unsure:
                             firm.add((day or undated, one.code))
+                            if day and _WHOLE_BODY.match(one.code):
+                                chosen_on[one.code] = max(day, chosen_on.get(one.code, date.min))
                         if not planned and (field == PLAN or listed) and not one.doubt and not one.unsure:
                             chosen.add(one.code)
+                            chosen_on[one.code] = max(day or undated, chosen_on.get(one.code, date.min))
                             if one.code == "L30.9" and places.mentioned(clause) and not any(_ECZEMAS.match(each.code) for each in said):
                                 own_place.add(one.text)
                             if not _SIGNS.match(one.code):
@@ -1281,9 +1285,15 @@ class Reader:
         for one in rest[False]:
             order.setdefault((one.text, one.quote), len(order))
         doubtful = sorted(rest[False], key=lambda one: order[one.text, one.quote])       # 同一個縮寫的幾種意思排在一起
-        only_history = not (sure or always or unsure or any(one.skin for one in doubtful))
-        apart_today = set() if only_history else self._only_history(others, chosen, [*sure, *always], have)
+        this_time = {code for code, day in chosen_on.items() if day >= max(latest or date.min, decided)}       # 這一次的診斷、處置寫到的
+        only_history = not (sure or always or unsure or any(one.skin for one in doubtful) or any(one.skin and not one.spare for one in found) or any(one.code in this_time for one in others))
+        apart_today = set() if only_history else self._only_history(others, this_time, [*sure, *always], have)
         found = [one._replace(spare=True) if one.unsure or not one.skin and one.code in apart_today else one for one in found]
+        for kind in sorted({one.code[:3] for one in others if one.code in this_time} - {one.code[:3] for one in found if not one.spare} - {code[:3] for code in have}):
+            # 這一次寫到的病，同一類的都被列到旁邊：勾這一次寫的；別處寫得更明確就勾那一個（「PH: DM nephropathy」＋「DM」）
+            same_kind = [one for one in found if one.code[:3] == kind and not one.unsure and not one.skin]
+            if pick := next((one for one in same_kind if one.code in this_time and not self._vague(one.code)), next(iter(same_kind), None)):
+                found = [one._replace(spare=False) if one is pick else one for one in found]
         return Reading(found, doubtful[:_MOST_DOUBTFUL], rest[True])
 
     def _only_history(self, others: Sequence[Finding], chosen: set[str], today: Sequence[Finding], have: Iterable[str]) -> set[str]:
@@ -1295,8 +1305,8 @@ class Reader:
         loud = [*today, *(one for one in others if one.code in chosen)]
         said = {one.code for one in loud} | {one.code for one in self._together(loud, have)}
         joined = {one.code for one in self._together([*loud, *quiet], have)} - alone - said
-        if any(re.match(r"I1[1-3]|E1[013]\.22", code) for code in joined):
-            alone = {code for code in alone if code[:3] not in ("N18", "I50")}
+        with_them = {"N18": r"I1[23]|E1[013]\.22", "I50": r"I1[13]"}                    # 哪些合併碼要一起寫腎病、心衰竭的期別
+        alone = {code for code in alone if code[:3] not in with_them or not any(re.match(with_them[code[:3]], one) for one in joined)}
         return alone - said
 
     def _sited(self, dated: Sequence[tuple[date, Finding]], always: Sequence[Finding]) -> list[tuple[date, Finding]]:

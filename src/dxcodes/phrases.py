@@ -36,12 +36,15 @@ _NOT_A_STOP = "".join(rf"(?<!\b{word})" for word in ("vs", "rt", "lt", "st", "ca
 _NOT_AN_ITEM = "".join(rf"(?<!\b{word} )" for word in ("type", "stage", "grade", "class", "phase", "ckd", "cin", "vin", "st", "gr", "no", "fc"))
 CLAUSE = re.compile(rf"\n|;|；|。|{_NOT_A_STOP}\.(?=\s|$)"
                     r"|(?=(?<!tentative )(?<!pathologic )(?<!pathology )(?<!pathological )(?<!r/)\b(?:[SOAP]|imp|impression|dx|assessment|plan|ddx|d/d)\s*[:：])"
-                    rf"|(?={_NOT_AN_ITEM}(?<![\w.\-])\d{{1,2}}[.)]\s*[A-Za-z一-鿿])|(?<=\s)(?={_NOT_AN_ITEM}\d{{1,2}}、\s*[A-Za-z一-鿿])"
+                    rf"|(?={_NOT_AN_ITEM}(?<![\w.\-])\d{{1,2}}[.)]\s*[A-Za-z一-鿿])"
                     r"|(?=(?<!鑑別)(?<!臨床)(?<!病理)(?<!初步)(?<!別)(?:診斷|評估|病人|臆斷|處置)\s*[:：])"
                     rf"|(?<!\w)(?={_REPORT})|(?=(?:病理|切片)[^,，;；。:：\n]{{0,8}}?(?:[:：]|為|顯示|證實))", re.I)
 #: 病理、切片報告；後面寫的是結果
 PATHOLOGY = re.compile(rf"\s*(?:{_REPORT}|(?:病理|切片)[^,，;；。:：\n]{{0,8}}?(?:[:：]|為|顯示|證實))", re.I)
 NUMBERED = re.compile(r"\s*\d{1,2}[.)](?!\d)\s*")
+_OTHER_MARKS = re.compile(rf"((?:^|(?<=[\s:：(（]))(?={_NOT_AN_ITEM})\d{{1,2}})([、）])(?=\s*[A-Za-z一-鿿])", re.I | re.M)
+_WRAPPED = tuple((re.compile(rf"(?:^|[:：]|疑似?|懷疑|r/o|\bsusp\w*\.?)\s*{before}1{after}", re.M | re.I), re.compile(rf"(?:^|(?<=[\s:：,，;；])){before}(\d{{1,2}}){after}", re.M), mark)
+                 for before, after, mark in ((r"[(（]", r"[)）](?=\s*[A-Za-z一-鿿])", ")"), (r"#\s?", r"(?=\s+[A-Za-z一-鿿])", ".")))
 #: 項目編號的數字（「1. DM type 2」「A: 1、…」「#1 …」），不是第幾型、第幾期
 _ITEM = re.compile(r"(^\s*(?:(?:[A-Za-z]{1,12}|診斷|評估)\s*[:：]\s*)?[(（]?)\d{1,2}(?=[.)、）](?!\d))|((?<![\w])#\s?)\d{1,2}(?!\d)")
 LABEL = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:A|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
@@ -499,6 +502,14 @@ def _marked(c: _Clause, states: dict[int, str]) -> None:
                 if one != n and (_PLUS.match(c.text, c.terms[one][1]) or _MINUS.match(c.text, c.terms[one][1])):
                     break
                 states[one] = DENIED
+
+
+def plain_items(text: str) -> str:
+    """「1、乾癬 2、濕疹」「1）」「(1)」「#1」的編號換成「1.」「1)」：後面的規則只要認這兩種。長度不變。"""
+    for first, each, mark in _WRAPPED:              # 「BCC #2 nose」「縫線 (2) nylon」不是編號：同一份裡要有一項從 1 開始
+        if first.search(text):
+            text = each.sub(lambda m, mark=mark: f"{m[1]}{mark}".rjust(len(m[0])), text)
+    return _OTHER_MARKS.sub(lambda m: m[1] + ("." if m[2] == "、" else ")"), text)
 
 
 def without_item_numbers(text: str) -> str:

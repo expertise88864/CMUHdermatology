@@ -285,7 +285,7 @@ def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
 
 def with_heel(clause: str) -> str:
     """「foot ulcer, right heel」：寫了足跟就不看 foot，才會選到足跟的代碼；沒寫足跟回傳空字串。"""
-    return re.sub(r"\bfoot\b|足(?!跟)", " ", re.sub(r"mid-?foot", "heel", clause, flags=re.I), flags=re.I) if _HEEL.search(clause) else ""
+    return re.sub(r"\b(?:foot|feet)\b|[足腳](?!跟)", " ", re.sub(r"mid-?foot", "heel", clause, flags=re.I), flags=re.I) if _HEEL.search(clause) else ""
 
 
 _NOT_PLACE_WORDS = re.compile(r"\b(?:on|over|of|at|the|both|bil|bilateral|bil\.|right|left|rt|lt|r|l|upper|lower|medial|lateral|dorsal|volar|dorsum|tip)\b\.?|[左右雙兩側上下內外前後]", re.I)
