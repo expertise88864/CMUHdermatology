@@ -283,7 +283,10 @@ _LONG_RUN = re.compile(r"([^\w])\1{3,}")
 _THOUGHT = re.compile(r"(?:\bclin(?:ical(?:ly)?|\.)?(?:\s*\b(?:dx|diagnosis|impression|suspect\w*|favou?r\w*|looks? like|as|r/o)\b)*\s*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
 _STROKE = re.compile("I6[0-3]")
 _PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
-_TYPE_1 = re.compile(r"\s*,?\s*(?:\(?type\s*(?:1|I)\b|第一型)", re.I)
+# 型別寫在病名後面：「DM (type 1)」；隔著逗號、「diet control」或「f/u」時，後面不可以再接別的字（type 1 hypersensitivity 不是糖尿病）
+_GOES_WITH_DM = r"(?=\s*(?:$|[^\w\s]|DM\b|diabet|control|med|with\b|and\b|under\b|on\b|f/u|for\b|poor|well|since\b|s/p))"
+_TYPE_1, _TYPE_2 = (re.compile(rf"\s*(?:\(?type\s*(?:{n})\b|第{word}型)|\s*,\s*(?:\(?type\s*(?:{n})\b|第{word}型){_GOES_WITH_DM}|\s+(?:(?:diet|sugar|med\w*)\s+)?(?:control|med\w*|refill|f/u|follow[- ]?up)"
+                               rf"\s*,?\s*\(?(?:type\s*(?:{n})|第{word}型)\s*(?=[)）,，;；.。\n]|$)", re.I) for n, word in (("1|I", "一"), ("2|II", "二")))
 _NOT_YET = re.compile(r"未|沒|不|準備|考慮|\b(?:no|not|without|before|pre|plan|consider|refuse[ds]?)\b", re.I)
 _KIND_AFTER = re.compile(r"\s*[,，]\s*(cutaneous|amyopathic|acute|chronic|subacute|irritated|inflamed|infected|bullous|recurrent|disseminated)\b(?!\s+[a-z])", re.I)
 _NOTHING: Mapping[str, str] = {}
@@ -353,6 +356,13 @@ def _tidied(text: str) -> str:
     for pattern, new in _TIDY:
         text = pattern.sub(new, text)
     return injuries.joined(_DOTTED.sub(lambda m: m[0].replace(".", ""), text))
+
+
+def _which_diabetes(one: Finding, clause: str) -> str:
+    """寫了是哪一型的糖尿病，就只算那一型（代碼前三碼）；只寫 DM 時是空字串。型別可能寫在前面，也可能寫在後面。"""
+    said = one.code[:3] != "E11" or re.search(r"T2|type|型", one.text, re.I) or any(
+        _TYPE_2.match(clause, at.end()) for at in re.finditer(re.escape(one.text), clause, re.I))
+    return one.code[:3] if said else ""
 
 
 class Reader:
@@ -1132,7 +1142,7 @@ class Reader:
                     news += [(day, "") for _one in gone if day]           # 這一次寫的是「已經好了」：更早那幾次的不再先勾
                     if (planned or field == PLAN) and _CARE.search(clause):       # 「r/o HTN, BP control」「no HTN med」不算：換成單純的病名再讀一次
                         plain = _CARE.sub(lambda care: f"for {care[1] or care[2]}", clause)
-                        cared += [(day or undated, one.code[:3] if re.search(r"T[12]|type", one.text, re.I) else "") if one.code[0] == "E" else (day or undated, "I1")
+                        cared += [(day or undated, _which_diabetes(one, plain) if one.code[0] == "E" else "I1")
                                   for one in self._clause(plain, ticked, False, today.year, field == PLAN and not planned) if _CARED.match(one.code) and not one.doubt and not one.unsure]
                     told = field != PLAN and not listed and not numbered
                     described = told and all(one.doubt or _SIGNS.match(one.code) for one in said)
