@@ -35,11 +35,13 @@ class BridgeWindow(ScaledGameWindow):
         super().__init__(root, title="橋牌", game_id="bridge", records_path=records_path)
         self.rng = rng or random.Random()
         self.button("規則", lambda: self.show_text("橋牌規則", br.RULES))
+        self.button("提示", self.hint)
         self.button("下一副", self.new_deal)
         self.win.bind("<F2>", lambda _e: self.new_deal())
         self.dealer = 0
         self.total = [0, 0]
         self._shown: tuple[Optional[br.Game], int] = (None, 0)       # 上次畫的是哪一副、已經出了幾張
+        self.advice: tuple = ()                                      # 提示：（叫什麼或出哪張,）
         self.new_deal()
 
     def new_deal(self) -> None:
@@ -74,8 +76,23 @@ class BridgeWindow(ScaledGameWindow):
         g = self.game
         return g.controller(p) == 0 if g.phase == "play" else p == 0
 
+    def hint(self) -> None:
+        g = self.game
+        if g.phase == "bidding" and g.turn == 0:
+            pick, why = g.think_bid(0)
+            name = br.bid_text(pick)
+        elif g.phase == "play" and self._human_controls(g.turn):
+            pick, why = g.think_card(g.turn)
+            name = str(pick)
+        else:
+            return
+        self.advice = (pick,)
+        self.render()
+        self.say(f"建議{'叫' if g.phase == 'bidding' else '出'} {name}：{why}")
+
     def _next(self) -> None:
         g = self.game
+        self.advice = ()
         if g.phase == "over" and g.contract is not None and g.declarer is not None:
             ns, ew, made = g.score()
             if not self.recorded:
@@ -166,13 +183,14 @@ class BridgeWindow(ScaledGameWindow):
         legal = set(g.legal_cards(p)) if mine else set()
         for k, c in enumerate(hand):
             last = k == len(hand) - 1
+            hinted = mine and self.advice == (c,)
             if c in legal:
                 cb = (lambda c=c, p=p: self.play(p, c))
             elif mine:                                   # 不能出的牌也接住點擊,不會穿透到底下那張(外審第 2 輪)
                 cb = (lambda: self.say("這張現在不能出：有同花色要跟出同花色。"))
             else:
                 cb = None
-            self._card(x0 + k * gap, y, c, up=up, glow=c in legal, small=small, cb=cb,
+            self._card(x0 + k * gap, y - (18 if hinted else 0), c, up=up, glow=c in legal, small=small, cb=cb,
                        hit_w=None if last else gap, tag=f"hand{p}-{k}")
             if c in legal:
                 self.hover.lift(self.hits[-1][:4], f"hand{p}-{k}")
@@ -234,8 +252,9 @@ class BridgeWindow(ScaledGameWindow):
             for st in range(5):
                 b = (lv, st)
                 game_table.button(self, cx - 215 + st * 68, 304 + (lv - 1) * 36, 62, 31, br.bid_text(b),
-                                  (lambda b=b: self.bid(b)) if g.legal_bid(b) else None, size=11.5, ink="#c62828" if st in (1, 2) else "")
-        game_table.button(self, cx + 131, 304, 84, 45, "Pass", lambda: self.bid(None), tone=game_table.GOLD, on=True, size=13)
+                                  (lambda b=b: self.bid(b)) if g.legal_bid(b) else None, size=11.5, ink="#c62828" if st in (1, 2) else "",
+                                  **({"tone": game_table.GOLD, "on": True} if self.advice == (b,) else {}))
+        game_table.button(self, cx + 131, 304, 84, 45, "Pass", lambda: self.bid(None), tone=game_table.GOLD, on=self.advice in ((), (None,)), size=13)
         hand, long = g.hands[0], max(range(4), key=lambda s: (br.suit_len(g.hands[0], s), s))
         for k, (label, value) in enumerate((("大牌點", str(br.hcp(hand))), ("最長花色", f"{br.STRAINS[long]} {br.suit_len(hand, long)} 張"))):
             cv.create_text(cx + 173, 378 + k * 58, text=label, fill="#c4dccf", font=(FONT, self.fs(9.5)))

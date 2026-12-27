@@ -135,6 +135,10 @@ class Game:
                                                    sum(self.tricks_won) > 0)
 
     def ai_bid(self, p: int):
+        return self.think_bid(p)[0]
+
+    def think_bid(self, p: int) -> tuple:
+        """(叫什麼, 為什麼)。電腦叫牌和提示用同一套。"""
         hand = self.hands[p]
         pts = hcp(hand)
         h = self.highest()
@@ -144,14 +148,19 @@ class Game:
 
         def ok(b):
             return b if self.legal_bid(b) else None
+
+        def say(b, why: str) -> tuple:
+            return (b, why) if b is not None else (None, "想叫的已經被叫過了，再往上叫牌力不夠。")
+        have = f"大牌點 {pts}"
+        suit = f"{STRAINS[longest]} 有 {suit_len(hand, longest)} 張"
         if not partner and not mine:
             if 15 <= pts <= 17 and balanced(hand):
-                return ok((1, NT))
+                return say(ok((1, NT)), f"{have}，牌型平均：開叫無王。")
             if pts >= 12:
-                return ok((1, longest)) or ok((2, longest))
+                return say(ok((1, longest)) or ok((2, longest)), f"{have}，夠開叫；{suit}，最長。")
             if pts >= 6 and h is not None and suit_len(hand, longest) >= 6:   # 爭叫:長花色
-                return ok((h[0] + (1 if longest <= h[1] else 0), longest))
-            return None
+                return say(ok((h[0] + (1 if longest <= h[1] else 0), longest)), f"{suit}夠長，可以搶叫。")
+            return None, f"{have}，不到 12 點，還不夠開叫。"
         if partner:
             pb = partner[-1]
             fit = pb[1] < 4 and suit_len(hand, pb[1]) >= 3
@@ -159,13 +168,14 @@ class Game:
             target = 3 if total >= 25 else 2 if total >= 22 else 1
             if pb[1] == NT and pts >= 8:
                 target = 3 if pts >= 10 else 2
-                return ok((target, NT))
+                return say(ok((target, NT)), f"同伴叫無王，你{have}，兩家合起來夠多。")
             if fit and pts >= 6:
                 lv = 4 if total >= 26 and pb[1] >= 2 else (5 if total >= 29 else target + (1 if total >= 23 else 0))
-                return ok((min(lv, 7), pb[1]))
+                return say(ok((min(lv, 7), pb[1])), f"同伴叫 {STRAINS[pb[1]]}，你也有 {suit_len(hand, pb[1])} 張，{have}：支持他。")
             if pts >= 6 and not mine:
-                return ok((1, longest)) or ok((2, longest)) or (ok((1, NT)) if balanced(hand) else None)
-        return None
+                return say(ok((1, longest)) or ok((2, longest)) or (ok((1, NT)) if balanced(hand) else None), f"{have}，回答同伴：{suit}。")
+            return None, f"{have}，同伴叫的已經夠高了。" if pts >= 6 else f"{have}，不到 6 點，幫不上同伴。"
+        return None, "你已經叫過了，同伴沒有接，就停在這裡。"
 
     # ── 打牌 ──
     def controller(self, p: int) -> int:
@@ -210,6 +220,10 @@ class Game:
         return max(self.trick, key=power)[0]
 
     def ai_card(self, p: int) -> Card:
+        return self.think_card(p)[0]
+
+    def think_card(self, p: int) -> tuple:
+        """(出哪張, 為什麼)。只看自己的牌和桌上的牌。"""
         cards = self.legal_cards(p)
         trump = self.contract[1] if self.contract and self.contract[1] < 4 else None
         if not self.trick:                                  # 首攻/領出:最長花色的最大(有連張)或第四大
@@ -221,8 +235,8 @@ class Game:
                                           max(rank(c) for c in by[s])))
             cs = sorted(by[suit], key=rank, reverse=True)
             if len(cs) >= 2 and rank(cs[0]) - rank(cs[1]) == 1:
-                return cs[0]
-            return cs[min(3, len(cs) - 1)]
+                return cs[0], "最長的花色，上面兩張連著：從最大的出。"
+            return cs[min(3, len(cs) - 1)], "從最長的花色出，先留住大牌。"
         partner_winning = False
         cur = self._winner_so_far()
         if cur is not None and team(cur) == team(p):
@@ -231,10 +245,12 @@ class Game:
         follow = [c for c in cards if c.suit == lead]
         beat = [c for c in cards if self._would_win(p, c)]
         if partner_winning or not beat:
-            return min(cards, key=lambda c: (c.suit == trump, rank(c)))
+            return (min(cards, key=lambda c: (c.suit == trump, rank(c))),
+                    "這一墩同伴會贏，出小的就好。" if partner_winning else "贏不了這一墩，出最小的。")
         if follow and len(self.trick) == 1 and rank(max(follow, key=rank)) < 13:
-            return min(follow, key=rank)                    # 第二家出小
-        return min(beat, key=lambda c: (c.suit == trump, rank(c)))
+            return min(follow, key=rank), "第二家先出小，後面還有同伴。"
+        best = min(beat, key=lambda c: (c.suit == trump, rank(c)))
+        return best, "沒有這個花色，用最小的王牌吃。" if best.suit == trump and lead != trump else "用剛好贏得過的那張拿這一墩。"
 
     def _winner_so_far(self) -> Optional[int]:
         if not self.trick:

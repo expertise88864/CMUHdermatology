@@ -11,6 +11,7 @@ import threading
 from typing import Callable, Optional
 
 from .. import cardart, game_art, game_options, game_table
+from ..cards.players import FRIENDS
 from ..game_review import Review, Turn, xiangqi as find_turn
 from ..game_window import FONT, ScaledGameWindow, keep_buttons
 from . import xiangqi as xq
@@ -18,6 +19,7 @@ from . import xiangqi as xq
 GAP = 57
 X0, Y0 = 74, 61.5
 ROW = 26                         # 棋譜一行多高
+FRIEND, _FACE = FRIENDS[1].name, 2                # 對手是老穩
 BOARD_M = 45.5                   # 木紋棋盤四周的邊：邊上的子不會壓到木框；上下和右邊的面板切齊
 
 
@@ -104,14 +106,14 @@ class XiangqiWindow(ScaledGameWindow):
                 self.record(res)
             else:
                 self.end_fx(res, badges=["提示局・不列入戰績"])
-            self.say({"win": "你贏了！", "loss": "電腦贏了，再來一局？", "draw": "超過 300 手，和棋。"}[res]
+            self.say({"win": "你贏了！", "loss": f"{FRIEND}贏了，再來一局？", "draw": "超過 300 手，和棋。"}[res]
                      + ("（用了提示，不列入戰績）" if self.hinted else "") + "（F2 新局）")
             return
         check = "　將軍！" if xq.in_check(g.board, g.turn) else ""
         if g.turn == self.human:
             self.say("輪到你：點自己的棋子，再點要去的位置。" + check)
             return
-        self.say("電腦思考中…" + check)
+        self.say(f"{FRIEND}思考中…" + check)
         self.thinking = True
         tid = self.think_id
         holder: dict = {}
@@ -187,7 +189,7 @@ class XiangqiWindow(ScaledGameWindow):
         if ply is not None:
             self.say(f"回頭看{f'第 {(ply + 1) // 2} 回合' if ply else '開局'}。左右鍵換步，點棋盤回到現在。")
         elif not self.game.over:
-            self.say("電腦思考中…" if self.thinking else "輪到你：點自己的棋子，再點要去的位置。")
+            self.say(f"{FRIEND}思考中…" if self.thinking else "輪到你：點自己的棋子，再點要去的位置。")
         else:
             self.say("這一局已經結束（F2 新局）。")
 
@@ -321,7 +323,7 @@ class XiangqiWindow(ScaledGameWindow):
         cv.create_text(X0 + 6 * GAP, Y0 + 4.5 * GAP, text="漢　界", fill="#7a5a2e", font=(FONT, self.fs(18), "bold"))
 
     def _side_panel(self) -> None:
-        cv, g = self.cv, self.game
+        g = self.game
         x, wide = 620, 312
         game_art.draw_panel(self, x - 20, 16, wide, 604)
         game_table.heading(self, x, 48, "對手")
@@ -330,22 +332,31 @@ class XiangqiWindow(ScaledGameWindow):
         game_table.heading(self, x, 144, "執子")
         for k, (sd, name) in enumerate(((xq.RED, "紅，先下"), (xq.BLACK, "黑，後下"))):
             game_table.button(self, x + k * 138, 164, 130, 40, name, lambda sd=sd: self.set_option(human=sd), on=sd == self.human)
-        game_table.heading(self, x, 246, "被吃掉的子")
         taken: dict[int, list[str]] = {xq.RED: [], xq.BLACK: []}
         for _mv, cap in g.history[:self.peek]:
             if cap:
                 taken[xq.side(cap)].append(xq.NAMES[xq.side(cap)][abs(cap)])
-        size, top = 30, 266
-        for side in (xq.RED, xq.BLACK):
-            if not taken[side]:
-                cv.create_text(x, top + size / 2, text="紅方還沒有" if side == xq.RED else "黑方還沒有", anchor="w", fill="#8a745a", font=(FONT, self.fs(10)))
-            for k, name in enumerate(taken[side]):
-                left, high = x + k % 8 * (size + 4), top + k // 8 * (size + 5)
-                d = cardart.px(self, size)
-                if not cardart.draw_image(self, left, high, cardart.xiangqi_piece(name, side == xq.RED, d), d):
-                    cv.create_text(left + size / 2, high + size / 2, text=name, fill="#c62828" if side == xq.RED else "#1d1d1d", font=(FONT, self.fs(12)))
-            top += (size + 5) * (2 if len(taken[side]) > 8 else 1)
-        self._record_list(x, top + 26, wide - 40)
+        for row, side in enumerate((-self.human, self.human)):                    # 上面是老穩，下面是你，跟棋盤一樣
+            self._player(x, 220 + row * 72, wide - 40, side, taken[-side])
+        self._record_list(x, 384, wide - 40)
+
+    def _player(self, x: float, y: float, wide: float, side: int, taken: list[str]) -> None:
+        """一方一列：是誰、吃掉對方哪些子；輪到的那一方有框。"""
+        cv, g, mine = self.cv, self.game, side == self.human
+        if not g.over and g.turn == side and self.peek is None:
+            game_art.draw_panel(self, x - 8, y, wide + 16, 66, "#fffaf0", "#fbeccb", "#d4a14a")
+        game_table.portrait(self, x, y + 10, 0 if mine else _FACE, 46)
+        cv.create_text(x + 56, y + 16, text="你" if mine else FRIEND, anchor="w", fill="#3e2723", font=(FONT, self.fs(11.5), "bold"))
+        cv.create_text(x + wide, y + 16, text="紅方" if side == xq.RED else "黑方", anchor="e",
+                       fill="#a3271f" if side == xq.RED else "#5d4b3a", font=(FONT, self.fs(10)))
+        if not taken:
+            cv.create_text(x + 56, y + 44, text="還沒有吃子", anchor="w", fill="#8a745a", font=(FONT, self.fs(10)))
+        size, step = 26, min(27.0, (wide - 56 - 26) / max(1, len(taken) - 1))      # 吃多了就疊起來
+        d = cardart.px(self, size)
+        for k, name in enumerate(taken):
+            left = x + 56 + k * step
+            if not cardart.draw_image(self, left, y + 31, cardart.xiangqi_piece(name, side != xq.RED, d), d):
+                cv.create_text(left + size / 2, y + 44, text=name, fill="#c62828" if side != xq.RED else "#1d1d1d", font=(FONT, self.fs(12)))
 
     def _record_list(self, x: float, y: float, wide: float) -> None:
         """棋譜：一行一回合，點一步就看那時候的盤面。"""

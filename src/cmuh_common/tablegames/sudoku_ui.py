@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """數獨視窗(使用者 2026-12-08)。每日一題(每台電腦同一天同一題)或自選難度。
 
+提示分兩下:第一下指出哪一格、為什麼,第二下才填上去。
 點格子選取,再點右邊數字或直接按鍵盤 1–9(0/Delete 清除、方向鍵移動、N 切換筆記)。
 填錯的數字標紅;用了提示的那一盤不列入最佳時間。
 """
@@ -61,6 +62,7 @@ class SudokuWindow(PuzzleWindow):
         else:
             puzzle, sol = sudoku.generate(mode, random.Random(self.rng.randrange(1 << 30)))
         self.game = sudoku.Game(puzzle, sol)
+        self.clue: Optional[sudoku.Step] = None              # 正在說明的提示
         self.start_clock()
         self.recorded = False
         self.sel = next((i for i in range(81) if not puzzle[i]), 0)
@@ -68,11 +70,11 @@ class SudokuWindow(PuzzleWindow):
         self._tick()
 
     def resumed(self) -> None:
-        self.recorded = False
+        self.recorded, self.clue = False, None
         self.sel = next((i for i in range(81) if not self.game.grid[i]), 0)
 
     def started(self) -> bool:
-        return self.game.grid != self.game.puzzle or any(self.game.notes)
+        return self.game.grid != self.game.puzzle or any(self.game.notes) or self.game.hinted
 
     def progress_note(self) -> str:
         left = self.game.grid.count(0)
@@ -105,6 +107,7 @@ class SudokuWindow(PuzzleWindow):
         if self.done_secs is not None:
             return
         self.touch()
+        self.clue = None
         if self.notes_mode and v:
             g.toggle_note(self.sel, v)
         else:
@@ -112,9 +115,17 @@ class SudokuWindow(PuzzleWindow):
         self._check()
 
     def hint(self) -> None:
-        if self.done_secs is None and self.game.hint() is not None:
-            self.touch()
-            self._check()
+        """第一下說明，第二下填上去。"""
+        g = self.game
+        if self.done_secs is not None:
+            return
+        self.touch()
+        if self.clue is not None:
+            self.clue = None
+            g.hint()
+        elif (step := sudoku.next_step(g.grid, g.solution)) is not None:
+            g.hinted, self.clue, self.sel = True, step, step.cell
+        self._check()
 
     def _check(self) -> None:
         g = self.game
@@ -143,8 +154,11 @@ class SudokuWindow(PuzzleWindow):
         for i in range(81):
             r, c = divmod(i, 9)
             x, y = X0 + c * CELL, Y0 + r * CELL
-            peer = i in sudoku.PEERS[sel]
+            peer = i in (self.clue.around if self.clue else sudoku.PEERS[sel])
             fill = "#b9d3ea" if i == sel else ("#eaf2f8" if peer else "#ffffff")
+            if self.clue:
+                same = self.clue.value
+                fill = "#f6dc9a" if i == sel else "#fbf3dd" if peer else "#ffffff"
             if same and g.grid[i] == same and i != sel:
                 fill = "#cfe3d2"
             cv.create_rectangle(x, y, x + CELL, y + CELL, fill=fill, outline="#d3dce3")
@@ -175,6 +189,11 @@ class SudokuWindow(PuzzleWindow):
                               small=f"剩 {left}" if left > 0 else "填完了", ink="#235a8c" if left > 0 else "#a9b7c3")
         game_table.button(self, px, 462, 128, 44, "清除", lambda: self.put(0), tone=tone)
         game_table.button(self, px + 136, 462, 128, 44, "筆記：開" if self.notes_mode else "筆記：關", self.toggle_notes, tone=tone, on=self.notes_mode)
+        if self.clue:
+            game_art.draw_panel(self, px, 520, 264, 92, "#fffaf0", "#fbf1d9", "#e3c88a")
+            cv.create_text(px + 14, 532, anchor="nw", text=self.clue.why, fill="#4a3a1c", width=236 * self.s, font=(FONT, self.fs(11)))
+            cv.create_text(px + 14, 598, anchor="w", text="再按一次「提示」就填上去", fill="#8a7040", font=(FONT, self.fs(9.5)))
+            return
         key = "daily" if self.mode == "daily" else self.mode
         best = self.store.best("sudoku", key)
         if best:

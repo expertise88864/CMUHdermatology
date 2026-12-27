@@ -213,7 +213,10 @@
   收集到哪些圖記在 `settings/puzzles.json` 的 `pics`（`puzzle_store.collect`）；每日一題輪完全部的圖才會重來。
 - 加新圖：在 `tools/nonogram_art/art.txt` 畫一張，執行 `python tools/nonogram_art/build.py`，它會挑出不用猜就解得完的塗法，
   重新產生 `nonogram_art.py`（不要手改）。沒有圖檔，更新程式時跟著 `.py` 一起送到。
-- 骰子撲克的對手是小算，跳棋的對手是老穩、阿急（`game_table.portrait` 畫頭像）；只是名字和樣子，打法不變。
+- 骰子撲克的對手是小算，跳棋是老穩、阿急，象棋是老穩，五子棋是阿急（`game_table.portrait` 畫頭像）；只是名字和樣子，打法不變。
+- 提示會說理由：數獨第一下指出哪一格、為什麼（`sudoku.next_step`），第二下才填；橋牌的叫牌與出牌（`think_bid`／`think_card`，
+  電腦用的是同一套）；推理晚宴幫你選三張（`deduction.advise`，只用你自己知道的線索）。
+  測試 `tests/test_hints_and_guests_2026_12_27.py`。
 - 牌七每種花色一條底（`game_table.lane`）。測試 `tests/test_nonogram_pictures_2026_12_27.py`、
   `tests/test_leisure_friends_and_frame_2026_12_27.py`。
 
@@ -553,6 +556,7 @@
   小蟎會自己用家具（使用者 2026-12-25，`living.py`）：`USES` 是每件家具的用法、表情、頭上的小符號與一句話，`_LOVES` 是各性格偏愛的家具；
   一件一次只有一隻用，被拖走或收起來就離開。只是看起來的樣子，不影響親密度與收集。會動的家具（魚、雲、電玩、聖誕樹、真正時間的時鐘）
   在 `furniture.BEATS`，`_DRAW` 的函式多收一個 `beat`，每一種樣子大小必須相同。
+- **來作客的牌友**（`guests.py`）：阿急、老穩、小算輪流，每三天有一天，看日期決定。不存檔、不算圖鑑，第一次遇到留一張照片。
 - **衣櫃與圖鑑**：點圖就穿上、再點一次脫掉；小窩、衣櫃、圖鑑共用 `shelf.py` 的格子。圖鑑的 60 項不含家具。
   兩個視窗左邊都是大展示台（`showcase.py`，背景是小窩現在的牆）：衣櫃滑鼠移到哪一件就先試穿（不會真的換），圖鑑點哪一格就看哪一種。
   還沒拿到的品種畫成牠的蛋、服裝只有那一件有顏色，不再是一樣的灰影子；名字與冷知識仍然要收集到才看得到。

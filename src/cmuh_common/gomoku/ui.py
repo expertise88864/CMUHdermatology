@@ -14,6 +14,7 @@ import threading
 from typing import Any, Optional
 
 from .. import cardart, game_art, game_table, ui_theme
+from ..cards.players import FRIENDS
 from ..game_review import Review, Turn, gomoku as find_turn
 from ..game_window import FONT, ScaledGameWindow, keep_buttons
 from . import ai, engine, records
@@ -22,6 +23,7 @@ BOARD_X, BOARD_Y, BOARD = 18, 18, 604        # 棋盤圖的左上角和邊長
 EDGE = {15: 36, 19: 30}                      # 第一條線離棋盤邊多遠
 PANEL_X, PANEL_W = 638, 304
 TWO_PLAYER = "two"
+FRIEND, _FACE = FRIENDS[0].name, 1                # 對手是阿急
 OPPONENTS = {"easy": "簡單", "normal": "普通", "hard": "困難", TWO_PLAYER: "兩人"}
 SIDES = {engine.BLACK: "黑，先下", engine.WHITE: "白，後下"}
 RULES = {"free": "五子以上", "exact": "剛好五子"}
@@ -175,7 +177,7 @@ class GomokuWindow(ScaledGameWindow):
                 "hinted": self.hinted}
 
     def progress_note(self) -> str:
-        who = f"電腦．{OPPONENTS[self.level]}" if self.vs_ai else "兩人對下"
+        who = f"{FRIEND}．{OPPONENTS[self.level]}" if self.vs_ai else "兩人對下"
         return f"{who}，下了 {len(self.game.moves)} 手"
 
     def restore(self, state: dict) -> None:
@@ -224,7 +226,7 @@ class GomokuWindow(ScaledGameWindow):
         tid = self._think_id
         holder: dict = {}
         self.thinking = True
-        self.say("電腦思考中…")
+        self.say(f"{FRIEND}思考中…")
         cells, size, color, rule, level = list(g.cells), g.size, g.turn, g.rule, self.level
         seed = self.rng.randrange(1 << 30)
         n_moves = len(g.moves)
@@ -293,7 +295,7 @@ class GomokuWindow(ScaledGameWindow):
         elif g.winner == self.human:
             text, result = "你贏了！", "win"
         else:
-            text, result = "電腦贏了，再來一局？", "loss"
+            text, result = f"{FRIEND}贏了，再來一局？", "loss"
         streak, counted_now, first = 0, True, not self.settled
         if not self.settled:
             # settled:這一局結束只結算一次;recorded:真的記入戰績了(之後不能悔棋)。
@@ -480,9 +482,13 @@ class GomokuWindow(ScaledGameWindow):
         g = self.game
         if not g.over and g.turn == col:
             game_art.draw_panel(self, x - 6, y, w + 12, 46, "#fffdf6", "#fbf1da", "#d9b264")
-        self._stone(x + 18, y + 23, 14, col)
-        name = f"{COLOR_NAME[col]}棋" if not self.vs_ai else ("你" if col == self.human else f"電腦．{OPPONENTS[self.level]}")
-        self.cv.create_text(x + 44, y + 23, text=name, anchor="w", fill="#4a372c", font=(FONT, self.fs(11.5)))
+        if self.vs_ai:                                          # 臉的右下角是牠的棋子
+            game_table.portrait(self, x, y + 3, 0 if col == self.human else _FACE, 40)
+            self._stone(x + 35, y + 35, 8, col)
+        else:
+            self._stone(x + 18, y + 23, 14, col)
+        name = f"{COLOR_NAME[col]}棋" if not self.vs_ai else ("你" if col == self.human else FRIEND)
+        self.cv.create_text(x + 52, y + 23, text=name, anchor="w", fill="#4a372c", font=(FONT, self.fs(11.5)))
         note = "贏了" if g.winner == col else ("" if g.over or g.turn != col else "思考中" if self._ai_turn() else "輪到你" if self.vs_ai else "輪到")
         self.cv.create_text(x + w - 6, y + 23, text=note, anchor="e", fill="#9a5b1c", font=(FONT, self.fs(10)))
 

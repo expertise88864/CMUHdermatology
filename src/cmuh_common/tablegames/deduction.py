@@ -21,6 +21,7 @@ TOOLS = ("湯匙", "叉子", "筷子", "吸管", "紙盤", "隔熱手套")
 ROOMS = ("大廳", "廚房", "書房", "花園", "溫室", "琴房", "餐廳", "閣樓", "地窖")
 CATEGORIES = (SUSPECTS, TOOLS, ROOMS)
 ALL_CARDS = SUSPECTS + TOOLS + ROOMS
+UNITS = ("個人", "樣餐具", "個房間")
 PLAYERS = 4
 NAMES = ("你", *(friend.name for friend in FRIENDS))         # 你、右家、對家、左家
 
@@ -58,6 +59,11 @@ class Knowledge:
     def possible(self, cat: tuple) -> list:
         """這一類裡還可能是答案的牌(沒有人確定拿著)。"""
         return [c for c in cat if not any(self.has[c])]
+
+    def settled(self, cat: tuple) -> Optional[str]:
+        """這一類的答案已經推得出來是哪一張；還不知道是 None。"""
+        left = self.possible(cat)
+        return next((c for c in left if all(v is False for v in self.has[c])), left[0] if len(left) == 1 else None)
 
     def solved(self) -> Optional[tuple]:
         out = []
@@ -121,8 +127,8 @@ class Game:
         if p == 0 and shower is not None:
             self.shown_to_me.append((shower, card))
         who = NAMES[shower] if shower is not None else "沒有人"
-        what = f"（給你看了「{card}」）" if p == 0 and card else ""
-        self.log.append(f"{NAMES[p]}推測：{trio[0]}用{trio[1]}在{trio[2]}。{who}給了牌{what}" if shower is not None
+        gave = f"給你看「{card}」" if p == 0 and card else "給了牌"
+        self.log.append(f"{NAMES[p]}推測：{trio[0]}用{trio[1]}在{trio[2]}。{who}{gave}" if shower is not None
                         else f"{NAMES[p]}推測：{trio[0]}用{trio[1]}在{trio[2]}。沒有人能給牌！")
         return shower, card
 
@@ -150,6 +156,25 @@ class Game:
             self.turn = (self.turn + 1) % PLAYERS
             if not self.out[self.turn]:
                 return
+
+    def advise(self) -> tuple:
+        """給你的建議：（三張牌, 為什麼, 是不是可以指認了）。只用你自己知道的線索。"""
+        known = self.know[0]
+        known.propagate()
+        if (sure := known.solved()) is not None:
+            return sure, "線索已經夠了，答案就是這三張：按「指認」。", True
+        trio, own = [], ""
+        for cat in CATEGORIES:
+            left = known.possible(cat)
+            mine = [c for c in cat if c in self.hands[0]]
+            if known.settled(cat) and mine:                         # 這一類已經知道答案：拿自己的牌陪問，別人給的一定是另外兩類
+                own = mine[0]
+                trio.append(own)
+            else:
+                trio.append(max(left, key=lambda c: (known.has[c].count(None), -cat.index(c))))
+        counts = "、".join(f"{1 if known.settled(cat) else len(known.possible(cat))} {unit}" for cat, unit in zip(CATEGORIES, UNITS, strict=True))
+        why = f"「{own}」在你手上，別人給你看的一定是另外的牌。" if own else "這三張的線索最少，問了收穫最大。"
+        return tuple(trio), f"{why}還剩 {counts}。", False
 
     # ── 電腦 ──
     def ai_move(self, p: int) -> None:

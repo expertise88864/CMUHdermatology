@@ -1969,6 +1969,12 @@ class DeskPetController:
         self._dirty = True
         return model.check_unlocks(self.state, self.today())
 
+    def welcome(self, guest) -> None:
+        """牌友來作客：第一次來會合照。"""
+        if album.visited(self.state, guest, self.today(), model.effective_outfit):
+            self._dirty = True
+            model.check_unlocks(self.state, self.today())
+
     def _show_events(self, events) -> None:
         events = [*events, *self.remember(events)]
         first = next(iter(self.views.values()), None)

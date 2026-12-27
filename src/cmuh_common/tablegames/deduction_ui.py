@@ -30,6 +30,7 @@ class DeductionWindow(ScaledGameWindow):
         super().__init__(root, title="推理晚宴：誰偷吃了生日蛋糕？", game_id="deduction", records_path=records_path)
         self.rng = rng or random.Random()
         self.button("規則", lambda: self.show_text("推理晚宴規則", dd.RULES))
+        self.button("提示", self.hint)
         self.button("新局", self.new_game)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.new_game()
@@ -80,6 +81,19 @@ class DeductionWindow(ScaledGameWindow):
     def choose(self, k: int, card: str) -> None:
         self.pick[k] = card
         self.render()
+
+    def hint(self) -> None:
+        """幫你選好三張，說明為什麼；要不要問還是你決定。"""
+        g = self.game
+        if g.over or g.turn != 0:
+            return
+        trio, why, sure = g.advise()
+        if self.asked and not sure:
+            self.say("這一回合問過了，線索還不夠指認：按「換下一家」。")
+            return
+        self.pick = list(trio)
+        self.render()
+        self.say(why)
 
     def suggest(self) -> None:
         g = self.game
@@ -139,6 +153,8 @@ class DeductionWindow(ScaledGameWindow):
         for k, (cat, title) in enumerate(zip(dd.CATEGORIES, ("誰", "用什麼", "在哪裡"), strict=True)):
             x = 28 + k * 156
             self._text(x + 4, 34, title, 13, bold=True)
+            done = g.know[0].settled(cat)
+            self._text(x + 146, 35, "知道了" if done else f"還有 {len(g.know[0].possible(cat))} 種可能", 9.5, "#2f7d4f" if done else _QUIET, anchor="e")
             for j, card in enumerate(cat):
                 y, on, mine = 54 + j * 31, self.pick[k] == card, card in g.hands[0]
                 cv.create_rectangle(x, y, x + 148, y + 27, fill="#8c3f35" if on else "#fffaf0", outline="#8c3f35" if on else "#d8c7a1")

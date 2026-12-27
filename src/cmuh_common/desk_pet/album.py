@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
-from . import catalog, festivals, furniture, nest, sprites
+from . import catalog, festivals, furniture, guests, nest, sprites
 
 KEEP = 240                                                  # 最多留幾張；第一張「見面」一直都在
 DAYS = (30, 100, 200)                                       # 一起生活幾天留一張；之後每滿一年
@@ -112,6 +112,13 @@ def keep(state: Any, today: date, events: Iterable[Any], dress: Callable[[Any, A
         if lived - n < _LATE:
             added |= snap(f"days:{n}", _days_text(n), state.pets)
     return added or len(state.album) != count
+
+
+def visited(state: Any, guest: guests.Guest, today: date, dress: Callable[[Any, Any, date], dict]) -> bool:
+    """客人第一次來：和你的小蟎合照一張。"""
+    host = next((p for p in state.pets if p.stage), None)
+    return host is not None and _add(state, _photo(f"visit:{guest.id}", today.isoformat(), f"{guest.name}第一次來作客",
+                                                   [_pose(host, dress(state, host, today)), guests.pose(guest)], state.nest["wall"]))
 
 
 def hanging(state: Any) -> dict | None:
@@ -225,7 +232,7 @@ def _draw(kind: str, feast: str, who: tuple, wall: str) -> Any:
             put(mite(2), wide * .5, 11)
         put(mite(0, True), wide * .32, 1)
         put(mite(1), wide * .69, -2)
-    extra = {"grow": ("spark", 6, 9), "bond": ("heart", 7, 8)}.get(kind)
+    extra = {"grow": ("spark", 6, 9), "bond": ("heart", 7, 8), "visit": ("note", 6, 9)}.get(kind)
     if kind == "grow" and who[0][0] == 1:
         put(nest.small(_SHELL), wide * .2, -2)
         put(nest.small(_SHELL), wide * .82, 0)

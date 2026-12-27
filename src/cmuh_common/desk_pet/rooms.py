@@ -11,7 +11,7 @@ from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import album, catalog, furniture, living, model, nature, nest, showcase, sprites, talk
+from . import album, catalog, furniture, guests, living, model, nature, nest, showcase, sprites, talk
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
@@ -23,8 +23,15 @@ def _wearing(worn: dict[str, str], stage: int = catalog.ADULT, variety: str = "c
 
 
 def _look(ctl: Any, pet: model.Pet, mood: str = "", **wear: str) -> sprites.Look:
-    return _wearing(ctl.outfit_cache(pet) | wear, stage=pet.stage, variety=pet.variety,
+    worn = ctl.outfit_cache(pet) if pet.id > 0 else pet.outfit                    # 客人穿自己的
+    return _wearing(worn | wear, stage=pet.stage, variety=pet.variety,
                     mood=mood or ("sad" if pet.hungry else "happy" if pet.stage else "normal"))
+
+
+def _visitor(guest: guests.Guest) -> model.Pet:
+    """客人暫時的身分：只給畫面用，不放進存檔。"""
+    return model.Pet(id=-1 - guests.GUESTS.index(guest), name=guest.name, stage=catalog.ADULT, variety=guest.variety, outfit=dict(guest.wear),
+                     nature=guest.nature)
 
 
 def _label(parent: tk.Misc, fonts: theme.Fonts, size: float, *, bold: bool = False, quiet: bool = False, text: str = "") -> ttk.Label:
@@ -57,9 +64,10 @@ def _window(ctl: Any, title: str, width: int, height: int) -> tuple[Any, theme.F
 # ── 毛囊小窩 ──────────────────────────────────────────────────────────
 
 class _Resident:
-    """在小窩裡走來走去的一隻；`asleep` 是毛囊家族裡在休息的。"""
+    """在小窩裡走來走去的一隻；`asleep` 是毛囊家族裡在休息的，`guest` 是今天來作客的。"""
 
-    def __init__(self, pet: model.Pet, x: float, feet: int, asleep: bool) -> None:
+    def __init__(self, pet: model.Pet, x: float, feet: int, asleep: bool, guest: guests.Guest | None = None) -> None:
+        self.guest = guest
         self.pet, self.x, self.feet, self.asleep = pet, x, feet, asleep
         self.goal, self.wait, self.frame, self.left = x, random.uniform(5, 25), 0, random.random() < .5
         self.happy = 0
@@ -99,6 +107,10 @@ class NestWindow:
         places = nest.spread(len(self.state.pets))
         self.residents = [_Resident(p, places[n], nest.FEET + n % 2, False) for n, p in enumerate(self.state.pets)]
         self.residents += [_Resident(p, 24 + n * 60, 50, True) for n, p in enumerate(away)]
+        if guest := guests.visiting(self.state, self._today()):
+            self.residents.append(_Resident(_visitor(guest), furniture.ROOM_W - 26, nest.FEET - 4, False, guest))
+            _label(head, fonts, 14, text=f"今天{guest.name}來作客").pack(side="right", pady=(fonts.px(4), 0))
+            ctl.welcome(guest)
         self.room.bind("<Button-1>", self._press)
         self.room.bind("<B1-Motion>", self._pull)
         self.room.bind("<ButtonRelease-1>", self._drop)
@@ -183,6 +195,11 @@ class NestWindow:
         pet = resident.pet
         if resident.asleep:
             self._say(resident, "呼…（在休息）")
+            return
+        if resident.guest:                                      # 客人：打個招呼，不算摸摸
+            resident.happy, resident.wait = 12, max(16, resident.wait) if resident.there else 16
+            self._float(resident, "note")
+            self._say(resident, guests.said(resident.guest, self.state.wins))
             return
         view = self.ctl.views.get(pet.id)
         if view is not None and not self.state.hidden:
