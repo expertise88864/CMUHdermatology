@@ -219,7 +219,7 @@ class TestFetchSlotIsBounded:
         code_only = NL.join(ln.split("#")[0] for ln in text.splitlines())
         assert "with _reg52_cmuh_fetch_sema:" not in code_only, (
             "★仍有 fetch 站點用無界的 with semaphore★")
-        assert code_only.count("with _acquire_reg52_fetch_slot():") == 4
+        assert code_only.count("with _acquire_reg52_fetch_slot():") == 1   # 休診表就在主表那一頁，只問一次
 
     def test_the_acquire_actually_passes_a_timeout(self):
         import inspect

@@ -250,6 +250,17 @@ def test_number_keys_tick_and_the_order_is_the_list_order(chooser):
     assert chooser.answer == [KOH, NITROGEN] and chooser.closed.is_set()
 
 
+@pytest.mark.parametrize("on, entered", [("取消", []), ("帶入", [KOH]), (None, [KOH])])
+def test_enter_on_cancel_cancels(chooser, monkeypatch, on, entered):
+    """Tab 移到「取消」再按 Enter：以前照樣帶入。"""
+    buttons = {b.cget("text"): b for b in chooser._enter.master.winfo_children() if b.winfo_class() == "TButton"}
+    monkeypatch.setattr(chooser.window, "focus_get", lambda: buttons.get(on, chooser.window))
+    assert chooser.window.bind("<Return>")
+    _key(chooser, "1")
+    chooser._entered()
+    assert chooser.answer == entered and chooser.closed.is_set()
+
+
 def test_closing_enters_nothing(chooser):
     _key(chooser, "1")
     chooser.close()

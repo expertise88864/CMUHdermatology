@@ -243,7 +243,7 @@ def test_main_still_exposes_the_old_private_names():
     for name in ("_cache_get", "_cache_set", "_parse_cache_get",
                  "_parse_cache_set",
                  "_source_backoff_allow", "_source_backoff_fail",
-                 "_source_backoff_success", "_source_throttle_allow"):
+                 "_source_backoff_success"):
         assert getattr(main, name) is getattr(fr, name), f"{name} 沒接到新模組"
 
 

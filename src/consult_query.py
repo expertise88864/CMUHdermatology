@@ -73,7 +73,8 @@ from cmuh_common.runtime_diagnostics import (  # noqa: E402
 from cmuh_common.runtime_summary import (  # noqa: E402
     consult_summary, read_consult_delivery, recent_consult_letters,
 )
-from datetime import datetime, time as dt_time  # noqa: E402
+from copy import deepcopy  # noqa: E402
+from datetime import date, datetime, time as dt_time  # noqa: E402
 from pathlib import Path  # noqa: E402
 from tkinter import messagebox  # noqa: E402
 from typing import Any  # noqa: E402
@@ -459,18 +460,52 @@ _CONTACT_ROLES = {
 }
 
 
+_good_config: dict = {}                 # 設定檔路徑 → 上一次讀成功的內容
+_config_status = ["missing"]            # 最近一次讀設定檔的結果，見 safe_load_json_ex
+
+
+def config_unreadable() -> bool:
+    """最近一次讀設定檔時讀不到（正被別的程式占用）。檔案通常還好好的，不能拿畫面上的空白去蓋掉它。"""
+    return _config_status[0] == "error"
+
+
+def _saved_config() -> "tuple[dict, bool]":
+    """設定檔的內容，和這份內容能不能寫回去。
+
+    讀不到或壞掉時用上一次讀到的，而且絕不寫檔。以前把讀不到當成空白，接著把「已遷移」的記號寫回原檔，
+    帳號、密碼和收件人就全部不見，之後每一輪都安靜地跳過，看起來像沒有新會診（2026-12-27）。"""
+    path = str(CONFIG_FILE)
+    saved, _config_status[0] = safe_load_json_ex(path, default={})
+    if _config_status[0] == "ok" and isinstance(saved, dict):
+        _migrate_trigger_authz(saved)
+        _good_config.clear()
+        _good_config[path] = deepcopy(saved)
+        return saved, True
+    if path in _good_config:
+        logging.warning("[會診] 設定檔這次讀不到（%s），沿用上一次的設定", _config_status[0])
+    return deepcopy(_good_config.get(path, {})), False
+
+
+def load_config_patiently(seconds: float) -> dict:
+    """設定檔正被占用時等一下再讀；等到最後還是讀不到，`config_unreadable()` 會是真的。"""
+    deadline = time.monotonic() + seconds
+    while True:
+        cfg = load_config()
+        if not config_unreadable() or time.monotonic() >= deadline:
+            return cfg
+        time.sleep(0.5)
+
+
 def load_config() -> dict:
     with _config_lock:
+        can_write = False
         cfg = dict(DEFAULT_CONFIG)
         contact_defaults = {key: _mail_contacts.contacts(role)
                             for key, role in _CONTACT_ROLES.items()}
         cfg.update(contact_defaults)
         try:
-            if CONFIG_FILE.exists():
-                saved = safe_load_json(str(CONFIG_FILE), default={})
-                if isinstance(saved, dict):
-                    _migrate_trigger_authz(saved)
-                    cfg.update(saved)
+            saved, can_write = _saved_config()
+            cfg.update(saved)
         except Exception:
             logging.warning("讀取設定檔失敗，使用預設值", exc_info=True)
         # 正規化（每個 list 欄位都防呆：缺欄位/型別錯 → 退回 default；strip 空白；
@@ -495,7 +530,7 @@ def load_config() -> dict:
             if cfg.get(key) in old_defs:
                 cfg[key] = list(new_def)
                 migrated = True
-        if migrated:
+        if migrated and can_write:
             try:
                 atomic_write_json(str(CONFIG_FILE), cfg)
                 logging.info("[migrate] 會診排程時間升級為 %s", _NEW_SCHED_DEFAULT)
@@ -530,9 +565,10 @@ def load_config() -> dict:
                 cfg["poll_interval_minutes"] = 3
                 cfg["keepalive_migrated_v1"] = True
                 try:
-                    atomic_write_json(str(CONFIG_FILE), cfg)
-                    logging.info("[migrate] 輪詢間隔 15 分鐘(舊預設)升級為 3 分鐘"
-                                 "(常駐 keepalive)")
+                    if can_write:
+                        atomic_write_json(str(CONFIG_FILE), cfg)
+                        logging.info("[migrate] 輪詢間隔 15 分鐘(舊預設)升級為 3 分鐘"
+                                     "(常駐 keepalive)")
                 except Exception:
                     logging.warning("[migrate] 寫回升級後設定失敗(不影響本次執行)",
                                     exc_info=True)
@@ -7532,6 +7568,7 @@ def _do_full_job(trigger_label: str, override_recipients=None, *,
             logging.error(
                 "[會診] 尚未設定 HIS 帳號/密碼,本次(%s)不執行流程;請至設定填寫。",
                 trigger_label)
+            _say_not_running("沒有 HIS 帳號或密碼")
             diagnostic.emit("done", "skipped", error="auth",
                             reason="fix_credentials")
             return
@@ -7541,6 +7578,7 @@ def _do_full_job(trigger_label: str, override_recipients=None, *,
             logging.error(
                 "[會診] 收件人清單為空(%s),本次(%s)不執行流程/不寄信;請至設定填寫收件人。",
                 recipients_label, trigger_label)
+            _say_not_running("沒有收件人")
             diagnostic.emit("done", "skipped", error="refusal",
                             reason="fix_recipient")
             return
@@ -8190,6 +8228,16 @@ def _notify(title: str, msg: str) -> None:
                      title=title, msg=msg).show()
     except Exception:
         logging.debug("winotify 通知失敗（不影響流程）", exc_info=True)
+
+
+_not_running_said: list = [None]        # 哪一天說過了
+
+
+def _say_not_running(why: str) -> None:
+    """設定不完整、會診沒有在查：跳通知說一聲，一天一次。不說的話，看起來就像今天沒有新會診。"""
+    if _not_running_said[0] != date.today():
+        _not_running_said[0] = date.today()
+        _notify("會診查詢沒有在執行", f"設定裡{why}，新會診不會寄信。請從右下角的會診圖示打開設定。")
 
 
 # [v17 2026-05-25] Pending re-trigger queue — 排程被 task_gate 擋掉時記下來，
@@ -10643,6 +10691,9 @@ def scheduler_loop() -> None:
 # =============================================================================
 # 設定視窗
 # =============================================================================
+_UNREADABLE = "設定檔正被別的程式使用，這個視窗沒有讀到原本的設定。\n請關掉這個視窗，過一會兒再打開。原本的設定沒有改變。"
+
+
 class ConfigApp(ConsultSettingsView, tk.Tk):
     def __init__(self):
         super().__init__()
@@ -10653,7 +10704,8 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
             install_tk_exception_handler(self, program="會診查詢")
         except Exception:
             logging.debug("Tk callback exception hook 失敗", exc_info=True)
-        self.cfg = load_config()
+        self.cfg = load_config_patiently(3)
+        self._unreadable = config_unreadable()
         self._summary_queue = queue.Queue(maxsize=1)
         self._summary_busy = False
         try:
@@ -10666,6 +10718,8 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
         self._as_loaded = self._collect()
         self.after(150, self._poll_log)
         self.after(500, self._refresh_runtime_summary)
+        if self._unreadable:
+            self.after(300, lambda: messagebox.showwarning("暫時讀不到設定", _UNREADABLE))
 
     def _collect(self) -> dict:
         cfg = dict(self.cfg)
@@ -10697,6 +10751,9 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
 
     def _save(self, *flags: Path) -> bool:
         """存檔並用旗標檔通知在背景執行的那一個；欄位填錯時先說明、不存。"""
+        if self._unreadable:                    # 畫面上是空白的預設值，存下去會蓋掉原本的帳號和收件人
+            messagebox.showerror("沒有儲存", _UNREADABLE)
+            return False
         if problem := self._field_problem():
             messagebox.showwarning("還沒有儲存", problem)
             return False
@@ -11297,7 +11354,12 @@ def main() -> None:
 
         # 第一次啟動(無設定檔)或【尚未填 HIS 帳密】→ 強制開設定視窗。
         # [CQ-04] 帳密不再硬編碼,故也要擋「設定檔存在但缺帳密」→ 否則每輪以空帳密狂試登入。
-        if not CONFIG_FILE.exists() or not _has_his_credentials(load_config()):
+        cfg = load_config_patiently(30)
+        if config_unreadable():                 # 不能當成「還沒設定」：打開空白視窗再存檔，原本的設定就沒了
+            logging.error("[會診] 設定檔一直讀不到，本次不啟動（原檔沒有改變）")
+            _notify("會診查詢沒有啟動", "設定檔正被別的程式使用，請稍後重新開啟會診程式。")
+            return
+        if not CONFIG_FILE.exists() or not _has_his_credentials(cfg):
             logging.info("首次啟動或尚未設定 HIS 帳號/密碼，先開啟設定視窗")
             ConfigApp().mainloop()
             if not _has_his_credentials(load_config()):

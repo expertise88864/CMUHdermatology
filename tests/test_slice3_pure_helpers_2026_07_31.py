@@ -221,8 +221,8 @@ def test_main_still_exposes_the_old_private_names():
     # cmuh_common/alert_state.py 了，別名跟著變成死碼。與上面第四刀的
     # `_split_schbox_by_date` 是同一個形狀：★呼叫端搬走，別名就沒有存在的理由★
     # （不是「守衛礙事所以拿掉」）。
-    for name in ("_reg52_docno_for_dayoff_table",
-                 "_tick_delta", "_fmt_uvb_dc",
+    # [2026-12-27] `_reg52_docno_for_dayoff_table` 同理移除：主程式不再另外問休診頁，只剩分院抓取在用。
+    for name in ("_tick_delta", "_fmt_uvb_dc",
                  "_retention_rules"):
         assert callable(getattr(main, name)), f"{name} 不見了"
 

@@ -750,13 +750,22 @@ def list_python_processes() -> list:
     return out
 
 
+def is_settings_window(cmdline: str) -> bool:
+    """同一支程式開著設定視窗（或測試登入）的那一個，不是在背景工作的。
+
+    它沒有定時寫紀錄，不能拿「紀錄多久沒更新」判斷，更不能關掉：使用者可能正在填。
+    `--configure-if-empty` 是背景模式，不算。"""
+    return not {"--configure", "--test-login"}.isdisjoint(_split_cmdline_tokens(cmdline))
+
+
 def find_matching_pids(procs: list, keyword: str, exclude_pid: int = 0) -> list:
-    """cmdline 含 keyword（不分大小寫）的 PID 清單，排除 exclude_pid。"""
+    """cmdline 含 keyword（不分大小寫）的 PID 清單，排除 exclude_pid 和設定視窗。"""
     if not keyword:
         return []
     kw = keyword.lower()
     return [p["pid"] for p in procs
-            if kw in p.get("cmdline", "").lower() and p["pid"] != exclude_pid]
+            if kw in p.get("cmdline", "").lower() and p["pid"] != exclude_pid
+            and not is_settings_window(p.get("cmdline", ""))]
 
 
 def _read_python_process_csv_via_powershell() -> str:
@@ -1017,7 +1026,7 @@ def _wmic_find_pids(process_keyword: str, *, log_on_empty: bool = True) -> list:
                 pid = int(pid_str)
                 if pid == my_pid:
                     continue
-                if kw_lower and kw_lower in cmdline.lower():
+                if kw_lower and kw_lower in cmdline.lower() and not is_settings_window(cmdline):
                     pids.append(pid)
             if pids:
                 return pids
@@ -1668,6 +1677,8 @@ def ensure_program(prog: dict, pythonw: str, procs: list,
         return f"⚠ {name}: 找不到 {pyw_path}"
 
     pids = find_matching_pids(procs, keyword, exclude_pid=my_pid)
+    window_open = any(keyword.lower() in p.get("cmdline", "").lower() and is_settings_window(p.get("cmdline", ""))
+                      for p in procs)
     action_lock_sec = _coerce_int(cfg.get("action_lock_seconds", 90), 90,
                                   min_value=1)
 
@@ -1774,6 +1785,8 @@ def ensure_program(prog: dict, pythonw: str, procs: list,
                                     f"但重新啟動失敗 [{mode}]")
                         return (f"⟳ {name}: mutex 持有但 log {age:.0f}s 沒更新，"
                                 f"killed {killed} → 重啟 PID {new_pid} [{mode}]")
+                    if window_open:
+                        return f"○ {name}: 設定視窗開著，只觀察 [{mode}]"
                     return (f"⚠ {name}: mutex 持有但 log stale，"
                             f"找不到 PID 無法 kill (建議手動重啟) [{mode}]")
                 except Exception:

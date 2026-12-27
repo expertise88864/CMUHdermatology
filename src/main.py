@@ -113,9 +113,6 @@ from cmuh_common.alert_state import (
 from cmuh_common.tk_stability import (
     pump_log_records as _pump_log_records,
 )
-from cmuh_common.appt_utils import (
-    reg52_docno_for_dayoff_table as _reg52_docno_for_dayoff_table,
-)
 from cmuh_common.platform_win import (
     tick_delta as _tick_delta,
 )
@@ -127,7 +124,6 @@ from cmuh_common.retention import default_rules as _retention_default_rules
 # cmuh_common/reg52_parse.py（10 個純函式 + 6 條 regex 常數）。
 # 只搬家、不改呼叫端（沿用舊的私有名）。
 from cmuh_common.reg52_contract import (
-    classify_dayoff_html as _classify_dayoff_html,
     classify_main_html as _classify_main_html,
 )
 from cmuh_common.reg52_parse import (
@@ -151,7 +147,6 @@ from cmuh_common.fetch_resilience import (
     _source_backoff_allow,
     _source_backoff_fail,
     _source_backoff_success,
-    _source_throttle_allow,
 )
 # [P2-06 分層第四刀(b) 2026-08-01] session 註冊表與院外 reg52 抓取搬出去。
 # 只搬家、不改呼叫端（沿用舊的私有名）。
@@ -163,8 +158,6 @@ from cmuh_common.reg52_fetch import (
     _get_thread_local_reg52_session,
     AUH_DOCTOR_DOCNO_MAP,
     REG52_AUH_TTL_SECONDS,
-    REG52_EXTERNAL_BACKOFF_BASE_SECONDS,
-    REG52_EXTERNAL_BACKOFF_MAX_SECONDS,
     REG52_STALE_CACHE_SECONDS,
     _fetch_auh_reg52_html,
     _fetch_east_district_reg52_html,
@@ -5448,7 +5441,6 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
     last_exception = None
     cached_appointments = doctor_config.get("_cached_appointments")
     cached_count = _appointments_data_count(cached_appointments)
-    is_manual_refresh = bool(doctor_config.get("_is_manual_refresh", False))
 
     def _emit_cached_appointments(reason):
         if cached_count <= 0:
@@ -5470,25 +5462,16 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             source_timing["backoff_skip"] = 0
 
             logging.info(f"Attempt {attempt + 1} for {doctor_name} ({doc_no}) at {target_url}")
-            html_dayoff = ""
             html_east = ""
             html_huihe = ""
             html_huisheng = ""
             html_tcmc = ""
             html_auh = ""
             cache_main_key = ("main_html", doc_no)
-            dayoff_url = (
-                "https://appointment.cmuh.org.tw/cgi-bin/reg52.cgi"
-                f"?DocNo={_reg52_docno_for_dayoff_table(doc_no)}"
-            )
-            dayoff_cache_key = ("dayoff_html", doc_no)
             verify_main = not _is_internal(target_url)
-            verify_dayoff = not _is_internal(dayoff_url)
 
             html_main = _cache_get(cache_main_key, REG52_MAIN_TTL_SECONDS, evict_expired=False)
-            html_dayoff = _cache_get(dayoff_cache_key, REG52_DAYOFF_TTL_SECONDS, evict_expired=False)
             need_main = html_main is None
-            need_dayoff = html_dayoff is None
             # 「這一輪主表是新抓回來的」——只有新抓的才需要在解析後判定語意並寫快取。
             # 用快取／stale 進來的不必再判一次（它們當初就是通過判定才存進去的）。
             main_fetched_fresh = False
@@ -5500,144 +5483,10 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             # backoff key 在兩條抓取路徑裡各自定義；解析後的判定也要用它，
             # 所以提到這裡統一宣告（值是決定性的，不依賴走了哪一條）。
             sk_main = f"main:{doc_no}"
-            if need_main and need_dayoff and cached_count > 0:
-                # 啟動時已有門診人數快取可保底；先把主表抓回來更新人數，
-                # 休診表留給後續主表已快取的輪次，避免 dayoff 逾時拖住整批刷新。
-                need_dayoff = False
-                _source_throttle_allow(
-                    f"dayoff-bg:{doc_no}",
-                    REG52_DAYOFF_BACKGROUND_MIN_INTERVAL_SECONDS,
-                )
-                source_timing["dayoff_fetch_ms"] = 0
-                source_timing["backoff_skip"] += 1
-            elif need_dayoff and cached_count > 0 and not is_manual_refresh:
-                ok_dayoff_bg, remain_dayoff_bg = _source_throttle_allow(
-                    f"dayoff-bg:{doc_no}",
-                    REG52_DAYOFF_BACKGROUND_MIN_INTERVAL_SECONDS,
-                )
-                if not ok_dayoff_bg:
-                    logging.info(
-                        f"[THROTTLE] skip dayoff fetch {doctor_name} {doc_no}, remaining={remain_dayoff_bg:.1f}s"
-                    )
-                    need_dayoff = False
-                    source_timing["dayoff_fetch_ms"] = 0
-                    source_timing["backoff_skip"] += 1
-
             if not need_main:
                 source_timing["main_fetch_ms"] = 0
                 source_timing["cache_hit_html"] += 1
-            if not need_dayoff:
-                source_timing["dayoff_fetch_ms"] = 0
-                source_timing["cache_hit_html"] += 1
-
-            if need_main and need_dayoff:
-                def _parallel_fetch_main():
-                    t0 = time.perf_counter()
-                    sess = _get_thread_local_reg52_session()
-                    ok_main, remain_main = _source_backoff_allow(sk_main)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                    if not ok_main:
-                        stale = _reg52_stale_fallback(cache_main_key, "main", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                        if stale is not None:
-                            source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                            # ★三元組★ 這條 backoff-stale 分支上一版漏改，
-                            #   呼叫端解包三個值 → ValueError，整輪刷新直接爆掉。
-                            #   stale 不是新抓的 → fresh=False。
-                            return stale, 0, False
-                        raise Reg52BackoffActive(f"main source backoff active ({remain_main:.1f}s)")
-                    try:
-                        with _acquire_reg52_fetch_slot():
-                            with _session_http_guard(sess):
-                                response = sess.get(target_url, timeout=REG52_MAIN_TIMEOUT, verify=verify_main)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                                response.raise_for_status()
-                                response.encoding = 'big5'
-                                hm = response.text
-                    except requests.exceptions.RequestException:
-                        delay, cnt = _source_backoff_fail(
-                            sk_main,  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                            REG52_MAIN_BACKOFF_BASE_SECONDS,
-                            REG52_MAIN_BACKOFF_MAX_SECONDS,
-                        )
-                        logging.warning(f"[BACKOFF] main fetch fail {doctor_name} {doc_no}, fail={cnt}, delay={delay:.1f}s")
-                        stale = _reg52_stale_fallback(cache_main_key, "main", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                        if stale is not None:
-                            source_timing["backoff_skip"] += 1  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                            return stale, int((time.perf_counter() - t0) * 1000), False
-                        raise
-                    # ★[2026-08-02 外審 P1] 這裡【還不能】寫快取或宣告成功★
-                    #   主院維護頁一樣是 200、長度也可能夠，真正的判準是「解析得
-                    #   出時段嗎」—— 那要等下面 parse 完才知道。原本抓完就
-                    #   `_cache_set`，於是壞頁進了快取之後三次 retry 都拿同一份重解析，
-                    #   在 TTL 內一直有效：每次都失敗，卻連一次重新連線都沒有。
-                    #   第三個回傳值 = 「這一輪是新抓的，成敗留待解析後宣告」。
-                    return hm, int((time.perf_counter() - t0) * 1000), True
-
-                def _parallel_fetch_dayoff():
-                    t0 = time.perf_counter()
-                    sess = _get_thread_local_reg52_session()
-                    sk_dayoff = f"dayoff:{doc_no}"
-                    ok_dayoff, _ = _source_backoff_allow(sk_dayoff)
-                    if not ok_dayoff:
-                        stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                        return (stale or ""), 0, True
-                    try:
-                        with _acquire_reg52_fetch_slot():
-                            with _session_http_guard(sess):
-                                dayoff_response = sess.get(dayoff_url, timeout=REG52_DAYOFF_TIMEOUT, verify=verify_dayoff)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                                dayoff_response.raise_for_status()
-                                dayoff_response.encoding = "big5"
-                                hd = dayoff_response.text
-                        # ★[2026-08-02 外審 P1-03] HTTP 200 不代表這是休診表★
-                        #   維護頁/登入頁/空殼頁都是 200。原本抓完就寫快取並清
-                        #   退避 —— 壞頁會蓋掉上一份好的休診資料，而休診覆蓋
-                        #   消失＝★停診的診次被顯示成正常門診★。
-                        _do = _classify_dayoff_html(hd)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                        if not _do.ok:
-                            # ★[2026-08-08 外審 P1] 本機的錯不記在遠端頭上★
-                            #   `parser_unavailable`(bs4/lxml 壞掉)是 LOCAL_ERROR:
-                            #   一樣不寫快取、一樣退回 stale,但【不累加退避】——
-                            #   否則我們自己的環境壞掉會把健康的主機擋掉數十分鐘,
-                            #   而 log 指向遠端。
-                            if _do.blames_remote:
-                                logging.warning(
-                                    "休診表回應不是 reg52 頁（%s）→ 不寫快取、記退避",
-                                    _do.describe())
-                                _source_backoff_fail(
-                                    sk_dayoff,  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                                    REG52_EXTERNAL_BACKOFF_BASE_SECONDS,
-                                    REG52_EXTERNAL_BACKOFF_MAX_SECONDS,
-                                )
-                            else:
-                                degraded_sources.add("dayoff")  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                                logging.error(
-                                    "[本機] 休診表無法判定（%s）→ 不寫快取、"
-                                    "★不取得止掛寄信資格★（不記遠端退避）",
-                                    _do.describe())
-                            stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                            return (stale or ""), int((time.perf_counter() - t0) * 1000), False
-                        _cache_set(dayoff_cache_key, hd)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                        _source_backoff_success(sk_dayoff)
-                        return hd, int((time.perf_counter() - t0) * 1000), False
-                    except requests.exceptions.RequestException as e:
-                        logging.warning(f"休診表 reg52 抓取失敗 ({doctor_name} {doc_no}): {e}")
-                        delay, cnt = _source_backoff_fail(
-                            f"dayoff:{doc_no}",
-                            REG52_EXTERNAL_BACKOFF_BASE_SECONDS,
-                            REG52_EXTERNAL_BACKOFF_MAX_SECONDS,
-                        )
-                        logging.warning(f"[BACKOFF] dayoff fetch fail {doctor_name} {doc_no}, fail={cnt}, delay={delay:.1f}s")
-                        stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
-                        return (stale or ""), int((time.perf_counter() - t0) * 1000), False
-
-                with ThreadPoolExecutor(max_workers=2, thread_name_prefix="r52pair") as pool:
-                    fut_m = pool.submit(_parallel_fetch_main)
-                    fut_d = pool.submit(_parallel_fetch_dayoff)
-                    (html_main, source_timing["main_fetch_ms"],
-                     main_fetched_fresh) = fut_m.result()
-                    html_dayoff, source_timing["dayoff_fetch_ms"], dayoff_backoff = fut_d.result()
-                    if dayoff_backoff:
-                        source_timing["backoff_skip"] += 1
-
-            elif need_main:
+            else:
                 t0 = time.perf_counter()
                 ok_main, remain_main = _source_backoff_allow(sk_main)
                 if not ok_main:
@@ -5672,57 +5521,6 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                         else:
                             raise
                     source_timing["main_fetch_ms"] = int((time.perf_counter() - t0) * 1000)
-
-            elif need_dayoff:
-                t_dayoff = time.perf_counter()
-                with _session_http_guard(session):
-                    try:
-                        sk_dayoff = f"dayoff:{doc_no}"
-                        ok_dayoff, _ = _source_backoff_allow(sk_dayoff)
-                        if ok_dayoff:
-                            with _acquire_reg52_fetch_slot():
-                                dayoff_response = session.get(dayoff_url, timeout=REG52_DAYOFF_TIMEOUT, verify=verify_dayoff)
-                                dayoff_response.raise_for_status()
-                                dayoff_response.encoding = "big5"
-                                html_dayoff = dayoff_response.text
-                            # ★[2026-08-02 外審 P1-03] 同上：先驗語意再寫快取★
-                            _do = _classify_dayoff_html(html_dayoff)
-                            if not _do.ok:
-                                # ★[2026-08-08 外審 P1] 同上:本機的錯不記遠端★
-                                if _do.blames_remote:
-                                    logging.warning(
-                                        "休診表回應不是 reg52 頁（%s）→ 不寫快取、記退避",
-                                        _do.describe())
-                                    _source_backoff_fail(
-                                        sk_dayoff,
-                                        REG52_EXTERNAL_BACKOFF_BASE_SECONDS,
-                                        REG52_EXTERNAL_BACKOFF_MAX_SECONDS,
-                                    )
-                                else:
-                                    degraded_sources.add("dayoff")
-                                    logging.error(
-                                        "[本機] 休診表無法判定（%s）→ 不寫快取、"
-                                        "★不取得止掛寄信資格★（不記遠端退避）",
-                                        _do.describe())
-                                html_dayoff = _reg52_stale_fallback(
-                                    dayoff_cache_key, "dayoff", degraded_sources) or ""
-                            else:
-                                _cache_set(dayoff_cache_key, html_dayoff)
-                                _source_backoff_success(sk_dayoff)
-                        else:
-                            stale = _reg52_stale_fallback(dayoff_cache_key, "dayoff", degraded_sources)
-                            if stale is not None:
-                                html_dayoff = stale
-                            source_timing["backoff_skip"] += 1
-                    except requests.exceptions.RequestException as e:
-                        logging.warning(f"休診表 reg52 抓取失敗 ({doctor_name} {doc_no}): {e}")
-                        delay, cnt = _source_backoff_fail(
-                            f"dayoff:{doc_no}",
-                            REG52_EXTERNAL_BACKOFF_BASE_SECONDS,
-                            REG52_EXTERNAL_BACKOFF_MAX_SECONDS,
-                        )
-                        logging.warning(f"[BACKOFF] dayoff fetch fail {doctor_name} {doc_no}, fail={cnt}, delay={delay:.1f}s")
-                source_timing["dayoff_fetch_ms"] = int((time.perf_counter() - t_dayoff) * 1000)
 
             # ★[2026-08-08 外審 P1] 解析器壞掉不可以繞過 LOCAL_ERROR★
             #   這一行原本是【無條件、而且排在分類之前】的:lxml 裝壞時它先丟
@@ -5785,17 +5583,14 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             #   先送出這份【還沒併休診覆蓋】的半套班表,後面再送錯誤結果也蓋不掉它
             #   —— ★停診的診次就這樣留在畫面上被顯示成正常門診★。
             #   解析放到送出之前:補不完的那一輪在【還沒發布任何東西】時就收手。
-            # ★[2026-08-08 外審 P1] 同一個形狀:解析器不可用時不要炸在這裡★
-            #   休診表【走快取進來】的輪次不會再分類一次(它當初就是通過判定才
-            #   存進去的),所以 LOCAL_ERROR 那條路擋不到這一行。lxml 壞掉時
-            #   `BeautifulSoup` 是 None → TypeError 往上竄,被當成一般抓取失敗。
-            #   休診資料拿不到就當「沒有休診覆蓋」——與這一行原本 `html_dayoff`
-            #   為空時的行為一致。
+            # ★休診表就在主表那一頁★（2026-12-27 看過院方網頁：D 開頭和六位數的代號都是，沒有休診時不列）
+            #   以前另外問一次 `DocNo=D…`：D 開頭的是同一頁；六位數的會問到空白頁，休診從來沒有顯示。
+            #   而且主表和休診表一起過期時會先不問休診表，第二次更新起「休診」就變回一般人數。
+            #   壞頁沒有回答時 `unanswered` 有 main，上次查到的休診由下面的 `keep_last_known` 留著。
             dayoff_data = {}
-            if html_dayoff:
+            if parsed is not None:
                 try:
-                    dayoff_data = _parse_doctor_info_dayoff(
-                        BeautifulSoup(html_dayoff, "lxml"))
+                    dayoff_data = _parse_doctor_info_dayoff(soup_main)
                 except Exception:
                     # ★[2026-08-08 外審第 2 輪 P1] 這是我上一回修出來的新問題★
                     #   上一版只是 log 一句就往下走,`dayoff_data` 留在 `{}` ——
@@ -5826,10 +5621,16 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                         refresh_gen=_rgen))
                     return
 
+            def _so_far():
+                """先給畫面看的一份：要蓋上休診，停診的診不能先閃成一般人數。"""
+                shown = deepcopy(appointments_by_date)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                _merge_dayoff_overrides(shown, dayoff_data)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
+                return UiClinicDataMessage(doctor_name=doc_no, data=shown, refresh_gen=_rgen)
+
             if parsed:
                 _merge_appointments_by_date(appointments_by_date, parsed)
                 # 先回主院資料，分院/亞大再補齊（漸進更新）
-                put_ui_message(ui_queue, UiClinicDataMessage(doctor_name=doc_no, data=deepcopy(appointments_by_date), refresh_gen=_rgen))
+                put_ui_message(ui_queue, _so_far())
 
             external_jobs = []
 
@@ -6030,7 +5831,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 # 會【原地】改寫同一個 appointments_by_date;若原樣把活 dict 交給 UI,UI 緒存進
                 # all_doctors_data、主緒 _update_grid_data 無鎖迭代時 worker 正在原地合併 → 偶發
                 # dict-changed-size 月曆重繪炸掉/畫出合併到一半的休診。與 6719 對齊:交出 deepcopy 快照。
-                put_ui_message(ui_queue, UiClinicDataMessage(doctor_name=doc_no, data=deepcopy(appointments_by_date), refresh_gen=_rgen))
+                put_ui_message(ui_queue, _so_far())
 
             if dayoff_data:
                 _merge_dayoff_overrides(appointments_by_date, dayoff_data)
@@ -6056,8 +5857,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     _merge_dayoff_overrides(appointments_by_date, tcmc_dayoff)
 
             data_count = sum(len(v) for v in appointments_by_date.values())
-            no_dayoff = need_dayoff and not html_dayoff         # 問了休診表但沒有回答，也沒有先前留下的
-            if data_count == 0 and (degraded_sources or unanswered or no_dayoff or _has_clinic_from_today(cached_appointments)):
+            if data_count == 0 and (degraded_sources or unanswered or _has_clinic_from_today(cached_appointments)):
                 # 有來源沒回答，或上次還看得到往後的診：不確定是不是真的沒有，照舊當成沒查到
                 raise ValueError("查無任何可用門診資料")
             old = mark_old(appointments_by_date, degraded_sources)
@@ -6353,11 +6153,8 @@ def screen_blackout_should_eat_this_hotkey() -> bool:
 # 院方主機自身慢（~3-7s），cache 命中時 UI 立即顯示，不必每 2 分鐘抓一次
 REG52_MAIN_TTL_SECONDS = 300
 REG52_BRANCH_TTL_SECONDS = 600
-REG52_DAYOFF_TTL_SECONDS = 600
 REG52_MAIN_TIMEOUT = (5, 10)
-REG52_DAYOFF_TIMEOUT = (3, 5)
 REG52_EXTERNAL_MAX_WORKERS = 2
-REG52_DAYOFF_BACKGROUND_MIN_INTERVAL_SECONDS = 30 * 60
 REG52_EXTERNAL_BACKGROUND_MIN_INTERVAL_SECONDS = 20 * 60
 REG52_MAIN_BACKOFF_BASE_SECONDS = 30
 REG52_MAIN_BACKOFF_MAX_SECONDS = 5 * 60
@@ -7752,7 +7549,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 cached_data = self.all_doctors_data.get(doc_no) or self.all_doctors_data.get(doc_name)
                                 if _appointments_data_count(cached_data) > 0:
                                     worker_config["_cached_appointments"] = deepcopy(cached_data)
-                            worker_config["_is_manual_refresh"] = bool(is_manual)
                             worker_config["_refresh_gen"] = generation
                             future = lifecycle.submit_if_current(
                                 generation, refresh_pool.submit,

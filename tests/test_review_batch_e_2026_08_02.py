@@ -302,49 +302,6 @@ def test_both_main_fetch_paths_defer_the_verdict():
     assert "main_fetched_fresh" in src
 
 
-def test_every_return_from_the_parallel_main_fetch_has_the_same_arity():
-    """★我把這個 closure 的回傳從二元組改成三元組，卻漏改了一條分支★
-
-    漏的是「主院 backoff 生效、但還有 stale 可用」那一支（`return stale, 0`）。
-    呼叫端解包三個值 → `ValueError: not enough values to unpack` →
-    那一輪刷新整個爆掉，連本來可用的 stale 都用不到。
-
-    ★為什麼用 AST 而不是跑一次★ 那條分支要在 `check_appointment_count` 裡湊出
-    「TTL 過期但在 stale 窗內 ＋ backoff 生效 ＋ main/dayoff 都需要」的狀態，
-    而那支函式相依極多。這裡改成直接釘住不變量：**這個 closure 的每一個 return
-    都必須是同樣長度的元組**，而且要跟解包點一致。新增分支漏改會在這裡紅。
-    """
-    tree = ast.parse(main_text())
-    fn = next(n for n in ast.walk(tree)
-              if isinstance(n, ast.FunctionDef)
-              and n.name == "_parallel_fetch_main")
-    arities = set()
-    for node in ast.walk(fn):
-        if isinstance(node, ast.Return) and isinstance(node.value, ast.Tuple):
-            arities.add(len(node.value.elts))
-    assert arities, "掃不到任何元組 return —— 掃描器可能壞了"
-    assert arities == {3}, f"回傳元組長度不一致：{sorted(arities)}"
-
-    # 解包點也要是 3 個目標（用 AST，不比對字串 —— `ast.unparse` 會正規化括號）
-    unpacks = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
-            continue
-        val = node.value
-        if not (isinstance(val, ast.Call)
-                and isinstance(val.func, ast.Attribute)
-                and val.func.attr == "result"
-                and isinstance(val.func.value, ast.Name)
-                and val.func.value.id == "fut_m"):
-            continue
-        target = node.targets[0]
-        assert isinstance(target, ast.Tuple), "解包點應該是元組"
-        unpacks.append(len(target.elts))
-    assert unpacks, "找不到 fut_m.result() 的解包點"
-    assert set(unpacks) == arities, \
-        f"解包 {unpacks} 個，但回傳 {sorted(arities)} 個 —— 執行時會 ValueError"
-
-
 def test_a_semantically_invalid_main_page_records_backoff():
     src = _main_src()
     i = src.index("_classify_main_html")

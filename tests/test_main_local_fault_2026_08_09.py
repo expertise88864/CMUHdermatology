@@ -82,8 +82,6 @@ def harness(monkeypatch):
                                                       "count": 3}]})
     monkeypatch.setattr(main, "_parse_cache_set", lambda *a, **k: None)
     monkeypatch.setattr(main, "_source_backoff_allow", lambda k: (True, 0.0))
-    monkeypatch.setattr(main, "_source_throttle_allow",
-                        lambda k, i=0: (True, 0.0))
     monkeypatch.setattr(main, "_source_backoff_fail",
                         lambda k, *a: seen["backoff"].append(k) or (1.0, 1))
     monkeypatch.setattr(main, "_source_backoff_success",
@@ -128,7 +126,6 @@ def _break_bs4(monkeypatch):
     """
     local = contract.FetchOutcome(contract.LOCAL_ERROR,
                                   reason="parser_unavailable", length=999)
-    monkeypatch.setattr(main, "_classify_dayoff_html", lambda t: local)
     monkeypatch.setattr(main, "_classify_main_html", lambda t: local)
 
     def _boom(*a, **k):
@@ -222,31 +219,20 @@ def test_a_maintenance_page_still_records_backoff(harness, monkeypatch):
     assert harness["backoff"], "維護頁沒有被記進退避（P1-03 修過的洞復活）"
 
 
-def test_a_cached_dayoff_page_does_not_explode_when_the_parser_breaks(
+def test_a_cached_page_does_not_lose_its_days_off_when_the_parser_breaks(
         harness, monkeypatch, caplog):
-    """★這條才打得到那一行★（第一版的突變驗證漏了它）
+    """主表和解析結果都在快取裡、解析器這時壞掉：人數有了，休診讀不出來。
 
-    休診表【走快取進來】的輪次不會再分類一次 —— 它當初就是通過判定才存進去的。
-    所以 LOCAL_ERROR 那條路擋不到 `_parse_doctor_info_dayoff(BeautifulSoup(...))`：
-    lxml 壞掉時 `BeautifulSoup` 是 None，TypeError 往上竄，被外層當成一般抓取
-    失敗處理（而那條路會記遠端退避）。
-
-    我第一版的突變驗證把這行的 `try` 拿掉仍然全綠 —— 因為那幾條測試裡
-    `html_dayoff` 都是空字串（stale fallback 回 ""），那一行連跑都沒跑到。
-    ★沒跑到的程式碼，突變當然不會轉紅★。
+    照樣送出去的話，停診的診就變成一般門診；也不可以把本機的錯記成遠端退避。
     """
-    def _cache(key, *a, **k):
-        # 主表沒快取（要新抓）、休診表有快取（於是不會再被分類）
-        return _MAIN_HTML if key and key[0] == "dayoff_html" else None
-
-    monkeypatch.setattr(main, "_cache_get", _cache)
+    monkeypatch.setattr(main, "_cache_get", lambda key, *a, **k: _MAIN_HTML if key[0] == "main_html" else None)
+    monkeypatch.setattr(main, "_parse_cache_get", lambda *a, **k: {"2026-08-09": [{"session": "上午", "count": 7}]})
     _break_bs4(monkeypatch)
     with caplog.at_level(logging.ERROR):
         _run()                      # 不可以往上拋
-    assert harness["backoff"] == [], (
-        f"★快取的休診表 + 壞掉的解析器 → 記了遠端退避★：{harness['backoff']}")
-    assert any("休診表解析器不可用" in r.getMessage() for r in caplog.records), (
-        "解析器壞掉卻沒說出來 —— 休診覆蓋靜默消失＝停診被顯示成正常門診")
+    assert harness["backoff"] == [], f"★壞掉的解析器 → 記了遠端退避★：{harness['backoff']}"
+    assert any("休診表解析器不可用" in r.getMessage() for r in caplog.records)
+    assert ["error" in m.data for m in _clinic_msgs(harness)] == [True]
 
 
 def _clinic_msgs(seen):
@@ -272,14 +258,6 @@ def _break_dayoff_parse_only(monkeypatch):
     monkeypatch.setattr(main, "_parse_doctor_info_dayoff", _boom)
 
 
-def _dayoff_from_cache(monkeypatch):
-    """休診表走快取進來 → 這一輪不會再分類，LOCAL_ERROR 那條路擋不到它。"""
-    def _cache(key, *a, **k):
-        return _MAIN_HTML if key and key[0] == "dayoff_html" else None
-
-    monkeypatch.setattr(main, "_cache_get", _cache)
-
-
 def test_a_broken_dayoff_parser_never_publishes_a_live_final_result(
         harness, monkeypatch):
     """★核心（第 2 回）★ 解析不了休診表 ≠ 這位醫師沒有休診。
@@ -288,7 +266,6 @@ def test_a_broken_dayoff_parser_never_publishes_a_live_final_result(
     `is_live_final=True` 發布：★停診的診次被顯示成正常門診★，而且取得止掛
     寄信資格。**把漏報換成了假平安，比原本的誤罰遠端更糟。**
     """
-    _dayoff_from_cache(monkeypatch)
     _break_dayoff_parse_only(monkeypatch)
     _run()
     msgs = _clinic_msgs(harness)
@@ -307,7 +284,6 @@ def test_a_broken_dayoff_parser_never_publishes_the_schedule_at_all(
     止掛提醒是不寄了，但★停診的診次照樣被顯示成正常門診★，醫師看到的是錯的。
     這一輪的班表不完整而且無法補全，所以只能送錯誤結果。
     """
-    _dayoff_from_cache(monkeypatch)
     _break_dayoff_parse_only(monkeypatch)
     _run()                                   # 沒有 _cached_appointments
     msgs = _clinic_msgs(harness)
@@ -330,7 +306,6 @@ def test_a_broken_dayoff_parser_prefers_the_last_complete_snapshot(
     # ★`appointment_data_count` 只數 list★ —— 值寫成 dict 的話它回 0，
     #   `_emit_cached_appointments` 直接回 False，這條測試就測不到快取那條路。
     snapshot = {"2026-08-09": [{"time": "上午", "count": 7, "kept": True}]}
-    _dayoff_from_cache(monkeypatch)
     _break_dayoff_parse_only(monkeypatch)
     with caplog.at_level(logging.WARNING):
         _run({"name": "甲醫師", "doc_no": "0001",
@@ -355,7 +330,7 @@ def test_a_healthy_run_is_live_final(harness, monkeypatch):
 
 
 def test_every_local_fault_path_marks_the_source_degraded():
-    """★逐一盤點★ 五個本機失效點（休診 3、主院 2）都要標降級。
+    """★逐一盤點★ 本機失效點（休診解析 1、主院 2）都要標降級。
 
     少標一個 = 那條路仍然會發出「完整的即時資料」宣稱。
     """
@@ -370,16 +345,15 @@ def test_every_local_fault_path_marks_the_source_degraded():
                 and isinstance(n.func.value, ast.Name)
                 and n.func.value.id == "degraded_sources"):
             marks += 1
-    assert marks >= 6, (
-        f"標記降級的地方只有 {marks} 處（既有 1 處 + 本批 5 處）")
+    assert marks == 4, (
+        f"標記降級的地方只有 {marks} 處（分院 1 處＋本機 3 處）")
 
 
 def test_every_classifier_verdict_site_in_main_checks_blames_remote():
     """★逐一盤點，不是「有一個對就算過」★
 
-    `main.py` 有三處拿 `classify_*_html` 的結果做判定（休診表兩處、主院一處）。
-    只改一處就等於另外兩處仍然會誤罰遠端 —— 而那正是外審抓到的事。
-    用 AST 找每一個 `_classify_dayoff_html` / `_classify_main_html` 呼叫，
+    以前有三處（休診表兩處、主院一處）；2026-12-27 起休診表從主表那一頁讀，只剩主院一處。
+    用 AST 找每一個 `_classify_…_html` 呼叫，
     要求同一個函式裡也出現 `blames_remote`。
     """
     import ast
@@ -389,14 +363,13 @@ def test_every_classifier_verdict_site_in_main_checks_blames_remote():
     tree = ast.parse(src)
     verdicts = [n for n in ast.walk(tree)
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                and n.func.id in ("_classify_dayoff_html",
-                                  "_classify_main_html")]
-    assert len(verdicts) == 3, (
-        f"判定點的數量變了（原本 3 處），請重新盤點：{len(verdicts)}")
+                and n.func.id.startswith("_classify_")]
+    assert len(verdicts) == 1, (
+        f"判定點的數量變了（原本 1 處），請重新盤點：{len(verdicts)}")
     blames = [n for n in ast.walk(tree)
               if isinstance(n, ast.Attribute) and n.attr == "blames_remote"]
-    assert len(blames) >= 3, (
-        f"只有 {len(blames)} 處檢查 blames_remote，但有 3 個判定點")
+    assert len(blames) >= len(verdicts), (
+        f"只有 {len(blames)} 處檢查 blames_remote，但有 {len(verdicts)} 個判定點")
 
 
 def test_the_main_soup_is_built_defensively():

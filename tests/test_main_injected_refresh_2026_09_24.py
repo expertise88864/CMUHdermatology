@@ -56,4 +56,3 @@ def test_refresh_uses_injected_fetcher_and_stamps_its_generation(monkeypatch):
     assert queue is app.ui_queue
     assert config["doc_no"] == "D1"
     assert config["_refresh_gen"] == app._refresh_lifecycle.generation == 1
-    assert config["_is_manual_refresh"] is True

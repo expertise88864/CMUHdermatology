@@ -67,12 +67,20 @@ class OrderChooser:
         self._total.pack(side="left")
         self._enter = theme.button(foot, "帶入", self._accept)
         self._enter.pack(side="right")
-        theme.button(foot, "取消", self.close).pack(side="right", padx=(0, px(8)))
-        window.bind("<Return>", lambda _e: self._accept())
+        self._cancel = theme.button(foot, "取消", self.close)
+        self._cancel.pack(side="right", padx=(0, px(8)))
+        window.bind("<Return>", lambda _e: self._entered())
         window.bind("<Escape>", lambda _e: self.close())
         window.bind("<Key>", self._typed)
         window.protocol("WM_DELETE_WINDOW", self.close)
         self._count()
+
+    def _entered(self) -> None:
+        """Enter：用 Tab 移到「取消」時就是取消，不能照樣帶入。"""
+        if self.window.focus_get() is self._cancel:
+            self.close()
+        else:
+            self._accept()
 
     def _typed(self, event: tk.Event) -> None:
         if event.char.isascii() and event.char.isdecimal() and 0 < int(event.char) <= len(self._boxes):

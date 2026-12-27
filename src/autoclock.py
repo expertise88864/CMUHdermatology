@@ -3004,6 +3004,12 @@ def report_single_instance_state(state: str) -> None:
         "通知,請關掉所有 autoclock 視窗後重開機")
 
 
+def _say_ready() -> None:
+    """告訴把我們叫起來的那一個「好了」（冷啟動時什麼都不做）。設定視窗也要說：不說的話約 31 秒後會被當成卡住而關掉。"""
+    if restart_handshake_active() and not restart_handshake_signal(HANDSHAKE_READY):
+        logging.critical('[交握] READY 送不到父行程 —— 本行程其實已就緒')
+
+
 def main() -> None:
     _inst_state = single_instance_gate()
     if _inst_state == INSTANCE_ALREADY_RUNNING:
@@ -3014,12 +3020,12 @@ def main() -> None:
         _setup_clock_logging()
         logging.info("=== autoclock v%s 啟動 ===", CURRENT_VERSION)
         report_single_instance_state(_inst_state)
-        # [2026-08-04] 自報 PID 給 watchdog 的半死救援用。實機曾因 cmdline 比對
-        # 三重失效(WMIC 已移除/CIM 對提權行程回傳空 CommandLine/cmdline 不含
-        # 啟動器檔名)而連續兩小時救不了半死的自己(見 cmuh_common/pidfile)。
+        # [2026-08-04] 自報 PID 給 watchdog 的半死救援用（理由見 cmuh_common/pidfile）。
+        # 設定視窗不報：它沒有定時紀錄，會被當成半死而關掉（2026-12-27）。
         try:
             from cmuh_common.pidfile import write_pid_file  # noqa: PLC0415
-            write_pid_file("autoclock")
+            if {"--configure", "--test-login"}.isdisjoint(sys.argv):
+                write_pid_file("autoclock")
         except Exception:
             logging.debug("[pidfile] 自報 PID 失敗（不影響打卡）", exc_info=True)
 
@@ -3069,22 +3075,18 @@ def main() -> None:
             threading.excepthook = _thread_excepthook
 
         # ★[2026-08-02 使用者回報] 更新檢查【不可】在設定閘門之前啟動★
-        #   原本在這裡就開背景緒:一台根本沒有打卡設定檔的電腦,只要 autoclock 被
-        #   啟動一次(捷徑/啟動資料夾/手動),更新檢查就會「發現新版 → restart_program」,
-        #   而新行程照設計立刻結束(無設定 → main() 直接返回)→ 被誤報成
-        #   「新版本無法啟動」。今天推了 8 個版本,於是每次啟動都中。
+        #   沒有打卡設定檔的電腦被啟動一次，更新檢查就會「發現新版 → restart_program」，
+        #   而新行程照設計立刻結束 → 被誤報成「新版本無法啟動」。
         #   移到「確定要進背景模式」之後:真的在跑打卡的機器行為完全不變,
         #   不跑打卡的機器則根本不會觸發更新重啟。
         load_config()
 
-        # ★[2026-08-02 補審 P1] 旗標判斷必須與【順序無關】★
-        #   原本是 `sys.argv[1] == "--configure"`(位置判斷)。主程式的按鈕會帶
-        #   `--configure-if-empty` 啟動,之後 tray 的「設定」再 append `--configure`
-        #   → argv 變成 ["--configure-if-empty", "--configure"],argv[1] 兩個分支
-        #   都不匹配 → 直接落回背景模式,設定視窗永遠打不開。
+        # [2026-08-02 補審 P1] 旗標判斷與順序無關：argv 可能是 ["--configure-if-empty", "--configure"]
         _flags = set(sys.argv[1:])
         if "--configure" in _flags:
-            ClockApp(accounts_data).mainloop()
+            window = ClockApp(accounts_data)
+            _say_ready()
+            window.mainloop()
             # [AC-05] 設定視窗關閉(按 X / on_closing)後，若不是經「儲存並重啟(背景)」
             # 離開，就回背景模式繼續自動打卡——否則關掉設定窗＝背景打卡程式一起消失，
             # 使用者以為還在打卡卻早已沒在跑(漏打卡)。
@@ -3094,6 +3096,7 @@ def main() -> None:
                 restart_program(CONFIGURE_IF_EMPTY_FLAG)
             return
         if "--test-login" in _flags:
+            _say_ready()
             _run_test_ui()
             return
 
@@ -3119,7 +3122,9 @@ def main() -> None:
                 # 以及任何內部重啟)→ 開設定視窗,而不是靜默消失。
                 logging.info("[autoclock] 無可用設定 + %s → 開設定視窗",
                              CONFIGURE_IF_EMPTY_FLAG)
-                ClockApp(accounts_data).mainloop()
+                window = ClockApp(accounts_data)
+                _say_ready()
+                window.mainloop()
                 return
             # ★[2026-08-02 使用者定案]「一台沒有打卡設定檔的電腦不用啟動 autoclock」★
             #   原本會開設定視窗 —— 於是每一台被順手啟動過的電腦(捷徑/啟動資料夾)
@@ -3155,10 +3160,7 @@ def main() -> None:
         global _scheduler_thread_ref
         _scheduler_thread_ref = background_thread
         background_thread.start()
-        # [第九輪 §4] mutex 已取得、排程迴圈已起 → 向父行程回報 READY(冷啟動時 no-op)。
-        # [外審 r10-2] 送不到要留 CRITICAL(理由同主程式)。
-        if restart_handshake_active() and not restart_handshake_signal(HANDSHAKE_READY):
-            logging.critical('[交握] READY 送不到父行程 —— 本行程其實已就緒')
+        _say_ready()            # mutex 已取得、排程迴圈已起
 
         try:
             from PIL import Image

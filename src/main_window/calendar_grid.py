@@ -498,7 +498,7 @@ class CalendarGridMixin:
                                                 if full_threshold is not None and alert_threshold is not None and tag not in ('full', 'dayoff', 'no_clinic', 'session_past') and count >= alert_threshold:
                                                     tag, short_of = 'alert', full_threshold - count
 
-                                                if tag == 'full' and not is_future and not is_stopped_signup and not unsure:
+                                                if tag == 'full' and not is_future and not is_stopped_signup and not unsure and doc_name not in stale:     # 剛開程式時是上次留下的人數，等查到再提醒
                                                     # [R2-P2-01 B案] 設定無法證明版本 → 暫停止掛提醒
                                                     #   (在 claim 之前擋:不佔提醒次數,復原完成自動恢復)。
                                                     if _stop_alerts_suspended_reason():

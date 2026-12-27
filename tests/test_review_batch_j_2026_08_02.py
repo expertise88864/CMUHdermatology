@@ -117,53 +117,13 @@ class TestDayoffContract:
         assert "table#dayoff" in code
 
 
-class TestDayoffIsClassifiedBeforeItIsTrusted:
+class TestDayoffComesFromTheMainPage:
 
-    def test_both_fetch_paths_classify_before_caching(self):
-        """★機械化地掃★ 每一個寫 dayoff 快取的地方都要先分類過。
-
-        以後新增第三條抓取路徑會在這裡轉紅。
-        """
+    def test_the_page_is_not_asked_twice(self):
+        """休診表就在主表那一頁：不另外抓、也沒有第二份快取會先過期（2026-12-27）。"""
         import main
         src = inspect.getsource(main.check_appointment_count)
-        tree = ast.parse(textwrap.dedent(src))
-
-        class _Finder(ast.NodeVisitor):
-            def __init__(self):
-                self.stack = []
-                self.writers = []
-
-            def visit_FunctionDef(self, node):
-                self.stack.append(node)
-                self.generic_visit(node)
-                self.stack.pop()
-
-            def visit_Call(self, node):
-                if (isinstance(node.func, ast.Name)
-                        and node.func.id == "_cache_set"
-                        and node.args
-                        and isinstance(node.args[0], ast.Name)
-                        and node.args[0].id == "dayoff_cache_key"):
-                    self.writers.append(self.stack[-1] if self.stack else None)
-                self.generic_visit(node)
-
-        finder = _Finder()
-        finder.visit(tree)
-        assert finder.writers, "找不到任何 dayoff 快取寫入（測試失效了）"
-        for owner in finder.writers:
-            scope = owner if owner is not None else tree
-            assert any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                       and n.func.id == "_classify_dayoff_html"
-                       for n in ast.walk(scope)), (
-                "有一條 dayoff 抓取路徑沒有先驗語意就寫快取")
-
-    def test_an_invalid_dayoff_page_does_not_clear_the_backoff(self):
-        """語意失敗要記退避，不可以像成功一樣清掉它。"""
-        import main
-        src = inspect.getsource(main.check_appointment_count)
-        assert src.count("_classify_dayoff_html") >= 2
-        # 每一處分類失敗的分支都要呼叫 _source_backoff_fail
-        assert src.count("休診表回應不是 reg52 頁") == 2
+        assert "dayoff_url" not in src and "dayoff_cache_key" not in src
 
 
 # ── P1-04：stale 不得取得寄信資格 ───────────────────────────────────────

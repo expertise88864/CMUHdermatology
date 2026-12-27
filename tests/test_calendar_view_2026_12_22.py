@@ -100,6 +100,25 @@ def test_every_state_is_named_in_words_not_only_in_colour():
     assert [(r.name, *r.parts(), r.tag) for r in evening] == [("甲", "40", "", "normal")]
 
 
+def test_numbers_left_from_last_time_send_nothing(monkeypatch):
+    """剛開程式時畫面上是上次留下的人數：不能拿來寄止掛提醒，寄了還會記成「已寄過」，真的達到時反而不寄。"""
+    friday, mails = WEDNESDAY + timedelta(days=2), []
+    app = _App({"甲": {friday: [_clinic("上午", 58)]}}, {"甲": {(4, "上午"): 55}})
+    app.alert_email_recipients, app.status_text, app._dnd_suppressed_count = ["a@example.invalid"], SimpleNamespace(set=lambda _t: None), 0
+    app._is_notification_suppressed_now = app._claim_alert_email = lambda *_a: True
+    app._has_alert_email_been_sent = lambda _k: False
+    app._mark_alert_email_sent = app._release_alert_email_claim = lambda _k: None
+    monkeypatch.setattr(calendar_grid, "_stop_alerts_suspended_reason", lambda: None)
+    monkeypatch.setattr(calendar_grid, "_send_alert_email_via_smtp", lambda *_a, **_k: mails.append(1) or True)
+    monkeypatch.setattr(calendar_grid.threading, "Thread", lambda target, **_k: SimpleNamespace(start=target))
+    app.stale = {"甲"}
+    app._update_grid_data(MONDAY, _View(), ("本週", "下週"))
+    assert mails == [] and not app.alert_frequency
+    app.stale = set()
+    app._update_grid_data(MONDAY, _View(), ("本週", "下週"))
+    assert mails == [1]
+
+
 def test_past_days_today_and_finished_sessions():
     view = _show({"甲": {WEDNESDAY: [_clinic("上午", 30), _clinic("下午", 31)],
                         MONDAY: [_clinic("上午", 30)]}})

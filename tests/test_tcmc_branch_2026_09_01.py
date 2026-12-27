@@ -242,8 +242,6 @@ def wired(monkeypatch):
     monkeypatch.setattr(main, "_parse_cache_get", lambda *a, **k: None)
     monkeypatch.setattr(main, "_parse_cache_set", lambda *a, **k: None)
     monkeypatch.setattr(main, "_source_backoff_allow", lambda k: (True, 0.0))
-    monkeypatch.setattr(main, "_source_throttle_allow",
-                        lambda k, i=0: (True, 0.0))
     monkeypatch.setattr(main, "_source_backoff_fail", lambda k, *a: (1.0, 1))
     monkeypatch.setattr(main, "_source_backoff_success", lambda k: None)
     monkeypatch.setattr(main, "_reg52_stale_fallback", lambda *a, **k: "")

@@ -41,7 +41,7 @@ def test_mg01_preliminary_send_deepcopies_before_inplace_merge():
     # 合併前的送出必須是 deepcopy 快照;不可出現原樣活 dict(worker 隨後會原地改寫同一物件)
     assert "data=appointments_by_date" not in before, \
         "MG-01: 原地合併前不可把活 appointments_by_date 交給 UI(要 deepcopy)"
-    assert "data=deepcopy(appointments_by_date)" in before, \
+    assert "shown = deepcopy(appointments_by_date)" in before and before.count("_so_far()") == 3, \
         "MG-01: 合併前的預備送出應交 deepcopy 快照"
 
 

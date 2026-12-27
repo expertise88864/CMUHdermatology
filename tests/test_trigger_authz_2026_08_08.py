@@ -339,10 +339,11 @@ class TestExistingDeploymentsAreMigrated:
         assert saved["require_authenticated_trigger"] is False
 
     def test_the_loader_runs_the_migration(self):
-        src = textwrap.dedent(inspect.getsource(cq.load_config))
+        src = textwrap.dedent(inspect.getsource(cq._saved_config))
         names = {n.func.id for n in ast.walk(ast.parse(src))
                  if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
         assert "_migrate_trigger_authz" in names
+        assert "_saved_config()" in inspect.getsource(cq.load_config)
 
 
 class TestTheJournalNeverOverwritesOnReadFailure:

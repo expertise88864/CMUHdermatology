@@ -634,7 +634,7 @@ def test_a_persistent_write_failure_is_reported_not_swallowed(monkeypatch, tmp_p
 
 @pytest.mark.parametrize("rel,fn", [
     ("main.py", "_finalize_hotkey_setup"),
-    ("autoclock.py", "main"),
+    ("autoclock.py", "_say_ready"),
     ("scheduler.py", "main"),
 ])
 def test_every_program_reports_a_failed_ready_signal(rel, fn):
@@ -889,7 +889,7 @@ def _signal_args(node):
 @pytest.mark.parametrize("rel,gate,ready_fns,restart_fn", [
     ("main.py", "single_instance_gate",
      ["_finalize_hotkey_setup", "_handle_hotkey_setup_failure"], "_restart_app"),
-    ("autoclock.py", "single_instance_gate", ["main"], "restart_program"),
+    ("autoclock.py", "single_instance_gate", ["_say_ready"], "restart_program"),
     ("scheduler.py", "main", ["main"], "_handover_and_restart"),
 ])
 def test_each_program_signals_both_stages_and_passes_three_callbacks(rel, gate, ready_fns, restart_fn):
@@ -904,6 +904,11 @@ def test_each_program_signals_both_stages_and_passes_three_callbacks(rel, gate, 
           and isinstance(c.func, ast.Name) and c.func.id == "restart_self"
           for k in c.keywords}
     assert {"on_preready", "on_confirmed", "on_recover"} <= kw, f"{rel}:{restart_fn} 缺回呼 {kw}"
+
+
+def test_every_way_to_open_the_clock_program_says_it_is_ready():
+    """背景、設定、第一次設定、測試登入：少說一個，那個視窗約 31 秒後會被當成卡住而關掉。"""
+    assert _calls(_func(_tree("autoclock.py"), "main")).count("_say_ready") == 4
 
 
 def test_main_preready_releases_mutex_and_unhooks_and_recover_reacquires():

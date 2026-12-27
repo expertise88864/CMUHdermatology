@@ -207,7 +207,7 @@ def test_the_verified_sites_are_still_synchronous(path):
     """
     text = io.open(os.path.join(REPO_ROOT, path), encoding="utf-8").read()
     if path.endswith("main.py"):
-        assert "fut_m.result()" in text and "fut_d.result()" in text, \
-            "reg52 併發抓取不再是同一輪內 join → 那些 noqa 要重新判斷"
+        assert "for fut in as_completed(futures):\n                            completed_external_jobs.append(fut.result())" in text, \
+            "reg52 院外併發抓取不再是同一輪內 join → 那些 noqa 要重新判斷"
     else:
         assert "re.sub(" in text
