@@ -46,7 +46,8 @@ def useful(hand: list[int], melds: int) -> tuple[int, list[int]]:
     """(向聽數, 摸到哪些牌會更近一步)。"""
     now = mj.shanten(hand, melds)
     near = {t + d for t in hand if t < 27 for d in (-2, -1, 0, 1, 2) if (t + d) // 9 == t // 9 and t + d >= 0} | {t for t in hand if t >= 27}
-    return now, [t for t in sorted(near) if hand.count(t) < 4 and mj.shanten([*hand, t], melds) < now]
+    wants = [t for t in sorted(near) if hand.count(t) < 4 and mj.shanten([*hand, t], melds) < now]
+    return (now, wants) if now or wants else (1, [])         # 等的牌四張都在自己手上：不算聽牌
 
 
 def _without(hand: list[int], *tiles: int) -> list[int]:
@@ -183,6 +184,8 @@ def advice(game: Any) -> tuple[Optional[int], str]:
         return safe, f"{mj.NAMES[near[0]]}吃碰了很多組，可能快胡了；你還差 {best.shanten} 步，先打比較安全的「{mj.tile_name(safe)}」。"
     if best.shanten == 0:
         return best.tile, f"打「{mj.tile_name(best.tile)}」就聽牌：等{names(best.wants)}，還有 {best.count} 張沒看到。"
+    if not best.wants:
+        return best.tile, f"先打「{mj.tile_name(best.tile)}」，換一種等法。"
     return best.tile, f"打「{mj.tile_name(best.tile)}」：之後摸到{names(best.wants)}都更近一步，還有 {best.count} 張沒看到。"
 
 

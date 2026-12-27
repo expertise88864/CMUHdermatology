@@ -264,7 +264,8 @@ class MahjongWindow(ScaledGameWindow):
 
     def _close(self) -> None:
         """四局打完：總分、和每位牌友的對戰紀錄。"""
-        r, self._closed = self.round, True
+        self.cancel()                                                # 還沒走完的「下一個台數」不能蓋掉結果
+        r, self._closed, self._lit, self._fx_token = self.round, True, len(self.game.result_tai), self.game
         game_records.meet(self.records_path, {mj.NAMES[p]: (r.score[0], r.score[p]) for p in (1, 2, 3)}, self.game_id)
         self.say("四局打完。按 Enter 再來一輪。")
         self.render()

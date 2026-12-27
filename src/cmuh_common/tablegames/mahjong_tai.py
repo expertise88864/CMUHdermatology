@@ -124,7 +124,7 @@ def _one_way(game: Any, p: int, split: Split) -> list[tuple[str, int]]:
     chows = bool(split.chows) or any(m.kind == "chow" for m in melds)
     if split.pair >= 0 and not chows:
         add("碰碰胡")
-    elif split.pair >= 0 and not (triplets or honours or game.flowers[p] or drawn or alone):
+    elif split.pair >= 0 and not (triplets or honours or game.flowers[p] or drawn or alone or begged):
         add("平胡")
     own = len(split.triplets) + sum(m.kind == "kong" and not m.open for m in melds)
     tile = game.win_tile

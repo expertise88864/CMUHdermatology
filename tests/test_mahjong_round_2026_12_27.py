@@ -94,6 +94,9 @@ def test_begging_for_the_last_tile():
     melds = [("chow", [A, A + 1, A + 2]), ("pung", [B] * 3), ("chow", [C, C + 1, C + 2]), ("pung", [C + 8] * 3), ("chow", [B + 3, B + 4, B + 5])]
     got = _names(_won([E], E, melds=melds))
     assert got["全求人"] == 2 and "獨聽" not in got and "門清" not in got
+    chows = [("chow", [t, t + 1, t + 2]) for t in (A, A + 3, B, B + 3, C)]
+    got = _names(_won([24], 24, melds=chows))                                    # 只等一張：全是順子也不算平胡
+    assert got["全求人"] == 2 and "平胡" not in got
 
 
 # ── 莊家和付分 ──
@@ -182,6 +185,17 @@ def test_someone_close_to_winning_is_not_fed():
     game.melds[1] = [mj.Meld("pung", [t] * 3) for t in (5, 6, 7)]
     game.discards[1] = [13]
     assert ai.danger(game, 2) == [1] and ai.discard(game, 2) == 13
+
+
+def test_waiting_for_a_fifth_copy_is_not_waiting():
+    game = mj.Game(random.Random(1))
+    game.discards = [[] for _ in range(4)]
+    game.melds[0] = [mj.Meld("chow", [t, t + 1, t + 2], True) for t in (B, B + 3, C, C + 3)]
+    game.hands[0], game.drew = [A, A, A, A, RED], False
+    assert ai.useful([A] * 4, 4) == (1, []) and mj.waits([A] * 4) == []
+    assert [(c.tile, c.wants) for c in ai.choices(game, 0) if c.shanten == 0] == [(A, [RED])]
+    game.discards[1] = [RED] * 3
+    assert "等，" not in ai.advice(game)[1]
 
 
 def test_hints_say_why():
@@ -286,6 +300,18 @@ def test_a_broken_collection_does_not_stop_the_page(window, tmp_path):
     assert "胡牌收藏" in _texts(window)
 
 
+def test_the_result_stays_when_the_last_hand_was_a_draw(window):
+    w = window
+    w.stop_turn()
+    w.round.number, w.game.exhausted = 4, True
+    w._finish()
+    assert w.round.over
+    w.go_on()                                                                    # 馬上按，不等台數
+    assert w._closed and not w._after and "四局打完" in w.msg.cget("text")
+    w.render()
+    assert w.fx.pending or w.fx.state is not None
+
+
 def test_four_hands_then_the_table_and_the_record_against_each_friend(window, tmp_path):
     w = window
     for number in range(1, 5):
@@ -300,6 +326,8 @@ def test_four_hands_then_the_table_and_the_record_against_each_friend(window, tm
     data = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     assert data["mahjong"]["win"] == 4 and data["mahjong_friends"]["阿急"]["win"] == 1 and "friends" not in data
     assert w.fx.title == "這一輪第一名！"
+    w.render()                                                                   # 改大小、開收藏都會重畫：結果不能不見
+    assert w.fx.pending or w.fx.state is not None
     w.fx.again()
     assert w.round.number == 1 and w.round.score == [0] * 4 and not w._closed
 
