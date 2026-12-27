@@ -283,10 +283,13 @@ _LONG_RUN = re.compile(r"([^\w])\1{3,}")
 _THOUGHT = re.compile(r"(?:\bclin(?:ical(?:ly)?|\.)?(?:\s*\b(?:dx|diagnosis|impression|suspect\w*|favou?r\w*|looks? like|as|r/o)\b)*\s*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
 _STROKE = re.compile("I6[0-3]")
 _PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
-# 型別寫在病名後面：「DM (type 1)」；隔著逗號、「diet control」或「f/u」時，後面不可以再接別的字（type 1 hypersensitivity 不是糖尿病）
-_GOES_WITH_DM = r"(?=\s*(?:$|[^\w\s]|DM\b|diabet|control|med|with\b|and\b|under\b|on\b|f/u|for\b|poor|well|since\b|s/p))"
-_TYPE_1, _TYPE_2 = (re.compile(rf"\s*(?:\(?type\s*(?:{n})\b|第{word}型)|\s*,\s*(?:\(?type\s*(?:{n})\b|第{word}型){_GOES_WITH_DM}|\s+(?:(?:diet|sugar|med\w*)\s+)?(?:control|med\w*|refill|f/u|follow[- ]?up)"
-                               rf"\s*,?\s*\(?(?:type\s*(?:{n})|第{word}型)\s*(?=[)）,，;；.。\n]|$)", re.I) for n, word in (("1|I", "一"), ("2|II", "二")))
+# 糖尿病是第幾型：寫在病名裡、前面或後面都算，中間只可以隔著這幾個字。後面接著別的東西的型別（type 1 hypersensitivity）不是糖尿病的
+_OTHER_TYPES = (r"(?!\W{0,3}(?:hypersens|(?:allergic |drug )?reaction|allerg|collagen|inflamm|immun|interferon|IFN|cytokine|helper|T[- ]?(?:cell|helper)|Th\d|respiratory|resp\b|RF\b|lepra"
+                r"|neurofib|NF\b|RTA\b|renal tubular|MI\b|myocard|cryoglob|HRS\b|hepatorenal|autoimmune|error|skin|過敏|反應|膠原|呼吸|發炎))")
+_BESIDE_DM = r"mellitus|insulin|dependent|diet|sugar|control|med\w*|refill|f/u|follow[- ]?up"
+_WHICH_TYPE = {n: (re.compile(rf"\bT{n}(?=DM)|{mark}", re.I), re.compile(rf"(?:[\s()（）,，-]|{_BESIDE_DM})*{mark}{_OTHER_TYPES}", re.I),
+                   re.compile(rf"(?:{mark}|(?:^|[:：]|\d[.)])[\s(（]*{mark}[\s)）]*[,，])(?:[\s()（）-]|{_BESIDE_DM})*$", re.I))
+               for n, mark in (("1", r"(?:type\s*(?:1|I)\b|第\s*[一1]\s*型)"), ("2", r"(?:type\s*(?:2|II)\b|第\s*[二2]\s*型)"))}
 _NOT_YET = re.compile(r"未|沒|不|準備|考慮|\b(?:no|not|without|before|pre|plan|consider|refuse[ds]?)\b", re.I)
 _KIND_AFTER = re.compile(r"\s*[,，]\s*(cutaneous|amyopathic|acute|chronic|subacute|irritated|inflamed|infected|bullous|recurrent|disseminated)\b(?!\s+[a-z])", re.I)
 _NOTHING: Mapping[str, str] = {}
@@ -358,10 +361,15 @@ def _tidied(text: str) -> str:
     return injuries.joined(_DOTTED.sub(lambda m: m[0].replace(".", ""), text))
 
 
+def _diabetes_type(clause: str, start: int, end: int) -> str:
+    """`clause[start:end]` 是糖尿病那個詞：病歷寫是第 "1" 還是 "2" 型，沒寫是空字串。"""
+    return next((n for n, (inside, after, before) in _WHICH_TYPE.items()
+                 if inside.search(clause[start:end]) or before.search(clause[:start]) or after.match(clause, end)), "")
+
+
 def _which_diabetes(one: Finding, clause: str) -> str:
-    """寫了是哪一型的糖尿病，就只算那一型（代碼前三碼）；只寫 DM 時是空字串。型別可能寫在前面，也可能寫在後面。"""
-    said = one.code[:3] != "E11" or re.search(r"T2|type|型", one.text, re.I) or any(
-        _TYPE_2.match(clause, at.end()) for at in re.finditer(re.escape(one.text), clause, re.I))
+    """寫了是哪一型的糖尿病，就只算那一型（代碼前三碼）；只寫 DM 時是空字串。"""
+    said = one.code[:3] != "E11" or any(_diabetes_type(clause, at.start(), at.end()) for at in re.finditer(re.escape(one.text), clause, re.I))
     return one.code[:3] if said else ""
 
 
@@ -1005,8 +1013,8 @@ class Reader:
             if code == "L90.0" and genital:
                 code = "N90.4"
             code = places.eyelid(places.genital(places.disc(places.cellulitis(code, where), where), where), where)
-            if code[:3] == "E11" and _TYPE_1.match(clause, end) and "E10" + code[3:] in self._names:
-                code = "E10" + code[3:]
+            if code[:3] in ("E10", "E11") and (kind_said := _diabetes_type(clause, start, end)) and f"E1{int(kind_said) - 1}{code[3:]}" in self._names:
+                code = f"E1{int(kind_said) - 1}{code[3:]}"      # 「DM type 2, insulin dependent」是打胰島素的第二型
             if code[:3] == "N18" and (treated := _DIALYSIS.match(clause, end)) and not _NOT_YET.search(treated[0]):
                 code = "N18.6"
             if not place and (kind := _KIND_AFTER.match(clause, end)) and (more := self._bags.get(words.bag(f"{written} {kind[1]}"))) and more.code[:3] == code[:3]:
