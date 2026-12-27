@@ -182,7 +182,7 @@ def test_the_picture_never_takes_the_keyboard(desk):
     assert ctl.show_find(v)
     hwnd = ctl.find_card.hwnd
     long = getattr(ctypes.windll.user32, "GetWindowLongPtrW", ctypes.windll.user32.GetWindowLongW)
-    assert long(hwnd, -20) & 0x08000000 and hwnd in GUARD._hwnds
+    assert long(hwnd, -20) & 0x08000000 and hwnd in GUARD._hwnds and hwnd in ctl.own_hwnds()
     ctl.set_hidden(True)
     assert ctl.find_card is None and hwnd not in GUARD._hwnds
 

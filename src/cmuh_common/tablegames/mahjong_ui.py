@@ -25,6 +25,7 @@ SUIT_COLOR = ("#c62828", "#1565c0", "#2e7d32")
 class MahjongWindow(ScaledGameWindow):
     SAVE_FIELDS = ("game", "total", "hands_played", "dealer")
     SAVE_TYPES = (mj.Game, mj.Meld)
+    SAVE_NEW = ("robbing",)
     FX_AGAIN = "下一局"
     FX_AGAIN_METHOD = "next_hand"
 

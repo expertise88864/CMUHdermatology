@@ -1605,6 +1605,8 @@ class DeskPetController(TripMixin):
             out.add(self.token.hwnd)
         if self.card is not None:
             out.add(self.card.hwnd)
+        if self.find_card is not None:
+            out.add(self.find_card.hwnd)
         if self.ball is not None:
             out.add(self.ball.hwnd)
         out.update(getattr(b, "hwnd", 0) for b in self.bubbles)

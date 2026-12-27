@@ -481,9 +481,7 @@ class GomokuWindow(ScaledGameWindow):
         wide, tall = cardart.px(self, w), cardart.px(self, 88)
         mine = self.vs_ai and col == self.human
         if not g.over and g.turn == col:
-            try:
-                cardart.draw_centred(self, x + w / 2, middle, game_art.glass(wide, tall))
-            except ImportError:                                 # 沒有 Pillow
+            if not cardart.draw_centred(self, x + w / 2, middle, game_art.glass(wide, tall)):              # 沒有 Pillow
                 self.cv.create_rectangle(x, y, x + w, y + 88, outline="#e9bc62")
         if self.vs_ai:                                          # 臉的右下角是牠的棋子
             game_table.portrait(self, x + 16, middle - 28, 0 if mine else _FACE, 56)

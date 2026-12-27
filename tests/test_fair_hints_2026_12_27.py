@@ -2,6 +2,7 @@
 import datetime
 import itertools
 import random
+from types import SimpleNamespace
 
 import pytest
 
@@ -252,6 +253,48 @@ def test_the_novel_is_listed_under_carry_on(tk_root, tmp_path):
         window.story.ending = next(iter(story_engine.ALL_ENDINGS))
         window._bookmark(2, window.story)
         assert game_saves.saved(saves) == []
+    finally:
+        window.close()
+
+
+def test_a_mahjong_hand_from_the_version_before_is_kept(tk_root, tmp_path):
+    from cmuh_common import game_saves
+    from cmuh_common.tablegames.mahjong_ui import MahjongWindow
+    window = MahjongWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(1))
+    window.cancel()
+    state = {name: game_saves.pack(getattr(window, name)) for name in window.SAVE_FIELDS}
+    del state["game"]["fields"]["robbing"]
+    state["hands_played"] = 3
+    try:
+        window.restore(state)
+        assert window.hands_played == 3 and window.game.robbing is False
+    finally:
+        window.close()
+
+
+def test_every_level_a_feat_asks_for_can_be_chosen():
+    """成就要的難度一定選得到：拿掉一個難度時，成就要跟著改。"""
+    from cmuh_common import game_feats
+    from cmuh_common.cards import players
+    from cmuh_common.gomoku import ai
+    from cmuh_common.tablegames import checkers, xiangqi
+    levels = {"bigtwo": players.LEVELS, "gomoku": ai.LEVELS, "xiangqi": xiangqi.LEVELS, "checkers": checkers.LEVELS}
+    for feat in game_feats.FEATS:
+        if feat.game in levels and ("困難" in feat.how or "普通" in feat.how):
+            window = SimpleNamespace(level="", hinted=False, n_players=2, vs_ai=True, human=2)
+            assert any(feat.test(window, "win") for window.level in levels[feat.game]), feat.id
+
+
+def test_whose_turn_it_is_shows_without_pillow(tk_root, tmp_path, monkeypatch):
+    from cmuh_common import cardart
+    from cmuh_common.gomoku.ui import GomokuWindow
+    window = GomokuWindow(tk_root, stats_path=str(tmp_path / "g.json"))
+    try:
+        monkeypatch.setattr(cardart, "draw_centred", lambda *_a, **_k: False)
+        window.cv.delete("all")
+        window._player(640, 100, 280, window.game.turn)
+        lit = [i for i in window.cv.find_all() if window.cv.type(i) == "rectangle" and window.cv.itemcget(i, "outline") == "#e9bc62"]
+        assert len(lit) == 1
     finally:
         window.close()
 
