@@ -96,6 +96,11 @@ def test_a_suspected_diagnosis_is_listed_and_not_ticked(reader, plan, code):
     ("(2026/10/01) A: HTN\n(2026/12/20) SLE", "", "M32.9", "I10"), ("(2026/10/01) A: HTN\n(2026/12/20) SLE", "A: wart", "M32.9 B07.9", "I10"),
     ("PH: HTN, DM, gout", "A: eczema\nP: refer for DM", "L30.9 E11.9", "I10 M10.9"), ("PH: HTN, DM", "A: eczema\nPlan: 1. HTN: amlodipine 2. moisturizer", "L30.9 I10", "E11.9"),      # 處置寫到的
     ("PH: HTN, DM", "A: eczema\nP: HTN control", "L30.9 I10", "E11.9"), ("", "A: eczema\nP: HTN control", "L30.9", ""), ("PH: HTN, DM", "A: eczema\nP: r/o DM", "L30.9", "E11.9 I10"),
+    ("PH: DM, HTN\n(2026/10/01) A: HTN\n(2026/12/20) P: DM control", "", "E11.9", "I10"), ("PH: DM, HTN\n(2026/10/01) A: HTN, wart\n(2026/12/20) P: refer for DM", "", "B07.9 E11.9", "I10"),
+    ("PH: HTN", "A: eczema\nP: r/o HTN control", "L30.9", "I10"), ("PH: HTN", "A: eczema\nP: suspected HTN, HTN med?", "L30.9", "I10"), ("PH: HTN", "A: eczema\nP: possible HTN med", "L30.9", "I10"),
+    ("PH: HTN", "A: eczema\nP: change HTN med", "L30.9 I10", ""), ("PH: HTN", "A: eczema\nP: pulmonary HTN control", "L30.9", "I10"), ("PH: HTN", "A: eczema\nP: monitor BP for HTN", "L30.9 I10", ""),
+    ("PH: DM, HTN", "A: eczema\nP: DM med", "L30.9 E11.9", "I10"), ("PH: DM nephropathy, HTN", "A: eczema\nTx: DM diet control", "L30.9 E11.21", "I10"), ("PH: DM", "A: eczema\nP: r/o DM, sugar control", "L30.9", "E11.9"),
+    ("PH: DM", "A: eczema\nP: r/o DM control", "L30.9", "E11.9"), ("", "A: eczema\nP: DM control", "L30.9", ""),
     ("PH: HTN", "A: eczema\nP: no HTN med", "L30.9", ""), ("PH: HTN, DM", "A: eczema\nP: topical steroid", "L30.9", "I10 E11.9"),
     ("DM with nephropathy", "Dx: diabetic gangrene, R toe", "E11.52", "E11.21"), ("PH: DM nephropathy", "eczema, DM", "L30.9 E11.21", ""), ("PH: CKD stage 3", "wart, CKD", "B07.9 N18.30", ""),
     ("external hemorrhoid", "hemorrhoid", "K64.4", ""),

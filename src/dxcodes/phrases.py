@@ -114,8 +114,8 @@ _MEDICINE = re.compile(r"\s*(?:lib\b|given|use[ds]?\b|meeting|SAHA|shunt|last ti
 #: 「refer RA」「consult DM」：說的是那一科
 _REFER = re.compile(r"(?:\b(?:refer(?:red|ral)?|consult(?:ed|ation)?|sent?|send|transfer(?:red)?)|轉介?|會診|照會|轉診)\s*(?:back\s+)?(?:to\s+|with\s+)?(?:the\s+)?$", re.I)
 #: 「switch BP drug」「check BP」：血壓
-_PRESSURE = re.compile(r"\b(?:check|measure|high|low|home|elevated|control|switch|change|stop|recheck|follow)\s+$|(?:量|測|高|低)\s*$", re.I)
-_PRESSURE_AFTER = re.compile(r"\s*(?:drugs?|meds?|medicines?|medications?|pills?|control|control藥|monitor\w*|up\b|down\b|high|low|\d|藥|偏高|偏低|高|低)", re.I)
+_PRESSURE = re.compile(r"\b(?:check|monitor|measure|high|low|home|elevated|control|switch|change|stop|recheck|follow)\s+$|(?:量|測|高|低)\s*$", re.I)
+_PRESSURE_AFTER = re.compile(r"\s*(?:(?:for|due to|d/t)\s+(?:HTN|hypertension)|drugs?|meds?|medicines?|medications?|pills?|control|control藥|monitor\w*|up\b|down\b|high|low|\d|藥|偏高|偏低|高|低)", re.I)
 DENIES = re.compile(r"(?:\b(?:no|not|without|denied|denies|w/o|less|decreased)\b|無|沒有?|否認)[^,，;；]{0,20}$", re.I)
 _OFFICE = re.compile(r"\s*(?:OPD|clinic|doctors?|dept|門診|科)\b|\s*(?:門診|科)", re.I)
 _DONE_TO = re.compile(r"\bs/p\s*$|\bdrops?\s*$", re.I)
