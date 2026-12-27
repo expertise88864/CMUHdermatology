@@ -243,8 +243,8 @@ _WHOLE_BODY = re.compile(r"M3[0-6]|D86|E80|Q8|D89")                  # 會有皮
 _PLAN = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:P|plan|tx|treatment|處置|治療計[畫劃])\s*[:：]", re.I)
 _CARED = re.compile(r"I1[0-6]|E(?:0[89]|1[013])\.")                 # 高血壓、糖尿病的代碼
 #: 「HTN control」「DM med」「monitor BP for HTN」：在照顧這個病，但單靠這一句不當成診斷
-_CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(HTN|hypertension|(?:T[12])?DM|diabetes)\s+(?:diet\s+|sugar\s+|BP\s+)?(?:control|meds?\b(?:\s+refill)?|medicat\w*(?:\s+refill)?|medicine|drugs?\b|pills?\b|f/u)"
-                   r"|(?:\b(?:monitor|check|recheck|measure|follow|control)\s+)?\b(?:BP|blood pressure|sugar|HbA1c)\s+(?:for|due to|d/t)\s+(HTN|hypertension|(?:T[12])?DM|diabetes)\b", re.I)
+_CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\s+(?:diet\s+|sugar\s+|BP\s+)?(?:control|meds?\b(?:\s+refill)?|medicat\w*(?:\s+refill)?|medicine|drugs?\b|pills?\b|f/u)"
+                   r"|(?:\b(?:monitor|check|recheck|measure|follow|control)\s+)?\b(?:BP|blood pressure|sugar|HbA1c)\s+(?:for|due to|d/t)\s+(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\b", re.I)
 _ASKING = re.compile(r"\s*(?:(?:A|imp(?:ression)?|dx)\s*[:：]\s*)?(?:r\s*/\s*o|rule[- ]?out|d/?dx|d/d|differential(?: diagnos[ei]s)?|suspect(?:ed)?|鑑別(?:診斷)?|疑似?|待排除)\s*[:：]?\s*", re.I)
 _OBJECTIVE = re.compile(r"\s*(?:O|PE|P/E|exam(?:ination)?|理學檢查)\s*[:：]", re.I)
 _SECTION = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:[SOA]|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
@@ -1132,7 +1132,7 @@ class Reader:
                     news += [(day, "") for _one in gone if day]           # 這一次寫的是「已經好了」：更早那幾次的不再先勾
                     if (planned or field == PLAN) and _CARE.search(clause):       # 「r/o HTN, BP control」「no HTN med」不算：換成單純的病名再讀一次
                         plain = _CARE.sub(lambda care: f"for {care[1] or care[2]}", clause)
-                        cared += [(day or undated, one.code[:3] if re.search(r"T[12]DM|type\s*(?:[12]|I{1,2})\b", clause, re.I) else "") if one.code[0] == "E" else (day or undated, "I1")
+                        cared += [(day or undated, one.code[:3] if re.search(r"T[12]|type", one.text, re.I) else "") if one.code[0] == "E" else (day or undated, "I1")
                                   for one in self._clause(plain, ticked, False, today.year, field == PLAN and not planned) if _CARED.match(one.code) and not one.doubt and not one.unsure]
                     told = field != PLAN and not listed and not numbered
                     described = told and all(one.doubt or _SIGNS.match(one.code) for one in said)
