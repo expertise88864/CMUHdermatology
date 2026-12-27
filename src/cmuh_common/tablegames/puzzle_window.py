@@ -134,6 +134,10 @@ class PuzzleWindow(ScaledGameWindow):
         self.save_progress()
         return mode != self.mode and self.load_slot(f"{self.game_id}:{mode}")
 
+    def on_today(self, mode: str) -> bool:
+        """今天的這一題已經在盤面上：接著做就好。重開同一題只會清掉進度。"""
+        return mode == self.mode and self.day == self.today_text()
+
     def play_daily(self) -> None:
         if self.mode != self.DAILY or self.day != self.today_text():
             self.start(self.DAILY)

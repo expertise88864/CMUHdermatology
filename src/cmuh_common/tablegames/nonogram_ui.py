@@ -114,6 +114,9 @@ class NonogramWindow(PuzzleWindow):
 
     def start(self, mode: str) -> None:
         self.book.close()
+        if self.on_today(mode):
+            self.render()
+            return
         if self.change_mode(mode):
             return
         self._open(mode, self._today().isoformat() if mode in ("d10", "d15") else "")

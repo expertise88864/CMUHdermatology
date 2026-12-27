@@ -517,7 +517,8 @@ class PetView(LifeView):
             self.blink = 3.0 + random.random() * 5
         self._step_life(dt)
         st = self.state
-        if st in ("idle", "walk", "chase") and ctl.quiet and self.pet.stage > 0:      # 看診中不走、不追，站一下就捲起來
+        if st in ("idle", "walk", "chase", "goto") and ctl.quiet and self.pet.stage > 0:      # 看診中不走、不追、不去找別隻，站一下就捲起來
+            self.goal = None
             self.state, self.t = "idle", (min(self.t, 1.5) if st == "idle" else 1.0) - dt
             if self.t <= .3:
                 self.state, self.rest = "curl", ""
@@ -1234,7 +1235,7 @@ class DeskPetController(LifeMixin, TripMixin):
     def on_hatch(self, egg: PetView) -> None:
         egg.say("孵出來了！", 2.2)
         for v in self.views.values():
-            if v is egg or v.pet.stage == 0 or v.busy or v.surface != egg.surface:
+            if self.quiet or v is egg or v.pet.stage == 0 or v.busy or v.surface != egg.surface:
                 continue
             side = 1 if v.x > egg.x else -1
             ehw, _ = egg.extent()
@@ -1274,7 +1275,7 @@ class DeskPetController(LifeMixin, TripMixin):
                     and last[1] not in clinic["running"] and last[1] not in clinic["ended"]):
                 clinic["ended"].add(last[1])
                 if not self._away():
-                    talker.say(talk.session_end_line(SLOT_LABEL[last[1]], self.state.owner), 3.0)
+                    self._session_over(talker, talk.session_end_line(SLOT_LABEL[last[1]], self.state.owner), last[1], bool(offwork_mod.running_slots(progress)))
         self._last_slot = (today, cur)
         if self._greeted != today:
             self._greeted = today
@@ -1346,12 +1347,13 @@ class DeskPetController(LifeMixin, TripMixin):
                     self._celebrate_now(today)
             elif talker is not None and s in finished:
                 if not self._away() or running:             # 出門的那一隻回來，會自己說話
-                    talker.say(offwork_mod.session_done_line(s, self.state.owner), 3.0)
-                self._cheer(small=True)
-                if self._traveller() is None:
+                    self._session_over(talker, offwork_mod.session_done_line(s, self.state.owner), s, bool(running))
+                if not running:
+                    self._cheer(small=True)
+                if self._traveller() is None and not running:
                     self.root.after(2300, self._flop)
             elif talker is not None and (not self._away() or running):
-                talker.say(talk.session_end_line(SLOT_LABEL[s], self.state.owner), 3.0)
+                self._session_over(talker, talk.session_end_line(SLOT_LABEL[s], self.state.owner), s, bool(running))
         clinic["running"] = running
         self._progress = progress
         self._trip_poll(now, running, bool(fresh) and not blocking)
@@ -1388,6 +1390,13 @@ class DeskPetController(LifeMixin, TripMixin):
                         self.notice(talker, f"下班時間到了，{rest}再撐一下！", f"剩 {waiting} 位" if waiting else "快好了", 3.5)
             else:
                 self._celebrate_now(today)
+
+    def _session_over(self, talker: PetView, text: str, slot: int, running: bool) -> None:
+        """一節看完了；另一節還在看，就只立牌子，不說話。"""
+        if running:
+            talker.sign(f"{SLOT_LABEL[slot]}看完")
+        else:
+            talker.say(text, 3.0)
 
     def _celebrate_now(self, today: str) -> None:
         self.state.offwork_done = today
@@ -2077,7 +2086,7 @@ class DeskPetController(LifeMixin, TripMixin):
 
     # ── 一節看完:癱一下 ──
     def _flop(self) -> None:
-        if self.state.hidden:
+        if self.state.hidden or self.quiet:
             return
         said = False
         for v in self.views.values():

@@ -535,7 +535,7 @@ class LifeMixin:
     def _fetch(self) -> None:
         """接到以後丟回來給你（學會以後）；你沒撿起來就不再追，不會一直丟。"""
         b = self.ball
-        if b is None or b.held_by is None or b.returned or b.hold_t < 1.3 or b.air_catch or not life.knows(self.state, "fetch"):
+        if self.quiet or b is None or b.held_by is None or b.returned or b.hold_t < 1.3 or b.air_catch or not life.knows(self.state, "fetch"):
             return
         v, b.held_by, b.returned = b.held_by, None, True
         at = self.cursor[0] if self.cursor is not None else (self._wa[0] + self._wa[2]) / 2

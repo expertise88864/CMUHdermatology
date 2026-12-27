@@ -89,6 +89,8 @@ class TripMixin:
     mark: Callable[[], None]
     wake_fast: Callable[[], None]
     outfit_cache: Callable[[Any], dict[str, str]]
+    remove_ball: Callable[[], None]
+    clear_toys: Callable[[], None]
 
     quiet = False                                           # 看診中：捲著睡，不閒聊
     find_card: FindCard | None = None
@@ -142,6 +144,9 @@ class TripMixin:
             self._go_quiet(self._now())
 
     def _go_quiet(self, now: datetime) -> None:
+        if not self.quiet:                                  # 開診的那一刻收玩具；看診中你自己從選單拿的照樣陪你玩
+            self.remove_ball()
+            self.clear_toys()
         self.quiet = True
         if self._traveller() is not None and trips.leave(self.state, now):
             self.mark()

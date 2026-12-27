@@ -64,6 +64,9 @@ class SudokuWindow(PuzzleWindow):
     # ── 盤面 ──
     def start(self, mode: str) -> None:
         self.close_month()
+        if self.on_today(mode):
+            self.render()
+            return
         if self.change_mode(mode):
             return
         self._open(mode, self._today().isoformat() if mode == "daily" else "")

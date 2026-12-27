@@ -452,6 +452,45 @@ def test_recall_marker_is_shared_with_the_trip_line():
         assert not {life.fact_line(st, st.pets[0], NOON, random.Random(n)) for n in range(20)} & yours
 
 
+def test_a_number_too_big_does_not_lose_the_pet():
+    data = json.loads('{"pets": [{"id": 1, "stage": 5, "name": "小蟎"}], "life": {"lifts": 1e999, "strokes": 4, "sides": [1e999, 0, 0], "toys": {"ball": 1e999}, "said": [1e999]}}')
+    st = model.state_from_dict(data, DAY, random.Random(1))
+    assert st.pets[0].name == "小蟎" and st.life["strokes"] == 4
+    assert (st.life["lifts"], st.life["sides"], st.life["toys"], st.life["said"]) == (0, [0, 0, 0], {}, [])
+
+
+def test_clinic_starts_in_the_middle_of_a_visit_or_a_game(ctl, clock):
+    """正走過去找別隻、叼著球：開診就停，不走完、不丟回來、不說話。"""
+    v, said = ctl.views[1], []
+    ctl._go_quiet(NOON)
+    v.walk_to(v.x + 200, then=lambda: said.append("貼貼"))
+    x = v.x
+    assert run(ctl, clock, 8, dt=.25, idle=60.0) == [] and (v.state, v.x, v.goal, said) == ("curl", x, None, [])
+    ctl.quiet, ctl.state.life["learned"] = False, ["fetch"]
+    v.state = "idle"
+    ctl.throw_ball(v)
+    ctl.ball.held_by, ctl.ball.hold_t = v, 1.2
+    ctl.blow_bubbles(v)
+    ctl._go_quiet(NOON)
+    assert ctl.ball is None and not ctl.bubbles
+    ctl.throw_ball(v)                                                                       # 看診中自己從選單丟的：陪玩，但不會自己再丟一次
+    ctl.ball.held_by, ctl.ball.hold_t = v, 1.4
+    v.bubbles.clear()
+    ctl._fetch()
+    assert ctl.ball.held_by is v and not v.bubbles
+
+
+def test_one_session_ends_while_another_goes_on(ctl):
+    """上午拖到下午還在看：下午看完一節只立牌子，不說話、不跳舞。"""
+    v = ctl.views[1]
+    v.bubbles.clear()
+    ctl.quiet, v.state = True, "curl"
+    ctl._session_over(v, "上午診看完了", 1, True)
+    assert v._sign and not v.bubbles and v.state == "curl"
+    ctl._session_over(v, "上午診看完了", 1, False)
+    assert v.bubbles
+
+
 def test_skill_menu_says_what_it_knows(ctl):
     import tkinter as tk
     menu = tk.Menu(ctl.root, tearoff=0)

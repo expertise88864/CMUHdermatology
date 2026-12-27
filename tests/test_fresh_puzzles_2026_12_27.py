@@ -196,6 +196,24 @@ def test_a_missed_day_can_be_done_later_without_touching_today(build, tmp_path):
     assert store.day_done("sudoku", "2026-12-09") is not None and store.day_done("sudoku", TODAY.isoformat()) is None
 
 
+@pytest.mark.parametrize("name", ("sudoku", "nonogram"))
+def test_choosing_today_again_goes_on_with_it(build, name):
+    """做到一半，在月曆上又點了今天、或再按一次「每日一題」：接著做，不是重來。"""
+    w = build(name)
+    w.put(w.game.solution[w.sel]) if name == "sudoku" else w.mark(3, 1)
+    game, before = w.game, w.progress()
+    for again in (lambda: w.open_day(TODAY), lambda: w.start(w.mode)):
+        w.show_month() if name == "sudoku" else w.book.show("month")
+        again()
+        w.save_progress()
+        assert w.game is game and not w.looking_away() and w._paused_at is None
+        assert w.started() and w.progress() == before | {"secs": w.progress()["secs"]}
+    kept = w.mode
+    w.start("easy" if name == "sudoku" else "r10")
+    w.start(kept)
+    assert (w.game.grid if name == "sudoku" else w.game.marks) == (game.grid if name == "sudoku" else game.marks)
+
+
 def test_a_day_solved_with_a_hint_is_done_but_has_no_time(build, tmp_path):
     w = build("sudoku")
     w.hint()

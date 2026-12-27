@@ -271,7 +271,7 @@ def clean(data: Any) -> dict[str, Any]:
     def keep(name: str, make: Callable[[Any], Any]) -> None:
         try:
             out[name] = make(data[name])
-        except (KeyError, TypeError, ValueError, AttributeError, IndexError):
+        except (KeyError, TypeError, ValueError, OverflowError, AttributeError, IndexError):
             pass
 
     def day(value: Any) -> str:
