@@ -68,6 +68,7 @@ class ResultFx:
         self._parts: list[dict] = []
         self._began = 0.0
         self._down = 0.0                           # 卡片還差多少才到位
+        self._still = False                        # Windows 關掉了動畫：卡片一出來就在定位
         self._room = 0.0                           # 從哪裡升起來
         self.rng = random.Random()
         for key in ("<Return>", "<KP_Enter>"):
@@ -167,7 +168,7 @@ class ResultFx:
         self._fill_detail()
         self.state = "compact" if self._compact else "full"
         self._began = time.monotonic()
-        still = _calm()
+        still = self._still = _calm()
         self._down = 0.0 if still else 1.0
         if self.result == "win" and not still:
             self._make_parts()
@@ -357,7 +358,7 @@ class ResultFx:
 
     def _rise(self, t: float) -> None:
         """先快後慢升到位。"""
-        left = 0.0 if t >= RISE else (1 - t / RISE) ** 3
+        left = 0.0 if self._still or t >= RISE else (1 - t / RISE) ** 3
         if self.state == "full" and left != self._down:
             self.cv.move("fx_card", 0, (left - self._down) * self._room)
         self._down = left

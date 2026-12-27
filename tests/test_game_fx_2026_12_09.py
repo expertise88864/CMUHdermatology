@@ -318,6 +318,7 @@ def test_no_motion_when_windows_animations_are_off(tk_root, monkeypatch):
         fx.show("win", delay_ms=0)
         while fx.state is None:
             tk_root.update()
+        fx._rise(.01)                                  # 下一次計時很快就來：卡片也不可以再往下跳
         assert fx._parts == [] and fx._down == 0
     finally:
         fx.dismiss()

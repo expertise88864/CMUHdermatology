@@ -138,6 +138,7 @@ def test_a_new_rank_is_announced_once(tk_root, table):
 @pytest.mark.parametrize("badges, papers", [([], game_fx.FEW_PAPERS), (["連勝 ×3"], game_fx.PAPERS), (["成就：絕殺"], game_fx.MANY_PAPERS)])
 def test_the_celebration_is_as_big_as_what_happened(tk_root, table, monkeypatch, badges, papers):
     monkeypatch.setattr(game_fx, "_calm", lambda: False)
+    monkeypatch.setattr(game_fx, "LASTS", 60)                                         # 電腦忙的時候，紙片不會在數之前就收走
     table.fx.show("win", badges=badges, delay_ms=0)
     until(tk_root, lambda: table.fx.active)
     assert len(table.fx._parts) == papers
