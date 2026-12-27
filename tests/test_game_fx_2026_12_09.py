@@ -30,7 +30,8 @@ def _texts(cv):
     return [cv.itemcget(i, "text") for i in cv.find_withtag("fx") if cv.type(i) == "text"]
 
 
-def test_win_overlay_buttons_minimize_and_again(tk_root):
+def test_win_overlay_buttons_minimize_and_again(tk_root, monkeypatch):
+    monkeypatch.setattr(game_fx, "_calm", lambda: False)          # 關掉系統動畫的電腦（雲端測試機）不撒紙片
     top, cv = _canvas(tk_root)
     calls = []
     fx = game_fx.ResultFx(top, cv, on_again=lambda: calls.append("again"))
