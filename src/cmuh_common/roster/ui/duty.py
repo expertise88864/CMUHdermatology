@@ -10,17 +10,19 @@ import logging
 import os
 import threading
 import tkinter as tk
-from datetime import date
+from datetime import date, timedelta
 from tkinter import filedialog, messagebox, ttk
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.deps_runtime import ensure_dependencies
+from cmuh_common.roster import manual_check
 from cmuh_common.roster.model import day_point, is_weekend, week_key
 from cmuh_common.roster.ui.common import (
     EMPTY_FG, LEAVE_MARK, LINE_CHIP, OVR_STYLE, TALLY_GONE_FG, WEEK_COLOR_CHIP, WEEKDAY_HEADERS,
     MenuItem, MonthSelector, SideColumn, StatusBar, Warn, WarningList, alarms, archive_finalize_pdf_async, calendar_matrix,
     day_mark, days_in, fit_rows, guard_write, menu_button, next_in_cycle, right_click_menu,
 )
+from cmuh_common.roster.ui.edit_notice import EditNotice
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
 from cmuh_common.ui_layout import Flow, px, section
 
@@ -215,6 +217,9 @@ class CalendarDutyTab(ttk.Frame):
         #: 畫面上每一格【顯示的】鎖定狀態(右鍵選單照它算目標狀態)。要在第一次重畫之前準備好。
         self._shown_locked: dict = {}
         self._alarms: dict = {}
+        #: 手動改班多出問題時的卡片，和改之前的那幾格（同一格連續點幾下，算同一次改動）。
+        self._notice: EditNotice | None = None
+        self._edited: "tuple[str, date, str, dict, list] | None" = None
 
         self._fonts = theme.Fonts(self)
         self._build_toolbar()
@@ -381,6 +386,7 @@ class CalendarDutyTab(ttk.Frame):
         # ★每次重畫前清掉上一輪的顯示狀態★:格子可能不再存在,留著舊值
         #   會讓右鍵選單照一個畫面上已經沒有的狀態算目標。
         self._shown_locked = {}
+        self._close_notice()                            # 內容已經和畫面不同了
         ym = self.app.ym
         month = self.service.storage.load_month(ym)
         self._finalized = bool(month.get("finalized"))
@@ -610,9 +616,7 @@ class CalendarDutyTab(ttk.Frame):
             nxt = None if cur == brush else brush
         else:
             nxt = next_in_cycle(cur, self._member_ids(scope))
-        guard_write(lambda: self.service.set_cell(scope, self.app.ym, d, nxt),
-                    title="改格", parent=self)
-        self.refresh()          # 失敗也重畫:讓畫面回到磁碟上的真實內容
+        self._set_cell_and_refresh(d, nxt, scope)
 
     def _on_cell_right(self, event, d: date, scope: str) -> None:
         if self._finalized or self._busy_flag:       # RF-17：求解中不得開右鍵選單
@@ -709,9 +713,91 @@ class CalendarDutyTab(ttk.Frame):
         self.refresh()
 
     def _set_cell_and_refresh(self, d, mid, scope) -> None:
-        guard_write(lambda: self.service.set_cell(scope, self.app.ym, d, mid),
+        ym = self.app.ym
+        if self._edited is None or self._edited[:3] != (ym, d, scope):
+            self._edited = (ym, d, scope, self._duty_cells(scope), self._next_month(d, scope))
+        edited = self._edited
+        guard_write(lambda: self.service.set_cell(scope, ym, d, mid),
                     title="改格", parent=self)
-        self.refresh()
+        self.refresh()          # 失敗也重畫:讓畫面回到磁碟上的真實內容
+        self._edited = edited
+        if mid:
+            self._tell(d, scope, edited[3], edited[4])
+
+    # ── 改完多出問題：照改、復原、看可以跟誰換 ─────────────────────────
+    def _duty_cells(self, scope) -> dict:
+        """現在每一天的格子（日期 → 人和鎖定）。"""
+        return {date.fromisoformat(iso): dict(cell) for iso, cell in
+                (self.service.storage.load_month(self.app.ym).get(f"{scope}_duty") or {}).items() if (cell or {}).get("person")}
+
+    def _next_month(self, d, scope) -> list:
+        """改月底那幾天時，下個月已經排好的班有哪些問題；下個月還沒排就是空的。"""
+        after = (d.replace(day=28) + timedelta(days=4)).replace(day=1)
+        if (after - d).days > 4:
+            return []
+        try:
+            ym = f"{after:%Y-%m}"
+            duty = {date.fromisoformat(iso): cell["person"] for iso, cell in
+                    (self.service.storage.load_month(ym).get(f"{scope}_duty") or {}).items() if (cell or {}).get("person")}
+            return manual_check.problems(self.service.build_context(scope, ym), duty) if duty else []
+        except Exception:                               # noqa: BLE001 —— 只是提醒，讀不到就不說
+            logging.exception("[roster.ui] 下個月的檢查失敗")
+            return []
+
+    def _tell(self, d, scope, cells: dict, next_month: "list | None" = None) -> None:
+        """這次改動多出哪些問題；沒有就什麼都不出現。`cells`、`next_month`：改之前的班、改之前下個月的問題。"""
+        try:
+            ctx = self.service.build_context(scope, self.app.ym)
+            before = {x: cell["person"] for x, cell in cells.items()}
+            after = {x: cell["person"] for x, cell in self._duty_cells(scope).items()}
+            who = after.get(d)
+            found = manual_check.new_problems(ctx, before, after) if who and before != after else []
+            old = {one.key for one in next_month or ()}
+            later = [one.text for one in self._next_month(d, scope) if one.key not in old] if who and before != after else []
+        except Exception:                               # noqa: BLE001 —— 提醒算不出來，不影響已經改好的班
+            logging.exception("[roster.ui] 手動改班的檢查失敗")
+            return
+        place = self._board.where(d)
+        found += later
+        if not found or not who or place is None:
+            return
+        members, unit = self._member_map(scope), manual_check.unit(ctx, d)
+
+        def name(mid) -> str:
+            return members.get(mid, {}).get("name") or str(mid)
+
+        def write(changes: dict, title: str, expected: dict, locked: "dict | None" = None) -> None:
+            self._close_notice()
+            guard_write(lambda: self.service.set_cells(scope, self.app.ym, changes, via=title, expected=expected, locked=locked), title=title, parent=self)
+            self.refresh()
+
+        def undo() -> None:
+            write({d: before.get(d)}, "復原", {d: who}, {d: bool((cells.get(d) or {}).get("locked"))})
+
+        def exchange() -> list:
+            def label(one) -> str:
+                days = "、".join(f"{x.month}/{x.day}（{WEEKDAY_HEADERS[x.weekday()]}）" for x in one.give)
+                return f"和 {name(one.person)} 換 {days}" + ("" if one.same_points else "　點數不同")
+            return [(label(one), lambda one=one: write(one.changes, "互換", {x: after.get(x) for x in one.changes}))
+                    for one in manual_check.swaps(ctx, before, d, who) if not later or d not in one.changes]
+
+        actions = [("照改", self._close_notice), ("復原", undo)]
+        if len(unit) > 1 and any(after.get(x) != who for x in unit) and not any(ctx.on_leave(who, x) for x in unit):
+            actions.append(("整個連休都給他", lambda: write(dict.fromkeys(unit, who), "手動改班", {x: after.get(x) for x in unit})))
+        line = LINE_CHIP[scope][2]
+        notice = self._notice = EditNotice(self._board.canvas, self._fonts, f"{d.month}/{d.day} {line}改成 {name(who)}", found, actions,
+                                           exchange if before.get(d) and not all(before.get(x) == who for x in unit) else None,
+                                           name(before.get(d, "")))
+
+        def put() -> None:
+            notice.beside(place, (self._board.canvas.winfo_width(), self._board.canvas.winfo_height()))
+        notice.bind("<<Grown>>", lambda _e: put())
+        put()
+
+    def _close_notice(self) -> None:
+        if self._notice is not None:
+            self._notice.destroy()
+        self._notice = self._edited = None
 
     def _set_lock(self, d, scope, want: bool) -> None:
         """★送「想要的狀態」★(外審排班第 2 輪 P2-02):`want` 由呼叫端依

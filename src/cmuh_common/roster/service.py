@@ -3671,7 +3671,14 @@ class RosterService:
                  person: "str | None", via: str = "manual") -> list:
         """改格（person=None → 清空並移除該格）。回傳改後 quick_validate 警告
         （不阻止儲存，設計文件 §16.4）。"""
-        iso = d.isoformat()
+        return self.set_cells(scope, ym, {d: person}, via=via)
+
+    def set_cells(self, scope: str, ym: str, cells: "dict[date, str | None]", via: str = "manual", *,
+                  expected: "dict[date, str | None] | None" = None, locked: "dict[date, bool] | None" = None) -> list:
+        """一次改好幾天（互換、復原）：全部寫進去，或全部不寫。
+
+        `expected`：這幾天現在應該是誰；別台電腦已經改過就拒絕，不蓋掉別人的。
+        `locked`：復原時把原本的鎖定也放回去。"""
         # [週六切片] 手改 R 週六值班 → 值班連動可能改變,同批重排(月檔存檔成功
         # 才寫計數帳本;重排失敗不擋手動改格)。
         # ★[2026-08-02 補審 P2] 週五也要觸發★ 2026-07-27 起切片人選在「次數平手」時
@@ -3683,28 +3690,31 @@ class RosterService:
         #   下月月檔/帳本/報告就會停在舊人選。我第一版只寫「不影響本月」就跳過,
         #   與同一批的跨月修正自相矛盾(補審第 2 輪抓到)。
         _holder: dict = {}
-        _next_day = d + timedelta(days=1)
-        _same_month_friday = d.weekday() == 4 and _next_day.month == d.month
+        _next_days = [x + timedelta(days=1) for x in cells if x.weekday() == 4]
+        _same_month_friday = any(x.month == int(ym[5:7]) for x in _next_days)
         # ★週五的隔天【永遠】是週六 —— 要檢查的是跨月,不是星期幾。
         #   寫成 `_next_day.weekday() == 5` 會讓每一次月內的週五修改都額外重排並
         #   再存一次【本月】(_next_ym 就是本月)→ 重複快照與多餘 IO。★
-        _cross_month_friday = d.weekday() == 4 and _next_day.month != d.month
+        _next_day = next((x for x in _next_days if x.month != int(ym[5:7])), None)
 
         def _mut(month):
             _holder.clear()                    # ★所有早退之前★(見 clear_unlocked)
             duty = month.setdefault(f"{scope}_duty", {})
-            old = duty.get(iso)
-            old_person = old.get("person") if old else None
-            if person is None:
-                duty.pop(iso, None)
-            else:
-                locked = bool(old.get("locked")) if old else False
-                duty[iso] = {"person": person, "locked": locked, "source": via}
-            self._audit(month, scope, iso, old_person, person, via)
+            for d, who in (expected or {}).items():
+                if ((duty.get(d.isoformat()) or {}).get("person") or None) != (who or None):
+                    raise RuntimeError(f"{d.month}/{d.day} 已經被改過了，這次沒有動。請看一下月曆上現在的班。")
+            for d, person in cells.items():
+                iso = d.isoformat()
+                old = duty.get(iso) or {}
+                if person is None:
+                    duty.pop(iso, None)
+                else:
+                    duty[iso] = {"person": person, "locked": bool((locked or {}).get(d, old.get("locked"))), "source": via}
+                self._audit(month, scope, iso, old.get("person"), person, via)
             # ★切片重排也要在 mutator 裡★:它吃的是【這一份】月檔的 r_duty ——
             #   放在外面就會拿第一次讀到的舊快照去算,重試之後月檔與切片帳本
             #   互相對不上(而且沒有人看得出來)。
-            if scope == "r" and (d.weekday() == 5 or _same_month_friday):
+            if scope == "r" and (_same_month_friday or any(x.weekday() == 5 for x in cells)):
                 # ★每一輪重試都要從頭算★(外審次輪 P2-02 順帶):CAS 被搶先時
                 #   `_mut` 會重跑,這一輪重排失敗卻留著上一輪的 book,存下去
                 #   的就是【依另一版月檔算出來的】切片帳本。
@@ -3753,7 +3763,7 @@ class RosterService:
             self._converge_ledger_locked(scope, ym, _led)
         # 月底週五(翌日是下月 1 號且為週六)→ 重排【下個月】。本月月檔已存好,
         # 這裡才動下月,兩者互不影響;下月沒有月檔就什麼都不做。
-        if scope == "r" and _cross_month_friday:
+        if scope == "r" and _next_day is not None:
             _next_ym = f"{_next_day.year:04d}-{_next_day.month:02d}"
             # 下月沒排過 → 不做(不可憑空生出一份月檔,也沒有東西會不一致)。
             if self.storage.month_exists(_next_ym):

@@ -1,4 +1,5 @@
 """設定分頁：分類、會存到什麼、有沒有修改、捨棄與關閉視窗。"""
+import json
 import queue
 import threading
 import tkinter as tk
@@ -90,7 +91,7 @@ def _press(widget, what):
 
 def _changed(window):
     window.root.update()
-    return window._settings_note.cget("text") == "有修改還沒儲存"
+    return bool(window._saving.changed)
 
 
 def test_only_the_open_category_is_drawn(window):
@@ -315,13 +316,48 @@ def test_adding_a_doctor_does_not_take_effect_before_saving(window):
     assert "_sync_alert_enabled_snapshot" in window.calls and "陳怡安" in window.threshold_settings["stop_alerts"]
 
 
-def test_outside_mode_takes_effect_at_once_and_is_undone_by_discarding(window):
+def test_outside_mode_takes_effect_and_is_saved_at_once(window, tmp_path):
+    window.quick_text_f8_var.set("還沒存的字")
     assert _press(window._settings_frames[GENERAL], window.out_of_hospital_var)
     assert window.val_out_of_hospital is True and window.calls == ["setup_hotkeys"]
     assert window.ui_queue.qsize() == 1             # 打卡燈號變灰
+    saved = json.loads((tmp_path / "threshold_settings.json").read_text(encoding="utf-8"))
+    assert saved["out_of_hospital_mode"] is True and saved["quick_text_f8"] != "還沒存的字"
+    assert _changed(window)                         # 另外那一項仍然算還沒儲存
     window._discard_settings_changes()
-    assert window.val_out_of_hospital is False
+    assert window.val_out_of_hospital is True and not _changed(window)
+    assert _press(window._settings_frames[GENERAL], window.out_of_hospital_var)
     assert window.calls == ["setup_hotkeys", "setup_hotkeys", "update_clock_status_from_web"]
+
+
+@pytest.mark.parametrize("broken", ["read", "write"])
+def test_outside_mode_that_could_not_be_saved_is_said(window, monkeypatch, broken):
+    def locked(*_a, **_k):
+        raise PermissionError("locked")
+    if broken == "read":
+        monkeypatch.setattr(settings_tab, "_settings_load_failed", lambda: {"threshold_settings.json"})
+        monkeypatch.setattr(settings_tab, "_atomic_write_json", lambda *_a, **_k: pytest.fail("讀不到的設定檔不可以蓋掉"))
+    else:
+        monkeypatch.setattr(settings_tab, "_atomic_write_json", locked)
+    assert _press(window._settings_frames[GENERAL], window.out_of_hospital_var)
+    assert window.val_out_of_hospital is True and window.calls == ["setup_hotkeys", "_show_notice"]
+    assert window.threshold_settings["out_of_hospital_mode"] is False
+
+
+def test_the_save_button_is_there_only_when_something_was_changed(window):
+    def save_button():
+        window.root.update()
+        return [w for w in _all(window._saving) if isinstance(w, ttk.Button) and w.winfo_ismapped() and w.cget("text") == "儲存"]
+    assert not save_button() and window._saving.note.cget("text") == "設定都已儲存"
+    window.quick_text_f8_var.set("xyz")
+    window.root.update()
+    assert save_button()
+    for title in (LOG, CHECKS, ABOUT):                      # 只能看的分類也看得到，才不會忘記
+        window._open_settings_category(title)
+        assert save_button()
+    window._discard_settings_changes()
+    window.root.update()
+    assert not save_button() and not any(part.winfo_ismapped() for part in window._settings_footer)
 
 
 def test_the_black_screen_button_is_on_the_first_page(window):
@@ -331,7 +367,7 @@ def test_the_black_screen_button_is_on_the_first_page(window):
 def test_the_check_page_shows_his_version_and_the_operation_log(window):
     window._open_settings_category(CHECKS)
     words = _words(window._settings_frames[CHECKS])
-    assert {"重新整理", "重新校正", "檢查稽核帳本", "監看會診查詢和打卡程式"} <= set(words)
+    assert {"重新整理", "新版沒問題", "檢查紀錄", "監看會診查詢和打卡程式"} <= set(words)
 
 
 @pytest.mark.parametrize("answer, saved, closed", [(True, True, True), (False, False, True), (None, False, False)])

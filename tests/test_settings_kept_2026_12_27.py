@@ -89,7 +89,7 @@ def test_a_window_that_could_not_read_does_not_save(monkeypatch):
     said, saved = [], []
     monkeypatch.setattr(cq, "messagebox", SimpleNamespace(showerror=lambda title, text: said.append(title)))
     monkeypatch.setattr(cq, "save_config", lambda cfg: saved.append(cfg) or True)
-    window = SimpleNamespace(_unreadable=True, _field_problem=lambda: "", _collect=lambda: {})
+    window = SimpleNamespace(_unreadable=True, _field_problem=lambda: "", _collect=lambda: {}, _filled=lambda: ((), ()), _changed=lambda: None)
     assert cq.ConfigApp._save(window) is False and said == ["沒有儲存"] and not saved
     window._unreadable = False
     assert cq.ConfigApp._save(window) is True and saved == [{}]

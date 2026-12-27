@@ -169,6 +169,6 @@ shot(dialog, f"main_clock_edit{SFX}")
 if not SFX:
     app._show_notice("熱鍵忙碌中", "上一個指令還在執行，請稍候再試。", "warn", 0)
     root.update()
-    for x in app._active_notices:
-        shot(x, "notice")
+    for x in app._notice_stack.notices:
+        shot(x.window, "notice")
 os._exit(0)

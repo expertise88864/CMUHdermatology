@@ -16,6 +16,7 @@ import ctypes
 import itertools
 import logging
 import threading
+import time
 import tkinter as tk
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -25,17 +26,19 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from cmuh_common import his_diagnosis, ui_theme as theme
 from cmuh_common.atomic_io import safe_load_json
 from cmuh_common.his_diagnosis import Chart, Stopped
-from cmuh_common.paths import get_conf_path
+from cmuh_common.paths import get_conf_path, get_settings_dir
 from cmuh_common.ui_layout import ScrollArea
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import SubsystemInterrupted, check_stop
 from cmuh_common.his_window import bring_window_front
 from cmuh_common.window_icon import apply_tk_window_icon
 from main_window.ask_doctor import ask
+from main_window.diagnosis_finer import FinerPanel, Link
 from main_window.diagnosis_search import SearchBox, typing_method
 
 if TYPE_CHECKING:
     from dxcodes.book import Book
+    from dxcodes.finer import Finer
     from dxcodes.notes import Finding, Reader, Reading
     from dxcodes.search import Search
 
@@ -57,6 +60,7 @@ class Option(NamedTuple):
     group: str = ""         # 哪一個問題；同一組的列在一起
     when: str = ""
     quote: str = ""         # 不確定、寫沒有的：病歷原文
+    was: str = ""           # 選細之前的代碼
 
 
 def aside(reading: Reading) -> list[Option]:
@@ -70,6 +74,7 @@ def options(codes: Sequence[tuple[str, str]], found: Sequence[Finding], name_of:
 
     排列：原有診斷、每個問題一組（鑑別診斷和它同一組）、其他病史。輸入也照這個順序。
     """
+    codes = [(his_diagnosis.dotted(ten), nine) for ten, nine in codes]                # HIS 裡有時是 L309
     rows = [Option(ten or nine, name_of(ten), "", place, True, EXISTING) for place, (ten, nine) in enumerate(codes) if ten or nine]
     room = SUGGESTED - len(rows)
     groups: dict[int, list[Option]] = {}
@@ -87,21 +92,24 @@ def plan(codes: Sequence[tuple[str, str]], rows: Sequence[Option]) -> list[tuple
     """勾選的結果換成「第幾組打什麼」。"""
     new = [row.code for row in rows if row.ticked and row.place is None]
     drop = [row.place for row in rows if not row.ticked and row.place is not None]
-    return list(zip(his_diagnosis.targets(codes, drop), new, strict=False))
+    finer = [(row.place, row.code) for row in rows if row.ticked and row.place is not None and row.was]           # 原有診斷選細了：改寫同一格
+    return finer + list(zip(his_diagnosis.targets(codes, drop), new, strict=False))
 
 
 class Chooser:
     """勾選要帶入哪些診斷。`answer` 是全部的列（含自己加的）和最後有沒有勾；取消或關掉是 None。
 
     `search`：給了才有搜尋欄。`note`：病歷裡沒有新的診斷時，要告訴醫師的標題和說明。`open_old`：超過三個月的直接列出來。
+    `finer`：籠統的代碼旁邊有「再選細一點」。
     """
 
     TEXT, NAME, SIDE = 190, 200, 230        # 左邊的「病歷寫的字」「中文名稱」、右邊一欄各多寬
+    PAUSE = 0.8                             # 選好更細的代碼後，這幾秒內的數字不算
     SHOWN = 12                              # 左邊超過這麼多列就捲動
     FOLD = 6                                # 左邊超過這麼多列，就把較早的先收起來
 
     def __init__(self, root: tk.Misc, fonts: theme.Fonts, rows: Sequence[Option], search: Search | None = None, note: tuple[str, str] = ("", ""),
-                 open_old: bool = False) -> None:
+                 open_old: bool = False, finer: Finer | None = None) -> None:
         self.answer: list[Option] | None = None
         self.closed = threading.Event()
         px = fonts.px
@@ -120,6 +128,9 @@ class Chooser:
                             justify="left", padx=0, pady=0, wraplength=px(wrap))
 
         self._rows, self._label = list(rows), label
+        self._fonts, self._finer = fonts, finer
+        self._panel: tuple[int, FinerPanel] | None = None                           # 正在選細一點的是哪一列
+        self._just_chosen = -self.PAUSE
         label(box, note[0] or "勾選要帶入的診斷", 16, bold=True).pack(fill="x")
         self._rule = label(box, note[1], 13, theme.MUTED)
         self._rule.pack(fill="x", pady=(px(3), px(8)))
@@ -138,7 +149,8 @@ class Chooser:
         dates = sum(1 for _when in itertools.groupby(left, key=lambda row: row.when))           # 每個日期多一行小標題
         beside = len(rows) - len(left) - len(old) - len(unsure) - len(refused)
         area, sheet = None, tk.Frame(page, background=theme.SURFACE)
-        if max(shown, beside) > self.SHOWN or shown + dates + 2 * len(old) > self.SHOWN + 3:
+        long = max(shown, beside) > self.SHOWN or shown + dates + 2 * len(old) > self.SHOWN + 3
+        if long or finer is not None:                       # 選細一點會往下長，小螢幕要能捲
             area = ScrollArea(page, 5 * self.NAME)
             sheet = tk.Frame(area.body, background=theme.SURFACE)
         (area or sheet).pack(fill="both", expand=True)
@@ -156,8 +168,8 @@ class Chooser:
             return check
 
         def heading(parent: tk.Misc, text: str, line: int) -> None:
-            label(parent, text, 13, theme.MUTED, bold=True).grid(row=line, column=0, columnspan=4, sticky="w", pady=(px(10) if line else px(2), px(2)))
-            tk.Frame(parent, height=1, background=theme.LINE).grid(row=line + 1, column=0, columnspan=4, sticky="ew", pady=(0, px(3)))
+            label(parent, text, 13, theme.MUTED, bold=True).grid(row=line, column=0, columnspan=5, sticky="w", pady=(px(10) if line else px(2), px(2)))
+            tk.Frame(parent, height=1, background=theme.LINE).grid(row=line + 1, column=0, columnspan=5, sticky="ew", pady=(0, px(3)))
 
         def pick_list(parent: tk.Misc, some: Sequence[Option]) -> None:
             """一行一個：病歷寫的字、中文名稱、代碼。不同問題之間空一點。"""
@@ -176,13 +188,15 @@ class Chooser:
                 for at, word in enumerate(words, 1):
                     word.grid(row=line, column=at, sticky="nw", pady=px(3), padx=(px(2) if at == 1 else px(12), 0))
                     word.bind("<Button-1>", lambda _e, check=check: check.invoke())
+                if finer is not None and finer.start(row.code):
+                    self._can_be_finer(parent, rows.index(row), words[1], words[2], (line, 4), (line + 2, 1, 4), self.TEXT + self.NAME + 170)
                 if row.quote and (after is None or (row.text, row.quote) != (after.text, after.quote)):
                     line += 1
                     many = meanings[row.text, row.quote]
                     label(parent, f"病歷：{row.quote}" + (f"　　有 {many} 種意思，請選對的" if many > 1 else ""), 12, theme.MUTED, wrap=self.TEXT + self.NAME + 60).grid(
                         row=line, column=1, columnspan=3, sticky="w", padx=(px(2), 0), pady=(0, px(5)))
-                line, before = line + 1, row
-            for at, wide in ((1, self.TEXT), (2, self.NAME + 12), (3, 74)):
+                line, before = line + 2, row
+            for at, wide in ((1, self.TEXT), (2, self.NAME + 12), (3, 74), *(((4, 84),) if finer else ())):
                 parent.columnconfigure(at, minsize=px(wide))
 
         def folded(parent: tk.Misc, some: Sequence[Option], title: str) -> None:
@@ -227,13 +241,15 @@ class Chooser:
                 for row in group:
                     check = tick(side, row, line)
                     words = [label(side, row.name or "（沒有中文名稱）", 14, wrap=self.SIDE),
-                             label(side, f"{row.code}　{row.text}".rstrip(), 12, theme.MUTED, wrap=self.SIDE)]
+                             label(side, f"{row.code}　{row.text}".rstrip(), 12, theme.MUTED, wrap=self.SIDE - (84 if finer else 0))]
                     for at, word in enumerate(words):
                         word.grid(row=line + at, column=1, sticky="w", padx=(px(2), 0), pady=(0 if at else px(3), px(3) if at else 0))
                         word.bind("<Button-1>", lambda _e, check=check: check.invoke())
                     if row.place is not None:
                         self._codes[rows.index(row)] = words[1]
-                    line += 2
+                    if finer is not None and finer.start(row.code):
+                        self._can_be_finer(side, rows.index(row), words[0], words[1], (line + 1, 1), (line + 2, 0, 2), self.SIDE + 24)
+                    line += 3
         if refused:
             self._refused(box, refused, fonts, tick, label)
         self._boxes = [made[n] for n in range(len(rows))]
@@ -244,8 +260,16 @@ class Chooser:
         def fit() -> None:
             if area is not None:
                 window.update_idletasks()
-                area.ask_for(sheet.winfo_reqwidth(), min(sheet.winfo_reqheight(), px(34) * self.SHOWN), theme.SURFACE)
+                screen, tall = window.winfo_screenheight() - px(90), sheet.winfo_reqheight()                    # 扣掉標題列和工作列
+                rest = window.winfo_reqheight() - area.winfo_reqheight()
+                area.ask_for(sheet.winfo_reqwidth(), max(px(120), min(tall, px(34) * self.SHOWN if long else tall, screen - rest)), theme.SURFACE)
+                if self._panel:
+                    window.update_idletasks()
+                    area.reveal(self._panel[1], self._panel[1])
+                if window.winfo_viewable() and (low := window.winfo_y() + window.winfo_reqheight() - screen) > 0:
+                    window.geometry(f"+{window.winfo_x()}+{max(0, window.winfo_y() - low)}")                    # 「帶入」不可以跑到畫面外
 
+        self._fit = fit
         fit()
         if area is not None:
             area.follow_wheel()
@@ -255,12 +279,13 @@ class Chooser:
         self._total.pack(side="left")
         self._enter = theme.button(foot, "帶入", self._accept)
         self._enter.pack(side="right")
-        theme.button(foot, "取消", self.close).pack(side="right", padx=(0, px(8)))
+        no = theme.button(foot, "取消", self.close)
+        no.pack(side="right", padx=(0, px(8)))
         self._help = label(foot, "", 13, theme.MUTED)
         self._help.pack(side="left", padx=px(18))
         self._searching(False)
-        window.bind("<Return>", lambda _e: self._search.take() if self._search and self._search.busy else self._accept())
-        window.bind("<Escape>", lambda _e: self._search.clear() if self._search and self._search.busy else self.close())
+        window.bind("<Return>", lambda _e: self._entered(no))
+        window.bind("<Escape>", lambda _e: self._search.clear() if self._search and self._search.busy else self._close_panel() if self._panel else self.close())
         window.bind("<Key>", self._typed)
         window.protocol("WM_DELETE_WINDOW", self.close)
         self._count()
@@ -292,6 +317,61 @@ class Chooser:
 
         theme.button(holder, f"{REFUSED}（{len(some)}）", turn).pack(anchor="w")
 
+    # ── 再選細一點 ──────────────────────────────────────────────────
+    def _can_be_finer(self, parent: tk.Misc, n: int, name: tk.Label, code: tk.Label, at: tuple[int, int],
+                      under: tuple[int, int, int], wide: int) -> None:
+        """第 n 列後面放「再選細一點」；按了在下面展開。`at`：放在第幾列第幾欄。`under`：展開的放第幾列、從哪一欄、跨幾欄。"""
+        px, before = self._px, self._rows[n]
+
+        def put(one: Option) -> None:
+            self._rows[n] = one
+            name.configure(text=one.name)
+            code.configure(text=f"{one.code}　{one.text}".rstrip() if one.group == OTHERS else one.code)
+            word.configure(text="再選細一點" if one is before else f"改回 {before.code}")
+            self._count()
+            self._fit()
+
+        def picked(new: str, what: str) -> None:
+            self._close_panel()
+            same = next((m for m, row in enumerate(self._rows) if row.code == new and m != n), None)
+            if same is not None:                                    # 清單裡已經有那個代碼：勾那一列，不要重複
+                if self._ticks[n].get():
+                    self._ticks[n].set(False)
+                self._add(new, what)
+                return
+            self._just_chosen = time.monotonic()
+            put(before._replace(code=new, name=what, was=before.code))
+            if not self._ticks[n].get():
+                self._ticks[n].set(True)
+                self._tick(n)
+
+        def pressed() -> None:
+            opened = self._panel is not None and self._panel[0] == n
+            self._close_panel()
+            if self._rows[n] is not before:
+                put(before)
+                twin = next((m for m, row in enumerate(self._rows) if row.code == before.code and m != n and self._ticks[m].get()), None)
+                if twin is not None and self._ticks[n].get():              # 改回以前又用搜尋加了同一個：只留一個
+                    drop = twin if self._rows[twin].place is None else n
+                    self._ticks[drop].set(False)
+                    self._tick(drop)
+            elif not opened and self._finer is not None:
+                panel = FinerPanel(parent, self._fonts, self._finer, before.code, wide, picked, self._close_panel, self._fit)
+                panel.grid(row=under[0], column=under[1], columnspan=under[2], sticky="ew", pady=(px(2), px(8)))
+                self._panel = (n, panel)
+                self._searching(False)
+                self._fit()
+
+        word = Link(parent, self._fonts, "再選細一點", pressed)
+        word.grid(row=at[0], column=at[1], sticky="ne", padx=(px(10), 0), pady=(px(3), 0))
+
+    def _close_panel(self) -> None:
+        if self._panel is not None:
+            self._panel[1].destroy()
+            self._panel = None
+            self._searching(False)
+            self._fit()
+
     # ── 鍵盤與搜尋 ───────────────────────────────────────────────────
     def _number(self, some: Sequence[int]) -> None:
         """前九個標上數字，按那個數字就勾。展開較早的診斷時接著編，原來的號碼不變。"""
@@ -300,19 +380,35 @@ class Chooser:
                 self._keys.append(self._boxes[n])
                 self._boxes[n].configure(text=str(len(self._keys)))
 
+    def _entered(self, no: ttk.Button) -> None:
+        """Enter：停在「取消」或一段可以按的字上，就是按它；其他時候是帶入。"""
+        at = self.window.focus_get()
+        if at is no:
+            no.invoke()
+        elif isinstance(at, Link):
+            at.invoke()
+        elif self._search and self._search.busy:
+            self._search.take()
+        else:
+            self._accept()
+
     def _typed(self, event: tk.Event) -> None:
         """游標不在搜尋欄時：數字是勾選，其他的字接著打進搜尋欄。"""
         letter = event.char
         if self._search and event.widget is self._search.entry or not letter.isprintable() or not letter.strip() or int(event.state) & 0x20004:
             return                                                  # 0x20004：按著 Ctrl 或 Alt
         if letter.isdecimal():
-            if letter.isascii() and 0 < int(letter) <= len(self._keys):
+            if self._panel and letter.isascii():
+                self._panel[1].choose(int(letter))
+            elif time.monotonic() - self._just_chosen < self.PAUSE:
+                self._just_chosen = time.monotonic()                # 選到底後多按的數字，不是要勾左邊的第幾項
+            elif letter.isascii() and 0 < int(letter) <= len(self._keys):
                 self._keys[int(letter) - 1].invoke()
         elif self._search:
             self._search.begin(letter)
 
     def _searching(self, on: bool) -> None:
-        self._help.configure(text="↑↓ 選擇　Enter 加入　Esc 回清單" if on else ("數字鍵 勾選　" if self._keys else "") + "Enter 帶入　Esc 關閉")
+        self._help.configure(text="↑↓ 選擇　Enter 加入　Esc 回清單" if on else "數字鍵 選哪一種　Esc 收起" if self._panel else ("數字鍵 勾選　" if self._keys else "") + "Enter 帶入　Esc 關閉")
 
     def _add(self, code: str, name: str) -> None:
         """加上搜尋到的診斷並勾好；清單裡已經有的就勾那一列。"""
@@ -397,7 +493,7 @@ class Chooser:
         self._enter.state(["!disabled" if self._any_new() else "disabled"])
 
     def _any_new(self) -> bool:
-        return any(tick.get() for row, tick in zip(self._rows, self._ticks, strict=True) if row.place is None)
+        return any(tick.get() for row, tick in zip(self._rows, self._ticks, strict=True) if row.place is None or row.was)
 
     def _accept(self) -> None:
         if not self._any_new():
@@ -428,20 +524,37 @@ class DiagnosisFillMixin:
     _note_reader: Reader | None = None
     _code_book: Book | None = None
     _reader_lock = threading.Lock()
+    _book_lock = threading.Lock()
+    _book_used = 0.0
+    KEEP_BOOK = 600                             # 整本代碼幾秒沒用就放掉（約 45 MB，搜尋過是 130 MB）；再讀回來約 0.1 秒
 
     def _prepare_diagnoses(self) -> None:
-        """打開 F7 視窗後先在背景把診斷碼整理好（約 1.5 秒），按下按鈕就不必等。"""
+        """打開 F7 視窗後先在背景把判讀病歷的字典準備好，按下按鈕就不必等。"""
         if self._note_reader is None:
             threading.Thread(target=self._reader, name="diagnosis-reader", daemon=True).start()
 
     def _reader(self) -> Reader:
         with self._reader_lock:                 # 還在準備時就按了按鈕：等它好，不要做兩次
             if self._note_reader is None:
-                from dxcodes.book import Book
-                from dxcodes.notes import Reader
-                self._code_book = Book()
-                self._note_reader = Reader(self._code_book)
+                from dxcodes import saved
+                self._note_reader = saved.reader(get_settings_dir())
             return self._note_reader
+
+    def _whole_book(self) -> Book:
+        """整本代碼：選擇視窗要用。用完一陣子就放掉。"""
+        with self._book_lock:
+            self._book_used = time.monotonic()
+            if self._code_book is None:
+                from dxcodes import saved
+                self._code_book = saved.book(get_settings_dir())
+                threading.Thread(target=self._put_book_away, name="diagnosis-book", daemon=True).start()
+            return self._code_book
+
+    def _put_book_away(self) -> None:
+        while (left := self._book_used + self.KEEP_BOOK - time.monotonic()) > 0:
+            time.sleep(left)
+        with self._book_lock:
+            self._code_book = None
 
     def _fill_diagnoses(self) -> None:
         """按下按鈕。和熱鍵共用同一條流程：一次只跑一個，F12 可以中止。"""
@@ -453,6 +566,7 @@ class DiagnosisFillMixin:
     def _fill_diagnoses_now(self) -> bool:
         done: list[str] = []
         try:
+            threading.Thread(target=self._whole_book, name="diagnosis-book-read", daemon=True).start()          # 讀病歷的同時先準備
             chart = his_diagnosis.read_chart()
             if self._note_reader is None:
                 self._show_notice("正在準備診斷碼", "開主程式後第一次要等一下。", auto_close_ms=1500)
@@ -464,7 +578,7 @@ class DiagnosisFillMixin:
                          sum(any(pair) for pair in chart.codes), len(reading.found), len(reading.doubtful), len(reading.denied))
             older = [one for one in reading.found if one.when.endswith(OLD)]
             open_old = bool(older) and not reading.doubtful and not self._recent(reader.sort_out(*chart.texts, have=(), ticked=ticked))
-            note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, bool(older), open_old)
+            note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, self._whole_book(), bool(older), open_old)
             rows = self._decide(chart, reading, note, open_old)
             steps = plan(chart.codes, rows)
             if steps:
@@ -494,7 +608,7 @@ class DiagnosisFillMixin:
         return bool(everything.doubtful) or any(one.problem and not one.when.endswith(OLD) for one in everything.found)
 
     @staticmethod
-    def _nothing_new(chart: Chart, reader: Reader, older: bool = False, open_old: bool = False) -> tuple[str, str]:
+    def _nothing_new(chart: Chart, reader: Reader, book: Book | None = None, older: bool = False, open_old: bool = False) -> tuple[str, str]:
         """病歷裡的診斷都輸入過了，和病歷裡沒有診斷，是兩回事。`older`：下面還有超過三個月的，收著或（`open_old`）已經列出來。"""
         history, signs, plan = chart.texts
         found = [one for one in reader.read(history, signs, plan) if not one.when.endswith(OLD)]
@@ -504,24 +618,25 @@ class DiagnosisFillMixin:
         if open_old:
             return "近三個月沒有找到皮膚科診斷", below
         have = [ten for ten, _nine in chart.codes if ten]
-        names = reader.names(have)
+        names = reader.names(have, book)
         return ("近三個月的" if older else "病歷裡的") + "診斷都已經輸入了", "、".join(f"{names[code]} {code}" for code in have) + ("。" + below if older else "")
 
     def _decide(self, chart: Chart, reading: Reading, note: tuple[str, str], open_old: bool) -> list[Option]:
         """讓醫師勾選。取消時回空的。"""
         assert self._note_reader is not None
-        rows = [*options(chart.codes, reading.found, self._note_reader.names([ten for ten, _nine in chart.codes if ten]).__getitem__), *aside(reading)]
+        rows = [*options(chart.codes, reading.found, self._note_reader.names([ten for ten, _nine in chart.codes if ten], self._whole_book()).__getitem__), *aside(reading)]
         return self._ask_which(rows, note, open_old) or []
 
-    def _code_search(self) -> Search | None:
+    def _code_search(self) -> Search:
         """視窗裡的搜尋：和快查用同一本、同一套排序。"""
         from dxcodes.search import Search
         from dxcodes.usage import Usage
         usage = Usage(get_conf_path("diagnosis_codes.json"), older=self.threshold_settings.get("diagnosis_specialties"))
-        return Search(self._code_book, usage.score, lambda: usage.specialties, lambda: self._note_reader) if self._code_book else None
+        return Search(self._whole_book(), usage.score, lambda: usage.specialties, lambda: self._note_reader)
 
     def _ask_which(self, rows: Sequence[Option], note: tuple[str, str], open_old: bool = False) -> list[Option] | None:
         """在主執行緒開視窗，這條執行緒等醫師回答；按 F12 會關掉視窗並中止。"""
-        search = self._code_search()
-        window = ask(self._run_on_ui_thread, lambda: Chooser(self.root, self._shell_fonts, rows, search, note, open_old))
+        from dxcodes.finer import Finer
+        search, finer = self._code_search(), Finer(self._whole_book())
+        window = ask(self._run_on_ui_thread, lambda: Chooser(self.root, self._shell_fonts, rows, search, note, open_old, finer))
         return window.answer if window else None

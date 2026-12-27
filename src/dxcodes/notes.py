@@ -647,10 +647,10 @@ class Reader:
                     names = (english, re.sub(r"\s*[\[(][^\])]*[\])]", "", english))
                     self._add(usual, (*(name for name in names if words.bag(name) not in self._known), chinese))
 
-    def names(self, codes: Sequence[str]) -> dict[str, str]:
-        """這些代碼的正式中文名稱；查不到的是空字串。病歷很少寫到的代碼要重新打開整本才查得到。"""
+    def names(self, codes: Sequence[str], book: Book | None = None) -> dict[str, str]:
+        """這些代碼的正式中文名稱；查不到的是空字串。病歷很少寫到的代碼要從整本查，沒給 `book` 就重新打開。"""
         if not all(code in self._names for code in codes):
-            book = Book()
+            book = book or Book()
             self._names.update({code: book.chinese[book.row[code]] if code in book.row else "" for code in codes})
         return {"": ""} | {code: self._names[code] for code in codes}
 

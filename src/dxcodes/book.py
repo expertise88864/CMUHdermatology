@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import cached_property
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from . import catalog, general, tables, words
 
@@ -28,6 +28,12 @@ def only_old(code: str) -> str:
     return code[1:] if code.startswith("~") else ""
 
 
+def _shared(texts: list[str]) -> list[str]:
+    """一樣的文字只留一份（七萬多個代碼的 ICD-9 只有一萬多種）。"""
+    seen: dict[str, str] = {}
+    return [seen.setdefault(text, text) for text in texts]
+
+
 class More(NamedTuple):
     """公開疾病名稱資料補上的寫法（`tools/diagnosis_codes/synonyms.py`）。`sure`：讀病歷也可以用；其餘只給快查。"""
     name: str
@@ -36,11 +42,23 @@ class More(NamedTuple):
 
 
 class Book:
+    #: 只有搜尋才用到的表；從本機檔案讀回來的（`saved.py`）等第一次搜尋才讀
+    FOR_SEARCH = ("aliases", "chinese_text", "latin_text", "plain", "old_text", "skin", "_terms", "terms", "by_term", "_more")
+    later: Callable[[], dict[str, Any]] | None = None
+
+    def __getattr__(self, name: str) -> Any:
+        """還沒讀進來的表：整段讀進來。"""
+        if name in Book.FOR_SEARCH and self.later is not None:
+            self.prepare()
+            return vars(self)[name]
+        raise AttributeError(name)
+
     def __init__(self) -> None:
         from . import packed
         self.edition = packed.EDITION
         body, old, headings, self._terms = tables.unpack(packed.DATA)
         self.codes, self.chinese, self.english, self._old, self.groups, masks = body
+        self._old = _shared(self._old)
         self.sites = [int(mask, 16) if mask else 0 for mask in masks]
         # 分類的名稱（L40 乾癬）本身不能申報，用來找到底下的代碼
         self._headings = list(zip(*headings, strict=True))
@@ -76,7 +94,7 @@ class Book:
             f"|{name}|{'|'.join(aliases[n])}|" if n in aliases else f"|{name}|"
             for n, name in enumerate(self.english))).split("\n")
         self.plain = "\n".join(self.codes).replace(".", "").lower().split("\n")
-        self.old_text = (" " + "\n ".join(self._old).replace(".", "").replace("=", "").lower()).split("\n")
+        self.old_text = _shared((" " + "\n ".join(self._old).replace(".", "").replace("=", "").lower()).split("\n"))
         self.skin = bytearray(len(self.codes))
         everything = " ".join(section.rest for _name, sections in catalog.CHAPTERS for section in sections)
         for n in (*self.under(everything), *self.under(" ".join(catalog.ALIASES)), *(n for rows in self.members.values() for n in rows)):
@@ -97,7 +115,10 @@ class Book:
         return [[More(name, tuple(codes.split()), not use) for name, codes, use in zip(*part, strict=True)] for part in tables.unpack(packed_more.DATA)]
 
     def prepare(self) -> None:
-        """第一次搜尋才會用到的表先算好，打第一個字就不用等。"""
+        """第一次搜尋才會用到的表先準備好，打第一個字就不用等。"""
+        if self.later is not None:
+            vars(self).update(self.later())
+            self.later = None
         _ = self.by_term, self._more
 
     @property

@@ -380,7 +380,7 @@ def _notify_audit_mismatch(action: str, detail: str, locator=None,
                     f"實際回讀:{detail}\n"
                     f"病人定位:{_loc_text}\n"
                     f"時間:{ts or '(未提供)'}\n電腦:{_machine_name_safe()}\n\n"
-                    f"這通常代表 HIS 改版/欄位位移 —— 請核對後於設定頁重新校正金絲雀。\n"
+                    f"這通常代表 HIS 改版/欄位位移 —— 請核對後到「設定」的「系統檢查」按「新版沒問題」。\n"
                     f"(同一功能同一天只寄一次;但【每一筆】都會記進 "
                     f"settings/{_LOCATOR_INDEX_FILENAME},同一天後續的病人請查該檔。)",
                     recipients))
@@ -881,7 +881,7 @@ def _notify_his_drift(verdict) -> None:
     body = (f"HIS 主視窗版本與金絲雀校正基線不符。\n\n{verdict.human()}\n\n"
             f"F 鍵自動化【未被擋下、仍照常執行】(依使用者設定:改版只通知、不停用)。\n"
             f"請盡快核對 F1–F11 選單 id 是否仍正確;若功能異常,請先手動停用該熱鍵,並更新"
-            f"校正版本(_HIS_CALIBRATED_VERSION)或於設定頁按「重新校正」把現況記為新基線。\n\n"
+            f"校正版本(_HIS_CALIBRATED_VERSION)或到「設定」的「系統檢查」按「新版沒問題」。\n\n"
             f"(同一版本此信只寄一次;跨重啟亦不重寄。)")
 
     def _bg() -> None:

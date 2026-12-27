@@ -253,6 +253,14 @@ class MonthBoard(ttk.Frame):
         self.canvas.create_text(left + self._pad(4), middle, text=tag.text, anchor="w", font=self._face("tag"), fill=tag.ink)
         return right
 
+    def where(self, day: date) -> tuple[int, int, int, int] | None:
+        """這一天現在在畫面上的位置（左、上、右、下）。"""
+        for x0, y0, x1, y1, cell, _rows in self._places:
+            if cell.day == day:
+                left, top = self.canvas.canvasx(0), self.canvas.canvasy(0)
+                return int(x0 - left), int(y0 - top), int(x1 - left), int(y1 - top)
+        return None
+
     # ── 滑鼠 ─────────────────────────────────────────────────────────
     def at(self, x: float, y: float) -> tuple[Day, str] | None:
         """畫布上的位置是哪一天、哪一列。"""

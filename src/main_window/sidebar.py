@@ -200,10 +200,10 @@ class DutyCard(tk.Canvas):
             room = (width - f.px(12) if i else middle - f.px(4)) - x
             font = f.get(12, today)
             self.create_text(x, f.px(18), text=day, anchor="w", font=font, fill=theme.LINK if today else theme.MUTED)
-            self.create_text(x + font.measure(day) + f.px(5), f.px(18), text=date, anchor="w", font=f.get(11), fill=theme.MUTED)
+            self.create_text(x + font.measure(day) + f.px(5), f.px(18), text=date, anchor="w", font=f.get(12), fill=theme.MUTED)
             self._fit(x, f.px(44), name, room, 13, theme.INK, today)
-            self.create_text(x, f.px(69), text="VS", anchor="w", font=f.get(11), fill=theme.MUTED)
-            beside = f.get(11).measure("VS") + f.px(4)
+            self.create_text(x, f.px(69), text="VS", anchor="w", font=f.get(12), fill=theme.MUTED)
+            beside = f.get(12).measure("VS") + f.px(4)
             self._fit(x + beside, f.px(69), vs, room - beside, 13, theme.INK, today)
 
 
@@ -284,7 +284,7 @@ class KeyList(tk.Canvas):
             theme.rounded(self, x, y + f.px(2), x + wide, y + tall + f.px(2), f.px(5), _KEY_EDGE)
             theme.rounded(self, x, y, x + wide, y + tall, f.px(5), theme.SURFACE, _KEY_EDGE)
             self.create_text(x + wide / 2, y + tall / 2, text=key, font=f.get(11, True), fill=theme.INK)
-            self.create_text(x + wide / 2, y + f.px(34), text=what, font=f.get(11), fill=theme.MUTED)
+            self.create_text(x + wide / 2, y + f.px(34), text=what, font=f.get(12), fill=theme.MUTED)
         self.configure(width=2 * inset + 2 * f.px(STEP) + wide + 1, height=row * -(-len(keys) // 3) + 2 * inset)
 
 
@@ -307,7 +307,7 @@ class Sidebar(tk.Frame):
         self.nav = NavList(self, fonts, on_open)
         self.nav.pack(side="top", anchor="nw")
 
-        self._version = tk.Label(self, textvariable=version, font=fonts.get(11), background=theme.WINDOW,
+        self._version = tk.Label(self, textvariable=version, font=fonts.get(12), background=theme.WINDOW,
                                  foreground=theme.FADED, anchor="w", padx=0, pady=0, borderwidth=0)
         self._version.pack(side="bottom", fill="x")
         self._keys_box = tk.Frame(self, background=theme.WINDOW)

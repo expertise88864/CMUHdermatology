@@ -3742,7 +3742,7 @@ def _notify_course_unreadable(label: str, result) -> None:
                     f"問題發生在【讀取】階段。\n"
                     f"(這封信是在讀值當下寄出的:該次實際上有沒有送出完成動作，"
                     f"請查稽核帳本那一筆的 outcome。)\n\n"
-                    f"請核對療程欄位置後於設定頁重新校正金絲雀。\n"
+                    f"請核對療程欄位置後，到「設定」的「系統檢查」按「新版沒問題」。\n"
                     f"(讀到的內容不會被記錄在任何地方，只留長度:那可能是病人姓名或"
                     f"病歷號，不得寫進 log。)\n"
                     f"(同一功能同一天只寄一次。)",
@@ -7695,7 +7695,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             self._show_notice("診斷書範本已儲存")
         except Exception as e: 
             logging.error(f"Failed to save certificate templates: {e}")
-            messagebox.showerror("失敗", f"儲存失敗: {e}")
+            messagebox.showerror("沒有存起來", "診斷書內容還在畫面上。請再按一次儲存；還是不行，請看「設定」的「系統日誌」。")
 
     def _reset_certificate_templates(self):
         if not messagebox.askyesno("確認", "您確定要將所有診斷書內容還原為預設範本嗎？"): return
@@ -8275,7 +8275,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         try:
             subprocess.Popen(["xdg-open", path], close_fds=True)
         except Exception as e:
-            messagebox.showerror("無法開啟", f"無法開啟主程式檔案供編輯：\n{e}\n\n{path}")
+            logging.warning("開不了檔案: %s", e)
+            messagebox.showerror("無法開啟", f"這台電腦開不了這個檔案：\n{path}")
 
 
     def setup_hotkeys(self):

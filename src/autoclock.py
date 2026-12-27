@@ -69,7 +69,7 @@ from cmuh_common.atomic_io import (  # noqa: E402
     atomic_write_json, safe_load_json, safe_load_json_ex,
 )
 from cmuh_common.runtime_diagnostics import (  # noqa: E402
-    DiagnosticRun, DiagnosticStore, render_safe_events,
+    DiagnosticRun, DiagnosticStore,
 )
 from cmuh_common.runtime_summary import (  # noqa: E402
     clock_summary, read_clock_state,
@@ -93,6 +93,9 @@ from cmuh_common.paths import (  # noqa: E402
     mutex_retry_sec, restart_handshake_active, restart_handshake_signal,
     restart_self,
 )
+from clock.diag_bundle import save_bundle  # noqa: E402
+from clock.forgotten import Forgotten  # noqa: E402
+from cmuh_common.clock_glance import today  # noqa: E402
 from cmuh_common.clock_settings_view import ADD_NEW_ACCOUNT_TEXT, ClockSettingsView  # noqa: E402
 from cmuh_common.pidfile import window_alive  # noqa: E402
 from cmuh_common.platform_win import set_dpi_awareness  # noqa: E402
@@ -2344,6 +2347,8 @@ def _check_update_in_background() -> None:
 # =============================================================================
 # UI（設定視窗）
 # =============================================================================
+
+
 class ClockApp(ClockSettingsView, tk.Tk):
     def __init__(self, loaded_data):
         super().__init__()
@@ -2361,8 +2366,16 @@ class ClockApp(ClockSettingsView, tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
         self.debug_dir = str(DEBUG_DUMPS_DIR)
         self._build_view(self, bool(load_privacy_settings().get("store_page_source")))
+        self._refresh_home()
+        self.forgotten = Forgotten(self, VALIDATION_WINDOWS, accounts=lambda: self.accounts, refresh=self._refresh_home, edited=self._edited,
+                                   close=lambda: self.on_closing(), tell=lambda title, lines: notify_clock_failure(title, lines))
         self.after(100, self.poll_log_queue)
         self.after(500, self._refresh_runtime_summary)
+
+    # ── 首頁 ─────────────────────────────────────────────────────────
+    def _refresh_home(self) -> None:
+        self.home.show(today(self.accounts, safe_load_json(str(CLOCK_STATE_FILE), default=None), datetime.now(),
+                             {name: end for name, (_start, end) in VALIDATION_WINDOWS.items()}))
 
     def _on_toggle_page_source(self) -> None:
         from cmuh_common.debug_privacy import load_privacy_settings, save_privacy_settings
@@ -2393,40 +2406,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
         messagebox.showinfo("刪除除錯檔", msg)
 
     def _make_diag_bundle(self) -> None:
-        from tkinter import filedialog
-
-        from cmuh_common.debug_privacy import build_safe_diag_bundle
-
-        dest = filedialog.asksaveasfilename(
-            parent=self, title="儲存安全診斷包",
-            defaultextension=".zip", filetypes=[("Zip", "*.zip")],
-            initialfile=f"autoclock_diag_{datetime.now():%Y%m%d_%H%M%S}.zip")
-        if not dest:
-            return
-        # Only enumerated codes/durations are written; the existing exporter
-        # continues to sanitize logs and exclude screenshots/page source.
-        diagnostics_written = False
-        try:
-            DEBUG_DUMPS_DIR.mkdir(parents=True, exist_ok=True)
-            (DEBUG_DUMPS_DIR / "runtime_diagnostics.txt").write_text(
-                render_safe_events(DIAGNOSTICS.read()), encoding="utf-8")
-            diagnostics_written = True
-        except OSError:
-            logging.debug("寫入安全執行診斷摘要失敗", exc_info=True)
-        secrets = [str(a.get("username", "")) for a in (self.accounts or [])
-                   if isinstance(a, dict)]
-        added, note = build_safe_diag_bundle(
-            dest, log_files=[str(LOG_FILE)],
-            meta_dir=str(DEBUG_DUMPS_DIR), secrets=secrets,
-            exclude_meta_names=("runtime_diagnostics.txt",)
-            if not diagnostics_written else ())
-        if not added:
-            messagebox.showwarning("安全診斷包", note)
-            return
-        messagebox.showinfo(
-            "安全診斷包",
-            f"{note}\n\n已存到：\n{dest}\n\n"
-            "內容只有 log 與錯誤摘要（帳號已遮蔽）；截圖與整頁原始碼刻意不放。")
+        save_bundle(self, DIAGNOSTICS, DEBUG_DUMPS_DIR, LOG_FILE, self.accounts or [])
 
     def poll_log_queue(self):
         """log 視窗幫浦。★[2026-08-10 穩定性] 見 consult_query._poll_log★
@@ -2494,7 +2474,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
             return
         self.populate_listbox()
         self._select_account(u)
-        self.saved_note.configure(text="已儲存")
+        self._refresh_home()
 
     def _select_account(self, username: str) -> None:
         self._choose(1 + next((i for i, a in enumerate(self.accounts) if a["username"] == username), -1))
@@ -2515,6 +2495,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
                     "沒有刪除", "沒有寫進設定檔，變更還沒生效。請再試一次。")
             self.populate_listbox()
             self._choose(1 if self.accounts else 0)
+            self._refresh_home()
 
     def save_and_bg(self):
         global _config_restart_requested
@@ -3126,6 +3107,8 @@ def main() -> None:
                 window_alive(window)
                 _say_ready()
                 window.mainloop()
+                if accounts_data and not _config_restart_requested:      # 存了帳號再按 X，也要開始打卡
+                    restart_program(CONFIGURE_IF_EMPTY_FLAG)
                 return
             # ★[2026-08-02 使用者定案]「一台沒有打卡設定檔的電腦不用啟動 autoclock」★
             #   原本會開設定視窗 —— 於是每一台被順手啟動過的電腦(捷徑/啟動資料夾)

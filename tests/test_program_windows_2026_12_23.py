@@ -151,13 +151,30 @@ def consult(monkeypatch, said, tmp_path, tk_root):
 
 def test_a_wrong_number_is_explained_and_not_saved(consult, said, tmp_path):
     consult.interval_var.set("1")
-    consult._save_and_close()
-    assert consult.saved == [] and said.titles == ["還沒有儲存"] and _alive(consult)
+    consult._save_settings()
+    assert consult.saved == [] and said.titles == ["還沒有儲存"] and consult._edited()
     assert consult.pages.current.get() == "查詢時間"
     consult.interval_var.set("2")
-    consult._save_and_close()
-    assert consult.saved[0]["poll_interval_minutes"] == 2 and not _alive(consult)
+    consult._save_settings()
+    assert consult.saved[0]["poll_interval_minutes"] == 2 and not consult._edited()
     assert (tmp_path / "RELOAD_FLAG").exists()
+
+
+def test_the_consult_window_offers_to_save_only_what_was_changed(consult, said):
+    consult.update()
+    for page in ("首頁", "執行狀況"):
+        consult.pages.open(page)
+        assert not consult.saving.winfo_manager()
+    consult.interval_var.set("打錯")                         # 填錯的也算修改，不會不見
+    consult.rcp_entry.insert(0, "two@example.com")
+    consult._add_rcp()
+    consult.update()
+    assert consult.saving.changed and consult.saving.winfo_manager()
+    consult._discard()
+    consult.update()
+    assert not consult.saving.changed and consult.rcp_list.get(0, "end") == ("one@example.com",) and consult.interval_var.get() == "3"
+    consult._close()
+    assert said.titles == [] and not _alive(consult)
 
 
 def test_a_consult_save_that_failed_is_not_reported_as_saved(consult, said, monkeypatch, tmp_path):

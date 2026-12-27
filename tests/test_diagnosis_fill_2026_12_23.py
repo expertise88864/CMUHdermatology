@@ -454,6 +454,9 @@ class App(fill.DiagnosisFillMixin):
         self._note_reader, self.answer, self.asked, self.notices = reader, answer, [], []
         self.threshold_settings = {}
 
+    def _whole_book(self):
+        return None
+
     def _show_notice(self, title, message="", level="info", auto_close_ms=4000):
         self.notices.append((title, message, level))
 
@@ -819,8 +822,7 @@ def test_the_code_book_is_prepared_once_even_if_the_button_is_pressed_early(monk
             time.sleep(0.05)
             made.append(self)
 
-    monkeypatch.setattr("dxcodes.book.Book", lambda: None)
-    monkeypatch.setattr("dxcodes.notes.Reader", _Slow)
+    monkeypatch.setattr("dxcodes.saved.reader", _Slow)
     window = type("_App", (fill.DiagnosisFillMixin,), {})()
     window._prepare_diagnoses()
     assert window._reader() is window._reader() is made[0] and len(made) == 1

@@ -599,9 +599,9 @@ def test_canary_settings_copy_says_notify_not_block():
 
 def test_canary_status_text_now_reflects_live_sample(monkeypatch):
     app = main.AutomationApp.__new__(main.AutomationApp)
-    # 找不到視窗 → 尚未偵測(誠實,不 stale)
+    # 找不到視窗 → 老實說找不到(不 stale)
     patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 0)
-    assert "尚未偵測" in main.AutomationApp._canary_status_text_now(app)
+    assert "找不到 HIS" in main.AutomationApp._canary_status_text_now(app)
     # 找到視窗 + DRIFT title → 顯示疑似改版
     patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 123)
     monkeypatch.setattr(his_audit, "_his_title_of", lambda h: "西醫門診醫師作業 V.1150701.01")

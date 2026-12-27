@@ -355,6 +355,19 @@ class SettingsTabMixin:
         self.refresh_all_calendars()
         self._trigger_refresh(is_manual=True)
 
+    def _remember_out_of_hospital(self) -> None:
+        """院外模式撥了就存，只動這一項；其他還沒儲存的修改不會跟著寫進去。"""
+        changed = {**self.threshold_settings, "out_of_hospital_mode": bool(self.out_of_hospital_var.get())}
+        try:
+            if _settings_load_failed() or _settings_recovery_incomplete() is not None:
+                raise OSError("設定檔暫時不能寫")
+            _atomic_write_json(get_conf_path("threshold_settings.json"), changed)
+        except OSError:
+            logging.warning("[設定] 院外模式沒有存起來", exc_info=True)
+            self._show_notice("院外模式已切換", "但是沒有存起來，下次啟動會變回原來的。", "warn")
+            return
+        self.threshold_settings = changed
+
     def _on_watchdog_toggle(self):
         """切換 watchdog master_enabled 並寫回 settings/watchdog_config.json。"""
         try:
@@ -372,7 +385,7 @@ class SettingsTabMixin:
                 f"狀態: watchdog 已{state}（下次 30s 內生效；不需重啟主程式）")
         except Exception as e:
             logging.error("watchdog 切換失敗: %s", e, exc_info=True)
-            messagebox.showerror("失敗", f"切換 watchdog 失敗: {e}")
+            messagebox.showerror("沒有改成功", "監看的開關沒有存起來，請再按一次。")
 
     # ── 契約金絲雀（院方改版偵測）設定區塊 ──────────────────────────────────
     def _canary_status_text_now(self) -> str:
@@ -383,18 +396,20 @@ class SettingsTabMixin:
         except Exception:
             hwnd = 0
         if not hwnd:
-            return "HIS 寫入契約：尚未偵測（找不到 HIS 主視窗，開啟後按「重新整理」）"
-        return "HIS 寫入契約：" + _his_write_verdict_for(_his_title_of(hwnd)).human()
+            return "找不到 HIS 主視窗，開啟後再按「重新整理」"
+        verdict = _his_write_verdict_for(_his_title_of(hwnd))
+        return {"ok": "和確認過的版本一樣，正常。", "drift": "HIS 改版了。請先核對欄位和選單，確認沒問題再按下面的「新版沒問題」。",
+                "uncalibrated": "還沒有記下正常的版本。"}.get(verdict.status, "看不出 HIS 的版本，請稍後再按一次。")
 
     def _check_audit_health_ui(self) -> None:
         """設定頁按鈕:背景跑健康檢查(同步檔案 IO 不可在 UI 緒),完成後主緒更新顯示。"""
         if hasattr(self, "_audit_health_var"):
-            self._audit_health_var.set("稽核帳本:檢查中…")
+            self._audit_health_var.set("檢查中…")
 
         def _bg():
             snap = audit_health_check(notify=False)   # 手動檢查只顯示,不重複寄信
             mark = {"ok": "✅", "warn": "⚠", "error": "❌"}.get(snap["level"], "?")
-            text = f"稽核帳本:{mark} {snap['summary']}"
+            text = f"{mark} {snap['summary']}"
             try:
                 self.root.after(0, lambda: self._audit_health_var.set(text))
             except Exception:
@@ -412,7 +427,7 @@ class SettingsTabMixin:
                 logging.debug("[audit-health] 檢查任務未執行:%s", exc)
                 try:
                     self.root.after(0, lambda: self._audit_health_var.set(
-                        "稽核帳本:系統忙碌,檢查未執行,請稍後再按"))
+                        "系統忙碌，這次沒有檢查，請稍後再按。"))
                 except Exception:
                     pass
 
@@ -420,7 +435,7 @@ class SettingsTabMixin:
             self.bg_executor.submit(_bg).add_done_callback(_on_done)
         except Exception:
             logging.debug("[audit-health] 檢查任務提交失敗", exc_info=True)
-            self._audit_health_var.set("稽核帳本:檢查啟動失敗(見 log)")
+            self._audit_health_var.set("這次沒有檢查，請再按一次。")
 
     def _refresh_canary_status(self) -> None:
         """即時採樣並更新顯示（自足,找不到視窗顯示「尚未偵測」,永不 stale）。"""
@@ -440,35 +455,33 @@ class SettingsTabMixin:
         fp = sample_his_current_fp(_his_title_of(hwnd)) if hwnd else None
         if not isinstance(fp, dict) or not fp.get("title_version"):
             messagebox.showwarning(
-                "無法校正金絲雀",
-                "找不到 HIS 主視窗、或主視窗標題沒有版本號，無法校正。\n"
+                "沒有記下來",
+                "找不到 HIS 主視窗，或標題上沒有版本號。\n"
                 "請先確認「西醫門診醫師作業」主程式已開啟，再試一次。")
             return
         ver = fp["title_version"]
         if not messagebox.askyesno(
-                "確認重新校正金絲雀",
-                f"將把目前 HIS 版本 {ver} 記為新基線。\n\n"
-                f"⚠ 請只在你【已確認新版本的 F 鍵選單/欄位都正確】後才校正——\n"
-                f"校正後金絲雀不再對此版本示警，F 鍵自動寫入會照常進行。\n\n確定校正？"):
+                "HIS 新版沒問題嗎？",
+                f"目前的 HIS 版本是 {ver}。\n\n"
+                "請先確認這一版的欄位和選單都和以前一樣，再按「是」。\n"
+                "按了以後，這個版本就不會再提醒。"):
             return
         try:
             saved = _contract_baseline().set(_CANARY_HIS_SURFACE, fp,
                                              note=f"UI 校正 v{ver}")
         except Exception:
             logging.exception("[金絲雀] 重新校正失敗")
-            messagebox.showerror("校正失敗", "寫入基線檔失敗，請查看日誌。")
+            messagebox.showerror("沒有記下來", "檔案寫不進去，請再按一次；還是不行請找維護的人。")
             return
         if not saved:
             # [codex] 基線檔為較新版本 schema → 拒絕覆寫(防降版毀損),不可誤報成功
             messagebox.showerror(
-                "校正被拒（防降版）",
-                "契約基線檔是較新版本程式寫的，已拒絕用舊版覆寫以免毀損。\n"
-                "請先把本程式更新到最新版，再重新校正。")
+                "沒有記下來",
+                "這台電腦的紀錄是更新版的程式寫的。\n請先把主程式更新到最新版，再按一次。")
             return
         if hasattr(self, "_canary_status_var"):
             self._canary_status_var.set(self._canary_status_text_now())
-        messagebox.showinfo("金絲雀已校正",
-                            f"已記錄 HIS 版本 {ver} 為新基線，自動寫入恢復。")
+        messagebox.showinfo("記下來了", f"HIS {ver} 記為正常的版本，之後不會再提醒。")
 
     # ─── 還原預設設定 ────────────────────────────────────────────────────
     # [2026-07-27 使用者] 「新增一個返回預設設定功能(可以直接載入設定頁面預設的設定,
@@ -489,7 +502,7 @@ class SettingsTabMixin:
             font=("Microsoft JhengHei UI", self.f_md, "bold")).pack(anchor="w")
         ttk.Label(
             frm,
-            text="⚠ 還原後畫面會立即套用預設值,並【直接寫入檔案】(不需再按「儲存所有設定」)。",
+            text="⚠ 還原後畫面會立即套用預設值,並【直接寫入檔案】(不需再按「儲存」)。",
             wraplength=560, justify="left", foreground="#B00020",
             font=("Microsoft JhengHei UI", self.f_sm)).pack(anchor="w", pady=(2, 10))
 

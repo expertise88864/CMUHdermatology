@@ -19,7 +19,8 @@ from typing import Any
 from cmuh_common import ui_theme as theme
 
 THEME = "cmuh"
-_EDGE = "#D3CFCA"           # 按鈕、輸入框的框
+_EDGE = "#D3CFCA"           # 按鈕的框
+_FIELD_EDGE = "#8F8A84"     # 可以填字的地方，框要深一點才看得出來
 _EDGE_HOVER = "#B5B0AA"
 _CHECK_EDGE = "#8F8A84"     # 勾選框較小，框要深一點才看得清楚
 _THUMB = "#CFCBC6"
@@ -318,9 +319,9 @@ def _switch(style: ttk.Style, images: _Images) -> None:
 def _fields(style: ttk.Style, images: _Images, font: Any) -> None:
     frame, border = images.frame, images.px(5) + 1
     style.element_create(
-        "Field.face", "image", frame(theme.SURFACE, _EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)),
-        ("focus", frame(theme.SURFACE, theme.LINK)), ("readonly", "active", frame(theme.WINDOW, _EDGE_HOVER)),
-        ("active", frame(theme.SURFACE, _EDGE_HOVER)), border=border, padding=(0, 0, 2, 0), width=border * 2, height=border * 2, sticky="nswe")
+        "Field.face", "image", frame(theme.SURFACE, _FIELD_EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)),
+        ("focus", frame(theme.SURFACE, theme.LINK)), ("readonly", "active", frame(theme.WINDOW, theme.MUTED)),
+        ("active", frame(theme.SURFACE, theme.MUTED)), border=border, padding=(0, 0, 2, 0), width=border * 2, height=border * 2, sticky="nswe")
     for name, up in (("Spin.uparrow", True), ("Spin.downarrow", False)):
         style.element_create(name, "image", images.arrow(_ARROW, up, 20, 10), ("active", images.arrow(theme.INK, up, 20, 10)),
                              sticky="")
@@ -449,7 +450,7 @@ def coloured_ground(widget: tk.Misc, name: str, ground: str, quiet: tuple[str, s
 
 def scrolled_text(parent: tk.Misc, **options: Any) -> tk.Text:
     """附捲軸的多行文字。排版（grid、pack）作用在外框，其餘用法和 `tk.Text` 相同。"""
-    outer = tk.Frame(parent, background=theme.SURFACE, highlightthickness=1, highlightbackground=_EDGE)
+    outer = tk.Frame(parent, background=theme.SURFACE, highlightthickness=1, highlightbackground=_FIELD_EDGE)
     settings: dict[str, Any] = {"padx": 6, "pady": 5, "highlightthickness": 0} | options
     text = tk.Text(outer, **settings)
     bar = ttk.Scrollbar(outer, orient="vertical", command=text.yview)
@@ -457,7 +458,7 @@ def scrolled_text(parent: tk.Misc, **options: Any) -> tk.Text:
     bar.pack(side="right", fill="y")
     text.pack(side="left", fill="both", expand=True)
     text.bind("<FocusIn>", lambda _e: outer.configure(highlightbackground=theme.LINK), add="+")
-    text.bind("<FocusOut>", lambda _e: outer.configure(highlightbackground=_EDGE), add="+")
+    text.bind("<FocusOut>", lambda _e: outer.configure(highlightbackground=_FIELD_EDGE), add="+")
     for name in ("pack", "grid", "place", "pack_forget", "grid_forget", "place_forget", "grid_remove"):
         setattr(text, name, getattr(outer, name))
     return text

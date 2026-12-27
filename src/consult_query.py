@@ -10763,6 +10763,8 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
             messagebox.showerror("沒有儲存", "設定沒有寫進檔案，請再試一次。原因在「執行狀況」的紀錄裡。")
             return False
         self._as_loaded = settings
+        self._loaded_fields = self._filled()
+        self._changed()
         try:
             for flag in flags:
                 flag.write_text(datetime.now().isoformat(), encoding="utf-8")
@@ -10773,9 +10775,13 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
             return False
         return True
 
-    def _save_and_close(self) -> None:
+    def _save_settings(self) -> None:
         if self._save(RELOAD_FLAG):
-            self.destroy()
+            self.note.configure(text="已儲存，背景會改用新的設定。")
+
+    def _discard(self) -> None:
+        if self._loaded_fields is not None:
+            self._put_back(self._loaded_fields)
 
     def _test_run(self) -> None:
         # 只通知背景的那一個去查；在這個視窗另外查一次的話，會變成兩份同時操作 HIS
@@ -10807,7 +10813,7 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
                             int(saved["poll_interval_minutes"]), int(saved["quiet_end_hour"])), now.timestamp())
 
     def _close(self) -> None:
-        if self._collect() != self._as_loaded:
+        if self._edited():
             answer = messagebox.askyesnocancel("還沒儲存", "設定有修改還沒儲存。要先儲存再關閉嗎？")
             if answer is None or (answer and not self._save(RELOAD_FLAG)):
                 return

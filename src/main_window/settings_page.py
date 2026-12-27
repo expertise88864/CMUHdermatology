@@ -15,13 +15,13 @@ from datetime import date
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
-from cmuh_common import doctor_directory, doctor_lists, his_orders, ui_theme as theme, updater as _updater_mod
+from cmuh_common import doctor_directory, doctor_lists, his_orders, updater as _updater_mod
 from cmuh_common.clock_status import CLOCK_ERR_DISABLED, _clock_error
 from cmuh_common.paths import get_settings_dir
 from cmuh_common.settings_defaults import F8_QUICK_TEXT_DEFAULT
 from cmuh_common.reg52_parse import parse_appt_item_for_alert
 from cmuh_common.threshold_policy import Slot, slot_of, suggested_limits
-from cmuh_common.ui_layout import ScrollArea, card, row, section
+from cmuh_common.ui_layout import SaveBar, ScrollArea, card, row, section
 from cmuh_common.ui_messages import UiClockStatusMessage, put_ui_message
 from cmuh_common.version import CURRENT_VERSION
 from main_window.alert_settings import AlertTable, MailList
@@ -31,7 +31,7 @@ from main_window.order_menu import OrderList
 GENERAL, ORDERS, DOCTORS, ALERTS, CHECKS, LOG, ABOUT = "一般", "F4 醫令", "醫師名單", "止掛提醒", "系統檢查", "系統日誌", "版本與更新"
 
 #: 存檔時會一起寫入的主視窗變數
-_SAVED_VARIABLES = ("out_of_hospital_var", "quick_text_f8_var", "ui_font_scale_var")
+_SAVED_VARIABLES = ("quick_text_f8_var", "ui_font_scale_var")
 
 
 def _value(var: tk.Variable) -> object:
@@ -72,6 +72,7 @@ class SettingsPageMixin:
         def _on_watchdog_toggle(self) -> None: ...
         def _recalibrate_his_canary(self) -> None: ...
         def _refresh_canary_status(self) -> None: ...
+        def _remember_out_of_hospital(self) -> None: ...
         def _saved_alerts(self) -> dict[str, dict[str, object]]: ...
         def _submit_update_check(self, manual: bool) -> None: ...
         def _trigger_refresh(self, is_manual: bool = ..., target_doctors: Any = ...) -> None: ...
@@ -121,13 +122,12 @@ class SettingsPageMixin:
         if build is not None:
             build(frame)
             self._settings_area.follow_wheel(frame)
-        if title == LOG:                    # 日誌自己會捲，也沒有東西要儲存
-            for part in (self._settings_area, *self._settings_footer):
-                part.grid_remove()
-            frame.grid(row=0, column=1, rowspan=3, sticky="nsew")
+        self._place_settings_footer()
+        if title == LOG:                    # 日誌自己會捲
+            self._settings_area.grid_remove()
+            frame.grid(row=0, column=1, sticky="nsew")
             return
-        for part in (self._settings_area, *self._settings_footer):
-            part.grid()
+        self._settings_area.grid()
         frame.pack(fill="both", expand=True)
         self._settings_area.to_top()
         if title == ALERTS:
@@ -229,8 +229,8 @@ class SettingsPageMixin:
     def _show_settings_changes(self) -> None:
         self._settings_check_id = None
         changed = self._settings_values() != self._settings_baseline
-        self._settings_note.configure(text="有修改還沒儲存" if changed else "")
-        self._discard_button.state(["!disabled" if changed else "disabled"])
+        self._saving.show(changed)
+        self._place_settings_footer()
         self.sidebar.nav.mark("設定", changed)
 
     def _settings_saved(self) -> None:
@@ -242,7 +242,6 @@ class SettingsPageMixin:
 
     def _discard_settings_changes(self) -> None:
         before = self._settings_baseline
-        outside = self.out_of_hospital_var.get()
         for name, value in before["variables"].items():
             getattr(self, name).set(value)
         for key, value in before["residents"].items():
@@ -256,8 +255,6 @@ class SettingsPageMixin:
         self._show_department()
         self.alert_mails.set(before["mails"])
         self.order_list.set(before["orders"])
-        if self.out_of_hospital_var.get() != outside:
-            self._out_of_hospital_changed()
         self._show_settings_changes()
 
     def _close_window(self) -> None:
@@ -276,20 +273,23 @@ class SettingsPageMixin:
         line.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         footer = ttk.Frame(parent)
         footer.grid(row=2, column=1, sticky="ew", pady=(10, 4))
-        ttk.Button(footer, text="儲存所有設定", style="Primary.TButton", command=self.save_all_settings).pack(side="left")
-        self._discard_button = ttk.Button(footer, text="捨棄修改", command=self._discard_settings_changes, state="disabled")
-        self._discard_button.pack(side="left", padx=8)
-        self._settings_note = ttk.Label(footer, foreground=theme.NEAR.ink)
-        self._settings_note.pack(side="left", padx=8)
+        self._saving = SaveBar(footer, self.save_all_settings, self._discard_settings_changes)
+        self._saving.pack(fill="x")
         restore = ttk.Button(parent, text="還原預設設定…", style="Link.TButton", command=self.open_restore_defaults_dialog)
         restore.grid(row=2, column=0, sticky="w", pady=(10, 4))
         self._settings_footer = (line, footer, restore)
+
+    def _place_settings_footer(self) -> None:
+        """只能看、或按了馬上生效的分類不放儲存列；別處有修改還沒儲存時一定看得到。"""
+        shown = self._saving.changed or self._settings_category.get() not in (LOG, CHECKS, ABOUT)
+        for part in self._settings_footer:
+            part.grid() if shown else part.grid_remove()
 
     # ── 各分類的內容 ─────────────────────────────────────────────────
     def _build_general_settings(self, page: ttk.Frame) -> None:
         section(page, "使用環境", first=True)
         box = card(page)
-        ttk.Checkbutton(row(box, "院外模式", "停用 HIS 熱鍵，門診動態（F7）照常。勾選後馬上生效，儲存後下次啟動也會維持。"),
+        ttk.Checkbutton(row(box, "院外模式", "停用 HIS 熱鍵，門診動態（F7）照常。馬上生效，下次啟動也會維持。"),
                         style="Switch.TCheckbutton", variable=self.out_of_hospital_var,
                         command=self._out_of_hospital_changed).pack()
         # 螢幕只由這顆按鈕關；自動關螢幕已依使用者要求移除（2026-07-31）
@@ -312,6 +312,7 @@ class SettingsPageMixin:
         self.val_out_of_hospital = self.out_of_hospital_var.get()
         logging.info("切換至 [%s]", "醫院外模式" if self.val_out_of_hospital else "院內模式")
         self.setup_hotkeys()
+        self._remember_out_of_hospital()
         if self.val_out_of_hospital:
             self.status_text.set("狀態: 院外模式 (HIS 熱鍵停用，F7 門診動態可用)")
             # 打卡燈號設為灰色表示停用（disabled → 不觸發自動重試）
@@ -383,7 +384,7 @@ class SettingsPageMixin:
         if not self._doctor_lists.readable:
             self._department_note.configure(text="科別設定檔暫時讀不到，這次不能換科。請重新啟動主程式。")
             return
-        self._department_note.configure(text=f"現在是 {self._department}，{len(names)} 位醫師。" + ("按「儲存所有設定」後總覽才會換。" if self._department != self.shown_department else "") + (
+        self._department_note.configure(text=f"現在是 {self._department}，{len(names)} 位醫師。" + ("按「儲存」後總覽才會換。" if self._department != self.shown_department else "") + (
             f"\n{'、'.join(paused)}不在這份名單裡，止掛提醒會暫停，換回來就恢復。" if paused else ""))
 
     def _group_chosen(self) -> None:
@@ -439,25 +440,25 @@ class SettingsPageMixin:
             enabled = False
         self.watchdog_enabled_var = tk.BooleanVar(self.root, enabled)
         section(page, "背景監看")
-        ttk.Checkbutton(row(card(page), "監看會診查詢和打卡程式", "每 30 秒檢查一次，卡住就自動關掉重開。馬上生效，不用按儲存。"),
+        ttk.Checkbutton(row(card(page), "監看會診查詢和打卡程式", "每 30 秒檢查一次，卡住就自動關掉重開。馬上生效。"),
                         style="Switch.TCheckbutton", variable=self.watchdog_enabled_var,
                         command=self._on_watchdog_toggle).pack()
 
     def _build_canary_settings(self, page: tk.Misc) -> None:
         section(page, "HIS 改版偵測", "HIS 改版時會寄信通知止掛提醒的收件人，不會擋住自動寫入。", first=True)
         # 按了才去找 HIS 視窗，開分頁時不等它
-        self._canary_status_var = tk.StringVar(self.root, "HIS 寫入契約：按「重新整理」查詢")
+        self._canary_status_var = tk.StringVar(self.root, "按「重新整理」查看")
         box = card(page)
         ttk.Button(row(box, "目前狀態", self._canary_status_var), text="重新整理", command=self._refresh_canary_status).pack()
-        ttk.Button(row(box, "把目前的 HIS 當成正常版本", "確認新版沒問題後再按，之後就不會再通知。"),
-                   text="重新校正", command=self._recalibrate_his_canary).pack()
+        ttk.Button(row(box, "把目前的 HIS 當成正常版本", "確認新版的欄位和選單都對了再按，之後就不會再通知。"),
+                   text="新版沒問題", command=self._recalibrate_his_canary).pack()
         ttk.Label(page, text="F1–F11 有異常時，請先不要用那個熱鍵，並通知開發者。", style="Note.TLabel",
                   padding=0).pack(anchor="w", pady=(8, 0))
 
         # 開機與每日 07:20 會自動檢查，有異常會寄信
         self._audit_health_var = tk.StringVar(self.root, "開機時和每天 07:20 會自動檢查有沒有遺失或損壞。")
         section(page, "操作紀錄")
-        ttk.Button(row(card(page), "稽核帳本", self._audit_health_var), text="檢查稽核帳本",
+        ttk.Button(row(card(page), "自動輸入的紀錄", self._audit_health_var), text="檢查紀錄",
                    command=self._check_audit_health_ui).pack()
 
     def _build_about_settings(self, page: ttk.Frame) -> None:

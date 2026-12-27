@@ -1,0 +1,129 @@
+"""整理好的診斷碼存成本機檔案，下次直接讀回：原本每次要重新整理約 3 秒，讀回約 0.1 秒。
+
+檔案分三段，用到才讀：判讀病歷的字典、整本代碼、搜尋用的表。內容完全由程式自己的資料算出來，
+沒有病人資料。`_key` 是這個版本所有診斷碼程式檔的雜湊：程式一更新就作廢重做。
+讀回時核對每一段的雜湊，而且只接受下面 `_KINDS` 的型別；有任何不對就當作沒有這個檔案。
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import logging
+import os
+import pickle
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from .book import Book, More
+from .narrow import Narrower
+from .notes import Reader, _Entry
+from .places import Member
+from .words import root
+
+NAME = "cache_dxcodes.bin"
+_MAGIC = b"CMUHDX1\n"
+_KINDS = {(kind.__module__, kind.__qualname__): kind for kind in (Narrower, More, _Entry, Member)}
+_READER, _BOOK, _SEARCH = "reader", "book", "search"
+
+
+class _Loader(pickle.Unpickler):
+    def find_class(self, module: str, name: str) -> Any:
+        if kind := _KINDS.get((module, name)):
+            return kind
+        raise pickle.UnpicklingError(f"{module}.{name}")
+
+
+def _key() -> str:
+    """這一版的雜湊；讀不到程式檔時是空的（不存也不讀）。"""
+    files = sorted(Path(__file__).parent.glob("*.py"))
+    whole = hashlib.sha256(sys.version.encode())
+    for file in files:
+        whole.update(file.name.encode() + b"\0" + file.read_bytes())
+    return whole.hexdigest() if files else ""
+
+
+def _part(path: str, name: str, key: str) -> dict[str, Any]:
+    with open(path, "rb") as file:
+        if file.read(len(_MAGIC)) != _MAGIC:
+            raise ValueError("格式不同")
+        head = json.loads(file.readline())
+        if head["key"] != key:
+            raise ValueError("版本不同")
+        start, size, digest = head["parts"][name]
+        file.seek(start, io.SEEK_CUR)
+        raw = file.read(size)
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("內容不完整")
+    return _Loader(io.BytesIO(raw)).load()
+
+
+def _save(path: str, key: str, reader: dict[str, Any], book: Book) -> None:
+    whole = vars(book)
+    parts = {_READER: reader, _BOOK: {name: value for name, value in whole.items() if name not in Book.FOR_SEARCH},
+             _SEARCH: {name: whole[name] for name in Book.FOR_SEARCH}}
+    packed = {name: pickle.dumps(part, 5) for name, part in parts.items()}
+    where, start = {}, 0
+    for name, raw in packed.items():
+        where[name] = (start, len(raw), hashlib.sha256(raw).hexdigest())
+        start += len(raw)
+    handle, temporary = tempfile.mkstemp(prefix=f".{NAME}.", suffix=".tmp", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(handle, "wb") as file:
+            file.write(_MAGIC + json.dumps({"key": key, "parts": where}).encode() + b"\n")
+            for raw in packed.values():
+                file.write(raw)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+
+
+def _fresh(path: str, key: str) -> tuple[Reader, Book]:
+    book = Book()
+    reader = Reader(book)
+    state = dict(vars(reader))
+    book.prepare()
+    if key:
+        try:
+            _save(path, key, state, book)
+        except Exception:                       # 磁碟滿了、沒有權限、另一支程式正在用：下次再存
+            logging.warning("[診斷碼] 整理好的資料沒有存成檔案", exc_info=True)
+    root.cache_clear()                          # 整理時記住的十幾萬個字，之後用不到這麼多
+    return reader, book
+
+
+def reader(folder: str) -> Reader:
+    """判讀病歷用的字典。`folder`：放檔案的資料夾。"""
+    path, key = os.path.join(folder, NAME), _key()
+    try:
+        made = Reader.__new__(Reader)
+        vars(made).update(_part(path, _READER, key))
+        return made
+    except Exception as reason:
+        logging.info("[診斷碼] 重新整理資料（%s）", type(reason).__name__)
+        return _fresh(path, key)[0]
+
+
+def book(folder: str) -> Book:
+    """整本代碼；搜尋用的表等第一次搜尋才讀。"""
+    path, key = os.path.join(folder, NAME), _key()
+    try:
+        made = Book.__new__(Book)
+        vars(made).update(_part(path, _BOOK, key))
+    except Exception as reason:
+        logging.info("[診斷碼] 重新整理資料（%s）", type(reason).__name__)
+        return _fresh(path, key)[1]
+
+    def later() -> dict[str, Any]:
+        try:
+            return _part(path, _SEARCH, key)
+        except Exception:
+            logging.info("[診斷碼] 搜尋的資料要重新整理")
+            whole = _fresh(path, key)[1]
+            return {name: vars(whole)[name] for name in Book.FOR_SEARCH}
+
+    made.later = later
+    return made

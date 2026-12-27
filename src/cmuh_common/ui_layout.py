@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import tkinter as tk
+from collections.abc import Callable, Sequence
 from tkinter import ttk
 from typing import Any
 
@@ -235,6 +236,40 @@ class ScrollArea(ttk.Frame):
             if child.winfo_class() not in ("Treeview", "Text", "Listbox", "TCombobox", "TSpinbox"):
                 child.bind("<MouseWheel>", self.wheel)
                 self.follow_wheel(child)
+
+
+class SaveBar(ttk.Frame):
+    """每支程式同一個規則：有修改才出現「儲存」，沒修改就只說都存好了。
+
+    `more`：另外的按鈕（文字、要做的事），排在「儲存」後面。
+    """
+
+    SAVED, CHANGED = "設定都已儲存", "有修改還沒儲存"
+
+    def __init__(self, parent: tk.Misc, save: Callable[[], object], discard: Callable[[], object],
+                 more: Sequence[tuple[str, Callable[[], object]]] = ()) -> None:
+        super().__init__(parent)
+        self._buttons = ttk.Frame(self)
+        ttk.Button(self._buttons, text="儲存", style="Primary.TButton", command=save).pack(side="left")
+        for text, act in (*more, ("捨棄修改", discard)):
+            ttk.Button(self._buttons, text=text, command=act).pack(side="left", padx=(px(self, 8), 0))
+        self.note = ttk.Label(self, padding=0)
+        self.note.pack(side="left")
+        # 高度固定，按鈕出現時上面的內容不會跳動
+        self.configure(height=self._buttons.winfo_children()[0].winfo_reqheight())
+        self.pack_propagate(False)
+        self.changed: bool | None = None
+        self.show(False)
+
+    def show(self, changed: bool) -> None:
+        if changed == self.changed:
+            return
+        self.changed = changed
+        self.note.configure(text=self.CHANGED if changed else self.SAVED, foreground=theme.NEAR.ink if changed else theme.MUTED)
+        if changed:
+            self._buttons.pack(side="left", before=self.note, padx=(0, px(self, 14)))
+        else:
+            self._buttons.pack_forget()
 
 
 class SidePages(ttk.Frame):

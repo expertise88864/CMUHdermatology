@@ -240,6 +240,7 @@ _CLASSIFIED = {
     "add_clerk_batch": "narrow-mutator",
     "delete_clinic_template_entry": "stable-identity",
     "set_cell": "desired-state", "set_lock": "desired-state",
+    "set_cells": "identity-guarded",  # 帶著「現在應該是誰」；別台電腦改過就整批不寫
     "set_day_lock": "desired-state", "set_week_color": "desired-state",
     "set_biopsy_person": "desired-state", "set_clinic_closed": "desired-state",
     "accept_solution": "identity-guarded",

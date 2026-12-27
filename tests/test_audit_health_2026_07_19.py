@@ -243,7 +243,7 @@ def test_startup_and_daily_checks_wired():
 
 def test_settings_ui_shows_audit_health():
     src = inspect.getsource(main.AutomationApp._build_canary_settings)
-    assert "_audit_health_var" in src and "檢查稽核帳本" in src, \
+    assert "_audit_health_var" in src and "檢查紀錄" in src, \
         "設定頁應顯示稽核健康狀態(遺失/毀損不可只留在 log 靜默)"
     btn_src = inspect.getsource(main.AutomationApp._check_audit_health_ui)
     assert "bg_executor.submit" in btn_src, "健康檢查是同步檔案 IO,不可在 UI 緒直接跑"

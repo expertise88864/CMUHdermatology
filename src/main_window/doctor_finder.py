@@ -88,4 +88,4 @@ class DoctorFinder(ttk.Frame):
         self._add(doctor.code, doctor.name)
         self.query.set("")
         self.search()
-        self.note.configure(text=f"已加入 {doctor.name}。按「儲存所有設定」後，月曆就會開始查。")
+        self.note.configure(text=f"已加入 {doctor.name}。按「儲存」後，月曆就會開始查。")

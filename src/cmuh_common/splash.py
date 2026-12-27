@@ -11,6 +11,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
+from cmuh_common import ui_theme as theme
 from cmuh_common.platform_win import (
     MonitorRect,
     get_preferred_monitor_rect,
@@ -78,19 +79,19 @@ class StartupSplash:
             self._geom = (x, y, w, h)   # 記住位置,close() 後強制重繪此區消除白框殘影
 
             # 邊框 + 主題色 frame
-            outer = tk.Frame(top, bg="#005A9C")
+            outer = tk.Frame(top, bg=theme.TODAY)
             outer.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
             inner = tk.Frame(outer, bg="#FFFFFF")
             inner.pack(fill=tk.BOTH, expand=True, padx=2, pady=2)
 
             tk.Label(inner, text=self._title,
                      font=("Microsoft JhengHei UI", 14, "bold"),
-                     fg="#005A9C", bg="#FFFFFF").pack(pady=(18, 6))
+                     fg=theme.TODAY, bg="#FFFFFF").pack(pady=(18, 6))
 
             self._label_var = tk.StringVar(value=self._text)
             tk.Label(inner, textvariable=self._label_var,
                      font=("Microsoft JhengHei UI", 10),
-                     fg="#555555", bg="#FFFFFF").pack(pady=(0, 8))
+                     fg=theme.MUTED, bg="#FFFFFF").pack(pady=(0, 8))
 
             pb = ttk.Progressbar(inner, mode="indeterminate", length=320)
             pb.pack(pady=(0, 12))

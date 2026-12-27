@@ -55,8 +55,20 @@ elif which == "clock":
     week = {f"{day}_{time}": time in ("am_in", "pm_out") and day != "sat"
             for day in ("mon", "tue", "wed", "thu", "fri", "sat")
             for time in ("am_in", "midday_in", "midday_out", "pm_out", "eve_out")}
-    r = m.ClockApp([{"username": name, "password": "example", "schedule": week} for name in ("A12345", "B23456")])
+    accounts = [{"username": name, "password": "example", "schedule": week} for name in ("A12345", "B23456")]
+    m.ClockApp._refresh_home = lambda self: None
+    r = m.ClockApp(accounts)
+    from datetime import datetime
+
+    from cmuh_common.clock_glance import today
+
+    monday = {"date": "2026-12-28", "clock_done": [["mon_am_in", "A12345"], ["mon_am_in", "B23456"]],
+              "clicks": [["mon_am_in", "A12345", "2026-12-28T07:33:10", 1], ["mon_am_in", "B23456", "2026-12-28T07:34:02", 1]]}
+    r.home.show(today(accounts, monday, datetime(2026, 12, 28, 9, 20), {name: end for name, (_s, end) in m.VALIDATION_WINDOWS.items()}))
     pages(r, "clock")
+    r.pages.open("帳號與時間")
+    r.schedule_vars["sat_am_in"].set(True)
+    shot(r, "clock_changed")
 elif which == "duty":
     from datetime import datetime
 
@@ -210,12 +222,13 @@ elif which == "choose":
     from datetime import date
 
     from dxcodes.book import Book
+    from dxcodes.finer import Finer
     from dxcodes.notes import Reader
     from dxcodes.search import Search
     from main_window.diagnosis_fill import Chooser, Option, aside, options
 
     book = Book()
-    reader, engine = Reader(book), Search(book)
+    reader, engine, finer = Reader(book), Search(book), Finer(book)
     reading = reader.sort_out("PH: no DM, HBV/HCV, CAD s/p PCI. HTN(+), CKD stage 3", "(2026/12/20) A: psoriasis, IH over left cheek, drug-induced eczema",
                               today=date(2026, 12, 23))
     real = [*options([("", "")] * 6, reading.found, lambda _code: ""), *aside(reading)]
@@ -237,11 +250,17 @@ elif which == "choose":
     many = [Option(f"L{n}.0", "較早的診斷", "…", None, False, f"問題 {n}", "2026/10/01") for n in range(60, 74)]
     for name, some in (("choose_sorted", real), ("choose_refused", real), ("choose_few", old + first[:2]), ("choose", old + first + more + rest), ("choose_open", old + first + more + rest),
                        ("choose_many", old + first + more + many + rest), ("choose_search", old + first + rest), ("choose_added", old + first + rest),
-                       ("choose_none", old), ("choose_old", past), ("choose_old_open", past)):
+                       ("choose_none", old), ("choose_old", past), ("choose_old_open", past),
+                       ("choose_finer", old + first + more + rest), ("choose_finer_deep", old + first + more + rest), ("choose_finer_done", old + first + more + rest)):
         c = Chooser(r, ui_theme.Fonts(r), some, engine,
                     ("病歷裡的診斷都已經輸入了", "乾癬 L40.9") if name == "choose_none" else
                     ("近三個月的診斷都已經輸入了", "皮膚炎 L30.9。較早的收在下面，點開可以選。") if name == "choose_old" else
-                    ("近三個月的病歷裡沒有找到診斷", "下面是較早的診斷，需要的再勾。") if name == "choose_old_open" else ("", ""), name == "choose_old_open")
+                    ("近三個月的病歷裡沒有找到診斷", "下面是較早的診斷，需要的再勾。") if name == "choose_old_open" else ("", ""), name == "choose_old_open", finer)
+        if name.startswith("choose_finer"):
+            links = [one for one in every(c.window) if str(one.cget("text") if one.winfo_class() == "Label" else "") == "再選細一點"]
+            links[-1 if name == "choose_finer_deep" else 0].invoke()
+            if name != "choose_finer":
+                c._panel[1].choose(4 if name == "choose_finer_deep" else 3)
         if name in ("choose_open", "choose_many"):
             next(one for one in every(c.window) if one.winfo_class() == "TButton" and str(one.cget("text")).startswith("顯示較早")).invoke()
         if name == "choose_refused":

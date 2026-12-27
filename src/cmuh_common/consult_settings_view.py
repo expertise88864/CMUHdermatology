@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import ui_theme as theme, ui_widgets
 from .consult_home import ConsultHome
-from .ui_layout import SidePages, card, open_window, px, row, section
+from .ui_layout import SaveBar, SidePages, card, open_window, px, row, section
 
 #: 幾分鐘查一次。下限和讀設定檔時相同（見 `load_config`）
 INTERVAL = (2, 120)
@@ -24,7 +24,8 @@ class ConsultSettingsView:
 
         def _close(self) -> None: ...
         def _export_runtime_summary(self) -> None: ...
-        def _save_and_close(self) -> None: ...
+        def _discard(self) -> None: ...
+        def _save_settings(self) -> None: ...
         def _run_now(self) -> None: ...
         def _test_run(self) -> None: ...
 
@@ -40,12 +41,12 @@ class ConsultSettingsView:
         status = pages.add("執行狀況", scroll=False)
         self.home = ConsultHome(home)
         self.home.pack(fill="x")
-        saving, asking = self._footers = ttk.Frame(pages.footer), ttk.Frame(pages.footer)
-        ttk.Button(saving, text="儲存並關閉", style="Primary.TButton", command=self._save_and_close).pack(side="left")
-        ttk.Button(saving, text="儲存並立刻查一次", command=self._test_run).pack(side="left", padx=px(window, 8))
-        ttk.Button(asking, text="立刻查一次", style="Primary.TButton", command=self._run_now).pack(side="left")
+        self.saving = SaveBar(pages.footer, self._save_settings, self._discard, (("儲存並立刻查一次", self._test_run),))
+        self._asking = ttk.Button(pages.footer, text="立刻查一次", style="Primary.TButton", command=self._run_now)
         self.note = ttk.Label(pages.footer, style="Note.TLabel")
         self.note.pack(side="right", padx=px(window, 4))
+        self._loaded_fields: tuple | None = None
+        self._checking: str | None = None
         pages.current.trace_add("write", lambda *_a: self._show_footer())
         self._build_accounts(accounts, primary_failures)
         pages.open("首頁" if self.cfg.get("username") else "登入帳號")       # 第一次用要先填帳號
@@ -54,13 +55,46 @@ class ConsultSettingsView:
         self._build_schedule(schedule)
         self._build_trigger(trigger)
         self._build_status(status)
+        for var in self._fields():
+            var.trace_add("write", lambda *_a: self._changed())
+        self._loaded_fields = self._filled()
+
+    def _fields(self) -> tuple[tk.Variable, ...]:
+        return (self.user_var, self.pass_var, self.bak_user_var, self.bak_pass_var, self.enabled_var, self.interval_var, self.quiet_start_var,
+                self.quiet_end_var, self.email_trigger_var, self.email_trigger_kw_var)
+
+    def _filled(self) -> tuple:
+        """畫面上填的內容，照原樣；填錯的數字也算修改。"""
+        return tuple(var.get() for var in self._fields()), tuple(self.rcp_list.get(0, tk.END))
+
+    def _edited(self) -> bool:
+        return self._loaded_fields is not None and self._filled() != self._loaded_fields
+
+    def _put_back(self, filled: tuple) -> None:
+        values, addresses = filled
+        for var, value in zip(self._fields(), values, strict=True):
+            var.set(value)
+        self.rcp_list.delete(0, tk.END)
+        self.rcp_list.insert(tk.END, *addresses)
+        self.rcp_note.configure(text="")
+        self._changed()
+
+    def _changed(self) -> None:
+        """欄位有變動；連續變動只比對一次。"""
+        if self._checking is None:
+            self._checking = self.pages.after_idle(self._show_footer)
 
     def _show_footer(self) -> None:
-        """首頁沒有東西要存，只放「立刻查一次」。"""
-        saving, asking = self._footers
-        at_home = self.pages.current.get() == "首頁"
-        (saving if at_home else asking).pack_forget()
-        (asking if at_home else saving).pack(side="left")
+        """有修改時哪一頁都看得到儲存列；沒修改時首頁放「立刻查一次」，要填資料的頁說已經存好。"""
+        self._checking = None
+        page, changed = self.pages.current.get(), self._edited()
+        self.saving.show(changed)
+        self._asking.pack_forget()
+        self.saving.pack_forget()
+        if changed or page not in ("首頁", "執行狀況"):
+            self.saving.pack(side="left", fill="x", expand=True)
+        elif page == "首頁":
+            self._asking.pack(side="left")
 
     def _text(self, key: str, default: Any = "") -> tk.StringVar:
         return tk.StringVar(self._window, str(self.cfg.get(key, default)))
@@ -117,11 +151,13 @@ class ConsultSettingsView:
         if not problem:
             self.rcp_list.insert(tk.END, address)
             self.rcp_entry.delete(0, tk.END)
+            self._changed()
 
     def _del_rcp(self) -> None:
         chosen = self.rcp_list.curselection()
         if chosen:
             self.rcp_list.delete(chosen[0])
+            self._changed()
         self.rcp_note.configure(text="" if chosen else "請先在清單裡選一位。")
 
     def _build_schedule(self, page: ttk.Frame) -> None:

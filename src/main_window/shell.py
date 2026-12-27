@@ -31,7 +31,7 @@ PANEL_BESIDE = 1240
 STALE_AFTER_SEC = 3.5 * 3600
 RETRY_STALE_MINUTES = 10        # 沒查成功的醫師隔多久再查一次
 RETRY_AT_MOST = 3
-#: 月曆那一頁，頁首要有週次、更新時間和「整理人數」
+#: 月曆那一頁，頁首要有週次、更新時間和「立即更新」
 _HOME_PAGE = "總覽"
 #: 第一次打開最慢的三頁；沒有人在用電腦時先建好。其他頁一建立就會查詢或讀設定檔，等真的打開才建
 PREPARED_PAGES = ("接駁車資訊", "小工具", "休閒模式")
@@ -153,7 +153,7 @@ class ShellMixin:
                                     padx=0, pady=0)
         self._page_title.pack(side="left")
         self.week_choice = WeekChoice(bar, fonts, lambda start: self._show_weeks(start))
-        self.refresh_button = theme.button(bar, "整理人數", lambda: self._trigger_refresh(is_manual=True))
+        self.refresh_button = theme.button(bar, "立即更新", lambda: self._trigger_refresh(is_manual=True))
         self._data_words = ""
         self._data_time = tk.Label(bar, font=fonts.get(13), background=theme.SURFACE, foreground=theme.MUTED)
         # 高度固定，換頁時內容才不會上下跳
@@ -322,7 +322,7 @@ class ShellMixin:
                 for code in ("main", *_EXT_BRANCH_DISPLAY_SUFFIX) if code in codes]
 
     def _show_progress(self, done: int, total: int) -> None:
-        """更新時寫在按鈕旁邊，按了「整理人數」就看得到做到哪裡；結束後換回更新時間。"""
+        """更新時寫在按鈕旁邊，按了「立即更新」就看得到做到哪裡；結束後換回更新時間。"""
         self._write_data_time(f"更新中 {done}/{total}", theme.MUTED)
 
     def _write_data_time(self, words: str, ink: str) -> None:

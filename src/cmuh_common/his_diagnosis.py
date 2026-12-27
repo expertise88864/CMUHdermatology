@@ -194,6 +194,11 @@ def not_shown(chart: Chart, codes: Sequence[str]) -> list[str]:
     return [code for code in codes if not any(_same(code, one) for one in there)]
 
 
+def dotted(code: str) -> str:
+    """HIS 裡的 ICD-10 有時沒有小數點：L309 → L30.9。"""
+    return f"{code[:3]}.{code[3:]}" if len(code) > 3 and code[3] != "." else code
+
+
 def _same(one: str, other: str) -> bool:
     return one.replace(".", "").strip().upper() == other.replace(".", "").strip().upper()
 

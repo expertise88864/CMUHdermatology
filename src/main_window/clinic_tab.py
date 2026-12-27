@@ -1653,9 +1653,9 @@ class ClinicTabMixin:
             self.force_refresh_clinic_lights()
             self._show_notice(f"已清除 {doc_name} 的統計", "從現在開始重新計算。", auto_close_ms=10_000,
                               action=("復原", lambda: self.restore_clinic_stats(cleared)))
-        except Exception as e:
+        except Exception:
             logging.exception("清除統計失敗")
-            messagebox.showerror("沒有清除", f"清除統計時發生錯誤：\n{e}\n\n請再試一次；還是不行的話請看「設定」的「系統日誌」。")
+            messagebox.showerror("沒有清除", "請再試一次；還是不行的話請看「設定」的「系統日誌」。")
 
     @staticmethod
     def _read_clinic_history(path: str) -> list:
@@ -1679,9 +1679,9 @@ class ClinicTabMixin:
                 tracker = self.clinic_trackers.get(cleared["tracker"])
                 if tracker is not None and cleared["kept"] is not None:
                     restore_statistics(tracker, cleared["kept"])
-        except Exception as e:
+        except Exception:
             logging.exception("復原統計失敗")
-            messagebox.showerror("沒有復原", f"復原統計時發生錯誤：\n{e}\n\n可以到「門診動態」的時段選單再試一次。")
+            messagebox.showerror("沒有復原", "可以到「門診動態」的時段選單再試一次。")
             return
         logging.info("統計已復原（近一個月 %d 筆）", len(cleared["history"]))
         self.force_refresh_clinic_lights()

@@ -7,12 +7,13 @@ from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
 from . import ui_theme as theme, ui_widgets
-from .ui_layout import SidePages, card, open_window, px, row, section
+from .clock_glance import SLOTS
+from .clock_home import ClockHome
+from .ui_layout import SaveBar, SidePages, card, open_window, px, row, section
 
 ADD_NEW_ACCOUNT_TEXT = "＋ 新增帳號"
 _DAYS = (("mon", "一"), ("tue", "二"), ("wed", "三"), ("thu", "四"), ("fri", "五"), ("sat", "六"))
-_TIMES = (("am_in", "早班", "07:31 起"), ("midday_in", "午上", "12:30 起"), ("midday_out", "午下", "12:00 起"),
-          ("pm_out", "午退", "17:00 起"), ("eve_out", "晚退", "21:00 起"))
+_TIMES = tuple((slot, name, f"{start:%H:%M} 起") for slot, name, start in SLOTS)
 
 
 class ClockSettingsView:
@@ -40,12 +41,20 @@ class ClockSettingsView:
         self.schedule_vars = {f"{day}_{time}": tk.BooleanVar(window) for day, _n in _DAYS for time, _t, _s in _TIMES}
         self.store_page_source_var = tk.BooleanVar(window, store_page_source)
         self.runtime_summary_var = tk.StringVar(window, "正在讀取這台電腦的紀錄…")
+        home = pages.add("首頁")
         accounts, status, debug = pages.add("帳號與時間", scroll=False), pages.add("執行狀況", scroll=False), pages.add("排查問題")
+        self.home = ClockHome(home)
+        self.home.pack(fill="x")
+        ttk.Button(pages.footer, text="關閉視窗，開始自動打卡", command=self.save_and_bg).pack(side="right")
+        self.note = ttk.Label(pages.footer, text="視窗開著時不會打卡", style="Note.TLabel")
+        self.note.pack(side="right", padx=px(window, 10))
+        self.saving = SaveBar(pages.footer, self.save_account, lambda: self._choose(self._chosen))
+        self._checking: str | None = None
         self._build_accounts(accounts)
-        ttk.Button(pages.footer, text="儲存並開始自動打卡", style="Primary.TButton", command=self.save_and_bg).pack(side="left")
-        self.note = ttk.Label(pages.footer, text="會關閉這個視窗，在背景執行。", style="Note.TLabel")
-        self.note.pack(side="left", padx=px(window, 10))
-        pages.open("帳號與時間")
+        pages.current.trace_add("write", lambda *_a: self._show_changes())
+        for var in (self.user_var, self.pass_var, *self.schedule_vars.values()):
+            var.trace_add("write", lambda *_a: self._changed())
+        pages.open("首頁" if self.accounts else "帳號與時間")       # 第一次用要先填帳號
         self.populate_listbox()
         self._choose(1 if self.accounts else 0)
         window.update_idletasks()          # 先讓人看到第一頁，再做還沒打開的幾頁
@@ -92,10 +101,22 @@ class ClockSettingsView:
 
         buttons = ttk.Frame(right)
         buttons.pack(anchor="w", pady=(px(page, 14), 0))
-        ttk.Button(buttons, text="儲存這個帳號", command=self.save_account).pack(side="left")
-        ttk.Button(buttons, text="刪除這個帳號", command=self.delete_account).pack(side="left", padx=px(page, 8))
-        self.saved_note = ttk.Label(buttons, style="Note.TLabel")
-        self.saved_note.pack(side="left")
+        ttk.Button(buttons, text="刪除這個帳號", command=self.delete_account).pack(side="left")
+
+    def _changed(self) -> None:
+        """欄位有變動；連續變動只比對一次。"""
+        if self._checking is None:
+            self._checking = self.pages.after_idle(self._show_changes)
+
+    def _show_changes(self) -> None:
+        """有修改時哪一頁都看得到儲存列；沒修改時只有「帳號與時間」說已經存好。"""
+        self._checking = None
+        changed = self._edited()
+        self.saving.show(changed)
+        if changed or self.pages.current.get() == "帳號與時間":
+            self.saving.pack(side="left", fill="x", expand=True)
+        else:
+            self.saving.pack_forget()
 
     def _show_password(self) -> None:
         self.pass_entry.configure(show="" if self.show_pass_var.get() else "●")
@@ -118,8 +139,8 @@ class ClockSettingsView:
         self._show_password()
         for key, var in self.schedule_vars.items():
             var.set(account.get("schedule", {}).get(key, False))
-        self.saved_note.configure(text="")
         self._as_loaded = self._form()
+        self._changed()
 
     def _form(self) -> dict[str, Any]:
         return {"username": self.user_var.get().strip(), "password": self.pass_var.get(),

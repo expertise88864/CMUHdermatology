@@ -60,10 +60,11 @@ def _older_specialties() -> object:
 
 def main() -> int:
     from cmuh_common.logging_setup import setup_logging
-    from cmuh_common.paths import get_conf_path, get_log_path
+    from cmuh_common.paths import get_conf_path, get_log_path, get_settings_dir
     from cmuh_common.single_instance import INSTANCE_ALREADY_RUNNING, acquire_single_instance
     from cmuh_common.tk_exception import install_tk_exception_handler
     from cmuh_common.window_icon import apply_tk_window_icon
+    from dxcodes import saved
     from dxcodes.usage import Usage
     from dxcodes.window import TITLE, DiagnosisWindow
     setup_logging(get_log_path("diagnosis_codes.log"))
@@ -77,7 +78,8 @@ def main() -> int:
     except (OSError, tk.TclError):
         logging.debug("套用視窗圖示失敗", exc_info=True)
     try:
-        DiagnosisWindow(window, Usage(get_conf_path("diagnosis_codes.json"), older=_older_specialties()), copy_text)
+        DiagnosisWindow(window, Usage(get_conf_path("diagnosis_codes.json"), older=_older_specialties()), copy_text,
+                        lambda: saved.book(get_settings_dir()), lambda _book: saved.reader(get_settings_dir()))
     except Exception:
         logging.exception("[診斷碼] 開不起來")
         messagebox.showerror(TITLE, "診斷碼快查開不起來。請更新主程式後再試一次。")

@@ -29,9 +29,11 @@ _VISITS = (("A", "初期"), ("D", "後續"), ("S", "後遺症"), ("", "全部"))
 
 
 class DiagnosisWindow:
-    def __init__(self, window: tk.Tk, usage: Usage, copy: Callable[[str], bool], load: Callable[[], Book] = Book) -> None:
+    def __init__(self, window: tk.Tk, usage: Usage, copy: Callable[[str], bool], load: Callable[[], Book] = Book,
+                 read: Callable[[Book], Reader] = Reader) -> None:
         self.window, self._usage, self._to_clipboard = window, usage, copy
         self.book: Book | None = None
+        self._read = read
         self._group, self._place = "", "常用"           # 正在選部位的診斷；左邊的分類
         self._only: dict[str, frozenset[int]] = {}      # 搜尋時，部位診斷裡只有這幾列符合
         ui_widgets.install(window)
@@ -131,7 +133,7 @@ class DiagnosisWindow:
             return
         self._loaded.put(book)
         book.prepare()
-        self._reader = Reader(book)                 # 準備好之前（約一秒）先用一般的搜尋
+        self._reader = self._read(book)             # 準備好之前先用一般的搜尋
 
     def _wait(self) -> None:
         try:
