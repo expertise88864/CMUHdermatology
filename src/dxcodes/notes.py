@@ -241,8 +241,9 @@ _AFTER_IT = re.compile(r"\b(?:after|post|following|since)[\s-]+(?:an?\s+|recent\
 _THEN = re.compile(r"\s*(?:之?後|\d+\s*(?:天|週|周|個月)後)")
 _WHOLE_BODY = re.compile(r"M3[0-6]|D86|E80|Q8|D89")                  # 會有皮膚表現的全身性疾病
 _PLAN = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:P|plan|tx|treatment|處置|治療計[畫劃])\s*[:：]", re.I)
+_CARED = re.compile(r"I1[0-6]|E(?:0[89]|1[013])\.")                 # 高血壓、糖尿病的代碼
 #: 「HTN control」「DM med」「monitor BP for HTN」：在照顧這個病，但單靠這一句不當成診斷
-_CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(HTN|hypertension|(?:T[12])?DM|diabetes)\s+(?:diet\s+|sugar\s+|BP\s+)?(?:control|meds?\b|medicat|medicine|drugs?\b|pills?\b|f/u)"
+_CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(HTN|hypertension|(?:T[12])?DM|diabetes)\s+(?:diet\s+|sugar\s+|BP\s+)?(?:control|meds?\b(?:\s+refill)?|medicat\w*(?:\s+refill)?|medicine|drugs?\b|pills?\b|f/u)"
                    r"|(?:\b(?:monitor|check|recheck|measure|follow|control)\s+)?\b(?:BP|blood pressure|sugar|HbA1c)\s+(?:for|due to|d/t)\s+(HTN|hypertension|(?:T[12])?DM|diabetes)\b", re.I)
 _ASKING = re.compile(r"\s*(?:(?:A|imp(?:ression)?|dx)\s*[:：]\s*)?(?:r\s*/\s*o|rule[- ]?out|d/?dx|d/d|differential(?: diagnos[ei]s)?|suspect(?:ed)?|鑑別(?:診斷)?|疑似?|待排除)\s*[:：]?\s*", re.I)
 _OBJECTIVE = re.compile(r"\s*(?:O|PE|P/E|exam(?:ination)?|理學檢查)\s*[:：]", re.I)
@@ -1080,7 +1081,7 @@ class Reader:
         firm: set[tuple[date, str]] = set()                 # 哪一天、哪個代碼寫成確定的診斷，不是上面那種
         chosen: set[str] = set()                            # 寫在診斷欄的
         chosen_on: dict[str, date] = {}                     # 最近是哪一天寫在診斷欄的；全身性紅斑狼瘡這類，寫在有日期的病史裡也算
-        cared: list[tuple[date, str]] = []                  # 處置寫「HTN control」「DM med」的：病史寫了那個病才用得到
+        cared: list[tuple[date, str]] = []                  # 處置寫「HTN control」「DM med」的：病史寫了那個病才用得到；沒寫第幾型的是空的
         written_on: dict[str, date] = {}                    # 每個確定的診斷最近寫在哪一天
         own_place: set[str] = set()                         # 診斷欄的濕疹自己寫了部位
         examined: list[tuple[date, Finding]] = []           # 徵候欄（和「O:」後面）寫的
@@ -1129,9 +1130,10 @@ class Reader:
                         stages.append((day or undated, clause))
                     said = list(self._clause(clause, ticked, listed and numbered and not planned, today.year, field == PLAN and not planned, field == HISTORY, gone := [], vulva, settled, drained))
                     news += [(day, "") for _one in gone if day]           # 這一次寫的是「已經好了」：更早那幾次的不再先勾
-                    if (planned or field == PLAN) and (care := _CARE.search(clause)):          # 「r/o HTN, BP control」「no HTN med」不算：換成單純的病名再讀一次
-                        cared += [(day or undated, one.code[:2]) for one in self._clause(f"{clause[:care.start()]}for {care[1] or care[2]}{clause[care.end():]}", ticked, False, today.year, field == PLAN and not planned)
-                                  if one.code[:2] in ("I1", "E1") and not one.doubt and not one.unsure]
+                    if (planned or field == PLAN) and _CARE.search(clause):       # 「r/o HTN, BP control」「no HTN med」不算：換成單純的病名再讀一次
+                        plain = _CARE.sub(lambda care: f"for {care[1] or care[2]}", clause)
+                        cared += [(day or undated, one.code[:3] if re.search(r"T[12]DM|type\s*(?:[12]|I{1,2})\b", clause, re.I) else "") if one.code[0] == "E" else (day or undated, "I1")
+                                  for one in self._clause(plain, ticked, False, today.year, field == PLAN and not planned) if _CARED.match(one.code) and not one.doubt and not one.unsure]
                     told = field != PLAN and not listed and not numbered
                     described = told and all(one.doubt or _SIGNS.match(one.code) for one in said)
                     for one in said:
@@ -1238,7 +1240,7 @@ class Reader:
             always, others = ([one for one in group if (one.code, one.text) not in weak_ever] for group in (always, others))
             aside = [(day, one) for day, one in aside if one.doubt != DOUBTFUL or not _SIGNS.match(one.code) or (one.code, one.text) not in weak_ever]
         for day, kind in cared:
-            chosen_on |= {one.code: max(day, chosen_on.get(one.code, date.min)) for one in others if one.code[:2] == kind}
+            chosen_on |= {one.code: max(day, chosen_on.get(one.code, date.min)) for one in others if _CARED.match(one.code) and (one.code.startswith(kind) if kind else one.code[0] == "E")}
         this_visit_day = max((latest or date.min, *chosen_on.values()))
         this_time = {code for code, day in chosen_on.items() if day == this_visit_day}                                   # 這一次的診斷、處置寫到的
         rank = {one.code: (one.code in this_time, written_on.get(one.code, date.min)) for one in others}
