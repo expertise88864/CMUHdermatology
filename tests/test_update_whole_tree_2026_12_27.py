@@ -120,11 +120,13 @@ def test_a_version_another_program_still_uses_is_kept_until_it_closes(app):
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         assert other.stdout.readline().strip() == "held"
+        (used / f"{up._IN_USE_PREFIX}0").write_text("", encoding="ascii")           # 另一支已經結束的程式留下的登記,排在還開著的前面
+        os.utime(used, (1000, 1000))
         up._prune_old_versions(str(app), "2026.08.15.1", vp)
         assert (used / "src").is_dir() and not idle.exists()
+        assert os.path.getmtime(used) == 1000           # 清掉別人的登記,不可以讓舊版變成「最新」
         other.kill()                                    # 當掉也算結束:不可以留下假的登記
         other.communicate()
-        os.utime(used, (1000, 1000))
         up._prune_old_versions(str(app), "2026.08.15.1", vp)
         assert not used.exists()
     finally:

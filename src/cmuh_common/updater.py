@@ -1914,6 +1914,7 @@ def _hold_running_version() -> None:
 def _version_in_use(vroot: str) -> bool:
     """有沒有別支還開著的程式登記了這個版本。刪得掉的登記是已經結束的程式留下的。"""
     try:
+        before = os.stat(vroot)
         marks = [n for n in os.listdir(vroot) if n.startswith(_IN_USE_PREFIX)]
     except OSError:
         return True
@@ -1923,6 +1924,9 @@ def _version_in_use(vroot: str) -> bool:
         except FileNotFoundError:
             continue
         except OSError:
+            # 前面可能已經刪掉別支留下的登記:資料夾時間要還原,舊版才不會變成「最新」。
+            with contextlib.suppress(OSError):
+                os.utime(vroot, ns=(before.st_atime_ns, before.st_mtime_ns))
             return True
     return False
 

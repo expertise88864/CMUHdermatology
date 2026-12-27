@@ -49,8 +49,8 @@ def test_never_leaks_name_or_birthday():
     回傳值或告警文字裡。"""
     loc = pl.parse_banner(REAL)
     blob = json.dumps(loc, ensure_ascii=False) + pl.format_for_alert(loc)
-    for leak in ("測試甲", "呂", "冠愷", "0750101", "女", "42歲"):
-        assert leak not in blob, f"外流了:{leak}"
+    for leak in ("測試甲", "測", "試甲", "0750101", "女", "40歲"):
+        assert leak in REAL and leak not in blob, f"外流了:{leak}"
 
 
 def test_birthday_is_not_mistaken_for_chart_no():
