@@ -61,6 +61,8 @@ class NonogramWindow(PuzzleWindow):
         self._brush = None
 
     def resumed(self) -> None:
+        self.book.close()
+        self.picture, self.earned, self.fresh, self.shown = None, "", False, 0          # 上一題的圖不能留在這一題上
         self.recorded = False
 
     def started(self) -> bool:
@@ -124,7 +126,7 @@ class NonogramWindow(PuzzleWindow):
             self.mark(at[0] * self.game.w + at[1], 2)
 
     def hint(self) -> None:
-        if self.done_secs is None and self.game.hint() is not None:
+        if self.done_secs is None and not self.book.open and self.game.hint() is not None:
             self.touch()
             self._check()
 

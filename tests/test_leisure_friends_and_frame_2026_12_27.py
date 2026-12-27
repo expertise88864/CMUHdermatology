@@ -8,7 +8,7 @@ from PIL import ImageChops
 
 from cmuh_common import game_launcher, paths
 from cmuh_common.cards.deck import Card
-from cmuh_common.desk_pet import album, furniture, nest, rooms, sprites
+from cmuh_common.desk_pet import album, furniture, model, nest, rooms, sprites
 from cmuh_common.desk_pet import window as pet_window
 from cmuh_common.tablegames import dicepoker
 
@@ -156,5 +156,44 @@ def test_choosing_a_photo_changes_the_open_nest(pet, tk_root):
 
 
 def test_without_the_frame_there_is_no_button(pet):
+    del pet.state.album[1:]
     book = rooms.DexDialog(pet, "album")
     assert not book.hang.winfo_manager()
+
+
+def test_the_third_photo_gives_the_frame_at_once(pet):
+    """照片是動作之後才留的：滿三張時要馬上拿到相框，不必等下一次餵食。"""
+    del pet.state.album[2:]
+    pet.state.pets[0].stage = 4
+    pet._show_events([model.Event("bond", pet.state.pets[0].id, "", "5")])
+    assert len(pet.state.album) == 3 and pet.state.has("furniture", "album")
+
+
+def test_old_files_with_photos_have_the_frame(pet):
+    saved = pet.state.to_dict()
+    assert len(saved["album"]) == 3 and "album" not in saved["unlocked"]["furniture"]
+    assert model.state_from_dict(saved, date(2026, 12, 27), random.Random(1)).has("furniture", "album")
+
+
+@pytest.mark.parametrize("spot", [(0, 0), (0, 99), (999, 0), (999, 99)])
+def test_the_frame_can_hang_at_every_edge(pet, spot):
+    state = pet.state
+    state.unlocked["furniture"].append("album")
+    nest.put(state, "album")
+    nest.move(state, "album", *spot)
+    for scale in (2, 3):
+        image, _spans = nest.picture(state.nest, [], scale, frame=album.nest_frame(state, scale, furniture.DAY))
+        assert image.size == (furniture.ROOM_W * scale, furniture.ROOM_H * scale)
+
+
+def test_another_thing_on_the_same_spot_is_still_drawn(pet):
+    state = pet.state
+    state.nest["items"] = [["clock", 60, 30], ["album", 60, 30]]
+    frame = album.nest_frame(state, 3, furniture.DAY)
+    both, _ = nest.picture(state.nest, [], 3, frame=frame)
+    state.nest["items"] = [["album", 60, 30]]
+    alone, _ = nest.picture(state.nest, [], 3, frame=frame)
+    assert ImageChops.difference(both, alone).getbbox() is None         # 時鐘完全被相框蓋住，相框的位置和大小不變
+    state.nest["items"] = [["album", 60, 30], ["clock", 60, 30]]
+    above, _ = nest.picture(state.nest, [], 3, frame=frame)
+    assert ImageChops.difference(above, alone).getbbox() is not None

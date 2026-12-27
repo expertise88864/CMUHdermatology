@@ -650,7 +650,7 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
             st.pets.append(st.family.pop(0))
         else:
             st.pets.append(new_egg(st, today, rng))
+    st.album = album.clean(d.get("album"))                      # 有照片才有相框，要在 check_unlocks 前面
     check_unlocks(st, today)
     st.nest = nest.clean(d.get("nest"), st)
-    st.album = album.clean(d.get("album"))
     return st

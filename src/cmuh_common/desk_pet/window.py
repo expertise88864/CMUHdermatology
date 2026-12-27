@@ -1962,13 +1962,15 @@ class DeskPetController:
         self._clinic["pending"] = False
         self.mark()
 
-    def remember(self, events=()) -> None:
-        """值得留念的事：相簿多一張照片。"""
-        if album.keep(self.state, self.today(), events, model.effective_outfit):
-            self._dirty = True
+    def remember(self, events=()) -> list:
+        """值得留念的事：相簿多一張照片。照片夠多會拿到相框，回傳新拿到的東西。"""
+        if not album.keep(self.state, self.today(), events, model.effective_outfit):
+            return []
+        self._dirty = True
+        return model.check_unlocks(self.state, self.today())
 
     def _show_events(self, events) -> None:
-        self.remember(events)
+        events = [*events, *self.remember(events)]
         first = next(iter(self.views.values()), None)
         for e in events:
             if e.kind in ("fed", "info", "snack"):
@@ -2507,7 +2509,7 @@ class DeskPetController:
         events = model.record_game(self.state, kind, self.today(), counted=bool(info.get("counted")),
                                    level=str(info.get("level") or "")) + self.refresh_wins()
         self.mark()
-        self.remember(events)
+        events = [*events, *self.remember(events)]
         self.save()
         talker = self._talker()
         if self.state.hidden or talker is None:

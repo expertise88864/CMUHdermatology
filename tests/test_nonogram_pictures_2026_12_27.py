@@ -140,3 +140,48 @@ def test_an_old_random_puzzle_without_a_picture_still_ends(play, tk_root):
         play.game.marks[i] = 1 if on else 0
     play._check()
     assert play.picture is None and play.done_secs is not None and play.fx.pending
+
+
+# ── 做完一題之後，接回另一個大小做到一半的題目 ───────────────────────
+
+def _solve(w):
+    for i, on in enumerate(w.game.solution):
+        if on and w.game.marks[i] != 1:
+            w.mark(i, 1)
+    w.shown = 99
+    w.render()
+
+
+@pytest.mark.parametrize("other", ["r15", "r10"])
+def test_a_half_done_puzzle_comes_back_clean_after_a_solved_one(tk_root, tmp_path, other):
+    w = NonogramWindow(tk_root, records_path=str(tmp_path / "r.json"), store_path=str(tmp_path / "p.json"), rng=random.Random(2))
+    w.keep_progress(str(tmp_path / "saves.json"))
+    try:
+        w.start(other)
+        w.mark(0, 2)
+        half = list(w.game.solution)
+        w.start("d10")
+        _solve(w)
+        assert w.done_secs is not None and w.picture is not None
+        w.book.show()
+        w.switch_to(f"nonogram:{other}")
+        assert w.mode == other and list(w.game.solution) == half and w.game.marks[0] == 2
+        assert w.picture is None and not w.book.open and w.done_secs is None
+        x, y, cell, _cw, _ch = w._geom()
+        w.click_at(x + cell * 1.5, y + cell * .5)                       # 格子點得到
+        assert w.game.marks[1] == 1
+    finally:
+        w.close()
+
+
+def test_a_hint_does_nothing_behind_the_open_book(tk_root, tmp_path):
+    w = NonogramWindow(tk_root, records_path=str(tmp_path / "r.json"), store_path=str(tmp_path / "p.json"), rng=random.Random(2))
+    try:
+        w.book.show()
+        w.hint()
+        assert not w.game.hinted and not any(w.game.marks)
+        w.book._back()
+        w.hint()
+        assert w.game.hinted
+    finally:
+        w.close()
