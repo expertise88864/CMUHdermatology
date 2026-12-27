@@ -333,13 +333,18 @@ class Chooser:
 
         def picked(new: str, what: str) -> None:
             self._close_panel()
+            self._just_chosen = time.monotonic()
             same = next((m for m, row in enumerate(self._rows) if row.code == new and m != n), None)
             if same is not None:                                    # 清單裡已經有那個代碼：勾那一列，不要重複
-                if self._ticks[n].get():
+                stays = self._stays(n)
+                if self._ticks[n].get() and not stays:
                     self._ticks[n].set(False)
+                    if self._ticks[same].get():
+                        self._tick(n)                               # 空出一個位置
                 self._add(new, what)
+                if stays:
+                    self._say(f"清單裡已經有 {new}，原有的 {self._rows[n].code} 會留著")
                 return
-            self._just_chosen = time.monotonic()
             put(before._replace(code=new, name=what, was=before.code))
             if not self._ticks[n].get():
                 self._ticks[n].set(True)
@@ -476,6 +481,10 @@ class Chooser:
         new = sum(tick.get() for row, tick in zip(self._rows, self._ticks, strict=True) if row.place is None)
         return set([n for n, row in enumerate(self._rows) if row.place is not None and not self._ticks[n].get()][:new])
 
+    def _stays(self, n: int) -> bool:
+        """第 n 列是原有診斷，而且全部放得下：一定保留，不能取消。"""
+        return self._rows[n].place is not None and len(self._rows) <= MOST
+
     def _count(self) -> None:
         total = sum(tick.get() for tick in self._ticks)
         crowded = len(self._rows) > MOST
@@ -483,9 +492,8 @@ class Chooser:
                              + ("沒先勾的 r/o 和其他病史，需要時請自己勾。" if self._left_out else ""))
         self._total.configure(text=f"已勾 {total} 個，最多 {MOST} 個", foreground=theme.MUTED)
         full = total >= MOST and self._gives_way() is None
-        for row, tick, check in zip(self._rows, self._ticks, self._boxes, strict=True):
-            kept = row.place is not None and not crowded                 # 放得下就一定保留，不必選
-            check.state(["disabled" if kept or full and not tick.get() else "!disabled"])
+        for n, (tick, check) in enumerate(zip(self._ticks, self._boxes, strict=True)):
+            check.state(["disabled" if self._stays(n) or full and not tick.get() else "!disabled"])
         replaced = self._replaced()
         for n, word in self._codes.items():
             stays = "" if self._ticks[n].get() else "　會被取代" if n in replaced else "　沒有新的可換，會留著"
@@ -617,14 +625,15 @@ class DiagnosisFillMixin:
             return "近三個月的病歷裡沒有找到診斷" if older else "病歷裡沒有找到診斷", below or "皮膚科診斷只看三個月內和沒寫日期的。"
         if open_old:
             return "近三個月沒有找到皮膚科診斷", below
-        have = [ten for ten, _nine in chart.codes if ten]
+        have = [his_diagnosis.dotted(ten) for ten, _nine in chart.codes if ten]
         names = reader.names(have, book)
         return ("近三個月的" if older else "病歷裡的") + "診斷都已經輸入了", "、".join(f"{names[code]} {code}" for code in have) + ("。" + below if older else "")
 
     def _decide(self, chart: Chart, reading: Reading, note: tuple[str, str], open_old: bool) -> list[Option]:
         """讓醫師勾選。取消時回空的。"""
         assert self._note_reader is not None
-        rows = [*options(chart.codes, reading.found, self._note_reader.names([ten for ten, _nine in chart.codes if ten], self._whole_book()).__getitem__), *aside(reading)]
+        names = self._note_reader.names([his_diagnosis.dotted(ten) for ten, _nine in chart.codes if ten], self._whole_book())
+        rows = [*options(chart.codes, reading.found, names.__getitem__), *aside(reading)]
         return self._ask_which(rows, note, open_old) or []
 
     def _code_search(self) -> Search:

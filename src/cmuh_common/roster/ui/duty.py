@@ -10,6 +10,7 @@ import logging
 import os
 import threading
 import tkinter as tk
+from dataclasses import replace
 from datetime import date, timedelta
 from tkinter import filedialog, messagebox, ttk
 
@@ -748,6 +749,7 @@ class CalendarDutyTab(ttk.Frame):
         """這次改動多出哪些問題；沒有就什麼都不出現。`cells`、`next_month`：改之前的班、改之前下個月的問題。"""
         try:
             ctx = self.service.build_context(scope, self.app.ym)
+            ctx.locks = {x: str(cell["person"]) for x, cell in cells.items() if cell.get("locked")}       # 鎖的是改之前的人
             before = {x: cell["person"] for x, cell in cells.items()}
             after = {x: cell["person"] for x, cell in self._duty_cells(scope).items()}
             who = after.get(d)
@@ -778,8 +780,9 @@ class CalendarDutyTab(ttk.Frame):
             def label(one) -> str:
                 days = "、".join(f"{x.month}/{x.day}（{WEEKDAY_HEADERS[x.weekday()]}）" for x in one.give)
                 return f"和 {name(one.person)} 換 {days}" + ("" if one.same_points else "　點數不同")
+            free = replace(ctx, locks={x: mid for x, mid in ctx.locks.items() if x != d})           # 這一天已經決定要換人
             return [(label(one), lambda one=one: write(one.changes, "互換", {x: after.get(x) for x in one.changes}))
-                    for one in manual_check.swaps(ctx, before, d, who) if not later or d not in one.changes]
+                    for one in manual_check.swaps(free, before, d, who) if not later or d not in one.changes]
 
         actions = [("照改", self._close_notice), ("復原", undo)]
         if len(unit) > 1 and any(after.get(x) != who for x in unit) and not any(ctx.on_leave(who, x) for x in unit):

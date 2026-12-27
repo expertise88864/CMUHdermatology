@@ -90,6 +90,20 @@ def test_four_days_in_a_row_are_told(service):
     assert check.new_problems(ctx, three, {**three, date(2027, 3, 4): "R2"}) == ["乙 連續值班 4 天（3/1–3/4）"]
 
 
+def test_runs_on_other_days_are_not_mixed_up(service):
+    ctx, blank = _ctx(service), dict.fromkeys(DAYS, "")
+
+    def days(*some):
+        return {date(2027, 3, n): "R2" for a, b in some for n in range(a, b + 1)}
+
+    def said(before, after):
+        return [text for text in check.new_problems(ctx, {**blank, **before}, {**blank, **after}) if "連續值班" in text]
+    assert said(days((1, 5)), days((1, 5), (17, 20))) == ["乙 連續值班 4 天（3/17–3/20）"]            # 月初本來就有一串，不相干
+    assert said(days((1, 4), (15, 20)), days((1, 4), (15, 19))) == []                               # 六天變五天，是變好
+    assert said(days((1, 4), (6, 9)), days((1, 9))) == ["乙 連續值班 9 天（3/1–3/9）"]
+    assert said(days((1, 9)), days((1, 4), (6, 9))) == []
+
+
 def test_a_fixed_weekday_is_told(service):
     ctx = _ctx(service)
     ctx.members[0].fixed_weekday = 2
@@ -164,6 +178,30 @@ def test_the_card_offers_undo_and_the_month_is_as_before(tab, service):
     tab._set_cell_and_refresh(sunday, third, "r")                                # 同一格連點兩下，復原要回到最前面
     _buttons(tab._notice)["復原"].invoke()
     assert _duty(service) == before and tab._notice is None
+
+
+def test_a_locked_day_is_compared_with_who_it_was_locked_to(tab, service):
+    saturday, sunday = date(2027, 3, 13), date(2027, 3, 14)
+    owner = _duty(service)[sunday.isoformat()][0]
+    other = next(who for who in ("R1", "R2", "R3") if who != owner)
+    name = {"R1": "甲", "R2": "乙", "R3": "丙"}[owner]
+    for d in (saturday, sunday):
+        service.set_lock("r", YM, d, True)
+    tab._set_cell_and_refresh(sunday, other, "r")
+    said = " ".join(_buttons(tab._notice)).replace("\xa0", " ")
+    assert f"3/14 是鎖定：{name}" in said and "3/13–3/14 連休拆給不同人" in said
+    _buttons(tab._notice)["復原"].invoke()
+    assert _duty(service)[sunday.isoformat()] == (owner, True)
+
+
+def test_a_locked_weekday_still_offers_swaps(tab, service):
+    before = _duty(service)
+    day = next(d for d in DAYS if d.weekday() < 4 and check.swaps(service.build_context("r", YM), {date.fromisoformat(i): w for i, (w, _l) in before.items()}, d))
+    other = next(who for who in ("R1", "R2", "R3") if who != before[day.isoformat()][0])
+    service.set_lock("r", YM, day, True)
+    tab._set_cell_and_refresh(day, other, "r")
+    tab._notice.show_swaps()
+    assert any(text.startswith("和 ") for text in _buttons(tab._notice))
 
 
 def test_a_whole_weekend_can_be_given_at_once(tab, service):

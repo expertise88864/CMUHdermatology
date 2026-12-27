@@ -139,6 +139,48 @@ def test_a_code_without_its_dot_is_the_same_code() -> None:
     assert (row.code, row.name) == ("L30.9", "皮膚炎")
 
 
+def test_codes_without_dots_reach_the_chooser(book: Book) -> None:
+    from types import SimpleNamespace
+
+    from dxcodes.notes import Reader, Reading
+    from cmuh_common.his_diagnosis import dotted
+    shown: list[fill.Option] = []
+    reader = Reader(book)
+    program = SimpleNamespace(_note_reader=reader, _whole_book=lambda: book, _ask_which=lambda rows, *_more: shown.extend(rows))
+    chart = SimpleNamespace(codes=[("L309", ""), ("L40.0", ""), ("", "6929"), ("Z99", ""), ("", ""), ("", "")], texts=("eczema", "", ""))
+    reading = Reading([], [], [])
+    assert fill.DiagnosisFillMixin._decide(program, chart, reading, ("", ""), False) == []
+    assert [(row.code, bool(row.name)) for row in shown] == [("L30.9", True), ("L40.0", True), ("6929", False), ("Z99", False)]
+    assert dotted("Z99") == "Z99"
+    title, words = fill.DiagnosisFillMixin._nothing_new(chart, reader, book)
+    assert title == "病歷裡的診斷都已經輸入了" and "皮膚炎 L30.9" in words
+
+
+def test_an_existing_diagnosis_that_has_room_is_never_unticked(tk_root: tk.Tk, finer: Finer) -> None:
+    """原有兩個、只有三列：選細了剛好是另一個原有的，兩個都要留著。"""
+    first, second = fill.Option("L30.9", "皮膚炎", "", 0, True, fill.EXISTING), fill.Option("L30.0", "錢幣狀皮膚炎", "", 1, True, fill.EXISTING)
+    new = fill.Option("L40.0", "尋常性乾癬", "psoriasis", None, True, "問題 1")
+    window, links = _window(tk_root, finer, first, second, new)
+    links[0].invoke()
+    assert window._panel
+    window._panel[1].choose(1)
+    assert [tick.get() for tick in window._ticks] == [True, True, True] and "會留著" in window._total.cget("text")
+    window._accept()
+    assert window.answer and fill.plan([("L30.9", ""), ("L30.0", ""), *[("", "")] * 4], window.answer) == [(2, "L40.0")]
+
+
+def test_choosing_a_code_that_is_already_ticked_frees_a_place(tk_root: tk.Tk, finer: Finer) -> None:
+    others = [fill.Option(code, code, "", None, True, "問題 2") for code in ("L30.0", "L40.0", "L70.0", "B35.1", "L82.1")]
+    window, links = _window(tk_root, finer, ECZEMA._replace(ticked=True), *others, fill.Option("L63.9", "圓禿", "", None, False, "問題 3"))
+    assert window._boxes[6].instate(["disabled"])                                # 滿六個了
+    links[0].invoke()
+    assert window._panel
+    window._panel[1].choose(1)
+    assert [tick.get() for tick in window._ticks] == [False, True, True, True, True, True, False]
+    assert window._boxes[6].instate(["!disabled"])
+    window.close()
+
+
 def test_every_choice_has_a_name(finer: Finer, book: Book) -> None:
     for code in book.codes:
         if code[:3] in ("C43", "C44", "C49", "D04", "D48", "L30", "E11") and (start := finer.start(code)):

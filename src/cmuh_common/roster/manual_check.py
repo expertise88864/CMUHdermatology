@@ -134,7 +134,15 @@ def _long_runs(ctx: SolveContext, duty: Duty) -> list[Problem]:
 def _worse(old: Problem, new: Problem) -> bool:
     """13 班變 14 班是變多了；14 班變 13 班雖然還是太多，但比較好，不用提醒。"""
     return {"many": lambda: new.key[2] > old.key[2], "weekends": lambda: new.key[2] > old.key[2], "few": lambda: new.key[2] < old.key[2],
-            "run": lambda: new.key[3] > old.key[3]}.get(str(new.key[0]), lambda: False)()
+            }.get(str(new.key[0]), lambda: False)()
+
+
+def _longer_run(old: list[Problem], new: Problem) -> bool:
+    """連續值班：和改之前重疊的那幾串比，變長了才算；別的日子本來就有的一串不相干。"""
+    _kind, who, last, n = new.key
+    first = last - timedelta(days=n - 1)
+    return all(n > other.key[3] for other in old
+               if other.key[:2] == ("run", who) and other.key[2] >= first and other.key[2] - timedelta(days=other.key[3] - 1) <= last)
 
 
 def new_problems(ctx: SolveContext, before: Duty, after: Duty) -> list[str]:
@@ -143,7 +151,11 @@ def new_problems(ctx: SolveContext, before: Duty, after: Duty) -> list[str]:
     keys = {one.key for one in old}
     out = []
     for one in problems(ctx, after):
-        same = [other for other in old if other.key[:2] == one.key[:2]] if one.key[0] in ("many", "weekends", "few", "run") else []
+        if one.key[0] == "run":
+            if _longer_run(old, one):
+                out.append(one.text)
+            continue
+        same = [other for other in old if other.key[:2] == one.key[:2]] if one.key[0] in ("many", "weekends", "few") else []
         if one.key not in keys and (not same or any(_worse(other, one) for other in same)):
             out.append(one.text)
     return out
