@@ -32,14 +32,18 @@ _SHOWS = r"(?:[:：=]|\b(?:show(?:s|ed)|reveal(?:s|ed)|prove[dn]|disclosed|repor
 _REPORT = r"(?:(?:skin|punch|excisional|shave)\s+)?(?:patho?(?:logy|logical|logic)?|biopsy|HP|frozen)\b[^,，;；。:：\n]{0,24}?" + _SHOWS + ")"
 #: 後面的「.」不是句點的縮寫（vs.、Rt.）、項目編號（1.）
 _NOT_A_STOP = "".join(rf"(?<!\b{word})" for word in ("vs", "rt", "lt", "st", "ca", r"v\.s", "susp", "prob", "poss", "pulm", "seb", "chr", "bil", "[A-Z]", r"\d", r"\d\d"))
+#: 「DM type 1. HTN」「CKD 3、HTN」：數字是第幾型、第幾期，不是下一項的編號
+_NOT_AN_ITEM = "".join(rf"(?<!\b{word} )" for word in ("type", "stage", "grade", "class", "phase", "ckd", "cin", "vin", "st", "gr", "no", "fc"))
 CLAUSE = re.compile(rf"\n|;|；|。|{_NOT_A_STOP}\.(?=\s|$)"
                     r"|(?=(?<!tentative )(?<!pathologic )(?<!pathology )(?<!pathological )(?<!r/)\b(?:[SOAP]|imp|impression|dx|assessment|plan|ddx|d/d)\s*[:：])"
-                    r"|(?=(?<![\w.\-])\d{1,2}[.)]\s*[A-Za-z一-鿿])"
+                    rf"|(?={_NOT_AN_ITEM}(?<![\w.\-])\d{{1,2}}[.)]\s*[A-Za-z一-鿿])|(?<=\s)(?={_NOT_AN_ITEM}\d{{1,2}}、\s*[A-Za-z一-鿿])"
                     r"|(?=(?<!鑑別)(?<!臨床)(?<!病理)(?<!初步)(?<!別)(?:診斷|評估|病人|臆斷|處置)\s*[:：])"
                     rf"|(?<!\w)(?={_REPORT})|(?=(?:病理|切片)[^,，;；。:：\n]{{0,8}}?(?:[:：]|為|顯示|證實))", re.I)
 #: 病理、切片報告；後面寫的是結果
 PATHOLOGY = re.compile(rf"\s*(?:{_REPORT}|(?:病理|切片)[^,，;；。:：\n]{{0,8}}?(?:[:：]|為|顯示|證實))", re.I)
 NUMBERED = re.compile(r"\s*\d{1,2}[.)](?!\d)\s*")
+#: 項目編號的數字（「1. DM type 2」「A: 1、…」「#1 …」），不是第幾型、第幾期
+_ITEM = re.compile(r"(^\s*(?:(?:[A-Za-z]{1,12}|診斷|評估)\s*[:：]\s*)?[(（]?)\d{1,2}(?=[.)、）](?!\d))|((?<![\w])#\s?)\d{1,2}(?!\d)")
 LABEL = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:A|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
 #: 這一句只是接著上一句寫鑑別診斷；有編號就是另一個問題
 GOES_ON = re.compile(r"\s*(?:r\s*/\s*o\b|rule[\s-]?out\b|d/dx?\b|ddx\b|vs\b|versus\b|susp|鑑別|疑|待排除)", re.I)
@@ -69,6 +73,9 @@ _NOT_TO_COMMA = re.compile(r"\bnon[- ](?=(?:DM|HTN|diabet\w*|hypertensive)\b)|\b
 _NOT_TO_END = re.compile(r"\b(?:den(?:y|ies|ied)|ruled out|fam(?:il(?:y|ial))?\.?\s*(?:history|hist|hx|h/o|h)|f/?hx?)\b|\b(?:(?:grand)?(?:mother|father)|grand(?:ma|pa)|brother|sister|parents?|son|daughter|wife|husband|spouse|aunt|uncle|"
                          r"cousin|room-?mate|colleague|classmate|co-?worker|friend|caregiver|partner|boyfriend|girlfriend|neighbou?r|bro|sis|mom|mum|dad|cat|dog|pets?|kitten|puppy)(?:'s\b|\s*[:(]|\s+(?:has|had|have|with|also|got|died|passed|suffer\w*|(?:(?:is|was) )?diagnosed)\b)"
                          r"|否認|(?:已|可|陰性[,，]?|negative[,，]?|[(（]-[)）][,，]?)\s*(?:可|以|故)?排除|家族(?!性)|(?<!傳到)(?<!傳給)(?<!傳染)(?<!染給)(?:阿嬤|阿公|阿媽|伯父|伯伯|伯母|叔公|姨媽|姨丈|姑丈|嬸嬸|舅媽|[表堂][哥姊姐弟妹]|姐姐|孫子|孫女|公公|婆婆|岳[父母]|姪子|姪女|外甥|父親|母親|爸爸|媽媽|父母|哥哥|弟弟|姊姊|妹妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|家人|爺爺|奶奶|外公|外婆|祖父|祖母|阿姨|叔叔|舅舅|姑姑|看護|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居|朋友)也?(?:有|患|得)?|(?<![祖伯師])[父母]\s*(?=[:：(A-Za-z])|\b[FM]\s*[:：](?=.{0,60}\b[FM]\s*[:：])|(?:小孩|孩子|舅舅)(?=也|有|得|患|上週|最近|被)|[貓狗](?=身上|也|的)|[貓狗]\s*有|獸醫|寵物|(?:學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護中心|養護所|長照機構|機構|宿舍|軍中|部隊|公司|病房)[^,，;；]{0,6}(?:有|流行|爆發|多人|群聚)", re.I)
+#: 「否認糖尿病，有高血壓」「denies DM, has HTN」：否認到這裡為止。「with、history of」看不出是不是還在否認的那一串裡
+_STILL_HAS = re.compile(r"[,，;；]\s*(?:(?:and|but|他|她|病人|但|目前|現在|另外?|同時|本身)\s*)*(?:(?:有(?![無沒時])|患有|罹患)|(?:he |she |pt |patient )?has\b(?!\s+(?:no|not|never)\b))", re.I)
+_MAYBE_HAS = re.compile(r"[,，;；]\s*(?:and\s+)?(?:with|(?:past |medical )*(?:history|hx|h/o)(?: of)?)\b", re.I)
 _FAMILY = re.compile(r"fam(?:il(?:y|ial))?\b|f/?hx?|(?:grand)?(?:mother|father)|grand|brother|sister|parent|son|daughter|wife|husband|spouse|aunt|uncle|cousin|room|colleague|classmate|co-?worker|friend|caregiver|partner|boyfriend|girlfriend|neighbou?r|bro|sis|mom|mum|dad|[FM]\s*[:：]|小孩|孩子|舅|cat|dog|pet|kitten|puppy|[貓狗]|獸醫|寵物|學校|班上|幼兒園|幼稚園|托兒所|安養院|護理之家|養護|機構|宿舍|軍中|部隊|公司|病房|姑姑|照顧者|外傭|外勞|移工|男友|女友|伴侶|鄰居"
                      r"|家族|家人|阿嬤|阿公|阿媽|伯父|伯伯|伯母|叔公|姨媽|姨丈|姑丈|嬸嬸|舅媽|[表堂][哥姊姐弟妹]|姐姐|孫子|孫女|公公|婆婆|岳[父母]|姪子|姪女|外甥|[父母]|爸|媽|哥|弟|姊|妹|兒子|女兒|太太|先生|丈夫|妻子|室友|同學|同事|爺爺|奶奶|外公|外婆|祖|阿姨|叔叔|舅舅|看護|朋友", re.I)
 _ONLY_AVOID = re.compile(r"prevent|avoid|risk", re.I)
@@ -359,9 +366,14 @@ def _said_no_to_the_end(c: _Clause, states: dict[int, str]) -> None:
             continue                                                    # 「DM (denied), HTN」只說前面那一個
         state = FAMILY if _FAMILY.match(sign[0]) else DENIED
         limit = c.but(sign.end())
+        if state is DENIED and (again := _STILL_HAS.search(c.text, sign.end(), limit)):
+            limit = again.start()
+        maybe = m.start() if state is DENIED and (m := _MAYBE_HAS.search(c.text, sign.end(), limit)) else limit
         comma = c.next_mark(sign.end(), _COMMAS, limit)
         for n, (start, _end, _entry) in enumerate(c.terms):
-            if sign.start() <= start < limit:
+            if maybe <= start < limit:
+                states.setdefault(n, DOUBTFUL)
+            elif sign.start() <= start < limit:
                 if state is FAMILY and start >= comma and not _LISTED.search(sign[0]) and not any(sign.start() <= other[0] < comma for other in c.terms):
                     if not _entry.skin or _entry.code[0] in "CD":       # 「mother died at 40, breast cancer」
                         states.setdefault(n, DOUBTFUL)
@@ -487,3 +499,8 @@ def _marked(c: _Clause, states: dict[int, str]) -> None:
                 if one != n and (_PLUS.match(c.text, c.terms[one][1]) or _MINUS.match(c.text, c.terms[one][1])):
                     break
                 states[one] = DENIED
+
+
+def without_item_numbers(text: str) -> str:
+    """編號的數字換成一樣長的空白，位置不變。"""
+    return _ITEM.sub(lambda m: (m[1] or m[2] or "").ljust(len(m[0])), text)

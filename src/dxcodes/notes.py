@@ -1,8 +1,9 @@
 """從病歷文字（病史、徵候、處置）找出診斷，換成診斷碼。只讀文字，不碰醫院系統。
 
 規則（使用者定案 2026-12-23）：
-  * 高血壓、ESRD 這類過去病史：不管哪一天寫的都帶入。
-  * 皮膚科診斷：只看最近日期那一段。確定的診斷全部帶入，再加 r/o；一整排 r/o 建議第一個；其餘的 r/o 和較早日期的皮膚科診斷也列出來，讓醫師自己勾。
+  * 高血壓、ESRD 這類過去病史：不管哪一天寫的都列出。這一次的診斷、處置有寫到，或和這一次的診斷合成一個代碼的才先勾；
+    整份病歷只有這些時照舊先勾（使用者 2026-12-27：健保署門診編碼指引，沒有影響這次醫療的過去病史不編成次診斷）。
+  * 皮膚科診斷：只看最近日期那一段。確定的診斷全部先勾；r/o、疑似的全部列出、不先勾（使用者 2026-12-27，同一份指引：不宜編疑似診斷）；較早日期的也列出來。
   * 優先帶三個月內的。寫了日期而且超過三個月的皮膚科診斷另外放、不建議，視窗裡先收起來（使用者 2026-12-25）；沒寫日期的當成三個月內。
     「8. r/o …」這樣接續編號的新項目沒寫日期時，不算在上一項的舊日期裡：列出來、不先勾（使用者 2026-12-25）。
   * 病史開頭沒有日期的皮膚科診斷，當成一直都有的病，也帶入。
@@ -280,7 +281,7 @@ _STROKE = re.compile("I6[0-3]")
 _PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
 _TYPE_1 = re.compile(r"\s*,?\s*(?:\(?type\s*(?:1|I)\b|第一型)", re.I)
 _NOT_YET = re.compile(r"未|沒|不|準備|考慮|\b(?:no|not|without|before|pre|plan|consider|refuse[ds]?)\b", re.I)
-_KIND_AFTER = re.compile(r"\s*[,，]\s*(cutaneous|amyopathic|acute|chronic|subacute|irritated|inflamed|infected|bullous|recurrent)\b(?!\s+[a-z])", re.I)
+_KIND_AFTER = re.compile(r"\s*[,，]\s*(cutaneous|amyopathic|acute|chronic|subacute|irritated|inflamed|infected|bullous|recurrent|disseminated)\b(?!\s+[a-z])", re.I)
 _NOTHING: Mapping[str, str] = {}
 _LONGEST = 8                        # 一個診斷最多幾個英文字；中文最多幾個字是這個的兩倍
 
@@ -683,7 +684,7 @@ class Reader:
             found.append((match.start(), match.end(), _Entry("B18.1" if match[1].upper() == "B" else "B18.2", False)))
         if alone := _ALONE.match(clause):
             found.append((alone.start(1), alone.end(1), _entry(_ONE_CHARACTER[alone[1]])))
-        spans = [(m.start(), m.end()) for m in _WORD.finditer(lower)]
+        spans = [(m.start(), m.end()) for m in _WORD.finditer(phrases.without_item_numbers(lower))]     # 「1. DM type 2」的 1 不是第一型
         roots = [self._spelled(lower[a:b]) for a, b in spans]
         for n, (a, b) in enumerate(spans):
             if roots[n] not in self._vocabulary and (better := self._paired(lower[a:b], (*roots[max(n - 1, 0):n], *roots[n + 1:n + 2]))):
@@ -738,7 +739,7 @@ class Reader:
     def _guessed(self, clause: str) -> Iterable[tuple[int, int, _Entry, bool]]:
         """只有一個公開來源的病名，還有拼錯一個字母的（最後一項是 True）。"""
         lower = clause.lower()
-        spans = [(m.start(), m.end()) for m in _WORD.finditer(lower)]
+        spans = [(m.start(), m.end()) for m in _WORD.finditer(phrases.without_item_numbers(lower))]
         again = [self._respelled(lower[a:b]) for a, b in spans]
         for choice in range(max((len(one) for one in again), default=0) or 1):          # 像兩個不同的字時，兩種都試
             roots = [new[min(choice, len(new) - 1)] if new else self._spelled(lower[a:b]) for new, (a, b) in zip(again, spans, strict=True)]
@@ -1021,7 +1022,7 @@ class Reader:
                 for another_place in also_there:
                     yield Finding(another_place, self._names[another_place], written, entry.skin, unsure, doubt=doubt, quote=quote, past=over)
                 if (code.endswith(".621") and re.search("ulcer|潰瘍", written, re.I)          # 「DM foot ulcer, left big toe」：寫了是哪一處，潰瘍的代碼也要
-                        and (also := places.chosen("p", self._members["p"], f"foot {where}")) != "L97.509"):
+                        and (also := places.chosen("p", self._members["p"], places.with_heel(where) or f"foot {where}")) != "L97.509"):
                     yield Finding(also, self._names[also], written, True, unsure, doubt=doubt, quote=quote)
                 at = end
                 while code[:3] == "B35" and not doubt and (more_tinea := _AND_TINEA.match(clause, at)):
@@ -1280,7 +1281,23 @@ class Reader:
         for one in rest[False]:
             order.setdefault((one.text, one.quote), len(order))
         doubtful = sorted(rest[False], key=lambda one: order[one.text, one.quote])       # 同一個縮寫的幾種意思排在一起
+        only_history = not (sure or always or unsure or any(one.skin for one in doubtful))
+        apart_today = set() if only_history else self._only_history(others, chosen, [*sure, *always], have)
+        found = [one._replace(spare=True) if one.unsure or not one.skin and one.code in apart_today else one for one in found]
         return Reading(found, doubtful[:_MOST_DOUBTFUL], rest[True])
+
+    def _only_history(self, others: Sequence[Finding], chosen: set[str], today: Sequence[Finding], have: Iterable[str]) -> set[str]:
+        """這一次的診斷和處置都沒寫到的過去病史：列出來、不先勾（使用者 2026-12-27，依健保署門診編碼指引）。
+
+        和這一次的診斷合成一個代碼的（「PH: DM」＋「foot ulcer」）算有關，照勾；合併碼要一起寫的腎病、心衰竭期別也是。"""
+        quiet = [one for one in others if one.code not in chosen]
+        alone = {one.code for one in self._together(quiet, ())} | {one.code for one in quiet}
+        loud = [*today, *(one for one in others if one.code in chosen)]
+        said = {one.code for one in loud} | {one.code for one in self._together(loud, have)}
+        joined = {one.code for one in self._together([*loud, *quiet], have)} - alone - said
+        if any(re.match(r"I1[1-3]|E1[013]\.22", code) for code in joined):
+            alone = {code for code in alone if code[:3] not in ("N18", "I50")}
+        return alone - said
 
     def _sited(self, dated: Sequence[tuple[date, Finding]], always: Sequence[Finding]) -> list[tuple[date, Finding]]:
         """「r/o BCC, nose」切片後只寫「BCC」：同一個病別處寫了部位（而且只有一處），就用那個部位的代碼。"""

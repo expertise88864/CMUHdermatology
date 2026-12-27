@@ -212,6 +212,7 @@ _ONLY_IF_SAID = tuple((re.compile(name, re.I), re.compile(said, re.I)) for name,
 
 
 _LEG_PART = re.compile(r"thigh|calf|calves|ankle|malleol|midfoot|shin|lower leg|大腿|小腿|踝", re.I)
+_HEEL = re.compile(r"\b(?:heel|midfoot|mid-foot)|[足腳]跟", re.I)      # 和「腳的其他地方」是不同的代碼
 _LEG_ULCER = re.compile(r"(\bheel|足跟|腳跟)|(\b(?:foot|feet|toes?|plantar|sole|perforans)\b|[足腳]|趾)|\b(?:legs?|lower (?:limb|leg|extremity)s?)\b|[腿]|下肢", re.I)
 
 
@@ -222,6 +223,8 @@ _ONE_SIDE = re.compile(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|r
 
 def chosen(key: str, members: Sequence[Member], clause: str) -> str:
     """要選部位的診斷：句子裡有寫部位就用那個部位，沒有就用「未明示部位」；外傷沒寫部位就不帶。"""
+    if key == "p":
+        clause = with_heel(clause) or clause
     if _RIGHT.search(clause) and _LEFT.search(clause) and not _BILATERAL.search(clause):       # 「L leg and R arm」：一次看一處，用先寫的那一處
         clause = next((part for part in _ONE_SIDE.split(clause) if mentioned(part)), clause)
     code = _nearest(key, members, clause)
@@ -278,6 +281,11 @@ def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
     if key == "p":                      # 慢性潰瘍沒寫在哪裡：其他部位
         return "L98.429" if "back" in said else "L98.499"
     return min((m.either != 0 or "limb" in m.english, -m.english.count("nspecified"), len(m.english), m.code) for m in members)[-1]
+
+
+def with_heel(clause: str) -> str:
+    """「foot ulcer, right heel」：寫了足跟就不看 foot，才會選到足跟的代碼；沒寫足跟回傳空字串。"""
+    return re.sub(r"\bfoot\b|足(?!跟)", " ", re.sub(r"mid-?foot", "heel", clause, flags=re.I), flags=re.I) if _HEEL.search(clause) else ""
 
 
 _NOT_PLACE_WORDS = re.compile(r"\b(?:on|over|of|at|the|both|bil|bilateral|bil\.|right|left|rt|lt|r|l|upper|lower|medial|lateral|dorsal|volar|dorsum|tip)\b\.?|[左右雙兩側上下內外前後]", re.I)

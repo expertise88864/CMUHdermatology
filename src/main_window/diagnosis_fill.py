@@ -66,7 +66,7 @@ def aside(reading: Reading) -> list[Option]:
 
 
 def options(codes: Sequence[tuple[str, str]], found: Sequence[Finding], name_of: Callable[[str], str]) -> list[Option]:
-    """原有的全部先勾，再依序勾新的，合計勾到 5 個；r/o 只先勾最近日期的第一個。
+    """原有的全部先勾，再依序勾新的，合計勾到 5 個；r/o 和這次沒寫到的過去病史不先勾（`notes.py`）。
 
     排列：原有診斷、每個問題一組（鑑別診斷和它同一組）、其他病史。輸入也照這個順序。
     """
@@ -124,6 +124,7 @@ class Chooser:
         self._rule = label(box, note[1], 13, theme.MUTED)
         self._rule.pack(fill="x", pady=(px(3), px(8)))
         self._note = note[1]
+        self._left_out = any(not row.ticked and row.place is None and (row.group == OTHERS or row.text.startswith("r/o ")) for row in rows)
         self._search = SearchBox(box, fonts, search, self._add, self._searching) if search else None
         page = self._search.under if self._search else box
         self._extra = tk.Frame(page, background=theme.SURFACE)
@@ -382,7 +383,8 @@ class Chooser:
     def _count(self) -> None:
         total = sum(tick.get() for tick in self._ticks)
         crowded = len(self._rows) > MOST
-        self._rule.configure(text=self._note or f"最多 {MOST} 個。" + ("帶入後，診斷欄就是您勾的這幾個。" if crowded else "原有的診斷會保留。"))
+        self._rule.configure(text=self._note or f"最多 {MOST} 個。" + ("帶入後，診斷欄就是您勾的這幾個。" if crowded else "原有的診斷會保留。")
+                             + ("沒先勾的 r/o 和其他病史，需要時請自己勾。" if self._left_out else ""))
         self._total.configure(text=f"已勾 {total} 個，最多 {MOST} 個", foreground=theme.MUTED)
         full = total >= MOST and self._gives_way() is None
         for row, tick, check in zip(self._rows, self._ticks, self._boxes, strict=True):

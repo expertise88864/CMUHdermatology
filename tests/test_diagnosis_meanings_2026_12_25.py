@@ -325,13 +325,37 @@ def test_other_people_monitoring_and_misplaced_text(reader, history, signs, plan
 # ── 自己編的一千多題病歷找到的：（病史, 徵候, 處置, 先勾的, 先勾的 r/o） ──
 def _ticked(reader, history, signs="", plan=""):
     reading = reader.sort_out(history, signs, plan, today=TODAY)
-    ticked = [one for one in reading.found if not one.spare]
-    return " ".join(sorted(one.code for one in ticked if not one.unsure)), " ".join(one.code for one in ticked if one.unsure), [one.code for one in reading.doubtful]
+    ruled = [one for one in reading.found if one.unsure]
+    assert all(one.spare for one in ruled)                                      # r/o 一律列出、不先勾（使用者 2026-12-27）
+    return " ".join(sorted(one.code for one in reading.found if not one.spare)), " ".join(one.code for one in ruled[:1] if one.when.startswith("最近")), [one.code for one in reading.doubtful]
+
+
+def _history(reader, history, signs="", plan=""):
+    """列出、沒有先勾的過去病史（使用者 2026-12-27：這一次沒寫到的不先勾）。"""
+    return " ".join(sorted(one.code for one in reader.sort_out(history, signs, plan, today=TODAY).found if one.spare and not one.unsure and not one.skin))
+
+
+@pytest.mark.parametrize("history, plan, listed", [
+    ("DM (denied), HTN on Norvasc", "LSC", "I10"),
+    ("DM 10 yrs", "tinea pedis", "E11.9"),
+    ("IgA nephropathy, psoriasis", "", "N02.8"),
+    ("2026/12/10 eczema\n2026/3/10 gout on allopurinol", "", "M10.9"),
+    ("hypertension and heart failure", "eczema", "I11.0 I50.9"),
+    ("AD with asthma and allergic rhinitis", "", "J30.9 J45.909"),
+    ("breast cancer s/p RT", "eczema", "C50.919"),
+    ("s/p RT knee surgery, breast ca", "eczema", "C50.919"),
+    ("PD on Madopar", "seborrheic dermatitis", "G20"),
+    ("ESRD on PD", "eczema", "N18.6"),
+    ("G6PD deficiency", "DH", "D75.A"),
+    ("Crohn's on Humira", "HS", "K50.90"),
+])
+def test_history_this_visit_does_not_mention_is_listed_not_ticked(reader, history, plan, listed):
+    assert _history(reader, history, "", plan) == listed
 
 
 @pytest.mark.parametrize("history, signs, plan, sure, maybe", [
     # 否認、排除、括號裡的否認只說前面那一個
-    ("", "KOH陰性排除足癬", "pompholyx", "L30.1", ""), ("DM (denied), HTN on Norvasc", "", "LSC", "I10 L28.0", ""), ("AK, no SCC change", "", "LN2", "L57.0", ""),
+    ("", "KOH陰性排除足癬", "pompholyx", "L30.1", ""), ("DM (denied), HTN on Norvasc", "", "LSC", "L28.0", ""), ("AK, no SCC change", "", "LN2", "L57.0", ""),
     ("warts, no significant improvement", "", "", "B07.9", ""), ("", "", "no mite, eczema", "L30.9", ""),
     # 別人的、病人自己猜的、網路說的
     ("partner diagnosed with syphilis", "", "check RPR", "", ""), ("護理之家多人疥瘡", "", "r/o scabies", "", "B86"), ("patient thinks it is ringworm", "", "nummular eczema", "L30.0", ""),
@@ -356,7 +380,7 @@ def test_invented_notes_who_when_and_how_sure(reader, history, signs, plan, sure
     ("2026/12/05 back tumor, excision\n2026/12/19 pathology showed lipoma", "", "", "D17.1"), ("2026/12/05 lesion on R temple, bx\n2026/12/19 path: SCC in situ", "", "", "D04.39"),
     ("2026/12/01 excision R cheek nevus, L arm lipoma\n2026/12/15 path: intradermal nevus; lipoma", "", "", "D17.22 D22.39"), ("2026/12/01 bx R cheek, L arm\n2026/12/15 path: BCC", "", "", "C44.91"),
     # 還沒到的日期是預約；兩個字母的病後面寫幾年，不是數值
-    ("12/20 op, stitches off 12/27; epidermal cyst", "", "", "L72.0"), ("DM 10 yrs", "", "tinea pedis", "B35.3 E11.9"), ("BP 130", "", "eczema", "L30.9"),
+    ("12/20 op, stitches off 12/27; epidermal cyst", "", "", "L72.0"), ("DM 10 yrs", "", "tinea pedis", "B35.3"), ("BP 130", "", "eczema", "L30.9"),
     # 部位、左右
     ("", "", "chalazion, R upper lid", "H00.11"), ("", "", "herpes simplex, glans", "A60.01"), ("", "", "candidiasis, inguinal", "B37.2"), ("", "", "IDN, nose", "D22.39"), ("", "", "furuncle, thigh", "L02.429"),
     # 黏在一起的字
@@ -398,7 +422,7 @@ def test_without_a_single_clue_the_abbreviation_is_asked(reader, text, codes):
 @pytest.mark.parametrize("history, signs, plan, sure, maybe", [
     # 嚴重度、檢查數值寫在病名後面，前面的病還是有；「HSV IgM」才是檢查
     ("atopic dermatitis IGA 2", "", "", "L20.9", ""), ("rosacea IGA 3/4", "", "", "L71.9", ""), ("psoriasis IGA 1, PASI 3", "", "", "L40.9", ""), ("urticaria IgE 300", "", "", "L50.9", ""),
-    ("HBV IgM neg, eczema", "", "", "L30.9", ""), ("IgA nephropathy, psoriasis", "", "", "L40.9 N02.8", ""),
+    ("HBV IgM neg, eczema", "", "", "L30.9", ""), ("IgA nephropathy, psoriasis", "", "", "L40.9", ""),
     # 家人的病直接寫在家人後面
     ("AD, father asthma", "", "", "L20.9", ""), ("AD, brother asthma, sister AR", "", "", "L20.9", ""), ("scabies, son scabies", "", "", "B86", ""), ("wart, treated by dad cryotherapy", "", "", "B07.9", ""),
     # 藥的適應症、轉哪一科
@@ -412,13 +436,13 @@ def test_without_a_single_clue_the_abbreviation_is_asked(reader, text, codes):
     ("herpes zoster, fever subsided", "", "", "B02.9", ""), ("cellulitis, swelling subsided", "", "", "L03.90", ""), ("urticaria subsided", "", "", "", ""),
     # 日期前面寫「DATE」「就診日」；很久以前的急性病不算
     ("DATE 2026.12.12 PROBLEM: AD\nDATE 2024.09.10 PROBLEM: tinea capitis", "", "", "L20.9", ""), ("就診日 115/12/10: 濕疹\n就診日 113/03/01: 疥瘡", "", "", "L30.9", ""),
-    ("2026/12/10 eczema\n2026/3/10 gout attack", "", "", "L30.9", ""), ("2026/12/10 eczema\n2026/3/10 gout on allopurinol", "", "", "L30.9 M10.9", ""), ("gout pain? no, for aphthae", "", "drug eruption", "L27.0", ""),
+    ("2026/12/10 eczema\n2026/3/10 gout attack", "", "", "L30.9", ""), ("2026/12/10 eczema\n2026/3/10 gout on allopurinol", "", "", "L30.9", ""), ("gout pain? no, for aphthae", "", "drug eruption", "L27.0", ""),
     # 部位、大小、度數、寫法
     ("psoriasis elbows and knees", "", "", "L40.9", ""), ("generalised eczema", "", "", "L30.9", ""), ("nevus 0.5cm, cheek", "", "", "D22.39", ""), ("wart + corn", "", "", "B07.9 L84", ""),
     ("", "", "allergic contact dermatitis due to hair dye", "L23.4", ""), ("", "", "contact derm", "L25.9", ""), ("2nd degree burn, right forearm", "", "", "T22.211A", ""), ("燙傷二度 左手", "", "", "T23.202A", ""),
     ("Dermatomyositis, amyopathic", "", "", "M33.13", ""), ("TAC 40/0.4 ml, keloid", "", "", "L91.0", ""), ("MM 0.4mm, left calf", "", "", "C43.72", ""), ("Abscess rather than cellulitis", "", "", "L02.91", ""),
-    ("hypertension and heart failure", "", "eczema", "L30.9 I11.0 I50.9", ""), ("warts and corns, sole", "", "", "B07.0 L84", ""),
-    ("AD with asthma and allergic rhinitis", "", "", "L20.9 J45.909 J30.9", ""), ("靜脈曲張性潰瘍 右腳踝", "varicose vein R leg", "venous ulcer", "I83.013", ""),
+    ("hypertension and heart failure", "", "eczema", "L30.9", ""), ("warts and corns, sole", "", "", "B07.0 L84", ""),
+    ("AD with asthma and allergic rhinitis", "", "", "L20.9", ""), ("靜脈曲張性潰瘍 右腳踝", "varicose vein R leg", "venous ulcer", "I83.013", ""),
 ])
 def test_the_sixth_exam(reader, history, signs, plan, sure, maybe):
     ticked = _ticked(reader, history, signs, plan)
@@ -439,7 +463,7 @@ def test_these_abbreviations_are_asked(reader, text, codes):
     ("", "papules on L cheek and R arm", "intradermal nevus", "D22.9", ""), ("", "nodule R cheek", "BCC; eczema", "C44.91 L30.9", ""),        # 寫了兩處、有兩個診斷：不猜
     # 有好幾種意思的詞看上下文；RT 是放射治療
     ("手指末節水瘤", "papule DIP joint", "digital mucous cyst", "M67.40", ""), ("水瘤", "umbilicated papules", "curettage", "B08.1", ""), ("乾燥症 xerosis 乳液", "", "", "L85.3", ""), ("乾燥症, 眼乾口乾", "", "", "M35.00", ""),
-    ("breast cancer s/p RT", "", "eczema", "L30.9 C50.919", ""), ("s/p RT knee surgery, breast ca", "", "eczema", "L30.9 C50.919", ""), ("switch BP drug", "", "lichenoid drug eruption", "L43.2", ""), ("PD on Madopar", "", "seborrheic dermatitis", "L21.9 G20", ""), ("fam hx: melanoma", "", "nevus", "D22.9", ""), ("fam history psoriasis", "", "eczema", "L30.9", ""), ("F/H: AD", "", "eczema", "L30.9", ""), ("ESRD on PD", "", "eczema", "L30.9 N18.6", ""),
+    ("breast cancer s/p RT", "", "eczema", "L30.9", ""), ("s/p RT knee surgery, breast ca", "", "eczema", "L30.9", ""), ("switch BP drug", "", "lichenoid drug eruption", "L43.2", ""), ("PD on Madopar", "", "seborrheic dermatitis", "L21.9", ""), ("fam hx: melanoma", "", "nevus", "D22.9", ""), ("fam history psoriasis", "", "eczema", "L30.9", ""), ("F/H: AD", "", "eczema", "L30.9", ""), ("ESRD on PD", "", "eczema", "L30.9", ""),
     ("2026/09/01 DIF: linear IgG -> bullous pemphigoid\n2026/12/18 BP stable, pred 5mg", "", "", "L12.0", ""), ("2026/07/14 DLE\n2026/12/18 DLE stable on HCQ", "", "", "L93.0", ""), ("BP stable, HR stable", "", "eczema", "L30.9", ""),
     # 另一個病的樣子、藥還治什麼、小時候的已經好了
     ("胸口疤痕增大", "", "keloid", "L91.0", ""), ("上背咖啡色斑", "", "macular amyloidosis", "E85.4", ""), ("rosacea", "", "telangiectasia, flushing", "L71.9", ""), ("psoriasis (same drug used in RA & Crohn's)", "", "", "L40.9", ""),
@@ -451,7 +475,7 @@ def test_these_abbreviations_are_asked(reader, text, codes):
     ("PU sacral stage 3, 5 x 4 cm, Braden 11", "", "", "L89.153", ""),
     # 寫法
     ("", "", "allergic contact dermatitis d/t poison sumac", "L23.7", ""), ("", "", "ACD nickel, change strap", "L23.0", ""), ("", "", "neoplasm of uncertain behavior of skin", "D48.5", ""), ("", "", "2nd stage syphilis", "A51.39", ""),
-    ("keloid formation presternal", "", "", "L91.0", ""), ("eczema with secondary infection, yellow crust", "", "", "L30.3", ""), ("G6PD deficiency", "", "DH", "L13.0 D75.A", ""), ("LE profundus, HCQ", "", "", "L93.2", ""),
+    ("keloid formation presternal", "", "", "L91.0", ""), ("eczema with secondary infection, yellow crust", "", "", "L30.3", ""), ("G6PD deficiency", "", "DH", "L13.0", ""), ("LE profundus, HCQ", "", "", "L93.2", ""),
 ])
 def test_the_seventh_exam(reader, history, signs, plan, sure, maybe):
     ticked = _ticked(reader, history, signs, plan)
@@ -520,7 +544,7 @@ def test_a_long_run_of_blanks_does_not_stall_the_reader(reader, run):
     ("", "", "path report: (A) back: BCC, nodular (B) R arm: seborrheic keratosis (C) L thigh: intradermal nevus", "C44.519 L82.1 D22.72", ""), ("", "", "multiple lipomas both arms", "D17.20", ""), ("", "", "Bowen L calf", "D04.72", ""),
     # 度數寫在後面、兩個一起寫
     ("", "", "burn R hand 2nd degree", "T23.201A", ""), ("", "", "右手燙傷 二度", "T23.201A", ""), ("", "", "scabies with secondary eczema", "B86 L30.9", ""), ("", "", "varicose veins bil legs w/ stasis dermatitis", "I83.10", ""),
-    ("", "", "TE superimposed on AGA", "L65.0 L64.9", ""), ("", "", "excise 2 nevus, back", "D22.5", ""), ("Crohn's on Humira", "", "HS", "L73.2 K50.90", ""),
+    ("", "", "TE superimposed on AGA", "L65.0 L64.9", ""), ("", "", "excise 2 nevus, back", "D22.5", ""), ("Crohn's on Humira", "", "HS", "L73.2", ""),
 ])
 def test_the_eighth_exam(reader, history, signs, plan, sure, maybe):
     ticked = _ticked(reader, history, signs, plan)

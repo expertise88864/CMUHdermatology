@@ -54,9 +54,9 @@ B00.2 primary herpetic gingivostomatitis; herpetic gingivostomatitis; 疱疹性�
 B00.89 疱疹性瘭疽; 皰疹性指頭炎
 B00.9 H. simplex; herpes virus infection; herpesvirus infection
 B02.22 zoster trigeminal neuralgia
-B02.29 帶狀皰疹後遺神經痛; 帶狀皰疹後遺症神經痛; 皰疹後遺神經痛; post zoster neuralgia; post-zoster neuralgia; postzoster neuralgia; zoster associated pain; herpes zoster with neuralgia
+B02.29 帶狀皰疹後遺神經痛; 皮蛇後神經痛; 皮蛇後遺神經痛; 皮蛇神經痛; 帶狀皰疹後神經痛; 皰疹後神經痛; 帶狀皰疹後遺症神經痛; 皰疹後遺神經痛; post zoster neuralgia; post-zoster neuralgia; postzoster neuralgia; zoster associated pain; herpes zoster with neuralgia
 B02.30 ophthalmic zoster
-B02.7 瀰漫性帶狀疱疹; disseminated zoster
+B02.7 瀰漫性帶狀疱疹; disseminated zoster; disseminated herpes zoster
 B02.9 H. zoster; thoracic zoster; zoster sine herpete
 B05.9 rubeola
 B06.9 德國麻疹; rubella
@@ -582,7 +582,7 @@ L30.2 autoeczematization; 自體敏感性濕疹
 L30.3 infected eczema; eczema with secondary infection; eczema with secondary bacterial infection; secondarily infected eczema; 濕疹合併感染
 L30.4 擦疹; intertriginous dermatitis; 對磨疹
 L30.5 P. alba; pityriasis simplex capitis
-L30.8 postscabietic eczema; post-scabietic eczema; postscabetic eczema; 缺脂性濕疹; asteatotic eczema; eczema craquele; juvenile plantar dermatosis; plantar dermatosis juvenile
+L30.8 postscabietic eczema; post-scabietic eczema; postscabetic eczema; 缺脂性濕疹; 乾燥性濕疹; asteatotic eczema; eczema craquele; juvenile plantar dermatosis; plantar dermatosis juvenile
 L30.9 慢性濕疹; chronic eczema; ezcema; excema; eczma; exzema; chronic dermatitis; subacute dermatitis; chronic eczematous dermatitis; ear eczema; 耳部濕疹; photosensitive eczema; scrotal eczema; nipple eczema
 L40.0 斑塊性乾癬
 L40.1 pustular psoriasis of pregnancy; impetigo herpetiformis; von Zumbusch psoriasis; von Zumbusch pustular psoriasis; 皰疹樣膿痂疹

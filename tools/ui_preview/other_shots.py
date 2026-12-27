@@ -224,12 +224,12 @@ elif which == "choose":
     ui_widgets.install(r)
     last = "最近一次　2026/12/20"
     old = [Option("L40.9", "乾癬", "", 0, True, "原有診斷")]
-    first = [Option("L92.0", "環狀肉芽腫", "r/o granuloma annulare", None, True, "問題 1", last),
+    first = [Option("L92.0", "環狀肉芽腫", "r/o granuloma annulare", None, False, "問題 1", last),
              Option("B35.3", "足癬", "r/o tinea pedis", None, False, "問題 1", last), Option("L30.9", "皮膚炎", "r/o eczema", None, False, "問題 1", last),
              Option("L70.0", "尋常性痤瘡", "acne vulgaris", None, True, "問題 2", last)]
     more = [Option("B35.1", "甲癬", "onychomycosis", None, False, "問題 3", "2026/11/08"), Option("L21.9", "脂漏性皮膚炎", "SD", None, False, "問題 4", "2026/11/08"),
             Option("B02.9", "帶狀疱疹未伴有併發症", "herpes zoster", None, False, "問題 5", "2026/10/03")]
-    rest = [Option("I10", "本態性(原發性)高血壓", "HTN", None, True, "其他病史"), Option("N18.6", "末期腎疾病", "ESRD", None, True, "其他病史"),
+    rest = [Option("I10", "本態性(原發性)高血壓", "HTN", None, False, "其他病史"), Option("N18.6", "末期腎疾病", "ESRD", None, False, "其他病史"),
             Option("E11.9", "第二型糖尿病，未伴有併發症", "DM", None, False, "其他病史")]
     past = [Option("I10", "本態性(原發性)高血壓", "", 0, True, "原有診斷"), Option("L30.9", "皮膚炎", "", 1, True, "原有診斷"),
             Option("L28.1", "結節性癢疹", "Prurigo nodularis", None, False, "問題 1", "2025/01/17　超過三個月"),

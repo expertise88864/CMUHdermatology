@@ -143,8 +143,8 @@ def test_the_degree_may_be_in_another_visit(reader):
     ("", "罐頭割傷 右手食指", "S61.210A", ""), ("", "菸頭燙傷 左手背", "T23.062A", ""), ("", "石頭砸傷 右腳大拇趾", "S97.111A", ""), ("", "跌倒頭撕裂傷", "S01.91XA", ""), ("", "手機燙傷 左大腿", "T24.012A", ""),
     ("", "桌腳撞傷 右小腿", "S80.11XA", ""), ("", "椅背撞傷 右前臂", "S50.11XA", ""),
     # 「慢性」說的是別的病
-    ("", "慢性濕疹, B肝", "L30.9", "B18.1 B19.10"), ("", "B肝 慢性蕁麻疹", "L50.8", "B18.1 B19.10"), ("", "B肝, 慢性C肝", "B18.2", "B18.1 B19.10"), ("PMH: chronic kidney disease, hepatitis B", "eczema", "L30.9 N18.9", "B18.1 B19.10"),
-    ("", "慢性B肝、慢性C肝", "B18.1 B18.2", ""), ("PMH: HBV carrier, HCV carrier", "eczema", "L30.9 B18.1 B18.2", ""), ("", "急性B肝", "B16.9", ""),
+    ("", "慢性濕疹, B肝", "L30.9", "B18.1 B19.10"), ("", "B肝 慢性蕁麻疹", "L50.8", "B18.1 B19.10"), ("", "B肝, 慢性C肝", "B18.2", "B18.1 B19.10"), ("PMH: chronic kidney disease, hepatitis B", "eczema", "L30.9", "B18.1 B19.10"),
+    ("", "慢性B肝、慢性C肝", "B18.1 B18.2", ""), ("PMH: HBV carrier, HCV carrier", "eczema", "L30.9", ""), ("", "急性B肝", "B16.9", ""),
     ("", "hepatitis B, chronic", "B18.1", ""), ("", "HBV, inactive carrier", "B18.1", ""), ("", "chronic viral hepatitis C", "B18.2", ""), ("", "B肝帶原", "B18.1", ""),
 ])
 def test_what_the_review_found(reader, history, plan, ticked, asked):

@@ -37,10 +37,17 @@ def codes(reader):
     return lambda *notes, have=(): [one.code for one in reader.read(*notes, have=have, today=TODAY) if not one.spare]
 
 
+@pytest.fixture
+def listed(reader):
+    """列出來、沒有先勾的。"""
+    return lambda *notes, have=(): [one.code for one in reader.read(*notes, have=have, today=TODAY) if one.spare]
+
+
 # ── 從病歷找診斷 ─────────────────────────────────────────────────────
-def test_a_row_of_rule_outs_suggests_only_the_first_one_of_the_latest_date(codes):
+def test_rule_outs_are_listed_and_never_ticked_for_the_physician(codes, listed):
+    """使用者 2026-12-27：r/o 列出、不先勾；最近日期的第一個照樣排最前面。"""
     signs = "(2026/1/2) A: r/o tinea, r/o eczema (2026/12/20) plaque on right foot, r/o granuloma annulare, r/o tinea pedis, r/o psoriasis"
-    assert codes("", signs) == ["L92.0"]
+    assert codes("", signs) == [] and listed("", signs)[:3] == ["L92.0", "B35.3", "L40.9"]
 
 
 LAST = "最近一次　2026/12/20"
@@ -57,16 +64,16 @@ def test_each_problem_is_a_group_with_its_own_rule_outs(reader):
     r/o psoriasis
     2. r/o rosacea, r/o seborrheic dermatitis"""
     assert _groups(reader, "HTN, DM", signs) == [
-        ("問題 1", LAST, "L92.0", True), ("問題 1", LAST, "B35.3", False), ("問題 1", LAST, "L40.9", False),
+        ("問題 1", LAST, "L92.0", False), ("問題 1", LAST, "B35.3", False), ("問題 1", LAST, "L40.9", False),
         ("問題 2", LAST, "L71.9", False), ("問題 2", LAST, "L21.9", False),
         ("問題 3", "2026/11/02", "L70.9", False), ("問題 4", "2026/09/28", "B86", False),       # 舊的感冒不列
         ("問題 5", "2025/03/01　超過三個月", "L43.9", False),
-        ("其他病史", "", "I10", True), ("其他病史", "", "E11.9", True)]
+        ("其他病史", "", "I10", False), ("其他病史", "", "E11.9", False)]
 
 
 def test_definite_diagnoses_are_separate_problems(reader):
     assert _groups(reader, "psoriasis for years", "(2026/12/20) A: acne, scabies, r/o contact dermatitis") == [
-        ("問題 1", LAST, "L70.9", True), ("問題 2", LAST, "B86", True), ("問題 2", LAST, "L25.9", True),
+        ("問題 1", LAST, "L70.9", True), ("問題 2", LAST, "B86", True), ("問題 2", LAST, "L25.9", False),
         ("問題 3", "過去病史", "L40.9", True)]
 
 
@@ -76,7 +83,7 @@ def test_a_ticked_older_problem_is_typed_before_the_other_diseases(reader):
 
 
 def test_different_diagnoses_of_one_family_are_all_listed(reader):
-    assert [row[2:] for row in _groups(reader, "", "r/o BCC on nose, r/o SCC on nose")] == [("C44.311", True), ("C44.321", False)]
+    assert [row[2:] for row in _groups(reader, "", "r/o BCC on nose, r/o SCC on nose")] == [("C44.311", False), ("C44.321", False)]
     assert len(_groups(reader, "", "1. r/o SCC on right ear 2. r/o BCC on left ear")) == 2
 
 
@@ -87,11 +94,11 @@ def test_the_list_does_not_repeat_or_blur_what_is_already_there(reader):
 
 def test_dated_skin_diagnoses_older_than_three_months_are_kept_apart(reader):
     assert _groups(reader, "", "(2026/9/22) acne (2026/9/23) scabies (115/12/1) r/o tinea pedis") == [
-        ("問題 1", "最近一次　2026/12/01", "B35.3", True), ("問題 2", "2026/09/23", "B86", False), ("問題 3", "2026/09/22　超過三個月", "L70.9", False)]
+        ("問題 1", "最近一次　2026/12/01", "B35.3", False), ("問題 2", "2026/09/23", "B86", False), ("問題 3", "2026/09/22　超過三個月", "L70.9", False)]
     assert _groups(reader, "[109/07/08] HTN, psoriasis", "(2026/3/1) acne") == [
         ("問題 1", "2026/03/01　超過三個月", "L70.9", False), ("問題 2", "2020/07/08　超過三個月", "L40.9", False), ("其他病史", "", "I10", True)]             # 慢性病不受限制
     assert _groups(reader, "", "r/o scabies (2026/3/1) acne") == [
-        ("問題 1", "沒有寫日期", "B86", True), ("問題 2", "2026/03/01　超過三個月", "L70.9", False)]
+        ("問題 1", "沒有寫日期", "B86", False), ("問題 2", "2026/03/01　超過三個月", "L70.9", False)]
     assert _groups(reader, "", "acne, scabies") == [("問題 1", "最近一次", "L70.9", True), ("問題 2", "最近一次", "B86", True)]
 
 
@@ -152,8 +159,9 @@ def test_a_future_date_is_not_a_visit(codes):
     assert codes("", "(2026/12/1) scabies (2027/1/5) acne") == codes("", "(2026/12/1) scabies acne") == ["B86", "L70.9"]
 
 
-def test_past_history_comes_in_whatever_the_date(codes):
-    assert codes("[109/07/08] Hypertension, ESRD under HD, DM", "(2026/12/20) A: scabies") == ["B86", "I12.0", "N18.6", "E11.22"]
+def test_past_history_comes_in_whatever_the_date(codes, listed):
+    notes = "[109/07/08] Hypertension, ESRD under HD, DM", "(2026/12/20) A: scabies"
+    assert codes(*notes) == ["B86"] and listed(*notes) == ["I12.0", "N18.6", "E11.22"]          # 這一次沒寫到的：列出、不先勾（使用者 2026-12-27）
     assert codes("dm, htn, dyslipidemia, bph") == ["E11.9", "I10", "E78.5", "N40.0"]
     assert codes("高血壓、痛風") == ["I10", "M10.9"]
 
@@ -162,8 +170,9 @@ def test_old_skin_problems_and_old_colds_stay_out(codes):
     assert codes("", "(2025/3/1) scabies, URI (2026/12/20) A: acne") == ["L70.9"]
 
 
-def test_undated_skin_history_is_a_long_standing_disease(codes):
-    assert codes("asthma, AD since childhood", "(2026/12/20) A: scabies") == ["B86", "L20.9", "J45.909"]
+def test_undated_skin_history_is_a_long_standing_disease(codes, listed):
+    notes = "asthma, AD since childhood", "(2026/12/20) A: scabies"
+    assert codes(*notes) == ["B86", "L20.9"] and listed(*notes) == ["J45.909"]
 
 
 @pytest.mark.parametrize("history", [
@@ -181,11 +190,13 @@ def test_who_brought_the_child_is_not_family_history(codes):
     assert codes("brought by mother, atopic dermatitis") == ["L20.9"]
 
 
-def test_definite_diagnoses_come_first_then_one_rule_out(codes):
-    assert codes("", "herpes zoster over left T5, r/o cellulitis") == ["B02.9", "L03.90"]
-    assert codes("HTN", "(2026/12/20) r/o tinea pedis, r/o scabies. A: acne") == ["L70.9", "B35.3", "I10"]
+def test_definite_diagnoses_are_ticked_and_rule_outs_follow(codes, listed):
+    notes = "", "herpes zoster over left T5, r/o cellulitis"
+    assert codes(*notes) == ["B02.9"] and listed(*notes) == ["L03.90"]
+    notes = "HTN", "(2026/12/20) r/o tinea pedis, r/o scabies. A: acne"
+    assert codes(*notes) == ["L70.9"] and listed(*notes) == ["B35.3", "I10", "B86"]
     assert codes("", "Imp: 1. atopic dermatitis 2. xerosis") == ["L20.9", "L85.3"]
-    assert codes("", "suspect bullous pemphigoid vs drug eruption") == ["L12.0"]
+    assert codes("", "suspect bullous pemphigoid vs drug eruption") == [] and listed("", "suspect bullous pemphigoid vs drug eruption")[0] == "L12.0"
 
 
 def test_words_that_only_describe_the_skin_need_a_label(codes):
@@ -193,12 +204,12 @@ def test_words_that_only_describe_the_skin_need_a_label(codes):
     assert codes("", "Imp: abscess") == ["L02.91"]
 
 
-def test_the_site_in_the_sentence_picks_the_code(codes):
+def test_the_site_in_the_sentence_picks_the_code(codes, listed):
     assert codes("", "cellulitis of right leg") == ["L03.115"]
     assert codes("", "右腳蜂窩性組織炎") == ["L03.115"]
     assert codes("", "BCC on nose") == ["C44.311"]
-    assert codes("", "r/o SCC on right ear") == ["C44.222"]
-    assert codes("", "r/o cellulitis") == ["L03.90"]                        # r/o 的 r 不是「右」
+    assert listed("", "r/o SCC on right ear") == ["C44.222"]
+    assert listed("", "r/o cellulitis") == ["L03.90"]                        # r/o 的 r 不是「右」
     assert codes("", "A: insect bite") == []                                 # 外傷沒寫部位就不猜
 
 
