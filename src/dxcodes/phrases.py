@@ -43,7 +43,7 @@ CLAUSE = re.compile(rf"\n|;|；|。|{_NOT_A_STOP}\.(?=\s|$)"
 PATHOLOGY = re.compile(rf"\s*(?:{_REPORT}|(?:病理|切片)[^,，;；。:：\n]{{0,8}}?(?:[:：]|為|顯示|證實))", re.I)
 NUMBERED = re.compile(r"\s*\d{1,2}[.)](?!\d)\s*")
 _OTHER_MARKS = re.compile(rf"((?:^|(?<=[\s:：(（]))(?={_NOT_AN_ITEM})\d{{1,2}})([、）])(?=\s*[A-Za-z一-鿿])", re.I | re.M)
-_WRAPPED = tuple((re.compile(rf"(?:^|[:：]|疑似?|懷疑|r/o|\bsusp\w*\.?)\s*{before}1{after}", re.M | re.I), re.compile(rf"(?:^|(?<=[\s:：,，;；])){before}(\d{{1,2}}){after}", re.M), mark)
+_WRAPPED = tuple((re.compile(rf"(?:^|[:：]|疑似?|懷疑|待查|r/o|\bsusp\w*\.?)\s*{before}1{after}", re.M | re.I), re.compile(rf"(?:^|(?<=[\s:：,，;；])){before}(\d{{1,2}}){after}", re.M), mark)
                  for before, after, mark in ((r"[(（]", r"[)）](?=\s*[A-Za-z一-鿿])", ")"), (r"#\s?", r"(?=\s+[A-Za-z一-鿿])", ".")))
 #: 項目編號的數字（「1. DM type 2」「A: 1、…」「#1 …」），不是第幾型、第幾期
 _ITEM = re.compile(r"(^\s*(?:(?:[A-Za-z]{1,12}|診斷|評估)\s*[:：]\s*)?[(（]?)\d{1,2}(?=[.)、）](?!\d))|((?<![\w])#\s?)\d{1,2}(?!\d)")
@@ -58,6 +58,16 @@ _UNSURE = re.compile(r"r\s*/\s*o\b|\brule[\s-]?out\b|\bsusp(?:ect(?:ed|ing)?|\.)
                      r"maybe|doubt(?:ful)?|favou?r(?:s|ed|ing)?|consider|presum(?:ed|ptive|ably)|tentative|questionable|query|suspicio(?:n|us)(?!\s+(?:is |was )?ruled out)|looks? like|resembl\w*|suggest(?:ive|ing) of|"
                      r"(?:cannot|can't|can not|could not) (?:be )?(?:exclude|rule)|(?<!not )exclud(?:e|ing)|exclusion of|either)\b"
                      r"|疑似|懷疑|疑|可能|鑑別|傾向|考慮|無法|(?<![已可])排除|(?:^|(?<=[\s,，(:：]))[?？](?=\s*[A-Za-z一-鿿])", re.I)
+_AROUND_ASKING = re.compile(r"\b(?:the|following|of|for|with|as|to|be|highly|most|very|strongly|clinical(?:ly)?|diagnos[ei]s|dx|imp(?:ression)?|A)\b|診斷|臨床|高度|待|以下|下列|的|是|為|有|[\W_]", re.I)
+_ASKS_NEXT = re.compile(r"(?:r\s*/\s*o|\brule[\s-]?out|\bsusp(?:ect(?:ed|ing)?|icious(?: of| for)?|\.)?|\bd/?dx?|\bd/d|\bconsider|懷疑|疑似?|考慮|鑑別(?:診斷)?)[\s:：(（#]*$", re.I)
+
+
+def only_asks(clause: str) -> bool:
+    """「懷疑」「possible」「eczema, r/o」：這一段最後在問，後面編號的每一項都是懷疑的。"""
+    last = re.split("[,，、]", clause)[-1].replace("待查", "疑")
+    return bool(_ASKS_NEXT.search(clause)) or bool(_UNSURE.search(last)) and not _AROUND_ASKING.sub("", _UNSURE.sub("", last))
+
+
 #: 寫在病名後面的懷疑：「scabies suspected」「乾癬可能性高」
 _UNSURE_AFTER = re.compile(r"\s*(?:\([^)]*\)\s*)?(?:(?:is|was|are|still|also|highly|strongly|most|to|be|can|cannot|can't|not|could)\s+)*"
                            r"(?:suspected|suspicious|likely|probable|possible|favou?red|considered|ruled out|excluded)\b(?!\s+(?:due|related|caused|from|second|induced|triggered))"

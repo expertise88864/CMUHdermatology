@@ -105,11 +105,11 @@ def test_a_suspected_diagnosis_is_listed_and_not_ticked(reader, plan, code):
     ("PH: DM, Zollinger-Ellison syndrome", "A: eczema\nP: DM med", "L30.9 E11.9", "E16.4"), ("PH: T1DM", "A: eczema\nP: DM control", "L30.9 E10.9", ""), ("PH: T1DM", "A: eczema\nP: DM control, check type I hypersensitivity", "L30.9 E10.9", ""),
     ("PH: T2DM", "A: eczema\nP: type 2 DM control", "L30.9 E11.9", ""), ("PH: T1DM", "A: eczema\nP: type 1 DM med", "L30.9 E10.9", ""), ("PH: T1DM", "A: eczema\nP: T2DM control", "L30.9", "E10.9"), ("PH: HTN", "A: eczema\nP: HTN medication refill", "L30.9 I10", ""), ("PH: DM", "A: eczema\nP: r/o DM control", "L30.9", "E11.9"), ("", "A: eczema\nP: DM control", "L30.9", ""),
     ("PH: DM", "A: eczema\nP: monitor sugar for DM (type 1)", "L30.9", "E11.9"), ("PH: T1DM", "A: eczema\nP: DM (type 2) control", "L30.9", "E10.9 E11.9"),
-    ("PH: T2DM", "A: eczema\nP: DM diet control (type 1)", "L30.9", "E10.9 E11.9"), ("PH: T1DM", "A: eczema\nP: DM control (type 1)", "L30.9 E10.9", ""), ("PH: T2DM", "A: eczema\nP: DM f/u, type 1", "L30.9", "E10.9 E11.9"),
+    ("PH: T2DM", "A: eczema\nP: DM diet control (type 1)", "L30.9", "E11.9"), ("PH: T1DM", "A: eczema\nP: DM control (type 1)", "L30.9 E10.9", ""), ("PH: T2DM", "A: eczema\nP: DM f/u, type 1", "L30.9", "E11.9"),
     ("PH: T1DM", "A: eczema\nP: DM control, type 2 reaction?", "L30.9 E10.9", ""), ("", "A: DM, type I hypersensitivity", "E11.9", ""), ("", "A: DM, type 1", "E10.9", ""), ("", "A: DM, type 1, poor control", "E10.9", ""), ("", "A: DM, type 1 without complications", "E10.9", ""),
     ("", "A: diabetes mellitus, type 1, on insulin", "E10.9", ""), ("", "A: diabetes mellitus (type 1), stable", "E10.9", ""), ("", "A: diabetes mellitus, type 2, on insulin", "E11.9", ""), ("", "A: DM, type 1 respiratory failure", "E11.9 J96.90", ""), ("", "A: DM type 2 insulin dependent", "E11.9", ""), ("", "A: insulin dependent DM, type 2", "E11.9", ""),
     ("", "A: type 2 DM, insulin dependent", "E11.9", ""), ("", "A: insulin dependent DM", "E10.9", ""), ("", "A: IDDM, type 1", "E10.9", ""), ("", "A: insulin dependent, type I 糖尿病", "E10.9", ""), ("", "A: (type 2), insulin dependent diabetes mellitus", "E11.9", ""),
-    ("", "A: HAE type 1, DM", "D84.1 E11.9", ""),
+    ("", "A: HAE type 1, DM", "D84.1 E11.9", ""), ("", "A: T2DM, type 1 rosacea", "E11.9 L71.9", ""), ("", "A: type 2 DM, type 1 HSV", "E11.9 B00.9", ""), ("", "A: T1DM, type 2 HSV", "E10.9 B00.9", ""),
     ("PH: HTN", "A: eczema\nP: no HTN med", "L30.9", ""), ("PH: HTN, DM", "A: eczema\nP: topical steroid", "L30.9", "I10 E11.9"),
     ("DM with nephropathy", "Dx: diabetic gangrene, R toe", "E11.52", "E11.21"), ("PH: DM nephropathy", "eczema, DM", "L30.9 E11.21", ""), ("PH: CKD stage 3", "wart, CKD", "B07.9 N18.30", ""),
     ("external hemorrhoid", "hemorrhoid", "K64.4", ""),
@@ -117,6 +117,32 @@ def test_a_suspected_diagnosis_is_listed_and_not_ticked(reader, plan, code):
 ])
 def test_history_is_ticked_only_when_it_belongs_to_this_visit(reader, history, plan, ticked, listed):
     assert _ticked(reader, plan, history) == set(ticked.split()) and _listed(reader, plan, history) == set(listed.split())
+
+
+@pytest.mark.parametrize("mark", ["1. {} 2. {}", "(1) {} (2) {}", "1、{} 2、{}", "#1 {} #2 {}", "1) {}\n2) {}"])
+@pytest.mark.parametrize("asks", ["懷疑", "疑似", "疑", "考慮", "待排除", "待查", "高度懷疑", "臨床懷疑", "鑑別診斷:", "susp.", "susp", "suspect", "suspicious of", "highly suspicious for", "R/O:", "rule out", "possible",
+                                  "probable", "likely", "favor", "consider", "D/D:", "DDx", "differential diagnosis:", "Imp: possible", "r/o the following:"])
+def test_a_list_under_a_doubtful_heading_is_never_ticked(reader, asks, mark):
+    assert _ticked(reader, f"{asks} {mark.format('乾癬', '濕疹')}") == set()
+    assert _listed(reader, f"{asks} {mark.format('乾癬', '濕疹')}") == {"L40.9", "L30.9"}
+    assert _ticked(reader, f"wart, {asks} {mark.format('乾癬', '濕疹')}") <= {"B07.9"}
+
+
+@pytest.mark.parametrize("text", ["(2026/12/20) {}", "2026/12/20 {}", "2026/12/20\n{}"])
+@pytest.mark.parametrize("mark", ["1. {} 2. {}", "(1) {} (2) {}", "1、{} 2、{}", "#1 {} #2 {}"])
+def test_the_date_before_a_list_does_not_hide_its_numbers(reader, text, mark):
+    assert _ticked(reader, text.format(mark.format("r/o scabies", "eczema"))) == {"L30.9"}
+    assert _ticked(reader, text.format(mark.format("denied DM", "eczema"))) == {"L30.9"}
+
+
+@pytest.mark.parametrize("disease, codes", [("DM", {"E11.9"}), ("HTN", {"I10"})])
+@pytest.mark.parametrize("care", ["{} control", "{} f/u", "{} diet control", "keep {} med", "{} medication refill"])
+def test_care_for_a_disease_is_not_a_diagnosis_of_its_own(reader, care, disease, codes):
+    plan = f"A: eczema\nP: {care.format(disease)}"
+    assert _ticked(reader, plan) == {"L30.9"} and _listed(reader, plan) == set()
+    assert _ticked(reader, plan, f"PH: {disease}") == {"L30.9"} | codes
+    if disease == "DM":
+        assert _ticked(reader, plan, "PH: T1DM") == {"L30.9", "E10.9"} and _listed(reader, plan, "PH: T1DM") == set()
 
 
 def test_history_beside_an_itch_in_the_signs_is_not_ticked(reader):

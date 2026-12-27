@@ -245,7 +245,6 @@ _CARED = re.compile(r"I1[0-6]|E(?:0[89]|1[013])\.")                 # 高血壓�
 #: 「HTN control」「DM med」「monitor BP for HTN」：在照顧這個病，但單靠這一句不當成診斷
 _CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\s+(?:diet\s+|sugar\s+|BP\s+)?(?:control|meds?\b(?:\s+refill)?|medicat\w*(?:\s+refill)?|medicine|drugs?\b|pills?\b|f/u)"
                    r"|(?:\b(?:monitor|check|recheck|measure|follow|control)\s+)?\b(?:BP|blood pressure|sugar|HbA1c)\s+(?:for|due to|d/t)\s+(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\b", re.I)
-_ASKING = re.compile(r"\s*(?:(?:A|imp(?:ression)?|dx)\s*[:：]\s*)?(?:r\s*/\s*o|rule[- ]?out|d/?dx|d/d|differential(?: diagnos[ei]s)?|suspect(?:ed)?|鑑別(?:診斷)?|疑似?|待排除)\s*[:：]?\s*", re.I)
 _OBJECTIVE = re.compile(r"\s*(?:O|PE|P/E|exam(?:ination)?|理學檢查)\s*[:：]", re.I)
 _SECTION = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:[SOA]|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
 _PAST_LIST = re.compile(r"\s*(?:PH|PMHx?|past (?:medical )?(?:history|hx)|underlying(?: disease)?s?|過去病史|病史)\s*[:：]", re.I)
@@ -285,7 +284,7 @@ _STROKE = re.compile("I6[0-3]")
 _PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
 # 糖尿病是第幾型：寫在病名裡、前面或後面都算，中間只可以隔著這幾個字。後面接著別的東西的型別（type 1 hypersensitivity）不是糖尿病的
 _OTHER_TYPES = (r"(?!\W{0,3}(?:hypersens|(?:allergic |drug )?reaction|allerg|collagen|inflamm|immun|interferon|IFN|cytokine|helper|T[- ]?(?:cell|helper)|Th\d|respiratory|resp\b|RF\b|lepra"
-                r"|neurofib|NF\b|RTA\b|renal tubular|MI\b|myocard|cryoglob|HRS\b|hepatorenal|autoimmune|error|skin|過敏|反應|膠原|呼吸|發炎))")
+                r"|neurofib|NF\b|RTA\b|renal tubular|MI\b|myocard|cryoglob|HRS\b|hepatorenal|autoimmune|error|skin|HSV|herpes|rosacea|psoria|HAE\b|angioedema|CRPS|SMA\b|過敏|反應|膠原|呼吸|發炎|單純|疱疹|皰疹|酒糟|乾癬|血管|痲瘋))")
 _BESIDE_DM = r"mellitus|insulin|dependent|diet|sugar|control|med\w*|refill|f/u|follow[- ]?up"
 _WHICH_TYPE = {n: (re.compile(rf"\bT{n}(?=DM)|{mark}", re.I), re.compile(rf"(?:[\s()（）,，-]|{_BESIDE_DM})*{mark}{_OTHER_TYPES}", re.I),
                    re.compile(rf"(?:{mark}|(?:^|[:：]|\d[.)])[\s(（]*{mark}[\s)）]*[,，])(?:[\s()（）-]|{_BESIDE_DM})*$", re.I))
@@ -363,8 +362,11 @@ def _tidied(text: str) -> str:
 
 def _diabetes_type(clause: str, start: int, end: int) -> str:
     """`clause[start:end]` 是糖尿病那個詞：病歷寫是第 "1" 還是 "2" 型，沒寫是空字串。"""
-    return next((n for n, (inside, after, before) in _WHICH_TYPE.items()
-                 if inside.search(clause[start:end]) or before.search(clause[:start]) or after.match(clause, end)), "")
+    for said in (lambda inside, _after, _before: inside.search(clause[start:end]), lambda _inside, _after, before: before.search(clause[:start]),
+                 lambda _inside, after, _before: after.match(clause, end)):         # 病名裡寫的最準，再來是緊接在前面的
+        if kind := next((n for n, rules in _WHICH_TYPE.items() if said(*rules)), ""):
+            return kind
+    return ""
 
 
 def _which_diabetes(one: Finding, clause: str) -> str:
@@ -1122,6 +1124,7 @@ class Reader:
             # 徵候、處置欄整欄都沒寫日期、病史有寫：這兩欄是這一次看診寫的
             this_visit = (visits if visits >= since else today) if visits and field != HISTORY and not dates(text, today) else None
             for day, entry in ((day or this_visit, entry) for day, entry in entries(text, today)):
+                entry = phrases.plain_items(entry)              # 「(2026/12/20) (1) r/o scabies (2) eczema」：拿掉日期才看得出是編號
                 drained = bool(_DRAINED.search(entry)) or opened and (day is None or day == visits)
                 same = False                    # 上一個皮膚科診斷是不是同一個問題
                 listed = False                  # 「A: 1. … 2. …」：後面幾項也是診斷
@@ -1129,7 +1132,7 @@ class Reader:
                 planned = False                 # 在「P:」之後：提到的病多半前面已經寫過
                 asking = False                  # 「R/O: 1. … 2. …」：後面幾項都是懷疑的
                 for clause in filter(str.strip, CLAUSE.split(entry)):
-                    asking = bool(_ASKING.fullmatch(clause)) or asking and bool(phrases.NUMBERED.match(clause))
+                    asking = phrases.only_asks(clause) or asking and bool(phrases.NUMBERED.match(clause))
                     if asking and (item := phrases.NUMBERED.match(clause)):
                         clause = f"r/o {clause[item.end():]}"
                     numbered = bool(phrases.NUMBERED.match(clause))
@@ -1152,6 +1155,9 @@ class Reader:
                         plain = _CARE.sub(lambda care: f"for {care[1] or care[2]}", clause)
                         cared += [(day or undated, _which_diabetes(one, plain) if one.code[0] == "E" else "I1")
                                   for one in self._clause(plain, ticked, False, today.year, field == PLAN and not planned) if _CARED.match(one.code) and not one.doubt and not one.unsure]
+                        if planned:                                 # 「P: DM f/u」只是在照顧這個病，不是另一個診斷
+                            outside = _CARE.sub("", clause).lower()
+                            said = [one for one in said if one.doubt == DENIED or not _CARED.match(one.code) or one.text.lower() in outside]
                     told = field != PLAN and not listed and not numbered
                     described = told and all(one.doubt or _SIGNS.match(one.code) for one in said)
                     for one in said:
