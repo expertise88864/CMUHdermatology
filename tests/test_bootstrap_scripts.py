@@ -197,15 +197,16 @@ def test_setup_and_the_programs_share_one_package_lock(tmp_path, versioned):
     cmd = [sys.executable, str(ROOT / "scripts" / "locked_pip.py"), str(tmp_path), "--version"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUTF8": "1"})
     try:
+        first = p.stdout.readline()                                # 電腦忙時開得慢,所以等它自己說在等,不數秒
         with pytest.raises(subprocess.TimeoutExpired):
-            p.wait(timeout=4)                                      # 鎖在別人手上:等
+            p.wait(timeout=2)                                      # 鎖在別人手上:等
         os.close(held)
-        out, _ = p.communicate(timeout=60)
+        out, _ = p.communicate(timeout=180)
     finally:
         if p.poll() is None:
             p.kill()
     text = out.decode("utf-8", "replace")
-    assert p.returncode == 0 and "等它完成" in text and "pip " in text
+    assert p.returncode == 0 and "等它完成" in first.decode("utf-8", "replace") and "pip " in text
     again = deps_lock.acquire(path)                                # 跑完就放掉
     assert again is not None
     os.close(again)

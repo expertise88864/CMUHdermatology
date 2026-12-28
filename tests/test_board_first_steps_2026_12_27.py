@@ -120,7 +120,8 @@ def test_only_the_latest_halves_are_kept(build, tmp_path):
     step(w)
     w.win.destroy()
     row = slots(tmp_path)["sudoku:past:2026-12-09"]
-    many = {f"sudoku:past:2025-{n // 28 + 1:02d}-{n % 28 + 1:02d}": row | {"at": n} for n in range(40)}
+    days = [f"2025-{n // 28 + 1:02d}-{n % 28 + 1:02d}" for n in range(40)]
+    many = {f"sudoku:past:{day}": row | {"at": n, "state": row["state"] | {"day": day}} for n, day in enumerate(days)}
     (tmp_path / SAVES).write_text(json.dumps(many | {"xiangqi": row | {"at": 0}}), encoding="utf-8")
     build("sudoku")
     left = slots(tmp_path)
@@ -140,6 +141,88 @@ def test_midnight_does_not_take_the_puzzle_away(build, tmp_path):
     assert w.day == "2026-12-28" and w.game.puzzle != puzzle
     w.open_day(TODAY)
     assert board(w) == half
+
+
+def test_a_full_disk_at_midnight_keeps_the_saved_puzzle(build, tmp_path, monkeypatch):
+    from cmuh_common import atomic_io
+    now, full, write = [TODAY], [False], atomic_io.atomic_write_json
+
+    def writes(*args, **more):
+        if full[0]:
+            raise OSError(28, "disk full")
+        return write(*args, **more)
+    monkeypatch.setattr(atomic_io, "atomic_write_json", writes)
+    w = build("sudoku", lambda: now[0])
+    step(w)
+    w.save_progress()
+    before, half = slots(tmp_path), board(w)
+    now[0], full[0] = TODAY + timedelta(days=1), True
+    w.save_progress()
+    assert slots(tmp_path) == before
+    w.start("daily")                                                 # 今天的先做了，也不能蓋掉昨天的
+    step(w)
+    w.save_progress()
+    assert slots(tmp_path) == before
+    full[0] = False
+    w.save_progress()
+    assert set(slots(tmp_path)) == {"sudoku:past:2026-12-27", "sudoku:daily"}
+    w.open_day(TODAY)
+    assert board(w) == half
+
+
+def test_yesterdays_puzzle_is_found_even_if_another_was_played_later(build, tmp_path):
+    w = build("sudoku")
+    step(w)
+    half = board(w)
+    w.start("easy")
+    step(w)
+    easy = board(w)
+    w.win.destroy()
+    data = slots(tmp_path)
+    data["sudoku:easy"]["at"] += 60
+    (tmp_path / SAVES).write_text(json.dumps(data), encoding="utf-8")
+    w = build("sudoku", lambda: TODAY + timedelta(days=1))
+    assert w.mode == "easy" and board(w) == easy and "12 月 27 日做到一半" in said(w)
+    assert set(slots(tmp_path)) == {"sudoku:past:2026-12-27", "sudoku:easy"}
+    w.open_day(TODAY)
+    assert board(w) == half
+
+
+@pytest.mark.parametrize("slot, state, note", [
+    ("sudoku:daily", {"day": "0"}, "x"), ("sudoku:daily", {"day": 5}, "x"), ("sudoku:daily", {"day": "2026-12-20"}, None),
+    ("sudoku:past", {"mode": "past", "day": "20261220"}, "x"), ("sudoku:past:2026-12-09", {"mode": "past", "day": "2026-12-10"}, "x"),
+    ("sudoku:past:2026-12-09", {"mode": "easy", "day": ""}, "x"), ("sudoku:easy", {"mode": "hard", "day": ""}, "x")])
+def test_a_damaged_row_neither_stops_saving_nor_replaces_another_puzzle(build, tmp_path, slot, state, note):
+    w = build("sudoku")
+    step(w)
+    w.win.destroy()
+    row = slots(tmp_path)["sudoku:daily"]
+    good = row | {"at": 1, "state": row["state"] | {"mode": "past", "day": "2026-12-10"}}
+    bad = row | {"at": 9, "state": row["state"] | state, "note": note}
+    if note is None:
+        del bad["note"]
+    (tmp_path / SAVES).write_text(json.dumps({"sudoku:past:2026-12-10": good, slot: bad}), encoding="utf-8")
+    w = build("sudoku")
+    assert (w.mode, w.day) == ("daily", "2026-12-27")
+    step(w)
+    w.save_progress()
+    left = slots(tmp_path)
+    assert left["sudoku:past:2026-12-10"] == good and left["sudoku:daily"]["state"]["day"] == "2026-12-27"
+    assert set(left) == {"sudoku:past:2026-12-10", "sudoku:daily"} | ({"sudoku:past:2026-12-20"} if note is None else set())
+
+
+def test_taking_back_does_not_jump_to_another_level(build):
+    w = build("sudoku")
+    w.start("hard")
+    step(w)
+    hard = board(w)
+    w.start("easy")
+    step(w)
+    w.start("easy")                                                  # 簡單換了新題，舊的先留著
+    w.start("hard")
+    assert board(w) == hard and "復原" not in said(w)
+    w.undo()
+    assert w.mode == "hard" and board(w) == hard
 
 
 @pytest.mark.parametrize("name, mode", [("sudoku", "easy"), ("nonogram", "r10")])

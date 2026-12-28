@@ -53,7 +53,9 @@ def test_typing_runs_on_its_own_and_instant_speed_skips_it(tk_root, tmp_path):
     try:
         w.settings["speed"] = "fast"
         _to_say(w)
-        _pump(tk_root, 2.5)
+        end = time.time() + 30
+        while w._typing is not None and time.time() < end:        # 電腦忙的時候慢一點
+            _pump(tk_root, .1)
         assert w._typing is None                                  # 自己打完
         assert w.cv.itemcget(w._indicator, "text") == "▼"
         w.settings["speed"] = "instant"

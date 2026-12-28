@@ -3,6 +3,7 @@
 import json
 import os
 import random
+import threading
 import time
 import sys
 
@@ -311,8 +312,10 @@ def test_celebration_also_moves_the_tk_fallback_marbles(tk_root, tmp_path, monke
         w.close()
 
 
-def test_the_hard_level_thinks_in_the_background_and_undo_drops_it(tk_root, tmp_path):
+def test_the_hard_level_thinks_in_the_background_and_undo_drops_it(tk_root, tmp_path, monkeypatch):
     from cmuh_common.tablegames.checkers_ui import CheckersWindow
+    looked, suggest = threading.Event(), ck.Game.suggest
+    monkeypatch.setattr(ck.Game, "suggest", lambda self, *a: (looked.wait(20), suggest(self, *a))[1])     # 開局想得很快：等看過再讓它想好
     w = CheckersWindow(tk_root, records_path=str(tmp_path / "r.json"), rng=random.Random(5))
     try:
         w.set_option(level="hard")
@@ -322,12 +325,14 @@ def test_the_hard_level_thinks_in_the_background_and_undo_drops_it(tk_root, tmp_
         w.game.play(*w.game.moves()[0][:2])
         w.undo()
         assert w._thought is None and w.game.board == before
+        looked.set()
         w.hint()
         end = time.monotonic() + 20
         while w.hint_mv is None and time.monotonic() < end:
             w.win.update()
         assert w.hint_mv in [m[:2] for m in w.game.moves()] and w.game.board == before
     finally:
+        looked.set()
         w.close()
 
 

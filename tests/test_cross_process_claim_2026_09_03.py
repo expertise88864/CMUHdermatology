@@ -216,23 +216,23 @@ def test_only_one_of_many_concurrent_takers_wins(claims, monkeypatch):
                         lambda rec, _t: rec.get("pid") == 424242)
     start = threading.Barrier(8)
     won: list = []
-    lock = threading.Lock()
+    lost: list = []
 
     def _try(i):
         start.wait()
         with exclusive_claim("k") as owned:
-            if owned:
-                with lock:
-                    won.append(i)
-                time_sleep(0.02)          # 拿著一下下,讓別人也擠進來
+            (won if owned else lost).append(i)
+            end = monotonic() + 8         # 拿著,等別人都試過:先放手的話,慢來的人接著拿到是對的
+            while owned and len(lost) < 7 and monotonic() < end:
+                sleep(0.005)
 
-    from time import sleep as time_sleep
+    from time import monotonic, sleep
     threads = [threading.Thread(target=_try, args=(i,)) for i in range(8)]
     for t in threads:
         t.start()
     for t in threads:
-        t.join(timeout=10)
-    assert len(won) == 1, f"★同時有 {len(won)} 個人拿到宣告★:{won}"
+        t.join(timeout=30)
+    assert (len(won), len(lost)) == (1, 7), f"★同時有 {len(won)} 個人拿到宣告★:{won}"
 
 
 def test_only_one_of_several_real_processes_wins(tmp_path):

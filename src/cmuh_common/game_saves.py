@@ -81,8 +81,8 @@ def saved(path: str) -> list[tuple[str, dict]]:
     return sorted(rows, key=lambda r: -r[1]["at"])
 
 
-def _store(path: str, slot: str, row: Optional[dict]) -> bool:
-    """寫進這一格（`row` 是 None 就刪掉）；沒有寫成是 False，下次再試。"""
+def _store(path: str, slot: str, row: Optional[dict], gone: str = "") -> bool:
+    """寫進這一格（`row` 是 None 就刪掉），`gone` 那一格同一次拿掉；沒有寫成是 False，檔案不變，下次再試。"""
     data = _load(path)
     if data is None:
         return False
@@ -92,6 +92,7 @@ def _store(path: str, slot: str, row: Optional[dict]) -> bool:
         del data[slot]
     else:
         data[slot] = row
+        data.pop(gone, None)
     try:
         from .atomic_io import atomic_write_json
         atomic_write_json(path, data)
@@ -192,9 +193,11 @@ class Resumable:
         row = row or dict(saved(self._saves)).get(slot)
         if row is None:
             return False
+        aside, self._aside = self._aside, None      # 換到別的一局，「復原」就不能再跳回更早的那一局
         try:
             self.restore(row["state"])
         except Exception:  # noqa: BLE001 — 壞掉或舊版的存檔：丟掉，照常開新局
+            self._aside = aside
             logging.info("[小遊戲進度] %s 的進度接不回來，開新局", slot, exc_info=True)
             _store(self._saves, slot, None)
             return False
