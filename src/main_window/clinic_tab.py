@@ -25,7 +25,7 @@ import tkinter as tk
 from datetime import date, datetime, timedelta
 from functools import partial
 from tkinter import messagebox, ttk
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json, safe_load_json_ex
 from cmuh_common.bounded_executor import RejectedExecutionError
@@ -285,7 +285,7 @@ class ClinicTabMixin:
     _lights_cleared: "list[tuple]" = []         # 這段時間清掉的診間：接回來時也不要
 
     @staticmethod
-    def _is_kept_lights(since):
+    def _is_kept_lights(since: Any) -> TypeGuard[dict[str, Any]]:
         """是 `_finish_clinic_lights` 寫的樣子；不是的（壞掉、別的版本）不能讓程式打不開。"""
         return (isinstance(since, dict) and isinstance(since.get("states"), dict)
                 and isinstance(since.get("cleared"), list) and all(isinstance(room, list) and len(room) == 3 for room in since["cleared"]))
