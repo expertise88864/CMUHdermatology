@@ -149,6 +149,26 @@ def test_a_choice_that_breaks_a_rule_can_still_be_undone(tab, service, monkeypat
     assert _duty(service) == before and tab._notice is None
 
 
+def test_undo_brings_back_the_whole_weekend(tab, service, monkeypatch):
+    monkeypatch.setattr(check, "new_problems", lambda *_a: ["超過 9 班"])
+    before, seen = _duty(service), []
+    monkeypatch.setattr(duty_ui, "PickCard", lambda *args: seen.append(args) or PickCard(*args))
+    tab._on_cell_left(SATURDAY, "r")
+    seen[0][4][0].act()
+    after = _duty(service)
+    assert len([d for d in after if after[d] != before[d]]) > 1
+    _button(tab._notice, "復原").invoke()
+    assert _duty(service) == before
+
+
+def test_clearing_a_day_that_was_locked_meanwhile_does_nothing(service):
+    service.set_lock("r", YM, SUNDAY, True)
+    before = _duty(service)
+    with pytest.raises(RuntimeError, match="鎖定"):
+        service.set_cell("r", YM, SUNDAY, None)
+    assert _duty(service) == before
+
+
 def test_the_other_day_of_the_weekend_stays_when_it_is_locked(tab, service, monkeypatch):
     seen = []
     monkeypatch.setattr(duty_ui, "PickCard", lambda *args: seen.append(args) or PickCard(*args))

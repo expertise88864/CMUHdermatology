@@ -667,7 +667,7 @@ class CalendarDutyTab(ttk.Frame):
             guard_write(lambda: self.service.set_cells(scope, self.app.ym, changes, via=title, expected={x: duty.get(x) for x in changes}),
                         title=title, parent=self)
             self.refresh()
-            self._tell(d, scope, cells, later)
+            self._tell(d, scope, cells, later, tuple(changes))
 
         def person(one) -> Choice:
             worse = "\n".join(text.removeprefix(f"{name(one.person)} ") for text in one.problems if text not in always)
@@ -842,8 +842,9 @@ class CalendarDutyTab(ttk.Frame):
             logging.exception("[roster.ui] 下個月的檢查失敗")
             return []
 
-    def _tell(self, d, scope, cells: dict, next_month: "list | None" = None) -> None:
+    def _tell(self, d, scope, cells: dict, next_month: "list | None" = None, days: tuple = ()) -> None:
         """這次改動多出哪些問題；沒有就什麼都不出現。`cells`、`next_month`：改之前的班、改之前下個月的問題。
+        `days`：一起改了哪幾天（整個週末、互換），復原時全部放回去。
         選人的時候名單上寫過的也再問一次：這裡才有「復原」和「可以跟誰換」。"""
         try:
             ctx = self.service.build_context(scope, self.app.ym)
@@ -875,7 +876,8 @@ class CalendarDutyTab(ttk.Frame):
             self.refresh()
 
         def undo() -> None:
-            write({d: before.get(d)}, "復原", {d: who}, {d: bool((cells.get(d) or {}).get("locked"))})
+            write({x: before.get(x) for x in days or (d,)}, "復原", {x: after.get(x) for x in days or (d,)},
+                  {x: bool((cells.get(x) or {}).get("locked")) for x in days or (d,)})
 
         line = LINE_CHIP[scope][2]
         if not who:

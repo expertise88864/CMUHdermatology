@@ -8,6 +8,7 @@
 - 交給 `put` 的內容之後不可以再改（要改就放一份新的），寫檔的執行緒才不會寫到改一半的東西。
 - 讀不到檔案（防毒、備份鎖住）和「沒有這個檔案」是兩回事：讀不到就丟 `OSError`，不能當成空的寫回去。
 - 寫不進去時留在記憶體，等一下再試；`failing` 讓呼叫的人知道。
+- 要關閉了還是寫不進去，就另外存成旁邊的「.late」，下次開啟時接回來。
 """
 from __future__ import annotations
 
@@ -31,6 +32,8 @@ class MergedJson:
 
     def __init__(self, path: str, empty: type[dict] | type[list]) -> None:
         self.path, self._empty = path, empty
+        self._late = path + ".late"              # 上次關閉時寫不進原檔，另外存的那一份
+        self._has_late = os.path.exists(self._late)
         self._lock = threading.Lock()            # 只保護下面幾個欄位，寫檔時不拿著
         self._writing = threading.Lock()         # 一次只有一個在寫，順序才不會顛倒
         self._data: Any = _NOTHING
@@ -56,7 +59,45 @@ class MergedJson:
                     raise OSError(f"暫時讀不到 {os.path.basename(self.path)}")
                 self._data = data if isinstance(data, self._empty) else self._empty()
                 self._seen = stamp
+                if self._has_late:
+                    self._take_late(stamp)
             return self._data
+
+    def _take_late(self, stamp: tuple[int, int] | None) -> None:
+        """上次關閉時另外存的比原檔新就用它，並排好寫回原檔；原檔後來又寫過（還原設定）就不用。呼叫時要握著 `_lock`。"""
+        try:
+            newer = stamp is None or os.stat(self._late).st_mtime_ns >= stamp[0]
+        except OSError:
+            self._has_late = False
+            return
+        data, status = safe_load_json_ex(self._late, default=None) if newer else (None, "")
+        if status == "error":                    # 暫時讀不到：下次開啟再接
+            return
+        if isinstance(data, self._empty):
+            self._data, self._dirty = data, True
+            self._plan(WAIT)
+        else:
+            self._drop_late()
+
+    def _drop_late(self) -> None:
+        self._has_late = False
+        try:
+            os.unlink(self._late)
+        except OSError:
+            logging.debug("[存檔] 另存的 %s 刪不掉", os.path.basename(self._late), exc_info=True)
+
+    def leave_beside(self) -> bool:
+        """要關閉了、原檔還是寫不進去：另外存一份。"""
+        with self._writing, self._lock:
+            if not self._dirty:
+                return True
+            data = self._data
+        try:
+            atomic_write_json(self._late, data, indent=None, separators=(",", ":"))
+            return True
+        except Exception:  # noqa: BLE001 — 磁碟滿了或整個資料夾都不能寫
+            logging.debug("[存檔] %s 另存也寫不進去", os.path.basename(self.path), exc_info=True)
+            return False
 
     def put(self, data: Any, *, now: bool = False) -> None:
         """換成新的內容。`now`：使用者正在等結果，馬上寫；寫不進去就恢復原狀並丟出例外。"""
@@ -113,6 +154,8 @@ class MergedJson:
                 self._seen = self._stamp()
                 if self._data is data:           # 寫的時候又換過，就留給下一次
                     self._dirty = False
+                if self._has_late:
+                    self._drop_late()
 
 
 def merged(path: str, empty: type[dict] | type[list]) -> MergedJson:
@@ -126,13 +169,16 @@ def merged(path: str, empty: type[dict] | type[list]) -> MergedJson:
 def flush_all(patience: float = 2.0) -> list[str]:
     """關閉、重新開啟以前：還沒寫的全部寫完。
 
-    檔案剛好被別的程式（防毒、備份）鎖住時，`patience` 秒內一直重試；還是寫不進去就回傳檔名，也留在紀錄裡。"""
+    檔案剛好被別的程式（防毒、備份）鎖住時，`patience` 秒內一直重試；還是寫不進去就另存一份，下次開啟接回來。
+    回傳連另存都不行的檔名（磁碟滿了），也留在紀錄裡。"""
     with _files_lock:
         files = list(_files.values())
     until = time.monotonic() + patience
     while (files := [one for one in files if not one.flush()]) and time.monotonic() < until:
         time.sleep(0.1)
-    left = [os.path.basename(one.path) for one in files]
+    if files:
+        logging.warning("[存檔] 關閉前寫不進原檔，另外存一份：%s", "、".join(os.path.basename(one.path) for one in files))
+    left = [os.path.basename(one.path) for one in files if not one.leave_beside()]
     if left:
         logging.warning("[存檔] 關閉前寫不進去，最後幾秒的紀錄沒有存到：%s", "、".join(left))
     return left

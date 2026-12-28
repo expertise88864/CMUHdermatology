@@ -6682,8 +6682,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         def _preready_for_handover():
             """[第九輪 §4] 子行程回報「即將搶 mutex」(或 0.6s 仍活著)時做的★快而關鍵★兩件事。"""
-            flush_merged_files(0.5)              # 新行程接手以前寫完；沒有要寫的就立刻回來
-            finish_saving_counts(0.5)
+            self._write_everything_waiting(0.5)  # 新行程接手以前寫完；沒有要寫的就立刻回來
             try:
                 safe_unhook_all_hotkeys(getattr(self, "_hotkey_backend", None))
             except Exception:
@@ -6730,8 +6729,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         # 帶 --background：重啟後的新行程靜默啟動（不開 splash、最小化進工作列），
         # 不打斷使用者當下操作。此方法是所有 app 端重啟（自動更新 / 閒置熱鍵恢復）的匯流點。
-        flush_merged_files()
-        finish_saving_counts()
+        self._write_everything_waiting()
         outcome = restart_self(["--background"], on_preready=_preready_for_handover,
                                on_confirmed=_teardown_for_handover,
                                on_recover=_recover_after_failed_handover,
@@ -6887,8 +6885,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 的動作紀錄會憑空消失(更新重啟很頻繁,這不是罕見路徑)。在此做【有上限】的排空,
         # 寧可少等一下也不要丟稽核;但絕不可拖延關閉,故有硬逾時。
         try:
-            flush_merged_files()
-            finish_saving_counts()
+            self._write_everything_waiting()
             _flush_ledger_before_exit()
             _flush_delivery_ledger_before_exit()
             # ★[外審第 2 輪 #2] 見重啟路徑同一段說明★
@@ -7799,11 +7796,18 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             self._save_cache_pending[filename] = True
             self.root.after(500, lambda: self._do_deferred_save_cache(filename))
 
-    def _do_deferred_save_cache(self, filename):
+    def _write_everything_waiting(self, patience=2.0):
+        """關閉、重新開啟以前：還在等的全部寫完，包括 500ms 內剛到、還沒排進背景的人數。"""
+        for filename in list(self._save_cache_latest):
+            self._do_deferred_save_cache(filename, leaving=True)
+        flush_merged_files(patience)
+        finish_saving_counts(patience)          # 等不到就放手：人數下次開啟會重抓，不能讓程式關不掉
+
+    def _do_deferred_save_cache(self, filename, leaving=False):
+        if getattr(self, '_shutting_down', False) and not leaving:
+            return                              # 留給 _write_everything_waiting
         self._save_cache_pending[filename] = False
         data = self._save_cache_latest.pop(filename, None)
-        if getattr(self, '_shutting_down', False):
-            return
         if data is None:
             return
         # [效能] data 可為 thunk(callable)：把昂貴的快照(deepcopy 整份門診資料)延後到

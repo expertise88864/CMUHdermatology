@@ -96,9 +96,50 @@ def test_closing_waits_for_a_file_that_is_locked_for_a_moment(tmp_path, monkeypa
     file = merged_json.merged(str(tmp_path / "a.json"), dict)
     file.put({"有": 1})
     assert merged_json.flush_all() == [] and _on_disk(tmp_path / "a.json") == {"有": 1}
-    tries[:] = []
+
+
+def _locked(monkeypatch, *names):
+    real = merged_json.atomic_write_json
+
+    def write(path, data, **k):
+        if os.path.basename(path) in names:
+            raise PermissionError(13, "被鎖住")
+        real(path, data, **k)
+    monkeypatch.setattr(merged_json, "atomic_write_json", write)
+
+
+def test_what_could_not_be_written_is_there_next_time(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(threading.Timer, "start", lambda self: None)
+    monkeypatch.setattr(merged_json, "_files", {})
+    path = str(tmp_path / "a.json")
+    file = merged_json.merged(path, dict)
+    file.put({"有": 1})
+    assert merged_json.flush_all() == []
     file.put({"有": 2})
-    assert merged_json.flush_all(0) == ["a.json"] and "a.json" in caplog.text       # 等不到：留下紀錄，不能關不掉
+    with monkeypatch.context() as one:
+        _locked(one, "a.json")
+        assert merged_json.flush_all(0) == [] and "a.json" in caplog.text
+    assert _on_disk(tmp_path / "a.json") == {"有": 1}
+    again = MergedJson(path, dict)                      # 下次開啟
+    assert again.read() == {"有": 2} and again.flush() and _on_disk(tmp_path / "a.json") == {"有": 2} and not os.path.exists(path + ".late")
+    assert MergedJson(path, dict).read() == {"有": 2}
+
+
+def test_a_file_changed_after_closing_wins(tmp_path, monkeypatch):
+    monkeypatch.setattr(threading.Timer, "start", lambda self: None)
+    path = tmp_path / "a.json"
+    (tmp_path / "a.json.late").write_text('{"舊": 1}', encoding="utf-8")
+    os.utime(tmp_path / "a.json.late", (1000, 1000))
+    path.write_text('{"還原": 1}', encoding="utf-8")
+    assert MergedJson(str(path), dict).read() == {"還原": 1} and not (tmp_path / "a.json.late").exists()
+
+
+def test_a_full_disk_does_not_stop_the_program_from_closing(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(threading.Timer, "start", lambda self: None)
+    monkeypatch.setattr(merged_json, "_files", {})
+    _locked(monkeypatch, "a.json", "a.json.late")
+    merged_json.merged(str(tmp_path / "a.json"), dict).put({"有": 1})
+    assert merged_json.flush_all(0) == ["a.json"] and "沒有存到" in caplog.text
 
 
 def test_closing_the_program_writes_everything(tmp_path, writes):

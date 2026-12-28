@@ -146,6 +146,20 @@ def test_numbers_that_could_not_be_saved_are_kept(saved, monkeypatch):
     assert sqlite_cache.finish_saving() and saved == [{"第": 1}] * 3
 
 
+def test_numbers_that_came_just_before_closing_are_saved(saved):
+    from main import AutomationApp
+    app = AutomationApp.__new__(AutomationApp)
+
+    class Closed:
+        def submit(self, _job):
+            raise RuntimeError("cannot schedule new futures after shutdown")
+    app.__dict__.update(_shutting_down=True, _save_cache_latest={"cache_clinic_counts.json": lambda: {"第": 1}}, _save_cache_pending={"cache_clinic_counts.json": True}, bg_executor=Closed())
+    app._do_deferred_save_cache("cache_clinic_counts.json")         # 關閉中，計時器剛好到：留給關閉的流程存
+    assert not saved and app._save_cache_latest
+    app._write_everything_waiting()
+    assert saved == [{"第": 1}] and not app._save_cache_latest
+
+
 def test_closing_does_not_wait_forever(saved, monkeypatch):
     stuck = threading.Event()
     monkeypatch.setattr(sqlite_cache, "save_clinic_counts", lambda _data: stuck.wait(5))

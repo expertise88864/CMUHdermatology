@@ -3703,8 +3703,9 @@ class RosterService:
                   expected: "dict[date, str | None] | None" = None, locked: "dict[date, bool] | None" = None) -> list:
         """一次改好幾天（互換、復原）：全部寫進去，或全部不寫。
 
-        `expected`：這幾天現在應該是誰；別台電腦已經改過、或有一天鎖定了要換人，就整批不寫。
-        `locked`：復原時把原本的鎖定也放回去。"""
+        鎖定的那一天不能換人或清空：整批不寫（名單打開以後，別台電腦才鎖的也算）。
+        `expected`：這幾天現在應該是誰；別台電腦已經改過就整批不寫。
+        `locked`：復原時把原本的鎖定也放回去，這時不看現在有沒有鎖。"""
         # [週六切片] 手改 R 週六值班 → 值班連動可能改變,同批重排(月檔存檔成功
         # 才寫計數帳本;重排失敗不擋手動改格)。
         # ★[2026-08-02 補審 P2] 週五也要觸發★ 2026-07-27 起切片人選在「次數平手」時
@@ -3729,7 +3730,9 @@ class RosterService:
             for d, who in (expected or {}).items():
                 if ((duty.get(d.isoformat()) or {}).get("person") or None) != (who or None):
                     raise RuntimeError(f"{d.month}/{d.day} 已經被改過了，這次沒有動。請看一下月曆上現在的班。")
-                if locked is None and (duty.get(d.isoformat()) or {}).get("locked") and cells.get(d, who) != who:
+            for d, person in cells.items() if locked is None else ():
+                now = duty.get(d.isoformat()) or {}
+                if now.get("locked") and now.get("person") != person:
                     raise RuntimeError(f"{d.month}/{d.day} 鎖定了，這次沒有動。要換人請先解鎖那一天。")
             for d, person in cells.items():
                 iso = d.isoformat()

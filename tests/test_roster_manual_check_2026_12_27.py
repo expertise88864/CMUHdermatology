@@ -180,28 +180,19 @@ def test_the_card_offers_undo_and_the_month_is_as_before(tab, service):
     assert _duty(service) == before and tab._notice is None
 
 
-def test_a_locked_day_is_compared_with_who_it_was_locked_to(tab, service):
-    saturday, sunday = date(2027, 3, 13), date(2027, 3, 14)
-    owner = _duty(service)[sunday.isoformat()][0]
-    other = next(who for who in ("R1", "R2", "R3") if who != owner)
-    name = {"R1": "甲", "R2": "乙", "R3": "丙"}[owner]
-    for d in (saturday, sunday):
-        service.set_lock("r", YM, d, True)
-    tab._set_cell_and_refresh(sunday, other, "r")
-    said = " ".join(_buttons(tab._notice)).replace("\xa0", " ")
-    assert f"3/14 是鎖定：{name}" in said and "3/13–3/14 連休拆給不同人" in said
-    _buttons(tab._notice)["復原"].invoke()
-    assert _duty(service)[sunday.isoformat()] == (owner, True)
-
-
-def test_a_locked_weekday_still_offers_swaps(tab, service):
+@pytest.mark.parametrize("who", ["R1", "R2", "R3", None])
+def test_a_locked_day_has_to_be_unlocked_first(tab, service, who):
+    day = date(2027, 3, 3)
     before = _duty(service)
-    day = next(d for d in DAYS if d.weekday() < 4 and check.swaps(service.build_context("r", YM), {date.fromisoformat(i): w for i, (w, _l) in before.items()}, d))
-    other = next(who for who in ("R1", "R2", "R3") if who != before[day.isoformat()][0])
+    if who == before[day.isoformat()][0]:
+        who = None
     service.set_lock("r", YM, day, True)
-    tab._set_cell_and_refresh(day, other, "r")
-    tab._notice.show_swaps()
-    assert any(text.startswith("和 ") for text in _buttons(tab._notice))
+    with pytest.raises(RuntimeError, match="3/3 鎖定了"):
+        tab._set_cell_and_refresh(day, who, "r")
+    assert _duty(service) == {**before, day.isoformat(): (before[day.isoformat()][0], True)} and not tab._notice
+    service.set_lock("r", YM, day, False)
+    tab._set_cell_and_refresh(day, who, "r")
+    assert _duty(service).get(day.isoformat(), (None,))[0] == who
 
 
 def test_a_whole_weekend_can_be_given_at_once(tab, service):
