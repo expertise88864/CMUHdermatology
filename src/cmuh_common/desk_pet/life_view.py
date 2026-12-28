@@ -9,7 +9,7 @@ import math
 import random
 from collections.abc import Callable
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 from . import acts, catalog, feel, jokes, life, model, offwork, poses, poses_play, sprites, tales, trips
 from .meals import clock_slot
@@ -584,8 +584,8 @@ class LifeMixin:
 
     def _joker(self) -> Any:
         """誰來講：沒有出門的那一隻先。"""
-        rows = [v for v in self.views.values() if v.pet.stage and v.state in ("idle", "walk", "curl") and v.sink == 0 and v.drag is None and not v.bubbles and v.bubble_t <= 0 and not v._sign]
-        return min(rows, key=self._note_from, default=None)
+        rows = [v for v in self.views.values() if v.pet.stage and v.state in ("idle", "walk", "curl") and v.sink == 0 and v.drag is None and not v.bubbles and v.bubble_t <= 0]
+        return min(rows, key=lambda v: (self._note_from(v), bool(v._sign)), default=None)
 
     def _note_from(self, v: Any) -> bool:
         """牠溜出去旅行了，床上只有枕頭：笑話寫在紙條上。"""
@@ -593,30 +593,31 @@ class LifeMixin:
 
     def _joke_sign_off(self) -> None:
         for v in self.views.values():
-            if v._sign == JOKE_SIGN:
-                v.sign("")
+            v.joke_sign("")
 
     def joke_answer(self, v: Any, yes: bool) -> None:
         if yes:
             self.tell_joke(v)
-        else:
+            return
+        self._joke_sign_off()
+        if v.answers:
             v.bubble_t = 0.0
             v._draw_bubble(None)
 
     def joke_missed(self, v: Any) -> None:
         """那時候在忙：看診中留一個小牌子，想聽再點，看完或換節就收掉。"""
         joke = self.state.life["joke"]
-        if self.quiet and not v._sign and joke["on"] and joke["asked"] == self._joke_slot:
-            v.sign(JOKE_SIGN)
+        if self.quiet and joke["on"] and joke["asked"] == self._joke_slot:
+            v.joke_sign(JOKE_SIGN)
 
-    def _joke_poked(self, v: Any) -> bool:
-        """點到小牌子旁邊的牠，或笑話講到一半。"""
+    def joke_clicked(self, v: Any, hit: Optional[bool]) -> bool:
+        """滑鼠點在牠的視窗上：按到「聽／不用」或笑話牌子就照做；笑話講到一半，點牠是下一句。其他的不算在笑話上。"""
+        if hit is not None:
+            self.joke_answer(v, hit)
+            return True
         if v.telling and v.bubbles:
             v.bubble_t = 0.0
             self.wake_fast()
-            return True
-        if v._sign == JOKE_SIGN:
-            self.tell_joke(v)
             return True
         return False
 

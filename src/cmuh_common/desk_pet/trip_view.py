@@ -161,6 +161,7 @@ class TripMixin:
         self.quiet = False
         for v in self.views.values():
             v.sign("")
+            v.joke_sign("")
             if v.state in ("curl", "pillow"):
                 v.state, v.t, v.squash = "idle", 1.0, .2
         v = self._traveller()

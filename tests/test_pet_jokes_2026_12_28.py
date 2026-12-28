@@ -67,11 +67,31 @@ def until_asked(ctl, limit=60):
     raise AssertionError("沒有問")
 
 
-def press(v, yes):
+def button(v, yes):
     left, top, right, bottom, _yes = next(a for a in v.answers if a[4] is yes)
-    e = SimpleNamespace(x_root=500, y_root=500, x=(left + right) / 2, y=(top + bottom) / 2)
+    return SimpleNamespace(x_root=500, y_root=500, x=(left + right) / 2, y=(top + bottom) / 2)
+
+
+def click(v, e):
     v._press(e)
     v._release(e)
+
+
+def press(v, yes):
+    click(v, button(v, yes))
+
+
+def on_sign(v):
+    left, top, right, bottom = v.cv.bbox(v._joke_items[1])
+    return SimpleNamespace(x_root=500, y_root=500, x=(left + right) / 2, y=(top + bottom) / 2)
+
+
+def on_pet(v):
+    return SimpleNamespace(x_root=500, y_root=500, x=v.w / 2, y=v.h - 8)
+
+
+def signs(ctl):
+    return [v for v in ctl.views.values() if v._joke_items]
 
 
 def told(ctl):
@@ -104,36 +124,67 @@ def test_asks_once_a_session_and_tells_only_after_yes(ctl):
     said = [text for _v, text in drawn(ctl, .6)]
     joke = next(j for j in jokes.JOKES if j[0] == said[0])
     assert tuple(said[:len(joke)]) == joke and set(said[len(joke):]) <= set(jokes.AFTER) and told(ctl) == 1
-    assert not asked(drawn(ctl, 70)) and v._sign == ""                        # 同一個診次不再問
+    assert not asked(drawn(ctl, 70)) and not signs(ctl)                        # 同一個診次不再問
 
 
 def test_no_means_no(ctl):
     v = until_asked(ctl)
     press(v, False)
     assert v.bubble_t <= 0 and not v.answers
-    assert not drawn(ctl, 1) and not told(ctl) and v._sign == ""
+    assert not drawn(ctl, 1) and not told(ctl) and not signs(ctl)
 
 
 def test_a_busy_doctor_finds_a_small_sign(ctl):
     v = until_asked(ctl)
     drawn(ctl, 1)
-    assert v._sign == life_view.JOKE_SIGN and not told(ctl)
-    ctl.pat(v)
-    assert told(ctl) == 1 and v._sign == ""
+    assert signs(ctl) == [v] and v.cv.itemcget(v._joke_items[2], "text") == life_view.JOKE_SIGN and not told(ctl)
+    ctl.pat(v)                                              # 選單的「摸摸」、點到牠身上，都不是要聽笑話
+    click(v, on_pet(v))
+    assert signs(ctl) == [v] and not told(ctl)
+    click(v, on_sign(v))
+    assert told(ctl) == 1 and not signs(ctl)
     ctl.state.life["joke"]["asked"] = ""
     ctl._joke_wait = 0.0
     drawn(ctl, 2)
-    assert any(w._sign == life_view.JOKE_SIGN for w in ctl.views.values())
+    assert signs(ctl)
     ctl.box.rooms = [room(closed=True, light="")]
     drawn(ctl, 3)
-    assert not ctl.quiet and not any(w._sign for w in ctl.views.values())     # 看完就收掉
+    assert not ctl.quiet and not signs(ctl)                 # 看完就收掉
+
+
+def test_a_clinic_notice_and_the_joke_sign_stand_side_by_side(ctl):
+    del ctl.state.pets[1:]
+    ctl._sync_views()
+    (v,) = ctl.views.values()
+    drawn(ctl, .1)
+    v.sign("右鍵餵我")
+    assert until_asked(ctl) is v                            # 立著別的牌子也照樣問
+    drawn(ctl, 1)
+    ctl.notice(v, "剩 5 位", "剩 5 位")
+    assert signs(ctl) == [v] and v._sign == "剩 5 位"
+    left, right = v.cv.bbox(v._sign_items[1]), v.cv.bbox(v._joke_items[1])
+    assert left[2] < right[0]                               # 兩塊沒有疊在一起
+    click(v, on_sign(v))
+    assert told(ctl) == 1 and v._sign == "剩 5 位"
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_the_button_pressed_counts_even_when_time_runs_out(ctl, yes):
+    v = until_asked(ctl)
+    e = button(v, yes)
+    v._press(e)
+    v.bubble_t = .1
+    v.step(.2, ctl.clock[0])
+    assert not v.answers and signs(ctl) == [v]
+    v._release(e)
+    assert told(ctl) == yes and not signs(ctl)
 
 
 def test_a_click_brings_the_next_line(ctl):
     v = until_asked(ctl)
     press(v, True)
     first = [text for _v, text in drawn(ctl, .02)]
-    ctl.pat(v)
+    click(v, on_pet(v))
     second = [text for _v, text in drawn(ctl, .02)]
     assert (first[0], second[0]) in {(j[0], j[1]) for j in jokes.JOKES}
 
@@ -144,7 +195,7 @@ def test_the_next_session_asks_again_and_the_switch_stops_it(ctl):
     until_asked(ctl)
     ctl.set_jokes(False)
     ctl.box.now, ctl.box.rooms = MORNING.replace(hour=18), [room("晚上")]
-    assert not asked(drawn(ctl, 60)) and not any(w._sign == life_view.JOKE_SIGN for w in ctl.views.values())
+    assert not asked(drawn(ctl, 60)) and not signs(ctl)
 
 
 def test_nobody_is_asked_when_no_one_is_there_or_off_duty(ctl):

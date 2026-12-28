@@ -179,6 +179,7 @@ class PetView(LifeView):
         self.rest_t = 60.0 + random.random() * 120
         self._sign = ""                          # 床邊小牌子上的字（看診中）
         self._sign_items: list = []
+        self._joke_items: list = []              # 另一邊的「聽笑話」小牌子，和上面那塊各立各的
         self._pos: Optional[tuple] = None
         self._img_key = None
         self.win = tk.Toplevel(ctl.root)
@@ -321,16 +322,22 @@ class PetView(LifeView):
         self._sign = text
         for item in self._sign_items:
             self.cv.delete(item)
-        self._sign_items = []
-        if not text or self.sink > 0:
-            return
+        self._sign_items = self._board(text) if text and self.sink <= 0 else []
+
+    def joke_sign(self, text: str) -> None:
+        """沒回答的笑話：床的另一邊立一塊牌子，點牌子才講；空的是收起來。"""
+        for item in self._joke_items:
+            self.cv.delete(item)
+        self._joke_items = self._board(text, right=True) if text else []
+
+    def _board(self, text: str, right: bool = False) -> list:
         base = TOP + sprites.BASELINE_ROW * self.ctl.scale
-        words = self.cv.create_text(6, base - 27, text=text, font=(FONT, plain_points(self.cv, 9)), fill="#5b4033", anchor="nw")
+        words = self.cv.create_text(self.w - 6 if right else 6, base - 27, text=text, font=(FONT, plain_points(self.cv, 9)), fill="#5b4033", anchor="ne" if right else "nw")
         x1, y1, x2, y2 = self.cv.bbox(words)
         post = self.cv.create_line((x1 + x2) / 2, y2, (x1 + x2) / 2, base - 1, fill="#8a6b55", width=3)
         board = self.cv.create_rectangle(x1 - 4, y1 - 2, x2 + 4, y2 + 2, fill="#fbf3e4", outline="#8a6b55", width=2)
         self.cv.tag_raise(words)
-        self._sign_items = [post, board, words]
+        return [post, board, words]
 
     # ── 對話泡泡 / 特效 ──
     def say(self, text: str, secs: float = 2.4) -> None:
@@ -398,7 +405,7 @@ class PetView(LifeView):
             return
         now = time.monotonic()
         self.drag = {"x": e.x_root, "y": e.y_root, "moved": False, "ox": e.x_root - self.x,
-                     "oy": e.y_root - self.y, "loose": 0.0, "samples": [(now, float(e.x_root), float(e.y_root))]}
+                     "oy": e.y_root - self.y, "loose": 0.0, "hit": self._joke_hit(getattr(e, "x", -1), getattr(e, "y", -1)), "samples": [(now, float(e.x_root), float(e.y_root))]}
 
     def _motion(self, e) -> None:
         d = self.drag
@@ -431,18 +438,21 @@ class PetView(LifeView):
         if d and d["moved"]:
             vx, vy = fling_velocity(d["samples"])
             self.ctl.drop(self, vx, vy)
-        elif d and self._answered(getattr(e, "x", -1), getattr(e, "y", -1)):
+        elif d and self.ctl.joke_clicked(self, d.get("hit")):
             pass
         elif d and self.state != "spin":
             self.ctl.pat(self, zone=self.zone_at(getattr(e, "x", self.w / 2)))
 
-    def _answered(self, x: float, y: float) -> bool:
-        """按到泡泡裡的「聽／不用」。"""
+    def _joke_hit(self, x: float, y: float) -> Optional[bool]:
+        """按下去的那一刻按到什麼：「聽」或笑話牌子是 True、「不用」是 False、都不是是 None。放開時問題可能已經收掉了，所以先記著。"""
         for left, top, right, bottom, yes in self.answers:
             if left <= x <= right and top <= y <= bottom:
-                self.ctl.joke_answer(self, yes)
+                return yes
+        if self._joke_items:
+            left, top, right, bottom = self.cv.bbox(self._joke_items[1])
+            if left <= x <= right and top <= y <= bottom:
                 return True
-        return False
+        return None
 
     def _lost_grip(self, dt: float) -> None:
         """拖著的時候視窗被藏起來（熱鍵、鎖定畫面），Windows 不會說你放手了：滑鼠鍵早就沒按著，就當作放手。"""
@@ -1724,7 +1734,7 @@ class DeskPetController(LifeMixin, TripMixin):
     def pat(self, v: PetView, zone: str = "body") -> None:
         """點一下:摸頭 → 瞇眼享受;摸身體 → 怕癢跳一下;幾秒內戳太多下 → 鬧脾氣跳開(使用者 2026-12-04)。"""
         now = time.monotonic()
-        if self._joke_poked(v) or self._poke_quiet(v) or self._take_offer(v):
+        if self._poke_quiet(v) or self._take_offer(v):
             return
         if v.state == "act":
             v.act, v.state, v.t = None, "idle", 1.0
