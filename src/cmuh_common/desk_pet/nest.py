@@ -71,11 +71,14 @@ def placed(nest: dict, thing_id: str) -> bool:
     return any(row[0] == thing_id for row in nest["items"])
 
 
+BED_REACH = 22              # 睡在小床上時，尾巴會伸出床的右邊：從床中間算起要留幾格
+
+
 def _inside(one: Thing, x: int, y: int) -> tuple[int, int]:
     """留在房間裡；牆上的不會掉到地上，地上的不會浮起來。小東西先不管高度，放開時才落下（`settle`）。"""
     half = (one.size[0] + 1) // 2
     top, bottom = (one.size[1] + 1, FLOOR - 1) if one.wall else (one.size[1] + 1 if is_small(one.id) else FLOOR + 3, ROOM_H - 1)
-    return max(half, min(ROOM_W - half, x)), max(top, min(bottom, y))
+    return max(half, min(ROOM_W - (BED_REACH if one.id == "bed" else half), x)), max(top, min(bottom, y))
 
 
 def _tops(nest: dict) -> list[tuple[str, int, int, int]]:

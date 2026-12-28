@@ -122,7 +122,7 @@ def stretch(g: _Grid, look: Look) -> None:
     poses._marks(trunk, look, columns=(body.at(back - 4, 0)[0], body.at(0, 24)[1]))
     poses._dressed(trunk, look, body.at(0, 19)[1], body.at(0, 25)[1])
     foot = _foot(look)
-    for at in (back - 2, back + 2):
+    for at in () if body.floats else (back - 2, back + 2):
         x, top = body.at(at, 24)
         for y in range(top, _GROUND):
             trunk.set(x, y, "l", 3)
@@ -161,7 +161,7 @@ def belly(g: _Grid, look: Look) -> None:
                     trunk.set(x, y, "h")
     legs = max(2, catalog.STAGES[look.stage].legs)
     foot = _foot(look)
-    for k in range(legs):
+    for k in range(0 if body.floats else legs):
         x = sprites._r(left + (right - left) * k / (legs - 1))
         up = 1 if (k + kick) % 2 else 0
         for y in range(top - 1 - up, top + 1):
@@ -195,8 +195,8 @@ def _held(g: _Grid, look: Look, limp: bool) -> None:
     body.ball(trunk, 20 + lean * 1.3, 22, 5.2, 6 if limp else 5.4, 2, .5)
     poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)))
     poses._dressed(trunk, look, body.at(0, 18)[1], body.at(0, 25)[1])
-    foot = _foot(look)
-    for row, y in enumerate((20, 24)):
+    foot = "l" if body.floats else _foot(look)
+    for row, y in enumerate((20,) if body.floats else (20, 24)):        # 飄著的只有手，沒有腳
         for side in (-1, 1):
             x, at = body.at(20 + lean * (.9 + row * .7) + side * 6, y)
             if limp:                                         # 手腳往下掛

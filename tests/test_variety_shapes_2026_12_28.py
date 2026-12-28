@@ -5,7 +5,7 @@ import itertools
 
 import pytest
 
-from cmuh_common.desk_pet import catalog, furniture, living, poses, sprites, traits
+from cmuh_common.desk_pet import catalog, furniture, living, nest, poses, sprites, traits
 from cmuh_common.desk_pet.sprites import Look
 
 SHAPED = ("night", "cow", "tiger", "cloud", "ghost", "grape")
@@ -59,7 +59,11 @@ def test_a_hat_takes_the_place_of_the_ears(pose, monkeypatch):
 def test_the_ghost_has_no_feet_until_it_wears_shoes():
     feet = catalog.VARIETY_BY_ID["ghost"].pal["f"]
     assert feet not in sprites.render(Look(catalog.ADULT, "ghost")).px
+    for pose, frame in itertools.product(("belly", "dangle", "limp"), range(5)):
+        assert feet not in sprites.render(Look(catalog.ADULT, "ghost", pose=pose, frame=frame)).px, pose
     shoe = catalog.ITEM_BY_ID[SHOES].colors
+    for pose in ("belly", "stretch", "dangle", "limp"):
+        assert set(shoe.values()) & set(sprites.render(Look(catalog.ADULT, "ghost", feet=SHOES, pose=pose)).px), pose
     assert set(shoe.values()) & set(sprites.render(Look(catalog.ADULT, "ghost", feet=SHOES)).px)
 
 
@@ -68,3 +72,14 @@ def test_the_tail_fits_beside_the_bed(variety):
     image = living.inside("bed", Look(catalog.ADULT, variety, "sleep"), furniture.DAY)
     left, _top, right, _bottom = image.getchannel("A").getbbox()
     assert left > 0 and right < image.width
+
+
+@pytest.mark.parametrize("variety", [v.id for v in catalog.VARIETIES])
+def test_the_tail_stays_inside_the_room(variety):
+    bed = furniture.BY_ID["bed"]
+    for stage, edge in itertools.product((1, 2, 3, 4), (-999, 999)):
+        x, _y = nest._inside(bed, edge, 53)
+        image = living.inside("bed", Look(stage, variety, "sleep"), furniture.DAY)
+        left, _top, right, _bottom = image.getchannel("A").getbbox()
+        assert x + right - image.width / 2 <= furniture.ROOM_W, stage
+        assert x + left - image.width / 2 >= -2, stage
