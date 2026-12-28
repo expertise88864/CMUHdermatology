@@ -415,6 +415,35 @@ def test_an_unseen_puzzle_stays_safe_past_midnight(build, tmp_path, monkeypatch)
     assert slots(tmp_path)["sudoku:past:2026-12-27"]["state"]["game"] != old
 
 
+def test_a_protected_puzzle_opened_before_it_could_be_moved_is_saved_again(build, tmp_path, monkeypatch):
+    from cmuh_common import atomic_io
+    w = build("sudoku")
+    step(w)
+    half = board(w)
+    w.win.destroy()
+
+    def full(*_args, **_more):
+        raise OSError(28, "disk full")
+    with monkeypatch.context() as disk:
+        disk.setattr(atomic_io, "atomic_write_json", full)
+        with monkeypatch.context() as patch:
+            unreadable(patch)
+            w = build("sudoku", lambda: TODAY + timedelta(days=1))
+            w.start("easy")
+            step(w)
+        w.save_progress()                                            # 讀得到了，還寫不進去
+        w.open_day(TODAY)
+        assert board(w) == half
+    w.sel = w.game.grid.index(0)
+    step(w)
+    more = board(w)
+    w.save_progress()
+    w.win.destroy()
+    w = build("sudoku", lambda: TODAY + timedelta(days=1))
+    w.open_day(TODAY)
+    assert board(w) == more != half
+
+
 def test_the_opponents_first_stone_does_not_keep_the_old_game_away(build, monkeypatch):
     w = build("gomoku")
     w.set_option(human=gomoku.WHITE)

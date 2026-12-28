@@ -195,6 +195,7 @@ class PuzzleWindow(ScaledGameWindow):
         for late, home in self.LATE.items():        # 那一天的還沒搬成（硬碟滿了）：先接回來做，搬好了才存
             row = rows.get(slot := f"{self.game_id}:{late}")
             if home == mode and row and _day_of(row) == day and self.can_open(slot, row):
+                self._spared -= {slot}              # 打開了，之後照常存
                 return super().load_slot(self._slot(mode, day), self._as_past(mode, day, row))
         return False
 
