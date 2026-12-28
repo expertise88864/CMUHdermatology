@@ -9,9 +9,9 @@ import math
 import random
 from collections.abc import Callable
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
-from . import acts, catalog, feel, jokes, life, model, offwork, poses, poses_play, sprites, tales, trips
+from . import acts, catalog, feel, jokes, life, model, offwork, poses, poses_play, riddles, sprites, tales, trips
 from .meals import clock_slot
 
 if TYPE_CHECKING:
@@ -21,6 +21,7 @@ CHAT_SECS = (12 * 60.0, 24 * 60.0)                          # 多久隨口說一
 FIRST_CHAT = (2 * 60.0, 5 * 60.0)                           # 剛看完診
 JOKE_SECS = (15 * 60.0, 50 * 60.0)                          # 一個診次開始後，人在電腦前多久才問
 JOKE_ASK, JOKE_SIGN = 25.0, "聽笑話"                        # 問的泡泡留幾秒；沒回答就換成床邊的小牌子
+RIDDLE_ODDS, RIDDLE_SECS, RIDDLE_SIGN, RIDDLE_LEFT = .4, 60.0, "猜謎題", "看答案"      # 五次裡兩次是出題；題目留一分鐘給你想
 GESTURE_SECS = (90.0, 240.0)                                # 有人在用電腦：幾分鐘一個小動作
 ALONE_SECS = (18.0, 50.0)                                   # 沒人碰滑鼠時多一點
 HERE = 120.0                                                # 這麼久沒動鍵盤滑鼠就當作不在，不說話
@@ -370,6 +371,7 @@ class LifeMixin:
     def _life_start(self, mono: float) -> None:
         self._calm, self._moment_day, self._offer_at, self._waiting_words = 0.0, "", 0.0, []
         self._joke_slot, self._joke_wait, self._joke_mono = "", 0.0, mono
+        self._joke_riddle = False                              # 這一次問的是要不要猜謎
         self._timers["chat"] = mono + self.rng.uniform(*FIRST_CHAT)
         self._timers["gesture"] = mono + self.rng.uniform(20, 60)
 
@@ -575,11 +577,21 @@ class LifeMixin:
             return
         joke["asked"] = slot
         self.mark()
-        v.asked = self.rng.choice(jokes.NOTES if self._note_from(v) else jokes.ASK)
+        self._joke_riddle = self.rng.random() < RIDDLE_ODDS
+        book: Any = riddles if self._joke_riddle else jokes
+        v.riddle = None
+        self._joke_ask(v, self.rng.choice(book.NOTES if self._note_from(v) else book.ASK), JOKE_ASK, ("猜猜看" if self._joke_riddle else "聽", "yes"), ("不用", "no"))
+
+    def _joke_ask(self, v: Any, text: str, secs: float, *choices: tuple[str, str]) -> None:
+        """問一句，下面放兩個按鈕。"""
+        v.bubbles.clear()
+        v.bubble_t, v.telling = 0.0, False
+        v._draw_bubble(None)
+        v.asked, v.choices = text, choices
         if v.state == "walk":
             v.state = "idle"
-        v.t = max(v.t, JOKE_ASK)                            # 站著等你按，不要走開
-        v.say(v.asked, JOKE_ASK)
+        v.t = max(v.t, secs)                                # 站著等你按，不要走開
+        v.say(text, secs)
         self.wake_fast()
 
     def _joker(self) -> Any:
@@ -593,11 +605,19 @@ class LifeMixin:
 
     def _joke_sign_off(self) -> None:
         for v in self.views.values():
-            v.joke_sign("")
+            if v._joke_items:
+                v.joke_sign("")
+                v.riddle = None
 
-    def joke_answer(self, v: Any, yes: bool) -> None:
-        if yes:
-            self.tell_joke(v)
+    def joke_answer(self, v: Any, what: str) -> None:
+        """按了泡泡下面的按鈕（`PetView.choices`）或床邊的牌子。"""
+        r = v.riddle
+        if what in ("ask", "hint", "answer") or what == "sign" and r is not None:
+            if r is not None:
+                self._riddle_step(v, r, what)
+            return
+        if what != "no":
+            (self.ask_riddle if self._joke_riddle else self.tell_joke)(v)
             return
         self._joke_sign_off()
         if v.answers:
@@ -605,14 +625,20 @@ class LifeMixin:
             v._draw_bubble(None)
 
     def joke_missed(self, v: Any) -> None:
-        """那時候在忙：看診中留一個小牌子，想聽再點，看完或換節就收掉。"""
+        """那時候在忙：看診中留一個小牌子，想聽再點，看完或換節就收掉。題目沒看答案也一樣，不會自己說破。"""
+        if v.riddle is not None:
+            if self.quiet:
+                v.joke_sign(RIDDLE_LEFT)
+            else:
+                self._riddle_step(v, v.riddle, "answer")
+            return
         joke = self.state.life["joke"]
         if self.quiet and joke["on"] and joke["asked"] == self._joke_slot:
-            v.joke_sign(JOKE_SIGN)
+            v.joke_sign(RIDDLE_SIGN if self._joke_riddle else JOKE_SIGN)
 
-    def joke_clicked(self, v: Any, hit: Optional[bool]) -> bool:
-        """滑鼠點在牠的視窗上：按到「聽／不用」或笑話牌子就照做；笑話講到一半，點牠是下一句。其他的不算在笑話上。"""
-        if hit is not None:
+    def joke_clicked(self, v: Any, hit: str) -> bool:
+        """滑鼠點在牠的視窗上：按到按鈕或床邊的牌子就照做；笑話講到一半，點牠是下一句。其他的不算在笑話上。"""
+        if hit:
             self.joke_answer(v, hit)
             return True
         if v.telling and v.bubbles:
@@ -623,14 +649,33 @@ class LifeMixin:
 
     def tell_joke(self, v: Any) -> None:
         self._joke_sign_off()
-        rows = jokes.pick(self.state, self.rng)
+        self._tell(v, jokes.pick(self.state, self.rng), jokes.AFTER)
+
+    def ask_riddle(self, v: Any) -> None:
+        self._joke_sign_off()
+        v.riddle = riddles.pick(self.state, self.rng)
+        self._riddle_step(v, v.riddle, "ask")
+        self.mark()
+
+    def _riddle_step(self, v: Any, r: riddles.Riddle, what: str) -> None:
+        """題目 → 提示 → 答案；點「看答案」的牌子先把題目再給你看一次。"""
+        self._joke_sign_off()
+        v.riddle = None if what == "answer" else r
+        if what == "answer":
+            self._tell(v, r.answer, riddles.AFTER)
+        elif what == "hint":
+            self._joke_ask(v, r.hint, RIDDLE_SECS, ("看題目", "ask"), ("看答案", "answer"))
+        else:
+            self._joke_ask(v, r.ask, RIDDLE_SECS, ("提示", "hint"), ("看答案", "answer"))
+
+    def _tell(self, v: Any, rows: tuple[str, ...], after: tuple[str, ...]) -> None:
         v.bubbles.clear()
         v.bubble_t, v.telling = 0.0, True
         v._draw_bubble(None)
         for n, line in enumerate(rows):
             v.say(line, jokes.secs(line, n == len(rows) - 1))
         if not self._note_from(v) and self.rng.random() < .4:
-            v.say(self.rng.choice(jokes.AFTER), 2.4)
+            v.say(self.rng.choice(after), 2.4)
         self.mark()
         self.wake_fast()
 
@@ -640,7 +685,7 @@ class LifeMixin:
             self._joke_sign_off()
             for v in self.views.values():
                 if v.answers:
-                    self.joke_answer(v, False)
+                    self.joke_answer(v, "no")
         self.mark()
 
     # ── 挑玩具來找你 ──

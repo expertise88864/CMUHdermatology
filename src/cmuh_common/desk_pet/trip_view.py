@@ -92,6 +92,7 @@ class TripMixin:
     remove_ball: Callable[[], None]
     clear_toys: Callable[[], None]
     _end_hide: Callable[[bool | None], None]
+    _joke_sign_off: Callable[[], None]
 
     quiet = False                                           # 看診中：捲著睡，不閒聊
     find_card: FindCard | None = None
@@ -159,9 +160,9 @@ class TripMixin:
 
     def _come_home(self, now: datetime) -> None:
         self.quiet = False
+        self._joke_sign_off()
         for v in self.views.values():
             v.sign("")
-            v.joke_sign("")
             if v.state in ("curl", "pillow"):
                 v.state, v.t, v.squash = "idle", 1.0, .2
         v = self._traveller()

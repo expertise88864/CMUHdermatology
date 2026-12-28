@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cmuh_common.desk_pet import catalog, jokes, life, life_view, model
+from cmuh_common.desk_pet import catalog, jokes, life, life_view, model, riddles
 from cmuh_common.desk_pet import window as W
 from cmuh_common.floating_clinic import RoomStatus
 
@@ -17,6 +17,12 @@ MORNING = datetime(2027, 3, 10, 9, 0)                       # 星期三
 
 def room(slot="上午", **more):
     return RoomStatus(**{"room": "101", "slot": slot, "doctor": "王醫師", "fetched": True, "light": "5", **more})
+
+
+@pytest.fixture(autouse=True)
+def only_jokes(monkeypatch):
+    """問的是笑話還是謎題本來是隨機的；猜謎的測試自己改。"""
+    monkeypatch.setattr(life_view, "RIDDLE_ODDS", 0.0)
 
 
 @pytest.fixture
@@ -67,8 +73,9 @@ def until_asked(ctl, limit=60):
     raise AssertionError("沒有問")
 
 
-def button(v, yes):
-    left, top, right, bottom, _yes = next(a for a in v.answers if a[4] is yes)
+def button(v, what):
+    what = {True: "yes", False: "no"}.get(what, what)
+    left, top, right, bottom, _what = next(a for a in v.answers if a[4] == what)
     return SimpleNamespace(x_root=500, y_root=500, x=(left + right) / 2, y=(top + bottom) / 2)
 
 
@@ -119,7 +126,7 @@ def test_no_joke_comes_back_before_all_were_told():
 
 def test_asks_once_a_session_and_tells_only_after_yes(ctl):
     v = until_asked(ctl)
-    assert ctl.quiet and v.state == "curl" and not told(ctl) and [a[4] for a in v.answers] == [True, False]
+    assert ctl.quiet and v.state == "curl" and not told(ctl) and [a[4] for a in v.answers] == ["yes", "no"]
     press(v, True)
     said = [text for _v, text in drawn(ctl, .6)]
     joke = next(j for j in jokes.JOKES if j[0] == said[0])
@@ -203,3 +210,85 @@ def test_nobody_is_asked_when_no_one_is_there_or_off_duty(ctl):
     assert not asked(drawn(ctl, 60))
     ctl.box.idle, ctl.box.now, ctl.box.rooms = 1.0, MORNING.replace(day=13, hour=9), []       # 星期六，沒有診
     assert not asked(drawn(ctl, 60))
+
+
+def test_the_book_of_riddles_fits_the_bubble_and_gives_nothing_away():
+    rows = riddles.RIDDLES
+    assert len(rows) == len({r.ask for r in rows}) >= 60
+    for r in rows:
+        assert len(r.ask) <= 34 and len(r.hint) <= 30 and 1 <= len(r.answer) <= 2 and max(map(len, r.answer)) <= 34, r
+        assert max(map(len, W.two_lines(r.ask).split("\n"))) <= 18, r              # 變成三行就蓋到牠的臉
+        said = re.split("[。，！？（]", r.answer[0])[0]
+        assert said and said not in r.hint, r
+
+
+def shown(ctl):
+    return [text for _v, text in drawn(ctl, .02)]
+
+
+def test_a_riddle_waits_for_you(ctl, monkeypatch):
+    monkeypatch.setattr(life_view, "RIDDLE_ODDS", 1.0)
+    v = until_asked(ctl)
+    assert v.asked in riddles.ASK and [a[4] for a in v.answers] == ["yes", "no"]
+    press(v, True)
+    now = shown(ctl)
+    r = next(r for r in riddles.RIDDLES if [r.ask] == now)
+    press(v, "hint")
+    assert shown(ctl) == [r.hint]
+    press(v, "ask")
+    assert shown(ctl) == [r.ask]
+    drawn(ctl, 1.2)                                         # 忙別的去了：留牌子，不說破
+    assert signs(ctl) == [v] and v.cv.itemcget(v._joke_items[2], "text") == life_view.RIDDLE_LEFT and v.riddle is r
+    click(v, on_sign(v))
+    assert shown(ctl) == [r.ask] and not signs(ctl)
+    press(v, "answer")
+    assert shown(ctl) == [r.answer[0]] and v.riddle is None and not told(ctl) and len(ctl.state.life["joke"]["seen"]) == 1
+    assert not asked(drawn(ctl, 60))
+
+
+def test_no_riddle_after_no_and_a_sign_when_nobody_answered(ctl, monkeypatch):
+    monkeypatch.setattr(life_view, "RIDDLE_ODDS", 1.0)
+    v = until_asked(ctl)
+    drawn(ctl, 1)
+    assert v.cv.itemcget(v._joke_items[2], "text") == life_view.RIDDLE_SIGN
+    click(v, on_sign(v))
+    assert v.riddle is not None and shown(ctl) == [v.riddle.ask]
+    drawn(ctl, 1.2)
+    ctl.box.rooms = [room(closed=True, light="")]
+    drawn(ctl, 3)
+    assert not signs(ctl) and v.riddle is None              # 看完診，沒看答案的那題也收掉
+
+
+def test_the_answer_comes_by_itself_outside_a_session(ctl):
+    ctl.box.rooms = [room(closed=True, light="")]
+    drawn(ctl, 3)
+    v = next(iter(ctl.views.values()))
+    assert not ctl.quiet
+    ctl.ask_riddle(v)
+    r = v.riddle
+    said = [text for w, text in drawn(ctl, 4) if w is v]
+    assert said[0] == r.ask and r.answer[0] in said and v.riddle is None and not signs(ctl)
+
+
+def test_the_answer_button_counts_even_when_time_runs_out(ctl):
+    v = next(iter(ctl.views.values()))
+    drawn(ctl, .5)
+    ctl.ask_riddle(v)
+    drawn(ctl, .02)
+    r, e = v.riddle, button(v, "answer")
+    v._press(e)
+    v.bubble_t = .1
+    v.step(.2, ctl.clock[0])
+    v._release(e)
+    assert shown(ctl) == [r.answer[0]] and not signs(ctl)
+
+
+def test_riddles_go_round_like_jokes_and_old_saves_still_load():
+    st, rng = model.PetState(pets=[model.Pet(id=1, name="豆豆")]), random.Random(3)
+    assert len({riddles.pick(st, rng).ask for _ in riddles.RIDDLES}) == len(riddles.RIDDLES)
+    assert life.clean(st.life)["joke"] == st.life["joke"]
+    old = {"on": False, "asked": "2026-12-28|0", "said": [1, 2]}
+    assert life.clean({"joke": old})["joke"] == {**old, "seen": []}
+    st.life["joke"]["said"][:] = [1, 2]
+    jokes.pick(st, rng)
+    assert len(st.life["joke"]["said"]) == 1                # 已經拿掉的笑話不佔位子

@@ -20,7 +20,7 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Any, Callable, Optional
 
-from . import acts, album, catalog, feel, life, lines, model, poses, sprites, talk, trips
+from . import acts, album, catalog, feel, life, lines, model, poses, riddles, sprites, talk, trips
 from . import fortune as fortune_mod
 from . import nature
 from . import offwork as offwork_mod
@@ -150,8 +150,10 @@ class PetView(LifeView):
         self.surf_check = 1.0
         self.bubbles: list = []
         self.bubble_t = 0.0
-        self.asked = ""                          # 這個泡泡在問你：下面有「聽／不用」可以按
-        self.answers: list[tuple[float, float, float, float, bool]] = []
+        self.asked = ""                          # 這個泡泡在問你：下面有 `choices` 兩個按鈕（字、按了是什麼）
+        self.choices: tuple[tuple[str, str], ...] = ()
+        self.answers: list[tuple[float, float, float, float, str]] = []
+        self.riddle: Optional[riddles.Riddle] = None                 # 出給你猜、還沒說答案的那一題
         self.telling = False                     # 笑話講到一半：點一下就講下一句
         self.parts: list = []
         self.food: Optional[dict] = None
@@ -373,11 +375,11 @@ class PetView(LifeView):
         self.bubble_items = [r, tail, cover, t]
         if asking:
             wide, top = (tw - 8) / 2, by + th - 19
-            for n, (word, yes) in enumerate((("聽", True), ("不用", False))):
+            for n, (word, what) in enumerate(self.choices):
                 left = bx + 7 + n * (wide + 8)
-                self.bubble_items.append(self.cv.create_rectangle(left, top, left + wide, top + 21, fill="#f7dfb0" if yes else "#f3ece1", outline="#8a6b55"))
+                self.bubble_items.append(self.cv.create_rectangle(left, top, left + wide, top + 21, fill="#f7dfb0" if what in ("yes", "answer") else "#f3ece1", outline="#8a6b55"))
                 self.bubble_items.append(self.cv.create_text(left + wide / 2, top + 10, text=word, font=(FONT, plain_points(self.cv, 10)), fill="#3a2820"))
-                self.answers.append((left, top, left + wide, top + 21, yes))
+                self.answers.append((left, top, left + wide, top + 21, what))
 
     def emit(self, kind: str, n: int = 1) -> None:
         if self.sink > 0:
@@ -438,21 +440,21 @@ class PetView(LifeView):
         if d and d["moved"]:
             vx, vy = fling_velocity(d["samples"])
             self.ctl.drop(self, vx, vy)
-        elif d and self.ctl.joke_clicked(self, d.get("hit")):
+        elif d and self.ctl.joke_clicked(self, d.get("hit", "")):
             pass
         elif d and self.state != "spin":
             self.ctl.pat(self, zone=self.zone_at(getattr(e, "x", self.w / 2)))
 
-    def _joke_hit(self, x: float, y: float) -> Optional[bool]:
-        """按下去的那一刻按到什麼：「聽」或笑話牌子是 True、「不用」是 False、都不是是 None。放開時問題可能已經收掉了，所以先記著。"""
-        for left, top, right, bottom, yes in self.answers:
+    def _joke_hit(self, x: float, y: float) -> str:
+        """按下去的那一刻按到什麼：按鈕是 `choices` 裡的那個字，牌子是 "sign"，都不是是空的。放開時問題可能已經收掉了，所以先記著。"""
+        for left, top, right, bottom, what in self.answers:
             if left <= x <= right and top <= y <= bottom:
-                return yes
+                return what
         if self._joke_items:
             left, top, right, bottom = self.cv.bbox(self._joke_items[1])
             if left <= x <= right and top <= y <= bottom:
-                return True
-        return None
+                return "sign"
+        return ""
 
     def _lost_grip(self, dt: float) -> None:
         """拖著的時候視窗被藏起來（熱鍵、鎖定畫面），Windows 不會說你放手了：滑鼠鍵早就沒按著，就當作放手。"""
@@ -2295,7 +2297,7 @@ class DeskPetController(LifeMixin, TripMixin):
         m.add_checkbutton(label="滑鼠在旁邊晃，牠會追", variable=tease_var,
                           command=lambda: self.set_tease(tease_var.get()))
         joke_var = tk.BooleanVar(value=self.state.life["joke"]["on"])
-        m.add_checkbutton(label="每個診次問一次要不要聽笑話", variable=joke_var, command=lambda: self.set_jokes(joke_var.get()))
+        m.add_checkbutton(label="每個診次問一次要不要聽笑話或猜謎", variable=joke_var, command=lambda: self.set_jokes(joke_var.get()))
         size = tk.Menu(m, tearoff=0, font=(FONT, 10))
         size_var = tk.IntVar(value=self.scale)
         size.add_radiobutton(label="3 倍（預設）", value=3, variable=size_var, command=lambda: self.set_scale(size_var.get()))
@@ -2336,6 +2338,7 @@ class DeskPetController(LifeMixin, TripMixin):
         play.add_command(label="捉迷藏（30 秒內找到牠）", command=lambda: self.start_hide(v),
                          state="normal" if p.stage and self.hide is None else "disabled")
         play.add_command(label="講一個笑話", command=lambda: self.tell_joke(v), state=grown)
+        play.add_command(label="出一題給我猜", command=lambda: self.ask_riddle(v), state=grown)
         m.add_cascade(label="陪牠玩", menu=play)
         m.add_command(label="跳舞", command=lambda: self.dance(v), state="normal" if p.stage else "disabled")
         m.add_command(label="摸摸", command=lambda: self.pat(v))

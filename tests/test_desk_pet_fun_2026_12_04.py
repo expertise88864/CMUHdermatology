@@ -248,7 +248,7 @@ def test_menu_has_fortune_and_offwork(tk_root, tmp_path, monkeypatch):
         assert sub[0] == "距離下班（17:00）還有 1 小時 23 分"
         assert sub[1] == "101 早診：看到 5 號・待診 7 位"
         assert sub[2:] == ["12:00", "17:00（預設）", "21:00", "關閉"]
-        assert seen["設定"] == ["下班倒數與門診進度", "滑鼠在旁邊晃，牠會追", "每個診次問一次要不要聽笑話", "大小"]
+        assert seen["設定"] == ["下班倒數與門診進度", "滑鼠在旁邊晃，牠會追", "每個診次問一次要不要聽笑話或猜謎", "大小"]
         assert not set(seen["設定"]) & set(seen["main"])
         assert seen["picked"] == ["17:00（預設）", "3 倍（預設）"]       # 看得出目前選哪一個
     finally:
