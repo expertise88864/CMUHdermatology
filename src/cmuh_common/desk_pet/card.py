@@ -34,7 +34,8 @@ def words(state: model.PetState, pet: model.Pet, now: datetime) -> Words:
     else:
         mood = f"心情很好，{when}。" if not can_feed else f"等著吃{when}。"
     if pet.stage >= catalog.ADULT:
-        return Words(f"{catalog.VARIETY_BY_ID[pet.variety].name}・{nature.BY_ID[pet.nature].name}", mood, f"再 {catalog.LAY_EVERY - pet.adult_meals} 餐生下一顆蛋",
+        egg = "毛囊家族住滿了，先不生蛋" if model.family_full(state) else f"再 {max(1, catalog.LAY_EVERY - pet.adult_meals)} 餐生下一顆蛋"
+        return Words(f"{catalog.VARIETY_BY_ID[pet.variety].name}・{nature.BY_ID[pet.nature].name}", mood, egg,
                      pet.adult_meals, catalog.LAY_EVERY, can_feed and state.enabled)
     eaten = sum(stage.need for stage in catalog.STAGES[:pet.stage]) + pet.growth
     need = sum(stage.need for stage in catalog.STAGES)

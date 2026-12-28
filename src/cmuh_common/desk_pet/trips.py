@@ -225,7 +225,7 @@ def _facts(state: Any, now: datetime, slot: int) -> list[tuple[str, str]]:
         out.append(("head", "你每次都先摸頭。我都有先把頭靠過來，你有發現嗎？"))
     if body >= 30 and body >= head * 3:
         out.append(("tickle", "你每次都戳肚子。我有在練，現在只癢一半。"))
-    for name, need, line in (("bigtwo", 10, "你打大老二贏了 {n} 次。阿急說他沒有在數，他有。"), ("gomoku", 10, "你下棋贏了 {n} 盤。老穩說是讓你的，我不信。"),
+    for name, need, line in (("bigtwo", 10, "你打大老二贏了 {n} 次。阿急說他沒有在數，他有。"), ("gomoku", 10, "你下五子棋贏了 {n} 盤。阿急說是讓你的，我不信。"),
                              ("minesweeper", 10, "你掃完 {n} 次地雷了。我每次都躲在旁邊。"), ("mahjong", 5, "你胡過 {n} 次牌。小算有寫下來。")):
         n = int(state.wins.get(name, 0) or 0)
         if n >= need:

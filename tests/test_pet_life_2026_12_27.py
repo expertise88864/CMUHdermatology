@@ -95,6 +95,7 @@ def test_coming_back_to_the_desk_during_clinic_says_nothing(ctl, clock):
 
 def test_nothing_moves_or_speaks_through_a_whole_clinic(ctl, clock):
     v = ctl.views[1]
+    ctl.state.life["joke"]["on"] = False                    # 每個診次問一次的那句另外測
     ctl.state.life["learned"] = [s.id for s in life.SKILLS]
     v.pet.variety = "gold"
     ctl.state.unlock("varieties", "gold")

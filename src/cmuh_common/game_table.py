@@ -431,10 +431,25 @@ def standings(win: Any, centre: float, y: float, title: str, rows: list[Standing
     return y + h
 
 
+_wrapped: dict[tuple[str, int, float, float], str] = {}
+
+
 def wrap(win: Any, text: str, size: float, wide: float) -> str:
-    """折成幾行，盡量斷在標點後面；標點不會跑到行首，數字和單位不拆開。`wide` 是基準座標的寬度。"""
+    """折成幾行，盡量斷在標點後面；標點不會跑到行首，數字和單位不拆開。`wide` 是基準座標的寬度。
+
+    同樣的字、同樣的大小折過就記著：量字很慢，畫面每重畫一次都會再問一遍。"""
+    room = wide * win.s
+    key = text, win.fs(size), room, float(win.cv.winfo_fpixels("1i"))
+    if key not in _wrapped:
+        if len(_wrapped) >= 500:
+            _wrapped.clear()
+        _wrapped[key] = _fold(win, text, size, room)
+    return _wrapped[key]
+
+
+def _fold(win: Any, text: str, size: float, room: float) -> str:
     from tkinter import font as tkfont
-    measure, room = tkfont.Font(root=win.cv, font=(FONT, win.fs(size))).measure, wide * win.s
+    measure = tkfont.Font(root=win.cv, font=(FONT, win.fs(size))).measure
     lines, line = [], ""
     for phrase in re.findall(r"[^，。：、？！]+[，。：、？！]*|[，。：、？！]+", text):
         if line and measure((line + phrase).rstrip()) > room:

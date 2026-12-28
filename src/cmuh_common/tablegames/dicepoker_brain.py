@@ -104,8 +104,9 @@ def advice(player: dp.Player) -> tuple[Dice, str]:
     return kept, end[dice][1]
 
 
-def turn(p: dp.Player) -> str:
-    """認真走一回合，回填了哪一格。"""
+def turn(p: dp.Player, seen: list[dp.Throw] | None = None) -> str:
+    """認真走一回合，回填了哪一格；`seen` 記下每一次擲的。"""
+    seen = [] if seen is None else seen
     first, last, end = plan(p.sheet)
     p.roll()
     for means in (first, last):
@@ -113,7 +114,9 @@ def turn(p: dp.Player) -> str:
         if len(kept) == 5:
             break
         p.held = held(p.dice, kept)
+        seen.append((list(p.dice), list(p.held)))
         p.roll()
+    seen.append((list(p.dice), [True] * 5))
     cat = end[tuple(sorted(p.dice))][1]
     p.fill(cat)
     return cat

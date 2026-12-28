@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from . import acts, catalog, feel, jokes, life, model, offwork, poses, poses_play, riddles, sprites, tales, trips
@@ -26,6 +26,9 @@ GESTURE_SECS = (90.0, 240.0)                                # 有人在用電腦
 ALONE_SECS = (18.0, 50.0)                                   # 沒人碰滑鼠時多一點
 HERE = 120.0                                                # 這麼久沒動鍵盤滑鼠就當作不在，不說話
 OFFER_AFTER, OFFER_SECS = 8.0, 75.0                         # 看完旅行的東西後幾秒來找你玩、等多久
+EGG_AFTER, EGG_ASK = (40.0, 90.0), 40.0                     # 看完診後幾秒問要不要換新的蛋出來養、等多久
+EGG_LATER, EGG_MISSED, EGG_NEXT = 21, 3, 7                  # 說了先放著、沒看到、剛換過一隻：幾天後才再問
+EGG_WORDS = "毛囊裡有顆新的蛋，想換誰回去休息？"
 RUB_COUNTS = 2.5                                            # 摸這麼久算摸一次
 _ROLL_AT = 5.0                                              # 摸這麼久會翻肚子（學會以後）
 _DUSTY = 600.0                                              # 落地多快會揚起灰塵（px/s）
@@ -201,6 +204,7 @@ class LifeView:
         """游標在身上動（沒有按著）。"""
         if self.ctl.quiet or self.pet.stage == 0 or self.drag or self.state not in ("idle", "walk", "chase", "goto", "act", "stroke", "flop", "sleep"):
             return
+        self.rub_x = x_root
         if not self.rub.move(now, x_root) or self.state == "stroke":
             return
         self.act = None
@@ -333,6 +337,7 @@ class LifeView:
 
     held_item: int
     offered = "ball"
+    rub_x = 0.0                                             # 正在摸哪裡（螢幕座標）
 
 
 class LifeMixin:
@@ -359,6 +364,8 @@ class LifeMixin:
     toggle_wand: Callable[[], None]
     _traveller: Callable[[], Any]
     _progress: list[Any]
+    _sync_views: Callable[[], None]
+    save: Callable[[], None]
 
     _here = True                                            # 人在電腦前面
     _calm = 0.0                                             # 今天有多久是「人在、沒看診」
@@ -366,12 +373,15 @@ class LifeMixin:
     _moment_day = ""
     _offer_at = 0.0
     _waiting_words: list[Any] = []                          # 看診中發生的事，看完再說
+    _won_quiet = 0                                          # 看診中贏了幾局，看完再說
+    _egg_at = 0.0                                           # 什麼時候問要不要換新的蛋出來；0 是不問
 
     # ── 節奏 ──
     def _life_start(self, mono: float) -> None:
         self._calm, self._moment_day, self._offer_at, self._waiting_words = 0.0, "", 0.0, []
         self._joke_slot, self._joke_wait, self._joke_mono = "", 0.0, mono
         self._joke_riddle = False                              # 這一次問的是要不要猜謎
+        self._won_quiet, self._egg_at = 0, mono + self.rng.uniform(*EGG_AFTER)
         self._timers["chat"] = mono + self.rng.uniform(*FIRST_CHAT)
         self._timers["gesture"] = mono + self.rng.uniform(20, 60)
 
@@ -399,6 +409,8 @@ class LifeMixin:
             self._moment(mono)
         if self._offer_at and mono >= self._offer_at:
             self._offer(mono)
+        if self._here and self._egg_at and mono >= self._egg_at:
+            self._egg_ask()
 
     def _free(self, _mono: float) -> Any:
         """現在閒著、可以演的一隻。"""
@@ -501,7 +513,7 @@ class LifeMixin:
         self._learned(v)
 
     def rubbed(self, v: Any) -> None:
-        trips.rubbed(self.state, True)
+        trips.rubbed(self.state, v.zone_at(v.rub_x - v.x + v.w / 2) == "head")
         self._show_events(model.record_pat(self.state, v.pet, self.today()))
         self.mark()
 
@@ -612,6 +624,9 @@ class LifeMixin:
 
     def joke_answer(self, v: Any, what: str) -> None:
         """按了泡泡下面的按鈕（`PetView.choices`）或床邊的牌子。"""
+        if what.startswith("egg:"):
+            self._egg_answer(v, int(what[4:]))
+            return
         r = v.riddle
         if what in ("ask", "hint", "answer") or what == "sign" and r is not None:
             if r is not None:
@@ -627,6 +642,9 @@ class LifeMixin:
 
     def joke_missed(self, v: Any) -> None:
         """那時候在忙：看診中留一個小牌子，想聽再點，看完或換節就收掉。題目沒看答案也一樣，不會自己說破。"""
+        if v.asked == EGG_WORDS:
+            self._egg_wait(EGG_MISSED)
+            return
         if v.riddle is not None:
             if self.quiet:
                 v.joke_sign(RIDDLE_LEFT)
@@ -687,9 +705,61 @@ class LifeMixin:
         if not on:
             self._joke_sign_off()
             for v in self.views.values():
-                if v.answers:
+                if v.answers and v.asked != EGG_WORDS:
                     self.joke_answer(v, "no")
         self.mark()
+
+    # ── 新的蛋：換誰回去休息 ──
+    def egg_ready(self) -> bool:
+        """畫面滿了、家族裡有還沒孵的蛋：可以換一隻長大的回去。"""
+        return len(self.state.pets) >= catalog.MAX_ON_SCREEN and model.waiting_egg(self.state) is not None
+
+    def _egg_ask(self) -> None:
+        """看完診問一次；沒空就等一下再問，不放在心上的一陣子不再提。"""
+        if not self.egg_ready() or self.state.life["egg"] > self.today().isoformat():
+            self._egg_at = 0.0
+            return
+        grown = [p for p in self.state.pets if p.stage == catalog.ADULT]
+        if not grown or any(w.answers for w in self.views.values()):
+            return
+        v = self._free(self.mono())
+        if v is None:
+            return
+        self._egg_at = 0.0
+        self._joke_ask(v, EGG_WORDS, EGG_ASK, *((p.name if len(p.name) <= 5 else f"{p.name[:4]}…", f"egg:{p.id}") for p in grown), ("先放著", "egg:0"))
+
+    def _egg_wait(self, days: int) -> None:
+        self.state.life["egg"] = (self.today() + timedelta(days=days)).isoformat()
+        self.mark()
+
+    def _egg_answer(self, v: Any, pet_id: int) -> None:
+        v.bubble_t = 0.0
+        v._draw_bubble(None)
+        if pet_id:
+            self.swap_egg(pet_id)
+        else:
+            self._egg_wait(EGG_LATER)
+            v.say("好，牠在毛囊裡等，圖鑑裡找得到", 3.0)
+
+    def swap_egg(self, pet_id: int) -> None:
+        """那一隻回毛囊休息，蛋放在牠原本站的地方。"""
+        old, at = self.state.pet(pet_id), self.views.get(pet_id)
+        x = at.x if at is not None else None
+        egg = model.swap_egg(self.state, pet_id)
+        if egg is None or old is None:
+            return
+        self._egg_wait(EGG_NEXT)
+        self._sync_views()
+        new = self.views.get(egg.id)
+        if new is not None:
+            if x is not None:
+                new.x = x
+            new.wob = .8
+            new.emit("spark", 3)
+            new.say(f"{old.name}去睡了，換我請多指教", 3.0)
+        self.mark()
+        self.save()
+        self.wake_fast()
 
     # ── 挑玩具來找你 ──
     def _offer_soon(self) -> None:

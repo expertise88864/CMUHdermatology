@@ -26,7 +26,7 @@ _LOOK_EVERY_MS = 3000
 _REST_MS = 10                                                   # 上半頁出來後，隔多久放下面的遊戲
 _RESUME_MOST = 3
 _STRIP_DAYS = 14                                                # 今日挑戰下面那排小格：最近兩週
-_FILLED = ("#EFEDEA", "#CFE2D4", "#9CC7A8", "#62A678", "#2E7D46")      # 那天做完 0～4 題
+_FILLED = ("#EFEDEA", "#D6E7DA", "#AED2B8", "#7FBA90", "#529C69", "#2E7D46")      # 那天做完 0～5 題
 
 
 def build_leisure_tab(parent: Any, *, pet: Any = None, pet_var: Any = None,
@@ -275,7 +275,7 @@ class LeisurePage(ScrollArea):
         left = strip.bbox(words)[2] + fonts.px(10)
         for n, count in enumerate(counts):
             x = left + n * (side + gap)
-            theme.rounded(strip, x, top, x + side, top + side, fonts.px(3), _FILLED[min(count, 4)], theme.MUTED if n == _STRIP_DAYS - 1 else "")
+            theme.rounded(strip, x, top, x + side, top + side, fonts.px(3), _FILLED[min(count, len(_FILLED) - 1)], theme.MUTED if n == _STRIP_DAYS - 1 else "")
         month = sum(day[:7] == days[-1][:7] for done in history.values() for day in done)
         strip.create_text(left + _STRIP_DAYS * (side + gap) + fonts.px(6), top + side / 2, text=f"這個月 {month} 題", anchor="w", font=fonts.get(12.5), fill=theme.MUTED)
         strip.pack(fill="x", pady=(fonts.px(8), 0))

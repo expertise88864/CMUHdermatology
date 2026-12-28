@@ -28,7 +28,7 @@ STATE_VERSION = 1
 SLOT_KEY = {1: "am", 2: "pm", 3: "ev"}
 WORK_FROM, WORK_TO = time(8, 0), time(17, 30)      # 沒填診間的電腦，平日這段時間能餵
 NAME_MAX = 8
-FAMILY_MAX = 200
+FAMILY_MAX = 200                # 家族住滿了就先不生蛋；已經在裡面的一隻都不會不見
 
 
 @dataclass
@@ -80,7 +80,7 @@ class PetState:
     meals: dict = field(default_factory=lambda: {"date": "", "seen": [], "fed": [], "done": [], "snack": []})
     stats: dict = field(default_factory=lambda: {
         "meals_total": 0, "pats_total": 0, "dances_total": 0, "adults_raised": 0,
-        "eggs_laid": 0, "streak": 0, "last_fed_day": "", "rainbow_given": False,
+        "eggs_laid": 0, "fed_days": 0, "last_fed_day": "", "rainbow_given": False,
         "snacks_total": 0, "games_won": 0, "mine_wins": 0, "gomoku_wins": 0, "plays_total": 0})
     unlocked: dict = field(default_factory=lambda: {
         "varieties": [], "items": ["mask"], "foods": [], "stages": [0],
@@ -206,8 +206,8 @@ def decide_adult(p: Pet, have: Callable[[str], bool] = lambda _variety: False) -
 def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
     ev: list = []
     if p.stage >= catalog.ADULT:
-        p.adult_meals += 1
-        if p.adult_meals >= catalog.LAY_EVERY:
+        p.adult_meals = min(p.adult_meals + 1, catalog.LAY_EVERY)
+        if p.adult_meals >= catalog.LAY_EVERY and not family_full(state):
             p.adult_meals = 0
             egg = new_egg(state, today, rng)
             state.stats["eggs_laid"] = state.stats.get("eggs_laid", 0) + 1
@@ -216,7 +216,6 @@ def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
                 ev.append(Event("egg", p.id, "生了一顆蛋！", egg.variety))
             else:
                 state.family.append(egg)
-                del state.family[:-FAMILY_MAX]
                 ev.append(Event("egg", p.id, "新的蛋送去毛囊家族了", egg.variety))
         return ev
     p.growth += 1
@@ -258,8 +257,6 @@ def _close_day(state: PetState) -> list:
     for s in sorted(set(m.get("seen", []))):
         if s not in m.get("fed", []) and s not in m.get("done", []):
             ev.extend(_miss(state, s))
-    if m.get("seen") and not m.get("fed"):
-        state.stats["streak"] = 0
     return ev
 
 
@@ -326,7 +323,7 @@ def feed(state: PetState, now: datetime, rng: random.Random, food: Optional[str]
     st = state.stats
     st["meals_total"] = st.get("meals_total", 0) + 1
     if st.get("last_fed_day") != today.isoformat():
-        st["streak"] = st.get("streak", 0) + 1
+        st["fed_days"] = st.get("fed_days", 0) + 1
         st["last_fed_day"] = today.isoformat()
     ev: list = [Event("fed", None, catalog.FOOD_BY_ID[food].name, food)]
     if state.unlock("foods", food):
@@ -493,6 +490,26 @@ def effective_outfit(state: PetState, p: Pet, today: date) -> dict:
 
 # ── 毛囊家族 ──────────────────────────────────────────────────────────
 
+def family_full(state: PetState) -> bool:
+    """畫面和家族都滿了：先不生蛋。"""
+    return len(state.pets) >= catalog.MAX_ON_SCREEN and len(state.family) >= FAMILY_MAX
+
+
+def waiting_egg(state: PetState) -> Optional[int]:
+    """家族裡可以換出來養的那顆蛋（第幾個）：還沒收集到的品種優先，再來是最新的。"""
+    eggs = [n for n, p in enumerate(state.family) if p.stage == 0]
+    return max(eggs, key=lambda n: (not state.has("varieties", state.family[n].variety), n), default=None)
+
+
+def swap_egg(state: PetState, pet_id: int) -> Optional[Pet]:
+    """這一隻回毛囊休息，換那顆蛋出來養；回傳那顆蛋。"""
+    n = waiting_egg(state)
+    if n is None:
+        return None
+    egg = state.family[n]
+    return egg if bring_out(state, n, pet_id) else None
+
+
 def send_to_family(state: PetState, pet_id: int) -> bool:
     """送回毛囊休息。畫面上至少留一隻。"""
     p = state.pet(pet_id)
@@ -534,7 +551,7 @@ def _unlock_rules(state: PetState, today: date) -> list:
         ("crown", nvar >= 12), ("glasses", nvar >= 6),
         ("coat", st.get("meals_total", 0) >= 30), ("stripe", st.get("meals_total", 0) >= 50),
         ("hoodie", st.get("pats_total", 0) >= 50), ("shades", st.get("dances_total", 0) >= 30),
-        ("raincoat", st.get("streak", 0) >= 5), ("boots", st.get("streak", 0) >= 5),
+        ("raincoat", st.get("fed_days", 0) >= 5), ("boots", st.get("fed_days", 0) >= 5),
         ("redshoe", st.get("eggs_laid", 0) >= 1), ("slipper", st.get("adults_raised", 0) >= 3),
         ("laurel", state.wins.get("feats", 0) >= GIFTS["laurel"][0]), ("champion", state.wins.get("feats", 0) >= GIFTS["champion"][0]),
         ("headband", st.get("mine_wins", 0) >= 1), ("gosock", st.get("gomoku_wins", 0) >= 1),
@@ -634,15 +651,16 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     pets = [p for p in (_pet_from(x) for x in _list(d.get("pets"))) if p is not None]
     fam = [p for p in (_pet_from(x) for x in _list(d.get("family"))) if p is not None]
     st.pets = pets[:catalog.MAX_ON_SCREEN]
-    st.family = (pets[catalog.MAX_ON_SCREEN:] + fam)[-FAMILY_MAX:]
+    st.family = pets[catalog.MAX_ON_SCREEN:] + fam
     m = _dict(d.get("meals"))
     st.meals = {"date": str(m.get("date") or ""),
                 **{k: sorted({_int(x) for x in _list(m.get(k)) if _int(x) in (1, 2, 3)})
                    for k in ("seen", "fed", "done", "snack")}}
     s = _dict(d.get("stats"))
-    for k in ("meals_total", "pats_total", "dances_total", "adults_raised", "eggs_laid", "streak",
+    for k in ("meals_total", "pats_total", "dances_total", "adults_raised", "eggs_laid",
               "snacks_total", "games_won", "mine_wins", "gomoku_wins", "plays_total"):
         st.stats[k] = _int(s.get(k))
+    st.stats["fed_days"] = _int(s.get("fed_days", s.get("streak")))         # 舊版記的是連續幾天
     st.stats["last_fed_day"] = str(s.get("last_fed_day") or "")
     st.stats["rainbow_given"] = bool(s.get("rainbow_given", False))
     u = _dict(d.get("unlocked"))

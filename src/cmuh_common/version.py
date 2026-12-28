@@ -5,7 +5,7 @@
 push.bat 內的 scripts/bump_version.py 會自動 bump 此處版本。
 """
 
-CURRENT_VERSION = "2026.12.28.19"  # 格式 YYYY.MM.DD.serial
+CURRENT_VERSION = "2026.12.28.20"  # 格式 YYYY.MM.DD.serial
 
 
 def parse_version(s: str) -> tuple:

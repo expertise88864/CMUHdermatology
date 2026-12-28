@@ -21,7 +21,7 @@ _COUNTS = ("lifts", "soft", "hard", "strokes", "hand_fed", "returns")
 
 
 def fresh() -> dict[str, Any]:
-    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh()}
+    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh(), "egg": ""}         # egg：哪一天以後才再問要不要換新的蛋出來
 
 
 # ── 記下來 ────────────────────────────────────────────────────────────
@@ -288,5 +288,6 @@ def clean(data: Any) -> dict[str, Any]:
     keep("moments", lambda v: {str(k)[:20]: day(d) for k, d in v.items()})
     keep("tale", tales.clean)
     keep("joke", jokes.clean)
+    keep("egg", lambda v: day(v) if v else "")
     keep("learned", lambda v: [s.id for s in SKILLS if s.id in v])
     return out

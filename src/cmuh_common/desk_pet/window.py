@@ -150,7 +150,7 @@ class PetView(LifeView):
         self.surf_check = 1.0
         self.bubbles: list = []
         self.bubble_t = 0.0
-        self.asked = ""                          # 這個泡泡在問你：下面有 `choices` 兩個按鈕（字、按了是什麼）
+        self.asked = ""                          # 這個泡泡在問你：下面有 `choices` 幾個按鈕（字、按了是什麼），一排兩個
         self.choices: tuple[tuple[str, str], ...] = ()
         self.answers: list[tuple[float, float, float, float, str]] = []
         self.riddle: Optional[riddles.Riddle] = None                 # 出給你猜、還沒說答案的那一題
@@ -359,8 +359,9 @@ class PetView(LifeView):
             self.cv.itemconfigure(t, text=two_lines(text), width=self.w - 18)
             x1, y1, x2, y2 = self.cv.bbox(t)
         tw, th = x2 - x1, y2 - y1
-        if asking:                                 # 留一排放按鈕
-            tw, th = max(tw, 118), th + 27
+        lines_of = (len(self.choices) + 1) // 2 if asking else 0
+        if asking:                                 # 下面放按鈕，一排兩個
+            tw, th = max(tw, 118 if lines_of < 2 else 168), th + 3 + 24 * lines_of
         h = self.top()
         bw = tw + 14
         bx = max(1, min(self.w - bw - 1, self.w / 2 - bw / 2))
@@ -374,9 +375,9 @@ class PetView(LifeView):
         self.cv.tag_raise(t)
         self.bubble_items = [r, tail, cover, t]
         if asking:
-            wide, top = (tw - 8) / 2, by + th - 19
+            wide = (tw - 8) / 2
             for n, (word, what) in enumerate(self.choices):
-                left = bx + 7 + n * (wide + 8)
+                left, top = bx + 7 + n % 2 * (wide + 8), by + th + 5 - 24 * (lines_of - n // 2)
                 self.bubble_items.append(self.cv.create_rectangle(left, top, left + wide, top + 21, fill="#f7dfb0" if what in ("yes", "answer") else "#f3ece1", outline="#8a6b55"))
                 self.bubble_items.append(self.cv.create_text(left + wide / 2, top + 10, text=word, font=(FONT, plain_points(self.cv, 10)), fill="#3a2820"))
                 self.answers.append((left, top, left + wide, top + 21, what))
@@ -1597,8 +1598,14 @@ class DeskPetController(LifeMixin, TripMixin):
 
     def _come_home(self, now: datetime) -> None:
         super()._come_home(now)
+        waiting, won = self._waiting_words, self._won_quiet
         self._life_start(self.mono())
         self._offer_soon()
+        talker = self._talker()
+        if won and talker is not None and not self.state.hidden:
+            talker.say("剛剛那一局贏得漂亮，我有看到喔" if won == 1 else f"剛剛贏了 {won} 局，我有看到喔", 3.0)
+        self._waiting_words = waiting
+        self._show_events([], unasked=True)
 
     def _recall(self, on: bool) -> None:
         super()._recall(on)
@@ -2166,7 +2173,7 @@ class DeskPetController(LifeMixin, TripMixin):
             return
         if info.get("result", "win") != "win":
             talker = self._talker()
-            if talker is not None and not self.state.hidden and info["result"] == "loss":
+            if talker is not None and not self.state.hidden and not self.quiet and info["result"] == "loss":
                 talker.say(self.rng.choice(_COMFORT).format(owner=self.state.owner), 2.6)
                 self.wake_fast()
             return
@@ -2175,6 +2182,10 @@ class DeskPetController(LifeMixin, TripMixin):
         self.mark()
         events = [*events, *self.remember(events)]
         self.save()
+        if self.quiet:                                       # 看診中繼續睡：不跳舞不說話，看完再說
+            self._won_quiet += 1
+            self._show_events(events, unasked=True)
+            return
         talker = self._talker()
         if self.state.hidden or talker is None:
             return
@@ -2340,6 +2351,8 @@ class DeskPetController(LifeMixin, TripMixin):
         play.add_command(label="講一個笑話", command=lambda: self.tell_joke(v), state=grown)
         play.add_command(label="出一題給我猜", command=lambda: self.ask_riddle(v), state=grown)
         m.add_cascade(label="陪牠玩", menu=play)
+        if p.stage == catalog.ADULT and self.egg_ready():
+            m.add_command(label=f"換新的蛋出來養（{p.name}回毛囊休息）", command=lambda: self.swap_egg(p.id))
         m.add_command(label="跳舞", command=lambda: self.dance(v), state="normal" if p.stage else "disabled")
         m.add_command(label="摸摸", command=lambda: self.pat(v))
         m.add_command(label="叫醒" if v.state == "sleep" else "睡覺", command=lambda: self.toggle_sleep(v))

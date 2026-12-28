@@ -155,12 +155,11 @@ def test_no_miss_when_clinic_never_seen_or_program_off():
     assert not st.pets[0].hungry and st.pets[0].care["missed"] == 0
 
 
-def test_day_rollover_counts_unfed_seen_slot_and_resets_streak():
+def test_day_rollover_counts_unfed_seen_slot():
     st = _state(stage=2)
     model.tick_meals(st, EV, {3})
-    st.stats["streak"] = 4
     model.tick_meals(st, datetime(2027, 3, 11, 9), set())
-    assert st.pets[0].hungry and st.stats["streak"] == 0
+    assert st.pets[0].hungry
     assert st.meals["date"] == "2027-03-11" and st.meals["seen"] == []
 
 

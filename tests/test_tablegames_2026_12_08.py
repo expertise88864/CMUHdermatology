@@ -179,6 +179,7 @@ def test_dicepoker_window_click_flow(tk_root, tmp_path):
             if w.game.me.rolls == 0:
                 w.roll()
             w.fill(w.game.me.sheet.open()[0])
+            w.skip()                                            # 小算擲給你看的那一段
         assert w.game.over
         assert sum(json.loads(path.read_text(encoding="utf-8"))["dicepoker"][k] for k in ("win", "loss", "draw")) == 1
     finally:

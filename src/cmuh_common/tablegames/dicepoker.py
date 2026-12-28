@@ -141,14 +141,20 @@ def choose_hold(dice, sheet: Sheet) -> list:
     return [d == face for d in dice]
 
 
-def ai_turn(p: Player) -> str:
-    """輕鬆的小算完整走一回合,回填了哪一格。認真的在 `dicepoker_brain.turn`。"""
+Throw = tuple[list[int], list[bool]]                # 擲完的五顆, 接著留下哪幾顆（最後一次是全部）
+
+
+def ai_turn(p: Player, seen: Optional[list[Throw]] = None) -> str:
+    """輕鬆的小算完整走一回合,回填了哪一格；`seen` 記下每一次擲的。認真的在 `dicepoker_brain.turn`。"""
+    seen = [] if seen is None else seen
     p.roll()
     for _ in range(2):
         if score("five", p.dice) or score("large", p.dice) and "large" in p.sheet.open():
             break
         p.held = choose_hold(p.dice, p.sheet)
+        seen.append((list(p.dice), list(p.held)))
         p.roll()
+    seen.append((list(p.dice), [True] * 5))
     cat = choose_cat(p.dice, p.sheet)
     p.fill(cat)
     return cat
@@ -165,11 +171,11 @@ class Game:
     def over(self) -> bool:
         return self.me.sheet.done and self.cpu.sheet.done
 
-    def after_my_fill(self, turn: Callable[[Player], str] = ai_turn) -> Optional[str]:
+    def after_my_fill(self, turn: Callable[[Player, Optional[list[Throw]]], str] = ai_turn, seen: Optional[list[Throw]] = None) -> Optional[str]:
         """你填完一格後,電腦也走一回合。"""
         if self.cpu.sheet.done:
             return None
-        cat = turn(self.cpu)
+        cat = turn(self.cpu, seen)
         self.cpu_log.append((cat, list(self.cpu.dice), self.cpu.sheet.filled[cat]))
         return cat
 

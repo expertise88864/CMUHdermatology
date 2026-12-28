@@ -75,6 +75,7 @@ def test_dice_poker_starts_with_empty_places_and_tells_what_the_friend_did(play)
     for cat in dicepoker.CATS[:3]:
         w.game.me.roll()
         w.fill(cat)
+        w.skip()
     text = " ".join(_words(w))
     assert "剛才填了" in text and "再之前" in text
 

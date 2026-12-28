@@ -174,7 +174,7 @@ CLOTHES: tuple[Item, ...] = (
          colors={"1": "#ffffff", "2": "#d3dce3", "3": "#6aa7d6"}, deco="coat"),
     Item("hoodie", "cloth", "粉紅帽T", "累積被摸摸 50 次",
          colors={"1": "#f9b3c6", "2": "#e48aa5", "3": "#ffffff"}, deco="pocket"),
-    Item("raincoat", "cloth", "黃雨衣", "連續 5 個門診日都有餵",
+    Item("raincoat", "cloth", "黃雨衣", "有餵過的門診日滿 5 天",
          colors={"1": "#ffd84a", "2": "#e2b42a", "3": "#fff7c4"}, deco="stripe"),
     Item("sweater", "cloth", "聖誕毛衣", "聖誕節",
          colors={"1": "#d9443d", "2": "#a82e2a", "3": "#ffffff"}, deco="band"),

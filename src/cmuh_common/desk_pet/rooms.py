@@ -16,6 +16,7 @@ from .album_view import AlbumBook
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
+_ROWS = 30                      # 毛囊家族一次先放幾隻，其他的按了再放
 _BEAT = 4                       # 家具每隔幾次動一下
 
 
@@ -697,7 +698,7 @@ class DexDialog:
         self.notes = ui_layout.ScrollArea(self.journeys, widest=2000)
         self.stories = ui_layout.ScrollArea(self.pages, widest=2000)
         self.place = trip_map.last_place(self.state)
-        self.family = ui_layout.ScrollArea(body)
+        self.family, self._shown = ui_layout.ScrollArea(body), _ROWS
         self.chosen: dict[str, str] = {}
         self.show()
 
@@ -901,8 +902,12 @@ class DexDialog:
             _label(line, fonts, 13, quiet=True, text="畫面已滿 3 隻，帶出來時和這一隻交換：").pack(side="left")
             self.swap = _Choices(line, {str(p.id): p.name for p in state.pets}, str(state.pets[0].id), lambda: None)
             self.swap.pack(side="left")
-        for n, pet in enumerate(state.family):
-            self._row(pet, "帶出來", lambda n=n: self._bring(n), True)
+        rows = sorted(range(len(state.family)), key=lambda n: (state.family[n].stage == 0, -n))      # 養過的在前面，再來是蛋；新的先
+        for n in rows[:self._shown]:
+            self._row(state.family[n], "帶出來", lambda n=n: self._bring(n), True)
+        if left := len(rows) - self._shown:
+            if left > 0:
+                ttk.Button(body, text=f"再看 {min(left, _ROWS)} 隻（還有 {left} 隻）", command=self._more).pack(anchor="w", pady=fonts.px(8))
         if not state.family:
             _label(body, fonts, 13, quiet=True, text="還沒有。成蟲每吃 8 餐會生一顆蛋，畫面滿了就會住進這裡。").pack(anchor="w")
         self.family.follow_wheel()
@@ -921,6 +926,10 @@ class DexDialog:
         _label(row, fonts, 13, quiet=True, text=f"{kind}・{nature.BY_ID[pet.nature].name}").pack(side="left", padx=(fonts.px(10), 0))
         ttk.Label(row, text=talk.hearts(pet.bond), font=fonts.get(13), foreground="#B5525F", padding=0).pack(side="left", padx=(fonts.px(12), 0))
         ttk.Button(row, text=text, command=command, state="normal" if enabled else "disabled").pack(side="right")
+
+    def _more(self) -> None:
+        self._shown += _ROWS
+        self._family()
 
     def _send(self, pet_id: int) -> None:
         self._moved(model.send_to_family(self.state, pet_id))

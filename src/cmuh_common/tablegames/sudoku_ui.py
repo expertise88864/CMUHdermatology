@@ -130,8 +130,14 @@ class SudokuWindow(PuzzleWindow):
         return self.done_secs is not None or self.looking_away()
 
     def select(self, i: int) -> None:
+        """只換底色和亮起來的筆記，不必整張重畫。"""
         self.sel = i
-        self.render()
+        g, cv = self.game, self.cv
+        for j in range(g.shape.cells):
+            cv.itemconfigure(f"cell{j}", fill=self.cell_colour(j))
+        same = self.clue.value if self.clue else g.grid[i]
+        for v in g.shape.numbers:
+            cv.itemconfigure(f"note{v}", **self._note_look(v == same))
 
     def move(self, across: int, down: int) -> None:
         n = self.game.shape.n
@@ -274,6 +280,9 @@ class SudokuWindow(PuzzleWindow):
             return _AROUND if i in clue.around else _WHITE
         return _PEER if i in g.shape.peers[sel] else _WHITE
 
+    def _note_look(self, lit: bool) -> dict[str, Any]:
+        return {"fill": "#1f6b3c" if lit else "#607d8b", "font": (FONT, self.fs(8.5 if self.game.shape.n == 9 else 12), "bold" if lit else "normal")}
+
     def render_scene(self) -> None:
         if self.month is not None:
             self._month()
@@ -298,9 +307,8 @@ class SudokuWindow(PuzzleWindow):
                 step = size / (3.16 if n == 9 else 3.4)
                 for note in g.notes[i]:
                     nr, nc = divmod(note - 1, 3)
-                    lit = note == same
                     cv.create_text(x + size * .5 + (nc - 1) * step, y + size * (.5 if n == 9 else .66) + (nr - 1) * step, text=str(note),
-                                   fill="#1f6b3c" if lit else "#607d8b", font=(FONT, self.fs(8.5 if n == 9 else 12), "bold" if lit else "normal"))
+                                   tags=f"note{note}", **self._note_look(note == same))
             self.hit(x, y, x + size, y + size, lambda i=i: self.select(i))
         for k in range(n + 1):
             if k % shape.down == 0:
