@@ -284,6 +284,12 @@ class ClinicTabMixin:
     _lights_unread = False                      # 打開時檔案暫時讀不到
     _lights_cleared: "list[tuple]" = []         # 這段時間清掉的診間：接回來時也不要
 
+    @staticmethod
+    def _is_kept_lights(since):
+        """是 `_finish_clinic_lights` 寫的樣子；不是的（壞掉、別的版本）不能讓程式打不開。"""
+        return (isinstance(since, dict) and isinstance(since.get("at"), int) and isinstance(since.get("states"), dict)
+                and isinstance(since.get("cleared"), list) and all(isinstance(room, list) and len(room) == 3 for room in since["cleared"]))
+
     def _lights_of_today(self):
         """今天的燈號。上次一直讀不到、關閉時另外存的（`_finish_clinic_lights`）照順序接上去。讀不到丟 `OSError`。"""
         path, today = get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), clinic_dynamic_today_str()
@@ -293,9 +299,9 @@ class ClinicTabMixin:
             since, status = safe_load_json_ex(each, default=None)
             if status == "error":
                 raise OSError("暫時讀不到另外存的燈號")
-            if not isinstance(since, dict) or since.get("date") != today or since["at"] <= payload.get("at", 0):
+            if not self._is_kept_lights(since) or since.get("date") != today or since["at"] <= payload.get("at", 0):
                 try:
-                    os.unlink(each)             # 不是今天的，或原檔後來已經寫過（那時一定先接上了）
+                    os.unlink(each)             # 不是今天的、看不懂的，或原檔後來已經寫過（那時一定先接上了）
                 except OSError:
                     logging.debug("另外存的燈號刪不掉", exc_info=True)
                 continue

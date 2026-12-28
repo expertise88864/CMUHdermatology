@@ -318,6 +318,7 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
     out: dict[str, dict[str, Any]] = {}
     _when.clear()
     _taken.clear()
+    _recovered.clear()
     if not _ensure_initialized():
         return _with_late(out, since_date)
     try:
@@ -520,8 +521,9 @@ def finish_saving(patience: float = 2.0) -> bool:
 
 #: 每位醫師每一天的人數是什麼時候查到的：從檔案讀到的照檔案，這次開啟以後查到的由 `fetched` 記。
 _when: dict[tuple[str, str], float] = {}
-#: 已經接回來的另存檔：畫面上那一份存好就刪
+#: 已經接回來的另存檔，和從裡面接回來的每一筆：都存好才刪
 _taken: list[str] = []
+_recovered: dict[tuple[str, str], Any] = {}
 
 
 class Counts(dict):
@@ -530,6 +532,12 @@ class Counts(dict):
     def __init__(self, data: dict) -> None:
         super().__init__(data)
         self.when = dict(_when)
+        for (doc, day), numbers in list(_recovered.items()):    # 重新查只查到別天時，接回來的這一天已經不在畫面上
+            days = self.get(doc)
+            if not isinstance(days, dict) or "error" in days:
+                days = self[doc] = {}
+            if day not in {_normalize_date_key(key) or str(key) for key in days}:
+                days[day] = numbers
 
 
 def fetched(doc_no: Any, days: Any) -> None:
@@ -555,16 +563,19 @@ def _with_late(rows: dict, since_date: Optional[str]) -> dict:
             logging.warning("[O22] 上次另外存的人數暫時讀不到，下次開啟再看")
             continue
         for doc, days in data.items() if isinstance(data, dict) else ():
-            for day, (at, numbers) in days.items():
-                if at > _when.get((doc, day), 0) and (not since_date or day >= since_date):
-                    _when[doc, day] = at
-                    rows.setdefault(doc, {})[day] = numbers
+            for day, kept in days.items() if isinstance(days, dict) else ():
+                if not isinstance(kept, list) or len(kept) != 2 or not isinstance(kept[0], (int, float)):
+                    continue                    # 不是這個程式寫的樣子
+                if kept[0] > _when.get((doc, day), 0) and (not since_date or day >= since_date):
+                    _when[doc, day], rows.setdefault(doc, {})[day] = kept
+                    _recovered[doc, day] = kept[1]
         if not since_date:
             _taken.append(path)
     return rows
 
 
 def _drop_late() -> None:
+    _recovered.clear()
     while _taken:
         path = _taken.pop()
         try:

@@ -169,7 +169,7 @@ class _Counts:
         self.folder, self.patch, self.shown, self.now = folder, patch, {}, 1000.0
         patch.setattr(sqlite_cache, "get_settings_dir", lambda: str(folder))
         patch.setattr(sqlite_cache.time, "time", self._tick)
-        for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", []), ("_when", {}), ("_taken", [])):
+        for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", []), ("_when", {}), ("_taken", []), ("_recovered", {})):
             patch.setattr(sqlite_cache, name, value)
 
     def _tick(self):
@@ -270,6 +270,34 @@ def test_days_are_compared_one_by_one(counts):
     counts.save()
     counts.start()
     assert counts.shown == {"D1": {DAY: 2, "2026-12-30": 7}}
+
+
+@pytest.mark.parametrize("locked", [False, True])
+@pytest.mark.parametrize("then", ["another day", "error"])
+def test_a_recovered_day_is_saved_although_it_left_the_screen(counts, locked, then):
+    counts.start()
+    counts.fetch(D1=1)
+    counts.save()
+    counts.fetch(D1=2)
+    counts.close(locked=True)
+    assert counts.start() == {"D1": 2}
+    if then == "error":
+        counts.shown["D1"] = {"error": "查不到"}
+    else:
+        counts.fetch(day="2026-12-30", D1=7)
+    counts.close(locked=locked)
+    assert len(counts.kept()) == locked
+    counts.start()
+    assert counts.shown["D1"][DAY] == 2
+
+
+@pytest.mark.parametrize("text", ["[]", '{"D1": 3, "D2": {"2026-12-29": 5}, "D3": {"2026-12-29": ["x", 1]}}', "壞掉"])
+def test_a_strange_kept_file_does_not_stop_the_start(counts, text):
+    counts.start()
+    counts.fetch(D1=1)
+    counts.save()
+    (counts.folder / "clinic_counts.sqlite.late-1.json").write_text(text, encoding="utf-8")
+    assert counts.start() == {"D1": 1}
 
 
 def test_closing_does_not_wait_forever(saved, monkeypatch, tmp_path):

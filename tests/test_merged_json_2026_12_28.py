@@ -218,6 +218,18 @@ def test_a_room_cleared_while_the_lights_stay_unreadable_does_not_come_back(tmp_
     assert opened()._clinic_dynamic_state_cache == {"102_1": {"now": 3}, "104_1": {"now": 5}} and not list(tmp_path.glob("*.since-*"))
 
 
+@pytest.mark.parametrize("wrong", ["[]", "壞掉", '{"date": "TODAY", "cleared": [], "states": {}}', '{"date": "TODAY", "at": 9, "cleared": [1], "states": {}}'])
+def test_a_strange_file_beside_the_lights_does_not_stop_the_start(tmp_path, monkeypatch, wrong):
+    from main_window import clinic_tab
+    monkeypatch.setattr(merged_json, "_files", {})
+    monkeypatch.setattr(clinic_tab, "get_conf_path", lambda name: str(tmp_path / name))
+    name, today = clinic_tab.CLINIC_DYNAMIC_STATE_FILENAME, clinic_tab.clinic_dynamic_today_str()
+    (tmp_path / name).write_text(json.dumps({"date": today, "states": {"102_1": {"now": 3}}}), encoding="utf-8")
+    (tmp_path / f"{name}.since-1").write_text(wrong.replace("TODAY", today), encoding="utf-8")
+    page = clinic_tab.ClinicTabMixin.__new__(clinic_tab.ClinicTabMixin)
+    assert page._load_clinic_dynamic_state_cache() == {"102_1": {"now": 3}}
+
+
 def test_a_full_disk_does_not_stop_the_program_from_closing(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(threading.Timer, "start", lambda self: None)
     monkeypatch.setattr(merged_json, "_files", {})
