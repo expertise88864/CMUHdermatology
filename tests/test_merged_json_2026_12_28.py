@@ -218,7 +218,7 @@ def test_a_room_cleared_while_the_lights_stay_unreadable_does_not_come_back(tmp_
     assert opened()._clinic_dynamic_state_cache == {"102_1": {"now": 3}, "104_1": {"now": 5}} and not list(tmp_path.glob("*.since-*"))
 
 
-@pytest.mark.parametrize("wrong", ["[]", "壞掉", '{"date": "TODAY", "cleared": [], "states": {}}', '{"date": "TODAY", "at": 9, "cleared": [1], "states": {}}'])
+@pytest.mark.parametrize("wrong", ["[]", "壞掉", '{"date": "TODAY", "states": {}}', '{"date": "TODAY", "cleared": [1], "states": {}}'])
 def test_a_strange_file_beside_the_lights_does_not_stop_the_start(tmp_path, monkeypatch, wrong):
     from main_window import clinic_tab
     monkeypatch.setattr(merged_json, "_files", {})

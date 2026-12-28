@@ -20,6 +20,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from copy import deepcopy
 from datetime import date, datetime
 from typing import Any, Optional
 
@@ -540,10 +541,14 @@ class Counts(dict):
                 days[day] = numbers
 
 
-def fetched(doc_no: Any, days: Any) -> None:
+def fetched(doc_no: Any, days: dict) -> None:
     """剛剛從院方查到這位醫師這幾天的人數。和換上新人數、拍快照用同一把鎖。"""
     now = time.time()
-    _when.update({(str(doc_no), _normalize_date_key(day) or str(day)): now for day in days})
+    for day, numbers in days.items():
+        key = str(doc_no), _normalize_date_key(day) or str(day)
+        _when[key] = now
+        if key in _recovered:
+            _recovered[key] = deepcopy(numbers)
 
 
 def _leave_beside(data: dict) -> None:

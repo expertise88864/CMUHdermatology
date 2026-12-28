@@ -291,6 +291,18 @@ def test_a_recovered_day_is_saved_although_it_left_the_screen(counts, locked, th
     assert counts.shown["D1"][DAY] == 2
 
 
+def test_a_recovered_day_that_is_fetched_again_keeps_the_new_number(counts):
+    counts.start()
+    counts.fetch(D1=1)
+    counts.close(locked=True)
+    assert counts.start() == {"D1": 1}
+    counts.fetch(D1=2)
+    counts.fetch(day="2026-12-30", D1=7)                            # 還沒存，又只查到另一天
+    counts.save()
+    counts.start()
+    assert counts.shown == {"D1": {DAY: 2, "2026-12-30": 7}}
+
+
 @pytest.mark.parametrize("text", ["[]", '{"D1": 3, "D2": {"2026-12-29": 5}, "D3": {"2026-12-29": ["x", 1]}}', "壞掉"])
 def test_a_strange_kept_file_does_not_stop_the_start(counts, text):
     counts.start()

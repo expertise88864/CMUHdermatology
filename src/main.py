@@ -7907,7 +7907,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                     # 非最終資料覆蓋→立刻取消資格,等下一筆最終資料再解鎖。
                                     with self._alert_state_lock:
                                         if is_live_final:
-                                            counts_fetched(doctor_name, appointment_data or ())
+                                            counts_fetched(doctor_name, appointment_data or {})
                                             self._live_clinic_data_keys.add(doctor_name)
                                             self._live_data_times[doctor_name] = time.time()
                                         else:

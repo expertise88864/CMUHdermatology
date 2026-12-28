@@ -287,7 +287,7 @@ class ClinicTabMixin:
     @staticmethod
     def _is_kept_lights(since):
         """是 `_finish_clinic_lights` 寫的樣子；不是的（壞掉、別的版本）不能讓程式打不開。"""
-        return (isinstance(since, dict) and isinstance(since.get("at"), int) and isinstance(since.get("states"), dict)
+        return (isinstance(since, dict) and isinstance(since.get("states"), dict)
                 and isinstance(since.get("cleared"), list) and all(isinstance(room, list) and len(room) == 3 for room in since["cleared"]))
 
     def _lights_of_today(self):
@@ -299,7 +299,7 @@ class ClinicTabMixin:
             since, status = safe_load_json_ex(each, default=None)
             if status == "error":
                 raise OSError("暫時讀不到另外存的燈號")
-            if not self._is_kept_lights(since) or since.get("date") != today or since["at"] <= payload.get("at", 0):
+            if not self._is_kept_lights(since) or since.get("date") != today or int("0" + re.sub(r"\D", "", each.rpartition(".since-")[2])) <= payload.get("at", 0):
                 try:
                     os.unlink(each)             # 不是今天的、看不懂的，或原檔後來已經寫過（那時一定先接上了）
                 except OSError:
@@ -415,9 +415,8 @@ class ClinicTabMixin:
             self._write_clinic_dynamic_state_cache()
             if self._lights_unread and (self._lights_cleared or self._clinic_dynamic_state_cache):
                 try:
-                    now = time.time_ns()
-                    _atomic_write_json(f"{get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME)}.since-{now}",
-                                       {"date": clinic_dynamic_today_str(), "at": now, "cleared": self._lights_cleared, "states": self._clinic_dynamic_state_cache})
+                    _atomic_write_json(f"{get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME)}.since-{time.time_ns()}",
+                                       {"date": clinic_dynamic_today_str(), "cleared": self._lights_cleared, "states": self._clinic_dynamic_state_cache})
                 except Exception:
                     logging.warning("關閉前的燈號沒有存到，下次開啟重新查", exc_info=True)
 
