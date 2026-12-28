@@ -28,6 +28,8 @@ class Search:
     scores: tuple[int, ...] = ()
     #: 每一關都證明了沒有更好的，不必再用別種找法。
     proven: bool = False
+    #: 這個月有東西要找。沒有學員要安排的月份是 False，換找法也不會不同。
+    ran: bool = False
 
 
 def _tries(style: str, last: bool) -> list[tuple[int, float, int]]:
@@ -49,6 +51,7 @@ def run_phases(model: Any, phases: tuple, choices: dict, search: Search, *, use_
     `near`：每個選擇在目前的班表裡是 0 或 1；有給就從那一份開始找。
     """
     from ortools.sat.python import cp_model
+    search.ran = True
     found = (cp_model.OPTIMAL, cp_model.FEASIBLE)
     untouched = model.clone() if search.want_scores else None       # 還沒有凍結任何一關，最後算分數用
     everything = [model.get_int_var_from_proto_index(i) for i in range(len(model.proto.variables))]
@@ -63,7 +66,7 @@ def run_phases(model: Any, phases: tuple, choices: dict, search: Search, *, use_
 
     for key, value in (near or {}).items():
         model.add_hint(choices[key], value)
-    saved, proven = None, True
+    saved, proven, gave_up = None, True, False
     for index, objective in enumerate(phases):
         if control is not None:
             control.checkpoint(f"安排跟診與切片 {index + 1}/{len(phases)}")
@@ -83,8 +86,9 @@ def run_phases(model: Any, phases: tuple, choices: dict, search: Search, *, use_
                 break
             if search.style != PROVEN:
                 hint(everything, best)
-        if status is None:
-            return saved, False
+        if status is None:                                          # 時間內連一份可行的都沒有：前面幾關的那一份還是可以用
+            proven, gave_up = False, True
+            break
         saved = {key: best[variable.index] for key, variable in choices.items()}
         proven = proven and status == cp_model.OPTIMAL
         if not proven and search.style == PROVEN:
@@ -97,7 +101,7 @@ def run_phases(model: Any, phases: tuple, choices: dict, search: Search, *, use_
     search.proven = proven
     if untouched is not None and saved is not None:
         search.scores = _scores(untouched, phases, choices, saved, control)
-    return saved, proven or search.style != PROVEN
+    return saved, proven or search.style != PROVEN and not gave_up
 
 
 def _scores(model: Any, phases: tuple, choices: dict, saved: dict, control: Any) -> tuple[int, ...]:

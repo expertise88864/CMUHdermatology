@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("ortools")
 from ortools.sat.python import cp_model
 
-from cmuh_common.roster import course_balance, solve_day
+from cmuh_common.roster import course_balance, day_search, solve_day
 from cmuh_common.roster.day_search import BETTER, PROVEN, QUICK, STYLES, Search, run_phases
 
 
@@ -52,7 +52,25 @@ def test_an_impossible_month_has_no_roster():
     model.add(sum(choices.values()) == 0)
     search = Search(QUICK, want_scores=True)
     assert run_phases(model, phases, choices, search, use_hints=False) == (None, False)
-    assert not search.proven and not search.scores
+    assert not search.proven and not search.scores and search.ran
+
+
+def test_a_way_that_runs_out_of_time_keeps_what_the_earlier_steps_found(monkeypatch):
+    """第二關時間內一份都沒找到：第一關那一份有分數，可以和別種找法比。"""
+    model, phases, choices = _puzzle()
+    real, asked = cp_model.CpSolver.solve, []
+
+    def solve(self, given, *more):
+        if given is model:
+            asked.append(1)
+            if len(asked) > 2:                               # 第一關試兩次
+                return cp_model.UNKNOWN
+        return real(self, given, *more)
+    monkeypatch.setattr(cp_model.CpSolver, "solve", solve)
+    monkeypatch.setattr(day_search, "_tries", lambda style, last: [(1, 0.01, 1), (1, 0.5, 1)])
+    search = Search(QUICK, want_scores=True)
+    saved, complete = run_phases(model, phases, choices, search, use_hints=False)
+    assert saved and len(search.scores) == 3 and not complete and not search.proven
 
 
 @pytest.fixture
@@ -67,6 +85,7 @@ def ways(monkeypatch):
         if isinstance(made, Exception):
             raise made
         roster, search.scores, search.proven = made
+        search.ran = roster != "沒有學員"
         return roster, [], []
     monkeypatch.setattr(course_balance, "finish_courses", finish)
     plan["used"] = used
@@ -89,6 +108,16 @@ def test_only_a_better_roster_replaces_the_first_one(ways):
 def test_nothing_more_is_tried_when_the_first_one_is_already_the_best(ways):
     ways[QUICK] = ("甲", (1, 5), True)
     assert _solve() == ("甲", ["甲"]) and ways["used"] == [QUICK]
+
+
+def test_a_quick_try_without_a_score_does_not_stop_the_others(ways):
+    ways.update({QUICK: ("基本", (), False), BETTER: ("乙", (1, 5), False), PROVEN: ("丙", (1, 4), False)})
+    assert _solve() == ("丙", ["基本", "乙", "丙"])
+    ways.update({BETTER: ("乙", (), False), PROVEN: ("丙", (), False)})
+    assert _solve()[0] == "丙"                                 # 都沒有分數：用原本的找法
+    ways[QUICK] = ("沒有學員", (), False)
+    ways["used"].clear()
+    assert _solve()[0] == "沒有學員" and ways["used"] == [QUICK]
 
 
 def test_a_way_that_breaks_a_rule_is_skipped(ways):

@@ -141,7 +141,7 @@ def test_several_days_are_written_together_or_not_at_all(service):
     with pytest.raises(RuntimeError, match="3/3"):
         service.set_cells("r", YM, {date(2027, 3, 2): "R3", date(2027, 3, 3): "R3"}, expected={date(2027, 3, 2): "R1", date(2027, 3, 3): "R1"})
     assert _duty(service) == before == {"2027-03-02": ("R1", False), "2027-03-03": ("R2", True)}
-    service.set_cells("r", YM, {date(2027, 3, 2): "R2", date(2027, 3, 3): None}, expected={date(2027, 3, 3): "R2"})
+    service.set_cells("r", YM, {date(2027, 3, 2): "R2", date(2027, 3, 3): None}, expected={date(2027, 3, 3): "R2"}, locked={})
     assert _duty(service) == {"2027-03-02": ("R2", False)}
     service.set_cells("r", YM, {date(2027, 3, 3): "R2"}, locked={date(2027, 3, 3): True})
     assert _duty(service)["2027-03-03"] == ("R2", True)

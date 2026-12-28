@@ -191,10 +191,10 @@ def unit(ctx: SolveContext, d: date) -> tuple[date, ...]:
 
 
 def same_hands(ctx: SolveContext, duty: Duty, day: date) -> tuple[date, ...]:
-    """這一天和一起換的日子；連休已經拆給不同人、或有幾天已經過去時，就只有這一天。"""
+    """這一天和一起換的日子；連休已經拆給不同人、有幾天已經過去、或別的日子鎖定了，就只有這一天。"""
     whole = unit(ctx, day)
     cut = max(today() - timedelta(days=1), ctx.past_cutoff or date.min)
-    return whole if len({duty.get(x) for x in whole}) == 1 and not any(x <= cut for x in whole) else (day,)
+    return whole if len({duty.get(x) for x in whole}) == 1 and not any(x <= cut or x != day and x in ctx.locks for x in whole) else (day,)
 
 
 class Candidate(NamedTuple):
@@ -223,17 +223,17 @@ def people(ctx: SolveContext, before: Duty, days: tuple[date, ...]) -> list[Cand
 
 
 def swaps(ctx: SolveContext, before: Duty, day: date, person: str = "") -> list[Swap]:
-    """原本值 `day` 的人可以和誰換哪一天，換完不會多出任何問題；已經過去的日子不換。`person`：想換成的那個人，排在最前面。"""
+    """原本值 `day` 的人可以和誰換哪一天，換完不會多出任何問題；已經過去、鎖定的日子不換。`person`：想換成的那個人，排在最前面。"""
     owner = before.get(day)
     cut = max(today() - timedelta(days=1), ctx.past_cutoff or date.min)
 
     def held(d: date) -> tuple[date, ...]:
-        """這個人連著值的日子；連休本來就拆給不同人時，只換那一天。"""
+        """這個人連著值的日子；連休本來就拆給不同人、或有幾天鎖定時，只換那一天。"""
         whole = unit(ctx, d)
-        return whole if len({before.get(x) for x in whole}) == 1 else (d,)
+        return whole if len({before.get(x) for x in whole}) == 1 and not any(x in ctx.locks for x in whole) else (d,)
 
     mine = held(day)
-    if not owner or any(d <= cut for d in mine):
+    if not owner or any(d <= cut or d in ctx.locks for d in mine):
         return []
 
     def points(days: tuple[date, ...]) -> float:
@@ -246,7 +246,7 @@ def swaps(ctx: SolveContext, before: Duty, day: date, person: str = "") -> list[
         if theirs in seen or not other or other == owner or other not in ctx.member_ids():
             continue
         seen.add(theirs)
-        if any(x <= cut for x in theirs):
+        if any(x <= cut or x in ctx.locks for x in theirs):
             continue
         changes = {**dict.fromkeys(mine, other), **dict.fromkeys(theirs, owner)}
         if not new_problems(ctx, before, {**before, **changes}):

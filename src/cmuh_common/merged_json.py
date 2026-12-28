@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from typing import Any
 
 from cmuh_common.atomic_io import atomic_write_json, safe_load_json_ex
@@ -122,9 +123,16 @@ def merged(path: str, empty: type[dict] | type[list]) -> MergedJson:
         return _files[path]
 
 
-def flush_all() -> None:
-    """關閉、重新開啟以前：還沒寫的全部寫完。"""
+def flush_all(patience: float = 2.0) -> list[str]:
+    """關閉、重新開啟以前：還沒寫的全部寫完。
+
+    檔案剛好被別的程式（防毒、備份）鎖住時，`patience` 秒內一直重試；還是寫不進去就回傳檔名，也留在紀錄裡。"""
     with _files_lock:
         files = list(_files.values())
-    for one in files:
-        one.flush()
+    until = time.monotonic() + patience
+    while (files := [one for one in files if not one.flush()]) and time.monotonic() < until:
+        time.sleep(0.1)
+    left = [os.path.basename(one.path) for one in files]
+    if left:
+        logging.warning("[存檔] 關閉前寫不進去，最後幾秒的紀錄沒有存到：%s", "、".join(left))
+    return left

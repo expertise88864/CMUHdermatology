@@ -340,8 +340,8 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
 
 
 def save_clinic_counts(all_doctors_data: dict,
-                       *, only_doctor_no: Optional[str] = None) -> None:
-    """儲存 clinic counts。
+                       *, only_doctor_no: Optional[str] = None) -> bool:
+    """儲存 clinic counts。回傳 False 表示沒有寫進去。
 
     Args:
         all_doctors_data: {doc_no: {date_or_str: appointments}}
@@ -349,9 +349,9 @@ def save_clinic_counts(all_doctors_data: dict,
                         明確傳入空 dict 代表查詢成功但無門診，會清掉該醫師舊 row。
     """
     if not _ensure_initialized():
-        return
+        return False
     if not isinstance(all_doctors_data, dict):
-        return
+        return True
     now = time.time()
     rows = []
     selected_doctor_no = (
@@ -402,7 +402,7 @@ def save_clinic_counts(all_doctors_data: dict,
             "(避免把『寫不進去』記成『查到沒有』)",
             selected_doctor_no, selected_doctor_dropped)
     if not rows and not should_clear_selected_doctor:
-        return
+        return True
     try:
         with _db_lock:
             conn = _get_conn()
@@ -423,15 +423,20 @@ def save_clinic_counts(all_doctors_data: dict,
             except Exception:
                 conn.execute("ROLLBACK")
                 raise
+        return True
     except Exception as e:
         logging.error("[O22] save_clinic_counts 失敗", exc_info=True)
         if _is_corruption_error(e):
             _reset_for_corruption("save_clinic_counts", e)
+        return False
 
 
+#: 還沒存進去的那一份（最多一份，最新的）；存成功才拿掉。
 _waiting: list[dict] = []
 _saving = False
 _waiting_lock = threading.Lock()
+#: 一次只有一個在存，舊的才不會蓋掉新的。
+_one_at_a_time = threading.Lock()
 
 
 def save_soon(all_doctors_data: dict, submit: Callable[[Callable[[], None]], Any]) -> None:
@@ -461,17 +466,44 @@ def _save_ended(future: Any) -> None:
 
 
 def _save_waiting() -> None:
+    """存到沒有更新的為止。存不進去就留著，下一次更新或關閉程式時再存。"""
     global _saving
     while True:
-        with _waiting_lock:
-            if not _waiting:
-                _saving = False
-                return
-            data = _waiting.pop()
-        try:
-            save_clinic_counts(data)
-        except Exception:
-            logging.exception("[O22] 背景儲存人數失敗")
+        with _one_at_a_time:
+            with _waiting_lock:
+                if not _waiting:
+                    _saving = False
+                    return
+                data = _waiting[-1]
+            try:
+                done = save_clinic_counts(data) is not False
+            except Exception:
+                logging.exception("[O22] 背景儲存人數失敗")
+                done = False
+            with _waiting_lock:
+                if _waiting and _waiting[-1] is data:           # 存的時候又來了新的，就接著存新的
+                    if not done:
+                        _saving = False
+                        return
+                    _waiting.clear()
+
+
+def finish_saving(patience: float = 2.0) -> bool:
+    """關閉、重新開啟以前：最後那一份存完。資料庫被鎖住時最多等 `patience` 秒，不能讓程式關不掉。"""
+    until = time.monotonic() + patience
+
+    def run() -> None:
+        _save_waiting()
+        while _waiting and time.monotonic() < until:
+            time.sleep(0.1)
+            _save_waiting()
+    worker = threading.Thread(target=run, name="save-counts-before-exit", daemon=True)
+    worker.start()
+    worker.join(patience)
+    left = bool(_waiting) or worker.is_alive()
+    if left:
+        logging.warning("[O22] 關閉前人數快取沒有存完，下次開啟先顯示前一次的人數")
+    return not left
 
 
 def vacuum_old_entries(*, older_than_days: int = 30) -> int:

@@ -122,6 +122,39 @@ def test_one_failed_save_does_not_stop_the_next(saved, monkeypatch):
     assert not sqlite_cache._saving
 
 
+def test_closing_saves_what_was_still_waiting(saved):
+    def never(_job):
+        future: Future = Future()
+        future.cancel()                                             # 關程式時背景工作都取消
+        return future
+    sqlite_cache.save_soon({"第": 1}, never)
+    assert not saved and sqlite_cache.finish_saving() and saved == [{"第": 1}]
+    assert sqlite_cache.finish_saving() and len(saved) == 1         # 已經存過就不再存
+
+
+def test_numbers_that_could_not_be_saved_are_kept(saved, monkeypatch):
+    results = iter((False, False, True))
+    monkeypatch.setattr(sqlite_cache, "save_clinic_counts", lambda data: (saved.append(data), next(results))[1])
+
+    def run(job):
+        job()
+        future: Future = Future()
+        future.set_result(None)
+        return future
+    sqlite_cache.save_soon({"第": 1}, run)
+    assert len(saved) == 1 and sqlite_cache._waiting == [{"第": 1}]
+    assert sqlite_cache.finish_saving() and saved == [{"第": 1}] * 3
+
+
+def test_closing_does_not_wait_forever(saved, monkeypatch):
+    stuck = threading.Event()
+    monkeypatch.setattr(sqlite_cache, "save_clinic_counts", lambda _data: stuck.wait(5))
+    monkeypatch.setattr(sqlite_cache, "_one_at_a_time", threading.Lock())
+    monkeypatch.setattr(sqlite_cache, "_waiting", [{"第": 1}])
+    assert not sqlite_cache.finish_saving(0.05)
+    stuck.set()
+
+
 # ── 不用的 Chrome ────────────────────────────────────────────────────
 @pytest.mark.parametrize("idle, closed", [(30, False), (clock_status._STATUS_DRIVER_IDLE_TIMEOUT + 5, True), (-50, False)])
 def test_an_unused_browser_is_closed(monkeypatch, idle, closed):

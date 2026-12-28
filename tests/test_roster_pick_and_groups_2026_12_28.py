@@ -133,17 +133,41 @@ def test_the_whole_weekend_or_only_one_day(tab, service, monkeypatch):
     assert after[SATURDAY] == after[SUNDAY] != before[SUNDAY]
 
 
-def test_what_was_read_in_the_list_is_not_said_again(tab, service, monkeypatch):
+def test_a_choice_that_breaks_a_rule_can_still_be_undone(tab, service, monkeypatch):
     d = date(2027, 3, 17)
     monkeypatch.setattr(check, "new_problems", lambda _ctx, _before, after: ["甲 這個月 12 班，超過 9 班"] if after[d] == "R1" else [])
-    assert _duty(service)[d] != "R1"
+    before = _duty(service)
+    assert before[d] != "R1"
     seen = []
     monkeypatch.setattr(duty_ui, "PickCard", lambda *args: seen.append(args) or PickCard(*args))
     tab._on_cell_left(d, "r")
     bad = next(one for one in seen[0][4] if one.bad)
     assert bad.name == "甲" and bad.worse == "這個月 12 班，超過 9 班"
     bad.act()
-    assert _duty(service)[d] == "R1" and tab._notice is None
+    assert _duty(service)[d] == "R1" and any("12\xa0班" in text for text in _texts(tab._notice))
+    _button(tab._notice, "復原").invoke()
+    assert _duty(service) == before and tab._notice is None
+
+
+def test_the_other_day_of_the_weekend_stays_when_it_is_locked(tab, service, monkeypatch):
+    seen = []
+    monkeypatch.setattr(duty_ui, "PickCard", lambda *args: seen.append(args) or PickCard(*args))
+    service.set_lock("r", YM, SATURDAY, True)
+    tab.refresh()
+    before = _duty(service)
+    tab._on_cell_left(SUNDAY, "r")
+    assert not any("一起換" in text for text in _texts(tab._card))
+    seen[0][4][0].act()
+    after = _duty(service)
+    assert after[SATURDAY] == before[SATURDAY] and after[SUNDAY] != before[SUNDAY]
+
+
+def test_a_day_locked_on_another_computer_stops_the_whole_change(service):
+    before = _duty(service)
+    service.set_lock("r", YM, SATURDAY, True)
+    with pytest.raises(RuntimeError, match="鎖定了"):
+        service.set_cells("r", YM, {SATURDAY: "R1" if before[SATURDAY] != "R1" else "R2", SUNDAY: "R1"}, expected={SATURDAY: before[SATURDAY], SUNDAY: before[SUNDAY]})
+    assert _duty(service) == before
 
 
 def test_a_locked_day_is_never_changed_by_a_click(tab, service):

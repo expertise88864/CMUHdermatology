@@ -1465,7 +1465,7 @@ def month_solve_day(inp: DaySolveInput, *, control=None, found=None) -> tuple:
         control.checkpoint("基本人力安排完成")
     if found is None:
         return finish_courses(inp, *attendance, control=control)
-    from .day_search import STYLES, Search
+    from .day_search import PROVEN, STYLES, Search
     best: Any = None
     scores: tuple = ()
     for style in STYLES:
@@ -1477,10 +1477,11 @@ def month_solve_day(inp: DaySolveInput, *, control=None, found=None) -> tuple:
                 raise
             logging.warning("[roster] %s 找法沒有排出可用的班表", style, exc_info=True)
             continue
-        if best is None or search.scores and (not scores or search.scores < scores):
+        # 都沒有分數可以比的時候，用原本的找法那一份
+        if best is None or search.scores and (not scores or search.scores < scores) or style == PROVEN and not scores:
             best, scores = made, search.scores
             found(made)
-        if search.proven or not search.scores:   # 不可能更好，或沒有東西可以比
+        if search.proven or not search.ran:      # 不可能更好，或這個月沒有東西要找
             break
     return best
 

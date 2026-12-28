@@ -661,19 +661,19 @@ class CalendarDutyTab(ttk.Frame):
         def name(mid) -> str:
             return members.get(mid, {}).get("name") or str(mid)
 
-        def write(changes: dict, title: str, told: tuple = ()) -> None:
+        def write(changes: dict, title: str) -> None:
             later = self._next_month(d, scope)
             self._close_card()
             guard_write(lambda: self.service.set_cells(scope, self.app.ym, changes, via=title, expected={x: duty.get(x) for x in changes}),
                         title=title, parent=self)
             self.refresh()
-            self._tell(d, scope, cells, later, told)
+            self._tell(d, scope, cells, later)
 
         def person(one) -> Choice:
             worse = "\n".join(text.removeprefix(f"{name(one.person)} ") for text in one.problems if text not in always)
             why = ("" if one.problems else "沒有別的班" if not one.gap else "前一天或後一天也有班" if one.gap == 1 else f"和最近一班隔 {one.gap} 天")
             return Choice(name(one.person), why, f"{one.before} → {one.after} 班",
-                          lambda: write(dict.fromkeys(days, one.person), "手動改班", one.problems), bool(one.problems), worse)
+                          lambda: write(dict.fromkeys(days, one.person), "手動改班"), bool(one.problems), worse)
 
         def exchange(one) -> Choice:
             return Choice(f"和 {name(one.person)} 換", span(one.give), "" if one.same_points else "點數不同", lambda: write(one.changes, "互換"))
@@ -842,9 +842,9 @@ class CalendarDutyTab(ttk.Frame):
             logging.exception("[roster.ui] 下個月的檢查失敗")
             return []
 
-    def _tell(self, d, scope, cells: dict, next_month: "list | None" = None, told: "tuple[str, ...]" = ()) -> None:
+    def _tell(self, d, scope, cells: dict, next_month: "list | None" = None) -> None:
         """這次改動多出哪些問題；沒有就什麼都不出現。`cells`、`next_month`：改之前的班、改之前下個月的問題。
-        `told`：選人的時候已經看到的，不再說一次。"""
+        選人的時候名單上寫過的也再問一次：這裡才有「復原」和「可以跟誰換」。"""
         try:
             ctx = self.service.build_context(scope, self.app.ym)
             ctx.locks = {x: str(cell["person"]) for x, cell in cells.items() if cell.get("locked")}       # 鎖的是改之前的人
@@ -861,7 +861,7 @@ class CalendarDutyTab(ttk.Frame):
             logging.exception("[roster.ui] 手動改班的檢查失敗")
             return
         place = self._board.where(d)
-        found = [text for text in found if text not in told] + later
+        found = found + later
         if not found or place is None:
             return
         members, unit = self._member_map(scope), manual_check.unit(ctx, d)
@@ -893,7 +893,7 @@ class CalendarDutyTab(ttk.Frame):
                     for one in manual_check.swaps(free, before, d, who) if not later or d not in one.changes]
 
         actions = [("照改", self._close_notice), ("復原", undo)]
-        if len(unit) > 1 and any(after.get(x) != who for x in unit) and not any(ctx.on_leave(who, x) for x in unit):
+        if len(unit) > 1 and any(after.get(x) != who for x in unit) and not any(x != d and x in ctx.locks for x in unit) and not any(ctx.on_leave(who, x) for x in unit):
             actions.append(("整個連休都給他", lambda: write(dict.fromkeys(unit, who), "手動改班", {x: after.get(x) for x in unit})))
         notice = self._notice = EditNotice(self._board.canvas, self._fonts, f"{d.month}/{d.day} {line}改成 {name(who)}", found, actions,
                                            exchange if before.get(d) and not all(before.get(x) == who for x in unit) else None,

@@ -237,12 +237,12 @@ def test_hotkeys_are_gated_while_the_blackout_is_up():
 
 
 def test_line_chip_high_contrast():
-    """一線是深藍底白字、三線是淺藍底深藍字：深淺不同，黑白影印也分得出來（使用者 2026-12-26：減少顏色）。"""
+    """一線、三線沒有底色，靠深淺不同的字分辨，白底上都要看得清楚（使用者 2026-12-28：不要藍色標籤）。"""
     def light(colour):
         return sum(k * int(colour[n:n + 2], 16) for k, n in ((0.299, 1), (0.587, 3), (0.114, 5)))
 
     r_bg, r_fg, r_lab = LINE_CHIP["r"]
     v_bg, v_fg, v_lab = LINE_CHIP["vs"]
     assert (r_lab, v_lab) == ("一線", "三線")
-    assert light(v_bg) - light(r_bg) > 120
-    assert light(r_fg) - light(r_bg) > 120 and light(v_bg) - light(v_fg) > 120
+    assert r_bg == v_bg == ""
+    assert light("#FFFFFF") - light(r_fg) > 200 and light("#FFFFFF") - light(v_fg) > 120 and light(v_fg) - light(r_fg) > 50

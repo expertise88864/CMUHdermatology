@@ -82,6 +82,25 @@ def test_a_change_during_the_write_is_not_lost(tmp_path, monkeypatch):
     assert _on_disk(tmp_path / "a.json") == {"第": 2}
 
 
+def test_closing_waits_for_a_file_that_is_locked_for_a_moment(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(threading.Timer, "start", lambda self: None)
+    monkeypatch.setattr(merged_json, "_files", {})
+    real, tries = merged_json.atomic_write_json, []
+
+    def locked(path, data, **k):
+        tries.append(path)
+        if len(tries) < 3:
+            raise PermissionError(13, "防毒正在掃描")
+        real(path, data, **k)
+    monkeypatch.setattr(merged_json, "atomic_write_json", locked)
+    file = merged_json.merged(str(tmp_path / "a.json"), dict)
+    file.put({"有": 1})
+    assert merged_json.flush_all() == [] and _on_disk(tmp_path / "a.json") == {"有": 1}
+    tries[:] = []
+    file.put({"有": 2})
+    assert merged_json.flush_all(0) == ["a.json"] and "a.json" in caplog.text       # 等不到：留下紀錄，不能關不掉
+
+
 def test_closing_the_program_writes_everything(tmp_path, writes):
     for name in "ab":
         merged_json.merged(str(tmp_path / name), dict).put({name: 1})

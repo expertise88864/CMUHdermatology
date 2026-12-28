@@ -80,6 +80,7 @@ from cmuh_common.platform_win import (
     bring_up_window, process_age, started_by_task,
 )
 from cmuh_common.merged_json import flush_all as flush_merged_files
+from cmuh_common.sqlite_cache import finish_saving as finish_saving_counts
 from cmuh_common.notifications import (
     show_windows_notification, show_windows_notification_async)
 from cmuh_common.window_icon import apply_tk_window_icon as _apply_tk_window_icon
@@ -6681,7 +6682,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         def _preready_for_handover():
             """[第九輪 §4] 子行程回報「即將搶 mutex」(或 0.6s 仍活著)時做的★快而關鍵★兩件事。"""
-            flush_merged_files()                 # 新行程接手以前寫完；沒有要寫的就立刻回來
+            flush_merged_files(0.5)              # 新行程接手以前寫完；沒有要寫的就立刻回來
+            finish_saving_counts(0.5)
             try:
                 safe_unhook_all_hotkeys(getattr(self, "_hotkey_backend", None))
             except Exception:
@@ -6729,6 +6731,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 帶 --background：重啟後的新行程靜默啟動（不開 splash、最小化進工作列），
         # 不打斷使用者當下操作。此方法是所有 app 端重啟（自動更新 / 閒置熱鍵恢復）的匯流點。
         flush_merged_files()
+        finish_saving_counts()
         outcome = restart_self(["--background"], on_preready=_preready_for_handover,
                                on_confirmed=_teardown_for_handover,
                                on_recover=_recover_after_failed_handover,
@@ -6885,6 +6888,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 寧可少等一下也不要丟稽核;但絕不可拖延關閉,故有硬逾時。
         try:
             flush_merged_files()
+            finish_saving_counts()
             _flush_ledger_before_exit()
             _flush_delivery_ledger_before_exit()
             # ★[外審第 2 輪 #2] 見重啟路徑同一段說明★
