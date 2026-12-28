@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from . import catalog, sprites
+from . import catalog, sprites, traits
 
 if TYPE_CHECKING:
     from .sprites import Look, _Grid
@@ -134,6 +134,13 @@ def _worn(g: _Grid, look: Look, eyes: tuple[int, int], top: tuple[int, int], nec
         sprites._stamp(g, hat.rows, top[0], top[1] + 1)
     elif v.ears:
         sprites._stamp(g, catalog.ITEM_BY_ID["bunny"].rows, top[0], top[1] + 1)
+    elif v.id in traits.HEAD and traits.grown(look.stage):
+        own = sprites._Grid(g.w, g.h)
+        traits.head(own, v.id, *top)
+        sprites._outline(own)
+        for i, c in enumerate(own.a):                        # 長在頭上：碰到頭的那一邊不描邊
+            if c and (c != "o" or not g.a[i]):
+                g.a[i] = c
     elif v.leaf:
         for dx, dy, c in ((0, -1, "G"), (1, -1, "g"), (-1, -2, "G"), (2, -2, "G"), (0, -2, "g")):
             g.set(top[0] + dx, top[1] + dy, c)
@@ -165,6 +172,8 @@ class _Body:
     def __init__(self, look: Look) -> None:
         self.f = _SIZE.get(look.stage, 1.0)
         self.short = catalog.VARIETY_BY_ID.get(look.variety, catalog.VARIETIES[0]).short
+        self.variety = look.variety if traits.grown(look.stage) else ""
+        self.floats = self.variety in traits.FLOATS and not look.feet
 
     def x(self, x: float) -> float:
         return 20 + (x - 20) * self.f
@@ -172,8 +181,10 @@ class _Body:
     def y(self, y: float) -> float:
         return _GROUND + 1 - (_GROUND + 1 - y) * self.f
 
-    def ball(self, g: _Grid, cx: float, cy: float, rx: float, ry: float, part: int, shade: float = .45) -> None:
+    def ball(self, g: _Grid, cx: float, cy: float, rx: float, ry: float, part: int, shade: float = .45, plain: bool = False) -> None:
         _ball(g, self.x(cx), self.y(cy), rx * self.f, ry * self.f, part, shade)
+        if not plain:
+            traits.ball(g, self.variety, self.x(cx), self.y(cy), rx * self.f, ry * self.f, part)
 
     def at(self, x: float, y: float) -> tuple[int, int]:
         return sprites._r(self.x(x)), sprites._r(self.y(y))
@@ -210,11 +221,14 @@ def stand(g: _Grid, look: Look) -> None:
     up, body = look.frame & 1, _Body(look)
     body.ball(g, 20, 23, 6.4, 6.4, 2, .6)
     body.ball(g, 14 if body.short else 12, 27, 4 if body.short else 6, 2.3, 2, .2)
+    traits.tail(g, body.variety, *body.at(8, 26))
     _marks(g, look, rows=tuple(body.at(0, y)[1] for y in (19, 22, 25)))
     _dressed(g, look, body.at(0, 18)[1], body.at(0, 26)[1])
     shoes = catalog.ITEM_BY_ID.get(look.feet) if look.feet else None
     foot = "f" if shoes is None else "7" if "7" in shoes.colors else "5"
-    for x in (body.at(16.5, 0)[0], body.at(23, 0)[0]):
+    if body.floats:
+        traits.hem(g, body.at(15, 0)[0], body.at(26, 0)[0], _GROUND)
+    for x in () if body.floats else (body.at(16.5, 0)[0], body.at(23, 0)[0]):
         g.set(x, _GROUND, foot, 3)
         g.set(x + 1, _GROUND, foot, 3)
     sprites._outline(g)

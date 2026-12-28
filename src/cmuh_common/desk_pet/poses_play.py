@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from . import catalog, poses, sprites
+from . import catalog, poses, sprites, traits
 
 if TYPE_CHECKING:
     from .sprites import Look, _Grid
@@ -36,15 +36,18 @@ def _seated(g: _Grid, look: Look, lean: int = 0, down: int = 0) -> tuple[tuple[i
     body = poses._Body(look)
     tail = sprites._Grid(g.w, g.h)
     body.ball(tail, 13 if body.short else 10.5, 27, 4 if body.short else 6.2, 2.5, 2, .2)
+    traits.tail(tail, body.variety, *body.at(7, 26))
     poses._marks(tail, look)
     poses._over(g, tail)
     trunk = sprites._Grid(g.w, g.h)
     body.ball(trunk, 18.5, 23.6, 6.8, 6.2, 2, .55)
     poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)))
     poses._dressed(trunk, look, body.at(0, 19)[1], body.at(0, 27)[1])
+    if body.floats:
+        traits.hem(trunk, body.at(13, 0)[0], body.at(25, 0)[0], _GROUND)
     poses._over(g, trunk)
     foot = _foot(look)
-    for x in (body.at(15.5, 0)[0], body.at(21.5, 0)[0]):
+    for x in () if body.floats else (body.at(15.5, 0)[0], body.at(21.5, 0)[0]):
         for dx in range(3):
             g.set(x + dx, _GROUND, foot, 3)
             g.set(x + dx, _GROUND + 1, "o")
@@ -106,13 +109,16 @@ def stretch(g: _Grid, look: Look) -> None:
     more, body = look.frame & 1, poses._Body(look)
     back = 13 if body.short else 11 - more
     tail = sprites._Grid(g.w, g.h)
-    body.ball(tail, back - 4, 14.5 - more, 2.4, 4, 2)
+    if body.variety in traits.TAIL:
+        traits.tail(tail, body.variety, *body.at(back - 2, 17 - more))
+    else:
+        body.ball(tail, back - 4, 14.5 - more, 2.4, 4, 2)
     poses._over(g, tail)
     trunk = sprites._Grid(g.w, g.h)
     body.ball(trunk, back, 20.5 - more, 5.8, 5.6, 2, .5)
     for k in range(1, 6):                                    # 背往前往下斜
         t = k / 5
-        body.ball(trunk, back + (25 - back) * t, 20.5 - more + (24.5 - 20.5 + more) * t, 5.6 - .9 * t, 5.2 - 1.1 * t, 2, .5)
+        body.ball(trunk, back + (25 - back) * t, 20.5 - more + (24.5 - 20.5 + more) * t, 5.6 - .9 * t, 5.2 - 1.1 * t, 2, .5, plain=True)
     poses._marks(trunk, look, columns=(body.at(back - 4, 0)[0], body.at(0, 24)[1]))
     poses._dressed(trunk, look, body.at(0, 19)[1], body.at(0, 25)[1])
     foot = _foot(look)

@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from typing import Optional
 
-from . import catalog
+from . import catalog, traits
 
 GW, GH = 40, 32
 YB = GH - 6                    # 身體最下面一列;腳在 YB+1、腳掌 YB+2、輪廓 YB+3
@@ -209,6 +209,9 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
                 continue
             if (x + .5 - (hx - R * .4)) ** 2 + (y + .5 - (hy - Ry * .42)) ** 2 <= (R * .24) ** 2 + .6:
                 g.set(x, y, "h")
+    own = traits.grown(look.stage)
+    if own:
+        traits.shape(g, v.id, x0, hx, hy, R, YB + 1, lying)
     # 身體上緣的亮點
     x = x0 + 2
     while x < hx - R:
@@ -285,7 +288,8 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     ft = catalog.ITEM_BY_ID.get(look.feet) if look.feet else None
     sock = ft is not None and "5" in ft.colors
     shoe = ft is not None and "7" in ft.colors
-    for k in range(0 if lying else n):
+    floats = own and v.id in traits.FLOATS and ft is None
+    for k in range(0 if lying or floats else n):
         lx = _r(hx - R * 1.55 + (R * 2.05) * k / (n - 1))
         lift = look.walk and ((k + look.frame) % 2 == 1)
         foot_y = YB + 1 if lift else YB + 2
@@ -393,6 +397,10 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
         bunny = catalog.ITEM_BY_ID["bunny"].rows
         # 兔耳朵帽子的圖去掉輪廓,讓下面的輪廓步驟把耳朵和頭一起描邊(看起來是長出來的)
         _stamp(g, tuple(r.replace("o", ".") for r in bunny), _r(hx - .5), _r(hy - Ry) + 1)
+    if own:
+        traits.tail(g, v.id, x0 + 2, YB - 2)
+        if not look.hat:
+            traits.head(g, v.id, _r(hx - .5), _r(hy - Ry))
     if v.leaf and not look.hat:
         tx, ty = _r(hx - 1), _r(hy - Ry)
         for dx, dy, c in ((0, -1, "G"), (1, -1, "g"), (-1, -2, "G"), (2, -2, "G"), (0, -2, "g")):

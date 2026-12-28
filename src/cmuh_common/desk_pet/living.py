@@ -86,7 +86,7 @@ def inside(name: str, look: sprites.Look, light: str, beat: int = 0) -> Any:
     from PIL import Image, ImageDraw
     thing = furniture.lit_picture(name, light)
     body = cells(look, name == "bed")
-    out = Image.new("RGBA", (max(thing.width, body.width) + 4, thing.height + 16))
+    out = Image.new("RGBA", (max(thing.width, body.width) + (12 if name == "bed" else 4), thing.height + 16))
     left, top = (out.width - thing.width) // 2, out.height - thing.height
     if name == "tent":                                          # 只從門口露出臉
         door = Image.new("L", out.size)
