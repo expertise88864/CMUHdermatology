@@ -235,7 +235,11 @@ _TK_GAVE_UP: list = []
 @pytest.fixture(scope="session", autouse=True)
 def _tk_objects_are_freed_by_the_main_thread():
     """Tk 的圖片、變數、字型在背景執行緒被回收時，會停下來等主執行緒處理 Tk 事件；測試沒有主迴圈，
-    那條執行緒就卡住，害到剛好用到執行緒的別支測試。背景執行緒回收時不必通知 Tk，行程結束就沒了。"""
+    那條執行緒就卡住，害到剛好用到執行緒的別支測試。背景執行緒回收時不必通知 Tk，行程結束就沒了。
+
+    2026-12-04 的踩地雷就是這樣：整檔一起跑時，前面測試關掉的視窗留下一批變數和圖片，剛好在產生盤面的執行緒裡回收，
+    每個等一秒左右，十秒內等不到盤面；單獨跑沒有東西可回收，所以會過。產品沒有這個問題：正式程式一直在 `mainloop()` 裡，
+    同一批東西 0.2 秒內就回收完（2026-12-28 兩種都量過）。新的 Tk 類別如果也有 `__del__`，要加進下面的 `kinds`。"""
     try:
         import tkinter as tk
         from tkinter import font as tkfont
