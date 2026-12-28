@@ -487,7 +487,8 @@ def _save_waiting() -> None:
                         _saving = False
                         return
                     _waiting.clear()
-                    _drop_late()
+            if done:
+                _take_late()
 
 
 def finish_saving(patience: float = 2.0) -> bool:
@@ -522,12 +523,24 @@ def _late_path() -> str:
 
 
 def _take_late() -> None:
-    """開啟時把另外存的那一份放回資料庫；這時還沒有新查到的人數，不會蓋掉新的。放不回去就留到下次。"""
-    if not os.path.exists(_late_path()):
-        return
+    """把另外存的那一份放回資料庫：開啟時、和每次存成功以後。資料庫裡比它新的不動；放不回去就留到下次。"""
+    try:
+        kept_at = os.stat(_late_path()).st_mtime
+    except OSError:
+        return                                  # 沒有這個檔案，或暫時碰不到
     data, status = safe_load_json_ex(_late_path(), default=None)
-    if status != "error" and (not isinstance(data, dict) or save_clinic_counts(data)):
-        _drop_late()
+    if status == "error":
+        return
+    if isinstance(data, dict):
+        try:
+            with _db_lock:
+                newer = {(doc, day) for doc, day in _get_conn().execute("SELECT doc_no, date_iso FROM clinic_counts WHERE updated_at > ?", (kept_at,))}
+        except Exception:
+            logging.debug("[O22] 另存的人數先不放回去", exc_info=True)
+            return
+        if save_clinic_counts({doc: {day: numbers for day, numbers in rows.items() if (doc, day) not in newer} for doc, rows in data.items() if isinstance(rows, dict)}) is False:
+            return
+    _drop_late()
 
 
 def _drop_late() -> None:

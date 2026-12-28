@@ -1,6 +1,8 @@
 """打開程式、第一次打開視窗、背景存檔（使用者 2026-12-28「速度」）。"""
+import os
 import sys
 import threading
+import time
 import tkinter as tk
 from concurrent.futures import Future
 from datetime import date
@@ -178,12 +180,23 @@ def test_numbers_come_back_when_the_database_was_locked_at_closing(monkeypatch, 
     sqlite_cache._close_cached_conn()
 
 
-def test_newer_numbers_replace_the_kept_ones(monkeypatch, tmp_path, saved):
+def test_kept_numbers_that_could_not_come_back_at_the_start_come_back_later(monkeypatch, tmp_path):
+    """開啟時還放不回去，後來又查到其中一位的新人數：新的留著，其他的照樣放回去。"""
     monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
-    kept = tmp_path / "clinic_counts.sqlite.late.json"
-    kept.write_text("{}", encoding="utf-8")
-    sqlite_cache.save_soon({"新": 1}, lambda job: (job(), Future())[1])
-    assert saved == [{"新": 1}] and not kept.exists()
+    for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", [])):
+        monkeypatch.setattr(sqlite_cache, name, value)
+    kept, real = tmp_path / "clinic_counts.sqlite.late.json", sqlite_cache.safe_load_json_ex
+    kept.write_text('{"D1": {"2026-12-29": [1], "2026-12-30": [2]}, "D2": {"2026-12-29": [3]}}', encoding="utf-8")
+    os.utime(kept, (time.time() - 60,) * 2)
+    with monkeypatch.context() as one:
+        one.setattr(sqlite_cache, "safe_load_json_ex", lambda path, **k: (None, "error"))
+        assert sqlite_cache.load_clinic_counts() == {} and kept.exists()
+        sqlite_cache.save_soon({"D1": {"2026-12-29": [9]}}, lambda job: (job(), Future())[1])
+        assert kept.exists()
+    assert real is sqlite_cache.safe_load_json_ex
+    sqlite_cache.save_soon({"D1": {"2026-12-29": [9]}}, lambda job: (job(), Future())[1])
+    assert not kept.exists() and sqlite_cache.load_clinic_counts() == {"D1": {"2026-12-29": [9], "2026-12-30": [2]}, "D2": {"2026-12-29": [3]}}
+    sqlite_cache._close_cached_conn()
 
 
 def test_closing_does_not_wait_forever(saved, monkeypatch, tmp_path):

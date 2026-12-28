@@ -279,18 +279,27 @@ class ClinicTabMixin:
             self.history_cache = []
         self._avg_history_cache = {}  # [優化] 歷史資料更新，清除計算快取
 
+    _lights_unread = False                      # 打開時檔案暫時讀不到
+
     def _load_clinic_dynamic_state_cache(self):
         try:
             payload = merged(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), dict).read()
         except OSError:
-            logging.warning("今天的看診燈號暫時讀不到，重新開始記")
+            logging.warning("今天的看診燈號暫時讀不到，寫入以前再讀一次")
+            self._lights_unread = True
             return {}
+        self._lights_unread = False
         if payload.get("date") != clinic_dynamic_today_str():
             return {}
         states = payload.get("states", {})
         return dict(states) if isinstance(states, dict) else {}
 
     def _write_clinic_dynamic_state_cache(self):
+        if self._lights_unread:                 # 打開時沒讀到：先接回來再寫，不然會蓋掉今天稍早的紀錄
+            earlier = self._load_clinic_dynamic_state_cache()
+            if self._lights_unread:
+                return                          # 還是讀不到：先留在記憶體，下一次更新再試
+            self._clinic_dynamic_state_cache = {**earlier, **self._clinic_dynamic_state_cache}
         payload = {
             "date": clinic_dynamic_today_str(),
             "saved_at": datetime.now().isoformat(timespec="seconds"),

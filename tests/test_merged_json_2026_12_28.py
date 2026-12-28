@@ -160,6 +160,26 @@ def test_the_lights_of_today_come_back_from_the_kept_file(tmp_path, monkeypatch)
     assert page._load_clinic_dynamic_state_cache() == {"101_1": {"now": 7}}
 
 
+def test_the_lights_of_this_morning_are_not_overwritten_when_they_could_not_be_read(tmp_path, monkeypatch):
+    from main_window import clinic_tab
+    monkeypatch.setattr(threading.Timer, "start", lambda self: None)
+    monkeypatch.setattr(merged_json, "_files", {})
+    monkeypatch.setattr(clinic_tab, "get_conf_path", lambda name: str(tmp_path / name))
+    name, real = clinic_tab.CLINIC_DYNAMIC_STATE_FILENAME, merged_json.safe_load_json_ex
+    late = tmp_path / f"{name}.late"
+    late.write_text(json.dumps({"date": clinic_tab.clinic_dynamic_today_str(), "states": {"101_1": {"now": 7}, "102_1": {"now": 3}}}), encoding="utf-8")
+    page = clinic_tab.ClinicTabMixin.__new__(clinic_tab.ClinicTabMixin)
+    with monkeypatch.context() as one:
+        one.setattr(merged_json, "safe_load_json_ex", lambda path, **k: (None, "error") if path.endswith(".late") else real(path, **k))
+        page._clinic_dynamic_state_cache = page._load_clinic_dynamic_state_cache()
+        page._clinic_dynamic_state_cache["101_1"] = {"now": 9}
+        page._write_clinic_dynamic_state_cache()
+        assert merged_json.flush_all(0) == [] and late.exists() and not (tmp_path / name).exists()
+    page._write_clinic_dynamic_state_cache()
+    assert merged_json.flush_all(0) == [] and not late.exists()
+    assert _on_disk(tmp_path / name)["states"] == {"101_1": {"now": 9}, "102_1": {"now": 3}} == page._clinic_dynamic_state_cache
+
+
 def test_a_full_disk_does_not_stop_the_program_from_closing(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(threading.Timer, "start", lambda self: None)
     monkeypatch.setattr(merged_json, "_files", {})
