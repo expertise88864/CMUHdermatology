@@ -7,7 +7,7 @@ from datetime import date, datetime
 import pytest
 
 from cmuh_common import fun_events, game_records
-from cmuh_common.desk_pet import card, catalog, furniture, life, living, model, nature, nest, rooms, shelf, sprites
+from cmuh_common.desk_pet import card, catalog, furniture, life, lines, living, model, nature, nest, rooms, shelf, sprites
 from cmuh_common.desk_pet.window import DeskPetController
 
 DAY = date(2026, 11, 4)                         # 不是節日期間
@@ -168,7 +168,8 @@ def test_the_pet_cheers_and_comforts(ctl, tmp_path):
     said()
     (tmp_path / "game_records.json").write_text(json.dumps({"deduction": {"win": 1}}), encoding="utf-8")
     fun_events.emit("deduction", result="win", counted=True, streak=1)
-    assert "名偵探醫師" in (words := said()) and "放大鏡" in words and ctl.state.stats["games_won"] == 1
+    words = said()
+    assert any(line.format(owner="醫師") in words for line in lines.CHEERS["deduction"]) and "放大鏡" in words and ctl.state.stats["games_won"] == 1
     fun_events.emit("bigtwo", result="loss", counted=True, streak=0)
     assert said() and ctl.state.stats["games_won"] == 1
     fun_events.emit("bigtwo", result="draw", counted=True, streak=0)

@@ -69,11 +69,11 @@ def teller(state: Any) -> Any:
 
 
 def due(state: Any, today: date) -> bool:
-    """今天有沒有下一段：一天一段，講完一個休息幾天。"""
+    """今天有沒有下一段：一天一段，講完一個，中間空三天。"""
     n, last = state.life["tale"]["n"], state.life["tale"]["day"]
     if n >= TOTAL or album.together(state, today) < START_DAY or teller(state) is None:
         return False
-    return not last or not 0 <= (today - date.fromisoformat(last)).days < (1 if n % PARTS else REST)
+    return not last or not 0 <= (today - date.fromisoformat(last)).days < (1 if n % PARTS else REST + 1)
 
 
 def tell(state: Any, pet: Any, today: date) -> str:
@@ -95,4 +95,6 @@ def told(state: Any, index: int) -> int:
 
 def clean(data: Any) -> dict[str, Any]:
     n, day = int(data["n"]), str(data["day"])
-    return {"n": max(0, min(TOTAL, n)), "day": date.fromisoformat(day).isoformat() if day else ""}
+    if not 0 <= n <= TOTAL:                                 # 壞掉的數字：重新開始，不要當成全部講完
+        return fresh()
+    return {"n": n, "day": date.fromisoformat(day).isoformat() if day else ""}

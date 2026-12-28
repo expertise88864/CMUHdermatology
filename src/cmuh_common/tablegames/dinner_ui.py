@@ -184,6 +184,7 @@ class DinnerWindow(ScaledGameWindow):
         result = play.answer(seat, ate)
         if result == "unsure":
             self.say(f"還看不出來：照現在的線索，{name}偷吃或沒偷吃都說得通。")
+            self.render()
             return
         self._forget()
         if result == "wrong":

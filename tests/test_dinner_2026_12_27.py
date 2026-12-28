@@ -247,6 +247,12 @@ def test_a_new_case_by_mistake_can_be_taken_back(play, tmp_path):
     w.another()
     w.hint()
     assert "回到剛才那件" not in _texts(w)                              # 新的動過了
+    _finish(w, leave=4)
+    w.another("hard")
+    assert "回到剛才那件" in _texts(w)
+    w.pick = next(n for n in range(dinner.SEATS) if n not in w.game.known and n not in w.game.ready())
+    w.answer(True)                                                    # 還看不出來的也算動過，按鈕要跟著收起來
+    assert "回到剛才那件" not in _texts(w)
 
 
 def test_reading_an_old_case_keeps_todays_progress(play, tmp_path):

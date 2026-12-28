@@ -41,7 +41,7 @@ def test_one_part_a_day_in_order_and_a_rest_between_stories():
         day += timedelta(days=1)
         assert day < DAY + timedelta(days=400)
     gaps = [(b - a).days for a, b in zip(days, days[1:], strict=False)]
-    assert gaps == [tales.REST if (n + 1) % tales.PARTS == 0 else 1 for n in range(tales.TOTAL - 1)]
+    assert tales.REST == 3 and gaps == [4 if (n + 1) % tales.PARTS == 0 else 1 for n in range(tales.TOTAL - 1)]
     assert not tales.due(st, day + timedelta(days=30))
 
 
@@ -58,7 +58,9 @@ def test_a_damaged_save_starts_over_quietly():
     assert life.clean(st.life)["tale"] == {"n": 23, "day": "2027-03-09"}
     for bad in (None, [], {"n": 3}, {"n": "x", "day": ""}, {"n": 3, "day": "昨天"}):
         assert life.clean({**st.life, "tale": bad})["tale"] == tales.fresh()
-    assert life.clean({**st.life, "tale": {"n": 9999, "day": ""}})["tale"]["n"] == tales.TOTAL
+    for bad_n in (-1, tales.TOTAL + 1, 9999):
+        assert life.clean({**st.life, "tale": {"n": bad_n, "day": ""}})["tale"] == tales.fresh()
+    assert life.clean({**st.life, "tale": {"n": tales.TOTAL, "day": ""}})["tale"]["n"] == tales.TOTAL
 
 
 @pytest.fixture
