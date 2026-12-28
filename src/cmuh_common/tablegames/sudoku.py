@@ -65,13 +65,19 @@ PEERS = board(81).peers
 
 
 def candidates(grid: list, i: int, slant: bool = False) -> set:
-    shape = board(len(grid), slant)
-    return set(shape.numbers) - {grid[j] for j in shape.peers[i]}
+    return set(board(len(grid), slant).numbers) - candidates_taken(grid, i, slant)
+
+
+def candidates_taken(grid: list, i: int, slant: bool = False) -> set:
+    """這一格的同排、同框（和斜線）已經有的數字。"""
+    return {grid[j] for j in board(len(grid), slant).peers[i]}
 
 
 def count_solutions(grid: list, limit: int = 2, slant: bool = False) -> int:
-    """解的數量(數到 limit 就停)。"""
+    """解的數量(數到 limit 就停)；給的數字自己就衝突是 0。"""
     g = list(grid)
+    if any(v and v in candidates_taken(g, i, slant) for i, v in enumerate(g)):
+        return 0
     n = 0
 
     def solve() -> bool:

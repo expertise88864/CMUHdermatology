@@ -7,9 +7,10 @@ from datetime import date, timedelta
 
 import pytest
 
-from cmuh_common import daily_plan, game_launcher, game_records, leisure_tab, paths
+from cmuh_common import daily_plan, game_launcher, game_records, game_saves, leisure_tab, paths
 from cmuh_common.desk_pet import guests
 from cmuh_common.minesweeper import engine, solver
+from cmuh_common.minesweeper import ui as minesweeper_ui
 from cmuh_common.tablegames import checkers, nonogram, nonogram_pictures, sudoku
 
 MONDAY = daily_plan.START
@@ -215,6 +216,28 @@ def test_the_short_game_is_kept_and_the_friend_remembers(tk_root, conf):
     w.game.winner = 0
     w._persist("win")
     assert game_records.lasts(paths.get_conf_path, "老穩") == {"checkers": "win"}
+    w.recorded = False
+    w.game.winner = None                                     # 平手：不能還說上次誰贏
+    w._persist("draw")
+    assert not game_records.lasts(paths.get_conf_path, "老穩")
+    w.close()
+
+
+def test_given_numbers_that_clash_have_no_solution():
+    _puzzle, full = sudoku.generate("easy", random.Random(3))
+    assert sudoku.count_solutions(full) == 1 and sudoku.count_solutions(full, slant=True) == 0
+    _puzzle, full = sudoku.generate("slant", random.Random(3))
+    assert sudoku.count_solutions(full, slant=True) == 1
+
+
+@pytest.mark.parametrize("day", ["2027-99-01", 7])
+def test_a_daily_minefield_with_a_broken_date_is_dropped(tk_root, conf, day):
+    path = paths.get_conf_path("game_saves.json")
+    w = minesweeper_ui.MinesweeperWindow(tk_root, stats_path=paths.get_conf_path("ms.json"), today=lambda: date(2027, 1, 6))
+    w.keep_progress(path)
+    slot = f"{w.game_id}:{minesweeper_ui.DAILY}"
+    game_saves._store(path, slot, {"rev": 1, "at": 1.0, "note": "", "state": {"day": day}})
+    assert not w.load_slot(slot) and slot not in dict(game_saves.saved(path))
     w.close()
 
 

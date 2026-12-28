@@ -195,9 +195,8 @@ class CheckersWindow(ScaledGameWindow):
         try:
             if game_records.record(self.records_path, self.game_id, res):
                 self._streak = game_records.streak(self.records_path, self.game_id)
-                who = self.game.winner                   # 你贏了每一位；輸給誰就只算那一位贏你
-                game_records.meet(self.records_path, {self.SEAT_NAMES[p.seat]: (int(who == 0), int(who == p.seat)) for p in self.game.players[1:]
-                                                      if who in (0, p.seat)}, self.game_id)
+                who = self.game.winner                   # 你贏了每一位；輸給誰就只算那一位贏你，和其他位是平手
+                game_records.meet(self.records_path, {self.SEAT_NAMES[p.seat]: (int(who == 0), int(who == p.seat)) for p in self.game.players[1:]}, self.game_id)
         except Exception:  # noqa: BLE001
             import logging
             logging.warning("[跳棋] 記戰績失敗", exc_info=True)

@@ -805,7 +805,11 @@ class MinesweeperWindow(Resumable):
             return False
         day = row["state"].get("day")
         if day and day != self._today().isoformat() and self.game_id not in dict(saved(self._saves)):
-            plan = daily_plan.mines(date.fromisoformat(day))
+            try:
+                plan = daily_plan.mines(date.fromisoformat(day))
+            except (TypeError, ValueError):                 # 日期壞掉：照壞掉的存檔處理
+                _store(self._saves, slot, None)
+                return False
             state = row["state"] | {"day": "", "mode": plan.mode, "diff": engine.size_id(*plan[:4]), "no_guess": True}
             if _store(self._saves, self.game_id, row | {"note": str(row["note"]).replace("每日挑戰", "以前的每日挑戰"), "state": state}):
                 _store(self._saves, slot, None)
