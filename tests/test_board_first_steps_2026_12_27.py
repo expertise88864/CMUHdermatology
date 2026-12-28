@@ -5,6 +5,7 @@ import json
 import random
 import time
 from datetime import date, timedelta
+from types import SimpleNamespace
 from unittest.mock import ANY
 
 import pytest
@@ -274,13 +275,13 @@ def test_no_kind_of_damage_replaces_a_good_copy(build, tmp_path, name, daily, pa
     swapped[blank] = swapped[blank] % 9 + 1 if name == "sudoku" else 1 - swapped[blank]                # 看起來像樣，其實不是一個答案
     odd = [("solution", swapped), *([("w", 15.0), ("h", 15.0)] if name == "nonogram" else [("mistakes", 0.0)])]
     for field, junk in odd:
-        assert not w._sound(f"{name}:{daily}", row | {"state": row["state"] | {"game": {"object": "Game", "fields": fields | {field: junk}}}}), field
+        assert not w.can_open(f"{name}:{daily}", row | {"state": row["state"] | {"game": {"object": "Game", "fields": fields | {field: junk}}}}), field
     for field, value in fields.items():
         for junk in (None, "x", [], 99, {"object": "Game", "fields": {}}, *([value[:-1], [None] * len(value), [99] * len(value)] if isinstance(value, list) else [])):
             if junk == 99 and field == "mistakes":
                 continue
             bad = row | {"state": row["state"] | {"game": {"object": "Game", "fields": fields | {field: junk}}}}
-            assert not w._sound(f"{name}:{daily}", bad), (field, junk)
+            assert not w.can_open(f"{name}:{daily}", bad), (field, junk)
     for state in ({"secs": None}, {"secs": float("nan")}, {"secs": -1}, {"mode": past}, {"mode": "r10"}, {"day": ""}, {"game": None}, {"game": 5}):
         bad = row | {"at": 99, "state": row["state"] | state}
         (tmp_path / SAVES).write_text(json.dumps({home: good, f"{name}:{daily}": bad}), encoding="utf-8")
@@ -342,6 +343,69 @@ def test_an_unreadable_file_never_opens_an_empty_puzzle_over_a_half_done_one(bui
     assert board(w) == half and "請再點一次" not in said(w)
 
 
+def unreadable(patch):
+    patch.setattr(game_saves, "_load", lambda _path: None)
+    patch.setattr(puzzle_window, "_load", lambda _path: None)
+
+
+@pytest.mark.parametrize("name", ["sudoku", "nonogram", "xiangqi", "gomoku", "checkers", "minesweeper"])
+def test_playing_before_the_file_can_be_read_never_covers_the_old_game(build, tmp_path, monkeypatch, name):
+    def play(w):
+        if name == "minesweeper":
+            x, y = w._center(40)
+            w._press(SimpleNamespace(x=x, y=y))
+            w._release(SimpleNamespace(x=x, y=y))
+            end = time.monotonic() + 20                       # 不用猜的盤面在背景排
+            while not w.progress() and time.monotonic() < end:
+                w.win.update()
+        elif name in ("sudoku", "nonogram"):
+            step(w)
+        else:
+            _play_one(w)
+        w.stop_turn()
+    w = build(name)
+    play(w)
+    w.save_progress()
+    w.win.destroy()
+    before = slots(tmp_path)
+    assert before
+    with monkeypatch.context() as patch:
+        unreadable(patch)
+        w = build(name)
+        play(w)
+        w.save_progress()
+    w.save_progress()
+    now = w.progress()
+    w.hide()
+    w.win.destroy()
+    assert slots(tmp_path) == before and now
+    w = build(name)
+    assert w.progress()
+
+
+def test_a_hidden_card_table_is_not_dealt_back_until_it_is_called(tk_root, tmp_path, monkeypatch):
+    from cmuh_common.cards import ui as cards_ui
+    path = str(tmp_path / SAVES)
+    for kind in cards_ui.GAMES:
+        def make(kind=kind):
+            w = cards_ui.CardTableWindow(tk_root, game_id=kind, records_path=str(tmp_path / "cards.json"), rng=random.Random(3))
+            w.keep_progress(path)
+            return w
+        w = make()
+        w.touch()
+        w.save_progress()
+        w.win.destroy()
+        with monkeypatch.context() as patch:
+            unreadable(patch)
+            w = make()
+            w.hide()
+        w.save_progress()
+        assert w._unopened and w.progress() is None, kind                  # 收著的時候不接回來，牌友也不動
+        w.present()
+        assert not w._unopened and w.progress(), kind
+        w.close()
+
+
 def test_a_game_is_picked_up_once_the_file_can_be_read(build, monkeypatch):
     for name in ("sudoku", "xiangqi"):
         w = build(name)
@@ -351,8 +415,7 @@ def test_a_game_is_picked_up_once_the_file_can_be_read(build, monkeypatch):
         w.win.destroy()
         load = game_saves._load
         with monkeypatch.context() as patch:
-            patch.setattr(game_saves, "_load", lambda _path: None)
-            patch.setattr(puzzle_window, "_load", lambda _path: None)
+            unreadable(patch)
             w = build(name)
             assert w.progress() is None
         assert game_saves._load is load

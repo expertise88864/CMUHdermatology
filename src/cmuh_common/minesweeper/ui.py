@@ -817,6 +817,9 @@ class MinesweeperWindow(Resumable):
         if not self.load_slot(f"{self.game_id}:{DAILY}"):
             self.set_mode(DAILY)
 
+    def taken_up(self) -> bool:
+        return self.board.placed
+
     def progress(self) -> Optional[dict]:
         b = self.board
         if not b.placed or b.over or self.generating or self.started_at is None:

@@ -127,6 +127,7 @@ class Resumable:
     _saved_slot = ""
     _saved_text = ""
     _unopened = False                               # 開窗時進度檔讀不到：讀得到了再接回來
+    _spared: frozenset[str] = frozenset()           # 來不及接回來的那幾格：還沒打開過，不能蓋掉
     _touched: Any = None
     _save_job: Optional[str] = None
     _aside: Optional[dict] = None                   # 開新局之前下到一半的那一局
@@ -199,6 +200,30 @@ class Resumable:
         for slot, row in own[:1]:
             self.load_slot(slot, row)
 
+    def _open_late(self, final: bool) -> bool:
+        """開窗時讀不到進度檔，現在再看一次；還不能存是 False。
+
+        還沒動過就接回上次那一局（視窗收著的話等叫回來，免得牌友自己打起來）。已經開始玩了就不換掉眼前這一局，
+        但檔案裡那一局也不蓋掉：這個視窗之後不寫那一格，除非把它打開過。"""
+        if not self.taken_up():
+            if not final and self.win.state() not in ("withdrawn", "iconic"):
+                self._open_last()
+            return not self._unopened
+        data = _load(self._saves)
+        if data is None:
+            return False
+        self._unopened = False
+        self._spared = frozenset(slot for slot, row in rows_of(data) if slot.split(":")[0] == self.game_id and self.can_open(slot, row))
+        return True
+
+    def taken_up(self) -> bool:
+        """使用者已經在玩眼前這一局。"""
+        return self._touched is not None and self._touched is getattr(self, "game", None)
+
+    def can_open(self, slot: str, row: dict) -> bool:
+        """這一格接得回來（看得出壞掉的不用護著）。"""
+        return True
+
     def _window_gone(self, event: Any) -> None:
         if event.widget is self.win and self._save_job is not None:
             self.win.after_cancel(self._save_job)
@@ -212,6 +237,7 @@ class Resumable:
         row = row or dict(saved(self._saves)).get(slot)
         if row is None:
             return False
+        self._spared -= {slot}
         aside, self._aside = self._aside, None      # 換到別的一局，「復原」就不能再跳回更早的那一局
         try:
             self.restore(row["state"])
@@ -274,13 +300,15 @@ class Resumable:
         """盤面有變才寫檔；`final`（收起、關窗）連用掉的秒數也一起更新。"""
         if not self._saves:
             return
-        if self._unopened and self._touched is not self.game:
-            self._open_last()                       # 還沒動過，現在接回來還來得及
+        if self._unopened and not self._open_late(final):
+            return
         try:
             slot, state = self.save_slot(), self.progress()
             note = self.progress_note() if state else ""
         except Exception:  # noqa: BLE001
             logging.warning("[小遊戲進度] 整理不出進度", exc_info=True)
+            return
+        if slot in self._spared:
             return
         if state is None:
             if self._saved_slot == slot and _store(self._saves, slot, None):      # 下完了，或放棄這一局開了新的
@@ -303,3 +331,5 @@ class Resumable:
         self.win.deiconify()
         self.win.lift()
         self.win.focus_force()
+        if self._unopened:
+            self.save_progress()

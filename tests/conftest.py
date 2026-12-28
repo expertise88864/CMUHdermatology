@@ -287,6 +287,8 @@ def tk_root():
     # 放大比例由同一個行程的所有 Tk 共用：前面的測試載入主程式、或自己開過程式視窗，都會改到它
     r.tk.call("tk", "scaling", 96 / 72)
     r.geometry("")                  # 前面的測試定死的大小：太小時後面的畫面會被擠到不顯示
+    if r.state() == "withdrawn":    # 前面的測試把主視窗藏起來：量不到擺在上面的東西
+        r.deiconify()
     _drop_children(r)
     yield r
     # 收尾必須吞掉任何例外：monkeypatch 是 autouse 夾具先要到的，所以它的還原

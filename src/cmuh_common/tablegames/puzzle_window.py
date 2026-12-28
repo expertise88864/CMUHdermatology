@@ -194,7 +194,7 @@ class PuzzleWindow(ScaledGameWindow):
                 return True
         for late, home in self.LATE.items():        # 那一天的還沒搬成（硬碟滿了）：先接回來做，搬好了才存
             row = rows.get(slot := f"{self.game_id}:{late}")
-            if home == mode and row and _day_of(row) == day and self._sound(slot, row):
+            if home == mode and row and _day_of(row) == day and self.can_open(slot, row):
                 return super().load_slot(self._slot(mode, day), self._as_past(mode, day, row))
         return False
 
@@ -223,8 +223,8 @@ class PuzzleWindow(ScaledGameWindow):
 
     def save_progress(self, final: bool = False) -> None:
         """過了午夜，還在做的就是昨天的題目：換到那一天自己的格子，今天的另外有一題。"""
-        if self._unopened and self._touched is not self.game:
-            self._open_last()
+        if self._unopened and not self._open_late(final):
+            return
         if self._unfiled:
             self._file_away()
         if self._saves and (self._unfiled or self._late(self.mode, self.day) and not self._file_away()):
@@ -252,7 +252,7 @@ class PuzzleWindow(ScaledGameWindow):
         rows = dict(rows_of(data or {}))
         for mode in self.LATE:
             slot = f"{self.game_id}:{mode}"
-            if (row := rows.get(slot)) and self._late(mode, _day_of(row)) and self._sound(slot, row):
+            if (row := rows.get(slot)) and self._late(mode, _day_of(row)) and self.can_open(slot, row):
                 self._unfiled = self._to_its_day(slot, row, rows) is None or self._unfiled
                 if _day_of(row) != self.day:                                  # 過了午夜還在做的那一題就在眼前，不用說
                     self.left_over = self.left_over or day_name(_day_of(row))
@@ -262,7 +262,7 @@ class PuzzleWindow(ScaledGameWindow):
         """讀回來的盤面是好的，大小也是這個模式的。"""
         raise NotImplementedError
 
-    def _sound(self, slot: str, row: dict) -> bool:
+    def can_open(self, slot: str, row: dict) -> bool:
         """這一格真的接得回來，裡面也真的是這一格的題目（別天、別種的接下去會蓋掉別題的進度）。"""
         try:
             state, mode, day = row["state"], slot.split(":")[1], _day_of(row)
@@ -283,10 +283,11 @@ class PuzzleWindow(ScaledGameWindow):
         mode = self.LATE.get(mode, mode)
         home = self._slot(mode, day)
         moved, kept = self._as_past(mode, day, row), there.get(home)
-        if kept and kept["at"] >= row["at"] and self._sound(home, kept):
+        if kept and kept["at"] >= row["at"] and self.can_open(home, kept):
             moved = kept                            # 那一天已經有比較新的
         if not _store(self._saves, home, moved, gone=slot):
             return None
+        self._spared -= {slot}
         if self._saved_slot == slot:
             self._saved_slot = home
         return home, moved
@@ -296,7 +297,7 @@ class PuzzleWindow(ScaledGameWindow):
         row = row or (dict(saved(self._saves)).get(slot) if self._saves else None)
         if row is None:
             return False
-        if not self._sound(slot, row):
+        if not self.can_open(slot, row):
             _store(self._saves, slot, None)
             return False
         mode, day = slot.split(":")[1], _day_of(row)

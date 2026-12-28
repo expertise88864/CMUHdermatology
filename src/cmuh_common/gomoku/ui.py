@@ -185,6 +185,9 @@ class GomokuWindow(ScaledGameWindow):
         self._after_move()
 
     # ── 進度：存走過的每一手，接回來時重走一遍 ──
+    def taken_up(self) -> bool:
+        return bool(self.game.moves)
+
     def progress(self) -> Optional[dict]:
         g = self.game
         if not g.moves or g.over:
