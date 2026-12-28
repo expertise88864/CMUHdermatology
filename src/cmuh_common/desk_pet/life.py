@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
-from . import album, catalog, festivals, furniture, guests, lines, tales, talk, trip_book
+from . import album, catalog, festivals, furniture, guests, jokes, lines, tales, talk, trip_book
 
 _SAID = 420                                                 # 最近說過的幾句不再說（存檔，重開也記得）
 _TOLD = 240
@@ -21,7 +21,7 @@ _COUNTS = ("lifts", "soft", "hard", "strokes", "hand_fed", "returns")
 
 
 def fresh() -> dict[str, Any]:
-    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh()}
+    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh()}
 
 
 # ── 記下來 ────────────────────────────────────────────────────────────
@@ -287,5 +287,6 @@ def clean(data: Any) -> dict[str, Any]:
     keep("told", lambda v: [str(k)[:60] for k in v][-_TOLD:])
     keep("moments", lambda v: {str(k)[:20]: day(d) for k, d in v.items()})
     keep("tale", tales.clean)
+    keep("joke", jokes.clean)
     keep("learned", lambda v: [s.id for s in SKILLS if s.id in v])
     return out

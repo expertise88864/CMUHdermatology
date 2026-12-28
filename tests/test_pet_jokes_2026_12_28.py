@@ -1,0 +1,154 @@
+"""每個診次問一次要不要聽笑話，按「聽」才講（使用者 2026-12-28）。"""
+from __future__ import annotations
+
+import random
+import re
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from cmuh_common.desk_pet import catalog, jokes, life, life_view, model
+from cmuh_common.desk_pet import window as W
+from cmuh_common.floating_clinic import RoomStatus
+
+MORNING = datetime(2027, 3, 10, 9, 0)                       # 星期三
+
+
+def room(slot="上午", **more):
+    return RoomStatus(**{"room": "101", "slot": slot, "doctor": "王醫師", "fetched": True, "light": "5", **more})
+
+
+@pytest.fixture
+def ctl(tk_root, tmp_path, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(W, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(W, "window_top_below", lambda *_a: None)
+    monkeypatch.setattr(W, "free_edges", lambda _wa: (True, True))
+    monkeypatch.setattr(W, "work_area", lambda: (0, 0, 1920, 1040))
+    box = SimpleNamespace(now=MORNING, rooms=[room()], idle=1.0)
+    made = W.DeskPetController(tk_root, state_path=str(tmp_path / "p.json"), status_provider=lambda: list(box.rooms), now=lambda: box.now, rng=random.Random(5))
+    made.state.pets[:] = [model.Pet(id=1, name="豆豆", stage=catalog.ADULT, hatched_on="2026-10-03"), model.Pet(id=2, name="阿蟎", stage=catalog.ADULT, hatched_on="2026-10-03")]
+    made.state.fortune_seen = f"{MORNING.date()}|2"
+    made.idle_seconds = lambda: box.idle
+    made.set_enabled(True)
+    made.box, made.clock = box, clock
+    made.state.life["tale"]["day"] = MORNING.date().isoformat()
+    yield made
+    made.shutdown()
+
+
+def drawn(ctl, minutes, step=.25):
+    """往前走幾分鐘，回傳畫出來的泡泡。"""
+    out = []
+    for v in ctl.views.values():
+        real = type(v)._draw_bubble
+        v._draw_bubble = lambda text, v=v, real=real: (out.append((v, text)) if text else None, real(v, text))[1]
+    for _ in range(round(minutes * 60 / step)):
+        ctl.clock[0] += step
+        ctl.box.now += timedelta(seconds=step)
+        ctl._tick()
+        if ctl._after is not None:
+            ctl.root.after_cancel(ctl._after)
+            ctl._after = None
+    for v in ctl.views.values():
+        del v._draw_bubble
+    return out
+
+
+def asked(rows):
+    return [v for v, text in rows if text == v.asked]
+
+
+def until_asked(ctl, limit=60):
+    for _ in range(limit * 4):
+        if rows := asked(drawn(ctl, .25)):
+            return rows[0]
+    raise AssertionError("沒有問")
+
+
+def press(v, yes):
+    left, top, right, bottom, _yes = next(a for a in v.answers if a[4] is yes)
+    e = SimpleNamespace(x_root=500, y_root=500, x=(left + right) / 2, y=(top + bottom) / 2)
+    v._press(e)
+    v._release(e)
+
+
+def told(ctl):
+    return len(ctl.state.life["joke"]["said"])
+
+
+def test_the_book_of_jokes_is_fit_for_a_clinic_screen():
+    every = [line for joke in jokes.JOKES for line in joke]
+    assert len(jokes.JOKES) == len({j[0] for j in jokes.JOKES}) >= 150 and all(2 <= len(j) <= 4 for j in jokes.JOKES)
+    assert max(map(len, every)) <= 26
+    rude = re.compile("病人|生病|看診|癌|藥|胖子|醜|笨|白痴|死|殺|屎|尿|禿")
+    assert [line for line in every if rude.search(line)] == []
+
+
+def test_no_joke_comes_back_before_all_were_told():
+    st, rng = model.PetState(pets=[model.Pet(id=1, name="豆豆")]), random.Random(2)
+    seen = [jokes.pick(st, rng) for _ in range(len(jokes.JOKES))]
+    assert len(set(seen)) == len(jokes.JOKES)
+    assert jokes.pick(st, rng) not in seen[-jokes._AGAIN:]
+    kept = life.clean(st.life)["joke"]
+    assert kept == st.life["joke"]
+    for bad in (None, {}, {"on": True, "asked": "", "said": ["x"]}):
+        assert life.clean({"joke": bad})["joke"] == jokes.fresh()
+
+
+def test_asks_once_a_session_and_tells_only_after_yes(ctl):
+    v = until_asked(ctl)
+    assert ctl.quiet and v.state == "curl" and not told(ctl) and [a[4] for a in v.answers] == [True, False]
+    press(v, True)
+    said = [text for _v, text in drawn(ctl, .6)]
+    joke = next(j for j in jokes.JOKES if j[0] == said[0])
+    assert tuple(said[:len(joke)]) == joke and set(said[len(joke):]) <= set(jokes.AFTER) and told(ctl) == 1
+    assert not asked(drawn(ctl, 70)) and v._sign == ""                        # 同一個診次不再問
+
+
+def test_no_means_no(ctl):
+    v = until_asked(ctl)
+    press(v, False)
+    assert v.bubble_t <= 0 and not v.answers
+    assert not drawn(ctl, 1) and not told(ctl) and v._sign == ""
+
+
+def test_a_busy_doctor_finds_a_small_sign(ctl):
+    v = until_asked(ctl)
+    drawn(ctl, 1)
+    assert v._sign == life_view.JOKE_SIGN and not told(ctl)
+    ctl.pat(v)
+    assert told(ctl) == 1 and v._sign == ""
+    ctl.state.life["joke"]["asked"] = ""
+    ctl._joke_wait = 0.0
+    drawn(ctl, 2)
+    assert any(w._sign == life_view.JOKE_SIGN for w in ctl.views.values())
+    ctl.box.rooms = [room(closed=True, light="")]
+    drawn(ctl, 3)
+    assert not ctl.quiet and not any(w._sign for w in ctl.views.values())     # 看完就收掉
+
+
+def test_a_click_brings_the_next_line(ctl):
+    v = until_asked(ctl)
+    press(v, True)
+    first = [text for _v, text in drawn(ctl, .02)]
+    ctl.pat(v)
+    second = [text for _v, text in drawn(ctl, .02)]
+    assert (first[0], second[0]) in {(j[0], j[1]) for j in jokes.JOKES}
+
+
+def test_the_next_session_asks_again_and_the_switch_stops_it(ctl):
+    press(until_asked(ctl), False)
+    ctl.box.now, ctl.box.rooms = MORNING.replace(hour=14), [room("下午")]
+    until_asked(ctl)
+    ctl.set_jokes(False)
+    ctl.box.now, ctl.box.rooms = MORNING.replace(hour=18), [room("晚上")]
+    assert not asked(drawn(ctl, 60)) and not any(w._sign == life_view.JOKE_SIGN for w in ctl.views.values())
+
+
+def test_nobody_is_asked_when_no_one_is_there_or_off_duty(ctl):
+    ctl.box.idle = 600.0
+    assert not asked(drawn(ctl, 60))
+    ctl.box.idle, ctl.box.now, ctl.box.rooms = 1.0, MORNING.replace(day=13, hour=9), []       # 星期六，沒有診
+    assert not asked(drawn(ctl, 60))

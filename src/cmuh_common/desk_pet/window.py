@@ -150,6 +150,9 @@ class PetView(LifeView):
         self.surf_check = 1.0
         self.bubbles: list = []
         self.bubble_t = 0.0
+        self.asked = ""                          # 這個泡泡在問你：下面有「聽／不用」可以按
+        self.answers: list[tuple[float, float, float, float, bool]] = []
+        self.telling = False                     # 笑話講到一半：點一下就講下一句
         self.parts: list = []
         self.food: Optional[dict] = None
         self.evo_from: Optional[int] = None
@@ -337,15 +340,18 @@ class PetView(LifeView):
     def _draw_bubble(self, text: Optional[str]) -> None:
         for it in self.bubble_items:
             self.cv.delete(it)
-        self.bubble_items, self.bubble_text = [], text or ""
+        self.bubble_items, self.bubble_text, self.answers = [], text or "", []
         if not text or self.sink > 0:
             return
+        asking = text == self.asked
         t = self.cv.create_text(0, 0, text=text, font=(FONT, plain_points(self.cv, 10)), fill="#3a2820", anchor="nw", width=0)
         x1, y1, x2, y2 = self.cv.bbox(t)
         if x2 - x1 > self.w - 18:                  # 一行放不下：折成兩行，不要被視窗邊緣切掉
             self.cv.itemconfigure(t, text=two_lines(text), width=self.w - 18)
             x1, y1, x2, y2 = self.cv.bbox(t)
         tw, th = x2 - x1, y2 - y1
+        if asking:                                 # 留一排放按鈕
+            tw, th = max(tw, 118), th + 27
         h = self.top()
         bw = tw + 14
         bx = max(1, min(self.w - bw - 1, self.w / 2 - bw / 2))
@@ -358,6 +364,13 @@ class PetView(LifeView):
         self.cv.coords(t, bx + 7, by + 4)
         self.cv.tag_raise(t)
         self.bubble_items = [r, tail, cover, t]
+        if asking:
+            wide, top = (tw - 8) / 2, by + th - 19
+            for n, (word, yes) in enumerate((("聽", True), ("不用", False))):
+                left = bx + 7 + n * (wide + 8)
+                self.bubble_items.append(self.cv.create_rectangle(left, top, left + wide, top + 21, fill="#f7dfb0" if yes else "#f3ece1", outline="#8a6b55"))
+                self.bubble_items.append(self.cv.create_text(left + wide / 2, top + 10, text=word, font=(FONT, plain_points(self.cv, 10)), fill="#3a2820"))
+                self.answers.append((left, top, left + wide, top + 21, yes))
 
     def emit(self, kind: str, n: int = 1) -> None:
         if self.sink > 0:
@@ -418,8 +431,18 @@ class PetView(LifeView):
         if d and d["moved"]:
             vx, vy = fling_velocity(d["samples"])
             self.ctl.drop(self, vx, vy)
+        elif d and self._answered(getattr(e, "x", -1), getattr(e, "y", -1)):
+            pass
         elif d and self.state != "spin":
             self.ctl.pat(self, zone=self.zone_at(getattr(e, "x", self.w / 2)))
+
+    def _answered(self, x: float, y: float) -> bool:
+        """按到泡泡裡的「聽／不用」。"""
+        for left, top, right, bottom, yes in self.answers:
+            if left <= x <= right and top <= y <= bottom:
+                self.ctl.joke_answer(self, yes)
+                return True
+        return False
 
     def _lost_grip(self, dt: float) -> None:
         """拖著的時候視窗被藏起來（熱鍵、鎖定畫面），Windows 不會說你放手了：滑鼠鍵早就沒按著，就當作放手。"""
@@ -768,7 +791,11 @@ class PetView(LifeView):
         if self.bubble_t > 0:
             self.bubble_t -= dt
             if self.bubble_t <= 0:
+                missed = bool(self.answers)
                 self._draw_bubble(None)
+                self.telling = self.telling and bool(self.bubbles)
+                if missed:
+                    ctl.joke_missed(self)
         if self.bubble_t <= 0 and self.bubbles:
             text, secs = self.bubbles.pop(0)
             self.bubble_t = secs
@@ -1697,7 +1724,7 @@ class DeskPetController(LifeMixin, TripMixin):
     def pat(self, v: PetView, zone: str = "body") -> None:
         """點一下:摸頭 → 瞇眼享受;摸身體 → 怕癢跳一下;幾秒內戳太多下 → 鬧脾氣跳開(使用者 2026-12-04)。"""
         now = time.monotonic()
-        if self._poke_quiet(v) or self._take_offer(v):
+        if self._joke_poked(v) or self._poke_quiet(v) or self._take_offer(v):
             return
         if v.state == "act":
             v.act, v.state, v.t = None, "idle", 1.0
@@ -2238,7 +2265,7 @@ class DeskPetController(LifeMixin, TripMixin):
 
     # ── 右鍵選單 ──
     def _settings_menu(self, parent: Any, now: datetime) -> Any:
-        """不常改的三項：下班倒數、追滑鼠、大小。
+        """不常改的幾項：下班倒數、追滑鼠、笑話、大小。
 
         選項的變數由各項的 command 抓著：被回收的話，Tk 會把變數清掉，選單就看不出目前選哪一個。"""
         import tkinter as tk
@@ -2257,6 +2284,8 @@ class DeskPetController(LifeMixin, TripMixin):
         tease_var = tk.BooleanVar(value=self.state.tease)
         m.add_checkbutton(label="滑鼠在旁邊晃，牠會追", variable=tease_var,
                           command=lambda: self.set_tease(tease_var.get()))
+        joke_var = tk.BooleanVar(value=self.state.life["joke"]["on"])
+        m.add_checkbutton(label="每個診次問一次要不要聽笑話", variable=joke_var, command=lambda: self.set_jokes(joke_var.get()))
         size = tk.Menu(m, tearoff=0, font=(FONT, 10))
         size_var = tk.IntVar(value=self.scale)
         size.add_radiobutton(label="3 倍（預設）", value=3, variable=size_var, command=lambda: self.set_scale(size_var.get()))
@@ -2296,6 +2325,7 @@ class DeskPetController(LifeMixin, TripMixin):
                          command=self.toggle_wand)
         play.add_command(label="捉迷藏（30 秒內找到牠）", command=lambda: self.start_hide(v),
                          state="normal" if p.stage and self.hide is None else "disabled")
+        play.add_command(label="講一個笑話", command=lambda: self.tell_joke(v), state=grown)
         m.add_cascade(label="陪牠玩", menu=play)
         m.add_command(label="跳舞", command=lambda: self.dance(v), state="normal" if p.stage else "disabled")
         m.add_command(label="摸摸", command=lambda: self.pat(v))

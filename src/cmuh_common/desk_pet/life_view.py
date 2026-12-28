@@ -11,13 +11,16 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from . import acts, catalog, feel, life, model, poses, poses_play, sprites, tales, trips
+from . import acts, catalog, feel, jokes, life, model, offwork, poses, poses_play, sprites, tales, trips
+from .meals import clock_slot
 
 if TYPE_CHECKING:
     from .toys import Ball, FoodToken
 
 CHAT_SECS = (12 * 60.0, 24 * 60.0)                          # 多久隨口說一句（人在的時候才說）
 FIRST_CHAT = (2 * 60.0, 5 * 60.0)                           # 剛看完診
+JOKE_SECS = (15 * 60.0, 50 * 60.0)                          # 一個診次開始後，人在電腦前多久才問
+JOKE_ASK, JOKE_SIGN = 25.0, "聽笑話"                        # 問的泡泡留幾秒；沒回答就換成床邊的小牌子
 GESTURE_SECS = (90.0, 240.0)                                # 有人在用電腦：幾分鐘一個小動作
 ALONE_SECS = (18.0, 50.0)                                   # 沒人碰滑鼠時多一點
 HERE = 120.0                                                # 這麼久沒動鍵盤滑鼠就當作不在，不說話
@@ -353,6 +356,8 @@ class LifeMixin:
     throw_ball: Callable[..., None]
     blow_bubbles: Callable[..., None]
     toggle_wand: Callable[[], None]
+    _traveller: Callable[[], Any]
+    _progress: list[Any]
 
     _here = True                                            # 人在電腦前面
     _calm = 0.0                                             # 今天有多久是「人在、沒看診」
@@ -364,11 +369,13 @@ class LifeMixin:
     # ── 節奏 ──
     def _life_start(self, mono: float) -> None:
         self._calm, self._moment_day, self._offer_at, self._waiting_words = 0.0, "", 0.0, []
+        self._joke_slot, self._joke_wait, self._joke_mono = "", 0.0, mono
         self._timers["chat"] = mono + self.rng.uniform(*FIRST_CHAT)
         self._timers["gesture"] = mono + self.rng.uniform(20, 60)
 
     def _life_tick(self, mono: float, dt: float, idle: float | None) -> None:
         self._here = idle is None or idle < HERE
+        self._joke_tick(mono)
         if self.quiet or self.state.hidden:
             self._offer_at = 0.0
             return
@@ -548,6 +555,92 @@ class LifeMixin:
         v.spring.kick(.15)
         self.touch(v, "fetch", 1.6, .7)
         self.wake_fast()
+
+    # ── 每個診次一個笑話 ──
+    def _joke_tick(self, mono: float) -> None:
+        """看診中也會問，只問一次；不講話的規則不變，按了「聽」才講。"""
+        gone, self._joke_mono = min(5.0, max(0.0, mono - self._joke_mono)), mono
+        joke, now = self.state.life["joke"], self._now()
+        slot = jokes.key(now.date(), clock_slot(now))
+        if slot != self._joke_slot:
+            self._joke_slot, self._joke_wait = slot, self.rng.uniform(*JOKE_SECS)
+            self._joke_sign_off()
+        if not joke["on"] or joke["asked"] == slot or self.state.hidden or not self._here:
+            return
+        if not offwork.running_slots(self._progress) and not (now.weekday() < 5 and model.WORK_FROM <= now.time() < model.WORK_TO):
+            return
+        self._joke_wait -= gone
+        v = self._joker() if self._joke_wait <= 0 else None
+        if v is None:
+            return
+        joke["asked"] = slot
+        self.mark()
+        v.asked = self.rng.choice(jokes.NOTES if self._note_from(v) else jokes.ASK)
+        if v.state == "walk":
+            v.state = "idle"
+        v.t = max(v.t, JOKE_ASK)                            # 站著等你按，不要走開
+        v.say(v.asked, JOKE_ASK)
+        self.wake_fast()
+
+    def _joker(self) -> Any:
+        """誰來講：沒有出門的那一隻先。"""
+        rows = [v for v in self.views.values() if v.pet.stage and v.state in ("idle", "walk", "curl") and v.sink == 0 and v.drag is None and not v.bubbles and v.bubble_t <= 0 and not v._sign]
+        return min(rows, key=self._note_from, default=None)
+
+    def _note_from(self, v: Any) -> bool:
+        """牠溜出去旅行了，床上只有枕頭：笑話寫在紙條上。"""
+        return bool(self.state.trips["away"]) and v is self._traveller()
+
+    def _joke_sign_off(self) -> None:
+        for v in self.views.values():
+            if v._sign == JOKE_SIGN:
+                v.sign("")
+
+    def joke_answer(self, v: Any, yes: bool) -> None:
+        if yes:
+            self.tell_joke(v)
+        else:
+            v.bubble_t = 0.0
+            v._draw_bubble(None)
+
+    def joke_missed(self, v: Any) -> None:
+        """那時候在忙：看診中留一個小牌子，想聽再點，看完或換節就收掉。"""
+        joke = self.state.life["joke"]
+        if self.quiet and not v._sign and joke["on"] and joke["asked"] == self._joke_slot:
+            v.sign(JOKE_SIGN)
+
+    def _joke_poked(self, v: Any) -> bool:
+        """點到小牌子旁邊的牠，或笑話講到一半。"""
+        if v.telling and v.bubbles:
+            v.bubble_t = 0.0
+            self.wake_fast()
+            return True
+        if v._sign == JOKE_SIGN:
+            self.tell_joke(v)
+            return True
+        return False
+
+    def tell_joke(self, v: Any) -> None:
+        self._joke_sign_off()
+        rows = jokes.pick(self.state, self.rng)
+        v.bubbles.clear()
+        v.bubble_t, v.telling = 0.0, True
+        v._draw_bubble(None)
+        for n, line in enumerate(rows):
+            v.say(line, jokes.secs(line, n == len(rows) - 1))
+        if not self._note_from(v) and self.rng.random() < .4:
+            v.say(self.rng.choice(jokes.AFTER), 2.4)
+        self.mark()
+        self.wake_fast()
+
+    def set_jokes(self, on: bool) -> None:
+        self.state.life["joke"]["on"] = bool(on)
+        if not on:
+            self._joke_sign_off()
+            for v in self.views.values():
+                if v.answers:
+                    self.joke_answer(v, False)
+        self.mark()
 
     # ── 挑玩具來找你 ──
     def _offer_soon(self) -> None:
