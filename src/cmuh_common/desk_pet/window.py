@@ -407,7 +407,7 @@ class PetView(LifeView):
             return
         now = time.monotonic()
         self.drag = {"x": e.x_root, "y": e.y_root, "moved": False, "ox": e.x_root - self.x,
-                     "oy": e.y_root - self.y, "loose": 0.0, "hit": self._joke_hit(getattr(e, "x", -1), getattr(e, "y", -1)), "samples": [(now, float(e.x_root), float(e.y_root))]}
+                     "oy": e.y_root - self.y, "loose": 0.0, "hit": self._joke_hit(getattr(e, "x", -1), getattr(e, "y", -1)), "riddle": self.riddle, "samples": [(now, float(e.x_root), float(e.y_root))]}
 
     def _motion(self, e) -> None:
         d = self.drag
@@ -440,7 +440,7 @@ class PetView(LifeView):
         if d and d["moved"]:
             vx, vy = fling_velocity(d["samples"])
             self.ctl.drop(self, vx, vy)
-        elif d and self.ctl.joke_clicked(self, d.get("hit", "")):
+        elif d and self.ctl.joke_clicked(self, d.get("hit", ""), d.get("riddle")):
             pass
         elif d and self.state != "spin":
             self.ctl.pat(self, zone=self.zone_at(getattr(e, "x", self.w / 2)))

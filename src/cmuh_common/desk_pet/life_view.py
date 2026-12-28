@@ -637,9 +637,11 @@ class LifeMixin:
         if self.quiet and joke["on"] and joke["asked"] == self._joke_slot:
             v.joke_sign(RIDDLE_SIGN if self._joke_riddle else JOKE_SIGN)
 
-    def joke_clicked(self, v: Any, hit: str) -> bool:
+    def joke_clicked(self, v: Any, hit: str, riddle: riddles.Riddle | None = None) -> bool:
         """滑鼠點在牠的視窗上：按到按鈕或床邊的牌子就照做；笑話講到一半，點牠是下一句。其他的不算在笑話上。"""
         if hit:
+            if hit == "sign" and riddle is not None:
+                v.riddle = riddle                           # 按著牌子的時候剛好收工、換節，牌子收掉了：還是那一題
             self.joke_answer(v, hit)
             return True
         if v.telling and v.bubbles:

@@ -315,3 +315,21 @@ def test_riddles_go_round_like_jokes_and_old_saves_still_load():
     st.life["joke"]["said"][:] = [1, 2]
     jokes.pick(st, rng)
     assert len(st.life["joke"]["said"]) == 1                # 已經拿掉的笑話不佔位子
+
+
+def test_a_sign_held_while_the_session_ends_is_still_that_riddle(ctl, monkeypatch):
+    v = until_asked(ctl)
+    ctl.ask_riddle(v)
+    r = v.riddle
+    v.joke_sign(life_view.RIDDLE_LEFT)
+    left, top, right, bottom = v.cv.bbox(v._joke_items[1])
+    e = SimpleNamespace(x_root=500, y_root=500, x=(left + right) / 2, y=(top + bottom) / 2)
+    monkeypatch.setattr(ctl, "tell_joke", lambda _v: pytest.fail("變成講笑話"))
+    monkeypatch.setattr(ctl, "ask_riddle", lambda _v: pytest.fail("換成別的題目"))
+    v.bubbles.clear()
+    v._draw_bubble(None)
+    v._press(e)
+    ctl._joke_sign_off()                                    # 收工或換節
+    assert v.riddle is None
+    v._release(e)
+    assert v.riddle is r and r.ask in (v.asked, v.bubble_text)
