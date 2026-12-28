@@ -287,7 +287,8 @@ class PuzzleWindow(ScaledGameWindow):
             moved = kept                            # 那一天已經有比較新的
         if not _store(self._saves, home, moved, gone=slot):
             return None
-        self._spared -= {slot}
+        if slot in self._spared:
+            self._spared = self._spared - {slot} | {home}                      # 還沒打開過，搬了家一樣不能蓋掉
         if self._saved_slot == slot:
             self._saved_slot = home
         return home, moved

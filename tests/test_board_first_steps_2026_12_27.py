@@ -383,6 +383,58 @@ def test_playing_before_the_file_can_be_read_never_covers_the_old_game(build, tm
     assert w.progress()
 
 
+def test_an_unseen_puzzle_stays_safe_past_midnight(build, tmp_path, monkeypatch):
+    now = [TODAY]
+    w = build("sudoku", lambda: now[0])
+    step(w)
+    step_two = w.game.grid.index(0)
+    w.sel = step_two
+    step(w)
+    half = board(w)
+    w.win.destroy()
+    with monkeypatch.context() as patch:
+        unreadable(patch)
+        w = build("sudoku", lambda: now[0])
+        step(w)
+        w.save_progress()
+    w.save_progress()
+    old = slots(tmp_path)["sudoku:daily"]["state"]["game"]
+    now[0] += timedelta(days=1)
+    for _ in range(3):
+        w.save_progress()
+    assert {slot: row["state"]["game"] for slot, row in slots(tmp_path).items()} == {"sudoku:past:2026-12-27": old}
+    w.start("daily")                                                 # 今天的照樣存得了
+    step(w)
+    w.save_progress()
+    assert set(slots(tmp_path)) == {"sudoku:past:2026-12-27", "sudoku:daily"}
+    w.open_day(TODAY)
+    assert board(w) == half
+    w.sel = w.game.grid.index(0)
+    step(w)
+    w.save_progress()                                                # 打開過了，接著存
+    assert slots(tmp_path)["sudoku:past:2026-12-27"]["state"]["game"] != old
+
+
+def test_the_opponents_first_stone_does_not_keep_the_old_game_away(build, monkeypatch):
+    w = build("gomoku")
+    w.set_option(human=gomoku.WHITE)
+    w.stop_turn()
+    for i in (112, 113, 97):
+        w.game.play(i)
+    before = w.progress()
+    w.win.destroy()
+    with monkeypatch.context() as patch:
+        unreadable(patch)
+        w = build("gomoku")
+        w.stop_turn()
+        w.game.play(112)
+        assert w.progress() and not w.taken_up()
+        w.save_progress()
+    w.save_progress()
+    w.stop_turn()
+    assert w.progress()["moves"][:3] == before["moves"]
+
+
 def test_a_hidden_card_table_is_not_dealt_back_until_it_is_called(tk_root, tmp_path, monkeypatch):
     from cmuh_common.cards import ui as cards_ui
     path = str(tmp_path / SAVES)
