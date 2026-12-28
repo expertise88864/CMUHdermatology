@@ -59,13 +59,15 @@ def unpack(value: Any, types: dict[str, type]) -> Any:
 def _load(path: str) -> Optional[dict]:
     """全部的進度；檔案暫時讀不到時是 None（這時不能寫，以免蓋掉）。"""
     from .atomic_io import safe_load_json_ex
-    try:
-        data, status = safe_load_json_ex(path, None)
-    except Exception:  # noqa: BLE001
-        return None
-    if status == "error":
-        return None
-    return data if isinstance(data, dict) else {}
+    for wait in (.05, .05, 0):                      # 防毒軟體常常只鎖一下子
+        try:
+            data, status = safe_load_json_ex(path, None)
+        except Exception:  # noqa: BLE001
+            data, status = None, "error"
+        if status != "error":
+            return data if isinstance(data, dict) else {}
+        time.sleep(wait)
+    return None
 
 
 #: 從月曆補做以前某一天的題目（`PuzzleWindow.CATCH_UP`）：存著的 `day` 是那一天，過了今天還能接著做。
@@ -124,6 +126,7 @@ class Resumable:
     _saves = ""
     _saved_slot = ""
     _saved_text = ""
+    _unopened = False                               # 開窗時進度檔讀不到：讀得到了再接回來
     _touched: Any = None
     _save_job: Optional[str] = None
     _aside: Optional[dict] = None                   # 開新局之前下到一半的那一局
@@ -184,11 +187,17 @@ class Resumable:
     def keep_progress(self, path: str) -> None:
         """開始自動存進度，並接回上次沒下完的那一局。"""
         self._saves = path
-        own = [(slot, row) for slot, row in saved(path) if slot.split(":")[0] == self.game_id]
-        for slot, row in own[:1]:
-            self.load_slot(slot, row)
+        self._open_last()
         self.win.bind("<Destroy>", self._window_gone, add="+")
         self._save_later()
+
+    def _open_last(self) -> None:
+        """接回最近玩的那一局。"""
+        data = _load(self._saves)
+        self._unopened = data is None
+        own = [(slot, row) for slot, row in rows_of(data or {}) if slot.split(":")[0] == self.game_id]
+        for slot, row in own[:1]:
+            self.load_slot(slot, row)
 
     def _window_gone(self, event: Any) -> None:
         if event.widget is self.win and self._save_job is not None:
@@ -265,6 +274,8 @@ class Resumable:
         """盤面有變才寫檔；`final`（收起、關窗）連用掉的秒數也一起更新。"""
         if not self._saves:
             return
+        if self._unopened and self._touched is not self.game:
+            self._open_last()                       # 還沒動過，現在接回來還來得及
         try:
             slot, state = self.save_slot(), self.progress()
             note = self.progress_note() if state else ""

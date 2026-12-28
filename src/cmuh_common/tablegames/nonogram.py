@@ -117,8 +117,9 @@ class Game:
     def intact(self, size: int) -> bool:
         """讀回來的這一局每一格都說得通，大小也對（存檔壞掉時用來認）。"""
         lines, marks = self.solution, self.marks
-        return (self.h == self.w == size and all(isinstance(c, list) and len(c) == size * size for c in (lines, marks))
-                and all(v in (0, 1) for v in lines) and all(type(v) is int and v in (0, 1, 2) for v in marks)
+        return (type(self.h) is type(self.w) is int and self.h == self.w == size and all(isinstance(c, list) and len(c) == size * size for c in (lines, marks))
+                and all(type(v) is int and v in (0, 1) for v in lines) and all(type(v) is int and v in (0, 1, 2) for v in marks)
+                and all(type(v) is int for line in (*self.rows, *self.cols) for v in line)
                 and self.rows == [clues(lines[r * size:(r + 1) * size]) for r in range(size)]
                 and self.cols == [clues(lines[c::size]) for c in range(size)]
                 and type(self.mistakes) is int and isinstance(self.hinted, bool))

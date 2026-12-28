@@ -402,7 +402,8 @@ class Game:
         """讀回來的這一局每一格都說得通，大小也對（存檔壞掉時用來認）。"""
         n, lists = board(cells).n, (self.puzzle, self.solution, self.grid)
         return (all(isinstance(c, list) and len(c) == cells for c in (*lists, self.notes))
-                and all(type(v) is int and 0 <= v <= n for c in lists for v in c) and all(self.solution)
+                and all(type(v) is int and 0 <= v <= n for c in lists for v in c)
+                and all(len({self.solution[i] for i in unit} - {0}) == n for _name, unit in board(cells).units)
                 and all(p in (0, s) and p in (0, g) for p, s, g in zip(self.puzzle, self.solution, self.grid, strict=True))
                 and all(isinstance(note, set) and note <= set(range(1, n + 1)) for note in self.notes)
                 and type(self.mistakes) is int and isinstance(self.hinted, bool))

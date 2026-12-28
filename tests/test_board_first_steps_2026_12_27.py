@@ -269,6 +269,12 @@ def test_no_kind_of_damage_replaces_a_good_copy(build, tmp_path, name, daily, pa
     good = row | {"at": 1, "note": "12 月 27 日的題目，x", "state": row["state"] | {"mode": past}}
     w = build(name)
     fields = row["state"]["game"]["fields"]
+    swapped = list(fields["solution"])
+    blank = fields["marks" if name == "nonogram" else "puzzle"].index(0)
+    swapped[blank] = swapped[blank] % 9 + 1 if name == "sudoku" else 1 - swapped[blank]                # 看起來像樣，其實不是一個答案
+    odd = [("solution", swapped), *([("w", 15.0), ("h", 15.0)] if name == "nonogram" else [("mistakes", 0.0)])]
+    for field, junk in odd:
+        assert not w._sound(f"{name}:{daily}", row | {"state": row["state"] | {"game": {"object": "Game", "fields": fields | {field: junk}}}}), field
     for field, value in fields.items():
         for junk in (None, "x", [], 99, {"object": "Game", "fields": {}}, *([value[:-1], [None] * len(value), [99] * len(value)] if isinstance(value, list) else [])):
             if junk == 99 and field == "mistakes":
@@ -324,9 +330,35 @@ def test_an_unreadable_file_never_opens_an_empty_puzzle_over_a_half_done_one(bui
     w.open_day(date(2026, 12, 9))
     w.start("hard")
     assert w.mode == "easy" and "請再點一次" in said(w)
-    fail[0] = False
+    for miss in range(4):                                            # 前幾次讀得到，接著那一次讀不到
+        reads_left, fail[0] = [miss], False
+        monkeypatch.setattr(puzzle_window, "_load", lambda path, left=reads_left: (left.append(left.pop() - 1), load(path) if left[0] >= 0 else None)[1])
+        w.open_day(date(2026, 12, 9))
+        assert w.mode == "easy" or board(w) == half
+        w.save_progress()
+        w.start("easy")
+    monkeypatch.setattr(puzzle_window, "_load", load)
     w.open_day(date(2026, 12, 9))
     assert board(w) == half and "請再點一次" not in said(w)
+
+
+def test_a_game_is_picked_up_once_the_file_can_be_read(build, monkeypatch):
+    for name in ("sudoku", "xiangqi"):
+        w = build(name)
+        step(w) if name == "sudoku" else _play_one(w)
+        w.stop_turn()
+        before = w.progress()
+        w.win.destroy()
+        load = game_saves._load
+        with monkeypatch.context() as patch:
+            patch.setattr(game_saves, "_load", lambda _path: None)
+            patch.setattr(puzzle_window, "_load", lambda _path: None)
+            w = build(name)
+            assert w.progress() is None
+        assert game_saves._load is load
+        w.save_progress()
+        w.stop_turn()
+        assert (w.progress() or {}).get("game") == before["game"]
 
 
 def test_the_old_single_place_never_covers_a_newer_day(build, tmp_path, monkeypatch):

@@ -157,15 +157,21 @@ class PuzzleWindow(ScaledGameWindow):
     def change_mode(self, mode: str) -> bool:
         """換到別的模式前先把這一題存好；那個模式有做到一半的就接回來。點同一個模式是要換新題。"""
         self.save_progress()
-        return mode != self.mode and (self._unreadable() or self.load_slot(f"{self.game_id}:{mode}"))
+        if mode == self.mode:
+            return False
+        rows, slot = self._rows(), f"{self.game_id}:{mode}"
+        return rows is None or slot in rows and self.load_slot(slot, rows[slot])
 
-    def _unreadable(self) -> bool:
-        """進度檔一時讀不到：那一題可能做到一半，不能開空白的（之後會蓋掉它），請使用者再點一次。"""
-        self._unread = bool(self._saves) and _load(self._saves) is None
-        if self._unread:
+    def _rows(self) -> Optional[dict[str, dict]]:
+        """要換題了：存著的每一格。一時讀不到是 None——那一題可能做到一半，不能開空白的（之後會蓋掉它），
+        所以留在原來那一題，請使用者再點一次。只讀一次檔，讀到什麼就照什麼決定。"""
+        data = _load(self._saves) if self._saves else {}
+        self._unread = data is None
+        if data is None:
             self.render()
             self._tick()
-        return self._unread
+            return None
+        return dict(rows_of(data))
 
     def on_today(self, mode: str) -> bool:
         """今天的這一題已經在盤面上：接著做就好。重開同一題只會清掉進度。"""
@@ -180,9 +186,9 @@ class PuzzleWindow(ScaledGameWindow):
 
     def resume_day(self, mode: str, day: str) -> bool:
         """以前那一天的題目做到一半：接回來（一時讀不到也是 True，留在原來那一題）。"""
-        if self._unreadable():
+        rows = self._rows()
+        if rows is None:
             return True
-        rows = dict(saved(self._saves)) if self._saves else {}
         for slot in (self._slot(mode, day), f"{self.game_id}:{mode}"):         # 後面是舊版存的，只有一格
             if (row := rows.get(slot)) and _day_of(row) == day and self.load_slot(slot, row):
                 return True
@@ -217,6 +223,8 @@ class PuzzleWindow(ScaledGameWindow):
 
     def save_progress(self, final: bool = False) -> None:
         """過了午夜，還在做的就是昨天的題目：換到那一天自己的格子，今天的另外有一題。"""
+        if self._unopened and self._touched is not self.game:
+            self._open_last()
         if self._unfiled:
             self._file_away()
         if self._saves and (self._unfiled or self._late(self.mode, self.day) and not self._file_away()):
@@ -245,7 +253,7 @@ class PuzzleWindow(ScaledGameWindow):
         for mode in self.LATE:
             slot = f"{self.game_id}:{mode}"
             if (row := rows.get(slot)) and self._late(mode, _day_of(row)) and self._sound(slot, row):
-                self._unfiled = not self._to_its_day(slot, row, rows) or self._unfiled
+                self._unfiled = self._to_its_day(slot, row, rows) is None or self._unfiled
                 if _day_of(row) != self.day:                                  # 過了午夜還在做的那一題就在眼前，不用說
                     self.left_over = self.left_over or day_name(_day_of(row))
         return not self._unfiled
@@ -269,8 +277,8 @@ class PuzzleWindow(ScaledGameWindow):
         note = f"{day_name(day)}的題目，{str(row.get('note', '')).partition('，')[2]}"
         return row | {"note": note, "state": row["state"] | {"mode": mode}}
 
-    def _to_its_day(self, slot: str, row: dict, there: dict[str, dict]) -> str:
-        """搬到那一天自己的格子（放進去和拿掉是同一次寫檔）；回新的格子，沒寫成是空的。"""
+    def _to_its_day(self, slot: str, row: dict, there: dict[str, dict]) -> Optional[tuple[str, dict]]:
+        """搬到那一天自己的格子（放進去和拿掉是同一次寫檔）；回那一格和裡面的，沒寫成是 None。"""
         mode, day = slot.split(":")[1], _day_of(row)
         mode = self.LATE.get(mode, mode)
         home = self._slot(mode, day)
@@ -278,10 +286,10 @@ class PuzzleWindow(ScaledGameWindow):
         if kept and kept["at"] >= row["at"] and self._sound(home, kept):
             moved = kept                            # 那一天已經有比較新的
         if not _store(self._saves, home, moved, gone=slot):
-            return ""
+            return None
         if self._saved_slot == slot:
             self._saved_slot = home
-        return home
+        return home, moved
 
     def load_slot(self, slot: str, row: Optional[dict] = None) -> bool:
         """前幾天的每日一題做到一半：搬到那一天自己的格子（月曆點那一天接著做），不當成今天的，也不丟掉。"""
@@ -297,9 +305,11 @@ class PuzzleWindow(ScaledGameWindow):
             return False
         if day and slot != self._slot(mode, day):                              # 舊版沒有日期的那一格
             data = _load(self._saves)
-            slot = "" if data is None else self._to_its_day(slot, row, dict(rows_of(data)))      # 讀不到就先不搬
-            row = dict(saved(self._saves)).get(slot)
-        return row is not None and super().load_slot(slot, row)
+            moved = None if data is None else self._to_its_day(slot, row, dict(rows_of(data)))   # 讀不到就先不搬
+            if moved is None:
+                return False
+            slot, row = moved
+        return super().load_slot(slot, row)
 
     def extra_words(self) -> str:
         """還沒開始做的時候，用時後面多說一句。"""
