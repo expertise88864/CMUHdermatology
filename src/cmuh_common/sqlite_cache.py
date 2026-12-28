@@ -316,8 +316,7 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
     """
     out: dict[str, dict[str, Any]] = {}
     if not _ensure_initialized():
-        return out
-    _take_late()
+        return _with_late(out, since_date)
     try:
         with _db_lock:
             conn = _get_conn()
@@ -337,7 +336,7 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
         logging.error("[O22] load_clinic_counts 失敗", exc_info=True)
         if _is_corruption_error(e):
             _reset_for_corruption("load_clinic_counts", e)
-    return out
+    return _with_late(out, since_date)
 
 
 def save_clinic_counts(all_doctors_data: dict,
@@ -487,8 +486,7 @@ def _save_waiting() -> None:
                         _saving = False
                         return
                     _waiting.clear()
-            if done:
-                _take_late()
+                    _drop_late()
 
 
 def finish_saving(patience: float = 2.0) -> bool:
@@ -509,7 +507,7 @@ def finish_saving(patience: float = 2.0) -> bool:
             return True
         # 握著鎖寫：那條執行緒剛好存完也要等這一份寫好，才會把它刪掉
         try:
-            atomic_write_json(_late_path(), {str(doc): {_normalize_date_key(day) or str(day): numbers for day, numbers in rows.items()} for doc, rows in data.items() if isinstance(rows, dict)},
+            atomic_write_json(_late_path(), {str(doc): {_normalize_date_key(day) or str(day): numbers for day, numbers in rows.items()} for doc, rows in data.items() if isinstance(rows, dict) and "error" not in rows},
                               indent=None, default=_json_default)
             logging.warning("[O22] 關閉前資料庫一直被鎖住，人數另外存一份，下次開啟接回來")
         except Exception:
@@ -522,25 +520,25 @@ def _late_path() -> str:
     return _db_path() + ".late.json"
 
 
-def _take_late() -> None:
-    """把另外存的那一份放回資料庫：開啟時、和每次存成功以後。資料庫裡比它新的不動；放不回去就留到下次。"""
-    try:
-        kept_at = os.stat(_late_path()).st_mtime
-    except OSError:
-        return                                  # 沒有這個檔案，或暫時碰不到
-    data, status = safe_load_json_ex(_late_path(), default=None)
-    if status == "error":
-        return
-    if isinstance(data, dict):
-        try:
-            with _db_lock:
-                newer = {(doc, day) for doc, day in _get_conn().execute("SELECT doc_no, date_iso FROM clinic_counts WHERE updated_at > ?", (kept_at,))}
-        except Exception:
-            logging.debug("[O22] 另存的人數先不放回去", exc_info=True)
-            return
-        if save_clinic_counts({doc: {day: numbers for day, numbers in rows.items() if (doc, day) not in newer} for doc, rows in data.items() if isinstance(rows, dict)}) is False:
-            return
-    _drop_late()
+def _with_late(rows: dict, since_date: Optional[str]) -> dict:
+    """上次關閉時另外存的那一份，蓋在從資料庫讀到的上面：它比較新。
+
+    畫面從這裡開始，之後存的都是整份，所以第一次存成功就包含它，那時才刪掉（`_save_waiting`）。"""
+    if not os.path.exists(_late_path()):
+        return rows
+    for wait in (0.1, 0.3, 0.6, 0.0):           # 剛好被防毒軟體碰到：等一下再讀
+        data, status = safe_load_json_ex(_late_path(), default=None)
+        if status != "error":
+            break
+        time.sleep(wait)
+    else:
+        logging.warning("[O22] 上次另外存的人數一直讀不到，先用資料庫裡的，重新整理後就是新的")
+        return rows
+    for doc, days in data.items() if isinstance(data, dict) else ():
+        for day, numbers in days.items() if isinstance(days, dict) else ():
+            if not since_date or day >= since_date:
+                rows.setdefault(doc, {})[day] = numbers
+    return rows
 
 
 def _drop_late() -> None:

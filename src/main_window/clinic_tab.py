@@ -280,13 +280,15 @@ class ClinicTabMixin:
         self._avg_history_cache = {}  # [優化] 歷史資料更新，清除計算快取
 
     _lights_unread = False                      # 打開時檔案暫時讀不到
+    _lights_cleared: "list[tuple]" = []         # 這段時間清掉的診間：接回來時也不要
 
     def _load_clinic_dynamic_state_cache(self):
         try:
             payload = merged(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), dict).read()
         except OSError:
             logging.warning("今天的看診燈號暫時讀不到，寫入以前再讀一次")
-            self._lights_unread = True
+            if not self._lights_unread:
+                self._lights_unread, self._lights_cleared = True, []
             return {}
         self._lights_unread = False
         if payload.get("date") != clinic_dynamic_today_str():
@@ -299,6 +301,9 @@ class ClinicTabMixin:
             earlier = self._load_clinic_dynamic_state_cache()
             if self._lights_unread:
                 return                          # 還是讀不到：先留在記憶體，下一次更新再試
+            for room in self._lights_cleared:
+                for key in matching_state_keys(earlier, *room):
+                    earlier.pop(key, None)
             self._clinic_dynamic_state_cache = {**earlier, **self._clinic_dynamic_state_cache}
         payload = {
             "date": clinic_dynamic_today_str(),
@@ -361,6 +366,8 @@ class ClinicTabMixin:
     def _clear_clinic_dynamic_state(self, room_code, time_code=None, doc_name=None):
         try:
             with self._clinic_dynamic_state_lock:
+                if self._lights_unread:
+                    self._lights_cleared.append((room_code, time_code, doc_name))
                 keys_to_delete = matching_state_keys(
                     self._clinic_dynamic_state_cache, room_code, time_code, doc_name)
                 for key in keys_to_delete:
