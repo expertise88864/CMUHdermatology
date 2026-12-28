@@ -157,7 +157,7 @@ def roster(tmp_path) -> RosterService:
 def test_a_month_with_an_empty_day_cannot_be_finalised(roster):
     for day in (8, 9, 10, 20):
         roster.set_cell("r", YM, date(2027, 3, day), None)
-    red = [one for one in roster.quick_validate("r", YM) if one.severity == "error"]
+    red = [one for one in roster.quick_validate("r", YM) if one.severity == "stop"]
     assert [one.msg.split(" ")[0] for one in red if "還沒有人值班" in one.msg] == ["3/8-10", "3/20"]
     with pytest.raises(Exception, match="3/8-10、3/20"):
         roster.finalize(YM, True)

@@ -5,6 +5,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
@@ -550,3 +551,54 @@ def tick_delta(tick_now: int, tick_then: int) -> int:
     `get_idle_duration()`／`_LASTINPUTINFO`，同一族。
     """
     return (tick_now - tick_then) & 0xFFFFFFFF
+
+
+def bring_up_window(title_starts: str) -> bool:
+    """把別的程序已經開著的視窗叫到前面（使用者 2026-12-28：再點一次圖示就看得到）。找不到回 False。"""
+    found: list[int] = []
+    try:
+        user32 = ctypes.WinDLL("user32")
+        proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def look(hwnd, _data):
+            text = ctypes.create_unicode_buffer(260)
+            user32.GetWindowTextW(wintypes.HWND(hwnd), text, 260)
+            kind = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(wintypes.HWND(hwnd), kind, 64)
+            if text.value.startswith(title_starts) and kind.value == "TkTopLevel" and user32.IsWindowVisible(wintypes.HWND(hwnd)):
+                found.append(hwnd)
+                return False
+            return True
+
+        user32.EnumWindows(proto(look), 0)
+        if not found:
+            return False
+        window = wintypes.HWND(found[0])
+        if user32.IsIconic(window):
+            user32.ShowWindowAsync(window, 9)            # SW_RESTORE；用 Async，對方正忙也不會卡住這邊
+        user32.SetForegroundWindow(window)
+        return True
+    except Exception:
+        logging.debug("叫不出已經開著的視窗", exc_info=True)
+        return False
+
+
+def process_age() -> float:
+    """這個程式打開多久了（秒）；讀不到回 0。"""
+    try:
+        import psutil
+        return max(0.0, time.time() - psutil.Process().create_time())
+    except Exception:
+        logging.debug("讀不到程式的開始時間", exc_info=True)
+        return 0.0
+
+
+def started_by_task() -> bool:
+    """這個程式是不是由 Windows 工作排程（開機自動啟動）打開的；使用者自己點的回 False。"""
+    try:
+        import psutil
+        parent = psutil.Process().parent()
+        return parent is not None and parent.name().lower() in ("svchost.exe", "taskeng.exe", "taskhostw.exe")
+    except Exception:
+        logging.debug("看不出是誰打開程式的", exc_info=True)
+        return False

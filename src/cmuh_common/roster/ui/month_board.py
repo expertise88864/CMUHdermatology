@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""排班用的月曆，值班與日排班兩頁共用。
+"""排班用的月曆，值班與日排班兩頁共用（值班頁的畫法在 `duty_board.py`）。
 
 整個月畫在同一張畫布上。以前每一格由十幾個小元件組成，點一下就要拆掉重建三百多個，
 等半秒以上；畫在畫布上只要幾十毫秒。這裡只負責畫和回報點到哪裡，要顯示什麼由各頁決定。
@@ -53,6 +53,8 @@ class Day(NamedTuple):
     tag: Tag | None = None      # 標題後面的標籤
     lines: tuple[Line, ...] = ()
     alarm: str = ""             # 這一天有警告：標題後面的小圓點是什麼顏色
+    holiday: bool = False       # 平日的國定假日
+    today: bool = False
 
 
 def day_card(day: date, holiday: bool, today: bool, **more: Any) -> Day:
@@ -62,7 +64,11 @@ def day_card(day: date, holiday: bool, today: bool, **more: Any) -> Day:
     fill, ink = CARD_HDR_HOLIDAY if holiday else CARD_HDR_WEEKEND if weekend else CARD_HDR_NORMAL
     title = f"{day.day}（{WEEKDAY_HEADERS[day.weekday()]}）" + ("假" if holiday else "") + ("  ⬅今天" if today else "")
     return Day(day, title, fill, ink, card_body_bg(weekend, holiday), CARD_TODAY_BORDER if today else CARD_BORDER,
-               2 if today else 1, **more)
+               2 if today else 1, holiday=holiday, today=today, **more)
+
+
+#: 沒有排班的週六、週日，欄寬是平日的幾倍。
+NARROW_WEEKEND = .42
 
 
 class MonthBoard(ttk.Frame):
@@ -85,6 +91,7 @@ class MonthBoard(ttk.Frame):
         self.weeks: list[list[Day | None]] = []
         self.active = False
         self._drawn: Any = None
+        self._wanted: Any = None
         self._places: list[tuple[float, float, float, float, Day, list[tuple[float, float, str]]]] = []
         self._over: date | None = None
         self._rows_of: dict[Any, list[int]] = {}                # 每個人的每一班在畫布上的底色
@@ -152,22 +159,33 @@ class MonthBoard(ttk.Frame):
             row += letter
         return [*rows, row]
 
-    def _draw(self) -> None:
-        if not self.weeks:
-            return
+    def _begin(self) -> bool:
+        """大小和內容都和上次一樣就不必畫；要畫時先清乾淨。"""
         scale = max(1.0, float(self.winfo_fpixels("1i")) / 96.0)
-        wanted = (self.weeks, self.canvas.winfo_width(), self.canvas.winfo_height(), scale)
-        if wanted == self._drawn:
-            return
+        self._wanted = (self.weeks, self.canvas.winfo_width(), self.canvas.winfo_height(), scale)
+        if self._wanted == self._drawn:
+            return False
         self._drawn = None               # 畫到一半出錯時，下一次要重畫
         if scale != self._fonts.factor:
             self._fonts, self._widths = theme.Fonts(self), {}
-        px, canvas = self._fonts.px, self.canvas
-        canvas.delete("all")
+        self.canvas.delete("all")
         self._places, self._over, self._rows_of, self._lit = [], None, {}, None
+        return True
+
+    def _finish(self, width: float, bottom: float) -> None:
+        self.canvas.configure(scrollregion=(0, 0, width, max(bottom, self.canvas.winfo_height())))
+        self._drawn = self._wanted
+
+    def _draw(self) -> None:
+        if not self.weeks or not self._begin():
+            return
+        px, canvas = self._fonts.px, self.canvas
         gap, top = px(3), px(24)
         width = max(self.canvas.winfo_width(), 7 * px(self.NARROWEST) + 8 * gap)
-        across = (width - gap) / 7
+        # 週六日整個月都沒有東西時窄一點，平日的人名才不容易換行
+        thin = NARROW_WEEKEND if not any(day.lines for week in self.weeks for day in week[5:] if day) else 1.0
+        across = (width - gap) / (5 + 2 * thin)
+        edges = [gap + across * (n if n < 6 else 5 + (n - 5) * thin) for n in range(8)]
         if self._tight != (tight := across < px(self.ROOMY)):
             self._tight, self._widths = tight, {}
         tag_height = self._face("tag").metrics("linespace") + px(4)
@@ -193,17 +211,15 @@ class MonthBoard(ttk.Frame):
         spare = max(0.0, (canvas.winfo_height() - top - gap - sum(needs)) / len(needs))
         self._gap = px(3) + min(px(5), int(spare / (most + 2)))      # 格子有空時，每一列之間寬一點
         for column, name in enumerate(WEEKDAY_HEADERS):
-            canvas.create_text(gap + across * column + (across - gap) / 2, top / 2, text=name, font=self._face("week"),
+            canvas.create_text((edges[column] + edges[column + 1] - gap) / 2, top / 2, text=name, font=self._face("week"),
                                fill=theme.STOPPED.ink if column >= 5 else theme.MUTED)
         y = float(top)
         for need, week in zip(needs, plan, strict=True):
             for column, cell in enumerate(week):
                 if cell:
-                    x = gap + across * column
-                    self._cell(cell[0], cell[1], x, y, x + across - gap, y + need + spare - gap, head, lead, tag_height)
+                    self._cell(cell[0], cell[1], edges[column], y, edges[column + 1] - gap, y + need + spare - gap, head, lead, tag_height)
             y += need + spare
-        canvas.configure(scrollregion=(0, 0, width, max(y, canvas.winfo_height())))
-        self._drawn = wanted
+        self._finish(width, y)
 
     def _cell(self, day: Day, lines: list[tuple[Line, list[str], float]], x0: float, y0: float, x1: float, y1: float,
               head: float, lead: float, tag_height: float) -> None:

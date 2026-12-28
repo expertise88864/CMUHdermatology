@@ -18,20 +18,25 @@ from cmuh_common import ui_theme as theme
 from cmuh_common.deps_runtime import ensure_dependencies
 from cmuh_common.roster import manual_check
 from cmuh_common.roster.model import day_point, is_weekend, week_key
+from cmuh_common.roster.result_tables import duty_now, look_at
 from cmuh_common.roster.ui.common import (
     EMPTY_FG, LEAVE_MARK, LINE_CHIP, OVR_STYLE, TALLY_GONE_FG, WEEK_COLOR_CHIP, WEEKDAY_HEADERS,
-    MenuItem, MonthSelector, SideColumn, StatusBar, Warn, WarningList, alarms, archive_finalize_pdf_async, calendar_matrix,
-    day_mark, days_in, fit_rows, guard_write, menu_button, next_in_cycle, right_click_menu,
+    MenuItem, MonthSelector, SideColumn, StatusBar, archive_finalize_pdf_async, calendar_matrix,
+    day_mark, days_in, fit_rows, guard_write, menu_button, right_click_menu,
 )
 from cmuh_common.roster.ui.edit_notice import EditNotice
-from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
+from cmuh_common.roster.ui.duty_board import DutyBoard
+from cmuh_common.roster.ui.month_board import Day, Line, Tag, day_card
+from cmuh_common.roster.ui.pick_card import Choice, PickCard
+from cmuh_common.roster.ui.result_window import ResultWindow
+from cmuh_common.roster.ui.warning_list import Warn, WarningList, alarms, merged
 from cmuh_common.ui_layout import Flow, px, section
 
 
 _SCOPE_TITLE = {"r": "R 排班", "vs": "VS 排班"}
 _ORTOOLS_DEP = [("ortools==9.15.6755", "ortools")]
-# [2026-07-24 UI] 閒置時狀態列＝操作提示（左鍵輪換/右鍵選單原本無處可發現）。
-_IDLE_HINT = ("滑鼠指到人名，月曆會亮出他的每一班；點一下再點月曆，就排那個人｜月曆：左鍵輪流換人，右鍵指定、鎖定、請假、清空｜"
+# [2026-07-24 UI] 閒置時狀態列＝操作提示。[2026-12-28 使用者] 左鍵改成列出可以換誰，不再輪流換人。
+_IDLE_HINT = ("點月曆上的人名，會列出可以換誰｜滑鼠指到上面的人名，月曆會亮出他的每一班；點一下再點月曆，就排那個人｜"
               "人名後面是平日／假日班數｜⚠ 是當天請假")
 
 
@@ -220,6 +225,9 @@ class CalendarDutyTab(ttk.Frame):
         self._alarms: dict = {}
         #: 手動改班多出問題時的卡片，和改之前的那幾格（同一格連續點幾下，算同一次改動）。
         self._notice: EditNotice | None = None
+        #: 點一天時的「可以換誰」。
+        self._card: PickCard | None = None
+        self.winfo_toplevel().bind("<Button-1>", self._pressed_elsewhere, add="+")
         self._edited: "tuple[str, date, str, dict, list] | None" = None
 
         self._fonts = theme.Fonts(self)
@@ -232,7 +240,7 @@ class CalendarDutyTab(ttk.Frame):
         self._side = SideColumn(body, width=330, board_width=680)
         left = ttk.Frame(body)
         left.pack(side="left", fill="both", expand=True)
-        self._board = MonthBoard(left, self._on_press)
+        self._board = DutyBoard(left, self._on_press)
         self._board.pack(fill="both", expand=True, padx=px(self, 4))
         self._side.make_switch(self._bar).pack(side="right")
         self._build_side(self._side.area.body)
@@ -259,34 +267,38 @@ class CalendarDutyTab(ttk.Frame):
         self._clear_btns: dict = {}
         self._undo_btns: dict = {}
         self._report_btns: dict = {}
+        self._leave_btns: dict = {}
+        self._must_btns: dict = {}
         self._resettle_btns: dict = {}
         # 每線一列：線別、操作鈕、成員色籤（`_build_legend`）；復原見 undo.py
         self._brush_vars: dict[str, tk.StringVar] = {}
         for scope, (fill, ink, name) in LINE_CHIP.items():
             line = self._lines[scope] = Flow(self, gap=8)
             line.pack(fill="x", padx=px(self, 8), pady=(0, px(self, 8)))
-            line.add(tk.Label(line, text=name, background=fill, foreground=ink, font=self._fonts.get(13, bold=True),
+            line.add(tk.Label(line, text=name, background=fill or theme.SURFACE, foreground=ink, font=self._fonts.get(13, bold=scope == "r"),
                               padx=px(self, 10), pady=px(self, 5), borderwidth=0))
             self._auto_btns[scope] = line.add(ttk.Button(line, text="自動排班", style="Primary.TButton",
                                                          command=lambda s=scope: self._on_auto(s)))
             self._undo_btns[scope] = line.add(ttk.Button(line, text="復原…", command=lambda s=scope: self._on_undo(s)))
-            rest = ((self._report_btns, "報告", self._on_report), (self._clear_btns, "清除未鎖定", self._on_clear_unlocked),
+            self._leave_btns[scope] = line.add(ttk.Button(line, text="請假…", command=lambda s=scope: self._open_leave_editor("leave", s)))
+            rest = ((self._must_btns, "指定值班…", lambda s: self._open_leave_editor("must", s)),
+                    (self._report_btns, "報告", self._on_report), (self._clear_btns, "清除未鎖定", self._on_clear_unlocked),
                     (self._resettle_btns, "重算帳本", self._on_resettle))
             more = line.add(menu_button(line, "更多", tuple(
                 (text, lambda s=scope, act=action: act(s)) for _kept, text, action in rest)))
             for index, (kept, _text, _action) in enumerate(rest):
                 kept[scope] = MenuItem(more, index)
-            self._toolbar += [self._auto_btns[scope], self._undo_btns[scope], *(kept[scope] for kept, *_ in rest)]
+            self._toolbar += [self._auto_btns[scope], self._undo_btns[scope], self._leave_btns[scope], *(kept[scope] for kept, *_ in rest)]
             self._brush_vars[scope] = tk.StringVar(self)
-        self._line_parts = 4                 # 每列前面固定的線別和按鈕，後面才是人名
+        self._line_parts = 5                 # 每列前面固定的線別和按鈕，後面才是人名
 
     def _side_table(self, parent, title: str, columns, hint: str = "") -> ttk.Treeview:
         """右側的一張統計表；欄位是（代號, 標題, 寬）。"""
         section(parent, title, hint)
         tree = ttk.Treeview(parent, columns=[c[0] for c in columns], show="headings", height=1)
         for key, text, width in columns:
-            tree.heading(key, text=text)
-            tree.column(key, width=px(self, width), minwidth=px(self, 20), anchor="w" if key == "who" else "center")
+            tree.heading(key, text=text, anchor="w" if key in ("who", "id", "m", "start") else "e")
+            tree.column(key, width=px(self, width), minwidth=px(self, 20), anchor="w" if key in ("who", "id", "m", "start") else "e")
         tree.pack(fill="x")
         return tree
 
@@ -388,6 +400,7 @@ class CalendarDutyTab(ttk.Frame):
         #   會讓右鍵選單照一個畫面上已經沒有的狀態算目標。
         self._shown_locked = {}
         self._close_notice()                            # 內容已經和畫面不同了
+        self._close_card()
         ym = self.app.ym
         month = self.service.storage.load_month(ym)
         self._finalized = bool(month.get("finalized"))
@@ -426,6 +439,8 @@ class CalendarDutyTab(ttk.Frame):
         self._alarms = alarms(found)
         self._board.hold(frozenset((s, mid) for s, mid in self._brush.items() if mid))
 
+        monday = date(2024, 1, 1)
+        self._board.notes = tuple(f"{day_point(monday + timedelta(days=n), set(), params)} 點" for n in range(7))
         self._board.show([[d and self._day(d, duty, holidays, params, members, biopsy, week_colors=ctx_r.week_colors,
                                            leaves=leaves, biopsy_skips=biopsy_skips) for d in week]
                           for week in calendar_matrix(int(ym[:4]), int(ym[5:7]))], active=not self._finalized)
@@ -436,8 +451,7 @@ class CalendarDutyTab(ttk.Frame):
             self._reload_weekend_year(ctxs[s], month)
         for tree in (*self._sum.values(), self._bx, self._wk, self._wk_vs):
             fit_rows(tree)
-        self._side.count(sum(one.severity in ("error", "warn") for one in found))
-        self._warnings.fill(found, "沒有警告")
+        self._side.count(self._warnings.fill(found, "沒有警告"))
         self._side.area.follow_wheel()
         self._apply_finalized_state()
 
@@ -487,7 +501,7 @@ class CalendarDutyTab(ttk.Frame):
             picked.set(self._brush[scope] or "")
 
     def _on_brush_pick(self, scope: str, mid) -> None:
-        """圖例點選 → 設/取消筆刷。設定後點月曆格即指派該人（不再輪換）。"""
+        """圖例點選 → 設/取消筆刷。設定後點月曆格即指派該人（不列名單）。"""
         if self._finalized or self._busy_flag:
             self._brush_vars[scope].set(self._brush[scope] or "")       # 不能選時，按下去也不變
             return
@@ -546,25 +560,28 @@ class CalendarDutyTab(ttk.Frame):
                     + ("　📌" if cell.get("reason") == "手動指定" else ""))
             fill, ink = OVR_STYLE["biopsy"]
             lines.append(Line(Tag("切片", fill, ink), text, theme.INK if who else EMPTY_FG, bold=False, hit="biopsy"))
-        return day_card(d, d in holidays, d == date.today(), note=f"{day_point(d, holidays, params)}點",
+        points = day_point(d, holidays, params)
+        return day_card(d, d in holidays, d == date.today(), note="" if points == day_point(d, set(), params) else f"{points} 點",
                         tag=Tag(week[2], week[0], week[1]) if week else None, lines=tuple(lines), alarm=self._alarms.get(d, ""))
 
     def _on_press(self, event, d: date, hit: str) -> None:
         """月曆被點到：左鍵改人、右鍵開選單；切片那一列只有右鍵。"""
         if hit == "biopsy":
+            self._close_card()
             if event.num == 3:
                 self._on_biopsy_right(event, d)
         elif hit:
             if event.num == 3:
+                self._close_card()
                 self._on_cell_right(event, d, hit)
             else:
                 self._on_cell_left(d, hit)
+        else:
+            self._close_card()
 
     def _find_warnings(self) -> list[Warn]:
-        """兩線警告合併顯示，擋排班的（紅）在最前面，其次是要注意的（橘）、僅供參考的（灰）。"""
-        found = [(scope, ck) for scope in ("r", "vs") for ck in self.service.quick_validate(scope, self.app.ym)]
-        found.sort(key=lambda one: ("error", "warn", "info").index(one[1].severity) if one[1].severity in ("error", "warn", "info") else 1)
-        return [Warn(ck.msg, ck.severity, scope, days_in(ck.msg, self.app.ym)) for scope, ck in found]
+        return [Warn(ck.msg, ck.severity, scope, days_in(ck.msg, self.app.ym), ck.kind, ck.who)
+                for scope in ("r", "vs") for ck in self.service.quick_validate(scope, self.app.ym)]
 
     def _refresh_side(self, ctx, members, tree, tally) -> None:
         """結算面板（統計由 _compute_tally 預先算好,與上方圖例同一份數字）。
@@ -591,9 +608,6 @@ class CalendarDutyTab(ttk.Frame):
             self._selector.set_ym(self.app.ym)
         self.refresh()
 
-    def _member_ids(self, scope: str) -> list:
-        return list(self._member_map(scope).keys())
-
     def _on_cell_left(self, d: date, scope: str) -> None:
         if self._finalized or self._busy_flag:       # RF-17：求解中不得手排
             return
@@ -612,12 +626,96 @@ class CalendarDutyTab(ttk.Frame):
             self._status.set(self._idle_status())
             return
         if brush:
+            if self._shown_locked.get((d.isoformat(), scope)):
+                self._status.set(f"{d.month}/{d.day} {LINE_CHIP[scope][2]}鎖定了，沒有改。要換人請先按右鍵解鎖。")
+                return
             # [2026-07-24 筆刷] 已選成員 → 直接指派；點「已是該人」的格＝清空
             # （同一手勢可塗可擦,不必為了清空改用右鍵）。
-            nxt = None if cur == brush else brush
+            self._set_cell_and_refresh(d, None if cur == brush else brush, scope)
         else:
-            nxt = next_in_cycle(cur, self._member_ids(scope))
-        self._set_cell_and_refresh(d, nxt, scope)
+            self._open_card(d, scope)
+
+    # ── 點一天：可以換誰 ─────────────────────────────────────────────────
+    def _open_card(self, d: date, scope: str, only_this_day: bool = False) -> None:
+        """在那一天旁邊列出可以換誰。週末連休整段一起換，也可以只換這一天。"""
+        again = self._card is not None and self._card.of == (d, scope) and not only_this_day
+        self._close_card()
+        self._close_notice()
+        place = self._board.where(d)
+        if again or place is None:                      # 再點一次同一格：收起來
+            return
+        line, locked = LINE_CHIP[scope][2], bool(self._shown_locked.get((d.isoformat(), scope)))
+        try:
+            ctx = self.service.build_context(scope, self.app.ym)
+            cells = self._duty_cells(scope)
+        except Exception as e:                          # noqa: BLE001
+            logging.exception("[roster.ui] 讀不到可以換誰")
+            messagebox.showwarning("可以換誰", f"讀取排班資料時發生問題：{chr(10)}{e}", parent=self)
+            return
+        ctx.locks = {x: str(cell["person"]) for x, cell in cells.items() if cell.get("locked")}
+        duty = {x: str(cell["person"]) for x, cell in cells.items()}
+        members = self._member_map(scope)
+        whole = manual_check.same_hands(ctx, duty, d)
+        days = (d,) if only_this_day else whole
+
+        def name(mid) -> str:
+            return members.get(mid, {}).get("name") or str(mid)
+
+        def write(changes: dict, title: str, told: tuple = ()) -> None:
+            later = self._next_month(d, scope)
+            self._close_card()
+            guard_write(lambda: self.service.set_cells(scope, self.app.ym, changes, via=title, expected={x: duty.get(x) for x in changes}),
+                        title=title, parent=self)
+            self.refresh()
+            self._tell(d, scope, cells, later, told)
+
+        def person(one) -> Choice:
+            worse = "\n".join(text.removeprefix(f"{name(one.person)} ") for text in one.problems if text not in always)
+            why = ("" if one.problems else "沒有別的班" if not one.gap else "前一天或後一天也有班" if one.gap == 1 else f"和最近一班隔 {one.gap} 天")
+            return Choice(name(one.person), why, f"{one.before} → {one.after} 班",
+                          lambda: write(dict.fromkeys(days, one.person), "手動改班", one.problems), bool(one.problems), worse)
+
+        def exchange(one) -> Choice:
+            return Choice(f"和 {name(one.person)} 換", span(one.give), "" if one.same_points else "點數不同", lambda: write(one.changes, "互換"))
+
+        def span(some: tuple) -> str:
+            return "–".join(f"{x.month}/{x.day}（{WEEKDAY_HEADERS[x.weekday()]}）" for x in dict.fromkeys((some[0], some[-1])))
+
+        owner = duty.get(d)
+        now = (f"現在是 {name(owner)}" + ("，當天請假" if ctx.on_leave(owner, d) else "")) if owner else "現在沒有人值班"
+        people, trades, always = [], [], []
+        actions = [("請假…", lambda: self._open_leave_editor("leave", scope))]
+        if locked:
+            now += "。鎖定了，解鎖才能換人"
+            def unlock() -> None:
+                self._set_lock(d, scope, False)
+                self._open_card(d, scope)
+            actions.insert(0, ("解鎖", unlock))
+        else:
+            found = manual_check.people(ctx, duty, days)
+            worse = [one.problems for one in found if one.problems]
+            if len(worse) > 1:                          # 不管換誰都會有的（原本那個人班太少），只說一次
+                always = [text for text in worse[0] if all(text in others for others in worse)]
+            people = [person(one) for one in found]
+            trades = [exchange(one) for one in manual_check.swaps(ctx, duty, d)] if days == whole else []
+            if owner:
+                actions[:0] = [("清空這格", lambda: self._set_cell_and_refresh(d, None, scope)), ("鎖定", lambda: self._set_lock(d, scope, True))]
+            if len(days) > 1:
+                actions.append((f"只換 {d.month}/{d.day}", lambda: self._open_card(d, scope, only_this_day=True)))
+        card = self._card = PickCard(self._board.canvas, self._fonts, f"{line}　{span(days)}" + ("　一起換" if len(days) > 1 else ""), now, people, trades,
+                                     actions, self._close_card, "\n".join(always))
+        card.of = (d, scope)
+        card.beside(place, (self._board.canvas.winfo_width(), self._board.canvas.winfo_height()))
+
+    def _close_card(self) -> None:
+        card, self._card = self._card, None
+        if card is not None:
+            card.destroy()
+
+    def _pressed_elsewhere(self, event) -> None:
+        """點到名單外面就收起來。月曆自己會處理點到的那一天。"""
+        if self._card is not None and event.widget is not self._board.canvas and not str(event.widget).startswith(str(self._card)):
+            self._close_card()
 
     def _on_cell_right(self, event, d: date, scope: str) -> None:
         if self._finalized or self._busy_flag:       # RF-17：求解中不得開右鍵選單
@@ -744,8 +842,9 @@ class CalendarDutyTab(ttk.Frame):
             logging.exception("[roster.ui] 下個月的檢查失敗")
             return []
 
-    def _tell(self, d, scope, cells: dict, next_month: "list | None" = None) -> None:
-        """這次改動多出哪些問題；沒有就什麼都不出現。`cells`、`next_month`：改之前的班、改之前下個月的問題。"""
+    def _tell(self, d, scope, cells: dict, next_month: "list | None" = None, told: "tuple[str, ...]" = ()) -> None:
+        """這次改動多出哪些問題；沒有就什麼都不出現。`cells`、`next_month`：改之前的班、改之前下個月的問題。
+        `told`：選人的時候已經看到的，不再說一次。"""
         try:
             ctx = self.service.build_context(scope, self.app.ym)
             ctx.locks = {x: str(cell["person"]) for x, cell in cells.items() if cell.get("locked")}       # 鎖的是改之前的人
@@ -762,7 +861,7 @@ class CalendarDutyTab(ttk.Frame):
             logging.exception("[roster.ui] 手動改班的檢查失敗")
             return
         place = self._board.where(d)
-        found += later
+        found = [text for text in found if text not in told] + later
         if not found or place is None:
             return
         members, unit = self._member_map(scope), manual_check.unit(ctx, d)
@@ -927,19 +1026,9 @@ class CalendarDutyTab(ttk.Frame):
                 title=f"{_SCOPE_TITLE[scope]}（{res.status}）")
 
     def _preview_and_accept(self, res, ym, scope) -> None:
-        text = self.service.render_report(scope, ym, res)
-        win = tk.Toplevel(self)
-        win.title(f"排班預覽 · {_SCOPE_TITLE[scope]} · {ym}")
-        win.transient(self)
-        txt = tk.Text(win, wrap="none", width=64, height=28,
-                      font=("Consolas", 10))
-        txt.insert("1.0", text)
-        txt.config(state="disabled")
-        txt.pack(fill="both", expand=True, padx=6, pady=6)
-        bar = ttk.Frame(win)
-        bar.pack(fill="x", pady=(0, 6))
+        said, tables = self.service.duty_result_tables(scope, ym, res)
 
-        def apply():
+        def apply(win):
             try:
                 # [RS-32] 套用當下的 today:跨日才按套用 → 指紋不符 → 重排。
                 self.service.accept_solution(scope, ym, res,
@@ -953,9 +1042,8 @@ class CalendarDutyTab(ttk.Frame):
                 return
             win.destroy()
             self.refresh()
-        ttk.Button(bar, text="套用", command=apply).pack(side="right", padx=6)
-        ttk.Button(bar, text="取消", command=win.destroy).pack(side="right")
-        win.grab_set()
+        ResultWindow(self, f"{int(ym[5:])} 月 {_SCOPE_TITLE[scope]}排好了，還沒有套用", said, tables,
+                     self.service.render_report(scope, ym, res), apply).grab_set()
 
     # ── 其他工具鈕 ───────────────────────────────────────────────────────
     def _on_clear_unlocked(self, scope: str) -> None:
@@ -1060,18 +1148,16 @@ class CalendarDutyTab(ttk.Frame):
         #   標明它與現況的關係(外審 2026-08-22 P1-03)。
         text = (self.service.report_for_display(scope, self.app.ym)
                 or "（本月尚未排班，無報告）")
-        self._show_report_text(text, title=f"{_SCOPE_TITLE[scope]} 決策報告")
+        ctx = self.service.build_context(scope, self.app.ym)
+        names = {m.id: m.name or m.id for m in ctx.members}
+        duty = self.service.storage.load_month(self.app.ym).get(f"{scope}_duty") or {}
+        table = duty_now(names, self._compute_tally(ctx, duty, dict.fromkeys(names)), {who: ctx.ledger.get(who, 0.0) for who in names})
+        looks = [row.text + (f"：{row.more}" if row.more else "") for row in merged([one for one in self._find_warnings() if one.line == scope and one.severity != "info"])]
+        ResultWindow(self, f"{int(self.app.ym[5:])} 月 {_SCOPE_TITLE[scope]}的結果", f"排了 {sum(bool((cell or {}).get('person')) for cell in duty.values())} 天。",
+                     [look_at(looks), table] if looks else [table], text)
 
     def _show_report_text(self, text, title) -> None:
-        win = tk.Toplevel(self)
-        win.title(title)
-        win.transient(self)
-        t = tk.Text(win, wrap="none", width=64, height=30,
-                    font=("Consolas", 10))
-        t.insert("1.0", text)
-        t.config(state="disabled")
-        t.pack(fill="both", expand=True, padx=6, pady=6)
-        ttk.Button(win, text="關閉", command=win.destroy).pack(pady=(0, 6))
+        ResultWindow(self, title, "", (), text)
 
     def _on_finalize(self) -> None:
         on = bool(self._final_var.get())
@@ -1097,5 +1183,5 @@ class CalendarDutyTab(ttk.Frame):
         state = "disabled" if (self._finalized or self._busy_flag) else "normal"
         for scope in ("r", "vs"):
             for w in (self._auto_btns[scope], self._clear_btns[scope],
-                      self._undo_btns[scope], self._resettle_btns[scope]):
+                      self._undo_btns[scope], self._resettle_btns[scope], self._leave_btns[scope], self._must_btns[scope]):
                 w.config(state=state)

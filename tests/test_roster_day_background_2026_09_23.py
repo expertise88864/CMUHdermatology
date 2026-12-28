@@ -114,7 +114,7 @@ def test_pgy_only_solve_keeps_tk_responsive_and_cancel_discards_result(tab, monk
     entered, release = threading.Event(), threading.Event()
     calls, previews = [], []
 
-    def fake_solve(ym, *, today=None, control=None):
+    def fake_solve(ym, *, today=None, control=None, found=None):
         calls.append(ym)
         entered.set()
         release.wait(3)
@@ -141,11 +141,62 @@ def test_pgy_only_solve_keeps_tk_responsive_and_cancel_discards_result(tab, monk
         release.set()
 
 
+def _improving(give, entered):
+    """先給 `give` 這幾份，然後一直找下去，直到被叫停。"""
+    def solve(ym, *, today=None, control=None, found=None):
+        for one in give:
+            found(one)
+        entered.set()
+        while True:
+            control.checkpoint()
+            time.sleep(0.01)
+    return solve
+
+
+def test_the_first_roster_can_be_used_without_waiting_for_a_better_one(tab, monkeypatch):
+    """先給一份、背景繼續找更好的（使用者 2026-12-28）。"""
+    entered, previews = threading.Event(), []
+    monkeypatch.setattr(tab.service, "run_day_solve", _improving(["第一份", "更好的"], entered))
+    monkeypatch.setattr(tab.service, "day_solution_is_current", lambda *a, **k: True)
+    monkeypatch.setattr(tab, "_preview_and_accept", previews.append)
+    tab._on_auto()
+    assert not tab._take_btn.winfo_manager()                 # 還沒有第一份
+    assert _pump(tab, lambda: bool(tab._take_btn.winfo_manager()))
+    assert "就用這一份" in tab._status._var.get() and tab._day_solving
+    tab._take_btn.invoke()
+    assert _pump(tab, lambda: not tab._day_solving)
+    assert previews == ["更好的"] and not tab._take_btn.winfo_manager()
+
+
+def test_cancel_still_throws_everything_away(tab, monkeypatch):
+    entered, previews = threading.Event(), []
+    monkeypatch.setattr(tab.service, "run_day_solve", _improving(["第一份"], entered))
+    monkeypatch.setattr(tab, "_preview_and_accept", previews.append)
+    tab._on_auto()
+    assert entered.wait(2)
+    tab._cancel_day_solve()
+    assert _pump(tab, lambda: not tab._day_solving)
+    assert not previews and "已停止" in tab._status._var.get()
+
+
+@pytest.mark.parametrize("give, shown", [(["第一份"], ["第一份"]), ([], [])])
+def test_running_out_of_time_keeps_what_was_found(tab, monkeypatch, give, shown):
+    entered, previews = threading.Event(), []
+    monkeypatch.setattr(tab.service, "run_day_solve", _improving(give, entered))
+    monkeypatch.setattr(tab.service, "day_solution_is_current", lambda *a, **k: True)
+    monkeypatch.setattr(tab, "_preview_and_accept", previews.append)
+    tab._on_auto()
+    assert entered.wait(2)
+    tab._day_control.deadline = 0
+    assert _pump(tab, lambda: not tab._day_solving)
+    assert previews == shown
+
+
 def test_month_change_discards_completed_old_solve(tab, monkeypatch):
     entered, release = threading.Event(), threading.Event()
     previews = []
 
-    def fake_solve(ym, *, today=None, control=None):
+    def fake_solve(ym, *, today=None, control=None, found=None):
         entered.set()
         release.wait(3)
         return object()

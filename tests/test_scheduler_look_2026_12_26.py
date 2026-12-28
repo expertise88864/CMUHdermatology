@@ -8,7 +8,8 @@ import pytest
 from cmuh_common import ui_theme as theme
 from cmuh_common.roster.service import RosterService
 from cmuh_common.roster.storage import RosterStorage
-from cmuh_common.roster.ui.common import Warn, WarningList, alarms, date_words, days_in
+from cmuh_common.roster.ui.common import date_words, days_in
+from cmuh_common.roster.ui.warning_list import Warn, WarningList, alarms
 from cmuh_common.roster.ui.day_tab import DayScheduleTab
 from cmuh_common.roster.ui.duty import CalendarDutyTab
 

@@ -238,7 +238,8 @@ class TestOnlyTheSolverPathRollsBack:
         # ★報告也算「求解那一側」★:它描述的是這一份 result,而 result 的
         #   目標是照本月結算之前的餘額算的(外審 RS-9 第 2 輪 P1 —— 第一版
         #   的這個守衛反而把錯誤的分類釘成了通過條件)。
-        solve_only = {"run_solve", "_accept_solution_locked", "render_report"}
+        solve_only = {"run_solve", "_accept_solution_locked", "render_report",
+                      "duty_result_tables"}     # 預覽的表格和報告講的是同一份結果
         for node in ast.walk(tree):
             if not isinstance(node, ast.FunctionDef):
                 continue

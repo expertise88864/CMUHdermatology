@@ -67,10 +67,21 @@ class TrainingCourseRow:
 
 
 @dataclass(frozen=True)
+class WrongCount:
+    """次數不對的一個人，給結果表格用。`when`：哪一週、哪一梯、上下半月。"""
+    who: str
+    problem: str
+    now: str
+    should: str
+    when: str
+
+
+@dataclass(frozen=True)
 class DayCourseExplanation:
     pgy: tuple[PGYCourseRow, ...]
     training: tuple[TrainingCourseRow, ...]
     confirmed_gaps: tuple[str, ...]
+    wrong: tuple[WrongCount, ...] = ()
 
 
 def _nonnegative_targets(totals: dict[str, int],
@@ -125,6 +136,12 @@ def _follow_details(slots: dict[str, Any], code: str, *, start: date, end: date,
             unknown, tuple(visits))
 
 
+def _monday(label: str) -> str:
+    """「2027-W02」寫成那一週的星期一：「1/11」。"""
+    first = date.fromisocalendar(int(label[:4]), int(label[6:]), 1)
+    return f"{first.month}/{first.day}"
+
+
 def explain_day_courses(inp: DaySolveInput, data: dict[str, Any],
                         current_slots: dict[str, Any]) -> DayCourseExplanation:
     """Derive targets and actuals without changing or claiming solver optimality."""
@@ -140,6 +157,7 @@ def explain_day_courses(inp: DaySolveInput, data: dict[str, Any],
     targets = _nonnegative_targets(totals, offsets)
     pgy_rows = []
     gaps = []
+    wrong = []
     for p in people:
         st = pgy_stats.get(p, {})
         photo, wed, tx, follow = (st.get(k, 0) for k in
@@ -157,12 +175,19 @@ def explain_day_courses(inp: DaySolveInput, data: dict[str, Any],
             gaps.append(f"PGY {p} 實際總量 {row.total}；相對公平目標差 {difference}")
         weekly_counts = dict(weeks)
         available_weeks = {f"{w[0]}-W{w[1]:02d}" for w in week_slots(available_slots(inp, "pgy", p))}
+        few, many = [], []
         for label in sorted(available_weeks | set(weekly_counts)):
             actual = weekly_counts.get(label, 0)
             if label in available_weeks and actual < inp.training.pgy_low:
                 gaps.append(f"PGY {p} {label} 跟診 {actual}/{inp.training.pgy_low}，低於每週最低需求")
+                few.append((label, actual))
             if actual > inp.training.pgy_high:
                 gaps.append(f"PGY {p} {label} 跟診 {actual}/{inp.training.pgy_high}，超過每週上限")
+                many.append((label, actual))
+        for problem, found, should in (("跟診太少", few, f"{inp.training.pgy_low} 次以上"), ("跟診太多", many, f"最多 {inp.training.pgy_high} 次")):
+            if found:
+                low, high = min(n for _, n in found), max(n for _, n in found)
+                wrong.append(WrongCount(p, problem, f"一週 {low}" + (f"–{high}" if high > low else "") + " 次", should, "、".join(_monday(label) for label, _ in found) + " 那週"))
 
     training = []
 
@@ -191,6 +216,14 @@ def explain_day_courses(inp: DaySolveInput, data: dict[str, Any],
                 st.get("follow", 0), st.get("biopsy", 0), weeks, doctors, unknown,
                 st.get("rest", 0), (biopsy_by_half[0], biopsy_by_half[1]), visits)
             training.append(row)
+            when = f"{start.month}/{start.day}–{end.month}/{end.day} 這一梯" if scope == "Clerk" else "整個月"
+            if row.follow < low and complete or row.follow > high:
+                wrong.append(WrongCount(p, "跟診太少" if row.follow < low else "跟診太多", f"{row.follow} 次",
+                                        f"{low} 次以上" if row.follow < low else f"最多 {high} 次", when))
+            if scope == "Clerk" and (row.biopsy < inp.training.clerk_biopsy_low and complete or row.biopsy > inp.training.clerk_biopsy_high):
+                few_cuts = row.biopsy < inp.training.clerk_biopsy_low
+                wrong.append(WrongCount(p, ("切片太少" if row.biopsy else "沒有切片") if few_cuts else "切片太多", f"{row.biopsy} 次",
+                                        f"{inp.training.clerk_biopsy_low} 次以上" if few_cuts else f"最多 {inp.training.clerk_biopsy_high} 次", when))
             if row.follow < low and complete:
                 gaps.append(f"{scope} {p} 跟診 {row.follow}/{low}，低於最低需求")
             if row.follow > high:
@@ -206,6 +239,7 @@ def explain_day_courses(inp: DaySolveInput, data: dict[str, Any],
                         label = "1–14 日" if half == 0 else "15 日至月底"
                         target = getattr(inp.training, f"{key}_biopsy")
                         gaps.append(f"{scope} {p} {label} 切片 {row.biopsy_by_half[half]}/{target}，低於兩週目標")
+                        wrong.append(WrongCount(p, "切片太少" if row.biopsy_by_half[half] else "沒有切片", f"{row.biopsy_by_half[half]} 次", f"{target} 次", label))
 
     for b in data["batches"]:
         add("Clerk", b["id"], b["members"], b["stats"], b["slots"],
@@ -215,7 +249,7 @@ def explain_day_courses(inp: DaySolveInput, data: dict[str, Any],
         block = data[key]
         add(scope, inp.ym, block["roster"], block["stats"], current_slots,
             first, last, {p: available_slots(inp, key, p) for p in block["roster"]})
-    return DayCourseExplanation(tuple(pgy_rows), tuple(training), tuple(gaps))
+    return DayCourseExplanation(tuple(pgy_rows), tuple(training), tuple(gaps), tuple(wrong))
 
 
 def format_day_explanation(explanation: DayCourseExplanation) -> str:

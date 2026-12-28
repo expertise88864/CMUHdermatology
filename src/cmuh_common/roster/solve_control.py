@@ -19,6 +19,8 @@ class DaySolveControl:
         self._lock = threading.Lock()
         self._stopped = threading.Event()
         self._reason = ""
+        #: 時間到了，不是有人按停止
+        self.timed_out = False
         self._stage = "等待開始"
         self._solver = None
         self._solver_done: threading.Event | None = None
@@ -36,6 +38,11 @@ class DaySolveControl:
     def stage(self) -> str:
         with self._lock:
             return self._stage
+
+    def time_out(self) -> None:
+        if not self.cancelled:
+            self.timed_out = True
+            self.cancel("排班超過時間上限")
 
     def cancel(self, reason: str = "已取消") -> None:
         with self._lock:
@@ -68,7 +75,7 @@ class DaySolveControl:
             with self._lock:
                 self._stage = stage
         if time.monotonic() >= self.deadline:
-            self.cancel("排班超過時間上限")
+            self.time_out()
         if self.cancelled:
             raise DaySolveStopped(self.reason)
 
@@ -89,7 +96,7 @@ class DaySolveControl:
         try:
             remaining = self.deadline - time.monotonic()
             if remaining <= 0:
-                self.cancel("排班超過時間上限")
+                self.time_out()
                 self.checkpoint()
             current = solver.parameters.max_time_in_seconds
             solver.parameters.max_time_in_seconds = (

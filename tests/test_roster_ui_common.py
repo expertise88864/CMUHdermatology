@@ -7,7 +7,7 @@ from datetime import date
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common.roster.ui.common import (  # noqa: E402
-    calendar_matrix, next_in_cycle, ym_add, ym_of,
+    calendar_matrix, ym_add, ym_of,
 )
 from cmuh_common.roster.ui.day_tab import _rooms_summary, _split_codes  # noqa: E402
 
@@ -57,15 +57,6 @@ def test_calendar_matrix_month_starting_monday():
     assert weeks[0][0] == date(2026, 6, 1)
 
 
-def test_next_in_cycle_full_loop():
-    ids = ["A", "B", "C"]
-    assert next_in_cycle(None, ids) == "A"
-    assert next_in_cycle("A", ids) == "B"
-    assert next_in_cycle("C", ids) is None       # 尾端回 None
-    assert next_in_cycle("ZZ", ids) is None       # 非名單 → 清掉
-    assert next_in_cycle(None, []) is None        # 空名單
-
-
 # ── 2026-07-24 月曆易讀性/互動強化 ───────────────────────────────────────────
 def test_card_body_bg_precedence_and_lightness():
     """格身淡底:平日假日＞週末＞平日白;三者相異;淡到成員色塊仍可讀(亮度夠高)。"""
@@ -96,7 +87,7 @@ def test_week_color_chip_matches_calendar_colors():
 
 def test_warn_severity_fg_covers_all_severities():
     from cmuh_common.roster.ui.common import WARN_SEVERITY_FG
-    assert set(WARN_SEVERITY_FG) == {"error", "warn", "info"}
+    assert set(WARN_SEVERITY_FG) == {"stop", "error", "warn", "info"}
     assert len(set(WARN_SEVERITY_FG.values())) == 3
 
 

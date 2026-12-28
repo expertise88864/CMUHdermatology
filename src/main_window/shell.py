@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any, Callable
 from cmuh_common import ui_theme as theme
 from cmuh_common.doctor_directory import HOME
 from cmuh_common.platform_win import get_idle_duration
+from cmuh_common.merged_json import merged
+from cmuh_common.paths import get_conf_path
 from cmuh_common.program_launcher import open_local_program, open_url
 from cmuh_common.stop_signup_alerts import _EXT_BRANCH_DISPLAY_SUFFIX
 from main_window import hotkey_status
@@ -34,6 +36,7 @@ RETRY_AT_MOST = 3
 RETRY_SLOWLY_EVERY = 3          # 本院一直沒回答時，之後每三次機會（半小時）再查一次，直到查到
 #: 月曆那一頁，頁首要有週次、更新時間和「立即更新」
 _HOME_PAGE = "總覽"
+_TIMES = "cache_counts_seen.json"         # 每位醫師的人數是幾點查到的
 #: 第一次打開最慢的三頁；沒有人在用電腦時先建好。其他頁一建立就會查詢或讀設定檔，等真的打開才建
 PREPARED_PAGES = ("接駁車資訊", "小工具", "休閒模式")
 PREPARE_AFTER_IDLE_SEC = 5
@@ -62,10 +65,14 @@ WEB_PAGES = (
 class ShellMixin:
     """由主程式的 `AutomationApp` 繼承。"""
 
+    _last_times: dict[str, float] | None = None
+
     if TYPE_CHECKING:        # 向主視窗借用的東西
         _heavy_modules_ready: bool
         _hotkey_register_retry_count: int
         _live_data_times: dict[str, float]
+        _window_opened: bool
+        _inside: tuple[int, int] | tuple[()]
         _missing_places: dict[str, tuple[str, ...]]
         _refresh_misses: dict[str, int]
         _picked_doctor: str
@@ -166,6 +173,8 @@ class ShellMixin:
     def _on_window_resized(self, event: Any) -> None:
         if event.widget is not self.root:
             return
+        if self._window_opened:
+            self._inside = event.width, event.height
         self.sidebar.arrange(event.width < self._shell_fonts.px(NARROW_WINDOW))
         panel = getattr(self, "doctor_panel", None)
         if panel is not None and panel.winfo_manager() not in ("", "grid" if self._panel_fits_beside(event.width) else "place"):
@@ -196,11 +205,13 @@ class ShellMixin:
         return True
 
     def _prepare_pages(self) -> None:
-        """沒有人在用電腦、熱鍵也沒在跑時，一次先建好一頁。"""
+        """視窗打開過以後，沒有人在用電腦、熱鍵也沒在跑時，一次先建好一頁。
+
+        還縮在工作列時先建沒有用：那時畫不出真正大小的圖，打開時一樣要等（2026-12-28 量過）。"""
         waiting = [title for title in PREPARED_PAGES if title in self.lazy_tabs and not self.lazy_tabs[title]["built"]]
         if not waiting or getattr(self, "_shutting_down", False):
             return
-        if get_idle_duration() >= PREPARE_AFTER_IDLE_SEC and not getattr(self, "_subsystem_running", False):
+        if self._window_opened and get_idle_duration() >= PREPARE_AFTER_IDLE_SEC and not getattr(self, "_subsystem_running", False):
             try:
                 self._ensure_lazy_tab_initialized(waiting[0])
             except Exception:  # noqa: BLE001 — 沒先建好也沒關係，使用者打開時會再建一次
@@ -221,9 +232,12 @@ class ShellMixin:
             title = self.notebook.tab(self.notebook.select(), "text")
         except tk.TclError:
             return
+        start = time.perf_counter()
         self.sidebar.nav.select(title)
-        self._ensure_lazy_tab_initialized(title)
+        built = self._ensure_lazy_tab_initialized(title)
         self._show_header_for(title)
+        if built:                                          # 每台電腦有多快，看記錄檔就知道，不必到診間量
+            self.root.after_idle(lambda: logging.info("[速度] 第一次打開「%s」%d 毫秒", title, (time.perf_counter() - start) * 1000))
         self._back_to_this_week()
 
     def _back_to_this_week(self) -> None:
@@ -298,7 +312,29 @@ class ShellMixin:
         seen = max((self._seen_at(d) for d in self.doctors_list if d["name"] == doctor), default=0)
         return "" if doctor in self._stale_doctors() or not seen else time.strftime("%H:%M", time.localtime(seen))
 
+    def _saved_data_times(self) -> dict[str, float]:
+        """上次開程式時，每位醫師的人數是幾點查到的。"""
+        if self._last_times is None:
+            try:
+                self._last_times = {k: float(v) for k, v in merged(get_conf_path(_TIMES), dict).read().items()}
+            except (OSError, TypeError, ValueError):
+                self._last_times = {}
+        return self._last_times
+
+    def _old_data_words(self) -> str:
+        """「12/27 17:40 的人數，更新中」：最舊的那一位。有一位不知道就不寫時間。"""
+        saved = self._saved_data_times()
+        seen = [max(saved.get(str(d["doc_no"]), 0), saved.get(d["name"], 0)) for d in self.doctors_list]
+        if not seen or not min(seen):
+            return "還是上次的人數，更新中"
+        when = time.localtime(min(seen))
+        day = "" if when[:3] == time.localtime()[:3] else f"{when.tm_mon}/{when.tm_mday} "
+        return f"{day}{time.strftime('%H:%M', when)} 的人數，更新中"
+
     def _after_refresh(self, *_args: Any) -> None:
+        live = getattr(self, "_live_data_times", None)
+        if live:
+            merged(get_conf_path(_TIMES), dict).put({**self._saved_data_times(), **live})
         self._show_data_time()
         self._schedule_refresh()        # 更新失敗的醫師沒有新資料進來，也要重畫成舊資料的樣子
 
@@ -309,7 +345,7 @@ class ShellMixin:
         fresh = [self._seen_at(d) for d in self.doctors_list if d["name"] not in stale]
         text = time.strftime("%H:%M 更新", time.localtime(min(fresh))) if fresh else ""
         if old and not fresh:
-            text = "還是上次的人數，更新中"
+            text = self._old_data_words()
         elif old:
             text += f"　{'、'.join(old) if len(old) <= 3 else f'{len(old)} 位醫師'}還是舊資料"
         missing = self._unanswered_places()

@@ -42,6 +42,7 @@ from cmuh_common.roster.model import (
     dedupe_codes, duplicated_codes, roc,
 )
 from cmuh_common.roster import manual_check, undo as roster_undo
+from cmuh_common.roster.notes import blocking, note
 from cmuh_common.roster.session_leave import clerk_leave_days
 from cmuh_common.roster.solve_day import (
     TWO_PGY_PHOTO_ONLY, apply_locked_adjustments,
@@ -1167,16 +1168,22 @@ class RosterService:
         if held is not None:
             # [2026-11-10] 固定的位置取自目前存檔的班表 —— 它也進了指紋,預覽
             #   期間有人改了班表,套用時就會被判過期。
-            from .held import held_from_spec
-            inp.held, inp.held_people = held_from_spec(
-                inp, day_slots, held.mode, held.codes)
+            from .held import HELD_NEAR, held_from_spec
+            if held.mode == HELD_NEAR:
+                inp.near = copy.deepcopy(day_slots)
+            else:
+                inp.held, inp.held_people = held_from_spec(
+                    inp, day_slots, held.mode, held.codes)
         return inp
 
     def run_day_solve(self, ym: str, *,
                       today: "date | None" = None,
                       control=None,
-                      held: "HeldSpec | None" = None) -> "DaySolveResult":
+                      held: "HeldSpec | None" = None,
+                      found=None) -> "DaySolveResult":
         """build_day_input → month_solve_day。不落地。
+
+        `found(結果)`：先給一份，之後每找到更好的再給一次（在求解的執行緒呼叫）。
 
         回傳除了結果本身,還帶著★這次求解吃到的輸入的識別★(見
         `accept_day_solution`):預覽視窗可以開很久,期間他機同步進來的請假/
@@ -1199,11 +1206,17 @@ class RosterService:
         inp = self.build_day_input(ym, today=today, held=held)
         if control is not None:
             control.checkpoint("開始安排日班")
-        day_slots, log, warnings = month_solve_day(inp, control=control)
+        fingerprint = day_input_fingerprint(inp)
+
+        def packed(made) -> DaySolveResult:
+            day_slots, log, warnings = made
+            return DaySolveResult(day_slots, log, list(warnings) + _pend, fingerprint, rev, held)
+
+        more = {} if found is None else {"found": lambda made: found(packed(made))}
+        solved = packed(month_solve_day(inp, control=control, **more))
         if control is not None:
             control.checkpoint("完成排班，核對輸入版本")
-        return DaySolveResult(day_slots, log, list(warnings) + _pend,
-                              day_input_fingerprint(inp), rev, held)
+        return solved
 
     def day_solution_is_current(self, ym: str, result: "DaySolveResult", *,
                                 today: "date | None" = None) -> bool:
@@ -1308,9 +1321,10 @@ class RosterService:
             out = self.day_course_stats(
                 ym, day_slots_override=effective, inp=inp,
                 src=src)
+            from .held import describe_changes, moves
+            out["moves"] = moves(month.get("day_slots") or {}, effective) if month.get("day_slots") else None      # None：這個月第一次排
             if held is not None:
                 # [2026-11-10] 固定模式的預覽要逐人列出「跟目前班表比改了什麼」。
-                from .held import describe_changes
                 out["changes"] = describe_changes(
                     month.get("day_slots") or {}, effective)
             return out
@@ -1379,7 +1393,7 @@ class RosterService:
         # [2026-11-13] 落地前留還原點(見 `undo.py`)
         _held = getattr(expect, "held", None)
         roster_undo.push(month, "day", {
-            "people": "只排未鎖定人員", "local": "局部重排（請假）",
+            "people": "只排未鎖定人員", "local": "局部重排（請假）", "near": "重排（盡量不動別人）",
         }.get(str(getattr(_held, "mode", "") or ""), "自動排班"), _now())
         month["day_slots"] = self._overlay_locked_sessions(month, day_slots)
         month["day_report"] = report or ""      # 供「報告」鈕顯示落地當下的報告
@@ -1768,7 +1782,7 @@ class RosterService:
         #   那個「畫面上完全看不出來」。
         #   ★不必先建 `inp`★:沒有待辦時它連建都不建(見該方法),所以放在這裡
         #   不會讓每個月都多付一次 `build_day_input`。
-        out.extend(self.require_grid_shifts_reconciled(ym))
+        out.extend(blocking(self.require_grid_shifts_reconciled(ym)))
         if month.get("family_month_roster") or month.get("family_follow"):
             from .follow_priority import family_requirement_warnings
             out.extend(family_requirement_warnings(self.build_day_input(ym), day_slots))
@@ -1787,8 +1801,7 @@ class RosterService:
         _two_pgy = len({str(c) for c in inp.pgy_roster}) == 2
         # ★整梯真正排得到的切片時段★:算一次就好(逐格重算是 O(n²))。
         _open_slots, _ = batch_biopsy_slots(inp, _order)
-        out.extend(self.validate_day_structure(ym, day_slots=day_slots,
-                                               inp=inp))
+        out.extend(blocking(self.validate_day_structure(ym, day_slots=day_slots, inp=inp)))
         # [RS-28] 切片配額的現況點名(輪不到 / 次數不均)——手改過的格也算數。
         out.extend(self.validate_course_quota(ym, inp=inp,
                                               day_slots=day_slots)[0])
@@ -1854,7 +1867,7 @@ class RosterService:
                                    f"{'、'.join(members)}")
                     for c in members:
                         if c in session_leavers:
-                            out.append(f"{iso} {session} {slot}：{c} 當日請假卻被排")
+                            out.append(note(f"{iso} {session} {slot}：{c} 當日請假卻被排", kind="請假的人被排了班", who=c, when=f"{d.month}/{d.day} {session}"))
                         elif c not in valid:
                             out.append(f"{iso} {session} {slot}："
                                        f"{c} 不在當日 PGY 名單/梯次")
@@ -3463,6 +3476,18 @@ class RosterService:
                                         expected_revision=_own_rev)
                 self.storage.save_biopsy(book, expected_revision=book_rev)
         return assign, notes, book, book_rev
+
+    def duty_result_tables(self, scope: str, ym: str, result: SolveResult) -> tuple:
+        """預覽用的（一句話的結論, 表格）：和現在的班表差在哪、每個人排完之後的點數與帳本。算法和 `render_report` 相同。"""
+        from .report import fair_share
+        from .result_tables import duty_tables
+        ctx = self.build_context(scope, ym, for_solve=True)
+        share = fair_share(ctx.total_points(), len(ctx.members))
+        cells = self.storage.load_month(ym).get(f"{scope}_duty") or {}
+        return duty_tables(
+            result, {m.id: m.name or m.id for m in ctx.members},
+            {date.fromisoformat(iso): cell for iso, cell in cells.items() if isinstance(cell, dict) and cell.get("person")},
+            {m.id: float(ctx.ledger.get(m.id, 0.0)) + result.points_by_person.get(m.id, 0) - share for m in ctx.members})
 
     def render_report(self, scope: str, ym: str, result: SolveResult) -> str:
         """以目前 storage 狀態重建 ctx，產生 result 的四段式決策報告（純字串）。
@@ -5583,9 +5608,11 @@ class RosterService:
         checks = list(run_prechecks(ctx, scope))
         month = self.storage.load_month(ym)
         if any((cell or {}).get("person") for cell in (month.get(f"{scope}_duty") or {}).values()):      # 整個月都還沒排：不用一天一天說
-            checks.extend(Precheck("error", "EMPTY-DAY", f"{one} 還沒有人值班，補上才能定案") for one in self._empty_days(scope, ym, month, self.storage.load_config()))
+            checks.extend(Precheck("stop", "EMPTY-DAY", f"{one} 還沒有人值班，補上才能定案") for one in self._empty_days(scope, ym, month, self.storage.load_config()))
         checks.extend(self._weekend_integrity(ctx, scope, ym))
         checks.extend(self._manual_cell_checks(ctx, scope, ym))
+        checks.extend(manual_check.shape(ctx, {date.fromisoformat(iso): cell["person"] for iso, cell in (month.get(f"{scope}_duty") or {}).items()
+                                               if (cell or {}).get("person")}))
         if scope == "r":
             checks.extend(self._biopsy_checks(ctx, ym))
         checks.extend(self._carry_in_checks(scope, ym))
@@ -5820,7 +5847,8 @@ class RosterService:
                     checks.append(Precheck(
                         "warn", "weekend_pair",
                         f"週末連休段 {span} 排給不同人："
-                        f"{'、'.join(sorted(p for p in persons if p))}（成對被改破）"))
+                        f"{'、'.join(sorted(p for p in persons if p))}（成對被改破）", "週末連休拆給不同人",
+                        f"{span}（{'、'.join(sorted(p for p in persons if p))}）"))
         return checks
 
     @staticmethod

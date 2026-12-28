@@ -77,7 +77,9 @@ from cmuh_common.platform_win import (
     run_as_admin, set_dpi_awareness, set_app_user_model_id,
     get_primary_monitor_size,
     place_tk_window_on_preferred_monitor,
+    bring_up_window, process_age, started_by_task,
 )
+from cmuh_common.merged_json import flush_all as flush_merged_files
 from cmuh_common.notifications import (
     show_windows_notification, show_windows_notification_async)
 from cmuh_common.window_icon import apply_tk_window_icon as _apply_tk_window_icon
@@ -275,6 +277,7 @@ from cmuh_common.alert_mail import (
 from cmuh_common.clock_status import (
     ClockStatusMixin,
     _get_or_create_status_driver,
+    close_idle_status_driver,
     _status_driver_pool,
 )
 from cmuh_common.hotkey_modules import hotkey_modules
@@ -6678,6 +6681,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         def _preready_for_handover():
             """[第九輪 §4] 子行程回報「即將搶 mutex」(或 0.6s 仍活著)時做的★快而關鍵★兩件事。"""
+            flush_merged_files()                 # 新行程接手以前寫完；沒有要寫的就立刻回來
             try:
                 safe_unhook_all_hotkeys(getattr(self, "_hotkey_backend", None))
             except Exception:
@@ -6724,6 +6728,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         # 帶 --background：重啟後的新行程靜默啟動（不開 splash、最小化進工作列），
         # 不打斷使用者當下操作。此方法是所有 app 端重啟（自動更新 / 閒置熱鍵恢復）的匯流點。
+        flush_merged_files()
         outcome = restart_self(["--background"], on_preready=_preready_for_handover,
                                on_confirmed=_teardown_for_handover,
                                on_recover=_recover_after_failed_handover,
@@ -6879,6 +6884,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 的動作紀錄會憑空消失(更新重啟很頻繁,這不是罕見路徑)。在此做【有上限】的排空,
         # 寧可少等一下也不要丟稽核;但絕不可拖延關閉,故有硬逾時。
         try:
+            flush_merged_files()
             _flush_ledger_before_exit()
             _flush_delivery_ledger_before_exit()
             # ★[外審第 2 輪 #2] 見重啟路徑同一段說明★
@@ -6933,8 +6939,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         try:
             # [O22] cache_clinic_counts 改用 SQLite 增量寫入；其他仍用 JSON
             if filename == 'cache_clinic_counts.json':
-                from cmuh_common.sqlite_cache import save_clinic_counts
-                save_clinic_counts(data)
+                from cmuh_common.sqlite_cache import save_soon
+                save_soon(data, self.bg_executor.submit)
                 return
             save_json_cache(get_conf_path(filename), data)
         except Exception as e:
@@ -9130,6 +9136,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             # [2026-07-15 跨夜] 加 07:40:程式放跨夜時,打卡程式 07:31 自動打卡後原本要等
             # 08:00 才第一次查詢(每天重開程式的人啟動 +3.5s 就查,反而看得到)→ 07:40 查一次,
             # 早上到院即看到綠燈。08:00 保留(涵蓋 07:40-08:00 間的手動補打卡)。
+            schedule.every(5).minutes.do(close_idle_status_driver).tag("clock", "chrome-idle")
             schedule.every().day.at("07:40").do(lambda: run_named_job("clock-status-0740", self.update_clock_status_from_web)).tag("clock", "daily")
             schedule.every().day.at("08:00").do(lambda: run_named_job("clock-status-0800", self.update_clock_status_from_web)).tag("clock", "daily")
             schedule.every().day.at("17:03").do(lambda: run_named_job("clock-status-1703", self.update_clock_status_from_web)).tag("clock", "daily")
@@ -9286,8 +9293,9 @@ def single_instance_gate() -> str:
         if restart_handshake_active():
             logging.info("[單例] 交棒未成立(舊行程已收回單例)→ 本行程靜默結束")
             sys.exit(0)
-        ctypes.windll.user32.MessageBoxW(
-            0, "主程式已在執行中。", "中國醫皮膚科主程式", 0x40 | 0x1000)
+        if not bring_up_window("中國醫皮膚科主程式 v"):        # 再點一次圖示：直接把視窗叫出來
+            ctypes.windll.user32.MessageBoxW(
+                0, "主程式已在執行中。", "中國醫皮膚科主程式", 0x40 | 0x1000)
         sys.exit(0)
     if state == INSTANCE_UNKNOWN:
         logging.error("[單例] 無法確認是否已有另一個主程式在執行"
@@ -9310,6 +9318,8 @@ if __name__ == "__main__":
     import gc
     gc.collect()
 
+    if started_by_task() and "--by-task" not in sys.argv:
+        sys.argv.append("--by-task")             # 要求系統管理員權限時會換一個程序，那時就看不出是誰打開的了
     run_as_admin()
     _set_windows_dpi_awareness()
     _set_windows_app_user_model_id()
@@ -9509,6 +9519,7 @@ if __name__ == "__main__":
         # （現為【主螢幕】，見 choose_preferred_monitor）並最大化，之後則放回上次的大小、位置和頁面
         # （main_window/window_memory.py，使用者 2026-12-23）——兼顧「開啟不干擾」與
         # 「還原後仍是熟悉的最大化視窗」。原本一般啟動會 deiconify 疊加、且偏好副螢幕。
+        # [2026-12-28 使用者定案] 自己點圖示打開的，準備好就直接打開視窗；開機自動啟動和背景重啟照舊縮著。
         main_root.attributes("-topmost", False)
 
         def _maximize_on_first_restore(event=None):
@@ -9529,8 +9540,12 @@ if __name__ == "__main__":
         _first_map_bind_id = main_root.bind(
             "<Map>", _maximize_on_first_restore, add="+")
         main_root.iconify()
+        main_root.after(200, app._lay_out_hidden)
+        logging.info("[速度] 從打開程式到準備好 %.1f 秒", process_age())
+        if not _start_background and "--by-task" not in sys.argv:
+            main_root.after(260, main_root.deiconify)
     except Exception:
-        pass
+        logging.debug("縮到工作列失敗", exc_info=True)
 
     main_root.mainloop()
     logging.info("--- Script Finished ---")

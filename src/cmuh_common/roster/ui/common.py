@@ -6,10 +6,9 @@ import logging
 import re
 import threading
 import tkinter as tk
-from collections.abc import Callable, Sequence
 from datetime import date
 from tkinter import messagebox, ttk
-from typing import Any, NamedTuple
+from typing import Any
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.roster.model import month_dates
@@ -45,7 +44,7 @@ CARD_BODY_HOLIDAY = "#FFFBF2"           # 平日國定假日格身＝極淡黃
 WEEK_COLOR_CHIP = {"pink": ("#F8BBD0", "#7A2044", "粉週"),
                    "green": ("#C8E6C9", "#1B5E20", "綠週")}
 # 警告面板逐列前景色（依 Precheck.severity）——紅=擋、橘=注意、灰=僅供參考。
-WARN_SEVERITY_FG = {"error": theme.STOPPED.ink, "warn": theme.NEAR.ink, "info": theme.MUTED}
+WARN_SEVERITY_FG = {"stop": theme.STOPPED.ink, "error": theme.STOPPED.ink, "warn": theme.NEAR.ink, "info": theme.MUTED}
 # [2026-07-24 使用者互動] 「筆刷」＝在圖例點一位成員後,直接點月曆格即指派該人
 # （不必左鍵輪換 N 次或右鍵翻選單）。選中的那一位，月曆上他的每一班都會亮起來。
 TALLY_GONE_FG = theme.FADED             # 已離名單列
@@ -62,10 +61,9 @@ def card_body_bg(weekend: bool, holiday: bool) -> str:
         return CARD_BODY_WEEKEND
     return CARD_BG
 # R/VS 合併分頁的線別色籤（chip 底色, chip 字色, 標籤）。
-# [2026-07-24 使用者] 兩個都淡底時一線/三線幾乎分不出來 → 一深一淺：
-# 一線=深藍底白字、三線=淡藍底深藍字（2026-12-26 使用者：顏色減少，紅色留給真的有問題的地方）。
-LINE_CHIP = {"r": (theme.TODAY, theme.SURFACE, "一線"),
-             "vs": (_NAVY_TINT, theme.TODAY, "三線")}
+# [2026-12-28 使用者] 一線、三線不再用有顏色的標籤：一線黑字、三線灰字，月曆上每週只在左邊寫一次。
+LINE_CHIP = {"r": ("", theme.INK, "一線"),
+             "vs": ("", theme.MUTED, "三線")}
 
 
 def right_click_menu(owner) -> tk.Menu:
@@ -132,19 +130,6 @@ def calendar_matrix(year: int, month: int) -> list:
     return [cells[i:i + 7] for i in range(0, len(cells), 7)]
 
 
-def next_in_cycle(current, member_ids: list):
-    """點格循環：None → 名單[0] → … → 名單[-1] → None。
-
-    current 不在名單（例如已被移除的舊人）→ 回 None（一次點擊即清掉異常值）。
-    """
-    seq = [None] + list(member_ids)
-    try:
-        i = seq.index(current)
-    except ValueError:
-        return None
-    return seq[(i + 1) % len(seq)]
-
-
 def fit_rows(tree: ttk.Treeview, least: int = 1, most: int = 14) -> None:
     """表格高度跟著列數，不留一塊空白；超過 `most` 列才在表格裡捲動。"""
     rows = max(least, min(most, len(tree.get_children())))
@@ -206,149 +191,6 @@ def broken_up(text: str, font: Any, width: float) -> str:
         if row or not part.isspace():
             row += part
     return "\n".join([*rows, row])
-
-
-class Warn(NamedTuple):
-    """一則警告。`line` 是線別（"r"、"vs"），`days` 是寫到的日期，點了會在月曆上標出來。"""
-    text: str
-    severity: str = "warn"
-    line: str = ""
-    days: tuple[date, ...] = ()
-
-
-def alarms(rows: Sequence[Warn]) -> dict[date, str]:
-    """月曆上哪幾天要標記號、什麼顏色；一天有好幾則時用最嚴重的。
-    寫一整週的不標，不然那一週每天都有記號，看不出是哪一天。"""
-    order = ("error", "warn", "info")
-    worst: dict[date, str] = {}
-    for row in rows:
-        whole_week = date_words(row.text).endswith("那週")
-        for day in row.days if row.severity in ("error", "warn") and not whole_week else ():
-            worst[day] = min(worst.get(day, "info"), row.severity, key=order.index)
-    return {day: WARN_SEVERITY_FG[severity] for day, severity in worst.items()}
-
-
-class WarningList(tk.Canvas):
-    """警告清單，每一則都看得到整句。先列前 `FIRST` 則，其他的按一下再展開。
-
-    有寫日期的可以點，月曆上會標出那一天；用 Tab 移過來後，上下鍵選、Enter 等於點。
-    """
-
-    FIRST = 6
-
-    def __init__(self, master: tk.Misc, on_days: Callable[[tuple[date, ...]], None] | None = None) -> None:
-        super().__init__(master, highlightthickness=0, background=theme.SURFACE, height=1, width=10, takefocus=True)
-        self._on_days, self._fonts = on_days, theme.Fonts(self)
-        self.rows: list[Warn] = []
-        self._nothing, self._all, self._over = "", False, -1
-        self._drawn: Any = None
-        self._places: list[tuple[float, float]] = []         # 每一列的上下；最後可能多一列「還有 N 則」
-        self.bind("<Configure>", lambda _e: self._draw())
-        self.bind("<Motion>", lambda e: self._hover(self._row_at(e.y)))
-        self.bind("<Leave>", lambda _e: self._hover(-1))
-        self.bind("<Button-1>", lambda e: self._press(self._row_at(e.y)))
-        for key, by in (("<Up>", -1), ("<Down>", 1)):
-            self.bind(key, lambda _e, by=by: self._point(min(len(self._places) - 1, max(0, self._over + by))))
-        self.bind("<Return>", lambda _e: self._press(self._over))
-        self.bind("<FocusOut>", lambda _e: self._point(-1))
-
-    def fill(self, rows: Sequence[Warn], nothing: str) -> None:
-        """沒有警告時只寫 `nothing`。內容沒變就不重畫。"""
-        if [row.text for row in rows] != [row.text for row in self.rows]:
-            self._all = False
-        self.rows, self._nothing = list(rows), nothing
-        self._draw()
-
-    def texts(self) -> list[str]:
-        return [row.text for row in self.rows] or [self._nothing]
-
-    def _shown(self) -> list[Warn]:
-        # 只多一兩則時直接列完，不為了一則多一個按鈕
-        return self.rows if self._all or len(self.rows) <= self.FIRST + 2 else self.rows[:self.FIRST]
-
-    def _draw(self) -> None:
-        width = self.winfo_width()
-        wanted = (tuple(self.rows), self._nothing, self._all, width)
-        if width <= 10 or wanted == self._drawn:
-            return
-        self._drawn, self._over, self._places = wanted, -1, []
-        f, px = self._fonts, self._fonts.px
-        self.delete("all")
-        font, small, y = f.get(13), f.get(11, bold=True), float(px(2))
-        if not self.rows:
-            self.create_text(px(2), y, text=self._nothing, anchor="nw", font=font, fill=theme.MUTED)
-            y += font.metrics("linespace") + px(4)
-        tall = font.metrics("linespace")
-        for n, row in enumerate(self._shown()):
-            paper = self.create_rectangle(0, y, width, y, outline="", fill=theme.SURFACE, tags=f"row{n}")
-            left, middle = float(px(4)), y + px(5) + tall / 2
-            dot = px(3.5)
-            self.create_oval(left, middle - dot, left + 2 * dot, middle + dot, outline="", fill=WARN_SEVERITY_FG.get(row.severity, theme.MUTED))
-            left += 2 * dot + px(7)
-            if row.line:
-                fill, ink, name = LINE_CHIP[row.line]
-                right = left + small.measure(name) + px(8)
-                theme.rounded(self, left, middle - tall * 0.46, right, middle + tall * 0.46, px(4), fill)
-                self.create_text((left + right) / 2, middle, text=name, font=small, fill=ink)
-                left = right + px(6)
-            text = broken_up(plain_dates(row.text), font, max(px(60), width - left - px(4)))
-            ink = WARN_SEVERITY_FG["error"] if row.severity == "error" else theme.MUTED if row.severity == "info" else theme.INK
-            bottom = self._words(left, y + px(5), text, date_words(row.text) if row.days and self._on_days else "", ink) + px(5)
-            self.coords(paper, 0, y, width, bottom)
-            self._places.append((y, bottom))
-            y = bottom
-        if len(self.rows) > self.FIRST + 2:
-            more = "收合" if self._all else f"還有 {len(self.rows) - self.FIRST} 則，全部顯示"
-            self.create_rectangle(0, y, width, y + tall + px(10), outline="", fill=theme.SURFACE, tags=f"row{len(self._places)}")
-            self.create_text(px(4), y + px(5), text=more, anchor="nw", font=font, fill=theme.LINK)
-            self._places.append((y, y + tall + px(10)))
-            y += tall + px(10)
-        self.configure(height=int(y))
-
-    def _words(self, left: float, y: float, text: str, link: str, ink: str) -> float:
-        """寫一則警告，`link`（日期）用連結的顏色，看得出來可以點。回傳最下面的位置。"""
-        font = self._fonts.get(13)
-        if not link or link not in text:
-            return float(self.bbox(self.create_text(left, y, text=text, anchor="nw", font=font, fill=ink))[3])
-        done = False                                # 只有第一個是可以點的那一天
-        for line in text.split("\n"):
-            before, found, after = (line, "", "") if done else line.partition(link)
-            done, x = done or bool(found), left
-            for part, fill in ((before, ink), (found, theme.LINK), (after, ink)):
-                if part:
-                    self.create_text(x, y, text=part, anchor="nw", font=font, fill=fill)
-                    x += font.measure(part)
-            y += font.metrics("linespace")
-        return y
-
-    def _row_at(self, y: float) -> int:
-        return next((n for n, (top, bottom) in enumerate(self._places) if top <= y < bottom), -1)
-
-    def _clickable(self, n: int) -> bool:
-        shown = self._shown()
-        if not 0 <= n < len(self._places) or not shown:
-            return False
-        return n == len(shown) or bool(shown[n].days and self._on_days)
-
-    def _point(self, n: int) -> None:
-        if n != self._over:
-            self.itemconfigure(f"row{self._over}", fill=theme.SURFACE)
-            if self._clickable(n) or str(self.tk.call("focus")) == str(self):
-                self.itemconfigure(f"row{n}", fill=theme.HOVER)
-            self._over = n
-
-    def _hover(self, n: int) -> None:
-        self._point(n)
-        theme.hand(self, self._clickable(n))
-
-    def _press(self, n: int) -> None:
-        if not 0 <= n < len(self._places) or not self._clickable(n):
-            return
-        if n == len(self._shown()):
-            self._all = not self._all
-            self._draw()
-        elif self._on_days:
-            self._on_days(self._shown()[n].days)
 
 
 class SideColumn(ttk.Frame):

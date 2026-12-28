@@ -215,6 +215,25 @@ def _get_or_create_status_driver():
             return None
 
 
+def close_idle_status_driver() -> bool:
+    """十分鐘沒用就把隱形 Chrome 收掉（獨佔約 100 MB 以上）；主程式每 5 分鐘呼叫。回傳有沒有收。
+
+    以前只有「下一次查詢」時才檢查，一整天沒查就一直開著（使用者 2026-12-28「速度」）。
+    一次查詢最久 `_CLOCK_WORKER_MAX_AGE_SEC` 秒，遠比閒置時間短，不會收到正在用的。"""
+    import time as _t
+    pool = _status_driver_pool
+    with pool["lock"]:
+        driver = pool["driver"]
+        if driver is None or _t.time() - pool["last_used"] <= _STATUS_DRIVER_IDLE_TIMEOUT:
+            return False
+        pool["driver"] = None
+        pool["last_used"] = 0.0
+        pool["epoch"] += 1
+    logging.info("[O3] 打卡查詢用的 Chrome 閒置 %d 分鐘，先收掉", _STATUS_DRIVER_IDLE_TIMEOUT // 60)
+    _discard_status_driver(driver)
+    return True
+
+
 # 丟棄 driver 時 graceful quit 的寬限秒數;逾時依該 driver 的 chromedriver PID 砍行程樹
 # (正常 quit <2s;卡死才會走到砍樹)。
 _STATUS_DISCARD_QUIT_GRACE_SEC = 8

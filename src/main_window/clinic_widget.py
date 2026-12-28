@@ -18,9 +18,13 @@ from cmuh_common.paths import get_conf_path
 from cmuh_common.reg64_utils import reg64_slot_cn
 from cmuh_common.ui_messages import put_ui_message, UiToggleFloatingClinicMessage
 
+_SAVE_OPACITY_MS = 600
+
 
 class ClinicWidgetMixin:
     """由主程式的 `AutomationApp` 繼承；下面列的是它向主視窗借用的東西。"""
+
+    _opacity_save_id = ""
 
     if TYPE_CHECKING:
         _floating_error_streak: dict
@@ -191,9 +195,15 @@ class ClinicWidgetMixin:
             win = getattr(self, "floating_clinic_win", None)
             if win and win.exists():
                 win.set_opacity(float(self.floating_clinic_opacity.get()))
-            self._save_floating_clinic_settings()
+            if self._opacity_save_id:            # 拉的時候每一格都會來，停下來才存一次
+                self.root.after_cancel(self._opacity_save_id)
+            self._opacity_save_id = self.root.after(_SAVE_OPACITY_MS, self._save_opacity)
         except Exception:
             logging.debug("[門診小工具] 調整透明度失敗", exc_info=True)
+
+    def _save_opacity(self) -> None:
+        self._opacity_save_id = ""
+        self._save_floating_clinic_settings()
 
     def _collect_widget_room_status(self):
         """收集要餵給浮動視窗的各診間狀態:直接顯示輪詢到的「正在看診中的時段」

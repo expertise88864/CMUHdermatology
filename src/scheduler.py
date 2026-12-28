@@ -194,7 +194,7 @@ class ScheduleApp:
         self.storage = GitSyncStorage(
             os.path.join(get_settings_dir(), "roster"),
             on_sync_state=self._on_sync_state,
-            on_remote_change=self._on_remote_change)
+            on_remote_change=self._on_remote_change, commit_behind=True)
         self.service = RosterService(self.storage)
         # ★上次沒完成的結算,開程式就用月檔收斂★(外審排班 P2-01):
         #   跨檔寫入無法原子,所以順序選成「月檔先、帳本後」——中斷後帳本只會

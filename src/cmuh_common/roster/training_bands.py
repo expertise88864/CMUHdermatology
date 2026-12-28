@@ -4,6 +4,7 @@ from datetime import date
 from math import gcd
 from collections import Counter
 
+from .notes import note
 from .session_leave import on_leave
 from .solve_day import BIOPSY, STUDENT_SESSIONS, is_follow_slot
 
@@ -207,16 +208,23 @@ def training_warnings(inp, slots, scopes=("external", "family", "pgy")):
                     n = sum(d.isocalendar()[:2] == week for d, _ in follows)
                     low, target, high = inp.training.follow_band("pgy")
                     if (weeks.get(week) and n < target) or n > high:
-                        out.append(f"PGY {p} {week[0]}-W{week[1]:02d} 跟診 {n} 次（最低 {low}、目標 {target}、上限 {high}；請確認診間、請假與保留排班）")
+                        first = date.fromisocalendar(week[0], week[1], 1)
+                        kind = f"少於最低 {low} 次" if n < low else f"超過上限 {high} 次" if n > high else f" {n} 次，目標是 {target} 次"
+                        out.append(note(f"PGY {p} {week[0]}-W{week[1]:02d} 跟診 {n} 次（最低 {low}、目標 {target}、上限 {high}；請確認診間、請假與保留排班）",
+                                        "warn" if n < low or n > high else "info", f"PGY 一週跟診{kind}", p, f"{first.month}/{first.day} 那週"))
                 continue
             low, target, high = band(len(available), inp.training.follow_band(scope))
             n = len(follows)
             if n != target:
-                out.append(f"{label} {p} 全月跟診 {n} 次（可排 {len(available)} 時段；最低 {low}、目標 {target}、上限 {high}；請確認請假、容量與保留排班）")
+                out.append(note(f"{label} {p} 全月跟診 {n} 次（可排 {len(available)} 時段；最低 {low}、目標 {target}、上限 {high}；請確認請假、容量與保留排班）",
+                                "warn" if n < low or n > high else "info",
+                                f"{label}全月跟診" + ("少於最低" if n < low else "超過上限" if n > high else "比目標少" if n < target else "比目標多"),
+                                p, f"{n} 次，目標 {target} 次"))
             for half in (0, 1):
                 n = sum((d.day > 14) == bool(half) for d, _ in biopsy)
                 target = getattr(inp.training, f"{scope}_biopsy")
                 if n != target and any((d.day > 14) == bool(half)
                                   for d, _ in available_training_slots(inp, scope, p)):
-                    out.append(f"{label} {p} {'1–14 日' if half == 0 else '15 日至月底'} 切片室 {n} 次（目標 {target}；請確認開放時段、請假與保留排班）")
+                    out.append(note(f"{label} {p} {'1–14 日' if half == 0 else '15 日至月底'} 切片室 {n} 次（目標 {target}；請確認開放時段、請假與保留排班）",
+                                    "info" if n else "warn", f"{label}半個月切片 {n} 次，目標是 {target} 次", p, "下半月" if half else "上半月"))
     return out

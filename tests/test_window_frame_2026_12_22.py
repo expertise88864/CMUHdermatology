@@ -195,10 +195,19 @@ def test_a_branch_that_did_not_answer_is_named_and_asked_again():
     assert not window._unanswered_places() and not window._doctors_to_retry()
 
 
-def test_right_after_starting_nothing_claims_to_be_current():
+def test_right_after_starting_nothing_claims_to_be_current(tmp_path, monkeypatch):
+    monkeypatch.setattr(shell, "get_conf_path", lambda name: str(tmp_path / name))
     window = _Window()
     window._show_data_time()
     assert window.said["text"] == "還是上次的人數，更新中"
+    window = _Window(D甲=100, 乙=5, D丙=3000, D丁=60)
+    window._after_refresh()                                         # 記下每一位幾點查到的
+    shell.merged(str(tmp_path / shell._TIMES), dict).flush()
+    window = _Window()                                              # 重新打開程式
+    window._show_data_time()
+    when = time.localtime(time.time() - 3000 * 60)
+    assert window.said["text"] == f"{when.tm_mon}/{when.tm_mday} {time.strftime('%H:%M', when)} 的人數，更新中"
+    assert len(window._stale_doctors()) == 4                        # 只是寫出時間，還是舊資料
 
 
 def test_only_doctors_whose_update_failed_are_asked_again():
@@ -273,11 +282,12 @@ def test_the_doctor_panel_moves_when_the_window_changes_size(tk_root):
     window = tk.Toplevel(tk_root)
     app = _Frame(window)
     app._create_window_frame()
+    app._window_opened = True
     app.doctor_panel = DoctorPanel(app.notebook.master, app._shell_fonts, lambda: None)
     wide = app._shell_fonts.px(shell.PANEL_BESIDE)
 
     def at(width):
-        app._on_window_resized(SimpleNamespace(widget=window, width=width))
+        app._on_window_resized(SimpleNamespace(widget=window, width=width, height=900))
         return app.doctor_panel.winfo_manager()
 
     window.winfo_width = lambda: size[0]
@@ -295,6 +305,7 @@ def test_the_doctor_panel_moves_when_the_window_changes_size(tk_root):
 def _with_pages(tk_root, build):
     app = _Frame(tk.Toplevel(tk_root))
     app._create_window_frame()
+    app._window_opened = True
     waits = []
     app.root.after = lambda ms, call: waits.append(ms)              # 不等計時器，由測試一次一次呼叫
     for page in PAGES:
@@ -311,7 +322,10 @@ def test_slow_pages_are_built_one_by_one_while_nobody_uses_the_computer(tk_root,
     idle[0], app._subsystem_running = 60.0, True
     app._prepare_pages()
     assert not built                                                # 熱鍵在跑：也等
-    app._subsystem_running = False
+    app._subsystem_running, app._window_opened = False, False
+    app._prepare_pages()
+    assert not built                                                # 還縮在工作列：先建也沒有用
+    app._window_opened = True
     app._open_page(shell.PREPARED_PAGES[0])
     app._on_tab_changed(None)
     assert built == [shell.PREPARED_PAGES[0]]                       # 使用者自己先打開的，不會再建一次

@@ -207,6 +207,12 @@ def test_shift_biopsy_grid_on_start_change(root, tmp_path):
     assert "2026-08-03" not in g["b1"] and g["b1"]["2026-08-10"]["上午"] is True
 
 
+def _pick_first(tab, d, scope):
+    """點那一天，選名單裡的第一位。"""
+    tab._on_cell_left(d, scope)
+    tab._card.choices[0].act()
+
+
 def test_duty_tab_manual_edit_and_lock(root, tmp_path):
     svc = _svc(tmp_path)
     tab = CalendarDutyTab(root, svc, _app())
@@ -214,7 +220,9 @@ def test_duty_tab_manual_edit_and_lock(root, tmp_path):
     root.update()
 
     d = date(2026, 8, 3)                       # 週一
-    tab._on_cell_left(d, "r")                       # None → A（名單首位）
+    tab._on_cell_left(d, "r")
+    assert "2026-08-03" not in (svc.storage.load_month(YM).get("r_duty") or {})      # 只是列出名單，還沒有改
+    tab._card.choices[0].act()                      # None → A（名單首位）
     cell = svc.storage.load_month(YM)["r_duty"]["2026-08-03"]
     assert cell["person"] == "A" and cell["locked"] is False
 
@@ -322,7 +330,7 @@ def test_vs_row_edits_vs_scope_in_merged_tab(root, tmp_path):
     tab = CalendarDutyTab(root, svc, _app())
     tab.pack(fill="both", expand=True)
     root.update()
-    tab._on_cell_left(date(2026, 8, 3), "vs")
+    _pick_first(tab, date(2026, 8, 3), "vs")
     m = svc.storage.load_month(YM)
     assert m["vs_duty"]["2026-08-03"]["person"] == "D"
     assert "2026-08-03" not in (m.get("r_duty") or {})     # 一線不受影響
@@ -582,7 +590,7 @@ def test_brush_assigns_directly_and_toggles_off(root, tmp_path):
 
     tab._on_brush_pick("r", "B")                  # 取消筆刷
     assert tab._brush["r"] is None
-    tab._on_cell_left(d2, "r")                    # 回到輪換 → 名單首位 A
+    _pick_first(tab, d2, "r")                     # 回到名單 → 首位 A
     assert svc.storage.load_month(YM)["r_duty"]["2026-08-04"]["person"] == "A"
 
 
@@ -594,7 +602,7 @@ def test_brush_is_per_scope(root, tmp_path):
     root.update()
     tab._on_brush_pick("r", "B")
     assert tab._brush["vs"] is None
-    tab._on_cell_left(date(2026, 8, 5), "vs")     # VS 無筆刷 → 輪換到首位 D
+    _pick_first(tab, date(2026, 8, 5), "vs")      # VS 無筆刷 → 列名單，首位 D
     assert svc.storage.load_month(YM)["vs_duty"]["2026-08-05"]["person"] == "D"
 
 

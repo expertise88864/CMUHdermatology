@@ -74,11 +74,13 @@
 """
 from __future__ import annotations
 
+import logging
 import zlib
 from collections import Counter
 from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from typing import Any
 
 from cmuh_common.roster.model import (
     CLERK_COURSE_DAYS, STUDENT_SESSIONS, dedupe_codes, is_weekend,
@@ -898,6 +900,8 @@ class DaySolveInput:
     # [2026-12-03 使用者] 一位 PGY 月的時段工作表 {"週幾-時段": 照光|治療室};
     #   None = 沒設定(原行為)。見 `pgy_solo_code`。
     pgy_solo_tasks: "dict | None" = None
+    # [2026-12-28 使用者]「重排，盡量不動別人」：目前的班表。前面每一關一樣要做到最好，最後一關改成動到的人最少。
+    near: dict = field(default_factory=dict)
 
 
 def day_input_fingerprint(inp: "DaySolveInput") -> str:
@@ -1451,14 +1455,34 @@ def biopsy_quota_warnings(batches, counts, *, batch_more=(),
     return out, flagged
 
 
-def month_solve_day(inp: DaySolveInput, *, control=None) -> tuple:
+def month_solve_day(inp: DaySolveInput, *, control=None, found=None) -> tuple:
+    """排一個月。給了 `found` 就換幾種找法各排一次，每找到更好的一份就呼叫它，最後回傳最好的（見 `day_search.py`）。"""
     from .course_balance import finish_courses
     if control is not None:
         control.checkpoint("安排基本人力與請假")
     attendance = _month_solve_attendance(inp, control=control)
     if control is not None:
         control.checkpoint("基本人力安排完成")
-    return finish_courses(inp, *attendance, control=control)
+    if found is None:
+        return finish_courses(inp, *attendance, control=control)
+    from .day_search import STYLES, Search
+    best: Any = None
+    scores: tuple = ()
+    for style in STYLES:
+        search = Search(style, want_scores=True)
+        try:
+            made = finish_courses(inp, *attendance, control=control, search=search)
+        except ValueError:                       # 這一種找法排出不合規定的班表：有別份就用別份
+            if style == STYLES[-1] and best is None:
+                raise
+            logging.warning("[roster] %s 找法沒有排出可用的班表", style, exc_info=True)
+            continue
+        if best is None or search.scores and (not scores or search.scores < scores):
+            best, scores = made, search.scores
+            found(made)
+        if search.proven or not search.scores:   # 不可能更好，或沒有東西可以比
+            break
+    return best
 
 
 def _month_solve_attendance(inp: DaySolveInput, *, control=None) -> tuple:

@@ -11,8 +11,8 @@
       燈號歷史只是統計輔助資料。寫不出去（磁碟滿／防毒鎖檔）時必須吞掉 ——
       看診中的畫面更新不可以因為統計寫不進去就整條掛掉。
   ★`test_the_history_file_is_written_compact`★
-      這檔每次門診輪詢、每個診間寫一次（~220KB）。indent 一旦跑回來，
-      json.dump 從 ~1ms 變 ~6ms，而且是在 UI 執行緒上。
+      這檔 ~220KB，看診時每幾秒就會寫。indent 一旦跑回來，json.dump 從 ~1ms 變 ~6ms。
+      （2026-12-28 起先放記憶體、合併寫，見 `merged_json.py`。）
 """
 import json
 import os
@@ -24,6 +24,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common import clinic_store as cs  # noqa: E402
+from cmuh_common import merged_json  # noqa: E402
 
 
 @pytest.fixture
@@ -39,6 +40,7 @@ NOW = datetime(2026, 8, 5, 10, 30, 0)
 def test_a_sample_lands_in_the_history_file(conf):
     assert cs.save_light_sample("A1", "王醫師", "上午", "12",
                                 now=NOW, history_days=30) is True
+    merged_json.flush_all()
     data = json.loads((conf / cs.LIGHT_HISTORY_FILENAME).read_text(
         encoding="utf-8"))
     assert data, "歷史檔要真的寫出東西"
@@ -47,6 +49,7 @@ def test_a_sample_lands_in_the_history_file(conf):
 def test_the_history_file_is_written_compact(conf):
     """★這檔是純機器讀寫的大型快取★ 不可以帶縮排（每次輪詢每診間寫一次）。"""
     cs.save_light_sample("A1", "王醫師", "上午", "12", now=NOW, history_days=30)
+    merged_json.flush_all()
     raw = (conf / cs.LIGHT_HISTORY_FILENAME).read_text(encoding="utf-8")
     assert "\n" not in raw.strip(), "compact 序列化不該有換行"
     assert ", " not in raw and '": ' not in raw, "不該有縮排/空白分隔"
@@ -54,12 +57,26 @@ def test_the_history_file_is_written_compact(conf):
 
 def test_a_failed_write_does_not_break_the_clinic_flow(conf, monkeypatch,
                                                        caplog):
-    """★寫不出去不可以打斷看診★ 只記 debug、回 False，絕不往外拋。"""
+    """★寫不出去不可以打斷看診★ 絕不往外拋；內容留在記憶體，磁碟好了會補寫。"""
     def _boom(*a, **k):
         raise OSError(28, "磁碟空間不足")
-    monkeypatch.setattr(cs, "atomic_write_json", _boom)
-    assert cs.save_light_sample("A1", "王", "上午", "5",
-                                now=NOW, history_days=30) is False
+    with monkeypatch.context() as m:
+        m.setattr(merged_json, "atomic_write_json", _boom)
+        cs.save_light_sample("A1", "王", "上午", "5", now=NOW, history_days=30)
+        merged_json.flush_all()
+    assert not (conf / cs.LIGHT_HISTORY_FILENAME).exists()
+    merged_json.flush_all()
+    assert json.loads((conf / cs.LIGHT_HISTORY_FILENAME).read_text(encoding="utf-8"))
+
+
+def test_a_locked_history_is_not_replaced_by_an_empty_one(conf, monkeypatch):
+    """防毒或備份鎖住檔案的那一刻，以前會當成空的寫回去，歷史全部不見（2026-12-28）。"""
+    (conf / cs.LIGHT_HISTORY_FILENAME).write_text('{"舊的": []}', encoding="utf-8")
+    monkeypatch.setattr(merged_json, "safe_load_json_ex", lambda *a, **k: (None, "error"))
+    assert cs.save_light_sample("A1", "王", "上午", "5", now=NOW, history_days=30) is False
+    assert cs.hist_avg_light("A1", "王", "上午", now=NOW, history_days=30, window_minutes=20) == "—"
+    merged_json.flush_all()
+    assert json.loads((conf / cs.LIGHT_HISTORY_FILENAME).read_text(encoding="utf-8")) == {"舊的": []}
 
 
 @pytest.mark.parametrize("room,doc,light", [
@@ -80,8 +97,11 @@ def test_unusable_samples_never_touch_the_file(conf, monkeypatch,
     calls = []
     monkeypatch.setattr(cs, "atomic_write_json",
                         lambda *a, **k: calls.append(1))
+    monkeypatch.setattr(merged_json, "atomic_write_json",
+                        lambda *a, **k: calls.append(1))
     assert cs.save_light_sample(room, doc, "上午", light,
                                 now=NOW, history_days=30) is False
+    merged_json.flush_all()
     assert calls == [], "無效樣本不該碰檔案"
 
 

@@ -18,6 +18,7 @@ import os
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any, Optional
 
@@ -426,6 +427,51 @@ def save_clinic_counts(all_doctors_data: dict,
         logging.error("[O22] save_clinic_counts 失敗", exc_info=True)
         if _is_corruption_error(e):
             _reset_for_corruption("save_clinic_counts", e)
+
+
+_waiting: list[dict] = []
+_saving = False
+_waiting_lock = threading.Lock()
+
+
+def save_soon(all_doctors_data: dict, submit: Callable[[Callable[[], None]], Any]) -> None:
+    """在背景存：資料庫被別的程式鎖住時最多要等 10 秒，畫面不能跟著停。
+
+    `all_doctors_data` 要是一份快照。寫到一半又來新的，寫完接著寫最後那一份，不會排成一長串。"""
+    global _saving
+    with _waiting_lock:
+        _waiting[:] = [all_doctors_data]
+        if _saving:
+            return
+        _saving = True
+    try:
+        submit(_save_waiting).add_done_callback(_save_ended)
+    except Exception:
+        with _waiting_lock:
+            _saving = False
+        raise
+
+
+def _save_ended(future: Any) -> None:
+    """背景佇列滿了或要關程式了，這件工作根本沒做：下一次更新時要能再排。"""
+    global _saving
+    if future.cancelled() or future.exception() is not None:
+        with _waiting_lock:
+            _saving = False
+
+
+def _save_waiting() -> None:
+    global _saving
+    while True:
+        with _waiting_lock:
+            if not _waiting:
+                _saving = False
+                return
+            data = _waiting.pop()
+        try:
+            save_clinic_counts(data)
+        except Exception:
+            logging.exception("[O22] 背景儲存人數失敗")
 
 
 def vacuum_old_entries(*, older_than_days: int = 30) -> int:

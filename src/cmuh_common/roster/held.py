@@ -157,6 +157,7 @@ HELD_PEOPLE = "people"
 #: 局部重排(請假):請假者請假的那幾個半天全體可動;請假者本人其他日子可動
 #:   (只能補進空位 —— 其他人都固定,不會被擠掉);其餘全部固定。
 HELD_LOCAL = "local"
+HELD_NEAR = "near"           # 沒有固定誰，只是盡量不動（`DaySolveInput.near`）
 
 
 def _roster_codes(inp) -> set:
@@ -212,9 +213,20 @@ def held_from_spec(inp, day_slots: dict, mode: str, codes) -> tuple:
     return held, people
 
 
+def was_at(inp, d, session: str, code: str) -> str:
+    """`near` 裡這個人這半天在哪一格；沒有就是空的。"""
+    cells = ((inp.near or {}).get(d.isoformat()) or {}).get(session) or {}
+    return next((str(slot) for slot, people in cells.items() if code in (people or ())), "")
+
+
 def describe_changes(before: dict, after: dict) -> list:
     """逐人逐格的變動 → 人話清單(預覽用)。只列位置真的不同的人。"""
-    lines = []
+    return [f"{label} {p}：{was or '（無）'} → {now or '（無）'}" for label, p, was, now in moves(before, after)]
+
+
+def moves(before: dict, after: dict) -> list:
+    """每個人哪個半天從哪裡換到哪裡：（哪天哪個時段, 誰, 原本, 現在）；沒有位置是空的。"""
+    found = []
     keys = sorted({(iso, s) for table in (before or {}, after or {})
                    for iso, ss in table.items() if isinstance(ss, dict)
                    for s in ss if s in STUDENT_SESSIONS})
@@ -234,6 +246,5 @@ def describe_changes(before: dict, after: dict) -> list:
             label = f"{iso} {s}"
         for p in sorted(set(b) | set(a)):
             if sorted(b.get(p, [])) != sorted(a.get(p, [])):
-                lines.append(f"{label} {p}：{'、'.join(sorted(b.get(p, []))) or '（無）'}"
-                             f" → {'、'.join(sorted(a.get(p, []))) or '（無）'}")
-    return lines
+                found.append((label, p, "、".join(sorted(b.get(p, []))), "、".join(sorted(a.get(p, [])))))
+    return found

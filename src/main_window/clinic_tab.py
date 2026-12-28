@@ -59,7 +59,7 @@ from cmuh_common.clinic_store import (
     load_clinic_settings as _cs_load_clinic_settings,
     save_light_sample as _cs_save_light_sample,
 )
-from cmuh_common.config_io import load_json_dict, load_json_list, load_json_list_ex
+from cmuh_common.config_io import load_json_dict
 from cmuh_common.fetch_resilience import (
     _cache_age,
     _cache_get,
@@ -70,6 +70,7 @@ from cmuh_common.fetch_resilience import (
 )
 from cmuh_common.http_client import is_internal as _is_internal
 from cmuh_common.http_session_registry import _register_reg_session
+from cmuh_common.merged_json import merged
 from cmuh_common.paths import get_conf_path
 from cmuh_common.program_launcher import AUTOCLOCK, CONSULT_QUERY, DIAGNOSIS_MUTEX, SCHEDULER_MUTEX
 from cmuh_common.refresh_policy import (
@@ -272,7 +273,11 @@ class ClinicTabMixin:
 
     def _load_history_cache(self):
         file_path = get_conf_path('clinic_stats_history.json')
-        self.history_cache = load_json_list(file_path, [])
+        try:
+            self.history_cache = self._read_clinic_history(file_path)
+        except OSError:
+            logging.warning("統計紀錄暫時讀不到，平均時間先空著")
+            self.history_cache = []
         self._avg_history_cache = {}  # [優化] 歷史資料更新，清除計算快取
 
     def _load_clinic_dynamic_state_cache(self):
@@ -287,9 +292,9 @@ class ClinicTabMixin:
         payload = {
             "date": clinic_dynamic_today_str(),
             "saved_at": datetime.now().isoformat(timespec="seconds"),
-            "states": self._clinic_dynamic_state_cache,
+            "states": dict(self._clinic_dynamic_state_cache),
         }
-        _atomic_write_json(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), payload)
+        merged(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), dict).put(payload)
 
     def _clinic_dynamic_state_matches(self, state, room_code, time_code, doc_name=None, session_cn=None):
         return state_matches(
@@ -1617,12 +1622,12 @@ class ClinicTabMixin:
             # 這個檔原本無上限成長,常駐數月後每次更新線性變慢。
             history_data = _prune_history_rows(history_data, today=date.today())
 
-            try:
-                _atomic_write_json(file_path, history_data)
-                self.history_cache = history_data
-                self._avg_history_cache = {}
-            except Exception as e:
-                logging.error(f"儲存統計失敗: {e}")
+            file = merged(file_path, list)
+            file.put(history_data)
+            self.history_cache = history_data
+            self._avg_history_cache = {}
+            if file.failing:
+                logging.warning("統計紀錄寫不進硬碟，先留在記憶體，會再試")
 
     def reset_clinic_stats(self, room_index):
         """清除這位醫師的統計：這一診的平均時間與照光計數，以及近一個月的紀錄。關閉主程式前可以復原。"""
@@ -1673,10 +1678,7 @@ class ClinicTabMixin:
     @staticmethod
     def _read_clinic_history(path: str) -> list:
         """讀不到時丟出例外：當成空的寫回去，會把所有醫師的紀錄蓋掉。"""
-        history, status = load_json_list_ex(path, [])
-        if status == "error":
-            raise OSError("統計紀錄暫時讀不到")
-        return history
+        return merged(path, list).read()
 
     def restore_clinic_stats(self, cleared: dict[str, Any] | None = None) -> None:
         """復原 `cleared` 這一次的清除，沒有指定就是最近一次；清除之後新量到的會保留。"""
@@ -1701,8 +1703,8 @@ class ClinicTabMixin:
         self._show_notice(f"已復原 {cleared['doctor']} 的統計")
 
     def _write_clinic_history(self, path: str, history: list) -> None:
-        """呼叫時要握著 `_history_lock`。"""
-        _atomic_write_json(path, history)
+        """使用者按的，馬上寫；寫不進去會丟出例外。呼叫時要握著 `_history_lock`。"""
+        merged(path, list).put(history, now=True)
         self.history_cache = history
         self._avg_history_cache = {}
 

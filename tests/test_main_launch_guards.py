@@ -1110,10 +1110,10 @@ def test_menu_tree_dump_gated_once_per_session():
 def test_clinic_light_history_written_compact():
     """[r5] 大型純機器快取 clinic_light_history.json 用 compact(indent=None)序列化。
 
-    [2026-08-01 P2-06 第五刀(a)] 寫檔搬到 `cmuh_common/clinic_store.py`。
+    [2026-12-28] 寫檔搬到 `cmuh_common/merged_json.py`。
     """
-    store = ROOT / "src" / "cmuh_common" / "clinic_store.py"
-    src = _function_source(store, "save_light_sample")
+    store = ROOT / "src" / "cmuh_common" / "merged_json.py"
+    src = _function_source(store, "_write")
     assert 'indent=None, separators=(",", ":")' in src
 
 

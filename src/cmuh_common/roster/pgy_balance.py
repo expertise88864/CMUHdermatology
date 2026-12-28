@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from datetime import date
 
 from .held import is_held
+from .notes import note
 from .pgy_workload import availability_weights, workload_goals
 from .session_leave import on_leave
 from .solve_day import PHOTO, REST, TREATMENT, TWO_PGY_PHOTO_ONLY, is_follow_slot
@@ -237,7 +238,7 @@ def balance_pgy(inp, slots, log, warnings, *, control=None):
         for (_, _, _, _, variable), value in zip(choices, saved, strict=True):
             model.add_hint(variable, value)
     if not all_optimal:
-        warnings.append("PGY 次數平衡尚未證明最佳，保留已知最佳可行班表")
+        warnings.append(note("PGY 次數平衡尚未證明最佳，保留已知最佳可行班表", "info"))
     for (cells, room, index, p, _), selected in zip(choices, saved, strict=True):
         if selected:
             cells[room][index] = p
@@ -282,8 +283,8 @@ def balance_pgy(inp, slots, log, warnings, *, control=None):
                   - min(actual[p, kind] - shifts[p] for p in people))
         if (any(abs(actual[p, kind] - targets[p]) > 1 for p in people)
                 or spread > 1):
-            warnings.append(f"PGY {title}未完全平衡（請假、鎖定、必要人力與每週跟診優先）："
-                            + "、".join(f"{p} {actual[p, kind]} 次／目標 {targets[p]:.1f}" for p in people))
+            warnings.append(note(f"PGY {title}未完全平衡（請假、鎖定、必要人力與每週跟診優先）："
+                                 + "、".join(f"{p} {actual[p, kind]} 次／目標 {targets[p]:.1f}" for p in people), "info"))
         if kind not in ("photo", "necessary", "all"):
             continue
         for p in people:
@@ -302,4 +303,4 @@ def balance_pgy(inp, slots, log, warnings, *, control=None):
                 warnings.append(f"PGY {p} {title}減量目標未達：實排 {actual[p, kind]} 次，"
                                 f"調整後目標 {requested} 次；必要人力、鎖定與每週最低跟診優先")
     if uniform_adjustment:
-        warnings.append("PGY 全員設定相同照光調整：必要工作總人力固定，無法讓全員同時增減；仍盡量平均分配")
+        warnings.append(note("PGY 全員設定相同照光調整：必要工作總人力固定，無法讓全員同時增減；仍盡量平均分配", "info"))

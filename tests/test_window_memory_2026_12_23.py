@@ -45,7 +45,7 @@ def test_the_smallest_window_fits_every_screen(factor, monitors, size):
 class _Window(WindowMemoryMixin):
     def __init__(self):
         self.root, self.opened = SimpleNamespace(
-            minsize=lambda *size: setattr(self, "smallest", size),
+            minsize=lambda *size: setattr(self, "smallest", size), after_idle=lambda call: None,
             winfo_screenwidth=lambda: 1366, winfo_screenheight=lambda: 768), []
         self._shell_fonts = SimpleNamespace(factor=2.0)
 
@@ -88,6 +88,34 @@ def test_the_next_start_has_the_same_place_and_opens_the_overview(desk):
     window = _Window()
     window._restore_window()
     assert desk.put == [((100, 80, 1300, 900), True)] and window.opened == ["總覽"] and desk.default == 1
+
+
+def test_the_page_is_laid_out_at_the_last_size_before_the_window_opens(tk_root, desk):
+    """第一次點開時不用現排；打開以後回到平常的排法，跟著視窗變大變小（使用者 2026-12-28）。"""
+    import tkinter as tk
+    window = _Window()
+    window._shell_fonts.px = lambda size: size
+    outside = tk.Toplevel(tk_root)
+    outside.withdraw()
+    window.sidebar, content = tk.Frame(outside, width=200), tk.Canvas(outside)
+    window.notebook, sizes = tk.Frame(content), []
+    content.bind("<Configure>", lambda e: sizes.append((e.width, e.height)))
+    window.sidebar.grid(row=0, column=0, sticky="ns")
+    content.grid(row=0, column=1, sticky="nsew", padx=(0, 6), pady=6)
+    where = content.grid_info()
+    window._lay_out_hidden()
+    assert not window._hidden_layout                                # 第一次用，不知道多大：照舊
+    desk.file.write_text('{"inside": [1500, 900]}', encoding="utf-8")
+    window._lay_out_hidden()
+    tk_root.update()
+    assert sizes[-1] == (1500 - 200 - 6, 900 - 12)
+    window._restore_window()
+    assert content.grid_info() == where and window.sidebar.winfo_manager() == "grid" and not window._hidden_layout
+    window._lay_out_hidden()
+    assert not window._hidden_layout                                # 打開過就不再做
+    window._inside = 1600, 880
+    window._remember_window()
+    assert json.loads(desk.file.read_text(encoding="utf-8"))["inside"] == [1600, 880]
 
 
 def test_a_window_that_was_never_opened_keeps_what_was_saved(desk):

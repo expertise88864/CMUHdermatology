@@ -1,6 +1,7 @@
 """清除門診統計之後可以復原。"""
 import copy
 import json
+import os
 import threading
 import tkinter as tk
 
@@ -8,6 +9,7 @@ import pytest
 
 from cmuh_common.clinic_history import remove_doctor_history, restore_doctor_history, upsert_session_stat
 from cmuh_common.clinic_state import clear_statistics, new_clinic_tracker, restore_statistics
+from cmuh_common import merged_json
 from main_window import clinic_tab
 from main_window.clinic_tab import ClinicTabMixin
 
@@ -100,6 +102,7 @@ def page(tk_root, tmp_path, monkeypatch):
     history = [_row("2026/12/01"), _row("2026/12/02", "陳")]
     (tmp_path / "clinic_stats_history.json").write_text(json.dumps(history), encoding="utf-8")
     page = _Page(tk_root, history)
+    page.file = tmp_path / "clinic_stats_history.json"
     page.asked, page.errors, page.saved = [], [], lambda: json.loads(
         (tmp_path / "clinic_stats_history.json").read_text(encoding="utf-8"))
     monkeypatch.setattr(clinic_tab.messagebox, "askyesno", lambda _t, text, **_k: page.asked.append(text) or True)
@@ -125,9 +128,9 @@ def test_clear_then_undo_from_the_notice(page):
 def test_a_file_that_cannot_be_written_leaves_everything_as_it_was(page, monkeypatch):
     before, tracker = page.saved(), copy.deepcopy(page.clinic_trackers["101/1"])
 
-    def locked(*_a):
+    def locked(*_a, **_k):
         raise PermissionError("被鎖住")
-    monkeypatch.setattr(clinic_tab, "_atomic_write_json", locked)
+    monkeypatch.setattr(merged_json, "atomic_write_json", locked)
     page.reset_clinic_stats(0)
     assert page.errors == ["沒有清除"] and page.saved() == before
     assert page.clinic_trackers["101/1"] == tracker and not page._cleared_stats and not page.notices
@@ -137,7 +140,7 @@ def test_undo_can_be_tried_again_after_a_failed_write(page, monkeypatch):
     before = page.saved()
     page.reset_clinic_stats(0)
     with monkeypatch.context() as m:
-        m.setattr(clinic_tab, "_atomic_write_json", lambda *_a: (_ for _ in ()).throw(PermissionError("被鎖住")))
+        m.setattr(merged_json, "atomic_write_json", lambda *_a, **_k: (_ for _ in ()).throw(PermissionError("被鎖住")))
         page.restore_clinic_stats()
     assert page.errors == ["沒有復原"]
     page.restore_clinic_stats()
@@ -188,7 +191,8 @@ def test_undo_never_replaces_everything_when_the_file_cannot_be_read(page, monke
     page.reset_clinic_stats(0)
     after = page.saved()
     with monkeypatch.context() as m:
-        m.setattr(clinic_tab, "load_json_list_ex", lambda *_a: ([], "error"))
+        m.setattr(merged_json, "safe_load_json_ex", lambda *_a, **_k: (None, "error"))
+        os.utime(page.file, (1, 1))              # 檔案變過，要重新讀
         page.restore_clinic_stats()
         page.clinic_trackers["101/1"]["doc_name"] = "陳"
         page.reset_clinic_stats(0)

@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 from cmuh_common.roster.model import SolveContext, day_point
 from cmuh_common.roster.rules import (
-    ColorRule, DutyRangeRule, FixedWeekdayRule, WeekendRangeRule, collect_directives, split_block_runs,
+    ColorRule, DutyRangeRule, FixedWeekdayRule, Precheck, WeekendRangeRule, collect_directives, split_block_runs,
 )
 
 Duty = Mapping[date, str]
@@ -90,6 +90,12 @@ def problems(ctx: SolveContext, duty: Duty) -> list[Problem]:
             found += _counts(ctx, duty, directives)
     found += _long_runs(ctx, duty)
     return found
+
+
+def shape(ctx: SolveContext, duty: Duty) -> list[Precheck]:
+    """排好之後仍然存在的：班數太多太少、連值太多天、連兩個週末、不是固定值班的人。其他幾種 `quick_validate` 本來就會說。"""
+    kinds = ("many", "few", "weekends", "no weekend", "run", "colour", "fixed")
+    return [Precheck("warn", "manual_check", one.text) for one in (problems(ctx, duty) if any(duty.values()) else []) if one.key[0] in kinds]
 
 
 def _same_colour(ctx: SolveContext, duty: Duty) -> list[Problem]:
@@ -182,6 +188,38 @@ def unit(ctx: SolveContext, d: date) -> tuple[date, ...]:
             if d in run:
                 return tuple(run)
     return (d,)
+
+
+def same_hands(ctx: SolveContext, duty: Duty, day: date) -> tuple[date, ...]:
+    """這一天和一起換的日子；連休已經拆給不同人、或有幾天已經過去時，就只有這一天。"""
+    whole = unit(ctx, day)
+    cut = max(today() - timedelta(days=1), ctx.past_cutoff or date.min)
+    return whole if len({duty.get(x) for x in whole}) == 1 and not any(x <= cut for x in whole) else (day,)
+
+
+class Candidate(NamedTuple):
+    """這幾天改給 `person` 會怎樣。`before`、`after`：他這個月幾班。`gap`：和他最近的一班隔幾天，沒有別的班是 0。"""
+    person: str
+    problems: tuple[str, ...]
+    before: int
+    after: int
+    gap: int
+
+
+def people(ctx: SolveContext, before: Duty, days: tuple[date, ...]) -> list[Candidate]:
+    """這幾天可以改給誰：不會多出問題的在前面，其次看點數少的、離別的班遠的。"""
+    owner = {before.get(d) for d in days}
+    found = []
+    for m in ctx.members:
+        if owner == {m.id}:
+            continue
+        after = {**before, **dict.fromkeys(days, m.id)}
+        near = [abs((x - d).days) for x, who in {**ctx.prev_tail, **before}.items() if who == m.id and x not in days for d in days]
+        points = sum(day_point(d, ctx.holidays, ctx.params) for d in ctx.days if after.get(d) == m.id)
+        found.append((points, Candidate(m.id, tuple(new_problems(ctx, before, after)), sum(before.get(d) == m.id for d in ctx.days),
+                                        sum(after.get(d) == m.id for d in ctx.days), min(near, default=0))))
+    found.sort(key=lambda one: (len(one[1].problems), one[0], -(one[1].gap or 99)))
+    return [one for _points, one in found]
 
 
 def swaps(ctx: SolveContext, before: Duty, day: date, person: str = "") -> list[Swap]:

@@ -13,7 +13,8 @@ from cmuh_common import clock_settings_view
 from cmuh_common.roster.rules import Precheck
 from cmuh_common.roster.service import RosterService
 from cmuh_common.roster.storage import RosterStorage
-from cmuh_common.roster.ui.common import WARN_SEVERITY_FG, Warn, WarningList, days_in, plain_dates
+from cmuh_common.roster.ui.common import WARN_SEVERITY_FG, days_in, plain_dates
+from cmuh_common.roster.ui.warning_list import Warn, WarningList
 from cmuh_common.roster.ui.day_tab import DayScheduleTab
 from cmuh_common.roster.ui.duty import CalendarDutyTab
 from cmuh_common.roster.ui.settings import SettingsTab
@@ -284,7 +285,7 @@ def test_a_long_warning_can_be_read_in_full(warnings, tk_root):
     text = "這是一句很長、一行放不下的警告。" * 5
     warnings.fill([Warn(text, "error")], "沒有警告")
     tk_root.update()
-    (item,) = [i for i in warnings.find_all() if warnings.type(i) == "text"]
+    _head, item = [i for i in warnings.find_all() if warnings.type(i) == "text"]
     rows = warnings.itemcget(item, "text").split("\n")
     assert "".join(rows) == text and len(rows) > 2
     assert not any(row[0] in "，。、；）" for row in rows)          # 標點不放在一行的開頭
@@ -295,9 +296,13 @@ def test_a_long_warning_can_be_read_in_full(warnings, tk_root):
 
 
 def test_the_colour_tells_how_serious_a_warning_is(warnings):
-    warnings.fill([Warn(kind, kind) for kind in ("error", "warn", "info")], "沒有警告")
-    dots = [warnings.itemcget(i, "fill") for i in warnings.find_all() if warnings.type(i) == "oval"]
-    assert dots == [WARN_SEVERITY_FG[kind] for kind in ("error", "warn", "info")] and len(set(dots)) == 3
+    assert warnings.fill([Warn(kind, kind) for kind in ("info", "warn", "stop")], "沒有警告") == 2
+    heads = {warnings.itemcget(i, "text"): warnings.itemcget(i, "fill") for i in warnings.find_all() if warnings.type(i) == "text"}
+    assert heads["一定要改，不改不能定案　1"] == WARN_SEVERITY_FG["stop"]
+    assert heads["請看一下　1"] == WARN_SEVERITY_FG["warn"] and heads["只是告訴你　1　展開"] == WARN_SEVERITY_FG["info"]
+    assert list(heads) == ["一定要改，不改不能定案　1", "stop", "請看一下　1", "warn", "只是告訴你　1　展開"]
+    warnings._press(2)
+    assert _said(warnings)[-2:] == ["只是告訴你　1　收合", "info"]
 
 
 def test_warnings_that_block_come_first(tk_root, service, monkeypatch):
@@ -311,12 +316,14 @@ def test_warnings_that_block_come_first(tk_root, service, monkeypatch):
 
 
 def test_many_warnings_open_with_one_click(warnings):
-    warnings.fill([Warn(f"第 {n} 則") for n in range(12)], "沒有警告")
-    assert _said(warnings) == [*(f"第 {n} 則" for n in range(6)), "還有 6 則，全部顯示"]
-    warnings._press(6)
-    assert _said(warnings) == [*(f"第 {n} 則" for n in range(12)), "收合"]
-    warnings._press(12)
-    assert len(_said(warnings)) == 7 and warnings.pointed == []
+    warnings.fill([Warn(f"第 {n} 則") for n in range(16)], "沒有警告")
+    assert _said(warnings) == ["請看一下　16", *(f"第 {n} 則" for n in range(10)), "還有 6 則，全部顯示"]
+    warnings._press(10)
+    assert _said(warnings) == ["請看一下　16", *(f"第 {n} 則" for n in range(16)), "收合"]
+    warnings._press(16)
+    assert len(_said(warnings)) == 12 and warnings.pointed == []
+    warnings.fill([Warn(f"第 {n} 則", "stop") for n in range(16)], "沒有警告")
+    assert len(_said(warnings)) == 17                                   # 不改不能定案的一定全部列出來
 
 
 def test_a_warning_with_a_date_points_at_the_calendar(warnings):

@@ -1,0 +1,130 @@
+# -*- coding: utf-8 -*-
+"""常常更新的 JSON 檔：內容放在記憶體，隔幾秒才合併寫一次（使用者 2026-12-28「速度」）。
+
+門診燈號每一輪、每一間都要更新歷史和統計，以前每次都整個檔讀兩次、寫一次，用越久檔案越大。
+改成改記憶體裡的，`WAIT` 秒內的改動一起寫。突然斷電最多少這幾秒；正常關閉和重新開啟以前會先寫完（`flush_all`）。
+
+規則：
+- 交給 `put` 的內容之後不可以再改（要改就放一份新的），寫檔的執行緒才不會寫到改一半的東西。
+- 讀不到檔案（防毒、備份鎖住）和「沒有這個檔案」是兩回事：讀不到就丟 `OSError`，不能當成空的寫回去。
+- 寫不進去時留在記憶體，等一下再試；`failing` 讓呼叫的人知道。
+"""
+from __future__ import annotations
+
+import logging
+import os
+import threading
+from typing import Any
+
+from cmuh_common.atomic_io import atomic_write_json, safe_load_json_ex
+
+WAIT = 5.0
+RETRY = 30.0
+_NOTHING: Any = object()
+_files: dict[str, MergedJson] = {}
+_files_lock = threading.Lock()
+
+
+class MergedJson:
+    """一個檔案。`empty` 是檔案不存在或壞掉時的內容。"""
+
+    def __init__(self, path: str, empty: type[dict] | type[list]) -> None:
+        self.path, self._empty = path, empty
+        self._lock = threading.Lock()            # 只保護下面幾個欄位，寫檔時不拿著
+        self._writing = threading.Lock()         # 一次只有一個在寫，順序才不會顛倒
+        self._data: Any = _NOTHING
+        self._seen: tuple[int, int] | None = None
+        self._dirty = False
+        self._timer: threading.Timer | None = None
+        self.failing = False
+
+    def _stamp(self) -> tuple[int, int] | None:
+        try:
+            found = os.stat(self.path)
+        except OSError:
+            return None
+        return found.st_mtime_ns, found.st_size
+
+    def read(self) -> Any:
+        """現在的內容。別人改過檔案（還原設定）時重新讀；讀不到丟 `OSError`。"""
+        with self._lock:
+            stamp = self._stamp()
+            if self._data is _NOTHING or not self._dirty and stamp != self._seen:
+                data, status = safe_load_json_ex(self.path, default=None)
+                if status == "error":
+                    raise OSError(f"暫時讀不到 {os.path.basename(self.path)}")
+                self._data = data if isinstance(data, self._empty) else self._empty()
+                self._seen = stamp
+            return self._data
+
+    def put(self, data: Any, *, now: bool = False) -> None:
+        """換成新的內容。`now`：使用者正在等結果，馬上寫；寫不進去就恢復原狀並丟出例外。"""
+        with self._lock:
+            before, was_dirty = self._data, self._dirty
+            self._data, self._dirty = data, True
+            if not now:
+                self._plan(WAIT)
+                return
+        try:
+            self._write()
+        except Exception:
+            with self._lock:
+                if self._data is data:
+                    self._data, self._dirty = before, was_dirty
+            raise
+
+    def _plan(self, wait: float) -> None:
+        """呼叫時要握著 `_lock`。"""
+        if self._timer is None:
+            self._timer = threading.Timer(wait, self._due)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _due(self) -> None:
+        with self._lock:
+            self._timer = None
+        self.flush()
+
+    def flush(self) -> bool:
+        """有還沒寫的就寫。寫不進去回 False，等一下自己再試。"""
+        try:
+            self._write()
+        except Exception:  # noqa: BLE001 — 寫不進去不能影響看診畫面
+            logging.debug("[存檔] %s 寫不進去", os.path.basename(self.path), exc_info=True)
+            with self._lock:
+                self._plan(RETRY)
+            return False
+        return True
+
+    def _write(self) -> None:
+        with self._writing:
+            with self._lock:
+                if not self._dirty:
+                    return
+                data = self._data
+            try:
+                atomic_write_json(self.path, data, indent=None, separators=(",", ":"))
+            except Exception:
+                self.failing = True
+                raise
+            with self._lock:
+                self.failing = False
+                self._seen = self._stamp()
+                if self._data is data:           # 寫的時候又換過，就留給下一次
+                    self._dirty = False
+
+
+def merged(path: str, empty: type[dict] | type[list]) -> MergedJson:
+    """同一個路徑永遠是同一份。"""
+    with _files_lock:
+        if path not in _files:
+            _files[path] = MergedJson(path, empty)
+        return _files[path]
+
+
+def flush_all() -> None:
+    """關閉、重新開啟以前：還沒寫的全部寫完。"""
+    with _files_lock:
+        files = list(_files.values())
+    for one in files:
+        one.flush()

@@ -7,7 +7,8 @@ from collections import defaultdict
 from copy import deepcopy
 from datetime import date
 
-from .held import enforce_held, held_codes, held_conflicts, held_keys
+from .held import enforce_held, held_codes, held_conflicts, held_keys, was_at
+from .notes import note
 from .session_leave import on_leave
 from .solve_day import (
     BIOPSY, REST, STUDENT_SESSIONS, arbitration_order, day_owner_batch,
@@ -108,7 +109,12 @@ def _fixed_clerk_follows(inp, slots):
     return counts
 
 
-def add_external(inp, slots, log, warnings, *, control=None):
+def is_place(slot: str) -> str:
+    """格名換成求解用的兩種：跟診、切片；其他是空的。"""
+    return "" if not slot else "biopsy" if slot == BIOPSY else "follow" if is_follow_slot(slot) else ""
+
+
+def add_external(inp, slots, log, warnings, *, control=None, search=None):
     if control is not None:
         control.checkpoint("安排 Clerk／家醫科／外訓")
     original_slots = deepcopy(slots)
@@ -237,59 +243,39 @@ def add_external(inp, slots, log, warnings, *, control=None):
         for i in range(1, len(days)):
             spread_objective.append(deviation(
                 len(days) * sum(daily[:i]) - i * sum(daily), 10000, f"prefix/{p}/{days[i]}"))
-    solver = cp_model.CpSolver()
-    solver.parameters.num_search_workers = 1
-    solver.parameters.random_seed = 42
-    solver.parameters.linearization_level = 2
-    solver.parameters.max_deterministic_time = 10
     # Freeze each achieved priority objective before considering the next tier.
     # Joint minimums first, then ordered targets. Clerk's optional 11th clinic
     # uses capacity left after everyone's targets, never a PGY's weekly minimum.
+    near = {(d, s, p, kind): is_place(was_at(inp, d, s, p)) == kind for d, s, p, kind in choices} if inp.near else None
+    if near:                        # 盡量不動別人：最後一關不求平均，改成和目前的班表差最少
+        spread_objective = [1 - v if near[key] else v for key, v in choices.items()]
     phases = (*training_phases[:2], clerk_objective, *training_phases[2:],
               clerk_extra, spread_objective)
     # A measured cross-month fixture with prior Clerk credit regressed when
     # hinted, so keep the original search for courses with adjacent-month work.
     use_priority_hints = _use_priority_hints(inp)
-    saved = None
-    all_optimal = True
-    for index, objective in enumerate(phases):
-        if control is not None:
-            control.checkpoint(f"安排跟診與切片 {index + 1}/{len(phases)}")
-        expression = sum(objective)
-        model.minimize(expression)
-        status = control.solve(solver, model) if control is not None else solver.solve(model)
-        if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            all_optimal = False
-            break
-        saved = {key: solver.value(variable) for key, variable in choices.items()}
-        if status != cp_model.OPTIMAL:
-            all_optimal = False
-            break
-        model.add(expression == solver.value(expression))
-        # The just-proved assignment remains feasible after the priority is
-        # frozen. Offer it as a search hint to the next objective; hints do not
-        # change the feasible set or the lexicographic priority constraints.
-        if use_priority_hints:
-            model.clear_hints()
-            for variable in choices.values():
-                model.add_hint(variable, solver.value(variable))
+    from .day_search import Search, run_phases
+    saved, all_optimal = run_phases(model, phases, choices, search or Search(),
+                                    use_hints=use_priority_hints, control=control, near=near)
+    if search is not None and not search.proven:
+        log.append("有些關卡在時間內沒有證明「不可能更好」，這是目前找到最好的一份")
     if not all_optimal:
-        warnings.append("學員門診最佳化尚未證明最優，保留已知最佳可行班表")
+        warnings.append(note("學員門診最佳化尚未證明最優，保留已知最佳可行班表", "info"))
     if saved is None:
         slots.clear()
         slots.update(original_slots)
         return
     else:
-        for (d, s, p, kind), selected in saved.items():
-            if not selected:
-                continue
+        chosen = [key for key, selected in saved.items() if selected]
+        for d, s, p, kind in sorted(chosen, key=lambda one: not is_follow_slot(was_at(inp, *one[:3]) or REST)) if inp.near else chosen:
             cells = slots[d.isoformat()][s]
-            room = BIOPSY if kind == "biopsy" else next(
-                r for r in inp.grid[d][s] if len(cells.get(r, [])) < inp.capacity)
-            cells.setdefault(room, []).append(p)
+            rooms = [r for r in inp.grid[d][s] if len(cells.get(r, [])) < inp.capacity] if kind != "biopsy" else [BIOPSY]
+            room = was_at(inp, d, s, p) if inp.near else ""
+            cells.setdefault(room if room in rooms else rooms[0], []).append(p)
         restore_pgy_and_rest(inp, slots, originals)
-        from .follow_priority import spread_clerk_days
-        spread_clerk_days(inp, slots, control=control)
+        if not inp.near:
+            from .follow_priority import spread_clerk_days
+            spread_clerk_days(inp, slots, control=control)
     warnings.extend(family_requirement_warnings(inp, slots))
     for (bid, p), target in targets.items():
         actual = sum(p in ps for (d, ss) in originals
@@ -297,7 +283,8 @@ def add_external(inp, slots, log, warnings, *, control=None):
                      for r, ps in slots[d.isoformat()][ss].items() if is_follow_slot(r))
         desired = min(target, max(0, inp.training.clerk_target - fixed_clerk[bid, p]))
         if actual < desired:
-            warnings.append(f"Clerk {p}（{bid}）可調整跟診 {actual}/{desired} 次；先保障所有人的最低需求，再依 Clerk、家醫科、外訓、PGY 安排目標")
+            warnings.append(note(f"Clerk {p}（{bid}）可調整跟診 {actual}/{desired} 次；先保障所有人的最低需求，再依 Clerk、家醫科、外訓、PGY 安排目標",
+                                 "info", "Clerk 跟診沒有到目標", p, f"{actual} 次，目標 {desired} 次"))
     from .follow_priority import refresh_clerk_warnings
     refresh_clerk_warnings(inp, slots, warnings)
     from .training_bands import training_warnings
@@ -314,14 +301,15 @@ def balance_rooms(inp, slots, *, control=None):
     balance_clinics(inp, slots, control=control)
 
 
-def finish_courses(inp, slots, log, warnings, *, control=None):
+def finish_courses(inp, slots, log, warnings, *, control=None, search=None):
     slots, log, warnings = deepcopy(slots), list(log), list(warnings)
-    add_external(inp, slots, log, warnings, control=control)
+    add_external(inp, slots, log, warnings, control=control, search=search)
     from .pgy_balance import balance_pgy
     balance_pgy(inp, slots, log, warnings, control=control)
     if control is not None:
         control.checkpoint("平均分配診間")
-    balance_rooms(inp, slots, control=control)
+    if not inp.near:
+        balance_rooms(inp, slots, control=control)
     if control is not None:
         control.checkpoint("核對課程結果")
     from .pgy_solo import enforce_pgy_solo

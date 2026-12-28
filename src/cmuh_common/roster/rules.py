@@ -55,9 +55,11 @@ def rules_for(scope: str) -> list:
 
 @dataclass
 class Precheck:
-    severity: str   # "error" | "warn" | "info"
+    severity: str   # "stop"（不改不能定案）| "error" | "warn" | "info"
     rule_id: str
     msg: str
+    kind: str = ""                  # 一樣的在畫面上合成一列，下面寫 who
+    who: str = ""
 
 
 class Rule:
@@ -467,7 +469,7 @@ class ColorRule(Rule):
                     f"保守視為同色（禁止連值），請至設定頁匯入/校正行事曆週色"))
         if ctx.prev_last_weekend is None and ctx.blocks:
             checks.append(Precheck(
-                "warn", self.rule_id,
+                "info", self.rule_id,
                 "無上月「最後週末」資料 → 本月第一個週末不受跨月連週限制"))
         return checks
 

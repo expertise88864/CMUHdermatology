@@ -57,8 +57,13 @@ class GitSyncStorage(RosterStorage):
     def __init__(self, base_dir: str, remote_sync: bool = True,
                  push_debounce_sec: float = 3.0,
                  on_sync_state=None, on_remote_change=None,
-                 pull_interval_sec: float = 300.0):
+                 pull_interval_sec: float = 300.0, commit_behind: bool = False):
         super().__init__(base_dir)
+        # 每次 commit 要跑四個 git 指令，畫面會停 0.1–3 秒（2026-12-28 實測）→ 排班程式開 `commit_behind`：
+        # 檔案照樣當場寫好，commit 交給背景。關閉（flush）與交棒（quiesce_local）本來就會先 commit 完。
+        self._commit_behind = commit_behind
+        self._waiting: list[str] = []             # 寫好了、還沒 commit 的檔名（由 `_push_lock` 保護）
+        self._recording = False                   # 背景正在 commit
         self._remote_sync = remote_sync
         self._debounce = push_debounce_sec
         self._on_sync_state = on_sync_state
@@ -275,6 +280,8 @@ class GitSyncStorage(RosterStorage):
         # ★同一個道理(外審 2026-08-22 P2):本機還有沒 commit 的正典變更時,
         #   一次成功的 push/pull 不可以把狀態說成 ok —— 那次 push 推的是舊的
         #   HEAD,最新資料還躺在工作樹裡。守衛放在這個唯一的狀態出口。
+        if state == "ok" and getattr(self, "_waiting", None):
+            return                                # 剛存的還在排隊 commit，幾秒後的 push 會再回報
         if state == "ok" and getattr(self, "_uncommitted", ""):
             state, detail = "error", self._uncommitted_detail()
         self.sync_state = state
@@ -414,7 +421,7 @@ class GitSyncStorage(RosterStorage):
             if outermost:
                 names = self._local.deferred or []
                 self._local.deferred = None
-                if names and self._git_ok and self._remote_sync:
+                if names and self._git_ok and self._remote_sync and not self._left_behind(names):
                     # 已經離開 `_tree_lock` → 這裡拿 `_git_lock` 不會反序。
                     if self._git_lock.acquire(timeout=3.0):
                         try:
@@ -453,6 +460,8 @@ class GitSyncStorage(RosterStorage):
             #   (例如週期 pull),畫面就會在資料還沒 commit 時說「已同步」。
             self._uncommitted = f"{os.path.basename(path)}（尚未 commit）"
             return
+        if self._left_behind([os.path.basename(path)]):
+            return
         # 拿不到 git 鎖＝背景正在 push/pull：檔案已寫盤，這次先略過 commit，
         # 下次存檔的白名單 add 會補收；仍排一次 push 以免變更留在本機。
         if not self._git_lock.acquire(timeout=3.0):
@@ -471,6 +480,35 @@ class GitSyncStorage(RosterStorage):
         finally:
             self._git_lock.release()
         self._publish_uncommitted()
+
+    def _left_behind(self, names: "list[str]") -> bool:
+        """交給背景 commit；已經停止背景工作（關閉、交棒）時回 False，由呼叫端自己做。"""
+        with self._push_lock:
+            if not self._commit_behind or self._stop_evt.is_set():
+                return False
+            self._waiting.extend(names)
+            self._uncommitted = f"{'、'.join(sorted(set(names))[:5])}（尚未 commit）"
+            if self._recording:
+                return True
+            self._recording = True
+        threading.Thread(target=self._record_waiting, name="roster-git-commit", daemon=True).start()
+        return True
+
+    def _record_waiting(self) -> None:
+        while True:
+            with self._git_lock:
+                with self._push_lock:
+                    names, self._waiting = self._waiting, []
+                    # 停止之後不可以再碰 repo（可能已經是新行程的）；那些檔案由 quiesce／flush commit。
+                    if not names or self._stop_evt.is_set():
+                        self._recording = False
+                        return
+                try:
+                    self._commit("、".join(sorted(set(names))[:5]))
+                except Exception:
+                    logging.exception("[roster.gitsync] 背景 commit 失敗（檔案已寫盤，送出前會再補收）")
+                self._schedule_push()
+            self._publish_uncommitted()
 
     def _commit(self, label: str) -> bool:
         """本地 commit（呼叫端須持 _git_lock）+ ★commit 之後回頭量工作樹★。

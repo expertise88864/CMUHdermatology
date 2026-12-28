@@ -27,6 +27,7 @@ from cmuh_common.roster import ORTOOLS_PINNED_VERSION
 from cmuh_common.roster.day_explanation import format_day_explanation
 from cmuh_common.roster.day_diagnostics import format_day_feasibility
 from cmuh_common.roster.model import ClerkBatch, batches_covering, month_dates
+from cmuh_common.roster.notes import Note
 from cmuh_common.roster.solve_control import DaySolveControl, DaySolveStopped
 from cmuh_common.roster.training_params import TrainingParamsError
 from cmuh_common.roster.solve_day import (
@@ -34,11 +35,14 @@ from cmuh_common.roster.solve_day import (
     day_owner_batch,
 )
 from cmuh_common.roster.ui.common import (
-    OVR_STYLE, MenuItem, MonthSelector, SideColumn, StatusBar, Warn, WarningList, alarms, archive_finalize_pdf_async,
+    OVR_STYLE, MenuItem, MonthSelector, SideColumn, StatusBar, archive_finalize_pdf_async,
     calendar_matrix, days_in, fit_rows, guard_write, menu_button, right_click_menu,
 )
 from cmuh_common.roster.ui.month_board import Day, Line, MonthBoard, Tag, day_card
-from cmuh_common.roster.held import HELD_LOCAL, HELD_PEOPLE
+from cmuh_common.roster.ui.result_window import ResultWindow
+from cmuh_common.roster.ui.warning_list import Warn, WarningList, alarms, merged
+from cmuh_common.roster.held import HELD_LOCAL, HELD_NEAR, HELD_PEOPLE
+from cmuh_common.roster.result_tables import day_tables
 from cmuh_common.roster.service import HeldSpec
 from cmuh_common.roster.ui.duty import LeaveEditor
 from cmuh_common.roster.ui.doctor_follow import DoctorFollowStats
@@ -125,7 +129,8 @@ class DayScheduleTab(ttk.Frame):
         self.service = service
         self.app = app
         self._finalized = False
-        self._day_solving = False
+        self._day_solving = self._taking = False
+        self._found: list = []
         self._day_control = None
         self._day_poll_id = None
         self._view_mode = "cal"
@@ -162,12 +167,13 @@ class DayScheduleTab(ttk.Frame):
             return self._buttons.add(ttk.Button(self._buttons, text=text, command=command, **options))
 
         self._auto_btn = button("自動排班", self._on_auto, style="Primary.TButton")
+        self._take_btn = button("就用這一份", self._take_best, style="Primary.TButton")        # 有第一份以後才出現
         self._cancel_btn = button("取消排班", self._cancel_day_solve, state="disabled")      # 排班時才出現
         # [2026-11-10 使用者] 人員固定的兩種排法(見 ui/held_dialog.py)
         again = self._buttons.add(menu_button(self._buttons, "重排", (
-            ("只排未鎖定人員…", self._on_held_people), ("局部重排（請假）…", self._on_held_local),
+            ("盡量不動別人", self._on_near), ("只排未鎖定人員…", self._on_held_people), ("局部重排（請假）…", self._on_held_local),
             ("清除未鎖定", self._on_clear))))
-        self._people_btn, self._local_btn, self._clear_btn = (MenuItem(again, n) for n in range(3))
+        self._near_btn, self._people_btn, self._local_btn, self._clear_btn = (MenuItem(again, n) for n in range(4))
         # [2026-11-13 使用者] 排錯之後回到先前排好的版本(見 undo.py)
         self._undo_btn = button("復原排班…", self._on_undo)
         button("報告/警告", self._on_report)
@@ -206,7 +212,8 @@ class DayScheduleTab(ttk.Frame):
                   style="Note.TLabel"), before=6)
 
     def _show_buttons(self) -> None:
-        """現在用得到的按鈕才出現：排班中是「取消排班」，看列表時才有「鎖定/解鎖選取」。"""
+        """現在用得到的按鈕才出現：排班中是「取消排班」和「就用這一份」，看列表時才有「鎖定/解鎖選取」。"""
+        self._buttons.show(self._take_btn, self._day_solving and bool(self._found) and not self._taking)
         self._buttons.show(self._auto_btn, not self._day_solving)
         self._buttons.show(self._cancel_btn, self._day_solving)
         self._buttons.show(self._lock_btn, self._view_mode == "list")
@@ -305,11 +312,11 @@ class DayScheduleTab(ttk.Frame):
         #   同梯次數一致(配額用完就留空),不是「有排到就好」。
         section(side, "Clerk 整梯兩週", "每梯（跨月合併計）切片次數應一致；紅底＝未排到或少於同梯其他人。")
         self._stats_clerk = table((
-            ("c", "代號", 78), ("available", "可參與", 52), ("band", "低/目/高", 70), ("b", "切片", 44),
+            ("c", "代號", 78), ("available", "能來", 44), ("band", "最少/目標/最多", 104), ("b", "切片", 44),
             ("f", "跟診", 44), ("weekly", "每週", 60), ("doctor", "醫師數", 50), ("r", "放假", 44)))
         self._stats_clerk.tag_configure("hdr", background=theme.HOVER)
         self._stats_clerk.tag_configure("miss", background=theme.STOPPED.fill, foreground=theme.STOPPED.ink)
-        ttk.Button(side, text="排班前／後需求與席位診斷…", command=self._on_explanation).pack(
+        ttk.Button(side, text="為什麼排不滿…", command=self._on_explanation).pack(
             anchor="w", pady=(px(self, 10), 0))
 
     # ── 資料 → 畫面 ──────────────────────────────────────────────────────
@@ -426,7 +433,7 @@ class DayScheduleTab(ttk.Frame):
             messagebox.showerror("統計失敗", str(exc), parent=self)
             return
         win = tk.Toplevel(self)
-        win.title(f"需求與席位診斷 · {self.app.ym}")
+        win.title(f"為什麼排不滿 · {self.app.ym}")
         display = tk.Text(win, wrap="word", width=96, height=30)
         display.insert("1.0", format_day_explanation(analysis["explanation"])
                        + "\n\n" + format_day_feasibility(analysis["diagnostics"]))
@@ -435,9 +442,9 @@ class DayScheduleTab(ttk.Frame):
         ttk.Button(win, text="關閉", command=win.destroy).pack(pady=(0, 6))
 
     def _refresh_warnings(self, warnings) -> None:
-        self._side.count(len(warnings))
-        found = [Warn(w, days=days_in(w, self.app.ym)) for w in warnings]
-        self._warnings.fill(found, "沒有警告")
+        found = [Warn(w, days=days_in(w, self.app.ym), **({"severity": w.level, "kind": w.kind, "who": w.who, "when": w.when} if isinstance(w, Note) else {}))
+                 for w in warnings]
+        self._side.count(self._warnings.fill(found, "沒有警告"))
         self._alarms = alarms(found)
         self._side.area.follow_wheel()
 
@@ -506,6 +513,15 @@ class DayScheduleTab(ttk.Frame):
         if self._selector.ym != self.app.ym:
             self._selector.set_ym(self.app.ym)
         self.refresh()
+
+    def _on_near(self) -> None:
+        """名單、請假或診間改了以後重新排：每個人的次數一樣排到最好，但是盡量留在原來的位置（使用者 2026-12-28）。"""
+        if self._finalized or self._day_solving:
+            return
+        if not self.service.storage.load_month(self.app.ym).get("day_slots"):
+            messagebox.showinfo("盡量不動別人", "這個月還沒有排過班，請按「自動排班」。", parent=self)
+            return
+        self._on_auto(held=HeldSpec(HELD_NEAR, ()))
 
     def _on_held_people(self) -> None:
         """只排未鎖定人員:勾選要鎖定的人(存在該月份),儲存並排班才生效。"""
@@ -612,6 +628,14 @@ class DayScheduleTab(ttk.Frame):
         else:
             self._solve_day_async(held)
 
+    def _take_best(self) -> None:
+        """不等了，用目前找到最好的一份；一樣先看預覽，按「套用」才會存。"""
+        if self._day_solving and self._found and self._day_control is not None:
+            self._taking = True
+            self._day_control.cancel("改用目前這一份")
+            self._cancel_btn.config(state="disabled")
+            self._show_buttons()
+
     def _cancel_day_solve(self, reason: str = "已取消") -> None:
         if self._day_solving and self._day_control is not None:
             self._day_control.cancel(reason)
@@ -626,10 +650,12 @@ class DayScheduleTab(ttk.Frame):
         self._day_control = control
         self._day_solving = True
         self._auto_btn.config(state="disabled")
-        self._people_btn.config(state="disabled")
-        self._local_btn.config(state="disabled")
+        for again in (self._near_btn, self._people_btn, self._local_btn):
+            again.config(state="disabled")
         self._undo_btn.config(state="disabled")
         self._cancel_btn.config(state="normal")
+        found = self._found = []                 # 找到的班表，越後面越好；求解的執行緒只會往後加
+        self._taking = False
         self._show_buttons()
         self._status.set("排班準備中；可按「取消排班」")
         result = {}
@@ -641,16 +667,24 @@ class DayScheduleTab(ttk.Frame):
                 control.checkpoint("載入並求解排班")
                 # 一般排班的呼叫方式不變;只有固定模式才帶 held。
                 solved = self.service.run_day_solve(
-                    ym, today=solve_today, control=control,
+                    ym, today=solve_today, control=control, found=found.append,
                     **({"held": held} if held is not None else {}))
                 control.checkpoint("檢查結果是否仍是目前資料")
+            except DaySolveStopped as e:
+                if not found or not (self._taking or control.timed_out):
+                    result["stopped"] = str(e)
+                    return
+                solved = found[-1]               # 按了「就用這一份」，或時間到了：手上這份照樣能用
+            except (Exception, SystemExit) as e:
+                logging.exception("[roster.ui] 日排班失敗")
+                result["error"] = str(e) or "排班引擎安裝已取消或失敗"
+                return
+            try:
                 result["current"] = (
                     solve_today == date.today()
                     and self.service.day_solution_is_current(
                         ym, solved, today=solve_today))
                 result["res"] = solved
-            except DaySolveStopped as e:
-                result["stopped"] = str(e)
             except (Exception, SystemExit) as e:
                 logging.exception("[roster.ui] 日排班失敗")
                 result["error"] = str(e) or "排班引擎安裝已取消或失敗"
@@ -662,10 +696,14 @@ class DayScheduleTab(ttk.Frame):
             if not self.winfo_exists():
                 return
             if time.monotonic() >= control.deadline and not control.cancelled:
+                control.time_out()
                 self._cancel_day_solve("排班超過時間上限")
             if worker.is_alive():
+                if found:
+                    self._show_buttons()         # 第一份出來了：多一個「就用這一份」
                 if not control.cancelled:
-                    self._status.set(f"排班中：{control.stage}；可按「取消排班」")
+                    self._status.set("班表已經排好，正在找更平均的排法；不想等可以按「就用這一份」" if found
+                                     else f"排班中：{control.stage}；可按「取消排班」")
                 self._day_poll_id = self.after(100, poll)
                 return
             self._day_poll_id = None
@@ -673,10 +711,10 @@ class DayScheduleTab(ttk.Frame):
             self._day_control = None
             self._show_buttons()
             self._auto_btn.config(state="disabled" if self._finalized else "normal")
-            for _b in (self._people_btn, self._local_btn, self._undo_btn):
+            for _b in (self._near_btn, self._people_btn, self._local_btn, self._undo_btn):
                 _b.config(state="disabled" if self._finalized else "normal")
             self._cancel_btn.config(state="disabled")
-            if control.cancelled or "stopped" in result:
+            if "stopped" in result or control.cancelled and not (self._taking or control.timed_out):
                 self._status.set(f"排班已停止：{control.reason or result.get('stopped', '')}")
                 return
             if "error" in result:
@@ -729,17 +767,7 @@ class DayScheduleTab(ttk.Frame):
             logging.exception("[roster.ui] 無法重算排班預覽與統計")
             messagebox.showerror("預覽失敗", f"無法核對鎖定時段與統計：\n{exc}", parent=self)
             return
-        win = tk.Toplevel(self)
-        win.title(f"日排班預覽 · {_TITLE} · {self.app.ym}")
-        win.transient(self)
-        txt = tk.Text(win, wrap="none", width=70, height=28, font=("Consolas", 10))
-        txt.insert("1.0", report)
-        txt.config(state="disabled")
-        txt.pack(fill="both", expand=True, padx=6, pady=6)
-        bar = ttk.Frame(win)
-        bar.pack(fill="x", pady=(0, 6))
-
-        def apply():
+        def apply(win):
             try:
                 # 落地時一併存下當下報告，供「報告」鈕顯示（與畫面/存檔一致）
                 # [RS-32] 套用當下的 today:跨日才按套用 → 指紋不符 → 重排。
@@ -766,9 +794,17 @@ class DayScheduleTab(ttk.Frame):
             self._refresh_warnings(merged)
             self._board.mark(self._alarms)
             self._show_view("cal")   # [2026-07-23 使用者] 套用後直接顯示月曆總覽
-        ttk.Button(bar, text="套用", command=apply).pack(side="right", padx=6)
-        ttk.Button(bar, text="取消", command=win.destroy).pack(side="right")
-        win.grab_set()
+        said, tables = day_tables(analysis["explanation"], analysis["moves"], self._to_look_at(warnings))
+        if analysis["moves"] and res.held is None:
+            said += "想少動一點，可以改按「重排」裡的「盡量不動別人」。"
+        ResultWindow(self, f"{int(self.app.ym[5:])} 月學員排班排好了，還沒有套用", said, tables, report, apply).grab_set()
+
+    @staticmethod
+    def _to_look_at(warnings) -> list[str]:
+        """要看一下的，同一類的寫成一句；跟診和切片的次數已經在「次數不對的人」裡。"""
+        rows = merged([Warn(w, w.level, kind=w.kind, who=w.who, when=w.when) if isinstance(w, Note) else Warn(w)
+                       for w in warnings if not (isinstance(w, Note) and w.level == "info") and not ("跟診" in w and "最低" in w or "切片室" in w and ("目標" in w or "輪不到" in w))])
+        return [row.text + (f"：{row.more}" if row.more else "") for row in rows]
 
     def _set_lock_session(self, d: date, session: str, want: bool) -> None:
         """把某(日,時段)設成鎖定/解鎖。解鎖一律允許；只有「要新鎖定空時段」才擋
@@ -1217,16 +1253,12 @@ class DayScheduleTab(ttk.Frame):
         #   標明它與現況的關係(外審 2026-08-22 P1-03)。
         try:
             text = self.service.report_for_display("day", self.app.ym)
+            now = self.service.day_current_course_stats(self.app.ym, today=date.today())
+            said, tables = day_tables(now["explanation"], None, self._to_look_at(self.service.quick_validate_day(self.app.ym)))
         except Exception as exc:  # noqa: BLE001
             messagebox.showerror("報告失敗", f"無法核對目前班表：\n{exc}", parent=self)
             return
-        win = tk.Toplevel(self)
-        win.title(f"{_TITLE} 報告/警告 · {self.app.ym}")
-        t = tk.Text(win, wrap="none", width=70, height=30, font=("Consolas", 10))
-        t.insert("1.0", text)
-        t.config(state="disabled")
-        t.pack(fill="both", expand=True, padx=6, pady=6)
-        ttk.Button(win, text="關閉", command=win.destroy).pack(pady=(0, 6))
+        ResultWindow(self, f"{int(self.app.ym[5:])} 月學員排班的結果", said, tables, text)
 
     def _day(self, d: date, sessions: dict, holidays) -> Day:
         """[2026-07-23 使用者美化] 一天的格子：早、午之間一條細線，各列是工作與人名。
@@ -1348,11 +1380,11 @@ class DayScheduleTab(ttk.Frame):
 
     def _apply_finalized_state(self) -> None:
         state = "disabled" if self._finalized else "normal"
-        for w in (self._auto_btn, self._people_btn, self._local_btn,
+        for w in (self._auto_btn, self._near_btn, self._people_btn, self._local_btn,
                   self._clear_btn, self._undo_btn, self._lock_btn, *self._edit_btns):
             w.config(state=state)
         if self._day_solving:
-            for w in (self._auto_btn, self._people_btn, self._local_btn,
+            for w in (self._auto_btn, self._near_btn, self._people_btn, self._local_btn,
                       self._undo_btn):
                 w.config(state="disabled")
         if self._page_var.get() == "doctors":

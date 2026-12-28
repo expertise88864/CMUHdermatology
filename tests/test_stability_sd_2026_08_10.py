@@ -164,7 +164,7 @@ class TestHistoryRetention:
                     n.name == "_save_clinic_session_stat":
                 seg = ast.get_source_segment(text, n) or ""
                 i_prune = seg.index("_prune_history_rows")
-                i_write = seg.index("_atomic_write_json")
+                i_write = seg.index("file.put(")
                 assert i_prune < i_write, "保留期套在寫回之後(等於沒套)"
                 return
         raise AssertionError("找不到 _save_clinic_session_stat")

@@ -1,0 +1,150 @@
+"""打開程式、第一次打開視窗、背景存檔（使用者 2026-12-28「速度」）。"""
+import sys
+import threading
+import tkinter as tk
+from concurrent.futures import Future
+from types import SimpleNamespace
+
+import pytest
+
+from _main_sources import SRC
+from cmuh_common import clock_status, platform_win, sqlite_cache
+from cmuh_common.bounded_executor import RejectedExecutionError
+from main_window import clinic_widget
+
+
+# ── 是誰打開的 ───────────────────────────────────────────────────────
+@pytest.mark.parametrize("parent, by_task", [("svchost.exe", True), ("taskeng.exe", True), ("explorer.exe", False), ("python.exe", False), (None, False)])
+def test_automatic_start_is_told_apart_from_a_double_click(monkeypatch, parent, by_task):
+    import psutil
+    who = None if parent is None else SimpleNamespace(name=lambda: parent)
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: who))
+    assert platform_win.started_by_task() is by_task
+
+
+def test_not_knowing_who_opened_it_is_not_an_error(monkeypatch):
+    import psutil
+
+    def denied():
+        raise psutil.AccessDenied()
+    monkeypatch.setattr(psutil, "Process", denied)
+    assert platform_win.started_by_task() is False and platform_win.process_age() == 0.0
+
+
+def test_only_a_double_click_opens_the_window():
+    """開機自動啟動、背景重啟都照舊縮在工作列；換成系統管理員的那個程序也要記得。"""
+    text = (SRC / "main.py").read_text(encoding="utf-8")
+    start = text[text.index('if __name__ == "__main__":'):]
+    assert start.index('sys.argv.append("--by-task")') < start.index("    run_as_admin()")
+    opened = start.index("main_root.after(260, main_root.deiconify)")
+    assert 'if not _start_background and "--by-task" not in sys.argv:' in start[opened - 120:opened]
+    assert start.index("main_root.iconify()") < opened              # 先縮著排好，再打開
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 的視窗")
+def test_a_second_double_click_brings_the_window_up(tk_root):
+    name = "測試用的視窗 v1"
+    assert not platform_win.bring_up_window("沒有這個視窗 v")
+    window = tk.Toplevel(tk_root)
+    window.title(name)
+    window.iconify()
+    window.update()
+    assert platform_win.bring_up_window("測試用的視窗 v")
+    for _ in range(50):
+        window.update()
+        if window.state() == "normal":
+            break
+        window.after(10)
+    assert window.state() == "normal"
+
+
+# ── 人數在背景存 ─────────────────────────────────────────────────────
+@pytest.fixture
+def saved(monkeypatch):
+    done = []
+    monkeypatch.setattr(sqlite_cache, "_saving", False)
+    monkeypatch.setattr(sqlite_cache, "_waiting", [])
+    monkeypatch.setattr(sqlite_cache, "save_clinic_counts", done.append)
+    return done
+
+
+def test_only_the_newest_numbers_are_saved(saved):
+    jobs = []
+
+    def submit(job):
+        jobs.append(job)
+        return Future()
+    for number in range(5):
+        sqlite_cache.save_soon({"第": number}, submit)
+    assert len(jobs) == 1 and not saved                             # 畫面不等硬碟
+    jobs.pop()()
+    assert saved == [{"第": 4}]
+    sqlite_cache.save_soon({"第": 9}, submit)
+    jobs.pop()()
+    assert saved[-1] == {"第": 9}
+
+
+@pytest.mark.parametrize("how", ["full", "cancelled", "closed"])
+def test_a_job_that_never_ran_does_not_stop_later_saves(saved, how):
+    def refuse(_job):
+        future: Future = Future()
+        if how == "closed":
+            raise RuntimeError("cannot schedule new futures after shutdown")
+        if how == "full":
+            future.set_exception(RejectedExecutionError("滿了"))
+        else:
+            future.cancel()
+        return future
+    if how == "closed":
+        with pytest.raises(RuntimeError):
+            sqlite_cache.save_soon({"第": 1}, refuse)
+    else:
+        sqlite_cache.save_soon({"第": 1}, refuse)
+
+    def run(job):
+        job()
+        future: Future = Future()
+        future.set_result(None)
+        return future
+    sqlite_cache.save_soon({"第": 2}, run)
+    assert saved == [{"第": 2}]
+
+
+def test_one_failed_save_does_not_stop_the_next(saved, monkeypatch):
+    def broken(_data):
+        raise OSError("壞了")
+    monkeypatch.setattr(sqlite_cache, "save_clinic_counts", broken)
+
+    def run(job):
+        job()
+        return Future()
+    sqlite_cache.save_soon({}, run)
+    assert not sqlite_cache._saving
+
+
+# ── 不用的 Chrome ────────────────────────────────────────────────────
+@pytest.mark.parametrize("idle, closed", [(30, False), (clock_status._STATUS_DRIVER_IDLE_TIMEOUT + 5, True), (-50, False)])
+def test_an_unused_browser_is_closed(monkeypatch, idle, closed):
+    import time
+    thrown = []
+    pool = {"lock": threading.Lock(), "driver": "chrome", "last_used": time.time() - idle, "epoch": 3}
+    monkeypatch.setattr(clock_status, "_status_driver_pool", pool)
+    monkeypatch.setattr(clock_status, "_discard_status_driver", thrown.append)
+    assert clock_status.close_idle_status_driver() is closed
+    assert thrown == (["chrome"] if closed else []) and (pool["driver"] is None) is closed
+    assert clock_status.close_idle_status_driver() is False
+
+
+# ── 透明度 ───────────────────────────────────────────────────────────
+def test_dragging_the_opacity_saves_once(tk_root, monkeypatch):
+    monkeypatch.setattr(clinic_widget, "_SAVE_OPACITY_MS", 30)
+    page, saves = clinic_widget.ClinicWidgetMixin(), []
+    page.root, page.floating_clinic_opacity, page.floating_clinic_win = tk_root, tk.DoubleVar(tk_root, 0.8), None
+    page._save_floating_clinic_settings = lambda: saves.append(1)
+    for _ in range(20):
+        page._set_floating_clinic_opacity()
+    assert not saves
+    done = tk.BooleanVar(tk_root, False)
+    tk_root.after(80, lambda: done.set(True))
+    tk_root.wait_variable(done)
+    assert saves == [1]

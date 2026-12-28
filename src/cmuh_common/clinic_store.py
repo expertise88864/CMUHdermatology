@@ -10,12 +10,13 @@
 
 【★寫回失敗不可以打斷臨床流程★】
 燈號歷史只是統計用的輔助資料。寫不出去（磁碟滿、權限、防毒鎖檔）時只能吞掉，
-**絕不能**讓看診中的畫面更新整條掛掉 —— 這是搬家前就有的行為，照樣保留，
-只是現在寫成明確的契約而不是一個裸露的 `except: pass`。
+**絕不能**讓看診中的畫面更新整條掛掉。內容平常在記憶體，幾秒合併寫一次（`merged_json`）；
+暫時讀不到時這一次不記，不可以當成空的寫回去。
 """
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime
 
 from cmuh_common.atomic_io import atomic_write_json
@@ -24,45 +25,40 @@ from cmuh_common.clinic_light_history import (
     record_light_sample,
 )
 from cmuh_common.config_io import load_json_dict
+from cmuh_common.merged_json import merged
 from cmuh_common.reg64_utils import canonical_clinic_session_str
 from cmuh_common.paths import get_conf_path
 
 LIGHT_HISTORY_FILENAME = "clinic_light_history.json"
 CLINIC_SETTINGS_FILENAME = "clinic_settings.json"
+_light_lock = threading.Lock()        # 幾間診間同時記，一筆一筆來才不會互相蓋掉
 
 
 def save_light_sample(room_code, doc_name, session_cn, light_val, *,
                       now: datetime | None = None,
                       history_days: int) -> bool:
-    """將目前燈號記錄到歷史檔案（每3分鐘一個時間桶）。→ 有沒有真的寫入。
-
-    回傳值是新的：原本無論寫成功與否都是 `None`，呼叫端無從知道。
-    """
+    """將目前燈號記錄到歷史檔案（每3分鐘一個時間桶）。→ 有沒有記下來，而且最近一次寫檔成功。"""
     now = now or datetime.now()
-    file_path = get_conf_path(LIGHT_HISTORY_FILENAME)
-    data = load_json_dict(file_path, {}, merge_defaults=False)
-    data, changed = record_light_sample(
-        data,
-        room_code=room_code,
-        doc_name=doc_name,
-        session_key=canonical_clinic_session_str(session_cn),
-        light_val=light_val,
-        when=now,
-        retain_days=max(60, history_days + 7),
-    )
-    if not changed:
-        return False
-    try:
-        # [perf r5] clinic_light_history 是純機器讀寫的大型快取(~220KB，每次門診輪詢
-        # 每診間寫一次)，沒人會手看。改 compact(indent=None + 無空白分隔)可把 json.dump
-        # 從 ~6ms 降到 ~1ms、檔案砍近半，fsync 位元組數也減半。讀端 safe_load_json 與
-        # 格式無關，round-trip 完全等價。其餘小型人讀設定檔維持預設 indent=4。
-        atomic_write_json(file_path, data, indent=None, separators=(",", ":"))
-    except Exception:
-        # ★吞掉是刻意的★ 見模組 docstring：統計資料寫不出去不可以打斷看診畫面。
-        logging.debug("[診間燈號] 歷史寫回失敗（不影響看診流程）", exc_info=True)
-        return False
-    return True
+    file = merged(get_conf_path(LIGHT_HISTORY_FILENAME), dict)
+    with _light_lock:
+        try:
+            before = file.read()
+        except OSError:
+            logging.debug("[診間燈號] 歷史暫時讀不到，這一筆不記", exc_info=True)
+            return False
+        data, changed = record_light_sample(
+            before,
+            room_code=room_code,
+            doc_name=doc_name,
+            session_key=canonical_clinic_session_str(session_cn),
+            light_val=light_val,
+            when=now,
+            retain_days=max(60, history_days + 7),
+        )
+        if not changed:
+            return False
+        file.put(data)
+    return not file.failing
 
 
 def hist_avg_light(room_code, doc_name, session_cn, *,
@@ -76,8 +72,10 @@ def hist_avg_light(room_code, doc_name, session_cn, *,
     if not room_code or not doc_name:
         return "—"
     now = now or datetime.now()
-    data = load_json_dict(get_conf_path(LIGHT_HISTORY_FILENAME), {},
-                          merge_defaults=False)
+    try:
+        data = merged(get_conf_path(LIGHT_HISTORY_FILENAME), dict).read()
+    except OSError:
+        return "—"
     return historical_light_average(
         data,
         room_code=room_code,

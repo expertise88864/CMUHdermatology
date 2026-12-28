@@ -3,11 +3,16 @@
 程式啟動時呼叫一次 `install(root, ...)`，之後所有 ttk 元件（含彈出視窗）都是同一個樣子，
 個別畫面不必再設定顏色。Windows 內建的 ttk 樣式不能改框線和底色，所以這裡另建一個樣式。
 
-圓角、勾勾、箭頭是啟動時依螢幕縮放現算的小圖，不需要圖檔，也不需要 Pillow。
+圓角、勾勾、箭頭是依螢幕縮放現算的小圖，不需要圖檔，也不需要 Pillow。算好的存在 `settings` 裡，
+下次啟動直接用（`_Drawn`）；程式改過、螢幕縮放不同、檔案壞掉時重算。
 """
 from __future__ import annotations
 
+import base64
 import functools
+import hashlib
+import json
+import logging
 import math
 import struct
 import tkinter as tk
@@ -17,6 +22,8 @@ from tkinter import ttk
 from typing import Any
 
 from cmuh_common import ui_theme as theme
+from cmuh_common.atomic_io import atomic_write_json
+from cmuh_common.paths import get_conf_path
 
 THEME = "cmuh"
 _EDGE = "#D3CFCA"           # 按鈕的框
@@ -78,7 +85,7 @@ def _cover(shape: _Shape, width: int, height: int) -> list[list[float]]:
     return [[max(0.0, min(1.0, 0.5 - shape(x + 0.5, y + 0.5))) for x in range(width)] for y in range(height)]
 
 
-def _paint(root: tk.Misc, width: int, height: int, layers: Sequence[_Layer], wide: int = 0, tall: int = 0) -> tk.PhotoImage:
+def _paint(width: int, height: int, layers: Sequence[_Layer], wide: int = 0, tall: int = 0) -> bytes:
     """由下往上疊各層。`wide`、`tall` 把正中間那一行、一列重複到這個大小。
 
     ttk 是用小圖一塊塊鋪滿的，圖太小時一個寬輸入框要鋪幾十次，所以中間先放長。
@@ -99,7 +106,48 @@ def _paint(root: tk.Misc, width: int, height: int, layers: Sequence[_Layer], wid
         row[width // 2:width // 2 + 1] = [row[width // 2]] * max(1, wide - width + 1)
         rows.append(b"".join(row))
     rows[height // 2:height // 2 + 1] = [rows[height // 2]] * max(1, tall - height + 1)
-    return tk.PhotoImage(master=root, data=_png(max(width, wide), max(height, tall), rows), format="png")
+    return _png(max(width, wide), max(height, tall), rows)
+
+
+class _Drawn:
+    """`install` 畫的圖，照順序記著。同一份程式、同一個縮放，第幾張就一定是同一張。"""
+
+    FILE = "cache_widget_pictures.json"
+
+    def __init__(self, factor: float) -> None:
+        self._made: list[str] = []
+        self._kept: list[str] = []
+        self._new, self._mark = False, ""
+        try:
+            with open(__file__, "rb") as code, open(theme.__file__, "rb") as colours:
+                self._mark = f"{hashlib.sha256(code.read() + colours.read()).hexdigest()} {factor}"
+            with open(get_conf_path(self.FILE), encoding="utf-8") as file:
+                saved = json.load(file)
+            if saved["mark"] == self._mark and saved["sum"] == self._sum(saved["pictures"]):
+                self._kept = saved["pictures"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass                                                # 沒有或不能用：這次重算，再存一份
+
+    @staticmethod
+    def _sum(pictures: list[str]) -> str:
+        return hashlib.sha256("".join(pictures).encode()).hexdigest()
+
+    def next(self, paint: Callable[[], bytes]) -> bytes:
+        at = len(self._made)
+        if at < len(self._kept):
+            self._made.append(self._kept[at])
+        else:
+            self._new = True
+            self._made.append(base64.b64encode(paint()).decode("ascii"))
+        return base64.b64decode(self._made[at])
+
+    def save(self) -> None:
+        if not self._new or not self._mark:
+            return
+        try:
+            atomic_write_json(get_conf_path(self.FILE), {"mark": self._mark, "sum": self._sum(self._made), "pictures": self._made}, indent=None)
+        except Exception:  # noqa: BLE001 — 存不了只是下次再算一遍
+            logging.debug("按鈕的小圖存不起來", exc_info=True)
 
 
 class _Images:
@@ -107,13 +155,16 @@ class _Images:
 
     def __init__(self, root: tk.Misc, factor: float) -> None:
         self._root, self._factor = root, factor
+        self.drawn: _Drawn | None = None
         self.kept: list[tk.PhotoImage] = []
 
     def px(self, size: float) -> int:
         return max(1, round(size * self._factor))
 
     def paint(self, width: int, height: int, layers: Sequence[_Layer], wide: int = 0, tall: int = 0) -> tk.PhotoImage:
-        image = _paint(self._root, width, height, layers, wide, tall)
+        def paint() -> bytes:
+            return _paint(width, height, layers, wide, tall)
+        image = tk.PhotoImage(master=self._root, data=self.drawn.next(paint) if self.drawn else paint(), format="png")
         self.kept.append(image)
         return image
 
@@ -167,6 +218,7 @@ def install(root: tk.Misc, large: int = 10, medium: int = 9, small: int = 8) -> 
     style.theme_create(THEME, parent="clam")
     style.theme_use(THEME)
     images = _Images(root, max(1.0, root.winfo_fpixels("1i") / 96.0))
+    images.drawn = _Drawn(images._factor)
     root.nametowidget(".")._ui_widget_images = images       # 樣式是整個程式共用的，圖不能跟著某個視窗消失
     fonts = [(theme.TEXT_FAMILY, size) for size in (large, medium, small)]
     style.configure(".", background=theme.SURFACE, foreground=theme.INK, font=fonts[1], borderwidth=0,
@@ -181,6 +233,8 @@ def install(root: tk.Misc, large: int = 10, medium: int = 9, small: int = 8) -> 
     _bars(style, images)
     _tables(style, fonts[1], theme.Fonts(root).px(max(24, medium * 2 + 6)))
     _classic(root, images, fonts[1])
+    images.drawn.save()
+    images.drawn = None
     return style
 
 
