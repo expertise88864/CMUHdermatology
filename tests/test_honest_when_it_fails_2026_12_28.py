@@ -8,6 +8,7 @@ import time
 import tkinter as tk
 import weakref
 from datetime import date, datetime, timedelta
+from queue import Queue
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,7 @@ import autoclock
 import main
 from clock.bad_config import PATIENCE, ConfigWatch
 from cmuh_common import clock_glance, ui_theme as theme
+from cmuh_common.ui_messages import UiClinicDataMessage
 from cmuh_common.roster.export_common import title_text
 from cmuh_common.roster.service import RosterService
 from cmuh_common.roster.storage import RosterStorage
@@ -262,6 +264,19 @@ def test_a_closed_window_lets_go_of_the_codes(tk_root, book):
     assert gone() is None
 
 
+# ══ 掛號人數 ═══════════════════════════════════════════════════════════════
+@pytest.mark.parametrize("cached", [None, {date(2026, 12, 28): [{"session": "上午", "count": 5, "room": "A101診", "is_stopped": False}]}])
+def test_a_doctor_who_could_not_be_asked_is_asked_again_for_as_long_as_it_takes(monkeypatch, cached):
+    """有沒有舊的人數都一樣：要說是本院沒有回答，才會每半小時再查，不會停在第三次（審查 2026-12-28）。"""
+    monkeypatch.setattr(main, "_cache_get", lambda *a, **k: None)
+    monkeypatch.setattr(main, "_source_backoff_allow", lambda _key: (False, 30.0))
+    monkeypatch.setattr(main, "_reg52_stale_fallback", lambda *a: None)
+    said: Queue = Queue()
+    main.check_appointment_count(said, {"name": "甲乙丙", "doc_no": "D99999", "_cached_appointments": cached})
+    last = [m for m in said.queue if isinstance(m, UiClinicDataMessage)][-1]
+    assert last.missing == ("main",) and ("error" in last.data) is (cached is None)
+
+
 # ══ 搜尋的順序 ═════════════════════════════════════════════════════════════
 @pytest.mark.parametrize("typed, code", [
     ("r/o scabies", "B86"), ("cellu left leg", "L03.116"), ("l leg cellulitis", "L03.116"), ("dia neu", "E11.40"), ("乾蘚", "L40.9"), ("疥蒼", "B86"),
@@ -282,6 +297,19 @@ def test_an_open_window_never_says_all_is_well():
     assert clock_glance.today(accounts, None, now, ends).head.tone == "good"
     head = clock_glance.today(accounts, None, now, ends, paused=True).head
     assert head.tone == "wait" and head.text == "關閉視窗才會開始打卡" and "17:01" in head.note
+
+
+@pytest.mark.parametrize("state", [
+    {}, {"click_pending": [["mon_am_in", "A1"]]}, {"auth_failed": [["mon_am_in", "A1"]]}, {"clock_done": [["mon_am_in", "A1"]]}])
+def test_an_earlier_problem_does_not_hide_that_nothing_is_punched(state):
+    """早上那次沒有確認到、下午還有一次：兩件事都要說（審查 2026-12-28）。"""
+    accounts = [{"username": "A1", "schedule": {"mon_am_in": True, "mon_pm_out": True}}]
+    ends = {name: end for name, (_start, end) in autoclock.VALIDATION_WINDOWS.items()}
+    now = datetime(2026, 12, 28, 13, 0)
+    state = {"date": now.date().isoformat(), **state}
+    head = clock_glance.today(accounts, state, now, ends, paused=True).head
+    assert "視窗開著時不會打卡" in head.note
+    assert "視窗開著" not in clock_glance.today(accounts, state, now, ends).head.note
 
 
 def test_a_broken_settings_file_is_told_once_a_day():

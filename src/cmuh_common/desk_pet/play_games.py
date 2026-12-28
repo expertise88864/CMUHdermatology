@@ -41,7 +41,11 @@ class Board(_ToyWindow):
         self.ground = ground
         self._rows: dict[int, Rows] = {}
         self._keep: dict[str, Any] = {}
-        self._show(self.left + self.w / 2, ground + low * self.sc - self.h / 2)
+        try:
+            self._show(self.left + self.w / 2, ground + low * self.sc - self.h / 2)
+        except Exception:
+            self.destroy()
+            raise
 
     def xy(self, ahead: float, up: float) -> tuple[float, float]:
         return ((self.behind if self.side > 0 else self.before) + self.side * ahead) * self.sc, self.h - (self.low + up) * self.sc
@@ -86,6 +90,7 @@ class Game:
         self.cast: list[Any] = [v]
         self.board: Board | None = None
         self.over = False
+        ctl.game = self
         v.dir = self.side
         self.show(v, SIT)
 
@@ -1057,10 +1062,10 @@ class Teach(Game):
     id = "trick"
     WAIT = 20.0
     _BITES = 5
+    crumb: Treat | None = None
 
     def __init__(self, ctl: Any, v: Any) -> None:
         super().__init__(ctl, v)
-        self.crumb: Treat | None = None
         self.left, self.did, self.since, self.near, self.quick = self._BITES, "", 0.0, 0.0, 0.0
         self.lure, self.pose = rules.Lure(), (SIT, "normal", 0)
         self.hello()
@@ -1413,8 +1418,11 @@ class Snap(Game):
         if what == "keep":
             full = album.keep_snap(self.ctl.state, photo)
             self.ctl.mark()
-            self.v.emit("heart", 2)
-            if full:
+            if full is not None:
+                self.v.emit("heart", 2)
+            if full is None:
+                self.say(words.NO_ROOM, 2.4)
+            elif full:
                 self.say(words.SWAPPED, 2.4)
             else:
                 self.pick(words.KEPT, 1.8)

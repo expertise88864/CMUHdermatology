@@ -88,18 +88,19 @@ def today(accounts: Sequence[Mapping[str, Any]], state: Any, now: datetime, ends
     after = _next(accounts, done, now)
     day = "" if after is None else "今天" if after[0].date() == now.date() else "明天" if after[0].date() == now.date() + timedelta(days=1) else f"週{_WEEK[after[0].weekday()]}"
     ahead = f"下一次是{day} {after[0]:%H:%M} {after[1]}。" if after else "沒有勾選任何時段，不會自動打卡。"
+    closed = "這個視窗開著時不會打卡，看完請關閉。" if paused else ""
     if any(one.text == "登入不了" for one in said):
-        head = Said("bad", "有帳號登入不了", "請到「帳號與時間」確認密碼。今天不會再試，免得帳號被鎖。")
+        head = Said("bad", "有帳號登入不了", "請到「帳號與時間」確認密碼。今天不會再試，免得帳號被鎖。" + (closed if after else ""))
     elif any(one.tone == "bad" for one in said):
-        head = Said("bad", "有一次沒有確認到打卡", "請到打卡網頁看有沒有紀錄，沒有就要補打。" + ahead)
+        head = Said("bad", "有一次沒有確認到打卡", "請到打卡網頁看有沒有紀錄，沒有就要補打。" + ahead + (closed if after else ""))
     elif any(one.tone == "wait" for one in said):
-        head = Said("wait", "有一次還沒看到紀錄", "已經按了打卡，還沒讀到官方紀錄。請到打卡網頁確認。")
+        head = Said("wait", "有一次還沒看到紀錄", "已經按了打卡，還沒讀到官方紀錄。請到打卡網頁確認。" + (closed if after else ""))
     elif after is None:
         head = Said("wait", "沒有要打的卡", ahead)
     elif not said:
-        head = Said("quiet", "今天沒有排打卡", ahead)
+        head = Said("quiet", "今天沒有排打卡", ahead + closed)
     elif all(one.tone == "good" for one in said):
-        head = Said("good", "今天都打完了", ahead)
+        head = Said("good", "今天都打完了", ahead + closed)
     else:
         head = Said("wait", "關閉視窗才會開始打卡", "這個視窗開著時不會打卡。" + ahead) if paused else Said("good", "目前都正常", ahead)
     return Today(head, tuple(rows))

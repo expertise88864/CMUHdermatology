@@ -92,9 +92,10 @@ class PlayMixin:
             if not ok:
                 return False
             try:
-                self.game = play_games.KINDS[kind](self, v)
+                play_games.KINDS[kind](self, v)              # 一開始就放進 `self.game`，做到一半壞掉也收得掉
             except Exception:  # noqa: BLE001 — 開不起來不能拖累寵物
                 logging.warning("[桌面寵物] 遊戲開不起來（%s）", kind, exc_info=True)
+                self.end_game()
                 v.state = "idle"
                 return False
         life.played(self.state, kind, self.today())

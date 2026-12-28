@@ -137,13 +137,15 @@ def snap(state: Any, today: date, cast: Iterable[tuple[Any, dict, str, str, int]
     return {**photo, "how": [[pose, mood, frame] for _p, _o, pose, mood, frame in rows]}
 
 
-def keep_snap(state: Any, photo: dict) -> bool:
-    """貼進相簿。隨手拍滿了就換掉最舊的那一張隨手拍，其他的照片不動；有換掉就是 True。"""
+def keep_snap(state: Any, photo: dict) -> bool | None:
+    """貼進相簿。隨手拍滿了就換掉最舊的那一張隨手拍，其他的照片不動；有換掉就是 True。相簿全是別的照片、放不下時是 None。"""
     begin(state)
     old = [p for p in state.album if p["key"].startswith("snap:")]
     full = len(old) >= play_rules.SNAPS or bool(old) and len(state.album) >= KEEP
     if full:
         state.album.remove(old[0])
+    if len(state.album) >= KEEP:
+        return None
     _add(state, photo)
     return full
 

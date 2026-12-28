@@ -262,7 +262,38 @@ def test_a_full_album_gives_up_a_snapshot_first():
     assert not any(p["key"].startswith("snap:") for p in st.album) and st.album[0]["key"] == "meet" and st.album[1]["key"] == "days:0"
 
 
+def test_no_room_for_a_snapshot_is_said_and_loses_nothing():
+    st = model.new_state(DAY, random.Random(1))
+    album.begin(st)
+    for n in range(album.KEEP - len(st.album)):
+        album._add(st, {**st.album[0], "key": f"days:{n}", "day": (DAY + timedelta(days=n + 1)).isoformat()})
+    before = [p["key"] for p in st.album]
+    assert len(before) == album.KEEP
+    assert album.keep_snap(st, album.snap(st, DAY, [(pet(), {}, "sit", "happy", 0)], "坐得好好的")) is None
+    assert [p["key"] for p in st.album] == before
+
+
 # ── 在桌面上 ──────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("where", ["hello", "go", "show"])
+def test_a_game_that_breaks_while_opening_leaves_no_window(ctl, monkeypatch, kind, where):
+    v, before = ctl.views[1], set(GUARD._hwnds)
+    windows = len(ctl.root.winfo_children())
+    real, calls = getattr(play_games.Game, where), []
+
+    def broken(self, *a, **k):
+        calls.append(1)
+        if self.board is not None or getattr(self, "crumb", None) is not None or where == "hello":
+            raise RuntimeError("壞了")
+        return real(self, *a, **k)
+    monkeypatch.setattr(play_games.KINDS[kind], where, broken)
+    if not ctl.start_game(v, kind):
+        assert ctl.game is None and v.state == "idle"
+        assert set(GUARD._hwnds) == before and len(ctl.root.winfo_children()) == windows
+    ctl.end_game()
+    assert calls or where == "hello"                         # 疊疊樂開場的話不一樣
+
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_left_alone_it_packs_up_by_itself(ctl, clock, kind):

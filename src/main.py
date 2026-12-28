@@ -5917,7 +5917,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
     put_ui_message(
         ui_queue,
         UiClinicDataMessage(doctor_name=doc_no, data={"error": f"查詢失敗 ({error_type})"},
-                            refresh_gen=doctor_config.get("_refresh_gen")),
+                            refresh_gen=doctor_config.get("_refresh_gen"), missing=("main",)),      # 沒有舊資料也要一直再查
     )
 
 def load_master_schedule_in_background(ui_queue: "Queue[UiMessage]", *, force: bool = False):
