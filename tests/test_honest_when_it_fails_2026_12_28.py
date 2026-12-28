@@ -225,7 +225,7 @@ def test_a_finer_code_chosen_by_keyboard_stays(chooser, monkeypatch):
         return ([widget] if isinstance(widget, Link) else []) + [one for child in widget.winfo_children() for one in links(child)]
 
     links(chooser.window)[0].invoke()
-    chooser._entered(None)                              # 還沒選是哪一種：不帶入
+    chooser._entered(object())                              # 還沒選是哪一種：不帶入
     assert chooser.answer is None and not chooser.closed.is_set() and chooser._panel
     chooser._panel[1].choose(1)
     assert focus and chooser._rows[0].code == "L30.0"   # 游標離開了現在寫著「改回」的那段字
@@ -233,10 +233,10 @@ def test_a_finer_code_chosen_by_keyboard_stays(chooser, monkeypatch):
 
 def test_enter_right_after_it_appears_is_not_for_this_window(chooser):
     chooser._appeared = time.monotonic()
-    chooser._entered(None)
+    chooser._entered(object())
     assert chooser.answer is None and not chooser.closed.is_set()
     chooser._appeared -= 1
-    chooser._entered(None)
+    chooser._entered(object())
     assert chooser.answer
 
 
