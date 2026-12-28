@@ -748,6 +748,10 @@ class LifeMixin:
         egg = model.swap_egg(self.state, pet_id)
         if egg is None or old is None:
             return
+        for w in self.views.values():                       # 從選單換的：還掛著的那一句收掉
+            if w.answers and w.asked == EGG_WORDS:
+                w.bubble_t = 0.0
+                w._draw_bubble(None)
         self._egg_wait(EGG_NEXT)
         self._sync_views()
         new = self.views.get(egg.id)

@@ -255,7 +255,7 @@ def test_dex_pages_and_family_without_the_desktop_pet(ctl):
         window.show()
         window.win.update()
         assert kind == "family" or window.shelf._entries
-    window._bring(0)
+    window._bring(5)
     assert [p.id for p in ctl.state.pets] == [1, 5] and not ctl.views      # 沒開桌面寵物時不會跑到桌面上
     window._send(1)
     assert [p.id for p in ctl.state.pets] == [5]

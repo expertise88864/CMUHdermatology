@@ -211,6 +211,30 @@ def test_no_question_during_clinic_or_without_an_egg(ctl):
     assert life_view.EGG_WORDS not in go(ctl, 100)
 
 
+def test_swapping_from_the_menu_closes_the_open_question(ctl):
+    v = ask_egg(ctl)
+    ctl.state.family.append(egg(11, "sunny"))
+    ctl.swap_egg(next(p for p in (1, 2, 3) if ctl.views[p] is not v))
+    assert not v.answers
+    go(ctl, life_view.EGG_ASK + 2, step=.1)
+    assert ctl.state.life["egg"] == (DAY + timedelta(days=life_view.EGG_NEXT)).isoformat() and len(ctl.views) == 3
+
+
+def test_the_family_page_keeps_your_choice_and_finds_pets_by_number(ctl):
+    from cmuh_common.desk_pet import rooms
+    ctl.state.family[:] = [grown(9, "老大"), *(egg(n) for n in range(20, 20 + rooms._ROWS + 5))]
+    page = rooms.DexDialog(ctl, "family")
+    page.swap.value.set("3")
+    page._more()
+    assert page.swap.value.get() == "3"
+    ctl.swap_egg(1)                                         # 視窗開著，桌面上換了一隻
+    page._bring(9)
+    assert {p.id for p in ctl.state.pets} >= {2, 9} and 3 in {p.id for p in ctl.state.family}
+    before = [p.id for p in ctl.state.pets]
+    page._bring(9)                                          # 已經不在家族裡
+    assert [p.id for p in ctl.state.pets] == before
+
+
 def test_stroking_counts_where_you_stroke(ctl):
     v = next(iter(ctl.views.values()))
     ctl.state.trips["rubs"] = [0, 0]
@@ -254,6 +278,17 @@ def test_the_friends_turn_is_shown_and_then_written_down(dice):
         looks += 1
         dice.due()
     assert looks == (dicepoker_ui._CPU_FRAMES + 1) * throws and cat in dice._their_sheet().filled
+
+
+def test_watching_the_show_does_not_change_later_dice(dice):
+    state = dice.rng.getstate()
+    dice.fill("chance")
+    while dice.show:
+        dice.due()
+    dice.roll()
+    while dice.rolling:
+        dice.due()
+    assert dice.rng.getstate() == state
 
 
 @pytest.mark.parametrize("how", ["click", "space", "new"])

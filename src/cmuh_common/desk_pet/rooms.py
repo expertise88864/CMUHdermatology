@@ -699,6 +699,7 @@ class DexDialog:
         self.stories = ui_layout.ScrollArea(self.pages, widest=2000)
         self.place = trip_map.last_place(self.state)
         self.family, self._shown = ui_layout.ScrollArea(body), _ROWS
+        self.swap: _Choices | None = None                    # 滿了要和誰交換
         self.chosen: dict[str, str] = {}
         self.show()
 
@@ -888,6 +889,8 @@ class DexDialog:
 
     def _family(self) -> None:
         body, fonts, state = self.family.body, self.fonts, self.state
+        chosen = self.swap.value.get() if self.swap is not None else ""
+        self.swap = None
         for child in body.winfo_children():
             child.destroy()
         self._photos: list[Any] = []
@@ -900,11 +903,12 @@ class DexDialog:
             line = ttk.Frame(body)
             line.pack(anchor="w", pady=(0, fonts.px(6)))
             _label(line, fonts, 13, quiet=True, text="畫面已滿 3 隻，帶出來時和這一隻交換：").pack(side="left")
-            self.swap = _Choices(line, {str(p.id): p.name for p in state.pets}, str(state.pets[0].id), lambda: None)
+            options = {str(p.id): p.name for p in state.pets}
+            self.swap = _Choices(line, options, chosen if chosen in options else str(state.pets[0].id), lambda: None)      # 重畫後還是你選的那一隻
             self.swap.pack(side="left")
         rows = sorted(range(len(state.family)), key=lambda n: (state.family[n].stage == 0, -n))      # 養過的在前面，再來是蛋；新的先
         for n in rows[:self._shown]:
-            self._row(state.family[n], "帶出來", lambda n=n: self._bring(n), True)
+            self._row(state.family[n], "帶出來", lambda pid=state.family[n].id: self._bring(pid), True)
         if left := len(rows) - self._shown:
             if left > 0:
                 ttk.Button(body, text=f"再看 {min(left, _ROWS)} 隻（還有 {left} 隻）", command=self._more).pack(anchor="w", pady=fonts.px(8))
@@ -934,9 +938,10 @@ class DexDialog:
     def _send(self, pet_id: int) -> None:
         self._moved(model.send_to_family(self.state, pet_id))
 
-    def _bring(self, index: int) -> None:
-        swap = int(self.swap.value.get()) if len(self.state.pets) >= catalog.MAX_ON_SCREEN else None
-        self._moved(model.bring_out(self.state, index, swap))
+    def _bring(self, pet_id: int) -> None:
+        """視窗開著的時候桌面上可能已經換過：照編號找，不在了就只重畫。"""
+        index = next((n for n, p in enumerate(self.state.family) if p.id == pet_id), -1)
+        self._moved(model.bring_out(self.state, index, int(self.swap.value.get()) if self.swap is not None else None))
 
     def _moved(self, done: bool) -> None:
         if done:

@@ -28,7 +28,7 @@ class DicePokerWindow(ScaledGameWindow):
 
     def __init__(self, root, *, records_path: str, rng: Optional[random.Random] = None) -> None:
         super().__init__(root, title="骰子撲克", game_id="dicepoker", records_path=records_path)
-        self.rng = rng or random.Random()
+        self.rng, self._shake = rng or random.Random(), random.Random()          # 滾動的樣子另外抽，看不看都不影響之後的點數
         self.button("問小算", self.ask)
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<space>", lambda _e: self.roll_once())
@@ -206,8 +206,8 @@ class DicePokerWindow(ScaledGameWindow):
             if not me.rolls:                                             # 還沒擲：只有放骰子的位置
                 game_table.slot(self, x + 2, y + 2, 64, 64)
                 continue
-            face = me.dice[i] if held or not self.rolling else self.rng.randint(1, 6)
-            shake = self.rng.uniform(-5, 5) if self.rolling and not held else 0
+            face = me.dice[i] if held or not self.rolling else self._shake.randint(1, 6)
+            shake = self._shake.uniform(-5, 5) if self.rolling and not held else 0
             self._die(x, y + shake, 68, face, held)
             if held:
                 self._text(x + 34, y + 86, "留著", 11.5, "#ffd76a", bold=True)
@@ -253,7 +253,7 @@ class DicePokerWindow(ScaledGameWindow):
         for i, d in enumerate(dice):
             rolls = bool(self.show_roll) and not stay[i]
             marked = stay[i] if self.show_roll else kept[i] and not last
-            self._die(80 + i * 71, 464 + (self.rng.uniform(-4, 4) if rolls else 0), 52, self.rng.randint(1, 6) if rolls else d, marked)
+            self._die(80 + i * 71, 464 + (self._shake.uniform(-4, 4) if rolls else 0), 52, self._shake.randint(1, 6) if rolls else d, marked)
         cat, _dice, points = self.game.cpu_log[-1]
         done = last and not self.show_roll
         words = f"填「{dp.CAT_NAME[cat]}」，{points} 分" if done else f"第 {k + 1} 次" if self.show_roll else "全部重擲" if not any(kept) else "留著圈起來的，再擲一次"

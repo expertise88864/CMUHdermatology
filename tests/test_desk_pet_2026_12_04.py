@@ -446,7 +446,7 @@ def test_dialogs_open_and_apply(tk_root, tmp_path):
         w.rename()
         assert ctl.state.pets[0].name == "阿蟎"
         d = DexDialog(ctl)
-        d._bring(0)
+        d._bring(ctl.state.family[0].id)
         assert len(ctl.state.pets) == 2 and not ctl.state.family
         assert len(ctl.views) == 2
         d._send(50)

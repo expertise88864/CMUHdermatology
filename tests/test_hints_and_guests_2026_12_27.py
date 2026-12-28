@@ -159,6 +159,7 @@ def test_deduction_hint_picks_the_cards(play):
 def test_the_count_on_the_left_agrees_with_the_notebook(play):
     """沒有人給牌的那一次也可能讓舊線索解開：左邊的數字和右邊的筆記要一致。"""
     w = play("deduction")
+    w.game = deduction.Game(random.Random(3))               # 大約一百副裡有一副會剛好直接解開，那時寫的是「知道了」
     known, trio = w.game.know[0], tuple(next(c for c in cat if c not in w.game.hands[0]) for cat in deduction.CATEGORIES)
     known.clues.append((1, set(trio)))
     for card in trio[1:]:
