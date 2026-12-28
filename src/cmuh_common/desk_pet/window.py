@@ -114,8 +114,7 @@ LET_GO_SECS = .6             # 拖著時滑鼠鍵沒按著這麼久，就當作�
 PEEK_EVERY = 40 * 60.0       # 多久才再到螢幕邊緣探頭一次
 SOCIAL_SECS = (240.0, 540.0)     # 兩隻碰面以後，隔多久才再打招呼、貼貼、追著跑
 FIRST_MEALS = 2              # 餵過幾餐以前，開診時床邊立牌子說可以餵
-_CHEERS = {"sudoku": "全部填對了！", "nonogram": "畫出來了，好漂亮！", "slots": "中大獎了！", "romance": "看到新的結局了！",
-           "deduction": "名偵探{owner}！", "gomoku": "贏了電腦！好厲害～", "mahjong": "胡了胡了！"}
+KNOWS_FEEDING = 20           # 餵過幾餐以後，肚子餓了不再加一句「右鍵餵我」
 _COMFORT = ("差一點點而已！", "沒關係，再來一局？", "{owner}已經很棒了", "（拍拍）", "我陪你再玩一次")
 
 
@@ -1255,9 +1254,9 @@ class DeskPetController(LifeMixin, TripMixin):
             a.dir, b.dir = (1 if b.x > a.x else -1), (1 if a.x > b.x else -1)
             a.state = b.state = "idle"
             a.t = b.t = 1.6
-            hello, answer = self.rng.choice(lines.MEET)
+            hello = life.pick(self.state, dict(lines.MEET), self.rng)
             a.say(hello, 1.8)
-            b.say(answer, 1.8)
+            b.say(dict(lines.MEET)[hello], 1.8)
             a.emit("heart")
         elif kind == "cuddle":
             ahw, _ = a.extent()
@@ -1270,7 +1269,8 @@ class DeskPetController(LifeMixin, TripMixin):
                 for v in (a, b):
                     v.mood, v.mood_t = "happy", 2.0
                     v.emit("heart", 2)
-                b.say(life.pick(self.state, lines.CUDDLE, self.rng), 1.8)
+                if self.rng.random() < .6:                          # 靠在一起，不一定要說話
+                    b.say(life.pick(self.state, lines.CUDDLE, self.rng), 1.8)
             b.walk_to(a.x + side * (ahw + bhw) * .55, then=_cuddle)
         else:
             lo, hi = self.bounds(b)
@@ -1359,7 +1359,7 @@ class DeskPetController(LifeMixin, TripMixin):
             left = f"再 {catalog.STAGES[0].need - pet.growth} 餐就孵出來"
             return [(f"{self.state.owner}好！我還是一顆蛋", 3.0), (f"{'' if ok else '開診後' if self._has_rooms else '平日上班時間'}按右鍵餵我，{left}", 6.0)]
         if ok:
-            return [("肚子餓了～右鍵餵我", 2.6)]
+            return [("肚子餓了～右鍵餵我" if self.state.stats.get("meals_total", 0) < KNOWS_FEEDING else life.pick(self.state, lines.HUNGRY, self.rng), 2.6)]
         if self.state.stats.get("meals_total", 0) < 2 * FIRST_MEALS + 2:
             return [(f"{self.state.owner}好！右鍵看看我", 2.6)]
         return [(life.pick(self.state, lines.HELLO, self.rng).format(owner=self.state.owner), 2.6)]
@@ -1531,7 +1531,7 @@ class DeskPetController(LifeMixin, TripMixin):
         if not views or self.state.hidden:
             return
         self._cheer(small=False)
-        views[0].say(f"下班囉！{self.state.owner}今天辛苦了～", 3.5)
+        views[0].say(life.pick(self.state, lines.OFFWORK, self.rng).format(owner=self.state.owner), 3.5)
         self._fireworks()
         self.wake_fast()
 
@@ -2146,7 +2146,7 @@ class DeskPetController(LifeMixin, TripMixin):
         elif streak >= 3:
             line = f"{streak} 連勝！{self.state.owner}好強"
         else:
-            line = _CHEERS.get(kind, "贏了！好厲害～").format(owner=self.state.owner)
+            line = life.pick(self.state, lines.CHEERS.get(kind, lines.WON), self.rng).format(owner=self.state.owner)
         big = record or streak >= 3
         self._cheer(small=not big)
         talker.say(line, 3.0)

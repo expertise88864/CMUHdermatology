@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 from itertools import combinations
+from types import SimpleNamespace
 
 import pytest
 
@@ -219,6 +220,33 @@ def test_putting_it_away_and_coming_back(play, tmp_path):
     _finish(again)
     assert "dinner:daily" not in dict(game_saves.saved(str(tmp_path / "s.json"))) or again.save_progress() is None
     assert "dinner:daily" not in dict(game_saves.saved(str(tmp_path / "s.json")))
+
+
+def _press(w, text):
+    item = next(i for i in w.cv.find_all() if w.cv.type(i) == "text" and w.cv.itemcget(i, "text") == text)
+    x, y = w.cv.coords(item)
+    w._click(SimpleNamespace(x=x, y=y))
+
+
+def test_a_new_case_by_mistake_can_be_taken_back(play, tmp_path):
+    w = play(saves=True)
+    assert "回到剛才那件" not in _texts(w)
+    w.another("easy")
+    assert "回到剛才那件" not in _texts(w)                              # 剛才那件還沒動過，沒有好回去的
+    _finish(w, leave=4)
+    key, known = w.key, list(w.game.known)
+    w.another()
+    w.another("hard")                                                 # 連按兩次也一樣
+    w.save_progress()
+    x, y = _middle(w, w.game.known[0])
+    w._click(SimpleNamespace(x=x * w.s + w.ox, y=y * w.s + w.oy))      # 只是看看誰說了什麼
+    _press(w, "回到剛才那件")
+    assert (w.key, w.level, w.game.known) == (key, "easy", known) and "回到剛才那件" not in _texts(w)
+    w.save_progress()
+    assert dict(game_saves.saved(str(tmp_path / "s.json")))["dinner:more"]["state"]["known"] == known
+    w.another()
+    w.hint()
+    assert "回到剛才那件" not in _texts(w)                              # 新的動過了
 
 
 def test_reading_an_old_case_keeps_todays_progress(play, tmp_path):

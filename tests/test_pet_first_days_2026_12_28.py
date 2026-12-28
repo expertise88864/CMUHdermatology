@@ -264,7 +264,7 @@ def test_the_new_lines_are_short_enough(started):
     from tkinter import font
     v = first(started())
     face = font.Font(root=v.cv, font=v.cv.itemcget(v.cv.create_text(0, 0, text="字", font=(W.FONT, W.plain_points(v.cv, 10))), "font"))
-    every = [*lines.CUDDLE, *lines.CAUGHT, *lines.PEEK, *lines.SMELL, *lines.CHASE, *lines.GOT, *lines.FOUND, *(t.format(owner="醫師") for t in lines.HELLO), *(t for pair in lines.MEET for t in pair)]
+    every = [*lines.CUDDLE, *lines.CAUGHT, *lines.PEEK, *lines.SMELL, *lines.CHASE, *lines.GOT, *lines.FOUND, *(t.format(owner="醫師") for t in (*lines.HELLO, *lines.OFFWORK)), *lines.HUNGRY, *(t for pair in lines.MEET for t in pair)]
     assert not [text for text in every if face.measure(text) > v.w - 18]
     assert catalog.STAGES[0].need == 2
 

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from . import acts, catalog, feel, life, model, poses, poses_play, sprites, trips
+from . import acts, catalog, feel, life, model, poses, poses_play, sprites, tales, trips
 
 if TYPE_CHECKING:
     from .toys import Ball, FoodToken
@@ -431,8 +431,12 @@ class LifeMixin:
             return
         rows = [v for v in self.views.values() if v.pet.stage > 0 and v.state in ("idle", "walk") and v.sink == 0 and not v.bubbles and v.bubble_t <= 0]
         if rows:
-            v = self.rng.choice(rows)
-            v.say(life.chat_line(self.state, v.pet, self._now(), self.rng), 3.4)
+            v, today = self.rng.choice(rows), self.today()
+            teller = next((v for v in rows if v.pet is tales.teller(self.state)), None)
+            if teller is not None and tales.due(self.state, today) and self.rng.random() < .6:
+                teller.say(tales.tell(self.state, teller.pet, today), 6.0)      # 連載的下一段，留久一點
+            else:
+                v.say(life.chat_line(self.state, v.pet, self._now(), self.rng), 3.4)
             self.mark()
 
     def _hold_words(self, events: list[Any]) -> list[Any]:

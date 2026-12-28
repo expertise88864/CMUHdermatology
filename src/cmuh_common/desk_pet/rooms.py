@@ -11,7 +11,7 @@ from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import album, catalog, furniture, guests, keepsakes, living, model, nature, nest, showcase, sprites, talk, trip_art, trip_book, trip_map
+from . import album, catalog, furniture, guests, keepsakes, living, model, nature, nest, showcase, sprites, tales, talk, trip_art, trip_book, trip_map
 from .album_view import AlbumBook
 from .shelf import Entry, Shelf
 
@@ -660,10 +660,10 @@ class DexDialog:
         theme.rounded(bar, 0, 0, fonts.px(200), fonts.px(8), fonts.px(4), theme.SELECTED)
         if have:
             theme.rounded(bar, 0, 0, max(fonts.px(8), fonts.px(200) * have / total), fonts.px(8), fonts.px(4), "#C98468")
-        self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "trips": "旅行", "album": "相簿", "family": "毛囊家族"}, tab, self.show)
+        self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "trips": "旅行", "album": "相簿", "tales": "故事", "family": "毛囊家族"}, tab, self.show)
         self.tabs.pack(anchor="w", pady=(0, fonts.px(14)))
         for kind, button in self.tabs.buttons.items():
-            if kind not in ("album", "family"):
+            if kind not in ("album", "tales", "family"):
                 got, every = self._count(kind)
                 button.configure(text=f"{button.cget('text')} {got}/{every}")
         self.pages = ttk.Frame(body)
@@ -695,6 +695,7 @@ class DexDialog:
         self.wish.pack(side="right")
         self.found = Shelf(self.journeys, fonts, self.pick, wide=118, tall=84, lines=0, any_card=True)
         self.notes = ui_layout.ScrollArea(self.journeys, widest=2000)
+        self.stories = ui_layout.ScrollArea(self.pages, widest=2000)
         self.place = trip_map.last_place(self.state)
         self.family = ui_layout.ScrollArea(body)
         self.chosen: dict[str, str] = {}
@@ -708,8 +709,8 @@ class DexDialog:
         if kind == "family":
             self._family()
             return
-        for name, part in (("album", self.photos), ("trips", self.journeys), ("", self.shelf)):
-            if name == (kind if kind in ("album", "trips") else ""):
+        for name, part in (("album", self.photos), ("trips", self.journeys), ("tales", self.stories), ("", self.shelf)):
+            if name == (kind if kind in ("album", "trips", "tales") else ""):
                 part.grid(row=0, column=1, sticky="nsew")
             else:
                 part.grid_remove()
@@ -717,6 +718,8 @@ class DexDialog:
             self._visit(self.place)
             return
         cards = self._cards(kind)
+        if kind == "tales":                                                                     # 打開就看正在講的那一個
+            self.chosen[kind] = next((c.entry.id for c in reversed(cards) if not c.entry.locked), cards[0].entry.id)
         self.chosen.setdefault(kind, next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id))
         self._fill(top=True)
 
@@ -774,6 +777,8 @@ class DexDialog:
             self.photos.fill(self.state.album, chosen, album.coming(self.state, self.ctl.today()))
         elif kind == "trips":
             self._travel(cards, top)
+        elif kind == "tales":
+            self._tell(cards)
         else:
             self.shelf.fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
         card = next(c for c in cards if c.entry.id == chosen)
@@ -789,6 +794,29 @@ class DexDialog:
             up = nest.placed(self.state.nest, album.FRAME) and (album.hanging(self.state) or {}).get("key") == chosen
             self.hang.configure(text="掛在小窩的牆上了" if up else "掛到小窩的牆上", state="disabled" if up else "normal")
             self.hang.pack(anchor="w", pady=(self.fonts.px(14), 0))
+
+    def _tell(self, cards: list[_Card]) -> None:
+        """講過的故事：每個標題下面是講過的那幾段，點標題在左邊看小圖。"""
+        body, fonts, who = self.stories.body, self.fonts, tales.teller(self.state) or self.state.pets[0]
+        for child in body.winfo_children():
+            child.destroy()
+        shown = [c for c in cards if not c.entry.locked]
+        if not shown:
+            _label(body, fonts, 14, quiet=True, text="還沒有開始講。一起生活兩個禮拜以後，沒有看診的時候，牠一天會講一小段。").pack(anchor="w")
+        for card in reversed(shown):                                                            # 最新的在最上面
+            n = next(n for n, t in enumerate(tales.TALES) if t.id == card.entry.id)
+            count = tales.told(self.state, n)
+            head = ttk.Frame(body)
+            head.pack(fill="x", pady=(0, fonts.px(6)))
+            title = _label(head, fonts, 16, bold=True, text=card.entry.title)
+            title.pack(side="left")
+            title.configure(cursor="hand2")
+            title.bind("<Button-1>", lambda _e, one=card.entry.id: self.pick(one))
+            _label(head, fonts, 13, quiet=True, text=card.fact).pack(side="left", padx=(fonts.px(10), 0), pady=(fonts.px(2), 0))
+            for k in range(count):
+                _label(body, fonts, 14, text=tales.part(self.state, who, n * tales.PARTS + k)).pack(anchor="w", pady=fonts.px(3))
+            ttk.Frame(body, height=fonts.px(18)).pack()
+        self.stories.follow_wheel()
 
     def _hang(self) -> None:
         if album.hang(self.state, self.chosen["album"]):
@@ -823,6 +851,11 @@ class DexDialog:
                                    image, f"出現：{food.unlock}", food.fact if have else ""))
         elif kind == "trips":
             cards = self._journeys(self.place)
+        elif kind == "tales":
+            for n, tale in enumerate(tales.TALES):
+                count, image = tales.told(self.state, n), nest.small(tale.rows)
+                far = f"講到第 {count} 段，還有 {tales.PARTS - count} 段" if count < tales.PARTS else "講完了"
+                cards.append(_Card(Entry(tale.id, tale.title if count else "？？？", "", image, locked=not count, hint=showcase.shade(image)), image, "", far if count else ""))
         elif kind == "album":
             soon = f"下一張：{album.coming(self.state, self.ctl.today())}"
             for photo in reversed(self.state.album):

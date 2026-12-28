@@ -119,9 +119,13 @@ class DinnerWindow(ScaledGameWindow):
             self.toggle_book()
 
     def another(self, level: str = "") -> None:
-        """多玩一件，跟今天的案子分開。"""
+        """多玩一件，跟今天的案子分開；做到一半的那件，在新的一件動過之前都回得去。"""
         self.save_progress()
+        self.set_aside()
         self._open(f"new-{random.randrange(10**9)}", level or self.level)
+
+    def back(self) -> None:
+        self.bring_back()
 
     # ── 進度 ──
     def save_slot(self) -> str:
@@ -175,6 +179,7 @@ class DinnerWindow(ScaledGameWindow):
         if seat < 0 or self.reading or self.fx.active:
             return
         self.touch()
+        self._aside = None                                            # 新的這件動過了，就不再回到上一件
         name, because = play.case.names[seat], play.because(seat) if seat in play.ready() else ()
         result = play.answer(seat, ate)
         if result == "unsure":
@@ -216,6 +221,7 @@ class DinnerWindow(ScaledGameWindow):
         if play.solved or self.reading:
             return
         self.touch()
+        self._aside = None
         if self.told is not None and not self.said_who:
             told, self.said_who = self.told, True
             self.pick, self.look = told.seat, -1
@@ -333,6 +339,8 @@ class DinnerWindow(ScaledGameWindow):
             if len(play.known) == len(case.start) and (self.learning or not case.opening):
                 self._words(x, y, wide, "怎麼玩", ["滑過一句話，說到的座位會亮框。", "點一位還不知道的，再選偷吃了或沒偷吃。", "旁邊包含斜的。不用猜，線索一定夠。"])
         bottom = _TOP + 4 * _CARD_H + 3 * _GAP
+        if self._aside:
+            game_table.button(self, x, bottom - 108, wide, 40, "回到剛才那件", self.back, size=11)
         game_table.button(self, x, bottom - 60, wide, 40, "案件簿", self.toggle_book, size=11)
 
     def _words(self, x: float, y: float, wide: float, title: str, lines: list[str]) -> float:
