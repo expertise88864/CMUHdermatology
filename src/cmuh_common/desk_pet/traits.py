@@ -77,6 +77,7 @@ TAIL = {
               "...bbbb",
               "...bbbb"),
 }
+SHAPED = frozenset({*HEAD, *TAIL, "cloud", "grape"})        # 長大後身形和原味不同
 FLOATS = frozenset({"ghost"})                               # 沒有腳，下襬是波浪
 
 

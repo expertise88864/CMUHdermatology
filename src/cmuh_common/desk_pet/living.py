@@ -123,10 +123,10 @@ def inside(name: str, look: sprites.Look, light: str, beat: int = 0, tucked: boo
 
 
 def in_bed(look: sprites.Look, light: str, beat: int, x: float) -> tuple[Any, bool]:
-    """睡在擺在 `x` 的小床上：有自己尾巴的品種，尾巴會伸到房間外面時才收進被子，其他的都不變。
+    """睡在擺在 `x` 的小床上：身形和原味不同的品種，會伸到房間外面時才收進被子，其他的都不變。
     回傳圖和有沒有收。"""
     image = inside("bed", look, light, beat)
-    tucked = look.variety in traits.TAIL and traits.grown(look.stage) and x + image.getchannel("A").getbbox()[2] - image.width / 2 > furniture.ROOM_W
+    tucked = look.variety in traits.SHAPED and traits.grown(look.stage) and x + image.getchannel("A").getbbox()[2] - image.width / 2 > furniture.ROOM_W
     return (inside("bed", look, light, beat, True) if tucked else image), tucked
 
 
