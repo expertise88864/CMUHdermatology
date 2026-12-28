@@ -595,19 +595,20 @@ class LifeMixin:
         self.wake_fast()
 
     def _joker(self) -> Any:
-        """誰來講：沒有出門的那一隻先。"""
-        rows = [v for v in self.views.values() if v.pet.stage and v.state in ("idle", "walk", "curl") and v.sink == 0 and v.drag is None and not v.bubbles and v.bubble_t <= 0]
+        """誰來講：沒有出門的那一隻先；旁邊立著「看答案」的不問，不要把那一題蓋掉。"""
+        rows = [v for v in self.views.values() if v.pet.stage and v.state in ("idle", "walk", "curl") and v.sink == 0 and v.drag is None and not v.bubbles and v.bubble_t <= 0 and not v._joke_items]
         return min(rows, key=lambda v: (self._note_from(v), bool(v._sign)), default=None)
 
     def _note_from(self, v: Any) -> bool:
         """牠溜出去旅行了，床上只有枕頭：笑話寫在紙條上。"""
         return bool(self.state.trips["away"]) and v is self._traveller()
 
-    def _joke_sign_off(self) -> None:
-        for v in self.views.values():
-            if v._joke_items:
-                v.joke_sign("")
-                v.riddle = None
+    def _joke_sign_off(self, v: Any = None) -> None:
+        """收掉牌子；`v` 是正要說話的那一隻：別隻還沒看答案的那一題留著。"""
+        for w in self.views.values():
+            if w._joke_items and (v is None or w is v or w.riddle is None):
+                w.joke_sign("")
+                w.riddle = None
 
     def joke_answer(self, v: Any, what: str) -> None:
         """按了泡泡下面的按鈕（`PetView.choices`）或床邊的牌子。"""
@@ -619,7 +620,7 @@ class LifeMixin:
         if what != "no":
             (self.ask_riddle if self._joke_riddle else self.tell_joke)(v)
             return
-        self._joke_sign_off()
+        self._joke_sign_off(v)
         if v.answers:
             v.bubble_t = 0.0
             v._draw_bubble(None)
@@ -648,18 +649,18 @@ class LifeMixin:
         return False
 
     def tell_joke(self, v: Any) -> None:
-        self._joke_sign_off()
+        self._joke_sign_off(v)
         self._tell(v, jokes.pick(self.state, self.rng), jokes.AFTER)
 
     def ask_riddle(self, v: Any) -> None:
-        self._joke_sign_off()
+        self._joke_sign_off(v)
         v.riddle = riddles.pick(self.state, self.rng)
         self._riddle_step(v, v.riddle, "ask")
         self.mark()
 
     def _riddle_step(self, v: Any, r: riddles.Riddle, what: str) -> None:
         """題目 → 提示 → 答案；點「看答案」的牌子先把題目再給你看一次。"""
-        self._joke_sign_off()
+        self._joke_sign_off(v)
         v.riddle = None if what == "answer" else r
         if what == "answer":
             self._tell(v, r.answer, riddles.AFTER)

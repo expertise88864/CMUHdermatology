@@ -259,6 +259,29 @@ def test_no_riddle_after_no_and_a_sign_when_nobody_answered(ctl, monkeypatch):
     assert not signs(ctl) and v.riddle is None              # 看完診，沒看答案的那題也收掉
 
 
+@pytest.mark.parametrize("pets", [1, 2])
+def test_the_question_of_the_session_leaves_an_open_riddle_alone(ctl, pets):
+    del ctl.state.pets[pets:]
+    ctl._sync_views()
+    drawn(ctl, .1)
+    v = ctl.views[1]
+    ctl.ask_riddle(v)
+    r = v.riddle
+    drawn(ctl, 1.2)
+    assert signs(ctl) == [v]
+    ctl._joke_wait = 0.0
+    rows = asked(drawn(ctl, .2))
+    assert v not in rows and len(rows) == pets - 1
+    if rows:                                                # 另一隻問的，聽牠的笑話也不會動到這一題
+        press(rows[0], True)
+        drawn(ctl, .5)
+    assert v in signs(ctl) and v.riddle is r
+    click(v, on_sign(v))
+    assert v.bubble_text == "" and shown(ctl)[-1] == r.ask
+    press(v, "answer")
+    assert asked(drawn(ctl, .5)) == ([v] if pets == 1 else [])                # 看完答案才輪到這一節的那一問
+
+
 def test_the_answer_comes_by_itself_outside_a_session(ctl):
     ctl.box.rooms = [room(closed=True, light="")]
     drawn(ctl, 3)

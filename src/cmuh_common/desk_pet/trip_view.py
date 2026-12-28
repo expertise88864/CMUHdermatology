@@ -92,7 +92,7 @@ class TripMixin:
     remove_ball: Callable[[], None]
     clear_toys: Callable[[], None]
     _end_hide: Callable[[bool | None], None]
-    _joke_sign_off: Callable[[], None]
+    _joke_sign_off: Callable[..., None]
 
     quiet = False                                           # 看診中：捲著睡，不閒聊
     find_card: FindCard | None = None
