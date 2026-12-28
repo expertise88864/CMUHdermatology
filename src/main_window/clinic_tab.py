@@ -59,7 +59,6 @@ from cmuh_common.clinic_store import (
     load_clinic_settings as _cs_load_clinic_settings,
     save_light_sample as _cs_save_light_sample,
 )
-from cmuh_common.config_io import load_json_dict
 from cmuh_common.fetch_resilience import (
     _cache_age,
     _cache_get,
@@ -281,12 +280,15 @@ class ClinicTabMixin:
         self._avg_history_cache = {}  # [優化] 歷史資料更新，清除計算快取
 
     def _load_clinic_dynamic_state_cache(self):
-        file_path = get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME)
-        payload = load_json_dict(file_path, {}, merge_defaults=False)
+        try:
+            payload = merged(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), dict).read()
+        except OSError:
+            logging.warning("今天的看診燈號暫時讀不到，重新開始記")
+            return {}
         if payload.get("date") != clinic_dynamic_today_str():
             return {}
         states = payload.get("states", {})
-        return states if isinstance(states, dict) else {}
+        return dict(states) if isinstance(states, dict) else {}
 
     def _write_clinic_dynamic_state_cache(self):
         payload = {

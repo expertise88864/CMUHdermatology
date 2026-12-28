@@ -134,6 +134,32 @@ def test_a_file_changed_after_closing_wins(tmp_path, monkeypatch):
     assert MergedJson(str(path), dict).read() == {"還原": 1} and not (tmp_path / "a.json.late").exists()
 
 
+def test_a_kept_file_that_cannot_be_read_now_is_not_lost(tmp_path, monkeypatch):
+    """拿舊的原檔去改再存，會把另存的那一份蓋掉：寧可先說讀不到。"""
+    monkeypatch.setattr(threading.Timer, "start", lambda self: None)
+    path, real = tmp_path / "a.json", merged_json.safe_load_json_ex
+    path.write_text('{"舊": 1}', encoding="utf-8")
+    (tmp_path / "a.json.late").write_text('{"新": 1}', encoding="utf-8")
+    file = MergedJson(str(path), dict)
+    with monkeypatch.context() as one:
+        one.setattr(merged_json, "safe_load_json_ex", lambda name, **k: (None, "error") if name.endswith(".late") else real(name, **k))
+        for _again in range(2):
+            with pytest.raises(OSError, match="late"):
+                file.read()
+    assert file.read() == {"新": 1} and file.flush() and _on_disk(path) == {"新": 1} and not (tmp_path / "a.json.late").exists()
+
+
+def test_the_lights_of_today_come_back_from_the_kept_file(tmp_path, monkeypatch):
+    from main_window import clinic_tab
+    monkeypatch.setattr(merged_json, "_files", {})
+    monkeypatch.setattr(clinic_tab, "get_conf_path", lambda name: str(tmp_path / name))
+    name = clinic_tab.CLINIC_DYNAMIC_STATE_FILENAME
+    today = clinic_tab.clinic_dynamic_today_str()
+    (tmp_path / f"{name}.late").write_text(json.dumps({"date": today, "states": {"101_1": {"now": 7}}}), encoding="utf-8")
+    page = clinic_tab.ClinicTabMixin.__new__(clinic_tab.ClinicTabMixin)
+    assert page._load_clinic_dynamic_state_cache() == {"101_1": {"now": 7}}
+
+
 def test_a_full_disk_does_not_stop_the_program_from_closing(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(threading.Timer, "start", lambda self: None)
     monkeypatch.setattr(merged_json, "_files", {})

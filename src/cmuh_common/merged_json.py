@@ -50,34 +50,36 @@ class MergedJson:
         return found.st_mtime_ns, found.st_size
 
     def read(self) -> Any:
-        """現在的內容。別人改過檔案（還原設定）時重新讀；讀不到丟 `OSError`。"""
+        """現在的內容。別人改過檔案（還原設定）時重新讀；讀不到（包括上次另存的那一份）丟 `OSError`。"""
         with self._lock:
             stamp = self._stamp()
             if self._data is _NOTHING or not self._dirty and stamp != self._seen:
                 data, status = safe_load_json_ex(self.path, default=None)
                 if status == "error":
                     raise OSError(f"暫時讀不到 {os.path.basename(self.path)}")
-                self._data = data if isinstance(data, self._empty) else self._empty()
+                late = self._take_late(stamp) if self._has_late else None
+                self._data = late if late is not None else data if isinstance(data, self._empty) else self._empty()
                 self._seen = stamp
-                if self._has_late:
-                    self._take_late(stamp)
+                if late is not None:
+                    self._dirty = True
+                    self._plan(WAIT)
             return self._data
 
-    def _take_late(self, stamp: tuple[int, int] | None) -> None:
-        """上次關閉時另外存的比原檔新就用它，並排好寫回原檔；原檔後來又寫過（還原設定）就不用。呼叫時要握著 `_lock`。"""
+    def _take_late(self, stamp: tuple[int, int] | None) -> Any:
+        """上次關閉時另外存的，比原檔新才用；原檔後來又寫過（還原設定）就不用。呼叫時要握著 `_lock`。
+        暫時讀不到就丟 `OSError`：拿舊的原檔去改再存，會把另存的那一份蓋掉。"""
         try:
             newer = stamp is None or os.stat(self._late).st_mtime_ns >= stamp[0]
-        except OSError:
+        except FileNotFoundError:
             self._has_late = False
-            return
+            return None
         data, status = safe_load_json_ex(self._late, default=None) if newer else (None, "")
-        if status == "error":                    # 暫時讀不到：下次開啟再接
-            return
+        if status == "error":
+            raise OSError(f"暫時讀不到 {os.path.basename(self._late)}")
         if isinstance(data, self._empty):
-            self._data, self._dirty = data, True
-            self._plan(WAIT)
-        else:
-            self._drop_late()
+            return data                          # 寫回原檔以後才刪掉
+        self._drop_late()
+        return None
 
     def _drop_late(self) -> None:
         self._has_late = False
@@ -94,6 +96,7 @@ class MergedJson:
             data = self._data
         try:
             atomic_write_json(self._late, data, indent=None, separators=(",", ":"))
+            self._has_late = True
             return True
         except Exception:  # noqa: BLE001 — 磁碟滿了或整個資料夾都不能寫
             logging.debug("[存檔] %s 另存也寫不進去", os.path.basename(self.path), exc_info=True)

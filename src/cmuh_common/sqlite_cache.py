@@ -22,7 +22,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any, Optional
 
-from cmuh_common.atomic_io import safe_load_json
+from cmuh_common.atomic_io import atomic_write_json, safe_load_json, safe_load_json_ex
 from cmuh_common.paths import get_settings_dir
 
 DB_FILE_NAME = "clinic_counts.sqlite"
@@ -317,6 +317,7 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
     out: dict[str, dict[str, Any]] = {}
     if not _ensure_initialized():
         return out
+    _take_late()
     try:
         with _db_lock:
             conn = _get_conn()
@@ -486,6 +487,7 @@ def _save_waiting() -> None:
                         _saving = False
                         return
                     _waiting.clear()
+                    _drop_late()
 
 
 def finish_saving(patience: float = 2.0) -> bool:
@@ -500,10 +502,41 @@ def finish_saving(patience: float = 2.0) -> bool:
     worker = threading.Thread(target=run, name="save-counts-before-exit", daemon=True)
     worker.start()
     worker.join(patience)
-    left = bool(_waiting) or worker.is_alive()
-    if left:
-        logging.warning("[O22] 關閉前人數快取沒有存完，下次開啟先顯示前一次的人數")
-    return not left
+    with _waiting_lock:
+        data = _waiting[-1] if _waiting else None
+        if data is None:
+            return True
+        # 握著鎖寫：那條執行緒剛好存完也要等這一份寫好，才會把它刪掉
+        try:
+            atomic_write_json(_late_path(), {str(doc): {_normalize_date_key(day) or str(day): numbers for day, numbers in rows.items()} for doc, rows in data.items() if isinstance(rows, dict)},
+                              indent=None, default=_json_default)
+            logging.warning("[O22] 關閉前資料庫一直被鎖住，人數另外存一份，下次開啟接回來")
+        except Exception:
+            logging.warning("[O22] 關閉前人數沒有存完，下次開啟先顯示前一次的人數", exc_info=True)
+    return False
+
+
+def _late_path() -> str:
+    """上次關閉時資料庫被鎖住，另外存的那一份。"""
+    return _db_path() + ".late.json"
+
+
+def _take_late() -> None:
+    """開啟時把另外存的那一份放回資料庫；這時還沒有新查到的人數，不會蓋掉新的。放不回去就留到下次。"""
+    if not os.path.exists(_late_path()):
+        return
+    data, status = safe_load_json_ex(_late_path(), default=None)
+    if status != "error" and (not isinstance(data, dict) or save_clinic_counts(data)):
+        _drop_late()
+
+
+def _drop_late() -> None:
+    try:
+        os.unlink(_late_path())
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logging.debug("[O22] 另存的人數刪不掉", exc_info=True)
 
 
 def vacuum_old_entries(*, older_than_days: int = 30) -> int:

@@ -3,6 +3,7 @@ import sys
 import threading
 import tkinter as tk
 from concurrent.futures import Future
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -60,8 +61,9 @@ def test_a_second_double_click_brings_the_window_up(tk_root):
 
 # ── 人數在背景存 ─────────────────────────────────────────────────────
 @pytest.fixture
-def saved(monkeypatch):
+def saved(monkeypatch, tmp_path):
     done = []
+    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
     monkeypatch.setattr(sqlite_cache, "_saving", False)
     monkeypatch.setattr(sqlite_cache, "_waiting", [])
     monkeypatch.setattr(sqlite_cache, "save_clinic_counts", done.append)
@@ -160,7 +162,32 @@ def test_numbers_that_came_just_before_closing_are_saved(saved):
     assert saved == [{"第": 1}] and not app._save_cache_latest
 
 
-def test_closing_does_not_wait_forever(saved, monkeypatch):
+def test_numbers_come_back_when_the_database_was_locked_at_closing(monkeypatch, tmp_path):
+    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
+    for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", [])):
+        monkeypatch.setattr(sqlite_cache, name, value)
+    day = date(2026, 12, 29)
+    assert sqlite_cache.save_clinic_counts({"D1": {day: [["早上", 10]]}, "D2": {day: [["下午", 5]]}})
+    with monkeypatch.context() as one:
+        one.setattr(sqlite_cache, "save_clinic_counts", lambda _data: False)
+        one.setattr(sqlite_cache, "_waiting", [{"D1": {day: [["早上", 20]]}, "D3": {"error": "查不到"}}])
+        assert not sqlite_cache.finish_saving(0.1)
+    kept = tmp_path / "clinic_counts.sqlite.late.json"
+    assert kept.exists()
+    assert sqlite_cache.load_clinic_counts() == {"D1": {"2026-12-29": [["早上", 20]]}, "D2": {"2026-12-29": [["下午", 5]]}} and not kept.exists()
+    sqlite_cache._close_cached_conn()
+
+
+def test_newer_numbers_replace_the_kept_ones(monkeypatch, tmp_path, saved):
+    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
+    kept = tmp_path / "clinic_counts.sqlite.late.json"
+    kept.write_text("{}", encoding="utf-8")
+    sqlite_cache.save_soon({"新": 1}, lambda job: (job(), Future())[1])
+    assert saved == [{"新": 1}] and not kept.exists()
+
+
+def test_closing_does_not_wait_forever(saved, monkeypatch, tmp_path):
+    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
     stuck = threading.Event()
     monkeypatch.setattr(sqlite_cache, "save_clinic_counts", lambda _data: stuck.wait(5))
     monkeypatch.setattr(sqlite_cache, "_one_at_a_time", threading.Lock())

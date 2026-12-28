@@ -3705,7 +3705,7 @@ class RosterService:
 
         鎖定的那一天不能換人或清空：整批不寫（名單打開以後，別台電腦才鎖的也算）。
         `expected`：這幾天現在應該是誰；別台電腦已經改過就整批不寫。
-        `locked`：復原時把原本的鎖定也放回去，這時不看現在有沒有鎖。"""
+        `locked`：復原用，這幾天改之前有沒有鎖定。現在的鎖定不一樣，就是別台電腦後來鎖了或解了：整批不寫。"""
         # [週六切片] 手改 R 週六值班 → 值班連動可能改變,同批重排(月檔存檔成功
         # 才寫計數帳本;重排失敗不擋手動改格)。
         # ★[2026-08-02 補審 P2] 週五也要觸發★ 2026-07-27 起切片人選在「次數平手」時
@@ -3730,8 +3730,10 @@ class RosterService:
             for d, who in (expected or {}).items():
                 if ((duty.get(d.isoformat()) or {}).get("person") or None) != (who or None):
                     raise RuntimeError(f"{d.month}/{d.day} 已經被改過了，這次沒有動。請看一下月曆上現在的班。")
-            for d, person in cells.items() if locked is None else ():
+            for d, person in cells.items():
                 now = duty.get(d.isoformat()) or {}
+                if locked is not None and bool(now.get("locked")) != bool(locked.get(d)):
+                    raise RuntimeError(f"{d.month}/{d.day} 的鎖定後來被改過，這次沒有復原。請看一下月曆上現在的班。")
                 if now.get("locked") and now.get("person") != person:
                     raise RuntimeError(f"{d.month}/{d.day} 鎖定了，這次沒有動。要換人請先解鎖那一天。")
             for d, person in cells.items():
