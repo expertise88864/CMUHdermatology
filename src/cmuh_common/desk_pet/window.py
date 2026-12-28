@@ -20,7 +20,7 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Any, Callable, Optional
 
-from . import acts, album, catalog, feel, life, lines, model, poses, riddles, sprites, talk, trips
+from . import acts, album, catalog, faces, feel, life, lines, model, poses, riddles, sprites, talk, trips
 from . import fortune as fortune_mod
 from . import nature
 from . import offwork as offwork_mod
@@ -30,7 +30,9 @@ from .desk import (IDLE_CRAWL_MAX, IDLE_CRAWL_SECS, cursor_pos, destroy_quietly,
                    button_down, move_window, restore_foreground, user_away, window_rect, window_top_below, work_area)
 from .life_view import LifeMixin, LifeView
 from .menu_watch import MenuWatch
+from .moves import BITES, MotionView, bitten
 from .overlay import GUARD
+from .play_view import PlayMixin, PlayView
 from .toys import FLING_MAX, FLING_SCALE  # noqa: F401 — 其他地方從這裡拿
 from .toys import FONT, GRAVITY, KEY, Ball, FoodToken, FortuneCard, SoapBubble, TeaserWand, fling_velocity
 from .trip_view import TripMixin, held
@@ -68,16 +70,9 @@ class ImageCache:
         if k is not None and k in self._d:
             self._d.move_to_end(k)
             return self._d[k]
-        img = tk.PhotoImage(master=self.master, width=sp.w * scale, height=sp.h * scale)
-        rows = []
-        for y in range(sp.h):
-            row = []
-            for x in range(sp.w):
-                c = sp.at(x, y) or bg
-                row.extend([c] * scale)
-            line = "{" + " ".join(row) + "}"
-            rows.extend([line] * scale)
-        img.put(" ".join(rows))
+        small = tk.PhotoImage(master=self.master, width=sp.w, height=sp.h)
+        small.put(" ".join("{" + " ".join(c or bg for c in sp.px[y * sp.w:(y + 1) * sp.w]) + "}" for y in range(sp.h)))
+        img = small.zoom(scale) if scale > 1 else small         # 先畫小張再放大，比一格一格填快很多
         if k is not None:
             self._d[k] = img
             while len(self._d) > self.limit:
@@ -128,7 +123,7 @@ def two_lines(text: str) -> str:
     return text[:at].rstrip() + "\n" + text[at:].lstrip()
 
 
-class PetView(LifeView):
+class PetView(PlayView, MotionView, LifeView):
     def __init__(self, ctl: "DeskPetController", pet: model.Pet, x: float, y: float) -> None:
         import tkinter as tk
         self.ctl = ctl
@@ -179,6 +174,9 @@ class PetView(LifeView):
         self.blink = 3.0 + random.random() * 4   # 幾秒後眨眼；負的是正在眨
         self.rest = ""                           # 發呆時的姿勢：站著或趴著
         self.rest_t = 60.0 + random.random() * 120
+        self._motion_start()
+        self._img_at = (-1.0, -1.0)
+        self._held_on = True                     # 手上的東西現在有沒有顯示
         self._sign = ""                          # 床邊小牌子上的字（看診中）
         self._sign_items: list = []
         self._joke_items: list = []              # 另一邊的「聽笑話」小牌子，和上面那塊各立各的
@@ -237,13 +235,11 @@ class PetView(LifeView):
         st = self.state
         if p.hungry and p.stage > 0 and mood == "normal":
             mood = "sad"
-        if st == "idle" and p.stage > 0 and mood == "normal" and self.blink < 0:
-            mood = "sleep"
         if p.stage:
             pose, mood, frame, gaze = self._bearing(st, mood, frame)
         if p.hungry and p.stage > 0 and not pose:
             sy = .8
-        if st in WALK_LOOK_STATES:
+        if st in WALK_LOOK_STATES or st == "play" and self.stepping:
             walk = True
             if st in ("chase", "ball"):
                 mood = "happy"
@@ -251,8 +247,8 @@ class PetView(LifeView):
             sy, mood = .72, "happy"
         elif st in ("fall", "slide") and (abs(self.vx) > 200 or self.vy < -150):
             mood = "wow"
-        elif st == "eat":
-            mood = "chomp" if int(self.t / .2) % 2 else "happy"
+        elif st == "eat" and p.stage:
+            mood, sy = self._eating()
         elif st in ("dance", "spin"):
             b = self.beat % 4
             sy = 1.12 if b in (0, 2) else .88
@@ -263,15 +259,17 @@ class PetView(LifeView):
         o = self.ctl.outfit_cache(p)
         if self.spring.moving:
             sy *= self.spring.tall
-        elif st in ("idle", "offer") and stage and not p.hungry and pose not in (poses.CURL, poses.HOLD) and int(self.breath / 2) % 2:
+        elif st in ("idle", "offer") and stage and not p.hungry and pose not in (poses.CURL, poses.HOLD) and self._breathing():
             sy = 1.05                                # 吸氣
         if stage == 0:
             pose = gaze = ""
-            o = {"hat": o.get("hat", ""), "cloth": "", "feet": "", "acc": ""}
+            o = {"hat": o.get("hat", "")}
+        tail, ears = self._carriage(mood, walk) if stage else (0, 0)
         crack = stage == 0 and p.growth >= catalog.STAGES[0].need - 1
         return sprites.Look(stage=stage, variety=p.variety, mood=mood, frame=frame, walk=walk,
                             sy=round(sy, 2), hat=o.get("hat", ""), cloth=o.get("cloth", ""),
-                            feet=o.get("feet", ""), acc=o.get("acc", ""), crack=crack, pose=pose, gaze=gaze)
+                            feet=o.get("feet", ""), acc=o.get("acc", ""), back=o.get("back", ""), crack=crack, pose=pose, gaze=gaze, tail=tail, ears=ears,
+                            cover=self.cover if pose == poses.CURL and st in ("curl", "sleep") else "")
 
     def move_now(self, force: bool = False) -> None:
         """把視窗搬到 (x, y)。用 SetWindowPos(不啟用、維持置頂),拖曳時每個滑鼠事件都直接搬。"""
@@ -292,24 +290,32 @@ class PetView(LifeView):
         hop -= int(self._hop() * sc)
         look = self.look()
         self._settle(look)
+        look = self._ease(look)
         key = (look, self.dir < 0)
         if key != self._img_key:
             self._img_key = key
             self.cv.itemconfigure(self.img_item, image=self.ctl.images.look(look, sc, mirrored=self.dir < 0))
         sink = max(self.sink, self.hide_depth) * sprites.BASELINE_ROW * sc
         left = self.w / 2 - sprites.GW * sc / 2 + wob
-        self.cv.coords(self.img_item, left, TOP + hop + sink)
+        at = (left, TOP + hop + sink)
+        if at != self._img_at:                              # 沒動就不叫畫面重排，閒著時省一半
+            self._img_at = at
+            self.cv.coords(self.img_item, *at)
         self._place_held(look, left, TOP + sink)
         self.move_now()
 
     def _place_held(self, look: "sprites.Look", left: float, top: float) -> None:
         """手上或旁邊的東西：正在演的，或站著等你看時帶回來的那一樣。"""
         if self._place_prop(look, left, top):
+            self._held_on = True
             return
         rows = held(self.ctl.state) if self.state == "back" and look.stage else ()
         if not rows:
-            self.cv.itemconfigure(self.held_item, state="hidden")
+            if self._held_on:
+                self.cv.itemconfigure(self.held_item, state="hidden")
+                self._held_on = False
             return
+        self._held_on = True
         sc = self.ctl.scale
         x, y = poses.hand(look)
         if self.dir < 0:
@@ -392,8 +398,10 @@ class PetView(LifeView):
             img = self.ctl.images.rows(catalog.PARTICLES.get(kind) or acts.MARKS[kind], max(2, sc - 1))
             side = random.random() * 2 - 1
             x = self.w / 2 + side * hw * .7
-            y = base - h * (.6 + random.random() * .3)
+            y = base - h * (.6 + random.random() * .3 if kind == "sweat" else .95 + random.random() * .15)      # 從頭頂冒出來，不蓋在臉上
             vx, vy, secs = side * 9, -20 - random.random() * 25, 1.1 + random.random() * .5
+            if kind == "crumb":                          # 嘴邊掉下來的碎屑
+                x, y, vx, vy, secs = self.w / 2 + self.dir * hw * .9, base - h * .3, self.dir * (4 + random.random() * 10), 26, .4
             if kind == "puff":                           # 腳邊的灰塵往兩旁散開
                 side = 1 if len(self.parts) % 2 else -1
                 x, y, vx, vy, secs = self.w / 2 + side * hw * .8, base - 5, side * (26 + random.random() * 22), -9, .55
@@ -405,6 +413,9 @@ class PetView(LifeView):
         if self.state == "hiding":                 # 捉迷藏:點到就找到了
             self.drag = None
             self.ctl.found(self)
+            return
+        if self.ctl.play_press(self):              # 正在玩遊戲:這一下是遊戲的
+            self.drag = None
             return
         now = time.monotonic()
         self.drag = {"x": e.x_root, "y": e.y_root, "moved": False, "ox": e.x_root - self.x,
@@ -475,7 +486,8 @@ class PetView(LifeView):
         return "head" if (cx - self.w / 2) * self.dir > hw * .15 else "body"
 
     def _double(self, _e) -> None:
-        self.ctl.spin(self)
+        if not self.ctl.play_press(self):
+            self.ctl.spin(self)
 
     def _menu(self, e) -> None:
         self.ctl.open_menu(self, e.x_root, e.y_root)
@@ -578,10 +590,9 @@ class PetView(LifeView):
         self.ft += dt
         self.breath += dt
         self.blink -= dt
-        if self.blink < -.16:
-            self.blink = 3.0 + random.random() * 5
         self._lost_grip(dt)
         self._step_life(dt)
+        self._step_motion(dt)
         st = self.state
         if st in ("idle", "walk", "chase", "goto") and ctl.quiet and self.pet.stage > 0:      # 看診中不走、不追、不去找別隻，站一下就捲起來
             self.goal = None
@@ -741,10 +752,11 @@ class PetView(LifeView):
                     if f["y"] >= f["floor"]:
                         f["y"], f["landed"] = f["floor"], True
                     self.t = 0.0
-                elif int(self.t / .5) > 3 - f["bites"] and f["bites"] > 0:
+                elif int(self.t / .4 + .5) > BITES - f["bites"] and f["bites"] > 0:
                     f["bites"] -= 1
+                    self.emit("crumb", 1)
                 self._draw_food()
-                if f["landed"] and self.t > 1.6:
+                if f["landed"] and self.t > 1.8:
                     self.food = None
                     self.cv.itemconfigure(self.food_item, state="hidden")
                     self.mood, self.mood_t = "happy", 1.2
@@ -885,9 +897,8 @@ class PetView(LifeView):
         f = self.food
         if f is None:
             return
-        sc = max(2, self.ctl.scale - 1)
-        size = max(1, sc - (3 - f["bites"]) // 2) if f["bites"] > 0 else 1
-        img = self.ctl.images.rows(catalog.FOOD_BY_ID[f["kind"]].rows, size)
+        size = max(2, self.ctl.scale - 1)
+        img = self.ctl.images.rows(bitten(catalog.FOOD_BY_ID[f["kind"]].rows, BITES - f["bites"], self.dir > 0), size)
         self.cv.itemconfigure(self.food_item, image=img, state="normal" if f["bites"] > 0 else "hidden")
         self.cv.coords(self.food_item, f["x"] - 4 * size, f["y"] - 8 * size)
 
@@ -897,7 +908,7 @@ class PetView(LifeView):
         fx = self.w / 2 + self.dir * min(self.w / 2 - 20, hw + 6)
         base = TOP + sprites.BASELINE_ROW * sc - sc
         self.food = {"kind": kind, "x": fx, "y": base if at_mouth else 4.0, "vy": 0.0, "floor": base,
-                     "landed": at_mouth, "bites": 3}
+                     "landed": at_mouth, "bites": BITES}
         self.goal = None
         if self.state in ("drag", "fall"):
             return
@@ -906,7 +917,7 @@ class PetView(LifeView):
 
 # ── 控制器 ────────────────────────────────────────────────────────────
 
-class DeskPetController(LifeMixin, TripMixin):
+class DeskPetController(PlayMixin, LifeMixin, TripMixin):
     """主程式只跟這個類別說話:set_enabled / shutdown。"""
 
     def __init__(self, root, *, state_path: str, status_provider: Callable[[], list],
@@ -1139,6 +1150,8 @@ class DeskPetController(LifeMixin, TripMixin):
         out.update(getattr(b, "hwnd", 0) for b in self.bubbles)
         if self.wand is not None:
             out.add(getattr(self.wand, "hwnd", 0))
+        if self.game is not None:
+            out.add(getattr(self.game.board, "hwnd", 0) or getattr(self.game, "hwnd", 0))
         return out
 
     def _view(self, pid) -> Optional[PetView]:
@@ -1205,10 +1218,11 @@ class DeskPetController(LifeMixin, TripMixin):
                     self._fetch()
                     self._chase_ball()
             self._play_toys(dt)
+            self._step_game(dt)
             if self._dirty and self._due("save", mono, SAVE_SECS):
                 self.save()
             fast = (self.token is not None or (self.ball is not None and not self.ball.resting)
-                    or bool(self.bubbles) or self.wand is not None
+                    or bool(self.bubbles) or self.wand is not None or self.game_moving
                     or any(v.animating for v in self.views.values())
                     or self._cursor_near_pet())
             self._errors = 0
@@ -1752,13 +1766,13 @@ class DeskPetController(LifeMixin, TripMixin):
                 v.say("嗯…醒了")
             v.state, v.t, v.napping = "idle", 1.0, False
         if now < v.grumpy_until:
-            v.mood, v.mood_t = "sad", 1.0
+            v.mood, v.mood_t = faces.SULKY, 1.0
             v.say("哼！", 1.0)
             return
         v.pokes = [t for t in v.pokes if now - t <= POKE_WINDOW] + [now]
         if v.pet.stage > 0 and len(v.pokes) >= POKE_LIMIT:
             v.pokes, v.grumpy_until = [], now + GRUMPY_SECS
-            v.mood, v.mood_t = "sad", 3.0
+            v.mood, v.mood_t = faces.SULKY, 3.0
             v.say("不要一直戳啦！", 2.0)
             if not v.busy:
                 side = 1 if self.cursor is None or self.cursor[0] < v.x else -1
@@ -1954,7 +1968,7 @@ class DeskPetController(LifeMixin, TripMixin):
         if b is None:
             return
         b.held_by, b.hold_t, b.vx, b.vy, b.air_catch = v, 0.0, 0.0, 0.0, air
-        v.mood, v.mood_t = "happy", 2.0
+        v.mood, v.mood_t = faces.PROUD, 2.0
         v.emit("heart", 2)
         v.say(self.rng.choice(("接到了！", "好球！", "再丟一次～")), 1.8)
         for o in self.views.values():
@@ -2012,6 +2026,7 @@ class DeskPetController(LifeMixin, TripMixin):
             w.destroy()
 
     def clear_toys(self) -> None:
+        self.end_game()
         for b in self.bubbles:
             b.destroy()
         self.bubbles = []
@@ -2348,6 +2363,7 @@ class DeskPetController(LifeMixin, TripMixin):
                          command=self.toggle_wand)
         play.add_command(label="捉迷藏（30 秒內找到牠）", command=lambda: self.start_hide(v),
                          state="normal" if p.stage and self.hide is None else "disabled")
+        self._game_menu(play, v)
         m.add_command(label="講一個笑話", command=lambda: self.tell_joke(v), state=grown)
         m.add_command(label="出一題給我猜", command=lambda: self.ask_riddle(v), state=grown)
         m.add_cascade(label="陪牠玩", menu=play)

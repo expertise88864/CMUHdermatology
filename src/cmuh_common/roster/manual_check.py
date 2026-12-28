@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from typing import NamedTuple
 
@@ -46,6 +46,19 @@ def _span(days: list[date]) -> str:
 
 def _name(ctx: SolveContext, who: str) -> str:
     return next((m.name for m in ctx.members if m.id == who and m.name), who)
+
+
+def empty(days: Iterable[date], duty: Mapping[date, object]) -> list[str]:
+    """哪幾天沒有人值班，連著的寫在一起：「3/8-10」。"""
+    spans: list[list[date]] = []
+    for d in days:
+        if duty.get(d):
+            continue
+        if spans and (d - spans[-1][-1]).days == 1:
+            spans[-1].append(d)
+        else:
+            spans.append([d])
+    return [_on(span[0]) + (f"-{span[-1].day}" if len(span) > 1 else "") for span in spans]
 
 
 def problems(ctx: SolveContext, duty: Duty) -> list[Problem]:

@@ -11,17 +11,18 @@ from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import album, catalog, furniture, guests, keepsakes, living, model, nature, nest, showcase, sprites, tales, talk, trip_art, trip_book, trip_map
+from . import album, book, catalog, furniture, goals, guests, keepsakes, living, model, nature, nest, newcomers, seasons, showcase, sprites, tales, talk, trip_art, trip_book, trip_map, trip_seasons
 from .album_view import AlbumBook
 from .shelf import Entry, Shelf
 
 _TICK_MS = 140
 _ROWS = 30                      # 毛囊家族一次先放幾隻，其他的按了再放
+_SEASON = "season:"             # 圖鑑裡季節明信片的代號開頭
 _BEAT = 4                       # 家具每隔幾次動一下
 
 
 def _wearing(worn: dict[str, str], stage: int = catalog.ADULT, variety: str = "cream", mood: str = "normal") -> sprites.Look:
-    return sprites.Look(stage, variety, mood, hat=worn.get("hat", ""), cloth=worn.get("cloth", ""), feet=worn.get("feet", ""), acc=worn.get("acc", ""))
+    return sprites.Look(stage, variety, mood, hat=worn.get("hat", ""), cloth=worn.get("cloth", ""), feet=worn.get("feet", ""), acc=worn.get("acc", ""), back=worn.get("back", ""))
 
 
 def _look(ctl: Any, pet: model.Pet, mood: str = "", **wear: str) -> sprites.Look:
@@ -108,6 +109,7 @@ class NestWindow:
         self._step = 0
         self._marks: list[tuple[int, float, float, int]] = []          # 飄著的小符號：（畫布編號, x, y, 還剩幾格時間）
         self._light = furniture.light_at(ctl._now().hour)
+        self._season = seasons.scene(ctl.today())
         away = [p for p in self.state.family if p.stage > 0][:3]
         places = nest.spread(len(self.state.pets))
         self.residents = [_Resident(p, places[n], nest.FEET + n % 2, False) for n, p in enumerate(self.state.pets)]
@@ -380,7 +382,7 @@ class NestWindow:
     def _show(self, row: list, beat: int = -1) -> None:
         """換上這件東西現在該有的圖；晚上在燈旁邊的比較亮。"""
         light = furniture.near_light([i for i in self.state.nest["items"] if i[0] != row[0] or row[0] == "feast"], row[1], row[2], self._light)
-        self.room.itemconfigure(f"thing:{row[0]}", image=self._photo(("thing", row[0], light, beat), nest.shown(row, light, beat)))
+        self.room.itemconfigure(f"thing:{row[0]}", image=self._photo(("thing", row[0], light, beat), nest.shown(row, light, beat, season=self._season)))
 
     def _relight(self) -> None:
         """搬完家具：晚上誰照得到燈光會變。"""
@@ -462,7 +464,7 @@ class NestWindow:
         tag, hop = f"pet:{n}", int(bool(use and use.hop and self._step // 3 % 2))
         if use and use.way in (living.IN, living.PEEK):
             beat = hop if use.hop else self._step // 12 % 2
-            image, tucked = living.in_bed(look, self._light, beat, one.x) if one.use == "bed" else (living.inside(one.use, look, self._light, beat), False)
+            image, tucked = living.in_bed(look, self._light, beat, one.x, self._season) if one.use == "bed" else (living.inside(one.use, look, self._light, beat, self._season), False)
             self.room.itemconfigure(tag, image=self._photo((one.use, look, self._light, beat, tucked), image))
             self.room.coords(tag, round(one.x * self.k), (one.feet + 2) * self.k)
             return
@@ -578,7 +580,7 @@ class WardrobeDialog:
             field.bind("<Return>", lambda _e, c=command: c())
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
-        self.slots = _Choices(right, dict(catalog.SLOT_NAMES), "hat", lambda: self.show(top=True))
+        self.slots = _Choices(right, {**catalog.SLOT_NAMES, "set": "整套"}, "hat", lambda: self.show(top=True))
         self.slots.pack(anchor="w", pady=(0, fonts.px(10)))
         self.shelf = Shelf(right, fonts, self.wear, tall=100, lines=2, look=self.try_on)
         self.shelf.pack(fill="both", expand=True)
@@ -598,6 +600,9 @@ class WardrobeDialog:
             self.shelf.fill([], top=True)
             self.about.configure(text="還是蛋，只能戴帽子。")
             return
+        if slot == "set":
+            self.shelf.fill(self._sets(), top=top)
+            return
         worn, seen = pet.outfit.get(slot, ""), self.ctl.outfit_cache(pet).get(slot, "")
         entries = [Entry("", "不穿", "穿著節日服裝" if seen and not worn else "", nest.cells(_look(self.ctl, pet, **{slot: ""})), not worn)]
         for item in catalog.ALL_ITEMS:
@@ -607,10 +612,29 @@ class WardrobeDialog:
                                      nest.cells(look), item.id == worn, not have, hint=None if have else showcase.only(look, slot)))
         self.shelf.fill(sorted(entries, key=lambda e: e.locked), top=top)
 
+    def _sets(self) -> list[Entry]:
+        """一次穿好幾件的搭配；還差哪幾件寫在下面。"""
+        entries = []
+        for n, (name, names) in enumerate(newcomers.SETS):
+            have, look = len(book.owned(self.state, n)), _look(self.ctl, self.pet, **self._wear_of(n))
+            on = all(self.pet.outfit.get(slot) == one for slot, one in self._wear_of(n).items())
+            entries.append(Entry(f"set:{n}", name, "穿著" if on else "點一下整套穿上" if have == len(names) else f"有 {have}/{len(names)} 件", nest.cells(look), on, have < len(names),
+                                 hint=None if have == len(names) else showcase.only(look, *self._wear_of(n))))
+        return entries
+
+    @staticmethod
+    def _wear_of(n: int) -> dict[str, str]:
+        return {catalog.ITEM_BY_ID[one].slot: one for one in newcomers.SETS[n][1]}
+
     def try_on(self, item_id: str | None) -> None:
         """滑鼠移到哪一件，左邊的小蟎就先穿給你看；移開變回來。還沒拿到的也能看。"""
         kind, slot = nature.BY_ID[self.pet.nature], self.slots.value.get()
         about = f"{kind.name}，最喜歡{kind.likes_text}"
+        if slot == "set":
+            n = int(item_id[4:]) if item_id else -1
+            self.about.configure(text=book.set_words(self.state, n, "點一下全部穿上。") if item_id else about, wraplength=showcase.WIDE * self.fonts.px(5.4))
+            self.mirror.show(_look(self.ctl, self.pet, "happy" if item_id else "", **(self._wear_of(n) if item_id else {})), hop=item_id is not None)
+            return
         if item_id is not None:
             item = catalog.ITEM_BY_ID.get(item_id)
             about = "什麼都不戴" if item is None else f"試穿：{item.name}" + ("" if self.state.has("items", item_id) else "（還沒拿到）")
@@ -620,6 +644,16 @@ class WardrobeDialog:
     def wear(self, item_id: str) -> None:
         """點一下就穿上，再點一下脫掉。"""
         slot = self.slots.value.get()
+        if slot == "set":
+            wear = self._wear_of(int(item_id[4:]))
+            off = all(self.pet.outfit.get(one) == name for one, name in wear.items())
+            if all([model.set_outfit(self.state, self.pet, one, "" if off else name) for one, name in wear.items()]):
+                self.ctl.mark()
+                view = self.ctl.views.get(self.pet.id)
+                if view is not None and not off:
+                    view.say("一整套！好看嗎？", 1.8)
+            self.show()
+            return
         if model.set_outfit(self.state, self.pet, slot, "" if self.pet.outfit.get(slot) == item_id else item_id):
             self.ctl.mark()
             view = self.ctl.views.get(self.pet.id)
@@ -649,6 +683,9 @@ class _Card(NamedTuple):
     subject: Any                    # 大展示台上擺的：小蟎的樣子，或食物的圖
     how: str
     fact: str
+    tag: str = ""                   # 名字下面的小字：哪一類
+    way: goals.Way = goals.Way("")  # 還沒拿到的：做到哪裡了
+    unseen: Any = None              # 還沒拿到時大展示台上擺什麼；沒有就是格子裡那一張
 
 
 class DexDialog:
@@ -657,7 +694,7 @@ class DexDialog:
     def __init__(self, ctl: Any, tab: str = "varieties") -> None:
         self.ctl, self.state = ctl, ctl.state
         ctl.remember()
-        self.win, self.fonts, body = _window(ctl, "小蟎圖鑑", 1020, 760)
+        self.win, self.fonts, body = _window(ctl, "小蟎圖鑑", 1100, 800)
         fonts, (have, total) = self.fonts, model.dex_progress(self.state)
         head = ttk.Frame(body)
         head.pack(fill="x", pady=(0, fonts.px(12)))
@@ -668,7 +705,11 @@ class DexDialog:
         theme.rounded(bar, 0, 0, fonts.px(200), fonts.px(8), fonts.px(4), theme.SELECTED)
         if have:
             theme.rounded(bar, 0, 0, max(fonts.px(8), fonts.px(200) * have / total), fonts.px(8), fonts.px(4), "#C98468")
-        self.tabs = _Choices(body, {"varieties": "品種", "stages": "成長", **catalog.SLOT_NAMES, "foods": "食物", "trips": "旅行", "album": "相簿", "tales": "故事", "family": "毛囊家族"}, tab, self.show)
+        self.next = _label(head, fonts, 14)
+        self.next.pack(side="right", pady=(fonts.px(4), 0))
+        self._nearest()
+        group, tab = (tab, "items") if tab in catalog.SLOT_NAMES else ("all", tab)
+        self.tabs = _Choices(body, {"varieties": "品種", "items": "服裝", "foods": "食物", "stages": "成長", "trips": "旅行", "album": "相簿", "tales": "故事", "family": "毛囊家族"}, tab, self.show)
         self.tabs.pack(anchor="w", pady=(0, fonts.px(14)))
         for kind, button in self.tabs.buttons.items():
             if kind not in ("album", "tales", "family"):
@@ -676,20 +717,27 @@ class DexDialog:
                 button.configure(text=f"{button.cget('text')} {got}/{every}")
         self.pages = ttk.Frame(body)
         self.pages.columnconfigure(1, weight=1)
-        self.pages.rowconfigure(0, weight=1)
+        self.pages.rowconfigure(1, weight=1)
         side = ttk.Frame(self.pages)
-        side.grid(row=0, column=0, sticky="ns", padx=(0, fonts.px(24)))
+        side.grid(row=0, column=0, rowspan=2, sticky="ns", padx=(0, fonts.px(24)))
+        self.groups = {"varieties": _Choices(self.pages, {key: name for key, (name, _kinds) in book.KINDS.items()}, "all", self._regroup),
+                       "items": _Choices(self.pages, {"all": "全部", **catalog.SLOT_NAMES, "set": "整套"}, group, self._regroup)}
         self.stage = showcase.Showcase(side, fonts.px(5.8), self.state.nest["wall"])
         self.stage.pack()
+        self.stage.bind("<Button-1>", lambda _e: self._turn())
+        self._subject: Any = None                             # 大展示台上的小蟎；點一下換姿勢
+        self._turned = 0
         wide = showcase.WIDE * fonts.px(5.8)
         self.name = _label(side, fonts, 19, bold=True)
         self.name.pack(anchor="w", pady=(fonts.px(12), 0))
+        self.tag, self.way, self.first = _label(side, fonts, 13, quiet=True), _label(side, fonts, 14), _label(side, fonts, 14, quiet=True)
         self.how, self.fact, self.who = _label(side, fonts, 14), _label(side, fonts, 14, quiet=True), _label(side, fonts, 14)
-        for line in (self.how, self.fact, self.who):
+        self.way.configure(foreground="#A65F43")
+        for line in (self.tag, self.how, self.way, self.fact, self.first, self.who):
             line.configure(wraplength=wide)
         self.who.configure(foreground="#B5525F")
         self.hang = ttk.Button(side, text="掛到小窩的牆上", command=self._hang)
-        self.shelf = Shelf(self.pages, fonts, self.pick, wide=118, tall=84, lines=0, any_card=True)
+        self.shelf = Shelf(self.pages, fonts, self.pick, wide=165, tall=128, lines=1, any_card=True)
         self.photos = AlbumBook(self.pages, fonts, self.pick)
         self.journeys = ttk.Frame(self.pages)
         room = min(fonts.px(660), self.win.winfo_width() - wide - fonts.px(60)) if self.win.winfo_width() > 400 else fonts.px(660)
@@ -710,8 +758,40 @@ class DexDialog:
         self.chosen: dict[str, str] = {}
         self.show()
 
+    def _nearest(self) -> None:
+        """右上角：最接近的下一格，點了就翻過去。"""
+        best = goals.nearest(self.state, self.ctl.today())
+        if best is None:
+            return
+        kind, name, way = best
+        title = "還沒見過的品種" if kind == "varieties" else catalog.ITEM_BY_ID[name].name
+        self.next.configure(text=f"最接近的：{title}　{way.short}", foreground=theme.LINK, cursor="hand2")
+        self.next.bind("<Button-1>", lambda _e: self.open_at(kind, name))
+
+    def open_at(self, kind: str, name: str) -> None:
+        self.groups[kind].value.set("all")
+        self.tabs.value.set(kind)
+        self.chosen[kind] = name
+        self.show()
+        self.shelf.see(name)
+
+    def _regroup(self) -> None:
+        self._settle(self.tabs.value.get())
+        self._fill(top=True)
+
+    def _settle(self, kind: str) -> None:
+        """選到的那一格不在這一組裡：換成這一組第一個拿到的。"""
+        cards = self._cards(kind)
+        if self.chosen.get(kind) not in [c.entry.id for c in cards]:
+            self.chosen[kind] = next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id)
+
+    def _turn(self) -> None:
+        if isinstance(self._subject, sprites.Look) and self._subject.stage == catalog.ADULT:
+            self._turned += 1
+            self.stage.show(book.turned(self._subject, self._turned), hop=True)
+
     def show(self) -> None:
-        kind = self.tabs.value.get()
+        kind, fonts = self.tabs.value.get(), self.fonts
         shown, other = (self.family, self.pages) if kind == "family" else (self.pages, self.family)
         other.pack_forget()
         shown.pack(fill="both", expand=True)
@@ -720,13 +800,20 @@ class DexDialog:
             return
         for name, part in (("album", self.photos), ("trips", self.journeys), ("tales", self.stories), ("", self.shelf)):
             if name == (kind if kind in ("album", "trips", "tales") else ""):
-                part.grid(row=0, column=1, sticky="nsew")
+                part.grid(row=1, column=1, sticky="nsew")
             else:
                 part.grid_remove()
+        for name, choices in self.groups.items():
+            if name == kind:
+                choices.grid(row=0, column=1, sticky="w", pady=(0, fonts.px(10)))
+            else:
+                choices.grid_remove()
         if kind == "trips":
             self._visit(self.place)
             return
         cards = self._cards(kind)
+        if kind in self.groups:
+            self._settle(kind)
         if kind == "tales":                                                                     # 打開就看正在講的那一個
             self.chosen[kind] = next((c.entry.id for c in reversed(cards) if not c.entry.locked), cards[0].entry.id)
         self.chosen.setdefault(kind, next((c.entry.id for c in cards if not c.entry.locked), cards[0].entry.id))
@@ -753,7 +840,9 @@ class DexDialog:
         self.map.show(self.state, self.place, _look(self.ctl, who, "happy" if who.stage else "normal"))
         stories = trip_book.STORIES[self.place]
         heard = [int(key.partition(":")[2]) for key in book["heard"] if key.partition(":")[0] == self.place]
-        self.kept.buttons["found"].configure(text=f"明信片和小東西 {sum(not c.entry.locked for c in cards)}/{len(cards)}")
+        every = [c for c in cards if not c.entry.id.startswith(_SEASON)]                       # 季節的樣子是多的，不算進總數
+        more = f"，季節 {len(cards) - len(every)}" if len(cards) > len(every) else ""
+        self.kept.buttons["found"].configure(text=f"明信片和小東西 {sum(not c.entry.locked for c in every)}/{len(every)}{more}")
         self.kept.buttons["heard"].configure(text=f"聽來的事 {len(heard)}/{len(stories)}")
         known = book["count"] >= place.opens
         self.wish.configure(text="已經建議下次去這裡" if book["wish"] == self.place else "建議下次去這裡", state="normal" if known else "disabled")
@@ -791,13 +880,17 @@ class DexDialog:
         else:
             self.shelf.fill([c.entry._replace(on=c.entry.id == chosen) for c in cards], top=top)
         card = next(c for c in cards if c.entry.id == chosen)
-        self.stage.show(card.entry.hint if card.entry.locked else card.subject, hop=True)
+        self._subject, self._turned = None if card.entry.locked else card.subject, 0
+        self.stage.show((card.unseen or card.entry.hint) if card.entry.locked else card.subject, hop=True)
+        turns = isinstance(self._subject, sprites.Look) and self._subject.stage == catalog.ADULT
+        self.stage.configure(cursor="hand2" if turns else "")
         self.name.configure(text=card.entry.note if kind == "album" else card.entry.title)
-        for label, text in ((self.how, card.how), (self.fact, card.fact), (self.who, showcase.owners(self.state, kind, chosen))):
+        for label, text in ((self.tag, card.tag), (self.how, card.how), (self.way, card.way.text), (self.fact, card.fact),
+                            (self.first, book.first(self.state, chosen) if kind == "varieties" else ""), (self.who, showcase.owners(self.state, kind, chosen))):
             label.configure(text=text)
             label.pack_forget()
             if text:
-                label.pack(anchor="w", pady=(self.fonts.px(8), 0))
+                label.pack(anchor="w", pady=(self.fonts.px(2 if label is self.tag else 8), 0))
         self.hang.pack_forget()
         if kind == "album" and self.state.has("furniture", album.FRAME):
             up = nest.placed(self.state.nest, album.FRAME) and (album.hanging(self.state) or {}).get("key") == chosen
@@ -837,27 +930,42 @@ class DexDialog:
         if kind == "trips":
             book = self.state.trips
             return len(book["cards"]) + len(book["things"]), len(trip_book.CARDS) + len(trip_book.THINGS)
-        ids: dict[str, tuple[str, list[Any]]] = {"varieties": (kind, [v.id for v in catalog.VARIETIES]), "stages": (kind, list(range(len(catalog.STAGES)))),
-                                                 "foods": (kind, [f.id for f in catalog.FOODS])}
-        group, every = ids.get(kind) or ("items", [i.id for i in catalog.ALL_ITEMS if i.slot == kind])
-        return sum(bool(self.state.has(group, one)) for one in every), len(every)
+        every: list[Any] = {"varieties": [v.id for v in catalog.VARIETIES], "stages": list(range(len(catalog.STAGES))), "foods": [f.id for f in catalog.FOODS],
+                            "items": [i.id for i in catalog.ALL_ITEMS]}[kind]
+        return sum(bool(self.state.has(kind, one)) for one in every), len(every)
 
     def _cards(self, kind: str) -> list[_Card]:
         has, cards = self.state.has, []
+        today = self.ctl.today()
         if kind == "varieties":
-            for v in catalog.VARIETIES:
-                have, look = has(kind, v.id), sprites.Look(catalog.ADULT, v.id)
-                cards.append(_Card(Entry(v.id, v.name if have else "？？？", "", nest.cells(look), locked=not have, hint=showcase.egg(v.id)), look, v.how, v.fact if have else ""))
+            for v in book.varieties(self.groups[kind].value.get()):
+                have, seen = has(kind, v.id), book.waiting(v.id)
+                way = goals.Way("") if have else goals.variety(self.state, v.id, today)
+                cards.append(_Card(Entry(v.id, v.name if have else "？？？", v.kind if have else way.short or v.kind, book.variety(v.id) if have else seen, locked=not have, hint=seen, done=way.done),
+                                   book.favourite(v.id), v.how, v.fact if have else "", v.kind, way, showcase.egg(v.id)))
+        elif kind == "items" and self.groups[kind].value.get() == "set":
+            for n, (name, names) in enumerate(newcomers.SETS):
+                got = len(book.owned(self.state, n))
+                seen = book.whole_set(n, got == len(names))
+                cards.append(_Card(Entry(f"set:{n}", name, f"{got}/{len(names)} 件", seen, locked=got < len(names), hint=seen, done=got / len(names)), book.set_look(n), book.set_words(self.state, n), "",
+                                   unseen=book.set_preview(n)))
+        elif kind == "items":
+            for i in book.items(self.groups[kind].value.get()):
+                have, look = has(kind, i.id), book.item_look(i.id)
+                seen, way = book.item(i.id, bool(have)), goals.Way("") if have else goals.item(self.state, i.id, today)
+                cards.append(_Card(Entry(i.id, i.name, way.short or catalog.SLOT_NAMES[i.slot], seen, locked=not have, hint=seen, done=way.done), look,
+                                   f"{'拿到的方法' if have else '怎麼拿到'}：{i.unlock}", "", catalog.SLOT_NAMES[i.slot], way, None if have else showcase.only(look, i.slot)))
         elif kind == "stages":
-            for n, s in enumerate(catalog.STAGES):
-                have, look = has(kind, n), sprites.Look(n)
-                cards.append(_Card(Entry(str(n), s.name if have else "？？？", "", nest.cells(look), locked=not have, hint=showcase.shade(nest.cells(look))),
-                                   look, f"{s.legs} 對腳" if s.legs and have else "" if have else "把小蟎養大就會看到。", s.fact if have else ""))
+            for n, stage in enumerate(catalog.STAGES):
+                have, seen = has(kind, n), book.stage(n, bool(has(kind, n)))
+                cards.append(_Card(Entry(str(n), stage.name if have else "？？？", "", seen, locked=not have, hint=seen),
+                                   sprites.Look(n), f"{stage.legs} 對腳" if stage.legs and have else "" if have else "把小蟎養大就會看到。", stage.fact if have else "", unseen=showcase.shade(nest.cells(sprites.Look(n)))))
         elif kind == "foods":
             for food in catalog.FOODS:
                 have, image = has(kind, food.id), nest.small(food.rows)
-                cards.append(_Card(Entry(food.id, food.name if have else "？？？", "", image, locked=not have, hint=showcase.shade(image)),
-                                   image, f"出現：{food.unlock}", food.fact if have else ""))
+                seen = book.food(food.id, bool(have))
+                cards.append(_Card(Entry(food.id, food.name if have else "？？？", food.unlock if len(food.unlock) < 8 else "", seen, locked=not have, hint=seen),
+                                   image, f"出現：{food.unlock}", food.fact if have else "", unseen=showcase.shade(image)))
         elif kind == "trips":
             cards = self._journeys(self.place)
         elif kind == "tales":
@@ -870,12 +978,6 @@ class DexDialog:
             for photo in reversed(self.state.album):
                 image, day = album.picture(photo), photo["day"].replace("-", "/")
                 cards.append(_Card(Entry(photo["key"], day, photo["text"], image), image, day, soon))
-        else:
-            for i in catalog.ALL_ITEMS:
-                if i.slot == kind:
-                    have, look = has("items", i.id), _wearing({kind: i.id}, mood="happy" if kind != "acc" else "normal")
-                    cards.append(_Card(Entry(i.id, i.name, "", nest.cells(look), locked=not have, hint=None if have else showcase.only(look, kind)),
-                                       look, f"{'拿到的方法' if have else '怎麼拿到'}：{i.unlock}", ""))
         return cards
 
     def _journeys(self, only: str = "") -> list[_Card]:
@@ -892,6 +994,10 @@ class DexDialog:
                 name = item.title if isinstance(item, trip_book.Card) else item.name
                 how = f"{place.name}　{day.replace('-', '/')}" if day else f"{place.name}，還沒帶回來過" if trip["count"] >= place.opens else f"{place.name}，還沒去過"
                 cards.append(_Card(Entry(f"{kind}:{item.id}", name if day else "？？？", "", image, locked=not day, hint=image), image, how, item.text if day else ""))
+                for season, seen in trip_seasons.had(trip, item.id) if kind == "card" and day else ():      # 帶回來過的季節樣子排在後面；沒帶回來的不留空格
+                    view = trip_seasons.VIEW[f"{item.id}:{season}"]
+                    image = trip_art.show(kind, item.id, looks, season)      # 格子不寬，名字只寫「春」不寫「春天」
+                    cards.append(_Card(Entry(f"{_SEASON}{item.id}:{season}", trip_seasons.title(name, season)[:-1], "", image), image, f"{place.name}　{seen.replace('-', '/')}", view.line))
         return cards
 
     def _family(self) -> None:

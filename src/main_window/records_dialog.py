@@ -35,6 +35,10 @@ class RecordsDialog(PageDialog):
         self._ask()
         self._appear(parent)
 
+    @property
+    def in_use(self) -> bool:
+        return any(var.get().strip() for var in (self._patient, self._year, self._month, self._day))
+
     def _ask(self) -> None:
         body, buttons = self._page("查詢或取消掛號", "填好後會打開院方網頁，幫你把這四格填進去。")
         self._status.set("年是民國年，例如 65。打西元年也可以。")

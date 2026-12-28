@@ -9,7 +9,7 @@ from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
 
-from . import nest, poses, sprites, trip_art_far, trip_book
+from . import nest, poses, sprites, trip_art_far, trip_book, trip_season_art, trip_seasons
 from .trip_page import (BEIGE, DAWN, DAY, DUSK, HAIR, HAIR_LIGHT, MILK, NIGHT, SEA, SEA_DEEP, SEA_LIGHT, SKIN, SKIN_EDGE, SKIN_LOW, TALL, WIDE, Mite,
                         Page)
 
@@ -389,34 +389,48 @@ _DRAW: dict[str, Callable[..., None]] = {"scalp": _scalp, "tzone": _tzone, "lash
 _TINY = ("....oooo..", "..oobbbbo.", ".obrbbbhbo", "obrbrbebbe", "obrbrbbpbb", ".osssssso.", "..f..f..f.")      # 遠遠的、很小的一隻
 
 
-def picture(card_id: str, who: tuple[int, str, dict[str, str]] = (4, "cream", {})) -> Any:
-    """一張明信片（`WIDE`×`TALL`，每格 1 點）。`who`：階段、品種、穿什麼。"""
+def picture(card_id: str, who: tuple[int, str, dict[str, str]] = (4, "cream", {}), season: str = "") -> Any:
+    """一張明信片（`WIDE`×`TALL`，每格 1 點）。`who`：階段、品種、穿什麼；`season` 是哪一季的樣子。"""
     stage, variety, outfit = who
-    return _picture(card_id, max(1, stage), variety, tuple(sorted((k, v) for k, v in outfit.items() if v)))
+    return _picture(card_id, max(1, stage), variety, tuple(sorted((k, v) for k, v in outfit.items() if v)), season)
 
 
 @lru_cache(maxsize=96)
-def _picture(card_id: str, stage: int, variety: str, outfit: tuple[tuple[str, str], ...]) -> Any:
-    card = trip_book.CARD[card_id]
-    page = Page(_SKY.get(card_id, DAY))
+def _picture(card_id: str, stage: int, variety: str, outfit: tuple[tuple[str, str], ...], season: str = "") -> Any:
+    card, view = trip_book.CARD[card_id], trip_seasons.view(card_id, season)
+    page = Page(trip_season_art.AIRS[view.air].sky if view else _SKY.get(card_id, DAY))
+    warm = trip_season_art.wearing(view.air, dict(outfit)) if view else {}
+
+    def ready() -> None:
+        """牠要進來了：先把天氣換好，加上去的才會在牠後面。"""
+        if view is not None and page.tone is None:
+            trip_season_art.dress(page, view.air, f"{card_id}|{season}")
 
     def mite(x: int, feet: int, *, mood: str = "normal", pose: str = "", left: bool = False, sink: int = 0, variety: str = variety, plain: bool = False, **wear: str) -> None:
-        worn: dict[str, Any] = {**dict(() if plain else outfit), **wear}
+        ready()
+        worn: dict[str, Any] = {**({} if plain else {**dict(outfit), **warm}), **wear}
         body = nest.cells(sprites.Look(stage, variety, mood, pose=pose, **worn), left)
         if sink:
             body = body.crop((0, 0, body.width, body.height - sink))
             feet -= sink
-        page.image.paste(body, (x - body.width // 2, feet - body.height), body)
+        plain = nest.cells(sprites.Look(stage, "cream", mood, pose=pose, **worn), left).width
+        first = x - plain // 2                               # 尾巴、耳朵比較長的往中間挪，不會比原味蟎多切掉一格
+        at = max(min(1, first), min(max(WIDE - 1, first + plain) - body.width, x - body.width // 2))
+        page.image.paste(body, (at, feet - body.height), body)
 
     def tiny(x: int, feet: int, *, left: bool = False) -> None:
         """遠遠的一隻：看得出顏色，看不清楚衣服。"""
+        ready()
+        tone, page.tone = page.tone, None                   # 牠自己的顏色不跟著天氣變，才認得出來
         colours = sprites.palette_for(sprites.Look(stage, variety))
         for y, row in enumerate(_TINY):
             for n, c in enumerate(row):
                 if c != ".":
                     page.dot(x - 5 + (len(row) - 1 - n if left else n), feet - len(_TINY) + y, colours.get(c, colours["o"]))
+        page.tone = tone
 
     _DRAW[card.place](page, card_id, mite, tiny)
+    page.tone = None
     for x in range(0, WIDE, 3):                             # 郵票的齒
         page.box(x, 0, x + 1, 1, "#fffdf6")
         page.box(x, TALL - 1, x + 1, TALL, "#fffdf6")
@@ -449,10 +463,10 @@ def unseen(place: str) -> Any:
     return Image.blend(grey, Image.new("RGBA", grey.size, "#f1ede7"), .72)
 
 
-def show(kind: str, item: str, who: tuple[int, str, dict[str, str]]) -> Any:
+def show(kind: str, item: str, who: tuple[int, str, dict[str, str]], season: str = "") -> Any:
     """放大看時的圖：明信片、小東西，或是牠說給你聽。"""
     if kind == "card":
-        return picture(item, who)
+        return picture(item, who, season)
     from PIL import Image
     if kind == "thing":
         page = Image.new("RGBA", (WIDE, TALL), "#f6ecdc")

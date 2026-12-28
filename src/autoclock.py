@@ -59,6 +59,7 @@ from clock.action_state import (  # noqa: E402
     ClockActionState, classify_clock_observation,
 )
 from clock.again import Clicks, not_recorded_lines  # noqa: E402
+from clock.bad_config import ConfigWatch  # noqa: E402
 from clock.duty_clock import DutyClock  # noqa: E402
 from clock.duty_menu import DutyMenu  # noqa: E402
 from clock.duty_plan import Regular  # noqa: E402
@@ -823,6 +824,9 @@ def _sanitize_accounts(accounts) -> list:
     return out
 
 
+_config_watch = ConfigWatch(lambda title, lines: notify_clock_failure(title, lines))
+
+
 def load_config() -> list:
     """[2026-07-25 審查] 讀取設定。**暫時性讀取失敗絕不可當成「還沒設定」**——
     防毒/OneDrive/備份軟體短暫鎖住 autoclock_config.json 時,舊版 safe_load_json 回 []
@@ -835,6 +839,7 @@ def load_config() -> list:
         # missing(首次啟動)/corrupt(壞檔已被 backup 移走) → 視為空、可正常編輯儲存;
         # error(原檔通常仍完好) → 標記失敗,禁止用記憶體中的空資料覆寫。
         _config_load_failed = (status == "error")
+        _config_watch.read(status)
         if _config_load_failed:
             logging.error("[autoclock] 設定檔暫時讀取失敗(status=error)：%s"
                           " —— 本次不視為『未設定』,並禁止覆寫存檔", CONFIG_FILE)
@@ -2375,7 +2380,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
     # ── 首頁 ─────────────────────────────────────────────────────────
     def _refresh_home(self) -> None:
         self.home.show(today(self.accounts, safe_load_json(str(CLOCK_STATE_FILE), default=None), datetime.now(),
-                             {name: end for name, (_start, end) in VALIDATION_WINDOWS.items()}))
+                             {name: end for name, (_start, end) in VALIDATION_WINDOWS.items()}, paused=True))
 
     def _on_toggle_page_source(self) -> None:
         from cmuh_common.debug_privacy import load_privacy_settings, save_privacy_settings

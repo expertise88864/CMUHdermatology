@@ -77,9 +77,17 @@ def from_english(name: str) -> int:
 _AROUND = re.compile(r"\b(?:right|left|bilateral|both|of|on|over|the|at|in)\b", re.I)
 
 
+_ONE_LETTER = re.compile(r"\b([lr])t?\b\.?\s+(?=([a-z]+))")
+
+
+def _side(match: re.Match[str]) -> str:
+    """「l leg」「rt. arm」：後面接著部位時才是左右。"""
+    return ("left " if match[1] == "l" else "right ") if from_english(match[2] + " bilateral") else match[0]
+
+
 def split_english(text: str) -> tuple[str, int]:
     """「cellulitis of left leg」→（cellulitis, 左腿到左腳）。沒寫左右就兩邊都算；沒寫部位是 0。"""
-    text = text.lower()
+    text = _ONE_LETTER.sub(_side, text.lower())
     mask = from_english(text if re.search(r"\b(?:right|left)\b", text) else text + " bilateral")
     if mask:
         for pattern, _names in _ENGLISH:

@@ -106,7 +106,7 @@ def test_every_place_on_the_map_can_be_chosen(ctl):
     for place, spot in trip_map.SPOTS.items():
         assert dex.map.at((spot.x + .5) * dex.map._k, (spot.y + .5) * dex.map._k) == place
         dex._visit(place)
-        assert {c.id for c in dex.found._entries} == {f"card:{c.id}" for c in trip_book.CARDS if c.place == place} | {f"thing:{t.id}" for t in trip_book.THINGS if t.place == place}
+        assert {c.id for c in dex.found._entries if not c.id.startswith("season:")} == {f"card:{c.id}" for c in trip_book.CARDS if c.place == place} | {f"thing:{t.id}" for t in trip_book.THINGS if t.place == place}
     dex._visit("scalp")
     dex.kept.value.set("heard")
     dex._fill()
@@ -312,8 +312,8 @@ def test_the_tabs_count_the_same_as_the_pages(ctl):
     _travel(ctl.state, 25)
     ctl.state.unlocked["items"] += ["crown", "coat"]
     dex = rooms.DexDialog(ctl)
-    for kind in ("varieties", "stages", *catalog.SLOT_NAMES, "foods", "trips"):
-        cards = dex._journeys() if kind == "trips" else dex._cards(kind)
+    for kind in ("varieties", "stages", "items", "foods", "trips"):
+        cards = [c for c in (dex._journeys() if kind == "trips" else dex._cards(kind)) if not c.entry.id.startswith("season:")]      # 季節的樣子是多的，不算
         assert dex._count(kind) == (sum(not c.entry.locked for c in cards), len(cards)), kind
 
 

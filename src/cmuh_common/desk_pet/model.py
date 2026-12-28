@@ -19,7 +19,7 @@ from datetime import date, datetime, time
 from typing import Optional
 
 from ..game_feats import GIFTS
-from . import album, catalog, festivals, furniture, life, nature, nest, talk, trips
+from . import album, catalog, festivals, furniture, goals, life, nature, nest, talk, trips
 from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
@@ -28,6 +28,7 @@ STATE_VERSION = 1
 SLOT_KEY = {1: "am", 2: "pm", 3: "ev"}
 WORK_FROM, WORK_TO = time(8, 0), time(17, 30)      # 沒填診間的電腦，平日這段時間能餵
 NAME_MAX = 8
+CARE_KEYS = ("pats", "dances", "am", "pm", "ev", "missed", "plays", "games", "snacks")
 FAMILY_MAX = 200                # 家族住滿了就先不生蛋；已經在裡面的一隻都不會不見
 
 
@@ -40,9 +41,8 @@ class Pet:
     growth: int = 0
     adult_meals: int = 0
     hungry: bool = False
-    outfit: dict = field(default_factory=lambda: {"hat": "", "cloth": "", "feet": "", "acc": ""})
-    care: dict = field(default_factory=lambda: {"pats": 0, "dances": 0, "am": 0, "pm": 0,
-                                                "ev": 0, "missed": 0})
+    outfit: dict = field(default_factory=lambda: dict.fromkeys(catalog.SLOT_NAMES, ""))
+    care: dict = field(default_factory=lambda: dict.fromkeys(CARE_KEYS, 0))
     laid_on: str = ""
     hatched_on: str = ""
     bond: int = 0                                   # 親密度點數(talk.BOND_LEVELS)
@@ -148,7 +148,7 @@ def _next_name(state: PetState) -> str:
 
 
 def egg_lineage(state: PetState, today: date, rng: random.Random) -> str:
-    """新蛋的品種血統：節日蛋(節日前一週起，一半機率)> 彩虹蛋（收集 12 種後一次）> 稀有蛋 1/12 > 普通蛋。"""
+    """新蛋的品種血統：節日蛋(節日前一週起，一半機率)> 彩虹蛋（收集 12 種後一次）> 旅行、朋友、季節蛋 > 稀有蛋 1/12 > 普通蛋。"""
     fest = festivals.egg_festival(today, rng)
     if fest:
         return fest
@@ -156,9 +156,11 @@ def egg_lineage(state: PetState, today: date, rng: random.Random) -> str:
             and not state.stats.get("rainbow_given")):
         state.stats["rainbow_given"] = True
         return "rainbow"
-    if rng.random() < 1 / 12:
-        return rng.choice(catalog.RARE_POOL)
-    return rng.choice(catalog.COMMON_POOL)
+    if special := goals.special_egg(state, today, rng):
+        return special
+    pool = catalog.RARE_POOL if rng.random() < 1 / 12 else catalog.COMMON_POOL
+    kind = rng.choice(pool)
+    return rng.choice(pool) if state.pets and kind in goals.seen(state) else kind        # 有過的顏色再抽一次，比較容易遇到新的
 
 
 def new_egg(state: PetState, today: date, rng: random.Random) -> Pet:
@@ -179,28 +181,15 @@ def new_state(today: date, rng: random.Random) -> PetState:
 
 # ── 長大 ──────────────────────────────────────────────────────────────
 
-def decide_adult(p: Pet, have: Callable[[str], bool] = lambda _variety: False) -> str:
-    """若蟲長成成蟲時決定品種：固定血統 > 照顧方式 > 原本血統。
+def decide_adult(p: Pet, have: Callable[[str], bool] = lambda _variety: False, today: Optional[date] = None) -> str:
+    """若蟲長成成蟲時決定品種：固定血統 > 照顧方式（`goals.CARE`）> 原本血統。
 
     少見的照顧方式先看：每天摸三次就滿 30 下，以前排第一，幾乎每一隻都變草莓蟎。
-    已經收過的（`have`）要加倍才會再出現，不然就長成蛋本來的顏色。
+    還沒收過的優先；已經收過的（`have`）要再多陪一點才會再出現，不然就長成蛋本來的顏色。
     """
     if p.variety in catalog.FIXED_LINEAGES:
         return p.variety
-    c = p.care
-    meals = c.get("am", 0) + c.get("pm", 0) + c.get("ev", 0)
-    if c.get("dances", 0) >= (30 if have("tiger") else 15):
-        return "tiger"
-    if c.get("ev", 0) >= (8 if have("night") else 4):
-        return "night"
-    if (c.get("missed", 0) == 0 and meals > 0
-            and c.get("am", 0) and c.get("pm", 0) and c.get("ev", 0)):
-        return "gold"
-    if meals >= 10 and c.get("am", 0) / meals >= (.95 if have("sunny") else .7):
-        return "sunny"
-    if c.get("pats", 0) >= (60 if have("strawberry") else 30):
-        return "strawberry"
-    return p.variety
+    return goals.grown_into(p, have, today or date.min) or p.variety
 
 
 def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
@@ -228,7 +217,7 @@ def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
         p.hatched_on = today.isoformat()
         ev.append(Event("evolve", p.id, "孵出來了！", "1"))
     elif p.stage == catalog.ADULT:
-        p.variety = decide_adult(p, lambda variety: state.has("varieties", variety))
+        p.variety = decide_adult(p, lambda variety: state.has("varieties", variety), today)
         state.unlock("varieties", p.variety)
         state.stats["adults_raised"] = state.stats.get("adults_raised", 0) + 1
         name = catalog.VARIETY_BY_ID[p.variety].name
@@ -376,6 +365,7 @@ def give_snack(state: PetState, now: datetime) -> tuple:
 BOND_GAIN = {"meal": 3, "pat": 1, "dance": 2, "snack": 1, "play": 1, "game": 1}
 BOND_DAILY_CAP = {"pat": 8, "dance": 5, "play": 5, "game": 3}
 DAILY_KEYS = ("pat", "dance", "play", "game")
+_CARE_OF = {"play": "plays", "game": "games", "snack": "snacks"}      # 長成哪一種要看的
 
 
 def add_bond(p: Pet, kind: str, today: date) -> list:
@@ -389,6 +379,8 @@ def add_bond(p: Pet, kind: str, today: date) -> list:
         if p.daily.get(kind, 0) >= cap:
             return []
         p.daily[kind] = p.daily.get(kind, 0) + 1
+    if kind in _CARE_OF:                                         # 每天算到上限為止，和親密度一樣
+        p.care[_CARE_OF[kind]] = p.care.get(_CARE_OF[kind], 0) + 1
     before = talk.bond_level(p.bond)
     p.bond += BOND_GAIN.get(kind, 0) + liked
     after = talk.bond_level(p.bond)
@@ -484,7 +476,7 @@ def effective_outfit(state: PetState, p: Pet, today: date) -> dict:
     elif p.hatched_on and festivals.is_anniversary(p.hatched_on, today) and not o.get("hat"):
         o["hat"] = "party"
     if p.stage == 0:
-        o["cloth"] = o["feet"] = o["acc"] = ""
+        o["cloth"] = o["feet"] = o["acc"] = o["back"] = ""
     return o
 
 
@@ -542,19 +534,11 @@ def bring_out(state: PetState, family_index: int, swap_pet_id: Optional[int] = N
 # ── 解鎖 ──────────────────────────────────────────────────────────────
 
 def _unlock_rules(state: PetState, today: date) -> list:
-    st = state.stats
-    nvar = len(state.unlocked.get("varieties", []))
     rules = [
         ("mask", True),
-        ("grad", st.get("adults_raised", 0) >= 1), ("bowtie", st.get("adults_raised", 0) >= 1),
-        ("beanie", festivals.is_winter(today)), ("scarf", festivals.is_winter(today)),
-        ("crown", nvar >= 12), ("glasses", nvar >= 6),
-        ("coat", st.get("meals_total", 0) >= 30), ("stripe", st.get("meals_total", 0) >= 50),
-        ("hoodie", st.get("pats_total", 0) >= 50), ("shades", st.get("dances_total", 0) >= 30),
-        ("raincoat", st.get("fed_days", 0) >= 5), ("boots", st.get("fed_days", 0) >= 5),
-        ("redshoe", st.get("eggs_laid", 0) >= 1), ("slipper", st.get("adults_raised", 0) >= 3),
+        *((name, count(state, today) >= need) for name, (count, need) in goals.ITEMS.items()),
+        ("beanie", festivals.is_winter(today)), ("scarf", festivals.is_winter(today)), ("frog", goals.rainy(today)),
         ("laurel", state.wins.get("feats", 0) >= GIFTS["laurel"][0]), ("champion", state.wins.get("feats", 0) >= GIFTS["champion"][0]),
-        ("headband", st.get("mine_wins", 0) >= 1), ("gosock", st.get("gomoku_wins", 0) >= 1),
         ("party", any(p.hatched_on and festivals.is_anniversary(p.hatched_on, today)
                       for p in state.pets + state.family)),
     ]
@@ -617,7 +601,7 @@ def _pet_from(d) -> Optional[Pet]:
         outfit = {k: (str(outfit_raw.get(k) or "") if str(outfit_raw.get(k) or "") in catalog.ITEM_BY_ID
                       else "") for k in catalog.SLOT_NAMES}
         care_raw = _dict(d.get("care"))
-        care = {k: _int(care_raw.get(k)) for k in ("pats", "dances", "am", "pm", "ev", "missed")}
+        care = {k: _int(care_raw.get(k)) for k in CARE_KEYS}
         name = " ".join(str(d.get("name") or "").split())[:NAME_MAX] or "小蟎"
         return Pet(id=_int(d.get("id"), 0), name=name,
                    stage=_int(d.get("stage"), 0, 0, catalog.ADULT), variety=variety,

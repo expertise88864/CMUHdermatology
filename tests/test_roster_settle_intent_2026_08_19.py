@@ -13,6 +13,8 @@ import pytest
 from cmuh_common.roster.service import RosterService
 from cmuh_common.roster.storage import RosterStorage
 
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 YM = "2026-09"
 
 # [2026-10-19 使用者] 9–11 班與每月 1–2 個週末排不出來時【不再自動放寬】,

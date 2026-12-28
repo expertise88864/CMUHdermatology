@@ -57,7 +57,7 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
     closed_at = tracker.get("actual_closing_dt")
     saved = str(result.get("saved_at", ""))[11:16]
     foot, old = "", False
-    saved_foot = (f"{saved} 的資料" if saved else "上次的資料") + ("，連不上，自動重試中" if retrying else "，更新中")
+    saved_foot = (f"{saved} 的資料" if saved else "上次的資料") + ("\n連不上，自動重試中" if retrying else "，更新中")
     if closed_at:
         kind, state, foot = "closed", "已關診", f"{closed_at:%H:%M} 關診"
     elif result.get("is_closed"):

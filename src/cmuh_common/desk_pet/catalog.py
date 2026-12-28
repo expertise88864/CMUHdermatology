@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from ..game_feats import GIFTS
+from . import newcomers
 
 
 def _pal(b, s, r, h, o, legs=None, foot=None, pattern=None) -> dict:
@@ -22,7 +23,7 @@ class Variety:
     id: str
     name: str
     pal: dict
-    kind: str                 # 普通蛋 / 照顧方式 / 稀有蛋 / 節日蛋 / 隱藏
+    kind: str                 # 普通蛋 / 照顧方式 / 稀有蛋 / 節日蛋 / 旅行蛋 / 朋友蛋 / 季節蛋 / 隱藏
     how: str                  # 圖鑑「怎麼得到」
     fact: str = ""
     pattern: str = ""         # dots / seeds / stars / goldDots / cow / rainbow
@@ -94,6 +95,8 @@ VARIETIES: tuple[Variety, ...] = (
             "節日蛋", "中秋節前一週到當天生下的蛋，一半機率。", ears=True),
     Variety("rainbow", "彩虹蟎", _pal("#fff3f6", "#f0d3dc", "#f7a8bc", "#ffffff", "#5a3a52"),
             "隱藏", "圖鑑收集 12 種品種之後，下一顆蛋會是彩虹蛋。", pattern="rainbow", shine=True),
+    *(Variety(v["id"], v["name"], _pal(*v["pal"], foot=v["foot"], pattern=v.get("pattern_ink")) | v.get("more", {}), v["kind"], v["how"], v["fact"],
+              v.get("pattern", "")) for v in newcomers.VARIETIES),
 )
 VARIETY_BY_ID = {v.id: v for v in VARIETIES}
 # 普通蛋的抽籤池：10 格，原味 3 格、短短 2 格（約 1/5），其餘各 1 格
@@ -102,7 +105,8 @@ COMMON_POOL = ("cream", "cream", "cream", "brevis", "brevis", "matcha", "mint", 
 RARE_POOL = ("cow", "cloud")
 # 一出生就決定、長大後不會被照顧方式改掉的品種
 FIXED_LINEAGES = frozenset({"cow", "cloud", "redpacket", "ghost", "snow", "lanternmite", "heartmite",
-                            "zongmite", "moonmite", "rainbow"})
+                            "zongmite", "moonmite", "rainbow",
+                            *(v["id"] for v in newcomers.VARIETIES if v["kind"] != "照顧方式")})
 
 
 @dataclass(frozen=True)
@@ -131,7 +135,7 @@ MAX_ON_SCREEN = 3             # 畫面上最多幾隻（使用者定案）
 @dataclass(frozen=True)
 class Item:
     id: str
-    slot: str                 # hat / cloth / feet / acc
+    slot: str                 # hat / cloth / feet / acc / back
     name: str
     unlock: str               # 圖鑑顯示的解鎖條件
     rows: tuple = ()          # 帽子像素圖
@@ -168,6 +172,7 @@ HATS: tuple[Item, ...] = (
          ("....o....", "...oYo...", "ooooYoooo", "oRRRRRRRo", "ooooooooo")),
     Item("laurel", "hat", "桂冠", f"遊戲成就加段位滿 {GIFTS['laurel'][0]}",
          ("oo.......oo", "oYo.....oYo", "oTYo...oYTo", ".oYYo.oYYo.", "oYTYoooYTYo", ".oTYYTYYTo.", "..ooooooo..")),
+    *(Item(slot="hat", **i) for i in newcomers.HATS),
 )
 CLOTHES: tuple[Item, ...] = (
     Item("coat", "cloth", "小白袍", "累積吃 30 餐",
@@ -182,6 +187,7 @@ CLOTHES: tuple[Item, ...] = (
          colors={"1": "#e2473f", "2": "#b02f2a", "3": "#f6c445"}, deco="buttons"),
     Item("champion", "cloth", "冠軍外套", f"遊戲成就加段位滿 {GIFTS['champion'][0]}",
          colors={"1": "#3d5a99", "2": "#2b4275", "3": "#f6c445"}, deco="stripe"),
+    *(Item(slot="cloth", **i) for i in newcomers.CLOTHES),
 )
 FEET: tuple[Item, ...] = (
     Item("stripe", "feet", "條紋襪", "累積吃 50 餐", colors={"5": "#ffffff", "6": "#e8577e"}),
@@ -191,6 +197,7 @@ FEET: tuple[Item, ...] = (
     Item("boots", "feet", "黃雨鞋", "和黃雨衣同時解鎖", colors={"7": "#ffd84a", "8": "#fff7c4"}),
     Item("gosock", "feet", "棋子襪", "五子棋贏過電腦一次（普通或困難、不用提示）",
          colors={"5": "#2b2b2b", "6": "#ffffff"}),
+    *(Item(slot="feet", **i) for i in newcomers.FEET),
 )
 ACCS: tuple[Item, ...] = (
     Item("mask", "acc", "口罩", "開啟寵物模式就有"),
@@ -199,9 +206,10 @@ ACCS: tuple[Item, ...] = (
     Item("bowtie", "acc", "紅領結", "第一隻養成成蟲"),
     Item("scarf", "acc", "紅圍巾", "冬天（12–2 月）"),
 )
-ALL_ITEMS: tuple[Item, ...] = HATS + CLOTHES + FEET + ACCS
+BACKS: tuple[Item, ...] = tuple(Item(slot="back", **i) for i in newcomers.BACKS)
+ALL_ITEMS: tuple[Item, ...] = HATS + CLOTHES + FEET + ACCS + BACKS
 ITEM_BY_ID = {i.id: i for i in ALL_ITEMS}
-SLOT_NAMES = {"hat": "帽子", "cloth": "衣服", "feet": "鞋襪", "acc": "配件"}
+SLOT_NAMES = {"hat": "帽子", "cloth": "衣服", "feet": "鞋襪", "acc": "配件", "back": "背上"}
 
 
 @dataclass(frozen=True)

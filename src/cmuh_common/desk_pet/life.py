@@ -11,17 +11,17 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
-from . import album, catalog, festivals, furniture, guests, jokes, lines, tales, talk, trip_book
+from . import album, catalog, festivals, furniture, guests, jokes, lines, play_rules, tales, talk, trip_book
 
 _SAID = 420                                                 # 最近說過的幾句不再說（存檔，重開也記得）
 _TOLD = 240
 SIDES = ("左", "中間", "右")
-TOYS = {"ball": "丟球", "frisbee": "飛盤", "bubble": "吹泡泡", "wand": "逗貓棒", "hide": "捉迷藏"}
+TOYS = {"ball": "丟球", "frisbee": "飛盤", "bubble": "吹泡泡", "wand": "逗貓棒", "hide": "捉迷藏", **play_rules.GAMES}
 _COUNTS = ("lifts", "soft", "hard", "strokes", "hand_fed", "returns")
 
 
 def fresh() -> dict[str, Any]:
-    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh(), "egg": ""}         # egg：哪一天以後才再問要不要換新的蛋出來
+    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh(), "play": play_rules.fresh(), "egg": ""}         # egg：哪一天以後才再問要不要換新的蛋出來
 
 
 # ── 記下來 ────────────────────────────────────────────────────────────
@@ -58,6 +58,7 @@ def spot(state: Any, pet_id: int) -> float | None:
 def forget(state: Any) -> None:
     """不要牠聊到你的事：哪一天、哪一邊、常玩什麼都清掉。學會的事和牠自己的回憶留著。"""
     state.life.update(sides=[0, 0, 0], toys={}, days={})
+    state.life["play"]["hands"] = play_rules.fresh()["hands"]
 
 
 # ── 慢慢學會的事 ──────────────────────────────────────────────────────
@@ -143,7 +144,7 @@ def facts(state: Any, pet: Any, now: datetime) -> list[Fact]:  # noqa: C901 — 
         say(Fact(f"kind{pet.id}", f"我是{catalog.VARIETY_BY_ID[pet.variety].name}。照鏡子的時候才想起來"))
     if pet.name not in catalog.NAMES and not pet.name[-1:].isdigit():
         say(Fact(f"name{pet.id}:{pet.name}", f"「{pet.name}」是你取的名字，我很喜歡", True))
-    for slot, line in (("hat", "這頂{thing}，我覺得很適合我"), ("cloth", "{thing}有一點點大，剛好可以長大"), ("feet", "穿了{thing}，走路有一點聲音了"), ("acc", "{thing}我很喜歡，睡覺也想戴著")):
+    for slot, line in (("hat", "這頂{thing}，我覺得很適合我"), ("cloth", "{thing}有一點點大，剛好可以長大"), ("feet", "穿了{thing}，走路有一點聲音了"), ("acc", "{thing}我很喜歡，睡覺也想戴著"), ("back", "帶著{thing}，走到哪裡都認得出是我")):
         item = catalog.ITEM_BY_ID.get(pet.outfit.get(slot, ""))
         if item is not None and pet.stage:
             say(Fact(f"wear:{item.id}", line.format(thing=item.name)))
@@ -288,6 +289,7 @@ def clean(data: Any) -> dict[str, Any]:
     keep("moments", lambda v: {str(k)[:20]: day(d) for k, d in v.items()})
     keep("tale", tales.clean)
     keep("joke", jokes.clean)
+    keep("play", play_rules.clean)
     keep("egg", lambda v: day(v) if v else "")
     keep("learned", lambda v: [s.id for s in SKILLS if s.id in v])
     return out

@@ -35,6 +35,8 @@ from cmuh_common.roster.storage import (                          # noqa: E402
 
 OCT, NOV = "2026-10", "2026-11"
 
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 
 @pytest.fixture()
 def svc(tmp_path):

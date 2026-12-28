@@ -115,7 +115,10 @@ def colour_face(colour: int, face: str, w: int, h: int, r: int, quad: tuple[str,
     else:
         inner.alpha_composite(big, ((w - big.width) // 2, round(h * .195)))
     mite = _big(bust("cream" if wild else COLOUR_MITES[colour], mood, legs=4), (x1 - x0) * (.62 if face == "換色+4" else .78))
-    inner.alpha_composite(mite, ((w - mite.width) // 2, y1 - round(mite.height * (.86 if face == "換色+4" else 1))))
+    at = y1 - round(mite.height * (.86 if face == "換色+4" else 1))
+    if not wild:                                                                   # 頭上有葉子、光芒的低一點，不碰到數字
+        at = max(at, round(h * .195) + big.height)
+    inner.alpha_composite(mite, ((w - mite.width) // 2, at))
     out.paste(inner, (0, 0), window)
     draw.rounded_rectangle((x0, y0, x1, y1), r, outline=cardart._mix(ground, "#000000", .22), width=max(1, round(w * .012)))
     corner = sign("+4" if face == "換色+4" else face, round(h * .14), "#ffffff", quad)

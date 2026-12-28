@@ -30,6 +30,8 @@ from cmuh_common.roster.ui.day_tab import DayScheduleTab  # noqa: E402
 from cmuh_common.roster.ui.duty import CalendarDutyTab  # noqa: E402
 from cmuh_common.roster.ui.settings import SettingsTab  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 YM = "2026-08"
 
 

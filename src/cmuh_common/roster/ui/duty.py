@@ -722,8 +722,7 @@ class CalendarDutyTab(ttk.Frame):
                     title="改格", parent=self)
         self.refresh()          # 失敗也重畫:讓畫面回到磁碟上的真實內容
         self._edited = edited
-        if mid:
-            self._tell(d, scope, edited[3], edited[4])
+        self._tell(d, scope, edited[3], edited[4])
 
     # ── 改完多出問題：照改、復原、看可以跟誰換 ─────────────────────────
     def _duty_cells(self, scope) -> dict:
@@ -753,7 +752,10 @@ class CalendarDutyTab(ttk.Frame):
             before = {x: cell["person"] for x, cell in cells.items()}
             after = {x: cell["person"] for x, cell in self._duty_cells(scope).items()}
             who = after.get(d)
-            found = manual_check.new_problems(ctx, before, after) if who and before != after else []
+            if not who and before.get(d):
+                found, later = [f"這天原本是 {self._member_map(scope).get(before[d], {}).get('name') or before[d]}，補上人才能定案"], []
+            else:
+                found = manual_check.new_problems(ctx, before, after) if who and before != after else []
             old = {one.key for one in next_month or ()}
             later = [one.text for one in self._next_month(d, scope) if one.key not in old] if who and before != after else []
         except Exception:                               # noqa: BLE001 —— 提醒算不出來，不影響已經改好的班
@@ -761,7 +763,7 @@ class CalendarDutyTab(ttk.Frame):
             return
         place = self._board.where(d)
         found += later
-        if not found or not who or place is None:
+        if not found or place is None:
             return
         members, unit = self._member_map(scope), manual_check.unit(ctx, d)
 
@@ -776,6 +778,13 @@ class CalendarDutyTab(ttk.Frame):
         def undo() -> None:
             write({d: before.get(d)}, "復原", {d: who}, {d: bool((cells.get(d) or {}).get("locked"))})
 
+        line = LINE_CHIP[scope][2]
+        if not who:
+            notice = self._notice = EditNotice(self._board.canvas, self._fonts, f"{d.month}/{d.day} {line}現在沒有人值班", found,
+                                               [("先空著", self._close_notice), ("復原", undo)], None)
+            notice.beside(place, (self._board.canvas.winfo_width(), self._board.canvas.winfo_height()))
+            return
+
         def exchange() -> list:
             def label(one) -> str:
                 days = "、".join(f"{x.month}/{x.day}（{WEEKDAY_HEADERS[x.weekday()]}）" for x in one.give)
@@ -787,7 +796,6 @@ class CalendarDutyTab(ttk.Frame):
         actions = [("照改", self._close_notice), ("復原", undo)]
         if len(unit) > 1 and any(after.get(x) != who for x in unit) and not any(ctx.on_leave(who, x) for x in unit):
             actions.append(("整個連休都給他", lambda: write(dict.fromkeys(unit, who), "手動改班", {x: after.get(x) for x in unit})))
-        line = LINE_CHIP[scope][2]
         notice = self._notice = EditNotice(self._board.canvas, self._fonts, f"{d.month}/{d.day} {line}改成 {name(who)}", found, actions,
                                            exchange if before.get(d) and not all(before.get(x) == who for x in unit) else None,
                                            name(before.get(d, "")))

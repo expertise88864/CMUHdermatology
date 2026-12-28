@@ -257,8 +257,6 @@ def test_an_ordinary_change_shows_nothing(tab, service, monkeypatch):
     monkeypatch.setattr(check, "problems", lambda *_a: [])
     tab._set_cell_and_refresh(date(2027, 3, 16), "R1", "r")
     assert tab._notice is None
-    tab._set_cell_and_refresh(date(2027, 3, 16), None, "r")
-    assert tab._notice is None
 
 
 def test_a_failed_check_never_stops_the_change(tab, service, monkeypatch):

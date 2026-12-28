@@ -40,6 +40,8 @@ from cmuh_common.roster.storage import (                          # noqa: E402
     FinalizedMonthError, RosterStorage,
 )
 
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 YM = "2026-08"          # 2026/8/1 = 週六
 SRC_DIR = os.path.join(os.path.dirname(__file__), "..", "src")
 

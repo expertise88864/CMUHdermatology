@@ -22,6 +22,8 @@ from cmuh_common.roster.storage import (  # noqa: E402
     FinalizedMonthError, RosterStorage,
 )
 
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 YM = "2026-08"   # 2026/8/1 = 週六
 
 

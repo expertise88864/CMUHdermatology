@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
-from . import catalog, festivals, furniture, guests, nest, sprites
+from . import catalog, festivals, furniture, guests, nest, play_rules, sprites
 
 KEEP = 240                                                  # 最多留幾張；第一張「見面」一直都在
 DAYS = (30, 100, 200)                                       # 一起生活幾天留一張；之後每滿一年
@@ -41,7 +41,8 @@ def _add(state: Any, photo: dict) -> bool:
     state.album.append(photo)
     state.album.sort(key=lambda p: p["day"])                # 同一天的照先後
     if len(state.album) > KEEP:
-        del state.album[1]
+        old = next((n for n, p in enumerate(state.album) if p["key"].startswith("snap:")), 1)
+        del state.album[old]                                # 隨手拍的先讓位
     return True
 
 
@@ -126,6 +127,27 @@ def visited(state: Any, guest: guests.Guest, today: date, dress: Callable[[Any, 
     return added or len(state.album) != count
 
 
+# ── 隨手拍（`play_games.Snap`）：你自己按的，想留的才留 ────────────────
+
+def snap(state: Any, today: date, cast: Iterable[tuple[Any, dict, str, str, int]], text: str) -> dict:
+    """按下去那一刻的樣子。`how` 是每一隻的姿勢、表情、第幾格；舊版讀到會當成普通的照片。"""
+    rows = list(cast)[:_MOST]
+    used = [int(p["key"].rsplit(":", 1)[1]) for p in state.album if p["key"].startswith(f"snap:{today}:")]
+    photo = _photo(f"snap:{today}:{max(used, default=0) + 1}", today.isoformat(), text, [_pose(pet, outfit) for pet, outfit, *_ in rows], state.nest["wall"])
+    return {**photo, "how": [[pose, mood, frame] for _p, _o, pose, mood, frame in rows]}
+
+
+def keep_snap(state: Any, photo: dict) -> bool:
+    """貼進相簿。隨手拍滿了就換掉最舊的那一張隨手拍，其他的照片不動；有換掉就是 True。"""
+    begin(state)
+    old = [p for p in state.album if p["key"].startswith("snap:")]
+    full = len(old) >= play_rules.SNAPS or bool(old) and len(state.album) >= KEEP
+    if full:
+        state.album.remove(old[0])
+    _add(state, photo)
+    return full
+
+
 def hanging(state: Any) -> dict | None:
     """相框裡是哪一張：自己選的；沒選過就是最新的。"""
     chosen = state.nest.get("photo")
@@ -168,9 +190,21 @@ def clean(rows: Any) -> list[dict]:
             wall = row["wall"] if row["wall"] in furniture.WALL_BY_ID else "skin"
             if who:
                 out.append(_photo(str(row["key"])[:40], date.fromisoformat(row["day"]).isoformat(), str(row["text"])[:30], who, wall))
+                if how := _how(row.get("how"), len(who)):
+                    out[-1]["how"] = how
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
     return out[:1] + out[1:][-(KEEP - 1):]
+
+
+def _how(rows: Any, many: int) -> list:
+    """隨手拍的姿勢；看不懂就當成平常站著的照片。"""
+    try:
+        out = [[str(pose), str(mood), int(frame) % 8] for pose, mood, frame in rows]
+    except (TypeError, ValueError, OverflowError):
+        return []
+    known = {s.pose for s in play_rules.SHOTS}, {s.mood for s in play_rules.SHOTS}
+    return out if len(out) == many and all(p in known[0] and m in known[1] for p, m, _f in out) else []
 
 
 # ── 畫 ────────────────────────────────────────────────────────────────
@@ -183,7 +217,8 @@ def picture(photo: dict) -> Any:
     who = tuple((stage, variety, tuple(sorted(outfit.items()))) for stage, variety, outfit in photo["who"])
     kind, _, rest = photo["key"].partition(":")
     feast = rest.partition(":")[0]
-    return _draw(kind, feast if kind == "feast" and feast in catalog.HOLIDAY_BY_ID else "", who, photo["wall"])
+    how = tuple(tuple(row) for row in photo.get("how", ()))
+    return _draw(kind, feast if kind == "feast" and feast in catalog.HOLIDAY_BY_ID else "", who, photo["wall"], how)
 
 
 def framed(photo: dict | None, scale: int, light: str) -> Any:
@@ -205,7 +240,7 @@ def nest_frame(state: Any, scale: int, light: str) -> Any:
 
 
 @lru_cache(maxsize=KEEP)
-def _draw(kind: str, feast: str, who: tuple, wall: str) -> Any:
+def _draw(kind: str, feast: str, who: tuple, wall: str, how: tuple = ()) -> Any:
     from PIL import ImageDraw
 
     from . import showcase
@@ -218,6 +253,9 @@ def _draw(kind: str, feast: str, who: tuple, wall: str) -> Any:
 
     def mite(n: int, mirrored: bool = False) -> Any:
         stage, variety, outfit = who[n]
+        if how:
+            pose, mood, frame = how[n]
+            return nest.cells(sprites.Look(stage, variety, mood, frame, pose=pose, **dict(outfit)), mirrored)
         return nest.cells(sprites.Look(stage, variety, "happy" if stage else "normal", **dict(outfit)), mirrored)
 
     if feast:                                               # 牆上一串小燈
@@ -232,6 +270,10 @@ def _draw(kind: str, feast: str, who: tuple, wall: str) -> Any:
         put(mite(1), wide * .82, -2)
     elif len(who) == 1:
         put(mite(0), wide / 2, 1)
+    elif how:                                               # 隨手拍：姿勢比較寬，拍的那一隻站前面
+        for n, (at, up) in enumerate(((.8, 7), (.2, 8))[:len(who) - 1], 1):
+            put(mite(n, at > .5), wide * at, up)
+        put(mite(0), wide * (.38 if len(who) == 2 else .5), 0)
     else:                                                   # 兩隻背靠背；第三隻站後面中間
         if len(who) == 3:
             put(mite(2), wide * .5, 11)

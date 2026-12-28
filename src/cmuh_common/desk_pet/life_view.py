@@ -53,6 +53,9 @@ class LifeView:
     drag: dict[str, Any] | None
     cv: Any
     extent: Callable[[], tuple[float, float]]
+    _idle_face: Callable[[str, str, str], tuple[str, str, bool]]
+    _aloft: Callable[[], tuple[str, int] | None]
+    tween: Any
     look: Callable[[], sprites.Look]
     _draw_bubble: Callable[[str | None], None]
     bubble_text = ""
@@ -134,7 +137,7 @@ class LifeView:
 
     def _hurry(self) -> bool:
         """需要快節奏：彈性還在動、正在被摸、東西在飛。"""
-        if self.spring.moving or self.state == "stroke":
+        if self.spring.moving or self.state == "stroke" or self.tween is not None:
             return True
         if self.state == "act" and self.act is not None:
             step = self.act.steps[self.act_at]
@@ -268,6 +271,8 @@ class LifeView:
             limp = life.knows(self.ctl.state, "limp")
             swing = max(0, min(poses_play.SWINGS - 1, round((self.swing.at + 1) * 2)))
             return poses_play.LIMP if limp else poses_play.DANGLE, "sleep" if limp and self.pet.nature == "sleepy" else "happy" if limp else "wow", swing if self.dir > 0 else 4 - swing, ""
+        if st == "fall" and (aloft := self._aloft()) is not None:
+            return aloft[0], mood if aloft[0] == acts.ROLL else "wow", aloft[1], ""
         if st == "sleep":
             return poses.CURL, "sleep", int(self.breath / 2) % 2, ""
         if st == "slide":
@@ -276,12 +281,13 @@ class LifeView:
             return poses.HOLD, "happy" if int(self.breath / 1.4) % 3 else "normal", int(self.breath / .7) % 2, gaze
         if st == "idle":
             pose = self.show_pose or self.rest
+            mood, gaze, tilt = self._idle_face(pose, mood, gaze)
             if life.knows(self.ctl.state, "lean") and self.ctl.reaching(self) and not self.show_pose:
                 return pose, "happy", 1 if pose == acts.SIT else frame, ""       # 手快要到了，先把頭靠過去
             if self.ctl.food_near(self):
                 return pose, "chomp", frame, gaze
             if pose in (acts.SIT, acts.SHY, acts.BELLY):
-                frame = 1 if pose == acts.SIT and self.pet.nature == "curious" else 0
+                frame = 1 if pose == acts.SIT and tilt else 0
             return pose, mood, int(self.breath / 2) % 2 if pose == poses.CURL else frame, gaze if pose != acts.BELLY else ""
         return {"curl": poses.CURL, "pillow": poses.PILLOW, "back": poses.HOLD}.get(st, ""), mood, frame, gaze if st == "back" else ""
 

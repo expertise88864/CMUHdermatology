@@ -231,11 +231,11 @@ def _keepsake(name: str, light: str) -> Any:
     return furniture.grounded(furniture.tinted(small(keepsakes.find(name).rows), light))
 
 
-def shown(row: Sequence[Any], light: str, beat: int = -1, items: Sequence[Any] = ()) -> Any:
+def shown(row: Sequence[Any], light: str, beat: int = -1, items: Sequence[Any] = (), season: str = "") -> Any:
     """擺出來的一件在這個光線下的圖；`items` 是旁邊還有什麼，晚上放在燈旁邊會被照亮。"""
     name, x, y = row
     light = furniture.near_light([i for i in items if i[0] != name or name == "feast"], x, y, light)
-    return _keepsake(name, light) if is_small(name) else furniture.lit_picture(name, light, beat)
+    return _keepsake(name, light) if is_small(name) else furniture.lit_picture(name, light, beat, season)
 
 
 def spread(count: int) -> list[int]:
@@ -245,7 +245,7 @@ def spread(count: int) -> list[int]:
 
 def picture(nest: dict, pets: Sequence[tuple[sprites.Look, bool]], scale: int, chosen: int = -1,
             light: str = furniture.DAY, clock: tuple[int, int] = (3, 0), frame: Any = None,
-            guest: sprites.Look | None = None) -> tuple[Any, list[tuple[int, int]]]:
+            guest: sprites.Look | None = None, season: str = "") -> tuple[Any, list[tuple[int, int]]]:
     """整間小窩和裡面的小蟎；回傳圖和每一隻的左右範圍（放大後的像素）。`clock` 是牆上時鐘的幾點幾分，`frame` 是放大好的相框（`album.framed`），
     `guest` 是今天來作客的，站在右邊。"""
     from PIL import Image, ImageDraw
@@ -255,7 +255,7 @@ def picture(nest: dict, pets: Sequence[tuple[sprites.Look, bool]], scale: int, c
             image.paste(spot[0], spot[1:], spot[0])
     image = image.convert("RGBA")
     front, hung = image, None
-    drawn = [(depth(row, nest), shown(row, light, beat_of(nest, row[0], 0, *clock), nest["items"]), row[1], row[2] + 1, row[0]) for row in nest["items"]]
+    drawn = [(depth(row, nest), shown(row, light, beat_of(nest, row[0], 0, *clock), nest["items"], season), row[1], row[2] + 1, row[0]) for row in nest["items"]]
     spans = []
     for n, ((look, mirrored), middle) in enumerate(zip(pets, spread(len(pets)), strict=True)):
         body = furniture.grounded(cells(look, mirrored))

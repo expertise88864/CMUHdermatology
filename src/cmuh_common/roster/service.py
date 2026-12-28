@@ -41,7 +41,7 @@ from cmuh_common.roster.model import (
     ClerkBatch, Member, RosterParams, SolveContext, batches_covering, day_point,
     dedupe_codes, duplicated_codes, roc,
 )
-from cmuh_common.roster import undo as roster_undo
+from cmuh_common.roster import manual_check, undo as roster_undo
 from cmuh_common.roster.session_leave import clerk_leave_days
 from cmuh_common.roster.solve_day import (
     TWO_PGY_PHOTO_ONLY, apply_locked_adjustments,
@@ -135,6 +135,7 @@ class DayStructureError(RuntimeError):
 
 #: 定案被擋時訊息裡最多列幾筆(其餘請看警告面板)。
 _BAD_SHOWN = 20
+_LINE = {"r": "一線", "vs": "三線"}
 _SCOPE_LABEL = {"r": "R 排班", "vs": "VS 排班"}
 _SPECIAL_SLOTS = frozenset((PHOTO, TREATMENT, BIOPSY, REST))   # 非跟診房的特殊格
 
@@ -914,7 +915,7 @@ class RosterService:
             ym, day_slots_override=month.get("day_slots") or {},
             inp=day_input, src=src)
         return {
-            "ym": ym, "year": y, "month": m,
+            "ym": ym, "year": y, "month": m, "finalized": bool(month.get("finalized")),
             "holidays": holidays,
             "params": RosterParams.from_config(cfg),
             "r": scope_block("r"), "vs": scope_block("vs"),
@@ -5366,6 +5367,10 @@ class RosterService:
                     "但定案之後月檔唯讀、帳本也已重算):\n\n"
                     + "\n".join(f"• {m}" for m in _bad[:_BAD_SHOWN])
                     + _more)
+            _cfg = self._sources(ym, SRC_RVS).load_config()             # 名單讀不到就停下來，不當成沒有人員
+            _holes = [f"{_LINE[scope]}：{'、'.join(spans)}" for scope in ("r", "vs") if (spans := self._empty_days(scope, ym, m0, _cfg))]
+            if _holes:
+                raise DayStructureError("還有日子沒有人值班，補上之後才能定案：\n\n" + "\n".join(f"• {one}" for one in _holes))
             # ★這個判斷會決定「要不要回滾本月舊分錄」→ 也算寫入路徑★
             #   (外審次輪 P2-01):壞帳本的寬鬆載入回空 → settled 是空集合 →
             #   已結算但本月沒排班的 scope 不會被重算,舊分錄就永遠留著。
@@ -5576,12 +5581,25 @@ class RosterService:
           → 施工指南 §3.1 缺口，本層補）。"""
         ctx = self.build_context(scope, ym)
         checks = list(run_prechecks(ctx, scope))
+        month = self.storage.load_month(ym)
+        if any((cell or {}).get("person") for cell in (month.get(f"{scope}_duty") or {}).values()):      # 整個月都還沒排：不用一天一天說
+            checks.extend(Precheck("error", "EMPTY-DAY", f"{one} 還沒有人值班，補上才能定案") for one in self._empty_days(scope, ym, month, self.storage.load_config()))
         checks.extend(self._weekend_integrity(ctx, scope, ym))
         checks.extend(self._manual_cell_checks(ctx, scope, ym))
         if scope == "r":
             checks.extend(self._biopsy_checks(ctx, ym))
         checks.extend(self._carry_in_checks(scope, ym))
         return checks
+
+    @staticmethod
+    def _empty_days(scope: str, ym: str, month: dict, cfg: dict) -> list[str]:
+        """這一線哪幾天沒有人；這一線沒有設定人員（沒在用）就不算。"""
+        if not cfg.get(f"{scope}_members"):
+            return []
+        duty = {iso: (cell or {}).get("person") for iso, cell in (month.get(f"{scope}_duty") or {}).items()}
+        y, m = int(ym[:4]), int(ym[5:7])
+        days = [date(y, m, n) for n in range(1, calendar.monthrange(y, m)[1] + 1)]
+        return manual_check.empty(days, {d: duty.get(d.isoformat()) for d in days})
 
     def _carry_in_checks(self, scope: str, ym: str) -> list:
         """結轉進來的帳本可不可信 —— ★在分頁的警告面板就要看得到★

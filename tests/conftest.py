@@ -197,6 +197,16 @@ def _isolate_settings_dir(tmp_path, monkeypatch):
     _drop_cached_ledgers()          # 離場再清一次（本測試自己建的那一個）
 
 
+@pytest.fixture
+def sparse_months(monkeypatch):
+    """只排了幾天的月份也能定案：給測別的定案規則的測試用，不必把整個月排滿。
+
+    「有一天沒有人值班就不能定案」本身在 test_honest_when_it_fails_2026_12_28.py。
+    """
+    from cmuh_common.roster.service import RosterService
+    monkeypatch.setattr(RosterService, "_empty_days", staticmethod(lambda *_a: []))
+
+
 @pytest.fixture(autouse=True)
 def _no_real_dialogs(monkeypatch):
     """測試不可以跳出真的對話框：沒人會去按，整套測試就停在那裡。

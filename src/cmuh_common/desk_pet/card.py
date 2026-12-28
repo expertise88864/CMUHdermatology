@@ -8,7 +8,7 @@ from tkinter import ttk
 from typing import Any, NamedTuple
 
 from .. import ui_theme as theme
-from . import album, catalog, furniture, guests, model, nature, nest, sprites, talk
+from . import album, catalog, furniture, guests, model, nature, nest, seasons, sprites, talk
 
 _LOOK_EVERY_MS = 3000
 
@@ -145,7 +145,7 @@ class PetCard(ttk.Frame):
         state, pet = self._pet.state, self._current()
         now = words(state, pet, self._pet._now())
         looks = [(sprites.Look(stage=p.stage, variety=p.variety, mood="sad" if p.hungry else "happy" if p.stage else "normal",
-                               **{k: v for k, v in self._pet.outfit_cache(p).items() if k in ("hat", "cloth", "feet", "acc")}), n % 2 == 1)
+                               **{k: v for k, v in self._pet.outfit_cache(p).items() if k in catalog.SLOT_NAMES}), n % 2 == 1)
                  for n, p in enumerate(state.pets)]
         have, total = model.dex_progress(state)
         goal = next_goal(state, self._pet._now())
@@ -158,7 +158,7 @@ class PetCard(ttk.Frame):
         self._seen = seen
         from PIL import ImageTk
         picture, self._spans = nest.picture(state.nest, looks, self._k, self._chosen, light, clock, album.nest_frame(state, self._k, light),
-                                           guests.look(guest) if guest else None)
+                                           guests.look(guest) if guest else None, seasons.scene(at.date()))
         self._photo = ImageTk.PhotoImage(picture, master=self)
         self._scene.configure(image=self._photo)
         self._name.configure(text=pet.name)

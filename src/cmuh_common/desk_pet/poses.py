@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from . import catalog, sprites, traits
+from . import catalog, faces, limbs, sprites, traits, traits_new
 
 if TYPE_CHECKING:
     from .sprites import Look, _Grid
@@ -58,9 +58,11 @@ def _shine(g: _Grid, x: int, y: int) -> None:
 
 def _face(g: _Grid, look: Look, x: int, y: int, gap: int = 5) -> None:
     mood = look.mood
-    turn, lift = sprites.GAZE.get(look.gaze, (0, 0)) if mood in ("normal", "wow") else (0, 0)
+    turn, lift = sprites.GAZE.get(look.gaze, (0, 0)) if mood in faces.GAZING else (0, 0)
     for eye in (x + turn, x + gap + turn):
-        if mood in ("sleep", "yawn"):
+        if faces.eye(g, mood, eye, y + lift, 3, eye > x + turn):
+            pass
+        elif mood in ("sleep", "yawn"):
             for i in range(3):
                 g.set(eye + i, y + 1, "e")
         elif mood == "happy":
@@ -91,7 +93,7 @@ def _face(g: _Grid, look: Look, x: int, y: int, gap: int = 5) -> None:
         g.set(mouth + 1, y + 3, "m")
         g.set(mouth - 1, y + 4, "m")
         g.set(mouth + 2, y + 4, "m")
-    else:
+    elif not faces.mouth(g, mood, mouth, y + 3):
         g.set(mouth, y + 3, "m")
         g.set(mouth + 1, y + 3, "m")
         if mood == "happy":
@@ -131,12 +133,12 @@ def _worn(g: _Grid, look: Look, eyes: tuple[int, int], top: tuple[int, int], nec
         g.set(x + 4, y + 2, "O")
     hat = catalog.ITEM_BY_ID.get(look.hat) if look.hat else None
     if hat is not None and hat.rows:
-        sprites._stamp(g, hat.rows, top[0], top[1] + 1)
+        sprites._stamp(g, traits_new.squeezed(hat.rows, top[1] + 2), top[0], top[1] + 1)
     elif v.ears:
-        sprites._stamp(g, catalog.ITEM_BY_ID["bunny"].rows, top[0], top[1] + 1)
-    elif v.id in traits.HEAD and traits.grown(look.stage):
+        sprites._stamp(g, limbs.ears(catalog.ITEM_BY_ID["bunny"].rows, "bunny", look.ears), top[0], max(top[1] + 1, 6))
+    elif traits.has_head(v.id) and traits.grown(look.stage):
         own = sprites._Grid(g.w, g.h)
-        traits.head(own, v.id, *top)
+        traits.head(own, v.id, *top, look.ears)
         sprites._outline(own)
         for i, c in enumerate(own.a):                        # 長在頭上：碰到頭的那一邊不描邊
             if c and (c != "o" or not g.a[i]):
@@ -154,7 +156,7 @@ def _dressed(g: _Grid, look: Look, first: int, last: int) -> None:
     for y in range(first, last + 1):
         xs = [x for x in range(g.w) if g.pt(x, y) == 2]
         for x in xs:
-            stripe = cloth.deco == "stripe" and y == last - 1 or cloth.deco == "band" and y == (first + last) // 2 and x % 2
+            stripe = cloth.deco in ("stripe", "sailor") and y == last - 1 or cloth.deco == "dots" and (x * 3 + y * 5) % 7 == 0 or cloth.deco == "sailor" and y <= first + 1 or cloth.deco == "band" and y == (first + last) // 2 and x % 2
             g.set(x, y, "3" if stripe else "2" if x > xs[-1] - 2 or y == last else "1")
         if xs and cloth.deco in ("coat", "buttons") and (cloth.deco == "coat" or (y - first) % 2):
             g.set((xs[0] + xs[-1]) // 2 + 1, y, "3")
@@ -201,8 +203,10 @@ def curl(g: _Grid, look: Look) -> None:
     body.ball(tail, 17 if body.short else 15, 25.5, 5.4 if body.short else 7, 3.6, 2)
     if not body.short:
         body.ball(tail, 9, 24.2, 3, 2.4, 2)
+    traits.tail(tail, body.variety, *body.at(9, 23))
     _marks(tail, look)
     _over(g, tail)
+    _covered(g, look.cover)
     head = sprites._Grid(g.w, g.h)
     body.ball(head, 26, 22.5, 6.6, 6.4, 1, .5)
     _marks(head, look)
@@ -216,13 +220,32 @@ def curl(g: _Grid, look: Look) -> None:
     _worn(g, look, eyes, body.at(26, 16), body.at(21, 27), gap)
 
 
+def _covered(g: _Grid, how: str) -> None:
+    """冬天蓋到背上的小被子，夏天墊在下面的涼蓆；畫在頭以前，臉都露在外面。"""
+    if how == "mat":
+        from . import seasons
+        for x, y, c in seasons.mat():
+            if g.get(x, y) is None:
+                g.set(x, y, c)
+    elif how == "quilt":
+        inside = [(x, y) for y in range(g.h) for x in range(g.w) if g.get(x, y) not in (None, "o")]
+        left, top = min(x for x, _y in inside), min(y for _x, y in inside)
+        for x, y in inside:
+            if x > left + 2 and y > top:
+                hem = x <= left + 4 or y <= top + 1         # 白白的滾邊
+                g.set(x, y, "*" if hem or (x % 5 == 2 and y % 4 == 1) else "=" if y > _GROUND - 2 else "+")
+
+
 def stand(g: _Grid, look: Look) -> None:
     """站起來，前腳空著，或舉著帶回來的東西。`frame` 1 是輕輕踮一下。"""
     up, body = look.frame & 1, _Body(look)
     body.ball(g, 20, 23, 6.4, 6.4, 2, .6)
     body.ball(g, 14 if body.short else 12, 27, 4 if body.short else 6, 2.3, 2, .2)
-    traits.tail(g, body.variety, *body.at(8, 26))
+    traits.tail(g, body.variety, *body.at(8, 26), look.tail, 2)
     _marks(g, look, rows=tuple(body.at(0, y)[1] for y in (19, 22, 25)))
+    for i, part in enumerate(g.part):                        # 尾巴露在衣服外面
+        if part == 2 and i % g.w < body.at(13.6, 0)[0]:
+            g.part[i] = traits.EXTRA
     _dressed(g, look, body.at(0, 18)[1], body.at(0, 26)[1])
     shoes = catalog.ITEM_BY_ID.get(look.feet) if look.feet else None
     foot = "f" if shoes is None else "7" if "7" in shoes.colors else "5"
@@ -288,6 +311,11 @@ def hand(look: Look) -> tuple[int, int]:
 PILLOW_COLOURS = {"7": "#f4efe4", "8": "#ddd3c2", "9": "#e9c9cf", "o": "#6b5647"}
 DRAW = {CURL: curl, STAND: stand, HOLD: stand, PILLOW: pillow}
 
-from . import poses_play  # noqa: E402 — 那邊要用上面這些畫法
+from . import poses_play, poses_turn  # noqa: E402 — 那邊要用上面這些畫法
 
 DRAW.update(poses_play.DRAW)
+DRAW[poses_turn.TURN] = poses_turn.turn
+
+from . import poses_game  # noqa: E402 — 也要用 `poses_play` 的坐姿
+
+DRAW.update(poses_game.DRAW)

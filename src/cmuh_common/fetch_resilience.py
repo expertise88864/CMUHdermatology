@@ -135,6 +135,13 @@ def _cache_get(cache_key, ttl_seconds, evict_expired=True):
         return val
 
 
+def _cache_age(cache_key):
+    """這一筆是幾秒前存的；沒有這一筆時回 0。"""
+    with _ttl_cache_lock:
+        row = _ttl_cache_store.get(cache_key)
+        return max(0.0, time.monotonic() - row[0]) if row else 0.0
+
+
 def _cache_set(cache_key, value):
     with _ttl_cache_lock:
         _ttl_cache_store[cache_key] = (time.monotonic(), value)

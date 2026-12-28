@@ -259,6 +259,7 @@ from main_window.calendar_grid import CalendarGridMixin
 from main_window.settings_page import SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
 from main_window.shell import PREPARE_FIRST_MS, RETRY_STALE_MINUTES, ShellMixin
+from main_window.unfinished import unfinished
 from main_window.shuttle_page import ShuttlePage
 from main_window.window_memory import WindowMemoryMixin
 from main_window import hotkey_status
@@ -5449,7 +5450,9 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             f"[CACHE_FALLBACK] {doctor_name} ({doc_no}) 使用已載入門診人數快取，原因: {reason}"
         )
         put_ui_message(ui_queue, UiRefreshTickMessage(doctor_name=doctor_name, refresh_gen=_rgen))
-        put_ui_message(ui_queue, UiClinicDataMessage(doctor_name=doc_no, data=deepcopy(cached_appointments), refresh_gen=_rgen))
+        # 整位都沒查到：頁首要寫「本院這次查不到」，十分鐘後再查。以前不說，也要等三小時後的全部更新
+        put_ui_message(ui_queue, UiClinicDataMessage(doctor_name=doc_no, data=deepcopy(cached_appointments), refresh_gen=_rgen,
+                                                     missing=("main",)))
         return True
 
     for attempt in range(3):
@@ -6767,6 +6770,10 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             return
         self._restart_gate_active = True
         busy = bool(getattr(self, "_subsystem_running", False))
+        doing = unfinished(self)             # 掛號打到一半、設定還沒存：等做完再重開
+        if doing and doing != getattr(self, "_restart_waits_for", ""):
+            self._show_notice("程式要重新開啟一次", f"等「{doing}」做完或關掉之後，會自動重新開啟。", auto_close_ms=10_000)
+        self._restart_waits_for = doing
         idle_gap = time.time() - getattr(_runner_1280, "last_action_time", 0.0)
         if attempts >= _UPDATE_RESTART_MAX_DEFER_ATTEMPTS:
             # ★絕不強制★ 停在上限值繼續等閒置。提醒用時間戳節流
@@ -6781,7 +6788,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 # ★等待要看得見★:只寫 log 的話,使用者不知道有一個更新/釋放
                 #   記憶體的重啟一直沒發生,也不知道人工出口是什麼。
                 self._notify_restart_waiting(busy, idle_gap)
-        if not busy and idle_gap >= _UPDATE_RESTART_IDLE_GAP_SEC:
+        if not busy and not doing and idle_gap >= _UPDATE_RESTART_IDLE_GAP_SEC:
             # ★[外審第五輪 R1] 讀到「不忙」與真正結束 process 之間有一段窗★
             #   `_restart_app()` → `restart_self()` 會先 spawn、等約 0.6 秒確認
             #   新行程活著,★之後★才在 `_teardown_for_handover` 裡解除熱鍵。
@@ -6812,8 +6819,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 return
             logging.info("[restart] 交棒前重查發現熱鍵剛開始 → 本輪不重啟")
         if attempts < _UPDATE_RESTART_MAX_DEFER_ATTEMPTS:
-            logging.info("[restart] 熱鍵自動化進行中,延後重啟(busy=%s, idle_gap=%.1fs, 第 %d 次重查)",
-                         busy, idle_gap, attempts + 1)
+            logging.info("[restart] 熱鍵自動化進行中或有做到一半的視窗,延後重啟(busy=%s, 做到一半=%s, idle_gap=%.1fs, 第 %d 次重查)",
+                         busy, bool(doing), idle_gap, attempts + 1)
         # attempts 凍結在上限(維持「已到頂」的分支,不無限成長)
         next_attempts = min(attempts + 1, _UPDATE_RESTART_MAX_DEFER_ATTEMPTS)
         self.root.after(_UPDATE_RESTART_RECHECK_MS,
@@ -6827,6 +6834,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         之後,自己關掉程式再開,重啟就完成了。
         """
         try:
+            doing = getattr(self, "_restart_waits_for", "")
+            if doing and not busy:
+                show_windows_notification_async(
+                    "程式等著重新開啟", f"「{doing}」還沒做完。做完或關掉之後，程式會自動重新開啟。")
+                return
             show_windows_notification_async(
                 "重新啟動等待中",
                 "有一項自動重啟(更新或釋放記憶體)正在等 HIS 熱鍵操作結束,"

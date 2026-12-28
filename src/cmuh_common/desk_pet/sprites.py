@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from typing import Optional
 
-from . import catalog, traits
+from . import catalog, faces, limbs, traits
 
 GW, GH = 40, 32
 YB = GH - 6                    # 身體最下面一列;腳在 YB+1、腳掌 YB+2、輪廓 YB+3
@@ -22,6 +22,7 @@ BASE_PAL = {
     "Q": "#c9661d", "O": "#f58e2a", "G": "#5cae5a", "g": "#3c7a3b", "T": "#d9b77a", "P": "#f9adc0",
     "K": "#e8577e", "B": "#c88a4a", "n": "#8a5426", "c": "#9a5b35", "C": "#5c3322", "U": "#4f86d9",
     "V": "#8a5cd6", "M": "#bfe4f2", "N": "#8cc4dc", "X": "#3a3a3a",
+    "J": "#55b894", "j": "#2f8a6c", "q": "#ff9d3f", "d": "#e6d6cf",
 }
 ITEM_OUTLINE = "#4a2f24"
 
@@ -37,7 +38,7 @@ class _Grid:
     def __init__(self, w: int, h: int) -> None:
         self.w, self.h = w, h
         self.a: list[Optional[str]] = [None] * (w * h)
-        self.part = [0] * (w * h)          # 1 頭 2 身體 3 腳
+        self.part = [0] * (w * h)          # 1 頭 2 身體 3 腳 4 身上另外長的（`traits_art.EXTRA`）
 
     def set(self, x: float, y: float, c: str, part: Optional[int] = None) -> None:
         xi, yi = _r(x), _r(y)
@@ -68,15 +69,21 @@ def _stamp(g: _Grid, rows, ax: float, ay: float) -> None:
 
 
 def _outline(g: _Grid) -> None:
-    add = []
-    for y in range(g.h):
-        for x in range(g.w):
-            if g.get(x, y):
-                continue
-            if g.get(x - 1, y) or g.get(x + 1, y) or g.get(x, y - 1) or g.get(x, y + 1):
-                add.append((x, y))
-    for x, y in add:
-        g.set(x, y, "o")
+    w, a, end = g.w, g.a, g.w * g.h
+    add = set()
+    for at, c in enumerate(a):                              # 從有顏色的格子往外找，比每一格都看四邊快三倍
+        if c:
+            x = at % w
+            if x and not a[at - 1]:
+                add.add(at - 1)
+            if x < w - 1 and not a[at + 1]:
+                add.add(at + 1)
+            if at >= w and not a[at - w]:
+                add.add(at - w)
+            if at + w < end and not a[at + w]:
+                add.add(at + w)
+    for at in add:
+        a[at] = "o"
 
 
 @dataclass(frozen=True)
@@ -84,7 +91,7 @@ class Look:
     """一張圖要長什麼樣子（也是快取鍵）。"""
     stage: int
     variety: str = "cream"
-    mood: str = "normal"       # normal / happy / sleep / sad / wow / chomp / yawn
+    mood: str = "normal"       # normal / happy / sleep / sad / wow / chomp / yawn，其他的在 `faces`
     frame: int = 0
     walk: bool = False
     sy: float = 1.0            # 垂直縮放（肚子餓變扁、跳舞伸縮）
@@ -95,6 +102,10 @@ class Look:
     crack: bool = False        # 蛋快孵化的裂痕
     pose: str = ""             # 另外的姿勢，見 `poses`；空的是平常四隻腳站著
     gaze: str = ""             # 眼睛看哪裡：front / back / up / upfront；空的是看前面
+    back: str = ""             # 背上的、拿著的，見 `backs`
+    tail: int = 0              # 尾巴、耳朵擺在哪裡，見 `limbs`
+    ears: int = 0
+    cover: str = ""            # 捲著睡時蓋的：quilt / mat，見 `seasons`
 
 
 @dataclass
@@ -129,7 +140,7 @@ def palette_for(look: Look) -> dict:
     v = catalog.VARIETY_BY_ID.get(look.variety, catalog.VARIETIES[0])
     pal = dict(BASE_PAL)
     pal.update(v.pal)
-    for item_id in (look.cloth, look.feet):
+    for item_id in (look.cloth, look.feet, look.back):
         item = catalog.ITEM_BY_ID.get(item_id) if item_id else None
         if item is not None:
             pal.update(item.colors)
@@ -148,7 +159,7 @@ def _egg(g: _Grid, look: Look) -> None:
         for x in range(GW):
             if (x + .5 - (cx - 2.2)) ** 2 + (y + .5 - (cy - 3)) ** 2 <= 2.2:
                 g.set(x, y, "h")
-    for dx, dy in ((-3, 0), (2, -4), (3, 3), (-1, 4)):
+    for dx, dy in () if traits.traits_art.shell(g, look.variety) else ((-3, 0), (2, -4), (3, 3), (-1, 4)):
         g.set(cx + dx, cy + dy, "r")
         g.set(cx + dx + 1, cy + dy, "r")
     ey = _r(cy) + 1
@@ -212,8 +223,10 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     own = traits.grown(look.stage)
     if own:
         traits.shape(g, v.id, x0, hx, hy, R, YB + 1, lying)
+    if not own or not (traits.has_tail(v.id) or v.id in traits.traits_art.BODY):      # 有自己的尾巴或身形：動的是那個
+        limbs.wag(g, look.tail)
     # 身體上緣的亮點
-    x = x0 + 2
+    x = GW if own and v.id in traits.traits_art.FLAT else x0 + 2
     while x < hx - R:
         for y in range(GH):
             if g.pt(x, y) == 2:
@@ -280,6 +293,17 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
             elif cl.deco == "band":
                 for x in xs:
                     g.set(x, _r((top[x] + bot[x]) / 2), "3" if x % 2 else "1")
+            elif cl.deco == "dots":
+                for x in xs:
+                    for y in range(top[x], bot[x]):
+                        if (x * 3 + y * 5) % 7 == 0:
+                            g.set(x, y, "3")
+            elif cl.deco == "sailor":                    # 領子一片藍，下襬一條線
+                for x in xs:
+                    g.set(x, bot[x] - 1, "3")
+                for x in xs[-3:]:
+                    for y in range(top[x], top[x] + 3 + (x == xs[-1])):
+                        g.set(x, y, "3")
             elif cl.deco == "buttons" and len(xs) >= 2:
                 cx = xs[-2]
                 for y in range(top[cx] + 1, bot[cx], 2):
@@ -313,9 +337,11 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     ey = _r(hy - Ry * .28)
     my, mx = ey + eh, e1 + 2
     mood = look.mood
-    turn, lift = GAZE.get(look.gaze, (0, 0)) if mood in ("normal", "wow") else (0, 0)
+    turn, lift = GAZE.get(look.gaze, (0, 0)) if mood in faces.GAZING else (0, 0)
 
     def eye(ex: int) -> None:
+        if faces.eye(g, mood, ex + turn, ey + lift, eh, ex == e2):
+            return
         if mood == "happy":
             g.set(ex, ey + 1, "e")
             g.set(ex + 1, ey, "e")
@@ -363,6 +389,8 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
         g.set(mx + 1, my, "m")
         g.set(mx, my + 1, "m")
         g.set(mx + 2, my + 1, "m")
+    elif faces.mouth(g, mood, mx, my):
+        pass
     elif big:
         g.set(mx, my, "m")
         g.set(mx + 1, my + 1, "m")
@@ -396,12 +424,13 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     if v.ears and not look.hat:
         bunny = catalog.ITEM_BY_ID["bunny"].rows
         # 兔耳朵帽子的圖去掉輪廓,讓下面的輪廓步驟把耳朵和頭一起描邊(看起來是長出來的)
-        _stamp(g, tuple(r.replace("o", ".") for r in bunny), _r(hx - .5), _r(hy - Ry) + 1)
+        _stamp(g, limbs.ears([r.replace("o", ".") for r in bunny], "bunny", look.ears), _r(hx - .5), _r(hy - Ry) + 1)
     if own:
-        traits.tail(g, v.id, x0 + 2, YB - 2)
+        if v.id != "sesame":                                 # 芝麻球站著時身體就是那一顆
+            traits.tail(g, v.id, x0 + 2, YB - 2, look.tail)
         if not look.hat:
-            traits.head(g, v.id, _r(hx - .5), _r(hy - Ry))
-    if v.leaf and not look.hat:
+            traits.head(g, v.id, _r(hx - .5), _r(hy - Ry), look.ears)
+    if v.leaf and not look.hat and not own:
         tx, ty = _r(hx - 1), _r(hy - Ry)
         for dx, dy, c in ((0, -1, "G"), (1, -1, "g"), (-1, -2, "G"), (2, -2, "G"), (0, -2, "g")):
             g.set(tx + dx, ty + dy, c)
@@ -435,7 +464,7 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
 
 def render(look: Look) -> Sprite:
     """產生一張寵物圖（朝右）。"""
-    from . import poses
+    from . import backs, poses
     g = _Grid(GW, GH)
     draw = poses.DRAW.get(look.pose)
     if draw is not None:
@@ -444,9 +473,13 @@ def render(look: Look) -> Sprite:
         _egg(g, look)
     else:
         _body(g, look)
+    backs.wear(g, look)
     pal = palette_for(look)
     if look.pose == poses.PILLOW:
         pal.update(poses.PILLOW_COLOURS)
+    if look.cover:
+        from . import seasons
+        pal.update(seasons.COLOURS)
     item_outline = pal["o"]
     px = []
     if look.pose == poses.LOAF:                          # 沒有腳，整隻往下兩格貼著地面

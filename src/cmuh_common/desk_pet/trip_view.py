@@ -40,16 +40,20 @@ class FindCard:
         except tk.TclError:
             pass
         self.win.configure(bg="#fffdf6")
-        picture = trip_art.show(found.kind, found.id, who)
+        picture = trip_art.show(found.kind, found.id, who, found.season)
         wide = picture.width * self.K
         self._photo = ImageTk.PhotoImage(picture.resize((wide, picture.height * self.K), Image.Resampling.NEAREST), master=self.win)
         cv = tk.Canvas(self.win, width=wide + 20, height=10, bg="#fffdf6", highlightthickness=1, highlightbackground="#b9a48f", bd=0, cursor="hand2")
         cv.pack()
         cv.create_image(10, 10, image=self._photo, anchor="nw")
         y = 10 + picture.height * self.K + 10
-        cv.create_text(11, y, text=found.title, font=(FONT, plain_points(cv, 12), "bold"), fill="#3a2820", anchor="nw")
+        name = cv.create_text(11, y, text=found.title, font=(FONT, plain_points(cv, 12), "bold"), fill="#3a2820", anchor="nw")
         day = found.day.replace("-", "/")
-        cv.create_text(wide + 9, y + 3, text=f"{trip_book.PLACE[found.place].name}　{day}", font=(FONT, plain_points(cv, 9)), fill="#8d7767", anchor="ne")
+        where = cv.create_text(wide + 9, y + 3, text=f"{trip_book.PLACE[found.place].name}　{day}", font=(FONT, plain_points(cv, 9)), fill="#8d7767", anchor="ne")
+        if cv.bbox(where)[0] < cv.bbox(name)[2] + 6:              # 有季節的名字比較長：地方和日期放到下一行
+            cv.itemconfigure(where, anchor="nw")
+            cv.coords(where, 11, y + 24)
+            y += 18
         y += 28
         for text, colour in ((found.text, "#4f3c31"), (trips.again_line(found), "#8d7767")):
             if text:

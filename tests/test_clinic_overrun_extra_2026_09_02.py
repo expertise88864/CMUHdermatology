@@ -109,8 +109,7 @@ class TestTheOverrunRoomsCurrentSessionIsPolled:
     def test_old_data_while_the_network_is_down_does_not_count(self, monkeypatch):
         h = _Host()
         monkeypatch.setattr(m.time, "sleep", lambda _s: None)
-        h._reg64_last_backoff_skip = True
-        h._fake_results[("101", "3")] = {"reg64_time_code": "3", "doc_name": "王醫師", "light": "5"}
+        h._fake_results[("101", "3")] = {"reg64_time_code": "3", "doc_name": "王醫師", "light": "5", "from_cache": True}
         h._poll_overrun_current_sessions([("101", "3")])
         assert h._today_sessions.ended("王醫師", "晚上") is None
 

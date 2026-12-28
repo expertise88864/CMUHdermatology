@@ -53,7 +53,7 @@ def test_log_records_the_discriminating_fact(caplog):
 def test_behaviour_unchanged_only_logging_added():
     """★不可趁機改行為★ 這次只加診斷。回傳的欄位與狀態字串都不能動 ——
     在沒有實機證據前把「表格不存在」升級成錯誤狀態,可能在最需要顯示的時刻誤報。"""
-    code = _code_only(inspect.getsource(main.AutomationApp.fetch_clinic_light_status))
+    code = _code_only(inspect.getsource(main.AutomationApp._read_clinic_lights))
     i_tbl = code.index("table = soup.find('table'")
     i_total = code.index("total_count = 0")
     seg = code[i_tbl:i_total]

@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from ..game_feats import GIFTS
-from . import festivals, talk, trip_book
+from . import festivals, seasons, talk, trip_book
 
 if TYPE_CHECKING:
     from .model import PetState
@@ -723,9 +723,11 @@ def tinted(image: Any, light: str) -> Any:
 
 
 @lru_cache(maxsize=512)
-def lit_picture(thing_id: str, light: str, beat: int = -1) -> Any:
-    """一件家具在這個時候的樣子，連同影子（下面多一列，見 `grounded`）。"""
+def lit_picture(thing_id: str, light: str, beat: int = -1, season: str = "") -> Any:
+    """一件家具在這個時候的樣子（`season` 見 `seasons.scene`），連同影子（下面多一列，見 `grounded`）。"""
     image = picture(thing_id, beat)
+    if season and thing_id == "bed":
+        image = seasons.furnish(thing_id, image, season, {}, beat)
     if thing_id == "window" and light in _SKY:
         from PIL import Image
         inside = image
@@ -735,6 +737,8 @@ def lit_picture(thing_id: str, light: str, beat: int = -1) -> Any:
             image = Image.composite(Image.new("RGBA", image.size, new), image, glass)
     elif light != DAY and (thing_id not in _SHINES or thing_id == "feast"):
         image = tinted(image, light)
+    if season and thing_id == "window":
+        image = seasons.furnish(thing_id, image, season, _SKY.get(light, {}), beat)
     return hung(image) if BY_ID[thing_id].wall else image if thing_id == "rug" else grounded(image)
 
 

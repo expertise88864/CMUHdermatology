@@ -49,7 +49,7 @@ def default_filename(data: dict, ext: str) -> str:
 
 
 def title_text(data: dict) -> str:
-    return f"中國醫藥大學附設醫院 皮膚部　{roc(data['year'])}年{data['month']:02d}月 值班表"
+    return f"中國醫藥大學附設醫院 皮膚部　{roc(data['year'])}年{data['month']:02d}月 值班表{'' if data.get('finalized', True) else '（未定案）'}"
 
 
 # ── PGY / Clerk 日排班匯出（RS-01） ─────────────────────────────────────────

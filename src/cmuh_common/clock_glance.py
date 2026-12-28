@@ -59,8 +59,8 @@ def _next(accounts: Sequence[Mapping[str, Any]], done: set[tuple[str, str]], now
     return None
 
 
-def today(accounts: Sequence[Mapping[str, Any]], state: Any, now: datetime, ends: Mapping[str, time]) -> Today:
-    """`state`：`clock_state.json` 的內容；讀不到是 None。`ends`：每個時段幾點結束。"""
+def today(accounts: Sequence[Mapping[str, Any]], state: Any, now: datetime, ends: Mapping[str, time], paused: bool = False) -> Today:
+    """`state`：`clock_state.json` 的內容；讀不到是 None。`ends`：每個時段幾點結束。`paused`：設定視窗開著，不會打卡。"""
     if not accounts:
         return Today(Said("wait", "還沒有設定帳號", "到「帳號與時間」填員工編號和密碼，勾選要自動打卡的時段。"), ())
     same_day = isinstance(state, dict) and state.get("date") == now.date().isoformat()
@@ -101,5 +101,5 @@ def today(accounts: Sequence[Mapping[str, Any]], state: Any, now: datetime, ends
     elif all(one.tone == "good" for one in said):
         head = Said("good", "今天都打完了", ahead)
     else:
-        head = Said("good", "目前都正常", ahead)
+        head = Said("wait", "關閉視窗才會開始打卡", "這個視窗開著時不會打卡。" + ahead) if paused else Said("good", "目前都正常", ahead)
     return Today(head, tuple(rows))

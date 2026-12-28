@@ -105,6 +105,7 @@ class Chooser:
 
     TEXT, NAME, SIDE = 190, 200, 230        # 左邊的「病歷寫的字」「中文名稱」、右邊一欄各多寬
     PAUSE = 0.8                             # 選好更細的代碼後，這幾秒內的數字不算
+    SETTLE = 0.3                            # 視窗剛出現的這一下，Enter 可能是打給別的視窗的
     SHOWN = 12                              # 左邊超過這麼多列就捲動
     FOLD = 6                                # 左邊超過這麼多列，就把較早的先收起來
 
@@ -131,6 +132,8 @@ class Chooser:
         self._fonts, self._finer = fonts, finer
         self._panel: tuple[int, FinerPanel] | None = None                           # 正在選細一點的是哪一列
         self._just_chosen = -self.PAUSE
+        self._appeared, self._run_at = 0.0, -self.PAUSE
+        self._run: tuple[str, tuple[list[bool], list[int]]] = ("", ([], []))     # 剛才連著打的數字，和打之前勾了哪些
         label(box, note[0] or "勾選要帶入的診斷", 16, bold=True).pack(fill="x")
         self._rule = label(box, note[1], 13, theme.MUTED)
         self._rule.pack(fill="x", pady=(px(3), px(8)))
@@ -333,6 +336,7 @@ class Chooser:
 
         def picked(new: str, what: str) -> None:
             self._close_panel()
+            self.window.focus_set()                                 # 不停在這一段字上：它現在是「改回」，再按 Enter 就白選了
             self._just_chosen = time.monotonic()
             same = next((m for m, row in enumerate(self._rows) if row.code == new and m != n), None)
             if same is not None:                                    # 清單裡已經有那個代碼：勾那一列，不要重複
@@ -394,7 +398,9 @@ class Chooser:
             at.invoke()
         elif self._search and self._search.busy:
             self._search.take()
-        else:
+        elif self._panel:
+            self._say("還沒選是哪一種。按數字選，或按 Esc 收起。")
+        elif time.monotonic() - self._appeared >= self.SETTLE:
             self._accept()
 
     def _typed(self, event: tk.Event) -> None:
@@ -402,7 +408,13 @@ class Chooser:
         letter = event.char
         if self._search and event.widget is self._search.entry or not letter.isprintable() or not letter.strip() or int(event.state) & 0x20004:
             return                                                  # 0x20004：按著 Ctrl 或 Alt
-        if letter.isdecimal():
+        now = time.monotonic()
+        digits, before = self._run if now - self._run_at < self.PAUSE else ("", self._state())
+        self._run, self._run_at = (digits + letter if letter in "0123456789" else "", before), now
+        if letter == "." and len(digits) > 1 and self._search and not self._panel:      # 「692.9」是 ICD-9，不是在勾第 6、9、2 項
+            self._restore(before)
+            self._search.begin(digits + letter)
+        elif letter.isdecimal():
             if self._panel and letter.isascii():
                 self._panel[1].choose(int(letter))
             elif time.monotonic() - self._just_chosen < self.PAUSE:
@@ -411,6 +423,15 @@ class Chooser:
                 self._keys[int(letter) - 1].invoke()
         elif self._search:
             self._search.begin(letter)
+
+    def _state(self) -> tuple[list[bool], list[int]]:
+        return [tick.get() for tick in self._ticks], list(self._gave_way)
+
+    def _restore(self, state: tuple[list[bool], list[int]]) -> None:
+        for tick, was in zip(self._ticks, state[0], strict=False):
+            tick.set(was)
+        self._gave_way = list(state[1])
+        self._count()
 
     def _searching(self, on: bool) -> None:
         self._help.configure(text="↑↓ 選擇　Enter 加入　Esc 回清單" if on else "數字鍵 選哪一種　Esc 收起" if self._panel else ("數字鍵 勾選　" if self._keys else "") + "Enter 帶入　Esc 關閉")
@@ -448,6 +469,7 @@ class Chooser:
         wide, tall = window.winfo_reqwidth(), window.winfo_reqheight()
         window.geometry(f"+{max(0, (window.winfo_screenwidth() - wide) // 2)}+{max(0, (window.winfo_screenheight() - tall) // 3)}")
         window.deiconify()
+        self._appeared = time.monotonic()
         window.lift()
         window.focus_force()
         if ctypes.windll.user32.GetForegroundWindow() != int(window.wm_frame(), 16):               # 按 F6 時醫院系統在前面，Windows 不一定讓我們拿到鍵盤

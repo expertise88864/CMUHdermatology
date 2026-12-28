@@ -25,6 +25,11 @@ _MANY = "這個縮寫有好幾種意思，請確認。"
 _AND = re.compile(r"\s*[,+，、＋]\s*|\s+(?:with|and|w/|c)\s+|合併|併", re.I)
 #: 符合的代碼這麼多個以上，又沒說部位，就收成一列「選部位」
 _COLLAPSE = 4
+#: 病名前後表示「還不確定」的寫法
+_UNSURE = re.compile(r"(?:^|(?<=[\s,;]))(?:r\s*/\s*o|rule out|susp(?:ect(?:ed)?)?\.?|favou?r|c/w|\d{1,2}[.)](?=\s))\s*:?\s+", re.I)
+_UNSURE_END = re.compile(r"\s*[?？]+\s*$")
+_SPACED = re.compile(r"\s*([A-Za-z])\s*(\d[0-9A-Za-z])\s*[., ]?\s*([0-9A-Za-z]{0,4})\s*")
+_PLAIN = {"燙傷": ("@A", "@B", "@C", "@D")}
 _COMMON = {name: n for n, name in enumerate(dict.fromkeys((*catalog.COMMON, *(
     name for _chapter, sections in catalog.CHAPTERS for section in sections for name in section.first.split()),
     *(name for names in catalog.ALIASES for name in names.split()), *general.COMMON,
@@ -156,7 +161,9 @@ class Search:
         """「cellulitis of left leg」：病名對上、部位也對上的。"""
         rest, mask = sites.split_english(query)
         found = self._all(words.tokens(rest)) if mask and rest else {}
-        return {n: far + bool(self._book.sites[n] & ~mask) for n, far in found.items() if self._book.sites[n] & mask}
+        on = {n: (self._book.sites[n] & mask).bit_count() for n in found}
+        most = max(on.values(), default=0)                      # 打的是腿：整條腿的在前面，腳趾的在後面
+        return {n: far + bool(self._book.sites[n] & ~mask) + (on[n] < most) for n, far in found.items() if on[n]}
 
     # ── 全部的詞 ──
     def _all(self, tokens: Iterable[str]) -> dict[int, int]:
@@ -207,6 +214,11 @@ class Search:
             return min(close, key=lambda word: abs(len(word) - len(token))) if close else token
         return min(close, key=lambda word: word[0] != token[0]) if close else token         # 第一個字母通常不會打錯
 
+    def _unglued(self, token: str) -> str:
+        """漏打空格的兩個字：「atopicdermatitis」。"""
+        known = set(self._vocabulary[False]) if len(token) > 8 and token.isalpha() else set()
+        return next((f"{token[:cut]} {token[cut:]}" for cut in range(len(token) - 4, 3, -1) if token[:cut] in known and token[cut:] in known), "")
+
     def _named(self, query: str) -> dict[int, int]:
         """照著官方名稱打的（「第7/8胸椎」這種有數字的），或打的是分類的名稱：列出底下的代碼。"""
         book, text = self._book, " ".join(unicodedata.normalize("NFKC", query).split())
@@ -240,12 +252,23 @@ class Search:
 
         打的是一整個病名時，用讀病歷的同一套規則解讀，兩邊的答案才會一樣；它認得的排最前面，其他照舊列在後面。
         """
+        query = self._tidy(query)
         first = self._as_in_a_note(query)
         result = self._find(query, visits, limit, relax=not first)
+        if usual := _PLAIN.get(words.clean(query)):             # 名稱裡剛好有這幾個字的病不能排在前面
+            result = replace(result, items=[*usual, *(name for name in result.items if name not in usual)][:limit])
         if not first or result.items[:1] == first[:1]:
             return result
         items = [*first, *(name for name in result.items if name not in first)]
         return replace(result, items=items[:limit], total=max(result.total, len(items)), note="" if result.note != _MANY else _MANY)
+
+    def _tidy(self, query: str) -> str:
+        """「r/o」「susp」「？」不是病名的一部分；代碼中間多打了空格也認得。"""
+        code = _SPACED.fullmatch(query)
+        if code and " " in query.strip() and (joined := code[1] + code[2] + (f".{code[3]}" if code[3] else "")) and self._codes(joined.lower()):
+            return joined
+        short = _UNSURE_END.sub("", _UNSURE.sub(" , ", query)).strip(" ,;")
+        return re.sub(r"\s*,[\s,]*", ", ", short) if short else query
 
     def _as_in_a_note(self, query: str) -> list[str]:
         """把打的字當成病歷上的診斷來讀；審過的寫法、縮寫、代碼照原來的搜尋。"""
@@ -278,7 +301,7 @@ class Search:
         if not found and latin:
             found = self._listed(tokens)
         if relax and not found and not exact and not short and latin:                   # 拼錯的英文：改對之後重找一次
-            fixed = [token if self._one(token) else self._similar(token) for token in tokens]
+            fixed = [token if self._one(token) else self._unglued(token) or self._similar(token) for token in tokens]
             if fixed != tokens and (better := self._find(" ".join(fixed), visits, limit)).items and not better.note:
                 return replace(better, note=f"找不到完全一樣的，改找「{' '.join(typed.get(t, t) for t in fixed)}」。")
         if relax and not found and not exact and not short and latin and not placed and (several := self._several(query, visits, limit)):
@@ -362,7 +385,7 @@ class Search:
                     -score(code) - (score(group) if collapse else 0),
                     min(_COMMON.get(code, 999), _COMMON.get(group, 999)),
                     ("nspecified" in book.english[n]) == skin,          # 其他科沒說清楚細節時，先給「未明示」的那個
-                    len(book.chinese[n]) if not book.groups[n] else 0, code)
+                    len(book.chinese[n]) if not book.groups[n] else 0, "E0Z" + code[3:] if code.startswith("E11") else code)      # 沒說哪一型糖尿病：第二型在前
 
         items: dict[str, None] = {}
         for n in sorted(found, key=order):

@@ -31,6 +31,7 @@ PANEL_BESIDE = 1240
 STALE_AFTER_SEC = 3.5 * 3600
 RETRY_STALE_MINUTES = 10        # 沒查成功的醫師隔多久再查一次
 RETRY_AT_MOST = 3
+RETRY_SLOWLY_EVERY = 3          # 本院一直沒回答時，之後每三次機會（半小時）再查一次，直到查到
 #: 月曆那一頁，頁首要有週次、更新時間和「立即更新」
 _HOME_PAGE = "總覽"
 #: 第一次打開最慢的三頁；沒有人在用電腦時先建好。其他頁一建立就會查詢或讀設定檔，等真的打開才建
@@ -278,12 +279,16 @@ class ShellMixin:
             self._refresh_misses.setdefault(doctor, 0)
 
     def _doctors_to_retry(self) -> list[dict]:
-        """沒有完整查到的醫師（常是某個分院暫時連不上）。每人最多再查三次，之後等下一輪全部更新。"""
+        """沒有完整查到的醫師（常是某個分院暫時連不上）。每人再查三次，之後等下一輪全部更新；
+        本院沒回答時整位都是舊的人數，不能等三小時：之後每半小時再查一次。"""
         again = []
         for doctor in self.doctors_list:
             for key in (str(doctor["doc_no"]), doctor["name"]):
-                if self._refresh_misses.get(key, RETRY_AT_MOST) < RETRY_AT_MOST:
-                    self._refresh_misses[key] += 1
+                if key not in self._refresh_misses:
+                    continue
+                self._refresh_misses[key] += 1
+                extra = self._refresh_misses[key] - RETRY_AT_MOST
+                if extra <= 0 or extra % RETRY_SLOWLY_EVERY == 0 and "main" in self._missing_places.get(key, ()):
                     again.append(doctor)
                     break
         return again

@@ -274,7 +274,7 @@ def test_dex_shows_how_to_get_what_is_missing(ctl):
     click(window.shelf._canvas, (x0 + x1) // 2, (y0 + y1) // 2)
     assert window.chosen["varieties"] == "brevis" and window.name.cget("text") == "？？？"
     assert "1/5" in window.how.cget("text") and not window.fact.cget("text")
-    window.tabs.value.set("hat")
+    window.tabs.value.set("items")
     window.show()
     window.pick("crown")
     assert ctl.state.pets[0].name in window.who.cget("text")

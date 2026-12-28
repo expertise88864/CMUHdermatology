@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
-from . import album, keepsakes, trip_book
+from . import album, keepsakes, trip_book, trip_seasons
 from .meals import SLOT_LABEL
 
 WAITING = 3                                                 # 還沒看的最多放幾件
@@ -41,6 +41,7 @@ class Find(NamedTuple):
     id: str                                                 # 見聞是「地方:第幾則」
     day: str
     again: str = ""                                         # 上次去是哪一天；第一次是空的
+    season: str = ""                                        # 哪一季的樣子（`trip_seasons`）；空的是平常那一張
 
     @property
     def place(self) -> str:
@@ -48,19 +49,21 @@ class Find(NamedTuple):
 
     @property
     def title(self) -> str:
-        return "聽來的事" if self.kind == "story" else (trip_book.CARD[self.id].title if self.kind == "card" else trip_book.THING[self.id].name)
+        return "聽來的事" if self.kind == "story" else (trip_seasons.title(trip_book.CARD[self.id].title, self.season) if self.kind == "card" else trip_book.THING[self.id].name)
 
     @property
     def text(self) -> str:
         if self.kind == "story":
             place, _, n = self.id.partition(":")
             return trip_book.STORIES[place][int(n)]
+        if view := trip_seasons.view(self.id, self.season):
+            return view.line
         return trip_book.CARD[self.id].text if self.kind == "card" else trip_book.THING[self.id].text
 
 
 def fresh() -> dict[str, Any]:
     return {"count": 0, "away": "", "alone": ["", 0], "cards": {}, "things": {}, "heard": [], "waiting": [], "wish": "", "ends": [], "said": [], "rubs": [0, 0], "recall": True,
-            "gifts": {}, "door": ""}                         # 朋友送的小東西；哪一天看過門口（見 `guests.bring`）
+            "gifts": {}, "door": "", "seasons": {}}                         # 朋友送的小東西；哪一天看過門口（見 `guests.bring`）
 
 
 # ── 出門、回來 ────────────────────────────────────────────────────────
@@ -97,6 +100,15 @@ def _unseen(trips: dict[str, Any], place: str, kind: str) -> bool:
     if kind == "thing":
         return any(t.place == place and t.id not in trips["things"] for t in trip_book.THINGS)
     return any(c.place == place and c.rare == (kind == "rare") and c.id not in trips["cards"] for c in trip_book.CARDS)
+
+
+def _weight(trips: dict[str, Any], card: str, today: date) -> float:
+    """沒拿過的先；都拿過了，還沒有這一季樣子的先。"""
+    if card not in trips["cards"]:
+        return _NEW
+    if not trip_seasons.missing(trips, card, today):
+        return 1.0
+    return 2.0 if len(trips["cards"]) < len(trip_book.CARDS) else _NEW * 2      # 圖鑑收齊以後，出門多半是去看季節
 
 
 def total(place: str) -> int:
@@ -144,8 +156,8 @@ def come_back(state: Any, nature_id: str, today: date, rng: random.Random) -> Fi
         have[thing.id] = day
     else:
         have = trips["cards"]
-        card = _pick(rng, [c for c in trip_book.CARDS if c.place == place and c.rare == (kind == "rare")], lambda c: 1.0 if c.id in have else _NEW)
-        found = Find("card", card.id, day, have.get(card.id, ""))
+        card = _pick(rng, [c for c in trip_book.CARDS if c.place == place and c.rare == (kind == "rare")], lambda c: _weight(trips, c.id, today))
+        found = Find("card", card.id, day, have.get(card.id, ""), trip_seasons.bring(trips, card.id, card.id in have, today, rng))
         have[card.id] = day
     trips["waiting"] = [*trips["waiting"], list(found)][-WAITING:]
     return found
@@ -289,7 +301,8 @@ def clean(data: Any) -> dict[str, Any]:
         one = Find(str(row[0]), str(row[1]), _day(row[2]), _day(row[3]) if row[3] else "")
         if one.kind not in ("card", "thing", "story") or not one.text or one.place not in trip_book.PLACE:
             raise ValueError(one)
-        return list(one)
+        season = str(row[4]) if len(row) > 4 else ""
+        return list(one._replace(season=season if one.kind == "card" and trip_seasons.view(one.id, season) else ""))
 
     def ended(row: Any) -> list[Any]:
         if row[1] not in SLOT_LABEL or not 0 <= _minutes(str(row[2])) < 1440:
@@ -300,6 +313,7 @@ def clean(data: Any) -> dict[str, Any]:
     keep("away", lambda v: datetime.fromisoformat(v).isoformat(timespec="minutes") if v else "")
     keep("alone", lambda v: [_day(v[0]) if v[0] else "", max(0, int(v[1]))])
     keep("cards", lambda v: {k: _day(d) for k, d in v.items() if k in trip_book.CARD})
+    keep("seasons", lambda v: {k: _day(d) for k, d in v.items() if k in trip_seasons.VIEW and k.partition(":")[0] in out["cards"]})
     keep("things", lambda v: {k: _day(d) for k, d in v.items() if k in trip_book.THING})
     keep("heard", lambda v: list(dict.fromkeys(s for s in v if isinstance(s, str) and _story(s))))
     keep("gifts", lambda v: {k: _day(d) for k, d in v.items() if k in keepsakes.GIFT})

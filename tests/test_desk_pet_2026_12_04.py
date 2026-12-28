@@ -348,10 +348,10 @@ def test_every_look_renders_without_key_color():
 
 def test_catalog_counts_match_user_decision():
     assert len(catalog.VARIETIES) >= 12                     # 使用者要求至少 12 種
-    assert len(catalog.VARIETIES) == 22
+    assert len(catalog.VARIETIES) == 32                     # 2026-12-28 圖鑑加大：22 → 32
     assert sum(s.need for s in catalog.STAGES[:-1]) == 17
     assert catalog.MAX_ON_SCREEN == 3
-    assert model.dex_progress(model.PetState())[1] == 22 + 30 + 10       # 2026-12-04 小遊戲連動 +2 件；2026-12-24 遊戲成就 +2 件
+    assert model.dex_progress(model.PetState())[1] == 32 + 44 + 10       # 2026-12-04 小遊戲連動 +2 件；2026-12-24 遊戲成就 +2 件；2026-12-28 +14 件
 
 
 # ── GUI ──────────────────────────────────────────────────────────────

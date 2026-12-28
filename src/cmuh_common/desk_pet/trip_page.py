@@ -21,6 +21,7 @@ class Page:
         from PIL import Image, ImageDraw
         self.image = Image.new("RGBA", (WIDE, TALL), sky[0])
         self.d, self.land = ImageDraw.Draw(self.image), land
+        self.tone: Callable[[tuple[int, int, int]], tuple[int, int, int]] | None = None     # 季節明信片：之後畫的顏色都調一點
         third = land // 3
         for n, colour in enumerate(sky):
             self.box(0, n * third, WIDE, land, colour)
@@ -31,13 +32,16 @@ class Page:
         self.box(0, land, WIDE, land + 1, edge)
         self.box(0, land + 5, WIDE, TALL, low)
 
+    def ink(self, colour: str) -> Any:
+        return self.tone((int(colour[1:3], 16), int(colour[3:5], 16), int(colour[5:7], 16))) if self.tone is not None else colour
+
     def dot(self, x: float, y: float, colour: str) -> None:
-        self.d.point((round(x), round(y)), fill=colour)
+        self.d.point((round(x), round(y)), fill=self.ink(colour))
 
     def box(self, x: float, y: float, right: float, bottom: float, colour: str) -> None:
         left, top, right, bottom = round(x), round(y), round(right), round(bottom)
         if right > left and bottom > top:
-            self.d.rectangle((left, top, right - 1, bottom - 1), fill=colour)
+            self.d.rectangle((left, top, right - 1, bottom - 1), fill=self.ink(colour))
 
     def disc(self, x: float, y: float, r: float, colour: str, ry: float = 0) -> None:
         ry = ry or r
@@ -55,7 +59,7 @@ class Page:
         self.image.paste(image, (x, y), image)
 
     def shape(self, colour: str, *points: tuple[float, float]) -> None:
-        self.d.polygon([(round(x), round(y)) for x, y in points], fill=colour)
+        self.d.polygon([(round(x), round(y)) for x, y in points], fill=self.ink(colour))
 
     def curve(self, colour: str, points: Any, wide: int = 1, tall: int = 1) -> None:
         """一點一點連過去的線。"""

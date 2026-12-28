@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from . import catalog, poses, sprites, traits
+from . import catalog, limbs, poses, sprites, traits
 
 if TYPE_CHECKING:
     from .sprites import Look, _Grid
@@ -36,7 +36,9 @@ def _seated(g: _Grid, look: Look, lean: int = 0, down: int = 0) -> tuple[tuple[i
     body = poses._Body(look)
     tail = sprites._Grid(g.w, g.h)
     body.ball(tail, 13 if body.short else 10.5, 27, 4 if body.short else 6.2, 2.5, 2, .2)
-    traits.tail(tail, body.variety, *body.at(7, 26))
+    traits.tail(tail, body.variety, *body.at(7, 26), look.tail)
+    if body.variety not in traits.TAIL:
+        limbs.wag(tail, look.tail)
     poses._marks(tail, look)
     poses._over(g, tail)
     trunk = sprites._Grid(g.w, g.h)
@@ -109,8 +111,8 @@ def stretch(g: _Grid, look: Look) -> None:
     more, body = look.frame & 1, poses._Body(look)
     back = 13 if body.short else 11 - more
     tail = sprites._Grid(g.w, g.h)
-    if body.variety in traits.TAIL:
-        traits.tail(tail, body.variety, *body.at(back - 2, 17 - more))
+    if traits.has_tail(body.variety):
+        traits.tail(tail, body.variety, *body.at(back - 2, 17 - more), look.tail)
     else:
         body.ball(tail, back - 4, 14.5 - more, 2.4, 4, 2)
     poses._over(g, tail)
@@ -149,6 +151,9 @@ def belly(g: _Grid, look: Look) -> None:
     kick, body = look.frame & 1, poses._Body(look)
     trunk = sprites._Grid(g.w, g.h)
     long = 7.2 if body.short else 10.5
+    tail = sprites._Grid(g.w, g.h)
+    traits.tail(tail, body.variety, *body.at(18 - long, 25))
+    poses._over(g, tail)
     body.ball(trunk, 16.5, 25, long, 4.5, 2, .55)
     poses._marks(trunk, look, columns=(body.at(16.5 - long, 0)[0], body.at(0, 24)[1]))
     poses._dressed(trunk, look, body.at(0, 21)[1], body.at(0, 29)[1])
@@ -189,6 +194,7 @@ def _held(g: _Grid, look: Look, limp: bool) -> None:
     tail = sprites._Grid(g.w, g.h)
     if not body.short:
         body.ball(tail, 20 + lean * 2.6, low, 3.4, 2.6 if limp else 3.2, 2)
+    traits.tail(tail, body.variety, *body.at(16 + lean * 2, 28), limbs.LOW if limp else max(0, lean))      # 尾巴跟著甩
     poses._marks(tail, look)
     poses._over(g, tail)
     trunk = sprites._Grid(g.w, g.h)
@@ -222,7 +228,7 @@ def roll(g: _Grid, look: Look) -> None:
     """縮成一顆球滾：`frame` 每格轉四分之一圈。"""
     body, turn = poses._Body(look), (look.frame % 4) * math.pi / 2
     cx, cy, r = 20.0, 21.6, 7.9
-    body.ball(g, cx, cy, r, r, 2, .6)
+    body.ball(g, cx, cy, r, r, 2, .6, plain=body.variety not in ("cloud", "grape"))       # 耳朵、葉子都收進去
     ax, ay = body.x(cx), body.y(cy)
     for y in range(g.h):
         for x in range(g.w):

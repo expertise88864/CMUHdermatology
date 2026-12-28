@@ -20,6 +20,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from cmuh_common.roster.service import RosterService          # noqa: E402
 from cmuh_common.roster.storage import RosterStorage          # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 YM = "2026-08"
 
 

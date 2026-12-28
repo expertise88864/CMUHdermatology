@@ -61,6 +61,7 @@ from cmuh_common.clinic_store import (
 )
 from cmuh_common.config_io import load_json_dict, load_json_list, load_json_list_ex
 from cmuh_common.fetch_resilience import (
+    _cache_age,
     _cache_get,
     _cache_set,
     _source_backoff_allow,
@@ -157,7 +158,7 @@ REG64_MICRO_CACHE_SECONDS = 8
 REG64_STALE_CACHE_SECONDS = 5 * 60
 
 REG64_BACKOFF_BASE_SECONDS = 60
-REG64_BACKOFF_MAX_SECONDS = 5 * 60
+REG64_BACKOFF_MAX_SECONDS = 2 * 60       # 再久的話，網站好了還要多等好幾分鐘才看得到新的燈號
 
 CLINIC_CLOSE_PLATEAU_SECONDS = 30 * 60
 # [2026-06-26] 拖班診(最後一次看診進展 last_activity_ts 發生在「過關診時間之後」)久久沒變更,可能是
@@ -217,6 +218,10 @@ def _saved_estimates(display):
     """上次存下來的推估值 → `update_single_clinic_ui` 的參數。"""
     return {"est": display.get("est_remain", ""), "hist": display.get("hist_light", ""),
             "prev": display.get("prev_close", "")}
+
+
+# 這一次讀燈號：是不是幾秒前剛讀過的那一頁、拿舊的頂著時那一頁是幾點的。幾個診間同時查，所以每條執行緒各記各的。
+_THIS_READ = threading.local()
 
 
 class ClinicTabMixin:
@@ -562,24 +567,19 @@ class ClinicTabMixin:
     def _reg64_get_html(self, target_url: str) -> str:
         """reg64.cgi 為公開讀取；同一院區主機共用退避，減少雙診間並行打爆連線。"""
         import requests
-        if not hasattr(self, "_reg64_last_cache_hit"):
-            self._reg64_last_cache_hit = False
-        if not hasattr(self, "_reg64_last_backoff_skip"):
-            self._reg64_last_backoff_skip = False
-        self._reg64_last_cache_hit = False
-        self._reg64_last_backoff_skip = False
+        _THIS_READ.cache_hit, _THIS_READ.saved_at = False, ""
         ck = ("reg64_html", target_url)
         ttl_s = max(5, int(getattr(self, "_reg64_dynamic_ttl_seconds", REG64_MICRO_CACHE_SECONDS)))
         hit = _cache_get(ck, ttl_s, evict_expired=False)
         if hit is not None:
-            self._reg64_last_cache_hit = True
+            _THIS_READ.cache_hit = True
             return hit
         ok, remain = _source_backoff_allow(REG64_CMUH_BACKOFF_KEY)
         if not ok:
             stale = _cache_get(ck, REG64_STALE_CACHE_SECONDS, evict_expired=False)
             if stale is not None:
                 logging.debug(f"[BACKOFF] reg64 use stale cache, remaining={remain:.1f}s")
-                self._reg64_last_backoff_skip = True
+                self._use_old_lights(ck)
                 return stale
             raise requests.exceptions.Timeout(f"reg64 backoff active ({remain:.1f}s)")
         verify = not _is_internal(target_url)
@@ -602,11 +602,22 @@ class ClinicTabMixin:
             stale = _cache_get(ck, REG64_STALE_CACHE_SECONDS, evict_expired=False)
             if stale is not None:
                 logging.debug("[BACKOFF] reg64 request failed; using stale cache")
-                self._reg64_last_backoff_skip = True
+                self._use_old_lights(ck)
                 return stale
             raise
 
+    def _use_old_lights(self, cache_key) -> None:
+        """這一輪連不上，拿剛才那一頁頂著。記下那一頁是幾點的：畫面要寫那個時間，不能寫現在。"""
+        _THIS_READ.saved_at = (datetime.now() - timedelta(seconds=_cache_age(cache_key))).isoformat(timespec="seconds")
+
     def fetch_clinic_light_status(self, room_code, time_code=None):
+        """一間診間此刻的燈號；拿舊的那一頁頂著時帶 `from_cache` 和那一頁的時間。"""
+        _THIS_READ.cache_hit, _THIS_READ.saved_at = False, ""
+        found = self._read_clinic_lights(room_code, time_code)
+        saved_at = _THIS_READ.saved_at
+        return {**found, "from_cache": True, "saved_at": saved_at} if saved_at else found
+
+    def _read_clinic_lights(self, room_code, time_code=None):
         from bs4 import BeautifulSoup
         import requests
         if time_code is None:
@@ -837,8 +848,7 @@ class ClinicTabMixin:
             def _fetch_reg64_pack(spec):
                 i, room_code, mode, tc_effective = spec
                 data = self.fetch_clinic_light_status(room_code, time_code=tc_effective)
-                cache_hit = bool(getattr(self, "_reg64_last_cache_hit", False))
-                backoff_skip = bool(getattr(self, "_reg64_last_backoff_skip", False))
+                cache_hit, backoff_skip = _THIS_READ.cache_hit, bool(data.get("from_cache"))
                 return i, room_code, mode, tc_effective, data, cache_hit, backoff_skip
 
             # 序向抓取：尖峰時並行 reg64 易觸發院方限制與連線錯誤
@@ -916,7 +926,8 @@ class ClinicTabMixin:
 
                 # 新鮮成功時間戳已在上方 packed_rows 預掃時設好(在排任何隱藏判斷之前,避免 race)。
                 data = self._refine_clinic_reg64_for_display(data, mode, now, tc_effective)
-                self._update_reg64_public_cache(room_code, data)
+                if not backoff_skip:                 # 舊的那一頁不能再記成「剛剛查到」
+                    self._update_reg64_public_cache(room_code, data)
 
                 current_session_avg_str = "-"
                 estimated_remain_str = "-"
@@ -1236,7 +1247,7 @@ class ClinicTabMixin:
                     and "休診" not in data.get('status', '')
                     and "停診" not in data.get('status', '')
                 )
-                if _is_active and _doc_for_hist and _light_val_raw:
+                if _is_active and _doc_for_hist and _light_val_raw and not backoff_skip:
                     try:
                         int(_light_val_raw)
                         self._save_clinic_light_sample(room_code, _doc_for_hist, sess_for_avg, _light_val_raw, now)
@@ -1244,16 +1255,17 @@ class ClinicTabMixin:
                         pass
                 hist_light_str = self._get_hist_avg_light(room_code, _doc_for_hist, sess_for_avg, now)
 
-                self._persist_clinic_dynamic_state(
-                    room_code,
-                    tc_effective,
-                    track_copy,
-                    data,
-                    current_session_avg_str,
-                    estimated_remain_str,
-                    hist_light_str,
-                    prev_sess_close_str,
-                )
+                if not backoff_skip:                 # 存檔的時間就是「幾點的資料」：舊的不能用現在的時間再存一次
+                    self._persist_clinic_dynamic_state(
+                        room_code,
+                        tc_effective,
+                        track_copy,
+                        data,
+                        current_session_avg_str,
+                        estimated_remain_str,
+                        hist_light_str,
+                        prev_sess_close_str,
+                    )
 
                 def update_ui(
                     index=i,
@@ -1262,8 +1274,9 @@ class ClinicTabMixin:
                     track=track_copy,
                     psc=prev_sess_close_str,
                     hl=hist_light_str,
+                    old=backoff_skip,
                 ):
-                    self.update_single_clinic_ui(index, result, track, est=est, hist=hl, prev=psc)
+                    self.update_single_clinic_ui(index, result, track, est=est, hist=hl, prev=psc, retrying=old)
 
                 self.root.after(0, update_ui)
 
@@ -1453,7 +1466,7 @@ class ClinicTabMixin:
                 rs = self._build_floating_status(room_code, data or {}, {})
                 if rs is not None:
                     extras[str(room_code)] = rs
-                    if rs.fetched and rs.doctor and not rs.stale and not getattr(self, "_reg64_last_backoff_skip", False):           # 總覽這一節也要寫「看診中」；看完了也要改
+                    if rs.fetched and rs.doctor and not rs.stale and not data.get("from_cache"):           # 總覽這一節也要寫「看診中」；看完了也要改
                         if not rs.closed and _is_called(rs.light):
                             self._today_sessions.note(rs.doctor, rs.slot, ended=False)
                         elif rs.closed and self._today_sessions.ended(rs.doctor, rs.slot) is False:

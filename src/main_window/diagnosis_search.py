@@ -74,7 +74,9 @@ class SearchBox:
         self._note.grid(row=LINES, column=0, columnspan=3, sticky="ew", pady=(px(4), 0))
         self._strut = tk.Frame(self.under, width=0, background=theme.SURFACE)
         tk.Frame(box, width=px(760), height=0, background=theme.SURFACE).pack()         # 只有一兩個診斷時，搜尋結果也要放得下
-        self.text.trace_add("write", lambda *_: self._changed())
+        watch = self.text.trace_add("write", lambda *_: self._changed())
+        # 不拿掉的話，關掉的視窗連同整本代碼（一百多 MB）會一直留著
+        self.entry.bind("<Destroy>", lambda _e: self.text.trace_remove("write", watch), add=True)
         self.entry.bind("<Up>", lambda _e: self._move(-1))
         self.entry.bind("<Down>", lambda _e: self._move(1))
 

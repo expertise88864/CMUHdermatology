@@ -42,10 +42,10 @@ def egg(variety: str) -> Any:
 
 
 @lru_cache(maxsize=128)
-def only(look: sprites.Look, slot: str) -> Any:
-    """只有 `slot` 那一件有顏色，小蟎自己是淺灰的影子。"""
+def only(look: sprites.Look, *slots: str) -> Any:
+    """只有 `slots` 那幾件有顏色，小蟎自己是淺灰的影子。"""
     from PIL import Image
-    worn, bare = sprites.render(look), sprites.render(replace(look, **{slot: ""}))
+    worn, bare = sprites.render(look), sprites.render(replace(look, **dict.fromkeys(slots, "")))
     image = Image.new("RGBA", (worn.w, worn.h))
     cells = []
     for y in range(worn.h):

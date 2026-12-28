@@ -29,7 +29,7 @@ class Shelf(ttk.Frame):
         self._fonts, self._pick, self._look, self._any = fonts, pick, look, any_card      # `look`：滑鼠移到哪一格；`any_card`：還沒拿到的也能點
         self._least, self._tall, self._lines = fonts.px(wide), fonts.px(tall), lines
         self._entries: Sequence[Entry] = ()
-        self._photos: dict[tuple[str, bool], Any] = {}
+        self._photos: dict[tuple[str, bool], tuple[Any, int, Any]] = {}
         self._over = self._under = -1
         self._across = 1
         self._canvas = tk.Canvas(self, highlightthickness=0, width=10, height=10, background=theme.SURFACE)
@@ -45,10 +45,17 @@ class Shelf(ttk.Frame):
 
     def fill(self, entries: Sequence[Entry], *, top: bool = False) -> None:
         self._entries = entries
-        self._photos = {}
+        keys = {(e.id, e.locked) for e in entries}
+        self._photos = {k: v for k, v in self._photos.items() if k in keys}       # 圖沒有換的留著，點一格不必整頁重做
         if top:
             self._canvas.yview_moveto(0)
         self._draw()
+
+    def see(self, entry_id: str) -> None:
+        """捲到看得見這一格。"""
+        n = next((n for n, e in enumerate(self._entries) if e.id == entry_id), -1)
+        if n >= 0 and self._entries:
+            self._canvas.yview_moveto(max(0, self._box(n)[1] - self._fonts.px(20)) / max(1, self._box(len(self._entries) - 1)[3]))
 
     # ── 操作 ──
     def _wheel(self, event: Any) -> str:
@@ -96,17 +103,18 @@ class Shelf(ttk.Frame):
 
     def _photo(self, entry: Entry, wide: int) -> Any:
         from PIL import Image, ImageTk
-        key = entry.id, entry.locked
-        if key not in self._photos:
-            image = entry.hint if entry.locked and entry.hint is not None else entry.picture
+        key, image = (entry.id, entry.locked), entry.hint if entry.locked and entry.hint is not None else entry.picture
+        kept = self._photos.get(key)
+        if kept is None or kept[0] is not image or kept[1] != wide:
+            shown = image
             if entry.locked and entry.hint is None:
                 image = Image.new("RGBA", image.size)
                 image.paste((*_SHADOW, 255), (0, 0), entry.picture.getchannel("A"))
                 if entry.picture.getchannel("A").getextrema()[0]:                 # 整塊的背景只有剪影看不出是什麼：變淡就好
                     image = Image.blend(image, entry.picture, .3)
             k = max(1, min(self._fonts.px(4 if image.width > 12 else 6), wide // image.width, self._tall // image.height))
-            self._photos[key] = ImageTk.PhotoImage(image.resize((image.width * k, image.height * k), Image.Resampling.NEAREST), master=self)
-        return self._photos[key]
+            kept = self._photos[key] = shown, wide, ImageTk.PhotoImage(image.resize((image.width * k, image.height * k), Image.Resampling.NEAREST), master=self)
+        return kept[2]
 
     def _draw(self) -> None:
         cv, fonts = self._canvas, self._fonts
@@ -121,7 +129,7 @@ class Shelf(ttk.Frame):
             middle, bottom = (x0 + x1) // 2, y1
             theme.rounded(cv, x0 + 1, y0 + 1, x1 - 1, y1 - 1, fonts.px(6), theme.KEY if entry.on else theme.SURFACE, self._edge(n), tags=f"edge{n}")
             if entry.picture is not None:
-                cv.create_image(middle, y0 + fonts.px(8) + self._tall // 2, image=self._photo(entry, x1 - x0 - fonts.px(12)))
+                cv.create_image(middle, y0 + fonts.px(8) + self._tall // 2, image=self._photo(entry, x1 - x0 - fonts.px(6 if self._any else 12)))
             top = y0 + self._tall + fonts.px(13)
             cv.create_text(middle, top, text=entry.title, anchor="n", font=fonts.get(13, bold=True), fill=theme.MUTED if entry.locked else theme.INK)
             if self._lines:

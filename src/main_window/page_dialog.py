@@ -33,6 +33,11 @@ class PageDialog(tk.Toplevel):
         self.geometry(f"+{max(0, x)}+{top.winfo_rooty() + self._fonts.px(140)}")
         self.deiconify()
 
+    @property
+    def in_use(self) -> bool:
+        """有打到一半或正在送出的東西：不可以自動關掉。"""
+        return False
+
     def _leave(self) -> None:
         """使用者按 Esc 或右上角的關閉。"""
         self.destroy()

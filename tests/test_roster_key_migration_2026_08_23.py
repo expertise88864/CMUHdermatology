@@ -28,6 +28,9 @@ from cmuh_common.roster.solve_rvs import (                        # noqa: E402
 from cmuh_common.roster.storage import RosterStorage              # noqa: E402
 
 OCT, NOV = "2026-10", "2026-11"
+
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 MON = "2026-10-05"          # 週一
 
 

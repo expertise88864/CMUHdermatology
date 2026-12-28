@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import random
 from collections.abc import Collection, Sequence
+from dataclasses import replace
 from functools import lru_cache
 from typing import Any, NamedTuple
 
-from . import furniture, sprites, traits
+from . import backs, furniture, seasons, sprites, traits
 from .nest import cells
 
 BY, ON, IN, PEEK = "旁邊", "上面", "裡面", "探頭"
@@ -80,13 +81,26 @@ def spot(name: str, x: int, y: int, body: int, came_from: float) -> tuple[int, i
     return max(body // 2, min(furniture.ROOM_W - body // 2, room[left])), max(y, furniture.FLOOR + 8), left
 
 
+def _overhang(look: sprites.Look) -> int:
+    """臉前面還有幾格是光芒、耳朵：要對齊的是臉，不是最前面那一格。"""
+    if look.hat:
+        return 0
+    sprite = sprites.render(look)
+    front = max(x for x in range(sprite.w) if any(sprite.at(x, y) for y in range(sprite.h)))
+    plain = sprites.render(sprites.Look(look.stage))
+    return max(0, front - max(x for x in range(plain.w) if any(plain.at(x, y) for y in range(plain.h))))
+
+
 @lru_cache(maxsize=128)
-def inside(name: str, look: sprites.Look, light: str, beat: int = 0, tucked: bool = False) -> Any:
+def inside(name: str, look: sprites.Look, light: str, beat: int = 0, season: str = "", tucked: bool = False) -> Any:
     """躺進小床、泡在球池、從帳篷探頭：家具連同裡面的小蟎，大小和家具對齊（下面切齊，左右置中）。
     `tucked`：小床靠著右邊的牆，尾巴收進被子裡。"""
     from PIL import Image, ImageDraw
-    thing = furniture.lit_picture(name, light)
+    thing = furniture.lit_picture(name, light, -1, season)
+    if name == "bed":                                           # 背上的先放下來才好睡
+        look = replace(look, back=backs.PUT_DOWN)
     body = cells(look, name == "bed")
+    over = _overhang(look)
     out = Image.new("RGBA", (max(thing.width, body.width) + (12 if name == "bed" else 4), thing.height + 16))
     left, top = (out.width - thing.width) // 2, out.height - thing.height
     if name == "tent":                                          # 只從門口露出臉
@@ -94,7 +108,7 @@ def inside(name: str, look: sprites.Look, light: str, beat: int = 0, tucked: boo
         ImageDraw.Draw(door).polygon([(left + 1 + px, top + 1 + py) for px, py in ((15, 8), (16, 8), (20, 23), (11, 23))], fill=255)
         out.alpha_composite(thing, (left, top))
         face = Image.new("RGBA", out.size)
-        face.alpha_composite(body, (left + 23 - body.width, out.height - body.height - 1))
+        face.alpha_composite(body, (left + 23 - body.width + over, out.height - body.height - 1))
         out.paste(face, (0, 0), Image.composite(face.getchannel("A"), Image.new("L", out.size), door))
         return out
     out.alpha_composite(thing, (left, top))
@@ -106,28 +120,28 @@ def inside(name: str, look: sprites.Look, light: str, beat: int = 0, tucked: boo
             x, y = left + 2 + n * 8, top + 1 + (n + beat) % 2
             ImageDraw.Draw(out).ellipse((x, y, x + 5, y + 5), fill=_dim(colour, light), outline=furniture.OUTLINE)
         return out
-    body = body.crop((0, 0, min(body.width, 26) if tucked else body.width, body.height - 3))                               # 小床：腳縮起來，頭在枕頭上，被子蓋到脖子
-    floor, at = out.height - 5, left + 3
+    floor, at = out.height - 5, max(0, left + 3 - over)
+    body = body.crop((0, 0, min(body.width, left + 29 - at) if tucked else body.width, body.height - 3))        # 小床：腳縮起來，頭在枕頭上，被子蓋到脖子
     out.alpha_composite(body, (at, floor - body.height))
     draw = ImageDraw.Draw(out)
     neck, foot, last, solid = left + 13, left + 28, 0, body.getchannel("A")
     for x in range(neck, foot + 1):
         column = solid.crop((x - at, 0, x - at + 1, body.height)).getbbox() if x - at < body.width else None
-        last = max(last, min(floor - 5, floor - body.height + column[1] - 1 - beat % 2 if column else floor))        # 一呼一吸
-        draw.line((x, last, x, floor), fill=_dim("#F4F1EA" if x < neck + 3 else "#8FB3CF", light))
+        last = max(last, floor - 15, min(floor - 5, floor - body.height + column[1] - 1 - beat % 2 if column else floor))        # 一呼一吸；頭上長的露在被子外面
+        draw.line((x, last, x, floor), fill=_dim("#F4F1EA" if x < neck + 3 else seasons.bedcover(season, x), light))
         draw.point((x, last), fill=furniture.OUTLINE)
     if tucked:                                                                          # 被子的床尾那一邊
         draw.line((foot + 1, last + 1, foot + 1, floor), fill=furniture.OUTLINE)
-    draw.line((neck - 1, floor - body.height + 5, neck - 1, floor), fill=furniture.OUTLINE)
+    draw.line((neck - 1, floor - min(body.height, 14) + 5, neck - 1, floor), fill=furniture.OUTLINE)
     return out
 
 
-def in_bed(look: sprites.Look, light: str, beat: int, x: float) -> tuple[Any, bool]:
+def in_bed(look: sprites.Look, light: str, beat: int, x: float, season: str = "") -> tuple[Any, bool]:
     """睡在擺在 `x` 的小床上：身形和原味不同的品種，會伸到房間外面時才收進被子，其他的都不變。
     回傳圖和有沒有收。"""
-    image = inside("bed", look, light, beat)
-    tucked = look.variety in traits.SHAPED and traits.grown(look.stage) and x + image.getchannel("A").getbbox()[2] - image.width / 2 > furniture.ROOM_W
-    return (inside("bed", look, light, beat, True) if tucked else image), tucked
+    image = inside("bed", look, light, beat, season)
+    tucked = look.variety != "cream" and traits.grown(look.stage) and x + image.getchannel("A").getbbox()[2] - image.width / 2 > furniture.ROOM_W
+    return (inside("bed", look, light, beat, season, True) if tucked else image), tucked
 
 
 def _dim(colour: str, light: str) -> tuple[int, int, int]:

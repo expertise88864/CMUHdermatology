@@ -25,6 +25,8 @@ from cmuh_common.roster.storage import (  # noqa: E402
     RosterStorage, StaleRosterDataError,
 )
 
+pytestmark = pytest.mark.usefixtures("sparse_months")
+
 YM = "2026-08"
 D1, D2 = date(2026, 8, 3), date(2026, 8, 4)
 
