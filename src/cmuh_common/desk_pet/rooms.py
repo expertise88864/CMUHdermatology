@@ -462,7 +462,8 @@ class NestWindow:
         tag, hop = f"pet:{n}", int(bool(use and use.hop and self._step // 3 % 2))
         if use and use.way in (living.IN, living.PEEK):
             beat = hop if use.hop else self._step // 12 % 2
-            self.room.itemconfigure(tag, image=self._photo((one.use, look, self._light, beat), living.inside(one.use, look, self._light, beat)))
+            tucked = one.use == "bed" and not living.tail_room(one.x)
+            self.room.itemconfigure(tag, image=self._photo((one.use, look, self._light, beat, tucked), living.inside(one.use, look, self._light, beat, tucked)))
             self.room.coords(tag, round(one.x * self.k), (one.feet + 2) * self.k)
             return
         if use and use.hop:                                                     # 跳舞：左右轉、跳一下

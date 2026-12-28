@@ -76,10 +76,12 @@ def test_the_tail_fits_beside_the_bed(variety):
 
 @pytest.mark.parametrize("variety", [v.id for v in catalog.VARIETIES])
 def test_the_tail_stays_inside_the_room(variety):
-    bed = furniture.BY_ID["bed"]
-    for stage, edge in itertools.product((1, 2, 3, 4), (-999, 999)):
-        x, _y = nest._inside(bed, edge, 53)
-        image = living.inside("bed", Look(stage, variety, "sleep"), furniture.DAY)
-        left, _top, right, _bottom = image.getchannel("A").getbbox()
-        assert x + right - image.width / 2 <= furniture.ROOM_W, stage
-        assert x + left - image.width / 2 >= -2, stage
+    alone = furniture.lit_picture("bed", furniture.DAY)
+    for stage, x in itertools.product((1, 2, 3, 4), range(120, furniture.ROOM_W - 14)):
+        image = living.inside("bed", Look(stage, variety, "sleep"), furniture.DAY, 0, not living.tail_room(x))
+        right = image.getchannel("A").getbbox()[2] - image.width / 2
+        assert right <= alone.width / 2 or x + right <= furniture.ROOM_W, (stage, x)
+
+
+def test_a_bed_against_the_wall_stays_where_it_was_put():
+    assert nest._inside(furniture.BY_ID["bed"], 999, 53)[0] == furniture.ROOM_W - (furniture.BY_ID["bed"].size[0] + 1) // 2

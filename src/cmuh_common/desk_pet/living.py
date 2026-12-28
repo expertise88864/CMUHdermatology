@@ -81,8 +81,9 @@ def spot(name: str, x: int, y: int, body: int, came_from: float) -> tuple[int, i
 
 
 @lru_cache(maxsize=128)
-def inside(name: str, look: sprites.Look, light: str, beat: int = 0) -> Any:
-    """躺進小床、泡在球池、從帳篷探頭：家具連同裡面的小蟎，大小和家具對齊（下面切齊，左右置中）。"""
+def inside(name: str, look: sprites.Look, light: str, beat: int = 0, tucked: bool = False) -> Any:
+    """躺進小床、泡在球池、從帳篷探頭：家具連同裡面的小蟎，大小和家具對齊（下面切齊，左右置中）。
+    `tucked`：小床靠著右邊的牆，尾巴收進被子裡。"""
     from PIL import Image, ImageDraw
     thing = furniture.lit_picture(name, light)
     body = cells(look, name == "bed")
@@ -105,7 +106,7 @@ def inside(name: str, look: sprites.Look, light: str, beat: int = 0) -> Any:
             x, y = left + 2 + n * 8, top + 1 + (n + beat) % 2
             ImageDraw.Draw(out).ellipse((x, y, x + 5, y + 5), fill=_dim(colour, light), outline=furniture.OUTLINE)
         return out
-    body = body.crop((0, 0, body.width, body.height - 3))                               # 小床：腳縮起來，頭在枕頭上，被子蓋到脖子
+    body = body.crop((0, 0, min(body.width, 26) if tucked else body.width, body.height - 3))                               # 小床：腳縮起來，頭在枕頭上，被子蓋到脖子
     floor, at = out.height - 5, left + 3
     out.alpha_composite(body, (at, floor - body.height))
     draw = ImageDraw.Draw(out)
@@ -115,8 +116,15 @@ def inside(name: str, look: sprites.Look, light: str, beat: int = 0) -> Any:
         last = max(last, min(floor - 5, floor - body.height + column[1] - 1 - beat % 2 if column else floor))        # 一呼一吸
         draw.line((x, last, x, floor), fill=_dim("#F4F1EA" if x < neck + 3 else "#8FB3CF", light))
         draw.point((x, last), fill=furniture.OUTLINE)
+    if tucked:                                                                          # 被子的床尾那一邊
+        draw.line((foot + 1, last + 1, foot + 1, floor), fill=furniture.OUTLINE)
     draw.line((neck - 1, floor - body.height + 5, neck - 1, floor), fill=furniture.OUTLINE)
     return out
+
+
+def tail_room(x: float) -> bool:
+    """小床擺在這裡時，尾巴伸出床尾還在房間裡。"""
+    return x + 22 <= furniture.ROOM_W
 
 
 def _dim(colour: str, light: str) -> tuple[int, int, int]:
