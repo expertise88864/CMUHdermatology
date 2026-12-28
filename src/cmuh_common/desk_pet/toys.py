@@ -300,9 +300,13 @@ class _ToyWindow:
             self.win.attributes("-transparentcolor", KEY)
         except Exception:  # noqa: BLE001
             pass
-        self.win.configure(bg=KEY)
-        self.cv = tk.Canvas(self.win, width=w, height=h, bg=KEY, highlightthickness=0, bd=0, cursor=cursor)
-        self.cv.pack()
+        try:
+            self.win.configure(bg=KEY)
+            self.cv = tk.Canvas(self.win, width=w, height=h, bg=KEY, highlightthickness=0, bd=0, cursor=cursor)
+            self.cv.pack()
+        except Exception:
+            self.destroy()                                  # 做到一半的視窗沒有人收得到
+            raise
         return self.cv
 
     def _show(self, x: float, y: float) -> None:

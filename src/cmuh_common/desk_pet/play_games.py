@@ -1043,9 +1043,13 @@ class Treat(_ToyWindow):
     def __init__(self, ctl: Any, at: tuple[float, float]) -> None:
         size = 6 * ctl.scale
         cv = self._make(ctl, size, size, cursor="arrow")
-        cv.create_image(0, 0, image=ctl.images.rows(play_art.CRUMB, ctl.scale), anchor="nw")
         self.x, self.y = at
-        self._show(*at)
+        try:
+            cv.create_image(0, 0, image=ctl.images.rows(play_art.CRUMB, ctl.scale), anchor="nw")
+            self._show(*at)
+        except Exception:
+            self.destroy()
+            raise
 
     def follow(self, cur: tuple[int, int], dt: float) -> float:
         """跟過去，回傳動得多快（px/s）。"""

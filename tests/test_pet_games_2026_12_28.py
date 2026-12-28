@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from cmuh_common.desk_pet import acts, album, catalog, life, model, nature, play_art, play_games, play_lines, play_rules, play_view, poses, sprites
+from cmuh_common.desk_pet import acts, album, catalog, life, model, nature, play_art, play_games, play_lines, play_rules, play_view, poses, sprites, toys
 from cmuh_common.desk_pet import window as w
 from cmuh_common.desk_pet.overlay import GUARD
 
@@ -330,6 +330,26 @@ def test_carrying_it_away_or_hiding_ends_the_game(ctl, clock, kind):
     ctl.state.hidden = True
     ctl._step_game(.05)
     assert ctl.game is None and not ctl.start_game(v, kind)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("where", ["set_no_activate", "_hwnd_of", "canvas", "rows"])
+def test_a_game_window_that_breaks_while_being_made_is_closed(ctl, monkeypatch, kind, where):
+    """視窗自己做到一半就壞掉：還沒有人拿著它，要自己收（審查第二輪 2026-12-28）。"""
+    def broken(*_a, **_k):
+        raise RuntimeError("壞了")
+    v, before, windows = ctl.views[1], set(GUARD._hwnds), len(ctl.root.winfo_children())
+    with monkeypatch.context() as m:
+        if where == "canvas":
+            m.setattr("tkinter.Canvas", broken)
+        elif where == "rows":
+            m.setattr(ctl.images, "rows", broken)
+        else:
+            m.setattr(toys, where, broken)
+        assert not ctl.start_game(v, kind)
+    assert ctl.game is None and v.state == "idle" and set(GUARD._hwnds) == before and len(ctl.root.winfo_children()) == windows
+    assert ctl.start_game(v, kind)                                                 # 之後照常能玩
+    ctl.end_game()
 
 
 def test_an_egg_cannot_play_and_only_one_game_at_a_time(ctl):
