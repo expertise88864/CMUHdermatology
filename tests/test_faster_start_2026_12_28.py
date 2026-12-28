@@ -4,7 +4,6 @@ import sys
 import threading
 import tkinter as tk
 from concurrent.futures import Future
-from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -163,58 +162,89 @@ def test_numbers_that_came_just_before_closing_are_saved(saved):
     assert saved == [{"第": 1}] and not app._save_cache_latest
 
 
-def test_numbers_come_back_when_the_database_was_locked_at_closing(monkeypatch, tmp_path):
-    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
-    for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", [])):
-        monkeypatch.setattr(sqlite_cache, name, value)
-    day = date(2026, 12, 29)
-    assert sqlite_cache.save_clinic_counts({"D1": {day: [["早上", 10]]}, "D2": {day: [["下午", 5]]}})
-    with monkeypatch.context() as one:
-        one.setattr(sqlite_cache, "save_clinic_counts", lambda _data: False)
-        one.setattr(sqlite_cache, "_waiting", [{"D1": {day: [["早上", 20]]}, "D3": {"error": "查不到"}}])
-        assert not sqlite_cache.finish_saving(0.1)
-    kept = tmp_path / "clinic_counts.sqlite.late.json"
-    assert kept.exists()
-    whole = {"D1": {"2026-12-29": [["早上", 20]]}, "D2": {"2026-12-29": [["下午", 5]]}}
-    assert sqlite_cache.load_clinic_counts() == whole and sqlite_cache.load_clinic_counts(since_date="2026-12-30") == {} and kept.exists()
-    sqlite_cache.save_soon({**whole, "D2": {"2026-12-29": [["下午", 6]]}}, lambda job: (job(), Future())[1])      # 之後存的都是整份，新查到的算數
-    assert not kept.exists() and sqlite_cache.load_clinic_counts() == {**whole, "D2": {"2026-12-29": [["下午", 6]]}}
+class _Counts:
+    """一個設定資料夾：開啟、查到、存、關閉。"""
+
+    def __init__(self, folder, patch):
+        self.folder, self.patch, self.shown, self.now = folder, patch, {}, 1000.0
+        patch.setattr(sqlite_cache, "get_settings_dir", lambda: str(folder))
+        patch.setattr(sqlite_cache.time, "time", self._tick)
+        for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", []), ("_when", {}), ("_taken", [])):
+            patch.setattr(sqlite_cache, name, value)
+
+    def _tick(self):
+        self.now += 1
+        return self.now
+
+    def kept(self):
+        return sorted(self.folder.glob("*.late-*.json"))
+
+    def start(self, *, unreadable=()):
+        real = sqlite_cache.safe_load_json_ex
+        with self.patch.context() as one:
+            one.setattr(sqlite_cache, "safe_load_json_ex", lambda path, **k: (None, "error") if any(str(each) == path for each in unreadable) else real(path, **k))
+            self.shown = sqlite_cache.load_clinic_counts()
+        return {doc: days[DAY] for doc, days in self.shown.items()}
+
+    def fetch(self, **numbers):
+        for doc, number in numbers.items():
+            self.shown[doc] = {DAY: number}
+            sqlite_cache.fetched(doc)
+
+    def save(self):
+        sqlite_cache.save_soon(json.loads(json.dumps(self.shown)), lambda job: (job(), Future())[1])
+
+    def close(self, *, locked):
+        with self.patch.context() as one:
+            if locked:
+                one.setattr(sqlite_cache, "save_clinic_counts", lambda _data: False)
+            self.save()
+            sqlite_cache.finish_saving(0.1)
+        sqlite_cache._waiting.clear()
+
+
+DAY = "2026-12-29"
+
+
+@pytest.fixture
+def counts(monkeypatch, tmp_path):
+    yield _Counts(tmp_path, monkeypatch)
     sqlite_cache._close_cached_conn()
 
 
-@pytest.mark.parametrize("bad, tries", [(2, 3), (9, 4)])
-def test_a_kept_file_in_use_is_read_again_for_a_moment(monkeypatch, tmp_path, bad, tries):
-    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(sqlite_cache.time, "sleep", lambda _seconds: None)
-    (tmp_path / "clinic_counts.sqlite.late.json").write_text('{"D1": {"2026-12-29": [1]}}', encoding="utf-8")
-    seen, real = [], sqlite_cache.safe_load_json_ex
-    monkeypatch.setattr(sqlite_cache, "safe_load_json_ex", lambda path, **k: (seen.append(path), (None, "error") if len(seen) <= bad else real(path, **k))[1])
-    assert sqlite_cache._with_late({}, None) == ({"D1": {"2026-12-29": [1]}} if bad < 4 else {}) and len(seen) == tries
+def test_numbers_come_back_when_the_database_was_locked_at_closing(counts):
+    counts.start()
+    counts.fetch(D1=1, D2=2)
+    counts.close(locked=False)
+    assert counts.start() == {"D1": 1, "D2": 2} and not counts.kept()
+    counts.fetch(D1=10)
+    counts.shown["D3"] = {"error": "查不到"}
+    counts.close(locked=True)
+    assert len(counts.kept()) == 1 and "error" not in counts.kept()[0].read_text(encoding="utf-8")
+    assert sqlite_cache.load_clinic_counts(since_date="2026-12-30") == {} and counts.kept()
+    assert counts.start() == {"D1": 10, "D2": 2} and counts.kept()
+    counts.save()
+    assert not counts.kept() and counts.start() == {"D1": 10, "D2": 2}
 
 
-def test_a_kept_file_that_can_be_read_later_is_joined_before_it_is_removed(monkeypatch, tmp_path):
-    """開啟時讀不到，畫面用的是資料庫裡較舊的整份；後來只重新查到一位。沒重新查的要用另外存的。"""
-    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(sqlite_cache.time, "sleep", lambda _seconds: None)
-    for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", []), ("_old_rows", None), ("_kept_rows", None)):
-        monkeypatch.setattr(sqlite_cache, name, value)
-    day, kept = "2026-12-29", tmp_path / "clinic_counts.sqlite.late.json"
-    old = {"D1": {day: [1]}, "D2": {day: [2]}}
-    assert sqlite_cache.save_clinic_counts(old)
-    kept.write_text(json.dumps({"D1": {day: [10]}, "D2": {day: [20]}, "D3": {day: [30]}}), encoding="utf-8")
-
-    def save(data):
-        sqlite_cache.save_soon(data, lambda job: (job(), Future())[1])
-    with monkeypatch.context() as one:
-        one.setattr(sqlite_cache, "safe_load_json_ex", lambda *_a, **_k: (None, "error"))
-        assert sqlite_cache.load_clinic_counts() == old
-        save({"D1": {date(2026, 12, 29): [11]}, "D2": {day: [2]}})
-        assert kept.exists()                                            # 還沒讀到：不能刪
-    for _again in range(2):                                             # 之後每一次存的都還是畫面上那一份
-        save({"D1": {date(2026, 12, 29): [11]}, "D2": {day: [2]}})
-        rows = dict(((doc, date_iso), json.loads(payload)) for doc, date_iso, payload in sqlite_cache._get_conn().execute("SELECT doc_no, date_iso, payload FROM clinic_counts"))
-        assert rows == {("D1", day): [11], ("D2", day): [20], ("D3", day): [30]} and not kept.exists()
-    sqlite_cache._close_cached_conn()
+def test_a_kept_file_in_use_is_looked_at_again_the_next_time(counts):
+    """讀不到的那一次開啟：沒重新查的不能看起來像剛查到的，重新查到的（數字剛好一樣也算）不能被舊的蓋掉。"""
+    counts.start()
+    counts.fetch(D1=1, D2=2, D3=3)
+    counts.save()
+    counts.fetch(D1=10, D2=20, D3=30)
+    counts.close(locked=True)
+    first = counts.kept()
+    assert counts.start(unreadable=first) == {"D1": 1, "D2": 2, "D3": 3}
+    counts.fetch(D1=1)                                              # 查到的剛好和資料庫裡的一樣
+    counts.save()
+    assert counts.kept() == first
+    counts.fetch(D3=33)
+    counts.close(locked=True)                                       # 又鎖住：不能蓋掉還沒讀到的那一份
+    assert len(counts.kept()) == 2 and first[0] in counts.kept()
+    assert counts.start() == {"D1": 1, "D2": 20, "D3": 33}
+    counts.close(locked=False)
+    assert not counts.kept() and counts.start() == {"D1": 1, "D2": 20, "D3": 33}
 
 
 def test_closing_does_not_wait_forever(saved, monkeypatch, tmp_path):

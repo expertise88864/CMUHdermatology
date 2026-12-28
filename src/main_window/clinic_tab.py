@@ -14,7 +14,9 @@
 """
 from __future__ import annotations
 
+import glob
 import logging
+import os
 import re
 import sys
 import threading
@@ -25,7 +27,7 @@ from functools import partial
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
-from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json
+from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json, safe_load_json_ex
 from cmuh_common.bounded_executor import RejectedExecutionError
 from cmuh_common.clinic_history import (
     all_time_average_text,
@@ -282,9 +284,31 @@ class ClinicTabMixin:
     _lights_unread = False                      # 打開時檔案暫時讀不到
     _lights_cleared: "list[tuple]" = []         # 這段時間清掉的診間：接回來時也不要
 
+    _lights_beside: "list[str]" = []            # 已經接回來的另存檔：寫好以後刪
+
+    def _lights_of_today(self):
+        """今天的燈號。上次一直讀不到、關閉時另外存的（`_finish_clinic_lights`）照順序接上去。讀不到丟 `OSError`。"""
+        path, today = get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), clinic_dynamic_today_str()
+        payload = merged(path, dict).read()
+        beside = sorted(glob.glob(glob.escape(path) + ".since-*"))
+        if not beside:
+            return payload
+        states = dict(payload.get("states") or {}) if payload.get("date") == today else {}
+        for each in beside:
+            since, status = safe_load_json_ex(each, default=None)
+            if status == "error":
+                raise OSError("暫時讀不到另外存的燈號")
+            if isinstance(since, dict) and since.get("date") == today:
+                for room in since["cleared"]:
+                    for key in matching_state_keys(states, *room):
+                        states.pop(key, None)
+                states.update(since["states"])
+        self._lights_beside = beside
+        return {"date": today, "states": states}
+
     def _load_clinic_dynamic_state_cache(self):
         try:
-            payload = merged(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), dict).read()
+            payload = self._lights_of_today()
         except OSError:
             logging.warning("今天的看診燈號暫時讀不到，寫入以前再讀一次")
             if not self._lights_unread:
@@ -311,6 +335,11 @@ class ClinicTabMixin:
             "states": dict(self._clinic_dynamic_state_cache),
         }
         merged(get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME), dict).put(payload)
+        while self._lights_beside:
+            try:
+                os.unlink(self._lights_beside.pop())
+            except OSError:
+                logging.debug("另外存的燈號刪不掉", exc_info=True)
 
     def _clinic_dynamic_state_matches(self, state, room_code, time_code, doc_name=None, session_cn=None):
         return state_matches(
@@ -378,10 +407,17 @@ class ClinicTabMixin:
             logging.warning(f"清除門診動態即時快取失敗: {e}")
 
     def _finish_clinic_lights(self):
-        """關閉以前：打開時沒讀到的燈號再接一次，這段時間清掉的診間才不會又回來。"""
-        if self._lights_unread:
-            with self._clinic_dynamic_state_lock:
-                self._write_clinic_dynamic_state_cache()
+        """關閉以前：打開時沒讀到的燈號再接一次；還是讀不到，就把這次開啟以後的另外存，下次接上去。"""
+        if not self._lights_unread:
+            return
+        with self._clinic_dynamic_state_lock:
+            self._write_clinic_dynamic_state_cache()
+            if self._lights_unread and (self._lights_cleared or self._clinic_dynamic_state_cache):
+                try:
+                    _atomic_write_json(f"{get_conf_path(CLINIC_DYNAMIC_STATE_FILENAME)}.since-{time.time_ns()}",
+                                       {"date": clinic_dynamic_today_str(), "cleared": self._lights_cleared, "states": self._clinic_dynamic_state_cache})
+                except Exception:
+                    logging.warning("關閉前的燈號沒有存到，下次開啟重新查", exc_info=True)
 
     def _prepaint_clinic_dynamic_state(self):
         now = datetime.now()

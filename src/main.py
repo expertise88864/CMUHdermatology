@@ -80,7 +80,7 @@ from cmuh_common.platform_win import (
     bring_up_window, process_age, started_by_task,
 )
 from cmuh_common.merged_json import flush_all as flush_merged_files
-from cmuh_common.sqlite_cache import finish_saving as finish_saving_counts
+from cmuh_common.sqlite_cache import fetched as counts_fetched, finish_saving as finish_saving_counts
 from cmuh_common.notifications import (
     show_windows_notification, show_windows_notification_async)
 from cmuh_common.window_icon import apply_tk_window_icon as _apply_tk_window_icon
@@ -7907,6 +7907,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                     # 非最終資料覆蓋→立刻取消資格,等下一筆最終資料再解鎖。
                                     with self._alert_state_lock:
                                         if is_live_final:
+                                            counts_fetched(doctor_name)
                                             self._live_clinic_data_keys.add(doctor_name)
                                             self._live_data_times[doctor_name] = time.time()
                                         else:

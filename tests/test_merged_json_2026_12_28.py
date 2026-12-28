@@ -183,6 +183,36 @@ def test_the_lights_of_this_morning_are_not_overwritten_when_they_could_not_be_r
     assert _on_disk(tmp_path / name)["states"] == {"101_1": {"now": 9}, "102_1": {"now": 3}} == page._clinic_dynamic_state_cache
 
 
+def test_a_room_cleared_while_the_lights_stay_unreadable_does_not_come_back(tmp_path, monkeypatch):
+    from main_window import clinic_tab
+    monkeypatch.setattr(threading.Timer, "start", lambda self: None)
+    monkeypatch.setattr(clinic_tab, "get_conf_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(clinic_tab, "matching_state_keys", lambda states, room, *_more: [key for key in states if key.startswith(room)])
+    name, today, real = clinic_tab.CLINIC_DYNAMIC_STATE_FILENAME, clinic_tab.clinic_dynamic_today_str(), merged_json.safe_load_json_ex
+    (tmp_path / name).write_text(json.dumps({"date": today, "states": {"101_1": {"now": 7}, "102_1": {"now": 3}}}), encoding="utf-8")
+
+    def opened():
+        monkeypatch.setattr(merged_json, "_files", {})
+        page = clinic_tab.ClinicTabMixin.__new__(clinic_tab.ClinicTabMixin)
+        page._clinic_dynamic_state_lock = threading.Lock()
+        page._clinic_dynamic_state_cache = page._load_clinic_dynamic_state_cache()
+        return page
+    for cleared, light in (("101", {"103_1": {"now": 1}}), ("103", {"104_1": {"now": 2}})):        # 連續兩次開啟都讀不到
+        with monkeypatch.context() as one:
+            one.setattr(merged_json, "safe_load_json_ex", lambda path, **k: (None, "error") if path.endswith(name) else real(path, **k))
+            page = opened()
+            page._clear_clinic_dynamic_state(cleared)
+            page._clinic_dynamic_state_cache.update(light)
+            page._finish_clinic_lights()
+            assert merged_json.flush_all(0) == []
+    assert len(list(tmp_path.glob("*.since-*"))) == 2
+    page = opened()
+    assert page._clinic_dynamic_state_cache == {"102_1": {"now": 3}, "104_1": {"now": 2}}
+    page._write_clinic_dynamic_state_cache()
+    assert merged_json.flush_all(0) == [] and not list(tmp_path.glob("*.since-*"))
+    assert opened()._clinic_dynamic_state_cache == {"102_1": {"now": 3}, "104_1": {"now": 2}}
+
+
 def test_a_full_disk_does_not_stop_the_program_from_closing(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(threading.Timer, "start", lambda self: None)
     monkeypatch.setattr(merged_json, "_files", {})

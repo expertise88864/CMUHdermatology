@@ -12,6 +12,7 @@ API（與原 _save_cache/load_cached_data 介面相容）：
 """
 from __future__ import annotations
 
+import glob
 import json
 import logging
 import os
@@ -315,6 +316,8 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
                     None = 載全部。冷啟動建議傳今天的日期，省 100-300ms。
     """
     out: dict[str, dict[str, Any]] = {}
+    _when.clear()
+    _taken.clear()
     if not _ensure_initialized():
         return _with_late(out, since_date)
     try:
@@ -322,16 +325,17 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
             conn = _get_conn()
             if since_date:
                 cur = conn.execute(
-                    "SELECT doc_no, date_iso, payload FROM clinic_counts WHERE date_iso >= ?",
+                    "SELECT doc_no, date_iso, payload, updated_at FROM clinic_counts WHERE date_iso >= ?",
                     (since_date,))
             else:
-                cur = conn.execute("SELECT doc_no, date_iso, payload FROM clinic_counts")
-            for doc_no, date_iso, payload_str in cur.fetchall():
+                cur = conn.execute("SELECT doc_no, date_iso, payload, updated_at FROM clinic_counts")
+            for doc_no, date_iso, payload_str, updated_at in cur.fetchall():
                 try:
                     payload = json.loads(payload_str)
                 except Exception:
                     continue
                 out.setdefault(doc_no, {})[date_iso] = payload
+                _when[doc_no] = max(_when.get(doc_no, 0), updated_at)
     except Exception as e:
         logging.error("[O22] load_clinic_counts 失敗", exc_info=True)
         if _is_corruption_error(e):
@@ -384,7 +388,7 @@ def save_clinic_counts(all_doctors_data: dict,
                 if selected_doctor_no is not None:
                     selected_doctor_dropped += 1
                 continue
-            rows.append((normalized_doc_no, str(date_iso), payload_str, now))
+            rows.append((normalized_doc_no, str(date_iso), payload_str, _when.get(normalized_doc_no, now)))
 
     # ★只有【確定完整】的結果才有資格整組取代★(R4-P3-03)
     #   `only_doctor_no` 的契約是「用這次的查詢結果整組換掉這位醫師的 row」,
@@ -475,9 +479,8 @@ def _save_waiting() -> None:
                     _saving = False
                     return
                 data = _waiting[-1]
-            whole, joined = _joined(data)
             try:
-                done = save_clinic_counts(whole) is not False
+                done = save_clinic_counts(data) is not False
             except Exception:
                 logging.exception("[O22] 背景儲存人數失敗")
                 done = False
@@ -487,8 +490,7 @@ def _save_waiting() -> None:
                         _saving = False
                         return
                     _waiting.clear()
-                    if joined:
-                        _drop_late()
+                    _drop_late()
 
 
 def finish_saving(patience: float = 2.0) -> bool:
@@ -509,79 +511,61 @@ def finish_saving(patience: float = 2.0) -> bool:
             return True
         # 握著鎖寫：那條執行緒剛好存完也要等這一份寫好，才會把它刪掉
         try:
-            atomic_write_json(_late_path(), _plain(_joined(data)[0]), indent=None, default=_json_default)
+            _leave_beside(data)
             logging.warning("[O22] 關閉前資料庫一直被鎖住，人數另外存一份，下次開啟接回來")
         except Exception:
             logging.warning("[O22] 關閉前人數沒有存完，下次開啟先顯示前一次的人數", exc_info=True)
     return False
 
 
-#: 開啟時另外存的那一份讀不到：當時從資料庫讀到的（比較舊），和後來終於讀到的那一份
-_old_rows: Optional[dict] = None
-_kept_rows: Optional[dict] = None
+#: 每位醫師的人數是什麼時候查到的：從檔案讀到的照檔案，這次開啟以後查到的由 `fetched` 記。
+#: 存的都是整份快照，要記這個，沒有重新查的才不會看起來像剛查到的。
+_when: dict[str, float] = {}
+#: 已經接回來的另存檔：畫面上那一份存好就刪
+_taken: list[str] = []
 
 
-def _plain(data: dict) -> dict[str, dict[str, Any]]:
-    """{醫師: {日期文字: 人數}}，和存進檔案的一樣；查詢失敗的不算。"""
-    return json.loads(json.dumps({str(doc): {_normalize_date_key(day) or str(day): numbers for day, numbers in rows.items()}
-                                  for doc, rows in data.items() if isinstance(rows, dict) and "error" not in rows}, default=_json_default))
+def fetched(doc_no: Any) -> None:
+    """剛剛從院方查到這位醫師的人數。"""
+    _when[str(doc_no)] = time.time()
 
 
-def _joined(data: dict) -> tuple[dict, bool]:
-    """要存的這一份，和另外存的那一份合起來：開啟以後沒有重新查到的，用另外存的。第二個：那一份可以刪了。"""
-    global _kept_rows
-    if _old_rows is None:
-        return data, True                       # 平常：開啟時就已經合在一起了
-    if _kept_rows is None:
-        kept, status = safe_load_json_ex(_late_path(), default=None)
-        if status == "error":
-            return data, False                  # 還是讀不到：先存現在的，那一份留著
-        _kept_rows = kept if isinstance(kept, dict) else {}
-    whole = _plain(data)
-    for doc, days in _kept_rows.items():
-        for day, numbers in days.items() if isinstance(days, dict) else ():
-            now = whole.setdefault(doc, {})
-            if day not in now or now[day] == _old_rows.get(doc, {}).get(day):
-                now[day] = numbers
-    return whole, True
-
-
-def _late_path() -> str:
-    """上次關閉時資料庫被鎖住，另外存的那一份。"""
-    return _db_path() + ".late.json"
+def _leave_beside(data: dict) -> None:
+    """關閉時資料庫被鎖住：另外存一份，每次都用新的檔名，不蓋掉還沒讀到的。"""
+    now = time.time()
+    rows = {str(doc): {"at": _when.get(str(doc), now), "days": {_normalize_date_key(day) or str(day): numbers for day, numbers in days.items()}}
+            for doc, days in data.items() if isinstance(days, dict) and "error" not in days}
+    atomic_write_json(f"{_db_path()}.late-{time.time_ns()}.json", rows, indent=None, default=_json_default)
+    _drop_late()
 
 
 def _with_late(rows: dict, since_date: Optional[str]) -> dict:
-    """上次關閉時另外存的那一份，蓋在從資料庫讀到的上面：它比較新。
-
-    畫面從這裡開始，之後存的都是整份，所以第一次存成功就包含它，那時才刪掉（`_save_waiting`）。"""
-    global _old_rows, _kept_rows
-    _old_rows = _kept_rows = None
-    if not os.path.exists(_late_path()):
-        return rows
-    for wait in (0.1, 0.3, 0.6, 0.0):           # 剛好被防毒軟體碰到：等一下再讀
-        data, status = safe_load_json_ex(_late_path(), default=None)
-        if status != "error":
-            break
-        time.sleep(wait)
-    else:
-        logging.warning("[O22] 上次另外存的人數一直讀不到，先用資料庫裡的，存檔以前再讀一次")
-        _old_rows = _plain(rows)
-        return rows
-    for doc, days in data.items() if isinstance(data, dict) else ():
-        for day, numbers in days.items() if isinstance(days, dict) else ():
-            if not since_date or day >= since_date:
-                rows.setdefault(doc, {})[day] = numbers
+    """上次關閉時另外存的：查到的時間比資料庫裡的新才用。暫時讀不到的留著，下次開啟再看。"""
+    for path in glob.glob(glob.escape(_db_path()) + ".late-*.json"):
+        data, status = safe_load_json_ex(path, default=None)
+        if status == "error":
+            logging.warning("[O22] 上次另外存的人數暫時讀不到，下次開啟再看")
+            continue
+        for doc, kept in data.items() if isinstance(data, dict) else ():
+            if isinstance(kept, dict) and kept.get("at", 0) > _when.get(doc, 0):
+                days = {day: numbers for day, numbers in kept["days"].items() if not since_date or day >= since_date}
+                if days:
+                    _when[doc] = kept["at"]
+                    rows.setdefault(doc, {}).update(days)
+        if not since_date:
+            _taken.append(path)
     return rows
 
 
 def _drop_late() -> None:
-    try:
-        os.unlink(_late_path())
-    except FileNotFoundError:
-        pass
-    except OSError:
-        logging.debug("[O22] 另存的人數刪不掉", exc_info=True)
+    while _taken:
+        path = _taken.pop()
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        except OSError:                         # 下次開啟會再看到，那時它比資料庫舊，不會用
+            logging.debug("[O22] 另存的人數刪不掉", exc_info=True)
 
 
 def vacuum_old_entries(*, older_than_days: int = 30) -> int:
