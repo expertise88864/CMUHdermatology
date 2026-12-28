@@ -229,6 +229,12 @@ class NestWindow:
         self._hint()
 
     # ── 陪伴 ──
+    @staticmethod
+    def _last_games(guest: guests.Guest) -> dict[str, str]:
+        """上次和這位牌友玩，誰贏；旅行認識的朋友沒有一起玩過。"""
+        from .. import game_records, paths
+        return {name: how for name, how in game_records.lasts(paths.get_conf_path, guest.name).items() if name in guest.games} if guest.games else {}
+
     def pat(self, resident: _Resident) -> None:
         pet = resident.pet
         if resident.asleep:
@@ -237,7 +243,7 @@ class NestWindow:
         if resident.guest:                                      # 客人：打個招呼，不算摸摸
             resident.happy, resident.wait = 12, max(16, resident.wait) if resident.there else 16
             self._float(resident, "note")
-            self._say(resident, guests.said(resident.guest, self.state.wins))
+            self._say(resident, guests.said(resident.guest, self.state.wins, last=self._last_games(resident.guest)))
             return
         view = self.ctl.views.get(pet.id)
         if view is not None and not self.state.hidden:

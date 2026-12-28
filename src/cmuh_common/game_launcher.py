@@ -48,8 +48,8 @@ GAMES: dict[str, Game] = {
 }
 
 
-#: 每天一題的遊戲：畫面上的說明、進度存在哪一格（`game_saves`）
-DAILY = {"dinner": ("今天誰偷吃了？", "dinner:daily"), "xiangqi": ("殘局，三步以內將死", "xiangqi:daily"), "sudoku": ("普通難度", "sudoku:daily"), "nonogram": ("10×10", "nonogram:d10"), "minesweeper": ("中級，保證不用猜", "minesweeper:daily")}
+#: 每天一題的遊戲；當天的說明和進度存在哪一格看 `daily_plan.cards`
+DAILY = ("dinner", "xiangqi", "sudoku", "nonogram", "minesweeper")
 
 
 class Launcher:

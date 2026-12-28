@@ -11,7 +11,7 @@ import random
 from datetime import date
 from typing import Any, Callable, Optional
 
-from .. import game_art, game_records, game_table
+from .. import daily_plan, game_art, game_records, game_table
 from ..game_window import FONT
 from . import puzzle_month, sudoku
 from .puzzle_store import PuzzleStore
@@ -22,13 +22,18 @@ X0, Y0 = 42, 50
 SIDE = 9 * CELL
 MODES = (("daily", "每日一題"), ("mini", "6×6"), ("easy", "簡單"), ("normal", "普通"), ("hard", "困難"))
 PAST = "past"                                               # 月曆上補做的那一天
-NAMES = dict(MODES) | {PAST: "補做"}
+SLANT = "slant"                                             # 週末每日一題那一種；做完可以再來一題
+NAMES = dict(MODES) | {PAST: "補做", SLANT: sudoku.SLANT[0]}
 _WHITE, _PEER, _SAME, _SEL = "#ffffff", "#eaf2f8", "#cfe3d2", "#b9d3ea"
 _ASK, _AROUND, _GLOW = "#f6dc9a", "#fbf3dd", "#bfe0c4"
+_STRIPE, _STRIPE_PEER = "#f7ecd6", "#eddcb6"                 # 對角線的兩條斜線；和選到的格子同一排的
+
+
+LEVEL_NAMES = {level: name for level, (name, _clues) in sudoku.LEVELS.items()} | {"mini": "6×6", SLANT: sudoku.SLANT[0]}
 
 
 class SudokuWindow(PuzzleWindow):
-    SAVE_TYPES = (sudoku.Game,)
+    SAVE_TYPES, SAVE_NEW = (sudoku.Game,), ("slant",)
     CATCH_UP, LATE, NAMES = (PAST,), {"daily": PAST}, NAMES
     FX_TITLES = {"win": "完成！"}
     FX_AGAIN = "再來一題"
@@ -36,7 +41,7 @@ class SudokuWindow(PuzzleWindow):
 
     def fx_again(self) -> None:
         """每日一題做完,「再來一題」換成隨機的同大小題目。"""
-        self.start({"daily": "normal", PAST: "normal"}.get(self.mode, self.mode))
+        self.start(self.level)
     BG = "#eef2f5"
 
     def __init__(self, root, *, records_path: str, store_path: str, rng: Optional[random.Random] = None,
@@ -75,12 +80,18 @@ class SudokuWindow(PuzzleWindow):
     def _open(self, mode: str, day: str) -> None:
         self.opening(mode, day)
         self.mode, self.day = mode, day
-        self.game = sudoku.Game(*(sudoku.daily(day) if day else sudoku.generate(mode, random.Random(self.rng.randrange(1 << 30)))))
+        puzzle, solution = sudoku.daily(day) if day else sudoku.generate(mode, random.Random(self.rng.randrange(1 << 30)))
+        self.game = sudoku.Game(puzzle, solution, self.level == SLANT)
         self._fresh()
         self.start_clock()
         self.recorded = False
         self.render()
         self._tick()
+
+    @property
+    def level(self) -> str:
+        """這一題是哪一級；每日一題看那一天排的是什麼。"""
+        return sudoku.daily_level(self.day) if self.day else self.mode
 
     def _fresh(self) -> None:
         self.clue: Optional[sudoku.Step] = None              # 正在說明的提示
@@ -102,7 +113,13 @@ class SudokuWindow(PuzzleWindow):
         self._open(PAST, key)
 
     def fits(self, game: Any, mode: str) -> bool:
-        return mode in NAMES and game.intact(36 if mode == "mini" else 81)
+        return mode in NAMES and game.intact(36 if mode == "mini" else 81) and (not game.slant or mode in ("daily", PAST, SLANT))
+
+    def values_of(self, state: dict) -> dict:
+        values = super().values_of(state)
+        if "slant" not in state["game"]["fields"]:              # 還沒有對角線的時候存的
+            values["game"].slant = False
+        return values
 
     def resumed(self) -> None:
         self.recorded = False
@@ -207,7 +224,7 @@ class SudokuWindow(PuzzleWindow):
             self._check()
             self._shine(self.sel)
             return
-        if (step := sudoku.next_step(g.grid, g.solution)) is not None:
+        if (step := sudoku.next_step(g.grid, g.solution, g.slant)) is not None:
             g.hinted, self.clue, self.sel = True, step, step.cell
         self._check()
 
@@ -237,7 +254,8 @@ class SudokuWindow(PuzzleWindow):
         self.render()
 
     def _best_key(self) -> str:
-        return "daily" if self.mode == PAST else self.mode
+        """最快時間跟同樣難度的比；還沒分難度以前的每日一題另外算。"""
+        return "daily" if self.day and not daily_plan.step(date.fromisoformat(self.day)) else self.level
 
     # ── 月曆 ──
     def _month(self) -> None:
@@ -255,10 +273,10 @@ class SudokuWindow(PuzzleWindow):
         px, tone = 652, game_table.BLUE
         game_table.heading(self, px, 48, "每日一題", tone)
         self.cv.create_text(px, 72, anchor="nw", fill="#546e7a", font=(FONT, self.fs(11.5)), text=game_table.wrap(
-            self, "每天一題普通難度，每台電腦都一樣。格子裡是花了多久；寫「完成」的那天用了提示。以前沒做的點一下就能補。", 11.5, 264))
-        best = store.best("sudoku", "daily")
+            self, "每天一題，每台電腦都一樣。" + ("週一最輕鬆，到週五最難，週末是對角線。" if daily_plan.step(today) else "") + "格子裡是花了多久；寫「完成」的那天用了提示。以前沒做的點一下就能補。", 11.5, 264))
+        best = store.best("sudoku", self._best_key())
         if best:
-            self.cv.create_text(px, 196, anchor="w", text=f"最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#546e7a", font=(FONT, self.fs(11.5)))
+            self.cv.create_text(px, 216, anchor="w", text=f"{LEVEL_NAMES[self.level]}最快 {int(best) // 60}:{int(best) % 60:02d}", fill="#546e7a", font=(FONT, self.fs(11.5)))
         game_table.button(self, px, 548, 264, 44, "回到題目", self._back, tone=tone, on=True)
 
     def _back(self) -> None:
@@ -277,8 +295,11 @@ class SudokuWindow(PuzzleWindow):
         if same and g.grid[i] == same:
             return _SAME
         if clue:
-            return _AROUND if i in clue.around else _WHITE
-        return _PEER if i in g.shape.peers[sel] else _WHITE
+            return _AROUND if i in clue.around else _WHITE                       # 說明的時候只看說到的格子
+        striped = any(i in cells for cells in g.shape.slants)
+        if i in g.shape.peers[sel]:
+            return _STRIPE_PEER if striped else _PEER
+        return _STRIPE if striped else _WHITE
 
     def _note_look(self, lit: bool) -> dict[str, Any]:
         return {"fill": "#1f6b3c" if lit else "#607d8b", "font": (FONT, self.fs(8.5 if self.game.shape.n == 9 else 12), "bold" if lit else "normal")}
@@ -350,9 +371,13 @@ class SudokuWindow(PuzzleWindow):
     def _about(self, px: float) -> None:
         """這一題要用到哪些想法,最快多久。"""
         cv, y = self.cv, 462
-        if self.day and self.mode == PAST:
-            cv.create_text(px, y, anchor="w", text=f"補做 {int(self.day[5:7])} 月 {int(self.day[8:])} 日的題目", fill="#22303c", font=(FONT, self.fs(11), "bold"))
+        if self.day and (self.mode == PAST or daily_plan.step(date.fromisoformat(self.day))):
+            which = f"補做 {int(self.day[5:7])} 月 {int(self.day[8:])} 日" if self.mode == PAST else f"今天（週{'一二三四五六日'[date.fromisoformat(self.day).weekday()]}）"
+            cv.create_text(px, y, anchor="w", text=f"{which}：{LEVEL_NAMES[self.level]}", fill="#22303c", font=(FONT, self.fs(11), "bold"))
             y += 26
+        if self.game.slant:
+            cv.create_text(px, y - 6, anchor="nw", text=game_table.wrap(self, "有顏色的兩條斜線，1 到 9 也各一次。", 10.5, 264), fill="#8a6a2c", font=(FONT, self.fs(10.5)))
+            y += 28
         if self.learning:
             n = self.game.shape.n
             game_table.heading(self, px, y, "怎麼玩", game_table.BLUE)
@@ -375,5 +400,5 @@ class SudokuWindow(PuzzleWindow):
     def _needed(self) -> dict[str, int]:
         """每一題只算一次。"""
         if getattr(self, "_needed_for", None) is not self.game:
-            self._needed_for, self._ways = self.game, sudoku.ways(self.game.puzzle) or {}
+            self._needed_for, self._ways = self.game, sudoku.ways(self.game.puzzle, slant=self.game.slant) or {}
         return self._ways

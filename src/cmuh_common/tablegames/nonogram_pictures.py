@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""數織的圖案：解完會上色，收進畫冊。每日一題照日期輪流，全部輪過一次才會重複，第二輪左右相反。
+"""數織的圖案：解完會上色，收進畫冊。每日一題照日期輪流，第二輪左右相反。10×10 照難易分三堆，各自輪流（`daily_plan`）。
 
 題目本身沒有記是哪張圖，解完後用答案去找（以前存到一半的舊題目找不到，就沒有圖）。
 """
@@ -11,6 +11,7 @@ from datetime import date
 from functools import lru_cache
 from typing import NamedTuple, Optional
 
+from .. import daily_plan
 from . import nonogram
 
 COLOURS = {"R": "#e2473f", "E": "#a52a2f", "O": "#e88a2e", "Y": "#f6c445", "G": "#6cb65a", "D": "#3b7d45", "B": "#3f78d8", "C": "#8ecbee",
@@ -98,10 +99,26 @@ def find(solution: list) -> Optional[Picture]:
     return _by_solution().get(tuple(int(bool(v)) for v in solution))
 
 
+@lru_cache(maxsize=1)
+def tiers() -> dict[str, tuple[Picture, ...]]:
+    """10×10 的圖照要推幾輪才解得完分三堆，一樣多。"""
+    mine = sorted((p for p in every() if p.size == 10), key=lambda p: (nonogram.effort(*p.puzzle()[:2]), p.key))
+    third = len(mine) / 3
+    return {name: tuple(mine[round(third * k):round(third * (k + 1))]) for k, name in enumerate(("easy", "normal", "hard"))}
+
+
+_TURNS = {"easy": (0, 1), "normal": (2, 3, 5, 6), "hard": (4,)}      # 每一堆一週用在哪幾天；週末的 10×10 是普通的
+
+
 def daily(day: str, size: int) -> Picture:
-    mine = [p for p in every() if p.size == size]
-    turn, at = divmod(date.fromisoformat(day).toordinal(), len(mine))
-    random.Random(f"nonogram|{size}|{turn}").shuffle(mine)
+    when = date.fromisoformat(day)
+    mine, count, name = [p for p in every() if p.size == size], when.toordinal(), str(size)
+    if size == 10 and daily_plan.step(when):
+        name = next(tier for tier, days in _TURNS.items() if when.weekday() in days)
+        mine = list(tiers()[name])
+        count = (when - daily_plan.START).days // 7 * len(_TURNS[name]) + _TURNS[name].index(when.weekday())
+    turn, at = divmod(count, len(mine))
+    random.Random(f"nonogram|{name}|{turn}").shuffle(mine)
     return mine[at].turned() if turn % 2 else mine[at]
 
 

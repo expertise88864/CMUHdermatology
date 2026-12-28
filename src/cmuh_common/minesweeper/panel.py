@@ -100,9 +100,9 @@ class Panel:
         daily = g.mode_id == g.DAILY
         self._status()
         self._row(104, "玩法", {**{m.id: m.name for m in engine.MODES}, g.DAILY: "每日挑戰"}, g.mode_id, g.set_mode, across=3)
-        level = "intermediate" if daily else g.diff_id
+        level = engine.size_id(g.board.mode.id, g.board.w, g.board.h, g.board.mines) if daily else g.diff_id
         self._row(224, "大小", {**{d[0]: d[1] for d in engine.DIFFICULTIES}, "custom": "自訂"}, level, None if daily else g.set_size)
-        if level == "custom":
+        if level == "custom" and not daily:
             game_table.put_on(self.custom, g.paper)
             cv.create_window(_LEFT, 296, window=self.custom, anchor="w")
             game_table.button(self, _LEFT + _WIDE - 46, 281, 46, 30, "套用", g.new_game, tone=game_table.BLUE)

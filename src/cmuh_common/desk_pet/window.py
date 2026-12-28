@@ -2348,8 +2348,8 @@ class DeskPetController(LifeMixin, TripMixin):
                          command=self.toggle_wand)
         play.add_command(label="捉迷藏（30 秒內找到牠）", command=lambda: self.start_hide(v),
                          state="normal" if p.stage and self.hide is None else "disabled")
-        play.add_command(label="講一個笑話", command=lambda: self.tell_joke(v), state=grown)
-        play.add_command(label="出一題給我猜", command=lambda: self.ask_riddle(v), state=grown)
+        m.add_command(label="講一個笑話", command=lambda: self.tell_joke(v), state=grown)
+        m.add_command(label="出一題給我猜", command=lambda: self.ask_riddle(v), state=grown)
         m.add_cascade(label="陪牠玩", menu=play)
         if p.stage == catalog.ADULT and self.egg_ready():
             m.add_command(label=f"換新的蛋出來養（{p.name}回毛囊休息）", command=lambda: self.swap_egg(p.id))

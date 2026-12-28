@@ -12,7 +12,7 @@ from datetime import date
 from types import SimpleNamespace
 from typing import Any, Callable, Optional
 
-from .. import game_art, game_table
+from .. import daily_plan, game_art, game_table
 from ..game_saves import saved
 from ..game_window import FONT
 from . import nonogram, nonogram_book, nonogram_mural, nonogram_pictures
@@ -30,7 +30,6 @@ AREA = 540                       # 盤面(含提示)可用的邊長
 class NonogramWindow(PuzzleWindow):
     CATCH_UP, LATE, NAMES = tuple(PAST), {"d10": "p10", "d15": "p15"}, dict(MODES) | PAST
     SAVE_TYPES = (nonogram.Game,)
-    DAILY = "d10"
     FX_TITLES = {"win": "完成！"}
     FX_AGAIN = "再來一題"
     picture: Optional[nonogram_pictures.Picture] = None      # 解完才知道是哪一張
@@ -71,7 +70,10 @@ class NonogramWindow(PuzzleWindow):
         for button, mark in ((1, 1), (3, 2)):
             self.cv.bind(f"<B{button}-Motion>", lambda e, mark=mark: self._drag(e, mark))
             self.cv.bind(f"<ButtonRelease-{button}>", self._let_go, add="+")
-        self.start("d10")
+        self.start(self.daily_mode())
+
+    def daily_mode(self) -> str:
+        return f"d{daily_plan.nonogram_size(self._today())}"
 
     @property
     def mural(self) -> Optional[nonogram_pictures.Mural]:

@@ -8,7 +8,7 @@ from tkinter import ttk
 
 import pytest
 
-from cmuh_common import game_launcher, game_pictures, game_records, game_saves, leisure_tab, paths
+from cmuh_common import daily_plan, game_launcher, game_pictures, game_records, game_saves, leisure_tab, paths
 from cmuh_common.desk_pet import card, catalog, model
 from cmuh_common.romance import engine as romance_engine
 
@@ -137,7 +137,7 @@ def test_the_daily_button_opens_todays_puzzle_without_losing_another_one(tk_root
     end = time.monotonic() + 30
     while getattr(window, "generating", False) and time.monotonic() < end:
         tk_root.update()
-    slot = game_launcher.DAILY[game_id][1]
+    slot = daily_plan.cards(date.today())[game_id][1]
     try:
         assert window.save_slot() == slot
         board = getattr(window, "game", None) or window.board

@@ -279,7 +279,7 @@ def test_daily_challenge_is_the_same_board_each_time(tk_root, tmp_path):
     from cmuh_common.minesweeper.ui import MinesweeperWindow
     boards = []
     for _ in range(2):
-        w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"), today=lambda: date(2027, 3, 10))
+        w = MinesweeperWindow(tk_root, stats_path=str(tmp_path / "ms.json"), today=lambda: date(2027, 3, 11))
         try:
             w.set_mode("daily")
             _wait_generated(w, tk_root)

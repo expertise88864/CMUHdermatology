@@ -43,6 +43,8 @@ def normalize(d) -> dict:
             if level in ai.LEVELS and rule in engine.RULES and isinstance(row, dict):
                 out["vs"][k] = {f: _int(row.get(f, 0)) for f in empty_row()}
     out["two_player"] = _int(d.get("two_player", 0))
+    if d.get("last") in RESULTS:
+        out["last"] = d["last"]
     prefs = d.get("prefs")
     if isinstance(prefs, dict):          # 上次的選擇(UI 自己再驗證)
         out["prefs"] = {k: prefs[k] for k in ("opponent", "side", "rule", "size", "theme") if k in prefs}
@@ -55,6 +57,7 @@ def add_result(stats: dict, level: str, rule: str, result: str, *, hinted: bool)
         return False
     row = stats["vs"].setdefault(record_key(level, rule), empty_row())
     row[result] += 1
+    stats["last"] = result                 # 上一局誰贏:阿急來作客時會提起
     if result == "win":
         row["streak"] += 1
         row["best_streak"] = max(row["best_streak"], row["streak"])

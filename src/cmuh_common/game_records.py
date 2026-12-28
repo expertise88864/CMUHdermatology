@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import date
 from typing import Callable, Optional
 
 from . import game_feats
@@ -57,7 +58,7 @@ def _row(name: str, win: int, loss: int, draw: int = 0, note: str = "", played: 
 _QUIET = {"hideseek", "slots"}               # 捉迷藏小蟎自己會反應；拉霸每轉都記，中大獎才說
 
 
-_MET = {"bigtwo": "friends", "mahjong": "mahjong_friends"}     # 打完一場（一輪）：和每位牌友的對戰
+_MET = {"bigtwo": "friends", "mahjong": "mahjong_friends", "checkers": "checkers_friends"}     # 打完一場（一輪、一盤跳棋）：和每位牌友的對戰
 
 
 def meet(path: str, scores: dict[str, tuple[int, int]], game_id: str = "bigtwo") -> None:
@@ -83,6 +84,18 @@ def met(path: str, game_id: str = "bigtwo") -> dict[str, tuple[int, int]]:
     return {name: (_int(_d(row).get("win")), _int(_d(row).get("loss"))) for name, row in rows.items()}
 
 
+def lasts(conf_path: Callable[[str], str], friend: str) -> dict[str, str]:
+    """和這位牌友玩過的遊戲，上一次是你贏（win）還是牠贏（loss）；沒玩過、平手和舊紀錄都不在裡面。"""
+    data = _load(conf_path(GENERIC_FILE)) or {}
+    out = {game_id: _d(data.get(game_id)).get("last") for game_id in ("xiangqi", "dicepoker")}
+    out["gomoku"] = (_load(conf_path("gomoku_stats.json")) or {}).get("last")
+    for game_id, book in _MET.items():
+        score = _d(_d(data.get(book)).get(friend)).get("last")
+        if isinstance(score, list) and len(score) == 2:
+            out[game_id] = "win" if _int(score[0]) > _int(score[1]) else "loss" if _int(score[0]) < _int(score[1]) else ""
+    return {game_id: how for game_id, how in out.items() if how in ("win", "loss")}
+
+
 def record(path: str, game_id: str, result: str) -> bool:
     """新遊戲記一局(result:win / loss / draw)。檔案暫時讀不到時不寫,以免蓋掉紀錄。"""
     if game_id not in GENERIC_GAMES or result not in RESULTS:
@@ -92,8 +105,9 @@ def record(path: str, game_id: str, result: str) -> bool:
         logging.warning("[戰績] 紀錄檔暫時讀不到，這局不記")
         return False
     old = _d(data.get(game_id))
-    row = {k: _int(old.get(k)) for k in RESULTS + ("streak", "best_streak")}
+    row: dict = {k: _int(old.get(k)) for k in RESULTS + ("streak", "best_streak")}
     row[result] += 1
+    row["last"] = result                                    # 上一局誰贏：牌友來作客時會提起
     if result == "win":
         row["streak"] += 1
         row["best_streak"] = max(row["best_streak"], row["streak"])
@@ -233,11 +247,22 @@ def daily_history(conf_path: Callable[[str], str]) -> dict[str, dict[str, float]
     """每日一題做完的日子：{遊戲: {日期: 幾秒}}；不計時的、用了提示才做完的是 -1。`game_launcher.DAILY` 的每一個遊戲都要有。"""
     records, puzzles = _load(conf_path(GENERIC_FILE)) or {}, _load(conf_path("puzzles.json")) or {}
     out = {game_id: dict.fromkeys(_d(records.get(f"{game_id}_book")), -1.0) for game_id in ("dinner", "xiangqi")}
-    for game_id, front in (("sudoku", ""), ("nonogram", "d10|")):
+    def solved(game_id: str, front: str) -> dict[str, float]:
         puzzle = _d(puzzles.get(game_id))
-        out[game_id] = {key[len(front):]: -1.0 for key in _d(puzzle.get("days")) if key.startswith(front)} | _timed(puzzle.get("daily"), front)
+        return {key[len(front):]: -1.0 for key in _d(puzzle.get("days")) if key.startswith(front)} | _timed(puzzle.get("daily"), front)
+
+    out["sudoku"] = solved("sudoku", "")
+    out["nonogram"] = {day: secs for size in (10, 15) for day, secs in solved("nonogram", f"d{size}|").items() if _nonogram_size(day) == size}
     out["minesweeper"] = _timed((_load(conf_path("minesweeper_stats.json")) or {}).get("daily"))
     return out
+
+
+def _nonogram_size(day: str) -> int:
+    from . import daily_plan
+    try:
+        return daily_plan.nonogram_size(date.fromisoformat(day))
+    except ValueError:
+        return 0
 
 
 def _timed(days: object, front: str = "") -> dict[str, float]:

@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from tkinter import ttk
 from typing import Any
 
-from . import game_feats, game_records, game_saves, picture_store
+from . import daily_plan, game_feats, game_records, game_saves, picture_store
 from . import ui_theme as theme
 from .desk_pet.card import PetCard
 from .game_launcher import DAILY, GAMES, Launcher
@@ -60,9 +60,9 @@ def _span(seconds: float) -> str:
 
 
 def daily_words(game_id: str, note: str, today: date, days: dict[str, float], food: str = "", picture: str = "") -> str:
-    """今日挑戰一列的說明：還沒做的寫你平常要多久，做完的寫今天得到什麼。`days` 是以前每一天花的秒數。"""
+    """今日挑戰一列的說明：還沒做的寫你平常要多久，做完的寫今天得到什麼。`days` 是以前每一天花的秒數；只跟同樣難度的日子比。"""
     key = today.isoformat()
-    before = [secs for day, secs in days.items() if day < key and secs > 0]
+    before = [secs for day, secs in days.items() if day < key and secs > 0 and _note_of(game_id, day) == _note_of(game_id, key)]
     secs = days.get(key, 0.0)
     if not secs:
         return f"{note}，你平常{_span(_median(before))}" if len(before) >= 3 else note
@@ -71,10 +71,17 @@ def daily_words(game_id: str, note: str, today: date, days: dict[str, float], fo
     if picture:
         return f"畫出「{picture}」，收進畫冊"
     if len(before) >= 3 and 0 < secs < min(before):
-        return "最近兩個月最快的一次"
+        return "同樣難度裡最快的一次" if daily_plan.step(today) else "最近兩個月最快的一次"
     if len(before) >= 3 and 0 < secs < _median(before) * .9:
         return f"比平常快 {round(_median(before) - secs)} 秒" if _median(before) - secs < 90 else f"比平常快 {round((_median(before) - secs) / 60)} 分鐘"
     return f"這個月第 {sum(day[:7] == key[:7] for day in days)} 題"
+
+
+def _note_of(game_id: str, day: str) -> str:
+    try:
+        return daily_plan.cards(date.fromisoformat(day))[game_id][0]
+    except ValueError:                                          # 紀錄檔裡不像日期的
+        return ""
 
 
 class LeisurePage(ScrollArea):
@@ -212,7 +219,7 @@ class LeisurePage(ScrollArea):
         resume = [(slot, GAMES[slot.split(":")[0]].name, str(row["note"]), ago(row["at"], now)) for slot, row in saves[:_RESUME_MOST]]
         halfway = {slot for slot, _row in saves}
         history = game_records.daily_history(get_conf_path)
-        daily = [(game_id, name, history[game_id].get(today, 0.0), slot in halfway) for game_id, (name, slot) in DAILY.items()]
+        daily = [(game_id, name, history[game_id].get(today, 0.0), slot in halfway) for game_id, (name, slot) in daily_plan.cards(now.date()).items()]
         records, wins = game_records.short(get_conf_path), game_records.wins(get_conf_path)
         seen = resume, daily, records, halfway, history, wins, today
         if seen == self._seen:
@@ -320,7 +327,7 @@ def _gains(game_id: str) -> tuple[str, str]:
             return game_records.dinner_food(get_conf_path, date.today().isoformat()), ""
         if game_id == "nonogram":
             from .tablegames import nonogram_pictures
-            return "", nonogram_pictures.daily(date.today().isoformat(), 10).name
+            return "", nonogram_pictures.daily(date.today().isoformat(), daily_plan.nonogram_size(date.today())).name
     except Exception:  # noqa: BLE001 — 說不出來就照平常的說明
         logging.debug("[休閒模式] 今天得到的東西讀不出來", exc_info=True)
     return "", ""

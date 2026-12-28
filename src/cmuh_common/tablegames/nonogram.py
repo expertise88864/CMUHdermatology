@@ -93,6 +93,22 @@ def line_solve(rows: list, cols: list) -> Optional[list]:
     return g if -1 not in g else None
 
 
+def effort(rows: list, cols: list) -> int:
+    """每一輪把每一列、每一行各看一次：要看幾輪才解得完。"""
+    h, w = len(rows), len(cols)
+    g, rounds = [-1] * (h * w), 0
+    while -1 in g and rounds < h * w:
+        rounds, new = rounds + 1, list(g)
+        for r, clue in enumerate(rows):
+            for c, v in enumerate(_solve_line(g[r * w:(r + 1) * w], clue) or ()):
+                new[r * w + c] = max(new[r * w + c], v)
+        for c, clue in enumerate(cols):
+            for r, v in enumerate(_solve_line(g[c::w], clue) or ()):
+                new[r * w + c] = max(new[r * w + c], v)
+        g = new
+    return rounds
+
+
 def generate(size: int, rng: random.Random) -> tuple:
     """(列提示, 行提示, 答案)。隨機塗、直到線推理解得完(保證唯一解、不用猜)。"""
     for _ in range(500):

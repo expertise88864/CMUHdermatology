@@ -3,20 +3,25 @@
 
 題目保證只有一個解,而且一定推得出來。難度看「要用到哪些想法」,不是看給了幾個數字:
   簡單:每一步都看得出「這個框裡,這個數字只剩一格能放」。
-  普通、每日一題:還要看整列整行,或算一格只剩哪個數字。6×6 大多和簡單一樣好想。
+  普通:還要看整列整行,或算一格只剩哪個數字。6×6 大多和簡單一樣好想。
   困難:一定要用到「數字擠在一排」或「兩格兩個數字」,但不會更難。
-每日一題用日期當種子,每台電腦同一天是同一題。
+  對角線:想法和普通一樣,多了兩條斜線可以看。
+每日一題用日期當種子,每台電腦同一天是同一題;哪一天是哪一級看 `daily_plan`。
 """
 from __future__ import annotations
 
 import random
+from datetime import date
 from functools import lru_cache
 from typing import NamedTuple, Optional
 
+from .. import daily_plan
+
 LEVELS = {"easy": ("簡單", 40), "normal": ("普通", 32), "hard": ("困難", 26)}
 MINI = ("6×6", 14)
+SLANT = ("對角線", 26)                                       # 週末的：左上到右下、右上到左下也要 1–9 各一次
 RULES = ("每一列、每一行、每個粗線框起來的 3×3 宮，都要剛好填入 1–9 各一次。題目保證只有一個解，不用猜。\n"
-         "6×6 的只用 1–6，粗框是兩列三行。\n\n"
+         "6×6 的只用 1–6，粗框是兩列三行。對角線的那種，有顏色的兩條斜線也要 1–9 各一次。\n\n"
          "鍵盤：數字鍵填數字，Shift 加數字寫筆記，空白鍵切換筆記，方向鍵移動，Ctrl+Z 復原。")
 
 #: 會用到的想法,由簡單到難:代號 → (名稱, 一句話怎麼看)
@@ -33,7 +38,7 @@ _EASY, _NARROW = frozenset({"box"}), frozenset({"squeeze", "pair"})
 class Board:
     """一種大小的格子怎麼分。"""
 
-    def __init__(self, n: int) -> None:
+    def __init__(self, n: int, slant: bool = False) -> None:
         self.n = n
         self.across = 3                                         # 一個框有幾行
         self.down = down = n // 3                               # 一個框有幾列
@@ -44,25 +49,27 @@ class Board:
                       + [("這個粗框", tuple((b // down * down + k // 3) * n + b % down * 3 + k % 3 for k in range(n))) for b in range(n)])
         self.lines = [frozenset(cells) for _name, cells in self.units[:2 * n]]
         self.boxes = [frozenset(cells) for _name, cells in self.units[2 * n:]]
+        self.slants = (tuple(range(0, n * n, n + 1)), tuple(range(n - 1, n * n - 1, n - 1))) if slant else ()
+        self.units = [("這條斜線", cells) for cells in self.slants] + self.units        # 放前面：找的時候從後面（粗框）找起
         self.crossings = [(tuple(box & line), tuple(box - line), tuple(line - box)) for box in self.boxes for line in self.lines if box & line]
         self.peers = [{j for _name, cells in self.units if i in cells for j in cells} - {i} for i in range(self.cells)]
 
 
-@lru_cache(maxsize=2)
-def board(cells: int) -> Board:
-    """`cells` 是一共幾格(81 或 36)。"""
-    return Board({81: 9, 36: 6}[cells])
+@lru_cache(maxsize=3)
+def board(cells: int, slant: bool = False) -> Board:
+    """`cells` 是一共幾格(81 或 36)；`slant` 是兩條斜線也算一排。"""
+    return Board({81: 9, 36: 6}[cells], slant)
 
 
 PEERS = board(81).peers
 
 
-def candidates(grid: list, i: int) -> set:
-    shape = board(len(grid))
+def candidates(grid: list, i: int, slant: bool = False) -> set:
+    shape = board(len(grid), slant)
     return set(shape.numbers) - {grid[j] for j in shape.peers[i]}
 
 
-def count_solutions(grid: list, limit: int = 2) -> int:
+def count_solutions(grid: list, limit: int = 2, slant: bool = False) -> int:
     """解的數量(數到 limit 就停)。"""
     g = list(grid)
     n = 0
@@ -72,7 +79,7 @@ def count_solutions(grid: list, limit: int = 2) -> int:
         best, best_c = -1, set()
         for i in range(len(g)):
             if g[i] == 0:
-                c = candidates(g, i)
+                c = candidates(g, i, slant)
                 if not c:
                     return False
                 if best < 0 or len(c) < len(best_c):
@@ -112,22 +119,43 @@ def _full(rng: random.Random, cells: int = 81) -> list:
     return g
 
 
-def _plain(grid: list, i: int, v: int, allowed: frozenset) -> bool:
+def _full_slant(rng: random.Random) -> list:
+    """填滿的對角線盤面：每次先填最沒得選的那一格，斜線才不會到最後填不下去。"""
+    g, shape = [0] * 81, board(81, True)
+
+    def fill() -> bool:
+        options = [(len(c := candidates(g, i, True)), i, c) for i in range(81) if not g[i]]
+        if not options:
+            return True
+        few = min(options)[0]
+        _n, i, left = rng.choice([o for o in options if o[0] == few])
+        for v in rng.sample(sorted(left), few):
+            g[i] = v
+            if all(g[j] or candidates(g, j, True) for j in shape.peers[i]) and fill():
+                return True
+        g[i] = 0
+        return False
+
+    fill()
+    return g
+
+
+def _plain(grid: list, i: int, v: int, allowed: frozenset, slant: bool = False) -> bool:
     """剛挖掉的這一格馬上就填得回來(挖之前推得完的話,現在也一定推得完),不必整題重推。"""
-    shape = board(len(grid))
-    if v not in candidates(grid, i):
+    shape = board(len(grid), slant)
+    if v not in candidates(grid, i, slant):
         return False
     for k, (_name, cells) in enumerate(shape.units):
-        if i in cells and ("box" if k >= 2 * shape.n else "line") in allowed and not any(
+        if i in cells and ("box" if k >= len(shape.units) - shape.n else "line") in allowed and not any(
                 not grid[j] and j != i and all(grid[p] != v for p in shape.peers[j]) for j in cells):
             return True
     return False
 
 
-def _can(grid: list, narrow: bool) -> bool:
+def _can(grid: list, narrow: bool, slant: bool = False) -> bool:
     """推得完嗎:和 `ways` 同樣的想法,但只答行不行(候選數是一個整數的各個位元),出題要問幾十次所以要快。"""
-    shape = board(len(grid))
-    left = [0 if v else sum(1 << n for n in candidates(grid, i)) for i, v in enumerate(grid)]
+    shape = board(len(grid), slant)
+    left = [0 if v else sum(1 << n for n in candidates(grid, i, slant)) for i, v in enumerate(grid)]
     todo = grid.count(0)
 
     def cut(cells: tuple, gone: int) -> bool:
@@ -195,16 +223,16 @@ def _any(left: list, cells: tuple) -> int:
     return out
 
 
-def _dig(rng: random.Random, cells: int, target: int, allowed: frozenset) -> tuple[list, list]:
+def _dig(rng: random.Random, cells: int, target: int, allowed: frozenset, slant: bool = False) -> tuple[list, list]:
     """從填滿的盤面一格一格挖空;每挖一格都確認只用 `allowed` 的想法還推得出來(推得出來就只有一個解)。"""
-    solution = _full(rng, cells)
+    solution = _full_slant(rng) if slant else _full(rng, cells)
     puzzle, order, clues = list(solution), list(range(cells)), cells
     rng.shuffle(order)
     for i in order:
         if clues <= target:
             break
         keep, puzzle[i] = puzzle[i], 0
-        if _plain(puzzle, i, keep, allowed) or (ways(puzzle, allowed) is not None if allowed == _EASY else _can(puzzle, bool(allowed & _NARROW))):
+        if _plain(puzzle, i, keep, allowed, slant) or (ways(puzzle, allowed) is not None if allowed == _EASY else _can(puzzle, bool(allowed & _NARROW), slant)):
             clues -= 1
         else:
             puzzle[i] = keep
@@ -217,6 +245,8 @@ def generate(level: str, rng: random.Random) -> tuple:
     while True:
         if level == "mini":
             return _dig(rng, 36, MINI[1], frozenset({"box", "line", "only"}))
+        if level == "slant":
+            return _dig(rng, 81, SLANT[1], frozenset({"box", "line", "only"}), True)
         if level == "easy":
             return _dig(rng, 81, target, _EASY)
         puzzle, solution = _dig(rng, 81, target, frozenset(WAYS) if level == "hard" else frozenset({"box", "line", "only"}))
@@ -230,8 +260,14 @@ def _daily(day: str, level: str) -> tuple:
     return generate(level, random.Random(f"sudoku|{day}|{level}"))
 
 
-def daily(day: str, level: str = "normal") -> tuple:
-    puzzle, solution = _daily(day, level)
+def daily_level(day: str) -> str:
+    """每日一題那一天是哪一級（`LEVELS` 或 "slant"）。"""
+    level = daily_plan.step(date.fromisoformat(day)) or "normal"
+    return "slant" if level == "special" else level
+
+
+def daily(day: str, level: str = "") -> tuple:
+    puzzle, solution = _daily(day, level or daily_level(day))
     return list(puzzle), list(solution)
 
 
@@ -287,10 +323,10 @@ def _narrow(options: dict, shape: Board) -> Optional[tuple]:
     return None
 
 
-def ways(grid: list, allowed: frozenset = frozenset(WAYS)) -> Optional[dict[str, int]]:
+def ways(grid: list, allowed: frozenset = frozenset(WAYS), slant: bool = False) -> Optional[dict[str, int]]:
     """只用 `allowed` 的想法解到底，每一種用了幾次；解不完是 None。每一步都先用最簡單的。"""
-    shape = board(len(grid))
-    options = {i: candidates(grid, i) for i in range(len(grid)) if not grid[i]}
+    shape = board(len(grid), slant)
+    options = {i: candidates(grid, i, slant) for i in range(len(grid)) if not grid[i]}
     used: dict[str, int] = {}
     while options:
         found = _single(options, shape)
@@ -354,9 +390,9 @@ def _together(reasons: list[str]) -> str:
     return "".join(f"{reason}。" for reason in reasons)
 
 
-def next_step(grid: list, solution: list) -> Optional[Step]:
+def next_step(grid: list, solution: list, slant: bool = False) -> Optional[Step]:
     """現在最好想的一格；填錯的先講。已經填完是 None。"""
-    shape = board(len(grid))
+    shape = board(len(grid), slant)
     for i in range(len(grid)):
         if grid[i] and grid[i] != solution[i]:
             clash = next((name for name, cells in shape.units if i in cells and sum(grid[j] == grid[i] for j in cells) > 1), "")
@@ -365,7 +401,7 @@ def next_step(grid: list, solution: list) -> Optional[Step]:
     empty = [i for i in range(len(grid)) if not grid[i]]
     if not empty:
         return None
-    options = {i: candidates(grid, i) for i in empty}
+    options = {i: candidates(grid, i, slant) for i in empty}
     cuts: list = []
     while (found := _single(options, shape)) is None and (cut := _narrow(options, shape)) is not None:
         cuts.append(cut)
@@ -376,21 +412,23 @@ def next_step(grid: list, solution: list) -> Optional[Step]:
         area = {(j, v) for j in unit[1]} if unit else {(i, n) for n in shape.numbers}
         used = [cut for cut in cuts if cut[0] & area]                        # 只說跟這一格有關的
         because = frozenset() if used or not unit else _blockers(grid, unit[1], i, v, shape)
-        end = f"{unit[0]}裡，{v} 只剩這一格能放。" if unit else f"{'這格' if used else '同列、同行、同一框的數字都去掉，\n'}只剩 {v}。"
+        slanted = "、斜線" if any(i in cells for cells in shape.slants) else ""
+        end = f"{unit[0]}裡，{v} 只剩這一格能放。" if unit else f"{'這格' if used else f'同列、同行、同一框{slanted}的數字都去掉，' + chr(10)}只剩 {v}。"
         if because:
             end += f"\n其他空格都被圈起來的 {v} 擋住了。"
         around = frozenset().union(*(cut[2] for cut in used)) if used else frozenset(unit[1] if unit else shape.peers[i])
         why = _together([cut[1] for cut in used[-2:]]).replace("，所以", "，\n所以").replace("。", "。\n") + ("所以" if used else "") + end
         return Step(i, v, why, around, used[-1][3] if used else way, because,
                     frozenset(mark for cut in used[-2:] for mark in cut[4]))
-    options = {i: candidates(grid, i) for i in empty}
+    options = {i: candidates(grid, i, slant) for i in empty}
     i = min(empty, key=lambda k: (len(options[k]), k))
     left = "、".join(str(v) for v in sorted(options[i]))
     return Step(i, solution[i], f"這裡要多想幾步。這格可能是 {left}，答案是 {solution[i]}。", frozenset())
 
 
 class Game:
-    def __init__(self, puzzle: list, solution: list) -> None:
+    def __init__(self, puzzle: list, solution: list, slant: bool = False) -> None:
+        self.slant = slant                                      # 兩條斜線也算一排
         self.puzzle = list(puzzle)
         self.solution = list(solution)
         self.grid = list(puzzle)
@@ -403,14 +441,14 @@ class Game:
         n, lists = board(cells).n, (self.puzzle, self.solution, self.grid)
         return (all(isinstance(c, list) and len(c) == cells for c in (*lists, self.notes))
                 and all(type(v) is int and 0 <= v <= n for c in lists for v in c)
-                and all(len({self.solution[i] for i in unit} - {0}) == n for _name, unit in board(cells).units)
+                and isinstance(self.slant, bool) and all(len({self.solution[i] for i in unit} - {0}) == n for _name, unit in board(cells, self.slant).units)
                 and all(p in (0, s) and p in (0, g) for p, s, g in zip(self.puzzle, self.solution, self.grid, strict=True))
                 and all(isinstance(note, set) and note <= set(range(1, n + 1)) for note in self.notes)
                 and type(self.mistakes) is int and isinstance(self.hinted, bool))
 
     @property
     def shape(self) -> Board:
-        return board(len(self.puzzle))
+        return board(len(self.puzzle), self.slant)
 
     def fixed(self, i: int) -> bool:
         return self.puzzle[i] != 0
@@ -438,7 +476,7 @@ class Game:
         """每個空格都寫上還能放的數字(不會說答案,只是省掉抄寫)。"""
         for i, v in enumerate(self.grid):
             if not v:
-                self.notes[i] = candidates(self.grid, i)
+                self.notes[i] = candidates(self.grid, i, self.slant)
 
     def finished_units(self, i: int) -> list[tuple]:
         """這一格所在的列、行、框裡，已經全部填對的。"""
@@ -453,7 +491,7 @@ class Game:
 
     def hint(self) -> Optional[int]:
         """填一格正確答案(最好想的那一格)。用了提示這局不列入最佳時間。"""
-        step = next_step(self.grid, self.solution)
+        step = next_step(self.grid, self.solution, self.slant)
         if step is None:
             return None
         self.put(step.cell, step.value)

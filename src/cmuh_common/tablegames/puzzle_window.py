@@ -65,7 +65,6 @@ class Glow:
 
 class PuzzleWindow(ScaledGameWindow):
     SAVE_FIELDS = ("game", "mode", "day")
-    DAILY = "daily"
     CATCH_UP: tuple[str, ...] = ()                  # 補做以前某一天的模式：`day` 是那一天，隔天還接得回來
     LATE: dict[str, str] = {}                       # 每日一題的模式 → 過了那一天算哪個補做的模式
     NAMES: dict[str, str] = {}
@@ -204,9 +203,13 @@ class PuzzleWindow(ScaledGameWindow):
         rows = saved(self._saves) if self._saves else []
         return {_day_of(row) for slot, row in rows if slot.startswith(f"{self.game_id}:{mode}")}
 
+    def daily_mode(self) -> str:
+        """今天的每日一題是哪個模式。"""
+        return "daily"
+
     def play_daily(self) -> None:
-        if self.mode != self.DAILY or self.day != self.today_text():
-            self.start(self.DAILY)
+        if self.mode != self.daily_mode() or self.day != self.today_text():
+            self.start(self.daily_mode())
 
     def start(self, mode: str) -> None:
         raise NotImplementedError

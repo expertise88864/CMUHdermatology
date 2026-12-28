@@ -98,9 +98,16 @@ def bring(state: Any, today: date) -> list[Arrival]:
     return out
 
 
-def said(guest: Guest, wins: dict, rng: Any = random) -> str:
-    """客人說的一句話；你贏過的遊戲，牠記得。"""
+_WON = ("上次{game}你贏了，我回去想了好幾天", "上次{game}輸給你，那一步我記到現在", "{game}你上次贏得漂亮，再比一次？")
+_LOST = ("上次{game}是我贏喔，要不要扳回來？", "{game}上次我運氣好，你差一點點", "上次{game}贏了你，我請你吃點心")
+
+
+def said(guest: Guest, wins: dict, rng: Any = random, last: dict[str, str] | None = None) -> str:
+    """客人說的一句話；你贏過的遊戲、上一次誰贏（`game_records.lasts`），牠都記得。"""
     from ..game_launcher import GAMES
+    if last and rng.random() < .4:
+        name = rng.choice(sorted(last))
+        return rng.choice(_WON if last[name] == "win" else _LOST).format(game=GAMES[name].name)
     beaten = [name for name in guest.games if wins.get(name, 0) > 0]
     if beaten and rng.random() < .4:
         name = rng.choice(beaten)

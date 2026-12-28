@@ -45,6 +45,13 @@ DIFFICULTIES: tuple = (
     ("expert", "高級", 30, 16, 99),
 )
 DIFF_BY_ID = {d[0]: d for d in DIFFICULTIES}
+
+
+def size_id(mode: str, w: int, h: int, mines: int) -> str:
+    """這個大小叫什麼；不是現成的三種就是自訂。"""
+    return next((d[0] for d in DIFFICULTIES if mode == "classic" and d[2:] == (w, h, mines)), "custom")
+
+
 MIN_W, MAX_W = 5, 40
 MIN_H, MAX_H = 5, 24
 

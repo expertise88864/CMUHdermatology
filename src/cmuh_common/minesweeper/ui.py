@@ -15,7 +15,7 @@ import time
 from datetime import date
 from typing import Any, Optional
 
-from .. import cardart, game_art, game_fx, game_table
+from .. import cardart, daily_plan, game_art, game_fx, game_table
 from .. import ui_theme as theme
 from ..game_review import Review
 from ..game_saves import Resumable, _store, saved
@@ -203,7 +203,8 @@ class MinesweeperWindow(Resumable):
         self._gen_id += 1                 # 還在背景產生的舊盤面一律作廢
         daily = self.mode_id == DAILY
         if daily:
-            mode, (w, h, m) = engine.MODE_BY_ID["classic"], (16, 16, 40)
+            plan = daily_plan.mines(self._today())
+            mode, w, h, m = engine.MODE_BY_ID[plan.mode], plan.w, plan.h, plan.mines
         else:
             mode = engine.MODE_BY_ID[self.mode_id]
             if self.diff_id == "custom":
@@ -225,7 +226,7 @@ class MinesweeperWindow(Resumable):
         self.started_at = None
         self.ended_secs = self._paused_at = None
         self.no_guess_ok = True
-        self.rule_text = "今天每台電腦都是同一盤（中級、保證不用猜），第一次完成的時間列入紀錄。" if daily else mode.rule
+        self.rule_text = (mode.rule if mode.id != "classic" else "") + "今天每台電腦都是同一盤，保證不用猜，第一次完成的時間列入紀錄。" if daily else mode.rule
         self.say(FIRST if self.learning else START)
         self._build_canvas()
         self._set_face("normal")
@@ -233,7 +234,7 @@ class MinesweeperWindow(Resumable):
         self.panel.show_secs("000")
         self._save_prefs()
         if daily:   # 盤面固定、在背景產生(不卡主程式),產生好就幫你開好中間那一片
-            self._generate(self.board.n // 2 + w // 2, daily_seed=seed)
+            self._generate(h // 2 * w + w // 2, daily_seed=seed)
 
     # ── 幾何 ──
     def _hex(self) -> bool:
@@ -769,7 +770,7 @@ class MinesweeperWindow(Resumable):
                 self._redraw()
                 self.say("" if ok else "今天這盤找不到完全不用猜的排法，可能要猜一次。")
                 if not ok:
-                    self.rule_text = "今天每台電腦都是同一盤（中級），第一次完成的時間列入紀錄。"
+                    self.rule_text = self.rule_text.replace("，保證不用猜", "")
                     self.panel.render()
             else:
                 self._act(b.reveal(first))
@@ -804,7 +805,8 @@ class MinesweeperWindow(Resumable):
             return False
         day = row["state"].get("day")
         if day and day != self._today().isoformat() and self.game_id not in dict(saved(self._saves)):
-            state = row["state"] | {"day": "", "mode": "classic", "diff": "intermediate", "no_guess": True}
+            plan = daily_plan.mines(date.fromisoformat(day))
+            state = row["state"] | {"day": "", "mode": plan.mode, "diff": engine.size_id(*plan[:4]), "no_guess": True}
             if _store(self._saves, self.game_id, row | {"note": str(row["note"]).replace("每日挑戰", "以前的每日挑戰"), "state": state}):
                 _store(self._saves, slot, None)
                 return False
@@ -850,7 +852,7 @@ class MinesweeperWindow(Resumable):
         self._stop_timer()
         self._gen_id += 1                         # 每日挑戰會在背景重排一次:不用了
         self.generating = False
-        b = engine.Board("classic" if day else state["mode"], w, h, 0)
+        b = engine.Board(daily_plan.mines(self._today()).mode if day else state["mode"], w, h, 0)
         b.set_layout(state["mine"])
         b.opened, b.flags = [bool(o) for o in state["opened"]], list(state["flags"])
         self.board, self.daily_day, self.hinted = b, day, bool(state["hinted"])

@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from cmuh_common import daily_plan
 from cmuh_common.tablegames import nonogram, nonogram_pictures
 from cmuh_common.tablegames.nonogram_ui import NonogramWindow
 from cmuh_common.tablegames.puzzle_store import PuzzleStore
@@ -29,7 +30,8 @@ def test_every_picture_can_be_worked_out_without_guessing():
 
 
 @pytest.mark.parametrize("size", [10, 15])
-def test_the_daily_puzzle_goes_through_all_pictures_before_repeating(size):
+def test_the_daily_puzzle_goes_through_all_pictures_before_repeating(size, monkeypatch):
+    monkeypatch.setattr(daily_plan, "START", date.max)               # 10×10 分難易以前；分了以後的在 test_daily_week
     many = sum(p.size == size for p in EVERY)
     start = date.fromordinal(TODAY.toordinal() // many * many)
     seen = [nonogram_pictures.daily((start + timedelta(days=k)).isoformat(), size) for k in range(2 * many)]

@@ -51,6 +51,7 @@ class CheckersWindow(ScaledGameWindow):
         self.win.bind("<F2>", lambda _e: self.new_game())
         self.win.bind("<Control-z>", lambda _e: self.undo())
         self.level, self.n_players = game_options.level(records_path, "checkers", ck.LEVELS, "normal" if game_records.played(records_path, "checkers") else "easy"), 2
+        self.each = ck.FULL
         self.anim: Optional[dict] = None
         self.wave: Optional[dict] = None
         self._anim_after = None
@@ -63,7 +64,7 @@ class CheckersWindow(ScaledGameWindow):
         self.cancel()
         self._stop_thinking()
         self._stop_anim()
-        self.game = ck.Game(self.n_players, self.level, random.Random(self.rng.randrange(1 << 30)))
+        self.game = ck.Game(self.n_players, self.level, random.Random(self.rng.randrange(1 << 30)), self.each)
         self.sel: Optional[int] = None
         self.hint_mv: Optional[tuple] = None
         self.hinted = False
@@ -73,13 +74,14 @@ class CheckersWindow(ScaledGameWindow):
         self.render()
         self._next()
 
-    def set_option(self, level: Optional[str] = None, players: Optional[int] = None) -> None:
+    def set_option(self, level: Optional[str] = None, players: Optional[int] = None, each: int = 0) -> None:
         self.set_aside()
         if level:
             self.level = level
             game_options.set_level(self.records_path, "checkers", level)
         if players:
             self.n_players = players
+        self.each = each or self.each
         self.new_game()
 
     def stop_turn(self) -> None:
@@ -89,6 +91,7 @@ class CheckersWindow(ScaledGameWindow):
 
     def resumed(self) -> None:
         self.sel, self.hint_mv, self.recorded, self._waved, self._streak = None, None, False, False, 0
+        self.each = self.game.each
         self.render()
         self._next()
 
@@ -96,7 +99,7 @@ class CheckersWindow(ScaledGameWindow):
         return bool(self.game.history)
 
     def progress_note(self) -> str:
-        return f"你到家 {self.game.arrived(0)}/10 顆"
+        return f"你到家 {self.game.arrived(0)}/{self.game.each} 顆"
 
     def close(self) -> None:
         self._stop_anim()
@@ -112,7 +115,7 @@ class CheckersWindow(ScaledGameWindow):
         if level != "hard":
             done(g.suggest(level))
             return
-        snap = ck.Game(len(g.players), level, random.Random(self.rng.randrange(1 << 30)))
+        snap = ck.Game(len(g.players), level, random.Random(self.rng.randrange(1 << 30)), g.each)
         snap.board, snap.turn, snap.history = list(g.board), g.turn, list(g.history)
         self._thought = Review(self.win, snap.suggest)
 
@@ -146,7 +149,7 @@ class CheckersWindow(ScaledGameWindow):
 
     def _your_turn(self) -> str:
         if self.worth_keeping():
-            return f"輪到你：點一顆紅色彈珠，再點要去的洞。還差 {10 - self.game.arrived(0)} 顆到家。"
+            return f"輪到你：點一顆紅色彈珠，再點要去的洞。還差 {self.game.each - self.game.arrived(0)} 顆到家。"
         if self._aside:
             return "開了新的一局。按「悔棋」可以回到剛才那一局。"
         return "把紅色彈珠全部送到對面的角，先到齊的贏。點一顆，再點要去的洞。"
@@ -192,6 +195,9 @@ class CheckersWindow(ScaledGameWindow):
         try:
             if game_records.record(self.records_path, self.game_id, res):
                 self._streak = game_records.streak(self.records_path, self.game_id)
+                who = self.game.winner                   # 你贏了每一位；輸給誰就只算那一位贏你
+                game_records.meet(self.records_path, {self.SEAT_NAMES[p.seat]: (int(who == 0), int(who == p.seat)) for p in self.game.players[1:]
+                                                      if who in (0, p.seat)}, self.game_id)
         except Exception:  # noqa: BLE001
             import logging
             logging.warning("[跳棋] 記戰績失敗", exc_info=True)
@@ -478,16 +484,19 @@ class CheckersWindow(ScaledGameWindow):
         cv, g = self.cv, self.game
         x0, x1 = PX, 944
         game_art.draw_panel(self, x0, 16, x1 - x0, 604)
-        game_table.heading(self, x0 + 18, 48, "對手")
+        game_table.heading(self, x0 + 18, 40, "對手")
         for k, (n, name) in enumerate(((2, "一位"), (3, "兩位"))):
-            game_table.button(self, x0 + 18 + k * 142, 66, 134, 38, name, lambda n=n: self.set_option(players=n), on=n == self.n_players)
-        game_table.heading(self, x0 + 18, 136, "難度")
+            game_table.button(self, x0 + 18 + k * 142, 56, 134, 34, name, lambda n=n: self.set_option(players=n), on=n == self.n_players)
+        game_table.heading(self, x0 + 18, 112, "彈珠")
+        for k, (n, name) in enumerate(((ck.FULL, "10 顆"), (ck.SHORT, "6 顆，短局"))):
+            game_table.button(self, x0 + 18 + k * 142, 128, 134, 34, name, lambda n=n: self.set_option(each=n), on=n == self.each)
+        game_table.heading(self, x0 + 18, 184, "難度")
         for k, (lv, name) in enumerate(ck.LEVELS.items()):
-            game_table.button(self, x0 + 18 + k * 95, 154, 86, 38, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
-        game_table.heading(self, x0 + 18, 236, "到家進度")
+            game_table.button(self, x0 + 18 + k * 95, 200, 86, 34, name, lambda lv=lv: self.set_option(level=lv), on=lv == self.level)
+        game_table.heading(self, x0 + 18, 256, "到家進度")
         d = cardart.px(self, 22)
         for k, p in enumerate(g.players):
-            y = 284 + k * 78
+            y = 300 + k * 72
             turn = not g.over and g.turn == k
             if turn:
                 game_art.draw_panel(self, x0 + 10, y - 32, x1 - x0 - 20, 70, "#fffaf0", "#fbeccb", "#d4a14a")
@@ -500,19 +509,19 @@ class CheckersWindow(ScaledGameWindow):
                 cv.create_oval(x0 + 50, y + 7, x0 + 70, y + 27, fill=art.PALETTE[p.color][1], outline="")
             cv.create_text(x0 + 82, y - 10, text=self.SEAT_NAMES[k], anchor="w", fill="#3e2723", font=(FONT, self.fs(11.5), "bold"))
             n = g.arrived(k)
-            cv.create_text(x1 - 22, y - 8, text=f"{n}/10", anchor="e", fill="#5d4037", font=(FONT, self.fs(10)))
+            cv.create_text(x1 - 22, y - 8, text=f"{n}/{g.each}", anchor="e", fill="#5d4037", font=(FONT, self.fs(10)))
             bx1, bx2 = x0 + 82, x1 - 22
             cv.create_rectangle(bx1, y + 10, bx2, y + 22, fill="#e6d3ad", outline="")
             if n:
-                cv.create_rectangle(bx1, y + 10, bx1 + (bx2 - bx1) * n / 10, y + 22, fill=art.SEAT_TINT[p.color],
+                cv.create_rectangle(bx1, y + 10, bx1 + (bx2 - bx1) * min(1, n / g.each), y + 22, fill=art.SEAT_TINT[p.color],
                                     outline="")
         mine = sum(1 for h in g.history if h[0] == 0)
-        low = 268 + len(g.players) * 78
+        low = 280 + len(g.players) * 72
         cv.create_line(x0 + 18, low, x1 - 18, low, fill="#dccdaa")
         if last := self._last_words():
             cv.create_text(x0 + 18, low + 20, text=last, anchor="w", fill="#3e2723", font=(FONT, self.fs(11)))
         cv.create_text(x0 + 18, low + (44 if last else 20), text=f"你走了 {mine} 步", anchor="w", fill="#6d5648", font=(FONT, self.fs(11)))
-        cv.create_text(x0 + 18, 570, text="可以連跳：一路跳到想停的洞再放。\n跳過誰的彈珠都可以。", anchor="nw",
+        cv.create_text(x0 + 18, 574, text="可以連跳：一路跳到想停的洞再放。\n跳過誰的彈珠都可以。", anchor="nw",
                        fill="#8d6e63", font=(FONT, self.fs(9.5)), width=(x1 - x0 - 30))
 
     def _last_words(self) -> str:

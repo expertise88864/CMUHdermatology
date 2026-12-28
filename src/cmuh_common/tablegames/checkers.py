@@ -9,6 +9,7 @@
   - 最先把 10 顆全部送進對面三角區的人獲勝。
   - 防堵規則：對面三角區的 10 個洞都被佔滿，而且裡面至少有一顆是你的，也算你到家（對手故意留子堵你沒有用）。
   - 每人走滿 150 步還沒有人到家，算和局。
+  - 短局：每人只有 6 顆，從最裡面的三排出發，6 顆都走進對面三角區（哪個洞都可以）就贏，步數大約是平常的七成。
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ LEVELS = {"easy": "簡單", "normal": "普通", "hard": "困難"}
 EASY_PICKS = 10                                   # 簡單：最好的這幾步裡隨便挑
 PLAN, PLAN_WIDE = 3, 5                            # 困難：連自己接下來的三步一起想，每一步留最好的幾種
 MAX_TURNS = 150                                   # 每人最多幾步
+FULL, SHORT = 10, 6                               # 每人幾顆
 DIRS = ((1, -1, 0), (1, 0, -1), (0, 1, -1), (-1, 1, 0), (-1, 0, 1), (0, -1, 1))
 
 # 立方座標 (x, y, z),x + y + z = 0。兩個大三角形(各 91 洞)疊成六角星:121 洞。
@@ -90,20 +92,26 @@ def all_moves(board: list, seat: int) -> list:
 
 
 class Game:
-    def __init__(self, n_players: int = 2, level: str = "normal", rng: Optional[random.Random] = None) -> None:
-        if n_players not in SEATS:
-            raise ValueError(n_players)
+    def __init__(self, n_players: int = 2, level: str = "normal", rng: Optional[random.Random] = None, each: int = FULL) -> None:
+        if n_players not in SEATS or each not in (FULL, SHORT):
+            raise ValueError(n_players, each)
         self.rng = rng or random.Random()
         self.level = level if level in LEVELS else "normal"
         self.players = [Player(k, home, COLORS[k], k == 0) for k, home in enumerate(SEATS[n_players])]
         self.board = [-1] * len(CELLS)
         for p in self.players:
             for i in CORNERS[p.home]:
-                self.board[i] = p.seat
+                if each == FULL or p.progress(i) < -5:       # 短局：最裡面三排，1＋2＋3 顆
+                    self.board[i] = p.seat
         self.turn = 0
         self.history: list = []                  # (座位, 起點, 終點, 路徑)
         self.winner: Optional[int] = None
         self.drawn = False
+
+    @property
+    def each(self) -> int:
+        """這一局每人幾顆；彈珠不會變少，數盤上的就知道，不必另外存。"""
+        return FULL if self.board.count(0) > SHORT else SHORT
 
     @property
     def over(self) -> bool:
@@ -115,6 +123,8 @@ class Game:
 
     def finished(self, seat: int) -> bool:
         p = self.players[seat]
+        if self.arrived(seat) >= self.each:
+            return True
         full = all(self.board[i] >= 0 for i in p.target)
         return full and any(self.board[i] == seat for i in p.target)
 
@@ -202,7 +212,7 @@ class Game:
         scored = self._ranked(seat, back=True)
         if not scored:
             return None
-        if level == "easy" and self.arrived(seat) < 7:   # 簡單:快到家時照普通收尾(不拖成和局)
+        if level == "easy" and self.arrived(seat) < self.each - 3:   # 簡單:快到家時照普通收尾(不拖成和局)
             return self.rng.choice(scored[:EASY_PICKS])[1:]
         if level == "hard":
             scored = sorted(((self._planned(seat, row, PLAN), *row[1:]) for row in scored[:PLAN_WIDE * 2]), key=lambda t: -t[0])

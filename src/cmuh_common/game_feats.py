@@ -99,7 +99,7 @@ FEATS = (
     Feat("checkers_three", "checkers", "以一敵二", "贏過兩位電腦", _when(lambda w: w.n_players == 3)),
     Feat("checkers_hard", "checkers", "跳躍大師", "贏過「普通」以上，不用提示", _when(lambda w: w.level in ("normal", "hard") and not w.hinted)),
     Feat("sudoku_win", "sudoku", "數字有序", "完成一題，不用提示", _when(lambda w: not w.game.hinted)),
-    Feat("sudoku_hard", "sudoku", "燒腦", "完成「困難」，不用提示", _when(lambda w: w.mode == "hard" and not w.game.hinted)),
+    Feat("sudoku_hard", "sudoku", "燒腦", "完成「困難」，不用提示", _when(lambda w: w.level == "hard" and not w.game.hinted)),
     Feat("nonogram_win", "nonogram", "看出來了", "完成一題，不用提示", _when(lambda w: not w.game.hinted)),
     Feat("nonogram_big", "nonogram", "大畫家", "完成 15×15，不用提示", _when(lambda w: w.game.w == 15 and not w.game.hinted)),
     Feat("nonogram_mural", "nonogram", "壁畫家", "拼好一張大圖", _when(lambda w: w.mural is not None and not w.mural.missing(w.store.pictures("nonogram")))),
