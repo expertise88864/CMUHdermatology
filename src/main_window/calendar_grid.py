@@ -109,6 +109,7 @@ class CalendarGridMixin:
         alert_frequency: Any
         all_doctors_data: dict
         doctors_list: Any
+        my_name: str
         notebook: Any
         root: Any
         week_choice: WeekChoice
@@ -256,7 +257,7 @@ class CalendarGridMixin:
 
     def _create_calendar_view(self, parent):
         view = CalendarView(parent, scale=self.ui_font_scale, on_pick=self._pick_doctor,
-                            doctors=lambda: in_order(self.doctors_list))
+                            doctors=lambda: in_order(self.doctors_list), mine=lambda: self.my_name)
         view.pick(getattr(self, "_picked_doctor", ""))
         view.pack(fill="both", expand=True)
         return view

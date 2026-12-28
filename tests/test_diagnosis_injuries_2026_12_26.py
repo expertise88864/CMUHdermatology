@@ -90,7 +90,7 @@ def test_a_clear_injury_is_ticked(reader, plan, codes):
     ("snake bite, right foot", "T63.001A S91.351A"), ("蜂螫 右手", "T63.441A T63.461A T63.451A"),       # 有沒有毒、哪一種蜂
     ("傷口 右小腿", "S81.801A"), ("外傷 左手", "S61.402A S60.222A"), ("hematoma, forehead", "S00.83XA"),   # 說得籠統
     ("2nd degree burn, SSD cream", "T30.0"), ("chemical burn", "T30.4"), ("左小腿壓傷", "S87.82XA L89.90"), ("sea urchin sting, R foot", "T63.691A"),
-    ("s/p laceration repair, right hand", "S61.411A"), ("foreign body, right sole", "S90.851A"),
+    ("s/p laceration repair, right hand", "S61.411D"), ("foreign body, right sole", "S90.851A"),
 ])
 def test_an_unclear_injury_is_asked(reader, plan, codes):
     ticked, asked = _read(reader, plan)
@@ -105,7 +105,7 @@ def test_an_unclear_injury_is_asked(reader, plan, codes):
     ("", "", "s/p punch biopsy L leg, open wound care", ""), ("", "", "s/p excision, open wound, back", ""), ("雷射後傷口", "", "post laser wound, face, fucidin", ""), ("", "", "Epidermal cyst s/p I&D, open wound packing, back", "L72.0"),
     ("機器壓傷", "", "crushing injury of right hand", "S67.21XA"),
     # 不是外傷的代碼
-    ("", "", "cat scratch disease", "A28.1"), ("", "", "sunburn, face", "L55.9"), ("", "", "burning sensation, both feet", ""), ("", "", "corneal abrasion, right eye", ""), ("", "", "Achilles tendon laceration", ""),
+    ("", "", "cat scratch disease", "A28.1"), ("", "", "sunburn, face", "L55.9"), ("", "", "burning sensation, both feet", ""), ("", "", "corneal abrasion, right eye", "S05.01XA"), ("", "", "Achilles tendon laceration", ""),
     ("", "", "postoperative hematoma, scalp", ""), ("", "", "wound care, left foot", ""), ("", "", "pressure injury, sacrum, stage 2", "L89.152"), ("", "", "no laceration", ""),
     ("", "", "eczema, avoid scratch", "L30.9"), ("", "", "eczema\nP: avoid insect bite, burn care", "L30.9"), ("", "", "prurigo nodularis with excoriation, both legs", "L28.1"),
     # 病史、徵候裡順便提到的

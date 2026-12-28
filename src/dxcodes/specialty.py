@@ -14,7 +14,8 @@ from . import catalog, general
 
 GENERAL, SKIN = "通用", "皮膚科"
 _SECTIONS = tuple(section for section in general.CHAPTER[1] if section.name not in ("骨折與外傷", "症狀", "檢查與狀態"))
-NAMES = (GENERAL, SKIN, *(section.name for section in _SECTIONS))
+EMERGENCY = "急診"                                             # 沒有自己的縮寫；外傷都算第一次來（第七碼 A）
+NAMES = (GENERAL, SKIN, *(section.name for section in _SECTIONS), EMERGENCY)
 DEFAULT = (GENERAL, SKIN)
 
 #: 皮膚科的代碼（紅斑性狼瘡、類風濕這類全身性的病也會在皮膚科看，另外列在 catalog.SHORT）

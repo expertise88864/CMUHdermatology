@@ -31,6 +31,7 @@ from main_window.order_menu import OrderList
 GENERAL, ORDERS, DOCTORS, ALERTS, CHECKS, LOG, ABOUT = "一般", "F4 醫令", "醫師名單", "止掛提醒", "系統檢查", "系統日誌", "版本與更新"
 
 #: 存檔時會一起寫入的主視窗變數
+NOBODY = "不標"                 # 「我是哪一位」沒有選
 _SAVED_VARIABLES = ("quick_text_f8_var", "ui_font_scale_var")
 
 
@@ -44,6 +45,8 @@ def _value(var: tk.Variable) -> object:
 
 class SettingsPageMixin:
     """由主程式的 `AutomationApp` 繼承。"""
+
+    my_name: str = ""           # 「我是哪一位」；空的是不標
 
     if TYPE_CHECKING:        # 向主視窗借用的東西
         _doctor_data_lock: Any
@@ -156,6 +159,9 @@ class SettingsPageMixin:
         tree.bind("<Delete>", lambda _e: self._delete_doctor())
         tree.pack(fill="x")
         self.refresh_doctors_treeview()
+        self._my_name_box = ttk.Combobox(self._settings_frames[DOCTORS], state="readonly", width=14, postcommand=self._list_names)
+        self._my_name_box.set(self.my_name or NOBODY)
+        self._my_name_box.bind("<<ComboboxSelected>>", lambda _e: self._my_name_chosen())
         self._doctor_lists = doctor_lists.load()            # 已存檔的；下面兩個是畫面上的
         self._department, self._other_lists = self._doctor_lists.department, dict(self._doctor_lists.others)
 
@@ -213,6 +219,7 @@ class SettingsPageMixin:
             "mails": self.alert_mails.value(),
             "orders": self.order_list.value(),
             "department": self._department,
+            "mine": self._my_name(),
             "other_departments": {name: list(rows) for name, rows in self._other_lists.items()},
         }
 
@@ -253,6 +260,7 @@ class SettingsPageMixin:
         self._fit_doctors()
         self._department, self._other_lists = before["department"], dict(self._doctor_lists.others)
         self._show_department()
+        self._my_name_box.set(before["mine"] or NOBODY)
         self.alert_mails.set(before["mails"])
         self.order_list.set(before["orders"])
         self._show_settings_changes()
@@ -351,6 +359,9 @@ class SettingsPageMixin:
         ttk.Button(line, text="刪除選取的醫師", command=self._delete_doctor).pack(side="right")
         self._doctors_box.pack(fill="x")
 
+        section(page, "我是哪一位", "總覽裡，這位醫師的名字下面會有一條線，自己的診比較好找。大家共用的電腦選「不標」就好。")
+        self._my_name_box.pack(anchor="w")
+
         section(page, "住院醫師", "值班表上的 R1–R4 會換成這裡的姓名。")
         line = ttk.Frame(page)
         line.pack(fill="x")
@@ -358,6 +369,19 @@ class SettingsPageMixin:
             ttk.Label(line, text=key, padding=0).grid(row=0, column=column * 2, padx=(0 if column == 0 else 18, 6))
             ttk.Entry(line, textvariable=entry["name_var"], width=9).grid(row=0, column=column * 2 + 1, sticky="ew")
             line.columnconfigure(column * 2 + 1, weight=1)
+
+    def _my_name(self) -> str:
+        chosen = self._my_name_box.get()
+        return "" if chosen == NOBODY else chosen
+
+    def _my_name_chosen(self) -> None:
+        self._my_name_box.selection_clear()
+        self._settings_edited()
+
+    def _list_names(self) -> None:
+        """選單照醫師名單；選過的那一位不在這一科的名單裡也留著。"""
+        names = dict.fromkeys(name for _code, name in self._doctor_rows())
+        self._my_name_box.configure(values=[NOBODY, *names, *([mine] if (mine := self._my_name()) and mine not in names else [])])
 
     # ── 換科別 ───────────────────────────────────────────────────────
     def _doctor_rows(self) -> list[tuple[str, str]]:

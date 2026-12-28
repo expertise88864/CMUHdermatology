@@ -29,7 +29,7 @@ def _sorted(reader, text, *more):
 
 def test_every_code_is_official_and_every_specialty_is_on_the_settings_page(book):
     assert shorthand.codes() <= set(book.codes)
-    assert set(shorthand.BY_SPECIALTY) == set(specialty.NAMES)
+    assert set(shorthand.BY_SPECIALTY) | {specialty.EMERGENCY} == set(specialty.NAMES)       # 急診沒有自己的縮寫，只管外傷算第幾次來
     assert sum(map(len, shorthand.BY_SPECIALTY.values())) > 350
 
 

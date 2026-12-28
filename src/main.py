@@ -6390,7 +6390,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         self.r_doctor_map = self.load_r_doctor_settings()
         self.doctors_list = self.load_doctors_settings()
-        self.shown_department = doctor_lists.load().department
+        lists = doctor_lists.load()
+        self.shown_department, self.my_name = lists.department, lists.mine
 
         self.notified_counts = defaultdict(int)
         self.alert_frequency = defaultdict(int)
@@ -9010,6 +9011,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 開機就發現並寄信,而不是等事故後翻帳本。延後 12s 避開啟動高峰;背景跑。
         self.root.after(12000, lambda: _submit_startup_background(
             "audit-health-startup", audit_health_check))
+
+        # 閒下來先準備判讀病歷的字典：更新後第一次按 F6 不必等。排在其他啟動工作之後
+        self.root.after(25000, self._prepare_diagnoses)
 
         # [P1-03] 開機也清一次保留期:每天重開程式的機器不會跑到 07:15 那個排程,
         # 只有排程就等於「這台機器永遠不清」。18s 排在稽核檢查之後,避開啟動高峰。

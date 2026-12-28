@@ -129,12 +129,14 @@ class CalendarView(tk.Canvas):
     """`show()` 給資料；尺寸改變時自己重畫。"""
 
     def __init__(self, parent: tk.Misc, scale: float = 1.0, on_pick: Callable[[str], None] | None = None,
-                 doctors: Callable[[], Sequence[str]] | None = None) -> None:
+                 doctors: Callable[[], Sequence[str]] | None = None, mine: Callable[[], str] | None = None) -> None:
         super().__init__(parent, background=theme.SURFACE, highlightthickness=0, borderwidth=0)
         self._fonts = theme.Fonts(self, scale)
         self._on_pick = on_pick or self.pick
         self._doctors = doctors                 # 全部醫師，照醫師清單的順序；沒給就不畫上方的姓名
         self._names: tuple[str, ...] = ()
+        self._whose = mine                      # 「我是哪一位」：名字下面畫一條線
+        self._mine = ""
         self._picked = ""
         self._hovered = ""
         self._hover_job: str | None = None
@@ -166,6 +168,9 @@ class CalendarView(tk.Canvas):
         names = tuple(dict.fromkeys(self._doctors())) if self._doctors else ()
         if names != self._names:
             self._names, same_frame = names, False
+        mine = self._whose() if self._whose else ""
+        if mine != self._mine:
+            self._mine, same_frame = mine, False
         self._draw(everything=not same_frame)
 
     def pick(self, doctor: str) -> None:
@@ -402,9 +407,12 @@ class CalendarView(tk.Canvas):
         page, f = self._page(), self._fonts
         size, row_h, col = page.size, page.row_h, page.col
         shown = rows if len(rows) <= page.rows else rows[:page.rows - 1]
+        own = next((row for row in rows[len(shown):] if row.doctor == self._mine), None) if shown else None
+        if own:                                                         # 自己的診不收進「還有 N 位」：換掉列出來的最後一位
+            shown = (*shown[:-1], own)
         for i, row in enumerate(shown):
             self._draw_row(x, y + f.px(3) + i * row_h, col, row_h, row, size, tag, f"{more_tag}_{i}")
-        if hidden := rows[len(shown):]:
+        if hidden := tuple(row for row in rows if row not in shown):
             top, edge = y + f.px(3) + len(shown) * row_h, min(f.px(5), page.gap // 2)
             self._cell(tag, (x - edge, top, x + col + edge, top + row_h - 1), theme.SURFACE,
                        frozenset(row.doctor for row in hidden), (tag, more_tag))      # 沒列出來的醫師被指到，這裡也要亮
@@ -493,6 +501,10 @@ class CalendarView(tk.Canvas):
             note = ""                       # 連姓名旁邊都放不下：人數自己變成標籤，或只留警示色
         self.create_text(x, middle, text=row.name, anchor="w", font=name_font, tags=tag,
                          fill=theme.TODAY if kind == "running" else theme.INK if strong else theme.QUIET)
+        if row.doctor == self._mine:
+            low = middle + name_font.metrics("linespace") // 2 - f.px(1)
+            self.create_line(x, low, x + name_font.measure(row.name), low, width=max(1, f.px(1.5)), tags=tag,
+                             fill=theme.INK if strong else theme.QUIET)
         self._text(place_x, middle, place, size - 1, theme.FADED, number=True, tags=tag)
         if tight and label:
             self._tag(right, middle, number, tag_size, label, tag)

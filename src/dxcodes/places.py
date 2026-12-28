@@ -14,7 +14,7 @@ _ORGANS = (("lungs?|bronchus|肺", "C34.90"), ("larynx|laryngeal|glottis|喉", "
            ("tongue|舌", "C02.9"), ("bucca|buccal(?: mucosa)?|頰黏膜", "C06.0"), ("gingiva|gingival|gums?|牙齦", "C03.9"), ("oral(?: cavity)?|mouth|口腔", "C06.9"), ("hypopharynx|hypopharyngeal|下咽", "C13.9"),
            ("oropharynx|oropharyngeal|口咽", "C10.9"), ("nasopharynx|nasopharyngeal|鼻咽", "C11.9"), ("tonsils?|扁桃腺", "C09.9"), ("bladder|膀胱", "C67.9"))
 _ORGAN = "|".join(f"(?P<o{n}>{names})" for n, (names, _code) in enumerate(_ORGANS))
-_ORGAN_AFTER = re.compile(rf"[\s,，(]*(?:(?:of|at|in|over|on)\s+)?(?:the\s+)?(?:left\s+|right\s+|upper\s+|lower\s+)?(?:{_ORGAN})(?![a-z])(?!\s*(?:met|轉移|node|lymph))(?=\s*(?:$|[,，、;；.。()（）/+\-?？]|ca\b|cancer|carcinoma|primary|s/p|st(?:age|\.)|c?T\d|\d|癌|腫瘤|原發|第)|(?<=[一-鿿]))", re.I)
+_ORGAN_AFTER = re.compile(rf"[\s,，(]*(?:(?:of|at|in|over|on)\s+)?(?:the\s+)?(?:(?:(?:left|right|[lr]['’]?t|[lr]|bilateral|upper|lower|middle|anterior|posterior|lateral)(?![a-z'’])\.?|[左右雙])\s*){{0,3}}(?:lobe\s+(?:of\s+)?(?:the\s+)?)?(?:{_ORGAN})(?![a-z])(?!\s*(?:met|轉移|node|lymph))(?=\s*(?:$|[,，、;；.。()（）/+\-?？]|ca\b|cancer|carcinoma|primary|s/p|(?:with|w/|under|post|status)(?![a-z])|st(?:age|\.)|c?T\d|\d|癌|腫瘤|原發|第)|(?<=[一-鿿]))", re.I)
 _ORGAN_BEFORE = re.compile(rf"(?<![A-Za-z])(?:{_ORGAN})\s*$", re.I)
 ORGAN_CODES = tuple(code for _names, code in _ORGANS)
 
@@ -56,7 +56,11 @@ def by_site(code: str, text: str) -> str:
     return (_by_sites(code, text) or [code])[0]
 
 
+_NOT_THERE = re.compile(r"\b(?:no|not|without|w/o|denied)\s[^,，;；]*", re.I)
+
+
 def _by_sites(code: str, text: str) -> list[str]:
+    text = _NOT_THERE.sub("", text) if code in _PLACES else text        # 「acute pancreatitis, no gallstone」
     hits = [new for new, names in _PLACES.get(code, ()) if names.search(text)]
     return hits[:1] if hits[:1] == ["B35.1"] or code[0] in "CD" else hits
 
@@ -88,14 +92,36 @@ def eyelid(code: str, text: str) -> str:
     return f"{base}{3 * (side - 1) + part + 1}"
 
 
+#: 病歷上的部位說法 → 部位表認得的字。官方名稱用不到，所以不放在 `sites`
+_ALSO_CALLED = tuple((re.compile(rf"\b(?:{old})\b", re.I), new) for old, new in (
+    (r"naso-?labial(?: (?:folds?|grooves?|creases?|areas?))?|malar(?: (?:areas?|regions?|eminences?|prominences?))?|zygoma(?:tic)?(?: (?:areas?|regions?|arch|bone))?|pre-?auricular(?: (?:areas?|regions?))?", "cheek"),
+    (r"glabellar?(?: (?:area|region))?", "forehead"), (r"jaw ?lines?|mandible|mandibular (?:area|region|angle)", "chin"), (r"columella|philtrum(?= of nose)|alar? (?:groove|crease|rim)s?|alar?(?= (?:base|area))|nostrils?", "nose"),
+    (r"(?:post|retro)-?auricular(?: (?:area|region|fold|sulcus))?|(?:anti-?)?helix|(?:anti-?)?tragus|conchal? bowl|(?<!nasal )concha|ear ?lobules?", "ear"), (r"occipital(?: (?:area|region|scalp))?|hairline", "scalp"),
+    (r"flanks?", "abdomen"), (r"(?:pre-?)?sternal (?:area|region)|sternum|inter-?mammary(?: (?:area|fold))?", "chest"), (r"(?:infra|inter)-?scapular(?: (?:area|region))?|waist", "upper back"),
+    (r"axillary (?:folds?|area|region|vault)|armpits?", "axilla"), (r"popliteal (?:fossae?|areas?|spaces?|regions?)", "knee"), (r"(?:ante-?)?cubital fossae?", "elbow"), (r"pre-?tibial (?:areas?|regions?|skin)", "shin"),
+    (r"(?:greater )?trochanter(?:s|ic (?:area|region))?", "hip"), (r"finger ?tips?|finger ?webs?", "finger"), (r"toe ?webs?", "toe"), (r"sub-?mandibular (?:area|region)|sub-?mental (?:area|region)", "neck"),
+    # 部位表只認後面沒有別的字的 shoulder；「right shoulder BCC」說的也是肩膀
+    (r"shoulder(?= (?!(?:adhesive|impingement|disloc\w*|fracture|sprain|strain|and|joint|pain|stiff\w*)\b))", "shoulder,")))
+
+
+def plain(text: str) -> str:
+    """部位的別名換成部位表認得的字。"""
+    for old, new in _ALSO_CALLED:
+        text = old.sub(new, text)
+    return text
+
+
 _SACRAL = re.compile(r"薦|尾骶|骶|\bsacr(?:um|al)\b|\bcoccy", re.I)
 _STAGED = re.compile(r"\bstage|\bst\.|\bgrade|第.[期級]", re.I)
 
 
 def pressure_ulcers(members: Sequence[Member], text: str) -> list[tuple[str, str]]:
     """「multiple pressure injuries: sacrum stage 4, left heel stage 2」：一處一個代碼（和說那一處的字）。"""
-    parts = [part for part in re.split(r"[,，、;；:：]|\band\b", text) if _STAGED.search(part) and (_SACRAL.search(part) or mentioned(part))]
-    return [(chosen("o", members, part), part) for part in parts] if len(parts) > 1 else []
+    for between in (r"[,，、;；:：]|\band\b", r"[;；]|\band\b"):                     # 第二種：「sacrum, stage 4 and left heel, stage 3」
+        parts = [part for part in re.split(between, text) if _STAGED.search(part) and (_SACRAL.search(part) or mentioned(part))]
+        if len(parts) > 1:
+            return [(chosen("o", members, part), part) for part in parts]
+    return []
 
 
 def other_sites(code: str, text: str) -> list[str]:
@@ -205,7 +231,7 @@ _NODES = re.compile(r"\b(?:(?:R|L|right|left)\s+)?(?:(?:inguinal|groin|axill\w+|
                     r"|\b(?:flaps?|grafts?|[SF]TSG)\s+from\b[^,，;；。]*|\bmet(?:s|astas[ie]s)\s+(?:to|in|at|over)\b[^,，;；。]*"
                     r"|[一-鿿]{0,6}(?:轉移|皮瓣|植皮|取皮)|(?:非|無|沒有|不是)[一-鿿]{1,4}", re.I)
 _LIDS = frozenset(("upper", "lower"))
-_FACE_PART = re.compile(r"cheek|eyebrow|眉|forehead|chin\b|temple|jaw|glabella|nasolabial|preauricular|頰|額|下巴|太陽穴|法令", re.I)
+_FACE_PART = re.compile(r"cheek|eyebrow|眉|forehead|chin\b|temple|jaw|glabella|nasolabial|preauricular|頰|額|下巴|太陽穴|法令|耳前|顴|眉心|眉間|下[頷頜]", re.I)
 #: 病歷上的說法 → 官方名稱用的字
 _SAME = tuple((re.compile(rf"\b{old}\b", re.I), new) for old, new in (("jaw", "chin"), ("nape", "neck"), ("facial", "face"), ("nipples?", "breast"), ("temples?", "forehead"), (r"peri-?anal\b(?! skin)", "anal skin")))
 _ONLY_IF_SAID = tuple((re.compile(name, re.I), re.compile(said, re.I)) for name, said in ((r"\bbreast\b", "breast|areola|乳"), (r"\banal\b", r"\ban(?:al|us)\b|肛"), (r"umbilicus", "umbilic|navel|臍")))
@@ -232,14 +258,24 @@ def chosen(key: str, members: Sequence[Member], clause: str) -> str:
     if member and re.search(r"\b(?:right|left)\b", member.english) and _BILATERAL.search(clause):     # 「雙腳」沒有兩側的代碼時，不能挑其中一邊
         code = _nearest(key, members, _BILATERAL.sub(" ", clause))
         member = next((m for m in members if m.code == code), None)
-    if member and "unspecified part" in member.english and _FACE_PART.search(clause):        # 臉頰、額頭、下巴是「臉部其他部位」，不是「未明示部位」
+    if member and "unspecified part" in member.english and _FACE_PART.search(plain(clause)):        # 臉頰、額頭、下巴是「臉部其他部位」，不是「未明示部位」
         other = re.sub(r"unspecified parts?", "other parts", member.english)
         return next((m.code for m in members if re.sub(r"other parts?", "other parts", m.english) == other), code)
     return code
 
 
 def _nearest(key: str, members: Sequence[Member], clause: str) -> str:
-    clause = re.sub("乳房外|乳頭(?=狀|瘤)", "", clause)                    # 是病名的一部分，不是部位
+    code = _nearest_named(key, members, clause)
+    if key == "o":                          # 部位表把上背和薦骨都算「背」、足跟和足背都算「腳」，壓瘡的代碼是分開的
+        if code[:6] == "L89.15" and not _SACRAL.search(clause):
+            return f"L89.1{_side(clause) % 9}{code[-1]}"
+        if code[:5] == "L89.6" and not _HEEL.search(clause):
+            return f"L89.89{code[-1]}"
+    return code
+
+
+def _nearest_named(key: str, members: Sequence[Member], clause: str) -> str:
+    clause = re.sub("乳房外|乳頭(?=狀|瘤)", "", plain(clause))             # 是病名的一部分，不是部位
     if key in "abcdefghijlmn" and mentioned(first := _NODES.sub("", clause)):     # 「melanoma L sole, LN mets L groin」：淋巴結、轉移、皮瓣在哪裡不是腫瘤的部位
         clause = first
     if key == "o" and _SACRAL.search(clause):
@@ -295,13 +331,13 @@ def only_places(text: str) -> bool:
     """只寫了部位，沒有別的字。"""
     if not mentioned(text):
         return False
-    rest = HAN.sub(lambda part: sites.without_words(words.clean(part[0])), sites.without_places(_ONLY_BACK.sub("upper back", text.lower())))
+    rest = HAN.sub(lambda part: sites.without_words(words.clean(part[0])), sites.without_places(_ONLY_BACK.sub("upper back", plain(text).lower())))
     return not re.search(r"[a-z\u4e00-\u9fff]", _NOT_PLACE_WORDS.sub(" ", rest))               # 「額頭皮瓣」「頸部轉移」「非頭皮」不是另一處
 
 
 def mentioned(text: str) -> bool:
     """這段文字有沒有寫部位。"""
-    lower = _ONLY_BACK.sub("upper back", text.lower())
+    lower = _ONLY_BACK.sub("upper back", plain(text).lower())
     return bool(sites.from_english(lower + " bilateral") or sites.from_english(re.sub(r"s\b", "", lower) + " bilateral")
                 or any(sites.from_word(words.clean(part[at:at + size]))[1] for part in HAN.findall(text) for size in range(1, 6) for at in range(len(part) - size + 1)))
 

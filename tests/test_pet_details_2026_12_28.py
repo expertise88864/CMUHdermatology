@@ -171,7 +171,7 @@ def test_each_nature_sits_and_looks_its_own_way_within_a_minute(make, clock):
         rows = [key[0] for key in _watch(ctl, view, clock, 50)]
         usual = [(r.pose, r.mood, r.gaze) for r in rows]
         seen[kind] = max(set(usual), key=usual.count)
-        assert len({(r.mood, r.tail, r.ears) for r in rows if r.mood not in ("normal", faces.BLINK, faces.HALF)}) >= 1, kind
+        assert len({(r.mood, r.tail, r.ears) for r in rows if r.tail or r.ears or r.mood not in ("normal", faces.BLINK, faces.HALF)}) >= 1, kind       # 害羞的有一種只動耳朵和尾巴
     assert len(set(seen.values())) == len(nature.BY_ID), seen
 
 

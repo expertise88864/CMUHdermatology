@@ -515,7 +515,7 @@ def test_five_are_ticked_beforehand_starting_with_what_was_there(monkeypatch, re
     app = App(reader)
     app._fill_diagnoses_now()
     rows, = app.asked
-    assert [(row.code, row.ticked) for row in rows] == [("L40.9", True), ("B07.9", True), ("I12.0", True), ("N18.6", True), ("E11.22", True),
+    assert [(row.code, row.ticked) for row in rows] == [("L40.9", True), ("B07.9", True), ("I12.0", True), ("E11.22", True), ("N18.6", True),
                                                        ("M10.9", False), ("J45.909", False)]
 
 
@@ -526,7 +526,7 @@ def test_names_of_rare_and_unknown_codes_do_not_break_the_list(reader):
 
 def test_what_was_not_ticked_is_replaced_before_empty_cells_are_used():
     now = [("L40.9", "696.1"), ("B07.9", "078.10"), ("L20.9", "691.8"), ("I10", "401.9"), ("", ""), ("", "")]
-    found = [SimpleNamespace(code=code, name="", text="", unsure=False, spare=False, problem=0, when="") for code in ("E11.9", "M10.9", "N18.6")]
+    found = [SimpleNamespace(code=code, name="", text="", unsure=False, spare=False, problem=0, when="", better=None, against="", plain=None) for code in ("E11.9", "M10.9", "N18.6")]
     rows = fill.options(now, found, lambda _code: "")
     assert fill.plan(now, _ticked(rows, [True, True, False, True, True, True, False])) == [(2, "E11.9"), (4, "M10.9")]
     assert fill.plan(now, _ticked(rows, [True, False, True, True, True, True, True])) == [(1, "E11.9"), (4, "M10.9"), (5, "N18.6")]
@@ -538,6 +538,16 @@ def test_problems_are_explained_and_reported_as_unfinished(monkeypatch, reader):
     hospital.main = 0
     assert app._fill_diagnoses_now() is False
     assert app.notices[0][0] == "沒有帶入診斷碼" and app.notices[0][2] == "warn"
+
+
+def test_an_unexpected_error_is_said_out_loud(monkeypatch, reader, caplog):
+    """人在醫院系統裡看不到主程式：不跳提示會以為沒按到。病歷的字不可以進紀錄。"""
+    Hospital(monkeypatch, texts=("HTN", "", ""))
+    app = App(reader)
+    monkeypatch.setattr(app, "_decide", lambda *_a: (_ for _ in ()).throw(ValueError("HTN 病歷原文")))
+    assert app._fill_diagnoses_now() is False
+    assert app.notices[-1][0] == "帶入診斷碼出了問題" and app.notices[-1][2] == "warn"
+    assert "ValueError" in caplog.text and "病歷原文" not in caplog.text
 
 
 def test_f12_is_passed_on_with_what_was_already_typed(monkeypatch, reader):

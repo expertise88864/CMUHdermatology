@@ -52,7 +52,7 @@ def test_codes_already_there_are_not_rewritten(read):
 
 
 @pytest.mark.parametrize("note", [
-    "A: HIV exposure", "TB contact", "CVA tenderness", "CVA knocking pain", "bad breath", "abdominal gas", "A: heat stroke", "A: chance fracture",
+    "A: HIV exposure", "CVA tenderness", "CVA knocking pain", "bad breath", "abdominal gas", "A: heat stroke", "A: chance fracture",
     "A: hypertension in pregnancy", "s/p hip fracture 2015", "A: 接觸疥瘡", "DM education", "HIV 衛教", "exposure to scabies", "A: laryngeal abscess",
 ])
 def test_nothing_is_listed_rather_than_another_disease(read, note):
@@ -63,7 +63,7 @@ def test_nothing_is_listed_rather_than_another_disease(read, note):
 @pytest.mark.parametrize("note, code", [
     ("A: gestational DM", "O24.419"), ("A: steroid induced DM", "E09.9"), ("A: paroxysmal afib", "I48.0"), ("PMH: afib", "I48.91"), ("A: PNH", "D59.5"),
     ("A: Still's disease", "M06.1"), ("A: Wilson's disease", "E83.01"), ("A: Hodgkin's lymphoma", "C81.90"), ("A: hairy cell leukemia", "C91.40"), ("A: gouty tophi", "M1A.9XX1"),
-    ("A: penile warts", "A63.0"), ("A: hip fracture", "S72.009A"), ("A: 3rd nerve palsy", "H49.00"), ("A: type II diabetes mellitus", "E11.9"),
+    ("A: penile warts", "A63.0"), ("A: L't hip fracture after fall today, admit", "S72.002A"), ("TB contact", "Z20.1"), ("A: 3rd nerve palsy", "H49.00"), ("A: type II diabetes mellitus", "E11.9"),
     ("A: larynx abscess", "J38.7"), ("A: scleredema", "M34.89"),
 ])
 def test_spellings_and_wrong_diseases_that_were_corrected(read, note, code):

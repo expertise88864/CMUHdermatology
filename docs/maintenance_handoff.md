@@ -518,6 +518,7 @@ HIS 基線、會診顯示與 maintain 降量是使用者後續另行指定的修
 | 稽核鏈 | `action_ledger.jsonl`、anchor 及輪替代檔成組保存；單獨留最新 JSONL 不能證明完整鏈。 |
 | 復原證據 | `.updater_commit.journal`、相應 `.bak`／交易備份、`.multiwrite.manifest.json` 與其備份一起保留，交由正式復原；不任意清除。 |
 | 總覽的科別與各科名單 | 目前顯示的名單仍是 `settings/doctors.json`；`settings/doctor_lists.json` 記選了哪一科，以及其他科改過的名單。內建名單在 `src/cmuh_common/doctor_directory_data.py`，由 `tools/doctor_directory/` 產生（更新方式見 `build.py` 開頭），不要手改。每月 1 號由使用者電腦的 Windows 工作排程器執行 `monthly.ps1` 下載門診表（院方網站不讓 AI 的程式讀取），之後 Claude 排程只讀下載好的檔案來更新；和上次一樣就不發佈，一次少太多會停下來。診間不存，隨人數即時查。 |
+| 我是哪一位 | 設定→醫師名單；存在 `settings/doctor_lists.json` 的 `mine`。總覽在這位醫師的名字下面畫一條線（`calendar_view._draw_row`），被收進「還有 N 位」時改成優先露出來；預設「不標」 |
 | 診斷碼快查的常用、釘選與縮寫科別 | `settings/diagnosis_codes.json`，只有代碼、次數、日期與科別；刪掉只會回到預設的常用清單和科別。只有快查會寫這個檔，主程式只讀。官方代碼的更新方式見 `tools/diagnosis_codes/build.py` 開頭。 |
 | 可重建快取 | `.deps_cache`（各程式的「套件已核對過」紀錄，見 `src/cmuh_common/deps_record.py`；刪掉只會讓下次啟動重新核對）、Python bytecode 可重新建立；不是寄送／打卡去重紀錄。抑制旗標與鎖檔不是業務去重解鎖工具，不以刪檔作為恢復手段。 |
 
@@ -799,3 +800,33 @@ python -m pytest -q tests/test_phototherapy_wrapped_history_2026_10_06.py tests/
 - 紀錄檔的「[速度]」：打開程式到準備好、第一次打開視窗、第一次打開每一頁各花多久。有人說慢時先看這幾行。
 - 教學排班（`roster/day_search.py`）：依序用三種找法，第一份幾秒內出來，之後在背景找更平均的；分數照原本的優先順序比，只會換成更好的。
   按「就用這一份」拿目前最好的；按「取消排班」什麼都不留；時間到了留最好的一份。最後一種找法和以前完全相同，不可改它的參數。
+
+## 診斷碼：會勾錯的先修（2026-12-28）
+
+- 原則：勾錯比沒勾糟。兩種讀法都說得通時兩個都列、都不先勾（治療過的癌症列 C 碼和 Z85；只寫 HIV 列 B20 和 Z21；只寫化膿不勾，有寫 I&D 才勾）。
+- r/o 後面的字不參與判斷前一個病的部位（`notes._RULE_OUT`）。中文的部位說法放 `sites.py`，英文別名放 `places._ALSO_CALLED`。
+- 「切片不支持」「未證實」是病歷寫沒有；「尚未證實」是還不確定。改 `phrases.py` 的否定字時，「not well controlled」「未見改善」「未確診前」不能變成否定。
+- 「SCC of lung」這類是器官的癌症，由 `places.inner_organ` 決定，再補左右和肺葉。
+- 搜尋猜中文錯字只改一個字，而且高低、左右、器官這些字（`search._FIXED`）不能改：「血糖過低」不可以猜成「血小板過低」。
+  只給搜尋用、寫在病歷裡不當成診斷的說法放 `search._SAID`。
+
+## 診斷碼：速度，和換年度清單（2026-12-28）
+
+- 搜尋用 `dxcodes/lookup.py` 的索引（字 → 哪幾列），存在 `cache_dxcodes.bin` 的搜尋那一段。改索引或 `Search._codes`、`_latin`、`_chinese`、`_site` 時，
+  答案要和逐列看完全相同（`test_diagnosis_lookup_2026_12_28.py` 裡有逐列看的寫法）。`_one` 回傳的內容會被記住，不可以改。
+- 沒有快取檔時，判讀和選擇視窗會同時要資料：`saved._MAKING` 讓它只整理一次，後來的等檔案好了再讀。
+- 開程式 25 秒後先把判讀的字典準備好（`_prepare_diagnoses`），平常多占約 50 MB（使用者定案）。整本代碼照舊 10 分鐘沒用就放掉，視窗裡的搜尋也一起放。
+- F6 遇到沒料到的錯誤會跳提示。紀錄只寫錯誤種類和行號，不寫訊息，因為訊息可能有病歷的字。
+- **換官方年度清單、或加病名之後**：執行 `python tools/diagnosis_codes/check.py`，一次列出官方已經沒有（或分得更細）的代碼，和兩張表對不上的病名。
+  測試不過就不能發佈。確認是故意的不一致，用 `--agree` 記進 `agreed.txt`；裡面原有的 67 個還沒逐條確認，不要當成都對。
+
+## 診斷碼：其他科別（2026-12-29）
+
+- 沒勾皮膚科時才用的規則都寫 `specialty.SKIN not in ticked`。皮膚科的結果不能因為別科的規則改變：改完一定要跑 `test_diagnosis_meanings_2026_12_25.py` 和 `test_diagnosis_accuracy_2026_12_23.py`。
+- 左右、上下眼瞼直接用病歷寫的那一個代碼；類型、嚴重度、合併某某在皮膚科只出現「建議改成…」，醫師按了才換（`better.py`）。
+- 其他科：同一句診斷寫明的型別、輕重（「MDD, moderate」）直接換成那個代碼，視窗有「改回…」（`better.DIRECT`、`Finding.plain`）；和別的病合成的仍然只建議，糖尿病、外傷、皮膚科不受影響。使用者 2026-12-29 定案。
+- 已經切掉的病（膽結石切除後、換過關節）列出來不勾，改勾回診的理由；預定要開的刀不算開過（`aftercare._CURES`）。
+- 同一類的兩個病各自寫成診斷欄的一項，兩個都勾；一項裡寫兩種說法，照舊只勾第一個。
+- 新增一種寫法：先查官方英文索引，把索引條目寫在 `stated._ROWS` 那一行後面，再在 `tests/test_diagnosis_departments_2026_12_29.py` 加一句自己編的例句。例句不能用真的病歷。
+- 牙科的句子由 `teeth.py` 先換成正式說法（`DENTAL` 認得出是牙科的行才動），再由 `teeth.settle` 看整份病歷決定蛀牙的面和深度。牙科目前歸在「耳鼻喉」，整形外科歸在「骨科與復健」（`department.py`）。
+- 一科要先考過才放進 `department.OPEN`：考題由沒看過程式的人出，勾錯不超過 3%。考題看過就不能再當成績，要重出。

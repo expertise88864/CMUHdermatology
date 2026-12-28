@@ -29,7 +29,7 @@ _ENGLISH = tuple((re.compile(rf"\b(?:{pattern})\b"), names.split()) for pattern,
     (r"axillae?", "axilla"), (r"scapular region", "shoulder"),
     (r"upper arm", "upperarm"), (r"forearm", "forearm"), (r"elbow", "elbow"), (r"wrist", "wrist"),
     (r"(?:ring |index |middle |little )?fingers?(?: \(nail\))?|thumb(?: \(nail\))?", "finger"),
-    (r"hand|palm", "hand"), (r"shoulder(?! )", "shoulder"),
+    (r"hand|palm", "hand"), (r"shoulder(?! (?!bilateral))", "shoulder"),
     (r"upper (?:limb|extremity)|arm", _ARM),
     (r"lower leg|calf|shanks?|shins?", "lowerleg"), (r"thigh", "thigh"), (r"knee", "knee"), (r"ankle|(?:medial |lateral )?malleol(?:us|i|ar)", "ankle"),
     (r"hallux|big toe|(?:great |lesser )?toes?(?: \(nail\))?(?:\(s\))?", "toe"), (r"foot|heel|midfoot|sole", "foot"), (r"hip", "hip"),
@@ -107,7 +107,9 @@ _CHINESE = {
     "肘": "elbow", "前臂": "forearm", "手腕": "wrist", "腕": "wrist", "手掌": "hand", "手背": "hand", "手": "hand finger wrist",
     "手指": "finger", "指頭": "finger", "拇指": "finger", "手臂": "upperarm elbow forearm", "上肢": _ARM,
     "髖": "hip", "大腿": "thigh", "膝蓋": "knee", "膝": "knee", "小腿": "lowerleg", "足踝": "ankle", "足": "foot toe ankle",
-    "足趾": "toe", "趾": "toe", "足跟": "foot", "足底": "foot", "足背": "foot", "足掌": "foot", "腿": "thigh knee lowerleg", "下肢": _LEG,
+    "顴骨": "face", "法令紋": "face", "耳前": "face", "下頷": "face", "下頜": "face", "眉毛": "face", "眉心": "forehead", "眉間": "forehead", "太陽穴": "forehead", "人中": "lip",
+    "眼周": "eyelid", "眼角": "eyelid", "眼尾": "eyelid", "後腦勺": "scalp", "枕部": "scalp", "虎口": "hand", "手心": "hand", "小指": "finger", "指縫": "finger", "膕窩": "knee", "膝窩": "knee", "胯下": "groin",
+    "足小指": "toe", "足心": "foot", "趾縫": "toe", "足趾": "toe", "趾": "toe", "足跟": "foot", "足底": "foot", "足背": "foot", "足掌": "foot", "腿": "thigh knee lowerleg", "下肢": _LEG,
 }
 _WORD = re.compile("(右|左|雙)?(" + "|".join(sorted(_CHINESE, key=len, reverse=True)) + ")(?:部|子)?")
 

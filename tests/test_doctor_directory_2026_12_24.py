@@ -47,13 +47,13 @@ def test_schedule_reads_naturally():
 
 def test_the_department_file(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor_lists, "get_conf_path", lambda name: str(tmp_path / name))
-    assert doctor_lists.load() == ("皮膚科", {}, True)
-    lists = doctor_lists.Lists("骨科部", {"皮膚科": [("D1", "王小明"), ("100234", "陳大文")]})
+    assert doctor_lists.load() == doctor_lists.Lists("皮膚科", {})
+    lists = doctor_lists.Lists("骨科部", {"皮膚科": [("D1", "王小明"), ("100234", "陳大文")]}, mine="王小明")
     path, content = doctor_lists.write(lists)
     Path(path).write_text(json.dumps(content), encoding="utf-8")
     assert doctor_lists.load() == lists
-    Path(path).write_text('{"department": 5, "others": {"皮膚科": "x", "眼科": [["D1"], 3]}}', encoding="utf-8")
-    assert doctor_lists.load() == ("皮膚科", {}, True)
+    Path(path).write_text('{"department": 5, "mine": 7, "others": {"皮膚科": "x", "眼科": [["D1"], 3]}}', encoding="utf-8")
+    assert doctor_lists.load() == doctor_lists.Lists("皮膚科", {})
 
 
 @pytest.fixture

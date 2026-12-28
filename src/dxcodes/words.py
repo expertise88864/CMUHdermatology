@@ -54,6 +54,8 @@ _IRREGULAR = {"nevi": "nevus", "emboli": "embolus", "thrombi": "thrombus", "calc
 @lru_cache(maxsize=1 << 17)
 def root(word: str) -> str:
     """英文字的單數、美式寫法；只用來比對，不必是真的字。"""
+    if word in ("aed", "aeds"):             # 抗癲癇藥；不可以變成 EDS（Ehlers-Danlos）
+        return "aed"
     word = word.replace("ae", "e").replace("oe", "e")
     if word in _IRREGULAR:
         return _IRREGULAR[word]

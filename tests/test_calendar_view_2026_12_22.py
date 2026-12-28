@@ -317,6 +317,26 @@ def test_more_lists_only_the_doctors_not_already_shown(tk_root, monkeypatch):
     assert [menu.entrycget(i, "label").split("　")[0] for i in range(menu.index("end") + 1)] == ["醫師3", "醫師4", "醫師5"]
 
 
+def test_my_own_clinics_have_a_line_and_are_never_folded_away(tk_root):
+    me = ["醫師1"]
+    tk_root.geometry("1000x640")
+    view = CalendarView(tk_root, mine=lambda: me[0])
+    view.place(x=0, y=0, width=1000, height=640)
+    tk_root.update_idletasks()
+    weeks = [("本週", tuple(Day(f"12/{21 + i}", "週一", sessions=(_doctors(6), (), ())) for i in range(6)))]
+
+    def lined():
+        view.show(weeks)
+        rows = [i for i in view.find_withtag("day0_0") if view.type(i) == "line" and any(t in view._people for t in view.gettags(i))]
+        return {view._people[t] for i in rows for t in view.gettags(i) if t in view._people}
+
+    assert lined() == {"醫師1"}
+    me[0] = "醫師5"                                                  # 換人馬上重畫；排在第六位的也要列出來
+    assert lined() == {"醫師5"} and _texts(view).count("醫師5") == 6 == _texts(view).count("還有 3 位")
+    me[0] = ""
+    assert lined() == set() and "醫師5" not in _texts(view)
+
+
 def test_a_picked_doctor_who_is_not_listed_still_marks_the_cell(tk_root):
     from cmuh_common import ui_theme
     view = _draw(tk_root, _doctors(6), 1000, 640)

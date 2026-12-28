@@ -8,7 +8,7 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import zip_longest
@@ -16,6 +16,7 @@ from itertools import zip_longest
 from . import catalog, general, places, shorthand, sites, specialty, words
 from . import names as reviewed
 from .book import Book, only_old, visit
+from .lookup import between
 from .notes import Reader
 
 _ICD10 = re.compile(r"[a-z]\d[0-9a-z]?(?:\.?[0-9a-z]{0,4})?")
@@ -29,14 +30,20 @@ _COLLAPSE = 4
 _UNSURE = re.compile(r"(?:^|(?<=[\s,;]))(?:r\s*/\s*o|rule out|susp(?:ect(?:ed)?)?\.?|favou?r|c/w|\d{1,2}[.)](?=\s))\s*:?\s+", re.I)
 _UNSURE_END = re.compile(r"\s*[?？]+\s*$")
 _SPACED = re.compile(r"\s*([A-Za-z])\s*(\d[0-9A-Za-z])\s*[., ]?\s*([0-9A-Za-z]{0,4})\s*")
-_PLAIN = {"燙傷": ("@A", "@B", "@C", "@D")}
+_PLAIN = {"燙傷": ("@A", "@B", "@C", "@D"), "肺積水": ("J81.0", "J90")}
 _COMMON = {name: n for n, name in enumerate(dict.fromkeys((*catalog.COMMON, *(
     name for _chapter, sections in catalog.CHAPTERS for section in sections for name in section.first.split()),
     *(name for names in catalog.ALIASES for name in names.split()), *general.COMMON,
     *(name for section in general.CHAPTER[1] for name in section.first.split()))))}
+_KEEP = 24                   # 記住最近幾個詞找到哪幾列
 _USUAL = frozenset(general.COMMON)
 _FIRST = frozenset(catalog.COMMON)
-_MEANS = {words.clean(name): code for code, names in general.MEANS.items() for name in names.split("、")} | catalog.MEANS
+#: 只給搜尋用的說法：高低、水腫這些是檢查結果或症狀，寫在病歷裡時不當成診斷
+_SAID = {"E16.2": "血糖過低", "R73.9": "血糖過高", "E87.1": "血鈉過低", "E87.0": "血鈉過高", "E87.6": "血鉀過低", "E87.5": "血鉀過高", "I95.9": "血壓過低", "R03.0": "血壓過高", "D75.839": "血小板過高、血小板增多",
+         "D72.829": "白血球過高", "D72.819": "白血球過低", "L29.9": "全身搔癢、全身癢", "R60.0": "足水腫、足腫、腿水腫、臉水腫、臉腫、手水腫", "E79.0": "尿酸過高、尿酸高", "E04.9": "大脖子", "Z48.02": "remove stitches、suture removal、stitch removal"}
+_MEANS = {words.clean(name): code for table in (_SAID, general.MEANS) for code, names in table.items() for name in names.split("、")} | catalog.MEANS
+#: 猜錯字時不能動的字：高低、左右、器官，差一個字就是別的病
+_FIXED = frozenset("高低左右上下急慢多少大小頭臉眼耳鼻口喉頸肩手腳足腿膝腰背胸腹心肺肝膽胃腸腎脾腦骨血尿水")
 
 
 @dataclass(frozen=True)
@@ -53,48 +60,77 @@ class Search:
     def __init__(self, book: Book, score: Callable[[str], float] = lambda _name: 0.0,
                  ticked: Callable[[], Iterable[str]] = lambda: specialty.DEFAULT, reader: Callable[[], Reader | None] = lambda: None) -> None:
         self._book, self._score, self._ticked, self._reader = book, score, ticked, reader
+        self._seen: dict[str, dict[int, int]] = {}          # 最近打過的詞：接著打時前面的詞不必重找
+        self._near: dict[str, str] = {}
+
+    def follow(self, score: Callable[[str], float], ticked: Callable[[], Iterable[str]], reader: Callable[[], Reader | None]) -> Search:
+        """同一本代碼繼續用，只換成最新的常用排序和科別。"""
+        self._score, self._ticked, self._reader = score, ticked, reader
+        return self
 
     # ── 一個詞對上哪些代碼 ──
     def _codes(self, token: str) -> dict[int, int]:
         plain, book = token.replace(".", ""), self._book
         found: dict[int, int] = {}
         if _ICD10.fullmatch(token):
-            found = {n: int(code != plain) for n, code in enumerate(book.plain) if code.startswith(plain)}
+            found = {n: int(book.plain[n] != plain) for n in range(*between(book.plain, plain))}
         if _ICD9.fullmatch(token):
-            start = " " + plain
-            for n, text in enumerate(book.old_text):
-                if start in text:
-                    found.setdefault(n, 0 if f"{start} " in text + " " else 1)
+            old: dict[int, int] = {}
+            for code, rows in book.lookup.olds.beginning(plain):
+                far = int(code != plain)
+                for n in rows:
+                    old[n] = min(far, old.get(n, 1))
+            for n in sorted(old):
+                found.setdefault(n, old[n])
         return found
 
     def _latin(self, token: str) -> dict[int, int]:
-        start, word, term = f" {token}", f" {token} ", f"| {token} |"
-        found = {n: 0 if term in text else 1 if word in text else 2
-                 for n, text in enumerate(self._book.latin_text) if start in text}
+        found: dict[int, int] = {}
+        for word, rows in self._book.lookup.words.beginning(token):
+            far = 1 if word == token else 2
+            for n in rows:
+                if found.get(n, 9) > far:
+                    found[n] = far
+        for n in self._book.lookup.terms.of(token):
+            found[n] = 0
         if len(token) < 4 and 0 in found.values():              # 「AD」是縮寫，不是 adult、addiction 的開頭
             return {n: far for n, far in found.items() if far < 2}
         return found
 
+    def _holding(self, token: str) -> Sequence[int]:
+        """名稱裡有這幾個字連在一起的列：先看最少見的那個字在哪裡。"""
+        rows = min((self._book.lookup.characters.of(one) for one in set(token)), key=len)
+        texts = self._book.chinese_text
+        return rows if len(token) == 1 else [n for n in rows if token in texts[n]]
+
     def _chinese(self, token: str) -> dict[int, int]:
-        term = f"|{token}|"
+        term, texts = f"|{token}|", self._book.chinese_text
         found = {}
-        for n, text in enumerate(self._book.chinese_text):
-            if token in text:
-                own = text[:text.index("||")] + "|"
-                found[n] = 0 if term in own else 1 if token in own else 4
+        for n in self._holding(token):
+            own = texts[n][:texts[n].index("||")] + "|"
+            found[n] = 0 if term in own else 1 if token in own else 4
         return found
 
     def _site(self, token: str, wanted: int, main: int) -> dict[int, int]:
         """名稱有寫部位的看部位（「右手」不會找到右手肘），沒寫的才看有沒有這個字。"""
-        found = {}
-        for n, (mask, text) in enumerate(zip(self._book.sites, self._book.chinese_text, strict=True)):
+        found: dict[int, int] = {}
+        named = frozenset(self._holding(token))
+        for mask, rows in self._book.lookup.masks.items():
             if mask & wanted:
-                found[n] = 2 if not mask & main else 0 if token in text else 1
-            elif not mask and token in text:
-                found[n] = 1
+                found |= {n: 2 if not mask & main else 0 if n in named else 1 for n in rows}
+            elif not mask:
+                found |= dict.fromkeys(named.intersection(rows), 1)
         return found
 
     def _one(self, token: str) -> dict[int, int]:
+        """最近打過的詞記著；回傳的內容不可以改。"""
+        if (found := self._seen.get(token)) is None:
+            if len(self._seen) >= _KEEP:
+                self._seen.clear()
+            found = self._seen[token] = self._look_up(token)
+        return found
+
+    def _look_up(self, token: str) -> dict[int, int]:
         if not "一" <= token[0] <= "鿿":
             found = self._codes(token)
             if len(token) > 2 and found:
@@ -204,6 +240,13 @@ class Search:
         return [w for w in latin if len(w) > 3], [w for w in chinese if 1 < len(w) < 13]
 
     def _similar(self, token: str) -> str:
+        if token not in self._near:
+            if len(self._near) >= _KEEP:
+                self._near.clear()
+            self._near[token] = self._corrected(token)
+        return self._near[token]
+
+    def _corrected(self, token: str) -> str:
         han = "一" <= token[0] <= "鿿"
         if len(token) < (2 if han else 4):
             return token
@@ -211,8 +254,17 @@ class Search:
             return next((w for w in self._vocabulary[False] if sorted(w) == sorted(token)), token)
         close = difflib.get_close_matches(token, self._vocabulary[han], 5, 0.6 if han else 0.75)      # 最像的在前面
         if han:
-            return min(close, key=lambda word: abs(len(word) - len(token))) if close else token
+            return next((word for word in close if self._one_slip(word, token)), token)
+        close = [word for word in close if ("hyper" in word) is ("hyper" in token) and ("hypo" in word) is ("hypo" in token)]
         return min(close, key=lambda word: word[0] != token[0]) if close else token         # 第一個字母通常不會打錯
+
+    @staticmethod
+    def _one_slip(word: str, token: str) -> bool:
+        """`token` 只比 `word` 多一個字、或只錯一個字，而且不是要緊的字：「血糖過低」不能猜成「血小板過低」。"""
+        if len(token) == len(word) + 1:
+            return any(token[:n] + token[n + 1:] == word and one not in _FIXED for n, one in enumerate(token))
+        wrong = [pair for pair in zip(word, token, strict=False) if pair[0] != pair[1]]
+        return len(token) == len(word) and len(wrong) == 1 and _FIXED.isdisjoint(wrong[0])
 
     def _unglued(self, token: str) -> str:
         """漏打空格的兩個字：「atopicdermatitis」。"""

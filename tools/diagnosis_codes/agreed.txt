@@ -1,0 +1,67 @@
+acute gastroenteritis: names.NAMES=A09、general.ALIASES=K52.9、general.MEANS=K52.9
+ad: catalog.ALIASES=L20、general.ALIASES=G30
+carcinoid: names.NAMES=D3A.00、general.ALIASES=C7A
+colles fracture: names.NAMES=S52.539A、names.NAMES=S52.539A、general.ALIASES=S52.509A、general.MEANS=S52.509A
+cradle cap: names.NAMES=L21.0、catalog.ALIASES=L21.1
+crc: catalog.SHORT=C18.9/C20/C19、general.ALIASES=C18、general.ALIASES=C20
+csu: catalog.ALIASES=L50.1、catalog.ALIASES=L50.8
+developmental delay: names.NAMES=R62.50、general.ALIASES=F88/F89
+dm: notes._IN_NOTES=E11.9、catalog.ALIASES=M33、catalog.ALIASES=E11.9、general.ALIASES=E11
+endometrioma: names.NAMES=N80.109、general.ALIASES=N80.1、general.ALIASES=N80.129、general.MEANS=N80.129
+enuresis: names.NAMES=R32、general.ALIASES=N39.44
+fibrous papule: names.MANY=D23.30/D22.30、general.ALIASES=D22.39、general.MEANS=D22.39
+giant cell tumor of bone: names.NAMES=D48.0、general.ALIASES=D16.9、general.MEANS=D16.9
+hypopigmentation: names.NAMES=L81.6、catalog.ALIASES=L81.6、general.ALIASES=L81.9、general.MEANS=L81.9
+ibd: catalog.SHORT=K50.90/K51.90、general.ALIASES=K50、general.ALIASES=K51
+ischemic colitis: general.ALIASES=K55.0、general.ALIASES=K55.9、general.MEANS=K55.9
+jia: names.NAMES=M08.90、general.ALIASES=M08、general.ALIASES=M08.00、general.MEANS=M08.00
+juvenile idiopathic arthritis: names.NAMES=M08.90、general.ALIASES=M08.00、general.MEANS=M08.00
+lcv: names.NAMES=M31.0、catalog.ALIASES=L95.8
+leukocytoclastic vasculitis: names.NAMES=M31.0、catalog.ALIASES=L95.8
+lipodermatosclerosis: names.NAMES=I83.10、catalog.ALIASES=M79.3
+menopause: names.NAMES=Z78.0、general.ALIASES=N95.1
+ms: general.ALIASES=G35、general.ALIASES=I05、general.MEANS=G35
+myocarditis: names.NAMES=I51.4、general.ALIASES=I40
+neurotic excoriation: names.NAMES=L98.1、catalog.ALIASES=F42.4
+old cva: names.NAMES=Z86.73、general.ALIASES=I69
+old stroke: names.NAMES=Z86.73、general.ALIASES=I69
+pg: catalog.SHORT=L88/L98.0、catalog.ALIASES=L88、catalog.ALIASES=L98.0
+photodermatitis: names.NAMES=L56.8、catalog.ALIASES=L56.9
+pregnancy: general.ALIASES=Z33.1、general.ALIASES=Z34
+ringworm: names.NAMES=B35.9、catalog.ALIASES=B35.4
+rsv: names.NAMES=B97.4、general.ALIASES=J12.1/J21.0
+scleredema: catalog.ALIASES=L98.5、general.ALIASES=M34.89、general.MEANS=M34.89
+sensorineural hearing loss: names.NAMES=H90.5、general.ALIASES=H90.3、general.MEANS=H90.3
+snhl: names.NAMES=H90.5、general.ALIASES=H90.3、general.ALIASES=H90.3、general.MEANS=H90.3
+stroke: catalog.ALIASES=I63.9、general.ALIASES=I63、general.ALIASES=I61、general.ALIASES=I63.9、general.MEANS=I63.9
+tmj disorder: names.NAMES=M26.609、general.ALIASES=M26.6、general.ALIASES=M26.629、general.MEANS=M26.629
+tricuspid regurgitation: names.NAMES=I07.1、general.ALIASES=I07.1/I36.1、general.ALIASES=I36.1、general.MEANS=I36.1
+三尖瓣逆流: names.NAMES=I07.1、general.ALIASES=I07.1/I36.1、general.ALIASES=I36.1、general.MEANS=I36.1
+乳痂: names.NAMES=L21.0、catalog.ALIASES=L21.1
+光敏皮膚炎: names.NAMES=L56.8、catalog.ALIASES=L56.9
+口腔潰瘍: catalog.ALIASES=K12.0、general.ALIASES=K12.1、general.MEANS=K12.1
+呼吸道融合病毒: names.NAMES=B97.4、general.ALIASES=J12.1/J21.0
+多毛: names.NAMES=L68.9、catalog.ALIASES=L68.0
+多汗症: notes._IN_NOTES=L74.519、catalog.ALIASES=L74.51/L74.52、catalog.ALIASES=R61、catalog.ALIASES=L74.519
+小痣: names.NAMES=D22.9、catalog.ALIASES=L81.4
+尿道炎: notes._IN_NOTES=N34.2、catalog.ALIASES=N39.0、general.ALIASES=N34
+急咽喉炎: names.NAMES=J06.0、general.ALIASES=J02.9、general.MEANS=J02.9
+感冒: names.NAMES=J00、catalog.ALIASES=J06.9、general.ALIASES=J00、general.ALIASES=J06.9
+感音聽力障礙: names.NAMES=H90.5、general.ALIASES=H90.3、general.MEANS=H90.3
+慢濕疹: names.NAMES=L30.9、catalog.ALIASES=L28.0、catalog.ALIASES=L30.9
+懷孕: general.ALIASES=Z33.1、general.ALIASES=Z34
+日光過敏: names.NAMES=L56.8、catalog.ALIASES=L56.4
+汗孔角化症: names.NAMES=Q82.8、catalog.ALIASES=L56.5、catalog.ALIASES=Q82.8
+洗腎: general.ALIASES=N18.6、general.ALIASES=Z99.2
+疝氣: names.NAMES=K46.9、general.ALIASES=K40、general.ALIASES=K46
+發展遲緩: names.NAMES=R62.50、general.ALIASES=F88/F89
+白血球破碎血管炎: names.NAMES=M31.0、catalog.ALIASES=L95.8
+睡眠呼吸中止症: names.NAMES=G47.30、general.ALIASES=G47.3、general.ALIASES=G47.33、general.MEANS=G47.33
+粉瘤: catalog.ALIASES=L72.0、catalog.ALIASES=L72.3
+缺血腸炎: general.ALIASES=K55.0、general.ALIASES=K55.9、general.MEANS=K55.9
+腎衰竭: general.ALIASES=N18、general.ALIASES=N19、general.MEANS=N19
+腸缺血: names.NAMES=K55.9、general.ALIASES=K55.0
+藥疹: catalog.ALIASES=L27.0、catalog.ALIASES=L27.1、catalog.ALIASES=L43.2、catalog.ALIASES=L51.1、catalog.ALIASES=L51.2、catalog.ALIASES=L51.3、catalog.ALIASES=D72.12
+退化關節炎: catalog.ALIASES=M17、general.ALIASES=M15/M16/M17/M18/M19、general.ALIASES=M19.90、general.MEANS=M19.90
+陳舊中風: names.NAMES=Z86.73、general.ALIASES=I69
+骨刺: names.NAMES=M25.70、general.ALIASES=M47

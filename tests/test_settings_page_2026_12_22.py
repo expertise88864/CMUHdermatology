@@ -424,6 +424,24 @@ def test_choosing_a_department_brings_in_all_its_doctors_after_saving(window):
     assert "儲存" not in window._department_note.cget("text")
 
 
+def test_which_doctor_i_am_is_saved_with_the_list(window):
+    box = window._my_name_box
+    window._list_names()
+    assert box.get() == "不標" and tuple(box.cget("values")) == ("不標", *(name for _code, name in window._doctor_rows()))
+    box.set("陳怡安")
+    window._my_name_chosen()
+    window.root.update_idletasks()
+    assert _changed(window) and window.my_name == ""                # 按「儲存」才會換
+    window._discard_settings_changes()
+    assert box.get() == "不標"
+    box.set("陳怡安")
+    window.save_all_settings()
+    assert window.my_name == "陳怡安" and window.written["doctor_lists.json"]["mine"] == "陳怡安" and not _changed(window)
+    _choose(window, "外科", "骨科部")
+    window._list_names()
+    assert box.get() == "陳怡安" == box.cget("values")[-1]            # 換到別科也記得
+
+
 def test_the_list_the_user_changed_comes_back(window):
     mine = window._doctor_rows()
     _choose(window, "外科", "骨科部")

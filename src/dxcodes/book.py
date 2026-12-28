@@ -7,6 +7,7 @@ from functools import cached_property
 from typing import Any, NamedTuple
 
 from . import catalog, general, tables, words
+from .lookup import Index, index
 
 
 class Old(NamedTuple):
@@ -43,7 +44,7 @@ class More(NamedTuple):
 
 class Book:
     #: 只有搜尋才用到的表；從本機檔案讀回來的（`saved.py`）等第一次搜尋才讀
-    FOR_SEARCH = ("aliases", "chinese_text", "latin_text", "plain", "old_text", "skin", "_terms", "terms", "by_term", "_more")
+    FOR_SEARCH = ("aliases", "chinese_text", "latin_text", "plain", "old_text", "skin", "_terms", "terms", "by_term", "_more", "lookup")
     later: Callable[[], dict[str, Any]] | None = None
 
     def __getattr__(self, name: str) -> Any:
@@ -114,12 +115,17 @@ class Book:
         from . import packed_more
         return [[More(name, tuple(codes.split()), not use) for name, codes, use in zip(*part, strict=True)] for part in tables.unpack(packed_more.DATA)]
 
+    @cached_property
+    def lookup(self) -> Index:
+        """哪個字在哪幾列：搜尋時不必每一列都看。"""
+        return index(self.latin_text, self.chinese_text, self.old_text, self.sites)
+
     def prepare(self) -> None:
         """第一次搜尋才會用到的表先準備好，打第一個字就不用等。"""
         if self.later is not None:
             vars(self).update(self.later())
             self.later = None
-        _ = self.by_term, self._more
+        _ = self.by_term, self._more, self.lookup
 
     @property
     def more_english(self) -> list[More]:

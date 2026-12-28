@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import array
 import hashlib
 import io
 import json
@@ -14,10 +15,16 @@ import os
 import pickle
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
+from .better import Again
+from .bones import Spine
 from .book import Book, More
+from .closer import Closer
+from .eyeent import Sides
+from .lookup import Index, Postings
 from .narrow import Narrower
 from .notes import Reader, _Entry
 from .places import Member
@@ -25,7 +32,10 @@ from .words import root
 
 NAME = "cache_dxcodes.bin"
 _MAGIC = b"CMUHDX1\n"
-_KINDS = {(kind.__module__, kind.__qualname__): kind for kind in (Narrower, More, _Entry, Member)}
+_KINDS = {(kind.__module__, kind.__qualname__): kind for kind in (Again, Sides, Spine, Closer, Narrower, More, _Entry, Member, Index, Postings)}
+_KINDS |= {("array", "array"): array.array, ("array", "_array_reconstructor"): array._array_reconstructor}      # type: ignore[attr-defined]
+#: 沒有檔案時只整理一次：判讀和選擇視窗會同時要，後來的等前面的整理好再讀檔
+_MAKING = threading.Lock()
 _READER, _BOOK, _SEARCH = "reader", "book", "search"
 
 
@@ -34,6 +44,15 @@ class _Loader(pickle.Unpickler):
         if kind := _KINDS.get((module, name)):
             return kind
         raise pickle.UnpicklingError(f"{module}.{name}")
+
+
+def _load(path: str, name: str, key: str) -> dict[str, Any] | None:
+    """檔案裡的這一段；沒有檔案、版本不同或內容不對時是 None。"""
+    try:
+        return _part(path, name, key)
+    except Exception as reason:
+        logging.info("[診斷碼] 不能用存好的資料（%s）", type(reason).__name__)
+        return None
 
 
 def _key() -> str:
@@ -98,32 +117,30 @@ def _fresh(path: str, key: str) -> tuple[Reader, Book]:
 def reader(folder: str) -> Reader:
     """判讀病歷用的字典。`folder`：放檔案的資料夾。"""
     path, key = os.path.join(folder, NAME), _key()
-    try:
-        made = Reader.__new__(Reader)
-        vars(made).update(_part(path, _READER, key))
-        return made
-    except Exception as reason:
-        logging.info("[診斷碼] 重新整理資料（%s）", type(reason).__name__)
-        return _fresh(path, key)[0]
+    if (state := _load(path, _READER, key)) is None:
+        with _MAKING:
+            if (state := _load(path, _READER, key)) is None:
+                return _fresh(path, key)[0]
+    made = Reader.__new__(Reader)
+    vars(made).update(state)
+    return made
 
 
 def book(folder: str) -> Book:
     """整本代碼；搜尋用的表等第一次搜尋才讀。"""
     path, key = os.path.join(folder, NAME), _key()
-    try:
-        made = Book.__new__(Book)
-        vars(made).update(_part(path, _BOOK, key))
-    except Exception as reason:
-        logging.info("[診斷碼] 重新整理資料（%s）", type(reason).__name__)
-        return _fresh(path, key)[1]
+    if (state := _load(path, _BOOK, key)) is None:
+        with _MAKING:
+            if (state := _load(path, _BOOK, key)) is None:
+                return _fresh(path, key)[1]
+    made = Book.__new__(Book)
+    vars(made).update(state)
 
     def later() -> dict[str, Any]:
-        try:
-            return _part(path, _SEARCH, key)
-        except Exception:
-            logging.info("[診斷碼] 搜尋的資料要重新整理")
+        if (tables := _load(path, _SEARCH, key)) is None:
             whole = _fresh(path, key)[1]
             return {name: vars(whole)[name] for name in Book.FOR_SEARCH}
+        return tables
 
     made.later = later
     return made

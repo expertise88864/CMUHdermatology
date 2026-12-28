@@ -35,13 +35,25 @@ def test_the_note_reader_finds_the_right_code(reader):
     for name in asked:
         reading = reader.sort_out("", f"A: {name}", today=TODAY)
         assert not reading.found and {one.code[:3] for one in reading.doubtful} == {"B18", "B19"}, name
+    either = ("HIV", "HIV infection")                                      # 沒寫有沒有症狀：B20、Z21 都列（使用者定案 2026-12-28）
+    for name in either:
+        reading = reader.sort_out("", f"A: {name}", today=TODAY)
+        assert not reading.found and {one.code for one in reading.doubtful} == {"B20", "Z21"}, name
+    both = {"新冠肺炎": ["U07.1", "J12.82"], "septic shock": ["A41.9", "R65.21"]}                # 官方規定兩個代碼一起寫
+    for name, pair in both.items():
+        assert [one.code for one in reader.read("", f"A: {name}", today=TODAY)] == pair, name
+    # 沒寫是剛受傷還是追蹤：第七碼 A、D 都列，不先勾
+    broken = ("hip fracture", "distal radius fracture", "ACL tear", "meniscus tear", "compartment syndrome", "nondisplaced fracture of left patella")
+    for name in broken:
+        reading = reader.sort_out("", f"A: {name}", today=TODAY)
+        assert not reading.found and [one.code[-1] for one in reading.doubtful] == ["A", "D"], name
     for name, codes in TERMS:
-        if name in asked:
+        if name in asked + either + tuple(both) + broken:
             continue
         found = [one.code for one in reader.read("", f"A: {name}", today=TODAY)]
         if len(found) != 1 or not found[0].startswith(codes):
             wrong.append((name, codes, found))
-    assert len(wrong) <= len(TERMS) * 0.01, wrong
+    assert len(wrong) <= len(TERMS) * 0.009, wrong
 
 
 @pytest.mark.parametrize("part", range(PARTS))

@@ -58,6 +58,12 @@ def _older_specialties() -> object:
     return saved.get("diagnosis_specialties") if isinstance(saved, dict) else None
 
 
+def _department() -> str:
+    """主程式現在設定的科別。"""
+    from cmuh_common import doctor_lists
+    return doctor_lists.load().department
+
+
 def main() -> int:
     from cmuh_common.logging_setup import setup_logging
     from cmuh_common.paths import get_conf_path, get_log_path, get_settings_dir
@@ -78,7 +84,7 @@ def main() -> int:
     except (OSError, tk.TclError):
         logging.debug("套用視窗圖示失敗", exc_info=True)
     try:
-        DiagnosisWindow(window, Usage(get_conf_path("diagnosis_codes.json"), older=_older_specialties()), copy_text,
+        DiagnosisWindow(window, Usage(get_conf_path("diagnosis_codes.json"), older=_older_specialties(), place=_department()), copy_text,
                         lambda: saved.book(get_settings_dir()), lambda _book: saved.reader(get_settings_dir()))
     except Exception:
         logging.exception("[診斷碼] 開不起來")

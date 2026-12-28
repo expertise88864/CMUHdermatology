@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from dxcodes.search import Search
 
 LINES = 7                   # 一次列幾個
-_PAUSE = 60                 # 停手這麼多毫秒才找，連續打字時不必每個字都找一次
+_PAUSE = 20                 # 停手這麼多毫秒才找，連續打字時不必每個字都找一次
 _HINT = "搜尋其他診斷：直接打英文；要打中文，先點這裡"
 
 

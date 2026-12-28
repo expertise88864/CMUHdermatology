@@ -45,7 +45,8 @@ _CHINESE_GRADE = re.compile(r"第?\s*([1-4一二三四])\s*([期級度])")
 _OTHERS = {
     "M19.90": {"knee": "M17.9", "hip": "M16.9", "shoulder": "M19.019", "elbow": "M19.029", "wrist": "M19.039", "hand": "M19.049", "ankle": "M19.079", "foot": "M19.079"},
     "M17.9": {"right": "M17.11", "left": "M17.12", "bilateral": "M17.0"}, "M16.9": {"right": "M16.11", "left": "M16.12", "bilateral": "M16.0"},
-    "M06.9": {}, "M54.9": {"cervical": "M54.2", "neck": "M54.2", "thoracic": "M54.6", "lumbar": "M54.50"},
+    "M17.10": {"right": "M17.11", "left": "M17.12", "bilateral": "M17.0"}, "M17.30": {"right": "M17.31", "left": "M17.32", "bilateral": "M17.2"}, "M16.10": {"right": "M16.11", "left": "M16.12", "bilateral": "M16.0"}, "M16.50": {"right": "M16.51", "left": "M16.52", "bilateral": "M16.4"},
+    "M18.9": {"right": "M18.11", "left": "M18.12", "bilateral": "M18.0"}, "M06.9": {}, "M54.9": {"cervical": "M54.2", "neck": "M54.2", "thoracic": "M54.6", "lumbar": "M54.50"},
 }
 
 
@@ -115,6 +116,12 @@ class Narrower:
                                    for c, english, chinese in self._rows.get(family, ())}
         return self._ready[family]
 
+    def place(self, code: str) -> str:
+        """沒寫左右的代碼說的是哪一個關節；已經寫了左右、不只一處的是空的。"""
+        one = self._family(code).get(code)
+        details = one.details if one and one.vague else frozenset()
+        return next(iter(details)) if len(details) == 1 and not details & _SIDES else ""
+
     def __call__(self, code: str, text: str) -> tuple[str, str]:
         """（代碼, 中文名稱）；沒有更明確的就是 ("", "")。"""
         said = mentioned(text, eyes=code[0] == "H")
@@ -135,7 +142,7 @@ class Narrower:
         for one in names.values():
             more = one.details - base.details
             if (one.disease == base.disease and more and more <= said and visit(one.code) == visit(code) and one.vague < base.vague
-                    and base.details - one.details <= {"eye"}):
+                    and base.details - one.details <= {"eye", "ear"}):
                 fits.append((-len(more), one.vague, len(one.details), one.code))
         fits.sort()
         if not fits or len(fits) > 1 and fits[0][:3] == fits[1][:3]:

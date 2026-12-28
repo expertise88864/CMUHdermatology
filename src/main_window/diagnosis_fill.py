@@ -15,9 +15,11 @@ from __future__ import annotations
 import ctypes
 import itertools
 import logging
+import os
 import threading
 import time
 import tkinter as tk
+import traceback
 from collections import Counter
 from collections.abc import Callable, Sequence
 from tkinter import ttk
@@ -32,11 +34,13 @@ from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.hotkey_state import SubsystemInterrupted, check_stop
 from cmuh_common.his_window import bring_window_front
 from cmuh_common.window_icon import apply_tk_window_icon
+from cmuh_common import doctor_lists
 from main_window.ask_doctor import ask
 from main_window.diagnosis_finer import FinerPanel, Link
 from main_window.diagnosis_search import SearchBox, typing_method
 
 if TYPE_CHECKING:
+    from dxcodes.better import Better
     from dxcodes.book import Book
     from dxcodes.finer import Finer
     from dxcodes.notes import Finding, Reader, Reading
@@ -61,6 +65,9 @@ class Option(NamedTuple):
     when: str = ""
     quote: str = ""         # 不確定、寫沒有的：病歷原文
     was: str = ""           # 選細之前的代碼
+    better: Better | None = None        # 病歷寫得更清楚：「建議改成…」
+    against: str = ""       # 病歷寫了什麼，和這個代碼不合
+    plain: tuple[str, str, Better] | None = None        # 已經直接用了病歷寫明的型別：「改回…」換成這一個
 
 
 def aside(reading: Reading) -> list[Option]:
@@ -80,7 +87,7 @@ def options(codes: Sequence[tuple[str, str]], found: Sequence[Finding], name_of:
     groups: dict[int, list[Option]] = {}
     for one in found:
         text = ("r/o " if one.unsure else "") + one.text
-        groups.setdefault(one.problem, []).append(Option(one.code, one.name, text, None, not one.spare and room > 0, OTHERS, one.when))
+        groups.setdefault(one.problem, []).append(Option(one.code, one.name, text, None, not one.spare and room > 0, OTHERS, one.when, better=one.better, against=one.against, plain=one.plain))
         room -= not one.spare
     others = groups.pop(0, [])
     for n, group in enumerate(sorted(groups.values(), key=lambda group: (not group[0].when.startswith(LATEST), group[0].when != LASTING)), 1):
@@ -191,14 +198,13 @@ class Chooser:
                 for at, word in enumerate(words, 1):
                     word.grid(row=line, column=at, sticky="nw", pady=px(3), padx=(px(2) if at == 1 else px(12), 0))
                     word.bind("<Button-1>", lambda _e, check=check: check.invoke())
-                if finer is not None and finer.start(row.code):
-                    self._can_be_finer(parent, rows.index(row), words[1], words[2], (line, 4), (line + 2, 1, 4), self.TEXT + self.NAME + 170)
+                self._can_be_finer(parent, rows.index(row), words[1], words[2], (line, 4), (line + 2, 1, 4), self.TEXT + self.NAME + 170)
                 if row.quote and (after is None or (row.text, row.quote) != (after.text, after.quote)):
                     line += 1
                     many = meanings[row.text, row.quote]
                     label(parent, f"病歷：{row.quote}" + (f"　　有 {many} 種意思，請選對的" if many > 1 else ""), 12, theme.MUTED, wrap=self.TEXT + self.NAME + 60).grid(
                         row=line, column=1, columnspan=3, sticky="w", padx=(px(2), 0), pady=(0, px(5)))
-                line, before = line + 2, row
+                line, before = line + (4 if row.quote else 5), row
             for at, wide in ((1, self.TEXT), (2, self.NAME + 12), (3, 74), *(((4, 84),) if finer else ())):
                 parent.columnconfigure(at, minsize=px(wide))
 
@@ -250,9 +256,8 @@ class Chooser:
                         word.bind("<Button-1>", lambda _e, check=check: check.invoke())
                     if row.place is not None:
                         self._codes[rows.index(row)] = words[1]
-                    if finer is not None and finer.start(row.code):
-                        self._can_be_finer(side, rows.index(row), words[0], words[1], (line + 1, 1), (line + 2, 0, 2), self.SIDE + 24)
-                    line += 3
+                    self._can_be_finer(side, rows.index(row), words[0], words[1], (line + 1, 1), (line + 2, 1, 1), self.SIDE)
+                    line += 5
         if refused:
             self._refused(box, refused, fonts, tick, label)
         self._boxes = [made[n] for n in range(len(rows))]
@@ -323,14 +328,35 @@ class Chooser:
     # ── 再選細一點 ──────────────────────────────────────────────────
     def _can_be_finer(self, parent: tk.Misc, n: int, name: tk.Label, code: tk.Label, at: tuple[int, int],
                       under: tuple[int, int, int], wide: int) -> None:
-        """第 n 列後面放「再選細一點」；按了在下面展開。`at`：放在第幾列第幾欄。`under`：展開的放第幾列、從哪一欄、跨幾欄。"""
+        """第 n 列後面放「再選細一點」，按了在下面展開；下面還有「建議改成…」和「病歷寫了…」。
+
+        `at`：放在第幾列第幾欄。`under`：下面的放第幾列起、從哪一欄、跨幾欄。"""
         px, before = self._px, self._rows[n]
+        if before.plain is not None:                                # 一開始就是「已經改好」的樣子
+            before = before._replace(code=before.plain[0], name=before.plain[1], better=before.plain[2], plain=None)
+        advice = before.better
+        fine = self._finer is not None and bool(self._finer.start(before.code))
+        below = {"column": under[1], "columnspan": under[2], "sticky": "w", "padx": (px(2), 0), "pady": (0, px(4))}
+        if before.against:
+            self._label(parent, f"病歷寫了「{before.against}」，和這個代碼不合", 12, theme.NEAR.ink, wrap=wide).grid(row=under[0], **below)
+        if not fine and advice is None:
+            return
+        dropped: list[int] = []                                     # 改了以後不必再勾的那幾列；改回來時勾回去
 
         def put(one: Option) -> None:
             self._rows[n] = one
             name.configure(text=one.name)
             code.configure(text=f"{one.code}　{one.text}".rstrip() if one.group == OTHERS else one.code)
             word.configure(text="再選細一點" if one is before else f"改回 {before.code}")
+            if one is not before or fine:
+                word.grid()
+            else:
+                word.grid_remove()
+            if hint is not None and advice is not None and advice.code != before.code:
+                if one is before:
+                    hint.grid()
+                else:
+                    hint.grid_remove()
             self._count()
             self._fit()
 
@@ -354,11 +380,32 @@ class Chooser:
                 self._ticks[n].set(True)
                 self._tick(n)
 
+        def advised() -> None:
+            """「建議改成…」「建議加上…」：按了才換。"""
+            assert advice is not None and hint is not None
+            for m, row in enumerate(self._rows):
+                if row.code in advice.drops and row.place is None and m != n and self._ticks[m].get():
+                    dropped.append(m)
+                    self._ticks[m].set(False)
+                    self._tick(m)
+            if advice.code != before.code:
+                picked(advice.code, advice.name)
+            for code, what in advice.also:
+                self._add(code, what)
+            if {code for code, _what in advice.also} <= {row.code for row, tick in zip(self._rows, self._ticks, strict=True) if tick.get()}:
+                hint.grid_remove()
+            self._fit()
+            self.window.focus_set()
+
         def pressed() -> None:
             opened = self._panel is not None and self._panel[0] == n
             self._close_panel()
             if self._rows[n] is not before:
                 put(before)
+                while dropped:
+                    if not self._ticks[back := dropped.pop()].get() and sum(tick.get() for tick in self._ticks) < MOST:
+                        self._ticks[back].set(True)
+                        self._tick(back)
                 twin = next((m for m, row in enumerate(self._rows) if row.code == before.code and m != n and self._ticks[m].get()), None)
                 if twin is not None and self._ticks[n].get():              # 改回以前又用搜尋加了同一個：只留一個
                     drop = twin if self._rows[twin].place is None else n
@@ -366,13 +413,26 @@ class Chooser:
                     self._tick(drop)
             elif not opened and self._finer is not None:
                 panel = FinerPanel(parent, self._fonts, self._finer, before.code, wide, picked, self._close_panel, self._fit)
-                panel.grid(row=under[0], column=under[1], columnspan=under[2], sticky="ew", pady=(px(2), px(8)))
+                panel.grid(row=under[0] + 2, column=under[1], columnspan=under[2], sticky="ew", pady=(px(2), px(8)))
                 self._panel = (n, panel)
                 self._searching(False)
                 self._fit()
 
         word = Link(parent, self._fonts, "再選細一點", pressed)
         word.grid(row=at[0], column=at[1], sticky="ne", padx=(px(10), 0), pady=(px(3), 0))
+        if not fine:
+            word.grid_remove()
+        hint: Link | None = None
+        if advice is not None:
+            text = f"建議改成 {advice.code}　{advice.name}" if advice.code != before.code else "建議加上 " + "、".join(f"{code}　{what}" for code, what in advice.also)
+            hint = Link(parent, self._fonts, text, advised)
+            hint.configure(wraplength=px(wide), justify="left", anchor="w")
+            hint.grid(row=under[0] + 1, **below)
+        if self._rows[n].plain is not None:
+            word.configure(text=f"改回 {before.code}")
+            word.grid()
+            if hint is not None:
+                hint.grid_remove()
 
     def _close_panel(self) -> None:
         if self._panel is not None:
@@ -556,10 +616,11 @@ class DiagnosisFillMixin:
     _reader_lock = threading.Lock()
     _book_lock = threading.Lock()
     _book_used = 0.0
+    _engine: Search | None = None               # 視窗裡的搜尋，和整本代碼一起放掉
     KEEP_BOOK = 600                             # 整本代碼幾秒沒用就放掉（約 45 MB，搜尋過是 130 MB）；再讀回來約 0.1 秒
 
     def _prepare_diagnoses(self) -> None:
-        """打開 F7 視窗後先在背景把判讀病歷的字典準備好，按下按鈕就不必等。"""
+        """開程式一陣子之後，或打開 F7 視窗後，先在背景把判讀病歷的字典準備好，第一次按就不必等。平常多占約 50 MB（使用者 2026-12-28）。"""
         if self._note_reader is None:
             threading.Thread(target=self._reader, name="diagnosis-reader", daemon=True).start()
 
@@ -584,7 +645,7 @@ class DiagnosisFillMixin:
         while (left := self._book_used + self.KEEP_BOOK - time.monotonic()) > 0:
             time.sleep(left)
         with self._book_lock:
-            self._code_book = None
+            self._code_book = self._engine = None
 
     def _fill_diagnoses(self) -> None:
         """按下按鈕。和熱鍵共用同一條流程：一次只跑一個，F12 可以中止。"""
@@ -604,11 +665,16 @@ class DiagnosisFillMixin:
             check_stop()
             ticked = self._specialties()
             reading = reader.sort_out(*chart.texts, have=[ten for ten, _nine in chart.codes if ten], ticked=ticked)
+            from dxcodes import department
+            if not (trusted := department.may_tick(ticked)):       # 還沒通過考題的科別：全部列出，醫師自己勾
+                reading = reading._replace(found=[one._replace(spare=True) for one in reading.found])
             logging.info("[診斷碼] 原有 %d 個，病歷找到 %d 個，不確定 %d 個，寫沒有 %d 個",
                          sum(any(pair) for pair in chart.codes), len(reading.found), len(reading.doubtful), len(reading.denied))
             older = [one for one in reading.found if one.when.endswith(OLD)]
             open_old = bool(older) and not reading.doubtful and not self._recent(reader.sort_out(*chart.texts, have=(), ticked=ticked))
             note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, self._whole_book(), bool(older), open_old)
+            if not trusted and not any(note):
+                note = ("勾選要帶入的診斷", "這一科的判讀還在試用，找到的都列在下面，沒有先勾。")
             rows = self._decide(chart, reading, note, open_old)
             steps = plan(chart.codes, rows)
             if steps:
@@ -624,13 +690,17 @@ class DiagnosisFillMixin:
         except SubsystemInterrupted:
             self._show_notice("已中止帶入診斷碼", f"已輸入：{'、'.join(done) or '沒有'}。請看一下診斷欄有沒有打到一半的內容。", "warn", None)
             raise
+        except Exception as wrong:              # 沒料到的錯：人在醫院系統裡，不說的話會以為沒按到。錯誤訊息可能有病歷的字，只記種類和在哪一行
+            logging.error("[診斷碼] 沒料到的錯誤 %s：%s", type(wrong).__name__, " < ".join(f"{os.path.basename(at.filename)}:{at.lineno}" for at in reversed(traceback.extract_tb(wrong.__traceback__)[-6:])))
+            self._show_notice("帶入診斷碼出了問題", (f"已輸入：{'、'.join(done)}。\n" if done else "沒有輸入任何診斷碼。\n") + "請看一下診斷欄，再按一次；一直這樣的話，請先自己輸入並告訴開發者。", "warn", None)
+            return False
 
     def _specialties(self) -> tuple[str, ...]:
-        """診斷碼快查左下角勾了哪幾科的縮寫；每次按都重讀，剛改的馬上算數。"""
-        from dxcodes import specialty
+        """診斷碼快查左下角勾了哪幾科的縮寫，沒選過就跟著主程式的科別；每次按都重讀，剛改的馬上算數。"""
+        from dxcodes import department
         saved = safe_load_json(get_conf_path("diagnosis_codes.json"), {}, backup_on_corrupt=False)
         older = self.threshold_settings.get("diagnosis_specialties")            # 以前存在主程式的設定檔
-        return specialty.clean(saved.get("specialties", older) if isinstance(saved, dict) else older)
+        return department.chosen(saved, older, doctor_lists.load().department)
 
     @staticmethod
     def _recent(everything: Reading) -> bool:
@@ -662,8 +732,11 @@ class DiagnosisFillMixin:
         """視窗裡的搜尋：和快查用同一本、同一套排序。"""
         from dxcodes.search import Search
         from dxcodes.usage import Usage
-        usage = Usage(get_conf_path("diagnosis_codes.json"), older=self.threshold_settings.get("diagnosis_specialties"))
-        return Search(self._whole_book(), usage.score, lambda: usage.specialties, lambda: self._note_reader)
+        usage = Usage(get_conf_path("diagnosis_codes.json"), older=self.threshold_settings.get("diagnosis_specialties"), place=doctor_lists.load().department)
+        book = self._whole_book()
+        if self._engine is None or self._engine._book is not book:
+            self._engine = Search(book)
+        return self._engine.follow(usage.score, lambda: usage.specialties, lambda: self._note_reader)
 
     def _ask_which(self, rows: Sequence[Option], note: tuple[str, str], open_old: bool = False) -> list[Option] | None:
         """在主執行緒開視窗，這條執行緒等醫師回答；按 F12 會關掉視窗並中止。"""

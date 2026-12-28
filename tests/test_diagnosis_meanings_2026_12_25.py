@@ -563,7 +563,7 @@ def test_these_are_asked_and_never_ticked(reader, plan, asked):
     ("plantar wart L sole, common warts on fingers", "B07.0 B07.8"), ("CSU with symptomatic dermographism", "L50.1 L50.3"), ("BCC nose, SCC R ear", "C44.311 C44.222"), ("melasma, solar lentigines", "L81.1 L81.4"),
     ("pressure ulcer sacrum stage 3, R heel stage 2", "L89.153 L89.612"), ("LSC, PN", "L28.0 L28.1"),
     ("nevus, right thigh and left forearm", "D22.71 D22.62"), ("abscess, L leg and R arm", "L02.416 L02.413"), ("BCC, nose and back", "C44.311 C44.519"), ("SCC nose, BCC back", "C44.321 C44.519"), ("SK face, nevus back", "L82.1 D22.5"),
-    ("AGA, TE", "L64.9 L65.0"), ("nevus, R forearm and hand", "D22.61"), ("BCC nose, s/p flap from forehead", "C44.311"), ("melanoma L sole, LN mets L groin", "C43.72"), ("eczema came back", "L30.9"),
+    ("AGA, TE", "L64.9 L65.0"), ("nevus, R forearm and hand", "D22.61"), ("BCC nose, s/p flap from forehead", "C44.311"), ("melanoma L sole, LN mets L groin", "C43.72 C77.4"), ("eczema came back", "L30.9"),
     # 只是寫得比較籠統、或同一個病換個說法：還是一個
     ("nevus, R arm. nevus excision", "D22.61"), ("BP (bullous pemphigoid)", "L12.0"), ("AA, alopecia totalis", "L63.0"), ("SCC in situ L arm, Bowen disease L arm", "D04.62"), ("chronic urticaria (CSU)", "L50.8"),
     ("tinea, tinea pedis", "B35.3"), ("poison ivy dermatitis", "L23.7"), ("HZ; r/o PHN", "B02.9"),

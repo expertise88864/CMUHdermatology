@@ -25,11 +25,12 @@ from functools import lru_cache
 from itertools import accumulate
 from typing import NamedTuple
 
-from . import catalog, context, general, injuries, narrow, phrases, places, shorthand, sites, specialty, words
+from . import aftercare, better, bones, catalog, clinics, context, emergency, eyeent, eyeent_names, fractures, general, injuries, inner, kinds, narrow, phrases, places, shorthand, sites, specialty, stated, surgical, tumours, visits, whole_note, words
 from . import names as reviewed
 from .book import Book, visit
+from .closer import Closer
 from .dates import ITEM_DAY, dates, entries, three_months_before
-from .phrases import CLAUSE, DENIED, DOUBTFUL, FAMILY, PAST, SKIP, TOLD
+from .phrases import CLAUSE, DENIED, DOUBTFUL, FAMILY, LABEL, PAST, SKIP, TOLD
 
 HISTORY, SIGNS, PLAN = "病史", "徵候", "處置"
 _MOST_DOUBTFUL = 10
@@ -55,6 +56,12 @@ class Finding(NamedTuple):
     doubt: str = ""         # DOUBTFUL、DENIED、FAMILY；空的是確定有
     quote: str = ""         # 不確定、寫沒有的：病歷原文
     past: bool = False      # 已經好了、別人說的：這一次有確定的診斷時就收起來，不必問
+    own: bool = False       # 同一類可以有好幾個（右乳癌和左乳癌、肺轉移和肝轉移）
+    finer: kinds.Finer | None = None    # 病名旁邊寫了種類、嚴重度、侵犯的器官：「建議改成…」
+    whole: bool = False     # `inner` 從一個病名寫出來的（「T2DM with nephropathy and neuropathy」有兩個代碼）：都要
+    better: better.Better | None = None     # 官方名稱裡更貼近病歷寫法的代碼：「建議改成…」，不自己換
+    plain: tuple[str, str, better.Better] | None = None     # 已經直接用了寫明的型別：原來的代碼、名稱和那個建議，視窗「改回…」用
+    against: str = ""       # 病歷寫了什麼，和這個代碼的名稱相反：列出來、不先勾
 
 
 class Reading(NamedTuple):
@@ -69,12 +76,25 @@ class _Entry(NamedTuple):
     skin: bool
 
 
+class _Ours(_Entry):
+    """`clinics` 的寫法：整個詞人工核對過，不再看旁邊的字會不會讓它變成別的病。"""
+
+
+class _Said(_Ours):
+    """`stated` 的寫法：「s/p polypectomy」「s/p ACLR」是這次來的原因，不是以前的事。"""
+
+
 _B_OR_C = {code: kinds for kinds in (("B18.1", "B19.10"), ("B18.2", "B19.20")) for code in kinds}
 #: 「慢性」說的要是這個肝炎，不是同一句裡的別的病（「慢性濕疹, B肝」）
 _LASTING = re.compile(r"chronic|carrier|\bCH[BC]\b|慢性|帶原", re.I)
 _LASTS_BEFORE = re.compile(r"(?:chronic|慢性?)\s*(?:(?:active|persistent|inactive|viral|病毒性)\s*)*(?:(?:hepatitis\s*)?[BC]\s*型?\s*(?:肝炎?|virus)?\s*(?:、|,|/|\+|and|&|及|和|與)\s*)?(?:hepatitis\s*|病毒性)?$", re.I)
 _LASTS_AFTER = re.compile(r"\s*(?:肝炎|virus|infection|感染|型)?\s*(?:(?:/|、|,|&|\+|and|及|和)\s*(?:H[BC]V|[BC]型?肝炎?|hepatitis [BC])\s*)?[,，(（:：]?\s*(?:(?:inactive|healthy|asymptomatic|不活動性?)\s*)?(?:chronic|carrier|慢性|帶原)", re.I)
 _INJURY = _Entry("S", True)     # 外傷：代碼由 `injuries` 決定
+_TUMOUR = _Entry("C", False)    # 內臟腫瘤：代碼由 `tumours` 決定
+_INNER = _Entry("#inner", False)          # 型別、併發症寫在前後的內科診斷：代碼由 `inner` 決定
+_LISTING, _MARK = re.compile(r"[,，、/+&]|\band\b"), re.compile(r"\(\s*\+?\s*\)?|^\s*\d{1,2}[.)]|\b(?:mild|moderate|severe|old|chronic|acute|with)\b", re.I)
+_SAYS_NO = re.compile(r"\b(?:no|denied|denies)\b")
+_WHOLE = _Entry("W", False)     # 一整串才是一個代碼的：由 `eyeent.wholes` 決定
 
 
 # ── 哪些字不認 ──
@@ -146,7 +166,7 @@ _ALSO_INFECTED = frozenset(("L01", "L02", "L03", "L08", "L30"))
 _WITH_SECONDARY = re.compile(r"(?:\b(?:with|c|w/|and)|[+&,，]|^)\s*secondary\s+$", re.I)
 _PREGNANT = re.compile(r"\s*-?\s*(?:(?:with|in|during|of|related to)\s+)?pregnan|\s*(?:合併|併)?(?:懷孕|妊娠)", re.I)
 #: 一般的英文字，不是拼錯的病名（chance fracture 不是 chancre）
-_ORDINARY = frozenset("month sclaes sclae sclaly scaley chance change changes scale scales scabs crust papers plague event wants warms prior acute lichens".split())
+_ORDINARY = frozenset("month sclaes sclae sclaly scaley chance change changes scale scales scabs crust papers plague event wants warms prior acute lichens perio".split())
 #: 這些字不會讓一般的病名變成別的病
 _PLAIN = frozenset("acute chronic mild moderate severe recurrent persistent primary diffuse generalized localized disease disorder syndrome with without right left bilateral unspecified "
                    "type specified other infection infective infectious simple common adult senile history".split())
@@ -155,18 +175,18 @@ _LATIN_WORD = re.compile(r"^[a-z]+(?:is|us|um|ta|osa|ica|ba|sea|lex|oma|ema|lor|
 _PEOPLE = re.compile(r"([A-Z][a-z]+(?:-[A-Z][a-z]+)+)(?:'s)? (?:syndrome|disease)")
 _ABBREVIATION = re.compile(r"(?<![A-Za-z0-9])(?!\d)[A-Z0-9][A-Za-z0-9]*(?:-[A-Z0-9]+)?(?![A-Za-z0-9])")
 #: 病名旁邊的一般用字；其他出現在官方病名裡的字緊貼著時，可能是更長的另一個病
-_ORDINARY_NEAR = _PLAIN | frozenset(
-    "with for over has had have under after due without chronic old was were not suspect flare before recurrent post generalized right out known than lesion suspected versus resolved previous from stage grade "
+_ORDINARY_NEAR = _PLAIN | frozenset(("incidental", "pediatric", "paediatric")) | frozenset(
+    "rul rml rll lul lll lingula lingular bibasilar bibasal hilar first second third with for over has had have under after due without chronic old was were not suspect flare before recurrent post generalized right out known than lesion suspected versus resolved previous from stage grade "
     "secondary more contact stable exclude can deny probable clinically query patient left all multiple superficial cause caused cryotherapy carrier include itching itchy paint risk new may exposure day intact "
     "subacute use complicated complicating involvement involving classified elsewhere early late small large body skin cutaneous form condition pain painful bleeding wound following associated related by "
     "treatment therapy during symptom change abnormal normal episode total subtotal extensive widespread active inactive inflamed infected inflammatory complete partial moderate low high short middle single unilateral long "
     "onset childhood male female adult elderly age year month week operation surgery laser incision excision steroid topical oral injection phototherapy biopsy trauma scratch stress food drug induced aggravated type status "
-    "minimal slight faint trace marked obvious noticeable one two three four five six ten bil rt lt only class residual remaining left total here there today now new old few several many another other same since x also still just very quite treated improving worse worsening progressive persistent refractory intractable unspecified history past underlying possible likely typical atypical classic main major minor site area region upper lower both side "
+    "differentiated moderately minimal slight faint trace marked obvious noticeable one two three four five six ten bil rt lt only class residual remaining left total here there today now new old few several many another other same since x also still just very quite treated improving worse worsening progressive persistent refractory intractable unspecified history past underlying possible likely typical atypical classic main major minor site area region upper lower both side "
     "sacral sacrum coccyx heel ischial ischium trochanter trochanteric trunk extremity limb external internal and the but also still now again since until near around between scalp face facial nose ear neck hand foot body fold crease flexural patch plaque papule nodule vesicle pustule "
     "work benign pathology patho path biopsy report pre biologic evaluation invasive confirmed scaly dry wet oozing crusted erythematous red brown black white pigmented hyperpigmented eczematous family clinical diagnosis diagnosed syndrome disorder disease mite test positive negative group level case".split())
 #: 只寫在病名後面、不會變成別的病的字：病情、時間、用藥、檢查
 _ORDINARY_AFTER = _ORDINARY_NEAR | frozenset(
-    "superimposed hurley diet lifestyle relapse relapsed relapsing back partially slightly fully response respond responding resistant controlled uncontrolled well poorly off continue continued increase increased decrease decreased reduce reduced plan follow followed "
+    "infarct infarction superimposed hurley diet lifestyle relapse relapsed relapsing back partially slightly fully response respond responding resistant controlled uncontrolled well poorly off continue continued increase increased decrease decreased reduce reduced plan follow followed "
     "return returned recent recently often slowly rapidly spread spreading extend extending persist persisting remain remained similar minimal daily weekly monthly nightly pls please see seen note noted discharge discharged consult consulted "
     "consultation opd ward school job summer winter spring autumn weather heat cold sun sweat sweating sleep sleeping itch burning tender tenderness swelling swell warm peel peeling erosion ulcerated ulceration pus drainage removal clear cleared "
     "suture extraction shave shaved shaving paring removed heal healed healing methotrexate acitretin isotretinoin minocycline doxycycline tacrolimus cyclosporine colchicine prednisolone puva light iga ige salt pasi easi scorad dlqi bsa vigro formation self elbows knees legs shin shins wrists ankles arms forearms thighs calves faces hands fingers toes palms soles cheeks ears eyelids buttocks axillae groins lips nails ears heels backs feet trunk extremities extremity limbs baby infant boy girl worker farmer cook teacher student housewife patient elder".split())
@@ -177,7 +197,7 @@ _ORDINARY_BEFORE_SKIN = frozenset(
     "papular vesicular papulovesicular back nape chin cheek temple forehead eyelid lip chest breast trunk abdomen flank axilla groin buttock thigh calf shin leg arm elbow knee wrist ankle toe toenail fingernail finger palm sole web inframammary intergluteal gluteal perianal genital vulvar scrotal penile nasal labial periorbital infraorbital submental cervical thoracic lumbar inguinal axillary".split())
 _TURNS_INTO = re.compile(r"[痣瘤癌疹瘡斑疣炎性狀]|病變|肉芽")
 _ORDINARY_ADJECTIVE = re.compile(r"(?:慢|急|亞急|復發|反覆|頑固|嚴重|廣泛|瀰漫|泛發|全身|全面|局部|輕|中度|中|重|持續|間歇|對稱|單側|雙側|季節|特發|原發|自發|多發|老年|成人|明顯|典型|活動|感染|搔癢|發炎|續發|次發|色素|糜爛|"
-                                r"角化|增生|多處|單一|新發|進行|暫時|習慣|頑強|難治|非典型|炎症|典)[性型樣狀]$")
+                                r"角化|增生|多處|單一|新發|進行|暫時|習慣|頑強|難治|非典型|炎症|典|退化|續發)[性型樣狀]$")
 #: 「AML, in remission」「lung cancer, RLL」：逗號後面說的還是同一個病
 _QUALIFIER = re.compile(r",(?=\s*(?:foot,? and mouth|and mouth disease|(?:a|de)scending aorta|pyoderma gangrenosum|and acne syndrome|in (?:CR|remission)|recurrent|congenital|nontraumatic|functional|juvenile|stage|poor(?:ly)? control\w*|(?:RU|RM|RL|LU|LL)L|L5.S1|unspecified)\b)", re.I)
 #: 「背部痣」「左手臂的痣」「臉部多顆痣」：前面只寫了部位、幾顆
@@ -200,16 +220,19 @@ _MYOSITIS = re.compile(r"gottron|heliotrope|shawl sign|V[- ]sign|mechanic'?s? ha
 #: 以前得過、現在沒有的：用「個人病史」的代碼
 _PAST = {code: past for past, codes in (item.split("=") for item in (
     "Z85.3=C50 Z85.820=C43 Z85.828=C44 Z85.038=C18 Z85.048=C20 Z85.118=C34 Z85.46=C61 Z85.028=C16 Z85.05=C22 Z85.41=C53 Z85.42=C54 Z85.43=C56 Z85.51=C67 Z85.528=C64 Z85.850=C73 Z85.71=C81 "
-    "Z85.72=C82,C83,C84,C85 Z85.6=C91,C92,C93,C94,C95 Z85.818=C10,C11,C13 Z85.810=C02 Z85.01=C15 Z85.07=C25 Z85.841=C71 Z85.21=C32 Z85.47=C62 Z86.73=I60,I61,I63 I25.2=I21 Z86.11=A15 "
+    "Z85.72=C82,C83,C84,C85 Z85.6=C91,C92,C93,C94,C95 Z85.818=C10,C11,C13 Z85.810=C02 Z85.01=C15 Z85.07=C25 Z85.841=C71 Z85.21=C32 Z85.47=C62 Z86.007=D04 Z86.006=D03 Z85.821=C4A Z86.73=I60,I61,I63 I25.2=I21 Z86.11=A15 "
     "Z86.711=I26 Z86.718=I82 Z87.11=K25,K26,K27 Z87.01=J1 Z86.010=K63.5 "
     "Z87.442=N20 Z87.440=N39.0 Z86.73=G45 Z86.32=O24.4 Z86.74=I46 Z86.61=G0 Z86.14=A49 Z87.310=M80,M48.5 Z87.410=N87 Z86.16=U07 Z86.19=B17,B18,B19,A51,A52,A53 Z98.49=H25,H26").split()) for code in codes.split(",")}
 #: 兩個一起寫時官方有合併碼的：（有這個, 和這個, 改成, 前一個要不要拿掉）
-_BOTH = (("I25.10", "I20.9", "I25.119", True), ("I25.10", "I20.0", "I25.110", True), ("K74.60", "I85.00", "I85.10", False), ("K74.60", "I85.01", "I85.11", False),
+_PLAINER = ((r"S06|S02\.[019]", r"S09\.90"), (r"M80\.0", r"M81\.0"), (r"Z96\.6[45]", r"M19\.90$"), (r"J1?09|J10", r"J11"), (r"T84\.0[36]|T84\.5", r"Z96\.6"))
+_BOTH = (("K80.20", "K81.0", "K80.00", True), ("K80.20", "K81.1", "K80.10", True), ("K80.20", "K81.9", "K80.10", True), ("D64.9", "E61.1", "D50.9", True),      # 分成兩項寫的
+         ("I25.10", "I20.9", "I25.119", True), ("I25.10", "I20.0", "I25.110", True), ("K74.60", "I85.00", "I85.10", False), ("K74.60", "I85.01", "I85.11", False),
          ("K70.30", "I85.00", "I85.10", False), ("K70.30", "I85.01", "I85.11", False), ("U07.1", "J18.9", "J12.82", False), ("G30.9", "F03.90", "F02.80", False), ("E11.9", "M14.60", "E11.610", True))
 _ADJECTIVE = re.compile(r"\band (?:\w+(?:ic|al|ous|ive|ar)|contact|atopic|acute)$")
 _ONLY_GRADE = re.compile(r"(?:\W|grade|stage|type|class|level|phase|degree|\d+[a-c]?|[ivx]+)+", re.I)
 _LOOKS_LIKE = re.compile(r"\b(?:interface|perivascular|spongiotic|psoriasiform|lichenoid|vacuolar|granulomatous|perifollicular|lymphocytic)\s+(?:and\s+\w+\s+)?$", re.I)      # 病理上的樣子
-_ONLY_CAUSES = frozenset(("塵蟎", "mite", "mites", "染髮劑", "長頭", "小肉芽", "sclerotic plaque", "sclerotic plaques", "cayenne pepper spots", "cayenne pepper spot", "keratotic lesion", "keratotic lesions", "破皮", "neutrophilia"))        # 是原因、是在描述外觀，不是診斷
+_RULE_OUT = re.compile(r"\br\s?/\s?o\b", re.I)
+_ONLY_CAUSES = frozenset(("primary lesion", "primary lesions", "primary skin lesion", "primary skin lesions", "secondary lesion", "secondary lesions", "secondary skin lesion", "secondary skin lesions", "塵蟎", "mite", "mites", "染髮劑", "長頭", "小肉芽", "sclerotic plaque", "sclerotic plaques", "cayenne pepper spots", "cayenne pepper spot", "keratotic lesion", "keratotic lesions", "破皮", "neutrophilia"))        # 是原因、是在描述外觀，不是診斷
 #: 單獨寫多半是在說檢查：列出來問，不先勾
 _TESTS = frozenset(("g6pd", "ebv", "cmv", "肉瘤"))
 _FINE = re.compile(r"\s*[:：]?\s*(?:\(?\s*[-−–]|ok\b|normal|level|neg|check|正常|WNL)", re.I)
@@ -229,12 +252,14 @@ _WITH_DIABETES = {"L92.1": "620", "G62.9": "42", "I73.9": "51", "K31.84": "43", 
 _SIGNS = re.compile(r"I78\.1|L65\.9|L81\.[0689]|L92\.9|L90\.5|M25\.[45]|M54|M62\.81|M79\.(?!7)|D49\.2|L94\.[34]|K12\.[01]|K13\.[17]|K14|L85\.[13]|H02\.72|H10\.9|H20\.05|L60\.[18]|L75\.0|I95\.9|L98\.8|L91\.8|G51\.0|"
                     r"N48\.5|N76\.6|D69\.2|L53|L21\.0|L44\.9|E88\.1|L29|L73\.1|L68\.9|K05|H11\.23|N50\.89|D72\.10|L60\.2|L81\.3|L97|L98\.49|I83\.90|R(?!73)")
 #: 處置欄已經寫了診斷時，只寫在徵候欄的這些多半是那個病的樣子
+_ONLY_SEEN = re.compile(r"I78\.1|L98\.7|L90\.5|L81")
 _ON_EXAM = re.compile(rf"(?:{_SIGNS.pattern})|L73\.8|L90|L30\.9|L28\.0|L02|L60|L70\.0|L73\.9|L08\.9|L84|D36\.1|D23\.9|N64\.0|L95\.0|H1[0-6]|L98\.4|L13\.9")
 #: 好了就是好了的病：寫「已經好了」而且這一次有別的診斷時，不必再問
 _ACUTE = re.compile(r"B0|B3[5-7]|B8[5-8]|L0|L2[2-57]|L30|L42|L5[01]|L70|L84|K3[5-7]|J")
 _WHICH_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)|\d+\s*(?:years?|yrs?|y)\s*ago|年前", re.I)
 #: 現在病史裡的誘因、伴隨的不舒服：有真正的診斷時也只列出來
-_COMPLAINTS = re.compile(r"J0[0-6]|M25\.5|H57\.1|H92\.0|H04\.12|N92\.6|M79\.(?!7)|M54")
+_LOOSE = re.compile(r"F32\.A|J45\.90|M54\.(?:50|9)$|J40$")
+_COMPLAINTS = re.compile(r"J0[0-6]|J34\.89|K06\.8|K08\.89|K12\.1|M25\.5|H57\.1|H92\.[012]|H04\.(?:12|20)|H43\.39|H53\.[128]|H91\.9|H93\.[18]|N92\.6|M79\.(?!7)|M54")
 _BESIDE = frozenset(("I78.1", "L92.9", "L98.8"))                      # 和病名寫在同一句的「telangiectasia」「granulation tissue」
 _ONLY_SAID = frozenset(("癢疹", "痣", "黑痣", "mole", "moles", "pimple", "pimples", "青春痘", "痘痘", "睡不著", "失眠"))
 _AFTER_IT = re.compile(r"\b(?:after|post|following|since)[\s-]+(?:an?\s+|recent\s+)?(?:[\w-]+\s+(?:use\s+)?for\s+(?:an?\s+)?)?$", re.I)
@@ -247,10 +272,24 @@ _CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b
                    r"|(?:\b(?:monitor|check|recheck|measure|follow|control)\s+)?\b(?:BP|blood pressure|sugar|HbA1c)\s+(?:for|due to|d/t)\s+(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\b", re.I)
 _OBJECTIVE = re.compile(r"\s*(?:O|PE|P/E|exam(?:ination)?|理學檢查)\s*[:：]", re.I)
 _SECTION = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:[SOA]|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
+_DEEP = re.compile(r"S\d[2-8]")                                   # 骨折、脫臼、神經血管：皮膚科病歷裡多半是過去病史
 _PAST_LIST = re.compile(r"\s*(?:PH|PMHx?|past (?:medical )?(?:history|hx)|underlying(?: disease)?s?|過去病史|病史)\s*[:：]", re.I)
 #: 處置欄裡單獨寫的「TV」「abscess, right forearm」就是診斷，不必寫「A:」
-_BEFORE_ALONE = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:(?:excise|excision(?: of)?|remove|shave|cryo(?: for)?)\s+(?:\d{1,2}\s+)?)?(?:(?:multiple|bilateral|left|right|chronic|acute|recurrent|generali[sz]ed|severe|mild|persistent|diffuse|locali[sz]ed|a|an)\s+)*(?:(?:corn|callus|nevus|scar|wart)s?\s+and\s+)?", re.I)
-_AFTER_ALONE = re.compile(r"\s*(?:$|superimposed\b|[,，(（/、+&?？]|[x×*]\s*\d|(?:about\s+)?\d+(?:\.\d+)?\s*(?:[x*×/]\s*\d+(?:\.\d+)?\s*)?[cm]m\b|(?:rather|not)\b|r/?o\b|only\b|f/?u\b|dx\b|since\b|for \d|(?:over|on|of|at|in)\s|(?:R|L|rt|lt|left|right|bil|bilateral)\b)", re.I)
+_BEFORE_ALONE = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:(?:excise|excision(?: of)?|remove|shave|cryo(?: for)?)\s+(?:\d{1,2}\s+)?)?(?:(?:cervical|thoracic|lumbar|lumbosacral|knees?|hips?|spontaneous|nontraumatic|hypertensive|both|bil\.?|(?:R|L)['’]?t\.?|[CTL]-?\d{1,2}(?:[-/](?:[CTLS]-?)?\d{1,2})*|multiple|bilateral|left|right|chronic|acute|recurrent|generali[sz]ed|severe|mild|persistent|diffuse|locali[sz]ed|a|an)\s+)*(?:(?:corn|callus|nevus|scar|wart)s?\s+and\s+)?", re.I)
+_ONLY_SUSPECTED = re.compile(r"\b(?:suspicious|suspected|suspect|susp|r/o|probabl[ey]|possibl[ey]|favou?r(?:ed|ing)?|likely)\b|疑似|懷疑", re.I)
+#: 自己一項時算另一個問題的症狀；血尿、腹痛、頻尿多半就是同一份病歷裡那個病的表現
+_OWN_SYMPTOM = re.compile(r"R(?!10\.[^1]|3[0-9]|73)")
+#: 「epigastralgia, r/o PU」自成一行：這個症狀就是這一次的診斷
+_ASKED = re.compile(r"\s*(?=[A-Za-z ]{3,30}[,，]?\s*(?:r/?o\b|cause\b)|suicidal ideation\b)", re.I)
+_ARROW = re.compile(r"\s*(?:→|[-=]+>)")
+_AFTER_ALONE = re.compile(r"\s*(?:$|superimposed\b|[,，(（/、+&?？]|[x×*]\s*\d|(?:about\s+)?\d+(?:\.\d+)?\s*(?:[x*×/]\s*\d+(?:\.\d+)?\s*)?[cm]m\b|(?:rather|not)\b|(?:due|secondary) to\b|r/?o\b|only\b|f/?u\b|dx\b|since\b|for \d|(?:over|on|of|at|in)\s|(?:R|L|rt|lt|left|right|bil|bilateral)\b)", re.I)
+#: 沒勾皮膚科時，這一科自己的縮寫前後可以有什麼
+_POLYP = re.compile(r"K63\.5|K62\.1|K31\.7|D12|D13\.1")
+_REMOVED_NOW = re.compile(r"[^;；。\n]{0,24}?\bs/p\s+(?:\w+\s+){0,2}?(?:polypectomy|EMR|ESD|CSP|HSP|snar\w+)\b", re.I)
+#: 「old lacunar infarct, no residual deficit」：以前中風，沒有留下後遺症
+_NO_TRACE = re.compile(r"\b(?:no|without|w/o)\s+(?:\w+\s+)?(?:residual|sequela|deficit)|\bfull(?:y)? recover|無(?:明顯)?後遺症", re.I)
+_BEFORE_OURS = re.compile(rf"(?:{LABEL.pattern})?\s*(?:\d{{1,2}}[.)]\s*)?(?:(?:mild|moderate|severe|chronic|early|late|onset|advanced|active|known|acute|recurrent|left|right|bilateral|(?:L|R|Lt|Rt|Bil)\.?)[\s-]+)*", re.I)
+_AFTER_OURS = re.compile(rf"{_AFTER_ALONE.pattern}|\s*(?:with|w/|type|under|treatment\b|tx\b|therapy\b|improv|stable|regular)", re.I)
 _TINEAS = {"pedis": "B35.3", "cruris": "B35.6", "corporis": "B35.4", "capitis": "B35.0", "barbae": "B35.0", "unguium": "B35.1", "manuum": "B35.2", "manus": "B35.2", "manum": "B35.2", "faciei": "B35.8"}
 _AND_TINEA = re.compile(rf"\s*(?:,|/|&|\+|\band\b|\bet\b|\bwith\b)+\s*(?:and\s+)?({'|'.join(_TINEAS)})\b", re.I)          # 「tinea corporis et cruris」
 _DIALYSIS = re.compile(r"[^,，;；。]{0,20}?(?:洗腎|透析|\b(?:HD|H/D|CAPD|dialysis|hemodialysis)\b)", re.I)
@@ -264,6 +303,7 @@ _AND_PLACE = re.compile(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|
 _MANY_PLACES = re.compile(r"\b(?:limbs|extremities|generali[sz]ed|widespread|whole body|diffuse|disseminated)\b|全身|四肢|多處|到處", re.I)
 _ITCHING = re.compile(r"\bpruritus\b|搔癢症", re.I)
 _ONLY_LOOK = re.compile(r"I78\.1|L90\.5|L81|B34\.9")                             # 寫在診斷欄也只是另一個病的樣子
+_SQUAMOUS = re.compile(r"SCC|squamous|鱗狀", re.I)
 _LUPUS = re.compile(r"M3[2-6]|L93")
 _ATTACK = re.compile(r"\battack\b|發作", re.I)                        # 「gout attack」只算那一次的
 #: 名稱裡沒說是哪一處的
@@ -279,8 +319,12 @@ _EACH_JAR = re.compile(r"(?=[(（][B-H][)）]\s*[A-Za-z一-鿿])[(（][B-H][)）
 _SPACES = re.compile(r"[^\S\n]{3,}")
 _LONG_RUN = re.compile(r"([^\w])\1{3,}")
 #: 「clinically SK」：當天病理報告是別的病時，臨床的印象不算
-_THOUGHT = re.compile(r"(?:\bclin(?:ical(?:ly)?|\.)?(?:\s*\b(?:dx|diagnosis|impression|suspect\w*|favou?r\w*|looks? like|as|r/o)\b)*\s*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
+_THOUGHT = re.compile(r"(?:\b(?:clin(?:ical(?:ly)?|\.)?|pre-?(?:op(?:erative)?|biopsy))(?:\s*\b(?:dx|diagnosis|impression|imp|was|is|suspect\w*|favou?r\w*|looks? like|as|r/o)\b)*\s*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
 _STROKE = re.compile("I6[0-3]")
+_MAN = re.compile(r"\b(?:male|man)\b|男", re.I)
+#: 「DM with CKD stage 4」：拆成兩個病讀，第幾期才不會漏掉；`_together` 會再合成
+_DIABETIC_KIDNEY = re.compile(r"(.*\W(?:dm|diabetes(?: mellitus)?)|dm|t[12]dm|diabet(?:es(?: mellitus)?|ic)|糖尿病)\W*(?:with|and|&|\+|,|合併)?\W*(?:ckd|chronic kidney disease|慢性腎臟?病)", re.I)
+_STAGE_NEXT = re.compile(r"\W*(?:(?:st(?:age|g)?|gr(?:ade)?|G)?\W*[1-5](?!\d|\s*(?:years?|months?|yrs?|/|\.))|第?[一二三四五][期級])", re.I)        # 有寫第幾期才另外帶一個慢性腎臟病的代碼
 _PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
 # 糖尿病是第幾型：寫在病名裡、前面或後面都算，中間只可以隔著這幾個字。後面接著別的東西的型別（type 1 hypersensitivity）不是糖尿病的
 _OTHER_TYPES = (r"(?!\W{0,3}(?:hypersens|(?:allergic |drug )?reaction|allerg|collagen|inflamm|immun|interferon|IFN|cytokine|helper|T[- ]?(?:cell|helper)|Th\d|respiratory|resp\b|RF\b|lepra"
@@ -291,6 +335,9 @@ _WHICH_TYPE = {n: (re.compile(rf"\bT{n}(?=DM)|{mark}", re.I), re.compile(rf"(?:[
                for n, mark in (("1", r"(?:type\s*(?:1|I)\b|第\s*[一1]\s*型)"), ("2", r"(?:type\s*(?:2|II)\b|第\s*[二2]\s*型)"))}
 _NOT_YET = re.compile(r"未|沒|不|準備|考慮|\b(?:no|not|without|before|pre|plan|consider|refuse[ds]?)\b", re.I)
 _KIND_AFTER = re.compile(r"\s*[,，]\s*(cutaneous|amyopathic|acute|chronic|subacute|irritated|inflamed|infected|bullous|recurrent|disseminated)\b(?!\s+[a-z])", re.I)
+#: 逗號後面的形容詞接著別的名詞：說的是下一個病（「alcohol use disorder, severe hypertension」）
+_TAIL = re.compile(r"[,，]\s*(?:mild|moderate|severe|recurrent|chronic|acute)$", re.I)
+_NEXT_DISEASE = re.compile(r"\s+(?!(?:episode|type|form|stage|degree|with|without|w/o|in|on|and|or|for|under|since|over|at|of|to|now|major|single|psychotic|depress\w*|s/p|f/u|treated|status|disease|disorder)\b)[A-Za-z]{2,}", re.I)
 _NOTHING: Mapping[str, str] = {}
 _LONGEST = 8                        # 一個診斷最多幾個英文字；中文最多幾個字是這個的兩倍
 
@@ -348,9 +395,17 @@ def _chronic_ulcer(m: re.Match[str]) -> str:
 
 
 _FINE_SIDE = re.compile(r"[左右][手腳腿臂足踝膝腳]{1,2}\s*(?:正常|沒事|無異常|ok\b)", re.I)
+_VEIN_PAIN = re.compile(r"\bvaricose veins?\s*[,，]?\s*(?:(?:of|over|in|on)\s+)?((?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)(?:lower )?(?:legs?|limbs?|extremit(?:y|ies)))\s*[,，]?\s*with (?:leg )?pain\b", re.I)
+_KIDNEY_AML = re.compile(r"\bAML(?=\s*(?:[,，]\s*)?(?:(?:over|of|in|at)\s+)?(?:the\s+)?(?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)?(?:kidneys?|renal)\b)|\b(?:kidney|renal) AML\b")
+_VACCINATION = re.compile(r"\b(vaccination|immuni[sz]ation)\s*[,，:]\s*(influenza|flu|covid(?:-?19)?|pneumococcal|zoster|HPV|hepatitis [AB]|tdap|MMR|varicella)\b", re.I)
+_SURFACE_SSI = re.compile(r"\b(?:surgical|post-?op(?:erative)?|op) (?:wound|site) infection\s*[,，(（]\s*superficial\b[)）]?|\bsuperficial (?:surgical|post-?op(?:erative)?|op) (?:wound|site) infection\b", re.I)
+_SWOLLEN_NODES = re.compile(r"\b(?:LAP|lymphadenopathy|LNs? enlargement)\s*[,，]?\s*(?:(?:over|at|of|in)\s+)?((?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)?(?:neck|cervical|axillae?|axillary|groins?|inguinal|submandibular|supraclavicular)\b)", re.I)
 #: 讀之前先把寫法整理成規則認得的樣子，依序做
-_TIDY = ((re.compile(r"\bdeg\.?(?=\s+(?:burn|scald))", re.I), "degree"), (re.compile(r"\bnon[- ]melanoma", re.I), "nonmelanoma"), (_KIND_BEHIND, r"\2 \1"), (_LEG_ULCER, _chronic_ulcer), (_ULCER_OF_LEG, _chronic_ulcer),
+_TIDY = ((re.compile(r"\b(gr|st)\.\s*(?=(?:IV|I{1,3}|[1-4])\b)", re.I), r"\1 "), (re.compile(r"\b((?:pressure|decubitus|bed)\s?(?:ulcer|sore|injury)s?\b[^\n;,]{0,40}?)(?:greater )?trochanter(?:ic)?\b", re.I), r"\1hip"), (re.compile(r"\b(?:greater )?trochanter(?:ic)?(?=\s+(?:pressure|decubitus|bed)\s?(?:ulcer|sore|injur))", re.I), "hip"),
+         (re.compile(r"\bdeg\.?(?=\s+(?:burn|scald))", re.I), "degree"), (re.compile(r"\bnon[- ]melanoma", re.I), "nonmelanoma"), (_KIND_BEHIND, r"\2 \1"), (_LEG_ULCER, _chronic_ulcer), (_ULCER_OF_LEG, _chronic_ulcer),
          (_FINE_SIDE, " "), (re.compile("內踝|外踝"), "腳踝"), (re.compile("(?<![腳足])踝"), "腳踝"), (re.compile("黃褐斑塊"), "黃褐色斑塊"), (_RADIATION, "radiotherapy"), (_BOTH_SIDES, "bilateral"), (_EACH_JAR, "; "), (_BURN_AT, r"\3 \1burn \2"), (_SCALD, ""), (_BURN_THEN_DEGREE, r"\2\1"),
+         (re.compile(r"\bdegenerative\s+(?=(?:OA|osteoarthritis)\b)", re.I), ""), (_VEIN_PAIN, r"varicose veins with pain, \1"), (_KIDNEY_AML, "renal AML"), (_VACCINATION, r"\2 \1"), (re.compile(r"\b(abnormal|elevated) (?:liver function(?: tests?)?|LFTs?)\b", re.I), r"\1 LFT"), (_SURFACE_SSI, "superficial surgical wound infection"), (_SWOLLEN_NODES, r"localized lymphadenopathy, \1"),
+         (re.compile(r"\b(?:alopecia areata|AA)\b\s*[,，(（-]?\s*(totalis|universalis)\b(?:\s+type)?[)）]?", re.I), r"alopecia \1"),
          (_THEN_GONE, " "), (_STUCK_RO, r"\1 "), (_STUCK_ITEM, " "))
 
 
@@ -375,10 +430,27 @@ def _which_diabetes(one: Finding, clause: str) -> str:
     return one.code[:3] if said else ""
 
 
+#: 皮膚科的縮寫裡，哪一科寫都是同一個病的
+_EVERY_FIELD = frozenset("SLE SSc PsA PHN DLE SCLE SJS TEN SjS".split())
+_INFECTED = re.compile("A|B|J|N39|N1[02]|L0[0-8]|H66|K3[57]")
+
+
+def _once_each(found: Sequence[Finding]) -> list[Finding]:
+    """同一個代碼只列一次；已經包含在診斷裡的（感染的發燒、停經後陰道炎的停經）只列出來。"""
+    ready = {one.code for one in found if not one.spare and not one.unsure}
+    inside = {"R50.9": any(_INFECTED.match(code) for code in ready), "Z78.0": any(code[:3] == "N95" for code in ready)}
+    kept: dict[str, Finding] = {}
+    for one in found:
+        if one.code not in kept or kept[one.code].spare and not one.spare:
+            kept[one.code] = one._replace(spare=True) if inside.get(one.code) else one
+    return list(kept.values())
+
+
 class Reader:
     """把整本診斷碼整理成「病歷上會寫的詞 → 代碼」。做好之後就不再需要 `Book`，只占一點記憶體。"""
 
     def __init__(self, book: Book) -> None:
+        self._again = better.Again(book)
         self._symptoms: set[str] = {*_LOOKS, "ear wax", "earwax", "maculopapular eruption"}
         self._unspecified: set[str] = set()
         self._no_site: set[str] = set()
@@ -395,16 +467,34 @@ class Reader:
             self._add(f"{codes} ", (name,))                                 # 有空格＝看不準，只列出來
             for code in codes.split():
                 self._remember(book, code)
+        for name, codes in eyeent_names.many():
+            for code in codes.split():
+                self._remember(book, code)
+            self._add(f"{codes} ", (name,))
         for code, said in reviewed.rows():
             self._remember(book, code)
             self._add("@" + group if (group := book.groups[book.row[code]]) else code, said)
+        for codes, said in surgical.NAMES.items():
+            for code in codes.split():
+                self._remember(book, code)
+            self._add(f"{codes} " if " " in codes else codes, said.split("、"))
+        self._sides = eyeent.Sides(book)
+        for code in (*sorted(self._sides.codes), *eyeent.every_code(book)):
+            self._remember(book, code)
+        for code, said in eyeent_names.rows():
+            self._remember(book, code)
+            self._add(code, said)
+        self._own_hurts = frozenset(code for code, _said in eyeent_names.rows() if code[0] in "ST")          # 角膜擦傷、牙齒斷裂：照病名，不照外傷的規則
         for key, members in self._members.items():
             for member in members:
                 self._remember(book, member.code)
             self._add("@" + key, [catalog.GROUP[key].name, catalog.GROUP[key].english, *catalog.GROUP[key].aliases.split("、")])
         self._hurts = injuries.every_code()
-        for code in (*self._hurts, *_B_OR_C):
+        for code in (*self._hurts, *_B_OR_C, *tumours.every_code(), *surgical.every_code()):
             self._remember(book, code)
+        for code in book.codes:
+            if code.startswith(inner.FAMILIES):
+                self._remember(book, code)
         self._learn(book, general.MEANS, symptoms=True)
         self._learn(book, catalog.ALIASES)
         self._learn(book, general.ALIASES)
@@ -417,7 +507,7 @@ class Reader:
         self._known = set(self._bags)
         self._official(book)
         self._learn_more(book)
-        for code in ("I11.0", "I12.0", "I12.9", "I13.0", "I13.2", "E09.22", "E10.22", "E11.22", "E13.22", *(f"{kind}.{how}" for kind in ("E10", "E11", "E13") for how in (*_WITH_DIABETES.values(), "621")), "N90.4", "I69.359", "I69.351", "I69.354", "M33.13", *(joined for _one, _other, joined, _dropped in _BOTH)):
+        for code in ("I11.0", "I12.0", "I12.9", "I13.0", "I13.2", "E09.22", "E10.22", "E11.22", "E13.22", *(f"{kind}.{how}" for kind in ("E10", "E11", "E13") for how in (*_WITH_DIABETES.values(), "621")), "N90.4", *(f"I69.{kind}5{side}" for kind in "0123" for side in "149"), "M33.13", *(joined for _one, _other, joined, _dropped in _BOTH)):
             self._remember(book, code)
         for word, code in {**_IN_NOTES, **catalog.SURE, "pso": "L40.9"}.items():
             self._remember(book, code)
@@ -427,7 +517,7 @@ class Reader:
                 self._words.setdefault(words.latin(found[1]).strip(), entry)
         #: 正式名稱表裡的縮寫屬於哪一科：取消勾選那一科時就不認
         self._owners = {name.lower(): owner for owner, tables in ((specialty.SKIN, (catalog.ALIASES,)), (specialty.GENERAL, (general.MEANS, general.ALIASES)))
-                        for table in tables for names in table.values() for name in names.split("、") if _is_short(name)}
+                        for table in tables for names in table.values() for name in names.split("、") if _is_short(name) and name not in _EVERY_FIELD}
         self._short = {one.name: one.codes for one in book.more_short if one.name not in specialty.NOT_IN_NOTES} | catalog.SHORT
         for code in (*(code for codes in self._short.values() for code in codes), *shorthand.codes(), *places.ORGAN_CODES, *places.CODES, *_PAST.values(), "M33.90", "I35.0", "I25.10", "C44.99", *context.CODES, *(code for code in book.codes if code.startswith(("C44.13", "E10.")))):
             self._remember(book, code)
@@ -435,6 +525,16 @@ class Reader:
         self._settled = {code: _entry("@" + group if (group := book.groups[book.row[code]]) else code) for code in context.CODES}
         self._maybe = self._less_sure(book)
         self._narrow = narrow.Narrower(book, self._names)
+        self._kinds = frozenset(code for code in book.codes if code.startswith(kinds.PREFIXES))
+        self._clinics = clinics.wordings()
+        self._trimesters = clinics.trimesters(book)
+        self._two_sides, self._eyes = clinics.two_sides(book), whole_note.eyes(book)
+        for code in (*self._kinds, *visits.CODES, *stated.CODES, *aftercare.CODES, *whole_note.CODES, *clinics.codes(self._trimesters), *(code for some in (self._two_sides, self._eyes) for both in some.values() for code in both)):
+            self._remember(book, code)
+        self._closer = Closer(book, self._narrow, self._names)              # 骨折、中毒這些：等 `Narrower` 建好才記名稱
+        for code in self._closer.codes:
+            self._remember(book, code)
+        self._hurts = self._hurts | self._closer.hurts
         self._benign: frozenset[str] = frozenset()
         self._turns = self._turning(book)
         self._parts_of_names = frozenset(part for table in (self._bags, self._maybe) for name in table if " " in name and name.isascii() for part in name.split() if len(part) > 2)
@@ -467,7 +567,7 @@ class Reader:
     # ── 字典 ──
     def _vague(self, code: str) -> bool:
         """「未明示」的代碼。B02.29、C44.619 也是 9 結尾，但寫得很明確。"""
-        return code.endswith("9") and (len(code) == 5 or code in self._unspecified) or code in ("Q85.00", "L89.90")
+        return code.endswith("9") and (len(code) == 5 or code in self._unspecified) or code in inner.VAGUE
 
     @staticmethod
     def _rough(code: str, text: str = "") -> bool:
@@ -479,8 +579,14 @@ class Reader:
         def loose(code: str, text: str = "") -> bool:
             return self._vague(code) or code in self._no_site and any(other[:5] == code[:5] for other in (*others, one.code) if other != code) or code in ("L50.8", "L20.89", "L72.3") or self._rough(code, text)
         same = [code for code in others if code[:3] == one.code[:3]]
+        if one.code == "B07.9" and "vulgaris" in one.text.lower() and same == ["B07.0"]:                 # 尋常疣和足底疣是兩種
+            return True
+        if self._sides.ours(one.code) and (not one.skin or one.code[:3] in ("H00", "H01", "H02")):
+            return bool(same) and self._sides.another(one.code, same)
         if one.code[0] in "ST" and one.code in self._hurts:        # 兩處外傷：左膝、右膝
-            return bool(same) and one.code not in same and not injuries.repeats(one.code, same)
+            return bool(same) and one.code not in same and not injuries.repeats(one.code, same) and not (one.code in self._unspecified and any(code[:5] == one.code[:5] and code not in self._unspecified for code in same))
+        if one.code[:3] == "I69" or any(self._closer.mirrored(one.code, code) for code in same):       # 中風後的兩種後遺症；左右各一個
+            return one.code not in same
         return bool(same) and one.code[:3] != "L27" and one.code not in same and all(not loose(one.code, one.text) and not loose(code) or one.code[:3] == "C44" == code[:3] and one.code[5:6] != code[5:6] and "0" not in (one.code[5:6], code[5:6]) for code in same)
 
     def _family(self, entry: _Entry) -> str:
@@ -694,8 +800,9 @@ class Reader:
         return all(found) and len({one.code[:3] for one in found if one}) > 1
 
     # ── 讀病歷 ──
-    def _terms(self, clause: str) -> list[tuple[int, int, _Entry]]:
-        """這一句裡的診斷：（從哪裡, 到哪裡, 是什麼）；長的優先。"""
+    def _terms(self, clause: str, ticked: Sequence[str] = ()) -> list[tuple[int, int, _Entry]]:
+        """這一句裡的診斷：（從哪裡, 到哪裡, 是什麼）；長的優先。`ticked`：這幾科自己的寫法也認。"""
+        ours = [self._clinics[name] for name in ticked if name in self._clinics]
         found: list[tuple[int, int, _Entry]] = []
         lower = "".join(unicodedata.normalize("NFKD", c)[0] if "À" <= c <= "ɏ" else c for c in clause).lower()      # Sjögren → sjogren
         lower = re.sub(r"(?<=[a-z])['’`]s\b", "  ", lower)                                                          # Wilson's → wilson
@@ -711,13 +818,17 @@ class Reader:
         spans = [(m.start(), m.end()) for m in _WORD.finditer(phrases.without_item_numbers(lower))]     # 「1. DM type 2」的 1 不是第一型
         roots = [self._spelled(lower[a:b]) for a, b in spans]
         for n, (a, b) in enumerate(spans):
-            if roots[n] not in self._vocabulary and (better := self._paired(lower[a:b], (*roots[max(n - 1, 0):n], *roots[n + 1:n + 2]))):
+            if roots[n] not in self._vocabulary and not (b - a < 6 and _is_short(clause[a:b])) and (better := self._paired(lower[a:b], (*roots[max(n - 1, 0):n], *roots[n + 1:n + 2]))):
                 roots[n] = better
         n = 0
         while n < len(spans):
             for size in range(min(_LONGEST, len(spans) - n), 0, -1):
                 start, end = spans[n][0], spans[n + size - 1][1]
                 text = " ".join(lower[a:b] for a, b in spans[n:n + size])
+                if ours and (code := self._said_there(ours, text, roots[n:n + size])) and not re.search(r"[;:\n]", clause[start:end]) and clinics.usable(clause, start, end, ticked):
+                    found.append((start, end, _Ours(code, False)))
+                    n += size - 1
+                    break
                 entry = self._words.get(text) or (self._words.get(text.removesuffix("s")) if len(text) > 4 or clause[end - 1] == "s" and clause[start:end - 1].isupper() else None) or self._words.get(text.replace(" s ", " "))
                 if not entry:                                   # 單複數、英式拼法、拼錯的字
                     entry = self._words.get(" ".join(roots[n:n + size]))
@@ -725,12 +836,19 @@ class Reader:
                     parts = roots[n:n + size] if len({*roots[n:n + size]}) == size else ()         # 「tinea pedis and tinea cruris」是兩個病
                     entry = self._bags.get(words.key(parts)) or (self._bags.get(words.key(words.spelled_out(parts))) if size > 1 and not words.SHORT.keys().isdisjoint(parts) else None)
                 written = clause[start:end]
+                if entry and size > 1 and entry.code[4:] == "22" and (apart := _DIABETIC_KIDNEY.fullmatch(written)) and _STAGE_NEXT.match(clause, end):
+                    found.append((start, start + apart.end(1), _Entry("E11.9", False)))
+                    entry = None
                 if entry and size == 1 and roots[n] in self._letters and text not in self._words and text.removesuffix("s") not in self._words:       # 「sclaes」是 scales，不是 SCLE
                     entry = None
                 if entry and " and " in text and text not in self._words and n + size < len(spans) and (
                         _ADJECTIVE.search(text) or lower[end:spans[n + size][0]].isspace() and self._bags.get(words.key(roots[n + size - 1:n + size + 1]))):       # 「asthma and allergic rhinitis」「hypertension and heart failure」
                     entry = None
                 if entry and size > 1 and text not in self._slashed and re.search(r"[/+]", written) and self._apart(written):
+                    entry = None
+                if entry and size > 1 and _TAIL.search(written) and _NEXT_DISEASE.match(clause, end):       # 「MDD, recurrent UTI」
+                    entry = None
+                if entry and size > 2 and text not in self._words and _SAYS_NO.search(text):        # 「acute pancreatitis, no gallstone」不是膽石性的
                     entry = None
                 if entry and size > 2 and " and " in text and text not in self._words and self._apart(re.sub(r"^with ", "", text).replace(" and ", "/")):       # 「with asthma and allergic rhinitis」
                     entry = None
@@ -743,7 +861,7 @@ class Reader:
             text, taken = run[0], [False] * len(run[0])
             for size in range(min(_LONGEST * 2, len(text)), 1, -1):
                 for at in range(len(text) - size + 1):
-                    if not any(taken[at:at + size]) and (entry := self._words.get(words.clean(text[at:at + size]))) and not (text[at:at + size] == "色斑" and text[at - 1:at] in _COLOURS):
+                    if not any(taken[at:at + size]) and (entry := self._written(ours, words.clean(text[at:at + size]))) and not (text[at:at + size] == "色斑" and text[at - 1:at] in _COLOURS):
                         found.append((run.start() + at, run.start() + at + size, entry))
                         taken[at:at + size] = [True] * size
         found = [one for one in found if not re.match(r"(?:'s)?\s+signs?\b", clause[one[1]:], re.I)]                        # 「Darier sign(+)」不是 Darier 病
@@ -759,6 +877,19 @@ class Reader:
             if not kept or one[0] >= kept[-1][1]:
                 kept.append(one)
         return kept
+
+    def _written(self, ours: Sequence[Mapping[str, str]], said: str) -> _Entry | None:
+        return next((_Ours(one[said], False) for one in ours if said in one), None) or self._words.get(said)
+
+    @staticmethod
+    def _said_there(ours: Sequence[Mapping[str, str]], text: str, roots: Sequence[str]) -> str:
+        """這幾科自己的寫法裡，這幾個字是哪個代碼；和字的順序無關，縮寫也試展開的。"""
+        tries = [text, " ".join(roots)]
+        if len(roots) > 1 and len({*roots}) == len(roots) and words.STOP.isdisjoint((roots[0], roots[-1])):
+            tries.append(words.key(roots))
+            if not words.SHORT.keys().isdisjoint(roots):
+                tries.append(words.key(words.spelled_out(roots)))
+        return next((one[each] for one in ours for each in tries if each in one), "")
 
     def _guessed(self, clause: str) -> Iterable[tuple[int, int, _Entry, bool]]:
         """只有一個公開來源的病名，還有拼錯一個字母的（最後一項是 True）。"""
@@ -780,6 +911,8 @@ class Reader:
                     if entry and entry.code[0] == "@":
                         placed = places.chosen(entry.code[1:], self._members[entry.code[1:]], clause)
                         entry = _entry(placed) if placed else None
+                    if entry and size > 2 and _SAYS_NO.search(lower[start:end]):
+                        entry = None
                     if entry and not re.search(r"[,;:()\n]| / ", clause[start:end]) and not _VOLUME.fullmatch(clause[start:end]):
                         yield start, end, entry, changed
                         n += size - 1
@@ -818,6 +951,7 @@ class Reader:
     def _around(clause: str, terms: Sequence[tuple[int, int, _Entry]], n: int) -> str:
         """這個診斷旁邊、說的是它的文字：前後到標點或下一個診斷為止；後面只寫左右、分期的小段也算。"""
         start, end, _entry = terms[n]
+        clause = _RULE_OUT.sub(lambda m: " " * len(m[0]), clause)       # 斜線也是分隔，「r/o」會剩下「r」，不是右邊
         before = phrases.BETWEEN.split(clause[terms[n - 1][1] if n else 0:start])[-1]
         first, *rest = phrases.BETWEEN.split(clause[end:terms[n + 1][0] if n + 1 < len(terms) else len(clause)])
         if not rest and n + 1 < len(terms) and first.strip():       # 「CTS right knee OA」：中間的字不知道是說哪一個
@@ -836,7 +970,7 @@ class Reader:
         if (by_hand := self._by_hand(written, ticked, stated)) and not re.match(r"\s*[:=]?\s*\d", clause[end:]):
             # 正式名稱表也認得的（AD 是異位性皮膚炎），那個意思一起列，皮膚科的在前面
             named = entry.code.split() if written.isupper() and (entry := self._words.get(written.lower())) and self._owners.get(written.lower(), ticked[0]) in ticked else []
-            codes = list(dict.fromkeys((*(ours or ()), *named, *by_hand)))
+            codes = list(dict.fromkeys((*(ours or ()), *named, *by_hand))) if specialty.SKIN in ticked else by_hand       # 沒勾皮膚科：照這一科的意思
             return sorted(codes, key=lambda code: specialty.SKIN not in specialty.of(code) or specialty.SKIN not in ticked), stated and len(codes) == 1
         if (written in specialty.NOT_IN_NOTES or len(written) == 2 and not ours) and not stated or re.match(r"\s*[:=]?\s*\d", clause[end:]):
             return [], False
@@ -845,27 +979,56 @@ class Reader:
             codes = list(dict.fromkeys((*codes, *ours)))
         return codes, stated and len(codes) == 1 and specialty.SKIN in specialty.of(codes[0])
 
-    def _clause(self, clause: str, ticked: Sequence[str] = specialty.DEFAULT, listed: bool = False, this_year: int = 0, assessed: bool = False, first: bool = False, gone: list[str] | None = None, genital: bool = False, settled: Mapping[str, str] = _NOTHING, drained: bool = False) -> Iterable[Finding]:
+    def _clause(self, clause: str, ticked: Sequence[str] = specialty.DEFAULT, listed: bool = False, this_year: int = 0, assessed: bool = False, first: bool = False, gone: list[str] | None = None, genital: bool = False, settled: Mapping[str, str] = _NOTHING, drained: bool = False,
+                story: fractures.Story = fractures.NOW) -> Iterable[Finding]:
         """一句話裡的診斷。`listed`：「A: 1. … 2. …」這一串診斷裡的一項。`assessed`：處置欄裡、「P:」之前的，單獨一個病名就是診斷。`first`：病史欄的一句。`gone`：寫著已經好了的，加進這裡。`settled`：這份病歷裡已經說明是哪一種意思的縮寫。`drained`：這一次有切開引流。"""
+        whole, clause = clause, eyeent.hide(clause, "耳鼻喉" in ticked)           # OD、OS、OU 蓋住；`whole` 是原文
         listed = bool(phrases.LABEL.match(clause)) or listed
+        eyes = "眼科" in ticked or "耳鼻喉" in ticked
         past = _PAST_LIST.match(clause)                             # 「PH: AS」：是診斷，但縮寫還是要問；「PH:」本身不是肺高壓
         body = past.end() if past else 0
+        active = any(name in self._clinics for name in ticked)
 
-        def stated(start: int, end: int) -> bool:
+        def named_as_such(start: int, end: int) -> bool:
             before = clause[:start]                                 # 「buttock abscess」：前面只寫部位也算
             listing = next((m.end() for m in reversed(list(_COMMA.finditer(clause, 0, start)))), 0) if clause[start:end].lower() in _LEADS and terms and terms[0][0] < start and _BEFORE_ALONE.fullmatch(clause[:terms[0][0]]) else 0
             before = before[listing:]                               # 「plantar wart R, callus L」：接在另一個診斷後面的
             place = _NEXT_WORD.match(clause, end)                   # 「SK face, nevus back」
+            if specialty.SKIN not in ticked and assessed and _ARROW.match(clause, end) and _BEFORE_ALONE.fullmatch(before):       # 「2. DES OU → Diquas」
+                return True
+            if assessed and before.strip() and shorthand.meanings(clause[start:end], ticked) and _AFTER_ALONE.match(clause, end) and all(         # 「GU, DU」「H. pylori(+), DU」：前面也都是診斷
+                    not (one := _MARK.sub("", part).strip()) or shorthand.meanings(one, ticked) or any(clause[a:b].startswith(one) for a, b, _entry in terms) for part in _LISTING.split(_MARK.sub(" ", before))):
+                return True
             return listed or assessed and bool((_AFTER_ALONE.match(clause, end) or _TREATED.match(clause, end) or place and places.mentioned(place[1])) and (
                 _BEFORE_ALONE.fullmatch(before) or len(before.split()) < 4 and not re.search(r"[,，;；:：()]", before) and places.mentioned(before)))
 
+        def own_short(start: int, end: int) -> bool:
+            """沒勾皮膚科時，這一科自己的縮寫寫在開頭（「moderate AD with agitation」「AS with uveitis」）。"""
+            return specialty.SKIN not in ticked and bool(assessed or listed) and bool(_BEFORE_OURS.fullmatch(clause[:start]) and _AFTER_OURS.match(clause, end)) and bool(shorthand.meanings(clause[start:end], ticked))
+
+        def with_side(start: int, end: int) -> bool:                # 「DNS to left」「CRVO with ME」「(NS OU, PSC OD)」
+            if (behind := eyeent.until_side(whole, end)) > end and named_as_such(start, behind):
+                return True
+            behind = eyeent.beside(whole, clause, start, end, [one[0] for one in terms])
+            return behind > 0 and (assessed or listed if behind == end else named_as_such(start, behind))
+
         def shown(start: int, end: int) -> bool:                    # 縮寫：病理報告裡的、寫「confirmed」的也確定是在說診斷
-            return stated(start, end) or first and bool(_BEFORE_ALONE.fullmatch(clause[:start]) and _AFTER_ALONE.match(clause, end)) or bool(_CONFIRMED.match(clause, end) or phrases.PATHOLOGY.match(clause))
-        terms = [one for one in self._terms(clause) if one[0] >= body]
-        hurt = {(one.start, one.end): one for one in injuries.find(clause) if one.start >= body and not any(
-            a <= one.start and one.end <= b and b - a > one.end - one.start and entry.code[0] not in "ST" and (entry.code[0] != "@" or entry.code[1] in "abcdefghijklmnop") for a, b, entry in terms)}
+            return named_as_such(start, end) or own_short(start, end) or eyes and with_side(start, end) or first and bool(_BEFORE_ALONE.fullmatch(clause[:start]) and _AFTER_ALONE.match(clause, end)) or bool(_CONFIRMED.match(clause, end) or phrases.PATHOLOGY.match(clause))
+        terms = [one for one in self._terms(clause, ticked) if one[0] >= body and not (clause[one[0]:one[1]] == "TENS" and phrases.abbreviation_of_something_else(clause, one[0], one[1]))]
+        hurt = {(one.start, one.end): one for one in injuries.find(clause, story) if one.start >= body and not any(
+            a <= one.start and one.end <= b and entry.code in self._own_hurts or a <= one.start and one.end <= b and b - a > one.end - one.start and entry.code[0] not in "STZ" and (entry.code[0] != "@" or entry.code[1] in "abcdefghijklmnop") for a, b, entry in terms)}
         if hurt:                                                    # 外傷有自己的規則，不從病名表找
             terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b in hurt)), *((a, b, _INJURY) for a, b in hurt)], key=lambda one: one[0])
+        grown = {(one.start, one.end): one for one in tumours.find(clause, specialty.SKIN in ticked) if one.start >= body}
+        if grown:                                                   # 器官、部位、轉移一起看，不從病名表找
+            terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b in grown)), *((a, b, _TUMOUR) for a, b in grown)], key=lambda one: one[0])
+        inside = {(one.start, one.end): one._replace(codes=codes) for one in inner.find(clause, ticked) if one.start >= body and not any(one.start < end and start < one.end for start, end in grown) and not any(one.start < end and start < one.end and hit.codes[:1] and hit.codes[0][:3] == "M80" for (start, end), hit in hurt.items()) and (codes := [code for code in one.codes if code in self._names]) and not any(
+            a <= one.start and one.end <= b and b - a > one.end - one.start and entry.code not in codes and entry.code[0] not in "@B" for a, b, entry in terms)}
+        if inside:                                                  # 型別、輕重、併發症寫在前後的內科診斷
+            left_over = [(a, start, _Entry("I10", False)) for a, b, entry in terms if entry.code[:3] in ("I11", "I12", "I13") for start, end in inside if a < start < b and not any(code[:2] == "I1" for code in inside[start, end].codes)]      # 「hypertension with CKD 3b」
+            terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b in inside)), *left_over, *((a, b, _INNER) for a, b in inside)], key=lambda one: one[0])
+        if packs := {(one.start, one.end): one for one in eyeent.wholes(whole, "眼科" in ticked) if one.start >= body and (eyes or not any(one.start < end and start < one.end for start, end in (*grown, *inside)))}:
+            terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b in packs)), *((a, b, _Entry(one.codes[0], False) if one.codes[0][0] in "CDHMT" and len(one.codes) == 1 else _WHOLE) for (a, b), one in packs.items())], key=lambda one: one[0])
         clear = [(m.start(), m.end(), self._settled[settled[m[0]]]) for m in _ABBREVIATION.finditer(clause, body) if settled.get(m[0])] if settled else []
         clear = [one for one in clear if not any(a <= one[0] and one[1] <= b and b - a > one[1] - one[0] for a, b, _entry in terms)]
         terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b, _entry in clear)), *clear], key=lambda one: one[0])
@@ -880,21 +1043,46 @@ class Reader:
         short = [(m.start(), m.end()) for m in _ABBREVIATION.finditer(clause, body)
                  if sum(c.isupper() for c in m[0]) > 1 and (m[0] in self._short or shorthand.meanings(m[0], ticked))]
         short += [(m.start(), m.end()) for m in _ABBREVIATION.finditer(clause, body) if (m.start(), m.end()) not in short and phrases.only_meaning(clause, m.start(), m.end())]
-        short = [(a, b) for a, b in short if (a, b) not in known]
+        short = [(a, b) for a, b in short if (a, b) not in known and not any(start < b and a < end for start, end in inside)]
         short = [(a, b) for a, b in short if clause[a:b] in catalog.SHORT or phrases.only_meaning(clause, a, b) or by_hand(a, b)
                  or clause[a:b] in self._short and not any(start < b and a < end for start, end, _entry in terms)]
-        short = [(a, b) for a, b in short if settled.get(clause[a:b]) != "" and not any(start <= a and b <= end and end - start > b - a for start, end, _entry in terms)]
+        short = [(a, b) for a, b in short if settled.get(clause[a:b]) != "" and not any(a < end and start < b for start, end in hurt) and not any(start <= a and b <= end and (end - start > b - a or entry is _TUMOUR) for start, end, entry in terms)]
+        short = [(a, b) for a, b in short if not any(isinstance(entry, _Ours) and (start, end) == (a, b) for start, end, entry in terms)]
         terms = [(start, end, entry) for start, end, entry in terms if (start, end) not in short]
+        for a, b, code in stated.found(clause, ticked, assessed or listed):
+            if a >= body and not any(start <= a and b <= end and end - start > b - a and not (entry is _TUMOUR and code[:2] == "D1") for start, end, entry in terms):
+                terms = [one for one in terms if one[1] <= a or b <= one[0]] + [(a, b, _Said(code, specialty.SKIN in specialty.of(code)))]
+                short = [one for one in short if one[1] <= a or b <= one[0]]
+        for a, b, code in (*kinds.found(clause), *(visits.found(clause) if visits.NAME in ticked or specialty.SKIN not in ticked and (assessed or listed) else ())):                      # 「heroin dependence」「right MCA infarct」
+            if a >= body and not any(start < b and a < end for start, end in packs) and not any(start < b and a < end and end - start >= b - a and (" " not in entry.code or " " in code) for start, end, entry in terms):
+                terms = [one for one in terms if one[1] <= a or b <= one[0]] + [(a, b, _entry(code))]
+                short = [one for one in short if one[1] <= a or b <= one[0]]
+        terms.sort(key=lambda one: one[0])
+        short = [(a, b) for a, b in short if not any(start < b and a < end for start, end in packs)]
+        sides, details = self._read_sides(whole, terms, short, ticked)
+        terms, short = [one for one in terms if one[:2] not in details], [one for one in short if one not in details]
         guesses = list(self._guessed(clause))
         misspelled = [(a, b) for a, b, _entry, changed in guesses if changed]           # 「diabtic neuropathy」：只認得 neuropathy，也不能確定
         longer = [(a, b, entry) for a, b, entry, changed in guesses if not changed]             # 較長的病名雖然只有一個來源，也比裡面那半個病名準
         terms = [(start, end, entry) for start, end, entry in terms
-                 if not any(a <= start and end <= b and b - a > end - start and self._family(guess) != self._family(entry) for a, b, guess in longer)]
+                 if entry is _TUMOUR or not any(a <= start and end <= b and b - a > end - start and self._family(guess) != self._family(entry) for a, b, guess in longer)]
         guessed = [(a, b, entry) for a, b, entry, _changed in dict.fromkeys(guesses)
-                   if not any(start < b and a < end and (end - start >= b - a or found.code[:3] == entry.code[:3]) for start, end, found in terms)]
+                   if not any(start < b and a < end and (end - start >= b - a or found.code[:3] == entry.code[:3] or found is _TUMOUR) for start, end, found in terms)]
         every = sorted([*terms, *((a, b, _Entry("", False)) for a, b in short), *guessed], key=lambda one: (one[0], -one[1]))
         states = phrases.refused(clause, every, this_year)
-        state = {(start, end): states.get(n, "") for n, (start, end, _entry) in enumerate(every)}
+        if stated.all_excluded(clause, [one[:2] for one in every]):
+            states = {n: states.get(n) or DENIED for n in range(len(every))}
+        for n, (start, end, entry) in enumerate(every):
+            if stated.elsewhere(clause, start, end, entry.code, ticked):
+                states[n] = SKIP
+            elif not states.get(n) and stated.not_now(clause, start, end, entry.code):
+                states[n] = DOUBTFUL
+        each = {(start, end): [only] if (only := phrases.only_meaning(clause, start, end)) else self._meanings(clause, clause[start:end], end, ticked, True)[0] for start, end in short}
+        named = [(start, end, entry.code or kinds.meant(clause, start, end, each.get((start, end), []))) for start, end, entry in every]
+        suggested = kinds.refine(clause, named, self._kinds)
+        finer = {one[:2]: more for one, more in zip(named, suggested, strict=True) if more}
+        kind_words = {named[n][:2] for one, more in zip(named, suggested, strict=True) if more for n in more.also if named[n][2][:1] == one[2][:1] and named[n][2] not in more.codes}       # 「schizoaffective disorder, bipolar type」的 bipolar 說的是哪一型
+        state = {(start, end): states.get(n, "") if states.get(n) == SKIP else {"skip": SKIP, "ask": DOUBTFUL}.get(eyeent.turned_down(clause, start, end, entry.code), states.get(n, "")) for n, (start, end, entry) in enumerate(every)}
 
         for start, end in short:
             written, doubt = clause[start:end], state[start, end].replace(TOLD, DOUBTFUL)
@@ -904,33 +1092,61 @@ class Reader:
                 codes, certain = [only], True
             else:
                 codes, certain = self._meanings(clause, written, end, ticked, bool(past) or shown(start, end) or unsure_at(start, end))
+                if one_kind := eyeent.which(whole, start, end, codes):
+                    codes, certain = [one_kind], True
                 certain = certain and (shown(start, end) or unsure_at(start, end))
             if doubt == SKIP or phrases.abbreviation_of_something_else(clause, start, end):
                 continue
             where = self._beside(clause, every, next(n for n, one in enumerate(every) if one[:2] == (start, end)))
-            for code in codes:
+            for code in (self._sides.coded(codes[0], sides[start, end]) if len(codes) == 1 and (start, end) in sides and codes[0] in self._sides.kinds else codes):
                 if (group := self._grouped.get(code)) and (placed := places.chosen(group, self._members[group], where)):         # 「IDN, nose」
                     code = placed
-                yield Finding(code, self._names[code], written, specialty.SKIN in specialty.of(code), unsure_at(start, end), doubt=doubt.replace(PAST, DOUBTFUL) or ("" if certain else DOUBTFUL),
-                              quote=_quote(clause, start, end))
+                code = self._closer.in_the_clause(code, clause, start, end, every, story.lefty)
+                narrower, name = "", ""
+                if (start, end) not in sides and (certain and specialty.SKIN not in ticked or len(codes) == 1 and code[0] in "GM"):       # 「PVD, OS」：左右寫了就用
+                    narrower, name = self._narrow(code, self._around(clause, every, next(n for n, one in enumerate(every) if one[:2] == (start, end))))
+                    code = narrower or code
+                more = finer.get((start, end)) if len(codes) == 1 or (start, end, code) in named else None
+                yield Finding(code, name or self._names[code], written, specialty.SKIN in specialty.of(code), unsure_at(start, end), doubt=doubt.replace(PAST, DOUBTFUL) or ("" if certain and not (more and more.clash) else DOUBTFUL),
+                              quote=_quote(whole, start, end), finer=more)
         for start, end, entry in guessed:
             if state[start, end] != SKIP:
                 yield Finding(entry.code, self._names[entry.code], clause[start:end], entry.skin, unsure_at(start, end), doubt=state[start, end].replace(PAST, DOUBTFUL).replace(TOLD, DOUBTFUL) or DOUBTFUL,
-                              quote=_quote(clause, start, end))
+                              quote=_quote(whole, start, end))
         for n, (start, end, entry) in enumerate(terms):
             doubt = state[start, end]
+            if (ours := isinstance(entry, _Ours)) and doubt in (SKIP, DENIED) and clinics.VISIT.match(entry.code) and not phrases.DENIES.search(clause[:start]):
+                doubt = ""                                          # 「疫苗」「陰性」是看診目的的名稱
+            if not doubt and inner.CURED.match(clause, end) and (entry.code == "B96.81" or entry is _INNER and inside[start, end].codes == ["B96.81"]):
+                doubt = PAST
             if entry is _INJURY:
-                yield from () if injuries.years_ago(clause, hurt[start, end], this_year) else self._hurt(clause, hurt[start, end], doubt, first, assessed or listed or bool(phrases.NUMBERED.match(clause)), unsure_at(start, end))
+                yield from () if injuries.years_ago(clause, hurt[start, end], this_year) else self._hurt(clause, hurt[start, end], doubt, first, assessed or listed or bool(phrases.NUMBERED.match(clause)), unsure_at(start, end), specialty.SKIN in ticked)
                 continue
+            if entry is _INNER:
+                if doubt != SKIP and (not doubt or not phrases.followed(clause, start)):
+                    yield from self._inner(clause, (start, end), inside[start, end], doubt or ("" if inside[start, end].sure else DOUBTFUL), unsure_at(start, end), gone)
+                continue
+            if entry is _TUMOUR:
+                if doubt == PAST and all(map(_POLYP.match, grown[start, end].codes)) and (assessed or listed) and specialty.SKIN not in ticked and _REMOVED_NOW.match(clause, end) and not _WHICH_YEAR.search(clause[end:]):
+                    doubt = ""
+                yield from self._grown(clause, grown[start, end], doubt, unsure_at(start, end))
+                continue
+            if entry is _WHOLE:
+                if doubt != SKIP:
+                    for code in packs[start, end].codes:
+                        yield Finding(code, self._names[code], " ".join(whole[start:end].split()), False, unsure_at(start, end), doubt=doubt.replace(TOLD, DOUBTFUL).replace(PAST, DOUBTFUL) or ("" if packs[start, end].sure else DOUBTFUL), quote=_quote(whole, start, end))
+                continue
+            if isinstance(entry, _Said) and doubt == PAST:
+                doubt = ""
             over = doubt == TOLD or doubt == PAST and bool(_ACUTE.match(entry.code))
-            doubt = doubt.replace(TOLD, DOUBTFUL)
+            doubt = doubt.replace(TOLD, DOUBTFUL) or (DOUBTFUL if (start, end) in kind_words else "")
             if clause[start:end].lower() == "g6pd" and not (past or shown(start, end)):       # 「Dapsone after G6PD」說的是檢查
                 continue
             if doubt == SKIP or clause[start:end].lower().replace("-", " ") in _ONLY_CAUSES or clause[start:end].lower() in _TESTS and _FINE.match(clause, end):
                 continue
             if not doubt and (clause[start:end].lower() in _TESTS or not entry.skin and entry.code[:2] not in ("I1", "E1", "E7") and phrases.followed(clause, start) or not entry.skin and phrases.monitored(clause, start)):
                 doubt = DOUBTFUL
-            if not doubt and any(a <= start and end <= b and b - a > end - start for a, b in misspelled):
+            if not doubt and not ours and any(a <= start and end <= b and b - a > end - start for a, b in misspelled):
                 doubt = DOUBTFUL
             unsure = unsure_at(start, end)
             written = clause[start:end]
@@ -938,19 +1154,28 @@ class Reader:
                 gone.append(entry.code)
             if not doubt and written.lower() == "dermatitis" and _LOOKS_LIKE.search(clause[:start]):
                 doubt = DOUBTFUL
-            if (owner := self._owners.get(written.lower())) and owner not in ticked:
+            if written.isupper() and specialty.SKIN not in ticked and (theirs := shorthand.meanings(written, ticked)) and entry.code not in theirs:
+                doubt = doubt or DOUBTFUL                       # 神經科的 AD 不是異位性皮膚炎
+            if not ours and (owner := self._owners.get(written.lower())) and owner not in ticked:
                 continue
-            if re.match(r"\s*[:=]?\s*\d(?!\d*(?:\.\d+)?\s*\+?\s*(?:y|mo|wk|week|年|個月|[cm]m\b(?!\s*Hg)|[x×*]\s*\d))", clause[end:], re.I) and len(written) == 2 and (start, end) not in known:       # 「BP 130/80」「PR: 80」
+            if re.match(r"\s*[:=]?\s*\d(?!\d*(?:\.\d+)?\s*\+?\s*(?:y|mo|wk|week|年|個月|[cm]m\b(?!\s*Hg)|[x×*]\s*\d))", clause[end:], re.I) and len(written) == 2 and (not ours or " " in entry.code) and (start, end) not in known:       # 「BP 130/80」「PR: 80」
                 continue
             if len(written) < 4 and written.isupper() and not ((start, end) in known and phrases.steady(clause, end)) and phrases.abbreviation_of_something_else(clause, start, end):
                 continue
             numbered = bool(phrases.NUMBERED.match(clause))
-            looks = not {written.lower(), written.lower().removesuffix("s")}.isdisjoint(self._symptoms)
+            looks = not {written.lower(), written.lower().removesuffix("s")}.isdisjoint(self._symptoms) if not ours else bool(clinics.ALONE.match(entry.code))
+            if (ours or active) and looks and clinics.ALONE.match(entry.code) and (listed or (assessed or first and entry.code[:3] == "Z32") and clinics.alone(clause, start, end)):
+                looks = False
+            looks = looks and not (isinstance(entry, _Said) and (assessed or listed))       # 整句寫法表裡的說法：診斷欄寫了就算
+            if written == "色斑" and clause[max(start - 1, 0):start] in tuple("淺淡白紅紫深黑褐棕灰粉藍啡") or written == "色斑" and clause[end:end + 1] == "塊":       # 「淺色斑」是在描述顏色
+                continue
             if written == "白斑" and _LIGHT.search(clause):            # 「白斑 照光中」是白斑症，不是在描述顏色
                 looks = False
+            if written == "化膿" and not doubt and not (drained or _DRAINED.search(clause)):        # 只是在描述；寫了切開引流才是膿瘍（使用者定案 2026-12-28）
+                doubt = DOUBTFUL
             if re.match("abscess", written, re.I) and (drained or _DRAINED.search(clause)):
                 looks = False
-            if (looks or written.lower() in _CAPITALS and (start, end) not in known) and not (stated(start, end) or unsure) or written.lower() in _CAPITALS and not written.isupper():
+            if (looks or written.lower() in _CAPITALS and (start, end) not in known) and not (named_as_such(start, end) or unsure) or written.lower() in _CAPITALS and not written.isupper():
                 if written.isupper() and written.lower() in _CAPITALS and not doubt and _AFTER_ALONE.match(clause, end) and re.search(r"(?:^|[,，:：→>])\s*$", clause[:start]) and not _DOSE.search(clause[:start]):
                     if not (first and entry.skin and not clause[:start].strip()):       # 「EN, both shins」一開頭就寫的是診斷；寫在中間的列出來問
                         doubt = DOUBTFUL
@@ -967,13 +1192,13 @@ class Reader:
                     continue
                 else:
                     doubt = DOUBTFUL                            # 「1. callus」：可能是問題清單，也可能只是描述
-            if (" " in entry.code or written in context.OTHERWISE or written.lower() in context.OTHERWISE) and (only := settled.get(written, settled.get(written.lower()))) is not None:        # 病歷別處已經說明是哪一種
+            if (" " in entry.code or written in context.OTHERWISE or written.lower() in context.OTHERWISE) and (only := settled.get(written, settled.get(written.lower(), settled.get(written.split()[0]) if " " in entry.code else None))) is not None:        # 病歷別處已經說明是哪一種
                 if not only:                                        # 說的不是病：「PRP #3」「tetanus shot」
                     continue
                 entry = self._settled[only]
             if " " in entry.code:                                   # 一個說法有好幾種可能：全部列出來給醫師選
                 for code in entry.code.split():
-                    yield Finding(code, self._names[code], written, specialty.SKIN in specialty.of(code), unsure, doubt=doubt.replace(PAST, DOUBTFUL) or DOUBTFUL, quote=_quote(clause, start, end), past=over)
+                    yield Finding(code, self._names[code], written, specialty.SKIN in specialty.of(code), unsure, doubt=doubt.replace(PAST, DOUBTFUL) or DOUBTFUL, quote=_quote(whole, start, end), past=over)
                 continue
             if written.lower() == "pso" and written not in ("PsO", "Pso"):       # 只有這種大小寫確定是乾癬
                 if written != "PSO" or not _BEFORE_ALONE.fullmatch(clause[:start]):
@@ -984,7 +1209,7 @@ class Reader:
                 place = {"d": "e", "b": "f"}.get(place, "")
                 if not place:
                     continue
-            quote = _quote(clause, start, end) if doubt else ""
+            quote = _quote(whole, start, end) if doubt else ""
             if entry.code == "D17.9" and places.mentioned(clause):     # 「multiple lipomas, both arms」有寫部位
                 place = "j"
             if place == "o" and not doubt and len(each := places.pressure_ulcers(self._members["o"], clause[end:])) > 1:
@@ -993,7 +1218,10 @@ class Reader:
                     yield Finding(narrower or one, name or self._names[one], written, True, unsure)
                 continue
             if place == "b" and (organ := places.inner_organ(clause, start, end)):        # 「SCC, lung」不是皮膚癌
-                yield Finding(organ, self._names[organ], written, False, unsure, doubt=doubt.replace(PAST, DOUBTFUL), quote=quote)
+                where = self._beside(clause, terms, n)
+                organ = places.by_site(organ, where)
+                narrower, name = self._narrow(organ, where)
+                yield Finding(narrower or organ, name or self._names[organ], written, False, unsure, doubt=doubt.replace(PAST, DOUBTFUL), quote=quote)
                 continue
             where = self._beside(clause, terms, n)
             code = places.paronychia(where) if place == "k" and entry.code[0] != "@" else places.chosen(place, self._members[place], where) if place else entry.code
@@ -1014,6 +1242,8 @@ class Reader:
                 code = "L70.9"
             if code == "L90.0" and genital:
                 code = "N90.4"
+            if own := self._sides.coded(code, sides[start, end]) if (start, end) in sides and code in self._sides.kinds else []:
+                code, *also_there = own
             code = places.eyelid(places.genital(places.disc(places.cellulitis(code, where), where), where), where)
             if code[:3] in ("E10", "E11") and (kind_said := _diabetes_type(clause, start, end)) and f"E1{int(kind_said) - 1}{code[3:]}" in self._names:
                 code = f"E1{int(kind_said) - 1}{code[3:]}"      # 「DM type 2, insulin dependent」是打胰島素的第二型
@@ -1021,28 +1251,41 @@ class Reader:
                 code = "N18.6"
             if not place and (kind := _KIND_AFTER.match(clause, end)) and (more := self._bags.get(words.bag(f"{written} {kind[1]}"))) and more.code[:3] == code[:3]:
                 code = more.code                                # 「radiation dermatitis, acute」
-            if code[:3] in ("I10", "E11", "E10", "N28", "D64", "D50") and _PREGNANT.match(clause[end:]):
+            if code[:3] in ("I10", "E11", "E10", "N28", "D64", "D50") and not (active and code[:3] == "D50") and _PREGNANT.match(clause[end:]):
                 continue                                        # 妊娠的高血壓、糖尿病、貧血是另外的代碼
-            if not doubt and not unsure and (kinds := _B_OR_C.get(code)) and not (
+            if not doubt and not unsure and (either := _B_OR_C.get(code)) and not (
                     _LASTING.search(written) or _LASTS_BEFORE.search(clause[:start]) or (lasts := _LASTS_AFTER.match(clause, end)) and not re.match(r"\s*(?![,，;；)）]|$|on\b|s/p|under|with|\d)\w", clause[lasts.end():])):       # 「B肝」沒寫慢性：列出來，不先勾（使用者定案 2026-12-26）
-                for kind in kinds:
-                    yield Finding(kind, self._names[kind], written, False, False, doubt=DOUBTFUL, quote=_quote(clause, start, end))
+                for kind in either:
+                    yield Finding(kind, self._names[kind], written, False, False, doubt=DOUBTFUL, quote=_quote(whole, start, end))
                 continue
             if code:
-                if not doubt and (code[0] not in "@C" and _CHANGES.search(clause[:start]) and not (entry.code[:3] in _ALSO_INFECTED and _WITH_SECONDARY.search(clause[:start])) or places.by_cause(entry.code, clause[end:], clause[:start]) == entry.code and self._another(clause, terms, n, code)):
+                if doubt == PAST and _POLYP.match(code) and (assessed or listed) and specialty.SKIN not in ticked and _REMOVED_NOW.match(clause, end) and not _WHICH_YEAR.search(clause[end:]):       # 「sigmoid polyp s/p polypectomy, pending path」：這一次切的
+                    doubt = ""
+                if not doubt and (code[0] not in "@C" and _CHANGES.search(clause[:start]) and not (entry.code[:3] in _ALSO_INFECTED and _WITH_SECONDARY.search(clause[:start])) or not ours and places.by_cause(entry.code, clause[end:], clause[:start]) == entry.code and self._another(clause, terms, n, code)):
                     doubt = DOUBTFUL
                 if _STROKE.match(code) and (doubt == PAST or not doubt and (_AFTER_IT.search(clause[:start]) or "bedridden" in clause.lower())):
-                    if _PALSY.match(clause, end) or doubt == PAST and _WHICH_YEAR.search(clause[:start] + clause[end:]):      # 「CVA with R hemiplegia 2 yrs ago」「2021 stroke」不是現在中風
+                    if _PALSY.match(clause, end) or doubt == PAST and (_WHICH_YEAR.search(clause[:start] + clause[end:]) or _NO_TRACE.search(clause)):      # 「CVA with R hemiplegia 2 yrs ago」「2021 stroke」不是現在中風
                         yield Finding("Z86.73", self._names["Z86.73"], written, False, unsure)
                         continue
                     doubt = PAST
                 if doubt == PAST:                               # 「lung cancer s/p op 2015」：以前得過的代碼也列，讓醫師選
                     doubt = DOUBTFUL
                     if before := next((past for now, past in _PAST.items() if code.startswith(now)), ""):
-                        yield Finding(before, self._names[before], written, entry.skin, unsure, doubt=doubt, quote=_quote(clause, start, end))
-                narrower, name = self._narrow(code, self._around(clause, terms, n).replace("乳房外", ""))
-                quote = _quote(clause, start, end) if doubt or code[:3] == "G81" else ""         # 偏癱：`_together` 要看是哪一側
-                yield Finding(narrower or code, name or self._names[code], written, entry.skin, unsure, doubt=doubt, quote=quote, past=over)
+                        yield Finding(before, self._names[before], written, entry.skin, unsure, doubt=doubt, quote=_quote(whole, start, end))
+                if code[:4] == "C50." and code[5:6] == "1" and _MAN.search(clause) and f"{code[:5]}2{code[6:]}" in self._names:
+                    code = f"{code[:5]}2{code[6:]}"             # 男性乳癌
+                around = self._around(clause, terms, n).replace("乳房外", "")
+                code = self._closer.in_the_clause(code, clause, start, end, terms, story.lefty)
+                narrower, name = ("", "") if own else self._narrow(code, around)
+                if not own and not narrower and not doubt and not also_there and (both := self._closer.each_side(code, around)):
+                    narrower, name, also_there = both[0], self._names[both[0]], both[1:]            # 沒有「雙側」的代碼：左右各一個
+                more = finer.get((start, end)) if not unsure and code == entry.code else None
+                if more and (more.codes == (narrower,) or narrower and narrower[:3] == more.codes[0][:3] and narrower[:2] != "F0"):
+                    more = None
+                if more and more.clash:
+                    doubt = doubt or DOUBTFUL
+                quote = _quote(whole, start, end) if doubt or code[:3] == "G81" else ""         # 偏癱：`_together` 要看是哪一側
+                yield Finding(narrower or code, name or self._names[code], written, entry.skin, unsure, doubt=doubt, quote=quote, past=over, finer=more)
                 for another_place in also_there:
                     yield Finding(another_place, self._names[another_place], written, entry.skin, unsure, doubt=doubt, quote=quote, past=over)
                 if (code.endswith(".621") and re.search("ulcer|潰瘍", written, re.I)          # 「DM foot ulcer, left big toe」：寫了是哪一處，潰瘍的代碼也要
@@ -1054,20 +1297,62 @@ class Reader:
                     if (also := _TINEAS[more_tinea[1].lower()]) != code:
                         yield Finding(also, self._names[also], f"tinea {more_tinea[1].lower()}", entry.skin, unsure)
 
-    def _hurt(self, clause: str, one: injuries.Injury, doubt: str, first: bool, assessed: bool, unsure: bool) -> Iterable[Finding]:
+    def _inner(self, clause: str, at: tuple[int, int], one: inner.Found, doubt: str, unsure: bool, gone: list[str] | None) -> Iterable[Finding]:
+        """`inner` 組出來的代碼。以前有的、別人說的照其他診斷的規則：只列出來。"""
+        written, quote, codes = clause[slice(*at)], _quote(clause, *at) if doubt else "", one.codes
+        if any(code[:3] == "N18" for code in codes) and (treated := _DIALYSIS.match(clause, at[1])) and not _NOT_YET.search(treated[0]):
+            codes = ["N18.6" if code[:3] == "N18" else "I12.0" if code == "I12.9" else code for code in codes]
+        if doubt == PAST and gone is not None:
+            gone += codes
+        for code in codes:
+            if doubt == PAST and (before := next((past for now, past in _PAST.items() if code.startswith(now)), "")):
+                yield Finding(before, self._names[before], written, False, unsure, doubt=DOUBTFUL, quote=quote)
+            yield Finding(code, self._names[code], written, specialty.SKIN in specialty.of(code), unsure, doubt=doubt.replace(TOLD, DOUBTFUL).replace(PAST, DOUBTFUL), quote=quote, past=doubt == TOLD or doubt == PAST and bool(_ACUTE.match(code)), whole=True, better=better.Better(one.better, self._names[one.better], written) if one.better in self._names else None)
+    def _read_sides(self, clause: str, terms: Sequence[tuple[int, int, _Entry]], short: Sequence[tuple[int, int]], ticked: Sequence[str]) -> tuple[dict[tuple[int, int], list[eyeent.Said]], set[tuple[int, int]]]:
+        """眼、耳的病旁邊寫了哪一側、第幾期；沒有這種病就不用讀。"""
+        kinds = self._sides.kinds
+        every = [eyeent.Term(a, b, entry.code) for a, b, entry in terms]
+        every += [eyeent.Term(a, b, next((code for code in (*self._by_hand(clause[a:b], ticked, True), *self._short.get(clause[a:b], ())) if code in kinds), "")) for a, b in short]
+        return self._sides.read(clause, sorted(every)) if any(one.code in kinds for one in every) else ({}, set())
+
+    def _hurt(self, clause: str, one: injuries.Injury, doubt: str, first: bool, assessed: bool, unsure: bool, ours: bool) -> Iterable[Finding]:
         """外傷：寫在診斷欄、或病史一開頭就寫的先勾；夾在敘述裡的列出來問。徵候欄只是描述，不算。"""
-        if doubt == SKIP or not (assessed or first):
+        status = bool(one.codes) and one.codes[0][0] == "Z" and one.codes[0][:3] != "Z87"
+        if doubt == SKIP or not (assessed or first) or status and not assessed:      # 人工關節、截肢：病史裡提到的不必帶
             return
+        if status and doubt not in (DENIED, FAMILY) or doubt == PAST and assessed and bool(one.codes) and all(code[0] == "S" and code[-1] in "AD" for code in one.codes):      # 「laceration s/p suture, f/u」；急診剛縫好的是 A
+            doubt = ""
         sure = one.sure and (one.leads or assessed and one.placed)
         if not sure and not (assessed and (one.placed or one.leads)) and (one.weak or not one.leads) or one.weak and not assessed:      # 「避免抓傷」「傷口半年不會好」
             return
         doubt = doubt.replace(TOLD, DOUBTFUL).replace(PAST, DOUBTFUL) or ("" if sure else DOUBTFUL)
         for code in one.codes:
-            yield Finding(code, self._names[code], clause[one.start:one.end], True, unsure, doubt=doubt, quote=_quote(clause, one.start, one.end) if doubt else "")
+            yield Finding(code, self._names[code], clause[one.start:one.end], code[0] in "ST" and not (ours and _DEEP.match(code)), unsure, doubt=doubt, quote=_quote(clause, one.start, one.end) if doubt else "")
+
+    def _settle(self, clause: str, found: Iterable[Finding]) -> list[Finding]:
+        """同一句話寫的嵌頓、復發、穿孔、緩解…：換成說得完整的代碼。"""
+        return surgical.settle(clause, list(found), self._names, lambda code, name, text, **more: Finding(code, name, text, False, own=True, **more))
+
+    def _grown(self, clause: str, one: tumours.Tumour, doubt: str, unsure: bool) -> Iterable[Finding]:
+        """內臟腫瘤。沒有復發、也沒在治療的，現在的和以前的代碼都列出來，不先勾（使用者定案 2026-12-28）。"""
+        if doubt == SKIP:
+            return
+        if doubt == PAST and one.active:                            # 「s/p op 2018, liver mets 化療中」：還在治療
+            doubt = ""
+        elif one.treated and not doubt:
+            doubt = PAST
+        text, quote = clause[one.start:one.end], _quote(clause, one.start, one.end)
+        if doubt == PAST and one.history:
+            yield Finding(one.history, self._names[one.history], text, False, unsure, doubt=DOUBTFUL, quote=quote)
+        doubt = doubt.replace(PAST, DOUBTFUL).replace(TOLD, DOUBTFUL) or (DOUBTFUL if one.ask else "")
+        guess = _ONLY_SUSPECTED.search(clause, one.start)
+        unsure = unsure or bool(guess and (guess.start() < one.end or re.search(r"(?:tumou?r|mass|lesion|nodule|lump|腫瘤|腫塊|結節)\s*$", text, re.I) and re.fullmatch(r"[\s,，(（:：]*(?:highly |most |strongly |clinically )?", clause[one.end:guess.start()], re.I)))       # 「left renal tumor, highly suspicious of RCC」
+        for code in one.codes:
+            yield Finding(code, self._names[code], text, False, unsure, doubt=doubt, quote=quote if doubt else "", own=True)
 
     def name(self, text: str, ticked: Sequence[str] = specialty.DEFAULT) -> list[str]:
         """打字搜尋用：這段字就是一個（或幾個）病名時是哪些代碼；只認得其中一小段、看不出來的回空的。"""
-        found = list(self._clause(f"A: {text}", ticked, True))
+        found = self._settle(text, self._clause(f"A: {text}", ticked, True))
         if not found or any(one.doubt or one.unsure for one in found):
             return []
         left = text.lower()
@@ -1091,11 +1376,12 @@ class Reader:
         dated: list[tuple[date, Finding]] = []
         fields = [(field, _LONG_RUN.sub(r"\1\1\1", _SPACES.sub("  ", unicodedata.normalize("NFKC", text.replace("\r\n", "\n").replace("\r", "\n")))))
                   for field, text in ((HISTORY, history), (SIGNS, signs), (PLAN, plan))]
-        fields = [(field, phrases.plain_items(_tidied(text))) for field, text in fields]
+        fields = [(field, phrases.plain_items(_tidied(clinics.tidied(stated.tidied(text, ticked, field == PLAN), ticked)))) for field, text in fields]
         undated = date.min if any(dates(text, today) for _field, text in fields) else today    # 完全沒有日期，就是這次寫的
         problem = 0
         decided = date.min                      # 處置欄、「A:」後面有確定的診斷：最近是哪一天寫的
         early: set[tuple[str, str]] = set()     # 現在病史、徵候裡寫的
+        treated: set[str] = set()               # 診斷欄寫治療過、沒有復發的癌症
         refuted: set[str] = set()               # 處置欄裡寫「不是」的
         beside: list[tuple[date, Finding]] = []             # 只在「P:」裡提到的、徵候欄裡描述外觀的：有真正的診斷時不先勾
         firm: set[tuple[date, str]] = set()                 # 哪一天、哪個代碼寫成確定的診斷，不是上面那種
@@ -1106,6 +1392,12 @@ class Reader:
         own_place: set[str] = set()                         # 診斷欄的濕疹自己寫了部位
         examined: list[tuple[date, Finding]] = []           # 徵候欄（和「O:」後面）寫的
         reports: list[date] = []                # 哪幾天有病理報告的確定診斷
+        story = fractures.story(fields[0][1], fields[1][1], fields[2][1], today, specialty.EMERGENCY in ticked)
+        item_of: dict[str, set[int]] = {}       # 每個確定的診斷寫在診斷欄的第幾句
+        impression: list[str] = []              # 診斷欄的每一句
+        in_words: dict[str, Finding] = {}       # 診斷欄自己怎麼寫的
+        own_symptoms: set[str] = set()          # 「1. Chronic cough 2. Allergic rhinitis」：自己一項的症狀，是另外一個問題
+        complaints: list[Finding] = []          # 診斷欄整項只寫一個症狀的（急診的「胸痛」「昏厥」）
         vulva = bool(_VULVA.search(" ".join(text for _field, text in fields)))        # 「lichen sclerosus」寫在診斷欄，部位寫在徵候欄
         lesions: list[tuple[date, str]] = []                # 切片、切除的是哪一顆
         proofs: dict[date, set[str]] = {}                   # 哪一天的報告是哪一類腫瘤
@@ -1115,7 +1407,7 @@ class Reader:
         reported: set[tuple[date, str]] = set()             # 哪一天的報告寫了哪個代碼
         stages: list[tuple[date, str]] = []                 # 哪一天寫了壓瘡第幾期（整句）
         opened = bool(_DRAINED.search(fields[2][1])) and not dates(fields[2][1], today)      # 處置欄寫了切開引流：這一次的膿瘍是診斷
-        settled = context.meanings("\n".join(text for _field, text in fields))
+        settled = context.meanings("\n".join(text for _field, text in fields), specialty.SKIN in ticked)
         began: dict[str, date] = {}             # 每個代碼第一次寫在哪一天
         news: list[tuple[date, str]] = []       # 沒有皮膚科確定診斷的那幾天，寫了哪些新的病
         since = three_months_before(today)
@@ -1150,7 +1442,13 @@ class Reader:
                         itching += [(day or undated, one) for one in self._clause(f"A: {clause[itch.start():]}", ticked, True) if one.code[:3] == "L29" and not one.doubt]
                     if context.ulcer_stage(clause):
                         stages.append((day or undated, clause))
-                    said = list(self._clause(clause, ticked, listed and numbered and not planned, today.year, field == PLAN and not planned, field == HISTORY, gone := [], vulva, settled, drained))
+                    said = self._settle(clause, self._clause(clause, ticked, listed and numbered and not planned, today.year, field == PLAN and not planned, field == HISTORY, gone := [], vulva, settled, drained, story))
+                    if (field == PLAN or listed) and not planned:
+                        impression.append(clause)
+                        if (numbered or _ASKED.match(clause)) and not emergency.explained(clause):
+                            own_symptoms |= {code for code, _said in emergency.among(clause)[:1]}
+                        for complaint, words_of_it in emergency.among(clause):
+                            complaints.append(Finding(complaint, self._names[complaint], words_of_it, False))
                     news += [(day, "") for _one in gone if day]           # 這一次寫的是「已經好了」：更早那幾次的不再先勾
                     if (planned or field == PLAN) and _CARE.search(clause):       # 「r/o HTN, BP control」「no HTN med」不算：換成單純的病名再讀一次
                         plain = _CARE.sub(lambda care: f"for {care[1] or care[2]}", clause)
@@ -1166,6 +1464,8 @@ class Reader:
                             one = one._replace(when="最近一次　沒有寫日期")
                         if planned or described and _SIGNS.match(one.code) or told and (_COMPLAINTS.match(one.code) or len(said) > 1 and one.code in _BESIDE or one.text in _ONLY_SAID or one.code[:3] != "Z94" and _trigger(clause, one.text)):
                             beside.append((day or undated, one))
+                        elif exam and specialty.SKIN not in ticked and _ONLY_SEEN.match(one.code):        # 「Little's area 血管擴張」「redundant skin」：在描述看到的
+                            continue
                         elif exam and not one.doubt and not one.unsure and not numbered:
                             examined.append((day or undated, one))
                         elif not one.doubt and not one.unsure:
@@ -1178,6 +1478,11 @@ class Reader:
                                 chosen_on[one.code] = max(day or undated, chosen_on.get(one.code, date.min))
                         if not planned and (field == PLAN or listed) and not one.doubt and not one.unsure:
                             chosen.add(one.code)
+                            if one.code not in in_words or one.finer and not in_words[one.code].finer:
+                                in_words[one.code] = one
+                            item_of.setdefault(one.code, set()).add(len(impression))
+                            if (own := phrases.NUMBERED.match(clause) or _ASKED.match(clause)) and _OWN_SYMPTOM.match(one.code) and not emergency.explained(clause) and clause[own.end():].lower().lstrip().startswith(one.text.lower()) or one.code == "R45.851":
+                                own_symptoms.add(one.code)
                             chosen_on[one.code] = max(day or undated, chosen_on.get(one.code, date.min))
                             if one.code == "L30.9" and places.mentioned(clause) and not any(_ECZEMAS.match(each.code) for each in said):
                                 own_place.add(one.text)
@@ -1189,6 +1494,8 @@ class Reader:
                             early.add((one.code, one.text))
                         elif one.doubt == DENIED:
                             refuted.add(one.code)
+                        elif one.doubt == DOUBTFUL and (one.code[0] == "C" or one.code[:3] in ("D03", "D04")) and not planned and any(each.code[:3] in ("Z85", "Z86") for each in said):
+                            treated.add(one.code)
                         if proved and day and one.code[0] in "CD" and not one.unsure and not one.doubt:
                             proofs.setdefault(day, set()).add(one.code[:3])
                         if proved and one.skin and not one.unsure and not one.doubt:
@@ -1210,6 +1517,8 @@ class Reader:
                             always.append(one._replace(when="過去病史"))
                         else:
                             dated.append((day or undated, one))
+        others, always, dated, aside = self._closer.whole_note([clause for each in seen.values() for clause in each.get(HISTORY, ())], impression, [clause for each in seen.values() for clauses in each.values() for clause in clauses],
+                                                               story, today, Finding, (others, always, dated, aside), chosen, (chosen_on, written_on), early)
         refused_on: dict[str, date] = {}                                                        # 先寫 r/o，後來寫沒有：照後來的
         for day, one in aside:
             if one.doubt == DENIED:
@@ -1233,10 +1542,14 @@ class Reader:
         wrong = [(day, one) for day, one in dated if one.code[0] in "CD" and not one.unsure and any(on == day and one.text in text and one.code[:3] not in proofs[min(d for d in proofs if d > on)] for on, text in guessed)]
         aside += [(day, one._replace(doubt=DOUBTFUL)) for day, one in wrong]                     # 「nevus 切除」，後來報告出來是別的腫瘤
         dated = [each for each in dated if each not in wrong]
-        no_longer = {one for one in early if one[0] in refuted}                                  # 病史寫 psoriasis，診斷寫「eczema, not psoriasis」
+        broad = {code[:3] for code in refuted if code[0] not in "RZ" and self._vague(code)}       # 診斷寫「not cellulitis」：病史裡腳的蜂窩性組織炎也不是
+        no_longer = {one for one in early if one[0] in refuted or one[0][:3] in broad and one[0] not in chosen}                                  # 病史寫 psoriasis，診斷寫「eczema, not psoriasis」
         aside += [(day, one._replace(doubt=DOUBTFUL)) for day, one in dated if (one.code, one.text) in no_longer]
         dated = [(day, one) for day, one in dated if (one.code, one.text) not in no_longer]
         always, others = ([one for one in group if (one.code, one.text) not in no_longer] for group in (always, others))
+        others = [one for one in others if one.code not in treated and not ((self._vague(one.code) or one.code[0] == "D") and any(code[:3] == one.code[:3] for code in treated))]                              # 診斷欄寫「s/p MRM, NED」：病史裡的同一個癌症也要問
+        if any(code[0] == "D" for code in treated):                                             # 原位癌切掉了、沒有復發：病史寫的那一次也不先勾
+            dated, always = [(day, one) for day, one in dated if one.code[:3] not in {code[:3] for code in treated if code[0] == "D"}], [one for one in always if one.code[:3] not in {code[:3] for code in treated if code[0] == "D"}]
         burns = [one.code for _day, one in dated if one.code[:2] == "T2"]
         dated = [(day, one._replace(code=code, name=self._names[code]) if (code := injuries.finer(one.code, burns)) != one.code else one) for day, one in dated]
         dated = self._sited(dated, always)
@@ -1266,12 +1579,20 @@ class Reader:
             aside = [(day, one) for day, one in aside if one.doubt != DOUBTFUL or not _SIGNS.match(one.code) or (one.code, one.text) not in weak_ever]
         for day, kind in cared:
             chosen_on |= {one.code: max(day, chosen_on.get(one.code, date.min)) for one in others if _CARED.match(one.code) and (one.code.startswith(kind) if kind else one.code[0] == "E")}
+        if specialty.SKIN not in ticked:                            # 病史先寫「Bipolar」、診斷寫「bipolar, depressed, moderate」：照診斷那一句
+            others = [in_words[one.code]._replace(when=one.when) if one.code in in_words else one for one in others]
         this_visit_day = max((latest or date.min, *chosen_on.values()))
         this_time = {code for code, day in chosen_on.items() if day == this_visit_day}                                   # 這一次的診斷、處置寫到的
         rank = {one.code: (one.code in this_time, written_on.get(one.code, date.min)) for one in others}
         replaced = [one for one in others if one.code[:3] != "B18" and not self._vague(one.code) and any(                # 「PH: CKD stage 3」＋這一次「CKD stage 4」：照這一次的；都是病史就照日期近的
             two.code[:3] == one.code[:3] and not self._vague(two.code) and rank[two.code] > rank[one.code] for two in others)]
         others = [one for one in others if one not in replaced]
+        clear = {one.code[:3] for one in (*others, *recent) if one.code in chosen and not one.unsure and not self._vague(one.code) and not _LOOSE.match(one.code)}        # 病史「asthma attack」、診斷寫了是哪一種
+        if any(re.match(r"F3[23]\.(?!A)", code) for code in chosen):       # 病史「first depressive episode」、診斷寫了 MDD
+            others = [one for one in others if one.code != "F32.A" or one.code in chosen]
+        if specialty.SKIN not in ticked and any(code[:3] == "E66" for code in chosen):                   # 病史「體重過重」、診斷寫了 obesity
+            others = [one for one in others if one.code[:3] != "E66" or one.code in chosen]
+        others, recent = ([one for one in group if one.code in chosen or one.code[:3] not in clear or not (self._vague(one.code) or _LOOSE.match(one.code))] for group in (others, recent))
         minor += [one for one in replaced if one.code[:3] != "N18"]                                                      # 腎病以前的期別不必列
         sure, unsure = ([one for one in recent if one.unsure is kind] for kind in (False, True))
         if latest is not None and any(day >= latest for day in reports):                        # 病理報告出來了：r/o 不先勾
@@ -1281,15 +1602,28 @@ class Reader:
         rough = {one.code for one in unsure if _SOME_CANCER.match(one.code) or any(one.code != other.code and one.text.lower() in other.text.lower() for other in unsure)}
         if unsure and unsure[0].code in rough:                                              # 「疑似皮膚癌」又寫「r/o BCC, nose」：先勾寫得明確的；「tinea」和「tinea corporis」也是
             unsure = sorted(unsure, key=lambda one: one.code[:3] != unsure[0].code[:3] or one.code in rough)
+        stated_codes = [one.code for one in (*sure, *always, *others) if not one.unsure]
+        ears, broad = eyeent.hearing(stated_codes), eyeent.rough(stated_codes)
+        if ears or broad:                                                                       # 兩耳的聽力損失不同種；「白內障」又寫了核硬化
+            sure, always, others = ([one._replace(code=ears[one.code], name=self._names[ears[one.code]]) if one.code in ears else one for one in group if one.code not in broad] for group in (sure, always, others))
+            chosen = {*chosen, *ears.values()}
         apart = [*sure, *unsure[:1], *always, *others]
         parts = {one.code for one in (*sure, *always, *others) if (one.code not in chosen or _ONLY_LOOK.match(one.code)) and not _CHRONICUS.search(one.text) and not re.search("痘疤|acne scar", one.text, re.I) and context.is_part(one.code, [each.code for each in (*sure, *always, *others)])}
         if parts:                                                                               # 同一份病歷裡另一個病的表現：列出來就好
             minor += [one for one in apart if one.code in parts]
             apart = [one for one in apart if one.code not in parts]
+        if aches := self._closer.only_aches(apart, chosen, [one for _day, one in aside], early):
+            minor += aches
+            apart = [one for one in apart if one not in aches]
         joined = self._together(apart, have)
         merged = {one.code for one in apart} - {one.code for one in joined}                     # 已經改用合併碼的，不再單獨列一次
-        found = self._distinct([one for one in joined if not one.spare], have)
+        active = any(name in self._clinics for name in ticked)
+        found = self._distinct([one for one in joined if not one.spare], have, active)
         written = {(one.code, one.text) for one in sure if one.skin and one.code in chosen} | {(one.code, one.text) for one in (*sure, *always, *others) if one.code[:3] == "B18"}      # B 肝、C 肝也是兩個病
+        written |= {(one.code, one.text) for one in (*sure, *others) if one.code in chosen and self._sides.ours(one.code)}
+        if specialty.SKIN not in ticked:                            # 其他科：同一類的兩個病各自是診斷欄的一項（「K86.0」「K86.81」）
+            found += [one for one in joined if one.code in item_of and not one.unsure and not one.spare and not self._vague(one.code) and one.code not in {each.code for each in found}
+                      and (same_ones := [each.code for each in found if each.code[:3] == one.code[:3] and not each.unsure]) and all(not self._vague(code) and code in item_of and item_of[code].isdisjoint(item_of[one.code]) for code in same_ones)]
         for one in joined:                                                                      # 診斷欄清楚寫了兩個不同的病、不同的部位：都勾（使用者定案 2026-12-25）
             if (one.code, one.text) in written and not one.unsure and self._another_one(one, [*have, *(each.code for each in found if not each.unsure)]) and one.code not in {each.code for each in found}:
                 found.append(one)
@@ -1310,6 +1644,7 @@ class Reader:
             day, only = max(itching, key=lambda each: each[0])
             if day == max((day for day, _one in (*itching, *dated, *older)), default=day) or day == undated:
                 found.append(only._replace(when="最近一次" if day == undated else f"最近一次　{day:%Y/%m/%d}", spare=any(one.skin and one.doubt == DOUBTFUL and not one.past for _day, one in aside)))
+        found = self._offered(found, have)
         known = {*have, *(one.code for one in found)}
         rest: dict[bool, list[Finding]] = {}
         if date.min < decided >= (latest or decided):
@@ -1336,12 +1671,75 @@ class Reader:
         only_history = not (sure or always or unsure or any(one.skin for one in doubtful) or any(one.skin and not one.spare for one in found) or any(one.code in this_time for one in others))
         apart_today = set() if only_history else self._only_history(others, this_time, [*sure, *always], have)
         found = [one._replace(spare=True) if one.unsure or not one.skin and one.code in apart_today else one for one in found]
-        for kind in sorted({one.code[:3] for one in others if one.code in this_time} - {one.code[:3] for one in found if not one.spare} - {code[:3] for code in have}):
+        clearer: set[str] = set()                                   # 診斷欄寫「emphysema」、檢查寫「centrilobular emphysema」：勾清楚的那一個
+        for kind in sorted({one.code[:3] for one in others if one.code in this_time - merged and not re.match("B9[5-7]", one.code) and not inner.covered(one.code, [each.code for each in found if not each.spare])} - {one.code[:3] for one in found if not one.spare} - {code[:3] for code in have}):
             # 這一次寫到的病，同一類的都被列到旁邊：勾這一次寫的；別處寫得更明確就勾那一個（「PH: DM nephropathy」＋「DM」）
             same_kind = [one for one in found if one.code[:3] == kind and not one.unsure and not one.skin]
             if pick := next((one for one in same_kind if one.code in this_time and not self._vague(one.code)), next(iter(same_kind), None)):
                 found = [one._replace(spare=False) if one is pick else one for one in found]
+                clearer.add(pick.code)
+        if decided > date.min and specialty.SKIN not in ticked:     # 其他科：診斷欄已經有診斷時，只在病史、徵候欄提到的病列出來就好
+            only_early = {code for code, _text in early} - {one.code for one in complaints}
+            found = [one._replace(spare=True) if one.code in only_early and one.code not in clearer and one.code not in chosen and one.code not in this_time and not one.unsure else one for one in found]
+        if story.visit == "D":                                      # 治療完來追蹤的病理性骨折、牙齒斷裂
+            found = [one._replace(code=later, name=self._names[later]) if re.match(r"(?:M80|M84|S\d\d\.).*A$", one.code) and (later := f"{one.code[:-1]}D") in self._names else one for one in found]
+        found = _once_each(found)
+        known = {*have, *(one.code for one in found)}
+        explained = any(one.code in chosen and not one.spare and not one.unsure and one.code[0] not in "RZ" and not _CARED.match(one.code) for one in found)
+        for one in dict.fromkeys(complaints) if specialty.SKIN not in ticked else ():                       # 沒有別的診斷時，症狀就是診斷
+            if specialty.SKIN not in ticked and one.code in own_symptoms and not any(each.code == one.code and not each.spare for each in found):
+                found = [each for each in found if each.code != one.code]
+                found.append(one)
+                doubtful = [each for each in doubtful if each.code != one.code]
+            elif one.code not in known:
+                found.append(one._replace(spare=explained))
+                doubtful = [each for each in doubtful if each.code != one.code]
+        if any(one.code in ("L90.5", "L91.0") and not one.spare and not one.unsure for one in found):        # 「5 月車禍撕裂傷」來看疤：以前的傷只列出來
+            found = [one._replace(spare=True) if one.code[0] == "S" and one.code[-1] == "A" and one.text not in fields[2][1] else one for one in found]
+        if active or specialty.SKIN not in ticked:
+            now = [[line for day, entry in entries(text, today) if day is None or day == visits for line in CLAUSE.split(entry) if line.strip()] for _field, text in fields]
+            this = clinics.Visit(found, now, self._names, have, chosen, Finding("", "", "", False))
+            found = clinics.settle(self._trimesters, self._two_sides, ticked, this)
+            if specialty.SKIN not in ticked:
+                this.found = aftercare.settle(this)
+                found = whole_note.settle(this, self._eyes, today)
+        elif any(one.code[:5] in ("I83.0", "L60.0", "L97.1", "L97.2", "L97.3", "L97.4", "L97.5") for one in found):          # 沒有靜脈曲張的鬱積性潰瘍；潰瘍多深
+            now = [[line for line in CLAUSE.split(text) if line.strip()] for _field, text in fields]
+            found = aftercare.stasis(clinics.Visit(found, now, self._names, have, chosen, Finding("", "", "", False)))
+        if active or specialty.SKIN not in ticked:
+            doubtful = [one for one in doubtful if one.code not in {each.code for each in found}]
+        found = self._again(found, [*found, *doubtful, *rest[True]], [fields[2][1], fields[0][1], fields[1][1]], have, lambda line: self._terms(line, ticked))
+        if settled.get("HIV") == "B20":                              # 「HIV(+)」、切片是卡波西肉瘤
+            found = _once_each([one._replace(code="B20", name=self._names["B20"]) if one.code == "Z21" else one for one in found])
+        if better.DIRECT and specialty.SKIN not in ticked:
+            found = better.written_out(found, self._names)
+        if specialty.SKIN not in ticked and own_symptoms:
+            found = [one._replace(spare=False) if one.spare and not one.unsure and one.code in own_symptoms else one for one in found]
+        if specialty.SKIN not in ticked:                            # 其他科：這一次的診斷放左邊大欄，不和過去病史排在一起
+            here = max((one.problem for one in found), default=0) + 1
+            day_of = f"最近一次　{decided:%Y/%m/%d}" if date.min < decided != undated else "最近一次"
+            found = [one._replace(problem=here, when=one.when or day_of) if not one.problem and (not one.spare or one.code in this_time) else one for one in found]
         return Reading(found, doubtful[:_MOST_DOUBTFUL], rest[True])
+
+    def _offered(self, found: Sequence[Finding], have: Iterable[str]) -> list[Finding]:
+        """「病原」的代碼不能自己一個；兩個診斷官方有合起來的代碼時，附上「建議改成…」，不自己換。"""
+        ready = [one.code for one in found if not one.spare and not one.unsure]
+        changed = []
+        for one in found:
+            alone = "" if one.unsure else inner.lone_cause(one.code, [*ready, *have]) if not one.spare else one.code
+            if one.code in ready and inner.covered(one.code, ready):
+                one, alone = one._replace(spare=True), one.code
+            changed.append(one if one.unsure or alone == one.code else one._replace(code=alone, name=self._names[alone]) if alone else one._replace(spare=True))
+        for code, instead in inner.better(ready):
+            at = next(n for n, one in enumerate(changed) if one.code in (instead or ready))
+            changed[at] = changed[at]._replace(better=better.Better(code, self._names[code], "＋".join(one.text for one in changed if one.code in instead), tuple(old for old in instead if old != changed[at].code)))
+        return [one if one.better or one.finer is None else one._replace(better=self._offer(one, one.finer)) for one in changed]
+
+    def _offer(self, one: Finding, finer: kinds.Finer) -> better.Better | None:
+        """病名旁邊寫了種類、嚴重度的。原來的代碼也在裡面時，是要加上另一個。"""
+        first = one.code if one.code in finer.codes else finer.codes[0]
+        also = tuple((code, self._names[code]) for code in finer.codes if code != first)
+        return better.Better(first, self._names[first], one.text, finer.instead, also) if also or first != one.code else None
 
     def _only_history(self, others: Sequence[Finding], chosen: set[str], today: Sequence[Finding], have: Iterable[str]) -> set[str]:
         """這一次的診斷和處置都沒寫到的過去病史：列出來、不先勾（使用者 2026-12-27，依健保署門診編碼指引）。
@@ -1439,6 +1837,8 @@ class Reader:
             sure = [one for one in found if not one.unsure]
             codes = [*have, *(one.code for one in sure)]
         elif before:
+            alone = {how: code for code, how in _WITH_DIABETES.items()}               # 本來就有糖尿病的代碼：「DM, PAOD」只加 PAOD
+            found = [one._replace(code=alone[one.code[4:]], name=self._names[alone[one.code[4:]]]) if one.whole and re.match(r"E1[013]\.", one.code) and one.code[4:] in alone and one.code[4:] not in before else one for one in found]
             found = [one for one in found if one.unsure or _WITH_DIABETES.get(one.code) not in before]
             sure = [one for one in found if not one.unsure]
         elif any(re.match(r"E1[013]\.[2-8]", one.code) for one in sure):                 # 「DM foot ulcer, neuropathy」：已經有合併碼，不另外寫未明示的神經病變
@@ -1456,13 +1856,29 @@ class Reader:
             found = [one._replace(code=new, name=self._names[new], text=f"{one.text}＋{vein.text}") if one is rash else one for one in found if one is not vein]
             sure = [one for one in found if not one.unsure]
             codes = [*have, *(one.code for one in sure)]
+        for old, (new, why) in bones.joined([one.code for one in sure], self._names).items():
+            second = next((one for one in sure if one.code == why), None)
+            if why and not second:                                                  # 已經併到前一個病裡
+                continue
+            found = [one._replace(code=new, name=self._names[new], text=f"{one.text}＋{second.text}" if second else one.text) if one.code == old and not one.unsure else one for one in found if one is not second]
+            sure = [one for one in found if not one.unsure]
+        for closer, plain in _PLAINER:                                              # 後面那個寫得比較籠統，或是已經換掉的關節
+            if any(re.match(closer, one.code) for one in sure):
+                found = [one for one in found if not re.match(plain, one.code)]
         for one_code, other, joined, dropped in _BOTH:
             if one_code in codes and (second := next((one for one in sure if one.code == other), None)):
                 found = [one._replace(code=joined, name=self._names[joined], text=f"{one.text}＋{second.text}") if one is second else one for one in found if not (dropped and one.code == one_code)]
                 sure = [one for one in found if not one.unsure]
                 codes = [*have, *(one.code for one in sure)]
+        if any(one.code == "I11.9" for one in sure) and any(re.match("N18|I50", code) for code in codes):     # 「hypertensive heart disease, CKD」：心臟、腎臟的合併碼
+            late = any(code in ("N18.5", "N18.6") for code in codes)
+            new = "I11.0" if not any(code[:3] == "N18" for code in codes) else ("I13.2" if late else "I13.0") if any(code[:3] == "I50" for code in codes) else "I13.11" if late else "I13.10"
+            found = [one._replace(code=new, name=self._names[new]) if one.code == "I11.9" and not one.unsure else one for one in found if one.code != "I10" or one.unsure]
+            sure = [one for one in found if not one.unsure]
         kidney = max((code for code in codes if code.startswith("N18")), key=lambda code: code.replace("N18.9", ""), default="")      # 寫了 CKD 又寫 ESRD：看比較明確、比較後期的
         heart = next((code for code in codes if code.startswith("I50")), "")
+        if not kidney and (joined := next((code for code in codes if re.match(r"E(?:09|1[013])\.22", code)), "")):      # 「DKD, HTN」：腎病寫在糖尿病的代碼裡
+            kidney = joined
         late = kidney in ("N18.5", "N18.6")
         pressure = {(True, True): "I13.2" if late else "I13.0", (True, False): "I12.0" if late else "I12.9", (False, True): "I11.0"}.get((bool(kidney), bool(heart)), "")
         changes = {"I10": pressure, **({"E11.9": "E11.22", "E10.9": "E10.22", "E13.9": "E13.22", "E09.9": "E09.22"} if kidney else {})}
@@ -1471,8 +1887,10 @@ class Reader:
             found = [one for one in found if one.code != "I10"]
         because = {one.code: one.text for one in sure}
         if "Z86.73" in because and (weak := next((one for one in sure if one.code[:3] == "G81"), None)):      # 「old CVA with left hemiparesis」是中風後遺症
+            kind = "0" if re.search(r"\bSAH\b|subarachnoid|蜘蛛膜", because["Z86.73"], re.I) else "1" if re.search(r"\bICH\b|ha?emorrhag|bleed|出血", because["Z86.73"], re.I) else "3"        # 出血和梗塞的後遺症是不同的代碼
             side = "I69.354" if re.search(r"\b(?:left|lt|l)\b|左", weak.text + weak.quote, re.I) else "I69.351" if re.search(r"\b(?:right|rt|r)\b|右", weak.text + weak.quote, re.I) else "I69.359"     # 沒寫慣用手時，左側算非慣用側
-            found = [one._replace(code=side, name=self._names[side], text=f"{one.text}＋{weak.text}") if one.code == "Z86.73" else one for one in found if one is not weak]
+            side = f"I69.{kind}5{side[-1]}"
+            found = [one._replace(code=side, name=self._names[side], text=f"{one.text}＋{weak.text}", finer=None) if one.code == "Z86.73" else one for one in found if one is not weak]
         together = []
         for one in found:
             new = "" if one.unsure else changes.get(one.code, "")
@@ -1482,18 +1900,46 @@ class Reader:
             together.append(one)
         return together
 
-    def _distinct(self, found: Sequence[Finding], have: Iterable[str]) -> list[Finding]:
-        """同一類只留一個，寫得比較明確的優先（CKD 和 ESRD 留 ESRD）。"""
+    def _distinct(self, found: Sequence[Finding], have: Iterable[str], active: bool = False) -> list[Finding]:
+        """同一類只留一個，寫得比較明確的優先（CKD 和 ESRD 留 ESRD）。`active`：勾了 `clinics` 那幾科，有些分類底下是不同的病。"""
         taken = {code[:3] for code in have}
         kept: dict[str, Finding] = {}
+        extra: list[Finding] = []
         for one in found:
-            family = one.code[:3]
-            if family in taken:
+            family = one.code[:6 if one.code[:3] in ("O30", "O99", "N13", "N39") else 5] if active and clinics.MANY_KINDS.match(one.code) else one.code[:3]
+            if one.own and one.code not in have and (family not in taken or family in ("C77", "C78", "C79")):
+                kept.setdefault(one.code, one)
                 continue
+            if one.code[:3] in taken:
+                continue
+            if family in kept and not one.unsure and (family == "I69" and one.code != kept[family].code or self._closer.mirrored(one.code, kept[family].code)):
+                family = one.code                               # 中風的兩種後遺症；同一個病左右各一個代碼
             if family in kept and kept[family].unsure is not one.unsure:             # 「HZ; r/o PHN」：懷疑的不能把確定的換掉
                 kept[family] = min(kept[family], one, key=lambda each: each.unsure)
             elif family not in kept or kept[family].code == "L89.90" or (self._vague(kept[family].code) or self._rough(kept[family].code, kept[family].text)) and not self._vague(one.code) and not self._rough(one.code, one.text):
                 kept[family] = one
+        for key, one in list(kept.items()):                          # 「breast cancer」和「left breast cancer, UOQ」：留寫得明確的
+            if any(two.own and two is not one and two.unsure <= one.unsure and tumours.rougher(one.code, two.code) for two in kept.values()):
+                del kept[key]
+        if "K81" in kept and any(re.match(r"K80\.[0146]", one.code) for one in kept.values()):       # 「GB stone with cholecystitis, s/p LC, pathology: cholecystitis」
+            del kept["K81"]
+        if "K62" in kept and kept["K62"].code == "K62.1" and (polyp := next((key for key, one in kept.items() if one.code == "D12.6"), None)):      # 「rectal polyp, path: tubular adenoma」
+            kept[polyp] = kept.pop("K62")._replace(code="D12.8", name=self._names["D12.8"])
+        sides = {one.code[4] for one in found if one.code[:4] == "N63." and one.code[4] in "12"}
+        for key, one in [(key, one) for key, one in kept.items() if one.code[:3] in ("C50", "D05", "D24")]:      # 「Rt breast mass, path: IDC」說的是同一顆
+            if len(sides) == 1 and one.code in ("C50.919", "D24.9", "D05.10", "D05.90"):
+                side = sides.copy().pop()
+                code = one.code[:-1] + ("12"[side == "2"])
+                kept[key] = one = one._replace(code=code, name=self._names[code])
+            if not one.unsure and (len(sides) < 2 and (not sides or one.code[-1] in sides) or one.code == "D24.9"):
+                for each in [each for each, lump in kept.items() if lump.code[:3] == "N63"]:
+                    del kept[each]
+        if any(one.code[0] == "C" and one.code[:3] != "C44" and _SQUAMOUS.search(one.text) for one in kept.values()) and (alone := kept.get("C44")) and (alone.code == "C44.92" or alone.code[:4] == "C44." and alone.code[-1] in "29" and not alone.own and alone.text.lower() in ("scc", "squamous cell carcinoma")) and _SQUAMOUS.search(alone.text):
+            del kept["C44"]                                     # 「bx: SCC」＋「SCC, lower gingiva」說的是同一個
+        for one in found:                                       # 同一類但確實是兩個病：「hypokalemia, hyponatremia」「CAD, old MI」
+            there = [each for each in (*kept.values(), *extra) if each.code[:3] == one.code[:3]]
+            if there and not one.unsure and one.code[:3] not in taken and all(not each.unsure and (inner.together(one.code, each.code) or one.text == each.text and one.whole and one.code != each.code) for each in there):
+                extra.append(one)
         firm = {family for family, one in kept.items() if not one.unsure}
         if len([one for one in kept.values() if one.skin and not one.unsure]) > 1:
             if "L29" in kept and kept["L29"].code == "L29.9":
@@ -1506,4 +1952,5 @@ class Reader:
             del kept["C85"]                                     # 「lymphoma (DLBCL)」
         if "L30" in kept and kept["L30"].code == "L30.9" and any(map(_ECZEMAS.match, kept if kept["L30"].unsure else firm)):
             del kept["L30"]                                     # 只寫濕疹，另外已經寫明是哪一種
-        return list(kept.values())
+        chosen = [*kept.values(), *extra]
+        return [one for one in found if one in chosen] if extra else chosen

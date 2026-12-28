@@ -117,8 +117,10 @@ class SettingsTabMixin:
         _doctor_lists: doctor_lists.Lists
         _other_lists: dict[str, doctor_lists.Rows]
         shown_department: str
+        my_name: str
 
         def _department_changed(self) -> None: ...
+        def _my_name(self) -> str: ...
         def _doctor_rows(self) -> list[tuple[str, str]]: ...
         def _show_department(self) -> None: ...
         def _take_doctor(self, code: str, name: str) -> None: ...
@@ -258,7 +260,7 @@ class SettingsTabMixin:
             notifications = existing_doctor.get('notifications', False) if existing_doctor else False
             new_doctors_list.append({"name": name, "doc_no": str(doc_no), "notifications": notifications})
         _pending_writes.append((get_conf_path('doctors.json'), new_doctors_list))
-        new_lists = self._doctor_lists._replace(department=self._department, others=dict(self._other_lists))
+        new_lists = self._doctor_lists._replace(department=self._department, others=dict(self._other_lists), mine=self._my_name())
         department_changed = new_lists.department != self._doctor_lists.department
         if new_lists != self._doctor_lists and new_lists.readable:
             _pending_writes.append(doctor_lists.write(new_lists))
@@ -334,7 +336,7 @@ class SettingsTabMixin:
         self.alert_table.set(validated_thresholds)
         self._sync_alert_enabled_snapshot()
         self.doctors_list = new_doctors_list
-        self._doctor_lists, self.shown_department = new_lists, new_lists.department
+        self._doctor_lists, self.shown_department, self.my_name = new_lists, new_lists.department, new_lists.mine
 
         # [2026-07-04] 設定變更後立即讓門診監測套用新的「半夜監測」設定：取消可能仍
         # 停在 07:00 的排程、立刻重跑一次（否則在 00–07 點重新開啟時要等到 07:00）。
@@ -648,7 +650,7 @@ class SettingsTabMixin:
         self._department = self.shown_department = doctor_directory.HOME
         self._other_lists.pop(doctor_directory.HOME, None)
         if self._doctor_lists.department != doctor_directory.HOME and self._doctor_lists.readable:
-            self._doctor_lists = doctor_lists.Lists(doctor_directory.HOME, dict(self._other_lists))
+            self._doctor_lists = self._doctor_lists._replace(department=doctor_directory.HOME, others=dict(self._other_lists))
             _atomic_write_json_multi([doctor_lists.write(self._doctor_lists)])
 
     def _fit_doctors(self) -> None:
