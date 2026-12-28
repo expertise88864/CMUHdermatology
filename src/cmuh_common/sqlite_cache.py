@@ -335,7 +335,7 @@ def load_clinic_counts(*, since_date: Optional[str] = None) -> dict:
                 except Exception:
                     continue
                 out.setdefault(doc_no, {})[date_iso] = payload
-                _when[doc_no] = max(_when.get(doc_no, 0), updated_at)
+                _when[doc_no, date_iso] = updated_at
     except Exception as e:
         logging.error("[O22] load_clinic_counts 失敗", exc_info=True)
         if _is_corruption_error(e):
@@ -356,7 +356,7 @@ def save_clinic_counts(all_doctors_data: dict,
         return False
     if not isinstance(all_doctors_data, dict):
         return True
-    now = time.time()
+    now, when = time.time(), getattr(all_doctors_data, "when", {})
     rows = []
     selected_doctor_no = (
         str(only_doctor_no) if only_doctor_no is not None else None
@@ -388,7 +388,7 @@ def save_clinic_counts(all_doctors_data: dict,
                 if selected_doctor_no is not None:
                     selected_doctor_dropped += 1
                 continue
-            rows.append((normalized_doc_no, str(date_iso), payload_str, _when.get(normalized_doc_no, now)))
+            rows.append((normalized_doc_no, str(date_iso), payload_str, when.get((normalized_doc_no, str(date_iso)), now)))
 
     # ★只有【確定完整】的結果才有資格整組取代★(R4-P3-03)
     #   `only_doctor_no` 的契約是「用這次的查詢結果整組換掉這位醫師的 row」,
@@ -518,22 +518,30 @@ def finish_saving(patience: float = 2.0) -> bool:
     return False
 
 
-#: 每位醫師的人數是什麼時候查到的：從檔案讀到的照檔案，這次開啟以後查到的由 `fetched` 記。
-#: 存的都是整份快照，要記這個，沒有重新查的才不會看起來像剛查到的。
-_when: dict[str, float] = {}
+#: 每位醫師每一天的人數是什麼時候查到的：從檔案讀到的照檔案，這次開啟以後查到的由 `fetched` 記。
+_when: dict[tuple[str, str], float] = {}
 #: 已經接回來的另存檔：畫面上那一份存好就刪
 _taken: list[str] = []
 
 
-def fetched(doc_no: Any) -> None:
-    """剛剛從院方查到這位醫師的人數。"""
-    _when[str(doc_no)] = time.time()
+class Counts(dict):
+    """要存的整份快照，連同當時每一筆是什麼時候查到的：沒有重新查的存了也不會看起來像剛查到的。"""
+
+    def __init__(self, data: dict) -> None:
+        super().__init__(data)
+        self.when = dict(_when)
+
+
+def fetched(doc_no: Any, days: Any) -> None:
+    """剛剛從院方查到這位醫師這幾天的人數。和換上新人數、拍快照用同一把鎖。"""
+    now = time.time()
+    _when.update({(str(doc_no), _normalize_date_key(day) or str(day)): now for day in days})
 
 
 def _leave_beside(data: dict) -> None:
     """關閉時資料庫被鎖住：另外存一份，每次都用新的檔名，不蓋掉還沒讀到的。"""
-    now = time.time()
-    rows = {str(doc): {"at": _when.get(str(doc), now), "days": {_normalize_date_key(day) or str(day): numbers for day, numbers in days.items()}}
+    now, when = time.time(), getattr(data, "when", {})
+    rows = {str(doc): {(key := _normalize_date_key(day) or str(day)): [when.get((str(doc), key), now), numbers] for day, numbers in days.items()}
             for doc, days in data.items() if isinstance(days, dict) and "error" not in days}
     atomic_write_json(f"{_db_path()}.late-{time.time_ns()}.json", rows, indent=None, default=_json_default)
     _drop_late()
@@ -546,12 +554,11 @@ def _with_late(rows: dict, since_date: Optional[str]) -> dict:
         if status == "error":
             logging.warning("[O22] 上次另外存的人數暫時讀不到，下次開啟再看")
             continue
-        for doc, kept in data.items() if isinstance(data, dict) else ():
-            if isinstance(kept, dict) and kept.get("at", 0) > _when.get(doc, 0):
-                days = {day: numbers for day, numbers in kept["days"].items() if not since_date or day >= since_date}
-                if days:
-                    _when[doc] = kept["at"]
-                    rows.setdefault(doc, {}).update(days)
+        for doc, days in data.items() if isinstance(data, dict) else ():
+            for day, (at, numbers) in days.items():
+                if at > _when.get((doc, day), 0) and (not since_date or day >= since_date):
+                    _when[doc, day] = at
+                    rows.setdefault(doc, {})[day] = numbers
         if not since_date:
             _taken.append(path)
     return rows

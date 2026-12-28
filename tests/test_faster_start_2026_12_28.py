@@ -186,13 +186,13 @@ class _Counts:
             self.shown = sqlite_cache.load_clinic_counts()
         return {doc: days[DAY] for doc, days in self.shown.items()}
 
-    def fetch(self, **numbers):
+    def fetch(self, day="", **numbers):
         for doc, number in numbers.items():
-            self.shown[doc] = {DAY: number}
-            sqlite_cache.fetched(doc)
+            self.shown[doc] = {day or DAY: number}
+            sqlite_cache.fetched(doc, self.shown[doc])
 
-    def save(self):
-        sqlite_cache.save_soon(json.loads(json.dumps(self.shown)), lambda job: (job(), Future())[1])
+    def save(self, submit=lambda job: (job(), Future())[1]):
+        sqlite_cache.save_soon(sqlite_cache.Counts(json.loads(json.dumps(self.shown))), submit)
 
     def close(self, *, locked):
         with self.patch.context() as one:
@@ -245,6 +245,31 @@ def test_a_kept_file_in_use_is_looked_at_again_the_next_time(counts):
     assert counts.start() == {"D1": 1, "D2": 20, "D3": 33}
     counts.close(locked=False)
     assert not counts.kept() and counts.start() == {"D1": 1, "D2": 20, "D3": 33}
+
+
+def test_an_older_snapshot_does_not_look_newer_because_of_a_later_fetch(counts):
+    """背景還沒存完又查到新的：存進去的是舊快照，時間也要是舊的，關閉時另外存的那一份才贏。"""
+    counts.start()
+    counts.fetch(D1=1)
+    later = []
+    counts.save(lambda job: (later.append(job), Future())[1])
+    counts.fetch(D1=2)
+    later[0]()
+    counts.close(locked=True)
+    assert counts.start() == {"D1": 2}
+
+
+def test_days_are_compared_one_by_one(counts):
+    counts.start()
+    counts.fetch(D1=1)
+    counts.save()
+    counts.fetch(D1=2)
+    counts.close(locked=True)
+    counts.start(unreadable=counts.kept())
+    counts.fetch(day="2026-12-30", D1=7)                            # 只查到另一天
+    counts.save()
+    counts.start()
+    assert counts.shown == {"D1": {DAY: 2, "2026-12-30": 7}}
 
 
 def test_closing_does_not_wait_forever(saved, monkeypatch, tmp_path):

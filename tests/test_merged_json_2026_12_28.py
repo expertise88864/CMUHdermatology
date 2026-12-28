@@ -208,9 +208,14 @@ def test_a_room_cleared_while_the_lights_stay_unreadable_does_not_come_back(tmp_
     assert len(list(tmp_path.glob("*.since-*"))) == 2
     page = opened()
     assert page._clinic_dynamic_state_cache == {"102_1": {"now": 3}, "104_1": {"now": 2}}
-    page._write_clinic_dynamic_state_cache()
-    assert merged_json.flush_all(0) == [] and not list(tmp_path.glob("*.since-*"))
+    page._clinic_dynamic_state_cache["104_1"] = {"now": 5}
+    page._write_clinic_dynamic_state_cache()                # 還沒寫進磁碟就當掉：另外存的都還在
     assert opened()._clinic_dynamic_state_cache == {"102_1": {"now": 3}, "104_1": {"now": 2}}
+    page = opened()
+    page._clinic_dynamic_state_cache["104_1"] = {"now": 5}
+    page._write_clinic_dynamic_state_cache()
+    assert merged_json.flush_all(0) == []
+    assert opened()._clinic_dynamic_state_cache == {"102_1": {"now": 3}, "104_1": {"now": 5}} and not list(tmp_path.glob("*.since-*"))
 
 
 def test_a_full_disk_does_not_stop_the_program_from_closing(tmp_path, monkeypatch, caplog):
