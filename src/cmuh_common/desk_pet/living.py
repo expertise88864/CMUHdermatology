@@ -9,7 +9,7 @@ from collections.abc import Collection, Sequence
 from functools import lru_cache
 from typing import Any, NamedTuple
 
-from . import furniture, sprites
+from . import furniture, sprites, traits
 from .nest import cells
 
 BY, ON, IN, PEEK = "旁邊", "上面", "裡面", "探頭"
@@ -122,9 +122,12 @@ def inside(name: str, look: sprites.Look, light: str, beat: int = 0, tucked: boo
     return out
 
 
-def tail_room(x: float) -> bool:
-    """小床擺在這裡時，尾巴伸出床尾還在房間裡。"""
-    return x + 22 <= furniture.ROOM_W
+def in_bed(look: sprites.Look, light: str, beat: int, x: float) -> tuple[Any, bool]:
+    """睡在擺在 `x` 的小床上：有自己尾巴的品種，尾巴會伸到房間外面時才收進被子，其他的都不變。
+    回傳圖和有沒有收。"""
+    image = inside("bed", look, light, beat)
+    tucked = look.variety in traits.TAIL and traits.grown(look.stage) and x + image.getchannel("A").getbbox()[2] - image.width / 2 > furniture.ROOM_W
+    return (inside("bed", look, light, beat, True) if tucked else image), tucked
 
 
 def _dim(colour: str, light: str) -> tuple[int, int, int]:

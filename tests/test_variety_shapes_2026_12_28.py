@@ -76,11 +76,15 @@ def test_the_tail_fits_beside_the_bed(variety):
 
 @pytest.mark.parametrize("variety", [v.id for v in catalog.VARIETIES])
 def test_the_tail_stays_inside_the_room(variety):
-    alone = furniture.lit_picture("bed", furniture.DAY)
+    alone = furniture.lit_picture("bed", furniture.DAY).width / 2
     for stage, x in itertools.product((1, 2, 3, 4), range(120, furniture.ROOM_W - 14)):
-        image = living.inside("bed", Look(stage, variety, "sleep"), furniture.DAY, 0, not living.tail_room(x))
-        right = image.getchannel("A").getbbox()[2] - image.width / 2
-        assert right <= alone.width / 2 or x + right <= furniture.ROOM_W, (stage, x)
+        look = Look(stage, variety, "sleep")
+        plain, image = living.inside("bed", look, furniture.DAY, 0), living.in_bed(look, furniture.DAY, 0, x)[0]
+        right, fits = (one.getchannel("A").getbbox()[2] - one.width / 2 for one in (image, plain))
+        if x + fits <= furniture.ROOM_W or variety not in traits.TAIL:
+            assert image is plain, (stage, x)                   # 放得下，或沒有自己的尾巴：一個點都不變
+        else:
+            assert right <= alone, (stage, x)
 
 
 def test_a_bed_against_the_wall_stays_where_it_was_put():
