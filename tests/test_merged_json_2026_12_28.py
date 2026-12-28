@@ -178,7 +178,7 @@ def test_the_lights_of_this_morning_are_not_overwritten_when_they_could_not_be_r
         page._write_clinic_dynamic_state_cache()
         page._clear_clinic_dynamic_state("103")             # 還沒讀到的時候清掉的：接回來以後也不要
         assert merged_json.flush_all(0) == [] and late.exists() and not (tmp_path / name).exists()
-    page._write_clinic_dynamic_state_cache()
+    page._finish_clinic_lights()                            # 關閉以前沒有別的更新
     assert merged_json.flush_all(0) == [] and not late.exists()
     assert _on_disk(tmp_path / name)["states"] == {"101_1": {"now": 9}, "102_1": {"now": 3}} == page._clinic_dynamic_state_cache
 

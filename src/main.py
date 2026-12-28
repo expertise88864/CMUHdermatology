@@ -7800,6 +7800,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         """關閉、重新開啟以前：還在等的全部寫完，包括 500ms 內剛到、還沒排進背景的人數。"""
         for filename in list(self._save_cache_latest):
             self._do_deferred_save_cache(filename, leaving=True)
+        self._finish_clinic_lights()
         flush_merged_files(patience)
         finish_saving_counts(patience)          # 等不到就放手：人數下次開啟會重抓，不能讓程式關不掉
 

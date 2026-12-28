@@ -372,10 +372,16 @@ class ClinicTabMixin:
                     self._clinic_dynamic_state_cache, room_code, time_code, doc_name)
                 for key in keys_to_delete:
                     self._clinic_dynamic_state_cache.pop(key, None)
-                if keys_to_delete:
+                if keys_to_delete or self._lights_unread:
                     self._write_clinic_dynamic_state_cache()
         except Exception as e:
             logging.warning(f"清除門診動態即時快取失敗: {e}")
+
+    def _finish_clinic_lights(self):
+        """關閉以前：打開時沒讀到的燈號再接一次，這段時間清掉的診間才不會又回來。"""
+        if self._lights_unread:
+            with self._clinic_dynamic_state_lock:
+                self._write_clinic_dynamic_state_cache()
 
     def _prepaint_clinic_dynamic_state(self):
         now = datetime.now()

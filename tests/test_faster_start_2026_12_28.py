@@ -1,4 +1,5 @@
 """打開程式、第一次打開視窗、背景存檔（使用者 2026-12-28「速度」）。"""
+import json
 import sys
 import threading
 import tkinter as tk
@@ -189,6 +190,31 @@ def test_a_kept_file_in_use_is_read_again_for_a_moment(monkeypatch, tmp_path, ba
     seen, real = [], sqlite_cache.safe_load_json_ex
     monkeypatch.setattr(sqlite_cache, "safe_load_json_ex", lambda path, **k: (seen.append(path), (None, "error") if len(seen) <= bad else real(path, **k))[1])
     assert sqlite_cache._with_late({}, None) == ({"D1": {"2026-12-29": [1]}} if bad < 4 else {}) and len(seen) == tries
+
+
+def test_a_kept_file_that_can_be_read_later_is_joined_before_it_is_removed(monkeypatch, tmp_path):
+    """開啟時讀不到，畫面用的是資料庫裡較舊的整份；後來只重新查到一位。沒重新查的要用另外存的。"""
+    monkeypatch.setattr(sqlite_cache, "get_settings_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(sqlite_cache.time, "sleep", lambda _seconds: None)
+    for name, value in (("_initialized", False), ("_conn_cached", None), ("_saving", False), ("_waiting", []), ("_old_rows", None), ("_kept_rows", None)):
+        monkeypatch.setattr(sqlite_cache, name, value)
+    day, kept = "2026-12-29", tmp_path / "clinic_counts.sqlite.late.json"
+    old = {"D1": {day: [1]}, "D2": {day: [2]}}
+    assert sqlite_cache.save_clinic_counts(old)
+    kept.write_text(json.dumps({"D1": {day: [10]}, "D2": {day: [20]}, "D3": {day: [30]}}), encoding="utf-8")
+
+    def save(data):
+        sqlite_cache.save_soon(data, lambda job: (job(), Future())[1])
+    with monkeypatch.context() as one:
+        one.setattr(sqlite_cache, "safe_load_json_ex", lambda *_a, **_k: (None, "error"))
+        assert sqlite_cache.load_clinic_counts() == old
+        save({"D1": {date(2026, 12, 29): [11]}, "D2": {day: [2]}})
+        assert kept.exists()                                            # 還沒讀到：不能刪
+    for _again in range(2):                                             # 之後每一次存的都還是畫面上那一份
+        save({"D1": {date(2026, 12, 29): [11]}, "D2": {day: [2]}})
+        rows = dict(((doc, date_iso), json.loads(payload)) for doc, date_iso, payload in sqlite_cache._get_conn().execute("SELECT doc_no, date_iso, payload FROM clinic_counts"))
+        assert rows == {("D1", day): [11], ("D2", day): [20], ("D3", day): [30]} and not kept.exists()
+    sqlite_cache._close_cached_conn()
 
 
 def test_closing_does_not_wait_forever(saved, monkeypatch, tmp_path):
