@@ -256,6 +256,96 @@ def test_a_damaged_row_neither_stops_saving_nor_replaces_another_puzzle(build, t
     assert set(left) == {"sudoku:past:2026-12-10", "sudoku:daily"} | ({"sudoku:past:2026-12-20"} if note is None else set())
 
 
+@pytest.mark.parametrize("name, daily, past", [("sudoku", "daily", "past"), ("nonogram", "d15", "p15")])
+def test_no_kind_of_damage_replaces_a_good_copy(build, tmp_path, name, daily, past):
+    """新的那一份任何一個地方壞掉，都不能取代那一天好的那一份。"""
+    w = build(name)
+    w.start(daily)
+    step(w)
+    half = board(w)
+    w.win.destroy()
+    row = slots(tmp_path)[f"{name}:{daily}"]
+    home = f"{name}:{past}:2026-12-27"
+    good = row | {"at": 1, "note": "12 月 27 日的題目，x", "state": row["state"] | {"mode": past}}
+    w = build(name)
+    fields = row["state"]["game"]["fields"]
+    for field, value in fields.items():
+        for junk in (None, "x", [], 99, {"object": "Game", "fields": {}}, *([value[:-1], [None] * len(value), [99] * len(value)] if isinstance(value, list) else [])):
+            if junk == 99 and field == "mistakes":
+                continue
+            bad = row | {"state": row["state"] | {"game": {"object": "Game", "fields": fields | {field: junk}}}}
+            assert not w._sound(f"{name}:{daily}", bad), (field, junk)
+    for state in ({"secs": None}, {"secs": float("nan")}, {"secs": -1}, {"mode": past}, {"mode": "r10"}, {"day": ""}, {"game": None}, {"game": 5}):
+        bad = row | {"at": 99, "state": row["state"] | state}
+        (tmp_path / SAVES).write_text(json.dumps({home: good, f"{name}:{daily}": bad}), encoding="utf-8")
+        w = build(name, lambda: TODAY + timedelta(days=1))
+        assert slots(tmp_path).get(home) == good, state
+        w.show_month()
+        if name == "nonogram":
+            w.book.show("month")
+            w.book._resize(15)
+        w.open_day(TODAY)
+        assert board(w) == half, state
+        w.win.destroy()
+
+
+def test_the_other_size_is_never_opened_from_the_waiting_place(build, tmp_path, monkeypatch):
+    from cmuh_common import atomic_io
+    w = build("nonogram")
+    w.start("d15")
+    step(w)
+    w.win.destroy()
+    row = slots(tmp_path)["nonogram:d15"]
+    (tmp_path / SAVES).write_text(json.dumps({"nonogram:d10": row}), encoding="utf-8")
+
+    def full(*_args, **_more):
+        raise OSError(28, "disk full")
+    monkeypatch.setattr(atomic_io, "atomic_write_json", full)
+    w = build("nonogram", lambda: TODAY + timedelta(days=1))
+    w.book.show("month")
+    w.book._resize(10)
+    w.open_day(TODAY)
+    assert (w.mode, w.game.w) == ("p10", 10) and not w.started()
+
+
+def test_an_unreadable_file_never_opens_an_empty_puzzle_over_a_half_done_one(build, tmp_path, monkeypatch):
+    w = build("sudoku")
+    w.open_day(date(2026, 12, 9))
+    step(w)
+    half = board(w)
+    w.start("easy")
+    load, fail = game_saves._load, [False]
+
+    def reads(path):
+        return None if fail[0] else load(path)
+    monkeypatch.setattr(game_saves, "_load", reads)
+    monkeypatch.setattr(puzzle_window, "_load", reads)
+    fail[0] = True
+    w.open_day(date(2026, 12, 9))
+    w.start("hard")
+    assert w.mode == "easy" and "請再點一次" in said(w)
+    fail[0] = False
+    w.open_day(date(2026, 12, 9))
+    assert board(w) == half and "請再點一次" not in said(w)
+
+
+def test_the_old_single_place_never_covers_a_newer_day(build, tmp_path, monkeypatch):
+    w = build("sudoku")
+    w.open_day(date(2026, 12, 9))
+    step(w)
+    w.win.destroy()
+    row = slots(tmp_path)["sudoku:past:2026-12-09"]
+    newer = row | {"at": row["at"] + 5}
+    w = build("sudoku")
+    w._unfiled = False
+    (tmp_path / SAVES).write_text(json.dumps({"sudoku:past": row, "sudoku:past:2026-12-09": newer}), encoding="utf-8")
+    monkeypatch.setattr(puzzle_window, "_load", lambda _path: None)                                 # 看不到那一天有沒有：先不搬
+    assert not w.load_slot("sudoku:past", row)
+    assert slots(tmp_path) == {"sudoku:past": row, "sudoku:past:2026-12-09": newer}
+    monkeypatch.undo()
+    assert w.load_slot("sudoku:past", row) and slots(tmp_path) == {"sudoku:past:2026-12-09": newer}
+
+
 def test_taking_back_does_not_jump_to_another_level(build):
     w = build("sudoku")
     w.start("hard")

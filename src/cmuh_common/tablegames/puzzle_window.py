@@ -1,6 +1,7 @@
 """數獨、數織共用：計時、每個模式各留一份進度（每日一題做到一半去玩別的，回來還在；過了那天也還在月曆裡）、復原、月曆、做完一排時輕輕亮一下。"""
 from __future__ import annotations
 
+import math
 import time
 from datetime import date
 from typing import Any, Callable, Optional
@@ -69,6 +70,7 @@ class PuzzleWindow(ScaledGameWindow):
     LATE: dict[str, str] = {}                       # 每日一題的模式 → 過了那一天算哪個補做的模式
     NAMES: dict[str, str] = {}
     left_over = ""                                  # 剛打開時發現前幾天有一題做到一半：哪一天
+    _unread = False                                 # 剛才要換題，進度檔卻讀不到：留在原來那一題
     _unfiled = False                                # 前幾天的還沒搬成（讀不到或寫不進去）：先不存，免得蓋掉它
     mode = ""
     day = ""                                        # 每日一題的日期；其他模式是空的
@@ -100,7 +102,7 @@ class PuzzleWindow(ScaledGameWindow):
 
     def remember(self) -> None:
         """要改盤面之前叫一次；一次拖一整排也只算一步。"""
-        self._aside = None                          # 新的一題動過了，就不再回到上一題
+        self._aside, self._unread = None, False     # 新的一題動過了，就不再回到上一題
         self._past.append(self.board())
         del self._past[:-self.UNDO]
 
@@ -155,7 +157,15 @@ class PuzzleWindow(ScaledGameWindow):
     def change_mode(self, mode: str) -> bool:
         """換到別的模式前先把這一題存好；那個模式有做到一半的就接回來。點同一個模式是要換新題。"""
         self.save_progress()
-        return mode != self.mode and self.load_slot(f"{self.game_id}:{mode}")
+        return mode != self.mode and (self._unreadable() or self.load_slot(f"{self.game_id}:{mode}"))
+
+    def _unreadable(self) -> bool:
+        """進度檔一時讀不到：那一題可能做到一半，不能開空白的（之後會蓋掉它），請使用者再點一次。"""
+        self._unread = bool(self._saves) and _load(self._saves) is None
+        if self._unread:
+            self.render()
+            self._tick()
+        return self._unread
 
     def on_today(self, mode: str) -> bool:
         """今天的這一題已經在盤面上：接著做就好。重開同一題只會清掉進度。"""
@@ -169,14 +179,16 @@ class PuzzleWindow(ScaledGameWindow):
             self._aside = None
 
     def resume_day(self, mode: str, day: str) -> bool:
-        """以前那一天的題目做到一半：接回來。"""
+        """以前那一天的題目做到一半：接回來（一時讀不到也是 True，留在原來那一題）。"""
+        if self._unreadable():
+            return True
         rows = dict(saved(self._saves)) if self._saves else {}
         for slot in (self._slot(mode, day), f"{self.game_id}:{mode}"):         # 後面是舊版存的，只有一格
             if (row := rows.get(slot)) and _day_of(row) == day and self.load_slot(slot, row):
                 return True
         for late, home in self.LATE.items():        # 那一天的還沒搬成（硬碟滿了）：先接回來做，搬好了才存
-            row = rows.get(f"{self.game_id}:{late}")
-            if home == mode and row and _day_of(row) == day and self._sound(row):
+            row = rows.get(slot := f"{self.game_id}:{late}")
+            if home == mode and row and _day_of(row) == day and self._sound(slot, row):
                 return super().load_slot(self._slot(mode, day), self._as_past(mode, day, row))
         return False
 
@@ -232,17 +244,23 @@ class PuzzleWindow(ScaledGameWindow):
         rows = dict(rows_of(data or {}))
         for mode in self.LATE:
             slot = f"{self.game_id}:{mode}"
-            if (row := rows.get(slot)) and self._late(mode, _day_of(row)) and row["state"].get("mode") == mode and self._sound(row):
+            if (row := rows.get(slot)) and self._late(mode, _day_of(row)) and self._sound(slot, row):
                 self._unfiled = not self._to_its_day(slot, row, rows) or self._unfiled
                 if _day_of(row) != self.day:                                  # 過了午夜還在做的那一題就在眼前，不用說
                     self.left_over = self.left_over or day_name(_day_of(row))
         return not self._unfiled
 
-    def _sound(self, row: dict) -> bool:
-        """這一格真的接得回來。"""
+    def fits(self, game: Any, mode: str) -> bool:
+        """讀回來的盤面是好的，大小也是這個模式的。"""
+        raise NotImplementedError
+
+    def _sound(self, slot: str, row: dict) -> bool:
+        """這一格真的接得回來，裡面也真的是這一格的題目（別天、別種的接下去會蓋掉別題的進度）。"""
         try:
-            self.values_of(row["state"])
-            return float(row["state"]["secs"]) >= 0
+            state, mode, day = row["state"], slot.split(":")[1], _day_of(row)
+            return ((state["mode"], state["day"]) == (mode, day) and slot in (self._slot(mode, day), f"{self.game_id}:{mode}")
+                    and bool(day) == (mode in self.LATE or mode in self.CATCH_UP)
+                    and self.fits(self.values_of(state)["game"], mode) and 0 <= float(state["secs"]) < math.inf)
         except Exception:  # noqa: BLE001
             return False
 
@@ -257,7 +275,7 @@ class PuzzleWindow(ScaledGameWindow):
         mode = self.LATE.get(mode, mode)
         home = self._slot(mode, day)
         moved, kept = self._as_past(mode, day, row), there.get(home)
-        if kept and kept["at"] >= row["at"] and (kept["state"].get("mode"), _day_of(kept)) == (mode, day) and self._sound(kept):
+        if kept and kept["at"] >= row["at"] and self._sound(home, kept):
             moved = kept                            # 那一天已經有比較新的
         if not _store(self._saves, home, moved, gone=slot):
             return ""
@@ -270,21 +288,23 @@ class PuzzleWindow(ScaledGameWindow):
         row = row or (dict(saved(self._saves)).get(slot) if self._saves else None)
         if row is None:
             return False
-        mode, day = slot.split(":")[1] if ":" in slot else "", _day_of(row)
-        if ((row["state"].get("mode"), row["state"].get("day")) != (mode, day) or not self._sound(row)
-                or slot not in (self._slot(mode, day), f"{self.game_id}:{mode}")):
-            _store(self._saves, slot, None)         # 內容缺了，或是別天、別種的題目：檔案壞了，接下去會蓋掉別題的進度
+        if not self._sound(slot, row):
+            _store(self._saves, slot, None)
             return False
+        mode, day = slot.split(":")[1], _day_of(row)
         if self._late(mode, day):
             self._file_away()
             return False
         if day and slot != self._slot(mode, day):                              # 舊版沒有日期的那一格
-            slot = self._to_its_day(slot, row, dict(saved(self._saves)))
+            data = _load(self._saves)
+            slot = "" if data is None else self._to_its_day(slot, row, dict(rows_of(data)))      # 讀不到就先不搬
             row = dict(saved(self._saves)).get(slot)
         return row is not None and super().load_slot(slot, row)
 
     def extra_words(self) -> str:
         """還沒開始做的時候，用時後面多說一句。"""
+        if self._unread:
+            return "　進度檔一時讀不到，請再點一次"
         if self._aside:
             return "　按「復原」可以回到剛才那一題"
         return f"　{self.left_over}做到一半的那題，月曆點那天接著做" if self.left_over and not self._past else ""

@@ -114,6 +114,15 @@ class Game:
         self.mistakes = 0
         self.hinted = False
 
+    def intact(self, size: int) -> bool:
+        """讀回來的這一局每一格都說得通，大小也對（存檔壞掉時用來認）。"""
+        lines, marks = self.solution, self.marks
+        return (self.h == self.w == size and all(isinstance(c, list) and len(c) == size * size for c in (lines, marks))
+                and all(v in (0, 1) for v in lines) and all(type(v) is int and v in (0, 1, 2) for v in marks)
+                and self.rows == [clues(lines[r * size:(r + 1) * size]) for r in range(size)]
+                and self.cols == [clues(lines[c::size]) for c in range(size)]
+                and type(self.mistakes) is int and isinstance(self.hinted, bool))
+
     def set(self, i: int, mark: int) -> bool:
         if not 0 <= i < len(self.marks) or mark not in (0, 1, 2):
             return False

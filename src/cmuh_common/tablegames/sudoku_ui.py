@@ -101,6 +101,9 @@ class SudokuWindow(PuzzleWindow):
             return
         self._open(PAST, key)
 
+    def fits(self, game: Any, mode: str) -> bool:
+        return mode in NAMES and game.intact(36 if mode == "mini" else 81)
+
     def resumed(self) -> None:
         self.recorded = False
         self._fresh()

@@ -96,6 +96,9 @@ class NonogramWindow(PuzzleWindow):
     def looking_away(self) -> bool:
         return hasattr(self, "book") and self.book.open
 
+    def fits(self, game: Any, mode: str) -> bool:
+        return game.intact(int(mode[1:]) if mode in self.NAMES else nonogram_pictures.pieces()[mode].size)
+
     def resumed(self) -> None:
         self.book.close()
         self._clean()
