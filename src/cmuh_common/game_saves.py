@@ -75,7 +75,12 @@ CATCH_UP = ("sudoku:past", "nonogram:p10", "nonogram:p15")
 
 def saved(path: str) -> list[tuple[str, dict]]:
     """還沒下完的局，最近玩的在前面：[(遊戲或「遊戲:模式」, {at, note, state})]。"""
-    rows = [(slot, row) for slot, row in (_load(path) or {}).items()
+    return rows_of(_load(path) or {})
+
+
+def rows_of(data: dict) -> list[tuple[str, dict]]:
+    """讀出來的內容裡，像樣的那幾格（同 `saved`）。"""
+    rows = [(slot, row) for slot, row in data.items()
             if isinstance(row, dict) and row.get("rev") == REV and isinstance(row.get("state"), dict)
             and isinstance(row.get("at"), (int, float))]
     return sorted(rows, key=lambda r: -r[1]["at"])
@@ -148,6 +153,15 @@ class Resumable:
 
     def restore(self, state: dict) -> None:
         """把 `progress` 存的放回視窗並重畫。"""
+        values = self.values_of(state)
+        self.stop_turn()
+        for name, value in values.items():
+            setattr(self, name, value)
+        self._touched = self.game
+        self.resumed()
+
+    def values_of(self, state: dict) -> dict:
+        """`progress` 存的 → 視窗上的屬性；缺了東西或引擎的欄位改過，就丟例外。"""
         types = {t.__name__: t for t in self.SAVE_TYPES}
         values = {name: unpack(state[name], types) for name in self.SAVE_FIELDS if name in state or name not in self.SAVE_NEW}
         for name in self.SAVE_NEW:
@@ -155,11 +169,7 @@ class Resumable:
                 setattr(values["game"], name, getattr(self.game, name))
         if vars(values["game"]).keys() != vars(self.game).keys():
             raise ValueError("引擎的欄位改過了")
-        self.stop_turn()
-        for name, value in values.items():
-            setattr(self, name, value)
-        self._touched = self.game
-        self.resumed()
+        return values
 
     def stop_turn(self) -> None:
         """停掉還在等的電腦回合。"""

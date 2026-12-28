@@ -6,7 +6,7 @@ from datetime import date
 from typing import Any, Callable, Optional
 
 from .. import cardart
-from ..game_saves import _load, _store, saved
+from ..game_saves import _load, _store, rows_of, saved
 from ..game_window import ScaledGameWindow
 from . import puzzle_month
 
@@ -174,6 +174,10 @@ class PuzzleWindow(ScaledGameWindow):
         for slot in (self._slot(mode, day), f"{self.game_id}:{mode}"):         # 後面是舊版存的，只有一格
             if (row := rows.get(slot)) and _day_of(row) == day and self.load_slot(slot, row):
                 return True
+        for late, home in self.LATE.items():        # 那一天的還沒搬成（硬碟滿了）：先接回來做，搬好了才存
+            row = rows.get(f"{self.game_id}:{late}")
+            if home == mode and row and _day_of(row) == day and self._sound(row):
+                return super().load_slot(self._slot(mode, day), self._as_past(mode, day, row))
         return False
 
     def half_done(self, mode: str) -> set[str]:
@@ -223,25 +227,37 @@ class PuzzleWindow(ScaledGameWindow):
 
     def _file_away(self) -> bool:
         """每日一題的格子裡是前幾天的：都搬到那一天自己的格子。有搬不成的是 False，舊的還在原位。"""
-        rows = dict(saved(self._saves))
-        self._unfiled = _load(self._saves) is None
+        data = _load(self._saves)
+        self._unfiled = data is None
+        rows = dict(rows_of(data or {}))
         for mode in self.LATE:
             slot = f"{self.game_id}:{mode}"
-            if (row := rows.get(slot)) and self._late(mode, _day_of(row)) and row["state"].get("mode") == mode:
-                self._unfiled = not self._to_its_day(slot, row) or self._unfiled
+            if (row := rows.get(slot)) and self._late(mode, _day_of(row)) and row["state"].get("mode") == mode and self._sound(row):
+                self._unfiled = not self._to_its_day(slot, row, rows) or self._unfiled
                 if _day_of(row) != self.day:                                  # 過了午夜還在做的那一題就在眼前，不用說
                     self.left_over = self.left_over or day_name(_day_of(row))
         return not self._unfiled
 
-    def _to_its_day(self, slot: str, row: dict) -> str:
+    def _sound(self, row: dict) -> bool:
+        """這一格真的接得回來。"""
+        try:
+            self.values_of(row["state"])
+            return float(row["state"]["secs"]) >= 0
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _as_past(self, mode: str, day: str, row: dict) -> dict:
+        """每日一題 → 那一天的補做。"""
+        note = f"{day_name(day)}的題目，{str(row.get('note', '')).partition('，')[2]}"
+        return row | {"note": note, "state": row["state"] | {"mode": mode}}
+
+    def _to_its_day(self, slot: str, row: dict, there: dict[str, dict]) -> str:
         """搬到那一天自己的格子（放進去和拿掉是同一次寫檔）；回新的格子，沒寫成是空的。"""
         mode, day = slot.split(":")[1], _day_of(row)
         mode = self.LATE.get(mode, mode)
-        home, there = self._slot(mode, day), dict(saved(self._saves))
-        note = f"{day_name(day)}的題目，{str(row.get('note', '')).partition('，')[2]}"
-        moved = row | {"note": note, "state": row["state"] | {"mode": mode}}
-        kept = there.get(home)
-        if kept and kept["at"] >= row["at"] and (kept["state"].get("mode"), _day_of(kept)) == (mode, day):
+        home = self._slot(mode, day)
+        moved, kept = self._as_past(mode, day, row), there.get(home)
+        if kept and kept["at"] >= row["at"] and (kept["state"].get("mode"), _day_of(kept)) == (mode, day) and self._sound(kept):
             moved = kept                            # 那一天已經有比較新的
         if not _store(self._saves, home, moved, gone=slot):
             return ""
@@ -255,14 +271,15 @@ class PuzzleWindow(ScaledGameWindow):
         if row is None:
             return False
         mode, day = slot.split(":")[1] if ":" in slot else "", _day_of(row)
-        if (row["state"].get("mode"), row["state"].get("day")) != (mode, day) or slot not in (self._slot(mode, day), f"{self.game_id}:{mode}"):
-            _store(self._saves, slot, None)         # 格子裡是別天或別種的題目：檔案壞了，接下去會蓋掉別題的進度
+        if ((row["state"].get("mode"), row["state"].get("day")) != (mode, day) or not self._sound(row)
+                or slot not in (self._slot(mode, day), f"{self.game_id}:{mode}")):
+            _store(self._saves, slot, None)         # 內容缺了，或是別天、別種的題目：檔案壞了，接下去會蓋掉別題的進度
             return False
         if self._late(mode, day):
             self._file_away()
             return False
         if day and slot != self._slot(mode, day):                              # 舊版沒有日期的那一格
-            slot = self._to_its_day(slot, row)
+            slot = self._to_its_day(slot, row, dict(saved(self._saves)))
             row = dict(saved(self._saves)).get(slot)
         return row is not None and super().load_slot(slot, row)
 

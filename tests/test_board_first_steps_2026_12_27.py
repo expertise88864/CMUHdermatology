@@ -5,12 +5,13 @@ import json
 import random
 import time
 from datetime import date, timedelta
+from unittest.mock import ANY
 
 import pytest
 
 from cmuh_common import game_options, game_records, game_saves
 from cmuh_common.gomoku import ai, engine as gomoku, search
-from cmuh_common.tablegames import puzzle_month, xiangqi as xq, xiangqi_think
+from cmuh_common.tablegames import puzzle_month, puzzle_window, xiangqi as xq, xiangqi_think
 
 TODAY = date(2026, 12, 27)
 SAVES = "saves.json"
@@ -143,7 +144,8 @@ def test_midnight_does_not_take_the_puzzle_away(build, tmp_path):
     assert board(w) == half
 
 
-def test_a_full_disk_at_midnight_keeps_the_saved_puzzle(build, tmp_path, monkeypatch):
+@pytest.mark.parametrize("today_first", [True, False])
+def test_a_full_disk_at_midnight_keeps_the_saved_puzzle(build, tmp_path, monkeypatch, today_first):
     from cmuh_common import atomic_io
     now, full, write = [TODAY], [False], atomic_io.atomic_write_json
 
@@ -160,12 +162,55 @@ def test_a_full_disk_at_midnight_keeps_the_saved_puzzle(build, tmp_path, monkeyp
     w.save_progress()
     assert slots(tmp_path) == before
     w.start("daily")                                                 # 今天的先做了，也不能蓋掉昨天的
+    if today_first:
+        step(w)
+        w.save_progress()
+        assert slots(tmp_path) == before
+        full[0] = False
+        w.save_progress()
+        assert set(slots(tmp_path)) == {"sudoku:past:2026-12-27", "sudoku:daily"}
+    w.open_day(TODAY)                                                # 還沒搬成就從月曆打開，也是原來那一題
+    assert board(w) == half and w.mode == "past"
+    full[0] = False
+    w.sel = w.game.grid.index(0)
     step(w)
     w.save_progress()
-    assert slots(tmp_path) == before
-    full[0] = False
+    assert board(w) != half and slots(tmp_path)["sudoku:past:2026-12-27"]["state"] == w.progress() | {"secs": ANY}
+
+
+def test_a_file_that_cannot_be_read_for_a_moment_loses_nothing(build, tmp_path, monkeypatch):
+    w = build("sudoku")
+    step(w)
+    half = board(w)
+    w.win.destroy()
+    load, fail = game_saves._load, [2]
+
+    def reads(path):
+        fail[0] -= 1
+        return None if fail[0] >= 0 else load(path)
+    monkeypatch.setattr(game_saves, "_load", reads)
+    monkeypatch.setattr(puzzle_window, "_load", reads)
+    w = build("sudoku", lambda: TODAY + timedelta(days=1))           # 開窗和搬家都讀不到，後來又讀得到了
+    step(w)
     w.save_progress()
     assert set(slots(tmp_path)) == {"sudoku:past:2026-12-27", "sudoku:daily"}
+    w.open_day(TODAY)
+    assert board(w) == half
+
+
+@pytest.mark.parametrize("broken", ["daily", "past"])
+def test_a_damaged_copy_never_replaces_a_good_one(build, tmp_path, broken):
+    w = build("sudoku")
+    step(w)
+    half = board(w)
+    w.win.destroy()
+    row = slots(tmp_path)["sudoku:daily"]
+    rows = {"sudoku:daily": row, "sudoku:past:2026-12-27": row | {"state": row["state"] | {"mode": "past"}}}
+    bad = rows[f"sudoku:{broken}" + (":2026-12-27" if broken == "past" else "")]
+    bad["at"], bad["state"] = row["at"] + 9, {k: v for k, v in bad["state"].items() if k != "game"}
+    (tmp_path / SAVES).write_text(json.dumps(rows), encoding="utf-8")
+    w = build("sudoku", lambda: TODAY + timedelta(days=1))
+    assert set(slots(tmp_path)) == {"sudoku:past:2026-12-27"}
     w.open_day(TODAY)
     assert board(w) == half
 
