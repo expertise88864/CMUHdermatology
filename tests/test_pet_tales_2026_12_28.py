@@ -58,7 +58,7 @@ def test_a_damaged_save_starts_over_quietly():
     assert life.clean(st.life)["tale"] == {"n": 23, "day": "2027-03-09"}
     for bad in (None, [], {"n": 3}, {"n": "x", "day": ""}, {"n": 3, "day": "昨天"}):
         assert life.clean({**st.life, "tale": bad})["tale"] == tales.fresh()
-    for bad_n in (-1, tales.TOTAL + 1, 9999):
+    for bad_n in (-1, tales.TOTAL + 1, 9999, tales.TOTAL + .5, 3.0, True, "3", None):
         assert life.clean({**st.life, "tale": {"n": bad_n, "day": ""}})["tale"] == tales.fresh()
     assert life.clean({**st.life, "tale": {"n": tales.TOTAL, "day": ""}})["tale"]["n"] == tales.TOTAL
 

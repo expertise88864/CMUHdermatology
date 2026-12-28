@@ -94,7 +94,7 @@ def told(state: Any, index: int) -> int:
 
 
 def clean(data: Any) -> dict[str, Any]:
-    n, day = int(data["n"]), str(data["day"])
-    if not 0 <= n <= TOTAL:                                 # 壞掉的數字：重新開始，不要當成全部講完
+    n, day = data["n"], str(data["day"])
+    if type(n) is not int or not 0 <= n <= TOTAL:                                 # 壞掉的數字：重新開始，不要當成全部講完
         return fresh()
     return {"n": n, "day": date.fromisoformat(day).isoformat() if day else ""}
