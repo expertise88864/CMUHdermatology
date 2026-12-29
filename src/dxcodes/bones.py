@@ -223,9 +223,17 @@ _LEFT_WITH = (("20", r"\baphasia|失語"), ("21", r"dysphasia"), ("22", r"dysart
 _HALF = re.compile(r"hemi-?(?:plegia|paresis|paretic|plegic)|偏癱|半側(?:肢體)?無力|半身不遂|[左右]側?(?:肢體|手腳|偏)無力", re.I)
 
 
+#: 家人中風；後面才寫沒有、排除；同一句寫了別的病，吞嚥困難、臉歪就是那個病的
+_KIN = re.compile(r"\b(?:F/?H|family)\b|\b(?:grand)?(?:father|mother)\b|\b(?:brother|sister|son|daughter|wife|husband|uncle|aunt)\b|家族|家人|[父母兄弟姊姐妹夫妻]", re.I)
+_TAKEN_BACK = re.compile(r"\s*(?:[(（]\s*[-−–?？]\s*[)）]|[?？]|[,，(（:]?\s*(?:(?:is|was|has been|to be|already)\s+)*(?:ruled out|excluded|denied|unlikely|less likely|resolved|recovered|negative|r/o|rule out|已?排除|否認|已?恢復))", re.I)
+_OTHER_CAUSE = re.compile(r"\bbell|GERD|reflux|esophag|achalasia|parkinson|alzheimer|dement|\bALS\b|\bMS\b|sclerosis|myasthenia|\bMG\b|zoster|ramsay|parotid|tumou?r|cancer|carcinoma|\bNPC\b|\bSCC\b|\bca\b|\bPD\b|\bAD\b|encephal|delirium|depress|trauma|injury|\bTBI\b|cerebell(?:ar degeneration|itis)|貝爾|逆流|食道|失智|巴金森|帕金森|癌|瘤|皰疹|外傷", re.I)
+_OLD_STROKE = re.compile("|".join(said for _kind, said in _KINDS), re.I)
+
+
 def after_stroke(history: Iterable[str], plan: Iterable[str], lefty: bool, this_year: int) -> tuple[list[tuple[str, str]], bool]:
     """以前中風、這次診斷欄寫了留下什麼：（（代碼, 寫的字）…, 確不確定）。出血、梗塞各有各的代碼，兩種都寫過就列出來問。"""
     plan = [clause for clause in plan if not re.search(r"\br/o\b|suspect|疑", clause, re.I)]
+    history = [clause for clause in history if not _KIN.search(clause)]
     kinds: set[str] = set()
     old = acute = False
     for clause in (*history, *plan):
@@ -250,7 +258,7 @@ def after_stroke(history: Iterable[str], plan: Iterable[str], lefty: bool, this_
             found.append((f"I69.{kind}5{palsied_side(before, lefty) or palsied_side(near, lefty) or '9'}", said))
         for digits, said in _LEFT_WITH:
             pattern = re.compile(said, re.I)
-            if affirmed(pattern, clause):
+            if (m := pattern.search(clause)) and affirmed(pattern, clause) and not _TAKEN_BACK.match(clause, m.end()) and (not _OTHER_CAUSE.search(clause) or _OLD_STROKE.search(clause)):
                 found.append((f"I69.{kind}{digits}", pattern.search(clause)[0]))        # type: ignore[index]
     return list(dict(found).items()), len(real) < 2
 

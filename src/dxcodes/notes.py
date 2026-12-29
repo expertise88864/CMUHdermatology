@@ -1524,7 +1524,7 @@ class Reader:
                         else:
                             dated.append((day or undated, one))
         others, always, dated, aside = self._closer.whole_note([clause for each in seen.values() for clause in each.get(HISTORY, ())], impression, [clause for each in seen.values() for clauses in each.values() for clause in clauses],
-                                                               story, today, Finding, (others, always, dated, aside), chosen, (chosen_on, written_on), early)
+                                                               story, today, Finding, (others, always, dated, aside), chosen, (chosen_on, written_on), early, specialty.SKIN in ticked)
         refused_on: dict[str, date] = {}                                                        # 先寫 r/o，後來寫沒有：照後來的
         for day, one in aside:
             if one.doubt == DENIED:
@@ -1690,6 +1690,11 @@ class Reader:
         if story.visit == "D":                                      # 治療完來追蹤的病理性骨折、牙齒斷裂
             found = [one._replace(code=later, name=self._names[later]) if re.match(r"(?:M80|M84|S\d\d\.).*A$", one.code) and (later := f"{one.code[:-1]}D") in self._names else one for one in found]
         found = _once_each(found)
+        if specialty.SKIN in ticked:                                # 化療、放療的代碼只給其他科
+            found = [one for one in found if one.code not in ("Z51.0", "Z51.11")]
+        if not any(re.match(r"C|D[04]", code) for code in (*have, *(one.code for one in found if not one.unsure))):       # 整份病歷沒有癌症：「RT」多半是右邊，「電療」是復健
+            found = [one for one in found if one.code != "Z51.0"]
+            found = [one._replace(spare=True) if one.code == "Z51.11" else one for one in found]
         known = {*have, *(one.code for one in found)}
         explained = any(one.code in chosen and not one.spare and not one.unsure and one.code[0] not in "RZ" and not _CARED.match(one.code) for one in found)
         for one in dict.fromkeys(complaints) if specialty.SKIN not in ticked else ():                       # 沒有別的診斷時，症狀就是診斷

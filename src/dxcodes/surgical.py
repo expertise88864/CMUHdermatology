@@ -206,7 +206,7 @@ _ALSO = (
     (r"\b(?:finger\s?tip|(?:index|middle|ring|little) finger|finger) amputation|amputation[^,，;]{0,8}finger", "S68", True),
 )
 _VISIT = r"(?:admi(?:t|ssion|tted)\b|\bhere\b|\bnow\b|\btoday\b|this (?:time|visit)|住院|入院|這次|本次|今[日天])[^,，;。]{0,18}?"
-_TREAT = (("Z51.11", r"(?:C/T\b|chemo(?:therapy)?\b|CCRT\b|化療|化學治療)"), ("Z51.0", r"(?:R/T\b|(?-i:\bRT\b)|radio-?therapy\b|radiation therapy|CCRT\b|放療|電療|放射治療)"))
+_TREAT = (("Z51.11", r"(?:C/T\b|chemo(?:therapy)?\b|CCRT\b|化療|化學治療)"), ("Z51.0", r"(?:R/T\b|(?-i:\bRT\b)(?=\s*(?:$|[,，;；。.)#+/&]|C?\d|today|now|本次|今|for\b|at\b|to\b|course|fraction|and\b|dose))|radio-?therapy\b|radiation therapy|CCRT\b|放療|電療|放射治療)"))
 _ONLY_PLANNED = re.compile(r"\b(?:plan\w*|arrange\w*|consider\w*|discuss\w*|candidate|prepar\w*|refer\w*|port-?A?|evaluat\w*|before|refus\w*|suggest\w*|after|finished|completed|s/p|hold|off|not?|need\w*)\b|安排|考慮|建議|討論|準備|拒絕|評估|結束|完成|暫停", re.I)
 
 
@@ -214,6 +214,9 @@ def _visits(clause: str) -> Iterable[str]:
     """這一次就是來做化療、放療的。"""
     for code, treatment in _TREAT:
         for m in re.finditer(rf"{_VISIT}{treatment}|(?:^|[,，]\s*)for (?:\w+ )?{treatment}|{treatment}[^,，;。]{{0,18}}[,，]?\s*(?:today|now|this time|本次|今[日天])\s*C\d|(?:^|[,，]\s*){treatment}\s*(?:today|本次|今[日天])\s*(?=[,，;。]|$)", clause, re.I):
+            term: Any = SimpleNamespace(code=code, skin=False)
+            if phrases.refused(clause, [(m.start(), m.end(), term)], date.today().year):          # 家人的、沒有的
+                continue
             if not _ONLY_PLANNED.search(clause[:m.end()].rsplit(",", 1)[-1].rsplit("，", 1)[-1]) and not re.match(r"\s*(?:port|evaluation|consult|eval|planning|induced|related)", clause[m.end():], re.I):
                 yield code
                 break

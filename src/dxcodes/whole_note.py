@@ -195,11 +195,10 @@ def _put_together(visit: clinics.Visit) -> None:
         _more(visit, "N52.1", None, "erectile dysfunction")
     if any(re.match(r"C50\.", code) for code in ticked) and _POSITIVE.search(plan):               # TAB C50「Use additional code to identify estrogen receptor status (Z17.0, Z17.1)」
         _more(visit, "Z17.0", None, "ER(+)")
-    if re.search(r"stage\s*(?:III|3)|(?:both|above and below)[^\n]{0,12}diaphragm", plan, re.I):    # 第三期：橫膈上下都有，就是多處淋巴結
-        for one in [one for one in visit.found if re.match(r"C8[1-5]\.\d0$", one.code) and not one.unsure]:
+    for one in [one for one in visit.ticked() if re.match(r"C8[1-5]\.\d0$", one.code)]:              # 第三期：橫膈上下都有，就是多處淋巴結；只看淋巴瘤那一句
+        if re.search(r"stage\s*(?:III|3)|(?:both|above and below)[^\n]{0,12}diaphragm", visit.beside(one), re.I):
             visit.found = [two for two in visit.found if two is one or two.code[:5] != one.code[:5]]
             visit.change(one, f"{one.code[:-1]}8")
-            visit.found = [two._replace(spare=False) if two.code == f"{one.code[:-1]}8" else two for two in visit.found]
     for one in [one for one in visit.ticked() if re.match(r"S(?:01\.\d|[1-9]1\.\d)0", one.code)]:       # 「monkey bite, open wound R hand」
         if _BITTEN.search(visit.beside(one)):
             visit.change(one, f"{one.code[:5]}5{one.code[6:]}")

@@ -164,7 +164,7 @@ _SYMPTOMS: tuple[tuple[str, str], ...] = (
     ("R41.82", r"altered mental status|\bAMS\b|conscious(?:ness)? (?:change|disturbance)|意識[改變障礙不清]+"), ("R53.83", r"fatigue|tiredness|疲倦|倦怠|容易累"), ("R53.1", r"(?:general(?:ized)? )?weakness|全身無力"), ("R05.9", r"cough|咳嗽"), ("R06.6", r"hiccups?|打嗝"), ("R45.851", r"suicidal ideation|自殺意念"),
 )
 _HEAD_WORDS = re.compile(r"^\s*(?:(?:imp(?:ression)?|A|Dx|diagnosis|assessment|診斷)\s*[:：]\s*)?(?:[#*•-]|\(?\d{1,2}[.)、:：])?\s*(?:acute|new(?:[- ]onset)?|sudden(?:[- ]onset)?|severe|recurrent|intermittent|persistent|急性)?\s*", re.I)
-_TAIL_WORDS = re.compile(r"\s*(?:[,，;(（:-]?\s*(?:cause(?: to be determined| undetermined| unknown)?|unknown (?:cause|etiology|origin)|etiology\b.*|nature\??|to be (?:determined|evaluated|ruled out)|under (?:evaluation|investigation)|for evaluation|suspect\w*\b\W*\w.*|r/o\b.*|rule out\b.*|favor\b.*|related to\b.*|[\w /,-]{1,40}?(?:excluded|ruled out|unlikely)\b.*|\d+ ?個?[天日週月年]|\d+ ?(?:days?|hours?|hrs?|weeks?)|原因(?:不明|待查)|待查|疑似?\W*\w.*)[)）]?|[.。,，;；])*\s*$", re.I)
+_TAIL_WORDS = re.compile(r"\s*(?:[,，;(（:-]?\s*(?:cause(?: to be determined| undetermined| unknown)?|unknown (?:cause|etiology|origin)|etiology\b.*|nature\??|to be (?:determined|evaluated)|under (?:evaluation|investigation)|for evaluation|suspect\w*\b\W*\w.*|(?:r/o|rule out)\b\W*\w.*|favor\b.*|related to\b.*|(?!(?:to|has|have|had|been|be|is|are|was|were|already|now|not|less|excluded|ruled|unlikely)\b)\w[\w /,-]{0,39}?\s(?:excluded|ruled out|unlikely)\b.*|\d+ ?個?[天日週月年]|\d+ ?(?:days?|hours?|hrs?|weeks?)|原因(?:不明|待查)|待查|疑似?\W*\w.*)[)）]?|[.。,，;；])*\s*$", re.I)
 
 
 #: 哪裡痛、哪個關節積水：痛（右 1、左 2，沒寫是最後一個數字）
@@ -205,8 +205,14 @@ def aching(clause: str) -> str:
 _ACHE_CODES = {code for stem, none, _where in _PAIN_AT for one in (stem, _WATER_AT.get(stem, "")) if one for code in (f"{one}1", f"{one}2", f"{one}{'3' if one == 'M25.47' else none}", *((f"{one}4", f"{one}5") if none == "6" else ()))}
 
 
+#: 後面寫的是症狀自己被排除、還在懷疑：「syncope, ruled out」「chest pain, r/o」
+_ITSELF = re.compile(r"[\s,，;(（:-]*(?:(?:to|has|have|had|been|be|is|are|was|were|already|now)\s+)*(?:(?:ruled out|excluded|(?:unlikely|less likely)|denied)\b(?:\s+(?:by|on|after|with)\b.*)?|(?:r/o|rule out)\b|已?排除)\W*$", re.I)
+
+
 def symptoms(clause: str) -> tuple[str, ...]:
     """診斷欄的一項整個就是一個症狀（後面頂多接「r/o …」「原因待查」）：它的代碼。"""
+    if (tail := _ITSELF.search(clause)) and symptoms(clause[:tail.start()]):
+        return ()
     said = _TAIL_WORDS.sub("", clause[_HEAD_WORDS.match(clause).end():])        # type: ignore[union-attr]
     one = next((code for code, pattern in _SYMPTOMS if re.fullmatch(pattern, said, re.I)), "") if said else ""
     return (one,) if one else ache(said)
@@ -230,7 +236,7 @@ def among(clause: str) -> list[tuple[str, str]]:
         return [(code, clause.strip()) for code in whole]
     found: list[tuple[str, str]] = []
     for part in re.split(r"[,，、;；+]|\band\b|[-=]+>|→", clause):
-        if _IN_DOUBT.fullmatch(part):
+        if _IN_DOUBT.fullmatch(part) or _ITSELF.fullmatch(part):
             found = found[:-1]
             break
         if re.search(r"\b(?:no|not|without|w/o|den(?:y|ies|ied)|r/o|rule out|suspect\w*|due to|with|for)\b", part, re.I):

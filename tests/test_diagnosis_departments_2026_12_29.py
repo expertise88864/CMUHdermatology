@@ -388,3 +388,40 @@ def test_every_name_can_be_read_with_details_behind_it(reader: Reader) -> None:
 ])
 def test_a_plain_name_is_the_first_visit_and_the_right_virus(reader: Reader, department: str, line: str, codes: set[str]) -> None:
     assert _ticked(reader, department, f"A: {line}") == codes
+
+
+@pytest.mark.parametrize("department, history, plan, codes", [
+    ("骨科與復健", "", "A: Admitted for RT hip ORIF", set()), ("骨科與復健", "", "A: 1. Right knee OA, for RT TKA", {"M17.11"}), ("皮膚科", "", "A: Today RT cheek BCC excision", {"C44.319"}),
+    ("骨科與復健", "", "A: 今日電療", set()), ("血液與腫瘤", "", "A: Mother admitted for chemotherapy", set()), ("血液與腫瘤", "", "A: NPC\n2. today RT #12", {"C11.9", "Z51.0"}),
+    ("血液與腫瘤", "Breast cancer s/p BCS", "1. Here for RT", {"Z51.0"}), ("皮膚科", "Breast cancer s/p BCS", "1. Here for RT", set()),
+])
+def test_rt_is_radiotherapy_only_with_a_cancer(reader: Reader, department: str, history: str, plan: str, codes: set[str]) -> None:
+    """「RT」多半是右邊、「電療」是復健；皮膚科不出放化療的代碼。"""
+    assert _ticked(reader, department, plan, history) == codes
+
+
+@pytest.mark.parametrize("line", ["1. Syncope, ruled out", "1. Seizure, ruled out by EEG", "1. Fever, excluded", "1. Syncope, unlikely", "1. Seizure, to be ruled out", "1. Chest pain, rule out", "A: Syncope, r/o", "A: appendicitis, r/o"])
+def test_a_symptom_ruled_out_behind_the_name_is_not_ticked(reader: Reader, line: str) -> None:
+    assert _ticked(reader, "急診", line) == set()
+
+
+def test_a_symptom_stays_when_something_else_was_ruled_out(reader: Reader) -> None:
+    for line in ("1. Chest pain, ACS ruled out", "1. Chest pain, rule out ACS", "1. Chest pain (r/o ACS)", "1. Chest pain, to be evaluated"):
+        assert _ticked(reader, "急診", line) == {"R07.9"}, line
+
+
+@pytest.mark.parametrize("history, plan, codes", [
+    ("PMH: DLBCL", "A: 1. CKD stage 3\n2. Hypertension", {"I12.9", "N18.30"}), ("", "A: 1. DLBCL, stage I\n2. CKD stage 3", {"C83.30", "N18.30"}), ("", "A: DLBCL, stage III", {"C83.38"}),
+])
+def test_the_stage_belongs_to_the_lymphoma(reader: Reader, history: str, plan: str, codes: set[str]) -> None:
+    assert _ticked(reader, "血液與腫瘤", plan, history) == codes
+
+
+@pytest.mark.parametrize("history, plan", [
+    ("PMH: old CVA 2020", "A: 1. Dysphagia (-)"), ("PMH: old CVA 2020", "A: 1. Facial palsy, ruled out"), ("FH: father old CVA 2020", "A: 1. GERD with dysphagia"),
+    ("PMH: old CVA 2020", "A: 1. Bell's palsy with facial palsy"), ("PMH: old CVA 2020", "A: 1. Alzheimer's disease, cognitive impairment"),
+])
+def test_what_a_stroke_did_not_leave_behind(reader: Reader, history: str, plan: str) -> None:
+    for department in ("神經", "皮膚科"):
+        assert not [code for code in _ticked(reader, department, plan, history) if code[:3] == "I69"]
+    assert _ticked(reader, "神經", "A: 1. Old CVA with aphasia", "PMH: old CVA 2020") == {"I69.320"}

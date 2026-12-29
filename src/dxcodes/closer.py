@@ -77,10 +77,10 @@ class Closer:
         return one._replace(code=code, name=name) if code else one
 
     def whole_note(self, history: Sequence[str], impression: Sequence[str], clauses: Sequence[str], story: fractures.Story, today: date, make: Callable[..., Any],
-                   groups: tuple[list[Any], list[Any], list[tuple[date, Any]], list[tuple[date, Any]]], chosen: set[str], days: Collection[dict[str, date]], early: Collection[tuple[str, str]]) -> tuple[list[Any], list[Any], list[tuple[date, Any]], list[tuple[date, Any]]]:
+                   groups: tuple[list[Any], list[Any], list[tuple[date, Any]], list[tuple[date, Any]]], chosen: set[str], days: Collection[dict[str, date]], early: Collection[tuple[str, str]], skin: bool = False) -> tuple[list[Any], list[Any], list[tuple[date, Any]], list[tuple[date, Any]]]:
         """整份病歷讀完之後：中風後遺症、病史重複說的同一個傷、別處才寫的左右。回傳改好的四組（其他、一直有的、有日期的、要問的）。"""
         others, always, dated, aside = groups
-        after, one_kind = bones.after_stroke(history, impression, story.lefty, today.year)
+        after, one_kind = ([], True) if skin else bones.after_stroke(history, impression, story.lefty, today.year)
         if after:                               # 以前中風留下的偏癱、失語：用後遺症的代碼，不另外寫中風、偏癱
             others, always = ([one for one in group if not _STROKE_LEFT.match(one.code)] for group in (others, always))
             dated, aside = ([(day, one) for day, one in group if not _STROKE_LEFT.match(one.code) or one.doubt == DENIED] for group in (dated, aside))
