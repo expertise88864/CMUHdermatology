@@ -5,13 +5,13 @@
 """
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 
 from .specialty import DEFAULT, EMERGENCY, GENERAL, NAMES, SKIN, clean
+from .quick import rule
 
 #: 科別名稱裡有這些字 → 認哪幾科；可以同時中好幾條（兒童神經科＝兒科＋神經）
-_WORDS = tuple((re.compile(words), names) for words, names in (
+_WORDS = tuple((rule(words), names) for words, names in (
     ("皮膚|植髮|美容|美顏", (SKIN,)), ("整形", ("骨科與復健",)), ("代謝|內分泌|三高|體重|減重", ("內分泌與代謝",)), ("心臟", ("心臟血管",)), ("胸腔|呼吸|戒菸", ("胸腔",)), ("消化|腸|肝膽", ("腸胃肝膽",)),
     ("腎|泌尿", ("腎臟泌尿",)), ("神經|失智|妥瑞|腦性", ("神經",)), ("精神|身心|心智|自閉|情緒", ("精神",)), ("骨(?!盆)|復健|傷科|關節|脊", ("骨科與復健",)), ("風濕", ("風濕免疫",)), ("眼", ("眼科",)),
     ("耳鼻喉|咽喉|聽覺|口腔|牙|顎", ("耳鼻喉",)), ("婦|產(?!後新冠)|孕|女性", ("婦產",)), ("腫瘤|癌|血液", ("血液與腫瘤",)), ("感染|疫苗|新冠|染疫", ("感染",)),

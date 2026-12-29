@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING
 
 from . import clinics, fractures
 from .surgical import by_the_clock
+from .quick import rule
 
 if TYPE_CHECKING:
     from .notes import Finding
 
 #: 這些手術做完，這些病就沒有了：（病, 手術）。官方索引沒有寫「術後仍編原病」的例外
-_CURES = tuple((re.compile(code), re.compile(rf"(?<![A-Za-z])(?:{done})(?![A-Za-z])", re.I)) for code, done in (
+_CURES = tuple((rule(code), rule(rf"(?<![A-Za-z])(?:{done})(?![A-Za-z])", re.I)) for code, done in (
     (r"K8[0-2]", r"(?:lap\w*\.?\s*|open\s*)?cholecystectomy|(?-i:LC|OC)|膽囊切除\w*|切膽"), (r"K3[5-8]", r"(?:lap\w*\.?\s*)?append(?:ec|icec)tomy|(?-i:LA)|闌尾切除\w*|盲腸(?:切除|手術|開刀)"),
     (r"K4[0-6]", r"hernio(?:rrhaphy|plasty)|hernia repair|(?:mesh )?repair|(?-i:TEP|TAPP|IPOM)|lichtenstein|疝氣(?:修補|手術|開刀)\w*"), (r"K6[04]|K61", r"hemorrhoid(?:ec|opex)\w*|(?-i:PPH)|fistul(?:ec|o)tomy|痔瘡(?:切除|手術|開刀)"),
     (r"M5[01]|M48\.0|M43\.1|M47\.[12]", r"(?:micro-?)?(?:disc|lamin|foramin|corpec)\w*(?:tomy|plasty)|(?-i:ACDF|TLIF|PLIF|OLIF|LLIF|XLIF|MISS)|fusion|decompression|椎間盤切除\w*|減壓\w*|融合\w*"),
@@ -25,29 +26,29 @@ _CURES = tuple((re.compile(code), re.compile(rf"(?<![A-Za-z])(?:{done})(?![A-Za-
     (r"E04|D34|E05", r"(?:total |hemi-?|sub-?total )?thyroid(?:ec|\s*lob)\w*|甲狀腺切除\w*"), (r"N20|N13\.2", r"stone[- ]free|無(?:殘留)?結石|no residual stone"), (r"G56\.0", r"(?-i:CTR)|(?:carpal tunnel|open) release|腕隧道(?:減壓|手術)"),
     (r"M65\.3", r"(?:A1 pulley |trigger finger |open )?release"), (r"H02\.4", r"blepharoplasty|levator (?:advancement|resection)|ptosis (?:repair|surgery)"), (r"I83", r"(?-i:EVLT|RFA|EVLA)|(?:vein )?stripping|靜脈曲張(?:手術|雷射)"),
     (r"D1[0-6]|D3[0-6]|N60|N63|D24|L72|Q18", r"excision|removal|resection|lumpectomy|parotidectomy|切除\w*")))
-_OPERATED = re.compile(r"\bs/p\b|status post|\bpost-?\s?op\w*|\bpost\s+(?=[A-Z])|\bPOD\b|術後|開完刀|開刀後|手術後|\bafter\b", re.I)
-_LEFT_OVER = re.compile(r"recur\w*|residual|persist\w*|remain\w*|relaps\w*|another|new\b|復發|殘留|殘餘|又(?:長|來)|(?:arrange|plan|schedule|await|admit|suggest|consider|refer|need)\w*\b[^;；。\n]{0,25}$", re.I)
-_NONE_LEFT = re.compile(r"\b(?:no|without|free of)\s+(?:evidence of |local |any )*(?:recur\w*|residual\w*|relaps\w*)|無(?:局部)?(?:復發|殘留)", re.I)
-_AHEAD = re.compile(r"(?:arrange|plan|schedule|await|admit|suggest|consider|refer|need|for|candidate)\w*\b[^;；。\n,，]{0,20}$|(?:安排|建議|考慮|準備|預計|排定)[^;；。\n,，]{0,10}$", re.I)
+_OPERATED = rule(r"\bs/p\b|status post|\bpost-?\s?op\w*|\bpost\s+(?=[A-Z])|\bPOD\b|術後|開完刀|開刀後|手術後|\bafter\b", re.I)
+_LEFT_OVER = rule(r"recur\w*|residual|persist\w*|remain\w*|relaps\w*|another|new\b|復發|殘留|殘餘|又(?:長|來)|(?:arrange|plan|schedule|await|admit|suggest|consider|refer|need)\w*\b[^;；。\n]{0,25}$", re.I)
+_NONE_LEFT = rule(r"\b(?:no|without|free of)\s+(?:evidence of |local |any )*(?:recur\w*|residual\w*|relaps\w*)|無(?:局部)?(?:復發|殘留)", re.I)
+_AHEAD = rule(r"(?:arrange|plan|schedule|await|admit|suggest|consider|refer|need|for|candidate)\w*\b[^;；。\n,，]{0,20}$|(?:安排|建議|考慮|準備|預計|排定)[^;；。\n,，]{0,10}$", re.I)
 
-_STITCHES = re.compile(r"(?:remov\w*|take (?:out|off)|off|拆)\s*(?:of )?(?:the |all )?(?:stitch|suture|staple)\w*|(?:stitch|suture|staple)\w*\s*(?:removal|removed|off\b|out\b)|(?<![A-Za-z])R/S(?![A-Za-z])|拆線|拆釘", re.I)
-_TUBE = re.compile(r"(?:remov\w*|拔除?|移除)\s*(?:of )?(?:the |Lt |Rt |left |right )*(?:D-?J|DBJ|double[- ]?J|ureteral)\b|\b(?:D-?J|DBJ|double[- ]?J|ureteral stent)\b[^;；。\n,，]{0,18}remov|拔\s*(?:D-?J|雙J)", re.I)
-_DIALYSIS = re.compile(r"(?<![A-Za-z])(?:HD|H/D|CAPD|APD|CCPD|PD|hemodialysis|peritoneal dialysis|dialysis)(?![A-Za-z])|洗腎|透析", re.I)
-_NOT_ON = re.compile(r"(?:not (?:yet )?on|refuse\w*|prepar\w*|plan\w*|discuss\w*|before|pre-?|尚未|未|還沒|不需|準備|拒絕|考慮|討論)\s*(?:for |to )?(?:[A-Za-z]+ )?$", re.I)
-_JOINT_REPLACED = re.compile(r"Z96\.6")
-_RECENT = re.compile(r"(?<!\d)(?:\d{1,2}\s*(?:d|days?|w|wks?|weeks?)\b|\d{1,2}\s*[天週周]|[1-3]\s*(?:m|mo|mos|months?)\b|[一二兩三]個?月|[一二三四五六七八]\s*[週周])|\bPOD\b|rehab|復健|ROM|stiff|(?:recovery|recovering)\b|wound|傷口", re.I)
-_CHECKED = re.compile(r"\bPOD\b|post-?\s?op\w*|wound|傷口|術後|s/p", re.I)
+_STITCHES = rule(r"(?:remov\w*|take (?:out|off)|off|拆)\s*(?:of )?(?:the |all )?(?:stitch|suture|staple)\w*|(?:stitch|suture|staple)\w*\s*(?:removal|removed|off\b|out\b)|(?<![A-Za-z])R/S(?![A-Za-z])|拆線|拆釘", re.I)
+_TUBE = rule(r"(?:remov\w*|拔除?|移除)\s*(?:of )?(?:the |Lt |Rt |left |right )*(?:D-?J|DBJ|double[- ]?J|ureteral)\b|\b(?:D-?J|DBJ|double[- ]?J|ureteral stent)\b[^;；。\n,，]{0,18}remov|拔\s*(?:D-?J|雙J)", re.I)
+_DIALYSIS = rule(r"(?<![A-Za-z])(?:HD|H/D|CAPD|APD|CCPD|PD|hemodialysis|peritoneal dialysis|dialysis)(?![A-Za-z])|洗腎|透析", re.I)
+_NOT_ON = rule(r"(?:not (?:yet )?on|refuse\w*|prepar\w*|plan\w*|discuss\w*|before|pre-?|尚未|未|還沒|不需|準備|拒絕|考慮|討論)\s*(?:for |to )?(?:[A-Za-z]+ )?$", re.I)
+_JOINT_REPLACED = rule(r"Z96\.6")
+_RECENT = rule(r"(?<!\d)(?:\d{1,2}\s*(?:d|days?|w|wks?|weeks?)\b|\d{1,2}\s*[天週周]|[1-3]\s*(?:m|mo|mos|months?)\b|[一二兩三]個?月|[一二三四五六七八]\s*[週周])|\bPOD\b|rehab|復健|ROM|stiff|(?:recovery|recovering)\b|wound|傷口", re.I)
+_CHECKED = rule(r"\bPOD\b|post-?\s?op\w*|wound|傷口|術後|s/p", re.I)
 #: 術後照護是哪一系統（Z48.81-）：看原來是什麼病
-_SYSTEMS = (("Z48.815", re.compile(r"K")), ("Z48.816", re.compile(r"N")), ("Z48.811", re.compile(r"M4[78]|M5[01]|G")), ("Z47.89", re.compile(r"M")), ("Z48.810", re.compile(r"H")), ("Z48.813", re.compile(r"J")))
+_SYSTEMS = (("Z48.815", rule(r"K")), ("Z48.816", rule(r"N")), ("Z48.811", rule(r"M4[78]|M5[01]|G")), ("Z47.89", rule(r"M")), ("Z48.810", rule(r"H")), ("Z48.813", rule(r"J")))
 #: 失智沒說是什麼引起的（F03）；同一份病歷寫了阿茲海默、巴金森、路易氏體：官方規定改用 F02，跟在那個病後面
-_CAUSES_DEMENTIA = re.compile(r"G30|G31\.[08]|G20|G10|B20")
-_CRISIS = re.compile(r"\b(?:HTN|hypertensive|hypertension)\s*(?:urgency|emergency|crisis)\b|高血壓(?:急症|危象)", re.I)
-_DEPTHS = (("1", re.compile(r"limited to (?:the )?(?:breakdown of )?(?:the )?skin|限於皮膚|表皮破損", re.I)), ("4", re.compile(r"necrosis of (?:the )?bone|bone necrosis|骨頭?壞死", re.I)), ("3", re.compile(r"necrosis of (?:the )?muscle|muscle necrosis|肌肉壞死", re.I)),
-           ("2", re.compile(r"\bfat(?:ty)?(?: (?:layer|tissue))?(?: is| was)? (?:exposed|visible)|(?:exposed|visible) (?:subcutaneous )?fat|(?:to|into) (?:the )?(?:subcutaneous )?fat\b|(?:見|露出?|深及|到)脂肪", re.I)))
+_CAUSES_DEMENTIA = rule(r"G30|G31\.[08]|G20|G10|B20")
+_CRISIS = rule(r"\b(?:HTN|hypertensive|hypertension)\s*(?:urgency|emergency|crisis)\b|高血壓(?:急症|危象)", re.I)
+_DEPTHS = (("1", rule(r"limited to (?:the )?(?:breakdown of )?(?:the )?skin|限於皮膚|表皮破損", re.I)), ("4", rule(r"necrosis of (?:the )?bone|bone necrosis|骨頭?壞死", re.I)), ("3", rule(r"necrosis of (?:the )?muscle|muscle necrosis|肌肉壞死", re.I)),
+           ("2", rule(r"\bfat(?:ty)?(?: (?:layer|tissue))?(?: is| was)? (?:exposed|visible)|(?:exposed|visible) (?:subcutaneous )?fat|(?:to|into) (?:the )?(?:subcutaneous )?fat\b|(?:見|露出?|深及|到)脂肪", re.I)))
 #: 小腿、足踝、足的靜脈潰瘍沒有靜脈曲張：官方索引 Ulcer, stasis → I87.2，潰瘍另用 L97
 _STASIS = {"I83.0" + side + site: "L97" + place + side for side in "12" for site, place in (("1", ".1"), ("2", ".2"), ("3", ".3"), ("4", ".4"), ("5", ".5"), ("8", ".8"))}
-_VARICOSE = re.compile(r"varic\w+|靜脈曲張|\bGSV\b|\bVV\b", re.I)
-_NO_VARICOSE = re.compile(r"\b(?:no|without|denied|negative for)\b[^,，;；。\n]{0,20}varic\w+(?: veins?)?|[無沒][^,，;；。\n]{0,4}靜脈曲張", re.I)
+_VARICOSE = rule(r"varic\w+|靜脈曲張|\bGSV\b|\bVV\b", re.I)
+_NO_VARICOSE = rule(r"\b(?:no|without|denied|negative for)\b[^,，;；。\n]{0,20}varic\w+(?: veins?)?|[無沒][^,，;；。\n]{0,4}靜脈曲張", re.I)
 CODES = (*(f"{code}{depth}" for code in _STASIS.values() for depth in "12349"), *(f"L97.{place}{side}{depth}" for place in "1234589" for side in "012" for depth in "12349"),
          *(f"I63.4{artery}{side}" for artery in "1234" for side in "1239"), *(f"F02.{how}{more}" for how in ("8", "A", "B", "C") for more in ("0", "11", "18", "2", "3", "4")), "O34.211", "O09.521", "O09.522", "O09.523", "O09.529",
          "Z48.02", "Z46.6", "H26.491", "H26.492", "H26.493", "K80.33", "B95.61", "B95.62", "L03.031", "L03.032", "L03.039", "R13.12", *(f"E{kind}.64{coma}" for kind in ("08", "09", "10", "11", "13") for coma in "19"), *(f"{lid}{side}" for lid in ("H01.00", "H01.01", "H01.02", "H02.88") for side in "AB"), "Z47.1", "Z99.2", "Z08", "I10", "Z98.890", *(code for code, _pattern in _SYSTEMS))

@@ -9,6 +9,8 @@ import re
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from .quick import rule
+
 
 class Tumour(NamedTuple):
     start: int
@@ -161,7 +163,7 @@ def _organs() -> tuple[dict[str, _Organ], list[tuple[str, str]], list[str], list
         for each in filter(None, fields[6].split(";")):
             said, codes = each.rsplit("=", 1)
             (alone if said[0] == "!" else parts).append(said.replace("!?", "").lstrip("!"))
-            kinds.append(_Part(re.compile(said.replace("!?", "").lstrip("!"), re.I), tuple([*codes.split(","), "", ""][:3])))
+            kinds.append(_Part(rule(said.replace("!?", "").lstrip("!"), re.I), tuple([*codes.split(","), "", ""][:3])))
         organs[head] = _Organ(head, fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], tuple(kinds))
         sites.append((head, tail[:cut.start()]))
     return organs, sites, parts, alone
@@ -171,7 +173,7 @@ ORGANS, _SITES, _PARTS, _ALONE = _organs()
 _NAMED_ROWS = [(said, organ, code, kind) for said, organ, code, kind in (line.rsplit("|", 3) for line in _NAMED.strip().splitlines())]
 _ANY_CANCER = (r"SCC|SqCC|squamous(?: cell)? (?:carcinoma|ca|cancer)|adeno-?(?:carcinomas?|ca)|(?:micro-?)?carcinomas?|cancers?|ca(?!\s*-?\s*\d)(?!\s*[:=])|malignan(?:cy|t (?:tumou?r|neoplasm))|(?:腺|鱗狀細胞|鱗狀|鱗|小細胞|管狀)?癌(?!前)症?|惡性腫瘤")
 _IN_SITU = r"(?:adeno-?)?carcinoma in[- ]situ|CIS|SCC in[- ]situ|原位癌"
-_TOKENS = re.compile("|".join((
+_TOKENS = rule("|".join((
     rf"(?P<other_name>大腸直腸癌?|{_word('colorectal(?: cancer| ca)?')})",             # 沒說是結腸還是直腸：病名表會列出來問
     rf"(?P<situ>{_word(_IN_SITU)})",
     rf"(?P<gone>{_word('intra-?hepatic (?:metasta(?:sis|ses)|mets?)|肝內轉移')})",
@@ -209,23 +211,23 @@ class _Token(NamedTuple):
 
 
 #: 還在治療、復發：現在的癌症
-_ACTIVE = re.compile(r"\b(?:recur\w*|relaps\w*|progress(?:ed|ion|ive)|PD|refractory|residual|unresectable|inoperable|metasta\w*|mets?|palliative|salvage|hospice|(?:neo-?)?adj(?:uvant|\.)?|maintenance|"
+_ACTIVE = rule(r"\b(?:recur\w*|relaps\w*|progress(?:ed|ion|ive)|PD|refractory|residual|unresectable|inoperable|metasta\w*|mets?|palliative|salvage|hospice|(?:neo-?)?adj(?:uvant|\.)?|maintenance|"
                      r"(?:under|undergoing|during|ongoing|current(?:ly)?|now|continue|keep|for|start(?:ed)?|on)\s+(?:[A-Za-z-]+\s+)?(?:C/T|(?-i:R/?T)|CCRT|chemo\w*|radio\w*|treatment|therapy|target\w*|immuno\w*|hormon\w*|ADT|TKI|AI)|CCRT|"
                      r"tamoxifen|letrozole|anastrozole|exemestane|fulvestrant|herceptin|enhertu|kadcyla|keytruda|opdivo|xeloda|capecitabine|UFUR|TS-?1|S-1|leuprolide|enzalutamide|abiraterone|temozolomide|TMZ|"
                      r"FOLFOX|FOLFIRI|GEMOX|R-?CHOP|gemcitabine|\w{3,}(?:tinib|nib|mab|taxel|platin|ciclib|parib))\b|化療中|放療中|治療中|標靶|免疫治療|荷爾蒙治療|復發|轉移|輔助|惡化|緩和|安寧|(?:PSA|CEA|AFP)\s*(?:rising|elevat\w*|↑|上升)", re.I)
 #: 沒有復發、沒有腫瘤了
-_OVER = re.compile(r"\b(?:NED|(?:no|without)\s+(?:(?:evidence|sign)s? of\s+|definite\s+|local\s+|obvious\s+)*(?:disease|recur\w*|tumou?r|BCR|biochemical (?:recurrence|failure)|residual\w*(?: tumou?r| disease)?|relapse)|(?:disease|tumou?r|cancer|recurrence)[- ]free|in (?:complete )?remission|CR(?: now)?|(?:complete|excellent|biochemical) (?:remission|response)|cured)\b"
+_OVER = rule(r"\b(?:NED|(?:no|without)\s+(?:(?:evidence|sign)s? of\s+|definite\s+|local\s+|obvious\s+)*(?:disease|recur\w*|tumou?r|BCR|biochemical (?:recurrence|failure)|residual\w*(?: tumou?r| disease)?|relapse)|(?:disease|tumou?r|cancer|recurrence)[- ]free|in (?:complete )?remission|CR(?: now)?|(?:complete|excellent|biochemical) (?:remission|response)|cured)\b"
                    r"|(?:無|未|沒有?|未見|無明顯)(?:再)?(?:復發|腫瘤|殘存)(?:跡象|轉移)?|已?(?:治癒|痊癒)|完全緩解", re.I)
 _SURGERY = r"(?:MRM|BCS|mastectomy|SM|TM|NSM|SSM|lumpectomy|lobectomy|nephrectomy|RN|PN|RNU|oophorectomy|adrenalectomy|segmentectomy|wedge|op(?:eration)?|excision|resection|手術|切除)"
-_SIDE_OF_SURGERY = re.compile(rf"(?<![A-Za-z])(?:(?i:(right|rt\.?|r't)|(left|lt\.?|l't))|(R)|(L)|(右)|(左))(?:側|\s)*(?:(?i:partial|radical|total|simple|robotic|lap\w*|modified)\s+)*(?i:{_SURGERY})(?![A-Za-z])"
+_SIDE_OF_SURGERY = rule(rf"(?<![A-Za-z])(?:(?i:(right|rt\.?|r't)|(left|lt\.?|l't))|(R)|(L)|(右)|(左))(?:側|\s)*(?:(?i:partial|radical|total|simple|robotic|lap\w*|modified)\s+)*(?i:{_SURGERY})(?![A-Za-z])"
                               rf"|(?<![A-Za-z])(?i:{_SURGERY})\s*[,，(（]?\s*(?:(?i:(right|rt\.?|r't)|(left|lt\.?|l't))|(R)|(L)|(右)|(左))(?:側)?(?=\s*(?:[,，)）;]|\d|$))")
-_LOBE_TAKEN = re.compile(r"\b([RL][UML]L)\s+(?:lobectomy|segmentectomy|wedge)|\b(?:lobectomy|segmentectomy|wedge(?: resection)?)\s*(?:of|,|\()?\s*([RL][UML]L)\b", re.I)
-_SIDE_ALONE = re.compile(r"(?:^|[,，(（]|癌)\s*(?:(?i:(right|rt\.?|r't)|(left|lt\.?|l't))|(R)|(L)|(右)|(左))側?(?:\s*(?=[,，)）]|$)|(?<=側)\s)")      # 「with pleural metastasis, left, …」
-_NOT_TREATING = re.compile(r"\bs/p\b[^,，;；。\n]{0,20}(?:\+|and|&)\s*adj\w*\.?\s+(?:tx|therapy|treatment)|(?:\bs/p\s+)?(?:neo-?)?adj\w*\.?\s+[^,，;；。\n]{0,40}\b(?:completed?|finished|done)\b(?:\s*(?:on |in |at )?\d[\d/.-]*)?|\b(?:off|finished|completed|s/p|after|post|refused?)\s*(?:adj\w*\.?\s+|palliative\s+)?(?:C/T|(?-i:R/?T)|CCRT|chemo\w*|radio\w*)(?:\s*(?:[+&,/]|and)\s*(?:C/T|(?-i:R/?T)|CCRT|chemo\w*|radio\w*))*", re.I)
+_LOBE_TAKEN = rule(r"\b([RL][UML]L)\s+(?:lobectomy|segmentectomy|wedge)|\b(?:lobectomy|segmentectomy|wedge(?: resection)?)\s*(?:of|,|\()?\s*([RL][UML]L)\b", re.I)
+_SIDE_ALONE = rule(r"(?:^|[,，(（]|癌)\s*(?:(?i:(right|rt\.?|r't)|(left|lt\.?|l't))|(R)|(L)|(右)|(左))側?(?:\s*(?=[,，)）]|$)|(?<=側)\s)")      # 「with pleural metastasis, left, …」
+_NOT_TREATING = rule(r"\bs/p\b[^,，;；。\n]{0,20}(?:\+|and|&)\s*adj\w*\.?\s+(?:tx|therapy|treatment)|(?:\bs/p\s+)?(?:neo-?)?adj\w*\.?\s+[^,，;；。\n]{0,40}\b(?:completed?|finished|done)\b(?:\s*(?:on |in |at )?\d[\d/.-]*)?|\b(?:off|finished|completed|s/p|after|post|refused?)\s*(?:adj\w*\.?\s+|palliative\s+)?(?:C/T|(?-i:R/?T)|CCRT|chemo\w*|radio\w*)(?:\s*(?:[+&,/]|and)\s*(?:C/T|(?-i:R/?T)|CCRT|chemo\w*|radio\w*))*", re.I)
 
 
-_NO_SPREAD = re.compile(r"\b(?:no|without|negative for|deny|denied)\b[^,，;；。]{0,40}?metasta\w*|(?:無|未|沒有?)[^,，;；。]{0,8}轉移|(?:metasta\w*|mets?)\s+(?:was |were |s/p )?(?:resect\w*|remov\w*|ablat\w*|metastasectomy)", re.I)
-_AFTER_ITS_SURGERY = (re.compile(r"\b(?:after|post|following|since)[\s-]+(?:(?:right|left|rt|lt|R|L)\.?\s+)?$", re.I), re.compile(r"\s*(?:surgery|op\b|operation|resection|(?-i:R/?T)\b|radio\w*|treatment|C/T\b|chemo\w*)", re.I))
+_NO_SPREAD = rule(r"\b(?:no|without|negative for|deny|denied)\b[^,，;；。]{0,40}?metasta\w*|(?:無|未|沒有?)[^,，;；。]{0,8}轉移|(?:metasta\w*|mets?)\s+(?:was |were |s/p )?(?:resect\w*|remov\w*|ablat\w*|metastasectomy)", re.I)
+_AFTER_ITS_SURGERY = (rule(r"\b(?:after|post|following|since)[\s-]+(?:(?:right|left|rt|lt|R|L)\.?\s+)?$", re.I), rule(r"\s*(?:surgery|op\b|operation|resection|(?-i:R/?T)\b|radio\w*|treatment|C/T\b|chemo\w*)", re.I))
 
 
 def is_over(text: str) -> bool:
@@ -238,7 +240,7 @@ def is_active(text: str) -> bool:
 
 
 #: 「SCC, lung exam normal」：說的是檢查，不是癌在哪裡
-_EXAMINED = re.compile(r"\s*(?:(?:physical )?exam(?:ination)?|sounds?|function|auscultation|:?\s*(?:is |was |are )?(?:clear|normal|unremarkable|WNL|negative))\b|\s*(?:功能|聽診|檢查)?正常", re.I)
+_EXAMINED = rule(r"\s*(?:(?:physical )?exam(?:ination)?|sounds?|function|auscultation|:?\s*(?:is |was |are )?(?:clear|normal|unremarkable|WNL|negative))\b|\s*(?:功能|聽診|檢查)?正常", re.I)
 
 
 def _split(clause: str) -> list[_Token]:
@@ -284,7 +286,7 @@ def _whole(one: _Token) -> str:
     return next((organ.key for organ in ORGANS.values() for part in organ.parts if part.pattern.fullmatch(one.value)), "") if one.kind == "part" and _IS_ALONE.fullmatch(one.value) else ""
 
 
-_IS_ALONE = re.compile("|".join(_ALONE), re.I)
+_IS_ALONE = rule("|".join(_ALONE), re.I)
 
 
 def _sided(code: str, side: str) -> tuple[str, ...]:
@@ -386,7 +388,7 @@ def _spreads(tokens: list[_Token], used: set[int], side_of_primary: str) -> list
 
 
 _LISTING = frozenset("multiple multi distant new the of in at over 的 多處 多發 多發性 處 部 新 部位 region area bone".split())
-_BONES = re.compile(r"(?:(?:distal|proximal) )?(?:femur|humerus)|sacrum|ilium|skull|sternum|scapula|股骨|肱骨|顱骨", re.I)
+_BONES = rule(r"(?:(?:distal|proximal) )?(?:femur|humerus)|sacrum|ilium|skull|sternum|scapula|股骨|肱骨|顱骨", re.I)
 
 
 def _primaries(tokens: list[_Token], used: set[int], clause: str) -> list[_Primary]:
@@ -439,8 +441,8 @@ def _primaries(tokens: list[_Token], used: set[int], clause: str) -> list[_Prima
     return found
 
 
-_ANOTHER_LUMP = re.compile(r"\s*(?:breast|thyroid|lung|kidney|renal|乳房?|甲狀腺|肺)?\s*(?:mass|nodul|lump|lesion|cyst|pain|calcif|硬塊|腫塊|結節|囊腫)", re.I)       # 「Rt breast IDC, Lt breast mass」
-_RESULT = re.compile(r"(?:FNA|\bpath\w*|biops\w*|\bbx\b|CNB|切片|病理)\s*(?:report|result|報告)?\s*[:：=]?\s*(?:(?:papillary|follicular|medullary|invasive|c/w|consistent with|showed|shows|proved|proven)\s+)*$", re.I)
+_ANOTHER_LUMP = rule(r"\s*(?:breast|thyroid|lung|kidney|renal|乳房?|甲狀腺|肺)?\s*(?:mass|nodul|lump|lesion|cyst|pain|calcif|硬塊|腫塊|結節|囊腫)", re.I)       # 「Rt breast IDC, Lt breast mass」
+_RESULT = rule(r"(?:FNA|\bpath\w*|biops\w*|\bbx\b|CNB|切片|病理)\s*(?:report|result|報告)?\s*[:：=]?\s*(?:(?:papillary|follicular|medullary|invasive|c/w|consistent with|showed|shows|proved|proven)\s+)*$", re.I)
 
 
 def _next_one(tokens: list[_Token], m: int) -> bool:
@@ -587,13 +589,13 @@ def find(clause: str, skin: bool = False) -> list[Tumour]:
     return clean
 
 
-_GRANULAR = re.compile(r"(?<!malignant )granular[- ]cell tumou?rs?", re.I)
-_OF_SKIN = re.compile(r"adnexal|sebaceous|porocarc|sweat gland|eccrine|apocrine|trichilemm|hidradenocarc|merkel|梅克爾|皮脂腺|汗腺", re.I)        # 長在嘴唇上也是皮膚癌（C44.0-、C4A.0），不是唇癌
-_TOLD_FROM = re.compile(r"\bfrom\b|來自|\bprimary\s*[:：]|原發\s*[:：]", re.I)
-_NODE = re.compile(r"L ?/?N|node|nodal|LAP|lymph|淋巴|supraclav|axill|SCF|鎖骨上|腋", re.I)
-_MALE = re.compile(r"\bmale\b|男性", re.I)
+_GRANULAR = rule(r"(?<!malignant )granular[- ]cell tumou?rs?", re.I)
+_OF_SKIN = rule(r"adnexal|sebaceous|porocarc|sweat gland|eccrine|apocrine|trichilemm|hidradenocarc|merkel|梅克爾|皮脂腺|汗腺", re.I)        # 長在嘴唇上也是皮膚癌（C44.0-、C4A.0），不是唇癌
+_TOLD_FROM = rule(r"\bfrom\b|來自|\bprimary\s*[:：]|原發\s*[:：]", re.I)
+_NODE = rule(r"L ?/?N|node|nodal|LAP|lymph|淋巴|supraclav|axill|SCF|鎖骨上|腋", re.I)
+_MALE = rule(r"\bmale\b|男性", re.I)
 _WAS_IN_SITU = {"D05": "Z86.000", "D06": "Z86.001", "D00": "Z86.003", "D01": "Z86.004", "D02": "Z86.005"}
-_WORTH = re.compile(r"cancer|paget|breast FAs?\b|thymoma|UTUC|upper (?:urinary )?tract|\bca\b|carcinom|adeno|malignan|metasta|\bmets?\b|\bmeta\b|seeding|sarcom|tumou?r|neoplasm|blastoma|glioma|astrocyt|papillom|phyllod|hepatoma|cyto?ma|unknown primary|\b(?:SCC|SqCC|HCC|RCC|NPC|S?N?S?CLC|IDC|ILC|TNBC|DCIS|LCIS|CIS|GIST|NETs?|carcinoid|UC|TCC|GBM|(?-i:CUP)|Klatskin\w*)\b|LN\s*\(\+\)|癌|瘤|轉移|原發", re.I)
+_WORTH = rule(r"cancer|paget|breast FAs?\b|thymoma|UTUC|upper (?:urinary )?tract|\bca\b|carcinom|adeno|malignan|metasta|\bmets?\b|\bmeta\b|seeding|sarcom|tumou?r|neoplasm|blastoma|glioma|astrocyt|papillom|phyllod|hepatoma|cyto?ma|unknown primary|\b(?:SCC|SqCC|HCC|RCC|NPC|S?N?S?CLC|IDC|ILC|TNBC|DCIS|LCIS|CIS|GIST|NETs?|carcinoid|UC|TCC|GBM|(?-i:CUP)|Klatskin\w*)\b|LN\s*\(\+\)|癌|瘤|轉移|原發", re.I)
 
 
 def rougher(code: str, other: str) -> bool:

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from . import narrow, partners, specialty, words
 from .book import Book, visit
+from .quick import change, rule
 
 if TYPE_CHECKING:
     from .notes import Finding
@@ -37,7 +38,7 @@ class Better(NamedTuple):
 
 #: 型別、輕重就寫在同一句診斷裡時（「MDD, single episode, severe」）直接用，不用再點一下（使用者 2026-12-29 同意）
 DIRECT = True
-_NOT_DIRECT = re.compile(r"E(?:0[89]|1[013])|[ST]\d")                 # 糖尿病「uncontrolled」說的是什麼還要問；外傷另有規則
+_NOT_DIRECT = rule(r"E(?:0[89]|1[013])|[ST]\d")                 # 糖尿病「uncontrolled」說的是什麼還要問；外傷另有規則
 
 
 def written_out(found: Sequence[Finding], names: Mapping[str, str]) -> list[Finding]:
@@ -62,7 +63,7 @@ def written_out(found: Sequence[Finding], names: Mapping[str, str]) -> list[Find
 
 
 # ── 用字 ──
-_COMPLICATED = re.compile(r"E(?:08|09|1[013])\.[2-6]")          # 糖尿病的併發症，一種寫一個代碼
+_COMPLICATED = rule(r"E(?:08|09|1[013])\.[2-6]")          # 糖尿病的併發症，一種寫一個代碼
 SIDES = frozenset(("right", "left", "bilateral"))
 _LIDS = frozenset(("upper", "lower", "eyelid", "eye"))
 #: 形容詞：後面緊接著別的東西時，說的是那個東西（mild anxiety、left shoulder）
@@ -81,16 +82,16 @@ _WORDS = {one: new for new, some in (row.split("=") for row in (
     "cancer=carcinoma,neoplasm,tumor,malignant infarction=infarct embolism=embolic,embolus thrombosis=thrombotic,thrombus,thrombosed occlusion=occluded,occlusive stenosis=stenotic insufficiency=regurgitation,incompetence neuropathy=neuropathic "
     "bilateral=both,bil,bilat dust=mite,hdm uveal=uveitis femur=femoral tibia=tibial cerebral=brain remission=cr disc=disk,intervertebral antrum=antral sicca=kcs paralysis=palsy abscess=abscessed gangrene=gangrenous "
     "mild=mildly moderate=moderately severe=severely proliferative=pdr nonproliferative=npdr nerve=neural headache=ha membranous=mn tophus=tophaceous,tophi catatonic=catatonia melancholic=melancholia").split()) for one in some.split(",")}
-_EYE = re.compile(r"H[0-5]|E1[0-3]\.3|E1[013]\.9|B02\.3|D3?1|C69")
+_EYE = rule(r"H[0-5]|E1[0-3]\.3|E1[013]\.9|B02\.3|D3?1|C69")
 #: 病歷和官方名稱都先改成同一種寫法
-_BOTH = tuple((re.compile(pattern), f" {new} ") for pattern, new in (
+_BOTH = tuple((rule(pattern), f" {new} ") for pattern, new in (
     (r"\bnon[- ]", "non"), (r"\bcholelithiasis\b|\bgall ?(?:bladder )?stones?\b|\bgb stones?\b", "gallbladder calculus"), (r"\bcholedocholithiasis\b|\bcbd stones?\b", "bile duct calculus"), (r"\bcommon bile duct\b", "bile duct"),
     (r"\bterminal ileum\b|\bile(?:um|al|itis)\b|\bsmall (?:bowel|intestine)\b", "smallintestine intestine"), (r"\blarge (?:bowel|intestine)\b|\bcolon(?:ic)?\b", "largeintestine intestine"),
     (r"\b(?:in )?(?:complete remission|full remission)\b", "full remission"), (r"\bun?able to\b", ""), (r"\bmacular? (?:o?edema)\b", "macularedema"), (r"\bloss of consciousness\b", "lossconsciousness"),
     (r"\bstatus asthmaticus\b", "asthmaticus"), (r"\b(?:status )migrainosus\b", "migrainosus"), (r"\bosteonecrosis\b|\b(?:avascular|aseptic) necrosis\b|\bavn\b|\bonfh\b", "aseptic osteonecrosis"), (r"\btype (?:1|i)\b", "type1"), (r"\btype (?:2|ii)\b", "type2"), (r"\bdiet[- ]control(?:led)?\b", "diet controlled"), (r"\bself[- ]harm\b", "selfharm"), (r"\brheumatoid factor\b", "rheumatoidfactor"),
 ))
 #: 只在病歷上會這樣寫的
-_NOTE = tuple((re.compile(pattern, flags), f" {new} ") for pattern, flags, new in (
+_NOTE = tuple((rule(pattern, flags), f" {new} ") for pattern, flags, new in (
     (r"\bw/o\b", re.I, "without"), (r"\bw/(?!o\b)", re.I, "with"), (r"\bAE\b|acute(?:ly)? exacerbat\w+|急性(?:發作|惡化)", 0, "acute exacerbation"), (r"\bPDR\b", 0, "proliferative retinopathy"), (r"\bNPDR\b", 0, "nonproliferative retinopathy"),
     (r"\b(?:CSME|DME|CME)\b|黃斑部?水腫", 0, "macularedema"), (r"\bCNV\b", 0, "choroidal neovascularization"), (r"\bT2DM\b", 0, "type 2 dm"), (r"\bT1DM\b", 0, "type 1 dm"),
     (r"\bE\.? ?coli\b", 0, "escherichia coli"), (r"\bK\.? pneumoniae\b", 0, "klebsiella pneumoniae"), (r"\bMRSA\b", 0, "methicillin resistant staphylococcus aureus"), (r"\bMSSA\b", 0, "methicillin susceptible staphylococcus aureus"), (r"\bRSV\b", 0, "respiratory syncytial virus"),
@@ -101,45 +102,45 @@ _NOTE = tuple((re.compile(pattern, flags), f" {new} ") for pattern, flags, new i
     (r"亞急性", 0, "subacute"), (r"急性", 0, "acute"), (r"慢性", 0, "chronic"), (r"復發性?|反覆性?", 0, "recurrent"), (r"持續性", 0, "persistent"), (r"間歇性", 0, "intermittent"), (r"陣發性", 0, "paroxysmal"),
     (r"輕度|輕微", 0, "mild"), (r"中重度", 0, ""), (r"中度", 0, "moderate"), (r"重度|嚴重", 0, "severe"), (r"出血", 0, "hemorrhage"), (r"阻塞", 0, "obstruction"), (r"穿孔", 0, "perforation"), (r"緩解", 0, "remission"), (r"合併|併有?|伴有?", 0, "with"),
 ))
-_EYES = tuple((re.compile(pattern), f" {new} ") for pattern, new in ((r"\bO\.?D\.?(?![A-Za-z])", "right eye"), (r"\bO\.?S\.?(?![A-Za-z])", "left eye"), (r"\b(?:O\.?U|ou)\b\.?", "bilateral eye"),
+_EYES = tuple((rule(pattern), f" {new} ") for pattern, new in ((r"\bO\.?D\.?(?![A-Za-z])", "right eye"), (r"\bO\.?S\.?(?![A-Za-z])", "left eye"), (r"\b(?:O\.?U|ou)\b\.?", "bilateral eye"),
                                                                    (r"\bRUL\b", "right upper eyelid"), (r"\bRLL\b", "right lower eyelid"), (r"\bLUL\b", "left upper eyelid"), (r"\bLLL\b", "left lower eyelid")))
-_EARS = tuple((re.compile(pattern), f" {new} ") for pattern, new in ((r"\bA\.?D\.?(?![A-Za-z])", "right ear"), (r"\bA\.?S\.?(?![A-Za-z])", "left ear"), (r"\bA\.?U\.?(?![A-Za-z])", "bilateral ear")))
-_BOWEL = ((re.compile(r"\b(?:sigmoid|cecum|cecal|(?:ascending|transverse|descending|right|left)[- ]colon)\b|乙狀結腸|大腸", re.I), " large intestine "),)
-_HILUM = ((re.compile(r"\bhil(?:um|ar|us)\b|肺門", re.I), " main "),)
-_LOBES = tuple((re.compile(pattern), f" {new} ") for pattern, new in ((r"\bRUL\b", "right upper lobe"), (r"\bRML\b", "right middle lobe"), (r"\bRLL\b", "right lower lobe"), (r"\bLUL\b", "left upper lobe"), (r"\bLLL\b", "left lower lobe")))
-_SHORT_SIDES = ((re.compile(r"(?<![A-Za-z/])(?:Rt|R't|R)(?![A-Za-z/])\.?(?!/)"), " right "), (re.compile(r"(?<![A-Za-z/])(?:Lt|L't|L)(?![A-Za-z/])\.?(?!/)(?!\s?\d)"), " left "))
+_EARS = tuple((rule(pattern), f" {new} ") for pattern, new in ((r"\bA\.?D\.?(?![A-Za-z])", "right ear"), (r"\bA\.?S\.?(?![A-Za-z])", "left ear"), (r"\bA\.?U\.?(?![A-Za-z])", "bilateral ear")))
+_BOWEL = ((rule(r"\b(?:sigmoid|cecum|cecal|(?:ascending|transverse|descending|right|left)[- ]colon)\b|乙狀結腸|大腸", re.I), " large intestine "),)
+_HILUM = ((rule(r"\bhil(?:um|ar|us)\b|肺門", re.I), " main "),)
+_LOBES = tuple((rule(pattern), f" {new} ") for pattern, new in ((r"\bRUL\b", "right upper lobe"), (r"\bRML\b", "right middle lobe"), (r"\bRLL\b", "right lower lobe"), (r"\bLUL\b", "left upper lobe"), (r"\bLLL\b", "left lower lobe")))
+_SHORT_SIDES = ((rule(r"(?<![A-Za-z/])(?:Rt|R't|R)(?![A-Za-z/])\.?(?!/)"), " right "), (rule(r"(?<![A-Za-z/])(?:Lt|L't|L)(?![A-Za-z/])\.?(?!/)(?!\s?\d)"), " left "))
 #: 血糖控制不好：索引「Diabetes, poorly controlled / out of control」就是 with hyperglycemia
-_SUGAR = re.compile(r"\b(?:poor(?:ly)?|inadequate(?:ly)?|out of|un)[ -]?control(?:led)?\b|控制不[佳良好]|\bhyperglyc[a-z]+", re.I)
-_COLLAPSED = re.compile(r"\b(?:compression|vertebral|fragility) (?:fx|fractures?)\b|壓迫性骨折", re.I)
+_SUGAR = rule(r"\b(?:poor(?:ly)?|inadequate(?:ly)?|out of|un)[ -]?control(?:led)?\b|控制不[佳良好]|\bhyperglyc[a-z]+", re.I)
+_COLLAPSED = rule(r"\b(?:compression|vertebral|fragility) (?:fx|fractures?)\b|壓迫性骨折", re.I)
 #: N40.1 的 use additional code 列的症狀
-_VOIDING = re.compile(r"\bLUTS\b|\bnocturia\b|\b(?:urinary )?(?:frequency|urgency|hesitancy|retention|straining)\b|\bweak (?:urine |urinary )?stream\b|\bincomplete (?:bladder )?emptying\b|\bAUR\b|夜尿|頻尿|尿流細|尿滯留|解尿困難", re.I)
-_STUBBORN = re.compile(r"\b(?:refractory|pharmaco-?resistant|drug-?resistant|medically intractable)\b|頑固|難治", re.I)          # G40、G43 的註解：等於 intractable
+_VOIDING = rule(r"\bLUTS\b|\bnocturia\b|\b(?:urinary )?(?:frequency|urgency|hesitancy|retention|straining)\b|\bweak (?:urine |urinary )?stream\b|\bincomplete (?:bladder )?emptying\b|\bAUR\b|夜尿|頻尿|尿流細|尿滯留|解尿困難", re.I)
+_STUBBORN = rule(r"\b(?:refractory|pharmaco-?resistant|drug-?resistant|medically intractable)\b|頑固|難治", re.I)          # G40、G43 的註解：等於 intractable
 
 # ── 哪些話不能當成這一次、這個人有的 ──
-_NO = re.compile(r"\b(?:without|no|not|never|den(?:y|ies|ied)|free of|negative for)\b|沒有?|無|否認|未(?!明)|不(?=[像是伴合])", re.I)
-_MAYBE = re.compile(r"\br\s*/\s*o\b|\brule[- ]?out\b|\bsusp\w*|\b(?:possibl[ey]|probabl[ey]|likely|maybe|query|risk|prevent\w*|avoid\w*|if|when|unless|until|in case|should|may|might|could|would|will|family|h/o|hx|history|previous(?:ly)?|prior|last|former(?:ly)?|"
+_NO = rule(r"\b(?:without|no|not|never|den(?:y|ies|ied)|free of|negative for)\b|沒有?|無|否認|未(?!明)|不(?=[像是伴合])", re.I)
+_MAYBE = rule(r"\br\s*/\s*o\b|\brule[- ]?out\b|\bsusp\w*|\b(?:possibl[ey]|probabl[ey]|likely|maybe|query|risk|prevent\w*|avoid\w*|if|when|unless|until|in case|should|may|might|could|would|will|family|h/o|hx|history|previous(?:ly)?|prior|last|former(?:ly)?|"
                     r"s/p|status post|post|after|before|since|refer\w*|consult\w*|vs|versus|exclud\w*|monitor|watch|check|arrange|schedule[sd]?|consider\w*|plan\w*|screen\w*|educat\w*|explain\w*|inform\w*|worr\w*|fear\w*|afraid|concern\w*|resolved?|recovered|healed|than|old|"
                     r"mother|father|parents?|brother|sister|son|daughter|wife|husband|sibling|grand\w+|mom|dad|FH|aunt|uncle|for|target|goal|against|evaluat\w*|assess\w*|survey|discuss\w*|cause[sd]?|progress\w* to)\b|[?？]|若|如果|如有|萬一|疑|可能|預防|避免|排除|家族|家人|媽|爸|父|母|兄|哥|弟|姊|姐|妹|祖|外公|外婆|阿公|阿嬤|爺|奶奶|姑|叔|伯|舅|阿姨|"
                     r"兒子|女兒|先生|太太|以前|過去|曾|之前|上次|去年|前年|注意|小心|轉[介診]|會診|安排|考慮|擔心|怕|衛教|追蹤|檢查|打算|預計", re.I)
-_GONE = re.compile(r"\([-−–]\)|(?<=[A-Za-z])\s*[-−–](?=\s*(?:$|[,，;；)]))|\b(?:neg(?:ative)?|absent|unlikely|ruled? out|excluded|resolved|subsided|recovered|healed|denied|declined|ago|normal|improved to|not (?:seen|noted|found|present|likely|evident))\b|\b(?:19|20)\d\d\b(?!\s*/)|已[好癒]|痊癒|陰性|正常|年前|個月前|不明顯", re.I)
-_PIECE = re.compile(r"[,，、;；\[\]:：]|[(（](?!\s*[-−–+]+\s*[)）])|(?<![-−–+])[)）]|(?<=\s)[-–—>→]+(?=\s)|\bbut\b|但", re.I)
-_LINE = re.compile(r"\n|;|；|。|(?<![A-Za-z0-9.])\d{1,2}[.)](?!\d)|(?<=[A-Za-z一-鿿)]{2})\.(?=\s|$)")
-_GAP = re.compile(r"[,，;；、/+&]|\band\b|\bwith\b|\bw/|合併|及|和|與", re.I)
+_GONE = rule(r"\([-−–]\)|(?<=[A-Za-z])\s*[-−–](?=\s*(?:$|[,，;；)]))|\b(?:neg(?:ative)?|absent|unlikely|ruled? out|excluded|resolved|subsided|recovered|healed|denied|declined|ago|normal|improved to|not (?:seen|noted|found|present|likely|evident))\b|\b(?:19|20)\d\d\b(?!\s*/)|已[好癒]|痊癒|陰性|正常|年前|個月前|不明顯", re.I)
+_PIECE = rule(r"[,，、;；\[\]:：]|[(（](?!\s*[-−–+]+\s*[)）])|(?<![-−–+])[)）]|(?<=\s)[-–—>→]+(?=\s)|\bbut\b|但", re.I)
+_LINE = rule(r"\n|;|；|。|(?<![A-Za-z0-9.])\d{1,2}[.)](?!\d)|(?<=[A-Za-z一-鿿)]{2})\.(?=\s|$)")
+_GAP = rule(r"[,，;；、/+&]|\band\b|\bwith\b|\bw/|合併|及|和|與", re.I)
 #: 兩個病寫在一起：「A with B」「A + B」
-_TOGETHER = re.compile(r"\W*(?:(?:and|with|w/|c|c/w|complicated (?:by|with)|due to|related to|in)\b|合併|併|伴|及|和|與)?\W*", re.I)
+_TOGETHER = rule(r"\W*(?:(?:and|with|w/|c|c/w|complicated (?:by|with)|due to|related to|in)\b|合併|併|伴|及|和|與)?\W*", re.I)
 
 # ── 官方名稱 ──
 #: 沒寫也算的部分：未明示、無某某、單次發作；照索引，NPDR 沒寫程度是輕度、視網膜靜脈阻塞沒寫是穩定；婦科的病不會寫女性
-_DEFAULTS = re.compile(r", unspecified [a-z]+(?=,|$)|\bstage \d through stage \d\b|\([^)]*\)|\[[^\]]*\]|\b\w+ or unspecified\b|,?\s*(?:(?:with|of|in)\s+)?\bunspecified(?:\s+(?:as|whether)\b[^,]*|\s+(?:eye|site|ear|side|severity|organism|limb|deep veins of|parts? of|morphologic changes|lower extremity|upper limb|stage|type of))*|"
+_DEFAULTS = rule(r", unspecified [a-z]+(?=,|$)|\bstage \d through stage \d\b|\([^)]*\)|\[[^\]]*\]|\b\w+ or unspecified\b|,?\s*(?:(?:with|of|in)\s+)?\bunspecified(?:\s+(?:as|whether)\b[^,]*|\s+(?:eye|site|ear|side|severity|organism|limb|deep veins of|parts? of|morphologic changes|lower extremity|upper limb|stage|type of))*|"
                        r",?\s*(?:not having achieved remission|not intractable|not specified as [a-z ]+|not elsewhere classified|uncomplicated|single episode|initial encounter|(?<=, )stable\b|mild (?=nonproliferative)|(?:involving )?(?:other )?coronary artery of|\bfemale(?= )|idiopathic (?=aseptic)|\bbrain(?=, unspecified))", re.I)
-_WITHOUT = re.compile(r",?\s*\bwithout (?:mention of |current |\(acute\) |acute )?([^,]*?)(?=,| without | with |$)", re.I)
-_OTHER = re.compile(r"\bother\b(?! and unspecified| diseases classified elsewhere| coronary artery of)", re.I)
-_ALTERNATIVE = re.compile(r"\b([a-z]+) (?:or|and or|and/or) ([a-z]+)\b")
-_PLAINLY = re.compile(r"\bcomplications?\b|\buncomplicated\b", re.I)
+_WITHOUT = rule(r",?\s*\bwithout (?:mention of |current |\(acute\) |acute )?([^,]*?)(?=,| without | with |$)", re.I)
+_OTHER = rule(r"\bother\b(?! and unspecified| diseases classified elsewhere| coronary artery of)", re.I)
+_ALTERNATIVE = rule(r"\b([a-z]+) (?:or|and or|and/or) ([a-z]+)\b")
+_PLAINLY = rule(r"\bcomplications?\b|\buncomplicated\b", re.I)
 
 
 #: 說的是旁邊那個病的細節，不當成另一個病名把句子切開
-_DETAIL = re.compile(rf"PDR|NPDR|DME|CSME|CME|CNV|RSV|MRSA|MSSA|E\.? ?coli|{_VOIDING.pattern}")
+_DETAIL = rule(rf"PDR|NPDR|DME|CSME|CME|CNV|RSV|MRSA|MSSA|E\.? ?coli|{_VOIDING.pattern}")
 
 
 class _Row(NamedTuple):
@@ -183,8 +184,7 @@ def _agreed(found: Sequence[tuple[_Row, str] | None]) -> tuple[_Row, str] | None
 def _split(text: str) -> tuple[str, ...]:
     """整理成比對用的字，照原來的順序。"""
     text = narrow._normal(text.lower().replace("’", "'"))
-    for pattern, new in _BOTH:
-        text = pattern.sub(new, text)
+    text = change(_BOTH, text)
     found = []
     for part in re.findall(r"[a-z]+\d*|\d+[a-z]?", re.sub(r"'s\b", "", text)):
         root = words.root(part)
@@ -205,22 +205,24 @@ class Again:
         for term, code in book.terms:
             if " " in term:
                 terms.setdefault(code, []).append(term)
-        self._texts: dict[str, list[str]] = {}
+        texts: dict[str, tuple[list[str], list[str]]] = {}
         for code, english, chinese in zip(book.codes, book.english, book.chinese, strict=True):
             if code[0] in "ABCDEFGHIJKLMNOQ" and not visit(code):
-                self._texts.setdefault(code[:3], []).append("\t".join((code, chinese, english, *terms.get(code, ()))))
+                for part, text in zip(texts.setdefault(code[:3], ([], [])), (chinese, "\t".join((code, english, *terms.get(code, ())))), strict=True):
+                    part.append(text)
+        self._texts = {family: ("\n".join(chinese), "\n".join(english)) for family, (chinese, english) in texts.items()}     # 中英文分開放，省一半記憶體
         self._names = {code: book.chinese[book.row[code]] for code in partners.CODES}
         self._ready: dict[str, dict[str, _Row]] = {}
 
     # ── 官方名稱 ──
     def _family(self, family: str) -> Mapping[str, _Row]:
         if family not in self._ready:
-            self._ready[family] = {row.code: row for row in map(self._row, self._texts.get(family, ()))}
+            self._ready[family] = {row.code: row for row in map(self._row, *(text.split("\n") for text in self._texts[family]))} if family in self._texts else {}
         return self._ready[family]
 
     @staticmethod
-    def _row(line: str) -> _Row:
-        code, chinese, english, *terms = line.split("\t")
+    def _row(chinese: str, line: str) -> _Row:
+        code, english, *terms = line.split("\t")
         lower = english.lower()
         lacks = tuple(bag for m in _WITHOUT.finditer(lower) for part in re.split(r"\bor\b|\band\b", m[1]) if (bag := _bag(part)))
         core = _DEFAULTS.sub(" ", _WITHOUT.sub(" ", lower))
@@ -451,12 +453,17 @@ class Again:
         for n, group in enumerate((lines[0], [line for some in lines[1:] for line in some])):
             found = []
             for line in group:
+                others: list[tuple[int, int]] | None = None             # 這一行別的病名，長的先；一行很多病名時只找一次
                 for m in find.finditer(line):
-                    taken = [(m.start(), m.end())]
-                    for mark in names:
-                        for other in re.finditer(re.escape(mark), line):
-                            if not any(other.start() < b and a < other.end() for a, b in taken):
-                                taken.append((other.start(), other.end()))
+                    if others is None:
+                        others = [other.span() for mark in names for other in re.finditer(re.escape(mark), line)]
+                    a, b = m.span()
+                    taken, used = [(a, b)], bytearray(len(line))            # 哪幾個字已經屬於某個病名
+                    used[a:b] = b"\1" * (b - a)
+                    for start, end in others:
+                        if used.find(1, start, end) < 0 and not start < a == b < end:
+                            taken.append((start, end))
+                            used[start:end] = b"\1" * (end - start)
                     found.append(Again._near(line, m.start(), m.end(), sorted(taken), code))
             if found:
                 return found if not n or len(found) == 1 else []
@@ -590,8 +597,7 @@ def _piece(piece: str, name: str, code: str) -> _Near:
     for pattern, new in _SHORT_SIDES:
         text = pattern.sub(new, text)
     text = narrow._CHINESE_GRADE.sub(lambda m: f" stage{narrow._NUMBER.get(m[1], m[1])} ", text)
-    for pattern, new in narrow._CHINESE:
-        text = pattern.sub(new, text)
+    text = change(narrow._CHINESE, text)
     if code[:2] == "E1":
         text = _SUGAR.sub(" hyperglycemia ", text)
     if code[:3] == "M81":

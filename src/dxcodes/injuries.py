@@ -12,6 +12,7 @@ from functools import lru_cache
 from typing import NamedTuple
 
 from . import emergency, fractures
+from .quick import once, rule
 
 #: 一個部位：名稱、哪一側（r、l、空字串是沒寫）、第幾指
 Place = tuple[str, str, str]
@@ -71,19 +72,19 @@ _CHINESE: tuple[tuple[str, str], ...] = (
 )
 _SIDES = {"right": "r", "rt": "r", "r": "r", "右": "r", "left": "l", "lt": "l", "l": "l", "左": "l"}
 _SIDE = r"(?<![a-z])(?:right|left|bilateral|both|r['’]?t|l['’]?t|bil|bi-?lat|[rl](?!['’]t))\b\.?(?:\s*(?:side|sided)\b)?"
-_PLACE = re.compile(
+_PLACE = rule(
     rf"(?P<side>{_SIDE})?[\s'’-]*(?:the )?(?:(?:lateral|medial|anterior|posterior|dorsal(?! hands?\b)|ventral|volar|distal|proximal|inner|outer|mid|middle(?! (?:finger|and|,|/|&))) )*"
     + r"\b(?:" + "|".join(f"(?P<{name}>{said})" for name, said in _ENGLISH) + r")\b"
     + rf"(?:\s*[,，(]?\s*(?P<after>{_SIDE})(?!\s*(?:[a-z0-9]+\s+)?(?:" + "|".join(said for _name, said in _ENGLISH) + r")\b)\)?)?"
     + r"|(?P<cside>雙側?|兩側?|[左右]側?)?(?:" + "|".join(f"(?P<c{name}>{said})" for name, said in _CHINESE) + r")(?:部|側|面|處|子)*(?:\s*[(,，]?\s*(?P<cafter>[左右雙])側?(?![\u4e00-\u9fff])\)?)?", re.I)
-_SIDE_ONLY = re.compile(rf"\s*[,，(]\s*({_SIDE}|[左右雙]側?)\s*(?=[,，;；.()（）]|$)", re.I)
+_SIDE_ONLY = rule(rf"\s*[,，(]\s*({_SIDE}|[左右雙]側?)\s*(?=[,，;；.()（）]|$)", re.I)
 _SIDED = frozenset("thumb great nth nthtoe finger toe palm handback hand wrist forearm elbow arm axilla shoulder foot ankle thigh knee leg hip eyelid ear cheek breast chest back buttock".split())
 #: 部位和部位中間、部位和傷中間可以有的字
-_JOIN = re.compile(r"(?:\s|[,，、;/&+()（）:：.\-]|\band\b|\bwith\b|\bas well as\b|及|和|與|跟|以及)*", re.I)
-_OF = re.compile(r"\s*of\s*(?:the |his |her )?\s*", re.I)
-_DORSUM = re.compile(r"\b(?:dorsum|dorsal (?:side|aspect|surface|part)) of\s*(?:the )?\s*$", re.I)
-_SPLITS = re.compile(r"\band\b|&|\+|、|及|和|與", re.I)
-_FILL = re.compile(
+_JOIN = rule(r"(?:\s|[,，、;/&+()（）:：.\-]|\band\b|\bwith\b|\bas well as\b|及|和|與|跟|以及)*", re.I)
+_OF = rule(r"\s*of\s*(?:the |his |her )?\s*", re.I)
+_DORSUM = rule(r"\b(?:dorsum|dorsal (?:side|aspect|surface|part)) of\s*(?:the )?\s*$", re.I)
+_SPLITS = rule(r"\band\b|&|\+|、|及|和|與", re.I)
+_FILL = rule(
     r"(?:\s|[,，、;/&+()（）:：.~\-]|\bby (?:an? |the )?(?:[a-z]+ ){0,2}[a-z]+(?=\s*[,，]|\s+(?:on|over|at|in)\b)|\b(?:over|on|at|of|in|to|the|his|her|a|an|and|with|wounds?|injur(?:y|ies)|sites?|areas?|regions?|skin|multiple|several|small|deep|superficial|mild|infected|fresh|new|acute|recent"
     r"|traumatic|trauma|due to|after|by|from|own|stray|about|today|yesterday|this morning|last night|ago|since|for|days?|hours?|hrs?|weeks?|wks?|sized?|long|length|stepped|s/p|status post|suture[ds]?|repair(?:ed)?|car accident|traffic accident|fall(?:en)?(?: down)?|falling"
     r"|cm|mm|x|pain|tissue|necrosis|gangrene|bleeding|blisters?|bullae?|vesicles?|(?:1st|2nd|3rd|first|second|third|deep second|superficial second)[- ]degree|partial[- ]thickness|full[- ]thickness|hot water|hot oil|hot soup|hot|oil|boiling water|motorcycle|exhaust pipe|knife|glass)\b"
@@ -103,7 +104,8 @@ class _Site(NamedTuple):
     digit: str
 
 
-def _sites(clause: str) -> list[_Site]:
+@once
+def _sites(clause: str) -> Sequence[_Site]:
     """句子裡的部位；「左手拇指」只算拇指，「right hand and forearm」兩處都是右邊。"""
     found: list[_Site] = []
     for m in _PLACE.finditer(clause):
@@ -285,42 +287,42 @@ _KINDS: tuple[tuple[str, str], ...] = (
     ("wound", r"(?<!surgical )(?<!op )(?<!operation )(?<!chronic )(?<!the )wounds?(?! (?:care|dressing|dehiscence|infection|healing|irrigation|exploration|culture|check|clean|closure|debridement|repair|edge|bed|base|disruption|pain|ok|clear|stable|fu|f/u))|(?<!手術)(?<!術後)傷口(?!照|護|感染|癒|換|處理|裂開|清潔|拆線|復原|痛|乾)"),
     ("hurt", r"(?:blunt )?(?:trauma|injury)(?= (?:of|to|over|on)\b)|外傷(?!後|性)"),
 )
-_HEAD = re.compile("|".join(f"(?P<{name}>(?<![a-z])(?:{said})(?![a-z]))" for name, said in _KINDS), re.I)
-_WHOSE = re.compile(r"([A-Za-z]+)[ -]+$")
+_HEAD = rule("|".join(f"(?P<{name}>(?<![a-z])(?:{said})(?![a-z]))" for name, said in _KINDS), re.I)
+_WHOSE = rule(r"([A-Za-z]+)[ -]+$")
 _PLAIN_INJURY = frozenset("a an and at blunt by due finger foot for from hand head knee left minor of old right skin sport sports sustained the tissue to toe traumatic with work".split())
 _WEAK = frozenset(("wound", "hurt", "hematoma", "nailhurt", "foreign", "bruise", "somebee"))
 #: 沒寫部位：「未明示部位」「未明示的多處」
 NOWHERE = ("T14.8XXA", "T07.XXXA", "T30.0", "T30.4")
-_NUMBERED = re.compile(r"(\w\s*[:：])(\s*1[.)][^\n;；]*)")
+_NUMBERED = rule(r"(\w\s*[:：])(\s*1[.)][^\n;；]*)")
 _VENOM = {"bee": "T63.441A", "wasp": "T63.461A", "hornet": "T63.451A", "jellyfish": "T63.621A", "centipede": "T63.411A", "spider": "T63.301A", "scorpion": "T63.2X1A", "fireant": "T63.421A",
           "ray": "T63.511A", "fish": "T63.591A", "caterpillar": "T63.431A"}
-_WITH_BODY = re.compile(r"(?<!no )(?<!without )(?:with|retained|\+|有|併|留有)\s*(?:an? |retained |glass |wood(?:en)? )*(?:foreign bod(?:y|ies)|FB\b|異物)", re.I)
-_WITH_ONE = re.compile(r"\b(?:with|without|no)\s*(?:(?:an?|retained|glass) )*$|[有無併]\s*$", re.I)       # 「laceration with foreign body」：是撕裂傷的一部分
-_WITH_NAIL = re.compile(r"(?<!no )(?<!without )(?:with|and|,|involving|\+|併|合併|傷及|及)\s*(?:the )?(?:damage (?:to|of) (?:the )?nail|nail(?: bed)? (?:damage|injury|avulsion|involvement|loss|laceration)|nail bed|指甲(?:損傷|受損|脫落|斷裂|受傷)|甲床)|\bnail ?bed (?:laceration|wound|cut)|甲床撕裂", re.I)
-_TRAUMA = re.compile(r"trauma|fall|fell|accident|\bhit\b|contus|injur|外傷|跌|摔|撞|車禍|打到|受傷", re.I)
-_REPAIRED = re.compile(r"(?:s/p|status post|post|after)\s*(?:\w+ ){0,3}(?:repair|sutur\w+|closure)|(?:suture|stitch(?:es)?) (?:removal|removed)|removal of (?:sutures|stitches)|\bold\b|healed|縫合?(?:術)?後|縫過|拆線|舊", re.I)
+_WITH_BODY = rule(r"(?<!no )(?<!without )(?:with|retained|\+|有|併|留有)\s*(?:an? |retained |glass |wood(?:en)? )*(?:foreign bod(?:y|ies)|FB\b|異物)", re.I)
+_WITH_ONE = rule(r"\b(?:with|without|no)\s*(?:(?:an?|retained|glass) )*$|[有無併]\s*$", re.I)       # 「laceration with foreign body」：是撕裂傷的一部分
+_WITH_NAIL = rule(r"(?<!no )(?<!without )(?:with|and|,|involving|\+|併|合併|傷及|及)\s*(?:the )?(?:damage (?:to|of) (?:the )?nail|nail(?: bed)? (?:damage|injury|avulsion|involvement|loss|laceration)|nail bed|指甲(?:損傷|受損|脫落|斷裂|受傷)|甲床)|\bnail ?bed (?:laceration|wound|cut)|甲床撕裂", re.I)
+_TRAUMA = rule(r"trauma|fall|fell|accident|\bhit\b|contus|injur|外傷|跌|摔|撞|車禍|打到|受傷", re.I)
+_REPAIRED = rule(r"(?:s/p|status post|post|after)\s*(?:\w+ ){0,3}(?:repair|sutur\w+|closure)|(?:suture|stitch(?:es)?) (?:removal|removed)|removal of (?:sutures|stitches)|\bold\b|healed|縫合?(?:術)?後|縫過|拆線|舊", re.I)
 #: 「keloid after laceration」：傷是以前的，現在看的是疤
-_SCARRED = re.compile(r"keloid|\bscars?\b|\bPIH\b|pigment|疤|瘢|蟹足腫|色素", re.I)
-_LATER = re.compile(r"(?:傷|到|咬|叮|螫)?\s*後|\s*[- ]?(?:induced|related)|\s*(?:scars?|keloids?)", re.I)
-_AFTER = re.compile(r"(?:after|post|from|due to|following|secondary to|since)[- ]?\s*(?:\w+ )?$", re.I)
+_SCARRED = rule(r"keloid|\bscars?\b|\bPIH\b|pigment|疤|瘢|蟹足腫|色素", re.I)
+_LATER = rule(r"(?:傷|到|咬|叮|螫)?\s*後|\s*[- ]?(?:induced|related)|\s*(?:scars?|keloids?)", re.I)
+_AFTER = rule(r"(?:after|post|from|due to|following|secondary to|since)[- ]?\s*(?:\w+ )?$", re.I)
 #: 切片、切除、雷射、引流：後面說的傷口是手術的
-_PROCEDURE = re.compile(r"biopsy|excision|excised|laser|cryo|surgery|surgical|operation|\bop\b|curettage|I ?& ?D|incision|debridement|\bED&?C\b|切除|切片|手術|開刀|雷射|冷凍|電燒|引流|清創", re.I)
-_LEFT_BY = re.compile(r"(?:keloids?|scars?|scarring|PIH|pigmentation|milia|alopecia|fibrosis|疤|瘢|蟹足腫|色素沉[著澱])[^;；]{0,20}(?:after|post|from|due to|following|secondary to|since|因|於)\s*(?:\w+ )?$", re.I)
-_CHEMICAL = re.compile("chemical|acid|alkali|化學|[酸鹼]", re.I)
+_PROCEDURE = rule(r"biopsy|excision|excised|laser|cryo|surgery|surgical|operation|\bop\b|curettage|I ?& ?D|incision|debridement|\bED&?C\b|切除|切片|手術|開刀|雷射|冷凍|電燒|引流|清創", re.I)
+_LEFT_BY = rule(r"(?:keloids?|scars?|scarring|PIH|pigmentation|milia|alopecia|fibrosis|疤|瘢|蟹足腫|色素沉[著澱])[^;；]{0,20}(?:after|post|from|due to|following|secondary to|since|因|於)\s*(?:\w+ )?$", re.I)
+_CHEMICAL = rule("chemical|acid|alkali|化學|[酸鹼]", re.I)
 _ACIDS = r"(?:strong |concentrated |sul(?:f|ph)uric |hydrochloric |hydrofluoric |nitric |trichloroacetic )"
-_MEDICINE = re.compile(r"(?:fusidic|hyaluronic|tranexamic|folic|azelaic|retinoic|ascorbic)\s+$", re.I)
+_MEDICINE = rule(r"(?:fusidic|hyaluronic|tranexamic|folic|azelaic|retinoic|ascorbic)\s+$", re.I)
 #: 寫在「灼傷」前面的；fusidic acid、夫西地酸是擦的藥
-_CORROSIVE_AHEAD = re.compile(rf"(?:\b(?:chemical|alkali(?:ne)?|caustic)|(?:^|[^A-Za-z\s]\s*|{_ACIDS})acid|化學性?|(?<![一-鿿])[酸鹼]性?|強[酸鹼]性?|[硫鹽硝]酸)\s*$", re.I)
-_CORROSIVE = re.compile(rf"\b(?:by|with|from) (?:an? |the )?{_ACIDS}*(?:acid|alkali|bleach|chemicals?)\b|強[酸鹼]|[硫鹽硝]酸|氫氧化|化學藥|漂白水", re.I)
+_CORROSIVE_AHEAD = rule(rf"(?:\b(?:chemical|alkali(?:ne)?|caustic)|(?:^|[^A-Za-z\s]\s*|{_ACIDS})acid|化學性?|(?<![一-鿿])[酸鹼]性?|強[酸鹼]性?|[硫鹽硝]酸)\s*$", re.I)
+_CORROSIVE = rule(rf"\b(?:by|with|from) (?:an? |the )?{_ACIDS}*(?:acid|alkali|bleach|chemicals?)\b|強[酸鹼]|[硫鹽硝]酸|氫氧化|化學藥|漂白水", re.I)
 #: 很久以前的傷，不是這次的
 _AGO = r"(?:\d+|one|two|three|four|five|six|ten|many|several|some|[一二兩三四五六七八九十幾數多]+)\+?"
-_ONCE_BEFORE = re.compile(rf"(?:\b(?:h/o|hx of|history of|previous|prior|remote|childhood|last year|{_AGO}\s*(?:years?|yrs?)\s*(?:ago|before)\b)|去年|[早前]年|年前|小時候|兒時|幼時|幼年|以前|曾經?)[^,，;；。:：]{{0,20}}$", re.I)
-_ONCE_AFTER = re.compile(rf"[\s,，(（]*(?:about |since |in |during |as |at |於|在)?(?:(?:a )?child(?:hood)?\b|young\b|last year|{_AGO}\s*(?:years?|yrs?|y)\s*(?:ago|before)|{_AGO}\s*年前|去年|前年|小時候|兒時)", re.I)
-_LATELY = re.compile(r"(?:days?|hours?|hrs?|weeks?|wks?|mins?|minutes?)\s*ago|today|yesterday|last night|this (?:morning|week)|[天日週周時]前|小時前|昨|今[天早日]|剛", re.I)
-_YEAR = re.compile(r"(?<![\d/.\-])((?:19|20)\d\d)(?![\d/.\-]|\s*(?:ml|mg|cc|g|u|iu|元)\b)", re.I)
-_BLISTERED = re.compile(r"(?<!no )(?<!without )(?:with|\+|,|and|併|有|起|及)\s*(?:multiple |tense |large |small )?(?:blisters?|bullae?|vesicles?|水[泡疱])", re.I)
-_MANY = re.compile(r"multiple|several|多處|多發|全身", re.I)
-_NOT_THERE = re.compile(r"\b(?:except|excluding|spar(?:ed|ing)|no|not|without)\b|除了|以外|非", re.I)
+_ONCE_BEFORE = rule(rf"(?:\b(?:h/o|hx of|history of|previous|prior|remote|childhood|last year|{_AGO}\s*(?:years?|yrs?)\s*(?:ago|before)\b)|去年|[早前]年|年前|小時候|兒時|幼時|幼年|以前|曾經?)[^,，;；。:：]{{0,20}}$", re.I)
+_ONCE_AFTER = rule(rf"[\s,，(（]*(?:about |since |in |during |as |at |於|在)?(?:(?:a )?child(?:hood)?\b|young\b|last year|{_AGO}\s*(?:years?|yrs?|y)\s*(?:ago|before)|{_AGO}\s*年前|去年|前年|小時候|兒時)", re.I)
+_LATELY = rule(r"(?:days?|hours?|hrs?|weeks?|wks?|mins?|minutes?)\s*ago|today|yesterday|last night|this (?:morning|week)|[天日週周時]前|小時前|昨|今[天早日]|剛", re.I)
+_YEAR = rule(r"(?<![\d/.\-])((?:19|20)\d\d)(?![\d/.\-]|\s*(?:ml|mg|cc|g|u|iu|元)\b)", re.I)
+_BLISTERED = rule(r"(?<!no )(?<!without )(?:with|\+|,|and|併|有|起|及)\s*(?:multiple |tense |large |small )?(?:blisters?|bullae?|vesicles?|水[泡疱])", re.I)
+_MANY = rule(r"multiple|several|多處|多發|全身", re.I)
+_NOT_THERE = rule(r"\b(?:except|excluding|spar(?:ed|ing)|no|not|without)\b|除了|以外|非", re.I)
 
 
 def _degree(text: str) -> str:
@@ -366,7 +368,18 @@ def _before(clause: str, sites: Sequence[_Site], at: int, stop: int) -> list[_Si
     return found
 
 
-def find(clause: str, story: fractures.Story = fractures.NOW) -> list[Injury]:
+#: 寫快好了的
+_NEARLY_WELL = rule(r"\bheal(?:ing|ed) well\b|nearly healed|\bburns?\b[^\n;]{0,40}\bimproving\b|癒合(?:良好|中)|快(?:要)?好了|(?<!not )(?<!un)(?<!non-)(?<!no )(?:\bre-?)?\bepithelial?i[sz]ed\b|\bgraft (?:(?:well|good) )?tak(?:e|en)\b|\bs/p (?:debridement (?:and|\+|&) )?[SF]TSG\b[^\n;；]{0,16}(?:\d\s*(?:wks?|weeks?|M\b|months?)|POD)|植皮後[^\n]{0,4}\d", re.I)
+
+
+@once
+def _nearly_well(text: str) -> bool:
+    """整份病歷有沒有寫快好了。每一句話都會問，一份病歷只看一次。"""
+    return bool(_NEARLY_WELL.search(text))
+
+
+@once
+def find(clause: str, story: fractures.Story = fractures.NOW) -> Sequence[Injury]:
     """一句話裡的外傷，照順序。骨折、脫位、斷裂、顱內傷害看 `fractures`，中毒、異物看 `emergency`；同一段字以它們為準。"""
     deep: list[Injury] = []
     for one in sorted((*fractures.find(clause, story), *emergency.find(clause, story)), key=lambda one: (one.start - one.end, one.start)):
@@ -374,7 +387,7 @@ def find(clause: str, story: fractures.Story = fractures.NOW) -> list[Injury]:
             leads = not _FILL.sub("", re.sub(rf"^[\s\d.#*•:：()]+|{_SIDE}", "", clause[:one.start], flags=re.I), count=1).strip(" #*•:：,，.")
             deep.append(Injury(one.start, one.end, one.codes, one.sure and bool(one.codes), not one.codes, leads, True, one.choices))
     turn = again if story.visit == "D" else str
-    if turn is again and re.search(r"\bheal(?:ing|ed) well\b|nearly healed|\bburns?\b[^\n;]{0,40}\bimproving\b|癒合(?:良好|中)|快(?:要)?好了|(?<!not )(?<!un)(?<!non-)(?<!no )(?:\bre-?)?\bepithelial?i[sz]ed\b|\bgraft (?:(?:well|good) )?tak(?:e|en)\b|\bs/p (?:debridement (?:and|\+|&) )?[SF]TSG\b[^\n;；]{0,16}(?:\d\s*(?:wks?|weeks?|M\b|months?)|POD)|植皮後[^\n]{0,4}\d", story.text, re.I):                       # 燙傷還在換藥是 A，寫快好了才是 D
+    if turn is again and _nearly_well(story.text):                       # 燙傷還在換藥是 A，寫快好了才是 D
         turn = _healing
     sewn = bool(_REPAIRED.search(clause)) and (story.emergency or story.visit == "D" and fractures.mending(story.text))                # 「s/p suture」來拆線：說的是這一個傷口
     return sorted([*(one._replace(codes=tuple(map(turn, one.codes)), sure=one.sure or sewn and one.placed) for one in _on_the_skin(clause) if not any(one.start < other.end and other.start < one.end for other in deep)), *deep])

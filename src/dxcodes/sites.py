@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from .quick import rule
+
 _MIDDLE = ("scalp", "forehead", "face", "nose", "lip", "neck", "chest", "abdomen", "back", "buttock", "groin", "genital")
 _SIDED = ("eyelid", "ear", "shoulder", "axilla", "upperarm", "elbow", "forearm", "wrist", "hand", "finger",
           "hip", "thigh", "knee", "lowerleg", "ankle", "foot", "toe")
@@ -18,7 +20,7 @@ _LEG = "hip thigh knee lowerleg ankle foot toe"
 _TRUNK = "chest abdomen back buttock groin"
 
 #: 英文名稱裡的說法 → 部位。長的、範圍大的先看，看到的就從名稱裡拿掉，免得「lower leg」又算成「leg」
-_ENGLISH = tuple((re.compile(rf"\b(?:{pattern})\b"), names.split()) for pattern, names in (
+_ENGLISH = tuple((rule(rf"\b(?:{pattern})\b"), names.split()) for pattern, names in (
     (r"(?:back wall of|posterior) thorax|(?:upper|lower) back(?: and pelvis)?|sacral region|contiguous site of back|back(?=\s*$)", "back"),
     (r"(?:front wall of|anterior) thorax|chest(?: wall)?|breasts?|thorax", "chest"),
     (r"abdominal wall|abdomen|umbilicus", "abdomen"),
@@ -39,7 +41,7 @@ _ENGLISH = tuple((re.compile(rf"\b(?:{pattern})\b"), names.split()) for pattern,
     (r"cheek|chin|temples?|eyebrows?|temporomandibular area", "face"), (r"face", "face forehead"), (r"head", "scalp forehead face"),
     (r"neck|throat", "neck"),
 ))
-_SAME_THING = re.compile(  # 不是在說部位的字
+_SAME_THING = rule(  # 不是在說部位的字
     r"with(?:out)? damage to nails?|with(?:out)? foreign body|with(?:out)? penetration.*?cavity|including \w+"
     r"|\(?any part\)?, except ear drum|\[any part,? except buttock\]")
 
@@ -74,10 +76,10 @@ def from_english(name: str) -> int:
     return found
 
 
-_AROUND = re.compile(r"\b(?:right|left|bilateral|both|of|on|over|the|at|in)\b", re.I)
+_AROUND = rule(r"\b(?:right|left|bilateral|both|of|on|over|the|at|in)\b", re.I)
 
 
-_ONE_LETTER = re.compile(r"\b([lr])t?\b\.?\s+(?=([a-z]+))")
+_ONE_LETTER = rule(r"\b([lr])t?\b\.?\s+(?=([a-z]+))")
 
 
 def _side(match: re.Match[str]) -> str:
@@ -111,7 +113,7 @@ _CHINESE = {
     "眼周": "eyelid", "眼角": "eyelid", "眼尾": "eyelid", "後腦勺": "scalp", "枕部": "scalp", "虎口": "hand", "手心": "hand", "小指": "finger", "指縫": "finger", "膕窩": "knee", "膝窩": "knee", "胯下": "groin",
     "足小指": "toe", "足心": "foot", "趾縫": "toe", "足趾": "toe", "趾": "toe", "足跟": "foot", "足底": "foot", "足背": "foot", "足掌": "foot", "腿": "thigh knee lowerleg", "下肢": _LEG,
 }
-_WORD = re.compile("(右|左|雙)?(" + "|".join(sorted(_CHINESE, key=len, reverse=True)) + ")(?:部|子)?")
+_WORD = rule("(右|左|雙)?(" + "|".join(sorted(_CHINESE, key=len, reverse=True)) + ")(?:部|子)?")
 
 
 def _mask(match: re.Match[str]) -> int:

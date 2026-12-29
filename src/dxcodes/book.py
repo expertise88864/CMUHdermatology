@@ -44,14 +44,15 @@ class More(NamedTuple):
 
 class Book:
     #: 只有搜尋才用到的表；從本機檔案讀回來的（`saved.py`）等第一次搜尋才讀
-    FOR_SEARCH = ("aliases", "chinese_text", "latin_text", "plain", "old_text", "skin", "_terms", "terms", "by_term", "_more", "lookup")
+    FOR_SEARCH = ("aliases", "chinese_text", "latin_text", "plain", "old_text", "skin", "terms", "by_term", "_more", "lookup")
     later: Callable[[], dict[str, Any]] | None = None
 
     def __getattr__(self, name: str) -> Any:
         """還沒讀進來的表：整段讀進來。"""
-        if name in Book.FOR_SEARCH and self.later is not None:
+        if name in Book.FOR_SEARCH:
             self.prepare()
-            return vars(self)[name]
+            if name in vars(self):
+                return vars(self)[name]
         raise AttributeError(name)
 
     def __init__(self) -> None:
@@ -104,26 +105,35 @@ class Book:
     @cached_property
     def terms(self) -> list[tuple[str, str]]:
         """官方英文索引與包含名稱：病名（同義詞、舊病名都有）→ 沒有寫細節時該用的代碼。前面的優先。"""
+        if self.later is not None:
+            return self.__getattr__("terms")
         return list(zip(*self._terms, strict=True))
 
     @cached_property
     def by_term(self) -> dict[str, str]:
+        if self.later is not None:              # 有存好的，不重算
+            return self.__getattr__("by_term")
         return {words.key(term.split()): code for term, code in reversed(self.terms)}         # 前面的優先，所以倒過來放
 
     @cached_property
     def _more(self) -> list[list[More]]:
+        if self.later is not None:
+            return self.__getattr__("_more")
         from . import packed_more
         return [[More(name, tuple(codes.split()), not use) for name, codes, use in zip(*part, strict=True)] for part in tables.unpack(packed_more.DATA)]
 
     @cached_property
     def lookup(self) -> Index:
         """哪個字在哪幾列：搜尋時不必每一列都看。"""
+        if self.later is not None:              # 有存好的，不重算（重算要 0.7 秒，畫面會停住）
+            return self.__getattr__("lookup")
         return index(self.latin_text, self.chinese_text, self.old_text, self.sites)
 
     def prepare(self) -> None:
         """第一次搜尋才會用到的表先準備好，打第一個字就不用等。"""
-        if self.later is not None:
-            vars(self).update(self.later())
+        later = self.later                      # 背景和打字搜尋可能同時要：各讀一次沒關係。不可以用鎖：背景收垃圾時可能要主執行緒幫忙放掉視窗的東西，會互相等
+        if later is not None:
+            vars(self).update(later())
             self.later = None
         _ = self.by_term, self._more, self.lookup
 

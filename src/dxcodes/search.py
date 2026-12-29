@@ -18,18 +18,19 @@ from . import names as reviewed
 from .book import Book, only_old, visit
 from .lookup import between
 from .notes import Reader
+from .quick import rule
 
-_ICD10 = re.compile(r"[a-z]\d[0-9a-z]?(?:\.?[0-9a-z]{0,4})?")
-_ICD9 = re.compile(r"\d{3}(?:\.?\d{0,2})?|v\d{2}(?:\.?\d{0,2})?|e\d{3}(?:\.?\d)?")
+_ICD10 = rule(r"[a-z]\d[0-9a-z]?(?:\.?[0-9a-z]{0,4})?")
+_ICD9 = rule(r"\d{3}(?:\.?\d{0,2})?|v\d{2}(?:\.?\d{0,2})?|e\d{3}(?:\.?\d)?")
 _LITTLE = frozenset("of the on in at over a an".split())
 _MANY = "這個縮寫有好幾種意思，請確認。"
-_AND = re.compile(r"\s*[,+，、＋]\s*|\s+(?:with|and|w/|c)\s+|合併|併", re.I)
+_AND = rule(r"\s*[,+，、＋]\s*|\s+(?:with|and|w/|c)\s+|合併|併", re.I)
 #: 符合的代碼這麼多個以上，又沒說部位，就收成一列「選部位」
 _COLLAPSE = 4
 #: 病名前後表示「還不確定」的寫法
-_UNSURE = re.compile(r"(?:^|(?<=[\s,;]))(?:r\s*/\s*o|rule out|susp(?:ect(?:ed)?)?\.?|favou?r|c/w|\d{1,2}[.)](?=\s))\s*:?\s+", re.I)
-_UNSURE_END = re.compile(r"\s*[?？]+\s*$")
-_SPACED = re.compile(r"\s*([A-Za-z])\s*(\d[0-9A-Za-z])\s*[., ]?\s*([0-9A-Za-z]{0,4})\s*")
+_UNSURE = rule(r"(?:^|(?<=[\s,;]))(?:r\s*/\s*o|rule out|susp(?:ect(?:ed)?)?\.?|favou?r|c/w|\d{1,2}[.)](?=\s))\s*:?\s+", re.I)
+_UNSURE_END = rule(r"\s*[?？]+\s*$")
+_SPACED = rule(r"\s*([A-Za-z])\s*(\d[0-9A-Za-z])\s*[., ]?\s*([0-9A-Za-z]{0,4})\s*")
 _PLAIN = {"燙傷": ("@A", "@B", "@C", "@D"), "肺積水": ("J81.0", "J90")}
 _COMMON = {name: n for n, name in enumerate(dict.fromkeys((*catalog.COMMON, *(
     name for _chapter, sections in catalog.CHAPTERS for section in sections for name in section.first.split()),
@@ -67,6 +68,11 @@ class Search:
         """同一本代碼繼續用，只換成最新的常用排序和科別。"""
         self._score, self._ticked, self._reader = score, ticked, reader
         return self
+
+    def prepare(self) -> None:
+        """第一次搜尋才整理的表先做好。"""
+        self._book.prepare()
+        _ = self._term_lines, self._reviewed, self._short, self._vocabulary
 
     # ── 一個詞對上哪些代碼 ──
     def _codes(self, token: str) -> dict[int, int]:
@@ -237,7 +243,7 @@ class Search:
         for rows in book.members.values():
             latin.update(book.latin_text[rows[0]].split())
             chinese.update(book.chinese_text[rows[0]].split("||")[0].split("|"))
-        return [w for w in latin if len(w) > 3], [w for w in chinese if 1 < len(w) < 13]
+        return sorted(w for w in latin if len(w) > 3), sorted(w for w in chinese if 1 < len(w) < 13)          # 排好：一樣像的時候，每次開程式都挑同一個
 
     def _similar(self, token: str) -> str:
         if token not in self._near:
@@ -251,7 +257,7 @@ class Search:
         if len(token) < (2 if han else 4):
             return token
         if not han and len(token) == 4:                         # 四個字母多半是縮寫，只修前後顛倒的
-            return next((w for w in self._vocabulary[False] if sorted(w) == sorted(token)), token)
+            return min((w for w in self._vocabulary[False] if sorted(w) == sorted(token)), key=lambda word: word[0] != token[0], default=token)          # 「veni」是 vein，不是 nevi
         close = difflib.get_close_matches(token, self._vocabulary[han], 5, 0.6 if han else 0.75)      # 最像的在前面
         if han:
             return next((word for word in close if self._one_slip(word, token)), token)

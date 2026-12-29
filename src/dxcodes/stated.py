@@ -9,15 +9,16 @@ import re
 from collections.abc import Collection, Iterator
 
 from . import specialty, teeth
+from .quick import change, rule
 
 SKIN = "皮膚科"
 
 # ── 先整理寫法 ──
 _NTH = {"1st": "thumb", "2nd": "index finger", "3rd": "middle finger", "4th": "ring finger", "5th": "little finger"}
 #: 「Trigger finger, Rt 4th」「Rt 4th trigger finger」
-_TRIGGER = re.compile(rf"\b(trigger (?:finger|digit)s?\s*[,，:：(（]?\s*(?:(?:of )?(?:right|left|rt|lt|R|L)\b\.?\s*)?)({'|'.join(_NTH)})(?:\s+(?:finger|digit))?\b|\b({'|'.join(_NTH)})(?=\s+trigger (?:finger|digit))", re.I)
+_TRIGGER = rule(rf"\b(trigger (?:finger|digit)s?\s*[,，:：(（]?\s*(?:(?:of )?(?:right|left|rt|lt|R|L)\b\.?\s*)?)({'|'.join(_NTH)})(?:\s+(?:finger|digit))?\b|\b({'|'.join(_NTH)})(?=\s+trigger (?:finger|digit))", re.I)
 #: 只在同一行裡換：「\s」不含換行，不然會把兩項診斷黏在一起
-_TIDY = tuple((re.compile(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for pattern, new in (
+_TIDY = tuple((rule(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for pattern, new in (
     (r"(?m)([,，+/&、]\s*)tetanus(?: toxoid| shot| given)?(?=\s*(?:[,，;；+]|$))", r"\1"), (r"(?m)^(\s*(?:[-#*]|->)?\s*)tetanus(?= (?:toxoid|shot|given|prophylaxis)|\s*[,，+&])(?: toxoid| shot| given| prophylaxis)?", r"\1"),      # 打破傷風針
     (r"[^\n ,，;；。]*癌(?:症)?(?:多專科)?團隊(?:會議|討論)?|\b(?:tumou?r|cancer) (?:board|conference|team)(?: meeting)?", ""), (r"(?:建議|請|轉|會診|照會)[^\n ,，;；。]{0,8}科[^\n ,，;；。]{0,3}(?:評估|檢查|排除)[^\n,，;；。]*", ""),        # 「建議內科評估高血脂」
     (r"後(?:再)?看(?:一下)?疤(?:痕)?(?=[ ,，;；。\n]|$)", ""), (r"(?:眼|內|外|牙|皮膚|耳鼻喉|心臟|復健|麻醉|婦產|泌尿|骨|神內|神外)科先(?:看|評估|處理|治療)[^\n,，;；。]*", ""),
@@ -53,20 +54,20 @@ _TIDY = tuple((re.compile(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for pa
     (r"\bAMA\b\s*[,，(（]?\s*(?=multi(?:para|gravida))", "elderly "), (r"\b(multi(?:para|gravida))\s*[,，]\s*AMA\b", r"elderly \1"),
     (r"\bSASD\b(?=\s*bursitis)", "subacromial"), (r"\bpseudo-?gout\b", "pseudogout"), (r"\bCPPD(?: arthritis| arthropathy| disease)?\s*[(（]\s*pseudogout\s*[)）]", "pseudogout")))
 #: 「Pressure ulcers: right hip stage 4; right heel stage 2」：分號後面還是同一串
-_ULCERS = re.compile(r"\b(?:pressure|decubitus|bed)\s?(?:ulcer|sore|injur)\w*\s*[:：][^\n]*", re.I)
-_NEXT_ULCER = re.compile(r"[;；](?=[^\n;；]{0,30}\b(?:stage|grade|gr|st)\b\.?\s*(?:[1-4]|I{1,3}V?|IV)\b)", re.I)
+_ULCERS = rule(r"\b(?:pressure|decubitus|bed)\s?(?:ulcer|sore|injur)\w*\s*[:：][^\n]*", re.I)
+_NEXT_ULCER = rule(r"[;；](?=[^\n;；]{0,30}\b(?:stage|grade|gr|st)\b\.?\s*(?:[1-4]|I{1,3}V?|IV)\b)", re.I)
 
 
-_JAW_PART = re.compile(r"(?<!mandibular )(?<!of )(?=\b(?:angle|(?:para)?symphysis|condyle|subcondyl(?:e|ar)|ramus)\b)", re.I)
-_JAW = re.compile(r"[^\n;；]*mandib[^\n;；]*|[^\n;；]*下[頷顎]骨[^\n;；]*", re.I)
-_SHOT = re.compile(r"(?:^|(?<=\n))[^\n]*?(?:\bvaccinations?\b|\bimmuni[sz]ations?\b|疫苗)\s*[:：,，(（][^\n]*", re.I)
-_GIVEN = re.compile(r"[^\n]*\b(?:MMR|PCV\s?\d*|DTaP\w*|5-in-1|HBV|HAV|vaccin\w*)\b[^\n]*(?:\bgiven\b|施打|接種|已打)[^\n]*", re.I)
-_AGAINST = re.compile(r"\b(influenza|flu|COVID-?19|pneumococc\w+|HBV|HAV|HPV|zoster|shingles|Tdap|tetanus|MMR|varicella|rabies)\b(?!\s*(?:vaccin|shot|Ag\b|PCR))", re.I)
+_JAW_PART = rule(r"(?<!mandibular )(?<!of )(?=\b(?:angle|(?:para)?symphysis|condyle|subcondyl(?:e|ar)|ramus)\b)", re.I)
+_JAW = rule(r"[^\n;；]*mandib[^\n;；]*|[^\n;；]*下[頷顎]骨[^\n;；]*", re.I)
+_SHOT = rule(r"(?:^|(?<=\n))[^\n]*?(?:\bvaccinations?\b|\bimmuni[sz]ations?\b|疫苗)\s*[:：,，(（][^\n]*", re.I)
+_GIVEN = rule(r"[^\n]*\b(?:MMR|PCV\s?\d*|DTaP\w*|5-in-1|HBV|HAV|vaccin\w*)\b[^\n]*(?:\bgiven\b|施打|接種|已打)[^\n]*", re.I)
+_AGAINST = rule(r"\b(influenza|flu|COVID-?19|pneumococc\w+|HBV|HAV|HPV|zoster|shingles|Tdap|tetanus|MMR|varicella|rabies)\b(?!\s*(?:vaccin|shot|Ag\b|PCR))", re.I)
 
 
-_LEFT_DASH = re.compile(r"[^\S\n]+[-–—:：][^\S\n]*(?=$|[\n;；。])")
+_LEFT_DASH = rule(r"[^\S\n]+[-–—:：][^\S\n]*(?=$|[\n;；。])")
 #: 交代病人的話、以後才會做的事：不是現在的診斷
-_ADVICE = tuple((re.compile(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for pattern, new in (
+_ADVICE = tuple((rule(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for pattern, new in (
     (r"(?:^|(?<=[ ,，;；。\n]))[^ ,，;；。.\n]{1,16}(?:掛|回|送)急診", ""), (r"\b(?:may|might|could) (?:become|develop|progress to|turn into|cause|lead to|result in)\b[^,，;；。\n]{1,40}", ""),
     (r"\bavoid(?:ing)?\s+[^,，;；。\n]{1,40}(?:\s*[,，]\s*(?:and |or )?(?:dehydration|constipation|infection|falls?|trauma|hypoglyc\w+|hypotension|smoking|alcohol|NSAIDs?)\b)*", ""),
     (r"(?<!cardiac )(?<!pre-op )(?<!preoperative )(?<!cardiovascular )\b(?:evaluat\w*|work-?up) for\s+", "r/o "), (r"再評估", "r/o "), (r"(?:討論|說明|考慮)[^,，;；。\n]{0,6}(?:洗腎|透析)[^,，;；。\n]{0,6}", ""), (r"骨質?疏?鬆症?(?=藥|針|用藥|門診)|(?<=照會)骨質?疏?鬆症?", ""),
@@ -76,7 +77,7 @@ _ADVICE = tuple((re.compile(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for 
     (r"(?:^|(?<=[ ,，;；。\n]))[^,，;；。\n]{1,16}(?:要|請|須|即|就|立即|立刻|隨時|再)回診", ""), (r"感冒(?:時|要)?(?:避免|少吃|不要)[^,，;；。\n]*", ""), (r"(?:\d{1,2}/\d{1,2}\s*)?(?:安排|排)?(?:入|住)院\s*(?:打|做)?\s*(?:chemo\w*|C/T|化療)[^\n;；。]*", ""),
     (r"\bbowel prep\w*|清腸", ""), (r"(?<=stop )感冒(?=藥)", "")))
 #: 每一欄都一樣：這幾個字說的不是病，或是同一個病的另一種寫法
-_ALIKE = tuple((re.compile(pattern.replace(r"\s", r"[^\S\n]"), flags), new) for pattern, new, flags in (
+_ALIKE = tuple((rule(pattern.replace(r"\s", r"[^\S\n]"), flags), new) for pattern, new, flags in (
     (r"[雙兩]側?上眼[瞼皮]的?黃[斑色]瘤", "xanthelasma, bilateral upper eyelids", 0), (r"\b(?:both|bil\.?|BL|bilateral) upper (?:eye)?lids?\b", "bilateral upper eyelids", re.I),
     (r"^(?![^\n]*(?:lepro|lymphom))([^\n]*?)(?<![A-Za-z])BL(?=\s*(?:[,，;；)）]|$|(?:upper|lower|legs?|feet|foot|hands?|arms?|thighs?|knees?|ears?|eyes?|breasts?|cheeks?|soles?|palms?|shins?|calves|ankles?|axilla\w*|groins?|inguinal)\b))", r"\1bilateral", re.M),
     (r"媽媽手冊", "孕婦手冊", 0), (r"(?:洗腎|透析)(?:的)?(?:方式|準備|衛教|選擇)", "", 0), (r"[,，]?\s*\bpost-?\s?infectious(?=\s*(?:cough|咳|$|[,，;；]))", " ", re.I | re.M),
@@ -148,19 +149,18 @@ _OTHER_WORDS = (
     (r"(?i:\b(well[- ](?:baby|child) (?:check(?:-?up)?|visit|care|exam)|兒童健檢|健兒門診)\s*[,:，：]?\s*(?:all |exam )?(?:normal|正常|WNL)[^\n]*)", r"\1"),
     (r"(?i:\b(?:MMR|varicella|水痘疫苗)(?:\s*[/+&,、]\s*(?:MMR|varicella|水痘))*(?=\s*(?:vaccin\w*|疫苗)?\s*(?:延後|延期|defer|delay|postpone|暫緩|補接種|due|第[一二]劑)))", "vaccine"),
 )
-_ELSEWHERE = tuple((re.compile(pattern), new) for pattern, new in ((r"\bHLP\b", "hyperlipidemia"), (r"\bAGE\b(?!\s*[:：]?\s*\d)", "acute gastroenteritis"), (r"\bCSG\b", "chronic superficial gastritis"), (r"\bOLP\b", "oral lichen planus"), *_OTHER_WORDS, (r"\bBAD[- ]?(II?)\b", r"bipolar \1 disorder")))
+_ELSEWHERE = tuple((rule(pattern), new) for pattern, new in ((r"\bHLP\b", "hyperlipidemia"), (r"\bAGE\b(?!\s*[:：]?\s*\d)", "acute gastroenteritis"), (r"\bCSG\b", "chronic superficial gastritis"), (r"\bOLP\b", "oral lichen planus"), *_OTHER_WORDS, (r"\bBAD[- ]?(II?)\b", r"bipolar \1 disorder")))
 #: 眼科：「Cataract (NS)」的 NS 是核硬化
-_LENS = tuple((re.compile(rf"\bcataract\s*[(（,，]\s*(?:{short})\s*[)）]?", re.I), new) for short, new in (("NS|NSC|nuclear", "nuclear sclerotic cataract"), ("PSC", "posterior subcapsular cataract"), ("cortical|CC", "cortical cataract")))
-_THYROID = re.compile(r"\b(P|F|M|A)TC\b(?=[^\n]{0,60}(?:thyroid|\bop\b|I-?131|\bRAI\b|\bTg\b|\bLN\b|s/p|\bT[1-4]))")
+_LENS = tuple((rule(rf"\bcataract\s*[(（,，]\s*(?:{short})\s*[)）]?", re.I), new) for short, new in (("NS|NSC|nuclear", "nuclear sclerotic cataract"), ("PSC", "posterior subcapsular cataract"), ("cortical|CC", "cortical cataract")))
+_THYROID = rule(r"\b(P|F|M|A)TC\b(?=[^\n]{0,60}(?:thyroid|\bop\b|I-?131|\bRAI\b|\bTg\b|\bLN\b|s/p|\bT[1-4]))")
 _THYROID_KINDS = {"P": "papillary", "F": "follicular", "M": "medullary", "A": "anaplastic"}
-_LIPIDS = re.compile(r"(?:\b(?:HTN|T2DM|DM|CAD|CKD|gout)\b[^\n]{0,30})\bHLP\b|\bHLP\b(?=[^\n]{0,30}\b(?:HTN|T2DM|DM|CAD|CKD|statin|LDL|\w+vastatin)\b)")
-_LUNGS = re.compile(r"\b(?:ILD|IPF|NSIP|CTD|RIA|HRCT|multidisciplin\w+)\b")
+_LIPIDS = rule(r"(?:\b(?:HTN|T2DM|DM|CAD|CKD|gout)\b[^\n]{0,30})\bHLP\b|\bHLP\b(?=[^\n]{0,30}\b(?:HTN|T2DM|DM|CAD|CKD|statin|LDL|\w+vastatin)\b)")
+_LUNGS = rule(r"\b(?:ILD|IPF|NSIP|CTD|RIA|HRCT|multidisciplin\w+)\b")
 
 
 def _other_meanings(text: str, ticked: Collection[str]) -> str:
     if SKIN not in ticked:
-        for pattern, new in _ELSEWHERE:
-            text = pattern.sub(new, text)
+        text = change(_ELSEWHERE, text)
         if "腸胃肝膽" not in ticked or "thyroid" in text.lower():      # 腸胃科的 PTC 是經皮膽道攝影
             text = _THYROID.sub(lambda m: f"{_THYROID_KINDS[m[1]]} thyroid cancer", text)
         text = re.sub(r"\bDFU\b", "DM foot ulcer", teeth.tidied(text, "耳鼻喉" in ticked))
@@ -173,26 +173,23 @@ def _other_meanings(text: str, ticked: Collection[str]) -> str:
     return re.sub(r"\bHLP\b", "hyperlipidemia", text) if _LIPIDS.search(text) else text
 
 
-_AGE_OF_MOTHER = re.compile(r"\bAMA\b|\badvanced maternal age\b|高齡(?:產婦|妊娠|懷孕)")
-_FIRST_CHILD, _MORE_CHILDREN = re.compile(r"\bG1\s?P0|\bprimi(?:gravida|para)|初產"), re.compile(r"\bG[2-9]\s?P\d|\bmulti(?:gravida|para)|經產")
-_DM = re.compile(r"(?<![A-Za-z])DM(?:-?([12])(?![\d/.、)）]|\s*(?:yrs?|years?|months?|wks?|weeks?|days?|年|個月|[週周天]))| ([12])(?=\s*(?:[,，;；]|$)))", re.M)
+_AGE_OF_MOTHER = rule(r"\bAMA\b|\badvanced maternal age\b|高齡(?:產婦|妊娠|懷孕)")
+_FIRST_CHILD, _MORE_CHILDREN = rule(r"\bG1\s?P0|\bprimi(?:gravida|para)|初產"), rule(r"\bG[2-9]\s?P\d|\bmulti(?:gravida|para)|經產")
+_DM = rule(r"(?<![A-Za-z])DM(?:-?([12])(?![\d/.、)）]|\s*(?:yrs?|years?|months?|wks?|weeks?|days?|年|個月|[週周天]))| ([12])(?=\s*(?:[,，;；]|$)))", re.M)
 
 
 def tidied(text: str, ticked: Collection[str], planned: bool = False) -> str:
     """`planned`：處置欄，裡面會有交代病人的話。"""
     if planned and specialty.SKIN not in ticked:                # 皮膚科照原本的讀法（`phrases` 自己會認「避免」「小心」）
         said = text
-        for pattern, new in _ADVICE:
-            text = pattern.sub(new, text)
+        text = change(_ADVICE, text)
         if text != said:                                        # 「HTN - avoid salt」刪掉後半，剩下的「-」不是陰性
             text = _LEFT_DASH.sub("", text)
-    for pattern, new in _ALIKE:
-        text = pattern.sub(new, text)
+    text = change(_ALIKE, text)
     text = _other_meanings(text, ticked)
     if "DM" in text and "yoton" not in text:                    # 神經科的 DM1、DM2 也是肌強直症；沒寫 myotonic 就是糖尿病
         text = _DM.sub(lambda m: f"T{m[1] or m[2]}DM", text)
-    for pattern, new in _TIDY:
-        text = pattern.sub(new, text)
+    text = change(_TIDY, text)
     if _AGE_OF_MOTHER.search(text):                             # 「G1P0, 16+2 wk, AMA」：第幾胎寫在同一行
         text = "\n".join(_AGE_OF_MOTHER.sub("elderly primigravida" if _FIRST_CHILD.search(line) else "elderly multigravida", line) if _FIRST_CHILD.search(line) or _MORE_CHILDREN.search(line) else line for line in text.split("\n"))
     text = _TRIGGER.sub(lambda m: (m[1] or "") + _NTH[(m[2] or m[3]).lower()], text)
@@ -206,11 +203,11 @@ def tidied(text: str, ticked: Collection[str], planned: bool = False) -> str:
 
 
 # ── 這裡列的說法 ──
-_WHOSE_ACL = re.compile(r"(?:\bs/p\b|status post|\bpost-?op\w*|\bafter\b)[^;；。\n]{0,40}?\b(?:(?P<a>ACL)R?|(?P<p>PCL)R?)\b(?:\s*(?:reconstruction|repair))?|\b(?:ACLR|PCLR|(?:ACL|PCL) (?:reconstruction|repair))\b(?=[^;；。\n]{0,20}?\d\s*(?:wks?|weeks?|months?|mos?|yrs?|years?|[週周月年])(?![a-z]))", re.I)
-_RIGHT, _LEFT = re.compile(r"\b(?:right|rt)\b|右", re.I), re.compile(r"\b(?:left|lt)\b|左", re.I)
+_WHOSE_ACL = rule(r"(?:\bs/p\b|status post|\bpost-?op\w*|\bafter\b)[^;；。\n]{0,40}?\b(?:(?P<a>ACL)R?|(?P<p>PCL)R?)\b(?:\s*(?:reconstruction|repair))?|\b(?:ACLR|PCLR|(?:ACL|PCL) (?:reconstruction|repair))\b(?=[^;；。\n]{0,20}?\d\s*(?:wks?|weeks?|months?|mos?|yrs?|years?|[週周月年])(?![a-z]))", re.I)
+_RIGHT, _LEFT = rule(r"\b(?:right|rt)\b|右", re.I), rule(r"\b(?:left|lt)\b|左", re.I)
 #: 物質引起的精神病：（物質, 代碼的前三碼）
 _DRUGS = (("stimulant|amphetamine|methamphetamine|meth|安非他命", "F15"), ("alcohol|酒精?", "F10"), ("cocaine|古柯鹼", "F14"), ("cannabis|marijuana|大麻", "F12"), ("ketamine|K他命", "F19"))
-_MADE_MAD = re.compile(r"(?P<drug>[A-Za-z]+|安非他命|酒精|大麻|K他命)[- ]?(?:induced|related|引起[的之]?|造成[的之]?|所致[的之]?)\s*(?:psychotic disorder|psychosis|精神病)[^;；。\n]{0,45}", re.I)
+_MADE_MAD = rule(r"(?P<drug>[A-Za-z]+|安非他命|酒精|大麻|K他命)[- ]?(?:induced|related|引起[的之]?|造成[的之]?|所致[的之]?)\s*(?:psychotic disorder|psychosis|精神病)[^;；。\n]{0,45}", re.I)
 
 
 def _made_mad(clause: str) -> Iterator[tuple[int, int, str]]:
@@ -224,7 +221,7 @@ def _made_mad(clause: str) -> Iterator[tuple[int, int, str]]:
 
 _ITEM = r"(?:^|(?<=[:：.)）#]))\s*(?:A\s*[:：]\s*)?(?:#\s*)?"
 #: （代碼, 哪幾科：「*」是每一科、「-」是沒勾皮膚科時, 只算診斷欄一項的開頭, 寫法）
-_ROWS = tuple((code, where, item, re.compile(rf"{_ITEM}(?P<x>{text})" if item else rf"(?<![A-Za-z])(?P<x>{text})(?![A-Za-z])", re.I)) for code, where, item, text in (
+_ROWS = tuple((code, where, item, rule(rf"{_ITEM}(?P<x>{text})" if item else rf"(?<![A-Za-z])(?P<x>{text})(?![A-Za-z])", re.I)) for code, where, item, text in (
     ("A08.4", "*", False, r"(?:AGE|acute gastroenteritis|gastroenteritis)\s*[,，(（]\s*(?:probably |likely )?viral\)?|viral (?:AGE|AGE|gastroenteritis|enteritis|GE)|病毒性腸胃炎"),               # Gastroenteritis, viral NEC
     ("J10.1", "*", False, r"(?:influenza|flu)[- ](?:type )?[AB](?!\s*(?:Ag|antigen|test|rapid|PCR|vaccin|and B|/B|\+|&))|[AB]型流感(?!疫苗|快篩)|流感\s?[AB]型?(?!疫苗|快篩)"),                     # Influenza, identified influenza virus NEC, respiratory manifestations NEC
     ("F41.0", "*", False, r"panic disorder\s*[,，(（]?\s*(?:without|w/o|no) agoraphobia\)?"),                                                                                                     # Disorder, panic
@@ -374,9 +371,9 @@ _ROWS = tuple((code, where, item, re.compile(rf"{_ITEM}(?P<x>{text})" if item el
     ("T85.44XA", "-", False, rf"capsular contracture of (?:the )?(?:{_SIDED}\s+)?breast implants?"), ("Z42.1", "-", True, r"(?:(?:right|left|bilateral) )?breast reconstruction\s*[,，(（]\s*(?:tissue )?expander(?: stage)?"),
     ("Q37.5", "*", False, r"unilateral complete (?:cleft lip (?:and|with|\+|&) (?:cleft )?palate|CLP)"),
 ))
-_MASS = re.compile(rf"(?:(?:soft tissue|subcutaneous|palpable) (?:mass|lump)|(?m:(?<=^)[ \d.)#-]*(?:A:|Imp:|Dx:)?\s*)\b(?:mass|lump)(?=\s*[,，]))\s*[,，]?\s*(?:of |over |at |on |in )?(?:the )?({_SIDED})?\s*(?:volar |dorsal |upper |lower |anterior |posterior |lateral |medial )?(forearm|upper arm|arm|hand|wrist|elbow|shoulder|thigh|calf|leg|foot|ankle|knee|back|chest wall|abdominal wall|flank|buttock|scalp|forehead|cheek|neck)\b", re.I)
+_MASS = rule(rf"(?:(?:soft tissue|subcutaneous|palpable) (?:mass|lump)|(?m:(?<=^)[ \d.)#-]*(?:A:|Imp:|Dx:)?\s*)\b(?:mass|lump)(?=\s*[,，]))\s*[,，]?\s*(?:of |over |at |on |in )?(?:the )?({_SIDED})?\s*(?:volar |dorsal |upper |lower |anterior |posterior |lateral |medial )?(forearm|upper arm|arm|hand|wrist|elbow|shoulder|thigh|calf|leg|foot|ankle|knee|back|chest wall|abdominal wall|flank|buttock|scalp|forehead|cheek|neck)\b", re.I)
 _MASS_AT = {**dict.fromkeys(("forearm", "upper arm", "arm", "hand", "wrist", "elbow", "shoulder"), "R22.3"), **dict.fromkeys(("thigh", "calf", "leg", "foot", "ankle", "knee"), "R22.4"), **dict.fromkeys(("scalp", "forehead", "cheek"), "R22.0"), "neck": "R22.1"}
-_LAGOPHTHALMOS = re.compile(r"paralytic lagophthalmos[^\n;；]{0,30}|麻痺性兔眼[^\n;；]{0,12}", re.I)
+_LAGOPHTHALMOS = rule(r"paralytic lagophthalmos[^\n;；]{0,30}|麻痺性兔眼[^\n;；]{0,12}", re.I)
 
 
 def _with_site(clause: str) -> Iterator[tuple[int, int, str]]:
@@ -391,13 +388,13 @@ def _with_site(clause: str) -> Iterator[tuple[int, int, str]]:
 
 
 CODES = tuple(dict.fromkeys(("R22.0", "R22.1", "R22.2", *(f"R22.{limb}{side}" for limb in "34" for side in "012"), *(f"H02.23{n}" for n in "1234569"), *(code for code, *_rest in _ROWS), "I70.211", "I70.212", "I70.213", "Z45.811", "Z45.812", "Z90.11", "Z90.12", "Z90.13", "K03.6", *(f"S83.5{one}{side}D" for one in "12" for side in "129"), *(f"{stem}.{kind}5{last}" for _drug, stem in _DRUGS for kind in "129" for last in "019"))))
-_WORTH = re.compile(r"|".join((r"缺牙|CLP|contracture|reconstruction|mass|lump|lagophthalmos|兔眼|唇裂|舌|假牙|paresthesia|numbness|deformity|deviation|定期|myalgia|myofascial|perio|porcelain|glabell|皺眉|augmentation|ulcer|fibroma|restoration|filling|botox|botulinum|dehiscence|\d-in-1|合一|DTaP|MMR|PCV|BCG|\bHib\b|\bJE\b|masseter|temporalis|masticat|[咬嚼顳]肌|塵蟎|dust mite|\bortho|矯正|wire|氟漆|double eyelid|periodontal|drain|引流|併指|多指|多趾|polydactyly|clavic|necrosis|口乾|absence|mastectomy|DTaP|DTP|Tdap|\bIPV|\bHib|\bPCV|\bMMR|\bHBV|\bBCG|\bHAV|\bJE\b|\bPPV|\bHPV|[TPAOXL]LIF|ACDF|fusion|expander|組織擴張|plasty|liposuction|augmentation|隆鼻|隆乳|抽脂", r"reconstruction|重建|consultation|dehiscence", r"hypnotic|BZD|benzodiaz|zolpidem|stilnox|安眠|prolactinoma|泌乳|aldosteron|Conn|ASO|sclerosis|stricture|epilepsy|IUD|Mirena|vaccine|疫苗|diff|CDI|CDAD|根尖|apical|xerostomia|dry mouth|denture|假牙|missing|病毒性|dermatomyositis|皮肌炎|erectile|\bED\b|勃起|colon", r"sciatica|坐骨", r"depress|憂鬱|memory|記憶|implant|plate|hardware|screw|conjunctiv|結膜|hypotens|bed|臥床|成人?(?:健|預防)|B12|裝|放|置入|prolapse|淋|gonoc|gonorrh|travel|旅遊|caries|乾燥|lactational|哺乳|產後|exit|tunnel|透析|recipient|stenosis|狹窄|s/p|pre-?\s?op|術前|mucositis|pituit|垂體|aneurysm|eyelid|cosmetic|雙眼皮", r"viral|病毒性|flu|流感|panic|versicolor|irritant|刺激|MNG|goiter|thyroid|cleft|CLP|ptosis|dehisc|disrupt|denture|假牙|tongue|舌|dental|牙|口腔|fluoride|塗氟|SpA|spondyl|RONJ|osteonec|bursitis|parathy|adenoma|PAD|PAOD|peripheral|atheroscl|GER|PD|ANA|",
+_WORTH = rule(r"|".join((r"缺牙|CLP|contracture|reconstruction|mass|lump|lagophthalmos|兔眼|唇裂|舌|假牙|paresthesia|numbness|deformity|deviation|定期|myalgia|myofascial|perio|porcelain|glabell|皺眉|augmentation|ulcer|fibroma|restoration|filling|botox|botulinum|dehiscence|\d-in-1|合一|DTaP|MMR|PCV|BCG|\bHib\b|\bJE\b|masseter|temporalis|masticat|[咬嚼顳]肌|塵蟎|dust mite|\bortho|矯正|wire|氟漆|double eyelid|periodontal|drain|引流|併指|多指|多趾|polydactyly|clavic|necrosis|口乾|absence|mastectomy|DTaP|DTP|Tdap|\bIPV|\bHib|\bPCV|\bMMR|\bHBV|\bBCG|\bHAV|\bJE\b|\bPPV|\bHPV|[TPAOXL]LIF|ACDF|fusion|expander|組織擴張|plasty|liposuction|augmentation|隆鼻|隆乳|抽脂", r"reconstruction|重建|consultation|dehiscence", r"hypnotic|BZD|benzodiaz|zolpidem|stilnox|安眠|prolactinoma|泌乳|aldosteron|Conn|ASO|sclerosis|stricture|epilepsy|IUD|Mirena|vaccine|疫苗|diff|CDI|CDAD|根尖|apical|xerostomia|dry mouth|denture|假牙|missing|病毒性|dermatomyositis|皮肌炎|erectile|\bED\b|勃起|colon", r"sciatica|坐骨", r"depress|憂鬱|memory|記憶|implant|plate|hardware|screw|conjunctiv|結膜|hypotens|bed|臥床|成人?(?:健|預防)|B12|裝|放|置入|prolapse|淋|gonoc|gonorrh|travel|旅遊|caries|乾燥|lactational|哺乳|產後|exit|tunnel|透析|recipient|stenosis|狹窄|s/p|pre-?\s?op|術前|mucositis|pituit|垂體|aneurysm|eyelid|cosmetic|雙眼皮", r"viral|病毒性|flu|流感|panic|versicolor|irritant|刺激|MNG|goiter|thyroid|cleft|CLP|ptosis|dehisc|disrupt|denture|假牙|tongue|舌|dental|牙|口腔|fluoride|塗氟|SpA|spondyl|RONJ|osteonec|bursitis|parathy|adenoma|PAD|PAOD|peripheral|atheroscl|GER|PD|ANA|",
                               r"transam|aminotr|ALT|GPT|FOBT|FIT|occult|stool|糞便|seizure|convuls|post-?partum|產後|IUD|Mirena|Kyleena|intrauterine|避孕器|蜜蕊娜|OCD|obsessive|macula|黃斑|pseudo-?strab|epicanth|caries|ACL|PCL|psycho|精神病|抽搐|癲癇|appetite|食慾|胃口|nodule|neck|calculus|white|白袍|edema|水腫|incidentaloma|UACS|airway|proteinuria|蛋白尿|exocrine|AS\b|asbestos|cavit|PKD|polycystic|多囊腎|GDM|gestational|HCV|PrEP|PEP|HIV|tonsil|travel|旅遊|mucositis|黏膜",
                               r"MDS|myelodys|RCMD|neutropenia|hypothyroid|bleeding|spotting|throat|anxiety|motor|動作|coordination|edentul|buccal|space|floor|calculous|cholecyst|dysphagia|CEA|mass|consolid|infiltrat|CXR|chest|X光|肺|DOE|dyspnea|SOB|喘|呼吸困難|熱痙攣|deficiency|IDA|貧血|hepatitis|neuropath|CIPN|神經|parkinson|VUR|reflux|masticat|咀嚼|filling|restoration|SSc|sclero|硬皮|myositis|皮肌炎|SLE|smok|菸|HCQ|chloroquine|plaquenil")).strip("|"), re.I)
-_TARTAR = re.compile(r"\b(?:dental |sub-?gingival |supra-?gingival )?calculus\b", re.I)
-_TEETH = re.compile(r"gingiv|periodont|plaque|scaling|tooth|teeth|dental|\bSRP\b|牙|洗牙", re.I)
-_STONES = re.compile(r"renal|ureter|kidney|bladder|KUB|hydroneph|腎|尿|膀胱|膽", re.I)
-_LEG = (("I70.213", re.compile(r"\bboth\b|\bbil(?:ateral)?\b|雙|兩", re.I)), ("I70.211", re.compile(r"\b(?:right|rt)\b|右", re.I)), ("I70.212", re.compile(r"\b(?:left|lt)\b|左", re.I)))
+_TARTAR = rule(r"\b(?:dental |sub-?gingival |supra-?gingival )?calculus\b", re.I)
+_TEETH = rule(r"gingiv|periodont|plaque|scaling|tooth|teeth|dental|\bSRP\b|牙|洗牙", re.I)
+_STONES = rule(r"renal|ureter|kidney|bladder|KUB|hydroneph|腎|尿|膀胱|膽", re.I)
+_LEG = (("I70.213", rule(r"\bboth\b|\bbil(?:ateral)?\b|雙|兩", re.I)), ("I70.211", rule(r"\b(?:right|rt)\b|右", re.I)), ("I70.212", rule(r"\b(?:left|lt)\b|左", re.I)))
 
 
 def found(clause: str, ticked: Collection[str], assessed: bool) -> Iterator[tuple[int, int, str]]:
@@ -430,10 +427,10 @@ def found(clause: str, ticked: Collection[str], assessed: bool) -> Iterator[tupl
 
 
 # ── 說的不是病 ──
-_FIELD = re.compile(r"\s*(?:normal|full|intact|defects?|improv\w*|test\w*|exam\w*|photo|OU\b|OD\b|OS\b|24-2|30-2|10-2|stable|[+&,/]?\s*(?:OCT|photo)|[)）]|$)", re.I)
-_HEART_STOPS = re.compile(r"arrest|defib|shock|\bVT\b|\bROSC\b|\bCPR\b|torsade|\bAED\b|\bICD\b|電擊", re.I)
-_VACCINE = re.compile(r"^\W*(?:[AP]\s*[:：]\s*)?(?:\d[.)]\s*)?(?:vaccinations?|immuni[sz]ations?|疫苗(?:接種|注射)?|(?:來)?(?:打|施打|接種)[^,，;；]{0,12}疫苗)(?=\s*[:：,，(（]|\s+\w)", re.I)
-_VACCINED = re.compile(r"[JBAUR]")
+_FIELD = rule(r"\s*(?:normal|full|intact|defects?|improv\w*|test\w*|exam\w*|photo|OU\b|OD\b|OS\b|24-2|30-2|10-2|stable|[+&,/]?\s*(?:OCT|photo)|[)）]|$)", re.I)
+_HEART_STOPS = rule(r"arrest|defib|shock|\bVT\b|\bROSC\b|\bCPR\b|torsade|\bAED\b|\bICD\b|電擊", re.I)
+_VACCINE = rule(r"^\W*(?:[AP]\s*[:：]\s*)?(?:\d[.)]\s*)?(?:vaccinations?|immuni[sz]ations?|疫苗(?:接種|注射)?|(?:來)?(?:打|施打|接種)[^,，;；]{0,12}疫苗)(?=\s*[:：,，(（]|\s+\w)", re.I)
+_VACCINED = rule(r"[JBAUR]")
 
 
 def elsewhere(clause: str, start: int, end: int, code: str, ticked: Collection[str]) -> bool:
@@ -456,16 +453,16 @@ def elsewhere(clause: str, start: int, end: int, code: str, ticked: Collection[s
     return bool(re.match(r"\s*(?:drugs?|meds?|medicines?|medications?)\s+(?:stop(?:ped)?|hold|held|off|d/?c|refill(?:ed)?|from)\b", clause[end:], re.I) and SKIN not in ticked)
 
 
-_WARNED = re.compile(r"\s*(?:的)?(?:風險|risks?\b|警訊|徵兆|warning (?:signs?|symptoms?)|precautions?|symptoms? (?:explained|educat\w+|taught))", re.I)
-_NOT_TODAY = re.compile(r"[^,，;；]{0,12}\bnot\s+(?:evaluated|addressed|discussed|treated|checked|assessed)\b", re.I)
+_WARNED = rule(r"\s*(?:的)?(?:風險|risks?\b|警訊|徵兆|warning (?:signs?|symptoms?)|precautions?|symptoms? (?:explained|educat\w+|taught))", re.I)
+_NOT_TODAY = rule(r"[^,，;；]{0,12}\bnot\s+(?:evaluated|addressed|discussed|treated|checked|assessed)\b", re.I)
 #: 「MM not fulfilled」「delirium …, resolved」
-_ALL_OVER = re.compile(r"[,，]\s*(?:now\s+|already\s+|completely\s+|totally\s+)?(?:resolved|recovered|subsided|已(?:經)?(?:痊癒|恢復|緩解))\s*[.。]?\s*$", re.I)
+_ALL_OVER = rule(r"[,，]\s*(?:now\s+|already\s+|completely\s+|totally\s+)?(?:resolved|recovered|subsided|已(?:經)?(?:痊癒|恢復|緩解))\s*[.。]?\s*$", re.I)
 #: 「cubital tunnel: NCV negative」「DVT: sono negative」
-_TESTED = re.compile(r"\s*[:：,，]?\s*(?:NCV|EMG|sono\w*|echo|MRI|X-?ray|CT|duplex|scope|biopsy|KOH|culture|PCR|rapid test|測試|檢查)\s*(?:is |was |[:：]\s*)?(?:negative|normal|WNL|unremarkable|\(\s*-\s*\)|陰性|正常)", re.I)
-_KOH = re.compile(r"\s*[:：,，]?\s*KOH", re.I)                                                                # 只看有沒有黴菌
-_PASSING = re.compile(r"F05|J0[0-69]|J1[0-8]|J2[0-2]|N17|K85|A0[0-9]|N39\.0|R50|L03|A4[01]|R56|E87")
-_TREATED = re.compile(r"\b(?:treated|resolved|past|previous)\s+(?:\w+\s+)?$", re.I)
-_GERMS = re.compile("A5[0-6]|A1[5-9]|B1[79]|B18\\.2")
+_TESTED = rule(r"\s*[:：,，]?\s*(?:NCV|EMG|sono\w*|echo|MRI|X-?ray|CT|duplex|scope|biopsy|KOH|culture|PCR|rapid test|測試|檢查)\s*(?:is |was |[:：]\s*)?(?:negative|normal|WNL|unremarkable|\(\s*-\s*\)|陰性|正常)", re.I)
+_KOH = rule(r"\s*[:：,，]?\s*KOH", re.I)                                                                # 只看有沒有黴菌
+_PASSING = rule(r"F05|J0[0-69]|J1[0-8]|J2[0-2]|N17|K85|A0[0-9]|N39\.0|R50|L03|A4[01]|R56|E87")
+_TREATED = rule(r"\b(?:treated|resolved|past|previous)\s+(?:\w+\s+)?$", re.I)
+_GERMS = rule("A5[0-6]|A1[5-9]|B1[79]|B18\\.2")
 
 
 def not_now(clause: str, start: int, end: int, code: str) -> bool:
@@ -479,10 +476,10 @@ def not_now(clause: str, start: int, end: int, code: str) -> bool:
                 or _PASSING.match(code) and _ALL_OVER.search(clause, end) or _GERMS.match(code) and _TREATED.search(clause[:start]))
 
 
-_BEFORE_NOW = re.compile(r"(?:[天日週周月年]|禮拜|星期)前[^,，;；。\n]{0,3}$")
-_AND = re.compile(r"[/&+、和及與]|\band\b|\bor\b", re.I)
-_CLOSED_OUT = re.compile(r"\s*(?:(?:is|are|was|were|both|all|皆|都|均)\s*)*(?:ruled out|excluded|已?排除)\s*(?:by [^,，;；]*)?[.。]?\s*$", re.I)
-_ONLY_JOINED = re.compile(r"(?:[\s,，、/&+]|\band\b|\bor\b|和|及|與|(?:^\s*(?:A\s*[:：]\s*)?(?:\d{1,2}[.)]|#|-)\s*))*", re.I)
+_BEFORE_NOW = rule(r"(?:[天日週周月年]|禮拜|星期)前[^,，;；。\n]{0,3}$")
+_AND = rule(r"[/&+、和及與]|\band\b|\bor\b", re.I)
+_CLOSED_OUT = rule(r"\s*(?:(?:is|are|was|were|both|all|皆|都|均)\s*)*(?:ruled out|excluded|已?排除)\s*(?:by [^,，;；]*)?[.。]?\s*$", re.I)
+_ONLY_JOINED = rule(r"(?:[\s,，、/&+]|\band\b|\bor\b|和|及|與|(?:^\s*(?:A\s*[:：]\s*)?(?:\d{1,2}[.)]|#|-)\s*))*", re.I)
 
 
 def all_excluded(clause: str, spans: list[tuple[int, int]]) -> bool:

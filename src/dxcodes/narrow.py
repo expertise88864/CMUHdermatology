@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 from . import words
 from .book import Book, visit
+from .quick import change, rule
 
 #: 左右、部位、分期：只有這些字可以多出來
 _SIDES = frozenset(("right", "left", "bilateral"))
@@ -24,22 +25,22 @@ _FILLER = frozenset("of the a in on at and or site part region side joint area s
 
 _NUMBER = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "first": "1", "second": "2", "third": "3", "fourth": "4", "1st": "1", "2nd": "2", "3rd": "3", "4th": "4",
            "一": "1", "二": "2", "三": "3", "四": "4"}
-_SAME = tuple((re.compile(pattern), new) for pattern, new in (
+_SAME = tuple((rule(pattern), new) for pattern, new in (
     (r"\blower (?:extremit(?:y|ies)|limbs?|legs?)\b", "leg"), (r"\bupper (?:extremit(?:y|ies)|limbs?)\b", "arm"), (r"\bboth\b|\bbil\b\.?|\bbilat\b\.?", "bilateral"),
     (r"\b(?:index|middle|ring|little) finger\b", lambda m: m[0].split()[0]), (r"\bcoccy(?:x|geal)\b|\bsacr(?:um|al) region\b|\bsacrum\b", "sacral"), (r"\bischi(?:um|al(?: tuberosity)?)\b", "buttock"),
     (r"\b(?:stage|grade|st\.?)\s*(iv|i{1,3}|[0-4])\b", lambda m: f"stage{_NUMBER.get(m[1], m[1])}"),
     (r"\b(1st|2nd|3rd|first|second|third)[- ]degree\b", lambda m: f"degree{_NUMBER[m[1]]}"),
     (r"\bfemoral\b", "femur"), (r"\btibial\b", "tibia"), (r"\bc[- ]?spine\b", "cervical"), (r"\bl[- ]?spine\b", "lumbar"), (r"\bt[- ]?spine\b", "thoracic"),
 ))
-_SHORT_SIDES = ((re.compile(r"\b(?:rt|r't|r)\b(?!\s*/)\.?"), "right"), (re.compile(r"\b(?:lt|l't|l)\b(?!\s*/|-?spine)\.?"), "left"))
+_SHORT_SIDES = ((rule(r"\b(?:rt|r't|r)\b(?!\s*/)\.?"), "right"), (rule(r"\b(?:lt|l't|l)\b(?!\s*/|-?spine)\.?"), "left"))
 _EYES = {"OD": "right", "OS": "left", "OU": "bilateral"}
-_CHINESE = tuple((re.compile(pattern), f" {new} ") for pattern, new in (
+_CHINESE = tuple((rule(pattern), f" {new} ") for pattern, new in (
     ("雙側|兩側|雙(?=[眼耳手足腳腿膝肩髖踝肘腕])", "bilateral"), ("右側?", "right"), ("左側?", "left"), ("足跟|腳跟", "heel"), ("尾骨|薦骨|薦椎", "sacral"),
     ("膝蓋?", "knee"), ("肩", "shoulder"), ("髖", "hip"), ("踝", "ankle"), ("肘", "elbow"), ("腕", "wrist"), ("拇指", "thumb"), ("食指", "index"), ("中指", "middle"),
     ("無名指", "ring"), ("小指", "little"), ("上眼[皮瞼]", "upper eyelid"), ("下眼[皮瞼]", "lower eyelid"), ("眼", "eye"), ("耳", "ear"), ("臀", "buttock"), ("手", "hand"), ("坐骨", "buttock"), ("[足腳]", "foot"),
     ("頸椎", "cervical"), ("胸椎", "thoracic"), ("腰椎", "lumbar"), ("乳", "breast"), ("腿", "leg"),
 ))
-_CHINESE_GRADE = re.compile(r"第?\s*([1-4一二三四])\s*([期級度])")
+_CHINESE_GRADE = rule(r"第?\s*([1-4一二三四])\s*([期級度])")
 
 #: 官方名稱寫法不同、上面的規則找不到的
 _OTHERS = {
@@ -52,9 +53,7 @@ _OTHERS = {
 
 def _normal(text: str) -> str:
     text = text.lower()
-    for pattern, new in _SAME:
-        text = pattern.sub(new, text)
-    return text
+    return change(_SAME, text)
 
 
 def _parts(name: str) -> tuple[frozenset[str], frozenset[str]]:
@@ -68,8 +67,7 @@ def mentioned(text: str, eyes: bool = False) -> frozenset[str]:
     if eyes:
         text = re.sub(r"\bO[DSU]\b", lambda m: f" {_EYES[m[0]]} eye ", text)
     text = _CHINESE_GRADE.sub(lambda m: f" {'degree' if m[2] == '度' else 'stage'}{_NUMBER.get(m[1], m[1])} ", text)
-    for pattern, new in _CHINESE:
-        text = pattern.sub(new, text)
+    text = change(_CHINESE, text)
     text = text.lower()
     for short, side in _SHORT_SIDES:
         text = short.sub(side, text)
@@ -81,9 +79,7 @@ def mentioned(text: str, eyes: bool = False) -> frozenset[str]:
 
 def only_details(text: str) -> bool:
     """這一小段只寫了左右、部位、分期（「…, right, stage 3」），是接著前面那個病說的。"""
-    left = _CHINESE_GRADE.sub("", text)
-    for pattern, _new in _CHINESE:
-        left = pattern.sub("", left)
+    left = change(_CHINESE, _CHINESE_GRADE.sub("", text), "")
     left = left.lower()
     for short, side in _SHORT_SIDES:
         left = short.sub(side, left)
@@ -103,17 +99,18 @@ class Narrower:
     """只留下可能用到的那幾類代碼的名稱；第一次用到時才整理。"""
 
     def __init__(self, book: Book, codes: Iterable[str]) -> None:
-        self._rows: dict[str, list[tuple[str, str, str]]] = {}
+        self._rows: dict[str, tuple[str, str, str]] = {}              # 一類一段字（代碼、英文、中文），用到才切開：省一半記憶體
         wanted = {code[:3] for code in codes if "nspecified" in book.english[book.row[code]] or code in _OTHERS}
         for family in wanted | {code[:3] for table in _OTHERS.values() for code in table.values()}:
-            self._rows[family] = [(book.codes[n], book.english[n], book.chinese[n]) for n in book.under(family)]
+            rows = list(book.under(family))
+            self._rows[family] = "\n".join(book.codes[n] for n in rows), "\n".join(book.english[n] for n in rows), "\n".join(book.chinese[n] for n in rows)
         self._ready: dict[str, dict[str, _Name]] = {}
 
     def _family(self, code: str) -> dict[str, _Name]:
         family = code[:3]
         if family not in self._ready:
             self._ready[family] = {c: _Name(c, chinese, *_parts(english), Counter(re.findall(r"[a-z]+", english.lower()))["unspecified"])
-                                   for c, english, chinese in self._rows.get(family, ())}
+                                   for c, english, chinese in zip(*(text.split("\n") for text in self._rows.get(family, ())), strict=True)}
         return self._ready[family]
 
     def place(self, code: str) -> str:

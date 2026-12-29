@@ -12,6 +12,7 @@ from functools import lru_cache
 from typing import NamedTuple
 
 from . import same_way
+from .quick import once, rule
 
 
 class Story(NamedTuple):
@@ -277,16 +278,16 @@ _AREAS = {"cspinearea": "cspine", "wristarea": "wrist", "anklearea": "ankle", "f
 _KIND_WORDS = (r"open|closed|compound|(?:non|un|mini(?:mally)?)-?\s?displaced|displaced|displacement|comminuted|spiral|oblique|transverse|segmental|impacted|avulsion|hairline|linear|simple|complex|complete|incomplete|burst|unstable|stable|compression|wedge|intra-?articular|extra-?articular"
                r"|depressed|greenstick|torus|buckle|chip|traumatic|osteoporotic|fragility|acute|recent|fresh|multiple|single|gustilo|anderson|garden|weber|schatzker|neer|type|grade|gr|I{1,3}[ABCabc]?|IV|V|VI|[ABC](?=\s|$|,)|with|of|the|and|at|to|in|on|a|an|his|her|due|TA|non-?union|mal-?union|delayed|union"
                r"|no|not|bones?|process|site|part|tip|both|\d(?=\s*[,.)]|\s*$)|and|開放性?|閉鎖性?|閉合性?|粉碎性?|移位性?|無移位|壓迫性?|爆裂性?|線性|外傷性?|性|骨|的|及|和|與|處|多處|併|合併")
-_GAP = re.compile(rf"(?:\s|[,，、;/&+()（）:：.\-'’]|(?<![A-Za-z])(?:{_KIND_WORDS})(?![A-Za-z]))*", re.I)
-_TOKEN = re.compile("|".join([f"(?P<side>{_SIDE})", *(f"(?P<t{n}>{said})" for n, (_name, said) in enumerate(_TOKENS))]), re.I)
-_BREAK = re.compile(r"fracture[sd]?|\bf(?:ra?)?x\.?s?\b|骨折|\bfr\.(?=\s|$)", re.I)
-_NOT_THIS = re.compile(r"\b(?:stress|fatigue|patholog\w*|insufficiency|birth|prevent\w*|risk of|avoid\w*)\b[^,;，；]{0,30}$|(?:壓力性|疲勞性|病理性|預防|避免|害怕|怕)[^,;，；]{0,6}$", re.I)
-_NOT_A_BREAK = re.compile(r"\s*(?:risk|prevention|liaison|clinic|probability|風險|預防|門診)|\s*blisters?", re.I)
-_OPEN = re.compile(r"\bopen\b(?!\s*(?:reduction|repair|wound))|\bcompound\b|gustilo|開放性?", re.I)
-_THIRD = re.compile(r"(?:gustilo|open|type|grade|gr\.?)[^,;]{0,22}\b(?:III|3)\s?[ABC]?\b|第三型", re.I)
-_STILL = re.compile(r"(?:non|un|mini(?:mally)?)-?\s?displaced|no (?:significant )?displacement|hairline|without displacement|無(?:明顯)?移位|未移位|沒有移位", re.I)
-_HEALING = ((re.compile(r"non-?\s?union|不癒合|未癒合", re.I), "K"), (re.compile(r"mal-?\s?union|癒合不良|畸形癒合", re.I), "P"), (re.compile(r"delayed[- ]union|延遲癒合", re.I), "G"))
-_HEALED = re.compile(r"\bold\b(?!\s*(?:man|woman|age|lady|male|female))|\bhealed\b|(?<!non)(?<!non-)(?<!mal)(?<!mal-)\b(?:united|solid union|bony union)\b|\d+\s*\+?\s*(?:years?|yrs?|y)\s+ago|\d+\s*年前|陳舊性?|舊的?|已癒合|\bh(?:x|istory) of\b", re.I)
+_GAP = rule(rf"(?:\s|[,，、;/&+()（）:：.\-'’]|(?<![A-Za-z])(?:{_KIND_WORDS})(?![A-Za-z]))*", re.I)
+_TOKEN = rule("|".join([f"(?P<side>{_SIDE})", *(f"(?P<t{n}>{said})" for n, (_name, said) in enumerate(_TOKENS))]), re.I)
+_BREAK = rule(r"fracture[sd]?|\bf(?:ra?)?x\.?s?\b|骨折|\bfr\.(?=\s|$)", re.I)
+_NOT_THIS = rule(r"\b(?:stress|fatigue|patholog\w*|insufficiency|birth|prevent\w*|risk of|avoid\w*)\b[^,;，；]{0,30}$|(?:壓力性|疲勞性|病理性|預防|避免|害怕|怕)[^,;，；]{0,6}$", re.I)
+_NOT_A_BREAK = rule(r"\s*(?:risk|prevention|liaison|clinic|probability|風險|預防|門診)|\s*blisters?", re.I)
+_OPEN = rule(r"\bopen\b(?!\s*(?:reduction|repair|wound))|\bcompound\b|gustilo|開放性?", re.I)
+_THIRD = rule(r"(?:gustilo|open|type|grade|gr\.?)[^,;]{0,22}\b(?:III|3)\s?[ABC]?\b|第三型", re.I)
+_STILL = rule(r"(?:non|un|mini(?:mally)?)-?\s?displaced|no (?:significant )?displacement|hairline|without displacement|無(?:明顯)?移位|未移位|沒有移位", re.I)
+_HEALING = ((rule(r"non-?\s?union|不癒合|未癒合", re.I), "K"), (rule(r"mal-?\s?union|癒合不良|畸形癒合", re.I), "P"), (rule(r"delayed[- ]union|延遲癒合", re.I), "G"))
+_HEALED = rule(r"\bold\b(?!\s*(?:man|woman|age|lady|male|female))|\bhealed\b|(?<!non)(?<!non-)(?<!mal)(?<!mal-)\b(?:united|solid union|bony union)\b|\d+\s*\+?\s*(?:years?|yrs?|y)\s+ago|\d+\s*年前|陳舊性?|舊的?|已癒合|\bh(?:x|istory) of\b", re.I)
 _CHINESE_NUMBER = {word: str(n) for n, word in enumerate("一二三四五六七八九", 1)} | {"十": "10", "十一": "11", "十二": "12"}
 
 
@@ -421,7 +422,7 @@ def _vertebra(level: str, clause: str, shifted: bool) -> str:
     return f"{'S32' if level[0] == 'L' else 'S22'}0{row}{kind}"
 
 
-_SHAFTS = re.compile(r"(S(?:822|824|723|423|523|522))0([129])")
+_SHAFTS = rule(r"(S(?:822|824|723|423|523|522))0([129])")
 _LINES = (("6", r"segmental|節段"), ("5", r"comminuted|粉碎"), ("4", r"spiral|螺旋"), ("3", r"oblique|斜"), ("2", r"transverse|橫斷?"))
 
 
@@ -535,7 +536,7 @@ def _tired_code(stem: str, side: str) -> str:
 #: 骨質疏鬆的骨折（M80.0-）也只分到哪一段
 _WEAK = {**dict.fromkeys(("clavicle", "scapula"), "M8001n"), "humerus": "M8002n", **dict.fromkeys(("radius", "ulna", "forearm", "wrist"), "M8003n"), **dict.fromkeys(("femur",), "M8005n"),
          **dict.fromkeys(("tibia", "fibula", "leg"), "M8006n"), **dict.fromkeys(("ankle", "calcaneus", "foot"), "M8007n")}
-_HARD = re.compile(r"\bTA\b|\bcar\b|traffic|scooter|motor|\bMVA\b|ladder|height|stairs|車禍|高處|樓梯|墜|機車", re.I)
+_HARD = rule(r"\bTA\b|\bcar\b|traffic|scooter|motor|\bMVA\b|ladder|height|stairs|車禍|高處|樓梯|墜|機車", re.I)
 
 
 def _weak_bones(said: str, story: Story, places: list[_Place]) -> list[str]:
@@ -566,7 +567,7 @@ def _failed_joint(clause: str, story: Story) -> Iterator[Broken]:
         return
 
 
-_TAKE_OUT = re.compile(r"(?:for |arrange |plan(?:ned)? (?:for )?|admit for |request )?(?:remov(?:al|e)(?: of)?(?: the)? (?:implants?|plates?|screws?|hardware|internal fixat\w+|nail)|\bROI\b|implant removal|拔(?:除)?(?:鋼釘|鋼板|骨釘|骨板|內固定|釘))", re.I)
+_TAKE_OUT = rule(r"(?:for |arrange |plan(?:ned)? (?:for )?|admit for |request )?(?:remov(?:al|e)(?: of)?(?: the)? (?:implants?|plates?|screws?|hardware|internal fixat\w+|nail)|\bROI\b|implant removal|拔(?:除)?(?:鋼釘|鋼板|骨釘|骨板|內固定|釘))", re.I)
 
 
 def _take_out(clause: str, story: Story) -> Iterator[Broken]:
@@ -615,12 +616,12 @@ def _collapsed(clause: str, story: Story, places: list[_Place], start: int, end:
     return Broken(start, end, tuple(dict.fromkeys((*fallen, *(_dotted(stem, story.visit or "A") for stem in stems)))), False, True)
 
 
-_OUT = re.compile(r"dislocation|dislocated|sub-?luxation|脫臼|脫位|半脫位|nursemaid'?s? elbow|pulled elbow|(?:(?<=AC joint )|(?<=AC )|(?<=clavicular )|(?<=clavicular joint ))separation", re.I)
+_OUT = rule(r"dislocation|dislocated|sub-?luxation|脫臼|脫位|半脫位|nursemaid'?s? elbow|pulled elbow|(?:(?<=AC joint )|(?<=AC )|(?<=clavicular )|(?<=clavicular joint ))separation", re.I)
 _OUT_AT = (("ac", r"\bAC(?: joint)?\b|acromio-?clavicular|肩鎖"), ("sc", r"sterno-?clavicular"), ("jaw", r"\bTMJ|\bjaw|mandib|下巴|下頷|顳顎"), ("patella", r"patell(?:a|ar)\b|髕骨"), ("shoulder", r"shoulder|gleno-?humeral|肩"),
            ("elbow", r"elbow|手?肘"), ("thumb", r"thumb|拇指"), ("finger", r"finger|\b[PD]IP|手指|食指|中指|無名指|小指"), ("wrist", r"\bwrist|手?腕"), ("hip", r"\bhips?\b|髖"), ("knee", r"\bknee|膝"), ("ankle", r"\bankle|踝"),
            ("toe", r"\btoes?\b|趾"))
-_FALSE_JOINT = re.compile(r"prosthe|\bTHA\b|\bTKA\b|\bTHR\b|bipolar|hemi-?arthroplasty|arthroplasty|人工", re.I)
-_AGAIN = re.compile(r"recurrent|habitual|chronic|repeated|習慣性|復發性|反覆", re.I)
+_FALSE_JOINT = rule(r"prosthe|\bTHA\b|\bTKA\b|\bTHR\b|bipolar|hemi-?arthroplasty|arthroplasty|人工", re.I)
+_AGAIN = rule(r"recurrent|habitual|chronic|repeated|習慣性|復發性|反覆", re.I)
 _WAYS = (("ant", r"\banterior|前"), ("post", r"\bposterior|後"), ("inf", r"\binferior"), ("lat", r"\blateral"))
 
 
@@ -671,17 +672,17 @@ def _dislocated(clause: str, story: Story) -> Iterator[Broken]:
         yield _ends(clause, codes, again, story if codes[0][0] != "M" else NOW, low + len(said) - len(said.lstrip()), m.end(), True, bool(_HEALED.search(clause)) and codes[0][0] != "M")
 
 
-_TORN = re.compile(r"\btears?\b|\btorn\b|\brupture[sd]?\b|\binjur(?:y|ies)\b|\bsprains?\b|\blesion\b|斷裂|撕裂|破裂|損傷|拉傷|扭傷|\blacerations?\b|\bcut\b|割斷|\bavulsion\b|(?<!eye )(?<!eye)\bstrains?\b|(?<=nerve )(?=s/p)|(?<=FDP )(?=s/p)|(?<=FDS )(?=s/p)|(?<=tendon )(?=s/p)", re.I)
+_TORN = rule(r"\btears?\b|\btorn\b|\brupture[sd]?\b|\binjur(?:y|ies)\b|\bsprains?\b|\blesion\b|斷裂|撕裂|破裂|損傷|拉傷|扭傷|\blacerations?\b|\bcut\b|割斷|\bavulsion\b|(?<!eye )(?<!eye)\bstrains?\b|(?<=nerve )(?=s/p)|(?<=FDP )(?=s/p)|(?<=FDS )(?=s/p)|(?<=tendon )(?=s/p)", re.I)
 _NERVES = {"mediannerve": "S641z", "ulnarnerve": "S640z"}
 _TORN_AT = (("acl", r"\bACL\b|anterior cruciate(?: ligament)?|前十字韌帶"), ("pcl", r"\bPCL\b|posterior cruciate(?: ligament)?|後十字韌帶"), ("mcl", r"\bMCL\b|medial collateral(?: ligament)?|內側副韌帶"), ("lcl", r"\bLCL\b|lateral collateral(?: ligament)?|外側副韌帶"),
             ("medmeniscus", r"medial menisc(?:us|al)|\bMM\b(?= tear)|內側半月板"), ("latmeniscus", r"lateral menisc(?:us|al)|\bLM\b(?= tear)|外側半月板"), ("meniscus", r"menisc(?:us|al|i)|半月板"),
             ("achilles", r"achilles(?: tendon)?|阿基里斯|跟腱"), ("quadriceps", r"quadriceps(?: tendon)?|patellar (?:tendon|ligament)|股四頭肌|髕(?:骨)?(?:肌)?腱"), ("hamstring", r"hamstrings?|腿後肌"), ("bicepslong", r"(?:long head (?:of )?(?:the )?biceps|LHBT?)(?: tendon)?"), ("biceps", r"(?:distal )?biceps(?: tendon)?|二頭肌"),
             ("slap", r"\bSLAP\b"), ("tfcc", r"\bTFCC\b|triangular fibrocartilage(?: complex)?|三角纖維軟骨"), ("syndesmosis", r"syndesmo(?:sis|tic)(?: ligament)?|(?:ankle )?tibiofibular ligament"), ("thumbucl", r"\bUCL\b(?=[^\n;；]{0,24}thumb)|ulnar collateral ligament(?=[^\n;；]{0,24}thumb)"), ("hiplabrum", r"(?:hip |acetabular )?labr(?:um|al)(?=[^\n;；]{0,20}\bhip\b)|(?:hip|acetabular) labr(?:um|al)"), ("cfl", r"\bCFL\b|calcaneo-?fibular(?: ligament)?"), ("calf", r"\bcal(?:f|ves)(?: muscles?)?|gastrocnemius|小腿肌?"), ("volarplate", r"volar plate|掌側板"), ("atfl", r"\bATFL\b|anterior talo-?fibular(?: ligament)?"), ("deltoid", r"deltoid ligament"),
             ("cuff", r"traumatic[^,;]{0,30}rotator cuff|rotator cuff(?=[^,;]{0,20}(?<!non)(?<!non-)\btraumatic)"), ("extensor", r"extensor tendons?|\bEDC\b|\bEPL\b|伸肌腱"), ("flexor", r"flexor tendons?|\bFD[PS]\b|\bFPL\b|屈肌腱"), ("digitalnerve", r"digital nerves?|指神經"), ("mediannerve", r"median nerve|正中神經"), ("ulnarnerve", r"ulnar nerve|尺神經"))
-_WORN = re.compile(r"degenerat|\bold\b|chronic|attrition|退化|陳舊|舊", re.I)
-_STRAINS = ((re.compile(r"whiplash(?: injury)?|cervical sprain|neck sprain|頸椎?扭傷|揮鞭", re.I), "S134"), (re.compile(r"(?:cervical|neck) (?:muscle )?strain|頸部拉傷", re.I), "S161"),
-            (re.compile(r"(?:lumbar|low(?:er)? back|back|lumbosacral) (?:muscle )?(?:sprain and )?strain|腰部?拉傷|閃到腰|閃腰", re.I), "S39012"), (re.compile(r"(?:lumbar|low(?:er)? back|lumbosacral) sprain|腰部?扭傷|腰椎扭傷", re.I), "S335"),
-            (re.compile(r"thoracic (?:spine )?sprain", re.I), "S233"))
+_WORN = rule(r"degenerat|\bold\b|chronic|attrition|退化|陳舊|舊", re.I)
+_STRAINS = ((rule(r"whiplash(?: injury)?|cervical sprain|neck sprain|頸椎?扭傷|揮鞭", re.I), "S134"), (rule(r"(?:cervical|neck) (?:muscle )?strain|頸部拉傷", re.I), "S161"),
+            (rule(r"(?:lumbar|low(?:er)? back|back|lumbosacral) (?:muscle )?(?:sprain and )?strain|腰部?拉傷|閃到腰|閃腰", re.I), "S39012"), (rule(r"(?:lumbar|low(?:er)? back|lumbosacral) sprain|腰部?扭傷|腰椎扭傷", re.I), "S335"),
+            (rule(r"thoracic (?:spine )?sprain", re.I), "S233"))
 
 
 def _torn(clause: str, story: Story) -> Iterator[Broken]:
@@ -733,11 +734,11 @@ def _torn(clause: str, story: Story) -> Iterator[Broken]:
             yield _ends(clause, codes, again, story._replace(visit="A") if fresh else story, start, end, True, bool(_HEALED.search(clause)))
 
 
-_CUT_OFF = re.compile(r"amputat(?:ion|ed)|截肢|斷指|斷趾|截斷|切斷|\b[BA]KA\b", re.I)
+_CUT_OFF = rule(r"amputat(?:ion|ed)|截肢|斷指|斷趾|截斷|切斷|\b[BA]KA\b", re.I)
 _CUT_AT = (("below", r"\bBKA\b|below[- ](?:the[- ])?knee|膝下"), ("above", r"\bAKA\b|above[- ](?:the[- ])?knee|膝上"), ("great", r"(?:great|big|1st|first) toe|hallux|大?[拇姆]趾|大腳趾"), ("toe", r"\btoes?\b|趾"),
            ("thumb", r"thumb|拇指"), ("finger", r"finger|digit|指"), ("forearm", r"forearm|below[- ]elbow|前臂"), ("hand", r"\bhand|手掌|手腕"), ("foot", r"\bfoot|\bfeet|腳掌|足部"))
-_PLANNED = re.compile(r"\b(?:arrange[ds]?|plan(?:ned|s)?|suggest(?:ed)?|consider|refer(?:red)?|need(?:s|ed)?|for|may|scheduled|admit(?:ted)?|refuse[ds]?|candidate|await(?:ing)?|discuss|will|if|await)\b[^,;]*$|(?:安排|建議|考慮|需要?|拒絕|等待|預計|計畫|準備)[^,;，；]*$", re.I)
-_DONE = re.compile(r"\bs/p\b|\bstatus post\b|\bpost-?op|\bstatus\b|\bstump\b|術後|置換後|後$|\bpost\b|\bprosthe", re.I)
+_PLANNED = rule(r"\b(?:arrange[ds]?|plan(?:ned|s)?|suggest(?:ed)?|consider|refer(?:red)?|need(?:s|ed)?|for|may|scheduled|admit(?:ted)?|refuse[ds]?|candidate|await(?:ing)?|discuss|will|if|await)\b[^,;]*$|(?:安排|建議|考慮|需要?|拒絕|等待|預計|計畫|準備)[^,;，；]*$", re.I)
+_DONE = rule(r"\bs/p\b|\bstatus post\b|\bpost-?op|\bstatus\b|\bstump\b|術後|置換後|後$|\bpost\b|\bprosthe", re.I)
 
 
 def _cut_off(clause: str, story: Story) -> Iterator[Broken]:
@@ -765,7 +766,7 @@ def _cut_off(clause: str, story: Story) -> Iterator[Broken]:
             yield Broken(m.start(), m.end(), tuple(_dotted(_fill(_GONE[name], side)) for side in sides), True, False)
 
 
-_NEW_ONE = re.compile(r"\b(?:TK[AR]|TH[AR]|TSA|RSA|UKA)\b|(?:total|bipolar|unipolar|partial|reverse)?\s*(?:total )?(?:(?:hip|knee|shoulder)\s+(?:joint\s+)?)?(?:hemi-?arthroplasty|arthroplasty|replacement)\b|\bbipolar (?:hip|hemi\w*|prosthesis)|(?<=s/p )bipolar(?! (?:I|II|disorder|affective))\b|人工(?:[膝髖肩]部?)?(?:全)?關節(?:置換)?", re.I)
+_NEW_ONE = rule(r"\b(?:TK[AR]|TH[AR]|TSA|RSA|UKA)\b|(?:total|bipolar|unipolar|partial|reverse)?\s*(?:total )?(?:(?:hip|knee|shoulder)\s+(?:joint\s+)?)?(?:hemi-?arthroplasty|arthroplasty|replacement)\b|\bbipolar (?:hip|hemi\w*|prosthesis)|(?<=s/p )bipolar(?! (?:I|II|disorder|affective))\b|人工(?:[膝髖肩]部?)?(?:全)?關節(?:置換)?", re.I)
 _JOINT_OF = (("knee", r"\bTK[AR]\b|\bUKA\b|knee|膝"), ("hip", r"\bTH[AR]\b|bipolar|unipolar|\bhip|femoral|femur|髖|股骨"), ("shoulder", r"\b[TR]SA\b|shoulder|humer|肩|肱"))
 
 
@@ -799,10 +800,10 @@ _BLED = (("edh", r"\bEDH\b|(?:epi|extra)dural (?:ha?ematoma|ha?emorrhage|bleedin
          ("sah", r"\b(?:tr?)?SAH\b|subarachnoid (?:ha?emorrhage|bleeding)|蜘蛛[網膜]*下腔出血"), ("ich", r"\bICH\b|intra-?(?:cerebral|cranial) (?:ha?emorrhage|ha?ematoma)|腦出血|顱內出血"),
          ("contusion", r"(?:cerebral|brain|frontal|temporal|parietal|occipital)(?:\s+(?:lobe|brain))?\s+contusion(?:al)?(?: ha?emorrhage)?|contusion of (?:the )?(?:brain|cerebrum)|contusional (?:ha?emorrhage|ICH)|腦挫傷"),
          ("dai", r"diffuse axonal injury|\bDAI\b"), ("tbi", r"\bTBI\b|traumatic brain injury|創傷性腦損傷|腦外傷"), ("concussion", r"(?<!cauda equina )(?<!post-)(?<!post )(?<!spinal cord )(?:cerebral )?concussion|腦震盪(?!後)"))
-_BY_ITSELF = re.compile(r"non-?traumatic|spontaneous|aneurysm|hypertensive|\bAVM\b|自發性|動脈瘤|高血壓性", re.I)
+_BY_ITSELF = rule(r"non-?traumatic|spontaneous|aneurysm|hypertensive|\bAVM\b|自發性|動脈瘤|高血壓性", re.I)
 
 
-_LEFT_BEHIND = re.compile(r"plegia|paresis|cognitive|aphasia|epilep|dysphagia|vegetative|偏癱|失語|認知|癲癇|吞嚥困難", re.I)
+_LEFT_BEHIND = rule(r"plegia|paresis|cognitive|aphasia|epilep|dysphagia|vegetative|偏癱|失語|認知|癲癇|吞嚥困難", re.I)
 
 
 def _in_the_head(clause: str, story: Story) -> Iterator[Broken]:
@@ -826,9 +827,9 @@ def _in_the_head(clause: str, story: Story) -> Iterator[Broken]:
                 yield _ends(clause, *_seven(stem), story, m.start(), m.end(), True, bool(_HEALED.search(clause)))
 
 
-_CORD = re.compile(r"\bSCI\b|spinal cord (?:injury|contusion|lesion|transection)|(?:central|anterior) cord syndrome|brown-?\s?s[eé]quard(?: syndrome)?|脊髓損傷|脊損|(?:brachial plexus|臂神經叢) ?(?:injury|損傷|受傷|avulsion)", re.I)
-_TIGHT = re.compile(r"compartment syndrome|腔室症候群|腔隙症候群", re.I)
-_LONG_AGO = re.compile(r"\bold\b|chronic|sequelae?\b|後遺症|陳舊|years? ago|年前|\bsince (?:19|20)\d\d|\b20\d\d\b", re.I)
+_CORD = rule(r"\bSCI\b|spinal cord (?:injury|contusion|lesion|transection)|(?:central|anterior) cord syndrome|brown-?\s?s[eé]quard(?: syndrome)?|脊髓損傷|脊損|(?:brachial plexus|臂神經叢) ?(?:injury|損傷|受傷|avulsion)", re.I)
+_TIGHT = rule(r"compartment syndrome|腔室症候群|腔隙症候群", re.I)
+_LONG_AGO = rule(r"\bold\b|chronic|sequelae?\b|後遺症|陳舊|years? ago|年前|\bsince (?:19|20)\d\d|\b20\d\d\b", re.I)
 
 
 def _in_the_cord(clause: str, story: Story) -> Iterator[Broken]:
@@ -884,30 +885,31 @@ def find(clause: str, story: Story = NOW) -> list[Broken]:
 
 
 # ── 整份病歷 ──────────────────────────────────────────────────────────
-_TRAUMA = re.compile(r"\bTA\b|car accident|traffic|collision|\bfell\b|\bfalling\b|\bfall(?:en)?\b(?!\s*(?:risk|prevention|asleep))|slipped|\bhit\b|injur(?:y|ed)|trauma(?!tic)|post-traumatic|twist|sprain|kicked|assault|crash|\bMVA\b|scooter|lifting|landed|車禍|跌|摔|撞|打(?:到|球|籃球|羽球|傷|架)|扭|外傷|墜|被(?:打|夾|砸|切)|夾到|砸|踢|意外|滑(?:倒|坐|落|了一)", re.I)
+_TRAUMA = rule(r"\bTA\b|car accident|traffic|collision|\bfell\b|\bfalling\b|\bfall(?:en)?\b(?!\s*(?:risk|prevention|asleep))|slipped|\bhit\b|injur(?:y|ed)|trauma(?!tic)|post-traumatic|twist|sprain|kicked|assault|crash|\bMVA\b|scooter|lifting|landed|車禍|跌|摔|撞|打(?:到|球|籃球|羽球|傷|架)|扭|外傷|墜|被(?:打|夾|砸|切)|夾到|砸|踢|意外|滑(?:倒|坐|落|了一)", re.I)
 _OPERATED = r"(?:ORIF|(?:hook |locking )?plate|\bLCP\b|\bIMN\b|PFNA?|\bCMN\b|\bDHS\b|\bIM nail|gamma nail|cephalomedullary|bipolar|K-?wires?|neurorrhaphy|STSG|FTSG|skin graft\w*|植皮|CRPP|CRIF|(?:internal |external )?fixation|\bIM ?N\b|nailing|\bTBW\b|pinning|plating|\bEF\b|\bop\b|operation|surgery|craniotomy|craniectomy|burr hole|ACLR|PCLR|reconstruction|repair(?:ed)?|\w*arthroplasty|vertebroplasty|kyphoplasty|fusion|evacuation|decompression|arthroscop\w*|screws?|手術|開刀|sutur(?:e|es|ed|ing)|stitch(?:es|ed)?|(?:short|long)?[- ]?(?:arm |leg )?cast(?:ing)?|splint(?:ing)?|closed reduction)"
-_FIXED = re.compile(rf"(?:\bs/p\b|status post|\bafter\b|\bpost\b)[^;；。\n]{{0,45}}?{_OPERATED}|{_OPERATED}\s*(?:done |performed )?(?:on |at |於 ?)?(?:20\d\d|\d{{1,2}}/\d|\d+\s*(?:weeks?|wks?|months?)\s*ago)|post-?op|\bPOD\s?#?\d|術後|開完刀", re.I)
-_MENDING = re.compile(r"(?-i:\bR/S\b)|(?:今[天日]|已)[^\n,，;；]{0,3}(?:移除|拆除|拿掉)[^\n,，;；]{0,3}(?:夾板|石膏)|(?:已|在|於)[^\n,，;；]{0,6}換藥\s*\d+\s*次|remove (?:the )?arch bars?|保守治療中|pendulum exercise|(?:sling|splint|brace|cast) \d+ more|stable vs\.? |graft (?:(?:well|good) )?tak(?:en|e)\b|(?:off|discontinue)[^\n;,]{0,20}(?:splint|brace|cast)|(?:stitch|suture|staple)(?:s|es)?\s*(?:removal|removed|off\b|out\b)|(?<!no )\bcallus|(?<!non-)(?<!non)(?<!mal)\bunion\b|remov\w* (?:of )?(?:the )?(?:stitch|suture|cast|splint|pin|k-?wire|wire|staple)|cast (?:off|in situ|removed)|in cast|ROM (?:exercise|training)|rehab|balance training|\bES\b|gait training|\bTENS\b|本體感覺|weight[- ]bearing|strengthening|healing|拆線|拆石膏|拔釘|復健|癒合中", re.I)
-_LONG_FIXED = re.compile(rf"\bs/p\b[^;；。\n]{{0,45}}?{_OPERATED}\s*[,，(（]?\s*(?:\d{{1,2}}|two|three)\+?\s*(?:wks?|weeks?|months?|M\b|週|周|個月)|(?:post-?op|術後)\s*(?:\d{{1,2}}|[一二兩三四五六])\+?\s*(?:wks?|weeks?|months?|M\b|週|周|個月)", re.I)
+_FIXED = rule(rf"(?:\bs/p\b|status post|\bafter\b|\bpost\b)[^;；。\n]{{0,45}}?{_OPERATED}|{_OPERATED}\s*(?:done |performed )?(?:on |at |於 ?)?(?:20\d\d|\d{{1,2}}/\d|\d+\s*(?:weeks?|wks?|months?)\s*ago)|post-?op|\bPOD\s?#?\d|術後|開完刀", re.I)
+_MENDING = rule(r"(?-i:\bR/S\b)|(?:今[天日]|已)[^\n,，;；]{0,3}(?:移除|拆除|拿掉)[^\n,，;；]{0,3}(?:夾板|石膏)|(?:已|在|於)[^\n,，;；]{0,6}換藥\s*\d+\s*次|remove (?:the )?arch bars?|保守治療中|pendulum exercise|(?:sling|splint|brace|cast) \d+ more|stable vs\.? |graft (?:(?:well|good) )?tak(?:en|e)\b|(?:off|discontinue)[^\n;,]{0,20}(?:splint|brace|cast)|(?:stitch|suture|staple)(?:s|es)?\s*(?:removal|removed|off\b|out\b)|(?<!no )\bcallus|(?<!non-)(?<!non)(?<!mal)\bunion\b|remov\w* (?:of )?(?:the )?(?:stitch|suture|cast|splint|pin|k-?wire|wire|staple)|cast (?:off|in situ|removed)|in cast|ROM (?:exercise|training)|rehab|balance training|\bES\b|gait training|\bTENS\b|本體感覺|weight[- ]bearing|strengthening|healing|拆線|拆石膏|拔釘|復健|癒合中", re.I)
+_LONG_FIXED = rule(rf"\bs/p\b[^;；。\n]{{0,45}}?{_OPERATED}\s*[,，(（]?\s*(?:\d{{1,2}}|two|three)\+?\s*(?:wks?|weeks?|months?|M\b|週|周|個月)|(?:post-?op|術後)\s*(?:\d{{1,2}}|[一二兩三四五六])\+?\s*(?:wks?|weeks?|months?|M\b|週|周|個月)", re.I)
 #: 「車禍後右胸痛 4 天」：兩個禮拜內受的傷
-_SORE_FOR_DAYS = re.compile(r"(?:車禍|跌倒|摔|撞|扭|滑倒|受傷)[^\n。]{0,20}[痛腫]\s*(?:了\s*)?(?:\d|1[0-4]|[一二兩三四五六七])\s*[天日](?!後)|\b(?:fell|fall|TA|hit|twist\w*|injur\w*|MVA)\b[^\n.]{0,40}\b(?:pain|swelling)\s*(?:for|x|\*)\s*(?:\d|1[0-4])\s*(?:days?|d\b)", re.I)
-_JUST_NOW = re.compile(r"\btoday\b|yesterday|this (?:morning|afternoon|evening|noon)|last night|tonight|just now|(?<!\d)(?:\d+(?:\.\d+)?|an?|one|half an?)\s*(?:hours?|hrs?|h|min(?:ute)?s?)\s*(?:ago|before)|(?<!\d)(?:[1-9]|1[0-4]|one|two|three)\s*days?\s*(?:ago|before)|剛|今[天早日晚晨]|昨|前天|(?<!\d)\d+\s*個?(?:小時|分鐘)前|(?<!\d)(?:\d|1[0-4]|[一二三四五六七])\s*[天日]前", re.I)
-_TREATING = re.compile(r"\badmi(?:t|ssion)|\barrange|emergen|\breduced\b|reduction|closed reduction|under sedation|splint|\bcast\b|\bsling\b|figure|buddy|ORIF|CRPP|CRIF|PFNA|\bop\b|operation|surgery|repair|fixation|debridement|elastic bandage|\bRICE\b|\bice\b|icing|\bICU\b|craniotomy|burr hole|vertebroplasty|kyphoplasty|\bTAT\b|"
+_SORE_FOR_DAYS = rule(r"(?:車禍|跌倒|摔|撞|扭|滑倒|受傷)[^\n。]{0,20}[痛腫]\s*(?:了\s*)?(?:\d|1[0-4]|[一二兩三四五六七])\s*[天日](?!後)|\b(?:fell|fall|TA|hit|twist\w*|injur\w*|MVA)\b[^\n.]{0,40}\b(?:pain|swelling)\s*(?:for|x|\*)\s*(?:\d|1[0-4])\s*(?:days?|d\b)", re.I)
+_JUST_NOW = rule(r"\btoday\b|yesterday|this (?:morning|afternoon|evening|noon)|last night|tonight|just now|(?<!\d)(?:\d+(?:\.\d+)?|an?|one|half an?)\s*(?:hours?|hrs?|h|min(?:ute)?s?)\s*(?:ago|before)|(?<!\d)(?:[1-9]|1[0-4]|one|two|three)\s*days?\s*(?:ago|before)|剛|今[天早日晚晨]|昨|前天|(?<!\d)\d+\s*個?(?:小時|分鐘)前|(?<!\d)(?:\d|1[0-4]|[一二三四五六七])\s*[天日]前", re.I)
+_TREATING = rule(r"\badmi(?:t|ssion)|\barrange|emergen|\breduced\b|reduction|closed reduction|under sedation|splint|\bcast\b|\bsling\b|figure|buddy|ORIF|CRPP|CRIF|PFNA|\bop\b|operation|surgery|repair|fixation|debridement|elastic bandage|\bRICE\b|\bice\b|icing|\bICU\b|craniotomy|burr hole|vertebroplasty|kyphoplasty|\bTAT\b|"
                        "住院|手術|石膏|固定|復位|副木|護木|冰敷|觀察|轉診", re.I)
 #: 「R/S today」說的是今天拆線，不是今天受傷
-_TAKEN_OUT_TODAY = re.compile(r"今[天日][^\n,，;；]{0,3}(?:移除|拆除|拿掉)[^\n,，;；]{0,3}(?:夾板|石膏)|(?:(?-i:\bR/S)|remov\w*(?: (?:of )?(?:the )?(?:stitch|suture|staple|K-?wire|pin|splint|cast|arch bar)\w*(?:\s*x ?\d)?(?:\s*(?:&|and|\+)\s*(?:splint|cast|pin)s?)?)?|(?:stitch|suture|staple)\w* (?:off|out)|拆線)[^\n;,，]{0,8}(?:\btoday\b|今[日天])|(?:\btoday\b|今[日天])\s*(?:(?-i:R/S)|拆線|(?:for )?(?:stitch|suture)\w* remov\w*)", re.I)
+_TAKEN_OUT_TODAY = rule(r"今[天日][^\n,，;；]{0,3}(?:移除|拆除|拿掉)[^\n,，;；]{0,3}(?:夾板|石膏)|(?:(?-i:\bR/S)|remov\w*(?: (?:of )?(?:the )?(?:stitch|suture|staple|K-?wire|pin|splint|cast|arch bar)\w*(?:\s*x ?\d)?(?:\s*(?:&|and|\+)\s*(?:splint|cast|pin)s?)?)?|(?:stitch|suture|staple)\w* (?:off|out)|拆線)[^\n;,，]{0,8}(?:\btoday\b|今[日天])|(?:\btoday\b|今[日天])\s*(?:(?-i:R/S)|拆線|(?:for )?(?:stitch|suture)\w* remov\w*)", re.I)
 _CUTS = r"(?:closed reduction|ORIF|CRPP|CRIF|(?:internal |external )?fixation|\bIM ?N\b|nailing|pinning|plating|\bop\b|operation|surgery|craniotomy|\bACLR\b|\bPCLR\b|reconstruction|repair|\w*arthroplasty|vertebroplasty|kyphoplasty|fusion|decompression|arthroscop\w*|手術|開刀)"
-_SOON = re.compile(rf"{_CUTS}[^\n;；。]{{0,50}}?(?:(?<![\d/])(\d{{1,2}})/(\d{{1,2}})(?![\d/])|next (?:week|month)|tomorrow|下週|下星期|下個?月|明[天日])|(?:\b(?:arrange|schedule|plan|admit|admission|await|waiting|prepare)\w*|安排|預計|排定|等待)[^\n;；。]{{0,30}}{_CUTS}", re.I)
-_HURT_ON = re.compile(r"(?:\bfell\b|\bfall\b|\bTA\b|\bcut\b|\bhit\b|injur\w+|twist\w*|sprain\w*|accident|crash|assault\w*|車禍|跌倒?|摔倒?|撞到?|扭到?|受傷|割到?)[^\n;；。]{0,18}?(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])|(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])\s*(?:\bfell\b|\bfall\b|\bTA\b|injur\w+|twist\w*|car |traffic|車禍|跌|摔|撞|扭|受傷|割)", re.I)
-_WEEKS = re.compile(r"(?<!\d)(\d+|[一二三四五六兩])\s*(weeks?|wks?|w|週|周|months?|mos?|m|個?月)\s*(?:ago|前|後)?(?![a-z])", re.I)
-_LOC_NO = re.compile(r"\b(?:no|without|denied|denies)\s+(?:initial\s+)?(?:LOC|ILOC|loss of consciousness)|LOC\s*[:：]?\s*(?:\(\s*-\s*\)|-(?!\d)|no\b|nil)|(?:無|沒有?|未)(?:明顯)?(?:昏迷|意識喪失|失去意識)", re.I)
-_LOC_YES = re.compile(r"\bI?LOC\b|loss of consciousness|昏迷|意識喪失|失去意識", re.I)
-_HOW_LONG = re.compile(r"(\d+(?:\.\d+)?)\s*(min|分|h|小時|秒|sec|s\b|day|天)", re.I)
-_NO_TRAUMA = re.compile(r"(?:\bno|without|denie[sd]|non-?)\s*(?:any |obvious |known |hx of |history of |recent |head )*(?:trauma|injury|fall|TA)\w*|(?:無|沒有?|否認)(?:明顯|明確)?的?(?:外傷|受傷|跌倒|撞到)", re.I)
-_BRITTLE = re.compile(r"osteoporo|骨質?疏鬆|骨鬆|T-?score\s*[:=]?\s*-\s*(?:2\.[5-9]|[3-9])", re.I)
-_NOT_BRITTLE = re.compile(r"(?:check(?: for)?|screen(?:ing)?(?: for)?|evaluate|exclude|survey)\s+(?:for )?osteoporo|(?:檢查|排除|篩檢)[^\n,，]{0,6}骨質?疏?鬆|(?:no|without|denied|not|r/o)\s+(?:known\s+|history of\s+)?osteoporo|(?:無|沒有|非)骨質?疏?鬆|osteoporosis\s*[:：]?\s*(?:\(\s*-\s*\)|-(?=\s*(?:[,;]|$))|(?:no|nil|denied|negative)\b)|骨質?疏?鬆症?\s*(?:\(\s*-\s*\)|[:：]\s*無)", re.I | re.M)
+_SOON = rule(rf"{_CUTS}[^\n;；。]{{0,50}}?(?:(?<![\d/])(\d{{1,2}})/(\d{{1,2}})(?![\d/])|next (?:week|month)|tomorrow|下週|下星期|下個?月|明[天日])|(?:\b(?:arrange|schedule|plan|admit|admission|await|waiting|prepare)\w*|安排|預計|排定|等待)[^\n;；。]{{0,30}}{_CUTS}", re.I)
+_HURT_ON = rule(r"(?:\bfell\b|\bfall\b|\bTA\b|\bcut\b|\bhit\b|injur\w+|twist\w*|sprain\w*|accident|crash|assault\w*|車禍|跌倒?|摔倒?|撞到?|扭到?|受傷|割到?)[^\n;；。]{0,18}?(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])|(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])\s*(?:\bfell\b|\bfall\b|\bTA\b|injur\w+|twist\w*|car |traffic|車禍|跌|摔|撞|扭|受傷|割)", re.I)
+_WEEKS = rule(r"(?<!\d)(\d+|[一二三四五六兩])\s*(weeks?|wks?|w|週|周|months?|mos?|m|個?月)\s*(?:ago|前|後)?(?![a-z])", re.I)
+_LOC_NO = rule(r"\b(?:no|without|denied|denies)\s+(?:initial\s+)?(?:LOC|ILOC|loss of consciousness)|LOC\s*[:：]?\s*(?:\(\s*-\s*\)|-(?!\d)|no\b|nil)|(?:無|沒有?|未)(?:明顯)?(?:昏迷|意識喪失|失去意識)", re.I)
+_LOC_YES = rule(r"\bI?LOC\b|loss of consciousness|昏迷|意識喪失|失去意識", re.I)
+_HOW_LONG = rule(r"(\d+(?:\.\d+)?)\s*(min|分|h|小時|秒|sec|s\b|day|天)", re.I)
+_NO_TRAUMA = rule(r"(?:\bno|without|denie[sd]|non-?)\s*(?:any |obvious |known |hx of |history of |recent |head )*(?:trauma|injury|fall|TA)\w*|(?:無|沒有?|否認)(?:明顯|明確)?的?(?:外傷|受傷|跌倒|撞到)", re.I)
+_BRITTLE = rule(r"osteoporo|骨質?疏鬆|骨鬆|T-?score\s*[:=]?\s*-\s*(?:2\.[5-9]|[3-9])", re.I)
+_NOT_BRITTLE = rule(r"(?:check(?: for)?|screen(?:ing)?(?: for)?|evaluate|exclude|survey)\s+(?:for )?osteoporo|(?:檢查|排除|篩檢)[^\n,，]{0,6}骨質?疏?鬆|(?:no|without|denied|not|r/o)\s+(?:known\s+|history of\s+)?osteoporo|(?:無|沒有|非)骨質?疏?鬆|osteoporosis\s*[:：]?\s*(?:\(\s*-\s*\)|-(?=\s*(?:[,;]|$))|(?:no|nil|denied|negative)\b)|骨質?疏?鬆症?\s*(?:\(\s*-\s*\)|[:：]\s*無)", re.I | re.M)
 
 
+@once
 def mending(text: str) -> bool:
     """寫了拆線、拆石膏、復健這類「正在恢復」的處置。"""
     return bool(_MENDING.search(text))
@@ -946,18 +948,18 @@ def _operation_ahead(text: str, today: date) -> tuple[bool, str]:
 _IN_DAYS = r"(?:(?:\d{1,2}(?:\s?[-~]\s?\d{1,2})?|one|two|[一二兩三四五六七八九十]+)\s*(?:天|日|個?禮拜|個?星期|週|周|days?|d\b|wks?\b|weeks?|w\b))"
 _UNSTITCHED = r"(?:(?<![A-Za-z/])R/S\b|(?:stitch|suture|staple)(?:s|es)?\s*(?:removal|removed|off\b|out\b)|remov\w* (?:of )?(?:the )?(?:stitch|suture|staple)\w*|拆線)"
 #: 「5 天後拆線」「R/S 1 week later」「2 weeks for stitches off」：剛縫好，以後才拆；「術後一週拆線」是現在拆
-STITCHES_LATER = re.compile(rf"(?<!術後)(?<!術後 )(?<!POD)(?<!POD )(?<!s/p )(?<!\d){_IN_DAYS}\s*(?:後|之後|later|for|再|內|to)?\s*(?:回診|return|come back|OPD)?\s*(?:for )?{_UNSTITCHED}|{_UNSTITCHED}\s*(?:in|after|at|on)?\s*(?:{_IN_DAYS}\s*(?:later|後)?|next (?:week|visit|time|OPD)|下次|下週)(?!\s*(?:ago|前|s/p))|{_UNSTITCHED}\s*on day \d{{1,2}}\b|(?:下次|下週|next (?:week|visit))[^,，;；。\n]{{0,6}}{_UNSTITCHED}", re.I)
-_OLD_INJURY = re.compile(r"[^,，;；。\n]*(?:\bold\b(?!\s*(?:man|woman|lady|male|female))|(?<!\d)(?:19\d\d|20[01]\d|202[0-5])(?![\d/-])|陳舊|舊傷)[^;；。\n,，]*", re.I)
+STITCHES_LATER = rule(rf"(?<!術後)(?<!術後 )(?<!POD)(?<!POD )(?<!s/p )(?<!\d){_IN_DAYS}\s*(?:後|之後|later|for|再|內|to)?\s*(?:回診|return|come back|OPD)?\s*(?:for )?{_UNSTITCHED}|{_UNSTITCHED}\s*(?:in|after|at|on)?\s*(?:{_IN_DAYS}\s*(?:later|後)?|next (?:week|visit|time|OPD)|下次|下週)(?!\s*(?:ago|前|s/p))|{_UNSTITCHED}\s*on day \d{{1,2}}\b|(?:下次|下週|next (?:week|visit))[^,，;；。\n]{{0,6}}{_UNSTITCHED}", re.I)
+_OLD_INJURY = rule(r"[^,，;；。\n]*(?:\bold\b(?!\s*(?:man|woman|lady|male|female))|(?<!\d)(?:19\d\d|20[01]\d|202[0-5])(?![\d/-])|陳舊|舊傷)[^;；。\n,，]*", re.I)
 
 
 #: 「Concussion without LOC, follow-up」「s/p VP, post-op follow up」
-_FOLLOWED = re.compile(r"(?:fracture|\bfx|sprain|strain|tear|rupture|dislocation|contusion|concussion|\b[SE]DH|laceration|骨折|扭傷)[^\n;]{0,40}\bfollow-?\s?up[ \t]*$", re.I | re.M)
+_FOLLOWED = rule(r"(?:fracture|\bfx|sprain|strain|tear|rupture|dislocation|contusion|concussion|\b[SE]DH|laceration|骨折|扭傷)[^\n;]{0,40}\bfollow-?\s?up[ \t]*$", re.I | re.M)
 #: 「2 週前鎖骨骨折，八字帶固定，疼痛減輕」「繼續 brace」：已經在恢復
-_KEPT_ON = re.compile(r"(?:繼續|續用|\bkeep\b|\bcontinue\b)\s*(?:the )?(?:\S+ ){0,3}(?:brace|cast|splint|sling|figure|石膏|護具|固定|八字)|(?:保守治療|固定)[^\n]{0,20}(?:減輕|改善|進步)|\bunder (?:cast|splint|brace)|(?:更換|換)[^\n]{0,10}(?:cast|splint|石膏)|打石膏後", re.I)
+_KEPT_ON = rule(r"(?:繼續|續用|\bkeep\b|\bcontinue\b)\s*(?:the )?(?:\S+ ){0,3}(?:brace|cast|splint|sling|figure|石膏|護具|固定|八字)|(?:保守治療|固定)[^\n]{0,20}(?:減輕|改善|進步)|\bunder (?:cast|splint|brace)|(?:更換|換)[^\n]{0,10}(?:cast|splint|石膏)|打石膏後", re.I)
 
 
 #: 「Colles fracture, right, cast 4 wks」：同一行寫已經固定了幾週
-_CAST_FOR = re.compile(r"(?:fracture|\bfx|骨折)[^\n]{0,40}[,，]\s*(?:s/p |on |under |in )?(?:(?:short|long)[- ]?arm |SAC |LAC )?(?:cast|splint|sling|brace|石膏)\s*(?:for |x ?)?[2-9]\s*(?:wks?|weeks?|w|[週周])(?![a-z\d])(?!\s*[-~])", re.I)
+_CAST_FOR = rule(r"(?:fracture|\bfx|骨折)[^\n]{0,40}[,，]\s*(?:s/p |on |under |in )?(?:(?:short|long)[- ]?arm |SAC |LAC )?(?:cast|splint|sling|brace|石膏)\s*(?:for |x ?)?[2-9]\s*(?:wks?|weeks?|w|[週周])(?![a-z\d])(?!\s*[-~])", re.I)
 
 
 def _visit(history: str, signs: str, plan: str, today: date, emergency: bool) -> str:

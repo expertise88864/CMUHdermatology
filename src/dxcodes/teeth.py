@@ -8,16 +8,17 @@ import re
 from collections.abc import Callable
 
 from . import clinics
+from .quick import change, rule
 
 #: 出現這些字才當成牙科的病歷
-DENTAL = re.compile(r"pulp(?:itis|otomy|ectomy)|\bcaries\b|\bRCT\b|#\s?[1-8][1-8]\b|\bcrown\b|牙|denture|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|\bRAS\b|orthodon|矯正|\bECC\b(?=\s*(?:$|[,，;；(（]|with|multiple))|diastema|\bTM[JD]\b|\bOKC\b|補綴|贋復|white spot|\benamel\b|(?<!cochlear )\bimplant\b|\bdeciduous\b|\bendo-?perio|perio-?endo|\bPPD\s*\d|\bBOP\b", re.I | re.M)
+DENTAL = rule(r"pulp(?:itis|otomy|ectomy)|\bcaries\b|\bRCT\b|#\s?[1-8][1-8]\b|\bcrown\b|牙|denture|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|\bRAS\b|orthodon|矯正|\bECC\b(?=\s*(?:$|[,，;；(（]|with|multiple))|diastema|\bTM[JD]\b|\bOKC\b|補綴|贋復|white spot|\benamel\b|(?<!cochlear )\bimplant\b|\bdeciduous\b|\bendo-?perio|perio-?endo|\bPPD\s*\d|\bBOP\b", re.I | re.M)
 #: 別科的一行裡要有這些字，才換那一行；縮寫別科另有意思（CAP 肺炎、RAS 腎動脈狹窄、骨科的 implant、ortho），不換
-_CLEARLY = re.compile(r"pulpitis|\bcaries\b|\bRCT\b(?=\s*#?\s?[1-8][1-8]\b)|牙|\bdentures?\b|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|pericoron", re.I)
+_CLEARLY = rule(r"pulpitis|\bcaries\b|\bRCT\b(?=\s*#?\s?[1-8][1-8]\b)|牙|\bdentures?\b|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|pericoron", re.I)
 _DENTISTS_SAY = frozenset({r"\bSSC\b", r"\bCAP\b", r"\bECC\b|early childhood caries", r"\bRAS\b", r"\bOKC\b"})
 _TEETH = r"#?\s?[1-8][1-8](?:(?:\s*[,，、&+]\s*|\s+)(?:#\s?)?[1-8][1-8]\b)*"
 _LAST = r"(?=[\s,，;；。)）]|#|$)"
 
-_WORDS = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
+_WORDS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"\bSSC\b", "crown", 0), (r"\bCAP\b", "chronic apical periodontitis", 0), (r"\bECC\b|early childhood caries", "dental caries", 0), (r"\bRAS\b", "aphthous ulcer", 0), (r"\bOKC\b", "odontogenic keratocyst", 0),
     (r"復發性口瘡性?潰瘍|口瘡性潰瘍", "aphthous ulcer", 0), (r"褥瘡性潰瘍", "denture sore", 0),
     (rf"\s*[(（]\s*{_TEETH}[^()（）\n]{{0,12}}[)）]", "", 0),                                                       # 「localized (#16 26 36), severe」：哪幾顆不影響代碼
@@ -60,20 +61,20 @@ def tidied(text: str, dentist: bool) -> str:
     lines = text.split("\n")
     for n, line in enumerate(lines):
         if _CLEARLY.search(line):
-            for pattern, new in _WORDS:
-                if pattern.pattern not in _DENTISTS_SAY:
-                    line = pattern.sub(new, line)
-            lines[n] = line
+            lines[n] = change(_NOT_ONLY_DENTISTS, line)
     return "\n".join(lines)
 
 
+_NOT_ONLY_DENTISTS = tuple(row for row in _WORDS if row[0].pattern not in _DENTISTS_SAY)
+
+
 # ── 整份病歷 ──
-_NO_PULP = re.compile(r"\bno (?:pulp|dentin)\w*[^\n,，;；]*|(?:pulp|牙髓)\s*(?:is |was )?(?:not (?:involved|exposed)|free|未暴露|沒有暴露)", re.I)
-_DECAYED = re.compile(r"caries|carious|decay|齲|蛀", re.I)
-_DEPTH = (("3", re.compile(r"(?:caries|decay|蛀|齲)[^\n;；]{0,24}(?:\binto (?:the )?pulp|\bpulp(?: exposure| exposed| involve\w*)|及牙髓|到牙髓)|(?:with|and) pulp(?:al)? (?:exposure|involvement)|pulp exposed", re.I)),
-          ("2", re.compile(r"\bdentin\w*|象牙質|牙本質|approach\w* (?:the )?pulp|near (?:the )?pulp|近(?:牙)?髓|\bdeep\b|深(?:部|層)?(?:蛀|齲)|DEJ", re.I)), ("1", re.compile(r"\benamel\b|琺瑯質|white spot|incipient|初期", re.I)))
-_FACE = (("5", re.compile(r"\bbuccal pits?\b|\bocclusal\b|\bpits?\b|\bfissures?\b|咬合面|溝隙|(?<![A-Za-z])O\b(?!\w)", re.I)),
-         ("6", re.compile(r"\b(?:proximal|interproximal|mesial|distal|buccal|lingual|labial|palatal|cervical|smooth)\b|鄰接面|平滑面|牙頸|(?<![A-Za-z])(?:M|D|B|MO|DO|MOD|OD|OM|DL|ML|MB|DB)\b(?= )", re.I)))
+_NO_PULP = rule(r"\bno (?:pulp|dentin)\w*[^\n,，;；]*|(?:pulp|牙髓)\s*(?:is |was )?(?:not (?:involved|exposed)|free|未暴露|沒有暴露)", re.I)
+_DECAYED = rule(r"caries|carious|decay|齲|蛀", re.I)
+_DEPTH = (("3", rule(r"(?:caries|decay|蛀|齲)[^\n;；]{0,24}(?:\binto (?:the )?pulp|\bpulp(?: exposure| exposed| involve\w*)|及牙髓|到牙髓)|(?:with|and) pulp(?:al)? (?:exposure|involvement)|pulp exposed", re.I)),
+          ("2", rule(r"\bdentin\w*|象牙質|牙本質|approach\w* (?:the )?pulp|near (?:the )?pulp|近(?:牙)?髓|\bdeep\b|深(?:部|層)?(?:蛀|齲)|DEJ", re.I)), ("1", rule(r"\benamel\b|琺瑯質|white spot|incipient|初期", re.I)))
+_FACE = (("5", rule(r"\bbuccal pits?\b|\bocclusal\b|\bpits?\b|\bfissures?\b|咬合面|溝隙|(?<![A-Za-z])O\b(?!\w)", re.I)),
+         ("6", rule(r"\b(?:proximal|interproximal|mesial|distal|buccal|lingual|labial|palatal|cervical|smooth)\b|鄰接面|平滑面|牙頸|(?<![A-Za-z])(?:M|D|B|MO|DO|MOD|OD|OM|DL|ML|MB|DB)\b(?= )", re.I)))
 
 
 def _kind(piece: str) -> str:

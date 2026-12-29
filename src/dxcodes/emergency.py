@@ -8,6 +8,7 @@ import re
 from collections.abc import Iterator
 
 from .fractures import _ends, Broken, Story, _around, _dotted, _seven, _sides_in
+from .quick import rule
 
 # ── 中毒 ──────────────────────────────────────────────────────────────
 #: 「*」的地方填是不是故意的。藥名照官方藥物與化學物質表的分類。
@@ -27,10 +28,10 @@ _POISONS: tuple[tuple[str, str], ...] = (
     ("T511X*", r"methanol|甲醇"), ("T510X*", r"ethanol(?= (?:poison))"), ("T620X*", r"mushrooms?|毒菇|香菇中毒"), ("T611*X", r"scombroid"), ("T610*X", r"ciguatera"), ("T6177*", r"puffer ?fish|tetrodotoxin|河豚"),
     ("T550X*", r"soaps?|detergents?|清潔劑|洗碗精"), ("T5091*", r"(?:multiple|mixed|poly) ?-?drugs?|多種藥物"), ("T5090*", r"drugs?|medic(?:ation|ine)s?|pills?|unknown substance|藥物|藥|安眠藥"),
 )
-_TOOK = re.compile(r"\bover-?dos(?:e|age|ing)\b|\bOD\b(?= of )|\bintoxicat(?:ion|ed)|\bpoisoning\b|\bingestion\b|\btoxicity\b|中毒|過量|誤[食服]|吞[食服藥]|喝農藥|服毒", re.I)
-_ON_PURPOSE = re.compile(r"suicid|self[- ]?harm|self[- ]?inflict|intentional(?<!un)|自殺|自傷|輕生|尋短|燒炭", re.I)
-_NOT_ON_PURPOSE = re.compile(r"accident(?:al|ally)|un-?intentional|by mistake|誤[食服喝]|不慎|不小心|意外", re.I)
-_CANNOT_TELL = re.compile(r"undetermined|intent unknown|unknown intent|無法判定", re.I)
+_TOOK = rule(r"\bover-?dos(?:e|age|ing)\b|\bOD\b(?= of )|\bintoxicat(?:ion|ed)|\bpoisoning\b|\bingestion\b|\btoxicity\b|中毒|過量|誤[食服]|吞[食服藥]|喝農藥|服毒", re.I)
+_ON_PURPOSE = rule(r"suicid|self[- ]?harm|self[- ]?inflict|intentional(?<!un)|自殺|自傷|輕生|尋短|燒炭", re.I)
+_NOT_ON_PURPOSE = rule(r"accident(?:al|ally)|un-?intentional|by mistake|誤[食服喝]|不慎|不小心|意外", re.I)
+_CANNOT_TELL = rule(r"undetermined|intent unknown|unknown intent|無法判定", re.I)
 
 
 def _why(clause: str, story: Story) -> str:
@@ -54,10 +55,10 @@ def _poisoned(clause: str, story: Story) -> Iterator[Broken]:
 
 # ── 異物 ──────────────────────────────────────────────────────────────
 _FISH = r"fish ?-?bones?|bones?|meat|food(?: bolus| impaction)?|seeds?|魚[刺骨]|骨頭|肉塊|食物"
-_BODY = re.compile(rf"foreign (?:body|object)|\b(?:insects?|bugs?|cockroach|ants?|moths?) in\b|[小昆飛]蟲|蟑螂|\bFB\b|異物|{_FISH}|\bcoins?\b|硬幣|button batter(?:y|ies)|鈕扣電池", re.I)
+_BODY = rule(rf"foreign (?:body|object)|\b(?:insects?|bugs?|cockroach|ants?|moths?) in\b|[小昆飛]蟲|蟑螂|\bFB\b|異物|{_FISH}|\bcoins?\b|硬幣|button batter(?:y|ies)|鈕扣電池", re.I)
 _STUCK = (("T172", r"throat|pharyn\w*|tonsil\w*|vallecula|pyriform\w*|喉嚨|咽|扁桃腺|喉"), ("T181", r"esophag\w*|食道"), ("T182", r"stomach|gastric|胃"), ("T171", r"\bnos(?:e|tril)\w*|nasal|鼻"), ("T16", r"\bears?\b|ear canal|\bEAC\b|耳"),
           ("T150", r"corneal?|角膜"), ("T151", r"conjunctiv\w*|結膜"), ("T159", r"\beyes?\b|眼"))
-_CAME_OUT = re.compile(r"sensation|\bfeel(?:s|ing)?\b|感|suspect|疑似|not (?:seen|found)|no (?:FB|foreign)", re.I)
+_CAME_OUT = rule(r"sensation|\bfeel(?:s|ing)?\b|感|suspect|疑似|not (?:seen|found)|no (?:FB|foreign)", re.I)
 
 
 def _stuck(clause: str) -> Iterator[Broken]:
@@ -92,17 +93,17 @@ _PLAIN: tuple[tuple[str, str], ...] = (
     ("T59811", r"(?:smoke )?inhalation injury|smoke inhalation|濃煙嗆傷|吸入性(?:嗆傷|灼傷)"), ("T8484", r"(?:implant|hardware|plate|screw) (?:irritation|pain)|painful (?:implant|hardware|plate)"), ("T8509", r"(?:V-?P|ventriculo-?peritoneal|\bVA|LP) shunt (?:malfunction|dysfunction|obstruction)|shunt malfunction|引流管阻塞"),
     ("S36039", r"splenic laceration|spleen laceration|laceration of (?:the )?spleen|脾臟撕裂"), ("S36113", r"(?:liver|hepatic) laceration|laceration of (?:the )?liver|肝臟?撕裂"),
 )
-_HEAD = re.compile(r"(?:minor |mild |closed |blunt )?head (?:injury|trauma)|頭部(?:外傷|鈍傷|損傷|受傷)|頭部挫傷(?=後)", re.I)
-_LEAFLET = re.compile(r"\s*(?:sheet|instruction|education|precaution|advice|leaflet|衛教|單張|須知|注意事項)", re.I)
+_HEAD = rule(r"(?:minor |mild |closed |blunt )?head (?:injury|trauma)|頭部(?:外傷|鈍傷|損傷|受傷)|頭部挫傷(?=後)", re.I)
+_LEAFLET = rule(r"\s*(?:sheet|instruction|education|precaution|advice|leaflet|衛教|單張|須知|注意事項)", re.I)
 #: 過敏性休克是吃了什麼
-_ALLERGIC = re.compile(r"anaphyla(?:xis|ctic (?:shock|reaction))|過敏性休克", re.I)
+_ALLERGIC = rule(r"anaphyla(?:xis|ctic (?:shock|reaction))|過敏性休克", re.I)
 _ATE = (("T7801", r"peanuts?|花生"), ("T7802", r"shrimps?|crabs?|shellfish|lobsters?|clams?|蝦|蟹|貝"), ("T7803", r"\bfish|魚"), ("T7805", r"nuts?\b|堅果"), ("T7807", r"milk|牛奶"), ("T7808", r"eggs?|蛋"), ("T7800", r"food|食物"))
-_EYES = re.compile(r"(?:chemical|alkali|acid) (?:injury|burn)s?[^,;]{0,12}\beyes?\b|(?:ocular|eye) chemical (?:injury|burn)|(?:cornea\w*|eye) (?:chemical )?corrosion|眼[^,;，；]{0,4}化學(?:性)?(?:灼傷|傷害)|化學(?:性)?(?:灼傷|傷害)[^,;，；]{0,4}眼", re.I)
+_EYES = rule(r"(?:chemical|alkali|acid) (?:injury|burn)s?[^,;]{0,12}\beyes?\b|(?:ocular|eye) chemical (?:injury|burn)|(?:cornea\w*|eye) (?:chemical )?corrosion|眼[^,;，；]{0,4}化學(?:性)?(?:灼傷|傷害)|化學(?:性)?(?:灼傷|傷害)[^,;，；]{0,4}眼", re.I)
 
 
-_BLACK = re.compile(r"(?:eyeball|globe|ocular|eye) contusion|contusion of[^,;]{0,12}(?:eyeball|globe|eye)\b|眼球(?:挫傷|鈍挫傷)|眼睛挫傷", re.I)
-_TOOTH_OUT = re.compile(r"#\s?\d\d(?:\s*[,、/]\s*#?\d\d)*\s*(?:avulsion|avulsed|luxation|subluxation|脫落|脫位)|(?:tooth|teeth|dental|incisors?) (?:avulsion|luxation|subluxation)|avuls(?:ed|ion of) (?:tooth|teeth|#\s?\d\d)|牙齒(?:撞掉|脫落|脫位)", re.I)
-_CORNEA = re.compile(r"corneal? abrasion|角膜(?:擦傷|破皮)", re.I)
+_BLACK = rule(r"(?:eyeball|globe|ocular|eye) contusion|contusion of[^,;]{0,12}(?:eyeball|globe|eye)\b|眼球(?:挫傷|鈍挫傷)|眼睛挫傷", re.I)
+_TOOTH_OUT = rule(r"#\s?\d\d(?:\s*[,、/]\s*#?\d\d)*\s*(?:avulsion|avulsed|luxation|subluxation|脫落|脫位)|(?:tooth|teeth|dental|incisors?) (?:avulsion|luxation|subluxation)|avuls(?:ed|ion of) (?:tooth|teeth|#\s?\d\d)|牙齒(?:撞掉|脫落|脫位)", re.I)
+_CORNEA = rule(r"corneal? abrasion|角膜(?:擦傷|破皮)", re.I)
 
 
 def _eyes(clause: str) -> tuple[str, ...]:
@@ -163,9 +164,9 @@ _SYMPTOMS: tuple[tuple[str, str], ...] = (
     ("R40.20", r"coma|昏迷"), ("R57.9", r"shock|休克"), ("R73.9", r"hyperglycemia|高血糖"), ("G83.9", r"paralysis"), ("R20.2", r"(?:hand |foot |limb |leg )?numbness|paresthesia|手麻|腳麻|麻木"),
     ("R41.82", r"altered mental status|\bAMS\b|conscious(?:ness)? (?:change|disturbance)|意識(?:改變|障礙|不清|變化|混亂)"), ("R53.83", r"fatigue|tiredness|疲倦|倦怠|容易累"), ("R53.1", r"(?:general(?:ized)? )?weakness|全身無力"), ("R05.9", r"cough|咳嗽"), ("R06.6", r"hiccups?|打嗝"), ("R45.851", r"suicidal ideation|自殺意念"),
 )
-_HEAD_WORDS = re.compile(r"^\s*(?:(?:imp(?:ression)?|A|Dx|diagnosis|assessment|診斷)\s*[:：]\s*)?(?:[#*•-]|\(?\d{1,2}[.)、:：])?\s*(?:acute|new(?:[- ]onset)?|sudden(?:[- ]onset)?|severe|recurrent|intermittent|persistent|急性)?\s*", re.I)
+_HEAD_WORDS = rule(r"^\s*(?:(?:imp(?:ression)?|A|Dx|diagnosis|assessment|診斷)\s*[:：]\s*)?(?:[#*•-]|\(?\d{1,2}[.)、:：])?\s*(?:acute|new(?:[- ]onset)?|sudden(?:[- ]onset)?|severe|recurrent|intermittent|persistent|急性)?\s*", re.I)
 #: 症狀後面可以接的話。逗號、分號自己算一項，寫到底的（`.*`）只放最後：每一種寫法只有一種拆法（所以 cause、unknown 各算一項），句子再長也不會卡住。
-_TAIL_WORDS = re.compile(
+_TAIL_WORDS = rule(
     r"(?<!\s)\s*(?!\s)(?:(?:[(（:-]\s*|\s+)?(?:cause|(?:of )?unknown(?: origin)?|undetermined|nature\??|to be (?:determined|evaluated)|under (?:evaluation|investigation)|for evaluation"
     r"|\d+ ?個?[天日週月年]|\d+ ?(?:days?|hours?|hrs?|weeks?)|原因(?:不明|待查)|待查)[)）]?|[.。,，;；])*"
     r"(?:(?:[(（:-]\s*|\s+)?(?:etiology\b|suspect\w*\b\W*\w|(?:r/o|rule out)\b\W*\w|favor\b|related to\b|(?!(?:to|has|have|had|been|be|is|are|was|were|already|now|not|less|excluded|ruled|unlikely)\b)\w[\w /,-]{0,39}?\s(?:excluded|ruled out|unlikely)\b|疑似?\W*\w).*)?\s*$", re.I)
@@ -210,7 +211,7 @@ _ACHE_CODES = {code for stem, none, _where in _PAIN_AT for one in (stem, _WATER_
 
 
 #: 後面寫的是症狀自己被排除、還在懷疑：「syncope, ruled out」「chest pain, r/o」
-_ITSELF = re.compile(r"[\s,，;(（:-]*(?:(?:to|has|have|had|been|be|is|are|was|were|already|now)\s+)*(?:(?:ruled out|excluded|(?:unlikely|less likely)|denied)\b(?:\s+(?:by|on|after|with)\b.*)?|(?:r/o|rule out)\b|已?排除)\W*$", re.I)
+_ITSELF = rule(r"[\s,，;(（:-]*(?:(?:to|has|have|had|been|be|is|are|was|were|already|now)\s+)*(?:(?:ruled out|excluded|(?:unlikely|less likely)|denied)\b(?:\s+(?:by|on|after|with)\b.*)?|(?:r/o|rule out)\b|已?排除)\W*$", re.I)
 
 
 def symptoms(clause: str) -> tuple[str, ...]:
@@ -228,8 +229,8 @@ def explained(clause: str) -> bool:
 
 
 #: 交代病人的話；前面那一項只是懷疑（「syncope, suspected」）
-_TOLD_TO = re.compile(r"\W*(?:\d+[.)、]\s*)?(?:P\s*[:：]\s*)?(?:(?:please |pls )?(?:watch|observe|monitor|beware|warn\w*|return|RTC|come back|recheck)\b(?! (?:room|unit))|if\b|in case\b|SE\s*[:：]|side effects?|若|如[果有]?|注意|留意|觀察|小心)", re.I)
-_IN_DOUBT = re.compile(r"\W*(?:suspect(?:ed)?|susp\.?|probable|possible|likely|疑似?|懷疑)\W*", re.I)
+_TOLD_TO = rule(r"\W*(?:\d+[.)、]\s*)?(?:P\s*[:：]\s*)?(?:(?:please |pls )?(?:watch|observe|monitor|beware|warn\w*|return|RTC|come back|recheck)\b(?! (?:room|unit))|if\b|in case\b|SE\s*[:：]|side effects?|若|如[果有]?|注意|留意|觀察|小心)", re.I)
+_IN_DOUBT = rule(r"\W*(?:suspect(?:ed)?|susp\.?|probable|possible|likely|疑似?|懷疑)\W*", re.I)
 
 
 def among(clause: str) -> list[tuple[str, str]]:

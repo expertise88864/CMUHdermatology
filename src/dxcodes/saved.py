@@ -81,10 +81,14 @@ def _part(path: str, name: str, key: str) -> dict[str, Any]:
     return _Loader(io.BytesIO(zlib.decompress(raw))).load()
 
 
+def _for_search(book: Book) -> dict[str, Any]:
+    return {name: vars(book)[name] for name in Book.FOR_SEARCH}
+
+
 def _save(path: str, key: str, reader: dict[str, Any], book: Book) -> None:
-    whole = vars(book)
+    whole = {name: value for name, value in vars(book).items() if name != "_terms"}          # 只是用來做 `terms` 的，做好就不用再存一份
     parts = {_READER: reader, _BOOK: {name: value for name, value in whole.items() if name not in Book.FOR_SEARCH},
-             _SEARCH: {name: whole[name] for name in Book.FOR_SEARCH}}
+             _SEARCH: _for_search(book)}
     packed = {name: zlib.compress(pickle.dumps(part, 5), 1) for name, part in parts.items()}       # 74 → 15 MB，讀回多不到 0.05 秒
     where, start = {}, 0
     for name, raw in packed.items():
@@ -105,11 +109,10 @@ def _save(path: str, key: str, reader: dict[str, Any], book: Book) -> None:
 def _fresh(path: str, key: str) -> tuple[Reader, Book]:
     book = Book()
     reader = Reader(book)
-    state = dict(vars(reader))
     book.prepare()
     if key:
         try:
-            _save(path, key, state, book)
+            _save(path, key, vars(reader), book)
         except Exception:                       # 磁碟滿了、沒有權限、另一支程式正在用：下次再存
             logging.warning("[診斷碼] 整理好的資料沒有存成檔案", exc_info=True)
     root.cache_clear()                          # 整理時記住的十幾萬個字，之後用不到這麼多
@@ -140,8 +143,7 @@ def book(folder: str) -> Book:
 
     def later() -> dict[str, Any]:
         if (tables := _load(path, _SEARCH, key)) is None:
-            whole = _fresh(path, key)[1]
-            return {name: vars(whole)[name] for name in Book.FOR_SEARCH}
+            return _for_search(_fresh(path, key)[1])
         return tables
 
     made.later = later

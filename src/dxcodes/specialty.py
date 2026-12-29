@@ -6,11 +6,11 @@
 """
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from functools import lru_cache
 
 from . import catalog, general
+from .quick import rule
 
 GENERAL, SKIN = "通用", "皮膚科"
 _SECTIONS = tuple(section for section in general.CHAPTER[1] if section.name not in ("骨折與外傷", "症狀", "檢查與狀態"))
@@ -23,7 +23,7 @@ DEFAULT = (GENERAL, SKIN)
 SKIN_CODES = (r"[@L]|A18\.4|A31\.1|A30|A38\.9|A46|A5[1-7]|A6[034]|A69\.20|A75\.3|B0[0-9]|B3[5-7]|B4[23]|B47\.9|B55\.1|B76\.9|B8[5-8]|C4[346A]|C79\.2|C82\.60|C84|C86\.[36]|C88\.4|C96\.6|D0[34]|D07\.4|D17|D18\.[01]|D2[23]|D21\.9|D36\.10|D47\.01|D49\.2|"
               r"D69\.[02]|D72\.12|D76\.3|D84\.1|D86\.3|E11\.62|E70\.3|E75\.5|E80\.[01]|E83\.2|E85\.4|F22|F42\.4|F45\.22|F63\.3|H01|H02\.60|H61\.0|I73\.0|I73\.81|I78\.1|I83|I87\.2|I89\.0|K12\.0|K13\.[02]|K14\.[136]|M30\.3|M31\.0|M35\.[24]|M72\.6|M79\.3|N48\.[01]|N76\.2|N90\.[34]|"
               r"O26\.[48]|Q1[78]|Q8[0-5]|R23\.[13]|R61|T69\.1|T78\.3")
-_SKIN = re.compile(SKIN_CODES)
+_SKIN = rule(SKIN_CODES)
 _OURS = frozenset(code for codes in catalog.SHORT.values() for code in codes) - frozenset(general.COMMON) - {"C90.00", "E11.21", "J91.0", "K40.90"}
 
 #: 病歷上通常不是診斷的縮寫（檢查、單位、部位、用藥、醫囑）：讀病歷時不認，快查還是找得到

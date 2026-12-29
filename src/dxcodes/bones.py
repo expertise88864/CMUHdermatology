@@ -10,10 +10,11 @@ from collections.abc import Iterable, Mapping
 from . import emergency, phrases
 from .book import Book, visit
 from .fractures import _levels
+from .quick import rule
 
 # ── 第幾節 ────────────────────────────────────────────────────────────
-_REGION = re.compile(r",? ?(?:at |in )?\b((?:occipito-atlanto-axial|high cervical|mid-cervical|cervicothoracic|thoracolumbar|lumbosacral|sacral and sacrococcygeal|unspecified cervical|cervical|thoracic|lumbar) region(?:, unspecified level)?|C\d-C\d level|(?:unspecified site|site unspecified))", re.I)
-_LEVELS = re.compile(r"(?<![A-Za-z0-9])[CTL]\s?-?\d{1,2}(?:\s*(?:[-/~,、&+]|and)\s*[CTLS]?\s?-?\d{1,2})*(?![\d.])|第?[一二三四五1-5]腰椎|第?[一二三四五六七八九十1-9]{1,2}胸椎", re.I)
+_REGION = rule(r",? ?(?:at |in )?\b((?:occipito-atlanto-axial|high cervical|mid-cervical|cervicothoracic|thoracolumbar|lumbosacral|sacral and sacrococcygeal|unspecified cervical|cervical|thoracic|lumbar) region(?:, unspecified level)?|C\d-C\d level|(?:unspecified site|site unspecified))", re.I)
+_LEVELS = rule(r"(?<![A-Za-z0-9])[CTL]\s?-?\d{1,2}(?:\s*(?:[-/~,、&+]|and)\s*[CTLS]?\s?-?\d{1,2})*(?![\d.])|第?[一二三四五1-5]腰椎|第?[一二三四五六七八九十1-9]{1,2}胸椎", re.I)
 _SAID = (("cervical", r"\bcervical\b|\bC[- ]?spine\b|\bneck\b|頸椎?"), ("cervicothoracic", r"cervico-?thoracic"), ("thoracolumbar", r"thoraco-?lumbar|\bTL spine|胸腰椎"), ("thoracic", r"\bthoracic\b|\bT[- ]?spine\b|胸椎"),
          ("lumbosacral", r"lumbo-?sacral|\bLS spine|腰薦椎"), ("lumbar", r"\blumbar\b|\bL[- ]?spine\b|腰椎?"))
 
@@ -70,8 +71,8 @@ class Spine:
 
 
 # ── 兩個寫在一起的 ────────────────────────────────────────────────────
-_CLAUDICATION = re.compile(r"neurogenic (?:intermittent )?claudication|\bNIC\b|神經性(?:間歇性)?跛行|間歇性跛行", re.I)
-_NO = re.compile(r"\b(?:no|without|denied|denies|not|r/o)\b[^,;，；]{0,25}$|(?:無|沒有|否認)[^,;，；]{0,6}$", re.I)
+_CLAUDICATION = rule(r"neurogenic (?:intermittent )?claudication|\bNIC\b|神經性(?:間歇性)?跛行|間歇性跛行", re.I)
+_NO = rule(r"\b(?:no|without|denied|denies|not|r/o)\b[^,;，；]{0,25}$|(?:無|沒有|否認)[^,;，；]{0,6}$", re.I)
 
 
 def affirmed(pattern: re.Pattern[str], clause: str) -> bool:
@@ -109,14 +110,14 @@ def joined(codes: Iterable[str], names: Mapping[str, str]) -> dict[str, tuple[st
 
 # ── 細節 ──────────────────────────────────────────────────────────────
 _ARTERY = (("I60.2", r"\bA-?com|anterior communicating|\bACoA\b"), ("I60.3", r"\bP-?com|posterior communicating|\bPCoA\b"), ("I60.4", r"\bbasilar"), ("I60.5", r"vertebral arter|\bVA\b|\bPICA\b"), ("I60.1", r"\bMCA\b|middle cerebral"), ("I60.0", r"\bICA\b|carotid"))
-_INSIDE = re.compile(r"cerebral|cranial|brain|frontal|parietal|temporal|occipital|convexity|falx|falcine|sphenoid|parasagittal|\bCPA?\b|cerebello|olfactory|sella|tentori|petrocliv|foramen magnum|腦|顱", re.I)
+_INSIDE = rule(r"cerebral|cranial|brain|frontal|parietal|temporal|occipital|convexity|falx|falcine|sphenoid|parasagittal|\bCPA?\b|cerebello|olfactory|sella|tentori|petrocliv|foramen magnum|腦|顱", re.I)
 
 
 #: 哪個關節 → 退化性關節炎：沒寫、創傷後、續發、原發
 _WORN_JOINT = ((r"\bknees?\b|膝", "M17.9", "M17.30", "M17.5", "M17.10"), (r"\bhips?\b|髖", "M16.9", "M16.50", "M16.7", "M16.10"), (r"\bshoulders?\b|肩", "M19.019", "M19.119", "M19.219", "M19.019"), (r"\belbows?\b|肘", "M19.029", "M19.129", "M19.229", "M19.029"),
                (r"\bwrists?\b|腕", "M19.039", "M19.139", "M19.239", "M19.039"), (r"\bankles?\b|踝", "M19.079", "M19.179", "M19.279", "M19.079"))
 #: 官方第六碼都照同一個順序分部位的病：骨髓炎、腱鞘囊腫、關節攣縮、僵直
-_AFTER_INJURY = re.compile(r"post-?\s?traumatic|after (?:trauma|fracture)|創傷(?:性|後)", re.I)
+_AFTER_INJURY = rule(r"post-?\s?traumatic|after (?:trauma|fracture)|創傷(?:性|後)", re.I)
 _POST_TRAUMATIC = {"M16.1": "M16.5", "M16.0": "M16.4", "M17.1": "M17.3", "M17.0": "M17.2", "M18.1": "M18.3", "M18.0": "M18.2", "M19.0": "M19.1", "M19.9": "M19.9"}
 _VESSELS = (("1", r"\barms?\b|\bhands?\b|finger|forearm|shoulder|upper (?:limb|extremity)|手|前臂|上肢"), ("2", r"\blegs?\b|\bfoot\b|\btoes?\b|thigh|calf|knee|lower (?:limb|extremity)|腳|足|腿|下肢"), ("9", r"\bears?\b|\bface\b|cheek|\blips?\b|neck|chest|\bback\b|scalp|耳|臉|唇|頸"))
 _BENIGN = (("3", r"calcane|metatars|\btoes?\b|talus|\bfoot\b|patella|趾|跟骨"), ("2", r"femur|femoral|tibia|fibula|\bknee\b|股骨|脛骨|腓骨"), ("1", r"finger|metacarp|phalan|\bhand\b|thumb|手指|掌骨|指骨"), ("0", r"humer|radius|ulna|scapula|肱骨|橈骨|尺骨|肩胛"),
@@ -126,7 +127,7 @@ _LIMB = (("7", r"\bankles?\b|\btoes?\b|趾|\bfoot\b|\bfeet\b|calcane|metatars|�
          ("3", r"\bwrists?\b|radius|ulna|forearm|腕|前臂|橈骨|尺骨"), ("2", r"\belbows?\b|humer|upper arm|肘|肱骨"), ("1", r"\bshoulders?\b|clavicle|scapula|肩"))
 #: 下肢深部靜脈栓塞是哪一條靜脈
 _VEINS = (("1", r"femoral|股靜脈"), ("2", r"iliac|髂"), ("3", r"popliteal|膕"), ("4", r"tibial|脛"))
-_PARTLY, _WHOLLY = re.compile(r"incomplete|不完全|(?:ASIA|AIS)\s*[-:]?\s*[B-D]\b", re.I), re.compile(r"complete|完全|(?:ASIA|AIS)\s*[-:]?\s*A\b", re.I)
+_PARTLY, _WHOLLY = rule(r"incomplete|不完全|(?:ASIA|AIS)\s*[-:]?\s*[B-D]\b", re.I), rule(r"complete|完全|(?:ASIA|AIS)\s*[-:]?\s*A\b", re.I)
 _LOBES = (("C71.1", r"frontal|額葉"), ("C71.2", r"temporal|顳葉"), ("C71.3", r"parietal|頂葉"), ("C71.4", r"occipital|枕葉"), ("C71.5", r"ventric|腦室"), ("C71.6", r"cerebell|小腦"), ("C71.7", r"brain ?stem|pons|pontine|medulla|midbrain|腦幹"), ("C71.0", r"thalam|basal ganglia|視丘"))
 
 
@@ -216,18 +217,18 @@ def palsied_side(clause: str, lefty: bool) -> str:
 # ── 中風後遺症 ────────────────────────────────────────────────────────
 _KINDS = (("0", r"\bSAH\b|subarachnoid ha?emorrhage|蜘蛛[網膜]*下腔出血"), ("1", r"\bICH\b|intra-?cerebral ha?emorrhage|ha?emorrhagic (?:stroke|CVA)|(?:cerebral|putaminal|thalamic|basal ganglia|pontine|cerebellar|brain) ha?emorrhage|腦出血|出血性腦?中風"),
           ("3", r"infarct\w*|ischa?emic (?:stroke|CVA)|腦梗塞|缺血性腦?中風|腦栓塞"), ("", r"\bstrokes?\b|\bCVAs?\b|中風"))
-_OLD = re.compile(r"\bold\b|\bs/p\b|sequelae?|\bpost-?|\bafter\b|\bfollowing\b|\bsince\b|\bprevious|\bprior\b|\bhx\b|\bh/o\b|history of|years? ago|yrs? ago|(?<!\d)(?:[2-9]|1\d|two|three|six)\s*(?:months?|mos?)\s*ago|residual|後遺症|陳舊|舊|曾|年前|[2-9二三四五六七八九]\s*個?月前|中風後", re.I)
-_ACUTE = re.compile(r"\bacute\b|\brecent\b|new[- ]onset|\btoday\b|hours? ago|hrs? ago|days? ago|yesterday|this morning|r-?tPA|thrombectomy|急性|今天|今早|昨天|小時前|天前", re.I)
+_OLD = rule(r"\bold\b|\bs/p\b|sequelae?|\bpost-?|\bafter\b|\bfollowing\b|\bsince\b|\bprevious|\bprior\b|\bhx\b|\bh/o\b|history of|years? ago|yrs? ago|(?<!\d)(?:[2-9]|1\d|two|three|six)\s*(?:months?|mos?)\s*ago|residual|後遺症|陳舊|舊|曾|年前|[2-9二三四五六七八九]\s*個?月前|中風後", re.I)
+_ACUTE = rule(r"\bacute\b|\brecent\b|new[- ]onset|\btoday\b|hours? ago|hrs? ago|days? ago|yesterday|this morning|r-?tPA|thrombectomy|急性|今天|今早|昨天|小時前|天前", re.I)
 _LEFT_WITH = (("20", r"\baphasia|失語"), ("21", r"dysphasia"), ("22", r"dysarthria|slurred speech|構音"), ("91", r"dysphagia|swallowing (?:difficulty|disorder|disturbance)|吞嚥"), ("92", r"facial (?:palsy|weakness|droop)|顏面神經|嘴歪|顏面無力"), ("93", r"ataxia|步態失調|運動失調"),
               ("19", r"cognitive (?:deficit|impairment|dysfunction)|認知"))
-_HALF = re.compile(r"hemi-?(?:plegia|paresis|paretic|plegic)|偏癱|半側(?:肢體)?無力|半身不遂|[左右]側?(?:肢體|手腳|偏)無力", re.I)
+_HALF = rule(r"hemi-?(?:plegia|paresis|paretic|plegic)|偏癱|半側(?:肢體)?無力|半身不遂|[左右]側?(?:肢體|手腳|偏)無力", re.I)
 
 
 #: 家人中風；後面才寫沒有、排除；同一句寫了別的病，吞嚥困難、臉歪就是那個病的
-_KIN = re.compile(r"\b(?:F/?H|family)\b|\b(?:grand)?(?:father|mother)\b|\b(?:brother|sister|son|daughter|wife|husband|uncle|aunt)\b|家族|家人|[父母兄弟姊姐妹夫妻]", re.I)
-_TAKEN_BACK = re.compile(r"(?:\s*[,，(（]?\s*(?:right|left|bilateral|[RL]|[左右]側?)(?![a-z])[)）]?)?\s*(?:[(（]\s*[-−–?？]\s*[)）]|[?？]|[,，(（:]?\s*(?:(?:is|was|has been|to be|already)\s+)*(?:ruled out|excluded|denied|unlikely|less likely|resolved|recovered|negative|r/o|rule out|已?排除|否認|已?恢復))", re.I)
-_OTHER_CAUSE = re.compile(r"\bbell|GERD|reflux|esophag|achalasia|parkinson|alzheimer|dement|\bALS\b|\bMS\b|sclerosis|myasthenia|\bMG\b|zoster|ramsay|parotid|tumou?r|cancer|carcinoma|\bNPC\b|\bSCC\b|\bca\b|\bPD\b|\bAD\b|encephal|delirium|depress|trauma|injury|\bTBI\b|cerebell(?:ar degeneration|itis)|貝爾|逆流|食道|失智|巴金森|帕金森|癌|瘤|皰疹|外傷", re.I)
-_OLD_STROKE = re.compile("|".join(said for _kind, said in _KINDS), re.I)
+_KIN = rule(r"\b(?:F/?H|family)\b|\b(?:grand)?(?:father|mother)\b|\b(?:brother|sister|son|daughter|wife|husband|uncle|aunt)\b|家族|家人|[父母兄弟姊姐妹夫妻]", re.I)
+_TAKEN_BACK = rule(r"(?:\s*[,，(（]?\s*(?:right|left|bilateral|[RL]|[左右]側?)(?![a-z])[)）]?)?\s*(?:[(（]\s*[-−–?？]\s*[)）]|[?？]|[,，(（:]?\s*(?:(?:is|was|has been|to be|already)\s+)*(?:ruled out|excluded|denied|unlikely|less likely|resolved|recovered|negative|r/o|rule out|已?排除|否認|已?恢復))", re.I)
+_OTHER_CAUSE = rule(r"\bbell|GERD|reflux|esophag|achalasia|parkinson|alzheimer|dement|\bALS\b|\bMS\b|sclerosis|myasthenia|\bMG\b|zoster|ramsay|parotid|tumou?r|cancer|carcinoma|\bNPC\b|\bSCC\b|\bca\b|\bPD\b|\bAD\b|encephal|delirium|depress|trauma|injury|\bTBI\b|cerebell(?:ar degeneration|itis)|貝爾|逆流|食道|失智|巴金森|帕金森|癌|瘤|皰疹|外傷", re.I)
+_OLD_STROKE = rule("|".join(said for _kind, said in _KINDS), re.I)
 
 
 def after_stroke(history: Iterable[str], plan: Iterable[str], lefty: bool, this_year: int) -> tuple[list[tuple[str, str]], bool]:

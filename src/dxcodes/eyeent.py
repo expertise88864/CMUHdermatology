@@ -13,18 +13,19 @@ from typing import NamedTuple
 
 from . import tumours
 from .book import Book
+from .quick import rule
 
 RIGHT, LEFT, BOTH = 1, 2, 3
 EYE, EAR, LID, OTHER = "眼", "耳", "瞼", "他"
-_OURS = re.compile(r"H(?!62|67|75|94)|S05|T15|T16|M26\.6|K05\.[23]|J38\.0")
+_OURS = rule(r"H(?!62|67|75|94)|S05|T15|T16|M26\.6|K05\.[23]|J38\.0")
 #: 官方名稱沒有照「未明示、右、左、雙側」排的
 _ODD = {"J38.00": ("J38.01", "J38.01", "J38.02"), "H90.5": ("H90.41", "H90.42", "H90.3"), "H90.2": ("H90.11", "H90.12", "H90.0"),
         "H90.8": ("H90.71", "H90.72", "H90.6"), "K05.30": ("", "", ""), "K05.20": ("", "", "")}
 _SIDE_ONLY = frozenset("unspecified right left bilateral both eye eyes ear side of stage the".split())
 #: 只說了是哪一類的病（「H40.9 青光眼」）：和同一類說得清楚的不算兩個病
-_VAGUE = re.compile(r"H(?:0[245]\.9|1[01368]\.9|2[056]\.9|3[05]\.9|40\.9|43\.9|46\.9|47\.9|5[0357]\.9|52\.7|6[059]\.9.|61\.9.|66\.[49].|[78]1\.9.|72\.9.|9[13]\.9.)|K0[0238]\.9|K04\.90|K05\.6|K06\.9|J0[13]\.90|J32\.9|J3[48]\.9|M26\.(?:4|9|60\d)")
-_EYES_OF_DM = re.compile(r"E1[01]\.3[2-5]")
-_LID_CODE = re.compile(r"H0(?:0\.[01]|1\.[01]|2\.(?:0|1|2|7|8))")
+_VAGUE = rule(r"H(?:0[245]\.9|1[01368]\.9|2[056]\.9|3[05]\.9|40\.9|43\.9|46\.9|47\.9|5[0357]\.9|52\.7|6[059]\.9.|61\.9.|66\.[49].|[78]1\.9.|72\.9.|9[13]\.9.)|K0[0238]\.9|K04\.90|K05\.6|K06\.9|J0[13]\.90|J32\.9|J3[48]\.9|M26\.(?:4|9|60\d)")
+_EYES_OF_DM = rule(r"E1[01]\.3[2-5]")
+_LID_CODE = rule(r"H0(?:0\.[01]|1\.[01]|2\.(?:0|1|2|7|8))")
 
 _R, _L = r"right|rt\b\.?|r't\b|(-i:R\b(?!\s*/\s*O))\.?|右", r"left|lt\b\.?|l't\b|(-i:L\b)\.?|左"
 _WHOSE = r"(?:\s*-?\s*(?:eyes?|ears?|sided?)\b|[眼耳側邊])?"
@@ -33,33 +34,33 @@ _WHOSE = r"(?:\s*-?\s*(?:eyes?|ears?|sided?)\b|[眼耳側邊])?"
 def _tokens(eye: bool) -> re.Pattern[str]:
     marks = ("O\\.?D\\b\\.?", "O\\.?S\\b\\.?", "O\\.?U\\b\\.?") if eye else ("(-i:AD\\b|ad(?=\\s*(?:$|[,，;；.。)）\\n])))", "(-i:AS\\b|as(?=\\s*(?:$|[,，;；.。)）\\n])))", "(-i:AU\\b|au(?=\\s*(?:$|[,，;；.。)）\\n])))")
     right, left = ((_R + "|" + marks[0]).replace("(-i:", "(?-i:"), (_L + "|" + marks[1]).replace("(-i:", "(?-i:"))
-    return re.compile(rf"(?P<both>(?:bilateral(?:ly)?|bil\b\.?|bilat\b\.?|b/l\b|both|雙|兩|{marks[2].replace('(-i:', '(?-i:')}){_WHOSE}|(?:{right}){_WHOSE}\s*(?:and|&|\+|/)\s*(?:{left}){_WHOSE})"
+    return rule(rf"(?P<both>(?:bilateral(?:ly)?|bil\b\.?|bilat\b\.?|b/l\b|both|雙|兩|{marks[2].replace('(-i:', '(?-i:')}){_WHOSE}|(?:{right}){_WHOSE}\s*(?:and|&|\+|/)\s*(?:{left}){_WHOSE})"
                       rf"|(?P<lid>(?-i:[RL][UL]L)\b)|(?P<right>(?:{right}){_WHOSE})|(?P<left>(?:{left}){_WHOSE})"
                       r"|(?P<up>upper|上)|(?P<low>lower|下)|(?P<fill>(?:eye\s?)?lids?\b|eyes?\b|ears?\b|drums?\b|sides?\b|of\b|the\b|in\b|on\b|over\b|眼[瞼皮]|眼|耳朵?|側|的)", re.I)
 
 
 _TOKENS = {EYE: _tokens(True), EAR: _tokens(False)}
 _TOKENS |= {LID: _TOKENS[EYE], OTHER: _TOKENS[EAR]}
-_GAP = re.compile(r"(?:[\s,，、/()（）:：+&><=-]|\b(?:and|with|w/|c)\b|及|和|合併|併)*", re.I)
-_CUT = re.compile(r"[,，、;；/+&()（）:：]|\b(?:and|with|w/|plus|s/p)\b|及|與|合併|併", re.I)
-_JOINS = re.compile(r"\s*(?:and|&|\+|/|、|及|和|與|合併|併|with|w/)\s*", re.I)
-_ADJECTIVE = re.compile(r"(?:mild|moderate|severe|acute|chronic|recurrent|early|advanced|dense|superficial|small|large|old|new|a|an)\b|[輕中重]度|[急慢]性?", re.I)
-_LABEL = re.compile(r"\b(?:(?P<right>O\.?D|AD|right eye|right ear)|(?P<left>O\.?S|AS|left eye|left ear)|(?P<both>O\.?U|AU|both eyes|both ears))\s*[:：]")
+_GAP = rule(r"(?:[\s,，、/()（）:：+&><=-]|\b(?:and|with|w/|c)\b|及|和|合併|併)*", re.I)
+_CUT = rule(r"[,，、;；/+&()（）:：]|\b(?:and|with|w/|plus|s/p)\b|及|與|合併|併", re.I)
+_JOINS = rule(r"\s*(?:and|&|\+|/|、|及|和|與|合併|併|with|w/)\s*", re.I)
+_ADJECTIVE = rule(r"(?:mild|moderate|severe|acute|chronic|recurrent|early|advanced|dense|superficial|small|large|old|new|a|an)\b|[輕中重]度|[急慢]性?", re.I)
+_LABEL = rule(r"\b(?:(?P<right>O\.?D|AD|right eye|right ear)|(?P<left>O\.?S|AS|left eye|left ear)|(?P<both>O\.?U|AU|both eyes|both ears))\s*[:：]")
 
-_NORMAL = re.compile(r"\s*[:：]?\s*(?:(?:is|was)\s+)?(?:normal|intact|clear|WNL|ok\b|not\b|no\b|正常|沒事|無異常)", re.I)
+_NORMAL = rule(r"\s*[:：]?\s*(?:(?:is|was)\s+)?(?:normal|intact|clear|WNL|ok\b|not\b|no\b|正常|沒事|無異常)", re.I)
 
-_STAGE = tuple((re.compile(pattern, re.I), new) for pattern, new in (
+_STAGE = tuple((rule(pattern, re.I), new) for pattern, new in (
     (r"(?:mild|early)(?:[- ]stage)?\b|輕度|早期", "1"), (r"moderate(?:[- ]stage)?\b|中度|中期", "2"), (r"(?:severe|advanced|end|late)(?:[- ]stage)?\b|[重嚴]重?度|晚期|末期", "3"),
     (r"indeterminate(?:[- ]stage)?\b", "4"), (r"stage\b", "")))
 _EDEMA = r"(?:(?:cystoid |diabetic |clinically significant |center[- ]involv\w+ )*macular o?edema|(?-i:CI-?DME|DME|CSME|CME|ME)\b|黃斑部?(?:囊狀)?水腫)"
-_VEIN = ((re.compile(rf"(?:no|without|w/o|無|沒有)\s*{_EDEMA}", re.I), "2"), (re.compile(_EDEMA, re.I), "0"), (re.compile(r"(?:retinal )?neovasculari[sz]ation|(?-i:NVD|NVE|NVI)\b|新生血管", re.I), "1"))
-_DRY = ((re.compile(r"early(?: dry)?(?:[- ]stage)?\b|早期", re.I), "1"), (re.compile(r"intermediate(?: dry)?(?:[- ]stage)?\b|中期", re.I), "2"))
-_WET = ((re.compile(r"inactive scar|disciform scar", re.I), "3"), (re.compile(r"inactive(?: (?:CNV|choroidal neovasculari[sz]ation))?\b", re.I), "2"),
-        (re.compile(r"active(?: (?:CNV|choroidal neovasculari[sz]ation))?\b|活動性?", re.I), "1"), (re.compile(r"(?-i:CNV)\b|choroidal neovasculari[sz]ation", re.I), ""))
-_GUM = ((re.compile(r"generali[sz]ed|廣泛性?|全口", re.I), "g2"), (re.compile(r"locali[sz]ed|局部性?", re.I), "g1"), (re.compile(r"(?:slight|mild)\b|輕度", re.I), "1"),
-        (re.compile(r"moderate\b|中度", re.I), "2"), (re.compile(r"severe\b|重度|嚴重", re.I), "3"), (re.compile(r"(?:chronic|adult)\b|慢性", re.I), ""))
+_VEIN = ((rule(rf"(?:no|without|w/o|無|沒有)\s*{_EDEMA}", re.I), "2"), (rule(_EDEMA, re.I), "0"), (rule(r"(?:retinal )?neovasculari[sz]ation|(?-i:NVD|NVE|NVI)\b|新生血管", re.I), "1"))
+_DRY = ((rule(r"early(?: dry)?(?:[- ]stage)?\b|早期", re.I), "1"), (rule(r"intermediate(?: dry)?(?:[- ]stage)?\b|中期", re.I), "2"))
+_WET = ((rule(r"inactive scar|disciform scar", re.I), "3"), (rule(r"inactive(?: (?:CNV|choroidal neovasculari[sz]ation))?\b", re.I), "2"),
+        (rule(r"active(?: (?:CNV|choroidal neovasculari[sz]ation))?\b|活動性?", re.I), "1"), (rule(r"(?-i:CNV)\b|choroidal neovasculari[sz]ation", re.I), ""))
+_GUM = ((rule(r"generali[sz]ed|廣泛性?|全口", re.I), "g2"), (rule(r"locali[sz]ed|局部性?", re.I), "g1"), (rule(r"(?:slight|mild)\b|輕度", re.I), "1"),
+        (rule(r"moderate\b|中度", re.I), "2"), (rule(r"severe\b|重度|嚴重", re.I), "3"), (rule(r"(?:chronic|adult)\b|慢性", re.I), ""))
 #: 哪些代碼的最後一碼是分期、種類，病歷怎麼寫
-_DETAILS = tuple((re.compile(codes), table) for codes, table in (
+_DETAILS = tuple((rule(codes), table) for codes, table in (
     (r"H40\.(?:10X|1[1-4]\d|20X|22\d|[3-6]\dX)0", _STAGE), (r"H34\.8[13]\d2", _VEIN), (r"H35\.31\d0", _DRY), (r"H35\.32\d0", _WET), (r"K05\.[23]0", _GUM)))
 
 
@@ -262,20 +263,20 @@ def _merged(ahead: Sequence[Said], behind: Sequence[Said]) -> list[Said]:
 
 
 # ── 先蓋住眼、耳的記號，其他規則才不會把「OS」當成別的字 ──
-_EYE_MARK = re.compile(r"(?<![\w/.])(?<!\d )O(?:[DSU]|\.[DSU]\.?)(?![\w.]*\w)")
-_EAR_MARK = re.compile(r"(?<![\w/])A[DSU](?!\w)")
-_LID_MARK = re.compile(r"\b[RL][UL]L\b")
-_EAR_TALK = re.compile(r"\b(?:ears?|otitis|ot(?:algia|orrhea|omycosis|osclerosis)|hearing|deafness|tinnitus|cerumen|tympanic|TM|TMP|OME?|A?OE|[AC]OM|CSOM|ASOM|MEE|SNHL|SSNHL|ISSNHL|CHL|MHL|NIHL|HL|BPPV|M[eé]ni[eè]re\S*|cholesteatoma|mastoiditis|myringitis|"
+_EYE_MARK = rule(r"(?<![\w/.])(?<!\d )O(?:[DSU]|\.[DSU]\.?)(?![\w.]*\w)")
+_EAR_MARK = rule(r"(?<![\w/])A[DSU](?!\w)")
+_LID_MARK = rule(r"\b[RL][UL]L\b")
+_EAR_TALK = rule(r"\b(?:ears?|otitis|ot(?:algia|orrhea|omycosis|osclerosis)|hearing|deafness|tinnitus|cerumen|tympanic|TM|TMP|OME?|A?OE|[AC]OM|CSOM|ASOM|MEE|SNHL|SSNHL|ISSNHL|CHL|MHL|NIHL|HL|BPPV|M[eé]ni[eè]re\S*|cholesteatoma|mastoiditis|myringitis|"
                        r"presb\w+|eustachian|ETD|vestibular|labyrinthitis|perforation|vertigo|MD|VN|hydrops|pinna|aur\w+|othematoma|COE|MOE|NOE|AOE|SOM|COME|SSHL|ISSHL|SHL|drums?|canal|EAC|Tymp\w*|PTA|ABR|audio\w*|grommet|tympano\w+|"
                        r"myringo\w+|mastoid\w*|PET)\b|耳|聽力|\bdB\b", re.I)
-_LID_TALK = re.compile(r"\b(?:hordeolum|stye|chalazi\w*|bleph\w*|MGD|meibomi\w*|entropion|ectropion|trichiasis|ptosis|dermatochalasis|(?:eye)?lids?|xanthelasma)\b|眼[瞼皮]|針眼|麥粒腫|霰粒腫|倒睫", re.I)
-_DOSE = re.compile(r"(?:\d\s*(?:mg|mcg|g|#|tabs?|caps?|ml|drops?|gtt|%)?|\b(?:PO|po|gtt|drops?|cream|oint\w*))\s*$")
+_LID_TALK = rule(r"\b(?:hordeolum|stye|chalazi\w*|bleph\w*|MGD|meibomi\w*|entropion|ectropion|trichiasis|ptosis|dermatochalasis|(?:eye)?lids?|xanthelasma)\b|眼[瞼皮]|針眼|麥粒腫|霰粒腫|倒睫", re.I)
+_DOSE = rule(r"(?:\d\s*(?:mg|mcg|g|#|tabs?|caps?|ml|drops?|gtt|%)?|\b(?:PO|po|gtt|drops?|cream|oint\w*))\s*$")
 
 
 #: 視野檢查的報告、藥典的年版
-_NOT_IT = re.compile(r"(?<!\w)(?:VF|HVF)\s*[:：(][^;；。]*|(?<!\w)PDR(?=\s*[:：,]?\s*(?:19|20)\d\d|\s+(?:edition|online|book))")
-_AFTER_NAME = re.compile(rf"\s*(?:to|on)\s+(?:the\s+)?(?:{_R}|{_L}|R\b|L\b)(?:\s+side)?|\s*(?:,|with|w/|c\s|\+|and|合併|併)?\s*{_EDEMA}|\s+(?-i:od|os|ou)(?=\s*(?:$|[,，;；.。(（+/]))|\s*(?:{_R}|{_L}|both eyes|both ears|[雙兩][眼耳])(?:\s*(?:eye|ear|side)s?|[眼耳側])?(?=\s*(?:$|[,，;；.。(（+/]))", re.I)
-_MARKED = (re.compile(r"[\s,:(]*(O\.?[DSU]\b|A[DSU]\b|[雙兩左右]眼|[雙兩左右]耳|(?:left|right|both) (?:eye|ear)s?\b)", re.I), re.compile(r"(?<![A-Za-z])(O\.?[DSU]\.?|A[DSU]|[雙兩左右]眼|[雙兩左右]耳|(?:left|right|both) (?:eye|ear)s?)[\s,:]*$", re.I))
+_NOT_IT = rule(r"(?<!\w)(?:VF|HVF)\s*[:：(][^;；。]*|(?<!\w)PDR(?=\s*[:：,]?\s*(?:19|20)\d\d|\s+(?:edition|online|book))")
+_AFTER_NAME = rule(rf"\s*(?:to|on)\s+(?:the\s+)?(?:{_R}|{_L}|R\b|L\b)(?:\s+side)?|\s*(?:,|with|w/|c\s|\+|and|合併|併)?\s*{_EDEMA}|\s+(?-i:od|os|ou)(?=\s*(?:$|[,，;；.。(（+/]))|\s*(?:{_R}|{_L}|both eyes|both ears|[雙兩][眼耳])(?:\s*(?:eye|ear|side)s?|[眼耳側])?(?=\s*(?:$|[,，;；.。(（+/]))", re.I)
+_MARKED = (rule(r"[\s,:(]*(O\.?[DSU]\b|A[DSU]\b|[雙兩左右]眼|[雙兩左右]耳|(?:left|right|both) (?:eye|ear)s?\b)", re.I), rule(r"(?<![A-Za-z])(O\.?[DSU]\.?|A[DSU]|[雙兩左右]眼|[雙兩左右]耳|(?:left|right|both) (?:eye|ear)s?)[\s,:]*$", re.I))
 
 
 def until_side(clause: str, end: int) -> int:
@@ -295,16 +296,16 @@ def which(whole: str, start: int, end: int, codes: Sequence[str]) -> str:
     return fit[0] if len(fit) == 1 else ""
 
 
-_FAMILY_OF = re.compile(r"\s*(?:in\s+)?(?:family (?:history|hx)|F/?Hx?\b|家族史)", re.I)
-_GONE = re.compile(r"[\s#\d]*(?:extracted|removed)\s*(?:in\s*)?(?:19|20)\d\d|[^,，;；。]{0,16}[,，]\s*(?:none|not any\s?more|no longer)(?: now)?\s*$", re.I)
-_OPERATED = re.compile(r"(?:\s*(?:hx|history))?\s*,?\s*(?:s/p|status post|post|after|術後|已)\s*(?:-?\s*op\b|phaco\w*|ECCE|ICCE|excision|surgery|operation|extraction|removal|FESS|ESS\b|SMP|septo\w+|turbino\w+|tonsil+ectomy|T&A|adeno\w+|LMS|odontectomy|PPV|TPPV|SB\b|SBP|vitrectomy|tympano\w+|mastoid\w+|開刀|手術|切除|拔除)(?!.*(?:today|this visit|今[天日]|recur|residual|復發|殘留))", re.I)
-_REMOVED = re.compile(r"H(?:11\.0|2[56]|33|35\.3[47]|43|7[12]|66\.[123])|J03|J3(?:3|4\.[123]|5|8\.[12])|K01|K04\.8|K09|D11")
-_AFTER_OP = re.compile(r"\b(?:post|after|following)[- ]\s*$", re.I)
-_LASER_FOR = re.compile(r"\b(?:LASIK|LASEK|SMILE|PRK|ICL)\b[^;；。]{0,24}\bfor\s+$", re.I)
+_FAMILY_OF = rule(r"\s*(?:in\s+)?(?:family (?:history|hx)|F/?Hx?\b|家族史)", re.I)
+_GONE = rule(r"[\s#\d]*(?:extracted|removed)\s*(?:in\s*)?(?:19|20)\d\d|[^,，;；。]{0,16}[,，]\s*(?:none|not any\s?more|no longer)(?: now)?\s*$", re.I)
+_OPERATED = rule(r"(?:\s*(?:hx|history))?\s*,?\s*(?:s/p|status post|post|after|術後|已)\s*(?:-?\s*op\b|phaco\w*|ECCE|ICCE|excision|surgery|operation|extraction|removal|FESS|ESS\b|SMP|septo\w+|turbino\w+|tonsil+ectomy|T&A|adeno\w+|LMS|odontectomy|PPV|TPPV|SB\b|SBP|vitrectomy|tympano\w+|mastoid\w+|開刀|手術|切除|拔除)(?!.*(?:today|this visit|今[天日]|recur|residual|復發|殘留))", re.I)
+_REMOVED = rule(r"H(?:11\.0|2[56]|33|35\.3[47]|43|7[12]|66\.[123])|J03|J3(?:3|4\.[123]|5|8\.[12])|K01|K04\.8|K09|D11")
+_AFTER_OP = rule(r"\b(?:post|after|following)[- ]\s*$", re.I)
+_LASER_FOR = rule(r"\b(?:LASIK|LASEK|SMILE|PRK|ICL)\b[^;；。]{0,24}\bfor\s+$", re.I)
 
 
-_JOINED = re.compile(r"\s*(?:with|w/|c/|c\s|and|&|\+|合併|併)\s*", re.I)
-_OPENS = re.compile(r"(?:^|[(（,，;；:：+/&]|\b(?:and|with)\b)\s*$", re.I)
+_JOINED = rule(r"\s*(?:with|w/|c/|c\s|and|&|\+|合併|併)\s*", re.I)
+_OPENS = rule(r"(?:^|[(（,，;；:：+/&]|\b(?:and|with)\b)\s*$", re.I)
 
 
 def beside(whole: str, clause: str, start: int, end: int, others: Iterable[int]) -> int:
@@ -315,7 +316,7 @@ def beside(whole: str, clause: str, start: int, end: int, others: Iterable[int])
 
 
 #: 說得清楚的寫了，同一個病比較籠統的那個就不用（「Cataract OU (NS OU)」）
-_ROUGH = (("H26.9", re.compile(r"H25|H26\.[0-3]|Q12")), ("J31.0", re.compile(r"J30")), ("C44.92", re.compile(r"C(?:0[0-6]|1[0-3]|32)")), ("H52.7", re.compile(r"H52\.[0-4]")))
+_ROUGH = (("H26.9", rule(r"H25|H26\.[0-3]|Q12")), ("J31.0", rule(r"J30")), ("C44.92", rule(r"C(?:0[0-6]|1[0-3]|32)")), ("H52.7", rule(r"H52\.[0-4]")))
 
 
 def rough(codes: Iterable[str]) -> set[str]:
@@ -355,22 +356,22 @@ class Whole(NamedTuple):
 
 
 _WORDS_DR = r"diabetic retinopathy|糖尿病(?:性)?視網膜病變"
-_DR = re.compile(rf"(?P<calm>stable\s+)?(?:(?P<sev>(?:very )?(?:mild|moderate|severe)|[輕中重]度|嚴重)(?:\s*(?:-|to)\s*(?P<sev2>moderate|severe))?\s*)?"
+_DR = rule(rf"(?P<calm>stable\s+)?(?:(?P<sev>(?:very )?(?:mild|moderate|severe)|[輕中重]度|嚴重)(?:\s*(?:-|to)\s*(?P<sev2>moderate|severe))?\s*)?"
                  rf"(?:(?P<non>(?-i:NPDR)\b|non[- ]?proliferative\s+(?:(?-i:DR)\b|{_WORDS_DR})|非增[殖生][性型](?:{_WORDS_DR}))|(?P<pro>(?-i:PDR)\b|proliferative\s+(?:(?-i:DR)\b|{_WORDS_DR})|增[殖生][性型](?:{_WORDS_DR}))"
                  rf"|(?P<bare>(?-i:BDR|DR)\b|{_WORDS_DR}))", re.I)
-_BEFORE_DR = re.compile(r"(?:(?:type\s*(?:1|2|I{1,2})|(?-i:T[12]))\s*(?:DM|diabetes(?: mellitus)?)|(?:DM|diabetes(?: mellitus)?)(?:\s*,?\s*type\s*(?:1|2|I{1,2}))?|(?-i:IDDM|NIDDM)|(?:第[一二]型)?糖尿病)\s*(?:,|with|w/|c/?|and|\+|/|合併|併|complicated (?:with|by))?\s*$", re.I)
-_TYPE_1 = re.compile(r"\b(?:type\s*(?:1|I)\b|T1\s*DM|IDDM)|第一型", re.I)
-_AFTER_DR = ((re.compile(rf"(?:no|without|w/o|無|沒有)\s*(?:{_EDEMA})", re.I), "calm"), (re.compile(_EDEMA, re.I), "wet"), (re.compile(r"very mild|mild\b|輕度", re.I), "2"), (re.compile(r"moderate\b|中度", re.I), "3"),
-             (re.compile(r"severe\b|重度|嚴重", re.I), "4"), (re.compile(r"(?:combined )?(?:TRD|traction(?:al)? retinal detachment)(?:\s*(?:and|/|\+)\s*(?:RRD|rhegmatogenous retinal detachment))?(?:\s*,?\s+(?:(?:not )?(?:involving|sparing)(?: the)? macula|macula (?:not involved|spared|on|involved|off)\b))?", re.I), "trd"))
-_HAS_SIDE = re.compile(r"\bO[DSU]\b", re.I)
-_CAUSE = re.compile(r"\b(?:d/t|due to|secondary to|2nd to|from)\s*$", re.I)
+_BEFORE_DR = rule(r"(?:(?:type\s*(?:1|2|I{1,2})|(?-i:T[12]))\s*(?:DM|diabetes(?: mellitus)?)|(?:DM|diabetes(?: mellitus)?)(?:\s*,?\s*type\s*(?:1|2|I{1,2}))?|(?-i:IDDM|NIDDM)|(?:第[一二]型)?糖尿病)\s*(?:,|with|w/|c/?|and|\+|/|合併|併|complicated (?:with|by))?\s*$", re.I)
+_TYPE_1 = rule(r"\b(?:type\s*(?:1|I)\b|T1\s*DM|IDDM)|第一型", re.I)
+_AFTER_DR = ((rule(rf"(?:no|without|w/o|無|沒有)\s*(?:{_EDEMA})", re.I), "calm"), (rule(_EDEMA, re.I), "wet"), (rule(r"very mild|mild\b|輕度", re.I), "2"), (rule(r"moderate\b|中度", re.I), "3"),
+             (rule(r"severe\b|重度|嚴重", re.I), "4"), (rule(r"(?:combined )?(?:TRD|traction(?:al)? retinal detachment)(?:\s*(?:and|/|\+)\s*(?:RRD|rhegmatogenous retinal detachment))?(?:\s*,?\s+(?:(?:not )?(?:involving|sparing)(?: the)? macula|macula (?:not involved|spared|on|involved|off)\b))?", re.I), "trd"))
+_HAS_SIDE = rule(r"\bO[DSU]\b", re.I)
+_CAUSE = rule(r"\b(?:d/t|due to|secondary to|2nd to|from)\s*$", re.I)
 _SINUS = r"(?:maxillary|ethmoid(?:al)?|frontal|sphenoid(?:al)?)"
-_SINUSES = re.compile(rf"(?P<when>(?:(?:acute|chronic|recurrent|bilateral|left|right)\s+)*){_SINUS}(?:\s*(?:,|/|\+|&|and|, and)\s*{_SINUS})+\s+(?:rhino)?sinusitis", re.I)
-_BITE = re.compile(r"(?:Angle'?s?\s+)?cl(?:ass|\.)?\s+(?P<a>I{1,3}|[1-3])\s*(?:[,，]?\s*div(?:ision)?\.?\s*(?:II?|[12])\s*)?malocclusion|malocclusion\s*[,(]?\s*(?:Angle'?s?\s+)?class\s+(?P<b>I{1,3}|[1-3])\b|Angle'?s?\s+(?:class|classification)\s+(?P<c>I{1,3}|[1-3])\b", re.I)
+_SINUSES = rule(rf"(?P<when>(?:(?:acute|chronic|recurrent|bilateral|left|right)\s+)*){_SINUS}(?:\s*(?:,|/|\+|&|and|, and)\s*{_SINUS})+\s+(?:rhino)?sinusitis", re.I)
+_BITE = rule(r"(?:Angle'?s?\s+)?cl(?:ass|\.)?\s+(?P<a>I{1,3}|[1-3])\s*(?:[,，]?\s*div(?:ision)?\.?\s*(?:II?|[12])\s*)?malocclusion|malocclusion\s*[,(]?\s*(?:Angle'?s?\s+)?class\s+(?P<b>I{1,3}|[1-3])\b|Angle'?s?\s+(?:class|classification)\s+(?P<c>I{1,3}|[1-3])\b", re.I)
 _SURFACE = {"5": r"occlusal|pit (?:and|&) fissure|chewing surface|咬合面", "6": r"smooth[- ]surface|(?:inter)?proximal|mesial|distal|buccal|cervical|鄰接面|平滑面"}
 _DEPTH = {"1": r"(?:limited to |into |in )?(?:the )?enamel|琺瑯質", "2": r"(?:into |penetrating (?:into )?|reaching |to )?(?:the )?dentine?|象牙質|牙本質", "3": r"(?:into |to |penetrating (?:into |to )?|reaching |with )(?:the )?pulp(?: (?:exposure|involvement))?|及牙?髓|達牙?髓"}
-_CARIES = re.compile(rf"(?P<s5>{_SURFACE['5']})?(?P<s6>{_SURFACE['6']})?\s*(?:surface\s+)?(?:deep\s+)?(?:dental\s+)?(?:caries|齲齒|蛀牙)\s*[,(]?\s*(?:(?P<d1>{_DEPTH['1']})|(?P<d2>{_DEPTH['2']})|(?P<d3>{_DEPTH['3']}))", re.I)
-_QUICK = re.compile(r"retinopathy|DR\b|視網膜病變|sinusitis|class|malocclusion|caries|齲齒|蛀牙|SCC|cancer|carcinoma|\bca\b|癌|parotid|submandibular|sj[oö]gren|fish ?bone|foreign|\bFB\b|recession|K[ -]?FB|denture|impact|X\(T\)", re.I)
+_CARIES = rule(rf"(?P<s5>{_SURFACE['5']})?(?P<s6>{_SURFACE['6']})?\s*(?:surface\s+)?(?:deep\s+)?(?:dental\s+)?(?:caries|齲齒|蛀牙)\s*[,(]?\s*(?:(?P<d1>{_DEPTH['1']})|(?P<d2>{_DEPTH['2']})|(?P<d3>{_DEPTH['3']}))", re.I)
+_QUICK = rule(r"retinopathy|DR\b|視網膜病變|sinusitis|class|malocclusion|caries|齲齒|蛀牙|SCC|cancer|carcinoma|\bca\b|癌|parotid|submandibular|sj[oö]gren|fish ?bone|foreign|\bFB\b|recession|K[ -]?FB|denture|impact|X\(T\)", re.I)
 #: 口腔、咽喉的癌症寫在哪裡（前面的先比）；嘴唇不在這裡：可能是皮膚
 _SITES = (("C01", r"(?:tongue base|base of (?:the )?tongue|BOT\b)"), ("C02.1", r"(?:lateral (?:border of (?:the )?)?tongue|tongue[\s,]*(?:SIDE\s*)?(?:lateral )?(?:border|margin|edge)|tip of (?:the )?tongue|tongue tip)"), ("C02.2", r"(?:ventral (?:surface of (?:the )?)?tongue|tongue,? ventral)"),
           ("C02.0", r"(?:dorsal (?:surface of (?:the )?)?tongue|dorsum of (?:the )?tongue|tongue dorsum)"), ("C06.2", r"(?:retromolar(?: (?:trigone|area|region|pad))?|RMT\b)"), ("C06.0", r"(?:buccal(?: mucosa)?|cheek mucosa)"), ("C03.1", r"(?:lower (?:gingiva\w*|gums?|alveolar ridge)|mandibular gingiva)"),
@@ -378,18 +379,18 @@ _SITES = (("C01", r"(?:tongue base|base of (?:the )?tongue|BOT\b)"), ("C02.1", r
           ("C12", r"p[iy]riform sinus"), ("C13.9", r"hypopharyn\w+"), ("C10.9", r"oropharyn\w+"), ("C32.0", r"glottis|glottic|vocal (?:cord|fold)"), ("C32.1", r"supraglott\w+"), ("C02.9", r"tongue"))
 _SIDE_OF = r"(?:(?:left|right|lt\.?|rt\.?|l't\.?|r't\.?|bil\.?|bilateral)\s+)?"
 _CANCER = r"(?:SCC|squamous cell ca(?:rcinoma)?|verrucous (?:ca|carcinoma)|cancer|carcinoma|(?-i:[Cc]a|CA)(?![\w\d-]))"
-_CANCERS = tuple((code, re.compile(rf"\b{_CANCER}\s*(?:,|-|:|\(|of|at|over|in|on)?\s*(?:the\s+)?{_SIDE_OF}(?:{site.replace('SIDE', _SIDE_OF)})(?![\w-])|\b{_SIDE_OF}(?:{site.replace('SIDE', _SIDE_OF)})\s+{_CANCER}(?!\w)(?P<edge>[\s,(]*{_SIDE_OF}lateral (?:border|margin))?", re.I)) for code, site in _SITES)
-_NOT_FROM = re.compile(r"(?:met\w*(?: from| to)?|in situ|dysplasia)\s*$", re.I)
-_GLAND = re.compile(rf"(?:warthin'?s?(?: tumou?r)?|pleomorphic adenoma|benign mixed tumou?r|benign tumou?r)\s*(?:,|of|at|in|over|\()?\s*(?:the\s+)?{_SIDE_OF}(?:(?P<p>parotid)|(?P<s>submandibular))(?: gland| tail)?|{_SIDE_OF}(?:(?P<p2>parotid)|(?P<s2>submandibular))(?: gland)?\s*(?:warthin'?s?(?: tumou?r)?|pleomorphic adenoma|benign mixed tumou?r)", re.I)
-_SICCA = re.compile(r"(?:primary |secondary )?sj[oö]gren'?s?(?: syndrome| disease)?\s*(?:with|,|\+|w/)\s*(?:(?-i:KCS)\b|keratoconjunctivitis(?: sicca)?)", re.I)
-_FISH = re.compile(r"\bfish ?bones?\b[^.;；。]{0,24}?\b(?:(?P<t>throat|pharynx|oropharynx|hypopharynx|tonsil|tongue base)|(?P<l>larynx)|(?P<e>o?esophagus))\b|\b(?:throat|pharyngeal|tonsil)[\w ]{0,12}fish ?bone\b", re.I)
+_CANCERS = tuple((code, rule(rf"\b{_CANCER}\s*(?:,|-|:|\(|of|at|over|in|on)?\s*(?:the\s+)?{_SIDE_OF}(?:{site.replace('SIDE', _SIDE_OF)})(?![\w-])|\b{_SIDE_OF}(?:{site.replace('SIDE', _SIDE_OF)})\s+{_CANCER}(?!\w)(?P<edge>[\s,(]*{_SIDE_OF}lateral (?:border|margin))?", re.I)) for code, site in _SITES)
+_NOT_FROM = rule(r"(?:met\w*(?: from| to)?|in situ|dysplasia)\s*$", re.I)
+_GLAND = rule(rf"(?:warthin'?s?(?: tumou?r)?|pleomorphic adenoma|benign mixed tumou?r|benign tumou?r)\s*(?:,|of|at|in|over|\()?\s*(?:the\s+)?{_SIDE_OF}(?:(?P<p>parotid)|(?P<s>submandibular))(?: gland| tail)?|{_SIDE_OF}(?:(?P<p2>parotid)|(?P<s2>submandibular))(?: gland)?\s*(?:warthin'?s?(?: tumou?r)?|pleomorphic adenoma|benign mixed tumou?r)", re.I)
+_SICCA = rule(r"(?:primary |secondary )?sj[oö]gren'?s?(?: syndrome| disease)?\s*(?:with|,|\+|w/)\s*(?:(?-i:KCS)\b|keratoconjunctivitis(?: sicca)?)", re.I)
+_FISH = rule(r"\bfish ?bones?\b[^.;；。]{0,24}?\b(?:(?P<t>throat|pharynx|oropharynx|hypopharynx|tonsil|tongue base)|(?P<l>larynx)|(?P<e>o?esophagus))\b|\b(?:throat|pharyngeal|tonsil)[\w ]{0,12}fish ?bone\b", re.I)
 _FOREIGN = {"cornea": "T15.00XA", "conj": "T15.10XA", "ear": "T16.9XXA", "nose": "T17.1XXA"}
-_BODY = re.compile(rf"\b(?P<what>foreign body|FB)\s*(?:,|\(|in|of|at|over)?\s*(?:the\s+)?{_SIDE_OF}(?:(?P<cornea>cornea)|(?P<conj>conjunctiva)|(?P<ear>ear(?: canal)?|EAC|external (?:auditory|ear) canal)|(?P<nose>nose|nostril|nasal cavity))\b", re.I)
-_RECESSION = re.compile(r"(locali[sz]ed|generali[sz]ed)\s+(?:gingival|gum) recession|(?:gingival|gum) recession\s*[,(]\s*(locali[sz]ed|generali[sz]ed)", re.I)
-_K_FB = re.compile(r"(?<!\w)K[ -]?FB\b")
-_DENTURE = re.compile(r"(?:traumatic\s+)?ulcers?\b[^.;；。]{0,14}\bdentures?(?:[- ](?:related|induced))?|\bdentures?[ -](?:(?:related|induced|sore)\s+)?(?:traumatic\s+)?ulcers?", re.I)
-_IMPACTED = re.compile(r"\bimpact(?:ed|ion)\s*(?:of\s*)?#?\s*[1-4][1-8]\b|(?<![\d./])#?[1-4]8\s*(?:(?:horizontal|vertical|mesio?angular|disto?angular|mesial|full|bony)\s*)*impact(?:ed|ion)\b", re.I)
-_X_T = re.compile(r"(?<!\w)X\(T\)'?(?!\w)")
+_BODY = rule(rf"\b(?P<what>foreign body|FB)\s*(?:,|\(|in|of|at|over)?\s*(?:the\s+)?{_SIDE_OF}(?:(?P<cornea>cornea)|(?P<conj>conjunctiva)|(?P<ear>ear(?: canal)?|EAC|external (?:auditory|ear) canal)|(?P<nose>nose|nostril|nasal cavity))\b", re.I)
+_RECESSION = rule(r"(locali[sz]ed|generali[sz]ed)\s+(?:gingival|gum) recession|(?:gingival|gum) recession\s*[,(]\s*(locali[sz]ed|generali[sz]ed)", re.I)
+_K_FB = rule(r"(?<!\w)K[ -]?FB\b")
+_DENTURE = rule(r"(?:traumatic\s+)?ulcers?\b[^.;；。]{0,14}\bdentures?(?:[- ](?:related|induced))?|\bdentures?[ -](?:(?:related|induced|sore)\s+)?(?:traumatic\s+)?ulcers?", re.I)
+_IMPACTED = rule(r"\bimpact(?:ed|ion)\s*(?:of\s*)?#?\s*[1-4][1-8]\b|(?<![\d./])#?[1-4]8\s*(?:(?:horizontal|vertical|mesio?angular|disto?angular|mesial|full|bony)\s*)*impact(?:ed|ion)\b", re.I)
+_X_T = rule(r"(?<!\w)X\(T\)'?(?!\w)")
 
 
 def wholes(clause: str, eye: bool) -> list[Whole]:

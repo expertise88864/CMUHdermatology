@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import difflib
 import re
+import time
 import unicodedata
 from bisect import bisect_right
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from functools import lru_cache
 from itertools import accumulate
@@ -31,6 +32,7 @@ from .book import Book, visit
 from .closer import Closer
 from .dates import ITEM_DAY, dates, entries, three_months_before
 from .phrases import CLAUSE, DENIED, DOUBTFUL, FAMILY, LABEL, PAST, SKIP, TOLD
+from .quick import forget, once, rule
 
 HISTORY, SIGNS, PLAN = "病史", "徵候", "處置"
 _MOST_DOUBTFUL = 10
@@ -84,18 +86,18 @@ class _Said(_Ours):
     """`stated` 的寫法：「s/p polypectomy」「s/p ACLR」是這次來的原因，不是以前的事。"""
 
 
-_DONE_TO = re.compile(r"\bs/p\b|status post|\bpost\b|\bafter\b|\bold\b|術後|產後", re.I)
+_DONE_TO = rule(r"\bs/p\b|status post|\bpost\b|\bafter\b|\bold\b|術後|產後", re.I)
 
 _B_OR_C = {code: kinds for kinds in (("B18.1", "B19.10"), ("B18.2", "B19.20")) for code in kinds}
 #: 「慢性」說的要是這個肝炎，不是同一句裡的別的病（「慢性濕疹, B肝」）
-_LASTING = re.compile(r"chronic|carrier|\bCH[BC]\b|慢性|帶原", re.I)
-_LASTS_BEFORE = re.compile(r"(?:chronic|慢性?)\s*(?:(?:active|persistent|inactive|viral|病毒性)\s*)*(?:(?:hepatitis\s*)?[BC]\s*型?\s*(?:肝炎?|virus)?\s*(?:、|,|/|\+|and|&|及|和|與)\s*)?(?:hepatitis\s*|病毒性)?$", re.I)
-_LASTS_AFTER = re.compile(r"\s*(?:肝炎|virus|infection|感染|型)?\s*(?:(?:/|、|,|&|\+|and|及|和)\s*(?:H[BC]V|[BC]型?肝炎?|hepatitis [BC])\s*)?[,，(（:：]?\s*(?:(?:inactive|healthy|asymptomatic|不活動性?)\s*)?(?:chronic|carrier|慢性|帶原)", re.I)
+_LASTING = rule(r"chronic|carrier|\bCH[BC]\b|慢性|帶原", re.I)
+_LASTS_BEFORE = rule(r"(?:chronic|慢性?)\s*(?:(?:active|persistent|inactive|viral|病毒性)\s*)*(?:(?:hepatitis\s*)?[BC]\s*型?\s*(?:肝炎?|virus)?\s*(?:、|,|/|\+|and|&|及|和|與)\s*)?(?:hepatitis\s*|病毒性)?$", re.I)
+_LASTS_AFTER = rule(r"\s*(?:肝炎|virus|infection|感染|型)?\s*(?:(?:/|、|,|&|\+|and|及|和)\s*(?:H[BC]V|[BC]型?肝炎?|hepatitis [BC])\s*)?[,，(（:：]?\s*(?:(?:inactive|healthy|asymptomatic|不活動性?)\s*)?(?:chronic|carrier|慢性|帶原)", re.I)
 _INJURY = _Entry("S", True)     # 外傷：代碼由 `injuries` 決定
 _TUMOUR = _Entry("C", False)    # 內臟腫瘤：代碼由 `tumours` 決定
 _INNER = _Entry("#inner", False)          # 型別、併發症寫在前後的內科診斷：代碼由 `inner` 決定
-_LISTING, _MARK = re.compile(r"[,，、/+&]|\band\b"), re.compile(r"\(\s*\+?\s*\)?|^\s*\d{1,2}[.)]|\b(?:mild|moderate|severe|old|chronic|acute|with)\b", re.I)
-_SAYS_NO = re.compile(r"\b(?:no|denied|denies)\b")
+_LISTING, _MARK = rule(r"[,，、/+&]|\band\b"), rule(r"\(\s*\+?\s*\)?|^\s*\d{1,2}[.)]|\b(?:mild|moderate|severe|old|chronic|acute|with)\b", re.I)
+_SAYS_NO = rule(r"\b(?:no|denied|denies)\b")
 _WHOLE = _Entry("W", False)     # 一整串才是一個代碼的：由 `eyeent.wholes` 決定
 
 
@@ -111,9 +113,9 @@ _LOOKS = frozenset("blister scar ulcer abrasion bruise contusion laceration punc
 _CAPITALS = frozenset("bad hs ga ppd ten en pg lm tv iga igh lsa pws ffa edp dpn as mr ms mg ar cap age als".split())
 #: 小寫時是一般的字（heating pad、gist of、caps）
 _UPPER = frozenset("dress carp pad pac gist caps calm calms crest mis mash hap cap dic tao pan".split())
-_NOT_DIAGNOSES = re.compile(r"O8[0-4]|R(?!23\.[13])|T(?!69\.1|78\.[23])|[SVWXY~]|Z(?!94)|D3[7-9]|D4[0148]|L98\.9")      # L98.9：「skin lesions」只是在描述
+_NOT_DIAGNOSES = rule(r"O8[0-4]|R(?!23\.[13])|T(?!69\.1|78\.[23])|[SVWXY~]|Z(?!94)|D3[7-9]|D4[0148]|L98\.9")      # L98.9：「skin lesions」只是在描述
 #: 官方索引裡只有一個字的條目很多是「abnormal」「skin」這種一般的字；像病名的，或列在這裡的才認
-_DISEASE = re.compile(r"(?:itis|osis|oma|emia|iasis|pathy|rrhea|ism|derma|dermia|plasia|trophy|cele|ectasia|ectasis|penia|plegia|philia|dactyly|"
+_DISEASE = rule(r"(?:itis|osis|oma|emia|iasis|pathy|rrhea|ism|derma|dermia|plasia|trophy|cele|ectasia|ectasis|penia|plegia|philia|dactyly|"
                       r"cephaly|cephalus|toxicosis|rrhagia|malacia|onychia|trichia|trichosis|hidrosis|cheilia|glossia|mastia|thelia)$")
 _ONE_WORD = frozenset((
     "zoster pellagra achalasia acne albinismus alopecia angina aniridia anthrax arrhythmia asthma beriberi birthmark blepharochalasis botulism bph bubo bulimia "
@@ -142,40 +144,40 @@ _ONE_WORD = frozenset((
     "onychorrhexis papilledema paraparesis pelade phenylketonuria podagra polyhydramnio oligohydramnio polymyalgia presbycusis presbyopia progeria pyosalpinx "
     "pyothorax quadriparesis sarcoid scleromyxedema smallpox squint thrombasthenia tinnitus tophi trichorrhexis tuberculide vaginismus volvulus vulvodynia xerostomia").split())
 #: 皮膚科自己的診斷，只看最近日期；其餘都當成過去病史。紅斑性狼瘡、類風濕這類全身性的病也算過去病史
-_SKIN = re.compile(specialty.SKIN_CODES)
+_SKIN = rule(specialty.SKIN_CODES)
 #: 感冒、腸胃炎這類短期的病，也只看最近日期
-_SHORT = re.compile(r"A0|A4[019]|B34|J0|J1|J2[01]|T78|K52|N10|N30|N34|N39\.0|N61|N7[0-7]|H00|H10|H60|H66|U07")
+_SHORT = rule(r"A0|A4[019]|B34|J0|J1|J2[01]|T78|K52|N10|N30|N34|N39\.0|N61|N7[0-7]|H00|H10|H60|H66|U07")
 #: 病歷只寫病名時，不要選到這些更嚴重或復發的代碼
-_WORSE = re.compile(r"\bin (?:relapse|remission)|with coma|crisis or storm$|with .*crisis|orchitis|complications$")
+_WORSE = rule(r"\bin (?:relapse|remission)|with coma|crisis or storm$|with .*crisis|orchitis|complications$")
 #: 病歷裡寫這個字時的意思，和診斷碼快查的第一個結果不同
 _IN_NOTES = {"dm": "E11.9", "皮膚癌": "C44.90", "skin cancer": "C44.90", "paronychia": "L03.019", "甲溝炎": "L03.019", "甲周炎": "L03.019", "urticaria": "L50.9", "蕁麻疹": "L50.9", "tinea": "B35.9", "wart": "B07.9", "verruca": "B07.9", "疣": "B07.9",
              "uremic pruritus": "L29.8", "herpes simplex": "B00.9", "chickenpox": "B01.9", "varicella": "B01.9", "水痘": "B01.9", "std": "A64", "性病": "A64", "phn": "B02.29", "postherpetic neuralgia": "B02.29",
              "hyperhidrosis": "L74.519", "多汗症": "L74.519", "hair loss": "L65.9", "掉髮": "L65.9", "dka": "E11.10", "vaginitis": "N76.0", "urethritis": "N34.2",
              "陰道炎": "N76.0", "尿道炎": "N34.2", "proteinuria": "R80.9", "hematuria": "R31.9", "ascites": "R18.8", "splenomegaly": "R16.1", "epistaxis": "R04.0", "vertigo": "R42", "蛋白尿": "R80.9", "血尿": "R31.9", "腹水": "R18.8", "脾腫大": "R16.1", "流鼻血": "R04.0", "眩暈": "R42",
              "secondary syphilis": "A51.39", "graves disease": "E05.00", "lung abscess": "J85.2", "肺膿瘍": "J85.2", "mumps": "B26.9"}
-_SPECIFIC = re.compile(r"(?:\b(?:ckd|chronic kidney disease)|慢性腎臟?病(?:變)?)\W{0,3}(?:stage|st\.?|g|第)?\W{0,2}(?:([1-5]|iv|v|i{1,3})\s?([ab])?(?![a-z0-9])|([一二三四五])(?=期))", re.I)
-_HEPATITIS = re.compile(r"(?<![a-z])([BC])\s*(?:型)?肝炎?", re.I)
+_SPECIFIC = rule(r"(?:\b(?:ckd|chronic kidney disease)|慢性腎臟?病(?:變)?)\W{0,3}(?:stage|st\.?|g|第)?\W{0,2}(?:([1-5]|iv|v|i{1,3})\s?([ab])?(?![a-z0-9])|([一二三四五])(?=期))", re.I)
+_HEPATITIS = rule(r"(?<![a-z])([BC])\s*(?:型)?肝炎?", re.I)
 _CKD = {"1": "N18.1", "i": "N18.1", "2": "N18.2", "ii": "N18.2", "3": "N18.30", "iii": "N18.30", "3a": "N18.31", "3b": "N18.32", "iiia": "N18.31", "iiib": "N18.32", "4": "N18.4",
         "iv": "N18.4", "5": "N18.5", "v": "N18.5"}
 
 # ── 病名前後的字 ──
 #: 這些字緊接在病名前面時是另一個病；合起來查不到代碼就不列，寧可漏掉也不要給錯的
-_CHANGES = re.compile(r"(?:\b(?:gestational|neonatal|newborn|congenital|hereditary|familial|patholog(?:ic|ical)|juvenile|infantile|postpartum|puerperal|traumatic|tuberculous|malignant|"
+_CHANGES = rule(r"(?:\b(?:gestational|neonatal|newborn|congenital|hereditary|familial|patholog(?:ic|ical)|juvenile|infantile|postpartum|puerperal|traumatic|tuberculous|malignant|"
                       r"secondary|autoimmune|pseudo|non|(?:drug|steroid|radiation|alcohol|chemo(?:therapy)?|exercise)[- ]?(?:induced|related|associated)?)|"
                       r"(?:妊娠|先天|新生兒|遺傳|家族|病理|繼發|續發|外傷|幼年|嬰兒|惡性|藥物|類固醇)(?:性|型|引起的?|誘發的?)?|接觸(?:到|過)?|\b(?:exposure to|exposed to|contact with))[\s\-]*$", re.I)
 #: 「scabies with secondary eczema」「; secondary skin infection」說的是現在一起有的
 _ALSO_INFECTED = frozenset(("L01", "L02", "L03", "L08", "L30"))
-_WITH_SECONDARY = re.compile(r"(?:\b(?:with|c|w/|and)|[+&,，]|^)\s*secondary\s+$", re.I)
-_PREGNANT = re.compile(r"\s*-?\s*(?:(?:with|in|during|of|related to)\s+)?pregnan|\s*(?:合併|併)?(?:懷孕|妊娠)", re.I)
+_WITH_SECONDARY = rule(r"(?:\b(?:with|c|w/|and)|[+&,，]|^)\s*secondary\s+$", re.I)
+_PREGNANT = rule(r"\s*-?\s*(?:(?:with|in|during|of|related to)\s+)?pregnan|\s*(?:合併|併)?(?:懷孕|妊娠)", re.I)
 #: 一般的英文字，不是拼錯的病名（chance fracture 不是 chancre）
 _ORDINARY = frozenset("month sclaes sclae sclaly scaley chance change changes scale scales scabs crust papers plague event wants warms prior acute lichens perio motilium stelara traceton vesicare normacol atropine splint spurling fiberoptic achromat agyria nephralgia".split())
 #: 這些字不會讓一般的病名變成別的病
 _PLAIN = frozenset("acute chronic mild moderate severe recurrent persistent primary diffuse generalized localized disease disorder syndrome with without right left bilateral unspecified "
                    "type specified other infection infective infectious simple common adult senile history".split())
-_WORD = re.compile(r"[a-z0-9]+")
-_LATIN_WORD = re.compile(r"^[a-z]+(?:is|us|um|ta|osa|ica|ba|sea|lex|oma|ema|lor|ans|ens)$|^(?:zoster|plantar)$")      # 病名後半的拉丁字（pedis、cruris、areata）；一般英文字不拿來猜
-_PEOPLE = re.compile(r"([A-Z][a-z]+(?:-[A-Z][a-z]+)+)(?:'s)? (?:syndrome|disease)")
-_ABBREVIATION = re.compile(r"(?<![A-Za-z0-9])(?!\d)(?:[a-z]{1,2}(?=[A-Z]{2}))?[A-Z0-9][A-Za-z0-9]*(?:-[A-Z0-9]+)?(?![A-Za-z0-9])")
+_WORD = rule(r"[a-z0-9]+")
+_LATIN_WORD = rule(r"^[a-z]+(?:is|us|um|ta|osa|ica|ba|sea|lex|oma|ema|lor|ans|ens)$|^(?:zoster|plantar)$")      # 病名後半的拉丁字（pedis、cruris、areata）；一般英文字不拿來猜
+_PEOPLE = rule(r"([A-Z][a-z]+(?:-[A-Z][a-z]+)+)(?:'s)? (?:syndrome|disease)")
+_ABBREVIATION = rule(r"(?<![A-Za-z0-9])(?!\d)(?:[a-z]{1,2}(?=[A-Z]{2}))?[A-Z0-9][A-Za-z0-9]*(?:-[A-Z0-9]+)?(?![A-Za-z0-9])")
 #: 病名旁邊的一般用字；其他出現在官方病名裡的字緊貼著時，可能是更長的另一個病
 _ORDINARY_NEAR = _PLAIN | frozenset(("incidental", "pediatric", "paediatric")) | frozenset(
     "rul rml rll lul lll lingula lingular bibasilar bibasal hilar first second third with for over has had have under after due without chronic old was were not suspect flare before recurrent post generalized right out known than lesion suspected versus resolved previous from stage grade "
@@ -197,28 +199,28 @@ _ORDINARY_BEFORE_SKIN = frozenset(
     "less controlled uncontrolled uncomplicated relapsing remitting resistant current currently longstanding classical asymptomatic symptomatic symmetric symmetrical asymmetric patchy big thick seasonal summer occupational pediatric his her plus "
     "impression provisional working plantar palmar palmoplantar dorsal volar extensor distal proximal lateral medial anterior posterior frontal occipital parietal temporal abdominal truncal interdigital periungual perioral periocular postauricular retroauricular "
     "papular vesicular papulovesicular back nape chin cheek temple forehead eyelid lip chest breast trunk abdomen flank axilla groin buttock thigh calf shin leg arm elbow knee wrist ankle toe toenail fingernail finger palm sole web inframammary intergluteal gluteal perianal genital vulvar scrotal penile nasal labial periorbital infraorbital submental cervical thoracic lumbar inguinal axillary".split())
-_TURNS_INTO = re.compile(r"[痣瘤癌疹瘡斑疣炎性狀]|病變|肉芽")
-_ORDINARY_ADJECTIVE = re.compile(r"(?:慢|急|亞急|復發|反覆|頑固|嚴重|廣泛|瀰漫|泛發|全身|全面|局部|輕|中度|中|重|持續|間歇|對稱|單側|雙側|季節|特發|原發|自發|多發|老年|成人|明顯|典型|活動|感染|搔癢|發炎|續發|次發|色素|糜爛|"
+_TURNS_INTO = rule(r"[痣瘤癌疹瘡斑疣炎性狀]|病變|肉芽")
+_ORDINARY_ADJECTIVE = rule(r"(?:慢|急|亞急|復發|反覆|頑固|嚴重|廣泛|瀰漫|泛發|全身|全面|局部|輕|中度|中|重|持續|間歇|對稱|單側|雙側|季節|特發|原發|自發|多發|老年|成人|明顯|典型|活動|感染|搔癢|發炎|續發|次發|色素|糜爛|"
                                 r"角化|增生|多處|單一|新發|進行|暫時|習慣|頑強|難治|非典型|炎症|典|退化|續發)[性型樣狀]$")
 #: 「AML, in remission」「lung cancer, RLL」：逗號後面說的還是同一個病
-_QUALIFIER = re.compile(r",(?=\s*(?:foot,? and mouth|and mouth disease|(?:a|de)scending aorta|pyoderma gangrenosum|and acne syndrome|in (?:CR|remission)|recurrent|congenital|nontraumatic|functional|juvenile|stage|poor(?:ly)? control\w*|(?:RU|RM|RL|LU|LL)L|L5.S1|unspecified)\b)", re.I)
+_QUALIFIER = rule(r",(?=\s*(?:foot,? and mouth|and mouth disease|(?:a|de)scending aorta|pyoderma gangrenosum|and acne syndrome|in (?:CR|remission)|recurrent|congenital|nontraumatic|functional|juvenile|stage|poor(?:ly)? control\w*|(?:RU|RM|RL|LU|LL)L|L5.S1|unspecified)\b)", re.I)
 #: 「背部痣」「左手臂的痣」「臉部多顆痣」：前面只寫了部位、幾顆
 _SOME = r"(?:(?:多發性?|良性|[一二兩三多數\d]+[顆個處])的?)?"
 _PLACE_BEFORE = r"(?:[左右雙兩側手腳足臂腿背胸腹臉頰額眉鼻唇耳頸頭皮肩臀膝踝肘腕指趾掌底部上下大小前後腰]{1,6}的?)?"
-_ALONE = re.compile(r"\s*(?:(?:A|imp(?:ression)?|dx|diagnosis|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)]\s*)?" + _SOME + _PLACE_BEFORE + _SOME
+_ALONE = rule(r"\s*(?:(?:A|imp(?:ression)?|dx|diagnosis|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)]\s*)?" + _SOME + _PLACE_BEFORE + _SOME
                     + r"([痣疣癬癤癰疤繭])\s*(?:[(（]?(?:s/p|術後)|[(（]" + _PLACE_BEFORE + r"[)）]|[,，]|$)", re.I)      # 平常「痣」一個字太容易誤認
 _ONE_CHARACTER = {"痣": "@h", "疣": "B07.9", "癬": "B35.9", "癤": "@m", "癰": "@n", "疤": "L90.5", "繭": "L84"}
 _COLOURS = frozenset("紅黑褐棕白紫黃灰藍粉")
-_CHRONICUS = re.compile(r"\bLSC\b|simplex|神經性|\beczema$|濕疹$", re.I)              # 寫的是診斷，不是在描述樣子
-_SOME_CANCER = re.compile(r"C44\.\d0")                               # 沒說是哪一種皮膚癌的代碼
-_ANY_SKIN_CANCER = re.compile(r"\bskin\b|皮膚癌|皮膚(?:之)?惡性", re.I)       # 只說是皮膚癌，沒說是哪一種
-_WEBBED = re.compile(r"webbed|syndactyl|[併蹼]", re.I)
-_ECZEMAS = re.compile(r"L2[0-68]")                                   # L27 是藥疹，和濕疹沒有關係
-_STUCK_RO = re.compile(r"\b(r/o)(?=[a-z]{4})", re.I)                  # 「r/opsoriasis」
-_STUCK_ITEM = re.compile(r"(?<=[a-z])(?=\d{1,2}\.[A-Za-z]{4})")       # 「1.psoriasis2.tinea」
-_THEN_GONE = re.compile(r"[;；。]\s*(?=(?:(?:now|already|all|has|have|is|was|been|都|現已|目前|後來)\s*)*(?:resolved|healed|cured|cleared|subsided|痊癒|已痊癒|已好|好了)\s*(?:$|[.;；。\n]))", re.I)      # 「ER for urticaria; now resolved」
-_DOTTED = re.compile(r"(?<![A-Za-z.])(?:[A-Z]\.){2,4}(?=[\s,;)]|$)")       # 「V.V. over soles」
-_MYOSITIS = re.compile(r"gottron|heliotrope|shawl sign|V[- ]sign|mechanic'?s? hands?|anti-?(?:MDA|TIF|Mi-?2|Jo)|amyopathic|myositis", re.I)
+_CHRONICUS = rule(r"\bLSC\b|simplex|神經性|\beczema$|濕疹$", re.I)              # 寫的是診斷，不是在描述樣子
+_SOME_CANCER = rule(r"C44\.\d0")                               # 沒說是哪一種皮膚癌的代碼
+_ANY_SKIN_CANCER = rule(r"\bskin\b|皮膚癌|皮膚(?:之)?惡性", re.I)       # 只說是皮膚癌，沒說是哪一種
+_WEBBED = rule(r"webbed|syndactyl|[併蹼]", re.I)
+_ECZEMAS = rule(r"L2[0-68]")                                   # L27 是藥疹，和濕疹沒有關係
+_STUCK_RO = rule(r"\b(r/o)(?=[a-z]{4})", re.I)                  # 「r/opsoriasis」
+_STUCK_ITEM = rule(r"(?<=[a-z])(?=\d{1,2}\.[A-Za-z]{4})")       # 「1.psoriasis2.tinea」
+_THEN_GONE = rule(r"[;；。]\s*(?=(?:(?:now|already|all|has|have|is|was|been|都|現已|目前|後來)\s*)*(?:resolved|healed|cured|cleared|subsided|痊癒|已痊癒|已好|好了)\s*(?:$|[.;；。\n]))", re.I)      # 「ER for urticaria; now resolved」
+_DOTTED = rule(r"(?<![A-Za-z.])(?:[A-Z]\.){2,4}(?=[\s,;)]|$)")       # 「V.V. over soles」
+_MYOSITIS = rule(r"gottron|heliotrope|shawl sign|V[- ]sign|mechanic'?s? hands?|anti-?(?:MDA|TIF|Mi-?2|Jo)|amyopathic|myositis", re.I)
 #: 以前得過、現在沒有的：用「個人病史」的代碼
 _PAST = {code: past for past, codes in (item.split("=") for item in (
     "Z85.3=C50 Z85.820=C43 Z85.828=C44 Z85.038=C18 Z85.048=C20 Z85.118=C34 Z85.46=C61 Z85.028=C16 Z85.05=C22 Z85.41=C53 Z85.42=C54 Z85.43=C56 Z85.51=C67 Z85.528=C64 Z85.850=C73 Z85.71=C81 "
@@ -230,116 +232,116 @@ _PLAINER = ((r"S06|S02\.[019]", r"S09\.90"), (r"M80\.0", r"M81\.0"), (r"Z96\.6[4
 _BOTH = (("K80.20", "K81.0", "K80.00", True), ("K80.20", "K81.1", "K80.10", True), ("K80.20", "K81.9", "K80.10", True), ("D64.9", "E61.1", "D50.9", True),      # 分成兩項寫的
          ("I25.10", "I20.9", "I25.119", True), ("I25.10", "I20.0", "I25.110", True), ("K74.60", "I85.00", "I85.10", False), ("K74.60", "I85.01", "I85.11", False),
          ("K70.30", "I85.00", "I85.10", False), ("K70.30", "I85.01", "I85.11", False), ("U07.1", "J18.9", "J12.82", False), ("G30.9", "F03.90", "F02.80", False), ("E11.9", "M14.60", "E11.610", True))
-_ADJECTIVE = re.compile(r"\band (?:\w+(?:ic|al|ous|ive|ar)|contact|atopic|acute)$")
-_ONLY_GRADE = re.compile(r"(?:\W|grade|stage|type|class|level|phase|degree|\d++[a-c]?|[ivx]++)+", re.I)
-_LOOKS_LIKE = re.compile(r"\b(?:interface|perivascular|spongiotic|psoriasiform|lichenoid|vacuolar|granulomatous|perifollicular|lymphocytic)\s+(?:and\s+\w+\s+)?$", re.I)      # 病理上的樣子
-_RULE_OUT = re.compile(r"\br\s?/\s?o\b", re.I)
+_ADJECTIVE = rule(r"\band (?:\w+(?:ic|al|ous|ive|ar)|contact|atopic|acute)$")
+_ONLY_GRADE = rule(r"(?:\W|grade|stage|type|class|level|phase|degree|\d++[a-c]?|[ivx]++)+", re.I)
+_LOOKS_LIKE = rule(r"\b(?:interface|perivascular|spongiotic|psoriasiform|lichenoid|vacuolar|granulomatous|perifollicular|lymphocytic)\s+(?:and\s+\w+\s+)?$", re.I)      # 病理上的樣子
+_RULE_OUT = rule(r"\br\s?/\s?o\b", re.I)
 _ONLY_CAUSES = frozenset(("primary lesion", "primary lesions", "primary skin lesion", "primary skin lesions", "secondary lesion", "secondary lesions", "secondary skin lesion", "secondary skin lesions", "塵蟎", "mite", "mites", "染髮劑", "長頭", "小肉芽", "sclerotic plaque", "sclerotic plaques", "cayenne pepper spots", "cayenne pepper spot", "keratotic lesion", "keratotic lesions", "破皮", "neutrophilia"))        # 是原因、是在描述外觀，不是診斷
 #: 單獨寫多半是在說檢查：列出來問，不先勾
 _TESTS = frozenset(("g6pd", "ebv", "cmv", "肉瘤"))
-_FINE = re.compile(r"\s*[:：]?\s*(?:\(?\s*[-−–]|ok\b|normal|level|neg|check|正常|WNL)", re.I)
+_FINE = rule(r"\s*[:：]?\s*(?:\(?\s*[-−–]|ok\b|normal|level|neg|check|正常|WNL)", re.I)
 #: 平常只當成描述的字，寫在病史一行開頭、後面接部位時：真的是在寫診斷
 _LEADS = frozenset("abscess milia milium corn corns callus calluses nevus nevi mole moles".split())
-_TREATED = re.compile(r"\s*[:：]?\s*(?:s/p\b|for excision|excis|remov|shav|laser|cryo|LN2|extract|par(?:ed|ing))", re.I)
-_VULVA = re.compile(r"\b(?:vulva\w*|labi(?:a|um|al)|clitor\w*)\b|外陰|陰唇", re.I)
-_DOSE = re.compile(r"\d\s*(?:#|tab|cap|mg|ml|g\b|cc)", re.I)
-_ANOTHER = re.compile(r"(?:\b(?:another|additional)\b|另外?有?|還有)[^,，;；。:：]{0,8}$", re.I)
-_DRAINED = re.compile(r"\bI\s*&\s*D\b|incision (?:and|&) drain|切開|引流|排膿", re.I)
-_LIGHT = re.compile(r"照光|照射|UVB|308|excimer|準分子", re.I)
-_COMMA = re.compile(r"[,，]\s*")
-_CONFIRMED = re.compile(r"\s*(?:is\s+|was\s+)?(?:confirmed|proved|proven|證實|確診)", re.I)
+_TREATED = rule(r"\s*[:：]?\s*(?:s/p\b|for excision|excis|remov|shav|laser|cryo|LN2|extract|par(?:ed|ing))", re.I)
+_VULVA = rule(r"\b(?:vulva\w*|labi(?:a|um|al)|clitor\w*)\b|外陰|陰唇", re.I)
+_DOSE = rule(r"\d\s*(?:#|tab|cap|mg|ml|g\b|cc)", re.I)
+_ANOTHER = rule(r"(?:\b(?:another|additional)\b|另外?有?|還有)[^,，;；。:：]{0,8}$", re.I)
+_DRAINED = rule(r"\bI\s*&\s*D\b|incision (?:and|&) drain|切開|引流|排膿", re.I)
+_LIGHT = rule(r"照光|照射|UVB|308|excimer|準分子", re.I)
+_COMMA = rule(r"[,，]\s*")
+_CONFIRMED = rule(r"\s*(?:is\s+|was\s+)?(?:confirmed|proved|proven|證實|確診)", re.I)
 #: 最近一次寫了這些新的病，就算不是皮膚科代碼，更早的皮膚科診斷也不先勾
-_REPLACES = re.compile(r"M3[0-6]|D86|D89|E80|C8[1-6]|A[0-8]|B")
+_REPLACES = rule(r"M3[0-6]|D86|D89|E80|C8[1-6]|A[0-8]|B")
 _WITH_DIABETES = {"L92.1": "620", "G62.9": "42", "I73.9": "51", "K31.84": "43", "H26.9": "36", "I96": "52"}
-_SIGNS = re.compile(r"I78\.1|L65\.9|L81\.[0689]|L92\.9|L90\.5|M25\.[45]|M54|M62\.81|M79\.(?!7)|D49\.2|L94\.[34]|K12\.[01]|K13\.[17]|K14|L85\.[13]|H02\.72|H10\.9|H20\.05|L60\.[18]|L75\.0|I95\.9|L98\.8|L91\.8|G51\.0|"
+_SIGNS = rule(r"I78\.1|L65\.9|L81\.[0689]|L92\.9|L90\.5|M25\.[45]|M54|M62\.81|M79\.(?!7)|D49\.2|L94\.[34]|K12\.[01]|K13\.[17]|K14|L85\.[13]|H02\.72|H10\.9|H20\.05|L60\.[18]|L75\.0|I95\.9|L98\.8|L91\.8|G51\.0|"
                     r"N48\.5|N76\.6|D69\.2|L53|L21\.0|L44\.9|E88\.1|L29|L73\.1|L68\.9|K05|H11\.23|N50\.89|D72\.10|L60\.2|L81\.3|L97|L98\.49|I83\.90|R(?!73)")
 #: 處置欄已經寫了診斷時，只寫在徵候欄的這些多半是那個病的樣子
-_ONLY_SEEN = re.compile(r"I78\.1|L98\.7|L90\.5|L81")
-_ON_EXAM = re.compile(rf"(?:{_SIGNS.pattern})|L73\.8|L90|L30\.9|L28\.0|L02|L60|L70\.0|L73\.9|L08\.9|L84|D36\.1|D23\.9|N64\.0|L95\.0|H1[0-6]|L98\.4|L13\.9")
+_ONLY_SEEN = rule(r"I78\.1|L98\.7|L90\.5|L81")
+_ON_EXAM = rule(rf"(?:{_SIGNS.pattern})|L73\.8|L90|L30\.9|L28\.0|L02|L60|L70\.0|L73\.9|L08\.9|L84|D36\.1|D23\.9|N64\.0|L95\.0|H1[0-6]|L98\.4|L13\.9")
 #: 好了就是好了的病：寫「已經好了」而且這一次有別的診斷時，不必再問
-_ACUTE = re.compile(r"O|T14\.91|B0|B3[5-7]|B8[5-8]|L0|L2[2-57]|L30|L42|L5[01]|L70|L84|K3[5-7]|J")
-_WHICH_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)|\d+\s*(?:years?|yrs?|y)\s*ago|年前", re.I)
+_ACUTE = rule(r"O|T14\.91|B0|B3[5-7]|B8[5-8]|L0|L2[2-57]|L30|L42|L5[01]|L70|L84|K3[5-7]|J")
+_WHICH_YEAR = rule(r"(?<!\d)(?:19|20)\d\d(?!\d)|\d+\s*(?:years?|yrs?|y)\s*ago|年前", re.I)
 #: 現在病史裡的誘因、伴隨的不舒服：有真正的診斷時也只列出來
-_LOOSE = re.compile(r"F32\.A|J45\.90|M54\.(?:50|9)$|J40$")
-_COMPLAINTS = re.compile(r"J0[0-6]|J34\.89|K06\.8|K08\.89|K12\.1|M25\.5|H57\.1|H92\.[012]|H04\.(?:12|20)|H43\.39|H53\.[128]|H91\.9|H93\.[18]|N92\.6|M79\.(?!7)|M54")
+_LOOSE = rule(r"F32\.A|J45\.90|M54\.(?:50|9)$|J40$")
+_COMPLAINTS = rule(r"J0[0-6]|J34\.89|K06\.8|K08\.89|K12\.1|M25\.5|H57\.1|H92\.[012]|H04\.(?:12|20)|H43\.39|H53\.[128]|H91\.9|H93\.[18]|N92\.6|M79\.(?!7)|M54")
 _BESIDE = frozenset(("I78.1", "L92.9", "L98.8"))                      # 和病名寫在同一句的「telangiectasia」「granulation tissue」
 _ONLY_SAID = frozenset(("癢疹", "痣", "黑痣", "mole", "moles", "pimple", "pimples", "青春痘", "痘痘", "睡不著", "失眠"))
-_AFTER_IT = re.compile(r"\b(?:after|post|following|since)[\s-]+(?:an?\s+|recent\s+)?(?:[\w-]+\s+(?:use\s+)?for\s+(?:an?\s+)?)?$", re.I)
-_THEN = re.compile(r"\s*(?:之?後|\d+\s*(?:天|週|周|個月)後)")
-_WHOLE_BODY = re.compile(r"M3[0-6]|D86|E80|Q8|D89")                  # 會有皮膚表現的全身性疾病
-_PLAN = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:P|plan|tx|treatment|處置|治療計[畫劃])\s*[:：]", re.I)
-_CARED = re.compile(r"I1[0-6]|E(?:0[89]|1[013])\.")                 # 高血壓、糖尿病的代碼
+_AFTER_IT = rule(r"\b(?:after|post|following|since)[\s-]+(?:an?\s+|recent\s+)?(?:[\w-]+\s+(?:use\s+)?for\s+(?:an?\s+)?)?$", re.I)
+_THEN = rule(r"\s*(?:之?後|\d+\s*(?:天|週|周|個月)後)")
+_WHOLE_BODY = rule(r"M3[0-6]|D86|E80|Q8|D89")                  # 會有皮膚表現的全身性疾病
+_PLAN = rule(r"\s*(?:\d{1,2}[.)]\s*)?(?:P|plan|tx|treatment|處置|治療計[畫劃])\s*[:：]", re.I)
+_CARED = rule(r"I1[0-6]|E(?:0[89]|1[013])\.")                 # 高血壓、糖尿病的代碼
 #: 「HTN control」「DM med」「monitor BP for HTN」：在照顧這個病，但單靠這一句不當成診斷
-_CARE = re.compile(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\s+(?:diet\s+|sugar\s+|BP\s+)?(?:control|meds?\b(?:\s+refill)?|medicat\w*(?:\s+refill)?|medicine|drugs?\b|pills?\b|f/u)"
+_CARE = rule(r"(?<!pulmonary )(?<!portal )(?<!ocular )(?<!intracranial )\b(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\s+(?:diet\s+|sugar\s+|BP\s+)?(?:control|meds?\b(?:\s+refill)?|medicat\w*(?:\s+refill)?|medicine|drugs?\b|pills?\b|f/u)"
                    r"|(?:\b(?:monitor|check|recheck|measure|follow|control)\s+)?\b(?:BP|blood pressure|sugar|HbA1c)\s+(?:for|due to|d/t)\s+(HTN|hypertension|(?:type\s*(?:[12]|I{1,2})\s+)?(?:(?:T[12])?DM|diabetes))\b", re.I)
-_OBJECTIVE = re.compile(r"\s*(?:O|PE|P/E|exam(?:ination)?|理學檢查)\s*[:：]", re.I)
-_SECTION = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:[SOA]|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
-_DEEP = re.compile(r"S\d[2-8]")                                   # 骨折、脫臼、神經血管：皮膚科病歷裡多半是過去病史
-_PAST_LIST = re.compile(r"\s*(?:PH|PMHx?|past (?:medical )?(?:history|hx)|underlying(?: disease)?s?|過去病史|病史)\s*[:：]", re.I)
+_OBJECTIVE = rule(r"\s*(?:O|PE|P/E|exam(?:ination)?|理學檢查)\s*[:：]", re.I)
+_SECTION = rule(r"\s*(?:\d{1,2}[.)]\s*)?(?:[SOA]|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]", re.I)
+_DEEP = rule(r"S\d[2-8]")                                   # 骨折、脫臼、神經血管：皮膚科病歷裡多半是過去病史
+_PAST_LIST = rule(r"\s*(?:PH|PMHx?|past (?:medical )?(?:history|hx)|underlying(?: disease)?s?|過去病史|病史)\s*[:：]", re.I)
 #: 處置欄裡單獨寫的「TV」「abscess, right forearm」就是診斷，不必寫「A:」
-_BEFORE_ALONE = re.compile(r"\s*(?:\d{1,2}[.)]\s*)?(?:(?:excise|excision(?: of)?|remove|shave|cryo(?: for)?)\s+(?:\d{1,2}\s+)?)?(?:(?:cervical|thoracic|lumbar|lumbosacral|knees?|hips?|spontaneous|nontraumatic|hypertensive|both|bil\.?|(?:R|L)['’]?t\.?|[CTL]-?\d{1,2}(?:[-/](?:[CTLS]-?)?\d{1,2})*|multiple|bilateral|left|right|chronic|acute|recurrent|generali[sz]ed|severe|mild|persistent|diffuse|locali[sz]ed|a|an)\s+)*(?:(?:corn|callus|nevus|scar|wart)s?\s+and\s+)?", re.I)
-_ONLY_SUSPECTED = re.compile(r"\b(?:suspicious|suspected|suspect|susp|r/o|probabl[ey]|possibl[ey]|favou?r(?:ed|ing)?|likely)\b|疑似|懷疑", re.I)
+_BEFORE_ALONE = rule(r"\s*(?:\d{1,2}[.)]\s*)?(?:(?:excise|excision(?: of)?|remove|shave|cryo(?: for)?)\s+(?:\d{1,2}\s+)?)?(?:(?:cervical|thoracic|lumbar|lumbosacral|knees?|hips?|spontaneous|nontraumatic|hypertensive|both|bil\.?|(?:R|L)['’]?t\.?|[CTL]-?\d{1,2}(?:[-/](?:[CTLS]-?)?\d{1,2})*|multiple|bilateral|left|right|chronic|acute|recurrent|generali[sz]ed|severe|mild|persistent|diffuse|locali[sz]ed|a|an)\s+)*(?:(?:corn|callus|nevus|scar|wart)s?\s+and\s+)?", re.I)
+_ONLY_SUSPECTED = rule(r"\b(?:suspicious|suspected|suspect|susp|r/o|probabl[ey]|possibl[ey]|favou?r(?:ed|ing)?|likely)\b|疑似|懷疑", re.I)
 #: 自己一項時算另一個問題的症狀；血尿、腹痛、頻尿多半就是同一份病歷裡那個病的表現
-_OWN_SYMPTOM = re.compile(r"R(?!10\.[^1]|3[0-9]|73)")
+_OWN_SYMPTOM = rule(r"R(?!10\.[^1]|3[0-9]|73)")
 #: 「epigastralgia, r/o PU」自成一行：這個症狀就是這一次的診斷
-_ASKED = re.compile(r"\s*(?=[A-Za-z ]{3,30}[,，]?\s*(?:r/?o\b|cause\b)|suicidal ideation\b)", re.I)
-_ARROW = re.compile(r"\s*(?:→|[-=]+>)")
-_AFTER_ALONE = re.compile(r"\s*(?:$|superimposed\b|[,，(（/、+&?？]|[x×*]\s*\d|(?:about\s+)?\d+(?:\.\d+)?\s*(?:[x*×/]\s*\d+(?:\.\d+)?\s*)?[cm]m\b|(?:rather|not)\b|(?:due|secondary) to\b|r/?o\b|only\b|f/?u\b|dx\b|since\b|for \d|(?:over|on|of|at|in)\s|(?:R|L|rt|lt|left|right|bil|bilateral)\b)", re.I)
+_ASKED = rule(r"\s*(?=[A-Za-z ]{3,30}[,，]?\s*(?:r/?o\b|cause\b)|suicidal ideation\b)", re.I)
+_ARROW = rule(r"\s*(?:→|[-=]+>)")
+_AFTER_ALONE = rule(r"\s*(?:$|superimposed\b|[,，(（/、+&?？]|[x×*]\s*\d|(?:about\s+)?\d+(?:\.\d+)?\s*(?:[x*×/]\s*\d+(?:\.\d+)?\s*)?[cm]m\b|(?:rather|not)\b|(?:due|secondary) to\b|r/?o\b|only\b|f/?u\b|dx\b|since\b|for \d|(?:over|on|of|at|in)\s|(?:R|L|rt|lt|left|right|bil|bilateral)\b)", re.I)
 #: 沒勾皮膚科時，這一科自己的縮寫前後可以有什麼
-_POLYP = re.compile(r"K63\.5|K62\.1|K31\.7|D12|D13\.1")
-_REMOVED_NOW = re.compile(r"[^;；。\n]{0,24}?\bs/p\s+(?:\w+\s+){0,2}?(?:polypectomy|EMR|ESD|CSP|HSP|snar\w+)\b", re.I)
+_POLYP = rule(r"K63\.5|K62\.1|K31\.7|D12|D13\.1")
+_REMOVED_NOW = rule(r"[^;；。\n]{0,24}?\bs/p\s+(?:\w+\s+){0,2}?(?:polypectomy|EMR|ESD|CSP|HSP|snar\w+)\b", re.I)
 #: 「old lacunar infarct, no residual deficit」：以前中風，沒有留下後遺症
-_NO_TRACE = re.compile(r"\b(?:no|without|w/o)\s+(?:\w+\s+)?(?:residual|sequela|deficit)|\bfull(?:y)? recover|無(?:明顯)?後遺症", re.I)
-_BEFORE_OURS = re.compile(rf"(?:{LABEL.pattern})?\s*(?:\d{{1,2}}[.)]\s*)?(?:(?:mild|moderate|severe|chronic|early|late|onset|advanced|active|known|acute|recurrent|left|right|bilateral|(?:L|R|Lt|Rt|Bil)\.?)[\s-]+)*", re.I)
-_AFTER_OURS = re.compile(rf"{_AFTER_ALONE.pattern}|\s*(?:with|w/|type|under|treatment\b|tx\b|therapy\b|improv|stable|regular)", re.I)
+_NO_TRACE = rule(r"\b(?:no|without|w/o)\s+(?:\w+\s+)?(?:residual|sequela|deficit)|\bfull(?:y)? recover|無(?:明顯)?後遺症", re.I)
+_BEFORE_OURS = rule(rf"(?:{LABEL.pattern})?\s*(?:\d{{1,2}}[.)]\s*)?(?:(?:mild|moderate|severe|chronic|early|late|onset|advanced|active|known|acute|recurrent|left|right|bilateral|(?:L|R|Lt|Rt|Bil)\.?)[\s-]+)*", re.I)
+_AFTER_OURS = rule(rf"{_AFTER_ALONE.pattern}|\s*(?:with|w/|type|under|treatment\b|tx\b|therapy\b|improv|stable|regular)", re.I)
 _TINEAS = {"pedis": "B35.3", "cruris": "B35.6", "corporis": "B35.4", "capitis": "B35.0", "barbae": "B35.0", "unguium": "B35.1", "manuum": "B35.2", "manus": "B35.2", "manum": "B35.2", "faciei": "B35.8"}
-_AND_TINEA = re.compile(rf"\s*(?:,|/|&|\+|\band\b|\bet\b|\bwith\b)+\s*(?:and\s+)?({'|'.join(_TINEAS)})\b", re.I)          # 「tinea corporis et cruris」
-_DIALYSIS = re.compile(r"[^,，;；。]{0,20}?(?:洗腎|透析|\b(?:HD|H/D|CAPD|dialysis|hemodialysis)\b)", re.I)
-_NEXT_PLACE = re.compile(r"\s*(?:[,，、:：&+]|\band\b|[和與及])?\s*((?:(?!and\b)[A-Za-z]+\.?[ ]*){1,4}|[一-鿿]{1,7}?)(?=\s*(?:$|[,，;；。、&+()（）/]|and\b|[和與及]))", re.I)      # 「nevi: left palm, left sole」一處一處地讀
-_WITH_IT = re.compile(r"\s*(?:[,，、+/&]|\band\b|[和及與])+\s*(?:multiple\s+)?", re.I)       # 「wart + corn」
-_NEXT_WORD = re.compile(r"\s*[:：]?\s+([A-Za-z]{3,})")
+_AND_TINEA = rule(rf"\s*(?:,|/|&|\+|\band\b|\bet\b|\bwith\b)+\s*(?:and\s+)?({'|'.join(_TINEAS)})\b", re.I)          # 「tinea corporis et cruris」
+_DIALYSIS = rule(r"[^,，;；。]{0,20}?(?:洗腎|透析|\b(?:HD|H/D|CAPD|dialysis|hemodialysis)\b)", re.I)
+_NEXT_PLACE = rule(r"\s*(?:[,，、:：&+]|\band\b|[和與及])?\s*((?:(?!and\b)[A-Za-z]+\.?[ ]*){1,4}|[一-鿿]{1,7}?)(?=\s*(?:$|[,，;；。、&+()（）/]|and\b|[和與及]))", re.I)      # 「nevi: left palm, left sole」一處一處地讀
+_WITH_IT = rule(r"\s*(?:[,，、+/&]|\band\b|[和及與])+\s*(?:multiple\s+)?", re.I)       # 「wart + corn」
+_NEXT_WORD = rule(r"\s*[:：]?\s+([A-Za-z]{3,})")
 #: 「breast cancer s/p RT」「RT 25 fx」是放射治療，不是右邊；「s/p RT knee surgery」是右邊
-_RADIATION = re.compile(r"(?:(?<=s/p )|(?<=post )|(?<=after )|(?<=under )|(?<=during )|(?<=received )|(?<=[a-z] and )|(?<=\+ ))RT(?=\s*(?:$|[,，;；.)）\n+]|(?:for|on|in|since|x|\d)\b))|\bRT(?=\s*(?:\d+\s*(?:fx|fr|c?Gy)|planned|done|completed|finished|course|field)\b)", re.I | re.M)
-_BOTH_SIDES = re.compile(r"\b(?:(?:right|rt|r)\s*(?:and|&|\+)\s*(?:left|lt|l)|(?:left|lt|l)\s*(?:and|&|\+)\s*(?:right|rt|r))(?=\s+[a-z])", re.I)       # 「right and left leg ulcer」
-_AND_PLACE = re.compile(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|right|left)\b)|(?=[左右])", re.I)
-_MANY_PLACES = re.compile(r"\b(?:limbs|extremities|generali[sz]ed|widespread|whole body|diffuse|disseminated)\b|全身|四肢|多處|到處", re.I)
-_ITCHING = re.compile(r"\bpruritus\b|搔癢症", re.I)
-_ONLY_LOOK = re.compile(r"I78\.1|L90\.5|L81|B34\.9")                             # 寫在診斷欄也只是另一個病的樣子
-_SQUAMOUS = re.compile(r"SCC|squamous|鱗狀", re.I)
-_LUPUS = re.compile(r"M3[2-6]|L93")
-_ATTACK = re.compile(r"\battack\b|發作", re.I)                        # 「gout attack」只算那一次的
+_RADIATION = rule(r"(?:(?<=s/p )|(?<=post )|(?<=after )|(?<=under )|(?<=during )|(?<=received )|(?<=[a-z] and )|(?<=\+ ))RT(?=\s*(?:$|[,，;；.)）\n+]|(?:for|on|in|since|x|\d)\b))|\bRT(?=\s*(?:\d+\s*(?:fx|fr|c?Gy)|planned|done|completed|finished|course|field)\b)", re.I | re.M)
+_BOTH_SIDES = rule(r"\b(?:(?:right|rt|r)\s*(?:and|&|\+)\s*(?:left|lt|l)|(?:left|lt|l)\s*(?:and|&|\+)\s*(?:right|rt|r))(?=\s+[a-z])", re.I)       # 「right and left leg ulcer」
+_AND_PLACE = rule(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|right|left)\b)|(?=[左右])", re.I)
+_MANY_PLACES = rule(r"\b(?:limbs|extremities|generali[sz]ed|widespread|whole body|diffuse|disseminated)\b|全身|四肢|多處|到處", re.I)
+_ITCHING = rule(r"\bpruritus\b|搔癢症", re.I)
+_ONLY_LOOK = rule(r"I78\.1|L90\.5|L81|B34\.9")                             # 寫在診斷欄也只是另一個病的樣子
+_SQUAMOUS = rule(r"SCC|squamous|鱗狀", re.I)
+_LUPUS = rule(r"M3[2-6]|L93")
+_ATTACK = rule(r"\battack\b|發作", re.I)                        # 「gout attack」只算那一次的
 #: 名稱裡沒說是哪一處的
-_NO_SITE = re.compile(r"unspecified (?:parts?|sites?|upper|lower|limb|ear|eye|hand|foot|side)|skin, unspecified|^(?:Cutaneous abscess|Cellulitis|Furuncle|Carbuncle), unspecified|unspecified site")
-_VOLUME = re.compile(r"\d+\s*ml", re.I)                               # 「ILI 0.2 ml」不是 mucolipidosis II
+_NO_SITE = rule(r"unspecified (?:parts?|sites?|upper|lower|limb|ear|eye|hand|foot|side)|skin, unspecified|^(?:Cutaneous abscess|Cellulitis|Furuncle|Carbuncle), unspecified|unspecified site")
+_VOLUME = rule(r"\d+\s*ml", re.I)                               # 「ILI 0.2 ml」不是 mucolipidosis II
 #: 排版用的一長串空白、線、點：縮短，不然後面的規則會越找越慢
 #: 「scald burn R hand 2nd degree」「燙傷 二度」→ 先寫度數
-_BURN_AT = re.compile(r"\b((?:(?:chemical|acid|alkali(?:ne)?|caustic) )?)(?:scald |thermal )?burns?\s+(?:of |on )?((?!\d|(?:first|second|third)\b)[^,;，；&()\n]{1,25}?)\s*,?\s*((?:1st|2nd|3rd|first|second|third)[- ]degree)\b", re.I)
-_BURN_THEN_DEGREE = re.compile(r"((?:化學性?|強?[酸鹼]性?)?(?:燒燙?|燙|灼)傷)\s*([一二三][度級])")
-_SCALD = re.compile(r"(?<=degree )(?:scald|thermal)\s+(?=burn)", re.I)
+_BURN_AT = rule(r"\b((?:(?:chemical|acid|alkali(?:ne)?|caustic) )?)(?:scald |thermal )?burns?\s+(?:of |on )?((?!\d|(?:first|second|third)\b)[^,;，；&()\n]{1,25}?)\s*,?\s*((?:1st|2nd|3rd|first|second|third)[- ]degree)\b", re.I)
+_BURN_THEN_DEGREE = rule(r"((?:化學性?|強?[酸鹼]性?)?(?:燒燙?|燙|灼)傷)\s*([一二三][度級])")
+_SCALD = rule(r"(?<=degree )(?:scald|thermal)\s+(?=burn)", re.I)
 #: 病理報告一罐一罐寫：「(A) back: BCC (B) R arm: SK」
-_EACH_JAR = re.compile(r"(?=[(（][B-H][)）]\s*[A-Za-z一-鿿])[(（][B-H][)）]\s*(?=[^()（）\n]{1,30}[:：])")
-_SPACES = re.compile(r"[^\S\n]{3,}")
-_LONG_RUN = re.compile(r"([^\w])\1{3,}")
+_EACH_JAR = rule(r"(?=[(（][B-H][)）]\s*[A-Za-z一-鿿])[(（][B-H][)）]\s*(?=[^()（）\n]{1,30}[:：])")
+_SPACES = rule(r"[^\S\n]{3,}")
+_LONG_RUN = rule(r"([^\w])\1{3,}")
 #: 「clinically SK」：當天病理報告是別的病時，臨床的印象不算
-_THOUGHT = re.compile(r"(?:\b(?:clin(?:ical(?:ly)?|\.)?|pre-?(?:op(?:erative)?|biopsy))(?:\s*\b(?:dx|diagnosis|impression|imp|was|is|suspect\w*|favou?r\w*|looks? like|as|r/o)\b)*\s*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
-_STROKE = re.compile("I6[0-3]")
-_MAN = re.compile(r"\b(?:male|man)\b|男", re.I)
+_THOUGHT = rule(r"(?:\b(?:clin(?:ical(?:ly)?|\.)?|pre-?(?:op(?:erative)?|biopsy))(?:\s*\b(?:dx|diagnosis|impression|imp|was|is|suspect\w*|favou?r\w*|looks? like|as|r/o)\b)*\s*[:：=]?\s*(?:an?\s+)?|臨床(?:上)?(?:診斷|懷疑|像|為|是|看)*\s*[:：]?\s*)$", re.I)
+_STROKE = rule("I6[0-3]")
+_MAN = rule(r"\b(?:male|man)\b|男", re.I)
 #: 「DM with CKD stage 4」：拆成兩個病讀，第幾期才不會漏掉；`_together` 會再合成
-_DIABETIC_KIDNEY = re.compile(r"(.*\W(?:dm|diabetes(?: mellitus)?)|dm|t[12]dm|diabet(?:es(?: mellitus)?|ic)|糖尿病)\W*(?:with|and|&|\+|,|合併)?\W*(?:ckd|chronic kidney disease|慢性腎臟?病)", re.I)
-_STAGE_NEXT = re.compile(r"\W*(?:(?:st(?:age|g)?|gr(?:ade)?|G)?\W*[1-5](?!\d|\s*(?:years?|months?|yrs?|/|\.))|第?[一二三四五][期級])", re.I)        # 有寫第幾期才另外帶一個慢性腎臟病的代碼
-_PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
+_DIABETIC_KIDNEY = rule(r"(.*\W(?:dm|diabetes(?: mellitus)?)|dm|t[12]dm|diabet(?:es(?: mellitus)?|ic)|糖尿病)\W*(?:with|and|&|\+|,|合併)?\W*(?:ckd|chronic kidney disease|慢性腎臟?病)", re.I)
+_STAGE_NEXT = rule(r"\W*(?:(?:st(?:age|g)?|gr(?:ade)?|G)?\W*[1-5](?!\d|\s*(?:years?|months?|yrs?|/|\.))|第?[一二三四五][期級])", re.I)        # 有寫第幾期才另外帶一個慢性腎臟病的代碼
+_PALSY = rule(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\s+)?(?:hemiplegia|hemiparesis|偏癱)", re.I)
 # 糖尿病是第幾型：寫在病名裡、前面或後面都算，中間只可以隔著這幾個字。後面接著別的東西的型別（type 1 hypersensitivity）不是糖尿病的
 _OTHER_TYPES = (r"(?!\W{0,3}(?:hypersens|(?:allergic |drug )?reaction|allerg|collagen|inflamm|immun|interferon|IFN|cytokine|helper|T[- ]?(?:cell|helper)|Th\d|respiratory|resp\b|RF\b|lepra"
                 r"|neurofib|NF\b|RTA\b|renal tubular|MI\b|myocard|cryoglob|HRS\b|hepatorenal|autoimmune|error|skin|HSV|herpes|rosacea|psoria|HAE\b|angioedema|CRPS|SMA\b|過敏|反應|膠原|呼吸|發炎|單純|疱疹|皰疹|酒糟|乾癬|血管|痲瘋))")
 _BESIDE_DM = r"mellitus|insulin|dependent|diet|sugar|control|med\w*+|refill|f/u|follow[- ]?up"
-_WHICH_TYPE = {n: (re.compile(rf"\bT{n}(?=DM)|{mark}", re.I), re.compile(rf"(?:[\s()（）,，-]|{_BESIDE_DM})*{mark}{_OTHER_TYPES}", re.I),
-                   re.compile(rf"(?:{mark}|(?:^|[:：]|\d[.)])[\s(（]*{mark}[\s)）]*[,，])(?:[\s()（）-]|{_BESIDE_DM})*$", re.I))
+_WHICH_TYPE = {n: (rule(rf"\bT{n}(?=DM)|{mark}", re.I), rule(rf"(?:[\s()（）,，-]|{_BESIDE_DM})*{mark}{_OTHER_TYPES}", re.I),
+                   rule(rf"(?:{mark}|(?:^|[:：]|\d[.)])[\s(（]*{mark}[\s)）]*[,，])(?:[\s()（）-]|{_BESIDE_DM})*$", re.I))
                for n, mark in (("1", r"(?:type\s*(?:1|I)\b|第\s*[一1]\s*型)"), ("2", r"(?:type\s*(?:2|II)\b|第\s*[二2]\s*型)"))}
-_NOT_YET = re.compile(r"未|沒|不|準備|考慮|\b(?:no|not|without|before|pre|plan|consider|refuse[ds]?)\b", re.I)
-_KIND_AFTER = re.compile(r"\s*[,，]\s*(cutaneous|amyopathic|acute|chronic|subacute|irritated|inflamed|infected|bullous|recurrent|disseminated)\b(?!\s+[a-z])", re.I)
+_NOT_YET = rule(r"未|沒|不|準備|考慮|\b(?:no|not|without|before|pre|plan|consider|refuse[ds]?)\b", re.I)
+_KIND_AFTER = rule(r"\s*[,，]\s*(cutaneous|amyopathic|acute|chronic|subacute|irritated|inflamed|infected|bullous|recurrent|disseminated)\b(?!\s+[a-z])", re.I)
 #: 逗號後面的形容詞接著別的名詞：說的是下一個病（「alcohol use disorder, severe hypertension」）
-_TAIL = re.compile(r"[,，]\s*(?:mild|moderate|severe|recurrent|chronic|acute)$", re.I)
-_NEXT_DISEASE = re.compile(r"\s+(?!(?:episode|type|form|stage|degree|with|without|w/o|in|on|and|or|for|under|since|over|at|of|to|now|major|single|psychotic|depress\w*|s/p|f/u|treated|status|disease|disorder)\b)[A-Za-z]{2,}", re.I)
+_TAIL = rule(r"[,，]\s*(?:mild|moderate|severe|recurrent|chronic|acute)$", re.I)
+_NEXT_DISEASE = rule(r"\s+(?!(?:episode|type|form|stage|degree|with|without|w/o|in|on|and|or|for|under|since|over|at|of|to|now|major|single|psychotic|depress\w*|s/p|f/u|treated|status|disease|disorder)\b)[A-Za-z]{2,}", re.I)
 _NOTHING: Mapping[str, str] = {}
 _LONGEST = 8                        # 一個診斷最多幾個英文字；中文最多幾個字是這個的兩倍
 
@@ -392,31 +394,31 @@ def _chinese_names(name: str) -> list[str]:
 
 _KINDS = r"nummular|discoid|dyshidrotic|asteatotic|plaque|guttate|pustular|inverse|erythrodermic|allergic|irritant|atopic|seborr?h?o?eic|stasis"
 #: 「psoriasis, plaque type」「contact dermatitis, allergic, nickel」：哪一種寫在後面
-_KIND_BEHIND = re.compile(rf"\b((?:contact |hand )?(?:eczema|dermatitis)|psoriasis)\s*(?:[,，:：]\s*|[(（]\s*)({_KINDS})(?:[- ]type)?\s*[)）]?(?=\s*(?:$|[,，;；。&+/\n]|and\b))", re.I | re.M)
+_KIND_BEHIND = rule(rf"\b((?:contact |hand )?(?:eczema|dermatitis)|psoriasis)\s*(?:[,，:：]\s*|[(（]\s*)({_KINDS})(?:[- ]type)?\s*[)）]?(?=\s*(?:$|[,，;；。&+/\n]|and\b))", re.I | re.M)
 _LEG_SITE = r"(?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right)\.?\s+)?(?:medial |lateral )?(?:ankles?|malleol(?:us|i|ar)|shins?|calf|calves|lower legs?|pretibial(?: area)?)"
 _OTHER_ULCER = r"(?<!pressure )(?<!venous )(?<!stasis )(?<!arterial )(?<!ischemic )(?<!diabetic )(?<!DM )(?<!neuropathic )(?<!chronic )(?<!varicose )(?<!vasculitic )(?<!decubitus )(?<!no )"
-_LEG_ULCER = re.compile(rf"{_OTHER_ULCER}\bulcers?\s*(?:[,，]\s*|(?:over|on|at|of)\s+|\s)(?:the\s+)?({_LEG_SITE})\b", re.I)
-_ULCER_OF_LEG = re.compile(rf"{_OTHER_ULCER}\b({_LEG_SITE})\s+ulcers?\b", re.I)
+_LEG_ULCER = rule(rf"{_OTHER_ULCER}\bulcers?\s*(?:[,，]\s*|(?:over|on|at|of)\s+|\s)(?:the\s+)?({_LEG_SITE})\b", re.I)
+_ULCER_OF_LEG = rule(rf"{_OTHER_ULCER}\b({_LEG_SITE})\s+ulcers?\b", re.I)
 #: 「venous leg ulcer, left ankle」「pressure L ankle ulcer」：已經說了是哪一種潰瘍，不改寫成慢性潰瘍
-_WHICH_ULCER = re.compile(r"\b(?:pressure|venous|stasis|arterial|isch?a?emic|diabetic|DM|neuropathic|varicose|vasculitic|decubitus|traumatic|malignant|aphthous|genital|oral)\b[^,，;；。:：\n]*$", re.I)
+_WHICH_ULCER = rule(r"\b(?:pressure|venous|stasis|arterial|isch?a?emic|diabetic|DM|neuropathic|varicose|vasculitic|decubitus|traumatic|malignant|aphthous|genital|oral)\b[^,，;；。:：\n]*$", re.I)
 
 
 def _chronic_ulcer(m: re.Match[str]) -> str:
     return m[0] if _WHICH_ULCER.search(m.string[max(m.start() - 60, 0):m.start()]) else f"chronic ulcer, {m[1]}"
 
 
-_FINE_SIDE = re.compile(r"[左右][手腳腿臂足踝膝腳]{1,2}\s*(?:正常|沒事|無異常|ok\b)", re.I)
-_VEIN_PAIN = re.compile(r"\bvaricose veins?\s*[,，]?\s*(?:(?:of|over|in|on)\s+)?((?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)(?:lower )?(?:legs?|limbs?|extremit(?:y|ies)))\s*[,，]?\s*with (?:leg )?pain\b", re.I)
-_KIDNEY_AML = re.compile(r"\bAML(?=\s*(?:[,，]\s*)?(?:(?:over|of|in|at)\s+)?(?:the\s+)?(?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)?(?:kidneys?|renal)\b)|\b(?:kidney|renal) AML\b")
-_VACCINATION = re.compile(r"\b(vaccination|immuni[sz]ation)\s*[,，:]\s*(influenza|flu|covid(?:-?19)?|pneumococcal|zoster|HPV|hepatitis [AB]|tdap|MMR|varicella)\b", re.I)
-_SURFACE_SSI = re.compile(r"\b(?:surgical|post-?op(?:erative)?|op) (?:wound|site) infection\s*[,，(（]\s*superficial\b[)）]?|\bsuperficial (?:surgical|post-?op(?:erative)?|op) (?:wound|site) infection\b", re.I)
-_SWOLLEN_NODES = re.compile(r"\b(?:LAP|lymphadenopathy|LNs? enlargement)\s*[,，]?\s*(?:(?:over|at|of|in)\s+)?((?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)?(?:neck|cervical|axillae?|axillary|groins?|inguinal|submandibular|supraclavicular)\b)", re.I)
+_FINE_SIDE = rule(r"[左右][手腳腿臂足踝膝腳]{1,2}\s*(?:正常|沒事|無異常|ok\b)", re.I)
+_VEIN_PAIN = rule(r"\bvaricose veins?\s*[,，]?\s*(?:(?:of|over|in|on)\s+)?((?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)(?:lower )?(?:legs?|limbs?|extremit(?:y|ies)))\s*[,，]?\s*with (?:leg )?pain\b", re.I)
+_KIDNEY_AML = rule(r"\bAML(?=\s*(?:[,，]\s*)?(?:(?:over|of|in|at)\s+)?(?:the\s+)?(?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)?(?:kidneys?|renal)\b)|\b(?:kidney|renal) AML\b")
+_VACCINATION = rule(r"\b(vaccination|immuni[sz]ation)\s*[,，:]\s*(influenza|flu|covid(?:-?19)?|pneumococcal|zoster|HPV|hepatitis [AB]|tdap|MMR|varicella)\b", re.I)
+_SURFACE_SSI = rule(r"\b(?:surgical|post-?op(?:erative)?|op) (?:wound|site) infection\s*[,，(（]\s*superficial\b[)）]?|\bsuperficial (?:surgical|post-?op(?:erative)?|op) (?:wound|site) infection\b", re.I)
+_SWOLLEN_NODES = rule(r"\b(?:LAP|lymphadenopathy|LNs? enlargement)\s*[,，]?\s*(?:(?:over|at|of|in)\s+)?((?:(?:both|bil(?:ateral)?|L|R|Lt|Rt|left|right|[LR]['’]t)\.?\s+)?(?:neck|cervical|axillae?|axillary|groins?|inguinal|submandibular|supraclavicular)\b)", re.I)
 #: 讀之前先把寫法整理成規則認得的樣子，依序做
-_TIDY = ((re.compile(r"\b(gr|st)\.\s*(?=(?:IV|I{1,3}|[1-4])\b)", re.I), r"\1 "), (re.compile(r"\b((?:pressure|decubitus|bed)\s?(?:ulcer|sore|injury)s?\b[^\n;,]{0,40}?)(?:greater )?trochanter(?:ic)?\b", re.I), r"\1hip"), (re.compile(r"\b(?:greater )?trochanter(?:ic)?(?=\s+(?:pressure|decubitus|bed)\s?(?:ulcer|sore|injur))", re.I), "hip"),
-         (re.compile(r"\bdeg\.?(?=\s+(?:burn|scald))", re.I), "degree"), (re.compile(r"\bnon[- ]melanoma", re.I), "nonmelanoma"), (_KIND_BEHIND, r"\2 \1"), (_LEG_ULCER, _chronic_ulcer), (_ULCER_OF_LEG, _chronic_ulcer),
-         (_FINE_SIDE, " "), (re.compile("內踝|外踝"), "腳踝"), (re.compile("(?<![腳足])踝"), "腳踝"), (re.compile("黃褐斑塊"), "黃褐色斑塊"), (_RADIATION, "radiotherapy"), (_BOTH_SIDES, "bilateral"), (_EACH_JAR, "; "), (_BURN_AT, r"\3 \1burn \2"), (_SCALD, ""), (_BURN_THEN_DEGREE, r"\2\1"),
-         (re.compile(r"\bdegenerative\s+(?=(?:OA|osteoarthritis)\b)", re.I), ""), (_VEIN_PAIN, r"varicose veins with pain, \1"), (_KIDNEY_AML, "renal AML"), (_VACCINATION, r"\2 \1"), (re.compile(r"\b(abnormal|elevated) (?:liver function(?: tests?)?|LFTs?)\b", re.I), r"\1 LFT"), (_SURFACE_SSI, "superficial surgical wound infection"), (_SWOLLEN_NODES, r"localized lymphadenopathy, \1"),
-         (re.compile(r"\b(?:alopecia areata|AA)\b\s*[,，(（-]?\s*(totalis|universalis)\b(?:\s+type)?[)）]?", re.I), r"alopecia \1"),
+_TIDY = ((rule(r"\b(gr|st)\.\s*(?=(?:IV|I{1,3}|[1-4])\b)", re.I), r"\1 "), (rule(r"\b((?:pressure|decubitus|bed)\s?(?:ulcer|sore|injury)s?\b[^\n;,]{0,40}?)(?:greater )?trochanter(?:ic)?\b", re.I), r"\1hip"), (rule(r"\b(?:greater )?trochanter(?:ic)?(?=\s+(?:pressure|decubitus|bed)\s?(?:ulcer|sore|injur))", re.I), "hip"),
+         (rule(r"\bdeg\.?(?=\s+(?:burn|scald))", re.I), "degree"), (rule(r"\bnon[- ]melanoma", re.I), "nonmelanoma"), (_KIND_BEHIND, r"\2 \1"), (_LEG_ULCER, _chronic_ulcer), (_ULCER_OF_LEG, _chronic_ulcer),
+         (_FINE_SIDE, " "), (rule("內踝|外踝"), "腳踝"), (rule("(?<![腳足])踝"), "腳踝"), (rule("黃褐斑塊"), "黃褐色斑塊"), (_RADIATION, "radiotherapy"), (_BOTH_SIDES, "bilateral"), (_EACH_JAR, "; "), (_BURN_AT, r"\3 \1burn \2"), (_SCALD, ""), (_BURN_THEN_DEGREE, r"\2\1"),
+         (rule(r"\bdegenerative\s+(?=(?:OA|osteoarthritis)\b)", re.I), ""), (_VEIN_PAIN, r"varicose veins with pain, \1"), (_KIDNEY_AML, "renal AML"), (_VACCINATION, r"\2 \1"), (rule(r"\b(abnormal|elevated) (?:liver function(?: tests?)?|LFTs?)\b", re.I), r"\1 LFT"), (_SURFACE_SSI, "superficial surgical wound infection"), (_SWOLLEN_NODES, r"localized lymphadenopathy, \1"),
+         (rule(r"\b(?:alopecia areata|AA)\b\s*[,，(（-]?\s*(totalis|universalis)\b(?:\s+type)?[)）]?", re.I), r"alopecia \1"),
          (_THEN_GONE, " "), (_STUCK_RO, r"\1 "), (_STUCK_ITEM, " "))
 
 
@@ -443,7 +445,7 @@ def _which_diabetes(one: Finding, clause: str) -> str:
 
 #: 皮膚科的縮寫裡，哪一科寫都是同一個病的
 _EVERY_FIELD = frozenset("SLE SSc PsA PHN DLE SCLE SJS TEN SjS".split())
-_INFECTED = re.compile("A|B|J|N39|N1[02]|L0[0-8]|H66|K3[57]")
+_INFECTED = rule("A|B|J|N39|N1[02]|L0[0-8]|H66|K3[57]")
 
 
 def _once_each(found: Sequence[Finding]) -> list[Finding]:
@@ -455,6 +457,16 @@ def _once_each(found: Sequence[Finding]) -> list[Finding]:
         if one.code not in kept or kept[one.code].spare and not one.spare:
             kept[one.code] = one._replace(spare=True) if inside.get(one.code) else one
     return list(kept.values())
+
+
+#: `Reader.warm_up` 讀的（病史, 徵候, 處置）：編的，不是病人的。各科常見的寫法都有一點，常用的規則才會先編譯好
+_MADE_UP = (
+    *((line, "", "") for line in ("2026/12/01 itchy rash on both legs for 2 weeks, denied fever", "PH: HTN", "type 2 DM with CKD stage 3", "CHF", "old stroke", "hepatitis B carrier",
+                                  "115/12/10 fell from stairs today, right wrist pain and swelling, no LOC; family history: breast cancer (mother)", "12/20 左膝痛、咳嗽三天，無發燒")),
+    *(("", line, "") for line in ("erythematous papules and scaly plaques over trunk, bil. lower legs", "L't index finger laceration 2cm, burn 2nd degree on R't forearm", "BCVA OD 0.8, IOP 15; HbA1c 7.2")),
+    *(("", "", line) for line in ("1. Atopic dermatitis, r/o psoriasis\n2. Tinea pedis, bilateral", "3. HTN, DM type 2 with nephropathy, hyperlipidemia", "COPD with acute exacerbation; pneumonia",
+                                  "5. Right distal radius fracture, s/p ORIF", "6. Lung adenocarcinoma, stage IV with bone metastasis, on osimertinib", "7. Cataract OU, dry eye",
+                                  "8. OA knee, left; low back pain, HIVD L4-5", "9. MDD, insomnia; GERD, gastric ulcer", "10. 蕁麻疹、右足底疣、甲溝炎", "P: topical steroid bid, avoid scratching, f/u 2 weeks, watch out for infection")))
 
 
 class Reader:
@@ -568,6 +580,7 @@ class Reader:
         for part in sorted(used | {part for part in whole if words.root(part) in used}):
             self._by_length.setdefault((part[0], len(part)), []).append(part)
         self._second_guesses: dict[str, tuple[str, ...]] = {}
+        del self._known                         # 只有整理的時候用
         #: 兩個字的皮膚科病名：一個字 → 會和它一起出現的字（「tinea curis」只可能是 cruris）
         self._partners: dict[str, set[str]] = {}
         for table in (self._words, self._bags):
@@ -815,6 +828,10 @@ class Reader:
     # ── 讀病歷 ──
     def _terms(self, clause: str, ticked: Sequence[str] = ()) -> list[tuple[int, int, _Entry]]:
         """這一句裡的診斷：（從哪裡, 到哪裡, 是什麼）；長的優先。`ticked`：這幾科自己的寫法也認。"""
+        return list(self._terms_in(clause, tuple(ticked)))
+
+    @once
+    def _terms_in(self, clause: str, ticked: tuple[str, ...]) -> Sequence[tuple[int, int, _Entry]]:
         ours = [self._clinics[name] for name in ticked if name in self._clinics]
         found: list[tuple[int, int, _Entry]] = []
         lower = "".join(unicodedata.normalize("NFKD", c)[0] if "À" <= c <= "ɏ" else c for c in clause).lower()      # Sjögren → sjogren
@@ -903,6 +920,10 @@ class Reader:
             if not words.SHORT.keys().isdisjoint(roots):
                 tries.append(words.key(words.spelled_out(roots)))
         return next((one[each] for one in ours for each in tries if each in one), "")
+
+    @once
+    def _all_guessed(self, clause: str) -> tuple[tuple[int, int, _Entry, bool], ...]:
+        return tuple(self._guessed(clause))
 
     def _guessed(self, clause: str) -> Iterable[tuple[int, int, _Entry, bool]]:
         """只有一個公開來源的病名，還有拼錯一個字母的（最後一項是 True）。"""
@@ -1078,7 +1099,7 @@ class Reader:
         short = [(a, b) for a, b in short if not any(start < b and a < end for start, end in packs)]
         sides, details = self._read_sides(whole, terms, short, ticked)
         terms, short = [one for one in terms if one[:2] not in details], [one for one in short if one not in details]
-        guesses = list(self._guessed(clause))
+        guesses = self._all_guessed(clause)
         misspelled = [(a, b) for a, b, _entry, changed in guesses if changed]           # 「diabtic neuropathy」：只認得 neuropathy，也不能確定
         longer = [(a, b, entry) for a, b, entry, changed in guesses if not changed]             # 較長的病名雖然只有一個來源，也比裡面那半個病名準
         terms = [(start, end, entry) for start, end, entry in terms
@@ -1386,7 +1407,22 @@ class Reader:
     def sort_out(self, history: str, signs: str = "", plan: str = "", have: Iterable[str] = (), today: date | None = None,
                  ticked: Sequence[str] = specialty.DEFAULT) -> Reading:
         """讀病歷，分成確定有的、不確定的、寫沒有的。`ticked`：縮寫認哪幾科。"""
-        have = tuple(have)
+        try:
+            return self._read(history, signs, plan, tuple(have), today, ticked)
+        finally:
+            forget()                            # 讀的時候記著的病歷文字，讀完就丟
+
+    def warm_up(self, enough: Callable[[], bool] = lambda: False) -> None:
+        """讀幾句編的病歷，常用的規則先編譯好；開程式一陣子之後在背景做，第一次按就和之後一樣快。
+        一句一句來，中間讓一下；`enough`：醫師已經按了，剩下的不做。"""
+        for ticked in (specialty.DEFAULT, (specialty.GENERAL,)):
+            for note in _MADE_UP:
+                if enough():
+                    return
+                self.sort_out(*note, ticked=ticked)
+                time.sleep(0.03)
+
+    def _read(self, history: str, signs: str, plan: str, have: Sequence[str], today: date | None, ticked: Sequence[str]) -> Reading:
         reading = self._sort_out(history, signs, plan, have, today, ticked)
         if specialty.SKIN in ticked:
             return reading

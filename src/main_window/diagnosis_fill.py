@@ -660,6 +660,7 @@ class DiagnosisFillMixin:
         def _show_notice(self, title: str, message: str = "", level: str = "info", auto_close_ms: int | None = 4000) -> None: ...
 
     _note_reader: Reader | None = None
+    _asked = False                              # 按過帶入診斷碼了
     _code_book: Book | None = None
     _reader_lock = threading.Lock()
     _book_lock = threading.Lock()
@@ -670,7 +671,7 @@ class DiagnosisFillMixin:
     def _prepare_diagnoses(self) -> None:
         """開程式一陣子之後，或打開 F7 視窗後，先在背景把判讀病歷的字典準備好，第一次按就不必等。平常多占約 50 MB（使用者 2026-12-28）。"""
         if self._note_reader is None:
-            threading.Thread(target=self._reader, name="diagnosis-reader", daemon=True).start()
+            threading.Thread(target=lambda: self._reader().warm_up(lambda: self._asked), name="diagnosis-reader", daemon=True).start()
 
     def _reader(self) -> Reader:
         with self._reader_lock:                 # 還在準備時就按了按鈕：等它好，不要做兩次
@@ -704,6 +705,7 @@ class DiagnosisFillMixin:
 
     def _fill_diagnoses_now(self) -> bool:
         done: list[str] = []
+        self._asked = True
         try:
             threading.Thread(target=self._whole_book, name="diagnosis-book-read", daemon=True).start()          # 讀病歷的同時先準備
             chart = his_diagnosis.read_chart()

@@ -6,16 +6,18 @@ from calendar import monthrange
 from collections.abc import Iterable, Sequence
 from datetime import date
 
+from .quick import rule
+
 #: 接續編號、沒寫日期的項目：列出來（「沒有寫日期」），但不先勾
 ITEM_DAY = date.min.replace(day=2)
-_DATE = re.compile(r"[(\[]?\s*(?<!\d)(20\d\d|1[0-3]\d|9\d)\s*([/.\-])\s*(?P<month>\d{1,2})\s*\2\s*(?P<day>\d{1,2})(?!\d)\s*[)\]]?")
-_EIGHT_DIGITS = re.compile(r"^[ \t]*[(\[]?(20\d\d)(?P<month>[01]\d)(?P<day>[0-3]\d)(?!\d)[)\]]?", re.M)      # 一行開頭的「20260122」
-_INSIDE = re.compile(r"(?:\b(?:on|since|at|from|until|till|by|before|after|to)|[於从從自至到~～\-])\s*$", re.I)    # 句子裡提到的日期
-_NOTE_BEGINS = re.compile(r"\s*[:：]?\s*(?:[SOAP]|imp|dx)\s*[:：]", re.I)
+_DATE = rule(r"[(\[]?\s*(?<!\d)(20\d\d|1[0-3]\d|9\d)\s*([/.\-])\s*(?P<month>\d{1,2})\s*\2\s*(?P<day>\d{1,2})(?!\d)\s*[)\]]?")
+_EIGHT_DIGITS = rule(r"^[ \t]*[(\[]?(20\d\d)(?P<month>[01]\d)(?P<day>[0-3]\d)(?!\d)[)\]]?", re.M)      # 一行開頭的「20260122」
+_INSIDE = rule(r"(?:\b(?:on|since|at|from|until|till|by|before|after|to)|[於从從自至到~～\-])\s*$", re.I)    # 句子裡提到的日期
+_NOTE_BEGINS = rule(r"\s*[:：]?\s*(?:[SOAP]|imp|dx)\s*[:：]", re.I)
 #: 一行開頭的編號：「8. r/o nevus sebaceous」。標題後面只認「1.」（「A: 1. acne」是一串的開頭），時間「14:30.」不算
-_ITEM = re.compile(r"(?:^[ \t]*|(?<!\d)[:：][ \t]*(?=1[.、)]))(\d{1,2})[.、)](?!\d)", re.M)
-_STOPPED = re.compile(r"[.。;；]\s*$")                                 # 「rash subsided. 2026/12/18 掉髮」：同一行接著寫下一次
-_NUMBER = re.compile(r"[ \t]*\d{1,2}[.、)](?!\d)")
+_ITEM = rule(r"(?:^[ \t]*|(?<!\d)[:：][ \t]*(?=1[.、)]))(\d{1,2})[.、)](?!\d)", re.M)
+_STOPPED = rule(r"[.。;；]\s*$")                                 # 「rash subsided. 2026/12/18 掉髮」：同一行接著寫下一次
+_NUMBER = rule(r"[ \t]*\d{1,2}[.、)](?!\d)")
 
 _Mark = tuple[int, int, date]
 
@@ -23,7 +25,7 @@ _Mark = tuple[int, int, date]
 _MONTHS = {name: n for n, name in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 _MONTH = rf"(?P<name>{'|'.join(_MONTHS)})[a-z]*\.?"
 #: 其他有寫年份的寫法：「115年12月4日」「12/24/2026」「Dec 15, 2026」「15 Dec 2026」，一行開頭的「1151103」
-_OTHERS = tuple(re.compile(pattern, re.I | re.M) for pattern in (
+_OTHERS = tuple(rule(pattern, re.I | re.M) for pattern in (
     r"[(\[]?(?<!\d)(?P<year>20\d\d|1[0-3]\d)\s*年\s*(?P<month>\d{1,2})\s*月\s*(?P<day>\d{1,2})\s*日?[)\]]?", r"[(\[]?(?<![\d/])(?P<month>\d{1,2})/(?P<day>\d{1,2})/(?P<year>20\d\d)(?!\d)[)\]]?",
     rf"\b{_MONTH}\s*(?P<day>\d{{1,2}})(?:st|nd|rd|th)?\s*,?\s*(?P<year>20\d\d)\b", rf"(?<!\d)(?P<day>\d{{1,2}})\s+{_MONTH}\s*,?\s*(?P<year>20\d\d)\b",
     r"(?<![\d/])(?P<day>(?:1[3-9]|2\d|3[01]))/(?P<month>\d{1,2})/(?P<year>20\d\d)(?!\d)", r"^[ \t]*[(\[<]?(?P<year>2\d)/(?P<month>\d{1,2})/(?P<day>\d{1,2})(?![\d/])[)\]>]?",
@@ -31,10 +33,10 @@ _OTHERS = tuple(re.compile(pattern, re.I | re.M) for pattern in (
 #: 沒寫年份的「12/17」「12月17日」，沒寫哪一天的「2024/10」：很像分數、血壓，所以只認一行開頭的，和同一行後面接著寫的
 _NOT_A_DAY = r"(?!\s*(?:[/%#*x×.\-]\s?\d|%|#|(?:tab|pill|cap|dose|strength|of|mg|ml|cc|hs|q[dow]|bid|tid|wks?|weeks?|days?|months?)\b|(?:包(?!皮)|[顆粒量次週周天個劑分])))"
 _SHORT = re.compile(rf"[(\[]?(?<![\d/.\-])(?:(?P<month>\d{{1,2}})(?:/|\s*月\s*)(?P<day>\d{{1,2}})(?![\d/.])\s*日?|(?P<year>20\d\d|1[0-3]\d)[/.](?P<only>\d{{1,2}})(?![\d/.\-])){_NOT_A_DAY}[)\]]?")
-_AGE = re.compile(r"[ \t]*[-*•<]?\s*(?:(?:OPD|ER|F/?U|follow[- ]?up|(?:visit |clinic |OPD )?date(?: of visit)?|visit|(?:就診|看診|門診|初診|複診|回診)?日期?|(?:就診|看診)|門診|初診|複診|回診|第.{1,2}次(?:門診)?|#)\s*#?\d{0,2}\s*[:：.]?\s*[(（<]?)?(?:\d{1,2}\s*(?:y\s*/?\s*o|yrs?|歲|m\s*/\s*o)\W*)?", re.I)
-_SEPARATED = re.compile(r"(?:[.。;；,，]|-{2,}|-+>|→|←|\|)\s*$")
+_AGE = rule(r"[ \t]*[-*•<]?\s*(?:(?:OPD|ER|F/?U|follow[- ]?up|(?:visit |clinic |OPD )?date(?: of visit)?|visit|(?:就診|看診|門診|初診|複診|回診)?日期?|(?:就診|看診)|門診|初診|複診|回診|第.{1,2}次(?:門診)?|#)\s*#?\d{0,2}\s*[:：.]?\s*[(（<]?)?(?:\d{1,2}\s*(?:y\s*/?\s*o|yrs?|歲|m\s*/\s*o)\W*)?", re.I)
+_SEPARATED = rule(r"(?:[.。;；,，]|-{2,}|-+>|→|←|\|)\s*$")
 #: 這些字後面的日期、分數是在說別的事
-_ABOUT = re.compile(r"(?:\b(?:on|since|at|from|until|till|by|before|after|to|last|next|visit|op|surgery|bx|biopsy|excision|LMP|EDC|MC|RTC|NRS|VAS|IGA|BP|MP|VA|score|scale|power|strength|pain)|[於從从自至到~～]|上次|下次|預約|改約|回診|約)[\s:：]*$", re.I)
+_ABOUT = rule(r"(?:\b(?:on|since|at|from|until|till|by|before|after|to|last|next|visit|op|surgery|bx|biopsy|excision|LMP|EDC|MC|RTC|NRS|VAS|IGA|BP|MP|VA|score|scale|power|strength|pain)|[於從从自至到~～]|上次|下次|預約|改約|回診|約)[\s:：]*$", re.I)
 _HALVES = frozenset((2, 3, 4, 5, 10))
 
 
@@ -59,6 +61,14 @@ def _without_year(match: re.Match[str], today: date) -> date | None:
     return _on(today.year - 1, int(match["month"]), int(match["day"])) if day and day > today else day
 
 
+def _just_before(text: str, line: int, start: int) -> str:
+    """這個日期前面的幾個字。上面的規則只看最後一個詞和它後面的空白；整份病歷寫成一行時，不必每個日期都從頭讀。"""
+    word = start
+    while word > line and (text[word - 1].isspace() or text[word - 1] in ":："):
+        word -= 1
+    return text[max(line, word - 20):start]
+
+
 def dates(text: str, today: date) -> list[_Mark]:
     """每一段紀錄開頭的日期：（從哪裡, 到哪裡, 哪一天）。「on (2021/4/7)」是句子裡提到的，不算。"""
     whole = [(m, _on(int(m[1]), int(m["month"]), int(m["day"]))) for one in (_DATE, _EIGHT_DIGITS) for m in one.finditer(text)]
@@ -70,8 +80,8 @@ def dates(text: str, today: date) -> list[_Mark]:
             continue
         start = match.start() + len(match[0]) - len(match[0].lstrip())
         line = text.rfind("\n", 0, start) + 1
-        first, before = bool(_AGE.fullmatch(text, line, start)), text[line:start]
-        if match.re is _SHORT:
+        first, before = bool(_AGE.fullmatch(text, line, start)), _just_before(text, line, start)
+        if match.re is _SHORT:                                  # 要認得是同一條規則，所以它不用 `rule`
             fraction = bool(match["day"]) and int(match["day"]) in _HALVES and int(match["month"]) < int(match["day"]) and (today - day).days > 92
             coming = bool(match["day"]) and not first and (soon := _on(today.year, int(match["month"]), int(match["day"]))) is not None and 0 < (soon - today).days < 120       # 「12/20 op, 12/27 拆線」：還沒到的那一天是預約
             marked = not fraction and not coming and (first or begun == line and not _ABOUT.search(before) and abs((found[-1][2] - day).days) < 370 and (bool(_SEPARATED.search(before)) or text[start - 1].isspace() and _yearless(text, line)))

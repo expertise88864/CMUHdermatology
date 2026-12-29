@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import ctypes
+import threading
 import tkinter as tk
 from collections.abc import Callable, Sequence
 from ctypes import wintypes
@@ -41,6 +42,7 @@ class SearchBox:
         """`picked`：選了哪一個；`turned`：開始或結束搜尋。"""
         self._turned = turned
         self._engine, self._book, self._picked, self._fonts = search, search._book, picked, fonts
+        self._warming: threading.Thread | None = None
         self._window = box.winfo_toplevel()
         self._names: list[str] = []
         self._only: dict[str, frozenset[int]] = {}          # 部位診斷只有一部分符合時，是哪幾列
@@ -76,6 +78,7 @@ class SearchBox:
         tk.Frame(box, width=px(760), height=0, background=theme.SURFACE).pack()         # 只有一兩個診斷時，搜尋結果也要放得下
         watch = self.text.trace_add("write", lambda *_: self._changed())
         # 不拿掉的話，關掉的視窗連同整本代碼（一百多 MB）會一直留著
+        self.entry.bind("<FocusIn>", self._ready, add=True)
         self.entry.bind("<Destroy>", lambda _e: self.text.trace_remove("write", watch), add=True)
         self.entry.bind("<Up>", lambda _e: self._move(-1))
         self.entry.bind("<Down>", lambda _e: self._move(1))
@@ -88,6 +91,12 @@ class SearchBox:
     def _chinese(self) -> None:
         typing_method(self._window, True)
         self.entry.focus_set()
+
+    def _ready(self, _event: object = None) -> None:
+        """游標進到搜尋欄就先在背景把搜尋要用的表讀好，打字時不必等。只打勾、不搜尋的時候不讀，不多占記憶體。"""
+        if self._warming is None:
+            self._warming = threading.Thread(target=self._engine.prepare, name="diagnosis-search", daemon=True)
+            self._warming.start()
 
     def begin(self, letter: str) -> None:
         """在清單上直接打字：接著打進搜尋欄。"""
@@ -107,10 +116,17 @@ class SearchBox:
         self._turned(self.busy)
         if self.busy:
             self._hint.place_forget()
-            self._timer = self.entry.after(_PAUSE, self._look)
+            self._timer = self.entry.after(_PAUSE, self._look_when_ready)
         else:
             self._hint.place(x=self._fonts.px(10), rely=0.5, anchor="w")
             self._over.place_forget()
+
+    def _look_when_ready(self) -> None:
+        """背景還在讀搜尋用的表：過一下再來，畫面不停住（主執行緒不可以等那條執行緒）。"""
+        if self._warming is not None and self._warming.is_alive():
+            self._timer = self.entry.after(_PAUSE, self._look_when_ready)
+        else:
+            self._look()
 
     def _look(self) -> None:
         self._timer = ""

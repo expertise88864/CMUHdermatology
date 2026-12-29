@@ -11,12 +11,13 @@ from collections.abc import Sequence
 from typing import NamedTuple
 
 from .book import Book, visit
+from .quick import rule
 
-_VAGUE = re.compile(r"\bunspecified\b|\bNOS\b|\bwithout (?:mention of )?complications?\b|\buncomplicated\b", re.I)
-_UNSPECIFIED = re.compile(r"(?<!other and )\bunspecified\b", re.I)
+_VAGUE = rule(r"\bunspecified\b|\bNOS\b|\bwithout (?:mention of )?complications?\b|\buncomplicated\b", re.I)
+_UNSPECIFIED = rule(r"(?<!other and )\bunspecified\b", re.I)
 #: 原來的代碼寫了這些，往下選的時候也要一樣
-_KNOWN = tuple(re.compile(rf"\b{word}\b", re.I) for word in ("right", "left", "bilateral", "basal cell", "squamous cell", "type 1", "type 2"))
-_CARE = re.compile(r"之?(?:初期|後續)照護$|之?後遺症$|(?:皮膚)?之其他及未明示惡性腫瘤$")
+_KNOWN = tuple(rule(rf"\b{word}\b", re.I) for word in ("right", "left", "bilateral", "basal cell", "squamous cell", "type 1", "type 2"))
+_CARE = rule(r"之?(?:初期|後續)照護$|之?後遺症$|(?:皮膚)?之其他及未明示惡性腫瘤$")
 
 
 class Choice(NamedTuple):

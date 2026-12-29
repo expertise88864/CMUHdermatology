@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 from . import phrases, tumours
 from .phrases import DOUBTFUL
+from .quick import rule
 
 #: 病名表沒有的說法；代碼有兩個的只列出來
 NAMES = {
@@ -41,8 +42,8 @@ NAMES = {
     "D63.0": "cancer related anemia、anemia of malignancy、癌症貧血、癌因性貧血",
 }
 
-_NOT_BEFORE = re.compile(r"(?:\b(?:no|not|without|w/o|denie[sd]|deny|negative for|r\s*/\s*o|rule out|rather than|prevent|avoid|risk of|if|suspect(?:ed)?|susp\.?|possible|probable)\b|無|未|沒有?|否認|疑似?|避免|預防|\?)[^,，;；。]{0,28}$", re.I)
-_NOT_AFTER = re.compile(r"\s*(?:\(?\s*[-−–]\s*\)?(?=\s|$|[,，)])|[:：]?\s*(?:nil|negative)\b|\(?\?|r\s*/\s*o)", re.I)
+_NOT_BEFORE = rule(r"(?:\b(?:no|not|without|w/o|denie[sd]|deny|negative for|r\s*/\s*o|rule out|rather than|prevent|avoid|risk of|if|suspect(?:ed)?|susp\.?|possible|probable)\b|無|未|沒有?|否認|疑似?|避免|預防|\?)[^,，;；。]{0,28}$", re.I)
+_NOT_AFTER = rule(r"\s*(?:\(?\s*[-−–]\s*\)?(?=\s|$|[,，)])|[:：]?\s*(?:nil|negative)\b|\(?\?|r\s*/\s*o)", re.I)
 
 
 class _Said:
@@ -99,7 +100,7 @@ def _appendicitis(code: str, said: _Said) -> str:
     return "K35.891" if said(_GANGRENE) and code != "K35.32" else code
 
 
-_GRADE = re.compile(r"(?:grade?|gr\.?|G|degree|第)\s*(IV|I{1,3}|[1-4一二三四])(?![A-Za-z\d])(?!\s*[-~–/至到]\s*(?:第|gr\.?)?\s*[IV\d一二三四])|(?<![-~–/至到A-Za-z\d])(IV|I{1,3}|[1-4一二三四]|1st|2nd|3rd|4th|first|second|third|fourth)[ -]*(?:degree|度)", re.I)
+_GRADE = rule(r"(?:grade?|gr\.?|G|degree|第)\s*(IV|I{1,3}|[1-4一二三四])(?![A-Za-z\d])(?!\s*[-~–/至到]\s*(?:第|gr\.?)?\s*[IV\d一二三四])|(?<![-~–/至到A-Za-z\d])(IV|I{1,3}|[1-4一二三四]|1st|2nd|3rd|4th|first|second|third|fourth)[ -]*(?:degree|度)", re.I)
 _GRADES = {word: n for n, words in enumerate(("i 1 一 1st first", "ii 2 二 2nd second", "iii 3 三 3rd third", "iv 4 四 4th fourth")) for word in words.split()}
 
 
@@ -159,7 +160,7 @@ def _eyelid(code: str, said: _Said) -> str:
 
 
 _REMITTED, _RELAPSED = r"\b(?:in|achieved|complete|molecular|hematologic\w*)\s+(?:complete\s+)?(?:remission|CR)\b|\b(?:\d(?:st|nd|rd)\s*)?CR\d?\b|\bremission\b|緩解", r"\brelaps\w*|\brecurren\w*|復發"
-_AFTER_CR = re.compile(r"\b(?:after|since|from|post|following)\s+(?:\w+\s+)?(?:CR\d?|(?:complete )?remission)\b|緩解後", re.I)      # 「relapse after CR」
+_AFTER_CR = rule(r"\b(?:after|since|from|post|following)\s+(?:\w+\s+)?(?:CR\d?|(?:complete )?remission)\b|緩解後", re.I)      # 「relapse after CR」
 _AREAS = (("1", r"\bneck\b|cervical|supraclav|head and neck|submandib|頸|鎖骨上"), ("2", r"mediastin|thoracic|hilar|縱[膈隔]"), ("3", r"abdom|mesenter|retroperit|para-?aort|腹腔|腹部|後腹"),
           ("4", r"axilla|腋"), ("5", r"inguin|groin|鼠[蹊蹼]|腹股溝"), ("6", r"pelvi|骨盆"), ("7", r"spleen|splenic|脾"))
 _OUTSIDE = r"\b(?:gastric|stomach|breast|testi\w*|brain|CNS|bone|lung|colon|cecum|ileum|small bowel|intestin\w*|duoden\w*|orbit\w*|thyroid|liver|kidney|parotid|extranodal|nasal|sinus)\b|胃|乳房|睪丸|腦|骨(?!盆)|肺|腸|眼眶|甲狀腺|肝"
@@ -207,7 +208,7 @@ _ALSO = (
 )
 _VISIT = r"(?:admi(?:t|ssion|tted)\b|\bhere\b|\bnow\b|\btoday\b|this (?:time|visit)|住院|入院|這次|本次|今[日天])[^,，;。]{0,18}?"
 _TREAT = (("Z51.11", r"(?:C/T\b|chemo(?:therapy)?\b|CCRT\b|化療|化學治療)"), ("Z51.0", r"(?:R/T\b|(?-i:\bRT\b)(?=\s*(?:$|[,，;；。.)#+/&]|C?\d|today|now|本次|今|for\b|at\b|to\b|course|fraction|and\b|dose))|radio-?therapy\b|radiation therapy|CCRT\b|放療|電療|放射治療)"))
-_ONLY_PLANNED = re.compile(r"\b(?:plan\w*|arrange\w*|consider\w*|discuss\w*|candidate|prepar\w*|refer\w*|port-?A?|evaluat\w*|before|refus\w*|suggest\w*|after|finished|completed|s/p|hold|off|not?|need\w*)\b|安排|考慮|建議|討論|準備|拒絕|評估|結束|完成|暫停", re.I)
+_ONLY_PLANNED = rule(r"\b(?:plan\w*|arrange\w*|consider\w*|discuss\w*|candidate|prepar\w*|refer\w*|port-?A?|evaluat\w*|before|refus\w*|suggest\w*|after|finished|completed|s/p|hold|off|not?|need\w*)\b|安排|考慮|建議|討論|準備|拒絕|評估|結束|完成|暫停", re.I)
 
 
 def _visits(clause: str) -> Iterable[str]:
@@ -222,7 +223,7 @@ def _visits(clause: str) -> Iterable[str]:
                 break
 
 
-_CKD = re.compile(r"(?:CKD|慢性腎臟?病)\W{0,3}(?:stage|st\.?|g|第)?\s*([345])(a|b)?(?!\d)", re.I)
+_CKD = rule(r"(?:CKD|慢性腎臟?病)\W{0,3}(?:stage|st\.?|g|第)?\s*([345])(a|b)?(?!\d)", re.I)
 _FINGERS = (("index|食指", "01"), ("middle|中指", "23"), ("ring|無名指", "45"), ("little|小指", "67"))
 
 
@@ -234,11 +235,11 @@ def _amputated(clause: str) -> list[str]:
 
 
 #: 「s/p cholecystectomy for GB stone」：已經切掉了
-_TAKEN_OUT = re.compile(r"\bs/p\s+(?:[\w-]+\s+){0,3}?(?:\w*(?:ectomy|plasty|rrhaphy)|repair|LC|LA|TEP|TAPP)\s+(?:for|due to)\s+(?:[\w-]+\s+){0,2}$", re.I)
+_TAKEN_OUT = rule(r"\bs/p\s+(?:[\w-]+\s+){0,3}?(?:\w*(?:ectomy|plasty|rrhaphy)|repair|LC|LA|TEP|TAPP)\s+(?:for|due to)\s+(?:[\w-]+\s+){0,2}$", re.I)
 
 
 #: 「s/p Lt MRM」是左側，不是肝移植（LT）
-_SIDE_NOT_LIVER = re.compile(r"s/p LT\.?\s+(?!for|in|due|on|with|and|x\b|status)[A-Za-z]", re.I)
+_SIDE_NOT_LIVER = rule(r"s/p LT\.?\s+(?!for|in|due|on|with|and|x\b|status)[A-Za-z]", re.I)
 
 
 def every_code() -> Iterable[str]:

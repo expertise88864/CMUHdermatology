@@ -16,6 +16,8 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from functools import lru_cache
 from typing import NamedTuple
 
+from .quick import rule
+
 HEART, CHEST, KIDNEY, HORMONE, GUT, GERMS = "心臟血管", "胸腔", "腎臟泌尿", "內分泌與代謝", "腸胃肝膽", "感染"
 
 
@@ -46,13 +48,13 @@ _GAP = rf"(?>[\s,，、/&+()（）:：\-]|\b(?:{_WITH_EN}|and|the|in|of|by|is|wa
 #: 前面的修飾字和病名之間：只有空白，或「與…有關的」
 _CLOSE = r"(?>[\s\-]|\b(?:type|related|associated|induced|with|due to|caused by|complicated with|of the|of|in)\b|相關|引起的?|合併|併發?|的|性)*"
 #: 緊接在修飾字後面：沒有、還沒確定、只是檢查
-_NOT_SO = re.compile(r"\s*(?:[(（]?\s*[-−–](?=\s*(?:[)）,，;；/.]|$))|[(（]?\s*[?？]|[:：]?\s*(?:neg(?:ative)?|pending|ruled out|excluded|denied|absent|screen\w*|survey|vaccin\w*|Ab|Ag|IgM|IgG|PCR|titer|risk|prevention|prophyla\w*|likely|suspected)\b|陰性|待|排除|篩檢|疫苗|檢查|預防|可能)", re.I)
-_LETTERS = re.compile(r"[A-Z]{2,4}\d?")
+_NOT_SO = rule(r"\s*(?:[(（]?\s*[-−–](?=\s*(?:[)）,，;；/.]|$))|[(（]?\s*[?？]|[:：]?\s*(?:neg(?:ative)?|pending|ruled out|excluded|denied|absent|screen\w*|survey|vaccin\w*|Ab|Ag|IgM|IgG|PCR|titer|risk|prevention|prophyla\w*|likely|suspected)\b|陰性|待|排除|篩檢|疫苗|檢查|預防|可能)", re.I)
+_LETTERS = rule(r"[A-Z]{2,4}\d?")
 
 
 def _kind(head: str, words: Mapping[str, str], make: Callable[[Mapping[str, str]], tuple[str, ...]], peek: str = "") -> _Kind:
     """`words`：標籤 → 寫法。標籤最後是「_」的，後面要接得上（`_STOP`）才算。"""
-    return _Kind(re.compile(rf"(?:(?<![A-Za-z\-])(?:{head})(?![A-Za-z]))", re.I), tuple(words.items()), make, frozenset(peek.split()))
+    return _Kind(rule(rf"(?:(?<![A-Za-z\-])(?:{head})(?![A-Za-z]))", re.I), tuple(words.items()), make, frozenset(peek.split()))
 
 
 @lru_cache(maxsize=None)
@@ -570,16 +572,16 @@ _ONLY_IN = {"R91.1": CHEST, "R91.8": CHEST}
 #: 有菌名就補上「病原」代碼的感染症；原來的診斷照舊
 _INFECTED = r"(?:recurrent |acute |complicated )?(?:UTI|urinary tract infection|cystitis|pyelonephritis|APN|prostatitis|urosepsis|(?:liver|hepatic|renal|psoas|lung) abscess|(?:infective )?endocarditis|IE|SBP|peritonitis|osteomyelitis)|泌尿道感染|腎盂腎炎|膀胱炎|肝膿瘍"
 _GERM = "|".join(rf"(?P<{label}>{said})" for label, said in _GERM_WORDS.items())
-_GERM_AFTER = re.compile(rf"(?<![A-Za-z])(?:{_INFECTED})(?![A-Za-z])(?:[\s,，(（:：]|\b(?:{_WITH_EN}|in|left|right|bilateral|hematuria)(?![A-Za-z])|{_WITH_ZH}|[左右]側?)*(?<![A-Za-z])(?:{_GERM})(?![A-Za-z])", re.I)
-_GERM_BEFORE = re.compile(rf"(?<![A-Za-z])(?:{_GERM})(?:[\s\-]|\brelated\b|ESBL|\(\+\))*(?:{_INFECTED})(?![A-Za-z])", re.I)
-_ANY_GERM = re.compile(rf"(?<![A-Za-z])(?:{_GERM})", re.I)
+_GERM_AFTER = rule(rf"(?<![A-Za-z])(?:{_INFECTED})(?![A-Za-z])(?:[\s,，(（:：]|\b(?:{_WITH_EN}|in|left|right|bilateral|hematuria)(?![A-Za-z])|{_WITH_ZH}|[左右]側?)*(?<![A-Za-z])(?:{_GERM})(?![A-Za-z])", re.I)
+_GERM_BEFORE = rule(rf"(?<![A-Za-z])(?:{_GERM})(?:[\s\-]|\brelated\b|ESBL|\(\+\))*(?:{_INFECTED})(?![A-Za-z])", re.I)
+_ANY_GERM = rule(rf"(?<![A-Za-z])(?:{_GERM})", re.I)
 #: 幽門桿菌陽性，寫在潰瘍、胃炎旁邊是病因
-_PYLORI = re.compile(rf"(?<![A-Za-z])(?:H\.? ?pylori|HP|Helicobacter pylori|幽門(?:螺旋)?桿菌){_PLUS}", re.I)
+_PYLORI = rule(rf"(?<![A-Za-z])(?:H\.? ?pylori|HP|Helicobacter pylori|幽門(?:螺旋)?桿菌){_PLUS}", re.I)
 #: 幽門桿菌已經除掉了
-CURED = re.compile(r"\s*(?:\(\s*\+\s*\)\s*)?(?:infection\s*)?[,，]?\s*(?:(?:was |is |has been )?(?:successfully )?eradicated|s/p (?:successful )?(?:eradication|treatment|triple|quadruple)|已(?:經)?(?:根除|除菌)|(?:根除|除菌)(?:後|成功))", re.I)
+CURED = rule(r"\s*(?:\(\s*\+\s*\)\s*)?(?:infection\s*)?[,，]?\s*(?:(?:was |is |has been )?(?:successfully )?eradicated|s/p (?:successful )?(?:eradication|treatment|triple|quadruple)|已(?:經)?(?:根除|除菌)|(?:根除|除菌)(?:後|成功))", re.I)
 _CAUSES = {label: cause for label, _said, cause, *_codes in _GERMS}
 #: 這一句有沒有可能用得到：沒有這些字就不必一個一個找
-_WORTH = re.compile("|".join(f"(?:{kind.head.pattern})" for kind in _KINDS) + "|" + _INFECTED + r"|pylori|HP\s*\(|幽門", re.I)
+_WORTH = rule("|".join(f"(?:{kind.head.pattern})" for kind in _KINDS) + "|" + _INFECTED + r"|pylori|HP\s*\(|幽門", re.I)
 #: 只有勾了那一科才認的說法（皮膚科不受影響）。全大寫的要照大小寫；複數一起認。用「?」隔開的：官方沒有寫明是哪一個，列出來問
 _SAID = {
     HEART: "DCM=I42.0; dilated CMP=I42.0; ICM=I25.5; ICMP=I25.5; ischemic CMP=I25.5; ischemic CM=I25.5; AVNRT=I47.1; AVRT=I47.1; NSVT=I47.20; nonsustained VT=I47.20; non-sustained VT=I47.20; sustained VT=I47.20; frequent VPC=I49.3; frequent PVC=I49.3; frequent APC=I49.1; frequent PAC=I49.1; "
@@ -661,7 +663,7 @@ def _ours(head: str, ticked: Collection[str]) -> bool:
 
 # ── 一整份病歷 ──
 #: 同一類（前三碼相同）可以一起勾的：是不同的病，官方也沒有說不能並列
-_SIDE_BY_SIDE = tuple(tuple(re.compile(one) for one in pair.split(" ")) for pair in (
+_SIDE_BY_SIDE = tuple(tuple(rule(one) for one in pair.split(" ")) for pair in (
     r"I25\.1 I25\.2", r"I25\.1 I25\.5", r"I25\.2 I25\.5", r"I25\.1 I25\.82", r"I49\.1 I49\.3", r"I34\.0 I34\.1", r"I34\.[01] I35", r"J44\.0 J44\.1", r"J96\.(.)1 J96\.(.)2", r"I48\.[0129] I48\.(3|4|92)",
     r"E87\.[01] E87\.[25-7]", r"E87\.2 E87\.[5-7]", r"E87\.6 E87\.[25]", r"E83\.3 E83\.[45]", r"E83\.4 E83\.5", r"K86\.[01] K86\.81", r"K80\.2 K80\.5", r"K76\.0 K76\.[67]", r"K76\.6 K76\.[78]", r"I82\.4(?!0) I82\.4(?!0)"))
 
@@ -672,7 +674,7 @@ def together(one: str, other: str) -> bool:
 
 
 #: 各自寫的兩個病，官方有一個合起來的代碼：（一個, 另一個, 合起來的）。只提議，不自己換
-_COMBINED = tuple((re.compile(a), re.compile(b), code) for a, b, code in (
+_COMBINED = tuple((rule(a), rule(b), code) for a, b, code in (
     (r"I34|I05", r"I36|I07", "I08.1"), (r"I34|I05", r"I35|I06", "I08.0"), (r"I35|I06", r"I36|I07", "I08.2"), (r"J44\.[19]", r"J1[2-8]|J20|J22", "J44.0"), (r"K80\.20", r"K81\.0", "K80.00"), (r"K80\.20", r"K81\.1", "K80.10"),
     (r"K80\.20", r"K80\.50", "K80.70"), (r"K80\.50", r"K83\.09", "K80.30"), (r"N20\.[0129]", r"N13\.30", "N13.2"), (r"N04\.9", r"N05\.0", "N04.0"), (r"N04\.9", r"N05\.1", "N04.1"), (r"N04\.9", r"N05\.2", "N04.2"), (r"J1[01]\.1", r"J18\.9", "J10.00"), (r"N18", r"D64\.9", "D63.1"), (r"E55\.9", r"N25\.81", "E21.1")))
 
@@ -688,7 +690,7 @@ def better(codes: Sequence[str]) -> list[tuple[str, tuple[str, ...]]]:
 
 
 #: 前一個已經包含後一個：後一個只列出來
-_COVERED = tuple((re.compile(a), re.compile(b)) for a, b in ((r"E06\.3", r"E03\.9"), (r"U07\.1|J1[01]\.1", r"J02\.9"), (r"J10\.", r"J11\."), (r"K21\.0", r"K20\.9")))
+_COVERED = tuple((rule(a), rule(b)) for a, b in ((r"E06\.3", r"E03\.9"), (r"U07\.1|J1[01]\.1", r"J02\.9"), (r"J10\.", r"J11\."), (r"K21\.0", r"K20\.9")))
 
 
 def covered(code: str, others: Iterable[str]) -> bool:

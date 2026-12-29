@@ -6,40 +6,42 @@ from __future__ import annotations
 
 import re
 
+from .quick import rule
+
 _LEVEL = r"(?:[CTL]\d{1,2}|S1)(?:\s?[-/~]\s?[CTLS]?\d{1,2})?(?![A-Za-z0-9])"
 _REGIONS = {"C": "cervical", "T": "thoracic", "L": "lumbar", "S": "lumbar"}
-_ON = re.compile(r"\b(L[1-5]|C[2-7])\s+(?:on|over)\s+([LCS])([1-7])\b")
+_ON = rule(r"\b(L[1-5]|C[2-7])\s+(?:on|over)\s+([LCS])([1-7])\b")
 _DISC = (r"(?:PIVD|PLID|HLD|LDH|CDH|HNP|(?:(?:lumbar|cervical|thoracic)\s+)?(?:intervertebral\s+)?dis[ck]\s+(?:protrusion|extrusion|prolapse|herniation|sequestration)"
          r"|(?:prolapsed|extruded|ruptured|herniated|sequestrated|protruded)\s+(?:(?:lumbar|cervical|thoracic|intervertebral)\s+)*dis[ck])")
 _WORN = r"(?:DDD|(?:(?:lumbar|cervical|thoracic)\s+)?(?:black|degenerated)\s+dis[ck]|dis[ck]\s+(?:desiccation|degeneration))"
 _NARROW = r"(?:(?:central|spinal|canal|lateral\s+recess|lumbar|cervical|thoracic)\s+)*stenosis"
 _SLIP = r"(?:(?:degenerative|lytic|isthmic)\s+)?(?:DLS|(?:antero)?listhesis|slip|滑脫)"
-_SAID = tuple((re.compile(rf"\b{said}(?![A-Za-z一-鿿])", re.I if said is not _SLIP else 0), now) for said, now in ((_DISC, "HIVD"), (_WORN, "{} DDD"), (_NARROW, "{} spinal stenosis"), (_SLIP, "spondylolisthesis")))
-_AFTER, _BEFORE = re.compile(rf"\s*[,，]?\s*(?:(?:at|of|over)\s+)?({_LEVEL})"), re.compile(rf"({_LEVEL})\s*[,，]?\s*$")
+_SAID = tuple((rule(rf"\b{said}(?![A-Za-z一-鿿])", re.I if said is not _SLIP else 0), now) for said, now in ((_DISC, "HIVD"), (_WORN, "{} DDD"), (_NARROW, "{} spinal stenosis"), (_SLIP, "spondylolisthesis")))
+_AFTER, _BEFORE = rule(rf"\s*[,，]?\s*(?:(?:at|of|over)\s+)?({_LEVEL})"), rule(rf"({_LEVEL})\s*[,，]?\s*$")
 #: 「C-spine stenosis」「L-spondylosis」：沒寫哪一節，只寫哪一段
-_SPINE = re.compile(r"\b([CTL])-?\s?spine(?=\s+(?:HIVD|(?:canal |spinal )?stenosis|sprain|spondylosis|DDD)\b)|\b([CTL])-(?=spondylosis\b)")
+_SPINE = rule(r"\b([CTL])-?\s?spine(?=\s+(?:HIVD|(?:canal |spinal )?stenosis|sprain|spondylosis|DDD)\b)|\b([CTL])-(?=spondylosis\b)")
 
 #: 神經性跛行只有腰椎狹窄會有：沒寫哪一段也知道
-_LUMBAR = re.compile(r"(?<!lumbar )(?<!cervical )(?<!thoracic )\bspinal stenosis(?=\s+with\s+neurogenic (?:intermittent )?claudication)", re.I)
+_LUMBAR = rule(r"(?<!lumbar )(?<!cervical )(?<!thoracic )\bspinal stenosis(?=\s+with\s+neurogenic (?:intermittent )?claudication)", re.I)
 
 _TOOTH = r"(?:[1-4][1-8]|[5-8][1-5])"
 _DENTAL = {"PN": "pulp necrosis", "AIP": "irreversible pulpitis", "SIP": "irreversible pulpitis", "RP": "reversible pulpitis", "RR": "residual root", "DC": "dental caries", "ITM": "impacted wisdom tooth",
            "CTS": "cracked tooth", "PCO": "pulp canal obliteration", "AAA": "apical abscess", "CAA": "chronic apical abscess", "AAP": "apical periodontitis", "CAP": "chronic apical periodontitis", "SAP": "acute apical periodontitis",
            "DH": "dentin hypersensitivity", "ERR": "external root resorption", "PAP": "apical periodontitis"}
-_TEETH = re.compile(rf"(#\s?{_TOOTH}(?:(?:\s*[,、]\s*|\s+)#?{_TOOTH})*)(?:\s*[:：,，]\s*|\s*)((?:{'|'.join(_DENTAL)})(?:\s?/\s?(?:{'|'.join(_DENTAL)}))?)(?![A-Za-z0-9])")
-_TEETH_AFTER = re.compile(rf"\bDC\s*[:：]\s*(#?{_TOOTH}(?!\d)(?:[,、 ]+#?{_TOOTH}(?!\d))*)")
+_TEETH = rule(rf"(#\s?{_TOOTH}(?:(?:\s*[,、]\s*|\s+)#?{_TOOTH})*)(?:\s*[:：,，]\s*|\s*)((?:{'|'.join(_DENTAL)})(?:\s?/\s?(?:{'|'.join(_DENTAL)}))?)(?![A-Za-z0-9])")
+_TEETH_AFTER = rule(rf"\bDC\s*[:：]\s*(#?{_TOOTH}(?!\d)(?:[,、 ]+#?{_TOOTH}(?!\d))*)")
 
 _PART = (r"(?:face|forehead|scalp|chin|lips?|cheek|nose|eyebrow|eyelid|ear|neck|arm|forearm|upper arm|elbow|wrist|hand|palm|fingers?|thumb|thigh|knee|leg|lower leg|shin|calf|ankle|foot|feet|toes?|heel|back|chest|shoulder|buttock"
          r"|前?額|頭皮|臉|下巴|嘴唇|眉|耳|前臂|上臂|手|肘|腕|指|大腿|小腿|膝|踝|足|腳)")
-_WOUND = re.compile(rf"\b([LA])W(?=\s*(?:[,，(（]|at|on|over|of)?\s*(?:the\s+)?(?:(?:left|right|both|bil|[LR]['’]?t|[LR])\.?\s+|[左右雙]\s?)?{_PART})", re.I)
-_BROKEN = re.compile(r"(?P<side>\b(?:[Ll]eft|[Rr]ight|[LRlr]['’]?t\.?)\s+)?\b(PHF|TPF|SCF)\b(?=\s*(?:$|[,，;\n]|s/p\b|(?:of\s+)?(?:left|right|humerus|[LR]['’]?t)\b))", re.M)
+_WOUND = rule(rf"\b([LA])W(?=\s*(?:[,，(（]|at|on|over|of)?\s*(?:the\s+)?(?:(?:left|right|both|bil|[LR]['’]?t|[LR])\.?\s+|[左右雙]\s?)?{_PART})", re.I)
+_BROKEN = rule(r"(?P<side>\b(?:[Ll]eft|[Rr]ight|[LRlr]['’]?t\.?)\s+)?\b(PHF|TPF|SCF)\b(?=\s*(?:$|[,，;\n]|s/p\b|(?:of\s+)?(?:left|right|humerus|[LR]['’]?t)\b))", re.M)
 _BONES = {"PHF": "fracture of proximal humerus", "TPF": "tibial plateau fracture", "SCF": "supracondylar fracture"}
 #: TPF 也是化療、SCF 也是鎖骨上窩：同一行要有骨折的線索；PHF、TPF 寫了左右也算
-_OF_BONE = re.compile(r"\b(?:ORIF|CRPP|CRIF|fx|fractures?|casts?|splint|Schatzker|Neer|Gartland|humer\w*|tibial?|knee|elbow|shoulder|fell|fall|NWB|K-?wires?|plate)\b|骨折|石膏|跌|摔|撞|車禍", re.I)
+_OF_BONE = rule(r"\b(?:ORIF|CRPP|CRIF|fx|fractures?|casts?|splint|Schatzker|Neer|Gartland|humer\w*|tibial?|knee|elbow|shoulder|fell|fall|NWB|K-?wires?|plate)\b|骨折|石膏|跌|摔|撞|車禍", re.I)
 
 #: 眼科：「NS 2+ OU」是核性白內障的程度，「ET 30 PD」是內斜視幾度
-_LENS = re.compile(r"\bNS\s?[1-4]\+(?:\s*,?\s*(?:CC|C|PSC?C?)\s?[1-4]\+)*")
-_SQUINT = re.compile(r"\b([EX])T(?=\s?\d{1,2}\s?(?:PD|Δ|prism)(?![A-Za-z]))")
+_LENS = rule(r"\bNS\s?[1-4]\+(?:\s*,?\s*(?:CC|C|PSC?C?)\s?[1-4]\+)*")
+_SQUINT = rule(r"\b([EX])T(?=\s?\d{1,2}\s?(?:PD|Δ|prism)(?![A-Za-z]))")
 
 
 def _spine(line: str) -> str:

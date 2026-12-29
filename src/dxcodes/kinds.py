@@ -13,6 +13,8 @@ import re
 from collections.abc import Callable, Container, Iterable, Sequence
 from typing import NamedTuple
 
+from .quick import rule
+
 #: 會換成哪些代碼：`Reader` 要先記住它們的名稱
 PREFIXES = ("F0", "F1", "F2", "F3", "F4", "F50", "F51", "F53.0", "F90", "G20", "G21", "G30", "G31", "G40", "G43", "G44", "G47", "G62", "G70", "G90.5", "H81", "H82", "I61", "I63", "I69", "Z86.73",
             "M05", "M06", "M10", "M1A.9", "M1A.3", "M31", "M32", "M33", "M34", "M35", "M45", "I73.0")
@@ -182,7 +184,7 @@ class _Family(NamedTuple):
 
 def _family(heads: str, words: dict[str, str], codes: Callable[[str, Said], Iterable[str]] | str, after_with: str = "", beside: str = "", always: bool = False) -> _Family:
     found = "|".join(rf"(?P<{name}>(?:{'' if text.isascii() else '(?:)'}{text}))" for name, text in words.items())
-    return _Family(re.compile(heads), re.compile(rf"(?<![A-Za-z])(?:{found})(?![A-Za-z])", re.I), _rules(codes) if isinstance(codes, str) else codes,
+    return _Family(rule(heads), rule(rf"(?<![A-Za-z])(?:{found})(?![A-Za-z])", re.I), _rules(codes) if isinstance(codes, str) else codes,
                    frozenset(after_with.split()), frozenset(beside.split()), always)
 
 
@@ -235,14 +237,14 @@ _FAMILIES = (
 )
 
 # ── 一個字一個字讀 ──
-_SEPARATOR = re.compile(r"\s*[,，()（）:：/、\[\]]\s*")
-_LINK = re.compile(r"\s*(?:\b(with|w/|c|having|complicated (?:by|with)|due to|d/t|secondary to|2'? to|related to|because of|caused by|associated with|after|following|post|from)(?![A-Za-z])|(合併|併發|併|伴隨?有?|引起的?|造成的?)|(?:\b(?:and|in|of|the|a|an|is|by|at|on)\b|[+&及和與的之有呈]|-(?=[A-Za-z])))\s*|\s+", re.I)
-_FILLER = re.compile(r"(?:(?:most )?recent|current(?:ly)?|now|sub-?type|type|episodes?|features?|symptoms?|disorder|disease|syndrome|form|onset|degree|severity|specified|active|stable|clinically|型|期|發作|病人|type[:：])(?![A-Za-z])", re.I)
-_NO = re.compile(r"(?:no|not|without|w/o|denied|denies|無|沒有|否認)\s*(?:any\s+|evidence of\s+|obvious\s+)?", re.I)
-_REFUSED = re.compile(r"\s*(?:[(（]\s*[-−–]\s*[)）]|[-−–](?=\s*(?:$|[,，;；]))|absent|denied|neg(?:ative)?\b|r/o|ruled out|[?？]|suspect|risk|[(（]\s*[?？])", re.I)
-_CONFIRMED = re.compile(r"\s*(?:[(（]\s*\+\s*[)）]|\+(?=\s*(?:$|[,，;；)）])))")
+_SEPARATOR = rule(r"\s*[,，()（）:：/、\[\]]\s*")
+_LINK = rule(r"\s*(?:\b(with|w/|c|having|complicated (?:by|with)|due to|d/t|secondary to|2'? to|related to|because of|caused by|associated with|after|following|post|from)(?![A-Za-z])|(合併|併發|併|伴隨?有?|引起的?|造成的?)|(?:\b(?:and|in|of|the|a|an|is|by|at|on)\b|[+&及和與的之有呈]|-(?=[A-Za-z])))\s*|\s+", re.I)
+_FILLER = rule(r"(?:(?:most )?recent|current(?:ly)?|now|sub-?type|type|episodes?|features?|symptoms?|disorder|disease|syndrome|form|onset|degree|severity|specified|active|stable|clinically|型|期|發作|病人|type[:：])(?![A-Za-z])", re.I)
+_NO = rule(r"(?:no|not|without|w/o|denied|denies|無|沒有|否認)\s*(?:any\s+|evidence of\s+|obvious\s+)?", re.I)
+_REFUSED = rule(r"\s*(?:[(（]\s*[-−–]\s*[)）]|[-−–](?=\s*(?:$|[,，;；]))|absent|denied|neg(?:ative)?\b|r/o|ruled out|[?？]|suspect|risk|[(（]\s*[?？])", re.I)
+_CONFIRMED = rule(r"\s*(?:[(（]\s*\+\s*[)）]|\+(?=\s*(?:$|[,，;；)）])))")
 #: 後面接著這些字：前面那一段說完了
-_DONE = re.compile(r"\s*(?:$|[;；。.,，)）]|(?:on|under|since|for|keep|kept|stable|s/p|f/u|now|treated|treat|controlled|refer|plan|consider|start|add|taper|under|post|x|in the|with (?:partial|good|poor) response)\b|[a-z]+\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|#|tab|cap)|[控使服用加目持穩])", re.I)
+_DONE = rule(r"\s*(?:$|[;；。.,，)）]|(?:on|under|since|for|keep|kept|stable|s/p|f/u|now|treated|treat|controlled|refer|plan|consider|start|add|taper|under|post|x|in the|with (?:partial|good|poor) response)\b|[a-z]+\s*\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|#|tab|cap)|[控使服用加目持穩])", re.I)
 _ADJECTIVES = frozenset(("mild", "moderate", "severe", "between", "long", "acute", "again", "first", "stubborn"))
 
 
@@ -316,7 +318,7 @@ class Finer(NamedTuple):
 
 #: 前後兩類代碼官方說的是相反的事：單次／復發、這次的中風／後遺症、痛風發作／慢性痛風
 _OPPOSITE = (("F32", "F33"), ("I60", "I69"), ("I61", "I69"), ("I62", "I69"), ("I63", "I69"), ("M10", "M1A"))
-_WORD_START = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]|[一-鿿]")
+_WORD_START = rule(r"(?<![A-Za-z0-9])[A-Za-z0-9]|[一-鿿]")
 
 
 def refine(clause: str, terms: Sequence[tuple[int, int, str]], valid: Container[str]) -> list[Finer | None]:
@@ -363,22 +365,22 @@ _SIDE = r"(?:(?P<side>right|left|bilateral|bil|rt|lt|R|L|右側?|左側?|雙側)
 _VESSEL = r"(?P<vessel>MCA|ACA|PCA|PICA|AICA|SCA|ICA|VA|BA|(?:middle|anterior|posterior) cerebral artery|basilar artery|vertebral artery|internal carotid artery)"
 _SPOT = r"(?P<spot>pons|pontine|medulla(?:ry)?|midbrain|brain-?\s?stem|thalam(?:us|ic)|basal ganglia|BG|corona radiata|internal capsule|cerebell(?:um|ar)|putamen|cortical|frontal|parietal|occipital|temporal|hemispheric|cerebral|brain|MCA/ACA|watershed)"
 _WHEN = r"(?P<when>(?:(?:acute|subacute|recent|old|previous|prior|remote|chronic|陳舊性?|embolic|cardio-?embolic|thrombotic|multiple)\s+)*)"
-_INFARCTS = tuple(re.compile(rf"(?<![A-Za-z]){text}(?![A-Za-z])", re.I) for text in (
+_INFARCTS = tuple(rule(rf"(?<![A-Za-z]){text}(?![A-Za-z])", re.I) for text in (
     rf"{_WHEN}{_SIDE}(?:{_VESSEL}|{_SPOT})(?:\s+(?:territory|branch|area))?\s+(?:ischemic\s+)?(?:infarct(?:ion|s)?|stroke)",
     rf"{_WHEN}(?:ischemic\s+)?(?:infarct(?:ion|s)?|stroke)\s*(?:[,，]\s*|\b(?:of|at|in|over|on|involving)\s+(?:the\s+)?|\s){_SIDE}(?:{_VESSEL}|{_SPOT})(?:\s+(?:territory|branch|area))?",
     r"(?P<when>(?:(?:acute|recent|old|previous)\s+)*)cardio-?embolic\s+(?:stroke|infarct(?:ion)?|CVA)(?P<side>)(?P<vessel>)(?P<spot>)"))
-_BLEEDS = tuple(re.compile(rf"(?<![A-Za-z]){text}(?![A-Za-z])", re.I) for text in (
+_BLEEDS = tuple(rule(rf"(?<![A-Za-z]){text}(?![A-Za-z])", re.I) for text in (
     rf"{_WHEN}{_SIDE}(?P<spot>pons|pontine|brain-?\s?stem|thalam(?:us|ic)|basal ganglia|BG|putamen|putaminal|cerebell(?:um|ar)|lobar)\s+(?:ICH|hemorrhage|bleeding)", rf"{_WHEN}(?:ICH|hemorrhage)\s*[,，]?\s*(?:(?:at|in|over|of)\s+)?{_SIDE}(?P<spot>pons|pontine|brain-?\s?stem|thalam(?:us|ic)|basal ganglia|BG|putamen|cerebell(?:um|ar))"))
 #: 官方的哪一段血管：（栓塞的代碼, 沒說原因的代碼）
 _VESSELS = (("MCA|middle", "I63.41", "I63.51"), ("ACA|anterior", "I63.42", "I63.52"), ("PCA|posterior", "I63.43", "I63.53"), ("PICA|AICA|SCA", "I63.44", "I63.54"), ("ICA|internal", "I63.13", "I63.23"), ("VA|vertebral", "I63.11", "I63.21"), ("BA|basilar", "I63.12", "I63.22"))
 _DRUGS = (("F10", r"alcohol(?:ic)?|EtOH|酒精?"), ("F11", r"opioids?|heroin|morphine|opiates?|fentanyl|海洛因|鴉片類?|嗎啡"), ("F12", r"cannabis|marijuana|THC|大麻"), ("F13", r"BZDs?|benzodiazepines?|hypnotics?|sedatives?|zolpidem|stilnox|sleeping pills?|鎮靜安眠藥?|安眠藥"), ("F14", r"cocaine|古柯鹼"),
           ("F15", r"(?:meth)?amphetamines?|stimulants?|METH|安非他命"), ("F17", r"nicotine|tobacco|cigarettes?|尼古丁|菸草"), ("F18", r"inhalants?|glue|吸入劑|強力膠"), ("F19", r"poly-?substance|substances?|drugs?|multiple drugs|藥物"))
-_DRUG = re.compile("|".join(rf"(?P<{code}>(?<![A-Za-z]){name})" for code, name in _DRUGS), re.I)
-_SEVERITY = re.compile(r"\s*[,，(（]?\s*(?:(?P<mild>mild|輕度)|moderate|severe|[中重]度)(?![A-Za-z]|\s+[a-z]|[^\W\d_])", re.I)
+_DRUG = rule("|".join(rf"(?P<{code}>(?<![A-Za-z]){name})" for code, name in _DRUGS), re.I)
+_SEVERITY = rule(r"\s*[,，(（]?\s*(?:(?P<mild>mild|輕度)|moderate|severe|[中重]度)(?![A-Za-z]|\s+[a-z]|[^\W\d_])", re.I)
 #: 「dysphagia after stroke」「post-stroke aphasia」：官方索引 Sequelae, stroke NOS = I69.3-
 _LEFT_NAMES = {"aphasia": "I69.320", "dysphasia": "I69.321", "dysarthria": "I69.322", "dysphagia": "I69.391", "ataxia": "I69.393"}
-_LEFT = re.compile(r"\bpost-?\s?stroke\s+(?P<a>aphasia|dysphasia|dysarthria|dysphagia|ataxia)\b|\b(?P<b>aphasia|dysphasia|dysarthria|dysphagia|ataxia)\s+(?:after|due to|post|following)\s+(?:an? )?(?:old |previous |ischemic )?(?:stroke|CVA|cerebral infarct(?:ion)?)\b", re.I)
-_USES = re.compile(r"\s*(?:(?P<abuse>abuse|misuse|濫用)|(?P<hooked>dependen(?:ce|t)|addiction|依賴|成癮|癮)|(?P<disorder>use disorder|使用障礙症?|使用疾患))(?![A-Za-z])", re.I)
+_LEFT = rule(r"\bpost-?\s?stroke\s+(?P<a>aphasia|dysphasia|dysarthria|dysphagia|ataxia)\b|\b(?P<b>aphasia|dysphasia|dysarthria|dysphagia|ataxia)\s+(?:after|due to|post|following)\s+(?:an? )?(?:old |previous |ischemic )?(?:stroke|CVA|cerebral infarct(?:ion)?)\b", re.I)
+_USES = rule(r"\s*(?:(?P<abuse>abuse|misuse|濫用)|(?P<hooked>dependen(?:ce|t)|addiction|依賴|成癮|癮)|(?P<disorder>use disorder|使用障礙症?|使用疾患))(?![A-Za-z])", re.I)
 
 
 def found(clause: str) -> list[tuple[int, int, str]]:

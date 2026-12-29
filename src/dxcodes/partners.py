@@ -10,6 +10,8 @@ from collections.abc import Iterable
 from functools import lru_cache
 from typing import NamedTuple
 
+from .quick import rule
+
 
 class Joined(NamedTuple):
     """`drops`：第二個代碼不再需要；不需要時才拿掉。`also`：第二個改用這一個；`ask`：只建議，不直接改。"""
@@ -51,7 +53,7 @@ _JOINED = (
     (r"(E1[013]\.)9", r"H35\.00", r"\g<1>319", "-"),                # IDX「Diabetes > type 2 > with > retinopathy = E11.319」；TAB H36 Excludes1「diabetic retinopathy」
 )
 #: 兩個都寫了，只勾第一個：第一個（正規式）、已經包含的那一個（正規式）。TAB＝正式條目的 Excludes1；I.B.5＝指引「病本身就有的症狀不另外編」
-_REPEATS = tuple((re.compile(kept), re.compile(repeated)) for kept, repeated in (
+_REPEATS = tuple((rule(kept), rule(repeated)) for kept, repeated in (
     (r"M51\.[0-389]", r"M54\.(?:[3-6].*|9|1[04-7])"),                # TAB M54.3–M54.6 Excludes1「… due to intervertebral disc disorder (M51.-)」
     (r"M50\.", r"M54\.(?:2|1[0-3]|9)"),                              # TAB M54.2 Excludes1「cervicalgia due to intervertebral cervical disc disorder (M50.-)」
     (r"M54\.4", r"M54\.(?:3.*|5.*)"), (r"M47\.2", r"M54\.1.*"), (r"M54\.[1-6]|M4[3-8]|M5[01]", r"M54\.9"),     # TAB M54.5 Excludes1「lumbago with sciatica (M54.4-)」、M54.1「radiculopathy with spondylosis」
@@ -373,7 +375,7 @@ R63.4<U07.0
 R65.2<A41.9 O03.37 O03.87 O04.87 O07.37 O08.82 O85 P36
 R97.21<C61
 U09.9<I26 J84.10 J96.1 M35.81 R43.8"""
-_FIND = tuple((re.compile(row[0]), re.compile(row[1]), row[2], row[3], "".join(row[4:])) for row in _JOINED)
+_FIND = tuple((rule(row[0]), rule(row[1]), row[2], row[3], "".join(row[4:])) for row in _JOINED)
 
 
 @lru_cache(maxsize=1 << 12)

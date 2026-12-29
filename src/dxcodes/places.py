@@ -6,16 +6,17 @@ from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
 from . import catalog, sites, words
+from .quick import once, rule
 
-HAN = re.compile(r"(?:(?<![A-Za-z0-9])[A-Za-z0-9]{1,3}(?=[一-鿿]))?[一-鿿]+(?:[A-Za-z0-9]{1,3}[一-鿿]+)*")      # 「B型肝炎」「維生素D缺乏」
+HAN = rule(r"(?:(?<![A-Za-z0-9])[A-Za-z0-9]{1,3}(?=[一-鿿]))?[一-鿿]+(?:[A-Za-z0-9]{1,3}[一-鿿]+)*")      # 「B型肝炎」「維生素D缺乏」
 
 #: 鱗狀細胞癌寫在這些器官時，是那個器官的癌症，不是皮膚癌
 _ORGANS = (("lungs?|bronchus|肺", "C34.90"), ("larynx|laryngeal|glottis|喉", "C32.9"), ("(?:o?esophagus|o?esophageal)|食道", "C15.9"), ("cervix|cervical|子宮頸", "C53.9"),
            ("tongue|舌", "C02.9"), ("bucca|buccal(?: mucosa)?|頰黏膜", "C06.0"), ("gingiva|gingival|gums?|牙齦", "C03.9"), ("oral(?: cavity)?|mouth|口腔", "C06.9"), ("hypopharynx|hypopharyngeal|下咽", "C13.9"),
            ("oropharynx|oropharyngeal|口咽", "C10.9"), ("nasopharynx|nasopharyngeal|鼻咽", "C11.9"), ("tonsils?|扁桃腺", "C09.9"), ("bladder|膀胱", "C67.9"))
 _ORGAN = "|".join(f"(?P<o{n}>{names})" for n, (names, _code) in enumerate(_ORGANS))
-_ORGAN_AFTER = re.compile(rf"[\s,，(]*(?:(?:of|at|in|over|on)\s+)?(?:the\s+)?(?:(?:(?:left|right|[lr]['’]?t|[lr]|bilateral|upper|lower|middle|anterior|posterior|lateral)(?![a-z'’])\.?|[左右雙])\s*){{0,3}}(?:lobe\s+(?:of\s+)?(?:the\s+)?)?(?:{_ORGAN})(?![a-z])(?!\s*(?:met|轉移|node|lymph))(?=\s*(?:$|[,，、;；.。()（）/+\-?？]|ca\b|cancer|carcinoma|primary|s/p|(?:with|w/|under|post|status)(?![a-z])|st(?:age|\.)|c?T\d|\d|癌|腫瘤|原發|第)|(?<=[一-鿿]))", re.I)
-_ORGAN_BEFORE = re.compile(rf"(?<![A-Za-z])(?:{_ORGAN})\s*$", re.I)
+_ORGAN_AFTER = rule(rf"[\s,，(]*(?:(?:of|at|in|over|on)\s+)?(?:the\s+)?(?:(?:(?:left|right|[lr]['’]?t|[lr]|bilateral|upper|lower|middle|anterior|posterior|lateral)(?![a-z'’])\.?|[左右雙])\s*){{0,3}}(?:lobe\s+(?:of\s+)?(?:the\s+)?)?(?:{_ORGAN})(?![a-z])(?!\s*(?:met|轉移|node|lymph))(?=\s*(?:$|[,，、;；.。()（）/+\-?？]|ca\b|cancer|carcinoma|primary|s/p|(?:with|w/|under|post|status)(?![a-z])|st(?:age|\.)|c?T\d|\d|癌|腫瘤|原發|第)|(?<=[一-鿿]))", re.I)
+_ORGAN_BEFORE = rule(rf"(?<![A-Za-z])(?:{_ORGAN})\s*$", re.I)
 ORGAN_CODES = tuple(code for _names, code in _ORGANS)
 
 
@@ -48,7 +49,7 @@ _BY_SITE = {
                ("C34.10", r"upper lobe"), ("C34.30", r"lower lobe")),
     "L74.519": (("L74.512", r"palms?|palmar|hands?|手"), ("L74.513", r"soles?|plantar|feet|foot|[足腳]"), ("L74.510", r"axillae?|axillary|腋"), ("R61", "generali[sz]ed|whole body|全身")),
 }
-_PLACES = {code: tuple((new, re.compile(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])", re.I)) for new, names in table) for code, table in _BY_SITE.items()}
+_PLACES = {code: tuple((new, rule(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])", re.I)) for new, names in table) for code, table in _BY_SITE.items()}
 
 
 def by_site(code: str, text: str) -> str:
@@ -56,7 +57,7 @@ def by_site(code: str, text: str) -> str:
     return (_by_sites(code, text) or [code])[0]
 
 
-_NOT_THERE = re.compile(r"\b(?:no|not|without|w/o|denied)\s[^,，;；]*", re.I)
+_NOT_THERE = rule(r"\b(?:no|not|without|w/o|denied)\s[^,，;；]*", re.I)
 
 
 def _by_sites(code: str, text: str) -> list[str]:
@@ -66,7 +67,7 @@ def _by_sites(code: str, text: str) -> list[str]:
 
 
 #: 外生殖器的皮膚腫瘤不用皮膚的代碼（C44、C43、D04、D03、D22、D23 都寫明不含）：惡性、原位、良性
-_GENITAL = tuple((re.compile(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])", re.I), codes) for names, codes in (
+_GENITAL = tuple((rule(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])", re.I), codes) for names, codes in (
     ("scrotum|scrotal|陰囊", ("C63.2", "D07.61", "D29.4")), ("penis|penile|glans|foreskin|prepuce|陰莖|龜頭|包皮", ("C60.9", "D07.4", "D29.0")), ("vulva|vulvar|labi(?:a|um)(?: \\w+)?|外陰|陰唇", ("C51.9", "D07.1", "D28.0"))))
 
 
@@ -93,7 +94,7 @@ def eyelid(code: str, text: str) -> str:
 
 
 #: 病歷上的部位說法 → 部位表認得的字。官方名稱用不到，所以不放在 `sites`
-_ALSO_CALLED = tuple((re.compile(rf"\b(?:{old})\b", re.I), new) for old, new in (
+_ALSO_CALLED = tuple((rule(rf"\b(?:{old})\b", re.I), new) for old, new in (
     (r"naso-?labial(?: (?:folds?|grooves?|creases?|areas?))?|malar(?: (?:areas?|regions?|eminences?|prominences?))?|zygoma(?:tic)?(?: (?:areas?|regions?|arch|bone))?|pre-?auricular(?: (?:areas?|regions?))?", "cheek"),
     (r"glabellar?(?: (?:area|region))?", "forehead"), (r"jaw ?lines?|mandible|mandibular (?:area|region|angle)", "chin"), (r"columella|philtrum(?= of nose)|alar? (?:groove|crease|rim)s?|alar?(?= (?:base|area))|nostrils?", "nose"),
     (r"(?:post|retro)-?auricular(?: (?:area|region|fold|sulcus))?|(?:anti-?)?helix|(?:anti-?)?tragus|conchal? bowl|(?<!nasal )concha|ear ?lobules?", "ear"), (r"occipital(?: (?:area|region|scalp))?|hairline", "scalp"),
@@ -111,8 +112,8 @@ def plain(text: str) -> str:
     return text
 
 
-_SACRAL = re.compile(r"薦|尾骶|骶|\bsacr(?:um|al)\b|\bcoccy", re.I)
-_STAGED = re.compile(r"\bstage|\bst\.|\bgrade|第.[期級]", re.I)
+_SACRAL = rule(r"薦|尾骶|骶|\bsacr(?:um|al)\b|\bcoccy", re.I)
+_STAGED = rule(r"\bstage|\bst\.|\bgrade|第.[期級]", re.I)
 
 
 def pressure_ulcers(members: Sequence[Member], text: str) -> list[tuple[str, str]]:
@@ -130,19 +131,19 @@ def other_sites(code: str, text: str) -> list[str]:
 
 
 #: 接觸性皮膚炎後面寫了是什麼引起的：過敏性、刺激性、沒寫哪一種
-_CAUSES = tuple((re.compile(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])|{chinese}", re.I), codes) for names, chinese, codes in (
+_CAUSES = tuple((rule(rf"(?<![A-Za-z])(?:{names})(?![A-Za-z])|{chinese}", re.I), codes) for names, chinese, codes in (
     ("(?:hair )?dyes?", "染髮|染劑", ("L23.4", "L24.89", "L25.2")), ("nickel|metals?|chromium|cobalt", "鎳|金屬", ("L23.0", "L24.81", "")), ("adhesives?|tapes?|bandages?", "膠帶|貼布|OK繃", ("L23.1", "L24.5", "")),
     ("cosmetics?|make-?up|sunscreen", "化妝品|保養品", ("L23.2", "L24.3", "L25.0")), ("detergents?|soaps?|dish ?washing", "清潔劑|洗碗精|肥皂", ("", "L24.0", "L24.0")),
     ("plants?|mango|poison (?:ivy|oak|sumac)|sumac", "植物|芒果|漆樹", ("L23.7", "L24.7", "L25.5")), ("rubber|latex|gloves?|cement|chemicals?", "橡膠|手套|水泥", ("L23.5", "L24.5", "L25.3")),
     ("epiduo|retinoids?|retinoic acid|tretinoin|adapalene|benzoyl peroxide|BPO|differin|hydroquinone|topical (?:medications?|drugs?|agents?|antibiotics?)|neomycin|ointments?", "藥膏", ("L23.3", "L24.4", "L25.1"))))
 #: 寫明是它引起的：「ACD due to gloves」「ACD, from hair dye」
-_BECAUSE = re.compile(r"\s*(?:[(（]\s*|[,，]\s*(?!to\b))?(?:(?:is |was )?(?:due to|d/t|caused by|related to|secondary to|2nd to|from|to|by|after)\b\s*|[與因]\s*)(?:the\s+|a\s+)?([^,，;；。.)）]{2,40})", re.I)
+_BECAUSE = rule(r"\s*(?:[(（]\s*|[,，]\s*(?!to\b))?(?:(?:is |was )?(?:due to|d/t|caused by|related to|secondary to|2nd to|from|to|by|after)\b\s*|[與因]\s*)(?:the\s+|a\s+)?([^,，;；。.)）]{2,40})", re.I)
 #: 只接著寫一樣東西：「ACD (nickel)」「ACD nickel」「ACD, nickel」
-_JUST_NAMED = re.compile(r"\s*(?:(?P<inside>[(（])|(?P<comma>[,，]))?\s*(?P<what>[^,，;；。.)）(（\n]{2,40})")
+_JUST_NAMED = rule(r"\s*(?:(?P<inside>[(（])|(?P<comma>[,，]))?\s*(?P<what>[^,，;；。.)）(（\n]{2,40})")
 _INDUCED = r"(?:[\s\-]*(?:induced|related|allergy|allergic|exposure|contact)|後|引起的?|造成的?|所?致|過敏)*\s*"
 #: 這些也是治療、保養、防護的用品：「ACD, topical ointment」「ICD, wear gloves」不是在說病因
-_CARE = re.compile(r"ointment|topical|neomycin|glove|sunscreen|soap|bandage|tape|detergent|wash|藥膏|手套|保養品|貼布|膠帶|OK繃|肥皂|清潔劑|洗碗精", re.I)
-_RIGHT_BEFORE = re.compile(r"((?:[A-Za-z]+[\s\-]+){1,3}|[一-鿿]{2,8})$")
+_CARE = rule(r"ointment|topical|neomycin|glove|sunscreen|soap|bandage|tape|detergent|wash|藥膏|手套|保養品|貼布|膠帶|OK繃|肥皂|清潔劑|洗碗精", re.I)
+_RIGHT_BEFORE = rule(r"((?:[A-Za-z]+[\s\-]+){1,3}|[一-鿿]{2,8})$")
 _KIND = {"L23.9": 0, "L24.9": 1, "L25.9": 2}
 
 
@@ -174,7 +175,7 @@ CODES = frozenset((*(new for table in _BY_SITE.values() for new, _names in table
                    *(code for _names, codes in _GENITAL for code in codes), *(f"{lid}{n}" for lid in ("H01.11", "H02.73", "H00.1", "H00.01") for n in (1, 2, 3, 4, 5, 6, 9)),
                    "L03.011", "L03.012", "L03.019", "L03.031", "L03.032", "L03.039", "L03.119", "J34.0", "H60.10", "H60.11", "H60.12"))
 _LIMBS = sites.from_english("bilateral leg") | sites.from_english("bilateral arm") | sites.from_english("bilateral foot") | sites.from_english("bilateral hand")
-_RIGHT, _LEFT = (re.compile(rf"\b(?:{word})\b(?!\s*/)|{han}", re.I) for word, han in (("right|rt|r't|r", "右"), ("left|lt|l't|l", "左")))
+_RIGHT, _LEFT = (rule(rf"\b(?:{word})\b(?!\s*/)|{han}", re.I) for word, han in (("right|rt|r't|r", "右"), ("left|lt|l't|l", "左")))
 
 
 def _side(text: str) -> int:
@@ -224,27 +225,27 @@ class Member(NamedTuple):
 
 #: 名稱裡的這些小地方，病歷沒寫就不要選
 _SMALL = frozenset(("heel", "calf", "ankle", "umbilicus"))
-_LOW_BACK = re.compile(r"\b(?:low(?:er)? back|lumbar|flanks?)\b|下背|腰", re.I)
+_LOW_BACK = rule(r"\b(?:low(?:er)? back|lumbar|flanks?)\b|下背|腰", re.I)
 #: 「BCC back」是背部；「came back」「back to clinic」不是
-_ONLY_BACK = re.compile(r"(?<!upper )(?<!lower )(?<!low )(?<!\bcome )(?<!\bcame )(?<!\bcomes )(?<!\bcoming )(?<!\bgo )(?<!\bwent )(?<!\bsent )(?<!\brefer )(?<!\breferred )(?<!\bcall )\bbacks?\b(?!\s+(?:to|in|from|again|on|for|if|when|after)\b)")
-_NODES = re.compile(r"\b(?:(?:R|L|right|left)\s+)?(?:(?:inguinal|groin|axill\w+|neck|cervical)\s+)?(?:LNs?|lymph nodes?|nodal)\b[^,，;；。]*"
+_ONLY_BACK = rule(r"(?<!upper )(?<!lower )(?<!low )(?<!\bcome )(?<!\bcame )(?<!\bcomes )(?<!\bcoming )(?<!\bgo )(?<!\bwent )(?<!\bsent )(?<!\brefer )(?<!\breferred )(?<!\bcall )\bbacks?\b(?!\s+(?:to|in|from|again|on|for|if|when|after)\b)")
+_NODES = rule(r"\b(?:(?:R|L|right|left)\s+)?(?:(?:inguinal|groin|axill\w+|neck|cervical)\s+)?(?:LNs?|lymph nodes?|nodal)\b[^,，;；。]*"
                     r"|\b(?:flaps?|grafts?|[SF]TSG)\s+from\b[^,，;；。]*|\bmet(?:s|astas[ie]s)\s+(?:to|in|at|over)\b[^,，;；。]*"
                     r"|[一-鿿]{0,6}(?:轉移|皮瓣|植皮|取皮)|(?:非|無|沒有|不是)[一-鿿]{1,4}", re.I)
 _LIDS = frozenset(("upper", "lower"))
-_FACE_PART = re.compile(r"cheek|eyebrow|眉|forehead|chin\b|temple|jaw|glabella|nasolabial|preauricular|頰|額|下巴|太陽穴|法令|耳前|顴|眉心|眉間|下[頷頜]", re.I)
+_FACE_PART = rule(r"cheek|eyebrow|眉|forehead|chin\b|temple|jaw|glabella|nasolabial|preauricular|頰|額|下巴|太陽穴|法令|耳前|顴|眉心|眉間|下[頷頜]", re.I)
 #: 病歷上的說法 → 官方名稱用的字
-_SAME = tuple((re.compile(rf"\b{old}\b", re.I), new) for old, new in (("jaw", "chin"), ("nape", "neck"), ("facial", "face"), ("nipples?", "breast"), ("temples?", "forehead"), (r"peri-?anal\b(?! skin)", "anal skin")))
-_ONLY_IF_SAID = tuple((re.compile(name, re.I), re.compile(said, re.I)) for name, said in ((r"\bbreast\b", "breast|areola|乳"), (r"\banal\b", r"\ban(?:al|us)\b|肛"), (r"umbilicus", "umbilic|navel|臍")))
+_SAME = tuple((rule(rf"\b{old}\b", re.I), new) for old, new in (("jaw", "chin"), ("nape", "neck"), ("facial", "face"), ("nipples?", "breast"), ("temples?", "forehead"), (r"peri-?anal\b(?! skin)", "anal skin")))
+_ONLY_IF_SAID = tuple((rule(name, re.I), rule(said, re.I)) for name, said in ((r"\bbreast\b", "breast|areola|乳"), (r"\banal\b", r"\ban(?:al|us)\b|肛"), (r"umbilicus", "umbilic|navel|臍")))
 
 
-_LEG_PART = re.compile(r"thigh|calf|calves|ankle|malleol|midfoot|shin|lower leg|大腿|小腿|踝", re.I)
-_HEEL = re.compile(r"\b(?:heel|midfoot|mid-foot)|[足腳]跟", re.I)      # 和「腳的其他地方」是不同的代碼
-_LEG_ULCER = re.compile(r"(\bheel|足跟|腳跟)|(\b(?:foot|feet|toes?|plantar|sole|perforans)\b|[足腳]|趾)|\b(?:legs?|lower (?:limb|leg|extremity)s?)\b|[腿]|下肢", re.I)
+_LEG_PART = rule(r"thigh|calf|calves|ankle|malleol|midfoot|shin|lower leg|大腿|小腿|踝", re.I)
+_HEEL = rule(r"\b(?:heel|midfoot|mid-foot)|[足腳]跟", re.I)      # 和「腳的其他地方」是不同的代碼
+_LEG_ULCER = rule(r"(\bheel|足跟|腳跟)|(\b(?:foot|feet|toes?|plantar|sole|perforans)\b|[足腳]|趾)|\b(?:legs?|lower (?:limb|leg|extremity)s?)\b|[腿]|下肢", re.I)
 
 
-_BILATERAL = re.compile(r"\bbil(?:at(?:eral)?)?\b\.?|\bboth\b|\b(?:R|L|right|left)\s*(?:/|&|\+|and)\s*(?:R|L|right|left)\b|雙側?|兩側|兩邊|左右兩?側?|[左右]側?[、和跟與及][左右]側?", re.I)
+_BILATERAL = rule(r"\bbil(?:at(?:eral)?)?\b\.?|\bboth\b|\b(?:R|L|right|left)\s*(?:/|&|\+|and)\s*(?:R|L|right|left)\b|雙側?|兩側|兩邊|左右兩?側?|[左右]側?[、和跟與及][左右]側?", re.I)
 
-_ONE_SIDE = re.compile(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|right|left)\b)|(?=[左右])", re.I)
+_ONE_SIDE = rule(r"[,，、;；+&]|\band\b|[和與及]|(?=\b(?:R|L|Rt|Lt|right|left)\b)|(?=[左右])", re.I)
 
 
 def chosen(key: str, members: Sequence[Member], clause: str) -> str:
@@ -324,7 +325,7 @@ def with_heel(clause: str) -> str:
     return re.sub(r"\b(?:foot|feet)\b|[足腳](?!跟)", " ", re.sub(r"mid-?foot", "heel", clause, flags=re.I), flags=re.I) if _HEEL.search(clause) else ""
 
 
-_NOT_PLACE_WORDS = re.compile(r"\b(?:on|over|of|at|the|both|bil|bilateral|bil\.|right|left|rt|lt|r|l|upper|lower|medial|lateral|dorsal|volar|dorsum|tip)\b\.?|[左右雙兩側上下內外前後]", re.I)
+_NOT_PLACE_WORDS = rule(r"\b(?:on|over|of|at|the|both|bil|bilateral|bil\.|right|left|rt|lt|r|l|upper|lower|medial|lateral|dorsal|volar|dorsum|tip)\b\.?|[左右雙兩側上下內外前後]", re.I)
 
 
 def only_places(text: str) -> bool:
@@ -335,6 +336,7 @@ def only_places(text: str) -> bool:
     return not re.search(r"[a-z\u4e00-\u9fff]", _NOT_PLACE_WORDS.sub(" ", rest))               # 「額頭皮瓣」「頸部轉移」「非頭皮」不是另一處
 
 
+@once
 def mentioned(text: str) -> bool:
     """這段文字有沒有寫部位。"""
     lower = _ONLY_BACK.sub("upper back", plain(text).lower())

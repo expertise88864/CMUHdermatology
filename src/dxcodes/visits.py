@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import re
 
+from .quick import rule
+
 NAME = "家醫與老年"
 
 _DONE = r"(?:\s*(?:today|given|done|normal|接種|施打|注射|今日|今天|完成|(?:#\s*)?\d(?:st|nd|rd|th)?\s*(?:dose|shot)|(?:first|second|third|booster) dose|第[一二三四1-4]劑))*"
@@ -13,7 +15,7 @@ _VACCINES = (r"(?:influenza|flu|covid(?:-?19)?|pneumococcal|pneumonia|PCV\s?\d*|
              r"|公費|流感|新冠(?:肺炎)?|肺炎鏈球菌|帶狀[皰疱]疹|子宮頸癌?|[AB]型?肝炎?|破傷風|麻疹|水痘|狂犬病)")
 _SCREEN = r"(?:\s*(?:screening|screen|篩檢))"
 #: 代碼：整段的寫法（官方英文索引：Examination, annual／Vaccination／Screening, neoplasm, …／Falls／Overweight／Tobacco, use）
-_WHOLE = tuple((code, re.compile(rf"(?:{text}){_DONE}", re.I)) for code, text in (
+_WHOLE = tuple((code, rule(rf"(?:{text}){_DONE}", re.I)) for code, text in (
     ("Z00.00", r"(?:(?:adult|annual|general|routine|periodic|elderly)\s+)*(?:health|physical|medical)\s+(?:exam(?:ination)?|check-?\s?up)|(?:annual |routine |general )?check-?\s?up|成人(?:預防保健|健檢|健康檢查)|(?:老人|年度|例行|全身)?(?:健檢|健康檢查)|(?:routine |annual )?health check"),
     ("Z00.129", r"well[- ](?:baby|child)(?:\s+(?:exam(?:ination)?|check-?\s?up|check|care|visit|clinic))?|健兒門診|兒童(?:預防保健|健檢|健康檢查)"),
     ("Z23", rf"(?:(?:seasonal|annual|adult)\s+)*{_VACCINES}\s*(?:vaccin(?:e|ation)|immuni[sz]ation|shot|疫苗)(?!(?<=(?i:flu vaccine))\s*(?:done|completed))|(?:for |here for |來打|施打|接種)?(?:vaccination|immuni[sz]ation|打疫苗|疫苗接種)|(?:來打|施打|接種)\s*{_VACCINES}\s*疫苗"),
@@ -25,8 +27,8 @@ _WHOLE = tuple((code, re.compile(rf"(?:{text}){_DONE}", re.I)) for code, text in
     ("R19.5", r"(?:i?FOBT|FIT|stool OB|糞便潛血)\s*(?:positive|[(（]\+[)）]|\+|陽性)"),
     ("R54", r"(?:geriatric )?frailty(?: syndrome)?|frail elderly|衰弱症?"), ("Z74.01", r"bed-?\s?ridden(?: status)?|長期臥床")))
 CODES = tuple(code for code, _pattern in _WHOLE)
-_BEFORE = re.compile(r"\s*(?:(?:A|P|CC|imp(?:ression)?|dx|assessment|plan|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)]\s*)?", re.I)
-_PIECES = re.compile(r"[,，、;；+&()（）]|\band\b|\b(?=for )")
+_BEFORE = rule(r"\s*(?:(?:A|P|CC|imp(?:ression)?|dx|assessment|plan|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)]\s*)?", re.I)
+_PIECES = rule(r"[,，、;；+&()（）]|\band\b|\b(?=for )")
 
 
 def found(clause: str) -> list[tuple[int, int, str]]:

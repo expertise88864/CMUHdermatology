@@ -4,7 +4,6 @@
 """
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date
 from typing import Any
@@ -12,11 +11,12 @@ from typing import Any
 from . import bones, emergency, fractures, injuries, narrow
 from .book import Book
 from .phrases import DENIED, DOUBTFUL
+from .quick import rule
 
-_STROKE_LEFT = re.compile(r"I6[0-39]|Z86\.73|G81|R13|R47")
-_ACHES = re.compile(r"M54\.[2569]|M25\.5|M79\.[16]|M21\.(?:9|37)|M62\.81|M79\.8|R5[13]")
-_POISON = re.compile(r"T(?:3[6-9]|4\d|50|5[1-9]|6[0-5])")
-_SITED = re.compile(r"G|M(?!54\.[2569])|S|T")
+_STROKE_LEFT = rule(r"I6[0-39]|Z86\.73|G81|R13|R47")
+_ACHES = rule(r"M54\.[2569]|M25\.5|M79\.[16]|M21\.(?:9|37)|M62\.81|M79\.8|R5[13]")
+_POISON = rule(r"T(?:3[6-9]|4\d|50|5[1-9]|6[0-5])")
+_SITED = rule(r"G|M(?!54\.[2569])|S|T")
 
 
 class Closer:

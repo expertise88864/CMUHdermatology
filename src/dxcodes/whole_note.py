@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from . import clinics, teeth
 from .aftercare import _more
+from .quick import rule
 
 if TYPE_CHECKING:
     from .book import Book
@@ -23,12 +24,12 @@ _CHEMO = (r"m?FOLFOX\w*|m?FOLFIRI\w*|FOLFIRINOX|XELOX|CAP(?:E)?OX|GEMOX|R-?CHOP|
 _IMMUNE = (r"\w{3,}(?:lizumab|limab|tuzumab|tuximab|cizumab|volumab|tumumab|ratumumab)|nivo(?:lumab)?|pembro|atezo(?:lizumab)?|durva(?:lumab)?|ipi(?:limumab)?|bev|keytruda|opdivo|tecentriq|imfinzi|avastin|herceptin|mabthera|rituxan|erbitux|perjeta|BCG|"
            r"T-?DM1|T-?DXd|enhertu|kadcyla|immunotherapy|(?-i:\bIO\b)|免疫治療")
 _NOW = r"(?:\btoday\b|\bnow\b|今[日天]|本次|這次)"
-_KINDS = tuple((code, re.compile(rf"(?<![A-Za-z])(?:{drugs})(?![A-Za-z])(?!\s*(?:[x×]\s?\d+\s*)?(?:done|completed|finished|完成|結束)|\s*[x×]\s?\d)", re.I)) for code, drugs in (("Z51.11", _CHEMO), ("Z51.12", _IMMUNE)))
-_TODAY = re.compile(_NOW, re.I)
+_KINDS = tuple((code, rule(rf"(?<![A-Za-z])(?:{drugs})(?![A-Za-z])(?!\s*(?:[x×]\s?\d+\s*)?(?:done|completed|finished|完成|結束)|\s*[x×]\s?\d)", re.I)) for code, drugs in (("Z51.11", _CHEMO), ("Z51.12", _IMMUNE)))
+_TODAY = rule(_NOW, re.I)
 #: 「C5」「#4」「第 10 次」：第幾次療程
-_CYCLE = re.compile(r"\bC\d{1,2}(?:D\d{1,2})?\b|#\s?\d{1,2}\b|\bcycle\s*\d|第\s*\d{1,2}\s*次", re.I)
-_NOT_GIVEN = re.compile(r"\b(?:plan\w*|arrang\w*|consider\w*|discuss\w*|prepar\w*|refer\w*|evaluat\w*|before|refus\w*|suggest\w*|after|finished|completed|hold|held|postpone\w*|off|stop\w*|delay\w*|next|lab|blood test|port-?A?)\b|\bs/p\b|安排|考慮|建議|討論|準備|拒絕|評估|結束|完成|暫停|延後|停|下次|抽血", re.I)
-_CANCER = re.compile(r"C(?!44)")
+_CYCLE = rule(r"\bC\d{1,2}(?:D\d{1,2})?\b|#\s?\d{1,2}\b|\bcycle\s*\d|第\s*\d{1,2}\s*次", re.I)
+_NOT_GIVEN = rule(r"\b(?:plan\w*|arrang\w*|consider\w*|discuss\w*|prepar\w*|refer\w*|evaluat\w*|before|refus\w*|suggest\w*|after|finished|completed|hold|held|postpone\w*|off|stop\w*|delay\w*|next|lab|blood test|port-?A?)\b|\bs/p\b|安排|考慮|建議|討論|準備|拒絕|評估|結束|完成|暫停|延後|停|下次|抽血", re.I)
+_CANCER = rule(r"C(?!44)")
 
 
 def _treatment(visit: clinics.Visit) -> None:
@@ -43,13 +44,13 @@ def _treatment(visit: clinics.Visit) -> None:
             _more(visit, code, None, said[0])
 
 
-_STROKE_WORD = re.compile(r"\b(?:stroke|infarct\w*|CVA|ICH|MCA|ACA|PCA)\b|中風|梗塞", re.I)
-_LONG_SINCE = re.compile(r"\b(?:post|after|s/p)[- ]?(?:stroke|CVA)|(?<!\d)\d+\s*(?:months?|mos?|years?|yrs?|個?月|年)\s*(?:ago|前|post|after)?|\bPAC\b|\bchronic stage\b", re.I)
-_STILL_ACUTE = re.compile(r"\bacute\b|急性|\bnew\b|\brecurren\w+|\btPA\b|thrombectomy|\badmi(?:t|ssion)\b|住院", re.I)
-_LEFT_BEHIND = ((re.compile(r"G81\.[019]([1-4])$"), "5"), (re.compile(r"G81\.[019]0$"), "59"), (re.compile(r"R13\.1"), "91"), (re.compile(r"R47\.01$"), "20"), (re.compile(r"R47\.02$"), "21"), (re.compile(r"R47\.1$"), "22"), (re.compile(r"R29\.810$"), "92"), (re.compile(r"R27\.0$"), "93"))
+_STROKE_WORD = rule(r"\b(?:stroke|infarct\w*|CVA|ICH|MCA|ACA|PCA)\b|中風|梗塞", re.I)
+_LONG_SINCE = rule(r"\b(?:post|after|s/p)[- ]?(?:stroke|CVA)|(?<!\d)\d+\s*(?:months?|mos?|years?|yrs?|個?月|年)\s*(?:ago|前|post|after)?|\bPAC\b|\bchronic stage\b", re.I)
+_STILL_ACUTE = rule(r"\bacute\b|急性|\bnew\b|\brecurren\w+|\btPA\b|thrombectomy|\badmi(?:t|ssion)\b|住院", re.I)
+_LEFT_BEHIND = ((rule(r"G81\.[019]([1-4])$"), "5"), (rule(r"G81\.[019]0$"), "59"), (rule(r"R13\.1"), "91"), (rule(r"R47\.01$"), "20"), (rule(r"R47\.02$"), "21"), (rule(r"R47\.1$"), "22"), (rule(r"R29\.810$"), "92"), (rule(r"R27\.0$"), "93"))
 
 
-_ON_DAY = re.compile(r"(?<!\d)(20\d\d)[/.-](\d{1,2})(?:[/.-](\d{1,2}))?(?!\d)")
+_ON_DAY = rule(r"(?<!\d)(20\d\d)[/.-](\d{1,2})(?:[/.-](\d{1,2}))?(?!\d)")
 
 
 def _weeks_ago(line: str, today: date) -> bool:
@@ -80,12 +81,12 @@ def _after_stroke(visit: clinics.Visit, today: date) -> None:
     visit.put_aside(lambda one: one is stroke)
 
 
-_ONE_EYE = (("right", re.compile(r"(?<![A-Za-z])(?:OD|(?i:right|rt) eye|RE)(?![A-Za-z])|右眼")), ("left", re.compile(r"(?<![A-Za-z])(?:OS|(?i:left|lt) eye|LE)(?![A-Za-z])|左眼")), ("both", re.compile(r"(?<![A-Za-z])(?:OU|(?i:both eyes|bilateral))(?![A-Za-z])|[雙兩]眼|兩側")))
+_ONE_EYE = (("right", rule(r"(?<![A-Za-z])(?:OD|(?i:right|rt) eye|RE)(?![A-Za-z])|右眼")), ("left", rule(r"(?<![A-Za-z])(?:OS|(?i:left|lt) eye|LE)(?![A-Za-z])|左眼")), ("both", rule(r"(?<![A-Za-z])(?:OU|(?i:both eyes|bilateral))(?![A-Za-z])|[雙兩]眼|兩側")))
 #: 視力、眼壓一定兩眼都量，不算提到那一眼
-_MEASURED = re.compile(r"\b(?:VA|IOP|PT|BCVA|UCVA|VF|HVF|OCT)\b[^\n,，;；]*", re.I)
-_LIDS = (("upper", re.compile(r"\b(?:upper (?:eye)?lid|UL)\b|上眼[瞼皮]", re.I)), ("lower", re.compile(r"\b(?:lower (?:eye)?lid|LL)\b|下眼[瞼皮]", re.I)))
-_FINGERS = tuple((n, re.compile(rf"\b(?:{english})\b|{chinese}", re.I)) for n, english, chinese in ((1, "thumb", "[大拇]指|大拇指"), (2, "index(?: finger)?", "食指"), (3, "middle finger|long finger", "中指"), (4, "ring finger", "無名指"), (5, "little finger|small finger", "小指")))
-_HANDS = (("1", re.compile(r"(?<![A-Za-z])(?:(?i:right|rt)|R)(?![A-Za-z])|右")), ("2", re.compile(r"(?<![A-Za-z])(?:(?i:left|lt)|L)(?![A-Za-z])|左")))
+_MEASURED = rule(r"\b(?:VA|IOP|PT|BCVA|UCVA|VF|HVF|OCT)\b[^\n,，;；]*", re.I)
+_LIDS = (("upper", rule(r"\b(?:upper (?:eye)?lid|UL)\b|上眼[瞼皮]", re.I)), ("lower", rule(r"\b(?:lower (?:eye)?lid|LL)\b|下眼[瞼皮]", re.I)))
+_FINGERS = tuple((n, rule(rf"\b(?:{english})\b|{chinese}", re.I)) for n, english, chinese in ((1, "thumb", "[大拇]指|大拇指"), (2, "index(?: finger)?", "食指"), (3, "middle finger|long finger", "中指"), (4, "ring finger", "無名指"), (5, "little finger|small finger", "小指")))
+_HANDS = (("1", rule(r"(?<![A-Za-z])(?:(?i:right|rt)|R)(?![A-Za-z])|右")), ("2", rule(r"(?<![A-Za-z])(?:(?i:left|lt)|L)(?![A-Za-z])|左")))
 
 
 def _only(said: str, choices: tuple[tuple[object, re.Pattern[str]], ...]) -> object:
@@ -128,9 +129,9 @@ def eyes(book: Book) -> dict[str, tuple[str, str]]:
     return made
 
 
-_QUADRANTS = (("1", re.compile(r"\bcentral\b|乳暈下", re.I)), ("2", re.compile(r"\bUIQ\b|upper[- ]inner|內上", re.I)), ("3", re.compile(r"\bLIQ\b|lower[- ]inner|內下", re.I)), ("4", re.compile(r"\bUOQ\b|upper[- ]outer|外上", re.I)), ("5", re.compile(r"\bLOQ\b|lower[- ]outer|外下", re.I)))
-_INSULIN = re.compile(r"(?<!再考慮 )(?<!再考慮)(?<!考慮 )(?<!考慮)(?<!consider )\binsulin\b|胰島素|metformin", re.I)
-_DIET = re.compile(r"\bdiet(?:ary)?\b|飲食(?:控制|調整|衛教)", re.I)
+_QUADRANTS = (("1", rule(r"\bcentral\b|乳暈下", re.I)), ("2", rule(r"\bUIQ\b|upper[- ]inner|內上", re.I)), ("3", rule(r"\bLIQ\b|lower[- ]inner|內下", re.I)), ("4", rule(r"\bUOQ\b|upper[- ]outer|外上", re.I)), ("5", rule(r"\bLOQ\b|lower[- ]outer|外下", re.I)))
+_INSULIN = rule(r"(?<!再考慮 )(?<!再考慮)(?<!考慮 )(?<!考慮)(?<!consider )\binsulin\b|胰島素|metformin", re.I)
+_DIET = rule(r"\bdiet(?:ary)?\b|飲食(?:控制|調整|衛教)", re.I)
 
 
 def _from_the_rest(visit: clinics.Visit) -> None:
@@ -143,9 +144,9 @@ def _from_the_rest(visit: clinics.Visit) -> None:
             visit.change(one, "O24.410")
 
 
-_SMOKES = re.compile(r"(?:smok\w*|抽菸|吸菸|菸)[^\n;；]{0,16}?(?:\d+(?:\.\d+)?\s*(?:PPD|packs?|包|支)|[一半兩][天包])|\d\s*PPD\b", re.I)
-_QUIT = re.compile(r"\b(?:quit|ex-?|former|stopped|ceased)\b[^\n,，;；]{0,12}(?:smok|PPD)|(?:smok\w*|PPD)[^\n;；]{0,24}\b(?:quit|stopped|ceased)\b|已?戒菸?(?:了|\s*\d|[^\n]{0,3}年)|菸[^\n,，]{0,6}已戒", re.I)
-_HELP_QUIT = re.compile(r"smoking cessation|quit smoking|varenicline|champix|nicotine (?:patch|gum|replacement)|戒菸", re.I)
+_SMOKES = rule(r"(?:smok\w*|抽菸|吸菸|菸)[^\n;；]{0,16}?(?:\d+(?:\.\d+)?\s*(?:PPD|packs?|包|支)|[一半兩][天包])|\d\s*PPD\b", re.I)
+_QUIT = rule(r"\b(?:quit|ex-?|former|stopped|ceased)\b[^\n,，;；]{0,12}(?:smok|PPD)|(?:smok\w*|PPD)[^\n;；]{0,24}\b(?:quit|stopped|ceased)\b|已?戒菸?(?:了|\s*\d|[^\n]{0,3}年)|菸[^\n,，]{0,6}已戒", re.I)
+_HELP_QUIT = rule(r"smoking cessation|quit smoking|varenicline|champix|nicotine (?:patch|gum|replacement)|戒菸", re.I)
 
 
 def _smoker(visit: clinics.Visit) -> None:
@@ -156,14 +157,14 @@ def _smoker(visit: clinics.Visit) -> None:
 
 
 #: 中風後吞嚥困難：另外寫哪一期（TAB I69.391「Use additional code to identify the type of dysphagia」）
-_PHASES = (("R13.12", re.compile(r"oro-?pharyngeal|口咽", re.I)), ("R13.13", re.compile(r"(?<!oro)(?<!oro-)pharyngeal phase|咽部?期", re.I)), ("R13.11", re.compile(r"\boral phase|口腔期", re.I)))
+_PHASES = (("R13.12", rule(r"oro-?pharyngeal|口咽", re.I)), ("R13.13", rule(r"(?<!oro)(?<!oro-)pharyngeal phase|咽部?期", re.I)), ("R13.11", rule(r"\boral phase|口腔期", re.I)))
 
 
-_ONE_EDEMA = re.compile(r"\b(?:C?DME|CSME|DMO|macular (?:o?edema))\s*[,，:：(（]?\s*(OD|OS|right eye|left eye)\b|\b(OD|OS)\b\s*[:：]?\s*(?:C?DME|CSME)\b", re.I)
-_LAYERS = (("4", re.compile(r"necrosis of (?:the )?bone|bone necrosis", re.I)), ("3", re.compile(r"necrosis of (?:the )?muscle|muscle necrosis", re.I)), ("2", re.compile(r"\bfat layer|subcutaneous (?:fat|tissue) (?:is |was )?(?:exposed|visible)|皮下脂肪(?:層)?(?:暴露|外露)", re.I)), ("1", re.compile(r"limited to (?:the )?(?:breakdown of )?skin|partial thickness", re.I)))
-_NOT_SO = re.compile(r"\b(?:no|not|without)\s[^\n,，;；]*", re.I)
-_POSITIVE = re.compile(r"(?<![A-Za-z])(?:ER|HR)\s*(?:\(\s*\++\s*\)|\++|positive|pos\b)|荷爾蒙(?:受體)?陽性", re.I)
-_BITTEN = re.compile(r"\b(?:bite|bites|bitten)\b|咬傷|咬到", re.I)
+_ONE_EDEMA = rule(r"\b(?:C?DME|CSME|DMO|macular (?:o?edema))\s*[,，:：(（]?\s*(OD|OS|right eye|left eye)\b|\b(OD|OS)\b\s*[:：]?\s*(?:C?DME|CSME)\b", re.I)
+_LAYERS = (("4", rule(r"necrosis of (?:the )?bone|bone necrosis", re.I)), ("3", rule(r"necrosis of (?:the )?muscle|muscle necrosis", re.I)), ("2", rule(r"\bfat layer|subcutaneous (?:fat|tissue) (?:is |was )?(?:exposed|visible)|皮下脂肪(?:層)?(?:暴露|外露)", re.I)), ("1", rule(r"limited to (?:the )?(?:breakdown of )?skin|partial thickness", re.I)))
+_NOT_SO = rule(r"\b(?:no|not|without)\s[^\n,，;；]*", re.I)
+_POSITIVE = rule(r"(?<![A-Za-z])(?:ER|HR)\s*(?:\(\s*\++\s*\)|\++|positive|pos\b)|荷爾蒙(?:受體)?陽性", re.I)
+_BITTEN = rule(r"\b(?:bite|bites|bitten)\b|咬傷|咬到", re.I)
 
 
 def _put_together(visit: clinics.Visit) -> None:

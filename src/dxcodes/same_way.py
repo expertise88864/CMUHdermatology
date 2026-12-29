@@ -10,12 +10,13 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from . import wordings
+from .quick import rule
 
 _H = r"[^\S\n]"
 _LINE = r"(?m:^)"
 _ZH = {"右": "right", "左": "left", "雙": "bilateral", "兩": "bilateral", "慢性": "chronic", "急性": "acute", "輕度": "mild", "中度": "moderate", "重度": "severe", "嚴重": "severe", "復發性": "recurrent", "復發": "recurrent"}
 #: 「-> R TKA」「=> f/u」是接下來要做的事，不是項目符號，不動
-_SHORT = tuple((re.compile(pattern), new) for pattern, new in (
+_SHORT = tuple((rule(pattern), new) for pattern, new in (
     (rf"(?<=\S){_H}{{2,}}(?=\S)", " "),
     (rf"{_LINE}{_H}*(?:A/P|a/p|\[{_H}*(?:Dx|DX|dx|Imp|IMP|A){_H}*\]|(?:Dx|DX|dx|Imp|IMP|A)(?=>)){_H}*[:：>]?{_H}*(?=\S)", "A: "),
     (rf"({_LINE}{_H}*(?:A:{_H}*)?)(?:[*•~]{_H}*|={_H}*|>{_H}*|[-–—]{_H}+)(?=[A-Za-z一-鿿])", r"\1"),
@@ -25,12 +26,12 @@ _SHORT = tuple((re.compile(pattern), new) for pattern, new in (
     (r"(?i:\binfx\b\.?)", "infection"), (rf"(?<=[A-Z]{{3}}){_H}+(?=(?:mild|moderate|severe|early|advanced|quiescent|active|inactive){_H}*(?:$|[\n,，;；]))", ", "), (r"(?i:\bsynd\.)", "syndrome"),
     (r"(?i:(?<=diabetes)\s+mellitus)(?=\s*[(（]\s*[-−–]\s*[)）])", ""),
 ))
-_SIDE_BEFORE = re.compile(rf"([右左雙兩])[側邊]?{_H}*(?=[A-Za-z]{{3}})")
-_SIDE_BEHIND = re.compile(rf"(?<=[A-Za-z)]){_H}*[,，]?{_H}*([右左雙兩])側(?={_H}*(?:$|[\n,，;；.。(?]))")
-_KIND_BEFORE = re.compile(rf"(?<![一-鿿])(慢性|急性|輕度|中度|重度|嚴重|復發性|復發){_H}*(?=[A-Za-z]{{3}})")
-_KIND_BEHIND = re.compile(rf"(?<=[A-Za-z)])({_H}*[,，]?{_H}*)(慢性|急性|輕度|中度|重度|復發性)(?={_H}*(?:$|[\n,，;；.。]))")
+_SIDE_BEFORE = rule(rf"([右左雙兩])[側邊]?{_H}*(?=[A-Za-z]{{3}})")
+_SIDE_BEHIND = rule(rf"(?<=[A-Za-z)]){_H}*[,，]?{_H}*([右左雙兩])側(?={_H}*(?:$|[\n,，;；.。(?]))")
+_KIND_BEFORE = rule(rf"(?<![一-鿿])(慢性|急性|輕度|中度|重度|嚴重|復發性|復發){_H}*(?=[A-Za-z]{{3}})")
+_KIND_BEHIND = rule(rf"(?<=[A-Za-z)])({_H}*[,，]?{_H}*)(慢性|急性|輕度|中度|重度|復發性)(?={_H}*(?:$|[\n,，;；.。]))")
 #: 「Onychomycosis - toenails」：連字號前後都空格的是逗號；「AK - 2」「HBV - 」不是
-_DASH = re.compile(rf"(?<=[a-z]{{3}}){_H}+[-–—]{_H}+(?!(?i:acute|chronic)\b)(?=[A-Za-z]{{3}})|(?<=[A-Z]{{3}}){_H}+[-–—]{_H}+(?!(?i:acute|chronic)\b)(?=[A-Za-z]{{2}})")
+_DASH = rule(rf"(?<=[a-z]{{3}}){_H}+[-–—]{_H}+(?!(?i:acute|chronic)\b)(?=[A-Za-z]{{3}})|(?<=[A-Z]{{3}}){_H}+[-–—]{_H}+(?!(?i:acute|chronic)\b)(?=[A-Za-z]{{2}})")
 
 # ── 寫在後面的懷疑、否認 ──
 _PLACES = (r"(?>upper|lower|mid(?:dle)?|distal|proximal|medial|lateral|anterior|posterior|inner|outer|big|great|index|ring|little|face|nose|lips?|cheeks?|forehead|scalp|chin|ears?|neck|nape|trunk|back|chest|abdomen|arms?|forearms?|elbows?|wrists?|hands?|palms?|"
@@ -46,57 +47,57 @@ _REFUSED = rf"(?:{_H}*[(]{_H}*[-−–]{_H}*[)]|{_H}*[:：]{_H}*denied|(?:{_H}+|
 _NOT_PLACE = rf"(?!{_WHERE}(?:{_H}+{_WHERE})*{_H}*(?:[(（)?？,，]|r/o|R/O|susp|ruled|excl|$))"
 _HEAD = rf"(?P<before>{_LINE}(?:[^\n;；]*[,，;；:：.]{_H}+|{_H}*(?:\d{{1,2}}[.)]{_H}*)?))(?P<it>{_NOT_PLACE}[A-Za-z][^\n,，;；:：?()]{{1,60}}?)(?P<rest>{_REST})"
 _END = rf"[.。]?{_H}*(?=$|[\n;；])"
-_ASKED_BEHIND, _REFUSED_BEHIND = re.compile(_HEAD + _ASKED + _END), re.compile(_HEAD + _REFUSED + _END)
-_ONLY_WHERE = re.compile(rf"{_WHERE}(?:\s+{_WHERE})*", re.I)
-_ALREADY = re.compile(r"\b(?:r/o|no|not|susp\w*|possible|probable|vs)\b", re.I)
+_ASKED_BEHIND, _REFUSED_BEHIND = rule(_HEAD + _ASKED + _END), rule(_HEAD + _REFUSED + _END)
+_ONLY_WHERE = rule(rf"{_WHERE}(?:\s+{_WHERE})*", re.I)
+_ALREADY = rule(r"\b(?:r/o|no|not|susp\w*|possible|probable|vs)\b", re.I)
 #: 「eczema, both hands, r/o」下一行是「1. …」：問的是後面那一串
-_LIST_FOLLOWS = re.compile(r"\s*\n\s*[(（]?1[.)）、]")
+_LIST_FOLLOWS = rule(r"\s*\n\s*[(（]?1[.)）、]")
 #: 整句最後才說懷疑：「MDD, recurrent, moderate, suspected」「IDA (suspected)」。句子裡只有一種病時，說的就是它
 _SUSPECTED = r"(?:suspected|suspicious|probable|possible|r/o|to be (?:ruled out|excluded|confirmed)|疑似|待排除|待確認)"
-_BEHIND = re.compile(rf"(?:[,，(（]\s*(?:susp\b\.?|{_SUSPECTED})|^[^,，]*\ssusp\b\.?|\s{_SUSPECTED})\s*[)）]?\s*[.。]?\s*$", re.I)        # 「Keflex susp」是懸液
+_BEHIND = rule(rf"(?:[,，(（]\s*(?:susp\b\.?|{_SUSPECTED})|^[^,，]*\ssusp\b\.?|\s{_SUSPECTED})\s*[)）]?\s*[.。]?\s*$", re.I)        # 「Keflex susp」是懸液
 #: 「BCC (suspected), left cheek」
-_IN_BRACKETS = re.compile(rf"(?P<before>{_LINE}(?:[^\n;；]*[,，;；:：.]{_H}+|{_H}*(?:\d{{1,2}}[.)]{_H}*)?))(?P<it>[A-Za-z][^\n,，;；:：?()]{{1,60}}?){_H}*[(]{_H}*(?:r/o|R/O|(?i:suspected|susp\.?|probable|possible)|疑似|[?？]){_H}*[)](?P<rest>)(?=\s*[,，])")
+_IN_BRACKETS = rule(rf"(?P<before>{_LINE}(?:[^\n;；]*[,，;；:：.]{_H}+|{_H}*(?:\d{{1,2}}[.)]{_H}*)?))(?P<it>[A-Za-z][^\n,，;；:：?()]{{1,60}}?){_H}*[(]{_H}*(?:r/o|R/O|(?i:suspected|susp\.?|probable|possible)|疑似|[?？]){_H}*[)](?P<rest>)(?=\s*[,，])")
 #: 「no occlusal caries」：牙面寫到後面，免得被當成另一件事
-_DECAY = re.compile(r"\b(no|r/o) ((?:occlusal|mesial|distal|proximal|interproximal|cervical|buccal|lingual|recurrent|secondary|deep)) caries\b", re.I)
-_HEAD_MARK = re.compile(r"\s*(?:\d{1,2}[.)](?!\d)\s*)?(?:(?:A|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)](?!\d)\s*)?", re.I)
+_DECAY = rule(r"\b(no|r/o) ((?:occlusal|mesial|distal|proximal|interproximal|cervical|buccal|lingual|recurrent|secondary|deep)) caries\b", re.I)
+_HEAD_MARK = rule(r"\s*(?:\d{1,2}[.)](?!\d)\s*)?(?:(?:A|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)](?!\d)\s*)?", re.I)
 
 #: 「Imp: melasma, Tri-Luma HS」「BPG 2.4 MU IM」「hair dye (PPD)」「CM follow-up」：睡前、肌肉注射、染劑成分、個管師，不是化膿性汗腺炎、傳染性單核球症、色素性紫斑、隱球菌腦膜炎
-_BEDTIME = re.compile(rf"(?<![\w/])(?P<word>[A-Za-z0-9#%.+)-]+)(?P<gap>{_H}+)(?P<it>HS|IM)\b(?!{_H}*,?{_H}*(?i:hurley|stage|IHS4|axilla|groin|infection|with))")
-_BEFORE_A_DISEASE = re.compile(r"(?:A|Imp|Dx|mild|moderate|severe|r/o|of|with|and|vs\.?|known|chronic|active|suspect(?:ed)?|suspicious|possible|probable|for|old|early|\d{1,2}[.)]|susp\.?|no|has|had|refractory|stable|recurrent|under|flare)$", re.I)
-_DYE = re.compile(r"(?i:\b(?:dye|allergen|patch test)\b[^\n,;]{0,12})\bPPD\b")
+_BEDTIME = rule(rf"(?<![\w/])(?P<word>[A-Za-z0-9#%.+)-]+)(?P<gap>{_H}+)(?P<it>HS|IM)\b(?!{_H}*,?{_H}*(?i:hurley|stage|IHS4|axilla|groin|infection|with))")
+_BEFORE_A_DISEASE = rule(r"(?:A|Imp|Dx|mild|moderate|severe|r/o|of|with|and|vs\.?|known|chronic|active|suspect(?:ed)?|suspicious|possible|probable|for|old|early|\d{1,2}[.)]|susp\.?|no|has|had|refractory|stable|recurrent|under|flare)$", re.I)
+_DYE = rule(r"(?i:\b(?:dye|allergen|patch test)\b[^\n,;]{0,12})\bPPD\b")
 #: 「NPO after MN」是午夜；「ILI TA」是病灶內注射，不是類流感
-_MIDNIGHT = re.compile(r"\b(?P<npo>(?:NPO|fast(?:ing|ed)?|禁食)[^\n,，;；。]{0,15}?)\bMN\b|\bMN(?=\s*(?:後|起|開始)?\s*(?:NPO|禁食))", re.I)
-_INJECTED = re.compile(r"(?<![\w/])ILI(?=\s*(?:with |of )?(?:TA\b|triam|kena))", re.I)
-_MANAGER = re.compile(r"\bCM(?=\s+(?i:follow|f/u|visit|education|衛教|收案|追蹤))")
+_MIDNIGHT = rule(r"\b(?P<npo>(?:NPO|fast(?:ing|ed)?|禁食)[^\n,，;；。]{0,15}?)\bMN\b|\bMN(?=\s*(?:後|起|開始)?\s*(?:NPO|禁食))", re.I)
+_INJECTED = rule(r"(?<![\w/])ILI(?=\s*(?:with |of )?(?:TA\b|triam|kena))", re.I)
+_MANAGER = rule(r"\bCM(?=\s+(?i:follow|f/u|visit|education|衛教|收案|追蹤))")
 
 #: 健保名稱的「未伴有阻塞或壞疽」：沒有阻塞、壞疽
-_NOT_WITH = re.compile(r"(?:並)?未(?:伴有?|併有|合併有?|併發)(?=[一-鿿A-Za-z])")
+_NOT_WITH = rule(r"(?:並)?未(?:伴有?|併有|合併有?|併發)(?=[一-鿿A-Za-z])")
 #: 「乳癌個人史」：以前有的
-_OWN_PAST = re.compile(r"(?P<it>[^\n,，;；。:：.]{2,25}?)的?之?個人(?:病)?史(?!\s*[:：])|個人(?:病)?史\s*[:：]\s*(?P<behind>[^\n,，;；。]{2,25})")
+_OWN_PAST = rule(r"(?P<it>[^\n,，;；。:：.]{2,25}?)的?之?個人(?:病)?史(?!\s*[:：])|個人(?:病)?史\s*[:：]\s*(?P<behind>[^\n,，;；。]{2,25})")
 
 # ── 一句話斷成兩行 ──
 #: 這一行還沒說完：逗號、with、r/o…結尾
-_OPEN = re.compile(r"(?:[,，、(（]|(?<=\s)[/+&]|(?<![\w/])(?:with|without|of|and|or|due to|secondary to|related to|complicated by|in|on|at|over|the|r/o|rule out|s/p|status post|no|not|denied|denies|suspected|suspect|possible|probable|(?:with|and|of|due to)\s+(?:residual\s+)?(?:left|right|bilateral|acute|chronic|mild|moderate|severe)|疑似?|懷疑|否認|沒有|合併))\s*$", re.I)
+_OPEN = rule(r"(?:[,，、(（]|(?<=\s)[/+&]|(?<![\w/])(?:with|without|of|and|or|due to|secondary to|related to|complicated by|in|on|at|over|the|r/o|rule out|s/p|status post|no|not|denied|denies|suspected|suspect|possible|probable|(?:with|and|of|due to)\s+(?:residual\s+)?(?:left|right|bilateral|acute|chronic|mild|moderate|severe)|疑似?|懷疑|否認|沒有|合併))\s*$", re.I)
 #: 下一行是接著上一行說的
-_GOES_ON = re.compile(r"\s*(?:[,，)）]|(?:with|without|and|or|of|due to|secondary to|related to|complicated by|associated with|in remission|over|involving)\s)")
-_QUALIFIER = re.compile(rf"\s*{_WHERE}(?:[\s,，]+{_WHERE})*[.。]?\s*")
+_GOES_ON = rule(r"\s*(?:[,，)）]|(?:with|without|and|or|of|due to|secondary to|related to|complicated by|associated with|in remission|over|involving)\s)")
+_QUALIFIER = rule(rf"\s*{_WHERE}(?:[\s,，]+{_WHERE})*[.。]?\s*")
 #: 這些開頭是新的一項、新的一段、醫囑、日期
-_NEW = re.compile(r"\s*(?:[-–—*•~>=#→(（\[]|\d|(?:[A-Za-z][A-Za-z ./]{0,20}|[一-鿿]{1,6})\s*[:：]|(?:keep|add|start|stop|hold|give|check|arrange|refer|consult|follow|f/u|RTC|return|suggest|recommend|continue|cont|change|switch|order|plan|today|observe|educat\w*|explain\w*|Rx|Tx)\b|安排|建議|衛教|追蹤|轉|回診|開|續|繼續|觀察|$)", re.I)
-_LOWER, _WORD, _BRACKET = re.compile(r"[a-z]{2}"), re.compile(r"[!-~]+|."), re.compile(r"\((?!\d{1,2}\)|[+-])")
+_NEW = rule(r"\s*(?:[-–—*•~>=#→(（\[]|\d|(?:[A-Za-z][A-Za-z ./]{0,20}|[一-鿿]{1,6})\s*[:：]|(?:keep|add|start|stop|hold|give|check|arrange|refer|consult|follow|f/u|RTC|return|suggest|recommend|continue|cont|change|switch|order|plan|today|observe|educat\w*|explain\w*|Rx|Tx)\b|安排|建議|衛教|追蹤|轉|回診|開|續|繼續|觀察|$)", re.I)
+_LOWER, _WORD, _BRACKET = rule(r"[a-z]{2}"), rule(r"[!-~]+|."), rule(r"\((?!\d{1,2}\)|[+-])")
 _NARROWEST, _WIDE = 36, 60
-_HALF = re.compile(rf"(?<!,)(?<![,(]\s)(?<![A-Za-z'’/])(?:{_SIDES}|chronic|acute|severe|moderate|mild)\s*$")
-_ORDER = re.compile(r"(?:keep|add|start|stop|hold|give|check|arrange|refer|consult|follow|f/u|return|suggest|recommend|continue|cont|change|switch|order|plan|today|observe|educat\w*|explain\w*|wound|blood|labs?|next|no|he|she|pt|suture|biopsy|excision|topical|oral|pelvic traction|cervical traction|traction|shave|aspirat\w*|remove|removal|\w+(?:ed|ing)|indirect|direct|local|emergent|elective)\b", re.I)
+_HALF = rule(rf"(?<!,)(?<![,(]\s)(?<![A-Za-z'’/])(?:{_SIDES}|chronic|acute|severe|moderate|mild)\s*$")
+_ORDER = rule(r"(?:keep|add|start|stop|hold|give|check|arrange|refer|consult|follow|f/u|return|suggest|recommend|continue|cont|change|switch|order|plan|today|observe|educat\w*|explain\w*|wound|blood|labs?|next|no|he|she|pt|suture|biopsy|excision|topical|oral|pelvic traction|cervical traction|traction|shave|aspirat\w*|remove|removal|\w+(?:ed|ing)|indirect|direct|local|emergent|elective)\b", re.I)
 
 #: 有劑量的一行是醫囑，不是上一行的後半
-_DOSE = re.compile(r"\d\s*(?:mg|mcg|ug|ml|iu|gtt|#)(?![a-z])|\d#|\b(?:qd|bid|tid|qid|prn|qod|qw|q\d+[hdwm]|po|iv)\b", re.I)
+_DOSE = rule(r"\d\s*(?:mg|mcg|ug|ml|iu|gtt|#)(?![a-z])|\d#|\b(?:qd|bid|tid|qid|prn|qod|qw|q\d+[hdwm]|po|iv)\b", re.I)
 
 # ── 「Right knee: ACL tear, meniscus tear」：部位寫在前面當標題 ──
 _WHERE_FIRST = rf"(?:{_SIDES}\s+(?:{_PLACES}\s*)+|(?:{_PLACES}\s+)*{_PLACES}\s*[,，(]\s*{_SIDES}\s*[)]?|O[DSU]|[右左雙]側?(?:眼睛?|耳朵?|膝蓋?|肩膀?|手腕?|手肘|腳踝?|足踝?|髖部?|小腿|大腿|乳房?|腎))"
-_HEADED = re.compile(rf"(?P<lead>{_LINE}{_H}*(?:\d{{1,2}}[.)]{_H}*)?(?:(?i:A|Imp|Dx)[:：]{_H}*)?)(?P<where>{_WHERE_FIRST}){_H}*[:：]{_H}*(?P<rest>[^\n]*)", re.I)
-_ITEM = re.compile(r"\s*(?:[-–—*•]|\d{1,2}[.)](?!\d)|\(\d{1,2}\))\s*")
-_OWN_SIDE = re.compile(rf"(?<![\w/]){_SIDES}(?![\w/'’])|\bO[DSU]\b|[右左雙]")
+_HEADED = rule(rf"(?P<lead>{_LINE}{_H}*(?:\d{{1,2}}[.)]{_H}*)?(?:(?i:A|Imp|Dx)[:：]{_H}*)?)(?P<where>{_WHERE_FIRST}){_H}*[:：]{_H}*(?P<rest>[^\n]*)", re.I)
+_ITEM = rule(r"\s*(?:[-–—*•]|\d{1,2}[.)](?!\d)|\(\d{1,2}\))\s*")
+_OWN_SIDE = rule(rf"(?<![\w/]){_SIDES}(?![\w/'’])|\bO[DSU]\b|[右左雙]")
 
-_HURT = re.compile(r"\b(?:sprain|strain|contusion|laceration|abrasion|fracture|fx|burn|scald|bite|dislocation|avulsion|crush\w*|(?:cut|open|stab|puncture) wound|LW)\b", re.I)
+_HURT = rule(r"\b(?:sprain|strain|contusion|laceration|abrasion|fracture|fx|burn|scald|bite|dislocation|avulsion|crush\w*|(?:cut|open|stab|puncture) wound|LW)\b", re.I)
 
 Known = Callable[[str], Sequence[tuple[int, int, Any]]]
 
@@ -175,7 +176,7 @@ def _spread(text: str, known: Known) -> str:
 
 
 #: 「r/o glaucoma, uveitis」「no cataract, glaucoma」：前面這個字管到後面每一個，不能拆成一句一句
-_FOR_ALL = re.compile(r"\br\s*/\s*o\b|\brule[\s-]?out|\bsusp|\b(?:no|not|non|nor|neither|without|w/o|never|neg(?:ative)?|den(?:y|ies|ied)|absent|exclu\w+|unlikely|possibl[ey]|probabl[ey]|likely|prob|poss|maybe|vs|versus|consider|favou?r|risk|prevent|avoid|screen\w*|family|fhx?|mother|father|brother|sister|son|daughter)\b|\bd/?dx?\b|[?？]|[疑排考鑑可無沒否未非不勿免防篩父母兄弟姊妹家]", re.I)
+_FOR_ALL = rule(r"\br\s*/\s*o\b|\brule[\s-]?out|\bsusp|\b(?:no|not|non|nor|neither|without|w/o|never|neg(?:ative)?|den(?:y|ies|ied)|absent|exclu\w+|unlikely|possibl[ey]|probabl[ey]|likely|prob|poss|maybe|vs|versus|consider|favou?r|risk|prevent|avoid|screen\w*|family|fhx?|mother|father|brother|sister|son|daughter)\b|\bd/?dx?\b|[?？]|[疑排考鑑可無沒否未非不勿免防篩父母兄弟姊妹家]", re.I)
 
 
 def _each(said: str, where: str, known: Known) -> str:
@@ -244,7 +245,7 @@ def one_disease(said: Sequence[Any]) -> bool:
 _PART = r"[^,，;；。\n]"
 _CLINIC = r"(?:[一-鿿]{1,6}科(?:門診)?|(?:神內|心內|腸內|胸內|腎內|感染|風免|新陳代謝|婦產|骨|精神|家醫|復健|他院|外院|診所|原醫師|LMD|CV|GI|GU|GYN|ENT|NEPH|NEURO|META|OPH|PSY|RIA|PMR|ortho|cardio\w*|nephro\w*|neuro\w*|endo\w*)(?:\s*(?:OPD|門診))?)"
 #: `it` 是提到的病：轉去別科看的、只是警告的、疫苗預防的、要看有沒有的
-_ELSEWHERE = tuple(re.compile(pattern, re.I) for pattern in (
+_ELSEWHERE = tuple(rule(pattern, re.I) for pattern in (
     r"\b(?:refer(?:red|ral)?|consult(?:ed|ation)?)\s+(?:to\s+)?(?P<it>(?-i:[A-Z]{2,5}))\b",
     rf"(?P<it>{_PART}{{2,30}}?)\s*(?:建議|請|可|需|宜|先)\s*(?:去|至|到|改|先)?\s*(?:看|轉|掛|找){_CLINIC}",
     rf"{_CLINIC}\s*(?:先|再)?(?:看|評估|檢查|確認)\s*(?P<it>{_PART}{{2,30}})",
@@ -263,9 +264,9 @@ _ELSEWHERE = tuple(re.compile(pattern, re.I) for pattern in (
     r"\bpre-\s?(?P<it>ESRD|dialysis)|\bnot (?:yet )?(?:on|need(?:ing)?|requir\w+)\s+(?P<also>(?:dialysis|HD|PD|H/D|oxygen)\b)|(?:即|再|就|才|考慮|準備|討論|將來|未來|暫不|尚未|還沒|不用|不需)(?:要|需)?(?:開始)?(?P<more>洗腎|透析)",
 ))
 #: 下次才要做的處置
-_CARE_CODE = re.compile(r"Z4[678]|Z29\.3")
-_LATER = re.compile(r"\bnext\s+(?:week|visit|time|month|mon|tue|wed|thu|fri|sat)|\b(?:in\s+)?\d+(?:\s*[-~]\s*\d+)?\s*(?:days?|d|weeks?|wks?|w)\s*(?:later|for|後)|\br/s\s+(?:in\s+)?\d+|\d+\s*(?:天|日|週|周|個月)後|下次|下週|下周|轉介", re.I)
-_TODAY = re.compile(r"\btoday\b|今天|今日|本日|\bdone\b|已", re.I)
+_CARE_CODE = rule(r"Z4[678]|Z29\.3")
+_LATER = rule(r"\bnext\s+(?:week|visit|time|month|mon|tue|wed|thu|fri|sat)|\b(?:in\s+)?\d+(?:\s*[-~]\s*\d+)?\s*(?:days?|d|weeks?|wks?|w)\s*(?:later|for|後)|\br/s\s+(?:in\s+)?\d+|\d+\s*(?:天|日|週|周|個月)後|下次|下週|下周|轉介", re.I)
+_TODAY = rule(r"\btoday\b|今天|今日|本日|\bdone\b|已", re.I)
 
 
 def elsewhere(clause: str, said: Sequence[Any]) -> list[Any]:
@@ -288,7 +289,7 @@ def elsewhere(clause: str, said: Sequence[Any]) -> list[Any]:
 
 
 #: 「DM diet」「糖尿病飲食衛教」：飲食醫囑，單靠這幾個字不先勾（使用者 2026-12-29）；「DM, diet control」「DM diet control」是在治療這個病
-_DIET = re.compile(r"\s*(?:(?:diet|meals?)\b(?!\s*[- ]?control)|飲食(?!控制)|餐)", re.I)
+_DIET = rule(r"\s*(?:(?:diet|meals?)\b(?!\s*[- ]?control)|飲食(?!控制)|餐)", re.I)
 
 
 def only_a_diet(clause: str, said: Sequence[Any]) -> list[Any]:
@@ -299,8 +300,8 @@ def only_a_diet(clause: str, said: Sequence[Any]) -> list[Any]:
 
 
 #: 「Raynaud's (-)」「dry socket 48?」：整句最後的記號緊接著哪一個病
-_LAST_MARK = re.compile(r"\s*(?:(?P<no>[(（]\s*[-−–]\s*[)）]|[,，]?\s*(?:was |is )?(?i:ruled out|excluded))|[(（]?\s*[?？]\s*[)）]?)\s*[.。]?\s*$")
-_BETWEEN = re.compile(rf"(?>['’]s?\b|\s|#?\s?\d\d\b|{_WHERE}|[,，]\s*(?={_WHERE})|flare|mellitus|tooth|teeth|disease|syndrome|disorder|due to(?:\s[a-z]+){{1,3}}|without\s[A-Za-z]+|潰瘍|側|眼|耳|雙|[左右])*")
+_LAST_MARK = rule(r"\s*(?:(?P<no>[(（]\s*[-−–]\s*[)）]|[,，]?\s*(?:was |is )?(?i:ruled out|excluded))|[(（]?\s*[?？]\s*[)）]?)\s*[.。]?\s*$")
+_BETWEEN = rule(rf"(?>['’]s?\b|\s|#?\s?\d\d\b|{_WHERE}|[,，]\s*(?={_WHERE})|flare|mellitus|tooth|teeth|disease|syndrome|disorder|due to(?:\s[a-z]+){{1,3}}|without\s[A-Za-z]+|潰瘍|側|眼|耳|雙|[左右])*")
 
 
 def marked_last(clause: str, said: Sequence[Any]) -> tuple[list[Any], bool]:
@@ -312,9 +313,9 @@ def marked_last(clause: str, said: Sequence[Any]) -> tuple[list[Any], bool]:
 
 
 #: 骨折、外傷寫明是在恢復中的回診
-_RECOVERING = re.compile(r"(?<!未)[癒愈]合中|[癒愈]合良好|\bcallus\b|(?<!non-)(?<!non)(?<!delayed )(?<!poor )\bhealing\b(?! by)|第\s*(?:[二三四五六七八九十]+|\d+)\s*[週周]\s*(?:回診|複診)|(?:今[天日]|本日)\s*拆(?:除)?石膏"
+_RECOVERING = rule(r"(?<!未)[癒愈]合中|[癒愈]合良好|\bcallus\b|(?<!non-)(?<!non)(?<!delayed )(?<!poor )\bhealing\b(?! by)|第\s*(?:[二三四五六七八九十]+|\d+)\s*[週周]\s*(?:回診|複診)|(?:今[天日]|本日)\s*拆(?:除)?石膏"
                          r"|\b(?:[2-9]|1\d)\s*(?:months?|mos?|wks?|weeks?)\s*(?:post[- ]?(?:injury|fracture|op\w*)|f/?u|follow[- ]?up)(?![A-Za-z])", re.I)
-_STILL_NEW = re.compile(r"小時前|今[早晨]|昨[天晚]|剛剛?|\bhours? ago|\bhrs? ago|\byesterday\b|\b(?:arrange|admi(?:t|ssion)|schedule\w*)\b|安排|住院|手術", re.I)
+_STILL_NEW = rule(r"小時前|今[早晨]|昨[天晚]|剛剛?|\bhours? ago|\bhrs? ago|\byesterday\b|\b(?:arrange|admi(?:t|ssion)|schedule\w*)\b|安排|住院|手術", re.I)
 
 
 def later_visit(history: str, signs: str, plan: str, emergency: bool) -> str:

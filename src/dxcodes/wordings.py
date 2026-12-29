@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from . import levels
+from .quick import rule
 
 Known = Callable[[str], Sequence[tuple[int, int, Any]]]
 _START = r"(?:^|(?<=[\n,，;；、。:：(（\s]))"
@@ -19,35 +20,35 @@ _MINUS = r"[(（\[]\s*[-−–]\s*[)）\]]"
 # ── 簡體字、同音錯字 ──
 _SIMPLIFIED = str.maketrans("湿荨带状疮银肤头发压肿胀脏肾胆肠损伤过药疗诊断脉颈脑经关节风类红质溃疡痒癣痈疖脓单纯鸡脚气龙视网龈龋齿窦听聋鸣贫结动忧郁虑癫痫瘫痪痹妇产宫术缩异应变坏湿疱阴阳",
                             "濕蕁帶狀瘡銀膚頭發壓腫脹臟腎膽腸損傷過藥療診斷脈頸腦經關節風類紅質潰瘍癢癬癰癤膿單純雞腳氣龍視網齦齲齒竇聽聾鳴貧結動憂鬱慮癲癇癱瘓痺婦產宮術縮異應變壞濕疱陰陽")
-_IS_SIMPLIFIED = re.compile("[湿荨带疮银肤头发压肿胀脏肾胆肠损伤过药疗诊断脉颈脑经关节风类红质溃疡癣痈疖脓单纯鸡脚气龙视网龈龋齿窦听聋鸣贫结动忧虑癫痫瘫痪妇产宫术缩异应变坏阴阳]")
-_RASH = re.compile(r"(?<=[濕溼])診(?![間所斷療治察])|(?<=蕁[麻蔴痳痲])診|(?<=帶狀[疱泡皰孢])診|(?<=汗[疱泡皰])診|(?<=玫瑰糠)診")
-_WRONG = tuple((re.compile(pattern), new) for pattern, new in (
+_IS_SIMPLIFIED = rule("[湿荨带疮银肤头发压肿胀脏肾胆肠损伤过药疗诊断脉颈脑经关节风类红质溃疡癣痈疖脓单纯鸡脚气龙视网龈龋齿窦听聋鸣贫结动忧虑癫痫瘫痪妇产宫术缩异应变坏阴阳]")
+_RASH = rule(r"(?<=[濕溼])診(?![間所斷療治察])|(?<=蕁[麻蔴痳痲])診|(?<=帶狀[疱泡皰孢])診|(?<=汗[疱泡皰])診|(?<=玫瑰糠)診")
+_WRONG = tuple((rule(pattern), new) for pattern, new in (
     (r"蕁[蔴痳痲](?=疹)", "蕁麻"), (r"(?<=[狀純])孢(?=疹)", "疱"), (r"縟瘡", "褥瘡"), (r"(?<=[蕁癢])痲疹", "麻疹")))
 
 #: 同一個字的不同寫法：這樣寫已經認得時不動
 _SAME_CHARACTERS = (("瘢痕", "疤痕"), ("皮炎", "皮膚炎"), ("虱", "蝨"), ("粃糠疹", "糠疹"), ("瘙癢", "搔癢"), ("沈", "沉"))
 #: 「腳底長疣」「臉上長痣」
-_GROWS = re.compile(r"(?<=[一-鿿])(?:又|都)?長(?:了|出)?(?:一[顆個粒]|很多|好多)?(?=疣|疔|痣|雞眼|粉刺|青春痘|帶狀)")
+_GROWS = rule(r"(?<=[一-鿿])(?:又|都)?長(?:了|出)?(?:一[顆個粒]|很多|好多)?(?=疣|疔|痣|雞眼|粉刺|青春痘|帶狀)")
 #: 「dermatitis, contact」：病名在前、哪一種在後
-_TURNED = re.compile(r"\b(syphilis(?=\s*,\s*(?:early|late|latent|primary|secondary))|dermatitis|urticaria|alopecia|lichen planus|acne|rosacea|hyperhidrosis)\s*,\s*((?:early |late )?latent|primary|secondary|contact|perioral|periorbital|cholinergic|factitious|solar|idiopathic|scarring|cicatricial|androgenetic|androgenic"
+_TURNED = rule(r"\b(syphilis(?=\s*,\s*(?:early|late|latent|primary|secondary))|dermatitis|urticaria|alopecia|lichen planus|acne|rosacea|hyperhidrosis)\s*,\s*((?:early |late )?latent|primary|secondary|contact|perioral|periorbital|cholinergic|factitious|solar|idiopathic|scarring|cicatricial|androgenetic|androgenic"
                      r"|hypertrophic|erosive|neonatal|palmoplantar|axillary|papulopustular|phymatous)" + _STOP, re.I)
 
 #: 「SCARs」是嚴重藥物不良反應，不是疤痕；大小寫要一樣
-_DRUG_ERUPTION = re.compile(r"\bSCARs\b(?=\s*(?:[,，(（]|$|due\b|to\b|related\b))", re.M)
-_LUNG_OVERLAP = re.compile(r"\boverlap syndrome\s+(?:of|between|with)\s+(?=OSA|COPD|asthma)", re.I)
+_DRUG_ERUPTION = rule(r"\bSCARs\b(?=\s*(?:[,，(（]|$|due\b|to\b|related\b))", re.M)
+_LUNG_OVERLAP = rule(r"\boverlap syndrome\s+(?:of|between|with)\s+(?=OSA|COPD|asthma)", re.I)
 
 # ── 編號、型別、縮寫 ──
-_CIRCLED = re.compile(r"[^\S\n]*([①-⑳])[^\S\n]*")
-_ROMAN = re.compile(r"(?<=[A-Za-z一-鿿])\s?([ⅠⅡⅢⅣⅤ])")
-_GLUED_ITEM = re.compile(r"(?<=[一-鿿])(\d{1,2})[.、)](?=[A-Za-z一-鿿])")
-_LIMB = re.compile(r"(?<![\w/])([RL])([UL])E(?![\w/])")
-_ORGAN_CA = re.compile(r"(乳房?|肺腺?|大腸|直腸|結腸|攝護腺|前列腺|肝|口腔|舌|鼻咽|子宮頸|子宮內膜|胃|食道|甲狀腺|膀胱|胰臟?|卵巢|皮膚|膽管|喉|下咽)\s?[Cc][Aa]\b(?!\s*[-:=]?\s*[\d(]|\s*(?:偏|正常|低|高|值|濃度|指數|補充))")
-_TRANSPLANT = re.compile(r"(?<=[a-z]\s)(?:Tx|TX|Tpl|TPL|Txp)\b")
-_GRAFTED = re.compile(r"\b(?:liver|kidney|renal|heart|lung|corneal?|BM|bone marrow|PBSC|stem cell)\s$", re.I)
-_DM_TYPE = re.compile(r"(?<!第)(?<![\d一二])([一二12])型(?=糖尿病)")
+_CIRCLED = rule(r"[^\S\n]*([①-⑳])[^\S\n]*")
+_ROMAN = rule(r"(?<=[A-Za-z一-鿿])\s?([ⅠⅡⅢⅣⅤ])")
+_GLUED_ITEM = rule(r"(?<=[一-鿿])(\d{1,2})[.、)](?=[A-Za-z一-鿿])")
+_LIMB = rule(r"(?<![\w/])([RL])([UL])E(?![\w/])")
+_ORGAN_CA = rule(r"(乳房?|肺腺?|大腸|直腸|結腸|攝護腺|前列腺|肝|口腔|舌|鼻咽|子宮頸|子宮內膜|胃|食道|甲狀腺|膀胱|胰臟?|卵巢|皮膚|膽管|喉|下咽)\s?[Cc][Aa]\b(?!\s*[-:=]?\s*[\d(]|\s*(?:偏|正常|低|高|值|濃度|指數|補充))")
+_TRANSPLANT = rule(r"(?<=[a-z]\s)(?:Tx|TX|Tpl|TPL|Txp)\b")
+_GRAFTED = rule(r"\b(?:liver|kidney|renal|heart|lung|corneal?|BM|bone marrow|PBSC|stem cell)\s$", re.I)
+_DM_TYPE = rule(r"(?<!第)(?<![\d一二])([一二12])型(?=糖尿病)")
 
 # ── 沒有 ──
-_NONE = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
+_NONE = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"[ΘøØ⊖](?=\s*[A-Za-z一-鿿]{2})", "no ", 0),
     (rf"{_START}{_MINUS}\s*(?=[A-Za-z一-鿿]{{2}})", "no ", 0),
     (r"(?<=\S)\s*\[\s*([-+])\s*\]", r" (\1)", 0),
@@ -62,42 +63,42 @@ _NONE = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
 ))
 _BOX, _CHECKED = "[□☐◻]", "[■☑☒✓✔▣]"
 #: 用括號打的方框：「[ ] eczema [v] psoriasis」。只有空的、或只有打勾的，不算
-_TYPED_EMPTY, _TYPED_FULL = re.compile(r"\[[ _]?\]|[(（] ?[)）]"), re.compile(r"\[[vVxX]\]|[(（][vV][)）]")
+_TYPED_EMPTY, _TYPED_FULL = rule(r"\[[ _]?\]|[(（] ?[)）]"), rule(r"\[[vVxX]\]|[(（][vV][)）]")
 #: 檢驗的膽紅素，不是兩側
-BILIRUBIN = re.compile(r"\b(?:total|direct|indirect|[TD])[ ./-]?\s?bil\b\.?|\bbil\b\.?(?=\s*(?:[(（][TD/]+[)）])?\s*[:：=]?\s*\d+(?:\.\d|\s*(?:mg|/)))", re.I)
-_YES_NO = ((re.compile(rf"\s*{_BOX}\s*有\s*{_CHECKED}\s*(?:無|沒有|否)|\s*{_CHECKED}\s*(?:無|沒有|否)\s*{_BOX}\s*有"), " (-)"),
-           (re.compile(rf"\s*{_CHECKED}\s*有\s*{_BOX}\s*(?:無|沒有|否)|\s*{_BOX}\s*(?:無|沒有|否)\s*{_CHECKED}\s*有"), " (+)"))
-_SIGNED = re.compile(r"(?<![^\s,，/])([+\-−])([A-Za-z]{2,}|[一-鿿]{2,8})")
+BILIRUBIN = rule(r"\b(?:total|direct|indirect|[TD])[ ./-]?\s?bil\b\.?|\bbil\b\.?(?=\s*(?:[(（][TD/]+[)）])?\s*[:：=]?\s*\d+(?:\.\d|\s*(?:mg|/)))", re.I)
+_YES_NO = ((rule(rf"\s*{_BOX}\s*有\s*{_CHECKED}\s*(?:無|沒有|否)|\s*{_CHECKED}\s*(?:無|沒有|否)\s*{_BOX}\s*有"), " (-)"),
+           (rule(rf"\s*{_CHECKED}\s*有\s*{_BOX}\s*(?:無|沒有|否)|\s*{_BOX}\s*(?:無|沒有|否)\s*{_CHECKED}\s*有"), " (+)"))
+_SIGNED = rule(r"(?<![^\s,，/])([+\-−])([A-Za-z]{2,}|[一-鿿]{2,8})")
 #: 檢查做了是陰性：不是有這個病。刮片陰性不能說沒有，問醫師
-_TESTED = re.compile(r"(?<=[一-鿿A-Za-z])\s*(?:病毒|抗原|抗體|核酸|血清|PCR|NS1)*(?:快篩|篩檢|檢測|檢驗|檢查|試驗|吹氣|培養|血清|NS1|PCR)(?:結果|檢查|試驗|測試)*\s*[:：]?\s*(?:均|皆|都|為|呈)?\s*(?:陰性|neg(?:ative)?\b|" + _MINUS + ")", re.I)
-_TESTED_EN = re.compile(r"(?<=[A-Za-z])(?:\s+(?:A/B|A&B|A\+B))?(?:\s+(?:rapid|antigen|Ag|NS1|PCR|RT-PCR|breath|tests?|testing|screen(?:ing)?|serology)){1,4}\s*[:：]?\s*(?:(?:was|is|were|are|all|both)\s+)*(?:neg(?:ative)?\b|" + _MINUS + ")", re.I)
-_SCRAPED = re.compile(r"(?<=[一-鿿])(?:皮膚)?(?:刮片|鏡檢)(?:檢查|結果)*\s*[:：]?\s*(?:陰性|" + _MINUS + ")")
+_TESTED = rule(r"(?<=[一-鿿A-Za-z])\s*(?:病毒|抗原|抗體|核酸|血清|PCR|NS1)*(?:快篩|篩檢|檢測|檢驗|檢查|試驗|吹氣|培養|血清|NS1|PCR)(?:結果|檢查|試驗|測試)*\s*[:：]?\s*(?:均|皆|都|為|呈)?\s*(?:陰性|neg(?:ative)?\b|" + _MINUS + ")", re.I)
+_TESTED_EN = rule(r"(?<=[A-Za-z])(?:\s+(?:A/B|A&B|A\+B))?(?:\s+(?:rapid|antigen|Ag|NS1|PCR|RT-PCR|breath|tests?|testing|screen(?:ing)?|serology)){1,4}\s*[:：]?\s*(?:(?:was|is|were|are|all|both)\s+)*(?:neg(?:ative)?\b|" + _MINUS + ")", re.I)
+_SCRAPED = rule(r"(?<=[一-鿿])(?:皮膚)?(?:刮片|鏡檢)(?:檢查|結果)*\s*[:：]?\s*(?:陰性|" + _MINUS + ")")
 #: 檢驗、地方的名字裡有病名
-_NAMES = tuple((re.compile(pattern), new) for pattern, new in ((r"\s*[(（]麻疹[型樣狀]?[)）]|(?<![一-鿿])麻疹[型樣狀](?=藥物?疹|疹)", ""), (r"重疊症候群\s*(?=[(（]?\s*(?:OSA|COPD|ACO))", ""), (r"胎兒生長(?:發育)?遲緩", "胎兒生長遲滯"), (r"類風[濕溼]性?因子", "因子檢驗"), (r"(?:洗腎|透析)(?=室|中心|護理)", "護理"), (r"(?<=[曾已])經(?=痛)", "有")))
+_NAMES = tuple((rule(pattern), new) for pattern, new in ((r"\s*[(（]麻疹[型樣狀]?[)）]|(?<![一-鿿])麻疹[型樣狀](?=藥物?疹|疹)", ""), (r"重疊症候群\s*(?=[(（]?\s*(?:OSA|COPD|ACO))", ""), (r"胎兒生長(?:發育)?遲緩", "胎兒生長遲滯"), (r"類風[濕溼]性?因子", "因子檢驗"), (r"(?:洗腎|透析)(?=室|中心|護理)", "護理"), (r"(?<=[曾已])經(?=痛)", "有")))
 
 # ── 懷疑、家人、以前（後面要緊接著病名）──
-_ASK_EN = re.compile(r"(?<![\w/])(?:RO|s/o|S/O|(?i:considering|TBC|w/u(?: for)?|work-?\s?up for|concern(?:ing|s)? for|c/f|prevention of|(?:a?wait(?:ing)?|pending) (?:biopsy|pathology|report) for))\s+(?=[A-Za-z])")
-_SHORT_ASK = re.compile(r"\b(prob|poss)\.\s*(?=[A-Za-z])", re.I)
-_ASK = re.compile(r"(?:待查|不除外|不能[排除]除|(?<![不好太很大麼])(?:看起來|看來|有點|有些|好|很)?像是?|(?<![疑類近相不])似乎?是?|類似|應該?是|恐怕?[是為]?|(?:病人|患者)?自[認覺](?:有|是|為)?|是否[有為是]?|是不是|臨界性?)(?=[A-Za-z一-鿿])")
-_ASK_BEHIND = re.compile(r"(?<=[一-鿿A-Za-z])\s*(?:(?:不能|無法|不)(?:完全)?除外|嗎\s*[?？]?)" + _STOP)
-_SCREEN = re.compile(r"篩檢(?=[A-Za-z一-鿿])")
-_KIN = re.compile(_START + r"(?:[父母弟妹兄姊姐夫妻]|老公|老婆|(?:家[裡中]|家族(?!性))(?:有人|中有人)?)(?:親)?(?:有|患|得)?(?=[A-Za-z一-鿿]{2})")
-_KIN_EN = re.compile(r"\b(?:paternal|maternal)\s+(?=[A-Za-z])", re.I)
-_KIN_BEHIND = re.compile(r"(?m:^)(?P<head>\s*(?:[^\n:：]{1,12}[:：]\s*)?(?:[^\n]*[,，;；]\s*)?)(?P<it>[^\n,，;；:：]{2,40}?)\s*(?:[:：]\s*(?:father|mother|brother|sister|parents?|son|daughter|father and mother|父親?|母親?|父母|兄弟|姊妹)|(?:\+ve |positive )?in (?:the )?family)" + _STOP, re.I)
-_ONCE = re.compile(r"(?:(?<![A-Za-z])(?i:resolved|childhood|ex-)\s*(?=[A-Za-z])|(?:小時候|幼時|兒時|年輕時|童年時?)(?:曾)?(?:有過?|得過)?(?=[A-Za-z一-鿿]))")
-_GONE = re.compile(r"(?<=[一-鿿])(?:已(?:經)?(?:緩解|消退|關閉|戒[掉除]?)|消退|康復|(?:都)?(?:沒有?|未)再(?:復?發作?|犯)|(?<![痊未])癒)" + _STOP)
+_ASK_EN = rule(r"(?<![\w/])(?:RO|s/o|S/O|(?i:considering|TBC|w/u(?: for)?|work-?\s?up for|concern(?:ing|s)? for|c/f|prevention of|(?:a?wait(?:ing)?|pending) (?:biopsy|pathology|report) for))\s+(?=[A-Za-z])")
+_SHORT_ASK = rule(r"\b(prob|poss)\.\s*(?=[A-Za-z])", re.I)
+_ASK = rule(r"(?:待查|不除外|不能[排除]除|(?<![不好太很大麼])(?:看起來|看來|有點|有些|好|很)?像是?|(?<![疑類近相不])似乎?是?|類似|應該?是|恐怕?[是為]?|(?:病人|患者)?自[認覺](?:有|是|為)?|是否[有為是]?|是不是|臨界性?)(?=[A-Za-z一-鿿])")
+_ASK_BEHIND = rule(r"(?<=[一-鿿A-Za-z])\s*(?:(?:不能|無法|不)(?:完全)?除外|嗎\s*[?？]?)" + _STOP)
+_SCREEN = rule(r"篩檢(?=[A-Za-z一-鿿])")
+_KIN = rule(_START + r"(?:[父母弟妹兄姊姐夫妻]|老公|老婆|(?:家[裡中]|家族(?!性))(?:有人|中有人)?)(?:親)?(?:有|患|得)?(?=[A-Za-z一-鿿]{2})")
+_KIN_EN = rule(r"\b(?:paternal|maternal)\s+(?=[A-Za-z])", re.I)
+_KIN_BEHIND = rule(r"(?m:^)(?P<head>\s*(?:[^\n:：]{1,12}[:：]\s*)?(?:[^\n]*[,，;；]\s*)?)(?P<it>[^\n,，;；:：]{2,40}?)\s*(?:[:：]\s*(?:father|mother|brother|sister|parents?|son|daughter|father and mother|父親?|母親?|父母|兄弟|姊妹)|(?:\+ve |positive )?in (?:the )?family)" + _STOP, re.I)
+_ONCE = rule(r"(?:(?<![A-Za-z])(?i:resolved|childhood|ex-)\s*(?=[A-Za-z])|(?:小時候|幼時|兒時|年輕時|童年時?)(?:曾)?(?:有過?|得過)?(?=[A-Za-z一-鿿]))")
+_GONE = rule(r"(?<=[一-鿿])(?:已(?:經)?(?:緩解|消退|關閉|戒[掉除]?)|消退|康復|(?:都)?(?:沒有?|未)再(?:復?發作?|犯)|(?<![痊未])癒)" + _STOP)
 #: 前面寫了「未」「沒有完全」「逐漸」的還在
-_NOT_YET = re.compile(r"(?:[未沒不難]|沒有|無法?|尚|部[分份]|逐?漸漸?|慢慢|開始|有點|稍微?|快要?)(?:能|見|完?全|明顯|太|再|得?以)*$")
+_NOT_YET = rule(r"(?:[未沒不難]|沒有|無法?|尚|部[分份]|逐?漸漸?|慢慢|開始|有點|稍微?|快要?)(?:能|見|完?全|明顯|太|再|得?以)*$")
 #: 還沒做、不想做的：「拒絕血液透析」「討論胃造口」
-_NOT_DONE = re.compile(r"(?:尚未|還沒|拒絕|不想|不願|討論|評估|考慮|建議|轉介|預約)(?:做|接受|開始|要)?(?=[A-Za-z一-鿿])")
+_NOT_DONE = rule(r"(?:尚未|還沒|拒絕|不想|不願|討論|評估|考慮|建議|轉介|預約)(?:做|接受|開始|要)?(?=[A-Za-z一-鿿])")
 #: 前幾胎的事：「前胎胎兒無心跳」「previous missed AB」
-_LAST_TIME = re.compile(r"(?:(?<!未)曾經?有?|前一?胎|前次|上一?胎|\b(?:prior|previous(?:ly)?|(?:hx|history) of|h/o)\s+)(?=[A-Za-z一-鿿])", re.I)
-_KIN_HAS = re.compile(r"\b(mother|father|wife|husband|sons?|daughters?|brothers?|sisters?|parents?)\s+(?:is|was|has|had|with)\s+(?:an?\s+)?(?=[A-Za-z])", re.I)
-_FIRST = re.compile(r"\s+(?:initially|at first)\s*,?\s*(?=now\b)", re.I)
-_NOT_BUT = re.compile(r"不是([^,，;；。\n是]{2,12})(?<!還)是(?=[A-Za-z一-鿿])")
+_LAST_TIME = rule(r"(?:(?<!未)曾經?有?|前一?胎|前次|上一?胎|\b(?:prior|previous(?:ly)?|(?:hx|history) of|h/o)\s+)(?=[A-Za-z一-鿿])", re.I)
+_KIN_HAS = rule(r"\b(mother|father|wife|husband|sons?|daughters?|brothers?|sisters?|parents?)\s+(?:is|was|has|had|with)\s+(?:an?\s+)?(?=[A-Za-z])", re.I)
+_FIRST = rule(r"\s+(?:initially|at first)\s*,?\s*(?=now\b)", re.I)
+_NOT_BUT = rule(r"不是([^,，;；。\n是]{2,12})(?<!還)是(?=[A-Za-z一-鿿])")
 #: 「BCC > SK」「eczema >> psoriasis」：比較像前面那個，還是兩個都要問
-_LIKELIER = re.compile(r"(?<=[A-Za-z一-鿿)）])\s*(?:[>＞]{1,3}|[<＜]{1,3}|[≧≥≦≤])\s*(?=[A-Za-z一-鿿])")
-_A_BIT_HIGH = re.compile(r"血壓(?=(?:有點|有些|稍微?|略|較|又)?高(?:了?一?點|一些|了些)|(?:有點|稍微?|略)高)")
+_LIKELIER = rule(r"(?<=[A-Za-z一-鿿)）])\s*(?:[>＞]{1,3}|[<＜]{1,3}|[≧≥≦≤])\s*(?=[A-Za-z一-鿿])")
+_A_BIT_HIGH = rule(r"血壓(?=(?:有點|有些|稍微?|略|較|又)?高(?:了?一?點|一些|了些)|(?:有點|稍微?|略)高)")
 
 
 def _next(known: Known, text: str, at: int) -> int:

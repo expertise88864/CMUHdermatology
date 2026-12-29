@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from . import better, specialty, wordings
 from .book import Book
+from .quick import rule
 
 if TYPE_CHECKING:
     from .notes import Finding, Reading
@@ -27,26 +28,26 @@ if TYPE_CHECKING:
 ASK = "不確定，請確認"
 
 # ── 處置欄哪幾行是診斷、哪幾行是醫囑 ──
-_ORDER = re.compile(r"\s*(?:->|→|=>|>|[-–•*]\s|p\s*[:：]|plan\b|tx\b|rx\b|order|suggest|keep|start|add\b|stop|hold|refer|arrange|check|consider|consult|f/?u\b|rtc\b|return|recheck|repeat|observe|watch|continue|cont\b|change|switch|schedule|book|educat|advi[sc]e|admi(?:t|ssion)|wound care|"
+_ORDER = rule(r"\s*(?:->|→|=>|>|[-–•*]\s|p\s*[:：]|plan\b|tx\b|rx\b|order|suggest|keep|start|add\b|stop|hold|refer|arrange|check|consider|consult|f/?u\b|rtc\b|return|recheck|repeat|observe|watch|continue|cont\b|change|switch|schedule|book|educat|advi[sc]e|admi(?:t|ssion)|wound care|"
                     r"dressing|remov|sutur|irrigat|debride|I&D|excision|biops|安排|建議|衛教|追蹤|轉|排|預約|觀察|續|繼續|回診|開立|抽血|驗|停|加|改|調|注意|若|勿|避免|留意|術前|術後|拆線|清創|換藥|每|一週後|兩週|一個月|多喝|冰敷|熱敷|告知|說明|防曬|塗氟|戒)", re.I)
-_DOSE = re.compile(r"\d\s*(?:mg|mcg|ug|ml|g|iu|u|%|#|gtt)\b|\b(?:qd|bid|tid|qid|hs|prn|qod|qw|q\d+[hdwm]|po|im|iv|sc|rtc|lib)\b|\d#|\b(?:oint|cream|gel|tab|cap|syrup|susp|lotion|wks?|months?|weeks?)\b", re.I)
-_NUMBER = re.compile(r"\s*(?:\d{1,2}[.)、]|#|\(\d\)|a\s*[:：]|imp|dx|diag|assess|診斷|評估)", re.I)
-_PLAN, _PLAN_HERE = re.compile(r"\s*(?:p|plan|tx)\b", re.I), re.compile(r"\s*(?:p|plan|tx|rx)\s*(?:[:：]|$)", re.I)
-_LABEL = re.compile(r"\s*(?:(?:\d{1,2}[.)、]|#\s?\d*|\(\d\)|[-*•])\s*)?(?:(?:a|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：])?\s*", re.I)
-_CUT = re.compile(r"[\n;；。,，]|(?<=[A-Za-z一-鿿)])\.(?=\s|$)")
-_SENTENCE = re.compile(r"[;；。\n]|(?<=\D)\.(?=\s)")
+_DOSE = rule(r"\d\s*(?:mg|mcg|ug|ml|g|iu|u|%|#|gtt)\b|\b(?:qd|bid|tid|qid|hs|prn|qod|qw|q\d+[hdwm]|po|im|iv|sc|rtc|lib)\b|\d#|\b(?:oint|cream|gel|tab|cap|syrup|susp|lotion|wks?|months?|weeks?)\b", re.I)
+_NUMBER = rule(r"\s*(?:\d{1,2}[.)、]|#|\(\d\)|a\s*[:：]|imp|dx|diag|assess|診斷|評估)", re.I)
+_PLAN, _PLAN_HERE = rule(r"\s*(?:p|plan|tx)\b", re.I), rule(r"\s*(?:p|plan|tx|rx)\s*(?:[:：]|$)", re.I)
+_LABEL = rule(r"\s*(?:(?:\d{1,2}[.)、]|#\s?\d*|\(\d\)|[-*•])\s*)?(?:(?:a|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：])?\s*", re.I)
+_CUT = rule(r"[\n;；。,，]|(?<=[A-Za-z一-鿿)])\.(?=\s|$)")
+_SENTENCE = rule(r"[;；。\n]|(?<=\D)\.(?=\s)")
 
 # ── 分數用的字 ──
-_PAST = re.compile(r"\bs/p\b|status post|post[- ]?op|\bold\b|\bprevious|\bhx\b|history|\bNED\b|no (?:evidence|recurr|bcr)|recurrence|術後|曾|之前|以前|拆線|stitch|suture|healed|remission|resolved|拔除|切除|已", re.I)
-_FOLLOW = re.compile(r"\bs/p\b|post[- ]?op|\bPOD\b|healing|healed|術後|回診|拆線|癒合|換藥|\bweeks?\b|\bwks?\b|follow|f/u|週前|追蹤|remove|ROS\b", re.I)
-_FUTURE = re.compile(r"vaccin|疫苗|prevent|avoid|避免|預防|risk|watch|observe|留意|注意|if\b|若|再|screen|篩檢|r/o|check|轉介|refer|consult|排除|改|for\b.{0,60}\b(?:next|later)|延後|先看|後再|as needed|worry|擔心|due to|caused by|d/t|\(|because|\bpre-?op", re.I)
-_TREATED = re.compile(r"\bs/p\b|NED|no (?:evid|recur|bcr)|remission|術後|切除|excision", re.I)
-_SIDE = re.compile(r"\b(?:right|left|bil|bilateral|r't|l't|rt|lt|ou|od|os|[rl])\b|左|右|雙|兩側", re.I)
-_LATIN = re.compile(r"[a-z][a-z\-']{2,}|[一-鿿]+")
+_PAST = rule(r"\bs/p\b|status post|post[- ]?op|\bold\b|\bprevious|\bhx\b|history|\bNED\b|no (?:evidence|recurr|bcr)|recurrence|術後|曾|之前|以前|拆線|stitch|suture|healed|remission|resolved|拔除|切除|已", re.I)
+_FOLLOW = rule(r"\bs/p\b|post[- ]?op|\bPOD\b|healing|healed|術後|回診|拆線|癒合|換藥|\bweeks?\b|\bwks?\b|follow|f/u|週前|追蹤|remove|ROS\b", re.I)
+_FUTURE = rule(r"vaccin|疫苗|prevent|avoid|避免|預防|risk|watch|observe|留意|注意|if\b|若|再|screen|篩檢|r/o|check|轉介|refer|consult|排除|改|for\b.{0,60}\b(?:next|later)|延後|先看|後再|as needed|worry|擔心|due to|caused by|d/t|\(|because|\bpre-?op", re.I)
+_TREATED = rule(r"\bs/p\b|NED|no (?:evid|recur|bcr)|remission|術後|切除|excision", re.I)
+_SIDE = rule(r"\b(?:right|left|bil|bilateral|r't|l't|rt|lt|ou|od|os|[rl])\b|左|右|雙|兩側", re.I)
+_LATIN = rule(r"[a-z][a-z\-']{2,}|[一-鿿]+")
 _COMMON = frozenset("the and with without for from due not status post left right bilateral both upper lower side this that was were has have had old new now more less mild moderate severe noted since after before under over patient stable control controlled disease disorder syndrome dx imp".split())
 
 #: 病歷的寫法 → 官方名稱的字
-_SAYS = tuple((re.compile(pattern, re.I), frozenset(better._split(new))) for pattern, new in (
+_SAYS = tuple((rule(pattern, re.I), frozenset(better._split(new))) for pattern, new in (
     (r"(?-i:\b(?:R|[Rr]'?t|R'T)\b|(?<!\d)(?<!\d )(?<!mg )\bOD\b)|右", "right"), (r"(?-i:\b(?:L|[Ll]'?t|L'T)\b|\bOS\b)|左", "left"), (r"\bOU\b|\bbil(?:at\w*)?\b|雙側|兩側|兩眼|雙眼|雙耳|兩邊", "bilateral"),
     (r"牙本質|dentin\w*", "dentin"), (r"露髓|pulp exposure|into pulp|to pulp", "pulp"), (r"咬合面|occlusal|\bO\b(?= caries|[:：])|pit (?:and|&) fissure", "pit fissure"), (r"proximal|mesial|distal|smooth surface|鄰接面|頰側|cervical", "smooth"),
     (r"慢性", "chronic"), (r"急性", "acute"), (r"復發|反覆", "recurrent"), (r"輕度", "mild"), (r"中度", "moderate"), (r"重度|嚴重", "severe"), (r"躁動|激躁|agitat\w*", "agitation"),
@@ -55,14 +56,14 @@ _SAYS = tuple((re.compile(pattern, re.I), frozenset(better._split(new))) for pat
     (r"尿道炎|urethritis", "urethritis"), (r"鼻(?!塞|水)|\bnasal\b|\bnose\b", "nose"), (r"壞疽|發黑|gangrene", "gangrene"), (r"外上|\bUOQ\b|upper[- ]outer", "upper outer quadrant"), (r"坐骨神經痛|sciatica", "sciatica"), (r"香菸|cigarettes?|smok\w*|抽菸|\bppd\b", "cigarettes"),
 ))
 #: 感染症後面加的那一個菌：跟著感染症走，不另外算
-_GERM = re.compile("B9[5-7]")
+_GERM = rule("B9[5-7]")
 _NEVER_WRITTEN = frozenset("surface penetrating nature current unilateral".split())
-_MEASURED = re.compile(r"\d\.\d")
+_MEASURED = rule(r"\d\.\d")
 
 
 #: 整句都不是確定的：「Likely old infarction with hemiplegia」「If fever or rash develops」「family history of …」
-_NOT_SURE = re.compile(r"(?:likely|probabl[ey]|possibl[ey]|suspect(?:ed)?|susp\.?|r/o|rule out|ddx?\b(?!\s*:\s*\d)|family history|FH\b|疑似?|懷疑|家族史|若|如果|萬一|if\b[^\n;；。]{0,120}\b(?:develops?|occurs?|persists?|worsens?|recurs?|come back|return)\b)", re.I)
-_ENDS_NO = re.compile(r"[^()（）,，]{0,30}(?:[(（]\s*[-−–]\s*[)）]|:\s*denied)\s*", re.I)
+_NOT_SURE = rule(r"(?:likely|probabl[ey]|possibl[ey]|suspect(?:ed)?|susp\.?|r/o|rule out|ddx?\b(?!\s*:\s*\d)|family history|FH\b|疑似?|懷疑|家族史|若|如果|萬一|if\b[^\n;；。]{0,120}\b(?:develops?|occurs?|persists?|worsens?|recurs?|come back|return)\b)", re.I)
+_ENDS_NO = rule(r"[^()（）,，]{0,30}(?:[(（]\s*[-−–]\s*[)）]|:\s*denied)\s*", re.I)
 
 
 def _plain(text: str) -> str:
@@ -70,12 +71,12 @@ def _plain(text: str) -> str:
 
 
 #: 名稱只比字，標點、空格不管；太短的（「白斑症」「高血壓」）各科意思不同，仍照一般規則讀
-_NOT_LETTER = re.compile(r"[\W_]+")
-_ITS_NUMBER = re.compile(r"\s*(?:(?:\d{1,2}[.)、]|#\s?\d{0,2}|\(\d{1,2}\)|[-*•])\s*)?(?:(?:a|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)、]\s*)?", re.I)
+_NOT_LETTER = rule(r"[\W_]+")
+_ITS_NUMBER = rule(r"\s*(?:(?:\d{1,2}[.)、]|#\s?\d{0,2}|\(\d{1,2}\)|[-*•])\s*)?(?:(?:a|imp(?:ression)?|dx|diagnosis|assessment|診斷|評估)\s*[:：]\s*)?(?:\d{1,2}[.)、]\s*)?", re.I)
 
-_DIAGNOSES = re.compile(r"(?:a|a/p|imp(?:ression)?|dx|diagnos[ei]s|assessment|診斷|評估)\s*[:：]\s*$", re.I)
+_DIAGNOSES = rule(r"(?:a|a/p|imp(?:ression)?|dx|diagnos[ei]s|assessment|診斷|評估)\s*[:：]\s*$", re.I)
 #: 「acute anal fissure?」「… (-)」：不是只寫名稱
-_MARKED = re.compile(r"[?？]|[(（]\s*[-−–+±]")
+_MARKED = rule(r"[?？]|[(（]\s*[-−–+±]")
 
 
 def _same_name(text: str) -> int:

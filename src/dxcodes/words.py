@@ -6,6 +6,8 @@ import unicodedata
 from collections.abc import Iterable
 from functools import lru_cache
 
+from .quick import rule
+
 #: 異體字、常見的不同寫法；官方名稱與使用者打的字都改成右邊這個（「性」會去掉，「性傳染病」先換掉，不然「傳染病」會變成 A64）
 _PHRASES = (("性傳染病", "花柳病"), *zip("皰溼癥臺霉跖痲廇粘淤佔腳庖蘚鷄", "疱濕症台黴蹠麻瘤黏瘀占足疱癬雞", strict=True), *((c, "") for c in "性之的氏"),
             ("右側", "右"), ("左側", "左"), ("雙側", "雙"), ("顏面", "臉"), ("眼臉", "眼瞼"), ("瘜肉", "息肉"), ("青春痘", "痤瘡"),
@@ -19,10 +21,10 @@ _SAME = (("前列腺", "攝護腺"), ("僧帽瓣", "二尖瓣"), ("副睾", "副
             ("強直", "僵直"), ("脊柱", "脊椎"), ("肌膜", "筋膜"), ("發育遲緩", "發展遲緩"), ("痹", "痺"), ("末梢神經", "周邊神經"), ("維他命", "維生素"), ("瘺", "瘻"),
             ("心律不齊", "心律不整"), ("早搏", "早期收縮"), ("早期搏動", "早期收縮"))
 _TWO_WAYS = frozenset("列僧睾附機減帕纖震脂態直柱膜遲痹梢命瘺齊搏")
-_NOT_CHINESE = re.compile(r"[^\u4e00-\u9fff\n|]+")
+_NOT_CHINESE = rule(r"[^\u4e00-\u9fff\n|]+")
 _ASCII_NOT_CHINESE = bytes(n for n in range(128) if chr(n) not in "\n|")
 _LATIN = bytes(n if chr(n) in "abcdefghijklmnopqrstuvwxyz0123456789\n|" else 32 for n in range(256))    # 其他都當空白
-_OWNER = re.compile(r"['’]s\b")
+_OWNER = rule(r"['’]s\b")
 
 
 def _unified(text: str) -> str:

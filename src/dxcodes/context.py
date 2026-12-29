@@ -7,6 +7,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from .quick import rule
+
 _FREEZE = r"\bcryo\w*|\bLN2\b|liquid nitrogen|冷凍|液態氮"
 _STEROID = r"\bpred(?:nisolone)?\b|\bMMF\b|cellcept|azathioprine|imuran|cyclosporin"
 #: 縮寫（或寫得不完整的病名）→（代碼, 看到什麼字才算）；只能是其中一種，兩種都看到就還是要問
@@ -70,8 +72,8 @@ _MEANINGS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 _MEANINGS["破傷風"] = _MEANINGS["tetanus"]
 _MEANINGS["紅斑性狼瘡"] = _MEANINGS["狼瘡"] = _MEANINGS["lupus"]
-_FIND = {written: tuple((code, re.compile(clue, re.I)) for code, clue in rows) for written, rows in _MEANINGS.items()}
-_WRITTEN = {written: re.compile(rf"(?<![A-Za-z0-9]){re.escape(written)}(?![A-Za-z0-9])", 0 if written.isupper() else re.I) for written in _MEANINGS}
+_FIND = {written: tuple((code, rule(clue, re.I)) for code, clue in rows) for written, rows in _MEANINGS.items()}
+_WRITTEN = {written: rule(rf"(?<![A-Za-z0-9]){re.escape(written)}(?![A-Za-z0-9])", 0 if written.isupper() else re.I) for written in _MEANINGS}
 #: 本來有固定意思，但病歷別處寫了另一種的
 OTHERWISE = frozenset(("DF", "contact bleeding", "PRP", "AS", "HL", "COM", "tetanus", "破傷風", "老人斑", "水瘤", "乾燥症", "OP", "PMR", "MVP", "PSA", "ILI", "EM", "EAC", "PAP", "SGA", "flu"))
 #: 會用到的代碼
@@ -79,8 +81,8 @@ CODES = tuple(dict.fromkeys(code for rows in _MEANINGS.values() for code, _clue 
 
 
 #: 沒勾皮膚科時才看的：精神科、神經科的 AD
-_ELSEWHERE = {"AD": (("G30.9", re.compile(r"alzheimer|dement|失智|aricept|donepezil|memantine|witgen|ebixa|rivastigmine|exelon|galantamine|\bMMSE\b|\bCDR\b|\bBPSD\b|amyloid|hippocamp", re.I)),
-                      ("L20.9", re.compile(r"atopic|eczema|異位性|濕疹|dupilumab|dupixent|\bIGA\b|\bEASI\b|flexur|lichenif", re.I)))}
+_ELSEWHERE = {"AD": (("G30.9", rule(r"alzheimer|dement|失智|aricept|donepezil|memantine|witgen|ebixa|rivastigmine|exelon|galantamine|\bMMSE\b|\bCDR\b|\bBPSD\b|amyloid|hippocamp", re.I)),
+                      ("L20.9", rule(r"atopic|eczema|異位性|濕疹|dupilumab|dupixent|\bIGA\b|\bEASI\b|flexur|lichenif", re.I)))}
 CODES = tuple(dict.fromkeys((*CODES, *(code for rows in _ELSEWHERE.values() for code, _clue in rows))))
 
 
@@ -100,7 +102,7 @@ def meanings(text: str, skin: bool = True) -> dict[str, str]:
 
 
 #: 某個病本來就會有的表現：兩個都寫時，表現只列出來，不先勾
-_PARTS = tuple((re.compile(disease), re.compile(parts)) for disease, parts in (
+_PARTS = tuple((rule(disease), rule(parts)) for disease, parts in (
     (r"Q85\.0", r"L81\.[23]|D36\.1|H21"), (r"Q85\.1", r"D23|L81\.[568]|D36"), (r"L88|L95|M31\.0|M35\.2|L10|L12|L13|A5[1-3]|D69\.0", r"L97|L98\.4|K12\.[01]|N48\.5|N76\.6|N50\.8"),
     (r"C4[346]|D0[34]|C84", r"L98\.4|L97|L85\.8"), (r"L71", r"I78\.1|L73\.8|L73\.9"), (r"B35\.1|L40|L43|L62", r"L60\.[3589]|L60\.1"), (r"L91\.0", r"L90\.5"), (r"E85\.4", r"L81"), (r"L66\.3|L73\.2|L70\.1", r"L02|L03\.8|L73\.9|L98\.8"),
     (r"B37\.0", r"K13\.[23]"), (r"L56|L57\.1|L23|L24|L25|L27|B86|L20", r"L30\.9|L28\.0"), (r"L95\.0", r"R23\.1|L90\.[589]|L81\.7"), (r"D69\.2|L57\.4", r"L90\.[89]"), (r"M33", r"L94\.4|L53"), (r"M34", r"L94\.3|I78\.1"),
@@ -109,9 +111,9 @@ _PARTS = tuple((re.compile(disease), re.compile(parts)) for disease, parts in (
 ))
 
 
-_LESION = re.compile(r"\b(?:biops\w*|bx|excis\w*|excised|punch|shave|OP|suture|stitch\w*|removal|mass|nodule|papule|macule|tumou?r|lump|cyst|lesion|nev(?:us|i)|mole)\b|切片|切除|開刀|拆線|腫塊|腫瘤|硬塊|粉瘤|痣", re.I)
-_OTHER_STAGE = re.compile(r"\b(?:CKD|MF|T\d|TNM|cancer|carcinoma|melanoma|lymphoma|hurley|AJCC|SCC|BCC|DFSP)\b|癌|腎|kidney", re.I)
-_STAGE = re.compile(r"\b(?:stage|st\.?|grade|gr\.?)\s*(iv|i{1,3}|[1-4])\b|第?\s*([1-4一二三四])\s*[期級]|(unstageable|無法分[期級])", re.I)
+_LESION = rule(r"\b(?:biops\w*|bx|excis\w*|excised|punch|shave|OP|suture|stitch\w*|removal|mass|nodule|papule|macule|tumou?r|lump|cyst|lesion|nev(?:us|i)|mole)\b|切片|切除|開刀|拆線|腫塊|腫瘤|硬塊|粉瘤|痣", re.I)
+_OTHER_STAGE = rule(r"\b(?:CKD|MF|T\d|TNM|cancer|carcinoma|melanoma|lymphoma|hurley|AJCC|SCC|BCC|DFSP)\b|癌|腎|kidney", re.I)
+_STAGE = rule(r"\b(?:stage|st\.?|grade|gr\.?)\s*(iv|i{1,3}|[1-4])\b|第?\s*([1-4一二三四])\s*[期級]|(unstageable|無法分[期級])", re.I)
 _STAGES = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "一": "1", "二": "2", "三": "3", "四": "4"}
 
 
