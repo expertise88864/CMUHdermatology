@@ -225,7 +225,7 @@ _HALF = re.compile(r"hemi-?(?:plegia|paresis|paretic|plegic)|偏癱|半側(?:肢
 
 #: 家人中風；後面才寫沒有、排除；同一句寫了別的病，吞嚥困難、臉歪就是那個病的
 _KIN = re.compile(r"\b(?:F/?H|family)\b|\b(?:grand)?(?:father|mother)\b|\b(?:brother|sister|son|daughter|wife|husband|uncle|aunt)\b|家族|家人|[父母兄弟姊姐妹夫妻]", re.I)
-_TAKEN_BACK = re.compile(r"\s*(?:[(（]\s*[-−–?？]\s*[)）]|[?？]|[,，(（:]?\s*(?:(?:is|was|has been|to be|already)\s+)*(?:ruled out|excluded|denied|unlikely|less likely|resolved|recovered|negative|r/o|rule out|已?排除|否認|已?恢復))", re.I)
+_TAKEN_BACK = re.compile(r"(?:\s*[,，(（]?\s*(?:right|left|bilateral|[RL]|[左右]側?)(?![a-z])[)）]?)?\s*(?:[(（]\s*[-−–?？]\s*[)）]|[?？]|[,，(（:]?\s*(?:(?:is|was|has been|to be|already)\s+)*(?:ruled out|excluded|denied|unlikely|less likely|resolved|recovered|negative|r/o|rule out|已?排除|否認|已?恢復))", re.I)
 _OTHER_CAUSE = re.compile(r"\bbell|GERD|reflux|esophag|achalasia|parkinson|alzheimer|dement|\bALS\b|\bMS\b|sclerosis|myasthenia|\bMG\b|zoster|ramsay|parotid|tumou?r|cancer|carcinoma|\bNPC\b|\bSCC\b|\bca\b|\bPD\b|\bAD\b|encephal|delirium|depress|trauma|injury|\bTBI\b|cerebell(?:ar degeneration|itis)|貝爾|逆流|食道|失智|巴金森|帕金森|癌|瘤|皰疹|外傷", re.I)
 _OLD_STROKE = re.compile("|".join(said for _kind, said in _KINDS), re.I)
 
@@ -250,11 +250,10 @@ def after_stroke(history: Iterable[str], plan: Iterable[str], lefty: bool, this_
     kind = next(iter(sorted(real)), "3")
     found: list[tuple[str, str]] = []
     for clause in plan:
-        if affirmed(_HALF, clause):
-            m = _HALF.search(clause)
-            said = m[0] if m else ""                        # 只看「偏癱」附近的左右：「left MCA infarct with right hemiplegia」
-            near = clause[max(0, (m.start() if m else 0) - 14):(m.end() if m else 0) + 14]
-            before = clause[max(0, (m.start() if m else 0) - 14):m.end() if m else 0]
+        if affirmed(_HALF, clause) and (m := next((m for m in _HALF.finditer(clause) if not _TAKEN_BACK.match(clause, m.end())), None)):
+            said = m[0]                                     # 只看「偏癱」附近的左右：「left MCA infarct with right hemiplegia」
+            near = clause[max(0, m.start() - 14):m.end() + 14]
+            before = clause[max(0, m.start() - 14):m.end()]
             found.append((f"I69.{kind}5{palsied_side(before, lefty) or palsied_side(near, lefty) or '9'}", said))
         for digits, said in _LEFT_WITH:
             pattern = re.compile(said, re.I)

@@ -419,6 +419,7 @@ def test_the_stage_belongs_to_the_lymphoma(reader: Reader, history: str, plan: s
 
 @pytest.mark.parametrize("history, plan", [
     ("PMH: old CVA 2020", "A: 1. Dysphagia (-)"), ("PMH: old CVA 2020", "A: 1. Facial palsy, ruled out"), ("FH: father old CVA 2020", "A: 1. GERD with dysphagia"),
+    ("PMH: old CVA 2020", "A: 1. Hemiparesis (-)"), ("PMH: old CVA 2020", "A: 1. Right hemiparesis, resolved"), ("PMH: old CVA 2020", "A: 1. Hemiplegia, ruled out"), ("", "A: Old CVA, hemiparesis (-)"), ("PMH: old CVA 2020", "A: 1. Hemiparesis, left, resolved"),
     ("PMH: old CVA 2020", "A: 1. Bell's palsy with facial palsy"), ("PMH: old CVA 2020", "A: 1. Alzheimer's disease, cognitive impairment"),
 ])
 def test_what_a_stroke_did_not_leave_behind(reader: Reader, history: str, plan: str) -> None:
