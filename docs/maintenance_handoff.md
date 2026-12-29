@@ -211,6 +211,8 @@ if ($LASTEXITCODE -ne 0) { throw '開發工具回歸失敗' }
 CI 的 `Pytest (全測試 + 覆蓋率)` 改用 pytest-xdist（版本固定 `pytest-xdist==3.8.0`，與
 `tools/dev-env-setup.py` 的開發套件同一個 pin）：`-n 4 --dist loadfile --max-worker-restart 0`。
 其餘參數、`timeout-minutes`、skip 宣告、分層覆蓋率門檻與型別債棘輪都沒有改。
+2026-12-29 起「型別債棘輪」是同一個 workflow 裡自己的 job（`type-debt`），和測試同時跑：排在 35 分鐘的測試後面時，檢查全過
+也會撞到 45 分鐘上限而被取消。檢查內容不變，`_delivery_policy.json` 一樣要求它成功才能發佈。
 
 - `loadfile`：同一個測試檔整檔交給同一個 worker，檔內順序與 module 級 fixture 不變；Tk root、
   conftest 的設定目錄導向、`tmp_path` 都是每個 worker 行程各自一份。沒有需要另外綁在同一

@@ -17,8 +17,9 @@ jobs:
   test:
     runs-on: windows-latest
     # 2026-10-15 measured: successful jobs take ~40 min (p90 ~44); pytest with
-    # coverage is 23-44 min depending on the runner. The type-debt ratchet runs
-    # its 11 per-rule pyright checks concurrently (was ~4-5 min sequential).
+    # coverage is 23-44 min depending on the runner. The type-debt ratchet (8-9
+    # min) has been a job of its own since 2026-12-29: behind a 35-min pytest it
+    # ran into the limit although every check had passed.
     # Include dependency setup and runner variance while retaining every gate.
     timeout-minutes: 45
 
@@ -134,6 +135,32 @@ jobs:
         #   「發現覆蓋率也不過」變成兩趟 CI。這兩道棘輪本來就互相獨立。
         if: always()
         run: python scripts/check_coverage.py cov.json
+
+  # Same check as before, on its own runner beside the tests; required by
+  # tools/delivery/_delivery_policy.json like the job above.
+  type-debt:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      # The third-party packages must be there: pyright reads their types.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff pytest pytest-cov pyright
+          pip install "pytest-xdist==3.8.0"
+          pip install -r requirements-lazy.txt
+          python -c "import ortools, openpyxl, docx, reportlab"
 
       # pyright strict 實測在最乾淨的六個模組上就有 481 個錯 —— 全開只會得到一個
       # 永遠紅燈因而被忽略的關卡。改成：被關掉的規則各記一個基線，數字變大就紅。

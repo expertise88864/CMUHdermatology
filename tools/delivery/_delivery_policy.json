@@ -6,7 +6,8 @@
     {
       "path": ".github/workflows/ci.yml",
       "jobs": [
-        "test"
+        "test",
+        "type-debt"
       ],
       "steps": {
         "test": {
@@ -22,12 +23,20 @@
             "Validate pytest evidence",
             "Preserve pytest evidence",
             "skip 數量守衛",
-            "分層覆蓋率門檻 (tools/ci/coverage_floors.json)",
-            "型別債棘輪 (tools/ci/type_debt_baseline.json)"
+            "分層覆蓋率門檻 (tools/ci/coverage_floors.json)"
           ],
           "conditional": [
             "pytest 失敗細節（轉成 annotation）"
           ]
+        },
+        "type-debt": {
+          "required": [
+            "Checkout",
+            "Setup Python",
+            "Install dependencies",
+            "型別債棘輪 (tools/ci/type_debt_baseline.json)"
+          ],
+          "conditional": []
         }
       }
     },

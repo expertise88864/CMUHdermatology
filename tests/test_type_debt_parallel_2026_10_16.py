@@ -172,3 +172,21 @@ def test_ci_runs_the_authoritative_per_rule_path():
               encoding="utf-8") as fh:
         text = fh.read()
     assert "run: python scripts/type_debt.py\n" in text
+
+
+def test_publication_still_waits_for_the_type_debt_job():
+    """2026-12-29 起型別債是自己的一個 job：發佈規則要一樣等它，不能因為搬家就變成沒人看。"""
+    with open(os.path.join(REPO_ROOT, "tools", "delivery", "_delivery_policy.json"), encoding="utf-8") as fh:
+        ci = next(w for w in json.load(fh)["workflows"] if w["path"] == ".github/workflows/ci.yml")
+    with open(os.path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as fh:
+        body = fh.read().split("\njobs:\n")[1]
+    names, steps = [], {}
+    for line in body.splitlines():
+        if line.startswith("  ") and line[2:3].isalpha() and line.endswith(":"):
+            names.append(line.strip(" :"))
+        elif line.startswith("      - name: "):
+            steps.setdefault(names[-1], []).append(line.split("- name: ")[1])
+    assert ci["jobs"] == names == ["test", "type-debt"]
+    for name in names:
+        assert set(ci["steps"][name]["required"]) | set(ci["steps"][name]["conditional"]) == set(steps[name])
+    assert "型別債棘輪 (tools/ci/type_debt_baseline.json)" in ci["steps"]["type-debt"]["required"]
