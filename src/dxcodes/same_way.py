@@ -174,6 +174,10 @@ def _spread(text: str, known: Known) -> str:
     return "\n".join(done)
 
 
+#: 「r/o glaucoma, uveitis」「no cataract, glaucoma」：前面這個字管到後面每一個，不能拆成一句一句
+_FOR_ALL = re.compile(r"\br\s*/\s*o\b|\brule[\s-]?out|\bsusp|\b(?:no|not|non|nor|neither|without|w/o|never|neg(?:ative)?|den(?:y|ies|ied)|absent|exclu\w+|unlikely|possibl[ey]|probabl[ey]|likely|prob|poss|maybe|vs|versus|consider|favou?r|risk|prevent|avoid|screen\w*|family|fhx?|mother|father|brother|sister|son|daughter)\b|\bd/?dx?\b|[?？]|[疑排考鑑可無沒否未非不勿免防篩父母兄弟姊妹家]", re.I)
+
+
 def _each(said: str, where: str, known: Known) -> str:
     parts: list[str] = []
     more: list[str] = []
@@ -183,6 +187,8 @@ def _each(said: str, where: str, known: Known) -> str:
         else:
             parts.append(part)
             more.append("")
+    if len(parts) > 1 and _FOR_ALL.search(said):
+        return ""
     found = [(part, bool(known(part)), bool(_HURT.search(part))) for part in parts]
     if len(found) == 1 and (not found[0][1] or more[0] or len(found[0][0].split()) > 4) or all(_OWN_SIDE.search(part) or not (named or hurt) for part, named, hurt in found):
         return ""

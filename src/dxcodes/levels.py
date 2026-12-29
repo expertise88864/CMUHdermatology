@@ -32,8 +32,10 @@ _TEETH_AFTER = re.compile(rf"\bDC\s*[:：]\s*(#?{_TOOTH}(?!\d)(?:[,、 ]+#?{_TOO
 _PART = (r"(?:face|forehead|scalp|chin|lips?|cheek|nose|eyebrow|eyelid|ear|neck|arm|forearm|upper arm|elbow|wrist|hand|palm|fingers?|thumb|thigh|knee|leg|lower leg|shin|calf|ankle|foot|feet|toes?|heel|back|chest|shoulder|buttock"
          r"|前?額|頭皮|臉|下巴|嘴唇|眉|耳|前臂|上臂|手|肘|腕|指|大腿|小腿|膝|踝|足|腳)")
 _WOUND = re.compile(rf"\b([LA])W(?=\s*(?:[,，(（]|at|on|over|of)?\s*(?:the\s+)?(?:(?:left|right|both|bil|[LR]['’]?t|[LR])\.?\s+|[左右雙]\s?)?{_PART})", re.I)
-_BROKEN = re.compile(r"\b(PHF|TPF|SCF)\b(?=\s*(?:$|[,，;\n]|(?:of\s+)?(?:left|right|humerus|[LR]['’]?t)\b))", re.M)
+_BROKEN = re.compile(r"(?P<side>\b(?:[Ll]eft|[Rr]ight|[LRlr]['’]?t\.?)\s+)?\b(PHF|TPF|SCF)\b(?=\s*(?:$|[,，;\n]|s/p\b|(?:of\s+)?(?:left|right|humerus|[LR]['’]?t)\b))", re.M)
 _BONES = {"PHF": "fracture of proximal humerus", "TPF": "tibial plateau fracture", "SCF": "supracondylar fracture"}
+#: TPF 也是化療、SCF 也是鎖骨上窩：同一行要有骨折的線索；PHF、TPF 寫了左右也算
+_OF_BONE = re.compile(r"\b(?:ORIF|CRPP|CRIF|fx|fractures?|casts?|splint|Schatzker|Neer|Gartland|humer\w*|tibial?|knee|elbow|shoulder|fell|fall|NWB|K-?wires?|plate)\b|骨折|石膏|跌|摔|撞|車禍", re.I)
 
 #: 眼科：「NS 2+ OU」是核性白內障的程度，「ET 30 PD」是內斜視幾度
 _LENS = re.compile(r"\bNS\s?[1-4]\+(?:\s*,?\s*(?:CC|C|PSC?C?)\s?[1-4]\+)*")
@@ -53,11 +55,17 @@ def _spine(line: str) -> str:
     return line
 
 
+def _broken(m: re.Match[str]) -> str:
+    side = m["side"] or (re.match(r"\s*[,，]?\s*(?:of\s+)?(?:left|right|[LR]['’]?t)\b", m.string[m.end():]) or [""])[0]
+    line = m.string[m.string.rfind("\n", 0, m.start()) + 1:].split("\n", 1)[0]
+    return (m["side"] or "") + _BONES[m[2]] if _OF_BONE.search(line) or side and m[2] != "SCF" else m[0]
+
+
 def plain(text: str) -> str:
     """`text` 裡沒有這些寫法時原樣還回去。"""
     if "#" in text or "DC" in text:
         text = _TEETH.sub(lambda m: f"{m[1]} " + f", {m[1]} ".join(_DENTAL[one.strip()] for one in m[2].split("/")), text)
         text = _TEETH_AFTER.sub(lambda m: "dental caries, tooth " + m[1], text)
     text = _SQUINT.sub(lambda m: "esotropia" if m[1] == "E" else "exotropia", _LENS.sub("nuclear sclerotic cataract", text))
-    text = _BROKEN.sub(lambda m: _BONES[m[1]], _WOUND.sub(r"\1/W", text))
+    text = _BROKEN.sub(_broken, _WOUND.sub(r"\1/W", text))
     return "\n".join(_spine(line) if re.search(r"claudication|[CTLS]\d|\b[CTL]-?\s?sp", line) else line for line in text.split("\n"))

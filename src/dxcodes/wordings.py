@@ -61,6 +61,10 @@ _NONE = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
     (r"的?(?:可能性?|機率|機會)(?:較|很|偏|非常)?(?:低|不高|不大|小)|不太可能(?=\s*(?:$|[\n,，;；。]))", " unlikely", 0),
 ))
 _BOX, _CHECKED = "[□☐◻]", "[■☑☒✓✔▣]"
+#: 用括號打的方框：「[ ] eczema [v] psoriasis」。只有空的、或只有打勾的，不算
+_TYPED_EMPTY, _TYPED_FULL = re.compile(r"\[[ _]?\]|[(（] ?[)）]"), re.compile(r"\[[vVxX]\]|[(（][vV][)）]")
+#: 檢驗的膽紅素，不是兩側
+BILIRUBIN = re.compile(r"\b(?:total|direct|indirect|[TD])[ ./-]?\s?bil\b\.?|\bbil\b\.?(?=\s*(?:[(（][TD/]+[)）])?\s*[:：=]?\s*\d+(?:\.\d|\s*(?:mg|/)))", re.I)
 _YES_NO = ((re.compile(rf"\s*{_BOX}\s*有\s*{_CHECKED}\s*(?:無|沒有|否)|\s*{_CHECKED}\s*(?:無|沒有|否)\s*{_BOX}\s*有"), " (-)"),
            (re.compile(rf"\s*{_CHECKED}\s*有\s*{_BOX}\s*(?:無|沒有|否)|\s*{_BOX}\s*(?:無|沒有|否)\s*{_CHECKED}\s*有"), " (+)"))
 _SIGNED = re.compile(r"(?<![^\s,，/])([+\-−])([A-Za-z]{2,}|[一-鿿]{2,8})")
@@ -74,7 +78,7 @@ _NAMES = tuple((re.compile(pattern), new) for pattern, new in ((r"\s*[(（]麻�
 # ── 懷疑、家人、以前（後面要緊接著病名）──
 _ASK_EN = re.compile(r"(?<![\w/])(?:RO|s/o|S/O|(?i:considering|TBC|w/u(?: for)?|work-?\s?up for|concern(?:ing|s)? for|c/f|prevention of|(?:a?wait(?:ing)?|pending) (?:biopsy|pathology|report) for))\s+(?=[A-Za-z])")
 _SHORT_ASK = re.compile(r"\b(prob|poss)\.\s*(?=[A-Za-z])", re.I)
-_ASK = re.compile(r"(?:待查|不除外|不能[排除]除|(?<![不好太很])(?:看起來|看來|有點|有些|好|很)?像是?|(?<![疑類近相不])似乎?是?|類似|應該?是|恐怕?[是為]?|(?:病人|患者)?自[認覺](?:有|是|為)?|是否[有為是]?|是不是|臨界性?)(?=[A-Za-z一-鿿])")
+_ASK = re.compile(r"(?:待查|不除外|不能[排除]除|(?<![不好太很大麼])(?:看起來|看來|有點|有些|好|很)?像是?|(?<![疑類近相不])似乎?是?|類似|應該?是|恐怕?[是為]?|(?:病人|患者)?自[認覺](?:有|是|為)?|是否[有為是]?|是不是|臨界性?)(?=[A-Za-z一-鿿])")
 _ASK_BEHIND = re.compile(r"(?<=[一-鿿A-Za-z])\s*(?:(?:不能|無法|不)(?:完全)?除外|嗎\s*[?？]?)" + _STOP)
 _SCREEN = re.compile(r"篩檢(?=[A-Za-z一-鿿])")
 _KIN = re.compile(_START + r"(?:[父母弟妹兄姊姐夫妻]|老公|老婆|(?:家[裡中]|家族(?!性))(?:有人|中有人)?)(?:親)?(?:有|患|得)?(?=[A-Za-z一-鿿]{2})")
@@ -82,6 +86,8 @@ _KIN_EN = re.compile(r"\b(?:paternal|maternal)\s+(?=[A-Za-z])", re.I)
 _KIN_BEHIND = re.compile(r"(?m:^)(?P<head>\s*(?:[^\n:：]{1,12}[:：]\s*)?(?:[^\n]*[,，;；]\s*)?)(?P<it>[^\n,，;；:：]{2,40}?)\s*(?:[:：]\s*(?:father|mother|brother|sister|parents?|son|daughter|father and mother|父親?|母親?|父母|兄弟|姊妹)|(?:\+ve |positive )?in (?:the )?family)" + _STOP, re.I)
 _ONCE = re.compile(r"(?:(?<![A-Za-z])(?i:resolved|childhood|ex-)\s*(?=[A-Za-z])|(?:小時候|幼時|兒時|年輕時|童年時?)(?:曾)?(?:有過?|得過)?(?=[A-Za-z一-鿿]))")
 _GONE = re.compile(r"(?<=[一-鿿])(?:已(?:經)?(?:緩解|消退|關閉|戒[掉除]?)|消退|康復|(?:都)?(?:沒有?|未)再(?:復?發作?|犯)|(?<![痊未])癒)" + _STOP)
+#: 前面寫了「未」「沒有完全」「逐漸」的還在
+_NOT_YET = re.compile(r"(?:[未沒不難]|沒有|無法?|尚|部[分份]|逐?漸漸?|慢慢|開始|有點|稍微?|快要?)(?:能|見|完?全|明顯|太|再|得?以)*$")
 #: 還沒做、不想做的：「拒絕血液透析」「討論胃造口」
 _NOT_DONE = re.compile(r"(?:尚未|還沒|拒絕|不想|不願|討論|評估|考慮|建議|轉介|預約)(?:做|接受|開始|要)?(?=[A-Za-z一-鿿])")
 #: 前幾胎的事：「前胎胎兒無心跳」「previous missed AB」
@@ -137,9 +143,12 @@ def _boxes(text: str) -> str:
     """打勾的方框：沒有勾的是沒有；整份都沒有打勾、一行一個的只是項目符號。"""
     for pattern, new in _YES_NO:
         text = pattern.sub(new, text)
-    checked = re.search(_CHECKED, text)
-    lines = [re.sub(rf"{_BOX}\s*(?=[A-Za-z一-鿿])", " no " if checked or len(re.findall(_BOX, line)) > 1 else "", line) for line in text.split("\n")]
-    return re.sub(_CHECKED, " ", "\n".join(lines))
+    checked, lines = re.search(_CHECKED, text), []
+    for line in text.split("\n"):
+        cut = "; " if len(re.findall(f"{_BOX}|{_CHECKED}", line)) > 1 else " "          # 一行好幾格：沒有勾的不能連累後面有勾的
+        line = re.sub(rf"{_BOX}\s*(?=[A-Za-z一-鿿])", f"{cut}no " if checked or cut != " " else "", line)
+        lines.append(re.sub(_CHECKED, cut, line))
+    return "\n".join(lines)
 
 
 def marks(text: str) -> str:
@@ -151,7 +160,9 @@ def marks(text: str) -> str:
 
 
 def plain(text: str, known: Known) -> str:
-    text = levels.plain(text)
+    text = BILIRUBIN.sub("bilirubin", levels.plain(text))
+    if _TYPED_EMPTY.search(text) and _TYPED_FULL.search(text):
+        text = _TYPED_FULL.sub("☑", _TYPED_EMPTY.sub("□", text))
     if not text.isascii():
         if _IS_SIMPLIFIED.search(text):
             text = text.translate(_SIMPLIFIED)
@@ -171,7 +182,7 @@ def plain(text: str, known: Known) -> str:
         text = _before(_SCREEN, "screening for ", text, known)
         text = re.sub(r"(?<!有)沒(?=[一-鿿]{2})(?!有)", lambda m: "沒有" if _next(known, m.string, m.end()) else m[0], text)
         text = _before(_KIN, "家人有", text, known)
-        text = _GONE.sub(" resolved", text)
+        text = _GONE.sub(lambda m: m[0] if _NOT_YET.search(m.string[max(m.start() - 8, 0):m.start()]) else " resolved", text)
     for pattern, new in _NONE:
         text = pattern.sub(new, text)
     if "-" in text or "−" in text:

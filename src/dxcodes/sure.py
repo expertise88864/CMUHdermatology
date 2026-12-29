@@ -17,7 +17,7 @@ from bisect import bisect_left
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import better, specialty
+from . import better, specialty, wordings
 from .book import Book
 
 if TYPE_CHECKING:
@@ -47,11 +47,11 @@ _COMMON = frozenset("the and with without for from due not status post left righ
 
 #: 病歷的寫法 → 官方名稱的字
 _SAYS = tuple((re.compile(pattern, re.I), frozenset(better._split(new))) for pattern, new in (
-    (r"\bR(?:'?t)?\b|\bOD\b|右", "right"), (r"\bL(?:'?t)?\b|\bOS\b|左", "left"), (r"\bOU\b|\bbil\w*|雙側|兩側|兩眼|雙眼|雙耳|兩邊", "bilateral"),
+    (r"(?-i:\b(?:R|[Rr]'?t|R'T)\b|(?<!\d)(?<!\d )(?<!mg )\bOD\b)|右", "right"), (r"(?-i:\b(?:L|[Ll]'?t|L'T)\b|\bOS\b)|左", "left"), (r"\bOU\b|\bbil(?:at\w*)?\b|雙側|兩側|兩眼|雙眼|雙耳|兩邊", "bilateral"),
     (r"牙本質|dentin\w*", "dentin"), (r"露髓|pulp exposure|into pulp|to pulp", "pulp"), (r"咬合面|occlusal|\bO\b(?= caries|[:：])|pit (?:and|&) fissure", "pit fissure"), (r"proximal|mesial|distal|smooth surface|鄰接面|頰側|cervical", "smooth"),
     (r"慢性", "chronic"), (r"急性", "acute"), (r"復發|反覆", "recurrent"), (r"輕度", "mild"), (r"中度", "moderate"), (r"重度|嚴重", "severe"), (r"躁動|激躁|agitat\w*", "agitation"),
     (r"脂肪層|皮下脂肪|\bfat\b", "fat layer exposed"), (r"骨頭外露|bone exposed", "bone"), (r"足踝|腳踝|malleol\w*|ankle", "ankle"), (r"小腿|calf", "calf"), (r"乾性角結膜炎|keratoconjunctivitis|\bKCS\b", "keratoconjunctivitis"),
-    (r"飲食控制|diet[- ]control\w*|\bdiet\b", "diet"), (r"insulin|胰島素", "insulin"), (r"放療|放射|radiation|\bRT\b|CCRT", "radiation"), (r"化療|chemo\w*", "chemotherapy"), (r"藥物|medication|drug", "drugs"), (r"素食|吃素|vegetarian|dietary", "dietary"), (r"蛀牙|齲齒|caries", "caries"),
+    (r"飲食控制|diet[- ]control\w*|\bdiet\b", "diet"), (r"insulin|胰島素", "insulin"), (r"放療|放射|radiation|(?-i:\bRT\b)|CCRT", "radiation"), (r"化療|chemo\w*", "chemotherapy"), (r"藥物|medication|drug", "drugs"), (r"素食|吃素|vegetarian|dietary", "dietary"), (r"蛀牙|齲齒|caries", "caries"),
     (r"尿道炎|urethritis", "urethritis"), (r"鼻(?!塞|水)|\bnasal\b|\bnose\b", "nose"), (r"壞疽|發黑|gangrene", "gangrene"), (r"外上|\bUOQ\b|upper[- ]outer", "upper outer quadrant"), (r"坐骨神經痛|sciatica", "sciatica"), (r"香菸|cigarettes?|smok\w*|抽菸|\bppd\b", "cigarettes"),
 ))
 #: 感染症後面加的那一個菌：跟著感染症走，不另外算
@@ -176,6 +176,7 @@ class Sure:
     def _said(text: str, code: str) -> frozenset[str]:
         if better._GONE.search(text):
             return frozenset()
+        text = wordings.BILIRUBIN.sub("bilirubin", text)
         said = text[:min((m.start() for m in (better._MAYBE.search(text), better._NO.search(text)) if m), default=len(text))]
         return frozenset(better._piece(text, "", code).words).union(*(new for pattern, new in _SAYS if pattern.search(said)))
 
@@ -198,25 +199,28 @@ class Sure:
                     return said - better.SIDES
             return said
         near = frozenset[str]().union(*(said_of_it(part) for line in own for part in re.split("[,，]", line)))
-        far: set[str] = set()
+        far, about = set[str](), set[str]()
         sides: set[str] = set()
         for part in (part for text in (*diagnoses, fields[1], fields[0]) for part in _CUT.split(text) if part.strip()):
             said = said_of_it(part)
             sides |= said & better.SIDES
             if _MEASURED.search(part):                              # 「3.5 cm」裡的數字
                 said &= better.SIDES | better._LOOSE
+            if said & base.core - better.SIDES - better._LOOSE:
+                about |= said
             far |= said if said & base.core - better.SIDES - better._LOOSE else said - better._LOOSE       # 「mild」說的不一定是這個病
         side = near & better.SIDES if len(near & better.SIDES) == 1 else sides if len(sides) == 1 and not near & better.SIDES else frozenset()
         have = (near | far) - better.SIDES | side
         for group in better._ONE_OF:
             if len(have & group) > 1:
                 have -= group - (near & group if len(near & group) == 1 else frozenset())
+        mine = have & (near | about)                                # 說這個病的那幾段寫的：併發症只能看這裡
         fits = []
         for row in rows.values():
             if row.code == code or row.other and not base.other or row.vague > base.vague or row.vague == base.vague and not (base.lacks and len(row.lacks) < len(base.lacks)) or base.core - better._STOP - row.whole:
                 continue
             need = row.bare - base.bare - better._STOP - _NEVER_WRITTEN
-            if need and need <= have and not all(one.isdigit() or one == "loss" and code[:3] != "K08" for one in need):
+            if need and need <= (mine if row.vague == base.vague else have) and not all(one.isdigit() or one == "loss" and code[:3] != "K08" for one in need):
                 fits.append((len(need), row, need))
         if not fits:
             return None

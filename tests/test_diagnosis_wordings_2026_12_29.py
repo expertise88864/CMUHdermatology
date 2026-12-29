@@ -98,3 +98,50 @@ def test_levels_teeth_and_wounds(written: str, meant: str) -> None:
 def test_ordinary_text_is_left_alone() -> None:
     for line in ("", "eczema improved, keep topical steroid", "病人自述最近比較忙", "BP 130/80, HR 72"):
         assert wordings.plain(line, lambda _text: []) == line
+
+
+@pytest.mark.parametrize("plan, ticked, denied", [
+    ("□ DM □ HTN ☑ Asthma □ CKD", {"J45.909"}, {"E11.9", "I10", "N18.9"}), ("□ DM, □ HTN, ☑ Asthma", {"J45.909"}, {"E11.9", "I10"}), ("☑ DM □ HTN ☑ Asthma", {"E11.9", "J45.909"}, {"I10"}),
+    ("☐ 濕疹 ☑ 乾癬", {"L40.9"}, {"L30.9"}), ("[ ] eczema [v] psoriasis", {"L40.9"}, {"L30.9"}), ("[x] eczema [ ] psoriasis", {"L30.9"}, {"L40.9"}), ("□濕疹\n□乾癬", {"L30.9", "L40.9"}, set()),
+])
+def test_an_empty_box_does_not_reach_the_ticked_one_behind_it(reader: Reader, plan: str, ticked: set[str], denied: set[str]) -> None:
+    seen = _read(reader, "家醫與老年", plan)
+    assert (seen[0], seen[2]) == (ticked, denied)
+
+
+@pytest.mark.parametrize("department, plan, ticked", [
+    ("眼科", "OD: no cataract, glaucoma", set()), ("眼科", "Left eye: r/o glaucoma, uveitis", set()), ("骨科與復健", "Left knee: r/o ACL tear, meniscus tear", set()), ("骨科與復健", "Right knee: no fracture, sprain", set()),
+    ("眼科", "OS: cataract, glaucoma", {"H26.9", "H40.9"}), (SKIN, "Face: acne, rosacea", {"L70.9", "L71.9"}),
+])
+def test_doubt_under_a_site_heading_covers_the_whole_list(reader: Reader, department: str, plan: str, ticked: set[str]) -> None:
+    assert _read(reader, department, plan)[0] == ticked
+
+
+@pytest.mark.parametrize("department, history, signs, plan, code", [
+    ("腸胃肝膽", "", "", "1. Gastritis\n2. Hemorrhoids with bleeding", "K29.70"), ("腸胃肝膽", "Vaginal bleeding for 2 days", "", "Gastritis", "K29.70"), ("腸胃肝膽", "", "", "1. Diverticulosis\n2. Hemorrhoids with bleeding", "K57.90"),
+    ("腸胃肝膽", "", "", "Chronic gastritis with bleeding", "K29.51"),
+    ("血液與腫瘤", "", "", "Breast cancer undergoing RT", "C50.919"), ("血液與腫瘤", "", "", "Rt breast cancer", "C50.911"),
+    ("耳鼻喉", "", "Total bil 1.1", "Otitis media", "H66.90"), ("耳鼻喉", "", "bil. TM injected", "Otitis media", "H66.93"),
+])
+def test_only_words_about_this_disease_make_its_code_finer(reader: Reader, department: str, history: str, signs: str, plan: str, code: str) -> None:
+    seen = reader.sort_out(history, signs, plan, today=TODAY, ticked=("通用", department))
+    assert code in {one.code for one in seen.found if not one.spare and not one.unsure}
+
+
+@pytest.mark.parametrize("plan, code, where", [
+    ("蕁麻疹未消退", "L50.9", 0), ("蜂窩性組織炎還沒消退", "L03.90", 0), ("下肢潰瘍不癒", "L97.909", 0), ("蕁麻疹逐漸消退", "L50.9", 0), ("蕁麻疹沒有完全消退", "L50.9", 0), ("蕁麻疹已消退", "L50.9", 1), ("蕁麻疹 已完全消退", "L50.9", 1),
+    ("不大像濕疹", "L30.9", 2), ("不怎麼像乾癬", "L40.9", 2), ("不太像疥瘡", "B86", 2), ("有點像濕疹", "L30.9", 1),
+])
+def test_not_gone_yet_and_not_much_like_it(reader: Reader, plan: str, code: str, where: int) -> None:
+    assert [code in part for part in _read(reader, SKIN, plan)] == [n == where for n in range(3)]
+
+
+@pytest.mark.parametrize("department", ["血液與腫瘤", "耳鼻喉", SKIN])
+@pytest.mark.parametrize("plan", ["HNSCC, TPF", "HNSCC s/p TPF", "lymphadenopathy, left SCF"])
+def test_a_drug_plan_or_a_neck_site_is_not_a_fracture(reader: Reader, department: str, plan: str) -> None:
+    assert not any(code.startswith("S") for part in _read(reader, department, plan) for code in part)
+
+
+@pytest.mark.parametrize("written, meant", [("left TPF s/p ORIF", "left tibial plateau fracture s/p ORIF"), ("Rt PHF", "Rt fracture of proximal humerus"), ("SCF, left elbow", "supracondylar fracture, left elbow"), ("left SCF", "left SCF"), ("TPF", "TPF")])
+def test_broken_bones_need_a_clue(written: str, meant: str) -> None:
+    assert levels.plain(written) == meant
