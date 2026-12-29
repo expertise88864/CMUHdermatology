@@ -164,7 +164,7 @@ _SYMPTOMS: tuple[tuple[str, str], ...] = (
     ("R41.82", r"altered mental status|\bAMS\b|conscious(?:ness)? (?:change|disturbance)|意識[改變障礙不清]+"), ("R53.83", r"fatigue|tiredness|疲倦|倦怠|容易累"), ("R53.1", r"(?:general(?:ized)? )?weakness|全身無力"), ("R05.9", r"cough|咳嗽"), ("R06.6", r"hiccups?|打嗝"), ("R45.851", r"suicidal ideation|自殺意念"),
 )
 _HEAD_WORDS = re.compile(r"^\s*(?:(?:imp(?:ression)?|A|Dx|diagnosis|assessment|診斷)\s*[:：]\s*)?(?:[#*•-]|\(?\d{1,2}[.)、:：])?\s*(?:acute|new(?:[- ]onset)?|sudden(?:[- ]onset)?|severe|recurrent|intermittent|persistent|急性)?\s*", re.I)
-_TAIL_WORDS = re.compile(r"\s*(?:[,，;(（:-]?\s*(?:cause(?: to be determined| undetermined| unknown)?|unknown (?:cause|etiology|origin)|etiology\b.*|nature\??|to be (?:determined|evaluated|ruled out)|under (?:evaluation|investigation)|for evaluation|suspect\w*\b.*|r/o\b.*|rule out\b.*|favor\b.*|related to\b.*|[\w /,-]{1,40}?(?:excluded|ruled out|unlikely)\b.*|\d+ ?個?[天日週月年]|\d+ ?(?:days?|hours?|hrs?|weeks?)|原因(?:不明|待查)|待查|疑似.*|疑.*)[)）]?|[?？.。,，;；])*\s*$", re.I)
+_TAIL_WORDS = re.compile(r"\s*(?:[,，;(（:-]?\s*(?:cause(?: to be determined| undetermined| unknown)?|unknown (?:cause|etiology|origin)|etiology\b.*|nature\??|to be (?:determined|evaluated|ruled out)|under (?:evaluation|investigation)|for evaluation|suspect\w*\b\W*\w.*|r/o\b.*|rule out\b.*|favor\b.*|related to\b.*|[\w /,-]{1,40}?(?:excluded|ruled out|unlikely)\b.*|\d+ ?個?[天日週月年]|\d+ ?(?:days?|hours?|hrs?|weeks?)|原因(?:不明|待查)|待查|疑似?\W*\w.*)[)）]?|[.。,，;；])*\s*$", re.I)
 
 
 #: 哪裡痛、哪個關節積水：痛（右 1、左 2，沒寫是最後一個數字）
@@ -217,16 +217,31 @@ def explained(clause: str) -> bool:
     return bool(re.search(r"\b(?:due to|caused by|secondary to|related to|from|because of)\b|\b2nd to\b|引起|造成", clause, re.I))
 
 
+#: 交代病人的話；前面那一項只是懷疑（「syncope, suspected」）
+_TOLD_TO = re.compile(r"\W*(?:\d+[.)、]\s*)?(?:P\s*[:：]\s*)?(?:(?:please |pls )?(?:watch|observe|monitor|beware|warn\w*|return|RTC|come back|recheck)\b(?! (?:room|unit))|if\b|in case\b|SE\s*[:：]|side effects?|若|如[果有]?|注意|留意|觀察|小心)", re.I)
+_IN_DOUBT = re.compile(r"\W*(?:suspect(?:ed)?|susp\.?|probable|possible|likely|疑似?|懷疑)\W*", re.I)
+
+
 def among(clause: str) -> list[tuple[str, str]]:
-    """診斷欄一句裡的症狀：整句就是一個，或逗號隔開的其中一項（「dizziness, HTN」）；「no …」「r/o …」後面的不算。"""
+    """診斷欄一句裡的症狀：整句就是一個，或逗號隔開的其中一項（「dizziness, HTN」）；「no …」「r/o …」後面的不算，「syncope?」「watch fever, dyspnea」也不算。"""
+    if _TOLD_TO.match(clause):
+        return []
     if whole := symptoms(clause):
         return [(code, clause.strip()) for code in whole]
     found: list[tuple[str, str]] = []
     for part in re.split(r"[,，、;；+]|\band\b|[-=]+>|→", clause):
+        if _IN_DOUBT.fullmatch(part):
+            found = found[:-1]
+            break
         if re.search(r"\b(?:no|not|without|w/o|den(?:y|ies|ied)|r/o|rule out|suspect\w*|due to|with|for)\b", part, re.I):
             break
         found += [] if re.search("[無沒否疑]", part) else [(code, part.strip()) for code in symptoms(part)]
     return found
+
+
+def in_doubt(clause: str) -> tuple[str, ...]:
+    """「Syncope?」「Syncope, suspected」：列出來問。"""
+    return symptoms(m[1]) if (m := re.fullmatch(r"(.*?)[\s,，(（]*(?:[?？]|\b(?:suspected|susp\.?|probable|possible|likely)|疑似?)[\s)）.。?？]*", clause, re.I)) and not _TOLD_TO.match(clause) else ()
 
 
 SYMPTOM_CODES = frozenset(code for code, _pattern in _SYMPTOMS) | _ACHE_CODES

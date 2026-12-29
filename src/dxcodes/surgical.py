@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Mapping
+from datetime import date
 from typing import Any
 
-from . import tumours
+from types import SimpleNamespace
+
+from . import phrases, tumours
 from .phrases import DOUBTFUL
 
 #: 病名表沒有的說法；代碼有兩個的只列出來
@@ -240,6 +243,7 @@ def every_code() -> Iterable[str]:
     codes |= {code for _pattern, template, _ask in _ALSO if template != "S68" for one in template.split() for side in ("", "R", "L") for code in tumours._sided(one, side)}
     codes |= {f"S68.{one}{digit}A" for one in ("11", "61", "62") for digit in "012345679"} | {f"H02.{kind}{n}" for kind in "00 01 02 03 04 05 10 11 12 13 14 15 83".split() for n in "123456"} | {"K57.20", "K64.5", "I83.009", "I83.019", "I83.029"} | {f"N60.{n}{side}" for n in "012489" for side in "129"}
     codes |= {f"K4{kind}.{n}{again}" for kind in "01" for n in "012349" for again in "01"} | {f"K{kind}.{n}" for kind in ("42", "44", "46") for n in "019"} | {f"K43.{n}" for n in "01234569"} | {"K43.7"}
+    codes |= {f"C{kind}{area}" for kind in ("81.0", "81.1", "81.2", "81.3", "81.4", "81.7", "81.9", "82.0", "82.1", "82.2", "82.3", "82.4", "82.5", "82.6", "82.8", "82.9", "83.0", "83.1", "83.3", "83.5", "83.7", "83.8", "83.9", "84.4", "84.6", "84.7", "84.9", "84.Z", "85.1", "85.2", "85.8", "85.9") for area in "0123456789"}
     codes |= {"K61.0", *(f"L89.{where}{side}{stage}" for where in "02356" for side in "12" for stage in "0123469")}
     codes |= {"K35.20", "K35.30", "K35.31", "K35.32", "K35.33", "K35.80", "K35.891", "K82.A1", "Z85.71", "Z85.72", "R50.81"} | {f"K80.{n}" for n in "00 10 12 20 30 32 34 36 40 42 44 46 50 60 62 64 66 70".split()}
     codes |= {f"K64.{n}" for n in "0123"} | {f"N63.{side}{n}" for side in "12" for n in "01234"} | {f"N63.{part}{side}" for part in "34" for side in "12"} | {"N18.30", "N18.31", "N18.32", "N18.4", "N18.5"}
@@ -291,6 +295,8 @@ def settle(clause: str, found: list[Any], names: Mapping[str, str], make: Callab
                 if re.match(pattern, one.code):
                     codes = refine(one.code, said).split()
             codes = next((after.split() for before, also, after in _ALSO_SAID if re.fullmatch(before, codes[0]) and said(also)), codes)
+            if not all(code in names for code in codes):             # 拼出來的代碼沒有這一個：用原來的
+                codes = [one.code]
         if codes == [one.code]:
             new.append(one)
         else:
@@ -331,7 +337,12 @@ def settle(clause: str, found: list[Any], names: Mapping[str, str], make: Callab
     for pattern, template, ask in _ALSO:
         if (m := re.search(pattern, clause, re.I)) and not re.search(r"\b(?:no|without|deny|denied)\b[^,，;]*$|無|沒有", clause[:m.start()], re.I):
             side = _side(said)
-            doubt = DOUBTFUL if ask or _NOT_BEFORE.search(clause[:m.start()]) else ""
+            state = phrases.refused(clause, [(m.start(), m.end(), SimpleNamespace(code=template.split("#")[0], skin=False))], date.today().year).get(0, "")
+            if state in (phrases.SKIP, phrases.FAMILY):              # 「watch for …」「warned about …」
+                continue
+            if state == phrases.PAST and re.match(r"Z", template):   # 「s/p allo HSCT」說的就是現在的狀態
+                state = ""
+            doubt = state if state == phrases.DENIED else DOUBTFUL if ask or state or _NOT_BEFORE.search(clause[:m.start()]) or _NOT_AFTER.match(clause, m.end()) else ""
             for code in _amputated(clause) if template == "S68" else [tumours._sided(one, side)[0] for one in template.split()]:
                 if code not in {one.code for one in new}:
                     new.append(make(code, names[code], m[0], doubt=doubt, quote=clause.strip()[:60] if doubt else ""))

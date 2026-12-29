@@ -51,7 +51,7 @@ def written_out(found: Sequence[Finding], names: Mapping[str, str]) -> list[Find
             continue
         done.append(one._replace(code=more.code, name=names.get(more.code, more.name), better=None, plain=(one.code, one.name, more) if more.code != one.code else None))
         dropped |= {*more.drops}
-        done += [one._replace(code=code, name=name, better=None) for code, name in more.also if not any(each.code == code and not each.spare for each in found)]
+        done += [one._replace(code=code, name=name, better=None) for code, name in more.also if not any(not each.spare and (each.code == code or code[:3] == each.code[:3] == "F02") for each in found)]
     kept: dict[str, Finding] = {}
     for one in done:
         if one.code in dropped:

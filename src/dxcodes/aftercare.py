@@ -236,7 +236,9 @@ def _with_it(visit: clinics.Visit) -> None:
 def _minds(visit: clinics.Visit) -> None:
     if any(_CAUSES_DEMENTIA.match(one.code) for one in visit.ticked()):
         for one in [one for one in visit.found if one.code[:3] == "F03" and not one.unsure]:
-            visit.change(one, f"F02{one.code[3:]}")
+            visit.change(one, f"F02.{one.code[4].replace('9', '8')}{one.code[5:]}")          # 沒寫輕重：F03 是 9，F02 是 8
+        if any(re.match(r"F02\.(?!80)", one.code) for one in visit.ticked()):                    # 行為、輕重寫得更清楚的那一個就夠了
+            visit.found = [one for one in visit.found if one.code != "F02.80"]
 
 
 def _depth(visit: clinics.Visit) -> None:

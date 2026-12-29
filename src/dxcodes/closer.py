@@ -54,7 +54,9 @@ class Closer:
         """第幾節、全層或部分、偏癱是不是慣用側：這個病和前後兩個病之間寫了就用寫的那一個。"""
         low, high = max((b for _a, b, _entry in terms if b <= start), default=0), min((a for a, _b, _entry in terms if a >= end), default=len(clause))
         near = clause[low:high] if code[:3] != "G82" else clause
-        code = self._spine.at(bones.finer(code, near), near if bones.region(near)[0] else clause)
+        known, code = code, self._spine.at(bones.finer(code, near), near if bones.region(near)[0] else clause)
+        if code not in self._names:                                 # 拼出來的代碼沒有這一個：用原來的
+            code = known
         if code[:3] in ("M24", "M25") and (side := bones.only_side(clause)):              # 「L't distal radius fracture, wrist stiffness」
             nearer, name = self._narrow(code, side)
             if nearer:

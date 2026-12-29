@@ -1017,7 +1017,7 @@ class Reader:
         def shown(start: int, end: int) -> bool:                    # 縮寫：病理報告裡的、寫「confirmed」的也確定是在說診斷
             return named_as_such(start, end) or own_short(start, end) or eyes and with_side(start, end) or first and bool(_BEFORE_ALONE.fullmatch(clause[:start]) and _AFTER_ALONE.match(clause, end)) or bool(_CONFIRMED.match(clause, end) or phrases.PATHOLOGY.match(clause))
         terms = [one for one in self._terms(clause, ticked) if one[0] >= body and not (clause[one[0]:one[1]] == "TENS" and phrases.abbreviation_of_something_else(clause, one[0], one[1]))]
-        hurt = {(one.start, one.end): one for one in injuries.find(clause, story) if one.start >= body and not any(
+        hurt = {(one.start, one.end): one for one in injuries.find(whole, story) if one.start >= body and not any(
             a <= one.start and one.end <= b and entry.code in self._own_hurts or a <= one.start and one.end <= b and b - a > one.end - one.start and entry.code[0] not in "STZ" and (entry.code[0] != "@" or entry.code[1] in "abcdefghijklmnop") for a, b, entry in terms)}
         if hurt:                                                    # 外傷有自己的規則，不從病名表找
             terms = sorted([*(one for one in terms if not any(one[0] < b and a < one[1] for a, b in hurt)), *((a, b, _INJURY) for a, b in hurt)], key=lambda one: one[0])
@@ -1453,6 +1453,8 @@ class Reader:
                             own_symptoms |= {code for code, _said in emergency.among(clause)[:1]}
                         for complaint, words_of_it in emergency.among(clause):
                             complaints.append(Finding(complaint, self._names[complaint], words_of_it, False))
+                        if specialty.SKIN not in ticked:
+                            aside += [(day or undated, Finding(code, self._names[code], clause.strip(), False, doubt=DOUBTFUL, quote=clause.strip()[:60])) for code in emergency.in_doubt(clause)]
                     news += [(day, "") for _one in gone if day]           # 這一次寫的是「已經好了」：更早那幾次的不再先勾
                     if (planned or field == PLAN) and _CARE.search(clause):       # 「r/o HTN, BP control」「no HTN med」不算：換成單純的病名再讀一次
                         plain = _CARE.sub(lambda care: f"for {care[1] or care[2]}", clause)

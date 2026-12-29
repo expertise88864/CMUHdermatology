@@ -349,3 +349,34 @@ def test_a_code_that_is_already_there_is_not_offered_again(reader: Reader, depar
         return {one.code for one in reader.sort_out(history, "", plan, have=there, today=TODAY, ticked=("通用", department)).found}
 
     assert have in codes() and have not in codes(have)
+
+
+@pytest.mark.parametrize("line", ["1. Syncope?", "1. Syncope, suspected", "1. 昏厥?", "1. Chest pain?"])
+def test_a_questioned_symptom_is_listed_only(reader: Reader, line: str) -> None:
+    said = reader.sort_out("", "", line, today=TODAY, ticked=("通用", "急診"))
+    assert not said.found and [one.code for one in said.doubtful] in (["R55"], ["R07.9"])
+
+
+@pytest.mark.parametrize("department, plan, codes", [
+    ("急診", "1. Chest pain, r/o ACS", {"R07.9"}), ("急診", "1. 胸痛，疑似心肌梗塞", {"R07.9"}), ("胸腔", "1. Pneumonia\n2. Watch fever, dyspnea", {"J18.9"}), ("急診", "Return if chest pain, syncope", set()),
+    ("急診", "A: Suicidal OD of zolpidem", {"T42.6X2A"}), ("急診", "A: Accidental OD of acetaminophen", {"T39.1X1A"}), ("急診", "A: Alkali burn of eye, OD", {"T26.61XA"}), ("眼科", "A: Chemical burn of eye, OU", {"T26.61XA", "T26.62XA"}),
+    ("神經", "A: Parkinson's disease\nDementia with agitation", {"G20", "F02.811"}), ("神經", "A: Alzheimer's disease\nDementia with psychotic disturbance", {"G30.9", "F02.82"}), ("感染", "A: HIV disease, AIDS\nDementia", {"B20", "F02.80"}),
+    ("骨科與復健", "A: osteochondroma of scapula", {"D16.00"}), ("骨科與復健", "A: cervical spondylosis, Schmorl's nodes", {"M47.812", "M51.46"}), ("皮膚科", "A: diffuse follicle center lymphoma, neck", {"C82.51"}), ("皮膚科", "A: 創傷性關節退化", set()),
+])
+def test_what_the_line_really_says(reader: Reader, department: str, plan: str, codes: set[str]) -> None:
+    assert _ticked(reader, department, plan) == codes
+
+
+@pytest.mark.parametrize("line", ["Breast implant rupture (-)", "Breast implant rupture ruled out", "Beware of breast implant rupture", "Mammography: breast microcalcifications (-)", "Rectal hyperplastic polyp?", "Watch for capsular contracture of breast"])
+def test_a_finding_that_is_not_there_is_not_ticked(reader: Reader, line: str) -> None:
+    assert _ticked(reader, "皮膚科", f"A: {line}") == _ticked(reader, "腸胃肝膽", f"A: {line}") == set()
+    assert _ticked(reader, "皮膚科", "A: Breast implant rupture") == {"T85.43XA"}
+
+
+def test_every_name_can_be_read_with_details_behind_it(reader: Reader) -> None:
+    """拼出來的代碼一定有正式名稱：任何病名後面接部位、左右、輕重都不會當掉。"""
+    names = sorted({entry.code: name for name, entry in reader._words.items() if 3 < len(name) < 60}.values())
+    more = ("neck", "cervical", "post-traumatic, right hand", "bilateral", "incomplete tear, right", "humerus", "in remission", "due to chemotherapy", "OD")
+    for n, name in enumerate(names[::23]):
+        line = f"A: {name}, {more[n % len(more)]}"
+        reader._settle(line, reader._clause(line, ("通用", "骨科與復健"), True, 2026, True))
