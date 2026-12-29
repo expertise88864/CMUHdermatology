@@ -120,6 +120,8 @@ def test_doubt_under_a_site_heading_covers_the_whole_list(reader: Reader, depart
 @pytest.mark.parametrize("department, history, signs, plan, code", [
     ("腸胃肝膽", "", "", "1. Gastritis\n2. Hemorrhoids with bleeding", "K29.70"), ("腸胃肝膽", "Vaginal bleeding for 2 days", "", "Gastritis", "K29.70"), ("腸胃肝膽", "", "", "1. Diverticulosis\n2. Hemorrhoids with bleeding", "K57.90"),
     ("腸胃肝膽", "", "", "Chronic gastritis with bleeding", "K29.51"),
+    ("腸胃肝膽", "Vaginal bleeding for 2 days", "", "Gastric ulcer", "K25.9"), ("腸胃肝膽", "", "", "1. Duodenal ulcer\n2. Hemorrhoids with bleeding", "K26.9"), ("家醫與老年", "Vaginal bleeding for 2 days", "", "Peptic ulcer", "K27.9"),
+    ("腸胃肝膽", "", "", "Gastric ulcer with bleeding", "K25.4"),
     ("血液與腫瘤", "", "", "Breast cancer undergoing RT", "C50.919"), ("血液與腫瘤", "", "", "Rt breast cancer", "C50.911"),
     ("耳鼻喉", "", "Total bil 1.1", "Otitis media", "H66.90"), ("耳鼻喉", "", "bil. TM injected", "Otitis media", "H66.93"),
 ])

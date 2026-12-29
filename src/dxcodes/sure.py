@@ -215,12 +215,13 @@ class Sure:
             if len(have & group) > 1:
                 have -= group - (near & group if len(near & group) == 1 else frozenset())
         mine = have & (near | about)                                # 說這個病的那幾段寫的：併發症只能看這裡
+        without = frozenset[str]().union(*base.lacks) if code[:3] not in ("I11", "I13") else frozenset[str]()       # 高血壓加上心衰竭，寫在哪一行都算有關
         fits = []
         for row in rows.values():
             if row.code == code or row.other and not base.other or row.vague > base.vague or row.vague == base.vague and not (base.lacks and len(row.lacks) < len(base.lacks)) or base.core - better._STOP - row.whole:
                 continue
             need = row.bare - base.bare - better._STOP - _NEVER_WRITTEN
-            if need and need <= (mine if row.vague == base.vague else have) and not all(one.isdigit() or one == "loss" and code[:3] != "K08" for one in need):
+            if need and need <= (mine if row.vague == base.vague else have) and need & without <= mine and not all(one.isdigit() or one == "loss" and code[:3] != "K08" for one in need):
                 fits.append((len(need), row, need))
         if not fits:
             return None
