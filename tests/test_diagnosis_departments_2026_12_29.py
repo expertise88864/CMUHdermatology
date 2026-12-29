@@ -432,7 +432,7 @@ def test_what_a_stroke_did_not_leave_behind(reader: Reader, history: str, plan: 
 def test_a_long_row_of_days_after_a_symptom_is_read_at_once() -> None:
     from dxcodes import emergency
     began = time.perf_counter()
-    for tail in (",3天" * 40, ", 2 days" * 40, " 疑" + "似a疑" * 40):
+    for tail in (",3天" * 40, ", 2 days" * 40, " cause unknown cause" * 40, " 疑" + "似a疑" * 40):
         emergency.among("咳嗽" + tail + "!\n!")
     assert time.perf_counter() - began < 2           # 以前每多兩項就慢四倍，20 項要好幾秒
     assert emergency.among("咳嗽, 3天, 原因待查") == [("R05.9", "咳嗽, 3天, 原因待查")]
