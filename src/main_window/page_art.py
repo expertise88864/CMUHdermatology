@@ -125,7 +125,8 @@ class PageArt:
     """畫好的圖示，照名稱、大小、顏色記著。"""
 
     def __init__(self, widget: tk.Misc) -> None:
-        self._widget, self._kept = widget, {}      # type: tk.Misc, dict[Any, Any]
+        self._widget = widget
+        self._kept: dict[Any, Any] = {}
 
     def _photo(self, key: Any, make: Callable[[], Any]) -> Any:
         if key not in self._kept:
