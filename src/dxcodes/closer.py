@@ -69,7 +69,7 @@ class Closer:
             return one
         if one.code[:2] in ("M4", "M5"):
             code = self._spine.at(one.code, *levels.values()) if len(levels) == 1 else one.code
-            return one._replace(code=code, name=self._names[code])
+            return one._replace(code=code, name=self._names[code]) if code in self._names else one       # 拼出來的沒有名稱：用原來的
         where = bones.SAME_PLACE.get(self._narrow.place(one.code), "").split()
         sides = {side for name, side in told if side and name in where}
         said = {"r": "right", "l": "left", "b": "bilateral"}.get(sides.pop(), "") if len(sides) == 1 else ""

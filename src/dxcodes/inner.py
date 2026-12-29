@@ -433,7 +433,7 @@ def _backbone(q: Mapping[str, str]) -> tuple[str, ...]:
 
 
 def _hepatitis(q: Mapping[str, str]) -> tuple[str, ...]:
-    return ("B18.1" if re.search(r"HBV|B", q["virus"]) else "B18.2",) if "chronic" in q and "acute" not in q else ()
+    return ("B18.1" if re.search(r"b", q["virus"], re.I) else "B18.2",) if "chronic" in q and "acute" not in q else ()
 
 
 def _hiv(q: Mapping[str, str]) -> tuple[str, ...]:

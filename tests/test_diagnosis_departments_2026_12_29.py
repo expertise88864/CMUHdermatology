@@ -380,3 +380,11 @@ def test_every_name_can_be_read_with_details_behind_it(reader: Reader) -> None:
     for n, name in enumerate(names[::23]):
         line = f"A: {name}, {more[n % len(more)]}"
         reader._settle(line, reader._clause(line, ("通用", "骨科與復健"), True, 2026, True))
+
+
+@pytest.mark.parametrize("department, line, codes", [
+    ("骨科與復健", "胸椎脊椎疲勞性骨折", {"M48.44XA"}), ("骨科與復健", "脊椎疲勞性骨折", {"M48.40XA"}), ("骨科與復健", "壓力性骨折", {"M84.30XA"}), ("皮膚科", "血管神經水腫", {"T78.3XXA"}),
+    ("腸胃肝膽", "chronic hepatitis b", {"B18.1"}), ("腸胃肝膽", "chronic hbv infection", {"B18.1"}), ("腸胃肝膽", "chronic hepatitis c", {"B18.2"}),
+])
+def test_a_plain_name_is_the_first_visit_and_the_right_virus(reader: Reader, department: str, line: str, codes: set[str]) -> None:
+    assert _ticked(reader, department, f"A: {line}") == codes

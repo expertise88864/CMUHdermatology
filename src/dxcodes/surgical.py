@@ -337,7 +337,8 @@ def settle(clause: str, found: list[Any], names: Mapping[str, str], make: Callab
     for pattern, template, ask in _ALSO:
         if (m := re.search(pattern, clause, re.I)) and not re.search(r"\b(?:no|without|deny|denied)\b[^,，;]*$|無|沒有", clause[:m.start()], re.I):
             side = _side(said)
-            state = phrases.refused(clause, [(m.start(), m.end(), SimpleNamespace(code=template.split("#")[0], skin=False))], date.today().year).get(0, "")
+            like: Any = SimpleNamespace(code=template.split("#")[0], skin=False)
+            state = phrases.refused(clause, [(m.start(), m.end(), like)], date.today().year).get(0, "")
             if state in (phrases.SKIP, phrases.FAMILY):              # 「watch for …」「warned about …」
                 continue
             if state == phrases.PAST and re.match(r"Z", template):   # 「s/p allo HSCT」說的就是現在的狀態

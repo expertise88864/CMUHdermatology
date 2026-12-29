@@ -631,10 +631,10 @@ class Reader:
                     self._add(code, (name,))
 
     def _usual(self, book: Book, rows: Sequence[int]) -> str:
-        """病歷只寫了病名、沒寫細節時用哪一個：常用的，再來是「未明示」的。"""
+        """病歷只寫了病名、沒寫細節時用哪一個：常用的、初期照護的（不是後遺症），再來是「未明示」的。"""
         def order(n: int) -> tuple:
             english = book.english[n]
-            return (self._common.get(book.codes[n], 999), bool(_WORSE.search(english)), "nspecified" not in english, len(re.findall(r"\bwith\b", english)),
+            return (self._common.get(book.codes[n], 999), len(book.codes[n]) == 8 and book.codes[n][-1] != "A", bool(_WORSE.search(english)), "nspecified" not in english, len(re.findall(r"\bwith\b", english)),
                     -english.count("nspecified"), len(english), book.codes[n])
         return book.codes[min(rows, key=order)] if rows else ""
 
