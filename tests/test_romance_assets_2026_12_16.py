@@ -150,7 +150,8 @@ def test_new_version_folders_no_longer_carry_the_old_pictures(tmp_path):
 
 
 # ── 背景下載 ──
-def _wait(cond, seconds=5.0):
+def _wait(cond, seconds=30.0):
+    """等到成立為止。沒事做的執行緒會先休息 5 秒才收工，所以上限要比 5 秒長很多。"""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if cond():
