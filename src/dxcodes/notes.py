@@ -84,6 +84,8 @@ class _Said(_Ours):
     """`stated` 的寫法：「s/p polypectomy」「s/p ACLR」是這次來的原因，不是以前的事。"""
 
 
+_DONE_TO = re.compile(r"\bs/p\b|status post|\bpost\b|\bafter\b|\bold\b|術後|產後", re.I)
+
 _B_OR_C = {code: kinds for kinds in (("B18.1", "B19.10"), ("B18.2", "B19.20")) for code in kinds}
 #: 「慢性」說的要是這個肝炎，不是同一句裡的別的病（「慢性濕疹, B肝」）
 _LASTING = re.compile(r"chronic|carrier|\bCH[BC]\b|慢性|帶原", re.I)
@@ -1137,8 +1139,9 @@ class Reader:
                     for code in packs[start, end].codes:
                         yield Finding(code, self._names[code], " ".join(whole[start:end].split()), False, unsure_at(start, end), doubt=doubt.replace(TOLD, DOUBTFUL).replace(PAST, DOUBTFUL) or ("" if packs[start, end].sure else DOUBTFUL), quote=_quote(whole, start, end))
                 continue
-            if isinstance(entry, _Said) and doubt == PAST:
-                doubt = ""
+            if isinstance(entry, _Said) and doubt == PAST and (entry.code[0] == "Z" or entry.code[-1] == "D" or _DONE_TO.search(clause[start:end])
+                                                                or _POLYP.match(entry.code) and _REMOVED_NOW.match(clause, end) and not _WHICH_YEAR.search(clause[end:])):
+                doubt = ""                                          # 「s/p …」是寫法的一部分；「Influenza B in 2023」「…, resolved」仍然是以前的病
             over = doubt == TOLD or doubt == PAST and bool(_ACUTE.match(entry.code))
             doubt = doubt.replace(TOLD, DOUBTFUL) or (DOUBTFUL if (start, end) in kind_words else "")
             if clause[start:end].lower() == "g6pd" and not (past or shown(start, end)):       # 「Dapsone after G6PD」說的是檢查
@@ -1714,6 +1717,7 @@ class Reader:
             found = _once_each([one._replace(code="B20", name=self._names["B20"]) if one.code == "Z21" else one for one in found])
         if better.DIRECT and specialty.SKIN not in ticked:
             found = better.written_out(found, self._names)
+        found = [one for one in found if one.code not in have]       # 合併、換成細碼之後，可能又變成診斷欄已經有的那一個
         if specialty.SKIN not in ticked and own_symptoms:
             found = [one._replace(spare=False) if one.spare and not one.unsure and one.code in own_symptoms else one for one in found]
         if specialty.SKIN not in ticked:                            # 其他科：這一次的診斷放左邊大欄，不和過去病史排在一起

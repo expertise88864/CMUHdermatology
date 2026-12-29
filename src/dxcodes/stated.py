@@ -163,7 +163,7 @@ def _other_meanings(text: str, ticked: Collection[str]) -> str:
             text = pattern.sub(new, text)
         if "腸胃肝膽" not in ticked or "thyroid" in text.lower():      # 腸胃科的 PTC 是經皮膽道攝影
             text = _THYROID.sub(lambda m: f"{_THYROID_KINDS[m[1]]} thyroid cancer", text)
-        text = re.sub(r"\bDFU\b", "DM foot ulcer", teeth.tidied(text))
+        text = re.sub(r"\bDFU\b", "DM foot ulcer", teeth.tidied(text, "耳鼻喉" in ticked))
         if "眼科" in ticked and "ataract" in text:
             for pattern, new in _LENS:
                 text = pattern.sub(new, text)

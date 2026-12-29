@@ -55,7 +55,11 @@ _ON_DAY = re.compile(r"(?<!\d)(20\d\d)[/.-](\d{1,2})(?:[/.-](\d{1,2}))?(?!\d)")
 def _weeks_ago(line: str, today: date) -> bool:
     """這一句寫的日期已經過了四週。"""
     for m in _ON_DAY.finditer(line):
-        if 0 < int(m[2]) < 13 and 0 < int(m[3] or 1) < 29 and (today - date(int(m[1]), int(m[2]), int(m[3] or 28))).days > 27:
+        try:
+            day = date(int(m[1]), int(m[2]), int(m[3] or 28))
+        except ValueError:
+            continue
+        if (today - day).days > 27:
             return True
     return False
 

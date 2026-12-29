@@ -325,3 +325,27 @@ def test_every_injury_code_of_a_later_visit_has_a_name(reader: Reader) -> None:
 def test_a_code_never_says_more_than_the_note(reader: Reader, department: str, plan: str, codes: set[str]) -> None:
     """沒寫中毒、戒斷就不能勾那一種；沒寫嚴重度只列出來。"""
     assert _ticked(reader, department, plan) == codes
+
+
+@pytest.mark.parametrize("department, plan, codes", [
+    ("胸腔", "1. CAP, RLL\n2. s/p pacemaker implant", {"J18.9", "Z95.0"}), ("腎臟泌尿", "Left RAS", {"I70.1"}), ("血液與腫瘤", "Colon cancer, RAS wild-type", {"C18.9"}),
+    ("骨科與復健", "Hip implant failure", set()), ("骨科與復健", "s/p ORIF with implant, ortho f/u", set()), ("急診", "dental caries, #36", {"K02.9"}),
+])
+def test_dental_shorthand_is_only_dental_in_the_dental_clinic(reader: Reader, department: str, plan: str, codes: set[str]) -> None:
+    assert _ticked(reader, department, plan) == codes
+
+
+@pytest.mark.parametrize("department", ["皮膚科", "家醫與老年", "腸胃肝膽"])
+@pytest.mark.parametrize("plan", ["Viral gastroenteritis, resolved", "Influenza B in 2023", "sigmoid colon adenoma s/p polypectomy 2022", "irritant contact dermatitis due to detergent, already cleared"])
+def test_what_is_over_is_not_ticked(reader: Reader, department: str, plan: str) -> None:
+    assert _ticked(reader, department, plan) == set()
+
+
+@pytest.mark.parametrize("department, history, plan, have", [
+    ("急診", "", "1. Chest pain", "R07.9"), ("神經", "", "Alzheimer's disease", "F02.80"), ("骨科與復健", "stroke 2026/8/30, rehab since Sep", "L MCA infarction with R hemiplegia", "I69.351"),
+])
+def test_a_code_that_is_already_there_is_not_offered_again(reader: Reader, department: str, history: str, plan: str, have: str) -> None:
+    def codes(*there: str) -> set[str]:
+        return {one.code for one in reader.sort_out(history, "", plan, have=there, today=TODAY, ticked=("通用", department)).found}
+
+    assert have in codes() and have not in codes(have)

@@ -672,7 +672,7 @@ class DiagnosisFillMixin:
                          sum(any(pair) for pair in chart.codes), len(reading.found), len(reading.doubtful), len(reading.denied))
             older = [one for one in reading.found if one.when.endswith(OLD)]
             open_old = bool(older) and not reading.doubtful and not self._recent(reader.sort_out(*chart.texts, have=(), ticked=ticked))
-            note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, self._whole_book(), bool(older), open_old)
+            note = ("", "") if len(reading.found) > len(older) or reading.doubtful else self._nothing_new(chart, reader, self._whole_book(), bool(older), open_old, ticked)
             if not trusted and not any(note):
                 note = ("勾選要帶入的診斷", "這一科的判讀還在試用，找到的都列在下面，沒有先勾。")
             rows = self._decide(chart, reading, note, open_old)
@@ -708,15 +708,17 @@ class DiagnosisFillMixin:
         return bool(everything.doubtful) or any(one.problem and not one.when.endswith(OLD) for one in everything.found)
 
     @staticmethod
-    def _nothing_new(chart: Chart, reader: Reader, book: Book | None = None, older: bool = False, open_old: bool = False) -> tuple[str, str]:
+    def _nothing_new(chart: Chart, reader: Reader, book: Book | None = None, older: bool = False, open_old: bool = False,
+                     ticked: tuple[str, ...] = ("通用", "皮膚科")) -> tuple[str, str]:
         """病歷裡的診斷都輸入過了，和病歷裡沒有診斷，是兩回事。`older`：下面還有超過三個月的，收著或（`open_old`）已經列出來。"""
         history, signs, plan = chart.texts
-        found = [one for one in reader.read(history, signs, plan) if not one.when.endswith(OLD)]
+        found = [one for one in reader.sort_out(history, signs, plan, ticked=ticked).found if not one.when.endswith(OLD)]
+        skin = "皮膚科" if "皮膚科" in ticked else ""
         below = "" if not older else "下面是較早的診斷，需要的再勾。" if open_old else "較早的收在下面，點開可以選。"
         if not found:
-            return "近三個月的病歷裡沒有找到診斷" if older else "病歷裡沒有找到診斷", below or "皮膚科診斷只看三個月內和沒寫日期的。"
+            return "近三個月的病歷裡沒有找到診斷" if older else "病歷裡沒有找到診斷", below or f"{skin}診斷只看三個月內和沒寫日期的。"
         if open_old:
-            return "近三個月沒有找到皮膚科診斷", below
+            return f"近三個月沒有找到{skin}診斷", below
         have = [his_diagnosis.dotted(ten) for ten, _nine in chart.codes if ten]
         names = reader.names(have, book)
         return ("近三個月的" if older else "病歷裡的") + "診斷都已經輸入了", "、".join(f"{names[code]} {code}" for code in have) + ("。" + below if older else "")

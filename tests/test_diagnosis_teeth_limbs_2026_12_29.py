@@ -206,7 +206,7 @@ def test_every_code_here_exists() -> None:
 @pytest.mark.parametrize("text", ["ECG normal", "SSC of the skin", "crown of the head laceration, 2 cm"])
 def test_words_of_the_teeth_stay_with_the_teeth(text: str) -> None:
     if not teeth.DENTAL.search(text):
-        assert teeth.tidied(text) == text
+        assert teeth.tidied(text, True) == text
 
 
 def test_tartar_and_alveolar_bone_loss_are_not_stones_or_osteoporosis(reader):

@@ -10,7 +10,10 @@ from collections.abc import Callable
 from . import clinics
 
 #: 出現這些字才當成牙科的病歷
-DENTAL = re.compile(r"pulp(?:itis|otomy|ectomy)|\bcaries\b|\bRCT\b|#\s?[1-8][1-8]\b|\bcrown\b|牙|denture|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|\bRAS\b|orthodon|矯正|\bECC\b(?=\s*(?:$|[,，;；(（]|with|multiple))|diastema|\bTM[JD]\b|\bOKC\b|補綴|贋復|white spot|\benamel\b|\bimplant\b|\bdeciduous\b|\bendo-?perio|perio-?endo|\bPPD\s*\d|\bBOP\b", re.I | re.M)
+DENTAL = re.compile(r"pulp(?:itis|otomy|ectomy)|\bcaries\b|\bRCT\b|#\s?[1-8][1-8]\b|\bcrown\b|牙|denture|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|\bRAS\b|orthodon|矯正|\bECC\b(?=\s*(?:$|[,，;；(（]|with|multiple))|diastema|\bTM[JD]\b|\bOKC\b|補綴|贋復|white spot|\benamel\b|(?<!cochlear )\bimplant\b|\bdeciduous\b|\bendo-?perio|perio-?endo|\bPPD\s*\d|\bBOP\b", re.I | re.M)
+#: 別科的一行裡要有這些字，才換那一行；縮寫別科另有意思（CAP 肺炎、RAS 腎動脈狹窄、骨科的 implant、ortho），不換
+_CLEARLY = re.compile(r"pulpitis|\bcaries\b|\bRCT\b(?=\s*#?\s?[1-8][1-8]\b)|牙|\bdentures?\b|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|pericoron", re.I)
+_DENTISTS_SAY = frozenset({r"\bSSC\b", r"\bCAP\b", r"\bECC\b|early childhood caries", r"\bRAS\b", r"\bOKC\b"})
 _TEETH = r"#?\s?[1-8][1-8](?:\s*[,，、&+\s]\s*#?\s?[1-8][1-8]\b)*"
 _LAST = r"(?=[\s,，;；。)）]|#|$)"
 
@@ -25,7 +28,7 @@ _WORDS = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
     (r"(?<=\d )AAP\b", "asymptomatic apical periodontitis", 0), (r"(?<=\d )SAP\b", "symptomatic apical periodontitis", 0), (r"\bpulpitis\s*[,，(（]\s*(ir)?reversible\b[)）]?", r"\1reversible pulpitis", re.I),
     (r"(?:智齒|wisdom tooth)\s*(?:發炎|inflam\w+)", "pericoronitis", re.I), (r"\benamel[-\s/]*dentin(?:[-\s/]*pulp)? (?=fracture|fx)", "crown ", re.I), (r"\bbone loss (?:around|at|of) (?:the )?implant", "peri-implantitis", re.I),
     (r"\b(?:alveolar|marginal|crestal|vertical|horizontal|crater|severe|generali[sz]ed)\s+bone loss|\bbone loss\b", "alveolar change", re.I), (r"(?<!renal )(?<!ureteral )(?<!urinary )(?<!bladder )(?<!kidney )(?<!dental )(?<!gingival )\bcalculus\b", "dental calculus", re.I),                          # 牙結石、齒槽骨流失：不是尿路結石和骨質疏鬆
-     (r"(?<!dental )\bimplant failure|failed implant", "dental implant failure", re.I),
+     (r"(?<!dental )(?<!cochlear )\bimplant failure|failed implant", "dental implant failure", re.I),
     (r"premature (?:loss|shedding|exfoliation)(?: of)?\s*(?=#?\s?[5-8][1-5]\b)|乳牙(?:過)?早(?:期)?(?:脫落?|喪失)", "premature shedding of primary tooth ", re.I),
     (r"(?:#?\s?[5-8][1-5]\s*)over-?retained", "over-retained deciduous tooth", re.I), (r"(?:全口|局部|活動)?假牙\s*(?:製作|裝戴|試戴|取模|印模|交件)|\b(?:CD|RPD|FPD|denture)\s*(?:delivery|fabrication|try-?in|impression)|(?:fractured|broken) denture|denture fracture", "adjustment of denture", re.I),
     (r"white spot (?:lesions?|caries)?", "white spot caries ", re.I), (r"(?<!congenitally )(?<!congenital )\bmissing (?=#)", "missing tooth ", re.I), (r"\bspacing\s*[,，]\s*(?=(?:midline )?diastema)", "", re.I), (r"\bfailed (?:RCT|root canal(?: treatment)?|endo\w*)", "endodontic failure", re.I),
@@ -45,11 +48,23 @@ _WORDS = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
 ))
 
 
-def tidied(text: str) -> str:
-    if DENTAL.search(text):
-        for pattern, new in _WORDS:
-            text = pattern.sub(new, text)
-    return text
+def tidied(text: str, dentist: bool) -> str:
+    """`dentist`：勾了耳鼻喉（牙科、口腔外科）。別科只換明白寫著牙齒的那一行。"""
+    if dentist:
+        if DENTAL.search(text):
+            for pattern, new in _WORDS:
+                text = pattern.sub(new, text)
+        return text
+    if not _CLEARLY.search(text):
+        return text
+    lines = text.split("\n")
+    for n, line in enumerate(lines):
+        if _CLEARLY.search(line):
+            for pattern, new in _WORDS:
+                if pattern.pattern not in _DENTISTS_SAY:
+                    line = pattern.sub(new, line)
+            lines[n] = line
+    return "\n".join(lines)
 
 
 # ── 整份病歷 ──

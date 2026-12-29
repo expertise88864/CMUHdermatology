@@ -206,3 +206,12 @@ def test_a_department_that_has_not_passed_yet_only_lists(monkeypatch: pytest.Mon
 def test_every_western_department_is_open() -> None:
     for name in ("牙科", "口腔顎面外科", "整形外科", "骨科部", "眼科", "皮膚科", "兒童神經科"):
         assert department.may_tick(department.follow(name))
+
+
+def test_everything_entered_already_is_said_for_every_department(reader: Reader, book: Book) -> None:
+    from types import SimpleNamespace
+    chart = SimpleNamespace(texts=("", "", "1. Chest pain"), codes=[("R07.9", "")])
+    title, _words = fill.DiagnosisFillMixin._nothing_new(chart, reader, book, ticked=("通用", "急診"))
+    assert title == "病歷裡的診斷都已經輸入了"
+    title, words = fill.DiagnosisFillMixin._nothing_new(SimpleNamespace(texts=("", "", "."), codes=[]), reader, book, ticked=("通用", "急診"))
+    assert title == "病歷裡沒有找到診斷" and "皮膚科" not in words
