@@ -98,6 +98,17 @@ def test_the_keys_are_listed_when_there_is_room(bar):
     assert side.shuttle.winfo_y() >= side.nav.winfo_y() + side.nav.winfo_height()       # 沒有擠到別的東西
 
 
+@pytest.mark.parametrize("height, narrow, mark", [(900, False, True), (550, False, True), (550, True, False), (720, True, True), (400, True, False)])
+def test_the_mark_gives_way_before_the_duty_does(bar, height, narrow, mark):
+    """小螢幕又放大 150% 時大約只剩 550 高：標誌收起來，值班和接駁車才放得下。"""
+    side = bar(height, narrow)
+    assert bool(side.brand.winfo_manager()) is mark
+    if mark:
+        assert side.brand.winfo_y() < side.nav.winfo_y() and side.duty.winfo_height() == side.duty.winfo_reqheight()
+    if height == 550:
+        assert side.shuttle.winfo_height() == side.shuttle.winfo_reqheight() and side.duty.winfo_height() > side._fonts.px(38)
+
+
 @pytest.mark.parametrize("height, narrow", [(480, False), (700, True)])
 def test_the_keys_appear_when_pointed_at_when_there_is_no_room(bar, height, narrow):
     side = bar(height, narrow)

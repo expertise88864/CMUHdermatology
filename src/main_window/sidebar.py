@@ -418,9 +418,15 @@ class Sidebar(tk.Frame):
         self._fit_keys()
 
     def _fit_keys(self) -> None:
-        """放得下才把按鍵說明排在下面。"""
-        rest = (self.brand, self.nav, self.duty, self.shuttle, self._line, self.lights, self._version)
-        used = sum(part.winfo_reqheight() for part in rest) + self._fonts.px(40)      # 40：各區之間的留白
+        """放得下才把按鍵說明排在下面；連值班都快放不下時，先收起最上面的標誌。"""
+        rest = [self.nav, self.duty, self.shuttle, self._line, self.lights, self._version, *([self._hotkey] if self._narrow else [])]
+        used = sum(part.winfo_reqheight() for part in rest)
+        if used + self.brand.winfo_reqheight() + self._fonts.px(16) <= self.winfo_height():
+            self.brand.pack(side="top", anchor="nw", before=self.nav)
+            used += self.brand.winfo_reqheight()
+        else:
+            self.brand.pack_forget()
+        used += self._fonts.px(40)                        # 各區之間的留白
         self._keys_inline = bool(self._keys.pairs) and not self._narrow and used + self._keys.winfo_reqheight() <= self.winfo_height()
         if self._keys_inline:
             self._pop_keys(False)
