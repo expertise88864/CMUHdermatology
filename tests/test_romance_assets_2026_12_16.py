@@ -199,6 +199,19 @@ def test_a_broken_picture_is_fetched_again_after_all_were_done(store, no_migrate
     d.stop()
 
 
+def test_a_worker_about_to_leave_notices_a_picture_that_just_broke(store, no_migrate, monkeypatch):
+    """執行緒剛查完「都有了」、還沒收工的那一下發現有一張壞了：不可以收工。"""
+    d = assets.Downloader(fetch=lambda k: store[k])
+    monkeypatch.setattr(assets, "_downloader", d)
+    monkeypatch.setattr(d, "start", lambda: None)
+    d.boost("window")
+    d._threads[0] = object()
+    monkeypatch.setattr(assets, "missing", lambda: assets.want("cg/s2_a") or [])      # 查完的同時，視窗發現壞了
+    assert not d._leave(0) and 0 in d._threads
+    monkeypatch.setattr(assets, "missing", lambda: [])
+    assert d._leave(0) and not d._threads
+
+
 def test_the_main_program_does_not_download_pictures():
     with open(os.path.join(ROOT, "src", "main.py"), encoding="utf-8") as f:
         assert "romance" not in f.read()

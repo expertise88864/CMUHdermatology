@@ -66,7 +66,8 @@ class Option(NamedTuple):
     group: str = ""         # 哪一個問題；同一組的列在一起
     when: str = ""
     quote: str = ""         # 不確定、寫沒有的：病歷原文
-    was: str = ""           # 選細之前的代碼
+    was: str = ""           # 選細之前的代碼；原有診斷的話，就是醫院系統裡現在的
+    was_name: str = ""
     better: Better | None = None        # 病歷寫得更清楚：「建議改成…」
     against: str = ""       # 病歷寫了什麼，和這個代碼不合
     plain: tuple[str, str, Better] | None = None        # 已經直接用了病歷寫明的型別：「改回…」換成這一個
@@ -371,7 +372,7 @@ class Chooser:
                 if stays:
                     self._say(f"清單裡已經有 {new}，原有的 {self._rows[n].code} 會留著")
                 return
-            put(before._replace(code=new, name=what, was=before.code))
+            put(before._replace(code=new, name=what, was=before.code, was_name=before.name))
             if not self._ticks[n].get():
                 self._ticks[n].set(True)
                 self._tick(n)
@@ -616,7 +617,7 @@ class Chooser:
             check.state(["disabled" if self._stays(n) or full and not tick.get() else "!disabled"])
         now = self._after()
         self._draw_cells(now)
-        out = sum(n is not None and k in now and not self._rows[n].was for k, n in enumerate(self._at))
+        out = sum(n is not None and k in now and not self._ticks[n].get() for k, n in enumerate(self._at))
         self._enter.configure(text=(f"帶入 {len(now)} 個" if now else "帶入") + (f"，換掉 {out} 個" if out else ""))
         waiting = not now and None not in self._at and len(self._rows) > MOST
         self._say("診斷欄滿了，勾新的會從第 6 格換起。" if waiting else f"已經勾滿 {MOST} 個" if full else "", theme.MUTED)

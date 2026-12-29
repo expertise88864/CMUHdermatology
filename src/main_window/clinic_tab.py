@@ -95,7 +95,7 @@ from cmuh_common.reg64_utils import (
 )
 from cmuh_common.single_instance import is_instance_open
 from cmuh_common import ui_theme as theme
-from cmuh_common.ui_layout import PAGE_WIDTH, ScrollArea
+from cmuh_common.ui_layout import PAGE_WIDTH, ScrollArea, wrap_to
 from cmuh_common.tk_stability import ThrottledExceptionLog as _ThrottledExceptionLog
 from main_window.today_sessions import TodaySessions
 from main_window.clinic_table import ClinicTable, RoomView, error_view, room_view, slot_name
@@ -468,10 +468,8 @@ class ClinicTabMixin:
         lower = tk.Frame(area.body, background=theme.SURFACE)
         lower.pack(fill="x", pady=(fonts.px(30), 0))
         lower.columnconfigure(0, weight=8, uniform="part")
-        lower.columnconfigure(1, weight=5, uniform="part")
         programs, link = tk.Frame(lower, background=theme.SURFACE), tk.Frame(lower, background=theme.SURFACE)
         programs.grid(row=0, column=0, sticky="new")
-        link.grid(row=0, column=1, sticky="new", padx=(fonts.px(48), 0))
         heading(programs, fonts, "開啟程式")
         tray = "要設定時，在螢幕右下角的圖示按右鍵。"
         for name, note, command, mutex, where in (
@@ -487,15 +485,25 @@ class ClinicTabMixin:
         form.pack(fill="x", pady=(fonts.px(14), 0))
         form.columnconfigure(0, weight=1)
         self.url_input_var, self.url_output_var = tk.StringVar(), tk.StringVar()
-        self.url_entry = ttk.Entry(form, textvariable=self.url_input_var)
+        self.url_entry = ttk.Entry(form, textvariable=self.url_input_var, width=12)
         self.url_entry.grid(row=0, column=0, sticky="ew")
         self.url_entry.bind('<Return>', lambda e: self._start_shorten_url())
         self.shorten_btn = ttk.Button(form, text="縮短並複製", command=self._start_shorten_url)
         self.shorten_btn.grid(row=0, column=1, padx=(fonts.px(8), 0))
-        self.url_output_entry = ttk.Entry(form, textvariable=self.url_output_var, state='readonly')
+        self.url_output_entry = ttk.Entry(form, textvariable=self.url_output_var, state='readonly', width=12)
         self.url_output_entry.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(fonts.px(10), 0))
-        self.url_status_label = ttk.Label(form, text="貼上長網址後按 Enter，短網址會複製好。", style="Note.TLabel", padding=0)
+        self.url_status_label = ttk.Label(form, text="貼上長網址後按 Enter，短網址會複製好。", style="Note.TLabel", padding=0, wraplength=fonts.px(160))
         self.url_status_label.grid(row=2, column=0, columnspan=2, sticky="w", pady=(fonts.px(8), 0))
+
+        def arrange(wide: int) -> None:
+            """夠寬就並排，不夠寬（小視窗、放大 125%、150%）時「縮網址」放到下面。"""
+            beside, gap = wide >= fonts.px(760), fonts.px(48)
+            wrap_to(self.url_status_label, wide * 5 // 13 - gap if beside else wide)
+            lower.columnconfigure(1, weight=5 * beside, uniform="part" if beside else "")
+            link.grid(row=int(not beside), column=int(beside), sticky="new", padx=(gap * beside, 0), pady=(0 if beside else fonts.px(28), 0))
+
+        arrange(0)
+        lower.bind("<Configure>", lambda e: arrange(e.width))
         area.follow_wheel()
 
     def _create_clinic_tab(self, tab):

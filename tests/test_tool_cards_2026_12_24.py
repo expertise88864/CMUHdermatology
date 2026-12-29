@@ -62,15 +62,38 @@ def make(tk_root):
         one.window.destroy()
 
 
+class Page(ClinicTabMixin):
+    ui_font_scale = 1.0
+
+    def _start_shorten_url(self):
+        pass
+
+    def __getattr__(self, name):
+        if name.startswith("_launch_"):
+            return lambda: None
+        raise AttributeError(name)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+def test_nothing_is_cut_off_at_the_right_edge(tk_root, monkeypatch, scale):
+    """視窗小或 Windows 放大時，「縮網址」放到下面，不會被切掉。"""
+    monkeypatch.setattr("main_window.clinic_tab.is_instance_open", lambda _name: False)
+    page, window = Page(), tk.Toplevel(tk_root)
+    page.ui_font_scale = scale
+    page._create_other_programs_tab(window)
+    fonts, places = theme.Fonts(tk_root, scale), set()
+    for wide in (1200, 1000, 800, 780, 700, 520, 780, 1200):
+        window.geometry(f"{fonts.px(wide)}x900+0+0")
+        window.update()
+        for part in (page.shorten_btn, page.url_output_entry, page.url_status_label):
+            assert part.winfo_rootx() + part.winfo_reqwidth() <= window.winfo_rootx() + window.winfo_width(), (wide, part)
+        places.add((wide, page.shorten_btn.winfo_rooty() - window.winfo_rooty() > fonts.px(500)))
+    assert {below for wide, below in places if wide == 1200} == {False} and {below for wide, below in places if wide == 520} == {True}
+    window.destroy()
+
+
 def test_the_page_offers_every_program(tk_root, monkeypatch):
     monkeypatch.setattr("main_window.clinic_tab.is_instance_open", lambda _name: False)
-
-    class Page(ClinicTabMixin):
-        ui_font_scale = 1.0
-
-        def _start_shorten_url(self):
-            pass
-
     page, opened = Page(), []
     for name in PROGRAMS.values():
         setattr(page, name, lambda name=name: opened.append(name))

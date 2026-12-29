@@ -27,16 +27,19 @@ class Look(NamedTuple):
 
 
 def look(row: Option | None, ticked: bool, new: tuple[str, str] | None, movable: bool) -> Look:
-    """`row`：這一格原有的診斷。`new`：會打進這一格的（代碼, 名稱）。`movable`：有別的格子正要讓位，可以改成換這一格。"""
-    code, name = new or ((row.code, row.name) if row else ("", ""))
+    """`row`：這一格原有的診斷。`new`：會打進這一格的（代碼, 名稱）。`movable`：有別的格子正要讓位，可以改成換這一格。
+
+    選細過的又取消了：不會打字，醫院系統裡留著的是選細之前的那一個。"""
+    old = ("", "") if row is None else (row.was, row.was_name) if row.was else (row.code, row.name)
+    code, name = new or old
     shown = name or (NAMELESS if code else "空")
     if row is None:
         return Look(shown, code, "新增" if new else "", "", new is not None)
-    if new and not row.was:
-        return Look(shown, code, f"取代\u00a0{row.name or NAMELESS} {row.code}", "留原來的", True)
+    if new and not ticked:
+        return Look(shown, code, f"取代\u00a0{old[1] or NAMELESS} {old[0]}", "留原來的", True)
     if not ticked:
         return Look(shown, code, "勾新的就換這格", "取消", False)
-    return Look(shown, code, "", "換這格" if movable and not row.was else "", new is not None)
+    return Look(shown, code, "", "換這格" if movable else "", new is not None)
 
 
 class _Cell(NamedTuple):

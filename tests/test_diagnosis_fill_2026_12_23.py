@@ -16,6 +16,7 @@ from cmuh_common.his_diagnosis import Control, Stopped
 from cmuh_common.hotkey_state import SubsystemInterrupted
 from dxcodes import general, sites
 from dxcodes.book import Book
+from dxcodes.finer import Finer
 from dxcodes.notes import Reader
 from dxcodes.search import Search
 from main_window import diagnosis_fill as fill
@@ -868,6 +869,46 @@ def test_the_six_cells_show_exactly_what_will_be_typed(tk_root, existing, new):
             after[place] = code
         assert _shown(window) == after
         assert str(window._enter.cget("text")).startswith(f"帶入 {len(steps)} 個" if steps else "帶入")
+    window.close()
+
+
+@pytest.mark.parametrize("new", [1, 4])
+def test_the_six_cells_stay_right_after_a_finer_choice(tk_root, new):
+    """選細過的原有診斷又取消、又被換掉：畫面、「換掉幾個」和真正打進去的還是一樣。"""
+    codes = [("L30.9", "皮膚炎"), ("J45.909", "氣喘"), ("N18.9", "慢性腎臟病"), ("L40.9", "乾癬"), ("M10.9", "痛風"), ("B02.9", "帶狀疱疹")]
+    rows = [fill.Option(code, name, "", k, True, fill.EXISTING) for k, (code, name) in enumerate(codes)]
+    rows += [fill.Option(f"L7{n}.0", f"新的{n}", "x", None, False, "問題 1") for n in range(new)]
+    window, rng = fill.Chooser(tk_root, theme.Fonts(tk_root), rows, finer=Finer(Book())), random.Random(new)
+    seen = set()
+    for _ in range(60):
+        if rng.random() < 0.4:
+            k = rng.randrange(6)
+            if window._cell_words[k].winfo_manager():
+                window._cell_words[k].invoke()                              # 「再選細一點」或「改回」
+                while window._panel:
+                    window._panel[1].choose(1)
+        elif rng.random() < 0.6:
+            window._swap(rng.randrange(6))
+        else:
+            window._boxes[6 + rng.randrange(new)].invoke()
+        now = [row._replace(ticked=tick.get()) for row, tick in zip(window._rows, window._ticks, strict=True)]
+        after, out = [code for code, _name in codes], 0
+        for place, code in fill.plan([(code, "") for code, _name in codes], now):
+            after[place] = code
+            out += not now[place].ticked
+        cells = window._six.cells
+        assert _shown(window) == after
+        assert ("換掉" in window._enter.cget("text")) == bool(out) and (not out or f"換掉 {out} 個" in window._enter.cget("text"))
+        for k, (code, name) in enumerate(codes):
+            change = str(cells[k].change.cget("text"))
+            if now[k].ticked:
+                assert change == ""
+            elif after[k] == code:
+                assert (change, cells[k].name.cget("text")) == ("勾新的就換這格", name)
+            else:
+                assert change == f"取代\u00a0{name} {code}"
+            seen.add((now[k].ticked, bool(now[k].was), after[k] == code))
+    assert {(False, True, True), (False, True, False)} <= seen              # 兩種情形都真的遇到了
     window.close()
 
 

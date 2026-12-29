@@ -141,8 +141,8 @@ def want(key: str) -> None:
     with _lock:
         if key not in _wanted:
             _wanted.append(key)
-    if _downloader is not None and _downloader.boosted:
-        _downloader.start()                      # 都抓完、執行緒收工之後才發現有一張壞了
+    if _downloader is not None:
+        _downloader.again()                      # 都抓完、執行緒收工(或正要收工)的時候才發現有一張壞了
 
 
 # ── 存檔 ──
@@ -222,6 +222,7 @@ class Downloader:
         self._session = threading.local()
         self._threads: dict = {}                       # 第幾條 → 正在跑的執行緒
         self._life = threading.Lock()                  # 「要不要收工」和「要不要開新的」不能同時決定
+        self._asks = 0                                 # 又有圖要抓的次數:查「都抓完了嗎」的途中變了,就要重查
 
     # 控制
     def start(self) -> None:
@@ -233,12 +234,22 @@ class Downloader:
 
     def _leave(self, worker: int) -> bool:
         """這一條可以收工了嗎(可以就登記離開)。"""
+        with self._life:
+            asks = self._asks
         done = not missing()
         with self._life:
-            if self._stop.is_set() or done or not self._boosts:
+            if self._stop.is_set() or not self._boosts or (done and asks == self._asks):
                 self._threads.pop(worker, None)
                 return True
         return False
+
+    def again(self) -> None:
+        """又發現一張要抓的。"""
+        with self._life:
+            self._asks += 1
+            wanted = bool(self._boosts)
+        if wanted:
+            self.start()
 
     def stop(self) -> None:
         self._stop.set()
