@@ -253,8 +253,8 @@ elif which == "choose":
                        ("choose_none", old), ("choose_old", past), ("choose_old_open", past),
                        ("choose_finer", old + first + more + rest), ("choose_finer_deep", old + first + more + rest), ("choose_finer_done", old + first + more + rest)):
         c = Chooser(r, ui_theme.Fonts(r), some, engine,
-                    ("病歷裡的診斷都已經輸入了", "乾癬 L40.9") if name == "choose_none" else
-                    ("近三個月的診斷都已經輸入了", "皮膚炎 L30.9。較早的收在下面，點開可以選。") if name == "choose_old" else
+                    ("病歷裡的診斷都已經輸入了", "") if name == "choose_none" else
+                    ("近三個月的診斷都已經輸入了", "較早的收在下面，點開可以選。") if name == "choose_old" else
                     ("近三個月的病歷裡沒有找到診斷", "下面是較早的診斷，需要的再勾。") if name == "choose_old_open" else ("", ""), name == "choose_old_open", finer)
         if name.startswith("choose_finer"):
             links = [one for one in every(c.window) if str(one.cget("text") if one.winfo_class() == "Label" else "") == "再選細一點"]

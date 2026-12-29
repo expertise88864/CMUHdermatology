@@ -95,12 +95,12 @@ from cmuh_common.reg64_utils import (
 )
 from cmuh_common.single_instance import is_instance_open
 from cmuh_common import ui_theme as theme
-from cmuh_common.ui_layout import PAGE_WIDTH, Columns, ScrollArea, section
+from cmuh_common.ui_layout import PAGE_WIDTH, ScrollArea
 from cmuh_common.tk_stability import ThrottledExceptionLog as _ThrottledExceptionLog
 from main_window.today_sessions import TodaySessions
 from main_window.clinic_table import ClinicTable, RoomView, error_view, room_view, slot_name
 from main_window.place_finder import PlaceFinder
-from main_window.tool_card import ToolCard
+from main_window.tool_row import ToolRow, heading
 
 _RE_CLINIC_DOCTOR        = re.compile(r"醫師[：:]\s*(\S+)")
 _RE_CLINIC_CLOSED        = re.compile(r"\(已關診\)|（已關診）")
@@ -465,33 +465,37 @@ class ClinicTabMixin:
         fonts = theme.Fonts(tools_tab, self.ui_font_scale)
         PlaceFinder(area.body, fonts).pack(fill="x")
 
-        section(area.body, "開啟程式")
+        lower = tk.Frame(area.body, background=theme.SURFACE)
+        lower.pack(fill="x", pady=(fonts.px(30), 0))
+        lower.columnconfigure(0, weight=8, uniform="part")
+        lower.columnconfigure(1, weight=5, uniform="part")
+        programs, link = tk.Frame(lower, background=theme.SURFACE), tk.Frame(lower, background=theme.SURFACE)
+        programs.grid(row=0, column=0, sticky="new")
+        link.grid(row=0, column=1, sticky="new", padx=(fonts.px(48), 0))
+        heading(programs, fonts, "開啟程式")
         tray = "要設定時，在螢幕右下角的圖示按右鍵。"
-        columns = Columns(area.body, least=190, gap=16)
-        columns.pack(fill="x")
         for name, note, command, mutex, where in (
             ("診斷碼快查", "用病名、俗名或縮寫查 ICD-10、ICD-9。", self._launch_diagnosis_codes, DIAGNOSIS_MUTEX, ""),
             ("排班程式", "依規則排出每月值班與每日工作。", self._launch_scheduler_program, SCHEDULER_MUTEX, "已經開著，請從工作列叫出它的視窗。"),
             ("會診查詢", "定時查會診清單，寄信通知。", self._launch_consult_query_program, CONSULT_QUERY.single_instance_mutex, tray),
             ("打卡程式", "上下班自動打卡，也能預約值班。", self._launch_autoclock_program, AUTOCLOCK.single_instance_mutex, tray),
         ):
-            ToolCard(columns.add(), fonts, name, note, command, partial(is_instance_open, mutex), where).pack(fill="both", expand=True)
+            ToolRow(programs, fonts, name, note, command, partial(is_instance_open, mutex), where).pack(fill="x")
 
-        section(area.body, "縮網址")
-        form = ttk.Frame(area.body, style="Card.TFrame", padding=(fonts.px(22), fonts.px(16)))
-        form.pack(fill="x")
-        for column, weight in enumerate((3, 0, 2)):
-            form.columnconfigure(column, weight=weight)
+        heading(link, fonts, "縮網址")
+        form = ttk.Frame(link)
+        form.pack(fill="x", pady=(fonts.px(14), 0))
+        form.columnconfigure(0, weight=1)
         self.url_input_var, self.url_output_var = tk.StringVar(), tk.StringVar()
         self.url_entry = ttk.Entry(form, textvariable=self.url_input_var)
         self.url_entry.grid(row=0, column=0, sticky="ew")
         self.url_entry.bind('<Return>', lambda e: self._start_shorten_url())
         self.shorten_btn = ttk.Button(form, text="縮短並複製", command=self._start_shorten_url)
-        self.shorten_btn.grid(row=0, column=1, padx=fonts.px(12))
+        self.shorten_btn.grid(row=0, column=1, padx=(fonts.px(8), 0))
         self.url_output_entry = ttk.Entry(form, textvariable=self.url_output_var, state='readonly')
-        self.url_output_entry.grid(row=0, column=2, sticky="ew")
-        self.url_status_label = ttk.Label(form, text="左邊貼上長網址後按 Enter，短網址會出現在右邊並複製好。", style="Note.TLabel", padding=0)
-        self.url_status_label.grid(row=1, column=0, columnspan=3, sticky="w", pady=(fonts.px(8), 0))
+        self.url_output_entry.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(fonts.px(10), 0))
+        self.url_status_label = ttk.Label(form, text="貼上長網址後按 Enter，短網址會複製好。", style="Note.TLabel", padding=0)
+        self.url_status_label.grid(row=2, column=0, columnspan=2, sticky="w", pady=(fonts.px(8), 0))
         area.follow_wheel()
 
     def _create_clinic_tab(self, tab):

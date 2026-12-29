@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""戀愛遊戲圖檔:共用資料夾、閒置時背景下載(使用者 2026-12-16)。
+"""戀愛遊戲圖檔:共用資料夾、第一次打開遊戲時才下載(使用者 2026-12-29)。
 
 以前每張圖是一個 base64 的 .py,跟程式一起走線上更新:約 40 MB、佔更新量八成多,第一次更新很久;
 版本目錄又各留一份(最多三份)。現在:
   - 圖檔放 `<app>/assets/romance/<art|cg>/<名字>.webp`,所有版本共用一份;
   - 程式只帶索引 asset_index.INDEX(大小與 SHA256),更新清單(manifest)不含圖;
-  - 主程式啟動一陣子後,★電腦沒有人在用★時才在背景一張一張抓;開著遊戲或按「立即下載」時馬上抓;
+  - 沒有人玩的電腦不下載(約 28 MB)。遊戲視窗開著時才抓,畫面上有說明和進度條(ui.py);關掉就停,下次接著抓;
   - 沒抓到的圖,遊戲用原本「讀不到圖」的簡化畫面照常玩,抓到就換上;
   - 舊版已經下載過的圖(base64 的 .py)直接搬過來,不重新下載。
 只用標準庫 + requests;任何失敗都不影響其他功能。下載內容一定要通過 SHA256 才會存檔。
@@ -25,9 +25,7 @@ from .asset_index import INDEX
 
 URL = "https://raw.githubusercontent.com/expertise88864/CMUHdermatology/main/assets/romance/{key}.webp?v={sha}"
 TIMEOUT = (5, 20)
-IDLE_SECONDS = 60                    # 沒人碰鍵盤滑鼠多久才算閒置
-FIRST_DELAY = 180                    # 主程式啟動後先讓正事(門診、班表、更新)跑完
-WORKERS = 4                          # 開著遊戲或按了立即下載時同時抓幾張;閒置時只用 1 條
+WORKERS = 4                          # 同時抓幾張
 FAIL_LIMIT = 5                       # 連續失敗幾張就先休息(醫院防火牆、斷線)
 BACKOFF = 1800
 MIN_FREE = 200 * 1024 * 1024         # 磁碟剩不到這麼多就不抓
@@ -101,12 +99,23 @@ def names(kind: str) -> list:
     return sorted(k.split("/", 1)[1] for k in INDEX if k.startswith(kind + "/"))
 
 
+def _listed() -> set:
+    """資料夾裡看得到名字的圖。列一次就好,不必為了還沒下載的 394 張一張一張問(每次 25–50 毫秒,畫面會停)。"""
+    out = set()
+    for d in _dirs():
+        for kind in {k.split("/", 1)[0] for k in INDEX}:
+            try:
+                out.update(f"{kind}/{name[:-5]}" for name in os.listdir(os.path.join(d, kind)) if name.endswith(".webp"))
+            except OSError:
+                continue
+    return out
+
+
 def missing() -> list:
-    out = []
-    for k in INDEX:
-        if k in _have:
-            continue
-        if has(k):
+    left, out = [k for k in INDEX if k not in _have], []
+    listed = _listed() if left else set()
+    for k in left:
+        if k in listed and has(k):
             _have.add(k)
         else:
             out.append(k)
@@ -118,6 +127,12 @@ def progress() -> tuple:
     return len(INDEX) - len(missing()), len(INDEX)
 
 
+def amount() -> tuple:
+    """(已經有的位元組數, 全部位元組數)。"""
+    total = sum(size for size, _sha in INDEX.values())
+    return total - sum(INDEX[k][0] for k in missing()), total
+
+
 def want(key: str) -> None:
     if key not in INDEX:
         return
@@ -126,6 +141,8 @@ def want(key: str) -> None:
     with _lock:
         if key not in _wanted:
             _wanted.append(key)
+    if _downloader is not None and _downloader.boosted:
+        _downloader.start()                      # 都抓完、執行緒收工之後才發現有一張壞了
 
 
 # ── 存檔 ──
@@ -190,12 +207,9 @@ def _rank(key: str) -> int:
 
 
 class Downloader:
-    """daemon 執行緒:缺圖時在閒置的空檔抓;boost() 之後不等閒置。"""
+    """有人要(boost)才開執行緒抓缺的圖;沒有人要、或都抓完了,執行緒就結束。"""
 
-    def __init__(self, idle_seconds: Callable[[], Optional[float]], *, first_delay: float = FIRST_DELAY,
-                 fetch: Optional[Callable[[str], bytes]] = None) -> None:
-        self.idle_seconds = idle_seconds
-        self.first_delay = first_delay
+    def __init__(self, *, fetch: Optional[Callable[[str], bytes]] = None) -> None:
         self.fetch = fetch or self._http
         self.until_backoff = 0.0
         self._boosts: set = set()
@@ -206,30 +220,42 @@ class Downloader:
         self._migrated = threading.Event()
         self._fails = 0
         self._session = threading.local()
-        self._threads: list = []
+        self._threads: dict = {}                       # 第幾條 → 正在跑的執行緒
+        self._life = threading.Lock()                  # 「要不要收工」和「要不要開新的」不能同時決定
 
     # 控制
     def start(self) -> None:
-        if self._threads:
-            return
-        for i in range(WORKERS):
-            t = threading.Thread(target=self._run, args=(i,), name=f"romance-assets-{i}", daemon=True)
-            self._threads.append(t)
-            t.start()
+        with self._life:
+            for i in range(WORKERS):
+                if i not in self._threads:
+                    t = self._threads[i] = threading.Thread(target=self._run, args=(i,), name=f"romance-assets-{i}", daemon=True)
+                    t.start()
+
+    def _leave(self, worker: int) -> bool:
+        """這一條可以收工了嗎(可以就登記離開)。"""
+        done = not missing()
+        with self._life:
+            if self._stop.is_set() or done or not self._boosts:
+                self._threads.pop(worker, None)
+                return True
+        return False
 
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
 
     def boost(self, who: str, on: bool = True) -> None:
-        """who(遊戲視窗、按鈕)要馬上抓 / 不用了。重新要求時,連線失敗的休息時間也取消。"""
+        """who(遊戲視窗)要抓 / 不用了。重新要求時,連線失敗的休息時間也取消。"""
         if on:
-            self._boosts.add(who)
+            with self._life:
+                self._boosts.add(who)
             self._fails, self.until_backoff = 0, 0.0
             with _lock:
                 self._defer.clear()
+            self.start()
         else:
-            self._boosts.discard(who)
+            with self._life:
+                self._boosts.discard(who)
         self._wake.set()
 
     @property
@@ -257,16 +283,6 @@ class Downloader:
         if not self._stop.is_set():
             self._wake.clear()
 
-    def _may_run(self, worker: int) -> bool:
-        if self.resting:
-            return False
-        if self._boosts:
-            return True
-        if worker:
-            return False
-        idle = self.idle_seconds()
-        return idle is not None and idle >= IDLE_SECONDS
-
     def _next(self) -> Optional[str]:
         with _lock:
             now = time.monotonic()
@@ -281,10 +297,7 @@ class Downloader:
             return key
 
     def _run(self, worker: int) -> None:
-        end = time.monotonic() + self.first_delay
-        while not self._stop.is_set() and not self._boosts and time.monotonic() < end:
-            self._stop.wait(min(1.0, max(0.01, end - time.monotonic())))
-        if worker == 0 and not self._stop.is_set():
+        if worker == 0 and not self._migrated.is_set():
             try:
                 migrate_legacy()
             except Exception:  # noqa: BLE001
@@ -292,15 +305,12 @@ class Downloader:
             self._migrated.set()
         while not self._stop.is_set() and not self._migrated.wait(1.0):   # 先搬舊圖,免得重抓已經有的
             pass
-        while not self._stop.is_set():
+        while not self._leave(worker):
             try:
-                if not self._may_run(worker):
+                if self.resting or not self.step():
                     self._pause(5)
-                    continue
-                if not self.step():
-                    self._pause(5 if missing() else 60)
-            except Exception:  # noqa: BLE001 — 背景下載不可以影響主程式
-                logging.debug("[遊戲圖片] 背景下載例外", exc_info=True)
+            except Exception:  # noqa: BLE001 — 下載不可以影響主程式
+                logging.debug("[遊戲圖片] 下載例外", exc_info=True)
                 self._pause(60)
 
     def step(self) -> bool:
@@ -346,14 +356,9 @@ class Downloader:
 _downloader: Optional[Downloader] = None
 
 
-def start_background(idle_seconds: Callable[[], Optional[float]], *, first_delay: float = FIRST_DELAY) -> Downloader:
-    """主程式啟動時呼叫一次;重複呼叫回同一個。"""
+def downloader() -> Downloader:
+    """整個程式共用一個;還沒有人 boost 之前什麼都不做。"""
     global _downloader
     if _downloader is None:
-        _downloader = Downloader(idle_seconds, first_delay=first_delay)
-        _downloader.start()
-    return _downloader
-
-
-def downloader() -> Optional[Downloader]:
+        _downloader = Downloader()
     return _downloader

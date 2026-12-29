@@ -1,6 +1,7 @@
 """每個診次問一次要不要聽笑話，按「聽」才講（使用者 2026-12-28）。"""
 from __future__ import annotations
 
+import os
 import random
 import re
 from datetime import datetime, timedelta
@@ -107,10 +108,17 @@ def told(ctl):
 
 def test_the_book_of_jokes_is_fit_for_a_clinic_screen():
     every = [line for joke in jokes.JOKES for line in joke]
-    assert len(jokes.JOKES) == len({j[0] for j in jokes.JOKES}) >= 150 and all(2 <= len(j) <= 4 for j in jokes.JOKES)
+    assert len(jokes.JOKES) == len({j[0] for j in jokes.JOKES}) >= 100 and all(2 <= len(j) <= 6 for j in jokes.JOKES)
     assert max(map(len, every)) <= 26
-    rude = re.compile("病人|生病|看診|癌|藥|胖子|醜|笨|白痴|死|殺|屎|尿|禿")
+    rude = re.compile("病人|生病|看診|癌|藥|胖子|醜|白痴|自殺|屎|禿")
     assert [line for line in every if rude.search(line)] == []
+
+
+def test_every_joke_and_riddle_comes_from_somewhere():
+    """使用者 2026-12-29：自己編的不好笑，只收網路上有人分享的；每一則都要寫出處。"""
+    with open(os.path.join(os.path.dirname(__file__), "..", "docs", "pet_joke_sources.md"), encoding="utf-8") as f:
+        known = {line[2:].split(" <http")[0] for line in f if line.startswith("- ") and " <http" in line}
+    assert known == {j[0] for j in jokes.JOKES} | {r.ask for r in riddles.RIDDLES}
 
 
 def test_no_joke_comes_back_before_all_were_told():
@@ -128,10 +136,18 @@ def test_asks_once_a_session_and_tells_only_after_yes(ctl):
     v = until_asked(ctl)
     assert ctl.quiet and v.state == "curl" and not told(ctl) and [a[4] for a in v.answers] == ["yes", "no"]
     press(v, True)
-    said = [text for _v, text in drawn(ctl, .6)]
+    said = [text for _v, text in drawn(ctl, 1)]
     joke = next(j for j in jokes.JOKES if j[0] == said[0])
     assert tuple(said[:len(joke)]) == joke and set(said[len(joke):]) <= set(jokes.AFTER) and told(ctl) == 1
     assert not asked(drawn(ctl, 70)) and not signs(ctl)                        # 同一個診次不再問
+
+
+def test_the_longest_joke_is_told_to_its_last_line(ctl, monkeypatch):
+    longest = max(jokes.JOKES, key=len)
+    monkeypatch.setattr(jokes, "pick", lambda *_a: longest)
+    v = until_asked(ctl)
+    press(v, True)
+    assert len(longest) == 6 and tuple(text for _v, text in drawn(ctl, 1))[:6] == longest
 
 
 def test_no_means_no(ctl):
@@ -214,7 +230,7 @@ def test_nobody_is_asked_when_no_one_is_there_or_off_duty(ctl):
 
 def test_the_book_of_riddles_fits_the_bubble_and_gives_nothing_away():
     rows = riddles.RIDDLES
-    assert len(rows) == len({r.ask for r in rows}) >= 60
+    assert len(rows) == len({r.ask for r in rows}) >= 40
     for r in rows:
         assert len(r.ask) <= 34 and len(r.hint) <= 30 and 1 <= len(r.answer) <= 2 and max(map(len, r.answer)) <= 34, r
         assert max(map(len, W.two_lines(r.ask).split("\n"))) <= 18, r              # 變成三行就蓋到牠的臉

@@ -208,10 +208,10 @@ def test_every_western_department_is_open() -> None:
         assert department.may_tick(department.follow(name))
 
 
-def test_everything_entered_already_is_said_for_every_department(reader: Reader, book: Book) -> None:
+def test_everything_entered_already_is_said_for_every_department(reader: Reader) -> None:
     from types import SimpleNamespace
     chart = SimpleNamespace(texts=("", "", "1. Chest pain"), codes=[("R07.9", "")])
-    title, _words = fill.DiagnosisFillMixin._nothing_new(chart, reader, book, ticked=("通用", "急診"))
+    title, _words = fill.DiagnosisFillMixin._nothing_new(chart, reader, ticked=("通用", "急診"))
     assert title == "病歷裡的診斷都已經輸入了"
-    title, words = fill.DiagnosisFillMixin._nothing_new(SimpleNamespace(texts=("", "", "."), codes=[]), reader, book, ticked=("通用", "急診"))
+    title, words = fill.DiagnosisFillMixin._nothing_new(SimpleNamespace(texts=("", "", "."), codes=[]), reader, ticked=("通用", "急診"))
     assert title == "病歷裡沒有找到診斷" and "皮膚科" not in words

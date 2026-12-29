@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""戀愛遊戲圖檔:不進線上更新、所有版本共用一份、閒置時背景下載(使用者 2026-12-16)。"""
+"""戀愛遊戲圖檔:不進線上更新、所有版本共用一份、第一次打開遊戲才下載(使用者 2026-12-29)。"""
 import base64
 import hashlib
 import importlib.util
@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 
@@ -163,37 +164,44 @@ def no_migrate(monkeypatch):
     monkeypatch.setattr(assets, "migrate_legacy", lambda: 0)
 
 
-def test_downloads_only_while_nobody_is_using_the_computer(store, no_migrate):
-    idle, got = [0.0], []
-    d = assets.Downloader(lambda: idle[0], first_delay=0, fetch=lambda k: got.append(k) or store[k])
-    d._pause = lambda s: time.sleep(0.01)
-    d.start()
-    try:
-        time.sleep(0.15)
-        assert got == []                                           # 有人在用:一張都不抓
-        idle[0] = None
-        time.sleep(0.05)
-        assert got == []                                           # 查不到閒置時間:當作有人在用
-        idle[0] = assets.IDLE_SECONDS + 1
-        assert _wait(lambda: not assets.missing())
-        assert sorted(got) == sorted(store) and got[-1] == "cg/gu1_x"     # 每張抓一次;舊故事的最後
-    finally:
-        d.stop()
+def test_nothing_is_downloaded_until_somebody_opens_the_game(store, no_migrate, monkeypatch):
+    """使用者 2026-12-29：沒有人玩的電腦不要下載；打開才抓，關掉就停，下次接著抓。"""
+    got, gate = [], threading.Event()
 
-
-def test_open_game_window_downloads_at_once_and_wanted_first(store, no_migrate):
-    got = []
-    d = assets.Downloader(lambda: 0.0, first_delay=999, fetch=lambda k: got.append(k) or store[k])
+    def fetch(k):
+        got.append(k)
+        gate.wait(5)
+        return store[k]
+    monkeypatch.setattr(assets, "WORKERS", 1)
+    d = assets.Downloader(fetch=fetch)
     assets.want("cg/gu1_x")
-    assert d.step() and got == ["cg/gu1_x"]                        # 畫面正要用的先抓
-    d.start()
-    try:
-        d.boost("window")
-        assert _wait(lambda: not assets.missing())
-        d.boost("window", False)
-        assert not d.boosted
-    finally:
-        d.stop()
+    time.sleep(0.05)
+    assert got == [] and not d._threads                            # 只是缺圖：什麼都不做
+    d.boost("window")
+    assert _wait(lambda: got == ["cg/gu1_x"])                      # 畫面正要用的先抓
+    d.boost("window", False)
+    gate.set()
+    assert _wait(lambda: not d._threads) and got == ["cg/gu1_x"]   # 手上這張抓完就收工
+    d.boost("window")
+    assert _wait(lambda: not assets.missing() and not d._threads)  # 再打開：接著抓，抓完收工
+    assert sorted(got) == sorted(store)
+
+
+def test_a_broken_picture_is_fetched_again_after_all_were_done(store, no_migrate, monkeypatch):
+    d = assets.Downloader(fetch=lambda k: store[k])
+    monkeypatch.setattr(assets, "_downloader", d)
+    d.boost("window")
+    assert _wait(lambda: not assets.missing() and not d._threads)
+    with open(assets._file("cg/s2_a"), "r+b") as f:
+        f.write(b"X")
+    assert assets.load("cg/s2_a") is None
+    assert _wait(lambda: assets.load("cg/s2_a") == store["cg/s2_a"])
+    d.stop()
+
+
+def test_the_main_program_does_not_download_pictures():
+    with open(os.path.join(ROOT, "src", "main.py"), encoding="utf-8") as f:
+        assert "romance" not in f.read()
 
 
 def test_one_unavailable_picture_does_not_block_the_rest(store, no_migrate):
@@ -202,41 +210,56 @@ def test_one_unavailable_picture_does_not_block_the_rest(store, no_migrate):
         if k == "cg/bg_room":
             raise OSError("404")
         return store[k]
-    d = assets.Downloader(lambda: 999.0, first_delay=0, fetch=fetch)
+    d = assets.Downloader(fetch=fetch)
     assets.want("cg/bg_room")
     results = [d.step() for _ in range(4)]
     assert results == [False, True, True, True] and assets.missing() == ["cg/bg_room"]
     assert not d.resting and d.stuck and not d.step()              # 剩下這張晚點再試
-    d.boost("button")
+    d._defer.clear()
     assert not d.stuck and d._next() == "cg/bg_room"
 
 
 def test_bad_network_rests_and_opening_the_game_retries(store, monkeypatch):
     def fail(_k):
         raise OSError("no route")
-    d = assets.Downloader(lambda: 999.0, first_delay=0, fetch=fail)
+    d = assets.Downloader(fetch=fail)
+    monkeypatch.setattr(d, "start", lambda: None)
     monkeypatch.setattr(assets, "FAIL_LIMIT", len(store))          # 只有 4 張圖可以試
     for _ in range(assets.FAIL_LIMIT):
         assert not d.step()
-    assert d.resting and not d._may_run(0)
+    assert d.resting
     d.boost("window")
-    assert not d.resting and d._may_run(0)
+    assert not d.resting and d.boosted
     d.fetch = lambda _k: b"<html>blocked</html>"                   # 防火牆的攔截頁:不存檔
     assert not d.step() and assets.progress()[0] == 0
     assert not [f for _r, _d, fs in os.walk(assets.store_dir()) for f in fs]
 
 
 # ── 畫面 ──
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """測試裡的視窗不可以真的上網抓圖。"""
+    def nothing(_self, key):
+        raise OSError("tests do not download")
+    monkeypatch.setattr(assets.Downloader, "_http", nothing)
+    monkeypatch.setattr(assets, "_downloader", None)
+    yield
+    if assets._downloader is not None:
+        assets._downloader.stop()
+
+
 def test_window_shows_progress_and_swaps_the_picture_in(tk_root, tmp_path, monkeypatch):
     from cmuh_common.romance import engine, ui
     real_has, real_load, hidden = assets.has, assets.load, set(assets.INDEX)
     monkeypatch.setattr(assets, "_have", set())
     monkeypatch.setattr(assets, "has", lambda k: k not in hidden and real_has(k))
     monkeypatch.setattr(assets, "load", lambda k: assets.want(k) if k in hidden else real_load(k))
+    monkeypatch.setattr(assets.Downloader, "start", lambda _self: None)
     w = ui.RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
     try:
-        assert "圖片下載中 0／394" in w._foot_text.cget("text")
         w._start(engine.Story(engine.Profile(name="測試", me="f", li="m", route="bai")))
+        w._watch_assets()
+        assert "圖片下載中 0%（0／394 張）" in w._foot_text.cget("text")
         s = w.story
         ci, pi = next((c, p) for c, ch in enumerate(s.mod.CHAPTERS) for p, n in enumerate(ch)
                       if n[0] in ("n", "s") and isinstance(n[-1], dict) and n[-1].get("cg"))
@@ -310,7 +333,8 @@ def test_esc_after_a_partial_arrival_stops_the_fast_download(tk_root, tmp_path, 
     """外審第 2 輪:只到了一張就按 Esc,不可以留下沒取消的計時器再去催下載。"""
     hidden = _hide_all(monkeypatch)
     w = _say_window(tk_root, tmp_path)
-    job = assets.Downloader(lambda: 0.0)                           # 沒有 start:只看有沒有被催
+    job = assets.Downloader()
+    monkeypatch.setattr(job, "start", lambda: None)                # 只看有沒有被催
     monkeypatch.setattr(assets, "_downloader", job)
     live = {}
     real_after, real_cancel = w.win.after, w.win.after_cancel
@@ -358,18 +382,108 @@ def test_background_and_portrait_arrive_after_moving_on(tk_root, tmp_path, monke
         w.close()
 
 
-def test_leisure_tab_shows_the_row_only_while_pictures_are_missing(tk_root, monkeypatch):
-    from tkinter import ttk
+def _words(w):
+    return " ".join(w.cv.itemcget(i, "text") for i in w.cv.find_all() if w.cv.type(i) == "text")
 
+
+def _bar(w):
+    x1, _y1, x2, _y2 = w.cv.coords("bar")
+    return round((x2 - x1) / w.k)
+
+
+def test_first_opening_shows_what_is_happening_and_how_far(tk_root, tmp_path, monkeypatch):
+    """使用者 2026-12-29：要有提示和進度條，讓人清楚知道狀況。"""
+    from cmuh_common.romance import ui
+    hidden = _hide_all(monkeypatch)
+    monkeypatch.setattr(assets.Downloader, "start", lambda _self: None)
+    clock = [100.0]
+    monkeypatch.setattr(ui.time, "monotonic", lambda: clock[0])
+    w = ui.RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        assert "第一次打開，先下載遊戲圖片" in _words(w) and "0.0／" in _words(w) and "0%" in _words(w) and "正在連線" in _words(w)
+        assert "關掉視窗會暫停" in _words(w) and assets.downloader().boosted and _bar(w) == 0
+        for key in sorted(hidden)[:197]:
+            hidden.discard(key)
+        clock[0] += 5
+        w._watch_assets()
+        have, total = assets.amount()
+        assert f"{have * 100 // total}%" in _words(w) and "大約還要" in _words(w)
+        assert abs(_bar(w) - (ui.W - 2 * ui.BAR_X) * have / total) <= 1
+        hidden.clear()
+        w._watch_assets()                                          # 到齊：自己進主畫面
+        assert w._loading is None and "十五位同事" in _words(w) and w._asset_job is None
+        assert w._foot_text.cget("text") == ui.FOOT_HELP
+    finally:
+        w.close()
+
+
+def test_play_first_try_again_and_pause(tk_root, tmp_path, monkeypatch):
+    from cmuh_common.romance import ui
+    _hide_all(monkeypatch)
+    monkeypatch.setattr(assets.Downloader, "start", lambda _self: None)
+    w = ui.RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    job = assets.downloader()
+    try:
+        w.hide()
+        assert not job.boosted                                     # Esc：暫停
+        w.present()
+        assert job.boosted and w._loading is not None
+        job.until_backoff = assets.time.monotonic() + 99
+        w._watch_assets()
+        assert "暫時抓不到" in _words(w) and "已停止" in _words(w)
+        w._buttons[0][4]()                                         # 再試一次
+        assert not job.resting and "只要下載一次" in _words(w)
+        w._buttons[0][4]()                                         # 先玩
+        assert w._loading is None and "十五位同事" in _words(w) and job.boosted
+        assert "圖片下載中" in w._foot_text.cget("text")
+    finally:
+        w.close()
+
+
+def test_continuing_a_story_waits_for_the_pictures_first(tk_root, tmp_path, monkeypatch):
+    from cmuh_common.romance import ui
+    hidden = _hide_all(monkeypatch)
+    monkeypatch.setattr(assets.Downloader, "start", lambda _self: None)
+    w = ui.RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    opened = []
+    monkeypatch.setattr(w, "open_slot", lambda n: (opened.append(n), w._reset_screen()))
+    try:
+        w.switch_to("romance:3")
+        assert opened == [] and w._loading is not None
+        hidden.clear()
+        w._watch_assets()
+        assert opened == [3]
+    finally:
+        w.close()
+
+
+def test_a_few_new_pictures_do_not_hold_the_game_up(tk_root, tmp_path, monkeypatch):
+    from cmuh_common.romance import ui
+    hidden = _hide_all(monkeypatch)
+    for key in sorted(hidden)[5:]:
+        hidden.discard(key)
+    monkeypatch.setattr(assets.Downloader, "start", lambda _self: None)
+    w = ui.RomanceWindow(tk_root, save_path=str(tmp_path / "romance_save.json"))
+    try:
+        assert w._loading is None and "圖片下載中 99%" in w._foot_text.cget("text")
+    finally:
+        w.close()
+
+
+def test_asking_what_is_missing_does_not_open_hundreds_of_files(store, monkeypatch):
+    """還沒下載的電腦：只列資料夾，不一張一張問；下載到一半的也算得對。"""
+    asked = []
+    real = assets.has
+    monkeypatch.setattr(assets, "has", lambda k: asked.append(k) or real(k))
+    assert len(assets.missing()) == 4 and asked == []
+    assert assets._store("cg/s2_a", store["cg/s2_a"]) is not False
+    assets._have.clear()
+    assert sorted(assets.missing()) == sorted(set(store) - {"cg/s2_a"}) and asked == ["cg/s2_a"]
+
+
+def test_leisure_page_says_beforehand_that_there_is_a_download(monkeypatch):
     from cmuh_common import leisure_tab
-
-    def texts(f):
-        return [str(c.cget("text")) for r in f.winfo_children() for c in r.winfo_children()]
-    full = ttk.Frame(tk_root)
-    leisure_tab._pictures_row(full)
-    assert texts(full) == []
-    monkeypatch.setattr(assets, "missing", lambda: ["cg/bai_night"])
-    frame = ttk.Frame(tk_root)
-    leisure_tab._pictures_row(frame)
-    assert "立即下載圖片" in texts(frame) and any("393／394" in t and "閒置" in t for t in texts(frame))
-    frame.destroy()
+    assert leisure_tab._to_download() == 0
+    monkeypatch.setattr(assets, "_have", set())
+    monkeypatch.setattr(assets, "has", lambda _k: False)
+    assert leisure_tab._to_download() in range(20, 40)

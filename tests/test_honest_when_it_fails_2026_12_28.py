@@ -224,7 +224,7 @@ def test_a_finer_code_chosen_by_keyboard_stays(chooser, monkeypatch):
     def links(widget):
         return ([widget] if isinstance(widget, Link) else []) + [one for child in widget.winfo_children() for one in links(child)]
 
-    links(chooser.window)[0].invoke()
+    next(one for one in links(chooser.window) if one not in [cell.press for cell in chooser._six.cells]).invoke()
     chooser._entered(object())                              # 還沒選是哪一種：不帶入
     assert chooser.answer is None and not chooser.closed.is_set() and chooser._panel
     chooser._panel[1].choose(1)

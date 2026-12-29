@@ -41,7 +41,7 @@
 | 門診動態分頁：抓燈號、更新迴圈 | `main_window/clinic_tab.py`；看診／關診判斷 `clinic_state.py`、歷史統計 `clinic_history.py`、存檔 `clinic_store.py` |
 | 門診月曆（總覽，含上方的週次按鈕 `week_choice.py`）的資料與止掛提醒 | `main_window/calendar_grid.py` |
 | 門診動態的表格 | `main_window/clinic_table.py` |
-| 小工具頁：程式卡片、院內地點查詢 | `main_window/tool_card.py`、`place_finder.py`、`floor_chart.py`（各棟樓層圖）；查詢與護理站縮寫在 `floor_guide.py`（`WARDS` 是人工補的位置，`UNPLACED` 是還不知道位置的），樓層資料由 `tools/floor_guide/build.py` 從醫院網頁產生 |
+| 小工具頁：程式清單、院內地點查詢 | `main_window/tool_row.py`、`place_finder.py`、`floor_chart.py`（各棟樓層圖）；查詢與護理站縮寫在 `floor_guide.py`（`WARDS` 是人工補的位置，`UNPLACED` 是還不知道位置的），樓層資料由 `tools/floor_guide/build.py` 從醫院網頁產生 |
 | 接駁車頁與左側欄的下一班 | 畫面 `main_window/shuttle_page.py`、路線圖 `shuttle_map.py`、圖片 `shuttle_art.py`；時刻表與推算 `shuttle.py` |
 | 門診月曆的畫面與滑鼠指到就亮起來 | `main_window/calendar_view.py` |
 | 點醫師後列出十週門診 | `main_window/doctor_panel.py` |
@@ -49,7 +49,7 @@
 | 今天哪一診還在看、哪一診看完了（總覽用） | `main_window/today_sessions.py`；由 `clinic_tab.py` 記錄 |
 | 額滿後仍顯示最後一次讀到的人數 | `main_window/last_counts.py` |
 | 主視窗外框：頁首、分頁切換、捷徑、資料時間 | `main_window/shell.py` |
-| 左側選單、值班、打卡燈號 | `main_window/sidebar.py` |
+| 左側選單、值班、打卡燈號 | `main_window/sidebar.py`；選單圖示和標誌在 `page_art.py`（自己畫，不用系統圖示字型） |
 | 左下角的熱鍵狀態文字 | `main_window/hotkey_status.py` |
 | 共用的顏色、字型、依螢幕大小放大（改畫面先看這裡；預覽工具在 `tools/ui_preview/`） | `cmuh_common/ui_theme.py` |
 | 共用的按鈕、輸入框、開關、捲軸樣式 | `cmuh_common/ui_widgets.py` |
@@ -59,7 +59,7 @@
 | 設定分頁：分類、欄位、未儲存提示 | `main_window/settings_page.py` |
 | 設定分頁：存檔、還原預設、醫師名單 | `main_window/settings_tab.py`；讀檔 `app_settings.py`、預設值 `settings_defaults.py` |
 | 診間浮動小視窗 | 顯示哪些診間 `main_window/clinic_widget.py`；畫面 `floating_clinic.py` |
-| 「帶入診斷碼」（F6、F7 上的按鈕） | 流程與勾選視窗 `main_window/diagnosis_fill.py`，視窗裡的搜尋 `diagnosis_search.py`；從病歷找診斷 `dxcodes/notes.py`；讀寫 HIS 診斷欄 `his_diagnosis.py` |
+| 「帶入診斷碼」（F6、F7 上的按鈕） | 流程與勾選視窗 `main_window/diagnosis_fill.py`，右邊的六格 `diagnosis_cells.py`，視窗裡的搜尋 `diagnosis_search.py`；從病歷找診斷 `dxcodes/notes.py`；讀寫 HIS 診斷欄 `his_diagnosis.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
 | 止掛人數門檻 | `threshold_policy.py` |
 | 設定頁「止掛提醒」：加入醫師、各診人數、收件人 | `main_window/alert_settings.py`；規則和舊設定的沿用在 `threshold_policy.py` 的 `alert_doctors` |

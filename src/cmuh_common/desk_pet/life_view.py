@@ -700,7 +700,7 @@ class LifeMixin:
         v.bubble_t, v.telling = 0.0, True
         v._draw_bubble(None)
         for n, line in enumerate(rows):
-            v.say(line, jokes.secs(line, n == len(rows) - 1))
+            v.bubbles.append((line, jokes.secs(line, n == len(rows) - 1)))      # 不用 say：它最多排四句，笑點會不見
         if not self._note_from(v) and self.rng.random() < .4:
             v.say(self.rng.choice(after), 2.4)
         self.mark()

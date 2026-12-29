@@ -41,9 +41,9 @@ def override():
 
 
 @pytest.mark.parametrize("version, want", [
-    ("1151020", OLD), ("1151103", OLD), ("1151117", NEW), ("1151209", NEW),
-    ("1151110", OLD), ("1151201", NEW), ("1151215", NEW),   # 沒登記:沿用較舊中最近的
-    ("1150101", NEW), (None, NEW), ("", NEW),  # 更舊/讀不到:這台的校正版本(2026-12-10 起 1151209)
+    ("1151020", OLD), ("1151103", OLD), ("1151117", NEW), ("1151209", NEW), ("1151217", NEW),
+    ("1151110", OLD), ("1151201", NEW), ("1151215", NEW), ("1151230", NEW),   # 沒登記:沿用較舊中最近的
+    ("1150101", NEW), (None, NEW), ("", NEW),  # 更舊/讀不到:這台的校正版本(2026-12-29 起 1151217)
 ])
 def test_ids_for_version(version, want):
     assert hc.menu_ids_for(version) == want
@@ -72,7 +72,7 @@ def test_unreadable_title_uses_the_last_sample(monkeypatch, title):
     assert his_audit._his_menu_id("MENU_ID_FINISH_NO_PRINT", 1) == 0
 
 
-@pytest.mark.parametrize("version, sent", [("1151020", 278), ("1151117", 279), ("1151209", 279)])
+@pytest.mark.parametrize("version, sent", [("1151020", 278), ("1151117", 279), ("1151209", 279), ("1151217", 279)])
 def test_f11_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
     monkeypatch.setattr(his_audit, "_his_title_of", lambda _h: TITLE.format(version))
@@ -84,7 +84,7 @@ def test_f11_sends_the_id_of_this_his(monkeypatch, version, sent):
     assert got == [sent]
 
 
-@pytest.mark.parametrize("version, sent", [("1151020", 220), ("1151117", 221), ("1151209", 221)])
+@pytest.mark.parametrize("version, sent", [("1151020", 220), ("1151117", 221), ("1151209", 221), ("1151217", 221)])
 def test_f1_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
     patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 1)
@@ -100,7 +100,7 @@ def test_f1_sends_the_id_of_this_his(monkeypatch, version, sent):
     assert got == [sent]
 
 
-@pytest.mark.parametrize("version, sent", [("1151020", 672), ("1151117", 673), ("1151209", 673)])
+@pytest.mark.parametrize("version, sent", [("1151020", 672), ("1151117", 673), ("1151209", 673), ("1151217", 673)])
 def test_f9_sends_the_id_of_this_his(monkeypatch, version, sent):
     got = []
     patch_his(monkeypatch, main, "_find_hospital_main_window", lambda: 1)
@@ -114,7 +114,7 @@ def test_f9_sends_the_id_of_this_his(monkeypatch, version, sent):
 
 
 @pytest.mark.parametrize("version, status", [
-    ("1151020", cc.STATUS_OK), ("1151117", cc.STATUS_OK), ("1151209", cc.STATUS_OK),
+    ("1151020", cc.STATUS_OK), ("1151117", cc.STATUS_OK), ("1151209", cc.STATUS_OK), ("1151217", cc.STATUS_OK),
     ("1151201", cc.STATUS_DRIFT)])
 def test_registered_versions_are_not_drift(monkeypatch, version, status):
     for base in ("1151020", "1151117"):
@@ -136,7 +136,7 @@ def test_an_override_bound_to_one_version_leaves_the_others(override):
 
 
 def test_an_unreadable_version_uses_the_machine_calibration(override):
-    m = override({"his_version": "1151209", "MENU_ID_同意書": 680})
+    m = override({"his_version": "1151217", "MENU_ID_同意書": 680})
     assert m.menu_ids_for(None)["MENU_ID_同意書"] == 680
     assert m.menu_ids_for("1151103") == OLD, "讀得到的版本仍以實際版本比對綁定"
     m = override({"CALIBRATED_VERSION": "1151020"})

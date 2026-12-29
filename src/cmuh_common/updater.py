@@ -1796,12 +1796,12 @@ def _ignore_for_copy(directory: str, entries: list) -> set:
 
 
 def _keep_game_pictures() -> None:
-    """不再複製舊圖片之前,先把它們搬到共用資料夾(已經下載過的不必重抓)。失敗就算了:會在背景重新下載。"""
+    """不再複製舊圖片之前,先把它們搬到共用資料夾(已經下載過的不必重抓)。失敗就算了:下次打開遊戲會重新下載。"""
     try:
         from cmuh_common.romance import assets
         assets.migrate_legacy()
     except Exception:                                   # noqa: BLE001
-        logging.debug("[更新] 搬遊戲圖片失敗(之後會在背景重新下載)", exc_info=True)
+        logging.debug("[更新] 搬遊戲圖片失敗(下次打開遊戲會重新下載)", exc_info=True)
 
 
 def _install_versioned_src(app_dir: str, version: str, src_writes: list,

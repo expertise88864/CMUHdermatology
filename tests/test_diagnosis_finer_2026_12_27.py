@@ -70,7 +70,7 @@ def _window(root: tk.Tk, finer: Finer, *rows: fill.Option) -> tuple[fill.Chooser
     def every(widget: tk.Misc) -> list[tk.Misc]:
         return [widget, *(one for child in widget.winfo_children() for one in every(child))]
 
-    return window, [one for one in every(window.window) if isinstance(one, Link)]
+    return window, [one for one in every(window.window) if isinstance(one, Link) and one not in [cell.press for cell in window._six.cells]]
 
 
 ECZEMA = fill.Option("L30.9", "皮膚炎", "eczema", None, False, "問題 1", "2026/12/20")
@@ -152,8 +152,8 @@ def test_codes_without_dots_reach_the_chooser(book: Book) -> None:
     assert fill.DiagnosisFillMixin._decide(program, chart, reading, ("", ""), False) == []
     assert [(row.code, bool(row.name)) for row in shown] == [("L30.9", True), ("L40.0", True), ("6929", False), ("Z99", False)]
     assert dotted("Z99") == "Z99"
-    title, words = fill.DiagnosisFillMixin._nothing_new(chart, reader, book)
-    assert title == "病歷裡的診斷都已經輸入了" and "皮膚炎 L30.9" in words
+    title, _words = fill.DiagnosisFillMixin._nothing_new(chart, reader)
+    assert title == "病歷裡的診斷都已經輸入了"
 
 
 def test_an_existing_diagnosis_that_has_room_is_never_unticked(tk_root: tk.Tk, finer: Finer) -> None:
@@ -190,7 +190,7 @@ def test_every_choice_has_a_name(finer: Finer, book: Book) -> None:
 def test_enter_on_cancel_cancels(tk_root: tk.Tk, finer: Finer, monkeypatch: pytest.MonkeyPatch) -> None:
     for word, answered in (("取消", False), ("帶入", True)):
         window, _links = _window(tk_root, finer, ECZEMA._replace(ticked=True))
-        buttons = {str(one.cget("text")): one for one in window._enter.master.winfo_children()}
+        buttons = {str(one.cget("text"))[:2]: one for one in window._enter.master.winfo_children()}
         monkeypatch.setattr(window.window, "focus_get", lambda at=buttons[word]: at)
         window._entered(buttons["取消"])
         assert window.closed.is_set() and (window.answer is not None) is answered

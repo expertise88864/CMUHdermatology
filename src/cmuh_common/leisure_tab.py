@@ -144,7 +144,6 @@ class LeisurePage(ScrollArea):
         self._more.pack(anchor="w")
         self._more_grid = _TileGrid(more, fonts.px(172), fonts.px(12))      # 打開才放遊戲進去
         self._toggle_more(False)
-        _pictures_row(self._rest)
         self._next_picture()
 
     def _fill_grid(self, grid: _TileGrid, group: tuple[str, ...]) -> None:
@@ -221,6 +220,7 @@ class LeisurePage(ScrollArea):
         history = game_records.daily_history(get_conf_path)
         daily = [(game_id, name, history[game_id].get(today, 0.0), slot in halfway) for game_id, (name, slot) in daily_plan.cards(now.date()).items()]
         records, wins = game_records.short(get_conf_path), game_records.wins(get_conf_path)
+        records.update({"romance": f"第一次打開要下載 {size} MB"} if (size := _to_download()) else {})
         seen = resume, daily, records, halfway, history, wins, today
         if seen == self._seen:
             return
@@ -333,6 +333,13 @@ def _gains(game_id: str) -> tuple[str, str]:
     return "", ""
 
 
+def _to_download() -> int:
+    """戀愛遊戲的圖一張都還沒下載時，要下載多少 MB（下載過就是 0）。"""
+    from .romance import assets
+    have, total = assets.amount()
+    return 0 if have else round(total / 1048576)
+
+
 def _clear(frame: ttk.Frame) -> None:
     for child in frame.winfo_children():
         child.destroy()
@@ -430,49 +437,3 @@ class _TileGrid(ttk.Frame):
                       padx=(self._gap * place // across, self._gap * (across - 1 - place) // across))
         for n in range(6):
             self.columnconfigure(n, weight=int(n < across), uniform="tiles" if n < across else "")
-
-
-def _pictures_row(page: ttk.Frame) -> None:
-    """遊戲圖片的下載狀況(romance/assets.py:閒置時背景下載)與「立即下載」。全部到齊就收起這一列。"""
-    from .romance import assets
-    if not assets.missing():
-        return
-    row = ttk.Frame(page)
-    row.pack(fill="x", pady=(8, 0))
-    button = ttk.Button(row, text="立即下載圖片", width=12)
-    button.pack(side="left")
-    label = ttk.Label(row, text="", style="Note.TLabel", justify="left")
-    label.pack(side="left", padx=10)
-
-    def now() -> None:
-        job = assets.downloader()
-        if job is not None:
-            job.boost("button")
-        show()
-
-    def show() -> None:
-        have, total = assets.progress()
-        if have >= total:
-            row.destroy()
-            return
-        job = assets.downloader()
-        if job is not None and job.stuck:
-            how = "暫時抓不到（網路），稍後會自動再試"
-        elif job is not None and job.boosted:
-            how = "下載中…"
-        else:
-            how = "電腦閒置時會自動在背景下載，不影響看診"
-        label.configure(text=f"戀愛遊戲圖片 {have}／{total} 張：{how}。\n還沒下載好也能玩，先用簡化畫面。")
-
-    def tick() -> None:
-        try:
-            if not row.winfo_exists():
-                return
-            show()
-            if row.winfo_exists():
-                row.after(3000, tick)
-        except Exception:  # noqa: BLE001 — 視窗關掉了
-            logging.debug("[遊戲圖片] 狀態列更新停止", exc_info=True)
-
-    button.configure(command=now)
-    tick()

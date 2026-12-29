@@ -31,7 +31,7 @@ from dataclasses import dataclass
 # ── 目前校正對應的 HIS 版本 ────────────────────────────────────────────────
 # 只取主版本(6-8 位數字),不含尾碼 .01 —— 隱性基線刻意不比對尾碼,免得一開機就把
 # F 鍵全判成改版(見 main.sample_his_current_fp 的說明)。
-CALIBRATED_VERSION = "1151209"
+CALIBRATED_VERSION = "1151217"
 
 # ── 選單 command id ────────────────────────────────────────────────────────
 # 醫令 子選單(F1~F5 都走「代碼輸入」)
@@ -56,6 +56,8 @@ MENU_IDS_BY_VERSION: dict = {
     "1151117": {"MENU_ID_代碼輸入": 221, "MENU_ID_同意書": 673,
                 "MENU_ID_FINISH_NO_PRINT": 279},
     "1151209": {"MENU_ID_代碼輸入": 221, "MENU_ID_同意書": 673,
+                "MENU_ID_FINISH_NO_PRINT": 279},
+    "1151217": {"MENU_ID_代碼輸入": 221, "MENU_ID_同意書": 673,
                 "MENU_ID_FINISH_NO_PRINT": 279},
 }
 
@@ -107,6 +109,13 @@ class Calibration:
 
 # 由新到舊(依校正日期)。下次改版在最前面插一列;院方退版時同一版本可再出現一列。
 CALIBRATION_HISTORY: tuple = (
+    Calibration(
+        version="1151217", date="2026-12-29",
+        evidence="使用者回報「目前程式版本基線為V.1151217.01」並確認「熱鍵都可以用」"
+                 "(2026-12-29)。這個版本當時沒登記,程式依規則沿用最接近的較舊版本"
+                 " 1151209 的 id(221/673/279)送出 —— 實測正常即代表這組 id 在 1151217 正確。"
+                 "未以選單 id 探測工具實測",
+        changes="無 —— 選單 id 維持 1151209 那組,只把校正版本跟上"),
     Calibration(
         version="1151209", date="2026-12-10",
         evidence="使用者回報 HIS 主程式版本更新為 V1151209.01,並明確確認"

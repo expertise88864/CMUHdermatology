@@ -33,7 +33,7 @@ class _Result(tk.Frame):
 
 class PlaceFinder(ttk.Frame):
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts) -> None:
-        super().__init__(parent, style="Card.TFrame", padding=(fonts.px(24), fonts.px(20)))
+        super().__init__(parent, padding=(0, fonts.px(6), 0, 0))
         for column, weight in enumerate((5, 5, 7)):
             self.columnconfigure(column, weight=weight, uniform="part")
         self._found: list[Place] = []

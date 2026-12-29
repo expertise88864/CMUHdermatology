@@ -1,6 +1,7 @@
 """F7「帶入診斷碼」：從病歷找診斷、認 HIS 欄位、勾選、輸入。病歷都是編的。"""
 from __future__ import annotations
 
+import random
 import time
 from datetime import date
 from types import SimpleNamespace
@@ -588,7 +589,7 @@ def test_old_diagnoses_are_listed_at_once_only_when_nothing_is_recent(monkeypatc
 def test_nothing_new_says_so(monkeypatch, reader):
     hospital, app = Hospital(monkeypatch, texts=("Psoriasis", "", ""), codes=[("L40.9", "696.1")]), App(reader)
     assert app._fill_diagnoses_now() is True and hospital.typed == []
-    assert app.notes[0][0] == "病歷裡的診斷都已經輸入了" and "L40.9" in app.notes[0][1] and app.notices == []
+    assert app.notes[0][0] == "病歷裡的診斷都已經輸入了" and app.notices == []
 
 
 def test_urticaria_already_entered_is_not_reported_as_missing(monkeypatch, reader):
@@ -621,9 +622,10 @@ def test_a_new_diagnosis_takes_the_place_of_the_last_existing_one(tk_root):
     for n in (4, 5, 6):
         window._boxes[n].invoke()
     assert [tick.get() for tick in window._ticks] == [True, True, True, False, True, True, True, False]
-    assert "會被取代" in window._codes[3].cget("text") and "會被取代" not in window._codes[2].cget("text")
+    changes = [str(cell.change.cget("text")) for cell in window._six.cells]
+    assert changes == ["", "", "", "取代\u00a0測試診斷 L30", "新增", "新增"] and str(window._enter.cget("text")) == "帶入 3 個，換掉 1 個"
     window._boxes[6].invoke()
-    assert window._ticks[3].get() and "會被取代" not in window._codes[3].cget("text")
+    assert window._ticks[3].get() and not window._six.cells[3].change.cget("text")
     window._boxes[6].invoke()
     window._boxes[1].invoke()                               # 想換掉的是第二個：取消它，第四個就回來
     assert [tick.get() for tick in window._ticks[:4]] == [True, False, True, True]
@@ -686,7 +688,7 @@ def test_nothing_new_ticked_cannot_be_confirmed(tk_root):
 def test_the_seventh_cannot_be_ticked(tk_root):
     window = fill.Chooser(tk_root, theme.Fonts(tk_root), _rows(8))
     window._boxes[5].invoke()
-    assert window._total.cget("text").startswith("已勾 6 個") and window._boxes[6].instate(["disabled"])
+    assert window._total.cget("text").startswith("已經勾滿 6 個") and window._boxes[6].instate(["disabled"])
     window._boxes[0].invoke()
     assert window._boxes[6].instate(["!disabled"])
     window._accept()
@@ -838,3 +840,56 @@ def test_the_code_book_is_prepared_once_even_if_the_button_is_pressed_early(monk
     assert window._reader() is window._reader() is made[0] and len(made) == 1
     window._prepare_diagnoses()
     assert len(made) == 1
+
+
+# ── 右邊的六格 ───────────────────────────────────────────────────
+def _shown(window):
+    return [str(cell.code.cget("text")) for cell in window._six.cells]
+
+
+def _with_names(count, ticked, existing):
+    return [row._replace(name=f"病名{n}", group=fill.EXISTING if row.place is not None else "問題 1") for n, row in enumerate(_rows(count, ticked=ticked, existing=existing))]
+
+
+@pytest.mark.parametrize("existing, new", [(0, 4), (2, 7), (4, 3), (6, 2), (6, 8)])
+def test_the_six_cells_show_exactly_what_will_be_typed(tk_root, existing, new):
+    """隨便按幾十次：右邊的六格，和按「帶入」後真正會打進去的永遠一樣。"""
+    rng, rows = random.Random(existing * 10 + new), _with_names(existing + new, existing, existing)
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows)
+    for _ in range(40):
+        if existing and rng.random() < 0.4:
+            window._swap(rng.randrange(6))
+        else:
+            window._boxes[rng.randrange(len(rows))].invoke()
+        cells = [(rows[n].code, "") if n < existing else ("", "") for n in range(6)]
+        after = [code for code, _old in cells]
+        steps = fill.plan(cells, [row._replace(ticked=tick.get()) for row, tick in zip(rows, window._ticks, strict=True)])
+        for place, code in steps:
+            after[place] = code
+        assert _shown(window) == after
+        assert str(window._enter.cget("text")).startswith(f"帶入 {len(steps)} 個" if steps else "帶入")
+    window.close()
+
+
+def test_another_cell_can_give_way_with_a_click_or_ctrl_and_its_number(tk_root):
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), _with_names(8, 6, 6))
+    window._cell_key(SimpleNamespace(keysym="3"))               # 還沒勾新的：先取消第 3 格，勾了新的就換這一格
+    assert str(window._six.cells[2].change.cget("text")) == "勾新的就換這格"
+    window._cell_key(SimpleNamespace(keysym="3"))
+    window._boxes[6].invoke()
+    assert _shown(window) == ["L00", "L10", "L20", "L30", "L40", "L60"]
+    window._six.cells[2].press.invoke()                         # 「換這格」
+    assert _shown(window) == ["L00", "L10", "L60", "L30", "L40", "L50"]
+    window._cell_key(SimpleNamespace(keysym="3"))               # 「留原來的」：改由最後一格讓位
+    assert _shown(window) == ["L00", "L10", "L20", "L30", "L40", "L60"]
+    window.close()
+
+
+def test_cells_cannot_be_given_up_while_everything_fits(tk_root):
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), _with_names(4, 3, 3))
+    for k in range(6):
+        window._swap(k)
+    window._boxes[3].invoke()
+    assert _shown(window) == ["L00", "L10", "L20", "L30", "", ""]
+    assert not any(cell.press.cget("text") for cell in window._six.cells)
+    window.close()

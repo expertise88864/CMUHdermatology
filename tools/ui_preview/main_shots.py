@@ -135,10 +135,10 @@ for t in app.notebook.tabs():
         every = [app.root]
         for widget in every:
             every += widget.winfo_children()
-        tile = next(widget for widget in every if type(widget).__name__ == "ToolCard")
+        tile = next(widget for widget in every if type(widget).__name__ == "ToolRow")
         shot(root, f"main_tools{SFX}")
         tile._light(True)
-        busy = [widget for widget in every if type(widget).__name__ == "ToolCard"][3]
+        busy = [widget for widget in every if type(widget).__name__ == "ToolRow"][3]
         busy._running = lambda: True
         busy._look()
         finder = next(widget for widget in every if type(widget).__name__ == "PlaceFinder")

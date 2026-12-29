@@ -46,7 +46,6 @@ class FinerPanel(tk.Frame):
         at, name = self._path[-1]
         self._shown = self._finer.choices(self._code, at)
         same, names = shorter([one.name for one in self._shown])
-        tk.Frame(self, width=px(3), background=theme.TODAY).pack(side="left", fill="y")
         box = tk.Frame(self, background=theme.WINDOW)
         box.pack(side="left", fill="both", expand=True, padx=px(10), pady=px(7))
         top = tk.Frame(box, background=theme.WINDOW)

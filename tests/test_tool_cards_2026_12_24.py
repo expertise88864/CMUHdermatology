@@ -1,4 +1,4 @@
-"""「小工具」頁：每個程式一張卡片，整塊都可以點；開著的程式說明去哪裡找它。"""
+"""「小工具」頁：每個程式一列，整列都可以點；開著的程式說明去哪裡找它。"""
 import subprocess
 import sys
 import time
@@ -10,10 +10,9 @@ import pytest
 import diagnosis_codes
 import scheduler
 from cmuh_common import program_launcher, single_instance, ui_theme as theme
-from cmuh_common.ui_layout import Columns
-from main_window import tool_card
+from main_window import page_art, sidebar, tool_row
 from main_window.clinic_tab import ClinicTabMixin
-from main_window.tool_card import ToolCard
+from main_window.tool_row import ToolRow
 
 PROGRAMS = {"診斷碼快查": "_launch_diagnosis_codes", "排班程式": "_launch_scheduler_program", "會診查詢": "_launch_consult_query_program",
             "打卡程式": "_launch_autoclock_program"}
@@ -22,7 +21,7 @@ SRC = Path(__file__).resolve().parent.parent / "src"
 
 def _cards(widget):
     for child in widget.winfo_children():
-        if isinstance(child, ToolCard):
+        if isinstance(child, ToolRow):
             yield child
         yield from _cards(child)
 
@@ -34,7 +33,7 @@ class Made:
         self.window = tk.Toplevel(root)
         self.window.geometry("520x140+0+0")
         self.opened, self.on = 0, False
-        self.card = ToolCard(self.window, theme.Fonts(root), "打卡程式", "上下班時間到自動打卡，也能設定值班打卡。", self._open, lambda: self.on, where)
+        self.card = ToolRow(self.window, theme.Fonts(root), "打卡程式", "上下班時間到自動打卡，也能設定值班打卡。", self._open, lambda: self.on, where)
         self.card.pack(fill="both", expand=True)
         self.window.update()
 
@@ -44,6 +43,10 @@ class Made:
     def click(self, away=0):
         self.card._note.event_generate("<Button-1>", x=3, y=3)
         self.card._note.event_generate("<ButtonRelease-1>", x=3, y=3 + away)
+
+
+def _state(made):
+    return str(made.card.state_text.cget("text"))
 
 
 @pytest.fixture
@@ -76,7 +79,7 @@ def test_the_page_offers_every_program(tk_root, monkeypatch):
     cards = {one.title: one for one in _cards(frame)}
     assert set(cards) == set(PROGRAMS)
     for one in cards.values():
-        one.button.invoke()
+        one.open()
     assert opened == [PROGRAMS[title] for title in cards]
     frame.destroy()
 
@@ -85,12 +88,10 @@ def test_the_page_settles_at_every_width(tk_root):
     """說明文字剛好差一個像素換行時，欄寬和換行會互相影響；沒有防護的話整個視窗卡住。"""
     window = tk.Toplevel(tk_root)
     fonts = theme.Fonts(tk_root)
-    columns = Columns(window, least=190, gap=16)
-    columns.pack(fill="x")
     for title, note in zip(PROGRAMS, ("用病名、俗名或縮寫查 ICD-10、ICD-9。", "依規則自動排出每月值班與每日工作。", "定時查會診清單，寄信通知。",
                                       "上下班時間到自動打卡，也能設定值班打卡。"), strict=True):
-        ToolCard(columns.add(), fonts, title, note, lambda: None, lambda: False).pack(fill="both", expand=True)
-    for width in (*range(1108, 1128), *range(880, 900, 3)):
+        ToolRow(window, fonts, title, note, lambda: None, lambda: False).pack(fill="x")
+    for width in (*range(420, 440), *range(560, 620, 3)):
         window.geometry(f"{width}x300+0+0")
         steps = 0
         while tk_root.tk.dooneevent(tk._tkinter.DONT_WAIT):
@@ -108,37 +109,39 @@ def test_the_words_open_the_program_too(make):
 
 
 def test_a_second_click_while_it_is_starting_does_nothing(make, monkeypatch):
-    monkeypatch.setattr(tool_card, "_OPENING_MS", 30)
+    monkeypatch.setattr(tool_row, "_OPENING_MS", 30)
     made = make()
-    made.card.button.invoke()
-    assert str(made.card.button.cget("text")) == "開啟中…" and made.card.button.instate(["disabled"])
+    made.card.open()
+    assert _state(made) == "開啟中…"
     made.click()
-    made.card.button.invoke()
+    made.card.open()
     assert made.opened == 1
     made.window.after(60)
     made.window.update()
-    assert str(made.card.button.cget("text")) == "開啟" and made.card.button.instate(["!disabled"])
+    assert _state(made) == "開啟"
+    made.click()
+    assert made.opened == 2
 
 
 def test_a_program_that_is_already_open_says_where_to_find_it(make):
     made = make(where="在右下角")
     made.on = True
     made.card._look()
-    assert not made.card.button.winfo_ismapped() or not made.card.button.grid_info()
-    assert (str(made.card._state.cget("text")), str(made.card._note.cget("text"))) == ("● 執行中", "在右下角")
+    assert (_state(made), str(made.card._note.cget("text"))) == ("執行中", "在右下角")
     made.click()
     assert made.opened == 0
     made.on = False
     made.card._look()
-    assert made.card.button.grid_info() and str(made.card._state.cget("text")) == ""
+    assert _state(made) == "開啟"
 
 
 def test_a_program_without_a_place_can_be_opened_again(make):
     made = make()                           # 診斷碼快查：再按一次會把視窗叫到前面
     made.on = True
     made.card._look()
+    assert _state(made) == "執行中"
     made.click()
-    assert made.opened == 1 and str(made.card._state.cget("text")) == "● 執行中"
+    assert made.opened == 1 and _state(made) == "開啟中…"
 
 
 def test_a_hidden_page_keeps_the_timer_but_does_not_ask(make):
@@ -150,14 +153,15 @@ def test_a_hidden_page_keeps_the_timer_but_does_not_ask(make):
     assert not made.card._already and "look" in made.card._timers
 
 
-def test_the_words_stay_inside_and_clear_of_the_button(make):
+def test_the_words_stay_clear_of_the_state_at_the_right(make):
     made = make(where="")
     for width in (400, 520):
         made.window.geometry(f"{width}x170")
         made.window.update()
         made.window.update()
         card = made.card
-        assert card._note.winfo_x() + card._note.winfo_reqwidth() <= card.winfo_width() and card._note.winfo_y() + card._note.winfo_reqheight() <= card.button.winfo_y()
+        assert card._note.winfo_x() + card._note.winfo_reqwidth() <= card.state_text.winfo_x()
+        assert card.state_text.winfo_x() + card.state_text.winfo_reqwidth() <= card.winfo_width() and card._note.winfo_reqheight() <= card.winfo_height()
 
 
 def test_looking_never_creates_the_lock():
@@ -183,7 +187,7 @@ def test_the_names_match_the_programs_themselves():
 @pytest.mark.parametrize("hide, back", [("withdraw", "deiconify"), ("iconify", "deiconify")])
 def test_closing_the_program_is_noticed_after_the_window_was_away(make, monkeypatch, hide, back):
     """使用者 2026-12-25：從右下角關掉打卡程式，這一頁還一直寫執行中，換頁再回來才能按開啟。"""
-    monkeypatch.setattr(tool_card, "_LOOK_EVERY_MS", 30)
+    monkeypatch.setattr(tool_row, "_LOOK_EVERY_MS", 30)
     made = make(where="在右下角")
     made.on = True
     _pump(made.window, .2)
@@ -194,20 +198,20 @@ def test_closing_the_program_is_noticed_after_the_window_was_away(make, monkeypa
     _pump(made.window, .2)
     made.on = False
     _pump(made.window, .3)
-    assert not made.card._already and made.card.button.winfo_ismapped()
+    assert not made.card._already and _state(made) == "開啟"
     made.click()
     assert made.opened == 1
 
 
 def test_pointing_at_the_card_looks_at_once(make, monkeypatch):
-    monkeypatch.setattr(tool_card, "_LOOK_EVERY_MS", 60_000)
+    monkeypatch.setattr(tool_row, "_LOOK_EVERY_MS", 60_000)
     made = make(where="在右下角")
     made.on = True
     made.card._look()
     assert made.card._already
     made.on = False
     made.card.event_generate("<Enter>", x=5, y=5)
-    assert not made.card._already and made.card.button.winfo_manager()
+    assert not made.card._already and _state(made) == "開啟"
 
 
 def _pump(window, secs):
@@ -215,3 +219,25 @@ def _pump(window, secs):
     while time.monotonic() < end:
         window.update()
         time.sleep(.005)
+
+
+def test_enter_and_space_open_it_too(make):
+    made = make()
+    made.card.focus_force()
+    made.window.update()
+    made.card.event_generate("<Return>")
+    assert made.opened == 1 and str(made.card.cget("takefocus")) in ("1", "True")
+
+
+def test_every_page_has_its_own_solid_picture(tk_root):
+    """圖示自己畫：每一頁都要有，彼此不同，選到的那一頁換顏色。"""
+    assert set(page_art.DRAWN) == {page.title for page in sidebar.PAGES}
+    art, seen = page_art.PageArt(tk_root), set()
+    for name in page_art.DRAWN:
+        pen = page_art._Pen(4)
+        page_art.DRAWN[name](pen)
+        filled = sum(pen.mask.histogram()[128:]) / (96 * 96)
+        assert .18 < filled < .8, name                      # 實心的，不是細線
+        seen.add(pen.mask.tobytes())
+        assert art.icon(name, 18, "#111111") is art.icon(name, 18, "#111111") is not art.icon(name, 18, "#222222")
+    assert len(seen) == len(page_art.DRAWN) and art.mark(26).width() == 26

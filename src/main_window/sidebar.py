@@ -14,6 +14,7 @@ from typing import Any, Callable
 from cmuh_common import shuttle, ui_theme as theme
 from main_window import shuttle_page
 from main_window.hotkey_status import HotkeyStatus
+from main_window.page_art import PageArt
 
 
 @dataclass(frozen=True)
@@ -44,13 +45,30 @@ _DOTS = {"ready": theme.GOOD, "busy": theme.LINK, "skipped": theme.NEAR.ink, "of
          "loading": theme.FADED, "failed": theme.STOPPED.ink}
 
 
+class Brand(tk.Canvas):
+    """最上面的小標誌和名稱。選單縮窄時只有標誌。"""
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts) -> None:
+        super().__init__(parent, background=theme.WINDOW, highlightthickness=0, borderwidth=0)
+        self._fonts, self._art = fonts, PageArt(self)
+
+    def arrange(self, width: int, narrow: bool) -> None:
+        f = self._fonts
+        self.configure(width=width, height=f.px(44))
+        self.delete("all")
+        middle = f.px(25)
+        self.create_image(width // 2 if narrow else f.px(29), middle, image=self._art.mark(f.px(26)))
+        if not narrow:
+            self.create_text(f.px(50), middle, text="中國醫皮膚科", anchor="w", font=f.get(15, True), fill=theme.INK)
+
+
 class NavList(tk.Canvas):
     """分頁選單。可以用 Tab 移到，再用上下鍵換頁。"""
 
     def __init__(self, parent: tk.Misc, fonts: theme.Fonts, on_open: Callable[[str], None]) -> None:
         super().__init__(parent, background=theme.WINDOW, highlightthickness=0, borderwidth=0, takefocus=True,
                          cursor="hand2")
-        self._fonts, self._open = fonts, on_open
+        self._fonts, self._open, self._art = fonts, on_open, PageArt(self)
         self._current, self._hover, self._narrow = PAGES[0].title, "", False
         self._focused = False
         self._unsaved = ""                    # 有修改還沒儲存的分頁
@@ -114,7 +132,6 @@ class NavList(tk.Canvas):
         self.delete("all")
         f, width = self._fonts, int(self["width"])
         side = f.px(4 if self._narrow else 10)
-        icon = f.icon(16)
         for top, page in self._tops:
             on = page.title == self._current
             if on or page.title == self._hover:
@@ -122,18 +139,16 @@ class NavList(tk.Canvas):
                               theme.SELECTED if on else theme.HOVER,
                               theme.LINK if on and self._focused else "")
             ink = theme.INK if on else theme.MUTED
+            icon = self._art.icon(page.title, f.px(18), theme.TODAY if on else theme.FADED)
             unsaved = page.title == self._unsaved
             if self._narrow:
-                middle = top + self._row * (0.68 if icon else 0.5)
-                if icon:
-                    self.create_text(width / 2, top + self._row * 0.32, text=page.icon, font=icon, fill=ink)
-                self.create_text(width / 2, middle, text="未儲存" if unsaved else page.short, font=f.get(12, on),
+                self.create_image(width // 2, top + round(self._row * 0.32), image=icon)
+                self.create_text(width / 2, top + self._row * 0.7, text="未儲存" if unsaved else page.short, font=f.get(12, on),
                                  fill=theme.NEAR.ink if unsaved else ink)
             else:
                 middle = top + self._row / 2
-                if icon:
-                    self.create_text(side + f.px(16), middle, text=page.icon, font=icon, fill=ink)
-                self.create_text(side + f.px(34 if icon else 12), middle, text=page.title, anchor="w",
+                self.create_image(side + f.px(18), round(middle), image=icon)
+                self.create_text(side + f.px(36), middle, text=page.title, anchor="w",
                                  font=f.get(14, on), fill=ink)
                 if unsaved:
                     self.create_text(width - side - f.px(8), middle, text="未儲存", anchor="e", font=f.get(12),
@@ -304,6 +319,8 @@ class Sidebar(tk.Frame):
         self._no_text = tk.StringVar(self)
         self._narrow: bool | None = None
         self._state = HotkeyStatus("loading", "熱鍵載入中")
+        self.brand = Brand(self, fonts)
+        self.brand.pack(side="top", anchor="nw")
         self.nav = NavList(self, fonts, on_open)
         self.nav.pack(side="top", anchor="nw")
 
@@ -353,6 +370,7 @@ class Sidebar(tk.Frame):
         f = self._fonts
         width, side = f.px(self.NARROW if narrow else self.WIDE), f.px(8 if narrow else SIDE)
         self.configure(width=width)
+        self.brand.arrange(width, narrow)
         self.nav.arrange(width, narrow)
         # 窄的放不下版本號；視窗標題也有
         self._version.configure(textvariable=self._no_text if narrow else self._version_text)
@@ -401,7 +419,7 @@ class Sidebar(tk.Frame):
 
     def _fit_keys(self) -> None:
         """放得下才把按鍵說明排在下面。"""
-        rest = (self.nav, self.duty, self.shuttle, self._line, self.lights, self._version)
+        rest = (self.brand, self.nav, self.duty, self.shuttle, self._line, self.lights, self._version)
         used = sum(part.winfo_reqheight() for part in rest) + self._fonts.px(40)      # 40：各區之間的留白
         self._keys_inline = bool(self._keys.pairs) and not self._narrow and used + self._keys.winfo_reqheight() <= self.winfo_height()
         if self._keys_inline:

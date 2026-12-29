@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """戀愛養成遊戲視窗(tkinter)。從主程式「休閒模式」分頁開啟。
 
-畫面用 Canvas 畫;交付的圖(演出圖、背景、人物照、立繪)由 assets.py 背景下載,還沒到時用程式畫的簡化畫面。
+畫面用 Canvas 畫;交付的圖(演出圖、背景、人物照、立繪)第一次打開時由 assets.py 下載,畫面上有進度條;還沒到時用程式畫的簡化畫面。
 點畫面 / 空白鍵 / Enter 下一句;選項可以點或按 1–4;Esc 立刻收起視窗(老闆鍵),
 再按一次分頁上的按鈕就回來。每一步自動存檔:第二季存在兩個存檔槽(slots.py),
 舊版故事與結局收集存在 settings/romance_save.json。
@@ -17,6 +17,7 @@ from . import assets, engine, paint, photos, portrait, scenes, script, slots, ui
 FONT = "Microsoft JhengHei UI"
 W, H = 820, 520
 BOX_TOP = 368
+BAR_X, BAR_Y = 170, 222                 # 下載進度條
 TICK_MS = 30                           # 打字機效果每一格的時間
 
 # ── 場景 ──
@@ -30,6 +31,7 @@ FIXED_GENDER = {"lin": "m", "xia": "m", "boss": "m", "inv": "m", "lu": "m",
 CARD_W, CARD_H, CARD_PAD = 236, 312, 6          # 相片卡片(寫實人物照)的大小與白邊;右側、對話框上方
 CARD_CX, CARD_BOTTOM = 640, 358
 # 下面那一列要跟畫面一樣寬:左邊的說明短一點,右邊六顆按鈕才放得下
+ASK_BYTES = 3 * 1024 * 1024                       # 還缺這麼多圖才先停在下載畫面；只差幾張就直接進遊戲
 FOOT_HELP = "空白 下一句　A 自動　Ctrl 快進　右鍵 隱藏　Esc 收起"
 RECAP_DAYS = 3                                  # 隔這麼多天再打開，先給兩三句前情（有寫前情的故事才有）
 
@@ -50,6 +52,15 @@ def keep_marks(text: str, width: float, measure: Callable[[str], int]) -> str:
         else:
             rows, row = [*rows, row], ch
     return "\n".join([*rows, row])
+
+
+def time_left(seen: list, total: int) -> str:
+    """照最近的速度估還要多久。seen = [(時間, 已經有的位元組數), …]。"""
+    (t0, first), (t1, last) = seen[0], seen[-1]
+    if last <= first or t1 - t0 < 2:
+        return "正在連線…" if last <= first else "下載中…"
+    seconds = (total - last) * (t1 - t0) / (last - first)
+    return f"大約還要 {round(seconds / 60)} 分鐘" if seconds >= 90 else f"大約還要 {max(5, round(seconds / 5) * 5)} 秒"
 
 
 class RomanceWindow:
@@ -144,12 +155,17 @@ class RomanceWindow:
         self._layer_missing: dict = {"bg": set(), "cg": set(), "char": set()}
         self._asset_job = None
         self._away = False                             # 按 Esc 收起來了:不再催下載
-        self.show_title()
+        self._loading: Optional[dict] = None           # 停在下載畫面:{"then" 下載完做什麼, "stuck", "seen" 最近的進度}
+        have, total = assets.amount()
+        if total - have > ASK_BYTES:
+            self.show_download(self.show_title)
+        else:
+            self.show_title()
         self._watch_assets()
 
     # ── 圖片背景下載(assets.py)──
     def _watch_assets(self) -> None:
-        """視窗開著時請背景下載馬上抓;下面顯示進度,這個畫面缺的圖到了就換上。全部到齊就停。"""
+        """視窗開著時才下載;畫面上顯示進度,這個畫面缺的圖到了就換上。全部到齊就停。"""
         if self._asset_job is not None:
             self._cancel(self._asset_job)
             self._asset_job = None
@@ -160,18 +176,18 @@ class RomanceWindow:
         if have >= total:
             self._foot_text.configure(text=FOOT_HELP)
         else:
-            if job is not None:
-                if not job.boosted:
-                    job.boost("window")
-                stuck = job.stuck
-            else:
-                stuck = False
-            self._foot_text.configure(text="圖片暫時抓不到，稍後再試，劇情照常。" if stuck else
-                                      f"圖片下載中 {have}／{total}，先用簡化畫面。")
+            if not job.boosted:
+                job.boost("window")
+            stuck = job.stuck
+            self._foot_text.configure(text="Esc 收起，下載會暫停" if self._loading is not None else
+                                      "圖片暫時抓不到，稍後再試，劇情照常。" if stuck else
+                                      f"圖片下載中 {self._percent()}%（{have}／{total} 張），先用簡化畫面。")
+        if self._loading is not None:
+            self._show_progress(have >= total, have < total and job.stuck)
         if not self._ui_hidden and any(assets.has(k) for k in self._waiting):
             self._refresh_pictures()                   # 使用者把對話框藏起來看圖時先不動,叫回來再換
         if (have < total or self._waiting) and self._asset_job is None:      # 換圖時的重畫可能已經排了一個
-            self._asset_job = self.win.after(800, self._watch_assets)
+            self._asset_job = self.win.after(300 if self._loading is not None else 800, self._watch_assets)
 
     @property
     def _waiting(self) -> set:
@@ -182,9 +198,70 @@ class RomanceWindow:
         if self._asset_job is not None:
             self._cancel(self._asset_job)
             self._asset_job = None
-        job = assets.downloader()
-        if job is not None:
-            job.boost("window", False)
+        assets.downloader().boost("window", False)
+        if self._loading is not None:
+            self._loading["seen"] = []                 # 停過就重新估還要多久
+
+    @staticmethod
+    def _percent() -> int:
+        have, total = assets.amount()
+        return min(99, have * 100 // max(1, total)) if have < total else 100
+
+    def show_download(self, then: Callable[[], None], stuck: bool = False) -> None:
+        """圖片還沒下載的電腦第一次打開:說明在做什麼、下載到哪裡、還要多久;不想等可以先玩(使用者 2026-12-29)。"""
+        seen = self._loading["seen"] if self._loading is not None else []
+        self._reset_screen()
+        self._loading = {"then": then, "stuck": stuck, "seen": seen}
+        cv = self.cv
+        have, total = assets.amount()
+        cv.create_text(W / 2, 86, text="白袍之下", font=(FONT, 30, "bold"), fill="#8a2f4a")
+        cv.create_text(W / 2, 168, text="第一次打開，先下載遊戲圖片" if not have else "還有一些遊戲圖片要下載", font=(FONT, 17, "bold"),
+                       fill="#5a3340")
+        cv.create_rectangle(BAR_X, BAR_Y, W - BAR_X, BAR_Y + 14, fill="#ffffff", outline="#d9a7b4", tags="ui")
+        cv.create_rectangle(BAR_X, BAR_Y, BAR_X, BAR_Y + 14, fill="#b0566f", outline="", tags=("ui", "bar"))
+        cv.create_text(BAR_X, BAR_Y + 34, anchor="w", font=(FONT, 12), fill="#5a3340", tags=("ui", "amount"))
+        cv.create_text(W - BAR_X, BAR_Y + 34, anchor="e", font=(FONT, 12), fill="#5a3340", tags=("ui", "left"))
+        cv.create_text(W / 2, 318, justify="center", font=(FONT, 12), fill="#7a5560", tags="ui",
+                       text="圖片暫時抓不到，可能是網路不通。可以再試一次，或先玩。" if stuck else
+                       "只要下載一次，之後打開就直接開始。\n關掉視窗會暫停，下次打開會從這裡接著下載。")
+        if stuck:
+            self._button(W / 2 - 140, 386, "再試一次", self._retry_download)
+            self._button(W / 2 + 140, 386, "先玩，用簡化畫面", self._skip_download)
+        else:
+            self._button(W / 2, 386, "先玩，圖片邊下載邊換上", self._skip_download, width=280)
+        self._fit("all")
+        self._show_progress(False, stuck)
+        self._later(60, self._petals)
+
+    def _show_progress(self, done: bool, stuck: bool) -> None:
+        if self._loading is None:
+            return
+        if done:
+            then = self._loading["then"]
+            then()
+            return
+        if stuck != self._loading["stuck"]:
+            self.show_download(self._loading["then"], stuck)
+            return
+        have, total = assets.amount()
+        seen = self._loading["seen"]
+        seen.append((time.monotonic(), have))
+        del seen[:-40]                                 # 約 12 秒內的速度
+        cv, k = self.cv, self.k
+        cv.coords("bar", BAR_X * k, BAR_Y * k, (BAR_X + (W - 2 * BAR_X) * have / max(1, total)) * k, (BAR_Y + 14) * k)
+        cv.itemconfigure("amount", text=f"{have / 1048576:.1f}／{total / 1048576:.1f} MB　{self._percent()}%")
+        cv.itemconfigure("left", text="已停止" if stuck else time_left(seen, total))
+
+    def _retry_download(self) -> None:
+        assets.downloader().boost("window")
+        if self._loading is not None:
+            self._loading["seen"] = []
+            self.show_download(self._loading["then"])
+
+    def _skip_download(self) -> None:
+        if self._loading is not None:
+            self._loading["then"]()
+            self._watch_assets()
 
     def _refresh_pictures(self) -> None:
         """缺的圖到了:重畫目前這一句。打到一半的字接著打、自動播放照常、不閃黑幕,旁白時在場的人也留著。"""
@@ -328,7 +405,9 @@ class RomanceWindow:
     def switch_to(self, slot: str) -> None:
         """從「繼續上次」打開：直接接著看那一份。"""
         number = int(slot.split(":")[1])
-        if self.story is None or self.slot != number:
+        if self._loading is not None:                  # 先讓圖片下載;好了(或按「先玩」)就接著看這一份
+            self._loading["then"] = lambda: self.open_slot(number)
+        elif self.story is None or self.slot != number:
             self.open_slot(number)
 
     def _shared_now(self) -> str:
@@ -374,6 +453,7 @@ class RomanceWindow:
             self._save()
             self._save_read()
         self.story, self.view = None, None
+        self._loading = None
         self._recap = ""
         self._bg_drawn, self._portrait = None, None
         self._cancel_jobs()
@@ -675,7 +755,7 @@ class RomanceWindow:
         self._start_story(story)
 
     def _start_story(self, story: engine.Story) -> None:
-        self.story = story
+        self.story, self._loading = story, None
         if story.unmarked:
             story.unmarked = False
             self._read |= engine.past_lines(story)

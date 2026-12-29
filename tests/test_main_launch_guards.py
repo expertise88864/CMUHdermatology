@@ -874,7 +874,7 @@ def test_his_menu_id_calibration_2026_07_20():
     assert ids["MENU_ID_代碼輸入"] == 220, "F1~F5 代碼輸入選單 id(1151020 實測過 220)"
     assert ids["MENU_ID_FINISH_NO_PRINT"] == 278, (
         "F11 照光 2/3 完成不印(1151020 為 278;前一個 id 是會印單的完成)")
-    assert his_audit._HIS_CALIBRATED_VERSION == "1151209", "HIS 1151209(使用者 2026-12-10 實測 F1-F12 正常)"
+    assert his_audit._HIS_CALIBRATED_VERSION == "1151217", "HIS 1151217(使用者 2026-12-29 實測熱鍵正常)"
 
 
 def test_hotkey_waits_are_interruptible():
