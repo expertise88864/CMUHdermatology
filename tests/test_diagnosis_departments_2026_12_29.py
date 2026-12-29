@@ -1,6 +1,7 @@
 """各科診斷欄的整句寫法、開完刀回診、預定手術、同一類的兩個病。例句都是自己編的。"""
 from __future__ import annotations
 
+import time
 import random
 import sys
 from datetime import date
@@ -426,3 +427,13 @@ def test_what_a_stroke_did_not_leave_behind(reader: Reader, history: str, plan: 
     for department in ("神經", "皮膚科"):
         assert not [code for code in _ticked(reader, department, plan, history) if code[:3] == "I69"]
     assert _ticked(reader, "神經", "A: 1. Old CVA with aphasia", "PMH: old CVA 2020") == {"I69.320"}
+
+
+def test_a_long_row_of_days_after_a_symptom_is_read_at_once() -> None:
+    from dxcodes import emergency
+    began = time.perf_counter()
+    for tail in (",3天" * 40, ", 2 days" * 40, " 疑" + "似a疑" * 40):
+        emergency.among("咳嗽" + tail + "!\n!")
+    assert time.perf_counter() - began < 2           # 以前每多兩項就慢四倍，20 項要好幾秒
+    assert emergency.among("咳嗽, 3天, 原因待查") == [("R05.9", "咳嗽, 3天, 原因待查")]
+    assert emergency.among("chest pain (cause unknown), 2 days, r/o AMI")[0][0] == "R07.9"
