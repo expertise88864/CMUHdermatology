@@ -835,6 +835,9 @@ def test_the_code_book_is_prepared_once_even_if_the_button_is_pressed_early(monk
             time.sleep(0.05)
             made.append(self)
 
+        def warm_up(self, _enough):
+            pass
+
     monkeypatch.setattr("dxcodes.saved.reader", _Slow)
     window = type("_App", (fill.DiagnosisFillMixin,), {})()
     window._prepare_diagnoses()

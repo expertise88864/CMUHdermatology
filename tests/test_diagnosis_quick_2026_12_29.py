@@ -5,12 +5,15 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import tkinter as tk
+import types
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-from dxcodes import quick
+from dxcodes import quick, saved
 from dxcodes.book import Book
 from dxcodes.notes import Reader
 from dxcodes.search import Search
@@ -100,6 +103,35 @@ def test_the_screen_and_the_background_never_wait_for_each_other(tmp_path: Path)
     if "TclError" in ran.stderr and "done" not in ran.stdout and "display" in ran.stderr:
         pytest.skip("這台沒有畫面")
     assert ran.stdout.split()[-1:] == ["done"], ran.stderr[-600:]
+
+
+@pytest.mark.parametrize("name", ["terms", "by_term", "_more", "lookup"])
+def test_a_table_that_arrived_a_moment_ago_is_used(tmp_path: Path, name: str) -> None:
+    """畫面正要自己算的那一刻，背景剛好讀完：用讀好的，不重算也不出錯。"""
+    saved.reader(str(tmp_path))
+    book = saved.book(str(tmp_path))
+    assert book.later is not None
+    book.prepare()
+    assert vars(Book)[name].func(book) is vars(book)[name]
+
+
+def test_closing_the_window_stops_a_waiting_search(tk_root: tk.Tk) -> None:
+    from cmuh_common import ui_theme as theme
+    from main_window.diagnosis_search import SearchBox
+    window, go, asked = tk.Toplevel(tk_root), threading.Event(), []
+    engine = types.SimpleNamespace(_book=None, prepare=go.wait, find=lambda *a, **k: asked.append(a))
+    box = SearchBox(tk.Frame(window), theme.Fonts(tk_root, 1.0), engine, lambda *_picked: None, lambda _busy: None)  # type: ignore[arg-type]
+    failed: list[object] = []
+    tk_root.report_callback_exception = lambda *bad: failed.append(bad)  # type: ignore[method-assign]
+    box._ready()
+    box.text.set("eczema")
+    timer = box._timer
+    assert timer in tk_root.tk.call("after", "info")
+    window.destroy()
+    assert timer not in tk_root.tk.call("after", "info") and not box._timer
+    go.set()
+    tk_root.update()
+    assert not asked and not failed
 
 
 def test_search_is_the_same_whether_prepared_before_or_not() -> None:

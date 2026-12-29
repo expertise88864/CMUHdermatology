@@ -102,31 +102,35 @@ class Book:
         for n in (*self.under(everything), *self.under(" ".join(catalog.ALIASES)), *(n for rows in self.members.values() for n in rows)):
             self.skin[n] = 1
 
+    def _kept(self, name: str) -> Any:
+        """從檔案讀回來的那一份，沒有就是 None。問的這一刻背景可能剛好讀完：`prepare` 先放表、才把 `later` 拿掉，所以拿掉之後再看一次就有。"""
+        return self.__getattr__(name) if self.later is not None else vars(self).get(name)
+
     @cached_property
     def terms(self) -> list[tuple[str, str]]:
         """官方英文索引與包含名稱：病名（同義詞、舊病名都有）→ 沒有寫細節時該用的代碼。前面的優先。"""
-        if self.later is not None:
-            return self.__getattr__("terms")
+        if (kept := self._kept("terms")) is not None:
+            return kept
         return list(zip(*self._terms, strict=True))
 
     @cached_property
     def by_term(self) -> dict[str, str]:
-        if self.later is not None:              # 有存好的，不重算
-            return self.__getattr__("by_term")
+        if (kept := self._kept("by_term")) is not None:           # 有存好的，不重算
+            return kept
         return {words.key(term.split()): code for term, code in reversed(self.terms)}         # 前面的優先，所以倒過來放
 
     @cached_property
     def _more(self) -> list[list[More]]:
-        if self.later is not None:
-            return self.__getattr__("_more")
+        if (kept := self._kept("_more")) is not None:
+            return kept
         from . import packed_more
         return [[More(name, tuple(codes.split()), not use) for name, codes, use in zip(*part, strict=True)] for part in tables.unpack(packed_more.DATA)]
 
     @cached_property
     def lookup(self) -> Index:
         """哪個字在哪幾列：搜尋時不必每一列都看。"""
-        if self.later is not None:              # 有存好的，不重算（重算要 0.7 秒，畫面會停住）
-            return self.__getattr__("lookup")
+        if (kept := self._kept("lookup")) is not None:            # 重算要 0.7 秒，畫面會停住
+            return kept
         return index(self.latin_text, self.chinese_text, self.old_text, self.sites)
 
     def prepare(self) -> None:

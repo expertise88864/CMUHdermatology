@@ -79,7 +79,7 @@ class SearchBox:
         watch = self.text.trace_add("write", lambda *_: self._changed())
         # 不拿掉的話，關掉的視窗連同整本代碼（一百多 MB）會一直留著
         self.entry.bind("<FocusIn>", self._ready, add=True)
-        self.entry.bind("<Destroy>", lambda _e: self.text.trace_remove("write", watch), add=True)
+        self.entry.bind("<Destroy>", lambda _e: self._closed(watch), add=True)
         self.entry.bind("<Up>", lambda _e: self._move(-1))
         self.entry.bind("<Down>", lambda _e: self._move(1))
 
@@ -97,6 +97,13 @@ class SearchBox:
         if self._warming is None:
             self._warming = threading.Thread(target=self._engine.prepare, name="diagnosis-search", daemon=True)
             self._warming.start()
+
+    def _closed(self, watch: str) -> None:
+        """視窗關掉了：等著要做的搜尋也不做。"""
+        self.text.trace_remove("write", watch)
+        if self._timer:
+            self.entry.after_cancel(self._timer)
+            self._timer = ""
 
     def begin(self, letter: str) -> None:
         """在清單上直接打字：接著打進搜尋欄。"""
