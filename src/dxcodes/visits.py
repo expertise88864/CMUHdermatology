@@ -8,7 +8,7 @@ import re
 
 NAME = "家醫與老年"
 
-_DONE = r"(?:\s*(?:today|given|done|normal|接種|施打|注射|今日|今天|完成|#?\s*\d(?:st|nd|rd|th)?\s*(?:dose|shot)|(?:1st|2nd|3rd|first|second|third|booster) dose|第[一二三四1-4]劑))*"
+_DONE = r"(?:\s*(?:today|given|done|normal|接種|施打|注射|今日|今天|完成|(?:#\s*)?\d(?:st|nd|rd|th)?\s*(?:dose|shot)|(?:first|second|third|booster) dose|第[一二三四1-4]劑))*"
 _VACCINES = (r"(?:influenza|flu|covid(?:-?19)?|pneumococcal|pneumonia|PCV\s?\d*|PPV\s?\d*|PPSV\s?23|(?:recombinant )?(?:herpes )?zoster|shingles|shingrix|HPV|gardasil(?: 9)?|yellow fever|typhoid|JE|Japanese encephalitis|meningococcal|dengue|tdap|tetanus|hepatitis [AB]|HBV|HAV|MMR|varicella|rabies|RSV"
              r"|公費|流感|新冠(?:肺炎)?|肺炎鏈球菌|帶狀[皰疱]疹|子宮頸癌?|[AB]型?肝炎?|破傷風|麻疹|水痘|狂犬病)")
 _SCREEN = r"(?:\s*(?:screening|screen|篩檢))"

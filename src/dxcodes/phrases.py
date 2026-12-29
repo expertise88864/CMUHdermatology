@@ -107,7 +107,7 @@ _SLASH = re.compile(r"\s*[/、]\s*")
 #: 一串病名中間、後面不算另外說明的字
 _AND = r"(?:[\s,，、/&.+]|\b(?:and|or|nor)\b|以及|及|和|或|跟|與)"
 _JOINED = re.compile(f"{_AND}*(?:(?:no|not|無|沒有)\\s*)?", re.I)
-_BARE = re.compile(rf"(?:{_AND}|\b(?:any|known|other|previous|past|of|history|hx|disease|infection|etc|before|either)\b|病史|疾病|感染|病|史|過|等|的|任何)*", re.I)
+_BARE = re.compile(rf"(?>{_AND}|\b(?:any|known|other|previous|past|of|history|hx|disease|infection|etc|before|either)\b|病史|疾病|感染|病|史|過|等|的|任何)*", re.I)
 _HAS = re.compile(r"carrier|帶原|^(?:old|post)\b", re.I)          # 這樣寫就是有
 _LAST = re.compile(r"\b(?:or|nor)\s+(?:\w+\s*)?$", re.I)
 _ENOUGH = re.compile(r"[,，、/]|\b(?:and|or|nor)\b|以及|及|和|或|跟|與", re.I)

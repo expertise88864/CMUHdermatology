@@ -26,7 +26,7 @@ MANY_KINDS = re.compile(r"O(?:09|26|30|34|36|98|99)|P(?:07|92)|Z(?:30|36)|N(?:13
 VISIT = re.compile(r"Z")
 #: 症狀和看診目的：單獨寫成一項才算
 ALONE = re.compile(r"[RZ]")
-_BEFORE = re.compile(r"(?:.*(?:[,，、+&/(（]|\b(?:with|and|w/|due to|for|s/p)\b|合併|併|及|和|與|因)(?!.*\d\s*$))?\s*(?:(?:GA\s*\d{1,2}(?:\s*\+\s*\d)?\s*(?:weeks?|wks?|w)?|(?:懷孕|孕)?\s*\d{1,2}(?:\+\d)?\s*[週周]|\d{1,2}[.)]|for|here for|visit for|routine|regular|request(?:s|ed|ing)?|annual|elective|scheduled?|need(?:s|ed)?|要求|來|想|自費|公費|定期|例行|本次|今日?|1st|2nd|3rd|first|second|third|bilateral|chronic|acute|recurrent|persistent|intermittent|severe|mild|painless)\s*[:：]?\s*)*", re.I)
+_BEFORE = re.compile(r"(?:.*(?:[,，、+&/(（]|\b(?:with|and|w/|due to|for|s/p)\b|合併|併|及|和|與|因)(?!.*\d\s*$))?\s*(?>(?:GA\s*\d{1,2}(?:\s*\+\s*\d)?\s*(?:weeks?|wks?|w|[週周])?|(?:懷孕|孕)?\s*\d{1,2}(?:\+\d)?\s*[週周]|\d{1,2}[.)]|for|here for|visit for|routine|regular|request(?:s|ed|ing)?|annual|elective|scheduled?|need(?:s|ed)?|要求|來|想|自費|公費|定期|例行|本次|今日?|1st|2nd|3rd|first|second|third|bilateral|chronic|acute|recurrent|persistent|intermittent|severe|mild|painless)\s*[:：]?\s*)*", re.I)
 _AFTER = re.compile(r"\s*(?:$|[,，(（、+&/]|f/?u\b|only\b|today\b|given\b|done\b|visit\b|injection\b|administered|(?:the\s+)?(?:1st|2nd|3rd|first|second|third|\d)(?:st|nd|rd|th)?\s*(?:dose|shot|劑)|dose\b|#\s*\d|第.劑|for \d|x\s*\d|since\b|at\s+\d|GA\b|G\d\s*P\d|\d{1,2}\s*(?:\+\s*\d\s*)?(?:w|週|周|months?|m/o|個月|歲|y)|接種|施打|門診|回診|追蹤|完成)", re.I)
 #: 多半只是這次要開的檢查、藥、疫苗；換管路、放避孕器、產檢不在內
 _ORDERS = re.compile(r"Z(?:0[0-2]|1[12]|23|30\.(?:0|2|41)|3[126]|41)")

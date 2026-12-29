@@ -39,11 +39,12 @@ _STOP = r"(?=\s*(?:[,，、;；.()（）/:：+&]|$|(?<=\s)[一-鿿]|(?<![一-鿿
 _WITH_EN, _WITH_ZH = r"with|w/|c(?=\s)|due to|d/t|caused by|secondary to|2/2|complicated (?:with|by)|related to", r"合併|併發?|伴有?|引起的?|造成的?|導致的?"
 _WITH = rf"\b(?:{_WITH_EN})(?![A-Za-z])|{_WITH_ZH}"
 _NEUTRAL = (r"(?:LV)?EF\s*[:=~<]?\s*\d+(?:\s*-\s*\d+)?\s*%?|NYHA\s*(?:Fc|class|func?t?ional class)?\s*[:.]?\s*(?:I{1,3}V?|IV|[1-4])(?:\s*-\s*(?:I{1,3}V?|IV|[1-4]))?|(?:Hb)?A1c\s*[:=]?\s*\d+(?:\.\d+)?\s*%?|on insulin|(?:well[- ]|partly |partially |un)?controlled|stable"
-            r"|(?:with )?(?:RVR|SVR|rapid ventricular response)|[1-3]\s*-?\s*V-?D|s/p (?:PCI|CABG|PTCA|stent(?:ing)?|DES|BMS)(?: \d{4})?|GOLD\s*(?:stage |grade )?[1-4A-E]{1,2}|group\s*[A-E]\b|GINA (?:step )?\d|bilateral lungs?|(?:right |left )?(?:upper|middle|lower) lobe|R[UML]L|L[UL]L"
+            r"|(?:RVR|SVR|rapid ventricular response)|[1-3]\s*-?\s*V-?D|s/p (?:PCI|CABG|PTCA|stent(?:ing)?|DES|BMS)(?: \d{4})?|GOLD\s*(?:stage |grade )?[1-4A-E]{1,2}|group\s*[A-E]\b|GINA (?:step )?\d|bilateral lungs?|(?:right |left )?(?:upper|middle|lower) lobe|R[UML]L|L[UL]L"
             r"|Child(?:[- ]?Pugh)?\s*(?:class |score )?[A-C]?\d*\b|(?:de)?compensated|poor intake|CD4\s*(?:count)?\s*[:=]?\s*\d+|(?:RPR|VDRL)\s*(?:1\s*:\s*\d+)?|\d+(?:\s*-\s*\d+)?\s*%|CAG(?: showed?| revealed)?|multiple|small|large|recurrent|chronic(?=\s+kidney)")
-_GAP = rf"(?:[\s,，、/&+()（）:：\-]|\b(?:{_WITH_EN}|and|the|in|of|by|is|was|its|disease|type|status)(?![A-Za-z])|w/|{_WITH_ZH}|及|和|與|的|為|{_NEUTRAL})*?"
+#: 一次走一步，走過就不回頭（`(?>…)`）：不然「A1c 7.2 A1c 7.5 …」每多一個，時間就變四倍
+_GAP = rf"(?>[\s,，、/&+()（）:：\-]|\b(?:{_WITH_EN}|and|the|in|of|by|is|was|its|disease|type|status)(?![A-Za-z])|w/|{_WITH_ZH}|及|和|與|的|為|{_NEUTRAL})*?"
 #: 前面的修飾字和病名之間：只有空白，或「與…有關的」
-_CLOSE = r"(?:[\s\-]|\b(?:type|related|associated|induced|with|due to|caused by|complicated with|of the|of|in)\b|相關|引起的?|合併|併發?|的|性)*"
+_CLOSE = r"(?>[\s\-]|\b(?:type|related|associated|induced|with|due to|caused by|complicated with|of the|of|in)\b|相關|引起的?|合併|併發?|的|性)*"
 #: 緊接在修飾字後面：沒有、還沒確定、只是檢查
 _NOT_SO = re.compile(r"\s*(?:[(（]?\s*[-−–](?=\s*(?:[)）,，;；/.]|$))|[(（]?\s*[?？]|[:：]?\s*(?:neg(?:ative)?|pending|ruled out|excluded|denied|absent|screen\w*|survey|vaccin\w*|Ab|Ag|IgM|IgG|PCR|titer|risk|prevention|prophyla\w*|likely|suspected)\b|陰性|待|排除|篩檢|疫苗|檢查|預防|可能)", re.I)
 _LETTERS = re.compile(r"[A-Z]{2,4}\d?")

@@ -130,7 +130,7 @@ _TOGETHER = re.compile(r"\W*(?:(?:and|with|w/|c|c/w|complicated (?:by|with)|due 
 
 # ── 官方名稱 ──
 #: 沒寫也算的部分：未明示、無某某、單次發作；照索引，NPDR 沒寫程度是輕度、視網膜靜脈阻塞沒寫是穩定；婦科的病不會寫女性
-_DEFAULTS = re.compile(r", unspecified [a-z]+(?=,|$)|\bstage \d through stage \d\b|\([^)]*\)|\[[^\]]*\]|\b\w+ or unspecified\b|,?\s*(?:(?:with|of|in)\s+)?\bunspecified(?:\s+(?:as|whether)\b[^,]*|\s+(?:eye|site|ear|side|severity|organism|limb|part of|deep veins of|parts? of|morphologic changes|lower extremity|upper limb|stage|type of))*|"
+_DEFAULTS = re.compile(r", unspecified [a-z]+(?=,|$)|\bstage \d through stage \d\b|\([^)]*\)|\[[^\]]*\]|\b\w+ or unspecified\b|,?\s*(?:(?:with|of|in)\s+)?\bunspecified(?:\s+(?:as|whether)\b[^,]*|\s+(?:eye|site|ear|side|severity|organism|limb|deep veins of|parts? of|morphologic changes|lower extremity|upper limb|stage|type of))*|"
                        r",?\s*(?:not having achieved remission|not intractable|not specified as [a-z ]+|not elsewhere classified|uncomplicated|single episode|initial encounter|(?<=, )stable\b|mild (?=nonproliferative)|(?:involving )?(?:other )?coronary artery of|\bfemale(?= )|idiopathic (?=aseptic)|\bbrain(?=, unspecified))", re.I)
 _WITHOUT = re.compile(r",?\s*\bwithout (?:mention of |current |\(acute\) |acute )?([^,]*?)(?=,| without | with |$)", re.I)
 _OTHER = re.compile(r"\bother\b(?! and unspecified| diseases classified elsewhere| coronary artery of)", re.I)

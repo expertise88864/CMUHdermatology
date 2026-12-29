@@ -166,7 +166,7 @@ _SYMPTOMS: tuple[tuple[str, str], ...] = (
 _HEAD_WORDS = re.compile(r"^\s*(?:(?:imp(?:ression)?|A|Dx|diagnosis|assessment|診斷)\s*[:：]\s*)?(?:[#*•-]|\(?\d{1,2}[.)、:：])?\s*(?:acute|new(?:[- ]onset)?|sudden(?:[- ]onset)?|severe|recurrent|intermittent|persistent|急性)?\s*", re.I)
 #: 症狀後面可以接的話。逗號、分號自己算一項，寫到底的（`.*`）只放最後：每一種寫法只有一種拆法（所以 cause、unknown 各算一項），句子再長也不會卡住。
 _TAIL_WORDS = re.compile(
-    r"(?<!\s)\s*(?!\s)(?:(?:[(（:-]\s*|\s+)?(?:cause|unknown(?: origin)?|undetermined|nature\??|to be (?:determined|evaluated)|under (?:evaluation|investigation)|for evaluation"
+    r"(?<!\s)\s*(?!\s)(?:(?:[(（:-]\s*|\s+)?(?:cause|(?:of )?unknown(?: origin)?|undetermined|nature\??|to be (?:determined|evaluated)|under (?:evaluation|investigation)|for evaluation"
     r"|\d+ ?個?[天日週月年]|\d+ ?(?:days?|hours?|hrs?|weeks?)|原因(?:不明|待查)|待查)[)）]?|[.。,，;；])*"
     r"(?:(?:[(（:-]\s*|\s+)?(?:etiology\b|suspect\w*\b\W*\w|(?:r/o|rule out)\b\W*\w|favor\b|related to\b|(?!(?:to|has|have|had|been|be|is|are|was|were|already|now|not|less|excluded|ruled|unlikely)\b)\w[\w /,-]{0,39}?\s(?:excluded|ruled out|unlikely)\b|疑似?\W*\w).*)?\s*$", re.I)
 

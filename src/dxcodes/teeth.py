@@ -14,7 +14,7 @@ DENTAL = re.compile(r"pulp(?:itis|otomy|ectomy)|\bcaries\b|\bRCT\b|#\s?[1-8][1-8
 #: 別科的一行裡要有這些字，才換那一行；縮寫別科另有意思（CAP 肺炎、RAS 腎動脈狹窄、骨科的 implant、ortho），不換
 _CLEARLY = re.compile(r"pulpitis|\bcaries\b|\bRCT\b(?=\s*#?\s?[1-8][1-8]\b)|牙|\bdentures?\b|\bdental\b|\btooth\b|\bteeth\b|periodont|gingiv|edentul|智齒|pericoron", re.I)
 _DENTISTS_SAY = frozenset({r"\bSSC\b", r"\bCAP\b", r"\bECC\b|early childhood caries", r"\bRAS\b", r"\bOKC\b"})
-_TEETH = r"#?\s?[1-8][1-8](?:\s*[,，、&+\s]\s*#?\s?[1-8][1-8]\b)*"
+_TEETH = r"#?\s?[1-8][1-8](?:(?:\s*[,，、&+]\s*|\s+)(?:#\s?)?[1-8][1-8]\b)*"
 _LAST = r"(?=[\s,，;；。)）]|#|$)"
 
 _WORDS = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
@@ -22,7 +22,7 @@ _WORDS = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
     (r"復發性口瘡性?潰瘍|口瘡性潰瘍", "aphthous ulcer", 0), (r"褥瘡性潰瘍", "denture sore", 0),
     (rf"\s*[(（]\s*{_TEETH}[^()（）\n]{{0,12}}[)）]", "", 0),                                                       # 「localized (#16 26 36), severe」：哪幾顆不影響代碼
     (r"[^\n,，;；()（）]*(?:阻生齒|智齒|impacted|wisdom)[^\n,，;；()（）]*(?:已拔除|已拔|拔除後|extracted)[^\n()（）]*", "", re.I),   # 「阻生齒 #28 #38 已拔除」：這次不是來看阻生齒
-    (r"\b(?:deep\s+)?(occlusal|mesial|distal|proximal|interproximal|cervical|buccal pits?|buccal|lingual|labial|incisal|pits?(?: and |[/ &]+)fissures?|recurrent|secondary|radiation(?:[- ](?:related|induced))?)\s+(?=(?:root )?(?:caries|decay)\b(?!\s*[,(]?\s*(?:into|penetrating|reaching|to|with) (?:(?:in)?to )?(?:the )?(?:pulp|dentin|enamel)))", r"\1, ", re.I),
+    (r"\b((?:deep\s+)?(?:occlusal|mesial|distal|proximal|interproximal|cervical|buccal pits?|buccal|lingual|labial|incisal|pits?(?: and |[/ &]+)fissures?|recurrent|secondary|radiation(?:[- ](?:related|induced))?))\s+(?=(?:root )?(?:caries|decay)\b(?!\s*[,(]?\s*(?:into|penetrating|reaching|to|with) (?:(?:in)?to )?(?:the )?(?:pulp|dentin|enamel)))", r"\1, ", re.I),
     (r"急性\s*(?:智齒|牙冠|冠)(?:冠)?周圍?炎", "acute pericoronitis", 0), (r"(?:智齒|牙冠|冠)(?:冠)?周圍?炎", "pericoronitis", 0),
     (r"根尖(?:周圍?|牙周)炎", "chronic apical periodontitis", 0), (r"(?<!慢性)(?<!急性)根尖膿瘍", "periapical abscess", 0),
     (r"(?<=\d )AAP\b", "asymptomatic apical periodontitis", 0), (r"(?<=\d )SAP\b", "symptomatic apical periodontitis", 0), (r"\bpulpitis\s*[,，(（]\s*(ir)?reversible\b[)）]?", r"\1reversible pulpitis", re.I),

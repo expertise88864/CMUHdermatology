@@ -437,3 +437,28 @@ def test_a_long_row_of_days_after_a_symptom_is_read_at_once() -> None:
     assert time.perf_counter() - began < 2           # 以前每多兩項就慢四倍，20 項要好幾秒
     assert emergency.among("咳嗽, 3天, 原因待查") == [("R05.9", "咳嗽, 3天, 原因待查")]
     assert emergency.among("chest pain (cause unknown), 2 days, r/o AMI")[0][0] == "R07.9"
+
+
+def test_a_row_of_values_beside_a_disease_does_not_hold_the_program_up(reader: Reader) -> None:
+    from dxcodes import inner, teeth
+    ticked = ("通用", "皮膚科", "心臟血管", "內分泌與代謝")
+    began = time.perf_counter()
+    for text in ("DM" + " A1c 7.2" * 30, "CHF" + " EF 55" * 30, "COPD" + "造成的" * 30, "CKD" + " CD4 200" * 30):
+        assert not list(inner.find(text + " zzz", ticked))              # 要取出來才會真的去找
+    teeth.tidied("impacted (" + "11  " * 30 + "x", True)
+    _ticked(reader, "皮膚科", "A: DM type 2 " + "med" * 40 + "!")
+    _ticked(reader, "婦產", "A: 1. " + "GA 38周  " * 20 + "x prenatal care\n2. " + "Flu vaccine" + " 1 dose" * 30 + " x\n3. No fever" + "病史" * 40 + "q, HTN")
+    assert time.perf_counter() - began < 3
+
+
+def test_copd_with_pneumonia_is_offered_beside_the_flare_not_instead(reader: Reader) -> None:
+    found = reader.sort_out("", "", "A: 1. HTN\n2. AECOPD\n3. pneumonia", today=date(2026, 12, 28), ticked=("通用", "皮膚科")).found
+    offered = {one.code: one.better for one in found if one.better}
+    assert set(offered) == {"J44.1"} and offered["J44.1"].code == "J44.1" and offered["J44.1"].also[0][0] == "J44.0"
+
+
+@pytest.mark.parametrize("department, line, code", [
+    ("耳鼻喉", "#36 deep occlusal caries", "K02.52"), ("耳鼻喉", "#16 deep proximal caries", "K02.62"), ("急診", "Fever of unknown origin", "R50.9"), ("急診", "Chest pain of unknown cause", "R07.9"),
+])
+def test_words_before_the_name_are_kept(reader: Reader, department: str, line: str, code: str) -> None:
+    assert _ticked(reader, department, "A: 1. " + line) == {code}

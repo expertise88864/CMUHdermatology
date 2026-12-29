@@ -231,7 +231,7 @@ _BOTH = (("K80.20", "K81.0", "K80.00", True), ("K80.20", "K81.1", "K80.10", True
          ("I25.10", "I20.9", "I25.119", True), ("I25.10", "I20.0", "I25.110", True), ("K74.60", "I85.00", "I85.10", False), ("K74.60", "I85.01", "I85.11", False),
          ("K70.30", "I85.00", "I85.10", False), ("K70.30", "I85.01", "I85.11", False), ("U07.1", "J18.9", "J12.82", False), ("G30.9", "F03.90", "F02.80", False), ("E11.9", "M14.60", "E11.610", True))
 _ADJECTIVE = re.compile(r"\band (?:\w+(?:ic|al|ous|ive|ar)|contact|atopic|acute)$")
-_ONLY_GRADE = re.compile(r"(?:\W|grade|stage|type|class|level|phase|degree|\d+[a-c]?|[ivx]+)+", re.I)
+_ONLY_GRADE = re.compile(r"(?:\W|grade|stage|type|class|level|phase|degree|\d++[a-c]?|[ivx]++)+", re.I)
 _LOOKS_LIKE = re.compile(r"\b(?:interface|perivascular|spongiotic|psoriasiform|lichenoid|vacuolar|granulomatous|perifollicular|lymphocytic)\s+(?:and\s+\w+\s+)?$", re.I)      # 病理上的樣子
 _RULE_OUT = re.compile(r"\br\s?/\s?o\b", re.I)
 _ONLY_CAUSES = frozenset(("primary lesion", "primary lesions", "primary skin lesion", "primary skin lesions", "secondary lesion", "secondary lesions", "secondary skin lesion", "secondary skin lesions", "塵蟎", "mite", "mites", "染髮劑", "長頭", "小肉芽", "sclerotic plaque", "sclerotic plaques", "cayenne pepper spots", "cayenne pepper spot", "keratotic lesion", "keratotic lesions", "破皮", "neutrophilia"))        # 是原因、是在描述外觀，不是診斷
@@ -331,7 +331,7 @@ _PALSY = re.compile(r"\s*(?:with|w/|\+|,|and|合併|併)?\s*(?:\w+\s+)?(?:sided\
 # 糖尿病是第幾型：寫在病名裡、前面或後面都算，中間只可以隔著這幾個字。後面接著別的東西的型別（type 1 hypersensitivity）不是糖尿病的
 _OTHER_TYPES = (r"(?!\W{0,3}(?:hypersens|(?:allergic |drug )?reaction|allerg|collagen|inflamm|immun|interferon|IFN|cytokine|helper|T[- ]?(?:cell|helper)|Th\d|respiratory|resp\b|RF\b|lepra"
                 r"|neurofib|NF\b|RTA\b|renal tubular|MI\b|myocard|cryoglob|HRS\b|hepatorenal|autoimmune|error|skin|HSV|herpes|rosacea|psoria|HAE\b|angioedema|CRPS|SMA\b|過敏|反應|膠原|呼吸|發炎|單純|疱疹|皰疹|酒糟|乾癬|血管|痲瘋))")
-_BESIDE_DM = r"mellitus|insulin|dependent|diet|sugar|control|med\w*|refill|f/u|follow[- ]?up"
+_BESIDE_DM = r"mellitus|insulin|dependent|diet|sugar|control|med\w*+|refill|f/u|follow[- ]?up"
 _WHICH_TYPE = {n: (re.compile(rf"\bT{n}(?=DM)|{mark}", re.I), re.compile(rf"(?:[\s()（）,，-]|{_BESIDE_DM})*{mark}{_OTHER_TYPES}", re.I),
                    re.compile(rf"(?:{mark}|(?:^|[:：]|\d[.)])[\s(（]*{mark}[\s)）]*[,，])(?:[\s()（）-]|{_BESIDE_DM})*$", re.I))
                for n, mark in (("1", r"(?:type\s*(?:1|I)\b|第\s*[一1]\s*型)"), ("2", r"(?:type\s*(?:2|II)\b|第\s*[二2]\s*型)"))}
@@ -1743,8 +1743,14 @@ class Reader:
                 one, alone = one._replace(spare=True), one.code
             changed.append(one if one.unsure or alone == one.code else one._replace(code=alone, name=self._names[alone]) if alone else one._replace(spare=True))
         for code, instead in inner.better(ready):
-            at = next(n for n, one in enumerate(changed) if one.code in (instead or ready))
-            changed[at] = changed[at]._replace(better=better.Better(code, self._names[code], "＋".join(one.text for one in changed if one.code in instead), tuple(old for old in instead if old != changed[at].code)))
+            if code in have:
+                continue
+            at = next(n for n, one in enumerate(changed) if one.code in (instead or ("J44.1",)))
+            if instead:
+                advice = better.Better(code, self._names[code], "＋".join(one.text for one in changed if one.code in instead), tuple(old for old in instead if old != changed[at].code))
+            else:                           # J44.0 和 J44.1 可以並列：是加上，不是改掉
+                advice = better.Better(changed[at].code, changed[at].name, changed[at].text, (), ((code, self._names[code]),))
+            changed[at] = changed[at]._replace(better=advice)
         return [one if one.better or one.finer is None else one._replace(better=self._offer(one, one.finer)) for one in changed]
 
     def _offer(self, one: Finding, finer: kinds.Finer) -> better.Better | None:
