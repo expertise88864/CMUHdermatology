@@ -1,0 +1,30 @@
+H34.9 H47.019: 眼中風
+K06.010 K06.020: gingival recession
+K06.010 K06.020: gum recession
+K06.010 K06.020: 牙齦萎縮
+K06.010 K06.020: 牙齦退縮
+K11.20 B26.9: 腮腺炎
+F45.8 G47.63: bruxism
+F45.8 G47.63: 磨牙
+F45.8 G47.63: teeth grinding
+F45.8 G47.63: 磨牙症
+L02.11 J39.0 L03.221: deep neck infection
+L02.11 J39.0: deep neck abscess
+L02.11 J39.0 L03.221: 深頸部感染
+H16.009 H16.8: bacterial keratitis
+H16.009 H16.8: infectious keratitis
+H16.009 H16.8: microbial keratitis
+H16.009 H16.8: 細菌性角膜炎
+H16.009 H16.8: 感染性角膜炎
+F45.8 R09.89: 喉嚨異物感
+F45.8 R09.89: 咽喉異物感
+M26.213 M26.19: 戽斗
+J33.8 J33.9: sinus polyp
+L43.8 K13.79: oral lichenoid lesion
+J38.3 D14.1: vocal cord lesion
+S05.00XA H18.839: corneal erosion
+H34.8192 H34.8392: retinal vein occlusion
+H34.8192 H34.8392: 視網膜靜脈阻塞
+H34.8192 H34.8392: RVO
+H34.10 H34.239: 視網膜動脈阻塞
+H34.10 H34.239: retinal artery occlusion

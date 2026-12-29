@@ -1,0 +1,201 @@
+B20 Z21: HIV
+B20 Z21: HIV infection
+D75.A D55.0: favism
+F10.10 F10.20: alcohol use disorder
+F10.10 F10.20: AUD
+M45.9 M45.A0: axial spondyloarthritis
+M45.9 M45.A0: axSpA
+S90.229A S60.10XA: subungual hematoma
+S90.229A S60.10XA: 甲下血腫
+S90.229A S60.10XA: 甲下出血
+A69.20 A26.0: erythema migrans
+A79.89: bacillary angiomatosis
+A79.89: 桿菌性血管瘤病
+B08.5 J02.9: 咽峽炎
+C18.9 C20 C19: colorectal cancer
+C18.9 C20 C19: 大腸直腸癌
+C22.1 C24.0: 膽管癌
+C41.9: sarcoma of bone
+C44.92 C06.9: verrucous carcinoma
+C49.9 C44.99: pleomorphic dermal sarcoma
+C67.9 C65.9: urothelial carcinoma
+D04.9 A63.0: bowenoid papulosis
+D16.9 M89.8X9: subungual exostosis
+D17.39 D22.9: nevus lipomatosus
+D18.1: cystic lymphangioma
+D22.9 Q82.5: giant congenital melanocytic nevus
+D22.9 Q82.5: giant congenital nevus
+D23.30 D22.30: fibrous papule
+D23.9: angiofibroma
+D23.9: 血管纖維瘤
+D23.9 L85.8: clear cell acanthoma
+D23.9 L85.8: 透明細胞棘皮瘤
+D23.9 L85.8: warty dyskeratoma
+D23.9 L85.8: large cell acanthoma
+D23.9 L85.8: acquired digital fibrokeratoma
+D23.9 L85.8: digital fibrokeratoma
+D23.9 L98.8: verruciform xanthoma
+D23.9 L98.8: collagenoma
+D23.9 L98.8: connective tissue nevus
+D48.1 C44.90: atypical fibroxanthoma
+D48.1 C44.90: AFX
+D48.5 C44.99: 非典型纖維黃色瘤
+D49.2: 皮下腫瘤
+D49.2: subcutaneous tumor
+D49.2: soft tissue tumor
+D49.2: 軟組織腫瘤
+D49.6 C71.9: brain tumor
+D49.6 C71.9: 腦瘤
+D49.6 C71.9: brain tumour
+D69.2: purpura
+D69.2: 紫斑
+E11.3299: NPDR
+G51.2 K13.0: granulomatous cheilitis
+G51.2 K13.0: cheilitis granulomatosa
+G51.2 K13.0: 肉芽腫性唇炎
+I27.20 I27.21 I27.0: PAH
+I42.0 D47.01: DCM
+I70.25 L97.909: 下肢缺血性潰瘍
+I70.25 L97.909: arterial ulcer
+I70.25 L97.909: ischemic ulcer
+L03.019 L60.8: onychia
+L03.019 L60.8: perionyxis
+L08.9: secondary bacterial infection
+L10.0 L40.0: P. vulgaris
+L23.0 L24.81: nickel contact dermatitis
+L23.7 L25.5 L24.7: plant dermatitis
+L23.7 L25.5 L24.7: 植物性皮膚炎
+L23.89 L92.3: allergic reaction to tattoo
+L26 L53.9: exfoliative erythroderma
+L27.0: SDRIFE
+L28.0 L30.9: lichenified eczema
+L28.2: insect bite reaction
+L28.2: 蟲咬反應
+L28.2: 蟲咬皮膚炎
+L28.2: insect bite dermatitis
+L29.8 G54.8: brachioradial pruritus
+L30.8 L25.9: systemic contact dermatitis
+L30.8 L30.9: winter eczema
+L30.8 L40.9: psoriasiform dermatitis
+L30.8 L43.9: lichenoid dermatitis
+L30.9 N76.3: vulvar eczema
+L40.8 L21.9: sebopsoriasis
+L42 B08.20: 玫瑰疹
+L42 B36.0 L30.5 L21.0: pityriasis
+L43.2 L30.8: lichenoid eruption
+L44.8 L21.0: pityriasis amiantacea
+L44.8 L21.0: 石棉狀糠疹
+L53.1 L53.3: annular erythema
+L53.8 L30.8: papuloerythroderma
+L56.8: pseudoporphyria
+L58.9 L59.8: radiation recall dermatitis
+L60.0 L60.8: retronychia
+L60.8 D03.9: LM
+L60.8 L03.019: green nail syndrome
+L60.8 L03.019: green nail
+L70.1 L70.8: acne fulminans
+L70.1 L70.8: 猛暴性痤瘡
+L70.1 L70.8: 暴發性痤瘡
+L71.8: morbihan disease
+L71.8 A18.4: lupus miliaris disseminatus faciei
+L72.0 L72.3: infected cyst
+L72.8 K11.6: 黏液囊腫
+L72.8 K11.6: mucous cyst
+L76.34: seroma
+L81.1 M32.9: 蝴蝶斑
+L81.6: clear cell papulosis
+L81.6: achromic naevus
+L81.6 Q82.5: achromic nevus
+L81.6 Q82.5: hypomelanosis of Ito
+L82.1 L43.8: lichen planus-like keratosis
+L82.1 L43.8: lichenoid keratosis
+L82.1 L43.8: benign lichenoid keratosis
+L85.3 Q82.1: 乾皮病
+L85.8 Q82.8: 毛囊角化症
+L87.8 L73.9: perforating folliculitis
+L92.3: suture granuloma
+L92.3 L23.89: tattoo granuloma
+L92.9: granulomatous dermatitis
+L92.9: interstitial granulomatous dermatitis
+L92.9: 肉芽腫性皮膚炎
+L95.9: lymphocytic vasculitis
+L95.9 I77.6: vasculitis
+L95.9 I77.6: 血管炎
+L98.8 L98.6: pseudolymphoma
+L98.8 L98.6: 假性淋巴瘤
+L98.8 M72.8: infantile digital fibromatosis
+M31.8 L95.8: hypocomplementemic urticarial vasculitis
+M32.9 L93.0: lupus
+M32.9 L93.0: 狼瘡
+M32.9 L93.0: 紅斑性狼瘡
+B20 Z21: HIV
+B20 Z21: HIV infection
+M35.89 D89.89: VEXAS
+M35.89 M33.20: antisynthetase syndrome
+M48.56XA S32.000A: lumbar compression fracture
+M48.56XA S32.010A: L1 compression fracture
+N48.5 N76.6: 生殖器潰瘍
+N48.5 N76.6: genital ulcer
+N76.6 N48.5: 陰部潰瘍
+N91.2 Z78.0: 停經
+O99.719: prurigo of pregnancy
+P83.88 L93.2: neonatal lupus
+Q28.8 D18.01: PHACE syndrome
+Q81.1 Q81.8: junctional epidermolysis bullosa
+Q81.1 Q81.8: junctional EB
+Q82.8 Q82.5: dermal melanocytosis
+Q82.8 Q82.5: Mongolian spot
+Q82.8 Q82.5: Mongolian spots
+Q85.01 D36.10: plexiform neurofibroma
+Q85.1 D23.9: adenoma sebaceum
+Q85.1 L81.6: ash leaf spot
+Q85.1 L98.8: shagreen patch
+Q85.89 Q82.5: phakomatosis pigmentovascularis
+T81.41XA L02.91: stitch abscess
+T81.31XA T81.30XA: wound dehiscence
+T81.31XA T81.30XA: 傷口裂開
+T81.49XA: surgical site infection
+T81.49XA L08.9: wound infection
+T81.49XA L08.9: 傷口感染
+T88.7XXA D72.12: 藥物超敏反應
+T88.7XXA L27.0: 藥物過敏
+T88.7XXA L27.0: drug allergy
+Z15.09: Muir-Torre syndrome
+Z15.09: Muir Torre
+Z86.73 I69.30: after stroke
+Z86.73 I69.30: post stroke
+Z86.73 I69.30: post-stroke
+Z86.73 I69.30: s/p CVA
+Z86.73 I69.30: s/p stroke
+Z86.73 I69.30: 中風後
+Z88.9: 藥物過敏史
+Z91.018 T78.1XXA: food allergy
+Z91.018 T78.1XXA: 食物過敏
+K08.59 K08.50: dislodged dental restoration
+M93.1 M92.219: Kienbock disease
+M93.1 M92.219: Kienbock's disease
+M93.1 M92.219: Kienböck's disease
+T86.821 T86.828: flap necrosis
+T86.821 T86.828: partial flap necrosis
+T86.821 T86.828: flap loss
+T86.821 T86.828: graft necrosis
+H61.119 S01.319A: split earlobe
+H61.119 S01.319A: torn earlobe
+N90.89 Q52.5: labial adhesion
+N90.89 Q52.5: labial adhesions
+N90.89 Q52.5: labial fusion
+N90.89 Q52.5: 陰唇沾黏
+R11.10 P92.1: 溢奶
+R11.10 P92.1: 吐奶
+R11.10 P92.1: infant regurgitation
+L98.7 M62.08: abdominal wall laxity
+E34.31 R62.50: constitutional growth delay
+E34.31 R62.50: constitutional delay of growth
+G43.A0 R11.15: cyclic vomiting syndrome
+G43.A0 R11.15: cyclic vomiting
+P59.3 P59.9: breastfeeding jaundice
+P59.3 P59.9: breast feeding jaundice
+P59.3 P59.9: jaundice breast feeding
+M43.6 Q68.0: 斜頸
+R11.10 P92.1: infantile regurgitation
+Q27.8 Q27.9: venous malformation of limb

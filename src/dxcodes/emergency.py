@@ -57,7 +57,7 @@ _FISH = r"fish ?-?bones?|bones?|meat|food(?: bolus| impaction)?|seeds?|魚[刺�
 _BODY = re.compile(rf"foreign (?:body|object)|\b(?:insects?|bugs?|cockroach|ants?|moths?) in\b|[小昆飛]蟲|蟑螂|\bFB\b|異物|{_FISH}|\bcoins?\b|硬幣|button batter(?:y|ies)|鈕扣電池", re.I)
 _STUCK = (("T172", r"throat|pharyn\w*|tonsil\w*|vallecula|pyriform\w*|喉嚨|咽|扁桃腺|喉"), ("T181", r"esophag\w*|食道"), ("T182", r"stomach|gastric|胃"), ("T171", r"\bnos(?:e|tril)\w*|nasal|鼻"), ("T16", r"\bears?\b|ear canal|\bEAC\b|耳"),
           ("T150", r"corneal?|角膜"), ("T151", r"conjunctiv\w*|結膜"), ("T159", r"\beyes?\b|眼"))
-_CAME_OUT = re.compile(r"sensation|感|suspect|疑似|not (?:seen|found)|no (?:FB|foreign)", re.I)
+_CAME_OUT = re.compile(r"sensation|\bfeel(?:s|ing)?\b|感|suspect|疑似|not (?:seen|found)|no (?:FB|foreign)", re.I)
 
 
 def _stuck(clause: str) -> Iterator[Broken]:

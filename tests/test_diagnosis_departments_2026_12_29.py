@@ -315,3 +315,13 @@ def test_every_injury_code_of_a_later_visit_has_a_name(reader: Reader) -> None:
     """來追蹤的燙傷、傷口換成第七碼 D：每一個都查得到名稱，不會讀到一半出錯。"""
     codes = injuries.every_code()
     assert {turn(code) for code in codes for turn in (injuries.again, injuries._healing)} <= set(reader._names)
+
+
+@pytest.mark.parametrize("department, plan, codes", [
+    ("精神", "opioid use disorder, moderate", {"F11.20"}), ("精神", "cocaine use disorder, severe", {"F14.20"}), ("精神", "cannabis use disorder, mild", {"F12.10"}),
+    ("精神", "opioid use disorder", set()), ("精神", "cocaine use disorder", set()),
+    ("耳鼻喉", "malignant neoplasm of nasal septum", {"C30.0"}), ("耳鼻喉", "feeling of foreign body in throat", set()), ("急診", "foreign body in throat", {"T17.208A"}),
+])
+def test_a_code_never_says_more_than_the_note(reader: Reader, department: str, plan: str, codes: set[str]) -> None:
+    """沒寫中毒、戒斷就不能勾那一種；沒寫嚴重度只列出來。"""
+    assert _ticked(reader, department, plan) == codes

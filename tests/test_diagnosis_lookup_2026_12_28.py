@@ -148,3 +148,12 @@ def test_no_new_disagreement_between_the_tables(check):
     """同一個病名在兩張表寫了對不上的代碼：確認是故意的，再執行 `check.py --agree`。"""
     assert set(check.disagreeing()) <= set(check.AGREED.read_text(encoding="utf-8").splitlines())
     assert check.useless() == []
+
+
+def test_the_packed_words_are_the_reviewed_texts() -> None:
+    from pathlib import Path
+
+    from dxcodes import tables
+    folder = Path(__file__).resolve().parents[1] / "tools" / "diagnosis_codes" / "words"
+    written = [(folder / f"{name}.txt").read_text(encoding="utf-8").strip() for name in ("names", "names_many", "eyeent", "eyeent_many", "clinics")]
+    assert list(tables.reviewed()) == written, "改了 words/ 之後要跑 tools/diagnosis_codes/pack_words.py"

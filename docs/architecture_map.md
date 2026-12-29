@@ -75,7 +75,7 @@
 
 | 想改 | 看這裡 |
 | --- | --- |
-| 某個病名對到的代碼不對 | 先改 `names.py`：一行一個代碼、逐條審過的說法，優先於其他所有來源；有好幾種意思的放 `MANY`，讀到時只列出來不勾 |
+| 某個病名對到的代碼不對 | 先改 `tools/diagnosis_codes/words/names.txt`（一行一個代碼、逐條審過的說法，優先於其他所有來源），再跑 `tools/diagnosis_codes/pack_words.py`；有好幾種意思的放 `names_many.txt`，讀到時只列出來不勾 |
 | 皮膚科的俗名、縮寫、分類、第一頁的常用清單、哪些診斷要選部位 | `catalog.py`（代碼打錯測試會擋） |
 | 左邊可以收合的分類、左下角的縮寫科別 | `side.py`；哪些代碼屬於哪一科 `specialty.py` |
 | 各科常用縮寫（一科一行，照快查左下角勾選的科別認） | `shorthand.py`（代碼打錯測試會擋） |
@@ -92,7 +92,7 @@
 | 「建議改成…」「建議加上…」，和官方規定要合併或排前面的代碼 | `better.py`、`partners.py` |
 | 哪一科照主程式的科別認縮寫、哪一科可以先勾 | `department.py`（`OPEN`：通過考題的科別） |
 | 左右、部位、第幾期 | `narrow.py`；代碼本身就分部位的病（潰瘍、癬、蜂窩性組織炎、皮膚癌）`places.py`；糖尿病、高血壓和腎病、心衰竭的合併碼在 `notes.py` 的 `_together` |
-| 對得準不準 | `tests/data/diagnosis_terms.tsv` 約 1,690 題，規則的測試在 `tests/test_diagnosis_meanings_2026_12_25.py`；發現對錯的詞就加一題，再改 `names.py` |
+| 對得準不準 | `tests/data/diagnosis_terms.tsv` 約 1,690 題，規則的測試在 `tests/test_diagnosis_meanings_2026_12_25.py`；發現對錯的詞就加一題，再改 `words/names.txt` |
 | 搜尋與排序、打錯字時怎麼放寬 | `search.py`（打的是整個病名時，用 `notes.Reader.name` 的同一套規則解讀）；異體字與寫法統一 `words.py` |
 | 從官方名稱判斷部位與左右 | `sites.py`；人體圖 `body_map.py` |
 | 視窗、清單、右邊的詳細資料 | `window.py`、`result_list.py`、`details.py` |

@@ -6,7 +6,7 @@
 1. 官方清單裡已經沒有的代碼，或被分得更細、不能再直接用的。
 2. 同一個病名在不同的表寫了對不上的代碼。先寫的那張表算數，後面那張改了也沒有作用。
 3. 寫了卻不會有作用的說法（在不認的清單裡）。
-`tests/test_diagnosis_tables_2026_12_28.py` 每次都會跑：第 1 種一個都不能有，第 2 種不能比 `agreed.txt` 多。
+`tests/test_diagnosis_lookup_2026_12_28.py` 每次都會跑：第 1 種一個都不能有，第 2 種不能比 `agreed.txt` 多。
 """
 from __future__ import annotations
 

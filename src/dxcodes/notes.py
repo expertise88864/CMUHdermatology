@@ -1054,7 +1054,8 @@ class Reader:
                 terms = [one for one in terms if one[1] <= a or b <= one[0]] + [(a, b, _Said(code, specialty.SKIN in specialty.of(code)))]
                 short = [one for one in short if one[1] <= a or b <= one[0]]
         for a, b, code in (*kinds.found(clause), *(visits.found(clause) if visits.NAME in ticked or specialty.SKIN not in ticked and (assessed or listed) else ())):                      # 「heroin dependence」「right MCA infarct」
-            if a >= body and not any(start < b and a < end for start, end in packs) and not any(start < b and a < end and end - start >= b - a and (" " not in entry.code or " " in code) for start, end, entry in terms):
+            if a >= body and not any(start < b and a < end for start, end in packs) and not any(start < b and a < end and end - start >= b - a and (" " not in entry.code or " " in code) and not (code[:2] == "F1" and (start, end) == (a, b) and entry.code[:3] == code[:3])
+                                                                                                          for start, end, entry in terms):          # 公開資料把「cocaine use disorder」對到戒斷：同一種物質以組出來的為準
                 terms = [one for one in terms if one[1] <= a or b <= one[0]] + [(a, b, _entry(code))]
                 short = [one for one in short if one[1] <= a or b <= one[0]]
         terms.sort(key=lambda one: one[0])

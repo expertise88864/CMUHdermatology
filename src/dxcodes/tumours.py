@@ -56,7 +56,7 @@ oropharynx|oropharyn(?:x|geal)|口咽|C10.9||D10.5|D49.0|C79.89|Z85.818|
 hypopharynx|hypopharyn(?:x|geal)|下咽部?|C13.9||D10.7|D49.0|C79.89|Z85.818|!p[iy]riform(?: sinus)?|梨狀窩=C12
 larynx|laryn(?:x|geal)|喉部?|C32.9|D02.0|D14.1|D49.1|C78.39|Z85.21|!supraglott(?:ic|is)|聲門上=C32.1;!subglott(?:ic|is)|聲門下=C32.2;!glott(?:ic|is)|vocal cords?|聲門|聲帶=C32.0
 sinus|maxillary(?: sinus)?|上頷竇|C31.0||D14.0|D49.1|C78.39|Z85.22|
-nasalcavity|nasal cavity|鼻腔|C30.0||D14.0|D49.1|C78.39|Z85.22|
+nasalcavity|nasal (?:cavity|septum)|鼻腔|鼻中隔|C30.0||D14.0|D49.1|C78.39|Z85.22|
 thyroid|thyroid|甲狀腺|C73|D09.3|D34|D49.7|C79.89|Z85.850|
 parathyroid|parathyroid|副甲狀腺|C75.0||D35.1|D49.7|C79.89|Z85.858|
 adrenal|adrenal(?: gland)?|腎上腺|C74.9#0-||D35.0#0-|D49.7|C79.7#0-|Z85.858|

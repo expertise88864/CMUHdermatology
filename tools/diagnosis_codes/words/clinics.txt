@@ -1,0 +1,590 @@
+# 婦產
+A59.01: 陰道滴蟲、trichomoniasis
+B37.31: 黴菌陰道炎、陰道念珠菌感染、yeast vaginitis、fungal vaginitis、candida vaginitis、candida vulvovaginitis、yeast infection of vagina
+B37.32: 復發性念珠菌陰道炎、recurrent VVC、recurrent candida vaginitis、recurrent vaginal candidiasis、chronic vulvovaginal candidiasis、recurrent vulvovaginal candidiasis
+D06.9: CIS of cervix、severe cervical dysplasia
+D24.9: 纖維腺瘤
+D25.0: 黏膜下肌瘤、黏膜下子宮肌瘤、submucous myoma、submucosal myoma、submucosal fibroid、submucosal leiomyoma、submucous uterine myoma、submucosal uterine myoma
+D25.1: 肌層內肌瘤、肌壁間肌瘤、intramural myoma、intramural fibroid、intramural leiomyoma、intramural uterine myoma
+D25.2: 漿膜下肌瘤、漿膜下子宮肌瘤、subserous myoma、subserosal myoma、subserosal fibroid、subserosal leiomyoma、subserosal uterine myoma
+D27.9: 卵巢皮樣囊腫、ovarian mature teratoma、mature teratoma of ovary
+E22.1: 泌乳激素過高
+E28.39: 卵巢早衰、卵巢功能不全、卵巢功能低下、卵巢庫存不足、早發性卵巢衰竭、poor ovarian reserve、diminished ovarian reserve、premature ovarian insufficiency
+F32.81: PMDD、經前不悅症
+F53.0: post partum depression
+N60.09: 乳房囊腫、乳房水瘤
+N60.19: 纖維囊腫、fibrocystic change
+N61.1: breast abscess、乳房膿瘍、乳腺膿瘍、乳房膿腫
+N63.0: 乳房結節、palpable breast mass
+N64.3 O92.6: galactorrhea、乳漏、乳溢、溢乳
+N64.4: 乳痛、乳房脹痛、breast tenderness
+N64.52: 乳頭異常分泌物、bloody nipple discharge
+N70.11: 輸卵管水腫、輸卵管積水
+N70.93: 輸卵管卵巢膿瘍、tuboovarian abscess
+N71.1: 慢性子宮內膜炎
+N71.9: 子宮內膜炎
+N72: mucopurulent cervicitis
+N73.0: 急性骨盆腔炎、acute PID、acute pelvic inflammatory disease
+N73.1: 慢性骨盆腔炎、chronic PID、chronic pelvic inflammatory disease
+N73.6: 骨盆沾黏、骨盆腔沾黏、pelvic adhesion、pelvic peritoneal adhesions
+N73.9: 骨盆發炎
+N75.0: 巴氏腺水腫
+N75.1: 巴氏腺膿腫、bartholin abscess
+N76.0: 陰道感染、外陰陰道炎、細菌性陰道炎、細菌性陰道病、vaginal infection
+N76.1: 慢性陰道炎、subacute vaginitis
+N80.03: 子宮肌腺瘤、adenomyoma
+N80.129: 巧克力囊腫、卵巢巧克力囊腫、endometrioma、chocolate cyst、endometriotic cyst、ovarian endometrioma
+N80.30: 骨盆腔子宮內膜異位症、pelvic endometriosis、pelvic peritoneal endometriosis
+N81.10: 膀胱脫垂、膀胱下垂、陰道前壁脫垂、bladder prolapse、anterior wall prolapse、anterior vaginal wall prolapse
+N81.2: uterine prolapse Gr I、uterine prolapse Gr II、uterine prolapse grade I、uterine prolapse grade II、incomplete uterine prolapse
+N81.3: 子宮完全脫垂、procidentia、total uterine prolapse、uterine prolapse Gr III、complete uterine prolapse、uterine prolapse grade III、uterine prolapse, third degree
+N81.4: 子宮下垂
+N81.6: 直腸脫垂至陰道
+N83.00: 濾泡囊腫、ovarian follicular cyst
+N83.10: 黃體破裂、黃體出血、corpus luteal cyst、corpus luteum hemorrhage、hemorrhagic corpus luteum、corpus luteum cyst rupture、ruptured corpus luteum cyst
+N83.209: 卵巢水瘤、ovary cyst、adnexal cyst
+N83.299: 卵巢囊腫破裂、出血性卵巢囊腫、ovarian cyst rupture、complex ovarian cyst、ruptured ovarian cyst、hemorrhagic ovarian cyst
+N83.519: 卵巢扭轉、卵巢囊腫扭轉、ovarian torsion、adnexal torsion、twisted ovarian cyst
+N84.0: EM polyp
+N84.1: endocervical polyp
+N85.00: EM hyperplasia
+N85.01: 子宮內膜增生無異型
+N85.02: EIN、非典型子宮內膜增生、atypical endometrial hyperplasia
+N85.6: IUA、子宮腔沾黏、子宮內沾黏
+N86: 子宮頸糜爛、子宮頸外翻、cervical erosion、cervical ectropion、cervical ectropium
+N87.0: 子宮頸輕度病變
+N87.9: 子宮頸上皮內瘤變
+N88.2: 子宮頸狹窄
+N89.0: VAIN1、VAIN I、VAIN 1
+N89.8: 白帶、陰道分泌物、分泌物過多、vaginal dryness
+N90.0: VIN1、VIN I
+N90.7: 外陰囊腫
+N90.89: vulvar lump、vulvar mass
+N91.0: 原發性閉經
+N91.1: 繼發性閉經、次發性無月經、2nd amenorrhea
+N91.2: 月經未來、月經沒來
+N91.2 Z78.0: 閉經
+N91.5: 月經稀少、月經量少、稀發月經、月經稀發、infrequent menses
+N92.0: 頻經、HMB、月經量多、經血過多、經血量多、月經頻繁、AUB-HMB
+N92.1: 非經期出血
+N92.2: 青春期月經過多、pubertal bleeding、puberty menorrhagia
+N92.3: 排卵期出血、midcycle bleeding、ovulatory bleeding、mid-cycle bleeding
+N92.4: 更年期出血、climacteric bleeding、premenopausal bleeding
+N92.6: 月經失調、月經紊亂、經期不規則、月經週期不規則、irregular cycle、menstrual disturbance、menstrual irregularity
+N93.0: 性交後出血、接觸性出血、性行為後出血、post-coital bleeding
+N93.8: DUB、功能性子宮出血、功能失調性子宮出血、dysfunctional uterine bleeding
+N93.9: 不正常出血、子宮異常出血、vaginal bleeding、vaginal spotting、uterine bleeding
+N94.0: 排卵痛、排卵期疼痛
+N94.10: 性交痛、性交疼痛、painful intercourse
+N94.3: 經前緊張症
+N94.4: 原發性經痛
+N94.5: 次發性經痛、次發性痛經
+N94.6: 生理痛、period pain、menstrual cramp
+N94.89: 骨盆腔鬱血、骨盆鬱血症候群、pelvic congestion
+N95.0: PMB、更年期後出血、post-menopausal bleeding
+N95.1: 熱潮紅、hot flush、hot flash、hot flushes、hot flashes、perimenopause、menopausal symptom、vasomotor symptoms、perimenopausal syndrome
+N95.2: GSM、VVA、陰道萎縮、老年性陰道炎、genitourinary syndrome of menopause
+N96: 反覆性流產、重複性流產、復發性流產、recurrent abortion、recurrent spontaneous abortion
+N97.0: 不排卵、無排卵、排卵障礙、anovulation、anovulatory infertility、ovulatory factor infertility
+N97.1: 輸卵管阻塞、輸卵管不通、輸卵管因素不孕、tubal infertility、tubal obstruction、tubal factor infertility、secondary infertility, tubal factor
+N97.2: uterine factor infertility
+N97.9: 續發性不孕、secondary infertility、unexplained infertility
+N98.1: OHSS、ovarian hyperstimulation
+N99.3: vault prolapse
+O00.109: 輸卵管外孕、ectopic pregnancy, tubal
+O00.90: 異位妊娠
+O01.9: molar pregnancy
+O02.0: 空包蛋、萎縮卵、anembryonic pregnancy
+O02.1: 稽留流產、胚胎萎縮、missed miscarriage
+O02.1 O03.9: miscarriage
+O03.4: 不完全流產、incomplete miscarriage
+O03.9: 完全性流產、complete miscarriage
+O08.0: septic abortion after ectopic
+O09.219: h/o preterm labor、h/o preterm birth、hx of preterm labor、hx of preterm birth、prior preterm birth、previous preterm birth、hx of preterm delivery、history of preterm labor、history of preterm birth、previous preterm delivery、history of preterm delivery
+O09.40: grand multipara、grand multiparity、grand multigravida
+O09.519: 高齡初產、elderly primipara、AMA, primigravida、elderly primigravida、advanced maternal age, primigravida
+O09.519 O09.529: elderly pregnancy、advanced maternal age、AMA、高齡產婦、高齡妊娠、高齡懷孕
+O09.529: 高齡經產、elderly multipara、AMA, multigravida、elderly multigravida、advanced maternal age, multigravida
+O09.619: young primigravida、teenage pregnancy, primigravida
+O09.819: 試管嬰兒懷孕、IVF pregnancy、pregnancy by IVF、IVF-ET pregnancy、pregnancy s/p IVF、pregnancy after IVF、pregnancy resulting from IVF
+O09.90: 高危險妊娠、高風險妊娠、高危險懷孕
+O10.019: chronic essential hypertension in pregnancy、essential hypertension in pregnancy
+O10.919: 妊娠合併慢性高血壓、pre-existing hypertension in pregnancy
+O11.9: superimposed preeclampsia、preeclampsia superimposed on chronic hypertension、chronic hypertension with superimposed preeclampsia
+O13.5: 產後高血壓、postpartum hypertension
+O13.9: 妊娠誘發性高血壓
+O14.00: 輕度子癲前症、mild preeclampsia、preeclampsia without severe features
+O14.10: 重度子癲前症、嚴重子癲前症、preeclampsia with severe features
+O14.95: 產後子癲前症、postpartum preeclampsia
+O16.9: HTN in pregnancy、hypertension in pregnancy、pregnancy with hypertension、hypertension during pregnancy
+O20.0: 脅迫性流產、threaten abortion、threatening abortion
+O20.9: 懷孕初期出血、妊娠早期出血、early pregnancy bleeding、first trimester bleeding、bleeding in early pregnancy
+O21.0: hyperemesis
+O21.9: 害喜、morning sickness、vomiting in pregnancy
+O23.40: 妊娠泌尿道感染、妊娠合併泌尿道感染
+O24.419: 妊娠期糖尿病
+O24.919: DM in pregnancy、pregnancy with DM、diabetes in pregnancy、pregnancy with diabetes、DM complicating pregnancy
+O26.619: 妊娠膽汁滯留
+O26.879: 子宮頸短、子宮頸過短、子宮頸變短、short cervix、shortened cervix、short cervical length
+O26.899: round ligament pain、pelvic pain in pregnancy、abdominal pain in pregnancy
+O28.1: 唐氏症篩檢高風險、abnormal Down screening、positive Down screening、high risk of Down syndrome screening
+O28.3: abnormal prenatal ultrasound、abnormal ultrasound finding on antenatal screening
+O28.5: abnormal NIPT、NIPT positive、high risk NIPT
+O30.009: 雙胞胎、雙胎妊娠、twin IUP、twin gestation
+O30.019: MCMA twin pregnancy
+O30.039: MD twin、MCDA twin、單絨毛膜雙羊膜雙胞胎、mono-di twins、monochorionic diamniotic twin
+O30.049: DD twin、DCDA twin、雙絨毛膜雙羊膜雙胞胎、di-di twins、dichorionic diamniotic twin
+O30.109: 三胞胎
+O32.1XX0: 臀位、臀產式、frank breech、complete breech、fetal breech presentation
+O32.2XX0: 橫位、oblique lie
+O32.9XX0: 胎位不正、malpresentation
+O34.219: 前剖腹產、前胎剖腹產、前次剖腹產、prior c/s、repeat c/s、previous c/s、previous cesarean、prior cesarean section、repeat cesarean section、history of cesarean section、previous low transverse c/s
+O34.30: 子宮頸無力、子宮頸閉鎖不全、incompetent cervix、cervical incompetence、cervical insufficiency
+O36.4XX0: FDIU、胎死腹中、fetal death in utero、intrauterine fetal death、intrauterine fetal demise
+O36.5990: 胎兒生長遲滯、胎兒生長受限、fetal SGA、SGA fetus、small for gestational age fetus
+O36.60X0: 巨嬰、胎兒過大、巨大胎兒、LGA fetus、macrosomia、suspected macrosomia、large for gestational age fetus
+O36.80X0: uncertain viability、inconclusive fetal viability、pregnancy with uncertain fetal viability
+O36.8190: 胎動減少、less fetal movement、reduced fetal movement、decrease fetal movement、decreased fetal movement
+O36.8390: 胎兒窘迫、NRFHT、胎心音異常、fetal distress、fetal arrhythmia、nonreassuring FHR、fetal bradycardia、fetal tachycardia、non-reassuring FHR、non-reassuring fetal heart rate
+O40.9XX0: hydramnios
+O42.90: 提早破水、early rupture of membranes、prelabor rupture of membranes
+O42.919: 早產早期破水、preterm PROM、preterm premature rupture of membranes
+O43.219: 植入性胎盤
+O44.00: 完全性前置胎盤、placenta previa totalis
+O44.20: 部分性前置胎盤、邊緣性前置胎盤、placenta previa partialis
+O44.40: 低位胎盤、胎盤低位、低置胎盤、low lying placenta
+O45.90: 胎盤剝離
+O46.90: antepartum bleeding
+O47.9: 假性宮縮
+O48.0: postdates、postterm pregnancy、postdate pregnancy、post-date pregnancy
+O48.0 O48.1: 過期妊娠、逾期妊娠
+O60.00: 早期陣痛、早期宮縮、先兆性早產、premature labor、threatened preterm labor、preterm uterine contraction
+O72.1: PPH、產後出血、產後大出血
+O72.1 O46.90: 產科出血
+O72.2: delayed PPH、secondary PPH、late postpartum hemorrhage、secondary postpartum hemorrhage
+O73.1: retained placental fragments、retained products of conception, postpartum
+O86.00: 剖腹產傷口感染、c/s wound infection、episiotomy infection、cesarean wound infection、c-section wound infection、episiotomy wound infection、cesarean section wound infection
+O86.12: puerperal endometritis、postpartum endometritis
+O86.20: postpartum UTI、postpartum urinary tract infection
+O86.4: 產褥熱、產後發燒、postpartum fever
+O87.2: 產後痔瘡、postpartum hemorrhoid
+O90.0: c/s wound dehiscence、disruption of cesarean wound
+O90.1: episiotomy wound dehiscence
+O90.81: 產後貧血、anemia, postpartum
+O91.12: postpartum breast abscess
+O91.13: lactational breast abscess
+O91.22: 產後乳腺炎
+O91.23: 哺乳期乳腺炎、哺乳性乳腺炎、lactation mastitis、lactational mastitis、breastfeeding mastitis、mastitis during lactation
+O92.13: sore nipple during lactation、nipple fissure during lactation
+O92.4: 奶水不足、乳汁不足、母乳不足、low milk supply、insufficient milk、insufficient breast milk
+O92.79: 脹奶、塞奶、乳腺阻塞、乳汁鬱積、乳汁淤積、milk stasis、blocked duct、blocked milk duct、plugged milk duct、postpartum breast engorgement、breast engorgement during lactation
+O99.019: 妊娠貧血、孕期貧血、妊娠合併貧血、pregnancy anemia、pregnancy with anemia
+O99.210: obesity in pregnancy
+O99.810: abnormal OGTT in pregnancy、abnormal glucose in pregnancy、impaired glucose tolerance in pregnancy
+O99.820: GBS positive、GBS帶原、乙型鏈球菌帶原、GBS carrier、GBS colonization、group B strep carrier、group B strep positive、group B streptococcus carrier
+O99.820 G61.0: GBS
+Q51.28: 子宮中隔
+R10.2: 骨盆痛、骨盆腔痛、骨盆腔疼痛、pelvic pain
+R87.610: ASC-US、ASCUS pap
+R87.611: ASCH、ASC-H
+R87.612: LGSIL、low grade SIL
+R87.613: HGSIL、high grade SIL
+R87.619: AGC、抹片異常、abnormal pap、abnormal pap smear、atypical glandular cells
+R87.810: HPV陽性、HPV positive、HR-HPV positive、HPV 16 positive、HPV 18 positive、high risk HPV、cervical HPV infection、high-risk HPV positive、cervical high risk HPV positive
+T83.32XA: 避孕器移位、避孕器異位、displaced IUD、IUD migration、IUD expulsion、IUD malposition、IUD displacement
+T83.39XA: lost IUD strings、IUD string missing
+Z01.419: 婦科檢查、婦科健檢、GYN checkup、pelvic exam、GYN check up、well woman exam、annual GYN exam、routine GYN exam、GYN health check、gynecologic check up、gynecological examination、annual gynecological exam
+Z11.3: 性病篩檢、性病檢查、STD check、STI check、STD screen、STD screening、STI screening
+Z11.51: HPV篩檢、HPV screening、HPV DNA screening、HPV test screening
+Z12.31: 乳攝、乳房攝影、乳房攝影篩檢、mammogram、mammography、screening mammogram、screening mammography、breast screening, mammography、breast cancer screening, mammography
+Z12.39: 乳癌篩檢、breast screening、breast cancer screening
+Z12.4: 抹片、抹片檢查、子宮頸癌篩檢、六分鐘護一生、pap test、pap smear、cervical smear、pap smear screening、cervical cancer screening
+Z30.011: 開立避孕藥、initial prescription of OCP、oral contraceptive prescription、contraceptive pill prescription、initial prescription of oral contraceptive
+Z30.012: 緊急避孕、事後避孕、事後避孕藥、morning after pill、emergency contraception、emergency contraceptive、postcoital contraception、emergency contraceptive pill
+Z30.017: 皮下避孕植入、裝皮下避孕棒、植入皮下避孕棒、implanon insertion、nexplanon insertion、subdermal implant insertion、contraceptive implant insertion
+Z30.09: 避孕諮詢、避孕衛教、contraception advice、contraceptive advice、contraception counseling、contraceptive counseling、contraception consultation、family planning counseling
+Z30.2: 結紮、BTL、結紮手術、男性結紮、女性結紮、輸卵管結紮、輸精管結紮、vasectomy、sterilization、tubal ligation、tubal sterilization、female sterilization、laparoscopic tubal ligation
+Z30.41: 領避孕藥、續拿避孕藥、避孕藥續拿、避孕藥領藥、避孕藥續開、OCP f/u、OC refill、OCP refill、OCP follow up、OCP surveillance、oral contraceptive refill、contraceptive pill refill、birth control pill refill、repeat prescription of oral contraceptive
+Z30.42: 避孕針、DMPA injection、depo-provera injection、contraceptive injection
+Z30.430: 裝避孕器、放置避孕器、避孕器放置、避孕器裝置、裝子宮內避孕器、子宮內避孕器放置、insert IUD、IUD inserted、IUD insertion、IUD placement、IUS insertion、mirena inserted、mirena insertion、LNG-IUS insertion、copper IUD insertion
+Z30.431: 避孕器檢查、避孕器追蹤、IUD f/u、子宮內避孕器檢查、IUD check、mirena f/u、IUD checking、IUD check up、mirena check、IUD follow up、mirena follow up、IUD position check
+Z30.432: 拿避孕器、取出避孕器、移除避孕器、避孕器取出、避孕器移除、拿掉避孕器、remove IUD、IUD removal、IUD removed、remove mirena、mirena removal
+Z30.433: 換避孕器、更換避孕器、避孕器更換、避孕器取出再放置、change IUD、拿掉舊的裝新的避孕器、replace IUD、IUD exchange、change mirena、IUD replacement、IUS replacement、mirena replacement、remove and reinsert IUD、IUD removal and insertion、IUD removal + reinsertion、IUD removal and replacement、mirena removal and insertion、mirena removal + reinsertion
+Z30.46: 移除皮下避孕棒、implanon check、implanon removal、nexplanon removal、contraceptive implant check、contraceptive implant removal
+Z31.41: 不孕檢查、不孕症檢查、fertility test、infertility workup、infertility survey、fertility evaluation、hysterosalpingography
+Z31.69: 孕前諮詢、孕前檢查、備孕諮詢、preconception care、pre-pregnancy check up、preconception check up、prepregnancy counseling、preconception counseling、pre-pregnancy counseling、pre-conception counseling、preconception consultation
+Z31.83: IUI、試管嬰兒、人工授精、胚胎植入、IVF-ET、試管嬰兒療程、FET cycle、ART cycle、embryo transfer、intrauterine insemination
+Z32.00: 驗孕、UPT、pregnancy test
+Z32.01: 驗孕陽性、hCG positive、positive pregnancy test
+Z32.02: 驗孕陰性、negative pregnancy test
+Z33.2: 人工流產、終止妊娠、終止懷孕、藥物流產、induced abortion、elective abortion、artificial abortion、termination of pregnancy
+Z34.90: 產檢、ANC、IUP、產前檢查、正常懷孕、正常妊娠、子宮內懷孕、early IUP、single IUP、viable IUP、prenatal f/u、prenatal care、prenatal exam、prenatal visit、prenatal check、antenatal care、antenatal exam、antenatal visit、antenatal check、early pregnancy、prenatal checkup、normal pregnancy、prenatal check up、prenatal follow up、prenatal examination、antenatal examination、intrauterine pregnancy、pregnancy at first trimester、supervision of normal pregnancy
+Z36.0: NIPT、羊膜穿刺、唐氏症篩檢、羊膜穿刺術、amniocentesis、Down syndrome screening、first trimester screening、first trimester Down screening
+Z36.3: 高層次超音波、anomaly scan、level II sono、high level sono、morphology scan、fetal anomaly scan、level II ultrasound、detailed ultrasound、high level ultrasound
+Z36.82: NT screening、nuchal translucency screening
+Z36.85: 乙型鏈球菌篩檢、GBS screen、GBS screening
+Z36.86: cervical length screening
+Z39.1: 哺乳諮詢、母乳諮詢、泌乳諮詢、lactating mother、lactation counseling、lactation consultation、breastfeeding counseling、breast feeding consultation
+Z39.2: 產後檢查、產後回診、產後追蹤、postpartum f/u、postpartum exam、postpartum care、post-partum f/u、postpartum check、postpartum visit、post partum check、post-partum visit、normal postpartum、postpartum checkup、postpartum check up、postpartum follow-up、post partum follow up、postpartum examination
+Z78.0: 停經後、已停經、postmenopausal、natural menopause、postmenopausal state
+# 兒科與先天
+A02.0: 沙門氏桿菌腸炎、salmonella enterocolitis
+A04.9: 細菌性腸炎、細菌性腸胃炎、bacterial enterocolitis、bacterial gastroenteritis
+A08.0: 輪狀病毒感染、輪狀病毒腸胃炎
+A49.3: 黴漿菌感染、mycoplasma infection
+B00.2: 疱疹性口炎、皰疹性齒齦炎、疱疹性齒齦口炎、HSV gingivostomatitis
+B08.20: 玫瑰疹、第六病
+B08.3: parvovirus B19 infection
+B08.4: HFMD、手足口症、hand, foot, mouth disease
+B08.5: 疱疹性咽喉炎
+B09: 病毒性紅疹
+B34.0: 腺病毒、腺病毒感染、adenoviral infection
+B34.1: enterovirus、enteroviral infection
+D56.3: 海洋性貧血帶因、輕型海洋性貧血、輕度海洋性貧血、地中海型貧血帶因、thalassemia carrier
+D69.0: HSP
+D69.3: 免疫性血小板低下、免疫性血小板減少紫斑、特發性血小板低下紫斑
+E03.1: CHT、先天性甲低、先天性甲狀腺低能症
+E22.8: CPP、中樞性性早熟、中樞型性早熟
+E23.0: GHD、生長激素缺乏、生長激素不足、GH deficiency
+E25.0: CAH、先天性腎上腺增生
+E27.0: 早發性陰毛發育、premature pubarche
+E30.0: 青春期遲緩、性發育遲緩、青春期延遲
+E30.1: 性早熟
+E30.8: 乳房早發育、early thelarche
+E34.31: familial short stature
+E66.3: overweight
+E66.9: childhood obesity
+E73.9: 乳糖不耐
+F51.3: 夢遊
+F51.4: 夜驚
+F70: 輕度智能不足、mild MR
+F80.0: 構音障礙、構音異常、articulation disorder
+F80.1: expressive language delay
+F80.9: 語言遲緩、說話遲緩、語言發育遲緩、language delay、delayed speech
+F81.0: 閱讀障礙、dyslexia、reading disorder, developmental
+F81.9: 學習障礙
+F88: 整體發展遲緩、全面發展遲緩
+F90.0: 注意力不足症、注意力缺失症、ADHD inattentive、ADHD, inattention type、ADHD, predominantly inattentive
+F90.1: ADHD, hyperactive type、ADHD, predominantly hyperactive、ADHD, hyperactive-impulsive type
+F90.2: ADHD combined
+F93.0: 分離焦慮、separation anxiety
+F94.0: 選擇性緘默症
+F95.0: 暫時性抽動症
+F95.1: 慢性抽動症
+F95.9: tic
+F98.1: 遺糞症、encopresis
+G40.009: BECTS、SeLECTS、rolandic epilepsy、benign childhood epilepsy with centrotemporal spikes
+G40.822: 嬰兒痙攣症、嬰兒點頭痙攣、infantile spasm
+G40.A09: 失神發作、失神性癲癇、absence seizure、absence epilepsy、childhood absence epilepsy
+G80.9 R07.9: CP
+H65.90: 中耳積液、積液性中耳炎、middle ear effusion
+I88.0: 腸繫膜淋巴結炎、腸繫膜淋巴腺炎、mesenteric lymphadenopathy with pain
+J00: coryza
+J01.90: ARS、acute rhinosinusitis
+J02.0: 鏈球菌咽喉炎、GAS pharyngitis、strep pharyngitis
+J03.00: GAS tonsillitis、strep tonsillitis
+J03.80: adenovirus tonsillitis
+J03.90: 急性扁桃體炎、化膿性扁桃腺炎、exudative tonsillitis
+J05.0: viral croup
+J06.9: viral URI、upper respiratory tract infection
+J10.1: flu A、flu B
+J11.1: ILI、類流感、influenza-like illness
+J15.7: pneumonia, mycoplasma、pneumonia due to mycoplasma
+J18.0: 支氣管肺炎
+J20.5: RSV bronchitis
+J21.0: 呼吸道融合病毒細支氣管炎、RSV acute bronchiolitis
+J35.2: 腺樣體增生
+J35.3: 扁桃腺腺樣體肥大、adenotonsillar hypertrophy、tonsillar and adenoid hypertrophy、hypertrophy of tonsils and adenoids
+J45.20: asthma, mild intermittent
+J45.30: asthma, mild persistent
+J45.40: asthma, moderate persistent
+J45.50: asthma, severe persistent
+J45.901: 氣喘發作、acute asthma、asthma with AE、asthma in acute exacerbation
+J45.991: 咳嗽變異型氣喘
+K21.9: GER
+K40.90 K42.9 K46.9: 疝氣
+K42.9: 臍疝
+K52.29: FPIAP、過敏性腸炎、過敏性結腸直腸炎、cow's milk protein allergy enterocolitis
+K59.04: 功能性便秘
+K59.09: 慢性便秘
+M08.00: 幼年性關節炎、幼年型特發性關節炎
+M21.069: X型腿
+M21.169: O型腿、bowleg
+M21.40: flatfoot
+M30.3: 川崎氏病、incomplete kawasaki disease
+M67.359: 暫時性滑膜炎、暫時性髖關節滑膜炎、短暫性髖關節滑膜炎
+N39.44: bedwetting、bed wetting
+P05.10: SGA、小於胎齡兒、小於妊娠週數
+P07.00: 超低出生體重兒、ELBW infant
+P07.10: 低體重兒、低出生體重、LBW infant、VLBW infant
+P07.30: 早產寶寶、preterm、preemie、premature baby、premature infant、premature newborn
+P08.1: LGA、大於胎齡兒、heavy for dates newborn、large for gestational age、heavy for gestational age newborn
+P12.0: 頭血腫、頭顱血腫、cephalhematoma、cephalohematoma
+P13.4: 新生兒鎖骨骨折、birth fracture of clavicle、neonatal clavicle fracture
+P14.0: brachial plexus birth palsy
+P22.0: neonatal RDS
+P22.1: 新生兒短暫性呼吸急促
+P24.01: 胎便吸入症候群
+P27.1: 支氣管肺發育不全
+P28.49: 早產兒呼吸暫停
+P36.9: 新生兒敗血症、neonatal sepsis
+P37.5: 新生兒鵝口瘡、neonatal thrush、neonatal oral thrush
+P38.9: 臍炎、新生兒臍炎、neonatal omphalitis
+P39.1: 新生兒結膜炎、newborn conjunctivitis
+P55.1: ABO血型不合、ABO incompatibility、ABO hemolytic disease of newborn
+P59.0: 早產兒黃疸、jaundice of prematurity
+P59.3: 母乳黃疸、哺乳性黃疸、breastfeeding jaundice、breast milk associated jaundice
+P59.9: 生理性黃疸、新生兒高膽紅素血症、physiologic jaundice
+P61.0: neonatal thrombocytopenia
+P70.0: infant of mother with gestational diabetes
+P70.1: IDM、糖尿病母親之嬰兒、infant of diabetic mother、infant of a diabetic mother
+P70.4: 新生兒低血糖、newborn hypoglycemia
+P77.9 K55.30: necrotizing enterocolitis、壞死性腸炎
+P81.9: 新生兒發燒、neonatal fever
+P83.4: neonatal breast engorgement、neonatal breast enlargement
+P83.81: 臍部肉芽腫、umbilical cord granuloma
+P90: 新生兒抽搐、neonatal seizure、neonatal convulsion
+P91.60: HIE、neonatal HIE
+P92.5: breastfeeding difficulty of newborn
+P92.9: poor feeding of newborn、neonatal feeding problem
+Q10.5: CNLDO、先天鼻淚管阻塞、congenital NLDO
+Q21.0: muscular VSD
+Q21.11: ASD II、第二型心房中膈缺損、ASD type II、secundum ASD
+Q21.12: 卵圓孔未閉、卵圓孔未關閉
+Q21.3: TOF、法洛氏四合症
+Q23.1: BAV、主動脈瓣二葉、二葉式主動脈瓣
+Q25.0: 動脈導管未閉
+Q25.1: 主動脈窄縮、主動脈弓窄縮
+Q25.6: PPS、peripheral pulmonic stenosis
+Q31.5: 喉軟化症、喉頭軟化
+Q37.9: cleft lip with cleft palate
+Q38.1: 舌繫帶短、舌繫帶緊、舌繫帶過短
+Q40.0: IHPS、pyloric stenosis, infantile
+Q43.1: 巨結腸症
+Q53.10: 右側隱睪、左側隱睪、left UDT、right UDT、left cryptorchidism、right cryptorchidism、left undescended testis、right undescended testis、unilateral undescended testis
+Q53.20: 雙側睪丸未降、bilateral UDT、bilateral undescended testes、bilateral undescended testis
+Q53.9: UDT、睪丸未降
+Q55.22: 回縮性睪丸、retractile testes
+Q60.0: 單側腎臟發育不全
+Q61.4: MCDK
+Q62.0: 先天性腎水腫、新生兒腎水腫、antenatal hydronephrosis、fetal hydronephrosis, newborn
+Q63.1: 馬蹄腎
+Q65.89: DDH、髖關節發育不良、先天性髖關節發育不良、hip dysplasia
+Q66.229: 蹠內收、metatarsus adductus
+Q66.50: congenital flatfoot
+Q66.89: 馬蹄內翻足、先天性馬蹄足、clubfeet
+Q67.3: 扁頭症、頭形歪斜、positional plagiocephaly
+Q68.0: 肌性斜頸、先天性斜頸、先天性肌肉性斜頸、congenital muscular torticollis
+Q75.0: 顱縫早閉、顱縫線過早閉合
+Q82.6: 薦部凹陷、尾骨凹陷、sacral dimple
+R01.0: 良性心雜音、功能性心雜音、無害性心雜音、生理性心雜音、benign murmur、still's murmur、innocent murmur、functional murmur、physiologic murmur、benign heart murmur、innocent heart murmur、functional heart murmur
+R01.1: 心雜音、murmur、heart murmur、cardiac murmur、systolic murmur
+R05.3: 慢性咳嗽、chronic cough
+R05.9: 咳嗽、cough
+R06.2: wheezing
+R06.5: mouth breathing
+R06.89: 屏息症、憋氣症、breath holding spell
+R10.33: 臍周痛、肚臍周圍痛、periumbilical pain
+R10.83: 腸絞痛、colic、嬰兒腸絞痛、嬰兒腹絞痛、infantile colic
+R10.9: 腹痛、肚子痛、abdominal pain、functional abdominal pain
+R11.10: 嘔吐、vomiting
+R11.2: 噁心嘔吐、nausea and vomiting、nausea with vomiting
+R15.9: encopresis, organic
+R19.7: 腹瀉、拉肚子、diarrhea
+R29.4: 髖關節彈響、hip click、clicking hip
+R50.83: 疫苗後發燒、接種後發燒、打疫苗後發燒、vaccine fever、postvaccination fever、post-vaccination fever、fever after vaccination、post-immunization fever
+R50.9: 發燒、發熱、高燒、不明熱、fever、fever without source
+R56.00: 發燒抽筋、單純性熱性痙攣、單純型熱性痙攣、simple febrile seizure、simple febrile convulsion
+R56.01: 複雜型熱痙攣、複雜性熱性痙攣、complex febrile seizure、atypical febrile seizure、complex febrile convulsion、complicated febrile seizure
+R59.0: 頸部淋巴結腫大、頸部淋巴腺腫大、cervical LAP、neck lymphadenopathy、cervical lymphadenopathy、inguinal lymphadenopathy、localized lymphadenopathy
+R59.9: LAP、淋巴結腫大、lymphadenopathy
+R62.0: 動作發展遲緩、motor delay、delayed walking、delayed milestone、gross motor delay
+R62.50: 發育遲緩、delayed development
+R62.51: 生長遲滯、體重不增、生長遲緩、體重增加不良、poor weight gain、growth faltering、failure to thrive
+R62.52: 矮小症、身材矮小、個子矮小、short stature、idiopathic short stature
+R62.59: growth retardation, child NEC
+R63.30: 餵食困難、feeding difficulty
+R63.39: 挑食、偏食、picky eater、picky eating
+R68.11: excessive crying infant
+R68.12: fussy infant
+R76.8: abnormal newborn screening
+S53.033A: 保母肘、牽拉肘、橈骨頭半脫位、pulled elbow、nursemaid elbow、radial head subluxation
+T16.9XXA: 耳朵異物、耳道異物、ear FB、FB in ear、ear foreign body、foreign body in ear
+T17.1XXA: 鼻異物、鼻腔異物、鼻子異物、鼻內異物、nose FB、nasal FB、FB in nose、nasal foreign body、foreign body, nose、foreign body in nose
+T17.900A: airway foreign body、foreign body aspiration
+T18.108A: 食道異物、esophageal foreign body、foreign body in esophagus
+T18.2XXA: 胃內異物、coin in stomach、gastric foreign body、stomach foreign body、foreign body in stomach
+T18.9XXA: 吞硬幣、吞入異物、誤吞異物、FB ingestion、coin ingestion、swallowed coin、battery ingestion、ingested foreign body、foreign body ingestion、swallowed foreign body
+Z00.110: 新生兒檢查、新生兒健檢、新生兒回診、正常新生兒、newborn f/u、newborn exam、newborn check、newborn visit、normal newborn、healthy newborn、newborn follow up、newborn examination、newborn health check、newborn screening visit
+Z00.121: well baby check with abnormal finding、well child visit with abnormal findings
+Z00.121 Z00.129: well child with fever
+Z00.129: 健兒、健兒診、兒童健檢、嬰兒健檢、幼兒健檢、健兒檢查、嬰幼兒健檢、兒童預防保健、兒童健康檢查、well baby、well child、well baby care、well child care、well child exam、well baby check、well child check、well baby clinic、routine child exam、child health check、child health examination
+Z02.0: 入學體檢、入學健檢、學校體檢、幼兒園體檢、幼稚園體檢、preschool check、school health exam、school physical exam、school entry physical、preschool physical exam、kindergarten physical exam、school physical examination
+Z20.828: exposure to enterovirus、contact with enterovirus
+Z23: MMR、PCV、BCG、打疫苗、五合一、卡介苗、DTaP、Tdap、疫苗接種、預防接種、接種疫苗、注射疫苗、施打疫苗、流感疫苗、新冠疫苗、水痘疫苗、公費疫苗、自費疫苗、肺炎疫苗、PCV13、子宮頸疫苗、五合一疫苗、六合一疫苗、子宮頸癌疫苗、輪狀病毒疫苗、日本腦炎疫苗、肺炎鏈球菌疫苗、flu shot、gardasil、cervarix、JE vaccine、vaccination、flu vaccine、HPV vaccine、MMR vaccine、HBV vaccine、immunization、COVID vaccine、5-in-1 vaccine、6-in-1 vaccine、JE vaccination、zoster vaccine、flu vaccination、HPV vaccination、MMR vaccination、PCV vaccination、HBV vaccination、BCG vaccination、DTaP vaccination、Tdap vaccination、shingles vaccine、influenza vaccine、COVID vaccination、varicella vaccine、rotavirus vaccine、vaccine injection、zoster vaccination、rabies vaccination、hepatitis B vaccine、hepatitis A vaccine、COVID-19 vaccination、pneumococcal vaccine、influenza vaccination、varicella vaccination、rotavirus vaccination、meningococcal vaccine、hepatitis B vaccination、hepatitis A vaccination、pneumococcal vaccination
+Z77.22: passive smoking
+Z83.3: family history of DM in child
+Z91.011: 牛奶過敏、牛奶蛋白過敏、milk allergy、cow's milk allergy、milk protein allergy、cow's milk protein allergy
+Z91.018: 食物過敏、food allergy
+# 腎臟泌尿
+A54.01: 淋病性尿道炎
+A56.01: 砂眼披衣菌尿道炎、urethritis, chlamydial
+B37.42: candida balanoposthitis
+C61: CRPC、mCRPC、mHSPC、castration resistant prostate cancer
+C62.90: testicular tumor, malignant
+D09.0: bladder CIS
+D17.71: 腎血管肌肉脂肪瘤、腎血管平滑肌脂肪瘤、腎臟血管肌肉脂肪瘤
+D49.4: 膀胱腫瘤、bladder mass、bladder tumor
+E29.1: LOH、性腺低下、睪固酮不足、睪固酮缺乏、性腺功能低下、性腺機能低下、low testosterone、testosterone deficiency
+F52.4: early ejaculation
+N10: 急性腎盂炎、acute bacterial pyelonephritis
+N11.9: 慢性腎盂腎炎
+N13.0: UPJ obstruction with hydronephrosis
+N13.2: 結石併腎水腫、結石性腎水腫、結石合併腎水腫、obstructive uropathy due to ureteral stone
+N13.30: 腎積水
+N13.4: megaureter, acquired
+N13.5: 輸尿管狹窄、輸尿管阻塞、ureteral stenosis、ureteral stricture、ureter obstruction、ureteral obstruction
+N13.6: 膿腎、腎膿腫、腎積膿、感染性腎水腫、infected hydronephrosis、ureteral stone with infected hydronephrosis、obstructive pyelonephritis due to ureteral stone
+N13.70: VUR、膀胱輸尿管迴流、vesicoureteric reflux
+N13.9: 阻塞性尿路病變、阻塞性泌尿道病變
+N15.1: 腎膿瘍、腎臟膿瘍、腎周圍膿瘍、perinephric abscess
+N20.0: 腎臟結石、鹿角結石、staghorn stone、caliceal stone、calyceal stone、lower pole stone、renal pelvis stone、renal pelvic stone、staghorn renal stone
+N20.0 N20.1 N20.9: stone、stones、結石
+N20.1: 輸尿管石、ureteral calculi、distal ureteral stone、proximal ureteral stone、upper third ureteral stone、lower third ureteral stone、middle third ureteral stone
+N20.2: 腎及輸尿管結石、腎臟及輸尿管結石、腎結石及輸尿管結石、腎結石合併輸尿管結石、renal & ureteral stones、renal and ureter stones
+N20.9: 泌尿系統結石、urinary tract stone
+N21.0: vesical stone
+N21.1: 尿道結石
+N23: 輸尿管絞痛、ureteral colic
+N26.1: 腎臟萎縮
+N28.1: 腎水泡、腎水瘤、腎臟水泡
+N28.83: 遊走腎
+N28.89: 腎臟腫塊、renal mass
+N30.00: acute bacterial cystitis
+N30.01: 急性出血性膀胱炎、急性膀胱炎伴血尿、acute hemorrhagic cystitis
+N30.10: 膀胱疼痛症候群、hunner lesion
+N30.20: 慢性膀胱炎
+N30.40: 放射性膀胱炎
+N30.41: hemorrhagic radiation cystitis、radiation cystitis with bleeding
+N30.91: 出血性膀胱炎、膀胱炎伴血尿、hemorrhagic cystitis
+N31.0: uninhibited neurogenic bladder
+N31.1: reflex neurogenic bladder
+N31.2: 膀胱無力、低張性膀胱、逼尿肌無力、無張力性膀胱、flaccid bladder、hypotonic bladder、detrusor areflexia、underactive bladder、acontractile bladder、detrusor underactivity、flaccid neurogenic bladder
+N31.9: NLUTD、神經原性膀胱、神經源性膀胱、neurogenic lower urinary tract dysfunction
+N32.0: BNC、BOO、BNO、膀胱頸攣縮、膀胱頸狹窄、膀胱出口阻塞、bladder neck contracture、bladder neck dysfunction
+N32.1: 膀胱腸道廔管、膀胱直腸瘻管
+N32.2: vesical fistula
+N32.81: 過動性膀胱、detrusor overactivity
+N32.89: 膀胱痙攣、膀胱攣縮
+N34.1: NGU、NSU、非淋菌性尿道炎、non-specific urethritis、non-gonococcal urethritis
+N34.3: urethral pain syndrome
+N35.011: traumatic bulbous urethral stricture、traumatic urethral stricture, bulbar
+N35.014: 外傷性尿道狹窄、traumatic urethral stricture、posttraumatic urethral stricture
+N35.911: 尿道口狹窄、meatal stenosis、meatal stricture、urethral meatus stenosis、urethral stricture, meatal
+N35.912: bulbar urethra stricture、bulbar urethral stricture、bulbous urethral stricture
+N35.919: 男性尿道狹窄、urethral stenosis
+N35.92: female urethral stenosis、female urethral stricture
+N36.0: 尿道廔管、urethrocutaneous fistula
+N36.2: 尿道息肉、caruncle of urethra
+N36.41: urethral hypermobility
+N36.44: DSD、detrusor sphincter dyssynergia
+N36.8: 尿道脫垂、urethral prolapse
+N39.0: rUTI、尿道感染、泌尿道發炎、複雜性泌尿道感染、febrile UTI
+N39.3: 腹壓性尿失禁、genuine stress incontinence
+N39.41: 急尿性尿失禁、urgency incontinence、urge urinary incontinence、urgency urinary incontinence
+N39.43: 尿後滴尿、尿後滴漏、postvoid dribbling、terminal dribbling、post-micturition dribble
+N39.45: 持續性尿失禁、continuous incontinence
+N39.46: 混合型尿失禁、mixed urinary incontinence、mixed type urinary incontinence、mixed stress and urge incontinence
+N39.490: 滿溢性尿失禁、溢流性尿失禁、滿溢型尿失禁、overflow urinary incontinence
+N40.0: 攝護腺增生、prostate hypertrophy、prostatic hyperplasia
+N40.1: BPO、BPH/LUTS、BPH with BOO、LUTS due to BPH、symptomatic BPH、BPH with obstruction、prostatic obstruction、benign prostatic hyperplasia with LUTS
+N40.2: 攝護腺結節、prostatic nodule
+N41.0: 急性前列腺炎、acute bacterial prostatitis
+N41.1: 慢性前列腺炎、CP/CPPS、chronic bacterial prostatitis、chronic abacterial prostatitis
+N41.2: 前列腺膿瘍、prostatic abscess
+N42.0: prostatic calcification
+N42.31: HGPIN、high grade PIN
+N42.32: atypical small acinar proliferation
+N43.3: 陰囊積水、睪丸水腫、hydrocele testis
+N43.40: 精液瘤、精液囊
+N44.03: testicular appendage torsion、torsion of testicular appendix
+N44.2: 睪丸囊腫、testicular cyst
+N45.3: 睪丸副睪炎、副睪丸睪丸炎、睪丸副睪丸炎、epididymoorchitis
+N45.4: 睪丸膿瘍、副睪膿瘍、testicular abscess、epididymal abscess
+N46.01: NOA、無精蟲症、非阻塞性無精症、non-obstructive azoospermia
+N46.023: 阻塞性無精症、obstructive azoospermia
+N46.11: 精蟲稀少、精蟲過少、oligozoospermia
+N46.8: 弱精症、精蟲活動力不足、OAT syndrome、asthenospermia、teratozoospermia、asthenozoospermia、oligoasthenozoospermia、oligoasthenoteratozoospermia
+N46.9: 男性不育、infertility, male
+N47.2: 包皮箝頓、箝閉性包莖
+N47.5: 包皮沾黏、preputial adhesion、adhesion of prepuce
+N47.6: 包皮龜頭炎
+N48.30: 異常勃起、持續勃起症
+N48.6: 佩洛尼氏症、陰莖彎曲症、陰莖硬結症、penile curvature
+N48.89: 陰莖疼痛、penile pain
+N49.2: scrotal abscess、陰囊膿瘍、陰囊膿腫、陰囊蜂窩性組織炎、scrotal cellulitis、scrotal wall abscess
+N49.3: 弗尼爾氏壞疽、佛尼爾氏壞疽、會陰壞死性筋膜炎
+N50.3: 副睪囊腫、附睪囊腫、epididymal head cyst
+N50.819: 睪丸痛、睪丸疼痛、orchialgia、testicular pain、testicular discomfort
+N50.82: 陰囊痛
+N50.89: 陰囊腫塊、睪丸腫塊、scrotal mass、testicular mass、scrotal swelling、testicular microlithiasis
+N52.31: ED s/p RARP、post-prostatectomy ED、ED s/p radical prostatectomy、ED after radical prostatectomy、erectile dysfunction after radical prostatectomy
+N53.11: 射精遲緩
+N82.0: VVF、膀胱陰道廔管
+N99.114: post-TURP urethral stricture、iatrogenic urethral stricture、postoperative urethral stricture
+O21.9: nausea and vomiting of pregnancy、nausea vomiting in pregnancy
+Q55.62: 小陰莖、micropenis、microphallus
+Q55.64: 隱匿性陰莖、隱藏式陰莖、埋藏式陰莖、webbed penis
+Q62.39 N13.0: UPJ obstruction、UPJO、ureteropelvic junction obstruction、UPJ stenosis、UPJ stricture
+R10.9: flank pain
+R30.0: 尿痛、解尿痛、排尿痛、解尿疼痛、小便疼痛、排尿疼痛、dysuria、micturition pain、painful urination、burning urination
+R31.0: 肉眼血尿、無痛血尿、巨觀血尿、肉眼可見血尿、macrohematuria、gross hematuria、visible hematuria、painless hematuria、macroscopic hematuria
+R31.1: benign essential microscopic hematuria
+R31.21: 無症狀顯微血尿、asymptomatic microhematuria、asymptomatic microscopic hematuria
+R31.29: 尿潛血、顯微血尿、鏡檢血尿、鏡下血尿、microhematuria、micro-hematuria、microscopic hematuria
+R32: UI、漏尿
+R33.0: drug induced urinary retention
+R33.8: POUR、術後尿滯留、postoperative urinary retention、post-operative urinary retention
+R33.9: AUR、尿瀦留、解不出尿、urine retention、urinary retention
+R34: 少尿、無尿、寡尿、anuria、oliguria
+R35.0: 頻尿、frequency、urinary frequency、frequent urination
+R35.1: 夜尿、夜間頻尿、夜尿頻繁、nocturia
+R35.81: 夜間多尿、夜間多尿症、nocturnal polyuria
+R35.89: 多尿、多尿症、polyuria
+R36.1: 血精、精液帶血、hemospermia、hematospermia
+R36.9: 尿道分泌物、urethral discharge
+R39.11: 排尿遲疑、解尿遲疑、hesitancy、urinary hesitancy
+R39.12: 尿流細、尿流無力、尿流細小、尿柱細小、weak stream、poor stream、slow stream、weak urinary stream、poor urinary stream
+R39.14: 殘尿感、尿不乾淨、解尿不乾淨、residual urine、incomplete emptying、residual urine sensation、incomplete bladder emptying、feeling of incomplete emptying
+R39.15: 尿急、urgency、urinary urgency
+R39.16: 解尿用力、straining to void
+R39.198: 排尿困難、解尿困難、小便困難、voiding difficulty、difficult urination、difficulty in voiding、dysuria, difficult voiding
+R39.81: 功能性尿失禁、functional incontinence、functional urinary incontinence
+R39.82: bladder pain
+R39.83: unilateral nonpalpable testis、unilateral non-palpable testis
+R39.9: 下泌尿道症狀
+R68.82: 性慾低下、low libido、loss of libido、decreased libido
+R82.71: 菌尿症、無症狀菌尿、無症狀菌尿症、bacteriuria、asymptomatic bacteriuria
+R82.81: 膿尿、pyuria、sterile pyuria
+R97.20: PSA升高、PSA偏高、攝護腺指數過高、high PSA、raised PSA、abnormal PSA、increased PSA
+R97.21: PSA recurrence、biochemical recurrence、BCR of prostate cancer、biochemical recurrence of prostate cancer、rising PSA after treatment of prostate cancer
+S39.840A: 陰莖骨折、陰莖折斷、penile fracture、fracture of penis
+T83.031A: 尿管滲漏、尿管漏尿、foley leakage、foley catheter leakage
+T83.090A: 膀胱造口阻塞、cystostomy obstruction、blocked cystostomy tube、cystostomy tube obstruction、suprapubic catheter obstruction
+T83.091A: 尿管阻塞、尿管不通、blocked foley、foley blockage、foley obstruction、foley catheter blockage、foley catheter obstruction、catheter obstruction, urethral
+T83.511A: CAUTI、導尿管感染、導尿管相關泌尿道感染、foley related UTI、foley associated UTI、catheter-related UTI、catheter related UTI、catheter-associated UTI、catheter associated UTI、catheter-associated urinary tract infection、catheter associated urinary tract infection
+T83.89XA: foley pain NOS
+Z12.5: PSA篩檢、攝護腺癌篩檢、前列腺癌篩檢、PSA screening、prostate cancer screen、prostate cancer screening、screening for prostate cancer
+Z30.2: 要結紮、vasectomy consultation
+Z30.8: 結紮後精液檢查、postvasectomy sperm count、post-vasectomy sperm count、post-vasectomy semen analysis
+Z41.2: 割包皮、包皮環切、包皮環切術、circumcision、ritual circumcision
+Z43.5: 更換膀胱造口、膀胱造口更換、膀胱造口照護、膀胱造廔管更換、更換膀胱造廔管、膀胱造瘻管更換、更換膀胱造瘻管、恥骨上膀胱造口更換、change SPC、cystostomy care、change cystostomy、removal of cystostomy、cystostomy tube change、suprapubic tube change、cystostomy replacement、suprapubic catheter change、cystostomy catheter change、suprapubic cystostomy care、cystostomy tube replacement、suprapubic cystostomy change、suprapubic cystostomy, change tube
+Z43.6: 更換腎造口、腎造口更換、腎造口照護、PCN更換、更換腎造廔管、腎造廔管更換、腎造瘻管更換、更換腎造瘻管、PCN care、change PCN、PCN removal、PCN revision、PCN exchange、urostomy care、PCN tube change、PCN replacement、nephrostomy care、ureterostomy care、nephrostomy change、ileal conduit care、nephrostomy tube change、percutaneous nephrostomy change
+Z46.6: 換尿管、拔尿管、更換尿管、尿管更換、換導尿管、移除尿管、拔導尿管、尿管照護、拔雙J管、換雙J管、更換導尿管、導尿管更換、移除導尿管、導尿管照護、移除雙J管、拔除雙J管、雙J管移除、雙J管拔除、更換雙J管、雙J管更換、移除輸尿管支架、輸尿管支架移除、更換輸尿管導管、移除輸尿管導管、拔除輸尿管支架、remove DJ、change DJ、foley care、DJ removal、remove DBJ、DBJ change、DBJ removal、D-J removal、change foley、remove foley、foley removal、DJ replacement、on foley change、catheter change、remove DJ stent、change DJ stent、double J change、DBJ replacement、DJ stent removal、double J removal、foley replacement、D-J stent removal、foley catheter care、DJ stent replacement、double J replacement、change foley catheter、remove foley catheter、urinary catheter care、remove ureteral stent、ureteral stent change、double J stent change、foley catheter removal、double J stent removal、ureteral stent removal、foley catheter exchange、change urinary catheter、urethral catheter change、foley catheter replacement、ureteral stent replacement
+Z85.46: h/o prostate cancer、hx of prostate cancer、history of prostate cancer
+Z85.51: h/o bladder cancer、hx of bladder cancer、history of bladder cancer
+Z87.442: hx of renal stone、hx of urolithiasis、history of renal stone、history of urolithiasis、history of urinary stone、history of kidney stones
+Z93.59: s/p cystostomy、cystostomy status、suprapubic cystostomy status
+Z93.6: s/p PCN、urostomy status、s/p ileal conduit、nephrostomy status、ileal conduit status
+Z94.0: renal transplant
+Z96.0: DJ in situ、DJ stent in situ、ureteral stent in situ、presence of ureteral stent
