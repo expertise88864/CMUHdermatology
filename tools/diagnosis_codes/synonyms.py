@@ -321,7 +321,7 @@ def main(folder: Path) -> None:
     chinese = work.zh(english)
     short = work.abbreviations(english)
     data = tables.pack([[(work.shown[bag], code, use) for bag, (code, use) in sorted(english.items(), key=lambda one: (one[1][0], one[0]))],
-                        [(name, code, use) for name, (code, use) in sorted(chinese.items(), key=lambda one: (one[1][0], one[0]))], short])
+                        [(name, code, use) for name, (code, use) in sorted(chinese.items(), key=lambda one: (one[1][0], one[0]))], short], tables.MORE)
     rows = "\n".join(f'    "{data[n:n + 4000]}"' for n in range(0, len(data), 4000))
     (SRC / "dxcodes" / "packed_more.py").write_text(
         '"""由 `tools/diagnosis_codes/synonyms.py` 產生，不要手改。整理自下列公開資料（挑選、合併過，不是原樣）：\n\n'

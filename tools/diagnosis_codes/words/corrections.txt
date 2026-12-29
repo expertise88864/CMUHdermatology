@@ -1,0 +1,411 @@
+another syndrome	-
+ataxia syndrome	-
+bone loss	-
+bone marrow lesion	-
+brown induration	-
+brown lung	-
+calcification	-
+calcium deposits calcification	-
+calculus	-
+cerebral sclerosis	-
+clear cell adenocarcinoma	-
+cycloplegia	-
+degenerative disease	-
+des syndrome	-
+dysequilibrium syndrome	-
+epididymis	-
+everted margin	-
+f syndrome	-
+faces syndrome	-
+flat cornea	-
+intrinsic	-
+ischemic necrosis	-
+loose skin	-
+macs syndrome	-
+midline heart	-
+muscle dysfunction	-
+nail growth	-
+near vision	-
+parasitemia	-
+parasitic infectious disease	-
+pathologic calcification	-
+pityriasis	-
+plantar flexion contracture	-
+r y	-
+red m	-
+scalp syndrome	-
+scarf syndrome	-
+septic shock syndrome	-
+skin and subcutaneous tissue disease	-
+stress	-
+subcutaneous tissue	-
+sunset sign	-
+transient arthritis	-
+triple symptom complex	-
+v at	-
+青春痘發炎	-
+3 methylglutaconic aciduria type 2	?
+acquired agammaglobulinemia	?
+acute b cell lymphocytic leukemia	?
+acute gastrojejunal ulcer with perforation and obstruction	?
+acute hepatic porphyria	?
+acute myeloid leukaemia with 11q23 mll abnormalities	?
+acute myeloid leukemia 11q23 abnormalities	?
+acute t cell leukemia	?
+adrenal gland hyperfunction	?
+allergy of food material	?
+alzheimer disease 10 early onset	?
+alzheimer disease 5 late onset	?
+alzheimer disease 6 late onset	?
+american mucocutaneous leishmaniasis	?
+andersen syndrome	?
+ankylosis of ankle and foot joint	?
+ankylosis of hand joint	?
+anterior pituitary hyperfunction	?
+arrhythmogenic right ventricular dysplasia 1	?
+atypical granular corneal dystrophy	?
+autism spectrum disorder 1	?
+autoimmune lymphoproliferative syndrome type ii	?
+autosomal dominant intellectual disability 5	?
+autosomal dominant limb girdle muscular dystrophy type 2	?
+autosomal recessive limb girdle muscular dystrophy type 2b	?
+basal cell carcinoma of perianal skin	?
+benign neoplasms of large and or small intestine	?
+bipolar disorder manic phase	?
+bone marrow cancer	?
+bone marrow tumor	?
+carcinoma in situ of eyelid including canthus	?
+carnitine deficiency secondary to medium chain acyl coa dehydrogenase deficiency	?
+central senile areolar choroidal dystrophy	?
+cervical aortic arch	?
+childhood schizophrenia zz	?
+chondromalacia systemic	?
+chromophobe adenocarcinoma	?
+chromophobe carcinoma	?
+cirsoid aneurysm	?
+congenital absence of the pulmonary valve	?
+congenital enterovirus infection	?
+congenital fanconi syndrome	?
+congenital lactose malabsorption	?
+congenital langerhans cell histiocytosis	?
+congenital patent ductus arteriosus aneurysm	?
+congenital radial head dislocation	?
+congenital short bowel syndrome	?
+corneal dystrophy lattice type 3	?
+cortical congenital hyperostosis	?
+decubitus ulcer lower back	?
+delayed food allergy	?
+dementia hereditary multi infarct type	?
+diffuse hemangiomas	?
+distal spinal muscular atrophy 1	?
+distal spinal muscular atrophy 2	?
+distal spinal muscular atrophy type 2	?
+distal spinal muscular atrophy type 3	?
+distal spinal muscular atrophy type 4	?
+distal spinal muscular atrophy type 5	?
+encephalitis periaxialis concentrica	?
+epicondylitis	?
+erythrocytosis familial type 2	?
+familial cold autoinflammatory syndrome 1	?
+familial cold autoinflammatory syndrome 3	?
+familial cold autoinflammatory syndrome 4	?
+familial cold autoinflammatory syndrome type 1	?
+familial cold autoinflammatory syndrome type 2	?
+familial cold autoinflammatory syndrome type 3	?
+familial cold autoinflammatory syndrome type 4	?
+familial erythrocytosis 2	?
+familial hyperbetalipoproteinaemia	?
+follicle center lymphoma	?
+food hypersensitivity	?
+food material allergic disease	?
+fragile x syndrome related disease	?
+gastric lymphoma primary	?
+generalized visual field contraction or constriction	?
+genital candidiasis	?
+glutaric aciduria type 2 mild type	?
+glycogen storage disease due to muscle phosphofructokinase deficiency	?
+gm2 gangliosidosis tay sachs variant	?
+granular corneal dystrophy type i	?
+granular corneal dystrophy type ii	?
+granular corneal dystrophy type iii	?
+growth hormone deficiency isolated partial	?
+growth hormone insensitivity partial	?
+harlequin syndrome	?
+hemoglobin c beta thalassemia syndrome	?
+hereditary fructose 1 phosphate aldolase deficiency	?
+hereditary motor and sensory neuropathy 4	?
+hereditary motor and sensory neuropathy type 4	?
+hereditary motor and sensory neuropathy type iv	?
+hereditary multi infarct dementia	?
+hereditary pseudohaemophilia	?
+hermansky pudlak syndrome 2	?
+hermansky pudlak syndrome type 2	?
+hydrocephalus with stenosis of the aqueduct of sylvius	?
+infantile agranulocytosis	?
+infectious posterior uveitis	?
+intellectual disability autosomal dominant type 5	?
+intestinal taenia solium infection	?
+juvenile primary lateral sclerosis	?
+ketotic hyperglycinemia	?
+lens induced endophthalmitis	?
+limb girdle muscular dystrophy due to dysferlin deficiency	?
+limb girdle muscular dystrophy type 3	?
+lip carcinoma in situ	?
+long chain acyl coa dehydrogenase deficiency	?
+lymphoplasmacytic lymphoma without igm production	?
+malignant midline reticulosis	?
+malignant neoplasm of anterior portion of floor of mouth	?
+malignant neoplasm of bone marrow	?
+malignant neoplasm of lateral portion of floor of mouth	?
+malignant neoplasm of other sites of gum	?
+malignant neoplasm of other sites of lip	?
+malignant neoplasm of other specified sites of hypopharynx	?
+malignant neoplasm of other specified sites of nasopharynx	?
+malignant neoplasm of posterior hypopharyngeal wall	?
+malignant neoplasm of sebaceous gland	?
+malignant neoplasm of sweat gland	?
+malignant neoplasm of tonsillar pillar	?
+malignant neoplasm of tonsillar pillars posterior	?
+malignant teratoma of ovary	?
+metaphyseal chondrodysplasia schmid type	?
+mitochondrial myopathy encephalopathy lactic acidosis and stroke like episodes	?
+mitochondrial myopathy encephalopathy lactic acidosis and stroke like episodes melas	?
+mixed pediculosis infestation	?
+motor neuropathy	?
+mu heavy chain deficiency	?
+multiple hemangiomas	?
+multiple papillomata due to yaws and wet crab yaws	?
+muscle glycogen storage disease	?
+muscular dystrophy limb girdle autosomal recessive 1	?
+muscular dystrophy limb girdle autosomal recessive 2	?
+muscular dystrophy limb girdle autosomal recessive 3	?
+muscular dystrophy limb girdle autosomal recessive 4	?
+muscular dystrophy limb girdle autosomal recessive 5	?
+mycosis fungoides involving intra abdominal lymph nodes	?
+mycosis fungoides involving intrapelvic lymph nodes	?
+mycosis fungoides involving intrathoracic lymph nodes	?
+mycosis fungoides involving lymph nodes of axilla and upper limb	?
+mycosis fungoides involving lymph nodes of head face and neck	?
+mycosis fungoides involving lymph nodes of inguinal region and lower limb	?
+mycosis fungoides involving lymph nodes of multiple sites	?
+mycosis fungoides involving spleen	?
+myoclonic epilepsy syndrome	?
+myopathy centronuclear lethal autosomal recessive	?
+myotonia congenita intermittens	?
+neonatal schwartz jampel syndrome	?
+nodular nonsuppurative panniculitis	?
+non rhizomelic chondrodysplasia punctata	?
+ocular hypotony	?
+oculocutaneous albinism type 1	?
+orotic aciduria without megaloblastic anemia	?
+partial mevalonate kinase deficiency	?
+pelizaeus merzbacher disease type ii	?
+perianal skin squamous cell carcinoma	?
+pigmented moles	?
+placental site gestational trophoblastic tumor	?
+pneumonia desquamative interstitial familial	?
+post infectious arthritis	?
+primary familial amyloidosis of the cornea	?
+primary insulin like growth factor deficiency	?
+primary polycythemia	?
+protein s acquired deficiency	?
+pseudomembranous enterocolitis in newborn	?
+pulmonary valve agenesis	?
+ramsay hunt syndrome type 1	?
+rat fever	?
+respiratory airway obstruction	?
+rhizomelic chondrodysplasia punctata type 1	?
+rhizomelic chondrodysplasia punctata type 2	?
+rhizomelic chondrodysplasia punctata type 3	?
+scalp seborrheic dermatitis disease	?
+schmid metaphyseal chondrodysplasia	?
+schwartz jampel syndrome type 2	?
+sebaceous gland neoplasm	?
+sebaceous gland neoplasm disease	?
+sebaceous gland tumor	?
+second branchial cleft fistula	?
+secondary malignant neoplasm of bladder and other urinary organs	?
+spondylogenic compression of cervical spinal cord	?
+spondylogenic compression of lumbar spinal cord	?
+spondylogenic compression of thoracic spinal cord	?
+spontaneous cerebrospinal fluid leak	?
+superficial granular corneal dystrophy	?
+symptomatic hydrocephalus	?
+syndromic x linked intellectual disability najm type	?
+temporary insomnia	?
+tenia solium infectious disease	?
+thymic large b cell lymphoma	?
+traumatic encephalopathy syndrome	?
+tuberculous pleurisy in primary progressive tuberculosis	?
+vitamin d dependent rickets 2	?
+vitamin d dependent rickets type ii	?
+vitamin d resistant rickets type ii	?
+vulvar lichen planus	?
+x linked intellectual disability hypotonia syndrome	?
+出血囊腫	?
+單純囊瘤	?
+外生骨瘤	?
+滯留囊腫	?
+漿液囊腫	?
+瀦溜囊腫	?
+皮膚葡萄球菌病	?
+線蟲感染 zz	?
+肺動脈瓣狹窄	?
+酒中毒	?
+酒精中毒	?
+infectious colitis enteritis and gastroenteritis	A09
+gonococcal conjunctivitis neonatorum	A54.31
+bone and joint lesions due to yaws	A66.6
+epidemic encephalitis	A86
+herpes simplex dermatitis	B00.1
+herpes simplex dermatitis of eyelid	B00.59
+herpes simplex virus eyelid dermatitis	B00.59
+non a non b hepatitis	B17.8
+viral hepatitis with hepatic coma	B19.0
+hepatitis b virus hepatitis	B19.10
+hepatitis c virus hepatitis	B19.20
+steroid modified tinea infection	B35.9
+pork tapeworm infection	B68.0
+線蟲感染	B82.0
+malignant trunk melanoma	C43.59
+malignant neoplasm of skin	C44.90
+multiple basal cell carcinomas	C44.91
+malignant blood vessel tumor	C49.9
+malignant tumor of muscle	C49.9
+muscle cancer	C49.9
+cancer of uterine cervix	C53.9
+body of uterus cancer	C54.9
+carcinoma of kidney pelvis	C65.9
+high grade neuroendocrine carcinoma	C7A.1
+poorly differentiated neuroendocrine cervical carcinoma	C7A.1
+mycosis fungoides unspecified site extranodal and solid organ sites	C84.09
+lymphoblastic leukaemia	C91.00
+chronic histiocytosis x	C96.6
+breast cancer in situ	D05.90
+cervix ca in situ	D06.9
+bladder ca in situ	D09.0
+舌下纖維瘤	D10.1
+靜脈血管瘤	D18.00
+乳頭樣腫瘤	D23.9
+乳頭狀瘤	D23.9
+iris naevus syndrome	D31.40
+benign ependymoma	D33.2
+ovarian borderline malignant tumor	D39.10
+subependymal giant astrocytoma	D43.2
+subependymal giant cell astrocytoma	D43.2
+monoclonal paraproteinemia disease	D47.2
+desmoid tumor	D48.1
+hemoglobin e beta thalassemia syndrome	D56.5
+thrombophilia due to activated protein c resistance	D68.51
+partial albinism immunodeficiency syndrome	D82.8
+central hypothyroidism	E03.8
+secondary hypothyroidism	E03.8
+simple goiter	E04.0
+familial multinodular goiter	E04.2
+osteitis fibrosa	E21.0
+insulin like growth factor 1 resistance to	E34.322
+nutritional deficiency disease	E63.9
+childhood onset cerebral x linked adrenoleukodystrophy	E71.520
+cystinuria type a	E72.01
+morquio a disease	E76.210
+hereditary vitamin d resistant rickets	E83.32
+familial hypocalciuric hypercalcemia 1	E83.52
+myoclonus with epilepsy and with ragged red fibers merrf syndrome	E88.42
+paraphrenia late	F22
+amyotrophic lateral sclerosis type 1	G12.21
+amyotrophic lateral sclerosis type 2	G12.21
+motor neuron disease bulbar	G12.22
+alzheimer disease 2 late onset	G30.1
+seitelberger disease	G31.89
+becker muscular dystrophy	G71.01
+benign pseudohypertrophic muscular dystrophy	G71.01
+脊椎管內硬膜外出血	G95.19
+infected cyst of meibomian gland	H00.029
+lacrimal mucocele	H04.439
+purulent conjunctivitis	H10.029
+conjunctival xerosis	H11.149
+granular corneal dystrophy 1	H18.539
+granular corneal dystrophy 2	H18.539
+granular corneal dystrophy type 1	H18.539
+retinitis pigmentosa 1	H35.52
+retinitis pigmentosa 2	H35.52
+retinitis pigmentosa 3	H35.52
+retinitis pigmentosa type 1	H35.52
+retinitis pigmentosa type 2	H35.52
+retinitis pigmentosa type 3	H35.52
+anatomical narrow angle glaucoma	H40.039
+acute endophthalmitis	H44.009
+chronic endophthalmitis	H44.009
+scotoma disease	H53.40
+visual loss	H54.7
+eye and adnexa disease	H57.9
+infectious otitis externa	H60.399
+mitral insufficiency mi	I34.0
+mitral valve prolapse syndrome	I34.1
+aortic valve insufficiency	I35.1
+left ventricular dysfunction	I51.9
+cerebral embolism with cerebral infarction	I63.40
+saccular cerebral aneurysm	I67.1
+familial aortic dissection	I71.00
+ruptured aortic aneurysm	I71.8
+esophageal varices in disease classified elsewhere with bleeding	I85.01
+inflammation of tonsil	J03.90
+pneumonia due to streptococcus	J15.4
+streptococcal pneumonia	J15.4
+streptococcus pneumonia	J15.4
+gram negative pneumonia	J15.6
+bronchiolitis obliterans organizing pneumonia	J84.89
+idiopathic bronchiolitis obliterans with organizing pneumonia	J84.89
+dental caries pit and fissure	K02.51
+dental caries of smooth surface	K02.61
+Cushing氏潰瘍	K27.9
+stress ulcer	K27.9
+erosive gastritis	K29.00
+直接腹股溝疝	K40.90
+陰囊疝	K40.90
+primary bacterial peritonitis	K65.2
+fatty change of liver	K76.0
+fatty liver disease	K76.0
+steatosis of liver	K76.0
+結節性脆髮病	L67.0
+痤瘡炎	L70.9
+角質囊腫	L72.0
+毛囊囊腫	L72.9
+systemic onset juvenile rheumatoid arthritis	M08.20
+anti gbm disease	M31.0
+anti gbm syndrome	M31.0
+limited systemic sclerosis	M34.1
+黏液樣囊腫	M67.40
+bursitis of elbow	M70.30
+fibrous dysplasia of bone	M85.00
+simple bone cyst	M85.40
+bone cyst	M85.60
+caffey disease	M89.8X9
+urinary tract calculus	N20.9
+atypical endometrial hyperplasia	N85.02
+cervical intraepithelial neoplasia i cin i	N87.0
+grade ii cervical intraepithelial neoplasia	N87.1
+moderate cervix uteri dysplasia	N87.1
+pre eclampsia or eclampsia superimposed on pre existing hypertension	O11.9
+hypertension induced by pregnancy	O13.9
+diabetes in pregnancy	O24.919
+puerperal pulmonary embolism	O88.23
+neonatal dm	P70.2
+hydrops fetalis not due to isoimmunization	P83.2
+single ventricle heart defect	Q20.4
+total anomalous pulmonary venous return	Q26.2
+arteriovenous malformation	Q27.30
+動靜脈畸形	Q27.30
+congenital equinovarus	Q66.00
+facial asymmetry	Q67.0
+dominant congenital ichthyosiform erythroderma	Q80.3
+alligator skin	Q80.9
+epidermolysis bullosa simplex localized type	Q81.0
+localized epidermolysis bullosa simplex	Q81.0
+naegeli syndrome	Q82.8
+levocardia situs inversus	Q89.3
+chronic fatigue unspecified	R53.82
+caffeine poisoning	T43.611A
+菸鹼中毒	T65.291A
+mental stress	Z73.3
+白癬	B35.9

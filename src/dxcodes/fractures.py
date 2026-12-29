@@ -11,6 +11,8 @@ from datetime import date
 from functools import lru_cache
 from typing import NamedTuple
 
+from . import same_way
+
 
 class Story(NamedTuple):
     """整份病歷才看得出來的事。"""
@@ -340,8 +342,13 @@ class _Place(NamedTuple):
     digit: str
 
 
+_HIP = frozenset(("hip", "髖", "髖部", "髖骨", "髖關節"))
+
+
 def _places(tokens: list[_Token]) -> list[_Place]:
     """一串字 → 每一處骨頭。「distal radius and ulna」兩根都是遠端；「left ankle, bimalleolar」只算後面那個。"""
+    if any(one.name.startswith("femur:") and one.text.lower() not in _HIP for one in tokens):       # 「Rt hip intertrochanteric fx」：髖部骨折說的就是那一段，不是另一處
+        tokens = [one for one in tokens if one.text.lower() not in _HIP]
     found: list[_Place] = []
     side = waiting = ""
     for one in tokens:
@@ -1000,7 +1007,7 @@ def _visit(history: str, signs: str, plan: str, today: date, emergency: bool) ->
 def story(history: str, signs: str, plan: str, today: date, emergency: bool = False) -> Story:
     """讀整份病歷：第幾次來、怎麼受傷、有沒有骨質疏鬆、昏迷多久、慣用哪一手。"""
     text = f"{history}\n{signs}\n{plan}"
-    return Story(_visit(history, signs, plan, today, emergency), bool(_TRAUMA.search(_NO_TRAUMA.sub(" ", text))), bool(_BRITTLE.search(text)) and not _NOT_BRITTLE.search(text), _fainted(text),
+    return Story(_visit(history, signs, plan, today, emergency) or same_way.later_visit(history, signs, plan, emergency), bool(_TRAUMA.search(_NO_TRAUMA.sub(" ", text))), bool(_BRITTLE.search(text)) and not _NOT_BRITTLE.search(text), _fainted(text),
                  bool(re.search(r"left[- ]?hand(?:ed|edness)|left[- ]?dominant|dominant (?:hand|side)\s*[:：]?\s*(?:left|L\b)|左撇子|慣用左手|左手?慣用", text, re.I)), text, emergency)
 
 

@@ -52,6 +52,7 @@ _BORN = re.compile(r"\b(?:born|birth|BBW|BW \d{3,4}\s*g|preterm (?:baby|infant)|
 _NOT_THIS_ONE = re.compile(r"\b(?:deliver(?:ed|y)|NSVD|NSD at|C/S at|previous(?:ly)?|last (?:pregnancy|baby|child)|prior|history|hx|h/o|sister|mother|wife|daughter|aborted|miscarr\w*|D&C|D&E|TOP|IUFD at|ago|postpartum|PP)\b"
                            r"|出生|生產|早產兒|前一?胎|上一?胎|前次|上次|流產|引產|姊|妹|媽|母親|太太|女兒|產後|年前|第[一二三]胎.{0,6}時", re.I)
 _PREGNANCY_WORD = re.compile(r"pregnan|gravid|gestation|\bGA\s*\d|妊娠|懷孕|孕", re.I)
+_NURSING = re.compile(r"\blactati|breast-?feeding|哺乳|餵奶|餵母奶", re.I)
 _DELIVERED = re.compile(r"\bpostpartum\b|\bpuerper|產後|坐月子", re.I)
 
 #: 懷孕時另外有代碼的病（官方索引 Pregnancy, complicated by；O 章的範圍）→（懷孕的代碼、原來的代碼還要不要；`None`：可能是妊娠高血壓，只列出來）
@@ -61,7 +62,7 @@ _IN_PREGNANCY = tuple((re.compile(pattern), code, keep) for pattern, code, keep 
     (r"D5|D6[0-4]", "O99.019", True), (r"D6[5-9]|D[78]", "O99.119", True), (r"E6[6]", "O99.210", True), (r"E", "O99.280", True), (r"F17", "O99.330", True), (r"F", "O99.340", True),
     (r"G", "O99.350", True), (r"J", "O99.519", True), (r"K64", "O22.40", True), (r"K", "O99.619", True), (r"L", "O99.719", True), (r"I83", "O22.00", True), (r"I[02-9]", "O99.419", True),
     (r"B1[5-9]", "O98.419", True), (r"A1[5-9]", "O98.019", True), (r"A5[0-3]", "O98.119", True), (r"A54", "O98.219", True), (r"B20|Z21", "O98.719", True), (r"B0|B2[5-9]|B3[0-4]|A8|A9[0-9]", "O98.519", True),
-    (r"D25", "O34.10", True), (r"N88\.3", "O34.30", False), (r"N83\.2|D27", "O34.80", True)))
+    (r"N61\.0", "O91.219", False), (r"N93\.9", "O20.9", False), (r"D25", "O34.10", True), (r"N88\.3", "O34.30", False), (r"N83\.2|D27", "O34.80", True)))
 
 #: 出生 28 天內的：成人的代碼 → 官方索引「newborn」的代碼（編碼指引 I.C.16：看不出是不是社區感染時用新生兒的）
 _NEWBORN = {"A41.9": "P36.9", "N39.0": "P39.3", "R50.9": "P81.9", "H10.9": "P39.1", "H10.30": "P39.1", "H10.33": "P39.1", "B37.0": "P37.5", "R17": "P59.9", "E16.2": "P70.4", "K55.30": "P77.9", "N61.0": "P39.0",
@@ -165,7 +166,7 @@ def codes(by_trimester: Mapping[str, tuple[str, str, str]]) -> set[str]:
     found = {code for table in WORDS.values() for each in table for code in each.split()}
     found |= {code for vague, each in by_trimester.items() for code in (vague, *each) if code}
     found |= {code for _pattern, code, _keep in _IN_PREGNANCY} | {*_NEWBORN.values()} | {code for _below, code in _WEIGHTS} | {pair[2] for pair in _PAIRS}
-    found |= {"R33.8", "Z3A.01", *(f"Z3A.{n:02}" for n in range(8, 43)), "Z3A.49", "O42.919", "O42.92", "O47.1", "O47.00", "O48.1", "Z00.110", "Z00.111", "Z00.129", "Z22.330",
+    found |= {"R33.8", "Z3A.01", *(f"Z3A.{n:02}" for n in range(8, 43)), "Z3A.49", "O42.919", "O42.92", "O91.22", "O46.90", "O47.1", "O47.00", "O48.1", "Z00.110", "Z00.111", "Z00.129", "Z22.330",
               *(f"P07.3{n}" for n in range(1, 10)), *(f"P07.2{n}" for n in range(1, 7)), "O24.410", "O24.414", "O24.415", "Z87.51", *(f"Z34.{kind}{n}" for kind in "089" for n in range(4))}
     return found
 
@@ -318,6 +319,7 @@ def _pregnancy(visit: Visit, by_trimester: Mapping[str, tuple[str, str, str]]) -
         for one in visit.ticked():                                  # 懷孕時另外有代碼的病
             for pattern, code, keep in _IN_PREGNANCY:
                 if pattern.match(one.code):
+                    code = "O46.90" if code == "O20.9" and (weeks or 0) >= 20 else code
                     together = bool(_PREGNANCY_WORD.search(visit.beside(one)))
                     if keep is None:
                         visit.add(code, one, spare=True)
@@ -326,6 +328,9 @@ def _pregnancy(visit: Visit, by_trimester: Mapping[str, tuple[str, str, str]]) -
                     else:
                         visit.add(code, one, spare=not together, first=True)
                     break
+    elif delivered:
+        for one in [one for one in visit.ticked() if one.code == "N61.0" and (_DELIVERED.search(visit.beside(one)) or _NURSING.search(visit.beside(one)))]:
+            visit.change(one, "O91.22")
     else:                                                           # 沒有懷孕：「早產史」是過去病史
         for one in [one for one in visit.ticked() if one.code == "O09.219"]:
             visit.put_aside(lambda each, one=one: each is one)

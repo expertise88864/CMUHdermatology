@@ -1,0 +1,191 @@
+"""病歷常見、但規則不認得的寫法，先換成規則認得的那一種：沒有、懷疑、家人、陰性、編號、錯字、簡體字。
+
+`same_way.settled` 最先做的就是這裡。只換寫法，不判斷是什麼病；很短、可能是別的意思的字（像、似、父、RO），
+後面緊接著病名（`known`）才換。2026-12-29 用 670 組句型試過之後補的。
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Sequence
+from typing import Any
+
+from . import levels
+
+Known = Callable[[str], Sequence[tuple[int, int, Any]]]
+_START = r"(?:^|(?<=[\n,，;；、。:：(（\s]))"
+_STOP = r"(?=\s*(?:$|[\n,，;；。、/)）]))"
+_MINUS = r"[(（\[]\s*[-−–]\s*[)）\]]"
+
+# ── 簡體字、同音錯字 ──
+_SIMPLIFIED = str.maketrans("湿荨带状疮银肤头发压肿胀脏肾胆肠损伤过药疗诊断脉颈脑经关节风类红质溃疡痒癣痈疖脓单纯鸡脚气龙视网龈龋齿窦听聋鸣贫结动忧郁虑癫痫瘫痪痹妇产宫术缩异应变坏湿疱阴阳",
+                            "濕蕁帶狀瘡銀膚頭發壓腫脹臟腎膽腸損傷過藥療診斷脈頸腦經關節風類紅質潰瘍癢癬癰癤膿單純雞腳氣龍視網齦齲齒竇聽聾鳴貧結動憂鬱慮癲癇癱瘓痺婦產宮術縮異應變壞濕疱陰陽")
+_IS_SIMPLIFIED = re.compile("[湿荨带疮银肤头发压肿胀脏肾胆肠损伤过药疗诊断脉颈脑经关节风类红质溃疡癣痈疖脓单纯鸡脚气龙视网龈龋齿窦听聋鸣贫结动忧虑癫痫瘫痪妇产宫术缩异应变坏阴阳]")
+_RASH = re.compile(r"(?<=[濕溼])診(?![間所斷療治察])|(?<=蕁[麻蔴痳痲])診|(?<=帶狀[疱泡皰孢])診|(?<=汗[疱泡皰])診|(?<=玫瑰糠)診")
+_WRONG = tuple((re.compile(pattern), new) for pattern, new in (
+    (r"蕁[蔴痳痲](?=疹)", "蕁麻"), (r"(?<=[狀純])孢(?=疹)", "疱"), (r"縟瘡", "褥瘡"), (r"(?<=[蕁癢])痲疹", "麻疹")))
+
+#: 同一個字的不同寫法：這樣寫已經認得時不動
+_SAME_CHARACTERS = (("瘢痕", "疤痕"), ("皮炎", "皮膚炎"), ("虱", "蝨"), ("粃糠疹", "糠疹"), ("瘙癢", "搔癢"), ("沈", "沉"))
+#: 「腳底長疣」「臉上長痣」
+_GROWS = re.compile(r"(?<=[一-鿿])(?:又|都)?長(?:了|出)?(?:一[顆個粒]|很多|好多)?(?=疣|疔|痣|雞眼|粉刺|青春痘|帶狀)")
+#: 「dermatitis, contact」：病名在前、哪一種在後
+_TURNED = re.compile(r"\b(syphilis(?=\s*,\s*(?:early|late|latent|primary|secondary))|dermatitis|urticaria|alopecia|lichen planus|acne|rosacea|hyperhidrosis)\s*,\s*((?:early |late )?latent|primary|secondary|contact|perioral|periorbital|cholinergic|factitious|solar|idiopathic|scarring|cicatricial|androgenetic|androgenic"
+                     r"|hypertrophic|erosive|neonatal|palmoplantar|axillary|papulopustular|phymatous)" + _STOP, re.I)
+
+#: 「SCARs」是嚴重藥物不良反應，不是疤痕；大小寫要一樣
+_DRUG_ERUPTION = re.compile(r"\bSCARs\b(?=\s*(?:[,，(（]|$|due\b|to\b|related\b))", re.M)
+_LUNG_OVERLAP = re.compile(r"\boverlap syndrome\s+(?:of|between|with)\s+(?=OSA|COPD|asthma)", re.I)
+
+# ── 編號、型別、縮寫 ──
+_CIRCLED = re.compile(r"[^\S\n]*([①-⑳])[^\S\n]*")
+_ROMAN = re.compile(r"(?<=[A-Za-z一-鿿])\s?([ⅠⅡⅢⅣⅤ])")
+_GLUED_ITEM = re.compile(r"(?<=[一-鿿])(\d{1,2})[.、)](?=[A-Za-z一-鿿])")
+_LIMB = re.compile(r"(?<![\w/])([RL])([UL])E(?![\w/])")
+_ORGAN_CA = re.compile(r"(乳房?|肺腺?|大腸|直腸|結腸|攝護腺|前列腺|肝|口腔|舌|鼻咽|子宮頸|子宮內膜|胃|食道|甲狀腺|膀胱|胰臟?|卵巢|皮膚|膽管|喉|下咽)\s?[Cc][Aa]\b(?!\s*[-:=]?\s*[\d(]|\s*(?:偏|正常|低|高|值|濃度|指數|補充))")
+_TRANSPLANT = re.compile(r"(?<=[a-z]\s)(?:Tx|TX|Tpl|TPL|Txp)\b")
+_GRAFTED = re.compile(r"\b(?:liver|kidney|renal|heart|lung|corneal?|BM|bone marrow|PBSC|stem cell)\s$", re.I)
+_DM_TYPE = re.compile(r"(?<!第)(?<![\d一二])([一二12])型(?=糖尿病)")
+
+# ── 沒有 ──
+_NONE = tuple((re.compile(pattern, flags), new) for pattern, new, flags in (
+    (r"[ΘøØ⊖](?=\s*[A-Za-z一-鿿]{2})", "no ", 0),
+    (rf"{_START}{_MINUS}\s*(?=[A-Za-z一-鿿]{{2}})", "no ", 0),
+    (r"(?<=\S)\s*\[\s*([-+])\s*\]", r" (\1)", 0),
+    (rf"(?<=[A-Za-z一-鿿])\s*[:：]\s*N{_STOP}|(?<=[一-鿿])N{_STOP}", " (-)", 0),
+    (rf"{_START}nil(?=\s+[A-Za-z]{{2}})", "no", re.I),
+    (r"\b(?:has|have) been excluded\b", "excluded", re.I), (r"\bcontact (?:history|hx) of\b", "contact with", re.I),
+    (r"\bPSA(?![A-Za-z])\s*(?:偏高|升高|過高|高|high\b|elevated\b|↑)", "elevated PSA", 0), (r"\bSBP(?=\s*(?:[:：=<>≥≤~]?\s*\d|偏?[高低]|升高|正常|high\b|low\b|around\b|goal\b|target\b))", "BP", 0), (r"\bAPS(?=\s*score\b)", "pain", re.I),
+    (r"\b(?<!acquired )(?<!congenital )absence of\b|\b(?:does|do|did)(?: not|n['’]t) have\b|\bnever had\b", "no", re.I),
+    (r"(?:從來?|並)?未有過?|不曾(?:有|得)?過?|從未(?:有|得)過?|[沒未]得過", "沒有", 0),
+    (r"(?:不太|不大|不怎麼)像|(?:暫時?|目前)?不(?:予)?考慮(?=[A-Za-z一-鿿])", "不像", 0),
+    (r"的?(?:可能性?|機率|機會)(?:較|很|偏|非常)?(?:低|不高|不大|小)|不太可能(?=\s*(?:$|[\n,，;；。]))", " unlikely", 0),
+))
+_BOX, _CHECKED = "[□☐◻]", "[■☑☒✓✔▣]"
+_YES_NO = ((re.compile(rf"\s*{_BOX}\s*有\s*{_CHECKED}\s*(?:無|沒有|否)|\s*{_CHECKED}\s*(?:無|沒有|否)\s*{_BOX}\s*有"), " (-)"),
+           (re.compile(rf"\s*{_CHECKED}\s*有\s*{_BOX}\s*(?:無|沒有|否)|\s*{_BOX}\s*(?:無|沒有|否)\s*{_CHECKED}\s*有"), " (+)"))
+_SIGNED = re.compile(r"(?<![^\s,，/])([+\-−])([A-Za-z]{2,}|[一-鿿]{2,8})")
+#: 檢查做了是陰性：不是有這個病。刮片陰性不能說沒有，問醫師
+_TESTED = re.compile(r"(?<=[一-鿿A-Za-z])\s*(?:病毒|抗原|抗體|核酸|血清|PCR|NS1)*(?:快篩|篩檢|檢測|檢驗|檢查|試驗|吹氣|培養|血清|NS1|PCR)(?:結果|檢查|試驗|測試)*\s*[:：]?\s*(?:均|皆|都|為|呈)?\s*(?:陰性|neg(?:ative)?\b|" + _MINUS + ")", re.I)
+_TESTED_EN = re.compile(r"(?<=[A-Za-z])(?:\s+(?:A/B|A&B|A\+B))?(?:\s+(?:rapid|antigen|Ag|NS1|PCR|RT-PCR|breath|tests?|testing|screen(?:ing)?|serology)){1,4}\s*[:：]?\s*(?:(?:was|is|were|are|all|both)\s+)*(?:neg(?:ative)?\b|" + _MINUS + ")", re.I)
+_SCRAPED = re.compile(r"(?<=[一-鿿])(?:皮膚)?(?:刮片|鏡檢)(?:檢查|結果)*\s*[:：]?\s*(?:陰性|" + _MINUS + ")")
+#: 檢驗、地方的名字裡有病名
+_NAMES = tuple((re.compile(pattern), new) for pattern, new in ((r"\s*[(（]麻疹[型樣狀]?[)）]|(?<![一-鿿])麻疹[型樣狀](?=藥物?疹|疹)", ""), (r"重疊症候群\s*(?=[(（]?\s*(?:OSA|COPD|ACO))", ""), (r"胎兒生長(?:發育)?遲緩", "胎兒生長遲滯"), (r"類風[濕溼]性?因子", "因子檢驗"), (r"(?:洗腎|透析)(?=室|中心|護理)", "護理"), (r"(?<=[曾已])經(?=痛)", "有")))
+
+# ── 懷疑、家人、以前（後面要緊接著病名）──
+_ASK_EN = re.compile(r"(?<![\w/])(?:RO|s/o|S/O|(?i:considering|TBC|w/u(?: for)?|work-?\s?up for|concern(?:ing|s)? for|c/f|prevention of|(?:a?wait(?:ing)?|pending) (?:biopsy|pathology|report) for))\s+(?=[A-Za-z])")
+_SHORT_ASK = re.compile(r"\b(prob|poss)\.\s*(?=[A-Za-z])", re.I)
+_ASK = re.compile(r"(?:待查|不除外|不能[排除]除|(?<![不好太很])(?:看起來|看來|有點|有些|好|很)?像是?|(?<![疑類近相不])似乎?是?|類似|應該?是|恐怕?[是為]?|(?:病人|患者)?自[認覺](?:有|是|為)?|是否[有為是]?|是不是|臨界性?)(?=[A-Za-z一-鿿])")
+_ASK_BEHIND = re.compile(r"(?<=[一-鿿A-Za-z])\s*(?:(?:不能|無法|不)(?:完全)?除外|嗎\s*[?？]?)" + _STOP)
+_SCREEN = re.compile(r"篩檢(?=[A-Za-z一-鿿])")
+_KIN = re.compile(_START + r"(?:[父母弟妹兄姊姐夫妻]|老公|老婆|(?:家[裡中]|家族(?!性))(?:有人|中有人)?)(?:親)?(?:有|患|得)?(?=[A-Za-z一-鿿]{2})")
+_KIN_EN = re.compile(r"\b(?:paternal|maternal)\s+(?=[A-Za-z])", re.I)
+_KIN_BEHIND = re.compile(r"(?m:^)(?P<head>\s*(?:[^\n:：]{1,12}[:：]\s*)?(?:[^\n]*[,，;；]\s*)?)(?P<it>[^\n,，;；:：]{2,40}?)\s*(?:[:：]\s*(?:father|mother|brother|sister|parents?|son|daughter|father and mother|父親?|母親?|父母|兄弟|姊妹)|(?:\+ve |positive )?in (?:the )?family)" + _STOP, re.I)
+_ONCE = re.compile(r"(?:(?<![A-Za-z])(?i:resolved|childhood|ex-)\s*(?=[A-Za-z])|(?:小時候|幼時|兒時|年輕時|童年時?)(?:曾)?(?:有過?|得過)?(?=[A-Za-z一-鿿]))")
+_GONE = re.compile(r"(?<=[一-鿿])(?:已(?:經)?(?:緩解|消退|關閉|戒[掉除]?)|消退|康復|(?:都)?(?:沒有?|未)再(?:復?發作?|犯)|(?<![痊未])癒)" + _STOP)
+#: 還沒做、不想做的：「拒絕血液透析」「討論胃造口」
+_NOT_DONE = re.compile(r"(?:尚未|還沒|拒絕|不想|不願|討論|評估|考慮|建議|轉介|預約)(?:做|接受|開始|要)?(?=[A-Za-z一-鿿])")
+#: 前幾胎的事：「前胎胎兒無心跳」「previous missed AB」
+_LAST_TIME = re.compile(r"(?:(?<!未)曾經?有?|前一?胎|前次|上一?胎|\b(?:prior|previous(?:ly)?|(?:hx|history) of|h/o)\s+)(?=[A-Za-z一-鿿])", re.I)
+_KIN_HAS = re.compile(r"\b(mother|father|wife|husband|sons?|daughters?|brothers?|sisters?|parents?)\s+(?:is|was|has|had|with)\s+(?:an?\s+)?(?=[A-Za-z])", re.I)
+_FIRST = re.compile(r"\s+(?:initially|at first)\s*,?\s*(?=now\b)", re.I)
+_NOT_BUT = re.compile(r"不是([^,，;；。\n是]{2,12})(?<!還)是(?=[A-Za-z一-鿿])")
+#: 「BCC > SK」「eczema >> psoriasis」：比較像前面那個，還是兩個都要問
+_LIKELIER = re.compile(r"(?<=[A-Za-z一-鿿)）])\s*(?:[>＞]{1,3}|[<＜]{1,3}|[≧≥≦≤])\s*(?=[A-Za-z一-鿿])")
+_A_BIT_HIGH = re.compile(r"血壓(?=(?:有點|有些|稍微?|略|較|又)?高(?:了?一?點|一些|了些)|(?:有點|稍微?|略)高)")
+
+
+def _next(known: Known, text: str, at: int) -> int:
+    """這個位置開始的病名到哪裡；不是病名是 0。"""
+    return max((end for start, end, _entry in known(re.split(r"[\n,，;；。]", text[at:at + 40])[0]) if start == 0), default=0)
+
+
+def _before(pattern: re.Pattern[str], new: str, text: str, known: Known) -> str:
+    return pattern.sub(lambda m: new if _next(known, m.string, m.end()) else m[0], text)
+
+
+def _same_characters(text: str, known: Known) -> str:
+    for old, new in _SAME_CHARACTERS:
+        if old in text:
+            text = "\n".join(line if old not in line or any(old in line[start:end] for start, end, _entry in known(line)) else line.replace(old, new) for line in text.split("\n"))
+    return text
+
+
+def _coded(known: Known, text: str, at: int, letters: str) -> bool:
+    """這個位置開始的是不是病名，而且代碼是這幾個字母開頭的。"""
+    return any(start == 0 and entry.code[0] in letters for start, _end, entry in known(re.split(r"[\n,，;；。]", text[at:at + 40])[0]))
+
+
+def _items(line: str) -> str:
+    """「1.濕疹2.香港腳」：第二項前面沒有空格。"""
+    def item(m: re.Match[str]) -> str:
+        n = int(m[1])
+        return f" {n}. " if n == 2 or n > 2 and re.search(rf"(?<!\d){n - 1}[.、)]", m.string[:m.start()]) else m[0]
+    return _GLUED_ITEM.sub(item, line)
+
+
+def _signs(line: str, known: Known) -> str:
+    """「+DM -HTN」「-DM, -HTN」：同一行有兩個以上、都是病名才算；一行一個的是項目符號。"""
+    found = [m for m in _SIGNED.finditer(line) if known(m[2])]
+    if len(found) < 2 or not any(m[1] != "+" for m in found):
+        return line
+    for m in reversed(found):
+        line = f"{line[:m.start()]}{m[2]} ({'+' if m[1] == '+' else '-'}){line[m.end():]}"
+    return line
+
+
+def _boxes(text: str) -> str:
+    """打勾的方框：沒有勾的是沒有；整份都沒有打勾、一行一個的只是項目符號。"""
+    for pattern, new in _YES_NO:
+        text = pattern.sub(new, text)
+    checked = re.search(_CHECKED, text)
+    lines = [re.sub(rf"{_BOX}\s*(?=[A-Za-z一-鿿])", " no " if checked or len(re.findall(_BOX, line)) > 1 else "", line) for line in text.split("\n")]
+    return re.sub(_CHECKED, " ", "\n".join(lines))
+
+
+def marks(text: str) -> str:
+    """「①Eczema」「DMⅡ」：全形字換成一般字之前先做，不然會變成「1Eczema」「DMII」。"""
+    if text.isascii():
+        return text
+    text = _CIRCLED.sub(lambda m: f"{'' if not m.start() or m.string[m.start() - 1] == chr(10) else ' '}{ord(m[1]) - 0x245F}. ", text)
+    return _ROMAN.sub(lambda m: " " + ("I", "II", "III", "IV", "V")[ord(m[1]) - 0x2160], text)
+
+
+def plain(text: str, known: Known) -> str:
+    text = levels.plain(text)
+    if not text.isascii():
+        if _IS_SIMPLIFIED.search(text):
+            text = text.translate(_SIMPLIFIED)
+        text = _GROWS.sub("", _same_characters(_RASH.sub("疹", text), known))
+        text = _NOT_DONE.sub(lambda m: "沒有" if _coded(known, m.string, m.end(), "Z") or m.string[m.end():].startswith(("血液透析", "長期血液透析", "規則血液透析")) else m[0], text)
+        for pattern, new in (*_WRONG, *_NAMES):
+            text = pattern.sub(new, text)
+        text = _items(text)
+        text = _DM_TYPE.sub(r"第\1型", _ORGAN_CA.sub(r"\1癌", text))
+        text = _A_BIT_HIGH.sub("血壓值", text)
+        text = _TESTED.sub("陰性", _SCRAPED.sub("?", text))
+        if re.search(f"{_BOX}|{_CHECKED}", text):
+            text = _boxes(text)
+        text = _NOT_BUT.sub(lambda m: f"不是{m[1]}，是" if known(m[1]) and _next(known, m.string, m.end()) else m[0], text)
+        text = _before(_ASK, "疑似", text, known)
+        text = _ASK_BEHIND.sub("?", text)
+        text = _before(_SCREEN, "screening for ", text, known)
+        text = re.sub(r"(?<!有)沒(?=[一-鿿]{2})(?!有)", lambda m: "沒有" if _next(known, m.string, m.end()) else m[0], text)
+        text = _before(_KIN, "家人有", text, known)
+        text = _GONE.sub(" resolved", text)
+    for pattern, new in _NONE:
+        text = pattern.sub(new, text)
+    if "-" in text or "−" in text:
+        text = "\n".join(_signs(line, known) for line in text.split("\n"))
+    text = _LIMB.sub(lambda m: ("right " if m[1] == "R" else "left ") + ("arm" if m[2] == "U" else "leg"), text)
+    text = _TRANSPLANT.sub(lambda m: "transplant" if _GRAFTED.search(m.string[:m.start()]) else m[0], text)
+    text = _TESTED_EN.sub(" (-)", text)
+    text = _before(_ASK_EN, "r/o ", text, known)
+    text = _SHORT_ASK.sub(lambda m: "probable " if m[1].lower() == "prob" else "possible ", text)
+    text = _before(_KIN_EN, "father ", text, known)
+    text = _KIN_BEHIND.sub(lambda m: f"{m['head']}family history of {m['it'].strip()}" if known(m["it"]) else m[0], text)
+    text = _DRUG_ERUPTION.sub("drug eruption", _LUNG_OVERLAP.sub("", text))
+    text = _TURNED.sub(r"\2 \1", _FIRST.sub(" resolved, ", text))
+    text = _KIN_HAS.sub(lambda m: f"{m[1]} " if _next(known, m.string, m.end()) else m[0], text)
+    text = _LAST_TIME.sub(lambda m: "history of " if _coded(known, m.string, m.end(), "O") else m[0], text)
+    text = _ONCE.sub(lambda m: "history of " if _next(known, m.string, m.end()) else m[0], text)
+    return _LIKELIER.sub(lambda m: " vs " if _next(known, m.string, m.end()) and any(end == len(before) for before in (m.string[max(0, m.start() - 40):m.start()].split("\n")[-1],) for _start, end, _entry in known(before)) else m[0], text)

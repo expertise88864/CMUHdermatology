@@ -184,7 +184,7 @@ def main() -> int:
     extra = terms(body, index, tabular)
     counts["terms"] = extra.count("\n") + 1
     body += "\f" + extra
-    text = tables.pack([[line.split("\t") for line in part.split("\n")] for part in body.split("\f")])
+    text = tables.pack([[line.split("\t") for line in part.split("\n")] for part in body.split("\f")], tables.OFFICIAL)
     sums = [hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (icd10, icd9, index, tabular)]
     rows = "\n".join(f'    r"{text[n:n + 4000]}"' for n in range(0, len(text), 4000))
     (SRC / "dxcodes" / "packed.py").write_text(

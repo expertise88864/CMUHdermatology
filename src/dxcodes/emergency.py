@@ -86,7 +86,7 @@ def _stuck(clause: str) -> Iterator[Broken]:
 
 # ── 只有一個代碼的 ────────────────────────────────────────────────────
 _PLAIN: tuple[tuple[str, str], ...] = (
-    ("T6701", r"heat ?-?stroke|中暑(?!症狀)|熱中風"), ("T675", r"heat exhaustion|熱衰竭"), ("T671", r"heat syncope|熱昏厥"), ("T672", r"heat cramps?|熱痙攣"), ("T7029", r"high[- ]altitude (?:sickness|illness)|acute mountain sickness|\bAMS\b(?= (?:after|at) )|高山症|高原反應"), ("T68", r"(?<!therapeutic )hypothermia|失溫"),
+    ("T6701", r"heat ?-?stroke|中暑(?!症狀)|熱中風"), ("T675", r"heat exhaustion|熱衰竭"), ("T671", r"heat syncope|熱昏厥"), ("T672", r"heat cramps?|中暑性?痙攣"), ("T7029", r"high[- ]altitude (?:sickness|illness)|acute mountain sickness|\bAMS\b(?= (?:after|at) )|高山症|高原反應"), ("T68", r"(?<!therapeutic )hypothermia|失溫"),
     ("T751", r"(?:near[- ])?drowning|溺水"), ("T754", r"electric(?:al)? (?:shock|injury)|electrocution|電擊傷|觸電"),
     ("S270", r"traumatic pneumo-?thorax|外傷性氣胸"), ("S271", r"traumatic hemo-?thorax|外傷性血胸"), ("S272", r"traumatic hemo-?pneumo-?thorax|外傷性氣血胸|外傷性血氣胸"),
     ("T59811", r"(?:smoke )?inhalation injury|smoke inhalation|濃煙嗆傷|吸入性(?:嗆傷|灼傷)"), ("T8484", r"(?:implant|hardware|plate|screw) (?:irritation|pain)|painful (?:implant|hardware|plate)"), ("T8509", r"(?:V-?P|ventriculo-?peritoneal|\bVA|LP) shunt (?:malfunction|dysfunction|obstruction)|shunt malfunction|引流管阻塞"),
@@ -161,7 +161,7 @@ _SYMPTOMS: tuple[tuple[str, str], ...] = (
     ("R26.9", r"(?:gait|walking) (?:disturbance|disorder|difficulty|abnormality)|步態不穩|走路不穩"), ("R26.89", r"unstead(?:y|iness)(?: gait| of gait)?"), ("R25.2", r"(?:leg |muscle |calf )?cramps?(?: pain)?|抽筋"), ("R27.0", r"ataxia"),
     ("R29.6", r"(?:repeated|recurrent|frequent) falls?|反覆跌倒"), ("R53.81", r"debility|deconditioning|malaise|體能衰退"), ("Z74.01", r"bed-?ridden(?: status)?|長期臥床"), ("R06.4", r"hyperventilation|過度換氣"),
     ("R40.20", r"coma|昏迷"), ("R57.9", r"shock|休克"), ("R73.9", r"hyperglycemia|高血糖"), ("G83.9", r"paralysis"), ("R20.2", r"(?:hand |foot |limb |leg )?numbness|paresthesia|手麻|腳麻|麻木"),
-    ("R41.82", r"altered mental status|\bAMS\b|conscious(?:ness)? (?:change|disturbance)|意識[改變障礙不清]+"), ("R53.83", r"fatigue|tiredness|疲倦|倦怠|容易累"), ("R53.1", r"(?:general(?:ized)? )?weakness|全身無力"), ("R05.9", r"cough|咳嗽"), ("R06.6", r"hiccups?|打嗝"), ("R45.851", r"suicidal ideation|自殺意念"),
+    ("R41.82", r"altered mental status|\bAMS\b|conscious(?:ness)? (?:change|disturbance)|意識(?:改變|障礙|不清|變化|混亂)"), ("R53.83", r"fatigue|tiredness|疲倦|倦怠|容易累"), ("R53.1", r"(?:general(?:ized)? )?weakness|全身無力"), ("R05.9", r"cough|咳嗽"), ("R06.6", r"hiccups?|打嗝"), ("R45.851", r"suicidal ideation|自殺意念"),
 )
 _HEAD_WORDS = re.compile(r"^\s*(?:(?:imp(?:ression)?|A|Dx|diagnosis|assessment|診斷)\s*[:：]\s*)?(?:[#*•-]|\(?\d{1,2}[.)、:：])?\s*(?:acute|new(?:[- ]onset)?|sudden(?:[- ]onset)?|severe|recurrent|intermittent|persistent|急性)?\s*", re.I)
 #: 症狀後面可以接的話。逗號、分號自己算一項，寫到底的（`.*`）只放最後：每一種寫法只有一種拆法（所以 cause、unknown 各算一項），句子再長也不會卡住。

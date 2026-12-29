@@ -199,3 +199,483 @@ P59.3 P59.9: jaundice breast feeding
 M43.6 Q68.0: 斜頸
 R11.10 P92.1: infantile regurgitation
 Q27.8 Q27.9: venous malformation of limb
+M89.8X9 M27.8: 外生骨瘤
+C67.9 C65.9: 泌尿上皮癌
+D3A.8 C7A.8: 神經內分泌腫瘤
+F10.129 F10.20: 酒精中毒
+F10.129 F10.20: 酒中毒
+J67.9 M27.3: alveolitis
+I37.0 Q22.1: 肺動脈瓣狹窄
+K13.21 K13.5 K13.29: 口腔癌前病變
+M79.18 M72.9: 肌筋膜炎
+G90.9 G90.8 F45.8: 自律神經失調
+G90.9 G90.8 F45.8: 自律神經功能失調
+M85.00 M27.8: fibrous dysplasia
+A04.72: 偽膜性大腸炎
+A04.72: 困難梭狀芽孢桿菌感染
+A08.0: 輪狀病毒
+A15.0: 肺癆
+A37.90: 百日嗽
+A63.0: 濕疣
+A90: 天狗熱
+B00.1: 火燎泡
+B18.1: B帶原
+B19.10 B18.1: 乙型肝炎
+B19.20 B18.2: 丙型肝炎
+B20 Z21: 愛滋
+B26.9 K11.20: 豬頭皮
+B34.0 B30.1: 腺病毒
+B35.1: 甲真菌
+B35.2: 香港手
+B35.3 B35.2: two feet-one hand syndrome
+B35.3 B35.2: 兩腳一手症候群
+B35.3 E51.11: 腳氣
+B35.3: 臭腳丫
+B35.3: 運動員腳
+B35.6 B37.2 L30.4 L29.8: 胯下癢
+B35.9 B35.0: 白癬
+B35.9 L40.9 L28.0: 蠻皮癬
+B35.9: 生癬
+B36.9 H62.40: 外耳道黴菌症
+B37.7: candidaemia
+B45.9: 隱球菌感染
+B45.9: 隱球菌症
+B86 L29.8: post-scabetic itch
+B91 A80.9: 小兒麻痺
+C43.9 D22.9: 黑色素細胞瘤
+C80.0: 癌末
+C90.00 D47.2: smoldering multiple myeloma
+C90.00 D47.2: smoldering myeloma
+D04.9 A63.0: 鮑文樣丘疹病
+D12.6 K63.5: hyperplastic polyp
+D12.6 K63.5: sessile serrated lesion
+D12.6 K63.5: 增生性息肉
+D12.6 K63.5: 腸息肉
+D12.6 K63.5: 腺瘤性大腸息肉
+D12.6 K63.5: 腺瘤性息肉
+D18.01: 紅痣
+D22.39 L81.1: 顴骨斑
+D33.2: 良性腦瘤
+D33.3 D49.6: CPA tumor
+D35.00 D44.7 C74.10: paraganglioma
+D35.00 D44.7 C74.10: 副神經節瘤
+D35.2: 腦下垂體瘤
+D37.8: SPN of pancreas
+D37.8: SPT pancreas
+D42.0 D42.9: atypical meningioma
+D46.21 D46.22 D46.20: MDS with excess blasts
+D48.1: hemangioblastoma
+D49.7 D32.1: IDEM tumor
+D49.7: spinal cord tumor
+D56.9: 海貧
+D59.39: 非典型溶血性尿毒症候群
+D64.9: normocytic anemia
+D69.2 R23.3 D69.0: 紫斑
+D84.9: 免疫不全
+D84.9: 免疫低下
+D84.9: 免疫力低下
+E04.9: 大脖子
+E04.9: 大頷胿
+E11.43 G90.9: cardiac autonomic neuropathy
+E23.6: Rathke's cleft cyst
+E23.6: empty sella
+E23.6: empty sella syndrome
+E23.6: 空蝶鞍症候群
+E24.8 E27.8 D44.10: mild autonomous cortisol secretion
+E24.8 E27.8 D44.10: subclinical Cushing's syndrome
+E26.01: aldosterone-producing adenoma
+E26.01: 康氏症
+E26.01: 康氏症候群
+E27.8 D44.10 D35.00: adrenal mass
+E27.8 D44.10 D35.00: adrenal nodule
+E27.8 D44.10 D35.00: 腎上腺偶發瘤
+E27.8 D44.10 D35.00: 腎上腺意外瘤
+E34.8: pineal cyst
+E78.00: 膽固醇高
+E78.5: 血脂高
+E79.0: 尿酸高
+F03.90: 老人痴呆
+F10.10 F10.20: 酗酒
+F10.129: 酒醉
+F15.10 F15.20: MA use disorder
+F16.10 F19.10: ketamine abuse
+F17.200 F17.210 Z71.6: 菸品依賴
+F19.20: 毒癮
+F41.0: 恐慌發作
+F41.8: 焦慮憂鬱
+F44.9 F44.4: 轉化症
+F60.3: 邊緣型人格
+F60.9: 人格障礙
+F63.89 F63.9: 網路成癮
+F98.8: 吸手指
+G11.9 G11.2: 小腦萎縮症
+G24.4 Q82.0: Meige syndrome
+G24.5 G51.4 R25.3: 眼皮跳
+G25.71: 靜坐不能
+G31.9 G11.9: 小腦萎縮
+G31.9: 腦萎縮
+G40.109 G40.209: focal epilepsy
+G40.409 R56.9: generalized tonic-clonic seizure
+G40.909: 羊癲瘋
+G40.909: 羊眩
+G40.909: 豬母病
+G47.31 R05.3: 中樞型睡眠呼吸中止症
+G51.0 G51.8: 顏面神經炎
+G51.0: 歪嘴
+G51.39 G51.4 F95.9: 左側顏面抽搐
+G51.39: 半邊臉抽搐
+G56.00: 滑鼠手
+G56.00: 腕隧道
+G72.49 M33.20 M33.90 M35.89: anti-synthetase syndrome
+G72.49 M33.20 M33.90 M35.89: antisynthetase syndrome
+G72.49 M33.20 M33.90 M35.89: 抗合成酶症候群
+G72.49: immune-mediated necrotizing myopathy
+G72.49: 特發性發炎性肌肉病變
+G72.49: 發炎性肌肉病變
+G80.9: 腦麻
+G90.50: 反射性交感神經失養症
+G90.9 F45.8: autonomic dysfunction
+G90.9 F45.8: dysautonomia
+G90.9 F45.8: 自主神經失調
+G93.2: 腦壓過高
+G93.2: 腦壓高
+G95.19: spinal epidural hematoma
+G95.20: cord compression
+H02.839 H02.30: 眼袋
+H05.20 E05.00: 凸眼
+H10.9 B30.9 B30.0 B30.3: 紅眼症
+H34.8192 H34.8392: 眼中風
+H35.3290 H31.8: polypoidal choroidal vasculopathy
+H40.059: 眼高壓
+H40.10X0 H40.1190: 隅角開放性青光眼
+H50.9 H50.10: 脫窗
+H69.80 H69.90: E-tube dysfunction
+H81.09 H81.10 R42: 耳水不平衡
+H81.10: 耳石
+H81.90 R42: 內耳不平衡
+H91.90: 耳空重
+H91.90: 臭耳聾
+H93.19: 耳空吼
+I20.8 I24.8 I20.9: coronary microvascular dysfunction
+I20.8 I24.8 I20.9: microvascular angina
+I20.8 I24.8 I20.9: 微血管性心絞痛
+I21.9 I25.2: 心梗
+I25.10 I99.8: 心臟血管阻塞
+I25.10 I99.8: 心血管狹窄
+I25.10 I99.8: 心血管阻塞
+I25.10: 冠狀動脈阻塞
+I25.9 I25.10: chronic coronary syndrome
+I25.9 I25.10: 慢性冠心症
+I25.9 I25.10: 慢性冠狀動脈症候群
+I26.99 I82.409 I82.90: venous thromboembolism
+I26.99 I82.409 I82.90: 靜脈栓塞
+I26.99 I82.409 I82.90: 靜脈血栓栓塞症
+I34.1 E54: Barlow disease
+I36.1 I07.1: functional TR
+I36.1 I07.1: 三尖瓣膜逆流
+I50.30 I50.20: heart failure with improved ejection fraction
+I50.9: 心臟無力
+I51.9 I50.1 I50.20 I50.30: LV diastolic dysfunction
+I51.9 I50.1 I50.20 I50.30: LV dysfunction
+I51.9 I50.1 I50.20 I50.30: LV systolic dysfunction
+I51.9 I50.1 I50.20 I50.30: diastolic dysfunction
+I51.9 I50.1 I50.20 I50.30: 左心室功能不全
+I51.9 I50.1 I50.20 I50.30: 舒張功能不全
+I61.9: 腦充血
+I62.01 I62.03: acute on chronic SDH
+I63.40 I66.9: 腦栓塞
+I63.9 Z86.73: 腦梗
+I65.29: carotid atherosclerosis
+I65.29: carotid plaque
+I65.29: 頸動脈斑塊
+I65.29: 頸動脈硬化
+I67.1 Q28.3 D18.02: 腦血管瘤
+I67.6 I63.6 G08: cerebral venous sinus thrombosis
+I67.89 I67.9 I67.81: cerebral small vessel disease
+I70.229 I70.269: chronic limb-threatening ischemia
+I70.229 I70.269: critical limb ischemia
+I70.229 I70.269: 嚴重肢體缺血
+I73.9 I70.209: lower extremity artery disease
+I73.9 I70.209: 下肢動脈阻塞
+I73.9 I70.209: 週邊動脈阻塞疾病
+I74.3: acute limb ischemia
+I74.3: 急性下肢缺血
+I74.3: 急性肢體缺血
+I77.819 I77.810: aortic ectasia
+I77.819 I77.810: aortic root dilatation
+I77.819 I77.810: dilated aorta
+I77.819 I77.810: 主動脈擴張
+I95.9 R03.1: 血壓低
+J10.1 J11.1: A流
+J10.1 J11.1: B流
+J10.1 J11.1: H1N1 influenza
+J32.9 J86.9: 蓄膿症
+J42 J44.9: bronchiolitis obliterans
+J42 J44.9: 阻塞性細支氣管炎
+J45.909: 嗄龜
+J45.909: 痚呴
+J70.4 J70.2: ICI pneumonitis
+J70.4 J70.2: drug-induced ILD
+J70.4 J70.2: 藥物性肺炎
+J82.81: 慢性嗜酸性肺炎
+J84.10 J84.112: 菜瓜布肺
+J84.116 J84.89: 器質化肺炎
+J84.116 J84.89: 機化性肺炎
+J84.170: progressive fibrosing ILD
+J84.170: progressive pulmonary fibrosis
+J84.170: 漸進性肺纖維化
+K02.9 K04.01 K04.02: 蛀到神經
+K03.81 S02.5XXA: vertical root fracture
+K04.02: pulp polyp
+K05.10: 牙齦腫痛
+K05.30: 牙周囊袋
+K08.89 M26.32: 塞牙縫
+K11.20 B26.9: 耳下腺炎
+K12.1 K12.0: 口腔破皮
+K13.0: 嘴唇脫皮
+K13.0: 臭喙角
+K13.29 K13.21: oral epithelial dysplasia
+K13.29 K13.21: 紅白斑
+K21.9: 胃逆流
+K25.9: 胃漬瘍
+K25.9: 胃潰
+K25.9: 胃潰傷
+K31.89 D49.0 D13.1: subepithelial lesion
+K31.89 D49.0 D13.1: submucosal tumor
+K31.89 D49.0 D13.1: 胃黏膜下腫瘤
+K31.89 K25.5: 胃穿孔
+K31.89: 胃下垂
+K31.89: 胃酸過多
+K31.A0: 腸上皮化生
+K40.90: 墜腸
+K51.90 K50.90 K52.3: 炎症性腸病
+K51.90 K50.90 K52.3: 發炎性腸病
+K51.90 K50.90 K52.3: 發炎性腸道疾病
+K52.9 A09: 腸炎
+K62.3 K62.2 K64.8: 脫肛
+K63.1 K25.5: hollow organ perforation
+K63.89: small intestinal bacterial overgrowth
+K63.89: 小腸細菌過度增生
+K66.0: 腸沾黏
+K82.8: GB adenomyomatosis
+K86.2 D49.0: intraductal papillary mucinous neoplasm
+K86.2 D49.0: pancreatic cystic lesion
+L01.00: 膿皰疹
+L02.92 L73.9: 生粒仔
+L02.92 L73.9: 疔子
+L02.92 L73.9: 粒仔
+L02.92: 疔仔
+L03.019 L03.039: 指甲發炎
+L03.019: felon
+L03.019: 瘭疽
+L03.031 L03.032: bilateral big toe paronychia
+L21.9: 脂漏
+L23.1 L24.5: adhesive tape dermatitis
+L23.4 L23.2: hair dye allergy
+L23.4 L23.2: 染髮劑過敏
+L24.89: 隱翅蟲
+L26 L30.8 R23.4: exfoliative keratolysis
+L27.0 L27.1: baboon syndrome
+L27.0 L70.8: EGFR inhibitor rash
+L28.0 L43.9: 慢性苔癬
+L29.8: 老人癢
+L29.9: 全身癢
+L30.3: 濕疹感染
+L30.9: topical steroid withdrawal
+L50.9 B06.9: 風疹
+L56.4 L56.8: 太陽過敏
+L56.4 L56.8: 日光疹
+L56.4 L56.8: 陽光過敏
+L56.8 L56.9: 光敏感
+L60.0 L60.8: 捲甲
+L60.2: 厚甲
+L64.9: 髮際線後退
+L66.2 L66.9: 毛囊炎性禿髮
+L70.0 L71.1: 草莓鼻
+L70.4 L21.1: neonatal cephalic pustulosis
+L70.9: 大人痘
+L71.1 L71.8: phymatous rosacea
+L71.8 A18.4: acne agminata
+L71.8 A18.4: 顏面播散性粟粒性狼瘡
+L71.8 L71.0: rosacea-like dermatitis
+L71.8 L71.0: 酒糟樣皮膚炎
+L71.8: 類固醇臉
+L72.0: 脂肪粒
+L72.12 L72.11: 毛根鞘囊腫
+L72.3 I70.90: atheroma
+L74.512 L74.513: 手足多汗
+L81.0 L81.9: 色素沈澱
+L81.0 L81.9: 黑色素沉澱
+L82.1 L81.4: 壽斑
+L84: 長繭
+L85.3 L29.9: 皮膚乾癢
+L85.8 Q82.8: 毛周角化
+L85.8 Q82.8: 毛周角化症
+L91.8: 脖子肉芽
+L98.499: non-healing wound
+L98.499: 慢性傷口
+M06.4 M65.9 M06.00: RS3PE syndrome
+M07.60 K50.90 K51.90: IBD-associated arthritis
+M07.60 K50.90 K51.90: IBD-related SpA
+M07.60 K50.90 K51.90: enteropathic arthritis
+M07.60 K50.90 K51.90: 腸病性關節炎
+M08.20: 全身型幼年特發性關節炎
+M08.80: enthesitis-related arthritis
+M08.90 M08.80: 幼年型特發性關節炎
+M10.9 M1A.9XX1: tophaceous gouty arthritis
+M10.9 M1A.9XX1: 痛風結石
+M10.9: 疼風
+M15.0: 全身性退化性關節炎
+M17.9: 膝退化
+M20.10: 姆指外翻
+M21.40 Q66.50: 鴨母蹄
+M26.19 M26.29: bimaxillary protrusion
+M26.23: 暴牙
+M27.69 K05.10: peri-implant mucositis
+M27.69 K05.10: 植體周圍黏膜炎
+M35.1: 重疊症候群
+M45.9 M45.A0: axial SpA
+M45.9 M45.A0: axial spondyloarthropathy
+M45.9 M45.A0: 中軸型脊椎關節炎
+M45.9 M45.A0: 中軸性脊椎關節炎
+M45.9 M45.A0: 軸心型脊椎關節炎
+M45.9: 竹竿病
+M46.50: 感染性脊椎炎
+M46.90 M46.80 M45.9 M45.A0: peripheral SpA
+M46.90 M46.80 M45.9 M45.A0: seronegative SpA
+M46.90 M46.80 M45.9 M45.A0: spondyloarthropathy
+M46.90 M46.80 M45.9 M45.A0: undifferentiated spondyloarthropathy
+M46.90 M46.80 M45.9 M45.A0: 脊椎關節炎
+M46.90 M46.80 M45.9 M45.A0: 血清陰性脊椎關節炎
+M47.12 M50.00: degenerative cervical myelopathy
+M47.812 M25.78: 頸椎骨刺
+M47.816 M25.78: 腰椎骨刺
+M48.50XA: 脊椎塌陷
+M48.8X9: ossification of ligamentum flavum
+M51.26 M50.20 M51.9: 軟骨突出
+M62.50 R53.81: 廢用症候群
+M62.838: upper crossed syndrome
+M65.30 M65.849: 手指屈肌腱鞘炎
+M65.30: 板機手
+M65.4 M65.30: 狹窄性腱鞘炎
+M67.439: 手腕水瘤
+M70.50 M76.899: 鵝掌肌腱炎
+M75.100 M75.80: 旋轉肌發炎
+M75.80: SSP tendinopathy
+M76.30 M22.2X9: 跑者膝
+M85.80 M81.0: 骨質流失
+M85.80: low bone mass
+M85.80: 骨質不足
+M85.80: 骨量減少
+M87.180 M27.2: osteonecrosis of jaw
+N05.0 N04.0: 微小病變腎病
+N05.0 N04.0: 微小變化疾病
+N05.0 N04.0: 微小變化腎病
+N05.1 N04.1: 局灶性節段性腎絲球硬化
+N05.1 N04.1: 局部節段性腎絲球硬化症
+N05.1 N04.1: 局部腎絲球硬化症
+N05.2 N04.2: 膜性腎病
+N05.2 N04.2: 膜性腎絲球腎炎
+N05.2 N04.2: 膜狀腎病變
+N14.2 N14.19 N15.0 N18.9: Chinese herb nephropathy
+N14.2 N14.19 N15.0 N18.9: 中草藥腎病變
+N14.2 N14.19 N15.0 N18.9: 馬兜鈴酸腎病變
+N18.9: 慢腎
+N25.81 E21.1 E21.3: 次發性副甲狀腺亢進
+N25.81 E21.1 E21.3: 次發性副甲狀腺功能亢進症
+N25.81 E21.1 E21.3: 續發性副甲狀腺機能亢進
+N25.81 N18.9 N25.0: 慢性腎臟病礦物質與骨骼異常
+N28.9 N18.9: 腎臟病
+N28.9: renal dysfunction
+N28.9: 腎功能不良
+N28.9: 腎功能異常
+N28.9: 腎病變
+N28.9: 腎臟疾病
+N40.0: 攝護腺大
+N80.9 N80.00: 內膜異位
+N81.5 K46.9: enterocele
+N92.0 N92.1 O72.1: 血崩
+N95.2 N89.8: 陰道乾澀
+Q04.6: colloid cyst
+Q06.8: tethered cord
+Q06.8: 脊髓栓系
+Q36.9: 缺嘴
+Q66.70 M21.6X9: 高弓足
+Q66.70 M21.6X9: 高足弓
+Q67.0 M26.12: 顏面不對稱
+Q75.3: 大頭症
+R03.0: prehypertension
+R03.0: 高血壓前期
+R04.2: blood-tinged sputum
+R04.2: 痰中帶血
+R05.3: 久咳
+R07.0 J02.9: 喉嚨痛
+R12 K21.9: 溢刺酸
+R12 K21.9: 溢赤酸
+R12 K21.9: 火燒心
+R14.0: 脹氣
+R16.0 K76.9: SOL of liver
+R16.0 K76.9: hepatic SOL
+R16.0 K76.9: liver mass
+R16.0 K76.9: 肝結節
+R17: jaundice
+R19.6: 臭嘴
+R25.2 M26.52: limited mouth opening
+R25.2 M26.52: 張口困難
+R25.2: spasticity
+R42: lightheadedness
+R42: 頭昏
+R43.8 R43.0: hyposmia
+R43.9 R43.0 R43.8: 嗅覺障礙
+R47.9 Q38.1: 大舌頭
+R49.0: 梢聲
+R49.0: 燒聲
+R53.0 R53.83: cancer-related fatigue
+R53.0 R53.83: 癌因性疲憊
+R53.0 R53.83: 癌因性疲憊症
+R54: 老衰
+R54: 衰弱症候群
+R59.0 R59.1 R59.9: inguinal LAP
+R59.0 R59.1 R59.9: lymphadenopathy
+R59.0 R59.1 R59.9: neck LAP
+R61 L74.519: 多汗
+R62.50: 生長發育遲緩
+R63.39 P92.9: 厭奶
+R73.9 E11.9: 血糖高
+R74.01 R79.89 R94.5: elevated liver enzymes
+R74.01 R79.89 R94.5: 肝指數異常
+R74.01 R79.89 R94.5: 肝指數過高
+R74.01 R79.89 R94.5: 肝指數高
+R76.8: elevated ANA
+R76.8: positive RF
+R76.8: 抗核抗體陽性
+R82.998 R80.9: 泡泡尿
+R91.8: multiple GGNs
+R91.8: 毛玻璃病變
+R91.8: 毛玻璃結節
+R91.8: 肺浸潤
+R93.89: 子宮內膜增厚
+R94.5 R79.89 R74.01: 肝功能異常
+S06.4XAA: 硬腦膜上出血
+S12.01XA S12.02XA: Jefferson fracture
+S12.100A: hangman fracture
+S27.2XXA J94.2: hemopneumothorax
+S33.5XXA: back sprain
+S43.491A M24.419: Bankart lesion
+S66.109A: flexor tendon injury
+S83.509A: 十字韌帶斷裂
+S86.119A: tennis leg
+S93.326A S93.629A: Lisfranc injury
+T28.6XXA T54.91XA: corrosive injury
+T75.3XXA: 暈車
+T82.858A T82.868A: AVG thrombosis
+T82.858A T82.868A: 廔管狹窄
+T82.858A T82.868A: 瘻管阻塞
+Z30.432: 取避孕器
+Z51.5: hospice care
+Z51.5: palliative care
+Z51.5: 安寧療護
+Z51.5: 安寧緩和
+Z51.5: 緩和醫療
+Z91.013: 海鮮過敏
+Z93.0: 氣切

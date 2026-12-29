@@ -56,6 +56,10 @@ OLD = "超過三個月"
 NAME = "帶入診斷碼"
 
 
+#: 不夠確定、只列出來的（`dxcodes.sure.ASK`，這裡不先載入判讀程式）
+NOT_SURE = "不確定，請確認"
+
+
 class Option(NamedTuple):
     """勾選視窗裡的一列。`place`：原有診斷在第幾組；新找到的是 None。"""
     code: str
@@ -335,7 +339,8 @@ class Chooser:
         fine = self._finer is not None and bool(self._finer.start(before.code))
         below = {"column": under[1], "columnspan": under[2], "sticky": "w", "padx": (px(2), 0), "pady": (0, px(4))}
         if before.against:
-            self._label(parent, f"病歷寫了「{before.against}」，和這個代碼不合", 12, theme.NEAR.ink, wrap=wide).grid(row=under[0], **below)
+            said = before.against if before.against == NOT_SURE else f"病歷寫了「{before.against}」，和這個代碼不合"
+            self._label(parent, said, 12, theme.NEAR.ink, wrap=wide).grid(row=under[0], **below)
         if not fine and advice is None:
             return
         dropped: list[int] = []                                     # 改了以後不必再勾的那幾列；改回來時勾回去

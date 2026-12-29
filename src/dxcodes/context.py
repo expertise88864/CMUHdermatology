@@ -48,6 +48,15 @@ _MEANINGS: dict[str, tuple[tuple[str, str], ...]] = {
     "DF": (("A90", r"dengue|登革|\bNS-?1\b"),),                              # 平常是皮膚纖維瘤
     "contact bleeding": (("N93.0", r"cervi|vagin|\bpap\b|coit|intercourse|\bsex|子宮|陰道|性行為|房事"), ("", r"\A(?![\s\S]*(?:cervi|vagin|\bpap\b|coit|intercourse|\bsex|子宮|陰道|性行為|房事))")),
     "HIV": (("Z21", r"asymptomatic|無症狀|\bcarrier\b|帶原"), ("B20", r"\bAIDS\b|愛滋病|opportunistic|伺機性|kaposi|\bPJP\b|\bPCP\b|toxoplasm")),
+    #: 下面這些平常多半不是病：排開刀、會診復健科、抽血、羊水、局部注射、量血壓、打疫苗
+    "OP": (("", r"\A(?![\s\S]*(?:osteopor|骨鬆|骨質疏鬆|\bDXA\b|\bBMD\b|T-?score|fosamax|alendron|prolia|denosumab|evista|forteo|evenity|aclasta|organi[sz]ing))[\s\S]*(?:\bOP\s*(?:on|at|date|day|note|room|time|scheduled?|next|後|前|日期|\d)|(?:for|pre-?|post-?|s/p|after|before|arrange|schedule[d]?|排)\s*OP\b)"),),
+    "PMR": (("", r"\A(?![\s\S]*(?:polymyalg|多肌痛))[\s\S]*(?:(?:consult|refer(?:red)?(?: to)?|轉介?|會診|照會|to)\s*PMR\b|\bPMR\s*(?:consult|OPD|門診|rehab|for rehab))"),),
+    "MVP": (("", r"\bMVP\s*[:=]?\s*\d+(?:\.\d+)?\s*cm|\bAFI\b"),),
+    "PSA": (("", r"\A(?![\s\S]*(?:psoria|乾癬|arthr|關節|joint|mab\b|\bMTX\b|enthes|dactyl))[\s\S]*(?:(?:check|arrange|recheck|repeat|pending|free|f/u|F/U|抽|安排|追蹤)\s*PSA\b|\bPSA\s*[:=]?\s*\d)"),),
+    "ILI": (("", r"\bILI\s*(?:with |of )?(?:TA\b|triam|kena|\d+\s*(?:mg|mL|cc))|keloid|蟹足腫|intralesional"),),
+    "EM": (("", r"\bEM\s*[:=]?\s*\d+(?:\.\d+)?\s*mm"),),
+    "EAC": (("", r"\bEACs?\s*[:：]?\s*(?:clean|clear|patent|swell|intact|OK|dry|wet)|\bTM\s*(?:intact|perf)"),), "PAP": (("", r"\bPAP\s*(?:therapy|titrat|complian|use)|\bCPAP\b|\bPSG\b"),),
+    "SGA": (("", r"\bPG-?SGA\b|\bSGA\s*[:=]?\s*[ABC]\b"),), "flu": (("", r"\bflu\s*(?:shot|vaccin|jab)"),),
     "BP": (("L12.0", r"pemphigoid|類天[皰疱]瘡|\bDIF\b|\bIIF\b|BP ?-?(?:180|230)|\bBMZ\b|bullae|bullous|水[泡皰疱]"),),
     "PD": (("G20", r"parkinson|帕金森|巴金森|madopar|levodopa|sinemet|requip|mirapex|azilect|stalevo|tremor"), ("", r"photodynamic|dialysis|透析|洗腎|\bESRD\b|\bCKD\b|\bCAPD\b|腹膜|\bALA\b|\bMAL\b|PD-?1")),
     "PU": (("L89.90", r"sacr|heel|braden|bedridden|臥床|褥瘡|壓瘡|pressure|coccyx|trochanter|ischi|hip"), ("K27.9", r"peptic|gastric|duoden|\bPPI\b|胃|melena|H\.? ?pylori")),
@@ -64,7 +73,7 @@ _MEANINGS["紅斑性狼瘡"] = _MEANINGS["狼瘡"] = _MEANINGS["lupus"]
 _FIND = {written: tuple((code, re.compile(clue, re.I)) for code, clue in rows) for written, rows in _MEANINGS.items()}
 _WRITTEN = {written: re.compile(rf"(?<![A-Za-z0-9]){re.escape(written)}(?![A-Za-z0-9])", 0 if written.isupper() else re.I) for written in _MEANINGS}
 #: 本來有固定意思，但病歷別處寫了另一種的
-OTHERWISE = frozenset(("DF", "contact bleeding", "PRP", "AS", "HL", "COM", "tetanus", "破傷風", "老人斑", "水瘤", "乾燥症"))
+OTHERWISE = frozenset(("DF", "contact bleeding", "PRP", "AS", "HL", "COM", "tetanus", "破傷風", "老人斑", "水瘤", "乾燥症", "OP", "PMR", "MVP", "PSA", "ILI", "EM", "EAC", "PAP", "SGA", "flu"))
 #: 會用到的代碼
 CODES = tuple(dict.fromkeys(code for rows in _MEANINGS.values() for code, _clue in rows if code))
 

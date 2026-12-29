@@ -82,7 +82,8 @@
 | 其他科的俗名、縮寫，以及同一種病最常用的代碼 | `general.py`（`MEANS`：整個詞就是這個意思時，讀病歷和搜尋都優先用這個代碼） |
 | 健保署出新版代碼、英文同義詞索引 | 重跑 `tools/diagnosis_codes/build.py` 產生 `packed.py`；用法寫在檔案開頭 |
 | 公開資料的同義詞、中文說法、縮寫 | 重跑 `tools/diagnosis_codes/synonyms.py` 產生 `packed_more.py`；來源、授權和挑選原則寫在檔案開頭。讀病歷只用可靠的那一部分 |
-| 從病歷讀診斷 | 流程與字典 `notes.py`；「沒有」「不確定」「以前有」「家人有」怎麼看 `phrases.py`；日期 `dates.py` |
+| 公開資料的同義詞對錯代碼 | `tools/diagnosis_codes/words/corrections.txt`，再跑 `correct_more.py` |
+| 從病歷讀診斷 | 流程與字典 `notes.py`；各種寫法先統一 `same_way.py`，句型與異體字 `wordings.py`，脊椎節段、牙位、傷口縮寫 `levels.py`；整份讀完後補細、判斷夠不夠確定 `sure.py`；「沒有」「不確定」「以前有」「家人有」怎麼看 `phrases.py`；日期 `dates.py` |
 | 其他科整句的寫法（「s/p polypectomy」「trigger finger, Rt 4th」），和同一個縮寫在別科的意思 | `stated.py` |
 | 牙科：牙位、蛀牙的面和深度、牙周、假牙、矯正（牙科病歷才會進來） | `teeth.py` |
 | 開完刀回診、拆線、洗腎、治療結束的癌症要勾哪一個 | `aftercare.py`；第幾次來（第七碼 A／D）`fractures.py` 的 `Story` |

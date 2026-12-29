@@ -16,6 +16,7 @@ import pickle
 import sys
 import tempfile
 import threading
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +29,12 @@ from .lookup import Index, Postings
 from .narrow import Narrower
 from .notes import Reader, _Entry
 from .places import Member
+from .sure import Sure
 from .words import root
 
 NAME = "cache_dxcodes.bin"
-_MAGIC = b"CMUHDX1\n"
-_KINDS = {(kind.__module__, kind.__qualname__): kind for kind in (Again, Sides, Spine, Closer, Narrower, More, _Entry, Member, Index, Postings)}
+_MAGIC = b"CMUHDX2\n"
+_KINDS = {(kind.__module__, kind.__qualname__): kind for kind in (Again, Sure, Sides, Spine, Closer, Narrower, More, _Entry, Member, Index, Postings)}
 _KINDS |= {("array", "array"): array.array, ("array", "_array_reconstructor"): array._array_reconstructor}      # type: ignore[attr-defined]
 #: 沒有檔案時只整理一次：判讀和選擇視窗會同時要，後來的等前面的整理好再讀檔
 _MAKING = threading.Lock()
@@ -76,14 +78,14 @@ def _part(path: str, name: str, key: str) -> dict[str, Any]:
         raw = file.read(size)
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("內容不完整")
-    return _Loader(io.BytesIO(raw)).load()
+    return _Loader(io.BytesIO(zlib.decompress(raw))).load()
 
 
 def _save(path: str, key: str, reader: dict[str, Any], book: Book) -> None:
     whole = vars(book)
     parts = {_READER: reader, _BOOK: {name: value for name, value in whole.items() if name not in Book.FOR_SEARCH},
              _SEARCH: {name: whole[name] for name in Book.FOR_SEARCH}}
-    packed = {name: pickle.dumps(part, 5) for name, part in parts.items()}
+    packed = {name: zlib.compress(pickle.dumps(part, 5), 1) for name, part in parts.items()}       # 74 → 15 MB，讀回多不到 0.05 秒
     where, start = {}, 0
     for name, raw in packed.items():
         where[name] = (start, len(raw), hashlib.sha256(raw).hexdigest())

@@ -1,0 +1,3241 @@
+plan	通用	Norvasc 5mg QD
+plan	皮膚科	hold Norvasc 5mg 5 days
+plan	內分泌與代謝	停 Norvasc 5mg
+plan	心臟血管	add Amlodipine 5 mg 1# QD
+plan	胸腔	Amlodipine 5 mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Amlodipine 5 mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Diovan 80mg tid pc and hs
+plan	神經	refill Diovan 80mg
+plan	精神	on Diovan 80mg BID
+plan	骨科與復健	續用 Valsartan 160mg QD
+plan	風濕免疫	健保不給付 Valsartan 160mg
+plan	眼科	DC Valsartan 160mg
+plan	耳鼻喉	s/e of Cozaar 50mg explained
+plan	婦產	keep Cozaar 50mg 1# PO QDAC
+plan	血液與腫瘤	taper Cozaar 50mg
+plan	感染	Losartan 50mg tid pc and hs
+plan	家醫與老年	hold Losartan 50mg 5 days
+plan	兒科與先天	停 Losartan 50mg
+plan	通用	add Micardis 40mg QD
+plan	皮膚科	Micardis 40mg HS, 自費
+plan	內分泌與代謝	increase Micardis 40mg 1# BID PC
+plan	心臟血管	shift to Olmetec 20mg 1# QD
+plan	胸腔	refill Olmetec 20mg
+plan	腸胃肝膽	on Olmetec 20mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Exforge 5/80 tid pc and hs
+plan	神經	健保不給付 Exforge 5/80
+plan	精神	DC Exforge 5/80
+plan	骨科與復健	s/e of Sevikar 5/20 explained
+plan	風濕免疫	keep Sevikar 5/20 HS
+plan	眼科	taper Sevikar 5/20
+plan	耳鼻喉	Twynsta 1# QD
+plan	婦產	hold Twynsta 5 days
+plan	血液與腫瘤	停 Twynsta
+plan	感染	add Co-Diovan tid pc and hs
+plan	家醫與老年	Co-Diovan TIDAC, 自費
+plan	兒科與先天	increase Co-Diovan BID
+plan	通用	shift to Concor 1.25mg QD
+plan	皮膚科	refill Concor 1.25mg
+plan	內分泌與代謝	on Concor 1.25mg 1# BID PC
+plan	心臟血管	續用 Bisoprolol 5mg 1# QD
+plan	胸腔	健保不給付 Bisoprolol 5mg
+plan	腸胃肝膽	DC Bisoprolol 5mg
+plan	腎臟泌尿	s/e of Dilatrend 6.25mg explained
+plan	神經	keep Dilatrend 6.25mg TIDAC
+plan	精神	taper Dilatrend 6.25mg
+plan	骨科與復健	Carvedilol 25mg QD
+plan	風濕免疫	hold Carvedilol 25mg 5 days
+plan	眼科	停 Carvedilol 25mg
+plan	耳鼻喉	add Inderal 10mg 1# QD
+plan	婦產	Inderal 10mg 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Inderal 10mg 1 cap BIDCC
+plan	感染	shift to Tenormin 50mg tid pc and hs
+plan	家醫與老年	refill Tenormin 50mg
+plan	兒科與先天	on Tenormin 50mg BID
+plan	通用	續用 Betaloc 100mg QD
+plan	皮膚科	健保不給付 Betaloc 100mg
+plan	內分泌與代謝	DC Betaloc 100mg
+plan	心臟血管	s/e of Adalat OROS 30mg explained
+plan	胸腔	keep Adalat OROS 30mg 1# PO QDAC
+plan	腸胃肝膽	taper Adalat OROS 30mg
+plan	腎臟泌尿	Herbesser 90mg tid pc and hs
+plan	神經	hold Herbesser 90mg 5 days
+plan	精神	停 Herbesser 90mg
+plan	骨科與復健	add Isoptin 240mg QD
+plan	風濕免疫	Isoptin 240mg HS, 自費
+plan	眼科	increase Isoptin 240mg 1# BID PC
+plan	耳鼻喉	shift to Lasix 40mg 1# QD
+plan	婦產	refill Lasix 40mg
+plan	血液與腫瘤	on Lasix 40mg 1 cap BIDCC
+plan	感染	續用 Burinex 1mg tid pc and hs
+plan	家醫與老年	健保不給付 Burinex 1mg
+plan	兒科與先天	DC Burinex 1mg
+plan	通用	s/e of Aldactone 25mg explained
+plan	皮膚科	keep Aldactone 25mg HS
+plan	內分泌與代謝	taper Aldactone 25mg
+plan	心臟血管	Entresto 100mg 1# QD
+plan	胸腔	hold Entresto 100mg 5 days
+plan	腸胃肝膽	停 Entresto 100mg
+plan	腎臟泌尿	add Coralan 5mg tid pc and hs
+plan	神經	Coralan 5mg TIDAC, 自費
+plan	精神	increase Coralan 5mg BID
+plan	骨科與復健	shift to Lanoxin 0.25mg QD
+plan	風濕免疫	refill Lanoxin 0.25mg
+plan	眼科	on Lanoxin 0.25mg 1# BID PC
+plan	耳鼻喉	續用 Cordarone 200mg 1# QD
+plan	婦產	健保不給付 Cordarone 200mg
+plan	血液與腫瘤	DC Cordarone 200mg
+plan	感染	s/e of Rytmonorm 150mg explained
+plan	家醫與老年	keep Rytmonorm 150mg TIDAC
+plan	兒科與先天	taper Rytmonorm 150mg
+plan	通用	Multaq QD
+plan	皮膚科	hold Multaq 5 days
+plan	內分泌與代謝	停 Multaq
+plan	心臟血管	add Xarelto 15mg 1# QD
+plan	胸腔	Xarelto 15mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Xarelto 15mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Eliquis 5mg tid pc and hs
+plan	神經	refill Eliquis 5mg
+plan	精神	on Eliquis 5mg BID
+plan	骨科與復健	續用 Pradaxa 110mg QD
+plan	風濕免疫	健保不給付 Pradaxa 110mg
+plan	眼科	DC Pradaxa 110mg
+plan	耳鼻喉	s/e of Lixiana 60mg explained
+plan	婦產	keep Lixiana 60mg 1# PO QDAC
+plan	血液與腫瘤	taper Lixiana 60mg
+plan	感染	Coumadin 1mg tid pc and hs
+plan	家醫與老年	hold Coumadin 1mg 5 days
+plan	兒科與先天	停 Coumadin 1mg
+plan	通用	add Warfarin 5mg QD
+plan	皮膚科	Warfarin 5mg HS, 自費
+plan	內分泌與代謝	increase Warfarin 5mg 1# BID PC
+plan	心臟血管	shift to Aspirin 100mg 1# QD
+plan	胸腔	refill Aspirin 100mg
+plan	腸胃肝膽	on Aspirin 100mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Bokey 100mg tid pc and hs
+plan	神經	健保不給付 Bokey 100mg
+plan	精神	DC Bokey 100mg
+plan	骨科與復健	s/e of Plavix 75mg explained
+plan	風濕免疫	keep Plavix 75mg HS
+plan	眼科	taper Plavix 75mg
+plan	耳鼻喉	Brilinta 90mg 1# QD
+plan	婦產	hold Brilinta 90mg 5 days
+plan	血液與腫瘤	停 Brilinta 90mg
+plan	感染	add Efient 10mg tid pc and hs
+plan	家醫與老年	Efient 10mg TIDAC, 自費
+plan	兒科與先天	increase Efient 10mg BID
+plan	通用	shift to Pletaal 50mg QD
+plan	皮膚科	refill Pletaal 50mg
+plan	內分泌與代謝	on Pletaal 50mg 1# BID PC
+plan	心臟血管	續用 Trental 400mg 1# QD
+plan	胸腔	健保不給付 Trental 400mg
+plan	腸胃肝膽	DC Trental 400mg
+plan	腎臟泌尿	s/e of Isordil 10mg explained
+plan	神經	keep Isordil 10mg TIDAC
+plan	精神	taper Isordil 10mg
+plan	骨科與復健	Imdur 60mg QD
+plan	風濕免疫	hold Imdur 60mg 5 days
+plan	眼科	停 Imdur 60mg
+plan	耳鼻喉	add NTG 0.6mg SL 1# QD
+plan	婦產	NTG 0.6mg SL 1# PO QDAC, 自費
+plan	血液與腫瘤	increase NTG 0.6mg SL 1 cap BIDCC
+plan	感染	shift to Sigmart 5mg tid pc and hs
+plan	家醫與老年	refill Sigmart 5mg
+plan	兒科與先天	on Sigmart 5mg BID
+plan	通用	續用 Lipitor 20mg QD
+plan	皮膚科	健保不給付 Lipitor 20mg
+plan	內分泌與代謝	DC Lipitor 20mg
+plan	心臟血管	s/e of Crestor 10mg explained
+plan	胸腔	keep Crestor 10mg 1# PO QDAC
+plan	腸胃肝膽	taper Crestor 10mg
+plan	腎臟泌尿	Zocor 20mg tid pc and hs
+plan	神經	hold Zocor 20mg 5 days
+plan	精神	停 Zocor 20mg
+plan	骨科與復健	add Livalo 2mg QD
+plan	風濕免疫	Livalo 2mg HS, 自費
+plan	眼科	increase Livalo 2mg 1# BID PC
+plan	耳鼻喉	shift to Ezetrol 10mg 1# QD
+plan	婦產	refill Ezetrol 10mg
+plan	血液與腫瘤	on Ezetrol 10mg 1 cap BIDCC
+plan	感染	續用 Vytorin tid pc and hs
+plan	家醫與老年	健保不給付 Vytorin
+plan	兒科與先天	DC Vytorin
+plan	通用	s/e of Lopid 600mg explained
+plan	皮膚科	keep Lopid 600mg HS
+plan	內分泌與代謝	taper Lopid 600mg
+plan	心臟血管	Lipanthyl 160mg 1# QD
+plan	胸腔	hold Lipanthyl 160mg 5 days
+plan	腸胃肝膽	停 Lipanthyl 160mg
+plan	腎臟泌尿	add Repatha 140mg tid pc and hs
+plan	神經	Repatha 140mg TIDAC, 自費
+plan	精神	increase Repatha 140mg BID
+plan	骨科與復健	shift to Praluent 75mg QD
+plan	風濕免疫	refill Praluent 75mg
+plan	眼科	on Praluent 75mg 1# BID PC
+plan	耳鼻喉	續用 Glucophage 500mg 1# QD
+plan	婦產	健保不給付 Glucophage 500mg
+plan	血液與腫瘤	DC Glucophage 500mg
+plan	感染	s/e of Metformin 850mg explained
+plan	家醫與老年	keep Metformin 850mg TIDAC
+plan	兒科與先天	taper Metformin 850mg
+plan	通用	Uformin QD
+plan	皮膚科	hold Uformin 5 days
+plan	內分泌與代謝	停 Uformin
+plan	心臟血管	add Amaryl 2mg 1# QD
+plan	胸腔	Amaryl 2mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Amaryl 2mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Diamicron MR 60mg tid pc and hs
+plan	神經	refill Diamicron MR 60mg
+plan	精神	on Diamicron MR 60mg BID
+plan	骨科與復健	續用 NovoNorm 1mg QD
+plan	風濕免疫	健保不給付 NovoNorm 1mg
+plan	眼科	DC NovoNorm 1mg
+plan	耳鼻喉	s/e of Januvia 100mg explained
+plan	婦產	keep Januvia 100mg 1# PO QDAC
+plan	血液與腫瘤	taper Januvia 100mg
+plan	感染	Trajenta 5mg tid pc and hs
+plan	家醫與老年	hold Trajenta 5mg 5 days
+plan	兒科與先天	停 Trajenta 5mg
+plan	通用	add Onglyza 5mg QD
+plan	皮膚科	Onglyza 5mg HS, 自費
+plan	內分泌與代謝	increase Onglyza 5mg 1# BID PC
+plan	心臟血管	shift to Galvus 50mg 1# QD
+plan	胸腔	refill Galvus 50mg
+plan	腸胃肝膽	on Galvus 50mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Janumet 50/500 tid pc and hs
+plan	神經	健保不給付 Janumet 50/500
+plan	精神	DC Janumet 50/500
+plan	骨科與復健	s/e of Jardiance 25mg explained
+plan	風濕免疫	keep Jardiance 25mg HS
+plan	眼科	taper Jardiance 25mg
+plan	耳鼻喉	Forxiga 10mg 1# QD
+plan	婦產	hold Forxiga 10mg 5 days
+plan	血液與腫瘤	停 Forxiga 10mg
+plan	感染	add Canaglu 100mg tid pc and hs
+plan	家醫與老年	Canaglu 100mg TIDAC, 自費
+plan	兒科與先天	increase Canaglu 100mg BID
+plan	通用	shift to Actos 30mg QD
+plan	皮膚科	refill Actos 30mg
+plan	內分泌與代謝	on Actos 30mg 1# BID PC
+plan	心臟血管	續用 Glucobay 50mg 1# QD
+plan	胸腔	健保不給付 Glucobay 50mg
+plan	腸胃肝膽	DC Glucobay 50mg
+plan	腎臟泌尿	s/e of Lantus 12U HS explained
+plan	神經	keep Lantus 12U HS TIDAC
+plan	精神	taper Lantus 12U HS
+plan	骨科與復健	Toujeo 20U QD
+plan	風濕免疫	hold Toujeo 20U 5 days
+plan	眼科	停 Toujeo 20U
+plan	耳鼻喉	add Tresiba 16U 1# QD
+plan	婦產	Tresiba 16U 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Tresiba 16U 1 cap BIDCC
+plan	感染	shift to Levemir 10U tid pc and hs
+plan	家醫與老年	refill Levemir 10U
+plan	兒科與先天	on Levemir 10U BID
+plan	通用	續用 NovoRapid 6U TIDAC QD
+plan	皮膚科	健保不給付 NovoRapid 6U TIDAC
+plan	內分泌與代謝	DC NovoRapid 6U TIDAC
+plan	心臟血管	s/e of Humalog 8U explained
+plan	胸腔	keep Humalog 8U 1# PO QDAC
+plan	腸胃肝膽	taper Humalog 8U
+plan	腎臟泌尿	Apidra 6U tid pc and hs
+plan	神經	hold Apidra 6U 5 days
+plan	精神	停 Apidra 6U
+plan	骨科與復健	add NovoMix 30 20U QD
+plan	風濕免疫	NovoMix 30 20U HS, 自費
+plan	眼科	increase NovoMix 30 20U 1# BID PC
+plan	耳鼻喉	shift to Ryzodeg 1# QD
+plan	婦產	refill Ryzodeg
+plan	血液與腫瘤	on Ryzodeg 1 cap BIDCC
+plan	感染	續用 Trulicity 1.5mg QW tid pc and hs
+plan	家醫與老年	健保不給付 Trulicity 1.5mg QW
+plan	兒科與先天	DC Trulicity 1.5mg QW
+plan	通用	s/e of Ozempic 0.5mg QW explained
+plan	皮膚科	keep Ozempic 0.5mg QW HS
+plan	內分泌與代謝	taper Ozempic 0.5mg QW
+plan	心臟血管	Victoza 1.2mg 1# QD
+plan	胸腔	hold Victoza 1.2mg 5 days
+plan	腸胃肝膽	停 Victoza 1.2mg
+plan	腎臟泌尿	add Soliqua tid pc and hs
+plan	神經	Soliqua TIDAC, 自費
+plan	精神	increase Soliqua BID
+plan	骨科與復健	shift to Eltroxin 100mcg QD
+plan	風濕免疫	refill Eltroxin 100mcg
+plan	眼科	on Eltroxin 100mcg 1# BID PC
+plan	耳鼻喉	續用 Thyroxine 50mcg 1# QD
+plan	婦產	健保不給付 Thyroxine 50mcg
+plan	血液與腫瘤	DC Thyroxine 50mcg
+plan	感染	s/e of Tapazole 5mg explained
+plan	家醫與老年	keep Tapazole 5mg TIDAC
+plan	兒科與先天	taper Tapazole 5mg
+plan	通用	Methimazole 10mg QD
+plan	皮膚科	hold Methimazole 10mg 5 days
+plan	內分泌與代謝	停 Methimazole 10mg
+plan	心臟血管	add Procil 50mg 1# QD
+plan	胸腔	Procil 50mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Procil 50mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Prednisolone 5mg tid pc and hs
+plan	神經	refill Prednisolone 5mg
+plan	精神	on Prednisolone 5mg BID
+plan	骨科與復健	續用 Compesolon QD
+plan	風濕免疫	健保不給付 Compesolon
+plan	眼科	DC Compesolon
+plan	耳鼻喉	s/e of Medrol 4mg explained
+plan	婦產	keep Medrol 4mg 1# PO QDAC
+plan	血液與腫瘤	taper Medrol 4mg
+plan	感染	Dexamethasone 4mg tid pc and hs
+plan	家醫與老年	hold Dexamethasone 4mg 5 days
+plan	兒科與先天	停 Dexamethasone 4mg
+plan	通用	add Solu-Cortef 100mg QD
+plan	皮膚科	Solu-Cortef 100mg HS, 自費
+plan	內分泌與代謝	increase Solu-Cortef 100mg 1# BID PC
+plan	心臟血管	shift to Fosamax 70mg QW 1# QD
+plan	胸腔	refill Fosamax 70mg QW
+plan	腸胃肝膽	on Fosamax 70mg QW 1 cap BIDCC
+plan	腎臟泌尿	續用 Prolia 60mg SC tid pc and hs
+plan	神經	健保不給付 Prolia 60mg SC
+plan	精神	DC Prolia 60mg SC
+plan	骨科與復健	s/e of Forteo explained
+plan	風濕免疫	keep Forteo HS
+plan	眼科	taper Forteo
+plan	耳鼻喉	Evenity 1# QD
+plan	婦產	hold Evenity 5 days
+plan	血液與腫瘤	停 Evenity
+plan	感染	add Aclasta 5mg tid pc and hs
+plan	家醫與老年	Aclasta 5mg TIDAC, 自費
+plan	兒科與先天	increase Aclasta 5mg BID
+plan	通用	shift to Bonviva 3mg IV QD
+plan	皮膚科	refill Bonviva 3mg IV
+plan	內分泌與代謝	on Bonviva 3mg IV 1# BID PC
+plan	心臟血管	續用 Evista 60mg 1# QD
+plan	胸腔	健保不給付 Evista 60mg
+plan	腸胃肝膽	DC Evista 60mg
+plan	腎臟泌尿	s/e of Calcium carbonate explained
+plan	神經	keep Calcium carbonate TIDAC
+plan	精神	taper Calcium carbonate
+plan	骨科與復健	A-Cal QD
+plan	風濕免疫	hold A-Cal 5 days
+plan	眼科	停 A-Cal
+plan	耳鼻喉	add CaCO3 500mg 1# QD
+plan	婦產	CaCO3 500mg 1# PO QDAC, 自費
+plan	血液與腫瘤	increase CaCO3 500mg 1 cap BIDCC
+plan	感染	shift to Vit D3 800IU tid pc and hs
+plan	家醫與老年	refill Vit D3 800IU
+plan	兒科與先天	on Vit D3 800IU BID
+plan	通用	續用 Nexium 40mg QD
+plan	皮膚科	健保不給付 Nexium 40mg
+plan	內分泌與代謝	DC Nexium 40mg
+plan	心臟血管	s/e of Pantoloc 40mg explained
+plan	胸腔	keep Pantoloc 40mg 1# PO QDAC
+plan	腸胃肝膽	taper Pantoloc 40mg
+plan	腎臟泌尿	Takepron 30mg tid pc and hs
+plan	神經	hold Takepron 30mg 5 days
+plan	精神	停 Takepron 30mg
+plan	骨科與復健	add Pariet 20mg QD
+plan	風濕免疫	Pariet 20mg HS, 自費
+plan	眼科	increase Pariet 20mg 1# BID PC
+plan	耳鼻喉	shift to Dexilant 60mg 1# QD
+plan	婦產	refill Dexilant 60mg
+plan	血液與腫瘤	on Dexilant 60mg 1 cap BIDCC
+plan	感染	續用 Losec 20mg tid pc and hs
+plan	家醫與老年	健保不給付 Losec 20mg
+plan	兒科與先天	DC Losec 20mg
+plan	通用	s/e of Famotidine 20mg explained
+plan	皮膚科	keep Famotidine 20mg HS
+plan	內分泌與代謝	taper Famotidine 20mg
+plan	心臟血管	Zantac 150mg 1# QD
+plan	胸腔	hold Zantac 150mg 5 days
+plan	腸胃肝膽	停 Zantac 150mg
+plan	腎臟泌尿	add Gaster 20mg tid pc and hs
+plan	神經	Gaster 20mg TIDAC, 自費
+plan	精神	increase Gaster 20mg BID
+plan	骨科與復健	shift to Mopride 5mg QD
+plan	風濕免疫	refill Mopride 5mg
+plan	眼科	on Mopride 5mg 1# BID PC
+plan	耳鼻喉	續用 Primperan 5mg 1# QD
+plan	婦產	健保不給付 Primperan 5mg
+plan	血液與腫瘤	DC Primperan 5mg
+plan	感染	s/e of Motilium 10mg explained
+plan	家醫與老年	keep Motilium 10mg TIDAC
+plan	兒科與先天	taper Motilium 10mg
+plan	通用	Gascon QD
+plan	皮膚科	hold Gascon 5 days
+plan	內分泌與代謝	停 Gascon
+plan	心臟血管	add Strocain 1# QD
+plan	胸腔	Strocain 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Strocain 1 cap BIDCC
+plan	腎臟泌尿	shift to MgO 250mg tid pc and hs
+plan	神經	refill MgO 250mg
+plan	精神	on MgO 250mg BID
+plan	骨科與復健	續用 Through 12mg QD
+plan	風濕免疫	健保不給付 Through 12mg
+plan	眼科	DC Through 12mg
+plan	耳鼻喉	s/e of Sennoside explained
+plan	婦產	keep Sennoside 1# PO QDAC
+plan	血液與腫瘤	taper Sennoside
+plan	感染	Dulcolax 10mg tid pc and hs
+plan	家醫與老年	hold Dulcolax 10mg 5 days
+plan	兒科與先天	停 Dulcolax 10mg
+plan	通用	add Lactulose QD
+plan	皮膚科	Lactulose HS, 自費
+plan	內分泌與代謝	increase Lactulose 1# BID PC
+plan	心臟血管	shift to Duphalac 1# QD
+plan	胸腔	refill Duphalac
+plan	腸胃肝膽	on Duphalac 1 cap BIDCC
+plan	腎臟泌尿	續用 Imodium 2mg tid pc and hs
+plan	神經	健保不給付 Imodium 2mg
+plan	精神	DC Imodium 2mg
+plan	骨科與復健	s/e of Smecta explained
+plan	風濕免疫	keep Smecta HS
+plan	眼科	taper Smecta
+plan	耳鼻喉	Buscopan 10mg 1# QD
+plan	婦產	hold Buscopan 10mg 5 days
+plan	血液與腫瘤	停 Buscopan 10mg
+plan	感染	add Duspatalin 135mg tid pc and hs
+plan	家醫與老年	Duspatalin 135mg TIDAC, 自費
+plan	兒科與先天	increase Duspatalin 135mg BID
+plan	通用	shift to Ursodiol QD
+plan	皮膚科	refill Ursodiol
+plan	內分泌與代謝	on Ursodiol 1# BID PC
+plan	心臟血管	續用 Urso 100mg 1# QD
+plan	胸腔	健保不給付 Urso 100mg
+plan	腸胃肝膽	DC Urso 100mg
+plan	腎臟泌尿	s/e of Silymarin 150mg explained
+plan	神經	keep Silymarin 150mg TIDAC
+plan	精神	taper Silymarin 150mg
+plan	骨科與復健	Baraclude 0.5mg QD
+plan	風濕免疫	hold Baraclude 0.5mg 5 days
+plan	眼科	停 Baraclude 0.5mg
+plan	耳鼻喉	add Vemlidy 25mg 1# QD
+plan	婦產	Vemlidy 25mg 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Vemlidy 25mg 1 cap BIDCC
+plan	感染	shift to Viread 300mg tid pc and hs
+plan	家醫與老年	refill Viread 300mg
+plan	兒科與先天	on Viread 300mg BID
+plan	通用	續用 Maviret QD
+plan	皮膚科	健保不給付 Maviret
+plan	內分泌與代謝	DC Maviret
+plan	心臟血管	s/e of Epclusa explained
+plan	胸腔	keep Epclusa 1# PO QDAC
+plan	腸胃肝膽	taper Epclusa
+plan	腎臟泌尿	Harvoni tid pc and hs
+plan	神經	hold Harvoni 5 days
+plan	精神	停 Harvoni
+plan	骨科與復健	add Amoxicillin 500mg QD
+plan	風濕免疫	Amoxicillin 500mg HS, 自費
+plan	眼科	increase Amoxicillin 500mg 1# BID PC
+plan	耳鼻喉	shift to Augmentin 1g 1# QD
+plan	婦產	refill Augmentin 1g
+plan	血液與腫瘤	on Augmentin 1g 1 cap BIDCC
+plan	感染	續用 Curam tid pc and hs
+plan	家醫與老年	健保不給付 Curam
+plan	兒科與先天	DC Curam
+plan	通用	s/e of Cefadroxil explained
+plan	皮膚科	keep Cefadroxil HS
+plan	內分泌與代謝	taper Cefadroxil
+plan	心臟血管	Keflex 500mg 1# QD
+plan	胸腔	hold Keflex 500mg 5 days
+plan	腸胃肝膽	停 Keflex 500mg
+plan	腎臟泌尿	add Cephalexin 500mg tid pc and hs
+plan	神經	Cephalexin 500mg TIDAC, 自費
+plan	精神	increase Cephalexin 500mg BID
+plan	骨科與復健	shift to Cefuroxime QD
+plan	風濕免疫	refill Cefuroxime
+plan	眼科	on Cefuroxime 1# BID PC
+plan	耳鼻喉	續用 Ceficin 100mg 1# QD
+plan	婦產	健保不給付 Ceficin 100mg
+plan	血液與腫瘤	DC Ceficin 100mg
+plan	感染	s/e of Cravit 500mg explained
+plan	家醫與老年	keep Cravit 500mg TIDAC
+plan	兒科與先天	taper Cravit 500mg
+plan	通用	Ciproxin 500mg QD
+plan	皮膚科	hold Ciproxin 500mg 5 days
+plan	內分泌與代謝	停 Ciproxin 500mg
+plan	心臟血管	add Avelox 400mg 1# QD
+plan	胸腔	Avelox 400mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Avelox 400mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Zithromax 250mg tid pc and hs
+plan	神經	refill Zithromax 250mg
+plan	精神	on Zithromax 250mg BID
+plan	骨科與復健	續用 Klaricid 500mg QD
+plan	風濕免疫	健保不給付 Klaricid 500mg
+plan	眼科	DC Klaricid 500mg
+plan	耳鼻喉	s/e of Doxycycline 100mg explained
+plan	婦產	keep Doxycycline 100mg 1# PO QDAC
+plan	血液與腫瘤	taper Doxycycline 100mg
+plan	感染	Minocin 100mg tid pc and hs
+plan	家醫與老年	hold Minocin 100mg 5 days
+plan	兒科與先天	停 Minocin 100mg
+plan	通用	add Tetracycline QD
+plan	皮膚科	Tetracycline HS, 自費
+plan	內分泌與代謝	increase Tetracycline 1# BID PC
+plan	心臟血管	shift to Baktar 2# BID 1# QD
+plan	胸腔	refill Baktar 2# BID
+plan	腸胃肝膽	on Baktar 2# BID 1 cap BIDCC
+plan	腎臟泌尿	續用 Flagyl 250mg tid pc and hs
+plan	神經	健保不給付 Flagyl 250mg
+plan	精神	DC Flagyl 250mg
+plan	骨科與復健	s/e of Clindamycin 150mg explained
+plan	風濕免疫	keep Clindamycin 150mg HS
+plan	眼科	taper Clindamycin 150mg
+plan	耳鼻喉	Nitrofurantoin 1# QD
+plan	婦產	hold Nitrofurantoin 5 days
+plan	血液與腫瘤	停 Nitrofurantoin
+plan	感染	add Monurol 3g tid pc and hs
+plan	家醫與老年	Monurol 3g TIDAC, 自費
+plan	兒科與先天	increase Monurol 3g BID
+plan	通用	shift to Rifampin QD
+plan	皮膚科	refill Rifampin
+plan	內分泌與代謝	on Rifampin 1# BID PC
+plan	心臟血管	續用 Isoniazid 1# QD
+plan	胸腔	健保不給付 Isoniazid
+plan	腸胃肝膽	DC Isoniazid
+plan	腎臟泌尿	s/e of EMB 800mg explained
+plan	神經	keep EMB 800mg TIDAC
+plan	精神	taper EMB 800mg
+plan	骨科與復健	PZA 1500mg QD
+plan	風濕免疫	hold PZA 1500mg 5 days
+plan	眼科	停 PZA 1500mg
+plan	耳鼻喉	add AKuriT-4 1# QD
+plan	婦產	AKuriT-4 1# PO QDAC, 自費
+plan	血液與腫瘤	increase AKuriT-4 1 cap BIDCC
+plan	感染	shift to Tamiflu 75mg tid pc and hs
+plan	家醫與老年	refill Tamiflu 75mg
+plan	兒科與先天	on Tamiflu 75mg BID
+plan	通用	續用 Xofluza 40mg QD
+plan	皮膚科	健保不給付 Xofluza 40mg
+plan	內分泌與代謝	DC Xofluza 40mg
+plan	心臟血管	s/e of Paxlovid explained
+plan	胸腔	keep Paxlovid 1# PO QDAC
+plan	腸胃肝膽	taper Paxlovid
+plan	腎臟泌尿	Acyclovir 800mg tid pc and hs
+plan	神經	hold Acyclovir 800mg 5 days
+plan	精神	停 Acyclovir 800mg
+plan	骨科與復健	add Valtrex 1g QD
+plan	風濕免疫	Valtrex 1g HS, 自費
+plan	眼科	increase Valtrex 1g 1# BID PC
+plan	耳鼻喉	shift to Famvir 250mg 1# QD
+plan	婦產	refill Famvir 250mg
+plan	血液與腫瘤	on Famvir 250mg 1 cap BIDCC
+plan	感染	續用 Sporanox 100mg tid pc and hs
+plan	家醫與老年	健保不給付 Sporanox 100mg
+plan	兒科與先天	DC Sporanox 100mg
+plan	通用	s/e of Lamisil 250mg explained
+plan	皮膚科	keep Lamisil 250mg HS
+plan	內分泌與代謝	taper Lamisil 250mg
+plan	心臟血管	Diflucan 150mg 1# QD
+plan	胸腔	hold Diflucan 150mg 5 days
+plan	腸胃肝膽	停 Diflucan 150mg
+plan	腎臟泌尿	add Canesten cream tid pc and hs
+plan	神經	Canesten cream TIDAC, 自費
+plan	精神	increase Canesten cream BID
+plan	骨科與復健	shift to Acetaminophen 500mg QD
+plan	風濕免疫	refill Acetaminophen 500mg
+plan	眼科	on Acetaminophen 500mg 1# BID PC
+plan	耳鼻喉	續用 Panadol 1# QD
+plan	婦產	健保不給付 Panadol
+plan	血液與腫瘤	DC Panadol
+plan	感染	s/e of Scanol explained
+plan	家醫與老年	keep Scanol TIDAC
+plan	兒科與先天	taper Scanol
+plan	通用	Ultracet QD
+plan	皮膚科	hold Ultracet 5 days
+plan	內分泌與代謝	停 Ultracet
+plan	心臟血管	add Tramadol 50mg 1# QD
+plan	胸腔	Tramadol 50mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Tramadol 50mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Tramacet tid pc and hs
+plan	神經	refill Tramacet
+plan	精神	on Tramacet BID
+plan	骨科與復健	續用 Celebrex 200mg QD
+plan	風濕免疫	健保不給付 Celebrex 200mg
+plan	眼科	DC Celebrex 200mg
+plan	耳鼻喉	s/e of Arcoxia 60mg explained
+plan	婦產	keep Arcoxia 60mg 1# PO QDAC
+plan	血液與腫瘤	taper Arcoxia 60mg
+plan	感染	Mobic 15mg tid pc and hs
+plan	家醫與老年	hold Mobic 15mg 5 days
+plan	兒科與先天	停 Mobic 15mg
+plan	通用	add Voltaren 25mg QD
+plan	皮膚科	Voltaren 25mg HS, 自費
+plan	內分泌與代謝	increase Voltaren 25mg 1# BID PC
+plan	心臟血管	shift to Diclofenac 50mg 1# QD
+plan	胸腔	refill Diclofenac 50mg
+plan	腸胃肝膽	on Diclofenac 50mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Naproxen tid pc and hs
+plan	神經	健保不給付 Naproxen
+plan	精神	DC Naproxen
+plan	骨科與復健	s/e of Ibuprofen 400mg explained
+plan	風濕免疫	keep Ibuprofen 400mg HS
+plan	眼科	taper Ibuprofen 400mg
+plan	耳鼻喉	Ponstan 1# QD
+plan	婦產	hold Ponstan 5 days
+plan	血液與腫瘤	停 Ponstan
+plan	感染	add Indocin tid pc and hs
+plan	家醫與老年	Indocin TIDAC, 自費
+plan	兒科與先天	increase Indocin BID
+plan	通用	shift to Colchicine 0.5mg QD
+plan	皮膚科	refill Colchicine 0.5mg
+plan	內分泌與代謝	on Colchicine 0.5mg 1# BID PC
+plan	心臟血管	續用 Allopurinol 100mg 1# QD
+plan	胸腔	健保不給付 Allopurinol 100mg
+plan	腸胃肝膽	DC Allopurinol 100mg
+plan	腎臟泌尿	s/e of Feburic 80mg explained
+plan	神經	keep Feburic 80mg TIDAC
+plan	精神	taper Feburic 80mg
+plan	骨科與復健	Euricon 50mg QD
+plan	風濕免疫	hold Euricon 50mg 5 days
+plan	眼科	停 Euricon 50mg
+plan	耳鼻喉	add Muscol 1# QD
+plan	婦產	Muscol 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Muscol 1 cap BIDCC
+plan	感染	shift to Baclofen 5mg tid pc and hs
+plan	家醫與老年	refill Baclofen 5mg
+plan	兒科與先天	on Baclofen 5mg BID
+plan	通用	續用 Sirdalud 2mg QD
+plan	皮膚科	健保不給付 Sirdalud 2mg
+plan	內分泌與代謝	DC Sirdalud 2mg
+plan	心臟血管	s/e of Solaxin explained
+plan	胸腔	keep Solaxin 1# PO QDAC
+plan	腸胃肝膽	taper Solaxin
+plan	腎臟泌尿	Lyrica 75mg tid pc and hs
+plan	神經	hold Lyrica 75mg 5 days
+plan	精神	停 Lyrica 75mg
+plan	骨科與復健	add Neurontin 300mg QD
+plan	風濕免疫	Neurontin 300mg HS, 自費
+plan	眼科	increase Neurontin 300mg 1# BID PC
+plan	耳鼻喉	shift to Cymbalta 30mg 1# QD
+plan	婦產	refill Cymbalta 30mg
+plan	血液與腫瘤	on Cymbalta 30mg 1 cap BIDCC
+plan	感染	續用 Tegretol 200mg tid pc and hs
+plan	家醫與老年	健保不給付 Tegretol 200mg
+plan	兒科與先天	DC Tegretol 200mg
+plan	通用	s/e of Trileptal 300mg explained
+plan	皮膚科	keep Trileptal 300mg HS
+plan	內分泌與代謝	taper Trileptal 300mg
+plan	心臟血管	Keppra 500mg 1# QD
+plan	胸腔	hold Keppra 500mg 5 days
+plan	腸胃肝膽	停 Keppra 500mg
+plan	腎臟泌尿	add Depakine 500mg tid pc and hs
+plan	神經	Depakine 500mg TIDAC, 自費
+plan	精神	increase Depakine 500mg BID
+plan	骨科與復健	shift to Lamictal 25mg QD
+plan	風濕免疫	refill Lamictal 25mg
+plan	眼科	on Lamictal 25mg 1# BID PC
+plan	耳鼻喉	續用 Topamax 25mg 1# QD
+plan	婦產	健保不給付 Topamax 25mg
+plan	血液與腫瘤	DC Topamax 25mg
+plan	感染	s/e of Dilantin 100mg explained
+plan	家醫與老年	keep Dilantin 100mg TIDAC
+plan	兒科與先天	taper Dilantin 100mg
+plan	通用	Vimpat 100mg QD
+plan	皮膚科	hold Vimpat 100mg 5 days
+plan	內分泌與代謝	停 Vimpat 100mg
+plan	心臟血管	add Fycompa 2mg 1# QD
+plan	胸腔	Fycompa 2mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Fycompa 2mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Aricept 10mg tid pc and hs
+plan	神經	refill Aricept 10mg
+plan	精神	on Aricept 10mg BID
+plan	骨科與復健	續用 Exelon patch QD
+plan	風濕免疫	健保不給付 Exelon patch
+plan	眼科	DC Exelon patch
+plan	耳鼻喉	s/e of Witgen 10mg explained
+plan	婦產	keep Witgen 10mg 1# PO QDAC
+plan	血液與腫瘤	taper Witgen 10mg
+plan	感染	Madopar 250 tid pc and hs
+plan	家醫與老年	hold Madopar 250 5 days
+plan	兒科與先天	停 Madopar 250
+plan	通用	add Sinemet 25/100 QD
+plan	皮膚科	Sinemet 25/100 HS, 自費
+plan	內分泌與代謝	increase Sinemet 25/100 1# BID PC
+plan	心臟血管	shift to Stalevo 1# QD
+plan	胸腔	refill Stalevo
+plan	腸胃肝膽	on Stalevo 1 cap BIDCC
+plan	腎臟泌尿	續用 Mirapex 1mg tid pc and hs
+plan	神經	健保不給付 Mirapex 1mg
+plan	精神	DC Mirapex 1mg
+plan	骨科與復健	s/e of Requip 2mg explained
+plan	風濕免疫	keep Requip 2mg HS
+plan	眼科	taper Requip 2mg
+plan	耳鼻喉	Neupro patch 1# QD
+plan	婦產	hold Neupro patch 5 days
+plan	血液與腫瘤	停 Neupro patch
+plan	感染	add Azilect 1mg tid pc and hs
+plan	家醫與老年	Azilect 1mg TIDAC, 自費
+plan	兒科與先天	increase Azilect 1mg BID
+plan	通用	shift to Amantadine QD
+plan	皮膚科	refill Amantadine
+plan	內分泌與代謝	on Amantadine 1# BID PC
+plan	心臟血管	續用 Artane 2mg 1# QD
+plan	胸腔	健保不給付 Artane 2mg
+plan	腸胃肝膽	DC Artane 2mg
+plan	腎臟泌尿	s/e of Suzin 5mg explained
+plan	神經	keep Suzin 5mg TIDAC
+plan	精神	taper Suzin 5mg
+plan	骨科與復健	Imigran 50mg QD
+plan	風濕免疫	hold Imigran 50mg 5 days
+plan	眼科	停 Imigran 50mg
+plan	耳鼻喉	add Cafergot 1# QD
+plan	婦產	Cafergot 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Cafergot 1 cap BIDCC
+plan	感染	shift to Betahistine 24mg tid pc and hs
+plan	家醫與老年	refill Betahistine 24mg
+plan	兒科與先天	on Betahistine 24mg BID
+plan	通用	續用 Merislon QD
+plan	皮膚科	健保不給付 Merislon
+plan	內分泌與代謝	DC Merislon
+plan	心臟血管	s/e of Diphenidol explained
+plan	胸腔	keep Diphenidol 1# PO QDAC
+plan	腸胃肝膽	taper Diphenidol
+plan	腎臟泌尿	Nootropil tid pc and hs
+plan	神經	hold Nootropil 5 days
+plan	精神	停 Nootropil
+plan	骨科與復健	add Ginkgo QD
+plan	風濕免疫	Ginkgo HS, 自費
+plan	眼科	increase Ginkgo 1# BID PC
+plan	耳鼻喉	shift to Stilnox 10mg 1# QD
+plan	婦產	refill Stilnox 10mg
+plan	血液與腫瘤	on Stilnox 10mg 1 cap BIDCC
+plan	感染	續用 Imovane 7.5mg tid pc and hs
+plan	家醫與老年	健保不給付 Imovane 7.5mg
+plan	兒科與先天	DC Imovane 7.5mg
+plan	通用	s/e of Rivotril 0.5mg explained
+plan	皮膚科	keep Rivotril 0.5mg HS
+plan	內分泌與代謝	taper Rivotril 0.5mg
+plan	心臟血管	Xanax 0.5mg 1# QD
+plan	胸腔	hold Xanax 0.5mg 5 days
+plan	腸胃肝膽	停 Xanax 0.5mg
+plan	腎臟泌尿	add Ativan 0.5mg tid pc and hs
+plan	神經	Ativan 0.5mg TIDAC, 自費
+plan	精神	increase Ativan 0.5mg BID
+plan	骨科與復健	shift to Lexotan 3mg QD
+plan	風濕免疫	refill Lexotan 3mg
+plan	眼科	on Lexotan 3mg 1# BID PC
+plan	耳鼻喉	續用 Valium 5mg 1# QD
+plan	婦產	健保不給付 Valium 5mg
+plan	血液與腫瘤	DC Valium 5mg
+plan	感染	s/e of Eurodin 2mg explained
+plan	家醫與老年	keep Eurodin 2mg TIDAC
+plan	兒科與先天	taper Eurodin 2mg
+plan	通用	Halcion QD
+plan	皮膚科	hold Halcion 5 days
+plan	內分泌與代謝	停 Halcion
+plan	心臟血管	add Lexapro 10mg 1# QD
+plan	胸腔	Lexapro 10mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Lexapro 10mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Zoloft 50mg tid pc and hs
+plan	神經	refill Zoloft 50mg
+plan	精神	on Zoloft 50mg BID
+plan	骨科與復健	續用 Prozac 20mg QD
+plan	風濕免疫	健保不給付 Prozac 20mg
+plan	眼科	DC Prozac 20mg
+plan	耳鼻喉	s/e of Seroxat 20mg explained
+plan	婦產	keep Seroxat 20mg 1# PO QDAC
+plan	血液與腫瘤	taper Seroxat 20mg
+plan	感染	Cipralex tid pc and hs
+plan	家醫與老年	hold Cipralex 5 days
+plan	兒科與先天	停 Cipralex
+plan	通用	add Efexor XR 75mg QD
+plan	皮膚科	Efexor XR 75mg HS, 自費
+plan	內分泌與代謝	increase Efexor XR 75mg 1# BID PC
+plan	心臟血管	shift to Mirtazapine 30mg 1# QD
+plan	胸腔	refill Mirtazapine 30mg
+plan	腸胃肝膽	on Mirtazapine 30mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Remeron tid pc and hs
+plan	神經	健保不給付 Remeron
+plan	精神	DC Remeron
+plan	骨科與復健	s/e of Wellbutrin 150mg explained
+plan	風濕免疫	keep Wellbutrin 150mg HS
+plan	眼科	taper Wellbutrin 150mg
+plan	耳鼻喉	Trazodone 50mg 1# QD
+plan	婦產	hold Trazodone 50mg 5 days
+plan	血液與腫瘤	停 Trazodone 50mg
+plan	感染	add Mesyrel tid pc and hs
+plan	家醫與老年	Mesyrel TIDAC, 自費
+plan	兒科與先天	increase Mesyrel BID
+plan	通用	shift to Brintellix 10mg QD
+plan	皮膚科	refill Brintellix 10mg
+plan	內分泌與代謝	on Brintellix 10mg 1# BID PC
+plan	心臟血管	續用 Valdoxan 1# QD
+plan	胸腔	健保不給付 Valdoxan
+plan	腸胃肝膽	DC Valdoxan
+plan	腎臟泌尿	s/e of Abilify 10mg explained
+plan	神經	keep Abilify 10mg TIDAC
+plan	精神	taper Abilify 10mg
+plan	骨科與復健	Seroquel 25mg QD
+plan	風濕免疫	hold Seroquel 25mg 5 days
+plan	眼科	停 Seroquel 25mg
+plan	耳鼻喉	add Zyprexa 5mg 1# QD
+plan	婦產	Zyprexa 5mg 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Zyprexa 5mg 1 cap BIDCC
+plan	感染	shift to Risperdal 1mg tid pc and hs
+plan	家醫與老年	refill Risperdal 1mg
+plan	兒科與先天	on Risperdal 1mg BID
+plan	通用	續用 Haldol 5mg QD
+plan	皮膚科	健保不給付 Haldol 5mg
+plan	內分泌與代謝	DC Haldol 5mg
+plan	心臟血管	s/e of Solian 200mg explained
+plan	胸腔	keep Solian 200mg 1# PO QDAC
+plan	腸胃肝膽	taper Solian 200mg
+plan	腎臟泌尿	Clozaril tid pc and hs
+plan	神經	hold Clozaril 5 days
+plan	精神	停 Clozaril
+plan	骨科與復健	add Invega 100mg QD
+plan	風濕免疫	Invega 100mg HS, 自費
+plan	眼科	increase Invega 100mg 1# BID PC
+plan	耳鼻喉	shift to Lithium 300mg 1# QD
+plan	婦產	refill Lithium 300mg
+plan	血液與腫瘤	on Lithium 300mg 1 cap BIDCC
+plan	感染	續用 Ritalin 10mg tid pc and hs
+plan	家醫與老年	健保不給付 Ritalin 10mg
+plan	兒科與先天	DC Ritalin 10mg
+plan	通用	s/e of Concerta 27mg explained
+plan	皮膚科	keep Concerta 27mg HS
+plan	內分泌與代謝	taper Concerta 27mg
+plan	心臟血管	Strattera 40mg 1# QD
+plan	胸腔	hold Strattera 40mg 5 days
+plan	腸胃肝膽	停 Strattera 40mg
+plan	腎臟泌尿	add Zyrtec 10mg tid pc and hs
+plan	神經	Zyrtec 10mg TIDAC, 自費
+plan	精神	increase Zyrtec 10mg BID
+plan	骨科與復健	shift to Xyzal 5mg QD
+plan	風濕免疫	refill Xyzal 5mg
+plan	眼科	on Xyzal 5mg 1# BID PC
+plan	耳鼻喉	續用 Allegra 60mg 1# QD
+plan	婦產	健保不給付 Allegra 60mg
+plan	血液與腫瘤	DC Allegra 60mg
+plan	感染	s/e of Clarityne explained
+plan	家醫與老年	keep Clarityne TIDAC
+plan	兒科與先天	taper Clarityne
+plan	通用	Aerius 5mg QD
+plan	皮膚科	hold Aerius 5mg 5 days
+plan	內分泌與代謝	停 Aerius 5mg
+plan	心臟血管	add Cyproheptadine 4mg 1# QD
+plan	胸腔	Cyproheptadine 4mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Cyproheptadine 4mg 1 cap BIDCC
+plan	腎臟泌尿	shift to CTM 4mg tid pc and hs
+plan	神經	refill CTM 4mg
+plan	精神	on CTM 4mg BID
+plan	骨科與復健	續用 Singulair 10mg QD
+plan	風濕免疫	健保不給付 Singulair 10mg
+plan	眼科	DC Singulair 10mg
+plan	耳鼻喉	s/e of Avamys nasal spray explained
+plan	婦產	keep Avamys nasal spray 1# PO QDAC
+plan	血液與腫瘤	taper Avamys nasal spray
+plan	感染	Nasonex tid pc and hs
+plan	家醫與老年	hold Nasonex 5 days
+plan	兒科與先天	停 Nasonex
+plan	通用	add Flixonase QD
+plan	皮膚科	Flixonase HS, 自費
+plan	內分泌與代謝	increase Flixonase 1# BID PC
+plan	心臟血管	shift to Seretide 250 2 puff BID 1# QD
+plan	胸腔	refill Seretide 250 2 puff BID
+plan	腸胃肝膽	on Seretide 250 2 puff BID 1 cap BIDCC
+plan	腎臟泌尿	續用 Symbicort 160/4.5 tid pc and hs
+plan	神經	健保不給付 Symbicort 160/4.5
+plan	精神	DC Symbicort 160/4.5
+plan	骨科與復健	s/e of Foster explained
+plan	風濕免疫	keep Foster HS
+plan	眼科	taper Foster
+plan	耳鼻喉	Relvar 92/22 1# QD
+plan	婦產	hold Relvar 92/22 5 days
+plan	血液與腫瘤	停 Relvar 92/22
+plan	感染	add Spiriva 18mcg tid pc and hs
+plan	家醫與老年	Spiriva 18mcg TIDAC, 自費
+plan	兒科與先天	increase Spiriva 18mcg BID
+plan	通用	shift to Ultibro QD
+plan	皮膚科	refill Ultibro
+plan	內分泌與代謝	on Ultibro 1# BID PC
+plan	心臟血管	續用 Anoro 1# QD
+plan	胸腔	健保不給付 Anoro
+plan	腸胃肝膽	DC Anoro
+plan	腎臟泌尿	s/e of Trelegy explained
+plan	神經	keep Trelegy TIDAC
+plan	精神	taper Trelegy
+plan	骨科與復健	Trimbow QD
+plan	風濕免疫	hold Trimbow 5 days
+plan	眼科	停 Trimbow
+plan	耳鼻喉	add Ventolin PRN 1# QD
+plan	婦產	Ventolin PRN 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Ventolin PRN 1 cap BIDCC
+plan	感染	shift to Berotec tid pc and hs
+plan	家醫與老年	refill Berotec
+plan	兒科與先天	on Berotec BID
+plan	通用	續用 Combivent QD
+plan	皮膚科	健保不給付 Combivent
+plan	內分泌與代謝	DC Combivent
+plan	心臟血管	s/e of Atrovent explained
+plan	胸腔	keep Atrovent 1# PO QDAC
+plan	腸胃肝膽	taper Atrovent
+plan	腎臟泌尿	Theophylline tid pc and hs
+plan	神經	hold Theophylline 5 days
+plan	精神	停 Theophylline
+plan	骨科與復健	add Xanthium 200mg QD
+plan	風濕免疫	Xanthium 200mg HS, 自費
+plan	眼科	increase Xanthium 200mg 1# BID PC
+plan	耳鼻喉	shift to Actein 600mg 1# QD
+plan	婦產	refill Actein 600mg
+plan	血液與腫瘤	on Actein 600mg 1 cap BIDCC
+plan	感染	續用 Fluimucil tid pc and hs
+plan	家醫與老年	健保不給付 Fluimucil
+plan	兒科與先天	DC Fluimucil
+plan	通用	s/e of Mucosolvan explained
+plan	皮膚科	keep Mucosolvan HS
+plan	內分泌與代謝	taper Mucosolvan
+plan	心臟血管	Bisolvon 1# QD
+plan	胸腔	hold Bisolvon 5 days
+plan	腸胃肝膽	停 Bisolvon
+plan	腎臟泌尿	add Medicon-A tid pc and hs
+plan	神經	Medicon-A TIDAC, 自費
+plan	精神	increase Medicon-A BID
+plan	骨科與復健	shift to Codeine QD
+plan	風濕免疫	refill Codeine
+plan	眼科	on Codeine 1# BID PC
+plan	耳鼻喉	續用 Harnalidge 0.2mg 1# QD
+plan	婦產	健保不給付 Harnalidge 0.2mg
+plan	血液與腫瘤	DC Harnalidge 0.2mg
+plan	感染	s/e of Xatral 10mg explained
+plan	家醫與老年	keep Xatral 10mg TIDAC
+plan	兒科與先天	taper Xatral 10mg
+plan	通用	Urief 4mg QD
+plan	皮膚科	hold Urief 4mg 5 days
+plan	內分泌與代謝	停 Urief 4mg
+plan	心臟血管	add Doxaben XL 4mg 1# QD
+plan	胸腔	Doxaben XL 4mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Doxaben XL 4mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Avodart 0.5mg tid pc and hs
+plan	神經	refill Avodart 0.5mg
+plan	精神	on Avodart 0.5mg BID
+plan	骨科與復健	續用 Proscar 5mg QD
+plan	風濕免疫	健保不給付 Proscar 5mg
+plan	眼科	DC Proscar 5mg
+plan	耳鼻喉	s/e of Betmiga 50mg explained
+plan	婦產	keep Betmiga 50mg 1# PO QDAC
+plan	血液與腫瘤	taper Betmiga 50mg
+plan	感染	Vesicare 5mg tid pc and hs
+plan	家醫與老年	hold Vesicare 5mg 5 days
+plan	兒科與先天	停 Vesicare 5mg
+plan	通用	add Detrusitol 4mg QD
+plan	皮膚科	Detrusitol 4mg HS, 自費
+plan	內分泌與代謝	increase Detrusitol 4mg 1# BID PC
+plan	心臟血管	shift to Oxbutynin 1# QD
+plan	胸腔	refill Oxbutynin
+plan	腸胃肝膽	on Oxbutynin 1 cap BIDCC
+plan	腎臟泌尿	續用 Minirin 0.1mg tid pc and hs
+plan	神經	健保不給付 Minirin 0.1mg
+plan	精神	DC Minirin 0.1mg
+plan	骨科與復健	s/e of Cialis 5mg explained
+plan	風濕免疫	keep Cialis 5mg HS
+plan	眼科	taper Cialis 5mg
+plan	耳鼻喉	Viagra 50mg 1# QD
+plan	婦產	hold Viagra 50mg 5 days
+plan	血液與腫瘤	停 Viagra 50mg
+plan	感染	add Urecholine tid pc and hs
+plan	家醫與老年	Urecholine TIDAC, 自費
+plan	兒科與先天	increase Urecholine BID
+plan	通用	shift to Pyridium QD
+plan	皮膚科	refill Pyridium
+plan	內分泌與代謝	on Pyridium 1# BID PC
+plan	心臟血管	續用 Zoladex 10.8mg 1# QD
+plan	胸腔	健保不給付 Zoladex 10.8mg
+plan	腸胃肝膽	DC Zoladex 10.8mg
+plan	腎臟泌尿	s/e of Leuplin 11.25mg explained
+plan	神經	keep Leuplin 11.25mg TIDAC
+plan	精神	taper Leuplin 11.25mg
+plan	骨科與復健	Casodex QD
+plan	風濕免疫	hold Casodex 5 days
+plan	眼科	停 Casodex
+plan	耳鼻喉	add Xtandi 160mg 1# QD
+plan	婦產	Xtandi 160mg 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Xtandi 160mg 1 cap BIDCC
+plan	感染	shift to Zytiga 1000mg tid pc and hs
+plan	家醫與老年	refill Zytiga 1000mg
+plan	兒科與先天	on Zytiga 1000mg BID
+plan	通用	續用 MTX 15mg QW QD
+plan	皮膚科	健保不給付 MTX 15mg QW
+plan	內分泌與代謝	DC MTX 15mg QW
+plan	心臟血管	s/e of Methotrexate 2.5mg explained
+plan	胸腔	keep Methotrexate 2.5mg 1# PO QDAC
+plan	腸胃肝膽	taper Methotrexate 2.5mg
+plan	腎臟泌尿	HCQ 200mg tid pc and hs
+plan	神經	hold HCQ 200mg 5 days
+plan	精神	停 HCQ 200mg
+plan	骨科與復健	add Plaquenil 200mg QD
+plan	風濕免疫	Plaquenil 200mg HS, 自費
+plan	眼科	increase Plaquenil 200mg 1# BID PC
+plan	耳鼻喉	shift to Salazine 500mg 1# QD
+plan	婦產	refill Salazine 500mg
+plan	血液與腫瘤	on Salazine 500mg 1 cap BIDCC
+plan	感染	續用 Arava 20mg tid pc and hs
+plan	家醫與老年	健保不給付 Arava 20mg
+plan	兒科與先天	DC Arava 20mg
+plan	通用	s/e of Imuran 50mg explained
+plan	皮膚科	keep Imuran 50mg HS
+plan	內分泌與代謝	taper Imuran 50mg
+plan	心臟血管	Cellcept 500mg 1# QD
+plan	胸腔	hold Cellcept 500mg 5 days
+plan	腸胃肝膽	停 Cellcept 500mg
+plan	腎臟泌尿	add Sandimmun tid pc and hs
+plan	神經	Sandimmun TIDAC, 自費
+plan	精神	increase Sandimmun BID
+plan	骨科與復健	shift to Prograf 1mg QD
+plan	風濕免疫	refill Prograf 1mg
+plan	眼科	on Prograf 1mg 1# BID PC
+plan	耳鼻喉	續用 Humira 40mg Q2W 1# QD
+plan	婦產	健保不給付 Humira 40mg Q2W
+plan	血液與腫瘤	DC Humira 40mg Q2W
+plan	感染	s/e of Enbrel 50mg QW explained
+plan	家醫與老年	keep Enbrel 50mg QW TIDAC
+plan	兒科與先天	taper Enbrel 50mg QW
+plan	通用	Simponi 50mg QD
+plan	皮膚科	hold Simponi 50mg 5 days
+plan	內分泌與代謝	停 Simponi 50mg
+plan	心臟血管	add Cosentyx 300mg 1# QD
+plan	胸腔	Cosentyx 300mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Cosentyx 300mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Taltz 80mg tid pc and hs
+plan	神經	refill Taltz 80mg
+plan	精神	on Taltz 80mg BID
+plan	骨科與復健	續用 Stelara 45mg QD
+plan	風濕免疫	健保不給付 Stelara 45mg
+plan	眼科	DC Stelara 45mg
+plan	耳鼻喉	s/e of Tremfya 100mg explained
+plan	婦產	keep Tremfya 100mg 1# PO QDAC
+plan	血液與腫瘤	taper Tremfya 100mg
+plan	感染	Skyrizi 150mg tid pc and hs
+plan	家醫與老年	hold Skyrizi 150mg 5 days
+plan	兒科與先天	停 Skyrizi 150mg
+plan	通用	add Dupixent 300mg Q2W QD
+plan	皮膚科	Dupixent 300mg Q2W HS, 自費
+plan	內分泌與代謝	increase Dupixent 300mg Q2W 1# BID PC
+plan	心臟血管	shift to Rinvoq 15mg 1# QD
+plan	胸腔	refill Rinvoq 15mg
+plan	腸胃肝膽	on Rinvoq 15mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Olumiant 4mg tid pc and hs
+plan	神經	健保不給付 Olumiant 4mg
+plan	精神	DC Olumiant 4mg
+plan	骨科與復健	s/e of Xeljanz 5mg explained
+plan	風濕免疫	keep Xeljanz 5mg HS
+plan	眼科	taper Xeljanz 5mg
+plan	耳鼻喉	Actemra 1# QD
+plan	婦產	hold Actemra 5 days
+plan	血液與腫瘤	停 Actemra
+plan	感染	add Orencia tid pc and hs
+plan	家醫與老年	Orencia TIDAC, 自費
+plan	兒科與先天	increase Orencia BID
+plan	通用	shift to Mabthera QD
+plan	皮膚科	refill Mabthera
+plan	內分泌與代謝	on Mabthera 1# BID PC
+plan	心臟血管	續用 Topsym cream 1# QD
+plan	胸腔	健保不給付 Topsym cream
+plan	腸胃肝膽	DC Topsym cream
+plan	腎臟泌尿	s/e of Elomet cream explained
+plan	神經	keep Elomet cream TIDAC
+plan	精神	taper Elomet cream
+plan	骨科與復健	Dermovate oint QD
+plan	風濕免疫	hold Dermovate oint 5 days
+plan	眼科	停 Dermovate oint
+plan	耳鼻喉	add Clobetasol 1# QD
+plan	婦產	Clobetasol 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Clobetasol 1 cap BIDCC
+plan	感染	shift to Betamethasone cream tid pc and hs
+plan	家醫與老年	refill Betamethasone cream
+plan	兒科與先天	on Betamethasone cream BID
+plan	通用	續用 Rinderon-VG QD
+plan	皮膚科	健保不給付 Rinderon-VG
+plan	內分泌與代謝	DC Rinderon-VG
+plan	心臟血管	s/e of Mycomb explained
+plan	胸腔	keep Mycomb 1# PO QDAC
+plan	腸胃肝膽	taper Mycomb
+plan	腎臟泌尿	Fucidin oint tid pc and hs
+plan	神經	hold Fucidin oint 5 days
+plan	精神	停 Fucidin oint
+plan	骨科與復健	add Bactroban QD
+plan	風濕免疫	Bactroban HS, 自費
+plan	眼科	increase Bactroban 1# BID PC
+plan	耳鼻喉	shift to Protopic 0.1% 1# QD
+plan	婦產	refill Protopic 0.1%
+plan	血液與腫瘤	on Protopic 0.1% 1 cap BIDCC
+plan	感染	續用 Elidel tid pc and hs
+plan	家醫與老年	健保不給付 Elidel
+plan	兒科與先天	DC Elidel
+plan	通用	s/e of Sinphar urea cream explained
+plan	皮膚科	keep Sinphar urea cream HS
+plan	內分泌與代謝	taper Sinphar urea cream
+plan	心臟血管	Daivobet gel 1# QD
+plan	胸腔	hold Daivobet gel 5 days
+plan	腸胃肝膽	停 Daivobet gel
+plan	腎臟泌尿	add Xamiol tid pc and hs
+plan	神經	Xamiol TIDAC, 自費
+plan	精神	increase Xamiol BID
+plan	骨科與復健	shift to Differin gel QD
+plan	風濕免疫	refill Differin gel
+plan	眼科	on Differin gel 1# BID PC
+plan	耳鼻喉	續用 Epiduo gel 1# QD
+plan	婦產	健保不給付 Epiduo gel
+plan	血液與腫瘤	DC Epiduo gel
+plan	感染	s/e of Aczone explained
+plan	家醫與老年	keep Aczone TIDAC
+plan	兒科與先天	taper Aczone
+plan	通用	Roaccutane 10mg QD
+plan	皮膚科	hold Roaccutane 10mg 5 days
+plan	內分泌與代謝	停 Roaccutane 10mg
+plan	心臟血管	add Acitretin 10mg 1# QD
+plan	胸腔	Acitretin 10mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Acitretin 10mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Tretinoin tid pc and hs
+plan	神經	refill Tretinoin
+plan	精神	on Tretinoin BID
+plan	骨科與復健	續用 Azelaic acid 20% QD
+plan	風濕免疫	健保不給付 Azelaic acid 20%
+plan	眼科	DC Azelaic acid 20%
+plan	耳鼻喉	s/e of Hydroquinone 4% explained
+plan	婦產	keep Hydroquinone 4% 1# PO QDAC
+plan	血液與腫瘤	taper Hydroquinone 4%
+plan	感染	Minoxidil 5% tid pc and hs
+plan	家醫與老年	hold Minoxidil 5% 5 days
+plan	兒科與先天	停 Minoxidil 5%
+plan	通用	add Finasteride 1mg QD
+plan	皮膚科	Finasteride 1mg HS, 自費
+plan	內分泌與代謝	increase Finasteride 1mg 1# BID PC
+plan	心臟血管	shift to Nizoral shampoo 1# QD
+plan	胸腔	refill Nizoral shampoo
+plan	腸胃肝膽	on Nizoral shampoo 1 cap BIDCC
+plan	腎臟泌尿	續用 Stiprox tid pc and hs
+plan	神經	健保不給付 Stiprox
+plan	精神	DC Stiprox
+plan	骨科與復健	s/e of Lamisil cream explained
+plan	風濕免疫	keep Lamisil cream HS
+plan	眼科	taper Lamisil cream
+plan	耳鼻喉	Loceryl 1# QD
+plan	婦產	hold Loceryl 5 days
+plan	血液與腫瘤	停 Loceryl
+plan	感染	add Excelderm tid pc and hs
+plan	家醫與老年	Excelderm TIDAC, 自費
+plan	兒科與先天	increase Excelderm BID
+plan	通用	shift to Zovirax cream QD
+plan	皮膚科	refill Zovirax cream
+plan	內分泌與代謝	on Zovirax cream 1# BID PC
+plan	心臟血管	續用 Cryotherapy 1# QD
+plan	胸腔	健保不給付 Cryotherapy
+plan	腸胃肝膽	DC Cryotherapy
+plan	腎臟泌尿	s/e of Xalatan explained
+plan	神經	keep Xalatan TIDAC
+plan	精神	taper Xalatan
+plan	骨科與復健	Lumigan QD
+plan	風濕免疫	hold Lumigan 5 days
+plan	眼科	停 Lumigan
+plan	耳鼻喉	add Travatan 1# QD
+plan	婦產	Travatan 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Travatan 1 cap BIDCC
+plan	感染	shift to Azopt tid pc and hs
+plan	家醫與老年	refill Azopt
+plan	兒科與先天	on Azopt BID
+plan	通用	續用 Alphagan QD
+plan	皮膚科	健保不給付 Alphagan
+plan	內分泌與代謝	DC Alphagan
+plan	心臟血管	s/e of Cosopt explained
+plan	胸腔	keep Cosopt 1# PO QDAC
+plan	腸胃肝膽	taper Cosopt
+plan	腎臟泌尿	Timolol 0.5% tid pc and hs
+plan	神經	hold Timolol 0.5% 5 days
+plan	精神	停 Timolol 0.5%
+plan	骨科與復健	add Combigan QD
+plan	風濕免疫	Combigan HS, 自費
+plan	眼科	increase Combigan 1# BID PC
+plan	耳鼻喉	shift to Cravit eye drops 1# QD
+plan	婦產	refill Cravit eye drops
+plan	血液與腫瘤	on Cravit eye drops 1 cap BIDCC
+plan	感染	續用 Tobradex tid pc and hs
+plan	家醫與老年	健保不給付 Tobradex
+plan	兒科與先天	DC Tobradex
+plan	通用	s/e of Pred Forte explained
+plan	皮膚科	keep Pred Forte HS
+plan	內分泌與代謝	taper Pred Forte
+plan	心臟血管	FML 0.1% 1# QD
+plan	胸腔	hold FML 0.1% 5 days
+plan	腸胃肝膽	停 FML 0.1%
+plan	腎臟泌尿	add Restasis tid pc and hs
+plan	神經	Restasis TIDAC, 自費
+plan	精神	increase Restasis BID
+plan	骨科與復健	shift to Hyalein QD
+plan	風濕免疫	refill Hyalein
+plan	眼科	on Hyalein 1# BID PC
+plan	耳鼻喉	續用 Refresh Plus 1# QD
+plan	婦產	健保不給付 Refresh Plus
+plan	血液與腫瘤	DC Refresh Plus
+plan	感染	s/e of Artelac explained
+plan	家醫與老年	keep Artelac TIDAC
+plan	兒科與先天	taper Artelac
+plan	通用	Atropine 0.125% QD
+plan	皮膚科	hold Atropine 0.125% 5 days
+plan	內分泌與代謝	停 Atropine 0.125%
+plan	心臟血管	add Mydriacyl 1# QD
+plan	胸腔	Mydriacyl 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Mydriacyl 1 cap BIDCC
+plan	腎臟泌尿	shift to Lucentis tid pc and hs
+plan	神經	refill Lucentis
+plan	精神	on Lucentis BID
+plan	骨科與復健	續用 Eylea QD
+plan	風濕免疫	健保不給付 Eylea
+plan	眼科	DC Eylea
+plan	耳鼻喉	s/e of Avastin 1.25mg explained
+plan	婦產	keep Avastin 1.25mg 1# PO QDAC
+plan	血液與腫瘤	taper Avastin 1.25mg
+plan	感染	Clomid 50mg tid pc and hs
+plan	家醫與老年	hold Clomid 50mg 5 days
+plan	兒科與先天	停 Clomid 50mg
+plan	通用	add Duphaston 10mg QD
+plan	皮膚科	Duphaston 10mg HS, 自費
+plan	內分泌與代謝	increase Duphaston 10mg 1# BID PC
+plan	心臟血管	shift to Utrogestan 1# QD
+plan	胸腔	refill Utrogestan
+plan	腸胃肝膽	on Utrogestan 1 cap BIDCC
+plan	腎臟泌尿	續用 Provera 5mg tid pc and hs
+plan	神經	健保不給付 Provera 5mg
+plan	精神	DC Provera 5mg
+plan	骨科與復健	s/e of Premarin explained
+plan	風濕免疫	keep Premarin HS
+plan	眼科	taper Premarin
+plan	耳鼻喉	Yasmin 1# QD
+plan	婦產	hold Yasmin 5 days
+plan	血液與腫瘤	停 Yasmin
+plan	感染	add Diane-35 tid pc and hs
+plan	家醫與老年	Diane-35 TIDAC, 自費
+plan	兒科與先天	increase Diane-35 BID
+plan	通用	shift to Mirena QD
+plan	皮膚科	refill Mirena
+plan	內分泌與代謝	on Mirena 1# BID PC
+plan	心臟血管	續用 Visanne 2mg 1# QD
+plan	胸腔	健保不給付 Visanne 2mg
+plan	腸胃肝膽	DC Visanne 2mg
+plan	腎臟泌尿	s/e of Methergin explained
+plan	神經	keep Methergin TIDAC
+plan	精神	taper Methergin
+plan	骨科與復健	Cytotec QD
+plan	風濕免疫	hold Cytotec 5 days
+plan	眼科	停 Cytotec
+plan	耳鼻喉	add Folic acid 5mg 1# QD
+plan	婦產	Folic acid 5mg 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Folic acid 5mg 1 cap BIDCC
+plan	感染	shift to Ferrous gluconate tid pc and hs
+plan	家醫與老年	refill Ferrous gluconate
+plan	兒科與先天	on Ferrous gluconate BID
+plan	通用	續用 Foliromin QD
+plan	皮膚科	健保不給付 Foliromin
+plan	內分泌與代謝	DC Foliromin
+plan	心臟血管	s/e of Venofer 200mg explained
+plan	胸腔	keep Venofer 200mg 1# PO QDAC
+plan	腸胃肝膽	taper Venofer 200mg
+plan	腎臟泌尿	Niferex tid pc and hs
+plan	神經	hold Niferex 5 days
+plan	精神	停 Niferex
+plan	骨科與復健	add B12 1000mcg IM QD
+plan	風濕免疫	B12 1000mcg IM HS, 自費
+plan	眼科	increase B12 1000mcg IM 1# BID PC
+plan	耳鼻喉	shift to B-complex 1# QD
+plan	婦產	refill B-complex
+plan	血液與腫瘤	on B-complex 1 cap BIDCC
+plan	感染	續用 Kentamin tid pc and hs
+plan	家醫與老年	健保不給付 Kentamin
+plan	兒科與先天	DC Kentamin
+plan	通用	s/e of Vit C explained
+plan	皮膚科	keep Vit C HS
+plan	內分泌與代謝	taper Vit C
+plan	心臟血管	Transamin 250mg 1# QD
+plan	胸腔	hold Transamin 250mg 5 days
+plan	腸胃肝膽	停 Transamin 250mg
+plan	腎臟泌尿	add Vit K1 10mg tid pc and hs
+plan	神經	Vit K1 10mg TIDAC, 自費
+plan	精神	increase Vit K1 10mg BID
+plan	骨科與復健	shift to EPO 5000U QD
+plan	風濕免疫	refill EPO 5000U
+plan	眼科	on EPO 5000U 1# BID PC
+plan	耳鼻喉	續用 Mircera 100mcg 1# QD
+plan	婦產	健保不給付 Mircera 100mcg
+plan	血液與腫瘤	DC Mircera 100mcg
+plan	感染	s/e of Nesp 40mcg explained
+plan	家醫與老年	keep Nesp 40mcg TIDAC
+plan	兒科與先天	taper Nesp 40mcg
+plan	通用	Fosrenol QD
+plan	皮膚科	hold Fosrenol 5 days
+plan	內分泌與代謝	停 Fosrenol
+plan	心臟血管	add Renvela 800mg 1# QD
+plan	胸腔	Renvela 800mg 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Renvela 800mg 1 cap BIDCC
+plan	腎臟泌尿	shift to Rocaltrol 0.25mcg tid pc and hs
+plan	神經	refill Rocaltrol 0.25mcg
+plan	精神	on Rocaltrol 0.25mcg BID
+plan	骨科與復健	續用 Ketosteril QD
+plan	風濕免疫	健保不給付 Ketosteril
+plan	眼科	DC Ketosteril
+plan	耳鼻喉	s/e of Kalimate explained
+plan	婦產	keep Kalimate 1# PO QDAC
+plan	血液與腫瘤	taper Kalimate
+plan	感染	Kayexalate tid pc and hs
+plan	家醫與老年	hold Kayexalate 5 days
+plan	兒科與先天	停 Kayexalate
+plan	通用	add NaHCO3 600mg QD
+plan	皮膚科	NaHCO3 600mg HS, 自費
+plan	內分泌與代謝	increase NaHCO3 600mg 1# BID PC
+plan	心臟血管	shift to Tamoxifen 10mg 1# QD
+plan	胸腔	refill Tamoxifen 10mg
+plan	腸胃肝膽	on Tamoxifen 10mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Femara 2.5mg tid pc and hs
+plan	神經	健保不給付 Femara 2.5mg
+plan	精神	DC Femara 2.5mg
+plan	骨科與復健	s/e of Arimidex 1mg explained
+plan	風濕免疫	keep Arimidex 1mg HS
+plan	眼科	taper Arimidex 1mg
+plan	耳鼻喉	Aromasin 25mg 1# QD
+plan	婦產	hold Aromasin 25mg 5 days
+plan	血液與腫瘤	停 Aromasin 25mg
+plan	感染	add Herceptin tid pc and hs
+plan	家醫與老年	Herceptin TIDAC, 自費
+plan	兒科與先天	increase Herceptin BID
+plan	通用	shift to Ibrance 125mg QD
+plan	皮膚科	refill Ibrance 125mg
+plan	內分泌與代謝	on Ibrance 125mg 1# BID PC
+plan	心臟血管	續用 Kisqali 1# QD
+plan	胸腔	健保不給付 Kisqali
+plan	腸胃肝膽	DC Kisqali
+plan	腎臟泌尿	s/e of Tagrisso 80mg explained
+plan	神經	keep Tagrisso 80mg TIDAC
+plan	精神	taper Tagrisso 80mg
+plan	骨科與復健	Iressa 250mg QD
+plan	風濕免疫	hold Iressa 250mg 5 days
+plan	眼科	停 Iressa 250mg
+plan	耳鼻喉	add Tarceva 1# QD
+plan	婦產	Tarceva 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Tarceva 1 cap BIDCC
+plan	感染	shift to Giotrif 40mg tid pc and hs
+plan	家醫與老年	refill Giotrif 40mg
+plan	兒科與先天	on Giotrif 40mg BID
+plan	通用	續用 Alecensa QD
+plan	皮膚科	健保不給付 Alecensa
+plan	內分泌與代謝	DC Alecensa
+plan	心臟血管	s/e of Keytruda 200mg explained
+plan	胸腔	keep Keytruda 200mg 1# PO QDAC
+plan	腸胃肝膽	taper Keytruda 200mg
+plan	腎臟泌尿	Opdivo tid pc and hs
+plan	神經	hold Opdivo 5 days
+plan	精神	停 Opdivo
+plan	骨科與復健	add Tecentriq QD
+plan	風濕免疫	Tecentriq HS, 自費
+plan	眼科	increase Tecentriq 1# BID PC
+plan	耳鼻喉	shift to Alimta 1# QD
+plan	婦產	refill Alimta
+plan	血液與腫瘤	on Alimta 1 cap BIDCC
+plan	感染	續用 Taxol tid pc and hs
+plan	家醫與老年	健保不給付 Taxol
+plan	兒科與先天	DC Taxol
+plan	通用	s/e of Taxotere explained
+plan	皮膚科	keep Taxotere HS
+plan	內分泌與代謝	taper Taxotere
+plan	心臟血管	Gemzar 1# QD
+plan	胸腔	hold Gemzar 5 days
+plan	腸胃肝膽	停 Gemzar
+plan	腎臟泌尿	add Navelbine tid pc and hs
+plan	神經	Navelbine TIDAC, 自費
+plan	精神	increase Navelbine BID
+plan	骨科與復健	shift to Xeloda 1500mg BID QD
+plan	風濕免疫	refill Xeloda 1500mg BID
+plan	眼科	on Xeloda 1500mg BID 1# BID PC
+plan	耳鼻喉	續用 TS-1 1# QD
+plan	婦產	健保不給付 TS-1
+plan	血液與腫瘤	DC TS-1
+plan	感染	s/e of UFUR explained
+plan	家醫與老年	keep UFUR TIDAC
+plan	兒科與先天	taper UFUR
+plan	通用	FOLFOX QD
+plan	皮膚科	hold FOLFOX 5 days
+plan	內分泌與代謝	停 FOLFOX
+plan	心臟血管	add FOLFIRI 1# QD
+plan	胸腔	FOLFIRI 1# PO QDAC, 自費
+plan	腸胃肝膽	increase FOLFIRI 1 cap BIDCC
+plan	腎臟泌尿	shift to Erbitux tid pc and hs
+plan	神經	refill Erbitux
+plan	精神	on Erbitux BID
+plan	骨科與復健	續用 Nexavar QD
+plan	風濕免疫	健保不給付 Nexavar
+plan	眼科	DC Nexavar
+plan	耳鼻喉	s/e of Lenvima explained
+plan	婦產	keep Lenvima 1# PO QDAC
+plan	血液與腫瘤	taper Lenvima
+plan	感染	Glivec 400mg tid pc and hs
+plan	家醫與老年	hold Glivec 400mg 5 days
+plan	兒科與先天	停 Glivec 400mg
+plan	通用	add Sprycel QD
+plan	皮膚科	Sprycel HS, 自費
+plan	內分泌與代謝	increase Sprycel 1# BID PC
+plan	心臟血管	shift to Hydrea 500mg 1# QD
+plan	胸腔	refill Hydrea 500mg
+plan	腸胃肝膽	on Hydrea 500mg 1 cap BIDCC
+plan	腎臟泌尿	續用 Thalidomide tid pc and hs
+plan	神經	健保不給付 Thalidomide
+plan	精神	DC Thalidomide
+plan	骨科與復健	s/e of Revlimid explained
+plan	風濕免疫	keep Revlimid HS
+plan	眼科	taper Revlimid
+plan	耳鼻喉	Velcade 1# QD
+plan	婦產	hold Velcade 5 days
+plan	血液與腫瘤	停 Velcade
+plan	感染	add Zofran 8mg tid pc and hs
+plan	家醫與老年	Zofran 8mg TIDAC, 自費
+plan	兒科與先天	increase Zofran 8mg BID
+plan	通用	shift to Emend QD
+plan	皮膚科	refill Emend
+plan	內分泌與代謝	on Emend 1# BID PC
+plan	心臟血管	續用 Morphine 15mg 1# QD
+plan	胸腔	健保不給付 Morphine 15mg
+plan	腸胃肝膽	DC Morphine 15mg
+plan	腎臟泌尿	s/e of OxyContin 10mg explained
+plan	神經	keep OxyContin 10mg TIDAC
+plan	精神	taper OxyContin 10mg
+plan	骨科與復健	Durogesic 25mcg QD
+plan	風濕免疫	hold Durogesic 25mcg 5 days
+plan	眼科	停 Durogesic 25mcg
+plan	耳鼻喉	add Fentanyl patch 1# QD
+plan	婦產	Fentanyl patch 1# PO QDAC, 自費
+plan	血液與腫瘤	increase Fentanyl patch 1 cap BIDCC
+plan	感染	shift to MXL tid pc and hs
+plan	家醫與老年	refill MXL
+plan	兒科與先天	on MXL BID
+plan	通用	續用 Naloxone QD
+plan	皮膚科	健保不給付 Naloxone
+plan	內分泌與代謝	DC Naloxone
+plan	心臟血管	s/e of MgSO4 explained
+plan	胸腔	keep MgSO4 1# PO QDAC
+plan	腸胃肝膽	taper MgSO4
+plan	腎臟泌尿	KCl tid pc and hs
+plan	神經	hold KCl 5 days
+plan	精神	停 KCl
+plan	骨科與復健	add Slow-K QD
+plan	風濕免疫	Slow-K HS, 自費
+plan	眼科	increase Slow-K 1# BID PC
+plan	耳鼻喉	shift to N/S 500ml 1# QD
+plan	婦產	refill N/S 500ml
+plan	血液與腫瘤	on N/S 500ml 1 cap BIDCC
+plan	感染	續用 D5W 500ml tid pc and hs
+plan	家醫與老年	健保不給付 D5W 500ml
+plan	兒科與先天	DC D5W 500ml
+plan	通用	s/e of LR 1000ml explained
+plan	皮膚科	keep LR 1000ml HS
+plan	內分泌與代謝	taper LR 1000ml
+plan	心臟血管	Solu-Medrol 1g 1# QD
+plan	胸腔	hold Solu-Medrol 1g 5 days
+plan	腸胃肝膽	停 Solu-Medrol 1g
+plan	腎臟泌尿	add Botox 100U tid pc and hs
+plan	神經	Botox 100U TIDAC, 自費
+plan	精神	increase Botox 100U BID
+plan	骨科與復健	shift to Xiaflex QD
+plan	風濕免疫	refill Xiaflex
+plan	眼科	on Xiaflex 1# BID PC
+plan	耳鼻喉	續用 Synvisc 1# QD
+plan	婦產	健保不給付 Synvisc
+plan	血液與腫瘤	DC Synvisc
+plan	感染	s/e of Hyalgan explained
+plan	家醫與老年	keep Hyalgan TIDAC
+plan	兒科與先天	taper Hyalgan
+plan	通用	Glucosamine QD
+plan	皮膚科	hold Glucosamine 5 days
+plan	內分泌與代謝	停 Glucosamine
+plan	心臟血管	add Shiunko 1# QD
+plan	胸腔	Shiunko 1# PO QDAC, 自費
+plan	腸胃肝膽	increase Shiunko 1 cap BIDCC
+plan	腎臟泌尿	shift to Neomycin oint tid pc and hs
+plan	神經	refill Neomycin oint
+plan	精神	on Neomycin oint BID
+plan	骨科與復健	續用 Silver sulfadiazine QD
+plan	風濕免疫	健保不給付 Silver sulfadiazine
+plan	眼科	DC Silver sulfadiazine
+plan	耳鼻喉	s/e of Burn cream explained
+plan	婦產	keep Burn cream 1# PO QDAC
+plan	血液與腫瘤	taper Burn cream
+plan	感染	Sunscreen SPF50 tid pc and hs
+plan	家醫與老年	hold Sunscreen SPF50 5 days
+plan	兒科與先天	停 Sunscreen SPF50
+plan	通用	add Vaseline QD
+plan	皮膚科	Vaseline HS, 自費
+plan	內分泌與代謝	increase Vaseline 1# BID PC
+plan	心臟血管	shift to CB strong 1# QD
+plan	胸腔	refill CB strong
+plan	腸胃肝膽	on CB strong 1 cap BIDCC
+plan	腎臟泌尿	續用 Sinflex tid pc and hs
+plan	神經	健保不給付 Sinflex
+plan	精神	DC Sinflex
+plan	骨科與復健	s/e of Diphenhydramine 30mg explained
+plan	風濕免疫	keep Diphenhydramine 30mg HS
+plan	眼科	taper Diphenhydramine 30mg
+plan	耳鼻喉	Venan 1# QD
+plan	婦產	hold Venan 5 days
+plan	血液與腫瘤	停 Venan
+plan	感染	add Vena 1 amp IM tid pc and hs
+plan	家醫與老年	Vena 1 amp IM TIDAC, 自費
+plan	兒科與先天	increase Vena 1 amp IM BID
+plan	通用	F/U CBC/DC
+plan	皮膚科	CBC/DC: normal
+plan	內分泌與代謝	CBC/DC 正常
+plan	心臟血管	Arrange CBC, plt
+plan	胸腔	安排 CBC, plt
+plan	腸胃肝膽	already did CBC, plt
+plan	腎臟泌尿	BUN/Cr today
+plan	神經	pending BUN/Cr
+plan	精神	BUN/Cr next visit
+plan	骨科與復健	下次抽 Cr, eGFR
+plan	風濕免疫	F/U Cr, eGFR
+plan	眼科	Cr, eGFR: normal
+plan	耳鼻喉	GOT/GPT 排 1/15
+plan	婦產	Arrange GOT/GPT
+plan	血液與腫瘤	安排 GOT/GPT
+plan	感染	check AST/ALT next time
+plan	家醫與老年	AST/ALT today
+plan	兒科與先天	pending AST/ALT
+plan	通用	recheck T-bil/D-bil 3 months later
+plan	皮膚科	下次抽 T-bil/D-bil
+plan	內分泌與代謝	F/U T-bil/D-bil
+plan	心臟血管	explain ALP, r-GT report
+plan	胸腔	ALP, r-GT 排 1/15
+plan	腸胃肝膽	Arrange ALP, r-GT
+plan	腎臟泌尿	Alb/Glo 正常
+plan	神經	check Alb/Glo next time
+plan	精神	Alb/Glo today
+plan	骨科與復健	already did LDH
+plan	風濕免疫	recheck LDH 3 months later
+plan	眼科	下次抽 LDH
+plan	耳鼻喉	CK/CKMB next visit
+plan	婦產	explain CK/CKMB report
+plan	血液與腫瘤	CK/CKMB 排 1/15
+plan	感染	hsTnI: normal
+plan	家醫與老年	hsTnI 正常
+plan	兒科與先天	check hsTnI next time
+plan	通用	安排 NT-proBNP
+plan	皮膚科	already did NT-proBNP
+plan	內分泌與代謝	recheck NT-proBNP 3 months later
+plan	心臟血管	pending BNP
+plan	胸腔	BNP next visit
+plan	腸胃肝膽	explain BNP report
+plan	腎臟泌尿	F/U D-dimer
+plan	神經	D-dimer: normal
+plan	精神	D-dimer 正常
+plan	骨科與復健	Arrange PT/aPTT
+plan	風濕免疫	安排 PT/aPTT
+plan	眼科	already did PT/aPTT
+plan	耳鼻喉	INR today
+plan	婦產	pending INR
+plan	血液與腫瘤	INR next visit
+plan	感染	下次抽 Na/K/Cl
+plan	家醫與老年	F/U Na/K/Cl
+plan	兒科與先天	Na/K/Cl: normal
+plan	通用	Ca/P/Mg 排 1/15
+plan	皮膚科	Arrange Ca/P/Mg
+plan	內分泌與代謝	安排 Ca/P/Mg
+plan	心臟血管	check iPTH next time
+plan	胸腔	iPTH today
+plan	腸胃肝膽	pending iPTH
+plan	腎臟泌尿	recheck UA 3 months later
+plan	神經	下次抽 UA
+plan	精神	F/U UA
+plan	骨科與復健	explain HbA1c report
+plan	風濕免疫	HbA1c 排 1/15
+plan	眼科	Arrange HbA1c
+plan	耳鼻喉	AC sugar 正常
+plan	婦產	check AC sugar next time
+plan	血液與腫瘤	AC sugar today
+plan	感染	already did PC sugar
+plan	家醫與老年	recheck PC sugar 3 months later
+plan	兒科與先天	下次抽 PC sugar
+plan	通用	FPG next visit
+plan	皮膚科	explain FPG report
+plan	內分泌與代謝	FPG 排 1/15
+plan	心臟血管	OGTT 75g: normal
+plan	胸腔	OGTT 75g 正常
+plan	腸胃肝膽	check OGTT 75g next time
+plan	腎臟泌尿	安排 C-peptide
+plan	神經	already did C-peptide
+plan	精神	recheck C-peptide 3 months later
+plan	骨科與復健	pending insulin
+plan	風濕免疫	insulin next visit
+plan	眼科	explain insulin report
+plan	耳鼻喉	F/U TC/TG/LDL/HDL
+plan	婦產	TC/TG/LDL/HDL: normal
+plan	血液與腫瘤	TC/TG/LDL/HDL 正常
+plan	感染	Arrange TSH/fT4
+plan	家醫與老年	安排 TSH/fT4
+plan	兒科與先天	already did TSH/fT4
+plan	通用	T3 today
+plan	皮膚科	pending T3
+plan	內分泌與代謝	T3 next visit
+plan	心臟血管	下次抽 anti-TPO
+plan	胸腔	F/U anti-TPO
+plan	腸胃肝膽	anti-TPO: normal
+plan	腎臟泌尿	TSH receptor Ab 排 1/15
+plan	神經	Arrange TSH receptor Ab
+plan	精神	安排 TSH receptor Ab
+plan	骨科與復健	check cortisol 8AM next time
+plan	風濕免疫	cortisol 8AM today
+plan	眼科	pending cortisol 8AM
+plan	耳鼻喉	recheck ACTH 3 months later
+plan	婦產	下次抽 ACTH
+plan	血液與腫瘤	F/U ACTH
+plan	感染	explain aldosterone/renin report
+plan	家醫與老年	aldosterone/renin 排 1/15
+plan	兒科與先天	Arrange aldosterone/renin
+plan	通用	GH/IGF-1 正常
+plan	皮膚科	check GH/IGF-1 next time
+plan	內分泌與代謝	GH/IGF-1 today
+plan	心臟血管	already did prolactin
+plan	胸腔	recheck prolactin 3 months later
+plan	腸胃肝膽	下次抽 prolactin
+plan	腎臟泌尿	FSH/LH/E2 next visit
+plan	神經	explain FSH/LH/E2 report
+plan	精神	FSH/LH/E2 排 1/15
+plan	骨科與復健	testosterone: normal
+plan	風濕免疫	testosterone 正常
+plan	眼科	check testosterone next time
+plan	耳鼻喉	安排 AMH
+plan	婦產	already did AMH
+plan	血液與腫瘤	recheck AMH 3 months later
+plan	感染	pending beta-HCG
+plan	家醫與老年	beta-HCG next visit
+plan	兒科與先天	explain beta-HCG report
+plan	通用	F/U CA125
+plan	皮膚科	CA125: normal
+plan	內分泌與代謝	CA125 正常
+plan	心臟血管	Arrange CA199
+plan	胸腔	安排 CA199
+plan	腸胃肝膽	already did CA199
+plan	腎臟泌尿	CEA today
+plan	神經	pending CEA
+plan	精神	CEA next visit
+plan	骨科與復健	下次抽 AFP
+plan	風濕免疫	F/U AFP
+plan	眼科	AFP: normal
+plan	耳鼻喉	PSA 排 1/15
+plan	婦產	Arrange PSA
+plan	血液與腫瘤	安排 PSA
+plan	感染	check free PSA next time
+plan	家醫與老年	free PSA today
+plan	兒科與先天	pending free PSA
+plan	通用	recheck SCC Ag 3 months later
+plan	皮膚科	下次抽 SCC Ag
+plan	內分泌與代謝	F/U SCC Ag
+plan	心臟血管	explain CA153 report
+plan	胸腔	CA153 排 1/15
+plan	腸胃肝膽	Arrange CA153
+plan	腎臟泌尿	HBsAg/anti-HBs 正常
+plan	神經	check HBsAg/anti-HBs next time
+plan	精神	HBsAg/anti-HBs today
+plan	骨科與復健	already did anti-HCV
+plan	風濕免疫	recheck anti-HCV 3 months later
+plan	眼科	下次抽 anti-HCV
+plan	耳鼻喉	HBV DNA next visit
+plan	婦產	explain HBV DNA report
+plan	血液與腫瘤	HBV DNA 排 1/15
+plan	感染	HCV RNA: normal
+plan	家醫與老年	HCV RNA 正常
+plan	兒科與先天	check HCV RNA next time
+plan	通用	安排 HBeAg
+plan	皮膚科	already did HBeAg
+plan	內分泌與代謝	recheck HBeAg 3 months later
+plan	心臟血管	pending anti-HAV IgM
+plan	胸腔	anti-HAV IgM next visit
+plan	腸胃肝膽	explain anti-HAV IgM report
+plan	腎臟泌尿	F/U RPR/TPPA
+plan	神經	RPR/TPPA: normal
+plan	精神	RPR/TPPA 正常
+plan	骨科與復健	Arrange HIV Ag/Ab combo
+plan	風濕免疫	安排 HIV Ag/Ab combo
+plan	眼科	already did HIV Ag/Ab combo
+plan	耳鼻喉	EBV VCA IgA today
+plan	婦產	pending EBV VCA IgA
+plan	血液與腫瘤	EBV VCA IgA next visit
+plan	感染	下次抽 CMV IgM
+plan	家醫與老年	F/U CMV IgM
+plan	兒科與先天	CMV IgM: normal
+plan	通用	ANA 排 1/15
+plan	皮膚科	Arrange ANA
+plan	內分泌與代謝	安排 ANA
+plan	心臟血管	check anti-dsDNA next time
+plan	胸腔	anti-dsDNA today
+plan	腸胃肝膽	pending anti-dsDNA
+plan	腎臟泌尿	recheck C3/C4 3 months later
+plan	神經	下次抽 C3/C4
+plan	精神	F/U C3/C4
+plan	骨科與復健	explain RF/anti-CCP report
+plan	風濕免疫	RF/anti-CCP 排 1/15
+plan	眼科	Arrange RF/anti-CCP
+plan	耳鼻喉	HLA-B27 正常
+plan	婦產	check HLA-B27 next time
+plan	血液與腫瘤	HLA-B27 today
+plan	感染	already did ANCA
+plan	家醫與老年	recheck ANCA 3 months later
+plan	兒科與先天	下次抽 ANCA
+plan	通用	anti-Ro/La next visit
+plan	皮膚科	explain anti-Ro/La report
+plan	內分泌與代謝	anti-Ro/La 排 1/15
+plan	心臟血管	ESR/CRP: normal
+plan	胸腔	ESR/CRP 正常
+plan	腸胃肝膽	check ESR/CRP next time
+plan	腎臟泌尿	安排 procalcitonin
+plan	神經	already did procalcitonin
+plan	精神	recheck procalcitonin 3 months later
+plan	骨科與復健	pending IgE
+plan	風濕免疫	IgE next visit
+plan	眼科	explain IgE report
+plan	耳鼻喉	F/U MAST allergy test
+plan	婦產	MAST allergy test: normal
+plan	血液與腫瘤	MAST allergy test 正常
+plan	感染	Arrange IgG/A/M
+plan	家醫與老年	安排 IgG/A/M
+plan	兒科與先天	already did IgG/A/M
+plan	通用	SPEP/IFE today
+plan	皮膚科	pending SPEP/IFE
+plan	內分泌與代謝	SPEP/IFE next visit
+plan	心臟血管	下次抽 kappa/lambda
+plan	胸腔	F/U kappa/lambda
+plan	腸胃肝膽	kappa/lambda: normal
+plan	腎臟泌尿	ferritin 排 1/15
+plan	神經	Arrange ferritin
+plan	精神	安排 ferritin
+plan	骨科與復健	check Fe/TIBC next time
+plan	風濕免疫	Fe/TIBC today
+plan	眼科	pending Fe/TIBC
+plan	耳鼻喉	recheck B12/folate 3 months later
+plan	婦產	下次抽 B12/folate
+plan	血液與腫瘤	F/U B12/folate
+plan	感染	explain retic count report
+plan	家醫與老年	retic count 排 1/15
+plan	兒科與先天	Arrange retic count
+plan	通用	Hb electrophoresis 正常
+plan	皮膚科	check Hb electrophoresis next time
+plan	內分泌與代謝	Hb electrophoresis today
+plan	心臟血管	already did blood smear
+plan	胸腔	recheck blood smear 3 months later
+plan	腸胃肝膽	下次抽 blood smear
+plan	腎臟泌尿	U/A next visit
+plan	神經	explain U/A report
+plan	精神	U/A 排 1/15
+plan	骨科與復健	U/C: normal
+plan	風濕免疫	U/C 正常
+plan	眼科	check U/C next time
+plan	耳鼻喉	安排 urine culture
+plan	婦產	already did urine culture
+plan	血液與腫瘤	recheck urine culture 3 months later
+plan	感染	pending urine ACR
+plan	家醫與老年	urine ACR next visit
+plan	兒科與先天	explain urine ACR report
+plan	通用	F/U UPCR
+plan	皮膚科	UPCR: normal
+plan	內分泌與代謝	UPCR 正常
+plan	心臟血管	Arrange 24hr urine protein
+plan	胸腔	安排 24hr urine protein
+plan	腸胃肝膽	already did 24hr urine protein
+plan	腎臟泌尿	CCr today
+plan	神經	pending CCr
+plan	精神	CCr next visit
+plan	骨科與復健	下次抽 urine cytology
+plan	風濕免疫	F/U urine cytology
+plan	眼科	urine cytology: normal
+plan	耳鼻喉	stool OB 排 1/15
+plan	婦產	Arrange stool OB
+plan	血液與腫瘤	安排 stool OB
+plan	感染	check stool culture next time
+plan	家醫與老年	stool culture today
+plan	兒科與先天	pending stool culture
+plan	通用	recheck FIT 3 months later
+plan	皮膚科	下次抽 FIT
+plan	內分泌與代謝	F/U FIT
+plan	心臟血管	explain H. pylori stool Ag report
+plan	胸腔	H. pylori stool Ag 排 1/15
+plan	腸胃肝膽	Arrange H. pylori stool Ag
+plan	腎臟泌尿	C13 UBT 正常
+plan	神經	check C13 UBT next time
+plan	精神	C13 UBT today
+plan	骨科與復健	already did sputum AFB x3
+plan	風濕免疫	recheck sputum AFB x3 3 months later
+plan	眼科	下次抽 sputum AFB x3
+plan	耳鼻喉	sputum culture next visit
+plan	婦產	explain sputum culture report
+plan	血液與腫瘤	sputum culture 排 1/15
+plan	感染	B/C x2: normal
+plan	家醫與老年	B/C x2 正常
+plan	兒科與先天	check B/C x2 next time
+plan	通用	安排 wound culture
+plan	皮膚科	already did wound culture
+plan	內分泌與代謝	recheck wound culture 3 months later
+plan	心臟血管	pending KOH
+plan	胸腔	KOH next visit
+plan	腸胃肝膽	explain KOH report
+plan	腎臟泌尿	F/U Tzanck smear
+plan	神經	Tzanck smear: normal
+plan	精神	Tzanck smear 正常
+plan	骨科與復健	Arrange skin biopsy
+plan	風濕免疫	安排 skin biopsy
+plan	眼科	already did skin biopsy
+plan	耳鼻喉	patch test today
+plan	婦產	pending patch test
+plan	血液與腫瘤	patch test next visit
+plan	感染	下次抽 Wood lamp
+plan	家醫與老年	F/U Wood lamp
+plan	兒科與先天	Wood lamp: normal
+plan	通用	dermoscopy 排 1/15
+plan	皮膚科	Arrange dermoscopy
+plan	內分泌與代謝	安排 dermoscopy
+plan	心臟血管	check CXR next time
+plan	胸腔	CXR today
+plan	腸胃肝膽	pending CXR
+plan	腎臟泌尿	recheck CXR PA+Lat 3 months later
+plan	神經	下次抽 CXR PA+Lat
+plan	精神	F/U CXR PA+Lat
+plan	骨科與復健	explain KUB report
+plan	風濕免疫	KUB 排 1/15
+plan	眼科	Arrange KUB
+plan	耳鼻喉	L-spine AP+Lat 正常
+plan	婦產	check L-spine AP+Lat next time
+plan	血液與腫瘤	L-spine AP+Lat today
+plan	感染	already did C-spine X-ray
+plan	家醫與老年	recheck C-spine X-ray 3 months later
+plan	兒科與先天	下次抽 C-spine X-ray
+plan	通用	knee X-ray standing next visit
+plan	皮膚科	explain knee X-ray standing report
+plan	內分泌與代謝	knee X-ray standing 排 1/15
+plan	心臟血管	hip X-ray: normal
+plan	胸腔	hip X-ray 正常
+plan	腸胃肝膽	check hip X-ray next time
+plan	腎臟泌尿	安排 hand X-ray
+plan	神經	already did hand X-ray
+plan	精神	recheck hand X-ray 3 months later
+plan	骨科與復健	pending foot X-ray
+plan	風濕免疫	foot X-ray next visit
+plan	眼科	explain foot X-ray report
+plan	耳鼻喉	F/U Panorex
+plan	婦產	Panorex: normal
+plan	血液與腫瘤	Panorex 正常
+plan	感染	Arrange Water's view
+plan	家醫與老年	安排 Water's view
+plan	兒科與先天	already did Water's view
+plan	通用	bone age today
+plan	皮膚科	pending bone age
+plan	內分泌與代謝	bone age next visit
+plan	心臟血管	下次抽 DXA
+plan	胸腔	F/U DXA
+plan	腸胃肝膽	DXA: normal
+plan	腎臟泌尿	BMD 排 1/15
+plan	神經	Arrange BMD
+plan	精神	安排 BMD
+plan	骨科與復健	check abd echo next time
+plan	風濕免疫	abd echo today
+plan	眼科	pending abd echo
+plan	耳鼻喉	recheck liver echo 3 months later
+plan	婦產	下次抽 liver echo
+plan	血液與腫瘤	F/U liver echo
+plan	感染	explain renal echo report
+plan	家醫與老年	renal echo 排 1/15
+plan	兒科與先天	Arrange renal echo
+plan	通用	thyroid echo 正常
+plan	皮膚科	check thyroid echo next time
+plan	內分泌與代謝	thyroid echo today
+plan	心臟血管	already did breast echo
+plan	胸腔	recheck breast echo 3 months later
+plan	腸胃肝膽	下次抽 breast echo
+plan	腎臟泌尿	mammography next visit
+plan	神經	explain mammography report
+plan	精神	mammography 排 1/15
+plan	骨科與復健	TVS: normal
+plan	風濕免疫	TVS 正常
+plan	眼科	check TVS next time
+plan	耳鼻喉	安排 TAUS
+plan	婦產	already did TAUS
+plan	血液與腫瘤	recheck TAUS 3 months later
+plan	感染	pending cardiac echo
+plan	家醫與老年	cardiac echo next visit
+plan	兒科與先天	explain cardiac echo report
+plan	通用	F/U carotid duplex
+plan	皮膚科	carotid duplex: normal
+plan	內分泌與代謝	carotid duplex 正常
+plan	心臟血管	Arrange TCD
+plan	胸腔	安排 TCD
+plan	腸胃肝膽	already did TCD
+plan	腎臟泌尿	venous duplex today
+plan	神經	pending venous duplex
+plan	精神	venous duplex next visit
+plan	骨科與復健	下次抽 ABI
+plan	風濕免疫	F/U ABI
+plan	眼科	ABI: normal
+plan	耳鼻喉	PWV 排 1/15
+plan	婦產	Arrange PWV
+plan	血液與腫瘤	安排 PWV
+plan	感染	check EKG next time
+plan	家醫與老年	EKG today
+plan	兒科與先天	pending EKG
+plan	通用	recheck 24hr Holter 3 months later
+plan	皮膚科	下次抽 24hr Holter
+plan	內分泌與代謝	F/U 24hr Holter
+plan	心臟血管	explain treadmill report
+plan	胸腔	treadmill 排 1/15
+plan	腸胃肝膽	Arrange treadmill
+plan	腎臟泌尿	Tl-201 正常
+plan	神經	check Tl-201 next time
+plan	精神	Tl-201 today
+plan	骨科與復健	already did coronary CTA
+plan	風濕免疫	recheck coronary CTA 3 months later
+plan	眼科	下次抽 coronary CTA
+plan	耳鼻喉	cath next visit
+plan	婦產	explain cath report
+plan	血液與腫瘤	cath 排 1/15
+plan	感染	brain CT: normal
+plan	家醫與老年	brain CT 正常
+plan	兒科與先天	check brain CT next time
+plan	通用	安排 brain MRI
+plan	皮膚科	already did brain MRI
+plan	內分泌與代謝	recheck brain MRI 3 months later
+plan	心臟血管	pending brain MRA
+plan	胸腔	brain MRA next visit
+plan	腸胃肝膽	explain brain MRA report
+plan	腎臟泌尿	F/U chest CT
+plan	神經	chest CT: normal
+plan	精神	chest CT 正常
+plan	骨科與復健	Arrange LDCT
+plan	風濕免疫	安排 LDCT
+plan	眼科	already did LDCT
+plan	耳鼻喉	abd CT with contrast today
+plan	婦產	pending abd CT with contrast
+plan	血液與腫瘤	abd CT with contrast next visit
+plan	感染	下次抽 liver MRI
+plan	家醫與老年	F/U liver MRI
+plan	兒科與先天	liver MRI: normal
+plan	通用	MRCP 排 1/15
+plan	皮膚科	Arrange MRCP
+plan	內分泌與代謝	安排 MRCP
+plan	心臟血管	check L-spine MRI next time
+plan	胸腔	L-spine MRI today
+plan	腸胃肝膽	pending L-spine MRI
+plan	腎臟泌尿	recheck knee MRI 3 months later
+plan	神經	下次抽 knee MRI
+plan	精神	F/U knee MRI
+plan	骨科與復健	explain bone scan report
+plan	風濕免疫	bone scan 排 1/15
+plan	眼科	Arrange bone scan
+plan	耳鼻喉	PET-CT 正常
+plan	婦產	check PET-CT next time
+plan	血液與腫瘤	PET-CT today
+plan	感染	already did EEG
+plan	家醫與老年	recheck EEG 3 months later
+plan	兒科與先天	下次抽 EEG
+plan	通用	NCV/EMG next visit
+plan	皮膚科	explain NCV/EMG report
+plan	內分泌與代謝	NCV/EMG 排 1/15
+plan	心臟血管	VEP: normal
+plan	胸腔	VEP 正常
+plan	腸胃肝膽	check VEP next time
+plan	腎臟泌尿	安排 BAEP
+plan	神經	already did BAEP
+plan	精神	recheck BAEP 3 months later
+plan	骨科與復健	pending SSEP
+plan	風濕免疫	SSEP next visit
+plan	眼科	explain SSEP report
+plan	耳鼻喉	F/U PSG
+plan	婦產	PSG: normal
+plan	血液與腫瘤	PSG 正常
+plan	感染	Arrange MSLT
+plan	家醫與老年	安排 MSLT
+plan	兒科與先天	already did MSLT
+plan	通用	PFT today
+plan	皮膚科	pending PFT
+plan	內分泌與代謝	PFT next visit
+plan	心臟血管	下次抽 DLCO
+plan	胸腔	F/U DLCO
+plan	腸胃肝膽	DLCO: normal
+plan	腎臟泌尿	FeNO 排 1/15
+plan	神經	Arrange FeNO
+plan	精神	安排 FeNO
+plan	骨科與復健	check methacholine test next time
+plan	風濕免疫	methacholine test today
+plan	眼科	pending methacholine test
+plan	耳鼻喉	recheck 6MWT 3 months later
+plan	婦產	下次抽 6MWT
+plan	血液與腫瘤	F/U 6MWT
+plan	感染	explain EGD report
+plan	家醫與老年	EGD 排 1/15
+plan	兒科與先天	Arrange EGD
+plan	通用	colonoscopy 正常
+plan	皮膚科	check colonoscopy next time
+plan	內分泌與代謝	colonoscopy today
+plan	心臟血管	already did sigmoidoscopy
+plan	胸腔	recheck sigmoidoscopy 3 months later
+plan	腸胃肝膽	下次抽 sigmoidoscopy
+plan	腎臟泌尿	capsule endoscopy next visit
+plan	神經	explain capsule endoscopy report
+plan	精神	capsule endoscopy 排 1/15
+plan	骨科與復健	ERCP: normal
+plan	風濕免疫	ERCP 正常
+plan	眼科	check ERCP next time
+plan	耳鼻喉	安排 EUS
+plan	婦產	already did EUS
+plan	血液與腫瘤	recheck EUS 3 months later
+plan	感染	pending FNA
+plan	家醫與老年	FNA next visit
+plan	兒科與先天	explain FNA report
+plan	通用	F/U core biopsy
+plan	皮膚科	core biopsy: normal
+plan	內分泌與代謝	core biopsy 正常
+plan	心臟血管	Arrange cystoscopy
+plan	胸腔	安排 cystoscopy
+plan	腸胃肝膽	already did cystoscopy
+plan	腎臟泌尿	uroflow today
+plan	神經	pending uroflow
+plan	精神	uroflow next visit
+plan	骨科與復健	下次抽 PVR
+plan	風濕免疫	F/U PVR
+plan	眼科	PVR: normal
+plan	耳鼻喉	UDS 排 1/15
+plan	婦產	Arrange UDS
+plan	血液與腫瘤	安排 UDS
+plan	感染	check TRUS biopsy next time
+plan	家醫與老年	TRUS biopsy today
+plan	兒科與先天	pending TRUS biopsy
+plan	通用	recheck IVP 3 months later
+plan	皮膚科	下次抽 IVP
+plan	內分泌與代謝	F/U IVP
+plan	心臟血管	explain RP report
+plan	胸腔	RP 排 1/15
+plan	腸胃肝膽	Arrange RP
+plan	腎臟泌尿	PTA audiogram 正常
+plan	神經	check PTA audiogram next time
+plan	精神	PTA audiogram today
+plan	骨科與復健	already did tympanogram
+plan	風濕免疫	recheck tympanogram 3 months later
+plan	眼科	下次抽 tympanogram
+plan	耳鼻喉	ABR next visit
+plan	婦產	explain ABR report
+plan	血液與腫瘤	ABR 排 1/15
+plan	感染	OAE: normal
+plan	家醫與老年	OAE 正常
+plan	兒科與先天	check OAE next time
+plan	通用	安排 VNG
+plan	皮膚科	already did VNG
+plan	內分泌與代謝	recheck VNG 3 months later
+plan	心臟血管	pending caloric test
+plan	胸腔	caloric test next visit
+plan	腸胃肝膽	explain caloric test report
+plan	腎臟泌尿	F/U VEMP
+plan	神經	VEMP: normal
+plan	精神	VEMP 正常
+plan	骨科與復健	Arrange nasal endoscopy
+plan	風濕免疫	安排 nasal endoscopy
+plan	眼科	already did nasal endoscopy
+plan	耳鼻喉	fiberoptic laryngoscopy today
+plan	婦產	pending fiberoptic laryngoscopy
+plan	血液與腫瘤	fiberoptic laryngoscopy next visit
+plan	感染	下次抽 SRT
+plan	家醫與老年	F/U SRT
+plan	兒科與先天	SRT: normal
+plan	通用	VA 排 1/15
+plan	皮膚科	Arrange VA
+plan	內分泌與代謝	安排 VA
+plan	心臟血管	check IOP next time
+plan	胸腔	IOP today
+plan	腸胃肝膽	pending IOP
+plan	腎臟泌尿	recheck OCT 3 months later
+plan	神經	下次抽 OCT
+plan	精神	F/U OCT
+plan	骨科與復健	explain HVF 24-2 report
+plan	風濕免疫	HVF 24-2 排 1/15
+plan	眼科	Arrange HVF 24-2
+plan	耳鼻喉	FAG 正常
+plan	婦產	check FAG next time
+plan	血液與腫瘤	FAG today
+plan	感染	already did AXL
+plan	家醫與老年	recheck AXL 3 months later
+plan	兒科與先天	下次抽 AXL
+plan	通用	K reading next visit
+plan	皮膚科	explain K reading report
+plan	內分泌與代謝	K reading 排 1/15
+plan	心臟血管	B-scan: normal
+plan	胸腔	B-scan 正常
+plan	腸胃肝膽	check B-scan next time
+plan	腎臟泌尿	安排 gonioscopy
+plan	神經	already did gonioscopy
+plan	精神	recheck gonioscopy 3 months later
+plan	骨科與復健	pending Schirmer test
+plan	風濕免疫	Schirmer test next visit
+plan	眼科	explain Schirmer test report
+plan	耳鼻喉	F/U refraction
+plan	婦產	refraction: normal
+plan	血液與腫瘤	refraction 正常
+plan	感染	Arrange fundus photo
+plan	家醫與老年	安排 fundus photo
+plan	兒科與先天	already did fundus photo
+plan	通用	MMSE today
+plan	皮膚科	pending MMSE
+plan	內分泌與代謝	MMSE next visit
+plan	心臟血管	下次抽 CDR
+plan	胸腔	F/U CDR
+plan	腸胃肝膽	CDR: normal
+plan	腎臟泌尿	CASI 排 1/15
+plan	神經	Arrange CASI
+plan	精神	安排 CASI
+plan	骨科與復健	check MoCA next time
+plan	風濕免疫	MoCA today
+plan	眼科	pending MoCA
+plan	耳鼻喉	recheck BDI 3 months later
+plan	婦產	下次抽 BDI
+plan	血液與腫瘤	F/U BDI
+plan	感染	explain HAM-D report
+plan	家醫與老年	HAM-D 排 1/15
+plan	兒科與先天	Arrange HAM-D
+plan	通用	WAIS 正常
+plan	皮膚科	check WAIS next time
+plan	內分泌與代謝	WAIS today
+plan	心臟血管	already did CPT
+plan	胸腔	recheck CPT 3 months later
+plan	腸胃肝膽	下次抽 CPT
+plan	腎臟泌尿	Pap smear next visit
+plan	神經	explain Pap smear report
+plan	精神	Pap smear 排 1/15
+plan	骨科與復健	HPV typing: normal
+plan	風濕免疫	HPV typing 正常
+plan	眼科	check HPV typing next time
+plan	耳鼻喉	安排 colposcopy
+plan	婦產	already did colposcopy
+plan	血液與腫瘤	recheck colposcopy 3 months later
+plan	感染	pending NST
+plan	家醫與老年	NST next visit
+plan	兒科與先天	explain NST report
+plan	通用	F/U Doppler FHB
+plan	皮膚科	Doppler FHB: normal
+plan	內分泌與代謝	Doppler FHB 正常
+plan	心臟血管	Arrange GBS screen
+plan	胸腔	安排 GBS screen
+plan	腸胃肝膽	already did GBS screen
+plan	腎臟泌尿	NIPT today
+plan	神經	pending NIPT
+plan	精神	NIPT next visit
+plan	骨科與復健	下次抽 amniocentesis
+plan	風濕免疫	F/U amniocentesis
+plan	眼科	amniocentesis: normal
+plan	耳鼻喉	1st trimester screening 排 1/15
+plan	婦產	Arrange 1st trimester screening
+plan	血液與腫瘤	安排 1st trimester screening
+plan	感染	check 50g GCT next time
+plan	家醫與老年	50g GCT today
+plan	兒科與先天	pending 50g GCT
+plan	通用	RTC 1 month
+plan	皮膚科	RTC 3M
+plan	內分泌與代謝	OPD f/u 2 wks
+plan	心臟血管	f/u prn
+plan	胸腔	MBD
+plan	腸胃肝膽	MBD and OPD f/u
+plan	腎臟泌尿	連續處方箋 x3
+plan	神經	慢箋 28天 x 3
+plan	精神	慢性病連續處方箋
+plan	骨科與復健	refill x 3
+plan	風濕免疫	education done
+plan	眼科	衛教
+plan	耳鼻喉	衛教飲食及運動
+plan	婦產	low salt diet
+plan	血液與腫瘤	DM diet 1500 kcal
+plan	感染	low purine diet
+plan	家醫與老年	high fiber diet
+plan	兒科與先天	smoking cessation
+plan	通用	quit smoking advised
+plan	皮膚科	encourage exercise
+plan	內分泌與代謝	BW control
+plan	心臟血管	keep BP diary
+plan	胸腔	自量血壓
+plan	腸胃肝膽	SMBG QD
+plan	腎臟泌尿	SMBG 2x/day
+plan	神經	sun protection
+plan	精神	防曬
+plan	骨科與復健	保濕
+plan	風濕免疫	wound care
+plan	眼科	CD QD
+plan	耳鼻喉	CD BID with N/S
+plan	婦產	change dressing QD
+plan	血液與腫瘤	wet dressing QID
+plan	感染	remove stitches
+plan	家醫與老年	R/S next week
+plan	兒科與先天	拆線
+plan	通用	ice packing
+plan	皮膚科	熱敷
+plan	內分泌與代謝	休息
+plan	心臟血管	多喝水
+plan	胸腔	PT/OT
+plan	腸胃肝膽	PT 6x
+plan	腎臟泌尿	rehab program
+plan	神經	ROM exercise
+plan	精神	quadriceps strengthening
+plan	骨科與復健	hot pack + TENS
+plan	風濕免疫	SWD, US, TENS
+plan	眼科	traction 20 kg
+plan	耳鼻喉	ESWT x 3
+plan	婦產	IFC + hot pack
+plan	血液與腫瘤	knee brace
+plan	感染	wrist splint
+plan	家醫與老年	LSO
+plan	兒科與先天	neck collar
+plan	通用	short leg cast
+plan	皮膚科	cane ambulation
+plan	內分泌與代謝	crutches
+plan	心臟血管	NWB x 6 wks
+plan	胸腔	PWB
+plan	腸胃肝膽	FWB
+plan	腎臟泌尿	admission on Monday
+plan	神經	admit for op
+plan	精神	OP date 1/20
+plan	骨科與復健	OP on 2/3
+plan	風濕免疫	pre-op evaluation
+plan	眼科	anesthesia consult
+plan	耳鼻喉	sign consent
+plan	婦產	permit signed
+plan	血液與腫瘤	NPO after MN
+plan	感染	SDM done
+plan	家醫與老年	DNR signed
+plan	兒科與先天	ACP discussed
+plan	通用	refer to CV
+plan	皮膚科	refer to GS
+plan	內分泌與代謝	refer to ENT
+plan	心臟血管	轉眼科
+plan	胸腔	轉診回基層
+plan	腸胃肝膽	consult Psy
+plan	腎臟泌尿	consult PMR
+plan	神經	consult nutritionist
+plan	精神	social worker
+plan	骨科與復健	disability certificate
+plan	風濕免疫	開立診斷書
+plan	眼科	巴氏量表
+plan	耳鼻喉	外籍看護申請
+plan	婦產	certificate for insurance
+plan	血液與腫瘤	medical certificate x1
+plan	感染	exam report explained
+plan	家醫與老年	patient understood
+plan	兒科與先天	family agree
+plan	通用	家屬了解
+plan	皮膚科	病人拒絕
+plan	內分泌與代謝	patient refused
+plan	心臟血管	lost f/u 6 months
+plan	胸腔	無不適
+plan	腸胃肝膽	stable
+plan	腎臟泌尿	improved
+plan	神經	no change
+plan	精神	no specific complaint
+plan	骨科與復健	no new complaint
+plan	風濕免疫	for refill
+plan	眼科	來拿藥
+plan	耳鼻喉	看報告
+plan	婦產	come for report
+plan	血液與腫瘤	PPD test
+plan	感染	PPD reading 48 hr later
+plan	家醫與老年	MMR given
+plan	兒科與先天	flu shot given
+plan	通用	influenza vaccine
+plan	皮膚科	PCV13 given
+plan	內分泌與代謝	Shingrix #2
+plan	心臟血管	HPV vaccine #1
+plan	胸腔	HBV vaccine #3
+plan	腸胃肝膽	Tdap 0.5ml IM
+plan	腎臟泌尿	COVID vaccine booster
+plan	神經	vaccination
+plan	精神	NIHSS 2
+plan	骨科與復健	GCS E4V5M6
+plan	風濕免疫	ECOG 1
+plan	眼科	KPS 80
+plan	耳鼻喉	NYHA
+plan	婦產	mRS 1
+plan	血液與腫瘤	ADL independent
+plan	感染	IADL dependent
+plan	家醫與老年	VAS 3
+plan	兒科與先天	NRS 2
+plan	通用	BI 100
+plan	皮膚科	Brunnstrom stage 5
+plan	內分泌與代謝	MP: 5/5
+plan	心臟血管	MMT 4
+plan	胸腔	DTR 2+
+plan	腸胃肝膽	ROM full
+plan	腎臟泌尿	SLRT -/-
+plan	神經	FABER (-)
+plan	精神	Lachman (-)
+plan	骨科與復健	McMurray (-)
+plan	風濕免疫	Spurling (-)
+plan	眼科	Tinel (-)
+plan	耳鼻喉	Phalen (-)
+plan	婦產	BP 128/76 HR 72
+plan	血液與腫瘤	BP 142/88 mmHg
+plan	感染	BT 36.5
+plan	家醫與老年	SpO2 98%
+plan	兒科與先天	SpO2 97% RA
+plan	通用	BW 65 kg BH 165 cm
+plan	皮膚科	BMI 23.1
+plan	內分泌與代謝	WC 88 cm
+plan	心臟血管	HR 68 regular
+plan	胸腔	RR 18
+plan	腸胃肝膽	I/O 1500/1800
+plan	腎臟泌尿	UF 2.5 L
+plan	神經	DW 58 kg
+plan	精神	Kt/V 1.4
+plan	骨科與復健	HD QW135
+plan	風濕免疫	HD 3x/week
+plan	眼科	AVF thrill (+)
+plan	耳鼻喉	URR 70%
+plan	婦產	conj: not pale
+plan	血液與腫瘤	sclera anicteric
+plan	感染	neck supple
+plan	家醫與老年	no JVE
+plan	兒科與先天	HS: RHB no murmur
+plan	通用	BS: clear
+plan	皮膚科	breathing sound clear
+plan	內分泌與代謝	abd: soft, no tenderness
+plan	心臟血管	BS normoactive
+plan	胸腔	no pitting edema
+plan	腸胃肝膽	ext warm
+plan	腎臟泌尿	skin intact
+plan	神經	throat not injected
+plan	精神	tonsil 1+
+plan	骨科與復健	LN (-)
+plan	風濕免疫	thyroid not enlarged
+plan	眼科	breast: no mass
+plan	耳鼻喉	DRE: smooth, 30 g
+plan	婦產	cervix smooth
+plan	血液與腫瘤	uterus AV normal size
+plan	感染	adnexa free
+plan	家醫與老年	os closed
+plan	兒科與先天	FHB 148
+plan	通用	FH 28 cm
+plan	皮膚科	EFW 1200 g
+plan	內分泌與代謝	GA 28+3
+plan	心臟血管	AFI 12
+plan	胸腔	CL 3.5 cm
+plan	腸胃肝膽	EM 8 mm
+plan	腎臟泌尿	LMP 12/1
+plan	神經	G2P1
+plan	精神	P2 C/S x1
+plan	骨科與復健	UPT (-)
+plan	風濕免疫	UPT negative
+plan	眼科	VA OD 0.8 OS 1.0
+plan	耳鼻喉	BCVA 1.0/0.9
+plan	婦產	IOP 14/15
+plan	血液與腫瘤	IOP R 16 L 17
+plan	感染	C/D 0.3
+plan	家醫與老年	AC deep and clear
+plan	兒科與先天	lens clear
+plan	通用	fundus flat
+plan	皮膚科	macula flat
+plan	內分泌與代謝	K clear
+plan	心臟血管	SPK -
+plan	胸腔	TM intact
+plan	腸胃肝膽	EAC clean
+plan	腎臟泌尿	nose clear
+plan	神經	VC mobile
+plan	精神	NP smooth
+plan	骨科與復健	PTA R 20 L 25 dB
+plan	風濕免疫	dB HL 25
+plan	眼科	tymp type A
+plan	耳鼻喉	OD -3.00 OS -2.75
+plan	婦產	SE -1.25
+plan	血液與腫瘤	AXL 24.5 mm
+plan	感染	SRK/T 21.5 D
+plan	家醫與老年	IOL 21.0 D
+plan	兒科與先天	PCV 35%
+plan	通用	Hb 12.8
+plan	皮膚科	Hb 13.2 MCV 89 Plt 220K
+plan	內分泌與代謝	WBC 6.8K
+plan	心臟血管	ANC 3200
+plan	胸腔	Plt 180K
+plan	腸胃肝膽	INR 2.3
+plan	腎臟泌尿	INR 1.02
+plan	神經	Cr 0.9 eGFR 88
+plan	精神	BUN 15
+plan	骨科與復健	K 4.2
+plan	風濕免疫	Na 140
+plan	眼科	Ca 9.2
+plan	耳鼻喉	A1c 6.8
+plan	婦產	HbA1c 7.2%
+plan	血液與腫瘤	LDL 98
+plan	感染	TG 120
+plan	家醫與老年	UA 5.6
+plan	兒科與先天	ALT 22
+plan	通用	AST 25
+plan	皮膚科	TSH 1.8
+plan	內分泌與代謝	fT4 1.1
+plan	心臟血管	CRP 0.3
+plan	胸腔	ESR 12
+plan	腸胃肝膽	PSA 1.2
+plan	腎臟泌尿	CEA 2.1
+plan	神經	AFP 3
+plan	精神	CA199 12
+plan	骨科與復健	LVEF 62%
+plan	風濕免疫	EF 65%
+plan	眼科	FEV1 82%
+plan	耳鼻喉	FeNO 18
+plan	婦產	DLCO 78%
+plan	血液與腫瘤	T-score -0.8
+plan	感染	ABI 1.05/1.08
+plan	家醫與老年	HBsAg (-)
+plan	兒科與先天	anti-HCV (-)
+plan	通用	RPR NR
+plan	皮膚科	ANA (-)
+plan	內分泌與代謝	RF (-)
+plan	心臟血管	OB (-)
+plan	胸腔	U/A clean
+plan	腸胃肝膽	KOH (-)
+plan	腎臟泌尿	Pap: normal
+plan	神經	mammo BI-RADS 1
+plan	精神	BI-RADS 2
+plan	骨科與復健	LI-RADS 1
+plan	風濕免疫	TI-RADS 2
+plan	眼科	biopsy: benign
+plan	耳鼻喉	patho pending
+plan	婦產	patho: no malignancy
+plan	血液與腫瘤	margin free
+plan	感染	surgical margin clear
+plan	家醫與老年	CXR clear
+plan	兒科與先天	CXR: no active lung lesion
+plan	通用	EKG NSR
+plan	皮膚科	EKG: sinus rhythm
+plan	內分泌與代謝	echo: normal LV systolic function
+plan	心臟血管	brain CT: no hemorrhage
+plan	胸腔	bone density normal
+plan	腸胃肝膽	stool: normal
+plan	腎臟泌尿	MMSE 29
+plan	神經	CDR 0
+plan	精神	sleep 7 hr
+plan	骨科與復健	appetite good
+plan	風濕免疫	mood stable
+plan	眼科	affect appropriate
+plan	耳鼻喉	speech relevant
+plan	婦產	no SI
+plan	血液與腫瘤	denied SI/HI
+plan	感染	insight fair
+plan	家醫與老年	JOMAC intact
+plan	兒科與先天	DTaP-IPV-Hib #1
+plan	通用	BCG done
+plan	皮膚科	BW 50th percentile
+plan	內分泌與代謝	HC 42 cm
+plan	心臟血管	development milestone ok
+plan	胸腔	breast feeding
+plan	腸胃肝膽	formula milk 120 ml Q4H
+plan	腎臟泌尿	full term, NSD
+plan	神經	GA 39 wk BBW 3200 g
+plan	精神	scaling #26-#28
+plan	骨科與復健	OHI
+plan	風濕免疫	TBI instruction
+plan	眼科	FMX
+plan	耳鼻喉	BW film
+plan	婦產	CR filling 36 DO
+plan	血液與腫瘤	RCT 46 finished
+plan	感染	crown prep 11
+plan	家醫與老年	impression taken
+plan	兒科與先天	denture delivery
+plan	通用	bracket bonding
+plan	皮膚科	post & core
+plan	內分泌與代謝	ext 38 under LA
+plan	心臟血管	suture removal
+plan	胸腔	PA film
+plan	腸胃肝膽	vitality test (+)
+plan	腎臟泌尿	percussion (-)
+plan	神經	cryo x1
+plan	精神	LN2 x 3 cycles
+plan	骨科與復健	UVB 600 mJ
+plan	風濕免疫	NB-UVB 20 次
+plan	眼科	UVB #35
+plan	耳鼻喉	PDT x1
+plan	婦產	ILI TA 10mg/ml
+plan	血液與腫瘤	IL TA 0.3 ml
+plan	感染	ILI
+plan	家醫與老年	shaving biopsy
+plan	兒科與先天	punch 4mm
+plan	通用	curettage
+plan	皮膚科	electrocautery
+plan	內分泌與代謝	CO2 laser
+plan	心臟血管	Nd:YAG laser
+plan	胸腔	PDL x 1
+plan	腸胃肝膽	IPL
+plan	腎臟泌尿	chemical peel
+plan	神經	excision and suture
+plan	精神	I&D
+plan	骨科與復健	debridement
+plan	風濕免疫	EMLA
+plan	眼科	LA 1% xylocaine 2 ml
+plan	耳鼻喉	lidocaine 2% 5cc
+plan	婦產	ST 0.05% bid
+plan	血液與腫瘤	topical steroid
+plan	感染	oral antihistamine
+plan	家醫與老年	avoid scratching
+plan	兒科與先天	避免抓
+plan	通用	洗澡水溫不要太高
+plan	皮膚科	停用原本保養品
+plan	內分泌與代謝	IM
+plan	心臟血管	IV
+plan	胸腔	SC
+plan	腸胃肝膽	PO
+plan	腎臟泌尿	MG
+plan	神經	CM
+plan	精神	MM
+plan	骨科與復健	CC
+plan	風濕免疫	AC
+plan	眼科	PC
+plan	耳鼻喉	HS
+plan	婦產	QN
+plan	血液與腫瘤	CD
+plan	感染	RD
+plan	家醫與老年	OP
+plan	兒科與先天	LA
+plan	通用	GA
+plan	皮膚科	SA
+plan	內分泌與代謝	BM
+plan	心臟血管	ST
+plan	胸腔	AF flat
+plan	腸胃肝膽	FT 4+
+plan	腎臟泌尿	US guide injection
+plan	神經	TA 40mg IA
+plan	精神	PRP x1
+plan	骨科與復健	HA injection x 3
+plan	風濕免疫	IA steroid
+plan	眼科	caudal block
+plan	耳鼻喉	TPI
+plan	婦產	trigger point injection
+plan	血液與腫瘤	dry needling
+plan	感染	SI joint injection
+plan	家醫與老年	nerve block
+plan	兒科與先天	port-A flush
+plan	通用	port-A insertion
+plan	皮膚科	PICC care
+plan	內分泌與代謝	foley change
+plan	心臟血管	foley Fr16
+plan	胸腔	NG change
+plan	腸胃肝膽	NG care
+plan	腎臟泌尿	trach care
+plan	神經	tracheostomy tube change
+plan	精神	suction PRN
+plan	骨科與復健	colostomy bag
+plan	風濕免疫	TED stocking
+plan	眼科	compression stocking
+plan	耳鼻喉	O2 2L NC
+plan	婦產	CPAP 8 cmH2O
+plan	血液與腫瘤	BiPAP
+plan	感染	home O2
+plan	家醫與老年	chest PT
+plan	兒科與先天	incentive spirometer
+plan	通用	NIPPV
+plan	皮膚科	C/T C3 today
+plan	內分泌與代謝	C/T #4
+plan	心臟血管	RT 30 fx
+plan	胸腔	RT 50 Gy
+plan	腸胃肝膽	CCRT
+plan	腎臟泌尿	chemo education
+plan	神經	wig subsidy
+plan	精神	PG-SGA
+plan	骨科與復健	G-CSF x3
+plan	風濕免疫	BT 2U PRBC
+plan	眼科	PLT 1U
+plan	耳鼻喉	LPR 2U
+plan	婦產	phlebotomy 250 ml
+plan	血液與腫瘤	BM exam
+plan	感染	BMA
+plan	家醫與老年	LP
+plan	兒科與先天	CSF study
+plan	通用	rTMS 10 sessions
+plan	皮膚科	ECT
+plan	內分泌與代謝	IVIG
+plan	心臟血管	PE
+plan	胸腔	PP
+plan	腸胃肝膽	PD
+plan	腎臟泌尿	CAPD 4 exchanges
+plan	神經	PET
+plan	精神	D/C
+plan	骨科與復健	DC
+plan	風濕免疫	AAD
+plan	眼科	AMA
+plan	耳鼻喉	LOV 12/1
+plan	婦產	N+1
+plan	血液與腫瘤	PMR
+plan	感染	CV
+plan	家醫與老年	GS
+plan	兒科與先天	GU
+plan	通用	CS
+plan	皮膚科	NS
+plan	內分泌與代謝	NM
+plan	心臟血管	MR
+plan	胸腔	HA
+plan	腸胃肝膽	SOB (-)
+plan	腎臟泌尿	CP (-)
+plan	神經	N/V (-)
+plan	精神	DOE (-)
+plan	骨科與復健	PND (-)
+plan	風濕免疫	F/C (-)
+plan	眼科	LOC (-)
+plan	耳鼻喉	LUTS (-)
+plan	婦產	TPR stable
+plan	血液與腫瘤	consult Psy, BS normoactive, check free PSA next time
+plan	感染	健保不給付 Imodium 2mg + CAPD 4 exchanges + bone density normal
+plan	家醫與老年	PCV13 given, refill Mopride 5mg, encourage exercise
+plan	兒科與先天	SWD, US, TENS; F/U urine cytology; IADL dependent
+plan	通用	shaving biopsy, ILI, keep Ozempic 0.5mg QW HS
+plan	皮膚科	Tdap 0.5ml IM; increase Tramadol 50mg 1 cap BIDCC; SMBG QD
+plan	內分泌與代謝	admission on Monday, MMSE 29, add Renvela 800mg 1# QD
+plan	心臟血管	Zyprexa 5mg 1# PO QDAC, 自費 + OHI + breast feeding
+plan	胸腔	wet dressing QID / AF flat / NovoMix 30 20U HS, 自費
+plan	腸胃肝膽	MG + Arrange H. pylori stool Ag + echo: normal LV systolic function
+plan	腎臟泌尿	EM 8 mm; s/e of Venofer 200mg explained; UA 5.6
+plan	神經	PT 6x  full term, NSD  taper Venofer 200mg
+plan	精神	HbA1c 7.2%, trigger point injection, 續用 Eylea QD
+plan	骨科與復健	Imigran 50mg QD / TI-RADS 2 / IOL 21.0 D
+plan	風濕免疫	PCV 35%  BW control  停 A-Cal
+plan	眼科	QN, FHB 148, VA 排 1/15
+plan	耳鼻喉	健保不給付 Stiprox, GS, traction 20 kg
+plan	婦產	dry needling  LA  on Rocaltrol 0.25mcg BID
+plan	血液與腫瘤	DC D5W 500ml  lens clear  US guide injection
+plan	感染	taper Clindamycin 150mg; medical certificate x1; percussion (-)
+plan	家醫與老年	HR 68 regular / home O2 / Canesten cream TIDAC, 自費
+plan	兒科與先天	Takepron 30mg tid pc and hs / RF (-) / K clear
+plan	通用	affect appropriate / increase Voltaren 25mg 1# BID PC / SpO2 98%
+plan	皮膚科	CM, insulin next visit, AFI 12
+plan	內分泌與代謝	consult Psy, 家屬了解, increase Xtandi 160mg 1 cap BIDCC
+plan	心臟血管	T-score -0.8, DC Remeron, AMA
+plan	胸腔	refer to ENT; IOL 21.0 D; 安排 NT-proBNP
+plan	腸胃肝膽	N/V (-) / PC / already did GBS screen
+plan	腎臟泌尿	TPR stable / already did CA199 / RT 30 fx
+plan	神經	FeNO 18, recheck HBeAg 3 months later, neck collar
+plan	精神	Azilect 1mg TIDAC, 自費 + K 4.2 + MMR given
+plan	骨科與復健	LSO + 防曬 + Norvasc 5mg QD
+plan	風濕免疫	LMP 12/1 + taper Lixiana 60mg + wrist splint
+plan	眼科	BCVA 1.0/0.9 / keep Elomet cream TIDAC / 轉診回基層
+plan	耳鼻喉	OP date 1/20 / 下次抽 IVP / FWB
+plan	婦產	increase Muscol 1 cap BIDCC  ROM exercise  neck supple
+plan	血液與腫瘤	AAD; FEV1 82%; hold Neupro patch 5 days
+plan	感染	EM 8 mm + EKG NSR + Lyrica 75mg tid pc and hs
+plan	家醫與老年	Kt/V 1.4 + IPL + s/e of Sennoside explained
+plan	兒科與先天	hold Sunscreen SPF50 5 days; certificate for insurance; G2P1
+plan	通用	Zyrtec 10mg TIDAC, 自費; ECT; cryo x1
+plan	皮膚科	recheck VNG 3 months later, 看報告, patho: no malignancy
+plan	內分泌與代謝	recheck BAEP 3 months later + PG-SGA + SpO2 97% RA
+plan	心臟血管	shift to Xiaflex QD; uterus AV normal size; A1c 6.8
+plan	胸腔	下次抽 EEG; NIHSS 2; LSO
+plan	腸胃肝膽	DLCO 78%, refill Diovan 80mg, ILI TA 10mg/ml
+plan	腎臟泌尿	DC Isoniazid / N+1 / topical steroid
+plan	神經	DC Nexavar / INR 1.02 / 病人拒絕
+plan	精神	foley change; VC mobile; 停 Zantac 150mg
+plan	骨科與復健	anesthesia consult; DM diet 1500 kcal; Depakine 500mg TIDAC, 自費
+plan	風濕免疫	cryo x1; DC; 安排 MSLT
+plan	眼科	permit signed + s/e of Rytmonorm 150mg explained + mood stable
+plan	耳鼻喉	ACP discussed, patch test today, NG care
+plan	婦產	influenza vaccine + MP: 5/5 + taper Premarin
+plan	血液與腫瘤	SLRT -/-  U/A next visit  no pitting edema
+plan	感染	F/U amniocentesis + AST 25 + oral antihistamine
+plan	家醫與老年	already did CPT; CXR clear; consult Psy
+plan	兒科與先天	OPD f/u 2 wks / keep Trileptal 300mg HS / vitality test (+)
+plan	通用	caudal block  NB-UVB 20 次  s/e of EMB 800mg explained
+plan	皮膚科	patho: no malignancy; recheck EUS 3 months later; CM
+plan	內分泌與代謝	refill Praluent 75mg + BT 36.5 + no change
+plan	心臟血管	DM diet 1500 kcal + Soliqua TIDAC, 自費 + compression stocking
+plan	胸腔	HPV typing: normal / PA film / Pap: normal
+plan	腸胃肝膽	brain CT: no hemorrhage + BI-RADS 2 + F/U 6MWT
+plan	腎臟泌尿	Flixonase HS, 自費 / SLRT -/- / JOMAC intact
+plan	神經	foot X-ray next visit; OP date 1/20; K clear
+plan	精神	ANC 3200, 熱敷, hold Theophylline 5 days
+plan	骨科與復健	Arrange ALP, r-GT; consult nutritionist; C/T C3 today
+plan	風濕免疫	PSA 1.2; 健保不給付 Imodium 2mg; HBV vaccine #3
+plan	眼科	hold Vesicare 5mg 5 days + LOV 12/1 + 避免抓
+plan	耳鼻喉	pending urine ACR  breast: no mass  NP smooth
+plan	婦產	ALP, r-GT 排 1/15 + HA injection x 3 + traction 20 kg
+plan	血液與腫瘤	AST 25 + taper Aldactone 25mg + K 4.2
+plan	感染	DW 58 kg; HPV typing 正常; ILI TA 10mg/ml
+plan	家醫與老年	refill Tretinoin; neck collar; ROM exercise
+plan	兒科與先天	Phalen (-) / increase Canesten cream BID / suction PRN
+plan	通用	轉診回基層  bone density normal  Doppler FHB 正常
+plan	皮膚科	SpO2 98% / hot pack + TENS / 健保不給付 NovoRapid 6U TIDAC
+plan	內分泌與代謝	Tinel (-)  熱敷  on Lasix 40mg 1 cap BIDCC
+plan	心臟血管	健保不給付 Proscar 5mg, vitality test (+), rehab program
+plan	胸腔	UA 5.6  MBD and OPD f/u  續用 Morphine 15mg 1# QD
+plan	腸胃肝膽	sign consent, PDT x1, DC Glucophage 500mg
+plan	腎臟泌尿	Lachman (-)  DC Janumet 50/500  開立診斷書
+plan	神經	ILI + add Spiriva 18mcg tid pc and hs + URR 70%
+plan	精神	keep Lamisil cream HS  IM  病人拒絕
+plan	骨科與復健	慢箋 28天 x 3 + quit smoking advised + Entresto 100mg 1# QD
+plan	風濕免疫	下次抽 liver echo / NRS 2 / LVEF 62%
+plan	眼科	appetite good; N+1; CEA next visit
+plan	耳鼻喉	cervix smooth / GCS E4V5M6 / add Cyproheptadine 4mg 1# QD
+plan	婦產	保濕  shift to Acetaminophen 500mg QD  adnexa free
+plan	血液與腫瘤	hold Toujeo 20U 5 days + 巴氏量表 + Plt 180K
+plan	感染	停用原本保養品, BW 65 kg BH 165 cm, 停 Simponi 50mg
+plan	家醫與老年	TSH 1.8, Madopar 250 tid pc and hs, 無不適
+plan	兒科與先天	Lachman (-); LMP 12/1; s/e of UFUR explained
+plan	通用	refill Codeine, smoking cessation, sclera anicteric
+plan	皮膚科	LN (-) + keep Famotidine 20mg HS + C/D 0.3
+plan	內分泌與代謝	看報告, LA 1% xylocaine 2 ml, DC Olumiant 4mg
+plan	心臟血管	refill MgO 250mg + PP + McMurray (-)
+plan	胸腔	keep BP diary; 停 Multaq; SPK -
+plan	腸胃肝膽	ROM exercise  FMX  increase Fycompa 2mg 1 cap BIDCC
+plan	腎臟泌尿	s/e of Trileptal 300mg explained, PRP x1, ANA (-)
+plan	神經	D/C + N+1 + already did colposcopy
+plan	精神	CXR clear + ACP discussed + refraction: normal
+plan	骨科與復健	AF flat, DC Zoladex 10.8mg, LPR 2U
+plan	風濕免疫	CBC/DC: normal / CO2 laser / NPO after MN
+plan	眼科	sun protection / insight fair / 停 Entresto 100mg
+plan	耳鼻喉	RTC 3M + pending EKG + McMurray (-)
+plan	婦產	PSG 正常  remove stitches  foley Fr16
+plan	血液與腫瘤	Relvar 92/22 1# QD / trigger point injection / NYHA
+plan	感染	CS, taper Calcium carbonate, C/D 0.3
+plan	家醫與老年	punch 4mm  停 Aerius 5mg  UVB 600 mJ
+plan	兒科與先天	debridement, DTR 2+, hold Transamin 250mg 5 days
+plan	通用	下次抽 PVR; FeNO 18; change dressing QD
+plan	皮膚科	IV / HBsAg (-) / shift to Utrogestan 1# QD
+plan	內分泌與代謝	BiPAP  ESR 12  increase Monurol 3g BID
+plan	心臟血管	ROM exercise, DC Burinex 1mg, CA199 12
+plan	胸腔	PD; recheck breast echo 3 months later; mammo BI-RADS 1
+plan	腸胃肝膽	續用 Through 12mg QD  休息  flu shot given
+plan	腎臟泌尿	下次抽 BDI  permit signed  ext 38 under LA
+plan	神經	PVR: normal; ECOG 1; RF (-)
+plan	精神	RTC 3M; TVS 正常; anti-HCV (-)
+plan	骨科與復健	HbA1c 排 1/15  SRK/T 21.5 D  uterus AV normal size
+plan	風濕免疫	increase Zofran 8mg BID; RTC 1 month; no pitting edema
+plan	眼科	FT 4+, 停 Clomid 50mg, 連續處方箋 x3
+plan	耳鼻喉	SPK -  s/e of Calcium carbonate explained  macula flat
+plan	婦產	SMBG 2x/day  續用 Tobradex tid pc and hs  SOB (-)
+plan	血液與腫瘤	electrocautery + hold Actemra 5 days + 轉診回基層
+plan	感染	Na/K/Cl: normal / HS: RHB no murmur / no change
+plan	家醫與老年	affect appropriate, no SI, on Seretide 250 2 puff BID 1 cap BIDCC
+plan	兒科與先天	OD -3.00 OS -2.75  dry needling  TVS 正常
+plan	通用	DC Sporanox 100mg / sun protection / T-score -0.8
+plan	皮膚科	cervix smooth / Folic acid 5mg 1# PO QDAC, 自費 / BW 65 kg BH 165 cm
+plan	內分泌與代謝	LA 1% xylocaine 2 ml, 停 Niferex, ADL independent
+plan	心臟血管	IPL + 停 Neupro patch + certificate for insurance
+plan	胸腔	ECT / hold Urief 4mg 5 days / RF (-)
+plan	腸胃肝膽	ACP discussed; on Lithium 300mg 1 cap BIDCC; WBC 6.8K
+plan	腎臟泌尿	keep Sennoside 1# PO QDAC  cervix smooth  denied SI/HI
+plan	神經	停 Nasonex / rTMS 10 sessions / SLRT -/-
+plan	精神	SE -1.25  increase Ventolin PRN 1 cap BIDCC  foley Fr16
+plan	骨科與復健	tracheostomy tube change; recheck OCT 3 months later; change dressing QD
+plan	風濕免疫	taper Mucosolvan; KOH (-); CC
+plan	眼科	AC deep and clear, 安排 BMD, nose clear
+plan	耳鼻喉	anesthesia consult + high fiber diet + Arrange stool OB
+plan	婦產	HBsAg (-) / taper Forteo / RTC 1 month
+plan	血液與腫瘤	RT 50 Gy; DC Ceficin 100mg; Brunnstrom stage 5
+plan	感染	surgical margin clear, CM, DC Ceficin 100mg
+plan	家醫與老年	C/T C3 today; DC Vytorin; speech relevant
+plan	兒科與先天	taper Vit C + encourage exercise + development milestone ok
+plan	通用	Cr 0.9 eGFR 88  續用 Klaricid 500mg QD  electrocautery
+plan	皮膚科	CXR clear; increase Invega 100mg 1# BID PC; TBI instruction
+plan	內分泌與代謝	Amlodipine 5 mg 1# PO QDAC, 自費 / post & core / PG-SGA
+plan	心臟血管	停 Simponi 50mg + SpO2 98% + HS: RHB no murmur
+plan	胸腔	BI 100, DM diet 1500 kcal, F/U MAST allergy test
+plan	腸胃肝膽	衛教, no new complaint, 下次抽 OCT
+plan	腎臟泌尿	F/U urine cytology / ROM full / NIHSS 2
+plan	神經	smoking cessation  CD  Zofran 8mg TIDAC, 自費
+plan	精神	hold Aerius 5mg 5 days + TM intact + CM
+plan	骨科與復健	fiberoptic laryngoscopy next visit; PPD reading 48 hr later; R/S next week
+plan	風濕免疫	ECOG 1, refill Avodart 0.5mg, ESR 12
+plan	眼科	停 Seroquel 25mg / ANA (-) / ILI TA 10mg/ml
+plan	耳鼻喉	taper Solaxin; avoid scratching; wound care
+plan	婦產	DC Allopurinol 100mg, 衛教飲食及運動, denture delivery
+plan	血液與腫瘤	無不適, SPK -, 下次抽 breast echo
+plan	感染	外籍看護申請 + keep UFUR TIDAC + PT/OT
+plan	家醫與老年	NG change  健保不給付 Trental 400mg  PSA 1.2
+plan	兒科與先天	Na 140, add Ginkgo QD, throat not injected
+plan	通用	taper Hyalgan + SpO2 97% RA + PT 6x
+plan	皮膚科	TED stocking / pending insulin / MMR given
+plan	內分泌與代謝	PSG: normal + sun protection + quadriceps strengthening
+plan	心臟血管	A1c 6.8, Tecentriq HS, 自費, no specific complaint
+plan	胸腔	punch 4mm, OD -3.00 OS -2.75, 健保不給付 Olumiant 4mg
+plan	腸胃肝膽	smoking cessation  安排 LDCT  BCVA 1.0/0.9
+plan	腎臟泌尿	no new complaint  NG change  停 Victoza 1.2mg
+plan	神經	BP 128/76 HR 72  keep Metformin 850mg TIDAC  LN (-)
+plan	精神	RTC 3M, s/e of Tapazole 5mg explained, Kt/V 1.4
+plan	骨科與復健	LVEF 62% / liver MRI: normal / US guide injection
+plan	風濕免疫	add Tramadol 50mg 1# QD, PE, RPR NR
+plan	眼科	port-A insertion + BM exam + s/e of Vit C explained
+plan	耳鼻喉	NYHA + add Tarceva 1# QD + ext warm
+plan	婦產	keep Clarityne TIDAC; PT/OT; TI-RADS 2
+plan	血液與腫瘤	dB HL 25; add NTG 0.6mg SL 1# QD; remove stitches
+plan	感染	健保不給付 Prolia 60mg SC; WBC 6.8K; neck collar
+plan	家醫與老年	IFC + hot pack; PCV 35%; 下次抽 OCT
+plan	兒科與先天	explain retic count report + KPS 80 + NPO after MN
+plan	通用	NS  hold PZA 1500mg 5 days  NIPPV
+plan	皮膚科	HC 42 cm; 下次抽 Na/K/Cl; Tinel (-)
+plan	內分泌與代謝	BI 100; 健保不給付 Valdoxan; BUN 15
+plan	心臟血管	shift to Risperdal 1mg tid pc and hs / BW 65 kg BH 165 cm / scaling #26-#28
+plan	胸腔	NRS 2, MP: 5/5, 安排 CASI
+plan	腸胃肝膽	CRP 0.3 / hold Zocor 20mg 5 days / EMLA
+plan	腎臟泌尿	thyroid echo 正常  PD  ECOG 1
+plan	神經	admit for op, DC Janumet 50/500, KPS 80
+plan	精神	UPT negative, on Zoloft 50mg BID, TI-RADS 2
+plan	骨科與復健	CO2 laser  refill Xiaflex  short leg cast
+plan	風濕免疫	Uformin QD, refer to CV, DRE: smooth, 30 g
+plan	眼科	on Seretide 250 2 puff BID 1 cap BIDCC / dry needling / bracket bonding
+plan	耳鼻喉	PO, UPT negative, on Brintellix 10mg 1# BID PC
+plan	婦產	PPD test, high fiber diet, fiberoptic laryngoscopy next visit
+plan	血液與腫瘤	wrist splint + dB HL 25 + pending free PSA
+plan	感染	SWD, US, TENS / 健保不給付 Artane 2mg / EMLA
+plan	家醫與老年	taper Nesp 40mcg  BMI 23.1  避免抓
+plan	兒科與先天	foley Fr16, on CB strong 1 cap BIDCC, HC 42 cm
+plan	通用	BiPAP / F/C (-) / 安排 GOT/GPT
+plan	皮膚科	續用 Symbicort 160/4.5 tid pc and hs; PTA R 20 L 25 dB; TPI
+plan	內分泌與代謝	Hb 12.8 / 健保不給付 Through 12mg / PWB
+plan	心臟血管	巴氏量表 + refill Acetaminophen 500mg + incentive spirometer
+plan	胸腔	CA153 排 1/15 + PDL x 1 + refer to CV
+plan	腸胃肝膽	Solu-Medrol 1g 1# QD + exam report explained + refer to ENT
+plan	腎臟泌尿	exam report explained; 健保不給付 Ceficin 100mg; R/S next week
+plan	神經	HD 3x/week, keep Metformin 850mg TIDAC, pre-op evaluation
+plan	精神	electrocautery; recheck prolactin 3 months later; vitality test (+)
+plan	骨科與復健	on Xyzal 5mg 1# BID PC + UVB #35 + PTA R 20 L 25 dB
+plan	風濕免疫	keep BP diary / HPV vaccine #1 / check HCV RNA next time
+plan	眼科	OP on 2/3, s/e of Trileptal 300mg explained, AFI 12
+plan	耳鼻喉	DTaP-IPV-Hib #1, GU, shift to Ezetrol 10mg 1# QD
+plan	婦產	macula flat / bracket bonding / PWV 排 1/15
+plan	血液與腫瘤	conj: not pale  Actemra 1# QD  TBI instruction
+plan	感染	KOH (-), check L-spine AP+Lat next time, A1c 6.8
+plan	家醫與老年	下次抽 liver MRI + HBsAg (-) + NB-UVB 20 次
+plan	兒科與先天	Arrange treadmill / PD / RT 30 fx
+plan	通用	short leg cast  hold Diflucan 150mg 5 days  R/S next week
+plan	皮膚科	BM exam, SWD, US, TENS, foot X-ray next visit
+plan	內分泌與代謝	electrocautery + sign consent + shift to Dexilant 60mg 1# QD
+plan	心臟血管	F/U refraction, PT/OT, 保濕
+plan	胸腔	remove stitches / keep Cravit 500mg TIDAC / CP (-)
+plan	腸胃肝膽	ECT, HR 68 regular, hold Imigran 50mg 5 days
+plan	腎臟泌尿	keep Elomet cream TIDAC + FHB 148 + LOV 12/1
+plan	神經	check EKG next time + PE + BP 142/88 mmHg
+plan	精神	MMR given  FEV1 82%  DC Epiduo gel
+plan	骨科與復健	Cyproheptadine 4mg 1# PO QDAC, 自費; quit smoking advised; UPT negative
+plan	風濕免疫	refill Xeloda 1500mg BID  electrocautery  SpO2 98%
+plan	眼科	PWB / home O2 / add Onglyza 5mg QD
+plan	耳鼻喉	denied SI/HI  on Augmentin 1g 1 cap BIDCC  margin free
+plan	婦產	BCVA 1.0/0.9  McMurray (-)  check hsTnI next time
+plan	血液與腫瘤	add Pariet 20mg QD; throat not injected; CPAP 8 cmH2O
+plan	感染	UVB 600 mJ  停 Trajenta 5mg  foley change
+plan	家醫與老年	TPR stable, Nd:YAG laser, increase NaHCO3 600mg 1# BID PC
+plan	兒科與先天	Tdap 0.5ml IM / 轉診回基層 / shift to Utrogestan 1# QD
+plan	通用	Trajenta 5mg tid pc and hs; LMP 12/1; TI-RADS 2
+plan	皮膚科	EMLA, shift to Diamicron MR 60mg tid pc and hs, cryo x1
+plan	內分泌與代謝	taper Vit C + EFW 1200 g + HC 42 cm
+plan	心臟血管	SE -1.25; COVID vaccine booster; add B12 1000mcg IM QD
+plan	胸腔	ILI TA 10mg/ml, pending PFT, G2P1
+plan	腸胃肝膽	DC Tegretol 200mg, BM exam, VAS 3
+plan	腎臟泌尿	CO2 laser, 續用 Stiprox tid pc and hs, refer to ENT
+plan	神經	wound care + chemical peel + 續用 Synvisc 1# QD
+plan	精神	SI joint injection, recheck VNG 3 months later, patho: no malignancy
+plan	骨科與復健	keep Lixiana 60mg 1# PO QDAC; 自量血壓; change dressing QD
+plan	風濕免疫	CD QD; 續用 Curam tid pc and hs; disability certificate
+plan	眼科	SE -1.25 + 看報告 + 50g GCT today
+plan	耳鼻喉	refill Rocaltrol 0.25mcg, BI-RADS 2, family agree
+plan	婦產	RT 50 Gy / IA steroid / 下次抽 6MWT
+plan	血液與腫瘤	下次抽 liver MRI; Cr 0.9 eGFR 88; CS
+plan	感染	neck collar, increase Xamiol BID, vaccination
+plan	家醫與老年	NG care  LN (-)  keep Aczone TIDAC
+plan	兒科與先天	electrocautery  no SI  CXR today
+plan	通用	HPV vaccine #1; PDL x 1; Gaster 20mg TIDAC, 自費
+plan	皮膚科	increase Flixonase 1# BID PC; NYHA; FABER (-)
+plan	內分泌與代謝	macula flat / Sandimmun TIDAC, 自費 / skin intact
+plan	心臟血管	DC Exforge 5/80; EKG: sinus rhythm; CV
+plan	胸腔	keep Atrovent 1# PO QDAC + breast feeding + conj: not pale
+plan	腸胃肝膽	refer to ENT, taper Isordil 10mg, exam report explained
+plan	腎臟泌尿	開立診斷書, 停 KCl, PDT x1
+plan	神經	DNR signed, keep BP diary, 續用 Glucophage 500mg 1# QD
+plan	精神	CP (-) / GOT/GPT 排 1/15 / remove stitches
+plan	骨科與復健	BI 100, 停 Relvar 92/22, short leg cast
+plan	風濕免疫	smoking cessation / NM / keep Motilium 10mg TIDAC
+plan	眼科	permit signed  wrist splint  健保不給付 Urso 100mg
+plan	耳鼻喉	pending CCr  breathing sound clear  thyroid not enlarged
+plan	婦產	ROM full  BW 65 kg BH 165 cm  add Onglyza 5mg QD
+plan	血液與腫瘤	home O2 + explain Schirmer test report + ext 38 under LA
+plan	感染	already did IgG/A/M + low purine diet + foley Fr16
+plan	家醫與老年	健保不給付 D5W 500ml + incentive spirometer + knee brace
+plan	兒科與先天	BW 50th percentile; Shingrix #2; s/e of Sennoside explained
+plan	通用	停 Nasonex, Cr 0.9 eGFR 88, RTC 1 month
+plan	皮膚科	hold Buscopan 10mg 5 days / os closed / anti-HCV (-)
+plan	內分泌與代謝	安排 GBS screen  crown prep 11  adnexa free
+plan	心臟血管	add Xtandi 160mg 1# QD, PE, PCV13 given
+plan	胸腔	hold Takepron 30mg 5 days  electrocautery  BiPAP
+plan	腸胃肝膽	explain anti-HAV IgM report / GA 28+3 / ESWT x 3
+plan	腎臟泌尿	already did PT/aPTT  衛教飲食及運動  chemical peel
+plan	神經	K reading next visit; appetite good; ANC 3200
+plan	精神	TSH 1.8 + add NTG 0.6mg SL 1# QD + pre-op evaluation
+plan	骨科與復健	consult nutritionist; LUTS (-); mammography 排 1/15
+plan	風濕免疫	BUN 15; CRP 0.3; add Bactroban QD
+plan	眼科	fT4 1.1  LN (-)  taper Imuran 50mg
+plan	耳鼻喉	suction PRN; HD 3x/week; add Fycompa 2mg 1# QD
+plan	婦產	ext warm  停 Solu-Medrol 1g  IA steroid
+plan	血液與腫瘤	SLRT -/-; DC Maviret; improved
+plan	感染	AC deep and clear / refill Cymbalta 30mg / consult Psy
+plan	家醫與老年	for refill  BP 142/88 mmHg  s/e of Cravit 500mg explained
+plan	兒科與先天	fundus flat / 安排 LDCT / PPD reading 48 hr later
+plan	通用	PG-SGA + SOB (-) + recheck CXR PA+Lat 3 months later
+plan	皮膚科	DW 58 kg  chest CT: normal  punch 4mm
+plan	內分泌與代謝	port-A flush / Arrange ANA / suture removal
+plan	心臟血管	formula milk 120 ml Q4H; pending urine ACR; OP
+plan	胸腔	PDL x 1  already did TCD  OP on 2/3
+plan	腸胃肝膽	健保不給付 Urso 100mg / ILI / OP
+plan	腎臟泌尿	FT 4+ / 健保不給付 Exelon patch / AF flat
+plan	神經	education done  ALT 22  anti-Ro/La 排 1/15
+plan	精神	FSH/LH/E2 排 1/15, C/T #4, MBD and OPD f/u
+plan	骨科與復健	sleep 7 hr + refill Codeine + MP: 5/5
+plan	風濕免疫	wrist splint / os closed / EKG today
+plan	眼科	TI-RADS 2 / 慢性病連續處方箋 / pending BNP
+plan	耳鼻喉	ALT 22 / PICC care / increase Ventolin PRN 1 cap BIDCC
+plan	婦產	biopsy: benign, O2 2L NC, shift to Tamiflu 75mg tid pc and hs
+plan	血液與腫瘤	安排 TSH/fT4, MMT 4, BP 142/88 mmHg
+plan	感染	休息 + IOL 21.0 D + 安排 urine culture
+plan	家醫與老年	McMurray (-) + Detrusitol 4mg HS, 自費 + cane ambulation
+plan	兒科與先天	Arrange CA199; HBV vaccine #3; BM exam
+plan	通用	C/T C3 today / sign consent / s/e of Medrol 4mg explained
+plan	皮膚科	健保不給付 Minirin 0.1mg / DTaP-IPV-Hib #1 / PDL x 1
+plan	內分泌與代謝	PSA 1.2; 停 Acyclovir 800mg; UF 2.5 L
+plan	心臟血管	Spurling (-) / GA / HbA1c 排 1/15
+plan	胸腔	ERCP 正常  stable  PO
+plan	腸胃肝膽	NRS 2 / shift to B-complex 1# QD / LA 1% xylocaine 2 ml
+plan	腎臟泌尿	ANC 3200; ILI TA 10mg/ml; Gaster 20mg TIDAC, 自費
+plan	神經	SOB (-) + pending cortisol 8AM + AVF thrill (+)
+plan	精神	no pitting edema + CCRT + increase Indocin BID
+plan	骨科與復健	lidocaine 2% 5cc  停 Carvedilol 25mg  慢箋 28天 x 3
+plan	風濕免疫	vitality test (+); MP: 5/5; 健保不給付 Maviret
+plan	眼科	pending cardiac echo; stable; C/T C3 today
+plan	耳鼻喉	G-CSF x3 + NP smooth + s/e of Diphenidol explained
+plan	婦產	hold Cytotec 5 days; electrocautery; wig subsidy
+plan	血液與腫瘤	PT/OT + EKG: sinus rhythm + L-spine AP+Lat today
+plan	感染	McMurray (-) / U/A next visit / admission on Monday
+plan	家醫與老年	RPR NR; taper Humalog 8U; insight fair
+plan	兒科與先天	Dupixent 300mg Q2W HS, 自費 + OP + anti-HCV (-)
+plan	通用	s/e of Sevikar 5/20 explained / PND (-) / bracket bonding
+plan	皮膚科	CD / BCG done / IOP today
+plan	內分泌與代謝	WBC 6.8K; VA OD 0.8 OS 1.0; 下次抽 blood smear
+plan	心臟血管	CL 3.5 cm  DC Bokey 100mg  CO2 laser
+plan	胸腔	rTMS 10 sessions; already did CPT; ESWT x 3
+plan	腸胃肝膽	PCV13 given  smoking cessation  Fe/TIBC today
+plan	腎臟泌尿	ESWT x 3 + Arrange ALP, r-GT + PND (-)
+plan	神經	no SI  on Berotec BID  chest PT
+plan	精神	Hb 12.8  increase Canaglu 100mg BID  MP: 5/5
+plan	骨科與復健	DC + 下次抽 CMV IgM + RPR NR
+plan	風濕免疫	安排 VNG; PPD test; uterus AV normal size
+plan	眼科	FT 4+, 健保不給付 Foliromin, BS: clear
+plan	耳鼻喉	IA steroid / nose clear / 下次抽 C3/C4
+plan	婦產	cane ambulation / 健保不給付 Exforge 5/80 / HD QW135
+plan	血液與腫瘤	vitality test (+) + BiPAP + shift to Ryzodeg 1# QD
+plan	感染	IL TA 0.3 ml / 續用 Losec 20mg tid pc and hs / 轉眼科
+plan	家醫與老年	O2 2L NC, refill Lexotan 3mg, IL TA 0.3 ml
+plan	兒科與先天	NIPPV  PCV 35%  refill Viread 300mg
+plan	通用	PET  ACP discussed  refill Rocaltrol 0.25mcg
+plan	皮膚科	increase NTG 0.6mg SL 1 cap BIDCC / 無不適 / PCV 35%
+plan	內分泌與代謝	keep Lantus 12U HS TIDAC, BW 50th percentile, PDL x 1
+plan	心臟血管	NIPPV / rTMS 10 sessions / recheck urine culture 3 months later
+plan	胸腔	慢箋 28天 x 3 / R/S next week / check GH/IGF-1 next time
+plan	腸胃肝膽	s/e of Epclusa explained; SE -1.25; chest PT
+plan	腎臟泌尿	add Isoptin 240mg QD, consult Psy, IL TA 0.3 ml
+plan	神經	洗澡水溫不要太高, add AKuriT-4 1# QD, MM
+plan	精神	s/e of Aldactone 25mg explained / sign consent / AFP 3
+plan	骨科與復健	停 Seroquel 25mg; foley Fr16; SI joint injection
+plan	風濕免疫	trigger point injection / Zantac 150mg 1# QD / TED stocking
+plan	眼科	DTR 2+, 洗澡水溫不要太高, increase Canaglu 100mg BID
+plan	耳鼻喉	change dressing QD  DC Nexium 40mg  慢箋 28天 x 3
+plan	婦產	Cafergot 1# PO QDAC, 自費  trigger point injection  post & core
+plan	血液與腫瘤	already did C-spine X-ray; P2 C/S x1; full term, NSD
+plan	感染	FWB / LPR 2U / Cr, eGFR: normal
+plan	家醫與老年	EF 65%  F/U carotid duplex  lens clear
+plan	兒科與先天	change dressing QD; SpO2 97% RA; 健保不給付 Nexavar
+plan	通用	post & core; LOV 12/1; Renvela 800mg 1# PO QDAC, 自費
+plan	皮膚科	fundus flat / BCVA 1.0/0.9 / HbA1c 排 1/15
+plan	內分泌與代謝	BMI 23.1  shift to Diovan 80mg tid pc and hs  AC
+plan	心臟血管	on Praluent 75mg 1# BID PC + Hb 12.8 + social worker
+plan	胸腔	check FAG next time + 轉眼科 + BP 142/88 mmHg
+plan	腸胃肝膽	T-score -0.8  Arrange TSH/fT4  no SI
+plan	腎臟泌尿	pending free PSA  PA film  CD QD
+plan	神經	BW film + on Concor 1.25mg 1# BID PC + trach care
+plan	精神	bone density normal / taper Burn cream / quadriceps strengthening
+plan	骨科與復健	scaling #26-#28 / margin free / keep Sinphar urea cream HS
+plan	風濕免疫	CR filling 36 DO; hold Nasonex 5 days; mammo BI-RADS 1
+plan	眼科	traction 20 kg / 停 Clomid 50mg / patient refused
+plan	耳鼻喉	patho pending / 健保不給付 Tegretol 200mg / RT 30 fx
+plan	婦產	VA OD 0.8 OS 1.0, taper Cefadroxil, LOC (-)
+plan	血液與腫瘤	consult nutritionist + Efient 10mg TIDAC, 自費 + HS: RHB no murmur
+plan	感染	education done + 健保不給付 Imodium 2mg + PA film
+plan	家醫與老年	T-score -0.8 / Xanthium 200mg HS, 自費 / BW film
+plan	兒科與先天	DC Panadol  IFC + hot pack  A1c 6.8
+plan	通用	patient refused, explain FPG report, 看報告
+plan	皮膚科	smoking cessation / insight fair / recheck NT-proBNP 3 months later
+plan	內分泌與代謝	wet dressing QID  check HBsAg/anti-HBs next time  CS
+plan	心臟血管	BW 50th percentile + breathing sound clear + 健保不給付 MTX 15mg QW
+plan	胸腔	thyroid echo 正常; lost f/u 6 months; SPK -
+plan	腸胃肝膽	Xanax 0.5mg 1# QD  Tdap 0.5ml IM  HA injection x 3
+plan	腎臟泌尿	on Aspirin 100mg 1 cap BIDCC + no SI + CD BID with N/S
+plan	神經	port-A insertion; F/U core biopsy; ST
+plan	精神	on Olmetec 20mg 1 cap BIDCC + suction PRN + BS: clear
+plan	骨科與復健	RCT 46 finished  DC Curam  K 4.2
+plan	風濕免疫	ROM full / keep Paxlovid 1# PO QDAC / macula flat
+plan	眼科	K 4.2 / hold Cellcept 500mg 5 days / medical certificate x1
+plan	耳鼻喉	no new complaint, s/e of Crestor 10mg explained, TA 40mg IA
+plan	婦產	LOC (-) / NB-UVB 20 次 / F/U Na/K/Cl
+plan	血液與腫瘤	lens clear / IFC + hot pack / taper Rytmonorm 150mg
+plan	感染	s/e of Methotrexate 2.5mg explained  breast: no mass  BS normoactive
+plan	家醫與老年	throat not injected; refer to GS; refill Avodart 0.5mg
+plan	兒科與先天	refill Baclofen 5mg  FT 4+  TG 120
+signs	通用	lens OU clear
+signs	皮膚科	pupil 3/3 +/+
+signs	內分泌與代謝	EOM full
+signs	心臟血管	no RAPD
+signs	胸腔	light reflex +/+
+signs	腸胃肝膽	gait steady
+signs	腎臟泌尿	Romberg (-)
+signs	神經	FNF ok
+signs	精神	no nystagmus
+signs	骨科與復健	no dysmetria
+signs	風濕免疫	sensory intact
+signs	眼科	CN intact
+signs	耳鼻喉	Babinski -/-
+signs	婦產	tone normal
+signs	血液與腫瘤	no tremor
+signs	感染	no rigidity
+signs	家醫與老年	JOB x2
+signs	兒科與先天	MCP/PIP no swelling
+signs	通用	TJC 0 SJC 0
+signs	皮膚科	DAS28 2.1
+signs	內分泌與代謝	PASI 2.4
+signs	心臟血管	BSA 3%
+signs	胸腔	EASI 1.2
+signs	腸胃肝膽	DLQI 4
+signs	腎臟泌尿	IGA 1
+signs	神經	SCORAD 12
+signs	精神	SLEDAI 0
+signs	骨科與復健	BASDAI 1.2
+signs	風濕免疫	HAQ 0.25
+signs	眼科	IPSS 6 QoL 2
+signs	耳鼻喉	Qmax 18
+signs	婦產	PVR 20 ml
+signs	血液與腫瘤	prostate 28 g
+signs	感染	OABSS 2
+signs	家醫與老年	IIEF 22
+signs	兒科與先天	ACT 24
+signs	通用	CAT 6
+signs	皮膚科	mMRC 1
+signs	內分泌與代謝	BODE 1
+signs	心臟血管	CHA2DS2-VASc 2
+signs	胸腔	HAS-BLED 1
+signs	腸胃肝膽	TIMI 3
+signs	腎臟泌尿	Rutherford 0
+signs	神經	Child-Pugh A
+signs	精神	MELD 7
+signs	骨科與復健	FIB-4 1.1
+signs	風濕免疫	CAP 210
+signs	眼科	LSM 5.2 kPa
+signs	耳鼻喉	LVIDd 48
+signs	婦產	IVS 10
+signs	血液與腫瘤	E/A 0.8
+signs	感染	LA 36 mm
+signs	家醫與老年	LAD patent
+signs	兒科與先天	RCA patent
+signs	通用	stent patent
+signs	皮膚科	no ISR
+signs	內分泌與代謝	D1 patent
+signs	心臟血管	OM patent
+signs	胸腔	QTc 420
+signs	腸胃肝膽	PR 160
+signs	腎臟泌尿	QRS 90
+signs	神經	LBP (-)
+signs	精神	AP view
+signs	骨科與復健	PA view
+signs	風濕免疫	lat view
+signs	眼科	flexion 120, extension 0
+signs	耳鼻喉	Cobb 8
+signs	婦產	HKA 178
+signs	血液與腫瘤	wound clean and dry
+signs	感染	wound healing well
+signs	家醫與老年	stitches intact
+signs	兒科與先天	no discharge
+signs	通用	no oozing
+signs	皮膚科	no hematoma
+signs	內分泌與代謝	drain 10 ml/day
+signs	心臟血管	JP drain 5 ml
+signs	胸腔	POD 7
+signs	腸胃肝膽	POD#14
+signs	腎臟泌尿	PPD 3
+signs	神經	PP 6 weeks
+signs	精神	lochia scanty
+signs	骨科與復健	breast soft
+signs	風濕免疫	cervix os 2 cm
+signs	眼科	Bishop 6
+signs	耳鼻喉	EFM reactive
+signs	婦產	UC (-)
+signs	血液與腫瘤	MVP 5 cm
+signs	感染	BPD 78 mm
+signs	家醫與老年	AC 290 mm
+signs	兒科與先天	FL 58 mm
+signs	通用	HC 290 mm
+signs	皮膚科	FM (+)
+signs	內分泌與代謝	CRL 25 mm
+signs	心臟血管	GS 20 mm
+signs	胸腔	YS (+)
+signs	腸胃肝膽	EM 6 mm
+signs	腎臟泌尿	R't ovary 25x18 mm
+signs	神經	RO 2.5 cm
+signs	精神	LO 2.2 cm
+signs	骨科與復健	RF 12 mm
+signs	風濕免疫	follicle 18 mm
+signs	眼科	IUD in situ
+signs	耳鼻喉	AMH 2.1
+signs	婦產	FSH 6 LH 5 E2 40
+signs	血液與腫瘤	P4 12
+signs	感染	PRL 15
+signs	家醫與老年	DHEAS 200
+signs	兒科與先天	SHBG 45
+signs	通用	17-OHP 0.8
+signs	皮膚科	RTC 1 month
+signs	內分泌與代謝	RTC 3M
+signs	心臟血管	OPD f/u 2 wks
+signs	胸腔	連續處方箋 x3
+signs	腸胃肝膽	慢箋 28天 x 3
+signs	腎臟泌尿	refill x 3
+signs	神經	DM diet 1500 kcal
+signs	精神	SMBG 2x/day
+signs	骨科與復健	PT 6x
+signs	風濕免疫	traction 20 kg
+signs	眼科	ESWT x 3
+signs	耳鼻喉	NWB x 6 wks
+signs	婦產	OP date 1/20
+signs	血液與腫瘤	OP on 2/3
+signs	感染	medical certificate x1
+signs	家醫與老年	lost f/u 6 months
+signs	兒科與先天	PPD reading 48 hr later
+signs	通用	PCV13 given
+signs	皮膚科	Shingrix #2
+signs	內分泌與代謝	HPV vaccine #1
+signs	心臟血管	HBV vaccine #3
+signs	胸腔	Tdap 0.5ml IM
+signs	腸胃肝膽	NIHSS 2
+signs	腎臟泌尿	GCS E4V5M6
+signs	神經	ECOG 1
+signs	精神	KPS 80
+signs	骨科與復健	mRS 1
+signs	風濕免疫	VAS 3
+signs	眼科	NRS 2
+signs	耳鼻喉	BI 100
+signs	婦產	Brunnstrom stage 5
+signs	血液與腫瘤	MP: 5/5
+signs	感染	MMT 4
+signs	家醫與老年	DTR 2+
+signs	兒科與先天	BP 128/76 HR 72
+signs	通用	BP 142/88 mmHg
+signs	皮膚科	BT 36.5
+signs	內分泌與代謝	SpO2 98%
+signs	心臟血管	SpO2 97% RA
+signs	胸腔	BW 65 kg BH 165 cm
+signs	腸胃肝膽	BMI 23.1
+signs	腎臟泌尿	WC 88 cm
+signs	神經	HR 68 regular
+signs	精神	RR 18
+signs	骨科與復健	I/O 1500/1800
+signs	風濕免疫	UF 2.5 L
+signs	眼科	DW 58 kg
+signs	耳鼻喉	Kt/V 1.4
+signs	婦產	HD QW135
+signs	血液與腫瘤	HD 3x/week
+signs	感染	URR 70%
+signs	家醫與老年	tonsil 1+
+signs	兒科與先天	DRE: smooth, 30 g
+signs	通用	FHB 148
+signs	皮膚科	FH 28 cm
+signs	內分泌與代謝	EFW 1200 g
+signs	心臟血管	GA 28+3
+signs	胸腔	AFI 12
+signs	腸胃肝膽	CL 3.5 cm
+signs	腎臟泌尿	EM 8 mm
+signs	神經	LMP 12/1
+signs	精神	G2P1
+signs	骨科與復健	P2 C/S x1
+signs	風濕免疫	VA OD 0.8 OS 1.0
+signs	眼科	BCVA 1.0/0.9
+signs	耳鼻喉	IOP 14/15
+signs	婦產	IOP R 16 L 17
+signs	血液與腫瘤	C/D 0.3
+signs	感染	PTA R 20 L 25 dB
+signs	家醫與老年	dB HL 25
+signs	兒科與先天	OD -3.00 OS -2.75
+signs	通用	SE -1.25
+signs	皮膚科	AXL 24.5 mm
+signs	內分泌與代謝	SRK/T 21.5 D
+signs	心臟血管	IOL 21.0 D
+signs	胸腔	PCV 35%
+signs	腸胃肝膽	Hb 12.8
+signs	腎臟泌尿	Hb 13.2 MCV 89 Plt 220K
+signs	神經	WBC 6.8K
+signs	精神	ANC 3200
+signs	骨科與復健	Plt 180K
+signs	風濕免疫	INR 2.3
+signs	眼科	INR 1.02
+signs	耳鼻喉	Cr 0.9 eGFR 88
+signs	婦產	BUN 15
+signs	血液與腫瘤	K 4.2
+signs	感染	Na 140
+signs	家醫與老年	Ca 9.2
+signs	兒科與先天	A1c 6.8
+signs	通用	HbA1c 7.2%
+signs	皮膚科	LDL 98
+signs	內分泌與代謝	TG 120
+signs	心臟血管	UA 5.6
+signs	胸腔	ALT 22
+signs	腸胃肝膽	AST 25
+signs	腎臟泌尿	TSH 1.8
+signs	神經	fT4 1.1
+signs	精神	CRP 0.3
+signs	骨科與復健	ESR 12
+signs	風濕免疫	PSA 1.2
+signs	眼科	CEA 2.1
+signs	耳鼻喉	AFP 3
+signs	婦產	CA199 12
+signs	血液與腫瘤	LVEF 62%
+signs	感染	EF 65%
+signs	家醫與老年	FEV1 82%
+signs	兒科與先天	FeNO 18
+signs	通用	DLCO 78%
+signs	皮膚科	T-score -0.8
+signs	內分泌與代謝	ABI 1.05/1.08
+signs	心臟血管	mammo BI-RADS 1
+signs	胸腔	BI-RADS 2
+signs	腸胃肝膽	LI-RADS 1
+signs	腎臟泌尿	TI-RADS 2
+signs	神經	MMSE 29
+signs	精神	CDR 0
+signs	骨科與復健	sleep 7 hr
+signs	風濕免疫	DTaP-IPV-Hib #1
+signs	眼科	BW 50th percentile
+signs	耳鼻喉	HC 42 cm
+signs	婦產	formula milk 120 ml Q4H
+signs	血液與腫瘤	GA 39 wk BBW 3200 g
+signs	感染	scaling #26-#28
+signs	家醫與老年	CR filling 36 DO
+signs	兒科與先天	RCT 46 finished
+signs	通用	crown prep 11
+signs	皮膚科	ext 38 under LA
+signs	內分泌與代謝	cryo x1
+signs	心臟血管	LN2 x 3 cycles
+signs	胸腔	UVB 600 mJ
+signs	腸胃肝膽	NB-UVB 20 次
+signs	腎臟泌尿	UVB #35
+signs	神經	PDT x1
+signs	精神	ILI TA 10mg/ml
+signs	骨科與復健	IL TA 0.3 ml
+signs	風濕免疫	punch 4mm
+signs	眼科	CO2 laser
+signs	耳鼻喉	PDL x 1
+signs	婦產	LA 1% xylocaine 2 ml
+signs	血液與腫瘤	lidocaine 2% 5cc
+signs	感染	ST 0.05% bid
+signs	家醫與老年	FT 4+
+signs	兒科與先天	TA 40mg IA
+signs	通用	PRP x1
+signs	皮膚科	HA injection x 3
+signs	內分泌與代謝	foley Fr16
+signs	心臟血管	O2 2L NC
+signs	胸腔	CPAP 8 cmH2O
+signs	腸胃肝膽	home O2
+signs	腎臟泌尿	C/T C3 today
+signs	神經	C/T #4
+signs	精神	RT 30 fx
+signs	骨科與復健	RT 50 Gy
+signs	風濕免疫	G-CSF x3
+signs	眼科	BT 2U PRBC
+signs	耳鼻喉	PLT 1U
+signs	婦產	LPR 2U
+signs	血液與腫瘤	phlebotomy 250 ml
+signs	感染	rTMS 10 sessions
+signs	家醫與老年	CAPD 4 exchanges
+signs	兒科與先天	LOV 12/1
+signs	通用	N+1

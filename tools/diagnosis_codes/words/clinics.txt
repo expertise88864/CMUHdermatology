@@ -91,14 +91,14 @@ N97.2: uterine factor infertility
 N97.9: 續發性不孕、secondary infertility、unexplained infertility
 N98.1: OHSS、ovarian hyperstimulation
 N99.3: vault prolapse
-O00.109: 輸卵管外孕、ectopic pregnancy, tubal
-O00.90: 異位妊娠
+O00.109: 輸卵管外孕、ectopic pregnancy, tubal、輸卵管懷孕
+O00.90: 異位妊娠、宮外孕
 O01.9: molar pregnancy
-O02.0: 空包蛋、萎縮卵、anembryonic pregnancy
-O02.1: 稽留流產、胚胎萎縮、missed miscarriage
+O02.0: 空包蛋、萎縮卵、anembryonic pregnancy、empty sac
+O02.1: 稽留流產、胚胎萎縮、missed miscarriage、early fetal demise、missed AB、胎兒無心跳
 O02.1 O03.9: miscarriage
 O03.4: 不完全流產、incomplete miscarriage
-O03.9: 完全性流產、complete miscarriage
+O03.9: 完全性流產、complete miscarriage、miscarriage
 O08.0: septic abortion after ectopic
 O09.219: h/o preterm labor、h/o preterm birth、hx of preterm labor、hx of preterm birth、prior preterm birth、previous preterm birth、hx of preterm delivery、history of preterm labor、history of preterm birth、previous preterm delivery、history of preterm delivery
 O09.40: grand multipara、grand multiparity、grand multigravida
@@ -113,16 +113,16 @@ O10.919: 妊娠合併慢性高血壓、pre-existing hypertension in pregnancy
 O11.9: superimposed preeclampsia、preeclampsia superimposed on chronic hypertension、chronic hypertension with superimposed preeclampsia
 O13.5: 產後高血壓、postpartum hypertension
 O13.9: 妊娠誘發性高血壓
-O14.00: 輕度子癲前症、mild preeclampsia、preeclampsia without severe features
+O14.00: 輕度子癲前症、mild preeclampsia、preeclampsia without severe features、preeclampsia without severe features
 O14.10: 重度子癲前症、嚴重子癲前症、preeclampsia with severe features
 O14.95: 產後子癲前症、postpartum preeclampsia
 O16.9: HTN in pregnancy、hypertension in pregnancy、pregnancy with hypertension、hypertension during pregnancy
-O20.0: 脅迫性流產、threaten abortion、threatening abortion
+O20.0: 脅迫性流產、threaten abortion、threatening abortion、threatened AB
 O20.9: 懷孕初期出血、妊娠早期出血、early pregnancy bleeding、first trimester bleeding、bleeding in early pregnancy
 O21.0: hyperemesis
 O21.9: 害喜、morning sickness、vomiting in pregnancy
-O23.40: 妊娠泌尿道感染、妊娠合併泌尿道感染
-O24.419: 妊娠期糖尿病
+O23.40: 妊娠泌尿道感染、妊娠合併泌尿道感染、懷孕泌尿道感染
+O24.419: 妊娠期糖尿病、妊娠糖尿、孕期糖尿病
 O24.919: DM in pregnancy、pregnancy with DM、diabetes in pregnancy、pregnancy with diabetes、DM complicating pregnancy
 O26.619: 妊娠膽汁滯留
 O26.879: 子宮頸短、子宮頸過短、子宮頸變短、short cervix、shortened cervix、short cervical length
@@ -132,34 +132,34 @@ O28.3: abnormal prenatal ultrasound、abnormal ultrasound finding on antenatal s
 O28.5: abnormal NIPT、NIPT positive、high risk NIPT
 O30.009: 雙胞胎、雙胎妊娠、twin IUP、twin gestation
 O30.019: MCMA twin pregnancy
-O30.039: MD twin、MCDA twin、單絨毛膜雙羊膜雙胞胎、mono-di twins、monochorionic diamniotic twin
-O30.049: DD twin、DCDA twin、雙絨毛膜雙羊膜雙胞胎、di-di twins、dichorionic diamniotic twin
+O30.039: MD twin、MCDA twin、單絨毛膜雙羊膜雙胞胎、mono-di twins、monochorionic diamniotic twin、monochorionic diamniotic twin
+O30.049: DD twin、DCDA twin、雙絨毛膜雙羊膜雙胞胎、di-di twins、dichorionic diamniotic twin、twin pregnancy DCDA
 O30.109: 三胞胎
-O32.1XX0: 臀位、臀產式、frank breech、complete breech、fetal breech presentation
+O32.1XX0: 臀位、臀產式、frank breech、complete breech、fetal breech presentation、breech
 O32.2XX0: 橫位、oblique lie
 O32.9XX0: 胎位不正、malpresentation
 O34.219: 前剖腹產、前胎剖腹產、前次剖腹產、prior c/s、repeat c/s、previous c/s、previous cesarean、prior cesarean section、repeat cesarean section、history of cesarean section、previous low transverse c/s
 O34.30: 子宮頸無力、子宮頸閉鎖不全、incompetent cervix、cervical incompetence、cervical insufficiency
-O36.4XX0: FDIU、胎死腹中、fetal death in utero、intrauterine fetal death、intrauterine fetal demise
-O36.5990: 胎兒生長遲滯、胎兒生長受限、fetal SGA、SGA fetus、small for gestational age fetus
+O36.4XX0: FDIU、胎死腹中、fetal death in utero、intrauterine fetal death、intrauterine fetal demise、fetal demise
+O36.5990: 胎兒生長遲滯、胎兒生長受限、fetal SGA、SGA fetus、small for gestational age fetus、胎兒生長遲滯
 O36.60X0: 巨嬰、胎兒過大、巨大胎兒、LGA fetus、macrosomia、suspected macrosomia、large for gestational age fetus
 O36.80X0: uncertain viability、inconclusive fetal viability、pregnancy with uncertain fetal viability
 O36.8190: 胎動減少、less fetal movement、reduced fetal movement、decrease fetal movement、decreased fetal movement
 O36.8390: 胎兒窘迫、NRFHT、胎心音異常、fetal distress、fetal arrhythmia、nonreassuring FHR、fetal bradycardia、fetal tachycardia、non-reassuring FHR、non-reassuring fetal heart rate
 O40.9XX0: hydramnios
 O42.90: 提早破水、early rupture of membranes、prelabor rupture of membranes
-O42.919: 早產早期破水、preterm PROM、preterm premature rupture of membranes
-O43.219: 植入性胎盤
+O42.919: 早產早期破水、preterm PROM、preterm premature rupture of membranes、preterm prelabor rupture of membranes
+O43.219: 植入性胎盤、placenta accreta spectrum、胎盤植入
 O44.00: 完全性前置胎盤、placenta previa totalis
 O44.20: 部分性前置胎盤、邊緣性前置胎盤、placenta previa partialis
-O44.40: 低位胎盤、胎盤低位、低置胎盤、low lying placenta
+O44.40: 低位胎盤、胎盤低位、低置胎盤、low lying placenta、low-lying placenta、低位性前置胎盤
 O45.90: 胎盤剝離
 O46.90: antepartum bleeding
 O47.9: 假性宮縮
-O48.0: postdates、postterm pregnancy、postdate pregnancy、post-date pregnancy
+O48.0: postdates、postterm pregnancy、postdate pregnancy、post-date pregnancy、postdate、過期妊娠
 O48.0 O48.1: 過期妊娠、逾期妊娠
 O60.00: 早期陣痛、早期宮縮、先兆性早產、premature labor、threatened preterm labor、preterm uterine contraction
-O72.1: PPH、產後出血、產後大出血
+O72.1: PPH、產後出血、產後大出血、post-partum haemorrhage
 O72.1 O46.90: 產科出血
 O72.2: delayed PPH、secondary PPH、late postpartum hemorrhage、secondary postpartum hemorrhage
 O73.1: retained placental fragments、retained products of conception, postpartum
@@ -227,6 +227,28 @@ Z36.86: cervical length screening
 Z39.1: 哺乳諮詢、母乳諮詢、泌乳諮詢、lactating mother、lactation counseling、lactation consultation、breastfeeding counseling、breast feeding consultation
 Z39.2: 產後檢查、產後回診、產後追蹤、postpartum f/u、postpartum exam、postpartum care、post-partum f/u、postpartum check、postpartum visit、post partum check、post-partum visit、normal postpartum、postpartum checkup、postpartum check up、postpartum follow-up、post partum follow up、postpartum examination
 Z78.0: 停經後、已停經、postmenopausal、natural menopause、postmenopausal state
+D25.9: 肌瘤
+O42.90 O42.919 O42.92: 早破水
+O47.00 O60.00: preterm uterine contractions
+O60.00 O47.00: threatened preterm labor、早產徵兆
+O24.319: pregestational DM
+O26.849: size-date discrepancy
+O34.10: 懷孕合併子宮肌瘤
+O41.1090: intraamniotic infection
+O41.1290: 絨毛膜羊膜炎
+O43.029: twin-to-twin transfusion syndrome、雙胞胎輸血症候群
+O43.199: marginal cord insertion
+O24.414 O24.415: GDM A2
+O33.9 O65.4: cephalopelvic disproportion、胎頭骨盆不對稱
+O72.1 O62.2: uterine atony、子宮收縮不良
+O73.1 O72.2 O03.4: retained products of conception
+O92.79 N64.59: 石頭奶
+O00.80: cesarean scar ectopic pregnancy、cesarean scar pregnancy、剖腹產疤痕外孕、剖腹產疤痕懷孕
+O15.9: 子癲症
+O20.8: subchorionic hematoma、絨毛膜下血腫
+O24.414: insulin-requiring gestational diabetes
+O66.0: 肩難產
+O26.86: 妊娠搔癢性蕁麻疹樣丘疹
 # 兒科與先天
 A02.0: 沙門氏桿菌腸炎、salmonella enterocolitis
 A04.9: 細菌性腸炎、細菌性腸胃炎、bacterial enterocolitis、bacterial gastroenteritis
@@ -588,3 +610,9 @@ Z93.59: s/p cystostomy、cystostomy status、suprapubic cystostomy status
 Z93.6: s/p PCN、urostomy status、s/p ileal conduit、nephrostomy status、ileal conduit status
 Z94.0: renal transplant
 Z96.0: DJ in situ、DJ stent in situ、ureteral stent in situ、presence of ureteral stent
+# 眼科
+H02.889: 瞼板腺功能不良
+# 內分泌與代謝
+R73.01: IFG
+# 神經
+Q28.2: AVM

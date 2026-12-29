@@ -38,7 +38,7 @@ D11.9 pleomorphic adenoma; Warthin's tumor; Warthin tumor
 D14.0 inverted papilloma of nose; sinonasal inverted papilloma; inverted papilloma; nasal papilloma; 反轉性乳突瘤; 鼻腔乳突瘤
 D14.1 laryngeal papilloma; recurrent respiratory papillomatosis; laryngeal papillomatosis; 喉乳突瘤; 喉乳頭狀瘤; 喉部乳突瘤
 D16.4 ameloblastoma of maxilla; maxilla ameloblastoma; osteoma of maxilla
-D16.5 mandible ameloblastoma; mandibular ameloblastoma; compound odontoma; complex odontoma; osteoma of mandible; keratocystic odontogenic tumor; 齒瘤; 造釉母細胞瘤; 牙瘤
+D16.5 mandible ameloblastoma; mandibular ameloblastoma; compound odontoma; complex odontoma; osteoma of mandible; 齒瘤; 造釉母細胞瘤; 牙瘤
 D31.00 結膜痣
 D31.30 choroidal nevus; 脈絡膜痣
 D33.3 前庭神經鞘瘤
@@ -80,7 +80,7 @@ H10.45 atopic keratoconjunctivitis; perennial allergic conjunctivitis; 常年性
 H11.009 pterygia; 翼狀胬肉; 翼狀膜; 翼狀贅肉
 H11.069 復發性翼狀胬肉; 復發翼狀贅片; 復發性翼狀贅片
 H11.129 conjunctival lithiasis; conjunctival stone; conjunctival stones; 結膜結石; 眼結石; conjunctival concretion; conjunctival concretions
-H11.159 pingueculitis; 瞼裂斑炎; 結膜黃斑; 瞼裂斑
+H11.159 結膜黃斑; 瞼裂斑
 H11.30 subconj hemorrhage; subconjunctival bleeding
 H11.429 conjunctival edema; chemosis; 結膜水腫
 H11.449 conjunctival cyst; 結膜囊腫
@@ -116,7 +116,7 @@ H20.029 recurrent acute anterior uveitis; recurrent anterior uveitis; 復發性�
 H20.059 前房蓄膿
 H20.10 granulomatous anterior uveitis; 慢性前葡萄膜炎; 慢性葡萄膜炎; 慢性虹膜炎; chronic anterior uveitis; 慢性虹彩炎
 H20.819 Fuchs uveitis
-H20.829 Vogt-Koyanagi-Harada syndrome; Harada disease; 原田氏病; Vogt-Koyanagi-Harada disease; 原田氏症
+H20.829 Vogt-Koyanagi-Harada syndrome; Vogt-Koyanagi-Harada disease; 原田氏症
 H20.9 色素膜炎
 H21.00 前房積血
 H21.1X9 iris neovascularization; 虹膜新生血管; 虹膜紅變
@@ -125,7 +125,7 @@ H21.549 posterior synechiae; posterior synechia; 虹膜後沾黏
 H25.019 age-related cortical cataract; cortical cataract; 皮質型白內障; 老年性皮質性白內障; 皮質性白內障
 H25.039 anterior subcapsular cataract; ASC cataract; anterior subcapsular opacity; 前囊下白內障
 H25.049 posterior subcapsular cataract; PSC cataract; posterior subcapsular opacity; posterior subcapsular age-related cataract; 後囊下混濁; 後囊性白內障; 後囊下型白內障; 後極白內障; 後囊下白內障
-H25.099 mature senile cataract; total cataract; white cataract; mature cataract; immature senile cataract; 成熟期白內障; 初發性白內障; 早期老年性白內障; 成熟白內障
+H25.099 immature senile cataract; 初發性白內障; 早期老年性白內障
 H25.10 nuclear sclerotic cataract; nuclear sclerosis; NS cataract; 核硬化性白內障; 核質性白內障; 老年性核性白內障; 老年核性白內障; 核型白內障; nuclear cataract; 核性白內障
 H25.20 過熟期白內障; 過熟白內障
 H25.819 combined forms of age-related cataract; mixed type cataract; combined type cataract; 混合型老年性白內障; 混合性白內障; mixed cataract; combined cataract; mixed type senile cataract; 混合型白內障
@@ -250,7 +250,7 @@ H60.40 external ear canal cholesteatoma; EAC cholesteatoma; keratosis obturans
 H60.509 急性外耳炎; 急性外耳道炎
 H60.90 外耳道炎
 H61.009 perichondritis of external ear; auricular perichondritis; 耳軟骨炎; 耳廓軟骨膜炎; 耳殼軟骨膜炎
-H61.129 hematoma of pinna; othematoma; cauliflower ear; 耳廓血腫; 耳血腫; 耳殼血腫
+H61.129 hematoma of pinna; othematoma; 耳廓血腫; 耳血腫; 耳殼血腫
 H61.20 earwax impaction; ear wax impaction; 耵聹; 耵聹栓塞
 H61.309 EAC stenosis; ear canal stenosis; external auditory canal stenosis; 外耳道狹窄
 H61.819 exostosis of external auditory canal; 外耳道骨瘤; 外耳道外生骨疣
@@ -283,7 +283,7 @@ H74.09 鼓膜硬化; 耳膜硬化
 H74.19 沾黏性中耳炎; 粘連性中耳炎; adhesive OM
 H81.09 梅尼爾症; 內淋巴水腫; 梅尼爾病
 H81.10 benign positional vertigo; positional vertigo; canalithiasis; 良性陣發性位置性眩暈; 良性陣發性頭位眩暈; 良性姿勢性眩暈; 耳石症
-H81.399 other peripheral vertigo; peripheral vestibulopathy; vestibulopathy; acute peripheral vestibulopathy; 周邊性眩暈; 末梢性眩暈; 周邊型眩暈
+H81.399 other peripheral vertigo; peripheral vestibulopathy; vestibulopathy; 周邊性眩暈; 末梢性眩暈; 周邊型眩暈
 H81.90 vestibular disorder; vestibular hypofunction; 前庭功能障礙; 前庭功能異常
 H83.09 內耳炎
 H83.3X9 noise induced hearing loss; noise-induced hearing loss; acoustic trauma; 噪音性聽力損失; 噪音性聽損; 噪音性聽障; 噪音引起的聽力損失; 噪音型聽力損失; 噪音性耳聾
@@ -300,7 +300,7 @@ H93.8X9 ear fullness; aural fullness; 耳悶; 耳塞感
 H93.A9 搏動性耳鳴
 J01.00 急性上頜竇炎
 J01.90 acute rhinosinusitis; acute bacterial rhinosinusitis; acute bacterial sinusitis; acute paranasal sinusitis; 急性副鼻竇炎; 急性鼻副鼻竇炎
-J02.9 acute pharyngolaryngitis; 急性咽喉炎
+J02.9 急性咽喉炎
 J03.90 exudative tonsillitis; acute exudative tonsillitis; 急性扁桃體炎; 扁桃體炎; 急性化膿性扁桃腺炎
 J03.91 復發性急性扁桃腺炎
 J05.10 會厭炎; 急性會厭軟骨炎
@@ -320,13 +320,13 @@ J33.0 antrochoanal polyp; septal polyp; 後鼻孔息肉
 J33.9 nasal polyposis; NP polyp
 J34.0 nasal vestibulitis; nasal furuncle; nasal septal abscess; nasal vestibule furuncle; 鼻前庭炎; 鼻癤; 鼻前庭癤; 鼻膿瘡
 J34.1 maxillary sinus cyst; maxillary mucocele; maxillary sinus retention cyst; mucous retention cyst of maxillary sinus; paranasal sinus mucocele; 鼻竇黏液囊腫; 上頷竇囊腫; 鼻竇囊腫; 上頷竇黏液囊腫
-J34.2 鼻中隔偏曲; 鼻中膈歪曲
-J34.3 inferior turbinate hypertrophy; hypertrophic turbinates; hypertrophic inferior turbinate; hypertrophic rhinitis; chronic hypertrophic rhinitis; hypertrophy of inferior turbinates; 肥厚性鼻炎; 慢性肥厚性鼻炎; 肥大性鼻炎; 鼻甲肥厚
+J34.2 鼻中膈歪曲
+J34.3 inferior turbinate hypertrophy; hypertrophic turbinates; hypertrophic inferior turbinate; hypertrophy of inferior turbinates; 肥大性鼻炎; 鼻甲肥厚
 J34.89 nasal septal perforation; septal perforation; empty nose syndrome; 鼻中隔穿孔; 空鼻症
 J35.01 慢性扁桃體炎
 J35.03 chronic adenotonsillitis
 J35.1 扁桃體肥大; 扁桃腺腫大
-J35.2 adenoid vegetation; 腺樣體增生; 腺樣增殖體肥大; 增殖腺肥大
+J35.2 腺樣體增生; 腺樣增殖體肥大; 增殖腺肥大
 J35.3 adenotonsillar hypertrophy; hypertrophy of tonsils with hypertrophy of adenoids; tonsil and adenoid hypertrophy; tonsillar and adenoid hypertrophy; adenoid and tonsillar hypertrophy; adenoid and tonsil hypertrophy; T&A hypertrophy; 扁桃腺和腺樣體肥大; 扁桃腺腺樣體肥大; 腺樣體及扁桃腺肥大
 J35.8 tonsillolith; tonsil stone; tonsil stones; tonsilloliths; tonsillar stone; tonsillar cyst; 扁桃腺結石; 扁桃體結石
 J36 扁桃周圍膿瘍; 扁桃腺周圍膿腫; 扁桃體周圍膿瘍; 扁桃腺旁膿瘍; 扁桃腺膿瘍
@@ -359,7 +359,7 @@ K03.1 cervical abrasion; wedge-shaped defect; wedge shaped defect; abfraction; t
 K03.2 牙齒酸蝕; 牙齒侵蝕; 酸蝕症
 K03.3 root resorption; external root resorption; internal root resorption; 牙根吸收; 牙根外吸收; 牙根內吸收
 K03.6 tartar; calculus deposition; dental plaque; dental calculus deposition; heavy calculus; supragingival calculus; subgingival calculus; 牙結石; 齒石; 牙菌斑; 牙石
-K03.7 tooth staining; discolored tooth; stained teeth; 牙齒變色; 牙齒染色
+K03.7 discolored tooth; 牙齒變色
 K03.81 crack tooth; crack tooth syndrome; tooth crack; 牙齒裂痕; 牙齒裂開; 牙裂; 牙齒裂; 牙齒隱裂
 K03.89 dentin hypersensitivity; dentine hypersensitivity; tooth hypersensitivity; dentinal hypersensitivity; sensitive teeth; tooth sensitivity; 牙本質過敏; 牙齒敏感; 敏感性牙齒; 牙齒過敏; 象牙質敏感; 牙本質敏感; 象牙質過敏
 K04.01 可復性牙髓炎
@@ -375,7 +375,7 @@ K04.99 failed root canal treatment; failed RCT; 無髓牙
 K05.00 急性牙齦炎
 K05.10 齒齦炎
 K05.20 急性牙周炎; 急性冠周炎; 急性智齒冠周炎; 猛暴性牙周炎
-K05.219 gingival abscess; gum abscess; parulis; 牙周膿瘍; 牙周膿腫; 牙齦膿腫; 牙齦膿瘍
+K05.219 gingival abscess; gum abscess; 牙周膿瘍; 牙周膿腫; 牙齦膿腫; 牙齦膿瘍
 K05.30 智齒冠周炎; 牙冠周圍炎; 冠周炎; 智齒周圍炎
 K05.319 localized chronic periodontitis; chronic periodontitis, localized; 局部性慢性牙周炎
 K05.322 generalized moderate chronic periodontitis; chronic periodontitis, generalized, moderate; 廣泛性中度慢性牙周炎
@@ -402,7 +402,6 @@ K11.23 chronic sialadenitis; chronic parotitis
 K11.3 腮腺膿瘍
 K11.5 submandibular stone; salivary duct stone; Wharton's duct stone; submandibular gland stone; submandibular duct stone; parotid stone; 唾液腺管結石; 唾液結石; 頷下腺結石; 涎石症
 K11.6 mucous cyst of oral mucosa; mucous retention cyst of lip; 黏液囊腫; 口腔黏液囊腫; 下唇黏液囊腫; 唇黏液囊腫; 蝦蟆腫; 粘液囊腫
-K11.7 dry mouth
 K12.0 復發性口腔潰瘍
 K12.1 oral ulcer; traumatic ulcer of oral mucosa; oral mucosal ulcer; oral ulceration; denture ulcer; traumatic ulcer of buccal mucosa; 口內炎; 假牙性口炎; 創傷性口腔潰瘍; 口腔黏膜潰瘍; 嘴破; 口角潰瘍
 K12.2 oral cellulitis; cellulitis of floor of mouth; submandibular space abscess; buccal space abscess; submandibular space infection; buccal space infection; sublingual space infection; masticator space abscess; masticator space infection; facial space infection; odontogenic space infection; buccal abscess; 口底蜂窩性組織炎; 頷下膿瘍; 頰側間隙感染; 頷下間隙感染; 口底膿瘍; 口腔蜂窩性組織炎; 口底蜂窩組織炎; 口腔膿瘍; 頰側膿瘍; 頰間隙感染
@@ -414,11 +413,10 @@ K13.29 oral erythroleukoplakia; erythroleukoplakia; 口腔紅白斑
 K13.5 口腔纖維化; 口腔黏膜纖維化
 K13.79 oral mucosa cyst; buccal mucosa mucocele
 K14.0 舌潰瘍; 舌頭潰瘍
-K14.8 macroglossia; lingual tonsil hypertrophy
 K21.9 reflux laryngitis; 喉咽逆流; 胃酸逆流性咽喉炎
 L03.213 眶隔前蜂窩性組織炎
 L43.9 oral lichen planus; 口腔扁平苔癬
-M26.09 micrognathia; mandibular hypoplasia; 小下巴; 小顎症
+M26.09 micrognathia; 小下巴; 小顎症
 M26.19 mandibular prognathism; mandibular retrognathism; retrognathia; 下顎前突; 下顎後縮
 M26.211 第一級咬合不正; 一級咬合不正; 第一類咬合不正; class I malocclusion
 M26.212 第二級咬合不正; 二級咬合不正; 二級異常咬合; 第二類咬合不正; class II malocclusion; malocclusion, class II
@@ -437,7 +435,7 @@ M26.629 temporomandibular joint pain; arthralgia of temporomandibular joint; TMJ
 M26.639 TMJ disc displacement; articular disc disorder of temporomandibular joint; TMJ internal derangement; internal derangement of TMJ; internal derangement of temporomandibular joint; disc displacement of TMJ; disc displacement with reduction; disc displacement without reduction; anterior disc displacement with reduction; anterior disc displacement without reduction; anterior disc displacement; ADDwR; ADDwoR; 顳顎關節盤移位; 顳顎關節盤前移位; 關節盤移位
 M27.0 palatal torus; mandibular torus; mandibular tori; 骨隆突; 下顎隆突; 顎隆突; 上顎骨隆突; 下顎骨隆突; 齶隆突
 M27.2 osteomyelitis of mandible; osteomyelitis of maxilla; mandible osteomyelitis; mandibular osteomyelitis; mandible osteoradionecrosis; mandibular osteoradionecrosis; osteonecrosis of jaw; ORN of mandible; ORN of jaw; ORN, mandible; 顎骨骨髓炎; 下顎骨骨髓炎; 放射性骨壞死; 下顎骨放射性骨壞死; 顎骨放射性骨壞死; 上顎骨骨髓炎; 顎骨壞死
-M27.3 alveolitis; 乾性齒槽炎; 乾槽症; 齒槽炎; 齒槽骨炎; 乾性齒槽骨炎
+M27.3 乾性齒槽炎; 乾槽症; 齒槽炎; 齒槽骨炎; 乾性齒槽骨炎
 M27.40 mandibular cyst; 顎骨囊腫
 M27.61 implant osseointegration failure
 M27.62 peri-implantitis; periimplantitis; peri implantitis; dental implant failure; 植體周圍炎; 種植體周圍炎; 植牙周圍炎

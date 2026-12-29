@@ -1,0 +1,542 @@
+E11.9 第二型糖尿病; 第2型糖尿病; T2DM; type II DM; 成人型糖尿病; NIDDM; 糖尿病
+E10.9 第一型糖尿病; T1DM; IDDM
+E11.65 糖尿病控制不佳; 血糖控制不良; DM, poor control; poorly controlled DM; uncontrolled DM
+R73.03 糖尿病前期; prediabetes; 前期糖尿病
+R73.01 空腹血糖異常; IFG; impaired fasting glucose
+E11.22 糖尿病腎病變; diabetic kidney disease; DKD
+E11.21 diabetic nephropathy
+E11.40 糖尿病神經病變; diabetic neuropathy
+E11.42 糖尿病周邊神經病變; diabetic polyneuropathy; DPN
+E11.319 糖尿病視網膜病變; diabetic retinopathy
+E11.621 糖尿病足潰瘍; diabetic foot ulcer; DM foot ulcer
+E78.5 高血脂; 高脂血症; 血脂異常; hyperlipidemia; dyslipidemia; 高血脂症
+E78.00 高膽固醇血症; 高膽固醇; hypercholesterolemia
+E78.1 高三酸甘油脂血症; hypertriglyceridemia; 高三酸甘油酯血症; 高三酸甘油脂
+E78.2 mixed hyperlipidemia; 混合型高血脂症; 混合性高血脂
+E03.9 甲狀腺機能低下; 甲狀腺功能低下; 甲狀腺低下; hypothyroidism; 甲狀腺功能減退; 甲低
+E05.90 甲狀腺機能亢進; 甲狀腺功能亢進; 甲狀腺亢進; hyperthyroidism; 甲亢; 甲狀腺機能亢進症
+E05.00 Graves' disease; 葛瑞夫茲病; 葛瑞夫氏症; 格雷夫氏病; Graves disease; 瀰漫性毒性甲狀腺腫
+E06.3 橋本氏甲狀腺炎; Hashimoto thyroiditis; 慢性淋巴性甲狀腺炎; Hashimoto's thyroiditis; 橋本氏病; 自體免疫性甲狀腺炎; chronic thyroiditis (Hashimoto)
+E06.1 亞急性甲狀腺炎; subacute thyroiditis
+E04.1 甲狀腺結節; thyroid nodule; 單一甲狀腺結節
+E04.2 多發性甲狀腺結節; multinodular goiter; 多結節性甲狀腺腫
+E04.9 甲狀腺腫; goiter; 甲狀腺腫大
+C73 甲狀腺癌; thyroid cancer; papillary thyroid carcinoma; 甲狀腺乳突癌
+E66.9 肥胖; 肥胖症; obesity
+E66.3 過重; 體重過重; overweight
+M10.9 痛風; gout; 痛風性關節炎; gouty arthritis; 急性痛風; acute gout; 痛風發作; gout attack
+E79.0 高尿酸血症; hyperuricemia; 高尿酸; 尿酸過高
+M81.0 骨質疏鬆; 骨質疏鬆症; osteoporosis; 骨鬆; postmenopausal osteoporosis; 停經後骨質疏鬆症
+M85.80 骨質缺乏; osteopenia; 骨質減少; 骨量不足
+E55.9 維生素D缺乏; 維他命D缺乏; vitamin D deficiency; 維生素D不足
+E20.9 副甲狀腺機能低下; hypoparathyroidism
+E21.3 副甲狀腺機能亢進; hyperparathyroidism
+E27.40 腎上腺功能不全; adrenal insufficiency; 腎上腺機能不全
+E24.9 庫欣氏症候群; Cushing syndrome; Cushing's syndrome
+E22.1 高泌乳激素血症; hyperprolactinemia; 泌乳激素過高
+D35.2 腦下垂體瘤; 腦下垂體腺瘤; pituitary adenoma; prolactinoma; 泌乳激素瘤
+E22.0 acromegaly; 肢端肥大症
+E28.2 多囊性卵巢症候群; PCOS; polycystic ovary syndrome; 多囊性卵巢; 多囊卵巢症候群
+E88.81 代謝症候群; metabolic syndrome; 新陳代謝症候群
+E87.6 低血鉀; hypokalemia; 低血鉀症
+E87.5 高血鉀; hyperkalemia; 高血鉀症
+E87.1 低血鈉; hyponatremia; 低血鈉症
+E86.0 脫水; dehydration
+I10 高血壓; hypertension; HTN; essential hypertension; 本態性高血壓; 原發性高血壓; 高血壓病
+I11.9 高血壓性心臟病; hypertensive heart disease; HCVD; hypertensive cardiovascular disease; 高血壓心臟病
+I12.9 高血壓性腎病變; hypertensive nephropathy
+I25.10 冠狀動脈疾病; 冠心病; 冠狀動脈心臟病; coronary artery disease; 缺血性心臟病; 冠狀動脈粥狀硬化; CAD; 冠狀動脈硬化心臟病
+I25.9 ischemic heart disease; chronic ischemic heart disease
+I20.9 心絞痛; angina pectoris; 狹心症; angina
+I20.0 不穩定型心絞痛; unstable angina
+I21.9 急性心肌梗塞; AMI; acute myocardial infarction
+I25.2 陳舊性心肌梗塞; old MI; old myocardial infarction
+I50.9 心臟衰竭; 心衰竭; heart failure; CHF; 鬱血性心臟衰竭; 充血性心衰竭; 心臟衰竭
+I48.91 心房顫動; atrial fibrillation; 心房纖維顫動; Af; 房顫; 心房纖顫
+I48.0 陣發性心房顫動; paroxysmal atrial fibrillation; PAF
+I48.92 心房撲動; atrial flutter; AFL
+I49.9 心律不整; arrhythmia; cardiac arrhythmia; 心律不齊
+I49.3 心室早期收縮; VPC; PVC; ventricular premature contraction; 心室性早期搏動; 心室早搏
+I49.1 心房早期收縮; APC; PAC; 心房早期搏動; 心房早搏
+I47.1 陣發性上心室頻脈; PSVT; paroxysmal supraventricular tachycardia; SVT; 上心室頻脈; 陣發性心室上心搏過速
+R00.0 竇性心搏過速; 心搏過速; sinus tachycardia; tachycardia
+R00.1 心搏過緩; sinus bradycardia; bradycardia; 竇性心搏過緩; 心跳過慢
+I49.5 病竇症候群; sick sinus syndrome; SSS
+I34.1 二尖瓣脫垂; mitral valve prolapse; 僧帽瓣脫垂; MVP; 二尖瓣脫垂症候群
+I34.0 二尖瓣閉鎖不全; 二尖瓣逆流; mitral regurgitation; 僧帽瓣閉鎖不全; 僧帽瓣逆流
+I35.0 主動脈瓣狹窄; aortic stenosis
+I35.1 主動脈瓣閉鎖不全; 主動脈瓣逆流; aortic regurgitation
+I42.0 擴張性心肌病變; dilated cardiomyopathy; DCM; 擴張型心肌病變
+I42.2 肥厚性心肌病變; hypertrophic cardiomyopathy; HCM; 肥厚型心肌病變
+I73.9 周邊動脈疾病; 周邊動脈阻塞性疾病; PAOD; peripheral arterial occlusive disease; 周邊血管疾病
+I83.90 靜脈曲張; 下肢靜脈曲張; varicose veins; varicose vein
+I82.409 深部靜脈栓塞; 深層靜脈栓塞; DVT; deep vein thrombosis; 深部靜脈血栓
+I87.2 慢性靜脈功能不全; chronic venous insufficiency; 靜脈功能不全
+I89.0 淋巴水腫; lymphedema
+I95.1 姿勢性低血壓; orthostatic hypotension; 姿態性低血壓
+I95.9 低血壓; hypotension
+I27.20 肺動脈高壓; pulmonary hypertension; 肺高壓
+I26.99 肺栓塞; pulmonary embolism
+I71.40 腹主動脈瘤; abdominal aortic aneurysm; AAA
+J00 感冒; 急性鼻咽炎; common cold; acute nasopharyngitis; 普通感冒
+J06.9 上呼吸道感染; URI; upper respiratory infection; 急性上呼吸道感染; acute URI; 上呼吸道發炎; URTI
+J02.9 急性咽炎; acute pharyngitis; 咽喉炎; 咽炎; pharyngitis; 喉嚨發炎; 急性咽喉炎
+J03.90 急性扁桃腺炎; acute tonsillitis; 扁桃腺炎; 扁桃體炎; 急性扁桃體炎; tonsillitis
+J04.0 急性喉炎; acute laryngitis; 喉炎
+J01.90 急性鼻竇炎; acute sinusitis; 急性副鼻竇炎
+J32.9 慢性鼻竇炎; chronic sinusitis; 鼻竇炎; 副鼻竇炎; sinusitis; 慢性副鼻竇炎
+J30.9 過敏性鼻炎; allergic rhinitis; 鼻過敏; 過敏性鼻炎(AR)
+J31.0 慢性鼻炎; chronic rhinitis
+J20.9 急性支氣管炎; acute bronchitis
+J40 支氣管炎; bronchitis
+J42 慢性支氣管炎; chronic bronchitis
+J21.9 急性細支氣管炎; acute bronchiolitis; 細支氣管炎; bronchiolitis
+J18.9 肺炎; pneumonia; 社區型肺炎; CAP; community acquired pneumonia
+J18.0 支氣管肺炎; bronchopneumonia
+J45.909 氣喘; asthma; 支氣管氣喘; bronchial asthma; 哮喘
+J44.9 慢性阻塞性肺病; COPD; 慢性阻塞性肺疾病; 肺阻塞; chronic obstructive pulmonary disease
+J44.1 COPD with acute exacerbation; COPD AE; AECOPD; COPD exacerbation; 慢性阻塞性肺病急性惡化
+J43.9 肺氣腫; emphysema; pulmonary emphysema
+J47.9 支氣管擴張; bronchiectasis; 支氣管擴張症
+J90 肋膜積水; pleural effusion; 胸腔積液; 肋膜腔積液; 胸水
+J93.9 氣胸; pneumothorax
+J84.10 肺纖維化; pulmonary fibrosis; 肺部纖維化
+J84.9 間質性肺病; interstitial lung disease; ILD; 間質性肺疾病
+A15.0 肺結核; pulmonary tuberculosis; pulmonary TB; 肺結核病; TB lung
+C34.90 肺癌; lung cancer; 肺腺癌; lung adenocarcinoma; 肺惡性腫瘤
+R91.1 肺結節; lung nodule; pulmonary nodule; 單一肺結節
+G47.33 阻塞性睡眠呼吸中止症; OSA; obstructive sleep apnea; 阻塞型睡眠呼吸中止症; 阻塞性睡眠呼吸中止
+G47.30 睡眠呼吸中止症; sleep apnea; 睡眠呼吸中止症候群
+K21.9 胃食道逆流; GERD; 胃食道逆流疾病; 胃食道逆流症; gastroesophageal reflux disease; 火燒心
+K21.00 逆流性食道炎; reflux esophagitis; GERD LA grade A; erosive esophagitis
+K29.70 胃炎; gastritis
+K29.00 急性胃炎; acute gastritis
+K29.50 慢性胃炎; chronic gastritis
+K29.40 萎縮性胃炎; atrophic gastritis; 慢性萎縮性胃炎
+K29.30 淺表性胃炎; superficial gastritis; 表淺性胃炎
+K25.9 胃潰瘍; gastric ulcer
+K26.9 十二指腸潰瘍; duodenal ulcer
+K27.9 消化性潰瘍; peptic ulcer; PUD; peptic ulcer disease
+K30 消化不良; 功能性消化不良; dyspepsia; functional dyspepsia
+K31.7 胃息肉; gastric polyp; 胃瘜肉
+B96.81 幽門螺旋桿菌感染; H. pylori infection; Helicobacter pylori infection; 幽門桿菌感染; 胃幽門螺旋桿菌感染
+K58.9 腸躁症; irritable bowel syndrome; IBS; 大腸激躁症; 激躁性腸症候群; 腸躁症候群
+K59.00 便秘; constipation; 便祕
+K59.04 慢性便秘; chronic idiopathic constipation; functional constipation
+K52.9 腸胃炎; gastroenteritis; 腸炎; enteritis; 急性腸胃炎; acute gastroenteritis; AGE; 非感染性腸胃炎
+A09 感染性腸胃炎; infectious gastroenteritis; infectious diarrhea
+K63.5 大腸息肉; colon polyp; 大腸瘜肉; 結腸息肉; colonic polyp
+K62.1 直腸息肉; rectal polyp
+D12.6 大腸腺瘤; colon adenoma; 大腸腺瘤性息肉; tubular adenoma of colon
+K57.30 大腸憩室; colon diverticulosis; diverticulosis of colon; 大腸憩室症
+K57.32 憩室炎; diverticulitis; 大腸憩室炎
+K64.9 痔瘡; hemorrhoids; 痔; hemorrhoid
+K64.8 內痔; internal hemorrhoids; mixed hemorrhoids; 混合痔
+K64.4 外痔; external hemorrhoids
+K60.2 肛裂; anal fissure
+K60.3 肛門瘻管; anal fistula; 肛瘻
+K61.0 肛門膿瘍; perianal abscess; 肛門周圍膿瘍; 肛周膿瘍
+C18.9 大腸癌; colon cancer; 結腸癌
+C20 直腸癌; rectal cancer
+C16.9 胃癌; gastric cancer; stomach cancer
+C15.9 食道癌; esophageal cancer
+C22.0 肝癌; 肝細胞癌; HCC; hepatocellular carcinoma
+C25.9 胰臟癌; pancreatic cancer
+K80.20 膽結石; 膽囊結石; gallstone; gallbladder stone; GB stone; cholelithiasis; 膽石症
+K81.0 急性膽囊炎; acute cholecystitis
+K81.9 膽囊炎; cholecystitis
+K81.1 慢性膽囊炎; chronic cholecystitis
+K82.4 膽囊息肉; gallbladder polyp; GB polyp; 膽囊瘜肉
+K80.50 總膽管結石; CBD stone; choledocholithiasis; 膽管結石
+K76.0 脂肪肝; fatty liver; 非酒精性脂肪肝; NAFLD; 脂肪性肝病; 脂肪肝病
+K70.0 酒精性脂肪肝; alcoholic fatty liver
+K75.81 非酒精性脂肪肝炎; NASH; 脂肪性肝炎; steatohepatitis
+K74.60 肝硬化; liver cirrhosis; cirrhosis; LC; cirrhosis of liver
+K70.30 酒精性肝硬化; alcoholic liver cirrhosis; alcoholic cirrhosis
+K75.9 肝炎; hepatitis
+B18.1 慢性B型肝炎; chronic hepatitis B; CHB; B型肝炎; 慢性B肝; B肝帶原; HBV carrier; B型肝炎帶原者; hepatitis B carrier; 慢性病毒性B型肝炎
+B18.2 慢性C型肝炎; chronic hepatitis C; CHC; C型肝炎; 慢性C肝
+K76.89 肝囊腫; liver cyst; hepatic cyst; simple liver cyst
+D18.03 肝血管瘤; liver hemangioma; hepatic hemangioma
+R94.5 肝功能異常; abnormal liver function; liver function impairment; abnormal LFT
+K85.90 急性胰臟炎; acute pancreatitis; 胰臟炎; pancreatitis
+K86.1 慢性胰臟炎; chronic pancreatitis
+K35.80 急性闌尾炎; acute appendicitis; 盲腸炎
+K37 闌尾炎; appendicitis
+K40.90 腹股溝疝氣; inguinal hernia; 疝氣; 鼠蹊部疝氣; 腹股溝疝
+K42.9 臍疝氣; umbilical hernia; 臍疝
+K44.9 橫膈疝氣; hiatal hernia; 食道裂孔疝氣; 裂孔疝氣
+K51.90 潰瘍性結腸炎; ulcerative colitis; 潰瘍性大腸炎
+K50.90 克隆氏症; Crohn's disease; Crohn disease; 克隆氏病
+K92.2 腸胃道出血; GI bleeding; 消化道出血; gastrointestinal bleeding; 胃腸出血
+K92.1 黑便; melena; 解黑便
+K92.0 吐血; hematemesis
+N18.9 慢性腎臟病; CKD; chronic kidney disease; 慢性腎衰竭; 慢性腎病
+N18.6 末期腎病; ESRD; end stage renal disease; 尿毒症; 末期腎臟病; 末期腎衰竭
+N17.9 急性腎損傷; AKI; acute kidney injury; 急性腎衰竭; acute renal failure
+N20.0 腎結石; renal stone; kidney stone; 腎臟結石; nephrolithiasis
+N20.1 輸尿管結石; ureteral stone; ureter stone; ureterolithiasis
+N21.0 膀胱結石; bladder stone
+N20.9 尿路結石; urolithiasis; 泌尿道結石; urinary stone; 尿結石
+N13.30 水腎; hydronephrosis; 腎水腫; 水腎症
+N28.1 腎囊腫; renal cyst; 腎臟囊腫; 腎水泡
+N39.0 泌尿道感染; UTI; urinary tract infection; 尿路感染; 尿道感染
+N30.00 急性膀胱炎; acute cystitis
+N30.90 膀胱炎; cystitis
+N10 急性腎盂腎炎; acute pyelonephritis; APN; 腎盂腎炎
+N40.0 攝護腺肥大; BPH; 前列腺肥大; benign prostatic hyperplasia; 良性攝護腺肥大; 攝護腺增生; 前列腺增生; 良性前列腺肥大
+N40.1 BPH with LUTS; 攝護腺肥大併下泌尿道症狀
+N41.0 急性攝護腺炎; acute prostatitis
+N41.1 慢性攝護腺炎; chronic prostatitis; 慢性前列腺炎
+N41.9 攝護腺炎; prostatitis; 前列腺炎
+C61 攝護腺癌; prostate cancer; 前列腺癌
+C67.9 膀胱癌; bladder cancer
+C64.9 腎細胞癌; RCC; renal cell carcinoma; 腎癌
+N32.81 膀胱過動症; OAB; overactive bladder; 膀胱過動
+N39.3 壓力性尿失禁; stress urinary incontinence; SUI; 應力性尿失禁
+R32 尿失禁; urinary incontinence
+N52.9 勃起功能障礙; ED; erectile dysfunction; 陽痿; 陽萎; 勃起障礙
+F52.4 早洩; premature ejaculation
+N46.9 男性不孕症; male infertility; 男性不育
+I86.1 精索靜脈曲張; varicocele
+N43.3 陰囊水腫; hydrocele
+N45.1 副睪炎; epididymitis; 副睾炎; 附睪炎
+N47.1 包莖; phimosis; 包皮過長
+R31.9 血尿; hematuria
+R31.29 microscopic hematuria; 顯微血尿; 鏡檢血尿
+R80.9 蛋白尿; proteinuria
+R35.1 夜尿; nocturia; 夜間頻尿
+R35.0 頻尿; urinary frequency
+N04.9 腎病症候群; nephrotic syndrome
+N02.8 IgA腎病變; IgA nephropathy; IgAN; A型免疫球蛋白腎病變
+N05.9 腎絲球腎炎; glomerulonephritis; 腎炎; nephritis
+Q61.2 多囊腎; ADPKD; polycystic kidney disease; 多囊性腎臟病; 多囊腎病
+G43.909 偏頭痛; migraine; migraine headache
+G44.209 緊縮型頭痛; tension headache; tension type headache; 緊張型頭痛; 緊張性頭痛; 壓力型頭痛
+G44.009 叢發性頭痛; cluster headache; 叢集性頭痛
+R51.9 頭痛; headache
+R42 頭暈; 眩暈; dizziness; vertigo; 暈眩; 頭昏
+H81.10 良性陣發性位置性眩暈; BPPV; benign paroxysmal positional vertigo; 良性陣發性姿勢性眩暈; 耳石脫落; 耳石症
+H81.09 梅尼爾氏症; Meniere's disease; 美尼爾氏症; 梅尼爾氏病; Meniere disease; 梅尼爾症; 美尼爾氏病
+G20 巴金森氏症; Parkinson's disease; 帕金森氏症; 巴金森病; Parkinson disease; 帕金森病; Parkinsonism; 巴金森氏病
+G30.9 阿茲海默症; Alzheimer's disease; Alzheimer disease; 阿茲海默氏病; 阿茲海默氏症
+F03.90 失智症; dementia; 老年失智症; 失智; senile dementia; 老人失智症
+F01.50 血管性失智症; vascular dementia; 血管型失智症
+G31.84 輕度認知障礙; MCI; mild cognitive impairment; 輕度認知功能障礙; 輕度認知功能缺損
+I63.9 腦梗塞; 缺血性腦中風; cerebral infarction; ischemic stroke; 腦中風; 中風; stroke; CVA; 腦血管阻塞; 缺血性中風
+I61.9 腦出血; intracerebral hemorrhage; ICH; 腦溢血; 出血性腦中風; 出血性中風
+G45.9 暫時性腦缺血; TIA; transient ischemic attack; 短暫性腦缺血發作; 小中風; 暫時性腦部缺血發作
+I67.1 腦動脈瘤; cerebral aneurysm; intracranial aneurysm
+I65.29 頸動脈狹窄; carotid stenosis; carotid artery stenosis
+G40.909 癲癇; epilepsy; seizure disorder; 癲癇症
+R56.9 抽搐; seizure; convulsion; 痙攣
+G25.0 原發性顫抖; essential tremor; 本態性顫抖; 本態性震顫; 原發性震顫; 特發性震顫
+R25.1 顫抖; tremor; 震顫
+G51.0 顏面神經麻痺; Bell's palsy; 貝爾氏麻痺; facial palsy; 顏面神經麻痹; 面癱; 貝氏麻痺; 周邊性顏面神經麻痺
+G50.0 三叉神經痛; trigeminal neuralgia
+G51.39 半面痙攣; hemifacial spasm; 半側顏面痙攣; 半邊顏面痙攣; 顏面痙攣; 半面肌痙攣
+G56.00 腕隧道症候群; carpal tunnel syndrome; CTS
+G62.9 周邊神經病變; peripheral neuropathy; polyneuropathy; 多發性神經病變; 末梢神經病變
+G25.81 不寧腿症候群; restless legs syndrome; RLS; 腿不寧症候群; 不寧腿
+G35 多發性硬化症; multiple sclerosis
+G70.00 重症肌無力; myasthenia gravis; 重症肌無力症
+G47.00 失眠; insomnia; 失眠症; 睡眠障礙; sleep disorder; sleep disturbance
+F51.01 原發性失眠; primary insomnia; 慢性失眠; chronic insomnia
+F41.9 焦慮症; anxiety; anxiety disorder; 焦慮; 焦慮狀態
+F41.1 廣泛性焦慮症; GAD; generalized anxiety disorder; 廣泛型焦慮症
+F41.0 恐慌症; panic disorder
+F32.9 憂鬱症; depression; 憂鬱; depressive disorder; major depressive disorder; MDD; 重鬱症
+F33.9 重鬱症復發; MDD, recurrent; recurrent depressive disorder; 復發性憂鬱症
+F34.1 輕鬱症; dysthymia; 低落性情感疾患; 精神官能性憂鬱症; persistent depressive disorder; 持續性憂鬱症; 輕鬱
+F31.9 躁鬱症; bipolar disorder; 雙極性疾患; 雙極性情感疾患; 雙極症; 雙相情感障礙
+F20.9 思覺失調症; schizophrenia; 精神分裂症
+F43.10 創傷後壓力症候群; PTSD; post traumatic stress disorder
+F43.20 適應障礙; adjustment disorder; 適應障礙症; 適應不良
+F42.9 強迫症; OCD; obsessive compulsive disorder
+F90.9 過動症; ADHD; 注意力不足過動症; attention deficit hyperactivity disorder; 注意力缺失過動症; 注意力不集中
+F84.0 自閉症; autism; autism spectrum disorder; 自閉症類群障礙; ASD
+F95.2 妥瑞氏症; Tourette syndrome; 妥瑞症; Tourette's syndrome
+F10.20 酒癮; alcohol dependence; 酒精依賴; 酒精成癮; alcoholism; 酒精使用障礙症
+F17.210 尼古丁依賴; nicotine dependence; 菸癮; 吸菸; tobacco use; 菸草依賴
+G90.9 自律神經失調; autonomic dysfunction; autonomic imbalance; 自律神經功能失調; dysautonomia
+M17.9 退化性膝關節炎; 膝關節退化; knee OA; OA knee; osteoarthritis of knee; 膝退化性關節炎; 退化性關節炎膝; 膝蓋退化; 雙膝退化性關節炎
+M16.9 髖關節退化性關節炎; hip OA; 退化性髖關節炎; osteoarthritis of hip
+M19.90 退化性關節炎; osteoarthritis; OA; 骨關節炎; degenerative joint disease; DJD
+M15.9 多發性退化性關節炎; generalized osteoarthritis; polyosteoarthritis
+M54.50 下背痛; low back pain; LBP; 腰痛; lower back pain; 腰背痛
+M54.2 頸部疼痛; neck pain; 頸痛; cervicalgia; 頸椎痛
+M54.9 背痛; back pain; upper back pain; 上背痛
+M54.30 坐骨神經痛; sciatica
+M54.16 腰椎神經根病變; lumbar radiculopathy
+M54.12 頸椎神經根病變; cervical radiculopathy
+M51.26 腰椎間盤突出; 椎間盤突出; HIVD; lumbar HIVD; herniated intervertebral disc; 腰椎間盤突出症; L4/5 HIVD; 椎間盤突出症
+M50.20 頸椎間盤突出; cervical HIVD; 頸椎間盤突出症; HIVD of C-spine
+M48.061 腰椎狹窄; lumbar spinal stenosis; lumbar stenosis; 腰椎管狹窄; 腰椎椎管狹窄症; 腰椎狹窄症
+M48.00 脊椎狹窄; spinal stenosis; 脊椎管狹窄; 椎管狹窄
+M43.10 脊椎滑脫; spondylolisthesis; 脊椎滑脫症; 椎體滑脫
+M47.812 頸椎退化; cervical spondylosis; 頸椎病; 退化性頸椎病; 頸椎退化性關節炎
+M47.816 腰椎退化; lumbar spondylosis; 退化性腰椎病; 腰椎退化性關節炎
+M47.819 退化性脊椎炎; spondylosis; 脊椎退化; 退化性脊椎病; 骨刺
+M75.00 五十肩; frozen shoulder; adhesive capsulitis; 沾黏性肩關節囊炎; 冰凍肩; 沾黏性關節囊炎
+M75.100 旋轉肌袖破裂; rotator cuff tear; 旋轉肌破裂; 旋轉肌斷裂; rotator cuff syndrome; 旋轉肌袖撕裂; 旋轉肌撕裂
+M75.40 肩夾擠症候群; shoulder impingement syndrome; impingement syndrome; 肩峰下夾擠症候群
+M75.30 鈣化性肌腱炎; calcific tendinitis of shoulder; 肩鈣化性肌腱炎; calcific tendinitis
+M77.10 網球肘; tennis elbow; lateral epicondylitis; 肱骨外上髁炎; 外側上髁炎
+M77.00 高爾夫球肘; golfer's elbow; medial epicondylitis; 肱骨內上髁炎
+M65.30 扳機指; trigger finger; 板機指
+M65.4 媽媽手; de Quervain's disease; de Quervain tenosynovitis; 狄奎凡氏症; de Quervain's tenosynovitis
+M72.2 足底筋膜炎; plantar fasciitis; 足底肌膜炎; 蹠筋膜炎; 足跟痛
+M76.60 阿基里斯肌腱炎; Achilles tendinitis; 跟腱炎; Achilles tendonitis
+M20.10 拇趾外翻; hallux valgus; 大拇趾外翻; 拇指外翻
+M67.40 腱鞘囊腫; ganglion; ganglion cyst; 腕部腱鞘囊腫
+M79.18 肌筋膜疼痛症候群; myofascial pain syndrome; MPS; 肌筋膜炎; 肌膜炎; 肌筋膜疼痛; myofascial pain; 肌筋膜症候群; 肌膜疼痛症候群
+M79.10 肌肉痛; myalgia; 肌肉痠痛; 肌痛
+M79.7 纖維肌痛症; fibromyalgia; 纖維肌痛
+M06.9 類風濕性關節炎; 類風濕關節炎; rheumatoid arthritis; RA; 類風濕
+M45.9 僵直性脊椎炎; ankylosing spondylitis; 強直性脊椎炎; 僵直性脊柱炎
+M32.9 紅斑性狼瘡; 全身性紅斑性狼瘡; SLE; systemic lupus erythematosus; 紅斑狼瘡
+M35.00 乾燥症; 修格蘭氏症候群; Sjogren syndrome; Sjogren's syndrome; 乾燥症候群; 薛格連氏症候群; 休格倫氏症候群; 修格連氏症候群
+M34.9 硬皮症; systemic sclerosis; scleroderma; 全身性硬化症
+M35.2 貝西氏症; Behcet's disease; 貝歇氏症; Behcet disease; 貝賽特氏症
+M33.20 多發性肌炎; polymyositis
+M41.9 脊椎側彎; scoliosis; 脊柱側彎; 脊椎側彎症
+M71.20 貝克氏囊腫; Baker's cyst; Baker cyst; popliteal cyst; 膝後囊腫
+M70.60 trochanteric bursitis; 大轉子滑囊炎
+M87.059 股骨頭壞死; avascular necrosis of femoral head; AVN of hip; 股骨頭缺血性壞死
+M80.08XA 骨質疏鬆性壓迫性骨折; osteoporotic compression fracture
+M62.84 肌少症; sarcopenia
+M22.2X9 髕骨股骨疼痛症候群; patellofemoral pain syndrome
+M22.40 髕骨軟化; chondromalacia patellae; 髕骨軟骨軟化症
+H10.9 結膜炎; conjunctivitis
+H10.10 過敏性結膜炎; allergic conjunctivitis; 急性過敏性結膜炎
+H10.30 急性結膜炎; acute conjunctivitis
+B30.9 病毒性結膜炎; viral conjunctivitis; 紅眼症
+B30.0 流行性角結膜炎; EKC; epidemic keratoconjunctivitis
+H04.129 乾眼症; dry eye; dry eye syndrome; 乾眼
+H25.9 老年性白內障; senile cataract; 老花白內障
+H26.9 白內障; cataract
+H25.10 核性白內障; nuclear sclerosis; nuclear cataract; NS cataract
+H40.9 青光眼; glaucoma
+H40.1190 原發性隅角開放性青光眼; POAG; primary open angle glaucoma; 隅角開放性青光眼; 開放性青光眼
+H40.20X0 隅角閉鎖性青光眼; angle closure glaucoma; PACG; 隅角閉鎖型青光眼
+H35.30 黃斑部病變; 老年性黃斑部病變; AMD; age related macular degeneration; macular degeneration; 黃斑部退化
+H43.399 飛蚊症; floaters; vitreous floaters
+H43.819 玻璃體後剝離; PVD; posterior vitreous detachment
+H33.20 視網膜剝離; retinal detachment
+H35.379 黃斑部皺褶; epiretinal membrane; ERM; macular pucker; 視網膜前膜; 黃斑前膜
+H35.719 中心性漿液性視網膜病變; central serous chorioretinopathy; CSC; 中心性漿液性脈絡膜視網膜病變
+H52.10 近視; myopia
+H52.00 遠視; hyperopia
+H52.209 散光; astigmatism
+H52.4 老花眼; presbyopia; 老花
+H53.009 弱視; amblyopia
+H50.9 斜視; strabismus
+H00.019 麥粒腫; hordeolum; 針眼; stye
+H00.19 霰粒腫; chalazion
+H01.009 眼瞼炎; blepharitis
+H02.889 瞼板腺功能障礙; MGD; meibomian gland dysfunction; 瞼板腺功能不良
+H11.009 翼狀贅片; pterygium; 翼狀胬肉
+H11.30 結膜下出血; subconjunctival hemorrhage; 眼白出血
+H16.9 角膜炎; keratitis
+H16.009 角膜潰瘍; corneal ulcer
+H20.9 虹彩炎; iritis; uveitis; 葡萄膜炎; 虹膜炎; iridocyclitis
+H46.9 視神經炎; optic neuritis
+H02.409 眼瞼下垂; ptosis; 眼皮下垂
+H02.009 倒睫; 睫毛倒插; entropion
+H02.059 trichiasis; 睫毛倒長
+H04.559 鼻淚管阻塞; nasolacrimal duct obstruction; NLDO
+H61.20 耳垢; cerumen impaction; 耳垢栓塞; impacted cerumen; 耳屎; 耵聹; 耳垢阻塞
+H60.90 外耳炎; otitis externa; 外耳道炎
+H66.90 中耳炎; otitis media; 急性中耳炎; acute otitis media; AOM
+H65.90 中耳積水; otitis media with effusion; OME; 中耳積液; 積液性中耳炎; serous otitis media
+H66.3X9 慢性中耳炎; chronic otitis media; 慢性化膿性中耳炎; CSOM
+H72.90 耳膜穿孔; tympanic membrane perforation; 鼓膜穿孔
+H93.19 耳鳴; tinnitus
+H91.90 聽力障礙; hearing loss; 聽力損失; 重聽; hearing impairment; 聽力受損
+H91.20 突發性耳聾; sudden deafness; sudden hearing loss; 突發性聽力損失; SSNHL; 突發性聽障
+H91.10 老年性聽力障礙; presbycusis; 老年性重聽; 老年性聽損
+H90.5 感音性聽力損失; sensorineural hearing loss; SNHL; 感覺神經性聽力損失; 感音神經性聽損
+H69.80 耳咽管功能障礙; Eustachian tube dysfunction; ETD; 耳咽管功能不良
+J34.2 鼻中膈彎曲; nasal septal deviation; deviated nasal septum; 鼻中隔彎曲; 鼻中膈偏曲
+J33.9 鼻息肉; nasal polyp; 鼻瘜肉
+J34.3 下鼻甲肥厚; turbinate hypertrophy; 鼻甲肥大; 下鼻甲肥大
+R04.0 流鼻血; epistaxis; 鼻出血
+J35.1 扁桃腺肥大; tonsillar hypertrophy; 扁桃體肥大
+J35.2 腺樣體肥大; adenoid hypertrophy; 腺樣體增生
+J38.1 聲帶息肉; vocal polyp; vocal cord polyp; 聲帶瘜肉
+J38.2 聲帶結節; vocal nodules; vocal cord nodules; 聲帶長繭
+R49.0 聲音沙啞; hoarseness; 沙啞; dysphonia
+K12.0 口腔潰瘍; aphthous ulcer; 口瘡; aphthous stomatitis; 嘴破; 復發性口瘡; 口腔潰瘍復發
+K12.1 口腔炎; stomatitis; 口內炎; 口炎
+K05.10 牙齦炎; gingivitis
+K05.30 牙周病; periodontitis; 牙周炎; 慢性牙周炎; chronic periodontitis
+K02.9 蛀牙; dental caries; 齲齒; caries
+K04.01 牙髓炎; pulpitis
+K04.7 根尖膿瘍; periapical abscess
+K01.1 阻生齒; impacted tooth; impacted wisdom tooth; 阻生智齒; 智齒阻生
+M26.609 顳顎關節障礙; TMD; temporomandibular joint disorder; TMJ disorder; 顳顎關節症候群; 顳顎關節疾患; 顳顎關節炎
+C11.9 鼻咽癌; NPC; nasopharyngeal carcinoma
+C06.9 口腔癌; oral cancer
+K14.6 灼口症; burning mouth syndrome; 舌痛; 灼熱口腔症候群
+K11.20 唾液腺炎; sialadenitis
+K11.5 唾液腺結石; sialolithiasis; 唾石症
+D25.9 子宮肌瘤; uterine myoma; uterine fibroid; myoma; uterine leiomyoma; 肌瘤
+N80.9 子宮內膜異位症; endometriosis; 子宮內膜異位
+N80.03 子宮腺肌症; adenomyosis; 子宮肌腺症; 子宮肌腺瘤
+N83.209 卵巢囊腫; ovarian cyst
+N94.6 經痛; dysmenorrhea; 痛經; 生理痛
+N92.6 月經不規則; irregular menstruation; 月經不順; irregular menses; 月經不規律; 月經失調
+N92.0 經血過多; menorrhagia; 月經過多
+N91.2 無月經; amenorrhea; 閉經; 月經沒來
+N93.9 異常子宮出血; AUB; abnormal uterine bleeding; DUB; 不正常子宮出血; 不正常出血
+N95.0 停經後出血; postmenopausal bleeding; 更年期後出血
+N95.1 更年期症候群; menopausal syndrome; 更年期障礙; climacteric syndrome; 停經症候群; 更年期
+N95.2 萎縮性陰道炎; atrophic vaginitis
+N76.0 陰道炎; vaginitis; 細菌性陰道炎; bacterial vaginosis; BV; 細菌性陰道病
+B37.31 念珠菌陰道炎; candidal vaginitis; vaginal candidiasis; VVC; 黴菌性陰道炎; 念珠菌性陰道炎; 霉菌性陰道炎; 陰道念珠菌
+N72 子宮頸炎; cervicitis
+N73.9 骨盆腔發炎; PID; pelvic inflammatory disease; 骨盆腔炎
+N84.0 子宮內膜息肉; endometrial polyp; 子宮內膜瘜肉
+N84.1 子宮頸息肉; cervical polyp; 子宮頸瘜肉
+N97.9 不孕症; infertility; female infertility; 女性不孕症
+N81.4 子宮脫垂; uterine prolapse
+N60.19 乳房纖維囊腫; fibrocystic breast disease; 乳房纖維囊腫病變; fibrocystic change of breast
+D24.9 乳房纖維腺瘤; breast fibroadenoma; fibroadenoma; 乳腺纖維瘤
+N63.0 乳房腫塊; breast lump; breast mass; 乳房硬塊
+N64.4 乳房疼痛; mastalgia; breast pain; 乳房痛
+C50.919 乳癌; breast cancer
+C53.9 子宮頸癌; cervical cancer
+C54.1 子宮內膜癌; endometrial cancer
+C56.9 卵巢癌; ovarian cancer
+O20.0 先兆性流產; threatened abortion; 迫切性流產
+O21.0 妊娠劇吐; hyperemesis gravidarum
+O24.419 妊娠糖尿病; gestational diabetes; GDM
+Z34.90 產檢; prenatal care; 產前檢查; prenatal visit; normal pregnancy
+D50.9 缺鐵性貧血; iron deficiency anemia; IDA
+D64.9 貧血; anemia
+D56.9 地中海型貧血; thalassemia; 海洋性貧血; 地中海貧血
+D56.3 地中海型貧血帶因; thalassemia minor; thalassemia trait; 地中海貧血帶因者
+D69.6 血小板低下; thrombocytopenia; 血小板減少; 血小板減少症; 血小板低下症
+D69.3 ITP; immune thrombocytopenia; 免疫性血小板低下; 特發性血小板低下性紫斑症; idiopathic thrombocytopenic purpura
+D72.819 白血球低下; leukopenia; 白血球減少; 白血球減少症
+D72.829 白血球增多; leukocytosis; 白血球過高
+D70.9 嗜中性球低下; neutropenia
+D47.3 原發性血小板增多症; essential thrombocythemia; 本態性血小板增多症
+C90.00 多發性骨髓瘤; multiple myeloma
+C85.90 淋巴瘤; lymphoma; 淋巴癌; malignant lymphoma; non-Hodgkin lymphoma; NHL
+C95.90 白血病; leukemia; 血癌
+D46.9 骨髓增生不良症候群; MDS; myelodysplastic syndrome; 骨髓化生不良症候群
+R59.0 頸部淋巴結腫大; cervical lymphadenopathy; 淋巴結腫大
+R59.9 lymphadenopathy; enlarged lymph nodes
+B02.9 帶狀疱疹; herpes zoster; 皮蛇; 帶狀皰疹; shingles
+B02.29 帶狀疱疹後神經痛; postherpetic neuralgia; PHN; 皰疹後神經痛; 帶狀皰疹後神經痛
+B00.9 單純疱疹; herpes simplex; 單純皰疹
+B01.9 水痘; chickenpox; varicella
+B08.4 手足口病; hand foot mouth disease; HFMD; 手口足病; hand-foot-mouth disease
+B08.5 疱疹性咽峽炎; herpangina; 皰疹性咽峽炎
+B34.1 腸病毒感染; enterovirus infection; 腸病毒
+J11.1 流感; influenza; 流行性感冒; flu; 類流感
+J10.1 influenza A; influenza B; A型流感; B型流感
+U07.1 新冠肺炎; COVID-19; COVID-19 infection; 新冠病毒感染; 新冠確診; 嚴重特殊傳染性肺炎
+A90 登革熱; dengue fever; dengue
+A41.9 敗血症; sepsis
+L03.90 蜂窩性組織炎; cellulitis; 蜂窩組織炎; 蜂窩性組織發炎
+A53.9 梅毒; syphilis
+A54.9 淋病; gonorrhea
+A56.00 披衣菌感染; chlamydia infection; chlamydial infection
+A64 性病; STD; sexually transmitted disease
+A60.00 生殖器疱疹; genital herpes; 生殖器皰疹
+A63.0 菜花; condyloma; 尖圭濕疣; genital warts; condyloma acuminatum; 尖銳濕疣
+B20 愛滋病; AIDS
+B86 疥瘡; scabies
+B35.3 香港腳; tinea pedis; 足癬
+B35.1 灰指甲; onychomycosis; 甲癬
+B35.6 股癬; tinea cruris; 胯下癢
+B07.9 病毒疣; warts; viral wart; 尋常疣; verruca vulgaris
+B36.0 汗斑; tinea versicolor; pityriasis versicolor; 變色糠疹
+L20.9 異位性皮膚炎; atopic dermatitis
+L21.9 脂漏性皮膚炎; seborrheic dermatitis
+L30.9 濕疹; eczema; dermatitis; 皮膚炎; 濕疹皮膚炎
+L23.9 過敏性接觸性皮膚炎; allergic contact dermatitis
+L25.9 接觸性皮膚炎; contact dermatitis
+L50.9 蕁麻疹; urticaria; 風疹塊; hives
+L70.9 青春痘; acne; 痤瘡
+L70.0 尋常性痤瘡; acne vulgaris
+L71.9 酒糟; rosacea; 玫瑰斑; 酒糟性皮膚炎; 酒糟鼻
+L40.0 尋常性乾癬; psoriasis vulgaris; 斑塊型乾癬; plaque psoriasis
+L40.9 乾癬; psoriasis; 牛皮癬
+L80 白斑; vitiligo; 白斑症
+L63.9 圓禿; alopecia areata; 鬼剃頭; 圓形禿
+L64.9 雄性禿; androgenetic alopecia; AGA; 雄性素性禿髮
+L65.9 掉髮; hair loss; 落髮
+L72.0 表皮囊腫; epidermal cyst; 表皮樣囊腫; epidermoid cyst; 皮脂囊腫; 粉瘤
+D17.9 脂肪瘤; lipoma
+L82.1 脂漏性角化症; seborrheic keratosis; 老人斑
+L84 雞眼; corn; 胼胝; callus; 厚繭
+L91.0 蟹足腫; keloid; 肥厚性疤痕; hypertrophic scar
+L60.0 甲溝炎嵌甲; ingrown nail; ingrowing toenail; 嵌甲; 凍甲; ingrown toenail; 指甲內生
+L29.9 皮膚搔癢; pruritus; 皮膚搔癢症; itching; 搔癢症; 全身搔癢
+L85.3 皮膚乾燥; xerosis; xerosis cutis; 乾燥性皮膚
+L02.91 皮膚膿瘍; skin abscess; abscess; 膿瘍
+L08.9 皮膚感染; skin infection; 局部皮膚感染
+L01.00 膿痂疹; impetigo
+L73.9 毛囊炎; folliculitis
+L74.519 多汗症; hyperhidrosis
+L81.1 肝斑; melasma; 黑斑
+L98.0 化膿性肉芽腫; pyogenic granuloma
+L43.9 扁平苔癬; lichen planus
+L42 玫瑰糠疹; pityriasis rosea
+L28.0 慢性單純性苔癬; lichen simplex chronicus; 神經性皮膚炎; neurodermatitis
+L89.90 褥瘡; pressure ulcer; 壓瘡; pressure injury; decubitus ulcer; bedsore; 壓力性損傷
+T78.40XA 過敏; allergy; 過敏反應
+T78.3XXA 血管性水腫; angioedema
+R50.9 發燒; fever; 發熱
+R05.9 咳嗽; cough
+R05.3 慢性咳嗽; chronic cough
+R07.9 胸痛; chest pain
+R07.89 胸悶; chest tightness
+R06.02 呼吸急促; shortness of breath
+R06.00 呼吸困難; dyspnea
+R00.2 心悸; palpitation; palpitations
+R10.9 腹痛; abdominal pain; 肚子痛
+R10.13 上腹痛; epigastric pain; epigastralgia; 胃痛; stomachache
+R14.0 腹脹; abdominal distension; 脹氣; bloating; flatulence
+R11.0 噁心; nausea
+R11.10 嘔吐; vomiting
+R19.7 腹瀉; diarrhea; 拉肚子
+R63.4 體重減輕; weight loss; body weight loss
+R53.83 疲倦; fatigue; 疲勞; 倦怠
+R55 昏厥; syncope; 暈厥; 昏倒
+R60.0 下肢水腫; leg edema; 腳水腫; lower leg edema
+R60.9 水腫; edema
+R20.2 麻木; numbness; 手麻; 手腳麻木; hand numbness; 腳麻
+R13.10 吞嚥困難; dysphagia; 吞嚥障礙
+R53.1 虛弱; weakness; general weakness; 全身無力
+R21 皮疹; skin rash; rash
+P59.9 新生兒黃疸; neonatal jaundice; 黃疸 新生兒; neonatal hyperbilirubinemia
+R62.50 發展遲緩; developmental delay; 發育遲緩; 發展遲緩兒童
+R62.52 身材矮小; short stature; 矮小; 生長遲緩
+E30.1 性早熟; precocious puberty; 早熟
+E34.31 constitutional delay of growth; 體質性生長遲緩
+R56.00 熱性痙攣; febrile convulsion; febrile seizure; 熱痙攣; simple febrile seizure
+N39.44 夜尿症; nocturnal enuresis; 尿床; enuresis; 遺尿症
+M21.40 扁平足; flat foot; flatfoot; pes planus; flat feet
+M30.3 川崎氏症; Kawasaki disease; 川崎病; Kawasaki's disease
+L22 尿布疹; diaper dermatitis; diaper rash; 尿布皮膚炎
+B08.20 玫瑰疹; roseola infantum; exanthem subitum; 嬰兒玫瑰疹
+J05.0 哮吼; croup; 哮吼症
+Q21.0 心室中隔缺損; VSD; ventricular septal defect
+Q21.10 心房中隔缺損; atrial septal defect
+Q53.9 隱睪症; undescended testis; cryptorchidism; 隱睪
+S93.409A 腳踝扭傷; ankle sprain; 踝關節扭傷; 踝扭傷
+S83.209A 半月板破裂; meniscus tear; 半月板撕裂
+S83.519A 前十字韌帶斷裂; ACL tear; 前十字韌帶撕裂; ACL rupture
+S13.4XXA 頸部扭傷; neck sprain; 揮鞭症候群
+S39.012A 腰部拉傷; lumbar strain; 閃到腰; 下背拉傷; low back strain
+S06.0X0A 腦震盪; concussion
+S52.509A 橈骨遠端骨折; distal radius fracture
+Z00.00 健康檢查; health examination; 體檢; general health check up; 成人健檢
+Z23 預防接種; vaccination; 疫苗接種; 流感疫苗接種
+Z96.659 人工膝關節置換術後; s/p TKR; s/p TKA
+Z95.5 s/p PCI with stent; 冠狀動脈支架置放術後; s/p coronary stent
+Z99.2 洗腎; 血液透析; hemodialysis; regular hemodialysis

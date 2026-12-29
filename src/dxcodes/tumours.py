@@ -169,7 +169,7 @@ def _organs() -> tuple[dict[str, _Organ], list[tuple[str, str]], list[str], list
 
 ORGANS, _SITES, _PARTS, _ALONE = _organs()
 _NAMED_ROWS = [(said, organ, code, kind) for said, organ, code, kind in (line.rsplit("|", 3) for line in _NAMED.strip().splitlines())]
-_ANY_CANCER = (r"SCC|SqCC|squamous(?: cell)? (?:carcinoma|ca|cancer)|adeno-?(?:carcinomas?|ca)|(?:micro-?)?carcinomas?|cancers?|ca(?!\s*-?\s*\d)(?!\s*[:=])|malignan(?:cy|t (?:tumou?r|neoplasm))|(?:腺|鱗狀細胞|鱗狀|鱗|小細胞|管狀)?癌症?|惡性腫瘤")
+_ANY_CANCER = (r"SCC|SqCC|squamous(?: cell)? (?:carcinoma|ca|cancer)|adeno-?(?:carcinomas?|ca)|(?:micro-?)?carcinomas?|cancers?|ca(?!\s*-?\s*\d)(?!\s*[:=])|malignan(?:cy|t (?:tumou?r|neoplasm))|(?:腺|鱗狀細胞|鱗狀|鱗|小細胞|管狀)?癌(?!前)症?|惡性腫瘤")
 _IN_SITU = r"(?:adeno-?)?carcinoma in[- ]situ|CIS|SCC in[- ]situ|原位癌"
 _TOKENS = re.compile("|".join((
     rf"(?P<other_name>大腸直腸癌?|{_word('colorectal(?: cancer| ca)?')})",             # 沒說是結腸還是直腸：病名表會列出來問
@@ -180,7 +180,7 @@ _TOKENS = re.compile("|".join((
     rf"(?P<unknown>{_word('(?:cancer of |carcinoma of )?(?:unknown|occult) primary(?: site| origin| cancer)?|primary unknown|(?-i:CUP)|原發(?:部位)?不明(?:癌)?')})",
     r"(?P<lobe>(?<![A-Za-z])[RL][UML]L(?![A-Za-z]))",
     rf"(?P<nodes>{_word('L ?/?N ?s?|LAPs?|lymph ?nodes?|lymphatic|nodal|nodes|淋巴腺?結?')}(?:\s*\(\+\))?)",
-    rf"(?P<spread>{_word('metasta(?:sis|ses|tic|sized)|mets?|meta|seeding|carcinomatosis')}|(?:多處|多發性?|遠端)?轉移)",
+    rf"(?P<spread>{_word('metasta(?:sis|ses|tic|sized)|mets?|meta|seeding|carcinomatosis|secondary (?:and unspecified )?malignant neoplasm')}|[續繼]發性?惡性腫瘤|(?:多處|多發性?|遠端)?轉移)",
     rf"(?P<hn>{_word('head (?:and|&) neck|H&N')}|頭頸部?)",
     rf"(?P<alone>{_word('|'.join(_ALONE))})",
     *(rf"(?P<s_{key}>{_word(said)})" for key, said in sorted(_SITES, key=lambda one: one[0] not in ("renalpelvis", "tonguebase", "parathyroid", "retro", "nasopharynx", "marrow"))),

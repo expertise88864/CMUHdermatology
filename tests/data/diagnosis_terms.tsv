@@ -122,8 +122,8 @@ molluscum	B08.1
 herpes simplex	B00.9
 HSV	B00.9
 herpes labialis	B00.1 B00.9
-genital herpes	A60.9 A60.0 A60
-herpes genitalis	A60.9 A60.0
+genital herpes	A60.00 A60.9 A60.0 A60
+herpes genitalis	A60.00 A60.9 A60.0
 herpes zoster	B02.9
 zoster	B02.9
 shingles	B02.9

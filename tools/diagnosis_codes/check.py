@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[1] / "src"
 AGREED = HERE / "agreed.txt"                    # 已經知道、還沒逐條確認的不一致
 _CODE = re.compile(r"(?<![A-Za-z0-9.])[A-Z]\d[0-9A-Z](?:\.[0-9A-Z]{1,4})?(?![A-Za-z0-9])")
-_NOT_CODES = frozenset(("B12", "E0Z"))          # 維生素 B12、程式裡比大小用的字
+_NOT_CODES = frozenset(("B12", "E0Z", "T2D", "C3G"))   # 維生素 B12、程式裡比大小用的字、第二型糖尿病、C3 腎絲球病變
 
 
 class Written(NamedTuple):

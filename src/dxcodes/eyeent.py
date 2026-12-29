@@ -356,7 +356,7 @@ class Whole(NamedTuple):
 
 _WORDS_DR = r"diabetic retinopathy|糖尿病(?:性)?視網膜病變"
 _DR = re.compile(rf"(?P<calm>stable\s+)?(?:(?P<sev>(?:very )?(?:mild|moderate|severe)|[輕中重]度|嚴重)(?:\s*(?:-|to)\s*(?P<sev2>moderate|severe))?\s*)?"
-                 rf"(?:(?P<non>(?-i:NPDR)\b|non[- ]?proliferative\s+(?:(?-i:DR)\b|{_WORDS_DR})|非增[殖生]性(?:{_WORDS_DR}))|(?P<pro>(?-i:PDR)\b|proliferative\s+(?:(?-i:DR)\b|{_WORDS_DR})|增[殖生]性(?:{_WORDS_DR}))"
+                 rf"(?:(?P<non>(?-i:NPDR)\b|non[- ]?proliferative\s+(?:(?-i:DR)\b|{_WORDS_DR})|非增[殖生][性型](?:{_WORDS_DR}))|(?P<pro>(?-i:PDR)\b|proliferative\s+(?:(?-i:DR)\b|{_WORDS_DR})|增[殖生][性型](?:{_WORDS_DR}))"
                  rf"|(?P<bare>(?-i:BDR|DR)\b|{_WORDS_DR}))", re.I)
 _BEFORE_DR = re.compile(r"(?:(?:type\s*(?:1|2|I{1,2})|(?-i:T[12]))\s*(?:DM|diabetes(?: mellitus)?)|(?:DM|diabetes(?: mellitus)?)(?:\s*,?\s*type\s*(?:1|2|I{1,2}))?|(?-i:IDDM|NIDDM)|(?:第[一二]型)?糖尿病)\s*(?:,|with|w/|c/?|and|\+|/|合併|併|complicated (?:with|by))?\s*$", re.I)
 _TYPE_1 = re.compile(r"\b(?:type\s*(?:1|I)\b|T1\s*DM|IDDM)|第一型", re.I)

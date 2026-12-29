@@ -57,6 +57,21 @@ def test_index_matches_the_files_and_pictures_stay_out_of_the_update():
     assert size < 12_000_000, f"線上更新又變大了:{size / 1e6:.1f} MB(以前含圖片約 46 MB)"
 
 
+#: 各部分各自的上限（位元組）：總量快滿時，看得出是哪一部分變大。改大之前先看能不能縮
+_PARTS = (("診斷資料", 1_500_000, ("/dxcodes/packed",)), ("診斷規則", 1_500_000, ("/dxcodes/",)),
+          ("休閒", 3_000_000, ("/romance/", "/desk_pet/", "/tablegames/", "/cards/", "/minesweeper/", "/gomoku/", "/game_", "/cardart", "/card_figures", "/leisure", "/fun_events")),
+          ("排班", 1_800_000, ("/roster/", "/scheduler.py")), ("其他", 5_000_000, ("",)))
+
+
+def test_no_part_of_the_update_grows_unnoticed():
+    sizes = dict.fromkeys((name for name, _limit, _where in _PARTS), 0)
+    for entry in _load_script("sync_manifest").collect_entries("test"):
+        path = "/" + entry["remote_path"]
+        sizes[next(name for name, _limit, where in _PARTS if any(part in path for part in where))] += os.path.getsize(os.path.join(ROOT, entry["local_filename"]))
+    assert all(sizes.values())
+    assert not {name: sizes[name] for name, limit, _where in _PARTS if sizes[name] > limit}
+
+
 def test_github_zip_leaves_the_pictures_out_but_keeps_every_shipped_file(tmp_path):
     if shutil.which("git") is None or not os.path.exists(os.path.join(ROOT, ".git")):
         pytest.skip("不是 git 工作副本")
