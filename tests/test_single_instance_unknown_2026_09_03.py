@@ -257,6 +257,7 @@ class TestTheInteractiveGate:
         m = self._main_mod()
         monkeypatch.setattr(m, "acquire_single_instance",
                             lambda *_a, **_k: INSTANCE_ALREADY_RUNNING)
+        monkeypatch.setattr(m, "bring_up_window", lambda *_a: False)     # 這台電腦上剛好開著的同名視窗不算
         boxes = _fake_messagebox(monkeypatch, m, answer=1)
         with pytest.raises(SystemExit):
             m.single_instance_gate()

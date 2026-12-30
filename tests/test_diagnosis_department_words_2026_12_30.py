@@ -176,6 +176,18 @@ def test_the_same_letters_mean_something_else_here(reader, plan, wrong):
 
 
 @pytest.mark.parametrize(("plan", "code"), [
+    ("前胎子癇前症", "O14.90"), ("前一胎有早產", "O60.00"), ("曾子癇前症", "O14.90"), ("history of preeclampsia", "O14.90"), ("上一胎前置胎盤", "O44.00"), ("前胎妊娠糖尿病", "Z86.32"), ("前胎產後大出血", "O72.1")])
+def test_what_happened_in_an_earlier_pregnancy_is_listed_not_ticked(reader, plan, code):
+    ticked, listed, *_rest = _read(reader, plan, ticked=EVERY)
+    assert code not in ticked and code in listed
+
+
+@pytest.mark.parametrize("plan", ["MDA5 DM with RP-ILD", "anti-MDA5 DM and ILD", "MDA5(+) DM, RP-ILD"])
+def test_dermatomyositis_with_its_lung_disease_is_one_code(reader, plan):
+    assert set(_read(reader, plan, ticked=EVERY)[0]) == {"M33.91"}
+
+
+@pytest.mark.parametrize(("plan", "code"), [
     ("HF", "I50.9"), ("s/p kidney transplant", "Z94.0"), ("pulmonary TB", "A15.0"), ("僵直性脊椎炎", "M45.9"), ("GN", "N05.9"), ("GBM", "C71.9"), ("CLE", "L93.0"), ("雙胞胎", "O30.009"), ("DM, HTN", "E11.9"), ("DM, MDA5(-)", "E11.9")])
 def test_the_disease_itself_is_still_read(reader, plan, code):
     assert code in _read(reader, plan, ticked=EVERY)[0]
