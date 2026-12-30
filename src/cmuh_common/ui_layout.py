@@ -143,12 +143,48 @@ class Columns(ttk.Frame):
             self.columnconfigure(n, weight=int(n < across), uniform="columns" if n < across else "")
 
 
-def section(parent: tk.Misc, title: str, note: str = "", first: bool = False) -> None:
-    """一段的標題，下面可以接一行說明。"""
-    ttk.Label(parent, text=title, style="Heading.TLabel", padding=0).pack(
-        anchor="w", pady=(0 if first else px(parent, 26), px(parent, 2 if note else 8)))
-    if note:
-        ttk.Label(parent, text=note, style="Note.TLabel", padding=0, justify="left").pack(anchor="w", pady=(0, px(parent, 8)))
+class _Heading(ttk.Frame):
+    """標題，說明接在同一行；放不下就換到下一行。"""
+
+    def __init__(self, parent: tk.Misc, title: str, note: str) -> None:
+        super().__init__(parent)
+        self._title = ttk.Label(self, text=title, style="Section.TLabel", padding=0)
+        self._title.grid(row=0, column=0, sticky="sw")
+        self._note = ttk.Label(self, text=note, style="Note.TLabel", padding=(0, 0, 0, px(self, 1)), justify="left") if note else None
+        if self._note:
+            self._wide = self._title.winfo_reqwidth() + px(self, 12) + self._note.winfo_reqwidth()
+            self._several = "\n" in note
+            self._place(1)
+            self.bind("<Configure>", lambda e: self._place(e.width))
+
+    def _place(self, width: int) -> None:
+        assert self._note is not None
+        beside = not self._several and self._wide <= width
+        self._note.grid(row=int(not beside), column=int(beside), columnspan=1 if beside else 2, sticky="sw",
+                        padx=(px(self, 12) if beside else 0, 0), pady=(0 if beside else px(self, 2), 0))
+        wrap_to(self._note, 0 if beside or width < 50 else width)
+
+
+def section(parent: tk.Misc, title: str, note: str = "", first: bool = False, below: int = 8) -> None:
+    """一段的標題，後面可以接一句說明。"""
+    _Heading(parent, title, note).pack(fill="x", pady=(0 if first else px(parent, 28), px(parent, below) if below else 0))
+
+
+def hint(entry: ttk.Entry, text: str, value: tk.Variable, font: Any = None) -> tk.Label:
+    """框裡還沒有字時，用灰字寫出要填什麼；一打字就不見。`value` 是這個框的變數。"""
+    label = tk.Label(entry, text=text, font=font or ttk.Style(entry).lookup("Note.TLabel", "font"), foreground=theme.MUTED,
+                     background=theme.SURFACE, cursor="xterm", padx=0, pady=0)
+
+    def show(*_args: Any) -> None:
+        if value.get():
+            label.place_forget()
+        else:
+            label.place(x=px(entry, 10), rely=0.5, anchor="w")
+
+    label.bind("<Button-1>", lambda _e: entry.focus_set())
+    value.trace_add("write", show)
+    show()
+    return label
 
 
 def card(parent: tk.Misc) -> ttk.Frame:

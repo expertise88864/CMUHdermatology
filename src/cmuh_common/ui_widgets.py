@@ -32,7 +32,7 @@ _EDGE_HOVER = "#B5B0AA"
 _CHECK_EDGE = "#8F8A84"     # 勾選框較小，框要深一點才看得清楚
 _THUMB = "#CFCBC6"
 _THUMB_HOVER = "#A8A39D"
-_PRIMARY_HOVER = "#234F75"
+_PRIMARY_HOVER, _PRIMARY_DOWN = "#2B5F8C", "#1A3C5A"
 _ARROW = theme.MUTED
 
 _Point = tuple[float, float]
@@ -170,7 +170,7 @@ class _Images:
 
     def frame(self, fill: str, edge: str, line: float = 1.0, wide: int = 96, tall: int = 40, on: str = "") -> tk.PhotoImage:
         """按鈕、輸入框的圓角框；`on` 是圓角外面的底色。"""
-        radius = self.px(5)
+        radius = self.px(6)
         size, line = radius * 2 + 3, line * max(1.0, round(self._factor))
         ground = [(_box(size, size, 0), on)] if on else []
         return self.paint(size, size, [*ground, (_box(size, size, radius), edge), (_box(size, size, radius, line), fill)], wide, tall)
@@ -242,6 +242,7 @@ def _labels(style: ttk.Style, large: Any, medium: Any, small: Any) -> None:
     style.configure("TLabel", font=large, padding=2)
     style.configure("Small.TLabel", font=small)
     style.configure("Heading.TLabel", font=(*large, "bold"))
+    style.configure("Section.TLabel", font=(theme.TEXT_FAMILY, large[1] + 1, "bold"))       # 一段的標題
     style.configure("Note.TLabel", font=medium, foreground=theme.MUTED)
     style.configure("LazyHint.TLabel", font=medium, foreground=theme.MUTED)
     # 一組設定只用標題和間距分開，不畫框
@@ -256,7 +257,7 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     quiet = (frame(white, _EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)), ("pressed", frame(theme.SELECTED, _EDGE_HOVER)),
              ("focus", "active", frame(theme.WINDOW, theme.LINK)), ("focus", frame(white, theme.LINK)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
     filled = frame(_PRIMARY_HOVER, _PRIMARY_HOVER)
-    primary = (frame(theme.LINK, theme.LINK), ("disabled", frame(theme.WINDOW, theme.LINE)), ("pressed", filled),
+    primary = (frame(theme.LINK, theme.LINK), ("disabled", frame(theme.WINDOW, theme.LINE)), ("pressed", frame(_PRIMARY_DOWN, _PRIMARY_DOWN)),
                ("focus", "active", frame(_PRIMARY_HOVER, theme.INK)), ("active", filled), ("focus", frame(theme.LINK, theme.INK)))
     plain = (frame(white, white), ("pressed", frame(theme.SELECTED, theme.SELECTED)),
              ("focus", "active", frame(theme.HOVER, theme.LINK)), ("focus", frame(white, theme.LINK)), ("active", frame(theme.HOVER, theme.HOVER)))
@@ -266,7 +267,7 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
              ("selected", frame(theme.LINK, theme.LINK)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
     side = (frame(white, white), ("focus", "selected", frame(theme.SELECTED, theme.LINK)),
             ("selected", frame(theme.SELECTED, theme.SELECTED)), ("active", frame(theme.HOVER, theme.HOVER)))
-    border = images.px(5) + 1
+    border = images.px(6) + 1
     style.element_create("Field.downarrow", "image", images.arrow(_ARROW, size=20),
                          ("disabled", images.arrow(theme.LINE, size=20)), sticky="")
     for name, faces in (("Quiet", quiet), ("Primary", primary), ("Plain", plain), ("Choice", choice), ("Later", later), ("Side", side)):
@@ -371,7 +372,7 @@ def _switch(style: ttk.Style, images: _Images) -> None:
 
 
 def _fields(style: ttk.Style, images: _Images, font: Any) -> None:
-    frame, border = images.frame, images.px(5) + 1
+    frame, border = images.frame, images.px(6) + 1
     style.element_create(
         "Field.face", "image", frame(theme.SURFACE, _FIELD_EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)),
         ("focus", frame(theme.SURFACE, theme.LINK)), ("readonly", "active", frame(theme.WINDOW, theme.MUTED)),
@@ -476,7 +477,7 @@ def coloured_ground(widget: tk.Misc, name: str, ground: str, quiet: tuple[str, s
     images = getattr(widget.nametowidget("."), "_ui_widget_images", None)
     if images is None or style.theme_use() != THEME or f"{name}.Quiet.face" in style.element_names():
         return
-    border = images.px(5) + 1
+    border = images.px(6) + 1
     size: Any = {"border": border, "padding": 0, "width": border * 2, "height": border * 2, "sticky": "nswe"}
 
     def face(kind: str, plain: str, over: str, down: str, line: str = "") -> None:

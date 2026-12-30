@@ -449,11 +449,11 @@ class SettingsPageMixin:
 
     def _build_alert_settings(self, page: ttk.Frame) -> None:
         # 按儲存才生效：背景提醒讀的是存檔成功後才更新的名單（2026-08-08 外審）
-        section(page, "達到幾人時提醒", "加入要提醒的醫師，填上人數；沒填的診次不提醒。格子右邊是最近一診目前的人數。", first=True)
+        section(page, "達到幾人時提醒", "空白的不提醒；格子後面是最近一診目前的人數，到了會變紅。", first=True)
         self.alert_table.pack(fill="x")
         ttk.Label(page, text="半夜 0–8 點只寄信、不跳視窗。每台電腦各自設定，同一位醫師只要一台提醒就好，才不會重複寄信。",
                   style="Note.TLabel", padding=0).pack(anchor="w", pady=(8, 0))
-        section(page, "寄信通知", "達到人數時寄給下面的人。")
+        section(page, "寄信通知", "達到人數時寄給這些人。")
         self.alert_mails.pack(fill="x")
 
     def _build_check_settings(self, page: ttk.Frame) -> None:

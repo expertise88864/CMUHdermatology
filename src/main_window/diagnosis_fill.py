@@ -286,10 +286,10 @@ class Chooser:
         foot.pack(fill="x", pady=(px(12), 0))
         self._total = label(foot, "", 13, theme.MUTED)
         self._total.pack(side="left")                       # 有話要說才有字；後面空一格
-        self._enter = theme.button(foot, "帶入", self._accept)
-        self._enter.pack(side="right")
+        self._enter = theme.button(foot, "帶入", self._accept, main=True)
         no = theme.button(foot, "取消", self.close)
-        no.pack(side="right", padx=(0, px(8)))
+        no.pack(side="right")
+        self._enter.pack(side="right", padx=(0, px(8)))
         self._help = label(foot, "", 13, theme.MUTED)
         self._help.pack(side="left")
         self._searching(False)

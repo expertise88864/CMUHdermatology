@@ -29,7 +29,7 @@ SELECTED = "#E9E6E2"        # 選單目前頁、按鈕按下
 HOVER = "#F0EEEB"
 TODAY = "#234E75"           # 今天：日期的字和上面那條線，和接駁車看板同一個藍色
 KEY = "#EFF4F9"             # 最重要的數字後面的底色
-LINK = "#2B5F8C"            # 可以按的文字、輸入框的焦點
+LINK = TODAY                # 可以按的文字、主要按鈕、輸入框的焦點：整個程式只有一種深藍
 GOOD = "#2E7D46"            # 熱鍵可用、已打卡
 
 
@@ -175,6 +175,6 @@ def hand(canvas: tk.Canvas, clickable: bool) -> None:
         frame.configure(cursor=cursor)      # type: ignore[call-arg]
 
 
-def button(parent: tk.Misc, text: str, command: Any) -> ttk.Button:
-    """一般按鈕。可用 Tab 移到、空白鍵按下。"""
-    return ttk.Button(parent, text=text, command=command, cursor="hand2")
+def button(parent: tk.Misc, text: str, command: Any, main: bool = False) -> ttk.Button:
+    """按鈕。可用 Tab 移到、空白鍵按下。`main`：這個視窗最主要的動作，深藍色，一個視窗只有一個，放在「取消」左邊。"""
+    return ttk.Button(parent, text=text, command=command, cursor="hand2", style="Primary.TButton" if main else "TButton")

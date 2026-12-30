@@ -95,12 +95,12 @@ from cmuh_common.reg64_utils import (
 )
 from cmuh_common.single_instance import is_instance_open
 from cmuh_common import ui_theme as theme
-from cmuh_common.ui_layout import PAGE_WIDTH, ScrollArea, wrap_to
+from cmuh_common.ui_layout import ScrollArea, hint, section
 from cmuh_common.tk_stability import ThrottledExceptionLog as _ThrottledExceptionLog
 from main_window.today_sessions import TodaySessions
 from main_window.clinic_table import ClinicTable, RoomView, error_view, room_view, slot_name
 from main_window.place_finder import PlaceFinder
-from main_window.tool_row import ToolRow, heading
+from main_window.tool_row import ToolRow
 
 _RE_CLINIC_DOCTOR        = re.compile(r"醫師[：:]\s*(\S+)")
 _RE_CLINIC_CLOSED        = re.compile(r"\(已關診\)|（已關診）")
@@ -472,17 +472,13 @@ class ClinicTabMixin:
             logging.info(f"[CACHE] restored clinic dynamic state: room={room_code}, session={session_cn}, doctor={tracker.get('doc_name', '')}")
 
     def _create_other_programs_tab(self, tools_tab):
-        area = ScrollArea(tools_tab, PAGE_WIDTH, centered=True)
+        area = ScrollArea(tools_tab, 1760)
         area.pack(fill="both", expand=True)
         fonts = theme.Fonts(tools_tab, self.ui_font_scale)
-        PlaceFinder(area.body, fonts).pack(fill="x")
+        left, finder = tk.Frame(area.body, background=theme.SURFACE), PlaceFinder(area.body, fonts)
+        left.grid(row=0, column=0, sticky="new")
 
-        lower = tk.Frame(area.body, background=theme.SURFACE)
-        lower.pack(fill="x", pady=(fonts.px(30), 0))
-        lower.columnconfigure(0, weight=8, uniform="part")
-        programs, link = tk.Frame(lower, background=theme.SURFACE), tk.Frame(lower, background=theme.SURFACE)
-        programs.grid(row=0, column=0, sticky="new")
-        heading(programs, fonts, "開啟程式")
+        section(left, "開啟程式", first=True)
         tray = "要設定時，在螢幕右下角的圖示按右鍵。"
         for name, note, command, mutex, where in (
             ("診斷碼快查", "用病名、俗名或縮寫查 ICD-10、ICD-9。", self._launch_diagnosis_codes, DIAGNOSIS_MUTEX, ""),
@@ -490,32 +486,41 @@ class ClinicTabMixin:
             ("會診查詢", "定時查會診清單，寄信通知。", self._launch_consult_query_program, CONSULT_QUERY.single_instance_mutex, tray),
             ("打卡程式", "上下班自動打卡，也能預約值班。", self._launch_autoclock_program, AUTOCLOCK.single_instance_mutex, tray),
         ):
-            ToolRow(programs, fonts, name, note, command, partial(is_instance_open, mutex), where).pack(fill="x")
+            ToolRow(left, fonts, name, note, command, partial(is_instance_open, mutex), where).pack(fill="x")
 
-        heading(link, fonts, "縮網址")
-        form = ttk.Frame(link)
-        form.pack(fill="x", pady=(fonts.px(14), 0))
+        section(left, "縮網址", "貼上後按 Enter，短網址會複製好。")
+        form = ttk.Frame(left)
+        form.pack(fill="x")
         form.columnconfigure(0, weight=1)
-        self.url_input_var, self.url_output_var = tk.StringVar(), tk.StringVar()
+        self.url_input_var, self.url_output_var = tk.StringVar(form), tk.StringVar(form)
         self.url_entry = ttk.Entry(form, textvariable=self.url_input_var, width=12)
         self.url_entry.grid(row=0, column=0, sticky="ew")
         self.url_entry.bind('<Return>', lambda e: self._start_shorten_url())
+        hint(self.url_entry, "貼上長網址", self.url_input_var)
         self.shorten_btn = ttk.Button(form, text="縮短並複製", command=self._start_shorten_url)
         self.shorten_btn.grid(row=0, column=1, padx=(fonts.px(8), 0))
+        self.url_status_label = ttk.Label(form, style="Note.TLabel", padding=0)
+        self.url_status_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(fonts.px(8), 0))
         self.url_output_entry = ttk.Entry(form, textvariable=self.url_output_var, state='readonly', width=12)
-        self.url_output_entry.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(fonts.px(10), 0))
-        self.url_status_label = ttk.Label(form, text="貼上長網址後按 Enter，短網址會複製好。", style="Note.TLabel", padding=0, wraplength=fonts.px(160))
-        self.url_status_label.grid(row=2, column=0, columnspan=2, sticky="w", pady=(fonts.px(8), 0))
+
+        def result(*_args) -> None:
+            """有短網址了才出現這一格，沒有時不放一個不能打字的空框。"""
+            if self.url_output_var.get():
+                self.url_output_entry.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(fonts.px(6), 0))
+            else:
+                self.url_output_entry.grid_remove()
+
+        self.url_output_var.trace_add("write", result)
 
         def arrange(wide: int) -> None:
-            """夠寬就並排，不夠寬（小視窗、放大 125%、150%）時「縮網址」放到下面。"""
-            beside, gap = wide >= fonts.px(760), fonts.px(48)
-            wrap_to(self.url_status_label, wide * 5 // 13 - gap if beside else wide)
-            lower.columnconfigure(1, weight=5 * beside, uniform="part" if beside else "")
-            link.grid(row=int(not beside), column=int(beside), sticky="new", padx=(gap * beside, 0), pady=(0 if beside else fonts.px(28), 0))
+            """夠寬就左邊開程式、右邊找地點；不夠寬（小視窗、放大 150%）時找地點放到下面。"""
+            beside = wide >= fonts.px(900)
+            area.body.columnconfigure(0, weight=2, uniform="half" if beside else "")
+            area.body.columnconfigure(1, weight=3 * beside, uniform="half" if beside else "")
+            finder.grid(row=int(not beside), column=int(beside), sticky="new", padx=(fonts.px(48) * beside, 0), pady=(0 if beside else fonts.px(32), 0))
 
         arrange(0)
-        lower.bind("<Configure>", lambda e: arrange(e.width))
+        area.body.bind("<Configure>", lambda e: arrange(e.width), add="+")
         area.follow_wheel()
 
     def _create_clinic_tab(self, tab):

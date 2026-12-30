@@ -9,7 +9,8 @@ from __future__ import annotations
 import logging
 import threading
 import tkinter as tk
-from tkinter import ttk
+from collections.abc import Callable
+from typing import Any
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.platform_win import (
@@ -25,15 +26,17 @@ class StartupSplash:
     用法:
         root = tk.Tk()
         root.withdraw()
-        splash = StartupSplash(root, "載入中…")
+        splash = StartupSplash(root, "正在開啟…")
         splash.show()
         # ... 做事 ...
         splash.close()
         root.deiconify()
     """
 
-    def __init__(self, parent: tk.Misc, text: str = "載入中…",
-                 title: str = "中國醫皮膚科常用程式"):
+    def __init__(self, parent: tk.Misc, text: str = "正在開啟…",
+                 title: str = "中國醫皮膚科", mark: Callable[[int], Any] | None = None):
+        """`mark(大小)` 回傳標誌的圖；沒給或畫不出來就只有文字。"""
+        self._mark = mark
         self._parent = parent
         self._text = text
         self._title = title
@@ -46,7 +49,7 @@ class StartupSplash:
         if self._parent is None:
             return
         # [2026-07-09 白框修正] 原版 `self._top = top` 在函式最後才賦值——中間任何一步
-        # 失敗（破損 tk 的 ttk.Progressbar 建不出來等），白底置頂無邊框的 Toplevel 已經
+        # 失敗（破損 tk 的元件建不出來等），白底置頂無邊框的 Toplevel 已經
         # 建立、卻沒掛到 self._top → close() 變 no-op → 「白色方框」孤兒永遠擋在桌面
         # （主視窗改為啟動即最小化後特別明顯）。改為：
         #   1. Toplevel 一建立就掛上 self._top（close 永遠找得到它）。
@@ -65,7 +68,8 @@ class StartupSplash:
             top.configure(bg="#FFFFFF")
 
             # 置中
-            w, h = 400, 130
+            px = theme.Fonts(top).px
+            w, h = px(320), px(112)
             monitor = get_preferred_monitor_rect()
             if monitor is not None:
                 x = monitor.left + (monitor.width - w) // 2
@@ -78,27 +82,20 @@ class StartupSplash:
             move_tk_window_to_monitor(top, MonitorRect(x, y, w, h))
             self._geom = (x, y, w, h)   # 記住位置,close() 後強制重繪此區消除白框殘影
 
-            # 邊框 + 主題色 frame
-            outer = tk.Frame(top, bg=theme.TODAY)
-            outer.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
-            inner = tk.Frame(outer, bg="#FFFFFF")
-            inner.pack(fill=tk.BOTH, expand=True, padx=2, pady=2)
-
-            tk.Label(inner, text=self._title,
-                     font=("Microsoft JhengHei UI", 14, "bold"),
-                     fg=theme.TODAY, bg="#FFFFFF").pack(pady=(18, 6))
-
-            self._label_var = tk.StringVar(value=self._text)
-            tk.Label(inner, textvariable=self._label_var,
-                     font=("Microsoft JhengHei UI", 10),
-                     fg=theme.MUTED, bg="#FFFFFF").pack(pady=(0, 8))
-
-            pb = ttk.Progressbar(inner, mode="indeterminate", length=320)
-            pb.pack(pady=(0, 12))
-            try:
-                pb.start(20)
-            except Exception:
-                pass
+            box = tk.Frame(top, width=w, height=h, bg=theme.SURFACE, highlightthickness=1, highlightbackground="#CFCAC4")
+            box.pack(fill=tk.BOTH, expand=True)     # 視窗跟著它的大小；裡面用 place 置中，不會把它撐開
+            inner = tk.Frame(box, bg=theme.SURFACE)
+            inner.place(relx=0.5, rely=0.5, anchor="center")
+            picture = self._picture(px(44))
+            if picture is not None:
+                tk.Label(inner, image=picture, bg=theme.SURFACE, bd=0).pack(side="left", padx=(0, px(16)))
+            words = tk.Frame(inner, bg=theme.SURFACE)
+            words.pack(side="left")
+            fonts = theme.Fonts(top)
+            tk.Label(words, text=self._title, font=fonts.get(18, True), fg=theme.INK, bg=theme.SURFACE, padx=0, pady=0).pack(anchor="w")
+            self._label_var = tk.StringVar(top, value=self._text)
+            tk.Label(words, textvariable=self._label_var, font=fonts.get(13), fg=theme.MUTED, bg=theme.SURFACE,
+                     padx=0, pady=0).pack(anchor="w", pady=(px(4), 0))
 
             top.deiconify()             # 全部蓋好，這時才現身
             top.attributes("-topmost", True)
@@ -117,6 +114,13 @@ class StartupSplash:
             self._top = None
             self._label_var = None
             self._repaint_ghost_region()
+
+    def _picture(self, size: int) -> Any:
+        try:
+            return self._mark(size) if self._mark else None
+        except Exception:
+            logging.debug("啟動畫面的標誌畫不出來（只顯示文字）", exc_info=True)
+            return None
 
     def update_text(self, text: str) -> None:
         if self._label_var is None or self._top is None:

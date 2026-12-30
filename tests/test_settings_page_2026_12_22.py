@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from cmuh_common import ui_theme as theme
 from cmuh_common import doctor_directory, doctor_lists, settings_defaults as sd
 from main_window import settings_page, settings_tab
 from main_window.settings_page import ABOUT, ALERTS, CHECKS, DOCTORS, GENERAL, LOG, SettingsPageMixin
@@ -154,7 +155,12 @@ def test_adding_a_doctor_looks_up_the_clinics_and_lists_them(window):
     window.root.update()
     window._clinics_updated()
     words = _labels(table)
-    assert [w for w in words if w.startswith("週")] == ["週三晚上", "週一下午", "週四上午"]
+    assert [w for w in words if w.startswith("週")] == [f"週{day}" for day in "一二三四五六"]      # 沒有人週日看診就不列週日
+    assert set(table._counts) == {("林書宇", (2, "晚上")), ("陳怡安", (0, "下午")), ("陳怡安", (3, "上午"))}
+    red = str(theme.STOPPED.ink)
+    assert str(table._counts["陳怡安", (0, "下午")].cget("foreground")) != red
+    table._limits["陳怡安"][0, "下午"].set("41")
+    assert str(table._counts["陳怡安", (0, "下午")].cget("foreground")) == red          # 到了就變紅
     assert "41 人" in words and "9 人" not in words          # 最近的一診
     assert _changed(window)
     table._limits["陳怡安"][0, "下午"].set("60")

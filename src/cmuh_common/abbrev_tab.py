@@ -16,7 +16,7 @@ import logging
 import re
 import tkinter as tk
 from datetime import date
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
 from cmuh_common.abbrev_engine import (
@@ -27,15 +27,17 @@ from cmuh_common.abbrev_engine import (
     MAX_ABBREV_LENGTH,
     ensure_config_file as ensure_abbrev_config_file,
     load_config as load_abbrev_config,
+    render_expansion,
     save_config as save_abbrev_config,
     sort_abbrev_items,
+    split_cursor_marker,
 )
 from cmuh_common.config_io import load_json_dict
 from cmuh_common.hotkey_modules import hotkey_modules
 from cmuh_common.paths import get_conf_path
-from cmuh_common.ui_layout import ScrollArea, card, open_window, px, row, section
+from cmuh_common import ui_theme as theme
+from cmuh_common.ui_layout import ScrollArea, px, section, wrap_to
 from cmuh_common.ui_messages import UiStatusMessage, put_ui_message
-from cmuh_common.window_icon import apply_tk_window_icon as _apply_tk_window_icon
 
 
 class AbbrevTabMixin:
@@ -381,7 +383,7 @@ class AbbrevTabMixin:
         if not self._abbrev_save_and_reload(new_cfg.items):
             self._abbrev_config_cache = cur
             return
-        self._abbrev_refresh_tree()
+        self._abbrev_list_changed()
         self._show_notice(f"已匯入 {len(new_cfg.items)} 筆縮寫", f"取代了原本的 {cur_n} 筆。")
 
     def _abbrev_refresh_tree(self):
@@ -398,15 +400,31 @@ class AbbrevTabMixin:
         for idx, it in enumerate(items):
             abbrev = str(it.get('abbrev', ''))
             expansion = str(it.get('expansion', ''))
-            display = expansion if len(expansion) <= 80 else expansion[:77] + '...'
-            tree.insert('', 'end', iid=f"row_{idx}", values=(abbrev, display))
+            tree.insert('', 'end', iid=f"row_{idx}", values=(abbrev, expansion))
+        self._abbrev_shorten()
         # 更新計數
         lbl = getattr(self, '_abbrev_count_label', None)
         if lbl is not None:
             try:
-                lbl.config(text=f"共 {len(cfg.items)} 筆")
+                lbl.config(text=f"{len(cfg.items)} 筆")
             except Exception:
                 pass
+
+    def _abbrev_shorten(self, _event=None) -> None:
+        """內文放不下的，剪短並加「…」；欄位變寬變窄時重算。"""
+        tree = self._abbrev_tree
+        font, room = tkfont.Font(tree, ttk.Style(tree).lookup("Treeview", "font") or "TkDefaultFont"), tree.column("expansion", "width") - px(tree, 12)
+        full = {str(it.get("abbrev", "")): " ".join(str(it.get("expansion", "")).split()) for it in self._abbrev_config_cache.items}
+        for row in tree.get_children():
+            text = full.get(str(tree.item(row, "values")[0]), "")
+            if font.measure(text) > room > 0:
+                few, many = 0, len(text)                    # 二分找放得下的長度
+                while few < many:
+                    middle = (few + many + 1) // 2
+                    few, many = (middle, many) if font.measure(text[:middle] + "…") <= room else (few, middle - 1)
+                text = text[:few] + "…"
+            if tree.set(row, "expansion") != text:
+                tree.set(row, "expansion", text)
 
     def _abbrev_on_toggle(self):
         """啟用 checkbox 變動時即時存檔 + reload。
@@ -443,119 +461,112 @@ class AbbrevTabMixin:
                     return abbrev, f"縮寫 '{abbrev}' 已存在"
         return abbrev, None
 
-    def _abbrev_add_item(self):
-        abbrev = self.abbrev_new_abbrev_var.get()
-        expansion = self.abbrev_new_expansion_text.get("1.0", "end-1c")
-        abbrev_clean, err = self._abbrev_validate_input(abbrev, expansion)
+    # ── 右邊：直接改選到的那一筆，或新增一筆 ──
+    def _abbrev_typed(self) -> tuple[str, str]:
+        return self.abbrev_var.get().strip(), self.abbrev_text.get("1.0", "end-1c")
+
+    def _abbrev_changed(self) -> bool:
+        return self._abbrev_typed() != self._abbrev_opened
+
+    def _abbrev_open(self, item: dict | None) -> None:
+        """右邊換成這一筆；`None` 是新增。"""
+        name, text = (str(item.get("abbrev", "")), str(item.get("expansion", ""))) if item else ("", "")
+        self._abbrev_editing, self._abbrev_opened = name or None, (name, text)
+        self.abbrev_var.set(name)
+        self.abbrev_text.delete("1.0", "end")
+        self.abbrev_text.insert("1.0", text)
+        self._abbrev_title.configure(text=name or "新增縮寫")
+        self._abbrev_look()
+
+    def _abbrev_look(self) -> None:
+        """打字時：下面的「今天會是」跟著變，改過才能儲存。"""
+        text = self._abbrev_typed()[1]
+        try:
+            shown = split_cursor_marker(render_expansion(text))[0]
+        except (OverflowError, ValueError):             # da+ 後面的天數太大
+            shown = text
+        self._abbrev_shown.configure(text=shown if shown != text else "")
+        (self._abbrev_shown_title.grid if shown != text else self._abbrev_shown_title.grid_remove)()
+        changed, many = self._abbrev_changed(), len(self._abbrev_tree.selection())
+        for button in self._abbrev_buttons:
+            button.state(["!disabled" if changed else "disabled"])
+        self._abbrev_delete.configure(text=f"刪除選取的 {many} 筆" if many > 1 else "刪除這一筆")
+        if many:
+            self._abbrev_delete.pack(side="right")
+        else:
+            self._abbrev_delete.pack_forget()
+
+    def _abbrev_leave(self) -> bool:
+        """要換另一筆之前：打了還沒存的先問。回 False 就留在原來那一筆。"""
+        if not self._abbrev_changed():
+            return True
+        answer = messagebox.askyesnocancel("縮寫速寫", f"「{self._abbrev_editing or '新增的縮寫'}」改過還沒儲存，要儲存嗎？")
+        return False if answer is None else self._abbrev_save_item() if answer else True
+
+    def _abbrev_new(self) -> None:
+        if self._abbrev_leave():
+            self._abbrev_tree.selection_set(())
+            self._abbrev_open(None)
+            self.abbrev_entry.focus_set()
+
+    def _abbrev_picked(self, _event=None) -> None:
+        """點了左邊一列。"""
+        names = [str(self._abbrev_tree.item(one, "values")[0]) for one in self._abbrev_tree.selection()]
+        if not names or self._abbrev_editing in names:
+            self._abbrev_look()
+            return
+        if not self._abbrev_leave():
+            self._abbrev_point(self._abbrev_editing)
+            return
+        self._abbrev_open(next((it for it in self._abbrev_config_cache.items if str(it.get("abbrev", "")) == names[0]), None))
+        self._abbrev_point(names[0])                    # 剛才存過的話清單重排了
+
+    def _abbrev_point(self, name: str | None) -> None:
+        """清單上標出這一筆。"""
+        tree = self._abbrev_tree
+        rows = [one for one in tree.get_children() if str(tree.item(one, "values")[0]) == name]
+        if rows != list(tree.selection()) and not (rows and rows[0] in tree.selection()):
+            tree.selection_set(rows)
+        if rows:
+            tree.see(rows[0])
+
+    def _abbrev_save_item(self) -> bool:
+        """儲存右邊這一筆；沒存成時打好的字都留著。"""
+        old = self._abbrev_editing
+        name, err = self._abbrev_validate_input(*self._abbrev_typed(), ignore_dup=old)
         if err:
             messagebox.showwarning("縮寫速寫", err)
-            return
-        cfg = self._abbrev_config_cache
-        if not self._abbrev_save_and_reload([*cfg.items, {"abbrev": abbrev_clean, "expansion": expansion}]):
-            return                      # 打好的字留在欄位裡
+            return False
+        items, new = self._abbrev_config_cache.items, {"abbrev": name, "expansion": self._abbrev_typed()[1]}
+        known = any(str(it.get("abbrev", "")) == old for it in items)
+        if not self._abbrev_save_and_reload(
+                [{**it, **new} if str(it.get("abbrev", "")) == old else it for it in items] if known else [*items, new]):
+            return False
+        self._abbrev_open(new)
         self._abbrev_refresh_tree()
-        self.abbrev_new_abbrev_var.set("")
-        self.abbrev_new_expansion_text.delete("1.0", "end")
+        self._abbrev_point(name)
+        return True
+
+    def _abbrev_discard(self) -> None:
+        name, text = self._abbrev_opened
+        self._abbrev_open({"abbrev": name, "expansion": text} if self._abbrev_editing else None)
 
     def _abbrev_delete_selected(self):
         tree = self._abbrev_tree
-        sel = tree.selection()
-        if not sel:
+        names = {str(tree.item(one, "values")[0]).lower() for one in tree.selection()}
+        if not names:
             messagebox.showinfo("縮寫速寫", "請先選擇要刪除的縮寫")
             return
-        cfg = self._abbrev_config_cache
-        to_delete: set[str] = set()
-        for iid in sel:
-            try:
-                abbrev = tree.item(iid, 'values')[0]
-                to_delete.add(str(abbrev).lower())
-            except Exception:
-                continue
-        if not to_delete:
+        which = f"「{next(iter(names))}」" if len(names) == 1 else f"這 {len(names)} 筆縮寫"
+        if not messagebox.askyesno("縮寫速寫", f"要刪除{which}嗎？"):
             return
-        if not messagebox.askyesno("縮寫速寫", f"確定刪除 {len(to_delete)} 筆縮寫？"):
-            return
-        self._abbrev_save_and_reload([it for it in cfg.items if str(it.get('abbrev', '')).lower() not in to_delete])
+        if self._abbrev_save_and_reload([it for it in self._abbrev_config_cache.items if str(it.get("abbrev", "")).lower() not in names]):
+            self._abbrev_list_changed()
+
+    def _abbrev_list_changed(self) -> None:
+        """刪除、匯入、重設之後：清單重畫，右邊回到新增。"""
         self._abbrev_refresh_tree()
-
-    def _abbrev_edit_selected(self, event=None):
-        tree = self._abbrev_tree
-        sel = tree.selection()
-        if not sel:
-            return
-        iid = sel[0]
-        try:
-            abbrev = tree.item(iid, 'values')[0]
-        except Exception:
-            return
-        cfg = self._abbrev_config_cache
-        target = None
-        for it in cfg.items:
-            if str(it.get('abbrev', '')).lower() == str(abbrev).lower():
-                target = it
-                break
-        if target is None:
-            return
-        self._open_abbrev_editor(target)
-
-    def _open_abbrev_editor(self, item_ref):
-        """彈出編輯視窗。item_ref 是 cfg.items 中的 dict。"""
-        dlg = tk.Toplevel(self.root)
-        dlg.title("編輯縮寫")
-        dlg.transient(self.root)
-        dlg.grab_set()
-        try:
-            _apply_tk_window_icon(dlg)
-        except Exception:
-            pass
-        dlg.resizable(True, True)
-        open_window(dlg, 560, 360, least=(420, 300))
-
-        frm = ttk.Frame(dlg, padding=12)
-        frm.pack(fill='both', expand=True)
-        frm.columnconfigure(1, weight=1)
-        frm.rowconfigure(1, weight=1)
-
-        ttk.Label(frm, text="縮寫:", font=("Microsoft JhengHei UI", 10)).grid(row=0, column=0, sticky='w', padx=(0, 6), pady=(0, 6))
-        abbrev_var = tk.StringVar(value=str(item_ref.get('abbrev', '')))
-        abbrev_entry = ttk.Entry(frm, textvariable=abbrev_var, font=("Consolas", 12), width=18)
-        abbrev_entry.grid(row=0, column=1, sticky='ew', pady=(0, 6))
-
-        ttk.Label(frm, text="展開內文:", font=("Microsoft JhengHei UI", 10)).grid(row=1, column=0, sticky='nw', padx=(0, 6))
-        text_widget = tk.Text(frm, wrap='word', font=("Microsoft JhengHei UI", 11), height=8)
-        text_widget.grid(row=1, column=1, sticky='nsew')
-        text_widget.insert("1.0", str(item_ref.get('expansion', '')))
-
-        scrollbar = ttk.Scrollbar(frm, orient='vertical', command=text_widget.yview)
-        scrollbar.grid(row=1, column=2, sticky='ns')
-        text_widget.configure(yscrollcommand=scrollbar.set)
-
-        btn_frame = ttk.Frame(frm)
-        btn_frame.grid(row=2, column=0, columnspan=3, sticky='ew', pady=(10, 0))
-
-        def on_save():
-            new_abbrev = abbrev_var.get()
-            new_expansion = text_widget.get("1.0", "end-1c")
-            cleaned, err = self._abbrev_validate_input(
-                new_abbrev, new_expansion,
-                ignore_dup=str(item_ref.get('abbrev', '')))
-            if err:
-                messagebox.showwarning("縮寫速寫", err, parent=dlg)
-                return
-            changed = {**item_ref, 'abbrev': cleaned, 'expansion': new_expansion}
-            if not self._abbrev_save_and_reload(
-                    [changed if it is item_ref else it for it in self._abbrev_config_cache.items]):
-                return                  # 視窗留著，打好的字不會不見
-            self._abbrev_refresh_tree()
-            dlg.destroy()
-
-        def on_cancel():
-            dlg.destroy()
-
-        ttk.Button(btn_frame, text="儲存", command=on_save).pack(side='right', padx=(6, 0))
-        ttk.Button(btn_frame, text="取消", command=on_cancel).pack(side='right')
-
-        abbrev_entry.focus_set()
+        self._abbrev_open(None)
 
     def _abbrev_reset_defaults(self):
         if not messagebox.askyesno(
@@ -563,8 +574,8 @@ class AbbrevTabMixin:
             "確定要把所有縮寫還原成內建預設？（你目前自訂的全部會被覆蓋）"
         ):
             return
-        self._abbrev_save_and_reload([dict(it) for it in ABBREV_DEFAULT_ITEMS])
-        self._abbrev_refresh_tree()
+        if self._abbrev_save_and_reload([dict(it) for it in ABBREV_DEFAULT_ITEMS]):
+            self._abbrev_list_changed()
 
     def _create_abbrev_tab(self, abbrev_tab):
         # 載入設定（首次啟動會自動寫入預設檔）
@@ -582,72 +593,106 @@ class AbbrevTabMixin:
 
         # 控制變數（[2026-07-13 使用者] IME暫停/保留結尾空白/自動關閉其他縮寫軟體不再給勾選，固定開啟）
         self.abbrev_enabled_var = tk.BooleanVar(value=cfg.enabled)
-        self.abbrev_new_abbrev_var = tk.StringVar()
+        self.abbrev_var = tk.StringVar()
+        self._abbrev_editing: str | None = None         # 右邊正在改的那一筆；None 是新增
+        self._abbrev_opened = ("", "")
 
         # [2026-07-13 使用者] 中文組字中暫停、保留結尾空白、自動關閉其他縮寫軟體一律開啟，不再給勾選。
         # [AB-09 2026-09-03] 說明要講適用範圍：Windows 逐視窗記住中/英模式，使用者曾以為「只有 HIS 有效」。
-        abbrev_tab.columnconfigure(0, weight=1)
         abbrev_tab.rowconfigure(1, weight=1)
+        abbrev_tab.columnconfigure(0, weight=5, uniform="half")
+        abbrev_tab.columnconfigure(1, weight=4, uniform="half")
+        gap = px(abbrev_tab, 32)
         top = ttk.Frame(abbrev_tab)
         top.grid(row=0, column=0, columnspan=2, sticky="ew")
-        ttk.Checkbutton(row(card(top), "啟用縮寫速寫", "打縮寫再按空白鍵就會展開，所有程式都能用。沒反應時，按 Shift 切成英數再試。"),
-                        style="Switch.TCheckbutton", variable=self.abbrev_enabled_var, command=self._abbrev_on_toggle).pack()
+        ttk.Checkbutton(top, style="Switch.TCheckbutton", variable=self.abbrev_enabled_var,
+                        command=self._abbrev_on_toggle).pack(side="left", padx=(0, px(top, 6)))
+        words = ttk.Frame(top)
+        words.pack(side="left", fill="x", expand=True)
+        section(words, "啟用縮寫速寫", "打縮寫再按空白鍵就會展開，所有程式都能用。沒反應時，按 Shift 切成英數再試。", first=True, below=0)
 
         # 左邊：清單
         left = ttk.Frame(abbrev_tab)
-        left.grid(row=1, column=0, sticky="nsew", pady=(20, 0), padx=(0, 24))
+        left.grid(row=1, column=0, sticky="nsew", pady=(px(left, 20), 0), padx=(0, gap))
         head = ttk.Frame(left)
-        head.pack(fill="x", pady=(0, 8))
-        ttk.Label(head, text="縮寫清單", style="Heading.TLabel", padding=0).pack(side="left")
-        self._abbrev_count_label = ttk.Label(head, text=f"共 {len(cfg.items)} 筆", style="Note.TLabel", padding=0)
-        self._abbrev_count_label.pack(side="left", padx=8)
-        ttk.Label(head, text="按兩下可以編輯", style="Note.TLabel", padding=0).pack(side="right")
+        head.pack(fill="x", pady=(0, px(left, 8)))
+        ttk.Label(head, text="縮寫清單", style="Section.TLabel", padding=0).pack(side="left")
+        self._abbrev_count_label = ttk.Label(head, text=f"{len(cfg.items)} 筆", style="Note.TLabel", padding=0)
+        self._abbrev_count_label.pack(side="left", padx=px(left, 12))
+        ttk.Button(head, text="新增縮寫", command=self._abbrev_new).pack(side="right")
         buttons = ttk.Frame(left)
-        buttons.pack(side="bottom", fill="x", pady=(8, 0))
-        ttk.Button(buttons, text="編輯選取", command=self._abbrev_edit_selected).pack(side="left")
-        ttk.Button(buttons, text="刪除選取", command=self._abbrev_delete_selected).pack(side="left", padx=8)
+        buttons.pack(side="bottom", fill="x", pady=(px(left, 6), px(left, 8)))
         # 換電腦時搬縮寫用（2026-06-11）
-        for text, command in (("重設為預設清單", self._abbrev_reset_defaults), ("匯入設定", self._abbrev_import_settings),
-                              ("匯出設定", self._abbrev_export_settings)):
-            ttk.Button(buttons, text=text, style="Link.TButton", command=command).pack(side="right")
+        for text, command in (("匯出設定", self._abbrev_export_settings), ("匯入設定", self._abbrev_import_settings),
+                              ("重設為預設清單", self._abbrev_reset_defaults)):
+            ttk.Button(buttons, text=text, style="Link.TButton", command=command).pack(side="left")
         table = ttk.Frame(left)
         table.pack(fill="both", expand=True)
         tree = self._abbrev_tree = ttk.Treeview(table, columns=("abbrev", "expansion"), show="headings", height=6)
         tree.heading("abbrev", text="縮寫", anchor="w")
-        tree.heading("expansion", text="展開內文", anchor="w")
-        tree.column("abbrev", width=90, anchor="w", stretch=False)
-        tree.column("expansion", width=300, anchor="w", stretch=True)
+        tree.heading("expansion", text="內文", anchor="w")
+        tree.column("abbrev", width=px(tree, 82), anchor="w", stretch=False)
+        tree.column("expansion", width=px(tree, 200), anchor="w", stretch=True)
         bar = ttk.Scrollbar(table, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         tree.pack(side="left", fill="both", expand=True)
-        tree.bind("<Double-1>", self._abbrev_edit_selected)
+        tree.bind("<<TreeviewSelect>>", self._abbrev_picked)
+        tree.bind("<Configure>", self._abbrev_shorten)
+        tree.bind("<Delete>", lambda _e: self._abbrev_delete_selected())
 
-        # 右邊：新增，以及可以寫在內文裡的日期
-        area = ScrollArea(abbrev_tab, 340)
-        area.grid(row=1, column=1, sticky="nsew", pady=(20, 0))
-        abbrev_tab.columnconfigure(1, minsize=px(abbrev_tab, 352))
-        section(area.body, "新增縮寫", first=True)
+        # 右邊：選到的那一筆直接改，以及可以寫在內文裡的日期
+        area = ScrollArea(abbrev_tab, 760)
+        area.grid(row=1, column=1, sticky="nsew", pady=(px(area, 20), 0))
+        self._abbrev_title = ttk.Label(area.body, text="新增縮寫", style="Section.TLabel", padding=0)
+        self._abbrev_title.pack(anchor="w", pady=(px(area, 6), px(area, 12)))
         form = ttk.Frame(area.body)
         form.pack(fill="x")
         form.columnconfigure(1, weight=1)
-        ttk.Label(form, text="縮寫", padding=0).grid(row=0, column=0, sticky="w", padx=(0, 12))
-        ttk.Entry(form, textvariable=self.abbrev_new_abbrev_var, width=14).grid(row=0, column=1, sticky="w")
-        ttk.Label(form, text="內文", padding=0).grid(row=1, column=0, sticky="nw", padx=(0, 12), pady=(14, 0))
-        self.abbrev_new_expansion_text = tk.Text(form, wrap="word", height=5, width=10)
-        self.abbrev_new_expansion_text.grid(row=1, column=1, sticky="ew", pady=8)
-        ttk.Button(form, text="加入清單", command=self._abbrev_add_item).grid(row=2, column=1, sticky="e")
+        side = {"sticky": "nw", "padx": (0, px(form, 12))}
+        ttk.Label(form, text="縮寫", style="Note.TLabel", padding=0).grid(row=0, column=0, pady=(px(form, 6), 0), **side)
+        self.abbrev_entry = ttk.Entry(form, textvariable=self.abbrev_var, width=14)
+        self.abbrev_entry.grid(row=0, column=1, sticky="w")
+        ttk.Label(form, text="內文", style="Note.TLabel", padding=0).grid(row=1, column=0, pady=(px(form, 14), 0), **side)
+        self.abbrev_text = tk.Text(form, wrap="word", height=6, width=10)
+        self.abbrev_text.grid(row=1, column=1, sticky="ew", pady=px(form, 8))
+        self._abbrev_shown_title = ttk.Label(form, text="今天會是", style="Note.TLabel", padding=0)
+        self._abbrev_shown_title.grid(row=2, column=0, pady=(0, px(form, 8)), **side)
+        self._abbrev_shown = ttk.Label(form, padding=0, justify="left")
+        self._abbrev_shown.grid(row=2, column=1, sticky="ew", pady=(0, px(form, 8)))
+        form.bind("<Configure>", lambda e: wrap_to(self._abbrev_shown, max(px(form, 100), e.width - self._abbrev_shown.winfo_x() - 2)))
+        act = ttk.Frame(form)
+        act.grid(row=3, column=1, sticky="ew")
+        self._abbrev_buttons = [ttk.Button(act, text="儲存", style="Primary.TButton", command=self._abbrev_save_item),
+                                ttk.Button(act, text="捨棄修改", command=self._abbrev_discard)]
+        for button in self._abbrev_buttons:
+            button.pack(side="left", padx=(0, px(act, 8)))
+        self._abbrev_delete = ttk.Button(act, text="刪除這一筆", style="Link.TButton", command=self._abbrev_delete_selected)
+        self.abbrev_var.trace_add("write", lambda *_a: self._abbrev_look())
+        self.abbrev_text.bind("<<Modified>>", lambda _e: (self.abbrev_text.edit_modified(False), self._abbrev_look()))
 
-        section(area.body, "內文裡可以寫的日期", "展開時會換成當天的日期，大小寫都可以。")
+        section(area.body, "內文裡可以寫的日期", "展開時換成當天的；要用小寫。")
         dates = ttk.Frame(area.body)
         dates.pack(fill="x")
+        dates.columnconfigure(2, weight=1)
+        self._abbrev_dates: list[tuple[str, ttk.Label]] = []
         for line, (token, meaning) in enumerate((
-                ("da", "今天，(2026/5/27)"), ("da1", "現在時間，23:34"), ("da2", "今天加現在時間"),
-                ("da+7", "7 天後，(2026/6/3)"), ("da-21", "21 天前，(2026/5/6)"), ("da_zh", "今天，2026年5月27日"),
-                ("da_zh+7", "7 天後，2026年6月3日"), ("da_zh-21", "21 天前，2026年5月6日"))):
-            ttk.Label(dates, text=token, padding=(0, 2)).grid(row=line, column=0, sticky="w", padx=(0, 16))
-            ttk.Label(dates, text=meaning, style="Note.TLabel", padding=(0, 2)).grid(row=line, column=1, sticky="w")
+                ("da", "今天"), ("da1", "現在時間"), ("da2", "今天加現在時間"), ("da+7", "7 天後"), ("da-21", "21 天前"),
+                ("da_zh", "今天，中文"), ("da_zh+7", "7 天後，中文"), ("da_zh-21", "21 天前，中文"))):
+            if line:
+                tk.Frame(dates, background=theme.HAIRLINE, height=1).grid(row=2 * line - 1, column=0, columnspan=3, sticky="ew")
+            example = ttk.Label(dates, padding=(0, px(dates, 3)))
+            for column, label in enumerate((ttk.Label(dates, text=token, padding=(0, px(dates, 3))),
+                                            ttk.Label(dates, text=meaning, style="Note.TLabel", padding=(0, px(dates, 3))), example)):
+                label.grid(row=2 * line, column=column, sticky="w", padx=(0, px(dates, 20)))
+            self._abbrev_dates.append((token, example))
+        dates.bind("<Map>", lambda _e: self._abbrev_show_dates())          # 每次打開這一頁都是當天的
+        self._abbrev_show_dates()
         area.follow_wheel()
 
-        # 列表填資料
         self._abbrev_refresh_tree()
+        self._abbrev_look()
+
+    def _abbrev_show_dates(self) -> None:
+        for token, label in self._abbrev_dates:
+            label.configure(text=render_expansion(token))

@@ -4,8 +4,7 @@
 搬家前這一頁幾乎沒有測試:這裡真的把頁面建起來、按按鈕,並走過掛載與禮讓的每條路。
 """
 import json
-import tkinter as tk
-from tkinter import ttk
+from tkinter import font as tkfont, ttk
 
 import pytest
 
@@ -67,11 +66,12 @@ class _Executor:
 @pytest.fixture
 def said(monkeypatch):
     """收下所有對話框;詢問一律回「是」,可由測試改。"""
-    log = {"shown": [], "answer": True}
+    log = {"shown": [], "answer": True, "keep": None}
     for name in ("showinfo", "showwarning", "showerror"):
         monkeypatch.setattr(abbrev_tab.messagebox, name,
                             lambda title, text, _n=name, **k: log["shown"].append((_n, text)))
     monkeypatch.setattr(abbrev_tab.messagebox, "askyesno", lambda *a, **k: log["answer"])
+    monkeypatch.setattr(abbrev_tab.messagebox, "askyesnocancel", lambda *a, **k: log["shown"].append(("asked", a[1])) or log["keep"])
     return log
 
 
@@ -95,24 +95,41 @@ def _rows(host):
 
 
 def _add(host, abbrev, expansion):
-    host.abbrev_new_abbrev_var.set(abbrev)
-    host.abbrev_new_expansion_text.delete("1.0", "end")
-    host.abbrev_new_expansion_text.insert("1.0", expansion)
-    host._abbrev_add_item()
+    host._abbrev_new()
+    _type(host, abbrev, expansion)
+    host._abbrev_save_item()
+
+
+def _type(host, abbrev, expansion):
+    host.abbrev_var.set(abbrev)
+    host.abbrev_text.delete("1.0", "end")
+    host.abbrev_text.insert("1.0", expansion)
+    host.root.update()
+
+
+def _pick(host, *names):
+    host._abbrev_tree.selection_set([_rows(host)[name] for name in names])
+    host.root.update()
+
+
+def _open(host):
+    return host.abbrev_var.get(), host.abbrev_text.get("1.0", "end-1c")
 
 
 # ─── 頁面 ─────────────────────────────────────────────────────────────────
 def test_the_page_lists_the_defaults(page):
     assert len(_rows(page)) == len(ae.DEFAULT_ITEMS) > 0
-    assert page._abbrev_count_label.cget("text") == f"共 {len(ae.DEFAULT_ITEMS)} 筆"
+    assert page._abbrev_count_label.cget("text") == f"{len(ae.DEFAULT_ITEMS)} 筆"
 
 
-def test_adding_saves_to_disk_and_clears_the_fields(page):
+def test_adding_saves_to_disk_and_stays_on_the_new_one(page):
     _add(page, "zz9", "第一行\n第二行")
     assert _saved(page)["zz9"] == "第一行\n第二行"
     assert "zz9" in _rows(page)
-    assert page.abbrev_new_abbrev_var.get() == ""
-    assert page.abbrev_new_expansion_text.get("1.0", "end-1c") == ""
+    page.root.update()
+    assert _open(page) == ("zz9", "第一行\n第二行") and page._abbrev_tree.selection() == (_rows(page)["zz9"],)
+    page._abbrev_new()
+    assert _open(page) == ("", "") and page._abbrev_tree.selection() == ()
 
 
 @pytest.mark.parametrize("abbrev, expansion, why", [
@@ -129,7 +146,7 @@ def test_duplicates_are_refused_regardless_of_case(page, said):
     _add(page, "zz9", "a")
     _add(page, "ZZ9", "b")
     assert "已存在" in said["shown"][-1][1]
-    assert _saved(page)["zz9"] == "a"
+    assert _saved(page)["zz9"] == "a" and _open(page) == ("ZZ9", "b")
 
 
 def test_delete_asks_first(page, said):
@@ -145,52 +162,83 @@ def test_delete_asks_first(page, said):
     assert "zz9" not in _saved(page) and "zz9" not in _rows(page)
 
 
-def _editor(host):
-    top = [w for w in host.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-    found = {}
-
-    def walk(w):
-        for c in w.winfo_children():
-            if isinstance(c, ttk.Button):
-                found[c.cget("text")] = c
-            elif isinstance(c, ttk.Entry):
-                found["entry"] = c
-            elif isinstance(c, tk.Text):
-                found["text"] = c
-            walk(c)
-    walk(top)
-    return top, found
-
-
-def test_editing_an_entry(page, said):
-    page._abbrev_edit_selected()          # 沒選 → 什麼都不做
+def test_a_picked_entry_is_changed_in_place(page, said):
     _add(page, "zz9", "a")
     _add(page, "zz8", "b")
-    page._abbrev_tree.selection_set(_rows(page)["zz9"])
-    page._abbrev_edit_selected()
-    top, ui = _editor(page)
-    ui["entry"].delete(0, "end")
-    ui["entry"].insert(0, "zz8")
-    ui["儲存"].invoke()
+    order = [it["abbrev"] for it in page._abbrev_config_cache.items]
+    _pick(page, "zz9")
+    assert _open(page) == ("zz9", "a") and page._abbrev_title.cget("text") == "zz9"
+    save, discard = page._abbrev_buttons
+    assert save.instate(["disabled"]) and discard.instate(["disabled"])
+    _type(page, "zz8", "a")
+    save.invoke()
     assert "已存在" in said["shown"][-1][1] and _saved(page)["zz9"] == "a"
-    ui["entry"].delete(0, "end")
-    ui["entry"].insert(0, "zz7")
-    ui["text"].insert("end", "!")
-    ui["儲存"].invoke()
-    assert not top.winfo_exists()
+    _type(page, "zz7", "a!")
+    save.invoke()
     saved = _saved(page)
-    assert saved["zz7"] == "a!" and "zz9" not in saved
+    assert saved["zz7"] == "a!" and "zz9" not in saved and len(saved) == len(order)
+    assert page._abbrev_tree.selection() == (_rows(page)["zz7"],) and save.instate(["disabled"])
+    _type(page, "zz7", "別的")
+    discard.invoke()
+    assert _open(page) == ("zz7", "a!") and _saved(page) == saved
 
 
-def test_cancelling_the_editor_changes_nothing(page):
+@pytest.mark.parametrize("keep, left_open, saved_as", [(None, ("zz9", "a!"), "a"), (False, ("zz8", "b"), "a"), (True, ("zz8", "b"), "a!")])
+def test_typing_is_not_lost_when_another_row_is_clicked(page, said, keep, left_open, saved_as):
+    _add(page, "zz8", "b")
     _add(page, "zz9", "a")
-    before = _saved(page)
-    page._abbrev_tree.selection_set(_rows(page)["zz9"])
-    page._abbrev_edit_selected()
-    top, ui = _editor(page)
-    ui["text"].insert("end", "!")
-    ui["取消"].invoke()
-    assert not top.winfo_exists() and _saved(page) == before
+    _type(page, "zz9", "a!")
+    said["keep"] = keep
+    _pick(page, "zz8")
+    page.root.update()
+    assert [kind for kind, _ in said["shown"]] == ["asked"] and "zz9" in said["shown"][0][1]
+    assert _open(page) == left_open and _saved(page)["zz9"] == saved_as
+    assert page._abbrev_tree.selection() == (_rows(page)[left_open[0]],)
+
+
+def test_saving_that_fails_keeps_the_row_and_the_typing(page, said):
+    """換一列時選「要儲存」，但縮寫重複：留在原來那一筆。"""
+    _add(page, "zz8", "b")
+    _add(page, "zz9", "a")
+    _type(page, "zz8", "c")
+    said["keep"] = True
+    _pick(page, "zz8")
+    page.root.update()
+    assert "已存在" in said["shown"][-1][1] and _open(page) == ("zz8", "c") and page._abbrev_editing == "zz9"
+    assert page._abbrev_tree.selection() == (_rows(page)["zz9"],)
+
+
+def test_today_is_shown_while_typing(page):
+    today = ae.render_expansion("da")
+    _type(page, "zz9", "於 da %|%拆線")
+    assert page._abbrev_shown.cget("text") == f"於 {today} 拆線" and page._abbrev_shown_title.winfo_manager()
+    _type(page, "zz9", "沒有日期")
+    assert page._abbrev_shown.cget("text") == "" and not page._abbrev_shown_title.winfo_manager()
+    _type(page, "zz9", "da+99999999999")              # 天數太大：照原樣，不出錯
+    assert not page._abbrev_shown_title.winfo_manager()
+    for token, label in page._abbrev_dates:
+        assert label.cget("text") == ae.render_expansion(token) != token
+
+
+def test_long_text_ends_with_dots_that_fit_the_column(page):
+    page.root.geometry("1000x600+0+0")
+    _add(page, "zz9", "很長的字 " * 60)
+    page.root.update()
+    tree = page._abbrev_tree
+    shown, short = tree.set(_rows(page)["zz9"], "expansion"), tree.set(_rows(page)["cbt"], "expansion")
+    font = tkfont.Font(tree, ttk.Style(tree).lookup("Treeview", "font"))
+    assert shown.endswith("…") and font.measure(shown) <= tree.column("expansion", "width") and not short.endswith("…")
+    assert _open(page)[1] == "很長的字 " * 60              # 右邊是完整的
+
+
+def test_several_entries_can_be_deleted_together(page):
+    for name in ("zz7", "zz8", "zz9"):
+        _add(page, name, "a")
+    _pick(page, "zz7", "zz9")
+    assert page._abbrev_delete.cget("text") == "刪除選取的 2 筆"
+    page._abbrev_delete.invoke()
+    assert "zz8" in _saved(page) and not {"zz7", "zz9"} & set(_saved(page))
+    assert _open(page) == ("", "") and not page._abbrev_delete.winfo_manager()
 
 
 def test_reset_to_defaults_asks_first(page, said):

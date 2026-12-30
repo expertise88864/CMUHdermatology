@@ -9380,7 +9380,8 @@ if __name__ == "__main__":
     if not _start_background:
         try:
             from cmuh_common.splash import StartupSplash
-            _splash = StartupSplash(main_root, "正在初始化…")
+            from main_window.page_art import PageArt
+            _splash = StartupSplash(main_root, mark=PageArt(main_root).mark)
             _splash.show()
         except Exception:
             _splash = None
@@ -9416,7 +9417,7 @@ if __name__ == "__main__":
         logging.debug("Tk callback exception hook 失敗", exc_info=True)
 
     if _splash:
-        _splash.update_text("載入主視窗…")
+        _splash.update_text("正在準備畫面…")
 
     try:
         app = AutomationApp(main_root, {})

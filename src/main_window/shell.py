@@ -160,7 +160,7 @@ class ShellMixin:
         fonts = self._shell_fonts
         bar = tk.Frame(parent, background=theme.SURFACE)
         bar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=fonts.px(_GUTTER), pady=(fonts.px(10), fonts.px(8)))
-        self._page_title = tk.Label(bar, font=fonts.get(17, True), background=theme.SURFACE, foreground=theme.INK,
+        self._page_title = tk.Label(bar, font=fonts.get(18, True), background=theme.SURFACE, foreground=theme.INK,
                                     padx=0, pady=0)
         self._page_title.pack(side="left")
         self.week_choice = WeekChoice(bar, fonts, lambda start: self._show_weeks(start))

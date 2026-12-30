@@ -10,6 +10,7 @@ import pytest
 import diagnosis_codes
 import scheduler
 from cmuh_common import program_launcher, single_instance, ui_theme as theme
+from main_window.place_finder import PlaceFinder
 from main_window import page_art, sidebar, tool_row
 from main_window.clinic_tab import ClinicTabMixin
 from main_window.tool_row import ToolRow
@@ -76,7 +77,7 @@ class Page(ClinicTabMixin):
 
 @pytest.mark.parametrize("scale", [1.0, 1.5])
 def test_nothing_is_cut_off_at_the_right_edge(tk_root, monkeypatch, scale):
-    """視窗小或 Windows 放大時，「縮網址」放到下面，不會被切掉。"""
+    """視窗小或 Windows 放大時，「找護理站、診間」放到下面，不會被切掉。"""
     monkeypatch.setattr("main_window.clinic_tab.is_instance_open", lambda _name: False)
     page, outside = Page(), tk.Toplevel(tk_root)
     window = tk.Frame(outside)              # 視窗不能比螢幕大（GitHub 的測試機只有 1024 寬），裡面的框可以
@@ -87,11 +88,30 @@ def test_nothing_is_cut_off_at_the_right_edge(tk_root, monkeypatch, scale):
         window.place(x=0, y=0, width=fonts.px(wide), height=900)
         window.update()
         assert window.winfo_width() == fonts.px(wide)
-        for part in (page.shorten_btn, page.url_output_entry, page.url_status_label):
+        finder = next(one for one in _under(window) if isinstance(one, PlaceFinder))
+        for part in (page.shorten_btn, finder.chart, finder.entry):
             assert part.winfo_rootx() + part.winfo_reqwidth() <= window.winfo_rootx() + window.winfo_width(), (wide, part)
-        places.add((wide, page.shorten_btn.winfo_rooty() - window.winfo_rooty() > fonts.px(500)))
+        places.add((wide, finder.winfo_rooty() > page.shorten_btn.winfo_rooty()))
     assert {below for wide, below in places if wide == 1200} == {False} and {below for wide, below in places if wide == 520} == {True}
     outside.destroy()
+
+
+def _under(widget):
+    return [widget] + [one for child in widget.winfo_children() for one in _under(child)]
+
+
+def test_the_short_address_appears_only_when_there_is_one(tk_root, monkeypatch):
+    monkeypatch.setattr("main_window.clinic_tab.is_instance_open", lambda _name: False)
+    page, frame = Page(), tk.Frame(tk_root)
+    page._create_other_programs_tab(frame)
+    hints = [one for one in page.url_entry.winfo_children() if one.winfo_class() == "Label"]
+    assert not page.url_output_entry.winfo_manager() and [one.winfo_manager() for one in hints] == ["place"]
+    page.url_input_var.set("https://example.com/a")
+    page.url_output_var.set("https://example.com/b")
+    assert page.url_output_entry.winfo_manager() and not hints[0].winfo_manager()
+    page.url_output_var.set("")
+    assert not page.url_output_entry.winfo_manager()
+    frame.destroy()
 
 
 def test_the_page_offers_every_program(tk_root, monkeypatch):

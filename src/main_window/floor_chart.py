@@ -33,9 +33,9 @@ class FloorChart(tk.Canvas):
         self._labels: dict[str, int] = {}
         self._over: tuple[str, int] | None = None
         self._leaving: str | None = None
-        self._step = fonts.px(9)
+        self._step = fonts.px(15)
         self._top, self._axis = fonts.px(4), fonts.px(46)
-        height = self._top + self._step * len(self._rows) + fonts.px(6) + fonts.px(24)
+        height = self._top + self._step * len(self._rows) + fonts.px(6) + fonts.px(28)
         super().__init__(parent, height=height, width=fonts.px(300), background=theme.SURFACE, highlightthickness=0, borderwidth=0)
         self.bind("<Configure>", lambda _e: self._draw())
         self.bind("<Motion>", self._moved)
@@ -59,7 +59,7 @@ class FloorChart(tk.Canvas):
         if width < 50:
             return
         fonts, space = self._fonts, (width - self._axis) / len(self._buildings)
-        wide = min(space * 0.72, fonts.px(44))
+        wide = min(space * 0.72, fonts.px(52))
         main = (self._first.key, self._first.levels) if self._first else ("", ())
         also = {(place.key, level) for place in self._places for level in place.levels}
         ground = self._y(self._rows.index(-1)) - fonts.px(4)
@@ -67,7 +67,7 @@ class FloorChart(tk.Canvas):
         for row, level in enumerate(self._rows):
             y = self._y(row) + self._step / 2
             if level in (20, 15, 10, 5, 1, -1):
-                self.create_text(self._axis - fonts.px(8), y, text=_floor(level), anchor="e", font=fonts.get(11), fill=theme.MUTED, tags="tick")
+                self.create_text(self._axis - fonts.px(8), y, text=_floor(level), anchor="e", font=fonts.get(12), fill=theme.MUTED, tags="tick")
         self.create_text(0, 0, anchor="e", font=fonts.get(15, bold=True), fill=theme.LINK, tags="level")
         for column, (key, label, known) in enumerate(self._buildings):
             left = self._axis + space * column + (space - wide) / 2
@@ -131,7 +131,7 @@ class FloorChart(tk.Canvas):
         chosen = spot[0] if spot else self._first.key if self._first else ""
         for key, label in self._labels.items():
             found = any(key == place.key for place in self._places)
-            self.itemconfigure(label, font=self._fonts.get(14, bold=key == chosen),
+            self.itemconfigure(label, font=self._fonts.get(15, bold=key == chosen),
                                fill=theme.LINK if key == chosen else theme.INK if found else theme.MUTED)
 
     def _clicked(self, event: tk.Event) -> None:

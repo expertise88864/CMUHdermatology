@@ -45,7 +45,7 @@ class OrderChooser:
             return tk.Label(parent, text=text, font=fonts.get(size, bold), background=theme.SURFACE, foreground=ink, anchor="w",
                             justify="left", padx=0, pady=0, wraplength=px(self.WIDE))
 
-        label(box, "勾選要輸入的醫令", 16, bold=True).pack(fill="x")
+        label(box, "勾選要輸入的醫令", 15, bold=True).pack(fill="x")
         label(box, "可以勾好幾個，會由上到下依序輸入。", 13, theme.MUTED).pack(fill="x", pady=(px(3), px(8)))
         table = tk.Frame(box, background=theme.SURFACE)
         table.pack(fill="x")
@@ -65,10 +65,10 @@ class OrderChooser:
         foot.pack(fill="x", pady=(px(14), 0))
         self._total = label(foot, "", 13, theme.MUTED)
         self._total.pack(side="left")
-        self._enter = theme.button(foot, "帶入", self._accept)
-        self._enter.pack(side="right")
+        self._enter = theme.button(foot, "帶入", self._accept, main=True)
         self._cancel = theme.button(foot, "取消", self.close)
-        self._cancel.pack(side="right", padx=(0, px(8)))
+        self._cancel.pack(side="right")
+        self._enter.pack(side="right", padx=(0, px(8)))
         window.bind("<Return>", lambda _e: self._entered())
         window.bind("<Escape>", lambda _e: self.close())
         window.bind("<Key>", self._typed)

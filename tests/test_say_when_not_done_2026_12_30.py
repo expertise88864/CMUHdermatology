@@ -138,8 +138,10 @@ def test_an_abbreviation_that_was_not_saved_is_not_shown(page, said, cannot_save
     cannot_save()
     _add(page, "zz9", "打了很久的字")
     assert "zz9" not in _rows(page) and "沒有存好" in said["shown"][-1][1]
-    assert page.abbrev_new_expansion_text.get("1.0", "end-1c") == "打了很久的字" and page.abbrev_new_abbrev_var.get() == "zz9"
+    assert page.abbrev_text.get("1.0", "end-1c") == "打了很久的字" and page.abbrev_var.get() == "zz9"
+    said["keep"] = False
     page._abbrev_tree.selection_set(_rows(page)["zz8"])
+    page.root.update()
     page._abbrev_delete_selected()
     page._abbrev_reset_defaults()
     assert "zz8" in _rows(page) and _saved(page) == before

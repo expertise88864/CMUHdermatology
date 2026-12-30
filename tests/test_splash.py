@@ -20,6 +20,7 @@ except Exception:           # noqa: BLE001
     tk = ttk = None         # type: ignore[assignment]
 
 from cmuh_common import splash as splash_mod  # noqa: E402
+from cmuh_common import ui_theme as theme
 from cmuh_common.splash import StartupSplash  # noqa: E402
 
 
@@ -52,11 +53,11 @@ def test_show_close_roundtrip_no_leftover(root):
 
 
 def test_show_partial_failure_leaves_no_visible_orphan(root, monkeypatch):
-    """[白框根因] 蓋內容中途失敗（模擬破損 tk 的 Progressbar）→ 不得留下可見的
+    """[白框根因] 蓋內容中途失敗（模擬破損 tk 的元件）→ 不得留下可見的
     白色殘窗；且 close() 照常可呼叫不炸。修正前：殘窗可見且 close 無法移除。"""
     def boom(*_a, **_k):
         raise tk.TclError("broken ttk theme")
-    monkeypatch.setattr(splash_mod.ttk, "Progressbar", boom)
+    monkeypatch.setattr(splash_mod.tk, "Label", boom)
     sp = StartupSplash(root, "載入中…")
     sp.show()                                    # 內部失敗，不拋出
     root.update()
@@ -112,3 +113,34 @@ def test_geom_recorded_and_repaint_helper_exists(root):
     root.update()
     assert sp._top is None
     assert _visible_toplevels(root) == []
+
+
+def test_the_mark_and_one_line_are_shown_without_a_bar(root):
+    asked = []
+
+    def mark(size):
+        asked.append(size)
+        return tk.PhotoImage(master=root, width=size, height=size)
+
+    sp = StartupSplash(root, mark=mark)
+    sp.show()
+
+    def under(widget):
+        return [widget] + [one for child in widget.winfo_children() for one in under(child)]
+
+    kinds = [one.winfo_class() for one in under(sp._top)]
+    words = [one.cget("text") for one in under(sp._top) if one.winfo_class() == "Label" and one.cget("text")]
+    assert len(asked) == 1 and words == ["中國醫皮膚科", "正在開啟…"] and "TProgressbar" not in kinds
+    root.update()
+    room = theme.Fonts(root).px
+    assert (sp._top.winfo_width(), sp._top.winfo_height()) >= (room(320), room(112))      # 內容不會撐開視窗，要自己指定大小
+    sp.update_text("正在準備畫面…")
+    assert sp._label_var.get() == "正在準備畫面…"
+    sp.close()
+
+
+def test_a_mark_that_can_not_be_drawn_leaves_the_words(root):
+    sp = StartupSplash(root, mark=lambda _size: 1 / 0)
+    sp.show()
+    assert sp._top is not None and sp._top.winfo_viewable()
+    sp.close()

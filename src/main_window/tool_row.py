@@ -16,12 +16,6 @@ _LOOK_EVERY_MS = 1500
 _OPENING_MS = 4000
 
 
-def heading(parent: tk.Misc, fonts: theme.Fonts, text: str) -> None:
-    """一區的標題，下面一條線。"""
-    tk.Label(parent, text=text, font=fonts.get(15, True), background=theme.SURFACE, foreground=theme.INK, anchor="w", padx=0, pady=0).pack(fill="x", pady=(0, fonts.px(8)))
-    tk.Frame(parent, background=theme.INK, height=1).pack(fill="x")
-
-
 class ToolRow(tk.Frame):
     """一個可以開啟的程式。
 
@@ -35,19 +29,18 @@ class ToolRow(tk.Frame):
         self._note_text, self._command, self._running, self._where = note, command, running, where
         self._timers: dict[str, str] = {}
         self._down = self._opening = self._already = self._on = False
-        self.columnconfigure(1, weight=1)
+        self.columnconfigure(0, weight=1)
 
         def words(text: str, size: float, ink: str, bold: bool = False) -> tk.Label:
             return tk.Label(self, text=text, font=fonts.get(size, bold), background=theme.SURFACE, foreground=ink, anchor="w", justify="left", padx=0, pady=0)
 
-        name = words(title, 18, theme.INK, True)
-        name.grid(row=0, column=0, sticky="w", padx=(px(8), 0), pady=px(15))
-        self.columnconfigure(0, minsize=px(136))
-        self._note = words(note, 14, theme.MUTED)
-        self._note.grid(row=0, column=1, sticky="ew", padx=(0, px(12)))
-        self.state_text = words("開啟", 14, theme.LINK, True)
-        self.state_text.grid(row=0, column=2, sticky="e", padx=(0, px(8)))
-        tk.Frame(self, background=theme.LINE, height=1).grid(row=1, column=0, columnspan=3, sticky="ew")
+        name = words(title, 15, theme.INK, True)
+        name.grid(row=0, column=0, sticky="w", padx=px(8), pady=(px(10), px(2)))
+        self._note = words(note, 13, theme.MUTED)
+        self._note.grid(row=1, column=0, sticky="ew", padx=px(8), pady=(0, px(10)))
+        self.state_text = words("開啟", 13, theme.LINK, True)
+        self.state_text.grid(row=0, column=1, rowspan=2, sticky="e", padx=(px(8), px(8)))
+        tk.Frame(self, background=theme.HAIRLINE, height=1).grid(row=2, column=0, columnspan=2, sticky="ew")
         self._parts = (self, name, self._note, self.state_text)
         self._note.bind("<Configure>", lambda e: wrap_to(self._note, max(px(100), e.width)))
         self.bind("<Enter>", self._entered)

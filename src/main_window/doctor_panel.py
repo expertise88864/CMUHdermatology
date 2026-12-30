@@ -41,7 +41,7 @@ class DoctorPanel(tk.Frame):
         self.pack_propagate(False)
         head = tk.Frame(self, background=theme.SURFACE)
         head.pack(fill="x", padx=fonts.px(12), pady=(fonts.px(8), 0))
-        self._name = tk.Label(head, font=fonts.get(17, True), background=theme.SURFACE, foreground=theme.INK, padx=0)
+        self._name = tk.Label(head, font=fonts.get(18, True), background=theme.SURFACE, foreground=theme.INK, padx=0)
         self._name.pack(side="left")
         theme.button(head, "關閉", on_close).pack(side="right")
         self._summary = tk.Label(self, font=fonts.get(13), background=theme.SURFACE, foreground=theme.MUTED,
