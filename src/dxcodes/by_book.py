@@ -17,10 +17,14 @@ _MONTHS = rule(r"(?<![\d./])(\d{1,2})\s*-?\s*(?:m/o|mo/o|months?[\s-]*old|個?�
 _BABY = rule(r"(?<![\d./])\d{1,3}\s*-?\s*(?:d/o|w/o\b(?= (?:baby|boy|girl|infant|newborn))|(?:days?|weeks?|wks?)[\s-]*old|[天週周]大)|\bnewborns?\b|\bneonates?\b|新生兒", re.I)
 _YEARS = rule(r"(?<![\d./])\d{1,3}\s*-?\s*(?:y/?o\b|y\d|yrs?\b|years?[\s-]*old|歲)", re.I)
 #: 「60 y/o male」「M/35」「30歲女性」；只寫「45F」的要在一句的開頭（「RTC 3M」是三個月）；「mother (F/60)」前面有親屬就不算
-_AGED = r"(?:y/?o|yrs?|years?[\s-]*old|year-old|m/o|months?[\s-]*old|歲|個?月大)"
-_SEX = rule(rf"(?<![\d./])\d{{1,3}}\s*-?\s*{_AGED}[\s,，-]*(?:(?P<m1>male\b|man\b|boy\b|M\b|男)|(?P<f1>female\b|woman\b|girl\b|F\b|女))"
-            r"|(?<![A-Za-z])(?:(?P<m2>M|male)|(?P<f2>F|female))\s*/\s*\d{1,3}(?!\d|\s*[/%])"
-            r"|(?:^|[\n;；。]\s*)(?:1[89]|[2-9]\d)(?:(?P<m3>M)|(?P<f3>F))\b(?!\s*(?:post|s/p|f/?u|later|ago|after))", re.I)
+#: 不是性別的：「DM 10 yrs, f/u」、食道癌「M/3」（中段）、「20F Foley」、「18F-FDG」
+_AGED = r"(?:y/?o|yrs?[\s-]*old|years?[\s-]*old|year-old|m/o|months?[\s-]*old|歲|個?月大)"
+_ALONE = r"\b(?![/-]|\.\w)"
+_TUBE = r"(?!\s*[-(（]?\s*(?:Foley|Fr\b|cath|(?:chest |feeding |nasogastric |gastrostomy )?tube|sheath|drain|NG|PCN|DJ|D-?J|double|pigtail|dilat|introducer|FDG|PSMA|DOPA|NaF|F?PET|fluor))"
+_SEX = rule(rf"(?<![\d./])\d{{1,3}}\s*-?\s*{_AGED}[\s,，-]*(?:(?P<m1>male\b|man\b|boy\b|M{_ALONE}|男)|(?P<f1>female\b|woman\b|girl\b|F{_ALONE}|女))"
+            r"|(?<!\d )(?<![A-Za-z\d])(?:(?P<m0>male)|(?P<f0>female))\s*/\s*\d{1,3}(?!\d|\s*[/%])"
+            r"|(?<![A-Za-z\d/])(?-i:(?P<m2>M)|(?P<f2>F))\s*/\s*(?:[1-9]\d|1[01]\d)(?!\d|\s*[/%])"
+            rf"|(?:^|[\n;；。]\s*)(?:1[89]|[2-9]\d)(?:(?P<m3>M)|(?P<f3>F)){_ALONE}{_TUBE}(?!\s*(?:post|s/p|f/?u|later|ago|after))", re.I)
 _RELATIVE = rule(r"(?:mother|father|sister|brother|wife|husband|spouse|son|daughter|family|FHx?|contact|roommate|[父母爸媽兄弟姊姐妹夫妻兒女][親子兒]?)[^\n;；。]{0,12}$", re.I)
 
 _INFANT = {"L21.0": "L21.1", "L21.8": "L21.1", "L21.9": "L21.1", "L70.0": "L70.4", "L70.9": "L70.4"}
@@ -44,7 +48,7 @@ def baby(text: str) -> bool:
 
 def sex(text: str) -> str:
     """「M」「F」；沒寫、或兩種都有寫的是空的。"""
-    said = {"M" if m["m1"] or m["m2"] or m["m3"] else "F" for m in _SEX.finditer(text) if not _RELATIVE.search(text[:m.start()])}
+    said = {"M" if m["m0"] or m["m1"] or m["m2"] or m["m3"] else "F" for m in _SEX.finditer(text) if not _RELATIVE.search(text[:m.start()])}
     return said.pop() if len(said) == 1 else ""
 
 
@@ -67,7 +71,7 @@ def long_over(found: Sequence[Finding], text: str) -> list[Finding]:
         return list(found)
     if not any(not one.unsure and not one.spare and one.code not in over for one in found):
         return list(found)
-    return [one._replace(unsure=True) if one.code in over else one for one in found]
+    return [one._replace(spare=True) if one.code in over else one for one in found]
 
 
 _VACCINE = rule(r"vaccin|immuni[sz]ation|疫苗|接種", re.I)

@@ -21,6 +21,7 @@ def reader():
 
 def _read(reader, plan, history="", signs="", ticked=SKIN, have=()):
     seen = reader.sort_out(history, signs, plan, have=have, today=TODAY, ticked=ticked)
+    assert all(one.spare for one in seen.found if one.unsure)                       # 視窗只看 spare 決定先不先勾
     sure = [one.code for one in seen.found if not one.unsure and not one.spare]
     return sure, [one.code for one in (*seen.found, *seen.doubtful) if one.code not in sure], [one.code for one in seen.denied]
 
@@ -88,6 +89,10 @@ def test_age_and_sex_choose_the_code(reader, history, plan, code):
 
 def test_both_sexes_or_none_is_no_answer():
     assert by_book.sex("M/45, F/30") == "" and by_book.sex("eczema 3 weeks") == "" and by_book.sex("62-year-old man") == "M"
+    for said in ("60 y/o M. DM", "60 y/o M, f/u", "62M: rash", "male/62", "60 y/o male\n18F-FDG PET uptake", "60 y/o male\n20F Foley", "M/62, DM 10 yrs, f/u at OPD"):
+        assert by_book.sex(said) == "M", said
+    for said in ("DM 10 yrs, f/u at OPD", "s/p esophageal cancer M/3", "20F Foley", "18F-FDG PET uptake", "18F FDG", "24F chest tube", "DM 10 years f/u", "ulcer F/3"):
+        assert by_book.sex(said) == "", said
     assert by_book.baby("5 months old") and not by_book.baby("13 months old") and not by_book.baby("2 y/o, eczema since 3 months old")
 
 
@@ -119,6 +124,17 @@ def test_a_short_form_means_what_this_note_says(reader):
 def test_brackets_that_are_not_a_short_form_are_left_alone(reader):
     fields = [("p", "eczema (R) hand"), ("p", "hand eczema (OK)")]
     assert defined.spelled_out(fields, lambda said: reader._terms(said, SKIN)) == fields
+
+
+@pytest.mark.parametrize("text", ["rotator cuff tendinitis (RT); trigger finger RT", "orbital abscess (OS); cataract OS", "ocular rosacea (OU), dry eye OU", "pulmonary hypertension (PH)\nPH: DM"])
+def test_sides_and_headings_are_not_short_forms(reader, text):
+    fields = [("p", text)]
+    assert defined.spelled_out(fields, lambda said: reader._terms(said, EVERY)) == fields
+
+
+def test_a_denied_disease_is_not_spread_by_its_side(reader):
+    sure, _listed, _no = _read(reader, "", "no orbital abscess (OS). Mild conjunctivitis OS", ticked=("通用", "眼科"))
+    assert "H05.012" not in sure and "H05.019" not in sure
 
 
 # ── 只有懷疑的診斷：症狀列出來，不先勾 ──
@@ -168,7 +184,8 @@ def test_the_disease_itself_is_still_read(reader, plan, code):
 # ── 換一種寫法，意思一樣 ──
 @pytest.mark.parametrize(("plan", "code"), [
     ("right MCA stenosis with infarction", "I63.511"), ("右側大腦中動脈阻塞併腦梗塞", "I63.511"), ("kidney transplant, acute rejection", "T86.11"), ("lupus with nephritis", "M32.14"), ("SSc with ILD", "M34.81"), ("DM with periodontitis", "E11.630"),
-    ("次發性肝癌", "C78.7"), ("AML, M3", "C92.40"), ("重鬱症，復發，重度，伴有精神病特徵", "F33.3"), ("第一型雙相情緒障礙症，目前為躁症發作，重度", "F31.13"), ("右膝關節疼痛", "M25.561"), ("第二度子宮脫垂", "N81.2")])
+    ("次發性肝癌", "C78.7"), ("續發性肺癌", "C78.00"), ("次發性骨癌", "C79.51"), ("次發性腦瘤", "C79.31"), ("次發性高血壓", "I15.9"), ("次發性自發性氣胸", "J93.12"), ("次發性糖尿病", "E13.9"), ("次發性白內障", "H26.40"),
+    ("次發性無月經", "N91.1"), ("次發性痛經", "N94.5"), ("次發性巴金森症候群", "G21.9"), ("次發性紅血球增多症", "D75.1"), ("次發性骨關節炎", "M19.93"), ("AML, M3", "C92.40"), ("重鬱症，復發，重度，伴有精神病特徵", "F33.3"), ("第一型雙相情緒障礙症，目前為躁症發作，重度", "F31.13"), ("右膝關節疼痛", "M25.561"), ("第二度子宮脫垂", "N81.2")])
 def test_other_ways_of_saying_the_same(reader, plan, code):
     assert code in _read(reader, plan, ticked=("通用", *EVERY[2:]))[0]               # 勾皮膚科時，別科較細的碼是建議、不自動換
 

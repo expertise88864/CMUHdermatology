@@ -508,7 +508,7 @@ _KINDS: tuple[_Kind, ...] = (
     _kind(r"(?:renal|kidney|ureter(?:al)?|UVJ|UPJ) (?:stones?|calcul(?:i|us))|(?:腎|輸尿管)結石", {"swollen": r"(?:mild |moderate |severe )?hydronephrosis|hydroureter|腎(?:臟)?(?:積水|水腫)", "side_": _SIDE}, _kidney_stone),
     # 內分泌與代謝
     _kind(r"(?:type|t)[ -]?(?:[12]|I{1,2}) ?(?:DM|diabetes(?: mellitus)?|diabetic)|(?:DM|diabetes(?: mellitus)?),? ?\(?(?:type|typ|t) ?(?:[12]|I{1,2})\)?|T[12]D|NIDDM|IDDM|DM|diabetes(?: mellitus)?|diabetic|第?[一二12]型糖尿病|糖尿病(?!衛教|飲食)", {
-        "wild": r"uncontrolled|血糖未控制", "one": r"(?<![A-Za-z])(?:type|t)[ -]?(?:1|I)(?![I2])(?: ?DM|D)?|IDDM|第?[一1]型", "drug": _DRUG, "pancreas": r"(?:post[- ]?|after )(?:total )?pancreatectomy|pancreat(?:ic|ogenic|oprivic)|type 3c|s/p (?:total )?pancreatectomy|胰臟切除後|次發性|secondary",
+        "wild": r"uncontrolled|血糖未控制", "one": r"(?<![A-Za-z])(?:type|t)[ -]?(?:1|I)(?![I2])(?: ?DM|D)?|IDDM|第?[一1]型", "drug": _DRUG, "pancreas": r"(?:post[- ]?|after )(?:total )?pancreatectomy|pancreat(?:ic|ogenic|oprivic)|type 3c|s/p (?:total )?pancreatectomy|胰臟切除後|[次續]發性|secondary",
         "high": r"hyperglyc(?:a)?emia|poor(?:ly)?[- ](?:(?:glyc(?:a)?emic|sugar|glucose|blood sugar|BS) )?control(?:led)?|inadequate(?:ly)? control(?:led)?|out of control|高血糖|(?:血糖)?控制(?:不[佳良好]|差|不理想)", "low": r"hypoglyc(?:a)?emia|低血糖",
         "hhs": r"HHS|HHNK|hyperosmolar(?: hyperglycemic state)?|hyperosmolarity", "dka": r"DKA|(?:diabetic )?ketoacidosis|酮酸(?:血症|中毒)", "coma": r"coma|昏迷",
         "poly": r"(?:poly|peripheral (?:poly)?)neuropathy|DPN|(?:多發性|周邊|週邊)神經病變", "auto": r"gastroparesis|autonomic (?:poly)?neuropathy|胃輕癱|自主神經病變", "nerve": r"neuropathy|神經病變", "npdr": r"(?:mild |moderate |severe )?(?:NPDR|non-?proliferative (?:diabetic )?retinopathy)|非增殖性(?:糖尿病)?視網膜病變",

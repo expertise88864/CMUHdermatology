@@ -286,7 +286,7 @@ D70.9 嗜中性白血球低下; neutropenia; 嗜中性球減少; 中性球低下
 D72.119 HES
 D72.12 DIHS; drug-induced hypersensitivity syndrome; 藥物超敏症候群; 藥物疹合併嗜伊紅血症及全身症狀
 D72.829 白血球增多; 白血球過高; 白血球升高
-D75.1 次發性紅血球增多症; 紅血球增多症
+D75.1 次發性紅血球增多症; 續發性紅血球增多症; 紅血球增多症
 D75.839 血小板增多; 血小板過多; 血小板過高
 D75.A G-6-PD deficiency; 蠶豆症; G6PD deficiency; G6PD; G6PD缺乏; G6PD缺乏症; 葡萄糖六磷酸去氫酶缺乏症
 D76.1 噬血球性淋巴組織球增生症; 噬血症候群; 巨噬細胞活化症候群
@@ -1942,6 +1942,10 @@ C76.0 head and neck carcinoma; 頭頸部鱗狀細胞癌; 頭頸部癌; 頭頸部
 C77.5 轉移至骨盆腔淋巴結
 C78.2 pleural dissemination
 C78.6 peritoneal dissemination; peritoneal carcinosis; 腹膜癌病
+C78.00 續發性肺癌; 繼發性肺癌
+C79.51 續發性骨癌; 繼發性骨癌
+C79.31 續發性腦瘤; 繼發性腦瘤; 續發性腦癌
+M19.93 續發性骨關節炎; 續發性退化性關節炎; 續發性關節炎
 C78.7 轉移性肝癌; 繼發性肝癌; 續發性肝癌
 C79.31 intracranial metastasis
 C79.32 leptomeningeal disease; carcinomatous meningitis; neoplastic meningitis; 腦膜轉移
