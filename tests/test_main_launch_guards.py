@@ -950,12 +950,8 @@ def test_f9_f10_fixed_waits_are_interruptible():
     source_path = ROOT / "src" / "main.py"
     src = _function_source(source_path, "script_F9_F10_consent_form_adaptive")
 
-    for expected in (
-        "_sleep_interruptible(0.3)",
-        "_sleep_interruptible(0.5)",
-        "_sleep_interruptible(0.2)",
-        "_sleep_interruptible(0.1)",
-    ):
+    # [2026-12-30] 其他固定停頓改成 his_consent.wait_until（每次都看 F12，見 test_consent_speed）
+    for expected in ("_sleep_interruptible(0.3)", "_sleep_interruptible(0.03)"):
         assert expected in src
     assert "time.sleep(0.5)" not in src
     assert "time.sleep(0.3)" not in src
