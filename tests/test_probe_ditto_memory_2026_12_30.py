@@ -189,3 +189,25 @@ def test_probe_asks_for_read_access_only():
     for call in ("WriteProcessMemory(", "VirtualAllocEx(", "SendMessage", "PostMessage",
                  "keybd_event", "SendInput", "CreateRemoteThread"):
         assert call not in source
+
+
+COURSE = [visit(d, c) for d, c in ((2, "2"), (6, "2"), (9, "2"), (12, "1"))]
+
+
+@pytest.mark.parametrize("form", ["民國7碼", "民國7碼(Unicode)", "西元8碼", "日期數值"])
+def test_records_already_in_memory_are_recognised(form):
+    encoding = "utf-16-le" if "Unicode" in form else "ascii"
+    block = b"".join((probe.date_forms(v.day)[form] + b"\x01" * 8
+                      + v.card.encode(encoding)).ljust(900, b"\x01") for v in COURSE)
+    best = probe.find_traces([(0, block)], COURSE)[0]
+    assert (best.form, best.dates, best.paired, best.aligned) == (form, 4, 4, 4)
+    assert probe.log_traces("", [best], 4)
+
+
+def test_stray_dates_are_not_mistaken_for_records(monkeypatch):
+    monkeypatch.setattr(probe, "_LINES", [])
+    block = b"\x01".join(probe.date_forms(v.day)["民國7碼"] for v in COURSE) + b"\x01" * 900 + b"0012"
+    traces = probe.find_traces([(0, block)], COURSE)
+    assert traces[0].dates == 4 and not probe.log_traces("", traces, 4)
+    assert not probe.log_traces("", probe.find_traces([(0, b"")], COURSE), 4)
+    assert "0012" not in "\n".join(probe._LINES)

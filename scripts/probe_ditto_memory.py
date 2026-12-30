@@ -9,6 +9,9 @@ HIS 記憶體。單一檔案、只用標準函式庫,可以單獨複製到診間
   2. 雙擊 tools\probe_ditto_memory.cmd(或 python scripts\probe_ditto_memory.py)
   3. 核對畫面上的日期／療程／卡號與 HIS 一致,把 _ditto_memory_probe.txt 傳給 Claude
 
+加上 --no-open(tools\probe_ditto_no_open.cmd)則測「不開醫師上次能不能拿到資料」:先在自己
+的記憶體裡留一份 HIS 記憶體(不寫檔),等清單打開、知道正確答案之後,回頭找那時候有沒有。
+
 輸出不含姓名、病歷號、醫師、診號、診斷;別科只寫「別科」,而且不列卡號。讀不到時只輸出
 結構線索(元件類別名稱、數量),不輸出內容。
 
@@ -21,6 +24,7 @@ HIS 記憶體。單一檔案、只用標準函式庫,可以單獨複製到診間
 from __future__ import annotations
 
 import calendar
+import collections
 import ctypes
 import re
 import struct
@@ -31,12 +35,15 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Iterator, NamedTuple, Optional, Protocol
+from typing import Iterable, Iterator, NamedTuple, Optional, Protocol
 
 DITTO_CLASS = "TFOpdditto1"
+MAIN_CLASS = "TFopdmain"
 GRID_CLASS = "TStringAlignGrid"
 OUTPUT_NAME = "_ditto_memory_probe.txt"
 SEARCH_SECONDS = 20
+WAIT_SECONDS = 180
+SNAPSHOT_LIMIT = 900 << 20
 VISIT_RE = re.compile(r"^(\d{2,3})(\d{2})(\d{2})-(\d)-")
 CLASS_NAME_RE = re.compile(rb"^[A-Za-z_][A-Za-z0-9_]{1,62}$")
 HEADERS = {"dept": "就診科別", "card": "卡號", "course": "療", "visit": "時段診號"}
@@ -129,6 +136,46 @@ def parse_visits(cells: dict[int, dict[int, str]]) -> tuple[list[Visit], str]:
             return [], f"第 {index} 列的日期不存在"
         visits.append(Visit(when, match.group(4), row["dept"], row["card"], row["course"]))
     return visits, ""
+
+
+class Trace(NamedTuple):
+    form: str       # 日期的寫法
+    dates: int      # 找到幾個不同的日期
+    paired: int     # 其中幾個日期附近有同一筆的卡號
+    aligned: int    # 日期到卡號的距離相同的筆數(資料表的特徵)
+
+
+def date_forms(day: date) -> dict[str, bytes]:
+    roc = f"{day.year - 1911}{day:%m%d}"
+    return {"民國7碼": roc.encode(), "民國7碼(Unicode)": roc.encode("utf-16-le"),
+            "民國斜線": f"{day.year - 1911}/{day:%m/%d}".encode(),
+            "西元8碼": f"{day:%Y%m%d}".encode(), "西元斜線": f"{day:%Y/%m/%d}".encode(),
+            "日期數值": struct.pack("<d", (day - date(1899, 12, 30)).days)}
+
+
+def find_traces(blocks: Iterable[tuple[int, bytes]], visits: list[Visit]) -> list[Trace]:
+    """已知正確答案,看這份記憶體裡有沒有同一批就診紀錄(日期旁邊有同一筆的卡號)。"""
+    found: dict[str, dict[date, set[int]]] = collections.defaultdict(dict)
+    for _, data in blocks:
+        for visit in visits:
+            for form, needle in date_forms(visit.day).items():
+                card = visit.card.encode("utf-16-le" if "Unicode" in form else "ascii")
+                at = data.find(needle)
+                while at >= 0:
+                    gaps = found[form].setdefault(visit.day, set())
+                    start = max(0, at - 400)
+                    near = data[start:at + 400]
+                    hit = near.find(card)
+                    while hit >= 0:
+                        gaps.add(start + hit - at)
+                        hit = near.find(card, hit + 1)
+                    at = data.find(needle, at + 1)
+    traces = []
+    for form, days in found.items():
+        spread = collections.Counter(gap for gaps in days.values() for gap in gaps)
+        traces.append(Trace(form, len(days), sum(bool(g) for g in days.values()),
+                            max(spread.values(), default=0)))
+    return sorted(traces, key=lambda t: (-t.aligned, -t.dates))
 
 
 # ───────────────────────── Delphi 物件(純讀取)─────────────────────────
@@ -309,7 +356,7 @@ class Windows:
         user.GetPropW.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
         user.GetPropW.restype = ctypes.c_void_p
         user.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(_GuiThreadInfo)]
-        user.GetDlgCtrlID.argtypes = [wintypes.HWND]
+        user.InternalGetWindowText.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         self.long_ptr = getattr(user, "GetWindowLongPtrW", user.GetWindowLongW)
         self.long_ptr.argtypes = [wintypes.HWND, ctypes.c_int]
         self.long_ptr.restype = ctypes.c_ssize_t
@@ -329,12 +376,24 @@ class Windows:
         self.user.GetClassNameW(hwnd, buffer, 256)
         return buffer.value
 
+    def text_of(self, hwnd: int) -> str:
+        """視窗文字;用不送訊息的版本,HIS 忙碌時也不會卡住。"""
+        buffer = ctypes.create_unicode_buffer(400)
+        self.user.InternalGetWindowText(hwnd, buffer, 400)
+        return buffer.value
+
+    def pid_of(self, hwnd: int) -> int:
+        pid = wintypes.DWORD()
+        self.user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value
+
     def find(self, class_name: str, parent: int = 0) -> list[int]:
+        """class_name 空字串 = 全部。"""
         found: list[int] = []
 
         @self.callback
         def visit(hwnd, _):
-            if self.class_of(hwnd) == class_name:
+            if not class_name or self.class_of(hwnd) == class_name:
                 found.append(hwnd)
             return True
 
@@ -385,7 +444,7 @@ class ProcessMemory:
 
 
 def locate_grid(windows: Windows, memory: ProcessMemory, hwnd: int, pid: int,
-                tid: int) -> tuple[Optional[Delphi], str]:
+                tid: int, search: bool = True) -> tuple[Optional[Delphi], str]:
     """視窗代碼 → 格線物件。先查 Delphi 掛在視窗上的標記,沒有再搜尋記憶體。"""
     module = windows.long_ptr(hwnd, -6) & 0xFFFFFFFF
     marks = (f"Delphi{pid:08X}", f"ControlOfs{module:08X}{tid:08X}")
@@ -396,6 +455,8 @@ def locate_grid(windows: Windows, memory: ProcessMemory, hwnd: int, pid: int,
                 return Delphi(memory, address), "視窗標記 " + re.sub("[0-9A-F]{8,}", "", mark)
             except ValueError:
                 pass
+    if not search:
+        return None, ""
     kind, deadline = ("<I" if memory.ptr == 4 else "<Q"), time.monotonic() + SEARCH_SECONDS
     needle = struct.pack(kind, hwnd & 0xFFFFFFFF)
     rejected: set[int] = set()     # 物件開頭一定指向類別表;同一個值只查一次
@@ -496,10 +557,137 @@ def probe_window(windows: Windows, window: int, today: date) -> bool:
     return success
 
 
+def read_visits(windows: Windows, window: int) -> list[Visit]:
+    """讀一個清單視窗;讀不到或看不懂回空清單。"""
+    pid = wintypes.DWORD()
+    tid = windows.user.GetWindowThreadProcessId(window, ctypes.byref(pid))
+    try:
+        memory = ProcessMemory(windows, pid.value)
+    except PermissionError:
+        return []
+    try:
+        for grid in windows.find(GRID_CLASS, window):
+            delphi, _ = locate_grid(windows, memory, grid, pid.value, tid, search=False)
+            if delphi is not None:
+                visits, problem = parse_visits(delphi.cells())
+                if visits and not problem:
+                    return visits
+    except ValueError:
+        pass
+    finally:
+        memory.close()
+    return []
+
+
+def chart_mark(windows: Windows, window: int) -> str:
+    """視窗上方橫幅裡的病歷號,只用來比對兩個視窗是不是同一位,不輸出。"""
+    for hwnd in windows.find("", window):
+        match = re.search(r"診\s*\d+\s*號.{0,25}?[\[(](\d{5,12})[\])]", windows.text_of(hwnd))
+        if match:
+            return match.group(1)
+    return ""
+
+
+def list_state(windows: Windows, pid: int, known: list[Visit]) -> str:
+    own = [w for w in windows.find(DITTO_CLASS) if windows.pid_of(w) == pid]
+    if not own:
+        return "清單視窗不存在"
+    seen = "看得到" if any(windows.user.IsWindowVisible(w) for w in own) else "藏在背景"
+    visits = next(filter(None, (read_visits(windows, w) for w in own)), [])
+    if not visits:
+        return f"清單視窗{seen},裡面沒有可讀的紀錄"
+    same = "(與剛才同一份)" if visits == known else ""
+    return f"清單視窗{seen},裡面讀得到 {len(visits)} 筆{same}"
+
+
+def log_traces(title: str, traces: list[Trace], total: int) -> bool:
+    log(title)
+    for t in traces[:4]:
+        log(f"  {t.form}:日期 {t.dates}/{total},旁邊有卡號 {t.paired}/{total},距離相同 {t.aligned}")
+    if not traces:
+        log("  完全沒有")
+    return any(t.aligned >= max(3, total * 0.7) for t in traces)
+
+
+def probe_without_opening(windows: Windows) -> int:
+    print("\n請選一位【有照光紀錄、這次開 HIS 之後還沒開過他的醫師上次】的病人,"
+          "\n把他帶進主畫面,【先不要】開醫師上次,再回來這裡按 Enter。")
+    input()
+    mains = [w for w in windows.find(MAIN_CLASS) if windows.user.IsWindowVisible(w)]
+    if not mains:
+        log("結果:找不到 HIS 門診主畫面")
+        return 1
+    pid = windows.pid_of(mains[0])
+    log(f"1. 開清單之前:{list_state(windows, pid, [])}")
+    try:
+        memory = ProcessMemory(windows, pid)
+    except PermissionError as error:
+        log(f"結果:HIS 不允許讀取(錯誤 {error}),請用系統管理員身分再試")
+        return 1
+    try:
+        print("正在記下目前的狀態,請稍等幾秒…")
+        before, size = [], 0
+        for block in memory.blocks():
+            size += len(block[1])
+            if size > SNAPSHOT_LIMIT:
+                log("(HIS 記憶體太大,只記下前面一部分)")
+                break
+            before.append(block)
+        log(f"   記下 {size >> 20} MB(只放在這個程式裡,不寫檔)")
+
+        print("\n>>> 現在請打開「醫師上次」,停在清單上不要關。")
+        visits: list[Visit] = []
+        opened = 0
+        until = time.monotonic() + WAIT_SECONDS
+        while not visits and time.monotonic() < until:
+            time.sleep(0.3)
+            for window in windows.find(DITTO_CLASS):
+                if windows.pid_of(window) == pid and windows.user.IsWindowVisible(window):
+                    visits, opened = read_visits(windows, window), window
+        if not visits:
+            log("結果:等了 3 分鐘沒有讀到清單,停止")
+            return 1
+        charts = chart_mark(windows, mains[0]), chart_mark(windows, opened)
+        log(f"2. 清單打開:讀到 {len(visits)} 筆;病人比對:"
+            + ("看不到病歷號" if not all(charts) else
+               "兩個視窗是同一位" if charts[0] == charts[1] else "★兩個視窗不是同一位★"))
+        # 同一天看兩次會重複算,每個日期只留一筆
+        wanted = list({v.day: v for v in visits if v.card and v.course in "123"}.values())[:12]
+        if len(wanted) < 3:
+            log("結果:這位病人有卡號的療程紀錄太少,請換一位")
+            return 1
+        print("分析中,約需十幾秒,清單請先開著…")
+        preloaded = log_traces(f"3. 開清單【之前】的記憶體(比對 {len(wanted)} 筆):",
+                               find_traces(before, wanted), len(wanted))
+        before.clear()
+        log_traces("   對照:開清單【之後】的記憶體:",
+                   find_traces(memory.blocks(), wanted), len(wanted))
+
+        print("\n>>> 現在請按「取消」關閉醫師上次。")
+        until = time.monotonic() + WAIT_SECONDS
+        while time.monotonic() < until and any(
+                windows.user.IsWindowVisible(w) for w in windows.find(DITTO_CLASS)
+                if windows.pid_of(w) == pid):
+            time.sleep(0.3)
+        until = time.monotonic() + 6       # 視窗消失會慢個幾秒,太早看會誤以為還藏在背景
+        while time.monotonic() < until and any(
+                windows.pid_of(w) == pid for w in windows.find(DITTO_CLASS)):
+            time.sleep(0.3)
+        log(f"4. 關閉清單之後:{list_state(windows, pid, visits)}")
+        log("")
+        log("結論:" + ("★ HIS 在開清單之前就有這些紀錄,有機會完全不開 ★" if preloaded else
+                       "開清單之前記憶體裡沒有整批紀錄 → 資料是打開清單時才查的"))
+    finally:
+        memory.close()
+    return 0
+
+
 def main() -> int:
     log("===== 醫師上次 直接讀取探測(只讀)=====")
     log(f"Python {sys.version.split()[0]} {8 * struct.calcsize('P')} 位元")
     windows = Windows()
+    if "--no-open" in sys.argv[1:]:
+        return probe_without_opening(windows)
     found = windows.find(DITTO_CLASS)
     # 看得到的優先;關閉後仍留在背景的視窗也試,能讀到就代表不必每次開視窗
     found.sort(key=lambda h: not windows.user.IsWindowVisible(h))
