@@ -27,7 +27,7 @@ from cmuh_common.cross_process_claim import exclusive_claim
 from cmuh_common.debug_privacy import install_log_secret_filter
 from cmuh_common.dpapi_seal import is_sealed, seal_text, unseal_text
 
-from .duty_plan import IN, LEAD, LEAST_REST, LEAST_WORK, OUT, REST, WORK, Duty, Regular, day_text, must_wait
+from .duty_plan import IN, LEAD, LEAST_REST, LEAST_WORK, OUT, REST, WORK, Duty, Regular, day_text, must_wait, tail
 from .duty_portal import DutyPortal, DutyRefused, NotPressed, Swipe
 from .trouble import plain
 
@@ -124,10 +124,10 @@ class DutyClock:
         return None if duty is None or duty.clicked else duty.press_at(self._ahead)
 
     def _keep_last(self, duty: Duty, why: str) -> None:
-        """留下這一班的結果給使用者看；不留帳號密碼。"""
+        """留下這一班的結果給使用者看；不留密碼，帳號只留末兩碼，好分辨是誰的。"""
         self.last = duty, why
         try:
-            atomic_write_json(str(self._last_file), {"why": why, "duty": {**duty.to_dict(), "username": ""}})
+            atomic_write_json(str(self._last_file), {"why": why, "duty": {**duty.to_dict(), "username": tail(duty.username)}})
         except Exception:                   # 只是給人看的，不能擋住「停止」
             logging.warning("[值班打卡] 這一班的結果存不起來", exc_info=True)
 
@@ -145,7 +145,8 @@ class DutyClock:
         if duty is None:
             return ""
         kind, due = duty.next()
-        return f"值班打卡 {duty.done}/{duty.count} 組，" + (
+        number = duty.place(min(duty.done, duty.count - 1))[0]
+        return f"值班打卡 {duty.done}/{duty.count} 組" + (f"（第 {number} 段）" if duty.parts else "") + "，" + (
             f"{duty.clicked:%H:%M} 已按{kind}，網頁還沒有紀錄" + (f"（{self._said[:30]}）" if self._said else "")
             if duty.clicked else f"下一張 {self._when(due)} {kind}")
 
@@ -194,8 +195,8 @@ class DutyClock:
         if must_wait(kind, at, self._regular(duty.username, now)):
             return _RETRY
         with self._session() as portal, exclusive_claim(f"autoclock|{duty.username}|duty") as mine:
-            if not mine:
-                return _RETRY
+            if not mine or must_wait(kind, max(due, self._if_pressed_now()), self._regular(duty.username, self._now())):
+                return _RETRY                               # 等別的帳號用完瀏覽器時，可能已經到了固定打卡的時間
             portal.login(duty.username, self._password)
             self._measure(portal)
             logging.info("[值班打卡] 準備打 %s 卡（%s）；%s", kind, due.strftime("%H:%M"), web_clock_text(self._ahead))

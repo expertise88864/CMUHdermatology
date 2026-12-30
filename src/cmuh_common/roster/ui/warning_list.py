@@ -48,13 +48,18 @@ def alarms(rows: Sequence[Warn]) -> dict[date, str]:
 
 
 def merged(found: Sequence[Warn]) -> list[Row]:
-    """要緊的在前面；同一條線、同一類的合成一列。"""
+    """要緊的在前面，同一組裡照日期；同一條線、同一類的合成一列。"""
     same: dict[tuple, list[Warn]] = {}
     for n, one in enumerate(found):
         level = one.severity if one.severity in GROUPS else "warn"
         same.setdefault((level, one.line, one.kind or n), []).append(one)
     rows = []
-    for (level, line, _kind), some in sorted(same.items(), key=lambda item: GROUPS.index(item[0][0])):
+
+    def when(item: tuple[tuple, list[Warn]]) -> tuple:
+        days = item[1][0].days if len(item[1]) == 1 else ()
+        return GROUPS.index(item[0][0]), not days, days[:1]
+
+    for (level, line, _kind), some in sorted(same.items(), key=when):
         if len(some) == 1:
             rows.append(Row(some[0].text, level, line, some[0].days))
             continue
@@ -73,13 +78,14 @@ class WarningList(tk.Canvas):
     有寫日期的可以點，月曆上會標出那一天；用 Tab 移過來後，上下鍵選、Enter 等於點。
     """
 
-    FIRST = 10                  # 「請看一下」超過這麼多列時，其他的按一下再展開
+    FIRST = 10                  # 一組超過這麼多列時，其他的按一下再展開
 
     def __init__(self, master: tk.Misc, on_days: Callable[[tuple[date, ...]], None] | None = None) -> None:
         super().__init__(master, highlightthickness=0, background=theme.SURFACE, height=1, width=10, takefocus=True)
         self._on_days, self._fonts = on_days, theme.Fonts(self)
         self.rows: list[Row] = []
-        self._nothing, self._all, self._open, self._over = "", False, False, -1
+        self._nothing, self._open, self._over = "", False, -1
+        self._all: set[str] = set()                     # 哪幾組已經展開成全部
         self._drawn: Any = None
         self._places: list[tuple[float, float, Callable[[], object] | None]] = []         # 每一列的上下、點了做什麼
         self.bind("<Configure>", lambda _e: self._draw())
@@ -95,7 +101,7 @@ class WarningList(tk.Canvas):
         """沒有警告時只寫 `nothing`。內容沒變就不重畫。回傳要看的有幾列（不算「只是告訴你」）。"""
         rows = merged(found)
         if [row.text for row in rows] != [row.text for row in self.rows]:
-            self._all = False
+            self._all = set()
         self.rows, self._nothing = rows, nothing
         self._draw()
         return sum(row.severity != "info" for row in rows)
@@ -103,13 +109,17 @@ class WarningList(tk.Canvas):
     def texts(self) -> list[str]:
         return [row.text + (f"：{row.more}" if row.more else "") for row in self.rows] or [self._nothing]
 
-    def _turn(self, name: str) -> None:
-        setattr(self, name, not getattr(self, name))
+    def _turn(self, group: str) -> None:
+        """「只是告訴你」整組收放；其他的是要不要列出全部。"""
+        if group == "info":
+            self._open = not self._open
+        else:
+            self._all ^= {group}
         self._draw()
 
     def _draw(self) -> None:
         width = self.winfo_width()
-        wanted = (tuple(self.rows), self._nothing, self._all, self._open, width)
+        wanted = (tuple(self.rows), self._nothing, frozenset(self._all), self._open, width)
         if width <= 10 or wanted == self._drawn:
             return
         self._drawn, self._over, self._places = wanted, -1, []
@@ -126,18 +136,18 @@ class WarningList(tk.Canvas):
             y = self._head(group, len(rows), y, width)
             if group == "info" and not self._open:
                 continue
-            cut = group == "warn" and len(rows) > self.FIRST + 2                # 只多一兩則時直接列完
-            for row in rows[:self.FIRST] if cut and not self._all else rows:
+            cut = group != "info" and len(rows) > self.FIRST + 2                # 只多一兩則時直接列完
+            for row in rows[:self.FIRST] if cut and group not in self._all else rows:
                 y = self._row(row, y, width)
             if cut:
-                y = self._line("收合" if self._all else f"還有 {len(rows) - self.FIRST} 則，全部顯示", px(12), y, width, lambda: self._turn("_all"))
+                y = self._line("收合" if group in self._all else f"還有 {len(rows) - self.FIRST} 則，全部顯示", px(12), y, width, lambda group=group: self._turn(group))
         self.configure(height=int(y))
 
     def _head(self, group: str, count: int, y: float, width: float) -> float:
         font, px = self._fonts.get(13), self._fonts.px
         ink = {"stop": WARN_SEVERITY_FG["error"], "warn": WARN_SEVERITY_FG["warn"]}.get(group, theme.MUTED)
         if group == "info":
-            return self._line(f"{_TITLES[group]}　{count}　{'收合' if self._open else '展開'}", px(2), y, width, lambda: self._turn("_open"), ink)
+            return self._line(f"{_TITLES[group]}　{count}　{'收合' if self._open else '展開'}", px(2), y, width, lambda: self._turn("info"), ink)
         self.create_text(px(2), y + px(5), text=f"{_TITLES[group]}　{count}", anchor="nw", font=font, fill=ink)
         return y + font.metrics("linespace") + px(8)
 

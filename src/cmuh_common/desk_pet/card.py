@@ -100,8 +100,9 @@ class PetCard(ttk.Frame):
         self._nest = ttk.Button(row, text="小窩", command=lambda: pet.open_nest())
         self._wardrobe = ttk.Button(row, text="換衣服", command=lambda: pet.open_wardrobe(self._current().id))
         self._dex = ttk.Button(row, text="圖鑑", command=lambda: pet.open_dex())
+        self._about = ttk.Button(row, text="小檔案", command=lambda: pet.open_profile(self._current().id))
         self._album = ttk.Button(row, text="相簿", command=lambda: pet.open_dex("album"))
-        for button in (self._feed, self._nest, self._wardrobe, self._dex, self._album):
+        for button in (self._feed, self._nest, self._wardrobe, self._about, self._dex, self._album):
             button.pack(side="left", padx=(0, fonts.px(6)))
             button.state(["!disabled" if pet else "disabled"])
         if pet is None:
@@ -145,7 +146,7 @@ class PetCard(ttk.Frame):
         state, pet = self._pet.state, self._current()
         now = words(state, pet, self._pet._now())
         looks = [(sprites.Look(stage=p.stage, variety=p.variety, mood="sad" if p.hungry else "happy" if p.stage else "normal",
-                               **{k: v for k, v in self._pet.outfit_cache(p).items() if k in catalog.SLOT_NAMES}), n % 2 == 1)
+                               **{k: v for k, v in self._pet.outfit_cache(p).items() if k in catalog.SLOT_NAMES or k == "mark"}), n % 2 == 1)
                  for n, p in enumerate(state.pets)]
         have, total = model.dex_progress(state)
         goal = next_goal(state, self._pet._now())

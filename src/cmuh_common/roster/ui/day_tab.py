@@ -368,7 +368,7 @@ class DayScheduleTab(ttk.Frame):
         except Exception:
             logging.debug("[roster.ui] 週期統計刷新失敗", exc_info=True)
         for table in (self._stats_pgy, self._stats_clerk):
-            fit_rows(table)
+            fit_rows(table, most=60)         # 整個右邊可以捲動，表格裡不再自己捲
         try:
             self._render_calendar(day_slots)
         except Exception:
@@ -405,13 +405,13 @@ class DayScheduleTab(ttk.Frame):
                 r.necessary, r.total, r.manual_reduction,
                 f"{float(r.difference):+.2f}", len(r.known_doctors), r.rest))
         t2.delete(*t2.get_children())
-        labels = {b["id"]: f"梯 {b['start'][5:]}~{b['end'][5:]}"
+        labels = {b["id"]: f"{int(b['start'][5:7])}/{int(b['start'][8:])} 起"          # 這一欄放不下起訖兩個日期
                   for b in data["batches"]}
         last_group = None
         for r in explanation.training:
             group = (r.scope, r.course)
             if group != last_group:
-                title = labels.get(r.course, f"{r.scope}（本月）")
+                title = labels.get(r.course, r.scope)
                 t2.insert("", "end", tags=("hdr",),
                           values=(title, "", "", "", "", "", "", ""))
                 last_group = group
@@ -442,7 +442,16 @@ class DayScheduleTab(ttk.Frame):
         ttk.Button(win, text="關閉", command=win.destroy).pack(pady=(0, 6))
 
     def _refresh_warnings(self, warnings) -> None:
-        found = [Warn(w, days=days_in(w, self.app.ym), **({"severity": w.level, "kind": w.kind, "who": w.who, "when": w.when} if isinstance(w, Note) else {}))
+        # 梯次的代號是程式自己編的；畫面上都用開始的日期稱呼
+        batches = map(ClerkBatch.from_dict, self.service.storage.load_clerk_batches() if any("梯次 " in w for w in warnings) else ())
+        starts = [(f"梯次 {b.id}", f"{b.start_monday.month}/{b.start_monday.day} 起這一梯") for b in batches if b]
+
+        def plain(text: str) -> str:
+            for code, words in starts:
+                text = text.replace(code + "，", words + "，").replace(code + "）", words + "）")
+            return text
+
+        found = [Warn(plain(w), days=days_in(w, self.app.ym), **({"severity": w.level, "kind": w.kind, "who": w.who, "when": w.when} if isinstance(w, Note) else {}))
                  for w in warnings]
         self._side.count(self._warnings.fill(found, "沒有警告"))
         self._alarms = alarms(found)
@@ -1115,7 +1124,7 @@ class DayScheduleTab(ttk.Frame):
                 return
             close()
             self.refresh()
-        ttk.Button(dlg, text="儲存（下次自動排班生效）", command=save).pack(pady=10)
+        ttk.Button(dlg, text="儲存（下次自動排班生效）", style="Primary.TButton", command=save).pack(pady=10)
         dlg.grab_set()
 
     def _edit_solo_tasks(self) -> None:
@@ -1184,8 +1193,8 @@ class DayScheduleTab(ttk.Frame):
                   for k, (pv, tv) in vars_.items() if pv.get() or tv.get()})
         btns = ttk.Frame(dlg, padding=8)
         btns.pack(fill="x")
-        ttk.Button(btns, text="儲存", command=ok).pack(side="right", padx=4)
         ttk.Button(btns, text="取消", command=dlg.destroy).pack(side="right", padx=4)
+        ttk.Button(btns, text="儲存", style="Primary.TButton", command=ok).pack(side="right", padx=4)
         if cur is not None:
             ttk.Button(btns, text="停用（恢復一般排法）",
                        command=lambda: save(None)).pack(side="left", padx=4)
@@ -1233,7 +1242,7 @@ class DayScheduleTab(ttk.Frame):
             self.refresh()
         bar = ttk.Frame(dlg)
         bar.pack(pady=8)
-        ttk.Button(bar, text="確定", command=ok).pack(side="left", padx=6)
+        ttk.Button(bar, text="確定", style="Primary.TButton", command=ok).pack(side="left", padx=6)
         ttk.Button(bar, text="取消", command=dlg.destroy).pack(side="left", padx=6)
         dlg.grab_set()
 
@@ -1289,7 +1298,7 @@ class DayScheduleTab(ttk.Frame):
             #   才重讀磁碟的話,兩者可能指向相反的事。
             locked = self.service.is_day_locked(self.app.ym, d, session)
             m.add_command(
-                label=f"{'解鎖' if locked else '鎖定'}{session} 🔒",
+                label=f"{'解鎖' if locked else '鎖定'}{session}",
                 command=lambda s=session, w=not locked:
                     self._set_lock_session(d, s, w))
         m.tk_popup(event.x_root, event.y_root)
@@ -1406,7 +1415,7 @@ def _prompt_codes(parent, title, initial) -> "str | None":
         out["v"] = ent.get()
         dlg.destroy()
     bar = ttk.Frame(dlg); bar.pack(pady=8)
-    ttk.Button(bar, text="確定", command=ok).pack(side="left", padx=6)
+    ttk.Button(bar, text="確定", style="Primary.TButton", command=ok).pack(side="left", padx=6)
     ttk.Button(bar, text="取消", command=dlg.destroy).pack(side="left", padx=6)
     ent.focus_set()
     dlg.grab_set()
@@ -1584,7 +1593,7 @@ class _DayEditDialog(tk.Toplevel):
                          sticky="w", padx=8, pady=(4, 0))
         bar = ttk.Frame(self)
         bar.grid(row=len(self._slots) + 1, column=0, columnspan=3, pady=8)
-        ttk.Button(bar, text="儲存", command=self._save).pack(side="left", padx=6)
+        ttk.Button(bar, text="儲存", style="Primary.TButton", command=self._save).pack(side="left", padx=6)
         ttk.Button(bar, text="取消", command=self.destroy).pack(side="left", padx=6)
         self.grab_set()
 
@@ -1729,8 +1738,8 @@ class _FamilyFollowDialog(tk.Toplevel):
                                         variable=var).pack(anchor="w")
         bar = ttk.Frame(self, padding=10)
         bar.pack(fill="x")
-        ttk.Button(bar, text="儲存可參與時段", command=self._save).pack(side="right")
-        ttk.Button(bar, text="取消", command=self.destroy).pack(side="right", padx=6)
+        ttk.Button(bar, text="取消", command=self.destroy).pack(side="right")
+        ttk.Button(bar, text="儲存可參與時段", style="Primary.TButton", command=self._save).pack(side="right", padx=6)
         self.transient(parent)
 
     def _save(self):

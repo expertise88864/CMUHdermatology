@@ -26,7 +26,7 @@ class SessionLeaveEditor(LeaveEditor):
         self._grid = ttk.Frame(holder)
         self._grid.grid(row=1, column=0, columnspan=7)
         super()._build_grid()
-        ttk.Label(holder, text="橘色：整天　黃色：半天（早／午）；每週操作僅套用本月"
+        ttk.Label(holder, text="深藍是整天，淺藍是半天（寫著早或午）；每週操作只套用在這個月"
                   "（Clerk 只套用在所選梯次的上課日；其他日子反灰不能點）。"
                   "\n自動排班會避開請假；既有保留排班衝突會提示手動確認。",
                   wraplength=520).grid(row=2, column=0, columnspan=7, pady=6)

@@ -19,7 +19,7 @@ from datetime import date, datetime, time
 from typing import Optional
 
 from ..game_feats import GIFTS
-from . import album, catalog, festivals, furniture, goals, life, nature, nest, talk, trips
+from . import album, birthmarks, catalog, festivals, furniture, goals, life, nature, nest, quirks, talk, trips
 from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
@@ -48,17 +48,21 @@ class Pet:
     bond: int = 0                                   # 親密度點數(talk.BOND_LEVELS)
     daily: dict = field(default_factory=lambda: {"day": "", "pat": 0, "dance": 0, "play": 0, "game": 0, "liked": 0})
     nature: str = ""                                # 性格（nature.NATURES）
+    mark: str = ""                                  # 天生的記號（birthmarks）
+    found: dict = field(default_factory=dict)       # 哪些小秘密是哪一天發現的（quirks）
 
     def __post_init__(self) -> None:
         if self.nature not in nature.BY_ID:
             self.nature = nature.pick(self.id, self.laid_on)
+        if not birthmarks.valid(self.mark):
+            self.mark = birthmarks.pick(self.id, self.laid_on)
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "stage": self.stage, "variety": self.variety,
                 "growth": self.growth, "adult_meals": self.adult_meals, "hungry": self.hungry,
                 "outfit": dict(self.outfit), "care": dict(self.care),
                 "laid_on": self.laid_on, "hatched_on": self.hatched_on,
-                "bond": self.bond, "daily": dict(self.daily), "nature": self.nature}
+                "bond": self.bond, "daily": dict(self.daily), "nature": self.nature, "mark": self.mark, "found": dict(self.found)}
 
 
 @dataclass
@@ -307,7 +311,7 @@ def feed(state: PetState, now: datetime, rng: random.Random, food: Optional[str]
     cur = clock_slot(now)
     state.meals["fed"].append(cur)
     state.meals["done"].append(cur)
-    if food not in catalog.FOOD_BY_ID or food == catalog.SNACK.id:   # 拖過去的那一份已經決定好是什麼食物
+    if food not in catalog.FOOD_BY_ID or food in catalog.SNACKS:   # 拖過去的那一份已經決定好是什麼食物
         food = meal_food(state, today, rng)
     st = state.stats
     st["meals_total"] = st.get("meals_total", 0) + 1
@@ -339,7 +343,7 @@ def snack_status(state: PetState, now: datetime) -> tuple:
         return False, ""
     if cur in m.get("snack", []):
         return False, f"點心（{label}吃過了）"
-    return True, "給點心（只加親密度，不會長大）"
+    return True, f"給點心：{catalog.FOOD_BY_ID[quirks.served(now, cur)].name}（只加親密度，不會長大）"
 
 
 def give_snack(state: PetState, now: datetime) -> tuple:
@@ -351,7 +355,8 @@ def give_snack(state: PetState, now: datetime) -> tuple:
     state.meals.setdefault("snack", []).append(clock_slot(now))
     state.stats["snacks_total"] = state.stats.get("snacks_total", 0) + 1
     today = now.date()
-    ev.append(Event("snack", None, catalog.SNACK.name, catalog.SNACK.id))
+    food = quirks.served(now, clock_slot(now))
+    ev.append(Event("snack", None, catalog.FOOD_BY_ID[food].name, food))
     for p in list(state.pets):
         ev.extend(add_bond(p, "snack", today))
     return True, ev
@@ -608,7 +613,7 @@ def _pet_from(d) -> Optional[Pet]:
                    growth=_int(d.get("growth")), adult_meals=_int(d.get("adult_meals")),
                    hungry=bool(d.get("hungry", False)), outfit=outfit, care=care,
                    laid_on=str(d.get("laid_on") or ""), hatched_on=str(d.get("hatched_on") or ""),
-                   bond=_int(d.get("bond")), nature=str(d.get("nature") or ""),
+                   bond=_int(d.get("bond")), nature=str(d.get("nature") or ""), mark=str(d.get("mark") or ""), found=quirks.clean(d.get("found")),
                    daily={"day": str(_dict(d.get("daily")).get("day") or ""),
                           **{k: _int(_dict(d.get("daily")).get(k)) for k in (*DAILY_KEYS, "liked")}})
     except Exception:  # noqa: BLE001
@@ -651,7 +656,7 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     st.unlocked = {
         "varieties": _known(u.get("varieties"), catalog.VARIETY_BY_ID),
         "items": _known(u.get("items"), catalog.ITEM_BY_ID),
-        "foods": [x for x in _known(u.get("foods"), catalog.FOOD_BY_ID) if x != catalog.SNACK.id],
+        "foods": [x for x in _known(u.get("foods"), catalog.FOOD_BY_ID) if x not in catalog.SNACKS],
         "stages": [x for x in _list(u.get("stages")) if isinstance(x, int) and 0 <= x <= catalog.ADULT],
         "furniture": _known(u.get("furniture"), furniture.BY_ID),
         "walls": _known(u.get("walls"), furniture.WALL_BY_ID),

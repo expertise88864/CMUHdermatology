@@ -11,7 +11,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from . import acts, catalog, feel, jokes, life, model, offwork, poses, poses_play, riddles, sprites, tales, trips
+from . import acts, catalog, feel, jokes, life, model, offwork, poses, poses_play, quirks, riddles, sprites, tales, trips
 from .meals import clock_slot
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ RIDDLE_ODDS, RIDDLE_SECS, RIDDLE_SIGN, RIDDLE_LEFT = .4, 60.0, "猜謎題", "看
 GESTURE_SECS = (90.0, 240.0)                                # 有人在用電腦：幾分鐘一個小動作
 ALONE_SECS = (18.0, 50.0)                                   # 沒人碰滑鼠時多一點
 HERE = 120.0                                                # 這麼久沒動鍵盤滑鼠就當作不在，不說話
-OFFER_AFTER, OFFER_SECS = 8.0, 75.0                         # 看完旅行的東西後幾秒來找你玩、等多久
+OFFER_AFTER, OFFER_SECS, OFFER_CALM = 8.0, 75.0, 240.0      # 有空之後幾秒來找你玩、等多久；沒看診多久才算有空
 EGG_AFTER, EGG_ASK = (40.0, 90.0), 40.0                     # 看完診後幾秒問要不要換新的蛋出來養、等多久
 EGG_LATER, EGG_MISSED, EGG_NEXT = 21, 3, 7                  # 說了先放著、沒看到、剛換過一隻：幾天後才再問
 EGG_WORDS = "毛囊裡有顆新的蛋，想換誰回去休息？"
@@ -157,8 +157,11 @@ class LifeView:
             self._step_stroke(dt)
         elif self.state == "offer":
             self.t -= dt
-            if self.t <= 0 or self.ctl.quiet:
+            if self.ctl.quiet:
                 self.state, self.t = "idle", 1.0
+            elif self.t <= 0:
+                self.state, self.t = "idle", 1.0
+                self.play(acts.alone(self.offered))
         elif self.state == "drag":
             at = self.drag["samples"][-1][1] if self.drag else self.x
             speed = (at - (at if self.held_at is None else self.held_at)) / max(dt, 1e-3)
@@ -274,11 +277,13 @@ class LifeView:
         if st == "fall" and (aloft := self._aloft()) is not None:
             return aloft[0], mood if aloft[0] == acts.ROLL else "wow", aloft[1], ""
         if st == "sleep":
-            return poses.CURL, "sleep", int(self.breath / 2) % 2, ""
+            pose = acts.ASLEEP[quirks.of(self.pet, "sleep")]
+            return pose, "sleep", int(self.breath / 2) % 2 if pose == poses.CURL else 0, ""
         if st == "slide":
             return acts.ROLL, mood, int(self.x * self.dir / 14) % 4, ""
         if st == "offer":
-            return poses.HOLD, "happy" if int(self.breath / 1.4) % 3 else "normal", int(self.breath / .7) % 2, gaze
+            pose, mood, frame, at = acts.asking(OFFER_SECS - self.t)
+            return pose, mood, frame, gaze if at == "you" else at
         if st == "idle":
             pose = self.show_pose or self.rest
             mood, gaze, tilt = self._idle_face(pose, mood, gaze)
@@ -323,7 +328,7 @@ class LifeView:
         if self.state == "act" and self.act is not None:
             step = self.act.steps[self.act_at]
             name, at = step.prop, step.at
-        elif self.state == "offer":
+        elif self.state == "offer" and OFFER_SECS - self.t >= acts.WAVER:
             name = acts.OFFERS[self.offered]
         if not name:
             return False
@@ -413,6 +418,8 @@ class LifeMixin:
             self._plan_moment()
         if self._here and 0 <= self._moment_at <= self._calm:
             self._moment(mono)
+        if self._here and not self._offer_at and self._calm >= OFFER_CALM and self._slot() != self.state.life["play"]["offered"]:
+            self._offer_soon()                              # 沒看診的時候，一個時段最多來一次
         if self._offer_at and mono >= self._offer_at:
             self._offer(mono)
         if self._here and self._egg_at and mono >= self._egg_at:
@@ -424,11 +431,26 @@ class LifeMixin:
         return self.rng.choice(rows) if rows and self.token is None and self.ball is None else None
 
     def _gesture(self, v: Any) -> None:
-        act = acts.gesture(v.pet.nature, v.last_act, self.rng)
+        luck = self.rng.random()
+        if luck < quirks.FEAR_ODDS:                         # 遇到牠怕的東西
+            line = quirks.find(v.pet, "fear", self.today()) if self._here else ""
+            v.play(acts.startled(quirks.of(v.pet, "fear"), line or "…！"))
+            self.mark()
+            return
+        habit = acts.GESTURE[quirks.of(v.pet, "habit")]
+        act = habit if luck < quirks.FEAR_ODDS + quirks.HABIT_ODDS and v.last_act != habit.id else acts.gesture(v.pet.nature, v.last_act, self.rng)
         v.play(act)
+        if act is habit and self._here:
+            self.discover(v, "habit")
         if act.id == "yawn":                                # 呵欠會傳染
             for n, o in enumerate(o for o in self.views.values() if o is not v and o.pet.stage and o.state == "idle"):
                 self.root.after(1500 + 900 * n, lambda o=o: o.play(act) if o.state == "idle" and not self.quiet and self.views.get(o.pet.id) is o else None)
+
+    def discover(self, v: Any, kind: str) -> None:
+        """看到牠的一個小秘密；第一次才說。"""
+        if v.pet.stage and (line := quirks.find(v.pet, kind, self.today())):
+            v.say(line, 3.0)
+            self.mark()
 
     def _plan_moment(self) -> None:
         """今天有沒有小事、什麼時候：同一台電腦同一天固定，重開不會多一件。"""
@@ -773,14 +795,31 @@ class LifeMixin:
 
     # ── 挑玩具來找你 ──
     def _offer_soon(self) -> None:
-        self._offer_at = self.mono() + OFFER_AFTER if life.knows(self.state, "bring") else 0.0
+        play = self.state.life["play"]
+        if play["offer"] and life.knows(self.state, "bring") and play["offered"] != self._slot():
+            self._offer_at = self.mono() + OFFER_AFTER
 
-    def _offer(self, _mono: float) -> None:
+    def _slot(self) -> str:
+        now = self._now()
+        return jokes.key(now.date(), clock_slot(now))
+
+    def set_offers(self, on: bool) -> None:
+        self.state.life["play"]["offer"] = bool(on)
+        if not on:
+            self._offer_at = 0.0
+            for v in self.views.values():
+                if v.state == "offer":
+                    v.state, v.t = "idle", 1.0
+        self.mark()
+
+    def _offer(self, mono: float) -> None:
         self._offer_at = 0.0
         v = next((v for v in self.views.values() if v.pet.stage and v.state == "idle" and v.sink == 0), None)
         if v is None or not self._here or self.token is not None or self.ball is not None or trips.waiting(self.state):
             return
-        v.offered = acts.offer(self.state, v.pet.nature, self.rng)
+        self.state.life["play"]["offered"] = self._slot()
+        self.mark()
+        v.offered = acts.offer(self.state, v.pet.nature, self.rng, quirks.of(v.pet, "toy"))
         v.state, v.t = "offer", OFFER_SECS
 
     def _take_offer(self, v: Any) -> bool:

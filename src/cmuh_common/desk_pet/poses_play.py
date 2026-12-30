@@ -39,11 +39,11 @@ def _seated(g: _Grid, look: Look, lean: int = 0, down: int = 0) -> tuple[tuple[i
     traits.tail(tail, body.variety, *body.at(7, 26), look.tail)
     if body.variety not in traits.TAIL:
         limbs.wag(tail, look.tail)
-    poses._marks(tail, look)
+    poses._marks(tail, look, where=poses.birthmarks.TAIL)
     poses._over(g, tail)
     trunk = sprites._Grid(g.w, g.h)
     body.ball(trunk, 18.5, 23.6, 6.8, 6.2, 2, .55)
-    poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)))
+    poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)), where=poses.birthmarks.TRUNK)
     poses._dressed(trunk, look, body.at(0, 19)[1], body.at(0, 27)[1])
     if body.floats:
         traits.hem(trunk, body.at(13, 0)[0], body.at(25, 0)[0], _GROUND)
@@ -195,11 +195,11 @@ def _held(g: _Grid, look: Look, limp: bool) -> None:
     if not body.short:
         body.ball(tail, 20 + lean * 2.6, low, 3.4, 2.6 if limp else 3.2, 2)
     traits.tail(tail, body.variety, *body.at(16 + lean * 2, 28), limbs.LOW if limp else max(0, lean))      # 尾巴跟著甩
-    poses._marks(tail, look)
+    poses._marks(tail, look, where=poses.birthmarks.TAIL)
     poses._over(g, tail)
     trunk = sprites._Grid(g.w, g.h)
     body.ball(trunk, 20 + lean * 1.3, 22, 5.2, 6 if limp else 5.4, 2, .5)
-    poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)))
+    poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)), where=poses.birthmarks.TRUNK)
     poses._dressed(trunk, look, body.at(0, 18)[1], body.at(0, 25)[1])
     foot = "l" if body.floats else _foot(look)
     for row, y in enumerate((20,) if body.floats else (20, 24)):        # 飄著的只有手，沒有腳
@@ -238,7 +238,7 @@ def roll(g: _Grid, look: Look) -> None:
             u, v = dx * math.cos(turn) + dy * math.sin(turn), dy * math.cos(turn) - dx * math.sin(turn)
             if u < 0 and int(math.hypot(u + 2, v)) % 3 == 0:                     # 背上的環紋跟著轉
                 g.set(x, y, "r")
-    poses._marks(g, look)
+    poses._marks(g, look, where=poses.birthmarks.TAIL)
     sprites._outline(g)
 
     def spot(u: float, v: float) -> tuple[int, int]:

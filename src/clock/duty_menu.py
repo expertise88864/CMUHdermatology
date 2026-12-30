@@ -1,4 +1,4 @@
-"""系統列選單的「啟動值班定時打卡」「值班打卡進度」「上次值班打卡的結果」。"""
+"""系統列選單的「啟動值班定時打卡」「值班打卡進度」「上次值班打卡的結果」。可以同時替好幾個帳號打。"""
 from __future__ import annotations
 
 import ctypes
@@ -7,26 +7,38 @@ import logging
 import threading
 import tkinter as tk
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from .duty_clock import DutyClock
+from .duty_group import DutyClocks, Shown
 from .duty_plan import LEAD, Duty, day_text
 
 
 class DutyMenu:
-    def __init__(self, clock: DutyClock, accounts: Callable[[], list[dict[str, Any]]],
-                 notify: Callable[[str, list[str]], None], open_log: Callable[[], None] = lambda: None) -> None:
-        self._clock, self._accounts, self._notify, self._open_log = clock, accounts, notify, open_log
+    def __init__(self, clocks: DutyClocks, accounts: Callable[[], list[dict[str, Any]]],
+                 notify: Callable[[str, list[str]], None], open_log: Callable[[], None] = lambda: None,
+                 remember: Path | None = None) -> None:
+        self._clocks, self._accounts, self._notify, self._open_log = clocks, accounts, notify, open_log
+        self._remember = remember
         self._showing: Callable[[], None] | None = None
         self._open = threading.Lock()       # 一次只開一個視窗
         self._asked: Callable[[], None] | None = None       # 視窗開著時又點了選單的哪一項
 
     def label(self, _item: Any = None) -> str:
-        state = self._clock.text()
-        return f"值班打卡進度與停止（{state.removeprefix('值班打卡 ')}）" if state else "啟動值班定時打卡…"
+        return f"值班打卡進度與停止（{self._clocks.text().removeprefix('值班打卡 ')}）"
+
+    def on(self, _item: Any = None) -> bool:
+        return bool(self._clocks.running)
+
+    def ended(self, _item: Any = None) -> bool:
+        return bool(self._clocks.lasts)
 
     def clicked(self, _icon: Any = None, _item: Any = None) -> None:
-        self._start(self._ask_and_start if self._clock.duty is None else self._show_progress)
+        self._start(self._ask_and_start)
+
+    def progress_clicked(self, _icon: Any = None, _item: Any = None) -> None:
+        self._start(self._show_progress)
 
     def last_clicked(self, _icon: Any = None, _item: Any = None) -> None:
         self._start(self._show_last)
@@ -53,21 +65,21 @@ class DutyMenu:
         known = {str(a["username"]): str(a["password"]) for a in self._accounts()
                  if a.get("username") and a.get("password")}
         window = tk.Tk()
-        DutyDialog(window, self._clock, known, self._started)
+        DutyDialog(window, self._clocks, known, self._started, remember=self._remember)
         self._run(window)
 
     def _show_progress(self) -> None:
-        if duty := self._clock.duty:
-            self._show(duty, "")
+        self._show(self._clocks.running)
 
     def _show_last(self) -> None:
-        if self._clock.last:
-            self._show(*self._clock.last)
+        self._show(self._clocks.lasts)
 
-    def _show(self, duty: Duty, why: str) -> None:
+    def _show(self, shown: list[Shown]) -> None:
+        if not shown:
+            return
         from .duty_status import DutyStatus
         window = tk.Tk()
-        DutyStatus(window, self._clock, duty, why, self._ask_and_stop, self._open_log)
+        DutyStatus(window, shown, self._ask_and_stop, self._open_log)
         self._run(window)
 
     def _run(self, window: tk.Tk) -> None:
@@ -89,13 +101,15 @@ class DutyMenu:
             window.focus_force()
         window.after(300, self._look_at_menu, window)
 
-    def _started(self, duty: Duty, clock_text: str) -> None:
+    def _started(self, duties: list[Duty], clock_text: str) -> None:
+        duty = duties[0]
         self._notify("值班打卡已預約", [
-            f"第一次上班：{day_text(duty.start)} {duty.start:%H:%M}（電腦 {duty.start + LEAD:%H:%M} 按），共 {duty.count} 組",
+            f"第一次上班：{day_text(duty.start)} {duty.start:%H:%M}（電腦 {duty.start + LEAD:%H:%M} 按），共 {duty.count} 組"
+            + (f"，分 {len(duty.parts)} 段" if duty.parts else "") + (f"；{len(duties)} 個帳號" if len(duties) > 1 else ""),
             f"{clock_text}。"])
 
-    def _ask_and_stop(self) -> None:
-        duty = self._clock.duty
+    def _ask_and_stop(self, clock: DutyClock) -> None:
+        duty = clock.duty
         if duty is None:
             return
         if duty.waiting_out or duty.clicked:
@@ -103,6 +117,6 @@ class DutyMenu:
             answer = ctypes.windll.user32.MessageBoxW(
                 0, f"{when}還沒有打下班。\n現在停止的話，要自己到打卡網頁打下班卡。\n\n要停止嗎？",
                 "值班定時打卡", 0x4 | 0x30 | 0x100 | 0x40000)       # 是否、警告、預設否、最上層
-            if answer != 6 or self._clock.duty is not duty:
+            if answer != 6 or clock.duty is not duty:
                 return
-        self._clock.stop()
+        clock.stop()

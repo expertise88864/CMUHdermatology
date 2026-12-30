@@ -58,12 +58,12 @@ _LOVES = {"cuddly": ("rug", "cushion", "photo"), "glutton": ("fridge", "feast"),
           "shy": ("tent", "player", "shelf", "cabinet"), "curious": ("tank", "scope", "lens", "window", "shelf", "cases")}
 
 
-def choose(items: Sequence[Sequence], taken: Collection[str], nature: str, light: str, rng: Any = random) -> str:
-    """下一件想用的家具；有人在用的不搶。空字串是「隨便走走」。"""
+def choose(items: Sequence[Sequence], taken: Collection[str], nature: str, light: str, rng: Any = random, fond: str = "") -> str:
+    """下一件想用的家具；有人在用的不搶；`fond` 是牠最愛的位子。空字串是「隨便走走」。"""
     free = [row[0] for row in items if row[0] in USES and row[0] not in taken]
     if not free or rng.random() < .35:
         return ""
-    weights = [(3 if name in _LOVES.get(nature, ()) else 1) * (3 if light == furniture.NIGHT and USES[name].mood == "sleep" else 1) for name in free]
+    weights = [(5 if name == fond else 1) * (3 if name in _LOVES.get(nature, ()) else 1) * (3 if light == furniture.NIGHT and USES[name].mood == "sleep" else 1) for name in free]
     return rng.choices(free, weights)[0]
 
 

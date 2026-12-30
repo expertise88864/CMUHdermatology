@@ -15,8 +15,9 @@ GAMES = {"hands": "猜拳", "cups": "猜杯子", "tug": "拔河", "stack": "頭�
 # ── 記得的事（`life["play"]`） ────────────────────────────────────────
 
 def fresh() -> dict[str, Any]:
-    """hands 你出拳的習慣、shift 牠換過幾次習慣、stack 疊過最多幾樣、cups 猜到第幾級、tricks 每一招練了幾次。"""
-    return {"hands": [0] * 12, "shift": 0, "stack": 0, "cups": 0, "tricks": {}}
+    """hands 你出拳的習慣、shift 牠換過幾次習慣、stack 疊過最多幾樣、cups 猜到第幾級、tug 拔河贏過幾次、tricks 每一招練了幾次、
+    offer 牠會不會自己拿玩具來、offered 上次是哪個診次來的。"""
+    return {"hands": [0] * 12, "shift": 0, "stack": 0, "cups": 0, "tug": 0, "tricks": {}, "offer": True, "offered": ""}
 
 
 def clean(data: Any) -> dict[str, Any]:
@@ -26,7 +27,8 @@ def clean(data: Any) -> dict[str, Any]:
 
     def number(value: Any) -> int:
         return max(0, min(9999, int(value)))
-    for name in ("shift", "stack", "cups"):
+    out["offer"], out["offered"] = data.get("offer") is not False, str(data.get("offered") or "")[:20]
+    for name in ("shift", "stack", "cups", "tug"):
         try:
             out[name] = number(data[name])
         except (KeyError, TypeError, ValueError, OverflowError):
@@ -40,6 +42,13 @@ def clean(data: Any) -> dict[str, Any]:
     except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
         pass
     return out
+
+
+def menu_name(play: dict[str, Any], kind: str) -> str:
+    """選單上的名字，後面寫最好的一次；還沒有就只寫名字。"""
+    best = {"cups": (play["cups"], "猜到第 {} 級"), "stack": (play["stack"], "最高 {} 樣"), "tug": (play["tug"], "贏過 {} 次"),
+            "trick": (len(known(play)), f"會 {{}}/{len(TRICKS)} 招")}.get(kind, (0, ""))
+    return GAMES[kind] + (f"（{best[1].format(best[0])}）" if best[0] else "")
 
 
 # ── 猜拳 ──────────────────────────────────────────────────────────────
@@ -134,18 +143,21 @@ def after_swaps(at: int, swaps: list[Swap]) -> int:
 
 WIN_AT = 20.0                                               # 往你這邊拖幾格就贏；往回一樣多是牠贏
 _SLACK, _FULL = 16.0, 42.0                                   # 手離多遠繩子才拉緊、多遠是最用力
+_LIGHT, _TIRING = .45, .5                                    # 多輕不會累；用全力拉幾秒手就沒力了
 #: 一口氣撐多久、換氣多久、力氣多大
 RHYTHM = {"cuddly": (1.7, .9, .9), "glutton": (2.4, 1.0, 1.0), "lively": (1.0, .55, .95), "sleepy": (1.8, 1.4, .92), "shy": (1.5, .9, .82), "curious": (1.6, .8, .9)}
 
 
 class Tug:
-    """繩子的兩端：`at` 是牠被拖過來幾格，負的是你被拖過去。牠撐一陣子就要換氣，那時候最好拉。"""
+    """繩子的兩端：`at` 是牠被拖過來幾格，負的是你被拖過去。牠撐一陣子就要換氣，那時候最好拉。
+
+    牠撐著的時候硬拉，你的手會沒力（`tired`）：先輕輕拉住，等牠換氣再用力。"""
 
     def __init__(self, nature: str, rng: random.Random, friends: int = 0) -> None:
         self.hold, self.breath, power = RHYTHM[nature]
         self.power = power + .06 * friends
         self._rng = rng
-        self.at = self.force = self.shake = self._rate = 0.0
+        self.at = self.force = self.shake = self._rate = self.tired = 0.0
         self.easing, self._left, self.rounds = False, self.hold, 0
 
     def step(self, dt: float, hand: float) -> int:
@@ -155,9 +167,13 @@ class Tug:
             self.easing = not self.easing
             self.rounds += self.easing
             self._left = (self.breath if self.easing else self.hold) * self._rng.uniform(.75, 1.3)
-        was, self.force = self.force, max(0.0, min(1.0, (hand - self.at - _SLACK) / _FULL))
+        pull = max(0.0, min(1.0, (hand - self.at - _SLACK) / _FULL))
+        change = -.1 if self.easing else (pull - .3) * _TIRING if pull > _LIGHT else -.75
+        self.tired = max(0.0, min(1.0, self.tired + change * dt))
+        was, self.force = self.force, pull * (1 - .7 * self.tired)
         self._rate += (max(0.0, self.force - was) / max(dt, .001) - self._rate) * min(1.0, dt * 9)
-        its = .25 if self.easing else max(self.force * .97, self.power - min(.3, .05 * self.rounds))     # 撐住的時候怎麼拉都拉不動
+        most = self.power - min(.42, .05 * self.rounds)     # 越久越沒力，不會沒完沒了
+        its = .25 if self.easing else max(min(most, self.force * .97), most * (.62 if .12 < pull <= _LIGHT else 1))       # 撐住的時候怎麼拉都拉不動
         yank = 3.5 * self._rate if self.easing else 0.0     # 換氣的那一下用力一扯，最有用
         self.at += max(-8.0, min(26.0, 11 * (self.force - its) + yank)) * dt
         self.shake = min(self.force, its) if self.force > .35 else 0.0

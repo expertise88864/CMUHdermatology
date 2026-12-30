@@ -18,12 +18,11 @@ from cmuh_common.ui_layout import ScrollArea, px
 WEEKDAY_HEADERS = ("一", "二", "三", "四", "五", "六", "日")
 
 # ── 月曆卡片共用視覺（2026-07-23 使用者：PGY/Clerk 總覽樣式套用到 R/VS）────────
-# [2026-12-26 使用者] 顏色減少，和主程式一致：只有深藍和灰。一定要有人的工作淡藍，跟診房淺灰，放假只有灰字
-_NAVY_TINT = "#DFE8F1"
+# [2026-12-26 使用者] 顏色減少，和主程式一致：只有深藍和灰。一定要有人的工作各一個淡色，跟診房淺灰，放假只有灰字
 OVR_STYLE = {
-    "photo": (_NAVY_TINT, theme.TODAY),
-    "tx": (_NAVY_TINT, theme.TODAY),
-    "biopsy": (_NAVY_TINT, theme.TODAY),
+    "photo": ("#FBE9B0", "#5E4300"),        # 照光、治療、切片各一個淡色，一眼分得出來（使用者 2026-12-30：標記要明顯）
+    "tx": ("#CFE7D4", "#1F4D2C"),
+    "biopsy": ("#F6D3DD", "#7A2044"),
     "room": (theme.HOVER, theme.MUTED),
     "rest": (theme.SURFACE, theme.FADED),
 }
@@ -49,7 +48,7 @@ WARN_SEVERITY_FG = {"stop": theme.STOPPED.ink, "error": theme.STOPPED.ink, "warn
 # （不必左鍵輪換 N 次或右鍵翻選單）。選中的那一位，月曆上他的每一班都會亮起來。
 TALLY_GONE_FG = theme.FADED             # 已離名單列
 EMPTY_FG = "#A8A29B"                    # 還沒排人的「—」
-LEAVE_MARK = "⚠"                        # 值班者當天請假 → 格內警示（手動排班誤指派）
+LEAVE_MARK = "請假"                      # 值班的人當天請假：寫在名字後面（手動排班誤指派）
 
 
 def card_body_bg(weekend: bool, holiday: bool) -> str:

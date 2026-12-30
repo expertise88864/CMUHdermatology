@@ -10,8 +10,7 @@ from functools import lru_cache
 from typing import Any
 
 from . import nest, poses, sprites, trip_art_far, trip_book, trip_season_art, trip_seasons
-from .trip_page import (BEIGE, DAWN, DAY, DUSK, HAIR, HAIR_LIGHT, MILK, NIGHT, SEA, SEA_DEEP, SEA_LIGHT, SKIN, SKIN_EDGE, SKIN_LOW, TALL, WIDE, Mite,
-                        Page)
+from .trip_page import BEIGE, DAWN, DAY, DUSK, HAIR, HAIR_LIGHT, MILK, NIGHT, SEA, SEA_DEEP, SEA_LIGHT, SKIN, SKIN_EDGE, SKIN_LOW, TALL, WIDE, Mite, Page
 
 
 def _scalp(p: Page, card: str, mite: Mite, _tiny: Mite) -> None:
@@ -408,7 +407,7 @@ def _picture(card_id: str, stage: int, variety: str, outfit: tuple[tuple[str, st
 
     def mite(x: int, feet: int, *, mood: str = "normal", pose: str = "", left: bool = False, sink: int = 0, variety: str = variety, plain: bool = False, **wear: str) -> None:
         ready()
-        worn: dict[str, Any] = {**({} if plain else {**dict(outfit), **warm}), **wear}
+        worn: dict[str, Any] = {**({"mark": dict(outfit).get("mark", "")} if plain else {**dict(outfit), **warm}), **wear}
         body = nest.cells(sprites.Look(stage, variety, mood, pose=pose, **worn), left)
         if sink:
             body = body.crop((0, 0, body.width, body.height - sink))
@@ -422,7 +421,7 @@ def _picture(card_id: str, stage: int, variety: str, outfit: tuple[tuple[str, st
         """遠遠的一隻：看得出顏色，看不清楚衣服。"""
         ready()
         tone, page.tone = page.tone, None                   # 牠自己的顏色不跟著天氣變，才認得出來
-        colours = sprites.palette_for(sprites.Look(stage, variety))
+        colours = sprites.palette_for(sprites.Look(stage, variety, mark=dict(outfit).get("mark", "")))
         for y, row in enumerate(_TINY):
             for n, c in enumerate(row):
                 if c != ".":

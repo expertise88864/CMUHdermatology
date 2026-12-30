@@ -37,7 +37,7 @@ _SCOPE_TITLE = {"r": "R 排班", "vs": "VS 排班"}
 _ORTOOLS_DEP = [("ortools==9.15.6755", "ortools")]
 # [2026-07-24 UI] 閒置時狀態列＝操作提示。[2026-12-28 使用者] 左鍵改成列出可以換誰，不再輪流換人。
 _IDLE_HINT = ("點月曆上的人名，會列出可以換誰｜滑鼠指到上面的人名，月曆會亮出他的每一班；點一下再點月曆，就排那個人｜"
-              "人名後面是平日／假日班數｜⚠ 是當天請假")
+              "人名後面是平日／假日班數")
 
 
 class LeaveEditor(tk.Toplevel):
@@ -82,8 +82,8 @@ class LeaveEditor(tk.Toplevel):
 
         btns = ttk.Frame(self, padding=8)
         btns.pack(fill="x")
-        ttk.Button(btns, text="儲存", command=self._save).pack(side="right")
-        ttk.Button(btns, text="取消", command=self.destroy).pack(side="right", padx=6)
+        ttk.Button(btns, text="取消", command=self.destroy).pack(side="right")
+        ttk.Button(btns, text="儲存", style="Primary.TButton", command=self._save).pack(side="right", padx=6)
 
         if self._members:
             self._load_member()
@@ -283,7 +283,7 @@ class CalendarDutyTab(ttk.Frame):
             self._leave_btns[scope] = line.add(ttk.Button(line, text="請假…", command=lambda s=scope: self._open_leave_editor("leave", s)))
             rest = ((self._must_btns, "指定值班…", lambda s: self._open_leave_editor("must", s)),
                     (self._report_btns, "報告", self._on_report), (self._clear_btns, "清除未鎖定", self._on_clear_unlocked),
-                    (self._resettle_btns, "重算帳本", self._on_resettle))
+                    (self._resettle_btns, "重算累計差", self._on_resettle))
             more = line.add(menu_button(line, "更多", tuple(
                 (text, lambda s=scope, act=action: act(s)) for _kept, text, action in rest)))
             for index, (kept, _text, _action) in enumerate(rest):
@@ -311,7 +311,7 @@ class CalendarDutyTab(ttk.Frame):
         for scope in ("r", "vs"):
             tree = self._side_table(parent, f"{scope.upper()} {LINE_CHIP[scope][2]}結算", (
                 ("id", "代號", 52), ("m", "姓名", 66), ("wd", "平日", 44), ("we", "假日", 44),
-                ("pt", "點", 38), ("bal", "帳本", 50)))
+                ("pt", "點", 38), ("bal", "累計差", 50)))
             # 帳本的正負號就看得出誰欠班；整列上紅綠色反而像出錯（2026-12-26 使用者：顏色減少）
             tree.tag_configure("gone", foreground=TALLY_GONE_FG)
             self._sum[scope] = tree
@@ -543,21 +543,24 @@ class CalendarDutyTab(ttk.Frame):
             self._shown_locked[(iso, scope)] = locked
             info = members[scope].get(pid)
             fill, ink, line = LINE_CHIP[scope]
-            text = "—"
+            text, tone = "—", EMPTY_FG
+            if not pid and members[scope] and any((one or {}).get("person") for one in duty[scope].values()):
+                text, tone = "沒有人", theme.STOPPED.ink          # 這個月已經開始排了還空著：不補不能定案
             if pid:
                 # [2026-07-24] 當天請假 → ⚠：手動指派或筆刷點錯時當場看得見
                 on_leave = d in (leaves.get(scope, {}).get(pid) or ())
-                text = self._who_label(pid, info) + (f" {LEAVE_MARK}" if on_leave else "")
-            lines.append(Line(Tag(line, fill, ink), text + (" 🔒" if locked else ""), theme.INK if pid else EMPTY_FG,
+                text = self._who_label(pid, info) + (f"　{LEAVE_MARK}" if on_leave else "")
+                tone = theme.NEAR.ink if on_leave else theme.INK
+            lines.append(Line(Tag(line, fill, ink), text + ("　鎖定" if locked else ""), tone,
                               who=(scope, pid) if pid else None, bold=scope == "r", hit=scope))
         if d.weekday() == 5:
             # [2026-07-27 使用者] 週六一律有這一列（還沒排顯示「—」），右鍵可以指定人選。
             # [RS-12] "" 哨兵＝這週指定不切片 → 要寫出來,不能只顯示「—」。
             cell = biopsy.get(iso) or {}
             who = str(cell.get("person") or "")
-            text = ("不切片　📌" if iso in biopsy_skips
+            text = ("這週不切片" if iso in biopsy_skips
                     else (self._who_label(who, members["r"].get(who)) if who else "—")
-                    + ("　📌" if cell.get("reason") == "手動指定" else ""))
+                    + ("　指定" if cell.get("reason") == "手動指定" else ""))
             fill, ink = OVR_STYLE["biopsy"]
             lines.append(Line(Tag("切片", fill, ink), text, theme.INK if who else EMPTY_FG, bold=False, hit="biopsy"))
         points = day_point(d, holidays, params)
@@ -742,11 +745,11 @@ class CalendarDutyTab(ttk.Frame):
             pick.add_command(
                 label=("✓ " if mid == cur else "　")
                       + f"{mid} {info['name']}　平{t['wd']}/假{t['we']}"
-                      + (f"　{LEAVE_MARK}當天請假" if on_leave else ""),
+                      + ("　當天請假" if on_leave else ""),
                 command=lambda mm=mid: self._set_cell_and_refresh(d, mm, scope))
         menu.add_cascade(label=f"指定{line}人選", menu=pick)
         shown = bool(self._shown_locked.get((d.isoformat(), scope)))
-        menu.add_command(label=f"{'解鎖' if shown else '鎖定'}{line} 🔒",
+        menu.add_command(label=f"{'解鎖' if shown else '鎖定'}{line}",
                          command=lambda: self._set_lock(d, scope, not shown))
         menu.add_separator()
         menu.add_command(label=f"{line}請假…",
@@ -787,7 +790,7 @@ class CalendarDutyTab(ttk.Frame):
                     label=("✓ " if mm.id == cur else "　")
                           + f"{mm.id} {mm.name or mm.id}"
                           + f"　累計{int(counts.get(mm.id, 0))}"
-                          + (f"　{LEAVE_MARK}當天請假" if on_leave else ""),
+                          + ("　當天請假" if on_leave else ""),
                     command=lambda mid=mm.id: self._set_biopsy(d, mid))
             menu.add_cascade(label="指定切片人選", menu=pick)
         else:
@@ -1139,11 +1142,11 @@ class CalendarDutyTab(ttk.Frame):
         try:
             self.service.resettle_from_duty(scope, self.app.ym)
         except Exception as e:  # noqa: BLE001
-            messagebox.showerror("重算帳本失敗", str(e))
+            messagebox.showerror("重算累計差失敗", str(e))
             return
         self.refresh()
-        messagebox.showinfo("重算帳本",
-                            f"已依目前 {_SCOPE_TITLE[scope]} 排班重算帳本結轉。")
+        messagebox.showinfo("重算累計差",
+                            f"已依目前 {_SCOPE_TITLE[scope]} 重算每個人的累計差。")
 
     def _on_report(self, scope: str) -> None:
         # ★Accept 之後手改過班的話,這份報告講的是舊班表★ → 服務層會在最前面

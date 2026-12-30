@@ -71,16 +71,32 @@ elif which == "clock":
     shot(r, "clock_changed")
 elif which == "duty":
     from datetime import datetime
+    from types import SimpleNamespace
 
-    from clock.duty_dialog import DutyDialog
+    from clock.duty_dialog import AT, DutyDialog
 
     r = tk.Tk()
-    dialog = DutyDialog(r, None, {"A12345": "example"}, lambda *_a: None, now=lambda: datetime(2026, 12, 23, 14, 0))
+    group = SimpleNamespace(busy=set())
+    dialog = DutyDialog(r, group, dict.fromkeys(("A12345", "B23456", "C34567", "D45678"), "example"), lambda *_a: None,       # type: ignore[arg-type]
+                        now=lambda: datetime(2026, 12, 23, 14, 0))
+    dialog.ticks["A12345"].set(True)
     r.update()
     off(r, r.winfo_width(), r.winfo_height())
     shot(r, "duty")
     dialog.day.set(list(dialog._days)[3])
     shot(r, "duty_weekend")
+    dialog.day.set(next(iter(dialog._days)))
+    dialog.rows[0].count.set("2")
+    dialog.add_part()
+    dialog.rows[1].count.set("3")
+    dialog.add_part()
+    dialog.rows[2].how.set(AT)
+    dialog.rows[2].at.set("02:00")
+    dialog.ticks["B23456"].set(True)
+    r.update()
+    shot(r, "duty_parts")
+    dialog.rows[2].at.set("21:00")
+    shot(r, "duty_wrong")
 elif which == "booking":
     from datetime import date
 
@@ -122,7 +138,7 @@ elif which == "duty_status":
     from pathlib import Path
 
     from clock.duty_clock import DutyClock
-    from clock.duty_plan import new_duty
+    from clock.duty_plan import Part, in_parts, new_duty
     from clock.duty_status import DutyStatus
 
     day = datetime(2026, 12, 23, 18, 0)
@@ -131,7 +147,8 @@ elif which == "duty_status":
     duty = new_duty("A12345", day, 8)
     clock._duty = duty
     r = tk.Tk()
-    view = DutyStatus(r, clock, duty)
+    other = DutyClock(Path(tempfile.mkdtemp()) / "duty.json", None, None)       # type: ignore[arg-type]
+    view = DutyStatus(r, [(clock, duty, ""), (other, in_parts("B23456", day, [Part(2), Part(3, after=timedelta(hours=2))]), "")])
     r.update()
     off(r, r.winfo_width(), r.winfo_height())
 
@@ -150,6 +167,9 @@ elif which == "duty_status":
     state("duty_status_pressed", clicked=day + timedelta(minutes=85))
     view._why = "19:23 的下班按了 3 次，網頁上都沒有紀錄"
     state("duty_status_ended")
+    view.who.set(1)
+    view._choose()
+    shot(r, "duty_status_parts")
 elif which == "codes":
     from cmuh_common.paths import get_conf_path
     from dxcodes.usage import Usage

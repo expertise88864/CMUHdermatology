@@ -10,9 +10,12 @@
 `degraded_sources`（來源退回舊資料）是同一條原則，只是換到顯示面。
 """
 import importlib
+from datetime import datetime, timedelta
 
 import pytest
 from _main_sources import main_text  # noqa: E402
+
+from main_window.clinic_widget import _seen_at
 
 fc = importlib.import_module("cmuh_common.floating_clinic")
 
@@ -171,7 +174,7 @@ def test_both_layout_and_height_go_through_card_h():
 def test_the_note_string_is_shared_between_measuring_and_drawing():
     """量寬度與畫出來要用同一個字串，否則寬度算錯、警語被右緣裁掉。
 
-    ★要逐一盤點【兩個】使用點★ 第一版只檢查「`_STALE_NOTE` 這個名字有出現」
+    ★要逐一盤點【兩個】使用點★ 第一版只檢查「這個名字有出現」
     —— 把量寬度那側換成別的字串仍然全綠（畫的那側還在用它）。突變抓到之後改成
     要求兩個函式各自都引用它。
     """
@@ -182,8 +185,55 @@ def test_the_note_string_is_shared_between_measuring_and_drawing():
         if not isinstance(node, ast.FunctionDef):
             continue
         for n in ast.walk(node):
-            if isinstance(n, ast.Name) and n.id == "_STALE_NOTE":
+            if isinstance(n, ast.Name) and n.id == "stale_note":
                 users.add(node.name)
     assert {"_content_width", "_build_card"} <= users, (
         f"量寬度與繪製沒有共用同一個字串：{sorted(users)}")
-    assert "上次快取" in fc._STALE_NOTE
+    assert fc.stale_note(_rs(stale=True)) == "上次的號碼，更新中"
+
+
+# ── 沒有新的一輪送來時，號碼自己變舊（2026-12-30）────────────────────────────
+def _at(hour, minute=0, day=30):
+    return datetime(2026, 12, day, hour, minute)
+
+
+def test_a_live_number_grows_old_by_itself():
+    one = _rs(seen=_at(18, 22))
+    assert not fc.aged(one, _at(18, 25)).stale
+    old = fc.aged(one, _at(18, 26))
+    assert old.stale and old.light == one.light and not one.stale
+    assert fc.aged(_rs(), _at(18, 26)).stale is False            # 不知道什麼時候查的，不亂猜
+    assert fc.aged(one, _at(18, 10)).stale                       # 電腦時間被往回調，也不能當成最新
+    night = _rs(seen=_at(3, 0))                                  # 半夜本來就隔比較久才查一次
+    assert not fc.aged(night, _at(3, 7)).stale and fc.aged(night, _at(3, 9)).stale
+
+
+def test_the_note_says_when_the_number_was_seen():
+    now = datetime.now()
+    assert fc.stale_note(_rs(seen=now)) == f"{now:%H:%M} 的號碼，更新中"
+    assert fc.stale_note(_rs(seen=datetime(2020, 3, 4, 9, 5))) == "3/4 的號碼，更新中"
+
+
+def test_the_window_repaints_only_when_a_number_turns_old(tk_root, monkeypatch):
+    monkeypatch.setattr(fc, "should_show_room", lambda _s: True)
+    window = fc.ClinicFloatingWindow(tk_root)
+    try:
+        window.update_rooms([_rs(seen=datetime.now()), _rs(room="102", seen=datetime.now())])
+        painted, real = [], window._render
+        monkeypatch.setattr(window, "_render", lambda: (painted.append(1), real()))
+        window._update_time()
+        assert not painted
+        window._last_rooms[0].seen = datetime.now() - timedelta(hours=1)
+        window._update_time()
+        window._update_time()
+        assert painted == [1] and window._drawn_old == (True, False)
+    finally:
+        window.destroy()
+
+
+@pytest.mark.parametrize("result, seen", [
+    ({"from_cache": True, "saved_at": "2026-12-30T18:22:00"}, _at(18, 22)), ({"from_cache": True}, None),
+    ({"from_cache": True, "saved_at": "壞掉"}, None)])
+def test_cached_answers_keep_the_time_they_were_fetched(result, seen):
+    assert _seen_at(result) == seen
+    assert (datetime.now() - _seen_at({})).total_seconds() < 5

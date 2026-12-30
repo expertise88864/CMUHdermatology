@@ -380,7 +380,7 @@ def test_quick_validate_flags_invalid_manual_cell(tmp_path):
     svc = _svc(tmp_path)
     edit_leaves(svc, "r", YM, "A", {date(2026, 8, 5)})
     checks = svc.set_cell("r", YM, date(2026, 8, 5), "A")     # A 請假卻排 A
-    assert any(c.rule_id == "manual_cell" for c in checks)
+    assert any(c.rule_id == "ON-LEAVE" and "當日請假" in c.msg for c in checks)
 
     checks = svc.set_cell("r", YM, date(2026, 8, 6), "ZZZ")   # 非名單
     assert any(c.rule_id == "manual_cell" and "不在名單" in c.msg

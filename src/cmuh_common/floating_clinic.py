@@ -17,10 +17,11 @@ from __future__ import annotations
 import functools
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time as dt_time
 from typing import Callable, Optional
 
+from cmuh_common.refresh_policy import clinic_old_after_seconds
 from cmuh_common.ui_theme import plain_points
 
 # ── 視覺常數(深色 sleek 風;半透明浮窗在深色上最好看) ──────────────────
@@ -69,12 +70,27 @@ class RoomStatus:
     #   醫師瞥一眼看到的是一個【看起來就是現在】的號碼,實際可能是幾分鐘前、
     #   甚至是上一節門診留下的。★宣稱要對得上實際知道的事★。
     stale: bool = False
+    seen: Optional[datetime] = None   # 這些數字是什麼時候查到的
 
 
 _PLACEHOLDER_LIGHT = {"--", "—", "休", "0", ""}
 
-# 「這一筆是上次的快取」的卡片警語(寬度量測與繪製共用同一個字串)
-_STALE_NOTE = "· 上次快取，等待更新"
+
+def stale_note(s: RoomStatus) -> str:
+    """號碼不是剛查到的時候,卡片上寫的那一行(寬度量測與繪製共用)。純函式。"""
+    if s.seen is None:
+        return "上次的號碼，更新中"
+    today = s.seen.date() == datetime.now().date()
+    return f"{s.seen:%H:%M} 的號碼，更新中" if today else f"{s.seen.month}/{s.seen.day} 的號碼，更新中"
+
+
+def aged(s: RoomStatus, now: Optional[datetime] = None) -> RoomStatus:
+    """太久沒有新的一輪(電腦剛從睡眠醒來、網路斷了)→ 原本即時的號碼也要當成舊的。純函式。"""
+    now = now or datetime.now()
+    if s.stale or s.seen is None or 0 <= (now - s.seen).total_seconds() <= clinic_old_after_seconds(now.hour):
+        return s
+    return replace(s, stale=True)
+
 
 # [2026-06-25 user] 各時段「未開診(stopped)」過了開診時間還沒開 → 視為今天這診不會開了 → 隱藏。
 # 在那之前先顯示「未開診」,讓使用者知道今天有排這診。取不到時段對照(空/未知時段)→ 不靠這條藏。
@@ -335,6 +351,7 @@ class ClinicFloatingWindow:
         self._time_lbl = None        # 時:分:秒(放大,自走更新)
         self._time_after_id = None
         self._last_rooms: list = []
+        self._drawn_old: tuple = ()  # 上次畫的時候,每一張卡片的號碼是不是舊的
         self._manual_h = None        # 使用者手動拉的高度(None=自動依卡片數縮放)
         self._drag: dict = {}
         size = functools.partial(plain_points, root)     # 卡片高度寫死成像素，字不可以跟著大螢幕放大
@@ -566,6 +583,8 @@ class ClinicFloatingWindow:
                 self._date_lbl.config(text=now.strftime("%Y/%m/%d") + f" 週{wd}")
             if self._time_lbl is not None and self._time_lbl.winfo_exists():
                 self._time_lbl.config(text=now.strftime("%H:%M:%S"))
+            if self._drawn_old and self._drawn_old != self._old_ones():
+                self._render()               # 沒有新資料送來時,號碼自己變淡
         except Exception:
             logging.debug("[浮動門診] 時間更新失敗", exc_info=True)
         try:
@@ -574,7 +593,11 @@ class ClinicFloatingWindow:
             self._time_after_id = None
 
     def _visible_rooms(self) -> list:
-        return [s for s in self._last_rooms if should_show_room(s)]
+        return [aged(s) for s in self._last_rooms if should_show_room(s)]
+
+    def _old_ones(self) -> tuple:
+        """畫面上每一張卡片的號碼是不是舊的。"""
+        return tuple(s.stale for s in self._visible_rooms())
 
     def _time_row_height(self) -> int:
         """目前時間列(日期 + 時:分:秒兩行)實際高度:以容器 winfo_reqheight 量測
@@ -633,12 +656,13 @@ class ClinicFloatingWindow:
             need = max(need, int(top) + 14, int(bottom) + 14)  # +14 = 卡片→視窗
             if v["stale"]:
                 # 警語自己一列 → 它的寬度也要算進去,否則會被視窗右緣裁掉
-                need = max(need, pad + int(f["tag"].measure(_STALE_NOTE)) + pad + 14)
+                need = max(need, pad + int(f["tag"].measure(stale_note(s))) + pad + 14)
         return int(need)
 
     def _render(self) -> None:
         tk = self._tk
-        visible = [s for s in self._last_rooms if should_show_room(s)]
+        visible = self._visible_rooms()
+        self._drawn_old = tuple(s.stale for s in visible)
         # [2026-06-22 user] 寬度:成長到至少容得下內容(3 碼燈號如 142 + 醫師名),避免一開窗
         # 診號/燈號被蓋住。只成長不縮(使用者仍可手動再加寬;低於內容會蓋字所以不縮)。
         ideal_w = self._content_width(visible)
@@ -812,5 +836,5 @@ class ClinicFloatingWindow:
         if v["stale"]:
             # ★舊資料要看得出來★ 燈號照樣顯示(有總比沒有好),但要有一行說它是
             #   什麼時候的;畫在【自己的一列】,不會被 32pt 的燈號蓋掉。
-            cv.create_text(pad, self._STALE_ROW_Y, text=_STALE_NOTE,
-                           fill=_SUB, anchor="w", font=f["tag"])
+            cv.create_text(pad, self._STALE_ROW_Y, text=stale_note(s),
+                           fill=_WAIT_FG, anchor="w", font=f["tag"])

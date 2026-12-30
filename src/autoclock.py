@@ -60,7 +60,7 @@ from clock.action_state import (  # noqa: E402
 )
 from clock.again import Clicks, not_recorded_lines  # noqa: E402
 from clock.bad_config import ConfigWatch  # noqa: E402
-from clock.duty_clock import DutyClock  # noqa: E402
+from clock.duty_group import DutyClocks  # noqa: E402
 from clock.duty_menu import DutyMenu  # noqa: E402
 from clock.duty_plan import Regular  # noqa: E402
 from clock.duty_portal import DutyPortal, NotPressed, click_to_clock, leave_page  # noqa: E402
@@ -1992,12 +1992,12 @@ def _duty_session():
 
 def _show_duty_state() -> None:
     if tray_icon_object:
-        tray_icon_object.title = "\n".join(filter(None, (f"自動打卡 v{CURRENT_VERSION}", duty_clock.text())))
+        tray_icon_object.title = "\n".join(filter(None, (f"自動打卡 v{CURRENT_VERSION}", duty_clocks.text())))
         tray_icon_object.update_menu()
 
 
 def _open_settings(_icon=None, _item=None) -> None:
-    if duty_clock.duty:
+    if duty_clocks.running:
         notify_clock_failure("設定視窗開著時不會打卡", ["關閉設定之後，值班打卡會接著做。"])
     restart_program("--configure")
 
@@ -2019,8 +2019,7 @@ def _regular_left_today(username: str, now: datetime) -> list[Regular]:
     return left
 
 
-duty_clock = DutyClock(SETTINGS_DIR / "duty_clock.json", _duty_session, notify_clock_failure,
-                       _regular_left_today, _show_duty_state, last_file=SETTINGS_DIR / "duty_last.json")
+duty_clocks = DutyClocks(SETTINGS_DIR, _duty_session, notify_clock_failure, _regular_left_today, _show_duty_state)
 
 
 def get_sched_key() -> str | None:
@@ -3156,19 +3155,20 @@ def main() -> None:
             import pystray  # type: ignore[import-not-found]
 
             img = Image.open(ICON_FILE) if ICON_FILE.exists() else Image.new("RGB", (64, 64), "grey")
-            duty = DutyMenu(duty_clock, load_config, notify_clock_failure, open_log)
-            has_last: _typing.Any = lambda _item: duty_clock.last is not None  # noqa: E731  pystray 可以收函式，型別檔沒寫
+            duty = DutyMenu(duty_clocks, load_config, notify_clock_failure, open_log, SETTINGS_DIR / "duty_parts.json")
+            shown: _typing.Any = (duty.on, duty.ended)         # pystray 可以收函式，型別檔沒寫
             menu = (
                 pystray.MenuItem("設定", _open_settings, default=True),
-                pystray.MenuItem(duty.label, duty.clicked, checked=lambda _item: duty_clock.duty is not None),
-                pystray.MenuItem("上次值班打卡的結果", duty.last_clicked, visible=has_last),
+                pystray.MenuItem(duty.label, duty.progress_clicked, visible=shown[0]),
+                pystray.MenuItem("啟動值班定時打卡…", duty.clicked),
+                pystray.MenuItem("上次值班打卡的結果", duty.last_clicked, visible=shown[1]),
                 pystray.MenuItem("測試登入", run_immediate_test),
                 pystray.MenuItem("開啟執行紀錄", open_log),
                 pystray.MenuItem("退出", exit_action),
             )
             tray_icon_object = pystray.Icon(
                 "AutoClock", img, f"自動打卡 v{CURRENT_VERSION}", menu)
-            duty_clock.resume()
+            duty_clocks.resume()
             tray_icon_object.run()
         except ImportError:
             while running.is_set():

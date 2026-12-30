@@ -268,7 +268,7 @@ def test_after_clinic_it_offers_a_toy_and_a_click_starts_the_game(ctl, clock):
     assert ctl._offer_at == 0                                                    # 還沒學會
     ctl.state.life["learned"] = ["bring"]
     ctl._offer_soon()
-    run(ctl, clock, 10)
+    run(ctl, clock, 11)
     assert v.state == "offer" and v.look().pose == poses.HOLD
     v.offered = "ball"
     ctl.pat(v)
