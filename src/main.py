@@ -256,7 +256,7 @@ from cmuh_common.his_input import (
     _write_tmemo_text,
 )
 from cmuh_common.foreground_guard import _run_with_foreground_protector
-from cmuh_common import his_visit_history, photo_course
+from cmuh_common import his_consent, his_visit_history, photo_course
 from cmuh_common.photo_course import Plan as _PhotoPlan, _find_療程卡號_edit_hwnd
 from main_window.clinic_widget import ClinicWidgetMixin
 from main_window.diagnosis_fill import DiagnosisFillMixin
@@ -4135,7 +4135,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
             exclude_hwnds=(dlg,) if dlg else ())   # 排除已處理的第一個對話框,避免重複轟
         if dlg2:
             break
-        time.sleep(0.05)
+        time.sleep(0.02)
         check_stop()
 
     if dlg2:
@@ -4181,7 +4181,7 @@ def _f9_f10_wait_consent_popup_closed(popup_hwnd: int, *, label: str = "",
         if (not _u32.IsWindow(popup_hwnd)
                 or not _u32.IsWindowVisible(popup_hwnd)):
             return True
-        time.sleep(0.05)
+        time.sleep(0.02)
         check_stop()
     logging.warning(
         "[%s] 同意書 popup 在 %.1fs 後仍開著(hwnd=%s)→ 無法確認已送出,回報未完成。"
@@ -4428,6 +4428,9 @@ def _send_wm_notify_tcn_selchange(tabctrl_hwnd: int) -> bool:
         return False
 
 
+_CONSENT_TABS = ["手術", "手術及治療", "檢查"]
+
+
 def _switch_tab_by_text(or_hwnd: int, tab_text: str) -> tuple[bool, int]:
     """切到指定 text 的 TTabSheet。回傳 (success, target_sheet_hwnd)。
 
@@ -4455,7 +4458,7 @@ def _switch_tab_by_text(or_hwnd: int, tab_text: str) -> tuple[bool, int]:
     真的 swap 寫在 log。即使 swap 失敗，caller 仍可用 target_sheet 做 scope
     search — 但 開立電子 行為依視覺 ActivePage 決定 → 失敗會送錯同意書。
     """
-    TAB_DISPLAY_ORDER = ["手術", "手術及治療", "檢查"]
+    TAB_DISPLAY_ORDER = _CONSENT_TABS
     pc = _find_page_control_by_tab_set(or_hwnd, TAB_DISPLAY_ORDER)
     if not pc:
         logging.warning("_switch_tab: 找不到 包含 3 個 tab 的 PageControl")
@@ -4516,7 +4519,7 @@ def _switch_tab_by_text(or_hwnd: int, tab_text: str) -> tuple[bool, int]:
         if _is_target_active():
             success = True
             break
-        time.sleep(0.05)
+        time.sleep(0.02)
 
     if not success:
         # 第二輪 fallback：跨 process WM_NOTIFY TCN_SELCHANGE 強制 swap ActivePage
@@ -4533,7 +4536,7 @@ def _switch_tab_by_text(or_hwnd: int, tab_text: str) -> tuple[bool, int]:
             if _is_target_active():
                 success = True
                 break
-            time.sleep(0.05)
+            time.sleep(0.02)
 
     if success:
         logging.info("_switch_tab: ActivePage 已切到 target_sheet (z-order 驗證通過)")
@@ -4631,6 +4634,7 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
         logging.warning("[%s] popup 內 1.0s 內找不到 TStringAlignGrid", label)
         return False
     logging.info("[%s] grid hwnd=%s", label, grid)
+    his_consent.settle(phrase_popup)        # 清單填好、預設列定了才按方向鍵
 
     # Navigate to row_idx by sending VK_DOWN (default selected = row 0)
     # [2026-05-22 v31] interval 0.05→0.03 (省 ~40-90ms 每次)；post-VK_DOWN
@@ -4660,7 +4664,6 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
         #   所以這裡只能陳述送出的事實。
         logging.info("[%s] grid 已送出 %d 次 VK_DOWN（選取列無法回讀，"
                      "預期 row %d）", label, row_idx, row_idx)
-        time.sleep(0.08)
     else:
         logging.info("[%s] row=0 (default highlight)，無需 VK_DOWN", label)
     check_stop()
@@ -4689,7 +4692,7 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
                 or not _u32.IsWindowVisible(phrase_popup)):
             logging.info("[%s] 片語 popup 已關閉", label)
             return True
-        time.sleep(0.1)
+        time.sleep(0.02)
         check_stop()
     logging.warning("[%s] 片語 popup(hwnd=%s)未在 5 秒內關閉 → 片語可能沒帶回,"
                     "回報未完成,交醫師確認", label, phrase_popup)
@@ -4717,20 +4720,24 @@ def _f9_f10_round3_phrases(popup_hwnd: int, row_所患: int, row_手術: int,
     logging.info("[%s] 片語 buttons (text='片語'): 所患=%s 手術=%s",
                   label, btn_所患, btn_手術)
 
+    edits = _enum_class_in_window(popup_hwnd, "TEdit")      # 由上到下：所患疾病、實施手術名稱、手術原因
+    if len(edits) < 3:
+        logging.warning("[%s] 找不到要帶入片語的欄位", label)
+        return False
+
     # Step A: 所患疾病 片語
     if not _select_phrase_and_return(btn_所患, row_所患,
                                        label=label + "/所患疾病片語"):
         return False
-    # [2026-05-22 v31] 0.3→0.12s — Tfm_agree popup 重 paint 新值通常 < 100ms
-    time.sleep(0.12)
+    # [2026-12-30] 不固定停頓：欄位真的有字了才做下一個，一直是空的就不送出
+    if not his_consent.came_back(edits[0][0], label + "/所患疾病片語"):
+        return False
 
     # Step B: 手術原因 片語
     if not _select_phrase_and_return(btn_手術, row_手術,
                                        label=label + "/手術原因片語"):
         return False
-    # [2026-05-22 v31] 0.3→0.08s — Round 4 接著 _f9_f10_round4 也有自己的等待
-    time.sleep(0.08)
-    return True
+    return his_consent.came_back(edits[2][0], label + "/手術原因片語")
 
 
 # =============================================================================
@@ -4822,8 +4829,7 @@ def _f9_f10_round2_popup_actions(popup_hwnd: int, label: str = "") -> bool:
     # 補：PostMessage click 作備援（某些 TGroupButton BM_CLICK 不一定觸發）
     _post_click_to_control(radio_局麻)
     logging.info("[%s] 已勾 局麻 (BM_CLICK + LBUTTON)", label)
-
-    return True
+    return his_consent.radio_chosen(radio_局麻, [one[0] for one in same_row], f"{label}/局麻")
 
 
 def script_F9_F10_consent_form_adaptive(form_code: str,
@@ -4899,7 +4905,9 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
                        target=f"menu:{menu_id}",
                        value=_EvCode("同意書", form_code), outcome=_LEDGER_OK)
     # 不主動推到底層 — ForegroundProtector 會在使用者切走時才保護
-    _sleep_interruptible(0.3)  # 等視窗 paint 完成
+    # [2026-12-30] 不固定等 0.3 秒：HIS 做完開窗的事、分頁也在了就往下走
+    his_consent.settle(or_hwnd)
+    his_consent.wait_until(lambda: _find_page_control_by_tab_set(or_hwnd, _CONSENT_TABS), 1.0)
 
     # Step 3: 切到「手術及治療」tab
     not_done.at("選項目")
@@ -4908,23 +4916,34 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
         logging.warning("[%s] 找不到/切換 手術及治療 tab 失敗", label)
         return False
     logging.info("[%s] 已切到 手術及治療 tab (sheet=%s)", label, target_sheet)
-    _sleep_interruptible(0.5)   # 等 tab 切完 + radio 重繪
+    # [2026-12-30] 不固定等 0.5 秒：HIS 做完切換分頁的事、那個選項看得到了就點
+    his_consent.settle(or_hwnd)
+    his_consent.wait_until(lambda: ctypes.windll.user32.IsWindowVisible(
+        _find_descendant_by_class_text(target_sheet, "TGroupButton", form_code)), 1.0)
 
     # Step 4: 點 form_code 對應的 radio (MO04 / MU02)
     # [2026-05-22 任務 B] scope 在 target_sheet 而非 or_hwnd — 確保 click 到
     # 「手術及治療」分頁的 radio (即使視覺切換失敗也對)。F9 (MO04) 在「手術」
     # tab 也有相似代號 radio，搜整個 or_hwnd 會抓到隱藏 tab 的同名 radio。
+    scope = target_sheet
     if not _click_radio_by_text(target_sheet, form_code):
         logging.warning("[%s] target_sheet 下找不到 radio %s，fallback or_hwnd 全域搜",
                          label, form_code)
         if not _click_radio_by_text(or_hwnd, form_code):
             logging.warning("[%s] or_hwnd 全域也找不到 radio %s", label, form_code)
             return False
+        scope = or_hwnd
         logging.warning("[%s] 已用 or_hwnd fallback 點到 %s — 可能誤點分頁",
                          label, form_code)
     else:
         logging.info("[%s] 已選 radio %s (scope=target_sheet)", label, form_code)
-    _sleep_interruptible(0.2)
+    # [2026-12-30] 不固定等 0.2 秒：讀回來確認選到的就是它；選到別的就不開立（會開錯同意書）
+    radio = _find_descendant_by_class_text(scope, "TGroupButton", form_code)
+    same_box = ctypes.windll.user32.GetParent(radio)
+    if not his_consent.radio_chosen(
+            radio, [one[0] for one in _enum_class_in_window(scope, "TGroupButton")
+                    if ctypes.windll.user32.GetParent(one[0]) == same_box], label):
+        return False
 
     # Step 5: 點 同意書視窗的 開立電子 按鈕
     # [F1 audit 2026-07-12] 點擊前先記下本 HIS 行程 PID + 既有 Tfm_agree popup:之後只認
@@ -4994,7 +5013,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
                     logging.warning(
                         "[%s] Information dialog 有 %d 顆按鈕但認不出 Yes → 不自動點,交醫師",
                         label, len(buttons))
-        _sleep_interruptible(0.1)
+        _sleep_interruptible(0.03)
     if not popup:
         logging.warning("[%s] 等不到 popup (Tfm_agree) 60s 超時", label)
         return False
@@ -5010,7 +5029,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     while time.time() < fill_deadline:
         try:
             edits_now = _enum_class_in_window(popup, "TEdit")
-            if len(edits_now) >= 3 and _get_window_text(edits_now[0][0]):
+            if len(edits_now) >= 3 and (_get_window_text(edits_now[0][0]) or _wm_gettext_timeout_ex(edits_now[0][0])[0]):
                 # 所患疾病 已被 server 帶入內容 → 可以清空了
                 filled = True
                 break
@@ -5043,9 +5062,8 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     logging.info("[%s] Round 3 完成 (片語)", label)
 
     # Step 9 (Round 4): 點 popup 開立電子 + 警告對話框「是」+ (未滿 18 對話框)
-    # [2026-05-22 v38] 0.3s→0.1s — 片語選擇完 popup 已穩定，不需這麼久 settle
+    his_consent.settle(popup)
     check_stop()
-    time.sleep(0.1)
     # [H2] round4 若連 開立電子 都沒點成(找不到按鈕)→ 回報未完成,不假裝成功。
     not_done.at("送出")
     if not _f9_f10_round4_submit_and_confirm(popup, label=label):
