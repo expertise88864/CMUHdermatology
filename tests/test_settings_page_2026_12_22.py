@@ -517,6 +517,37 @@ def test_restoring_the_default_doctors_goes_back_to_dermatology(window):
     assert window.written["doctor_lists.json"] == {"department": "皮膚科", "others": {}}
 
 
+@pytest.mark.parametrize("moved_again", [False, True])
+def test_undoing_the_default_doctors_brings_back_the_department_and_the_other_lists(window, monkeypatch, tmp_path, moved_again):
+    """審查 2026-12-30：看別科時還原名單再復原，另存的皮膚科名單會不見，科別也留在皮膚科。"""
+    def write(writes):
+        for path, value in writes:
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump(value, file, ensure_ascii=False)
+
+    offers = []
+    monkeypatch.setattr(settings_tab, "_atomic_write_json_multi", write)
+    monkeypatch.setattr(settings_tab, "_clear_settings_load_failed", lambda _name: None)
+    window._show_notice = lambda *_a, action=None, **_k: offers.append(action)
+    window.load_r_doctor_settings, window.load_threshold_settings = lambda: window.r_doctor_map, lambda: window.threshold_settings
+    window.load_doctors_settings = lambda: json.loads((tmp_path / "doctors.json").read_text(encoding="utf-8"))
+    _choose(window, "外科", "骨科部")
+    window.save_all_settings()
+    saved, rows = json.loads((tmp_path / "doctor_lists.json").read_text(encoding="utf-8")), window._doctor_rows()
+    assert saved["department"] == "骨科部" and saved["others"]["皮膚科"]
+
+    window._restore_settings_defaults(["doctors"])
+    assert window.shown_department == "皮膚科" and offers[-1][0] == "復原"
+    if moved_again:
+        _choose(window, "內科", "心臟科")
+        window.save_all_settings()
+        rows, saved = window._doctor_rows(), json.loads((tmp_path / "doctor_lists.json").read_text(encoding="utf-8"))
+    offers[-1][1]() if not moved_again else next(one for one in reversed(offers) if one)[1]()
+    assert json.loads((tmp_path / "doctor_lists.json").read_text(encoding="utf-8")) == saved
+    assert window.shown_department == window._department == saved["department"] == window._doctor_lists.department
+    assert sorted(window._doctor_rows()) == sorted(rows) and window._other_lists.keys() == saved["others"].keys() and not _changed(window)
+
+
 def test_added_doctors_go_where_their_code_belongs(window):
     window.new_doctor_code_var.set("D7")
     window.new_doctor_name_var.set("張以恩")

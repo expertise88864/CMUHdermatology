@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import os
 import tkinter as tk
+from dataclasses import replace
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
@@ -549,6 +550,7 @@ class SettingsTabMixin:
                 _clear_settings_load_failed(_settings_group(key).filename)
             except Exception:
                 logging.debug("[設定] 解除拒絕存檔保護失敗 key=%s", key, exc_info=True)
+        before = getattr(self, "_doctor_lists", None)       # 名單還原成預設時會跟著回到皮膚科，另一個檔案也會改
         try:
             self._reload_settings_into_ui()
         except Exception:
@@ -558,6 +560,7 @@ class SettingsTabMixin:
                 "設定檔已還原成預設,但畫面重整失敗。請重新啟動主程式。",
                 parent=self.root)
             return
+        after = getattr(self, "_doctor_lists", None)
         lines = [f"「{_settings_group(k).label}」已改回內建的。" for k, _ in report.restored]
         lines += [f"「{_settings_group(k).label}」沒有還原：{why}" for k, why in report.failures]
         self._show_notice(
@@ -565,15 +568,30 @@ class SettingsTabMixin:
             "\n".join(lines),
             level="info" if report.ok else "warn",
             auto_close_ms=20_000 if report.ok else None,
-            action=("復原", lambda: self._undo_settings_restore(report)) if report.backups and report.restored else None)
+            action=("復原", lambda: self._undo_settings_restore(report, before, after)) if report.backups and report.restored else None)
 
-    def _undo_settings_restore(self, report):
-        """把剛才還原預設換掉的設定放回來。"""
+    def _undo_settings_restore(self, report, before=None, after=None):
+        """把剛才還原預設換掉的設定放回來。`before`、`after`：還原前後「目前是哪一科、其他科的名單」。"""
         if _settings_recovery_incomplete() is not None:         # 同上：上次的存檔還沒撤銷乾淨，先不要再寫
             self._show_notice("沒有復原", "上次的設定還沒整理好。請重新啟動主程式，再到 settings 資料夾找 .before-reset 的備份。",
                               level="warn", auto_close_ms=None)
             return
-        failures = _undo_settings_defaults(report, conf_path=get_conf_path)
+        failures = []
+        now = getattr(self, "_doctor_lists", None)
+        moved = before != after and "doctors" in {key for key, _name in report.restored}
+        if moved and now[:2] != after[:2]:                      # 還原後又換過科：名單和科別要一起放回去，缺一個就會對不上
+            report = replace(report, backups=[one for one in report.backups if one[0] != "doctors"])
+            failures, moved = [("doctors", "還原之後又改過，所以沒有動")], False
+        failures += _undo_settings_defaults(report, conf_path=get_conf_path)
+        if moved and "doctors" not in {key for key, _why in failures}:
+            self._doctor_lists = now._replace(department=before.department, others=dict(before.others))     # 「我是哪一位」留現在的
+            self._department = self.shown_department = before.department
+            self._other_lists = dict(before.others)
+            try:
+                _atomic_write_json_multi([doctor_lists.write(self._doctor_lists)])
+            except Exception as error:
+                logging.error("[設定] 復原科別失敗：%s", type(error).__name__)
+                failures.append(("doctors", "回來了，但「目前是哪一科」存不進去，請到「醫師名單」按儲存"))
         self._reload_settings_into_ui()
         self._show_notice(
             "有些設定沒有復原" if failures else "已復原原本的設定",
