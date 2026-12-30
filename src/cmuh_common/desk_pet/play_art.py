@@ -49,4 +49,4 @@ CAMERA = ("...oooo......", ".ooXXXXooooo.", "oXXXXXXXXXRXo", "oTToooooTTTTo", "o
 POOF = ("..W.W..", ".WyyyW.", "WyyWyyW", ".yWWWy.", "WyyWyyW", ".WyyyW.", "..W.W..")
 
 #: 看完診挑來找你的時候拿在手上的樣子（`acts.PROPS`）
-OFFERED = {"card": BACK, "toggle": TOGGLE, "pile": PILE[5], "cup": CUP, "biscuit": CRUMB, "camera": CAMERA}
+OFFERED = {"card": BACK, "toggle": TOGGLE, "pile": PILE[5], "cups": CUP, "biscuit": CRUMB, "camera": CAMERA}

@@ -1,7 +1,9 @@
 """值班定時打卡分成好幾段、同時好幾個帳號（使用者 2026-12-30）。假的網頁和假的時鐘，不連線、不真的打卡。"""
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from test_duty_clock_2026_12_23 import _at, _Clock, _run, _wait, _Web, make  # noqa: F401
@@ -139,6 +141,64 @@ def test_every_account_has_its_own_progress_and_survives_a_restart(group, tmp_pa
     assert again.busy == {"A12345"} and not (tmp_path / "duty_clock-2.json").exists()
     again.start(_duty("C11111"), "three")                       # 用空出來的位置，不會一直長出新檔案
     assert len(again._clocks) == 2
+
+
+def test_an_account_stopped_while_it_waits_never_touches_the_next_one(tmp_path, monkeypatch):
+    """甲正用著瀏覽器、乙在排隊時停掉乙、換成丙：乙的執行緒醒來不可以拿丙的密碼登入，也不可以把丙停掉。"""
+    monkeypatch.setattr(duty_clock, "seal_text", lambda text: "dpapi1:" + text[::-1])
+    monkeypatch.setattr(duty_clock, "must_wait", lambda *_a: False)
+    first_in, let_go, tried, notes = threading.Event(), threading.Event(), [], []
+
+    class _Portal:
+        def login(self, user, password):
+            tried.append((user, password))
+            if user == "A12345":
+                first_in.set()
+                let_go.wait(20)
+            raise duty_clock.DutyRefused if user == "B67890" else RuntimeError("不必真的打")
+
+    @contextmanager
+    def session():
+        yield _Portal()
+
+    clocks = DutyClocks(tmp_path, session, lambda _t, lines: notes.append(lines), lambda _u, _n: [], lambda: None)
+    queued, in_turn = threading.Event(), clocks._in_turn
+
+    def waits():
+        if first_in.is_set():
+            queued.set()
+        return in_turn()
+
+    monkeypatch.setattr(clocks, "_in_turn", waits)
+    now = datetime.now().replace(second=0, microsecond=0) - timedelta(minutes=2)
+    for one in ("A12345", "B67890"):
+        clocks.start(in_parts(one, now, [Part(1)]), "pw-" + one)
+        assert first_in.wait(20)
+    second = clocks._clocks[1]
+    deadline = time.monotonic() + 20
+    while not queued.is_set() and time.monotonic() < deadline:
+        time.sleep(.01)
+    second.stop()
+    clocks.start(in_parts("C11111", now, [Part(1)]), "pw-C11111")
+    assert not second.free and len(clocks._clocks) == 3         # 乙那條還卡著，位置先不拿來用
+    let_go.set()
+    second._worker.join(20)
+    assert not second._worker.is_alive() and second.free
+    assert "C11111" in clocks.busy and all(password == "pw-" + user != "pw-B67890" for user, password in tried)
+    for one, _duty, _why in clocks.running:
+        one.stop()
+        one._worker.join(20)
+
+
+def test_a_late_refusal_does_not_stop_the_next_duty(group):
+    clocks, notes = group()
+    clocks.start(_duty("B67890"), "two")
+    clock, old, _why = clocks.running[0]
+    clock.stop()
+    clocks.start(_duty("C11111"), "three")
+    clock._give_up("帳號或密碼不對", old)
+    assert clocks.busy == {"C11111"} and not notes
+    assert not clock._log_in(SimpleNamespace(login=lambda *_a: pytest.fail("不可以登入")), old)
 
 
 def test_only_results_of_the_same_shift_are_shown_together(group):

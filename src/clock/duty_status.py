@@ -99,6 +99,8 @@ class DutyStatus:
         self.show()
 
     def _again(self) -> None:
+        if not self.table.winfo_exists():
+            return
         self.show()
         self.window.after(_EVERY, self._again)
 

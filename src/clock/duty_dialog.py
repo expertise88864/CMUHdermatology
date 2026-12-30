@@ -168,6 +168,8 @@ class DutyDialog:
         self.preview()
 
     def _draw_rows(self) -> None:
+        if not self._parts.winfo_exists():              # 排好要重畫，視窗先關了
+            return
         for old in self._parts.winfo_children():
             old.destroy()
         gap = px(self.window, 6)
@@ -300,6 +302,8 @@ class DutyDialog:
         self._answers.put((wanted, clock_text))
 
     def _answered(self) -> None:
+        if not self.go.winfo_exists():
+            return
         try:
             answer = self._answers.get_nowait()
         except queue.Empty:

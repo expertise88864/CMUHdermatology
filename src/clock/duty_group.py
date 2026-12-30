@@ -63,7 +63,7 @@ class DutyClocks:
         with self._adding:
             if duty.username in self.busy:
                 raise RuntimeError("這個帳號已經在打了")
-            clock = next((one for one in self._clocks if one.duty is None), None)
+            clock = next((one for one in self._clocks if one.free), None)
             if clock is None:
                 free = next((n for n in range(1, MOST + 1) if n not in self._used), None)
                 if free is None:

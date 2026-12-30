@@ -64,11 +64,17 @@ class DutyClock:
         self.last = self._read_last()       # 上一班的結果：(做到哪裡, 為什麼結束)
         self._guard = threading.RLock()     # 「還開著嗎」到「按下去」之間不能被關掉
         self._wake = threading.Event()
+        self._worker: threading.Thread | None = None
 
     # ── 開、關、重開程式後接著做 ─────────────────────────────────────
     @property
     def duty(self) -> Duty | None:
         return self._duty
+
+    @property
+    def free(self) -> bool:
+        """可以給別的帳號用了：停掉之後，舊的那條執行緒可能還卡在等瀏覽器。"""
+        return self._duty is None and not (self._worker is not None and self._worker.is_alive())
 
     def check(self, username: str, password: str) -> timedelta | None:
         """登入一次確認帳號，並量網頁和電腦的時間差。不會打卡。"""
@@ -90,15 +96,19 @@ class DutyClock:
                 raise
         self._run_in_background(duty)
 
-    def stop(self, why: str = "已經由使用者停止") -> None:
+    def stop(self, why: str = "已經由使用者停止", only: Duty | None = None) -> bool:
+        """`only`：現在開著的是這一班才停；已經換成別班時什麼都不做，回 False。"""
         with self._guard:
             duty = self._duty
+            if only is not None and duty is not only:
+                return False
             self._duty, self._password = None, ""
             self._forget()
             if duty is not None:
                 self._keep_last(duty, why)
         self._wake.set()
         self._changed()
+        return True
 
     def resume(self) -> None:
         """程式重新啟動時呼叫；上次開著就接著做。"""
@@ -157,22 +167,35 @@ class DutyClock:
         install_log_secret_filter(duty.username)
         self._wake.clear()
         self._changed()
-        threading.Thread(target=self._run, args=(duty,), name="DutyClock", daemon=True).start()
+        self._worker = threading.Thread(target=self._run, args=(duty,), name="DutyClock", daemon=True)
+        self._worker.start()
 
     def _run(self, duty: Duty) -> None:
         while self._duty is duty:
             try:
                 pause = self.step()
             except DutyRefused:
-                self._give_up("帳號或密碼不對")
+                self._give_up("帳號或密碼不對", duty)
                 return
             except Exception as problem:
                 logging.warning("[值班打卡] 這次沒有成功，稍後再試", exc_info=True)
-                self.trouble, pause = (self._now(), plain(problem)), _RETRY
+                trouble, pause = (self._now(), plain(problem)), _RETRY
             else:
-                self.trouble = None
-            if self._duty is duty:
-                self._wake.wait(pause)
+                trouble = None
+            with self._guard:
+                if self._duty is not duty:
+                    return
+                self.trouble = trouble
+            self._wake.wait(pause)
+
+    def _log_in(self, portal: DutyPortal, duty: Duty) -> bool:
+        """等瀏覽器的時候可能已經停掉、換成別的帳號：帳號和密碼要是同一班的，不然不登入。"""
+        with self._guard:
+            if self._duty is not duty:
+                return False
+            password = self._password
+        portal.login(duty.username, password)
+        return True
 
     # ── 一步：該打卡就打，回下一步要等幾秒 ───────────────────────────
     def step(self) -> float:
@@ -197,7 +220,8 @@ class DutyClock:
         with self._session() as portal, exclusive_claim(f"autoclock|{duty.username}|duty") as mine:
             if not mine or must_wait(kind, max(due, self._if_pressed_now()), self._regular(duty.username, self._now())):
                 return _RETRY                               # 等別的帳號用完瀏覽器時，可能已經到了固定打卡的時間
-            portal.login(duty.username, self._password)
+            if not self._log_in(portal, duty):
+                return 0
             self._measure(portal)
             logging.info("[值班打卡] 準備打 %s 卡（%s）；%s", kind, due.strftime("%H:%M"), web_clock_text(self._ahead))
             swipes = portal.swipes()
@@ -208,9 +232,8 @@ class DutyClock:
                 return 30
             if press_at - self._now() > _FRESH:
                 portal.leave()
-            if not self._wait_until(duty, press_at - _FRESH):
+            if not self._wait_until(duty, press_at - _FRESH) or not self._log_in(portal, duty):
                 return 0
-            portal.login(duty.username, self._password)
             swipes = portal.swipes()
             if self._must_not_press(duty, kind, due, swipes):
                 return 1
@@ -285,7 +308,7 @@ class DutyClock:
             after = duty.last_in + (LEAST_REST if self._now() <= duty.end else timedelta(0)) if duty.last_in else duty.end
             if later := [at for at, what in swipes if what == IN and at > after]:
                 duty.newer_in = max(later)
-                self._give_up(f"補打下班之前，{duty.newer_in:%H:%M} 已經有新的上班紀錄")
+                self._give_up(f"補打下班之前，{duty.newer_in:%H:%M} 已經有新的上班紀錄", duty)
                 return True
             again = max((at for at, what in swipes if what == IN and duty.last_in and at > duty.last_in), default=None)
             if again is None or again + WORK <= due:
@@ -317,12 +340,13 @@ class DutyClock:
         """按過了、還不確定：重讀紀錄。讀不到網頁就一直等，不會因此再按。"""
         assert duty.clicked is not None
         with self._session() as portal:
-            portal.login(duty.username, self._password)
+            if not self._log_in(portal, duty):
+                return 0
             if self._recorded(duty, kind, portal.swipes()):
                 return 1
         if self._duty is duty and self._now() - duty.clicked > _UNSURE:
             if duty.tries + 1 >= MOST_TRIES:
-                self._give_up(f"{due:%H:%M} 的{kind}按了 {MOST_TRIES} 次，網頁上都沒有紀錄")
+                self._give_up(f"{due:%H:%M} 的{kind}按了 {MOST_TRIES} 次，網頁上都沒有紀錄", duty)
                 return 0
             logging.warning("[值班打卡] 確定沒有 %s 的紀錄，再打一次", kind)
             duty.clicked, duty.tries = None, duty.tries + 1
@@ -378,13 +402,12 @@ class DutyClock:
         """全部打完，或再打一組就會超過 07:00。"""
         if self._duty is duty:
             logging.info("[值班打卡] 結束，完成 %d/%d 組", duty.done, duty.count)
-            self.stop("全部打完" if duty.done >= duty.count else f"{duty.end:%H:%M} 以前來不及再打一組")
+            self.stop("全部打完" if duty.done >= duty.count else f"{duty.end:%H:%M} 以前來不及再打一組", only=duty)
 
-    def _give_up(self, why: str) -> None:
-        duty = self._duty
-        if duty is None:
+    def _give_up(self, why: str, duty: Duty | None = None) -> None:
+        duty = duty or self._duty
+        if duty is None or not self.stop(why, only=duty):
             return
-        self.stop(why)
         lines = [f"{why}。", f"已完成 {duty.done} 組，後面不會再打。"]
         if duty.clicked is not None:
             lines.append(f"{duty.next()[1]:%H:%M} 的{duty.next()[0]}已經按了，不確定有沒有成功。")

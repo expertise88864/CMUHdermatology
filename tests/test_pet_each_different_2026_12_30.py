@@ -246,3 +246,10 @@ def test_the_menu_shows_the_best_so_far():
 
 def test_natures_are_untouched():
     assert pet(nature="").nature == nature.pick(1, "2026-10-01")
+
+
+def test_things_held_in_the_paws_never_replace_each_other():
+    """猜杯子的杯子以前蓋掉了「喝茶」的茶杯。"""
+    from cmuh_common.desk_pet import acts, play_art
+    assert acts.PROPS["cup"][0] == ".Z..Z.." and acts.PROPS["cups"] == play_art.CUP
+    assert all(prop in acts.PROPS for prop in acts.OFFERS.values())

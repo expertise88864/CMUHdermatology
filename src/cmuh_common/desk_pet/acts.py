@@ -277,7 +277,7 @@ def moment(scene: Scene, rng: random.Random) -> tuple[Act, dict[str, str]] | Non
 
 # ── 挑玩具來找你 ──────────────────────────────────────────────────────
 
-OFFERS = {"ball": "ball", "frisbee": "disc", "bubble": "ring", "wand": "feather", "hands": "card", "tug": "toggle", "stack": "pile", "cups": "cup", "trick": "biscuit", "snap": "camera"}
+OFFERS = {"ball": "ball", "frisbee": "disc", "bubble": "ring", "wand": "feather", "hands": "card", "tug": "toggle", "stack": "pile", "cups": "cups", "trick": "biscuit", "snap": "camera"}
 _LIKES = {"cuddly": "wand", "glutton": "ball", "lively": "ball", "sleepy": "bubble", "shy": "bubble", "curious": "frisbee"}
 
 
