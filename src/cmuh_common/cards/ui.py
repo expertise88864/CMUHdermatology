@@ -599,7 +599,7 @@ class CardTableWindow(Resumable):
         self.hover.clear()
         self.coach.clear()
         cw, ch = cv.winfo_width(), cv.winfo_height()
-        if not cv.winfo_ismapped() or cw < 2 or ch < 2:        # 還沒顯示出來:用預設大小
+        if cw < 2 or ch < 2:                                   # 還沒排過版才用預設；收著時也照視窗現在的大小
             cw, ch = int(W * self.kd), int(H * self.kd)
         self.s = min(cw / W, ch / H)                           # 先算好縮放,字級才跟得上
         self.ox, self.oy = (cw - W * self.s) / 2, (ch - H * self.s) / 2

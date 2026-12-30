@@ -312,7 +312,7 @@ class MinesweeperWindow(Resumable):
             return
         bw, bh = self._board_size(1.0)
         cw, ch = self.cv.winfo_width(), self.cv.winfo_height()
-        if not self.cv.winfo_ismapped() or cw < 2 or ch < 2:   # 還沒顯示出來才用預設;顯示後一律照實際大小
+        if cw < 2 or ch < 2:                                   # 還沒排過版才用預設；之後一律照實際大小（收著時也是）
             z, cw, ch = self._first_size()
         else:
             edge = 2 * min(MARGIN * self.kd, .04 * cw, .04 * ch)

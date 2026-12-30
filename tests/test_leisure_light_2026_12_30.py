@@ -50,6 +50,52 @@ def test_a_game_put_away_for_long_comes_back_the_same(launcher, tk_root, game_id
     assert game == (window.progress() if game_id != "slots" else None)
 
 
+def _settle(tk_root, window):
+    """等視窗大小定下來，也讓「大小變了才重畫」的計時跑完。"""
+    end = time.monotonic() + .3
+    while time.monotonic() < end:
+        tk_root.update()
+        time.sleep(.01)
+    if not window.win.winfo_ismapped():
+        pytest.skip("這台機器不顯示視窗")
+
+
+@pytest.mark.parametrize("asleep", [True, False], ids=["很久", "一下子"])
+@pytest.mark.parametrize("back", ["休閒頁", "工作列"])
+@pytest.mark.parametrize("game_id", ["bigtwo", "gomoku", "sudoku", "minesweeper"])
+def test_a_resized_game_comes_back_at_its_own_size(launcher, tk_root, game_id, back, asleep):
+    """放大過的視窗收起來再打開，要照現在的大小畫，不能縮在左上角（PR 193 審查）。"""
+    launcher.open(game_id)
+    window = launcher._windows[game_id]
+    _settle(tk_root, window)
+    window.pause_clock(True)
+    width, height = window.win.winfo_width(), window.win.winfo_height()
+    window.win.geometry(f"{width * 3 // 4}x{height * 3 // 4}")
+    _settle(tk_root, window)
+    def scale():
+        return window.z if game_id == "minesweeper" else window.s
+
+    size, before = (window.cv.winfo_width(), window.cv.winfo_height()), scale()
+    if back == "休閒頁":
+        window.win.withdraw()
+    else:
+        window.win.iconify()
+    tk_root.update()
+    if asleep:
+        launcher._let_go(game_id)
+    elif game_id == "minesweeper":
+        window._fit()
+    else:
+        window.render()                                         # 收著的時候電腦對手走了一步
+    if back == "休閒頁":
+        launcher.open(game_id)
+    else:
+        window.win.deiconify()
+    _settle(tk_root, window)
+    assert (window.cv.winfo_width(), window.cv.winfo_height()) == size
+    assert scale() == pytest.approx(before) and window.cv.find_all()
+
+
 def test_nothing_is_dropped_while_the_game_is_on_the_screen(launcher, tk_root):
     launcher.open("gomoku")
     window = launcher._windows["gomoku"]
