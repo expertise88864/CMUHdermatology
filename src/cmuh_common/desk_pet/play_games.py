@@ -13,7 +13,7 @@ from . import album, life, play_art, poses, poses_game, poses_play, sprites
 from . import play_lines as words
 from . import play_rules as rules
 from .desk import button_down
-from .toys import FONT, _ToyWindow
+from .toys import FONT, KEY, _ToyWindow
 
 SIT, UP, PULL, SNIFF, ROLL, BELLY = poses_play.SIT, poses_game.UP, poses_game.PULL, poses_game.SNIFF, poses_play.ROLL, poses_play.BELLY
 STAND, HOLD, LOAF, CURL, SHY = poses.STAND, poses.HOLD, poses.LOAF, poses.CURL, poses_play.SHY
@@ -33,6 +33,8 @@ def spring_in(t: float) -> float:
 
 class Board(_ToyWindow):
     """一塊透明的小視窗，東西都畫在上面。空的地方點得過去，不擋後面的程式。"""
+
+    empty = KEY                                             # 圖裡空的地方；"" 是真的透明，疊在別的圖上面時用
 
     def __init__(self, ctl: Any, x: float, ground: float, side: int, before: int, behind: int, high: int, low: int = 0) -> None:
         self.sc: int = ctl.scale
@@ -63,7 +65,7 @@ class Board(_ToyWindow):
     def dress(self, item: int, rows: Rows) -> None:
         if self._rows.get(item) != rows:
             self._rows[item] = rows
-            self.cv.itemconfigure(item, image=self.ctl.images.rows(rows, self.sc))
+            self.cv.itemconfigure(item, image=self.ctl.images.rows(rows, self.sc, bg=self.empty))
 
     def put(self, item: int, ahead: float, up: float) -> None:
         self.cv.coords(item, *self.xy(ahead, up))

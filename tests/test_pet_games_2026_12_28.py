@@ -200,7 +200,8 @@ def test_lines_are_short_and_complete():
 
 def test_art_is_square_and_every_offer_has_a_picture():
     rows = [*play_art.CARDS, play_art.BACK, play_art.EDGE, play_art.PIP, play_art.CUP, *play_art.PILE, *play_art.BALLOONS, play_art.TOGGLE, play_art.RIBBON,
-            play_art.CRUMB, play_art.CAMERA, play_art.POOF]
+            play_art.CRUMB, play_art.CAMERA, play_art.POOF, play_art.ROD, play_art.BAIT, play_art.BOBBER,
+            play_art.PEBBLE, play_art.SMALL_BRUSH, play_art.SPOON, play_art.POINT, play_art.POINT_DOWN]
     for art in rows:
         assert len({len(r) for r in art}) == 1
         sprites.render_rows(art)
@@ -216,7 +217,7 @@ def test_old_and_broken_saves_still_open():
     for bad in (None, 3, [], {"hands": [1, 2]}, {"hands": "x", "show": []}, {"stack": 1e999, "cups": -4, "show": "x"}):
         out = play_rules.clean(bad)
         assert set(out) == set(play_rules.fresh()) and len(out["hands"]) == 12 and out["cups"] == 0
-    good = {"hands": list(range(12)), "shift": 2, "stack": 7, "cups": 5, "tug": 3, "show": 21, "offer": False, "offered": "2026-12-30|1"}
+    good = {"hands": list(range(12)), "shift": 2, "stack": 7, "cups": 5, "tug": 3, "show": 21, "fish": {"caught": {"yam": [2, 200]}}, "dig": {"have": {"crown": [1]}, "done": {"cup": "2026-12-30"}, "clean": 2}, "offer": False, "offered": "2026-12-30|1"}
     assert play_rules.clean(json.loads(json.dumps(good))) == good
 
 

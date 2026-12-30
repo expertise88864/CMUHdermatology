@@ -84,7 +84,11 @@ class ImageCache:
             self._d.move_to_end(k)
             return self._d[k]
         small = tk.PhotoImage(master=self.master, width=sp.w, height=sp.h)
-        small.put(" ".join("{" + " ".join(c or bg for c in sp.px[y * sp.w:(y + 1) * sp.w]) + "}" for y in range(sp.h)))
+        small.put(" ".join("{" + " ".join(c or bg or KEY for c in sp.px[y * sp.w:(y + 1) * sp.w]) + "}" for y in range(sp.h)))
+        if not bg:                                              # 疊在別的圖上面的：空的地方真的透明
+            for n, c in enumerate(sp.px):
+                if not c:
+                    small.tk.call(small, "transparency", "set", n % sp.w, n // sp.w, 1)
         img = small.zoom(scale) if scale > 1 else small         # 先畫小張再放大，比一格一格填快很多
         if k is not None:
             self._d[k] = img
