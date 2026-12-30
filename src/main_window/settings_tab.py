@@ -714,7 +714,7 @@ class SettingsTabMixin:
             return
         self._settings_promo_loading = True
         if hasattr(self, 'promo_placeholder_label'):
-            self.promo_placeholder_label.config(text="圖片載入中...")
+            self.promo_placeholder_label.config(text="")
         promo_future = self.bg_executor.submit(self._load_settings_promo_image)
 
         def _handle_promo_submit_rejected(fut):
@@ -729,7 +729,7 @@ class SettingsTabMixin:
             def _reset_promo_loading():
                 self._settings_promo_loading = False
                 if hasattr(self, 'promo_placeholder_label'):
-                    self.promo_placeholder_label.config(text="圖片稍後重試")
+                    self.promo_placeholder_label.config(text="")
                 self.root.after(5000, self.ensure_settings_promo_loaded)
 
             self._run_on_ui_thread(_reset_promo_loading)
@@ -777,5 +777,5 @@ class SettingsTabMixin:
         self._settings_promo_loaded = False
         for w in self.promo_frame.winfo_children():
             w.destroy()
-        ttk.Label(self.promo_frame, text="圖片載入失敗", foreground="red").pack(pady=6)
+        ttk.Label(self.promo_frame, text="圖片沒有下載到，不影響使用。", style="Note.TLabel").pack(pady=6)
         logging.error(f"Promo image UI update failed: {error}")

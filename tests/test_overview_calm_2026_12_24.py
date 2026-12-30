@@ -63,10 +63,27 @@ def test_one_clinic_is_readable_in_a_narrow_window(tk_root, row, scale, width, h
     ((Row("甲", "", "31人", "normal"), Row("乙", "", "60人", "full"), Row("丙", "", "60人(止掛)", "full"),
       Row("丁", "", "休診", "dayoff")), "2 診可掛"),
     ((Row("甲", "", "60人(止掛)", "full"), Row("乙", "", "已額滿", "full")), "都滿了"),
-    ((Row("甲", "", "31人", "normal"), Row("乙", "", "60人(止掛)", "full", old=True)), ""),
+    ((Row("甲", "", "31人", "normal"), Row("乙", "", "60人(止掛)", "full", old=True)), "至少 1 診可掛"),
+    ((Row("甲", "", "31人", "normal"), Row("乙", "", "20人", "normal", old=True)), "至少 1 診可掛"),
+    ((Row("乙", "", "20人", "normal", old=True),), ""),
     ((Row("甲", "", "暫無資料", "normal"),), ""), ((Row("甲", "", "休診", "dayoff"),), ""), ((), "")])
-def test_the_day_counts_open_clinics_only_when_it_is_sure(rows, said):
+def test_the_day_counts_only_the_clinics_it_is_sure_of(rows, said):
     assert Day("12/25", "週五", sessions=(rows, (), ())).summary() == said
+
+
+@pytest.mark.parametrize("others_old, marked", [(False, True), (True, False)])
+def test_an_old_count_among_new_ones_is_marked(tk_root, others_old, marked):
+    """剛開程式時全部都是上次的，上面已經寫了，不逐位再寫一次。"""
+    window = tk.Toplevel(tk_root)
+    window.geometry("1700x900")
+    view = CalendarView(window)
+    view.place(x=0, y=0, width=1700, height=900)
+    window.update_idletasks()
+    rows = (Row("甲甲甲", "101", "31人", "normal", old=others_old), Row("乙乙乙", "102", "20人", "normal", old=True))
+    view.show([("本週", tuple(Day(f"12/{21 + n}", f"週{'一二三四五六'[n]}", sessions=(rows, (), ())) for n in range(6)))])
+    view._draw(everything=True)
+    assert ("上次" in [view.itemcget(i, "text") for i in view.find_all() if view.type(i) == "text"]) is marked
+    window.destroy()
 
 
 # ── 熱鍵說明和訊息在左邊 ─────────────────────────────────────────────

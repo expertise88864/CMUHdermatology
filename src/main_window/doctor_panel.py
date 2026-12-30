@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""在月曆點一位醫師之後，右邊列出他今天起十週的每一節門診，並標出是幾週後。"""
+"""在月曆點一位醫師之後，右邊列出他今天起十週的每一節門診，並標出是哪一週。"""
 from __future__ import annotations
 
 import tkinter as tk
@@ -9,13 +9,14 @@ from typing import Callable, NamedTuple
 
 from cmuh_common import ui_theme as theme
 from main_window.calendar_view import Row
+from main_window.week_choice import week_name
 
 
 class Visit(NamedTuple):
     date_text: str      # 12/23 週三
     session: str
     row: Row
-    week: int = 0       # 0 是本週，1 是 1 週後
+    week: int = 0       # 0 是本週，1 是下週
     day: date | None = None
     bookable: bool = False      # 可以在這裡預約掛號
 
@@ -107,7 +108,7 @@ class DoctorPanel(tk.Frame):
         for visit in visits:
             if visit.week != week:
                 week = visit.week
-                self._table.insert("", "end", tags=("week",), values=(f"{week} 週後" if week else "本週",))
+                self._table.insert("", "end", tags=("week",), values=(week_name(week),))
             number, note = visit.row.parts()
             if visit.row.old and seen_at:           # 只有這個分院沒查到
                 note = "　".join(filter(None, (note, "上次的人數")))

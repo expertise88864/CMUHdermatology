@@ -83,12 +83,20 @@ class Day:
     sessions: tuple[tuple[Row, ...], ...] = ((), (), ())
 
     def summary(self) -> str:
-        """日期右邊的「6 診可掛」。有一診的人數不是最近查到的，就不下結論。"""
+        """日期右邊的「6 診可掛」。有幾診的人數不是最近查到的，就只數確定的，寫「至少」。"""
         rows = [row for rows in self.sessions for row in rows if row.kind != "off"]
         free = [row for row in rows if row.kind != "full"]
-        if self.today or not rows or any(row.old for row in rows) or not all(row.parts()[0] for row in free):
+        sure = [row for row in free if not row.old and row.parts()[0]]
+        if self.today or not rows:
             return ""
-        return f"{len(free)} 診可掛" if free else "都滿了"
+        if len(sure) == len(free) and not any(row.old for row in rows):
+            return f"{len(free)} 診可掛" if free else "都滿了"
+        return f"至少 {len(sure)} 診可掛" if sure else ""
+
+    def partly_old(self) -> bool:
+        """有的人數是剛查到的、有的不是：不是的那幾位要寫「上次」。剛開程式時全部都是上次的，就不逐位寫。"""
+        rows = [row for rows in self.sessions for row in rows if row.kind != "off" and row.parts()[0]]
+        return any(row.old for row in rows) and not all(row.old for row in rows)
 
 
 class _Names(NamedTuple):
@@ -384,7 +392,7 @@ class CalendarView(tk.Canvas):
         x = page.gutter + column * (page.col + page.gap)
         self._draw_date(x, edges[0], day, tag)
         for s, rows in enumerate(day.sessions if not day.past else ()):
-            self._draw_session(x, edges[s + 1], rows, tag, f"{tag}_{s}")
+            self._draw_session(x, edges[s + 1], rows, tag, f"{tag}_{s}", day.partly_old())
 
     def _draw_date(self, x: float, top: float, day: Day, tag: str) -> None:
         """「週四 12/24」和下面一條線。今天是深藍字、粗的深藍線；紅色只留給止掛和額滿。"""
@@ -397,13 +405,17 @@ class CalendarView(tk.Canvas):
         if day.today and page.date.today:
             self._text(x + page.col, middle, "今天", page.size - 1, ink, bold=True, anchor="e", tags=tag)
         elif page.date.summary and not day.past:
-            self._text(x + page.col, middle, day.summary(), page.size - 1, theme.MUTED, anchor="e", tags=tag)
+            said = day.summary()
+            left = f.px(16) + f.get(page.size).measure("週三") + f.get(page.date.size, True, True).measure("12/28")
+            if f.get(page.size - 1).measure(said) <= page.col - left:         # 窄螢幕放不下「至少」時就不寫
+                self._text(x + page.col, middle, said, page.size - 1, theme.MUTED, anchor="e", tags=tag)
         weekday = self._text(x, middle + 1, day.weekday if page.date.weekday else day.weekday[-1], page.size,
                              theme.MUTED if ink == theme.INK else ink, tags=tag)
         self._text(self.bbox(weekday)[2] + f.px(8), middle, day.date_text, page.date.size, ink,
                    bold=not day.past, number=True, tags=tag)
 
-    def _draw_session(self, x: float, y: float, rows: tuple[Row, ...], tag: str, more_tag: str) -> None:
+    def _draw_session(self, x: float, y: float, rows: tuple[Row, ...], tag: str, more_tag: str,
+                      mark_old: bool = False) -> None:
         page, f = self._page(), self._fonts
         size, row_h, col = page.size, page.row_h, page.col
         shown = rows if len(rows) <= page.rows else rows[:page.rows - 1]
@@ -411,7 +423,7 @@ class CalendarView(tk.Canvas):
         if own:                                                         # 自己的診不收進「還有 N 位」：換掉列出來的最後一位
             shown = (*shown[:-1], own)
         for i, row in enumerate(shown):
-            self._draw_row(x, y + f.px(3) + i * row_h, col, row_h, row, size, tag, f"{more_tag}_{i}")
+            self._draw_row(x, y + f.px(3) + i * row_h, col, row_h, row, size, tag, f"{more_tag}_{i}", mark_old)
         if hidden := tuple(row for row in rows if row not in shown):
             top, edge = y + f.px(3) + len(shown) * row_h, min(f.px(5), page.gap // 2)
             self._cell(tag, (x - edge, top, x + col + edge, top + row_h - 1), theme.SURFACE,
@@ -469,7 +481,7 @@ class CalendarView(tk.Canvas):
         self._light(now=False)
 
     def _draw_row(self, x: float, y: float, col: float, row_h: float, row: Row,
-                  size: float, day_tag: str, row_tag: str) -> None:
+                  size: float, day_tag: str, row_tag: str, mark_old: bool = False) -> None:
         f, kind, middle, tag, edge = self._fonts, row.kind, y + row_h / 2, (day_tag, row_tag), min(self._fonts.px(5), self._page().gap // 2)
         self._cell(day_tag, (x - edge, y, x + col + edge, y + row_h - 1), theme.SURFACE, frozenset((row.doctor,)), tag)
         number, note = row.parts()
@@ -477,6 +489,8 @@ class CalendarView(tk.Canvas):
         label = {"limit": theme.LIMIT_TAG, "full": theme.FULL_TAG}.get(kind)
         if kind == "full":
             note = note.replace("已額滿", "額滿")
+        if mark_old and row.old and number and not note:
+            note = "上次"
         strong = kind not in ("off", "full")                     # 還掛得進去、正在看的才用粗體
         tag_size = max(11, size - 2)
         value_ink = alarm or (theme.QUIET if kind == "off" or row.old else theme.INK)      # 變成藍底時也要讀得清楚

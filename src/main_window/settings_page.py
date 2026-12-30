@@ -27,6 +27,7 @@ from cmuh_common.version import CURRENT_VERSION
 from main_window.alert_settings import AlertTable, MailList
 from main_window.doctor_finder import DoctorFinder
 from main_window.order_menu import OrderList
+from main_window.whats_new import NEWS
 
 GENERAL, ORDERS, DOCTORS, ALERTS, CHECKS, LOG, ABOUT = "一般", "F4 醫令", "醫師名單", "止掛提醒", "系統檢查", "系統日誌", "版本與更新"
 
@@ -496,11 +497,14 @@ class SettingsPageMixin:
         section(page, "版本", first=True)
         ttk.Button(row(card(page), "皮膚科主程式", CURRENT_VERSION), text="檢查更新",
                    command=lambda: self._submit_update_check(True)).pack()
+        section(page, "最近改了什麼")
+        for line in NEWS[:6]:
+            ttk.Label(page, text=line, padding=(0, 0, 0, 6)).pack(anchor="w")
         self.promo_img_url = (f"https://github.com/{_updater_mod.GITHUB_OWNER}"
                               "/CMUH_repository/blob/main/IMG_6975.JPG?raw=true")
         self.promo_img_path = os.path.join(get_settings_dir(), "promo_poster.jpg")
         self.promo_frame = ttk.Frame(page)
         self.promo_frame.pack(anchor="w", pady=(20, 0))
-        self.promo_placeholder_label = ttk.Label(self.promo_frame, text="圖片載入中...", style="Note.TLabel", padding=0)
+        self.promo_placeholder_label = ttk.Label(self.promo_frame, text="", style="Note.TLabel", padding=0)
         self.promo_placeholder_label.pack()
         self.root.after(150, self.ensure_settings_promo_loaded)

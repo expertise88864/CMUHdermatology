@@ -1,0 +1,41 @@
+# -*- coding: utf-8 -*-
+"""更新後用一兩句話說改了什麼（使用者 2026-12-30）。
+
+只寫看得到、用得到的改變，一句話講完，不寫程式內部的事；新的放最上面。
+開程式後在右下角說一次，之後在「設定 → 版本與更新」還看得到。
+"""
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from cmuh_common.atomic_io import atomic_write_json
+from cmuh_common.config_io import load_json_dict
+
+#: 使用者看得到的改變，新的在最上面
+NEWS = (
+    "門診動態：號碼旁邊就寫看診中、關診或連不上，也寫大約幾點看完。",
+    "縮寫速寫：左邊選一個，右邊就能直接改。",
+    "F4、F6 的「帶入」改到左邊、「取消」在右邊；鍵盤用法不變。",
+)
+AT_ONCE = 3         # 一次最多說幾句
+
+
+def unseen(last: str) -> tuple[str, ...]:
+    """上次說到 `last`，之後又有哪些。第一次（或那一句已經拿掉）只說最新的一句。"""
+    return NEWS[:NEWS.index(last)] if last in NEWS else NEWS[:1]
+
+
+def tell_once(path: str, show: Callable[[str, str], Any]) -> None:
+    """有還沒說過的就說，並記下來。記不起來時寧可不說，免得每次開都說。"""
+    news = unseen(str(load_json_dict(path, {}).get("newest", "")))
+    if not news:
+        return
+    try:
+        atomic_write_json(path, {"newest": NEWS[0]})
+    except OSError:
+        logging.warning("更新說明的紀錄寫不進去，這次先不顯示", exc_info=True)
+        return
+    more = ("其他的在「設定 → 版本與更新」。",) if len(news) > AT_ONCE else ()
+    show("更新了，這些地方不一樣", "\n".join((*news[:AT_ONCE], *more)))

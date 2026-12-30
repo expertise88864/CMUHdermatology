@@ -47,6 +47,11 @@ def clinic_refresh_seconds(hour: int) -> int:
     return random.randint(45, 75)
 
 
+def clinic_old_after_seconds(hour: int) -> int:
+    """燈號超過幾秒沒有更新就不能再當成現在的：比上面最長的間隔多留兩輪左右的餘裕。純函式。"""
+    return 480 if hour < 7 else 180
+
+
 def reg64_micro_ttl_seconds(hour: int) -> int:
     """[MN-03] reg64 micro-cache TTL(秒)。夜間放寬到 170 秒配合放慢的輪詢,
     其餘時段 50 秒。純函式以便測試。"""

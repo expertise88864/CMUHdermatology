@@ -5,14 +5,14 @@
 """
 import re
 import tkinter as tk
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from _main_sources import main_text
 
 from cmuh_common import ui_theme as theme
-from main_window.clinic_table import COLUMNS, NONE, VALUES, ClinicTable, error_view, room_view
+from main_window.clinic_table import COLUMNS, NONE, VALUES, ClinicTable, aged, error_view, finish_time, room_view
 from main_window.clinic_tab import ClinicTabMixin
 
 NOW = datetime(2026, 12, 22, 19, 30)
@@ -27,13 +27,14 @@ def _view(tracker=None, **changes):
 def test_a_live_clinic():
     view = _view({"phototherapy_count": 3})
     assert (view.kind, view.state, view.light, view.waiting) == ("live", "看診中", "47", "12")
-    assert view.values == ("58", "46", "3", "約 42 分", "43", "16:52")
-    assert (view.doctor, view.slot, view.foot) == ("甲", "晚上", "19:30 更新")
+    assert view.values == ("58", "46", "3", "43", "16:52")
+    assert (view.doctor, view.slot, view.foot) == ("甲", "晚上", "19:30 查到")
+    assert view.finish == ("約 20:12", "還要 42 分")
 
 
 def test_saved_data_is_never_shown_as_live_even_when_its_status_says_success():
     view = _view(from_cache=True, saved_at="2026-12-22T18:32:05")
-    assert view.kind == "stale" and view.state == "不是即時資料"
+    assert view.kind == "stale" and view.state == "不是最新"
     assert "18:32" in view.foot and "19:30" not in view.foot
 
 
@@ -44,7 +45,7 @@ def test_both_ways_of_reusing_saved_data_are_marked():
 
 
 @pytest.mark.parametrize("changes, tracker, kind, state", [
-    ({}, {"actual_closing_dt": datetime(2026, 12, 22, 20, 41)}, "closed", "已關診"),
+    ({}, {"actual_closing_dt": datetime(2026, 12, 22, 20, 41)}, "closed", "20:41 關診"),
     ({"is_closed": True}, {}, "closed", "已關診"),
     ({"status": "休診", "light": "休"}, {}, "off", "休診"),
     ({"status": "本日停診"}, {}, "off", "本日停診"),
@@ -56,13 +57,31 @@ def test_every_other_state_says_why(changes, tracker, kind, state):
     assert (view.kind, view.state) == (kind, state)
 
 
-def test_the_closing_time_is_shown():
-    assert _view({"actual_closing_dt": datetime(2026, 12, 22, 20, 41)}).foot == "20:41 關診"
+def test_a_closed_room_leaves_no_big_number_behind():
+    """關診和舊資料以前都是淡淡的大字，分不出來（2026-12-30）。"""
+    for view in (_view(is_closed=True), _view({"actual_closing_dt": datetime(2026, 12, 22, 20, 41)})):
+        assert (view.light, view.waiting, view.finish) == ("", "", ("", "")) and view.values[:2] == ("58", "46")
 
 
-def test_a_closed_room_says_so_even_when_the_time_is_unknown():
-    assert _view(is_closed=True).foot == "已關診"                 # 燈號那一格寫著號碼
-    assert _view(is_closed=True, light="").foot == ""            # 燈號那一格已經寫了
+@pytest.mark.parametrize("est, said", [
+    ("42分", ("約 20:12", "還要 42 分")), ("~1.1時", ("約 20:36", "還要 1.1 小時")), ("0分", ("", "")), ("-", ("", "")), ("", ("", ""))])
+def test_when_the_clinic_will_be_over(est, said):
+    assert finish_time(est, NOW) == said
+
+
+def test_the_finishing_time_counts_from_when_the_numbers_were_read():
+    old = room_view(LIVE | {"from_cache": True, "saved_at": "2026-12-22T18:30:00"}, {}, NOW, est="~42分")
+    assert old.finish[0] == "約 19:12"
+    assert room_view(LIVE | {"from_cache": True, "saved_at": ""}, {}, NOW, est="~42分").finish == ("", "")
+
+
+def test_numbers_grow_old_when_nothing_new_comes():
+    """查詢整個停下來（例如電腦剛從睡眠醒來）時，「看診中」不能一直留著。"""
+    view = _view()
+    assert aged(view, NOW + timedelta(minutes=2)) is view
+    old = aged(view, NOW + timedelta(minutes=30))
+    assert old.kind == "stale" and old.old and old.light == "47" and "19:30 的號碼" in old.foot
+    assert aged(old, NOW + timedelta(minutes=60)) is old
 
 
 def test_a_day_off_shows_no_numbers():
@@ -87,7 +106,7 @@ def test_people_who_checked_in_early_are_visible_before_the_clinic_opens():
 
 def test_a_failed_query_clears_the_old_numbers():
     view = error_view({"status": "連線逾時", "light": "休", "reg64_time_code": "2"})
-    assert (view.kind, view.state, view.slot, view.foot) == ("error", "連線逾時", "下午", "自動重試中")
+    assert (view.kind, view.state, view.slot, view.foot) == ("error", "連線逾時", "下午", "會自動再試")
     assert view.values == (NONE,) * len(VALUES)
 
 
@@ -134,15 +153,19 @@ def table(tk_root):
 
 
 def _inks(table, row=0):
-    return {table.itemcget(i, "text"): table.itemcget(i, "fill") for i in table.find_withtag(f"row{row}")}
+    return {table.itemcget(i, "text"): table.itemcget(i, "fill") for i in _texts(table, f"row{row}")}
+
+
+def _texts(table, tag):
+    return [i for i in table.find_withtag(tag) if table.type(i) == "text"]
 
 
 def test_only_live_numbers_are_dark(table):
-    for view, dark in ((_view(), True), (_view(from_cache=True), False), (_view(is_closed=True), False)):
+    for view, dark in ((_view(), True), (_view(from_cache=True), False)):
         table.row.show(view)
         assert (_inks(table.table)["47"] == theme.INK) is dark, view.kind
     table.row.show(_view(is_closed=True))
-    assert "已關診" in _inks(table.table)
+    assert "已關診" in _inks(table.table) and "47" not in _inks(table.table)
     table.row.show(error_view({"status": "連線逾時"}))
     assert _inks(table.table)["連線逾時"] == theme.STOPPED.ink and "47" not in _inks(table.table)
 
@@ -166,9 +189,15 @@ def test_columns_do_not_run_into_each_other_on_a_small_screen(tk_root, scale):
                                          "completed": 100, "from_cache": True, "saved_at": "2026-12-22T18:32:05"},
                                  {}, NOW, est="~1.1時", hist="43", prev="16:52", retrying=True))
     for tag in ("head", "row0"):
-        boxes = sorted(table.bbox(i) for i in table.find_withtag(tag))
-        assert all(a[2] <= b[0] + 1 for a, b in zip(boxes, boxes[1:], strict=False)), (tag, boxes)
-        assert boxes[-1][2] <= table.winfo_width()
+        boxes = [table.bbox(i) for i in _texts(table, tag)]
+        for n, a in enumerate(boxes):
+            assert not [b for b in boxes[n + 1:] if a[0] < b[2] - 1 and b[0] < a[2] - 1 and a[1] < b[3] - 2 and b[1] < a[3] - 2], (tag, boxes)
+        assert max(box[2] for box in boxes) <= table.winfo_width()
+    head, row = ([table.bbox(i) for i in _texts(table, tag)] for tag in ("head", "row0"))
+    for title, (left, right) in zip(head, zip(table._edges, table._edges[1:], strict=False), strict=True):
+        assert left <= title[0] and title[2] <= right
+    for box in row:                                 # 每一段字都在自己那一欄裡
+        assert any(left - 1 <= box[0] and box[2] <= right + 1 for left, right in zip(table._edges, table._edges[1:], strict=False)), box
     assert len(table.find_withtag("head")) == len(COLUMNS)
 
 
@@ -209,8 +238,17 @@ def test_a_row_still_showing_the_session_before_says_so(table):
 
 def test_numbers_saved_before_the_clinic_opened_do_not_look_new():
     view = _view(status="尚未開診", waiting=4, from_cache=True, saved_at="2026-12-22 17:05:00")
-    assert view.kind == "not_open" and view.old and view.waiting == "4" and "17:05 的資料" in view.foot
+    assert view.kind == "not_open" and view.old and view.waiting == "4" and "17:05 的號碼" in view.foot
     assert not _view(status="尚未開診", waiting=4).old
+
+
+def test_each_state_has_its_own_shape(table):
+    """不靠顏色也分得出來：看診中是實心圓，舊的是空心圓，連不上是叉，其他只有字。"""
+    canvas, shapes = table.table, []
+    for view in (_view(), _view(from_cache=True), error_view({"status": "連線逾時"}), _view(is_closed=True)):
+        table.row.show(view)
+        shapes.append([(canvas.type(i), bool(canvas.itemcget(i, "fill"))) for i in canvas.find_withtag("row0") if canvas.type(i) != "text"])
+    assert shapes == [[("oval", True)], [("oval", False)], [("line", True)] * 2, []]
 
 
 def test_the_number_and_the_people_waiting_stand_out(table):
@@ -218,7 +256,7 @@ def test_the_number_and_the_people_waiting_stand_out(table):
     assert [title for title, _weight, _side in COLUMNS[:5]] == ["診間", "醫師", "時段", "目前診號", "待診人數"]
     table.row.show(_view())
     canvas = table.table
-    height = {canvas.itemcget(i, "text"): canvas.bbox(i)[3] - canvas.bbox(i)[1] for i in canvas.find_withtag("row0")}
+    height = {canvas.itemcget(i, "text"): canvas.bbox(i)[3] - canvas.bbox(i)[1] for i in _texts(canvas, "row0")}
     ink = _inks(canvas)
     others = [text for text in table.row.view.values if text != NONE]
     assert height["47"] == height[table.row.view.waiting] >= 2 * max(height[text] for text in others)

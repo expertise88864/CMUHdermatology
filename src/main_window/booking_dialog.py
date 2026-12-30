@@ -18,6 +18,7 @@ from cmuh_common import booking
 from cmuh_common import ui_theme as theme
 from main_window.page_dialog import PageDialog
 from main_window.records_dialog import RecordsDialog
+from main_window.week_choice import week_name
 
 
 @dataclass(frozen=True)
@@ -31,9 +32,8 @@ class Clinic:
 
     @property
     def title(self) -> str:
-        week = f"（{self.weeks} 週後）" if self.weeks else "（本週）"
         return (f"{self.doctor}　{self.day.month}/{self.day.day} 週{'一二三四五六日'[self.day.weekday()]}"
-                f"{self.session}　{self.place}{' 診' if self.place.isdecimal() else ''}{week}")
+                f"{self.session}　{self.place}{' 診' if self.place.isdecimal() else ''}（{week_name(self.weeks)}）")
 
     @property
     def east(self) -> bool:

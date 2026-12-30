@@ -3,26 +3,30 @@
 
 `room_view()` 決定要說什麼（純函式，看得到、測得到），`ClinicTable` 只負責畫。
 **最重要的是目前診號和待診人數**（使用者定案 2026-12-23）：緊接在醫師後面、字最大、有底色；
-其他欄位只是輔助，用小而淡的字。
+緊接著是「狀態」：在看診、關診、連不上，或這些號碼是幾點的；再來是大約幾點看完。
+其他欄位只是輔助，放在最右邊，用小而淡的字（使用者 2026-12-30：平常少看，但有時會看）。
 原則：**號碼只在資料是這一輪查到的時候才用深色**。上次留下的資料變淡並寫明是幾點的；
-連不上、停診都寫明原因。醫師會看這個號碼決定要不要現在過去診間。
+關診、停診、連不上時不留號碼，免得和還在看的診混在一起。醫師會看這個號碼決定要不要現在過去診間。
 """
 from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from cmuh_common import ui_theme as theme
+from cmuh_common.refresh_policy import clinic_old_after_seconds
 from cmuh_common.reg64_utils import _reg64_tc_to_session_cn as slot_name
 
-VALUES = ("掛號總數", "總完成數", "照光完成", "推估剩餘\n時間", "近月此刻\n平均診號", "上一時段\n關診")
+VALUES = ("掛號", "看完", "照光", "平常這時候\n看到幾號", "上一節\n關診")
 NONE = "—"
 #: 標題、相對寬度、靠哪一邊
 COLUMNS = (("診間", 62, "w"), ("醫師", 82, "w"), ("時段", 92, "w"), ("目前診號", 134, "c"), ("待診人數", 134, "c"),
-           *zip(VALUES, (74, 74, 74, 84, 84, 80), ("e",) * 6, strict=True), ("資料時間", 166, "w"))
+           ("狀態", 184, "w"), ("預計看完", 108, "w"),
+           *zip(VALUES, (62, 62, 62, 92, 72), ("e",) * 5, strict=True))
+STATE, FINISH, FIRST_VALUE = 5, 6, 7
 #: 這兩欄最重要；數字後面的單位
 KEYS = {3: "號", 4: "人"}
 _MODES = (("auto", "自動（依電腦時間）"), ("1", "固定看上午"), ("2", "固定看下午"), ("3", "固定看晚上"))
@@ -32,19 +36,33 @@ _MODES = (("auto", "自動（依電腦時間）"), ("1", "固定看上午"), ("2
 class RoomView:
     """一列此刻的內容。"""
     kind: str = "waiting"        # live / closed / off / not_open / stale / error / waiting
-    state: str = ""              # 看診中、已關診、連線逾時…
-    light: str = ""              # 目前診號；空字串時那一格改寫 `state`
+    state: str = ""              # 看診中、20:41 關診、連線逾時…
+    light: str = ""              # 目前診號；沒有在看診時是空字串
     waiting: str = ""            # 幾個人在等；空字串不顯示
     doctor: str = ""
     slot: str = ""
     values: tuple[str, ...] = (NONE,) * len(VALUES)
-    foot: str = ""               # 資料時間那一格
+    foot: str = ""               # 狀態下面那一行：幾點查到的、是不是正在重試
     old: bool = False            # 上次存的數字，不是剛查到的
+    finish: tuple[str, str] = ("", "")      # 大約幾點看完、還要多久
+    at: datetime | None = None   # 「看診中」是幾點查到的
 
 
 def _text(value: Any) -> str:
     text = str(value if value is not None else "").strip()
     return NONE if text in ("", "-", "--") else text
+
+
+def finish_time(est: str, at: datetime) -> tuple[str, str]:
+    """「~42分」→（「約 19:16」、「還要 42 分」）；算不出來就都不寫。`at` 是這些號碼幾點查到的。"""
+    amount, unit = est.strip().lstrip("~")[:-1], est.strip()[-1:]
+    try:
+        minutes = float(amount) * {"分": 1, "時": 60}[unit]
+    except (KeyError, ValueError):
+        return "", ""
+    if minutes < 1:
+        return "", ""
+    return f"約 {at + timedelta(minutes=minutes):%H:%M}", f"還要 {amount} {'分' if unit == '分' else '小時'}"
 
 
 def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist: str = "",
@@ -56,13 +74,12 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
         light = NONE
     closed_at = tracker.get("actual_closing_dt")
     saved = str(result.get("saved_at", ""))[11:16]
-    foot, old = "", False
-    saved_foot = (f"{saved} 的資料" if saved else "上次的資料") + ("\n連不上，自動重試中" if retrying else "，更新中")
+    foot, old, at = "", False, now
+    saved_foot = (f"{saved} 的號碼" if saved else "上次的號碼") + ("，連不上" if retrying else "，更新中")
     if closed_at:
-        kind, state, foot = "closed", "已關診", f"{closed_at:%H:%M} 關診"
+        kind, state = "closed", f"{closed_at:%H:%M} 關診"
     elif result.get("is_closed"):
         kind, state = "closed", "已關診"
-        foot = state if light != NONE else ""      # 有號碼時燈號那一格寫號碼，要在這裡說明
     elif "休診" in status:
         kind, state = "off", "休診"
     elif "尚未開診" in status:
@@ -72,33 +89,41 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
     elif "本日停診" in status or (result.get("is_stopped") and result.get("true_schedule_dayoff")):
         kind, state = "off", "本日停診"
     elif result.get("from_cache") or "快取" in status:
-        kind, state = "stale", "不是即時資料"
+        kind, state = "stale", "不是最新"
         old, foot = True, saved_foot
+        try:
+            at = datetime.fromisoformat(str(result.get("saved_at")))
+        except ValueError:
+            est = ""                             # 不知道是幾點的號碼，就推不出幾點看完
     else:
         kind, state = "live", "看診中"
-        foot = f"{now:%H:%M} 更新"
+        foot = f"{now:%H:%M} 查到"
 
-    number = light if kind in ("live", "stale", "closed") else ""
-    if kind == "closed" and light == NONE:
-        number = ""
+    number = light if kind in ("live", "stale") else ""
     values = (NONE,) * len(VALUES)
     waiting = ""
     if kind != "off" and str(result.get("light", "")) != "休":
         people = _text(result.get("waiting"))
-        if kind in ("live", "stale") or people not in (NONE, "0"):
+        if kind in ("live", "stale") or kind == "not_open" and people not in (NONE, "0"):
             waiting = people
         values = (_text(result.get("total")), _text(result.get("completed", 0)),
-                  _text(tracker.get("phototherapy_count", 0)),
-                  _text(est).replace("~", "約 ").replace("分", " 分").replace("時", " 小時"),
-                  _text(hist), _text(prev))
+                  _text(tracker.get("phototherapy_count", 0)), _text(hist), _text(prev))
     return RoomView(kind, state, number, waiting, str(result.get("doc_name") or tracker.get("doc_name") or ""),
-                    slot_name(result.get("reg64_time_code")), values, foot, old)
+                    slot_name(result.get("reg64_time_code")), values, foot, old,
+                    finish_time(est, at) if kind in ("live", "stale") else ("", ""), now if kind == "live" else None)
+
+
+def aged(view: RoomView, now: datetime) -> RoomView:
+    """太久沒有新的一輪（例如電腦剛從睡眠醒來）：原本「看診中」的號碼也要改說是幾點的。"""
+    if view.at is None or 0 <= (now - view.at).total_seconds() <= clinic_old_after_seconds(now.hour):
+        return view
+    return replace(view, kind="stale", state="不是最新", foot=f"{view.at:%H:%M} 的號碼，更新中", old=True, at=None)
 
 
 def error_view(result: dict) -> RoomView:
     """連不上，也沒有今天的舊資料可以頂著。"""
     return RoomView("error", str(result.get("status") or "連線異常"),
-                    slot=slot_name(result.get("reg64_time_code")), foot="自動重試中")
+                    slot=slot_name(result.get("reg64_time_code")), foot="會自動再試")
 
 
 class ClinicRow:
@@ -186,6 +211,13 @@ class ClinicTable(tk.Canvas):
         self._head, self._row = fonts.px(50), fonts.px(72)
         self._edges: list[float] = []
         self.bind("<Configure>", lambda _e: self.draw())
+        self._timer = self.after(20000, self._look_again)
+        self.bind("<Destroy>", lambda _e: self.after_cancel(self._timer))
+
+    def _look_again(self) -> None:
+        self._timer = self.after(20000, self._look_again)
+        for row in self.rows:
+            row.show(aged(row.view, datetime.now()))
 
     def add(self, room: tk.StringVar, mode: tk.StringVar, *, on_change: Callable[[], None],
             on_reset: Callable[[], None], cleared: Callable[[], str] = lambda: "",
@@ -245,16 +277,43 @@ class ClinicTable(tk.Canvas):
         fresh = view.kind in ("live", "not_open") and not view.old
         ink = theme.INK if fresh else theme.FADED
         alarm = {"stale": theme.NEAR.ink, "error": theme.STOPPED.ink}.get("stale" if view.old else view.kind)
-        self._cell(1, y, view.doctor, 16, theme.FADED if view.kind == "off" else theme.INK, bold=True, side="w",
+        self._cell(1, y, view.doctor, 16, theme.FADED if view.kind in ("off", "closed") else theme.INK, bold=True, side="w",
                    tags=tag)
-        if view.light:
-            self._number(3, y, view.light, ink, fresh, tag)
-        else:
-            self._cell(3, y, view.state, 15, alarm or theme.FADED, side="c", tags=tag)
-        if view.waiting and view.waiting != NONE:
-            self._number(4, y, view.waiting, ink, fresh, tag)
-        else:
-            self._cell(4, y, NONE, 15, theme.FADED, side="c", tags=tag)
+        for column, value in zip(KEYS, (view.light, view.waiting), strict=True):
+            if value == NONE:
+                self._cell(column, y, NONE, 15, theme.FADED, side="c", tags=tag)
+            elif value:
+                self._number(column, y, value, ink, fresh, tag)
+        self._state(y, view, alarm, tag)
+        self._pair(FINISH, y, view.finish, 15, theme.INK if fresh else theme.FADED, tag)
         for i, value in enumerate(view.values):
-            self._cell(5 + i, y, value, 14, theme.MUTED if fresh and value != NONE else theme.FADED, tags=tag)
-        self._cell(11, y, view.foot, 13, alarm or theme.MUTED, side="w", tags=tag)
+            if value != NONE:
+                self._cell(FIRST_VALUE + i, y, value, 13, theme.MUTED if fresh else theme.FADED, tags=tag)
+
+    def _pair(self, column: int, y: float, lines: tuple[str, str], size: float, ink: str, tag: str, *,
+              bold: bool = False, indent: float = 0) -> None:
+        """一格兩行：上面是重點，下面是小一點的說明；只有一行時放在正中間。"""
+        x, room, f = self._edges[column] + self.fonts.px(10) + indent, self.fonts.px(11), self.fonts
+        width = self._edges[column + 1] - x
+        first, second = lines
+        if first:
+            self.create_text(x, y - (room if second else 0), text=first, fill=ink, tags=tag, anchor="w", width=width,
+                             font=f.get(size, bold))
+        if second:
+            self.create_text(x, y + room, text=second, fill=theme.MUTED, tags=tag, anchor="w", width=width, font=f.get(12.5))
+
+    def _state(self, y: float, view: RoomView, alarm: str | None, tag: str) -> None:
+        """實心圓：在看診；空心圓：在看診，但號碼是舊的；叉：連不上。其他只寫字。形狀不同，不靠顏色分辨。"""
+        px, shape = self.fonts.px, "live" if view.kind == "live" else "error" if view.kind == "error" else "old" if view.old else ""
+        x, r = self._edges[STATE] + px(15), px(4.5)
+        top = y - px(11)
+        box = (x - r, top - r, x + r, top + r)
+        if shape == "live":
+            self.create_oval(*box, fill=theme.GOOD, outline="", tags=tag)
+        elif shape == "old":
+            self.create_oval(*box, outline=theme.NEAR.ink, width=px(1.8), tags=tag)
+        elif shape:
+            for start, end in ((top - r, top + r), (top + r, top - r)):
+                self.create_line(x - r, start, x + r, end, fill=theme.STOPPED.ink, width=px(1.8), tags=tag)
+        ink = alarm or (theme.INK if view.kind == "live" else theme.MUTED)
+        self._pair(STATE, y, (view.state, view.foot), 15, ink, tag, bold=bool(shape), indent=px(18) if shape else 0)

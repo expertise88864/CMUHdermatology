@@ -275,6 +275,7 @@ from main_window import hotkey_status
 from cmuh_common import ui_theme as theme, ui_widgets
 from main_window.last_counts import LastCounts
 from main_window.today_sessions import TodaySessions
+from main_window.whats_new import tell_once
 from cmuh_common.abbrev_tab import AbbrevTabMixin
 from cmuh_common.alert_mail import (
     _flush_delivery_ledger_before_exit,
@@ -9037,6 +9038,10 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 開機就發現並寄信,而不是等事故後翻帳本。延後 12s 避開啟動高峰;背景跑。
         self.root.after(12000, lambda: _submit_startup_background(
             "audit-health-startup", audit_health_check))
+
+        self.root.after(8000, lambda: tell_once(
+            get_conf_path("whats_new_seen.json"),
+            lambda title, text: self._show_notice(title, text, auto_close_ms=20_000)))
 
         # 閒下來先準備判讀病歷的字典：更新後第一次按 F6 不必等。排在其他啟動工作之後
         self.root.after(25000, self._prepare_diagnoses)

@@ -22,11 +22,14 @@ def first_week(today: date) -> tuple[date, int]:
     return today + timedelta(days=1 if later else -today.weekday()), later
 
 
+def week_name(week: int) -> str:
+    """第幾週怎麼說；總覽、醫師面板、預約掛號都用這一種說法。"""
+    return ("本週", "下週")[week] if week < 2 else f"{week} 週後"
+
+
 def titles(start: int, later: int = 0) -> tuple[str, str]:
     """兩週各自的標題，和醫師面板說法相同。`later`：總覽從第幾週開始（`first_week`）。"""
-    first, second = (("本週", "下週", "2 週後")[week] if week < 3 else f"{week} 週後"
-                     for week in (start + later, start + later + 1))
-    return first, second
+    return week_name(start + later), week_name(start + later + 1)
 
 
 def label(start: int, monday: date, dates: bool, short: bool, later: int = 0) -> str:
