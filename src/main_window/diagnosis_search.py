@@ -60,11 +60,12 @@ class SearchBox:
         self.under = tk.Frame(box, background=theme.SURFACE)
         self.under.pack(fill="both", expand=True, pady=(px(8), 0))
         self._over = tk.Frame(self.under, background=theme.SURFACE)
-        self._over.columnconfigure(1, weight=1)
+        self._over.columnconfigure(0, weight=3, uniform="name")
+        self._over.columnconfigure(1, weight=2, uniform="name")
         self._rows: list[tuple[tk.Label, ...]] = []
         for n in range(LINES):
-            # 英文名稱太長就切掉，不把代碼擠出去
-            row = (tk.Label(self._over, font=fonts.get(14), anchor="w"), tk.Label(self._over, font=fonts.get(12), anchor="w", width=1),
+            # 英文為主、中文為輔；名稱太長就切掉，不把代碼擠出去
+            row = (tk.Label(self._over, font=fonts.get(14), anchor="w", width=1), tk.Label(self._over, font=fonts.get(12), anchor="w", width=1),
                    tk.Label(self._over, font=fonts.get(14), anchor="e"))
             for column, label in enumerate(row):
                 label.configure(padx=px(8), pady=px(4), cursor="hand2")
@@ -162,11 +163,12 @@ class SearchBox:
             self._over.lift()
 
     def _words(self, name: str) -> tuple[str, str, str]:
+        """英文、中文、代碼。"""
         if name[0] == "@":
             from dxcodes import catalog
             group = catalog.GROUP[name[1:]]
-            return group.name, group.english, "選部位"
-        return self._book.chinese[self._book.row[name]], self._book.english[self._book.row[name]], name
+            return group.english, group.name, "選部位"
+        return self._book.english[self._book.row[name]], self._book.chinese[self._book.row[name]], name
 
     def _mark(self, at: int) -> None:
         self._at = at
@@ -197,7 +199,7 @@ class SearchBox:
             only = self._only.get(name)                     # 「第二度灼傷」只列第二度的
             rows = [row for row in self._book.members[name[1:]] if visit(self._book.codes[row]) in ("", "A") and (only is None or row in only)]
             rows.sort(key=lambda row: "nspecified" not in self._book.english[row])          # 沒寫部位的排第一
-            title = self._words(name)[0] if only is None else self.text.get().strip()
+            title = self._words(name)[1] if only is None else self.text.get().strip()
             self.text.set(title + " ")
             self.entry.after_cancel(self._timer)
             self._timer = ""

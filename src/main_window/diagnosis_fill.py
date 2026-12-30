@@ -38,7 +38,7 @@ from cmuh_common.window_icon import apply_tk_window_icon
 from cmuh_common import doctor_lists
 from main_window import diagnosis_kept
 from main_window.ask_doctor import ask
-from main_window.diagnosis_cells import SixCells, look
+from main_window.diagnosis_cells import NAMELESS, Name, SixCells, look
 from main_window.diagnosis_finer import FinerPanel, Link
 from main_window.diagnosis_search import SearchBox, typing_method
 
@@ -118,7 +118,7 @@ class Chooser:
     `finer`：籠統的代碼旁邊有「再選細一點」。
     """
 
-    TEXT, NAME = 190, 200                   # 左邊的「病歷寫的字」「中文名稱」各多寬
+    TEXT, NAME = 190, 200                   # 左邊的「病歷寫的字」「病名」各多寬
     PAUSE = 0.8                             # 選好更細的代碼後，這幾秒內的數字不算
     SETTLE = 0.3                            # 視窗剛出現的這一下，Enter 可能是打給別的視窗的
     SHOWN = 12                              # 左邊超過這麼多列就捲動
@@ -190,7 +190,7 @@ class Chooser:
             tk.Frame(parent, height=1, background=theme.LINE).grid(row=line + 1, column=0, columnspan=5, sticky="ew", pady=(0, px(3)))
 
         def pick_list(parent: tk.Misc, some: Sequence[Option]) -> None:
-            """一行一個：病歷寫的字、中文名稱、代碼。不同問題之間空一點。"""
+            """一行一個：病歷寫的字、病名（英文在上、中文在下）、代碼。不同問題之間空一點。"""
             line, before = 0, None
             for row, after in zip(some, [*some[1:], None], strict=True):
                 if before is None or before.when != row.when:
@@ -201,12 +201,13 @@ class Chooser:
                     line += 1
                 check = tick(parent, row, line)
                 again = before is not None and row.quote and (row.text, row.quote) == (before.text, before.quote)       # 同一個縮寫的另一種意思
-                words = [label(parent, "" if again else row.text, 14, bold=True, wrap=self.TEXT), label(parent, row.name or "（沒有中文名稱）", 14, wrap=self.NAME),
-                         label(parent, row.code, 13, theme.MUTED)]
-                for at, word in enumerate(words, 1):
+                said, named = label(parent, "" if again else row.text, 14, bold=True, wrap=self.TEXT), self._name(parent, row.code, row.name, self.NAME)
+                code = label(parent, row.code, 13, theme.MUTED)
+                named.pressed(lambda _e, check=check: check.invoke())                       # type: ignore[misc]
+                for at, word in enumerate((said, named, code), 1):
                     word.grid(row=line, column=at, sticky="nw", pady=px(3), padx=(px(2) if at == 1 else px(12), 0))
                     word.bind("<Button-1>", lambda _e, check=check: check.invoke())
-                self._can_be_finer(parent, rows.index(row), words[1], words[2], (line, 4), (line + 2, 1, 4), self.TEXT + self.NAME + 170)
+                self._can_be_finer(parent, rows.index(row), named, code, (line, 4), (line + 2, 1, 4), self.TEXT + self.NAME + 170)
                 if row.quote and (after is None or (row.text, row.quote) != (after.text, after.quote)):
                     line += 1
                     many = meanings[row.text, row.quote]
@@ -300,6 +301,15 @@ class Chooser:
         window.protocol("WM_DELETE_WINDOW", self.close)
         self._count()
 
+    def _english(self, code: str) -> str:
+        return self._finer.english(code) if self._finer is not None else ""
+
+    def _name(self, parent: tk.Misc, code: str, name: str, wrap: int, bold: bool = False) -> Name:
+        """清單裡的病名：英文在上，中文在下。"""
+        one = Name(parent, self._fonts, wrap)
+        one.show(self._english(code), name or NAMELESS, bold=bold)
+        return one
+
     def _refused(self, box: tk.Frame, some: Sequence[Option], fonts: theme.Fonts, tick: Callable[..., ttk.Checkbutton], label: Callable[..., tk.Label]) -> None:
         """最下面固定一行「病歷寫沒有（n）」，點了才列出來；一行一個，先寫病歷原文。"""
         px = fonts.px
@@ -312,7 +322,9 @@ class Chooser:
         for line, row in enumerate(some):
             check = tick(table, row, line)
             who = "家人　" if row.text.startswith("家人") else ""
-            for at, word in enumerate((label(table, who + (row.quote or row.text), 13, theme.MUTED, wrap=300), label(table, row.name, 13, wrap=300), label(table, row.code, 13, theme.MUTED)), 1):
+            named = self._name(table, row.code, row.name, 300)
+            named.pressed(lambda _e, check=check: check.invoke())                           # type: ignore[misc]
+            for at, word in enumerate((label(table, who + (row.quote or row.text), 13, theme.MUTED, wrap=300), named, label(table, row.code, 13, theme.MUTED)), 1):
                 word.grid(row=line, column=at, sticky="nw", pady=px(3), padx=(px(2) if at == 1 else px(16), 0))
                 word.bind("<Button-1>", lambda _e, check=check: check.invoke())
         area.follow_wheel()
@@ -328,7 +340,7 @@ class Chooser:
         theme.button(holder, f"{REFUSED}（{len(some)}）", turn).pack(anchor="w")
 
     # ── 再選細一點 ──────────────────────────────────────────────────
-    def _can_be_finer(self, parent: tk.Misc, n: int, name: tk.Label, code: tk.Label, at: tuple[int, int],
+    def _can_be_finer(self, parent: tk.Misc, n: int, name: Name, code: tk.Label, at: tuple[int, int],
                       under: tuple[int, int, int], wide: int) -> None:
         """第 n 列後面放「再選細一點」，按了在下面展開；下面還有「建議改成…」和「病歷寫了…」。
 
@@ -348,7 +360,7 @@ class Chooser:
 
         def put(one: Option) -> None:
             self._rows[n] = one
-            name.configure(text=one.name)
+            name.show(self._english(one.code), one.name or NAMELESS)
             code.configure(text=one.code)
             word.configure(text="再選細一點" if one is before else f"改回 {before.code}")
             if one is not before or fine:
@@ -420,12 +432,16 @@ class Chooser:
                 if before.place is None:
                     panel.grid(row=under[0] + 2, column=under[1], columnspan=under[2], sticky="ew", pady=(px(2), px(8)))
                 else:
-                    self._label(inside, f"第 {before.place + 1} 格　{before.name}", 14, bold=True).pack(anchor="w", pady=(0, px(3)))
+                    self._label(inside, f"第 {before.place + 1} 格　{self._english(before.code) or before.name}", 14, bold=True, wrap=wide).pack(
+                        anchor="w", pady=(0, px(3)))
                     panel.pack(fill="x", pady=(0, px(12)))
                     inside.grid(row=0, column=0, sticky="ew", padx=(0, px(6)))
                 self._panel = (n, panel)
                 self._searching(False)
                 self._fit()
+
+        def both(new: str, what: str) -> str:
+            return "　".join(filter(None, (new, self._english(new), what)))
 
         word = Link(parent, self._fonts, "再選細一點", pressed)
         if before.place is None:
@@ -437,7 +453,7 @@ class Chooser:
             word.grid_remove()
         hint: Link | None = None
         if advice is not None:
-            text = f"建議改成 {advice.code}　{advice.name}" if advice.code != before.code else "建議加上 " + "、".join(f"{code}　{what}" for code, what in advice.also)
+            text = f"建議改成 {both(advice.code, advice.name)}" if advice.code != before.code else "建議加上 " + "、".join(both(*one) for one in advice.also)
             hint = Link(parent, self._fonts, text, advised)
             hint.configure(wraplength=px(wide), justify="left", anchor="w")
             hint.grid(row=under[0] + 1, **below)
@@ -535,10 +551,11 @@ class Chooser:
             check = ttk.Checkbutton(self._extra, variable=self._ticks[-1], command=lambda: self._tick(new))
             check.grid(row=line, column=0, sticky="nw", pady=px(3))
             self._boxes.append(check)
-            for at, (text, ink) in enumerate(((name or "（沒有中文名稱）", theme.INK), (f"{code}　自己加的", theme.MUTED)), 1):
-                word = self._label(self._extra, text, 14 if at == 1 else 13, ink, bold=at == 1, wrap=420)
-                word.grid(row=line, column=at, sticky="nw", pady=px(3), padx=(px(2 if at == 1 else 12), 0))
-                word.bind("<Button-1>", lambda _e: check.invoke())
+            named, word = self._name(self._extra, code, name, 420, bold=True), self._label(self._extra, f"{code}　自己加的", 13, theme.MUTED)
+            named.pressed(lambda _e: check.invoke())
+            word.bind("<Button-1>", lambda _e: check.invoke())
+            named.grid(row=line, column=1, sticky="nw", pady=px(3), padx=(px(2), 0))
+            word.grid(row=line, column=2, sticky="nw", pady=px(3), padx=(px(12), 0))
             self._tick(new)
 
     def _say(self, text: str, ink: str = theme.NEAR.ink) -> None:
@@ -611,7 +628,7 @@ class Chooser:
                     word.grid_remove()
                 else:
                     word.grid()
-        self._six.fill(looks, [n is not None for n in self._at])
+        self._six.fill(looks, [n is not None for n in self._at], self._english)
 
     def _stays(self, n: int) -> bool:
         """第 n 列是原有診斷，而且全部放得下：一定保留，不能取消。"""

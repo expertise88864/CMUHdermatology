@@ -6,7 +6,7 @@ from tkinter import ttk
 from typing import Any
 
 from .. import ui_theme as theme
-from . import birthmarks, catalog, nature, quirks, showcase, talk
+from . import birthmarks, catalog, nature, quirks, showcase, talk, tricks
 
 
 def _date(value: str) -> str:
@@ -25,6 +25,9 @@ def rows(pet: Any, today: date) -> list[tuple[str, str, bool]]:
     if pet.stage:
         out.append(("長相", birthmarks.words(pet.mark, pet.variety), True))
     out.append(("性格", f"{nature.BY_ID[pet.nature].name}，最喜歡{nature.BY_ID[pet.nature].likes_text}", True))
+    if pet.stage:
+        can = [tricks.TRICKS[t] for t in tricks.known(pet)]
+        out.append(("會的招式", "、".join(can) if can else "還沒有。按右鍵「陪牠玩」教牠一招", bool(can)))
     for kind in quirks.KINDS:
         day = pet.found.get(kind.id, "")
         out.append((kind.name, f"{quirks.text(pet, kind.id)}（{_date(day)} 發現）" if day else f"還不知道。{kind.hint}", bool(day)))
@@ -37,7 +40,7 @@ class ProfileWindow:
         self.ctl, state = ctl, ctl.state
         self.pet = next((p for p in (*state.pets, *state.family) if p.id == pet_id), state.pets[0])
         pet = self.pet
-        self.win, self.fonts, body = _window(ctl, f"{pet.name}的小檔案", 860, 380)
+        self.win, self.fonts, body = _window(ctl, f"{pet.name}的小檔案", 860, 450)
         fonts = self.fonts
         body.columnconfigure(1, weight=1)
         side = ttk.Frame(body)

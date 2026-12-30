@@ -1,4 +1,4 @@
-"""陪小蟎玩的六種遊戲演出來的樣子（使用者 2026-12-28）。規則在 `play_rules`，台詞在 `play_lines`，圖在 `play_art`。
+"""陪小蟎玩的遊戲演出來的樣子（使用者 2026-12-28）。規則在 `play_rules`，台詞在 `play_lines`，圖在 `play_art`；教招式和小表演在 `play_tricks`。
 
 一次只玩一種。每種都有自己的一塊透明小視窗（`Board`），座標用像素圖的格子：往前是正的、離地幾格是高度，
 小蟎面向哪邊都一樣算。你的動作只有點和拖；放著不管牠會自己收好，不算輸。
@@ -6,14 +6,13 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from typing import Any
 
 from ..ui_theme import plain_points
-from . import album, feel, life, play_art, poses, poses_game, poses_play, sprites
+from . import album, life, play_art, poses, poses_game, poses_play, sprites
 from . import play_lines as words
 from . import play_rules as rules
-from .desk import button_down, cursor_pos
+from .desk import button_down
 from .toys import FONT, _ToyWindow
 
 SIT, UP, PULL, SNIFF, ROLL, BELLY = poses_play.SIT, poses_game.UP, poses_game.PULL, poses_game.SNIFF, poses_play.ROLL, poses_play.BELLY
@@ -1042,221 +1041,6 @@ class Stack(Game):
         self.bits = alive
 
 
-# ── 教牠一招 ──────────────────────────────────────────────────────────
-
-class Treat(_ToyWindow):
-    """游標旁邊的一小塊餅乾屑。在游標的右下方，不擋你點東西。"""
-
-    def __init__(self, ctl: Any, at: tuple[float, float]) -> None:
-        size = 6 * ctl.scale
-        cv = self._make(ctl, size, size, cursor="arrow")
-        self.x, self.y = at
-        try:
-            cv.create_image(0, 0, image=ctl.images.rows(play_art.CRUMB, ctl.scale), anchor="nw")
-            self._show(*at)
-        except Exception:
-            self.destroy()
-            raise
-
-    def follow(self, cur: tuple[int, int], dt: float) -> float:
-        """跟過去，回傳動得多快（px/s）。"""
-        x, y = cur[0] + 12 + self.w / 2, cur[1] + 6 + self.h / 2
-        fast = math.hypot(x - self.x, y - self.y) / max(dt, .01)
-        self.x, self.y = x, y
-        self.place(x, y)
-        return fast
-
-
-class Teach(Game):
-    """餅乾屑跟著游標：拿高牠站起來，拿低牠趴下，繞一圈牠轉圈。做對了把餅乾屑拿到嘴邊給牠，幾次就學會。"""
-
-    id = "trick"
-    WAIT = 20.0
-    _BITES = 5
-    crumb: Treat | None = None
-
-    def __init__(self, ctl: Any, v: Any) -> None:
-        super().__init__(ctl, v)
-        self.left, self.did, self.since, self.near, self.quick = self._BITES, "", 0.0, 0.0, 0.0
-        self.lure, self.pose = rules.Lure(), (SIT, "normal", 0)
-        self.hello()
-        self._next()
-
-    @property
-    def hwnd(self) -> int:
-        return int(getattr(self.crumb, "hwnd", 0))
-
-    def _next(self) -> None:
-        cur = self.ctl.cursor or cursor_pos() or (int(self.v.x), int(self.v.y - 200))
-        self.crumb = Treat(self.ctl, (cur[0] + 20, cur[1] + 14))
-        self.lure.forget()
-        self.near = 0.0
-        self.go("watch")
-
-    def close(self) -> None:
-        if self.crumb is not None:
-            self.crumb.destroy()
-            self.crumb = None
-        super().close()
-
-    def _where(self) -> tuple[float, float]:
-        assert self.crumb is not None
-        sc = self.ctl.scale
-        return (self.crumb.x - self.v.x) / sc * self.v.dir, (self.v.y - self.crumb.y) / sc
-
-    def step(self, dt: float) -> bool:
-        self.t += dt
-        self.since += dt
-        self.idle += dt                                     # 游標停著不動：做幾次給你看就收起來
-        if self.crumb is not None:
-            cur = self.ctl.cursor or cursor_pos()
-            if cur is not None:
-                self.quick = self.crumb.follow(cur, dt)
-                self.idle = 0.0 if self.quick > 30 else self.idle
-        return bool(getattr(self, "on_" + self.phase)(dt))
-
-    def _eyes(self) -> str:
-        v, crumb = self.v, self.crumb
-        if crumb is None:
-            return ""
-        half, tall = v.extent()
-        return feel.look_toward(crumb.x - v.x, crumb.y - v.y, half, tall, v.dir)
-
-    def on_watch(self, dt: float) -> bool:
-        """眼睛跟著餅乾屑；太遠就走過去，到嘴邊先聞一聞再咬。"""
-        v = self.v
-        ahead, up = self._where()
-        if self._sniffing(dt, ahead, up):
-            return True
-        trick = self.lure.step(dt, ahead, up, v.dir, self.play) if abs(ahead) < 60 else ""
-        if trick:
-            self._try(trick)
-            return True
-        if ahead < -6:                                      # 跑到後面去了：轉過來
-            v.dir = -v.dir
-            v.spring.kick(.08)
-        if abs(ahead) > 30 and up < 70:
-            lo, hi = self.ctl.bounds(v)
-            v.x = min(max(v.x + v.dir * 26 * self.ctl.scale * dt, lo), hi)
-            self.show(v, "", "happy", int(self.t / .13) % 2, walk=True)
-        else:
-            eager = self.lure.held > .2 and self.lure.where in ("high", "sky", "low")
-            pose = {"high": SIT, "sky": SIT, "low": SNIFF}.get(self.lure.where, SIT) if eager else SIT
-            self.show(v, pose, "wow" if self.lure.where == "sky" else "normal", int(self.t / .2) % 2 if eager else 0, self._eyes())
-            if self.t > 6.0 and rules.known(self.play):     # 你沒有動：牠自己做最近學會的，看你給不給
-                self._try(self.rng.choice(rules.known(self.play)))
-        return not self.bored(0)
-
-    def _sniffing(self, dt: float, ahead: float, up: float) -> bool:
-        if rules.zone(ahead, up) != "mouth" or self.quick > 900:
-            self.near = 0.0
-            return False
-        self.near += dt
-        self.idle = 0.0
-        wait = {"glutton": .3, "shy": 1.0, "curious": .9}.get(self.nature, .55)
-        self.show(self.v, SNIFF if ahead > 14 and up < 18 else SIT, "normal" if self.near < wait * .7 else "chomp", int(self.near / .14) % 2)
-        if self.near >= wait:
-            self._eat()
-        return True
-
-    def _try(self, trick: str) -> None:
-        """做那一招：還沒學會的搖搖晃晃。"""
-        self.did, self.since, self.sure = trick, 0.0, rules.knows(self.play, trick)
-        self.v.spring.kick(-.2 if trick != "down" else -.1)
-        if self.sure:
-            if self.rng.random() < .4:
-                self.pick(words.SHOW, 1.2)
-        elif trick != "stand" and self.rng.random() < .7:   # 站起來的時候餅乾屑就在頭上，不要擋住
-            self.pick(words.TRYING, 1.2)
-        self.turned = 0
-        self.go("act")
-
-    def on_act(self, dt: float) -> bool:
-        v, t, sure = self.v, self.t, self.sure
-        v.lift = 0.0
-        secs = 1.0
-        if self.did == "stand":
-            wobble = 0 if sure else int(t / .1) % 2
-            self.show(v, STAND, "happy" if sure else "wow", wobble)
-        elif self.did == "jump":
-            hops = 2 if sure else 1
-            secs = .42 * hops
-            v.lift = abs(math.sin(math.pi * hops * min(1.0, t / secs))) * (17 if sure else 8)
-            self.show(v, UP if v.lift > 3 else SIT, "happy", 1)
-        elif self.did == "down":
-            self.show(v, LOAF, "happy" if sure or t > .5 else "normal")
-        else:
-            secs = .8 if sure else 1.1
-            turns = int(t / (secs / 4))
-            if turns != self.turned and turns <= 4:
-                self.turned = turns
-                v.dir = -v.dir
-            self.show(v, STAND if sure else "", "happy", turns % 2)
-        if t >= secs:
-            v.lift = 0.0
-            if self.did in ("jump", "spin"):
-                v.spring.kick(-.16)
-            if sure:
-                v.emit("spark", 1)
-            self.go("beg")
-        return True
-
-    def on_beg(self, dt: float) -> bool:
-        """做完了，看著你：餅乾屑拿過來就是做對了。"""
-        ahead, up = self._where()
-        if self.did == "stand" and self.t < 1.6 and rules.zone(ahead, up) != "mouth":
-            self.show(self.v, STAND, "happy", 0)
-        elif self.did == "down" and self.t < 2.0 and rules.zone(ahead, up) != "mouth":
-            self.show(self.v, LOAF, "happy")
-        elif not self._sniffing(dt, ahead, up):
-            self.show(self.v, SIT, "normal", 1, self._eyes())
-        if self.phase == "beg" and self.t > 4.0:
-            self.did = ""
-            self.lure.forget()
-            self.go("watch")
-        return True
-
-    def _eat(self) -> None:
-        if self.crumb is not None:
-            self.crumb.destroy()
-            self.crumb = None
-        self.left -= 1
-        self.learned = False
-        if self.did and self.since < 7:
-            self.learned = rules.practised(self.play, self.did)
-        self.go("chew")
-
-    def on_chew(self, _dt: float) -> bool:
-        v = self.v
-        if self.t < .9:
-            self.show(v, SIT, "chomp" if int(self.t / .15) % 2 else "happy")
-            return True
-        if self.near:
-            self.near = 0.0
-            if self.learned:
-                self.show(v, UP, "happy", 1)
-                v.spring.kick(.2)
-                v.emit("spark", 4)
-                self.say(words.LEARNED.format(trick=rules.TRICKS[self.did]), 2.2)
-                self.fans()
-            else:
-                self.show(v, SIT, "happy", 1)
-                v.emit("heart", 1)
-                if self.did:
-                    self.pick(words.YES, 1.3) if not self.sure else None
-                else:
-                    self.pick(words.FREE, 1.3)
-        if self.t < (2.4 if self.learned else 1.4):
-            return True
-        self.did = ""
-        if self.left > 0:
-            self._next()
-            return True
-        self.counted()
-        self.pick(words.ENOUGH, 2.0)
-        return False
-
-
 # ── 拍照 ──────────────────────────────────────────────────────────────
 
 class Snap(Game):
@@ -1441,6 +1225,3 @@ class Snap(Game):
             self._change(o)
         self.go("pose")
         self.ctl.wake_fast()
-
-
-KINDS: dict[str, Callable[[Any, Any], Game]] = {g.id: g for g in (Hands, Cups, TugOfWar, Stack, Teach, Snap)}

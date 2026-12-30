@@ -1,4 +1,4 @@
-"""陪小蟎玩的六種遊戲怎麼算：猜拳、三個杯子、拔河、頭頂疊疊樂、教牠一招、拍照（使用者 2026-12-28）。
+"""陪小蟎玩的遊戲怎麼算：猜拳、三個杯子、拔河、頭頂疊疊樂、拍照（使用者 2026-12-28）；教牠一招和小表演在 `tricks`。
 
 只有規則和記得的事，不碰 Tk；畫面在 `play_games`。都可以不玩、玩到一半走開，不會少什麼。
 """
@@ -10,14 +10,16 @@ import random
 import zlib
 from typing import Any, NamedTuple
 
-GAMES = {"hands": "猜拳", "cups": "猜杯子", "tug": "拔河", "stack": "頭頂疊疊樂", "trick": "教牠一招", "snap": "拍一張照"}
+from . import tricks
+
+GAMES = {"hands": "猜拳", "cups": "猜杯子", "tug": "拔河", "stack": "頭頂疊疊樂", "trick": "教牠一招", "show": "小表演", "snap": "拍一張照"}
 
 # ── 記得的事（`life["play"]`） ────────────────────────────────────────
 
 def fresh() -> dict[str, Any]:
-    """hands 你出拳的習慣、shift 牠換過幾次習慣、stack 疊過最多幾樣、cups 猜到第幾級、tug 拔河贏過幾次、tricks 每一招練了幾次、
+    """hands 你出拳的習慣、shift 牠換過幾次習慣、stack 疊過最多幾樣、cups 猜到第幾級、tug 拔河贏過幾次、show 小表演最多幾顆星、
     offer 牠會不會自己拿玩具來、offered 上次是哪個診次來的。"""
-    return {"hands": [0] * 12, "shift": 0, "stack": 0, "cups": 0, "tug": 0, "tricks": {}, "offer": True, "offered": ""}
+    return {"hands": [0] * 12, "shift": 0, "stack": 0, "cups": 0, "tug": 0, "show": 0, "offer": True, "offered": ""}
 
 
 def clean(data: Any) -> dict[str, Any]:
@@ -28,7 +30,7 @@ def clean(data: Any) -> dict[str, Any]:
     def number(value: Any) -> int:
         return max(0, min(9999, int(value)))
     out["offer"], out["offered"] = data.get("offer") is not False, str(data.get("offered") or "")[:20]
-    for name in ("shift", "stack", "cups", "tug"):
+    for name in ("shift", "stack", "cups", "tug", "show"):
         try:
             out[name] = number(data[name])
         except (KeyError, TypeError, ValueError, OverflowError):
@@ -37,17 +39,15 @@ def clean(data: Any) -> dict[str, Any]:
         out["hands"] = [number(data["hands"][n]) for n in range(12)]
     except (KeyError, IndexError, TypeError, ValueError, OverflowError):
         pass
-    try:
-        out["tricks"] = {k: number(n) for k, n in data["tricks"].items() if k in TRICKS}
-    except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
-        pass
     return out
 
 
-def menu_name(play: dict[str, Any], kind: str) -> str:
+def menu_name(play: dict[str, Any], kind: str, pet: Any = None) -> str:
     """選單上的名字，後面寫最好的一次；還沒有就只寫名字。"""
     best = {"cups": (play["cups"], "猜到第 {} 級"), "stack": (play["stack"], "最高 {} 樣"), "tug": (play["tug"], "贏過 {} 次"),
-            "trick": (len(known(play)), f"會 {{}}/{len(TRICKS)} 招")}.get(kind, (0, ""))
+            "show": (play["show"], "最多 {} 顆星"), "trick": (len(tricks.known(pet)) if pet else 0, f"會 {{}}/{len(tricks.TRICKS)} 招")}.get(kind, (0, ""))
+    if kind == "show" and pet and (short := tricks.ENOUGH - len(tricks.known(pet))) > 0:
+        return f"{GAMES[kind]}（再學會 {short} 招就能上台）"
     return GAMES[kind] + (f"（{best[1].format(best[0])}）" if best[0] else "")
 
 
@@ -231,68 +231,6 @@ class Pile:
     @staticmethod
     def _bend(n: int) -> float:
         return float(((n + 1) / 6) ** 1.4)
-
-
-# ── 教牠一招 ──────────────────────────────────────────────────────────
-
-TRICKS = {"stand": "站起來", "jump": "跳起來", "down": "趴下", "spin": "轉圈圈"}
-LEARNT = 4                                                  # 做對又吃到幾次就學會
-
-
-def knows(play: dict[str, Any], trick: str) -> bool:
-    return play["tricks"].get(trick, 0) >= LEARNT
-
-
-def known(play: dict[str, Any]) -> list[str]:
-    return [t for t in TRICKS if knows(play, t)]
-
-
-def practised(play: dict[str, Any], trick: str) -> bool:
-    """做了那一招而且吃到了：多練一次；剛好學會是 True。"""
-    before = knows(play, trick)
-    play["tricks"][trick] = min(9999, play["tricks"].get(trick, 0) + 1)
-    return not before and knows(play, trick)
-
-
-def zone(ahead: float, up: float) -> str:
-    """餅乾屑拿在哪裡（往前幾格、離地幾格）：mouth 嘴邊、high 頭上、sky 更高、low 前面的地上。"""
-    if 1 < ahead < 19 and 7 < up < 25:
-        return "mouth"
-    if abs(ahead) <= 17 and 25 <= up < 46:
-        return "high"
-    if abs(ahead) <= 24 and 46 <= up < 100:
-        return "sky"
-    return "low" if 8 <= ahead < 38 and up <= 7 else ""
-
-
-class Lure:
-    """看著餅乾屑的動作，決定牠要做哪一招。"""
-
-    def __init__(self) -> None:
-        self.where, self.held, self._crossed, self._side, self._age = "", 0.0, [-9.0], 0, 0.0
-
-    def step(self, dt: float, ahead: float, up: float, facing: int, play: dict[str, Any]) -> str:
-        """要做的那一招；還沒看懂是空的。學會的一下就懂，還在學的要多拿一會兒。"""
-        self._age += dt
-        at = zone(ahead, up)
-        self.held = self.held + dt if at == self.where else 0.0
-        self.where = at
-        side = facing * (1 if ahead > 4 else -1 if ahead < -4 else 0)
-        if side and side != self._side:
-            if self._side:
-                self._crossed = [t for t in self._crossed if self._age - t < 2.2] + [self._age]
-            self._side = side
-            if len(self._crossed) >= 2 and up < 60:
-                self.forget()
-                return "spin"
-        want = {"high": "stand", "sky": "jump", "low": "down"}.get(at, "")
-        if want and self.held >= (.25 if knows(play, want) else .75):
-            self.held = 0.0
-            return want
-        return ""
-
-    def forget(self) -> None:
-        self.held, self._crossed = 0.0, []
 
 
 # ── 拍照：牠自己換姿勢，你挑時間按 ────────────────────────────────────

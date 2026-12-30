@@ -8,7 +8,8 @@ import pytest
 
 from cmuh_common import ui_theme as theme
 from dxcodes.book import Book, visit
-from dxcodes.finer import Finer, shorter
+from dxcodes.finer import Finer, shorter, shorter_english
+from dxcodes.search import Search
 from main_window import diagnosis_fill as fill
 from main_window.diagnosis_finer import Link
 
@@ -62,6 +63,37 @@ def test_every_step_offers_real_codes_and_never_the_same_one(finer: Finer, book:
 def test_the_same_beginning_is_written_once() -> None:
     assert shorter(["第二型糖尿病，伴有腎臟併發症", "第二型糖尿病，伴有眼部併發症"]) == ("第二型糖尿病，伴有", ["腎臟併發症", "眼部併發症"])
     assert shorter(["尋常性痤瘡", "團聚性痤瘡"]) == ("", ["尋常性痤瘡", "團聚性痤瘡"])
+
+
+def test_the_english_names_share_their_beginning_only_at_a_natural_place() -> None:
+    """使用者 2026-12-30：「再選細一點要有英文，英文為主（中文為輔）」。"""
+    assert shorter_english(["Idiopathic gout, right knee", "Idiopathic gout, left knee"]) == ("Idiopathic gout", ["right knee", "left knee"])
+    assert shorter_english(["Type 2 diabetes mellitus with hyperosmolarity", "Type 2 diabetes mellitus with ketoacidosis"]) == (
+        "Type 2 diabetes mellitus with", ["hyperosmolarity", "ketoacidosis"])
+    assert shorter_english(["Pressure ulcer of right heel, stage 1", "Pressure ulcer of right heel, stage 2"]) == ("Pressure ulcer of right heel", ["stage 1", "stage 2"])
+    for alone in (["Mild intermittent asthma, uncomplicated", "Mild intermittent asthma with status asthmaticus"], ["Psoriasis vulgaris", "Guttate psoriasis"], ["Skin of right upper eyelid", "Skin of right lower eyelid"], ["Nummular dermatitis"], []):
+        assert shorter_english(alone) == ("", alone)
+
+
+def test_every_choice_has_its_english_name_without_the_visit(finer: Finer) -> None:
+    assert [(one.english, one.name) for one in finer.choices("L40.9", "L40")][0] == ("Psoriasis vulgaris", "尋常性乾癬")
+    assert all(one.english and "encounter" not in one.english for one in finer.choices("S52.501A", finer.start("S52.501A")))
+    assert not any("unspecified malignant" in one.english for one in finer.choices("C44.91", "C44"))            # 已經知道是基底細胞癌
+    assert finer.english("S52.501A").endswith("radius") and finer.english("NOTACODE") == ""
+
+
+def test_the_panel_shows_english_first_and_chinese_beside_it(tk_root: tk.Tk, finer: Finer) -> None:
+    window, links = _window(tk_root, finer, fill.Option("L40.9", "乾癬", "", 0, True, fill.EXISTING))
+    links[0].invoke()
+
+    def texts(widget: tk.Misc) -> list[str]:
+        return [*([str(widget.cget("text"))] if isinstance(widget, tk.Label) else []), *(text for child in widget.winfo_children() for text in texts(child))]
+
+    said = texts(window._aside)
+    assert "第 1 格　Psoriasis, unspecified" in said
+    at = said.index("Psoriasis vulgaris")
+    assert said[at + 1:at + 3] == ["尋常性乾癬", "L40.0"]
+    window.close()
 
 
 def _window(root: tk.Tk, finer: Finer, *rows: fill.Option) -> tuple[fill.Chooser, list[Link]]:
@@ -232,4 +264,16 @@ def test_the_buttons_stay_on_a_small_screen(tk_root: tk.Tk, finer: Finer, monkey
         assert window._panel and window.window.winfo_y() + window.window.winfo_reqheight() <= 768
         assert window.window.winfo_reqheight() >= window._enter.winfo_y() + window._enter.winfo_height()
         window._close_panel()
+    window.close()
+
+
+def test_names_are_english_first_everywhere(tk_root: tk.Tk, book: Book) -> None:
+    """2026-12-30：右邊六格、左邊清單、搜尋結果都是英文在前、中文在後；沒有英文的只寫中文。"""
+    rows = [fill.Option("L40.9", "乾癬", "", 0, True, fill.EXISTING), fill.Option("999.9", "舊碼", "", 1, True, fill.EXISTING),
+            fill.Option("E11.9", "第二型糖尿病", "DM", None, True, "問題 1")]
+    window = fill.Chooser(tk_root, theme.Fonts(tk_root), rows, Search(book), finer=Finer(book))
+    shown = [(cell.name.main.cget("text"), cell.name.small.cget("text"), cell.name.small.winfo_manager()) for cell in window._six.cells[:3]]
+    assert shown == [("Psoriasis, unspecified", "乾癬", "pack"), ("舊碼", "舊碼", ""), ("Type 2 diabetes mellitus without complications", "第二型糖尿病", "pack")]
+    assert window._search is not None
+    assert window._search._words("L40.9") == ("Psoriasis, unspecified", book.chinese[book.row["L40.9"]], "L40.9")
     window.close()

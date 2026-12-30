@@ -9,7 +9,7 @@ import pytest
 
 from main_window import calendar_grid
 from main_window.calendar_grid import CalendarGridMixin
-from main_window.calendar_view import CalendarView, Day, Row
+from main_window.calendar_view import CalendarView, Day, Row, share
 from main_window.doctor_panel import summary
 from main_window.today_sessions import TodaySessions
 
@@ -292,7 +292,7 @@ def test_no_doctor_disappears_without_a_word(tk_root, count, width, height, scal
     assert len(more) in (0, 12)
 
 
-@pytest.mark.parametrize("width, height", [(930, 590), (1650, 870)])
+@pytest.mark.parametrize("width, height", [(1200, 740), (1650, 870)])
 def test_every_session_has_the_same_height_and_at_most_four_lines(tk_root, width, height):
     """使用者 2026-12-23：四位就列四位；更多時第四列改成「還有 N 位」，整張表上下左右都要對齊。"""
     layouts = []
@@ -309,9 +309,31 @@ def test_every_session_has_the_same_height_and_at_most_four_lines(tk_root, width
         assert sessions == pytest.approx([sessions[0]] * 3)
 
 
+def test_a_small_screen_gives_the_busy_session_more_lines(tk_root):
+    """1024×768：晚上只有兩位、上午五位時，不要晚上空一大塊、上午卻收成「還有 2 位」（使用者 2026-12-30）。"""
+    tk_root.geometry("905x590")
+    view = CalendarView(tk_root, doctors=lambda: FOURTEEN)
+    view.place(x=0, y=0, width=905, height=590)
+    tk_root.update_idletasks()
+    days = [Day(f"12/{21 + i}", "週一", sessions=(_doctors(5 - i % 2), _doctors(3), _doctors(2))) for i in range(6)]
+    past = Day("12/21", "週一", past=True, sessions=(_doctors(9), _doctors(9), _doctors(9)))       # 過去的不畫，也不佔位子
+    view.show([("本週", (past, *days[1:])), ("下週", tuple(days))])
+    layout = view._layout
+    assert layout.rows == ((5, 3, 2), (5, 3, 2)) and not any(t.startswith("還有") for t in _texts(view))
+    assert layout.names is not None and layout.names.per_line == len(FOURTEEN)
+    for week in layout.tops:
+        assert all(b - a >= many * layout.row_h for a, b, many in zip(week[1:], week[2:], layout.rows[0], strict=False))
+    assert layout.tops[0][4] < layout.tops[1][0] and layout.tops[1][4] <= 590 + 1
+
+
+def test_lines_are_shared_fairly_when_they_do_not_reach():
+    assert share([5, 3, 2], 12) == (5, 3, 2) and share([0, 0, 0], 12) == (2, 2, 2) and share([20, 1, 1], 12) == (7, 2, 2)
+    assert share([7, 6, 2], 12) == (5, 5, 2) and share([5, 5, 5], 3) == (1, 1, 1) and share([5, 5, 5], 0) == (1, 1, 1)
+
+
 def test_more_lists_only_the_doctors_not_already_shown(tk_root, monkeypatch):
     monkeypatch.setattr("tkinter.Menu.tk_popup", lambda *_a: None)
-    view = _draw(tk_root, _doctors(6), 1000, 640)
+    view = _draw(tk_root, _doctors(6), 1000, 740)
     view._commands["day0_0_0"](SimpleNamespace(x_root=0, y_root=0))
     menu = view._menu
     assert [menu.entrycget(i, "label").split("　")[0] for i in range(menu.index("end") + 1)] == ["醫師3", "醫師4", "醫師5"]
@@ -319,9 +341,9 @@ def test_more_lists_only_the_doctors_not_already_shown(tk_root, monkeypatch):
 
 def test_my_own_clinics_have_a_line_and_are_never_folded_away(tk_root):
     me = ["醫師1"]
-    tk_root.geometry("1000x640")
+    tk_root.geometry("1000x500")
     view = CalendarView(tk_root, mine=lambda: me[0])
-    view.place(x=0, y=0, width=1000, height=640)
+    view.place(x=0, y=0, width=1000, height=500)
     tk_root.update_idletasks()
     weeks = [("本週", tuple(Day(f"12/{21 + i}", "週一", sessions=(_doctors(6), (), ())) for i in range(6)))]
 
@@ -339,7 +361,7 @@ def test_my_own_clinics_have_a_line_and_are_never_folded_away(tk_root):
 
 def test_a_picked_doctor_who_is_not_listed_still_marks_the_cell(tk_root):
     from cmuh_common import ui_theme
-    view = _draw(tk_root, _doctors(6), 1000, 640)
+    view = _draw(tk_root, _doctors(6), 1000, 740)
 
     def marked():
         return any(view.itemcget(i, "fill") == ui_theme.PICKED.fill for i in view.find_withtag("day0_0_0"))
@@ -499,7 +521,7 @@ def test_every_doctor_is_listed_above_the_calendar_inside_the_window(tk_root, wi
     factor = tk_root.winfo_fpixels("1i") / 96
     view = _draw(tk_root, _doctors(2), round(width * factor), round(height * factor), doctors=FOURTEEN)
     names = view._layout.names
-    assert names is not None and view._layout.rows == 4
+    assert names is not None and sum(view._layout.rows[0]) >= 6
     for n, name in enumerate(FOURTEEN):
         x0, y0, x1, y1 = view.bbox(f"name{n}")
         assert name in {view.itemcget(i, "text") for i in view.find_withtag(f"name{n}") if view.type(i) == "text"}
@@ -510,7 +532,7 @@ def test_the_names_give_way_when_the_calendar_would_lose_a_line(tk_root):
     factor = tk_root.winfo_fpixels("1i") / 96
     sizes = [(name, h) for h in range(420, 560, 10) for name in [
         _draw(tk_root, _doctors(4), round(1000 * factor), round(h * factor), doctors=FOURTEEN)._layout]]
-    assert all(layout.rows == 4 or layout.names is None for layout, _h in sizes)
+    assert all(layout.row_h * 4 <= layout.tops[0][4] - layout.tops[0][1] or layout.names is None for layout, _h in sizes)
     assert sizes[-1][0].names is not None
 
 

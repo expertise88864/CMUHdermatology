@@ -117,7 +117,7 @@ class PlaceFinder(ttk.Frame):
         elif asked and not places:
             self.rows[0].show("找不到", "換個縮寫、診號或中文名稱試試。")
         elif not asked:
-            self.rows[0].show("", "打字，或指右邊的樓層。\n按一下會留著。")
+            self.rows[0].show("", "打字，或指右邊樓層。\n按一下會留著。")
         left = len(places) - fits
         self.more.configure(text=f"還有 {left} 個地點，多打幾個字會更準。" if left > 0 else " ")
         return places

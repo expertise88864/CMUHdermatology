@@ -42,9 +42,36 @@ def look(row: Option | None, ticked: bool, new: tuple[str, str] | None, movable:
     return Look(shown, code, "", "換這格" if movable else "", new is not None)
 
 
+class Name(tk.Frame):
+    """病名：英文在上面，中文小一號放下面（使用者 2026-12-30：「英文為主，中文為輔」）。沒有英文的只寫中文。"""
+
+    def __init__(self, parent: tk.Misc, fonts: theme.Fonts, wrap: int, paper: str = theme.SURFACE) -> None:
+        super().__init__(parent, background=paper)
+        self._fonts = fonts
+        self.main, self.small = (tk.Label(self, font=fonts.get(size), background=paper, foreground=ink, anchor="w", justify="left",
+                                          padx=0, pady=0, wraplength=fonts.px(wrap)) for size, ink in ((14, theme.INK), (12, theme.MUTED)))
+        self.main.pack(anchor="w")
+
+    def show(self, english: str, chinese: str, ink: str = theme.INK, bold: bool = False) -> None:
+        self.main.configure(text=english or chinese, foreground=ink, font=self._fonts.get(14, bold))
+        self.small.configure(text=chinese)
+        if english and chinese:
+            self.small.pack(anchor="w")
+        else:
+            self.small.pack_forget()
+
+    def paper(self, colour: str) -> None:
+        for part in (self, self.main, self.small):
+            part.configure(background=colour)       # type: ignore[call-overload]
+
+    def pressed(self, command: Callable[[tk.Event], object]) -> None:
+        for part in (self, self.main, self.small):
+            part.bind("<Button-1>", command)
+
+
 class _Cell(NamedTuple):
     back: tk.Frame
-    name: tk.Label
+    name: Name
     code: tk.Label
     change: tk.Label
     press: Link
@@ -77,13 +104,14 @@ class SixCells(tk.Frame):
             number = words(12, theme.MUTED)
             number.configure(text=str(k + 1))
             number.grid(row=top, column=1, sticky="nw", padx=px(8), pady=(gap + px(1), 0))
-            cell = _Cell(back, words(14), words(13, theme.MUTED), words(12, theme.MUTED, self.CHANGE), Link(inner, fonts, "", lambda k=k: pressed(k)))      # type: ignore[misc]
+            cell = _Cell(back, Name(inner, fonts, self.WIDE, theme.WINDOW), words(13, theme.MUTED), words(12, theme.MUTED, self.CHANGE), Link(inner, fonts, "", lambda k=k: pressed(k)))      # type: ignore[misc]
             cell.name.grid(row=top, column=2, columnspan=3, sticky="w", pady=(gap, 0))
             cell.code.grid(row=top + 1, column=2, sticky="nw", pady=(px(1), 0))
             cell.change.grid(row=top + 1, column=3, sticky="nw", pady=(px(1), 0))
             cell.press.grid(row=top + 1, column=4, sticky="ne", padx=(0, px(8)))
-            for part in (back, number, cell.name, cell.code, cell.change):
+            for part in (back, number, cell.code, cell.change):
                 part.bind("<Button-1>", lambda _e, k=k: pressed(k))           # type: ignore[misc]
+            cell.name.pressed(lambda _e, k=k: pressed(k))                     # type: ignore[misc]
             self.cells.append(cell)
 
     @staticmethod
@@ -91,13 +119,16 @@ class SixCells(tk.Frame):
         """第 k 格從第幾列開始；每一格三列（名稱、代碼、提醒）。"""
         return 1 + 3 * k
 
-    def fill(self, looks: list[Look], existing: list[bool]) -> None:
+    def fill(self, looks: list[Look], existing: list[bool], english: Callable[[str], str]) -> None:
         for k, (cell, one, old) in enumerate(zip(self.cells, looks, existing, strict=True)):
-            cell.name.configure(text=one.name, font=self._fonts.get(14, one.new), foreground=theme.INK if one.code else theme.MUTED)
+            cell.name.show(english(one.code), one.name, theme.INK if one.code else theme.MUTED, one.new)
             cell.code.configure(text=one.code)
             cell.change.configure(text=one.change, foreground=theme.NEAR.ink if old else theme.MUTED)
             cell.press.configure(text=one.press, takefocus=bool(one.press))
             for line in (self.top(k), self.top(k) + 1):                 # 連「再選細一點」一起
                 for part in self.body.grid_slaves(row=line):
                     paper = theme.SURFACE if one.new else theme.WINDOW
-                    part.configure(background=paper, highlightbackground=paper)     # type: ignore[call-overload]
+                    if isinstance(part, Name):
+                        part.paper(paper)
+                    else:
+                        part.configure(background=paper, highlightbackground=paper)     # type: ignore[call-overload]

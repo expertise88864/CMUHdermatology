@@ -1,6 +1,6 @@
 """「帶入診斷碼」視窗裡的「再選細一點」：在那一列下面展開，一層一層選到更細的代碼。
 
-選項從哪裡來在 `dxcodes/finer.py`。選了才換，不會自己換；換了以後可以改回來。
+英文為主、中文為輔（使用者 2026-12-30）。選項從哪裡來在 `dxcodes/finer.py`。選了才換，不會自己換；換了以後可以改回來。
 """
 from __future__ import annotations
 
@@ -34,41 +34,50 @@ class FinerPanel(tk.Frame):
         super().__init__(parent, background=theme.WINDOW)
         self._fonts, self._finer, self._code, self._wide = fonts, finer, code, wide
         self._picked, self._closed, self._resized = picked, closed, resized
-        self._path: list[tuple[str, str]] = [(finer.start(code), "")]          # 走過的每一層：（分類代碼, 名稱）
+        self._path: list[tuple[str, str, str]] = [(finer.start(code), "", "")]          # 走過的每一層：（分類代碼, 英文, 中文）
         self._shown: list[Choice] = []
         self._draw()
 
     def _draw(self) -> None:
-        from dxcodes.finer import shorter
+        from dxcodes.finer import shorter, shorter_english
         px, fonts = self._fonts.px, self._fonts
         for old in self.winfo_children():
             old.destroy()
-        at, name = self._path[-1]
+        at, english, chinese = self._path[-1]
         self._shown = self._finer.choices(self._code, at)
         same, names = shorter([one.name for one in self._shown])
+        whole, titles = shorter_english([one.english for one in self._shown])
         box = tk.Frame(self, background=theme.WINDOW)
         box.pack(side="left", fill="both", expand=True, padx=px(10), pady=px(7))
         top = tk.Frame(box, background=theme.WINDOW)
         top.pack(fill="x", pady=(0, px(3)))
-        tk.Label(top, text=same or name or "是哪一種？", font=fonts.get(13, True), background=theme.WINDOW, foreground=theme.INK, anchor="w", justify="left",
-                 padx=0, pady=0, wraplength=px(self._wide - 110)).pack(side="left")
+        said = tk.Frame(top, background=theme.WINDOW)
+        said.pack(side="left")
+        for text, size, ink in ((whole or english or "是哪一種？", 13, theme.INK), (same or chinese, 12, theme.MUTED)):
+            if text:
+                tk.Label(said, text=text, font=fonts.get(size, ink == theme.INK), background=theme.WINDOW, foreground=ink, anchor="w", justify="left",
+                         padx=0, pady=0, wraplength=px(self._wide - 130)).pack(anchor="w")
         Link(top, fonts, "收起", self._closed).pack(side="right")
         if len(self._path) > 1:
             Link(top, fonts, "‹ 上一層", self.back).pack(side="right", padx=(0, px(12)))
-        for n, (one, short) in enumerate(zip(self._shown, names, strict=True), 1):
-            self._row(box, n, one, short)
+        for n, (one, title, short) in enumerate(zip(self._shown, titles, names, strict=True), 1):
+            self._row(box, n, one, title, short)
 
-    def _row(self, box: tk.Frame, n: int, one: Choice, short: str) -> None:
+    def _row(self, box: tk.Frame, n: int, one: Choice, title: str, short: str) -> None:
         px, fonts = self._fonts.px, self._fonts
+        first = (self._wide - 112) * 3 // 5                 # 英文一欄、中文一欄，上下對齊
+        second = self._wide - 112 - first
         row = tk.Frame(box, background=theme.WINDOW, cursor="hand2")
         row.pack(fill="x")
         ink = theme.MUTED if one.vague else theme.INK
         words = [tk.Label(row, text=str(n) if n < 10 else "", width=2, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED, anchor="w", padx=0, pady=px(3)),
-                 tk.Label(row, text=short, font=fonts.get(13), background=theme.WINDOW, foreground=ink, anchor="w", justify="left", padx=0, pady=px(3), wraplength=px(self._wide - 112)),
+                 tk.Label(row, text=title, font=fonts.get(13), background=theme.WINDOW, foreground=ink, anchor="w", justify="left", padx=0, pady=px(3), wraplength=px(first - 12)),
+                 tk.Label(row, text=short, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED, anchor="w", justify="left", padx=0, pady=px(4), wraplength=px(second - 8)),
                  tk.Label(row, text=f"還有 {one.more} 種 ›" if one.more else one.code, font=fonts.get(12), background=theme.WINDOW, foreground=theme.MUTED, padx=0, pady=px(3))]
-        words[0].pack(side="left")
-        words[1].pack(side="left")
-        words[2].pack(side="right", padx=(px(12), px(4)))
+        for at, sticky in enumerate(("nw", "nw", "nw", "ne")):
+            words[at].grid(row=0, column=at, sticky=sticky, padx=(0, px(4)) if at == 3 else 0)
+        for at, wide in ((1, first), (2, second), (3, 72)):
+            row.columnconfigure(at, minsize=px(wide), weight=at == 3)
 
         def paint(shade: str) -> None:
             for part in (row, *words):
@@ -85,7 +94,7 @@ class FinerPanel(tk.Frame):
             return
         one = self._shown[n - 1]
         if one.more:
-            self._path.append((one.code, one.name))
+            self._path.append((one.code, one.english, one.name))
             self._draw()
             self._resized()
         else:

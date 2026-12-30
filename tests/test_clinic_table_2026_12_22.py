@@ -196,6 +196,11 @@ def test_columns_do_not_run_into_each_other_on_a_small_screen(tk_root, scale):
     table.rows[0].show(room_view(LIVE | {"doc_name": "張廖年峰", "light": "128", "waiting": 45, "total": 128,
                                          "completed": 100, "from_cache": True, "saved_at": "2026-12-22T18:32:05"},
                                  {}, NOW, est="~1.1時", hist="43", prev="16:52", retrying=True))
+    tk_root.update_idletasks()
+    entry = table.rows[0].entry
+    doctor = next(i for i in _texts(table, "row0") if table.itemcget(i, "text") == "張廖年峰")
+    assert entry.winfo_x() + entry.winfo_reqwidth() < table.bbox(doctor)[0]                 # 輸入框以前貼到姓名（2026-12-30）
+    assert abs(table._edges[-1] - table.winfo_width()) < 1
     for tag in ("head", "row0"):
         boxes = [table.bbox(i) for i in _texts(table, tag)]
         for n, a in enumerate(boxes):

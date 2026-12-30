@@ -19,7 +19,7 @@ from datetime import date, datetime, time
 from typing import Optional
 
 from ..game_feats import GIFTS
-from . import album, birthmarks, catalog, festivals, furniture, goals, life, nature, nest, quirks, talk, trips
+from . import album, birthmarks, catalog, festivals, furniture, goals, life, nature, nest, quirks, talk, tricks, trips
 from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
@@ -50,6 +50,7 @@ class Pet:
     nature: str = ""                                # 性格（nature.NATURES）
     mark: str = ""                                  # 天生的記號（birthmarks）
     found: dict = field(default_factory=dict)       # 哪些小秘密是哪一天發現的（quirks）
+    tricks: dict = field(default_factory=dict)      # 每一招練了幾次（tricks）
 
     def __post_init__(self) -> None:
         if self.nature not in nature.BY_ID:
@@ -62,7 +63,8 @@ class Pet:
                 "growth": self.growth, "adult_meals": self.adult_meals, "hungry": self.hungry,
                 "outfit": dict(self.outfit), "care": dict(self.care),
                 "laid_on": self.laid_on, "hatched_on": self.hatched_on,
-                "bond": self.bond, "daily": dict(self.daily), "nature": self.nature, "mark": self.mark, "found": dict(self.found)}
+                "bond": self.bond, "daily": dict(self.daily), "nature": self.nature, "mark": self.mark, "found": dict(self.found),
+                "tricks": dict(self.tricks)}
 
 
 @dataclass
@@ -595,7 +597,8 @@ def _int(v, default=0, lo=0, hi=10 ** 9) -> int:
         return default
 
 
-def _pet_from(d) -> Optional[Pet]:
+def _pet_from(d, shared: Optional[dict] = None) -> Optional[Pet]:
+    """`shared`：以前全家共用的招式；還沒有自己那一份的照抄。"""
     if not isinstance(d, dict):
         return None
     try:
@@ -614,6 +617,7 @@ def _pet_from(d) -> Optional[Pet]:
                    hungry=bool(d.get("hungry", False)), outfit=outfit, care=care,
                    laid_on=str(d.get("laid_on") or ""), hatched_on=str(d.get("hatched_on") or ""),
                    bond=_int(d.get("bond")), nature=str(d.get("nature") or ""), mark=str(d.get("mark") or ""), found=quirks.clean(d.get("found")),
+                   tricks=tricks.clean(d["tricks"]) if "tricks" in d else dict(shared or {}) if _int(d.get("stage")) else {},
                    daily={"day": str(_dict(d.get("daily")).get("day") or ""),
                           **{k: _int(_dict(d.get("daily")).get(k)) for k in (*DAILY_KEYS, "liked")}})
     except Exception:  # noqa: BLE001
@@ -637,8 +641,9 @@ def state_from_dict(d, today: date, rng: random.Random) -> PetState:
     st.enabled = bool(d.get("enabled", False))
     st.hidden = bool(d.get("hidden", False))
     st.scale = 4 if _int(d.get("scale"), 3) == 4 else 3
-    pets = [p for p in (_pet_from(x) for x in _list(d.get("pets"))) if p is not None]
-    fam = [p for p in (_pet_from(x) for x in _list(d.get("family"))) if p is not None]
+    shared = tricks.clean(_dict(_dict(d.get("life")).get("play")).get("tricks"))
+    pets = [p for p in (_pet_from(x, shared) for x in _list(d.get("pets"))) if p is not None]
+    fam = [p for p in (_pet_from(x, shared) for x in _list(d.get("family"))) if p is not None]
     st.pets = pets[:catalog.MAX_ON_SCREEN]
     st.family = pets[catalog.MAX_ON_SCREEN:] + fam
     m = _dict(d.get("meals"))

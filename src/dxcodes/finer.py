@@ -18,6 +18,8 @@ _UNSPECIFIED = rule(r"(?<!other and )\bunspecified\b", re.I)
 #: 原來的代碼寫了這些，往下選的時候也要一樣
 _KNOWN = tuple(rule(rf"\b{word}\b", re.I) for word in ("right", "left", "bilateral", "basal cell", "squamous cell", "type 1", "type 2"))
 _CARE = rule(r"之?(?:初期|後續)照護$|之?後遺症$|(?:皮膚)?之其他及未明示惡性腫瘤$")
+_LUMP = rule(r"^Other and unspecified malignant neoplasm of skin\b")
+_VISIT = rule(r",? (?:initial encounter|subsequent encounter|sequela)\b.*$", re.I)
 
 
 class Choice(NamedTuple):
@@ -26,6 +28,7 @@ class Choice(NamedTuple):
     name: str
     more: int
     vague: bool             # 「未明示」的：排在最後
+    english: str
 
 
 class Finer:
@@ -38,6 +41,10 @@ class Finer:
         if not self._names:
             self._names = {code: (english, chinese) for code, english, chinese in self._book.heading_names()}
         return self._names.get(code, ("", ""))
+
+    def english(self, code: str) -> str:
+        """代碼的英文名稱，不含「initial encounter」那一段；沒有這個代碼是空的。"""
+        return _VISIT.sub("", self._book.english[self._book.row[code]]) if code in self._book.row else ""
 
     def start(self, code: str) -> str:
         """從哪一層開始選；這個代碼已經夠細就是空的。"""
@@ -89,7 +96,7 @@ class Finer:
             (english, chinese), code, more = self._heading(key), key, len(some)
             if not chinese:
                 english, chinese = book.english[some[0]], book.chinese[some[0]]
-        return Choice(code, _CARE.sub("", chinese) or chinese, more, bool(_UNSPECIFIED.search(english)))
+        return Choice(code, _CARE.sub("", chinese) or chinese, more, bool(_UNSPECIFIED.search(english)), _VISIT.sub("", _LUMP.sub("Skin", english)) or english)
 
 
 def shorter(names: Sequence[str]) -> tuple[str, list[str]]:
@@ -102,3 +109,13 @@ def shorter(names: Sequence[str]) -> tuple[str, list[str]]:
     if len(same) < 4 or any(not name[len(same):].strip() for name in names):
         return "", list(names)
     return same.rstrip("，,、 之"), [name[len(same):].lstrip("，,、 ") for name in names]
+
+
+def shorter_english(names: Sequence[str]) -> tuple[str, list[str]]:
+    """英文的 `shorter`：只在逗號、of、with 後面切，讀起來才通順；剩下的不能只有一個數字。"""
+    same = os.path.commonprefix(list(names)) if len(names) > 1 else ""
+    while same and (not same.endswith((", ", " of ", " with ", " without ")) or any(len(name) - len(same) < 4 for name in names)):
+        same = same[:-1]
+    if len(same) < 12:
+        return "", list(names)
+    return same.rstrip(", "), [name[len(same):] for name in names]

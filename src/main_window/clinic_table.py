@@ -235,11 +235,16 @@ class ClinicTable(tk.Canvas):
         if width < 50:
             return
         self.delete("all")
-        total, x = sum(weight for _title, weight, _side in COLUMNS), 0.0
+        total = sum(weight for _title, weight, _side in COLUMNS)
+        wide = [width * weight / total for _title, weight, _side in COLUMNS]
+        # 小螢幕：診間的輸入框有固定寬度，那一欄至少要放得下，不然會貼到醫師的姓名；從兩個大數字的欄位借
+        short = max(0.0, max((row.entry.winfo_reqwidth() for row in self.rows), default=0) + f.px(12) - wide[0])
+        wide[0] += short
+        for i in KEYS:
+            wide[i] -= short / len(KEYS)
         self._edges = [0.0]
-        for _title, weight, _side in COLUMNS:
-            x += width * weight / total
-            self._edges.append(x)
+        for each in wide:
+            self._edges.append(self._edges[-1] + each)
         for i, (title, _weight, side) in enumerate(COLUMNS):
             key = i in KEYS
             self._cell(i, self._head / 2, title, 15 if key else 12, theme.INK if key else theme.MUTED, bold=key, side=side, tags="head")

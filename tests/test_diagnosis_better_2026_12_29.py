@@ -87,7 +87,7 @@ CKD = fill.Option("N18.5", "第五期慢性腎臟疾病", "CKD stage 5", None, T
 
 def test_nothing_changes_until_the_suggestion_is_pressed(tk_root: tk.Tk, book: Book) -> None:
     window = _window(tk_root, book, ANEMIA, CKD)
-    assert str(_link(window, "建議改成").cget("text")) == "建議改成 D63.1　慢性腎臟疾病導致的貧血"
+    assert str(_link(window, "建議改成").cget("text")) == "建議改成 D63.1　Anemia in chronic kidney disease　慢性腎臟疾病導致的貧血"
     assert _answer(window) == [("D64.9", True), ("N18.5", True)]
 
 
