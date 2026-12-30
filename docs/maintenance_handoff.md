@@ -581,6 +581,9 @@ $rebuildPython = '.pytest_cache/rebuild-venv/Scripts/python.exe'
 - 代碼與名稱最終都以健保署公布的為準，其他公開資料只補「別種說法」（`synonyms.py` 的 `_named`、`_official`）。
 - 公開同義詞裡對錯代碼的，逐條核對官方索引後寫在 `tools/diagnosis_codes/words/corrections.txt`；重跑 `synonyms.py` 或改了它之後跑 `correct_more.py`。
 - 同一個病的不同寫法（B/L、chr.、右側、後面才寫的「?」、被系統斷行的長句、標題的部位）先由 `same_way.py` 整理成一種；只是提到的（轉別科看、警告、疫苗、「DM diet」）也在那裡判斷。
+- 看起來像病名、其實是平常的字（candidate、RAI 30 mCi、bipolar cautery、量表名稱）加在 `everyday.py`：單獨一個字放 `WORDS`（只擋「猜拼字」，和別的字合起來是病名時照樣認），有上下文的放 `_ROWS`。
+- 細菌（使用者 2026-12-30 定案）：旁邊勾了感染時，MRSA 用 B95.62 勾起來、排在感染後面，其他細菌只列出來；帶菌是 Z22.322，不算感染；沒寫哪裡感染的才是 A49.02（`germs.py`）。
+- 「非」「無」開頭的病名（非節段型白斑、無肌病變皮肌炎）放進 `names.txt` 就不會被當成「沒有」；「非感染性葡萄膜炎」這種說哪一種的，列出來問（`phrases._another_kind`）。
 - 民眾、期刊、病歷常見的句型（「1.濕疹2.香港腳」「-DM」「不是乾癬是濕疹」「dermatitis, contact」）、異體字和「以前、家人、還沒做」的說法在 `wordings.py`；旁邊真的寫了節段、牙位或部位才成立的縮寫（「PIVD L4/5」「#36 PN」「LW forehead」）在 `levels.py`。規則只換成已經認得的寫法，不直接決定代碼。
 - 從文獻與網路整理的 450 個代表寫法在 `tests/data/diagnosis_written_terms.tsv`，長得像、但不是在說病的句子在 `tests/test_diagnosis_wordings_2026_12_29.py`；增加名稱後兩邊都要過，中文只有兩個字的名稱特別容易誤認，加之前先找更長的詞。
 - 整份病歷讀完後，`sure.py` 再看一次：整行就是官方名稱的直接用那個代碼；別處寫明型別、左右的補細；不夠確定的改成只列出（`LIMIT` = 0.5，使用者 2026-12-29 定案；急診和皮膚科不用）。

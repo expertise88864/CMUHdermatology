@@ -84,12 +84,13 @@
 | 公開資料的同義詞、中文說法、縮寫 | 重跑 `tools/diagnosis_codes/synonyms.py` 產生 `packed_more.py`；來源、授權和挑選原則寫在檔案開頭。讀病歷只用可靠的那一部分 |
 | 規則什麼時候編譯、同一份病歷不重複算 | `quick.py` |
 | 公開資料的同義詞對錯代碼 | `tools/diagnosis_codes/words/corrections.txt`，再跑 `correct_more.py` |
-| 從病歷讀診斷 | 流程與字典 `notes.py`；各種寫法先統一 `same_way.py`，句型與異體字 `wordings.py`，脊椎節段、牙位、傷口縮寫 `levels.py`；整份讀完後補細、判斷夠不夠確定 `sure.py`；「沒有」「不確定」「以前有」「家人有」怎麼看 `phrases.py`；日期 `dates.py` |
+| 從病歷讀診斷 | 流程與字典 `notes.py`；平常的字、檢查值、藥名、量表先換掉 `everyday.py`；各種寫法先統一 `same_way.py`，句型與異體字 `wordings.py`，脊椎節段、牙位、傷口縮寫 `levels.py`；整份讀完後補細、判斷夠不夠確定 `sure.py`；「沒有」「不確定」「以前有」「家人有」怎麼看 `phrases.py`；日期 `dates.py` |
 | 其他科整句的寫法（「s/p polypectomy」「trigger finger, Rt 4th」），和同一個縮寫在別科的意思 | `stated.py` |
 | 牙科：牙位、蛀牙的面和深度、牙周、假牙、矯正（牙科病歷才會進來） | `teeth.py` |
 | 開完刀回診、拆線、洗腎、治療結束的癌症要勾哪一個 | `aftercare.py`；第幾次來（第七碼 A／D）`fractures.py` 的 `Story` |
 | 要看別的欄位才知道的：今天打化療、中風滿四週的後遺症、哪一眼、哪一指 | `whole_note.py`（沒勾皮膚科時） |
 | 腫瘤；外科與血液；內科；婦產、兒科、泌尿；眼科、耳鼻喉、牙科；骨科、復健；外傷、急診 | `tumours.py`；`surgical.py`；`inner.py`；`clinics.py`、`clinic_words.py`；`eyeent.py`、`eyeent_names.py`；`bones.py`、`closer.py`；`fractures.py`、`injuries.py`、`emergency.py` |
+| 培養出來的細菌（MRSA 接在感染後面，其他只列出來） | `germs.py` |
 | 病名旁邊寫的種類、嚴重度、緩解 | `kinds.py` |
 | 「建議改成…」「建議加上…」，和官方規定要合併或排前面的代碼 | `better.py`、`partners.py` |
 | 哪一科照主程式的科別認縮寫、哪一科可以先勾 | `department.py`（`OPEN`：通過考題的科別） |

@@ -78,6 +78,8 @@ _OWN_PAST = rule(r"(?P<it>[^\n,，;；。:：.]{2,25}?)的?之?個人(?:病)?史
 # ── 一句話斷成兩行 ──
 #: 這一行還沒說完：逗號、with、r/o…結尾
 _OPEN = rule(r"(?:[,，、(（]|(?<=\s)[/+&]|(?<![\w/])(?:with|without|of|and|or|due to|secondary to|related to|complicated by|in|on|at|over|the|r/o|rule out|s/p|status post|no|not|denied|denies|suspected|suspect|possible|probable|(?:with|and|of|due to)\s+(?:residual\s+)?(?:left|right|bilateral|acute|chronic|mild|moderate|severe)|疑似?|懷疑|否認|沒有|合併))\s*$", re.I)
+#: 「allergy: no」「HTN: denied」「糖尿病：沒有」：已經答完了，不是「no⏎psoriasis」還沒說完
+_ANSWERED = rule(r"[:：]\s*(?:no|not|denied|denies|否認|沒有)\s*$", re.I)
 #: 下一行是接著上一行說的
 _GOES_ON = rule(r"\s*(?:[,，)）]|(?:with|without|and|or|of|due to|secondary to|related to|complicated by|associated with|in remission|over|involving)\s)")
 _QUALIFIER = rule(rf"\s*{_WHERE}(?:[\s,，]+{_WHERE})*[.。]?\s*")
@@ -136,7 +138,7 @@ def _joined(text: str, known: Known, assessed: bool) -> str:
                 if _QUALIFIER.fullmatch(line):                          # 「impacted cerumen⏎R」
                     kept[-1] = f"{last.rstrip(' .。')}, {start}"
                     continue
-                broken = bool(_OPEN.search(last) or _GOES_ON.match(line) or last.count("(") > last.count(")") and line.count(")") > line.count("("))
+                broken = bool(_OPEN.search(last) and not _ANSWERED.search(last) or _GOES_ON.match(line) or last.count("(") > last.count(")") and line.count(")") > line.count("("))
                 if not broken and assessed and _LOWER.match(start) and last[-1:].isalpha() and len(line.split()) < 4 and not re.search(r"\d", line):       # 「SLE with lupus⏎nephritis」：斷在病名中間
                     tail = " ".join(last.split()[-3:])
                     broken = any(a < len(tail) < b for a, b, _entry in known(f"{tail} {start}"))

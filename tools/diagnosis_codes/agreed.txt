@@ -7,7 +7,6 @@ crc: catalog.SHORT=C18.9/C20/C19、general.ALIASES=C18、general.ALIASES=C20
 csu: catalog.ALIASES=L50.1、catalog.ALIASES=L50.8
 developmental delay: names.NAMES=R62.50、general.ALIASES=F88/F89
 dm: notes._IN_NOTES=E11.9、catalog.ALIASES=M33、catalog.ALIASES=E11.9、general.ALIASES=E11
-endometrioma: names.NAMES=N80.109、general.ALIASES=N80.1、general.ALIASES=N80.129、general.MEANS=N80.129
 enuresis: names.NAMES=R32、general.ALIASES=N39.44
 fibrous papule: names.MANY=D23.30/D22.30、general.ALIASES=D22.39、general.MEANS=D22.39
 giant cell tumor of bone: names.NAMES=D48.0、general.ALIASES=D16.9、general.MEANS=D16.9

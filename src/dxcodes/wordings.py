@@ -49,11 +49,12 @@ _DM_TYPE = rule(r"(?<!第)(?<![\d一二])([一二12])型(?=糖尿病)")
 
 # ── 沒有 ──
 _NONE = tuple((rule(pattern, flags), new) for pattern, new, flags in (
-    (r"[ΘøØ⊖](?=\s*[A-Za-z一-鿿]{2})", "no ", 0),
-    (rf"{_START}{_MINUS}\s*(?=[A-Za-z一-鿿]{{2}})", "no ", 0),
+    (r"\bCKD(?=[1-5][ab]?\b)", "CKD ", 0),
+    (r"[ΘøØ⊖](?=[^\S\n]*[A-Za-z一-鿿]{2})", "no ", 0),
+    (rf"{_START}{_MINUS}[^\S\n]*(?=[A-Za-z一-鿿]{{2}})", "no ", 0),
     (r"(?<=\S)\s*\[\s*([-+])\s*\]", r" (\1)", 0),
     (rf"(?<=[A-Za-z一-鿿])\s*[:：]\s*N{_STOP}|(?<=[一-鿿])N{_STOP}", " (-)", 0),
-    (rf"{_START}nil(?=\s+[A-Za-z]{{2}})", "no", re.I),
+    (rf"{_START}nil(?=[^\S\n]+[A-Za-z]{{2}})", "no", re.I),
     (r"\b(?:has|have) been excluded\b", "excluded", re.I), (r"\bcontact (?:history|hx) of\b", "contact with", re.I),
     (r"\bPSA(?![A-Za-z])\s*(?:偏高|升高|過高|高|high\b|elevated\b|↑)", "elevated PSA", 0), (r"\bSBP(?=\s*(?:[:：=<>≥≤~]?\s*\d|偏?[高低]|升高|正常|high\b|low\b|around\b|goal\b|target\b))", "BP", 0), (r"\bAPS(?=\s*score\b)", "pain", re.I),
     (r"\b(?<!acquired )(?<!congenital )absence of\b|\b(?:does|do|did)(?: not|n['’]t) have\b|\bnever had\b", "no", re.I),
@@ -61,6 +62,11 @@ _NONE = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"(?:不太|不大|不怎麼)像|(?:暫時?|目前)?不(?:予)?考慮(?=[A-Za-z一-鿿])", "不像", 0),
     (r"的?(?:可能性?|機率|機會)(?:較|很|偏|非常)?(?:低|不高|不大|小)|不太可能(?=\s*(?:$|[\n,，;；。]))", " unlikely", 0),
 ))
+#: 「DM no」「HTN - denied」「藥物過敏 沒有」自己一行：答的是前面那一項，不是下一行
+_ANSWERED = rule(r"(?m:^)(?P<it>[^\n,，;；:：]{2,40}?)(?:[^\S\n]*[-–=][^\S\n]*|[^\S\n]+)(?:no|nil|denied|denies|否認|沒有|無)[^\S\n]*(?=\n|\Z)", re.I)
+_ASKED_ABOUT = rule(r"(?:^|\s)(?:allerg(?:y|ies)|fever|smoking|alcohol|surgery|trauma|pregnan(?:cy|t)|travel|(?:family|past|drug|medical|travel|contact|operation)\s+(?:history|hx)|FHx?|PHx?)$|(?:過敏史?|發燒|家族史|病史|旅遊史|接觸史|手術史|抽菸|喝酒|懷孕|外傷)$", re.I)
+#: 「DM: no HTN: no psoriasis: yes」寫在同一行
+_NEXT_ASKED = rule(r"(?P<was>[^\n,，;；:：]{2,40})([:：][^\S\n]*(?:no|nil|yes|denied|無|有))[^\S\n]+(?=(?P<it>[^\n,，;；:：]{2,25}?)[^\S\n]*[:：])", re.I)
 _BOX, _CHECKED = "[□☐◻]", "[■☑☒✓✔▣]"
 #: 用括號打的方框：「[ ] eczema [v] psoriasis」。只有空的、或只有打勾的，不算
 _TYPED_EMPTY, _TYPED_FULL = rule(r"\[[ _]?\]|[(（] ?[)）]"), rule(r"\[[vVxX]\]|[(（][vV][)）]")
@@ -186,6 +192,8 @@ def plain(text: str, known: Known) -> str:
         text = _GONE.sub(lambda m: m[0] if _NOT_YET.search(m.string[max(m.start() - 8, 0):m.start()]) else " resolved", text)
     for pattern, new in _NONE:
         text = pattern.sub(new, text)
+    text = _NEXT_ASKED.sub(lambda m: f"{m['was']}{m[2]}; " if all(_ASKED_ABOUT.search(said) or any(end == len(said) for _start, end, _entry in known(said)) for said in (m["was"].rstrip(), m["it"])) else m[0], text)
+    text = _ANSWERED.sub(lambda m: f"{m['it']} (-)" if _ASKED_ABOUT.search(m["it"]) or any(end == len(m["it"]) for _start, end, _entry in known(m["it"])) else m[0], text)
     if "-" in text or "−" in text:
         text = "\n".join(_signs(line, known) for line in text.split("\n"))
     text = _LIMB.sub(lambda m: ("right " if m[1] == "R" else "left ") + ("arm" if m[2] == "U" else "leg"), text)

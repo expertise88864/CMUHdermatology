@@ -54,7 +54,7 @@ _MEANINGS: dict[str, tuple[tuple[str, str], ...]] = {
     "OP": (("", r"\A(?![\s\S]*(?:osteopor|骨鬆|骨質疏鬆|\bDXA\b|\bBMD\b|T-?score|fosamax|alendron|prolia|denosumab|evista|forteo|evenity|aclasta|organi[sz]ing))[\s\S]*(?:\bOP\s*(?:on|at|date|day|note|room|time|scheduled?|next|後|前|日期|\d)|(?:for|pre-?|post-?|s/p|after|before|arrange|schedule[d]?|排)\s*OP\b)"),),
     "PMR": (("", r"\A(?![\s\S]*(?:polymyalg|多肌痛))[\s\S]*(?:(?:consult|refer(?:red)?(?: to)?|轉介?|會診|照會|to)\s*PMR\b|\bPMR\s*(?:consult|OPD|門診|rehab|for rehab))"),),
     "MVP": (("", r"\bMVP\s*[:=]?\s*\d+(?:\.\d+)?\s*cm|\bAFI\b"),),
-    "PSA": (("", r"\A(?![\s\S]*(?:psoria|乾癬|arthr|關節|joint|mab\b|\bMTX\b|enthes|dactyl))[\s\S]*(?:(?:check|arrange|recheck|repeat|pending|free|f/u|F/U|抽|安排|追蹤)\s*PSA\b|\bPSA\s*[:=]?\s*\d)"),),
+    "PSA": (("", r"\A(?![\s\S]*(?:psoria|乾癬|arthr|關節|joint|mab\b|\bMTX\b|enthes|dactyl))[\s\S]*(?:prostate|攝護腺|前列腺|gleason|\bm?(?:HSPC|CRPC)\b|(?:check|arrange|recheck|repeat|pending|free|f/u|F/U|抽|安排|追蹤)\s*PSA\b|\bPSA\s*[:=]?\s*\d)"),),
     "ILI": (("", r"\bILI\s*(?:with |of )?(?:TA\b|triam|kena|\d+\s*(?:mg|mL|cc))|keloid|蟹足腫|intralesional"),),
     "EM": (("", r"\bEM\s*[:=]?\s*\d+(?:\.\d+)?\s*mm"),),
     "EAC": (("", r"\bEACs?\s*[:：]?\s*(?:clean|clear|patent|swell|intact|OK|dry|wet)|\bTM\s*(?:intact|perf)"),), "PAP": (("", r"\bPAP\s*(?:therapy|titrat|complian|use)|\bCPAP\b|\bPSG\b"),),

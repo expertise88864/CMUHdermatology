@@ -1634,3 +1634,37 @@ Z96.5 dental implant status
 Z98.2 s/p VP shunt; s/p V-P shunt; VP shunt in place
 Z98.84 s/p sleeve gastrectomy
 Z99.2 on hemodialysis; on peritoneal dialysis; under H/D; 血液透析中
+L80 非節段型白斑; 非節段性白斑; 非節段型白癜風; 非節段型白斑症
+M33.13 無肌病變皮肌炎; 無肌病變性皮肌炎; 無肌病皮肌炎; 無肌炎性皮肌炎; 無肌炎皮肌炎; 臨床無肌病變皮肌炎; 臨床無肌病性皮肌炎
+L65.9 非瘢痕性脫髮; 非瘢痕性禿髮; 非瘢痕性掉髮; 非疤痕性脫髮; 非疤痕性掉髮
+C44.90 非黑色素瘤皮膚癌; 非黑色素瘤的皮膚癌
+I21.4 非ST段抬高型心肌梗塞; 非ST段抬高心肌梗塞; 非ST上升心肌梗塞; 非ST上升型心肌梗塞; non-ST-segment elevation myocardial infarction; non-ST-segment elevation MI
+N34.1 非淋病性尿道炎; 非淋球菌性尿道炎
+C85.90 非霍奇金淋巴瘤; 非霍奇金氏淋巴瘤; 非霍奇金氏淋巴癌
+K76.6 非肝硬化性門脈高壓
+N61.0 非哺乳期乳腺炎; 非產褥期乳腺炎; 非產後乳腺炎
+N61.1 非產後乳房膿瘍; 非哺乳期乳房膿瘍
+M45.A0 非放射性中軸型脊椎關節炎; 非放射學軸心型脊椎關節炎; 非放射線軸心型脊椎關節炎; 非影像學中軸性脊椎關節炎
+E11.9 非胰島素依賴型糖尿病; 非胰島素依賴性糖尿病
+C67.9 非肌肉侵犯性膀胱癌; 非肌肉侵犯型膀胱癌; 非肌層侵犯性膀胱癌; 非肌層浸潤性膀胱癌
+D35.2 無功能性腦下垂體腺瘤; 無功能性垂體腺瘤; 非功能性腦下垂體腺瘤
+R82.71 無症狀細菌尿; 無症狀性細菌尿; 無症狀菌尿
+R82.81 無菌性膿尿
+E79.0 無症狀性高尿酸血症
+R31.21 無症狀顯微血尿; 無症狀性顯微血尿; 無症狀顯微鏡性血尿
+G40.901 非抽搐性癲癇重積狀態
+F44.5 心因性非癲癇性發作; 心因性非癲癇發作
+K81.9 非結石性膽囊炎; 無結石性膽囊炎
+K30 非潰瘍性消化不良
+F98.0 非器質性遺尿症
+E04.9 非毒性結節性甲狀腺腫; 非毒性甲狀腺腫
+E04.1 非毒性單一結節性甲狀腺腫
+E04.2 非毒性多結節性甲狀腺腫
+I62.1 非外傷性硬腦膜外出血; 非創傷性硬腦膜外出血
+I62.00 非外傷性硬腦膜下出血; 非創傷性硬腦膜下出血
+I60.9 非外傷性蜘蛛網膜下腔出血; 非創傷性蜘蛛網膜下腔出血
+O02.1 無聲流產
+E16.2 非糖尿病低血糖; 非糖尿病性低血糖
+Z22.322 MRSA carrier; MRSA carriage; MRSA carrier state; MRSA nasal carrier; MRSA nasal carriage; carrier of MRSA; MRSA colonization; MRSA nasal colonization; MRSA colonisation; MRSA colonized; colonized with MRSA; MRSA帶原; MRSA帶菌; MRSA帶原者; MRSA移生
+L50.1 非過敏性蕁麻疹; nonallergic urticaria
+L81.6 無色素性母斑; 無色素母斑; 去色素性母斑; 去色素母斑; 脫色素母斑; 無色素痣; 去色素痣; 脫色素痣

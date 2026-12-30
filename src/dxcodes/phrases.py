@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import NamedTuple, Protocol
 
 from . import sites
@@ -85,7 +85,7 @@ _QUESTION = rule(r"\s*(?:(?:on|over|of|at|in)\s+[A-Za-z ]{2,25}|(?:attack|pain|f
 
 # ── 沒有、家人 ──
 _NOT_TO_COMMA = rule(r"\bnon[- ](?=(?:DM|HTN|diabet\w*|hypertensive)\b)|\b(?:no|neither|not|without|w/o|never|neg(?:ative)? for|prevent|avoid|risk of)\b(?!\s+(?:(?:significant|obvious|much|further|real|any|big|good|great|remarkable|marked|apparent|definite|clear|skin|more|adequate|well|particular|major|side|adverse|very|satisfactory|noticeable|so|yet|fully|completely)\s+)?(?:improv|chang|better|respon|effect|control))"
-                           r"|無(?!菌|法|名)|沒有|未達|並未|未曾|\bunlikely\b|\bless likely\b|\brather than\b|\binstead of\b|\bfree (?:of|from)\b|不像|並非|不是|未見|不支持|不符合?(?!條件)|(?<!尚)(?:未|無法|沒有?)(?:獲得?)?(?:證實|確認|驗出|發現|看到)(?![前後])|非(?!典型|結核|常|特異|何)"
+                           r"|無(?!菌|法|名|聲流產|色素(?:性|痣|母斑)|症狀|排卵|痛(?:性|的|血|潰|腫|硬|小|結)|功能性|併發症[之的]|抽搐性?癲癇|黑色素(?:性|細胞性))|沒有|未達|並未|未曾|\bunlikely\b|\bless likely\b|\brather than\b|\binstead of\b|\bfree (?:of|from)\b|不像|並非|不是|未見|不支持|不符合?(?!條件)|(?<!尚)(?:未|無法|沒有?)(?:獲得?)?(?:證實|確認|驗出|發現|看到)(?![前後])|非(?!典型|結核|常|特[異定]|何|洲|法|ST|對稱|類固醇|優勢|慣用|肌肉侵犯|肌層)"
                            r"|\bfail(?:s|ed|ure)? to (?:confirm|show|reveal|prove|demonstrate|support|identify)\b|\b(?:inconsistent|incompatible) with\b|\bagainst (?:the )?(?:diagnosis|dx) of\b|\bargu\w+ against\b", re.I)
 _NOT_TO_END = rule(r"\b(?:den(?:y|ies|ied)|ruled out|fam(?:il(?:y|ial))?\.?\s*(?:history|hist|hx|h/o|h)|f/?hx?)\b|\b(?:(?:grand)?(?:mother|father)|grand(?:ma|pa)|brother|sister|parents?|son|daughter|wife|husband|spouse|aunt|uncle|"
                          r"cousin|room-?mate|colleague|classmate|co-?worker|friend|caregiver|partner|boyfriend|girlfriend|neighbou?r|bro|sis|mom|mum|dad|cat|dog|pets?|kitten|puppy)(?:'s\b|\s*[:(]|\s+(?:has|had|have|with|also|got|died|passed|suffer\w*|(?:(?:is|was) )?diagnosed)\b)"
@@ -356,10 +356,36 @@ def refused(clause: str, terms: Sequence[Term], this_year: int) -> dict[int, str
     return states
 
 
+#: 「非感染性葡萄膜炎」「非結石性膽囊炎」：說的是哪一種，病還是有
+_ANOTHER_KIND = rule(r"非[一-鿿]{1,12}?(?:[性型期症]|引起|導致|所致|相關)[之的]?")
+
+
+def _another_kind(c: _Clause, sign: re.Match[str], states: dict[int, str]) -> bool:
+    """「非」說的是病名前面的那幾個字：病列出來問，那幾個字裡的病（結石）不算。病名緊接在「非」後面的（非紅斑性狼瘡）是沒有。"""
+    stop = next((at for at in (m.end() for m in _kinds_from(c.text, sign.start())) if any(start in (at - 1, at) for start, _end, _entry in c.terms)), 0)        # 「性葡萄膜炎」：病名有時從「性」算起
+    if not stop or any(start == sign.end() and end >= stop for start, end, _entry in c.terms):
+        return False
+    for n, (start, end, _entry) in enumerate(c.terms):
+        if sign.start() <= start and end <= stop:
+            states.setdefault(n, SKIP)
+        elif start in (stop - 1, stop):
+            states.setdefault(n, DOUBTFUL)
+    return True
+
+
+def _kinds_from(text: str, at: int) -> Iterable[re.Match[str]]:
+    """從這個「非」開始，每一種可能的斷法（「非化膿性」「非化膿性乳腺炎症」）。"""
+    for end in range(at + 3, min(at + 18, len(text)) + 1):
+        if m := _ANOTHER_KIND.fullmatch(text, at, end):
+            yield m
+
+
 def _said_no(c: _Clause, states: dict[int, str]) -> None:
     """no、沒有：到逗號為止；「no DM, HBV/HCV」逗號後面還是同一串時一起算。"""
     signs, lists = [sign for sign in _NOT_TO_COMMA.finditer(c.text) if not c.within(sign)], []
     for sign in signs:
+        if sign[0] == "非" and _another_kind(c, sign, states):
+            continue
         state = SKIP if _ONLY_AVOID.match(sign[0]) else DENIED
         limit = c.but(sign.end())
         stop = c.next_mark(sign.end(), _COMMAS, limit)
