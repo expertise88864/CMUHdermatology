@@ -552,11 +552,11 @@ _KINDS: tuple[_Kind, ...] = (
     _kind(r"(?:HBV|HCV|hepatitis [BC])(?: infection)?|[BC]型肝炎|[BC]肝", {"chronic_": r"chronic|慢性", "acute": r"acute|急性", "virus": r"HBV|HCV|hepatitis [BC]|[BC](?=型?肝)"}, _hepatitis),
     # 感染
     _kind(r"syphilis|梅毒", {"second_": r"secondary|二期"}, lambda q: ("A51.39",) if "second" in q else ()),
-    _kind(r"(?<!para)(?:influenza|flu)(?:(?: type)? [AB])?(?: infection)?|[AB]型流感|流感(?:重症)?", {"letter": r"(?:influenza|flu)(?: type)? [AB]|(?:type )?[AB](?![A-Za-z])型?", "lung": r"(?:viral )?pneumonia|肺炎"}, _influenza),
+    _kind(r"(?<!para)(?:influenza|flu)(?:(?: type)? [AB])?(?: infection)?|[AB]型流感|(?<!血)流感(?:重症)?", {"letter": r"(?:influenza|flu)(?: type)? [AB]|(?:type )?[AB](?![A-Za-z])型?", "lung": r"(?:viral )?pneumonia|肺炎"}, _influenza),
     _kind(r"(?:severe )?sepsis|septic shock|septic[ae]mia|敗血(?:症|性休克)", {**_GERM_WORDS, "candida": r"candida\w*", "shock": r"septic shock|(?<!no )shock|敗血性休克|休克", "sev": r"severe(?= sepsis)"}, _sepsis),
     _kind(r"endocarditis|心內膜炎", _GERM_WORDS, lambda q: ("I33.0", *(cause for label, _said, cause, *_codes in _GERMS if label in q)) if q.keys() - {"with"} else ()),
-    _kind(r"candid[ae]mia|念珠菌(?:敗血症|菌血症)", {}, _always("B37.7")),
-    _kind(r"bacter(?:a)?emia|BSI|菌血症", _GERM_WORDS, _bacteremia),
+    _kind(r"candid[ae]mia|念珠菌(?:敗血症|菌?血症)", {}, _always("B37.7")),
+    _kind(r"bacter(?:a)?emia|BSI|(?<!念珠)菌血症|血流(?:道)?感染", _GERM_WORDS, _bacteremia),
     _kind(r"septic arthritis|pyogenic arthritis|化膿性關節炎|敗血性關節炎", {**_GERM_WORDS, "shoulder": r"shoulder|肩", "elbow": r"elbow|肘", "wrist": r"wrist|腕", "hand": r"hand|finger|手", "hip": r"hip|髖", "knee": r"knee|膝", "ankle": r"ankle|foot|踝|足", "side": _SIDE}, _joint),
     _kind(r"(?:vertebral|spinal|spine|[LTC]-?spine|lumbar|thoracic|cervical) osteomyelitis|(?:pyogenic |infectious |septic )?(?:spondylodis[ck]itis|dis[ck]itis|spondylitis(?=[^,]{0,12}(?:MSSA|MRSA)))|脊椎骨髓炎", {
         **_GERM_WORDS, "disc": r"dis[ck]itis|spondylodis[ck]itis", "level": r"[CTLS]\d{1,2}(?:\s*[-/]\s*[CTLS]?\d{1,2})*(?: levels?)?|lumbar|thoracic|cervical|[腰胸頸]椎"}, _backbone),

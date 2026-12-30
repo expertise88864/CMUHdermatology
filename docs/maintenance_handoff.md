@@ -522,6 +522,7 @@ HIS 基線、會診顯示與 maintain 降量是使用者後續另行指定的修
 | 總覽的科別與各科名單 | 目前顯示的名單仍是 `settings/doctors.json`；`settings/doctor_lists.json` 記選了哪一科，以及其他科改過的名單。內建名單在 `src/cmuh_common/doctor_directory_data.py`，由 `tools/doctor_directory/` 產生（更新方式見 `build.py` 開頭），不要手改。每月 1 號由使用者電腦的 Windows 工作排程器執行 `monthly.ps1` 下載門診表（院方網站不讓 AI 的程式讀取），之後 Claude 排程只讀下載好的檔案來更新；和上次一樣就不發佈，一次少太多會停下來。診間不存，隨人數即時查。 |
 | 我是哪一位 | 設定→醫師名單；存在 `settings/doctor_lists.json` 的 `mine`。總覽在這位醫師的名字下面畫一條線（`calendar_view._draw_row`），被收進「還有 N 位」時改成優先露出來；預設「不標」 |
 | 診斷碼快查的常用、釘選與縮寫科別 | `settings/diagnosis_codes.json`，只有代碼、次數、日期與科別；刪掉只會回到預設的常用清單和科別。只有快查會寫這個檔，主程式只讀。官方代碼的更新方式見 `tools/diagnosis_codes/build.py` 開頭。 |
+| F6 先勾好的診斷碼，醫師留下或取消幾次 | `settings/diagnosis_kept.json`，只有代碼和兩個次數；不上傳，也不影響勾選。在「設定 → 系統檢查」看（`src/main_window/diagnosis_kept.py`）；刪掉就重新計算 |
 | 可重建快取 | `.deps_cache`（各程式的「套件已核對過」紀錄，見 `src/cmuh_common/deps_record.py`；刪掉只會讓下次啟動重新核對）、Python bytecode 可重新建立；不是寄送／打卡去重紀錄。抑制旗標與鎖檔不是業務去重解鎖工具，不以刪檔作為恢復手段。 |
 
 新增整合回歸用同步 checkpoint 終止自建程序，透過新程序的真啟動器／resolver／復原及讀取端驗證四類情境：更新提交中斷、設定多檔交易中斷、程式回退保留較新狀態、真檔案鎖定後重試。省略更新 journal 或設定復原的負向案例會違反一致性斷言。回退比較配套程式雜湊，保留合成狀態全部位元組、真 SQLite 已寄／unknown 去重及 JSONL 鏈；打卡 pending、排班定案的測試資料只證明未被覆蓋，其業務語意沿用現有狀態機回歸。非寫入例外用替代入口驗證，不執行真正排班／HIS／寄信／打卡。這不是斷電、磁碟損壞或院內驗收。
@@ -582,6 +583,8 @@ $rebuildPython = '.pytest_cache/rebuild-venv/Scripts/python.exe'
 - 公開同義詞裡對錯代碼的，逐條核對官方索引後寫在 `tools/diagnosis_codes/words/corrections.txt`；重跑 `synonyms.py` 或改了它之後跑 `correct_more.py`。
 - 同一個病的不同寫法（B/L、chr.、右側、後面才寫的「?」、被系統斷行的長句、標題的部位）先由 `same_way.py` 整理成一種；只是提到的（轉別科看、警告、疫苗、「DM diet」）也在那裡判斷。
 - 看起來像病名、其實是平常的字（candidate、RAI 30 mCi、bipolar cautery、量表名稱）加在 `everyday.py`：單獨一個字放 `WORDS`（只擋「猜拼字」，和別的字合起來是病名時照樣認），有上下文的放 `_ROWS`。
+- 使用者 2026-12-30 定案的判讀規則：「清潔劑皮膚炎」這種一般病名緊接在看不懂的字後面 → 只列出（`fronts.py`，無害的字加在那裡）；英文打錯一個字母、只看懂一半（heta stroke）→ 只列出（`notes._misspelt_part`）；未滿 1 歲用嬰兒的代碼、男女分開的代碼照病史寫的性別、官方不並列的只先勾一個（`by_book.py`，要加新的一組就加在 `_ONE_OF_TWO`）；只有懷疑的診斷時，把病史說的症狀列出來、不先勾（`emergency.heard`）；「PH:」那一行裡會好的病，這次另有診斷時只列出（`by_book.long_over`）。
+- 各科寫法的病名都在 `tools/diagnosis_codes/words/names.txt`（先勾）與 `names_many.txt`（只列出）；改完跑 `pack_words.py` 和 `check.py`。
 - 細菌（使用者 2026-12-30 定案）：旁邊勾了感染時，MRSA 用 B95.62 勾起來、排在感染後面，其他細菌只列出來；帶菌是 Z22.322，不算感染；沒寫哪裡感染的才是 A49.02（`germs.py`）。
 - 「非」「無」開頭的病名（非節段型白斑、無肌病變皮肌炎）放進 `names.txt` 就不會被當成「沒有」；「非感染性葡萄膜炎」這種說哪一種的，列出來問（`phrases._another_kind`）。
 - 民眾、期刊、病歷常見的句型（「1.濕疹2.香港腳」「-DM」「不是乾癬是濕疹」「dermatitis, contact」）、異體字和「以前、家人、還沒做」的說法在 `wordings.py`；旁邊真的寫了節段、牙位或部位才成立的縮寫（「PIVD L4/5」「#36 PN」「LW forehead」）在 `levels.py`。規則只換成已經認得的寫法，不直接決定代碼。

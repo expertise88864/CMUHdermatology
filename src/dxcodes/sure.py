@@ -114,6 +114,8 @@ def lines(plan: str) -> list[Line]:
 WEIGHTS: dict[str, float] = {"R": -0.49, "Z": -0.13, "abbr": 0.17, "at_diag": -0.47, "at_hist": 0.23, "at_none": -0.6, "at_order": 0.41, "at_sign": 0.26, "better": 1.04, "dm": 0.49, "first_line": -0.37, "future_before": 0.92, "future_seg": -0.11, "head": -0.12, "inj": 0.4, "injA_follow": 0.97, "injD": -0.28, "inside": -0.12, "many": 0.24, "mid": 0.74, "n": 0.27, "neo": -0.16, "neo_past": 0.32, "other_spec": 1.04, "paren": 0.69, "past_near": 0.54, "rest": 0.89, "rest_vague": 0.25, "same3": 0.14, "same_seg": 0.13, "short_cn": 0.89, "sib_words": 1.2, "spread": -0.47, "uns_side": 0.98, "vague": 1.91}
 BASE = -3.61
 LIMIT = 0.5
+#: 「SLE, no major organ involvement」：說明不是比較重的那一種，不是不確定
+_NO_SPREAD = rule(r"[,，]?\s*\b(?:no|without|w/o)\s+(?:major |other |internal )*organ involvement\b", re.I)
 
 
 class Sure:
@@ -281,6 +283,7 @@ class Sure:
         return False
 
     def __call__(self, reading: Reading, fields: Sequence[str], ticked: Sequence[str], whole: str, alone: Callable[[str], Reading]) -> Reading:
+        fields = [_NO_SPREAD.sub("", field) for field in fields]
         plan = lines(fields[2])
         exact = set[str]()
         if better.DIRECT:

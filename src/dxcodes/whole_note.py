@@ -28,8 +28,16 @@ _KINDS = tuple((code, rule(rf"(?<![A-Za-z])(?:{drugs})(?![A-Za-z])(?!\s*(?:[x×]
 _TODAY = rule(_NOW, re.I)
 #: 「C5」「#4」「第 10 次」：第幾次療程
 _CYCLE = rule(r"\bC\d{1,2}(?:D\d{1,2})?\b|#\s?\d{1,2}\b|\bcycle\s*\d|第\s*\d{1,2}\s*次", re.I)
-_NOT_GIVEN = rule(r"\b(?:plan\w*|arrang\w*|consider\w*|discuss\w*|prepar\w*|refer\w*|evaluat\w*|before|refus\w*|suggest\w*|after|finished|completed|hold|held|postpone\w*|off|stop\w*|delay\w*|next|lab|blood test|port-?A?)\b|\bs/p\b|安排|考慮|建議|討論|準備|拒絕|評估|結束|完成|暫停|延後|停|下次|抽血", re.I)
+_NOT_GIVEN = rule(r"\b(?:plan\w*|arrang\w*|consider\w*|discuss\w*|prepar\w*|refer\w*|evaluat\w*|before|refus\w*|suggest\w*|after|finished|completed|hold|held|postpone\w*|off|stop\w*|delay\w*|next|lab|blood test|(?<!via )port-?A?)\b|\bs/p\b|安排|考慮|建議|討論|準備|拒絕|評估|結束|完成|暫停|延後|停|下次|抽血", re.I)
+_STOPPED = rule(r"\s*(?:but |so |we )?(?:hold|held|postpone|delay|refus|暫停|延後|拒絕|先不|不打|停)", re.I)
 _CANCER = rule(r"C(?!44)")
+
+
+def _put_off(line: str) -> bool:
+    """還沒打、不打了。「weekly PF #4 today, NG 討論」：討論的是別的事。"""
+    pieces = re.split(r"[,，]", line)
+    drugs = [piece for piece in pieces if _TODAY.search(piece) and any(drug.search(piece) for _code, drug in _KINDS)]
+    return any(_NOT_GIVEN.search(piece) for piece in drugs) or any(_STOPPED.match(piece) for piece in pieces) if drugs else bool(_NOT_GIVEN.search(line))
 
 
 def _treatment(visit: clinics.Visit) -> None:
@@ -37,7 +45,7 @@ def _treatment(visit: clinics.Visit) -> None:
     if not any(_CANCER.match(one.code) for one in visit.ticked()):
         return
     lines = [part for line in (*visit.history, *visit.plan) for part in re.split(r"[;；。]", line)]
-    given = [line for line in lines if _TODAY.search(line) and not _NOT_GIVEN.search(line)]
+    given = [line for line in lines if _TODAY.search(line) and not _put_off(line)]
     for code, drug in _KINDS:
         said = next((m for line in given if _CYCLE.search(line) or re.search(rf"{drug.pattern}[^,，]{{0,30}}{_NOW}|{_NOW}[^,，]{{0,30}}{drug.pattern}", line, re.I) for m in drug.finditer(line)), None)
         if said:

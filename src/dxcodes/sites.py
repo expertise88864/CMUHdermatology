@@ -113,7 +113,8 @@ _CHINESE = {
     "眼周": "eyelid", "眼角": "eyelid", "眼尾": "eyelid", "後腦勺": "scalp", "枕部": "scalp", "虎口": "hand", "手心": "hand", "小指": "finger", "指縫": "finger", "膕窩": "knee", "膝窩": "knee", "胯下": "groin",
     "足小指": "toe", "足心": "foot", "趾縫": "toe", "足趾": "toe", "趾": "toe", "足跟": "foot", "足底": "foot", "足背": "foot", "足掌": "foot", "腿": "thigh knee lowerleg", "下肢": _LEG,
 }
-_WORD = rule("(右|左|雙)?(" + "|".join(sorted(_CHINESE, key=len, reverse=True)) + ")(?:部|子)?")
+CHINESE = tuple(sorted(_CHINESE, key=len, reverse=True))
+_WORD = rule("(右|左|雙)?(" + "|".join(CHINESE) + ")(?:部|子)?")
 
 
 def _mask(match: re.Match[str]) -> int:

@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from .quick import change, rule
 
 WORDS = frozenset(
@@ -52,6 +54,62 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"\bCKD\s*,?\s*(?:stage\s*|st\.?\s*|G)?(?:5|V)(?=[\s,，/(]*(?:(?:on|under|with|s/p)\s+)?(?:regular\s+|maintenance\s+|chronic\s+)?(?:H/?D|PD|CAPD|APD|CCPD|hemodialysis|dialysis|洗腎|透析)(?![A-Za-z]))", "ESRD", 2),      # 要長期透析的第五期是 N18.6
     (r"\bsusp\.(?=\s*[A-Za-z一-鿿])", "suspect", 2),
     (r"非肝硬化(?=門脈)", "非肝硬化性", 0),
+    # 希臘字母、度數、中間有連字號的人名、寫抗體的皮肌炎
+    (r"[βΒ]-?\s?(?=thal)", "beta ", 0), (r"[αΑ]-?\s?(?=thal)", "alpha ", 0), (r"[βΒ]型?(?=(?:重度|重型|輕型|輕度)?(?:海洋性|地中海))", "乙型", 0), (r"[αΑ]型?(?=(?:重度|重型|輕型|輕度)?(?:海洋性|地中海))", "甲型", 0),
+    (r"(?<![\d.])1\s?°\s*(?=(?:AV|A-V|atrioventricular)\b)", "1st degree ", 0), (r"(?<![\d.])2\s?°\s*(?=(?:AV|A-V|atrioventricular)\b)", "2nd degree ", 0), (r"(?<![\d.])3\s?°\s*(?=(?:AV|A-V|atrioventricular)\b)", "3rd degree ", 0),
+    (r"(史[蒂帝]文[斯生]氏?|史蒂芬斯?|吉蘭|格林|沃爾?夫|斯特奇|[巴帕]金森|亨諾|福克斯)[-‐‑–‧·](?=[一-鿿])", r"\1", 0),
+    (r"\b(?:anti-?\s?)?MDA-?\s?5(?:\s?\(\+\)|\s?\+|[- ](?:positive|associated|related))?\s+(?:CA?DM|DM)\b", "dermatomyositis", 0),
+    (r"\bRF\s?(?:\(\+\)|\+|[- ]?positive)[,\s]+(?=(?:RA|rheumatoid arthritis)\b)", "seropositive ", 0), (r"\bsequelae? (?:of|from|after) (?:an? |old )*(?:cerebral|brain|ischemic) infarct(?:ion)?s?\b", "sequelae of stroke", 2),
+    # 一整串才是一個病名：HELLP、MELAS、PFAPA
+    (r"\bha?emolysis,? elevated liver enzymes,?(?: and)? low platelets?(?: count)?(?: syndrome)?(?:\s*[(（]HELLP[)）])?", "HELLP syndrome", 2),
+    (r"\bmitochondrial (?:myopathy, |encephalomyopathy, |encephalopathy, )+(?:lactic acidosis,?(?: and)? stroke-?like episodes)(?:\s*[(（]MELAS[)）])?|粒線體腦肌病變[、,，]?乳酸中毒[與及、和]類中風(?:發作)?症候群", "MELAS", 2),
+    (r"\bperiodic fever,? aphthous stomatitis,? pharyngitis,?(?: and)? (?:cervical )?adenitis(?: syndrome)?(?:\s*[(（]PFAPA[)）])?", "PFAPA syndrome", 2),
+    (r"\bcontact dermatitis((?: (?:due )?to [a-z][a-z -]{2,30})?), (allergic|irritant)(?=\s*(?:$|[\n,;.(]))", r"\2 contact dermatitis\1", 2), (r"\bdruginduced\b", "drug-induced", 2),
+    (r"\bC/S\s*(?=[:：])", "culture", 0),
+    (r"\bcutaneous (?:SCC|squamous cell carcinoma)s? of (?:the )?head and neck\b", "cutaneous SCC", 2),
+    # 「previous dx: herpes zoster」：以前的診斷，不是這一次的
+    (r"\b(?:previous|prior|past|former|old)\s+(?:dx|diagnos[ie]s)\s*[:：]\s*", "history of ", 2), (r"(?:以前|先前|之前|過去)的?診斷\s*[:：]\s*", "history of ", 0),
+    # 同樣的縮寫、同樣的字，在這裡不是那個病
+    (r"\b[Aa]ges(?=\s*:?\s*\d)", "aged", 0), (r"\bchondroitin\b", "supplement", 2), (r"\bIDC(?=,\s*(?:HD|PD|CAPD|Foley)\b)", "foley", 0),
+    (r"\bPAC(?=\s*\d+(?:\.\d+)?\s*(?:$|[,;\n]))", "aldosterone", 8), (r"\bHF(?=[ -]?(?:dialy[sz]er|HD\b)|\s*[:：]\s*high)", "high flux", 0),
+    (r"(?:腎臟?|肝臟?|心臟|肺臟?|骨髓|器官)移植(?:等候|等待|候補)(?:名單|中|者)?", "等候名單", 0), (r"\bMN(?=\s*\d+\s*(?:am|pm)\b|\s*NPO)", "midnight", 2), (r"\bSAT(?=[,/、\s]+(?:VAT|area)\b)", "fat", 0),
+    (r"\bbladder irrigation\b", "washout", 2), (r"\bTB(?=\s*[:：]\s*(?:QFT|IGRA|T-?SPOT))", "test", 0), (r"(?:僵直性脊椎炎|痛風|失智症|阿茲海默症|乳癌|卵巢癌)(?:的)?基因(?!突變)", "基因", 0), (r"(?:補血|貧血)針", "針劑", 0),
+    (r"\bBNC(?=\s*(?:remov\w*|change|revision|拔))", "catheter", 0), (r"\bIL-?\s?\d+R?\s?-?\s?RA\b", "receptor drug", 0), (r"\b((?:Fi|Sp|Sa)O2[^\n,;]{0,12}?)\bRA\b", r"\1room air", 0),
+    (r"\bMPA(?=\s*\((?:Provera|[Ff]arlutal))|(?<=\bon )MPA\b", "drug", 0), (r"\bGN(?=\s*(?:bacter\w*|rods?|bacilli|coverage|sepsis|infection|cocci|diplococci|菌)\b)", "gram-negative", 0),
+    (r"\bGBM(?=\s*(?:thick\w*|thin\w*|\d+\s*nm|deposit\w*|splitting|duplication))", "basement membrane", 0), (r"\bCLE(?=\s*(?:C\d|M\d|<|\())|(?<=PES: )CLE\b", "columnar esophagus", 0),
+    (r"\bDM(?=[,\s(]*(?:anti-?\s?)?(?:MDA-?\s?5|Jo-?\s?1|Mi-?\s?2|TIF-?1\w*|NXP-?\s?2|SAE|PL-?\s?(?:7|12)|ARS)\s*(?:\(\+\)|\+|pos))|(?<=\bPM or )DM\b", "dermatomyositis", 0), (r"\bPM(?= or dermatomyositis)", "polymyositis", 0),
+    (r"\bPV(?=\s*(?:flow|patent|patency|diameter|velocity|invasion|thromb\w*)\b)", "portal vein", 2), (r"\bAVN(?=\s*(?:block\w*|ablat\w*|re-?entr\w*)\b)", "AV node", 0), (r"\bCTs(?=\s*(?:reviewed|showed|scan))", "scans", 0),
+    (r"雙胞胎(?=(?:姊姊|姐姐|妹妹|哥哥|弟弟|兄弟|姊妹|手足)(?!輸血))", "", 0), (r"\b(?:MCDA|DCDA|MCMA|DD|MD) twins?(?=[^\n,;]{0,12}\b(?:years? old|y/o))", "", 0), (r"停經後(?=骨質疏鬆)", "", 0), (r"(?<!男)(?<!女)性發育遲緩", "青春期發育遲緩", 0),
+    (r"\b(?:vaginal )?(?:bleeding|spotting) after menopause\b", "postmenopausal bleeding", 2), (r"([一-鿿]{2,10}[病症炎癌瘤])病史(?=[，,、 ]*(?:目前|現在|現)(?:已?無|沒有))", r"history of \1", 0),
+    # 病人要注意什麼、什麼情形要回來：不是現在有的
+    (r"\b(?:back to|return to|come back to|visit|go to|RTC|return|come back)\s*(?:the\s+)?(?:ER|ED|OPD|clinic|hospital)?\s*(?:early|earlier|soon|immediately|at once)?\s*if\b[^\n.。;；]*", " ", 2),
+    (r"[^\n.。;；，,]{2,50}\bif any\b[^\n.。;；]*", " ", 2), (r"(?:教導|衛教|指導)[^\n,，;；。、]{0,14}(?:處理|預防|注意事項|照護|照顧|辨識)", "衛教", 0),
+    # 前一胎的事、前面寫過的事：不是這一次的
+    (r"前一?胎(?![^\n,，;；。]{0,4}(?:剖腹|C/?S))[^\n,，;；。]{1,14}", "前一胎", 0), (r"[^\n,，;；。.]{3,40}\b(?:in|during|with) (?:the |her )?(?:previous|prior|last) pregnancy\b", "earlier pregnancy", 2),
+    (r"(?m)^(\s*(?:(?:\d+[.)]|Imp:|Dx:|A:)\s*)?)([^\n,，;；]{3,40}), (?:history of|hx of|by history)[ \t]*$", r"\1history of \2", 2),
+    # 換一種寫法，意思一樣
+    (r"次發性(?=[一-鿿])", "續發性", 0), (r"\blupus with nephritis\b", "lupus nephritis", 2), (r"\b((?:dc|lc)?SSc|systemic sclerosis|scleroderma) with (?:ILD|interstitial lung disease)\b", "systemic sclerosis with lung involvement", 2),
+    (r"\b(?:SjS|SS|Sj[oö]gren(?:'?s)?(?: syndrome)?) with (?:ILD|interstitial lung disease)\b", "Sjogren syndrome with lung involvement", 2),
+    (r"\b(?:DM|T2DM) with periodontitis\b", "diabetic periodontitis", 2), (r"\b(?:DM|T2DM) with (?:third|3rd) nerve palsy\b", "diabetic third nerve palsy", 2), (r"糖尿病自律神經病變", "diabetic autonomic neuropathy", 0),
+    (r"\b(?:DM|T2DM) with (?:ED|erectile dysfunction)\b", "diabetic erectile dysfunction", 0), (r"\bC3\s?GN\b", "C3 glomerulonephritis", 0), (r"(?<=esophagus with )LGD\b", "low grade dysplasia", 2),
+    (r"\bAML[,，]?\s*(?:\(\s*)?(?:FAB\s*)?M3\b\)?", "APL", 0), (r"\bdel\s?\(5q\)\s*MDS\b|\bMDS\s*(?:with |[,(]\s*)(?:isolated\s+)?del\s?\(5q\)\)?", "5q minus syndrome", 0),
+    (r"\b((?:right|left|bil\.?|bilateral|Rt\.?|Lt\.?|R't|L't|R|L)\s+)?(MCA|ICA|ACA|PCA|basilar artery|vertebral artery|VA|BA) (?:stenosis|occlusion|severe stenosis) with (?:acute |recent )?infarct(?:ion|s)?\b", r"\1\2 infarction", 2),
+    (r"\bacute infarct(?:ion)? due to ((?:right|left|Rt\.?|Lt\.?|R't|L't|R|L)\s+)?(MCA|ICA|ACA|PCA|basilar artery|vertebral artery) (?:stenosis|occlusion)\b", r"\1\2 infarction", 2),
+    (r"([左右]側?)?(?:大腦中動脈|中大腦動脈)(?:嚴重)?(?:狹窄|阻塞)[併合及與]+(?:急性)?腦?梗塞", lambda m: f"{ {'左': 'left ', '右': 'right '}.get((m[1] or ' ')[0], '')}MCA infarction", 0),
+    (r"([左右]側?)?內頸動脈(?:嚴重)?(?:狹窄|阻塞)[併合及與]+(?:急性)?腦?梗塞", lambda m: f"{ {'左': 'left ', '右': 'right '}.get((m[1] or ' ')[0], '')}ICA infarction", 0),
+    (r"\bs/p (?:KT|kidney transplant(?:ation)?|renal transplant(?:ation)?)[,，]?\s*(?:with )?(?:ABMR|TCMR|(?:acute |chronic |cellular |antibody[- ]mediated )*rejection)\b|\b(?:kidney|renal) transplant(?:ation)?[,，]\s*(?:with )?(?:acute |chronic |cellular |antibody[- ]mediated )*rejection\b", "kidney transplant rejection", 2),
+    # 台灣的精神科照手冊寫的順序
+    (r"目前為?(躁|鬱|輕躁)症發作", lambda m: f"current episode {'manic' if m[1] == '躁' else 'hypomanic' if m[1] == '輕躁' else 'depressed'}", 0), (r"(?:[，,、]\s*)?(?:併有|伴有|伴隨|合併)精神病性?特徵", "，有精神病症狀", 0), (r"(?<=severe )with psychotic features\b", "with psychotic symptoms", 2),
+    (r"\bbipolar (?:I )?disorder[,，] (manic|depressive|depressed|hypomanic) (?:phase|episode)\b", lambda m: f"bipolar disorder, current episode {'depressed' if m[1].lower()[0] == 'd' else m[1].lower()}", 2),
+    (r"躁鬱症[，,、 ]*(躁|鬱|輕躁)期", lambda m: f"bipolar disorder, current episode {'manic' if m[1] == '躁' else 'hypomanic' if m[1] == '輕躁' else 'depressed'}", 0), (r"大轉子(?=壓瘡|褥瘡|壓力性損傷)", "髖部", 0), (r"\bdeep dermal burn", "2nd degree burn", 2),
+    (r"\btype\s?([12])\s?(?=diabet|DM\b)", r"type \1 ", 2), (r"(?<=[膝肩肘髖踝腕])關節(?=疼痛|僵硬|積水)", "", 0),
+    (r"適應障礙症?[，,]?(?:伴隨|伴有|合併)混合焦慮[及與和]憂鬱情緒", "adjustment disorder with mixed anxiety and depressed mood", 0), (r"(?<=adjustment disorder with mixed )anxious and depressed mood", "anxiety and depressed mood", 2),
+    (r"[,，]?\s*\b(?:no|without|w/o)\s+(?:major |other |internal )*organ involvement\b", "", 2),
+    (r"\babsent breast[,，]?\s*\(?(left|right|bilateral)\)?", r"acquired absence of \1 breast", 2), (r"\b(?:neonatal |newborn )?jaundice[,，]?\s*(?:(?:due|related) to )?breast[- ]?milk(?: related)?\b", "breast milk jaundice", 2),
+    (r"\bpost-?partum routine (?:check(?:-?\s?up)?|visit|exam(?:ination)?|f/u|follow-?up)\b", "routine postpartum follow-up", 2), (r"\bsedative[-/ ](?:or )?hypnotics?\s*(?:[(（][A-Za-z ,/]{3,30}[)）]\s*)?(?=dependence)", "sedative ", 2),
+    (r"\b(?:GGO|ground[- ]?glass) nodule\b(?!s)", "GGN", 2), (r"[,，]\s*(?:conscious(?:ness)?|consciousness level)\s+(?:has |was |is )?(?:recovered|regained|clear(?:ed)?)\b|[,，]\s*意識(?:已)?(?:經)?(?:恢復|清醒)", "", 2),
+    (r"(?<=[Bb]ladder cancer) [(（](?:N?MIBC)[,，]\s*", " (", 0),
+    (r"(?:(?:高燒|發燒|血便|黑便|吐血|咳血|呼吸困難|很喘|嘔吐|劇痛|腹痛|頭痛|胸痛|惡化|加劇|不適|紅腫|流膿|出血)[、/]?){1,4}回診(?!追蹤)", "", 0),                   # 什麼時候要提早回來
     # 細菌：先換成縮寫，再看是不是帶菌
     (r"\b(?:methicillin|oxacillin)[- ]resistant\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MRSA[)）])?", "MRSA", 2), (r"\b(?:methicillin|oxacillin)[- ](?:susceptible|sensitive)\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MSSA[)）])?", "MSSA", 2),
     (r"\bMRSA(?:\s*\(\+\))?\s*(?:nasal\s+|nose\s+|skin\s+)*(?:carriers?|carriage|coloni[sz]\w*|decoloni[sz]\w*|帶[原菌]者?|移生)(?:\s+state)?|\b(?:coloni[sz](?:ed|ation) (?:with|by|of)|carriers? of|carriage of) MRSA\b", "MRSA carrier", 0),
@@ -72,8 +130,34 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     # 皮肌炎寫成 PM/DM；「HTN/DM」「PM/DM/HTN」不算
     (r"(?<![/\w])(?:PM\s?/\s?DM|DM\s?/\s?PM)(?![/\w])", "dermatopolymyositis", 0),
 ))
-_WORTH = rule(r"polar|susp|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
+_WORTH = rule(r"回診|organ involvement|absent breast|jaundice|routine|hypnotic|GGO|ground|consciou|意識|MIBC|type\s?[12]|關節(?:疼|僵|積)|躁鬱症|大轉子|dermal burn|性發育|[Aa]ges|chondroitin|HF|等候|等待|候補|MN|SAT|irrigation|TB|基因|貧血針|補血針|BNC|IL-?\s?\d|FiO2|SpO2|SaO2|GN|CLE|PV|AVN|CTs|twin|雙胞胎|停經後|menopause|病史|if|教導|衛教|指導|前一?胎|pregnancy|, (?:history|hx|by history)|次發性|lupus|SSc|sclero|Sj|SS|with|糖尿病自律|AML|del\s?\(|infarct|梗塞|rejection|MR|症發作|精神病|bipolar|適應障礙|head and neck|C/S|(?:previous|prior|past|former|old)\s+d|診斷|contact dermatitis|druginduced|RF|sequela|lysis, |mitochondrial|粒線體|periodic fever|[αβΑΒ°‐‑–‧·]|[一-鿿]-[一-鿿]|MDA|polar|susp|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
+
+
+#: 索引式的倒裝寫法：「arthritis, psoriatic」。後面那個字自己不是病名才放進來（「acne, rosacea」是兩個病）
+_TURNED = {noun: frozenset(kinds.split(" / ")) for noun, kinds in {
+    "alopecia": "totalis / universalis / androgenetic / androgenic / cicatricial / traction", "angioedema": "hereditary", "anemia": "iron deficiency / pernicious / aplastic / megaloblastic / sickle cell / hemolytic",
+    "arthritis": "psoriatic / rheumatoid / gouty / septic / juvenile idiopathic / reactive", "asthma": "cough variant / exercise-induced", "bronchitis": "acute / chronic", "bursitis": "olecranon / prepatellar / trochanteric",
+    "cellulitis": "orbital / eosinophilic / periorbital", "cheilitis": "actinic / angular", "conjunctivitis": "allergic / bacterial / viral / vernal", "cyst": "epidermal / pilonidal / ganglion / sebaceous",
+    "dermatitis": "herpetiformis / seborrheic / atopic / perioral / stasis / nummular / irritant contact / allergic contact / exfoliative", "eczema": "nummular / dyshidrotic / asteatotic / atopic / stasis / seborrheic",
+    "fasciitis": "eosinophilic / plantar / necrotizing", "folliculitis": "decalvans / eosinophilic", "granuloma": "annulare / pyogenic / faciale", "hyperpigmentation": "postinflammatory / post-inflammatory",
+    "keratosis": "seborrheic / actinic / pilaris", "lichen": "planus / sclerosus / nitidus / striatus / simplex chronicus", "nevus": "blue / sebaceous / epidermal", "neuralgia": "trigeminal / postherpetic",
+    "pemphigoid": "bullous / cicatricial", "pemphigus": "vulgaris / foliaceus / paraneoplastic", "pityriasis": "rosea / versicolor / alba / rubra pilaris", "porphyria": "cutanea tarda / acute intermittent",
+    "prurigo": "nodular / nodularis", "psoriasis": "pustular / guttate / erythrodermic", "purpura": "thrombotic thrombocytopenic / idiopathic thrombocytopenic", "sarcoma": "kaposi / kaposi's", "scleroderma": "localized / linear",
+    "tinea": "pedis / corporis / cruris / capitis / unguium / versicolor / faciei / manuum / incognito", "urticaria": "cold / cold-induced / cold induced / heat-induced / heat induced / solar / cholinergic / chronic / chronic spontaneous / aquagenic / delayed pressure / heat",
+    "vasculitis": "leukocytoclastic / urticarial / cryoglobulinemic", "rosacea": "ocular", "syphilis": "latent / secondary",
+}.items()}
+_INVERTED = rule(r"\b(?P<noun>" + "|".join(_TURNED) + r"),[^\S\n]+(?P<kind>" + "|".join(sorted({kind for kinds in _TURNED.values() for kind in kinds}, key=len, reverse=True))
+                 + r")(?=[^\S\n]*(?:$|[\n,;.(]|\b(?:with|of|on|both|bil\w*|left|right|under|s/p|f/u)\b))", re.I)
+
+
+def _turned(m: re.Match[str]) -> str:
+    noun, kind = m["noun"].lower(), m["kind"].lower()
+    if kind not in _TURNED[noun]:
+        return m[0]
+    return f"{m['noun']} {m['kind']}" if noun in ("lichen", "pityriasis", "tinea", "pemphigus") and kind != "paraneoplastic" or kind.endswith(("tarda", "nodularis", "annulare", "faciale", "herpetiformis", "totalis", "universalis", "decalvans", "pilaris")) else f"{m['kind']} {m['noun']}"
 
 
 def plain(text: str) -> str:
+    if ", " in text:
+        text = _INVERTED.sub(_turned, text)
     return change(_ROWS, text) if _WORTH.search(text) else text

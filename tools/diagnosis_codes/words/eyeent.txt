@@ -161,7 +161,7 @@ H35.30 黃斑部退化病變; 老年性黃斑退化
 H35.3190 dry type AMD; atrophic AMD; nonexudative AMD; non-exudative AMD; nonexudative age-related macular degeneration; nonexudative macular degeneration; 乾性老年性黃斑部病變; 乾性老年性黃斑部退化; 乾性黃斑部退化; 乾性黃斑部病變; 乾性黃斑部退化症; 乾性老年黃斑部病變
 H35.3290 wet type AMD; exudative AMD; neovascular AMD; nAMD; exudative age-related macular degeneration; exudative macular degeneration; 濕性老年性黃斑部病變; 濕性老年性黃斑部退化; 濕性黃斑部退化; 濕性黃斑部病變; 濕性黃斑部退化症; 濕性老年黃斑部病變
 H35.349 lamellar macular hole; macular pseudohole; 黃斑部破孔; 黃斑裂孔; 黃斑部破洞
-H35.359 cystoid macular edema; cystoid macular degeneration; Irvine-Gass syndrome; 黃斑部囊狀水腫; 囊樣黃斑水腫; 囊狀黃斑部水腫
+H35.359 cystoid macular edema; cystoid macular degeneration; 黃斑部囊狀水腫; 囊樣黃斑水腫; 囊狀黃斑部水腫
 H35.369 macular drusen; drusen; drusen of macula; 隱結; 黃斑部隱結; 黃斑隱結
 H35.379 idiopathic epiretinal membrane; 黃斑部皺褶; 黃斑皺褶; 黃斑前膜; 黃斑部前膜; 視網膜上膜; 視網膜表面增生膜
 H35.40 視網膜周邊退化
@@ -371,7 +371,7 @@ K04.5 asymptomatic apical periodontitis; 慢性根尖牙周炎; 根尖牙周炎;
 K04.6 periapical abscess with sinus tract; chronic apical abscess; chronic apical abscess with sinus tract; chronic periapical abscess; periapical abscess with fistula; dental abscess with fistula; 根尖膿瘍併瘻管; 牙齒瘻管; 慢性根尖膿瘍; 齒槽瘻管; 根尖膿瘍合併瘻管; 根尖周膿瘍併瘻管
 K04.7 odontogenic infection; odontogenic abscess; 牙齒膿瘍; 根尖周膿腫; 齒槽膿腫; 根尖膿腫; 根尖周膿瘍; 牙膿瘍; 齒源性感染
 K04.8 根尖囊腫; 根尖周囊腫; 殘餘囊腫
-K04.99 failed root canal treatment; failed RCT; 無髓牙
+K04.99 failed RCT; 無髓牙
 K05.00 急性牙齦炎
 K05.10 齒齦炎
 K05.20 急性牙周炎; 急性冠周炎; 急性智齒冠周炎; 猛暴性牙周炎

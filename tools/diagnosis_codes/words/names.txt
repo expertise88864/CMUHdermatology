@@ -39,7 +39,7 @@ A60.00 genital herpes; herpes genitalis; genital herpes infection; 生殖器疱�
 A60.01 penile herpes; herpes simplex of penis; 陰莖皰疹
 A60.04 vulvar herpes; herpes vulvovaginitis; herpetic vulvovaginitis; 外陰皰疹
 A60.1 buttock herpes simplex; perianal herpes; anal herpes simplex
-A63.0 C. acuminata; C. acuminatum; anal condyloma; 肛門濕疣; 尖狀濕疣; 尖型濕疣; 性病疣; 肛周濕疣
+A63.0 C. acuminata; C. acuminatum; anal condyloma; anal condyloma acuminatum; anal condyloma acuminata; perianal condyloma; perianal condyloma acuminatum; perianal condyloma acuminata; genital condyloma acuminatum; 肛門濕疣; 尖狀濕疣; 尖型濕疣; 性病疣; 肛周濕疣
 A64 性傳染病; 性病; STD; STI
 A69.20 慢性遊走性紅斑
 A70 鸚鵡病; psittacosis
@@ -278,7 +278,7 @@ D66 A型血友病; hemophilia A
 D67 B型血友病; hemophilia B
 D68.61 Sneddon syndrome; 抗磷脂質症候群; anti-phospholipid syndrome; obstetric APS; secondary APS; 抗磷脂抗體症候群; 抗磷脂質抗體症候群
 D68.9 凝血功能異常; coagulopathy
-D69.0 IgA血管炎; 類過敏性紫斑; 過敏性紫癜; 亨諾-許蘭氏紫斑
+D69.0 IgA血管炎; 類過敏性紫斑; 過敏性紫癜; 亨諾許蘭氏紫斑
 D69.2 Gardner-Diamond; nonthrombocytopenic purpura; non-thrombocytopenic purpura; senile (nonthrombocytopenic) purpura; Gardner Diamond syndrome; Gardner-Diamond syndrome; solar purpura; actinic purpura; 老人性紫斑; 日光性紫斑; purpura senilis
 D69.3 免疫性血小板低下紫斑症; 特發性血小板低下性紫斑症; 免疫性血小板低下; 免疫性血小板低下症; 血小板低下紫斑症; 原發性血小板低下紫斑症; 免疫性血小板缺乏症; 自發性血小板缺乏紫斑症
 D69.6 血小板減少症; 血小板低下; thrombocytopenia
@@ -494,7 +494,7 @@ G37.3 橫斷性脊髓炎
 G40.009 self-limited epilepsy with centrotemporal spikes; childhood epilepsy with centrotemporal spikes; epilepsy with centrotemporal spikes; SeLECTS
 G40.109 focal aware seizure; simple partial seizure
 G40.209 complex partial seizure; focal impaired awareness seizure
-G40.821 嬰兒點頭式痙攣
+G40.822 嬰兒點頭式痙攣
 G40.89 landau kleffner; landau-kleffner
 G40.919 drug-resistant epilepsy; intractable epilepsy; refractory epilepsy; 頑固性癲癇
 G40.B09 JME; juvenile myoclonic epilepsy
@@ -645,7 +645,7 @@ I44.4 left anterior hemiblock
 I44.7 左束枝傳導阻滯
 I45.10 incomplete RBBB; 不完全性右束支傳導阻滯
 I45.4 intraventricular conduction delay; nonspecific IVCD
-I45.6 lown ganong levine; lown-ganong-levine; wolff parkinson white; wolff-parkinson-white; 沃夫巴金森懷特症候群; 沃爾夫-帕金森-懷特症候群; 早期激發症候群
+I45.6 lown ganong levine; lown-ganong-levine; wolff parkinson white; wolff-parkinson-white; 沃夫巴金森懷特症候群; 沃爾夫帕金森懷特症候群; 早期激發症候群
 I45.81 jervell lange nielsen; jervell-lange-nielsen; romano ward; romano-ward; QT 延長症候群; 長QT症候群
 I47.1 PSVT; SVT; 上心室頻脈; 上心室心搏過速; 心室上頻脈; 心室上心搏過速; 陣發性心室上心搏過速; 陣發性上心室心搏過速; 陣發性心室上頻脈; 陣發性室上性心搏過速; focal atrial tachycardia; 心房頻脈
 I47.20 VT; ventricular tachycardia; 非持續性心室頻脈; monomorphic VT
@@ -667,7 +667,7 @@ I60.10 ruptured MCA aneurysm
 I60.2 ruptured A-com aneurysm
 I60.9 subarachnoid hemorrhage; 蜘蛛網膜下腔出血
 I60.9 spontaneous SAH; nontraumatic SAH; non-traumatic SAH; aneurysmal SAH; 自發性蜘蛛網膜下腔出血
-I60.9 aneurysmal SAH; aneurysmal subarachnoid hemorrhage; 蜘蛛膜下出血
+I60.9 aneurysmal subarachnoid hemorrhage; 蜘蛛膜下出血
 I61.0 thalamic hemorrhage; thalamic ICH; basal ganglia hemorrhage; basal ganglia ICH; putaminal hemorrhage; putaminal ICH; putamen hemorrhage; thalamus hemorrhage; 視丘出血; 基底核出血; 丘腦出血; 殼核出血
 I61.1 lobar ICH; lobar hemorrhage; lobar intracerebral hemorrhage
 I61.3 pontine hemorrhage; pontine ICH; brainstem ICH; brain stem hemorrhage; 橋腦出血; 腦幹出血
@@ -686,7 +686,7 @@ I63.9 缺血性腦中風; 缺血性腦梗塞
 I63.9 MCA infarction; MCA infarct; PCA infarction; PCA infarct; ACA infarction; ACA infarct; MCA stroke
 I65.09 vertebral artery stenosis; vertebral artery occlusion
 I65.29 carotid artery stenosis; carotid stenosis
-I65.29 ICA stenosis; ICA occlusion; carotid artery stenosis; carotid stenosis
+I65.29 ICA stenosis; ICA occlusion
 I66.9 MCA stenosis; ACA stenosis; PCA stenosis; intracranial stenosis; intracranial artery stenosis; intracranial arterial stenosis; MCA occlusion
 I67.1 unruptured cerebral aneurysm; unruptured intracranial aneurysm; unruptured aneurysm; 未破裂腦動脈瘤
 I67.1 unruptured ICA aneurysm; unruptured MCA aneurysm; unruptured brain aneurysm; unruptured A-com aneurysm; unruptured P-com aneurysm; incidental cerebral aneurysm
@@ -696,7 +696,7 @@ I67.6 cerebral venous thrombosis
 I69.30 中風後遺症; 腦中風後遺症; old CVA with sequelae; stroke sequelae
 I70.0 主動脈硬化; aortic calcification; 主動脈粥狀硬化; 主動脈鈣化
 I71.010 aortic dissection ascending aorta; ascending aortic dissection; type A aortic dissection
-I71.010 aortic dissection, type A; type A aortic dissection; aortic dissection type A; Stanford type A aortic dissection; Stanford type A dissection
+I71.010 aortic dissection, type A; aortic dissection type A; Stanford type A aortic dissection; Stanford type A dissection
 I71.012 aortic dissection, type B; type B aortic dissection; aortic dissection type B; Stanford type B aortic dissection
 I71.20 thoracic aortic aneurysm; 胸主動脈瘤; 胸部主動脈瘤
 I71.21 ascending aortic aneurysm; aneurysm of ascending aorta; ascending aorta aneurysm; 升主動脈瘤
@@ -716,14 +716,14 @@ I77.82 ANCA vasculitis; ANCA-associated vasculitis; ANCA 相關血管炎; ANCA�
 I78.0 HHT; Osler-Weber-Rendu; 遺傳性出血性血管擴張症
 I78.1 毛細血管擴張; 微血管擴張症; telangiectasia; Campbell de Morgan spots; 老人性血管瘤; spider vein; 蜘蛛狀血管瘤; generalized essential telangiectasia; unilateral nevoid telangiectasia
 I80.8 lemiere; mondor
-I80.9 淺層血栓性靜脈炎; migratory thrombophlebitis; superficial migratory thrombophlebitis
+I80.9 淺層血栓性靜脈炎
 I81 肝門靜脈栓塞; 門靜脈栓塞; 門靜脈血栓
 I82.409 femoral DVT; popliteal DVT; femoral vein DVT; popliteal vein DVT; iliac vein DVT; proximal DVT; 下肢深部靜脈栓塞; 深部靜脈血栓; 下肢靜脈血栓; deep venous thrombosis; 深靜脈血栓
 I83.009 varicose veins with ulcer; varicose ulcer; varicose leg ulcer; varicose vein with ulcer; 靜脈曲張性潰瘍; 靜脈曲張潰瘍; venous stasis ulcer
 I83.10 lipodermatosclerosis; 脂肪皮膚硬化症; 靜脈曲張性皮膚炎
 I83.819 varicose veins with pain
 I83.90 下肢靜脈曲張; 靜脈曲張; varices of lower extremity; reticular veins of legs
-I85.00 esophageal varices; 食道靜脈曲張; 食道靜脈瘤; 食道靜脈曲張
+I85.00 esophageal varices; 食道靜脈曲張; 食道靜脈瘤
 I85.01 EV bleeding; esophageal variceal bleeding; 食道靜脈曲張出血
 I87.2 venous eczema; gravitational eczema; venous stasis dermatitis; hypostatic dermatitis; 靜脈性濕疹; 慢性靜脈功能不全; 靜脈功能不全
 I89.0 elephantiasis nostras verrucosa; 象皮腫; 疣狀象皮病
@@ -754,7 +754,7 @@ J43.0 swyer james; swyer-james
 J43.2 小葉中心型肺氣腫
 J43.9 bullae of lung; 肺大泡
 J44.1 COPD AE; AECOPD; COPD with acute exacerbation; AE of COPD; COPD exacerbation
-J44.1 COPD with AE; COPD with acute exacerbation; COPD AE; AECOPD; COPD in acute exacerbation; 慢性阻塞性肺病急性發作; COPD flare-up
+J44.1 COPD with AE; COPD in acute exacerbation; 慢性阻塞性肺病急性發作; COPD flare-up
 J44.9 肺阻塞; 慢阻肺; 慢性阻塞性肺部疾病
 J45.901 AE of asthma; asthma with acute exacerbation; asthma exacerbation; 氣喘急性發作; acute exacerbation of asthma; asthma flare-up
 J45.909 astma; 過敏性氣喘
@@ -899,7 +899,7 @@ L04.0 acute cervical lymphadenitis
 L05.91 藏毛囊腫; pilonidal disease
 L05.92 藏毛竇
 L08.0 膿皮症; 深膿痂疹
-L08.89 perianal streptococcal dermatitis; perianal streptococcal cellulitis; blastomycosis-like pyoderma; keratolysis plantare sulcatum; 窩狀角質鬆解症; keratoma plantare sulcatum; trichobacteriosis; 腋毛癬; 凹陷性角質溶解症; 毒襪子症候群; 窩狀角質溶解症; 足蹠蠹蝕症; 點狀角質溶解症
+L08.89 perianal streptococcal dermatitis; perianal streptococcal cellulitis; blastomycosis-like pyoderma; keratolysis plantare sulcatum; 窩狀角質鬆解症; keratoma plantare sulcatum; trichobacteriosis; 凹陷性角質溶解症; 毒襪子症候群; 窩狀角質溶解症; 足蹠蠹蝕症; 點狀角質溶解症
 L08.9 skin and soft tissue infection; secondary bacterial infection of skin; 皮膚感染; 皮膚及軟組織感染; 皮膚軟組織感染
 L10.0 尋常型天疱瘡
 L10.2 P. foliaceus; 落葉型天疱瘡
@@ -993,7 +993,7 @@ L50.4 vibratory angioedema
 L50.5 exercise-induced urticaria; exercise induced urticaria; 運動誘發蕁麻疹; 膽鹼型蕁麻疹
 L50.8 autoimmune urticaria; delayed pressure urticaria; pressure urticaria; aquagenic urticaria; physical urticaria; chronic inducible urticaria; CIndU; inducible urticaria; 壓力性蕁麻疹; 物理性蕁麻疹; 慢性誘發性蕁麻疹; 誘發性蕁麻疹
 L50.9 起凊瘼; 起凊膜; 起清膜
-L51.1 史蒂芬強生症候群; 史帝文生氏強生症候群; 史蒂文生氏強生症候群; 史蒂文生氏-強生症候群; 史帝文生-強生症候群
+L51.1 史蒂芬強生症候群; 史帝文生氏強生症候群; 史蒂文生氏強生症候群; 史帝文生強生症候群
 L51.2 毒性表皮壞死溶解症; 毒性表皮溶解症; 毒性表皮壞死症
 L51.3 SJS/TEN overlap; SJS-TEN overlap
 L51.9 E. multiforme; 多型性紅斑
@@ -1084,7 +1084,7 @@ L74.511 facial hyperhidrosis; craniofacial hyperhidrosis; 臉部多汗症
 L74.513 足底多汗症; plantar hyperhidrosis
 L74.519 palmoplantar hyperhidrosis; 掌蹠多汗症; 手足多汗症; focal hyperhidrosis; 局部多汗症
 L75.0 axillary bromhidrosis; axillary osmidrosis
-L75.2 福克斯-福代斯病; 福克斯福代斯病
+L75.2 福克斯福代斯病
 L75.9 apocrine gland disorder; 頂漿腺疾病
 L80 segmental vitiligo; vitiligo vulgaris; non-segmental vitiligo; NSV; acrofacial vitiligo; universal vitiligo; leukopathia; 節段型白斑; 白癜; 白癜瘋
 L81.0 發炎後色素沈著; 炎症後色素沉著
@@ -1471,7 +1471,6 @@ Q61.02 multiple renal cysts congenital
 Q61.2 ADPKD; autosomal dominant polycystic kidney disease; 體染色體顯性多囊腎; 自體顯性多囊腎病; 顯性多囊腎
 Q65.2 先天性髖關節脫位
 Q65.89 DDH; developmental dysplasia of hip; developmental dysplasia of the hip; 髖關節發育不良; hip dysplasia; femoral anteversion; increased femoral anteversion; excessive femoral anteversion
-Q65.89 developmental dysplasia of the hip
 Q66.00 talipes equinovarus; CTEV; 馬蹄內翻足
 Q66.89 talipes; 杵狀足; clubfoot; club foot; congenital clubfoot
 Q67.3 斜頭症
@@ -1546,7 +1545,6 @@ R32 enuresis; 遺尿症
 R35.1 夜間頻尿
 R43.9 taste disturbance; 味覺異常
 R44.1 visual hallucination
-R47.1 構音障礙
 R50.9 不明熱; pyrexia of unknown origin
 R54 老年衰弱
 R56.00 熱痙攣
@@ -1612,7 +1610,6 @@ Z46.3 adjustment of denture
 Z46.4 adjustment of orthodontic device
 Z71.84 travel clinic; pre-travel consultation; pre-travel counseling; pretravel consultation; 旅遊門診; 旅遊醫學諮詢
 Z73.0 burnout
-Z78.0 menopause; postmenopausal status
 Z86.11 舊肺結核; old TB; old pulmonary TB; prior TB; 肺結核病史; 陳舊性肺結核
 Z86.73 old CVA; old stroke; 陳舊性中風; 陳舊性腦中風; old cerebral infarction; old CVA without sequelae
 Z88.0 青黴素過敏
@@ -1667,4 +1664,1325 @@ O02.1 無聲流產
 E16.2 非糖尿病低血糖; 非糖尿病性低血糖
 Z22.322 MRSA carrier; MRSA carriage; MRSA carrier state; MRSA nasal carrier; MRSA nasal carriage; carrier of MRSA; MRSA colonization; MRSA nasal colonization; MRSA colonisation; MRSA colonized; colonized with MRSA; MRSA帶原; MRSA帶菌; MRSA帶原者; MRSA移生
 L50.1 非過敏性蕁麻疹; nonallergic urticaria
-L81.6 無色素性母斑; 無色素母斑; 去色素性母斑; 去色素母斑; 脫色素母斑; 無色素痣; 去色素痣; 脫色素痣
+L81.6 無色素性母斑; 無色素母斑; 去色素性母斑; 去色素母斑; 脫色素母斑; 去色素痣; 脫色素痣
+A30.5 瘤型麻風
+A31.1 水族館肉芽腫; 海洋分枝桿菌感染
+A51.32 梅毒性掉髮; 梅毒性落髮
+A51.39 lues maligna; malignant syphilis
+A52.79 gummatous syphilis
+B00.0 濕疹性皰疹
+B00.1 臉部單純疱疹
+B00.89 herpetic paronychia
+B02.29 帶狀疱疹神經痛
+B02.30 眼帶狀疱疹
+B02.7 generalized herpes zoster; herpes zoster generalisatus; 全身性帶狀疱疹; 散布的帶狀疱疹
+B02.9 纏腰龍
+B08.3 slapped cheek syndrome; 蘋果病
+B08.4 eczema coxsackium
+B35.0 須癬
+B35.1 dermatophytoma
+B35.3 水疱型足癬; 水疱型香港腳; 趾間型足癬; 趾間型香港腳
+B35.4 馬約奇肉芽腫; Majocchi氏肉芽腫
+B35.5 疊癬
+B35.6 tinea inguinalis
+B36.0 皮屑芽胞菌毛囊炎; 糠秕孢子菌毛囊炎
+B37.2 diaper candidiasis; 念珠菌甲溝炎; 念珠菌甲癬; 念珠菌性甲溝炎; 念珠菌性甲癬
+B37.32 recurrent vulvovaginal candidiasis; recurrent VVC; recurrent vaginal candidiasis; chronic vulvovaginal candidiasis; 復發性外陰陰道念珠菌感染
+B37.42 念珠菌龜頭包皮炎
+B37.83 念珠菌口角炎; 念珠菌性口角炎
+B37.89 慢性皮膚黏膜念珠菌病; 慢性黏膜皮膚念珠菌病
+B45.2 cutaneous cryptococcal infection; 隱球菌皮膚感染
+B65.3 搖尾幼蟲皮膚炎
+B86 sarcoptic mange
+B88.0 蠕形蟲毛囊炎
+C43.9 惡性藍色母斑; 肢端雀斑型黑色素瘤
+C44.99 cutaneous mucinous carcinoma; pilomatrical carcinoma; primary cutaneous mucinous carcinoma; cutaneous apocrine carcinoma; squamoid eccrine ductal carcinoma; apocrine carcinoma of the skin; syringocystadenocarcinoma papilliferum; mucinous carcinoma of the skin
+C46.9 卡波西氏惡性肉瘤
+C51.9 squamous cell carcinoma of the vulva; vulval squamous cell carcinoma
+C84.00 Woringer-Kolopp disease
+C84.A0 皮膚T細胞淋巴癌; 皮膚型T細胞淋巴瘤
+C88.4 cutaneous marginal zone lymphoma
+C96.6 蘭格罕細胞組織球增多症
+D04.9 包文氏病
+D18.01 tufted angioma; hemangioma of infancy; rapidly involuting congenital hemangioma; noninvoluting congenital hemangioma; non-involuting congenital hemangioma; verrucous hemangioma; cutaneous epithelioid hemangioma; partially involuting congenital hemangioma
+D22.5 游泳褲式母斑
+D23.9 汗腺瘤; 皮脂腺腺瘤; eccrine syringofibroadenoma; cutaneous fibrous histiocytoma; trichoblastic fibroma; dilated pore of Winer; 皮膚肌纖維瘤; 毛母細胞瘤; 鈣化性上皮瘤
+D72.12 drug reaction with eosinophilia and systemic syndrome
+D76.3 青少年黃色肉芽腫; 黃色肉芽腫
+D84.1 hereditary angio-oedema
+D86.3 scar sarcoidosis
+D89.810 acute cutaneous graft-versus-host disease; 急性移植物抗宿主疾病
+D89.811 chronic graft vs. host disease; chronic graft vs host disease; chronic cutaneous graft-versus-host disease; 慢性皮膚移植物抗宿主病; 慢性移植物抗宿主疾病
+D89.813 移植物抗宿主疾病
+E67.1 胡蘿蔔素黃皮症
+E70.30 白化病
+E80.1 緩發性皮膚病變紫質症; 遲發性皮膚病變紫質症
+E83.59 皮膚鈣化防禦
+F98.8 咬甲癖
+H02.60 眼皮黃色瘤; 眼瞼黃色瘤
+H61.009 耳輪結節性軟骨皮膚炎
+I78.1 蜘蛛狀母斑
+I82.1 migratory superficial thrombophlebitis
+I87.2 瘀滯性皮膚炎
+L08.0 深部膿痂疹
+L08.1 微小棒狀桿菌感染
+L10.0 mucocutaneous pemphigus vulgaris; mucosal pemphigus vulgaris
+L10.1 增殖型天疱瘡
+L10.2 落葉狀天疱瘡
+L10.4 紅斑型天疱瘡
+L10.5 藥物所致天疱瘡
+L10.81 腫瘤相關天疱瘡; 伴腫瘤性天疱瘡
+L11.1 格羅弗病
+L12.1 良性黏膜類天疱瘡
+L12.30 獲得性大疱性表皮鬆解症
+L13.0 杜林病; 皰疹性皮膚炎
+L13.1 角層下膿疱性皮膚病
+L13.8 線狀IgA大疱性皮膚病; 線狀IgA皮膚病
+L23.0 鎳過敏性皮膚炎
+L23.7 生漆皮膚炎
+L24.A2 失禁相關皮膚炎
+L24.B0 造口周圍皮膚炎; 造口皮膚炎; 造口周圍刺激性皮膚炎
+L27.0 急性泛發性發疹性膿疱症
+L27.1 chemotherapy-induced acral erythema
+L28.1 prurigo nodules
+L30.1 dyshidrotic dermatitis; vesicular palmoplantar eczema
+L30.4 擦爛性濕疹
+L30.8 裂性濕疹
+L40.1 psoriasis pustulosa
+L40.2 acrodermatitis continua suppurativa
+L40.50 乾癬性關節病變
+L40.8 psoriasis inversa; 乾癬性紅皮症
+L41.0 急性苔癬樣糠疹; 急性痘瘡樣類乾癬
+L41.1 慢性苔癬狀糠疹
+L41.3 小板塊狀類乾癬; 指狀類乾癬
+L43.0 lichen planus verrucosus
+L44.4 丘疹性肢端皮膚炎
+L50.2 cold-induced urticaria; acquired cold urticaria; cold induced urticaria; heat-induced urticaria; 熱蕁麻疹; 熱性蕁麻疹
+L50.3 劃紋性蕁麻疹
+L50.8 水因性蕁麻疹; 遲發性壓力性蕁麻疹
+L51.1 erythema multiforme bullosum; 史蒂文斯強森症候群; 史蒂芬斯強森症候群
+L51.9 erythema exudativum multiforme
+L53.9 紅皮病
+L56.0 drug-induced phototoxicity; 光毒性藥物疹
+L56.1 光過敏性藥物疹
+L56.4 種痘樣水疱症
+L57.0 hypertrophic actinic keratosis; 光線性角化症; 老年性角化症
+L57.1 慢性光線性皮膚炎
+L60.0 嵌入甲
+L60.3 甲縱裂; 指甲脆弱; 甲層裂; 脆甲
+L60.8 erythronychia; longitudinal erythronychia; 逆向甲翼狀胬肉; 捲甲症; 鉗形甲
+L63.0 全部禿髮; 全頭脫髮
+L63.2 蛇行狀斑禿
+L63.9 圓形脫髮
+L64.9 patterned hair loss; 男性型脫髮; 男性型落髮; 雄激素性落髮
+L65.0 靜止期落髮
+L65.1 生長期脫髮
+L65.8 化療引起掉髮; 化療落髮; 牽引性脫髮
+L66.2 簇狀毛囊炎
+L66.3 頭部膿瘍性穿掘性毛囊周圍炎; 頭皮切割性蜂窩組織炎
+L66.8 中央離心性瘢痕性脫髮; 額部纖維化性脫髮
+L66.9 alopecia cicatrisata; 疤痕性落髮; 瘢痕性脫髮
+L67.0 acquired trichorrhexis nodosa; 竹節狀髮
+L67.1 頭髮早白
+L70.2 壞死性粟粒性痤瘡
+L70.5 抓破性痤瘡
+L70.8 化妝品痤瘡; 氯痤瘡; 藥物性痤瘡
+L71.0 嘴周皮膚炎
+L71.1 肥大性酒渣鼻
+L71.8 顏面膿皮症; 類固醇酒渣鼻
+L72.0 表皮樣囊瘤
+L73.0 蟹足腫性毛囊炎; 蟹足腫性痤瘡; 項部瘢痕疙瘩性痤瘡; 項部瘢痕瘤性毛囊炎; 瘢瘤性毛囊炎
+L73.8 嗜中性球汗腺炎; 嗜酸性膿疱性毛囊炎
+L80 節段性白斑
+L81.0 發炎後黑色素沉著症
+L81.5 發炎後色素減退; 化學性白皮症; 發炎後白皮症
+L81.7 purpura pigmentosa chronica; Majocchi's purpura; 匐行性血管瘤
+L81.8 遺傳性對稱性色素異常症; 遺傳性泛發性色素異常症
+L84 heloma durum; 老繭
+L85.8 砷角化病
+L87.0 凱爾病
+L87.8 獲得性穿孔性皮膚病
+L88 peristomal pyoderma gangrenosum
+L90.8 corticosteroid-induced skin atrophy; 腎源性系統性纖維化
+L91.0 keloidal scar
+L91.8 垂疣
+L92.0 disseminated granuloma annulare; interstitial granuloma annulare
+L92.3 filler-induced granuloma
+L93.1 亞急性皮膚狼瘡
+L94.0 局部型硬皮症; 侷限性硬皮症
+L94.1 額部線性硬皮病
+L94.2 idiopathic calcinosis cutis
+L94.5 血管萎縮性異色病
+L95.0 網狀青斑性血管病變
+L98.3 嗜酸性蜂窩織炎
+L98.5 黏液水腫性苔癬
+M33.90 皮膚肌炎
+M35.2 白塞氏症
+M72.6 necrotising fasciitis
+N48.0 陰莖硬化性苔癬
+N48.1 環狀龜頭炎
+N49.3 佛尼爾氏壞疽; 福尼爾氏壞疽
+N90.4 vulval lichen sclerosus; 女陰硬化性苔癬
+P83.1 toxic erythema of the newborn; 新生兒中毒性紅斑
+Q30.8 nasal glioma; nasal glial heterotopia
+Q81.9 表皮溶解水皰症
+Q82.1 著色性乾皮病
+Q82.4 外胚層發育異常
+Q82.5 發炎性表皮母斑; 線狀表皮母斑; 表皮母斑
+Q82.6 sacral dimple
+Q82.8 erythrokeratoderma variabilis; progressive symmetric erythrokeratoderma; 良性家族性慢性天疱瘡; 播散性淺表性汗孔角化症; 遺傳性掌蹠角皮症
+Q84.1 扭曲髮
+Q84.6 congenital malalignment of the great toenail
+Q84.8 aplasia cutis
+Q85.01 神經纖維瘤症第一型
+Q85.89 腦顏面血管瘤症候群; 斯特奇韋伯症候群
+Q87.19 Sjögren-Larsson syndrome; Sjogren-Larsson syndrome
+Q87.89 Gorlin-Goltz syndrome; 基底細胞痣症候群
+R23.4 skin fissures; 皮膚龜裂
+R23.8 cutis marmorata
+R36.9 urethral discharge
+T78.3XXA angio-oedema; drug-induced angioedema
+I82.1 migratory thrombophlebitis; superficial migratory thrombophlebitis
+A48.8 腋毛癬
+A02.0 沙門氏菌腸胃炎
+A02.1 沙門氏菌敗血症
+A03.9 桿菌性痢疾
+A04.5 campylobacteriosis
+A05.9 bacterial food poisoning
+A06.0 阿米巴性痢疾
+A15.5 endobronchial tuberculosis
+A18.31 peritoneal tuberculosis
+A19.9 瀰漫性結核
+A27.9 鉤端螺旋體感染
+A31.0 nontuberculous mycobacterial pulmonary disease; nontuberculous mycobacterial lung disease; 非結核分枝桿菌肺部感染
+A31.1 布魯里潰瘍
+A41.02 MRSA bacteremia with sepsis
+A41.51 urosepsis due to E. coli
+A41.59 Vibrio vulnificus sepsis
+A48.3 毒性休克症候群
+A49.1 streptococcal infection
+A49.8 Klebsiella infection
+A59.01 TV vaginitis
+A69.1 戰壕口炎
+A70 鸚鵡熱肺炎
+A75.0 流行性斑疹傷寒
+A75.2 地方性斑疹傷寒
+A78 Q熱
+A90 登革病毒感染
+A92.0 屈公病毒感染
+A92.30 西尼羅熱
+A92.5 茲卡病毒感染
+A93.8 severe fever with thrombocytopenia syndrome; 發熱伴血小板減少綜合症
+A98.3 馬堡病毒出血熱
+A98.4 伊波拉病毒感染
+B00.1 感冒皰瘡
+B00.2 疱疹性口炎; 皰疹性口炎; 疱疹性牙齦口炎; 皰疹性齒齦炎; 疱疹性齒齦炎
+B00.3 HSV-2 meningitis
+B00.52 herpetic stromal keratitis; herpes stromal keratitis; HSV stromal keratitis
+B00.9 herpes simplex virus infection
+B02.1 varicella zoster virus meningitis
+B15.9 acute viral hepatitis A
+B16.9 acute viral hepatitis B
+B17.10 急性病毒性C型肝炎
+B18.0 chronic hepatitis D
+B25.0 CMV pneumonitis
+B25.1 CMV hepatitis
+B25.8 CMV esophagitis; 巨細胞病毒腸炎; cytomegalovirus colitis; CMV colitis
+B26.9 epidemic parotitis
+B27.90 傳染性單核細胞增多症
+B34.3 parvovirus B19 infection
+B34.8 rhinovirus infection; 鼻病毒感染
+B37.0 口腔黴菌感染
+B37.6 Candida endocarditis
+B37.81 食道念珠菌感染
+B37.9 Candida auris infection
+B38.9 球黴菌症
+B44.81 過敏性支氣管肺麴菌症
+B45.0 cryptococcal pneumonia
+B46.1 rhino-orbital-cerebral mucormycosis; 鼻腦毛黴菌病
+B46.5 毛黴菌病
+B58.01 ocular toxoplasmosis; toxoplasmic retinochoroiditis; toxoplasma retinochoroiditis
+B58.2 腦部弓漿蟲感染
+B60.13 棘狀阿米巴角膜炎; amoebic keratitis
+B60.2 福氏內格里阿米巴腦膜腦炎
+B66.1 中華肝吸蟲感染症
+B66.4 肺吸蟲感染症
+B75 旋毛蟲感染症
+B78.9 Strongyloides stercoralis infection; 糞小桿線蟲感染
+B81.0 海獸胃線蟲感染
+B82.9 腸道寄生蟲感染
+B83.1 顎口線蟲感染
+B91 old poliomyelitis; old polio
+C08.9 salivary gland carcinoma
+C19 直腸乙狀結腸癌
+C21.8 anorectal melanoma
+C22.2 肝母細胞瘤
+C24.0 肝門膽管癌; 遠端膽管癌; 肝外膽管癌; 肝門周圍膽管癌
+C24.9 biliary cancer; biliary tract carcinoma; 膽道癌
+C30.0 嗅覺神經母細胞瘤
+C31.9 sinonasal squamous cell carcinoma; sinonasal carcinoma; sinonasal cancer
+C34.90 pulmonary sarcomatoid carcinoma
+C47.9 malignant peripheral nerve sheath tumor; malignant peripheral nerve sheath tumour
+C50.919 angiosarcoma of the breast; breast angiosarcoma
+C52 陰道鱗狀細胞癌
+C53.0 endocervical adenocarcinoma
+C53.9 carcinoma of the uterine cervix; cancer of the uterine cervix; carcinoma of uterine cervix
+C54.1 uterine papillary serous carcinoma
+C56.9 ovarian clear cell carcinoma; ovarian dysgerminoma
+C62.90 testicular germ cell tumors; testicular germ cell tumor; testicular germ cell tumour; 精原細胞瘤
+C65.9 renal pelvic cancer
+C66.9 ureteric cancer
+C67.7 urachal carcinoma; urachal adenocarcinoma
+C69.00 conjunctival squamous cell carcinoma
+C69.30 choroidal malignant melanoma; 脈絡膜黑色素瘤; 脈絡膜惡性黑色素瘤
+C70.9 anaplastic meningioma; WHO grade III meningioma
+C71.9 gliosarcoma; 星形細胞瘤; 膠質瘤
+C74.00 adrenocortical cancer
+C76.0 head and neck carcinoma; 頭頸部鱗狀細胞癌; 頭頸部癌; 頭頸部癌症
+C77.5 轉移至骨盆腔淋巴結
+C78.2 pleural dissemination
+C78.6 peritoneal dissemination; peritoneal carcinosis; 腹膜癌病
+C78.7 轉移性肝癌; 繼發性肝癌; 續發性肝癌
+C79.31 intracranial metastasis
+C79.32 leptomeningeal disease; carcinomatous meningitis; neoplastic meningitis; 腦膜轉移
+C79.49 intramedullary spinal cord metastasis; choroidal metastasis; choroidal metastases
+C79.51 osseous metastases; osseous metastasis; skull metastasis
+C79.89 cardiac metastasis; cardiac metastases
+C7A.1 large cell neuroendocrine carcinoma; small cell neuroendocrine carcinoma
+C81.90 何杰金氏淋巴癌; 霍奇金氏淋巴癌
+C83.10 被套細胞淋巴癌; 被套淋巴瘤; 套細胞淋巴癌
+C83.30 瀰漫性大B細胞淋巴癌; 瀰漫性大細胞淋巴癌; 瀰漫性大細胞淋巴瘤; 彌漫性大B細胞淋巴瘤
+C83.50 淋巴芽細胞淋巴瘤
+C83.70 勃克氏淋巴瘤
+C84.40 周邊T細胞淋巴瘤; 周邊T型細胞淋巴瘤
+C85.20 原發性縱膈腔大B細胞淋巴瘤
+C86.0 natural killer/T-cell lymphoma; extranodal natural killer/T-cell lymphoma; 淋巴腺外NK/T細胞淋巴瘤; 鼻腔 T/NK型淋巴瘤; NK/T細胞淋巴瘤
+C86.5 血管免疫芽細胞性T細胞淋巴瘤
+C90.02 relapsed multiple myeloma
+C91.00 B-cell acute lymphoblastic leukemia; T-cell acute lymphoblastic leukemia; B-cell precursor acute lymphoblastic leukemia; T-cell acute lymphoblastic leukaemia; precursor B-cell acute lymphoblastic leukemia
+C91.02 relapsed ALL; relapsed acute lymphoblastic leukemia
+C91.50 成人型T細胞白血病/淋巴瘤
+C91.Z0 LGL leukemia; large granular lymphocyte leukemia
+C92.00 急性髓系白血病
+C92.02 relapsed AML; relapsed acute myeloid leukemia
+C92.10 慢性粒細胞白血病
+D00.00 口腔原位癌
+D05.10 intraductal carcinoma of breast
+D06.9 cervical intraepithelial neoplasia grade 3
+D07.1 differentiated VIN
+D09.20 conjunctival intraepithelial neoplasia
+D10.39 oral squamous papilloma
+D10.6 juvenile angiofibroma
+D11.9 多形性腺瘤; 唾液腺良性腫瘤; 華生氏腫瘤
+D12.6 colorectal adenomas; colorectal adenoma; advanced adenoma; sessile serrated adenoma; traditional serrated adenoma; 家族遺傳性大腸瘜肉症候群
+D14.0 sinonasal papilloma; inverting papilloma; 內翻性乳突瘤; 倒生性乳突瘤; 倒生性乳頭瘤
+D14.1 papilloma of larynx
+D15.1 LA myxoma
+D16.4 frontal sinus osteoma
+D16.5 成釉細胞瘤; 齒源性黏液瘤
+D16.9 chondroblastoma; 內生軟骨瘤; 軟骨母細胞瘤; 骨樣性骨瘤; 骨樣骨瘤; 骨母細胞瘤
+D17.71 腎臟血管平滑肌脂肪瘤; 腎臟血管肌肉脂肪瘤
+D17.79 adrenal myelolipoma
+D18.03 cavernous hemangioma of the liver
+D18.09 subglottic hemangioma
+D25.1 肌層內子宮肌瘤; 壁內肌瘤
+D30.00 renal oncocytoma
+D30.3 bladder papilloma; inverted papilloma of the bladder
+D33.3 三叉神經鞘瘤; 前庭許旺細胞瘤; 顏面神經鞘瘤
+D35.2 corticotroph adenoma; silent corticotroph adenoma
+D37.3 appendiceal mucinous neoplasm; low-grade appendiceal mucinous neoplasm
+D39.10 borderline ovarian tumors; borderline ovarian tumor
+D39.2 invasive mole
+D42.9 WHO grade II meningioma; WHO grade 2 meningioma; 非典型腦膜瘤
+D43.2 subependymal giant cell astrocytoma
+D44.4 顱咽瘤
+D44.6 carotid body tumor
+D44.7 glomus jugulare; glomus tympanicum
+D45 真性紅血球增生症
+D47.Z1 posttransplant lymphoproliferative disorder; post-transplantation lymphoproliferative disorder
+D47.Z2 multicentric Castleman disease; idiopathic multicentric Castleman disease; unicentric Castleman disease
+D48.0 giant cell tumour of bone
+D48.1 desmoid-type fibromatosis; desmoid fibromatosis; desmoid-type fibromatoses; 硬纖維瘤; aggressive fibromatosis
+D49.6 cerebellopontine angle tumor; CP angle tumor
+D56.0 α型海洋性貧血; 血紅素H疾病; α地中海型貧血
+D56.1 β-thalassaemia; 重型海洋性貧血; β型海洋性貧血; β型重度海洋性貧血; 重度海洋性貧血; 重型地中海型貧血; 重度地中海型貧血
+D56.3 輕度海洋性貧血
+D59.31 Shiga toxin-producing Escherichia coli hemolytic uremic syndrome
+D59.39 complement-mediated thrombotic microangiopathy; complement-mediated TMA
+D59.5 陣發性夜間血紅素尿症
+D61.01 先天性純紅血球再生障礙性貧血
+D61.09 范可尼貧血
+D61.818 泛血球貧血症
+D63.0 癌症相關貧血
+D63.1 anemia of chronic kidney disease
+D67 血友病B型
+D68.1 FXI deficiency
+D68.2 FVII deficiency; 先天性第七凝血因子缺乏; 先天性第十凝血因子缺乏; 先天性第十三因子缺乏症
+D68.311 後天性血友病; 後天血友病
+D69.1 血小板無力症
+D69.3 不明原因血小板缺乏紫斑症
+D69.59 drug-induced thrombocytopenia
+D72.10 hypereosinophilia
+D73.3 脾臟膿瘍; splenic abscesses
+D75.829 肝素引起的血小板減少症
+D75.84 vaccine-induced immune thrombotic thrombocytopenia
+D82.0 濕疹血小板減少伴免疫缺陷症候群
+D84.1 C1 inhibitor deficiency
+D86.85 cardiac sarcoidosis; 心臟類肉瘤
+D89.3 免疫重建發炎症候群
+D89.839 細胞激素釋放症候群
+D89.89 immunoglobulin G4-related disease; IgG4相關疾病
+E04.1 thyroid incidentaloma
+E05.00 diffuse toxic goitre; 葛瑞夫氏病; 甲狀腺突眼症; 甲狀腺毒性眼球突出
+E05.10 autonomously functioning thyroid nodule; toxic thyroid adenoma; autonomous thyroid nodule; hyperfunctioning thyroid nodule; toxic thyroid nodule; hyperfunctioning thyroid adenoma; autonomously functioning thyroid adenoma; solitary toxic nodule; 毒性甲狀腺結節; 毒性腺瘤
+E05.20 multinodular goiter with hyperthyroidism
+E05.80 amiodarone-induced thyrotoxicosis; iodine-induced hyperthyroidism; iodine-induced thyrotoxicosis
+E05.91 thyrotoxic storm
+E06.0 急性化膿性甲狀腺炎
+E07.81 low T3 syndrome; non-thyroidal illness syndrome; nonthyroidal illness syndrome
+E09.9 glucocorticoid-induced diabetes; immune checkpoint inhibitor-induced diabetes; ICI-induced diabetes; glucocorticoid-induced diabetes mellitus; checkpoint inhibitor-associated diabetes
+E10.9 胰島素依賴型糖尿病; fulminant type 1 diabetes; autoimmune diabetes mellitus
+E11.00 hyperosmolar hyperglycemic syndrome; hyperosmolar nonketotic state; hyperosmolar hyperglycemic nonketotic syndrome; hyperglycemic hyperosmolar nonketotic state; nonketotic hyperosmolar state
+E11.01 nonketotic hyperosmolar coma; hyperglycemic hyperosmolar nonketotic coma; hyperosmolar hyperglycemic nonketotic coma; diabetic hyperosmolar coma; 高血糖高滲透壓非酮酸性昏迷; 高血糖高滲透非酮酸昏迷
+E11.10 diabetic keto-acidosis; SGLT2i-associated ketoacidosis; SGLT2 inhibitor-associated euglycemic ketoacidosis
+E11.11 DKA coma; DKA with coma
+E11.21 diabetic glomerulopathy; diabetic nephropathies; Kimmelstiel-Wilson syndrome; nodular diabetic glomerulosclerosis; diabetic nodular glomerulosclerosis; Kimmelstiel-Wilson disease; Kimmelstiel-Wilson lesion
+E11.22 diabetes kidney disease; diabetes-related kidney disease; diabetes-associated kidney disease
+E11.29 diabetic proteinuria; diabetic albuminuria; diabetic microalbuminuria; DM with microalbuminuria; T2DM with albuminuria; DM with proteinuria
+E11.311 diabetic macular oedema
+E11.39 diabetic keratopathy
+E11.41 diabetic ophthalmoplegia; diabetic mononeuropathy; diabetic third nerve palsy; diabetic oculomotor nerve palsy; diabetic cranial neuropathy; diabetic mononeuritis
+E11.42 diabetic sensorimotor polyneuropathy; diabetic distal symmetric polyneuropathy; DM with PN; diabetic neuralgia; diabetic symmetric polyneuropathy
+E11.43 diabetic cardiac autonomic neuropathy; diabetic cardiovascular autonomic neuropathy
+E11.44 diabetic amyotrophy; diabetic lumbosacral radiculoplexus neuropathy; Bruns-Garland syndrome
+E11.51 diabetic lower extremity arterial disease
+E11.59 diabetic cardiomyopathy
+E11.610 diabetic Charcot neuroarthropathy; diabetic neuroarthropathy; Charcot neuroarthropathy in diabetes; diabetic neuro-osteoarthropathy
+E11.618 diabetic cheiroarthropathy; diabetic arthropathy
+E11.622 diabetic leg ulcer
+E11.628 diabetic bullosis
+E11.630 diabetic periodontitis
+E11.69 diabetic foot osteomyelitis; diabetic erectile dysfunction; diabetes mellitus-induced erectile dysfunction; diabetic osteomyelitis
+E13.9 maturity-onset diabetes of the young; maturity onset diabetes of the young; monogenic diabetes; HNF1A-MODY; post-pancreatitis diabetes mellitus
+E23.6 hypophysitis; lymphocytic hypophysitis; 腦下垂體中風; 拉克氏囊腫
+E24.3 ectopic adrenocorticotropic hormone syndrome; ectopic adrenocorticotropin syndrome
+E27.40 critical illness-related corticosteroid insufficiency; 腎上腺功能低下
+E27.8 adrenocortical hyperplasia
+E30.8 單純性乳房早熟
+E32.0 thymic hyperplasia
+E43 嚴重營養不良
+E51.2 威尼克氏腦病變
+E55.9 hypovitaminosis D
+E66.2 肥胖換氣不足症候群
+E72.11 高胱胺酸尿症; 同半胱胺酸尿症
+E73.9 lactase deficiency
+E76.1 黏多醣症第二型
+E76.219 黏多醣症第四型
+E76.22 mucopolysaccharidosis IIIA; 黏多醣症第三型
+E78.01 homozygous familial hypercholesterolemia
+E83.111 transfusional iron overload
+E83.19 iron overload
+E83.31 hypophosphatemic rickets
+E83.52 humoral hypercalcemia of malignancy; hypercalcemic crisis
+E84.9 囊性纖維化
+E85.1 hATTR polyneuropathy; 家族性類澱粉多發性神經病變
+E85.81 systemic light chain amyloidosis
+E87.20 hyperchloremic metabolic acidosis
+E87.29 CO2 retention; alcoholic ketoacidosis
+E88.01 α1-antitrypsin deficiency
+E89.0 甲狀腺切除後甲狀腺功能低下
+F01.50 post-stroke dementia; 中風後失智症; 多發性梗塞失智症; vascular neurocognitive disorder
+F03.918 失智症合併精神行為症狀
+F05 acute confusional state; postoperative delirium
+F06.2 psychotic disorder due to another medical condition; psychotic disorder due to general medical condition
+F06.31 depressive disorder due to another medical condition; depression due to medical condition
+F07.81 post-concussive syndrome
+F09 器質性精神疾病
+F10.231 震顫譫妄
+F11.20 heroin addict; 海洛英成癮
+F11.23 opioid withdrawal
+F15.959 methamphetamine-associated psychosis; 安非他命精神病
+F18.10 吸膠
+F19.959 substance-induced psychosis
+F20.9 treatment-resistant schizophrenia
+F22 妄想性障礙症
+F23 急性精神病
+F25.9 分裂情感性精神病; 情感型思覺失調症
+F30.8 輕躁症
+F32.3 精神病性憂鬱症
+F33.9 反覆性憂鬱症
+F40.00 廣場恐懼症; 廣場畏懼症
+F40.10 社會焦慮症; 社交焦慮障礙症
+F40.240 claustrophobia; 密閉空間恐懼症
+F40.241 acrophobia
+F41.8 焦鬱症
+F42.3 囤積症
+F42.9 強迫性疾患
+F43.0 急性壓力疾患
+F43.10 complex PTSD; 創傷後壓力障礙症
+F43.81 延長哀傷症
+F44.4 functional movement disorder; functional weakness
+F44.5 functional seizures; dissociative seizure; pseudoseizure
+F44.81 解離性身分障礙症
+F44.9 轉化性疾患
+F45.1 身體症狀症
+F45.21 疑病症
+F45.8 過度換氣症候群
+F48.1 depersonalization
+F48.8 神經衰弱
+F51.04 psychophysiological insomnia
+F51.05 insomnia comorbid with depression; insomnia due to mental disorder
+F51.3 睡遊症
+F60.2 反社會人格
+F60.3 邊緣性人格
+F60.9 人格疾患
+F63.0 賭博障礙症
+F63.2 竊盜癖
+F63.81 間歇性暴怒症
+F70 mild mental retardation; 輕度智力障礙
+F71 moderate mental retardation; 中度智能不足; 中度智能障礙
+F72 severe mental retardation; 重度智能不足; 重度智能障礙
+F73 profound mental retardation; 極重度智能不足; 極重度智能障礙
+F79 智力障礙
+F80.9 語言發展障礙
+F81.0 讀寫障礙
+F82 發展協調障礙; 發展性協調障礙
+F84.5 亞斯柏格症
+F89 神經發展障礙症
+F91.9 品行疾患
+F95.1 persistent motor tic disorder
+G04.00 急性瀰漫性腦脊髓炎; 急性散播性腦脊髓炎
+G04.81 自體免疫腦炎; anti-NMDA receptor encephalitis; limbic encephalitis; 抗NMDA受體腦炎
+G06.1 脊髓硬膜外膿瘍
+G06.2 硬膜外膿瘍; 硬腦膜外膿瘍
+G08 海綿竇血栓靜脈炎
+G10 亨丁頓舞蹈症
+G11.3 共濟失調毛細血管擴張症
+G12.25 脊髓延腦肌肉萎縮症
+G14 小兒麻痺症後症候群
+G21.9 次發性巴金森症候群
+G24.01 遲發性異動症
+G24.3 頸部肌張力不全
+G25.2 orthostatic tremor
+G25.5 hemichorea
+G25.81 不安腿症候群
+G31.85 corticobasal syndrome
+G31.89 neuronal intranuclear inclusion disease
+G35 relapsing-remitting multiple sclerosis
+G40.209 focal onset impaired awareness seizure
+G40.901 重積性癲癇
+G40.919 drug resistant epilepsy
+G40.A09 petit mal
+G40.B09 少年期肌陣攣癲癇; 青少年肌陣攣癲癇
+G43.409 偏癱性偏頭痛
+G43.809 前庭型偏頭痛
+G44.099 trigeminal autonomic cephalalgia
+G44.209 muscle contraction headache
+G44.40 drug-induced headache
+G44.53 霹靂性頭痛
+G44.83 咳嗽性頭痛
+G44.89 nummular headache
+G45.0 椎基底動脈循環不良
+G45.3 一過性黑矇; 暫時性黑矇
+G45.4 短暫性全面失憶症
+G45.8 鎖骨下動脈竊血症候群
+G47.10 excessive daytime sleepiness; 日間嗜睡
+G47.13 睡美人症候群
+G47.20 日夜節律睡眠障礙
+G47.21 delayed sleep-wake phase disorder; 睡眠相位後移症候群
+G47.25 時差症候群
+G47.26 輪班睡眠障礙
+G47.30 睡眠呼吸障礙
+G47.31 中樞性睡眠呼吸中止症
+G47.33 阻塞性睡眠呼吸暫停
+G47.411 narcolepsy type 1
+G47.419 嗜睡症第二型
+G47.52 isolated REM sleep behavior disorder; 快速動眼睡眠障礙
+G47.53 sleep paralysis; 鬼壓床
+G47.61 週期性肢體抽動症; 陣發性肢體抽動症; periodic limb movements during sleep; 週期性肢動症
+G47.62 nocturnal leg cramps; 夜間小腿抽筋
+G47.8 upper airway resistance syndrome
+G52.3 hypoglossal nerve palsy
+G56.10 anterior interosseous nerve syndrome; pronator syndrome; anterior interosseous nerve palsy; AIN syndrome; 旋前圓肌症候群
+G56.20 尺神經壓迫
+G56.30 posterior interosseous nerve palsy; radial tunnel syndrome; posterior interosseous nerve entrapment; PIN palsy; 旋後肌症候群; 橈隧道症候群; 橈神經病變
+G57.10 lateral femoral cutaneous neuropathy; lateral femoral cutaneous nerve entrapment; 股外側皮神經炎
+G57.30 common peroneal nerve entrapment; peroneal nerve entrapment; 腓總神經麻痺
+G61.0 吉蘭巴雷症候群; 急性多發性神經炎; 格林巴利症候群
+G61.81 慢性發炎性去髓鞘多發性神經病變; 慢性發炎性脫髓鞘多發性神經病變
+G62.0 化療導致周邊神經病變
+G62.9 peripheral polyneuropathy
+G70.00 ocular myasthenia
+G70.01 肌無力危象
+G71.01 裘馨氏肌肉萎縮症; 杜顯氏肌肉萎縮症; 杜氏肌肉營養不良症; 貝克氏肌肉失養症; 杜興氏肌營養不良
+G71.11 強直性肌肉失養症
+G72.3 甲狀腺毒性週期性麻痺
+G72.49 necrotizing autoimmune myopathy; anti-HMGCR myopathy; anti-SRP myopathy
+G80.1 雙側痙攣型腦性麻痺
+G83.4 馬尾神經症候群
+G83.5 閉鎖症候群
+G89.0 central post-stroke pain
+G91.9 腦積水
+G93.1 hypoxic-ischemic brain injury; anoxic brain injury; 缺氧性腦損傷
+G93.2 假性腦瘤; 自發性顱內高壓
+G93.41 sepsis-associated encephalopathy
+G93.5 uncal herniation; 腦疝
+G93.89 氣腦症; 腦軟化症
+G95.0 脊髓空洞
+G95.11 spinal cord infarction; 脊髓中風; 脊髓梗塞
+G96.01 cerebrospinal fluid rhinorrhea; CSF otorrhea; cerebrospinal fluid otorrhea; 腦脊液鼻漏; 腦脊液耳漏
+G96.810 低腦壓症候群
+H00.19 chalazia
+H02.139 老年性眼瞼外翻
+H02.539 eyelid retraction
+H04.549 canalicular obstruction
+H04.559 lacrimal duct obstruction; 鼻淚管狹窄; 後天性鼻淚管狹窄
+H05.019 orbital abscess
+H16.009 ulcerative keratitis
+H16.079 corneal perforation
+H16.219 曝露性角膜炎
+H16.229 乾性角結膜炎
+H16.309 間質性角膜炎
+H18.519 endothelial corneal dystrophy
+H18.529 epithelial basement membrane dystrophy
+H18.539 granular corneal dystrophy
+H18.549 lattice corneal dystrophy
+H18.559 macular corneal dystrophy
+H18.719 corneal ectasia
+H18.839 復發性角膜靡爛; 復發性角膜破皮
+H21.239 pigment dispersion syndrome
+H21.529 peripheral anterior synechia
+H25.9 老人性白內障
+H26.40 後囊膜混濁
+H27.00 aphakic eye
+H30.20 中段葡萄膜炎
+H30.90 後部葡萄膜炎
+H31.109 chorioretinal atrophy; choroidal atrophy
+H31.309 choroidal hemorrhage
+H31.329 choroidal rupture
+H33.009 macula-on retinal detachment; macula-off retinal detachment
+H33.20 視網膜脫落
+H34.8392 視網膜靜脈分枝阻塞
+H35.079 idiopathic macular telangiectasia; 黃斑部微血管擴張症
+H35.109 早產兒視網膜症
+H35.3190 乾式黃斑部病變
+H35.3290 濕式黃斑部病變
+H35.349 full-thickness macular hole
+H35.389 hydroxychloroquine retinopathy; bull's eye maculopathy; chloroquine retinopathy
+H35.419 視網膜格子狀病變
+H35.50 萊伯氏先天性黑矇症
+H35.52 pigmentary retinopathy; rod-cone dystrophy
+H35.54 vitelliform macular dystrophy
+H35.60 subretinal hemorrhage; submacular hemorrhage; preretinal hemorrhage; 眼底出血
+H35.729 retinal pigment epithelium detachment
+H35.82 ocular ischemic syndrome
+H40.059 elevated intraocular pressure; elevated IOP; high intraocular pressure
+H40.1490 exfoliative glaucoma
+H40.60X0 副腎皮質素誘發之青光眼
+H43.20 asteroid hyalosis
+H43.819 玻璃體變性
+H44.2A9 高度近視合併脈絡膜新生血管
+H44.2E9 myopic traction maculopathy; 近視性黃斑部病變; 近視性黃斑部退化
+H44.519 絕對期青光眼
+H47.22 dominant optic atrophy
+H49.20 第六神經麻痺
+H52.10 nearsightedness
+H52.7 ametropia
+H53.019 遮蔽性弱視
+H53.029 不等視性弱視; 屈光不正性弱視
+H53.47 bitemporal hemianopsia
+H59.029 retained lens fragments
+H59.039 pseudophakic cystoid macular edema; Irvine-Gass syndrome
+H60.20 malignant external otitis
+H74.09 myringosclerosis
+H80.90 聽小骨硬化症
+H81.10 cupulolithiasis; posterior canal BPPV
+H81.20 acute unilateral vestibulopathy
+H81.399 末稍眩暈
+H83.19 perilymph fistula; 外淋巴瘻管; 外淋巴廔管
+H83.3X9 噪音型聽損
+H90.5 congenital hearing loss
+H91.10 老人性重聽
+H91.20 突發性感音神經性聽損; 耳朵中風
+H93.239 hyperacusis
+H93.A9 搏動型耳鳴
+I07.0 三尖瓣狹窄
+I15.0 腎血管性高血壓
+I15.1 renal parenchymal hypertension; renoparenchymal hypertension
+I15.9 次發性高血壓
+I20.0 new-onset angina
+I21.3 ST-segment elevation myocardial infarction
+I25.41 coronary artery ectasia
+I25.82 冠狀動脈慢性完全阻塞
+I26.90 septic pulmonary emboli
+I26.99 submassive pulmonary embolism
+I27.21 pulmonary artery hypertension
+I31.1 縮窄性心包膜炎
+I31.2 心包膜出血
+I31.31 malignant pericardial effusion
+I31.4 心臟填塞
+I33.0 native valve endocarditis
+I34.0 mitral incompetence
+I35.1 aortic incompetence
+I38 valvular disease
+I40.9 fulminant myocarditis
+I42.0 擴大性心肌病變
+I42.5 限制型心肌病變
+I42.7 doxorubicin-induced cardiomyopathy; anthracycline-induced cardiomyopathy
+I42.8 arrhythmia-induced cardiomyopathy
+I44.0 1° AV block
+I44.1 2° AV block
+I44.2 3° AV block
+I45.10 右束支阻斷
+I46.9 in-hospital cardiac arrest; pulseless electrical activity
+I47.1 atrioventricular reentrant tachycardia
+I47.20 polymorphic ventricular tachycardia
+I48.91 auricular fibrillation
+I49.01 idiopathic ventricular fibrillation
+I49.8 short QT syndrome
+I50.1 cardiogenic pulmonary edema
+I50.20 心臟衰竭併左心室射出分率降低
+I50.30 高收縮分率心臟衰竭
+I50.810 RV failure; 右心衰竭
+I50.82 雙心室衰竭
+I51.2 papillary muscle rupture
+I51.3 left ventricular thrombus
+I51.81 章魚壺心肌病變
+I60.2 ruptured ACoA aneurysm
+I60.31 ruptured right PCoA aneurysm
+I60.9 ruptured intracranial aneurysm; 蛛網膜下腔出血; 腦動脈瘤破裂; 蛛網膜下出血
+I61.1 腦葉出血
+I61.5 腦室內出血
+I61.9 cerebral hemorrhage; intraparenchymal hemorrhage
+I63.231 right ICA occlusion with infarction
+I63.30 血栓性中風
+I63.40 栓塞性中風
+I63.511 右側中大腦動脈梗塞
+I63.512 左側中大腦動脈梗塞
+I63.81 小洞梗塞; 腔隙性中風
+I63.9 腦幹梗塞
+I65.01 右側椎動脈狹窄
+I65.09 椎動脈狹窄
+I65.1 basilar artery stenosis; 基底動脈狹窄
+I66.01 右側中大腦動脈狹窄
+I66.02 left M1 stenosis
+I66.09 middle cerebral artery stenosis; 中大腦動脈狹窄; 大腦中動脈狹窄
+I67.0 顱內動脈剝離
+I67.5 moyamoya syndrome; 煙霧病
+I67.6 腦靜脈竇血栓; cerebral sinus thrombosis
+I67.7 cerebral vasculitis; CNS vasculitis
+I67.841 reversible cerebral vasoconstriction syndrome
+I67.848 腦血管痙攣
+I69.10 sequelae of ICH; 腦出血後遺症
+I69.154 腦出血後左側偏癱
+I70.90 動脈硬化
+I71.00 dissecting aortic aneurysm
+I71.010 升主動脈剝離
+I71.012 Stanford B 主動脈剝離
+I71.30 ruptured AAA; 腹主動脈瘤破裂
+I71.60 thoracoabdominal aortic aneurysm; 胸腹主動脈瘤
+I72.4 popliteal artery aneurysm
+I72.8 splenic artery aneurysm
+I73.1 血栓閉鎖性血管炎
+I74.09 aortoiliac occlusive disease
+I74.3 下肢動脈栓塞
+I76 septic emboli
+I77.3 纖維肌肉發育不良
+I77.71 ICA dissection
+I77.74 VA dissection
+I77.810 aortic root dilation
+I81 portal vein obstruction; extrahepatic portal vein obstruction; portal venous thrombosis; portal vein thrombus
+I82.619 頭靜脈血栓
+I86.4 gastric variceal bleeding; 胃靜脈瘤
+I87.009 栓塞後症候群
+I87.1 May-Thurner syndrome; superior vena cava obstruction; SVC syndrome; SVC obstruction; nutcracker phenomenon; 胡桃鉗症候群
+I95.3 intradialytic hypotension; 透析低血壓
+I97.0 postpericardiotomy syndrome
+I97.2 乳癌術後淋巴水腫; breast cancer-related lymphedema; breast cancer related lymphedema
+J02.0 鏈球菌咽喉炎
+J04.0 急性聲帶炎
+J05.0 喉氣管支氣管炎; 急性喉氣管支氣管炎
+J09.X2 H5N1 influenza; 禽流感
+J10.1 H3N2 influenza
+J11.00 influenza with pneumonia
+J12.81 嚴重急性呼吸道症候群
+J13 肺炎球菌肺炎
+J14 嗜血桿菌肺炎
+J15.0 克雷伯氏肺炎
+J15.7 肺炎黴漿菌感染症
+J22 acute lower respiratory infection
+J30.1 花粉症; 花粉熱
+J32.0 上顎竇炎
+J33.9 sinonasal polyposis
+J34.0 鼻中隔膿瘍
+J34.1 frontal sinus mucocele; frontoethmoidal mucocele
+J34.2 deviated septum
+J34.89 rhinolith; 鼻腔結石
+J36 扁桃腺周邊膿瘍
+J38.00 laryngeal paralysis; vocal fold paresis; 聲帶痳痺
+J38.3 laryngeal dystonia; vocal fold leukoplakia; vocal fold granuloma; 痙攣性發聲障礙
+J38.5 laryngospasm
+J38.6 laryngotracheal stenosis; glottic stenosis; 聲門下狹窄
+J38.7 喉肉芽腫; 會厭膿瘍
+J39.0 後咽膿瘍; 後咽腔膿瘍; 後咽部膿瘍; 副咽膿瘍; 咽側膿瘍
+J43.2 centriacinar emphysema
+J43.8 paraseptal emphysema
+J45.902 氣喘重積狀態
+J60 煤工塵肺
+J61 石綿沉著症
+J67.2 養鳥人肺
+J69.1 lipoid pneumonia
+J70.0 放射線肺炎; radiation-induced pneumonitis
+J70.1 radiation-induced pulmonary fibrosis
+J70.4 drug-induced pneumonitis; drug-induced interstitial lung disease
+J80 急性呼吸窘迫綜合症
+J82.89 pulmonary eosinophilia
+J84.170 漸進性纖維化間質性肺病
+J84.82 pulmonary Langerhans cell histiocytosis
+J84.9 diffuse parenchymal lung disease
+J85.0 necrotizing pneumonia
+J85.3 mediastinal abscess; 縱膈腔膿瘍
+J86.0 支氣管肋膜瘻管
+J86.9 肋膜腔膿瘍
+J92.9 肋膜增厚
+J93.82 prolonged air leak
+J94.0 乳糜胸水
+J95.5 postintubation subglottic stenosis
+J95.811 post-biopsy pneumothorax
+J95.821 postoperative respiratory failure
+J96.02 acute type II respiratory failure
+J98.11 middle lobe syndrome
+J98.2 spontaneous pneumomediastinum
+J98.51 descending necrotizing mediastinitis
+J98.59 fibrosing mediastinitis
+J98.6 diaphragmatic paralysis
+K00.0 dental agenesis; 恆牙先天缺失
+K00.1 額外牙
+K00.2 talon cusp; concrescence; 融合牙; 雙生牙; 牙中牙
+K00.3 enamel fluorosis; 氟斑齒
+K00.4 developmental defects of enamel; root dilaceration; 臼齒門齒礦化不全
+K00.6 delayed eruption
+K00.9 dental anomalies; 牙齒發育異常
+K01.1 impacted mandibular third molar; impacted maxillary canine
+K02.9 carious lesion
+K03.2 enamel erosion; erosive tooth wear; 琺瑯質侵蝕
+K03.3 replacement resorption; external apical root resorption; invasive cervical resorption
+K03.89 dental hypersensitivity
+K04.1 牙髓壞疽
+K04.2 根管鈣化
+K04.5 periapical lesion; 根尖周圍炎
+K04.6 odontogenic cutaneous sinus tract; cutaneous sinus tract of dental origin; 齒源性瘻管; 齒源瘻管
+K04.7 牙根膿瘍; 牙槽膿腫
+K05.20 early-onset periodontitis
+K09.0 牙源性囊腫
+K11.23 chronic sclerosing sialadenitis
+K12.0 再發性口腔潰瘍
+K12.2 oral abscess
+K13.21 舌頭白斑
+K14.0 舌膿瘍
+K14.5 裂紋舌
+K14.6 口灼症; 灼口綜合症
+K20.80 radiation esophagitis
+K22.4 ineffective esophageal motility
+K29.60 emphysematous gastritis; phlegmonous gastritis
+K31.1 malignant gastric outlet obstruction
+K31.5 duodenal stenosis
+K31.89 gastric volvulus
+K35.33 闌尾膿瘍
+K40.30 strangulated inguinal hernia
+K41.90 股疝氣
+K43.2 port-site hernia; 傷口疝氣
+K43.5 腸造口疝氣; 造口疝氣
+K43.9 abdominal wall hernia; Spigelian hernia
+K44.9 橫隔膜疝氣; 橫膈膜疝氣
+K45.8 perineal hernia
+K55.059 nonocclusive mesenteric ischemia; non-occlusive mesenteric ischemia; 急性腸繫膜缺血; 非阻塞性腸繫膜缺血
+K55.1 SMA syndrome; chronic mesenteric ischemia
+K55.9 mesenteric ischemia; bowel ischemia; mesenteric ischaemia
+K56.41 fecaloma
+K56.609 colonic obstruction
+K57.10 duodenal diverticulum; jejunal diverticulosis; periampullary diverticulum
+K57.30 colonic diverticula
+K57.80 perforated diverticulitis; 憩室炎併膿瘍
+K57.90 diverticular disease; 憩室症
+K57.91 diverticular bleeding; 憩室出血
+K60.3 intersphincteric fistula; complex anal fistula
+K61.0 perianal abscesses; 肛周膿腫
+K62.4 anal stenosis; rectal stenosis; rectal stricture
+K62.5 rectal bleeding; 直腸出血
+K62.6 rectal ulcer; solitary rectal ulcer; 肛門潰瘍
+K62.89 anal pain; rectal pain; proctalgia; anorectal pain; 肛門乳頭肥大
+K63.1 colonic perforation
+K63.2 intestinal fistula
+K64.4 肛門贅肉; 肛門皮贅
+K65.1 abdominal abscess; intraabdominal abscess; 腹腔膿瘍
+K68.19 retroperitoneal abscess; 後腹腔膿瘍
+K70.0 alcoholic steatosis
+K70.10 alcoholic steatohepatitis; alcohol-associated hepatitis
+K71.0 drug-induced cholestasis
+K71.9 idiosyncratic drug-induced liver injury
+K72.00 ischemic hepatitis
+K75.0 肝臟膿瘍; 化膿性肝膿瘍
+K75.3 granulomatous hepatitis
+K76.5 hepatic sinusoidal obstruction syndrome
+K76.6 clinically significant portal hypertension; non-cirrhotic portal hypertension; idiopathic portal hypertension
+K76.81 肝肺症候群
+K80.50 bile duct stones
+K83.09 secondary sclerosing cholangitis
+K83.1 biliary tract obstruction; 阻塞性黃疸; 膽道阻塞; 膽管狹窄
+K83.8 bile duct dilatation
+K85.92 infected pancreatic necrosis
+K86.1 chronic calcifying pancreatitis; chronic calcific pancreatitis; 慢性鈣化性胰臟炎
+K86.3 胰臟偽囊腫
+K86.89 pancreatic atrophy; pancreatic stone; dilated pancreatic duct; pancreatic duct stones; 胰臟萎縮; 胰管狹窄
+K90.89 bile acid malabsorption
+K91.1 傾倒症候群
+K91.2 短腸症; 短腸症候群
+K91.5 post-cholecystectomy syndrome
+K91.89 anastomotic leakage; anastomotic leak
+K92.1 bloody stools; bloody stool
+K92.2 obscure gastrointestinal bleeding; small bowel bleeding
+L29.2 vulval pruritus
+L29.8 chronic kidney disease-associated pruritus
+L58.9 放療皮膚炎
+L90.5 postburn contracture
+L91.0 疤痕肥厚
+M00.9 感染性關節炎
+M05.10 rheumatoid arthritis-associated interstitial lung disease; RA-associated ILD; rheumatoid arthritis-related interstitial lung disease; RA-related ILD
+M05.20 RA vasculitis
+M05.9 anti-CCP positive RA; ACPA-positive rheumatoid arthritis
+M08.00 青年型類風濕關節炎
+M08.1 juvenile-onset ankylosing spondylitis
+M08.20 systemic-onset juvenile idiopathic arthritis; systemic onset juvenile idiopathic arthritis
+M10.30 gouty nephropathy
+M11.20 calcium pyrophosphate dihydrate deposition disease; pyrophosphate arthropathy; calcium pyrophosphate crystal deposition disease; acute calcium pyrophosphate crystal arthritis
+M11.9 crystal arthritis; crystal-induced arthritis
+M12.20 pigmented villonodular synovitis
+M12.30 palindromic arthritis
+M15.4 erosive hand osteoarthritis; erosive hand OA
+M18.9 trapeziometacarpal osteoarthritis; trapeziometacarpal joint osteoarthritis; trapeziometacarpal arthritis; TMC OA; basal thumb arthritis; 拇指基底關節炎; 拇指腕掌關節炎
+M19.019 glenohumeral osteoarthritis; acromioclavicular osteoarthritis
+M19.049 distal interphalangeal joint osteoarthritis
+M19.079 subtalar osteoarthritis
+M1A.9XX1 chronic gout with tophi
+M20.039 天鵝頸變形
+M20.40 hammertoe
+M21.40 progressive collapsing foot deformity
+M21.629 bunionette
+M21.70 limb length discrepancy
+M22.2X9 髕股疼痛症候群; 髕股關節疼痛症候群
+M23.009 meniscal cyst
+M24.859 snapping hip; external snapping hip; snapping hip syndrome
+M25.319 shoulder instability; anterior shoulder instability; glenohumeral instability; posterior shoulder instability; multidirectional shoulder instability
+M25.339 scapholunate instability; carpal instability
+M25.539 ulnar sided wrist pain; chronic wrist pain
+M25.569 anterior knee pain
+M25.879 ankle impingement; ankle impingement syndrome; posterior ankle impingement syndrome
+M26.02 maxillary deficiency
+M26.04 mandibular deficiency
+M26.31 齒列過度擁擠
+M26.4 咬合不良
+M26.609 顱顎障礙症
+M26.639 temporomandibular joint disc displacement
+M26.69 TMJ clicking
+M27.2 Garre's osteomyelitis; 下顎骨髓炎; 上顎骨髓炎; 下頜骨骨髓炎
+M27.51 牙根穿孔
+M27.59 endodontic treatment failure; failed root canal treatment; 根管治療失敗
+M31.0 antiglomerular basement membrane disease
+M31.19 血栓性血小板缺乏紫斑症
+M32.11 lupus endocarditis
+M32.13 SLE-associated interstitial lung disease
+M32.19 neuropsychiatric systemic lupus erythematosus; neuropsychiatric SLE; central nervous system lupus; lupus myocarditis; cerebral lupus; lupus mesenteric vasculitis
+M33.00 childhood dermatomyositis
+M33.91 dermatomyositis-associated interstitial lung disease
+M34.81 systemic sclerosis related interstitial lung disease; scleroderma-related interstitial lung disease; scleroderma-associated interstitial lung disease
+M34.89 scleroderma renal crisis
+M35.2 白賽病
+M35.4 Shulman disease
+M35.7 關節過動症; 關節過度活動症候群
+M35.81 新冠兒童多系統發炎徵候群
+M35.9 systemic autoimmune rheumatic disease
+M43.00 脊椎解離症; 脊椎解離
+M43.06 腰椎解離症; 腰椎解離
+M43.10 脊椎前移
+M45.9 Bechterew's disease
+M47.812 頸椎關節退化
+M47.816 lumbar facet joint osteoarthritis
+M48.00 spinal canal stenosis
+M48.02 cervical stenosis
+M48.061 degenerative lumbar spinal stenosis; central lumbar spinal stenosis; lumbar spinal canal stenosis
+M50.30 頸椎椎間盤退化
+M51.16 LDH with radiculopathy
+M51.26 lumbar disk herniation; far lateral lumbar disc herniation
+M51.36 腰椎間盤退化
+M53.2X6 lumbar instability
+M53.3 尾椎疼痛; 尾椎痛
+M54.2 nonspecific neck pain
+M54.50 nonspecific low back pain; chronic nonspecific low back pain
+M54.81 枕大神經痛
+M60.009 tropical pyomyositis; 化膿性肌炎
+M62.08 rectus diastasis
+M62.82 exertional rhabdomyolysis
+M65.149 pyogenic flexor tenosynovitis
+M70.50 pes anserinus tendinitis bursitis; pes anserine tendinitis bursitis syndrome; 鵝掌滑囊炎
+M70.60 轉子滑囊炎
+M70.70 iliopectineal bursitis; 坐骨滑囊炎
+M72.0 掌腱膜攣縮; 掌腱膜攣縮症; 杜普宜特朗氏攣縮
+M75.00 沾黏性肩囊炎
+M75.20 二頭肌腱炎; 肱二頭肌腱炎
+M75.30 rotator cuff calcific tendinopathy
+M75.40 肩夾擠
+M75.80 棘上肌腱炎
+M76.00 gluteal tendinopathy; gluteus medius tendinitis; 臀中肌腱炎
+M76.10 髂腰肌腱炎
+M76.30 髂脛束摩擦症候群
+M76.50 patellar tendinopathy; 膝蓋肌腱炎
+M76.60 阿奇里斯肌腱炎
+M76.70 peroneal tendinopathy
+M76.829 tibialis posterior tendinopathy; 脛後肌腱炎
+M77.10 lateral elbow tendinopathy; lateral epicondylalgia
+M80.08XA 骨鬆性脊椎壓迫性骨折
+M85.40 單純性骨囊腫
+M87.029 osteonecrosis of the humeral head; humeral head osteonecrosis
+M87.059 femoral head necrosis; necrosis of the femoral head
+M87.180 雙磷酸鹽類藥物相關顎骨壞死
+M91.10 兒童股骨頭壞死; 兒童股骨頭缺血性壞死; 小兒股骨頭缺血性壞死
+M92.40 Sinding-Larsen-Johansson syndrome
+M93.1 avascular necrosis of the lunate; osteonecrosis of the lunate
+M93.229 OCD of the capitellum
+M96.1 persistent spinal pain syndrome type 2; 背部手術失敗症候群
+N00.9 acute post-streptococcal glomerulonephritis; 鏈球菌感染後腎絲球腎炎
+N10 acute focal bacterial nephritis; acute lobar nephronia
+N11.8 xanthogranulomatous pyelonephritis
+N11.9 chronic tubulointerstitial nephritis
+N13.30 hydroureteronephrosis
+N13.5 ureteric stricture; 腹膜後纖維化
+N13.729 reflux nephropathy
+N14.19 cisplatin-induced nephrotoxicity; cisplatin nephrotoxicity; calcineurin inhibitor nephrotoxicity; lithium nephropathy
+N15.1 腎周膿瘍; 腎膿瘍
+N18.6 dialysis-dependent CKD; dialysis-dependent chronic kidney disease; kidney failure with replacement therapy; CKD stage 5D
+N20.0 renal lithiasis
+N20.1 steinstrasse; ureterovesical junction stone
+N23 ureteric colic
+N25.0 adynamic bone disease
+N25.81 uremic secondary hyperparathyroidism
+N28.1 acquired cystic kidney disease; parapelvic cyst
+N30.80 emphysematous cystitis; eosinophilic cystitis; cystitis glandularis; ketamine-induced cystitis; ketamine cystitis; K他命膀胱炎
+N36.44 detrusor external sphincter dyssynergia; 括約肌共濟失調
+N39.41 急尿失禁
+N40.0 benign prostatic enlargement
+N41.1 chronic nonbacterial prostatitis
+N49.3 佛尼爾氏壞死症
+N61.20 肉芽腫性乳房炎; granulomatous lobular mastitis
+N63.0 breast masses
+N70.93 卵巢輸卵管膿瘍
+N76.4 labial abscess
+N80.40 rectovaginal endometriosis
+N80.6 剖腹產疤痕子宮內膜異位; 疤痕子宮內膜異位症
+N80.C19 abdominal wall endometriosis
+N82.0 vesico-vaginal fistula
+N82.1 vesico-uterine fistula
+N85.02 complex atypical hyperplasia; atypical hyperplasia of endometrium
+N87.0 cervical intraepithelial neoplasia grade 1; low-grade cervical dysplasia
+N87.9 cervical intraepithelial neoplasia; 宮頸上皮內瘤變; 子宮頸上皮內贅瘤
+N91.1 續發性閉經
+N92.4 premenopausal menorrhagia
+N93.0 postcoital vaginal bleeding
+N94.5 續發性經痛
+N94.89 盆腔淤血症候群
+N95.0 postmenopausal vaginal bleeding; 停經後陰道出血; postmenopausal uterine bleeding
+N95.2 更年期泌尿生殖症候群
+N97.1 輸卵管性不孕
+N97.9 subfertility
+O00.109 ampullary ectopic pregnancy; isthmic ectopic pregnancy
+O00.80 interstitial ectopic pregnancy
+O01.0 完全性葡萄胎; 完全葡萄胎
+O01.1 部分性葡萄胎; 部分葡萄胎
+O02.1 延遲流產
+O03.4 incomplete spontaneous abortion
+O10.919 chronic hypertension complicating pregnancy
+O11.9 加重型子癇前症; 合併子癇前症之慢性高血壓
+O13.9 懷孕高血壓; 妊娠期高血壓
+O14.00 moderate preeclampsia
+O15.2 postpartum eclampsia; 產後子癇症
+O21.9 懷孕嘔吐
+O22.30 deep vein thrombosis in pregnancy
+O23.40 孕期泌尿道感染
+O24.319 孕前糖尿病
+O24.419 懷孕糖尿病
+O26.619 妊娠急性脂肪肝
+O30.019 單絨毛膜單羊膜雙胞胎; 單羊膜囊雙胞胎
+O30.029 conjoined twins; 連體雙胞胎; conjoined twin
+O30.109 三胎妊娠
+O30.90 多胞胎妊娠
+O31.10X0 消失的雙胞胎
+O31.20X0 雙胞胎一死; single fetal demise in twin pregnancy
+O32.1XX0 胎位不正臀位
+O35.13X0 胎兒唐氏症
+O36.20X0 non-immune hydrops fetalis
+O36.4XX0 胎兒死亡
+O42.919 早產破水; 早期早產性破水; previable PROM
+O42.92 term PROM; PROM at term; term prelabor rupture of membranes
+O43.029 twin-twin transfusion syndrome; twin to twin transfusion; feto-fetal transfusion syndrome
+O44.10 placenta previa with bleeding; 前置胎盤出血
+O47.00 threatened preterm labor; 先兆早產; 先兆性早產; 迫切早產; 早產跡象; threatened premature labor; threatened preterm labour
+O60.10X0 spontaneous preterm birth; preterm labor with preterm delivery
+O66.41 failed trial of labor after cesarean
+O70.20 第三度會陰裂傷
+O72.2 晚期產後出血
+O85 childbed fever
+O88.219 pulmonary embolism in pregnancy
+O90.3 周產期心肌病變; 產後心肌病; 產後心肌病變
+O90.6 baby blues; 產後情緒低落
+O92.29 breast engorgement
+O98.519 COVID-19 in pregnancy
+O99.019 懷孕貧血
+O99.119 妊娠期血小板減少症
+O99.340 孕期憂鬱
+P07.20 極早產兒
+P09.9 abnormal newborn screening
+P14.3 obstetric brachial plexus palsy; neonatal brachial plexus palsy; brachial plexus birth palsy
+P27.1 早產兒慢性肺疾病
+P29.30 新生兒持續性肺高壓; 新生兒持續性肺動脈高壓
+P36.0 neonatal GBS sepsis; group B streptococcal sepsis of newborn
+P52.3 早產兒腦室內出血
+P53 vitamin K deficiency bleeding; 新生兒出血症; 維生素K缺乏出血 新生兒
+P70.0 妊娠糖尿病母親之嬰兒
+P70.1 糖尿病媽媽的寶寶
+P77.9 necrotising enterocolitis; 壞死性小腸結腸炎
+Q04.0 胼胝體發育不全; 胼胝體缺損
+Q10.3 epicanthus; 內眥贅皮
+Q11.1 anophthalmia
+Q11.2 microphthalmia
+Q14.2 optic disc pit; optic pit
+Q14.8 choroidal coloboma
+Q15.0 childhood glaucoma
+Q15.8 megalocornea
+Q16.1 congenital aural atresia; aural atresia; 外耳道閉鎖; 先天性外耳道閉鎖
+Q16.5 Mondini dysplasia
+Q17.0 耳前贅皮; 耳前皮贅
+Q17.5 招風耳
+Q20.1 右心室雙出口
+Q20.3 大動脈轉位
+Q20.4 單一心室
+Q20.5 congenitally corrected TGA
+Q21.12 卵圓孔開放
+Q21.20 房室中隔缺損
+Q22.0 pulmonary atresia with intact ventricular septum
+Q22.5 愛伯斯坦畸形
+Q23.4 左心發育不全症候群
+Q24.5 myocardial bridging
+Q25.0 動脈導管閉鎖不全
+Q26.2 total anomalous pulmonary venous drainage
+Q28.2 腦部動靜脈畸形
+Q30.0 choanal stenosis
+Q31.0 laryngeal web
+Q31.5 軟喉症; 喉軟骨軟化症
+Q33.2 intralobar pulmonary sequestration
+Q34.8 primary ciliary dyskinesia
+Q35.9 腭裂
+Q37.9 兔唇合併顎裂
+Q39.1 esophageal atresia with tracheoesophageal fistula
+Q43.3 malrotation with midgut volvulus
+Q44.4 膽道囊腫
+Q44.5 pancreaticobiliary maljunction
+Q44.6 多囊肝
+Q45.3 pancreas divisum; heterotopic pancreas
+Q61.4 多囊性腎發育不良
+Q64.4 urachal remnant
+Q65.89 發展性髖關節發育不全; 髖臼發育不良; 髖關節發育不全
+Q66.89 talocalcaneal coalition
+Q68.6 discoid lateral meniscus; 盤狀半月板
+Q74.3 先天性多發性關節攣縮; 先天性多發性關節攣縮症
+Q75.0 sagittal synostosis
+Q76.49 lumbosacral transitional vertebra; lumbosacral transitional vertebrae; Bertolotti syndrome
+Q77.4 軟骨發育不全; 軟骨發育不全症
+Q78.6 hereditary multiple osteochondroma
+Q79.0 Bochdalek hernia; Morgagni hernia
+Q85.01 神經纖維瘤病第一型
+Q87.0 Pierre Robin sequence
+Q87.2 thrombocytopenia with absent radii
+Q89.2 甲狀腺舌管囊腫
+Q89.3 內臟逆位
+Q96.9 特納症候群
+R04.89 diffuse alveolar hemorrhage; alveolar hemorrhage; diffuse alveolar haemorrhage
+R06.3 Cheyne-Stokes respiration
+R16.0 hepatomegaly; enlarged liver
+R16.1 脾臟腫大
+R16.2 hepatosplenomegaly; 肝脾腫大
+R31.0 巨觀血尿
+R31.29 鏡下血尿
+R41.4 hemispatial neglect; hemineglect
+R41.83 邊緣智能
+R45.88 non-suicidal self-injury; 非自殺性自傷
+R47.01 Broca's aphasia; global aphasia; 表達型失語症
+R48.2 apraxia
+R55 transient loss of consciousness; reflex syncope; presyncope
+R56.00 發燒性痙攣; 高燒痙攣
+R56.1 外傷後癲癇發作
+R57.0 心因性休克
+R57.8 hemorrhagic shock
+R65.10 systemic inflammatory response syndrome
+R65.20 嚴重敗血症
+R65.21 敗血症性休克
+R73.01 impaired fasting glycemia; impaired fasting glycaemia
+R73.03 prediabetic state; 糖尿病前症
+R76.12 positive IGRA
+R77.2 elevated AFP; elevated alpha-fetoprotein
+R79.82 elevated CRP; elevated C-reactive protein
+R82.0 chyluria
+R87.611 atypical squamous cells cannot exclude HSIL
+R87.613 high-grade squamous intraepithelial lesion
+R92.2 dense breasts; dense breast; 緻密型乳房; 緻密性乳房
+R97.0 elevated carcinoembryonic antigen
+R97.1 elevated CA-125; elevated CA125
+R97.20 elevated prostate-specific antigen; elevated prostate specific antigen
+R97.8 elevated CA19-9; elevated CA 19-9
+S06.2XAA 瀰漫性軸索損傷
+S06.36AA 創傷性腦出血
+S09.20XA 鼓膜外傷性穿孔
+S14.129A 中央脊髓症候群
+S25.00XA blunt thoracic aortic injury
+S27.0XXA 創傷性氣胸
+S27.329A pulmonary contusion
+S29.9XXA chest trauma
+S36.00XA splenic injury
+S37.009A renal trauma
+S37.29XA traumatic bladder rupture
+S39.91XA abdominal trauma
+T18.128A food bolus impaction
+T18.5XXA rectal foreign body
+T63.001A snakebite envenomation; 毒蛇咬傷
+T63.421A 紅火蟻叮咬
+T63.441A bee sting
+T63.621A jellyfish sting
+T67.02XA exertional heatstroke; 勞力性熱中暑
+T67.9XXA heat illness
+T70.0XXA 耳膜氣壓傷
+T70.20XA altitude sickness
+T70.29XA high-altitude cerebral edema; 高海拔肺水腫
+T75.00XA lightning strike
+T75.3XXA motion sickness
+T79.1XXA fat embolism
+T79.4XXA traumatic shock
+T79.5XXA crush syndrome
+T80.211A catheter-related bloodstream infection; 中心導管相關血流感染
+T81.32XA fascial dehiscence; burst abdomen
+T81.49XA organ/space surgical site infection
+T82.6XXA prosthetic valve endocarditis; 人工瓣膜心內膜炎
+T82.7XXA vascular graft infection; CIED infection
+T82.858A arteriovenous fistula stenosis
+T82.868A AVF thrombosis; arteriovenous fistula thrombosis; AV fistula thrombosis; AV graft thrombosis
+T84.50XA prosthetic joint infection
+T85.22XA 人工水晶體移位
+T85.71XA peritoneal dialysis-associated peritonitis; peritoneal dialysis-related peritonitis; PD-related peritonitis; CAPD peritonitis; 腹膜透析腹膜炎
+T86.11 renal allograft rejection; kidney allograft rejection
+T86.19 chronic allograft nephropathy; transplant glomerulopathy; 慢性移植腎病變
+T86.21 cardiac allograft rejection
+T86.810 肺移植排斥
+T86.8409 corneal graft rejection; corneal allograft rejection
+T88.3XXA malignant hyperthermia
+T88.6XXA drug-induced anaphylaxis
+U09.9 post-COVID-19 syndrome; 新冠肺炎後遺症; 長期新冠
+Z15.01 Li-Fraumeni syndrome
+Z15.09 Lynch syndrome; hereditary nonpolyposis colorectal cancer
+Z20.1 tuberculosis contact
+Z20.822 contact with COVID-19; 新冠確診者密切接觸
+Z22.330 GBS colonization
+Z76.5 malingering; 詐病
+Z93.2 迴腸造口
+Z99.11 ventilator dependence
+Z99.81 long-term oxygen therapy
+J05.10 急性會咽炎
+E11.3499 severe non-proliferative diabetic retinopathy
+H00.019 目針
+T85.44XA breast capsular contracture; 莢膜攣縮
+L43.2 苔癬樣藥物疹; 苔蘚樣藥物疹; 苔癬樣藥疹
+O26.40 妊娠期類天疱瘡; 妊娠類天疱瘡
+L63.0 全頭落髮; 全頭掉髮
+L85.0 獲得性魚鱗癬; 後天性魚鱗癬
+L44.1 亮苔癬
+L51.1 史蒂芬強森症候群
+Q82.5 naevus anaemicus; nevus anemicus; 貧血性母斑
+L10.5 藥物誘發性天疱瘡; 藥物性天疱瘡
+Q87.89 Townes-Brocks syndrome
+B37.32 反覆性陰道念珠菌感染; 復發性念珠菌陰道炎; 反覆性念珠菌陰道炎
+M32.19 lupus cystitis
+C78.7 secondary liver cancer; metastatic liver cancer
+C78.6 腹膜癌症轉移; 腹膜轉移癌
+D10.39 papilloma of soft palate; soft palate papilloma
+D10.4 papilloma of tonsil; tonsil papilloma; tonsillar papilloma
+K57.80 diverticulitis with abscess
+D63.0 cancer-associated anemia; cancer-related anemia
+D63.1 CKD-associated anemia
+D75.829 肝素引起血小板低下; 肝素誘發血小板低下症
+C52 squamous cell carcinoma of the vagina; vaginal squamous cell carcinoma
+C50.919 metastatic breast cancer
+C83.50 淋巴母細胞淋巴瘤
+K43.9 上腹部疝氣
+T80.211A central line-associated bloodstream infection
+I60.4 ruptured basilar aneurysm; ruptured basilar tip aneurysm
+I60.30 ruptured PCoA aneurysm; ruptured PCOM aneurysm
+E30.0 青春期發育遲緩
+O36.5990 胎兒發育遲緩; 胎兒生長遲緩
+G43.D0 腹型偏頭痛
+G44.309 外傷後頭痛
+G40.409 myoclonic epilepsy
+G40.109 epilepsia partialis continua
+D46.C 5q minus syndrome
+D56.5 HbE/beta-thalassemia; HbE/beta thalassemia; HbE-beta thalassemia
+C77.5 骨盆腔淋巴結轉移
+C77.1 internal mammary lymph node metastasis
+N05.A C3 glomerulonephritis
+N81.2 第二度子宮脫垂; 二度子宮脫垂
+Q37.4 bilateral complete cleft lip and palate
+E11.52 糖尿病足壞疽
+C68.0 尿道鱗狀細胞癌
+C33 氣管鱗狀細胞癌
+C92.00 急性骨髓性血癌
+C91.00 急性淋巴性血癌; 急性淋巴球性血癌
+C91.10 慢性淋巴球性血癌; 慢性淋巴性血癌
+C92.10 慢性骨髓性血癌
+C92.40 急性前骨髓球白血病; 急性前骨髓性白血病
+C91.50 成人T細胞白血病
+C93.10 慢性骨髓單核細胞白血病
+C86.0 鼻型NK/T細胞淋巴瘤
+C79.49 脊髓轉移
+J70.0 放射性肺炎
+N30.40 radiation-induced cystitis; radiation cystitis
+I42.7 doxorubicin cardiomyopathy
+K52.1 checkpoint inhibitor colitis
+C7A.1 高惡性度神經內分泌癌; 大細胞神經內分泌癌
+D12.6 家族性大腸瘜肉症; 家族性大腸息肉症
+E78.01 家族遺傳性高膽固醇血症
+Q53.9 隱睾症
+C61 攝護線癌
+M77.10 lateral epicondylosis
+M77.00 medial epicondylosis
+M76.70 peroneal tendinosis
+G57.10 LFCN entrapment
+M81.8 secondary osteoporosis
+F44.81 解離性身分疾患
+D48.0 骨巨細胞瘤
+Q91.3 愛德華氏症
+Q93.82 威廉氏症候群
+Q87.19 努南氏症候群
+O70.20 third degree perineal laceration
+O70.1 second degree perineal laceration; second degree perineal tear; 第二度會陰裂傷
+O30.049 dichorionic twins; DC/DA twin; DC/DA twins
+O30.039 MC/DA twin; MC/DA twins; 單絨雙羊
+P25.1 neonatal pneumothorax
+P23.9 新生兒肺炎
+P71.1 新生兒低血鈣
+O35.12X0 fetal trisomy 18
+O35.06X0 fetal hydrocephalus
+O35.08X0 fetal spina bifida
+O36.20X0 胎兒水腫
+O36.8290 fetal anemia
+N70.93 輸卵管卵巢膿瘍
+C69.00 結膜鱗狀細胞癌; 結膜黑色素瘤
+C11.9 rNPC
+C34.90 mNSCLC
+C22.0 aHCC
+C64.9 nccRCC
+N61.0 non-puerperal mastitis

@@ -185,7 +185,7 @@ ALIASES = {
     "D48.5": "neoplasm of uncertain behavior", "D49.2": "皮膚腫瘤、skin tumor",
     "L63": "AA、鬼剃頭、圓形禿", "L63.0": "AT", "L63.1": "AU", "L64": "AGA、雄性禿、禿頭、male pattern hair loss、女性禿", "L65.0": "TE、休止期掉髮、產後掉髮", "L65": "掉髮、落髮、脫髮、hair loss",
     "L66": "scarring alopecia", "L66.1": "LPP、lichen planopilaris", "F63.3": "拔毛癖、trichotillomania", "L68.0": "hirsutism、多毛",
-    "L60.0": "嵌甲、凍甲、ingrown nail、ingrown toenail", "L60.1": "甲床分離、onycholysis", "L60.3": "指甲變形、nail dystrophy", "L60.4": "Beau's lines", "L60.8": "甲縱裂、黑甲、melanonychia",
+    "L60.0": "嵌甲、凍甲、ingrown nail、ingrown toenail", "L60.1": "甲床分離、onycholysis", "L60.3": "指甲變形、甲縱裂、nail dystrophy", "L60.4": "Beau's lines", "L60.8": "黑甲、melanonychia",
     "L74.0 L74.3": "痱子、熱疹、miliaria", "L74.51 L74.52": "多汗症、hyperhidrosis", "L74.512": "手汗、手汗症", "L74.513": "腳汗、足汗", "L74.510": "腋下多汗、腋汗", "R61": "全身多汗、多汗症、盜汗",
     "L75.0": "狐臭、體臭、腋臭、腳臭、汗臭、bromhidrosis",
     "L80": "白癜風、白蝕症", "L81.0": "PIH、反黑、色素沉澱、發炎後色素沉著", "L81.1": "melasma、黃褐斑", "L81.2": "freckle、小雀斑", "L81.3": "CAL、cafe au lait、咖啡斑",

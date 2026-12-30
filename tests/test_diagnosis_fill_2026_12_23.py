@@ -14,12 +14,13 @@ from cmuh_common.audit_events import Code
 from cmuh_common.floating_clinic import ClinicFloatingWindow
 from cmuh_common.his_diagnosis import Control, Stopped
 from cmuh_common.hotkey_state import SubsystemInterrupted
+from cmuh_common.paths import get_conf_path
 from dxcodes import general, sites
 from dxcodes.book import Book
 from dxcodes.finer import Finer
 from dxcodes.notes import Reader
 from dxcodes.search import Search
-from main_window import diagnosis_fill as fill
+from main_window import diagnosis_fill as fill, diagnosis_kept
 
 TODAY = date(2026, 12, 23)
 
@@ -481,6 +482,8 @@ def test_the_ticked_ones_go_in_after_asking(monkeypatch, reader):
     assert [(row.code, row.name) for row in app.asked[0]][:2] == [("L40.9", "乾癬"), ("L30.9", "皮膚炎")]
     assert hospital.shown == ["L40.9", "L30.9", "I12.0", "E11.22", "", ""]
     assert app.notices == []                   # 醫師剛剛才自己勾的，不必再跳提示
+    # 先勾好的留下幾個、取消幾個（取消的 N18.6 本來就沒有先勾，不算）
+    assert set(diagnosis_kept.load(get_conf_path(App.KEPT_FILE)).values()) == {(1, 0)}
 
 
 def test_the_cells_end_up_exactly_as_ticked(monkeypatch, reader):

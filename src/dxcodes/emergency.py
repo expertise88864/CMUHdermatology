@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 from .fractures import _ends, Broken, Story, _around, _dotted, _seven, _sides_in
 from .quick import rule
@@ -223,6 +223,25 @@ def symptoms(clause: str) -> tuple[str, ...]:
     return (one,) if one else ache(said)
 
 
+#: 皮膚科和各科門診常見、上面沒有的主訴
+_MORE_HEARD = (("L29.9", r"itch(?:ing|y)?|pruritus|搔癢|皮膚癢|全身癢"), ("R21", r"(?:skin )?rash(?:es)?|皮疹|起疹子?|紅疹"), ("R17", r"jaundice|黃疸"), ("R22.1", r"neck (?:mass|lump|swelling)|頸部腫塊|脖子腫塊"), ("R60.0", r"(?:leg|foot|ankle|pedal) (?:edema|swelling)|腳腫|腿腫|下肢水腫"))
+_HEARD = tuple((code, re.compile(rf"(?<![A-Za-z])(?:{said})(?![A-Za-z])", re.I)) for code, said in (*_SYMPTOMS, *_MORE_HEARD) if code not in ("G83.9", "R40.20", "R57.9", "R73.9", "Z74.01", "R45.851", "R29.6"))
+_NOT_HEARD = rule(r"\b(?:no|not|without|w/o|den(?:y|ies|ied)|h/o|history|hx|PH|PMH|family|mother|father|if|watch|r/o)\b|[無沒否未]|若|如果|病史|以前|曾", re.I)
+
+
+def heard(lines: Iterable[str], most: int = 2) -> list[tuple[str, str, str]]:
+    """病史裡說的不舒服：（代碼, 寫的字, 那一句），照寫的順序。診斷還不確定時才用得到。"""
+    said: dict[str, tuple[str, str, str]] = {}
+    for line in lines:
+        here = sorted((m.start(), -m.end(), code, m[0]) for code, pattern in _HEARD if (m := pattern.search(line)) and not _NOT_HEARD.search(line[:m.start()]))
+        end = -1
+        for start, stop, code, word in here:
+            if start >= end:
+                said.setdefault(code, (code, word, line.strip()[:60]))
+                end = -stop
+    return list(said.values())[:most]
+
+
 def explained(clause: str) -> bool:
     """症狀後面寫了是什麼病造成的（「dyspnea due to CHF」）。"""
     return bool(re.search(r"\b(?:due to|caused by|secondary to|related to|from|because of)\b|\b2nd to\b|引起|造成", clause, re.I))
@@ -255,4 +274,4 @@ def in_doubt(clause: str) -> tuple[str, ...]:
     return symptoms(m[1]) if (m := re.fullmatch(r"(.*?)[\s,，(（]*(?:[?？]|\b(?:suspected|susp\.?|probable|possible|likely)|疑似?)[\s)）.。?？]*", clause, re.I)) and not _TOLD_TO.match(clause) else ()
 
 
-SYMPTOM_CODES = frozenset(code for code, _pattern in _SYMPTOMS) | _ACHE_CODES
+SYMPTOM_CODES = frozenset(code for code, _pattern in (*_SYMPTOMS, *_MORE_HEARD)) | _ACHE_CODES

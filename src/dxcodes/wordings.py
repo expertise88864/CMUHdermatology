@@ -93,7 +93,7 @@ _SCREEN = rule(r"篩檢(?=[A-Za-z一-鿿])")
 _KIN = rule(_START + r"(?:[父母弟妹兄姊姐夫妻]|老公|老婆|(?:家[裡中]|家族(?!性))(?:有人|中有人)?)(?:親)?(?:有|患|得)?(?=[A-Za-z一-鿿]{2})")
 _KIN_EN = rule(r"\b(?:paternal|maternal)\s+(?=[A-Za-z])", re.I)
 _KIN_BEHIND = rule(r"(?m:^)(?P<head>\s*(?:[^\n:：]{1,12}[:：]\s*)?(?:[^\n]*[,，;；]\s*)?)(?P<it>[^\n,，;；:：]{2,40}?)\s*(?:[:：]\s*(?:father|mother|brother|sister|parents?|son|daughter|father and mother|父親?|母親?|父母|兄弟|姊妹)|(?:\+ve |positive )?in (?:the )?family)" + _STOP, re.I)
-_ONCE = rule(r"(?:(?<![A-Za-z])(?i:resolved|childhood|ex-)\s*(?=[A-Za-z])|(?:小時候|幼時|兒時|年輕時|童年時?)(?:曾)?(?:有過?|得過)?(?=[A-Za-z一-鿿]))")
+_ONCE = rule(r"(?:(?<![A-Za-z])(?i:resolved|childhood(?!\s+(?:glaucoma|dermatomyositis|obesity|leuk))|ex-)\s*(?=[A-Za-z])|(?:小時候|幼時|兒時|年輕時|童年時?)(?:曾)?(?:有過?|得過)?(?=[A-Za-z一-鿿]))")
 _GONE = rule(r"(?<=[一-鿿])(?:已(?:經)?(?:緩解|消退|關閉|戒[掉除]?)|消退|康復|(?:都)?(?:沒有?|未)再(?:復?發作?|犯)|(?<![痊未])癒)" + _STOP)
 #: 前面寫了「未」「沒有完全」「逐漸」的還在
 _NOT_YET = rule(r"(?:[未沒不難]|沒有|無法?|尚|部[分份]|逐?漸漸?|慢慢|開始|有點|稍微?|快要?)(?:能|見|完?全|明顯|太|再|得?以)*$")

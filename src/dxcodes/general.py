@@ -240,7 +240,7 @@ MEANS = {
     "E11.00": "HHS、hyperosmolar hyperglycemic state", "E11.10": "DKA、diabetic ketoacidosis、糖尿病酮酸中毒", "E11.21": "diabetic nephropathy、DM nephropathy、糖尿病腎病變",
     "E11.22": "diabetic kidney disease、DKD、diabetic CKD", "E11.319": "diabetic retinopathy、DM retinopathy、糖尿病視網膜病變", "E11.40": "diabetic neuropathy、DM neuropathy、糖尿病神經病變", "E11.51": "diabetic PAD",
     "E11.65": "hyperglycemia due to DM、poorly controlled DM", "E11.9": "T2DM、type 2 DM、type II DM、第二型糖尿病", "E16.2": "hypoglycemia、低血糖", "E16.4": "Zollinger-Ellison syndrome、ZE syndrome",
-    "E22.2": "SIADH", "E55.0": "rickets、佝僂病", "E55.9": "維生素D缺乏、vitamin D insufficiency", "E60": "zinc deficiency、缺鋅", "E70.0": "phenylketonuria、PKU、苯酮尿症", "E78.00": "hypercholesterolemia、高膽固醇血症",
+    "E22.2": "SIADH", "E55.0": "rickets、佝僂病", "E55.9": "維生素D缺乏、vitamin D insufficiency", "E60": "zinc deficiency、缺鋅", "E70.1": "phenylketonuria、PKU、苯酮尿症", "E78.00": "hypercholesterolemia、高膽固醇血症",
     "E78.1": "hypertriglyceridemia、高三酸甘油酯血症", "E80.6": "hyperbilirubinemia", "E83.42": "hypomagnesemia、低血鎂", "E87.20": "metabolic acidosis、代謝性酸中毒", "F07.81": "postconcussion syndrome、腦震盪後症候群",
     "F10.20": "alcoholism、酒癮", "F20.9": "schizophrenia、思覺失調症", "F31.9": "bipolar affective disorder、BAD、躁鬱症", "F32.9": "MDD、major depression、major depressive disorder、重度憂鬱症",
     "F33.9": "recurrent MDD", "F41.1": "GAD", "F42.9": "OCD、obsessive-compulsive disorder、強迫症", "F43.10": "PTSD、創傷後壓力症候群", "F45.8": "psychogenic pruritus", "F80.81": "stuttering、口吃",

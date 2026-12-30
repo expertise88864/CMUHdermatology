@@ -74,7 +74,8 @@ prostate|prostat(?:e|ic)|攝護腺|前列腺|C61|D07.5|D29.1|D49.59|C79.82|Z85.4
 testis|testic(?:le|ular)|testis|睪丸|C62.9#0-||D29.2#0-|D49.59|C79.82|Z85.47|
 endometrium|endometri(?:um|al)|子宮內膜|C54.1|D07.0|D26.1|D49.59|C79.82|Z85.42|
 cervix|cervi(?:x|cal)(?!\s*(?:spine|disc|LN|lymph|esoph|spondyl|radicul))|子宮頸|C53.9|D06.9|D26.0|D49.59|C79.82|Z85.41|
-uterus|uter(?:us|ine)|子宮(?!頸|內膜)|C55||D26.9|D49.59|C79.82|Z85.42|
+corpus|corpus uteri|uterine (?:corpus|body)|子宮體|C54.9||D26.1|D49.59|C79.82|Z85.42|
+uterus|uter(?:us|ine)(?! (?:corpus|body))|子宮(?!頸|內膜|體)|C55||D26.9|D49.59|C79.82|Z85.42|
 ovary|ovar(?:y|ies|ian)|卵巢|C56.#93|D07.39|D27.9|D49.59|C79.6#03|Z85.43|
 tube|fallopian(?: tube)?|輸卵管|C57.0#0-|D07.39|D28.2|D49.59|C79.82|Z85.44|
 brain|brain|cerebr(?:um|al)|腦部?|C71.9||D33.2|D49.6|C79.31|Z85.841|frontal(?: lobe)?|額葉=C71.1;temporal(?: lobe)?|顳葉=C71.2;parietal(?: lobe)?|頂葉=C71.3;occipital(?: lobe)?|枕葉=C71.4;!cerebell(?:um|ar)|小腦=C71.6;brain ?stem|pons|pontine|腦幹=C71.7

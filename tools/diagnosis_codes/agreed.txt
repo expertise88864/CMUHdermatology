@@ -18,7 +18,6 @@ juvenile idiopathic arthritis: names.NAMES=M08.90、general.ALIASES=M08.00、gen
 lcv: names.NAMES=M31.0、catalog.ALIASES=L95.8
 leukocytoclastic vasculitis: names.NAMES=M31.0、catalog.ALIASES=L95.8
 lipodermatosclerosis: names.NAMES=I83.10、catalog.ALIASES=M79.3
-menopause: names.NAMES=Z78.0、general.ALIASES=N95.1
 ms: general.ALIASES=G35、general.ALIASES=I05、general.MEANS=G35
 myocarditis: names.NAMES=I51.4、general.ALIASES=I40
 neurotic excoriation: names.NAMES=L98.1、catalog.ALIASES=F42.4

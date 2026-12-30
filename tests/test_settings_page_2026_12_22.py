@@ -43,7 +43,7 @@ class _Window(SettingsPageMixin, SettingsTabMixin):
     def __getattr__(self, name):        # 其餘向主視窗借用的方法只記下有沒有被呼叫
         if name in ("setup_hotkeys", "update_clock_status_from_web", "_sync_alert_enabled_snapshot", "refresh_all_calendars",
                     "_trigger_refresh", "_publish_doctor_list", "_show_notice", "shutdown_app", "_blackout_now",
-                    "_submit_update_check", "_department_changed"):
+                    "_submit_update_check", "_department_changed", "_show_kept_diagnoses"):
             return lambda *_a, **_k: self.calls.append(name)
         raise AttributeError(name)
 

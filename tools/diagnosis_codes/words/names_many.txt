@@ -67,7 +67,6 @@ L23.7 L25.5 L24.7: plant dermatitis
 L23.7 L25.5 L24.7: 植物性皮膚炎
 L23.89 L92.3: allergic reaction to tattoo
 L26 L53.9: exfoliative erythroderma
-L27.0: SDRIFE
 L28.0 L30.9: lichenified eczema
 L28.2: insect bite reaction
 L28.2: 蟲咬反應
@@ -686,3 +685,551 @@ J31.0 J30.0: 非過敏性鼻炎
 J31.0 J30.0: nonallergic rhinitis
 D35.00 D44.10 D49.7: 無功能性腎上腺腫瘤
 Q80.2 Q80.8: 非水疱性魚鱗癬樣紅皮症
+A31.8: Mycobacterium abscessus infection
+A31.9: nontuberculous mycobacterial infection
+A63.0: giant condyloma acuminatum
+B02.9: 生蛇
+B09: unilateral laterothoracic exanthem
+B37.31: 念珠菌性陰唇陰道炎
+B37.31: 念珠菌性外陰陰道炎
+B48.8: hyalohyphomycosis
+B48.8: cutaneous alternariosis
+C69.30: choroidal melanoma
+C69.30 C69.40: uveal melanoma
+D23.9: superficial acral fibromyxoma
+D23.9: onychopapilloma
+D23.9: onychomatricoma
+D23.9: ungual fibrokeratoma
+D48.1: kaposiform hemangioendothelioma
+D48.1: pseudomyogenic hemangioendothelioma
+D48.5: pigmented epithelioid melanocytoma
+D48.5: atypical Spitz tumor
+D48.5: BAP1-inactivated melanocytic tumor
+D48.5: BAP1-inactivated melanocytoma
+E11.620: 糖尿病脂質壞死
+E11.628: 糖尿病性水疱症
+E11.628: 糖尿病水疱
+I75.89: cholesterol embolization syndrome
+K12.0: aphthosis
+L25.2 L23.4: 染髮劑皮膚炎
+L27.0: symmetrical drug-related intertriginous and flexural exanthema
+L52 A18.4: 硬紅斑
+L52 A30.9: 麻風性結節性紅斑
+L60.3: 反甲
+L63.1: 全身性圓禿
+L64.9: 遺傳性落髮
+L68.0: 婦女多毛症
+L81.4: Laugier-Hunziker syndrome
+L90.5: acne scarring
+Q82.5 D18.01: 草莓狀痣
+Q82.5 D18.01: 草莓痣
+Q85.89: Schimmelpenning-Feuerstein-Mims syndrome
+T33.90XA: frostbite
+T75.22XA: hand-arm vibration syndrome
+T75.22XA: vibration white finger
+T80.69XA: serum sickness
+T80.69XA: serum sickness-like reaction
+A49.1: GBS infection
+A52.71 A51.43: ocular syphilis
+A52.71 A51.43: 眼梅毒
+A52.71 A51.43: 梅毒性葡萄膜炎
+A56.8 A74.9: Chlamydia trachomatis infection
+A91: 登革熱休克症候群
+A98.5 B33.4: hantavirus infection
+A98.5 B33.4: 漢他病毒感染
+B44.81 J30.89: allergic fungal sinusitis
+B44.81 J30.89: allergic fungal rhinosinusitis
+B49 B46.1 B44.89: invasive fungal rhinosinusitis
+C18.9 C19 C20: colorectal adenocarcinoma
+C24.1: periampullary cancer
+C24.1: periampullary carcinoma
+C40.20: osteogenic sarcoma of distal femur
+C41.2 C41.4 C41.0: chordoma
+C41.9: 伊文氏肉瘤
+C41.9: 尤因氏肉瘤
+C41.9: 尤文氏肉瘤
+C41.9: 骨惡性肉瘤
+C47.9: 惡性周邊神經鞘瘤
+C54.9 C54.1: uterine serous carcinoma
+C54.9 C54.1: corpus cancer
+C56.9 D39.10: ovarian granulosa cell tumor
+C65.9 C66.9: upper tract urothelial cancer
+C65.9 C66.9: upper urinary tract urothelial cell carcinoma
+C67.9 C65.9 C66.9 C68.9: transitional cell carcinoma
+C67.9 C65.9 C66.9 C68.9: urothelial cancer
+C67.9 C65.9 C66.9 C68.9: 尿路上皮癌
+C67.9 C65.9 C66.9 C68.9: 移型上皮癌
+C67.9 C65.9 C66.9 C68.9: metastatic urothelial carcinoma
+C67.9 C65.9 C66.9 C68.9: urothelial cell carcinoma
+C67.9 C65.9 C66.9 C68.9: 移行上皮細胞癌
+C67.9 C65.9 C66.9 C68.9: 泌尿道上皮細胞癌
+C69.30 C69.40: 眼內黑色素瘤
+C69.30 C69.40 C69.90: ocular melanoma
+C69.30 C69.40 C69.90: 葡萄膜黑色素瘤
+C69.90: 眼癌
+C69.90: 眼內腫瘤
+C77.9: lymph node recurrence
+C78.00: metastatic lung tumor
+C78.00: 轉移性肺癌
+C79.51: 骨癌轉移
+C79.9 C80.0: disseminated cancer
+C79.9 C80.0: widespread metastases
+C83.39 C85.89: 原發性中樞神經系統淋巴瘤
+C84.60 C84.70 C86.6: 間變性大細胞淋巴瘤
+C84.90 C84.40: T-cell lymphoma
+C84.90 C84.40: T cell lymphoma
+C84.90 C84.40: T細胞淋巴瘤
+C84.90 C84.40: T型細胞淋巴瘤
+D07.1 N90.1: vulvar HSIL
+D11.9 D23.9: benign mixed tumor
+D14.0 D10.6: Schneiderian papilloma
+D16.5 D16.4: 齒源性角化囊腫
+D16.5 D16.4: 牙骨質母細胞瘤
+D16.5 D16.4: 齒源性腫瘤
+D48.1 D21.9: tenosynovial giant cell tumors
+D48.1 D21.9: localized tenosynovial giant cell tumor
+D49.0 K11.8: parotid mass
+D49.6 R90.0: intracranial mass
+D49.6 R90.0: 顱內腫瘤
+D56.1 D56.0: 中度海洋性貧血
+D57.00: vaso-occlusive crisis
+D57.01: acute chest syndrome
+D58.9 D59.9: 血溶性貧血
+D61.810 D70.1: chemotherapy-induced myelosuppression
+D61.9: bone marrow failure
+D68.32 R79.1: warfarin-induced coagulopathy
+E05.00 H05.20: thyroid ophthalmopathy
+E05.00 H05.20: thyroid orbitopathy
+E05.00 H05.20: dysthyroid ophthalmopathy
+E05.00 H05.20: 甲狀腺眼病
+E05.00 H05.20: 甲狀腺相關眼病
+E06.2 E06.9: silent thyroiditis
+E10.9 E13.9: latent autoimmune diabetes
+E10.9 E13.9: latent autoimmune diabetes in adults
+E10.9 E13.9: latent autoimmune diabetes of adults
+E11.311 E11.319: diabetic maculopathy
+E11.319 E11.39: diabetic retinal disease
+E11.39 E11.319: diabetic eye disease
+E11.42 E11.40: diabetic neuropathic pain
+E11.51 E11.59: diabetic vasculopathy
+E11.51 E11.59: diabetic macroangiopathy
+E11.610 M14.60: Charcot neuro-osteoarthropathy
+E11.610 M14.60: Charcot osteoarthropathy
+E11.628: diabetic foot infections
+E13.9 E09.9: post-transplant diabetes mellitus
+E13.9 E09.9: new-onset diabetes after transplantation
+E13.9 E09.9: post-transplantation diabetes mellitus
+E15: hypoglycemic coma
+E15: hypoglycaemic coma
+E29.1 E28.39: hypergonadotropic hypogonadism
+E46: undernutrition
+E83.119 J84.03: 肺血鐵質沉著症
+E85.4 E85.9: renal amyloidosis
+E85.4 I68.0: 腦類澱粉血管病變
+F10.27 F10.97: 酒精性失智症
+F11.10 F11.20: opioid use disorders
+F15.10 F15.20: methamphetamine use disorders
+F16.10 F16.20 F19.10 F19.20: ketamine use disorder
+F16.10 F16.20 F19.10 F19.20: K他命成癮
+F19.10 F19.20: substance use disorders
+F19.10 F19.20: 物質使用障礙症
+F19.10 F19.20: 藥癮
+F20.2 F06.1: catatonia
+F20.2 F06.1: 緊張症
+F30.9: mania
+F30.9: 躁症
+F31.30 F31.9: 雙相憂鬱
+F31.30 F31.9: 雙極性憂鬱症
+F32.9 F32.A: 鬱症
+F34.1: 情緒低落症
+F45.8 R09.89: 臆球症
+F50.89: 異食症
+F50.9: 飲食失調
+F53.0 O99.340: perinatal depression
+F53.0 O99.340: 周產期憂鬱症
+F53.0 O99.340: peripartum depression
+F63.89: internet addiction
+F63.89: gaming disorder
+F63.89: 網路遊戲成癮
+F64.0 F64.9: 性別不安
+F71: moderate MR
+F72: severe MR
+F88: sensory processing disorder
+F88: 感覺統合功能失調
+F88: 感覺統合失調
+G25.79: serotonin syndrome
+G31.89: posterior cortical atrophy
+G40.109 G40.209: focal seizure
+G40.409 R56.9: generalized seizure
+G43.809 G43.109: migrainous vertigo
+G47.00: 入睡困難
+G47.10 G47.419: 嗜睡症
+G47.59: sleep-related eating disorder
+G47.59: 夢遊進食
+G51.8: facial synkinesis
+G56.40 G57.70: CRPS type II
+G56.40 G57.70: CRPS type 2
+G56.80: suprascapular nerve entrapment
+G56.80: suprascapular neuropathy
+G56.80: suprascapular nerve compression
+G57.30: CPN entrapment
+G57.80: sural nerve entrapment
+H26.8 H40.1490: pseudoexfoliation
+H26.8 H40.1490: exfoliation syndrome
+H30.899: birdshot chorioretinopathy
+H30.899: serpiginous choroiditis
+H30.899: punctate inner choroidopathy
+H31.429: choroidal effusion
+H34.9: 眼睛中風
+H35.3290 H31.8: 息肉狀脈絡膜血管病變
+H35.3290 H31.8: 瘜肉狀脈絡膜血管病變
+H35.3290 H31.8: 多足型脈絡膜血管病變
+H35.3290 H31.8: 息肉樣脈絡膜血管病變
+H40.50X0: 水晶體融解性青光眼
+H47.099 H47.019: compressive optic neuropathy
+H47.399 H47.029: disc hemorrhage
+H47.399 H47.029: optic disc hemorrhage
+H50.21 H50.22: hypertropia
+H50.21 H50.22: hypotropia
+H50.811 H50.812: 狄恩尼氏症候群
+H53.139: 突然視力喪失
+H60.549 L30.9: 外耳道濕疹
+H81.8X9 H81.90 R42: persistent postural-perceptual dizziness
+H81.8X9 H81.90 R42: vestibular paroxysmia
+H90.5: 先天性聽損
+H90.5: 遲發性聽損
+H93.3X9: auditory neuropathy
+I13.10: hypertensive heart and kidney disease
+I23.2: ventricular septal rupture
+I25.82 I70.92: chronic total occlusion
+I62.00 S06.5XAA: subdural hemorrhage
+I62.00 S06.5XAA: 硬腦膜下血腫
+I62.00 S06.5XAA: 硬膜下血腫
+I63.50 I66.9: large vessel occlusion
+I67.1 Q28.2 I77.0: dural arteriovenous fistula
+I67.89 I63.81: small vessel disease
+I67.89 I63.81: 腦小血管病變
+I69.30: stroke with sequelae
+I69.30: late effect of CVA
+I72.9: pseudoaneurysm
+I74.9: 動脈栓塞
+I75.89 I75.029 I75.81: cholesterol crystal embolism
+I77.1 I70.8: subclavian artery stenosis
+I77.71 I77.74: cervical artery dissection
+I81: 門脈靜脈栓塞
+I85.00 I86.4: gastroesophageal varices
+I85.00 I86.4: esophagogastric varices
+I85.01 I85.11 I86.4: variceal bleeding
+I85.01 I85.11 I86.4: variceal hemorrhage
+I85.01 I85.11 I86.4: variceal haemorrhage
+I85.01 I85.11 I86.4: 靜脈瘤出血
+I88.1 I88.8: 菊池氏症
+I88.1 I88.8: 組織球性壞死性淋巴結炎
+J34.89: concha bullosa
+J38.3: vocal fold scar
+J39.8: 氣管狹窄
+J70.4: MTX pneumonitis
+J82.81 J82.82 J82.89: 嗜酸性球肺炎
+J98.09 J39.8: tracheobronchomalacia
+K03.81 S02.5XXA: 牙根裂
+K03.81 S02.5XXA: 牙根縱裂
+K03.81 S02.5XXA: 垂直牙根裂
+K05.5: 牙周牙髓合併病變
+K11.7: hyposalivation
+K11.7: hypersalivation
+K11.8: 唾液腺阻塞
+K13.79 Q38.8: velopharyngeal dysfunction
+K22.2: esophagogastric junction outflow obstruction
+K29.40: autoimmune gastritis
+K50.90 K51.90: inflammatory bowel disease
+K76.1: Fontan-associated liver disease
+K86.1: autoimmune pancreatitis
+K86.1: hereditary pancreatitis
+K86.1: 自體免疫性胰臟炎
+K86.1: 自體免疫胰臟炎
+K90.9: malabsorption
+K90.9: 吸收不良
+K94.09 K94.19: 腸造口脫出
+L02.11 L03.221 J39.0: deep neck space infection
+M07.60: inflammatory bowel disease-associated arthritis
+M08.00 M08.90 M08.80: 兒童特發性關節炎
+M12.819 M75.100: cuff tear arthropathy
+M13.80 M06.4: inflammatory arthritis
+M13.80 M06.4: early inflammatory arthritis
+M13.80 M06.4: undifferentiated inflammatory arthritis
+M14.60 M14.679 E11.610: Charcot neuroarthropathy
+M19.139 M19.239: scapholunate advanced collapse
+M19.139 M19.239: scaphoid nonunion advanced collapse
+M19.139 M19.239: SNAC wrist
+M19.139 M19.239: SLAC wrist
+M21.869: genu recurvatum
+M22.2X9 M17.9: patellofemoral osteoarthritis
+M22.2X9 M17.9: patellofemoral joint osteoarthritis
+M23.8X9: ACL mucoid degeneration
+M23.8X9: ACL ganglion cyst
+M24.419 M25.319: recurrent anterior shoulder instability
+M24.419 M25.319: recurrent shoulder instability
+M24.60: arthrofibrosis
+M24.60: knee arthrofibrosis
+M24.60: 關節沾黏
+M24.839 M25.839: ulnar impaction syndrome
+M25.369 M23.50: anterolateral rotatory instability
+M25.369 M23.50: anteromedial rotatory instability
+M25.519: 偏癱肩痛
+M25.879 M89.8X7: sesamoiditis
+M26.03 M26.19: 下頜前突
+M26.12 Q67.0: mandibular asymmetry
+M26.12 Q67.0: 顏面歪斜
+M26.19: 下頜後縮
+M26.19: 下巴後縮
+M26.649: 顳顎關節退化
+M26.79: alveolar cleft
+M27.69: peri-implant disease
+M41.80: adult spinal deformity
+M43.3 M43.4 S13.120A: atlantoaxial subluxation
+M43.3 M43.4 S13.120A: atlantoaxial instability
+M45.9 M45.A0: axial spondylarthritis
+M45.9 M45.A0: 中軸型脊椎關節病變
+M46.1 M53.3: SIJ arthritis
+M48.061: LSCS L4/5
+M48.8X9: thoracic OLF
+M48.8X9: 後縱韌帶骨化
+M48.8X9: 黃韌帶骨化
+M48.8X9: 黃韌帶骨化症
+M50.20: cervical disk herniation
+M51.24 M51.25: thoracic disk herniation
+M51.36 M96.89: adjacent segment disease
+M51.36 M96.89: ASD L3/4 after L4-5 fusion
+M61.00 M61.50: myositis ossificans
+M62.08: diastasis recti
+M62.08: 腹直肌分離
+M62.08: 腹直肌分離症
+M62.81 G72.81: ICU-acquired weakness
+M65.839: intersection syndrome
+M67.30 M67.359: 暫時性滑膜炎
+M67.80 D16.9: synovial chondromatosis
+M70.50 M76.899: 鵝足肌腱炎
+M75.100 S46.019A: rotator cuff injury
+M75.40: subacromial pain syndrome
+M75.80: rotator cuff related shoulder pain
+M77.50 M76.60: 跟骨後滑囊炎
+M77.9 M46.00: enthesitis
+M77.9 M46.00: 接骨點炎
+M77.9 M46.00: 著骨點炎
+M79.2: neuropathic pain
+M79.4: infrapatellar fat pad impingement
+M79.A29 M79.A19: exertional compartment syndrome
+M79.A29 M79.A19: chronic exertional compartment syndrome
+M80.00XA: fragility fracture
+M80.00XA: 骨鬆性骨折
+M80.00XA: 脆弱性骨折
+M80.08XA: 骨質疏鬆性椎體骨折
+M84.30XA: bone stress injury
+M84.30XA: stress reaction of bone
+M84.30XA: BSI of tibia
+M84.40XA: pathologic fracture
+M84.750A: atypical femur fracture
+M84.750A: 非典型股骨骨折
+M85.00 M89.8X9: non-ossifying fibroma
+M85.40: UBC of humerus
+M85.50: ABC of distal femur
+M87.073 M87.076: avascular necrosis of the talus
+M87.073 M87.076: AVN of talus
+M87.159: steroid-induced osteonecrosis of the femoral head
+M89.00: shoulder hand syndrome
+M96.1 M54.50: persistent spinal pain syndrome
+M96.89 M40.299: proximal junctional kyphosis
+M96.89 M40.299: proximal junctional failure
+M96.89 M40.299: distal junctional kyphosis
+M97.01XA M97.02XA: periprosthetic femoral fracture
+M97.01XA M97.02XA: Vancouver B2 periprosthetic fracture
+M97.01XA M97.02XA: 人工髖關節旁骨折
+M97.11XA M97.12XA: periprosthetic distal femoral fracture
+M97.11XA M97.12XA: periprosthetic distal femur fracture
+M97.11XA M97.12XA: 人工膝關節旁骨折
+M97.9XXA: periprosthetic fracture
+M97.9XXA M97.01XA M97.02XA: periprosthetic femur fracture
+N00.9 N05.9: post-streptococcal glomerulonephritis
+N01.9 N05.7: pauci-immune crescentic glomerulonephritis
+N05.1 N04.1: collapsing glomerulopathy
+N05.2 N04.2: membranous glomerulopathy
+N13.0 Q62.39 N13.5: pelvi-ureteric junction obstruction
+N13.0 Q62.39 N13.5: pelviureteric junction obstruction
+N13.0 Q62.39 N13.5: PUJ obstruction
+N14.4 N14.19 N14.2: aristolochic acid nephropathy
+N17.9 N18.9: acute-on-chronic kidney injury
+N17.9 N18.9: acute on chronic kidney injury
+N63.0 D49.3: breast tumor
+N63.0 D49.3: 乳房腫瘤
+N94.89 R19.00 N83.8: pelvic mass
+N94.89 R19.00 N83.8: adnexal mass
+O01.9 D39.2 C58: gestational trophoblastic disease
+O01.9 D39.2 C58: gestational trophoblastic neoplasia
+O03.9 O02.1: early pregnancy loss
+O09.619 O09.629: adolescent pregnancy
+O09.619 O09.629: teenage pregnancy
+O30.009: twins
+O30.029 Q89.4: 連體嬰
+O30.109: triplets
+O36.20X0 P83.2: hydrops fetalis
+O36.4XX0: 死胎
+O36.60X0 P08.1: large for gestational age
+O43.029 O31.8X90: twin anemia-polycythemia sequence
+O66.9: dystocia
+O66.9: 難產
+O71.1: uterine rupture
+O71.1: 子宮破裂
+O9A.119: pregnancy-associated breast cancer
+O9A.119: 懷孕合併乳癌
+O9A.119: breast cancer in pregnancy
+P29.38: 持續性胎兒循環
+P36.9: late-onset sepsis
+P36.9: early-onset sepsis
+Q17.8 Q17.3: cryptotia
+Q25.49 Q25.45 Q25.47: vascular ring
+Q39.6 K22.5: esophageal diverticulum
+Q65.89 M21.859: in-toeing
+Q65.89 M21.859: 內八
+Q65.89 M21.859: 內八字
+Q67.4 Q67.0 Q87.0: 半側小臉症
+Q67.4 Q67.0 Q87.0: 半邊小臉症
+S02.30XA: orbital floor fracture
+S02.30XA: blowout fracture
+S02.30XA: blow-out fracture
+S02.30XA: orbital blowout fracture
+S02.30XA: 眶底閉鎖性骨折
+S02.400A: 上頜骨骨折
+S02.400A: 上顎骨折
+S02.400A: 顴弓骨折
+S02.600A: jaw fracture
+S02.600A: 下頜骨骨折
+S02.85XA: 眼眶骨折
+S02.92XA: facial fractures
+S02.92XA: maxillofacial fractures
+S02.92XA: 顏面骨折
+S04.019A: optic nerve injury
+S04.019A: 外傷性視神經病變
+S04.019A: 視神經損傷
+S05.30XA S05.20XA: globe rupture
+S05.30XA S05.20XA: ruptured globe
+S05.30XA S05.20XA: 眼球破裂
+S05.50XA: intraocular foreign body
+S09.90XA: 頭部創傷
+S27.808A: traumatic diaphragmatic hernia
+S29.011A: pectoralis major rupture
+S42.123A: acromial fracture
+S42.143A: glenoid rim fracture
+S42.253A: greater tuberosity fracture
+S42.293A M21.829: Hill-Sachs lesion
+S42.293A M21.829: Hill-Sachs defect
+S42.309A: Holstein-Lewis fracture
+S42.443A: medial humeral epicondyle fracture
+S42.453A: lateral humeral condyle fracture
+S43.499A: posterior labral tear
+S52.513A: chauffeur fracture
+S53.006A: radial head dislocation
+S61.309A S61.319A: nail bed injury
+S62.009K: scaphoid nonunions
+S62.609A: proximal phalanx fracture
+S63.096A: perilunate dislocation
+S63.8X9A: SLIL tear
+S64.40XA: digital nerve injury
+S66.119A S66.129A: flexor tendon laceration
+S66.119A S66.129A: jersey finger
+S72.423A: Hoffa fracture
+S76.219A: groin strain
+S80.10XA S70.10XA: Morel-Lavallee lesion
+S80.10XA S70.10XA: Morel-Lavallée lesion
+S82.399A: posterior malleolar fracture
+S82.399A: posterior malleolus fracture
+S82.873A: tibial plafond fracture
+S83.209A M23.309: 半月軟骨破裂
+S84.10XA: 腓總神經損傷
+S86.899A: medial tibial stress syndrome
+S93.316A: subtalar dislocation
+S93.499A: 前距腓韌帶損傷
+S93.499A: 前距腓韌帶撕裂
+S93.499A: 前距腓韌帶斷裂
+S93.529A: turf toe
+T14.8XXA: dog bite
+T14.91XA: attempted suicide
+T14.91XA: 自殺未遂
+T17.900A T17.908A: foreign body in airway
+T39.091A T39.092A T39.094A: 水楊酸中毒
+T40.411A T40.412A T40.414A: fentanyl overdose
+T40.5X1A T40.5X2A T40.5X4A: cocaine toxicity
+T40.5X1A T40.5X2A T40.5X4A: 古柯鹼中毒
+T40.601A T40.602A T40.604A: opioid overdose
+T44.3X1A T44.3X2A T44.3X4A T44.3X5A: anticholinergic toxicity
+T44.3X1A T44.3X2A T44.3X4A T44.3X5A: 抗膽鹼中毒
+T45.4X1A T45.4X2A: iron poisoning
+T46.0X1A T46.0X5A: digoxin toxicity
+T52.3X1A T52.3X2A T52.3X4A: ethylene glycol poisoning
+T52.3X1A T52.3X2A T52.3X4A: 乙二醇中毒
+T54.91XA T54.92XA: caustic ingestion
+T56.0X1A T56.0X4A: lead poisoning
+T56.1X1A T56.1X4A: mercury poisoning
+T56.3X1A T56.3X4A: cadmium poisoning
+T56.811A: thallium poisoning
+T57.0X1A T57.0X4A: arsenic poisoning
+T59.6X1A T59.6X4A: hydrogen sulfide poisoning
+T61.11XA: scombroid poisoning
+T61.11XA: 組織胺魚肉中毒
+T62.2X1A: 茄鹼中毒
+T62.2X1A T62.2X2A T62.2X4A: aconite poisoning
+T62.2X1A T62.2X2A T62.2X4A: 烏頭鹼中毒
+T65.0X1A T65.0X2A T65.0X4A: cyanide poisoning
+T70.29XA T70.0XXA: barotrauma
+T70.29XA T70.0XXA: 氣壓傷
+T74.22XA: child sexual abuse
+T74.92XA T76.92XA: child abuse
+T74.92XA T76.92XA: child maltreatment
+T74.92XA T76.92XA: 兒童虐待
+T74.92XA T76.92XA: 兒虐
+T78.2XXA T78.40XA: 全身性過敏反應
+T79.0XXA: air embolism
+T79.A0XA: ACS of leg
+T80.919A: hemolytic transfusion reaction
+T80.92XA: transfusion reaction
+T82.855A T82.856A: in-stent restenosis
+T82.867A: stent thrombosis
+T84.039A: aseptic loosening
+T84.119A T84.218A: implant failure
+T84.119A T84.218A: hardware failure
+T84.60XA: fracture-related infection
+T85.71XA T80.212A: exit site infection
+T85.71XA T80.212A: exit-site infection
+T86.11: antibody-mediated rejection
+T86.11: acute cellular rejection
+T86.11: T cell-mediated rejection
+T86.11: T-cell-mediated rejection
+T86.818: chronic lung allograft dysfunction
+T88.7XXA L27.0: adverse drug reaction
+Z12.11: screening colonoscopy
+Z12.39 Z12.31: breast cancer screening
+Z12.39 Z12.31: 乳癌篩檢
+Z15.01 Z15.02: hereditary breast and ovarian cancer syndrome
+Z15.01 Z15.02: 遺傳性乳癌與卵巢癌症候群
+Z15.01 Z15.02: hereditary breast and ovarian cancer
+Z15.01 Z15.02: 遺傳性乳癌卵巢癌症候群
+Z15.09: 遺傳性瀰漫性胃癌
+Z15.09: 遺傳性非瘜肉結直腸癌
+Z52.6: living liver donor
+Z80.3: family history of breast cancer
+Z93.3 Z93.2: 人工肛門
+Z93.3 Z93.2: 腸造口
+Z11.4: HIV screening
+Z11.4: 愛滋病毒篩檢
+L65.8: 化療後落髮
+L65.8: 化療後掉髮
+L90.8: 類固醇引起皮膚萎縮
+Q87.89: Wilson-Turner syndrome
+A63.0: Buschke-Lowenstein tumor
+Z15.01: hereditary breast cancer
+Z15.09: hereditary diffuse gastric cancer syndrome
+K40.20: 雙側疝氣
+O36.4XX0 P95: stillbirth
+O36.4XX0 P95: 死產
+Z78.0: postmenopausal status
+G43.A0 R11.15: 週期性嘔吐症候群
+R47.1 F80.0: 構音障礙

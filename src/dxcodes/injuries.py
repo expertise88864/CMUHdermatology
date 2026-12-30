@@ -282,7 +282,7 @@ _KINDS: tuple[tuple[str, str], ...] = (
     ("blister", r"(?:friction|traumatic|blood) (?:blisters?|bullae?)|(?:摩擦|外傷)性?(?:後|到)?起?(?:水泡|水疱)|磨[出到破]*起?(?:水泡|水疱|血泡|血疱)|血泡|血疱"),
     ("splinter", r"(?:wood(?:en)? |glass |thorn |bamboo )?splinters?(?: injur(?:y|ies))?|(?:superficial )?foreign bod(?:y|ies) (?:in|of|under) (?:the )?skin|(?:superficial|skin|subcutaneous|glass|wood(?:en)?|metal|thorn) (?:foreign bod(?:y|ies)|FBs?)|[木竹]刺|皮膚異物|皮下異物|玻璃碎片"),
     ("foreign", r"foreign bod(?:y|ies)(?! (?:granuloma|reaction|sensation|giant|type|response|removal))"),
-    ("crush", r"crush(?:ing|ed)?(?: (?:wounds?|injur(?:y|ies)))|[壓輾]砸傷|夾傷|砸傷|輾壓傷"), ("machine", "(?:機器|機械|車[輛門]?|重物|門|鐵[板捲]門?|輪胎)(?:壓|夾)傷"), ("pressed", "壓傷"),
+    ("crush", r"crush(?:ing|ed)?(?: (?:wounds?|injur(?:y|ies)))|[壓輾]砸傷|夾傷|砸傷|[輾擠]壓(?:性損)?傷"), ("machine", "(?:機器|機械|車[輛門]?|重物|門|鐵[板捲]門?|輪胎)(?:壓|夾)傷"), ("pressed", "壓傷"),
     ("sprain", r"sprain(?:s|ed)?|扭傷|扭到"),
     ("wound", r"(?<!surgical )(?<!op )(?<!operation )(?<!chronic )(?<!the )wounds?(?! (?:care|dressing|dehiscence|infection|healing|irrigation|exploration|culture|check|clean|closure|debridement|repair|edge|bed|base|disruption|pain|ok|clear|stable|fu|f/u))|(?<!手術)(?<!術後)傷口(?!照|護|感染|癒|換|處理|裂開|清潔|拆線|復原|痛|乾)"),
     ("hurt", r"(?:blunt )?(?:trauma|injury)(?= (?:of|to|over|on)\b)|外傷(?!後|性)"),

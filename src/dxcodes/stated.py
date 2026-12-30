@@ -37,7 +37,7 @@ _TIDY = tuple((rule(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for pattern,
     (r"\s*[,，]?\s*resolved clinically(?=[^;；。\n]{0,20}(?:f/?u|follow))", ""), (r"\b(CSOM|COM)\s*[,，]?\s*((?:left|right|lt|rt|bil\w*)\b\.?)?\s*[,，]?\s*(tubotympanic|atticoantral)(?: type)?\b", r"\3 \1, \2"),
     (r"倒流感", "倒流"), (r"感冒藥|\bcold (?:medicines?|meds?|remed(?:y|ies))\b", "藥"), (r"\bachillis\b", "achilles"), (r"\bepistax+s?is\b", "epistaxis"), (r"\bhypertention\b", "hypertension"), (r"\bpnuemonia\b", "pneumonia"),
     (r"(?:(?<![A-Za-z])(?:ER|ED|LMD)(?![A-Za-z])|急診|外院|診所|他院|別院)\s*(?:醫師|醫生)?\s*(?:說|said|told)(?:是|為)?\s*", "r/o "),                                          # 「ER 說蜂窩性組織炎」：別人的診斷，列出來就好
-    (r"\b(bronchitis|sinusitis|tonsillitis|pharyngitis|laryngitis|cystitis|prostatitis|pyelonephritis|pancreatitis|cholecystitis|cholangitis|appendicitis|gastritis|urticaria)\s*[,，]\s*(acute|chronic)\b", r"\2 \1"),
+    (r"\b(bronchitis|sinusitis|tonsillitis|pharyngitis|laryngitis|cystitis|prostatitis|pyelonephritis|pancreatitis|cholecystitis|cholangitis|appendicitis|gastritis|urticaria)\s*[,，]\s*(acute|chronic)\b(?=\s*(?:$|\n|[,，;；.(、/]|(?:with|w/|of|on|under|s/p|f/u|flare\w*|for|type|active|left|right|bilateral)\b|\d))", r"\2 \1"),
     (r"\b(?:uncontrolled|poorly[- ]controlled|not well[- ]controlled)\s+(?=(?:HTN|hypertension|HCVD)\b)", ""), (r"\b((?:in)?complete)\s+((?:tetra|quadri|para)plegia)\b", r"\2, \1"),
     (r"\bDM foot(?=\s*(?:numb|pain|care|exam|screen|educat|check|paresth|tingl|burning))", "DM, foot"), (r"\bplantar\s*[(（]\s*(midfoot|heel)\s*[)）]", r"\1"),
     (r"\bHCV[- ]related\s+((?:liver )?cirrhosis[^\n;；]{0,25}?)\s*[,，(（]?\s*(?:s/p )?SVR\b\s*[)）]?", r"\1"), (r"\b(V-?P shunt\w*|LP shunt\w*|shunting)\s+(?:for|due to)\s+", r"\1, "),
@@ -105,7 +105,7 @@ _ALIKE = tuple((rule(pattern.replace(r"\s", r"[^\S\n]"), flags), new) for patter
     (r"\bunilateral complete cleft lip and palate\b", "complete unilateral cleft lip and palate", re.I), (r"退化性(?=滑脫)", "退化性脊椎", 0),
     (r"\b(?:PD|Parkinson['’]?s?(?: disease)?)[- ]?(?:related )?dementia\b", "Parkinson's disease, dementia", re.I),
     (r"第([一二])型雙(?:相|極)(?:情緒障礙症?|情感(?:性疾患|障礙)|障礙症?|性疾患)?", lambda m: f"bipolar {'I' if m[1] == '一' else 'II'} disorder", 0), (r"目前為?(躁|鬱|憂鬱|輕躁)期", lambda m: f"current episode {'manic' if m[1] == '躁' else 'hypomanic' if m[1] == '輕躁' else 'depressed'}", 0),
-    (r"\bBP[- ]?(II|I|2|1)\b(?!\s*[:：=]?\s*\d)", lambda m: f"bipolar {'II' if m[1] in ('II', '2') else 'I'} disorder", 0),
+    (r"\bBP(?:[- ]|(?=II|[12])|(?=I (?:disorder|depress|mani|current|with|in\b)))(II|I|2|1)\b(?!\s*[:：=]?\s*\d)", lambda m: f"bipolar {'II' if m[1] in ('II', '2') else 'I'} disorder", 0),
     (r"旋轉肌袖?(部分|完全)(?:撕裂|斷裂)(?:傷)?", lambda m: f"rotator cuff {'partial' if m[1] == '部分' else 'complete'} tear", 0),
     (r"(glaucoma[^\n]{0,12})\n\s*(OD|OS|OU)\b[:：]?\s*((?:mild|moderate|severe)[^\n]{0,8})\n\s*(OD|OS)\b[:：]?\s*(?=mild|moderate|severe)", r"\1, \2 \3, \4 ", re.I)))
 #: 只在沒勾皮膚科時：同一個縮寫在別科的意思

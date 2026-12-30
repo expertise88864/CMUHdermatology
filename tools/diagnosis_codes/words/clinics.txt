@@ -158,7 +158,7 @@ O46.90: antepartum bleeding
 O47.9: 假性宮縮
 O48.0: postdates、postterm pregnancy、postdate pregnancy、post-date pregnancy、postdate、過期妊娠
 O48.0 O48.1: 過期妊娠、逾期妊娠
-O60.00: 早期陣痛、早期宮縮、先兆性早產、premature labor、threatened preterm labor、preterm uterine contraction
+O60.00: 早期陣痛、早期宮縮、premature labor、preterm uterine contraction
 O72.1: PPH、產後出血、產後大出血、post-partum haemorrhage
 O72.1 O46.90: 產科出血
 O72.2: delayed PPH、secondary PPH、late postpartum hemorrhage、secondary postpartum hemorrhage
@@ -230,7 +230,7 @@ Z78.0: 停經後、已停經、postmenopausal、natural menopause、postmenopaus
 D25.9: 肌瘤
 O42.90 O42.919 O42.92: 早破水
 O47.00 O60.00: preterm uterine contractions
-O60.00 O47.00: threatened preterm labor、早產徵兆
+O60.00 O47.00: 早產徵兆
 O24.319: pregestational DM
 O26.849: size-date discrepancy
 O34.10: 懷孕合併子宮肌瘤
@@ -256,7 +256,6 @@ A08.0: 輪狀病毒感染、輪狀病毒腸胃炎
 A49.3: 黴漿菌感染、mycoplasma infection
 B00.2: 疱疹性口炎、皰疹性齒齦炎、疱疹性齒齦口炎、HSV gingivostomatitis
 B08.20: 玫瑰疹、第六病
-B08.3: parvovirus B19 infection
 B08.4: HFMD、手足口症、hand, foot, mouth disease
 B08.5: 疱疹性咽喉炎
 B09: 病毒性紅疹
@@ -270,7 +269,7 @@ E22.8: CPP、中樞性性早熟、中樞型性早熟
 E23.0: GHD、生長激素缺乏、生長激素不足、GH deficiency
 E25.0: CAH、先天性腎上腺增生
 E27.0: 早發性陰毛發育、premature pubarche
-E30.0: 青春期遲緩、性發育遲緩、青春期延遲
+E30.0: 青春期遲緩、青春期延遲
 E30.1: 性早熟
 E30.8: 乳房早發育、early thelarche
 E34.31: familial short stature
@@ -280,7 +279,7 @@ E73.9: 乳糖不耐
 F51.3: 夢遊
 F51.4: 夜驚
 F70: 輕度智能不足、mild MR
-F80.0: 構音障礙、構音異常、articulation disorder
+F80.0: 構音異常、articulation disorder
 F80.1: expressive language delay
 F80.9: 語言遲緩、說話遲緩、語言發育遲緩、language delay、delayed speech
 F81.0: 閱讀障礙、dyslexia、reading disorder, developmental
@@ -429,7 +428,6 @@ R63.30: 餵食困難、feeding difficulty
 R63.39: 挑食、偏食、picky eater、picky eating
 R68.11: excessive crying infant
 R68.12: fussy infant
-R76.8: abnormal newborn screening
 S53.033A: 保母肘、牽拉肘、橈骨頭半脫位、pulled elbow、nursemaid elbow、radial head subluxation
 T16.9XXA: 耳朵異物、耳道異物、ear FB、FB in ear、ear foreign body、foreign body in ear
 T17.1XXA: 鼻異物、鼻腔異物、鼻子異物、鼻內異物、nose FB、nasal FB、FB in nose、nasal foreign body、foreign body, nose、foreign body in nose

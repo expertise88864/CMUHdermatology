@@ -36,6 +36,7 @@ from cmuh_common.hotkey_state import SubsystemInterrupted, check_stop
 from cmuh_common.his_window import bring_window_front
 from cmuh_common.window_icon import apply_tk_window_icon
 from cmuh_common import doctor_lists
+from main_window import diagnosis_kept
 from main_window.ask_doctor import ask
 from main_window.diagnosis_cells import SixCells, look
 from main_window.diagnosis_finer import FinerPanel, Link
@@ -665,6 +666,8 @@ class DiagnosisFillMixin:
     _reader_lock = threading.Lock()
     _book_lock = threading.Lock()
     _book_used = 0.0
+    _offered: Sequence[Option] = ()             # 視窗剛打開時的列：帶入後和最後的比，記醫師留下幾個
+    KEPT_FILE = "diagnosis_kept.json"
     _engine: Search | None = None               # 視窗裡的搜尋，和整本代碼一起放掉
     KEEP_BOOK = 600                             # 整本代碼幾秒沒用就放掉（約 45 MB，搜尋過是 130 MB）；再讀回來約 0.1 秒
 
@@ -727,10 +730,12 @@ class DiagnosisFillMixin:
                 note = ("勾選要帶入的診斷", "這一科的判讀還在試用，找到的都列在下面，沒有先勾。")
             rows = self._decide(chart, reading, note, open_old)
             steps = plan(chart.codes, rows)
+            offered, self._offered = self._offered, ()
             if steps:
                 his_diagnosis.write_codes(chart, steps, done)
                 if missing := his_diagnosis.not_shown(chart, [row.code for row in rows if row.ticked]):
                     raise Stopped(f"診斷欄裡沒有看到您勾的 {'、'.join(missing)}，請看一下。")
+                diagnosis_kept.record(get_conf_path(self.KEPT_FILE), offered, rows)
                 logging.info("[診斷碼] 已帶入 %d 個", len(done))      # 全部打成就不跳提示：醫師剛剛才自己勾的（使用者 2026-12-24）
             return True
         except Stopped as reason:
@@ -774,8 +779,17 @@ class DiagnosisFillMixin:
         """讓醫師勾選。取消時回空的。"""
         assert self._note_reader is not None
         names = self._note_reader.names([his_diagnosis.dotted(ten) for ten, _nine in chart.codes if ten], self._whole_book())
-        rows = [*options(chart.codes, reading.found, names.__getitem__), *aside(reading)]
+        self._offered = rows = [*options(chart.codes, reading.found, names.__getitem__), *aside(reading)]
         return self._ask_which(rows, note, open_old) or []
+
+    def _show_kept_diagnoses(self) -> None:
+        """設定頁的按鈕。"""
+        def names(codes: Sequence[str]) -> Sequence[str]:
+            if not codes:
+                return []
+            book = self._whole_book()
+            return [book.chinese[book.row[code]] if code in book.row else "" for code in codes]
+        diagnosis_kept.KeptDialog(self.root, self._shell_fonts, get_conf_path(self.KEPT_FILE), names)
 
     def _code_search(self) -> Search:
         """視窗裡的搜尋：和快查用同一本、同一套排序。"""

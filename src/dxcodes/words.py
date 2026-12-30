@@ -58,7 +58,7 @@ def latin(text: str) -> str:
     return text
 
 
-_IRREGULAR = {"nevi": "nevus", "emboli": "embolus", "thrombi": "thrombus", "calculi": "calculus", "fungi": "fungus", "verruce": "verruca",
+_IRREGULAR = {"nevi": "nevus", "lscs": "lscs", "emboli": "embolus", "thrombi": "thrombus", "calculi": "calculus", "fungi": "fungus", "verruce": "verruca",
               "acuminata": "acuminatum", "metastases": "metastasis", "diagnoses": "diagnosis", "feet": "foot", "diabetic": "diabetes", "diab": "diabetes", "syphilitic": "syphilis", "syphylis": "syphilis", "ii": "2", "iii": "3", "1st": "first", "2nd": "second", "3rd": "third", "teeth": "tooth", "lice": "louse"}
 
 
