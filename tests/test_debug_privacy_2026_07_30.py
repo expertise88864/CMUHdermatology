@@ -510,6 +510,8 @@ def test_only_the_phototherapy_lines_of_a_note_reach_the_log():
     assert "UVB: 950 mj/cm2(15) on 2026/12/15" in kept and "Excimer 300" in kept
     assert "MTX" not in kept and "hypertension" not in kept and max(map(len, kept.splitlines())) <= 110
     assert dp.phototherapy_lines("hypertension") == ""
+    # 中文緊接著 UVB，中間沒有空格
+    assert "UVB: 950 mj/cm2" in dp.phototherapy_lines("局部UVB: 950 mj/cm2(15) on 2026/12/15")
 
 
 def test_other_illnesses_on_or_near_a_phototherapy_line_are_left_out():

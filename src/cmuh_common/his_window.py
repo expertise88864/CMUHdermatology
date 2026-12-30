@@ -798,14 +798,6 @@ def send_yiling_menu_command(hwnd: int, menu_id: int) -> bool:
         return False
 
 
-def close_window(hwnd: int) -> None:
-    try:
-        WM_CLOSE = 0x0010
-        _user32().PostMessageW(hwnd, WM_CLOSE, 0, 0)
-    except Exception:
-        logging.debug("[卡號] 關視窗失敗 hwnd=%s", hwnd, exc_info=True)
-
-
 # ── 點按鈕（第二刀）──────────────────────────────────────────────────────────
 def click_control_center(hwnd: int) -> bool:
     """【相容介面】等同 post_click_to_control(hwnd) — 不動滑鼠，送訊息點擊

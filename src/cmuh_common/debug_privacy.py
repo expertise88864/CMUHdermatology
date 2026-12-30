@@ -125,7 +125,7 @@ def store_page_source_enabled(path=None) -> bool:
     return bool(load_privacy_settings(path).get("store_page_source"))
 
 
-_PHOTOTHERAPY_LINE = re.compile(r"\bn?b?-?uv[ab]?\d*\b|nbuvb|excimer|\bphoto ?(?:therapy|tx)|光療|照光|紫外線|準分子", re.IGNORECASE)
+_PHOTOTHERAPY_LINE = re.compile(r"(?<![A-Za-z0-9_])n?b?-?uv[ab]?\d*(?![A-Za-z0-9_])|nbuvb|excimer|(?<![A-Za-z0-9_])photo ?(?:therapy|tx)|光療|照光|紫外線|準分子", re.IGNORECASE)
 
 
 # 只留看得出是日期、劑量、次數的數字；其他的（病歷號、電話、身分證號）每一位換成 #，格式還看得出來

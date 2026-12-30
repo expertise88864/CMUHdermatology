@@ -4,7 +4,7 @@
 四個「H4/W1/W7 既有機制沒蓋到的 F12 縫隙」，修法都是小改動；main.py 有 Selenium/Tk 重依賴、
 且這些是 Win32 HIS 自動化路徑，改以 inspect 原始碼守門鎖住修正、防日後回歸。
 
-  UD-01 卡號 autofill 吞 SubsystemInterrupted → OCR 期間 F12 失效。
+  UD-01 填卡號吞 SubsystemInterrupted → 填的時候 F12 失效。
   UD-02 純 excimer 確認窗按「否」後無 check_stop → F12 後仍寫身份=01、兩流程並行。
   UD-03 UVB 已寫回後 51019 階段以例外/F12 收場時 W7 半套警告被繞過。
   UD-04 主路徑寫回處置欄前無最終 check_stop 閘門。
@@ -21,7 +21,7 @@ import main  # noqa: E402
 
 # ── UD-01：卡號 autofill 必須 re-raise SubsystemInterrupted ─────────────────────
 def test_ud01_card_autofill_reraises_interrupt():
-    src = inspect.getsource(main._autofill_卡號_from_醫師上次)
+    src = inspect.getsource(main._PhotoPlan.fill_card)
     assert "except SubsystemInterrupted:" in src, "UD-01: 應攔 SubsystemInterrupted"
     idx_si = src.index("except SubsystemInterrupted:")
     # 外層(最後一個)except Exception 才是會吞掉例外的那個；SubsystemInterrupted 要在它之前
@@ -50,7 +50,7 @@ def test_ud02_set_identity_check_stop_first():
 
 # ── UD-03：51019 階段包 try，例外時（已改 UVB）先跳 W7 半套警告再 re-raise ──────────
 def test_ud03_51019_stage_shows_w7_on_exception():
-    for fn, code in ((main.script_F2_adaptive, "F2"), (main.script_F3_adaptive, "F3")):
+    for fn, code in ((main._script_followup_light, "F2/F3"),):
         src = inspect.getsource(fn)
         assert "_script_code_input_adaptive(" in src
         # 51019 階段有 except，且例外分支會呼叫半套警告 + re-raise
@@ -58,7 +58,7 @@ def test_ud03_51019_stage_shows_w7_on_exception():
         assert "_show_light_code_incomplete_warning(" in src
         assert "_last_uvb_write" in src, f"{code}: 應以 _last_uvb_write 判定本次是否已改 UVB"
         # except 區塊內要有 raise(re-raise 原例外)
-        exc_idx = src.index("_autofill_卡號_from_醫師上次")
+        exc_idx = src.index("plan.fill_card(")
         assert re.search(r"except Exception:\s*\n(?:.*\n)*?\s*raise", src[exc_idx:]), \
             f"{code}: 51019 例外分支必須 re-raise 原例外"
 

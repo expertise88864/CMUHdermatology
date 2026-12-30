@@ -50,9 +50,10 @@ def test_nothing_is_set_up_when_the_program_has_no_log_yet(monkeypatch):
     assert root.handlers == []
 
 
-@pytest.mark.parametrize("name", ["main.py", "consult_query.py"])
-def test_the_place_is_always_a_fixed_text(name):
+@pytest.mark.parametrize("name, least", [          # 找卡號欄搬到 photo_course.py，它的那一處跟著過去
+    ("main.py", 15), ("cmuh_common/photo_course.py", 2), ("consult_query.py", 16)])
+def test_the_place_is_always_a_fixed_text(name, least):
     calls = [node for node in ast.walk(ast.parse((SRC / name).read_text(encoding="utf-8"))) if isinstance(node, ast.Call)
              and ast.unparse(node.func) == "quiet_errors.note"]
-    assert len(calls) >= 16
+    assert len(calls) >= least
     assert all(len(one.args) == 1 and isinstance(one.args[0], ast.Constant) and not one.keywords for one in calls)

@@ -28,7 +28,10 @@ def _worker(root: Path) -> None:
     # The new patient guard reads a banner before disposition lookup. Keep this
     # anonymous fake constant; real Win32 banner scanning is outside this bench.
     main._sample_patient_locator = lambda _hwnd: {"chart_no": "12345678"}
-    main._autofill_卡號_from_醫師上次 = lambda **_kwargs: None
+    if hasattr(main, "_PhotoPlan"):         # 療程和卡號:2026-12-30 起另外判斷,不在這裡量
+        main._PhotoPlan.choose = lambda plan, _hwnd: bool(setattr(plan, "course", 2) or True)
+    else:
+        main._autofill_卡號_from_醫師上次 = lambda **_kwargs: None
     main._script_code_input_adaptive = lambda *_args, **_kwargs: True
 
     prior = date.today() - timedelta(days=3)

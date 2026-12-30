@@ -283,8 +283,8 @@ def test_the_default_rect_never_reports_a_zero_sized_desktop():
 
 # ─── 不可干擾自動化 ────────────────────────────────────────────────────────
 def test_it_refuses_while_this_process_is_running_automation(made):
-    """★主程式有「螢幕擷取 + OCR」路徑（F2/F3 照光卡號）★
-    一個 topmost 黑視窗會讓它擷到全黑 → 自動化跑著就不黑屏。"""
+    """★topmost 黑視窗會擋住熱鍵正在操作的 HIS 畫面和要醫師回答的視窗★
+    → 自動化跑著就不黑屏。"""
     bo, _idle, busy = made
     busy.value = True
     assert bo.show() is False

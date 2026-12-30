@@ -6,15 +6,17 @@
       不得被 branch(b) 當 +50(該減反增 800→850)。
   U2  MAX 數字後接「.分隔日期」("until 2026.9.1")不可當上限 → 否則略過真 MAX:800
       寫回 830 破上限;但句尾句點 "MAX: 800." 仍要正常抓 800。
-  U4  純自費 excimer 寫身份(01,計費欄)前須有最終 F12 閘門(script_F2/F3)。
+  U4  純自費 excimer 寫身份(01,計費欄)前須有最終 F12 閘門(F2/F3 共用的 _script_followup_light)。
   U5  純自費 excimer 「確認後」分支寫回處置欄前須有最終 F12 閘門。
 """
+import inspect
 import os
 import sys
 from datetime import date
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
+from cmuh_common import photo_course  # noqa: E402
 from cmuh_common.uvb_dose import (  # noqa: E402
     update_uvb_in_text, _find_uvb_increase, _UVB_MAX_RE,
 )
@@ -103,16 +105,11 @@ def _check_stop_before(src, needle, window=12):
     return any("check_stop()" in lines[j] for j in range(max(0, idx - window), idx))
 
 
-def test_u4_identity_write_has_stop_gate_f2():
+def test_u4_identity_write_has_stop_gate():
     src = _main_src()
-    assert _check_stop_before(src, '"01", label="F2",'), \
-        "script_F2 寫身份前缺 check_stop 閘門(U4)"
-
-
-def test_u4_identity_write_has_stop_gate_f3():
-    src = _main_src()
-    assert _check_stop_before(src, '"01", label="F3",'), \
-        "script_F3 寫身份前缺 check_stop 閘門(U4)"
+    assert src.count('"01", label=') == 1, "寫身份 01 的地方變多了,每一處都要有閘門(U4)"
+    assert _check_stop_before(src, '"01", label=label,'), \
+        "F2/F3 寫身份前缺 check_stop 閘門(U4)"
 
 
 def test_u5_confirmed_branch_write_has_stop_gate():
@@ -137,10 +134,9 @@ def _func_body(src, func_def):
 
 # ── U3/UD-01b:卡號(計費欄)寫回前的 F12 閘門 ────────────────────────────────
 def test_u3_card_write_has_stop_gate():
-    src = _main_src()
-    lines = src.splitlines()
+    lines = inspect.getsource(photo_course.Plan._write).splitlines()
     idx = next((i for i, ln in enumerate(lines)
-                if "_wm_settext_timeout(card_hwnd, result.card)" in ln), None)
+                if "_wm_settext_timeout(field, self.card)" in ln), None)
     assert idx is not None, "找不到卡號寫回行"
     assert any("check_stop()" in lines[j] for j in range(max(0, idx - 6), idx)), \
         "卡號寫回前缺 check_stop 閘門(U3/UD-01b)"

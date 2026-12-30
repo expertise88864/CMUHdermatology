@@ -29,7 +29,7 @@ def test_code_input_warns_when_nothing_happened():
     # 更重要。這裡再跳一個通用視窗只會擋在前面延後它,程式若在第一個視窗開著時結束
     # 更會讓它完全不出現 → 那三支要傳 warn_on_silent_failure=False。
     assert "warn_on_silent_failure" in code
-    for name in ("script_F1_adaptive", "script_F2_adaptive", "script_F3_adaptive"):
+    for name in ("script_F1_adaptive", "_script_followup_light"):
         caller = _code_only(inspect.getsource(getattr(main, name)))
         assert "warn_on_silent_failure=False" in caller, f"{name} 不可重複跳窗"
     # F4 選單(2026-12-24)自己說明哪幾個送出、哪幾個還沒:見 test_order_menu_2026_12_24
@@ -73,19 +73,6 @@ def test_health_auto_restart_has_backoff_and_cap():
     i_ok = code.index('RAM=%.0fMB OK')
     head = code[:i_ok]
     assert "restart_attempts = 0" in head[head.rindex("elif"):],         "RAM 正常的分支要把重試計數歸零"
-
-
-def test_pitch_uses_smallest_gap_not_median():
-    """★外審★ OCR 漏列只會讓相鄰差變成真實列距的整數倍,【不會】變小;中位數在偶數筆
-    還會取到較大的那個。實例:辨識列 70/101/163(真實列距≈31)→ diffs=[31,62] →
-    舊寫法取 62 → 門檻膨脹成 1.8×62,第二列與表頭距離 66 反而通過守衛 →
-    漏讀最上面那張(當次)卡時,底下的舊卡號會被當成現在的卡寫進 HIS。"""
-    from cmuh_common import ditto_card_ocr as d
-    assert d._estimate_pitch([70, 101, 163]) == 31, "要取最小相鄰間距"
-    # 守衛必須擋下:第二列(101)距表頭 97 > 1.8×31=55.8
-    assert d._top_row_near_header([101, 163], [70, 101, 163], header_y=4) is False
-    # 第一列有被讀到時照常放行(不可誤擋)
-    assert d._top_row_near_header([35], [35, 66, 97], header_y=4) is True
 
 
 def test_ledger_recorded_before_blocking_warning():
