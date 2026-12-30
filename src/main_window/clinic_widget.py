@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json
@@ -19,6 +20,16 @@ from cmuh_common.reg64_utils import reg64_slot_cn
 from cmuh_common.ui_messages import put_ui_message, UiToggleFloatingClinicMessage
 
 _SAVE_OPACITY_MS = 600
+
+
+def _seen_at(result: dict) -> datetime | None:
+    """這一筆是什麼時候查到的；拿舊資料頂著、又沒有留下時間時回 None。"""
+    if not result.get("from_cache"):
+        return datetime.now()
+    try:
+        return datetime.fromisoformat(str(result.get("saved_at") or ""))
+    except ValueError:
+        return None
 
 
 class ClinicWidgetMixin:
@@ -315,6 +326,7 @@ class ClinicWidgetMixin:
                 #   主表格早就用同一個旗標顯示「已載入上次快取，等待更新」
                 #   (line 11752),浮窗卻把快取畫得跟即時的一模一樣。
                 stale=bool(result.get("from_cache")),
+                seen=_seen_at(result),
             )
         except Exception:
             logging.debug("[浮動門診] 組裝狀態失敗", exc_info=True)

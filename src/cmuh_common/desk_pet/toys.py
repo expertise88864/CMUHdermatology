@@ -9,11 +9,12 @@ import random
 import time
 from typing import TYPE_CHECKING, Optional
 
+from ..platform_win import set_no_activate
+from ..platform_win import toplevel_hwnd as _hwnd_of
+from ..ui_theme import plain_points
 from . import catalog
 from .desk import cursor_pos, destroy_quietly, move_window
 from .overlay import GUARD
-from ..platform_win import set_no_activate, toplevel_hwnd as _hwnd_of
-from ..ui_theme import plain_points
 
 if TYPE_CHECKING:
     from .window import DeskPetController, PetView

@@ -9,7 +9,7 @@ import random
 from collections.abc import Callable
 from typing import Any
 
-from . import acts, life, model, play_games, play_rules, poses, sprites
+from . import acts, life, model, play_games, play_rules, poses, quirks, sprites
 from .overlay import GUARD
 
 
@@ -68,6 +68,7 @@ class PlayMixin:
     clear_toys: Callable[[], None]
     close_fortune: Callable[[], None]
     _show_events: Callable[[Any], None]
+    discover: Callable[[Any, str], None]
     _learned: Callable[[Any], None]
     _joke_sign_off: Callable[..., None]
 
@@ -99,9 +100,15 @@ class PlayMixin:
                 v.state = "idle"
                 return False
         life.played(self.state, kind, self.today())
+        self._loved(v, kind)
         self.mark()
         self.wake_fast()
         return True
+
+    def _loved(self, v: Any, toy: str) -> None:
+        """玩到牠最愛的那一種。"""
+        if quirks.of(v.pet, "toy") == toy:
+            self.discover(v, "toy")
 
     def end_game(self) -> None:
         game, self.game = self.game, None
@@ -157,8 +164,8 @@ class PlayMixin:
         """接在「陪牠玩」裡面。"""
         menu.add_separator()
         ready = "normal" if v.pet.stage and not self.quiet and self.token is None else "disabled"
-        for kind, name in play_rules.GAMES.items():
-            menu.add_command(label=name, command=lambda kind=kind: self.start_game(v, kind), state=ready)
+        for kind in play_rules.GAMES:
+            menu.add_command(label=play_rules.menu_name(self.state.life["play"], kind), command=lambda kind=kind: self.start_game(v, kind), state=ready)
         if self.game is not None:
             menu.add_command(label="不玩了，收起來", command=self.end_game)
 

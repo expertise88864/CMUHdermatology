@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from . import catalog, faces, limbs, sprites, traits, traits_new
+from . import birthmarks, catalog, faces, limbs, sprites, traits, traits_new
 
 if TYPE_CHECKING:
     from .sprites import Look, _Grid
@@ -33,8 +33,8 @@ def _over(g: _Grid, top: _Grid) -> None:
             g.a[i], g.part[i] = c, top.part[i]
 
 
-def _marks(g: _Grid, look: Look, rows: tuple[int, ...] = (), columns: tuple[int, int] | None = None) -> None:
-    """身體的環紋和品種的花紋。"""
+def _marks(g: _Grid, look: Look, rows: tuple[int, ...] = (), columns: tuple[int, int] | None = None, where: str = birthmarks.WHOLE) -> None:
+    """身體的環紋、品種的花紋和天生的記號。尾巴另外畫的時候，`where` 說這一塊是哪裡。"""
     pattern = catalog.VARIETY_BY_ID.get(look.variety, catalog.VARIETIES[0]).pattern
     for y in range(g.h):
         for x in range(g.w):
@@ -49,6 +49,7 @@ def _marks(g: _Grid, look: Look, rows: tuple[int, ...] = (), columns: tuple[int,
                 g.set(x, y, "x")
             elif pattern == "cow" and any((x - cx) ** 2 + (y - cy) ** 2 <= r for cx, cy, r in ((16, 17, 6), (25, 23, 3) if part == 2 else (30, 18, 4), (16, 8, 4), (25, 5, 3))):
                 g.set(x, y, "x")
+    birthmarks.body(g, look.mark, look.variety, where)
 
 
 def _shine(g: _Grid, x: int, y: int) -> None:
@@ -59,6 +60,7 @@ def _shine(g: _Grid, x: int, y: int) -> None:
 def _face(g: _Grid, look: Look, x: int, y: int, gap: int = 5) -> None:
     mood = look.mood
     turn, lift = sprites.GAZE.get(look.gaze, (0, 0)) if mood in faces.GAZING else (0, 0)
+    birthmarks.face(g, look.mark, look.variety, x, x + gap, y, 3, y + 3)
     for eye in (x + turn, x + gap + turn):
         if faces.eye(g, mood, eye, y + lift, 3, eye > x + turn):
             pass
@@ -196,7 +198,7 @@ def curl(g: _Grid, look: Look) -> None:
     """捲成一團睡，尾巴繞到前面。`frame` 1 是吸氣：背高一格。"""
     up, body = look.frame & 1, _Body(look)
     body.ball(g, 21 if body.short else 19.5, 21.5 - up * .5, 8.4 if body.short else 10, 7.6 + up * .5, 2)
-    _marks(g, look, columns=(8, body.at(0, 19)[1]))
+    _marks(g, look, columns=(8, body.at(0, 19)[1]), where=birthmarks.TRUNK)
     _dressed(g, look, body.at(0, 14)[1] - up, body.at(0, 22)[1])
     sprites._outline(g)
     tail = sprites._Grid(g.w, g.h)
@@ -204,7 +206,7 @@ def curl(g: _Grid, look: Look) -> None:
     if not body.short:
         body.ball(tail, 9, 24.2, 3, 2.4, 2)
     traits.tail(tail, body.variety, *body.at(9, 23))
-    _marks(tail, look)
+    _marks(tail, look, where=birthmarks.TAIL)
     _over(g, tail)
     _covered(g, look.cover)
     head = sprites._Grid(g.w, g.h)

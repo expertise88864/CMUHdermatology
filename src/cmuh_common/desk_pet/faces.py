@@ -14,6 +14,8 @@ BLINK, HALF, LID, CURIOUS, PROUD, SULKY, MOVED, CHEW = "blink", "half", "lid", "
 ALL = frozenset({BLINK, HALF, LID, CURIOUS, PROUD, SULKY, MOVED, CHEW})
 GAZING = frozenset({"normal", "wow", HALF, LID, CURIOUS, SULKY, MOVED, CHEW})      # 眼珠會跟著看的表情
 
+SHUT = frozenset({"happy", "sleep", "yawn", BLINK, PROUD})                       # 眼睛是一條線的
+
 
 def eye(g: _Grid, mood: str, x: int, y: int, h: int, right: bool) -> bool:
     """一隻眼睛。不是這裡的表情就回 False，由原來的地方畫。"""

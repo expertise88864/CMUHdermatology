@@ -22,5 +22,5 @@ def note(text: str, level: str = "warn", kind: str = "", who: object = "", when:
 
 
 def blocking(texts: list) -> list:
-    """這些會擋定案。"""
-    return [note(text, "stop") for text in texts]
+    """這些會擋定案。哪一類、是誰照原本的留著，同一類才合得起來。"""
+    return [note(text, "stop", getattr(text, "kind", ""), getattr(text, "who", ""), getattr(text, "when", "")) for text in texts]

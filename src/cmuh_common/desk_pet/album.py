@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
-from . import catalog, festivals, furniture, guests, nest, play_rules, sprites
+from . import birthmarks, catalog, festivals, furniture, guests, nest, play_rules, sprites
 
 KEEP = 240                                                  # 最多留幾張；第一張「見面」一直都在
 DAYS = (30, 100, 200)                                       # 一起生活幾天留一張；之後每滿一年
@@ -188,7 +188,7 @@ def clean(rows: Any) -> list[dict]:
             for stage, variety, outfit in row["who"][:_MOST]:
                 if variety not in catalog.VARIETY_BY_ID or not 0 <= int(stage) <= catalog.ADULT:
                     raise ValueError(variety)
-                who.append([int(stage), variety, {k: v for k, v in outfit.items() if k in catalog.SLOT_NAMES and v in catalog.ITEM_BY_ID}])
+                who.append([int(stage), variety, {k: v for k, v in outfit.items() if k in catalog.SLOT_NAMES and v in catalog.ITEM_BY_ID or k == "mark" and birthmarks.valid(v)}])
             wall = row["wall"] if row["wall"] in furniture.WALL_BY_ID else "skin"
             if who:
                 out.append(_photo(str(row["key"])[:40], date.fromisoformat(row["day"]).isoformat(), str(row["text"])[:30], who, wall))

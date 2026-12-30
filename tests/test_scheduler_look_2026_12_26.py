@@ -91,7 +91,7 @@ def test_a_picked_person_can_be_put_back(duty):
 def test_the_less_used_actions_are_in_the_menu_and_follow_the_state(duty, service):
     names = [btns["r"] for btns in (duty._report_btns, duty._clear_btns, duty._resettle_btns)]
     menu = names[0]._menu
-    assert [menu.entrycget(n._index, "label") for n in names] == ["報告", "清除未鎖定", "重算帳本"]
+    assert [menu.entrycget(n._index, "label") for n in names] == ["報告", "清除未鎖定", "重算累計差"]
     names[1].config(state="disabled")
     assert names[1]["state"] == "disabled" and names[0]["state"] == "normal"
 

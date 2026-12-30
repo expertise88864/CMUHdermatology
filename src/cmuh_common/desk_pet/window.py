@@ -20,25 +20,38 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Any, Callable, Optional
 
-from . import acts, album, catalog, faces, feel, life, lines, model, poses, riddles, sprites, talk, trips
+from .. import fun_events
+from ..platform_win import set_no_activate
+from ..platform_win import toplevel_hwnd as _hwnd_of
+from ..ui_theme import plain_points
+from . import acts, album, catalog, faces, feel, life, lines, model, nature, poses, quirks, riddles, sprites, talk, trips
 from . import fortune as fortune_mod
-from . import nature
 from . import offwork as offwork_mod
+from .desk import (
+    IDLE_CRAWL_MAX,
+    IDLE_CRAWL_SECS,
+    button_down,
+    cursor_pos,
+    destroy_quietly,
+    foreground_window,
+    free_edges,
+    input_idle_seconds,
+    move_window,
+    restore_foreground,
+    user_away,
+    window_rect,
+    window_top_below,
+    work_area,
+)
 from .festivals import holiday_info
-from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
-from .desk import (IDLE_CRAWL_MAX, IDLE_CRAWL_SECS, cursor_pos, destroy_quietly, foreground_window, free_edges, input_idle_seconds,
-                   button_down, move_window, restore_foreground, user_away, window_rect, window_top_below, work_area)
 from .life_view import LifeMixin, LifeView
+from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
 from .menu_watch import MenuWatch
 from .moves import BITES, MotionView, bitten
 from .overlay import GUARD
 from .play_view import PlayMixin, PlayView
-from .toys import FLING_MAX, FLING_SCALE  # noqa: F401 — 其他地方從這裡拿
-from .toys import FONT, GRAVITY, KEY, Ball, FoodToken, FortuneCard, SoapBubble, TeaserWand, fling_velocity
+from .toys import FLING_MAX, FLING_SCALE, FONT, GRAVITY, KEY, Ball, FoodToken, FortuneCard, SoapBubble, TeaserWand, fling_velocity  # noqa: F401 — 其他地方從這裡拿
 from .trip_view import TripMixin, held
-from .. import fun_events
-from ..ui_theme import plain_points
-from ..platform_win import set_no_activate, toplevel_hwnd as _hwnd_of
 
 TICK_FAST_MS = 33            # 有東西在動(拖曳、甩出去、走路):約 30 fps
 TICK_SLOW_MS = 100           # 大家都在發呆/睡覺:10 fps,省電
@@ -268,7 +281,7 @@ class PetView(PlayView, MotionView, LifeView):
         crack = stage == 0 and p.growth >= catalog.STAGES[0].need - 1
         return sprites.Look(stage=stage, variety=p.variety, mood=mood, frame=frame, walk=walk,
                             sy=round(sy, 2), hat=o.get("hat", ""), cloth=o.get("cloth", ""),
-                            feet=o.get("feet", ""), acc=o.get("acc", ""), back=o.get("back", ""), crack=crack, pose=pose, gaze=gaze, tail=tail, ears=ears,
+                            feet=o.get("feet", ""), acc=o.get("acc", ""), back=o.get("back", ""), mark=o.get("mark", ""), crack=crack, pose=pose, gaze=gaze, tail=tail, ears=ears,
                             cover=self.cover if pose == poses.CURL and st in ("curl", "sleep") else "")
 
     def move_now(self, force: bool = False) -> None:
@@ -1004,15 +1017,15 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         self._outfits.clear()
 
     def outfit_cache(self, p: model.Pet) -> dict:
-        """每格都要的服裝結果快取一下(節日判斷一天才變一次)。"""
+        """每格都要的服裝結果快取一下(節日判斷一天才變一次)。`mark` 是天生的記號，跟著一起走。"""
         day = self.today().isoformat()
         if day != self._outfit_day:
             self._outfit_day = day
             self._outfits.clear()
-        key = (p.id, p.stage, tuple(sorted(p.outfit.items())), p.hatched_on)
+        key = (p.id, p.stage, tuple(sorted(p.outfit.items())), p.hatched_on, p.mark)
         o = self._outfits.get(key)
         if o is None:
-            o = model.effective_outfit(self.state, p, self.today())
+            o = model.effective_outfit(self.state, p, self.today()) | {"mark": p.mark if p.stage else ""}
             self._outfits[key] = o
         return o
 
@@ -1682,7 +1695,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
             self._learned(target)
         if tok is not None:
             tok.destroy()
-        if kind == catalog.SNACK.id:
+        if kind in catalog.SNACKS:
             self.snack(target=target)
         else:
             self.feed(target=target, kind=kind)
@@ -1700,12 +1713,13 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         with GUARD.admit() as admitted:
             if not admitted:
                 return
-            self.token = FoodToken(self, catalog.SNACK.id, v.x, v.y - h - 70)
+            self.token = FoodToken(self, quirks.served(self._now(), clock_slot(self._now())), v.x, v.y - h - 70)
         v.say("點心來了～拖給我（點一下也可以）", 3.0)
         self.wake_fast()
 
     def snack(self, target: Optional[PetView] = None) -> None:
         ok, events = model.give_snack(self.state, self._now())
+        food = next((e.value for e in events if e.kind == "snack"), catalog.SNACK.id)
         if not ok:
             v = target or next(iter(self.views.values()), None)
             info = [e for e in events if e.kind == "info"]
@@ -1718,8 +1732,11 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
             if v.pet.stage == 0:
                 v.wob = .6
             else:
-                v.start_eating(catalog.SNACK.id, at_mouth=v is target)
+                v.start_eating(food, at_mouth=v is target)
         self._show_events(events)
+        for v in self.views.values():
+            if quirks.of(v.pet, "snack") == food:
+                self.discover(v, "snack")
         self.save()
         self.wake_fast()
 
@@ -1764,6 +1781,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         if v.state in ("sleep", "flop"):
             if v.state == "sleep":
                 v.say("嗯…醒了")
+                self.discover(v, "sleep")
             v.state, v.t, v.napping = "idle", 1.0, False
         if now < v.grumpy_until:
             v.mood, v.mood_t = faces.SULKY, 1.0
@@ -1834,6 +1852,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         else:
             v.state = "sleep"
             v.say("呼…", 1.2)
+            self.discover(v, "sleep")
 
     def drop(self, v: PetView, vx: float = 0.0, vy: float = 0.0) -> None:
         """放手:照甩的速度飛出去;下方有視窗就可能降落在它的上緣。"""
@@ -1870,6 +1889,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         life.played(self.state, kind, self.today())
         self.mark()
         v.say("去接飛盤囉～" if kind == "frisbee" else life.pick(self.state, lines.CHASE, self.rng), 1.6)
+        self._loved(v, kind)
         self.wake_fast()
 
     # ── 飛盤、泡泡、逗貓棒、捉迷藏(使用者 2026-12-08) ──
@@ -1992,6 +2012,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         life.played(self.state, "bubble", self.today())
         self.mark()
         v.say("呼～泡泡！", 1.4)
+        self._loved(v, "bubble")
         self.wake_fast()
 
     def pop_bubble(self, bub: SoapBubble, v: Optional[PetView]) -> None:
@@ -2017,6 +2038,8 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
                 return
             self.wand = TeaserWand(self)
         life.played(self.state, "wand", self.today())
+        if (v := next(iter(self._players()), None)) is not None:
+            self._loved(v, "wand")
         self.mark()
         self.wake_fast()
 
@@ -2324,6 +2347,8 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
                           command=lambda: self.set_tease(tease_var.get()))
         joke_var = tk.BooleanVar(value=self.state.life["joke"]["on"])
         m.add_checkbutton(label="每個診次問一次要不要聽笑話或猜謎", variable=joke_var, command=lambda: self.set_jokes(joke_var.get()))
+        offer_var = tk.BooleanVar(value=self.state.life["play"]["offer"])
+        m.add_checkbutton(label="有空的時候，牠會拿玩具來找你", variable=offer_var, command=lambda: self.set_offers(offer_var.get()))
         size = tk.Menu(m, tearoff=0, font=(FONT, 10))
         size_var = tk.IntVar(value=self.scale)
         size.add_radiobutton(label="3 倍（預設）", value=3, variable=size_var, command=lambda: self.set_scale(size_var.get()))
@@ -2374,6 +2399,8 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         m.add_command(label="叫醒" if v.state == "sleep" else "睡覺", command=lambda: self.toggle_sleep(v))
         m.add_separator()
         m.add_command(label="毛囊小窩…", command=self.open_nest)
+        if p.stage:
+            m.add_command(label=f"{p.name}的小檔案…（知道 {len(p.found)}/{len(quirks.KINDS)}）", command=lambda: self.open_profile(p.id))
         m.add_command(label="衣櫃、改名與稱呼…", command=lambda: self.open_wardrobe(p.id))
         have, total = model.dex_progress(self.state)
         m.add_command(label=f"圖鑑與毛囊家族…（{have}/{total}）", command=self.open_dex)
@@ -2426,6 +2453,10 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
     def open_wardrobe(self, pet_id: int) -> None:
         from .rooms import WardrobeDialog
         WardrobeDialog(self, pet_id)
+
+    def open_profile(self, pet_id: int) -> None:
+        from .profile import ProfileWindow
+        ProfileWindow(self, pet_id)
 
     def open_dex(self, tab: str = "varieties") -> None:
         from .rooms import DexDialog

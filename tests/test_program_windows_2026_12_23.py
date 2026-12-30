@@ -323,7 +323,7 @@ def test_many_warnings_open_with_one_click(warnings):
     warnings._press(16)
     assert len(_said(warnings)) == 12 and warnings.pointed == []
     warnings.fill([Warn(f"第 {n} 則", "stop") for n in range(16)], "沒有警告")
-    assert len(_said(warnings)) == 17                                   # 不改不能定案的一定全部列出來
+    assert len(_said(warnings)) == 12 and _said(warnings)[0].endswith("16")     # 不改不能定案的也先列十則，標題寫共幾則
 
 
 def test_a_warning_with_a_date_points_at_the_calendar(warnings):
@@ -393,7 +393,7 @@ def test_the_arrow_keys_do_nothing_without_warnings(warnings, tk_root):
         warnings.event_generate(key)
     warnings._hover(warnings._row_at(5))
     assert warnings._over == -1 and not str(tk_root.cget("cursor"))
-    warnings.fill([Warn("一"), Warn("二", days=(date(2026, 10, 1),))], "沒有警告")
+    warnings.fill([Warn("一", days=(date(2026, 9, 30),)), Warn("二", days=(date(2026, 10, 1),))], "沒有警告")      # 有日期的照日期排
     for _ in range(3):
         warnings.event_generate("<Down>")
     assert warnings._over == 1 and not str(tk_root.cget("cursor"))      # 手指游標只跟著滑鼠
@@ -421,7 +421,7 @@ def test_the_member_chips_are_updated_not_rebuilt(tk_root, service):
 def test_every_setting_has_a_category(tk_root, service):
     tab = SettingsTab(tk_root, service)
     try:
-        assert list(tab._pages._pages) == ["人員名單", "值班規則", "國定假日", "門診週模板", "教學排班", "點數帳本"]
+        assert list(tab._pages._pages) == ["人員名單", "值班規則", "國定假日", "門診週模板", "教學排班", "點數累計差"]
         service.update_holiday_duty(lambda table: table["r"].update({date(2026, 10, 9): "A"}))
         tab.on_shown()
         assert len(tab._hol_tree.get_children()) == 1

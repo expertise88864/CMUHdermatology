@@ -190,7 +190,7 @@ def test_the_duty_calendar_opens_the_right_action(duty):
 def test_the_duty_calendar_shows_people_locks_and_the_biopsy_line(duty):
     cards = {day.day: day for week in duty._board.weeks for day in week if day}
     assert [line.hit for line in cards[date(2026, 10, 14)].lines] == ["r", "vs"]
-    assert cards[date(2026, 10, 14)].lines[0].text == "A 甲 🔒"
+    assert cards[date(2026, 10, 14)].lines[0].text == "A 甲　鎖定"
     assert cards[date(2026, 10, 14)].lines[1].text == "—"
     assert [line.hit for line in cards[date(2026, 10, 17)].lines] == ["r", "vs", "biopsy"]
 

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..platform_win import set_no_activate, toplevel_hwnd
 from ..ui_theme import plain_points
-from . import life, lines, model, trip_art, trip_book, trips
+from . import life, lines, model, quirks, trip_art, trip_book, trips
 from .meals import clock_slot
 from .overlay import GUARD
 
@@ -172,13 +172,14 @@ class TripMixin:
         v = self._traveller()
         if v is None:
             return
-        found = trips.come_back(self.state, v.pet.nature, now.date(), self.rng)
+        found = trips.come_back(self.state, v.pet.nature, now.date(), self.rng, quirks.of(v.pet, "place"))
         if found is None:
             return
         self.mark()
         if v.state in ("idle", "walk", "goto", "flop"):
             self._hold_out(v)
-        line = trips.memory_line(self.state, now, clock_slot(now), self.rng) or life.pick(self.state, trips.BACK[v.pet.nature], self.rng)
+        been = found.place == quirks.of(v.pet, "place") and self.state.trips["count"] > 1
+        line = (quirks.find(v.pet, "place", now.date()) if been else "") or trips.memory_line(self.state, now, clock_slot(now), self.rng) or life.pick(self.state, trips.BACK[v.pet.nature], self.rng)
         v.say(line, 4.0)
         self.wake_fast()
 

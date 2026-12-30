@@ -112,7 +112,7 @@ def _times(web):
 
 # ── 時間規則 ─────────────────────────────────────────────────────────
 def test_a_minute_more_than_the_rule_is_left_each_time():
-    assert [f"{a:%H:%M} {b:%H:%M}" for a, b in planned(WED, 3)] == ["18:00 18:07", "18:38 18:45", "19:16 19:23"]
+    assert [f"{a:%H:%M} {b:%H:%M}" for a, b in planned(new_duty("A", WED, 3))] == ["18:00 18:07", "18:38 18:45", "19:16 19:23"]
 
 
 def _at(day, clock, month=12):
@@ -152,7 +152,8 @@ def test_the_last_one_ends_before_seven(day, start, end):
     first = _at(day, start)
     assert shift_end(first) == _at(end, "07:00")
     most = most_rounds(first)
-    assert planned(first, most)[-1][1] <= shift_end(first) < planned(first, most + 1)[-1][1]
+    ends = [planned(Duty("A", first, shift_end(first), count))[-1][1] for count in (most, most + 1)]
+    assert ends[0] <= shift_end(first) < ends[1]
     for count in (0, most + 1):
         with pytest.raises(ValueError):
             new_duty("A", first, count)
@@ -672,7 +673,7 @@ def test_an_unreadable_table_is_not_an_empty_one(rows):
 # ── 小視窗和選單 ─────────────────────────────────────────────────────
 class _Clock:
     def __init__(self, answer):
-        self.answer, self.started, self.duty = answer, [], None
+        self.answer, self.started, self.busy = answer, [], set()
 
     def check(self, *_a):
         if isinstance(self.answer, Exception):
@@ -681,6 +682,16 @@ class _Clock:
 
     def start(self, duty, password):
         self.started.append((duty.username, duty.count, password))
+
+
+class _group:
+    """選單只看有哪些在打、哪些打完了。"""
+
+    def __init__(self, *clocks):
+        self.clocks, self.text = clocks, clocks[0].text
+
+    running = property(lambda self: [(c, c.duty, "") for c in self.clocks if c.duty])
+    lasts = property(lambda self: [(c, *c.last) for c in self.clocks if c.last])
 
 
 def _dialog(tk_root, clock, done=None):
@@ -706,7 +717,7 @@ def test_the_window_shows_the_plan_and_starts_only_after_logging_in(tk_root):
     dialog = _dialog(tk_root, clock, done)
     rows = [dialog.table.item(i, "values") for i in dialog.table.get_children()]
     assert [str(row[1])[-5:] + " " + str(row[2]) for row in rows] == ["18:00 18:07", "18:38 18:45", "19:16 19:23"]
-    assert dialog.password.get() == "pw"                            # 只有一個帳號：自動帶入
+    assert dialog._chosen() == ["A"]                                # 只有一個帳號：自動勾起來
     dialog.go.invoke()
     assert not clock.started
     _wait(dialog, lambda: bool(done))
@@ -726,42 +737,32 @@ def test_a_failed_login_does_not_start(tk_root, problem, words):
 def test_any_account_can_be_typed(tk_root):
     clock, done = _Clock(None), []
     dialog = _dialog(tk_root, clock, done)
-    for text in ("", "B", "B2"):                                    # 一個字一個字改
-        dialog.user.set(text)
-        assert dialog.password.get() == ""                          # 不能留著 A 的密碼
-    dialog.password.set("own")
+    dialog.ticks["A"].set(False)
     dialog.user.set("B23")
-    assert dialog.password.get() == "own"                           # 自己打的密碼不會被清掉
-    dialog.go.invoke()
+    assert not dialog.add_account() and "密碼" in str(dialog.note.cget("text"))
+    dialog.password.set("own")
+    dialog.go.invoke()                                              # 忘了按「加入」也算
     _wait(dialog, lambda: bool(done))
     assert clock.started == [("B23", 3, "own")]
-
-
-def test_a_known_account_can_still_be_chosen(tk_root):
-    dialog = _dialog(tk_root, _Clock(None))
-    dialog.user.set("")
-    dialog.window.nametowidget(dialog.known["menu"]).invoke(0)
-    assert (dialog.user.get(), dialog.password.get()) == ("A", "pw")
-    dialog.window.destroy()
 
 
 def test_choosing_a_weekend_day_changes_the_first_time(tk_root):
     clock, done = _Clock(None), []
     dialog = _dialog(tk_root, clock, done)
     dialog.day.set(next(text for text in dialog._days if text.startswith("12/26")))
-    assert dialog.start.get() == "08:00"
+    assert dialog.rows[0].at.get() == "08:00"
     assert "12/26 週六" in str(dialog.table.item(dialog.table.get_children()[0], "values")[1])
     dialog.go.invoke()
     _wait(dialog, lambda: bool(done))
-    assert done[0][0].start == _at(26, "08:00") and done[0][0].end == _at(27, "07:00")
+    assert done[0][0][0].start == _at(26, "08:00") and done[0][0][0].end == _at(27, "07:00")
 
 
 @pytest.mark.parametrize("start, count", [("17:00", "3"), ("18:00", "99"), ("18:00", ""), ("", "3")])
 def test_a_wrong_plan_cannot_be_started(tk_root, start, count):
     clock = _Clock(None)
     dialog = _dialog(tk_root, clock)
-    dialog.start.set(start)
-    dialog.count.set(count)
+    dialog.rows[0].at.set(start)
+    dialog.rows[0].count.set(count)
     dialog.go.invoke()
     assert not dialog.table.get_children() and not dialog.go.instate(["disabled"])
     dialog.window.destroy()
@@ -771,12 +772,12 @@ def test_the_menu_text_follows_the_state(make):
     from clock.duty_menu import DutyMenu
     web = _Web(datetime(2026, 12, 23, 17, 0))
     clock, _notes = make(web)
-    menu = DutyMenu(clock, list, lambda *_a: None)
-    assert menu.label() == "啟動值班定時打卡…"
+    menu = DutyMenu(_group(clock), list, lambda *_a: None)
+    assert not menu.on() and not menu.ended()
     clock.start(new_duty("A", WED, 3), "pw")
-    assert menu.label() == "值班打卡進度與停止（0/3 組，下一張 18:00 上班）"
-    menu._ask_and_stop()
-    assert clock.duty is None and menu.label() == "啟動值班定時打卡…"
+    assert menu.on() and menu.label() == "值班打卡進度與停止（0/3 組，下一張 18:00 上班）"
+    menu._ask_and_stop(clock)
+    assert clock.duty is None and not menu.on() and menu.ended()
 
 
 @pytest.mark.parametrize("answer, still_on", [(7, True), (6, False)])
@@ -791,7 +792,7 @@ def test_closing_between_in_and_out_asks_first(make, monkeypatch, answer, still_
     clock, _notes = make(web)
     clock.start(new_duty("A", WED, 1), "pw")
     _run(clock, web, until=datetime(2026, 12, 23, 18, 2))
-    duty_menu.DutyMenu(clock, list, lambda *_a: None)._ask_and_stop()
+    duty_menu.DutyMenu(_group(clock), list, lambda *_a: None)._ask_and_stop(clock)
     assert "18:00 的上班還沒有打下班" in asked[0] and (clock.duty is not None) is still_on
 
 
@@ -854,7 +855,7 @@ def test_the_result_of_the_last_shift_is_kept_without_the_account(make, tmp_path
     clock.start(new_duty("SECRET", WED, 1), "pw-secret")
     _run(clock, web)
     text = (tmp_path / "duty_last.json").read_text(encoding="utf-8")
-    assert "SECRET" not in text and "secret" not in text
+    assert "SECRET" not in text and "secret" not in text and "…ET" in text        # 好幾個帳號時分得出是誰的
     duty, why = make(web)[0].last                                   # 重開程式也看得到
     assert why == "全部打完" and card_texts(duty, ended=True) == [("18:00 已記錄", "18:07 已記錄")]
     (tmp_path / "duty_last.json").write_text('{"why": 1}', encoding="utf-8")
@@ -903,14 +904,14 @@ def _status(tk_root, clock, **more):
     import tkinter as tk
 
     from clock.duty_status import DutyStatus
-    return DutyStatus(tk.Toplevel(tk_root), clock, clock.duty, **more)
+    return DutyStatus(tk.Toplevel(tk_root), [(clock, clock.duty, "")], **more)
 
 
 def test_the_progress_window_follows_the_clock(tk_root, make):
     web = _Web(_at(23, "17:58"), -46.0)
     clock, _notes = make(web)
     clock.start(new_duty("A", WED, 2), "pw")
-    view = _status(tk_root, clock, stop=clock.stop)
+    view = _status(tk_root, clock, stop=lambda one: one.stop())
 
     def rows():
         return [tuple(str(v) for v in view.table.item(i, "values")) for i in view.table.get_children()]
@@ -944,11 +945,11 @@ def test_the_menu_opens_the_progress_while_it_runs(make, monkeypatch):
     from clock.duty_menu import DutyMenu
     web = _Web(_at(23, "17:58"))
     clock, _notes = make(web)
-    menu, opened = DutyMenu(clock, list, lambda *_a: None), []
+    menu, opened = DutyMenu(_group(clock), list, lambda *_a: None), []
     monkeypatch.setattr(menu, "_start", lambda work: opened.append(work.__name__))
     menu.clicked()
     clock.start(new_duty("A", WED, 1), "pw")
-    menu.clicked()
+    menu.progress_clicked()
     menu.last_clicked()
     assert opened == ["_ask_and_start", "_show_progress", "_show_last"]
 
@@ -956,7 +957,7 @@ def test_the_menu_opens_the_progress_while_it_runs(make, monkeypatch):
 def test_choosing_another_entry_changes_the_open_window(make):
     from clock.duty_menu import DutyMenu
     clock, _notes = make(_Web(_at(23, "17:58")))
-    menu, opened = DutyMenu(clock, list, lambda *_a: None), []
+    menu, opened = DutyMenu(_group(clock), list, lambda *_a: None), []
 
     class Window:                                                   # 只記下選單對視窗做了什麼
         def after(self, _ms, call, *args):
@@ -1088,7 +1089,7 @@ def test_changing_the_form_while_logging_in_starts_nothing(tk_root):
     clock, done = _Clock(timedelta(seconds=-31)), []
     dialog = _dialog(tk_root, clock, done)
     dialog.go.invoke()
-    dialog.count.set("1")
+    dialog.rows[0].count.set("1")
     _wait(dialog, lambda: "改了內容" in dialog.note.cget("text"))
     assert not clock.started and not done
     dialog.go.invoke()

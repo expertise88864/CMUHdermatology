@@ -106,10 +106,10 @@ def test_snack_menu_and_token_flow(tk_root, tmp_path, monkeypatch):
         v = _one(ctl)
         bond = v.pet.bond
         ctl.offer_snack(v)
-        assert ctl.token is not None and ctl.token.kind == catalog.SNACK.id
+        assert ctl.token is not None and ctl.token.kind in catalog.SNACKS
         ctl.feed_from_token(v)
         assert ctl.token is None and v.pet.bond == bond + 1 and v.pet.growth == 0
-        assert v.food is not None and v.food["kind"] == catalog.SNACK.id
+        assert v.food is not None and v.food["kind"] in catalog.SNACKS
         ctl.offer_snack(v)                                    # 這一節吃過了
         assert ctl.token is None
     finally:

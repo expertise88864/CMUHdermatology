@@ -109,8 +109,8 @@ def test_the_cups_get_faster_and_never_undo_the_last_swap():
     assert play_rules.after_swaps(0, [play_rules.Swap(0, 2, 1), play_rules.Swap(1, 2, 1), play_rules.Swap(1, 1, 1)]) == 1
 
 
-def _tug(kind, hand, seed):
-    rule, secs = play_rules.Tug(kind, random.Random(seed)), 0.0
+def _tug(kind, hand, seed, friends=0):
+    rule, secs = play_rules.Tug(kind, random.Random(seed), friends), 0.0
     while secs < 60:
         secs += 1 / 30
         if won := rule.step(1 / 30, hand(rule)):
@@ -118,11 +118,21 @@ def _tug(kind, hand, seed):
     return 0, secs
 
 
+def _wait_for_a_breath(rule):
+    """牠撐著就輕輕拉住，換氣了才用力；看到要一點時間。"""
+    seen = getattr(rule, "seen", [])
+    rule.seen = [*seen, rule.easing][-12:]
+    return 96 if rule.seen[0] else rule.at + 31
+
+
+@pytest.mark.parametrize("friends", [0, 2])
 @pytest.mark.parametrize("kind", [n.id for n in nature.NATURES])
-def test_a_tug_of_war_ends_soon_and_pulling_harder_wins(kind):
-    strong = [_tug(kind, lambda r: 96, s) for s in range(20)]
-    weak = [_tug(kind, lambda r: r.at + 28, s) for s in range(20)]
-    assert all(won == 1 and 2 < secs < 25 for won, secs in strong) and all(won == -1 for won, _ in weak)
+def test_a_tug_of_war_is_won_by_waiting_for_its_breath(kind, friends):
+    def rounds(hand):
+        return [_tug(kind, hand, s, friends) for s in range(20)]
+    assert all(won == 1 and 3 < secs < 45 for won, secs in rounds(_wait_for_a_breath))
+    assert all(won == -1 and secs > 4 for won, secs in rounds(lambda r: 96))             # 一直用力拉：手沒力，會輸
+    assert not any(won == 1 for won, _ in rounds(lambda r: r.at + 28))
 
 
 def test_the_rope_only_gives_when_it_catches_its_breath():
@@ -219,7 +229,7 @@ def test_old_and_broken_saves_still_open():
     for bad in (None, 3, [], {"hands": [1, 2]}, {"hands": "x", "tricks": 5}, {"stack": 1e999, "cups": -4, "tricks": {"fly": 3, "spin": 2}}):
         out = play_rules.clean(bad)
         assert set(out) == set(play_rules.fresh()) and len(out["hands"]) == 12 and out["cups"] == 0 and "fly" not in out["tricks"]
-    good = {"hands": list(range(12)), "shift": 2, "stack": 7, "cups": 5, "tricks": {"spin": 4}}
+    good = {"hands": list(range(12)), "shift": 2, "stack": 7, "cups": 5, "tug": 3, "tricks": {"spin": 4}, "offer": False, "offered": "2026-12-30|1"}
     assert play_rules.clean(json.loads(json.dumps(good))) == good
 
 

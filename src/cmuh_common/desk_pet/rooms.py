@@ -11,7 +11,30 @@ from typing import Any, NamedTuple
 
 from .. import ui_layout
 from .. import ui_theme as theme
-from . import album, book, catalog, furniture, goals, guests, keepsakes, living, model, nature, nest, newcomers, seasons, showcase, sprites, tales, talk, trip_art, trip_book, trip_map, trip_seasons
+from . import (
+    album,
+    book,
+    catalog,
+    furniture,
+    goals,
+    guests,
+    keepsakes,
+    living,
+    model,
+    nature,
+    nest,
+    newcomers,
+    quirks,
+    seasons,
+    showcase,
+    sprites,
+    tales,
+    talk,
+    trip_art,
+    trip_book,
+    trip_map,
+    trip_seasons,
+)
 from .album_view import AlbumBook
 from .shelf import Entry, Shelf
 
@@ -22,7 +45,7 @@ _BEAT = 4                       # 家具每隔幾次動一下
 
 
 def _wearing(worn: dict[str, str], stage: int = catalog.ADULT, variety: str = "cream", mood: str = "normal") -> sprites.Look:
-    return sprites.Look(stage, variety, mood, hat=worn.get("hat", ""), cloth=worn.get("cloth", ""), feet=worn.get("feet", ""), acc=worn.get("acc", ""), back=worn.get("back", ""))
+    return sprites.Look(stage, variety, mood, hat=worn.get("hat", ""), cloth=worn.get("cloth", ""), feet=worn.get("feet", ""), acc=worn.get("acc", ""), back=worn.get("back", ""), mark=worn.get("mark", ""))
 
 
 def _look(ctl: Any, pet: model.Pet, mood: str = "", **wear: str) -> sprites.Look:
@@ -35,6 +58,15 @@ def _visitor(guest: guests.Guest) -> model.Pet:
     """客人暫時的身分：只給畫面用，不放進存檔。"""
     return model.Pet(id=-1 - [*guests.GUESTS, *guests.LOCALS].index(guest), name=guest.name, stage=catalog.ADULT, variety=guest.variety, outfit=dict(guest.wear),
                      nature=guest.nature)
+
+
+def _born(pet: model.Pet) -> str:
+    """家族清單裡寫哪一天孵出來的。"""
+    try:
+        day = date.fromisoformat(pet.hatched_on)
+    except ValueError:
+        return ""
+    return f"・{day.year}/{day.month}/{day.day} 孵出來"
 
 
 def _label(parent: tk.Misc, fonts: theme.Fonts, size: float, *, bold: bool = False, quiet: bool = False, text: str = "") -> ttk.Label:
@@ -110,7 +142,7 @@ class NestWindow:
         self._marks: list[tuple[int, float, float, int]] = []          # 飄著的小符號：（畫布編號, x, y, 還剩幾格時間）
         self._light = furniture.light_at(ctl._now().hour)
         self._season = seasons.scene(ctl.today())
-        away = [p for p in self.state.family if p.stage > 0][:3]
+        away = nest.resting(self.state, ctl.today())
         places = nest.spread(len(self.state.pets))
         self.residents = [_Resident(p, places[n], nest.FEET + n % 2, False) for n, p in enumerate(self.state.pets)]
         self.residents += [_Resident(p, 24 + n * 60, 50, True) for n, p in enumerate(away)]
@@ -332,7 +364,7 @@ class NestWindow:
             one.curious, one.goal, _y = random.choice(lying)
             return
         taken = {other.use for other in self.residents if other is not one}
-        one.use = living.choose(self.state.nest["items"], taken, one.pet.nature, self._light)
+        one.use = living.choose(self.state.nest["items"], taken, one.pet.nature, self._light, fond=quirks.of(one.pet, "spot") if one.guest is None else "")
         if spot := self._spot(one):
             one.goal, one.level, _left = spot
         else:
@@ -354,7 +386,10 @@ class NestWindow:
             return
         one.x, one.feet, one.left = spot
         one.there, one.wait = True, random.uniform(60, 130) * (1.6 if living.USES[one.use].mood == "sleep" else 1)
-        if not self._bubble and random.random() < .4:
+        if one.guest is None and one.use == quirks.of(one.pet, "spot") and (line := quirks.find(one.pet, "spot", self._today())):
+            self._say(one, line)
+            self.ctl.mark()
+        elif not self._bubble and random.random() < .4:
             self._say(one, living.USES[one.use].line)
 
     def _remark(self, one: _Resident, name: str) -> str:
@@ -1040,9 +1075,11 @@ class DexDialog:
         tk.Label(row, image=self._photos[-1], bd=0, width=fonts.px(76), height=fonts.px(56), background=theme.SURFACE).pack(side="left")
         kind = catalog.VARIETY_BY_ID[pet.variety].name if pet.stage == catalog.ADULT else catalog.STAGES[pet.stage].name
         _label(row, fonts, 15, bold=True, text=pet.name).pack(side="left", padx=(fonts.px(10), 0))
-        _label(row, fonts, 13, quiet=True, text=f"{kind}・{nature.BY_ID[pet.nature].name}").pack(side="left", padx=(fonts.px(10), 0))
+        _label(row, fonts, 13, quiet=True, text=f"{kind}・{nature.BY_ID[pet.nature].name}{_born(pet)}").pack(side="left", padx=(fonts.px(10), 0))
         ttk.Label(row, text=talk.hearts(pet.bond), font=fonts.get(13), foreground="#B5525F", padding=0).pack(side="left", padx=(fonts.px(12), 0))
-        ttk.Button(row, text=text, command=command, state="normal" if enabled else "disabled").pack(side="right")
+        ttk.Button(row, text=text, width=8, command=command, state="normal" if enabled else "disabled").pack(side="right")
+        if pet.stage:
+            ttk.Button(row, text="小檔案", command=lambda: self.ctl.open_profile(pet.id)).pack(side="right", padx=(0, fonts.px(8)))
 
     def _more(self) -> None:
         self._shown += _ROWS
