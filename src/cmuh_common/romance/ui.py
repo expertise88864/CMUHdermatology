@@ -333,6 +333,16 @@ class RomanceWindow:
         self._away = False
         self._watch_assets()
 
+    def let_go(self) -> None:
+        """收起來很久了：準備好的圖先放掉，要用時再做；畫面上的不動。"""
+        self._art_cache.clear()
+        self._cg_cache.clear()
+        paint._cache.clear()
+        uiart._cache.clear()
+
+    def wake(self) -> None:
+        """畫面一直都在，不用重畫。"""
+
     def close(self) -> None:
         self._unwatch_assets()
         self._cancel_jobs()

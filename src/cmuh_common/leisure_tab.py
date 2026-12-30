@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 import tkinter as tk
 from collections.abc import Callable
@@ -91,6 +92,7 @@ class LeisurePage(ScrollArea):
         self._games = Launcher(parent, self._changed)
         self._timer = ""
         self._seen: Any = None
+        self._files: Any = None                         # 上次看的時候那些檔案的樣子
         self._playing: set[str] = set()
         self._records: dict[str, str] = {}
         self._wins: dict[str, int] = {}
@@ -195,13 +197,17 @@ class LeisurePage(ScrollArea):
 
     def _changed(self) -> None:
         if self.winfo_exists():
+            self._files = None                          # 剛玩過：不管檔案，直接重看
             self._look()
 
     def _look(self) -> None:
         """看得到這一頁時每隔一下更新；換到別頁就停。"""
         self._stop()
-        self._show()
+        if (files := _files()) != self._files:
+            self._show()
+            self._files = files
         if self.winfo_viewable():
+            self._games.get_ready()
             self._timer = self.after(_LOOK_EVERY_MS, self._look)
 
     def _stop(self) -> None:
@@ -338,6 +344,19 @@ def _to_download() -> int:
     from .romance import assets
     have, total = assets.amount()
     return 0 if have else round(total / 1048576)
+
+
+def _files() -> tuple[Any, ...]:
+    """這一頁讀的檔案有沒有變；每分鐘換一次，「幾分鐘前」才會往前走。"""
+    from .paths import get_conf_path
+    found = []
+    for name in sorted({game_saves.FILE, *(file for game in GAMES.values() for file in game.files.values())}):
+        try:
+            state = os.stat(get_conf_path(name))
+            found.append((state.st_mtime_ns, state.st_size))
+        except OSError:
+            found.append((0, 0))
+    return datetime.now().strftime("%Y%m%d%H%M"), *found
 
 
 def _clear(frame: ttk.Frame) -> None:

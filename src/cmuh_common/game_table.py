@@ -127,6 +127,7 @@ class Hover:
         self._win, self._at = win, (-1.0, -1.0)
         self._marks: dict[tuple[float, ...], tuple[str, str, str]] = {}
         self._now: tuple[str, str, str] | None = None
+        self._later: dict[str, Callable[[], None]] = {}
         self._motion = game_motion.of(win)
         self._keyed = False                                          # 正在用方向鍵選：畫一圈框
         win.cv.bind("<Motion>", self._moved, add="+")
@@ -136,13 +137,16 @@ class Hover:
         """滑鼠在 `box` 裡時，`tag` 的圖往上浮；`note` 是同時顯示的說明（平常藏著）。"""
         self._marks[box] = "lift", tag, note
 
-    def light(self, box: tuple[float, float, float, float], tag: str) -> None:
-        """滑鼠在 `box` 裡時，顯示藏起來的 `tag`。"""
+    def light(self, box: tuple[float, float, float, float], tag: str, draw: Callable[[], None] | None = None) -> None:
+        """滑鼠在 `box` 裡時，顯示藏起來的 `tag`；給了 `draw` 就等滑鼠第一次過去才畫。"""
         self._marks[box] = "light", tag, ""
+        if draw is not None:
+            self._later[tag] = draw
 
     def clear(self) -> None:
         """畫布清掉了，重新登記。"""
         self._marks.clear()
+        self._later.clear()
         self._now = None
         self._motion.forget()
 
@@ -252,6 +256,8 @@ class Hover:
         if note:
             self._win.cv.itemconfigure(note, state="normal" if on else "hidden")
         if kind == "light":
+            if on and (draw := self._later.pop(tag, None)) is not None:
+                draw()
             self._win.cv.itemconfigure(tag, state="normal" if on else "hidden")
         else:
             self._motion.lift(tag, LIFT if on else 0, now=now)
@@ -380,14 +386,13 @@ def button(win: Any, x: float, y: float, w: float, h: float, text: str, command:
            on: bool = False, size: float = 10.5, small: str = "", ink: str = "") -> None:
     """畫布上的按鈕；`on` 是選中的。`small` 是下面一行小字，`command` 是 None 時按不下去。"""
     colours = tone.on if on else tone.off
-    game_art.draw_panel(win, x, y, w, h, *colours)
-    if command is not None:
-        tag, box = f"light{len(win.hits)}", (x, y, x + w, y + h)
-        before = set(win.cv.find_all())
-        game_art.draw_panel(win, x, y, w, h, *(cardart._mix(c, "#ffffff" if on else tone.on[1], .14) for c in colours))
-        for item in set(win.cv.find_all()) - before:
-            win.cv.itemconfigure(item, state="hidden", tags=tag)
-        win.hover.light(box, tag)
+    if command is None:
+        game_art.draw_panel(win, x, y, w, h, *colours)
+    else:
+        face, tag, box = f"face{len(win.hits)}", f"light{len(win.hits)}", (x, y, x + w, y + h)
+        game_art.draw_panel(win, x, y, w, h, *colours, tag=face)
+        bright = [cardart._mix(c, "#ffffff" if on else tone.on[1], .14) for c in colours]
+        win.hover.light(box, tag, lambda: game_art.draw_over(win, face, w, h, *bright, name=tag))
         win.hit(*box, command)
     fill = ink or (("#ffffff" if tone is not GOLD else tone.ink) if on else tone.ink)
     if command is None and not on:

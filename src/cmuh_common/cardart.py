@@ -15,6 +15,8 @@ from __future__ import annotations
 import logging
 import math
 import os
+import weakref
+from array import array
 from typing import Any, Optional
 
 SS = 4                                   # 超取樣倍數
@@ -625,7 +627,7 @@ def _photos(win) -> PhotoCache:
     return pc
 
 
-def draw_image(win, x: float, y: float, img, wpx: int) -> bool:
+def draw_image(win, x: float, y: float, img, wpx: int, tag: str = "") -> bool:
     """把帶 PAD 透明邊的牌圖貼在基準座標 (x, y)(牌身左上角)。失敗回 False,呼叫端改用 Tk 畫。"""
     if img is None:
         return False
@@ -633,7 +635,7 @@ def draw_image(win, x: float, y: float, img, wpx: int) -> bool:
     if photo is None:
         return False
     p = (img.width - wpx) / 2                  # 轉過角度的圖比較大：用 `draw_centred`
-    win.cv.create_image(x - p / win.s, y - p / win.s, image=photo, anchor="nw")
+    win.cv.create_image(x - p / win.s, y - p / win.s, image=photo, anchor="nw", tags=tag)
     return True
 
 
@@ -648,24 +650,33 @@ def draw_centred(win, x: float, y: float, img) -> bool:
 
 def draw_felt(win, cw: int, ch: int, color: str, *, rim: bool = True) -> bool:
     """整張畫布鋪上牌桌(cw×ch 是畫布的實際像素)。每次重畫一開始呼叫,順便標記新的一幀。"""
+    return _draw_table(win, (int(cw), int(ch), color, rim), lambda: felt(cw, ch, color, rim=rim))
+
+
+#: 開著的視窗正在用的桌面；別的遊戲要同樣大小的同一種就用同一張，全部關掉就放掉
+_tables: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+
+
+def _draw_table(win, key: tuple, make) -> bool:
+    """一個視窗只留目前大小的這一張;換大小就放掉舊的。"""
+    global last_error
     _photos(win).new_frame()
-    key = (int(cw), int(ch), color, rim)
     cur = getattr(win, "_felt", None)
-    if cur is None or cur[0] != key:                    # 只留目前大小的這一張;換大小就放掉舊的
+    if cur is None or cur[0] != key:
         win._felt = None
-        img = felt(cw, ch, color, rim=rim)
-        if img is None:
-            return False
-        try:
-            from PIL import ImageTk
-            photo = ImageTk.PhotoImage(img, master=win.cv)
-        except Exception as e:  # noqa: BLE001
-            global last_error
-            last_error = f"ImageTk: {e!r}"
-            return False
+        photo = _tables.get((win.cv.tk, key))
+        if photo is None:
+            try:
+                from PIL import ImageTk
+                img = make()
+                if img is None:
+                    return False
+                photo = _tables[win.cv.tk, key] = ImageTk.PhotoImage(img, master=win.cv)
+            except Exception as e:  # noqa: BLE001
+                last_error = f"table: {e!r}"
+                return False
         win._felt = cur = (key, photo)
-    photo = cur[1]
-    win.cv.create_image(-win.ox / win.s, -win.oy / win.s, image=photo, anchor="nw")
+    win.cv.create_image(-win.ox / win.s, -win.oy / win.s, image=cur[1], anchor="nw")
     return True
 
 
@@ -675,13 +686,21 @@ def px(win, base: float) -> int:
 
 
 # ── 象棋:木紋桌面、棋盤、棋子(使用者 2026-12-09:象棋棋盤也要細緻) ────────────────
+def _bytes(rnd, many: int) -> bytes:
+    """和 `rnd.randrange(0, 256)` 做 `many` 次一模一樣，快二十倍：它每次取一個 32 位元的亂數，最高位是 1 就重抽，再用下面 8 位。"""
+    out: list[int] = []
+    while len(out) < many:
+        out.extend([word >> 23 for word in array("I", rnd.randbytes(4 * (many - len(out)))) if word < 0x80000000])
+    return bytes(out)
+
+
 def _wood(w: int, h: int, light: str, dark: str, seed: int = 11):
     """木紋:橫向拉長的雜訊 + 年輪起伏。"""
     from PIL import Image, ImageFilter
     import random
     rnd = random.Random(seed)
     nw, nh = max(2, w // 24), max(2, h // 2)
-    noise = Image.frombytes("L", (nw, nh), bytes(rnd.randrange(0, 256) for _ in range(nw * nh)))
+    noise = Image.frombytes("L", (nw, nh), _bytes(rnd, nw * nh))
     noise = noise.resize((w, h), Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(1.2))
     bands = Image.frombytes("L", (1, h), bytes(int(128 + 127 * math.sin(y / max(1, h) * 38 + math.sin(y / 23) * 2))
                                                 for y in range(h))).resize((w, h))
@@ -703,8 +722,9 @@ def grain(w: int, h: int, pale: str, deep: str, rings: float, seed: int, bend: f
     data, sine, root = bytearray(), math.sin, math.sqrt
     for y in range(nh):
         v = y / nh
-        for base, big, one, small, two, far in curves:
-            data.append(shade[int(root((v + base + big * sine(one + v * 2) + small * sine(two + v * 5)) ** 2 + far) * rings * 256) & 255])
+        v2, v5 = v * 2, v * 5
+        data += bytes([shade[int(root((v + base + big * sine(one + v2) + small * sine(two + v5)) ** 2 + far) * rings * 256) & 255]
+                       for base, big, one, small, two, far in curves])
     ring = Image.frombytes("L", (nw, nh), bytes(data)).resize((w, h), Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(.7))
     out = Image.composite(Image.new("RGB", (w, h), _rgb(deep)), Image.new("RGB", (w, h), _rgb(pale)), ring.point([round(v * contrast) for v in range(256)]))
     pores = _speckle(w // 30, h, 1, seed + 1).resize((w, h), Image.Resampling.BICUBIC).point([max(0, v - 190) for v in range(256)])
@@ -712,23 +732,9 @@ def grain(w: int, h: int, pale: str, deep: str, rings: float, seed: int, bend: f
 
 
 def draw_wood_table(win, cw: int, ch: int) -> bool:
-    """整張畫布鋪深色木頭桌面(象棋)。只留目前大小的一張。"""
-    _photos(win).new_frame()
-    key = ("wood", int(cw), int(ch))
-    cur = getattr(win, "_felt", None)
-    if cur is None or cur[0] != key:
-        win._felt = None
-        try:
-            from PIL import ImageTk
-            img = _lit(grain(max(2, int(cw)), max(2, int(ch)), "#5a3d2b", "#2e1c12", 5, 21), .10, .6)
-            photo = ImageTk.PhotoImage(img, master=win.cv)
-        except Exception as e:  # noqa: BLE001
-            global last_error
-            last_error = f"wood: {e!r}"
-            return False
-        win._felt = cur = (key, photo)
-    win.cv.create_image(-win.ox / win.s, -win.oy / win.s, image=cur[1], anchor="nw")
-    return True
+    """整張畫布鋪深色木頭桌面(象棋)。"""
+    return _draw_table(win, ("wood", int(cw), int(ch)),
+                       lambda: _lit(grain(max(2, int(cw)), max(2, int(ch)), "#5a3d2b", "#2e1c12", 5, 21), .10, .6))
 
 
 def _xq_board(gap: float, margin: float, line_w: int):
