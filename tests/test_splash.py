@@ -134,6 +134,8 @@ def test_the_mark_and_one_line_are_shown_without_a_bar(root):
     root.update()
     room = theme.Fonts(root).px
     assert (sp._top.winfo_width(), sp._top.winfo_height()) >= (room(320), room(112))      # 內容不會撐開視窗，要自己指定大小
+    pictures = [one.cget("image") for one in under(sp._top) if one.winfo_class() == "Label" and one.cget("image")]
+    assert len(pictures) == 1 and str(pictures[0]) in root.tk.splitlist(root.tk.call("image", "names"))     # 畫完以後圖還在
     sp.update_text("正在準備畫面…")
     assert sp._label_var.get() == "正在準備畫面…"
     sp.close()

@@ -37,6 +37,7 @@ class StartupSplash:
                  title: str = "中國醫皮膚科", mark: Callable[[int], Any] | None = None):
         """`mark(大小)` 回傳標誌的圖；沒給或畫不出來就只有文字。"""
         self._mark = mark
+        self._shown: Any = None                     # Tk 不替 Python 留著圖；沒人拿著，標誌就變空白
         self._parent = parent
         self._text = text
         self._title = title
@@ -86,7 +87,7 @@ class StartupSplash:
             box.pack(fill=tk.BOTH, expand=True)     # 視窗跟著它的大小；裡面用 place 置中，不會把它撐開
             inner = tk.Frame(box, bg=theme.SURFACE)
             inner.place(relx=0.5, rely=0.5, anchor="center")
-            picture = self._picture(px(44))
+            picture = self._shown = self._picture(px(44))
             if picture is not None:
                 tk.Label(inner, image=picture, bg=theme.SURFACE, bd=0).pack(side="left", padx=(0, px(16)))
             words = tk.Frame(inner, bg=theme.SURFACE)
