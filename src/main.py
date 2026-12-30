@@ -4634,7 +4634,8 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
         logging.warning("[%s] popup 內 1.0s 內找不到 TStringAlignGrid", label)
         return False
     logging.info("[%s] grid hwnd=%s", label, grid)
-    his_consent.settle(phrase_popup)        # 清單填好、預設列定了才按方向鍵
+    if not his_consent.settle(phrase_popup, label):        # 清單填好、預設列定了才按方向鍵
+        return False
 
     # Navigate to row_idx by sending VK_DOWN (default selected = row 0)
     # [2026-05-22 v31] interval 0.05→0.03 (省 ~40-90ms 每次)；post-VK_DOWN
@@ -4726,6 +4727,8 @@ def _f9_f10_round3_phrases(popup_hwnd: int, row_所患: int, row_手術: int,
         return False
 
     # Step A: 所患疾病 片語
+    if not his_consent.emptied(edits[0][0], label + "/所患疾病"):
+        return False
     if not _select_phrase_and_return(btn_所患, row_所患,
                                        label=label + "/所患疾病片語"):
         return False
@@ -4734,6 +4737,8 @@ def _f9_f10_round3_phrases(popup_hwnd: int, row_所患: int, row_手術: int,
         return False
 
     # Step B: 手術原因 片語
+    if not his_consent.emptied(edits[2][0], label + "/手術原因"):
+        return False
     if not _select_phrase_and_return(btn_手術, row_手術,
                                        label=label + "/手術原因片語"):
         return False
@@ -4791,12 +4796,12 @@ def _f9_f10_round2_popup_actions(popup_hwnd: int, label: str = "") -> bool:
     logging.info("[%s] 所患疾病 hwnd=%s, 手術原因 hwnd=%s", label,
                   edit_所患疾病, edit_手術原因)
 
-    # 清空 所患疾病
-    _clear_edit_text(edit_所患疾病)
-    logging.info("[%s] 已清空 所患疾病", label)
-    # 清空 手術原因（即使已是空白，也保險再清一次）
-    _clear_edit_text(edit_手術原因)
-    logging.info("[%s] 已清空 手術原因", label)
+    # 清空 所患疾病、手術原因（即使已是空白，也保險再清一次），並讀回來確認真的空了
+    for edit, name in ((edit_所患疾病, "所患疾病"), (edit_手術原因, "手術原因")):
+        _clear_edit_text(edit)
+        if not his_consent.emptied(edit, f"{label}/{name}"):
+            return False
+        logging.info("[%s] 已清空 %s", label, name)
 
     # 找 麻醉方式 group 內 3 個 TGroupButton（在 popup 下半部 y > popup top + 400）
     popup_r = wintypes.RECT()
@@ -4829,7 +4834,8 @@ def _f9_f10_round2_popup_actions(popup_hwnd: int, label: str = "") -> bool:
     # 補：PostMessage click 作備援（某些 TGroupButton BM_CLICK 不一定觸發）
     _post_click_to_control(radio_局麻)
     logging.info("[%s] 已勾 局麻 (BM_CLICK + LBUTTON)", label)
-    return his_consent.radio_chosen(radio_局麻, [one[0] for one in same_row], f"{label}/局麻")
+    return his_consent.radio_chosen(radio_局麻, [one[0] for one in same_row], f"{label}/局麻",
+                                    seconds=3.0)            # 點局麻 HIS 可能停頓 1～2 秒
 
 
 def script_F9_F10_consent_form_adaptive(form_code: str,
@@ -4906,8 +4912,11 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
                        value=_EvCode("同意書", form_code), outcome=_LEDGER_OK)
     # 不主動推到底層 — ForegroundProtector 會在使用者切走時才保護
     # [2026-12-30] 不固定等 0.3 秒：HIS 做完開窗的事、分頁也在了就往下走
-    his_consent.settle(or_hwnd)
-    his_consent.wait_until(lambda: _find_page_control_by_tab_set(or_hwnd, _CONSENT_TABS), 1.0)
+    if not his_consent.settle(or_hwnd, label):
+        return False
+    if not his_consent.wait_until(lambda: _find_page_control_by_tab_set(or_hwnd, _CONSENT_TABS), 1.0):
+        logging.warning("[%s] 同意書視窗看不到分頁 → 不往下走", label)
+        return False
 
     # Step 3: 切到「手術及治療」tab
     not_done.at("選項目")
@@ -4917,32 +4926,29 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
         return False
     logging.info("[%s] 已切到 手術及治療 tab (sheet=%s)", label, target_sheet)
     # [2026-12-30] 不固定等 0.5 秒：HIS 做完切換分頁的事、那個選項看得到了就點
-    his_consent.settle(or_hwnd)
-    his_consent.wait_until(lambda: ctypes.windll.user32.IsWindowVisible(
-        _find_descendant_by_class_text(target_sheet, "TGroupButton", form_code)), 1.0)
+    if not his_consent.settle(or_hwnd, label):
+        return False
+    if not his_consent.wait_until(lambda: ctypes.windll.user32.IsWindowVisible(
+            _find_descendant_by_class_text(target_sheet, "TGroupButton", form_code)), 1.0):
+        logging.warning("[%s] 手術及治療 分頁看不到 radio %s → 不往下走", label, form_code)
+        return False
 
     # Step 4: 點 form_code 對應的 radio (MO04 / MU02)
     # [2026-05-22 任務 B] scope 在 target_sheet 而非 or_hwnd — 確保 click 到
     # 「手術及治療」分頁的 radio (即使視覺切換失敗也對)。F9 (MO04) 在「手術」
     # tab 也有相似代號 radio，搜整個 or_hwnd 會抓到隱藏 tab 的同名 radio。
-    scope = target_sheet
+    # [2026-12-30] 這一頁找不到就停：點到別頁的同名選項，開立的仍是這一頁選到的，會開錯
     if not _click_radio_by_text(target_sheet, form_code):
-        logging.warning("[%s] target_sheet 下找不到 radio %s，fallback or_hwnd 全域搜",
-                         label, form_code)
-        if not _click_radio_by_text(or_hwnd, form_code):
-            logging.warning("[%s] or_hwnd 全域也找不到 radio %s", label, form_code)
-            return False
-        scope = or_hwnd
-        logging.warning("[%s] 已用 or_hwnd fallback 點到 %s — 可能誤點分頁",
-                         label, form_code)
-    else:
-        logging.info("[%s] 已選 radio %s (scope=target_sheet)", label, form_code)
-    # [2026-12-30] 不固定等 0.2 秒：讀回來確認選到的就是它；選到別的就不開立（會開錯同意書）
-    radio = _find_descendant_by_class_text(scope, "TGroupButton", form_code)
+        logging.warning("[%s] 手術及治療 分頁找不到 radio %s → 不往下走", label, form_code)
+        return False
+    logging.info("[%s] 已點 radio %s (scope=target_sheet)", label, form_code)
+    # [2026-12-30] 不固定等 0.2 秒：讀回來確認選到的就是它、分頁也沒被換掉；不是就不開立（會開錯同意書）
+    radio = _find_descendant_by_class_text(target_sheet, "TGroupButton", form_code)
     same_box = ctypes.windll.user32.GetParent(radio)
     if not his_consent.radio_chosen(
-            radio, [one[0] for one in _enum_class_in_window(scope, "TGroupButton")
-                    if ctypes.windll.user32.GetParent(one[0]) == same_box], label):
+            radio, [one[0] for one in _enum_class_in_window(target_sheet, "TGroupButton")
+                    if ctypes.windll.user32.GetParent(one[0]) == same_box], label
+    ) or not his_consent.page_in_front(target_sheet, label):
         return False
 
     # Step 5: 點 同意書視窗的 開立電子 按鈕
@@ -5062,7 +5068,8 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     logging.info("[%s] Round 3 完成 (片語)", label)
 
     # Step 9 (Round 4): 點 popup 開立電子 + 警告對話框「是」+ (未滿 18 對話框)
-    his_consent.settle(popup)
+    if not his_consent.settle(popup, label):
+        return False
     check_stop()
     # [H2] round4 若連 開立電子 都沒點成(找不到按鈕)→ 回報未完成,不假裝成功。
     not_done.at("送出")
