@@ -15,6 +15,12 @@ from cmuh_common.romance import engine as romance_engine
 TODAY = date.today().isoformat()
 
 
+@pytest.fixture(autouse=True)
+def _the_day_of_this_test(monkeypatch):
+    """整套測試跑到一半過了午夜：用這一個測試開始時的日期，不是載入檔案時的。"""
+    monkeypatch.setitem(globals(), "TODAY", date.today().isoformat())
+
+
 @pytest.fixture
 def conf(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "get_conf_path", lambda name: str(tmp_path / name))

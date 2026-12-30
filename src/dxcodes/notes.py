@@ -1798,7 +1798,7 @@ class Reader:
         if better.DIRECT and specialty.SKIN not in ticked:
             found = better.written_out(found, self._names)
         found = [one for one in found if one.code not in have]       # 合併、換成細碼之後，可能又變成診斷欄已經有的那一個
-        found, doubtful = germs.settle(found, doubtful, [line for _field, text in fields for day, entry in entries(text, today) if day is None or day == visits and day >= since for line in CLAUSE.split(entry) if line.strip()], self._names, have, Finding("", "", "", False))
+        found, doubtful = germs.settle(found, doubtful, [(field == fields[0][0], line) for field, text in fields for day, entry in entries(text, today) if day is None or day == visits and day >= since for line in CLAUSE.split(entry) if line.strip()], lambda line: self._terms(line, ticked), today.year, self._names, have, Finding("", "", "", False))
         if specialty.SKIN not in ticked and own_symptoms:
             found = [one._replace(spare=False) if one.spare and not one.unsure and one.code in own_symptoms else one for one in found]
         if specialty.SKIN not in ticked:                            # 其他科：這一次的診斷放左邊大欄，不和過去病史排在一起

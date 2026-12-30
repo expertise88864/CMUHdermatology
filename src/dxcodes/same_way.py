@@ -79,7 +79,10 @@ _OWN_PAST = rule(r"(?P<it>[^\n,，;；。:：.]{2,25}?)的?之?個人(?:病)?史
 #: 這一行還沒說完：逗號、with、r/o…結尾
 _OPEN = rule(r"(?:[,，、(（]|(?<=\s)[/+&]|(?<![\w/])(?:with|without|of|and|or|due to|secondary to|related to|complicated by|in|on|at|over|the|r/o|rule out|s/p|status post|no|not|denied|denies|suspected|suspect|possible|probable|(?:with|and|of|due to)\s+(?:residual\s+)?(?:left|right|bilateral|acute|chronic|mild|moderate|severe)|疑似?|懷疑|否認|沒有|合併))\s*$", re.I)
 #: 「allergy: no」「HTN: denied」「糖尿病：沒有」：已經答完了，不是「no⏎psoriasis」還沒說完
-_ANSWERED = rule(r"[:：]\s*(?:no|not|denied|denies|否認|沒有)\s*$", re.I)
+_ANSWERED = rule(r"(?:^|[.;；。])[^\S\n]*(?:\d{1,2}[.)]\s*)?(?P<it>[^.;；。:：]{1,40}?)\s*[:：]\s*(?:no|denied|denies|否認|沒有)\s*$", re.I)
+#: 不是在問一件事，是一段的標題或做了什麼檢查：「Imp: no⏎psoriasis」的 no 管下一行
+_HEADING = rule(r"(?:.*[\s/])?(?:imp(?:ression)?|dx|ddx|diagnos[ie]s|assessment|plan|problems?|[SOAP]|A/P|SOAP|CC|HPI|PI|PMHx?|PHx?|FHx?|P/?E|ROS|exam\w*|findings?|results?|reports?|imaging|images?|CTA?|CXR|KUB|MRI|MRA|PET|x-?ray|films?|sono\w*|echo\w*|ultrasound|US|"
+                r"EKG|ECG|EEG|EMG|NCV|NCS|bx|biops\w+|path\w*|HP|cytology|culture|smear|KOH|lab\w*|blood|U/?A|scope|EGD|PES|colonoscopy|dermoscopy|fundus|skin|note|comments?|hx|history)|.*(?:診斷|評估|印象|計畫|處置|主訴|現病史|病史|檢查|報告|切片|病理|抽血|超音波|影像|理學|皮膚|備註)", re.I)
 #: 下一行是接著上一行說的
 _GOES_ON = rule(r"\s*(?:[,，)）]|(?:with|without|and|or|of|due to|secondary to|related to|complicated by|associated with|in remission|over|involving)\s)")
 _QUALIFIER = rule(rf"\s*{_WHERE}(?:[\s,，]+{_WHERE})*[.。]?\s*")
@@ -120,6 +123,12 @@ def _wide(text: str) -> int:
     return len(text) + sum(1 for one in text if one >= "\u2e80") if not text.isascii() else len(text)
 
 
+def _answered(line: str) -> bool:
+    """「DM: no」：問的是冒號前面那一項，和下一行無關。"""
+    said = _ANSWERED.search(line)
+    return bool(said) and not _HEADING.fullmatch(said["it"].strip())        # type: ignore[index]
+
+
 def _joined(text: str, known: Known, assessed: bool) -> str:
     """醫院系統會把長句換行：沒說完的一行和下一行接回去。"""
     lines = text.split("\n")
@@ -138,7 +147,7 @@ def _joined(text: str, known: Known, assessed: bool) -> str:
                 if _QUALIFIER.fullmatch(line):                          # 「impacted cerumen⏎R」
                     kept[-1] = f"{last.rstrip(' .。')}, {start}"
                     continue
-                broken = bool(_OPEN.search(last) and not _ANSWERED.search(last) or _GOES_ON.match(line) or last.count("(") > last.count(")") and line.count(")") > line.count("("))
+                broken = bool(_OPEN.search(last) and not _answered(last) or _GOES_ON.match(line) or last.count("(") > last.count(")") and line.count(")") > line.count("("))
                 if not broken and assessed and _LOWER.match(start) and last[-1:].isalpha() and len(line.split()) < 4 and not re.search(r"\d", line):       # 「SLE with lupus⏎nephritis」：斷在病名中間
                     tail = " ".join(last.split()[-3:])
                     broken = any(a < len(tail) < b for a, b, _entry in known(f"{tail} {start}"))

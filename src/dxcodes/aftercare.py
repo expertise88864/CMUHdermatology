@@ -200,8 +200,6 @@ def _with_it(visit: clinics.Visit) -> None:
             coma = re.search(r"\bcoma|unconscious|昏迷", visit.beside(low), re.I) and not re.search(r"\b(?:no|without|w/o)\s+(?:\w+\s+)?coma|[無沒]昏迷", visit.beside(low), re.I)
             visit.change(low, f"{kind}.64{'1' if coma else '9'}")
             visit.found = [one for one in visit.found if one.code != f"{kind}.9"]
-    if (staph := next((one for one in visit.ticked() if one.code in ("A49.01", "A49.02")), None)) and any(re.match(r"M86|M00|L0[0-8]|N10|N39\.0|T81\.4|T84\.5|I33|M46|M72\.6|E1[013]\.6[29]", code) for code in codes):
-        visit.change(staph, "B95.61" if staph.code[-1] == "1" else "B95.62")      # A49 的說明：已經知道感染在哪裡就用 B95
     for one in [one for one in visit.ticked() if one.code == "K80.32" and re.search(r"with (?:\w+ )?obstruct|obstructive jaundice|阻塞", visit.beside(one), re.I)]:
         visit.change(one, "K80.33")
     for one in [one for one in visit.ticked() if one.code in ("H26.40", "H26.49")]:

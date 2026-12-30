@@ -126,3 +126,60 @@ def test_not_having_it_is_still_not_having_it(reader: Reader, plan: str) -> None
 def test_the_stage_written_against_the_letters(reader: Reader) -> None:
     assert _read(reader, "DM, CKD3")[0] == ["E11.22", "N18.30"]
     assert _read(reader, "DM, CKD5, on HD")[0] == ["E11.22", "N18.6"]
+
+
+@pytest.mark.parametrize(("plan", "denied"), [
+    ("Imp: no\npsoriasis", "L40.9"), ("Biopsy: no\nmelanoma", "C43.9"), ("S: denies\npsoriasis", "L40.9"), ("切片：沒有\n乾癬", "L40.9"), ("Patient with psoriasis denies\npsoriatic arthritis", "L40.50"), ("Known DM no\nretinopathy", "H35.00"),
+])
+def test_a_wrapped_denial_is_not_an_answer(reader: Reader, plan: str, denied: str) -> None:
+    """標題後面的 no、句子中間的 denies，管的是被斷到下一行的病。"""
+    ticks, listed, refused = _read(reader, plan, ticked=MANY)
+    assert denied in refused and denied not in (*ticks, *listed)
+    if plan.startswith("Patient"):
+        assert ticks == ["L40.9"]
+    if plan.startswith("Known"):
+        assert ticks == ["E11.9"]
+
+
+@pytest.mark.parametrize("ticked", [SKIN, ("通用", "感染"), ("通用", "骨科與復健")])
+@pytest.mark.parametrize(("history", "plan"), [
+    ("", "abscess, MRSA ruled out"), ("", "cellulitis, MRSA excluded"), ("", "abscess, unlikely MRSA"), ("", "cellulitis, susp. MRSA"), ("", "cellulitis, ddx MRSA"), ("", "abscess, cover MRSA"), ("", "cellulitis, consider MRSA"),
+    ("PMH: MRSA infection", "cellulitis, left leg"), ("hx of DM, MRSA", "cellulitis, left leg"), ("FHx: MRSA", "cellulitis, left leg"), ("wife has MRSA", "cellulitis, left leg"), ("以前 MRSA 感染過", "cellulitis, left leg"),
+])
+def test_mrsa_that_is_not_there_now(reader: Reader, history: str, plan: str, ticked: tuple[str, ...]) -> None:
+    ticks, listed, _denied = _read(reader, plan, history, ticked=ticked)
+    assert "B95.62" not in (*ticks, *listed) and "A49.02" not in ticks
+    assert ticks and ticks[0][:3] in ("L02", "L03")
+
+
+def test_mrsa_in_the_history_of_this_visit(reader: Reader) -> None:
+    assert _read(reader, "cellulitis", "left leg cellulitis, pus culture: MRSA")[0] == ["L03.116", "B95.62"]
+
+
+@pytest.mark.parametrize("ticked", [SKIN, ("通用", "感染")])
+def test_a_germ_already_in_the_cells_is_not_offered_again(reader: Reader, ticked: tuple[str, ...]) -> None:
+    reading = reader.sort_out("", "", "cellulitis, right leg, MRSA", ("B95.62",), today=TODAY, ticked=ticked)
+    assert not [one.code for one in (*reading.found, *reading.doubtful) if one.code in ("B95.62", "A49.02")]
+
+
+@pytest.mark.parametrize("ticked", [SKIN, ("通用", "感染"), ("通用", "骨科與復健")])
+def test_mssa_written_as_an_infection_is_only_listed(reader: Reader, ticked: tuple[str, ...]) -> None:
+    ticks, listed, _denied = _read(reader, "abscess; MSSA infection", ticked=ticked)
+    assert ticks == ["L02.91"] and "B95.61" in listed and "A49.01" not in listed
+
+
+def test_letters_with_two_meanings_need_their_neighbours(reader: Reader) -> None:
+    assert "L40.50" in _read(reader, "Psoriasis, PSA f/u")[0] and "L40.50" in _read(reader, "PSA follow-up on MTX")[0]
+    for said in ("anti-GBM (0.5 U/mL)", "anti-GBM (pending)", "PSA f/u, prostate cancer screening"):
+        ticks, listed, _denied = _read(reader, said)
+        assert not {"M31.0", "L40.50"} & {*ticks, *listed}, said
+
+
+def test_a_no_at_the_very_end_answers_what_is_before_it(reader: Reader) -> None:
+    for said, code in (("right greater trochanter pressure sore no", "L89.219"), ("acute secondary cellulitis no", "L03.90")):
+        ticks, listed, refused = _read(reader, said, ticked=MANY)
+        assert code in refused and code not in (*ticks, *listed), said
+
+
+def test_the_germ_of_an_infection_written_in_the_history(reader: Reader) -> None:
+    assert _read(reader, "", "L TKA PJI, MRSA, s/p DAIR 11/20, IV dapto 4 wks", ticked=("通用", "骨科與復健"))[0] == ["T84.54XA", "B95.62"]

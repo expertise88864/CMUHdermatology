@@ -42,7 +42,7 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"\bPAC(?=\s*(?:/\s?PRA|/\s?DRC|[:：=]|\d+(?:\.\d+)?\s*(?:ng|pg|pmol)|level))", "aldosterone level", 0),
     (r"\bMPA(?=\s*(?:\d+(?:\.\d+)?\s*(?:mg|g)\b|bid|qd|q12h|BID|level|\(?\s*[Mm]yfortic))", "mycophenolate", 0),
     (r"\bCAP(?=\s*[:：=]?\s*\d{3}\b(?:\s*dB)?|\s*(?:score|value)\s*[:：]?\s*\d)", "attenuation", 0), (r"\bSCC(?=\s*(?:[:：=]\s*)?\d+(?:\.\d+)?\s*(?:ng|ug|μg))", "tumor marker", 0),
-    (r"\bPSA(?=\s*(?:levels?|values?|density|velocity|screen\w*|follow|f/u|recheck|normal|WNL|正常))|(?<=\bfree )PSA\b|(?<=\bserum )PSA\b|(?<=\btotal )PSA\b|(?<=\bcheck )PSA\b|(?<=\brecheck )PSA\b", "prostate antigen", 0),
+    (r"\bPSA(?=\s*(?:levels?|values?|density|velocity|screen\w*|normal|WNL|正常))|(?<=\bfree )PSA\b|(?<=\bserum )PSA\b|(?<=\btotal )PSA\b|(?<=\bcheck )PSA\b|(?<=\brecheck )PSA\b", "prostate antigen", 0),
     (r"\bLP(?=\s+(?:done|performed|for CSF|CSF|showed|arranged|refused|opening pressure|under local|procedure))|(?<=\bs/p )LP\b|(?<=\brefuse )LP\b|(?<=\brefused )LP\b|(?<=\bpost-)LP(?= headache)|\bLP(?=\s*[:：]\s*(?:CSF|WBC|OP\b|clear))", "lumbar puncture", 0),
     (r"\b(\d+(?:\s?-\s?\d+)?\s?)pads?(?=\s*(?:/|per|a|each|every|used|daily|qd|天|日))", r"\1gauze", 2),
     (r"\bUC(?=\s*[:：]?\s*(?:no growth|grew|growth|\d+\s?\^|>\s?\d|mixed|contaminat))|\bU/C(?=\s*[:：])", "urine culture", 2),
@@ -50,6 +50,7 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"\bED(?=\s*(?:->|→|=>|visit|referral|to ward))", "emergency room", 0), (r"\bNS(?=\s*(?:\d+\s*(?:ml|cc|L)\b|irrigation|wet|gauze))|(?<=\bwith )NS(?=\s*(?:$|[,.;\n]))", "saline", 8), (r"\bDME(?=\s+(?:order|rental|equipment))", "equipment", 0),
     (r"\bTTP(?=\s*[:：]?\s*\d+(?:\.\d+)?\s*(?:mo|months?)\b)", "time", 0), (r"\bGC(?=\s*(?:[xX]\s?\d|C\d))", "chemotherapy", 0), (r"\bFLAG-\s?IDA\b", "chemotherapy", 0),
     (r"\bCKD\s*,?\s*(?:stage\s*|st\.?\s*|G)?(?:5|V)(?=[\s,，/(]*(?:(?:on|under|with|s/p)\s+)?(?:regular\s+|maintenance\s+|chronic\s+)?(?:H/?D|PD|CAPD|APD|CCPD|hemodialysis|dialysis|洗腎|透析)(?![A-Za-z]))", "ESRD", 2),      # 要長期透析的第五期是 N18.6
+    (r"\bsusp\.(?=\s*[A-Za-z一-鿿])", "suspect", 2),
     (r"非肝硬化(?=門脈)", "非肝硬化性", 0),
     # 細菌：先換成縮寫，再看是不是帶菌
     (r"\b(?:methicillin|oxacillin)[- ]resistant\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MRSA[)）])?", "MRSA", 2), (r"\b(?:methicillin|oxacillin)[- ](?:susceptible|sensitive)\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MSSA[)）])?", "MSSA", 2),
@@ -66,12 +67,12 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (rf"\b(?:hyperhidrosis disease severity scale|psoriasis epidemiology screening tool|vitiligo area scoring index|score for toxic epidermal necrolysis|(?:urticaria|angioedema|asthma|rhinitis) (?:control|activity) (?:test|score|questionnaire)|(?:chronic urticaria|eczema|psoriasis|acne|vitiligo|melasma|rosacea|alopecia|hidradenitis|scar|dermatology|skindex)[\w ]{{0,30}}?\s{_TOOL})\b", "questionnaire", 2),
     (r"(?:憂鬱|焦慮|失眠|失智|自殺|躁症|疼痛|疲倦|嗜睡|譫妄|壓力|蕁麻疹(?:控制|活性)?|氣喘控制|濕疹|乾癬|皮膚病)症?(?:與|及|和)?(?:憂鬱|焦慮)?(?:症狀|嚴重度|生活品質|自評|篩檢|評估|程度|控制)*(?:量表|測驗|問卷)", "問卷", 0),
     # 抗體、細胞、實驗
-    (r"\banti-?\s?GBM(?=\s*(?:\(|disease|GN\b|nephritis|glomerulonephritis|syndrome))(?:\s*(?:disease|GN\b|nephritis|glomerulonephritis|syndrome))?", "Goodpasture syndrome", 2), (r"\banti-?\s?GBM\b(?:\s*(?:Ab|antibod\w+))?", "autoantibody", 2),
+    (r"\banti-?\s?GBM(?=\s*(?:\(\s*Goodpasture|disease|GN\b|nephritis|glomerulonephritis|syndrome))(?:\s*(?:disease|GN\b|nephritis|glomerulonephritis|syndrome))?", "Goodpasture syndrome", 2), (r"\banti-?\s?GBM\b(?:\s*(?:Ab|antibod\w+))?", "autoantibody", 2),
     (r"\bleuk[ae]*mia inhibitory factor\b", "cytokine", 2), (r"\bkeloid(?=\s+(?:fibroblasts?|cells?|tissue culture)\b)", "scar", 2),
     # 皮肌炎寫成 PM/DM；「HTN/DM」「PM/DM/HTN」不算
     (r"(?<![/\w])(?:PM\s?/\s?DM|DM\s?/\s?PM)(?![/\w])", "dermatopolymyositis", 0),
 ))
-_WORTH = rule(r"polar|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
+_WORTH = rule(r"polar|susp|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
 
 
 def plain(text: str) -> str:
