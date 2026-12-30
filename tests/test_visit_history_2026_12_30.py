@@ -144,6 +144,25 @@ class FakeMemory:
             labels.append(self.put(struct.pack("<4I", kind, 5, 0, allocated)))
         return self.put(struct.pack(f"<{len(labels) + 1}I", self.kind("TForm", 4 * len(labels) + 4), *labels))
 
+    def nested(self, *captions):
+        """標籤不是視窗物件的欄位，而是放在它名下的框架裡。"""
+        labels = struct.unpack(f"<{len(captions)}I", self.read(self.form(*captions) + 4, 4 * len(captions)))
+        kind, component = self.kind("TList", 16), self.kind("TFrame1", 0x18)
+        for _ in range(2):                          # 標籤 → 框架 → 視窗物件
+            owner = self.own(component, kind, labels)
+            labels = (owner,)
+        return owner
+
+    def own(self, component, kind, parts):
+        """一個元件，名下有這些元件；它們的主人是它。"""
+        items = self.put(struct.pack(f"<{len(parts)}I", *parts))
+        listed = self.put(struct.pack("<4I", kind, items, len(parts), len(parts)))
+        owner = self.put(struct.pack("<6I", component, 0, 0, 0, listed, 0))
+        for part in parts:
+            data = self.blocks[part]
+            self.blocks[part] = data[:4] + struct.pack("<I", owner) + data[8:]
+        return owner
+
 
 HEADER = {1: "醫師", 2: "就診科別", 3: "卡號", 4: "療", 5: "時段診號", 17: "Pain"}
 ROWS = [HEADER,
@@ -220,11 +239,17 @@ class FakeScreen:
     def __init__(self):
         self.window, self.ticks, self.place = 0, {1: False, 2: False}, "台中本院"
         self.reads = 0
+        self.main_window, self.main_children = 10, []
         self.main("20000011")
 
-    def main(self, *charts):
+    def main(self, *charts, nested=False):
+        """標籤依順序擺放；人數相同時，同一個位置的標籤位址也相同。"""
         self.main_memory = FakeMemory()
-        self.main_form = self.main_memory.form(*map(banner, charts))
+        make = self.main_memory.nested if nested else self.main_memory.form
+        self.main_form = make(*map(banner, charts))
+
+    def main_of(self, _window):
+        return self.main_window
 
     def open(self, chart="20000011", rows=ROWS, window=20):
         self.window = window
@@ -235,7 +260,9 @@ class FakeScreen:
     def open_list(self):
         return self.window
 
-    def children(self, _window):
+    def children(self, window):
+        if window == 10:
+            return self.main_children
         self.reads += 1
         return [("TCheckBox", "相 同 醫 師", 1), ("TCheckBox", "不含療程", 2),
                 ("TComboBox", "", 3), ("TStringAlignGrid", "", 30)]
@@ -330,6 +357,144 @@ def test_the_card_of_another_patient_is_never_offered(clinic):
         screen.main(*charts)
         advice, chart = seen.advice(10, TODAY)
         assert advice[:2] == (0, "") and chart == ""
+
+
+NOW, LAST = "20000011", "20000012"
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("before, after, ok", [
+    ((NOW, LAST), (NOW, LAST), True),                       # 上一位病人的標籤還留著
+    ((LAST, NOW), (LAST, NOW), True),
+    ((NOW, LAST), (NOW, "20000013"), True),                 # 別的標籤變了沒關係
+    ((NOW, LAST), ("20000013", NOW), False),                # 換了病人，剛才那位變成「上一位」
+    ((NOW, LAST), (LAST, NOW), False),                      # 換回上一位
+    ((NOW, NOW, LAST), ("20000013", NOW, LAST), False),     # 只有一個標籤換了人
+    ((LAST, "20000013"), (NOW, LAST), False),               # 打開清單時主畫面不是這位
+])
+def test_labels_of_other_patients_left_on_the_main_screen(clinic, nested, before, after, ok):
+    screen, seen, look = clinic
+    look()                                                  # 清單還沒打開
+    screen.main(*before, nested=nested)
+    screen.open(NOW)
+    look()
+    screen.main(*after, nested=nested)
+    advice, chart = seen.advice(10, TODAY)
+    assert (advice.card, chart) == (("0012", NOW) if ok else ("", ""))
+    screen.main(LAST, "20000013", nested=nested)            # 寫入前再看一次時，已經換了人
+    assert seen.chart_on(10) == ""
+
+
+@pytest.mark.parametrize("opened", [True, False])           # 有沒有看到清單打開的那一刻
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_label_that_cannot_be_read_never_gives_the_last_patient(clinic, nested, opened):
+    """換了病人以後，任何一次讀取失敗都不可以把上一位當成現在這位。"""
+    screen, seen, look = clinic
+    if opened:
+        look()
+    screen.main(NOW, LAST, nested=nested)
+    if not opened:
+        screen.main(NOW, nested=nested)
+    screen.open(NOW)
+    look()
+    assert seen.chart_on(10) == NOW
+    screen.main("20000013", NOW, nested=nested)
+    plain, calls, broken = screen.main_memory.read, [], [-1]
+
+    def read(address, size):
+        calls.append(address)
+        return None if len(calls) - 1 == broken[0] else plain(address, size)
+
+    screen.main_memory.read = read
+    assert seen.chart_on(10) == ""
+    for broken[0] in range(len(calls)):
+        calls.clear()
+        assert seen.chart_on(10) != NOW, broken[0]
+
+
+def test_a_list_that_was_already_open_proves_nothing(clinic):
+    """主程式開啟時清單就開著：中間可能換過病人。"""
+    screen, seen, look = clinic
+    screen.main(LAST, NOW)
+    screen.open(NOW)
+    look()
+    assert seen.advice(10, TODAY)[0].card == ""
+    screen.window = 0
+    look()
+    screen.main(NOW, LAST)
+    screen.open(NOW)
+    look()
+    assert seen.advice(10, TODAY)[0].card == "0012"
+    screen.open(NOW, window=21)                             # 沒有先關閉就換成另一個清單
+    look()
+    assert seen.advice(10, TODAY)[0].card == ""
+
+
+def test_labels_of_another_main_window_do_not_count(clinic):
+    screen, seen, look = clinic
+    look()
+    screen.main_window = 11
+    screen.main_form, form = 0, screen.main_form
+    screen.open(NOW)
+    look()
+    screen.main_form = form
+    screen.main(NOW, LAST)
+    assert seen.advice(10, TODAY)[0].card == ""
+
+
+def test_labels_of_other_windows_of_his_are_not_read(clinic):
+    """主畫面的主人是整個程式，程式名下還有別的視窗，那裡寫著別位病人。"""
+    screen, seen, look = clinic
+    look()
+    memory = screen.main_memory
+    screen.main_form, other = memory.nested(banner(NOW)), memory.nested(banner(LAST))
+    memory.own(memory.kind("TApplication", 0x18), memory.kind("TList", 16), (screen.main_form, other))
+    screen.open(NOW)
+    look()
+    assert set(history.read_marks(screen, 10).charts.values()) == {NOW}
+    assert seen.advice(10, TODAY)[0].card == "0012"
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_single_label_is_enough(clinic, nested):
+    screen, seen, look = clinic
+    screen.open(NOW)
+    look()
+    screen.main(NOW, nested=nested)
+    assert seen.advice(10, TODAY)[0].card == "0012"
+    screen.main(LAST, nested=nested)
+    assert seen.advice(10, TODAY)[0].card == ""
+
+
+def test_a_banner_in_a_window_of_its_own_is_read(clinic):
+    screen, seen, look = clinic
+    screen.open(NOW)
+    look()
+    screen.main()
+    screen.main_children = [("TPanel", banner(NOW), 77)]
+    assert seen.advice(10, TODAY)[0].card == "0012"
+    screen.main_children = [("TPanel", banner(LAST), 77)]
+    assert seen.advice(10, TODAY)[0].card == ""
+
+
+def test_the_log_tells_why_without_telling_who(clinic, caplog):
+    screen, seen, look = clinic
+    look()
+    screen.main(NOW, LAST)
+    screen.main_children = [("TPanel", "103診 9號 測試甲[A20000014]", 77)]
+    screen.open(NOW)
+    look()
+    with caplog.at_level(logging.INFO):
+        assert seen.chart_on(10) == NOW
+        screen.main("20000013", NOW)
+        assert seen.chart_on(10) == ""
+        screen.main()
+        assert seen.chart_on(10) == ""
+    said = [r.getMessage() for r in caplog.records]
+    assert "2 個病人標籤、2 位病人，另有 1 個格式不同；打開清單時這位有 1 個、現在還在 1 個 → 認得出" in said[0]
+    assert "現在還在 0 個 → 認不出" in said[1] and "有 0 個病人標籤" in said[2]
+    for private in (NOW, LAST, "20000013", "20000014", "測試甲"):
+        assert private not in caplog.text
 
 
 @pytest.mark.parametrize("box, name", [(1, "相同醫師"), (2, "不含療程")])

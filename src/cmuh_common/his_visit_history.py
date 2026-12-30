@@ -28,12 +28,15 @@ from datetime import date
 from typing import Any, Iterator, NamedTuple, Optional, Protocol
 
 LIST_CLASS = "TFOpdditto1"
+MAIN_CLASS = "TFopdmain"
 GRID_CLASS = "TStringAlignGrid"
 HEADERS = {"dept": "就診科別", "card": "卡號", "course": "療", "visit": "時段診號"}
 FILTERS = ("相同醫師", "不含療程")          # 勾了會藏掉照光紀錄；「相同科別」不影響
 VISIT_RE = re.compile(r"^(\d{2,3})(\d{2})(\d{2})-(\d)-")
 # 「1150101 早上 103診 113號 –姓名[病歷號]…(生日)」：號之後第一組括號才是病歷號
 BANNER_RE = re.compile(r"^\s*1\d{6}\D.*?\d\s*診\s*\d+\s*號[^\[\]()]*[\[(](\d{5,12})[\])]")
+# 像橫幅、但格式和上面不同（只拿來數有幾個，HIS 改版時看紀錄就知道）
+LOOSE_RE = re.compile(r"號[^\[\]()]*[\[(]\s*\w*\d{5,}\w*\s*[\])]")
 CLASS_NAME_RE = re.compile(rb"^[A-Za-z_][A-Za-z0-9_]{1,62}$")
 
 
@@ -194,6 +197,29 @@ class Delphi:
             if self.class_name(child):
                 yield from filter(None, map(self.caption, self.fields(child)))
 
+    def owned(self, obj: int) -> tuple[int, ...]:
+        """`TComponent` 名下的元件：程式執行中才建立的、放在框架裡的，不一定是視窗物件的欄位。"""
+        listed = self.pointer(obj + 0x10)
+        if self.class_name(listed) != "TList":
+            return ()
+        items, count = self.pointers(listed + 4, 2) or (0, 0)
+        return self.pointers(items, count) if 0 < count <= 20000 else ()
+
+    def parts(self, form: int) -> Iterator[int]:
+        """視窗物件底下所有的元件，包括元件名下的元件，不重複。
+
+        只往下找主人（`TComponent.Owner`）在這個視窗裡的：不然會經由整個程式找到別的視窗，那裡可能是別位病人。
+        """
+        seen, inside, waiting = {form}, {form}, [*self.fields(form), *self.owned(form)]
+        while waiting and len(seen) < 20000:
+            part = waiting.pop()
+            if part not in seen and self.class_name(part):
+                seen.add(part)
+                yield part
+                if self.pointer(part + 4) in inside:
+                    inside.add(part)
+                    waiting.extend(self.owned(part))
+
     def _items(self, sparse_list: int) -> Iterator[tuple[int, int]]:
         """`TSparseList` 的（索引, 指標）。內部是兩層表；遮罩與位移要互相吻合才採用。"""
         array = self._lists(sparse_list, "TSparsePointerArray")[0]
@@ -285,6 +311,18 @@ class Screen:
             hwnd = self.user.FindWindowExW(None, hwnd, LIST_CLASS, None)
         return found[0] if len(found) == 1 else 0
 
+    def main_of(self, window: int) -> int:
+        """和這個視窗同一個程式的主畫面；沒有、或不只一個就回 0。"""
+        mine, pid = wintypes.DWORD(), wintypes.DWORD()
+        self.user.GetWindowThreadProcessId(window, ctypes.byref(mine))
+        found, hwnd = [], self.user.FindWindowExW(None, None, MAIN_CLASS, None)
+        while hwnd and len(found) < 8:
+            self.user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value == mine.value and self.user.IsWindowVisible(hwnd):
+                found.append(hwnd)
+            hwnd = self.user.FindWindowExW(None, hwnd, MAIN_CLASS, None)
+        return found[0] if len(found) == 1 else 0
+
     def children(self, parent: int) -> list[tuple[str, str, int]]:
         """（類別, 文字, 視窗代碼）。讀文字不送訊息，HIS 忙碌時也不會卡住。"""
         found: list[tuple[str, str, int]] = []
@@ -334,6 +372,36 @@ def _chart(captions: Iterator[str]) -> str:
     return charts.pop() if len(charts) == 1 else ""
 
 
+class Marks(NamedTuple):
+    """主畫面上寫著病人的標籤。"""
+    charts: dict[int, str]          # {標籤的位址或視窗代碼: 病歷號}
+    odd: int                        # 像橫幅但格式不同的有幾個
+
+
+def read_marks(screen: Any, window: int) -> Marks:
+    """主畫面上每一個寫著病人的標籤。約 0.15 秒。"""
+    charts: dict[int, str] = {}
+    odd = 0
+
+    def note(where: int, text: str) -> None:
+        nonlocal odd
+        match = BANNER_RE.match(text)
+        if match:
+            charts[where] = match.group(1)
+        elif LOOSE_RE.search(text):
+            odd += 1
+
+    process, pid = screen.process(window)
+    with process:
+        delphi = Delphi(process)
+        for part in delphi.parts(screen.object_of(window, pid)):
+            for text in filter(None, map(delphi.caption, delphi.fields(part))):
+                note(part, text)
+    for _, text, hwnd in screen.children(window):
+        note(-hwnd, text)
+    return Marks(charts, odd)
+
+
 class Reading(NamedTuple):
     chart: str
     visits: tuple[Visit, ...]       # 只留皮膚科
@@ -378,7 +446,9 @@ class VisitHistory:
         self._screen = screen
         self._lock = threading.Lock()
         self._kept: Optional[tuple[Reading, float]] = None
-        self._window, self._read_at = 0, 0.0    # 正在看的清單、上次讀它的時間
+        self._window, self._read_at = -1, 0.0   # 正在看的清單（-1 = 還沒看過）、上次讀它的時間
+        self._opened: tuple[int, dict[int, str]] = 0, {}    # 清單剛打開時的主畫面、上面的病人標籤
+        self._marks: tuple[int, dict[int, str]] = 0, {}     # 記住的那位病人的清單剛打開時，同上
         self._place: Optional[tuple[str, ...]] = None
         self._said = ""
 
@@ -406,7 +476,9 @@ class VisitHistory:
                 self._kept = None
         window = self._windows().open_list()
         if window != self._window:
+            just_opened = window != 0 and self._window == 0
             self._window, self._read_at, self._place, self._said = window, 0.0, None, ""
+            self._opened = self._look_at_main(window) if just_opened else (0, {})
         if not window or (self._read_at and now - self._read_at < self.AGAIN):
             return
         try:
@@ -426,18 +498,49 @@ class VisitHistory:
             known = self._kept[0] if self._kept else None
             if reading.problem and known and known.chart == reading.chart and not known.problem:
                 return                          # 看過完整的，之後才勾選過濾
-            self._kept = reading, now
+            self._kept, self._marks = (reading, now), self._opened
         self._say(reading.problem or f"讀到皮膚科 {len(reading.visits)} 筆")
 
-    def chart_on(self, main_window: int) -> str:
-        """主畫面現在是哪一位（病歷號）；看不出來回空字串。約 0.15 秒。"""
+    def _look_at_main(self, window: int) -> tuple[int, dict[int, str]]:
+        """清單剛打開的這一刻，主畫面一定還是同一位病人：記住哪幾個標籤寫著誰。"""
         try:
-            process, pid = self._windows().process(main_window)
-            with process:
-                return _chart(Delphi(process).captions(self._screen.object_of(main_window, pid)))
+            main = self._screen.main_of(window)
+            return main, read_marks(self._screen, main).charts if main else {}
+        except Exception as error:
+            logging.info("[卡號] 打開清單時讀不到主畫面：%s", type(error).__name__)
+            return 0, {}
+
+    def chart_on(self, main_window: int) -> str:
+        """主畫面現在是哪一位（病歷號）；看不出來回空字串。約 0.15 秒。
+
+        主畫面可能同時留著別位病人的標籤（例如上一位），所以看清單剛打開時寫著這位病人的標籤：現在還
+        寫著他、沒有一個改寫成別人，才是同一位。換了病人，現在這位的標籤一定會變。清單打開的那一刻
+        沒看到（例如主程式剛開），就要整個主畫面只有一位病人，而且連看兩次都一樣。
+        """
+        try:
+            marks = read_marks(self._windows(), main_window)
+            again = read_marks(self._windows(), main_window) if not self._known_labels(main_window)[1] else marks
         except Exception as error:
             logging.info("[卡號] 主畫面讀不到是哪一位病人：%s", type(error).__name__)
             return ""
+        charts = set(marks.charts.values())
+        chart, his = self._known_labels(main_window)
+        now = [marks.charts[where] for where in his if where in marks.charts]
+        if his:
+            same = bool(now) and set(now) == {chart}
+        else:
+            same, chart = len(charts) == 1 and again == marks, min(charts, default="")
+        # 只寫數量，不寫病歷號：看得出是沒有標籤、格式變了，還是同時有好幾位
+        logging.info("[卡號] 主畫面有 %d 個病人標籤、%d 位病人，另有 %d 個格式不同；打開清單時這位有 %d 個、現在還在 %d 個 → %s",
+                     len(marks.charts), len(charts), marks.odd, len(his), now.count(chart), "認得出" if same else "認不出")
+        return chart if same else ""
+
+    def _known_labels(self, main_window: int) -> tuple[str, list[int]]:
+        """（記住的病人, 他的清單剛打開時主畫面上寫著他的標籤）。"""
+        with self._lock:
+            chart = self._kept[0].chart if self._kept else ""
+            main, before = self._marks
+        return chart, [where for where, whose in before.items() if whose == chart] if main == main_window else []
 
     def advice(self, main_window: int, today: date) -> tuple[Advice, str]:
         """（這次的療程與卡號, 病歷號）。病歷號只用來在寫入前再核對一次，不可以寫進紀錄檔。"""
