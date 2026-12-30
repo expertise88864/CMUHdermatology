@@ -61,6 +61,7 @@ class LifeView:
     bubble_text = ""
     say: Callable[..., None]
     emit: Callable[..., None]
+    act_then: Callable[[], None] | None = None
 
     def _live(self) -> None:
         """建立視窗時叫一次。"""
@@ -90,10 +91,11 @@ class LifeView:
         self.spring.kick(-min(.3, max(0.0, secs)))
 
     # ── 演 ──
-    def play(self, act: acts.Act, words: dict[str, str] | None = None) -> None:
+    def play(self, act: acts.Act, words: dict[str, str] | None = None, then: Callable[[], None] | None = None) -> None:
+        """`then`：從頭到尾演完了才會叫；中途被打斷就算了。"""
         legs = str(catalog.STAGES[self.pet.stage].legs * 2)
         self.act_words = {"name": self.pet.name, "owner": self.ctl.state.owner, "legs": legs, **(words or {})}
-        self.act, self.act_at, self.last_act = act, -1, act.id
+        self.act, self.act_at, self.last_act, self.act_then = act, -1, act.id, then
         self.state, self.show_pose = "act", ""
         self._next_step()
 
@@ -103,6 +105,9 @@ class LifeView:
         if act is None or self.act_at >= len(act.steps):
             self.act = None
             self.state, self.t = "idle", 1.0
+            done, self.act_then = self.act_then, None
+            if done is not None:
+                done()
             return
         step = act.steps[self.act_at]
         self.act_t, self.frame = 0.0, step.frame
@@ -377,6 +382,7 @@ class LifeMixin:
     _progress: list[Any]
     _sync_views: Callable[[], None]
     save: Callable[[], None]
+    put_beside: Callable[[Any], None]
 
     _here = True                                            # 人在電腦前面
     _calm = 0.0                                             # 今天有多久是「人在、沒看診」
@@ -574,6 +580,8 @@ class LifeMixin:
             life.put_down(self.state, v.pet.id, (v.x - left) / max(1, right - left))
         self.mark()
         self._learned(v)
+        if not v.flung:
+            self.put_beside(v)
 
     _wa: tuple[int, int, int, int]
 

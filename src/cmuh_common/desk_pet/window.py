@@ -49,6 +49,7 @@ from .meals import SLOT_LABEL, clock_slot, real_clinic_slots
 from .menu_watch import MenuWatch
 from .moves import BITES, MotionView, bitten
 from .overlay import GUARD
+from .pair_view import PairMixin
 from .play_view import PlayMixin, PlayView
 from .toys import FLING_MAX, FLING_SCALE, FONT, GRAVITY, KEY, Ball, FoodToken, FortuneCard, SoapBubble, TeaserWand, fling_velocity  # noqa: F401 — 其他地方從這裡拿
 from .trip_view import TripMixin, held
@@ -124,7 +125,6 @@ JUMP_REACH = 95.0            # 頭頂上方多高以內的東西,牠會跳起來
 
 LET_GO_SECS = .6             # 拖著時滑鼠鍵沒按著這麼久，就當作放手
 PEEK_EVERY = 40 * 60.0       # 多久才再到螢幕邊緣探頭一次
-SOCIAL_SECS = (240.0, 540.0)     # 兩隻碰面以後，隔多久才再打招呼、貼貼、追著跑
 FIRST_MEALS = 2              # 餵過幾餐以前，開診時床邊立牌子說可以餵
 KNOWS_FEEDING = 20           # 餵過幾餐以後，肚子餓了不再加一句「右鍵餵我」
 _COMFORT = ("差一點點而已！", "沒關係，再來一局？", "{owner}已經很棒了", "（拍拍）", "我陪你再玩一次")
@@ -179,6 +179,7 @@ class PetView(PlayView, MotionView, LifeView):
         self.drag: Optional[dict] = None
         self.goal: Optional[dict] = None
         self.social_cd = 20 + random.random() * 30
+        self.tucked = False                                 # 睡覺前已經找過午睡搭檔了
         self.tease_cd = 0.0
         self.shiny_until = 0.0
         self.napping = False                     # 人不在時自己睡著的(回來會自己醒)
@@ -934,7 +935,7 @@ class PetView(PlayView, MotionView, LifeView):
 
 # ── 控制器 ────────────────────────────────────────────────────────────
 
-class DeskPetController(PlayMixin, LifeMixin, TripMixin):
+class DeskPetController(PairMixin, PlayMixin, LifeMixin, TripMixin):
     """主程式只跟這個類別說話:set_enabled / shutdown。"""
 
     def __init__(self, root, *, state_path: str, status_provider: Callable[[], list],
@@ -1289,72 +1290,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
     def cursor_still_for(self, secs: float) -> bool:
         return time.monotonic() - self._cursor_moved_at >= secs
 
-    # ── 寵物之間 ──
-    def _social(self) -> None:
-        vs = [v for v in self.views.values() if v.sink == 0 and not v.busy and v.social_cd <= 0]
-        for i, a in enumerate(vs):
-            for b in vs[i + 1:]:
-                if a.surface != b.surface or abs(a.y - b.y) > 6:
-                    continue
-                ahw, _ = a.extent()
-                bhw, _ = b.extent()
-                if abs(a.x - b.x) > ahw + bhw + 40:
-                    continue
-                if a.pet.stage == 0 and b.pet.stage == 0:
-                    continue
-                cd = self.rng.uniform(*SOCIAL_SECS)
-                a.social_cd = b.social_cd = cd
-                self._interact(a, b)
-                return
-
-    def _interact(self, a: PetView, b: PetView) -> None:
-        if b.pet.stage == 0 or a.pet.stage == 0:
-            big, egg = (a, b) if b.pet.stage == 0 else (b, a)
-
-            def _pat_egg() -> None:
-                big.dir = 1 if egg.x > big.x else -1
-                egg.wob = .6
-                egg.emit("heart", 2)
-                big.say(self.rng.choice(("要快點長大喔", "乖乖～", "我會保護你")), 1.8)
-            ehw, _ = egg.extent()
-            side = 1 if big.x > egg.x else -1
-            big.walk_to(egg.x + side * (ehw + 10), then=_pat_egg)
-            return
-        kind = self.rng.choice(("greet", "cuddle", "chase"))
-        if kind == "greet":
-            a.dir, b.dir = (1 if b.x > a.x else -1), (1 if a.x > b.x else -1)
-            a.state = b.state = "idle"
-            a.t = b.t = 1.6
-            hello = life.pick(self.state, dict(lines.MEET), self.rng)
-            a.say(hello, 1.8)
-            b.say(dict(lines.MEET)[hello], 1.8)
-            a.emit("heart")
-        elif kind == "cuddle":
-            ahw, _ = a.extent()
-            bhw, _ = b.extent()
-            side = 1 if b.x >= a.x else -1
-
-            def _cuddle() -> None:
-                b.dir = -side
-                a.dir = side
-                for v in (a, b):
-                    v.mood, v.mood_t = "happy", 2.0
-                    v.emit("heart", 2)
-                if self.rng.random() < .6:                          # 靠在一起，不一定要說話
-                    b.say(life.pick(self.state, lines.CUDDLE, self.rng), 1.8)
-            b.walk_to(a.x + side * (ahw + bhw) * .55, then=_cuddle)
-        else:
-            lo, hi = self.bounds(b)
-            away = 1 if b.x >= a.x else -1
-            target = min(max(b.x + away * 220, lo), hi)
-            b.walk_to(target, speed=2.0, timeout=3.0)
-            bhw, _ = b.extent()
-
-            def _caught() -> None:
-                a.say(life.pick(self.state, lines.CAUGHT, self.rng), 1.6)
-                b.emit("heart")
-            a.walk_to(b.x, follow=b, offset=-away * bhw, speed=2.2, timeout=3.2, then=_caught)
-
+    # ── 寵物之間（碰面做什麼在 `pair_view`）──
     def on_hatch(self, egg: PetView) -> None:
         egg.say(f"你好，我是{egg.pet.name}", 2.4)
         for v in self.views.values():
@@ -2182,6 +2118,8 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
                             and v.state in ("idle", "walk", "peek_go", "peek", "peek_back", "flop")):
                         if v.peek is not None:
                             v.x, v.peek = v.peek["x0"], None
+                        if self.tuck_in(v):
+                            continue
                         v.state, v.napping = "sleep", True
             return
         if self._away_max <= 0:
@@ -2190,6 +2128,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         self._napping = False
         woke = False
         for v in self.views.values():
+            v.tucked = False
             if v.napping:
                 v.napping = False
                 if v.state == "sleep":
@@ -2398,6 +2337,8 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         m.add_cascade(label="陪牠玩", menu=play)
         if p.stage == catalog.ADULT and self.egg_ready():
             m.add_command(label=f"換新的蛋出來養（{p.name}回毛囊休息）", command=lambda: self.swap_egg(p.id))
+        if self.keepers_can_be_asked(p):
+            m.add_command(label="誰來顧這顆蛋…", command=lambda: self.ask_keepers(p.id))
         m.add_command(label="跳舞", command=lambda: self.dance(v), state="normal" if p.stage else "disabled")
         m.add_command(label="摸摸", command=lambda: self.pat(v))
         m.add_command(label="叫醒" if v.state == "sleep" else "睡覺", command=lambda: self.toggle_sleep(v))
@@ -2405,6 +2346,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         m.add_command(label="毛囊小窩…", command=self.open_nest)
         if p.stage:
             m.add_command(label=f"{p.name}的小檔案…（知道 {len(p.found)}/{len(quirks.KINDS)}）", command=lambda: self.open_profile(p.id))
+            m.add_command(label="家族樹…", command=lambda: self.open_tree(p.id))
         m.add_command(label="衣櫃、改名與稱呼…", command=lambda: self.open_wardrobe(p.id))
         have, total = model.dex_progress(self.state)
         m.add_command(label=f"圖鑑與毛囊家族…（{have}/{total}）", command=self.open_dex)

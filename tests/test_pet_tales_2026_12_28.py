@@ -4,7 +4,6 @@ from __future__ import annotations
 import random
 import re
 from datetime import date, timedelta
-from types import SimpleNamespace
 
 import pytest
 
@@ -103,13 +102,15 @@ def test_the_oldest_tells_one_part_and_never_in_clinic(ctl):
 def test_pets_that_meet_do_not_repeat_themselves(ctl):
     pairs = dict(lines.MEET)
     a, b = ctl.views.values()
-    ctl.rng = SimpleNamespace(choice=lambda rows: "greet" if "greet" in rows else random.choice(list(rows)), random=random.random, uniform=random.uniform)
     ctl.said.clear()
     for _ in pairs:
         for v in (a, b):
             v.bubbles.clear()
             v.bubble_t, v.state, v.sink = 0, "idle", 0
-        ctl._interact(a, b)
+        ctl._perform(a, b, "greet")
+        for _step in range(4):
+            b.act_t = 99
+            b._step_act(0)
     texts = [text for _who, text in ctl.said]
     assert sorted(texts[::2]) == sorted(pairs) and all(pairs[x] == y for x, y in zip(texts[::2], texts[1::2], strict=True))
 

@@ -21,6 +21,7 @@ from . import (
     goals,
     guests,
     keepsakes,
+    kin,
     living,
     model,
     nature,
@@ -1099,7 +1100,10 @@ class DexDialog:
         _label(row, fonts, 13, quiet=True, text=f"{kind}・{nature.BY_ID[pet.nature].name}{_born(pet)}").pack(side="left", padx=(fonts.px(10), 0))
         ttk.Label(row, text=talk.hearts(pet.bond), font=fonts.get(13), foreground="#B5525F", padding=0).pack(side="left", padx=(fonts.px(12), 0))
         ttk.Button(row, text=text, width=8, command=command, state="normal" if enabled else "disabled").pack(side="right")
+        if not pet.stage and kin.able(self.state):
+            ttk.Button(row, text="誰來顧", command=lambda: self.ctl.ask_keepers(pet.id)).pack(side="right", padx=(0, fonts.px(8)))
         if pet.stage:
+            ttk.Button(row, text="家族樹", command=lambda: self.ctl.open_tree(pet.id)).pack(side="right", padx=(0, fonts.px(8)))
             ttk.Button(row, text="小檔案", command=lambda: self.ctl.open_profile(pet.id)).pack(side="right", padx=(0, fonts.px(8)))
 
     def _more(self) -> None:

@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
-from . import album, catalog, festivals, furniture, guests, jokes, lines, play_rules, quirks, tales, talk, trip_book
+from . import album, catalog, festivals, friends, furniture, guests, jokes, kin, lines, play_rules, quirks, tales, talk, tricks, trip_book
 
 _SAID = 420                                                 # 最近說過的幾句不再說（存檔，重開也記得）
 _TOLD = 240
@@ -21,7 +21,7 @@ _COUNTS = ("lifts", "soft", "hard", "strokes", "hand_fed", "returns")
 
 
 def fresh() -> dict[str, Any]:
-    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh(), "play": play_rules.fresh(), "egg": ""}         # egg：哪一天以後才再問要不要換新的蛋出來
+    return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh(), "play": play_rules.fresh(), "egg": "", "pals": {}}         # pals：誰和誰熟（`friends`）；egg：哪一天以後才再問要不要換新的蛋出來
 
 
 # ── 記下來 ────────────────────────────────────────────────────────────
@@ -111,6 +111,42 @@ def _days_since(value: str, today: date) -> int:
         return -1
 
 
+def _company(state: Any, pet: Any) -> list[Fact]:
+    """和別隻一起做過的、是誰顧大的：都照記下來的說。"""
+    out: list[Fact] = []
+
+    def often(key: str, n: int, first: int, step: int, *texts: str, **words: object) -> None:
+        if n >= first:
+            turn = (n - first) // step
+            out.append(Fact(f"{key}:{turn}", texts[turn % len(texts)].format(n=n, **words)))
+
+    for other, row in friends.pals(state, pet)[:6]:
+        pair, did, name = f"{pet.id}-{other.id}", row["did"], other.name
+        often(f"chase{pair}", did.get("chase", 0), 3, 8, "我跟{o}追過 {n} 次，地板都認得我們了", "第 {n} 次追{o}，牠還是往同一邊跑", o=name)
+        often(f"nap{pair}", did.get("nap", 0) + did.get("cuddle", 0), 4, 9, "我跟{o}靠著休息過 {n} 次，左邊比較暖", "{o}睡著會動一隻腳，我數過", o=name)
+        often(f"gift{pair}", did.get("gift", 0), 2, 5, "我跟{o}送東西送了 {n} 次，好像是同一樣", "{o}那邊有我的東西，我這邊有牠的", o=name)
+        often(f"stare{pair}", did.get("stare", 0), 2, 5, "我跟{o}比眨眼比了 {n} 次，眼睛很酸", "跟{o}比眨眼第 {n} 次了，都說自己沒眨", o=name)
+        mine, theirs = row["won"].get(str(pet.id), 0), row["won"].get(str(other.id), 0)
+        if mine + theirs >= 2:
+            out.append(Fact(f"race{pair}:{(mine + theirs) // 4}", f"跟{name}賽跑，我贏 {mine} 次，牠贏 {theirs} 次"))
+        for what, teacher in row["taught"].items():
+            who, _, trick = what.partition(":")
+            if teacher == other.id and who == str(pet.id):
+                out.append(Fact(f"taught{pet.id}:{trick}", f"「{tricks.TRICKS[trick]}」是{name}教我的"))
+        if row["kind"] and row["n"] >= friends.OLD:
+            out.append(Fact(f"old{pair}", f"我跟{name}認識很久了，牠說什麼我都先點頭"))
+    near = kin.keepers(state, pet)
+    if near:
+        out.append(Fact(f"kin{pet.id}", f"我還是蛋的時候，是{'和'.join(p.name for p in near)}顧的"))
+        for text, who in kin.likeness(state, pet):
+            if who:
+                out.append(Fact(f"like{pet.id}:{text}", f"我的{text}跟{who}一樣"))
+    for child in kin.children(state, pet)[:4]:
+        if child.stage:
+            out.append(Fact(f"kid{pet.id}-{child.id}", f"{child.name}還是蛋的時候，我有顧過"))
+    return out
+
+
 def facts(state: Any, pet: Any, now: datetime) -> list[Fact]:  # noqa: C901 — 一件事一段，拆開反而難查
     today, stats, life = now.date(), state.stats, state.life
     out: list[Fact] = []
@@ -138,6 +174,7 @@ def facts(state: Any, pet: Any, now: datetime) -> list[Fact]:  # noqa: C901 — 
     if other is not None:
         for n, line in enumerate(("我跟{other}說好了，輪流看家", "{other}睡覺會說夢話，我不會", "{other}說牠比較高。我們量過，差一粒灰塵", "我把一半的位子分給{other}了")):
             say(Fact(f"with{pet.id}-{other.id}:{n}", line.format(other=other.name)))
+    out += _company(state, pet)
     often("family", len(state.family), 1, 3, "毛囊家族有 {n} 隻在休息，擠一點比較暖", "家族那邊有 {n} 隻了，過年要排隊")
     often("eggs", stats.get("eggs_laid", 0), 2, 3, "家裡一共有過 {n} 顆蛋了，每一顆我都記得", "第 {n} 顆蛋的時候，我就不緊張了")
     if pet.stage >= catalog.ADULT:
@@ -291,6 +328,7 @@ def clean(data: Any) -> dict[str, Any]:
     keep("moments", lambda v: {str(k)[:20]: day(d) for k, d in v.items()})
     keep("tale", tales.clean)
     keep("joke", jokes.clean)
+    keep("pals", friends.clean)
     keep("play", play_rules.clean)
     keep("egg", lambda v: day(v) if v else "")
     keep("learned", lambda v: [s.id for s in SKILLS if s.id in v])

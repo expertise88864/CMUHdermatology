@@ -19,7 +19,7 @@ from datetime import date, datetime, time
 from typing import Optional
 
 from ..game_feats import GIFTS
-from . import album, birthmarks, catalog, festivals, furniture, goals, life, nature, nest, quirks, talk, tricks, trips
+from . import album, birthmarks, catalog, festivals, furniture, goals, kin, life, nature, nest, quirks, talk, tricks, trips
 from . import fortune as fortune_mod
 from . import offwork as offwork_mod
 from .meals import SLOT_LABEL, clock_slot
@@ -51,6 +51,7 @@ class Pet:
     mark: str = ""                                  # 天生的記號（birthmarks）
     found: dict = field(default_factory=dict)       # 哪些小秘密是哪一天發現的（quirks）
     tricks: dict = field(default_factory=dict)      # 每一招練了幾次（tricks）
+    kin: list = field(default_factory=list)         # 是誰顧大的，一兩隻的編號（kin）
 
     def __post_init__(self) -> None:
         if self.nature not in nature.BY_ID:
@@ -64,7 +65,7 @@ class Pet:
                 "outfit": dict(self.outfit), "care": dict(self.care),
                 "laid_on": self.laid_on, "hatched_on": self.hatched_on,
                 "bond": self.bond, "daily": dict(self.daily), "nature": self.nature, "mark": self.mark, "found": dict(self.found),
-                "tricks": dict(self.tricks)}
+                "tricks": dict(self.tricks), "kin": list(self.kin)}
 
 
 @dataclass
@@ -205,6 +206,7 @@ def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
         if p.adult_meals >= catalog.LAY_EVERY and not family_full(state):
             p.adult_meals = 0
             egg = new_egg(state, today, rng)
+            egg.kin = kin.volunteers(state, p)
             state.stats["eggs_laid"] = state.stats.get("eggs_laid", 0) + 1
             if len(state.pets) < catalog.MAX_ON_SCREEN:
                 state.pets.append(egg)
@@ -221,7 +223,9 @@ def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
     state.unlock("stages", p.stage)
     if p.stage == 1:
         p.hatched_on = today.isoformat()
-        ev.append(Event("evolve", p.id, "孵出來了！", "1"))
+        kin.settle(state, p)
+        like = next((f"{text}像{who}" for text, who in kin.likeness(state, p) if who), "")      # 先說一樣，其他的寫在小檔案
+        ev.append(Event("evolve", p.id, f"孵出來了！{like}" if like else "孵出來了！", "1"))
     elif p.stage == catalog.ADULT:
         p.variety = decide_adult(p, lambda variety: state.has("varieties", variety), today)
         state.unlock("varieties", p.variety)
@@ -616,7 +620,7 @@ def _pet_from(d, shared: Optional[dict] = None) -> Optional[Pet]:
                    growth=_int(d.get("growth")), adult_meals=_int(d.get("adult_meals")),
                    hungry=bool(d.get("hungry", False)), outfit=outfit, care=care,
                    laid_on=str(d.get("laid_on") or ""), hatched_on=str(d.get("hatched_on") or ""),
-                   bond=_int(d.get("bond")), nature=str(d.get("nature") or ""), mark=str(d.get("mark") or ""), found=quirks.clean(d.get("found")),
+                   bond=_int(d.get("bond")), nature=str(d.get("nature") or ""), mark=str(d.get("mark") or ""), found=quirks.clean(d.get("found")), kin=kin.clean(d.get("kin"), _int(d.get("id"), 0)),
                    tricks=tricks.clean(d["tricks"]) if "tricks" in d else dict(shared or {}) if _int(d.get("stage")) else {},
                    daily={"day": str(_dict(d.get("daily")).get("day") or ""),
                           **{k: _int(_dict(d.get("daily")).get(k)) for k in (*DAILY_KEYS, "liked")}})
