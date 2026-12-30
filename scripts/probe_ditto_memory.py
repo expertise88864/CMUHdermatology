@@ -41,6 +41,7 @@ DITTO_CLASS = "TFOpdditto1"
 MAIN_CLASS = "TFopdmain"
 GRID_CLASS = "TStringAlignGrid"
 OUTPUT_NAME = "_ditto_memory_probe.txt"
+TOOL_VERSION = "第 4 版"
 SEARCH_SECONDS = 20
 WAIT_SECONDS = 180
 SNAPSHOT_LIMIT = 900 << 20
@@ -282,6 +283,22 @@ class Delphi:
             raise ValueError("字串沒有正常結尾")
         return data[:-width].decode("utf-16-le" if width == 2 else "cp950", "replace")
 
+    def caption(self, address: int) -> str:
+        """元件標題。長字串前面記的是字數;標籤用 StrNew 配置,前面記的是總大小。都不合 → 空字串。"""
+        width = 2 if self.layout.unicode else 1
+        head = self.memory.read(address - 4, 4)
+        size = struct.unpack("<I", head)[0] if head else 0
+        if not 0 < size <= 2000:
+            return ""
+        for total in ((size + 1) * width, size - 4):
+            data = self.memory.read(address, total) if total > width else None
+            if data is None or total % width:
+                continue
+            units = [data[i:i + width] for i in range(0, total, width)]
+            if b"\0" * width not in units[:-1] and units[-1] == b"\0" * width:
+                return data[:-width].decode("utf-16-le" if width == 2 else "cp950", "replace")
+        return ""
+
     def texts_under(self, form: int) -> Iterator[tuple[str, str]]:
         """視窗物件底下各元件存的文字:(元件類別, 文字)。TLabel 沒有視窗代碼,只能這樣讀。"""
         for child in dict.fromkeys(self.fields(form)):
@@ -289,12 +306,7 @@ class Delphi:
             if not name:
                 continue
             for value in dict.fromkeys(self.fields(child)):
-                if value < 0x10000:
-                    continue
-                try:
-                    text = self.text(value)
-                except ValueError:
-                    continue
+                text = self.caption(value) if value >= 0x10000 else ""
                 if text:
                     yield name, text
 
@@ -522,6 +534,31 @@ def inspect_form(windows: Windows, memory: ProcessMemory, delphi: Delphi, title:
     return next(iter(charts.values()), "") if len(set(charts.values())) == 1 else ""
 
 
+def banner_owners(memory: ProcessMemory, delphi: Delphi) -> None:
+    """元件裡找不到橫幅時的線索:記憶體裡有沒有橫幅文字、被哪一種元件指著。不輸出內容。"""
+    pattern = re.compile(rb"1\d{6} [^\0]{2,8}\d{1,4}\xb6\x45 ?\d{1,4}\xb8\xb9[^\0]{1,40}[\[(](\d{5,12})[\])]")
+    deadline = time.monotonic() + SEARCH_SECONDS
+    places, charts = [], set()
+    for base, data in memory.blocks():
+        for match in pattern.finditer(data):
+            charts.add(match.group(1))
+            places.append(base + match.start())
+    log(f"  線索:記憶體裡有 {len(places)} 份橫幅文字、{len(charts)} 個不同的病歷號")
+    owners: collections.Counter[str] = collections.Counter()
+    needles = [struct.pack("<I" if memory.ptr == 4 else "<Q", a) for a in places[:12]]
+    for base, data in memory.blocks():
+        for needle in needles:
+            at = data.find(needle)
+            while at >= 0 and time.monotonic() < deadline:
+                for start in range(at - at % 4, max(-1, at - 0x600), -4):
+                    name = delphi.class_name(base + start) if at % 4 == 0 else ""
+                    if name:
+                        owners[f"{name}+0x{at - start:X}"] += 1
+                        break
+                at = data.find(needle, at + 1)
+    log("  指著它的元件:" + ("、".join(f"{k}×{n}" for k, n in owners.most_common(8)) or "(無)"))
+
+
 def locate_grid(windows: Windows, memory: ProcessMemory, hwnd: int, pid: int,
                 tid: int, search: bool = True) -> tuple[Optional[Delphi], str]:
     """視窗代碼 → 格線物件。先查 Delphi 掛在視窗上的標記,沒有再搜尋記憶體。"""
@@ -625,9 +662,12 @@ def probe_window(windows: Windows, window: int, today: date) -> bool:
                 newest = max((v.day for v in visits), default=today)
                 mine = inspect_form(windows, memory, delphi, "醫師上次", window, newest)
                 for main_window in windows.find(MAIN_CLASS):
+                    if not mine:
+                        banner_owners(memory, delphi)
+                        mine = " "           # 線索只印一次
                     if windows.pid_of(main_window) == pid.value and windows.user.IsWindowVisible(main_window):
                         other = inspect_form(windows, memory, delphi, "主畫面", main_window, None)
-                        log("病人比對:" + ("無法比對" if not mine or not other else
+                        log("病人比對:" + ("無法比對" if not mine.strip() or not other else
                                          "同一位" if mine == other else "★不是同一位★"))
             else:
                 log("結果:格線裡找不到標準的文字結構")
@@ -755,7 +795,7 @@ def probe_without_opening(windows: Windows) -> int:
 
 def main() -> int:
     log("===== 醫師上次 直接讀取探測(只讀)=====")
-    log(f"Python {sys.version.split()[0]} {8 * struct.calcsize('P')} 位元")
+    log(f"工具{TOOL_VERSION};Python {sys.version.split()[0]} {8 * struct.calcsize('P')} 位元")
     windows = Windows()
     if "--no-open" in sys.argv[1:]:
         return probe_without_opening(windows)

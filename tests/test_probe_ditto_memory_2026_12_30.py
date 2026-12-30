@@ -225,10 +225,14 @@ def test_banner_gives_the_chart_number_never_the_birth_date(text, chart):
     assert (match.group(1) if match else None) == chart
 
 
-def test_label_texts_are_found_under_the_form():
-    memory = FakeMemory(False)
+@pytest.mark.parametrize("unicode", [False, True])
+def test_label_texts_are_found_under_the_form(unicode):
+    memory = FakeMemory(unicode)
     delphi = probe.Delphi(memory, memory.grid(ROWS[:2]))
+    raw = "處理".encode("utf-16-le" if unicode else "cp950") + b"\0" * (2 if unicode else 1)
+    allocated = memory.put(struct.pack("<I", len(raw) + 4) + raw) + 4     # StrNew
     label_kind, form_kind = memory.kind("TLabel", 32), memory.kind("TFOpdditto1", 48)
-    label = memory.put(struct.pack("<8I", label_kind, 5, 0, memory.text("上次門診:1151224"), *[0] * 4))
+    label = memory.put(struct.pack("<8I", label_kind, 5, 0, memory.text("上次門診:1151224"),
+                                   allocated, *[0] * 3))
     form = memory.put(struct.pack("<12I", form_kind, 0, label, label, 7, *[0] * 7))
-    assert list(delphi.texts_under(form)) == [("TLabel", "上次門診:1151224")]
+    assert list(delphi.texts_under(form)) == [("TLabel", "上次門診:1151224"), ("TLabel", "處理")]
