@@ -167,6 +167,19 @@ def test_a_round_from_the_first_line_to_one_more(ctl, clock):  # noqa: F811
     assert g.phase == "ready" and g.baits == baits and ctl.state.life["toys"]["fish"] == 1
 
 
+def test_fast_casting_never_leaves_an_empty_pond(ctl, clock):  # noqa: F811
+    """水裡釣光了、又馬上放線：還是有影子游進來，不會一直等。"""
+    _v, g = begin(ctl, clock)
+    for one in list(g.pond):
+        g._leave(one)
+    g.go("ready")
+    run(ctl, clock, .35)
+    g.tap(play_fishing.EDGE + 36, 12)
+    assert g.phase == "wait" and not g.pond
+    run(ctl, clock, 60, until=lambda: g.phase != "wait" or g.line.biting > 0)
+    assert g.pond and g.line is not None and g.line.biting > 0
+
+
 def test_too_early_scares_it_but_the_sleepy_one_forgives_once(ctl, clock):  # noqa: F811
     _v, g = begin(ctl, clock, "sleepy")
     g.tap(play_fishing.EDGE + 36, 12)

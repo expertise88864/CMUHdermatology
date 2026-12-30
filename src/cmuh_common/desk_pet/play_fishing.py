@@ -237,6 +237,8 @@ class Fishing(Game):
     def on_wait(self, dt: float) -> bool:
         line = self.line
         assert line is not None
+        if line.who is None and self.t > .5 and len(self.pond) < 3:
+            self._join()                                    # 釣得快的時候，水裡可能一條都不剩
         what = line.step(dt, self.pond)
         deep = 0.0
         if what == "touch":

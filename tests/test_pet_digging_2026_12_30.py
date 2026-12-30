@@ -105,6 +105,8 @@ def test_pieces_become_a_keepsake():
     assert "1/8" in play_rules.menu_name({**play_rules.fresh(), "dig": log}, "dig")
     bad = {"have": {"crown": [1, 1, 9, "x", True], "cup": "x", "dragon": [1], "vase": []}, "done": {"record": "someday", "fossil": "2026-12-01"}, "clean": -3}
     assert digging.clean(bad) == {"have": {"crown": [1]}, "done": {"fossil": "2026-12-01"}, "clean": 0}
+    full = digging.clean({"have": {"record": [0, 1]}, "done": {"record": "someday"}})       # 全都有卻沒有拼好的日期：還拼得完
+    assert full["have"] == {"record": [0]} and ("record", 1) in digging.missing(full)
     assert digging.clean(None) == digging.clean({"have": 3, "done": []}) == digging.fresh()
 
 
@@ -155,6 +157,21 @@ def test_from_the_first_stroke_to_the_next_wall(ctl, clock):  # noqa: F811
     run(ctl, clock, 1)
     g.press()
     assert g.phase == "sniff" and len(g.wall.things) == 3 and g.wall.shaken == 0
+
+
+def test_one_spoon_can_finish_a_relic_with_its_last_two_pieces(ctl, clock):  # noqa: F811
+    _v, g = begin(ctl, clock, [digging.Hidden("record", 0, 3, 2, 1, 1), digging.Hidden("record", 1, 4, 2, 1, 1), digging.Hidden("snack", -1, 7, 5, 1, 1)])
+    g._pick(digging.SPOON)
+    for x in (3, 4):
+        g.wall.layers[2][x] = 1
+    click(g, 3, 2)
+    assert g.phase == "found" and [(whole, set(have)) for _t, whole, have in g.new] == [(False, {0}), (True, {0, 1})]
+    told = []
+    g._tell = lambda text, *_a: told.append(text)
+    run(ctl, clock, 8, until=lambda: g.phase == "dig")
+    assert ctl.game is g and g.phase == "dig" and g.log["done"] == {"record": DAY.isoformat()}
+    said = [text for text in told if text]
+    assert "1/2" in said[0] and said[1].startswith("拼好了")
 
 
 def test_a_fallen_wall_shows_what_was_left(ctl, clock):  # noqa: F811

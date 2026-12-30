@@ -42,7 +42,7 @@ def clean(data: Any) -> dict[str, Any]:
                 pass
         parts = have.get(relic.id) if isinstance(have, dict) else None
         if isinstance(parts, list) and (good := sorted({n for n in parts if type(n) is int and 0 <= n < book.pieces(relic)})):
-            out["have"][relic.id] = good
+            out["have"][relic.id] = good[:book.pieces(relic) - 1]      # 全都有卻沒記到拼好了：留一片再挖，才拼得完
     if type(data.get("clean")) is int:
         out["clean"] = max(0, min(9999, data["clean"]))
     return out

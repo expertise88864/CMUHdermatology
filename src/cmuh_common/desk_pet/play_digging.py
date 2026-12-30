@@ -99,7 +99,7 @@ class Digging(Game):
             for x in range(digging.WIDE):
                 self._paint(x, y)
         self.scents: list[digging.Scent] = []
-        self.again, self.idle, self.new = False, 0.0, list[tuple[digging.Hidden, bool]]()
+        self.again, self.idle, self.new = False, 0.0, list[tuple[digging.Hidden, bool, frozenset[int]]]()
         self.shown = 0
         self._stones()
         self._tell("")
@@ -193,7 +193,9 @@ class Digging(Game):
         self._outline()
         for thing in out:
             relic = book.RELIC.get(thing.what)
-            self.new.append((thing, relic is not None and digging.keep(self.log, relic, thing.n, self.ctl.today())))
+            whole = relic is not None and digging.keep(self.log, relic, thing.n, self.ctl.today())
+            have = () if relic is None else range(book.pieces(relic)) if whole else self.log["have"][relic.id]
+            self.new.append((thing, whole, frozenset(have)))     # 記下當時有哪幾片：一鏟可能同時挖到同一件的兩片
         if out:
             self.ctl.mark()
             self.go("found")
@@ -265,7 +267,7 @@ class Digging(Game):
         """整樣露出來：從牆上浮起來，飛到牠頭上，寫是什麼。"""
         board, t = self.board, self.t
         assert board is not None
-        thing, whole = self.new[0]
+        thing, whole, have = self.new[0]
         item = self.under[thing]
         way = ease((t - .25) / .5)
         x, up = EDGE + (thing.x + thing.wide / 2) * CELL, self._up(thing.y + thing.tall - 1)
@@ -283,11 +285,10 @@ class Digging(Game):
                 self.v.emit("heart", 3)
                 self.fans()
             else:
-                self._tell(f"{relic.name}的碎片　{len(self.log['have'][relic.id])}/{book.pieces(relic)}", 2.4)
+                self._tell(f"{relic.name}的碎片　{len(have)}/{book.pieces(relic)}", 2.4)
                 self.v.emit("spark", 2)
         if self.shown and relic_of(thing) is not None:
             relic = book.RELIC[thing.what]
-            have = frozenset(range(book.pieces(relic))) if whole else frozenset(self.log["have"].get(relic.id, ()))
             board.dress(item, book.so_far(relic, have))      # 和以前挖到的拼在一起看
         if t > (3.0 if whole else 1.9 if thing.n >= 0 else 1.3):
             board.drop(self.under.pop(thing))
