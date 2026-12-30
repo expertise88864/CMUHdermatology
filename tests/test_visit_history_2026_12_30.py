@@ -163,6 +163,21 @@ def test_grid_cells_are_read():
     assert history.decide(history.parse_visits(cells), TODAY)[:2] == (2, "0012")
 
 
+def test_a_part_that_cannot_be_read_is_never_taken_for_empty():
+    """任何一塊讀不到，都要整份不採用；不可以少一列或把卡號、療程當成空白。"""
+    memory = FakeMemory()
+    grid = memory.grid([*ROWS, {1: "", 3: ""}])
+    delphi, whole, refused = history.Delphi, history.Delphi(memory).cells(grid), 0
+    for address in list(memory.blocks):
+        block = memory.blocks.pop(address)
+        try:
+            assert delphi(memory).cells(grid) == whole
+        except ValueError:
+            refused += 1
+        memory.blocks[address] = block
+    assert refused > len(memory.blocks) / 2 and delphi(memory).cells(grid) == whole
+
+
 @pytest.mark.parametrize("header, row", [
     ({**HEADER, 3: "卡"}, ROWS[1]),                              # HIS 改了表頭
     ({**HEADER, 6: "卡號"}, ROWS[1]),                            # 兩個卡號欄
@@ -265,6 +280,46 @@ def test_the_list_is_remembered_after_it_is_closed(clinic):
     assert advice[:2] == (2, "0012") and chart == "20000011"
     look(3700)                                      # 一小時後就忘掉
     assert seen.advice(10, TODAY)[0].course == 0 and seen._kept is None
+
+
+@pytest.mark.parametrize("forever", [False, True])
+def test_every_single_read_may_fail(clinic, forever):
+    """第 n 次讀取失敗（只有那一次，或那個位置一直讀不到）：不是拒絕，就是和正確答案相同。"""
+    screen, _, _ = clinic
+    course = [{**ROWS[1], 4: "1" if day == 1 else "2", 5: f"11512{day:02}-1-101-1"} for day in (15, 11, 8, 4, 1)]
+    screen.open(rows=[HEADER, *course, {**ROWS[1], 3: "0007", 4: "1", 5: "1151101-1-101-1"}])
+    plain, calls, broken = screen.memory.read, [], [-1]
+
+    def read(address, size):
+        calls.append((address, size))
+        lost = len(calls) - 1 == broken[0] or (forever and (address, size) == where)
+        return None if lost else plain(address, size)
+
+    screen.memory.read, where = read, None
+    whole = history.read_list(screen, 20)
+    assert history.decide(list(whole.visits), TODAY)[:2] == (3, "0012")
+    every, refused = list(calls), 0
+    assert len(every) > 200
+    for n, where in enumerate(every):
+        calls.clear()
+        broken[0] = n
+        try:
+            assert history.read_list(screen, 20) == whole, where
+        except ValueError:
+            refused += 1
+    assert refused > len(every) / 2
+
+
+def test_an_old_list_is_not_used_before_the_next_look(clinic, monkeypatch):
+    """電腦睡一晚醒來，馬上按 F2。"""
+    screen, seen, look = clinic
+    screen.open()
+    look()
+    later = history.time.monotonic() + seen.KEEP
+    monkeypatch.setattr(history.time, "monotonic", lambda: later)
+    assert seen.advice(10, TODAY)[0].card == "0012"
+    monkeypatch.setattr(history.time, "monotonic", lambda: later + 1)
+    assert seen.advice(10, TODAY) == (history.Advice(0, "", history.NOT_SEEN), "")
 
 
 def test_the_card_of_another_patient_is_never_offered(clinic):

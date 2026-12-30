@@ -135,6 +135,20 @@ class Delphi:
     def pointer(self, address: int) -> int:
         return (self.pointers(address, 1) or (0,))[0]
 
+    def _sure(self, address: int, count: int) -> tuple[int, ...]:
+        """格線裡的指標：讀不到就丟 ValueError。當成空白的話，會少算次數或拿到更早的卡號。"""
+        found = self.pointers(address, count)
+        if len(found) != count:
+            raise ValueError("格線有一部分讀不到")
+        return found
+
+    def _lists(self, obj: int, wanted: str) -> list[int]:
+        """`children`，但一定要有。"""
+        found = self.children(obj, wanted)
+        if not found:
+            raise ValueError("格線有一部分讀不到")
+        return found
+
     def class_name(self, obj: int) -> str:
         """obj 是 Delphi 物件 → 類別名稱；不是 → 空字串。"""
         table = self.pointer(obj) if obj >= 0x10000 and obj % 4 == 0 else 0
@@ -182,20 +196,20 @@ class Delphi:
 
     def _items(self, sparse_list: int) -> Iterator[tuple[int, int]]:
         """`TSparseList` 的（索引, 指標）。內部是兩層表；遮罩與位移要互相吻合才採用。"""
-        for array in self.children(sparse_list, "TSparsePointerArray"):
-            raw, directory = self.memory.read(array + 8, 8), self.pointer(array + 4)
-            if raw is None or not directory:
-                return
-            for slots, mask, shift in (struct.unpack_from("<HHH", raw), struct.unpack_from("<IHH", raw)):
-                if 3 <= shift <= 12 and mask + 1 == 1 << shift and slots <= 4096:
-                    break
-            else:
-                raise ValueError("格線內部的大小欄位不吻合")
-            for slot, section in enumerate(self.pointers(directory, slots)):
-                for i, item in enumerate(self.pointers(section, mask + 1) if section else ()):
-                    if item:
-                        yield (slot << shift) + i, item
-            return
+        array = self._lists(sparse_list, "TSparsePointerArray")[0]
+        directory, *sizes = self._sure(array + 4, 3)
+        if not directory:
+            return                              # 還沒放過東西
+        raw = struct.pack("<2I", *sizes)
+        for slots, mask, shift in (struct.unpack_from("<HHH", raw), struct.unpack_from("<IHH", raw)):
+            if 3 <= shift <= 12 and mask + 1 == 1 << shift and slots <= 4096:
+                break
+        else:
+            raise ValueError("格線內部的大小欄位不吻合")
+        for slot, section in enumerate(self._sure(directory, slots)):
+            for i, item in enumerate(self._sure(section, mask + 1) if section else ()):
+                if item:
+                    yield (slot << shift) + i, item
 
     def cells(self, grid: int) -> dict[int, dict[int, str]]:
         """整個格線：{列: {欄: 文字}}。"""
@@ -204,8 +218,8 @@ class Delphi:
             for r, row in self._items(rows):
                 if self.class_name(row) != "TStringSparseList":
                     break                       # 這一份是 Rows/Cols 的快取，不是資料
-                for inner in self.children(row, "TSparseList"):
-                    table[r] = {c: self.text(self.pointer(item + 4)) for c, item in self._items(inner)}
+                for inner in self._lists(row, "TSparseList"):
+                    table[r] = {c: self.text(*self._sure(item + 4, 1)) for c, item in self._items(inner)}
             else:
                 if table:
                     return table
@@ -427,8 +441,9 @@ class VisitHistory:
 
     def advice(self, main_window: int, today: date) -> tuple[Advice, str]:
         """（這次的療程與卡號, 病歷號）。病歷號只用來在寫入前再核對一次，不可以寫進紀錄檔。"""
-        with self._lock:
-            reading = self._kept[0] if self._kept else None
+        with self._lock:                        # 電腦剛從睡眠醒來時，`look` 可能還沒清掉過期的
+            fresh = self._kept and time.monotonic() - self._kept[1] <= self.KEEP
+            reading = self._kept[0] if self._kept and fresh else None
         if reading is None:
             return Advice(0, "", NOT_SEEN), ""
         chart = self.chart_on(main_window)
