@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from cmuh_common.desk_pet import life, model, nature, play_rules, play_tricks, play_view, profile, quirks, tricks
+from cmuh_common.desk_pet import life, model, nature, play_lines, play_rules, play_tricks, play_view, profile, quirks, tricks
 from test_pet_games_2026_12_28 import DAY, clock, ctl, pet, run  # noqa: F401 — 同一套準備
 
 ALL = dict.fromkeys(tricks.TRICKS, 9)
@@ -204,6 +204,28 @@ def test_a_clean_show_gets_every_star(ctl, clock):  # noqa: F811
         run(ctl, clock, 1.9, DT)
     assert covered == 7 and g.total == tricks.FULL == 24 and ctl.state.life["play"]["show"] == 24
     assert run(ctl, clock, 5, DT, lambda: ctl.game is None) and play_rules.menu_name(ctl.state.life["play"], "show", v.pet) == "小表演（最多 24 顆星）"
+
+
+@pytest.mark.parametrize("frame", [.012, .06, .1])
+def test_the_end_of_a_show_counts_once_on_slow_and_fast_computers(ctl, clock, monkeypatch, frame):  # noqa: F811
+    v = ctl.views[1]
+    v.pet.tricks = {t: 9 for t in ("stand", "down", "wave")}
+    ctl.start_game(v, "show")
+    g = ctl.game
+    done, said = [], []
+    monkeypatch.setattr(g, "counted", lambda: done.append(1))
+    monkeypatch.setattr(g, "say", lambda text, secs: said.append(text))
+    _go(ctl, clock, g)
+    while g.round < len(g.rounds) - 1:
+        g._round()
+    g.at = len(g.cards) - 1
+    g._mark()
+    g.did, g.total = g.card.trick, 5
+    g.acted()
+    assert g.phase == "clap" and not done
+    run(ctl, clock, 1.2, frame)
+    best = g.total
+    assert done == [1] and ctl.state.life["play"]["show"] == best == 7 and said == [play_lines.BEST_SHOW.format(n=best)]
 
 
 def test_a_wrong_one_or_a_peek_costs_one_star_and_nothing_else(ctl, clock):  # noqa: F811

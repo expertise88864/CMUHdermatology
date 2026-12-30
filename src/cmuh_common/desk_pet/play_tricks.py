@@ -569,7 +569,7 @@ class Show(Led):
 
     def on_lead(self, dt: float) -> bool:
         if self.alone:
-            if self.t < .1 and not self.told:
+            if not self.told:
                 self.told = True
                 self.say(words.MYSELF, 1.6)
             self.show(self.v, SIT, "happy", 1, "front")
@@ -617,7 +617,8 @@ class Show(Led):
             card.hop = abs(math.sin(math.pi * (self.t * 2.2 + card.n * .25))) * 4 if self.t < 1.5 else 0.0
             card.draw()
         last = self.round == len(self.rounds) - 1
-        if self.t < .05:
+        if not self.told:                                   # 只做一次；不看時間，慢的電腦一格就超過
+            self.told = True
             self.fans()
             if last:
                 best, self.ctl.state.life["play"]["show"] = self.play["show"], max(self.play["show"], self.total)
