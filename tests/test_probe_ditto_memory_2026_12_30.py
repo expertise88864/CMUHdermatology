@@ -186,9 +186,10 @@ def test_output_has_no_names_visit_numbers_or_other_departments(monkeypatch, cap
 
 def test_probe_asks_for_read_access_only():
     source = Path(probe.__file__).read_text(encoding="utf-8")
-    for call in ("WriteProcessMemory(", "VirtualAllocEx(", "SendMessage", "PostMessage",
+    for call in ("WriteProcessMemory(", "VirtualAllocEx(", "PostMessage", "SendMessageW",
                  "keybd_event", "SendInput", "CreateRemoteThread"):
         assert call not in source
+    assert source.count("SendMessageTimeoutW(") == 1 and "hwnd, bm_getcheck, 0, 0" in source
 
 
 COURSE = [visit(d, c) for d, c in ((2, "2"), (6, "2"), (9, "2"), (12, "1"))]
@@ -211,3 +212,23 @@ def test_stray_dates_are_not_mistaken_for_records(monkeypatch):
     assert traces[0].dates == 4 and not probe.log_traces("", traces, 4)
     assert not probe.log_traces("", probe.find_traces([(0, b"")], COURSE), 4)
     assert "0012" not in "\n".join(probe._LINES)
+
+
+@pytest.mark.parametrize("text, chart", [
+    ("1150101 早上 103診 113號 –測試甲[20000011]男 40歲0月 (0750101) #C0900012", "20000011"),
+    ("1150101 早上 103診 113號 -測甲(20000011)女 8歲0月 (1070101) #C0900012", "20000011"),
+    ("1150101 早上 103診 113號 –測甲男 8歲 [] (1070101)", None),     # 沒有病歷號 ≠ 生日
+    ("曾於 103診 113號 就診 [20000011]", None),
+])
+def test_banner_gives_the_chart_number_never_the_birth_date(text, chart):
+    match = probe.BANNER_RE.match(text)
+    assert (match.group(1) if match else None) == chart
+
+
+def test_label_texts_are_found_under_the_form():
+    memory = FakeMemory(False)
+    delphi = probe.Delphi(memory, memory.grid(ROWS[:2]))
+    label_kind, form_kind = memory.kind("TLabel", 32), memory.kind("TFOpdditto1", 48)
+    label = memory.put(struct.pack("<8I", label_kind, 5, 0, memory.text("上次門診:1151224"), *[0] * 4))
+    form = memory.put(struct.pack("<12I", form_kind, 0, label, label, 7, *[0] * 7))
+    assert list(delphi.texts_under(form)) == [("TLabel", "上次門診:1151224")]

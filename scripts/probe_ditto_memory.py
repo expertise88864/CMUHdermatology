@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 r"""探測「醫師上次」清單的文字能不能直接從 HIS 記憶體讀出來(不截圖、不辨識)。
 
-只讀:只要求「讀取」權限(PROCESS_VM_READ),不送按鍵、不點按鈕、不送視窗訊息、不寫入
-HIS 記憶體。單一檔案、只用標準函式庫,可以單獨複製到診間電腦執行。
+只讀:只要求「讀取」權限(PROCESS_VM_READ),不送按鍵、不點按鈕、不寫入 HIS 記憶體。唯一會
+送的視窗訊息是詢問核取方塊有沒有打勾(BM_GETCHECK),不會改變它。單一檔案、只用標準函式庫,可以單獨複製到診間電腦執行。
 
 用法:
   1. HIS 開好照光病人,DITTO → 醫師上次,讓清單開著
@@ -47,6 +47,12 @@ SNAPSHOT_LIMIT = 900 << 20
 VISIT_RE = re.compile(r"^(\d{2,3})(\d{2})(\d{2})-(\d)-")
 CLASS_NAME_RE = re.compile(rb"^[A-Za-z_][A-Za-z0-9_]{1,62}$")
 HEADERS = {"dept": "就診科別", "card": "卡號", "course": "療", "visit": "時段診號"}
+# 橫幅:「1150101 早上 103診 113號 –姓名[病歷號]…」;號之後第一組括號才是病歷號,生日在後面
+BANNER_RE = re.compile(r"^\s*1\d{6}\D.*?\d\s*診\s*\d+\s*號[^\[\]()]*[\[(](\d{5,12})[\])]")
+LAST_VISIT_RE = re.compile(r"上次門診\s*[::]\s*(1\d{6})")
+# 只有這些固定字樣可以寫進結果
+CAPTIONS = {"相同醫師", "相同科別", "不含療程", "6個月", "1年", "2年", "全部",
+            "處理", "取消", "預覽", "補印檢驗"}
 SESSIONS = {"1": "上午", "2": "下午", "3": "晚上"}
 _LINES: list[str] = []
 
@@ -246,7 +252,7 @@ class Delphi:
         size_at = self.pointer(obj) + self.layout.name_offset + self.ptr
         raw = self.memory.read(size_at, 4)
         size = struct.unpack("<I", raw)[0] if raw else 0
-        return self.pointers(obj, size // self.ptr) if 0 < size <= 0x4000 else ()
+        return self.pointers(obj, size // self.ptr) if 0 < size <= 0x40000 else ()
 
     def children(self, obj: int, wanted: str) -> list[int]:
         return [p for p in dict.fromkeys(self.fields(obj)) if self.class_name(p) == wanted]
@@ -275,6 +281,22 @@ class Delphi:
         if data is None or data[-width:] != b"\0" * width:
             raise ValueError("字串沒有正常結尾")
         return data[:-width].decode("utf-16-le" if width == 2 else "cp950", "replace")
+
+    def texts_under(self, form: int) -> Iterator[tuple[str, str]]:
+        """視窗物件底下各元件存的文字:(元件類別, 文字)。TLabel 沒有視窗代碼,只能這樣讀。"""
+        for child in dict.fromkeys(self.fields(form)):
+            name = self.class_name(child)
+            if not name:
+                continue
+            for value in dict.fromkeys(self.fields(child)):
+                if value < 0x10000:
+                    continue
+                try:
+                    text = self.text(value)
+                except ValueError:
+                    continue
+                if text:
+                    yield name, text
 
     def sparse_items(self, sparse_list: int) -> Iterator[tuple[int, int]]:
         """TSparseList 的 (索引, 指標)。內部是兩層表;遮罩與位移要互相吻合才採用。"""
@@ -360,6 +382,9 @@ class Windows:
         self.long_ptr = getattr(user, "GetWindowLongPtrW", user.GetWindowLongW)
         self.long_ptr.argtypes = [wintypes.HWND, ctypes.c_int]
         self.long_ptr.restype = ctypes.c_ssize_t
+        user.SendMessageTimeoutW.argtypes = [
+            wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT,
+            wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
         kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel.OpenProcess.restype = wintypes.HANDLE
         kernel.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -381,6 +406,13 @@ class Windows:
         buffer = ctypes.create_unicode_buffer(400)
         self.user.InternalGetWindowText(hwnd, buffer, 400)
         return buffer.value
+
+    def checked(self, hwnd: int) -> str:
+        bm_getcheck, abort_if_hung, answer = 0x00F0, 0x0002, ctypes.c_size_t()
+        if not self.user.SendMessageTimeoutW(hwnd, bm_getcheck, 0, 0, abort_if_hung, 500,
+                                             ctypes.byref(answer)):
+            return "沒有回應"
+        return {0: "沒勾", 1: "有勾"}.get(answer.value, f"回應 {answer.value}")
 
     def pid_of(self, hwnd: int) -> int:
         pid = wintypes.DWORD()
@@ -443,18 +475,61 @@ class ProcessMemory:
             address = base + size
 
 
+def marked_objects(windows: Windows, memory: ProcessMemory, hwnd: int, pid: int,
+                   tid: int) -> Iterator[tuple[str, int]]:
+    """Delphi 在自己的視窗上掛的標記,值就是物件位址。"""
+    module = windows.long_ptr(hwnd, -6) & 0xFFFFFFFF
+    for kind, name in (("Delphi", f"Delphi{pid:08X}"),
+                       ("ControlOfs", f"ControlOfs{module:08X}{tid:08X}")):
+        address = (windows.user.GetPropW(hwnd, name) or 0) & ((1 << (8 * memory.ptr)) - 1)
+        if address:
+            yield kind, address
+
+
+def inspect_form(windows: Windows, memory: ProcessMemory, delphi: Delphi, title: str,
+                 hwnd: int, last: Optional[date]) -> str:
+    """列出能不能核對病人、清單有沒有被過濾。回病歷號(只用來比對,不輸出)。"""
+    pid = wintypes.DWORD()
+    tid = windows.user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    started = time.perf_counter()
+    form = next((a for _, a in marked_objects(windows, memory, hwnd, pid.value, tid)
+                 if delphi.class_name(a)), 0)
+    texts = list(delphi.texts_under(form)) if form else []
+    windowed = [(windows.class_of(h), windows.text_of(h), h) for h in windows.find("", hwnd)]
+    log(f"[{title}] 元件文字 {len(texts)} 個、子視窗 {len(windowed)} 個,"
+        f"耗時 {(time.perf_counter() - started) * 1000:.0f} 毫秒")
+    charts = {}
+    for where, name, text in ([("元件", n, t) for n, t in texts]
+                              + [("子視窗", n, t) for n, t, _ in windowed]):
+        match = BANNER_RE.match(text)
+        if match:
+            charts[f"{where} {name}"] = match.group(1)
+        seen = LAST_VISIT_RE.search(text)
+        if seen and last:
+            same = seen.group(1) == f"{last.year - 1911}{last:%m%d}"
+            log(f"  上次門診({where} {name}):與清單最新一筆{'相同' if same else '不同'}")
+    log("  病人橫幅:" + ("、".join(charts) or "找不到")
+        + ("(內容不一致)" if len(set(charts.values())) > 1 else ""))
+    if last:
+        for name, text, h in windowed:
+            caption = re.sub(r"\s", "", text)
+            if caption in CAPTIONS:
+                log(f"  子視窗 {name}「{caption}」:{windows.checked(h)}")
+        for name, text in texts:
+            caption = re.sub(r"\s", "", text)
+            if caption in CAPTIONS:
+                log(f"  元件 {name}「{caption}」")
+    return next(iter(charts.values()), "") if len(set(charts.values())) == 1 else ""
+
+
 def locate_grid(windows: Windows, memory: ProcessMemory, hwnd: int, pid: int,
                 tid: int, search: bool = True) -> tuple[Optional[Delphi], str]:
     """視窗代碼 → 格線物件。先查 Delphi 掛在視窗上的標記,沒有再搜尋記憶體。"""
-    module = windows.long_ptr(hwnd, -6) & 0xFFFFFFFF
-    marks = (f"Delphi{pid:08X}", f"ControlOfs{module:08X}{tid:08X}")
-    for mark in marks:
-        address = (windows.user.GetPropW(hwnd, mark) or 0) & ((1 << (8 * memory.ptr)) - 1)
-        if address:
-            try:
-                return Delphi(memory, address), "視窗標記 " + re.sub("[0-9A-F]{8,}", "", mark)
-            except ValueError:
-                pass
+    for mark, address in marked_objects(windows, memory, hwnd, pid, tid):
+        try:
+            return Delphi(memory, address), "視窗標記 " + mark
+        except ValueError:
+            pass
     if not search:
         return None, ""
     kind, deadline = ("<I" if memory.ptr == 4 else "<Q"), time.monotonic() + SEARCH_SECONDS
@@ -545,6 +620,15 @@ def probe_window(windows: Windows, window: int, today: date) -> bool:
             log(f"耗時 {(time.perf_counter() - started) * 1000:.0f} 毫秒")
             if cells:
                 success = report(cells, today) or success
+                log("")
+                visits, _ = parse_visits(cells)
+                newest = max((v.day for v in visits), default=today)
+                mine = inspect_form(windows, memory, delphi, "醫師上次", window, newest)
+                for main_window in windows.find(MAIN_CLASS):
+                    if windows.pid_of(main_window) == pid.value and windows.user.IsWindowVisible(main_window):
+                        other = inspect_form(windows, memory, delphi, "主畫面", main_window, None)
+                        log("病人比對:" + ("無法比對" if not mine or not other else
+                                         "同一位" if mine == other else "★不是同一位★"))
             else:
                 log("結果:格線裡找不到標準的文字結構")
             if not success:
@@ -577,15 +661,6 @@ def read_visits(windows: Windows, window: int) -> list[Visit]:
     finally:
         memory.close()
     return []
-
-
-def chart_mark(windows: Windows, window: int) -> str:
-    """視窗上方橫幅裡的病歷號,只用來比對兩個視窗是不是同一位,不輸出。"""
-    for hwnd in windows.find("", window):
-        match = re.search(r"診\s*\d+\s*號.{0,25}?[\[(](\d{5,12})[\])]", windows.text_of(hwnd))
-        if match:
-            return match.group(1)
-    return ""
 
 
 def list_state(windows: Windows, pid: int, known: list[Visit]) -> str:
@@ -637,20 +712,16 @@ def probe_without_opening(windows: Windows) -> int:
 
         print("\n>>> 現在請打開「醫師上次」,停在清單上不要關。")
         visits: list[Visit] = []
-        opened = 0
         until = time.monotonic() + WAIT_SECONDS
         while not visits and time.monotonic() < until:
             time.sleep(0.3)
             for window in windows.find(DITTO_CLASS):
                 if windows.pid_of(window) == pid and windows.user.IsWindowVisible(window):
-                    visits, opened = read_visits(windows, window), window
+                    visits = read_visits(windows, window)
         if not visits:
             log("結果:等了 3 分鐘沒有讀到清單,停止")
             return 1
-        charts = chart_mark(windows, mains[0]), chart_mark(windows, opened)
-        log(f"2. 清單打開:讀到 {len(visits)} 筆;病人比對:"
-            + ("看不到病歷號" if not all(charts) else
-               "兩個視窗是同一位" if charts[0] == charts[1] else "★兩個視窗不是同一位★"))
+        log(f"2. 清單打開:讀到 {len(visits)} 筆")
         # 同一天看兩次會重複算,每個日期只留一筆
         wanted = list({v.day: v for v in visits if v.card and v.course in "123"}.values())[:12]
         if len(wanted) < 3:
