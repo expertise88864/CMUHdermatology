@@ -570,23 +570,22 @@ class SettingsTabMixin:
             auto_close_ms=20_000 if report.ok else None,
             action=("復原", lambda: self._undo_settings_restore(report, before, after)) if report.backups and report.restored else None)
 
-    def _undo_settings_restore(self, report, before=None, after=None):
+    def _undo_settings_restore(self, report, before: doctor_lists.Lists | None = None, after: doctor_lists.Lists | None = None) -> None:
         """把剛才還原預設換掉的設定放回來。`before`、`after`：還原前後「目前是哪一科、其他科的名單」。"""
         if _settings_recovery_incomplete() is not None:         # 同上：上次的存檔還沒撤銷乾淨，先不要再寫
             self._show_notice("沒有復原", "上次的設定還沒整理好。請重新啟動主程式，再到 settings 資料夾找 .before-reset 的備份。",
                               level="warn", auto_close_ms=None)
             return
         failures = []
-        now = getattr(self, "_doctor_lists", None)
-        moved = before != after and "doctors" in {key for key, _name in report.restored}
-        if moved and now[:2] != after[:2]:                      # 還原後又換過科：名單和科別要一起放回去，缺一個就會對不上
+        back = before if before != after and "doctors" in {key for key, _name in report.restored} else None
+        if back and after and self._doctor_lists[:2] != after[:2]:                      # 還原後又換過科：名單和科別要一起放回去，缺一個就會對不上
             report = replace(report, backups=[one for one in report.backups if one[0] != "doctors"])
-            failures, moved = [("doctors", "還原之後又改過，所以沒有動")], False
+            failures, back = [("doctors", "還原之後又改過，所以沒有動")], None
         failures += _undo_settings_defaults(report, conf_path=get_conf_path)
-        if moved and "doctors" not in {key for key, _why in failures}:
-            self._doctor_lists = now._replace(department=before.department, others=dict(before.others))     # 「我是哪一位」留現在的
-            self._department = self.shown_department = before.department
-            self._other_lists = dict(before.others)
+        if back and "doctors" not in {key for key, _why in failures}:
+            self._doctor_lists = self._doctor_lists._replace(department=back.department, others=dict(back.others))     # 「我是哪一位」留現在的
+            self._department = self.shown_department = back.department
+            self._other_lists = dict(back.others)
             try:
                 _atomic_write_json_multi([doctor_lists.write(self._doctor_lists)])
             except Exception as error:
