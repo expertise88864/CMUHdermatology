@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
-from . import birthmarks, catalog, festivals, furniture, guests, nest, play_rules, sprites
+from . import birthmarks, catalog, festivals, friends, furniture, guests, nest, play_rules, sprites
 
 KEEP = 240                                                  # 最多留幾張；第一張「見面」一直都在
 DAYS = (30, 100, 200)                                       # 一起生活幾天留一張；之後每滿一年
@@ -92,11 +92,17 @@ def keep(state: Any, today: date, events: Iterable[Any], dress: Callable[[Any, A
             continue
         if event.kind == "evolve":
             done = "孵出來了" if event.value == "1" else f"長成{catalog.STAGES[int(event.value)].name}了"
-            added |= snap(f"grow:{pet.id}:{event.value}", f"{pet.name}{done}", [pet])
+            near = [everyone[n] for n in pet.kin if n in everyone] if event.value == "1" else []      # 顧牠的也一起拍
+            added |= snap(f"grow:{pet.id}:{event.value}", f"{pet.name}{done}", [pet, *near])
         elif event.kind == "adult":
             added |= snap(f"grow:{pet.id}:{catalog.ADULT}", f"{pet.name}長成{catalog.VARIETY_BY_ID[event.value].name}", [pet])
         elif event.kind == "egg":
             added |= _add(state, _photo(f"egg:{pet.id}", day, f"{pet.name}第一次生蛋", [_pose(pet, dress(state, pet, today)), [0, event.value, {}]], wall))
+        elif event.kind == "pals":
+            other, _, how = event.value.partition(":")
+            if (mate := everyone.get(int(other))) is not None:
+                kind = friends.KIND[friends.between(state, pet, mate)["kind"]].name
+                added |= snap(f"pals:{friends.key(pet, mate)}:{how}", f"{pet.name}和{mate.name}變成{'老朋友' if how == 'old' else kind}", [pet, mate])
         elif event.kind == "bond":
             added |= snap(f"bond:{pet.id}:{event.value}", f"{pet.name}{_BOND.get(int(event.value), '更親近了')}", [pet])
     feast, now = festivals.holiday_info(today)
@@ -272,6 +278,10 @@ def _draw(kind: str, feast: str, who: tuple, wall: str, how: tuple = ()) -> Any:
         put(mite(1), wide * .82, -2)
     elif len(who) == 1:
         put(mite(0), wide / 2, 1)
+    elif kind == "grow":                                    # 剛孵出來的在前面，顧牠的在後面
+        for n, at in enumerate((.76, .24)[:len(who) - 1], 1):
+            put(mite(n, at > .5), wide * at, 7)
+        put(mite(0), wide * (.36 if len(who) == 2 else .5), -2)
     elif how:                                               # 隨手拍：姿勢比較寬，拍的那一隻站前面
         for n, (at, up) in enumerate(((.8, 7), (.2, 8))[:len(who) - 1], 1):
             put(mite(n, at > .5), wide * at, up)
@@ -281,9 +291,9 @@ def _draw(kind: str, feast: str, who: tuple, wall: str, how: tuple = ()) -> Any:
             put(mite(2), wide * .5, 11)
         put(mite(0, True), wide * .32, 1)
         put(mite(1), wide * .69, -2)
-    extra = {"grow": ("spark", 6, 9), "bond": ("heart", 7, 8), "visit": ("note", 6, 9)}.get(kind)
+    extra = {"grow": ("spark", 6, 9), "bond": ("heart", 7, 8), "visit": ("note", 6, 9), "pals": ("heart", 7, 8)}.get(kind)
     if kind == "grow" and who[0][0] == 1:
-        put(nest.small(_SHELL), wide * .2, -2)
+        put(nest.small(_SHELL), wide * (.2 if len(who) < 2 else .14), -2)
         put(nest.small(_SHELL), wide * .82, 0)
     elif extra:
         mark = nest.small(catalog.PARTICLES[extra[0]])

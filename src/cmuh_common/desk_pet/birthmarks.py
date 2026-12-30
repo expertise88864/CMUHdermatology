@@ -17,27 +17,32 @@ BODIES = ("尾巴尖", "襪子", "背上一塊", "腰帶", "白肚子", "三個�
 EYES = (("深棕色", "#2b1d17"), ("綠色", "#2f6b3a"), ("藍色", "#2c5aa0"), ("紫色", "#6b3f94"), ("琥珀色", "#a35a12"))
 SHADES = ("", "淺一點", "深一點", "暖一點")
 _INK, _PALE = "@", "$"                                      # 記號的顏色：和底色對比的、比較淡的
-_ROWS = (FACES, BODIES, EYES, SHADES)
+ROWS = (FACES, BODIES, EYES, SHADES)
 
 
 def pick(pet_id: int, laid_on: str) -> str:
     """同一隻永遠是同一種；以前養的也照這個決定。"""
     n = zlib.crc32(f"mark|{laid_on}|{pet_id}".encode())
     out = ""
-    for row in _ROWS:
+    for row in ROWS:
         n, at = divmod(n, len(row))
         out += str(at)
     return out
 
 
 def valid(mark: object) -> bool:
-    return isinstance(mark, str) and len(mark) == len(_ROWS) and mark.isascii() and mark.isdigit() and all(int(c) < len(row) for c, row in zip(mark, _ROWS, strict=True))
+    return isinstance(mark, str) and len(mark) == len(ROWS) and mark.isascii() and mark.isdigit() and all(int(c) < len(row) for c, row in zip(mark, ROWS, strict=True))
 
 
 def words(mark: str, variety: str) -> str:
     """寫在牠那一頁的：「額頭上一個圓點、襪子、綠色的眼睛」。"""
+    return "、".join(features(mark, variety))
+
+
+def features(mark: str, variety: str) -> list[str]:
+    """看得到的記號，一樣一樣分開。"""
     face, body, eye, _shade = _parts(mark, variety)
-    return "、".join(text for text in (FACES[face], BODIES[body] if body >= 0 else "", f"{EYES[eye][0]}的眼睛") if text)
+    return [FACES[face], *([BODIES[body]] if body >= 0 else []), f"{EYES[eye][0]}的眼睛"]
 
 
 @lru_cache(maxsize=1024)
