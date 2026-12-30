@@ -364,7 +364,8 @@ def test_the_letters_of_a_page_are_looked_up_once_and_only_while_it_is_shown(tk_
     app = SimpleNamespace(root=tk_root, _letters_kept=set(), _letters=SimpleNamespace(keep=lambda name, _page: kept.append(name)))
     app.notebook = SimpleNamespace(tabs=lambda: ())
     waits = []
-    monkeypatch.setattr(tk_root, "after", lambda _ms, call: waits.append(call))
+    # 前面的測試可能還有計時器（寵物）在同一個視窗上跑：只數這一段自己的
+    monkeypatch.setattr(tk_root, "after", lambda _ms, call=None, *_: waits.append(call) if getattr(call, "__module__", "") == shell.__name__ else "after#0")
     ShellMixin._remember_letters(app, "小工具", page, True)
     assert looked == [page]                                          # 剛建好：先看一次範本
     waits.pop()()
