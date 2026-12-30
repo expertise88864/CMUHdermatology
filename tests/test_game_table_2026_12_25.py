@@ -65,7 +65,7 @@ def test_a_button_lights_up_and_a_disabled_one_does_nothing(play):
     game_table.button(w, 10, 50, 80, 30, "關", None)
     assert len(w.hits) == count + 1
     tag = w.hover._marks[(10, 10, 90, 40)][1]
-    assert w.cv.itemcget(tag, "state") == "hidden"
+    assert not w.cv.find_withtag(tag)                           # 第一次指到才畫
     w.hover._moved(mouse(w, 50, 25))
     assert w.cv.itemcget(tag, "state") == "normal"
     w.hover._moved(mouse(w, 50, 65))

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import Any, NamedTuple
 
-from . import game_feats
+from . import game_feats, glyph_warmup
 from .game_records import ENDINGS, GENERIC_FILE
 from .game_saves import FILE as SAVES_FILE
 
@@ -52,17 +52,40 @@ GAMES: dict[str, Game] = {
 DAILY = ("dinner", "xiangqi", "sudoku", "nonogram", "minesweeper")
 
 
+GLYPHS = "cache_game_glyphs.json"        # 開過的遊戲用到哪些字，合成一份，不分遊戲
+_GLYPHS_MS = 1500                       # 打開後等畫面都出來再看用了哪些字
+_SPARE_MS = 10 * 60_000                 # 收起來這麼久，先把圖放掉；再打開時重畫
+
+
 class Launcher:
     """`changed`：遊戲收起或關掉時呼叫，讓休閒頁更新「繼續上次」和戰績。"""
 
     def __init__(self, parent: Any, changed: Callable[[], None] = lambda: None) -> None:
         self._parent, self._changed = parent, changed
         self._windows: dict[str, Any] = {}
+        self._spare: dict[str, str] = {}                # 收起來的遊戲 → 等著放掉圖的計時
+        self._letters: glyph_warmup.Letters | None = None
+
+    def get_ready(self) -> None:
+        """休閒頁打開時叫一次：在背景請 Windows 先畫好上次遊戲用到的字，點遊戲時少等 0.2～0.4 秒。"""
+        from .paths import get_conf_path
+        if self._letters is None:
+            self._letters = glyph_warmup.Letters(get_conf_path(GLYPHS))
+            glyph_warmup.start(self._letters, "", False, rest=.002)
+
+    def _learn(self, window: Any) -> None:
+        if self._letters is None or not window.exists():
+            return
+        try:
+            self._letters.keep("games", glyph_warmup.together(self._letters.pages.get("games", {}), glyph_warmup.seen(window.win)))
+        except Exception:  # noqa: BLE001 — 只是為了下次快一點
+            logging.debug("[休閒模式] 沒記到用了哪些字", exc_info=True)
 
     def open(self, game_id: str, slot: str = "", daily: bool = False) -> None:
         """`slot`：接著下這一格的進度；`daily`：今天的每日一題。都沒給就是上次停的地方。"""
         window = self._windows.get(game_id)
         if window is not None and window.exists():
+            self._wake(game_id, window)
             window.present()
         else:
             window = self._build(game_id)
@@ -84,14 +107,57 @@ class Launcher:
             elif hasattr(window, "bookmarks"):
                 window.bookmarks = get_conf_path(SAVES_FILE)
             game_feats.watch(window)
-            window.win.bind("<Unmap>", lambda e, top=window.win: self._closed(e, top), add="+")
+            window.win.bind("<Unmap>", lambda e, top=window.win: self._closed(e, top, game_id), add="+")
+            window.win.bind("<Map>", lambda e, top=window.win: self._wake(game_id, window) if e.widget is top else None, add="+")
+            window.win.bind("<Destroy>", lambda e, top=window.win: self._gone(e, top, game_id), add="+")
             self._windows[game_id] = window
+            self._parent.after(_GLYPHS_MS, lambda: self._learn(window))
             return window
         except Exception:  # noqa: BLE001 — 遊戲開不起來不能影響主程式
             logging.warning("[休閒模式] %s 開不起來（不影響其他功能）", game.name, exc_info=True)
             self._windows.pop(game_id, None)
             return None
 
-    def _closed(self, event: Any, top: Any) -> None:
+    def _closed(self, event: Any, top: Any, game_id: str) -> None:
         if event.widget is top:
             self._parent.after_idle(self._changed)
+            if game_id not in self._spare and game_id in self._windows:
+                self._spare[game_id] = self._parent.after(_SPARE_MS, lambda: self._let_go(game_id))
+
+    # ── 不用的圖不佔記憶體 ──
+    def _gone(self, event: Any, top: Any, game_id: str) -> None:
+        """視窗關掉了：不留著它。"""
+        if event.widget is not top:
+            return
+        self._cancel_spare(game_id)
+        if (window := self._windows.get(game_id)) is not None and window.win is top:
+            self._windows = {name: other for name, other in self._windows.items() if name != game_id}      # 換新的：可能有人正在一個一個看
+            self._forget_shared()
+
+    def _cancel_spare(self, game_id: str) -> None:
+        if job := self._spare.pop(game_id, ""):
+            try:
+                self._parent.after_cancel(job)
+            except Exception:  # noqa: BLE001 — 主程式正在關
+                logging.debug("[休閒模式] 計時已經不在了", exc_info=True)
+
+    def _let_go(self, game_id: str) -> None:
+        self._spare.pop(game_id, None)
+        window = self._windows.get(game_id)
+        if window is None or not window.exists() or window.win.winfo_ismapped():
+            return
+        try:
+            window.let_go()
+        except Exception:  # noqa: BLE001 — 放不掉就照舊留著
+            logging.warning("[休閒模式] %s 的圖放不掉", GAMES[game_id].name, exc_info=True)
+        self._forget_shared()
+
+    def _forget_shared(self) -> None:
+        """大家共用的圖：還有遊戲開在畫面上就先留著。"""
+        from . import cardart
+        if not any(window.exists() and window.win.winfo_ismapped() for window in self._windows.values()):
+            cardart._cache.clear()
+
+    def _wake(self, game_id: str, window: Any) -> None:
+        self._cancel_spare(game_id)
+        window.wake()

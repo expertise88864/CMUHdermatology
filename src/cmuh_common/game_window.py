@@ -255,7 +255,7 @@ class ScaledGameWindow(Resumable):
         self.hits = []
         self.hover.clear()
         cw, ch = cv.winfo_width(), cv.winfo_height()
-        if not cv.winfo_ismapped() or cw < 2 or ch < 2:
+        if cw < 2 or ch < 2:                        # 還沒排過版才用預設；收著時也照視窗現在的大小，叫回來才不會縮在角落
             cw, ch = int(self.W * self.kd), int(self.H * self.kd)
         self.s = min(cw / self.W, ch / self.H)
         self.ox, self.oy = (cw - self.W * self.s) / 2, (ch - self.H * self.s) / 2

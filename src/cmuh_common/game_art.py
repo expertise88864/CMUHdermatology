@@ -35,11 +35,13 @@ def _fine(w: int, h: int) -> int:
     return _SS if w * h < 40_000 else 2
 
 
-def _plate(w: int, h: int, top: str, bottom: str, edge: str, radius: float, lift: float, glow: bool = False) -> tuple[Any, int, int]:
-    """圓角、上亮下暗、有陰影的一塊；回傳 (大圖, 透明邊, 放大倍數)。`radius`、`lift` 是像素。"""
+def _plate(w: int, h: int, top: str, bottom: str, edge: str, radius: float, lift: float, glow: bool = False, like: int = 0) -> tuple[Any, int, int]:
+    """圓角、上亮下暗、有陰影的一塊；回傳 (大圖, 透明邊, 放大倍數)。`radius`、`lift` 是像素。
+
+    `like`：之後要拉寬成這麼寬，透明邊和倍數照那個寬度算。"""
     from PIL import Image, ImageDraw, ImageFilter
-    k = _fine(w, h)
-    pad = cardart.pad(w) * k
+    k = _fine(like or w, h)
+    pad = cardart.pad(like or w) * k
     big = Image.new("RGBA", (w * k + 2 * pad, h * k + 2 * pad))
     box = pad, pad, pad + w * k - 1, pad + h * k - 1
     r = radius * k
@@ -61,18 +63,44 @@ def _plate(w: int, h: int, top: str, bottom: str, edge: str, radius: float, lift
     return big, pad, k
 
 
+_ENDS = 96                      # 圓角加陰影一邊不到 40 像素
+
+
 def panel(w: int, h: int, top: str = "#fbf5e6", bottom: str = "#f1e6cd", edge: str = "#c9b48a") -> Any:
-    """一張紙：計分表、筆記、說明的底。"""
+    """一張紙：計分表、筆記、說明的底。寬的只畫兩端，中間每一直行都一樣，照著重複。"""
     def make() -> Any:
-        big, _pad, k = _plate(w, h, top, bottom, edge, 9, 4)
-        return _small(big, k)
+        short = min(w, _ENDS)
+        big, _pad, k = _plate(short, h, top, bottom, edge, 9, 4, like=w)
+        ends = _small(big, k)
+        if short == w:
+            return ends
+        from PIL import Image
+        half, extra = ends.width // 2, w - short
+        out = Image.new("RGBA", (ends.width + extra, ends.height))
+        out.paste(ends.crop((0, 0, half, ends.height)), (0, 0))
+        out.paste(ends.crop((half, 0, half + 1, ends.height)).resize((extra, ends.height), Image.Resampling.NEAREST), (half, 0))
+        out.paste(ends.crop((half, 0, ends.width, ends.height)), (half + extra, 0))
+        return out
     return _cached("panel", make, w, h, top, bottom, edge)
 
 
-def draw_panel(win: Any, x: float, y: float, w: float, h: float, *colours: str) -> None:
+def draw_panel(win: Any, x: float, y: float, w: float, h: float, *colours: str, tag: str = "") -> None:
     wpx, hpx = cardart.px(win, w), cardart.px(win, h)
-    if not cardart.draw_image(win, x, y, panel(wpx, hpx, *colours), wpx):
-        win.cv.create_rectangle(x, y, x + w, y + h, fill=colours[0] if colours else "#f6eeda", outline=colours[2] if colours else "#c9b48a")
+    if not cardart.draw_image(win, x, y, panel(wpx, hpx, *colours), wpx, tag):
+        win.cv.create_rectangle(x, y, x + w, y + h, fill=colours[0] if colours else "#f6eeda", outline=colours[2] if colours else "#c9b48a", tags=tag)
+
+
+def draw_over(win: Any, tag: str, w: float, h: float, *colours: str, name: str) -> None:
+    """在 `draw_panel` 畫好的 `tag` 上面蓋一塊一樣大、別的顏色的，叫 `name`。整個畫面已經放大到定位以後用。"""
+    cv, at = win.cv, win.cv.coords(tag)
+    if len(at) == 2:
+        photo = cardart._photos(win).get(panel(cardart.px(win, w), cardart.px(win, h), *colours))
+        if photo is not None:
+            cv.create_image(*at, image=photo, anchor="nw", tags=name)
+    elif at:
+        cv.create_rectangle(*at, fill=colours[0], outline=colours[2], tags=name)
+    if cv.find_withtag(name):
+        cv.tag_raise(name, tag)
 
 
 def button(win: Any, x: float, y: float, w: float, h: float, text: str, size: float, on: bool = True) -> None:

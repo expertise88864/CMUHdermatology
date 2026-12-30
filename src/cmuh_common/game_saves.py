@@ -320,6 +320,25 @@ class Resumable:
                 self._saved_slot, self._saved_text = slot, text
 
     # ── 收起、叫回 ──
+    _asleep = False
+
+    def let_go(self) -> None:
+        """收起來很久了：畫布和圖先放掉，盤面都在 `game` 裡，叫回來時整個重畫。"""
+        canvas, hover = getattr(self, "cv", None), getattr(self, "hover", None)
+        if canvas is None or hover is None or not hasattr(self, "render") or not hasattr(self, "_card_photos"):
+            return
+        self._asleep = True
+        self.hits = []
+        hover.clear()
+        canvas.delete("all")
+        self._card_photos = self._felt = None
+
+    def wake(self) -> None:
+        """叫回來之前先畫好，才不會看到一片空白。"""
+        if self._asleep:
+            self._asleep = False
+            self.render()       # type: ignore[attr-defined]  # 能睡的視窗才有（見 let_go）
+
     def hide(self) -> None:
         """馬上收起來（Esc）；休閒模式再按一次同一個遊戲就回來。"""
         self.win.withdraw()
