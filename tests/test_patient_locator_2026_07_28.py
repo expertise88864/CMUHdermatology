@@ -19,6 +19,8 @@ import re
 import sys
 from datetime import datetime, timedelta
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common import patient_locator as pl  # noqa: E402
@@ -57,6 +59,52 @@ def test_birthday_is_not_mistaken_for_chart_no():
     """橫幅裡有兩組括號數字:(20000011)=病歷號、(0750101)=生日。
     必須取【診號之後緊接的第一組】,取錯就等於把生日當成病歷號寄出去。"""
     assert pl.parse_banner(REAL)["chart_no"] == "20000011"
+
+
+# ─── 2026-12-30:HIS V.1151217.01 病歷號改成方括號(以下全是匿名範例)──────────
+@pytest.mark.parametrize("dash", ["-", "－", "—", "–", ""])
+@pytest.mark.parametrize("name", ["測甲", "測試甲", "TEST PATIENT A"])
+@pytest.mark.parametrize("seq", ["5", "105"])
+@pytest.mark.parametrize("age, birthday", [("38歲0月", "0771220"), ("8歲0月", "1071220"), ("0歲3月", "1150920")])
+@pytest.mark.parametrize("left, right", ["[]", "()"])
+def test_both_bracket_styles_give_the_chart_number(dash, name, seq, age, birthday, left, right):
+    """姓名、診號、年齡的長短都不可以影響取到哪一組括號:原本正是長度剛好 20 字以內
+    時,才會跨過方括號把生日當成病歷號。"""
+    loc = pl.parse_banner(f"1151230 晚上 101診 {seq}號 {dash}{name}{left}20000011{right}男 {age} ({birthday}) #C0900012")
+    assert loc == {"date_roc": "1151230", "session": "晚上", "room": "101",
+                   "seq": seq, "chart_no": "20000011", "visit_no": "C0900012"}
+
+
+@pytest.mark.parametrize("who", [
+    "測甲男 8歲0月 (1071220)",            # 沒有病歷號
+    "測甲 男 38歲0月 (0771220)",
+    "測甲[]男 38歲0月 (0771220)",         # 括號是空的
+    "測甲()男 38歲0月 (0771220)",
+    "測甲[2000A011]男 38歲0月 (0771220)",  # 病歷號的樣子變了
+    "測甲【20000011】男 38歲0月 (0771220)",  # 又換一種括號
+    "測甲男 (0771220)",                   # 沒有年齡
+    "測甲 (0771220)",                     # 性別、年齡都沒有
+    "測甲男 8歲0月 [1071220]",            # 生日也換成方括號
+    "(0771220)",
+])
+@pytest.mark.parametrize("dash", ["-", "–"])
+def test_birthday_is_never_the_chart_no_when_the_chart_no_is_missing(who, dash):
+    """★寧可缺,不可錯★ 認不出病歷號時就不回傳,絕不拿後面的生日頂替。"""
+    loc = pl.parse_banner(f"1151230 晚上 101診 5號 {dash}{who} #C0900012")
+    assert loc == {"date_roc": "1151230", "session": "晚上", "room": "101",
+                   "seq": "5", "visit_no": "C0900012"}
+
+
+def test_new_banner_keeps_personal_data_out_of_mail_and_index(tmp_path):
+    banner = "1151230 晚上 101診 5號 –測甲[20000011]男 38歲0月 (0771220) #C0900012"
+    loc = pl.parse_banner(banner)
+    p = tmp_path / "idx.jsonl"
+    assert pl.append_index(str(p), ts="2026-12-30T19:00:00", action="a", detail="",
+                           locator=loc, now=datetime(2026, 12, 30, 19, 0, 0))
+    for blob in (pl.format_for_alert(loc), p.read_text(encoding="utf-8")):
+        assert "20000011" in blob
+        for leak in ("測甲", "0771220", "男", "38歲"):
+            assert leak in banner and leak not in blob, f"外流了:{leak}"
 
 
 def test_allowed_fields_is_the_mechanical_guard():
