@@ -251,7 +251,7 @@ _COMMA, _COMMAS = rule(r"[,，]"), rule(r"[,，、]")
 
 # ── 以前有 ──
 #: 只得一次的病（感染、藥疹、開掉的癌症）：寫「以前」「2019 年」的不是現在有的
-_ONCE = rule(r"B00\.0|B0[1-9](?!\.2)|B86|L0|A30|A46|A5[1-4]|L27|L5[01]|L42|C|D0|I21|I6[0-3]|A15|J1[0-8]|J2[01]|K2[5-7]|I26|I82|K63\.5|N17|N20|N39\.0|G45|O24\.4|I46|G0[0-4]|A49|M80|M48\.5|N87|U07|K3[5-7]|B1[5-9]|C4A|O0|O2[01]|O36\.4|O6|O7|T14\.91|N75|R87|@[abcdefgklmn]")
+_ONCE = rule(r"B00\.0|B0[1-9](?!\.2)|B86|L0|A30|A46|A5[1-4]|L27|L5[01]|L42|C|D0|I21|I6[0-3]|A15|J1[0-8]|J2[01]|K2[5-7]|I26|I82|K63\.5|N17|N20|N39\.0|G45|O24\.4|I46|G0[0-4]|A49|M80|M48\.5|N87|U07|K3[5-7]|B1[5-9]|C4A|O0|O1[1-5]|O2[01]|O36\.4|O4[0-5]|O6|O7|T14\.91|N75|R87|@[abcdefgklmn]")
 _MANY = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|several|many|some|[一二兩三四五六七八九十幾數多]+)"
 _BEFORE = rule(rf"(?:\b(?:history of|h/o|hx of|previous(?:ly)?|(?<!since )last (?:year|month)|past|old|post|prior|remote|{_MANY}\s*(?:years?|yrs?)\s*ago)\b|曾|去年|上個月(?!開始|起)|以前|之前|[早前]年|年前|陳舊性?|舊的?|前一?胎|上一?胎|[前上]次)[^,，;；。]{{0,30}}$", re.I)
 _LAST_YEAR = rule(rf"\s*(?:\w+\s+)?(?:(?<!since )last (?:year|month|winter|summer)|{_MANY}\s*(?:years?|yrs?)\s*ago|in childhood|as a child)\b", re.I)

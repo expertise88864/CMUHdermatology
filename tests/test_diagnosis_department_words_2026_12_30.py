@@ -112,6 +112,7 @@ def test_one_alone_is_ticked_and_an_existing_code_counts(reader):
 
 def test_dementia_of_alzheimers_disease(reader):
     assert _read(reader, "Alzheimer's disease, mild dementia", ticked=EVERY)[0] == ["G30.9", "F02.A0"]
+    assert _read(reader, "Alzheimer's disease, dementia with agitation", ticked=EVERY)[0] == ["G30.9", "F02.811"]
 
 
 # ── 「全名（縮寫）」 ──
@@ -180,6 +181,13 @@ def test_the_same_letters_mean_something_else_here(reader, plan, wrong):
 def test_what_happened_in_an_earlier_pregnancy_is_listed_not_ticked(reader, plan, code):
     ticked, listed, *_rest = _read(reader, plan, ticked=EVERY)
     assert code not in ticked and code in listed
+
+
+@pytest.mark.parametrize(("plan", "now"), [
+    ("前胎子癇前症，本次妊娠糖尿病", ["O24.419"]), ("history of preeclampsia, gestational diabetes", ["O24.419"]), ("h/o preeclampsia, chronic HTN", ["I10"]), ("前一胎自然產，本次妊娠糖尿病", ["O24.419"]),
+    ("前胎正常，這次濕疹", ["L30.9"]), ("前胎產後大出血、濕疹", ["L30.9"]), ("preeclampsia in previous pregnancy, eczema", ["L30.9"])])
+def test_an_earlier_pregnancy_leaves_the_present_diagnosis_alone(reader, plan, now):
+    assert _read(reader, plan, ticked=EVERY)[0] == now
 
 
 @pytest.mark.parametrize("plan", ["MDA5 DM with RP-ILD", "anti-MDA5 DM and ILD", "MDA5(+) DM, RP-ILD"])

@@ -94,8 +94,8 @@ def settle(found: Sequence[Finding], text: str, history: str, names: Mapping[str
         if whose == "M":                                            # C50.-1- 女性、C50.-2- 男性
             men = {one.code: f"{one.code[:5]}2{one.code[6:]}" for one in every if one.code[:3] == "C50" and one.code[5:6] == "1"}
             every = _changed(every, men, names)
-    if any(one.code[:3] == "G30" and not one.unsure and not one.spare for one in every):      # 阿茲海默症的失智：F02，不是「未明示的失智症」F03
-        every = _changed(every, {one.code: f"F02{one.code[3:]}" for one in every if one.code[:4] == "F03."}, names)
+    if any(one.code[:3] == "G30" and not one.unsure and not one.spare for one in every):      # 阿茲海默症的失智：F02，不是「未明示的失智症」F03；沒寫輕重時 F03 是 9、F02 是 8
+        every = _changed(every, {one.code: f"F02.{one.code[4].replace('9', '8')}{one.code[5:]}" for one in every if one.code[:4] == "F03."}, names)
     ready = [one.code for one in every if not one.unsure and not one.spare]
     if any(code[:3] == "N18" for code in ready) and not any(re.match(r"I1[0-3]", code) for code in (*ready, *have)):       # 病史寫「HTN with CKD」，這次寫「HTN, CKD stage 3b」
         every = [one._replace(spare=False) if one.code == "I12.9" and one.spare and not one.unsure else one for one in every]

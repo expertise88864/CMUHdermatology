@@ -86,9 +86,7 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"\b(?:back to|return to|come back to|visit|go to|RTC|return|come back)\s*(?:the\s+)?(?:ER|ED|OPD|clinic|hospital)?\s*(?:early|earlier|soon|immediately|at once)?\s*if\b[^\n.。;；]*", " ", 2),
     (r"[^\n.。;；，,]{2,50}\bif any\b[^\n.。;；]*", " ", 2), (r"(?:教導|衛教|指導)[^\n,，;；。、]{0,14}(?:處理|預防|注意事項|照護|照顧|辨識)", "衛教", 0),
     # 前一胎的事、前面寫過的事：不是這一次的
-    (r"前一?胎[^\n,，;；。]{0,6}(?:唐氏|畸形|染色體|先天|異常)[^\n,，;；。]{0,10}", "前一胎", 0), (r"前一?胎(?:是|有|曾|因)?(?![^\n,，;；。]{0,4}(?:剖腹|C/?S|妊娠糖|GDM))(?=[^\n,，;；。]{2,14})", "r/o ", 0),
-    (r"(?:(?<!未)曾(?:經|有)*|前次|上一?胎|\b(?:history of|hx of|h/o|previous|prior)\s+)(?=(?:重度|輕度|severe |mild )?(?:子癇|妊娠毒血|植入性胎盤|前置胎盤|胎盤早期剝離|羊水過|pre-?eclampsia|eclampsia|placenta|abruptio|oligohydramnios|polyhydramnios))", "r/o ", 2),
-    (r"[^\n,，;；。.]{3,40}\b(?:in|during|with) (?:the |her )?(?:previous|prior|last) pregnancy\b", "earlier pregnancy", 2),
+    (r"前一?胎[^\n,，;；。]{0,6}(?:唐氏|畸形|染色體|先天|異常)[^\n,，;；。]{0,10}", "前一胎", 0), (r"[^\n,，;；。.]{3,40}\b(?:in|during|with) (?:the |her )?(?:previous|prior|last) pregnancy\b", "前一胎", 2),
     (r"(?m)^(\s*(?:(?:\d+[.)]|Imp:|Dx:|A:)\s*)?)([^\n,，;；]{3,40}), (?:history of|hx of|by history)[ \t]*$", r"\1history of \2", 2),
     # 換一種寫法，意思一樣
     (r"次發性(?=[一-鿿])", "續發性", 0), (r"\blupus with nephritis\b", "lupus nephritis", 2), (r"\b((?:dc|lc)?SSc|systemic sclerosis|scleroderma) with (?:ILD|interstitial lung disease)\b", "systemic sclerosis with lung involvement", 2),
@@ -133,7 +131,7 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     # 皮肌炎寫成 PM/DM；「HTN/DM」「PM/DM/HTN」不算
     (r"(?<![/\w])(?:PM\s?/\s?DM|DM\s?/\s?PM)(?![/\w])", "dermatopolymyositis", 0),
 ))
-_WORTH = rule(r"子癇|妊娠毒血|胎盤|羊水|eclampsia|placenta|abruptio|hydramnios|回診|organ involvement|absent breast|jaundice|routine|hypnotic|GGO|ground|consciou|意識|MIBC|type\s?[12]|關節(?:疼|僵|積)|躁鬱症|大轉子|dermal burn|性發育|[Aa]ges|chondroitin|HF|等候|等待|候補|MN|SAT|irrigation|TB|基因|貧血針|補血針|BNC|IL-?\s?\d|FiO2|SpO2|SaO2|GN|CLE|PV|AVN|CTs|twin|雙胞胎|停經後|menopause|病史|if|教導|衛教|指導|前一?胎|pregnancy|, (?:history|hx|by history)|次發性|lupus|SSc|sclero|Sj|SS|with|糖尿病自律|AML|del\s?\(|infarct|梗塞|rejection|MR|症發作|精神病|bipolar|適應障礙|head and neck|C/S|(?:previous|prior|past|former|old)\s+d|診斷|contact dermatitis|druginduced|RF|sequela|lysis, |mitochondrial|粒線體|periodic fever|[αβΑΒ°‐‑–‧·]|[一-鿿]-[一-鿿]|MDA|polar|susp|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
+_WORTH = rule(r"回診|organ involvement|absent breast|jaundice|routine|hypnotic|GGO|ground|consciou|意識|MIBC|type\s?[12]|關節(?:疼|僵|積)|躁鬱症|大轉子|dermal burn|性發育|[Aa]ges|chondroitin|HF|等候|等待|候補|MN|SAT|irrigation|TB|基因|貧血針|補血針|BNC|IL-?\s?\d|FiO2|SpO2|SaO2|GN|CLE|PV|AVN|CTs|twin|雙胞胎|停經後|menopause|病史|if|教導|衛教|指導|前一?胎|pregnancy|, (?:history|hx|by history)|次發性|lupus|SSc|sclero|Sj|SS|with|糖尿病自律|AML|del\s?\(|infarct|梗塞|rejection|MR|症發作|精神病|bipolar|適應障礙|head and neck|C/S|(?:previous|prior|past|former|old)\s+d|診斷|contact dermatitis|druginduced|RF|sequela|lysis, |mitochondrial|粒線體|periodic fever|[αβΑΒ°‐‑–‧·]|[一-鿿]-[一-鿿]|MDA|polar|susp|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
 
 
 #: 索引式的倒裝寫法：「arthritis, psoriatic」。後面那個字自己不是病名才放進來（「acne, rosacea」是兩個病）
