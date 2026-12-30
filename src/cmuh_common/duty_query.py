@@ -73,6 +73,11 @@ def _get_thread_local_duty_session():
 # 慢就是壞掉 — 等 40 秒只會把首屏拖垮。
 _DUTY_HTTP_TIMEOUT = (3, 8)
 
+def _is_query_page(soup) -> bool:
+    """院方的查詢頁一定有這些欄位；維護公告或別的網頁沒有。"""
+    return any(str(tag.get("name", "")).startswith(("__VIEWSTATE", "Tb_")) for tag in soup.find_all("input"))
+
+
 def _perform_duty_query(session, roc_date_str):
     """forward01 值班查詢（GET 表單 + POST）。專用 session + 重試，避免與掛號搶鎖或單次逾時即失敗。"""
     import requests
@@ -90,6 +95,9 @@ def _perform_duty_query(session, roc_date_str):
                 response_get = session.get(duty_url, timeout=_DUTY_HTTP_TIMEOUT, verify=verify)
                 response_get.raise_for_status()
                 soup_get = BeautifulSoup(response_get.text, 'lxml')
+
+                if not _is_query_page(soup_get):
+                    raise requests.exceptions.RequestException("值班查詢網頁不是平常的樣子，可能在維護")
 
                 form_data = {}
                 for input_tag in soup_get.find_all('input'):
@@ -114,8 +122,11 @@ def _perform_duty_query(session, roc_date_str):
 
                 response_post = session.post(duty_url, data=form_data, timeout=_DUTY_HTTP_TIMEOUT, verify=verify)
                 response_post.raise_for_status()
+                answer = BeautifulSoup(response_post.text, 'lxml')
+                if not _is_query_page(answer) and not any(cell.get_text(strip=True) == roc_date_str for cell in answer.find_all("td")):
+                    raise requests.exceptions.RequestException("值班查詢沒有回查詢結果，可能在維護")      # 不能當成「查過了，沒有人」記一整天
                 _cache_set(cache_key, response_post.text)
-                return BeautifulSoup(response_post.text, 'lxml')
+                return answer
         except requests.exceptions.RequestException as e:
             last_exc = e
             logging.warning(f"DutyQuery ({roc_date_str}) attempt {attempt + 1}/3 failed: {e}")

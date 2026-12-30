@@ -26,7 +26,7 @@ from main_window.shuttle_map import RouteMap, Sign
 SOON, _NOW = 5, 3                                  # 剩幾分鐘時變黃、變紅
 _CALM = theme.Tone("#FFFFFF", "#234E75")            # 看板平常的樣子：和路線圖上選到的那條線同一個藍色
 _YELLOW, _RED = theme.Tone("#4A3000", "#FFDD7A"), theme.Tone("#FFFFFF", "#C2382C")
-_GONE = "#B4AFA9"                                   # 已經開走的班次
+_GONE = theme.FADED                                 # 已經開走的班次
 _DAYS = "一二三四五六日"
 _WIDEST = 1500                                      # 1920 的螢幕剛好滿版；更寬的螢幕放中間（使用者定案 2026-12-24）
 _HEAD, _ROW = 26, 31                                # 全部路線：標題列和每一列多高（夠高的時候）

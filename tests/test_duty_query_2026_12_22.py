@@ -43,7 +43,7 @@ class _Response:
 
 class _Session:
     def __init__(self, *rows, failures=0):
-        self.html = "<table>" + "".join(rows) + "</table>"
+        self.html = FORM + "<table>" + "".join(rows) + "</table>"
         self.failures, self.posts, self.gets = failures, [], 0
 
     def get(self, url, **_kw):

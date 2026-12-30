@@ -421,7 +421,7 @@ def test_old_numbers_are_faded_but_a_stopped_clinic_still_stands_out(tk_root):
     view = _draw(tk_root, (Row("甲", "101", "31人", "normal", old=True), Row("乙", "102", "60人(止掛)", "full", old=True),
                            Row("丙", "103", "22人", "normal")), 1600, 1400)
     ink = {view.itemcget(i, "text"): view.itemcget(i, "fill") for i in view.find_all() if view.type(i) == "text"}
-    assert (ink["31"], ink["60"], ink["22"]) == (ui_theme.FADED, ui_theme.STOPPED.ink, ui_theme.INK)
+    assert (ink["31"], ink["60"], ink["22"]) == (ui_theme.QUIET, ui_theme.STOPPED.ink, ui_theme.INK)
 
 
 def test_staying_open_all_day_does_not_pile_up_commands(tk_root):

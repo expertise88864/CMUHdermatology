@@ -38,6 +38,10 @@ class NotBooked(Exception):
     """確定沒有送出；訊息可以直接給使用者看。"""
 
 
+class Unreachable(NotBooked):
+    """連不上，或讀不到院方網頁：等一下再問，可能就可以了。"""
+
+
 class Unsure(Exception):
     """已經送出，但不知道有沒有掛到。"""
 
@@ -153,7 +157,7 @@ def find_slot(page: str, day: date, session: str, east: bool = False, doc_no: st
             if re.search(r"""name=["']?sResult\b""", tag) and wanted in tag
             and (_place_of(tag) == "東區") == east]
     if 'name="CrtIdno"' not in page:
-        raise NotBooked("院方掛號網頁現在打不開，或格式改了。請改用院方網頁。")
+        raise Unreachable("院方掛號網頁現在打不開，或格式改了。請改用院方網頁。")
     if not tags:
         raise NotBooked("院方網頁上沒有這一節，可能休診或還沒開放。")
     if len(tags) > 1:
@@ -236,7 +240,7 @@ def open_slot(doc_no: str, day: date, session: str, east: bool = False, get: Get
     try:
         page = get(page_address(doc_no))
     except _BROKEN:
-        raise NotBooked("連不上院方掛號網頁，請稍後再試。") from None
+        raise Unreachable("連不上院方掛號網頁，請稍後再試。") from None
     return find_slot(page, day, session, east, doc_no)
 
 

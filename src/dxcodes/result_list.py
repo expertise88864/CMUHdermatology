@@ -156,13 +156,13 @@ class ResultList(ttk.Frame):
             also = canvas.create_text(left, lower, text=line.known_as, anchor="w", font=get(13, True), fill=theme.INK)
             left = canvas.bbox(also)[2] + px(10)
         canvas.create_text(left, lower, text=self._short(line.english, get(13), right - left - px(8)), anchor="w",
-                           font=get(13), fill=theme.MUTED)
+                           font=get(13), fill=theme.QUIET)
         if line.name.startswith("@"):
             if arrow := self.fonts.icon(13):
                 canvas.create_text(width - px(24), (top + bottom) // 2, text="\ue76c", font=arrow, fill=theme.MUTED)
             return
         if not line.old:
-            canvas.create_text(right, (top + bottom) // 2, text="無對應", anchor="w", font=get(13), fill=theme.MUTED)
+            canvas.create_text(right, (top + bottom) // 2, text="無對應", anchor="w", font=get(13), fill=theme.QUIET)
         number = get(14, False, True)
         places = [(top + bottom) // 2] if len(line.old) == 1 else [upper, lower]
         for n, (y, (code, same)) in enumerate(zip(places, line.old, strict=False)):
@@ -175,7 +175,7 @@ class ResultList(ttk.Frame):
     def _code(self, line: Line, code: str, text: str, x: float, y: float, font: Any) -> None:
         done = self._copied == f"{line.name} {code}"
         item = self._canvas.create_text(x, y, text="已複製" if done else text, anchor="w", font=self.fonts.get(14, True) if done else font,
-                                        fill=theme.GOOD if done else theme.LINK)
+                                        fill=theme.DONE.ink if done else theme.LINK)
         self._zone(item, "copy", f"{line.name} {code}")
 
     def _zone(self, item: int, action: str, value: str) -> None:

@@ -361,8 +361,9 @@ class ScheduleApp:
     def _apply_sync_state(self, state: str, detail: str) -> None:
         texts = {
             "ok": ("已同步", theme.MUTED),
-            "offline": ("離線，變更只存在這台電腦", theme.NEAR.ink),
-            "diverged": ("同步衝突，需要人工處理", theme.STOPPED.ink),
+            "offline": ("連不上，變更只存在這台電腦", theme.NEAR.ink),
+            "behind": ("另一台也改過，下次存檔時合併", theme.NEAR.ink),
+            "diverged": ("兩台改了同一份班表，沒有合併", theme.STOPPED.ink),
             "error": ("同步設定異常", theme.STOPPED.ink),
         }
         text, color = texts.get(state, (state, theme.MUTED))
@@ -375,10 +376,11 @@ class ScheduleApp:
             try:
                 from tkinter import messagebox
                 messagebox.showwarning(
-                    "排班資料同步衝突",
-                    "本機與另一台電腦的排班各自有修改且自動合併失敗。\n\n"
-                    "請保留一台繼續編輯，另一台關閉程式後在 settings/roster 資料夾\n"
-                    "執行 git pull --rebase 並解決衝突；完成前該台的修改不會同步。")
+                    "兩台電腦改了同一份班表",
+                    "程式不知道該留哪一份，所以沒有合併，兩份都還在。\n\n"
+                    "這台現在的修改只存在這台，另一台看不到。\n\n"
+                    "請先只用一台排班，另一台不要再改，並通知開發者處理。\n\n"
+                    "（給開發者：在這台的 settings/roster 執行 git pull --rebase 並解決衝突。）")
             except Exception:
                 logging.debug("[roster.ui] 同步衝突提示失敗", exc_info=True)
 

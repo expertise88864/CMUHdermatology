@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import os
 import shutil
@@ -110,6 +111,7 @@ class SettingsGroup:
     filename: settings/ 底下的檔名。
     factory:  回傳一份全新的原廠預設(每次都要新物件,避免呼叫端改到共用 dict)。
     summarize:把預設值變成一行人話,給確認對話框用(讓使用者按下去之前看得到後果)。
+              只寫幾位、幾項,不寫姓名、信箱和 F8 文字(旁邊的人看得到螢幕)。
     """
     key: str
     label: str
@@ -121,34 +123,27 @@ class SettingsGroup:
 def _summarize_r_doctor(value: Any) -> str:
     if not isinstance(value, dict):
         return "(格式異常)"
-    return "、".join(f"{k}={(v or {}).get('name', '')}"
-                     for k, v in sorted(value.items()))
+    return f"{'、'.join(sorted(value))} 改回內建的姓名"
 
 
 def _summarize_doctors(value: Any) -> str:
     if not isinstance(value, list):
         return "(格式異常)"
-    names = [str(d.get("name", "")) for d in value if isinstance(d, dict)]
-    head = "、".join(names[:4])
-    return f"共 {len(names)} 位({head}{'…' if len(names) > 4 else ''})"
+    return f"改回內建的 {sum(isinstance(d, dict) for d in value)} 位"
 
 
 def _summarize_thresholds(value: Any) -> str:
     if not isinstance(value, dict):
         return "(格式異常)"
     rcpt = value.get("alert_email_recipients") or []
-    return ("止掛提醒的醫師清空、"
-            f"止掛提醒收件人={('、'.join(rcpt) if rcpt else '(空)')}、"
-            f"F8 文字={value.get('quick_text_f8', '')}、"
-            f"F4 選單 {len(value.get('order_menu') or [])} 項、"
-            f"字體縮放={value.get('ui_font_scale', 1.0)}")
+    return (f"止掛提醒的醫師清空，收件人改回內建的 {len(rcpt)} 位；"
+            f"F8 文字、F4 選單（{len(value.get('order_menu') or [])} 項）和字體大小改回內建的")
 
 
 def _summarize_auto_reboot(value: Any) -> str:
     if not isinstance(value, dict):
         return "(格式異常)"
-    return (f"自動重開機={'啟用' if value.get('enabled') else '關閉'}、"
-            f"時間={value.get('time', '')}")
+    return f"{'啟用' if value.get('enabled') else '關閉'}，時間 {value.get('time', '')}"
 
 
 def _default_r_doctor_settings() -> dict:
@@ -328,3 +323,27 @@ def restore_defaults(keys, *, conf_path: Callable[[str], str],
             logging.error("[settings] 還原預設失敗 group=%s", g.key, exc_info=True)
             report.failures.append((g.key, f"還原時發生例外({e})"))
     return report
+
+
+def undo_restore(report: RestoreReport, *, conf_path: Callable[[str], str]) -> list[tuple[str, str]]:
+    """把 `restore_defaults` 換掉的檔放回原樣，回傳沒放回去的（群組, 原因）。不拋例外。
+
+    還原之後又改過的不動：放回去會蓋掉剛才的修改。備份檔留著。
+    """
+    failures = []
+    for key, backup in report.backups:
+        if key not in {done for done, _name in report.restored}:
+            continue                    # 當時就沒有寫進預設值，檔案還是原來的
+        target = conf_path(group(key).filename)
+        try:
+            with open(target, encoding="utf-8") as now:
+                changed = json.load(now) != json.loads(json.dumps(default_for(key)))
+            if changed:
+                failures.append((key, "還原之後又改過，所以沒有動"))
+                continue
+            shutil.copy2(backup, f"{target}.undo")
+            os.replace(f"{target}.undo", target)
+        except (OSError, ValueError) as error:
+            logging.error("[settings] 復原失敗 group=%s", key, exc_info=True)
+            failures.append((key, f"檔案放不回去（{type(error).__name__}）"))
+    return failures

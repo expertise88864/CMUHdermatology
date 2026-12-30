@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import functools
+import re
 import tkinter as tk
 from collections.abc import Callable, Sequence
 from tkinter import ttk
@@ -180,6 +181,21 @@ def row(parent: ttk.Frame, title: str, note: str | tk.StringVar = "") -> ttk.Fra
     return side
 
 
+def broken_up(text: str, font: Any, width: float) -> str:
+    """放不下就換行。中文每個字都可以換，英文和數字不從中間斷；標點不放在一行的開頭，上引號不留在行尾。"""
+    rows = []
+    for line in text.split("\n"):
+        row = ""
+        for part in re.findall(r"[「（]*(?:[\x21-\x7e]+|[^\x21-\x7e\s])[，。、；：）」]*|\s", line):
+            if row and font.measure(row + part) > width:
+                rows.append(row.rstrip())
+                row = ""
+            if row or not part.isspace():
+                row += part
+        rows.append(row)
+    return "\n".join(rows)
+
+
 class ScrollArea(ttk.Frame):
     """放不下時可以捲動的內容區；內容放進 `body`，寬度不超過 `widest`，`centered` 時放在正中間。"""
 
@@ -231,9 +247,11 @@ class ScrollArea(ttk.Frame):
         self._canvas.configure(width=width, height=height, background=background)
 
     def follow_wheel(self, widget: tk.Misc | None = None) -> None:
-        """滑鼠停在內容上也能捲。自己會捲的元件（清單、多行文字）和下拉選單不動。"""
+        """滑鼠停在內容上也能捲。自己會捲的元件（清單、多行文字）不動。
+
+        下拉選單和數字欄也只捲這一頁：Tk 原本是滾一格就換掉裡面的值，捲頁面時會不小心改到設定。"""
         for child in (widget or self.body).winfo_children():
-            if child.winfo_class() not in ("Treeview", "Text", "Listbox", "TCombobox", "TSpinbox"):
+            if child.winfo_class() not in ("Treeview", "Text", "Listbox"):
                 child.bind("<MouseWheel>", self.wheel)
                 self.follow_wheel(child)
 

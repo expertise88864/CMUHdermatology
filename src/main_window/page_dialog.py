@@ -8,6 +8,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from cmuh_common import ui_theme as theme
+from cmuh_common.ui_layout import broken_up
 from cmuh_common.window_icon import apply_tk_window_icon
 
 
@@ -72,8 +73,8 @@ class PageDialog(tk.Toplevel):
         if self._subject:
             ttk.Label(page, text=self._subject, padding=0, font=self._fonts.get(15)).pack(anchor="w", pady=(px(8), 0))
         if note:
-            ttk.Label(page, text=note, style="Note.TLabel", padding=0, justify="left",
-                      wraplength=px(440)).pack(anchor="w", pady=(px(6), 0))
+            ttk.Label(page, text=broken_up(note, self._fonts.get(13), px(440)), style="Note.TLabel", padding=0, justify="left",
+                      wraplength=px(480)).pack(anchor="w", pady=(px(6), 0))
         body, buttons = ttk.Frame(page), ttk.Frame(page)
         body.pack(fill="both", expand=True)
         buttons.pack(anchor="e", pady=(px(18), 0))

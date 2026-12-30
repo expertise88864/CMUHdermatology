@@ -50,11 +50,13 @@ from cmuh_common.settings_defaults import (
     describe as _describe_settings_default,
     group as _settings_group,
     restore_defaults as _restore_settings_defaults,
+    undo_restore as _undo_settings_defaults,
 )
-from cmuh_common import doctor_directory, doctor_lists, his_orders
+from cmuh_common import doctor_directory, doctor_lists, his_orders, ui_theme as theme
 from cmuh_common.threshold_policy import ALERTS_KEY, alert_doctors, slot_key, slot_of, slot_words, validate_threshold_entry
 from main_window.alert_settings import AlertTable, MailList
 from main_window.order_menu import OrderList
+from main_window.page_dialog import PageDialog
 
 # _appt_dict_ext_branch / _calendar_branch_sort_rank: 抽到 cmuh_common.appt_utils
 def _doctor_code_sort_key(doc_no) -> tuple:
@@ -113,6 +115,7 @@ class SettingsTabMixin:
         ui_queue: Any
         val_out_of_hospital: Any
 
+        _shell_fonts: theme.Fonts
         _department: str
         _doctor_lists: doctor_lists.Lists
         _other_lists: dict[str, doctor_lists.Rows]
@@ -491,56 +494,31 @@ class SettingsTabMixin:
     # 擴充規約:群組清單來自 cmuh_common.settings_defaults.SETTINGS_GROUPS —— 之後新增
     # 設定檔只要在那邊加一個 SettingsGroup,這個對話框會自動長出那一項,不必改 UI。
     def open_restore_defaults_dialog(self):
-        win = tk.Toplevel(self.root)
-        win.title("還原預設設定")
-        win.transient(self.root)
-        win.grab_set()
-        frm = ttk.Frame(win, padding=14)
-        frm.pack(fill=tk.BOTH, expand=True)
-        ttk.Label(
-            frm,
-            text="勾選要還原成【原廠預設】的項目。還原前會自動把現有設定檔另存備份。",
-            wraplength=560, justify="left",
-            font=("Microsoft JhengHei UI", self.f_md, "bold")).pack(anchor="w")
-        ttk.Label(
-            frm,
-            text="⚠ 還原後畫面會立即套用預設值,並【直接寫入檔案】(不需再按「儲存」)。",
-            wraplength=560, justify="left", foreground="#B00020",
-            font=("Microsoft JhengHei UI", self.f_sm)).pack(anchor="w", pady=(2, 10))
+        """選要還原哪幾組。都不先勾：按錯「還原」時不會整份設定被換掉。"""
+        win = PageDialog(self.root, self._shell_fonts, "還原預設")
+        body, buttons = win._page("要把哪幾組設定改回內建的？", "會直接存檔，不用再按「儲存」。原本的設定會先另存一份，做完還可以按「復原」。")
+        px = self._shell_fonts.px
+        picked = {}
 
-        vars_by_key = {}
+        def count() -> None:
+            wanted = sum(var.get() for var in picked.values())
+            restore.configure(text=f"還原 {wanted} 組" if wanted else "還原", state="normal" if wanted else "disabled")
+
         for g in SETTINGS_GROUPS:
-            row = ttk.Frame(frm)
-            row.pack(fill=tk.X, pady=(0, 6))
-            var = tk.BooleanVar(value=True)
-            vars_by_key[g.key] = var
-            ttk.Checkbutton(row, text=g.label, variable=var).pack(anchor="w")
-            # 讓使用者按下去【之前】就看得到會變成什麼,而不是按完才發現
-            ttk.Label(row, text=f"    → {_describe_settings_default(g.key)}",
-                      wraplength=540, justify="left", foreground="#666",
-                      font=("Microsoft JhengHei UI", self.f_sm)).pack(anchor="w")
+            picked[g.key] = tk.BooleanVar(win, value=False)
+            ttk.Checkbutton(body, text=g.label, variable=picked[g.key], command=count).pack(anchor="w", pady=(px(14), 0))
+            ttk.Label(body, text=_describe_settings_default(g.key), style="Note.TLabel", padding=0, justify="left",
+                      wraplength=px(430)).pack(anchor="w", padx=(px(26), 0), pady=(px(2), 0))
 
-        btns = ttk.Frame(frm)
-        btns.pack(fill=tk.X, pady=(10, 0))
-
-        def _do():
-            keys = [k for k, v in vars_by_key.items() if v.get()]
-            if not keys:
-                messagebox.showinfo("沒有選擇項目", "請至少勾選一項再還原。", parent=win)
-                return
-            labels = "\n".join(f"  • {g.label}" for g in SETTINGS_GROUPS
-                               if g.key in keys)
-            if not messagebox.askyesno(
-                    "確認還原預設",
-                    f"將把下列設定還原成原廠預設:\n\n{labels}\n\n"
-                    "現有設定會先備份成 .before-reset-<時間> 檔案。確定要還原嗎?",
-                    parent=win):
-                return
+        def go() -> None:
+            keys = [key for key, var in picked.items() if var.get()]
             win.destroy()
             self._restore_settings_defaults(keys)
 
-        ttk.Button(btns, text="還原選定項目", style="Primary.TButton", command=_do).pack(side=tk.RIGHT)
-        ttk.Button(btns, text="取消", command=win.destroy).pack(side=tk.RIGHT, padx=(0, 8))
+        restore, _cancel = win._buttons(buttons, ("還原", go, "Primary.TButton"), ("取消", win.destroy, ""))
+        count()
+        win._appear(self.root)
+        win.grab_set()
 
     def _restore_settings_defaults(self, keys):
         """執行還原 → 重載記憶體 → 更新畫面。失敗只回報,不讓例外炸掉 UI。"""
@@ -580,22 +558,27 @@ class SettingsTabMixin:
                 "設定檔已還原成預設,但畫面重整失敗。請重新啟動主程式。",
                 parent=self.root)
             return
-        lines = []
-        if report.restored:
-            lines.append("已還原:\n" + "\n".join(
-                f"  • {_settings_group(k).label}" for k, _ in report.restored))
-        if report.backups:
-            lines.append(f"原設定已備份 {len(report.backups)} 個檔案"
-                         f"(settings 資料夾內的 .before-reset-* )。")
-        if report.failures:
-            lines.append("下列項目【沒有】還原:\n" + "\n".join(
-                f"  • {_settings_group(k).label}:{why}"
-                for k, why in report.failures))
+        lines = [f"「{_settings_group(k).label}」已改回內建的。" for k, _ in report.restored]
+        lines += [f"「{_settings_group(k).label}」沒有還原：{why}" for k, why in report.failures]
         self._show_notice(
             "已還原預設設定" if report.ok else "有些設定沒有還原",
-            "\n\n".join(lines) or "沒有任何項目被還原。",
+            "\n".join(lines),
             level="info" if report.ok else "warn",
-            auto_close_ms=None if not report.ok else 6000)
+            auto_close_ms=20_000 if report.ok else None,
+            action=("復原", lambda: self._undo_settings_restore(report)) if report.backups and report.restored else None)
+
+    def _undo_settings_restore(self, report):
+        """把剛才還原預設換掉的設定放回來。"""
+        if _settings_recovery_incomplete() is not None:         # 同上：上次的存檔還沒撤銷乾淨，先不要再寫
+            self._show_notice("沒有復原", "上次的設定還沒整理好。請重新啟動主程式，再到 settings 資料夾找 .before-reset 的備份。",
+                              level="warn", auto_close_ms=None)
+            return
+        failures = _undo_settings_defaults(report, conf_path=get_conf_path)
+        self._reload_settings_into_ui()
+        self._show_notice(
+            "有些設定沒有復原" if failures else "已復原原本的設定",
+            "\n".join(f"「{_settings_group(k).label}」{why}。" for k, why in failures),
+            level="warn" if failures else "info", auto_close_ms=None if failures else 4000)
 
     def _reload_settings_into_ui(self):
         """把磁碟上的設定重新讀進記憶體並刷新設定頁控件。

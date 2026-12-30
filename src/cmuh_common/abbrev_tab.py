@@ -45,6 +45,7 @@ class AbbrevTabMixin:
         root: tk.Tk
         ui_queue: Any
         bg_executor: Any
+        _abbrev_config_cache: Any
 
         def _install_hotkey_heartbeat(self) -> None: ...
         def _show_notice(self, *args, **kwargs) -> None: ...
@@ -296,18 +297,25 @@ class AbbrevTabMixin:
         except Exception:
             logging.debug("[abbrev] uninstall 失敗", exc_info=True)
 
-    def _abbrev_save_and_reload(self):
-        """把 self._abbrev_config_cache 寫回檔，再重新 install。"""
+    def _abbrev_save_and_reload(self, items=None) -> bool:
+        """把 self._abbrev_config_cache 寫回檔，再重新 install；`items` 是新的清單，沒給就不變。
+
+        沒存成時清單維持原樣並回 False：畫面上看到的一定是真的存好的。"""
         cfg = getattr(self, '_abbrev_config_cache', None)
         if cfg is None:
-            return
+            return False
+        before = cfg.items
+        if items is not None:
+            cfg.items = items
         try:
             save_abbrev_config(self._abbrev_settings_path(), cfg)
         except Exception:
             logging.exception("[abbrev] 存檔失敗")
-            messagebox.showerror("縮寫速寫", "設定存檔失敗，請看「設定」的「系統日誌」。")
-            return
+            cfg.items = before
+            messagebox.showerror("縮寫速寫", "沒有存好，縮寫維持原樣。\n設定檔可能正被別的程式使用，請等一下再試。")
+            return False
         self._install_abbrev_listeners()
+        return True
 
     def _abbrev_export_settings(self):
         """[新功能 2026-06-11] 匯出縮寫設定到使用者選的 json(換電腦搬設定用)。"""
@@ -368,11 +376,11 @@ class AbbrevTabMixin:
                 f"將以匯入檔的 {len(new_cfg.items)} 筆縮寫「完整取代」目前的 "
                 f"{cur_n} 筆。\n\n確定要匯入嗎？\n（建議先用「匯出設定」備份目前清單）"):
             return
-        if cur is not None:
-            cur.items = new_cfg.items
-        else:
+        if cur is None:
             self._abbrev_config_cache = new_cfg
-        self._abbrev_save_and_reload()
+        if not self._abbrev_save_and_reload(new_cfg.items):
+            self._abbrev_config_cache = cur
+            return
         self._abbrev_refresh_tree()
         self._show_notice(f"已匯入 {len(new_cfg.items)} 筆縮寫", f"取代了原本的 {cur_n} 筆。")
 
@@ -411,7 +419,9 @@ class AbbrevTabMixin:
         cfg.skip_when_ime_active = True
         cfg.preserve_trailing_space = True
         cfg.close_external_expander = True
-        self._abbrev_save_and_reload()
+        if not self._abbrev_save_and_reload():
+            cfg.enabled = not cfg.enabled
+            self.abbrev_enabled_var.set(cfg.enabled)
 
     def _abbrev_validate_input(self, abbrev_text, expansion_text, *, ignore_dup=None):
         """回傳 (abbrev_clean, error_msg)。error_msg=None 表示通過。"""
@@ -441,8 +451,8 @@ class AbbrevTabMixin:
             messagebox.showwarning("縮寫速寫", err)
             return
         cfg = self._abbrev_config_cache
-        cfg.items.append({"abbrev": abbrev_clean, "expansion": expansion})
-        self._abbrev_save_and_reload()
+        if not self._abbrev_save_and_reload([*cfg.items, {"abbrev": abbrev_clean, "expansion": expansion}]):
+            return                      # 打好的字留在欄位裡
         self._abbrev_refresh_tree()
         self.abbrev_new_abbrev_var.set("")
         self.abbrev_new_expansion_text.delete("1.0", "end")
@@ -465,9 +475,7 @@ class AbbrevTabMixin:
             return
         if not messagebox.askyesno("縮寫速寫", f"確定刪除 {len(to_delete)} 筆縮寫？"):
             return
-        cfg.items = [it for it in cfg.items
-                     if str(it.get('abbrev', '')).lower() not in to_delete]
-        self._abbrev_save_and_reload()
+        self._abbrev_save_and_reload([it for it in cfg.items if str(it.get('abbrev', '')).lower() not in to_delete])
         self._abbrev_refresh_tree()
 
     def _abbrev_edit_selected(self, event=None):
@@ -491,7 +499,7 @@ class AbbrevTabMixin:
         self._open_abbrev_editor(target)
 
     def _open_abbrev_editor(self, item_ref):
-        """彈出編輯視窗。item_ref 是 cfg.items 中的 dict（原地修改）。"""
+        """彈出編輯視窗。item_ref 是 cfg.items 中的 dict。"""
         dlg = tk.Toplevel(self.root)
         dlg.title("編輯縮寫")
         dlg.transient(self.root)
@@ -534,9 +542,10 @@ class AbbrevTabMixin:
             if err:
                 messagebox.showwarning("縮寫速寫", err, parent=dlg)
                 return
-            item_ref['abbrev'] = cleaned
-            item_ref['expansion'] = new_expansion
-            self._abbrev_save_and_reload()
+            changed = {**item_ref, 'abbrev': cleaned, 'expansion': new_expansion}
+            if not self._abbrev_save_and_reload(
+                    [changed if it is item_ref else it for it in self._abbrev_config_cache.items]):
+                return                  # 視窗留著，打好的字不會不見
             self._abbrev_refresh_tree()
             dlg.destroy()
 
@@ -554,9 +563,7 @@ class AbbrevTabMixin:
             "確定要把所有縮寫還原成內建預設？（你目前自訂的全部會被覆蓋）"
         ):
             return
-        cfg = self._abbrev_config_cache
-        cfg.items = [dict(it) for it in ABBREV_DEFAULT_ITEMS]
-        self._abbrev_save_and_reload()
+        self._abbrev_save_and_reload([dict(it) for it in ABBREV_DEFAULT_ITEMS])
         self._abbrev_refresh_tree()
 
     def _create_abbrev_tab(self, abbrev_tab):

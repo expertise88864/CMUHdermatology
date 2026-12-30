@@ -11,7 +11,7 @@
   `rebase --abort` 並回報 diverged 狀態，絕不自動 merge JSON、交人工。
 - **週期性 pull**：長駐時每 `pull_interval_sec` 秒背景 fetch + ff-only，抓另一台
   的變更；HEAD 有變即透過 `on_remote_change` 通知 UI 重繪。
-- 同步狀態透過 `on_sync_state(state, detail)` 回報（state ∈ ok/offline/diverged/
+- 同步狀態透過 `on_sync_state(state, detail)` 回報（state ∈ ok/offline/behind/diverged/
   error）。**callback 會在背景 thread 執行**，UI 端需自行 marshal 回主執行緒
   （並吞掉 mainloop 結束後的 TclError）。
 - 目錄非 git repo（使用者未設定 private repo）→ 自動退化為純 RosterStorage，
@@ -33,6 +33,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -330,6 +331,11 @@ class GitSyncStorage(RosterStorage):
             return None
         return (r.stdout or "").strip() if r.returncode == 0 else None
 
+    def _not_through(self, detail: str) -> None:
+        """沒有同步成功：是連不上，還是另一台也改過。"""
+        other = re.search(r"fast-forward|fetch first|diverg", detail, re.I)
+        self._set_state("behind" if other else "offline", detail)
+
     def _pull(self) -> None:
         with self._git_lock:
             try:
@@ -351,7 +357,7 @@ class GitSyncStorage(RosterStorage):
                     "合併）：%s", detail)
                 # 開檔 pull 失敗：保守回報 offline（真正的分歧由 push 路徑偵測並升級
                 # 為 diverged，避免啟動即彈嚇人的衝突視窗）。
-                self._set_state("offline", detail)
+                self._not_through(detail)
             else:
                 self._set_state("ok")
 
@@ -899,7 +905,7 @@ class GitSyncStorage(RosterStorage):
                 logging.warning(
                     "[roster.gitsync] push 未成功（可能離線/遠端較新需先 pull）：%s",
                     detail)
-                self._set_state("offline", detail)
+                self._not_through(detail)
                 return changed
             self._set_state("ok")
             return changed

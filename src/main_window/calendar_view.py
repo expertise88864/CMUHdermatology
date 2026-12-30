@@ -479,7 +479,7 @@ class CalendarView(tk.Canvas):
             note = note.replace("已額滿", "額滿")
         strong = kind not in ("off", "full")                     # 還掛得進去、正在看的才用粗體
         tag_size = max(11, size - 2)
-        value_ink = alarm or (theme.FADED if kind == "off" or row.old else theme.INK)
+        value_ink = alarm or (theme.QUIET if kind == "off" or row.old else theme.INK)      # 變成藍底時也要讀得清楚
         number_font = f.get(size + 1, kind != "off" and not row.old, True)
 
         def note_width(text: str) -> int:
@@ -488,6 +488,12 @@ class CalendarView(tk.Canvas):
         right = x + col
         note_x = right - (number_font.measure(number) + f.px(9 if label else 7) if number else 0)
         name_font, place_font = self._row_font(size, strong), f.get(size - 1, False, True)
+        base = middle + name_font.metrics("ascent") - name_font.metrics("linespace") / 2
+
+        def on_line(font: Any) -> float:
+            """數字和中文是兩種字型，中線對齊時底線會差 1 像素；這裡讓底線對齊。"""
+            return round(base - font.metrics("ascent") + font.metrics("linespace") / 2)
+
         place_x = x + max(name_font.measure("王王王"), name_font.measure(row.name)) + f.px(6)
         place, room = row.place, note_x - f.px(3) - place_x
         if place_font.measure(place) + note_width(note) > room:
@@ -505,15 +511,15 @@ class CalendarView(tk.Canvas):
             low = middle + name_font.metrics("linespace") // 2 - f.px(1)
             self.create_line(x, low, x + name_font.measure(row.name), low, width=max(1, f.px(1.5)), tags=tag,
                              fill=theme.INK if strong else theme.QUIET)
-        self._text(place_x, middle, place, size - 1, theme.FADED, number=True, tags=tag)
+        self._text(place_x, on_line(place_font), place, size - 1, theme.QUIET, number=True, tags=tag)
         if tight and label:
             self._tag(right, middle, number, tag_size, label, tag)
         elif number:
-            self.create_text(right, middle, text=number, anchor="e", fill=value_ink, font=number_font, tags=tag)
+            self.create_text(right, on_line(number_font), text=number, anchor="e", fill=value_ink, font=number_font, tags=tag)
         if note and label:
             self._tag(note_x, middle, note, tag_size, label, tag)
         elif note:
-            self._text(note_x, middle, note, size - 1, theme.TODAY if kind == "running" else alarm or theme.FADED, bold=kind == "near",
+            self._text(note_x, middle, note, size - 1, theme.TODAY if kind == "running" else alarm or theme.QUIET, bold=kind == "near",
                        anchor="e", tags=tag)
         self._people[row_tag] = row.doctor
 

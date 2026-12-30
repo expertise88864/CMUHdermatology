@@ -7,7 +7,8 @@ from datetime import date
 from typing import Any, NamedTuple
 
 from cmuh_common import ui_theme as theme
-from cmuh_common.roster.ui.common import LINE_CHIP, WARN_SEVERITY_FG, broken_up, date_words, plain_dates
+from cmuh_common.roster.ui.common import LINE_CHIP, WARN_SEVERITY_FG, date_words, plain_dates
+from cmuh_common.ui_layout import broken_up
 
 GROUPS = ("stop", "error", "warn", "info")
 _TITLES = {"stop": "一定要改，不改不能定案", "warn": "請看一下", "info": "只是告訴你"}

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.platform_win import set_no_activate, work_area
+from cmuh_common.ui_layout import broken_up
 
 #: 寬度與離螢幕邊緣的距離（96 dpi 的像素）
 WIDTH, EDGE, GAP = 360, 14, 8
@@ -74,8 +75,8 @@ class Notice:
         self.width, self.height = window.winfo_reqwidth(), window.winfo_reqheight()
 
     def _label(self, parent: tk.Misc, text: str, font: Any, ink: str, wrap: int) -> tk.Label:
-        return tk.Label(parent, text=text, font=font, background=theme.SURFACE, foreground=ink,
-                        justify="left", anchor="w", padx=0, pady=0, wraplength=self._stack.fonts.px(wrap))
+        return tk.Label(parent, text=broken_up(text, font, self._stack.fonts.px(wrap)), font=font, background=theme.SURFACE,
+                        foreground=ink, justify="left", anchor="w", padx=0, pady=0)
 
     def place(self, x: int, y: int) -> None:
         self.window.geometry(f"+{x}+{y}")

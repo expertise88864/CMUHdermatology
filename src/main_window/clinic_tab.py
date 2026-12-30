@@ -1020,9 +1020,6 @@ class ClinicTabMixin:
 
                 # 新鮮成功時間戳已在上方 packed_rows 預掃時設好(在排任何隱藏判斷之前,避免 race)。
                 data = self._refine_clinic_reg64_for_display(data, mode, now, tc_effective)
-                if not backoff_skip:                 # 舊的那一頁不能再記成「剛剛查到」
-                    self._update_reg64_public_cache(room_code, data)
-
                 current_session_avg_str = "-"
                 estimated_remain_str = "-"
 
@@ -1109,6 +1106,8 @@ class ClinicTabMixin:
                             data['completed'] = 0
                             data['waiting_set'] = set()
                             data['completed_set'] = set()
+                        if not backoff_skip:         # 舊的那一頁不能再記成「剛剛查到」；上一次門診留下的人數（上面剛清掉）不能記成今天的
+                            self._update_reg64_public_cache(room_code, data)
 
                         current_completed_set = data.get('completed_set', set())
                         current_waiting_set = data.get('waiting_set', set())

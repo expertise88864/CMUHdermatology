@@ -37,7 +37,7 @@ from cmuh_common.paths import (
     get_app_dir, get_logs_dir, get_settings_dir, get_conf_path, mutex_retry_sec,
     restart_handshake_active, restart_handshake_signal, restart_self,
 )
-from cmuh_common import glyph_warmup as _glyph_warmup
+from cmuh_common import glyph_warmup as _glyph_warmup, quiet_errors
 if __name__ == "__main__":
     from cmuh_common.platform_win import set_dpi_awareness as _set_dpi_first
     _set_dpi_first()                    # 一定要最先：碰過螢幕之後 Windows 就不准改，畫面會模糊
@@ -267,6 +267,7 @@ from main_window.calendar_grid import CalendarGridMixin
 from main_window.settings_page import SettingsPageMixin
 from main_window.settings_tab import SettingsTabMixin
 from main_window.shell import PREPARE_FIRST_MS, RETRY_STALE_MINUTES, ShellMixin
+from main_window import not_done
 from main_window.unfinished import unfinished
 from main_window.shuttle_page import ShuttlePage
 from main_window.window_memory import WindowMemoryMixin
@@ -773,7 +774,7 @@ def _ipv4_first_only_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0)
             results = _orig_getaddrinfo(host, port, _socket.AF_INET, type, proto, flags)
             return results[:IPV4_MAX_ADDRS]
     except Exception:
-        pass
+        quiet_errors.note("連線位址只用 IPv4")
     return _orig_getaddrinfo(host, port, family, type, proto, flags)
 
 
@@ -848,7 +849,7 @@ def _use_ipv4_in_urllib3() -> None:
         if hasattr(_u3_conn_mod, "create_connection"):
             _u3_conn_mod.create_connection = _ipv4_aware_create_connection
     except Exception:
-        pass
+        quiet_errors.note("套用 IPv4 連線")
 
 
 import atexit as _atexit_for_sessions
@@ -1081,7 +1082,7 @@ def _find_disposition_memo(main_hwnd: int, keywords: tuple = ("UVB",)) -> int:
                 found[0] = child
                 return False  # stop enumeration
         except Exception:
-            pass
+            quiet_errors.note("讀欄位類別")
         return True
 
     try:
@@ -2680,7 +2681,8 @@ def script_F8_quick_text():
     text = _load_f8_quick_text()
     if not text:
         logging.info("F8: quick_text 為空，跳過")
-        return
+        not_done.at("F8:空白")
+        return False
     # [2026-07-26 審查] 【不可】把 quick text 原文寫進 log:預設值就是身分證字號格式,
     # 使用者也可能設成病歷號等 PII,而 automation_ui.log 是 RotatingFileHandler
     # 持久保存並輪替備份的。只記長度。
@@ -2688,7 +2690,8 @@ def script_F8_quick_text():
     kb = getattr(hotkey_modules, 'keyboard', None)
     if kb is None:
         logging.warning("F8: keyboard 模組未就緒，跳過")
-        return
+        not_done.at("F8:鍵盤")
+        return False
     # [2026-07-26 審查] F8 是【對 HIS 欄位注入文字】的外部動作,卻是唯一沒進稽核帳本的
     # 熱鍵。帳本的用途正是「事後查得出程式對 HIS 做過什麼」——改版/欄位漂移把文字打到
     # 錯的地方時,沒有紀錄就查不出來。目標欄位是「當下焦點」,連 target 都無法事先確定,
@@ -2715,6 +2718,9 @@ def script_F8_quick_text():
             target=f"focus:{_focus_cls or '未知'}#{_focus_hwnd}",
             value=_EvObserved(len(text)), outcome=_LEDGER_FAILED,
             detail=_EvReason("write_exception"))
+        not_done.at("F8:輸入")
+        return False
+    return True
 
 
 # =============================================================================
@@ -3461,7 +3467,7 @@ def _f11_popup_watcher(label: str = "F11",
                         label, handled_count)
                     return handled_count
         except Exception:
-            pass
+            quiet_errors.note("F11 看最前面的視窗")
 
         # [v41] 偵測 unknown popup — 列舉所有 visible top-level windows([perf r5] 節流 ≥2s)
         _now = time.time()
@@ -3481,7 +3487,7 @@ def _f11_popup_watcher(label: str = "F11",
                 handled.pop(_k, None)
                 retry_counter.pop(_k, None)
         except Exception:
-            pass
+            quiet_errors.note("F11 清掉關掉的視窗")
 
         found_one = False
         for cls_name, title_kw, handler in _F11_POPUP_HANDLERS:
@@ -4103,7 +4109,7 @@ def _find_療程卡號_edit_hwnd(main_hwnd: int) -> int:
                     and 60 <= w <= 115):
                 edits.append((child, r.left, w))
         except Exception:
-            pass
+            quiet_errors.note("找輸入欄")
         return True
 
     ctypes.windll.user32.EnumChildWindows(main_hwnd, cb, 0)
@@ -4455,7 +4461,7 @@ def _find_page_control_by_tab_set(or_hwnd: int, expected_tabs: list) -> int:
             if cls_buf.value == "TPageControl":
                 page_controls.append(child)
         except Exception:
-            pass
+            quiet_errors.note("找分頁欄")
         return True
 
     ctypes.windll.user32.EnumChildWindows(or_hwnd, cb, 0)
@@ -4582,11 +4588,11 @@ def _get_tab_item_rect_cross_process(tab_hwnd: int, item_index: int):
                 try:
                     _kernel32.VirtualFreeEx(process, remote_addr, 0, MEM_RELEASE)
                 except Exception:
-                    pass
+                    quiet_errors.note("讀分頁位置：釋放記憶體")
             try:
                 _kernel32.CloseHandle(process)
             except Exception:
-                pass
+                quiet_errors.note("讀分頁位置：關閉代碼")
     except Exception:
         logging.debug("_get_tab_item_rect_cross_process 例外", exc_info=True)
         return None
@@ -4667,11 +4673,11 @@ def _send_wm_notify_tcn_selchange(tabctrl_hwnd: int) -> bool:
                 try:
                     _kernel32.VirtualFreeEx(process, remote_addr, 0, MEM_RELEASE)
                 except Exception:
-                    pass
+                    quiet_errors.note("切換分頁：釋放記憶體")
             try:
                 _kernel32.CloseHandle(process)
             except Exception:
-                pass
+                quiet_errors.note("切換分頁：關閉代碼")
     except Exception:
         logging.debug("_send_wm_notify_tcn_selchange 例外", exc_info=True)
         return False
@@ -5086,6 +5092,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
 
     Round 2+ 還要做：popup 內 所患疾病/手術原因/片語/麻醉 + 開立電子 + 確認"""
     # Step 1: 找主程式 → 觸發 其他→同意書
+    not_done.at("開啟")
     main_hwnd = _find_hospital_main_window()
     if not main_hwnd:
         logging.warning("[%s] 找不到主程式視窗", label)
@@ -5115,6 +5122,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     logging.info("[%s] 已觸發 其他→同意書 (id=%s, Post)", label, menu_id)
 
     # Step 2: 等 TOrMain 視窗出現
+    not_done.at("等視窗")
     # [穩定性] 25s timeout + 失敗 retry 1 次。實測 2026-05-19 11:47 醫院後端慢
     # (reg52.cgi 500 error 同期間) 導致 8s 不夠 → TOrMain 沒開出來。25s 給
     # server slow 時段充裕時間。retry 一次防偶發 message lost。
@@ -5149,6 +5157,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     _sleep_interruptible(0.3)  # 等視窗 paint 完成
 
     # Step 3: 切到「手術及治療」tab
+    not_done.at("選項目")
     tab_ok, target_sheet = _switch_tab_by_text(or_hwnd, "手術及治療")
     if not tab_ok:
         logging.warning("[%s] 找不到/切換 手術及治療 tab 失敗", label)
@@ -5185,6 +5194,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
             logging.warning("[%s] 找不到 開立電子 按鈕", label)
             return False
     logging.info("[%s] 已點 開立電子，等 popup 跳出", label)
+    not_done.at("等填寫")
 
     # Step 6 (Round 2): 等 popup (Tfm_agree) 出現
     # popup 可能要等 hospital app 從 server load 病歷資料、塞 TEdit、render UI，
@@ -5271,6 +5281,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     check_stop()
 
     # Step 7 (Round 2): 清空 2 個 edit + 勾 局麻
+    not_done.at("填寫")
     # [H2 2026-07-09] round2 失敗(TEdit/局麻 radio 找不到 → 欄位沒清成/局麻沒勾)【不可】照樣
     # 進 Round 4 自動送出電子同意書 —— 否則會送出一份沒清空既往內容/沒勾局麻的錯誤文書。中止交人工。
     if not _f9_f10_round2_popup_actions(popup, label=label):
@@ -5291,6 +5302,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     check_stop()
     time.sleep(0.1)
     # [H2] round4 若連 開立電子 都沒點成(找不到按鈕)→ 回報未完成,不假裝成功。
+    not_done.at("送出")
     if not _f9_f10_round4_submit_and_confirm(popup, label=label):
         logging.warning("[%s] Round 4 未完整完成(開立電子/確認框未如預期)", label)
         return False
@@ -6374,7 +6386,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             from cmuh_common.uvb_dose import load_and_apply_uvb_rules
             load_and_apply_uvb_rules()
         except Exception:
-            pass
+            quiet_errors.note("載入照光劑量規則")
         try:
             _ufs = float(self.threshold_settings.get("ui_font_scale", 1.0))
         except (TypeError, ValueError):
@@ -6542,7 +6554,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             self._save_floating_clinic_settings()
             self._close_floating_clinic()
         except Exception:
-            pass
+            quiet_errors.note("結束前存浮動視窗設定")
         # 桌面寵物:存檔並關掉寵物視窗(fail-open)
         try:
             _pet = getattr(self, "desk_pet", None)
@@ -6603,7 +6615,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     try:
                         adapter.poolmanager.clear()
                     except Exception:
-                        pass
+                        quiet_errors.note("結束前關閉連線")
             except Exception as e:
                 logging.warning(f"Failed to clear requests session pool ({_attr}): {e}")
 
@@ -7319,7 +7331,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             if self._normalize_widget_mode(self.clinic_widget_mode.get()) != "off":
                 self.root.after(800, self._apply_clinic_widget_mode)
         except Exception:
-            pass
+            quiet_errors.note("開啟門診動態浮動視窗")
         _step("先建好較慢的分頁", lambda: self.root.after(PREPARE_FIRST_MS, self._prepare_pages))
         # 桌面寵物:上次有勾「寵物模式」才叫出來(延後,讓主視窗先完成啟動)
         try:
@@ -7327,7 +7339,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             if _pet is not None and _pet.enabled:
                 self.root.after(1500, self._apply_desk_pet)
         except Exception:
-            pass
+            quiet_errors.note("叫出桌面寵物")
 
 
     def _launch_scheduler_program(self):
@@ -8157,8 +8169,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 if not notices_hidden.wait(1.0):
                     logging.info("[hotkey] %s 等不到提示收起，照常開始", hotkey_name)
                     check_stop()
+                not_done.at("")
                 result = func()
                 if result is False:
+                    if said := not_done.words(hotkey_name):       # F8–F10；其他熱鍵自己會提示
+                        self._show_notice(*said, level="warn", auto_close_ms=15_000)
                     logging.warning("Subsystem from %s returned incomplete status", hotkey_name)
                     put_ui_message(self.ui_queue, UiStatusMessage(text=f'狀態: {hotkey_name} - 操作未完成，請檢查畫面'))
                 else:
@@ -8168,6 +8183,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 put_ui_message(self.ui_queue, UiStatusMessage(text=f'狀態: {hotkey_name} - 已由F12手動終止'))
             except Exception:
                 logging.exception(f"Error in '{hotkey_name}'")
+                if said := not_done.words(hotkey_name):
+                    self._show_notice(*said, level="warn", auto_close_ms=15_000)
                 put_ui_message(self.ui_queue, UiStatusMessage(text=f'狀態: {hotkey_name} - 發生未預期錯誤'))
             finally:
                 _his_correlation.cid = ""     # [P2-05] 收尾清關聯 ID(新緒本就乾淨,防禦性)

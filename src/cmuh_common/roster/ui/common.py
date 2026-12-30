@@ -181,18 +181,6 @@ def plain_dates(text: str) -> str:
     return re.sub(r"\d{4}-(\d\d)-(\d\d)", lambda found: f"{int(found[1])}/{int(found[2])}", text)
 
 
-def broken_up(text: str, font: Any, width: float) -> str:
-    """放不下就換行。中文每個字都可以換，英文和數字不從中間斷；標點不放在一行的開頭。"""
-    rows, row = [], ""
-    for part in re.findall(r"[\x21-\x7e]+[，。、；：）」]*|\s|[^\x21-\x7e\s][，。、；：）」]*", text):
-        if row and font.measure(row + part) > width:
-            rows.append(row.rstrip())
-            row = ""
-        if row or not part.isspace():
-            row += part
-    return "\n".join([*rows, row])
-
-
 class SideColumn(ttk.Frame):
     """月曆右邊的警告與統計。
 

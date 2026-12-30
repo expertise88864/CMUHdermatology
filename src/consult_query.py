@@ -64,6 +64,7 @@ import time  # noqa: E402
 import traceback  # noqa: E402
 import tkinter as tk  # noqa: E402
 from dataclasses import dataclass  # noqa: E402
+from cmuh_common import quiet_errors  # noqa: E402
 from cmuh_common.consult_result import (  # noqa: E402
     ConsultQueryStatus, capture_consult_query,
 )
@@ -949,7 +950,7 @@ def _pid_session(pid: int):
         if ctypes.windll.kernel32.ProcessIdToSessionId(int(pid), ctypes.byref(sid)):
             return sid.value
     except Exception:
-        pass
+        quiet_errors.note("查視窗屬於哪個登入工作階段")
     return None
 
 
@@ -970,7 +971,7 @@ def find_windows(class_name: str | None = None, title_prefix: str | None = None,
                 return True
             result.append(hwnd)
         except Exception:
-            pass
+            quiet_errors.note("找視窗")
         return True
 
     win32gui.EnumWindows(cb, None)
@@ -1005,13 +1006,13 @@ def enum_children(parent_hwnd: int) -> list:
                 win32gui.GetWindowRect(hwnd),
             ))
         except Exception:
-            pass
+            quiet_errors.note("讀子視窗")
         return True
 
     try:
         win32gui.EnumChildWindows(parent_hwnd, cb, None)
     except Exception:
-        pass
+        quiet_errors.note("列出子視窗")
     return out
 
 
@@ -1038,7 +1039,7 @@ def force_foreground(hwnd: int) -> bool:
         if win32gui.IsIconic(hwnd):
             win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
     except Exception:
-        pass
+        quiet_errors.note("還原視窗")
     fg = win32gui.GetForegroundWindow()
     cur_tid = ctypes.windll.kernel32.GetCurrentThreadId()
     fg_tid = win32process.GetWindowThreadProcessId(fg)[0] if fg else 0
@@ -1050,24 +1051,24 @@ def force_foreground(hwnd: int) -> bool:
                 ctypes.windll.user32.AttachThreadInput(cur_tid, tid, True)
                 attached.append(tid)
             except Exception:
-                pass
+                quiet_errors.note("切換視窗：連接輸入")
     try:
         win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
         win32gui.BringWindowToTop(hwnd)
         try:
             win32gui.SetForegroundWindow(hwnd)
         except Exception:
-            pass
+            quiet_errors.note("切換視窗：移到最前面")
         try:
             win32gui.SetActiveWindow(hwnd)
         except Exception:
-            pass
+            quiet_errors.note("切換視窗：設為使用中")
     finally:
         for tid in attached:
             try:
                 ctypes.windll.user32.AttachThreadInput(cur_tid, tid, False)
             except Exception:
-                pass
+                quiet_errors.note("切換視窗：解除輸入連接")
     time.sleep(0.5)
     ok = win32gui.GetForegroundWindow() == hwnd
     if not ok:
@@ -1082,7 +1083,7 @@ def hide_window(hwnd: int) -> None:
     try:
         win32gui.ShowWindow(hwnd, win32con.SW_HIDE)
     except Exception:
-        pass
+        quiet_errors.note("隱藏視窗")
 
 
 def show_offscreen(hwnd: int) -> None:
@@ -1171,7 +1172,7 @@ def type_via_focus(edit_hwnd: int, top_hwnd: int, text: str) -> bool:
             ctypes.windll.user32.AttachThreadInput(cur, tgt, True)
             attached = True
         except Exception:
-            pass
+            quiet_errors.note("輸入文字：連接輸入")
     try:
         # (1) 模擬點擊欄位 → 讓 Delphi 自己把焦點搶過去（不動真實滑鼠）
         try:
@@ -1194,7 +1195,7 @@ def type_via_focus(edit_hwnd: int, top_hwnd: int, text: str) -> bool:
                 win32gui.BringWindowToTop(top_hwnd)
                 win32gui.SetForegroundWindow(top_hwnd)
             except Exception:
-                pass
+                quiet_errors.note("輸入文字：視窗移到前面")
             try:
                 win32gui.SetFocus(edit_hwnd)
             except Exception:
@@ -1205,7 +1206,7 @@ def type_via_focus(edit_hwnd: int, top_hwnd: int, text: str) -> bool:
                     focus_ok = True
                     break
             except Exception:
-                pass
+                quiet_errors.note("輸入文字：確認游標")
         if not focus_ok:
             logging.warning("GetFocus 未確認落在 hwnd=%s（仍嘗試輸入；模擬點擊可能已搶到焦點）",
                             edit_hwnd)
@@ -1222,7 +1223,7 @@ def type_via_focus(edit_hwnd: int, top_hwnd: int, text: str) -> bool:
             try:
                 ctypes.windll.user32.AttachThreadInput(cur, tgt, False)
             except Exception:
-                pass
+                quiet_errors.note("輸入文字：解除輸入連接")
 
 
 def click_button(hwnd: int) -> None:
@@ -1380,22 +1381,22 @@ def _capture_window_image_impl(hwnd: int):
             try:
                 win32gui.DeleteObject(bmp.GetHandle())
             except Exception:
-                pass
+                quiet_errors.note("截圖：釋放點陣圖")
         if save_dc is not None:
             try:
                 save_dc.DeleteDC()
             except Exception:
-                pass
+                quiet_errors.note("截圖：釋放畫布")
         if mfc_dc is not None:
             try:
                 mfc_dc.DeleteDC()
             except Exception:
-                pass
+                quiet_errors.note("截圖：釋放視窗畫布")
         if hwnd_dc is not None:
             try:
                 win32gui.ReleaseDC(hwnd, hwnd_dc)
             except Exception:
-                pass
+                quiet_errors.note("截圖：歸還視窗")
 
     if result != 1:
         # PrintWindow 對 Delphi 視窗即使回傳非 1 通常仍產出有效影像；
@@ -2062,7 +2063,7 @@ def _fmt_mail_datetime(date_str, time_str) -> str:
         y, m, day = date_str.split("/")
         d = f"{y} 年 {int(m)} 月 {int(day)} 日"
     except Exception:
-        pass
+        quiet_errors.note("信件日期")
     t = time_str
     if len(time_str) == 4 and time_str.isdigit():
         t = f"{time_str[:2]}:{time_str[2:]}"
@@ -2682,7 +2683,7 @@ def close_pids(pids: set, grace: float = 2.5) -> None:
         try:
             win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
         except Exception:
-            pass
+            quiet_errors.note("關閉視窗")
     deadline = time.time() + grace
     while time.time() < deadline:
         if not (_systemftp_pids() & pids):
@@ -3165,18 +3166,18 @@ def _window_texts(hwnd) -> list:
     try:
         texts.append(win32gui.GetWindowText(hwnd))
     except Exception:
-        pass
+        quiet_errors.note("讀視窗文字")
 
     def cb(child, _):
         try:
             texts.append(win32gui.GetWindowText(child))
         except Exception:
-            pass
+            quiet_errors.note("讀子視窗文字")
         return True
     try:
         win32gui.EnumChildWindows(hwnd, cb, None)
     except Exception:
-        pass
+        quiet_errors.note("列出視窗文字")
     return texts
 
 
@@ -3350,7 +3351,7 @@ def _login_dialog_shot_for_alert():
         if -2.0 <= age <= _LOGIN_DIALOG_SHOT_MAX_AGE_SEC:
             return path
     except OSError:
-        pass
+        quiet_errors.note("登入畫面的截圖")
     return None
 
 
@@ -4071,7 +4072,7 @@ def _terminate_session_process(sess) -> None:
             try:
                 _h.Close()
             except Exception:
-                pass
+                quiet_errors.note("結束程序：關閉代碼")
 
 
 # ★關不掉的 session 要【掛帳】,不可以連參照一起丟★(2026-08-05 外審第 4 輪 P1-03)
@@ -5718,7 +5719,7 @@ def _run_with_sw_hide(cfg: dict, roster_label: str = "今日會診病人") -> tu
                         continue
                     hide_window(h)
             except Exception:
-                pass
+                quiet_errors.note("把視窗移出畫面")
             time.sleep(0.08)
 
     threading.Thread(target=_stealth, name="ConsultStealth", daemon=True).start()
@@ -5904,7 +5905,7 @@ def _run_with_sw_hide(cfg: dict, roster_label: str = "今日會診病人") -> tu
             if fg_before and win32gui.IsWindow(fg_before):
                 win32gui.SetForegroundWindow(fg_before)
         except Exception:
-            pass
+            quiet_errors.note("還原原本的視窗")
 
 
 @dataclass(frozen=True)
@@ -6049,9 +6050,9 @@ def _prune_old_shots() -> None:
             try:
                 old.unlink()
             except OSError:
-                pass
+                quiet_errors.note("刪除舊截圖")
     except Exception:
-        pass
+        quiet_errors.note("整理舊截圖")
 
 
 # =============================================================================
@@ -7315,7 +7316,7 @@ def _hidden_desktop_pids() -> set:
                 if pid.value:
                     pids.add(pid.value)
             except Exception:
-                pass
+                quiet_errors.note("隱藏桌面的程序")
             return True
 
         _user32.EnumDesktopWindows(hdesk, _cb, 0)
@@ -7328,7 +7329,7 @@ def _hidden_desktop_pids() -> set:
             try:
                 _user32.CloseDesktop(hdesk)
             except Exception:
-                pass
+                quiet_errors.note("隱藏桌面：關閉")
 
 
 def _cleanup_orphan_systemftp() -> None:
@@ -9767,7 +9768,7 @@ def _release_trigger_dedup(senders) -> None:
             try:
                 _recent_trigger_senders.pop(str(s).strip().lower(), None)
             except Exception:
-                pass
+                quiet_errors.note("放開重複觸發的寄件人")
         _persist_trigger_dedup_locked()  # [會診1] 釋放也同步寫盤(保持檔案一致)
 
 
@@ -10039,7 +10040,7 @@ def _note_job_success() -> None:
     try:
         os.remove(_login_dialog_shot_path())
     except OSError:
-        pass
+        quiet_errors.note("刪除登入截圖")
 
 
 def _note_job_failure(recipients, reason: str) -> None:
@@ -10130,7 +10131,7 @@ def _note_job_failure(recipients, reason: str) -> None:
                 try:
                     os.remove(snap)
                 except OSError:
-                    pass
+                    quiet_errors.note("刪除告警截圖")
 
     threading.Thread(target=_worker, name="ConsultHealthAlert",
                      daemon=True).start()
@@ -10663,7 +10664,7 @@ def scheduler_loop() -> None:
                         ps = float(cfg.get("email_trigger_poll_seconds", 20))
                         next_poll_in = f"{max(0, ps - (time.time() - last_email_check)):.0f}s"
                     except (TypeError, ValueError):
-                        pass
+                        quiet_errors.note("顯示下一次收信時間")
                 logging.info("[heartbeat] scheduler alive (下次 IMAP 輪詢: %s)",
                               next_poll_in)
                 last_heartbeat = time.time()
@@ -10680,7 +10681,7 @@ def scheduler_loop() -> None:
                 ps = float(cfg.get("email_trigger_poll_seconds", 20))
                 next_imap_due = (last_email_check + ps) - now
         except Exception:
-            pass
+            quiet_errors.note("算下一次收信時間")
         next_hb_due = (last_heartbeat + HEARTBEAT_INTERVAL) - now
         sleep_for = min(5.0, next_imap_due, next_hb_due)
         if sleep_for < 0.5:
@@ -10713,7 +10714,7 @@ class ConfigApp(ConsultSettingsView, tk.Tk):
             from cmuh_common.window_icon import apply_tk_window_icon
             apply_tk_window_icon(self)
         except Exception:
-            pass
+            quiet_errors.note("視窗圖示")
         self.protocol("WM_DELETE_WINDOW", self._close)
         self._build_view(self, primary_failures=_HIS_MAX_PRIMARY_FAILS, most_recipients=_MAX_RECIPIENTS)
         self._as_loaded = self._collect()

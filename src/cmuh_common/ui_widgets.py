@@ -254,12 +254,12 @@ def _buttons(style: ttk.Style, images: _Images, font: Any) -> None:
     white, frame = theme.SURFACE, images.frame
     faces: Any
     quiet = (frame(white, _EDGE), ("disabled", frame(theme.WINDOW, theme.LINE)), ("pressed", frame(theme.SELECTED, _EDGE_HOVER)),
-             ("focus", "!active", frame(white, theme.LINK)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
+             ("focus", "active", frame(theme.WINDOW, theme.LINK)), ("focus", frame(white, theme.LINK)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
     filled = frame(_PRIMARY_HOVER, _PRIMARY_HOVER)
     primary = (frame(theme.LINK, theme.LINK), ("disabled", frame(theme.WINDOW, theme.LINE)), ("pressed", filled),
-               ("active", filled), ("focus", frame(theme.LINK, theme.INK)))
+               ("focus", "active", frame(_PRIMARY_HOVER, theme.INK)), ("active", filled), ("focus", frame(theme.LINK, theme.INK)))
     plain = (frame(white, white), ("pressed", frame(theme.SELECTED, theme.SELECTED)),
-             ("focus", "!active", frame(white, theme.LINK)), ("active", frame(theme.HOVER, theme.HOVER)))
+             ("focus", "active", frame(theme.HOVER, theme.LINK)), ("focus", frame(white, theme.LINK)), ("active", frame(theme.HOVER, theme.HOVER)))
     choice = (frame(white, _EDGE), ("focus", "selected", frame(theme.SELECTED, theme.LINK)), ("focus", frame(white, theme.LINK)),
               ("selected", frame(theme.SELECTED, _EDGE_HOVER)), ("active", frame(theme.WINDOW, _EDGE_HOVER)))
     later = (frame(white, _EDGE), ("focus", "selected", frame(theme.LINK, theme.INK)), ("focus", frame(white, theme.LINK)),
@@ -436,7 +436,7 @@ def _tables(style: ttk.Style, font: Any, row_height: int) -> None:
     style.configure("Treeview", font=font, rowheight=row_height, background=theme.SURFACE, foreground=theme.INK,
                     fieldbackground=theme.SURFACE, bordercolor=theme.LINE, lightcolor=theme.SURFACE, borderwidth=1)
     style.map("Treeview", background=[("selected", theme.PICKED.fill)], foreground=[("selected", theme.INK)])
-    style.configure("Treeview.Heading", font=font, foreground=theme.MUTED, background=theme.WINDOW, padding=(6, 5),
+    style.configure("Treeview.Heading", font=font, foreground=theme.MUTED, background=theme.WINDOW, padding=(4, 5),
                     relief="flat", borderwidth=0)
     style.map("Treeview.Heading", background=[("active", theme.HOVER)])
     style.configure("TNotebook", background=theme.WINDOW, bordercolor=theme.LINE, lightcolor=theme.SURFACE, tabmargins=(8, 6, 8, 0))

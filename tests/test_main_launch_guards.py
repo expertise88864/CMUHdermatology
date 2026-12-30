@@ -1168,7 +1168,7 @@ def test_abbrev_export_import_buttons_exist():
     # 先驗證檔案真的含 items，避免亂選檔被預設值機制靜默變成「匯入內建預設」
     assert 'raw.get("items")' in imp_src
     assert "askyesno" in imp_src  # 取代前確認
-    assert "cur.items = new_cfg.items" in imp_src  # 只取代清單
+    assert "_abbrev_save_and_reload(new_cfg.items)" in imp_src  # 只取代清單
     exp_src = _function_source(source_path, "_abbrev_export_settings")
     assert "asksaveasfilename" in exp_src
 

@@ -201,3 +201,15 @@ def test_a_window_is_never_larger_than_the_screen(tk_root, monkeypatch):
     window.update()
     assert window.winfo_width() <= 800 and window.winfo_height() <= 600 and window.minsize()[0] <= 800
     window.destroy()
+
+
+@pytest.mark.parametrize("text, width, rows", [
+    ("請先看 HIS 裡的同意書", 7, ["請先看 HIS 裡", "的同意書"]),              # 英文前後的空白不會提早換行
+    ("看游標所在的欄位，再決定", 8, ["看游標所在的欄", "位，再決定"]),           # 標點不放在開頭
+    ("做完還可以按「復原」。", 7, ["做完還可以按", "「復原」。"]),
+    ("第一行\n第二行", 9, ["第一行", "第二行"])])
+def test_lines_break_where_a_reader_expects(text, width, rows):
+    class _Font:
+        def measure(self, words):
+            return sum(0.5 if c.isascii() else 1 for c in words)
+    assert ui_layout.broken_up(text, _Font(), width) == "\n".join(rows)
