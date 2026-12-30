@@ -10,16 +10,16 @@ import random
 import zlib
 from typing import Any, NamedTuple
 
-from . import tricks
+from . import dig_book, digging, fish_book, fishing, tricks
 
-GAMES = {"hands": "猜拳", "cups": "猜杯子", "tug": "拔河", "stack": "頭頂疊疊樂", "trick": "教牠一招", "show": "小表演", "snap": "拍一張照"}
+GAMES = {"hands": "猜拳", "cups": "猜杯子", "tug": "拔河", "stack": "頭頂疊疊樂", "trick": "教牠一招", "show": "小表演", "fish": "毛孔釣魚", "dig": "毛孔挖寶", "snap": "拍一張照"}
 
 # ── 記得的事（`life["play"]`） ────────────────────────────────────────
 
 def fresh() -> dict[str, Any]:
-    """hands 你出拳的習慣、shift 牠換過幾次習慣、stack 疊過最多幾樣、cups 猜到第幾級、tug 拔河贏過幾次、show 小表演最多幾顆星、
+    """hands 你出拳的習慣、shift 牠換過幾次習慣、stack 疊過最多幾樣、cups 猜到第幾級、tug 拔河贏過幾次、show 小表演最多幾顆星、fish 釣到過什麼、dig 挖到哪些碎片、
     offer 牠會不會自己拿玩具來、offered 上次是哪個診次來的。"""
-    return {"hands": [0] * 12, "shift": 0, "stack": 0, "cups": 0, "tug": 0, "show": 0, "offer": True, "offered": ""}
+    return {"hands": [0] * 12, "shift": 0, "stack": 0, "cups": 0, "tug": 0, "show": 0, "fish": fishing.fresh(), "dig": digging.fresh(), "offer": True, "offered": ""}
 
 
 def clean(data: Any) -> dict[str, Any]:
@@ -35,6 +35,7 @@ def clean(data: Any) -> dict[str, Any]:
             out[name] = number(data[name])
         except (KeyError, TypeError, ValueError, OverflowError):
             pass
+    out["fish"], out["dig"] = fishing.clean(data.get("fish")), digging.clean(data.get("dig"))
     try:
         out["hands"] = [number(data["hands"][n]) for n in range(12)]
     except (KeyError, IndexError, TypeError, ValueError, OverflowError):
@@ -45,7 +46,7 @@ def clean(data: Any) -> dict[str, Any]:
 def menu_name(play: dict[str, Any], kind: str, pet: Any = None) -> str:
     """選單上的名字，後面寫最好的一次；還沒有就只寫名字。"""
     best = {"cups": (play["cups"], "猜到第 {} 級"), "stack": (play["stack"], "最高 {} 樣"), "tug": (play["tug"], "贏過 {} 次"),
-            "show": (play["show"], "最多 {} 顆星"), "trick": (len(tricks.known(pet)) if pet else 0, f"會 {{}}/{len(tricks.TRICKS)} 招")}.get(kind, (0, ""))
+            "show": (play["show"], "最多 {} 顆星"), "fish": (len(play["fish"]["caught"]), f"釣到過 {{}}/{len(fish_book.FISH)} 種"), "dig": (len(play["dig"]["done"]), f"拼好 {{}}/{len(dig_book.RELICS)} 件"), "trick": (len(tricks.known(pet)) if pet else 0, f"會 {{}}/{len(tricks.TRICKS)} 招")}.get(kind, (0, ""))
     if kind == "show" and pet and (short := tricks.ENOUGH - len(tricks.known(pet))) > 0:
         return f"{GAMES[kind]}（再學會 {short} 招就能上台）"
     return GAMES[kind] + (f"（{best[1].format(best[0])}）" if best[0] else "")

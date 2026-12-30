@@ -5,8 +5,8 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from cmuh_common.desk_pet import (album, album_view, catalog, furniture, guests, keepsakes, model, nest, rooms, sprites, trip_art, trip_book, trip_map,
-                                  trips)
+from cmuh_common.desk_pet import (album, album_view, catalog, dig_book, furniture, guests, keepsakes, model, nest, rooms, sprites, trip_art, trip_book,
+                                  trip_map, trips)
 from cmuh_common.desk_pet.window import DeskPetController
 
 DAY = date(2027, 3, 10)
@@ -151,7 +151,8 @@ def test_every_keepsake_has_a_picture_a_story_and_a_giver():
         one = keepsakes.find(name)
         assert one.name and one.text and len(set(map(len, one.rows))) == 1 and keepsakes.origin(name)
         thing = nest.thing(name)
-        assert thing is not None and 3 <= thing.size[0] <= 10 and 3 <= thing.size[1] <= 10
+        most = 13 if name.startswith("dig:") else 10                             # 挖出來的老東西大一點，放在櫃子上面或地上
+        assert thing is not None and 3 <= thing.size[0] <= most and 3 <= thing.size[1] <= most
     assert keepsakes.find("gift:gone") is None and keepsakes.find("bed") is None and nest.thing("trip:gone") is None
 
 
@@ -199,6 +200,7 @@ def test_a_dropped_thing_falls_onto_what_is_below():
 def test_everything_fits_at_once():
     st = _with_shelf()
     st.trips["gifts"] = {g: "2027-03-01" for g in keepsakes.GIFT}
+    st.life["play"]["dig"]["done"] = {r.id: "2027-03-01" for r in dig_book.RELICS}
     assert all(nest.put(st, name) for name in keepsakes.ALL)
     for name, x, y in st.nest["items"]:
         assert 0 < x < furniture.ROOM_W and 0 < y < furniture.ROOM_H, name
