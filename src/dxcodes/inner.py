@@ -486,7 +486,7 @@ _KINDS: tuple[_Kind, ...] = (
     _kind(r"unstable angina(?: pectoris)?|不穩定(?:型|性)?心?絞痛", {"ua": r"unstable angina|不穩定(?:型|性)?心?絞痛", "vessels": r"[1-3]\s*-?\s*V-?D|(?:single|double|triple|one|two|three)[- ]vessel disease|CAD"}, _coronary),
     _kind(r"carotid (?:artery )?(?:stenosis|occlusion)|頸動脈(?:狹窄|阻塞)", {"side": _SIDE}, lambda q: (f"I65.2{_side(q.get('side', ''))}",)),
     # 胸腔
-    _kind(r"pneumothorax|氣胸", {"tension": r"tension|張力性", "primary": r"primary,? spontaneous|原發性自發性", "secondary": r"secondary,? spontaneous|次發性自發性", "alone": r"spontaneous|自發性", "side": _SIDE},
+    _kind(r"pneumothorax|氣胸", {"tension": r"tension|張力性", "primary": r"primary,? spontaneous|原發性自發性", "secondary": r"secondary,? spontaneous|[次續]發性自發性", "alone": r"spontaneous|自發性", "side": _SIDE},
           lambda q: next(((code,) for label, code in (("tension", "J93.0"), ("primary", "J93.11"), ("secondary", "J93.12"), ("alone", "J93.83")) if label in q), ())),
     _kind(r"(?:bronchial )?asthma|氣喘", {
         "copd": r"COPD overlap(?: syndrome)?", "status": r"status asthmaticus|氣喘積重(?:狀態)?", "sport": r"exercise[- ]induced|運動(?:誘發|引起)(?:型|性|的)?", "cough": r"cough[- ]variant|咳嗽變異(?:型|性)?", "sev": r"severe,? persistent|重度持續(?:型|性)?|嚴重持續性", "mod": r"moderate,? persistent|中度持續(?:型|性)?", "mild": r"mild,? persistent|輕度持續(?:型|性)?",
