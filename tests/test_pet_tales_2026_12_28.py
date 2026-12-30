@@ -102,6 +102,7 @@ def test_the_oldest_tells_one_part_and_never_in_clinic(ctl):
 def test_pets_that_meet_do_not_repeat_themselves(ctl):
     pairs = dict(lines.MEET)
     a, b = ctl.views.values()
+    b.x, b.y = a.x + 80, a.y
     ctl.said.clear()
     for _ in pairs:
         for v in (a, b):

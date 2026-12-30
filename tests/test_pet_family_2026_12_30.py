@@ -148,6 +148,107 @@ def test_an_interrupted_scene_does_not_count(pair, clock):  # noqa: F811
     assert ctl_.state.life["pals"] == {}
 
 
+def _gone(ctl_, v):
+    """送回家族：畫面真的收掉了。"""
+    ctl_.state.pets.remove(v.pet)
+    ctl_.state.family.append(v.pet)
+    ctl_._sync_views()
+    assert v.pet.id not in ctl_.views
+
+
+def _held(_ctl, v):
+    v.state, v.act, v.goal = "drag", None, None
+
+
+def _put_elsewhere(_ctl, v):
+    v.state, v.act, v.goal, v.t, v.x = "idle", None, None, 99, v.x + 700
+
+
+def _on_a_window(_ctl, v):
+    v.state, v.act, v.goal, v.t, v.surface, v.y = "idle", None, None, 99, 77, v.y - 300
+
+
+@pytest.mark.parametrize("what", [_gone, _held, _put_elsewhere, _on_a_window])
+@pytest.mark.parametrize("who", [0, 1])
+@pytest.mark.parametrize("scene", [s.id for s in friends.SCENES])
+def test_a_scene_that_loses_one_of_the_two_does_not_count(pair, clock, scene, who, what):  # noqa: F811
+    ctl_, *both = pair
+    before = json.dumps(ctl_.state.life["pals"])
+    ctl_._perform(*both, scene)
+    _play(ctl_, clock, *both, .6)
+    what(ctl_, both[who])
+    ctl_.user_away = True
+    for _ in range(400):
+        for v in ctl_.views.values():
+            if v.state != "drag":
+                v.step(.05, 0.0)
+    assert json.dumps(ctl_.state.life["pals"]) == before and both[1].pet.tricks == {}
+
+
+@pytest.mark.parametrize("start", ["_seek", "_mind_egg"])
+def test_walking_to_one_who_went_home_does_nothing(pair, clock, monkeypatch, start):  # noqa: F811
+    ctl_, va, vb = pair
+    vb.x, done = 1200.0, []
+    monkeypatch.setattr(ctl_, "_interact", lambda *a, **k: done.append(a))
+    if start == "_seek":
+        ctl_._seek(va, vb)
+        walker, other = vb, va
+    else:
+        vb.pet.stage = 0
+        ctl_._mind_egg(va, vb, False)
+        walker, other = va, vb
+    assert walker.state == "goto"
+    _gone(ctl_, other)
+    ctl_.user_away = True
+    while walker.state == "goto":
+        walker.step(.05, 0.0)
+    assert not done and not walker.bubbles and walker.state == "idle"
+
+
+def test_nobody_starts_or_counts_anything_while_a_game_is_open(pair, clock, monkeypatch):  # noqa: F811
+    ctl_, va, vb = pair
+    done = []
+    ctl_._perform(va, vb, "greet")
+    ctl_.game = object()                                                        # 演到一半，第三隻開始玩遊戲
+    _play(ctl_, clock, va, vb)
+    assert ctl_.state.life["pals"] == {}
+    for v, x in ((va, 500.0), (vb, 600.0)):
+        v.x, v.state, v.t, v.social_cd = x, "idle", 99, 0.0
+        v.bubbles.clear()
+    monkeypatch.setattr(ctl_, "_interact", lambda *a, **k: done.append(a))
+    ctl_._social()
+    ctl_._beside(va)
+    assert not done
+    ctl_.game = None
+    ctl_._beside(va)
+    va.social_cd = vb.social_cd = 0.0
+    ctl_._social()
+    assert len(done) == 2
+
+
+def test_no_part_of_the_controller_hides_a_method_of_another():
+    """控制器由好幾個類別拼起來：名字一樣，後面那個就會被蓋掉。"""
+    seen = {}
+    for part in W.DeskPetController.__mro__[:-1]:
+        for name, what in vars(part).items():
+            if callable(what) and not name.startswith("__"):
+                seen.setdefault(name, []).append(part.__name__)
+    meant = {"_come_home", "_gesture", "_recall", "_take_offer", "open_dex"}      # 故意接手的
+    assert {name: parts for name, parts in seen.items() if len(parts) > 1 and name not in meant} == {}
+
+
+def test_two_eggs_side_by_side_do_nothing(pair, monkeypatch):
+    ctl_, va, vb = pair
+    done = []
+    monkeypatch.setattr(ctl_, "_interact", lambda *a, **k: done.append(a))
+    va.pet.stage = vb.pet.stage = 0
+    ctl_._beside(va)
+    assert not done
+    vb.pet.stage = catalog.ADULT
+    ctl_._beside(va)
+    assert len(done) == 1
+
+
 def test_putting_two_together_starts_something_that_needs_no_walking(pair, monkeypatch):
     ctl_, va, vb = pair
     done = []
@@ -340,6 +441,7 @@ def test_a_keeper_sits_with_its_egg_and_others_just_pat_it(pair):
     ctl_.state.pets.append(mite(3, 0, kin=[1]))
     ctl_._sync_views()
     egg = ctl_.views[3]
+    egg.x, egg.y = 550.0, va.y
     for big, acts_ in ((va, True), (vb, False)):
         ctl_._interact(big, egg, still=True)
         assert (big.state == "act") is acts_

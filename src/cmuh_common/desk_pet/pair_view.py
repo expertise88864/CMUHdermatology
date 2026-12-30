@@ -1,6 +1,7 @@
 """兩隻碰面：挑一件事一起做、記下交情（使用者 2026-12-30）。`PairMixin` 混進 `DeskPetController`。
 
-自己走過去只在沒有人用電腦的時候；你把兩隻放在一起，就在原地演，不走路。看診中都不演。
+自己走過去只在沒有人用電腦的時候；你把兩隻放在一起，就在原地演，不走路。看診中、玩遊戲時都不演。
+演到一半有一隻被抱走、送回家族，就算了，不記。
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ class PairMixin:
     views: dict[int, Any]
     rng: random.Random
     quiet: bool
+    game: Any
     bounds: Callable[[Any], tuple[float, float]]
     today: Callable[[], Any]
     mark: Callable[[], None]
@@ -34,7 +36,17 @@ class PairMixin:
     def _close(self, a: Any, b: Any, more: float = _REACH) -> bool:
         return a.surface == b.surface and abs(a.y - b.y) <= 6 and abs(a.x - b.x) <= a.extent()[0] + b.extent()[0] + more
 
+    def _can_pair(self, *vs: Any) -> bool:
+        """可以演、可以記：沒在看診、沒在玩遊戲，每一隻都還在，沒藏起來也沒被抱著。"""
+        return not self.quiet and self.game is None and all(
+            self.views.get(v.pet.id) is v and not v.sink and v.state not in ("drag", "fall", "slide") for v in vs)
+
+    def _side_by_side(self, a: Any, b: Any) -> bool:
+        return self._can_pair(a, b) and self._close(a, b)
+
     def _social(self) -> None:
+        if not self._can_pair():
+            return
         vs = [v for v in self.views.values() if v.sink == 0 and not v.busy and v.social_cd <= 0]
         for i, a in enumerate(vs):
             for b in vs[i + 1:]:
@@ -52,7 +64,7 @@ class PairMixin:
         a.social_cd = b.social_cd = self.rng.uniform(*SOCIAL_SECS)
         side = 1 if b.x >= a.x else -1
         b.walk_to(a.x, follow=a, offset=side * (a.extent()[0] + b.extent()[0]) * duets.BESIDE, speed=2.0, timeout=60.0,
-                  then=lambda: None if a.busy or a.sink else self._interact(a, b))
+                  then=lambda: self._interact(a, b) if not a.busy and self._side_by_side(a, b) else None)
 
     # ── 你把牠放在另一隻旁邊 ──
     def put_beside(self, v: Any) -> None:
@@ -60,9 +72,10 @@ class PairMixin:
         self.root.after(900, lambda: self._beside(v))
 
     def _beside(self, v: Any) -> None:
-        if self.quiet or self.views.get(v.pet.id) is not v or v.state != "idle" or v.sink or v.bubbles:
+        if not self._can_pair(v) or v.state != "idle" or v.bubbles:
             return
-        near = [o for o in self.views.values() if o is not v and o.state == "idle" and not o.sink and not o.bubbles and self._close(v, o)]
+        near = [o for o in self.views.values() if o is not v and o.state == "idle" and not o.bubbles and self._side_by_side(v, o)
+                and (v.pet.stage or o.pet.stage)]           # 兩顆蛋不會自己做什麼
         if not near:
             return
         other = min(near, key=lambda o: abs(o.x - v.x))
@@ -84,6 +97,8 @@ class PairMixin:
     def _mind_egg(self, big: Any, egg: Any, still: bool) -> None:
         """顧蛋的窩在旁邊；其他的摸一摸。"""
         def _here() -> None:
+            if not self._side_by_side(big, egg):
+                return
             big.dir = 1 if egg.x > big.x else -1
             egg.wob = .6
             egg.emit("heart", 2)
@@ -134,16 +149,21 @@ class PairMixin:
                 after = self._pick(duets.STARE_END)
         duet = duets.build(scene, words, after, trick, self.rng)
         side = 1 if b.x >= a.x else -1
+        finished: list[bool] = []                           # `b` 那一半演完了
 
         def _start() -> None:
-            if self.quiet or a.busy and a.state != "goto" or b.busy or self.views.get(a.pet.id) is not a:
+            if a.busy and a.state != "goto" or b.busy or not self._side_by_side(a, b):
                 return
             a.goal = None
             toward = 1 if b.x >= a.x else -1
             a.dir = -toward if duet.facing == duets.OUT else toward
             b.dir = toward if duet.facing == duets.OUT else -toward
-            b.play(duet.second)
-            a.play(duet.first, then=lambda: self._met(a, b, scene, trick))
+            b.play(duet.second, then=lambda: finished.append(True))
+            a.play(duet.first, then=_end)
+
+        def _end() -> None:
+            if self._side_by_side(a, b) and (finished or b.state == "act" and b.act is duet.second):      # 兩隻的長度會差一點點
+                self._met(a, b, scene, trick)
 
         if still or scene == "greet":
             _start()
@@ -173,6 +193,8 @@ class PairMixin:
         b.walk_to(min(max(b.x + away * 220, lo), hi), speed=2.0, timeout=3.0)
 
         def _caught() -> None:
+            if not self._side_by_side(a, b):
+                return
             a.say(life.pick(self.state, lines.CAUGHT, self.rng), 1.6)
             b.emit("heart")
             self._met(a, b, "chase")
@@ -187,6 +209,8 @@ class PairMixin:
         a.say(self.rng.choice(duets.RACE), 1.4)
 
         def _in(v: Any) -> None:
+            if not self._can_pair(v, *done) or done and done[0].surface != v.surface:      # 先到的被抱走了：這一場不算
+                return
             done.append(v)
             if len(done) == 1:
                 v.say(self.rng.choice(duets.WON), 2.2)
@@ -206,7 +230,7 @@ class PairMixin:
     # ── 一起睡 ──
     def tuck_in(self, v: Any) -> bool:
         """你離開很久，要睡了：午睡搭檔在別的地方，就先走到牠旁邊。正在走是 True。"""
-        if v.state == "goto" or v.tucked or v.surface is not None or not v.pet.stage:
+        if self.game is not None or v.state == "goto" or v.tucked or v.surface is not None or not v.pet.stage:
             return bool(v.state == "goto")
         v.tucked = True
         others = {o.pet.id: o for o in self.views.values() if o.surface is None and o.pet.stage and not o.sink}
