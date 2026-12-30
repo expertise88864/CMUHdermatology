@@ -1716,6 +1716,7 @@ class RosterService:
             owner = day_owner_batch(order, d)
             owner_members = {str(c) for c in (owner.members if owner else [])}
             for session, slots in sorted((day_slots.get(iso) or {}).items()):
+                when = f"{d.month}/{d.day} {session}"
                 # ── 同一個人同一時段只能做一件事 ──────────────────────
                 _where: dict = {}
                 for slot, members in (slots or {}).items():
@@ -1723,9 +1724,10 @@ class RosterService:
                         _where.setdefault(str(c), []).append(str(slot))
                 for c, places in sorted(_where.items()):
                     if len(places) > 1:
-                        out.append(f"{iso} {session}:{c} 同時被排在 "
-                                   f"{'、'.join(places)} —— 同一個人同一時段"
-                                   f"只能做一件事,請確認名單是否有重複代號")
+                        out.append(note(f"{iso} {session}:{c} 同時被排在 "
+                                        f"{'、'.join(places)} —— 同一個人同一時段"
+                                        f"只能做一件事,請確認名單是否有重複代號",
+                                        kind="同一個人同時排在兩個地方", who=c, when=when))
                 for slot, members in sorted((slots or {}).items()):
                     members = [str(c) for c in (members or [])]
                     # ★空格不必特別短路★:下面每一條對空清單本來就是「沒問題」
@@ -1734,31 +1736,35 @@ class RosterService:
                     #   守衛只會讓人以為「空格是在這裡被放行的」。
                     if slot in (PHOTO, TREATMENT):
                         if len(members) > 1:
-                            out.append(
+                            out.append(note(
                                 f"{iso} {session}:{slot} 排了 {len(members)} 位"
-                                f"({'、'.join(members)})—— 每個時段只能有 1 位")
+                                f"({'、'.join(members)})—— 每個時段只能有 1 位",
+                                kind=f"{slot}一個時段只能排 1 個人", who="、".join(members), when=when))
                         outsiders = [c for c in members if c not in pgy_set]
                         if outsiders:
-                            out.append(
+                            out.append(note(
                                 f"{iso} {session}:{slot} 排了 "
-                                f"{'、'.join(outsiders)} —— 這一格只能排本月 PGY")
+                                f"{'、'.join(outsiders)} —— 這一格只能排本月 PGY",
+                                kind=f"{slot}只能排這個月的 PGY", who="、".join(outsiders), when=when))
                     elif slot == BIOPSY:
                         if len(members) > 1:
-                            out.append(
+                            out.append(note(
                                 f"{iso} {session}:切片室排了 {len(members)} 位"
-                                f"({'、'.join(members)})—— 一個切片時段一個人")
+                                f"({'、'.join(members)})—— 一個切片時段一個人",
+                                kind="切片室一個時段只能排 1 個人", who="、".join(members), when=when))
                         outsiders = [c for c in members
                                      if c not in owner_members and c not in inp.external_roster and c not in inp.family_roster]
                         if outsiders:
                             _who = (f"當天的梯次是「{owner.id}」"
                                     if owner else "當天沒有任何 Clerk 梯次")
-                            out.append(
+                            out.append(note(
                                 f"{iso} {session}:切片室排了 "
                                 f"{'、'.join(outsiders)} —— {_who},"
-                                f"切片室只能排該梯次的 Clerk 或當月外訓")
+                                f"切片室只能排該梯次的 Clerk 或當月外訓",
+                                kind="切片室只能排那一梯的 Clerk 或當月外訓", who="、".join(outsiders), when=when))
                     elif slot not in _SPECIAL_SLOTS and len(members) > cap:
-                        out.append(f"{iso} {session} {slot} 診:{len(members)} 人"
-                                   f"超過容量 {cap}")
+                        out.append(note(f"{iso} {session} {slot} 診:{len(members)} 人"
+                                        f"超過容量 {cap}", kind=f"診間超過 {cap} 個人", who=f"{slot} 診", when=when))
         return out
 
     def quick_validate_day(self, ym: str) -> list:
@@ -1831,6 +1837,7 @@ class RosterService:
             leavers |= {mid for mid, ds in (inp.leaves.get("external") or {}).items() if d in ds}
             for session, slots in (day_slots.get(iso) or {}).items():
                 from .session_leave import on_leave
+                when = f"{d.month}/{d.day} {session}"
                 session_leavers = leavers | {p for scope in ("clerk", "external", "family")
                     for p in inp.session_leaves.get(scope, {})
                     if on_leave(inp, scope, p, d, session)}
@@ -1840,11 +1847,11 @@ class RosterService:
                     members = members or []
                     if (d.weekday() == 2 and session == "下午"
                             and slot in (TREATMENT, BIOPSY) and members):
-                        out.append(f"{iso} {session}：{slot} 週三下午應休診，"
-                                   f"卻排了 {'、'.join(members)}")
+                        out.append(note(f"{iso} {session}：{slot} 週三下午應休診，"
+                                        f"卻排了 {'、'.join(members)}", kind=f"週三下午休診，{slot}卻排了人", who="、".join(members), when=when))
                     if slot in closed and members:
-                        out.append(f"{iso} {session}：{slot} 已停診，"
-                                   f"卻仍排了 {'、'.join(members)}")
+                        out.append(note(f"{iso} {session}：{slot} 已停診，"
+                                        f"卻仍排了 {'、'.join(members)}", kind="停診的診間還排了人", who=f"{slot} 診", when=when))
                     # ★[RS-30 / 全審 P2-04] 手動路徑也要知道「這一格今天開不開」★
                     #   結構驗證刻意只管【幾位、什麼身分】(RS-27 的定義),
                     #   而自動排班還知道另外兩件事,手動編輯卻完全不知道:
@@ -1857,20 +1864,20 @@ class RosterService:
                                      and external_biopsy_open(inp, d, session))
                             and not self._biopsy_is_open(
                                 _open_slots, _order, d, session)):
-                        out.append(f"{iso} {session}：切片室今天沒有開放，"
-                                   f"卻排了 {'、'.join(members)}"
-                                   f"——請確認開放格網或改回")
+                        out.append(note(f"{iso} {session}：切片室今天沒有開放，"
+                                        f"卻排了 {'、'.join(members)}"
+                                        f"——請確認開放格網或改回", kind="切片室沒有開放卻排了人", who="、".join(members), when=when))
                     if (slot == TREATMENT and members and _two_pgy
                             and (d.weekday(), session) in TWO_PGY_PHOTO_ONLY):
-                        out.append(f"{iso} {session}：兩位 PGY 的月份這個時段"
-                                   f"不排治療室（只排照光），卻排了 "
-                                   f"{'、'.join(members)}")
+                        out.append(note(f"{iso} {session}：兩位 PGY 的月份這個時段"
+                                        f"不排治療室（只排照光），卻排了 "
+                                        f"{'、'.join(members)}", kind="兩位 PGY 的月份，這個時段不排治療室", who="、".join(members), when=when))
                     for c in members:
                         if c in session_leavers:
-                            out.append(note(f"{iso} {session} {slot}：{c} 當日請假卻被排", kind="請假的人被排了班", who=c, when=f"{d.month}/{d.day} {session}"))
+                            out.append(note(f"{iso} {session} {slot}：{c} 當日請假卻被排", kind="請假的人被排了班", who=c, when=when))
                         elif c not in valid:
-                            out.append(f"{iso} {session} {slot}："
-                                       f"{c} 不在當日 PGY 名單/梯次")
+                            out.append(note(f"{iso} {session} {slot}："
+                                            f"{c} 不在當日 PGY 名單/梯次", kind="不在那天的名單上", who=c, when=when))
         return out
 
     def day_course_stats(self, ym: str,
@@ -3269,7 +3276,7 @@ class RosterService:
                     f"{'、'.join(_stale)} 的帳本結算與該月實際排班不一致"
                     f"（班表改過之後沒有重算，或上一次結算沒有完成）；"
                     f"直接排 {ym} 會用錯誤的公平目標（帳本結轉是下個月的"
-                    f"基準）。請先到那個月按「更多」→「重算帳本」（或重開排班程式，"
+                    f"基準）。請先到那個月按「更多」→「重算累計差」（或重開排班程式，"
                     f"開啟時會自動收斂），再回來排班。"
                     f"（若該月早於帳本保留期而無法重算，"
                     f"請直接調整 ledger.json 的餘額。）")
@@ -3280,7 +3287,7 @@ class RosterService:
             res.diagnosis = list(res.diagnosis) + [
                 f"{'、'.join(_unknown)} 的帳本結算沒有可比對的識別"
                 f"（舊版程式所記或月檔已不在），無法確認它是否仍與該月實際"
-                f"排班一致；若那幾個月曾手動換班，請先按「更多」→「重算帳本」。"]
+                f"排班一致；若那幾個月曾手動換班，請先按「更多」→「重算累計差」。"]
         res.month_revision = month_rev
         return res
 
@@ -3480,14 +3487,15 @@ class RosterService:
     def duty_result_tables(self, scope: str, ym: str, result: SolveResult) -> tuple:
         """預覽用的（一句話的結論, 表格）：和現在的班表差在哪、每個人排完之後的點數與帳本。算法和 `render_report` 相同。"""
         from .report import fair_share
-        from .result_tables import duty_tables
+        from .result_tables import duty_tables, tally
         ctx = self.build_context(scope, ym, for_solve=True)
         share = fair_share(ctx.total_points(), len(ctx.members))
-        cells = self.storage.load_month(ym).get(f"{scope}_duty") or {}
+        cells = {date.fromisoformat(iso): cell for iso, cell in (self.storage.load_month(ym).get(f"{scope}_duty") or {}).items()
+                 if isinstance(cell, dict) and cell.get("person")}
         return duty_tables(
-            result, {m.id: m.name or m.id for m in ctx.members},
-            {date.fromisoformat(iso): cell for iso, cell in cells.items() if isinstance(cell, dict) and cell.get("person")},
-            {m.id: float(ctx.ledger.get(m.id, 0.0)) + result.points_by_person.get(m.id, 0) - share for m in ctx.members})
+            result, {m.id: m.name or m.id for m in ctx.members}, cells,
+            {m.id: float(ctx.ledger.get(m.id, 0.0)) + result.points_by_person.get(m.id, 0) - share for m in ctx.members},
+            tally({d: cell["person"] for d, cell in cells.items()}, ctx.holidays, ctx.params))
 
     def render_report(self, scope: str, ym: str, result: SolveResult) -> str:
         """以目前 storage 狀態重建 ctx，產生 result 的四段式決策報告（純字串）。
@@ -4634,7 +4642,7 @@ class RosterService:
                 logging.warning(
                     "[roster.service] ★%s %s 的帳本分錄與該月班表對不上★ ——"
                     "可能是舊版換班後沒有重算,也可能只是點數/名單/假日改過。"
-                    "分不出來就不代為改寫:請到該月按「更多」→「重算帳本」再決定。",
+                    "分不出來就不代為改寫:請到該月按「更多」→「重算累計差」再決定。",
                     scope, ym)
           if not proven:
             return out
@@ -5155,7 +5163,7 @@ class RosterService:
         而整個操作還回報成功(RS-6 第 1 輪 P1)。
         """
         if month.get("finalized"):
-            raise FinalizedMonthError(f"{ym} 已定案（唯讀）；解除定案後才能重算帳本")
+            raise FinalizedMonthError(f"{ym} 已定案（唯讀）；解除定案後才能重算累計差")
         # ★重算帳本是最危險的那一條★(外審 2026-08-22 P1-01):`config.json`
         #   暫時讀不到時,寬鬆載入回空 → members=[] → points 全空,而
         #   `settle_month` 會先回滾本月舊分錄再記上這份空的 —— ★正式帳本被
@@ -5654,14 +5662,14 @@ class RosterService:
         for m in stale:
             out.append(Precheck(
                 "error", "LEDGER-STALE",
-                f"{m} 的帳本結算與該月班表不一致 —— 請到該月按「更多」→「重算帳本」"
+                f"{m} 的帳本結算與該月班表不一致 —— 請到該月按「更多」→「重算累計差」"
                 f"（否則本月的公平目標會用錯的結轉計算）"))
         for m in unknown:
             out.append(Precheck(
                 "warn", "LEDGER-UNKNOWN",
                 f"{m} 的帳本結算沒有可比對的識別（舊版程式所記，或月檔已不在），"
                 f"無法確認它是否仍與該月實際排班一致；若那個月曾手動換班，"
-                f"請先到該月按「更多」→「重算帳本」"))
+                f"請先到該月按「更多」→「重算累計差」"))
         return out
 
     def _biopsy_checks(self, ctx: SolveContext, ym: str) -> list:
@@ -5790,7 +5798,7 @@ class RosterService:
                 continue
             if ctx.on_leave(p, d):
                 checks.append(Precheck(
-                    "warn", "manual_cell", f"{d.month}/{d.day} {p} 當日請假卻被排班"))
+                    "warn", "ON-LEAVE", f"{d.month}/{d.day} {p} 當日請假卻被排班"))
             tgt = directives.get(d)
             if tgt and tgt[0] != p:
                 checks.append(Precheck(

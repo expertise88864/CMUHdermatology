@@ -34,7 +34,7 @@ def pull(g: _Grid, look: Look) -> None:
     tail = sprites._Grid(g.w, g.h)
     body.ball(tail, 8.5 if not body.short else 11, 26.8, 4.6, 2.3, 2, .2)
     traits.tail(tail, body.variety, *body.at(8, 26))
-    poses._marks(tail, look)
+    poses._marks(tail, look, where=poses.birthmarks.TAIL)
     poses._over(g, tail)
     foot = poses_play._foot(look)
     if not body.floats:
@@ -43,7 +43,7 @@ def pull(g: _Grid, look: Look) -> None:
     for k in (3, 2, 1, 0):                                   # 從屁股往後上方斜上去
         t = k / 3
         body.ball(trunk, 17 + (hx + 2 - 17) * t, 24 + (18.5 - 24) * t, 6 - .7 * t, 5.2 - .6 * t, 2, .55, plain=k > 0)
-    poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)))
+    poses._marks(trunk, look, rows=tuple(body.at(0, y)[1] for y in (20, 23, 26)), where=poses.birthmarks.TRUNK)
     poses._dressed(trunk, look, body.at(0, 19)[1], body.at(0, 27)[1])
     if body.floats:
         traits.hem(trunk, body.at(12, 0)[0], body.at(23, 0)[0], _GROUND)
@@ -96,14 +96,14 @@ def sniff(g: _Grid, look: Look) -> None:
     tail = sprites._Grid(g.w, g.h)
     body.ball(tail, 8.5 if not body.short else 11, 24.4, 4.6, 2.6, 2, .3)
     traits.tail(tail, body.variety, *body.at(7, 24))
-    poses._marks(tail, look)
+    poses._marks(tail, look, where=poses.birthmarks.TAIL)
     poses._over(g, tail)
     trunk = sprites._Grid(g.w, g.h)
     body.ball(trunk, 14.5, 22.6, 6.2, 5.2, 2, .5)
     for k in range(1, 5):                                    # 往前上方伸出去的脖子
         t = k / 4
         body.ball(trunk, 14.5 + (24 + more - 14.5) * t, 22.6 - 3 * t, 5.6 - 1.2 * t, 4.8 - .8 * t, 2, .5, plain=True)
-    poses._marks(trunk, look, columns=(body.at(9, 0)[0], body.at(0, 23)[1]))
+    poses._marks(trunk, look, columns=(body.at(9, 0)[0], body.at(0, 23)[1]), where=poses.birthmarks.TRUNK)
     poses._dressed(trunk, look, body.at(0, 18)[1], body.at(0, 26)[1])
     foot = poses_play._foot(look)
     if body.floats:

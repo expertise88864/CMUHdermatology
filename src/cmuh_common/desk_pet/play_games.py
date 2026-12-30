@@ -9,10 +9,12 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from . import album, feel, life, play_art, play_lines as words, play_rules as rules, poses, poses_game, poses_play, sprites
+from ..ui_theme import plain_points
+from . import album, feel, life, play_art, poses, poses_game, poses_play, sprites
+from . import play_lines as words
+from . import play_rules as rules
 from .desk import button_down, cursor_pos
 from .toys import FONT, _ToyWindow
-from ..ui_theme import plain_points
 
 SIT, UP, PULL, SNIFF, ROLL, BELLY = poses_play.SIT, poses_game.UP, poses_game.PULL, poses_game.SNIFF, poses_play.ROLL, poses_play.BELLY
 STAND, HOLD, LOAF, CURL, SHY = poses.STAND, poses.HOLD, poses.LOAF, poses.CURL, poses_play.SHY
@@ -690,6 +692,9 @@ class TugOfWar(Game):
                 self.show(o, PULL, "yawn" if o.pet.nature == "sleepy" else "chomp", 1)
             else:
                 self.show(o, PULL, "sleep" if strain or rule.force > .8 else "normal", 0, "front")
+        if rule.tired > .5 and not self.told and self.times < 6:
+            self.told = True
+            self.pick(words.TIRED, 2.0)
         if result:
             self._won(result)
         return True
@@ -697,6 +702,7 @@ class TugOfWar(Game):
     def _won(self, result: int) -> None:
         self.held = False
         if result > 0:
+            self.play["tug"] = min(9999, self.play["tug"] + 1)
             self._tumble(1, 26, words.PULLED)
         else:
             self._tumble(-1, 7, words.IT_WON)
@@ -705,6 +711,7 @@ class TugOfWar(Game):
         self.result = result
 
     result = 0
+    told = False                                            # 這一次講過「不要一直拉」了
     early: tuple[float, float] | None = None
 
     def _joke(self) -> None:
@@ -775,7 +782,7 @@ class TugOfWar(Game):
         y0 = 1.5 if free else at_up
         far = max(1.0, self.hx - gx)
         slack = max(0.0, self._REST - self._GRIP + 6 - far) * .5 if self.phase != "tug" else max(0.0, 22 - far) * .6
-        shake = math.sin(self.t * 70) * self.rule.shake * .5 if self.phase == "tug" else self.twitch * math.sin(self.t * 40) if self.phase == "rest" else 0.0
+        shake = math.sin(self.t * 70) * self.rule.shake * (.5 + self.rule.tired) if self.phase == "tug" else self.twitch * math.sin(self.t * 40) if self.phase == "rest" else 0.0
         points: list[float] = []
         for n in range(9):
             k = n / 8

@@ -238,6 +238,15 @@ def shown(row: Sequence[Any], light: str, beat: int = -1, items: Sequence[Any] =
     return _keepsake(name, light) if is_small(name) else furniture.lit_picture(name, light, beat, season)
 
 
+def resting(state: Any, today: date) -> list[Any]:
+    """在毛囊裡休息的，今天輪到哪幾隻待在小窩：最多三隻，一天換一批。"""
+    rows = [p for p in state.family if p.stage > 0]
+    if len(rows) <= 3:
+        return rows
+    first = today.toordinal() * 3 % len(rows)
+    return [rows[(first + n) % len(rows)] for n in range(3)]
+
+
 def spread(count: int) -> list[int]:
     """幾隻小蟎時各站在哪裡（中間的 x）。"""
     return [round(ROOM_W * (.18 + .64 * (n + .5) / count)) for n in range(count)]

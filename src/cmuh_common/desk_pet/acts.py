@@ -123,6 +123,8 @@ GESTURES = (
     Act("wink", (Step(1.0, SIT), Step(.5, FRONT, "sleep"), Step(.9, FRONT), Step(.5, FRONT, "sleep"), Step(1.0, FRONT, "happy", mark="heart")), {"cuddly": 5, "shy": 2}, .6),
     Act("hum", (Step(1.3, SIT, "happy", mark="note"), Step(1.3, SIT, "happy", frame=1, mark="note"), Step(.8, SIT)), {"lively": 2, "cuddly": 2}, .5),
 )
+ASLEEP = {"curl": CURL, "loaf": LOAF, "belly": BELLY, "sit": SIT}      # 睡相（`quirks`）
+GESTURE = {a.id: a for a in GESTURES}
 WAVE = Act("wave", (Step(1.5, STAND, "happy", beat=.22), Step(.5, SIT, "happy")))
 
 
@@ -130,6 +132,13 @@ def gesture(nature: str, last: str, rng: random.Random) -> Act:
     """下一個小動作；不連著做一樣的。"""
     rows = [a for a in GESTURES if a.id != last]
     return rng.choices(rows, [a.love.get(nature, a.base) for a in rows])[0]
+
+
+def startled(prop: str, line: str) -> Act:
+    """遇到怕的東西：跳一下、縮起來，等它走掉。"""
+    at = (47.0, 30.0)
+    return Act("startled", (Step(1.2, SIT, CURIOUS, prop=prop, at=at, gaze="front"), Step(.5, SIT, "wow", prop=prop, at=at, kick=.3, hop=1), Step(2.4, SHY, "wow", line, prop, at),
+                            Step(1.6, SHY, "normal", prop=prop, at=at, to=(62.0, 30.0)), Step(1.4, SIT, "normal", "走了嗎", gaze="front")))
 
 
 # 發呆的時候怎麼待著：看性格（"" 是四隻腳站著）
@@ -268,14 +277,34 @@ def moment(scene: Scene, rng: random.Random) -> tuple[Act, dict[str, str]] | Non
 
 # ── 挑玩具來找你 ──────────────────────────────────────────────────────
 
-OFFERS = {"ball": "ball", "frisbee": "disc", "bubble": "ring", "wand": "feather", "hands": "card", "tug": "toggle", "stack": "pile"}
+OFFERS = {"ball": "ball", "frisbee": "disc", "bubble": "ring", "wand": "feather", "hands": "card", "tug": "toggle", "stack": "pile", "cups": "cups", "trick": "biscuit", "snap": "camera"}
 _LIKES = {"cuddly": "wand", "glutton": "ball", "lively": "ball", "sleepy": "bubble", "shy": "bubble", "curious": "frisbee"}
 
 
-def offer(state: Any, nature: str, rng: random.Random) -> str:
-    """牠想玩哪一種：牠喜歡的，或你最常陪牠玩的。"""
+def offer(state: Any, nature: str, rng: random.Random, fond: str = "") -> str:
+    """牠想玩哪一種：牠最愛的（`fond`）、這種性格喜歡的，或你最常陪牠玩的。"""
     toys = list(OFFERS)
-    return rng.choices(toys, [1 + 3 * (_LIKES[nature] == t) + min(3, state.life["toys"].get(t, 0) / 5) for t in toys])[0]
+    return rng.choices(toys, [1 + 4 * (fond == t) + 3 * (_LIKES[nature] == t) + min(3, state.life["toys"].get(t, 0) / 5) for t in toys])[0]
+
+
+NOTICE, WAVER, LOOKS, AWAY = .9, 1.8, 3.4, 2.4               # 先看到你、猶豫一下、拿出來看著你；等的時候也會看別的地方
+
+
+def asking(gone: float) -> tuple[str, str, int, str]:
+    """拿玩具來找你，過了 `gone` 秒的樣子：姿勢、表情、第幾格、看哪裡（"you" 是看你）。"""
+    if gone < NOTICE:
+        return SIT, CURIOUS, 1, "you"
+    if gone < WAVER:
+        return SIT, "normal", 0, "back"
+    turn = (gone - WAVER) % (LOOKS + AWAY)
+    return HOLD, "happy" if turn < LOOKS * .6 else "normal", int(gone / .7) % 2, "you" if turn < LOOKS else "up"
+
+
+def alone(toy: str) -> Act:
+    """等了一會兒，你在忙：牠自己玩一下就收起來。"""
+    prop = OFFERS[toy]
+    return Act("alone", (Step(1.2, HOLD, "happy", prop=prop, kick=.1), Step(1.0, HOLD, "happy", "", prop, frame=1), Step(1.2, HOLD, "happy", prop=prop, mark="note"),
+                         Step(1.2, SIT, "happy", prop=prop, at=(42, 30))))
 
 
 def prop_rows(name: str, words: dict[str, str]) -> tuple[str, ...]:

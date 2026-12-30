@@ -91,7 +91,7 @@ class ResultWindow(tk.Toplevel):
                 one = self._label(grid, text, 13 if head else 14, theme.MUTED if head or text == "—" else theme.INK, wide=wide if column == last else 0)
                 one.grid(row=2 * row, column=column, sticky="ne" if column in table.right else "nw", padx=(0, px(22)), pady=px(4))
                 made.append(one)
-            tk.Frame(grid, background=theme.LINE if head else theme.HAIRLINE, height=1).grid(row=2 * row + 1, column=0, columnspan=last + 2, sticky="ew")
+            tk.Frame(grid, background=theme.LINE if head else theme.HAIRLINE, height=1).grid(row=2 * row + 1, column=0, columnspan=last + 1, sticky="ew")
             return made
 
         if any(table.heads):

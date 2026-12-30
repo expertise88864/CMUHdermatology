@@ -105,7 +105,7 @@ class _MemberDialog(tk.Toplevel):
             row += 1
         btns = ttk.Frame(self)
         btns.grid(row=row, column=0, columnspan=2, pady=8)
-        ttk.Button(btns, text="確定", command=self._ok).pack(side="left", padx=6)
+        ttk.Button(btns, text="確定", style="Primary.TButton", command=self._ok).pack(side="left", padx=6)
         ttk.Button(btns, text="取消", command=self.destroy).pack(side="left", padx=6)
         self._id.focus_set() if not id_locked else self._name.focus_set()
         self.grab_set()
@@ -168,7 +168,7 @@ class SettingsTab(ttk.Frame):
         self._body = self._pages.add("教學排班")
         self._training = TrainingSettings(self._body, self.service, self._cfg, self._notify)
         self._training.pack(fill="x", padx=10, pady=6)
-        self._body = self._pages.add("點數帳本")
+        self._body = self._pages.add("點數累計差")
         self._build_ledger_view()
         self._pages.open("人員名單")
 
@@ -519,7 +519,7 @@ class SettingsTab(ttk.Frame):
             return
         if not messagebox.askyesno(
                 "刪除成員",
-                f"刪除 {sel[0]}？該員在 {scope.upper()} 的帳本餘額將一併作廢。"):
+                f"刪除 {sel[0]}？該員在 {scope.upper()} 的累計差將一併作廢。"):
             return
         # ★同上:把「移除這一位」當成窄改動,不要整份寫回★
         def _remove(cfg):
@@ -1063,7 +1063,7 @@ class SettingsTab(ttk.Frame):
                   style="Note.TLabel").pack(side="left", padx=8)
         cols = ("week", "range", "color")
         self._wc_tree = ttk.Treeview(lf, columns=cols, show="headings", height=12)
-        for c, t, w in (("week", "ISO 週", 90), ("range", "起訖", 150),
+        for c, t, w in (("week", "第幾週", 90), ("range", "起訖", 150),
                         ("color", "色", 80)):
             self._wc_tree.heading(c, text=t)
             self._wc_tree.column(c, width=w, anchor="center")
@@ -1096,7 +1096,7 @@ class SettingsTab(ttk.Frame):
             eff = manual.get(wk, auto.get(wk, ""))
             tag = "（手動）" if wk in manual else "（自動）"
             self._wc_tree.insert("", "end", iid=wk, values=(
-                wk, f"{lo.month}/{lo.day}–{hi.month}/{hi.day}",
+                f"第 {int(wk[-2:])} 週", f"{lo.month}/{lo.day}–{hi.month}/{hi.day}",
                 f"{label.get(eff, '?')}{tag}"))
 
     def _week_color_cycle(self, _event) -> None:
@@ -1121,7 +1121,7 @@ class SettingsTab(ttk.Frame):
 
     # ── 區塊 6：帳本檢視 ─────────────────────────────────────────────────
     def _build_ledger_view(self) -> None:
-        lf = ttk.LabelFrame(self._body, text="點數帳本（結轉；正=多值 負=欠）",
+        lf = ttk.LabelFrame(self._body, text="點數累計差（帶到下個月；正的是多值，負的是欠）",
                             padding=8)
         lf.pack(fill="x", padx=10, pady=6)
         cols = ("scope", "member", "balance")
@@ -1157,7 +1157,7 @@ class SettingsTab(ttk.Frame):
         if not sel or ":" not in sel[0]:
             return
         scope, mid = sel[0].split(":", 1)
-        if not messagebox.askyesno("歸零", f"將 {scope.upper()}/{mid} 帳本歸零？"):
+        if not messagebox.askyesno("歸零", f"將 {mid} 的累計差歸零？"):
             return
         # 只歸零這一位(整份寫回會吃掉他機剛結算的分錄)
         self.service.update_ledger(
@@ -1198,7 +1198,7 @@ class _ClinicRoomDialog(tk.Toplevel):
                         ).grid(row=4, column=0, columnspan=2, **pad)
         bar = ttk.Frame(self)
         bar.grid(row=5, column=0, columnspan=2, pady=8)
-        ttk.Button(bar, text="確定", command=self._ok).pack(side="left", padx=6)
+        ttk.Button(bar, text="確定", style="Primary.TButton", command=self._ok).pack(side="left", padx=6)
         ttk.Button(bar, text="取消", command=self.destroy).pack(side="left", padx=6)
         self._room.focus_set()
         self.grab_set()
@@ -1237,7 +1237,7 @@ class _ClerkBatchDialog(tk.Toplevel):
         self._members.grid(row=1, column=1, sticky="w", **pad)
         bar = ttk.Frame(self)
         bar.grid(row=2, column=0, columnspan=2, pady=8)
-        ttk.Button(bar, text="確定", command=self._ok).pack(side="left", padx=6)
+        ttk.Button(bar, text="確定", style="Primary.TButton", command=self._ok).pack(side="left", padx=6)
         ttk.Button(bar, text="取消", command=self.destroy).pack(side="left", padx=6)
         self.grab_set()
         self.wait_window(self)
@@ -1306,7 +1306,7 @@ class _BiopsyGridDialog(tk.Toplevel):
             row += 1
         bar = ttk.Frame(self)
         bar.grid(row=row, column=0, columnspan=3, pady=8)
-        ttk.Button(bar, text="儲存", command=self._save).pack(side="left", padx=6)
+        ttk.Button(bar, text="儲存", style="Primary.TButton", command=self._save).pack(side="left", padx=6)
         ttk.Button(bar, text="取消", command=self.destroy).pack(side="left", padx=6)
         self.grab_set()
         self.wait_window(self)

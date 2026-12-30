@@ -123,8 +123,8 @@ def left_there(trips: dict[str, Any], place: str) -> int:
     return cards + things + sum(f"{place}:{n}" not in trips["heard"] for n in range(len(trip_book.STORIES[place])))
 
 
-def come_back(state: Any, nature_id: str, today: date, rng: random.Random) -> Find | None:
-    """回來了，帶著什麼。沒有出門是 None。"""
+def come_back(state: Any, nature_id: str, today: date, rng: random.Random, fond: str = "") -> Find | None:
+    """回來了，帶著什麼；`fond` 是牠最想再去的地方。沒有出門是 None。"""
     trips = state.trips
     if not trips["away"]:
         return None
@@ -137,7 +137,7 @@ def come_back(state: Any, nature_id: str, today: date, rng: random.Random) -> Fi
     elif places[-1].opens == trips["count"]:                # 剛開放的地方，第一次就去看
         place = places[-1].id
     else:
-        place = _pick(rng, places, lambda p: (1.6 if p.id in _FAVOURITE.get(nature_id, ()) else 1.0) * (.3 + left_there(trips, p.id) / 32)).id
+        place = _pick(rng, places, lambda p: (1.6 if p.id in _FAVOURITE.get(nature_id, ()) or p.id == fond else 1.0) * (.3 + left_there(trips, p.id) / 32)).id
     kind = _pick(rng, [k for k, _w in _ODDS], dict(_ODDS).__getitem__)
     if not _unseen(trips, place, kind) and rng.random() < _FRESH:
         kind = next((k for k in ("story", "card", "thing", "rare") if _unseen(trips, place, k)), kind)      # 稀有的留到最後，但一定會等到

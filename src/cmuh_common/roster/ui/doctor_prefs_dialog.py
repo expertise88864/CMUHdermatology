@@ -109,7 +109,7 @@ class DoctorPrefsDialog(tk.Toplevel):
         bar.pack(fill="x")
         ttk.Button(bar, text="刪除選取", command=self._remove).pack(side="left")
         ttk.Button(bar, text="取消", command=self.destroy).pack(side="right")
-        save = ttk.Button(bar, text="儲存（下次自動排班生效）", command=self._save)
+        save = ttk.Button(bar, text="儲存（下次自動排班生效）", style="Primary.TButton", command=self._save)
         save.pack(side="right", padx=6)
         if ctx["finalized"]:
             save.state(["disabled"])

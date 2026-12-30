@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
-from . import album, catalog, festivals, furniture, guests, jokes, lines, play_rules, tales, talk, trip_book
+from . import album, catalog, festivals, furniture, guests, jokes, lines, play_rules, quirks, tales, talk, trip_book
 
 _SAID = 420                                                 # 最近說過的幾句不再說（存檔，重開也記得）
 _TOLD = 240
@@ -79,7 +79,7 @@ SKILLS = (
     Skill("fetch", "接到球會丟回來", "我學會丟回去了！看好", 15, lambda s: s.stats.get("plays_total", 0)),
     Skill("home", "記得你把牠放在哪一邊", "這邊是我的位子，我記住了", 6, lambda s: max(s.life["sides"])),
     Skill("roll", "摸久了會翻肚子", "肚子也可以給你摸", 30, lambda s: s.life["strokes"]),
-    Skill("bring", "看完診會挑玩具來找你", "下次我自己挑玩具來找你", 30, lambda s: s.stats.get("plays_total", 0)),
+    Skill("bring", "有空的時候會挑玩具來找你", "下次我自己挑玩具來找你", 5, lambda s: s.stats.get("plays_total", 0)),
 )
 
 
@@ -144,6 +144,8 @@ def facts(state: Any, pet: Any, now: datetime) -> list[Fact]:  # noqa: C901 — 
         say(Fact(f"kind{pet.id}", f"我是{catalog.VARIETY_BY_ID[pet.variety].name}。照鏡子的時候才想起來"))
     if pet.name not in catalog.NAMES and not pet.name[-1:].isdigit():
         say(Fact(f"name{pet.id}:{pet.name}", f"「{pet.name}」是你取的名字，我很喜歡", True))
+    for kind in pet.found:
+        say(Fact(f"quirk{pet.id}:{kind}", quirks.later(pet, kind)))
     for slot, line in (("hat", "這頂{thing}，我覺得很適合我"), ("cloth", "{thing}有一點點大，剛好可以長大"), ("feet", "穿了{thing}，走路有一點聲音了"), ("acc", "{thing}我很喜歡，睡覺也想戴著"), ("back", "帶著{thing}，走到哪裡都認得出是我")):
         item = catalog.ITEM_BY_ID.get(pet.outfit.get(slot, ""))
         if item is not None and pet.stage:

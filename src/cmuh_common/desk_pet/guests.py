@@ -61,7 +61,7 @@ def friends(state: Any) -> list[Guest]:
 
 def brought(state: Any, place: str) -> int:
     """那個地方已經帶回來幾樣。"""
-    from . import trips                                     # `trips` 經過 `album` 會用到這裡
+    from . import trips  # `trips` 經過 `album` 會用到這裡
     return trips.total(place) - trips.left_there(state.trips, place)
 
 

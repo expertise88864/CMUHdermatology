@@ -9,9 +9,10 @@ from collections.abc import Callable
 from tkinter import ttk
 
 from cmuh_common import ui_theme as theme, ui_widgets
-from cmuh_common.ui_layout import open_window, px
+from cmuh_common.ui_layout import Flow, open_window, px
 
 from .duty_clock import MOST_TRIES, DutyClock
+from .duty_group import Shown
 from .duty_plan import Duty, card_texts, day_text
 
 _EVERY = 1000                               # 幾毫秒看一次有沒有變
@@ -44,10 +45,11 @@ def progress(clock: DutyClock, duty: Duty, why: str = "") -> tuple[str, str, boo
 
 
 class DutyStatus:
-    def __init__(self, window: tk.Tk, clock: DutyClock, duty: Duty, why: str = "",
-                 stop: Callable[[], None] = lambda: None, open_log: Callable[[], None] = lambda: None) -> None:
-        """`why` 有內容是看上一班的結果。"""
-        self.window, self._clock, self._duty, self._why, self._stop = window, clock, duty, why, stop
+    def __init__(self, window: tk.Tk | tk.Toplevel, shown: list[Shown],
+                 stop: Callable[[DutyClock], None] = lambda _clock: None, open_log: Callable[[], None] = lambda: None) -> None:
+        """`shown` 每個帳號一份；寫了「為什麼結束」的是看上一班的結果。好幾個帳號時上面可以切換。"""
+        self.window, self._several, self._stop = window, shown, stop
+        self._clock, self._duty, self._why = shown[0]
         self._shown: object = None
         ui_widgets.install(window)
         window.title("值班打卡進度")
@@ -56,6 +58,13 @@ class DutyStatus:
         page = ttk.Frame(window, padding=px(window, 20))
         page.pack(fill="both", expand=True)
         fonts = theme.Fonts(window)
+        self.who = tk.IntVar(window, 0)
+        if len(shown) > 1:
+            names = Flow(page, gap=4)
+            names.pack(fill="x", pady=(0, px(window, 12)))
+            for n, (_clock, duty, _why) in enumerate(shown):
+                names.add(ttk.Radiobutton(names, text=duty.username or f"帳號 {n + 1}", value=n, variable=self.who, style="Choice.TRadiobutton",
+                                          command=self._choose))
         self.count = ttk.Label(page, padding=0, foreground=theme.MUTED)
         self.count.pack(anchor="w")
         self.head = ttk.Label(page, padding=0, font=fonts.get(18, bold=True), wraplength=px(window, 430), justify="left")
@@ -71,9 +80,10 @@ class DutyStatus:
         table = ttk.Frame(page)
         table.pack(fill="both", expand=True)
         self.table = ttk.Treeview(table, columns=("n", "in", "out"), show="headings", height=6, selectmode="none")
-        for column, title, width in (("n", "組", 44), ("in", "上班", 180), ("out", "下班", 180)):
+        for column, title, width in (("n", "組", 64), ("in", "上班", 180), ("out", "下班", 180)):
             self.table.heading(column, text=title, anchor="w")
             self.table.column(column, width=px(window, width), anchor="w", stretch=column != "n")
+        self.table.tag_configure("part", background=theme.HOVER)
         self.table.tag_configure("now", background=theme.KEY)
         self.table.tag_configure("later", foreground=theme.FADED)
         bar = ttk.Scrollbar(table, orient="vertical", command=self.table.yview)
@@ -83,7 +93,14 @@ class DutyStatus:
         self.show()
         window.after(_EVERY, self._again)
 
+    def _choose(self) -> None:
+        self._clock, self._duty, self._why = self._several[self.who.get()]
+        self._shown = None
+        self.show()
+
     def _again(self) -> None:
+        if not self.table.winfo_exists():
+            return
         self.show()
         self.window.after(_EVERY, self._again)
 
@@ -91,6 +108,7 @@ class DutyStatus:
         """只有內容變了才重畫。"""
         if not self._why and self._clock.duty is not self._duty and self._clock.last:       # 剛剛結束
             self._why = self._clock.last[1]
+            self._several[self.who.get()] = self._clock, self._duty, self._why
         duty, ended = self._duty, bool(self._why)
         head, more, careful = progress(self._clock, duty, self._why)
         cards = card_texts(duty, ended)
@@ -98,7 +116,7 @@ class DutyStatus:
             return
         first = self._shown is None
         self._shown = now
-        self.count.configure(text=f"{day_text(duty.start)}　完成 {duty.done}／{duty.count} 組")
+        self.count.configure(text=f"{day_text(duty.start)}　完成 {duty.done}／{duty.count} 組" + (f"，分 {len(duty.parts)} 段" if duty.parts else ""))
         self.head.configure(text=head, foreground=theme.INK)
         self.more.configure(text=more, foreground=theme.STOPPED.ink if careful else theme.MUTED)
         self.stop.state(["disabled" if ended else "!disabled"])
@@ -106,12 +124,15 @@ class DutyStatus:
         self.table.delete(*self.table.get_children())
         for n, card in enumerate(cards, 1):
             tag = "now" if n == duty.done + 1 and not ended else "later" if n > duty.done + (duty.waiting_out or not ended) else ""
-            self.table.insert("", "end", iid=str(n), values=(n, *card), tags=(tag,))
+            number, nth = duty.place(n - 1)
+            if nth == 1 and duty.parts:
+                self.table.insert("", "end", iid=f"part{number}", values=(f"第 {number} 段", "", ""), tags=("part",))
+            self.table.insert("", "end", iid=str(n), values=(nth, *card), tags=(tag,))
         if first:
             self.table.see(str(min(duty.done + 1, duty.count)))
         else:
             self.table.yview_moveto(top)
 
     def _ask_to_stop(self) -> None:
-        self._stop()
+        self._stop(self._clock)
         self.show()

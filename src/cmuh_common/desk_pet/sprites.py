@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from typing import Optional
 
-from . import catalog, faces, limbs, traits
+from . import birthmarks, catalog, faces, limbs, traits
 
 GW, GH = 40, 32
 YB = GH - 6                    # 身體最下面一列;腳在 YB+1、腳掌 YB+2、輪廓 YB+3
@@ -106,6 +106,7 @@ class Look:
     tail: int = 0              # 尾巴、耳朵擺在哪裡，見 `limbs`
     ears: int = 0
     cover: str = ""            # 捲著睡時蓋的：quilt / mat，見 `seasons`
+    mark: str = ""             # 天生的記號，見 `birthmarks`；蛋和照片以外的示範圖沒有
 
 
 @dataclass
@@ -140,6 +141,8 @@ def palette_for(look: Look) -> dict:
     v = catalog.VARIETY_BY_ID.get(look.variety, catalog.VARIETIES[0])
     pal = dict(BASE_PAL)
     pal.update(v.pal)
+    if look.mark and look.stage:
+        birthmarks.paint(pal, look.mark, look.variety, look.mood in faces.SHUT)
     for item_id in (look.cloth, look.feet, look.back):
         item = catalog.ITEM_BY_ID.get(item_id) if item_id else None
         if item is not None:
@@ -262,6 +265,7 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
                 for x in range(GW):
                     if g.pt(x, y) == 2 and g.get(x, y) == "r":
                         g.set(x, y, rb[int(((neck - x) / 3) % 6)])
+    birthmarks.body(g, look.mark, look.variety)
     # 衣服：只畫在頭後面的身體
     cl = catalog.ITEM_BY_ID.get(look.cloth) if look.cloth else None
     if cl is not None and cl.slot == "cloth":
@@ -338,6 +342,7 @@ def _body(g: _Grid, look: Look) -> None:  # noqa: C901 — 一張圖的步驟就
     my, mx = ey + eh, e1 + 2
     mood = look.mood
     turn, lift = GAZE.get(look.gaze, (0, 0)) if mood in faces.GAZING else (0, 0)
+    birthmarks.face(g, look.mark, look.variety, e1, e2, ey, eh, my)
 
     def eye(ex: int) -> None:
         if faces.eye(g, mood, ex + turn, ey + lift, eh, ex == e2):

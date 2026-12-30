@@ -104,7 +104,11 @@ def test_the_other_pc_was_first_is_not_called_offline(tmp_path):
     _remote, a, b = _two_clones(tmp_path)
     first, second = (GitSyncStorage(str(place), pull_interval_sec=0) for place in (a, b))
     first.save_config({"r_members": [{"id": "AAA"}]})
-    first.flush()
+    for _try in range(5):                           # 電腦很忙時 git 可能逾時：另一台真的送出去了才往下測
+        first.flush()
+        if first.sync_state == "ok":
+            break
+    assert first.sync_state == "ok"
     second._schedule_push = lambda: None
     second.save_ledger({"r": {"bal": {"X": 1.0}}})
     second._pull()
