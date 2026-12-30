@@ -84,6 +84,14 @@ def test_numbers_grow_old_when_nothing_new_comes():
     assert aged(old, NOW + timedelta(minutes=60)) is old
 
 
+def test_people_who_came_early_grow_old_too():
+    """還沒開診就先報到的人數，電腦睡過開診時間後不能還像剛查到的。"""
+    view = _view(status="尚未開診", waiting=4)
+    assert aged(view, NOW + timedelta(minutes=2)) is view
+    old = aged(view, NOW + timedelta(minutes=30))
+    assert (old.kind, old.state, old.waiting, old.old, old.foot) == ("not_open", "尚未開診", "4", True, "19:30 的號碼，更新中")
+
+
 def test_a_day_off_shows_no_numbers():
     view = _view(status="休診", light="休")
     assert view.values == (NONE,) * len(VALUES) and not view.light and not view.waiting

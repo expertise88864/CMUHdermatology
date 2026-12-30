@@ -110,14 +110,17 @@ def room_view(result: dict, tracker: dict, now: datetime, *, est: str = "", hist
                   _text(tracker.get("phototherapy_count", 0)), _text(hist), _text(prev))
     return RoomView(kind, state, number, waiting, str(result.get("doc_name") or tracker.get("doc_name") or ""),
                     slot_name(result.get("reg64_time_code")), values, foot, old,
-                    finish_time(est, at) if kind in ("live", "stale") else ("", ""), now if kind == "live" else None)
+                    finish_time(est, at) if kind in ("live", "stale") else ("", ""),
+                    now if kind in ("live", "not_open") and not old else None)
 
 
 def aged(view: RoomView, now: datetime) -> RoomView:
-    """太久沒有新的一輪（例如電腦剛從睡眠醒來）：原本「看診中」的號碼也要改說是幾點的。"""
+    """太久沒有新的一輪（例如電腦剛從睡眠醒來）：原本「看診中」的號碼也要改說是幾點的；
+    「尚未開診」還是那句話，只是變淡並寫出幾點查的，和用舊資料頂著時一樣。"""
     if view.at is None or 0 <= (now - view.at).total_seconds() <= clinic_old_after_seconds(now.hour):
         return view
-    return replace(view, kind="stale", state="不是最新", foot=f"{view.at:%H:%M} 的號碼，更新中", old=True, at=None)
+    view = replace(view, foot=f"{view.at:%H:%M} 的號碼，更新中", old=True, at=None)
+    return view if view.kind == "not_open" else replace(view, kind="stale", state="不是最新")
 
 
 def error_view(result: dict) -> RoomView:
