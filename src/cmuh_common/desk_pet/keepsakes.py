@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-from . import trip_book
+from . import dig_book, trip_book
 
 
 class Gift(NamedTuple):
@@ -120,26 +120,29 @@ GIVER = {g.id: who for who, rows in GIFTS.items() for g in rows}
 
 
 def key(kind: str, item: str) -> str:
-    """小窩裡的代號：「trip:」是旅行撿的，「gift:」是朋友送的，不會和家具撞名。"""
+    """小窩裡的代號：「trip:」是旅行撿的，「gift:」是朋友送的、「dig:」是挖出來拼好的，不會和家具撞名。"""
     return f"{kind}:{item}"
 
 
 def find(name: str) -> Any:
     """小窩裡的代號 → 那件東西（都有 name、text、rows）；不是小東西就是 None。"""
     kind, _, item = name.partition(":")
-    return trip_book.THING.get(item) if kind == "trip" else GIFT.get(item) if kind == "gift" else None
+    return trip_book.THING.get(item) if kind == "trip" else GIFT.get(item) if kind == "gift" else dig_book.RELIC.get(item) if kind == "dig" else None
 
 
-ALL = (*(key("trip", t.id) for t in trip_book.THINGS), *(key("gift", g) for g in GIFT))
+ALL = (*(key("trip", t.id) for t in trip_book.THINGS), *(key("gift", g) for g in GIFT), *(key("dig", r.id) for r in dig_book.RELICS))
 
 
 def have(state: Any) -> dict[str, str]:
     """已經拿到的小東西 → 哪一天。"""
-    return {**{key("trip", k): day for k, day in state.trips["things"].items()}, **{key("gift", k): day for k, day in state.trips["gifts"].items()}}
+    return {**{key("trip", k): day for k, day in state.trips["things"].items()}, **{key("gift", k): day for k, day in state.trips["gifts"].items()},
+            **{key("dig", k): day for k, day in state.life["play"]["dig"]["done"].items()}}
 
 
 def origin(name: str) -> str:
     """從哪裡來的。"""
     from . import guests
     kind, _, item = name.partition(":")
+    if kind == "dig":
+        return "毛孔裡挖到的"
     return trip_book.PLACE[trip_book.THING[item].place].name if kind == "trip" else f"{guests.person(GIVER[item]).name}送的"

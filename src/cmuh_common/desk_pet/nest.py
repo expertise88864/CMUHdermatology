@@ -10,7 +10,7 @@ from datetime import date
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
-from . import furniture, keepsakes, sprites
+from . import fish_book, furniture, keepsakes, sprites
 from .furniture import FLOOR, ROOM_H, ROOM_W, Thing
 
 if TYPE_CHECKING:
@@ -64,6 +64,8 @@ def clean(raw: Any, state: PetState) -> dict:
         out["photo"] = raw["photo"][:40]
     if type(raw.get("solved")) is int and raw["solved"] > 0:    # 晚宴破了幾個案子：餐桌和案件板看得出來
         out["solved"] = raw["solved"]
+    if fish := fish_book.housed(raw.get("fish")):               # 釣到的養在魚缸裡
+        out["fish"] = fish
     return out
 
 
@@ -220,10 +222,11 @@ def small(rows: tuple[str, ...]) -> Any:
 
 
 def beat_of(nest: dict, name: str, step: int, hour: int, minute: int) -> int:
-    """這件家具現在是第幾種樣子；餐桌和案件板看晚宴破了幾個案子。"""
+    """這件家具現在是第幾種樣子；餐桌和案件板看晚宴破了幾個案子，魚缸看釣到什麼。"""
     if name in ("feast", "cases"):
         return nest.get("solved", 0)
-    return furniture.beat_of(name, step, hour, minute)
+    beat = furniture.beat_of(name, step, hour, minute)
+    return beat + furniture.BEATS["tank"] * fish_book.tank_code(nest.get("fish", [])) if name == "tank" else beat
 
 
 @lru_cache(maxsize=256)

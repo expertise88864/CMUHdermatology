@@ -9,11 +9,11 @@ import random
 from collections.abc import Callable
 from typing import Any
 
-from . import acts, life, model, play_games, play_rules, play_tricks, poses, quirks, sprites, tricks
+from . import acts, life, model, play_digging, play_fishing, play_games, play_rules, play_tricks, poses, quirks, sprites, tricks
 from .overlay import GUARD
 
 KINDS: dict[str, Callable[[Any, Any], play_games.Game]] = {
-    g.id: g for g in (play_games.Hands, play_games.Cups, play_games.TugOfWar, play_games.Stack, play_tricks.Teach, play_tricks.Show, play_games.Snap)}
+    g.id: g for g in (play_games.Hands, play_games.Cups, play_games.TugOfWar, play_games.Stack, play_tricks.Teach, play_tricks.Show, play_fishing.Fishing, play_digging.Digging, play_games.Snap)}
 
 
 class PlayView:

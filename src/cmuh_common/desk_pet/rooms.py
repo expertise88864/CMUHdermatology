@@ -15,6 +15,8 @@ from . import (
     album,
     book,
     catalog,
+    dig_book,
+    fish_book,
     furniture,
     goals,
     guests,
@@ -398,6 +400,8 @@ class NestWindow:
         if kind == "gift":
             mine = one.guest is not None and one.guest.id == keepsakes.GIVER[item]
             return "你有擺出來耶" if mine else f"這是{guests.person(keepsakes.GIVER[item]).name}送的"
+        if kind == "dig":
+            return "這個很老了耶" if one.guest else random.choice(("這是我們一起挖的", "拼了好久", "輕輕摸就好"))
         where = trip_book.PLACE[trip_book.THING[item].place].name
         return f"這是{where}的耶" if one.guest else random.choice((f"我在{where}撿的", "這個是我選的", f"下次還想去{where}"))
 
@@ -546,11 +550,16 @@ class NestWindow:
         self._hint()
 
     def _smalls(self, have: dict[str, str], top: bool) -> None:
-        """旅行撿的、朋友送的，最近拿到的在前面；還沒拿到的只說從哪裡來。"""
+        """旅行撿的、朋友送的、挖出來的，最近拿到的在前面；還沒拿到的只說從哪裡來。"""
         entries = []
         for name in sorted(have, key=lambda n: have[n], reverse=True):
             on = nest.placed(self.state.nest, name)
             entries.append(Entry(name, keepsakes.find(name).name, "擺出來了" if on else keepsakes.origin(name), nest.small(keepsakes.find(name).rows), on))
+        dug = self.state.life["play"]["dig"]["have"]
+        for relic in dig_book.RELICS:
+            if parts := dug.get(relic.id):
+                entries.append(Entry(f"more:{relic.id}", "？？？", f"再挖 {dig_book.pieces(relic) - len(parts)} 片", nest.small(dig_book.so_far(relic, frozenset(parts))), locked=True,
+                                     hint=nest.small(dig_book.so_far(relic, frozenset(parts))), done=len(parts) / dig_book.pieces(relic)))
         for place in trip_book.PLACES:
             left = sum(t.place == place.id and keepsakes.key("trip", t.id) not in have for t in trip_book.THINGS)
             if left:
@@ -744,7 +753,7 @@ class DexDialog:
         self.next.pack(side="right", pady=(fonts.px(4), 0))
         self._nearest()
         group, tab = (tab, "items") if tab in catalog.SLOT_NAMES else ("all", tab)
-        self.tabs = _Choices(body, {"varieties": "品種", "items": "服裝", "foods": "食物", "stages": "成長", "trips": "旅行", "album": "相簿", "tales": "故事", "family": "毛囊家族"}, tab, self.show)
+        self.tabs = _Choices(body, {"varieties": "品種", "items": "服裝", "foods": "食物", "stages": "成長", "fish": "釣魚", "trips": "旅行", "album": "相簿", "tales": "故事", "family": "毛囊家族"}, tab, self.show)
         self.tabs.pack(anchor="w", pady=(0, fonts.px(14)))
         for kind, button in self.tabs.buttons.items():
             if kind not in ("album", "tales", "family"):
@@ -965,9 +974,15 @@ class DexDialog:
         if kind == "trips":
             book = self.state.trips
             return len(book["cards"]) + len(book["things"]), len(trip_book.CARDS) + len(trip_book.THINGS)
+        if kind == "fish":
+            return len(self._caught()), len(fish_book.FISH)
         every: list[Any] = {"varieties": [v.id for v in catalog.VARIETIES], "stages": list(range(len(catalog.STAGES))), "foods": [f.id for f in catalog.FOODS],
                             "items": [i.id for i in catalog.ALL_ITEMS]}[kind]
         return sum(bool(self.state.has(kind, one)) for one in every), len(every)
+
+    def _caught(self) -> dict[str, list[int]]:
+        caught: dict[str, list[int]] = self.state.life["play"]["fish"]["caught"]
+        return caught
 
     def _cards(self, kind: str) -> list[_Card]:
         has, cards = self.state.has, []
@@ -1001,6 +1016,12 @@ class DexDialog:
                 seen = book.food(food.id, bool(have))
                 cards.append(_Card(Entry(food.id, food.name if have else "？？？", food.unlock if len(food.unlock) < 8 else "", seen, locked=not have, hint=seen),
                                    image, f"出現：{food.unlock}", food.fact if have else "", unseen=showcase.shade(image)))
+        elif kind == "fish":
+            for fish in fish_book.FISH:
+                row, image, when = self._caught().get(fish.id), nest.small(fish.rows), fish_book.season_words(fish)
+                seen = showcase.shade(image)
+                cards.append(_Card(Entry(fish.id, fish.name if row else "？？？", f"最大 {row[1]} 微米" if row else when, image, locked=not row, hint=seen),
+                                   image, f"{when}釣得到。" + ("要拉一陣子。" if fish.size == fish_book.BIG else ""), fish.line if row else "", f"釣過 {row[0]} 次，最大 {row[1]} 微米" if row else "", unseen=seen))
         elif kind == "trips":
             cards = self._journeys(self.place)
         elif kind == "tales":

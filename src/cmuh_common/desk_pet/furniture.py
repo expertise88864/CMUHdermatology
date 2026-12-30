@@ -11,7 +11,8 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from ..game_feats import GIFTS
-from . import festivals, seasons, talk, trip_book
+from . import festivals, fish_book, seasons, talk, trip_book
+from .sprites import BASE_PAL
 
 if TYPE_CHECKING:
     from .model import PetState
@@ -211,16 +212,33 @@ def _window(p: Pen, beat: int = 0) -> None:
     p.box(2, 9, 16, 9, "#A9713F")
 
 
+def _minnow(p: Pen, fish: fish_book.Fish, x: int, y: int, left: bool) -> None:
+    """魚缸裡的一小條：看顏色認得出是哪一種。"""
+    body, second = (BASE_PAL[c] for c in fish_book.colours(fish))
+    far = 4 + (fish.size == fish_book.BIG)
+    p.oval(x, y, x + far, y + 3, body)
+    tail = (x + far, x + far + 2) if left else (x, x - 2)
+    p.shape(second, (tail[0], y + 1), (tail[1], y), (tail[1], y + 3))
+    p.box(x + 2, y + 2, x + 3, y + 2, second)
+    p.dots("#2B1D17", (x + 1 if left else x + far - 1, y + 1))
+
+
 def _tank(p: Pen, beat: int = 0) -> None:
+    """平常是一條橘的、一條黃的；釣過魚以後換成最近釣到的三種。"""
+    beat, code = beat % 12, beat // 12
     x, left = ((4, True), (3, True), (2, True), (4, False), (5, False), (7, False), (9, False), (10, False), (9, True), (8, True), (7, True), (5, True))[beat]
     p.box(0, 0, 21, 14, "#CFE8F1")
     p.box(1, 3, 20, 13, "#86C3DD")
     p.box(1, 12, 20, 13, "#E3CC98")
-    p.oval(x, 5, x + 4, 8, "#F08A45")
-    tail = (x + 4, x + 6) if left else (x, x - 2)
-    p.shape("#F08A45", (tail[0], 6), (tail[1], 5), (tail[1], 8))
-    p.dots("#2B1D17", (x + 1 if left else x + 3, 6))
-    p.oval(13, 8, 16, 10, "#F3D25C")
+    caught = fish_book.in_tank(code)
+    if not caught:
+        p.oval(x, 5, x + 4, 8, "#F08A45")
+        tail = (x + 4, x + 6) if left else (x, x - 2)
+        p.shape("#F08A45", (tail[0], 6), (tail[1], 5), (tail[1], 8))
+        p.dots("#2B1D17", (x + 1 if left else x + 3, 6))
+        p.oval(13, 8, 16, 10, "#F3D25C")
+    for fish, (fx, fy, way) in zip(caught, ((x if len(caught) < 3 else 1 + x // 3, 4, left), (13 - x, 8, not left), (12 + x // 5, 3, True)), strict=False):
+        _minnow(p, fish, fx, fy, way)
     p.shape("#4F8F57", (17, 12), (18, 5), (19, 12))
     rise = beat % 6
     p.dots("#FFFFFF", (3, 3), (12, 9 - rise), (13, 4 + (3 - rise) % 6))

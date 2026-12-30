@@ -46,7 +46,15 @@ TOGGLE = (".ooo.", "oBBno", "oBBno", "oBBno", "oRRDo", "oRRDo", "oBBno", "oBBno"
 RIBBON = (".ooo.", "oRRDo", "oRRDo", "oRoDo", "oo.oo")
 CRUMB = (".oooo.", "oBBBBo", "oBnBBo", "oBBBno", "oBnBBo", ".oooo.")
 CAMERA = ("...oooo......", ".ooXXXXooooo.", "oXXXXXXXXXRXo", "oTToooooTTTTo", "oToMNNNNoTTTo", "oToNWNNNoTTTo", "oToNNNNNoTTTo", "oTToooooTTTTo", ".ooooooooooo.")
+PEBBLE = (".oo.", "oMNo", "oNNo", ".oo.")
+SMALL_BRUSH = ("......oo.", ".....oBno", "....oBno.", "...oBno..", ".ooRRo...", "oWWRo....", "oWyWo....", ".oooo....")
+SPOON = (".oo......", "oMMo.....", "oMNNo....", ".oNNo....", "..ooMo...", "....oMo..", ".....oMo.", "......oo.")
+POINT = ("oo...", "oRoo.", "oRRRo", "oRoo.", "oo...")
+POINT_DOWN = ("ooooo", "oRRRo", ".oRo.", ".oRo.", "..o..")
+BOBBER = (".oo.", "oRRo", "oRRo", "oWWo", ".oo.")
+BAIT = (".oo.", "oBno", "oBBo", ".oo.")
+ROD = ("........o", ".......oM", "......o.M", ".....o..M", "....o...M", "...o...oo", "..o...oRo", ".oB...oWo", "oBo....o.", ".o.......")
 POOF = ("..W.W..", ".WyyyW.", "WyyWyyW", ".yWWWy.", "WyyWyyW", ".WyyyW.", "..W.W..")
 
 #: 看完診挑來找你的時候拿在手上的樣子（`acts.PROPS`）
-OFFERED = {"card": BACK, "toggle": TOGGLE, "pile": PILE[5], "cups": CUP, "biscuit": CRUMB, "camera": CAMERA}
+OFFERED = {"rod": ROD, "spoon": SPOON, "card": BACK, "toggle": TOGGLE, "pile": PILE[5], "cups": CUP, "biscuit": CRUMB, "camera": CAMERA}
