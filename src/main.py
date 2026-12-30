@@ -37,6 +37,11 @@ from cmuh_common.paths import (
     get_app_dir, get_logs_dir, get_settings_dir, get_conf_path, mutex_retry_sec,
     restart_handshake_active, restart_handshake_signal, restart_self,
 )
+from cmuh_common import glyph_warmup as _glyph_warmup
+if __name__ == "__main__":
+    from cmuh_common.platform_win import set_dpi_awareness as _set_dpi_first
+    _set_dpi_first()                    # 一定要最先：碰過螢幕之後 Windows 就不准改，畫面會模糊
+    _glyph_warmup.start(_glyph_warmup.Letters(get_conf_path(_glyph_warmup.FILE)), "總覽", first=True)
 from cmuh_common.atomic_io import atomic_write_json as _atomic_write_json
 from cmuh_common.config_io import load_json_dict, load_json_list
 from cmuh_common.app_settings import (
@@ -336,7 +341,7 @@ _set_windows_app_user_model_id = set_app_user_model_id
 
 # === 線上更新（取代原 UPDATE_MANIFEST + check_and_update）===
 from cmuh_common import updater as _updater_mod  # noqa: E402
-from cmuh_common.update_policy import AUTO_UPDATE_CHECK_TIMES  # noqa: E402
+from cmuh_common.update_policy import check_times  # noqa: E402
 
 
 # 【清理 2026-05-21】sys / os 已於檔首 import（line 7-8 為 sys.path 操作需要），這裡不重覆
@@ -565,8 +570,8 @@ _network_imports_ready = False
 
 
 def _ensure_network_imports():
-    """延後載入 requests/urllib3/bs4 並填入模組全域(冪等)。在 splash 顯示後、任何網路
-    呼叫之前(AutomationApp.__init__ 開頭)呼叫一次。缺件時跳 MessageBox 並 sys.exit(1)
+    """延後載入 requests/urllib3/bs4 並填入模組全域(冪等，只在介面執行緒呼叫)。視窗打開後
+    由 `deferred_initialization` 呼叫；在那之前就按「立即更新」或縮網址的，那裡會先呼叫。缺件時跳 MessageBox 並 sys.exit(1)
     (與原模組頂層 try/except 行為一致)。"""
     global requests, BeautifulSoup, HTTPAdapter, Retry, _network_imports_ready
     if _network_imports_ready:
@@ -590,6 +595,7 @@ def _ensure_network_imports():
     HTTPAdapter = _HTTPAdapter
     Retry = _Retry
     BeautifulSoup = _BeautifulSoup
+    _use_ipv4_in_urllib3()
     _network_imports_ready = True
 
 # --- 3. 門診與醫師設定 ---
@@ -723,7 +729,6 @@ def _acquire_reg52_fetch_slot(timeout: float = _REG52_FETCH_SLOT_TIMEOUT_SEC):
 # 安全：GitHub、Wikipedia 等仍使用預設雙堆疊（不影響其它連線）。
 # =============================================================================
 import socket as _socket
-from urllib3.util import connection as _urllib3_conn  # type: ignore[import-untyped]
 
 # 院外醫療系統（IPv6 通常不通；強制 IPv4 + 只試前 1 個 IP，失敗 2s 內告終）
 IPV4_ONLY_HOSTS = {
@@ -744,7 +749,7 @@ IPV4_ONLY_HOSTS = {
 #: (不寫成「全部」是刻意的:CDN 可以回 5-10 個,那正是當初的病灶。)
 IPV4_MAX_ADDRS = 2
 
-_orig_create_connection = _urllib3_conn.create_connection
+_orig_create_connection: Any = None   # urllib3 原本的寫法；連線套件載入時才填（`_use_ipv4_in_urllib3`）
 _orig_getaddrinfo = _socket.getaddrinfo
 
 def _ipv4_first_only_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
@@ -829,15 +834,21 @@ def _create_ipv4_connection(address, timeout: object = "not given", source_addre
 # [O35] 主要 patch：socket.getaddrinfo（所有 DNS 都走這個，最可靠）
 _socket.getaddrinfo = _ipv4_first_only_getaddrinfo
 
-# [備援] 也 patch urllib3.util.connection.create_connection（雙保險）
-_urllib3_conn.create_connection = _ipv4_aware_create_connection
-# 同時 patch urllib3.connection（HTTPConnection 在 module load 時 import 了 reference）
-try:
-    import urllib3.connection as _u3_conn_mod  # type: ignore[import-untyped]
-    if hasattr(_u3_conn_mod, "create_connection"):
-        _u3_conn_mod.create_connection = _ipv4_aware_create_connection
-except Exception:
-    pass
+def _use_ipv4_in_urllib3() -> None:
+    """[備援] 也 patch urllib3 的 create_connection（雙保險）。urllib3 要 36 毫秒，等連線套件載入時才做。"""
+    global _orig_create_connection
+    from urllib3.util import connection as _urllib3_conn  # type: ignore[import-untyped]
+    if _urllib3_conn.create_connection is _ipv4_aware_create_connection:
+        return
+    _orig_create_connection = _urllib3_conn.create_connection
+    _urllib3_conn.create_connection = _ipv4_aware_create_connection
+    # 同時 patch urllib3.connection（HTTPConnection 在 module load 時 import 了 reference）
+    try:
+        import urllib3.connection as _u3_conn_mod  # type: ignore[import-untyped]
+        if hasattr(_u3_conn_mod, "create_connection"):
+            _u3_conn_mod.create_connection = _ipv4_aware_create_connection
+    except Exception:
+        pass
 
 
 import atexit as _atexit_for_sessions
@@ -6219,9 +6230,6 @@ def _update_failed_text(errors: list[str]) -> str:
 # --- 9. UI 與應用程式主體 ---
 class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMixin, SettingsTabMixin, CalendarGridMixin, ClinicTabMixin, ClinicWidgetMixin, DiagnosisFillMixin, OrderMenuMixin, AbbrevTabMixin, ClockStatusMixin, DutyQueryMixin, StopSignupAlertsMixin):
     def __init__(self, root: tk.Tk, master_schedule: dict):
-        # [perf r5] splash 已顯示 → 此時才載入延後的重量級網路相依(requests/urllib3/bs4)，
-        # 填入模組全域供後續抓網函式使用。必須在任何網路呼叫之前(放 __init__ 最前)。
-        _ensure_network_imports()
         self.root = root
         version_date, version_build = CURRENT_VERSION.rsplit(".", 1)
         self.root.title(f"中國醫皮膚科主程式 v{version_date}.{version_build.zfill(2)}")
@@ -6460,26 +6468,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._refresh_tick_after_id = None
         self._pending_refresh_tick_ui = None
 
-        # 【效能 2026.05.20】retry total 3→1：內網慢就是壞，3 次 backoff 把首屏拖到 10s+
-        retries = Retry(total=1, backoff_factor=0.5, status_forcelist=[500, 502, 503, 504])
-        self.session = requests.Session()
-        self.session.mount('https://', HTTPAdapter(max_retries=retries))
-        self.session.headers.update({
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-            'Referer': 'https://forward01.cmuh.org.tw/peoplesystem/Duty/DutyQuery.aspx',
-            'Connection': 'keep-alive'
-        })
-        self.session._lock = threading.Lock()
-
-        self.duty_session = requests.Session()
-        self.duty_session.mount('https://', HTTPAdapter(max_retries=retries))
-        self.duty_session.headers.update({
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-            'Referer': 'https://forward01.cmuh.org.tw/peoplesystem/Duty/DutyQuery.aspx',
-            'Connection': 'keep-alive'
-        })
-        self.duty_session._lock = threading.Lock()
-
         self._init_styles()
         self._init_ui()
 
@@ -6536,7 +6524,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             logging.warning("[桌面寵物] 初始化失敗(不影響其他功能)", exc_info=True)
             self.desk_pet = None
 
-        self.root.after(50, self.deferred_initialization)
+        self.root.after(350, self.deferred_initialization)      # 先讓視窗出來，再做會卡住的載入
         self.root.after(100, self.process_ui_queue)
 
     def _cleanup_for_exit(self):
@@ -7286,7 +7274,19 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         hotkey_future = self.bg_executor.submit(self._prepare_hotkeys_background)
         hotkey_future.add_done_callback(_handle_hotkey_loader_rejected)
 
-    def deferred_initialization(self):
+    def _load_network_beside(self) -> None:
+        """連線套件（約 130 毫秒）在另一條執行緒載入，視窗不停住；載好才回來做啟動後的步驟。"""
+        def load():
+            try:
+                import bs4  # noqa: F401
+                import requests  # noqa: F401
+            except ImportError:
+                pass                            # 缺件時由 `_ensure_network_imports` 照舊跳訊息並結束
+            self._run_on_ui_thread(lambda: self.deferred_initialization(network_ready=True))
+
+        threading.Thread(target=load, name="NetworkImports", daemon=True).start()
+
+    def deferred_initialization(self, network_ready: bool = False):
         """在 UI 渲染完成後才執行的初始化任務。
 
         [2026-07-26 審查] 每一步各自隔離。原本是一條直線:`start_background_tasks()`
@@ -7300,6 +7300,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             except Exception:
                 logging.exception("[startup] 延後初始化步驟失敗(其餘照常進行):%s", name)
 
+        if not network_ready:
+            self._load_network_beside()                 # 以下每一步都可能連線，載好才開始
+            return
+        _ensure_network_imports()                       # 已經載好，這裡只填入模組全域
+        _step("其他頁的字", lambda: _glyph_warmup.start(self._letters, "總覽", first=False, rest=0.002))
         _step("階段文字", lambda: self.startup_phase_text.set("背景任務"))
         _step("背景任務", self.start_background_tasks)
         # 門診動態：勿等分頁懶載入才輪詢，否則無法累積關診／掛號統計與總覽 reg64 快取
@@ -7391,6 +7396,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         if not long_url.startswith("http"):
             long_url = "http://" + long_url
             
+        if requests is None:
+            _ensure_network_imports()
         self.shorten_btn.config(state="disabled")
         self.url_status_label.config(text="處理中（約 5–10 秒）…", foreground=theme.LINK)
         self.url_output_var.set("") # 清空舊結果
@@ -7485,6 +7492,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         run: RefreshRun | None = lifecycle.take_start()
         if run is None:
             return
+        if requests is None:
+            _ensure_network_imports()               # 視窗剛打開就按「立即更新」
         try:
             self._start_claimed_refresh_run(lifecycle, run)
         except Exception:
@@ -9151,7 +9160,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             schedule.every().day.at("07:40").do(lambda: run_named_job("clock-status-0740", self.update_clock_status_from_web)).tag("clock", "daily")
             schedule.every().day.at("08:00").do(lambda: run_named_job("clock-status-0800", self.update_clock_status_from_web)).tag("clock", "daily")
             schedule.every().day.at("17:03").do(lambda: run_named_job("clock-status-1703", self.update_clock_status_from_web)).tag("clock", "daily")
-            for update_time in AUTO_UPDATE_CHECK_TIMES:
+            for update_time in check_times(os.environ.get("COMPUTERNAME", "")):
                 schedule.every().day.at(update_time).do(
                     lambda scheduled_at=update_time: run_named_job(
                         f"check-update-{scheduled_at.replace(':', '')}",
@@ -9551,10 +9560,17 @@ if __name__ == "__main__":
         _first_map_bind_id = main_root.bind(
             "<Map>", _maximize_on_first_restore, add="+")
         main_root.iconify()
-        main_root.after(200, app._lay_out_hidden)
         logging.info("[速度] 從打開程式到準備好 %.1f 秒", process_age())
         if not _start_background and "--by-task" not in sys.argv:
-            main_root.after(260, main_root.deiconify)
+            def _open_now():
+                try:
+                    app._lay_out_hidden()                           # 先排好，打開的第一眼就是完整的畫面
+                finally:
+                    main_root.after(1, main_root.deiconify)
+
+            main_root.after(1, _open_now)
+        else:
+            main_root.after(200, app._lay_out_hidden)
     except Exception:
         logging.debug("縮到工作列失敗", exc_info=True)
 

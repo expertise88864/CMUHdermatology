@@ -158,6 +158,9 @@ CLINIC_DYNAMIC_STATE_FILENAME = "clinic_dynamic_state.json"
 
 REG64_MICRO_CACHE_SECONDS = 8
 REG64_STALE_CACHE_SECONDS = 5 * 60
+#: 沒有診或已關診的診間，那一頁幾秒後才再問；一輪約一分鐘，所以大約每五分鐘問一次。要比上面那個短，連不上時才有舊的可用
+REG64_QUIET_CACHE_SECONDS = 4 * 60
+_SESSIONS_START, _AROUND_START = (8 * 60 + 30, 13 * 60 + 30, 18 * 60), 45        # 三個時段幾點開診（分鐘）、前後多久照常問
 
 REG64_BACKOFF_BASE_SECONDS = 60
 REG64_BACKOFF_MAX_SECONDS = 2 * 60       # 再久的話，網站好了還要多等好幾分鐘才看得到新的燈號
@@ -226,11 +229,20 @@ def _saved_estimates(display):
 _THIS_READ = threading.local()
 
 
+def _nobody_is_seen(page: str, now: datetime) -> bool:
+    """這一頁幾分鐘內不會變：關診了，或這個時段沒有診、還沒開診，而且不在開診前後。"""
+    if _RE_CLINIC_CLOSED.search(page) or _RE_CLINIC_CLOSE_LINE.search(page):
+        return True
+    minute = now.hour * 60 + now.minute
+    return ("查無此診間的資料" in page or "(未開診)" in page) and all(abs(minute - start) > _AROUND_START for start in _SESSIONS_START)
+
+
 class ClinicTabMixin:
     """由主程式的 `AutomationApp` 繼承；下面列的是它向主視窗借用的東西。"""
 
     #: 最近一次清除的統計，供復原；只記在記憶體裡
     _cleared_stats: tuple[dict[str, Any], ...] = ()         # 可以復原的清除，最近的在最後
+    _lights_wanted_at = 0.0                                 # 使用者改了診間設定：比這更早的頁面都重問
 
     if TYPE_CHECKING:
         _clinic_duplicate_rooms_notice: Any
@@ -649,6 +661,10 @@ class ClinicTabMixin:
         ck = ("reg64_html", target_url)
         ttl_s = max(5, int(getattr(self, "_reg64_dynamic_ttl_seconds", REG64_MICRO_CACHE_SECONDS)))
         hit = _cache_get(ck, ttl_s, evict_expired=False)
+        if hit is None:
+            quiet = _cache_get(ck, REG64_QUIET_CACHE_SECONDS, evict_expired=False)
+            if quiet is not None and _nobody_is_seen(quiet, datetime.now()) and _cache_age(ck) < time.monotonic() - self._lights_wanted_at:
+                hit = quiet
         if hit is not None:
             _THIS_READ.cache_hit = True
             return hit
@@ -1784,6 +1800,7 @@ class ClinicTabMixin:
     def force_refresh_clinic_lights(self, event=None):
         """偵測到輸入變更時，取消舊排程，自動存檔並執行更新"""
         logging.info("偵測到門診動態設定變更...")
+        self._lights_wanted_at = time.monotonic()
 
         # 存檔改為下一個事件迴圈再寫檔，讓本方法先送出 HTTP（避免磁碟 I/O 擠在點選當下）
         self.root.after(0, self.save_clinic_settings)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
 import logging
 import math
 import os
@@ -17,6 +18,13 @@ AUTO_UPDATE_SUSPEND_FILENAME = ".auto_update_suspended_until"
 # 不再 08:00–17:00 每 30 分鐘檢查一次。醫院多台電腦共用對外 NAT IP，密集檢查容易撞
 # GitHub API 限流（60 次/時/IP），少打才不會 403 → 退回 branch 拿到舊版 → 下載失敗。
 AUTO_UPDATE_CHECK_TIMES = ("07:00", "13:00", "18:00")
+SPREAD_MINUTES = 20         # 每台電腦固定晚 0–20 分鐘，不會全院同一秒一起問、一起下載；晚上最慢 18:20，早上趕在 07:31 打卡之前
+
+
+def check_times(computer: str) -> tuple[str, ...]:
+    """這台電腦每天幾點檢查更新。同一台永遠一樣。"""
+    late = int(hashlib.sha256(computer.encode("utf-8")).hexdigest(), 16) % (SPREAD_MINUTES + 1)
+    return tuple(f"{at[:3]}{int(at[3:]) + late:02d}" for at in AUTO_UPDATE_CHECK_TIMES)
 
 
 def get_auto_update_suspend_path() -> str:

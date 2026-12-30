@@ -17,7 +17,8 @@ from main_window.settings_tab import SettingsTabMixin
 
 class _Window(SettingsPageMixin, SettingsTabMixin):
     def __init__(self, root):
-        self.root, self.calls = root, []
+        self.root, self.calls, self.remembered = root, [], []
+        self._remember_letters = lambda name, page, built: self.remembered.append((name, built))
         self.threshold_settings = sd.default_threshold_settings() | {"stop_alerts": {"林書宇": {"2晚上": 100}}}
         self._doctor_data_lock, self.all_doctors_data = threading.Lock(), {}
         self.r_doctor_map = {"R1": {"name": "趙安"}, "R4": {"name": "李和"}}

@@ -354,3 +354,27 @@ def test_a_page_that_could_not_be_prepared_is_built_again_when_opened(tk_root, m
 def test_pages_that_ask_the_hospital_or_read_settings_are_never_built_early():
     assert not {"門診動態", "設定", "縮寫速寫", "診斷書"} & set(shell.PREPARED_PAGES)
     assert set(shell.PREPARED_PAGES) <= {page.title for page in PAGES}
+
+
+def test_the_letters_of_a_page_are_looked_up_once_and_only_while_it_is_shown(tk_root, monkeypatch):
+    """一直換頁也不會越積越多；還沒看到內容就換走的，下次打開再記。"""
+    looked, kept = [], []
+    monkeypatch.setattr(shell.glyph_warmup, "seen", lambda page, *_, **__: looked.append(page) or {})
+    page = tk.Frame(tk_root)
+    app = SimpleNamespace(root=tk_root, _letters_kept=set(), _letters=SimpleNamespace(keep=lambda name, _page: kept.append(name)))
+    app.notebook = SimpleNamespace(tabs=lambda: ())
+    waits = []
+    monkeypatch.setattr(tk_root, "after", lambda _ms, call: waits.append(call))
+    ShellMixin._remember_letters(app, "小工具", page, True)
+    assert looked == [page]                                          # 剛建好：先看一次範本
+    waits.pop()()
+    assert not kept and "小工具" not in app._letters_kept              # 沒有顯示著：不記，下次再來
+    page.pack()
+    tk_root.deiconify()
+    tk_root.update()
+    for _ in range(5):
+        ShellMixin._remember_letters(app, "小工具", page, False)
+    assert len(waits) == 1
+    waits.pop()()
+    assert kept == ["小工具"]
+    page.destroy()

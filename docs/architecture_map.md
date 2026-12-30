@@ -56,6 +56,7 @@
 | 共用的排版：標題、卡片、一行一項、捲動區、自動換行的按鈕列、視窗大小 | `cmuh_common/ui_layout.py` |
 | 右下角的提示訊息（不搶焦點、熱鍵執行中不顯示） | `main_window/notices.py` |
 | 記住視窗大小、位置與頁面 | `main_window/window_memory.py` |
+| 開程式時先畫好中文字 | `cmuh_common/glyph_warmup.py` |
 | 設定分頁：分類、欄位、未儲存提示 | `main_window/settings_page.py` |
 | 設定分頁：存檔、還原預設、醫師名單 | `main_window/settings_tab.py`；讀檔 `app_settings.py`、預設值 `settings_defaults.py` |
 | 診間浮動小視窗 | 顯示哪些診間 `main_window/clinic_widget.py`；畫面 `floating_clinic.py` |

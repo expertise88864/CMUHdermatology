@@ -4,14 +4,16 @@ import sys
 import threading
 import tkinter as tk
 from concurrent.futures import Future
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 
+import main
 from _main_sources import SRC
 from cmuh_common import clock_status, platform_win, sqlite_cache
 from cmuh_common.bounded_executor import RejectedExecutionError
-from main_window import clinic_widget
+from main_window import clinic_tab, clinic_widget
 
 
 # ── 是誰打開的 ───────────────────────────────────────────────────────
@@ -35,10 +37,11 @@ def test_not_knowing_who_opened_it_is_not_an_error(monkeypatch):
 def test_only_a_double_click_opens_the_window():
     """開機自動啟動、背景重啟都照舊縮在工作列；換成系統管理員的那個程序也要記得。"""
     text = (SRC / "main.py").read_text(encoding="utf-8")
-    start = text[text.index('if __name__ == "__main__":'):]
+    start = text[text.rindex('if __name__ == "__main__":'):]
     assert start.index('sys.argv.append("--by-task")') < start.index("    run_as_admin()")
-    opened = start.index("main_root.after(260, main_root.deiconify)")
-    assert 'if not _start_background and "--by-task" not in sys.argv:' in start[opened - 120:opened]
+    opened = start.index("main_root.after(1, _open_now)")
+    assert 'if not _start_background and "--by-task" not in sys.argv:' in start[opened - 400:opened]
+    assert start.count("main_root.deiconify") == 1
     assert start.index("main_root.iconify()") < opened              # 先縮著排好，再打開
 
 
@@ -348,3 +351,88 @@ def test_dragging_the_opacity_saves_once(tk_root, monkeypatch):
     tk_root.after(80, lambda: done.set(True))
     tk_root.wait_variable(done)
     assert saves == [1]
+
+
+# ── 少問、錯開、紀錄檔不會一直長大（使用者 2026-12-29）──────────────────
+def _at(hour, minute):
+    return datetime(2026, 12, 29, hour, minute)
+
+
+@pytest.mark.parametrize("page, now, quiet", [
+    ("診間目前燈號：99 (已關診)", _at(13, 30), True), ("診間目前燈號：99 （已關診）", _at(10, 0), True),
+    ("查無此診間的資料", _at(10, 0), True), ("查無此診間的資料", _at(8, 0), False), ("查無此診間的資料", _at(14, 15), False),
+    ("查無此診間的資料", _at(14, 16), True), ("診間目前燈號：0 (未開診)", _at(17, 15), False), ("診間目前燈號：0 (未開診)", _at(16, 0), True),
+    ("診間目前燈號：12", _at(10, 0), False), ("", _at(10, 0), False)])
+def test_only_a_room_without_patients_is_asked_less_often(page, now, quiet):
+    assert clinic_tab._nobody_is_seen(page, now) is quiet
+
+
+@pytest.fixture
+def room(monkeypatch):
+    """一間診間：`asked` 是問了醫院幾次，`page` 是醫院回的頁面，`pass_time` 讓時間過去。"""
+    kept, clock = {}, [1000.0]
+    state = SimpleNamespace(asked=0, page="診間目前燈號：99 (已關診)")
+
+    def get(_url, **_more):
+        state.asked += 1
+        return SimpleNamespace(text=state.page, encoding="", raise_for_status=lambda: None)
+    monkeypatch.setattr(clinic_tab, "_get_thread_local_reg64_session", lambda: SimpleNamespace(get=get))
+    monkeypatch.setattr(clinic_tab, "_cache_set", lambda key, value: kept.__setitem__(key, (clock[0], value)))
+    monkeypatch.setattr(clinic_tab, "_cache_get", lambda key, ttl, **_more: kept[key][1] if key in kept and clock[0] - kept[key][0] < ttl else None)
+    monkeypatch.setattr(clinic_tab, "_cache_age", lambda key: clock[0] - kept[key][0])
+    monkeypatch.setattr(clinic_tab, "_source_backoff_allow", lambda _key: (True, 0.0))
+    monkeypatch.setattr(clinic_tab, "_source_backoff_success", lambda _key: None)
+    monkeypatch.setattr(clinic_tab.time, "monotonic", lambda: clock[0])
+    state.app = main.AutomationApp.__new__(main.AutomationApp)
+    state.read = lambda: state.app._reg64_get_html("https://example.invalid/?CliRoom=1")
+    state.pass_time = lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    return state
+
+
+def test_a_closed_room_is_asked_about_every_five_minutes(room):
+    for _ in range(10):                             # 十分鐘，每分鐘一輪
+        room.read()
+        room.pass_time(60)
+    assert room.asked == 3
+    room.page = "診間目前燈號：3"
+    before = room.asked
+    for _ in range(10):
+        room.read()
+        room.pass_time(60)
+    assert room.asked >= before + 6                 # 又開始看診，最慢五分鐘發現，之後每輪都問
+
+
+def test_changing_the_rooms_asks_again_at_once(room):
+    room.read()
+    room.pass_time(60)
+    room.read()
+    assert room.asked == 1
+    room.app._lights_wanted_at = clinic_tab.time.monotonic()
+    room.pass_time(1)
+    room.read()
+    assert room.asked == 2
+
+
+def test_each_computer_asks_for_updates_at_its_own_minute():
+    from cmuh_common import update_policy
+    seen = {update_policy.check_times(f"PC-{n}") for n in range(300)}
+    assert len(seen) == update_policy.SPREAD_MINUTES + 1
+    assert update_policy.check_times("PC-1") == update_policy.check_times("PC-1")
+    for times in seen:
+        for at, first in zip(times, update_policy.AUTO_UPDATE_CHECK_TIMES, strict=True):
+            assert first <= at <= f"{first[:3]}20" and datetime.strptime(at, "%H:%M")
+
+
+def test_the_start_logs_do_not_grow_for_ever(tmp_path, monkeypatch):
+    from cmuh_common import root_tidy
+    monkeypatch.setattr(root_tidy, "LOG_LIMIT", 1000)
+    logs = tmp_path / root_tidy.LOGS_DIRNAME
+    logs.mkdir()
+    lines = [f"第 {n} 行" for n in range(300)]
+    (logs / "version_pointer.log").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    (logs / "startup_crash.log").write_text("短\n", encoding="utf-8", newline="\n")
+    assert root_tidy.cap_logs(str(tmp_path)) == ["version_pointer.log"]
+    kept = (logs / "version_pointer.log").read_text(encoding="utf-8").splitlines()
+    assert kept == lines[-len(kept):] and 20 < len(kept) < 60
+    assert (logs / "startup_crash.log").read_text(encoding="utf-8") == "短\n"
+    assert sorted(path.name for path in logs.iterdir()) == ["startup_crash.log", "version_pointer.log"]

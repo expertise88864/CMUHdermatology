@@ -14,6 +14,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 from typing import TYPE_CHECKING, Any, Callable
 
+from cmuh_common import glyph_warmup
 from cmuh_common import ui_theme as theme
 from cmuh_common.doctor_directory import HOME
 from cmuh_common.platform_win import get_idle_duration
@@ -41,6 +42,7 @@ _TIMES = "cache_counts_seen.json"         # 每位醫師的人數是幾點查到
 PREPARED_PAGES = ("接駁車資訊", "小工具", "休閒模式")
 PREPARE_AFTER_IDLE_SEC = 5
 PREPARE_FIRST_MS, _PREPARE_NEXT_MS = 15_000, 2000
+LETTERS_HOME_MS, LETTERS_PAGE_MS = 60_000, 4000        # 打開多久以後記這一頁用到的字；總覽要等醫師的人數都查到
 #: 標題和每一頁內容共用的左右留白；分頁從 `_PAGE_EDGE` 開始，其餘由各頁自己補足
 _GUTTER, _PAGE_EDGE = 20, 14
 
@@ -100,6 +102,7 @@ class ShellMixin:
     def _create_window_frame(self) -> None:
         """建立外框；分頁內容由呼叫端接著放進 `self.notebook`。"""
         self._picked_doctor = ""
+        self._letters, self._letters_kept = glyph_warmup.Letters(get_conf_path(glyph_warmup.FILE)), set[str]()
         self._shell_fonts = fonts = theme.Fonts(self.root, self.ui_font_scale)
         self.root.configure(background=theme.WINDOW)
         self.root.grid_rowconfigure(0, weight=1)
@@ -239,6 +242,25 @@ class ShellMixin:
         if built:                                          # 每台電腦有多快，看記錄檔就知道，不必到診間量
             self.root.after_idle(lambda: logging.info("[速度] 第一次打開「%s」%d 毫秒", title, (time.perf_counter() - start) * 1000))
         self._back_to_this_week()
+        self._remember_letters(title, self._page_title.nametowidget(self.notebook.select()), built)
+
+    def _remember_letters(self, name: str, page: tk.Misc, built: bool) -> None:
+        """這一頁用到哪些字，記下來下次開程式先準備（`glyph_warmup`）。內容都出來以後再看，每頁一次就好。
+
+        `built`：剛建好，使用者還沒打過字；文字框裡的範本只在這時候看。"""
+        if name in self._letters_kept:
+            return
+        self._letters_kept.add(name)
+        home = name == _HOME_PAGE
+        given = glyph_warmup.seen(page, ready_made=True) if built else {}
+
+        def look() -> None:
+            if getattr(self, "_shutting_down", False) or not page.winfo_ismapped() and not home:
+                self._letters_kept.discard(name)            # 已經換頁了，下次打開再記
+                return
+            others = [tab for tab in map(self.root.nametowidget, self.notebook.tabs()) if tab is not page] if home else []
+            self._letters.keep(name, glyph_warmup.together(given, glyph_warmup.seen(self.root if home else page, others)))
+        self.root.after(LETTERS_HOME_MS if home else LETTERS_PAGE_MS, look)
 
     def _back_to_this_week(self) -> None:
         if self.week_choice.start:

@@ -36,7 +36,6 @@ from cmuh_common.stop_signup_alerts import (
     _EXT_BRANCH_DISPLAY_SUFFIX,
     _stop_alerts_suspended_reason,
 )
-from main_window.booking_dialog import BookingDialog, Clinic
 from main_window.calendar_view import SESSIONS, CalendarView, Day, Row
 from main_window.doctor_panel import DoctorPanel, Visit
 from main_window.today_sessions import TodaySessions
@@ -290,6 +289,7 @@ class CalendarGridMixin:
         doctor = next((d for d in self.doctors_list if d["name"] == self._picked_doctor), None)
         if doctor is None or visit.day is None:
             return
+        from main_window.booking_dialog import BookingDialog, Clinic        # 要用才載入，開程式少 35 毫秒
         clinic = Clinic(doctor["name"], str(doctor["doc_no"]).strip(), visit.day, visit.session,
                         visit.row.place, visit.week)
         self._booking = BookingDialog(self.root, self._shell_fonts, clinic,

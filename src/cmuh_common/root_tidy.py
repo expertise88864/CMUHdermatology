@@ -97,6 +97,9 @@ GONE: dict = {
 #: 以前寫在根目錄的 log(含輪替的 .1–.3)
 ROOT_LOGS = ("automation_ui.log", "coord_detector.log", "app.log", "version_pointer.log",
              "update_recovery.log", "startup_crash.log")
+#: 啟動檔直接附加、沒有輪替的;超過上限就只留最後一半
+ENDLESS_LOGS = ("version_pointer.log", "update_recovery.log", "startup_crash.log")
+LOG_LIMIT = 1_000_000
 
 
 def _digest(path: str) -> str:
@@ -189,6 +192,28 @@ def move_root_logs(app_dir: str) -> list:
     return moved
 
 
+def cap_logs(app_dir: str) -> list:
+    """啟動檔寫的三個 log 不會自己輪替：超過 1 MB 只留最後的部分，從完整的一行開始。回傳縮小的檔名。"""
+    done = []
+    for name in ENDLESS_LOGS:
+        path = os.path.join(app_dir, LOGS_DIRNAME, name)
+        try:
+            if os.path.getsize(path) <= LOG_LIMIT:
+                continue
+            with open(path, "rb") as f:
+                f.seek(-LOG_LIMIT // 2, os.SEEK_END)
+                kept = f.read().partition(b"\n")[2]
+            with open(path + ".new", "wb") as f:
+                f.write(kept)
+            os.replace(path + ".new", path)
+            done.append(name)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            logging.debug("[整理] %s 縮不了(可能正被寫入),下次再試", name, exc_info=True)
+    return done
+
+
 def tidy(app_dir: str) -> dict:
     """主資料夾整理一次。回傳 {"removed": [...], "moved_logs": [...]}。"""
     out = {"removed": [], "moved_logs": []}
@@ -204,4 +229,8 @@ def tidy(app_dir: str) -> dict:
         out["moved_logs"] = move_root_logs(app_dir)
     except Exception:  # noqa: BLE001
         logging.debug("[整理] log 搬移失敗", exc_info=True)
+    try:
+        cap_logs(app_dir)
+    except Exception:  # noqa: BLE001
+        logging.debug("[整理] log 縮小失敗", exc_info=True)
     return out

@@ -28,6 +28,13 @@ from cmuh_common.paths import (
     restart_self,
 )
 from cmuh_common.platform_win import get_idle_duration, set_app_user_model_id, set_dpi_awareness
+from cmuh_common import glyph_warmup
+
+FIRST_TAB = "值班排班 R/VS"
+LETTERS_FILE = "cache_glyphs_scheduler.json"
+if __name__ == "__main__":
+    set_dpi_awareness()                 # 一定要最先：碰過螢幕之後 Windows 就不准改，畫面會模糊
+    glyph_warmup.start(glyph_warmup.Letters(os.path.join(get_settings_dir(), LETTERS_FILE)), FIRST_TAB, first=True)
 from cmuh_common.window_icon import apply_tk_window_icon
 from cmuh_common.logging_setup import setup_logging
 from cmuh_common.single_instance import (
@@ -60,6 +67,7 @@ BASE_DIR = get_app_dir()
 LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), "automation_ui.log")    # [2026-12-10] 放在 <app>/logs
 setup_logging(LOG_FILE)
 _PREPARE_AFTER_IDLE_SEC, _PREPARE_EVERY_MS = 2, 1500     # 見 `ScheduleApp._prepare_tabs`
+_LETTERS_AFTER_MS = 4000
 
 SINGLE_INSTANCE_MUTEX = "Local\\CMUH_Skin_Scheduler_SingleInstance_v1"
 WINDOW_TITLE = "中國醫皮膚科排班程式"
@@ -258,12 +266,14 @@ class ScheduleApp:
         self._containers: dict = {}
         self._builders: dict = {}
         self._built: dict = {}
+        self._letters = glyph_warmup.Letters(os.path.join(get_settings_dir(), LETTERS_FILE))
+        self._letters_kept: set[str] = set()
 
         # [2026-07-23 使用者整合] R+VS 合併為「值班排班」單一分頁（月曆每格顯示
         # 一線/三線、右側兩個結算）；PGY+Clerk 合併為「PGY/Clerk 排班」（本來就共用
         # day_slots，右側兩個統計）。
         specs = [
-            ("值班排班 R/VS", self._build_duty),
+            (FIRST_TAB, self._build_duty),
             ("PGY / Clerk / 外訓 / 家醫科 排班", self._build_day),
             ("設定", self._build_settings),
         ]
@@ -275,6 +285,7 @@ class ScheduleApp:
         nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self._ensure_built(specs[0][0])   # 首頁先建好
         self.root.after(_PREPARE_EVERY_MS, self._prepare_tabs)
+        self.root.after(300, lambda: glyph_warmup.start(self._letters, FIRST_TAB, first=False, rest=0.002))
 
     def _prepare_tabs(self) -> None:
         """沒有人在用電腦時，一次先建好一個分頁；第一次打開「設定」就不必等半秒。
@@ -299,6 +310,14 @@ class ScheduleApp:
         inst = self._built.get(name)
         if hasattr(inst, "on_shown"):
             inst.on_shown()          # 切到 R/VS → 同步共用月份並重畫
+        self.root.after(_LETTERS_AFTER_MS, self._remember_letters, name)
+
+    def _remember_letters(self, name: str) -> None:
+        """這一頁用到哪些字，記下來下次開程式先準備（`glyph_warmup`）；每頁一次就好。"""
+        container = self._containers[name]
+        if name not in self._letters_kept and container.winfo_ismapped():
+            self._letters_kept.add(name)
+            self._letters.keep(name, glyph_warmup.seen(self.root, [one for one in self._containers.values() if one is not container]))
 
     def _ensure_built(self, name: str) -> None:
         if name in self._built:

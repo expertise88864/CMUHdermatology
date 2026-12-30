@@ -50,6 +50,7 @@ class SettingsPageMixin:
 
     if TYPE_CHECKING:        # 向主視窗借用的東西
         _doctor_data_lock: Any
+        _remember_letters: Any
         alert_email_recipients: list
         all_doctors_data: dict[str, Any]
         doctors_list: list
@@ -135,6 +136,7 @@ class SettingsPageMixin:
         self._settings_area.to_top()
         if title == ALERTS:
             self.alert_table.refresh()
+        self._remember_letters(f"設定／{title}", frame, False)
 
     def _open_settings_category(self, title: str) -> None:
         """切到指定分類；分頁還沒開過時不做事。"""

@@ -827,8 +827,8 @@ def test_main_and_scheduler_schedule_update_checks_from_shared_policy():
         full_src = main_text()
         start_src = _function_source(ROOT / rel_path, "start_background_tasks")
 
-        assert "from cmuh_common.update_policy import AUTO_UPDATE_CHECK_TIMES" in full_src
-        assert "for update_time in AUTO_UPDATE_CHECK_TIMES:" in start_src
+        assert "from cmuh_common.update_policy import check_times" in full_src
+        assert "for update_time in check_times(" in start_src
         assert 'f"check-update-{scheduled_at.replace(\':\', \'\')}"' in start_src
         assert '.tag("update-check", "daily-3x")' in start_src
 
