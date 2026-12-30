@@ -1164,7 +1164,7 @@ class DeskPetController(PlayMixin, LifeMixin, TripMixin):
         if self.wand is not None:
             out.add(getattr(self.wand, "hwnd", 0))
         if self.game is not None:
-            out.add(getattr(self.game.board, "hwnd", 0) or getattr(self.game, "hwnd", 0))
+            out.update({getattr(self.game.board, "hwnd", 0), getattr(self.game, "hwnd", 0)} - {0})
         return out
 
     def _view(self, pid) -> Optional[PetView]:

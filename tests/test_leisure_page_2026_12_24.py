@@ -272,6 +272,17 @@ def test_pet_card_follows_the_pet(tk_root, conf, opened):
     page.master.destroy()
 
 
+def test_no_button_of_the_pet_card_is_cut_off_on_a_small_screen(tk_root, conf, opened):
+    """1024×768 時最右邊的「相簿」以前只剩一條邊（2026-12-30）。"""
+    page = build(tk_root, pet=FakePet())
+    box = next(w for w in walk(page) if isinstance(w, card.PetCard))
+    box._line_up(330)
+    assert [int(b.grid_info()["row"]) for b in box._buttons] == [0, 0, 0, 1, 1, 1]
+    box._line_up(5000)
+    assert {int(b.grid_info()["row"]) for b in box._buttons} == {0}
+    page.master.destroy()
+
+
 def test_without_a_pet_the_page_still_works(tk_root, conf, opened):
     page = build(tk_root)
     box = next(w for w in walk(page) if isinstance(w, card.PetCard))

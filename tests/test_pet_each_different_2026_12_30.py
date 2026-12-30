@@ -11,7 +11,7 @@ from test_pet_life_2026_12_27 import NOON, clock, ctl, pet, run, state  # noqa: 
 from cmuh_common.desk_pet import acts, album, birthmarks, catalog, furniture, life, living, model, nature, nest, play_rules, poses, profile, quirks, sprites, traits_art, trip_art, trip_book, trips
 
 DAY = NOON.date()
-ANSWERS = ["snack:choco", "bubble", "cushion", "belly", "look", "bell", "scalp"]
+ANSWERS = ["snack:choco", "bubble", "cushion", "belly", "look", "bell", "scalp", "roll"]
 
 
 # ── 天生的記號 ──
@@ -81,7 +81,7 @@ def test_busy_coats_only_get_socks():
 
 def test_the_answers_never_change():
     """養了很久的不能突然換口味：清單的內容或順序改了，這裡會先壞。"""
-    assert [len(k.options) for k in quirks.KINDS] == [6, 8, 8, 4, 12, 8, 4]
+    assert [len(k.options) for k in quirks.KINDS] == [6, 8, 8, 4, 12, 8, 4, 12]
     assert [quirks.of(pet(), k.id) for k in quirks.KINDS] == ANSWERS
 
 

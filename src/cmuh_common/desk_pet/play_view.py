@@ -9,8 +9,11 @@ import random
 from collections.abc import Callable
 from typing import Any
 
-from . import acts, life, model, play_games, play_rules, poses, quirks, sprites
+from . import acts, life, model, play_games, play_rules, play_tricks, poses, quirks, sprites, tricks
 from .overlay import GUARD
+
+KINDS: dict[str, Callable[[Any, Any], play_games.Game]] = {
+    g.id: g for g in (play_games.Hands, play_games.Cups, play_games.TugOfWar, play_games.Stack, play_tricks.Teach, play_tricks.Show, play_games.Snap)}
 
 
 class PlayView:
@@ -76,6 +79,8 @@ class PlayMixin:
 
     def start_game(self, v: Any, kind: str) -> bool:
         """從選單或牠拿來的東西開始玩。蛋、看診中、收回毛囊、正在餵食時不開始。"""
+        if kind == "show" and len(tricks.known(v.pet)) < tricks.ENOUGH:
+            return False
         if self.state.hidden or self.quiet or v.pet.stage == 0 or self.token is not None or v.state in ("eat", "evolve", "drag", "fall"):
             return False
         self.end_game()
@@ -93,7 +98,7 @@ class PlayMixin:
             if not ok:
                 return False
             try:
-                play_games.KINDS[kind](self, v)              # 一開始就放進 `self.game`，做到一半壞掉也收得掉
+                KINDS[kind](self, v)              # 一開始就放進 `self.game`，做到一半壞掉也收得掉
             except Exception:  # noqa: BLE001 — 開不起來不能拖累寵物
                 logging.warning("[桌面寵物] 遊戲開不起來（%s）", kind, exc_info=True)
                 self.end_game()
@@ -147,14 +152,14 @@ class PlayMixin:
         self.mark()
 
     def _take_offer(self, v: Any) -> bool:
-        if v.state == "offer" and v.offered in play_games.KINDS:
+        if v.state == "offer" and v.offered in KINDS:
             v.state, v.t = "idle", 1.0
             return self.start_game(v, v.offered) or True
         return bool(super()._take_offer(v))                 # type: ignore[misc]
 
     def _gesture(self, v: Any) -> None:
         """學會的那幾招，偶爾自己做一次。"""
-        known = play_rules.known(self.state.life["play"])
+        known = tricks.known(v.pet)
         if known and self.rng.random() < .12:
             v.play(SHOWN[self.rng.choice(known)])
             return
@@ -165,7 +170,8 @@ class PlayMixin:
         menu.add_separator()
         ready = "normal" if v.pet.stage and not self.quiet and self.token is None else "disabled"
         for kind in play_rules.GAMES:
-            menu.add_command(label=play_rules.menu_name(self.state.life["play"], kind), command=lambda kind=kind: self.start_game(v, kind), state=ready)
+            can = ready if kind != "show" or len(tricks.known(v.pet)) >= tricks.ENOUGH else "disabled"
+            menu.add_command(label=play_rules.menu_name(self.state.life["play"], kind, v.pet), command=lambda kind=kind: self.start_game(v, kind), state=can)
         if self.game is not None:
             menu.add_command(label="不玩了，收起來", command=self.end_game)
 
@@ -176,4 +182,12 @@ SHOWN = {
     "jump": acts.Act("t_jump", (_Step(.4, acts.SIT, kick=-.2), _Step(.9, "", _HAPPY, hop=2), _Step(.6, acts.SIT, _HAPPY, kick=-.12))),
     "down": acts.Act("t_down", (_Step(.4, acts.SIT), _Step(1.8, acts.LOAF, _HAPPY, kick=-.12), _Step(.5, acts.SIT, _HAPPY))),
     "spin": acts.Act("t_spin", (*(_Step(.2, acts.STAND, _HAPPY, turn=True) for _ in range(4)), _Step(.9, acts.SIT, _HAPPY, kick=-.12))),
+    "wave": acts.Act("t_wave", (_Step(1.5, acts.STAND, _HAPPY, beat=.22), _Step(.6, acts.SIT, _HAPPY))),
+    "up": acts.Act("t_up", (_Step(1.4, play_games.UP, _HAPPY, beat=.25, kick=.15), _Step(.6, acts.SIT, _HAPPY))),
+    "roll": acts.Act("t_roll", (_Step(.96, acts.ROLL, beat=.12), _Step(.8, acts.SIT, _HAPPY, kick=-.16))),
+    "nod": acts.Act("t_nod", (*(s for _ in range(2) for s in (_Step(.3, acts.SIT, "sleep", kick=-.2), _Step(.3, acts.SIT, _HAPPY, kick=.1))), _Step(.5, acts.SIT, _HAPPY))),
+    "belly": acts.Act("t_belly", (_Step(.3, acts.LOAF, _HAPPY), _Step(1.8, acts.BELLY, _HAPPY, beat=.4), _Step(.5, acts.LOAF, _HAPPY, kick=.1))),
+    "curl": acts.Act("t_curl", (_Step(2.2, acts.CURL, "sleep"), _Step(.5, acts.CURL, "wow"), _Step(.6, acts.SIT, _HAPPY, kick=.15))),
+    "walk": acts.Act("t_walk", (_Step(1.6, acts.STAND, _HAPPY, beat=.16), _Step(.6, acts.SIT, _HAPPY, kick=-.12))),
+    "shy": acts.Act("t_shy", (_Step(1.2, acts.SHY, _HAPPY), _Step(.7, acts.SHY, "wow", frame=1), _Step(.5, acts.SIT, _HAPPY))),
 }

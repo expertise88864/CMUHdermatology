@@ -17,7 +17,7 @@ KINDS = tuple(play_rules.GAMES)
 
 
 def pet(**more):
-    return model.Pet(**{"id": 1, "name": "豆豆", "stage": catalog.ADULT, "laid_on": "2026-10-01", "hatched_on": "2026-10-03", "nature": "cuddly", **more})
+    return model.Pet(**{"id": 1, "name": "豆豆", "stage": catalog.ADULT, "laid_on": "2026-10-01", "hatched_on": "2026-10-03", "nature": "cuddly", "tricks": {"stand": 9, "down": 9, "spin": 9}, **more})
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def clock(monkeypatch):
 @pytest.fixture
 def ctl(tk_root, tmp_path, monkeypatch, clock):
     held = types.SimpleNamespace(down=True, at=None)
-    for name in ("cmuh_common.desk_pet.window.cursor_pos", "cmuh_common.desk_pet.play_games.cursor_pos"):
+    for name in ("cmuh_common.desk_pet.window.cursor_pos", "cmuh_common.desk_pet.play_tricks.cursor_pos"):
         monkeypatch.setattr(name, lambda: held.at)
     monkeypatch.setattr(play_games, "button_down", lambda: held.down)
     monkeypatch.setattr(w, "work_area", lambda: (0, 0, 1600, 900))
@@ -161,19 +161,6 @@ def test_a_straight_pile_stands_and_a_leaning_one_falls():
     assert pile.add(.6) == "perfect" and pile.xs == [0.0] and pile.add(3) == "ok" and pile.add(20) == "miss" and len(pile.xs) == 2
 
 
-def test_the_crumb_is_read_and_a_trick_takes_a_few_rewards():
-    play, lure = play_rules.fresh(), play_rules.Lure()
-
-    def hold(ahead, up):
-        lure.forget()
-        return next((t for _ in range(60) if (t := lure.step(1 / 30, ahead, up, 1, play))), "")
-    assert (hold(4, 34), hold(5, 60), hold(24, 3), hold(10, 14), hold(80, 30)) == ("stand", "jump", "down", "", "")
-    lure = play_rules.Lure()
-    circle = [t for n in range(90) if (t := lure.step(1 / 30, 20 * [1, 1, -1, -1][n // 8 % 4], 30, 1, play))]
-    assert "spin" in circle
-    assert [play_rules.practised(play, "spin") for _ in range(5)] == [False, False, False, True, False] and play_rules.known(play) == ["spin"]
-
-
 def test_every_pose_can_be_photographed_and_natures_differ():
     known = {"", poses.LOAF, *poses.DRAW}
     assert all(s.pose in known and s.text and s.secs < 2 for s in play_rules.SHOTS) and len(play_rules.SHOT) == len(play_rules.SHOTS)
@@ -204,7 +191,7 @@ def _every_line():
 
 def test_lines_are_short_and_complete():
     ids = {n.id for n in nature.NATURES}
-    assert set(play_lines.GLEE) == set(play_lines.OOPS) == ids and set(play_lines.HOW) == set(play_lines.OPEN) == set(KINDS) == set(play_games.KINDS)
+    assert set(play_lines.GLEE) == set(play_lines.OOPS) == ids and set(play_lines.HOW) == set(play_lines.OPEN) == set(KINDS) == set(play_view.KINDS)
     lines = [x for x in _every_line() if any("\u4e00" <= c <= "\u9fff" for c in x)]
     assert len(lines) > 100 and max(map(len, lines)) <= 18
     assert not any(word in line for line in lines for word in ("病人", "患者", "看診", "限定", "錯過", "今天沒"))
@@ -226,18 +213,18 @@ def test_art_is_square_and_every_offer_has_a_picture():
 def test_old_and_broken_saves_still_open():
     old = model.state_from_dict({"pets": [{"id": 1, "stage": 4, "name": "小蟎"}], "life": {"lifts": 4, "toys": {"ball": 3}}}, DAY, random.Random(1))
     assert old.life["play"] == play_rules.fresh() and old.life["toys"] == {"ball": 3}
-    for bad in (None, 3, [], {"hands": [1, 2]}, {"hands": "x", "tricks": 5}, {"stack": 1e999, "cups": -4, "tricks": {"fly": 3, "spin": 2}}):
+    for bad in (None, 3, [], {"hands": [1, 2]}, {"hands": "x", "show": []}, {"stack": 1e999, "cups": -4, "show": "x"}):
         out = play_rules.clean(bad)
-        assert set(out) == set(play_rules.fresh()) and len(out["hands"]) == 12 and out["cups"] == 0 and "fly" not in out["tricks"]
-    good = {"hands": list(range(12)), "shift": 2, "stack": 7, "cups": 5, "tug": 3, "tricks": {"spin": 4}, "offer": False, "offered": "2026-12-30|1"}
+        assert set(out) == set(play_rules.fresh()) and len(out["hands"]) == 12 and out["cups"] == 0
+    good = {"hands": list(range(12)), "shift": 2, "stack": 7, "cups": 5, "tug": 3, "show": 21, "offer": False, "offered": "2026-12-30|1"}
     assert play_rules.clean(json.loads(json.dumps(good))) == good
 
 
 def test_forgetting_clears_how_you_play_but_keeps_what_it_learned():
     st = model.PetState(pets=[pet()], met_on="2026-10-01")
-    st.life["play"].update(hands=[5] * 12, stack=8, tricks={"spin": 4})
+    st.life["play"].update(hands=[5] * 12, stack=8, show=20)
     life.forget(st)
-    assert st.life["play"]["hands"] == [0] * 12 and st.life["play"]["stack"] == 8 and st.life["play"]["tricks"] == {"spin": 4}
+    assert st.life["play"]["hands"] == [0] * 12 and st.life["play"]["stack"] == 8 and st.life["play"]["show"] == 20
 
 
 def test_a_snapshot_keeps_its_pose_and_never_pushes_out_other_photos():
@@ -297,7 +284,7 @@ def test_a_game_that_breaks_while_opening_leaves_no_window(ctl, monkeypatch, kin
         if self.board is not None or getattr(self, "crumb", None) is not None or where == "hello":
             raise RuntimeError("壞了")
         return real(self, *a, **k)
-    monkeypatch.setattr(play_games.KINDS[kind], where, broken)
+    monkeypatch.setattr(play_view.KINDS[kind], where, broken)
     if not ctl.start_game(v, kind):
         assert ctl.game is None and v.state == "idle"
         assert set(GUARD._hwnds) == before and len(ctl.root.winfo_children()) == windows
@@ -447,24 +434,6 @@ def test_stack_remembers_the_best_and_a_click_starts_again(ctl, clock):
     assert ctl.play_press(v) and g.phase == "float" and not g.bits
 
 
-def test_a_trick_is_done_rewarded_and_later_shown_by_itself(ctl, clock):
-    v = ctl.views[1]
-    ctl.held.at = (int(v.x), int(v.y - 34 * ctl.scale))
-    ctl.start_game(v, "trick")
-    g = ctl.game
-    assert run(ctl, clock, 3, until=lambda: g.phase == "act") and g.did == "stand"
-    run(ctl, clock, 1.2)
-    ctl.held.at = (int(v.x + v.dir * 10 * ctl.scale - 20), int(v.y - 14 * ctl.scale - 15))
-    assert run(ctl, clock, 4, until=lambda: g.phase == "chew")
-    assert ctl.state.life["play"]["tricks"] == {"stand": 1}
-    ctl.end_game()
-    ctl.state.life["play"]["tricks"] = {"spin": 9}
-    ctl.rng = types.SimpleNamespace(random=lambda: 0.0, choice=lambda rows: rows[0], uniform=lambda a, b: a)
-    ctl._gesture(v)
-    assert v.act is not None and v.act.id == play_view.SHOWN["spin"].id
-    assert set(play_view.SHOWN) == set(play_rules.TRICKS)
-
-
 def test_the_photo_is_the_moment_you_pressed(ctl, clock):
     v = ctl.views[1]
     album.begin(ctl.state)
@@ -510,4 +479,5 @@ def test_the_menu_keeps_its_first_level_and_adds_the_games_inside(ctl, monkeypat
     first = [name for name, _s in made[0].rows]
     assert "講一個笑話" in first and "出一題給我猜" in first and not set(first) & set(play_rules.GAMES.values())
     inside = next(m for m in made if any(name == "猜拳" for name, _s in m.rows))
-    assert {name: s for name, s in inside.rows if name in play_rules.GAMES.values()} == dict.fromkeys(play_rules.GAMES.values(), "normal")
+    assert {name: s for name, s in inside.rows if name in play_rules.GAMES.values()} == dict.fromkeys(set(play_rules.GAMES.values()) - {"教牠一招"}, "normal")
+    assert ("教牠一招（會 3/12 招）", "normal") in inside.rows

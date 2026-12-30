@@ -910,7 +910,7 @@ def test_the_six_cells_stay_right_after_a_finer_choice(tk_root, new):
             if now[k].ticked:
                 assert change == ""
             elif after[k] == code:
-                assert (change, cells[k].name.cget("text")) == ("勾新的就換這格", name)
+                assert (change, cells[k].name.main.cget("text"), cells[k].name.small.cget("text")) == ("勾新的就換這格", window._english(code), name)
             else:
                 assert change == f"取代\u00a0{name} {code}"
             seen.add((now[k].ticked, bool(now[k].was), after[k] == code))

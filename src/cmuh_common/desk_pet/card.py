@@ -102,9 +102,12 @@ class PetCard(ttk.Frame):
         self._dex = ttk.Button(row, text="圖鑑", command=lambda: pet.open_dex())
         self._about = ttk.Button(row, text="小檔案", command=lambda: pet.open_profile(self._current().id))
         self._album = ttk.Button(row, text="相簿", command=lambda: pet.open_dex("album"))
-        for button in (self._feed, self._nest, self._wardrobe, self._about, self._dex, self._album):
-            button.pack(side="left", padx=(0, fonts.px(6)))
+        self._buttons = (self._feed, self._nest, self._wardrobe, self._about, self._dex, self._album)
+        for button in self._buttons:
             button.state(["!disabled" if pet else "disabled"])
+        self._in_a_row = 0
+        self._line_up(9999)
+        body.bind("<Configure>", lambda e: self._line_up(e.width))
         if pet is None:
             self._name.configure(text="小蟎")
             self._mood.configure(text="這台電腦的桌面寵物沒有啟動。")
@@ -113,6 +116,17 @@ class PetCard(ttk.Frame):
             self.show()                                     # 先填好再排版面，只要排一次
         self.bind("<Map>", lambda _e: self._look())
         self.bind("<Destroy>", lambda e: self._stop() if e.widget is self else None)
+
+    def _line_up(self, room: int) -> None:
+        """小螢幕一排放不下六顆按鈕：分成兩排，不要切掉最後一顆。"""
+        gap = self._fonts.px(6)
+        many = len(self._buttons)
+        if sum(button.winfo_reqwidth() + gap for button in self._buttons) > room:
+            many = (many + 1) // 2
+        if many != self._in_a_row:
+            self._in_a_row = many
+            for n, button in enumerate(self._buttons):
+                button.grid(row=n // many, column=n % many, sticky="ew", padx=(0, gap), pady=(gap if n >= many else 0, 0))
 
     def _current(self) -> model.Pet:
         pets = self._pet.state.pets

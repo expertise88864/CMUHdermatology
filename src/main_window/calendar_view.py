@@ -25,7 +25,8 @@ from typing import Any, Callable, NamedTuple
 from cmuh_common import ui_theme as theme
 
 SESSIONS = ("上午", "下午", "晚上")
-ROWS = 4                                    # 一個時段幾列
+ROWS = 4                                    # 一個時段平均留幾列；字級照這個決定
+FEWEST, MOST = 2, 7                         # 小螢幕：人少的時段最少留幾列、人多的最多給幾列
 HOVER_MS = 50                               # 指到的那一列馬上亮；停這麼久，同一位醫師的其他節次才跟著亮，掃過整張表時不會到處閃
 PAINT_MS = 3                                # 一次最多畫這麼久，再讓滑鼠先走
 LEAVE_MS = 90                               # 離開這麼久才熄；列與列之間有縫，經過時不能閃
@@ -117,13 +118,14 @@ class _DateStyle(NamedTuple):
 
 
 class _Layout(NamedTuple):
-    """一次畫面的尺寸；只跟視窗大小有關，跟人數無關。"""
+    """一次畫面的尺寸。字級和欄寬只跟視窗大小有關。大視窗每個時段一樣高（使用者 2026-12-23）；
+    1024×768 這種放不下的，看那一週最多的那一天有幾位來分（使用者 2026-12-30）。"""
     width: int
     height: int
     roomy: bool
     head: float                             # 日期那一列
     size: int                               # 字級（96 dpi）
-    rows: int                               # 每個時段幾列；視窗矮到放不下 4 列時才會比較少
+    rows: tuple[tuple[int, ...], ...]       # 每一週的上午、下午、晚上各放幾列
     row_h: float
     gutter: float                           # 左邊「上午」那一欄
     col: float
@@ -131,6 +133,15 @@ class _Layout(NamedTuple):
     tops: tuple[tuple[float, ...], ...]     # 每一週：日期列、上午、下午、晚上的上緣，和這一週的下緣
     names: _Names | None                    # 上方的醫師姓名；放了會讓月曆少一列時就不放
     date: _DateStyle
+
+
+def share(need: list[int], room: int) -> tuple[int, ...]:
+    """一週的 `room` 列怎麼分給三個時段：先給夠，不夠時從最多的那個減；都夠就照需要，多的當留白。"""
+    out = [min(MOST, max(FEWEST, many)) for many in need]
+    while sum(out) > max(room, len(out)):
+        most = max(range(len(out)), key=lambda s: out[s])
+        out[most] -= 1
+    return tuple(out)
 
 
 class CalendarView(tk.Canvas):
@@ -243,7 +254,7 @@ class CalendarView(tk.Canvas):
         self._draw(everything=True)
 
     def _measure(self) -> _Layout:
-        """由視窗大小決定字級和列高。字級先照設定，四列放不下、或姓名和人數放不進一欄才縮小；每個時段一樣高。"""
+        """由視窗大小決定字級和列高。字級先照設定，四列放不下、或姓名和人數放不進一欄才縮小；大視窗每個時段一樣高。"""
         f, w, h, weeks = self._fonts, self.winfo_width(), self.winfo_height(), len(self._weeks)
         roomy = h / weeks > f.px(330)
         gap, head, edge = f.px(12), f.px(40 if roomy else 28), f.px(6)
@@ -255,12 +266,16 @@ class CalendarView(tk.Canvas):
         def wide(size: int) -> int:             # 最長的姓名加上三位數的人數標籤
             return self._row_font(size, True).measure(longest) + f.px(3) + self._tag_width("100", max(11, size - 2))
 
+        def whole(size: int) -> int:            # 再加上診間號碼和「額滿」：字大一點不能換來診間不見
+            return (self._row_font(size, True).measure(longest) + f.get(size - 1, False, True).measure("103") + f.px(18)
+                    + self._tag_width("額滿", max(11, size - 2)) + f.get(size + 1, True, True).measure("64"))
+
         for names in (self._measure_names(w - gutter, roomy), None):
             top = names.height if names else 0
             band = ((h - top - gap * (weeks - 1)) / weeks - head) / len(SESSIONS)
             for size in (14, 13, 12, 11):
                 line = f.get(size).metrics("linespace") + 1
-                if line * ROWS + edge <= band and wide(size) <= col:
+                if line * ROWS + edge <= band and (whole if size > 12 else wide)(size) <= col:
                     break
             rows = max(1, min(ROWS, int((band - edge) // line)))
             if rows == ROWS:
@@ -268,9 +283,17 @@ class CalendarView(tk.Canvas):
         if wide(size) > col:
             size = 10
         row_h = max(line, min(line + f.px(8), (band - edge) / rows))
-        tops = tuple(tuple([y, *(y + head + band * s for s in range(len(SESSIONS) + 1))])
-                     for y in (top + week * (h - top + gap) / weeks for week in range(weeks)))
-        return _Layout(w, h, roomy, head, size, rows, row_h, gutter, col, between, tops, names,
+        room = int((band - edge) * len(SESSIONS) / row_h + .01)
+        shares = ((rows,) * len(SESSIONS),) * weeks if roomy else tuple(share([max((len(day.sessions[s]) for day in days if not day.past), default=0) for s in range(len(SESSIONS))], room) for _title, days in self._weeks)
+        tops = []
+        for week, each in enumerate(shares):
+            y = top + week * (h - top + gap) / weeks
+            spare = max(0.0, (band - edge) * len(SESSIONS) - sum(each) * row_h) / len(SESSIONS)
+            edges = [y, y + head]
+            for many in each:
+                edges.append(edges[-1] + edge + many * row_h + spare)
+            tops.append(tuple(edges))
+        return _Layout(w, h, roomy, head, size, shares, row_h, gutter, col, between, tuple(tops), names,
                        self._measure_date(col, size, roomy))
 
     def _measure_date(self, col: float, size: int, roomy: bool) -> _DateStyle:
@@ -294,8 +317,8 @@ class CalendarView(tk.Canvas):
             return None
         f = self._fonts
         room = width - f.px(8)
-        for size in (14, 13, 12):
-            need = max(f.get(size).measure(name) for name in self._names) + f.px(24 if roomy else 14)
+        for size, between in ((14, 24 if roomy else 14), (13, 24 if roomy else 14), (13, 10), (12, 14), (12, 9)):
+            need = max(f.get(size).measure(name) for name in self._names) + f.px(between)
             per_line = max(1, min(len(self._names), int(room // need)))
             if per_line == len(self._names):
                 break
@@ -392,7 +415,7 @@ class CalendarView(tk.Canvas):
         x = page.gutter + column * (page.col + page.gap)
         self._draw_date(x, edges[0], day, tag)
         for s, rows in enumerate(day.sessions if not day.past else ()):
-            self._draw_session(x, edges[s + 1], rows, tag, f"{tag}_{s}", day.partly_old())
+            self._draw_session(x, edges[s + 1], rows, page.rows[week][s], tag, f"{tag}_{s}", day.partly_old())
 
     def _draw_date(self, x: float, top: float, day: Day, tag: str) -> None:
         """「週四 12/24」和下面一條線。今天是深藍字、粗的深藍線；紅色只留給止掛和額滿。"""
@@ -414,11 +437,11 @@ class CalendarView(tk.Canvas):
         self._text(self.bbox(weekday)[2] + f.px(8), middle, day.date_text, page.date.size, ink,
                    bold=not day.past, number=True, tags=tag)
 
-    def _draw_session(self, x: float, y: float, rows: tuple[Row, ...], tag: str, more_tag: str,
+    def _draw_session(self, x: float, y: float, rows: tuple[Row, ...], many: int, tag: str, more_tag: str,
                       mark_old: bool = False) -> None:
         page, f = self._page(), self._fonts
         size, row_h, col = page.size, page.row_h, page.col
-        shown = rows if len(rows) <= page.rows else rows[:page.rows - 1]
+        shown = rows if len(rows) <= many else rows[:many - 1]
         own = next((row for row in rows[len(shown):] if row.doctor == self._mine), None) if shown else None
         if own:                                                         # 自己的診不收進「還有 N 位」：換掉列出來的最後一位
             shown = (*shown[:-1], own)
