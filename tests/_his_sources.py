@@ -10,7 +10,7 @@ from pathlib import Path
 from _main_sources import main_files
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-MODULES = ("hotkey_state", "his_text", "his_audit", "his_input", "foreground_guard")
+MODULES = ("hotkey_state", "his_text", "his_audit", "his_input", "foreground_guard", "photo_course")
 FILES = (SRC / "main.py", *(SRC / "cmuh_common" / f"{name}.py" for name in MODULES))
 
 

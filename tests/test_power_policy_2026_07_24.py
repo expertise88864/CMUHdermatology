@@ -114,7 +114,7 @@ def test_startup_wiring_main_thread_state_bg_powercfg():
     assert "_apply_never_sleep_power_plan" in src, "powercfg 批次應丟背景執行"
     assert "ScreenBlackout(" in src, "黑幕須在【主緒】建立（Tk 不是 thread-safe）"
     assert "_subsystem_running" in src, \
-        "busy_fn 要接本行程的自動化旗標，否則黑幕會讓 F2/F3 的螢幕擷取 OCR 擷到全黑"
+        "busy_fn 要接本行程的自動化旗標，否則黑幕會擋住熱鍵正在操作的 HIS 畫面"
 
 
 def test_single_execution_state_call_site_without_display_bit():

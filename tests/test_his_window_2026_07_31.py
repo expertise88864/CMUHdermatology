@@ -627,12 +627,12 @@ def test_main_still_exposes_the_old_private_names():
                  "_get_window_pid", "_get_class_name_of", "_get_window_text",
                  "_screen_point_in_window", "_get_ime_focus_hwnd",
                  "_send_key_to_window", "_send_message_timeout_ex",
-                 "_send_yiling_menu_command", "_close_window",
+                 "_send_yiling_menu_command",
                  "_click_control_center", "_click_button_by_text",
                  "_click_button_normalized_text",
                  "_ensure_hospital_foreground", "_scan_unknown_popups",
                  "_post_click_to_control", "_send_enter_to_window",
-                 "_send_chars_to_window", "_bring_window_front",
+                 "_send_chars_to_window",
                  "_force_ime_english", "_get_thread_focus"):
         users = [m for m in modules if hasattr(m, name)]
         assert users, f"沒有任何熱鍵程式在用 {name}"
@@ -775,15 +775,6 @@ def test_menu_command_posts_wm_command_with_the_menu_id(fake):
 def test_menu_command_rejects_a_null_hwnd(fake):
     fake([])
     assert hw.send_yiling_menu_command(0, 219) is False
-
-
-def test_close_window_posts_wm_close_and_never_raises(fake, monkeypatch):
-    u = fake([FakeWindow(1, "TForm")])
-    hw.close_window(1)
-    assert u.posted == [(1, 0x0010, 0, 0)]
-    monkeypatch.setattr(u, "PostMessageW",
-                        lambda *_a: (_ for _ in ()).throw(OSError("x")))
-    hw.close_window(1)                    # 不可拋
 
 
 # ─── 點按鈕 ────────────────────────────────────────────────────────────────

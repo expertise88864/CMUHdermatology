@@ -283,7 +283,7 @@ def test_f1_does_not_update_uvb_when_code_input_fails():
 def test_f2_f3_warn_when_code_input_fails_after_uvb_update():
     source_path = ROOT / "src" / "main.py"
 
-    for name in ("script_F2_adaptive", "script_F3_adaptive"):
+    for name in ("_script_followup_light",):
         func = _function_node(source_path, name)
         assert (
             _first_call_line(func, "_f23_update_uvb_dose")
@@ -322,10 +322,10 @@ def test_f1_pure_excimer_no_identity_no_51019_sets_療程1():
 def test_f2_f3_pure_excimer_still_set_identity_01():
     """回歸:F2/F3 的純 excimer 維持「設身份 01」(本次只改 F1,不可波及 F2/F3)。"""
     source_path = ROOT / "src" / "main.py"
-    for name in ("script_F2_adaptive", "script_F3_adaptive"):
+    for name in ("_script_followup_light",):
         func = _function_node(source_path, name)
         assert "_set_身份_自費" in _called_names(func)
-        assert f'"01", label="{name[7:9]}",' in _function_source(source_path, name)
+        assert '"01", label=label,' in _function_source(source_path, name)
 
 
 def test_f1_pure_excimer_code_filled_1850159():

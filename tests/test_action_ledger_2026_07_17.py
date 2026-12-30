@@ -10,6 +10,7 @@ import inspect
 import json
 import os
 import sys
+import textwrap
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -32,7 +33,7 @@ def _ledger_calls_in(fn) -> list:
     ★用 AST 而不是比對原始碼字串★ 這一輪已經被「註解/docstring 自己命中比對字串」
     騙過好幾次;而且字串比對天生是黑名單(沒列到的寫法照樣漏)。
     """
-    tree = ast.parse(inspect.getsource(fn))
+    tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
     out = []
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -734,7 +735,7 @@ def test_card_number_is_not_written_in_plaintext():
     [2026-07-31 P2-03] 舊版靠 `assert "已遮罩" in src`(一句人寫的字串);
     現在是型別 `_EvRedacted("卡號")` —— 用 AST 確認傳進帳本的就是那個型別。
     """
-    calls = _ledger_calls_in(main._autofill_卡號_from_醫師上次)
+    calls = _ledger_calls_in(main._PhotoPlan._write)
     assert calls, "這個函式應該有帳本呼叫"
     for kwargs in calls:
         v = kwargs.get("value")

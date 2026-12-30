@@ -87,7 +87,7 @@ from cmuh_common.platform_win import (
 from cmuh_common.merged_json import flush_all as flush_merged_files
 from cmuh_common.sqlite_cache import Counts, fetched as counts_fetched, finish_saving as finish_saving_counts
 from cmuh_common.notifications import (
-    show_windows_notification, show_windows_notification_async)
+    show_windows_notification_async)
 from cmuh_common.window_icon import apply_tk_window_icon as _apply_tk_window_icon
 from cmuh_common.course_value import (
     CourseReadResult as _CourseReadResult,
@@ -104,7 +104,6 @@ from cmuh_common.audit_events import (
     Measure as _EvMeasure,
     Observed as _EvObserved,
     Reason as _EvReason,
-    Redacted as _EvRedacted,
     Transition as _EvTransition,
 )
 # [P2-06 分層第三刀 2026-07-31] 11 個純函式搬回【已經擁有那個概念的模組】。
@@ -231,7 +230,6 @@ from cmuh_common.hotkey_state import (
 )
 from cmuh_common.his_text import (
     _send_message_timeout,
-    _wm_gettext_timeout,
     _wm_gettext_timeout_ex,
     _wm_settext_timeout,
 )
@@ -258,6 +256,8 @@ from cmuh_common.his_input import (
     _write_tmemo_text,
 )
 from cmuh_common.foreground_guard import _run_with_foreground_protector
+from cmuh_common import his_visit_history, photo_course
+from cmuh_common.photo_course import Plan as _PhotoPlan, _find_療程卡號_edit_hwnd
 from main_window.clinic_widget import ClinicWidgetMixin
 from main_window.diagnosis_fill import DiagnosisFillMixin
 from main_window.order_menu import OrderMenuMixin
@@ -1792,8 +1792,12 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
 def _update_uvb_dose_core(label: str, *, strict: bool,
                           codes_already_placed: str = "",
                           memo_port: HisMemoPort | None = None,
-                          identity_anchor_out: list[_ExcimerIdentityAnchor | None] | None = None):
+                          identity_anchor_out: list[_ExcimerIdentityAnchor | None] | None = None,
+                          choose_course: Callable[[int], bool] | None = None):
     """[v20.9 2026-05-26] F1 / F2/F3 共用核心邏輯。
+
+    [2026-12-30] choose_course(F2/F3):確定是 UVB、劑量也算得出來之後,在【寫入之前】決定
+    療程 2 或 3(可能會問醫師);回 False = 醫師取消,什麼都不改就停止。
 
     [UD-09 2026-07-12] codes_already_placed:非空=呼叫端在本函式【之前】已輸入完成的
     醫令/療程描述(F1 是「先 51019+療程 後 UVB」)。更新失敗時附在警告文案,提醒醫師
@@ -2049,6 +2053,12 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         logging.info("[%s][UVB] CONFIRM_NEEDED (%s) user 按是 → 重 call 帶 %s",
                      label, kind, skip_flag)
         result = update_uvb_in_text(text, route=_uvb_route, **_skip_flags)
+
+    if (choose_course is not None
+            and result.action in (UvbAction.UPDATED, UvbAction.SILENT_SKIP)
+            and not choose_course(main_hwnd)):
+        logging.info("[%s][UVB] 醫師取消選擇療程 → 停止,處置未更動", label)
+        return False
 
     # [v20.17] SILENT_SKIP — 處置有 UVB+dose 但缺 MAX/increase (e.g. 案例25
     # "keep UVB 850 mj/cm2") → 不修改處置但繼續執行 51019+療程
@@ -2407,7 +2417,8 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
 
 def _f23_update_uvb_dose(
         label: str = "F2", *,
-        identity_anchor_out: list[_ExcimerIdentityAnchor | None] | None = None):
+        identity_anchor_out: list[_ExcimerIdentityAnchor | None] | None = None,
+        choose_course: Callable[[int], bool] | None = None):
     """F2/F3 UVB 自動更新 — strict mode。回傳:
       False            → caller 應終止 (不跑 51019)。
       _F23_PURE_EXCIMER → 純自費 Excimer:caller 應設身份=01、跳過 51019/療程。
@@ -2415,7 +2426,8 @@ def _f23_update_uvb_dose(
     """
     _reset_photo_route_choice()   # 醫師的 UVB/Excimer 選擇只在本次熱鍵有效
     return _update_uvb_dose_core(
-        label, strict=True, identity_anchor_out=identity_anchor_out)
+        label, strict=True, identity_anchor_out=identity_anchor_out,
+        choose_course=choose_course)
 
 
 def _f1_update_uvb_dose_if_present(label: str = "F1") -> bool:
@@ -2547,30 +2559,37 @@ def script_F1_adaptive():
 
 
 def script_F2_adaptive():
-    """F2: 照光 (2) — UVB 劑量更新 (若有) + 51019 + 療程 2。
+    """F2: 照光第 2～6 次 — UVB 劑量更新 + 卡號 + 51019 + 療程 2 或 3（自動判斷，見 photo_course.py）。"""
+    return _script_followup_light("F2")
 
-    [v20 2026-05-26] 新增 UVB 自動劑量更新前處理。
-    """
-    logging.info("--- Executing F2 (照光 2) ---")
+
+def script_F3_adaptive():
+    """F3: 和 F2 完全一樣（使用者 2026-12-30：療程 2／3 改由程式判斷，不再分兩鍵）。習慣按 F3 也不會錯。"""
+    return _script_followup_light("F3")
+
+
+def _script_followup_light(label: str) -> bool:
+    logging.info("--- Executing %s (照光) ---", label)
     identity_anchor: list[_ExcimerIdentityAnchor | None] = []
+    plan = _PhotoPlan(label)
     res = _f23_update_uvb_dose(
-        label="F2", identity_anchor_out=identity_anchor)
+        label=label, identity_anchor_out=identity_anchor, choose_course=plan.choose)
     if not res:
-        logging.info("F2: UVB 前置檢查/更新未完成，已終止 (跳過 51019)")
+        logging.info("%s: UVB 前置檢查/更新未完成，已終止 (跳過 51019)", label)
         return False
     if res in (_F23_PURE_EXCIMER, _F23_PURE_EXCIMER_UNVERIFIED,
                _F23_PURE_EXCIMER_NOT_UPDATED):
-        # 純自費 Excimer:不 key 51019/療程,把身份改成 01
+        # 純自費 Excimer:不 key 51019/療程/卡號,把身份改成 01
         # [audit 2026-07-12] 寫身份(計費欄)前的最終 F12 閘門:pure-excimer 內部 check_stop 通過
         # 後,劑量寫回(可阻塞 SendMessage)期間醫師若按 F12,此處 check_stop 會 raise → 不改身份。
         # 與 UD-04「寫回處置欄前尊重取消」同一語意,補齊下游身份欄。
         check_stop()
         identity_ok = _set_身份_自費(
-            "01", label="F2",
+            "01", label=label,
             prewrite_check=lambda: _excimer_identity_target_current(
                 identity_anchor[0] if identity_anchor else None))
-        logging.info("F2 (照光 2): 純自費 Excimer — 身份確認=%s,處置確認=%s,未 key 51019/療程",
-                     identity_ok, res == _F23_PURE_EXCIMER)
+        logging.info("%s: 純自費 Excimer — 身份確認=%s,處置確認=%s,未 key 51019/療程",
+                     label, identity_ok, res == _F23_PURE_EXCIMER)
         return bool(identity_ok and res == _F23_PURE_EXCIMER)
     # UVB 前置檢查過了(已 commit 要下 51019)才帶卡號 — 否則 precheck 中止卻已寫計費欄
     # [UD-03 2026-07-10] UVB 已寫回後,51019 階段若以【例外/F12】(而非正常回 False)收場,原本 W7
@@ -2578,69 +2597,23 @@ def script_F2_adaptive():
     # +醫令沒進的半套狀態無人把關。包 try:攔到任何例外(含 SubsystemInterrupted)→ 若本次確實改過
     # UVB(_last_uvb_write 有本 label 紀錄)→ 先跳 W7 半套警告,再 re-raise 讓 wrapper 照常處理。
     try:
-        _autofill_卡號_from_醫師上次(label="F2")
-        ok = _script_code_input_adaptive("51019", label="F2", set_療程=2,
+        plan.fill_card()
+        ok = _script_code_input_adaptive("51019", label=label, set_療程=plan.course,
                                          warn_on_silent_failure=False)
+        plan.finish(ok)
     except Exception:
         try:
             _rec = _last_uvb_write
-            if isinstance(_rec, dict) and _rec.get("label") == "F2":
-                _show_light_code_incomplete_warning("F2", 2, uvb_already_updated=True)
+            if isinstance(_rec, dict) and _rec.get("label") == label:
+                _show_light_code_incomplete_warning(label, plan.course, uvb_already_updated=True)
         except Exception:
-            logging.exception("[F2] 半套警告顯示失敗(仍照常 re-raise 原例外)")
+            logging.exception("[%s] 半套警告顯示失敗(仍照常 re-raise 原例外)", label)
         raise   # 原例外(含 F12 SubsystemInterrupted)照常往上,由 wrapper 處理
-    logging.info("F2 (照光 2): %s", "done" if ok else "skipped")
+    logging.info("%s (療程 %s): %s", label, plan.course, "done" if ok else "skipped")
     if not ok:
-        logging.warning("F2: UVB 已更新，但 51019/療程2 未確認完成")
+        logging.warning("%s: UVB 已更新，但 51019/療程%s 未確認完成", label, plan.course)
         _show_light_code_incomplete_warning(
-            "F2", 2, uvb_already_updated=True)
-        return False
-    return True
-
-
-def script_F3_adaptive():
-    """F3: 照光 (3) — UVB 劑量更新 (若有) + 51019 + 療程 3。
-
-    [v20 2026-05-26] 新增 UVB 自動劑量更新前處理。
-    """
-    logging.info("--- Executing F3 (照光 3) ---")
-    identity_anchor: list[_ExcimerIdentityAnchor | None] = []
-    res = _f23_update_uvb_dose(
-        label="F3", identity_anchor_out=identity_anchor)
-    if not res:
-        logging.info("F3: UVB 前置檢查/更新未完成，已終止 (跳過 51019)")
-        return False
-    if res in (_F23_PURE_EXCIMER, _F23_PURE_EXCIMER_UNVERIFIED,
-               _F23_PURE_EXCIMER_NOT_UPDATED):
-        # 純自費 Excimer:不 key 51019/療程,把身份改成 01
-        # [audit 2026-07-12] 同 F2:寫身份(計費欄)前的最終 F12 閘門(見 script_F2_adaptive 說明)。
-        check_stop()
-        identity_ok = _set_身份_自費(
-            "01", label="F3",
-            prewrite_check=lambda: _excimer_identity_target_current(
-                identity_anchor[0] if identity_anchor else None))
-        logging.info("F3 (照光 3): 純自費 Excimer — 身份確認=%s,處置確認=%s,未 key 51019/療程",
-                     identity_ok, res == _F23_PURE_EXCIMER)
-        return bool(identity_ok and res == _F23_PURE_EXCIMER)
-    # UVB 前置檢查過了(已 commit 要下 51019)才帶卡號 — 否則 precheck 中止卻已寫計費欄
-    # [UD-03 2026-07-10] 同 F2:51019 階段以例外/F12 收場時,若已改過 UVB → 先跳 W7 半套警告再 re-raise。
-    try:
-        _autofill_卡號_from_醫師上次(label="F3")
-        ok = _script_code_input_adaptive("51019", label="F3", set_療程=3,
-                                         warn_on_silent_failure=False)
-    except Exception:
-        try:
-            _rec = _last_uvb_write
-            if isinstance(_rec, dict) and _rec.get("label") == "F3":
-                _show_light_code_incomplete_warning("F3", 3, uvb_already_updated=True)
-        except Exception:
-            logging.exception("[F3] 半套警告顯示失敗(仍照常 re-raise 原例外)")
-        raise   # 原例外(含 F12 SubsystemInterrupted)照常往上,由 wrapper 處理
-    logging.info("F3 (照光 3): %s", "done" if ok else "skipped")
-    if not ok:
-        logging.warning("F3: UVB 已更新，但 51019/療程3 未確認完成")
-        _show_light_code_incomplete_warning(
-            "F3", 3, uvb_already_updated=True)
+            label, plan.course, uvb_already_updated=True)
         return False
     return True
 
@@ -4024,235 +3997,6 @@ def _desk_pet_overlays_hidden():
         logging.debug("[桌面寵物] 無法取得熱鍵期間的隱藏機制", exc_info=True)
         import contextlib
         return contextlib.nullcontext()
-
-
-# =============================================================================
-# 照光 F2/F3 — 自動帶入「醫師上次」療程卡號 (OCR)
-# =============================================================================
-# 卡號欄常空白,卡號只在「醫師上次」那個 Delphi 格線 (TStringAlignGrid) 裡,而該
-# 格線直接畫到螢幕、Win32/UIA/MSAA/複製/PrintWindow 全部讀不到 (實測全黑/空) →
-# 唯一可行 = 視窗顯示時螢幕擷取 + Windows 內建 OCR。規則:取最上面「療程=1」那一
-# 列的卡號 (使用者指定)。解析/把關邏輯在 cmuh_common.ditto_card_ocr。
-#
-# 安全 (計費欄位):只在卡號欄「空白」時動作;只有 OCR 有把握 (4 位數字 + 同卡交叉
-# 驗證 + 最上列貼近表頭) 才填,沒把握不填只嗶聲提示;填完跳『非阻塞』提示讓醫師核對;
-# 寫入只用 WM_SETTEXT (瞬間、不動滑鼠、無空窗);整段 fail-open,絕不影響 51019 order。
-#
-# 醫師上次 = 主視窗上的 TButton text="醫師上次" (snapshot 證實);格線 class=
-# TStringAlignGrid (在 TFOpdditto1 視窗內)。可用 settings/card_autofill_config.json
-# {"enabled": true} 才啟用。[2026-06-17] 預設『關閉』:OCR 偶有誤判,暫時停用自動
-# 帶卡號(程式碼保留,待 OCR 準確度修正後再開)。F2/F3 仍會呼叫但立即 early-return,
-# 等同回到沒有自動帶卡號的舊行為。
-_CARD_AUTOFILL_CONFIG = os.path.join(SETTINGS_DIR, "card_autofill_config.json")
-
-
-def _card_autofill_enabled() -> bool:
-    """讀 settings/card_autofill_config.json 的 enabled。
-
-    [2026-06-17] 預設『關閉』(OCR 待修正);只有設定檔存在且 enabled=true 才啟用。"""
-    import json
-    try:
-        with open(_CARD_AUTOFILL_CONFIG, encoding="utf-8") as f:
-            return bool(json.load(f).get("enabled", False))
-    except FileNotFoundError:
-        return False
-    except Exception:
-        logging.debug("讀 card_autofill_config 失敗,預設停用", exc_info=True)
-        return False
-
-
-def _card_notify_async(title: str, msg: str) -> None:
-    """非阻塞提示:在背景緒跳 MessageBox,避免 modal 卡住 hotkey 工作緒(否則
-    autofill 在 51019 之前,未關掉的對話框會擋住後面的 order 輸入)。"""
-    import threading
-    try:
-        threading.Thread(
-            target=lambda: show_windows_notification(title, msg),
-            daemon=True).start()
-    except Exception:
-        logging.debug("[卡號] 背景通知啟動失敗", exc_info=True)
-
-
-def _find_療程卡號_edit_hwnd(main_hwnd: int) -> int:
-    """找頂部 header「卡號」輸入欄 hwnd = 與「療程」同一列、緊鄰其左邊的一般寬度欄。
-
-    用 production 驗證過的 _find_療程_edit_hwnd 定位療程欄(它若定位錯,療程輸入
-    早就壞了),再取「同一列 (top 接近療程)、在療程左邊、寬度像卡號欄 (60-115)」中
-    left 最大(最靠近療程)的那個。比自行重算窄欄更穩,也避免抓到別列的欄位。
-    snapshot:卡號 rel_left≈509 w≈85(內容為 4 位療程卡號如 0009/0033)。"""
-    liao_hwnd = _find_療程_edit_hwnd(main_hwnd)
-    if not liao_hwnd:
-        logging.warning("[卡號] 定位不到療程欄,無法推算卡號欄")
-        return 0
-    main_r = wintypes.RECT()
-    liao_r = wintypes.RECT()
-    if not ctypes.windll.user32.GetWindowRect(main_hwnd, ctypes.byref(main_r)):
-        return 0
-    if not ctypes.windll.user32.GetWindowRect(liao_hwnd, ctypes.byref(liao_r)):
-        return 0
-    liao_left, liao_top = liao_r.left, liao_r.top
-    edits = []
-    EnumWindowsProc = ctypes.WINFUNCTYPE(
-        wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-
-    @EnumWindowsProc
-    def cb(child, lparam):
-        try:
-            buf = ctypes.create_unicode_buffer(64)
-            ctypes.windll.user32.GetClassNameW(child, buf, 64)
-            if buf.value != "TEditExt":
-                return True
-            r = wintypes.RECT()
-            if not ctypes.windll.user32.GetWindowRect(child, ctypes.byref(r)):
-                return True
-            w = r.right - r.left
-            if (abs(r.top - liao_top) <= 8 and r.left < liao_left
-                    and 60 <= w <= 115):
-                edits.append((child, r.left, w))
-        except Exception:
-            quiet_errors.note("找輸入欄")
-        return True
-
-    ctypes.windll.user32.EnumChildWindows(main_hwnd, cb, 0)
-    seen = set()
-    uniq = [e for e in edits if not (e[0] in seen or seen.add(e[0]))]
-    if not uniq:
-        logging.warning("[卡號] 找不到療程左邊同列的卡號欄")
-        return 0
-    card = max(uniq, key=lambda e: e[1])  # 最靠近療程(left 最大)
-    logging.info("[卡號] 卡號欄 hwnd=%s rel_left=%s w=%s (療程 hwnd=%s)",
-                 card[0], card[1] - main_r.left, card[2], liao_hwnd)
-    return card[0]
-
-
-def _read_card_from_ditto_window(ditto_hwnd: int):
-    """醫師上次視窗已開:叫到最前 → 找格線 → 螢幕截圖 → OCR → 回 CardResult/None。"""
-    import tempfile
-
-    from cmuh_common import ditto_card_ocr
-    _bring_window_front(ditto_hwnd)
-    time.sleep(0.35)  # 等 Delphi 把格線畫到螢幕
-    # 安全:螢幕擷取前確認醫師上次『真的在最前景』。否則可能截到被遮住/別的視窗,
-    # OCR 出無關數字 → 誤填計費欄。叫不到前景就放棄(fail-open 退回手動)。
-    fg = ctypes.windll.user32.GetForegroundWindow()
-    if fg != ditto_hwnd:
-        logging.warning("[卡號] 醫師上次未在最前景(fg=%s ditto=%s),放棄擷取避免誤讀",
-                        fg, ditto_hwnd)
-        return None
-    grid = _find_first_descendant_by_class(ditto_hwnd, "TStringAlignGrid")
-    if not grid:
-        logging.warning("[卡號] 醫師上次視窗內找不到格線 TStringAlignGrid")
-        return None
-    r = wintypes.RECT()
-    if not ctypes.windll.user32.GetWindowRect(grid, ctypes.byref(r)):
-        return None
-    img = ditto_card_ocr.capture_grid_image(
-        grid, (r.left, r.top, r.right, r.bottom))
-    return ditto_card_ocr.read_card_from_image(img, tmp_dir=tempfile.gettempdir())
-
-
-def _autofill_卡號_from_醫師上次(label: str = "") -> None:
-    """照光 F2/F3:卡號欄空白時,開醫師上次 → OCR → 填「療程=1」那列卡號。
-
-    完全 fail-open:任何問題都只記 log / 提示,絕不丟例外影響後續 order。"""
-    try:
-        if not _card_autofill_enabled():
-            return
-        main_hwnd = _find_hospital_main_window()
-        if not main_hwnd:
-            return
-        card_hwnd = _find_療程卡號_edit_hwnd(main_hwnd)
-        if not card_hwnd:
-            return
-        cur = _wm_gettext_timeout(card_hwnd).strip()
-        if cur:   # 只在「空白」時動作:任何非空內容一律不碰(不覆蓋既有值)
-            logging.info("[%s 卡號] 卡號欄非空(%r),不動作", label, cur)
-            return
-        btn = _find_descendant_by_class_text(main_hwnd, "TButton", "醫師上次")
-        if not btn:
-            logging.info("[%s 卡號] 找不到『醫師上次』按鈕,略過", label)
-            return
-        existing = _find_window_by_class_title("TFOpdditto1")
-        # 從『按下按鈕』就進 try:即使等視窗時被 F12/取消打斷拋例外,finally 也保證
-        # 關掉我們開的醫師上次、還原前景,不會留下孤兒視窗。
-        ditto = None
-        result = None
-        try:
-            if not _post_click_to_control(btn):
-                logging.warning("[%s 卡號] 點『醫師上次』按鈕失敗", label)
-                return
-            ditto = _wait_for_window("TFOpdditto1", timeout=4.0,
-                                     exclude_hwnd=existing)
-            if not ditto:
-                # 可能在逾時後才開 → 再給一點時間抓,避免留下沒關的視窗
-                time.sleep(0.3)
-                ditto = _find_window_by_class_title("TFOpdditto1",
-                                                    exclude_hwnd=existing)
-            if not ditto:
-                logging.warning("[%s 卡號] 等不到醫師上次視窗", label)
-                return
-            result = _read_card_from_ditto_window(ditto)
-        finally:
-            # 不論成敗/中斷:關掉「我們開的」醫師上次(含逾時後才開的)+ 還原醫院前景。
-            # 不關使用者本來就開著的那個(existing)。
-            to_close = ditto or _find_window_by_class_title(
-                "TFOpdditto1", exclude_hwnd=existing)
-            if to_close and to_close != existing:
-                _close_window(to_close)
-                time.sleep(0.1)
-            _ensure_hospital_foreground(main_hwnd)
-            time.sleep(0.05)
-
-        filled = False
-        if result is not None and result.ok and result.card:
-            # 寫入前『緊接著』再確認一次仍空白(OCR 期間可能剛被填)→ 不覆蓋。
-            again = _wm_gettext_timeout(card_hwnd).strip()
-            if again:
-                logging.info("[%s 卡號] OCR 後卡號欄已有值(%r),不覆蓋", label, again)
-                return
-            # 只用 WM_SETTEXT:同緒、瞬間、不動滑鼠、寫入前後無空窗。計費欄『不』採用
-            # click+type 補寫(那會動滑鼠且 click→sleep→type 間有空窗,可能蓋掉別人剛
-            # 填的值,風險高於效益)。WM_SETTEXT 對 TEditExt 已於療程欄 production 驗證。
-            # [UD-01b audit 2026-07-12] 寫入計費欄(卡號)前的最終 F12 閘門:OCR/cleanup/gettext
-            # 期間(數秒)F12 不會經過 check_stop → 若不補,取消後仍會寫卡號。此處 raise 由下方
-            # `except SubsystemInterrupted: raise` 傳播,乾淨中止(UD-01 已備妥傳播路徑)。
-            check_stop()
-            _wm_settext_timeout(card_hwnd, result.card)
-            verify = _wm_gettext_timeout(card_hwnd).strip()
-            if verify == result.card:
-                filled = True
-                logging.info("[%s 卡號] 已填卡號=%s", label, result.card)
-                _card_notify_async(
-                    "照光卡號", f"已自動帶入療程卡號 {result.card}\n(請核對是否正確)")
-                # [稽核 2026-07-17] 卡號屬計費/識別資料 → 帳本【不記明文】,只記回讀結果。
-                _record_his_action(_LEDGER_HIS_FIELD, f"{label} 卡號自動帶入",
-                                   main_hwnd=main_hwnd, target="field:卡號",
-                                   value=_EvRedacted("卡號"), outcome=_LEDGER_OK)
-            else:
-                logging.warning("[%s 卡號] WM_SETTEXT 未生效(verify=%r),改提示手動",
-                                label, verify)
-                _record_his_action(_LEDGER_HIS_FIELD, f"{label} 卡號自動帶入",
-                                   main_hwnd=main_hwnd, target="field:卡號",
-                                   value=_EvRedacted("卡號"),
-                                   outcome=_LEDGER_MISMATCH,
-                                   detail=_EvReason("readback_mismatch"))
-        if not filled:
-            reason = result.reason if result is not None else "讀取失敗"
-            logging.warning("[%s 卡號] 未自動填:%s", label, reason)
-            try:
-                import winsound
-                winsound.MessageBeep(0x30)
-            except Exception:
-                pass
-            _card_notify_async(
-                "照光卡號", "卡號自動讀取不確定,請手動填入卡號。")
-    except SubsystemInterrupted:
-        # [UD-01 2026-07-10] 卡號 OCR 要開『醫師上次』視窗+截圖辨識,耗時數秒,是 F2/F3 全程中醫師
-        # 最有機會按 F12 的窗口(發現按錯病人)。此函式的 fail-open 只該涵蓋『自身功能失敗』,不可把
-        # 『醫師取消(F12)』也吞掉 —— 吞掉會讓 F2/F3 照樣往下進 51019/設身份。往上傳,乾淨中止。
-        raise
-    except Exception:
-        logging.error("[%s 卡號] 自動帶卡號流程例外(已忽略)", label, exc_info=True)
 
 
 # =============================================================================
@@ -6209,11 +5953,9 @@ from cmuh_common.his_window import (
     get_ime_focus_hwnd as _get_ime_focus_hwnd,
     send_key_to_window as _send_key_to_window,
     send_yiling_menu_command as _send_yiling_menu_command,
-    close_window as _close_window,
     click_control_center as _click_control_center,
     click_button_by_text as _click_button_by_text,
     click_button_normalized_text as _click_button_normalized_text,
-    ensure_hospital_foreground as _ensure_hospital_foreground,
     scan_unknown_popups as _scan_unknown_popups,
     find_window_by_class_title as _find_window_by_class_title,
     collect_windows_by_class as _collect_windows_by_class,
@@ -6225,9 +5967,6 @@ from cmuh_common.his_window import (
     # window_is_ancestor 第二刀後不再匯入：main.py 裡唯一的呼叫端
     # （_screen_point_in_window）也搬進 his_window 了，那個呼叫變成模組內部的。
     post_click_to_control as _post_click_to_control,
-    bring_window_front as _bring_window_front,
-    # send_window_to_back 刻意不匯入：全 repo 沒有任何呼叫端（搬家時才發現，
-    # 它的舊 docstring 卻宣稱「用於 F9/F10 流程」）。見 his_window.py 的說明。
     get_thread_focus as _get_thread_focus,
 )
 
@@ -7774,8 +7513,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         變黑、程式卻一聲不吭（這正是舊版 SC_MONITORPOWER 「log 說關了、實機沒關」
         查了兩次都查不出來的那個形狀）。
 
-        自動化執行中不黑屏：主程式有「螢幕擷取 + OCR」的路徑（F2/F3 照光卡號），
-        topmost 黑視窗會讓它擷到全黑。這時要告訴使用者為什麼沒反應。
+        自動化執行中不黑屏：topmost 黑視窗會擋住熱鍵正在操作的 HIS
+        畫面和要醫師回答的視窗。這時要告訴使用者為什麼沒反應。
         """
         bo = _screen_blackout
         if bo is None:
@@ -7787,7 +7526,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         if bool(getattr(self, "_subsystem_running", False)):
             messagebox.showinfo(
                 "暫時無法黑螢幕",
-                "目前正在執行自動化流程（螢幕擷取/OCR 會擷到全黑），"
+                "目前正在執行自動化流程（黑幕會擋住正在操作的畫面），"
                 "等它跑完再按一次。",
                 parent=self.root)
             return
@@ -8171,7 +7910,10 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     logging.info("[hotkey] %s 等不到提示收起，照常開始", hotkey_name)
                     check_stop()
                 not_done.at("")
+                photo_course.take_note()
                 result = func()
+                if note := photo_course.take_note():
+                    self._show_notice(note[0], note[1], level=note[2], auto_close_ms=15_000 if note[2] == "warn" else 8_000)
                 if result is False:
                     if said := not_done.words(hotkey_name):       # F8–F10；其他熱鍵自己會提示
                         self._show_notice(*said, level="warn", auto_close_ms=15_000)
@@ -8371,8 +8113,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             # 統一熱鍵 (F1-F4 + F9 + F10 + F11 全 adaptive, 跨解析度)
             _adaptive_descs = {
                 'F1':  (script_F1_adaptive,  "F1: 照光(1) — 51019+療程1"),
-                'F2':  (script_F2_adaptive,  "F2: 照光(2) — 51019+療程2"),
-                'F3':  (script_F3_adaptive,  "F3: 照光(3) — 51019+療程3"),
+                'F2':  (script_F2_adaptive,  "F2: 照光(第 2～6 次) — 51019+療程2或3+卡號"),
+                'F3':  (script_F3_adaptive,  "F3: 和 F2 一樣"),
                 'F4':  (self._order_menu_now, "F4: 醫令選單"),
                 'F6':  (self._fill_diagnoses_now, "F6: 帶入診斷碼"),
                 'F7':  (self._request_floating_clinic_toggle, "F7: 浮動門診動態 顯示/隱藏"),
@@ -8381,7 +8123,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 'F10': (script_F10_adaptive, "F10: 切片同意書"),
                 'F11': (script_F11_adaptive, "F11: 快速完成 (全部完成→疼痛→預約)"),
             }
-            hotkey_info_text = ("F1–F3 照光　F4 醫令　F6 診斷碼　F7 門診動態　F8 輸入　"
+            hotkey_info_text = ("F1–F2 照光　F4 醫令　F6 診斷碼　F7 門診動態　F8 輸入　"
                                 "F9 腫瘤　F10 切片　F11 完成　F12 中止")
             if his_disabled_reason:
                 hotkeys_to_register = {'F7': _adaptive_descs['F7']}
@@ -8955,11 +8697,12 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 主緒=Tk mainloop 與行程同壽命);powercfg 批次丟背景(subprocess 不卡 UI)。
         _keep_system_awake_display_free()
         _submit_startup_background("power-policy", _apply_never_sleep_power_plan)
+        his_visit_history.start(stop_event_main)
         # [2026-07-30 使用者] 黑幕（自製全黑螢幕保護）——SC_MONITORPOWER 被 DISPLAY
         # wake lock 壓住時螢幕根本不會關，而那件事【無法回讀】。黑幕是我們自己畫的
         # 視窗，不受電源管理影響，而且可以回讀（見 cmuh_common/screen_blackout.py）。
-        # busy_fn 用本行程的自動化旗標：主程式有「螢幕擷取 + OCR」路徑（F2/F3 照光
-        # 卡號），topmost 黑視窗會讓它擷到全黑。
+        # busy_fn 用本行程的自動化旗標：topmost 黑視窗會擋住熱鍵正在操作的
+        # HIS 畫面和要醫師回答的視窗。
         global _screen_blackout, _screen_blackout_root
         try:
             from cmuh_common.screen_blackout import ScreenBlackout

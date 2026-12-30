@@ -1,0 +1,375 @@
+# -*- coding: utf-8 -*-
+"""「醫師上次」：卡號與療程的規則，以及用假的 HIS 記憶體走一遍讀取。資料全是匿名假資料。"""
+import logging
+import struct
+import sys
+import threading
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from cmuh_common import his_visit_history as history  # noqa: E402
+
+TODAY = date(2026, 12, 30)
+
+
+def visit(days_ago, course, card="0012", dept="皮膚科1天"):
+    return history.Visit(TODAY - timedelta(days=days_ago), "1", dept, card, course)
+
+
+OLD = [visit(40 + i * 3, c, "0011") for i, c in enumerate("322221")]
+
+
+def test_every_session_of_a_course():
+    course = [visit(20, "1")]
+    for done, expected in ((1, 2), (2, 2), (3, 2), (4, 2), (5, 3)):
+        advice = history.decide(course + OLD, TODAY)
+        assert (advice.card, advice.course) == ("0012", expected), done
+        assert f"已照 {done} 次" in advice.reason
+        course.insert(0, visit(20 - done, "2"))
+    course[0] = visit(15, "3")
+    assert history.decide(course + OLD, TODAY)[:2] == (1, "")
+
+
+def test_row_of_today_other_departments_and_plain_visits_do_not_count():
+    rows = [visit(0, "2"), visit(1, "1", "0014", "復健科1天"), visit(2, "2", "0014", "復健科1天"),
+            visit(3, "0", "0013"), visit(9, "2"), visit(12, "1")]
+    advice = history.decide(rows, TODAY)
+    assert advice[:2] == (2, "0012") and "已照 2 次" in advice.reason
+
+
+def test_excimer_without_a_card_is_not_a_first_session():
+    assert history.decide([visit(2, "1", ""), visit(9, "2"), visit(12, "1")], TODAY).card == "0012"
+    assert history.decide([visit(2, "1", "")], TODAY)[:2] == (0, "")
+
+
+def test_newest_by_date_not_by_position_or_card_number():
+    # 跨年：新的一年卡號較小；清單順序也不可信
+    today = date(2027, 1, 5)
+    rows = [history.Visit(date(2026, 12, 1), "1", "皮膚科", "0029", "1"),
+            history.Visit(date(2027, 1, 2), "1", "皮膚科", "0001", "1")]
+    assert history.decide(rows, today).card == "0001"
+    assert history.decide(rows[:1], today)[:2] == (2, "0029")     # 沿用去年的卡號
+
+
+@pytest.mark.parametrize("first, last_ok", [
+    (date(2026, 12, 19), date(2027, 2, 19)),
+    (date(2026, 12, 31), date(2027, 2, 28)),
+])
+def test_card_is_good_for_two_months(first, last_ok):
+    rows = [history.Visit(first, "1", "皮膚科", "0012", "1")]
+    assert history.decide(rows, last_ok).card == "0012"
+    assert history.decide(rows, last_ok + timedelta(days=1))[:2] == (1, "")
+
+
+@pytest.mark.parametrize("rows", [
+    [visit(3, "2", "0013"), visit(9, "1")],          # 卡號不一致
+    [visit(3, "2", ""), visit(9, "1")],              # 中間那次沒填卡號
+    [visit(9, "1", "IC01"), *OLD],                   # 不是一般卡號 → 不可以退回上一個療程
+    [visit(9, "1", "0000"), *OLD],
+    [visit(9, "2")],
+    [],
+])
+def test_anything_odd_decides_nothing(rows):
+    advice = history.decide(rows, TODAY)
+    assert advice[:2] == (0, "") and advice.reason
+
+
+class FakeMemory:
+    """照 HIS（2007 年以前的 Delphi）的方式擺放物件。"""
+
+    def __init__(self):
+        self.blocks, self.top = {}, 0x20000
+        self.sparse = self.kind("TSparseList", 16)
+        self.array = self.kind("TSparsePointerArray", 40)
+        self.row = self.kind("TStringSparseList", 48)
+        self.grid_kind = self.kind("TStringAlignGrid", 0x100)
+
+    def put(self, data):
+        address = self.top
+        self.blocks[address] = bytes(data)
+        self.top += (len(data) + 0x1F) & ~0xF
+        return address
+
+    def read(self, address, size):
+        for base, data in self.blocks.items():
+            if base <= address and address + size <= base + len(data):
+                return data[address - base:address - base + size]
+        return None
+
+    def kind(self, name, size):
+        text = self.put(bytes([len(name)]) + name.encode() + b"\0\0\0")
+        table = bytearray(260)
+        struct.pack_into("<II", table, 200 - 44, text, size)
+        return self.put(table) + 200
+
+    def text(self, value):
+        if not value:
+            return 0
+        raw = value.encode("cp950")
+        return self.put(struct.pack("<ii", 1, len(raw)) + raw + b"\0") + 8
+
+    def sparse_list(self, items, shift):
+        slots = max(items) // (1 << shift) + 1
+        directory = [0] * slots
+        for slot in range(slots):
+            section = [items.get((slot << shift) + i, 0) for i in range(1 << shift)]
+            if any(section):
+                directory[slot] = self.put(struct.pack(f"<{len(section)}I", *section))
+        array = self.put(struct.pack("<IIHHH", self.array, self.put(
+            struct.pack(f"<{slots}I", *directory)), slots, (1 << shift) - 1, shift) + b"\0" * 26)
+        return self.put(struct.pack("<IIII", self.sparse, array, 0, 0))
+
+    def grid(self, rows):
+        lines = {}
+        for r, row in enumerate(rows):
+            cells = {c: self.put(struct.pack("<II", 0, self.text(t))) for c, t in row.items()}
+            fields = [self.row] + [0] * 11
+            fields[8] = self.sparse_list(cells, 4)
+            lines[r] = self.put(struct.pack("<12I", *fields))
+        fields = [self.grid_kind] + [0] * 63
+        fields[40] = self.sparse_list(lines, 8)
+        return self.put(struct.pack("<64I", *fields))
+
+    def form(self, *captions):
+        """視窗物件，底下每個標籤一段文字（標籤的文字用 StrNew 配置，前面記的是總大小）。"""
+        kind = self.kind("TLabel", 16)
+        labels = []
+        for text in captions:
+            raw = text.encode("cp950") + b"\0"
+            allocated = self.put(struct.pack("<I", len(raw) + 4) + raw) + 4
+            labels.append(self.put(struct.pack("<4I", kind, 5, 0, allocated)))
+        return self.put(struct.pack(f"<{len(labels) + 1}I", self.kind("TForm", 4 * len(labels) + 4), *labels))
+
+
+HEADER = {1: "醫師", 2: "就診科別", 3: "卡號", 4: "療", 5: "時段診號", 17: "Pain"}
+ROWS = [HEADER,
+        {1: "測試甲", 2: "皮膚科1天", 3: "0012", 4: "2", 5: "1151224-2-102-66", 17: "0"},
+        {1: "測試乙", 2: "皮膚科21天", 3: "0012", 4: "1", 5: "1151219-1-101-71", 17: "0"},
+        {1: "測試丙", 2: "別科1天", 3: "0099", 4: "0", 5: "1151201-1-201-1", 17: "0"}]
+
+
+def banner(chart):
+    return f"1151230 晚上 101診 105號 -測試甲[{chart}]男 38歲0月 (0771220) #C0900012"
+
+
+def test_grid_cells_are_read():
+    memory = FakeMemory()
+    cells = history.Delphi(memory).cells(memory.grid([*ROWS, {1: ""}]))
+    assert cells[0] == HEADER and cells[1] == ROWS[1]
+    assert history.decide(history.parse_visits(cells), TODAY)[:2] == (2, "0012")
+
+
+@pytest.mark.parametrize("header, row", [
+    ({**HEADER, 3: "卡"}, ROWS[1]),                              # HIS 改了表頭
+    ({**HEADER, 6: "卡號"}, ROWS[1]),                            # 兩個卡號欄
+    (HEADER, {**ROWS[1], 5: "115/12/24"}),
+    (HEADER, {**ROWS[1], 5: "1151399-1-101-1"}),
+])
+def test_unfamiliar_grid_is_refused(header, row):
+    with pytest.raises(ValueError):
+        history.parse_visits({0: header, 1: row})
+
+
+@pytest.mark.parametrize("text, chart", [
+    ("1150101 早上 103診 113號 –測試甲[20000011]男 40歲0月 (0750101) #C0900012", "20000011"),
+    ("1150101 早上 103診 113號 -測甲(20000011)女 8歲0月 (1070101) #C0900012", "20000011"),
+    ("1150101 早上 103診 113號 –測甲男 8歲 [] (1070101)", ""),       # 沒有病歷號 ≠ 生日
+    ("曾於 103診 113號 就診 [20000011]", ""),
+])
+def test_banner_gives_the_chart_number_never_the_birth_date(text, chart):
+    assert history._chart(iter([text, "上次門診:1151224"])) == chart
+
+
+def test_two_different_banners_are_nobody():
+    assert history._chart(iter([banner("20000011"), banner("20000012")])) == ""
+
+
+class FakeProcess:
+    def __init__(self, memory):
+        self.read = memory.read
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+
+class FakeScreen:
+    """一個主畫面（10）和一個清單（20），內容可以隨時換。"""
+
+    def __init__(self):
+        self.window, self.ticks, self.place = 0, {1: False, 2: False}, "台中本院"
+        self.reads = 0
+        self.main("20000011")
+
+    def main(self, *charts):
+        self.main_memory = FakeMemory()
+        self.main_form = self.main_memory.form(*map(banner, charts))
+
+    def open(self, chart="20000011", rows=ROWS, window=20):
+        self.window = window
+        self.memory = FakeMemory()
+        self.objects = {window: self.memory.form(banner(chart), "上次門診:1151224"),
+                        30: self.memory.grid(rows)}
+
+    def open_list(self):
+        return self.window
+
+    def children(self, _window):
+        self.reads += 1
+        return [("TCheckBox", "相 同 醫 師", 1), ("TCheckBox", "不含療程", 2),
+                ("TComboBox", "", 3), ("TStringAlignGrid", "", 30)]
+
+    def ticked(self, box):
+        return self.ticks[box]
+
+    def chosen(self, _box):
+        return self.place
+
+    def process(self, hwnd):
+        return FakeProcess(self.main_memory if hwnd == 10 else self.memory), 1
+
+    def object_of(self, hwnd, _pid):
+        return self.main_form if hwnd == 10 else self.objects[hwnd]
+
+
+@pytest.fixture
+def clinic(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(history.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(history.time, "sleep", lambda _s: None)
+    screen = FakeScreen()
+    seen = history.VisitHistory(screen)
+
+    def look(seconds=1.5):
+        clock[0] += seconds
+        seen.look()
+
+    return screen, seen, look
+
+
+def test_the_list_is_remembered_after_it_is_closed(clinic):
+    screen, seen, look = clinic
+    look()
+    assert seen.advice(10, TODAY)[0].reason == history.NOT_SEEN
+    screen.open()
+    look()
+    screen.window = 0
+    look()
+    advice, chart = seen.advice(10, TODAY)
+    assert advice[:2] == (2, "0012") and chart == "20000011"
+    look(3700)                                      # 一小時後就忘掉
+    assert seen.advice(10, TODAY)[0].course == 0 and seen._kept is None
+
+
+def test_the_card_of_another_patient_is_never_offered(clinic):
+    screen, seen, look = clinic
+    screen.open()
+    look()
+    for charts in (("20000012",), (), ("20000011", "20000012")):
+        screen.main(*charts)
+        advice, chart = seen.advice(10, TODAY)
+        assert advice[:2] == (0, "") and chart == ""
+
+
+@pytest.mark.parametrize("box, name", [(1, "相同醫師"), (2, "不含療程")])
+def test_a_filtered_list_is_not_used(clinic, box, name):
+    screen, seen, look = clinic
+    screen.ticks[box] = True
+    screen.open()
+    look()
+    advice, _ = seen.advice(10, TODAY)
+    assert advice[:2] == (0, "") and name in advice.reason
+    screen.ticks[box] = False                       # 取消勾選之後就可以用
+    look()
+    assert seen.advice(10, TODAY)[0].card == "0012"
+    screen.ticks[box] = True                        # 看過完整的，之後再勾也不影響
+    look()
+    assert seen.advice(10, TODAY)[0].card == "0012"
+
+
+def test_list_of_another_hospital_branch_is_not_used(clinic):
+    screen, seen, look = clinic
+    screen.open()
+    look()
+    screen.place = "別的院所"
+    screen.objects[30] = screen.memory.grid([HEADER, {**ROWS[1], 3: "0055", 4: "1"}])
+    look()
+    assert seen.advice(10, TODAY)[0].card == "0012"
+
+
+def test_a_list_still_being_filled_waits_for_the_next_look(clinic, monkeypatch):
+    screen, seen, look = clinic
+    screen.open(rows=ROWS[:2])
+    full = screen.memory.grid(ROWS)
+    monkeypatch.setattr(history.time, "sleep", lambda _s: screen.objects.update({30: full}))
+    look()
+    assert seen._kept is None
+    look(0.25)                                      # 不必等一秒
+    assert seen.advice(10, TODAY)[0].card == "0012"
+
+
+def test_reading_is_spaced_out_while_the_list_stays_open(clinic):
+    screen, seen, look = clinic
+    look()
+    assert screen.reads == 0                        # 沒開清單就什麼都不讀
+    screen.open()
+    for _ in range(8):
+        look(0.25)
+    assert screen.reads <= 4
+
+
+@pytest.mark.parametrize("break_it", [
+    lambda s: s.objects.update({30: 0}),
+    lambda s: s.objects.update({20: 0}),
+    lambda s: s.memory.blocks.clear(),
+    lambda s: setattr(s, "children", lambda _w: [("TStringAlignGrid", "", 30)]),
+    lambda s: setattr(s, "ticked", lambda _b: (_ for _ in ()).throw(ValueError("HIS 沒有回應"))),
+])
+def test_a_changed_his_gives_no_card_and_does_not_stop_the_watch(clinic, break_it):
+    screen, seen, look = clinic
+    screen.open()
+    break_it(screen)
+    look()
+    assert seen.advice(10, TODAY)[0].course == 0
+
+
+def test_the_watch_survives_anything_and_stops_when_told(monkeypatch, caplog):
+    class Broken:
+        def open_list(self):
+            stop.set()
+            raise OSError("測試甲 20000011")
+
+    stop = threading.Event()
+    seen = history.VisitHistory(Broken())
+    monkeypatch.setattr(seen, "LOOK", 0.01)
+    with caplog.at_level(logging.INFO):
+        seen.run(stop)
+    assert "OSError" in caplog.text and "20000011" not in caplog.text
+
+
+def test_nothing_private_is_logged(clinic, caplog):
+    screen, seen, look = clinic
+    with caplog.at_level(logging.DEBUG):
+        screen.open()
+        look()
+        seen.advice(10, TODAY)
+        screen.open(rows=[HEADER, {**ROWS[1], 5: "測試甲"}], window=21)
+        look()
+    assert "讀到皮膚科 2 筆" in caplog.text
+    for private in ("20000011", "0012", "測試甲", "0771220", "0099"):
+        assert private not in caplog.text
+
+
+def test_only_reads():
+    source = Path(history.__file__).read_text(encoding="utf-8")
+    for call in ("WriteProcessMemory(", "VirtualAllocEx(", "PostMessage", "SendMessageW",
+                 "keybd_event", "SendInput", "CreateRemoteThread"):
+        assert call not in source
+    assert "vm_read, query = 0x0010, 0x0400" in source
+    assert source.count("self.ask(") == 2 and "0x00F0" in source and "0x000D" in source

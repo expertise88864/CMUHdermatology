@@ -1027,7 +1027,7 @@ def test_excimer_target_switch_after_dose_blocks_identity(
     monkeypatch.setattr(main, "_resolve_phototherapy_disposition",
                         lambda _hwnd: (current["memo"], "pure_excimer"))
 
-    def update(*, label, identity_anchor_out):
+    def update(*, label, identity_anchor_out, **_k):
         result = main._update_uvb_dose_core(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out)
@@ -1060,7 +1060,7 @@ def test_excimer_uncertain_dose_same_patient_keeps_identity_attempt(
                         lambda _hwnd: (20, "pure_excimer"))
     monkeypatch.setattr(
         main, "_f23_update_uvb_dose",
-        lambda *, label, identity_anchor_out: main._update_uvb_dose_core(
+        lambda *, label, identity_anchor_out, **_k: main._update_uvb_dose_core(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out))
     identity_calls = []
@@ -1086,7 +1086,7 @@ def test_excimer_target_switch_during_disposition_lookup_blocks_dose_and_identit
                         lambda _hwnd: pytest.fail("banner must not be sampled"))
     monkeypatch.setattr(
         main, "_f23_update_uvb_dose",
-        lambda *, label, identity_anchor_out: main._update_uvb_dose_core(
+        lambda *, label, identity_anchor_out, **_k: main._update_uvb_dose_core(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out))
     patch_his(monkeypatch, main, "_set_身份_自費",
@@ -1159,7 +1159,7 @@ def test_excimer_switch_during_confirmation_blocks_dose_and_identity(
     monkeypatch.setattr(main, "_photo_confirm_yesno", confirm)
     monkeypatch.setattr(
         main, "_f23_update_uvb_dose",
-        lambda *, label, identity_anchor_out: main._update_uvb_dose_core(
+        lambda *, label, identity_anchor_out, **_k: main._update_uvb_dose_core(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out))
     patch_his(monkeypatch, main, "_set_身份_自費",
@@ -1189,7 +1189,7 @@ def test_excimer_hotkey_does_not_require_patient_banner(
                         lambda _hwnd: (20, "pure_excimer"))
     monkeypatch.setattr(
         main, "_f23_update_uvb_dose",
-        lambda *, label, identity_anchor_out: main._update_uvb_dose_core(
+        lambda *, label, identity_anchor_out, **_k: main._update_uvb_dose_core(
             label, strict=True, memo_port=port,
             identity_anchor_out=identity_anchor_out))
     identity_calls = []
