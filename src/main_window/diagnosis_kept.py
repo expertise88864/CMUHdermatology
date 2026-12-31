@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import tkinter as tk
 from collections.abc import Callable, Sequence
 from tkinter import ttk
@@ -38,6 +39,19 @@ def load(path: str) -> dict[str, tuple[int, int]]:
     return good
 
 
+def begin(path: str) -> None:
+    """有人按了 F6：先放一個空的。下次開程式看到它，就會先把字典讀進來。"""
+    if not os.path.exists(path):
+        _save(path, {})
+
+
+def _save(path: str, counts: dict[str, tuple[int, int]]) -> None:
+    try:
+        atomic_write_json(path, counts)
+    except OSError as wrong:
+        logging.warning("[診斷碼] 勾選次數存不起來（不影響帶入）：%s", type(wrong).__name__)
+
+
 def record(path: str, offered: Sequence[Option], answer: Sequence[Option]) -> None:
     """`offered`：視窗剛打開時的列；`answer`：按「帶入」時的列。前面的順序一樣，醫師自己加的在最後。"""
     counts = load(path)
@@ -48,10 +62,7 @@ def record(path: str, offered: Sequence[Option], answer: Sequence[Option]) -> No
             counts[first.code] = ticked + 1, undone + (not last.ticked or last.code != first.code)
             seen = True
     if seen:
-        try:
-            atomic_write_json(path, counts)
-        except OSError as wrong:
-            logging.warning("[診斷碼] 勾選次數存不起來（不影響帶入）：%s", type(wrong).__name__)
+        _save(path, counts)
 
 
 def often_undone(path: str) -> list[Kept]:

@@ -103,6 +103,7 @@ def test_two_askers_make_the_file_only_once(tmp_path, monkeypatch, book):
         time.sleep(0.3)
         saved._save(path, key, vars(reader), book)
         return reader, book
+    monkeypatch.setattr(saved, "_elsewhere", lambda folder: None)
     monkeypatch.setattr(saved, "_fresh", slow)
     got = []
     both = [threading.Thread(target=lambda ask=ask: got.append(ask(str(tmp_path)))) for ask in (saved.reader, saved.book)]

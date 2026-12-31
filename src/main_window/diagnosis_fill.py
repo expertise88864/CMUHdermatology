@@ -686,12 +686,24 @@ class DiagnosisFillMixin:
     _offered: Sequence[Option] = ()             # 視窗剛打開時的列：帶入後和最後的比，記醫師留下幾個
     KEPT_FILE = "diagnosis_kept.json"
     _engine: Search | None = None               # 視窗裡的搜尋，和整本代碼一起放掉
-    KEEP_BOOK = 600                             # 整本代碼幾秒沒用就放掉（約 45 MB，搜尋過是 130 MB）；再讀回來約 0.1 秒
+    KEEP_BOOK = 600                             # 整本代碼幾秒沒用就放掉；再讀回來約 0.1 秒
 
     def _prepare_diagnoses(self) -> None:
-        """開程式一陣子之後，或打開 F7 視窗後，先在背景把判讀病歷的字典準備好，第一次按就不必等。平常多占約 50 MB（使用者 2026-12-28）。"""
+        """開程式一陣子之後，或打開 F7 視窗後，先在背景把判讀病歷的字典準備好，第一次按就不必等。平常多占約 50 MB（使用者 2026-12-28）。
+
+        這台電腦還沒有人按過 F6：只把檔案準備好，不讀進來；第一次按的那一次多等一下（使用者 2026-12-31）。"""
+        def work() -> None:
+            if self._used_here():
+                self._reader().warm_up(lambda: self._asked)
+            else:
+                from dxcodes import saved
+                saved.make_ready(get_settings_dir())
+
         if self._note_reader is None:
-            threading.Thread(target=lambda: self._reader().warm_up(lambda: self._asked), name="diagnosis-reader", daemon=True).start()
+            threading.Thread(target=work, name="diagnosis-reader", daemon=True).start()
+
+    def _used_here(self) -> bool:
+        return os.path.exists(get_conf_path(self.KEPT_FILE))
 
     def _reader(self) -> Reader:
         with self._reader_lock:                 # 還在準備時就按了按鈕：等它好，不要做兩次
@@ -715,6 +727,8 @@ class DiagnosisFillMixin:
             time.sleep(left)
         with self._book_lock:
             self._code_book = self._engine = None
+        from dxcodes import words
+        words.root.cache_clear()                # 搜尋時記住的字散在各處，不一起丟的話整塊記憶體還不回去
 
     def _fill_diagnoses(self) -> None:
         """按下按鈕。和熱鍵共用同一條流程：一次只跑一個，F12 可以中止。"""
@@ -727,6 +741,9 @@ class DiagnosisFillMixin:
         done: list[str] = []
         self._asked = True
         try:
+            from dxcodes import saved
+            saved.hurry()
+            diagnosis_kept.begin(get_conf_path(self.KEPT_FILE))
             threading.Thread(target=self._whole_book, name="diagnosis-book-read", daemon=True).start()          # 讀病歷的同時先準備
             chart = his_diagnosis.read_chart()
             if self._note_reader is None:

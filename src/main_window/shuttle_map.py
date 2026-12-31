@@ -15,6 +15,7 @@ from typing import Any, NamedTuple
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.shuttle import Line, Way
+from cmuh_common.window_cover import covered
 from main_window import shuttle_art as art
 
 WIDTH, HEIGHT = 600, 400                            # 下面座標用的畫布大小，畫的時候照實際寬度放大
@@ -65,6 +66,7 @@ _EXITS: dict[tuple[str, str], tuple[_Point, ...]] = {
     ("peide", "第一醫療"): ((156, 150),),
 }
 _FRAME, _REST = 40, 0.8                            # 圓點每 40 毫秒移一次；到站停 0.8 秒
+_LOOK = 0.5                                        # 每半秒看一次整張圖是不是被蓋住；蓋住時圓點先不移
 
 
 class Sign(NamedTuple):
@@ -148,6 +150,7 @@ class RouteMap(tk.Canvas):
         self._boxes: dict[str, tuple[float, float, float, float]] = {}
         self._trip: _Trip | None = None
         self._trip_of, self._since, self._timer = "", 0.0, ""
+        self._looked, self._hidden = 0.0, False
         self.bind("<Map>", lambda _e: self._run())
         self.bind("<Unmap>", lambda _e: self._rest())
         self.bind("<Destroy>", lambda _e: self._rest())
@@ -277,7 +280,13 @@ class RouteMap(tk.Canvas):
 
     def _run(self) -> None:
         if not self._timer and self._trip and self.winfo_viewable():
-            self._timer = self.after(_FRAME, self._tick)
+            self._timer = self.after(int(_LOOK * 1000) if self._unseen() else _FRAME, self._tick)
+
+    def _unseen(self) -> bool:
+        """被醫院系統整個蓋住：動了也沒有人看得到。位置照時間算，露出來時會接在該在的地方。"""
+        if (now := time.monotonic()) - self._looked >= _LOOK:
+            self._looked, self._hidden = now, covered(self)
+        return self._hidden
 
     def _tick(self) -> None:
         self._timer = ""

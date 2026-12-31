@@ -57,6 +57,7 @@ from .trip_view import TripMixin, held
 TICK_FAST_MS = 33            # 有東西在動(拖曳、甩出去、走路):約 30 fps
 TICK_SLOW_MS = 100           # 大家都在發呆/睡覺:10 fps,省電
 TICK_CLINIC_MS = 250         # 看診中大家都捲著:更慢
+TICK_NAP_MS = 500            # 沒有人在用電腦、每一隻都睡著:半秒看一次就好;有人回來最多晚半秒
 STATUS_SECS = 30.0           # 每 30 秒看一次門診燈號
 SAVE_SECS = 20.0             # 有變更時最多每 20 秒存一次
 NAP_SECS = IDLE_CRAWL_MAX     # 閒置這麼久:打瞌睡(使用者 2026-12-04)
@@ -1196,7 +1197,7 @@ class DeskPetController(PairMixin, PlayMixin, LifeMixin, TripMixin):
 
     def _tick(self) -> None:
         self._after = None
-        fast = False
+        fast = nap = False
         GUARD.restore_pending()        # 熱鍵剛做完:在主執行緒同步放回(外審第 3 輪)
         if GUARD.suspended:            # 熱鍵動作中:寵物藏著,動畫暫停,不要把視窗叫回來
             self._last_mono = time.monotonic()
@@ -1243,6 +1244,8 @@ class DeskPetController(PairMixin, PlayMixin, LifeMixin, TripMixin):
                     or bool(self.bubbles) or self.wand is not None or self.game_moving
                     or any(v.animating for v in self.views.values())
                     or self._cursor_near_pet())
+            nap = (idle is not None and idle >= NAP_SECS and all(v.state == "sleep" and v.napping for v in self.views.values())
+                   and self.token is None and self.ball is None and not self.bubbles and self.wand is None and not self.game_moving)
             self._errors = 0
         except Exception:  # noqa: BLE001
             self._errors += 1
@@ -1252,7 +1255,7 @@ class DeskPetController(PairMixin, PlayMixin, LifeMixin, TripMixin):
                 self.stop()
                 return
         if self.state.enabled:
-            self._after = self.root.after(TICK_FAST_MS if fast else TICK_CLINIC_MS if self.quiet else TICK_SLOW_MS, self._tick)
+            self._after = self.root.after(TICK_NAP_MS if nap else TICK_FAST_MS if fast else TICK_CLINIC_MS if self.quiet else TICK_SLOW_MS, self._tick)
 
     # ── 滑鼠逗牠玩 ──
     def _track_cursor(self, mono: float) -> None:

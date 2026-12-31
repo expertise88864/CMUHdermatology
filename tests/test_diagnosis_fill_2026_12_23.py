@@ -842,7 +842,7 @@ def test_the_code_book_is_prepared_once_even_if_the_button_is_pressed_early(monk
             pass
 
     monkeypatch.setattr("dxcodes.saved.reader", _Slow)
-    window = type("_App", (fill.DiagnosisFillMixin,), {})()
+    window = type("_App", (fill.DiagnosisFillMixin,), {"_used_here": lambda _self: True})()
     window._prepare_diagnoses()
     assert window._reader() is window._reader() is made[0] and len(made) == 1
     window._prepare_diagnoses()

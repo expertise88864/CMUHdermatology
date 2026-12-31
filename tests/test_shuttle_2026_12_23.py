@@ -92,6 +92,13 @@ def test_colours_change_at_five_and_three_minutes():
 
 
 # ── 畫面 ────────────────────────────────────────────────────────────
+@pytest.fixture(autouse=True)
+def _in_sight(monkeypatch):
+    """同時在跑的別的測試會開視窗；真的蓋住時會怎樣在 `test_lighter_screen_2026_12_31.py`。"""
+    monkeypatch.setattr("main_window.shuttle_map.covered", lambda _widget: False)
+    monkeypatch.setattr("main_window.shuttle_page.covered", lambda _widget: False)
+
+
 @pytest.fixture
 def page(tk_root):
     window = tk.Toplevel(tk_root)

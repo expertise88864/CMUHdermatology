@@ -20,6 +20,7 @@ from typing import Any
 from cmuh_common import shuttle, ui_theme as theme
 from cmuh_common.shuttle import Departure, Line, Way
 from cmuh_common.ui_layout import ScrollArea, px as limit_px
+from cmuh_common.window_cover import covered
 from main_window import shuttle_art as art
 from main_window.shuttle_map import RouteMap, Sign
 
@@ -272,7 +273,8 @@ class ShuttlePage(ttk.Frame):
                 self._today = now.date()
                 self._this_day()
             if f"{now:%H:%M}" == self._minute:
-                self._show_second(now)
+                if not covered(self.next):                  # 被別的視窗整個蓋住：秒針不用畫，露出來最多晚一秒
+                    self._show_second(now)
                 self._go(now)
             elif not self._waiting and not self._late:      # 還在排版：排好了自己會畫，先畫會變成畫兩次
                 self.show()
