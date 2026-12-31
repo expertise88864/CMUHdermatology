@@ -962,7 +962,7 @@ L40.1 pustular psoriasis of pregnancy; impetigo herpetiformis; von Zumbusch psor
 L40.2 acrodermatitis continua of Hallopeau; acropustulosis continua
 L40.3 pustular bacterid; pustulotic palmoplantar psoriasis; palmoplantar pustular psoriasis
 L40.4 eruptive guttate psoriasis
-L40.50 psoriasis with arthritis; 銀屑病關節炎; peripheral PsA; 乾癬合併關節炎
+L40.50 psoriasis with arthritis; psoriasis arthritis; psoriasis arthropathy; psoriasis polyarthritis; 銀屑病關節炎; peripheral PsA; 乾癬合併關節炎
 L40.51 DIP psoriatic arthritis
 L40.53 psoriatic spondyloarthritis; PsA with axial involvement; axial PsA
 L40.8 palmoplantar psoriasis; psoriatic erythroderma; 反轉性乾癬; 反向型乾癬; 紅皮型乾癬; 掌蹠乾癬; genital psoriasis; intertriginous psoriasis; psoriasis capitis; psoriasis unguium; psoriatic nail; 皺褶處乾癬; 紅皮症型乾癬; 間擦型乾癬
@@ -1299,7 +1299,7 @@ M72.2 plantar fasciitis; plantar fascitis; 足底纖維瘤病; 蹠筋膜炎
 M72.4 結節性筋膜炎
 M72.6 necrotizing fasciitis; 壞死性筋膜炎; nec fasc
 M75.00 沾黏性關節囊炎; 冷凍肩; 冷凝肩; 粘連性肩關節囊炎; 粘黏性肩關節囊炎; 黏連性肩關節囊炎; 肩周炎
-M75.100 rotator cuff full thickness tear; full thickness rotator cuff tear; partial thickness rotator cuff tear; rotator cuff partial thickness tear; supraspinatus tear; supraspinatus tendon tear; 肩旋轉袖破裂; 旋轉肌袖破裂; 旋轉肌破裂; 旋轉肌斷裂; 肩旋轉肌袖破裂; infraspinatus tear; subscapularis tear; 旋轉袖破裂; 棘上肌破裂; SSP tear; SSC tear
+M75.100 旋轉肌腱撕裂; 旋轉肌腱破裂; 旋轉肌腱斷裂; rotator cuff full thickness tear; full thickness rotator cuff tear; partial thickness rotator cuff tear; rotator cuff partial thickness tear; supraspinatus tear; supraspinatus tendon tear; 肩旋轉袖破裂; 旋轉肌袖破裂; 旋轉肌破裂; 旋轉肌斷裂; 肩旋轉肌袖破裂; infraspinatus tear; subscapularis tear; 旋轉袖破裂; 棘上肌破裂; SSP tear; SSC tear
 M75.20 biceps tendinitis; biceps tendonitis; long head of biceps tendinitis; LHBT tendinitis; 二頭肌肌腱炎
 M75.30 肩膀鈣化
 M75.40 肩關節夾擠
@@ -2199,7 +2199,7 @@ G47.26 輪班睡眠障礙
 G47.30 睡眠呼吸障礙
 G47.31 中樞性睡眠呼吸中止症
 G47.33 阻塞性睡眠呼吸暫停
-G47.411 narcolepsy type 1
+G47.411 narcolepsy type 1; 猝睡症併猝倒; 猝睡症合併猝倒; 猝倒型猝睡症
 G47.419 嗜睡症第二型
 G47.52 isolated REM sleep behavior disorder; 快速動眼睡眠障礙
 G47.53 sleep paralysis; 鬼壓床
@@ -2990,3 +2990,6 @@ C34.90 mNSCLC
 C22.0 aHCC
 C64.9 nccRCC
 N61.0 non-puerperal mastitis
+G43.901 偏頭痛重積狀態; 偏頭痛持續狀態; 重積性偏頭痛; migraine with status migrainosus
+G43.701 chronic migraine with status migrainosus; 慢性偏頭痛重積狀態
+E11.641 diabetic hypoglycemic coma

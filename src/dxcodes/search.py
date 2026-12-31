@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import zip_longest
 
-from . import catalog, general, places, shorthand, sites, specialty, words
+from . import catalog, emergency, general, places, shorthand, sites, specialty, words
 from . import names as reviewed
 from .book import Book, only_old, visit
 from .lookup import between
@@ -31,7 +31,9 @@ _COLLAPSE = 4
 _UNSURE = rule(r"(?:^|(?<=[\s,;]))(?:r\s*/\s*o|rule out|susp(?:ect(?:ed)?)?\.?|favou?r|c/w|\d{1,2}[.)](?=\s))\s*:?\s+", re.I)
 _UNSURE_END = rule(r"\s*[?？]+\s*$")
 _SPACED = rule(r"\s*([A-Za-z])\s*(\d[0-9A-Za-z])\s*[., ]?\s*([0-9A-Za-z]{0,4})\s*")
-_PLAIN = {"燙傷": ("@A", "@B", "@C", "@D"), "肺積水": ("J81.0", "J90")}
+_PLAIN = {"燙傷": ("@A", "@B", "@C", "@D"), "肺積水": ("J81.0", "J90")} | dict.fromkeys(("蜂螫", "蜂螫傷", "蜂叮"), ("T63.441A", "T63.461A", "T63.451A")) | dict.fromkeys(("貓咬傷", "狗咬傷", "貓咬", "狗咬"), ("T14.8XXA",))
+#: 看起來一樣的錯字、網頁貼來的簡體字
+_MISTYPED = str.maketrans("廯荨", "癬蕁")
 _COMMON = {name: n for n, name in enumerate(dict.fromkeys((*catalog.COMMON, *(
     name for _chapter, sections in catalog.CHAPTERS for section in sections for name in section.first.split()),
     *(name for names in catalog.ALIASES for name in names.split()), *general.COMMON,
@@ -41,7 +43,8 @@ _USUAL = frozenset(general.COMMON)
 _FIRST = frozenset(catalog.COMMON)
 #: 只給搜尋用的說法：高低、水腫這些是檢查結果或症狀，寫在病歷裡時不當成診斷
 _SAID = {"E16.2": "血糖過低", "R73.9": "血糖過高", "E87.1": "血鈉過低", "E87.0": "血鈉過高", "E87.6": "血鉀過低", "E87.5": "血鉀過高", "I95.9": "血壓過低", "R03.0": "血壓過高", "D75.839": "血小板過高、血小板增多",
-         "D72.829": "白血球過高", "D72.819": "白血球過低", "L29.9": "全身搔癢、全身癢", "R60.0": "足水腫、足腫、腿水腫、臉水腫、臉腫、手水腫", "E79.0": "尿酸過高、尿酸高", "E04.9": "大脖子", "Z48.02": "remove stitches、suture removal、stitch removal"}
+         "D72.829": "白血球過高", "D72.819": "白血球過低", "L29.9": "全身搔癢、全身癢", "R60.0": "足水腫、足腫、腿水腫、臉水腫、臉腫、手水腫", "E79.0": "尿酸過高、尿酸高", "E04.9": "大脖子", "Z48.02": "remove stitches、suture removal、stitch removal",
+         "T57.0X1A": "砷中毒", "T56.1X1A": "汞中毒、水銀中毒", "T58.91XA": "carbon monoxide poisoning、CO poisoning", "R10.83": "嬰兒腹絞痛", "L80": "白班"}
 _MEANS = {words.clean(name): code for table in (_SAID, general.MEANS) for code, names in table.items() for name in names.split("、")} | catalog.MEANS
 #: 猜錯字時不能動的字：高低、左右、器官，差一個字就是別的病
 _FIXED = frozenset("高低左右上下急慢多少大小頭臉眼耳鼻口喉頸肩手腳足腿膝腰背胸腹心肺肝膽胃腸腎脾腦骨血尿水")
@@ -315,13 +318,16 @@ class Search:
         result = self._find(query, visits, limit, relax=not first)
         if usual := _PLAIN.get(words.clean(query)):             # 名稱裡剛好有這幾個字的病不能排在前面
             result = replace(result, items=[*usual, *(name for name in result.items if name not in usual)][:limit])
+        if not first and (aches := emergency.ache(query) or not result.items and emergency.symptoms(query)):      # 「左膝痛」「暈眩」：寫在病歷裡是症狀，打字查的時候就是在找它
+            first = [code for code in aches if code in self._book.row]
         if not first or result.items[:1] == first[:1]:
             return result
         items = [*first, *(name for name in result.items if name not in first)]
         return replace(result, items=items[:limit], total=max(result.total, len(items)), note="" if result.note != _MANY else _MANY)
 
     def _tidy(self, query: str) -> str:
-        """「r/o」「susp」「？」不是病名的一部分；代碼中間多打了空格也認得。"""
+        """「r/o」「susp」「？」不是病名的一部分；代碼中間多打了空格也認得；「足廯」是足癬。"""
+        query = query.translate(_MISTYPED)
         code = _SPACED.fullmatch(query)
         if code and " " in query.strip() and (joined := code[1] + code[2] + (f".{code[3]}" if code[3] else "")) and self._codes(joined.lower()):
             return joined

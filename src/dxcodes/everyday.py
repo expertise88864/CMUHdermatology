@@ -111,6 +111,9 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"\b(?:GGO|ground[- ]?glass) nodule\b(?!s)", "GGN", 2), (r"[,，]\s*(?:conscious(?:ness)?|consciousness level)\s+(?:has |was |is )?(?:recovered|regained|clear(?:ed)?)\b|[,，]\s*意識(?:已)?(?:經)?(?:恢復|清醒)", "", 2),
     (r"(?<=[Bb]ladder cancer) [(（](?:N?MIBC)[,，]\s*", " (", 0),
     (r"(?:(?:高燒|發燒|血便|黑便|吐血|咳血|呼吸困難|很喘|嘔吐|劇痛|腹痛|頭痛|胸痛|惡化|加劇|不適|紅腫|流膿|出血)[、/]?){1,4}回診(?!追蹤)", "", 0),                   # 什麼時候要提早回來
+    # 沒說是哪一種昏迷：三種代碼不一樣，要問；不能當成沒有併發症的糖尿病
+    (r"\b(?:DM|diabetes(?: mellitus)?)\s*(?:with|w/|and|c)\s*coma\b|(?:DM|糖尿病)(?:合併|併|伴有?)昏迷", "diabetic coma", 2),
+    (r"\b(?:DM|diabetes(?: mellitus)?|diabetic)\s*(?:with|w/|and|,)?\s*hypogly?ca?emic coma\b|(?:DM|糖尿病)(?:合併|併|伴有?)?低血糖(?:性)?昏迷", "diabetic hypoglycemic coma", 2),
     # 細菌：先換成縮寫，再看是不是帶菌
     (r"\b(?:methicillin|oxacillin)[- ]resistant\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MRSA[)）])?", "MRSA", 2), (r"\b(?:methicillin|oxacillin)[- ](?:susceptible|sensitive)\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MSSA[)）])?", "MSSA", 2),
     (r"\bMRSA(?:\s*\(\+\))?\s*(?:nasal\s+|nose\s+|skin\s+)*(?:carriers?|carriage|coloni[sz]\w*|decoloni[sz]\w*|帶[原菌]者?|移生)(?:\s+state)?|\b(?:coloni[sz](?:ed|ation) (?:with|by|of)|carriers? of|carriage of) MRSA\b", "MRSA carrier", 0),
@@ -131,7 +134,7 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     # 皮肌炎寫成 PM/DM；「HTN/DM」「PM/DM/HTN」不算
     (r"(?<![/\w])(?:PM\s?/\s?DM|DM\s?/\s?PM)(?![/\w])", "dermatopolymyositis", 0),
 ))
-_WORTH = rule(r"回診|organ involvement|absent breast|jaundice|routine|hypnotic|GGO|ground|consciou|意識|MIBC|type\s?[12]|關節(?:疼|僵|積)|躁鬱症|大轉子|dermal burn|性發育|[Aa]ges|chondroitin|HF|等候|等待|候補|MN|SAT|irrigation|TB|基因|貧血針|補血針|BNC|IL-?\s?\d|FiO2|SpO2|SaO2|GN|CLE|PV|AVN|CTs|twin|雙胞胎|停經後|menopause|病史|if|教導|衛教|指導|前一?胎|pregnancy|, (?:history|hx|by history)|次發性|lupus|SSc|sclero|Sj|SS|with|糖尿病自律|AML|del\s?\(|infarct|梗塞|rejection|MR|症發作|精神病|bipolar|適應障礙|head and neck|C/S|(?:previous|prior|past|former|old)\s+d|診斷|contact dermatitis|druginduced|RF|sequela|lysis, |mitochondrial|粒線體|periodic fever|[αβΑΒ°‐‑–‧·]|[一-鿿]-[一-鿿]|MDA|polar|susp|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
+_WORTH = rule(r"回診|coma\b|昏迷|organ involvement|absent breast|jaundice|routine|hypnotic|GGO|ground|consciou|意識|MIBC|type\s?[12]|關節(?:疼|僵|積)|躁鬱症|大轉子|dermal burn|性發育|[Aa]ges|chondroitin|HF|等候|等待|候補|MN|SAT|irrigation|TB|基因|貧血針|補血針|BNC|IL-?\s?\d|FiO2|SpO2|SaO2|GN|CLE|PV|AVN|CTs|twin|雙胞胎|停經後|menopause|病史|if|教導|衛教|指導|前一?胎|pregnancy|, (?:history|hx|by history)|次發性|lupus|SSc|sclero|Sj|SS|with|糖尿病自律|AML|del\s?\(|infarct|梗塞|rejection|MR|症發作|精神病|bipolar|適應障礙|head and neck|C/S|(?:previous|prior|past|former|old)\s+d|診斷|contact dermatitis|druginduced|RF|sequela|lysis, |mitochondrial|粒線體|periodic fever|[αβΑΒ°‐‑–‧·]|[一-鿿]-[一-鿿]|MDA|polar|susp|非肝硬化|CKD|cillin|MRSA|PSS|PAO|DR\.|RTA|CUP|ED|NS|DME|TTP|GC|FLAG|select|mCi|RA|IDC|EPI|RAI|131|PAC|MPA|CAP|SCC|PSA|LP|pad|U/?C|移植|transplant|疫苗|scale|inventory|questionnaire|checklist|tool|index|test|score|necrolysis|量表|測驗|問卷|GBM|inhibitory|keloid|DM", 2)
 
 
 #: 索引式的倒裝寫法：「arthritis, psoriatic」。後面那個字自己不是病名才放進來（「acne, rosacea」是兩個病）

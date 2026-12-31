@@ -1423,7 +1423,8 @@ class Reader:
         left = text.lower()
         for one in found:
             left = left.replace(one.text.lower(), " ")
-        left = " ".join(part for part in re.findall(r"[a-z]{2,}|[一-鿿]+", left) if not sites.from_english(part) and not sites.from_word(part)[0] and part not in _PLAIN)
+        left = re.sub("[左右雙兩]側|[左右雙兩]?[手腳足]?大?拇?[指趾]", " ", left)          # 「左側乳癌」「右腳大拇趾甲溝炎」：左右、手指腳趾不是看不懂的字
+        left = " ".join(part for part in re.findall(r"[a-z]{2,}|[一-鿿]+", left) if not sites.from_english(part) and not sites.from_word(words.clean(part))[0] and part not in _PLAIN)
         return [one.code for one in self._together(found, ())] if len(left) * 2 < len(text) else []
 
     def read(self, history: str, signs: str = "", plan: str = "", have: Iterable[str] = (), today: date | None = None) -> list[Finding]:

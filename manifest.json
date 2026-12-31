@@ -1,6 +1,6 @@
 {
   "manifest_version": 2,
-  "app_version": "2026.12.31.6",
+  "app_version": "2026.12.31.7",
   "min_supported_local_version": "2026.04.01.0",
   "release_url": "https://github.com/expertise88864/CMUHdermatology/releases/latest",
   "files": [
@@ -8,3787 +8,3794 @@
       "key": "autoclock",
       "remote_path": "src/autoclock.py",
       "local_filename": "src/autoclock.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fea7883ea46c2c36cd862bba93120d3594b7b45cced484b52c2b0858e565b2b2"
     },
     {
       "key": "bootstrap_recovery",
       "remote_path": "src/bootstrap_recovery.py",
       "local_filename": "src/bootstrap_recovery.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bbcbba511c0fa09833ae8e93d7f075f1145d25a8ccdf5f9294062fa564046dde"
     },
     {
       "key": "clock.__init__",
       "remote_path": "src/clock/__init__.py",
       "local_filename": "src/clock/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "08b9eb9d5fe94fd7fcf2954a03c0c1577bceea3b4147865199f943254fed296e"
     },
     {
       "key": "clock.action_state",
       "remote_path": "src/clock/action_state.py",
       "local_filename": "src/clock/action_state.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d160a1f69958df0847720a6c964ddcb3e7495c91db8ab9cc355ac0a9f384b39b"
     },
     {
       "key": "clock.again",
       "remote_path": "src/clock/again.py",
       "local_filename": "src/clock/again.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5d6042cdda57b720da33dbc28eefae13580c8b9196454f623a88fd796eb4ba3c"
     },
     {
       "key": "clock.bad_config",
       "remote_path": "src/clock/bad_config.py",
       "local_filename": "src/clock/bad_config.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3d0fabcfdf3369c3fb58009987bd7c0ddc50e8b0cc53f5cfaa62572c8f50bf51"
     },
     {
       "key": "clock.diag_bundle",
       "remote_path": "src/clock/diag_bundle.py",
       "local_filename": "src/clock/diag_bundle.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f37475077a81e2adb3395c2ac81cdfd7fab51129bf484182f9761635791b38bb"
     },
     {
       "key": "clock.duty_clock",
       "remote_path": "src/clock/duty_clock.py",
       "local_filename": "src/clock/duty_clock.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e49305d1bbc46b3d22b22bb7de4094f3b3eb649ea48c7115055089ea52904d57"
     },
     {
       "key": "clock.duty_dialog",
       "remote_path": "src/clock/duty_dialog.py",
       "local_filename": "src/clock/duty_dialog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "287c404a24d8beabea8def9560e5dcfc2f6f93f78cc5316af4b4a2c14b3e800a"
     },
     {
       "key": "clock.duty_group",
       "remote_path": "src/clock/duty_group.py",
       "local_filename": "src/clock/duty_group.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5530c32b7590c4b8f72841cc09826fe5c668816199b9776e4f14d59a96f9edd6"
     },
     {
       "key": "clock.duty_menu",
       "remote_path": "src/clock/duty_menu.py",
       "local_filename": "src/clock/duty_menu.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "051e330e72222bd1544e4e784d24931d1d642f70fd9566778c6a170f752dd98f"
     },
     {
       "key": "clock.duty_plan",
       "remote_path": "src/clock/duty_plan.py",
       "local_filename": "src/clock/duty_plan.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4c5c01fb5aa68cbd1dc8de91ac1cf536e588c1a07da5505a4f59d349c009316b"
     },
     {
       "key": "clock.duty_portal",
       "remote_path": "src/clock/duty_portal.py",
       "local_filename": "src/clock/duty_portal.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e5708515ecc1bc31ac539339b9e8172c0541e8f1f1ca99383025bce1f9a7d0a0"
     },
     {
       "key": "clock.duty_status",
       "remote_path": "src/clock/duty_status.py",
       "local_filename": "src/clock/duty_status.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "27d24145610ee063a5117bdf4ed2ecf7ba519de9a97bcc13720782611d178e96"
     },
     {
       "key": "clock.forgotten",
       "remote_path": "src/clock/forgotten.py",
       "local_filename": "src/clock/forgotten.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b0bf431b507c5c6a0ffe0ad9e60ba9d6b74408aed786fcbcbfa8438d496a5f2d"
     },
     {
       "key": "clock.portal_port",
       "remote_path": "src/clock/portal_port.py",
       "local_filename": "src/clock/portal_port.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9a2189774d5ce0ad1fac52d4ee5011f6912d9b2aa7d681b184c8cbfe9cfddb29"
     },
     {
       "key": "clock.trouble",
       "remote_path": "src/clock/trouble.py",
       "local_filename": "src/clock/trouble.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "26a7453365f564b5f96d8557609a9345d6a22aba33a10760d2ffa6e5abae21cb"
     },
     {
       "key": "clock.webdriver_setup",
       "remote_path": "src/clock/webdriver_setup.py",
       "local_filename": "src/clock/webdriver_setup.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fa31a86937d6e6d1a6753c80cb5fa0689152c141f275a1f2f2e1da264e5ee036"
     },
     {
       "key": "cmuh_common.__init__",
       "remote_path": "src/cmuh_common/__init__.py",
       "local_filename": "src/cmuh_common/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ef99ad0bf85918858d596f60d2275c3bff03c053049c270efba88ecebe53dbdb"
     },
     {
       "key": "cmuh_common.abbrev_engine",
       "remote_path": "src/cmuh_common/abbrev_engine.py",
       "local_filename": "src/cmuh_common/abbrev_engine.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8c34457aa0921c0f82322a0a5f1c689ca81a9689a09ef29b5c27b78675e83a08"
     },
     {
       "key": "cmuh_common.abbrev_tab",
       "remote_path": "src/cmuh_common/abbrev_tab.py",
       "local_filename": "src/cmuh_common/abbrev_tab.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c67730ce596f6f23c7cfa4647c5d86a5ae87acfa951d2ed132b3b9328e873c4b"
     },
     {
       "key": "cmuh_common.action_ledger",
       "remote_path": "src/cmuh_common/action_ledger.py",
       "local_filename": "src/cmuh_common/action_ledger.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a0329f31ff01b700730d5530341821362dcd4c2687c6a2fe71da1253695a2cfb"
     },
     {
       "key": "cmuh_common.alert_dedupe",
       "remote_path": "src/cmuh_common/alert_dedupe.py",
       "local_filename": "src/cmuh_common/alert_dedupe.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7f8c9fc7a0f8a554b198c09410006fcabd997fdd527153c8ee0590798aba353e"
     },
     {
       "key": "cmuh_common.alert_mail",
       "remote_path": "src/cmuh_common/alert_mail.py",
       "local_filename": "src/cmuh_common/alert_mail.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "82055eb9f6bfa3b04cba0dceb6c01f326e2c66b7f7472d4e56d328c702ca3b02"
     },
     {
       "key": "cmuh_common.alert_state",
       "remote_path": "src/cmuh_common/alert_state.py",
       "local_filename": "src/cmuh_common/alert_state.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1f80b1d9eeba37bb99f86e072ef85dfd3eec3c938ddf5a1af731a5c8717986cc"
     },
     {
       "key": "cmuh_common.app_settings",
       "remote_path": "src/cmuh_common/app_settings.py",
       "local_filename": "src/cmuh_common/app_settings.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bbab0ebf472df97b6bd628b65b4252b29c6bab0ce32f3b6e565aa11a93997528"
     },
     {
       "key": "cmuh_common.appt_utils",
       "remote_path": "src/cmuh_common/appt_utils.py",
       "local_filename": "src/cmuh_common/appt_utils.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "319c11150f969a920344b782f4c1c4e3299e12add85d100ac0b6b94b38cc8cd0"
     },
     {
       "key": "cmuh_common.atomic_io",
       "remote_path": "src/cmuh_common/atomic_io.py",
       "local_filename": "src/cmuh_common/atomic_io.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d027b2859d386749b8df8c952038abba56bf7aad3bb0ee6ffe64be9f1dbd6326"
     },
     {
       "key": "cmuh_common.audit_events",
       "remote_path": "src/cmuh_common/audit_events.py",
       "local_filename": "src/cmuh_common/audit_events.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1cfb818ed014271bac46e5567487a707e96dc6ad2c1515ae17b130a93b088438"
     },
     {
       "key": "cmuh_common.booking",
       "remote_path": "src/cmuh_common/booking.py",
       "local_filename": "src/cmuh_common/booking.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d375ba19aa5f595db7556a4c5f0b0d9e0146d1cd6ad39993d651ddc668e3a5ac"
     },
     {
       "key": "cmuh_common.bounded_executor",
       "remote_path": "src/cmuh_common/bounded_executor.py",
       "local_filename": "src/cmuh_common/bounded_executor.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a52ab7f461f1b5b60679d6ccde6e4738a9368324252d4835c892ed3fd0197fc2"
     },
     {
       "key": "cmuh_common.browser_form",
       "remote_path": "src/cmuh_common/browser_form.py",
       "local_filename": "src/cmuh_common/browser_form.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ff175f837694628569909828fa7469dd56bf6a098797b72d39dd3d2d39d32a78"
     },
     {
       "key": "cmuh_common.cache_cleanup",
       "remote_path": "src/cmuh_common/cache_cleanup.py",
       "local_filename": "src/cmuh_common/cache_cleanup.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "77ede7e24e95492ba4f171880caa5c19f044660213a261eac005f14447db36eb"
     },
     {
       "key": "cmuh_common.cache_state",
       "remote_path": "src/cmuh_common/cache_state.py",
       "local_filename": "src/cmuh_common/cache_state.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8d8d312585fdd246f3915a6172a7daa79294bdf7f93502dee4b5166163c162f6"
     },
     {
       "key": "cmuh_common.card_figures",
       "remote_path": "src/cmuh_common/card_figures.py",
       "local_filename": "src/cmuh_common/card_figures.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2b0cd4aae54cea14fd1df9f1b647bb5f3930036db91927c8ac6869fd8a437c60"
     },
     {
       "key": "cmuh_common.cardart",
       "remote_path": "src/cmuh_common/cardart.py",
       "local_filename": "src/cmuh_common/cardart.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d3504355381cf9368621b337c9166140d94ad0a39c878b1c35962977a9efcd0b"
     },
     {
       "key": "cmuh_common.cards.__init__",
       "remote_path": "src/cmuh_common/cards/__init__.py",
       "local_filename": "src/cmuh_common/cards/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "cf7cab3ed3a65063bfd71075b942f02ad538bc8c227c1d8c6a13c2d515046dea"
     },
     {
       "key": "cmuh_common.cards.bigtwo",
       "remote_path": "src/cmuh_common/cards/bigtwo.py",
       "local_filename": "src/cmuh_common/cards/bigtwo.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f2a46be26a3068e4fa62f2bc0c5e7f1fae8484d00d660d78b9eb8b6b5f1d8791"
     },
     {
       "key": "cmuh_common.cards.coach",
       "remote_path": "src/cmuh_common/cards/coach.py",
       "local_filename": "src/cmuh_common/cards/coach.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2988f13c28851af6d85f7ed8bab5a157190633da98c93790e496abc76d6a5b06"
     },
     {
       "key": "cmuh_common.cards.deck",
       "remote_path": "src/cmuh_common/cards/deck.py",
       "local_filename": "src/cmuh_common/cards/deck.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2b74f27d6ec3fbf0ff1d7678da71945c51662db40e3b532f88519b9901f9658e"
     },
     {
       "key": "cmuh_common.cards.flight",
       "remote_path": "src/cmuh_common/cards/flight.py",
       "local_filename": "src/cmuh_common/cards/flight.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9f563dfc9d6f8a271e745e3996bb15a0fe069d7d4571a0e9085909c9da8a3922"
     },
     {
       "key": "cmuh_common.cards.match",
       "remote_path": "src/cmuh_common/cards/match.py",
       "local_filename": "src/cmuh_common/cards/match.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e5c645cce4ec1e535753837039131d0066eeb5f7f198012cdd8f13ce801fb4db"
     },
     {
       "key": "cmuh_common.cards.match_ui",
       "remote_path": "src/cmuh_common/cards/match_ui.py",
       "local_filename": "src/cmuh_common/cards/match_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "eb2bd3d4ed4dbd6f67f1a71b05248231935f784f017457780abb36768d06e60a"
     },
     {
       "key": "cmuh_common.cards.pickred",
       "remote_path": "src/cmuh_common/cards/pickred.py",
       "local_filename": "src/cmuh_common/cards/pickred.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "19d1344d17430d43f290363e795b32bc38a131403f5f4749966661faabfb4eec"
     },
     {
       "key": "cmuh_common.cards.players",
       "remote_path": "src/cmuh_common/cards/players.py",
       "local_filename": "src/cmuh_common/cards/players.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ef67e5944470e0bc6724859bfdf5db89d158ca2ad948fe016dab1675cac9661d"
     },
     {
       "key": "cmuh_common.cards.sevens",
       "remote_path": "src/cmuh_common/cards/sevens.py",
       "local_filename": "src/cmuh_common/cards/sevens.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "87e209e56ad6d000278d8fa3766d86185501fce2017ca66d20a2261155608331"
     },
     {
       "key": "cmuh_common.cards.talk",
       "remote_path": "src/cmuh_common/cards/talk.py",
       "local_filename": "src/cmuh_common/cards/talk.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "524ef1c91c9c37965c226b085345aba741b0049bc6b38e8e322528caf18e6053"
     },
     {
       "key": "cmuh_common.cards.turning",
       "remote_path": "src/cmuh_common/cards/turning.py",
       "local_filename": "src/cmuh_common/cards/turning.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a0f91557df33d5d557b46e27af51b554bafc8dff16b9450106ebcff52e102926"
     },
     {
       "key": "cmuh_common.cards.ui",
       "remote_path": "src/cmuh_common/cards/ui.py",
       "local_filename": "src/cmuh_common/cards/ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ad6df24d778acba6bd110b7701ae3c6174630f05e219a8b18eac33b5fadba013"
     },
     {
       "key": "cmuh_common.chrome_options",
       "remote_path": "src/cmuh_common/chrome_options.py",
       "local_filename": "src/cmuh_common/chrome_options.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "11181c52dfc128f3b70631f29636f2c45a89de525bfd4286592e0349c294c123"
     },
     {
       "key": "cmuh_common.clinic_history",
       "remote_path": "src/cmuh_common/clinic_history.py",
       "local_filename": "src/cmuh_common/clinic_history.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0853cfc3036204ca4af4ccebba71a39292d822901bc6311e3bbc23f689a316fc"
     },
     {
       "key": "cmuh_common.clinic_light_history",
       "remote_path": "src/cmuh_common/clinic_light_history.py",
       "local_filename": "src/cmuh_common/clinic_light_history.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1bf8353c9fe34c6fc5ca0eb95d5ce75f41a27a9be6fc7877970e9728d87f6120"
     },
     {
       "key": "cmuh_common.clinic_state",
       "remote_path": "src/cmuh_common/clinic_state.py",
       "local_filename": "src/cmuh_common/clinic_state.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "15733b4158342a23dbef818e5c894fa8d7d3c9d87e1452a7484ad809be642e98"
     },
     {
       "key": "cmuh_common.clinic_store",
       "remote_path": "src/cmuh_common/clinic_store.py",
       "local_filename": "src/cmuh_common/clinic_store.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "addbc746aa31d9e8f704a1ade616863aa20ab5aa05f44333ec3a68cf71c7070e"
     },
     {
       "key": "cmuh_common.clock_glance",
       "remote_path": "src/cmuh_common/clock_glance.py",
       "local_filename": "src/cmuh_common/clock_glance.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "094f555a5427d09d4aa6f4564dbd5b6391fc6a8d5f4bb46505d8958c5d4aedcd"
     },
     {
       "key": "cmuh_common.clock_home",
       "remote_path": "src/cmuh_common/clock_home.py",
       "local_filename": "src/cmuh_common/clock_home.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d2fe2264b8ccfad612ae34729f26d882361bb14ccbf699a571b2a91603430347"
     },
     {
       "key": "cmuh_common.clock_settings_view",
       "remote_path": "src/cmuh_common/clock_settings_view.py",
       "local_filename": "src/cmuh_common/clock_settings_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f6fba70da568933dd072401576004c350e57f8c2fc9b97f31bcbdab066611bef"
     },
     {
       "key": "cmuh_common.clock_status",
       "remote_path": "src/cmuh_common/clock_status.py",
       "local_filename": "src/cmuh_common/clock_status.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d262c812fd3f8314793b58a87c9a4c3301831f90291eddfc6cb8e8ab8866ac21"
     },
     {
       "key": "cmuh_common.config_io",
       "remote_path": "src/cmuh_common/config_io.py",
       "local_filename": "src/cmuh_common/config_io.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ae7236ad20dfc18b909de27159fdaca70adf81a8f89619cd6ee34f74c15bca75"
     },
     {
       "key": "cmuh_common.consult_glance",
       "remote_path": "src/cmuh_common/consult_glance.py",
       "local_filename": "src/cmuh_common/consult_glance.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "425b452ecbc568bf9ac5701425f43b004b079468f0cc11548b40ccf2ea48576a"
     },
     {
       "key": "cmuh_common.consult_home",
       "remote_path": "src/cmuh_common/consult_home.py",
       "local_filename": "src/cmuh_common/consult_home.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "65419908613037bf7568050ae4344d38eb7bbea7045c7e1ab60eac5c62e53907"
     },
     {
       "key": "cmuh_common.consult_keepalive",
       "remote_path": "src/cmuh_common/consult_keepalive.py",
       "local_filename": "src/cmuh_common/consult_keepalive.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "87b1fc79ae8360feead23609931015b735ab0f76102890852696a4a51d98a3e6"
     },
     {
       "key": "cmuh_common.consult_privacy",
       "remote_path": "src/cmuh_common/consult_privacy.py",
       "local_filename": "src/cmuh_common/consult_privacy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b054e60ad6f76cb4c4c1aec129cc4f1a86f76e5fb272937430e1b54002aefdfc"
     },
     {
       "key": "cmuh_common.consult_result",
       "remote_path": "src/cmuh_common/consult_result.py",
       "local_filename": "src/cmuh_common/consult_result.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d7d62e7e46213293d9615af852603e75f90d516211c80cd9bb587425f1ede740"
     },
     {
       "key": "cmuh_common.consult_settings_view",
       "remote_path": "src/cmuh_common/consult_settings_view.py",
       "local_filename": "src/cmuh_common/consult_settings_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "552557387b068d86e977d42863aeaefe87a1c7dc17c57e6542eb3fe82c73ed33"
     },
     {
       "key": "cmuh_common.contract_canary",
       "remote_path": "src/cmuh_common/contract_canary.py",
       "local_filename": "src/cmuh_common/contract_canary.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b8daa00d0d3793121e19adfa51819eb6b84e0746b8c11eca7075fc6aea2ba83f"
     },
     {
       "key": "cmuh_common.course_value",
       "remote_path": "src/cmuh_common/course_value.py",
       "local_filename": "src/cmuh_common/course_value.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7bf051525def5035dbfda391ebe16728282e5e3cce6c1e622d2246b1030be317"
     },
     {
       "key": "cmuh_common.cross_process_claim",
       "remote_path": "src/cmuh_common/cross_process_claim.py",
       "local_filename": "src/cmuh_common/cross_process_claim.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "85c1286bad09ecc9e7d2651a0252d80a8eb27160e0032468fd884867be27c36c"
     },
     {
       "key": "cmuh_common.daily_plan",
       "remote_path": "src/cmuh_common/daily_plan.py",
       "local_filename": "src/cmuh_common/daily_plan.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "98867ae7986dd2240038df73aa2e88e59e8a2a9149c5adc09fbbb43d32807528"
     },
     {
       "key": "cmuh_common.date_utils",
       "remote_path": "src/cmuh_common/date_utils.py",
       "local_filename": "src/cmuh_common/date_utils.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4e8c572c62327b950ac41032d4e7e40d6178acce10430d07aea222eb05c5cc71"
     },
     {
       "key": "cmuh_common.debug_privacy",
       "remote_path": "src/cmuh_common/debug_privacy.py",
       "local_filename": "src/cmuh_common/debug_privacy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3ea5230abaa408772cea8cd7eb8174e3dcf3f9fe712881024bdfa76df87b75ad"
     },
     {
       "key": "cmuh_common.delivery_ledger",
       "remote_path": "src/cmuh_common/delivery_ledger.py",
       "local_filename": "src/cmuh_common/delivery_ledger.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6eb066fe40cff52052e2cecea68c5e1585155e2f4dd1061b8b1675dc085ea2cf"
     },
     {
       "key": "cmuh_common.delivery_reconcile",
       "remote_path": "src/cmuh_common/delivery_reconcile.py",
       "local_filename": "src/cmuh_common/delivery_reconcile.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f9d792c44cefa6b5c2cc1578465429e3931b28804daa966bdd3098b8587ed1ac"
     },
     {
       "key": "cmuh_common.deps_installer",
       "remote_path": "src/cmuh_common/deps_installer.py",
       "local_filename": "src/cmuh_common/deps_installer.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "45da767fceb950c3246328359357b7022d6eb8b32121c5b7fa2dba7268f5394b"
     },
     {
       "key": "cmuh_common.deps_lock",
       "remote_path": "src/cmuh_common/deps_lock.py",
       "local_filename": "src/cmuh_common/deps_lock.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9ce9b9a04e4a40cbad0fddb3636d83cdfdaf8da9ae1cd9fb3f159d2385c9c33c"
     },
     {
       "key": "cmuh_common.deps_manifest",
       "remote_path": "src/cmuh_common/deps_manifest.py",
       "local_filename": "src/cmuh_common/deps_manifest.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a137fc72a5c8c12ca76188f81035feb85268d335fb6602ff49947192fd7a3b07"
     },
     {
       "key": "cmuh_common.deps_record",
       "remote_path": "src/cmuh_common/deps_record.py",
       "local_filename": "src/cmuh_common/deps_record.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2899ae691fb107446e51c0e96e6336dc770314c4b706dd771392d36ccf3ba398"
     },
     {
       "key": "cmuh_common.deps_runtime",
       "remote_path": "src/cmuh_common/deps_runtime.py",
       "local_filename": "src/cmuh_common/deps_runtime.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6bd806c9eb89ac4bf1dc00efca34f79c119171e5321ff1e19ba9710dd1260193"
     },
     {
       "key": "cmuh_common.desk_pet.__init__",
       "remote_path": "src/cmuh_common/desk_pet/__init__.py",
       "local_filename": "src/cmuh_common/desk_pet/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8833981d6b5283555972525c7a7789e46b5a2e16282b82ea67d05dbf6ad882f0"
     },
     {
       "key": "cmuh_common.desk_pet.acts",
       "remote_path": "src/cmuh_common/desk_pet/acts.py",
       "local_filename": "src/cmuh_common/desk_pet/acts.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "507b776a39680a1b0c9d53b880a05a3dfefcfdc5b056ddc0e86b3d1dbdb2b445"
     },
     {
       "key": "cmuh_common.desk_pet.album",
       "remote_path": "src/cmuh_common/desk_pet/album.py",
       "local_filename": "src/cmuh_common/desk_pet/album.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "dddea26f56e70d637d6ba09b4cd1b4786d310a37bea725724179206ace712862"
     },
     {
       "key": "cmuh_common.desk_pet.album_view",
       "remote_path": "src/cmuh_common/desk_pet/album_view.py",
       "local_filename": "src/cmuh_common/desk_pet/album_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3ff703b447136d940d63a3e91be45750ed2755b27676a238ab5ee5b3d72c7f34"
     },
     {
       "key": "cmuh_common.desk_pet.backs",
       "remote_path": "src/cmuh_common/desk_pet/backs.py",
       "local_filename": "src/cmuh_common/desk_pet/backs.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4f06828dd1b903a6f0e774d0bb04217116c69eea85f6343e9bfaee0f58907099"
     },
     {
       "key": "cmuh_common.desk_pet.birthmarks",
       "remote_path": "src/cmuh_common/desk_pet/birthmarks.py",
       "local_filename": "src/cmuh_common/desk_pet/birthmarks.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f2ece6686a0818086a56df0703ab992eef8cf133ff463b74d7be1f21d8b1a75c"
     },
     {
       "key": "cmuh_common.desk_pet.book",
       "remote_path": "src/cmuh_common/desk_pet/book.py",
       "local_filename": "src/cmuh_common/desk_pet/book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c58e88610381cad68db6c0a8c10a3301b5ff023b72b81da7d40ed5ee04e7ee3f"
     },
     {
       "key": "cmuh_common.desk_pet.card",
       "remote_path": "src/cmuh_common/desk_pet/card.py",
       "local_filename": "src/cmuh_common/desk_pet/card.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "dff4936d2d9a16bc0d7b7b84f4232a1ea7430bc0ebfc7c54ebb3c7292ae4012d"
     },
     {
       "key": "cmuh_common.desk_pet.catalog",
       "remote_path": "src/cmuh_common/desk_pet/catalog.py",
       "local_filename": "src/cmuh_common/desk_pet/catalog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "034a0341dcfc542a799244316bb5c1be6924741ebc74d6b04895df403245851a"
     },
     {
       "key": "cmuh_common.desk_pet.desk",
       "remote_path": "src/cmuh_common/desk_pet/desk.py",
       "local_filename": "src/cmuh_common/desk_pet/desk.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ed4393b10f37d95424999643ad28b8f22260ec1764f6e95185b0276bcbf2c6d0"
     },
     {
       "key": "cmuh_common.desk_pet.dig_book",
       "remote_path": "src/cmuh_common/desk_pet/dig_book.py",
       "local_filename": "src/cmuh_common/desk_pet/dig_book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "328edbeb0a29541487364149dcb4432f8082138c0fc3f58baa7ff69f447e42c5"
     },
     {
       "key": "cmuh_common.desk_pet.digging",
       "remote_path": "src/cmuh_common/desk_pet/digging.py",
       "local_filename": "src/cmuh_common/desk_pet/digging.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b1c26ecc2dba7e5d828e2ac3ce1f4a75b49b2af7ee77d773d39bff73b51fa0c9"
     },
     {
       "key": "cmuh_common.desk_pet.duets",
       "remote_path": "src/cmuh_common/desk_pet/duets.py",
       "local_filename": "src/cmuh_common/desk_pet/duets.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2b2394b1e2965bc4091d9f1e6710e73d0cd55d62bb9a535296c0b689614a4bd3"
     },
     {
       "key": "cmuh_common.desk_pet.faces",
       "remote_path": "src/cmuh_common/desk_pet/faces.py",
       "local_filename": "src/cmuh_common/desk_pet/faces.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2367fbb1a9b9c692b4084333c1b634ac2bd30e028c5d1278b34a83a99f12d0ee"
     },
     {
       "key": "cmuh_common.desk_pet.feel",
       "remote_path": "src/cmuh_common/desk_pet/feel.py",
       "local_filename": "src/cmuh_common/desk_pet/feel.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "344ae4ea097e211976490da20bcb8564b74a9d6967e3d133b9c465cccdad07d1"
     },
     {
       "key": "cmuh_common.desk_pet.festivals",
       "remote_path": "src/cmuh_common/desk_pet/festivals.py",
       "local_filename": "src/cmuh_common/desk_pet/festivals.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c06805e871c63f9740059f5ff6ed548ec03c4096735ac3433dbcff4b6fb8cb78"
     },
     {
       "key": "cmuh_common.desk_pet.fish_book",
       "remote_path": "src/cmuh_common/desk_pet/fish_book.py",
       "local_filename": "src/cmuh_common/desk_pet/fish_book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e243e4214361a70900284b7953cc6bef20a3c719ae483c94b103aefc0d0c35f1"
     },
     {
       "key": "cmuh_common.desk_pet.fishing",
       "remote_path": "src/cmuh_common/desk_pet/fishing.py",
       "local_filename": "src/cmuh_common/desk_pet/fishing.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fbee542f8383e5a94ffbe4a3c2114f0fd5ab877837dc51be597bdac871a3754d"
     },
     {
       "key": "cmuh_common.desk_pet.fortune",
       "remote_path": "src/cmuh_common/desk_pet/fortune.py",
       "local_filename": "src/cmuh_common/desk_pet/fortune.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e40a416fd36f39faa3bde61a7745a95beec4a69d7bcfc282ddb19413cf124be0"
     },
     {
       "key": "cmuh_common.desk_pet.friends",
       "remote_path": "src/cmuh_common/desk_pet/friends.py",
       "local_filename": "src/cmuh_common/desk_pet/friends.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "be84c150a69ec08af7d11b17e2f6f83a53fffa38467d6450081727feec40229a"
     },
     {
       "key": "cmuh_common.desk_pet.furniture",
       "remote_path": "src/cmuh_common/desk_pet/furniture.py",
       "local_filename": "src/cmuh_common/desk_pet/furniture.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "afaf71a29b1e91f394b11aa80ec96ca77ec77a5edf928e5c951ee005cd0146fc"
     },
     {
       "key": "cmuh_common.desk_pet.goals",
       "remote_path": "src/cmuh_common/desk_pet/goals.py",
       "local_filename": "src/cmuh_common/desk_pet/goals.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3bba15d4e0980ec2eb4f7565ac637144b437c396c058228e0fedc9e030120b6d"
     },
     {
       "key": "cmuh_common.desk_pet.guests",
       "remote_path": "src/cmuh_common/desk_pet/guests.py",
       "local_filename": "src/cmuh_common/desk_pet/guests.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5ad40c75d4e81cdd5b60d45c52e04d6b80f242305fc2e3b94f3b7cb5d4d5e546"
     },
     {
       "key": "cmuh_common.desk_pet.habits",
       "remote_path": "src/cmuh_common/desk_pet/habits.py",
       "local_filename": "src/cmuh_common/desk_pet/habits.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bcbc36167c9ef891f971430478166b7761aab29c23d2f795da2d1ec11bea087e"
     },
     {
       "key": "cmuh_common.desk_pet.jokes",
       "remote_path": "src/cmuh_common/desk_pet/jokes.py",
       "local_filename": "src/cmuh_common/desk_pet/jokes.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6d4241cd7e04efacd697e6c4a24bc6784a2125d9af3cf28c71e5203840ef242b"
     },
     {
       "key": "cmuh_common.desk_pet.keepsakes",
       "remote_path": "src/cmuh_common/desk_pet/keepsakes.py",
       "local_filename": "src/cmuh_common/desk_pet/keepsakes.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d0bf0c7d6b04829a1fe7f0cf54b83e360c4880fe9fa84d68c77954f6f6a04bc6"
     },
     {
       "key": "cmuh_common.desk_pet.kin",
       "remote_path": "src/cmuh_common/desk_pet/kin.py",
       "local_filename": "src/cmuh_common/desk_pet/kin.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a6b9cd6484de70154384d12e92e15ac7ac1e26f5a83a007eb407c452a733235f"
     },
     {
       "key": "cmuh_common.desk_pet.kin_view",
       "remote_path": "src/cmuh_common/desk_pet/kin_view.py",
       "local_filename": "src/cmuh_common/desk_pet/kin_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6297a5ffa157197f33b452a07bb7a1d9d65363ccc5ea8774e5f6a5ea4116f7f6"
     },
     {
       "key": "cmuh_common.desk_pet.life",
       "remote_path": "src/cmuh_common/desk_pet/life.py",
       "local_filename": "src/cmuh_common/desk_pet/life.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "beff4c1ca3651d87d4388f6204a3868ce725320689ccecf60a4ab27d1ff83fa0"
     },
     {
       "key": "cmuh_common.desk_pet.life_view",
       "remote_path": "src/cmuh_common/desk_pet/life_view.py",
       "local_filename": "src/cmuh_common/desk_pet/life_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "eda544ef2ab38524c591efafbde4fc93ff4833695d231d09b9d67c4ea5738e3a"
     },
     {
       "key": "cmuh_common.desk_pet.limbs",
       "remote_path": "src/cmuh_common/desk_pet/limbs.py",
       "local_filename": "src/cmuh_common/desk_pet/limbs.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c962cfa21c5cd6b2969be791ff72dee369e70249dec01034d8672ae6b00dd5e5"
     },
     {
       "key": "cmuh_common.desk_pet.lines",
       "remote_path": "src/cmuh_common/desk_pet/lines.py",
       "local_filename": "src/cmuh_common/desk_pet/lines.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7ecec54bfdc31eaf0439146d06369016f2cc10369c0a9584beaa7da844a99abe"
     },
     {
       "key": "cmuh_common.desk_pet.living",
       "remote_path": "src/cmuh_common/desk_pet/living.py",
       "local_filename": "src/cmuh_common/desk_pet/living.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "be701c212d9baaa09e2987f0dff0170e771e08569c2d3f59ccb8f59b09b4833e"
     },
     {
       "key": "cmuh_common.desk_pet.meals",
       "remote_path": "src/cmuh_common/desk_pet/meals.py",
       "local_filename": "src/cmuh_common/desk_pet/meals.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7c5089cc2a993974a6b3476b7a5e6184c87f3dbfd3c463daad482cb416dd15c5"
     },
     {
       "key": "cmuh_common.desk_pet.menu_watch",
       "remote_path": "src/cmuh_common/desk_pet/menu_watch.py",
       "local_filename": "src/cmuh_common/desk_pet/menu_watch.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ffd4a4829bcb8ccb92ea2628bec8d220a589de5edfb0f740ec430f217a51a09d"
     },
     {
       "key": "cmuh_common.desk_pet.model",
       "remote_path": "src/cmuh_common/desk_pet/model.py",
       "local_filename": "src/cmuh_common/desk_pet/model.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "211d14ed6f137fcd8d5297ac2f323e8d4ea44d8b1db88977319f8b8241b86d9c"
     },
     {
       "key": "cmuh_common.desk_pet.moves",
       "remote_path": "src/cmuh_common/desk_pet/moves.py",
       "local_filename": "src/cmuh_common/desk_pet/moves.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "11462d5d31c972cf864f64688d01fde8a6ac29d3de6384831a7322234744c5f4"
     },
     {
       "key": "cmuh_common.desk_pet.nature",
       "remote_path": "src/cmuh_common/desk_pet/nature.py",
       "local_filename": "src/cmuh_common/desk_pet/nature.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b72c8799ffcd7b5eef81d6eeee396da1f5e190f44420d401d60b4427d8066d4c"
     },
     {
       "key": "cmuh_common.desk_pet.nest",
       "remote_path": "src/cmuh_common/desk_pet/nest.py",
       "local_filename": "src/cmuh_common/desk_pet/nest.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "39ea90c77537decaf821b621adc07fc6c0a37a80e9bada4296c83bce718f2d04"
     },
     {
       "key": "cmuh_common.desk_pet.newcomers",
       "remote_path": "src/cmuh_common/desk_pet/newcomers.py",
       "local_filename": "src/cmuh_common/desk_pet/newcomers.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "18fe0e2e0d1c9d42a4d9f5bcaa313067522c9887e1830889863a23f40956f1ad"
     },
     {
       "key": "cmuh_common.desk_pet.offwork",
       "remote_path": "src/cmuh_common/desk_pet/offwork.py",
       "local_filename": "src/cmuh_common/desk_pet/offwork.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "97d22b3ded70abf9625a49e225b3001f38ff25fbcc51f46b17f35204ac9e4bf9"
     },
     {
       "key": "cmuh_common.desk_pet.overlay",
       "remote_path": "src/cmuh_common/desk_pet/overlay.py",
       "local_filename": "src/cmuh_common/desk_pet/overlay.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ce30b5761e42cc9ff22bc373bcbfd097cff3b4d4296ba286255f21dbc9e6f2c1"
     },
     {
       "key": "cmuh_common.desk_pet.pair_view",
       "remote_path": "src/cmuh_common/desk_pet/pair_view.py",
       "local_filename": "src/cmuh_common/desk_pet/pair_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "63f71200170368eb2bb54620dfbade064ef5d40bf4546167144843bf8b3906ca"
     },
     {
       "key": "cmuh_common.desk_pet.play_art",
       "remote_path": "src/cmuh_common/desk_pet/play_art.py",
       "local_filename": "src/cmuh_common/desk_pet/play_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e0bedec92794f339aefec1b901fa3b305de02774137e9d62f6eada26c2eaa25f"
     },
     {
       "key": "cmuh_common.desk_pet.play_digging",
       "remote_path": "src/cmuh_common/desk_pet/play_digging.py",
       "local_filename": "src/cmuh_common/desk_pet/play_digging.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "72b9b3281aeacece120573988f3eec53b99f1bb7700f40924bc436c96e8fd59c"
     },
     {
       "key": "cmuh_common.desk_pet.play_fishing",
       "remote_path": "src/cmuh_common/desk_pet/play_fishing.py",
       "local_filename": "src/cmuh_common/desk_pet/play_fishing.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "02c95345ec0d20019e406f88a55d83315be4563a63112992c5ff2da8fccfbf1b"
     },
     {
       "key": "cmuh_common.desk_pet.play_games",
       "remote_path": "src/cmuh_common/desk_pet/play_games.py",
       "local_filename": "src/cmuh_common/desk_pet/play_games.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ef04e8fcfe4d46fa77ce2fdaeca29745c00b81b82f3e94973263eb154c6744a8"
     },
     {
       "key": "cmuh_common.desk_pet.play_lines",
       "remote_path": "src/cmuh_common/desk_pet/play_lines.py",
       "local_filename": "src/cmuh_common/desk_pet/play_lines.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "67e34016a1e54b7bf8c8568d5b707d102e1ac20518926aeb97fcd7557f7ee131"
     },
     {
       "key": "cmuh_common.desk_pet.play_rules",
       "remote_path": "src/cmuh_common/desk_pet/play_rules.py",
       "local_filename": "src/cmuh_common/desk_pet/play_rules.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "dfbfda756770a57d723e4246c0f498009c15e5519765ef8e7c5cf057f5cd4ba9"
     },
     {
       "key": "cmuh_common.desk_pet.play_tricks",
       "remote_path": "src/cmuh_common/desk_pet/play_tricks.py",
       "local_filename": "src/cmuh_common/desk_pet/play_tricks.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "340b64690b89c307c7272ec00fbc9b4f033487c8b680ca5e75abcade006d72e0"
     },
     {
       "key": "cmuh_common.desk_pet.play_view",
       "remote_path": "src/cmuh_common/desk_pet/play_view.py",
       "local_filename": "src/cmuh_common/desk_pet/play_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fda6a37df90bc3038f3be78500f32fb7db72611ae92044b2bb1e795e9c5d7fd6"
     },
     {
       "key": "cmuh_common.desk_pet.poses",
       "remote_path": "src/cmuh_common/desk_pet/poses.py",
       "local_filename": "src/cmuh_common/desk_pet/poses.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "211c3f7daf09e381752879b1f2ab3d48b116e5388426836bb62417ee47de809e"
     },
     {
       "key": "cmuh_common.desk_pet.poses_game",
       "remote_path": "src/cmuh_common/desk_pet/poses_game.py",
       "local_filename": "src/cmuh_common/desk_pet/poses_game.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "97595761046bb46536d8085219ad13b63d62a5d769b7e5cde798993c4032f8d0"
     },
     {
       "key": "cmuh_common.desk_pet.poses_play",
       "remote_path": "src/cmuh_common/desk_pet/poses_play.py",
       "local_filename": "src/cmuh_common/desk_pet/poses_play.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "53dad029ea1aafee16496d6e2ee8508ba833973677d763120cec10e78d73826c"
     },
     {
       "key": "cmuh_common.desk_pet.poses_turn",
       "remote_path": "src/cmuh_common/desk_pet/poses_turn.py",
       "local_filename": "src/cmuh_common/desk_pet/poses_turn.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "47f51d6813c43d9f20def75045308da75ec0f1bc4101c2c4d4e012ceb74eb71f"
     },
     {
       "key": "cmuh_common.desk_pet.profile",
       "remote_path": "src/cmuh_common/desk_pet/profile.py",
       "local_filename": "src/cmuh_common/desk_pet/profile.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a1c02400d7b34af823fb07c380bb5c5e70deb20949d2185b59a3016cd53b8a81"
     },
     {
       "key": "cmuh_common.desk_pet.quirks",
       "remote_path": "src/cmuh_common/desk_pet/quirks.py",
       "local_filename": "src/cmuh_common/desk_pet/quirks.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f89396c3ca3f2d597b140bdad8390277aea6def9c929e5f47fef04bcf1d26eeb"
     },
     {
       "key": "cmuh_common.desk_pet.riddles",
       "remote_path": "src/cmuh_common/desk_pet/riddles.py",
       "local_filename": "src/cmuh_common/desk_pet/riddles.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "cc07dac46673032dd11404f0b46e09e8c8b5b1832a465e1e536f077880ccfa42"
     },
     {
       "key": "cmuh_common.desk_pet.rooms",
       "remote_path": "src/cmuh_common/desk_pet/rooms.py",
       "local_filename": "src/cmuh_common/desk_pet/rooms.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8b0142a97dbed034edbff446bd915fbd633c17621078dbb53d29e6a3cf0e3f3e"
     },
     {
       "key": "cmuh_common.desk_pet.season_acts",
       "remote_path": "src/cmuh_common/desk_pet/season_acts.py",
       "local_filename": "src/cmuh_common/desk_pet/season_acts.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "42def46a7e10d088d253abda3f6ef6edb352edee006269313c04b820cad208c2"
     },
     {
       "key": "cmuh_common.desk_pet.seasons",
       "remote_path": "src/cmuh_common/desk_pet/seasons.py",
       "local_filename": "src/cmuh_common/desk_pet/seasons.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "af0f5d53a64431ae2dbbe19130052a510ffcc26e699e1e3e38b5f9972e335e08"
     },
     {
       "key": "cmuh_common.desk_pet.shelf",
       "remote_path": "src/cmuh_common/desk_pet/shelf.py",
       "local_filename": "src/cmuh_common/desk_pet/shelf.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b0860e396ee7a26049796bdfd4161ecdf76b4d76b863bffcafc46c1027ed0b89"
     },
     {
       "key": "cmuh_common.desk_pet.showcase",
       "remote_path": "src/cmuh_common/desk_pet/showcase.py",
       "local_filename": "src/cmuh_common/desk_pet/showcase.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fc63027bf28edf5a3c40f05281aed488f9c18d67e0e77efc4596670cf155f578"
     },
     {
       "key": "cmuh_common.desk_pet.sprites",
       "remote_path": "src/cmuh_common/desk_pet/sprites.py",
       "local_filename": "src/cmuh_common/desk_pet/sprites.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7dbe52af735ccce18f1307acc87ffaae013139e9ae83ae99054937b21e2f2c35"
     },
     {
       "key": "cmuh_common.desk_pet.tales",
       "remote_path": "src/cmuh_common/desk_pet/tales.py",
       "local_filename": "src/cmuh_common/desk_pet/tales.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "aa1f14a2d72ddbcc8f85754d885d5cffd250cb9e38a1b0470b21ae0f5a189494"
     },
     {
       "key": "cmuh_common.desk_pet.talk",
       "remote_path": "src/cmuh_common/desk_pet/talk.py",
       "local_filename": "src/cmuh_common/desk_pet/talk.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3b40cc183b205675bb4837ac668da6360ce2b8089e1b608e34421bf4f98d332c"
     },
     {
       "key": "cmuh_common.desk_pet.toys",
       "remote_path": "src/cmuh_common/desk_pet/toys.py",
       "local_filename": "src/cmuh_common/desk_pet/toys.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e5ccd1e8f5aa5dc6b013e4e4ba741c6b2de1a66a27bc865c34e74960fff12b47"
     },
     {
       "key": "cmuh_common.desk_pet.traits",
       "remote_path": "src/cmuh_common/desk_pet/traits.py",
       "local_filename": "src/cmuh_common/desk_pet/traits.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1b5f620ee1c695cc1e74233cd740dbfbc7dd70703c606da8504b9ef5e7debb7e"
     },
     {
       "key": "cmuh_common.desk_pet.traits_art",
       "remote_path": "src/cmuh_common/desk_pet/traits_art.py",
       "local_filename": "src/cmuh_common/desk_pet/traits_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4864c30d619a12e83b1265bb8c7f69398a9e6939c087c3c7758559a36d435eb0"
     },
     {
       "key": "cmuh_common.desk_pet.traits_new",
       "remote_path": "src/cmuh_common/desk_pet/traits_new.py",
       "local_filename": "src/cmuh_common/desk_pet/traits_new.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2cc55296de806d409fb2760dd9040c70e5a781840e7cce4faadee597c9dba8d2"
     },
     {
       "key": "cmuh_common.desk_pet.tricks",
       "remote_path": "src/cmuh_common/desk_pet/tricks.py",
       "local_filename": "src/cmuh_common/desk_pet/tricks.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3e3f83b8febf17e302c620532af8234100ee3103111904380bb3f7df9e09312f"
     },
     {
       "key": "cmuh_common.desk_pet.trip_art",
       "remote_path": "src/cmuh_common/desk_pet/trip_art.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "01438e055f4ca0d5b853df8a9893ca87b48bf1c8410f3f1318de182e6fbc460c"
     },
     {
       "key": "cmuh_common.desk_pet.trip_art_far",
       "remote_path": "src/cmuh_common/desk_pet/trip_art_far.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_art_far.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1c76e79311efe563a8d9ec26edcf6091e1550fb0ba0620ee2fb37587f63cfa51"
     },
     {
       "key": "cmuh_common.desk_pet.trip_book",
       "remote_path": "src/cmuh_common/desk_pet/trip_book.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "763e83b49cb8ae1e982ec97306a5b1bd46fa117b084beab5b2738d0b6ca99936"
     },
     {
       "key": "cmuh_common.desk_pet.trip_map",
       "remote_path": "src/cmuh_common/desk_pet/trip_map.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_map.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c92d9ba472f7a0a85f28f7a80c125cd476a32cc3f8307be7eb0566cd284dd030"
     },
     {
       "key": "cmuh_common.desk_pet.trip_page",
       "remote_path": "src/cmuh_common/desk_pet/trip_page.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_page.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c4e87dc4894bd1d12fb33ebfc5748eca833915885cd9158632335eb85b7890e1"
     },
     {
       "key": "cmuh_common.desk_pet.trip_season_art",
       "remote_path": "src/cmuh_common/desk_pet/trip_season_art.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_season_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "25544bf63748a95c50e0da0d442fee0ee980aaf4de38dbba6fc4ed0e0db3a7e8"
     },
     {
       "key": "cmuh_common.desk_pet.trip_seasons",
       "remote_path": "src/cmuh_common/desk_pet/trip_seasons.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_seasons.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "11882d65576e09df4e617d3d0f1449cc1cba8001dbe8170d12abbddd87a2ef3c"
     },
     {
       "key": "cmuh_common.desk_pet.trip_view",
       "remote_path": "src/cmuh_common/desk_pet/trip_view.py",
       "local_filename": "src/cmuh_common/desk_pet/trip_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "64b9b71ef297593a983d8570dd83e3e371e5363f73ece8d37e74cb73b0ae8ce0"
     },
     {
       "key": "cmuh_common.desk_pet.trips",
       "remote_path": "src/cmuh_common/desk_pet/trips.py",
       "local_filename": "src/cmuh_common/desk_pet/trips.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1f50bc7ac45babbd0a73ed99de311614abc508a7ecec1fed0d269a78e0d993a5"
     },
     {
       "key": "cmuh_common.desk_pet.window",
       "remote_path": "src/cmuh_common/desk_pet/window.py",
       "local_filename": "src/cmuh_common/desk_pet/window.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d7475c255720ff2f736d6e12dfa7cb3af3a55b6cda0b3e9bad46b79087d7e632"
     },
     {
       "key": "cmuh_common.doctor_directory",
       "remote_path": "src/cmuh_common/doctor_directory.py",
       "local_filename": "src/cmuh_common/doctor_directory.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "41e993b73feac81d4555b1f8d494e93f69a9bf410ba6c08370c1be975c1b4824"
     },
     {
       "key": "cmuh_common.doctor_directory_data",
       "remote_path": "src/cmuh_common/doctor_directory_data.py",
       "local_filename": "src/cmuh_common/doctor_directory_data.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "820fc7360c30aa828a3a872281077b576708f03d2e6fc1fdefc6a6d0b0062097"
     },
     {
       "key": "cmuh_common.doctor_lists",
       "remote_path": "src/cmuh_common/doctor_lists.py",
       "local_filename": "src/cmuh_common/doctor_lists.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a25178f4a87e737140fb896592800616c431fc17e0ce5098cc08a59c78596f52"
     },
     {
       "key": "cmuh_common.dpapi_seal",
       "remote_path": "src/cmuh_common/dpapi_seal.py",
       "local_filename": "src/cmuh_common/dpapi_seal.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "33e4861c46596b7e9d71ab95cae30ec873f6a45e8215c000e365362e4b6ab482"
     },
     {
       "key": "cmuh_common.driver_cleanup",
       "remote_path": "src/cmuh_common/driver_cleanup.py",
       "local_filename": "src/cmuh_common/driver_cleanup.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "dd9d2bbcd4c094528537a42336d3af238c4f23861e44d45b3f4fbbb756c546a4"
     },
     {
       "key": "cmuh_common.duty_query",
       "remote_path": "src/cmuh_common/duty_query.py",
       "local_filename": "src/cmuh_common/duty_query.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "811ff584d0f56cf4da80b38981812f1637a950a08dd09cdccbe461f74d41ac8f"
     },
     {
       "key": "cmuh_common.duty_summary",
       "remote_path": "src/cmuh_common/duty_summary.py",
       "local_filename": "src/cmuh_common/duty_summary.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f8f42f1a59c19a3108f3d4286ccd47c3ee25062cea3e27444459cf43800a380c"
     },
     {
       "key": "cmuh_common.fetch_resilience",
       "remote_path": "src/cmuh_common/fetch_resilience.py",
       "local_filename": "src/cmuh_common/fetch_resilience.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4c4f95ed1ce841b59205d68f6c78c1abba1866d539291b8d4397c44c6b166065"
     },
     {
       "key": "cmuh_common.floating_clinic",
       "remote_path": "src/cmuh_common/floating_clinic.py",
       "local_filename": "src/cmuh_common/floating_clinic.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e094896278dfa2aa0497e41a5a1d72eaa7142d87751972b0b2efa794925b75b8"
     },
     {
       "key": "cmuh_common.floor_guide",
       "remote_path": "src/cmuh_common/floor_guide.py",
       "local_filename": "src/cmuh_common/floor_guide.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3e58d75eb3364e397ce4e01eabdece13ae50baef4ab80d39a462e356eac25a55"
     },
     {
       "key": "cmuh_common.floor_guide_data",
       "remote_path": "src/cmuh_common/floor_guide_data.py",
       "local_filename": "src/cmuh_common/floor_guide_data.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "545b40a7c44dc80b1a6ca863a5cd10bcd4f0a5498bb2edf79099fffc931de6bb"
     },
     {
       "key": "cmuh_common.foreground_guard",
       "remote_path": "src/cmuh_common/foreground_guard.py",
       "local_filename": "src/cmuh_common/foreground_guard.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "089ee76dacc6ee9d38c42b57ec9a79d7d33b10525302212aaad96c738888da9c"
     },
     {
       "key": "cmuh_common.fun_events",
       "remote_path": "src/cmuh_common/fun_events.py",
       "local_filename": "src/cmuh_common/fun_events.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2f5da28730e0e8fe5b01a6bcf7d6bcdcb8e373488bf74419bbb069ce40ba6c52"
     },
     {
       "key": "cmuh_common.game_art",
       "remote_path": "src/cmuh_common/game_art.py",
       "local_filename": "src/cmuh_common/game_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6d3a03d9b780c4a16035d4b8507b42a7a10c28499bc505ed232801ff648e08b4"
     },
     {
       "key": "cmuh_common.game_feats",
       "remote_path": "src/cmuh_common/game_feats.py",
       "local_filename": "src/cmuh_common/game_feats.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "237f20ef6ee89a588b7e47b1dfedfe1584adaf3e40d689fbd0ea34ebfc1b19a8"
     },
     {
       "key": "cmuh_common.game_fx",
       "remote_path": "src/cmuh_common/game_fx.py",
       "local_filename": "src/cmuh_common/game_fx.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d55d0cc14e1242d6a13eb958ba883111d96f2235676ed2e8be15c87871fad223"
     },
     {
       "key": "cmuh_common.game_launcher",
       "remote_path": "src/cmuh_common/game_launcher.py",
       "local_filename": "src/cmuh_common/game_launcher.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2e87aa29ef70875e9e47f5df2d054d034339e84f5670049f7d070c88bef0b9f9"
     },
     {
       "key": "cmuh_common.game_motion",
       "remote_path": "src/cmuh_common/game_motion.py",
       "local_filename": "src/cmuh_common/game_motion.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "00cf3224e9aa37d92d5a0d39caac5237db975b282b76f8d6baf73fec7c10e6ee"
     },
     {
       "key": "cmuh_common.game_options",
       "remote_path": "src/cmuh_common/game_options.py",
       "local_filename": "src/cmuh_common/game_options.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0b5e2bb965eaecc684ec0ecb6eb2bcbb670ac819b49b9c58fd4cf2ac8e7a0c1b"
     },
     {
       "key": "cmuh_common.game_pictures",
       "remote_path": "src/cmuh_common/game_pictures.py",
       "local_filename": "src/cmuh_common/game_pictures.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "810fbb1fb93d0917ccdeec3890fd2e4933e6449b3a3bcf0f273326625ae32427"
     },
     {
       "key": "cmuh_common.game_praise",
       "remote_path": "src/cmuh_common/game_praise.py",
       "local_filename": "src/cmuh_common/game_praise.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d01fdd675adf921082c74552309b094d83200d92f06ca36258917569e0345e0d"
     },
     {
       "key": "cmuh_common.game_records",
       "remote_path": "src/cmuh_common/game_records.py",
       "local_filename": "src/cmuh_common/game_records.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "30574490501e55acd08ce45ec55a0fee3b75f14c8bb50a2fe5fda5be2d745762"
     },
     {
       "key": "cmuh_common.game_review",
       "remote_path": "src/cmuh_common/game_review.py",
       "local_filename": "src/cmuh_common/game_review.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "30acf355f640477fe7b552aaf6cf0e75aa9a9322f527d8856e789ee6144bbd09"
     },
     {
       "key": "cmuh_common.game_saves",
       "remote_path": "src/cmuh_common/game_saves.py",
       "local_filename": "src/cmuh_common/game_saves.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "83a3059c1faf3be2ab5439cdb30ab2ae40ee8dea2c2cc4d8865e773deffa6a0c"
     },
     {
       "key": "cmuh_common.game_table",
       "remote_path": "src/cmuh_common/game_table.py",
       "local_filename": "src/cmuh_common/game_table.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "61355c70ae806f01bcc60ffa107b32d90812ef13a565323533df2e9445362e2e"
     },
     {
       "key": "cmuh_common.game_trophies",
       "remote_path": "src/cmuh_common/game_trophies.py",
       "local_filename": "src/cmuh_common/game_trophies.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e2a996ada2fab8c29f8edaefab6200b63a32b93bc9f9b75c40a7b57d7eeeedc4"
     },
     {
       "key": "cmuh_common.game_window",
       "remote_path": "src/cmuh_common/game_window.py",
       "local_filename": "src/cmuh_common/game_window.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "488cb5ec734dac13d752a0b1c0133093b62d766bc689ad0e65468b7a5eef9d80"
     },
     {
       "key": "cmuh_common.glyph_warmup",
       "remote_path": "src/cmuh_common/glyph_warmup.py",
       "local_filename": "src/cmuh_common/glyph_warmup.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7e6399c6f9543ca13387ab2762e9f496aceeded5fc1d58efaf5b163a37b99ce0"
     },
     {
       "key": "cmuh_common.gomoku.__init__",
       "remote_path": "src/cmuh_common/gomoku/__init__.py",
       "local_filename": "src/cmuh_common/gomoku/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e6f52ed62699c23f98a579524716566c8112bad1c15b9c14b56f519355276f6c"
     },
     {
       "key": "cmuh_common.gomoku.ai",
       "remote_path": "src/cmuh_common/gomoku/ai.py",
       "local_filename": "src/cmuh_common/gomoku/ai.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fa2eea9aa4fa7ecf6696488dd9c7dfa4a760c0d3f4c06246f38f4fa25e5e243b"
     },
     {
       "key": "cmuh_common.gomoku.engine",
       "remote_path": "src/cmuh_common/gomoku/engine.py",
       "local_filename": "src/cmuh_common/gomoku/engine.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bc23e63915bf4509e821016e5f816f8f28c6ce0054edd3538dfb2b4c7f60977f"
     },
     {
       "key": "cmuh_common.gomoku.records",
       "remote_path": "src/cmuh_common/gomoku/records.py",
       "local_filename": "src/cmuh_common/gomoku/records.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0da2ef3dbfa1320f3e93cbdd0436533c873413991f8d580ef79396db49d4f9ae"
     },
     {
       "key": "cmuh_common.gomoku.search",
       "remote_path": "src/cmuh_common/gomoku/search.py",
       "local_filename": "src/cmuh_common/gomoku/search.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "505f3805bcb1989b2c6d699dc63bd62e229c6f58626925e53e44fe051721f4e0"
     },
     {
       "key": "cmuh_common.gomoku.ui",
       "remote_path": "src/cmuh_common/gomoku/ui.py",
       "local_filename": "src/cmuh_common/gomoku/ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2140706bad88a22c878b1c80ae377f138a8c4d0422b8f8199f63c4da68042fb9"
     },
     {
       "key": "cmuh_common.health",
       "remote_path": "src/cmuh_common/health.py",
       "local_filename": "src/cmuh_common/health.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "edf2788a5859044bef7a461cc54177532005b5eb4c8d72264c4aa0242d804c2b"
     },
     {
       "key": "cmuh_common.his_audit",
       "remote_path": "src/cmuh_common/his_audit.py",
       "local_filename": "src/cmuh_common/his_audit.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "92596ac014b9fe7090afb251aa60f018dca85febce1b6b5563575c7883342a00"
     },
     {
       "key": "cmuh_common.his_contract",
       "remote_path": "src/cmuh_common/his_contract.py",
       "local_filename": "src/cmuh_common/his_contract.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "175b9533bd4fe3a8a4af497b87d603ce3cd09af886bf21ce2736ea4c5024dc9d"
     },
     {
       "key": "cmuh_common.his_diagnosis",
       "remote_path": "src/cmuh_common/his_diagnosis.py",
       "local_filename": "src/cmuh_common/his_diagnosis.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "175d2038486a952758810773a4dbc4d9308374c399a441838339893c07dd6ab2"
     },
     {
       "key": "cmuh_common.his_input",
       "remote_path": "src/cmuh_common/his_input.py",
       "local_filename": "src/cmuh_common/his_input.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7ab407dcc244c53ac7b5a5da615ceb1dcd41fc27c5dd1bcc96c42066e2bc8e67"
     },
     {
       "key": "cmuh_common.his_memo_port",
       "remote_path": "src/cmuh_common/his_memo_port.py",
       "local_filename": "src/cmuh_common/his_memo_port.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "05d55f56b7f9c2f7e3b00dff5e9407bfca8edb6fada41e3cff33f59950e40f8d"
     },
     {
       "key": "cmuh_common.his_orders",
       "remote_path": "src/cmuh_common/his_orders.py",
       "local_filename": "src/cmuh_common/his_orders.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "93d9a02064e45fb09945a4d5ff176246ec75437078a8b79c088c128c5da9b9e4"
     },
     {
       "key": "cmuh_common.his_text",
       "remote_path": "src/cmuh_common/his_text.py",
       "local_filename": "src/cmuh_common/his_text.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2ec917e3e34f452f0a462118cfe9d808107457d92bf609ff8ac6b1551952e460"
     },
     {
       "key": "cmuh_common.his_visit_history",
       "remote_path": "src/cmuh_common/his_visit_history.py",
       "local_filename": "src/cmuh_common/his_visit_history.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bd1522aee5eecd4af306794dc4304e1a02121b0549a0d9c5a4277767449bd220"
     },
     {
       "key": "cmuh_common.his_window",
       "remote_path": "src/cmuh_common/his_window.py",
       "local_filename": "src/cmuh_common/his_window.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "922357b22cbc65c3aefa83005fb2afd0a5c87ec4bee43a5b272f4f65a31f0519"
     },
     {
       "key": "cmuh_common.hotkey_guardian",
       "remote_path": "src/cmuh_common/hotkey_guardian.py",
       "local_filename": "src/cmuh_common/hotkey_guardian.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "af1e05bbc64321ab8616952f58291f4e4b0773c41641a071e636dfebd32a54d4"
     },
     {
       "key": "cmuh_common.hotkey_modules",
       "remote_path": "src/cmuh_common/hotkey_modules.py",
       "local_filename": "src/cmuh_common/hotkey_modules.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f6983c3e1679e4fdc68f982393497ff683636e7a9c49f0872e012a4a7f18e4bb"
     },
     {
       "key": "cmuh_common.hotkey_scaling",
       "remote_path": "src/cmuh_common/hotkey_scaling.py",
       "local_filename": "src/cmuh_common/hotkey_scaling.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5a8807aedaa0bea43943eec9a358cb1b86494837973c3e18440db91263b9bb2b"
     },
     {
       "key": "cmuh_common.hotkey_state",
       "remote_path": "src/cmuh_common/hotkey_state.py",
       "local_filename": "src/cmuh_common/hotkey_state.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8189da3a679ff76a7dbb2e1f97fe0aa7e53ce7fe13d136cd4540ceaf6af335c5"
     },
     {
       "key": "cmuh_common.http_client",
       "remote_path": "src/cmuh_common/http_client.py",
       "local_filename": "src/cmuh_common/http_client.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7651de698b6e24f9fb349befd80e938c2bb3afa478a2df66473948d9eff8f177"
     },
     {
       "key": "cmuh_common.http_session_registry",
       "remote_path": "src/cmuh_common/http_session_registry.py",
       "local_filename": "src/cmuh_common/http_session_registry.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6cc7dc41749f894dc989403e7cd87218cc62d5aef87dc7b7f8ba328ea2f3afbe"
     },
     {
       "key": "cmuh_common.icons",
       "remote_path": "src/cmuh_common/icons.py",
       "local_filename": "src/cmuh_common/icons.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b6a4d9594eba5ca3eb902c4e1540e7f6e841870397d274ad383c4cc44f04be4f"
     },
     {
       "key": "cmuh_common.imap_reader",
       "remote_path": "src/cmuh_common/imap_reader.py",
       "local_filename": "src/cmuh_common/imap_reader.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a4a7d4d10d7ec581206304965be68baa7da7daacd2aeabb5367f2f9b68d4dd20"
     },
     {
       "key": "cmuh_common.leisure_tab",
       "remote_path": "src/cmuh_common/leisure_tab.py",
       "local_filename": "src/cmuh_common/leisure_tab.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "02dc3727e102a51906c54a5414a58e76358fae659d51093e1a543250c43b16ea"
     },
     {
       "key": "cmuh_common.logging_setup",
       "remote_path": "src/cmuh_common/logging_setup.py",
       "local_filename": "src/cmuh_common/logging_setup.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e78b7d2674898568417ce11d791f213f7a2d141de29338bc7c38033c44d58784"
     },
     {
       "key": "cmuh_common.mail_contacts",
       "remote_path": "src/cmuh_common/mail_contacts.py",
       "local_filename": "src/cmuh_common/mail_contacts.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a434944f272348411df2f6ed3e810cb3326ca8e60efd7043582332eb5b1a555a"
     },
     {
       "key": "cmuh_common.mail_quota",
       "remote_path": "src/cmuh_common/mail_quota.py",
       "local_filename": "src/cmuh_common/mail_quota.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f80980f66cd86d1b49909ab99595919a8af52d980b12bfeaabae22639016256e"
     },
     {
       "key": "cmuh_common.master_schedule_cache",
       "remote_path": "src/cmuh_common/master_schedule_cache.py",
       "local_filename": "src/cmuh_common/master_schedule_cache.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b391a4e81fd49d8226093de6265396e9fe321f68bdfaa5ade2a89178aa9864aa"
     },
     {
       "key": "cmuh_common.memory_cache",
       "remote_path": "src/cmuh_common/memory_cache.py",
       "local_filename": "src/cmuh_common/memory_cache.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0a01b6a7bc392be43c43f3b2b69ba6b037369e2b12363c329508dba0c259ff58"
     },
     {
       "key": "cmuh_common.merged_json",
       "remote_path": "src/cmuh_common/merged_json.py",
       "local_filename": "src/cmuh_common/merged_json.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "33fe626f13b69cfcae0153e84d83cb0c5c805a3c0489040fe934d4d526fb9316"
     },
     {
       "key": "cmuh_common.minesweeper.__init__",
       "remote_path": "src/cmuh_common/minesweeper/__init__.py",
       "local_filename": "src/cmuh_common/minesweeper/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5672677195ef8717a3bf4741961473119e1fbb5e5d33fccd229c10e14d4ec844"
     },
     {
       "key": "cmuh_common.minesweeper.engine",
       "remote_path": "src/cmuh_common/minesweeper/engine.py",
       "local_filename": "src/cmuh_common/minesweeper/engine.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e14179dcba58b62f6d76810ec1b6c8298c06fe2a24b5ff5131db77854038432b"
     },
     {
       "key": "cmuh_common.minesweeper.panel",
       "remote_path": "src/cmuh_common/minesweeper/panel.py",
       "local_filename": "src/cmuh_common/minesweeper/panel.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "837b5acea736fa3a4e11f4e2fdace683e66c1c055951b3a6899266a799df0bfc"
     },
     {
       "key": "cmuh_common.minesweeper.records",
       "remote_path": "src/cmuh_common/minesweeper/records.py",
       "local_filename": "src/cmuh_common/minesweeper/records.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f86682438ed0870af9cbcd2d53744253508d1d9627e185e3e9ddd4d691b42e2c"
     },
     {
       "key": "cmuh_common.minesweeper.solver",
       "remote_path": "src/cmuh_common/minesweeper/solver.py",
       "local_filename": "src/cmuh_common/minesweeper/solver.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "13ffd78007d331436fd6affd0e549d7c87d70438977a80a55e69cd303578368c"
     },
     {
       "key": "cmuh_common.minesweeper.ui",
       "remote_path": "src/cmuh_common/minesweeper/ui.py",
       "local_filename": "src/cmuh_common/minesweeper/ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "827561042ea0ac54d4559990cdd455f078731b2e80172810e237f35c751f3c36"
     },
     {
       "key": "cmuh_common.notifications",
       "remote_path": "src/cmuh_common/notifications.py",
       "local_filename": "src/cmuh_common/notifications.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7942a0bd03985829f551e2b9dd06ea4411bc22d286901dce583bf25cd90b3d40"
     },
     {
       "key": "cmuh_common.outpatient_refresh_lifecycle",
       "remote_path": "src/cmuh_common/outpatient_refresh_lifecycle.py",
       "local_filename": "src/cmuh_common/outpatient_refresh_lifecycle.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "35628c79185d519e895dd74d8be8d6b4f943772e2ae55ab835a634d66f13cbac"
     },
     {
       "key": "cmuh_common.paths",
       "remote_path": "src/cmuh_common/paths.py",
       "local_filename": "src/cmuh_common/paths.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "22b46836013944692bcb3194de3297c55a7ad3690fb16e5964ecf2b8efabe4a8"
     },
     {
       "key": "cmuh_common.patient_locator",
       "remote_path": "src/cmuh_common/patient_locator.py",
       "local_filename": "src/cmuh_common/patient_locator.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8cdf6b311106c69d96ed8b76d61ee38984b1cc9458464bcbb4d10c3bf40f8538"
     },
     {
       "key": "cmuh_common.photo_course",
       "remote_path": "src/cmuh_common/photo_course.py",
       "local_filename": "src/cmuh_common/photo_course.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5d1cf561a74b5b9aa124424be257214f1b3987807335119c764f5af89a38df1b"
     },
     {
       "key": "cmuh_common.picture_store",
       "remote_path": "src/cmuh_common/picture_store.py",
       "local_filename": "src/cmuh_common/picture_store.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "50ab9db3fa478b8212e864e9130d57ebf43c71366b388c5cca9b40c1a171f6d1"
     },
     {
       "key": "cmuh_common.pidfile",
       "remote_path": "src/cmuh_common/pidfile.py",
       "local_filename": "src/cmuh_common/pidfile.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8d4dafaf69ff609c2bbf3732266fd765c82b840fcd8694d8760e3f60364ddca5"
     },
     {
       "key": "cmuh_common.platform_win",
       "remote_path": "src/cmuh_common/platform_win.py",
       "local_filename": "src/cmuh_common/platform_win.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9de585b0a4667ab225e71ef10486303b977f0ddf48d1f0a699540b2513eae692"
     },
     {
       "key": "cmuh_common.process_launch",
       "remote_path": "src/cmuh_common/process_launch.py",
       "local_filename": "src/cmuh_common/process_launch.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ab11ce5867680059c50787dd26a6eaec853ea5e8fca008b50f48a998bfda1a40"
     },
     {
       "key": "cmuh_common.program_launcher",
       "remote_path": "src/cmuh_common/program_launcher.py",
       "local_filename": "src/cmuh_common/program_launcher.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6f31330ce5d65c1799b81bb66858463ec6785e84a334b90fad09d2cc015d2804"
     },
     {
       "key": "cmuh_common.punch_status",
       "remote_path": "src/cmuh_common/punch_status.py",
       "local_filename": "src/cmuh_common/punch_status.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "aeab86c3c46244b8a645113280c1f56acafbcc7d35f84e7a269c7a7ed774552c"
     },
     {
       "key": "cmuh_common.quiet_errors",
       "remote_path": "src/cmuh_common/quiet_errors.py",
       "local_filename": "src/cmuh_common/quiet_errors.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "cc7d4bd0bb85548ca31ab4be3671632bec42d4937e834169b741641b0eaa7273"
     },
     {
       "key": "cmuh_common.refresh_policy",
       "remote_path": "src/cmuh_common/refresh_policy.py",
       "local_filename": "src/cmuh_common/refresh_policy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0b6b316468438e4b17a32a2a9c79482550f1135b2e3403175b17e9e6101d8d93"
     },
     {
       "key": "cmuh_common.reg52_branch_policy",
       "remote_path": "src/cmuh_common/reg52_branch_policy.py",
       "local_filename": "src/cmuh_common/reg52_branch_policy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0c0515f67450022f6b620e9cb5a93910c12ce9c522e9b750019063c6d13c2438"
     },
     {
       "key": "cmuh_common.reg52_contract",
       "remote_path": "src/cmuh_common/reg52_contract.py",
       "local_filename": "src/cmuh_common/reg52_contract.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d1f1f9796d733c00ea0382da1473c2bbc9d191e6174f45266879367ad501e0ed"
     },
     {
       "key": "cmuh_common.reg52_fetch",
       "remote_path": "src/cmuh_common/reg52_fetch.py",
       "local_filename": "src/cmuh_common/reg52_fetch.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "150fc80c11ed0d8b42d8265277037aabb497f1bb5ce339fa2c5805508da2a78c"
     },
     {
       "key": "cmuh_common.reg52_parse",
       "remote_path": "src/cmuh_common/reg52_parse.py",
       "local_filename": "src/cmuh_common/reg52_parse.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "87156524bbdbd4483c3cc1f3ae400ff889c4cbb00ebccce6ca9061b9efa789a4"
     },
     {
       "key": "cmuh_common.reg64_utils",
       "remote_path": "src/cmuh_common/reg64_utils.py",
       "local_filename": "src/cmuh_common/reg64_utils.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5ced27e409099b1b888d86b87453d8c660a8eb7bd69f645887a2e9f12ed80796"
     },
     {
       "key": "cmuh_common.resource_meter",
       "remote_path": "src/cmuh_common/resource_meter.py",
       "local_filename": "src/cmuh_common/resource_meter.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a58434ab6b251fdd37869b54f50b112dcf6378454ca8b60e87407c202ad6fe5c"
     },
     {
       "key": "cmuh_common.retention",
       "remote_path": "src/cmuh_common/retention.py",
       "local_filename": "src/cmuh_common/retention.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3a4b7db3556875b38352601907eb13fefe856af455eabdbec5bde4646d6aa7ae"
     },
     {
       "key": "cmuh_common.romance.__init__",
       "remote_path": "src/cmuh_common/romance/__init__.py",
       "local_filename": "src/cmuh_common/romance/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "14f2ca8d05f089201a69e5bd697f351e89a2322008656fb0c91a0f7a9176d2b4"
     },
     {
       "key": "cmuh_common.romance.art_pack.__init__",
       "remote_path": "src/cmuh_common/romance/art_pack/__init__.py",
       "local_filename": "src/cmuh_common/romance/art_pack/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "871f09001d6d99c041f7cf92836c0393945a9a009a58dd641f5552371440b4c0"
     },
     {
       "key": "cmuh_common.romance.asset_index",
       "remote_path": "src/cmuh_common/romance/asset_index.py",
       "local_filename": "src/cmuh_common/romance/asset_index.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8869abef4261b8360c61a565141fbbc452e1eaacf4ec012722eb4d244b8c5590"
     },
     {
       "key": "cmuh_common.romance.assets",
       "remote_path": "src/cmuh_common/romance/assets.py",
       "local_filename": "src/cmuh_common/romance/assets.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "702cbc559b2042802e3b2ed176c5381c9f8c19ee3834b393a0f13ec09e878345"
     },
     {
       "key": "cmuh_common.romance.cg_pack.__init__",
       "remote_path": "src/cmuh_common/romance/cg_pack/__init__.py",
       "local_filename": "src/cmuh_common/romance/cg_pack/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d237bc54cad4c8fe5ec4494cab38b0bde40c42a556c25f7b20b6ef1d0a90e0b4"
     },
     {
       "key": "cmuh_common.romance.engine",
       "remote_path": "src/cmuh_common/romance/engine.py",
       "local_filename": "src/cmuh_common/romance/engine.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "437c6d3ca818f0155da43cad6123f1d89a5ae962f8d286a361e89b64ef7aaf03"
     },
     {
       "key": "cmuh_common.romance.longform",
       "remote_path": "src/cmuh_common/romance/longform.py",
       "local_filename": "src/cmuh_common/romance/longform.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e26cc6fa3a441d15b050ed9d704d1d890d5b01c85d37b22d4cb1d006b8fa138e"
     },
     {
       "key": "cmuh_common.romance.paint",
       "remote_path": "src/cmuh_common/romance/paint.py",
       "local_filename": "src/cmuh_common/romance/paint.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9c3e0b59c4629c0bc71227e52f859d4f8ae279368fb643ded2bb6c079087c521"
     },
     {
       "key": "cmuh_common.romance.photos",
       "remote_path": "src/cmuh_common/romance/photos.py",
       "local_filename": "src/cmuh_common/romance/photos.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c9c276fbe2ff077f360f2bb52695bc31466cafe1fe11d4a8348e07f505cb33e3"
     },
     {
       "key": "cmuh_common.romance.portrait",
       "remote_path": "src/cmuh_common/romance/portrait.py",
       "local_filename": "src/cmuh_common/romance/portrait.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a0034a41886427213b538d53a3cbad4fa7bcc67baad793e6e7a7cbce8c0cc720"
     },
     {
       "key": "cmuh_common.romance.scenes",
       "remote_path": "src/cmuh_common/romance/scenes.py",
       "local_filename": "src/cmuh_common/romance/scenes.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "360f924aed724214c94003401fac2c217cffd9b53cf664cc9c7c023c914d9857"
     },
     {
       "key": "cmuh_common.romance.script",
       "remote_path": "src/cmuh_common/romance/script.py",
       "local_filename": "src/cmuh_common/romance/script.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4f75764585863f98c766b7fa123ddd859e9b6e8881f738c09b6f734a50db041e"
     },
     {
       "key": "cmuh_common.romance.script_bai",
       "remote_path": "src/cmuh_common/romance/script_bai.py",
       "local_filename": "src/cmuh_common/romance/script_bai.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "09dd8a3681bdefba755e5f394599e8b131325dbcff23c19a9478d9fe2c5e2402"
     },
     {
       "key": "cmuh_common.romance.script_bl",
       "remote_path": "src/cmuh_common/romance/script_bl.py",
       "local_filename": "src/cmuh_common/romance/script_bl.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8a5dfc8f48a1cdea309211f3caf2de46d821880c4f789ab462e8fa7c4f030e6c"
     },
     {
       "key": "cmuh_common.romance.script_cheng",
       "remote_path": "src/cmuh_common/romance/script_cheng.py",
       "local_filename": "src/cmuh_common/romance/script_cheng.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "312f741a90f5ed0d5a88bf2e6021755b010cab692c70de33698091cc742bed0c"
     },
     {
       "key": "cmuh_common.romance.script_long_bai",
       "remote_path": "src/cmuh_common/romance/script_long_bai.py",
       "local_filename": "src/cmuh_common/romance/script_long_bai.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "85ff0ae9f04ad87051f030c591aeb533dec68e4517c59075859b6461a08ac9ef"
     },
     {
       "key": "cmuh_common.romance.script_long_bai2",
       "remote_path": "src/cmuh_common/romance/script_long_bai2.py",
       "local_filename": "src/cmuh_common/romance/script_long_bai2.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "65a89ab9e5e5604bc5c435ed9b386bff0566b5f871396f82834252342feb9f2a"
     },
     {
       "key": "cmuh_common.romance.script_long_lin",
       "remote_path": "src/cmuh_common/romance/script_long_lin.py",
       "local_filename": "src/cmuh_common/romance/script_long_lin.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1fba75206ab937aa0061c8163449a628764b3b73c9b43c506e668f4d41c94374"
     },
     {
       "key": "cmuh_common.romance.script_long_lin2",
       "remote_path": "src/cmuh_common/romance/script_long_lin2.py",
       "local_filename": "src/cmuh_common/romance/script_long_lin2.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "66c1469c72b882816b0083b8af33ad604ba60ade2d303be7b6f4a0f0825546fe"
     },
     {
       "key": "cmuh_common.romance.script_long_zhu",
       "remote_path": "src/cmuh_common/romance/script_long_zhu.py",
       "local_filename": "src/cmuh_common/romance/script_long_zhu.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8712cb34e2996a4f40ef618980dc65fa51b792bf91878b103594302d698ca6d9"
     },
     {
       "key": "cmuh_common.romance.script_long_zhu2",
       "remote_path": "src/cmuh_common/romance/script_long_zhu2.py",
       "local_filename": "src/cmuh_common/romance/script_long_zhu2.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c986351ec5fa2d2ffcf77e15e0105df16a564bce28f1fc0a7afb618ed5a2d783"
     },
     {
       "key": "cmuh_common.romance.script_ning",
       "remote_path": "src/cmuh_common/romance/script_ning.py",
       "local_filename": "src/cmuh_common/romance/script_ning.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "479223bbd750517037e496a5bb087bdc01bb7e2f185926312982f9f23c7bd3dd"
     },
     {
       "key": "cmuh_common.romance.script_qiao",
       "remote_path": "src/cmuh_common/romance/script_qiao.py",
       "local_filename": "src/cmuh_common/romance/script_qiao.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4171a1f453f1b26e4c4da24050abe87f6798250ab95df19d9923a40d674f4002"
     },
     {
       "key": "cmuh_common.romance.script_s2",
       "remote_path": "src/cmuh_common/romance/script_s2.py",
       "local_filename": "src/cmuh_common/romance/script_s2.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bcfd99b07a547becf3d30fb33ca6f5a9ef984de6320b6948eb2281af24b5282c"
     },
     {
       "key": "cmuh_common.romance.script_s2_dates",
       "remote_path": "src/cmuh_common/romance/script_s2_dates.py",
       "local_filename": "src/cmuh_common/romance/script_s2_dates.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f32241ac430ca26e8e5a072822848e3e4332c6edb35533c0642bf682881f3cc8"
     },
     {
       "key": "cmuh_common.romance.script_shen",
       "remote_path": "src/cmuh_common/romance/script_shen.py",
       "local_filename": "src/cmuh_common/romance/script_shen.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7b92742ae13de6a4078858701b50aa782d2a6ffd2c1861a09b79751576ca52ed"
     },
     {
       "key": "cmuh_common.romance.script_wen",
       "remote_path": "src/cmuh_common/romance/script_wen.py",
       "local_filename": "src/cmuh_common/romance/script_wen.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "983b2000a29842163a8f9cc53dd637baf03622b9bc9fe760181331f1aaf5f83c"
     },
     {
       "key": "cmuh_common.romance.slots",
       "remote_path": "src/cmuh_common/romance/slots.py",
       "local_filename": "src/cmuh_common/romance/slots.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "51994bd317925c2ac6945590736a30928779d3013d072c36bf5a24e6ab4f56ed"
     },
     {
       "key": "cmuh_common.romance.ui",
       "remote_path": "src/cmuh_common/romance/ui.py",
       "local_filename": "src/cmuh_common/romance/ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9fa6bfa21cbca33d23b7348190d48dca95214577e772875054762efaa6d6cb1e"
     },
     {
       "key": "cmuh_common.romance.uiart",
       "remote_path": "src/cmuh_common/romance/uiart.py",
       "local_filename": "src/cmuh_common/romance/uiart.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bba3afeeb2f4190ae519827873306f1396ff111a4ba67799082ed14659b88fa1"
     },
     {
       "key": "cmuh_common.root_tidy",
       "remote_path": "src/cmuh_common/root_tidy.py",
       "local_filename": "src/cmuh_common/root_tidy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fb259d614789c1025876ef679bdf73dad3a9c77723707258cf5ac46f6f825daa"
     },
     {
       "key": "cmuh_common.roster.__init__",
       "remote_path": "src/cmuh_common/roster/__init__.py",
       "local_filename": "src/cmuh_common/roster/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bd23d3ee1def912c342ffa2d4b2717a9494d63f44529c8a3ac8fff060260deee"
     },
     {
       "key": "cmuh_common.roster.calendar_colors",
       "remote_path": "src/cmuh_common/roster/calendar_colors.py",
       "local_filename": "src/cmuh_common/roster/calendar_colors.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d83c2389822d045641f930d8691ef129d9dd56cddfde22d1dcaec01423394e4d"
     },
     {
       "key": "cmuh_common.roster.clinic_diversity",
       "remote_path": "src/cmuh_common/roster/clinic_diversity.py",
       "local_filename": "src/cmuh_common/roster/clinic_diversity.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "51a5507c848fb0a21147ec8a8676e2cbcb86b508ba7de4de3bb2fdb109b7ac5e"
     },
     {
       "key": "cmuh_common.roster.clinic_grid",
       "remote_path": "src/cmuh_common/roster/clinic_grid.py",
       "local_filename": "src/cmuh_common/roster/clinic_grid.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a02fb66537665a3fa4314eb9ad189983dc28c14aa4bd6a4fb12b0d0c22ccb906"
     },
     {
       "key": "cmuh_common.roster.course_balance",
       "remote_path": "src/cmuh_common/roster/course_balance.py",
       "local_filename": "src/cmuh_common/roster/course_balance.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6ebb9eca3c908bee8baca369911e2f1746b40e19ddf5581434a1a6877e69bccc"
     },
     {
       "key": "cmuh_common.roster.cycle",
       "remote_path": "src/cmuh_common/roster/cycle.py",
       "local_filename": "src/cmuh_common/roster/cycle.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8ddf102d7743572120b688fef18e9dfe7f7910ff13b24fe7dc0b7629367654a8"
     },
     {
       "key": "cmuh_common.roster.day_diagnostics",
       "remote_path": "src/cmuh_common/roster/day_diagnostics.py",
       "local_filename": "src/cmuh_common/roster/day_diagnostics.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ecc286493067eadb68c376b75509ffab5032fba2c621ce54756787b23349b94c"
     },
     {
       "key": "cmuh_common.roster.day_explanation",
       "remote_path": "src/cmuh_common/roster/day_explanation.py",
       "local_filename": "src/cmuh_common/roster/day_explanation.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1d7ab4b35d4f17b1b9633b419aebeba6cb36f8dc5aeaf02b6e706ff4183d3bc7"
     },
     {
       "key": "cmuh_common.roster.day_search",
       "remote_path": "src/cmuh_common/roster/day_search.py",
       "local_filename": "src/cmuh_common/roster/day_search.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "446a869f6731d4e573e14243d1fd403aa1c13d3134b2c08c8180779542d011b9"
     },
     {
       "key": "cmuh_common.roster.doctor_follow",
       "remote_path": "src/cmuh_common/roster/doctor_follow.py",
       "local_filename": "src/cmuh_common/roster/doctor_follow.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7365ed4a0a0edc9d6a3dab7d8dd4b4fa585318ec7e14497f0abde8cfe5112bca"
     },
     {
       "key": "cmuh_common.roster.doctor_prefs",
       "remote_path": "src/cmuh_common/roster/doctor_prefs.py",
       "local_filename": "src/cmuh_common/roster/doctor_prefs.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9eaeb4fb6df913c11661a90f1d100447c653b0e302bd7873b7e32a1eca75625e"
     },
     {
       "key": "cmuh_common.roster.export_common",
       "remote_path": "src/cmuh_common/roster/export_common.py",
       "local_filename": "src/cmuh_common/roster/export_common.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "260add6a9376e0385145f9e23850c21e610cc71cdee94827fe4474b9da04f552"
     },
     {
       "key": "cmuh_common.roster.export_docx",
       "remote_path": "src/cmuh_common/roster/export_docx.py",
       "local_filename": "src/cmuh_common/roster/export_docx.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a61c918fad85482c6de984a620672743f9bcc8e8fa587172361910fce7bc2aff"
     },
     {
       "key": "cmuh_common.roster.export_pdf",
       "remote_path": "src/cmuh_common/roster/export_pdf.py",
       "local_filename": "src/cmuh_common/roster/export_pdf.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b055f19dd8905f62a52e14a76c82a831dbee63c0635ade77812c88cff1b31060"
     },
     {
       "key": "cmuh_common.roster.export_xlsx",
       "remote_path": "src/cmuh_common/roster/export_xlsx.py",
       "local_filename": "src/cmuh_common/roster/export_xlsx.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fb885222082f416ed5da447d03eb604e2fa1fe5b6be279d3da7dfed2420ee6a5"
     },
     {
       "key": "cmuh_common.roster.fingerprint",
       "remote_path": "src/cmuh_common/roster/fingerprint.py",
       "local_filename": "src/cmuh_common/roster/fingerprint.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "51bbc9920cb77161e7bd86715042a9b81943c70fc3a649bab2907895a5a221b5"
     },
     {
       "key": "cmuh_common.roster.follow_priority",
       "remote_path": "src/cmuh_common/roster/follow_priority.py",
       "local_filename": "src/cmuh_common/roster/follow_priority.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "749439d8cd03be82b097c98f2d275cb51c752d9552cc6f8927fa54be35bfd032"
     },
     {
       "key": "cmuh_common.roster.gitsync_storage",
       "remote_path": "src/cmuh_common/roster/gitsync_storage.py",
       "local_filename": "src/cmuh_common/roster/gitsync_storage.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "060879dd1c97d2f947f9d1d9dab72db89f4a2ad444865a86a74d06986d537ba0"
     },
     {
       "key": "cmuh_common.roster.held",
       "remote_path": "src/cmuh_common/roster/held.py",
       "local_filename": "src/cmuh_common/roster/held.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "91ac6eadd712ce024305989781a39b057391086634c534a97b73facd79d5d408"
     },
     {
       "key": "cmuh_common.roster.ledger",
       "remote_path": "src/cmuh_common/roster/ledger.py",
       "local_filename": "src/cmuh_common/roster/ledger.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8c198d6d0c1618e9d15e487a2cec27b1cfa35b3e7b7d5e8ed2664af52992da40"
     },
     {
       "key": "cmuh_common.roster.manual_check",
       "remote_path": "src/cmuh_common/roster/manual_check.py",
       "local_filename": "src/cmuh_common/roster/manual_check.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fcfd8db288b921116ed7bafb0ffd20cf16930cf28e8167bc7381aedbc8e06b22"
     },
     {
       "key": "cmuh_common.roster.model",
       "remote_path": "src/cmuh_common/roster/model.py",
       "local_filename": "src/cmuh_common/roster/model.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8bad0fdcdf65a8f60be8fb661f5f4dba6fb34ecc043fe75d613e5727fbc0899a"
     },
     {
       "key": "cmuh_common.roster.notes",
       "remote_path": "src/cmuh_common/roster/notes.py",
       "local_filename": "src/cmuh_common/roster/notes.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2929d83a40fb25c9360975dad52379c987c67b2044c2aa6797d9436d454b46d6"
+    },
+    {
+      "key": "cmuh_common.roster.overlooked",
+      "remote_path": "src/cmuh_common/roster/overlooked.py",
+      "local_filename": "src/cmuh_common/roster/overlooked.py",
+      "version": "2026.12.31.7",
+      "sha256": "9b4042b0ad112deb48e0527346a2753a6af930c29489908c3fdc6f2e63c310e4"
     },
     {
       "key": "cmuh_common.roster.pgy_balance",
       "remote_path": "src/cmuh_common/roster/pgy_balance.py",
       "local_filename": "src/cmuh_common/roster/pgy_balance.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0b42e3cf54f49a68f55b4d0078b0f7df37222876d24bd7d8d6f50b2ae733484d"
     },
     {
       "key": "cmuh_common.roster.pgy_solo",
       "remote_path": "src/cmuh_common/roster/pgy_solo.py",
       "local_filename": "src/cmuh_common/roster/pgy_solo.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "729f2dda67a7ea7120187a617c59fe83f049a1480d5dad89b0cffccf57aeb614"
     },
     {
       "key": "cmuh_common.roster.pgy_workload",
       "remote_path": "src/cmuh_common/roster/pgy_workload.py",
       "local_filename": "src/cmuh_common/roster/pgy_workload.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ada3108aa3226b23bb7162ff1bf16d08b7b95838b02b8bd0f34e557026d4ff1e"
     },
     {
       "key": "cmuh_common.roster.report",
       "remote_path": "src/cmuh_common/roster/report.py",
       "local_filename": "src/cmuh_common/roster/report.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "274bcb5ecbecd508733279ed309f430771910e7a3b06eb65168cec22d017e407"
     },
     {
       "key": "cmuh_common.roster.result_tables",
       "remote_path": "src/cmuh_common/roster/result_tables.py",
       "local_filename": "src/cmuh_common/roster/result_tables.py",
-      "version": "2026.12.31.6",
-      "sha256": "0c651cc226567c8477db7e968dc8c6088c7ed66e06e9ab39611ed997ae4ea15f"
+      "version": "2026.12.31.7",
+      "sha256": "a2611318296a177eff173100551c4cacee1356d3a4c9d367ef8bb9aa9fcbc878"
     },
     {
       "key": "cmuh_common.roster.rules",
       "remote_path": "src/cmuh_common/roster/rules.py",
       "local_filename": "src/cmuh_common/roster/rules.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0b18593120a47884b1948b803f24c08a5153f19ed2dc3bfaa652b78aa17ce73c"
     },
     {
       "key": "cmuh_common.roster.saturday_biopsy",
       "remote_path": "src/cmuh_common/roster/saturday_biopsy.py",
       "local_filename": "src/cmuh_common/roster/saturday_biopsy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b5306a38cfc5d614bbf2c893e06f576188c668afbbbb5abc969300a179751090"
     },
     {
       "key": "cmuh_common.roster.service",
       "remote_path": "src/cmuh_common/roster/service.py",
       "local_filename": "src/cmuh_common/roster/service.py",
-      "version": "2026.12.31.6",
-      "sha256": "519ab90194cb82dd659cfc58f560fd65c60cf4a39c49e4376800a61ef292627d"
+      "version": "2026.12.31.7",
+      "sha256": "39f66a9e3eb6c73323c7bfc3f8189f31c31771b015530c20bad0122cccbbcc53"
     },
     {
       "key": "cmuh_common.roster.session_leave",
       "remote_path": "src/cmuh_common/roster/session_leave.py",
       "local_filename": "src/cmuh_common/roster/session_leave.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "28bdff1647e2a1c0cf63af0ebe3e990ec819f22ce9d512be9633b8de1203bf64"
     },
     {
       "key": "cmuh_common.roster.solve_control",
       "remote_path": "src/cmuh_common/roster/solve_control.py",
       "local_filename": "src/cmuh_common/roster/solve_control.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "54f1cd85e7218ba27baadf24ca4cd6052dd1b74a204edb4b58159e9c19396b6d"
     },
     {
       "key": "cmuh_common.roster.solve_day",
       "remote_path": "src/cmuh_common/roster/solve_day.py",
       "local_filename": "src/cmuh_common/roster/solve_day.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "286d78a85d4258976865bd874633c8d201093c459675d47d784730da79d06548"
     },
     {
       "key": "cmuh_common.roster.solve_rvs",
       "remote_path": "src/cmuh_common/roster/solve_rvs.py",
       "local_filename": "src/cmuh_common/roster/solve_rvs.py",
-      "version": "2026.12.31.6",
-      "sha256": "7ba59191e55448f690a4e03870badd6cf7388a2a9069e8468e16564f6cd04a6e"
+      "version": "2026.12.31.7",
+      "sha256": "c1da6f9688be342b6d17d72bc4ac5d06d3e17793bd9f2f273a4bebc18c027af2"
     },
     {
       "key": "cmuh_common.roster.storage",
       "remote_path": "src/cmuh_common/roster/storage.py",
       "local_filename": "src/cmuh_common/roster/storage.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8108b4026fd0ee1662414ad474987854947859db38ad347111e91e6470f67803"
     },
     {
       "key": "cmuh_common.roster.training_bands",
       "remote_path": "src/cmuh_common/roster/training_bands.py",
       "local_filename": "src/cmuh_common/roster/training_bands.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0f712d043b545c7b8bbef829ec8dbd28f856069b1f84cec09ec5cb9f111ebfc0"
     },
     {
       "key": "cmuh_common.roster.training_params",
       "remote_path": "src/cmuh_common/roster/training_params.py",
       "local_filename": "src/cmuh_common/roster/training_params.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5ffdd17fce9a82b3d2823d9c1f49566c1a922d1e97ba0c236f250ff456e4954d"
     },
     {
       "key": "cmuh_common.roster.ui.__init__",
       "remote_path": "src/cmuh_common/roster/ui/__init__.py",
       "local_filename": "src/cmuh_common/roster/ui/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e1875810c908b793e164042edbd93cbdd03dd11bc1688380b69d67ce4d38ac14"
     },
     {
       "key": "cmuh_common.roster.ui.common",
       "remote_path": "src/cmuh_common/roster/ui/common.py",
       "local_filename": "src/cmuh_common/roster/ui/common.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c873be22393e1ff75944553b0646721e135821791498b301adf81e31dc0bef49"
     },
     {
       "key": "cmuh_common.roster.ui.day_tab",
       "remote_path": "src/cmuh_common/roster/ui/day_tab.py",
       "local_filename": "src/cmuh_common/roster/ui/day_tab.py",
-      "version": "2026.12.31.6",
-      "sha256": "42da889da9697eca635e64edee5a22d41ca7ab5d71e6509b3b22f725471667b9"
+      "version": "2026.12.31.7",
+      "sha256": "46cde09f66d54961093c8a7bf7815962f7da181fab714f1e208da494b0dff457"
     },
     {
       "key": "cmuh_common.roster.ui.doctor_follow",
       "remote_path": "src/cmuh_common/roster/ui/doctor_follow.py",
       "local_filename": "src/cmuh_common/roster/ui/doctor_follow.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2952542c2f283b5e5ea3dc39b4f0c0099b53a54554cdc0f8349f302a175507b8"
     },
     {
       "key": "cmuh_common.roster.ui.doctor_prefs_dialog",
       "remote_path": "src/cmuh_common/roster/ui/doctor_prefs_dialog.py",
       "local_filename": "src/cmuh_common/roster/ui/doctor_prefs_dialog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b340fabb6577022e039e7bf4216a87d377b115405b4b64cdde32b78fa41f487b"
     },
     {
       "key": "cmuh_common.roster.ui.duty",
       "remote_path": "src/cmuh_common/roster/ui/duty.py",
       "local_filename": "src/cmuh_common/roster/ui/duty.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "be9a548aa4eb0dadab29ab9087c380380e9a2f787fa8459f46726d1035746916"
     },
     {
       "key": "cmuh_common.roster.ui.duty_board",
       "remote_path": "src/cmuh_common/roster/ui/duty_board.py",
       "local_filename": "src/cmuh_common/roster/ui/duty_board.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2ba41a24f9fb4828c99c0aade0442200ae79eea8c29ef344dddaeb91d77109ce"
     },
     {
       "key": "cmuh_common.roster.ui.edit_notice",
       "remote_path": "src/cmuh_common/roster/ui/edit_notice.py",
       "local_filename": "src/cmuh_common/roster/ui/edit_notice.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9f2d0a4bdabc8240be6c9de352d573bddc87ba65b058a0f145b601238479e672"
     },
     {
       "key": "cmuh_common.roster.ui.held_dialog",
       "remote_path": "src/cmuh_common/roster/ui/held_dialog.py",
       "local_filename": "src/cmuh_common/roster/ui/held_dialog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "387449e3b53b1a087680fd08adfc28586988bc7caede1a6fb402d0c646aa7a62"
     },
     {
       "key": "cmuh_common.roster.ui.month_board",
       "remote_path": "src/cmuh_common/roster/ui/month_board.py",
       "local_filename": "src/cmuh_common/roster/ui/month_board.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "259431bbd86a69bf87ef603f3aad05458a273cb6213f62feb551a6bb71f34a16"
     },
     {
       "key": "cmuh_common.roster.ui.pick_card",
       "remote_path": "src/cmuh_common/roster/ui/pick_card.py",
       "local_filename": "src/cmuh_common/roster/ui/pick_card.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f449054a9c9b28d2a223f61a9b0f704610eedd3395b0574f102af5377af2e093"
     },
     {
       "key": "cmuh_common.roster.ui.result_window",
       "remote_path": "src/cmuh_common/roster/ui/result_window.py",
       "local_filename": "src/cmuh_common/roster/ui/result_window.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3932d57524698087cdf6e0bfe502542cf35070f670b3884934ac5f6f095d1941"
     },
     {
       "key": "cmuh_common.roster.ui.session_leave",
       "remote_path": "src/cmuh_common/roster/ui/session_leave.py",
       "local_filename": "src/cmuh_common/roster/ui/session_leave.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a48be53409ce7735e464e81c9c728cd822f61796884f2116142e7dd0f7db3d92"
     },
     {
       "key": "cmuh_common.roster.ui.settings",
       "remote_path": "src/cmuh_common/roster/ui/settings.py",
       "local_filename": "src/cmuh_common/roster/ui/settings.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5a2702f18edb930f4876c5c07176aeaa17dacbd45d6570ef13b50fcf4e979fed"
     },
     {
       "key": "cmuh_common.roster.ui.training_settings",
       "remote_path": "src/cmuh_common/roster/ui/training_settings.py",
       "local_filename": "src/cmuh_common/roster/ui/training_settings.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "cf9b7f37cbe77a9d3b68832bf24c99f233629a61d0b5760efd7751751862b225"
     },
     {
       "key": "cmuh_common.roster.ui.undo_dialog",
       "remote_path": "src/cmuh_common/roster/ui/undo_dialog.py",
       "local_filename": "src/cmuh_common/roster/ui/undo_dialog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "da4157c60a386ec64dd64cf5173572c1128ec850e11eb4c644e6ecf44b0b2e0f"
     },
     {
       "key": "cmuh_common.roster.ui.vs_weekday_settings",
       "remote_path": "src/cmuh_common/roster/ui/vs_weekday_settings.py",
       "local_filename": "src/cmuh_common/roster/ui/vs_weekday_settings.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "efa1379cc9aa946317e20639a50af62ed0ce7002e8c2a061abde8c648fb98667"
     },
     {
       "key": "cmuh_common.roster.ui.warning_list",
       "remote_path": "src/cmuh_common/roster/ui/warning_list.py",
       "local_filename": "src/cmuh_common/roster/ui/warning_list.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2544ca82e90b965be73173b30790487d3b3c9a018414cc4e5044303dd86af072"
     },
     {
       "key": "cmuh_common.roster.undo",
       "remote_path": "src/cmuh_common/roster/undo.py",
       "local_filename": "src/cmuh_common/roster/undo.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6f5de065391c46173b1ed95dfec063d1fc71d26b4c73ba72a20ca84185ffc91e"
     },
     {
       "key": "cmuh_common.roster.vs_preferences",
       "remote_path": "src/cmuh_common/roster/vs_preferences.py",
       "local_filename": "src/cmuh_common/roster/vs_preferences.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bb383c40e62b565c008655ffe610d6f7f39301b7e6a59e2e94d7b3268c04c730"
     },
     {
       "key": "cmuh_common.roster.weekend_share",
       "remote_path": "src/cmuh_common/roster/weekend_share.py",
       "local_filename": "src/cmuh_common/roster/weekend_share.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bba2fe568dce75788ce654383722775f4377325154652e5ca988865fe3226b80"
     },
     {
       "key": "cmuh_common.runtime_diagnostics",
       "remote_path": "src/cmuh_common/runtime_diagnostics.py",
       "local_filename": "src/cmuh_common/runtime_diagnostics.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bca9e8e6d1cb221fcaae92346b430878621c0966746f15b8ba674af0700b4ad4"
     },
     {
       "key": "cmuh_common.runtime_summary",
       "remote_path": "src/cmuh_common/runtime_summary.py",
       "local_filename": "src/cmuh_common/runtime_summary.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e11dd58bf0ceb8fa9a9a6a57571b0f30009443722f6f2ff8d56f54b0741e715b"
     },
     {
       "key": "cmuh_common.screen_blackout",
       "remote_path": "src/cmuh_common/screen_blackout.py",
       "local_filename": "src/cmuh_common/screen_blackout.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "287e142cc823a2ef407a45ddb8eacc1c12fc0838d435178bfa1e9936923cbab2"
     },
     {
       "key": "cmuh_common.settings_backup",
       "remote_path": "src/cmuh_common/settings_backup.py",
       "local_filename": "src/cmuh_common/settings_backup.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8853bc66a3a1dfb9f8ad66f57c988dc2cc6a122cb1a824d691bc180e403ffb8e"
     },
     {
       "key": "cmuh_common.settings_defaults",
       "remote_path": "src/cmuh_common/settings_defaults.py",
       "local_filename": "src/cmuh_common/settings_defaults.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f8f2820a77d914785fcbe3a6e9ed34e3af2100de7758a499a4d697e56a532e2b"
     },
     {
       "key": "cmuh_common.shuttle",
       "remote_path": "src/cmuh_common/shuttle.py",
       "local_filename": "src/cmuh_common/shuttle.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4ed82b5bbb36c7b84c251260f15456327348599105e88fdbca67ad4ba6b42aca"
     },
     {
       "key": "cmuh_common.single_instance",
       "remote_path": "src/cmuh_common/single_instance.py",
       "local_filename": "src/cmuh_common/single_instance.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ecfd40077157fe8d59f8ce45aea52711fbd7123bbf46eb7f992d6ad7338fb5b3"
     },
     {
       "key": "cmuh_common.smtp_mail",
       "remote_path": "src/cmuh_common/smtp_mail.py",
       "local_filename": "src/cmuh_common/smtp_mail.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9a4066c7df0fd8199ae931d83e454e2ddddb51b9f113268b001942a39826203d"
     },
     {
       "key": "cmuh_common.splash",
       "remote_path": "src/cmuh_common/splash.py",
       "local_filename": "src/cmuh_common/splash.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "899bc29b17cc534eab8009001e3afd427fb0b9332cada5fbf7807c560a0efd42"
     },
     {
       "key": "cmuh_common.sqlite_cache",
       "remote_path": "src/cmuh_common/sqlite_cache.py",
       "local_filename": "src/cmuh_common/sqlite_cache.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e2c7905d2bee5d4261349df22b082a3f15efa719aec7630423c6b55183c36fb7"
     },
     {
       "key": "cmuh_common.stop_signup_alerts",
       "remote_path": "src/cmuh_common/stop_signup_alerts.py",
       "local_filename": "src/cmuh_common/stop_signup_alerts.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7c3dd546e9d4e4977f43dbcf14d86ef0a6a34e773acec477f12fa3e48d426202"
     },
     {
       "key": "cmuh_common.tablegames.__init__",
       "remote_path": "src/cmuh_common/tablegames/__init__.py",
       "local_filename": "src/cmuh_common/tablegames/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "665dff90129d223f26a7859d678854372ec9a179a44fbabb96980121fa533e27"
     },
     {
       "key": "cmuh_common.tablegames.bridge",
       "remote_path": "src/cmuh_common/tablegames/bridge.py",
       "local_filename": "src/cmuh_common/tablegames/bridge.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fc8d89daf94863af99f5cf16ed4bfec0dc9ec5ef24b4242be151f4c36ea4ec3a"
     },
     {
       "key": "cmuh_common.tablegames.bridge_ui",
       "remote_path": "src/cmuh_common/tablegames/bridge_ui.py",
       "local_filename": "src/cmuh_common/tablegames/bridge_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d2e48f14918f5cc9e09d9f15997b787d4a0c6bdfa63504b859366b0584fb8309"
     },
     {
       "key": "cmuh_common.tablegames.checkers",
       "remote_path": "src/cmuh_common/tablegames/checkers.py",
       "local_filename": "src/cmuh_common/tablegames/checkers.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2be0236dd11d050de19c9c26da357c4cb99380fa1aa6a436409f7e5e7d5eefe2"
     },
     {
       "key": "cmuh_common.tablegames.checkers_art",
       "remote_path": "src/cmuh_common/tablegames/checkers_art.py",
       "local_filename": "src/cmuh_common/tablegames/checkers_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2cc989b37b042aefa919f211d248925e6c402dc043d7cfe6c8afe63f7a7b205a"
     },
     {
       "key": "cmuh_common.tablegames.checkers_ui",
       "remote_path": "src/cmuh_common/tablegames/checkers_ui.py",
       "local_filename": "src/cmuh_common/tablegames/checkers_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "04f70e40c7fbf54de0a35dd7cfe2db9846b773c657b652cf0216aeb2ef0bf53c"
     },
     {
       "key": "cmuh_common.tablegames.colorcard",
       "remote_path": "src/cmuh_common/tablegames/colorcard.py",
       "local_filename": "src/cmuh_common/tablegames/colorcard.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "078b6fceb7e0063e33123546fa995a8bb9039f149ce3be0187e44613ad124f4d"
     },
     {
       "key": "cmuh_common.tablegames.colorcard_ui",
       "remote_path": "src/cmuh_common/tablegames/colorcard_ui.py",
       "local_filename": "src/cmuh_common/tablegames/colorcard_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c9d9011c0aa2ff527657f777c821dd8e081807d5c3e90aaa4441498426eed81c"
     },
     {
       "key": "cmuh_common.tablegames.deduction",
       "remote_path": "src/cmuh_common/tablegames/deduction.py",
       "local_filename": "src/cmuh_common/tablegames/deduction.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bd776437832971eaccf285175fe2438b035d0579a18ccd9c08b170f1d18998a1"
     },
     {
       "key": "cmuh_common.tablegames.deduction_art",
       "remote_path": "src/cmuh_common/tablegames/deduction_art.py",
       "local_filename": "src/cmuh_common/tablegames/deduction_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "40566b61484dd27e55d0cd522efdde0fc14b1f610ee752a8872a2e0e9e479aaa"
     },
     {
       "key": "cmuh_common.tablegames.deduction_ui",
       "remote_path": "src/cmuh_common/tablegames/deduction_ui.py",
       "local_filename": "src/cmuh_common/tablegames/deduction_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "65109537777e10d1de5cfee4a9c95c6f6c9812f9c6016f99d3aeb55c1216452f"
     },
     {
       "key": "cmuh_common.tablegames.dicepoker",
       "remote_path": "src/cmuh_common/tablegames/dicepoker.py",
       "local_filename": "src/cmuh_common/tablegames/dicepoker.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a9cdc38b738de5121473719dce29c33d589d3ae8291aebc23dc6801457dbccb1"
     },
     {
       "key": "cmuh_common.tablegames.dicepoker_brain",
       "remote_path": "src/cmuh_common/tablegames/dicepoker_brain.py",
       "local_filename": "src/cmuh_common/tablegames/dicepoker_brain.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1daa6cc8c1ea72f7f14387ad72c6842a588fb43bb302f7e283a28f843fe923c9"
     },
     {
       "key": "cmuh_common.tablegames.dicepoker_ui",
       "remote_path": "src/cmuh_common/tablegames/dicepoker_ui.py",
       "local_filename": "src/cmuh_common/tablegames/dicepoker_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "391d1fc4f136f4ef9a028e41c205f4df267dc05a963aac707746aa970451f984"
     },
     {
       "key": "cmuh_common.tablegames.dinner",
       "remote_path": "src/cmuh_common/tablegames/dinner.py",
       "local_filename": "src/cmuh_common/tablegames/dinner.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "68afb5c20bda2f7f9cbb3e62e194b522301bf233365007a65fc72a6838659c5d"
     },
     {
       "key": "cmuh_common.tablegames.dinner_book",
       "remote_path": "src/cmuh_common/tablegames/dinner_book.py",
       "local_filename": "src/cmuh_common/tablegames/dinner_book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0a3cbfbf4466540b6c3b3f7048ad725ac671794f8f682b6b6a2d5d9cc81fa7ae"
     },
     {
       "key": "cmuh_common.tablegames.dinner_story",
       "remote_path": "src/cmuh_common/tablegames/dinner_story.py",
       "local_filename": "src/cmuh_common/tablegames/dinner_story.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6423014dc942bc16149a13bf68cc5d4a11966ad69f4d6224aa3ccbb739ff9e3e"
     },
     {
       "key": "cmuh_common.tablegames.dinner_ui",
       "remote_path": "src/cmuh_common/tablegames/dinner_ui.py",
       "local_filename": "src/cmuh_common/tablegames/dinner_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f3d0e77187b6547dc7064d81b82aba92ec9bdb196bf7e1f2e94fb1e24629c324"
     },
     {
       "key": "cmuh_common.tablegames.mahjong",
       "remote_path": "src/cmuh_common/tablegames/mahjong.py",
       "local_filename": "src/cmuh_common/tablegames/mahjong.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "12585efea95fe0e6a6e088fea0a3c67ab904109aab0002dd7d1aa4c0d8d5de22"
     },
     {
       "key": "cmuh_common.tablegames.mahjong_ai",
       "remote_path": "src/cmuh_common/tablegames/mahjong_ai.py",
       "local_filename": "src/cmuh_common/tablegames/mahjong_ai.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e93bb2fc7d72ae62ca70dd45dfde7eae70828c281b45c6fd17c502bedb345bad"
     },
     {
       "key": "cmuh_common.tablegames.mahjong_book",
       "remote_path": "src/cmuh_common/tablegames/mahjong_book.py",
       "local_filename": "src/cmuh_common/tablegames/mahjong_book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f8764084577cd422ec96525bdbbb27219680db1a87b63e362806bb0e9ed58ecb"
     },
     {
       "key": "cmuh_common.tablegames.mahjong_read",
       "remote_path": "src/cmuh_common/tablegames/mahjong_read.py",
       "local_filename": "src/cmuh_common/tablegames/mahjong_read.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3cda7f299003213c60cb75f497b290633024ead3b44ee56f9e2d795a7d430164"
     },
     {
       "key": "cmuh_common.tablegames.mahjong_round",
       "remote_path": "src/cmuh_common/tablegames/mahjong_round.py",
       "local_filename": "src/cmuh_common/tablegames/mahjong_round.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9d16b335053f68dd0169a13bc5de664c4bac9d9f14cae718fd548771202b9ed9"
     },
     {
       "key": "cmuh_common.tablegames.mahjong_tai",
       "remote_path": "src/cmuh_common/tablegames/mahjong_tai.py",
       "local_filename": "src/cmuh_common/tablegames/mahjong_tai.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6c5d8ab2b0391180c782c8c5a1c682d108075335f3994a0f6303acb92afc109f"
     },
     {
       "key": "cmuh_common.tablegames.mahjong_ui",
       "remote_path": "src/cmuh_common/tablegames/mahjong_ui.py",
       "local_filename": "src/cmuh_common/tablegames/mahjong_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "401a25bbd056c0310fe46fc48210619d5d9204bf1f3760ed4729f00bccd69501"
     },
     {
       "key": "cmuh_common.tablegames.nonogram",
       "remote_path": "src/cmuh_common/tablegames/nonogram.py",
       "local_filename": "src/cmuh_common/tablegames/nonogram.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f303a4009c64451ede518ce73eed4be61c8bc7c17636a625edc0a13a948e7d40"
     },
     {
       "key": "cmuh_common.tablegames.nonogram_art",
       "remote_path": "src/cmuh_common/tablegames/nonogram_art.py",
       "local_filename": "src/cmuh_common/tablegames/nonogram_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9a110cdb58ac6af08bc58fdb96634134096b89b627bf32d1d8ca7326e0f8250f"
     },
     {
       "key": "cmuh_common.tablegames.nonogram_book",
       "remote_path": "src/cmuh_common/tablegames/nonogram_book.py",
       "local_filename": "src/cmuh_common/tablegames/nonogram_book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3ad872b375af235ac9dec784d4e46947674ae997f48a339335b51913c042b0f3"
     },
     {
       "key": "cmuh_common.tablegames.nonogram_mural",
       "remote_path": "src/cmuh_common/tablegames/nonogram_mural.py",
       "local_filename": "src/cmuh_common/tablegames/nonogram_mural.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6f0e51fdeaec8d973bf398510aa4506888a16852f6ce7ffc414d2e6ec530f3f1"
     },
     {
       "key": "cmuh_common.tablegames.nonogram_pictures",
       "remote_path": "src/cmuh_common/tablegames/nonogram_pictures.py",
       "local_filename": "src/cmuh_common/tablegames/nonogram_pictures.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "be52e666cd3a6b680dd12007f06e7f60ac9cf077434b28215d101c9c0b9e7241"
     },
     {
       "key": "cmuh_common.tablegames.nonogram_ui",
       "remote_path": "src/cmuh_common/tablegames/nonogram_ui.py",
       "local_filename": "src/cmuh_common/tablegames/nonogram_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e9560eaf3b544309b6aeaf38041668811f3de838a221cf33d998a03b39ee84c6"
     },
     {
       "key": "cmuh_common.tablegames.puzzle_month",
       "remote_path": "src/cmuh_common/tablegames/puzzle_month.py",
       "local_filename": "src/cmuh_common/tablegames/puzzle_month.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5203f6d88f99db26449f017a83b6b31534d5a2bb6d9812ccb952dbf47cac1087"
     },
     {
       "key": "cmuh_common.tablegames.puzzle_store",
       "remote_path": "src/cmuh_common/tablegames/puzzle_store.py",
       "local_filename": "src/cmuh_common/tablegames/puzzle_store.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e7b4cc0a73bfcf6aa07a71c3196b67ef650ee2ef9910fda6e86b1a75eb5dde7c"
     },
     {
       "key": "cmuh_common.tablegames.puzzle_window",
       "remote_path": "src/cmuh_common/tablegames/puzzle_window.py",
       "local_filename": "src/cmuh_common/tablegames/puzzle_window.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "cbadc2410618b57d91e63c3d29efe459460af579b8275fadb5afcc5fb46c3f51"
     },
     {
       "key": "cmuh_common.tablegames.slots",
       "remote_path": "src/cmuh_common/tablegames/slots.py",
       "local_filename": "src/cmuh_common/tablegames/slots.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6dca10786b04927d1672a198d260f86ed7464f12a3ff2cf2cca7c0acf8c8c0de"
     },
     {
       "key": "cmuh_common.tablegames.slots_ui",
       "remote_path": "src/cmuh_common/tablegames/slots_ui.py",
       "local_filename": "src/cmuh_common/tablegames/slots_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c44850809ca35aa7f18dcf0ee74e7b2d71a022e109ff449e07bd4343f9a4f785"
     },
     {
       "key": "cmuh_common.tablegames.sudoku",
       "remote_path": "src/cmuh_common/tablegames/sudoku.py",
       "local_filename": "src/cmuh_common/tablegames/sudoku.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b033b115da2582233837f6bb7e01c0923d6eefc50dfc74496838dd68eae533de"
     },
     {
       "key": "cmuh_common.tablegames.sudoku_ui",
       "remote_path": "src/cmuh_common/tablegames/sudoku_ui.py",
       "local_filename": "src/cmuh_common/tablegames/sudoku_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d711e8231d596d341a32039d2869fef5140820af138449cd7d7779061f3ed361"
     },
     {
       "key": "cmuh_common.tablegames.xiangqi",
       "remote_path": "src/cmuh_common/tablegames/xiangqi.py",
       "local_filename": "src/cmuh_common/tablegames/xiangqi.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ab9c4c67d3966368b53eb2256b763b1a9ed0e53a896df36e5fc6c56ee2892b7d"
     },
     {
       "key": "cmuh_common.tablegames.xiangqi_mate",
       "remote_path": "src/cmuh_common/tablegames/xiangqi_mate.py",
       "local_filename": "src/cmuh_common/tablegames/xiangqi_mate.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7247e48c48d5259216923b1061b1fedff697fba97367cad45d24cba3030f025e"
     },
     {
       "key": "cmuh_common.tablegames.xiangqi_puzzle_ui",
       "remote_path": "src/cmuh_common/tablegames/xiangqi_puzzle_ui.py",
       "local_filename": "src/cmuh_common/tablegames/xiangqi_puzzle_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2400db2be319e6ed8c61b127eef53a356000876859159679a21e540f6814a842"
     },
     {
       "key": "cmuh_common.tablegames.xiangqi_puzzles",
       "remote_path": "src/cmuh_common/tablegames/xiangqi_puzzles.py",
       "local_filename": "src/cmuh_common/tablegames/xiangqi_puzzles.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "43130fded0859fbd26f55d9f448f5c58a848852384619c1177bab79fbb9244b7"
     },
     {
       "key": "cmuh_common.tablegames.xiangqi_puzzles_data",
       "remote_path": "src/cmuh_common/tablegames/xiangqi_puzzles_data.py",
       "local_filename": "src/cmuh_common/tablegames/xiangqi_puzzles_data.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9ff9c03ea982b40b3b4b1abcd48e9be67070297c77724a8bd33be923dd0dfd91"
     },
     {
       "key": "cmuh_common.tablegames.xiangqi_think",
       "remote_path": "src/cmuh_common/tablegames/xiangqi_think.py",
       "local_filename": "src/cmuh_common/tablegames/xiangqi_think.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e49e7d6b696ad1100e58d2ae4226c0243bf8ae7d415f5340e89e5e8ef32a701d"
     },
     {
       "key": "cmuh_common.tablegames.xiangqi_ui",
       "remote_path": "src/cmuh_common/tablegames/xiangqi_ui.py",
       "local_filename": "src/cmuh_common/tablegames/xiangqi_ui.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4555db5a3f85cc5782d5220f766f5090ab93f7824898d297c74127c824c470ab"
     },
     {
       "key": "cmuh_common.task_gate",
       "remote_path": "src/cmuh_common/task_gate.py",
       "local_filename": "src/cmuh_common/task_gate.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0239f1feb8a29131e501434813f3f414aec27382176fb674476492e5201b8c8e"
     },
     {
       "key": "cmuh_common.threshold_policy",
       "remote_path": "src/cmuh_common/threshold_policy.py",
       "local_filename": "src/cmuh_common/threshold_policy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2968bcfc5ad7ea8f62e7e5f2b5ab6d13fedddbeba7608aceb2abdd954ac87530"
     },
     {
       "key": "cmuh_common.tk_exception",
       "remote_path": "src/cmuh_common/tk_exception.py",
       "local_filename": "src/cmuh_common/tk_exception.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "2cc297130ad2753cb6acaaaf2975c80ea08c67912fe70acbed3e27b712650cae"
     },
     {
       "key": "cmuh_common.tk_stability",
       "remote_path": "src/cmuh_common/tk_stability.py",
       "local_filename": "src/cmuh_common/tk_stability.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "59948a8a5b66c959155996bc7101be37b5d00db86ce652082c284ebcdfda1ecc"
     },
     {
       "key": "cmuh_common.ui_layout",
       "remote_path": "src/cmuh_common/ui_layout.py",
       "local_filename": "src/cmuh_common/ui_layout.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "bad5b3b09b11ea2730d1d93ed50dacd87c62ff9ac313a10c7decdbbaafd3efbf"
     },
     {
       "key": "cmuh_common.ui_messages",
       "remote_path": "src/cmuh_common/ui_messages.py",
       "local_filename": "src/cmuh_common/ui_messages.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d7c87688c0fea9241aff3261beb3d6b5acafbc74502f771402b12be177a15af7"
     },
     {
       "key": "cmuh_common.ui_theme",
       "remote_path": "src/cmuh_common/ui_theme.py",
       "local_filename": "src/cmuh_common/ui_theme.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b60f20fbf4d4b851917e8618c508e4840089bb61bba7d3e48d9cb9bddb952bc8"
     },
     {
       "key": "cmuh_common.ui_utils",
       "remote_path": "src/cmuh_common/ui_utils.py",
       "local_filename": "src/cmuh_common/ui_utils.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "116ecd543b7bf00f5461522fa14d89a53722484b044fc3ef5e710e2fb7a583c4"
     },
     {
       "key": "cmuh_common.ui_widgets",
       "remote_path": "src/cmuh_common/ui_widgets.py",
       "local_filename": "src/cmuh_common/ui_widgets.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a8937b6ff33c30efe74a8db5e299955b7f6074afb8ea64b7a2264f3f8a44ffb0"
     },
     {
       "key": "cmuh_common.update_policy",
       "remote_path": "src/cmuh_common/update_policy.py",
       "local_filename": "src/cmuh_common/update_policy.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ec4b61ef5cc21f3b4f72a2705ab59b5747f6e4dadc96827eb2a4e92467c83c1e"
     },
     {
       "key": "cmuh_common.updater",
       "remote_path": "src/cmuh_common/updater.py",
       "local_filename": "src/cmuh_common/updater.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7233913a9cbe1925f49e76193a27a73837cadea6d533da9b5332a2d300d1f285"
     },
     {
       "key": "cmuh_common.uvb_dates",
       "remote_path": "src/cmuh_common/uvb_dates.py",
       "local_filename": "src/cmuh_common/uvb_dates.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5861fb113b7f02035440dcbdd81e3f69a248acf523db0c7131726d39809a549b"
     },
     {
       "key": "cmuh_common.uvb_dose",
       "remote_path": "src/cmuh_common/uvb_dose.py",
       "local_filename": "src/cmuh_common/uvb_dose.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5a66570074d0fd5c19481261f3537db9bf55f247c6fc4a12c7317bc2099486ef"
     },
     {
       "key": "cmuh_common.version",
       "remote_path": "src/cmuh_common/version.py",
       "local_filename": "src/cmuh_common/version.py",
-      "version": "2026.12.31.6",
-      "sha256": "dbdcbf14033a4d70af07f22622cd2e087a4dd81b54cb385a04d3baa4386de7cd"
+      "version": "2026.12.31.7",
+      "sha256": "2581a6499ca7b3a216b8947c7fd60fb01ca9a2a95b7cb9c5113391298b47c97e"
     },
     {
       "key": "cmuh_common.watchdog_core",
       "remote_path": "src/cmuh_common/watchdog_core.py",
       "local_filename": "src/cmuh_common/watchdog_core.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f6593da8ec6aa8ca9af925276fa6d11acf40dfb0e8caebe78b8c6823e6a67c73"
     },
     {
       "key": "cmuh_common.watchdog_task",
       "remote_path": "src/cmuh_common/watchdog_task.py",
       "local_filename": "src/cmuh_common/watchdog_task.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "30c1257bd5e0cc14e2758e2d256359ac1ddb39a4e7d9b53cf55ca62a0912fb7b"
     },
     {
       "key": "cmuh_common.win32_safe",
       "remote_path": "src/cmuh_common/win32_safe.py",
       "local_filename": "src/cmuh_common/win32_safe.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "467dd10c7b7524d0cb7bc6a5b313b5ce6f1363bc32d255dce85a600c4df2f583"
     },
     {
       "key": "cmuh_common.window_cover",
       "remote_path": "src/cmuh_common/window_cover.py",
       "local_filename": "src/cmuh_common/window_cover.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ee016048f4341022502fdbab35859da9e4607bd1b7c6b0a59b9fa58f667d3d4b"
     },
     {
       "key": "cmuh_common.window_icon",
       "remote_path": "src/cmuh_common/window_icon.py",
       "local_filename": "src/cmuh_common/window_icon.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "370e1251f5b4a555589e1a6561b8e084b1f3d0197a84d73805326521b4fb8ca7"
     },
     {
       "key": "consult_query",
       "remote_path": "src/consult_query.py",
       "local_filename": "src/consult_query.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "694a58f27b017ed2b735b7536d71fefe7e6f8a45b56c8e615365b9070223f408"
     },
     {
       "key": "diagnosis_codes",
       "remote_path": "src/diagnosis_codes.py",
       "local_filename": "src/diagnosis_codes.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "729c8603053ddcd1c772cde2af1417a3b006f82516b5a2f92ce24e84f5c79ab6"
     },
     {
       "key": "dxcodes.__init__",
       "remote_path": "src/dxcodes/__init__.py",
       "local_filename": "src/dxcodes/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "654fdf091c942ddffd27e64788dcb0b154559e1c87030e196a1527759a67aaaf"
     },
     {
       "key": "dxcodes.aftercare",
       "remote_path": "src/dxcodes/aftercare.py",
       "local_filename": "src/dxcodes/aftercare.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fe5bbb336f707e5f4089d0e09a16e7447de9551052bb4403b6b4dc462500b5e1"
     },
     {
       "key": "dxcodes.better",
       "remote_path": "src/dxcodes/better.py",
       "local_filename": "src/dxcodes/better.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c42ad48321ff5739535cec4d445551a90adebdf6170150d26d1a7cd7f5667b46"
     },
     {
       "key": "dxcodes.body_map",
       "remote_path": "src/dxcodes/body_map.py",
       "local_filename": "src/dxcodes/body_map.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "26a2fd1dcbb792b2d2ca605a54eea45e3751dfc291045ae866fe03cc10a485ef"
     },
     {
       "key": "dxcodes.bones",
       "remote_path": "src/dxcodes/bones.py",
       "local_filename": "src/dxcodes/bones.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9f2ba4502ebd3b7a51d51ce4d0b507aa666748f607db0f7defd7abbaca9ddd88"
     },
     {
       "key": "dxcodes.book",
       "remote_path": "src/dxcodes/book.py",
       "local_filename": "src/dxcodes/book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "85d0794f98693d5577d220161f9017e6567adf0aa10aea6c59d9ec784cd5a009"
     },
     {
       "key": "dxcodes.by_book",
       "remote_path": "src/dxcodes/by_book.py",
       "local_filename": "src/dxcodes/by_book.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d963203107e9680922de73adec189f21b2167e3059bfeb92dc78602f6d44162f"
     },
     {
       "key": "dxcodes.catalog",
       "remote_path": "src/dxcodes/catalog.py",
       "local_filename": "src/dxcodes/catalog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e143d2e2ea61545d363170463a476c928f4fad5672077015de32523b08a8e411"
     },
     {
       "key": "dxcodes.clinic_words",
       "remote_path": "src/dxcodes/clinic_words.py",
       "local_filename": "src/dxcodes/clinic_words.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "593f98f3dcc69790da004d4f72a801324f5eebceb4490c83e9839cdbcfdd2bdb"
     },
     {
       "key": "dxcodes.clinics",
       "remote_path": "src/dxcodes/clinics.py",
       "local_filename": "src/dxcodes/clinics.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f72dceff0aa2e5b580af3a72f1fe8f3abbe76f4b419115174650b418f264f370"
     },
     {
       "key": "dxcodes.closer",
       "remote_path": "src/dxcodes/closer.py",
       "local_filename": "src/dxcodes/closer.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4210f51328b790436a44b0cfc36ad40f07e8298012c3e25179e6d4097ab311af"
     },
     {
       "key": "dxcodes.compact",
       "remote_path": "src/dxcodes/compact.py",
       "local_filename": "src/dxcodes/compact.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6855478c7088d416fdf56b87011acf269dcb3053dfe23add432b7749ba4b4f86"
     },
     {
       "key": "dxcodes.context",
       "remote_path": "src/dxcodes/context.py",
       "local_filename": "src/dxcodes/context.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b9ea08fabc530b83f67284ab039c7f7aa4ebf2036a2b53cf0abcd05f5d2f0355"
     },
     {
       "key": "dxcodes.dates",
       "remote_path": "src/dxcodes/dates.py",
       "local_filename": "src/dxcodes/dates.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "460766b3a3dd8ae47df2a57e8ccffcbe22dd2bb2fba4c31b5432b78089e0aabf"
     },
     {
       "key": "dxcodes.defined",
       "remote_path": "src/dxcodes/defined.py",
       "local_filename": "src/dxcodes/defined.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9ea7114f9ab0c15b2945768b6134151411a1f9efcc15c033bd8c9caaadfb8016"
     },
     {
       "key": "dxcodes.department",
       "remote_path": "src/dxcodes/department.py",
       "local_filename": "src/dxcodes/department.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "41fbf8f7855b0382ea086936f5204e9de50f3e130758031f6d598287a372a020"
     },
     {
       "key": "dxcodes.details",
       "remote_path": "src/dxcodes/details.py",
       "local_filename": "src/dxcodes/details.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a60676da8713fc1c53ef8305e252b792e296e5ca6885a9bbea7eaa986cf15446"
     },
     {
       "key": "dxcodes.emergency",
       "remote_path": "src/dxcodes/emergency.py",
       "local_filename": "src/dxcodes/emergency.py",
-      "version": "2026.12.31.6",
-      "sha256": "8e496d179068b67b445ae1deabf4667362337e9c06665038d3712250187df7a4"
+      "version": "2026.12.31.7",
+      "sha256": "ec1fc1e36bb6bf8f0ea0349aac489d0cc832272c6685fc08ee1d87f63b747cfa"
     },
     {
       "key": "dxcodes.everyday",
       "remote_path": "src/dxcodes/everyday.py",
       "local_filename": "src/dxcodes/everyday.py",
-      "version": "2026.12.31.6",
-      "sha256": "533e00e41563a91098380a9fba027f4de96dc529432b4b4cd2a6ea1c3c26061f"
+      "version": "2026.12.31.7",
+      "sha256": "c7971eaf18cf07e1603ba501902b3017fcb7816404347282b005738d7090f91e"
     },
     {
       "key": "dxcodes.eyeent",
       "remote_path": "src/dxcodes/eyeent.py",
       "local_filename": "src/dxcodes/eyeent.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f9657d15c90b417015b1739f7000cb50f4244dcec4114f88a96c1bf9ecd97c89"
     },
     {
       "key": "dxcodes.eyeent_names",
       "remote_path": "src/dxcodes/eyeent_names.py",
       "local_filename": "src/dxcodes/eyeent_names.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "51a2afc3cc1b76d58b2028faac75f1b30042fdc9c55ce3325c50b135ed93a131"
     },
     {
       "key": "dxcodes.finer",
       "remote_path": "src/dxcodes/finer.py",
       "local_filename": "src/dxcodes/finer.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3ed5a728782857690ddb1794e8cb60d4af0bb153fa7315f5d00fcd65e7ed6de7"
     },
     {
       "key": "dxcodes.fractures",
       "remote_path": "src/dxcodes/fractures.py",
       "local_filename": "src/dxcodes/fractures.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4417b14dabbc9ba9699793b54c2ce22925029e3e3fd33483e4dcb013d046a097"
     },
     {
       "key": "dxcodes.fronts",
       "remote_path": "src/dxcodes/fronts.py",
       "local_filename": "src/dxcodes/fronts.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d6ebfc3190983b568d52025a3419689795717c18e006bcfcd88afe4256b90b82"
     },
     {
       "key": "dxcodes.general",
       "remote_path": "src/dxcodes/general.py",
       "local_filename": "src/dxcodes/general.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8c4846db84bbf8842e5d85546cdcfc9d9d3822940d95c45184998f440db3b004"
     },
     {
       "key": "dxcodes.germs",
       "remote_path": "src/dxcodes/germs.py",
       "local_filename": "src/dxcodes/germs.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "f8b566308009d782cde329413b66b471a718906acd6fe2331d816b5173e3b38a"
     },
     {
       "key": "dxcodes.injuries",
       "remote_path": "src/dxcodes/injuries.py",
       "local_filename": "src/dxcodes/injuries.py",
-      "version": "2026.12.31.6",
-      "sha256": "0026297bf3271f76163d4f5f20cb0a15b19b75fff0510ee22c0f9d300f3170c4"
+      "version": "2026.12.31.7",
+      "sha256": "f71081a1b7d038b9f577aabbdbbf8e98f94b2bfad69a73c03523d7deb2755110"
     },
     {
       "key": "dxcodes.inner",
       "remote_path": "src/dxcodes/inner.py",
       "local_filename": "src/dxcodes/inner.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1d8b32b5751ec8bd2743743cbe071643069526ff0b6eed4640bd5bf646eff6aa"
     },
     {
       "key": "dxcodes.kinds",
       "remote_path": "src/dxcodes/kinds.py",
       "local_filename": "src/dxcodes/kinds.py",
-      "version": "2026.12.31.6",
-      "sha256": "f2c5170d1987922bb0aa255889ecb1fe5c9e9f65e58fd62bffcf912c9216acc7"
+      "version": "2026.12.31.7",
+      "sha256": "cede859effe9093414a76ec3aefd335f6404e12df17cd7f83b5625a71feedb09"
     },
     {
       "key": "dxcodes.levels",
       "remote_path": "src/dxcodes/levels.py",
       "local_filename": "src/dxcodes/levels.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "be830ac3910587070cafb834b0607c52d21c8dd04af01eead5d2f8ab4e330da0"
     },
     {
       "key": "dxcodes.lookup",
       "remote_path": "src/dxcodes/lookup.py",
       "local_filename": "src/dxcodes/lookup.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "999849260981c87d52a7f2f8eac99f6074921c2cff03d1d1835e9fb5e45041b5"
     },
     {
       "key": "dxcodes.names",
       "remote_path": "src/dxcodes/names.py",
       "local_filename": "src/dxcodes/names.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "44f9f339a08c27658fac8095d9ee05ce694458c71db4da630b3936d191746c8c"
     },
     {
       "key": "dxcodes.narrow",
       "remote_path": "src/dxcodes/narrow.py",
       "local_filename": "src/dxcodes/narrow.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "066d104edf438a7674a062670c06d1d77fdb75d068568a4fbb9a22b9d94840c5"
     },
     {
       "key": "dxcodes.notes",
       "remote_path": "src/dxcodes/notes.py",
       "local_filename": "src/dxcodes/notes.py",
-      "version": "2026.12.31.6",
-      "sha256": "f39032a303e5110d357482fe208ed824578e1e131309fe23ba9e042329069e9f"
+      "version": "2026.12.31.7",
+      "sha256": "f486b005b0136656e6653907f043bdecde764f5bbf650875c4a2fa7e3a0ca98a"
     },
     {
       "key": "dxcodes.packed",
       "remote_path": "src/dxcodes/packed.py",
       "local_filename": "src/dxcodes/packed.py",
-      "version": "2026.12.31.6",
-      "sha256": "c391b55855993bc8a8606373ed539f1274c05b718b26b69059cf1230630b7d00"
+      "version": "2026.12.31.7",
+      "sha256": "5fc3cb7683680f29c9db0bc38601e0e8be4e36f242219ee344319139113affe4"
     },
     {
       "key": "dxcodes.packed_more",
       "remote_path": "src/dxcodes/packed_more.py",
       "local_filename": "src/dxcodes/packed_more.py",
-      "version": "2026.12.31.6",
-      "sha256": "73d4596b4e248592a62b6fbe90cad2b6c2d8488db00980cbf003af8e0e337ce6"
+      "version": "2026.12.31.7",
+      "sha256": "2392a88f758c8af10982d112433663555c5125287be5931b6cf680bd29c0e111"
     },
     {
       "key": "dxcodes.packed_words",
       "remote_path": "src/dxcodes/packed_words.py",
       "local_filename": "src/dxcodes/packed_words.py",
-      "version": "2026.12.31.6",
-      "sha256": "b2bcb61efc439860573d217b389ac67b705ed846e5323e90b433b4f6b991fa9a"
+      "version": "2026.12.31.7",
+      "sha256": "00c701bd953f4ea8e507e1f527fae3a912f8244b6ce9b9803cc8fd599fe440b7"
     },
     {
       "key": "dxcodes.partners",
       "remote_path": "src/dxcodes/partners.py",
       "local_filename": "src/dxcodes/partners.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "9d50ebfa9fda5236c4a97a770757b7091ee32d1cb77c85a080f9d3ba1904c1ef"
     },
     {
       "key": "dxcodes.phrases",
       "remote_path": "src/dxcodes/phrases.py",
       "local_filename": "src/dxcodes/phrases.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "af7fd3f83de0e1062906d2c56b140260bd08fb2cfac0ec58cf537fec3df325a2"
     },
     {
       "key": "dxcodes.places",
       "remote_path": "src/dxcodes/places.py",
       "local_filename": "src/dxcodes/places.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ab7a1dd37888de0f33f966d4c01c48528511e917d289e2c53ebb320dd7b88850"
     },
     {
       "key": "dxcodes.quick",
       "remote_path": "src/dxcodes/quick.py",
       "local_filename": "src/dxcodes/quick.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "251244afe2d5c64be82ca65fbd9a546cb84a1c7d238c0b243eedef767dc3872d"
     },
     {
       "key": "dxcodes.result_list",
       "remote_path": "src/dxcodes/result_list.py",
       "local_filename": "src/dxcodes/result_list.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "505fa500824f4a8c6957a92139136a0250247630f775bb09c4c5c83bdf4a542c"
     },
     {
       "key": "dxcodes.same_way",
       "remote_path": "src/dxcodes/same_way.py",
       "local_filename": "src/dxcodes/same_way.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3458cc7cf3d4eb782db802bb23834681fb91240272741a4ae8d3b0d5c2cddba2"
     },
     {
       "key": "dxcodes.saved",
       "remote_path": "src/dxcodes/saved.py",
       "local_filename": "src/dxcodes/saved.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e9da998414a36b5b0fe2dfa8873f49a1838d37ce19c68da80651d24a239a7a5b"
     },
     {
       "key": "dxcodes.search",
       "remote_path": "src/dxcodes/search.py",
       "local_filename": "src/dxcodes/search.py",
-      "version": "2026.12.31.6",
-      "sha256": "e36588184839a377a49419791daada8abffc78808d585e21387e2d4e8c83a8e2"
+      "version": "2026.12.31.7",
+      "sha256": "0ad2bf18fb33b5643b528c77bc58973e628b69478455edae6fe1bf975b31acbe"
     },
     {
       "key": "dxcodes.shorthand",
       "remote_path": "src/dxcodes/shorthand.py",
       "local_filename": "src/dxcodes/shorthand.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "988527e87a1897bae5e6e8d84cf5faa95b2c96b93096febeb0d5dca621b38ffa"
     },
     {
       "key": "dxcodes.side",
       "remote_path": "src/dxcodes/side.py",
       "local_filename": "src/dxcodes/side.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "71b8ac09bdc1a492e33f58a47cb506224f26162f0b2908a72c850b587a04ea04"
     },
     {
       "key": "dxcodes.sites",
       "remote_path": "src/dxcodes/sites.py",
       "local_filename": "src/dxcodes/sites.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1656c6a4a1f0a50c1b5737bf7e8e65cf362ea70ef3a7ed8ab3996406baf5184e"
     },
     {
       "key": "dxcodes.specialty",
       "remote_path": "src/dxcodes/specialty.py",
       "local_filename": "src/dxcodes/specialty.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b9283751e982059822413660b40943cc793537ef105c5ee2e3af52b8b37a1567"
     },
     {
       "key": "dxcodes.stated",
       "remote_path": "src/dxcodes/stated.py",
       "local_filename": "src/dxcodes/stated.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "08720db3601ce579aef06e1ca0444c52622c876be0841211b4809d38afa64912"
     },
     {
       "key": "dxcodes.sure",
       "remote_path": "src/dxcodes/sure.py",
       "local_filename": "src/dxcodes/sure.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "051807e998ca3a6147a03c3b609157010b2cbefb73fd9b1e17e1053c657c8fbd"
     },
     {
       "key": "dxcodes.surgical",
       "remote_path": "src/dxcodes/surgical.py",
       "local_filename": "src/dxcodes/surgical.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fc5b1c4a3991448cadcc50920f1e809ab7491fcd5d9b49a032a1d0fecf142951"
     },
     {
       "key": "dxcodes.tables",
       "remote_path": "src/dxcodes/tables.py",
       "local_filename": "src/dxcodes/tables.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "29071f8f9d841022e990fa92a8c198eac4ce18fc587f1acbfd6e38133e76d912"
     },
     {
       "key": "dxcodes.teeth",
       "remote_path": "src/dxcodes/teeth.py",
       "local_filename": "src/dxcodes/teeth.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "58374133f3202901fb05c685e60a76eb354af161d0549a33bab889bc55a918c2"
     },
     {
       "key": "dxcodes.tumours",
       "remote_path": "src/dxcodes/tumours.py",
       "local_filename": "src/dxcodes/tumours.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0dc6101e76d591accdecb11e9084da13dc3d4c4d383e7e2f97ec80c433683a9b"
     },
     {
       "key": "dxcodes.usage",
       "remote_path": "src/dxcodes/usage.py",
       "local_filename": "src/dxcodes/usage.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8fe5dcabc3a366eaa05396f944cb28bac5641fdbce78f3a59c2eb3ea1a4b3727"
     },
     {
       "key": "dxcodes.visits",
       "remote_path": "src/dxcodes/visits.py",
       "local_filename": "src/dxcodes/visits.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "df577a9d88d353c96a62e76b402dd850f56fa4d5edb12e8d0bff87b9087c54e8"
     },
     {
       "key": "dxcodes.whole_note",
       "remote_path": "src/dxcodes/whole_note.py",
       "local_filename": "src/dxcodes/whole_note.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e5b35581eed74cbe29d014339bc1847b9d33ef20ae6e674fba3bf8e161ec2a49"
     },
     {
       "key": "dxcodes.window",
       "remote_path": "src/dxcodes/window.py",
       "local_filename": "src/dxcodes/window.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "61b2c7f6d82e801e3ceb571392381df5f156492ad9e78b66a36ba4e35c2a7f3a"
     },
     {
       "key": "dxcodes.wordings",
       "remote_path": "src/dxcodes/wordings.py",
       "local_filename": "src/dxcodes/wordings.py",
-      "version": "2026.12.31.6",
-      "sha256": "cf6414c5b47b78156f3c105b33fed38f3c7c11cb849f99442290d4e9a57af301"
+      "version": "2026.12.31.7",
+      "sha256": "55d6dd077891181261faf0f98278fc6a20e9e357d33478cac7ed8edc223a6758"
     },
     {
       "key": "dxcodes.words",
       "remote_path": "src/dxcodes/words.py",
       "local_filename": "src/dxcodes/words.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8239460f91b25dceed91e342339ed4a5e3fb073f1cbc609fecc2712c1c6b9b32"
     },
     {
       "key": "main",
       "remote_path": "src/main.py",
       "local_filename": "src/main.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "fc0ef37446796084d1cb237ce349b42acdc4c5963e96e3ff4ef16ae3917ae7b8"
     },
     {
       "key": "main_window.__init__",
       "remote_path": "src/main_window/__init__.py",
       "local_filename": "src/main_window/__init__.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "6aa959523a72bda159ec53215988fbf4dd066b91cdf284da56e21e1984026c21"
     },
     {
       "key": "main_window.alert_settings",
       "remote_path": "src/main_window/alert_settings.py",
       "local_filename": "src/main_window/alert_settings.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "17c9b14090d640bdc48f0095486254b2aa3ac70cefcde477425058c0aff6e930"
     },
     {
       "key": "main_window.ask_doctor",
       "remote_path": "src/main_window/ask_doctor.py",
       "local_filename": "src/main_window/ask_doctor.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "25fd1b992dd0e97155a73161b23e577c99eab391a9ea7c2c0c652e0162338a72"
     },
     {
       "key": "main_window.booking_dialog",
       "remote_path": "src/main_window/booking_dialog.py",
       "local_filename": "src/main_window/booking_dialog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b9245d523d8a8786c7a75febac479a877dc059e7cc7a15cec6207da3a045f097"
     },
     {
       "key": "main_window.calendar_grid",
       "remote_path": "src/main_window/calendar_grid.py",
       "local_filename": "src/main_window/calendar_grid.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "25ed5af85a4d2b397d1cfe8c7e66cb6fc5cc673ed2ee0f4ebe6697ebfd88c1ee"
     },
     {
       "key": "main_window.calendar_view",
       "remote_path": "src/main_window/calendar_view.py",
       "local_filename": "src/main_window/calendar_view.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c5c5c05855bb19d8282178e268efffce8430e39a99724e98c901832b74832e7f"
     },
     {
       "key": "main_window.clinic_tab",
       "remote_path": "src/main_window/clinic_tab.py",
       "local_filename": "src/main_window/clinic_tab.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "cde2f75539d51d829aa2c46fa6c32f268d6d4578bac44b1846029b37f4bbaa74"
     },
     {
       "key": "main_window.clinic_table",
       "remote_path": "src/main_window/clinic_table.py",
       "local_filename": "src/main_window/clinic_table.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0c1710aa6fd1fc447f30811adc1111adec55f89e698ede632f6ff6c384c76e89"
     },
     {
       "key": "main_window.clinic_widget",
       "remote_path": "src/main_window/clinic_widget.py",
       "local_filename": "src/main_window/clinic_widget.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "5a82b1c3c032b9f3a735ae831b384bf9acd25452dd012417c47f4c5f477db319"
     },
     {
       "key": "main_window.diagnosis_cells",
       "remote_path": "src/main_window/diagnosis_cells.py",
       "local_filename": "src/main_window/diagnosis_cells.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "03bb0c86824b203b8af3186525a7cbefc77c61b6c494853b91f3617c9f057ecd"
     },
     {
       "key": "main_window.diagnosis_fill",
       "remote_path": "src/main_window/diagnosis_fill.py",
       "local_filename": "src/main_window/diagnosis_fill.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "b6c57490fdcc50ffe3659ae759793998537b51544698edfae62bf4a2e6483e96"
     },
     {
       "key": "main_window.diagnosis_finer",
       "remote_path": "src/main_window/diagnosis_finer.py",
       "local_filename": "src/main_window/diagnosis_finer.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c029419ccb0898032f05f50b309870330521aa74d99ae5525a63ee964fb9b238"
     },
     {
       "key": "main_window.diagnosis_kept",
       "remote_path": "src/main_window/diagnosis_kept.py",
       "local_filename": "src/main_window/diagnosis_kept.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c7f92024038f42111faa538521268d219d59012339c0a5c6640976e35bbec4d8"
     },
     {
       "key": "main_window.diagnosis_search",
       "remote_path": "src/main_window/diagnosis_search.py",
       "local_filename": "src/main_window/diagnosis_search.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a5be62feda7f54db2db1660ca2e384963ff6c89fa7506415620d1a8063ac0e76"
     },
     {
       "key": "main_window.doctor_finder",
       "remote_path": "src/main_window/doctor_finder.py",
       "local_filename": "src/main_window/doctor_finder.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "78a85efd0cd10cf1fd03f815db9e83d0403eee0eb86cb219b7548102b5344cf8"
     },
     {
       "key": "main_window.doctor_panel",
       "remote_path": "src/main_window/doctor_panel.py",
       "local_filename": "src/main_window/doctor_panel.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4f93619d0cc462bc079e0570c7ec435cb04532e2f82b1fc648bb3d88884791fd"
     },
     {
       "key": "main_window.floor_chart",
       "remote_path": "src/main_window/floor_chart.py",
       "local_filename": "src/main_window/floor_chart.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c06a08492d39f7137dd0be3d1c9b46300be835acdd18308f8e9513b9458a094c"
     },
     {
       "key": "main_window.hotkey_status",
       "remote_path": "src/main_window/hotkey_status.py",
       "local_filename": "src/main_window/hotkey_status.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e561b07ec3916d49f30b1c3a1f83278b669f8d0bd71586d2f9530a4745704e06"
     },
     {
       "key": "main_window.last_counts",
       "remote_path": "src/main_window/last_counts.py",
       "local_filename": "src/main_window/last_counts.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "53e9e2b06883ca7e799e46785f0b26d9e16d592607ebd108649d10d32f965d22"
     },
     {
       "key": "main_window.not_done",
       "remote_path": "src/main_window/not_done.py",
       "local_filename": "src/main_window/not_done.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "96368a0f8548773ccb5ed6353fb15b7626adcc5eddf2bd571243fc3fdbc19920"
     },
     {
       "key": "main_window.notices",
       "remote_path": "src/main_window/notices.py",
       "local_filename": "src/main_window/notices.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7c81cfd8edc78d000b6baaef04f63f71719d1e6479d83b00b4d6076061c0c5e7"
     },
     {
       "key": "main_window.order_menu",
       "remote_path": "src/main_window/order_menu.py",
       "local_filename": "src/main_window/order_menu.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3cf7a4f4c3deba0fb81cac6b8f9897ea54a194fa8e51fe4c4626d17171d9baac"
     },
     {
       "key": "main_window.page_art",
       "remote_path": "src/main_window/page_art.py",
       "local_filename": "src/main_window/page_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "47a72262793ef815fb1d6b73f0b55842705dbd708f480a7994c93a0e9ba4ab45"
     },
     {
       "key": "main_window.page_dialog",
       "remote_path": "src/main_window/page_dialog.py",
       "local_filename": "src/main_window/page_dialog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3cd2b7f46103291d41953755233ab664e3f9931fd57b77ca14f2f95c5fec1f6e"
     },
     {
       "key": "main_window.place_finder",
       "remote_path": "src/main_window/place_finder.py",
       "local_filename": "src/main_window/place_finder.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "315b3a98e7d3d95fa0f26c5173fca8a68bcaa19cf39e23ed840100bf36f5e138"
     },
     {
       "key": "main_window.records_dialog",
       "remote_path": "src/main_window/records_dialog.py",
       "local_filename": "src/main_window/records_dialog.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a2bb0841232f1bd8bc9cb8cdf3ca51f2736b4d84e3796c06ac4aa72f301bc5d0"
     },
     {
       "key": "main_window.settings_page",
       "remote_path": "src/main_window/settings_page.py",
       "local_filename": "src/main_window/settings_page.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "282a4392c59c575f1c49f353811403e4872f83590fdc6fa1546f316262665955"
     },
     {
       "key": "main_window.settings_tab",
       "remote_path": "src/main_window/settings_tab.py",
       "local_filename": "src/main_window/settings_tab.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "97bd8a24729bdb83560973b73cdf35613e6063ca64559124096552cb79e52802"
     },
     {
       "key": "main_window.shell",
       "remote_path": "src/main_window/shell.py",
       "local_filename": "src/main_window/shell.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8e8332468588e1a0cc45c858e1253ddd9a43c4b24835d61d1edf80893d3ee5be"
     },
     {
       "key": "main_window.shuttle_art",
       "remote_path": "src/main_window/shuttle_art.py",
       "local_filename": "src/main_window/shuttle_art.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a9a0f952204dfd0dc35b500f45c0199e4214df8c81fbbbb2490e9da35bc03fed"
     },
     {
       "key": "main_window.shuttle_map",
       "remote_path": "src/main_window/shuttle_map.py",
       "local_filename": "src/main_window/shuttle_map.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "40c2c8ea61432b6e06c3514dc531cc69d5bce25b373b6432d87485cdd0123b8d"
     },
     {
       "key": "main_window.shuttle_page",
       "remote_path": "src/main_window/shuttle_page.py",
       "local_filename": "src/main_window/shuttle_page.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a2b66829091e5998543142776710729fa8ab2407072f1f4f852122d3784b44bc"
     },
     {
       "key": "main_window.sidebar",
       "remote_path": "src/main_window/sidebar.py",
       "local_filename": "src/main_window/sidebar.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ffc1f22a70094ab0b89e9483d5acf61eec9219acf4956ff9ebf21a641e6abba2"
     },
     {
       "key": "main_window.today_sessions",
       "remote_path": "src/main_window/today_sessions.py",
       "local_filename": "src/main_window/today_sessions.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "70aef460608372a721e1014f7812ab35af5263df364131936dd0ad4085472c13"
     },
     {
       "key": "main_window.tool_row",
       "remote_path": "src/main_window/tool_row.py",
       "local_filename": "src/main_window/tool_row.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0c8184841b0782d19fdc832a8b5f63172f5cbeca75c486dd8ea583dae0ec3a86"
     },
     {
       "key": "main_window.unfinished",
       "remote_path": "src/main_window/unfinished.py",
       "local_filename": "src/main_window/unfinished.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "67298872e47eaaad8ac6bf20bed63c212e48e180a79610da39fd120aee2df58a"
     },
     {
       "key": "main_window.week_choice",
       "remote_path": "src/main_window/week_choice.py",
       "local_filename": "src/main_window/week_choice.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ce899e4cf29b74b9a7ba000fead8af3b332aba10c1308d87c95a6933511d7426"
     },
     {
       "key": "main_window.whats_new",
       "remote_path": "src/main_window/whats_new.py",
       "local_filename": "src/main_window/whats_new.py",
-      "version": "2026.12.31.6",
-      "sha256": "c5dfe872dbcb8a1ae4de4524113083c107276c20aec06986b61be3a97e27a2fd"
+      "version": "2026.12.31.7",
+      "sha256": "2a06055b611c31db9e42051a68c4583ee3aeeb6895877402a9484337aecb07fd"
     },
     {
       "key": "main_window.window_memory",
       "remote_path": "src/main_window/window_memory.py",
       "local_filename": "src/main_window/window_memory.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8630b17c236c25aa0c8b75e18dfa4687abc2c6c4947f18b1368e1cc830d828ca"
     },
     {
       "key": "scheduler",
       "remote_path": "src/scheduler.py",
       "local_filename": "src/scheduler.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e8e3372fd1f84111ab003db735ce1445503644796707b48da73b83f11aeb97f8"
     },
     {
       "key": "watchdog_runner",
       "remote_path": "src/watchdog_runner.py",
       "local_filename": "src/watchdog_runner.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "de683fc0f461fe378232f3656a27558897a32d0048ce8c6ee4fae1b2f5ccd696"
     },
     {
       "key": "version_pointer_py",
       "remote_path": "version_pointer.py",
       "local_filename": "version_pointer.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ff8dded4b99aee6cfdbaf73db4495b93481d577faa4fcbb60f6de8a6fa7d1c29"
     },
     {
       "key": "中國醫皮膚科主程式_pyw",
       "remote_path": "中國醫皮膚科主程式.pyw",
       "local_filename": "中國醫皮膚科主程式.pyw",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "afce27be1e5a8875f59f545df298935dc6edf9ccdf1e776299e07faa0a363fc9"
     },
     {
       "key": "中國醫皮膚科打卡程式_pyw",
       "remote_path": "中國醫皮膚科打卡程式.pyw",
       "local_filename": "中國醫皮膚科打卡程式.pyw",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c8f7e597a5239f1a79753dcd326caf6d89343f08043a53544e8687b1770fdc2e"
     },
     {
       "key": "中國醫皮膚科排班程式_pyw",
       "remote_path": "中國醫皮膚科排班程式.pyw",
       "local_filename": "中國醫皮膚科排班程式.pyw",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0d282ce29cdae2a186643c5d6d9b94342a69def5b5f36634acab1831c434fbc5"
     },
     {
       "key": "中國醫皮膚科會診查詢程式_pyw",
       "remote_path": "中國醫皮膚科會診查詢程式.pyw",
       "local_filename": "中國醫皮膚科會診查詢程式.pyw",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d82936bb1cc32a2fb5715f0b689751e39325fd4a0dafb0c2cbcd52a77470b7ee"
     },
     {
       "key": "中國醫皮膚科守護程式_pyw",
       "remote_path": "中國醫皮膚科守護程式.pyw",
       "local_filename": "中國醫皮膚科守護程式.pyw",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "c5d1ff203465f8f9debab348aa512917a5b85a6e251a4b5d0cc7b29967eba2bf"
     },
     {
       "key": "安裝開機自動啟動_cmd",
       "remote_path": "安裝開機自動啟動.cmd",
       "local_filename": "安裝開機自動啟動.cmd",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "dda5dbc8893edc8485887793602d9179bb4f55beb4700746ca7cdf2fbf590078"
     },
     {
       "key": "維護工具_安裝開機自動啟動_ps1",
       "remote_path": "維護工具/安裝開機自動啟動.ps1",
       "local_filename": "維護工具/安裝開機自動啟動.ps1",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "08b55876b0d74991d02bd022b8e78bfe668b05f3dc3991bd5854b1682f946622"
     },
     {
       "key": "移除開機自動啟動_cmd",
       "remote_path": "移除開機自動啟動.cmd",
       "local_filename": "移除開機自動啟動.cmd",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4fc56c6360491f6c2febb3436e43b19740e86b71f28cb89a7378c9c26382221b"
     },
     {
       "key": "維護工具_移除開機自動啟動_ps1",
       "remote_path": "維護工具/移除開機自動啟動.ps1",
       "local_filename": "維護工具/移除開機自動啟動.ps1",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "0768b049d837fd5ef2cf6e353c8af861f62024f73c7570be20b8c17f7224f973"
     },
     {
       "key": "維護工具_清除所有皮膚科排程_cmd",
       "remote_path": "維護工具/清除所有皮膚科排程.cmd",
       "local_filename": "維護工具/清除所有皮膚科排程.cmd",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "50816968d5a1da3b2a7456b68ba7073c1fe1702e689f896e9856331850bbb33e"
     },
     {
       "key": "維護工具_清除所有皮膚科排程_ps1",
       "remote_path": "維護工具/清除所有皮膚科排程.ps1",
       "local_filename": "維護工具/清除所有皮膚科排程.ps1",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "7a32602a8a93a090d37d246f6de57a9451e48a52009a9c1d0d1b47904ee06ef0"
     },
     {
       "key": "維護工具_診斷打卡重複執行_cmd",
       "remote_path": "維護工具/診斷打卡重複執行.cmd",
       "local_filename": "維護工具/診斷打卡重複執行.cmd",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8604232e9d269bf89469240bff045c7556bd9a1d19be5eeb1bf8be092694fb64"
     },
     {
       "key": "維護工具_診斷打卡重複執行_ps1",
       "remote_path": "維護工具/診斷打卡重複執行.ps1",
       "local_filename": "維護工具/診斷打卡重複執行.ps1",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "4c2d9e23f6235b854b6bdb478ec6df8b0d7837ac65aae744130b173e35b1f7d4"
     },
     {
       "key": "維護工具_清理重複打卡程式_cmd",
       "remote_path": "維護工具/清理重複打卡程式.cmd",
       "local_filename": "維護工具/清理重複打卡程式.cmd",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "95ab9766b2bd01c911e666a0114f40839cfbd2065c314cae9836ca5ee5d112ab"
     },
     {
       "key": "維護工具_清理重複打卡程式_ps1",
       "remote_path": "維護工具/清理重複打卡程式.ps1",
       "local_filename": "維護工具/清理重複打卡程式.ps1",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "d287270ef1c113e09ce073b18655aa7b8d1242ba244ac713b649841597c4e8ff"
     },
     {
       "key": "安裝Python_bat",
       "remote_path": "安裝Python.bat",
       "local_filename": "安裝Python.bat",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "8ce7c80e68ef59fee78e971953544af9762cc2de78ba14a10ec814e46157eb4e"
     },
     {
       "key": "第一次執行先點我_bat",
       "remote_path": "第一次執行先點我.bat",
       "local_filename": "第一次執行先點我.bat",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "e5bac14dbe67d4c36a501165239f5d748f747133347e2a5ff60fcc553a32fc3a"
     },
     {
       "key": "scripts_verify_dependencies_py",
       "remote_path": "scripts/verify_dependencies.py",
       "local_filename": "scripts/verify_dependencies.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "01f47e23145ba183d95894e2b970abaf5f62471b263b81e6b3cfa162b5c08a59"
     },
     {
       "key": "scripts_setup_windows_ps1",
       "remote_path": "scripts/setup_windows.ps1",
       "local_filename": "scripts/setup_windows.ps1",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "1dfd9a0b2de153be568dbdfe80bb2eeb4eba16e5339bb9359d24a6fa805ddeb6"
     },
     {
       "key": "scripts_locked_pip_py",
       "remote_path": "scripts/locked_pip.py",
       "local_filename": "scripts/locked_pip.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "634a9ae391daf6b06a93d47a63d70b17207fd3e69fbd3981595517a86e048487"
     },
     {
       "key": "維護工具_HIS熱鍵ID修正工具_py",
       "remote_path": "維護工具/HIS熱鍵ID修正工具.py",
       "local_filename": "維護工具/HIS熱鍵ID修正工具.py",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "25e48fa6c36996b97679f748cfb9b010fdd4898b2b5bbaf4b15b4ea6391e4cd2"
     },
     {
       "key": "維護工具_HIS熱鍵ID修正工具_使用說明_txt",
       "remote_path": "維護工具/HIS熱鍵ID修正工具_使用說明.txt",
       "local_filename": "維護工具/HIS熱鍵ID修正工具_使用說明.txt",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "a7acf7cae3c3f549b17a8f151d06fd40bf8490572bfa75c2c628025ca4f6ca74"
     },
     {
       "key": "修正HIS熱鍵ID_cmd",
       "remote_path": "修正HIS熱鍵ID.cmd",
       "local_filename": "修正HIS熱鍵ID.cmd",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "818aa71441594af8ec810b486357c9fa9611d21ae8e80b7dfa41018652bb15e2"
     },
     {
       "key": "維護工具_pull_update_bat",
       "remote_path": "維護工具/pull_update.bat",
       "local_filename": "維護工具/pull_update.bat",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "ecee833ed2ac93f8361c250626072abbb747c22aed1d3c539df3762b9039428f"
     },
     {
       "key": "requirements_txt",
       "remote_path": "requirements.txt",
       "local_filename": "requirements.txt",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "757ea9a6e6934948d7dda7bf2b830455fffeb3ced1b7c1c74d65d68f366b90f9"
     },
     {
       "key": "requirements-lazy_txt",
       "remote_path": "requirements-lazy.txt",
       "local_filename": "requirements-lazy.txt",
-      "version": "2026.12.31.6",
+      "version": "2026.12.31.7",
       "sha256": "3a6a20b3f5e9139fd670c96f09056769ed2ead448a70aab43dd735332afa8a80"
     }
   ]

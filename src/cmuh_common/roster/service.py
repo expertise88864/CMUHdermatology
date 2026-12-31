@@ -1815,6 +1815,8 @@ class RosterService:
         out.extend(self.validate_course_seat_band(ym, inp=inp,
                                                   day_slots=day_slots))
         closures = self.clinic_closures(ym)
+        from .overlooked import overlooked
+        out.extend(overlooked(inp, day_slots, closures))
         for iso in sorted(day_slots):
             try:
                 d = date.fromisoformat(iso)
@@ -5690,6 +5692,7 @@ class RosterService:
         pair_ids = {m.id for m in pair}
         month = self.storage.load_month(ym)
         duty = month.get("r_duty") or {}
+        chosen = self._biopsy_overrides(month)
         for iso, cell in sorted((month.get("saturday_biopsy") or {}).items()):
             dp = (duty.get(iso) or {}).get("person")
             bp = (cell or {}).get("person")
@@ -5697,8 +5700,9 @@ class RosterService:
                 dd = date.fromisoformat(iso)
             except (ValueError, TypeError):
                 continue
-            # 值班連動不符(值班者未請假才要求連動 —— 請假優先於連動)
-            if (dp in pair_ids and bp != dp
+            # 值班連動不符(值班者未請假才要求連動 —— 請假優先於連動)。
+            # 使用者自己指定的人(或指定不切片)優先於連動，重新排班也不會改，不提醒。
+            if (dp in pair_ids and bp != dp and chosen.get(dd) != (bp or "")
                     and dd not in (ctx.leaves.get(dp) or set())):
                 out.append(Precheck(
                     "warn", "saturday_biopsy",

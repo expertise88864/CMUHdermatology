@@ -116,6 +116,8 @@ class SolveResult:
     #: 認它)—— 拿它當「來源不明」用,新月份就永遠套用不了。None=物件沒被
     #: 求解器蓋過章,一律拒絕(與 input_fingerprint 的空字串同規)。
     month_revision: "str | None" = None
+    #: 照現在的規則已經證明沒有更好的排法；False＝時間到了先停；None＝沒有求解過。
+    proven: Optional[bool] = None
 
 
 def _lazy_cp_model():
@@ -181,6 +183,9 @@ def _build_and_solve(ctx: SolveContext, scope: str, relaxed=frozenset()):
         refined = (refine_vs(model, solver, cp_model, status, objective, x, ctx)
                    if scope == "vs" else
                    _refine_weekend_share(model, solver, cp_model, objective, x, ctx))
+        # 主目標之後逐層挑，任何一層沒算完就停在那裡：最後一次也證明了才算「不可能更好」。
+        if solver.response_proto.status != cp_model.OPTIMAL:
+            name = "FEASIBLE"
         out = {}
         for d in ctx.days:
             for m in ctx.members:
@@ -353,6 +358,7 @@ def solve_duty(ctx: SolveContext, allow_disable_color: bool = False, *,
         def attempt(relaxed: frozenset):
             tried.add(relaxed)
             name, got = _build_and_solve(ctx, scope, relaxed)
+            res.proven = name == "OPTIMAL"
             logging.info("[roster.solve] %s %04d-%02d %s → %s",
                          scope, ctx.year, ctx.month, relax_label(relaxed), name)
             if got is None:

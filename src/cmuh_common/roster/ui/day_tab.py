@@ -29,6 +29,7 @@ from cmuh_common.roster.day_explanation import format_day_explanation
 from cmuh_common.roster.day_diagnostics import format_day_feasibility
 from cmuh_common.roster.model import ClerkBatch, batches_covering, month_dates
 from cmuh_common.roster.notes import Note
+from cmuh_common.roster.overlooked import how_sure
 from cmuh_common.roster.solve_control import DaySolveControl, DaySolveStopped
 from cmuh_common.roster.training_params import TrainingParamsError
 from cmuh_common.roster.solve_day import (
@@ -806,6 +807,7 @@ class DayScheduleTab(ttk.Frame):
             self._board.mark(self._alarms)
             self._show_view("cal")   # [2026-07-23 使用者] 套用後直接顯示月曆總覽
         said, tables = day_tables(analysis["explanation"], analysis["moves"], self._to_look_at(warnings))
+        said += how_sure([*log, *warnings])
         if analysis["moves"] and res.held is None:
             said += "想少動一點，可以改按「重排」裡的「盡量不動別人」。"
         ResultWindow(self, f"{int(self.app.ym[5:])} 月學員排班排好了，還沒有套用", said, tables, report, apply).grab_set()

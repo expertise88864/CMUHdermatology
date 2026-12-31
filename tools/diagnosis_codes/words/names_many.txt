@@ -1235,3 +1235,9 @@ O36.4XX0 P95: 死產
 Z78.0: postmenopausal status
 G43.A0 R11.15: 週期性嘔吐症候群
 R47.1 F80.0: 構音障礙
+E11.01 E11.11 E11.641: 糖尿病昏迷
+E11.01 E11.11 E11.641: diabetic coma
+E10.11 E10.641: 第一型糖尿病昏迷
+T14.8XXA: cat bite
+G47.411: cataplexy
+G47.411: 猝倒

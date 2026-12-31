@@ -154,8 +154,11 @@ def terms(body: str, index: str, tabular: str) -> str:
         telling = {word for word in known if sum(word in one for one in sideless) < 3}         # 好幾個代碼都有的字分不出是哪一個
 
         def rank(one: str) -> tuple[object, ...]:
-            own = said(english[one])
-            return (one[7:] > "A", len((own & _SIDES) - known), len(re.findall(r"\bwith\b|(?<!without )ruptured?|in relapse|in remission", english[one])),
+            own, full = said(english[one]), english[one].lower()
+            blamed = bool(re.search("assault|self-harm|undetermined", full)) and not known & said("assault self harm undetermined suicide")
+            opposite = bool(re.search(rf"\bwithout {re.escape(name.lower())}\b", full))
+            # 中毒、螫咬沒說是誰造成的，官方規則算意外，不能猜成被人下毒；「cataplexy」不能是「沒有 cataplexy」
+            return (one[7:] > "A", blamed, opposite, len((own & _SIDES) - known), len(re.findall(r"\bwith\b|(?<!without )ruptured?|in relapse|in remission", english[one])),
                     -len(own & telling), -len(re.findall("nspecified", english[one])), -len(own & known), len(english[one]), one)
 
         return min(plain, key=rank, default="")
