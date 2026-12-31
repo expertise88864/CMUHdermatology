@@ -42,16 +42,30 @@ def _read(reader: Reader, text: str) -> tuple[list[str], list[str]]:
     ("psoriasis arthritis", "L40.50"), ("psoriasis arthropathy", "L40.50"),
     ("偏頭痛重積狀態", "G43.901"), ("偏頭痛持續狀態", "G43.901"), ("migraine with status migrainosus", "G43.901"),
     ("chronic migraine with status migrainosus", "G43.701"), ("intractable migraine with status migrainosus", "G43.911"),
-    ("DM with hypoglycemic coma", "E11.641"), ("narcolepsy with cataplexy", "G47.411"), ("猝睡症併猝倒", "G47.411"),
+    ("DM with hypoglycemic coma", "E11.641"), ("T1DM with hypoglycemic coma", "E10.641"), ("第一型糖尿病併低血糖昏迷", "E10.641"),
+    ("narcolepsy with cataplexy", "G47.411"), ("猝睡症併猝倒", "G47.411"),
     ("足廯", "B35.3"), ("乾廯", "L40.9"), ("荨麻疹", "L50.9"),
 ])
 def test_the_right_code_is_ticked(reader: Reader, text: str, code: str) -> None:
     assert _read(reader, text)[0] == [code]
 
 
+@pytest.mark.parametrize("text, code", [
+    ("頑固性偏頭痛重積狀態", "G43.911"), ("慢性偏頭痛持續狀態", "G43.701"), ("偏頭痛重積狀態，有預兆", "G43.101"),
+    ("chronic migraine with status migrainosus, intractable", "G43.711"), ("migraine with aura, intractable", "G43.119"), ("慢性偏頭痛", "G43.709"),
+])
+def test_a_migraine_that_goes_on_stays_so(reader: Reader, text: str, code: str) -> None:
+    """神經內科會依旁邊的字換成更細的代碼；病名自己寫的「重積」「頑固」不能弄丟。"""
+    found = reader.sort_out("", "", f"Dx: {text}", today=date(2026, 12, 28), ticked=("通用", "神經")).found
+    assert [one.code for one in found] == [code]
+
+
 @pytest.mark.parametrize("text, codes", [
     ("糖尿病昏迷", {"E11.01", "E11.11", "E11.641"}), ("diabetic coma", {"E11.01", "E11.11", "E11.641"}),
     ("糖尿病合併昏迷", {"E11.01", "E11.11", "E11.641"}), ("第一型糖尿病昏迷", {"E10.11", "E10.641"}),
+    ("第一型糖尿病合併昏迷", {"E10.11", "E10.641"}), ("Type 1 DM with coma", {"E10.11", "E10.641"}), ("T1DM with coma", {"E10.11", "E10.641"}),
+    ("type 1 diabetic coma", {"E10.11", "E10.641"}), ("T2DM with coma", {"E11.01", "E11.11", "E11.641"}), ("病患第二型糖尿病合併昏迷", {"E11.01", "E11.11", "E11.641"}),
+
     ("cataplexy", {"G47.411"}), ("蜂螫傷", {"T63.441A", "T63.451A", "T63.461A"}), ("貓咬傷", {"T14.8XXA"}),
 ])
 def test_what_is_not_certain_is_only_listed(reader: Reader, text: str, codes: set[str]) -> None:

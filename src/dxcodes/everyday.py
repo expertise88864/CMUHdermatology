@@ -112,8 +112,10 @@ _ROWS = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"(?<=[Bb]ladder cancer) [(（](?:N?MIBC)[,，]\s*", " (", 0),
     (r"(?:(?:高燒|發燒|血便|黑便|吐血|咳血|呼吸困難|很喘|嘔吐|劇痛|腹痛|頭痛|胸痛|惡化|加劇|不適|紅腫|流膿|出血)[、/]?){1,4}回診(?!追蹤)", "", 0),                   # 什麼時候要提早回來
     # 沒說是哪一種昏迷：三種代碼不一樣，要問；不能當成沒有併發症的糖尿病
-    (r"\b(?:DM|diabetes(?: mellitus)?)\s*(?:with|w/|and|c)\s*coma\b|(?:DM|糖尿病)(?:合併|併|伴有?)昏迷", "diabetic coma", 2),
-    (r"\b(?:DM|diabetes(?: mellitus)?|diabetic)\s*(?:with|w/|and|,)?\s*hypogly?ca?emic coma\b|(?:DM|糖尿病)(?:合併|併|伴有?)?低血糖(?:性)?昏迷", "diabetic hypoglycemic coma", 2),
+    (r"(?:\btype\s?(?:1|I)|\bT1|第\s?[一1]\s?型)\s?(?:DM|diabet(?:es(?: mellitus)?|ic)|糖尿病)\s*(?:with|w/|and|c|合併|併|伴有?)?\s*(?:coma\b|昏迷)", "第一型糖尿病昏迷", 2),
+    (r"(?:\btype\s?(?:1|I)|\bT1|第\s?[一1]\s?型)\s?(?:DM|diabet(?:es(?: mellitus)?|ic)|糖尿病)\s*(?:with|w/|and|c|合併|併|伴有?)?\s*(?:hypogly?ca?emic coma\b|低血糖性?昏迷)", "第一型diabetic hypoglycemic coma", 2),
+    (r"(?:(?:\btype\s?(?:2|II)|\bT2|第\s?[二2]\s?型)\s?|\b(?=[A-Za-z])|(?=糖))(?:DM|diabet(?:es(?: mellitus)?|ic)|糖尿病)\s*(?:with|w/|and|c|合併|併|伴有?)\s*(?:coma\b|昏迷)", "diabetic coma", 2),
+    (r"(?:(?:\btype\s?(?:2|II)|\bT2|第\s?[二2]\s?型)\s?|\b(?=[A-Za-z])|(?=糖))(?:DM|diabet(?:es(?: mellitus)?|ic)|糖尿病)\s*(?:with|w/|and|,|合併|併|伴有?)?\s*(?:hypogly?ca?emic coma\b|低血糖性?昏迷)", "diabetic hypoglycemic coma", 2),
     # 細菌：先換成縮寫，再看是不是帶菌
     (r"\b(?:methicillin|oxacillin)[- ]resistant\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MRSA[)）])?", "MRSA", 2), (r"\b(?:methicillin|oxacillin)[- ](?:susceptible|sensitive)\s+(?:S\.?|Staph\w*\.?)\s*aureus(?:\s*[(（]MSSA[)）])?", "MSSA", 2),
     (r"\bMRSA(?:\s*\(\+\))?\s*(?:nasal\s+|nose\s+|skin\s+)*(?:carriers?|carriage|coloni[sz]\w*|decoloni[sz]\w*|帶[原菌]者?|移生)(?:\s+state)?|\b(?:coloni[sz](?:ed|ation) (?:with|by|of)|carriers? of|carriage of) MRSA\b", "MRSA carrier", 0),

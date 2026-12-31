@@ -112,12 +112,14 @@ def _epilepsy(code: str, said: Said) -> Iterable[str]:
 
 def _migraine(code: str, said: Said) -> Iterable[str]:
     kind = code[4]
+    status = "status" in said or code[-1:] == "1"           # 病名自己就寫了重積、頑固的，不能弄丟
+    stubborn = "stubborn" in said or code[5:6] == ("3" if kind == "8" else "1")
     if kind not in "01479" and code[:6] not in ("G43.82", "G43.83"):
         return ()
     kind = "4" if "weak" in said else "1" if "aura" in said else "7" if "long" in said else "0" if "bare" in said else kind
     if "monthly" in said or code[:6] in ("G43.82", "G43.83"):
-        return (f"G43.8{3 if 'stubborn' in said else 2}{1 if 'status' in said else 9}",)
-    return (f"G43.{kind}{int('stubborn' in said)}{1 if 'status' in said else 9}",)
+        return (f"G43.8{3 if stubborn else 2}{1 if status else 9}",)
+    return (f"G43.{kind}{int(stubborn)}{1 if status else 9}",)
 
 
 def _headache(code: str, said: Said) -> Iterable[str]:
