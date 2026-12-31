@@ -131,6 +131,25 @@ def apply_newly_completed(tracker: dict, newly_completed, current_timestamp: flo
     return True
 
 
+def minutes_to_finish(opened: str, now: datetime, seen: int, waiting: int) -> float | None:
+    """現場這些人大約再幾分鐘看完；開診不到 5 分鐘或不知道幾點開診時回 None。
+
+    開診到現在的分鐘數除以看完的人，先當作另外看過六位、每位七分鐘（剛開診時才不會忽快忽慢），
+    再打 85 折：還在看的時候，開頭等醫師的時間也算進去了，會偏慢。和網站的門診動態用同一條。
+    2026-12-28～31 量了 55 科、約四百個診次：平均差 13 分鐘，原本用「這一診的平均 × 等待人數」差 23 分鐘；
+    依科別分開算沒有比較準，所以全院同一條。
+    """
+    if len(opened) != 4 or not opened.isdigit() or int(opened[:2]) > 23 or int(opened[2:]) > 59:
+        return None
+    start = now.replace(hour=int(opened[:2]), minute=int(opened[2:]), second=0, microsecond=0)
+    minutes = (now - start).total_seconds() / 60
+    if opened >= "1700" and now.hour < 6:    # 晚診看過了半夜
+        minutes += 1440
+    if minutes < 5:
+        return None
+    return 0.85 * min(15.0, max(1.0, (42 + minutes) / (6 + max(0, seen)))) * max(0, waiting)
+
+
 def int_set(value: Any) -> set[int]:
     out = set()
     for item in value or []:

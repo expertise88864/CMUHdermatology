@@ -49,6 +49,7 @@ from cmuh_common.clinic_state import (
     clinic_dynamic_state_key,
     clinic_dynamic_today_str,
     matching_state_keys,
+    minutes_to_finish,
     new_clinic_tracker,
     normalize_clinic_rooms,
     prune_states_for_today,
@@ -105,6 +106,7 @@ from main_window.tool_row import ToolRow
 _RE_CLINIC_DOCTOR        = re.compile(r"醫師[：:]\s*(\S+)")
 _RE_CLINIC_CLOSED        = re.compile(r"\(已關診\)|（已關診）")
 _RE_CLINIC_CLOSE_LINE    = re.compile(r"診間目前燈號\s*[：:]\s*\d+[^\n\r]*已關診")
+_RE_CLINIC_OPEN_TIME     = re.compile(r"應診時間[：:]\s*(\d{4})\s*~")
 _RE_CLINIC_END_TIME      = re.compile(r"應診時間[：:]\s*[\d]+\s*~\s*(\d{4})")
 _RE_CLINIC_LIGHT_NUM     = re.compile(r"診間目前燈號\s*[：:]\s*(\d+)")
 _RE_DIGITS_ONLY          = re.compile(r"\D")
@@ -217,6 +219,29 @@ def _is_called(light) -> bool:
 def _has_begun(light, completed: int, had_activity: bool, past_end: bool, old: bool = False) -> bool:
     """這一診開始看了沒有。`old`：這一輪連不上，拿到的是幾分鐘前的舊資料，不能當成現在還在看。只有人報到、還沒叫過號不算；第一位一叫進去，等待和看完都是 0 也算。過了結束時間就不必分了。"""
     return not old and (_is_called(light) or bool(had_activity) and (completed > 0 or past_end))
+
+
+def _time_left(data: dict, now: datetime, usual: str) -> str:
+    """現場這些人大約多久看完；剛開診還量不出來時，用這位醫師以前的平均（分鐘）。"""
+    waiting = _clinic_int_count(data.get("waiting"), 0)
+    if waiting <= 0:
+        return "0分"
+    minutes = None
+    if str(data.get("light", "")).isdigit() and data["light"] != "0" and not data.get("is_closed"):
+        try:                                 # 連不上時頂著的舊頁面：用那一頁的時間算
+            read_at = datetime.fromisoformat(data["saved_at"]) if data.get("saved_at") else now
+        except ValueError:
+            read_at = now
+        minutes = minutes_to_finish(str(data.get("open_time", "")), read_at,
+                                    _clinic_int_count(data.get("completed"), 0), waiting)
+    if minutes is None:
+        try:
+            minutes = float(usual) * waiting
+        except (TypeError, ValueError):
+            return "-"
+        if minutes <= 0:
+            return "-"
+    return f"{minutes / 60:.1f}時" if minutes > 120 else f"{minutes:.0f}分"
 
 
 def _saved_estimates(display):
@@ -755,6 +780,8 @@ class ClinicTabMixin:
                     raw_time = time_match.group(1)
                     close_time_str = f"{raw_time[:2]}:{raw_time[2:]}" if len(raw_time) == 4 else raw_time
 
+            opened = _RE_CLINIC_OPEN_TIME.search(page_text)
+
             light_num = "0"
             match_light = _RE_CLINIC_LIGHT_NUM.search(page_text)  # [O16]
             if match_light:
@@ -824,6 +851,7 @@ class ClinicTabMixin:
                 "is_closed": is_closed,
                 "is_stopped": is_stopped,
                 "close_time": close_time_str,
+                "open_time": opened.group(1) if opened else "",
                 "reg64_time_code": time_code,
             }
 
@@ -1026,7 +1054,6 @@ class ClinicTabMixin:
                 # 新鮮成功時間戳已在上方 packed_rows 預掃時設好(在排任何隱藏判斷之前,避免 race)。
                 data = self._refine_clinic_reg64_for_display(data, mode, now, tc_effective)
                 current_session_avg_str = "-"
-                estimated_remain_str = "-"
 
                 # [核心修正] 強制鎖定 tracker 狀態讀寫，解決 Race Condition
                 with self._tracker_lock:
@@ -1159,13 +1186,6 @@ class ClinicTabMixin:
                                 count = len(tracker['durations'])
                                 real_avg_min = (total_sec / count) / 60.0
                                 current_session_avg_str = f"{real_avg_min:.1f}"
-
-                            if real_avg_min > 0 and waiting_count_ui > 0:
-                                est_min = real_avg_min * waiting_count_ui
-                                if est_min > 120: estimated_remain_str = f"{est_min/60:.1f}時"
-                                else: estimated_remain_str = f"{est_min:.0f}分"
-                            elif waiting_count_ui == 0:
-                                estimated_remain_str = "0分"
 
                             stz = data.get('status', '')
                             lv = data.get('light', '')
@@ -1315,22 +1335,7 @@ class ClinicTabMixin:
                     all_time_avg_str = self._calculate_all_time_avg(tracker['doc_name'], tracker['durations'])
                     track_copy = tracker.copy()
 
-                # [新增] 若本診次尚無計時樣本，以歷史平均作為推估剩餘的備援
-                if estimated_remain_str == "-":
-                    _wc_fb = _clinic_int_count(data.get('waiting'), 0)
-                    if _wc_fb == 0:
-                        estimated_remain_str = "0分"
-                    elif all_time_avg_str and all_time_avg_str not in ("-", ""):
-                        try:
-                            _ha_fb = float(all_time_avg_str)
-                            if _ha_fb > 0:
-                                _em_fb = _ha_fb * _wc_fb
-                                if _em_fb > 120:
-                                    estimated_remain_str = f"~{_em_fb/60:.1f}時"
-                                else:
-                                    estimated_remain_str = f"~{int(_em_fb)}分"
-                        except (ValueError, TypeError):
-                            pass
+                estimated_remain_str = _time_left(data, now, all_time_avg_str)
 
                 sess_for_avg = reg64_slot_cn(data.get('reg64_time_code', '')) or "晚上"
                 prev_sess_close_str = self._get_prev_session_closing_clock(
