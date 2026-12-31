@@ -36,16 +36,23 @@ def _destroy_icons(*handles) -> None:
             logging.debug("DestroyIcon 失敗(忽略)", exc_info=True)
 
 
+def _still_open(hwnd) -> bool:
+    try:
+        return bool(ctypes.windll.user32.IsWindow(hwnd))
+    except Exception:  # noqa: BLE001 — 問不到就當作還開著：多留幾個圖示，比弄壞畫面好
+        logging.debug("IsWindow 失敗（當作還開著）", exc_info=True)
+        return True
+
+
 def _remember_owned(hwnd, small, big) -> None:
     """登記這一輪載的 handle,並釋放上一輪為同一個 hwnd 載的。"""
     with _owned_icons_lock:
         prev = _owned_icons.pop(hwnd, None)
         _owned_icons[hwnd] = (small, big)
         if len(_owned_icons) > _OWNED_ICONS_MAX:
-            # 最舊的視窗多半早就 destroy 了 —— 釋放其 handle 後除名。
-            oldest = next(iter(_owned_icons))
-            old_pair = _owned_icons.pop(oldest)
-            _destroy_icons(*old_pair)
+            # 只釋放已經關掉的視窗的；還開著的（主視窗最早登記）拿掉圖示，工作列上就變空白。
+            for gone in [h for h in _owned_icons if h != hwnd and not _still_open(h)]:
+                _destroy_icons(*_owned_icons.pop(gone))
     if prev:
         _destroy_icons(*prev)
 

@@ -17,10 +17,10 @@
 設計原則:
 * ★fail-open★:量測自己絕不可以影響本業。任何一段失敗都吞掉(debug log),
   最壞情況是那一輪少幾列。量測工具把主程式弄掛,比不量還糟。
-* ★不另開視窗★:行程表用 PowerShell CIM 查,一律 CREATE_NO_WINDOW。
+* ★不另開視窗★:行程表直接問 Windows,不開別的程式(每 5 分鐘開一次 PowerShell 就要半秒)。
 * CPU 記【累積值】不記差分:掉一筆樣本不會讓後面的差分全錯,
   差分由離線報告腳本算(相鄰兩筆相減)。
-* 零第三方依賴(ctypes + 內建 PowerShell)。
+* 只用 ctypes;命令列借用 psutil,沒有裝就當作不知道。
 
 CSV 欄位(固定;報告腳本靠它,加欄位往後 append、不重排):
   ts,host,version,label,scope,exe,pid,n_procs,cpu_user_s,cpu_kernel_s,
@@ -62,7 +62,6 @@ TARGET_TOKENS = (("consult_query", "會診查詢"),
                  ("中國醫皮膚科守護程式", "watchdog"),
                  ("main.py", "主程式"),
                  ("中國醫皮膚科主程式", "主程式"))
-_CREATE_NO_WINDOW = 0x08000000
 _PROCESS_QUERY_LIMITED = 0x1000
 
 _CSV_HEADER = ("ts,host,version,label,scope,exe,pid,n_procs,"
@@ -169,30 +168,46 @@ def _default_pid_sampler(pid: int) -> "dict | None":
         return None
 
 
-def _default_proc_table() -> list:
-    """整機行程表 → [{pid, ppid, name, cmd}](PowerShell CIM;失敗回 [])。
+class _ENTRY(ctypes.Structure):
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260)]
 
-    ★CREATE_NO_WINDOW★:量測不可以閃出任何視窗(使用者 2026-08-26 定案)。
-    """
+
+def _command_line(pid: int) -> str:
     try:
-        out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "Get-CimInstance Win32_Process | "
-             "Select-Object ProcessId,ParentProcessId,Name,CommandLine | "
-             "ConvertTo-Csv -NoTypeInformation"],
-            capture_output=True, text=True, timeout=60,
-            creationflags=_CREATE_NO_WINDOW)
-        import csv as _csv
-        import io as _io
-        procs = []
-        for r in list(_csv.reader(_io.StringIO(out.stdout)))[1:]:
-            if len(r) < 4:
-                continue
-            try:
-                procs.append({"pid": int(r[0]), "ppid": int(r[1] or 0),
-                              "name": r[2], "cmd": r[3] or ""})
-            except ValueError:
-                continue
+        import psutil  # noqa: PLC0415
+        return subprocess.list2cmdline(psutil.Process(pid).cmdline())
+    except Exception:  # noqa: BLE001 — 剛好結束了、沒有權限，或沒有裝 psutil：當作不知道
+        return ""
+
+
+def _default_proc_table() -> list:
+    """整機行程表 → [{pid, ppid, name, cmd}]；失敗回 []。直接問 Windows，不開別的程式，也不會閃出視窗。
+
+    命令列只讀 Python 的（`family_roots` 只看這些），其他留空。"""
+    try:
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        for step in (kernel.Process32FirstW, kernel.Process32NextW):
+            step.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ENTRY)]
+        shot = kernel.CreateToolhelp32Snapshot(2, 0)
+        if shot in (None, wintypes.HANDLE(-1).value):
+            raise ctypes.WinError(ctypes.get_last_error())
+        one, procs = _ENTRY(), []
+        one.dwSize = ctypes.sizeof(one)
+        try:
+            more = kernel.Process32FirstW(shot, ctypes.byref(one))
+            while more:
+                name, pid = one.szExeFile, one.th32ProcessID
+                python = "python" in name.lower() or name.lower() in ("py.exe", "pyw.exe")
+                procs.append({"pid": pid, "ppid": one.th32ParentProcessID, "name": name, "cmd": _command_line(pid) if python else ""})
+                more = kernel.Process32NextW(shot, ctypes.byref(one))
+        finally:
+            kernel.CloseHandle(shot)
         return procs
     except Exception:
         logging.debug("[resource_meter] 行程表列舉失敗(略過)", exc_info=True)
@@ -236,7 +251,7 @@ class ResourceMeter:
     """主程式內建的家族資源量測。start() 後每 interval 秒寫一輪 CSV。
 
     `proc_table` / `pid_sampler` 可注入(測試用);生產一律走預設
-    (PowerShell CIM / OpenProcess 唯讀)。
+    (Toolhelp 快照 / OpenProcess,都只讀)。
     """
 
     def __init__(self, out_dir, program: str, version: str,

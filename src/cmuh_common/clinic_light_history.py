@@ -58,6 +58,25 @@ def record_light_sample(data: dict, *, room_code: Any, doc_name: str,
     return new_data, True
 
 
+def has_light_sample(data: dict, *, room_code: Any, doc_name: str,
+                     session_key: str, light_val: Any, when: datetime) -> bool:
+    """這三分鐘已經記過一樣的燈號（每分鐘問一次、三分鐘記一格，多半是重複的）。"""
+    rows = data.get(light_history_key(doc_name, room_code, session_key, light_bucket_minute(when)))
+    if not isinstance(rows, list) or not rows:
+        return False
+    try:
+        return rows[-1] == {"date": when.strftime("%Y/%m/%d"), "light": int(light_val)}
+    except (TypeError, ValueError):
+        return False
+
+
+def without_old_slots(data: dict, *, when: datetime, retain_days: int) -> dict:
+    """拿掉整格都過期的（醫師換了診間或時段，那一格不會再有人去清）。看不懂的格子留著。"""
+    cutoff = (when.date() - timedelta(days=retain_days)).strftime("%Y/%m/%d")
+    return {key: rows for key, rows in data.items()
+            if not isinstance(rows, list) or any(not isinstance(row, dict) or row.get("date", "") >= cutoff for row in rows)}
+
+
 def historical_light_average(data: dict, *, room_code: Any, doc_name: str,
                              session_key: str, when: datetime,
                              history_days: int,

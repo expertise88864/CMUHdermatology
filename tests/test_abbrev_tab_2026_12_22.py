@@ -3,6 +3,7 @@
 
 搬家前這一頁幾乎沒有測試:這裡真的把頁面建起來、按按鈕,並走過掛載與禮讓的每條路。
 """
+import datetime as clock
 import json
 from tkinter import font as tkfont, ttk
 
@@ -208,7 +209,12 @@ def test_saving_that_fails_keeps_the_row_and_the_typing(page, said):
     assert page._abbrev_tree.selection() == (_rows(page)["zz9"],)
 
 
-def test_today_is_shown_while_typing(page):
+def test_today_is_shown_while_typing(page, monkeypatch):
+    class Stopped(clock.datetime):              # 剛好跨過一分鐘時，前後兩次算出來的時間會不一樣
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 31, 9, 59)
+    monkeypatch.setattr(ae, "datetime", Stopped)
     today = ae.render_expansion("da")
     _type(page, "zz9", "於 da %|%拆線")
     assert page._abbrev_shown.cget("text") == f"於 {today} 拆線" and page._abbrev_shown_title.winfo_manager()

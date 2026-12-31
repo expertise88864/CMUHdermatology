@@ -17,6 +17,7 @@ from __future__ import annotations
 import functools
 import logging
 import re
+import time
 from dataclasses import dataclass, replace
 from datetime import datetime, time as dt_time
 from typing import Callable, Optional
@@ -30,6 +31,7 @@ _OPACITY_MAX = 0.95
 _OPACITY_DEFAULT = 0.85
 
 _FONT = "Microsoft JhengHei UI"
+_REDRAW_SEC = 300                      # 內容都沒變時，多久還是整個重畫一次
 
 # 時段強調色(早上綠 / 下午天藍 / 晚上靛),亮色在深底上很顯眼
 _SLOT_COLOR = {"早上": "#34d399", "上午": "#34d399",
@@ -351,6 +353,7 @@ class ClinicFloatingWindow:
         self._time_lbl = None        # 時:分:秒(放大,自走更新)
         self._time_after_id = None
         self._last_rooms: list = []
+        self._drawn_looks: Optional[tuple] = None        # 畫面上現在的樣子；None＝要重畫
         self._drawn_old: tuple = ()  # 上次畫的時候,每一張卡片的號碼是不是舊的
         self._manual_h = None        # 使用者手動拉的高度(None=自動依卡片數縮放)
         self._drag: dict = {}
@@ -569,9 +572,20 @@ class ClinicFloatingWindow:
                 logging.debug("[浮動門診] -alpha 設定失敗", exc_info=True)
 
     def update_rooms(self, rooms: list) -> None:
-        """rooms: list[RoomStatus]。沒醫師的診自動隱藏;重建卡片 + 自動縮放高度。"""
+        """rooms: list[RoomStatus]。沒醫師的診自動隱藏;重建卡片 + 自動縮放高度。
+
+        每 15 秒來一次，多半和畫面上的一樣：那就不重建，只確定還在最上層。"""
         self._last_rooms = list(rooms or [])
+        if self._drawn_looks is not None and self._looks(self._visible_rooms()) == self._drawn_looks:
+            self.lift_to_top()
+            return
         self._render()
+
+    @staticmethod
+    def _looks(visible: list) -> tuple:
+        """每一張卡片上看得到的東西；每 `_REDRAW_SEC` 秒算不一樣，換過螢幕或放大比例也會自己恢復。"""
+        return (int(time.monotonic() // _REDRAW_SEC),
+                *((room_card_view(s), s.room, s.slot, stale_note(s) if s.stale else "") for s in visible))
 
     def _update_time(self) -> None:
         """更新「目前時間」:日期(含星期)+ 時:分:秒,每秒自走更新一次。"""
@@ -663,6 +677,7 @@ class ClinicFloatingWindow:
         tk = self._tk
         visible = self._visible_rooms()
         self._drawn_old = tuple(s.stale for s in visible)
+        self._drawn_looks, drawn = None, None   # 畫到一半出錯：下次照樣重畫
         # [2026-06-22 user] 寬度:成長到至少容得下內容(3 碼燈號如 142 + 醫師名),避免一開窗
         # 診號/燈號被蓋住。只成長不縮(使用者仍可手動再加寬;低於內容會蓋字所以不縮)。
         ideal_w = self._content_width(visible)
@@ -692,9 +707,11 @@ class ClinicFloatingWindow:
             self._content.update_idletasks()
             _set_ex_styles(self._content, transparent=True)  # rebuild 後重申(保險)
             self._apply_round_regions(ch)  # 圓角(視窗本體)
+            drawn = self._looks(visible)
         except Exception:
             logging.debug("[浮動門診] 重繪/縮放失敗", exc_info=True)
         self._ensure_shown()   # 首次:尺寸都算好後才現身(見 __init__ withdraw)
+        self._drawn_looks = drawn
         self.lift_to_top()
 
     def get_geometry(self) -> str:

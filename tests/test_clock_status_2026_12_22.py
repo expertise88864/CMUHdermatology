@@ -4,6 +4,7 @@ import base64
 import json
 import queue
 import sys
+import threading
 import types
 from concurrent.futures import Future
 from datetime import date
@@ -501,3 +502,53 @@ def test_the_module_does_not_load_selenium_by_itself():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     assert subprocess.run([sys.executable, "-c", code], cwd=root, timeout=240).returncode == 0
+
+
+# ── 查完就收掉隱形 Chrome（使用者 2026-12-31「輕量化」） ─────────────────────
+
+@pytest.fixture
+def pool(monkeypatch):
+    fresh = {"driver": None, "last_used": 0.0, "epoch": 0, "lock": threading.Lock(), "init_lock": threading.Lock()}
+    monkeypatch.setattr(cs, "_status_driver_pool", fresh)
+    closed = []
+    monkeypatch.setattr(cs, "_discard_status_driver", closed.append)
+    return fresh, closed
+
+
+@pytest.mark.parametrize("answer", [{"上班": True, "下班": None}, RuntimeError("網頁壞了")])
+def test_the_hidden_browser_goes_away_after_the_answer(credentials, monkeypatch, pool, answer):
+    fresh, closed = pool
+    app = _App()
+
+    def look(_user, _password):
+        fresh["driver"] = "chrome"
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr(cs, "_get_swipe_status_from_web", look)
+    real = cs.put_ui_message
+    monkeypatch.setattr(cs, "put_ui_message", lambda q, m: (seen.append((fresh["driver"], list(closed))), real(q, m)))
+    seen = []
+    app.update_clock_status_from_web()
+    app.bg_executor.jobs[0]()
+    assert seen[-1] == (None, []), "先拿走、再公布結果、最後才關：馬上再按一次不會拿到正在關的"
+    assert closed == ["chrome"] and fresh["epoch"] == 1
+
+
+def test_a_late_old_query_does_not_close_the_browser_of_the_new_one(credentials, monkeypatch, pool):
+    fresh, closed = pool
+    _answer(monkeypatch, {"上班": True, "下班": None})
+    app = _App()
+
+    def look(_user, _password):
+        app._clock_status_generation += 1                       # 查到一半，另一輪接手了
+        fresh["driver"] = "新的"
+        return {"上班": True, "下班": None}
+    monkeypatch.setattr(cs, "_get_swipe_status_from_web", look)
+    app.update_clock_status_from_web()
+    app.bg_executor.jobs[0]()
+    assert fresh["driver"] == "新的" and not closed
+
+
+def test_closing_without_a_browser_does_nothing(pool):
+    assert cs._take_status_driver() is None and pool[0]["epoch"] == 0

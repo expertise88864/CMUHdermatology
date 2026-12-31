@@ -358,7 +358,7 @@ _exit_started = False
 # 背景更新檢查（daemon thread）偵測到新版時設 True；實際重啟由 main thread 在
 # tray run() 返回後執行（見 _request_restart_for_update / main 尾端）。
 _restart_after_run = False
-log_queue: "queue.Queue" = queue.Queue(maxsize=5000)
+log_queue: "queue.Queue" = queue.Queue(maxsize=500)    # 設定視窗只顯示 500 行；常駐的那一支沒有視窗來拿
 LOG_POLL_MAX_RECORDS = 200
 _config_lock = threading.Lock()
 _self_watchdog_thread_ref: threading.Thread | None = None

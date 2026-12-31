@@ -284,7 +284,6 @@ from cmuh_common.alert_mail import (
 )
 from cmuh_common.clock_status import (
     ClockStatusMixin,
-    _get_or_create_status_driver,
     close_idle_status_driver,
     _status_driver_pool,
 )
@@ -8759,23 +8758,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 值班四筆在 _fetch_all_duty_info 內並行，每筆獨立 Session；啟動略提前以縮短首屏等待
         self.root.after(2500, lambda: _submit_startup_background(
             "duty-info", self._fetch_all_duty_info))
-
-        # [O13] 啟動後 6 秒背景暖機 Chrome：使用者第一次按打卡狀態時 Chrome 已就緒（省 ~3 秒）
-        # 條件：credentials.json 存在（使用者已設定過帳密）才暖機，避免無謂啟動
-        def _prewarm_chrome():
-            try:
-                cred_path = get_conf_path('credentials.json')
-                if not os.path.exists(cred_path):
-                    logging.debug("[O13] credentials.json 不存在，跳過 Chrome 暖機")
-                    return
-                logging.info("[O13] 背景暖機 Chrome ...")
-                d = _get_or_create_status_driver()
-                if d:
-                    logging.info("[O13] Chrome 暖機完成（下次打卡狀態查詢免等啟動）")
-            except Exception:
-                logging.debug("[O13] Chrome 暖機例外（忽略）", exc_info=True)
-        self.root.after(6000, lambda: _submit_startup_background(
-            "chrome-prewarm", _prewarm_chrome))
 
         # [GPT-5.6 批次三] 開機稽核健康檢查:上次執行若有截斷/毀損(當機、磁碟滿),
         # 開機就發現並寄信,而不是等事故後翻帳本。延後 12s 避開啟動高峰;背景跑。

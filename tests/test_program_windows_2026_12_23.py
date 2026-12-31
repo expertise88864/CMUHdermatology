@@ -395,6 +395,8 @@ def test_the_arrow_keys_do_nothing_without_warnings(warnings, tk_root):
     assert warnings._over == -1 and not str(tk_root.cget("cursor"))
     warnings.fill([Warn("一", days=(date(2026, 9, 30),)), Warn("二", days=(date(2026, 10, 1),))], "沒有警告")      # 有日期的照日期排
     for _ in range(3):
+        warnings.focus_force()                  # 別的視窗可能剛好搶走焦點，按鍵就送不到
+        tk_root.update()
         warnings.event_generate("<Down>")
     assert warnings._over == 1 and not str(tk_root.cget("cursor"))      # 手指游標只跟著滑鼠
     warnings._hover(1)

@@ -174,7 +174,7 @@ background_thread: threading.Thread | None = None
 tray_icon_object = None
 _exit_lock = threading.Lock()
 _exit_started = False
-log_queue: queue.Queue = queue.Queue(maxsize=5000)
+log_queue: queue.Queue = queue.Queue(maxsize=500)      # 設定視窗只顯示 500 行；常駐的那一支沒有視窗來拿
 LOG_POLL_MAX_RECORDS = 200
 clock_lock = threading.RLock()  # 【穩定性 2026-05-21】RLock 避免 janitor 與 process_clock_task 重入時 deadlock
 # [2026-07-30 外審 P2-01] label 讓「逾時接管」的 warning 講得出是哪一支。
@@ -486,12 +486,12 @@ def _release_persistent_clock_driver():
     try:
         import psutil as _psutil
         my_pid = os.getpid()
-        for p in _psutil.process_iter(["pid", "name", "ppid"]):
+        for p in _psutil.process_iter(["pid", "name"]):        # 父程式只問 chromedriver 的：每個都問要好幾秒
             try:
                 n = (p.info.get("name") or "").lower()
                 if "chromedriver" not in n:
                     continue
-                if p.info.get("ppid") != my_pid:
+                if p.ppid() != my_pid:
                     continue
                 # 連帶 kill 子 chrome
                 kill_driver_tree(p)
@@ -2571,12 +2571,12 @@ def _cleanup_orphan_chromedrivers_at_startup() -> None:
         return
     try:
         alive = set(psutil.pids())
-        for p in psutil.process_iter(['pid', 'name', 'ppid']):
+        for p in psutil.process_iter(['pid', 'name']):
             try:
                 name = (p.info.get('name') or '').lower()
                 if 'chromedriver' not in name:
                     continue
-                ppid = p.info.get('ppid') or 0
+                ppid = p.ppid() or 0
                 if not ppid or ppid in alive:
                     continue          # 父不明或仍在 → 保守不動
                 if kill_driver_tree(p):

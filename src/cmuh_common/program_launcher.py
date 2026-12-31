@@ -206,12 +206,12 @@ def kill_orphan_chromedriver() -> None:
     try:
         my_pid = os.getpid()
         to_kill = []
-        for p in psutil.process_iter(['pid', 'name', 'ppid']):
+        for p in psutil.process_iter(['pid', 'name']):          # 父程式只問 chromedriver 的：每個都問要好幾秒
             try:
                 n = (p.info.get('name') or '').lower()
                 if 'chromedriver' not in n:
                     continue
-                ppid = p.info.get('ppid', 0)
+                ppid = p.ppid()
                 # [MG-04 2026-07-12] 除本程式直屬的 chromedriver 外，也收「父行程已不存在」的孤兒
                 # （前次崩潰遺留的殘留行程）；實驗證實 chromedriver 孤兒本身極少自動回收，長期會
                 # 造成記憶體洩漏（~150MB）。用 pid_exists 明確判斷（PID 重用極罕見，可接受）。

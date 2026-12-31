@@ -7,6 +7,8 @@
 import os
 import sys
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")      # 排班引擎附帶的計算套件用不到，卻會照核心數先向 Windows 登記 500 MB；要在載入以前設
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)

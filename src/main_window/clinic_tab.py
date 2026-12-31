@@ -1713,7 +1713,9 @@ class ClinicTabMixin:
 
             # [2026-08-10 批次SD #10] 寫回前套保留期(730 天):
             # 這個檔原本無上限成長,常駐數月後每次更新線性變慢。
-            history_data = _prune_history_rows(history_data, today=date.today())
+            if getattr(self, "_history_pruned_on", None) != today_str:      # 每天一次就夠：保留期是 730 天
+                history_data = _prune_history_rows(history_data, today=date.today())
+                self._history_pruned_on = today_str
 
             file = merged(file_path, list)
             file.put(history_data)
