@@ -61,7 +61,7 @@ _NEXT_ULCER = rule(r"[;；](?=[^\n;；]{0,30}\b(?:stage|grade|gr|st)\b\.?\s*(?:[
 _JAW_PART = rule(r"(?<!mandibular )(?<!of )(?=\b(?:angle|(?:para)?symphysis|condyle|subcondyl(?:e|ar)|ramus)\b)", re.I)
 _JAW = rule(r"[^\n;；]*mandib[^\n;；]*|[^\n;；]*下[頷顎]骨[^\n;；]*", re.I)
 _SHOT = rule(r"(?:^|(?<=\n))[^\n]*?(?:\bvaccinations?\b|\bimmuni[sz]ations?\b|疫苗)\s*[:：,，(（][^\n]*", re.I)
-_GIVEN = rule(r"[^\n]*\b(?:MMR|PCV\s?\d*|DTaP\w*|5-in-1|HBV|HAV|vaccin\w*)\b[^\n]*(?:\bgiven\b|施打|接種|已打)[^\n]*", re.I)
+_GIVEN = rule(r"(?m:^)[^\n]*\b(?:MMR|PCV\s?\d*|DTaP\w*|5-in-1|HBV|HAV|vaccin\w*)\b[^\n]*(?:\bgiven\b|施打|接種|已打)[^\n]*", re.I)
 _AGAINST = rule(r"\b(influenza|flu|COVID-?19|pneumococc\w+|HBV|HAV|HPV|zoster|shingles|Tdap|tetanus|MMR|varicella|rabies)\b(?!\s*(?:vaccin|shot|Ag\b|PCR))", re.I)
 
 

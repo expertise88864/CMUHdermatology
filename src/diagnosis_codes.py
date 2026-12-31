@@ -71,6 +71,7 @@ def main() -> int:
     from cmuh_common.tk_exception import install_tk_exception_handler
     from cmuh_common.window_icon import apply_tk_window_icon
     from dxcodes import saved
+    saved.hurry()                               # 這支程式一打開就是有人要查
     from dxcodes.usage import Usage
     from dxcodes.window import TITLE, DiagnosisWindow
     setup_logging(get_log_path("diagnosis_codes.log"))

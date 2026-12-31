@@ -71,6 +71,7 @@ def test_searches_find_the_same(folder: str, fresh: tuple[Book, Reader], no_work
 @pytest.mark.parametrize("how", ["cut", "changed", "older", "other kind", "missing"])
 def test_a_bad_file_is_made_again(tmp_path: Path, folder: str, fresh: tuple[Book, Reader], monkeypatch: pytest.MonkeyPatch, how: str) -> None:
     made: list[str] = []
+    monkeypatch.setattr(saved, "_elsewhere", lambda where: made.append(where))               # 另一支程式也沒有做成
     monkeypatch.setattr(saved, "_fresh", lambda path, _key: made.append(path) or fresh[::-1])
     raw = bytearray((Path(folder) / saved.NAME).read_bytes())
     if how == "cut":
@@ -83,7 +84,7 @@ def test_a_bad_file_is_made_again(tmp_path: Path, folder: str, fresh: tuple[Book
         monkeypatch.setattr(saved, "_KINDS", {})
     if how != "missing":
         (tmp_path / saved.NAME).write_bytes(raw)
-    assert saved.reader(str(tmp_path)) is fresh[1] and made == [str(tmp_path / saved.NAME)]
+    assert saved.reader(str(tmp_path)) is fresh[1] and made == [str(tmp_path), str(tmp_path / saved.NAME)]
 
 
 def test_only_our_own_kinds_are_accepted(tmp_path: Path) -> None:

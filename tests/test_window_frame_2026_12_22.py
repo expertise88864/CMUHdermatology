@@ -282,7 +282,7 @@ def test_the_doctor_panel_moves_when_the_window_changes_size(tk_root):
     window = tk.Toplevel(tk_root)
     app = _Frame(window)
     app._create_window_frame()
-    app._window_opened = True
+    app._window_opened, app._abbrev_config_cache = True, object()
     app.doctor_panel = DoctorPanel(app.notebook.master, app._shell_fonts, lambda: None)
     wide = app._shell_fonts.px(shell.PANEL_BESIDE)
 
@@ -305,7 +305,7 @@ def test_the_doctor_panel_moves_when_the_window_changes_size(tk_root):
 def _with_pages(tk_root, build):
     app = _Frame(tk.Toplevel(tk_root))
     app._create_window_frame()
-    app._window_opened = True
+    app._window_opened, app._abbrev_config_cache = True, object()
     waits = []
     app.root.after = lambda ms, call: waits.append(ms)              # 不等計時器，由測試一次一次呼叫
     for page in PAGES:
@@ -325,7 +325,7 @@ def test_slow_pages_are_built_one_by_one_while_nobody_uses_the_computer(tk_root,
     app._subsystem_running, app._window_opened = False, False
     app._prepare_pages()
     assert not built                                                # 還縮在工作列：先建也沒有用
-    app._window_opened = True
+    app._window_opened, app._abbrev_config_cache = True, object()
     app._open_page(shell.PREPARED_PAGES[0])
     app._on_tab_changed(None)
     assert built == [shell.PREPARED_PAGES[0]]                       # 使用者自己先打開的，不會再建一次
@@ -352,7 +352,7 @@ def test_a_page_that_could_not_be_prepared_is_built_again_when_opened(tk_root, m
 
 
 def test_pages_that_ask_the_hospital_or_read_settings_are_never_built_early():
-    assert not {"門診動態", "設定", "縮寫速寫", "診斷書"} & set(shell.PREPARED_PAGES)
+    assert not {"門診動態", "設定", "診斷書"} & set(shell.PREPARED_PAGES)
     assert set(shell.PREPARED_PAGES) <= {page.title for page in PAGES}
 
 

@@ -578,9 +578,10 @@ class AbbrevTabMixin:
             self._abbrev_list_changed()
 
     def _create_abbrev_tab(self, abbrev_tab):
-        # 載入設定（首次啟動會自動寫入預設檔）
+        # 載入設定（首次啟動會自動寫入預設檔）；掛縮寫時已經讀到的就用那一份
+        cfg = getattr(self, "_abbrev_config_cache", None)
         try:
-            cfg = ensure_abbrev_config_file(self._abbrev_settings_path())
+            cfg = cfg or ensure_abbrev_config_file(self._abbrev_settings_path())
         except Exception:
             logging.exception("[abbrev] 建立設定檔失敗，改用記憶體預設值")
             cfg = AbbrevConfig(

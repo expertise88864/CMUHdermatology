@@ -38,8 +38,8 @@ RETRY_SLOWLY_EVERY = 3          # 本院一直沒回答時，之後每三次機�
 #: 月曆那一頁，頁首要有週次、更新時間和「立即更新」
 _HOME_PAGE = "總覽"
 _TIMES = "cache_counts_seen.json"         # 每位醫師的人數是幾點查到的
-#: 第一次打開最慢的三頁；沒有人在用電腦時先建好。其他頁一建立就會查詢或讀設定檔，等真的打開才建
-PREPARED_PAGES = ("接駁車資訊", "小工具", "休閒模式")
+#: 第一次打開最慢的幾頁；沒有人在用電腦時先建好。其他頁一建立就會查詢或讀設定檔，等真的打開才建
+PREPARED_PAGES = ("接駁車資訊", "小工具", "縮寫速寫", "休閒模式")
 PREPARE_AFTER_IDLE_SEC = 5
 PREPARE_FIRST_MS, _PREPARE_NEXT_MS = 15_000, 2000
 LETTERS_HOME_MS, LETTERS_PAGE_MS = 60_000, 4000        # 打開多久以後記這一頁用到的字；總覽要等醫師的人數都查到
@@ -211,7 +211,8 @@ class ShellMixin:
         """視窗打開過以後，沒有人在用電腦、熱鍵也沒在跑時，一次先建好一頁。
 
         還縮在工作列時先建沒有用：那時畫不出真正大小的圖，打開時一樣要等（2026-12-28 量過）。"""
-        waiting = [title for title in PREPARED_PAGES if title in self.lazy_tabs and not self.lazy_tabs[title]["built"]]
+        waiting = [title for title in PREPARED_PAGES if title in self.lazy_tabs and not self.lazy_tabs[title]["built"]
+                   and (title != "縮寫速寫" or getattr(self, "_abbrev_config_cache", None) is not None)]      # 清單確實讀到了才先建，不會把預設的當成使用者的
         if not waiting or getattr(self, "_shutting_down", False):
             return
         if self._window_opened and get_idle_duration() >= PREPARE_AFTER_IDLE_SEC and not getattr(self, "_subsystem_running", False):

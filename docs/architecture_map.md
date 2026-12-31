@@ -28,6 +28,7 @@
 | F1–F3 照光的讀寫流程 | `main.py` 的 `_update_uvb_dose_core`；備註欄讀寫 `his_memo_port.py` |
 | F2／F3 的療程 2／3 與卡號：規則、讀「醫師上次」清單（`his_visit_history.py`）；詢問醫師、填卡號（`photo_course.py`） | `his_visit_history.py` |
 | F9／F10 每一步的確認（選項選到了沒、片語帶回了沒） | `his_consent.py` |
+| 熱鍵做到一半要醫師勾選時開視窗、等答案（F4、F6 共用） | `main_window/ask_doctor.py` |
 | F9／F10 同意書 | `main.py` 的 `script_F9_F10_consent_form_adaptive`、`_f9_f10_round*` |
 | F11 | `main.py` 的 `_f11_*`；療程欄讀值 `course_value.py` |
 | F8 快速文字的預設內容 | `settings_defaults.py` |
@@ -48,6 +49,8 @@
 | 門診月曆的畫面與滑鼠指到就亮起來 | `main_window/calendar_view.py` |
 | 點醫師後列出十週門診 | `main_window/doctor_panel.py` |
 | 點一節門診預約掛號 | `main_window/booking_dialog.py`、`cmuh_common/booking.py` |
+| 查詢或取消掛號 | `main_window/records_dialog.py`；一次一頁的小視窗 `page_dialog.py`（和預約共用） |
+| 設定頁找醫師、帶入整科 | `main_window/doctor_finder.py`；全院名單 `doctor_directory.py`，資料 `doctor_directory_data.py` |
 | 今天哪一診還在看、哪一診看完了（總覽用） | `main_window/today_sessions.py`；由 `clinic_tab.py` 記錄 |
 | 額滿後仍顯示最後一次讀到的人數 | `main_window/last_counts.py` |
 | 主視窗外框：頁首、分頁切換、捷徑、資料時間 | `main_window/shell.py` |
@@ -59,12 +62,16 @@
 | 右下角的提示訊息（不搶焦點、熱鍵執行中不顯示） | `main_window/notices.py` |
 | F8–F10 沒做成時，提示要寫的話（停在哪一步、接下來怎麼辦） | `main_window/not_done.py`；`main.py` 只記下做到哪一步 |
 | 記住視窗大小、位置與頁面 | `main_window/window_memory.py` |
+| 更新後說改了什麼 | `main_window/whats_new.py` 的 `NEWS`，最新的寫在最上面 |
+| 自動重開之前先看有沒有做到一半的東西 | `main_window/unfinished.py` |
+| 這一塊畫面是不是整個被蓋住（蓋住時動畫先停） | `window_cover.py` |
+| 資源用量紀錄 | `resource_meter.py` |
 | 開程式時先畫好中文字 | `cmuh_common/glyph_warmup.py` |
 | 略過的錯誤留一行紀錄（種類、第幾次，不記內容） | `cmuh_common/quiet_errors.py` |
 | 設定分頁：分類、欄位、未儲存提示 | `main_window/settings_page.py` |
 | 設定分頁：存檔、還原預設、醫師名單 | `main_window/settings_tab.py`；讀檔 `app_settings.py`、預設值 `settings_defaults.py` |
 | 診間浮動小視窗 | 顯示哪些診間 `main_window/clinic_widget.py`；畫面 `floating_clinic.py` |
-| 「帶入診斷碼」（F6、F7 上的按鈕） | 流程與勾選視窗 `main_window/diagnosis_fill.py`，右邊的六格 `diagnosis_cells.py`，視窗裡的搜尋 `diagnosis_search.py`；從病歷找診斷 `dxcodes/notes.py`；讀寫 HIS 診斷欄 `his_diagnosis.py` |
+| 「帶入診斷碼」（F6、F7 上的按鈕） | 流程與勾選視窗 `main_window/diagnosis_fill.py`，右邊的六格 `diagnosis_cells.py`，視窗裡的搜尋 `diagnosis_search.py`，「再選細一點」`diagnosis_finer.py`，先勾的有沒有被留下 `diagnosis_kept.py`（只記代碼和次數）；從病歷找診斷 `dxcodes/notes.py`；讀寫 HIS 診斷欄 `his_diagnosis.py` |
 | 掛號人數：抓網頁／解析／分院規則 | `reg52_fetch.py`／`reg52_parse.py`／`reg52_branch_policy.py` |
 | 止掛人數門檻 | `threshold_policy.py` |
 | 設定頁「止掛提醒」：加入醫師、各診人數、收件人 | `main_window/alert_settings.py`；規則和舊設定的沿用在 `threshold_policy.py` 的 `alert_doctors` |
@@ -72,6 +79,7 @@
 | 止掛與維護通知的寄送、回查 | `alert_mail.py` |
 | 縮寫展開 | 鍵盤攔截與展開 `abbrev_engine.py`；頁面與掛載 `abbrev_tab.py` |
 | 值班定時打卡（系統列右鍵；上班後 7 分鐘下班、隔 31 分鐘再上班；規定是 6 和 30） | 時間規則 `clock/duty_plan.py`、流程與存檔 `duty_clock.py`、好幾個帳號 `duty_group.py`、網頁操作 `duty_portal.py`、啟動視窗、進度視窗與選單 `duty_dialog.py`／`duty_status.py`／`duty_menu.py`、失敗原因 `trouble.py` |
+| 固定打卡按了一直沒有紀錄，要不要再按一次；設定檔壞掉、設定視窗忘了關 | `clock/again.py`、`bad_config.py`、`forgotten.py` |
 | 打卡狀態燈號（只查詢，不打卡）、點燈號設定查詢帳號 | `clock_status.py` |
 | 值班醫師兩行（今天、本週六） | `duty_query.py`；文字排法 `duty_summary.py` |
 | 全黑螢幕 | `screen_blackout.py` |
@@ -88,6 +96,7 @@
 | 健保署出新版代碼、英文同義詞索引 | 重跑 `tools/diagnosis_codes/build.py` 產生 `packed.py`；用法寫在檔案開頭 |
 | 公開資料的同義詞、中文說法、縮寫 | 重跑 `tools/diagnosis_codes/synonyms.py` 產生 `packed_more.py`；來源、授權和挑選原則寫在檔案開頭。讀病歷只用可靠的那一部分 |
 | 規則什麼時候編譯、同一份病歷不重複算 | `quick.py` |
+| 整理好的字典存在本機、更新後重新整理 | `saved.py`；省記憶體的存法 `compact.py`（改了要拿新舊兩版跑同一批病歷，逐字比對） |
 | 公開資料的同義詞對錯代碼 | `tools/diagnosis_codes/words/corrections.txt`，再跑 `correct_more.py` |
 | 從病歷讀診斷 | 流程與字典 `notes.py`；平常的字、檢查值、藥名、量表先換掉 `everyday.py`；「全名（縮寫）」整份照那個意思讀 `defined.py`；一般病名前有看不懂的字 `fronts.py`；年齡、性別、官方不並列 `by_book.py`；各種寫法先統一 `same_way.py`，句型與異體字 `wordings.py`，脊椎節段、牙位、傷口縮寫 `levels.py`；整份讀完後補細、判斷夠不夠確定 `sure.py`；「沒有」「不確定」「以前有」「家人有」怎麼看 `phrases.py`；日期 `dates.py` |
 | 其他科整句的寫法（「s/p polypectomy」「trigger finger, Rt 4th」），和同一個縮寫在別科的意思 | `stated.py` |
