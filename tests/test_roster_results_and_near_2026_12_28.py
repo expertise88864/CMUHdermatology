@@ -99,7 +99,7 @@ def test_duty_preview_names_the_days_changed_by_hand():
     days = [date(2027, 2, n) for n in (1, 2, 3)]
     result = SimpleNamespace(assignments=dict(zip(days, ("R1", "R2", "R1"), strict=True)), level_used=0, level_name="", prechecks=[
         Precheck("info", "X", "只是告訴你"), Precheck("warn", "Y", "請看一下")], diagnosis=[], points_by_person={"R1": 2, "R2": 1},
-        weekday_counts={"R1": 2, "R2": 1}, weekend_counts={}, duty_counts={"R1": 2, "R2": 1}, targets={"R1": 1.5, "R2": 1.5})
+        weekday_counts={"R1": 2, "R2": 1}, weekend_counts={}, duty_counts={"R1": 2, "R2": 1}, proven=None, targets={"R1": 1.5, "R2": 1.5})
     before = {days[0]: {"person": "R2", "source": "manual"}, days[1]: {"person": "R1", "source": "auto"}, days[2]: {"person": "R1", "source": "manual"}}
     said, tables = duty_tables(result, {"R1": "甲", "R2": "乙"}, before, {"R1": .5, "R2": -.5})
     assert said == "和現在的班表比，有 2 天換人。其中 1 天是手動改過、沒有鎖定的。"
@@ -204,7 +204,7 @@ def test_teaching_preview_and_report_use_the_window(teaching, service, monkeypat
     assert shown[1][0] == "2 月學員排班的結果" and "和現在的班表" not in shown[1][1] and shown[1][2][-1].title == "每個人這個月"
     near = service.run_day_solve(YM, today=today, held=HeldSpec(HELD_NEAR, ()))
     teaching._preview_and_accept(near)
-    assert shown[2][1].endswith("和現在的班表一樣。") and near.day_slots == month["day_slots"]
+    assert "和現在的班表一樣。" in shown[2][1] and near.day_slots == month["day_slots"]
 
 
 def test_duty_preview_and_report_use_the_window(tk_root, service, monkeypatch):

@@ -85,7 +85,7 @@ _OF = rule(r"\s*of\s*(?:the |his |her )?\s*", re.I)
 _DORSUM = rule(r"\b(?:dorsum|dorsal (?:side|aspect|surface|part)) of\s*(?:the )?\s*$", re.I)
 _SPLITS = rule(r"\band\b|&|\+|、|及|和|與", re.I)
 _FILL = rule(
-    r"(?:\s|[,，、;/&+()（）:：.~\-]|\bby (?:an? |the )?(?:[a-z]+ ){0,2}[a-z]+(?=\s*[,，]|\s+(?:on|over|at|in)\b)|\b(?:over|on|at|of|in|to|the|his|her|a|an|and|with|wounds?|injur(?:y|ies)|sites?|areas?|regions?|skin|multiple|several|small|deep|superficial|mild|infected|fresh|new|acute|recent"
+    r"(?:\s|[,，、;/&+()（）:：.~\-]|\b(?:imp(?:ression)?|dx|assessment|diagnosis)(?=\s*[:：])|診斷(?=[:：])|\bby (?:an? |the )?(?:[a-z]+ ){0,2}[a-z]+(?=\s*[,，]|\s+(?:on|over|at|in)\b)|\b(?:over|on|at|of|in|to|the|his|her|a|an|and|with|wounds?|injur(?:y|ies)|sites?|areas?|regions?|skin|multiple|several|small|deep|superficial|mild|infected|fresh|new|acute|recent"
     r"|traumatic|trauma|due to|after|by|from|own|stray|about|today|yesterday|this morning|last night|ago|since|for|days?|hours?|hrs?|weeks?|wks?|sized?|long|length|stepped|s/p|status post|suture[ds]?|repair(?:ed)?|car accident|traffic accident|fall(?:en)?(?: down)?|falling"
     r"|cm|mm|x|pain|tissue|necrosis|gangrene|bleeding|blisters?|bullae?|vesicles?|(?:1st|2nd|3rd|first|second|third|deep second|superficial second)[- ]degree|partial[- ]thickness|full[- ]thickness|hot water|hot oil|hot soup|hot|oil|boiling water|motorcycle|exhaust pipe|knife|glass)\b"
     r"|\d+(?:[./*x×]\d+)*\s*(?:cm|mm|%(?:\s*(?:TBSA|BSA))?)?|公分|公釐|天前?|日前?|小時前?|週前?|周前?|昨天|昨日|今天|今早|剛剛?|被|遭|的|及|和|與|跟|以及|到|在|於|處|多處|多發性?|有|因|外傷性?|傷口|受傷|不慎|不小心|車禍|跌倒|摔倒|摔車|撞到|[淺深]?[一二三123]度|水泡|水疱|感染|熱水|熱湯|熱油|鍋子|排氣管|刀子?|玻璃|約|縫合?|[指趾]甲?)*", re.I)

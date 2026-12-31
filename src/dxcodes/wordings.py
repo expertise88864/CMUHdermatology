@@ -164,6 +164,7 @@ def marks(text: str) -> str:
     """「①Eczema」「DMⅡ」：全形字換成一般字之前先做，不然會變成「1Eczema」「DMII」。"""
     if text.isascii():
         return text
+    text = text.replace("廯", "癬")                  # 「足廯」：廯是米倉，病歷上只會是打錯
     text = _CIRCLED.sub(lambda m: f"{'' if not m.start() or m.string[m.start() - 1] == chr(10) else ' '}{ord(m[1]) - 0x245F}. ", text)
     return _ROMAN.sub(lambda m: " " + ("I", "II", "III", "IV", "V")[ord(m[1]) - 0x2160], text)
 

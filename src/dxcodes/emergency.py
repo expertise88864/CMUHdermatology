@@ -162,7 +162,7 @@ _SYMPTOMS: tuple[tuple[str, str], ...] = (
     ("R26.9", r"(?:gait|walking) (?:disturbance|disorder|difficulty|abnormality)|步態不穩|走路不穩"), ("R26.89", r"unstead(?:y|iness)(?: gait| of gait)?"), ("R25.2", r"(?:leg |muscle |calf )?cramps?(?: pain)?|抽筋"), ("R27.0", r"ataxia"),
     ("R29.6", r"(?:repeated|recurrent|frequent) falls?|反覆跌倒"), ("R53.81", r"debility|deconditioning|malaise|體能衰退"), ("Z74.01", r"bed-?ridden(?: status)?|長期臥床"), ("R06.4", r"hyperventilation|過度換氣"),
     ("R40.20", r"coma|昏迷"), ("R57.9", r"shock|休克"), ("R73.9", r"hyperglycemia|高血糖"), ("G83.9", r"paralysis"), ("R20.2", r"(?:hand |foot |limb |leg )?numbness|paresthesia|手麻|腳麻|麻木"),
-    ("R41.82", r"altered mental status|\bAMS\b|conscious(?:ness)? (?:change|disturbance)|意識(?:改變|障礙|不清|變化|混亂)"), ("R53.83", r"fatigue|tiredness|疲倦|倦怠|容易累"), ("R53.1", r"(?:general(?:ized)? )?weakness|全身無力"), ("R05.9", r"cough|咳嗽"), ("R06.6", r"hiccups?|打嗝"), ("R45.851", r"suicidal ideation|自殺意念"),
+    ("R41.82", r"altered mental status|\bAMS\b|conscious(?:ness)? (?:change|disturbance)|意識(?:改變|障礙|不清|變化|混亂)"), ("R53.83", r"fatigue|tiredness|疲倦|倦怠|容易累"), ("R53.1", r"(?:general(?:ized)? )?weakness|全身無力"), ("R05.9", r"(?:dry )?cough|乾?咳嗽|乾咳"), ("R06.6", r"hiccups?|打嗝"), ("R45.851", r"suicidal ideation|自殺意念"),
 )
 _HEAD_WORDS = rule(r"^\s*(?:(?:imp(?:ression)?|A|Dx|diagnosis|assessment|診斷)\s*[:：]\s*)?(?:[#*•-]|\(?\d{1,2}[.)、:：])?\s*(?:acute|new(?:[- ]onset)?|sudden(?:[- ]onset)?|severe|recurrent|intermittent|persistent|急性)?\s*", re.I)
 #: 症狀後面可以接的話。逗號、分號自己算一項，寫到底的（`.*`）只放最後：每一種寫法只有一種拆法（所以 cause、unknown 各算一項），句子再長也不會卡住。

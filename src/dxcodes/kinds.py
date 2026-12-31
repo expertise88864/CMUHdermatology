@@ -112,12 +112,14 @@ def _epilepsy(code: str, said: Said) -> Iterable[str]:
 
 def _migraine(code: str, said: Said) -> Iterable[str]:
     kind = code[4]
+    status = "status" in said or code[-1:] == "1"           # 病名自己就寫了重積、頑固的，不能弄丟
+    stubborn = "stubborn" in said or code[5:6] == ("3" if kind == "8" else "1")
     if kind not in "01479" and code[:6] not in ("G43.82", "G43.83"):
         return ()
     kind = "4" if "weak" in said else "1" if "aura" in said else "7" if "long" in said else "0" if "bare" in said else kind
     if "monthly" in said or code[:6] in ("G43.82", "G43.83"):
-        return (f"G43.8{3 if 'stubborn' in said else 2}{1 if 'status' in said else 9}",)
-    return (f"G43.{kind}{int('stubborn' in said)}{1 if 'status' in said else 9}",)
+        return (f"G43.8{3 if stubborn else 2}{1 if status else 9}",)
+    return (f"G43.{kind}{int(stubborn)}{1 if status else 9}",)
 
 
 def _headache(code: str, said: Said) -> Iterable[str]:
@@ -209,7 +211,7 @@ _FAMILIES = (
                                                  "park": r"PD|Parkinson'?s?|[帕巴]金森氏?症?", "dementia": r"dementia|失智症?|PDD", "sad": r"depress\w+(?: mood)?|apathy|low mood|憂鬱|冷漠", "anxious": "anxiety|焦慮"}, _dementia, after_with="sad anxious", always=True),
     _family(r"G40", {**_CONTROL, "loose": r"(?:poorly|not well)[- ]controlled|控制不[佳良]", "status": r"status epilepticus|重積(?:狀態|發作)?", "juvenile": r"juvenile myoclonic|JME", "absence": "absence|petit mal|失神性?", "temporal": r"temporal lobe|TLE|complex partial|(?:focal )?impaired awareness|顳葉", "convulsive": r"generali[sz]ed tonic[- ]clonic|GTCS?|tonic[- ]clonic|grand mal|大發作",
                        "idiopathic": r"idiopathic generali[sz]ed|generali[sz]ed idiopathic|IGE", "focal": r"focal(?: onset)?|partial(?: onset)?|locali[sz]ation[- ]related|simple partial|局部性?", "attacks": r"seizures?|epilepsy|癲癇"}, _epilepsy),
-    _family(r"G43", {**_CONTROL, "status": "status migrainosus", "bare": r"(?:without|w/o|no) aura|無預兆", "aura": "aura|預兆", "long": "chronic|慢性", "often": "episodic|陣發性?", "weak": "hemiplegic|偏癱型?", "monthly": r"menstrual(?:ly related)?|月經"}, _migraine),
+    _family(r"G43", {**_CONTROL, "status": "status migrainosus|重積(?:狀態|發作)?|持續狀態", "bare": r"(?:without|w/o|no) aura|無預兆", "aura": "aura|預兆", "long": "chronic|慢性", "often": "episodic|陣發性?", "weak": "hemiplegic|偏癱型?", "monthly": r"menstrual(?:ly related)?|月經"}, _migraine),
     _family(r"G44\.[0234]", {**_CONTROL, "long": "chronic|慢性", "episodic": "episodic|陣發性?", "acute": "acute|急性"}, _headache),
     _family(r"G47\.4", {"drop": "cataplexy|猝倒", "bare": r"(?:without|w/o|no) cataplexy"}, "bare=G47.419 drop=G47.411"),
     _family(r"G47\.0|F51\.0", {"because": _MOOD_NAMES, "first": "primary|原發性?", "long": "chronic|psychophysiolog\\w+|慢性", "adjusting": "adjustment|acute stress", "body": r"(?:chronic )?pain|medical condition|疼痛"}, "because=F51.05 body=G47.01 adjusting=F51.02 first=F51.01 long=F51.04", after_with="because body", beside="because body"),

@@ -409,3 +409,27 @@ caffeine poisoning	T43.611A
 菸鹼中毒	T65.291A
 mental stress	Z73.3
 白癬	B35.9
+arthropod assault	-
+chisso minamata disease	T56.1X1A
+colica pictorum	T56.0X1A
+devon colic	T56.0X1A
+lead intoxication	T56.0X1A
+lead toxicity	T56.0X1A
+ophidic accident	T63.001A
+painter colic	T56.0X1A
+plumbism	T56.0X1A
+saturnism	T56.0X1A
+snake bite	T63.001A
+snake envenomation	T63.001A
+snake envenoming	T63.001A
+snakebite	T63.001A
+snakebite envenomation	T63.001A
+紫殼菜中毒	T61.781A
+菸草中毒	T65.211A
+蟶中毒	T61.781A
+鉛中毒	T56.0X1A
+鉛毒性腦病	T56.0X1A
+鉛毒病	T56.0X1A
+銼刀匠病	T56.0X1A
+魚中毒	T61.91XA
+ciguatoxin causing toxic effect	T61.01XA

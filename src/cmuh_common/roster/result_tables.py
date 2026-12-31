@@ -95,6 +95,8 @@ def duty_tables(result: Any, names: Mapping[str, str], before: Mapping[date, Map
         said += f"其中 {by_hand} 天是手動改過、沒有鎖定的。"
     if result.level_used:
         said += f"規則排不滿，放寬到「{result.level_name}」。"
+    if result.proven is not None:
+        said += "照現在的規則，已確認沒有更好的排法。" if result.proven else "時間到了先停，這是目前找到最好的一份。"
     was = was or {}
 
     def turned(who: str, key: str, now: int) -> str:
