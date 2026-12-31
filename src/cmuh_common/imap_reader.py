@@ -51,6 +51,19 @@ _active_conn_lock = threading.Lock()
 _active_conns: dict = {}
 
 
+_TLS_HOURS = 6
+_tls_kept: Optional[tuple[ssl.SSLContext, float]] = None
+
+
+def _tls() -> ssl.SSLContext:
+    """連信箱用的憑證設定。重讀 Windows 的憑證清單一次要 30 毫秒，而收信每 20 秒兩次；留著用，幾小時重讀一次。"""
+    global _tls_kept
+    kept, now = _tls_kept, time.monotonic()
+    if kept is None or now - kept[1] > _TLS_HOURS * 3600:
+        _tls_kept = kept = ssl.create_default_context(), now
+    return kept[0]
+
+
 def _set_active(conn: Optional[imaplib.IMAP4_SSL], tag: str = "") -> None:
     if conn is None:
         return
@@ -517,7 +530,7 @@ def mark_uids_seen(uids, expect_uidvalidity: str = "",
     #   結果就是排程器整個停住(它是這支程式的心跳)。
     conn = None
     try:
-        context = ssl.create_default_context()
+        context = _tls()
         conn = imaplib.IMAP4_SSL(s["host"], s["port"], ssl_context=context,
                                  timeout=12.0)
         _set_active(conn, "ack")
@@ -593,7 +606,7 @@ def find_message_in_sent(message_id: str, timeout: float = 12.0):
         return None
     conn = None
     try:
-        context = ssl.create_default_context()
+        context = _tls()
         conn = imaplib.IMAP4_SSL(s["host"], s["port"], ssl_context=context,
                                  timeout=timeout)
         _set_active(conn, "sent")
@@ -698,7 +711,7 @@ def check_commands(prefixes, timeout: float = 12.0,
         return out
     conn: Optional[imaplib.IMAP4_SSL] = None
     try:
-        context = ssl.create_default_context()
+        context = _tls()
         conn = imaplib.IMAP4_SSL(s["host"], s["port"], ssl_context=context,
                                   timeout=timeout)
         _set_active(conn, "commands")
@@ -838,7 +851,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
     # 每操作 <2 秒;12 秒已是十倍餘裕,單點卡住改為快速失敗、走正常重試路徑。
     conn: Optional[imaplib.IMAP4_SSL] = None
     try:
-        context = ssl.create_default_context()
+        context = _tls()
         conn = imaplib.IMAP4_SSL(s["host"], s["port"], ssl_context=context,
                                   timeout=timeout)
         _set_active(conn, "trigger")

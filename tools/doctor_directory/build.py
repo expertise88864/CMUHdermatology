@@ -134,10 +134,14 @@ def main(argv: list[str]) -> int:
     return 0
 
 
+#: 字典大小不必比資料大：用預設的，每台電腦一開程式就要先登記 64 MB 才解得開
+FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": 1 << 16}]
+
+
 def write(out: Path, day: str, made: list[tuple[str, str, str, str]], shown: list[tuple[str, tuple[str, ...]]], tables: dict[str, str]) -> None:
     """每台電腦都要下載這個檔，所以名單壓縮過；要看內容：`python tools/doctor_directory/build.py`。"""
     text = "\n".join("\t".join(row) for row in made)
-    data = base64.b85encode(lzma.compress(text.encode("utf-8"), preset=9 | lzma.PRESET_EXTREME)).decode("ascii")
+    data = base64.b85encode(lzma.compress(text.encode("utf-8"), filters=FILTERS)).decode("ascii")
     lines = ['"""全院門診醫師，由 tools/doctor_directory/build.py 產生，不要手動修改（不加參數執行會列出內容）。', "",
              f"來源：中國醫藥大學附設醫院與兒童醫院網站的門診表，{day} 讀取。", '"""', "import base64", "import lzma", "",
              "_DATA = (", *(f'    "{data[n:n + 120]}"' for n in range(0, len(data), 120)), ")", "",

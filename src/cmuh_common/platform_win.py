@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """Windows 平台工具。搬自原主程式 line 672-705、8748-8763。"""
+import contextlib
 import ctypes
 import logging
 import os
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import dataclass
 
@@ -602,3 +605,45 @@ def started_by_task() -> bool:
     except Exception:
         logging.debug("看不出是誰打開程式的", exc_info=True)
         return False
+
+
+_NORMAL_PRIORITY, _BELOW_NORMAL_PRIORITY = 0x20, 0x4000
+_giving_way_lock = threading.Lock()
+_giving_way = 0
+_lowered = False
+
+
+def _priority(change_to: int = 0) -> int:
+    """這支程式現在的優先等級；`change_to` 有給就改。問不到回 0。"""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.GetPriorityClass.argtypes, kernel.GetPriorityClass.restype = [wintypes.HANDLE], wintypes.DWORD
+    kernel.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    me = kernel.GetCurrentProcess()
+    if change_to and not kernel.SetPriorityClass(me, change_to):
+        return 0
+    return int(kernel.GetPriorityClass(me))
+
+
+@contextlib.contextmanager
+def giving_way() -> Iterator[None]:
+    """長時間計算時讓別的程式（HIS）先用電腦；做完、停止或出錯都會恢復。可以同時有好幾個在算。"""
+    global _giving_way, _lowered
+    with _giving_way_lock:
+        _giving_way += 1
+        if _giving_way == 1:
+            try:
+                _lowered = _priority() == _NORMAL_PRIORITY and _priority(_BELOW_NORMAL_PRIORITY) == _BELOW_NORMAL_PRIORITY
+            except Exception:  # noqa: BLE001 — 只是禮讓，改不了就照常算
+                logging.debug("優先等級改不了，照常計算", exc_info=True)
+    try:
+        yield
+    finally:
+        with _giving_way_lock:
+            _giving_way -= 1
+            if _giving_way == 0 and _lowered:
+                _lowered = False
+                try:
+                    _priority(_NORMAL_PRIORITY)
+                except Exception:  # noqa: BLE001
+                    logging.warning("優先等級沒有恢復，這個視窗可能會比較慢，重開就好", exc_info=True)

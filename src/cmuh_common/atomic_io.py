@@ -83,7 +83,10 @@ def atomic_write_json(file_path: str, data, **kwargs) -> None:
         dump_kwargs.update(kwargs)
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             fd = -1
-            json.dump(data, f, **dump_kwargs)
+            if dump_kwargs["indent"] is None:
+                f.write(json.dumps(data, **dump_kwargs))    # 不排版的一次編完再寫：內容一樣，快十倍，也不會寫幾百小段
+            else:
+                json.dump(data, f, **dump_kwargs)
             _flush_and_fsync(f)
         _replace_with_retry(tmp_path, file_path)
     except Exception:

@@ -21,8 +21,10 @@ from datetime import datetime
 
 from cmuh_common.atomic_io import atomic_write_json
 from cmuh_common.clinic_light_history import (
+    has_light_sample,
     historical_light_average,
     record_light_sample,
+    without_old_slots,
 )
 from cmuh_common.config_io import load_json_dict
 from cmuh_common.merged_json import merged
@@ -31,6 +33,7 @@ from cmuh_common.paths import get_conf_path
 
 LIGHT_HISTORY_FILENAME = "clinic_light_history.json"
 CLINIC_SETTINGS_FILENAME = "clinic_settings.json"
+_light_swept: dict[str, str] = {}      # 哪個檔案哪一天已經清過過期的格子
 _light_lock = threading.Lock()        # 幾間診間同時記，一筆一筆來才不會互相蓋掉
 
 
@@ -46,18 +49,26 @@ def save_light_sample(room_code, doc_name, session_cn, light_val, *,
         except OSError:
             logging.debug("[診間燈號] 歷史暫時讀不到，這一筆不記", exc_info=True)
             return False
+        session_key = canonical_clinic_session_str(session_cn)
+        if has_light_sample(before, room_code=room_code, doc_name=doc_name, session_key=session_key,
+                            light_val=light_val, when=now):
+            return not file.failing
+        today, retain_days = now.strftime("%Y/%m/%d"), max(60, history_days + 7)
+        if _light_swept.get(file.path) != today:
+            before = without_old_slots(before, when=now, retain_days=retain_days)
         data, changed = record_light_sample(
             before,
             room_code=room_code,
             doc_name=doc_name,
-            session_key=canonical_clinic_session_str(session_cn),
+            session_key=session_key,
             light_val=light_val,
             when=now,
-            retain_days=max(60, history_days + 7),
+            retain_days=retain_days,
         )
         if not changed:
             return False
         file.put(data)
+        _light_swept[file.path] = today
     return not file.failing
 
 

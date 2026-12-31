@@ -1004,7 +1004,7 @@ def _download_one(file_entry: dict, app_dir: str) -> Optional[tuple]:
 
     # ★比對的對象是【現在真的在跑的那一份】★(外審 L2 第 1 輪 P1-01):
     #   L2 之後 `<app>/src` 是回退點、不再更新 —— 拿它比會永遠判定落後。
-    local_path = _local_read_path(app_dir, local_filename)
+    local_path = _local_read_path(app_dir, local_filename, file_entry.get("_installed_src", ""))
 
     # [O1] SHA256 短路：本地內容已是 manifest 期望版 → 直接跳過（最常見路徑）
     if expected_sha and os.path.exists(local_path):
@@ -1275,8 +1275,10 @@ def check_and_update(
     # === .pyw 模式：實際下載 ===
     app_dir = get_app_dir()
     remote_commit_sha = manifest.get("_remote_commit_sha", "")
+    # 每一輪只問一次「裝好的那一棵在哪裡」：問一次要走訪整棵樹,每個檔都問就是五百次。
+    installed_src = _installed_src_dir(app_dir)
     file_entries = [
-        {**entry, "_remote_commit_sha": remote_commit_sha}
+        {**entry, "_remote_commit_sha": remote_commit_sha, "_installed_src": installed_src}
         for entry in manifest.get("files", [])
     ]
     if not file_entries:
@@ -1481,8 +1483,9 @@ def _installed_batch_is_current(app_dir: str, prepared_writes: list) -> bool:
     if not prepared_writes:
         return False
     try:
+        installed_src = _installed_src_dir(app_dir)          # 拿到鎖之後重新問一次,不沿用下載前的答案
         for _key, local_filename, _nv, content, _t in prepared_writes:
-            path = _local_read_path(app_dir, local_filename)
+            path = _local_read_path(app_dir, local_filename, installed_src)
             if not os.path.exists(path):
                 return False
             if _sha256_local_file(path) != _sha256_text(content):
@@ -1615,7 +1618,7 @@ def _load_version_pointer(app_dir: str):
         return None
 
 
-def _local_read_path(app_dir: str, local_filename: str) -> str:
+def _local_read_path(app_dir: str, local_filename: str, installed_src: str = "") -> str:
     """這個 manifest 目標在磁碟上【現在真正被載入】的那一份在哪裡。
 
     ★L2 之後「跑的那一棵樹」會移動★(外審 L2 第 1 輪 P1-01/03):
@@ -1632,7 +1635,7 @@ def _local_read_path(app_dir: str, local_filename: str) -> str:
     """
     if _is_src_relative(local_filename):
         rel = str(local_filename).replace("\\", "/").split("/", 1)[1]
-        return _resolve_target_path(_installed_src_dir(app_dir), rel)
+        return _resolve_target_path(installed_src or _installed_src_dir(app_dir), rel)
     return _resolve_target_path(app_dir, local_filename)
 
 

@@ -8,11 +8,12 @@
   4. ★fail-open★:行程表炸掉 → self 列照寫;寫檔炸掉 → 不拋;
   5. 舊月檔清理只認自己的檔名格式;
   6. 佈線:主程式啟動路徑真的 start 了(沒有呼叫端的量測器等於沒有量測);
-  7. ★不另開視窗★:行程表的 PowerShell 一定帶 CREATE_NO_WINDOW。
+  7. ★不另開視窗★:行程表直接問 Windows,不開別的程式。
 """
 import ast
 import inspect
 import os
+import subprocess
 import sys
 
 import pytest
@@ -166,16 +167,23 @@ def test_main_starts_the_meter_on_its_startup_path():
 
 
 def test_the_proc_table_never_opens_a_window():
-    """★使用者定案:不另開視窗★ —— PowerShell 一定帶 CREATE_NO_WINDOW。"""
-    src = inspect.getsource(rm._default_proc_table)
-    assert "_CREATE_NO_WINDOW" in src
-    assert rm._CREATE_NO_WINDOW == 0x08000000
-    tree = ast.parse(inspect.getsource(rm))
-    for node in ast.walk(tree):
-        if (isinstance(node, ast.Call)
-                and getattr(node.func, "attr", "") == "run"):
-            kw = {k.arg for k in node.keywords}
-            assert "creationflags" in kw, "subprocess.run 沒帶 creationflags"
+    """★使用者定案:不另開視窗★ —— 整支不開任何別的程式。"""
+    for node in ast.walk(ast.parse(inspect.getsource(rm))):
+        if isinstance(node, ast.Attribute) and getattr(node.value, "id", "") in ("subprocess", "os"):
+            assert node.attr not in ("run", "Popen", "call", "check_call", "check_output", "system", "startfile"), node.lineno
+
+
+def test_the_proc_table_finds_python_programs_and_their_children():
+    child = subprocess.Popen([sys.executable, "-c", "input()", "一個 參數"], stdin=subprocess.PIPE,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        table = {p["pid"]: p for p in rm._default_proc_table()}
+        assert "python" in table[os.getpid()]["name"].lower() and table[os.getpid()]["cmd"]
+        found = [p for p in table.values() if p["ppid"] == os.getpid() and "一個 參數" in p["cmd"]]
+        assert [p["pid"] for p in found] == [child.pid]
+        assert all(not p["cmd"] for p in table.values() if "py" not in p["name"].lower())
+    finally:
+        child.communicate(b"\n", timeout=20)
 
 
 def test_production_defaults_are_the_real_collectors():

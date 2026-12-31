@@ -5,6 +5,7 @@
 - QueueHandler：log → Queue，給 UI 顯示用（避免 UI 卡死）
 - setup_logging：RotatingFileHandler，上限 5MB × 3 份備份
 """
+import copy
 import logging
 import os
 import sys
@@ -20,6 +21,10 @@ class QueueHandler(logging.Handler):
         self.log_queue = log_queue
 
     def emit(self, record: logging.LogRecord) -> None:
+        if record.exc_info:                     # 只留文字：留著 traceback，當時的整頁網頁也會一起留在記憶體
+            record = copy.copy(record)          # 寫檔的還要用原本那一筆
+            record.exc_text = record.exc_text or logging.Formatter().formatException(record.exc_info)  # type: ignore[arg-type]
+            record.exc_info = None
         try:
             self.log_queue.put_nowait(record)
             return

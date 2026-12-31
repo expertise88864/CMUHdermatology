@@ -23,6 +23,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.deps_runtime import ensure_dependencies
+from cmuh_common.platform_win import giving_way
 from cmuh_common.roster import ORTOOLS_PINNED_VERSION
 from cmuh_common.roster.day_explanation import format_day_explanation
 from cmuh_common.roster.day_diagnostics import format_day_feasibility
@@ -675,9 +676,10 @@ class DayScheduleTab(ttk.Frame):
                 _verify_day_solver_dependency()
                 control.checkpoint("載入並求解排班")
                 # 一般排班的呼叫方式不變;只有固定模式才帶 held。
-                solved = self.service.run_day_solve(
-                    ym, today=solve_today, control=control, found=found.append,
-                    **({"held": held} if held is not None else {}))
+                with giving_way():
+                    solved = self.service.run_day_solve(
+                        ym, today=solve_today, control=control, found=found.append,
+                        **({"held": held} if held is not None else {}))
                 control.checkpoint("檢查結果是否仍是目前資料")
             except DaySolveStopped as e:
                 if not found or not (self._taking or control.timed_out):
@@ -1055,10 +1057,11 @@ class DayScheduleTab(ttk.Frame):
 
             def work():
                 try:
-                    result["value"] = self.service.compare_pgy_zero_offset(
-                        self.app.ym, code, today=solve_today,
-                        control_factory=make_control,
-                        expected_offset=baseline.get(code, 0))
+                    with giving_way():
+                        result["value"] = self.service.compare_pgy_zero_offset(
+                            self.app.ym, code, today=solve_today,
+                            control_factory=make_control,
+                            expected_offset=baseline.get(code, 0))
                 except (Exception, SystemExit) as exc:  # noqa: BLE001
                     result["error"] = str(exc)
 

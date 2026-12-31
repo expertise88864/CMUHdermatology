@@ -215,8 +215,22 @@ def _get_or_create_status_driver():
             return None
 
 
+def _take_status_driver():
+    """把查詢用的 Chrome 從共用的位置拿走（只在這裡動欄位，很快）；下一次查詢會自己開新的。沒有就回 None。"""
+    pool = _status_driver_pool
+    with pool["lock"]:
+        driver = pool["driver"]
+        if driver is not None:
+            pool["driver"] = None
+            pool["last_used"] = 0.0
+            pool["epoch"] += 1
+    return driver
+
+
 def close_idle_status_driver() -> bool:
     """十分鐘沒用就把隱形 Chrome 收掉（獨佔約 100 MB 以上）；主程式每 5 分鐘呼叫。回傳有沒有收。
+
+    平常一查完就收了（見 `run_check`），這裡是保險。
 
     以前只有「下一次查詢」時才檢查，一整天沒查就一直開著（使用者 2026-12-28「速度」）。
     一次查詢最久 `_CLOCK_WORKER_MAX_AGE_SEC` 秒，遠比閒置時間短，不會收到正在用的。"""
@@ -351,12 +365,12 @@ def _release_status_driver():
     try:
         import psutil as _psutil
         my_pid = os.getpid()
-        for p in _psutil.process_iter(["pid", "name", "ppid"]):
+        for p in _psutil.process_iter(["pid", "name"]):        # 父程式只問 chromedriver 的：每個都問要好幾秒
             try:
                 n = (p.info.get("name") or "").lower()
                 if "chromedriver" not in n:
                     continue
-                if p.info.get("ppid") != my_pid:
+                if p.ppid() != my_pid:
                     continue
                 _kill_driver_tree(p)
             except (_psutil.NoSuchProcess, _psutil.AccessDenied, Exception):
@@ -659,8 +673,12 @@ class ClockStatusMixin:
             except Exception:
                 logging.exception("打卡狀態背景查詢失敗")
                 status_result = _clock_error("查詢失敗", CLOCK_ERR_TRANSIENT)
+            # 查完就收掉隱形 Chrome：下一次多半在幾小時後。先拿走再公布結果，使用者馬上再按時才不會撞在一起。
+            spare = _take_status_driver() if gen == self._clock_status_generation else None
             put_ui_message(self.ui_queue, UiClockStatusMessage(
                 status_data=status_result, generation=gen))
+            if spare is not None:
+                _discard_status_driver(spare)
 
         self._clock_status_worker_running = True
         self._clock_status_worker_started_at = time.time()   # [2026-06-26] 給年齡保險判斷用

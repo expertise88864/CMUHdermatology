@@ -738,12 +738,15 @@ def list_python_processes() -> list:
         logging.warning("[watchdog] psutil 不可用，process 列舉退化為空")
         return []
     out = []
-    for p in psutil.process_iter(["pid", "name", "cmdline"]):
+    for p in psutil.process_iter(["pid", "name"]):              # 命令列只問 Python 的：每個都問要兩秒
         try:
             name = (p.info.get("name") or "").lower()
             if name not in ("pythonw.exe", "python.exe"):
                 continue
-            cmd = " ".join(p.info.get("cmdline") or [])
+            try:
+                cmd = " ".join(p.cmdline() or [])
+            except psutil.AccessDenied:
+                cmd = ""                    # 看不到命令列也要列出來，和以前一樣
             out.append({"pid": p.info["pid"], "cmdline": cmd})
         except (psutil.NoSuchProcess, psutil.AccessDenied, Exception):
             continue

@@ -53,9 +53,13 @@ def main(argv: list[str]) -> int:
     return 0
 
 
+#: 字典大小不必比資料大：用預設的，每台電腦一開程式就要先登記 64 MB 才解得開
+FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": 1 << 16}]
+
+
 def write(out: Path, day: str, rows: list[tuple[str, str, str, str]]) -> None:
     """每台電腦都要下載這個檔，所以壓縮過；要看內容：不加參數執行。"""
-    data = base64.b85encode(lzma.compress("\n".join("\t".join(row) for row in rows).encode("utf-8"), preset=9 | lzma.PRESET_EXTREME)).decode("ascii")
+    data = base64.b85encode(lzma.compress("\n".join("\t".join(row) for row in rows).encode("utf-8"), filters=FILTERS)).decode("ascii")
     body = "".join(f'    "{data[n:n + 120]}"\n' for n in range(0, len(data), 120))
     out.write_text(f'"""院區大樓配置，由 tools/floor_guide/build.py 產生，不要手動修改（不加參數執行會列出內容）。\n\n來源：中國醫藥大學附設醫院網站「院區大樓配置」，{day} 讀取。\n"""\n'
                    f"import base64\nimport lzma\n\n_DATA = (\n{body})\n\n#: 大樓、棟別、樓層、名稱\n"

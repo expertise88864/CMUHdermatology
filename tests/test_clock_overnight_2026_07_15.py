@@ -215,8 +215,13 @@ class _FakeProc:
 
     def __init__(self, pid, children=(), list_error=None, kill_error=None):
         self.pid, self.killed = pid, False
-        self.info = {"pid": pid, "name": "chromedriver.exe", "ppid": os.getpid()}
+        self.info = {"pid": pid, "name": "chromedriver.exe"}
+        self._parent = os.getpid()
         self._children, self._list_error, self._kill_error = children, list_error, kill_error
+
+    def ppid(self):
+        assert "chromedriver" in self.info["name"], "每個程式都問父程式要好幾秒，只能問 chromedriver"
+        return self._parent
 
     def children(self, recursive=False):
         assert recursive, "要連孫行程(Chrome renderer)一起列"

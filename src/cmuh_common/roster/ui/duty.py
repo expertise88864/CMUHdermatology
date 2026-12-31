@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from cmuh_common import ui_theme as theme
 from cmuh_common.deps_runtime import ensure_dependencies
+from cmuh_common.platform_win import giving_way
 from cmuh_common.roster import manual_check
 from cmuh_common.roster.model import day_point, is_weekend, week_key
 from cmuh_common.roster.result_tables import duty_now, look_at
@@ -992,9 +993,10 @@ class CalendarDutyTab(ttk.Frame):
         def work():
             try:
                 # [RS-32] 自動排班只排【明天起】:真時鐘只在 UI 進入。
-                res = self.service.run_solve(
-                    scope, ym, allow_disable_color=allow_disable_color,
-                    today=date.today(), allow_relax=tuple(allow_relax))
+                with giving_way():
+                    res = self.service.run_solve(
+                        scope, ym, allow_disable_color=allow_disable_color,
+                        today=date.today(), allow_relax=tuple(allow_relax))
                 self.after(0, lambda: self._on_solved(res, ym, scope))
             except Exception as e:  # noqa: BLE001
                 logging.exception("[roster.ui] 求解例外")
