@@ -2158,31 +2158,3 @@ def person_course_stats(sessions_by_iso: dict, include=None,
                     elif is_follow_slot(slot):   # ★與 service 共用同一份定義★
                         bump(p, "follow")
     return out
-
-
-def format_course_stats(pgy_stats: dict, pgy_roster: list,
-                        batch_stats: list) -> str:
-    """把週期統計排成 monospace 文字段（給決策報告/預覽）。
-
-    pgy_stats: person_course_stats 結果；pgy_roster: 本月 PGY 代號（沒排到也列 0）。
-    batch_stats: [{"id","start","end","members","stats"}]（每梯一筆，跨月已合併）。
-    """
-    lines = ["【週期次數統計】",
-             "  PGY（本月）：  照光  週三午照  治療室  跟診  總量  放假",
-             "  總量＝照光＋治療室＋跟診；週三下午照光已包含在照光次數內。"]
-    for c in sorted({*pgy_roster, *pgy_stats}):
-        st = pgy_stats.get(c) or dict.fromkeys(STAT_KEYS, 0)
-        lines.append(f"    {c:<8s}  {st['photo']:>3d}  {st['photo_wed_pm']:>6d}"
-                     f"  {st['tx']:>5d}  {st['follow']:>3d}"
-                     f"  {st['photo'] + st['tx'] + st['follow']:>3d}  {st['rest']:>3d}")
-    for b in batch_stats:
-        lines.append(f"  Clerk 梯次 {b['id']}（{b['start']}～{b['end']}）："
-                     f"切片  跟診  放假")
-        for c in sorted({*b.get("members", []), *b["stats"]}):
-            st = b["stats"].get(c) or dict.fromkeys(STAT_KEYS, 0)
-            mark = "  ⚠未排切片" if st["biopsy"] == 0 else ""
-            lines.append(f"    {c:<8s}  {st['biopsy']:>3d}  {st['follow']:>3d}"
-                         f"  {st['rest']:>3d}{mark}")
-    if not batch_stats:
-        lines.append("  Clerk：本月無梯次")
-    return "\n".join(lines)

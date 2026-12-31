@@ -347,7 +347,6 @@ from cmuh_common.update_policy import check_times  # noqa: E402
 
 # 【清理 2026-05-21】sys / os 已於檔首 import（line 7-8 為 sys.path 操作需要），這裡不重覆
 import subprocess
-import shutil
 import threading
 import time
 import tkinter as tk
@@ -8045,37 +8044,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         else:
             put_ui_message(self.ui_queue, UiStatusMessage(text="狀態: F12 終止 - 正在中斷目前操作..."))
 
-
-    def _open_main_script_at_line(self, line_no: int):
-        """以外部編輯器開啟主檔（勿用 os.startfile(.pyw) 以免又啟動一個程式）。"""
-        path = os.path.abspath(os.path.realpath(__file__))
-        for args in (
-            ["cursor", "-g", f"{path}:{line_no}"],
-            ["code", "-g", f"{path}:{line_no}"],
-        ):
-            exe = shutil.which(args[0])
-            if not exe:
-                continue
-            try:
-                subprocess.Popen(args, close_fds=os.name != "nt")
-                return
-            except Exception as e:
-                logging.debug("以 %s 開啟腳本失敗: %s", args[0], e)
-        if os.name == "nt":
-            ntp = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "notepad.exe")
-            if os.path.isfile(ntp):
-                try:
-                    subprocess.Popen([ntp, path], close_fds=False)
-                    return
-                except Exception as e:
-                    logging.debug("notepad 開啟失敗: %s", e)
-        try:
-            subprocess.Popen(["xdg-open", path], close_fds=True)
-        except Exception as e:
-            logging.warning("開不了檔案: %s", e)
-            messagebox.showerror("無法開啟", f"這台電腦開不了這個檔案：\n{path}")
-
-
     def setup_hotkeys(self):
         if getattr(self, '_shutting_down', False) or stop_event_main.is_set():
             return
@@ -8560,32 +8528,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
     def _get_all_doctors_data_snapshot(self):
         with self._doctor_data_lock:
             return deepcopy(self.all_doctors_data)
-
-    def _is_doctor_near_alert_threshold(self, doctor_name, doctors_data_snapshot=None):
-        if not doctor_name:
-            return False
-        today = date.today()
-        weekday_idx = today.weekday()
-        data_source = doctors_data_snapshot if doctors_data_snapshot is not None else self._get_all_doctors_data_snapshot()
-        threshold_map = self._get_doctor_threshold_map(doctor_name)
-        if not threshold_map:
-            return False
-        doc_no = ""
-        for doc in self.doctors_list:
-            if doc.get("name") == doctor_name:
-                doc_no = str(doc.get("doc_no", ""))
-                break
-        for lookup_key in (doc_no, doctor_name):
-            if not lookup_key:
-                continue
-            doc_data = data_source.get(lookup_key)
-            if not doc_data or not isinstance(doc_data, dict) or "error" in doc_data:
-                continue
-            sessions = doc_data.get(today)
-            if not sessions:
-                continue
-            return is_near_alert_threshold(sessions, weekday_idx, threshold_map, margin=10)
-        return False
 
     def _doctor_alert_proximity_tier(self, doctor_name, doctors_data_snapshot=None):
         """[2026-07-13 使用者] 回傳醫師鄰近止掛門檻的等級（決定優先刷新間隔）：

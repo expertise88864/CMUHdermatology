@@ -7,8 +7,8 @@ from ortools.sat.python import cp_model
 
 from cmuh_common.roster.pgy_workload import workload_goals
 from cmuh_common.roster.model import ClerkBatch
-from cmuh_common.roster.solve_day import (DaySolveInput, PHOTO, STAT_KEYS, TREATMENT,
-                                          format_course_stats, month_solve_day,
+from cmuh_common.roster.solve_day import (DaySolveInput, PHOTO, TREATMENT,
+                                          month_solve_day,
                                           person_course_stats)
 
 
@@ -61,15 +61,6 @@ def test_october_duty_counts_are_equalized_before_clinic_compensation():
     assert max(work[p] - (-2 if p == "A" else 0) for p in people) - min(
         work[p] - (-2 if p == "A" else 0) for p in people) <= 1
     assert work["C"] < sum(reported["C"][i] for i in (0, 1, 3))
-
-
-def test_report_total_does_not_count_wednesday_twice():
-    stats = dict.fromkeys(STAT_KEYS, 0)
-    stats.update(photo=8, photo_wed_pm=1, tx=8, follow=6, rest=14)
-    report = format_course_stats({"A": stats}, ["A"], [])
-    row = next(line for line in report.splitlines() if line.strip().startswith("A "))
-    assert row.split() == ["A", "8", "1", "8", "6", "22", "14"]
-    assert "週三下午照光已包含在照光次數內" in report
 
 
 @pytest.mark.parametrize(("people", "total", "original_counts", "expected", "kind"), [

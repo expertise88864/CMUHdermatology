@@ -155,35 +155,6 @@ def test_a_successful_launch_has_nothing_to_show(monkeypatch):
     assert out.ok and not out.failed and out.error_message == ""
 
 
-# ─── ★搬家會踩到的 __file__ 陷阱★ ────────────────────────────────────────
-def test_open_file_at_line_takes_the_path_from_the_caller(monkeypatch):
-    """★這支原本用 `__file__` 取路徑★
-
-    寫在 main.py 裡時 `__file__` 就是 main.py，正確；搬進本模組之後會變成
-    **本檔**，開出來是錯的檔案，而且【不會有任何錯誤訊息】—— 只會安靜地開錯。
-    所以路徑必須由知道自己是誰的呼叫端傳進來。
-    """
-    import ast
-    import inspect
-    import textwrap
-    tree = ast.parse(textwrap.dedent(inspect.getsource(pl.open_file_at_line)))
-    # 去 docstring —— 它自己就在解釋「不可以用 __file__」，不剝掉會比對到說明文字
-    # （這個 repo 反覆踩到的自我命中，所以一律用 AST 剝，不靠眼睛）
-    fn = tree.body[0]
-    if (fn.body and isinstance(fn.body[0], ast.Expr)
-            and isinstance(fn.body[0].value, ast.Constant)
-            and isinstance(fn.body[0].value.value, str)):
-        fn.body = fn.body[1:]
-    src = ast.unparse(tree)
-    assert "__file__" not in src, \
-        "搬家後不可以再用 __file__ —— 那會指到本模組，安靜地開錯檔案"
-
-    seen = []
-    monkeypatch.setattr(pl.subprocess, "Popen",
-                        lambda args, **k: seen.append(args))
-    monkeypatch.setattr("shutil.which", lambda exe: "C:\\fake\\" + exe)
-    pl.open_file_at_line(r"C:\app\main.py", 42)
-    assert seen and seen[0][-1].endswith("main.py:42")
 
 
 def test_kill_orphan_chromedriver_survives_a_missing_psutil(monkeypatch):

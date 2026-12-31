@@ -5,7 +5,6 @@
      起訖裁切、壞日期鍵略過（純函式）。
   2. service.day_course_stats：PGY=本月、Clerk=整梯（跨月合併另一半月份存檔）、
      preview override 蓋掉本月。
-  3. format_course_stats：0 切片 Clerk 帶「未排切片」標記。
   4. 公平性釘位（使用者需求語意）：整月照光/治療室次數 spread ≤1、週三下午照光
      獨立 spread ≤1；切片室每人至少 1 次（時段足夠時）。
   5. _overview_cell_rows：月曆總覽單日格結構化列（純函式）。
@@ -22,8 +21,8 @@ from roster_edit_helpers import (  # noqa: E402
 
 from cmuh_common.roster.service import RosterService  # noqa: E402
 from cmuh_common.roster.solve_day import (  # noqa: E402
-    BIOPSY, PHOTO, REST, STAT_KEYS, TREATMENT, DaySolveInput, FairCounters,
-    format_course_stats, month_solve_day, person_course_stats, solve_session,
+    BIOPSY, PHOTO, REST, TREATMENT, DaySolveInput, FairCounters,
+    month_solve_day, person_course_stats, solve_session,
 )
 from cmuh_common.roster.storage import RosterStorage  # noqa: E402
 from cmuh_common.roster.ui.day_tab import _overview_cell_rows  # noqa: E402
@@ -60,16 +59,6 @@ def test_stats_include_filter_and_date_bounds():
     st2 = person_course_stats(_sample_slots(), start=date(2026, 8, 6),
                               end=date(2026, 8, 6))
     assert "B" not in st2 and st2["C"]["photo"] == 1   # 只剩 8/6
-
-
-def test_format_marks_clerk_without_biopsy():
-    txt = format_course_stats(
-        {}, ["P1"],
-        [{"id": "b1", "start": "2026-08-03", "end": "2026-08-16",
-          "members": ["K1", "K2"],
-          "stats": {"K1": dict.fromkeys(STAT_KEYS, 0) | {"biopsy": 1}}}])
-    assert "未排切片" in txt          # K2 全零 → 標記
-    assert txt.count("未排切片") == 1  # K1 有排 → 不標
 
 
 # ─── service.day_course_stats（跨月梯次合併 + override）───────────────────────
