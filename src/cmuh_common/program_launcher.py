@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 import webbrowser
 from dataclasses import dataclass
 
@@ -224,41 +223,3 @@ def kill_orphan_chromedriver() -> None:
             kill_driver_tree(cd)  # kill 比 terminate 快 (immediate)；一個失敗不影響其他
     except Exception:
         logging.debug("[O21] iter chromedriver 失敗", exc_info=True)
-
-
-def open_file_at_line(path: str, line_no: int) -> LaunchOutcome:
-    """用外部編輯器開啟指定檔案並跳到某一行（cursor → code → notepad → xdg-open）。
-
-    ★`path` 一定要由呼叫端傳進來★
-    原本這支寫在 main.py 裡、用 `__file__` 取路徑。搬到本模組之後 `__file__` 會變成
-    **本檔**，開出來就是錯的檔案 —— 而且不會有任何錯誤訊息，只會安靜地開錯。
-    所以路徑改成參數，由知道自己是誰的那一方提供。
-    """
-    for args in (
-        ["cursor", "-g", f"{path}:{line_no}"],
-        ["code", "-g", f"{path}:{line_no}"],
-    ):
-        import shutil
-        exe = shutil.which(args[0])
-        if not exe:
-            continue
-        try:
-            subprocess.Popen(args, close_fds=os.name != "nt")
-            return _OK
-        except Exception as e:
-            logging.debug("用 %s 開啟失敗: %s", args[0], e)
-    if os.name == "nt":
-        ntp = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "notepad.exe")
-        if os.path.isfile(ntp):
-            try:
-                subprocess.Popen([ntp, path], close_fds=False)
-                return _OK
-            except Exception as e:
-                logging.debug("notepad 開啟失敗: %s", e)
-    try:
-        subprocess.Popen(["xdg-open", path], close_fds=True)
-    except Exception as e:
-        return LaunchOutcome(
-            False, error_title="無法開啟",
-            error_message=f"無法開啟程式檔案給編輯器\n{e}\n\n{path}")
-    return _OK
