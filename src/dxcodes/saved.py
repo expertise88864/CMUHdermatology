@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import array
 import hashlib
 import io
@@ -171,8 +172,11 @@ def _elsewhere(folder: str) -> None:
     until, polite = time.monotonic() + _LONGEST, True
     while helper.poll() is None:
         if time.monotonic() > until:
-            helper.kill()
             logging.info("[診斷碼] 整理的程式太久沒做完，改在這裡整理")
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):       # 正在結束時再關一次，Windows 會說沒有權限
+                helper.kill()
+                helper.wait(5)
+            return
         elif polite and _HURRY.is_set():
             polite = False
             _normal_priority(helper.pid)

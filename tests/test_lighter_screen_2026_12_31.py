@@ -74,6 +74,24 @@ def test_a_window_one_can_see_through_does_not_count(two, how):
     assert not window_cover.covered(inside)
 
 
+@only_windows
+def test_places_are_true_pixels_on_every_screen(two, monkeypatch):
+    """自己的位置和別的視窗的外框要用同一種點；程式原本的設定問完要還原，換不成就當作看得到。"""
+    inside, _below, above = two
+    user32 = ctypes.WinDLL("user32")
+    user32.GetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+    before = user32.GetThreadDpiAwarenessContext()
+    top = ctypes.windll.user32.GetAncestor(inside.winfo_id(), 2)
+    with window_cover._true_pixels():
+        frame = window_cover._place(ctypes.windll.user32.GetAncestor(above.winfo_id(), 2))
+        assert frame in list(window_cover._solid_above(top)), "兩種問法答案一樣"
+    assert user32.GetThreadDpiAwarenessContext() == before
+    assert window_cover.covered(inside)
+    monkeypatch.setattr(window_cover, "_PER_MONITOR", 12345)
+    assert not window_cover.covered(inside)
+    assert user32.GetThreadDpiAwarenessContext() == before
+
+
 def test_when_windows_does_not_answer_it_counts_as_seen(tk_root, monkeypatch):
     def broken():
         raise OSError("問不到")

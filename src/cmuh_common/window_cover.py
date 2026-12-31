@@ -9,11 +9,13 @@ import ctypes
 import sys
 import tkinter as tk
 from collections.abc import Iterator
+from contextlib import contextmanager
 from ctypes import wintypes
 from typing import Any, NamedTuple
 
 _PREVIOUS, _ROOT = 3, 2                     # GW_HWNDPREV（往上一層）、GA_ROOT
 _EXSTYLE = -20
+_PER_MONITOR = -4                           # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 #: 畫面上看得穿的：分層、不擋滑鼠、直接交給顯示卡畫（可能是透明的）
 _SEE_THROUGH = 0x00080000 | 0x00000020 | 0x00200000
 _FRAME_BOUNDS, _CLOAKED = 9, 14
@@ -39,6 +41,7 @@ def _user32() -> Any:
         getattr(user32, name).argtypes = (wintypes.HWND,)
     user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
     user32.GetWindowRgnBox.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+    user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
     return user32
 
 
@@ -59,14 +62,38 @@ def _solid_above(top: int) -> Iterator[Box]:
         hwnd = user32.GetWindow(hwnd, _PREVIOUS)
 
 
+@contextmanager
+def _true_pixels() -> Iterator[None]:
+    """這段期間位置都用螢幕真正的點。兩個螢幕縮放比例不同時，Tk 和 Windows 平常給的是換算過的數字，外框（DWM）卻不是，
+    兩種混著比會把看得到的當成蓋住。（2026-12-31 實測：`LogicalToPhysicalPointForPerMonitorDPI` 在這裡不會換算。）"""
+    user32: Any = ctypes.WinDLL("user32")
+    switch = user32.SetThreadDpiAwarenessContext
+    switch.argtypes, switch.restype = (ctypes.c_void_p,), ctypes.c_void_p
+    before = switch(_PER_MONITOR)
+    if not before:
+        raise OSError("不能換成每個螢幕各自的點")
+    try:
+        yield
+    finally:
+        switch(before)
+
+
+def _place(hwnd: int) -> Box:
+    rect = wintypes.RECT()
+    if not _user32().GetWindowRect(hwnd, ctypes.byref(rect)):
+        raise OSError("問不到位置")
+    return Box(rect.left, rect.top, rect.right, rect.bottom)
+
+
 def covered(widget: tk.Misc) -> bool:
     """整塊都被另一個視窗蓋住。只能在畫面執行緒問；約 0.1 毫秒，每半秒問一次就好。"""
     if sys.platform != "win32":
         return False
     try:
-        x, y = widget.winfo_rootx(), widget.winfo_rooty()
-        me = Box(x, y, x + widget.winfo_width(), y + widget.winfo_height())
-        return any(above.holds(me) for above in _solid_above(_user32().GetAncestor(widget.winfo_id(), _ROOT)))
+        mine = widget.winfo_id()
+        with _true_pixels():
+            me = _place(mine)
+            return any(above.holds(me) for above in _solid_above(_user32().GetAncestor(mine, _ROOT)))
     except (OSError, AttributeError, ValueError, tk.TclError):
         return False
 

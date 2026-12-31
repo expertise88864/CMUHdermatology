@@ -147,10 +147,15 @@ class _Helper:
 
     def poll(self) -> int | None:
         self.polls -= 1
-        return None if self.polls > 0 and not self.killed else 0
+        return None if self.polls > 0 else 0            # 叫它結束以後，Windows 還要一下子
 
     def kill(self) -> None:
+        if self.killed:
+            raise PermissionError("正在結束")
         self.killed = True
+
+    def wait(self, timeout: float) -> int:
+        raise subprocess.TimeoutExpired("helper", timeout)
 
 
 @pytest.fixture()
@@ -168,7 +173,7 @@ def test_the_helper_is_quiet_and_only_hurries_when_somebody_waits(tmp_path: Path
     saved._elsewhere(str(tmp_path))
     (command,), options = started[0]
     assert options["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
-    assert command[0] == sys.executable and command[-2:] == [str(SRC), str(tmp_path)] and not raised
+    assert command[0] == sys.executable and [os.path.normpath(p) for p in command[-2:]] == [os.path.normpath(SRC), str(tmp_path)] and not raised
     one.polls = 5
     saved.hurry()
     saved._elsewhere(str(tmp_path))
@@ -179,8 +184,8 @@ def test_a_helper_that_never_ends_is_stopped(tmp_path: Path, helper: Any, monkey
     helper[0].polls = 10 ** 9
     now = iter(range(0, 10 ** 6, 50))
     monkeypatch.setattr(saved.time, "monotonic", lambda: next(now))
-    saved._elsewhere(str(tmp_path))
-    assert helper[0].killed
+    saved._elsewhere(str(tmp_path))                     # 關不掉也要回來，由呼叫的人自己整理
+    assert helper[0].killed and next(now) < 1000
 
 
 def test_without_a_helper_it_is_made_here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
