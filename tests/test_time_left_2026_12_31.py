@@ -28,6 +28,11 @@ def test_a_night_clinic_that_runs_past_midnight():
     assert late == pytest.approx(.85 * (42 + 420) / 66 * 2)
 
 
+@pytest.mark.parametrize("opened", ["0830", "1330"])
+def test_after_midnight_a_day_clinic_has_not_opened_yet(opened):
+    assert minutes_to_finish(opened, datetime(2027, 1, 1, 1, 0), 12, 6) is None
+
+
 def test_one_patient_never_counts_as_less_than_a_minute_or_more_than_fifteen():
     assert minutes_to_finish("0830", NOW, 500, 10) == pytest.approx(8.5)
     assert minutes_to_finish("0830", NOW, 0, 10) == pytest.approx(127.5)

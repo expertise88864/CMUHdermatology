@@ -143,7 +143,7 @@ def minutes_to_finish(opened: str, now: datetime, seen: int, waiting: int) -> fl
         return None
     start = now.replace(hour=int(opened[:2]), minute=int(opened[2:]), second=0, microsecond=0)
     minutes = (now - start).total_seconds() / 60
-    if minutes < -720:                       # 晚診看過了半夜
+    if opened >= "1700" and now.hour < 6:    # 晚診看過了半夜
         minutes += 1440
     if minutes < 5:
         return None
