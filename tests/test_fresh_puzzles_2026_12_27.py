@@ -207,7 +207,8 @@ def test_choosing_today_again_goes_on_with_it(build, name):
         again()
         w.save_progress()
         assert w.game is game and not w.looking_away() and w._paused_at is None
-        assert w.started() and w.progress() == before | {"secs": w.progress()["secs"]}
+        now = w.progress()                                                                   # 只讀一次：時鐘一直在走
+        assert w.started() and now == before | {"secs": now["secs"]} and now["secs"] >= before["secs"]
     kept = w.mode
     w.start("easy" if name == "sudoku" else "r10")
     w.start(kept)
