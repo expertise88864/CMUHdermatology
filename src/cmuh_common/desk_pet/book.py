@@ -42,7 +42,7 @@ def turned(look: Look, n: int) -> Look:
     return look if not n else replace(look, pose=others[n - 1][0], mood=others[n - 1][1])
 
 
-# ── 背景 ──────────────────────────────────────────────────────────────
+# ── 背景 ──
 
 def _mix(colour: tuple[int, ...], keep: float, other: tuple[int, ...] = (255, 255, 255)) -> tuple[int, int, int]:
     r, g, b = (round(a * keep + o * (1 - keep)) for a, o in zip(colour[:3], other, strict=False))
@@ -128,7 +128,7 @@ def _put(image: Any, body: Any, up: int = 0) -> Any:
     return image
 
 
-# ── 一格一格 ──────────────────────────────────────────────────────────
+# ── 一格一格 ──
 
 @lru_cache(maxsize=128)
 def variety(kind: str) -> Any:
@@ -206,7 +206,7 @@ def stage(n: int, have: bool) -> Any:
     return _put(scene("hills" if have else "plain", "#8fb7c9" if have else _GREY).copy(), body if have else _shadow(body))
 
 
-# ── 整套 ──────────────────────────────────────────────────────────────
+# ── 整套 ──
 
 def set_look(n: int) -> Look:
     wear = {catalog.ITEM_BY_ID[name].slot: name for name in newcomers.SETS[n][1]}
@@ -238,7 +238,7 @@ def set_words(state: Any, n: int, ready: str = "都有了，衣櫃的「整套�
     return f"{'、'.join(names.values())}。" + (f"還差{'、'.join(left)}。" if left else ready)
 
 
-# ── 分組 ──────────────────────────────────────────────────────────────
+# ── 分組 ──
 
 KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "all": ("全部", ()), "plain": ("平常的蛋", ("普通蛋", "稀有蛋", "隱藏")), "care": ("照顧方式", ("照顧方式",)), "season": ("節日和季節", ("節日蛋", "季節蛋")), "away": ("旅行和朋友", ("旅行蛋", "朋友蛋"))}
@@ -253,7 +253,7 @@ def items(group: str) -> list[catalog.Item]:
     return [i for i in catalog.ALL_ITEMS if group in ("all", i.slot)]
 
 
-# ── 第一次 ────────────────────────────────────────────────────────────
+# ── 第一次 ──
 
 def first(state: Any, kind: str) -> str:
     """第一隻是誰、哪一天長大的。看相簿；相簿裡沒有就不寫，不用猜的。"""

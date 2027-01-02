@@ -17,7 +17,7 @@ from cmuh_common.ui_layout import ScrollArea, px
 # 週一起始（與引擎 ISO 週一致；週六/日排在最右，方便看週末成對）
 WEEKDAY_HEADERS = ("一", "二", "三", "四", "五", "六", "日")
 
-# ── 月曆卡片共用視覺（2026-07-23 使用者：PGY/Clerk 總覽樣式套用到 R/VS）────────
+# ── 月曆卡片共用視覺（2026-07-23 使用者：PGY/Clerk 總覽樣式套用到 R/VS）──
 # [2026-12-26 使用者] 顏色減少，和主程式一致：只有深藍和灰。一定要有人的工作各一個淡色，跟診房淺灰，放假只有灰字
 OVR_STYLE = {
     "photo": ("#FBE9B0", "#5E4300"),        # 照光、治療、切片各一個淡色，一眼分得出來（使用者 2026-12-30：標記要明顯）
@@ -113,10 +113,6 @@ def ym_add(ym: str, delta_months: int) -> str:
     y, m = int(ym[:4]), int(ym[5:7])
     idx = y * 12 + (m - 1) + delta_months
     return f"{idx // 12:04d}-{idx % 12 + 1:02d}"
-
-
-def ym_of(d: date) -> str:
-    return f"{d.year:04d}-{d.month:02d}"
 
 
 def calendar_matrix(year: int, month: int) -> list:
@@ -321,10 +317,10 @@ def archive_finalize_pdf_async(parent, service, ym, sections=None) -> None:
     """定案後於背景 lazy 安裝 reportlab 並輸出定案 PDF 留底，完成以 messagebox 告知。
     非阻塞（背景執行緒）；reportlab 已在 → 直接產生；未安裝 → 下載後產生。
 
-    `sections`＝★定案當下就取好的內容★(由 `service.finalize()` 回傳)。
+    `sections`＝定案當下就取好的內容(由 `service.finalize()` 回傳)。
     這個背景工作可能要先下載安裝 reportlab,期間帳本會被別的月份/別台電腦
     改動 —— 讓它自己事後重組的話,文件上的餘額就不是定案那一刻的
-    (外審 RS-19 R1-2)。"""
+    。"""
     from tkinter import messagebox
 
     from cmuh_common.deps_runtime import ensure_dependencies
@@ -349,7 +345,7 @@ def archive_finalize_pdf_async(parent, service, ym, sections=None) -> None:
         try:
             parent.after(0, done)
         except (tk.TclError, RuntimeError):
-            # [RP3-18] 背景輸出完成時視窗可能已關閉,after 指令失效會拋 TclError →
+            # 背景輸出完成時視窗可能已關閉,after 指令失效會拋 TclError →
             # 靜默略過完成通知,別讓背景緒未捕捉例外炸掉。
             logging.info("[roster.ui] 定案 PDF 完成時視窗已關閉，略過完成通知")
     threading.Thread(target=work, name="finalize-pdf", daemon=True).start()
@@ -358,7 +354,7 @@ def archive_finalize_pdf_async(parent, service, ym, sections=None) -> None:
 def guard_write(fn, *, title: str, parent=None) -> bool:
     """執行一個會寫檔的動作；失敗就跳訊息並回 False（呼叫端據此中止後續動作）。
 
-    ★[2026-08-02 補審] 為什麼每一條寫入路徑都得包★
+     為什麼每一條寫入路徑都得包
     `cmuh_common.tk_exception` 刻意只把 Tk callback 例外寫進 log、不跳窗，所以
     沒有自己攔例外的寫入失敗，在畫面上就只是「按了沒反應」。會拋的情況都不罕見：
       * 月檔被防毒/同步軟體鎖住（roster 目錄本身就是 git repo，GitSync 背景在跑 git）

@@ -1,24 +1,17 @@
 # -*- coding: utf-8 -*-
 """路徑與重啟工具。同時支援 .pyw（Python 直跑）與 .exe（PyInstaller 打包）兩種模式。
 
-關鍵概念：
-- get_app_dir()：回傳「使用者看得到的程式目錄」（即 settings/、assets/、log 的父層）。
+- get_app_dir()：使用者看得到的程式目錄（settings/、assets/、log 的父層）。
+  sys.argv[0] 落在含有 cmuh_common 的目錄內（`pythonw src/main.py`）時自動往上一層，
+  settings/ 才不會分裂成兩份。
 - restart_self()：雙軌重啟邏輯。
-
-【修正 2026.05.04】get_app_dir 智能化偵測，避免 settings/ 分裂：
-  原本若使用 `pythonw src/main.py` 啟動，sys.argv[0] = src/main.py，
-  app_dir 會回 src/，settings/ 跑去 src/settings/，與雙擊 root launcher 的
-  app_dir = repo root 不一致，造成 settings/ 分裂。
-
-  本版改為：若 sys.argv[0] 落在「含有 cmuh_common 的目錄」內，
-  自動往上一層（取 src/ 的父層即 repo root），保證 settings/ 永遠在 repo root。
 """
 import os
 import sys
 from typing import Optional
 
 
-#: ★[批次L L1] 由六支 `.pyw` 啟動器釘住的固定值★（見 `get_app_dir` / `restart_self`）
+#: [批次L L1] 由六支 `.pyw` 啟動器釘住的固定值（見 `get_app_dir` / `restart_self`）
 #:   啟動器是固定路徑、切版本救不回來的檔;它們知道真正的 app 根目錄與自己的路徑。
 APP_DIR_ENV = "CMUH_APP_DIR"
 LAUNCHER_ENV = "CMUH_LAUNCHER"
@@ -27,7 +20,7 @@ LAUNCHER_ENV = "CMUH_LAUNCHER"
 def pinned_app_dir() -> str:
     """啟動器釘住的固定 app 根目錄;沒釘住／釘到不存在的目錄 → 回空字串。
 
-    ★單一讀取點★ `get_app_dir()`、watchdog 兩支都走這裡 —— 驗證邏輯只寫一次,
+    單一讀取點 `get_app_dir()`、watchdog 兩支都走這裡 —— 驗證邏輯只寫一次,
     不會有「某一處忘了驗存在」那種漂移。
     """
     import os as _os
@@ -63,16 +56,10 @@ def get_app_dir() -> str:
     if is_frozen():
         return os.path.dirname(os.path.abspath(sys.executable))
 
-    # ★[批次L L1 外審 P1] 固定的 app 根目錄由【啟動器】釘住★
-    #   `runpy.run_path` 會把 `sys.argv[0]` 換成被執行的那支檔（CPython 的
-    #   `_ModifiedArgv0`）。版本化之後那是 `<app>/versions/<V>/src/main.py`,
-    #   於是下面「src 的父層」推出來的是 `<app>/versions/<V>` —— settings、
-    #   log、assets 全部會跑到版本目錄底下，而設計明訂 settings 不隨版本走。
-    #   後果:切一次版就等於「所有設定都不見了」（帳密、門檻、已寄紀錄）。
-    #   六支 `.pyw` 是固定路徑，它們知道真正的根目錄 → 由它們釘進環境變數;
-    #   子行程繼承得到（watchdog 啟動的那些也算）。
-    #   ★只信「真的存在的目錄」★ 讀不到就往下走既有的推導，不可以因為一個
-    #   壞掉的環境變數讓整支程式找不到設定。
+    # 固定的 app 根目錄由【啟動器】釘住：`runpy.run_path` 會把 `sys.argv[0]` 換成 `<app>/versions/<V>/src/main.py`，
+    # 照「src 的父層」推出來，settings、log、assets 會跑到版本目錄底下，切一次版就等於所有設定都不見了。
+    # 六支 `.pyw` 是固定路徑，由它們釘進環境變數，子行程繼承得到。
+    # 只信真的存在的目錄，讀不到就往下走既有的推導。
     pinned = pinned_app_dir()
     if pinned:
         return pinned
@@ -117,7 +104,7 @@ LOG_DIRNAME = "logs"
 
 
 def get_logs_dir(app_dir: Optional[str] = None) -> str:
-    """[2026-12-10] log 集中放的資料夾 <app>/logs(主資料夾只留要點的程式);建不起來就退回 <app>。"""
+    """log 集中放的資料夾 <app>/logs(主資料夾只留要點的程式);建不起來就退回 <app>。"""
     base = app_dir or get_app_dir()
     d = os.path.join(base, LOG_DIRNAME)
     try:
@@ -133,7 +120,7 @@ def get_log_path(filename: str = 'app.log') -> str:
 
 
 # spawn 後確認新行程沒有「起來就馬上死」的輪詢窗 = POLLS × INTERVAL ≈ 0.6 秒。
-# [2026-07-26] 提成常數是因為呼叫端(main._restart_app)把【釋放 mutex】延後到 on_confirmed:
+# 提成常數是因為呼叫端(main._restart_app)把【釋放 mutex】延後到 on_confirmed:
 # 新行程的 ensure_single_instance 對 ALREADY_EXISTS 只重試 retry_sec(預設 1.5 秒),
 # 本輪詢窗必須明顯小於它,新行程才一定還在重試窗內就等到 mutex。有測試釘住這個關係。
 _SPAWN_ALIVE_POLLS = 6
@@ -147,7 +134,7 @@ SPAWN_CHILD_CRASHED = "child_crashed"            # 子行程早夭且非正常�
 SPAWN_CHILD_EXITED_ORDERLY = "child_exited_orderly"   # exit=0 且無 stderr
 _NO_STDERR_MARKERS = ("(子行程沒有留下任何 stderr)", "(未能建立 stderr 暫存檔)",
                       "(讀不到 stderr 暫存檔)", "")
-# 崩潰的痕跡。★不可用「stderr 是空的」當判準★:autoclock 的 _setup_clock_logging()
+# 崩潰的痕跡。不可用「stderr 是空的」當判準:autoclock 的 _setup_clock_logging()
 # 會把 StreamHandler 接到 stderr,而「=== autoclock vX 啟動 ===」在設定閘門【之前】
 # 就寫出去了 —— 於是 tail 永遠不是空的,orderly 永遠不成立,整個判定形同虛設。
 # (這正是本判定第一版的錯誤;外審抓到。)改為看有沒有 Python 例外的痕跡。
@@ -155,23 +142,20 @@ _CRASH_MARKERS = ("Traceback (most recent call last)", "SyntaxError",
                   "ImportError", "ModuleNotFoundError", "Fatal Python error")
 
 
-# ─── [第九輪 §4] restart 兩階段 READY 交握 ────────────────────────────────────
-# 子行程要「完整就緒」必須先拿到單例 mutex,mutex 在父行程手上 —— 父行程若等子行程 READY
-# 才放 mutex 就死鎖。今天的作法(0.6 秒還活著就放 mutex、子行程重試 1.5 秒)避開了死鎖,
-# 代價是「活著 ≠ 就緒」:子行程 0.8 秒後死在 config/UI 初始化,父行程已拆光 → 零個可用
-# instance。改成兩階段:
-#   PRE-READY(子行程 import/設定都過、★即將★搶 mutex)→ 父行程拔熱鍵、放 mutex;
-#   READY(子行程拿到 mutex + 核心初始化完成)→ 父行程做慢的拆解並退出;
-#   子行程在兩者之間死掉 → 父行程★復原★(重取 mutex、重掛熱鍵),不再零 instance。
-# ★降版也要能重啟★:舊版子行程永遠不寫交握檔 → PRE-READY 的觸發是 min(檔案出現, 0.6s 還
-# 活著);之後從未看到檔案且活著 → 寬限 3s 後視為舊版子行程、照今天的行為確認退出。
-# 傳輸:父行程 Popen(env=CMUH_RESTART_HANDSHAKE=<tmp 檔>);子行程原子寫入階段字串;父行程
-# 每 0.1s 讀。單一寫者,不需要鎖;冷啟動沒有 env → signal 是 no-op。
+# restart 兩階段 READY 交握
+# 子行程要拿到 mutex 才算就緒，mutex 卻在父行程手上；只看「還活著」就放手的話，子行程之後死在初始化，
+# 就沒有任何可用的 instance。
+# PRE-READY（import/設定都過、即將搶 mutex）→ 父行程拔熱鍵、放 mutex；
+# READY（拿到 mutex + 核心初始化完成）→ 父行程做慢的拆解並退出；
+# 兩者之間死掉 → 父行程重取 mutex、重掛熱鍵。
+# 降版也要能重啟：舊版永遠不寫交握檔，所以 PRE-READY 的觸發是 min(檔案出現, 0.6s 還活著)，
+# 從未看到檔案且活著就用短寬限。
+# 傳輸：env CMUH_RESTART_HANDSHAKE=<tmp 檔>，子行程原子寫入階段字串，父行程每 0.1s 讀；冷啟動沒有 env → no-op。
 RESTART_HANDSHAKE_ENV = "CMUH_RESTART_HANDSHAKE"
-# [外審 r10-4 P3-high] ★READY 的傳輸要與「就緒的權威」分開★。舊版 READY 只走檔案,於是
+# [外審 r10-4 P3-high] READY 的傳輸要與「就緒的權威」分開。舊版 READY 只走檔案,於是
 # 「子行程健康但檔案寫不進去(ACL/防毒/暫時 I/O)」與「子行程拿了單例之後卡死」在父行程眼中
-# ★長得一模一樣★(都是 OWNER_OTHER + 沒有 READY)—— protocol information insufficiency。
-# 改用 Windows ★具名事件★當主通道:核心物件,不碰檔案系統,沒有 rename/ACL/防毒掃描那些
+# 長得一模一樣(都是 OWNER_OTHER + 沒有 READY)—— protocol information insufficiency。
+# 改用 Windows 具名事件當主通道:核心物件,不碰檔案系統,沒有 rename/ACL/防毒掃描那些
 # 失敗模式;檔案保留為備援(兩條同時失效才會誤判)。有了可靠通道,「持有單例卻始終不 READY」
 # 才真的是卡死的證據,父行程才有立場收回單例 —— 見 `wait_for_handover` 的 wedge 處置。
 RESTART_READY_EVENT_ENV = "CMUH_RESTART_READY_EVENT"
@@ -179,10 +163,10 @@ _EVENT_MODIFY_STATE = 0x0002
 _WAIT_OBJECT_0 = 0
 _WAIT_TIMEOUT = 0x102
 _READY_EVENT_NAME: list = [None]     # 子行程端 latch(與交握檔同樣不外洩給孫行程)
-#: [外審 r11] 子行程端★在宣告 ev 能力之前就開好★的 event handle。
+#: [外審 r11] 子行程端在宣告 ev 能力之前就開好的 event handle。
 #: None=還沒試過;0=試過但開不起來(於是不宣告);int=已持有,READY 時直接 SetEvent。
 _READY_EVENT_HANDLE: list = [None]
-#: [外審 r11] 父行程的事件探針要★三態★。舊版把「沒設」與「證不出來」(WAIT_FAILED、
+#: [外審 r11] 父行程的事件探針要三態。舊版把「沒設」與「證不出來」(WAIT_FAILED、
 #: 例外、handle 無效)壓成同一個 False,而那個 False 會被當成「子行程卡死」的正面證據
 #: 去終止一個 process —— 這跟本 repo 對資料早就成立的 UNKNOWN 原則自相矛盾。
 READY_EVENT_SET = "ready_event_set"
@@ -190,19 +174,15 @@ READY_EVENT_NOT_SET = "ready_event_not_set"
 READY_EVENT_UNKNOWN = "ready_event_unknown"
 HANDSHAKE_WAITING_MUTEX = "waiting_mutex"
 HANDSHAKE_READY = "ready"
-# [外審 r11 P1] ★啟動前的長時間修復要先講一聲★。依賴檢查(`ensure_dependencies`)跑在
-# 三支程式的 import 期間,遠早於 PRE-READY;它一旦判定版本不符就會跳修復 UI 跑 pip
-# (單次 240 秒、retry 一次)。父行程原本的規則是「0.6 秒還沒看到交握就先放 mutex、拔熱鍵,
-# 再過 3 秒仍沉默就終止它」—— 於是正在裝依賴的健康子行程會被殺掉,而且★診間在那 3.6 秒
-# 之後就沒有熱鍵★,自動更新還會每 5 秒再試一次、每次都殺一個裝到一半的 pip。
-# 所以子行程要在開始修復之前送這個階段:父行程收到就★完全不動★(不放 mutex、不拔熱鍵、
-# 不做時間 fallback),窗口放大到涵蓋 installer 的預算;真的超時才終止它並繼續服務。
+# 啟動前的長時間修復要先講一聲：依賴檢查（`ensure_dependencies`）在 import 期間跑 pip，可能好幾分鐘，
+# 遠早於 PRE-READY；照「沉默就終止」的規則，正在裝依賴的健康子行程會被殺掉，診間也沒有熱鍵。
+# 父行程收到這個階段就完全不動（不放 mutex、不拔熱鍵），窗口放大到涵蓋 installer 的預算，超時才終止。
 HANDSHAKE_BOOTSTRAPPING = "bootstrapping"
 HANDSHAKE_REPAIR_ONLY = "repair_only"
 SPAWN_CHILD_REPAIRING = "child_repairing"
-#: ★[外審 r11 P1(第二回)] 這是新增的協定階段,而★已經部署在診間的父行程不認得它★:
+#: [外審 r11 P1(第二回)] 這是新增的協定階段,而已經部署在診間的父行程不認得它:
 #: 對它們來說交握檔的內容無效 → 0.6 秒照樣放 mutex/拔熱鍵、窗口一到就終止子行程。
-#: 所以不可以「新版子行程一律送」—— 要由★父行程自己宣告懂不懂★(env),子行程據此決定。
+#: 所以不可以「新版子行程一律送」—— 要由父行程自己宣告懂不懂(env),子行程據此決定。
 #: 舊父行程不會設這個變數 → 新子行程不送 → 行為與升級前完全一致,升級這一版零風險;
 #: 等所有機器的父行程都是新版之後,這條路徑自動生效,不必有人記得「下一版打開開關」。
 #: (同一個原則在 r10-5 用過,只是方向相反:那次是子行程宣告 `ev`。)
@@ -210,7 +190,7 @@ RESTART_PARENT_CAPS_ENV = "CMUH_RESTART_PARENT_CAPS"
 PARENT_CAP_BOOTSTRAPPING = "boot"
 PARENT_CAP_REPAIR_ONLY = "repair-only"
 _PARENT_CAPS: list = [None]       # 子行程端 latch(同樣不外洩給孫行程)
-#: ★停滯★多久才判定修復卡住(不是總時間):installer 是逐套件跑的,單一套件就可能吃掉
+#: 停滯多久才判定修復卡住(不是總時間):installer 是逐套件跑的,單一套件就可能吃掉
 #: 240+3+240=483 秒,要裝好幾個時任何固定的總預算都會誤殺一個正在進行的修復。改成看
 #: 「有沒有進展」——子行程每處理一個套件就重送一次交握訊號,父行程看檔案 mtime 有沒有動。
 #: 總時間不設限是安全的:installer 的套件清單有限,跑完(或失敗)就會結束行程,
@@ -222,29 +202,22 @@ HANDSHAKE_TERMINATE_WAIT_SEC = 5.0    # terminate → kill 之間的有界等待
 HANDSHAKE_MUTEX_RETRY_SEC = 10.0      # 交握存在時子行程搶 mutex 的重試窗(父行程是反應式放 mutex)
 HANDOVER_CONFIRMED = "handover_confirmed"
 SPAWN_CHILD_DIED_AFTER_HANDOVER = "child_died_after_handover"   # 放了 mutex 之後才死;已復原
-SPAWN_RECOVERY_FAILED = "recovery_failed"    # 交棒後早夭且★復原失敗★(拿不回 mutex);呼叫端已安全退場
+SPAWN_RECOVERY_FAILED = "recovery_failed"    # 交棒後早夭且復原失敗(拿不回 mutex);呼叫端已安全退場
 SPAWN_CHILD_NEVER_READY = "child_never_ready"   # 子行程活著卻沒接手(單例仍是我的);已復原
 
-# [外審 r10 P3-high] ★退出的判準是「所有權已經轉移」,不是「子行程還活著」★。
-# 舊版有兩個 escape hatch:沒看到交握檔 3.6 秒、或看過交握檔但 30 秒沒 READY,只要子行程
-# 還活著就當接手成功 —— 那正是這批要消滅的「alive ⇒ ready」。可是父行程也不能光憑
-# 「沒有 READY」就認定失敗:降版到不懂交握的舊版本、或新版本的訊號寫失敗(ACL/防毒),
-# 子行程其實好好地接手了。兩者的差別★不必用版本去猜★,問單例 mutex 就知道:
-#   OWNER_OTHER  → 有別人(就是子行程)持有 → 所有權真的轉移了 → 確認交棒、安靜退出;
-#   OWNER_SELF   → 我又拿回來了 → 子行程沒接手(卡在取得單例之前)→ 復原、繼續服務;
-#   OWNER_UNKNOWN→ mutex API 壞了,誰也不知道 → 不可以假裝知道 → 走安全退場那條路。
-# ★[外審 r10-2/r10-3] 「持有單例卻不 READY」能不能推論成「卡死」,★取決於通道可不可靠★:
-#   * 只有檔案通道時 → 不可以。同樣的外觀也可能是 READY 寫不進去(ACL/防毒)而子行程其實
-#     健康;缺席的訊號不是失敗的證據 → OWNER_OTHER 一律當交棒成立。
-#   * [r10-4] 具名事件在場時 → 可以。事件是核心物件,沒有檔案系統那些失敗模式;子行程
-#     送過交握卻始終沒 SetEvent,就是卡在單例之後 —— 而且★這時退出的後果特別重★:
-#     卡死的子行程持有單例,使用者連手動重開都會被「已在執行中」擋掉,只能去工作管理員
-#     砍行程。所以父行程收回單例。
+# 退出的判準是「所有權已經轉移」，不是「子行程還活著」；沒有 READY 也不能就認定失敗（舊版不懂交握、訊號寫失敗）。
+# 問單例 mutex 就知道：
+# OWNER_OTHER  → 有別人持有 → 確認交棒、安靜退出；
+# OWNER_SELF   → 我又拿回來了 → 子行程沒接手 → 復原、繼續服務；
+# OWNER_UNKNOWN→ mutex API 壞了 → 安全退場。
+# 「持有單例卻不 READY」能不能推論成卡死，看通道可不可靠：只有檔案通道時不可以（可能是寫不進去）；
+# 具名事件在場時可以（核心物件，沒有檔案系統的失敗模式），這時父行程收回單例，
+# 否則使用者手動重開都會被「已在執行中」擋掉。
 OWNER_SELF = "owner_self"
 OWNER_OTHER = "owner_other"
 OWNER_UNKNOWN = "owner_unknown"
 
-# [外審 r1 P1-1] ★交握路徑只屬於直接子行程★:latch 進模組變數後立刻從 os.environ 拿掉,
+# [外審 r1 P1-1] 交握路徑只屬於直接子行程:latch 進模組變數後立刻從 os.environ 拿掉,
 # 免得子行程再起的孫行程(例如主程式的 inner watchdog 拉起打卡)繼承同一個路徑、冒充 READY。
 # 訊號也綁 PID(`<state> <pid>`),父行程只認直接子行程的 PID —— 兩層防護,前者減少洩漏,
 # 後者是硬保證。
@@ -268,7 +241,7 @@ def _latch_ready_event_name() -> str:
 
 def create_ready_event(name: str):
     """父行程端:建立 manual-reset 具名事件。回 handle(int);建不出來回 None
-    (非 Windows / API 失敗)—— 呼叫端據此知道★這次沒有可靠通道★。"""
+    (非 Windows / API 失敗)—— 呼叫端據此知道這次沒有可靠通道。"""
     if os.name != "nt":
         return None
     try:
@@ -286,10 +259,10 @@ def create_ready_event(name: str):
 
 
 def open_ready_event():
-    """子行程端:★在宣告能力之前★就把 READY 事件開起來,並把 handle 留到行程結束。
+    """子行程端:在宣告能力之前就把 READY 事件開起來,並把 handle 留到行程結束。
     回 handle(int)或 None;只嘗試一次(結果 latch 住)。
 
-    [外審 r11] 這是「宣告 ev」的★證明★。舊版只看環境變數裡有沒有事件名就宣告
+    [外審 r11] 這是「宣告 ev」的證明。舊版只看環境變數裡有沒有事件名就宣告
     capable,而真正的 OpenEventW 要等 READY 那一刻才第一次做 —— 於是「拿到名字但
     其實開不起來」的子行程會宣告 capable,健康卻在 READY 時兩條通道都失敗,被父行程
     當成卡死而終止。先開先證明,capability 才有意義。
@@ -330,7 +303,7 @@ def signal_ready_event() -> bool:
 
 
 def ready_event_state(handle) -> str:
-    """父行程端★三態★探針:READY_EVENT_SET / NOT_SET / UNKNOWN(不阻塞)。
+    """父行程端三態探針:READY_EVENT_SET / NOT_SET / UNKNOWN(不阻塞)。
 
     只有 NOT_SET 才是「子行程真的還沒就緒」的證據;WAIT_FAILED、例外、handle 無效
     一律 UNKNOWN —— 證不出來的事不可以拿去當終止一個 process 的理由。
@@ -353,7 +326,7 @@ def ready_event_state(handle) -> str:
 
 def classify_wait_result(rc) -> str:
     """`WaitForSingleObject` 的回傳碼 → 三態(純函式,好測)。
-    ★只有 WAIT_TIMEOUT 才是「確定還沒設」★;WAIT_FAILED(0xFFFFFFFF)、WAIT_ABANDONED
+    只有 WAIT_TIMEOUT 才是「確定還沒設」;WAIT_FAILED(0xFFFFFFFF)、WAIT_ABANDONED
     與任何不認得的碼都是 UNKNOWN —— 把它們算成 NOT_SET 等於拿 API 失敗當卡死的證據。"""
     if rc == _WAIT_OBJECT_0:
         return READY_EVENT_SET
@@ -402,7 +375,7 @@ def mutex_retry_sec() -> float:
     return HANDSHAKE_MUTEX_RETRY_SEC if restart_handshake_active() else 1.5
 
 
-#: [外審 r10-2 第二回] 訊號寫入的重試次數/間隔。★這條訊息漏掉的代價很高★:READY 沒送到,
+#: [外審 r10-2 第二回] 訊號寫入的重試次數/間隔。這條訊息漏掉的代價很高:READY 沒送到,
 #: 父行程分不出「卡死」與「只是訊號寫失敗」,90 秒後會終止一個其實健康的接手者。防毒掃到
 #: 暫存檔、短暫的 sharing violation 都是暫時性的 —— 重試幾次幾乎都能成功
 #: (同一條路徑上的 WAITING_MUTEX 幾秒前才剛寫成功過)。
@@ -414,14 +387,14 @@ def restart_handshake_signal(state: str) -> bool:
     """子行程向父行程回報階段(HANDSHAKE_WAITING_MUTEX / HANDSHAKE_READY)。
     沒有交握(冷啟動)→ no-op 回 False。原子寫入(tmp + replace),父行程不會讀到半截。
     內容是 `<state> <pid>`:父行程只認直接子行程的 PID(孫行程冒充不了)。
-    ★暫時性寫入失敗會重試★;全部失敗回 False 並記 WARNING —— 呼叫端要據此讓失敗看得見。"""
+    暫時性寫入失敗會重試;全部失敗回 False 並記 WARNING —— 呼叫端要據此讓失敗看得見。"""
     import logging as _logging
     import os as _os
     import time as _time
     path = _latch_handshake_path()
     if not path:
         return False
-    # [外審 r10-4] READY 先走★具名事件★(核心物件,不碰檔案系統);檔案照樣寫,兩條都試,
+    # [外審 r10-4] READY 先走具名事件(核心物件,不碰檔案系統);檔案照樣寫,兩條都試,
     # 任一條成功就算送到 —— 「健康但訊號遺失」要兩條同時失效才會發生。
     event_ok = signal_ready_event() if state == HANDSHAKE_READY else False
     last_err = None
@@ -447,13 +420,13 @@ def restart_handshake_signal(state: str) -> bool:
 
 
 def read_handshake(path: str, expect_pid=None):
-    """父行程讀交握檔;不存在/讀不到/內容不認得/★PID 不是直接子行程★ → None。"""
+    """父行程讀交握檔;不存在/讀不到/內容不認得/PID 不是直接子行程 → None。"""
     state, _present, _caps = read_handshake_ex(path, expect_pid)
     return state
 
 
-#: [外審 r10-5] 子行程在交握 payload 裡★正面宣告★自己會設 READY 具名事件。
-#: ★父行程建得出事件★證明不了★子行程會設它★——中間版本(懂檔案交握、不懂事件,例如
+#: [外審 r10-5] 子行程在交握 payload 裡正面宣告自己會設 READY 具名事件。
+#: 父行程建得出事件證明不了子行程會設它——中間版本(懂檔案交握、不懂事件,例如
 #: v2026.09.04.3)降版回來時,父行程若把「事件沒被設」當成卡死,就會終止一個健康的子行程,
 #: 而且正好在「READY 檔寫失敗」那條路上重現原本的訊號遺失問題。能力必須由子行程自己說。
 HANDSHAKE_CAP_EVENT = "ev"
@@ -467,7 +440,7 @@ def _caps_suffix() -> str:
 def read_handshake_ex(path: str, expect_pid=None):
     """回 (state, file_present, caps)。`caps` 是子行程宣告的能力集合(舊 payload → 空集合)。
 
-    [外審 r10] ★「檔案存在但內容無效」不等於「沒有交握」★:錯 PID(孫行程冒充)或壞掉的
+    [外審 r10] 「檔案存在但內容無效」不等於「沒有交握」:錯 PID(孫行程冒充)或壞掉的
     內容,舊版會讓 `saw_file` 維持 False → 靜默降級成「大概是舊版子行程」的短寬限。
     交握檔存在本身就代表這條機制在場,所以另外回報 file_present,由呼叫端據實處理
     (記 WARNING、改用較長的窗口),不可以當成舊版。
@@ -491,16 +464,16 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                       on_recover=None, stderr_tail=lambda: "", now=None, sleep=None,
                       ready_event=None, ready_event_probe=None,
                       poll_interval: float = _SPAWN_ALIVE_INTERVAL_SEC) -> str:
-    """父行程的交棒判定(純函式,可測)。回:
-      HANDOVER_CONFIRMED              → 所有權已轉移,呼叫端退出本行程
-      SPAWN_CHILD_CRASHED / SPAWN_CHILD_EXITED_ORDERLY → 早夭(PRE-READY 之前),本行程原封不動
-      SPAWN_CHILD_DIED_AFTER_HANDOVER → 交棒後才死,單例已拿回來,本行程繼續
-      SPAWN_CHILD_NEVER_READY         → 子行程活著卻沒接手(單例仍是我的),本行程繼續、本次不重啟
-      SPAWN_RECOVERY_FAILED           → 查不出誰持有單例 → 呼叫端安全退場
-    `on_recover` 是★所有權探針★:回 OWNER_SELF / OWNER_OTHER / OWNER_UNKNOWN
-    (相容舊的 bool:True→OWNER_SELF、False→OWNER_UNKNOWN)。
-    只傳 on_confirmed(舊呼叫端)→ 在 PRE-READY 時刻呼叫一次 on_confirmed 並立即確認,
-    之後不再呼叫(與今天的時序相同)。"""
+    """父行程的交棒判定（純函式，可測）。回：
+    HANDOVER_CONFIRMED              → 所有權已轉移，呼叫端退出本行程
+    SPAWN_CHILD_CRASHED / SPAWN_CHILD_EXITED_ORDERLY → 早夭（PRE-READY 之前），本行程原封不動
+    SPAWN_CHILD_DIED_AFTER_HANDOVER → 交棒後才死，單例已拿回來，本行程繼續
+    SPAWN_CHILD_NEVER_READY         → 子行程活著卻沒接手（單例仍是我的），本行程繼續、本次不重啟
+    SPAWN_RECOVERY_FAILED           → 查不出誰持有單例 → 呼叫端安全退場
+    `on_recover` 是所有權探針：回 OWNER_SELF / OWNER_OTHER / OWNER_UNKNOWN
+    （相容舊的 bool：True→OWNER_SELF、False→OWNER_UNKNOWN）。
+    只傳 on_confirmed（舊呼叫端）→ 在 PRE-READY 時刻呼叫一次並立即確認，之後不再呼叫。
+    """
     import logging as _logging
     import time as _time
     now = now or _time.monotonic
@@ -516,12 +489,12 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
     preready_at = None        # PRE-READY 發生的時刻(READY 窗口從這裡起算,不是從 spawn)
     warned_invalid = False
     warned_event_unknown = False
-    expect_pid = getattr(proc, "pid", None)          # ★只認直接子行程的 PID★
-    # [外審 r10-4] ★有沒有可靠的 READY 通道★決定「沒有 READY」能不能當成證據:
+    expect_pid = getattr(proc, "pid", None)          # 只認直接子行程的 PID
+    # [外審 r10-4] 有沒有可靠的 READY 通道決定「沒有 READY」能不能當成證據:
     # 具名事件在 → 缺席就是卡死的證據,父行程有立場收回單例;事件建不出來(非 Windows /
     # API 失敗)→ 退回舊行為(缺席不算證據,OWNER_OTHER 一律當交棒成立)。
     _event_probe = ready_event_probe or ready_event_state
-    child_declared_event = False     # ★由子行程自己宣告★,不是父行程推測
+    child_declared_event = False     # 由子行程自己宣告,不是父行程推測
 
     def _event_state() -> str:
         """READY 事件的三態。沒有事件(非 Windows / 建不出來)也是 UNKNOWN ——
@@ -540,7 +513,7 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
         return state
 
     def _handshake_mtime():
-        """交握檔的 mtime;讀不到 → None。★只用來比對「有沒有變」★,不拿來算年齡,
+        """交握檔的 mtime;讀不到 → None。只用來比對「有沒有變」,不拿來算年齡,
         所以時鐘被調不影響(那個教訓在 R9-§6 記過)。"""
         try:
             return os.path.getmtime(handshake_path)
@@ -548,7 +521,7 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
             return None
 
     def _terminate_child(why: str) -> None:
-        """[外審 r10-2] 終止★直接子行程★:走到這裡它已經不可能是合法接手者了。
+        """[外審 r10-2] 終止直接子行程:走到這裡它已經不可能是合法接手者了。
         留著它會變成 detached orphan,而且它稍後撞到單例閘門還會跳一個要人工關掉的
         對話框(主程式/排班),重啟又重排 → 對話框與孤兒行程一起累積。
         terminate → 有界等待 → 還在就 kill。"""
@@ -567,7 +540,7 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
         _logging.error("[restart_self] 子行程 pid=%s 終止不掉", getattr(proc, "pid", "?"))
 
     def _probe_owner(why: str):
-        """問「★此刻★誰持有單例」。回 OWNER_*;沒有 probe 可用時回 OWNER_UNKNOWN。"""
+        """問「此刻誰持有單例」。回 OWNER_*;沒有 probe 可用時回 OWNER_UNKNOWN。"""
         if on_recover is None:
             return OWNER_UNKNOWN
         try:
@@ -590,7 +563,7 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
             if HANDSHAKE_CAP_EVENT in caps:
                 child_declared_event = True    # 它明說了「我會設 READY 事件」
         if present:
-            saw_file = True                # ★檔案在就算★:無效內容不可以被當成「舊版子行程」
+            saw_file = True                # 檔案在就算:無效內容不可以被當成「舊版子行程」
             if state is None and not warned_invalid:
                 warned_invalid = True
                 _logging.warning(
@@ -605,7 +578,7 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                 "[restart_self] 新行程在交棒後才結束 (exit=%s) → 本行程嘗試復原(重取 mutex、"
                 "重掛熱鍵)\n--- 新行程 stderr ---\n%s\n--- stderr 結束 ---",
                 rc, stderr_tail())
-            # [外審 r1 P1-2 / r10] 復原是否成立要★明講★,而且要分得出「拿不回」的兩種:
+            # [外審 r1 P1-2 / r10] 復原是否成立要明講,而且要分得出「拿不回」的兩種:
             #   OWNER_SELF  → 拿回來了,本行程繼續服務;
             #   OWNER_OTHER → 別人持有(第三方 instance)→ 這裡不是沒人服務,安靜交出去;
             #   OWNER_UNKNOWN → 誰在服務答不出來 → 不可以繼續當沒守衛的 instance,安全退場。
@@ -638,15 +611,9 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                     "(不放 mutex、不拔熱鍵);只要它持續有進展就一直等,停滯超過 %.0f 秒"
                     "才判定卡住", HANDSHAKE_BOOTSTRAP_STALL_SEC)
             else:
-                # ★訊號晚到★:依賴檢查本身要 import 一輪重套件,可能慢過 0.6 秒的時間
-                # fallback —— 那時 mutex 與熱鍵已經放掉了,而子行程明說它還要好幾分鐘。
-                # ★[外審 r11 P1] 收回所有權之後不可以「繼續在這裡等」★:呼叫端是在
-                # ★主執行緒★呼叫本函式的,而恢復熱鍵走的是 `root.after(0, ...)` ——
-                # 只要這個迴圈還沒 return,Tk 的事件迴圈就跑不到那個工作,熱鍵要等到
-                # 我們等完(可能好幾分鐘)才會真的回來。那時「已收回服務」只收回了
-                # mutex,是一句假的宣稱。所以:收回所有權、終止子行程、★立刻 return★,
-                # 讓呼叫端回到事件迴圈把服務真的接回去;更新下次再試(那時依賴多半已
-                # 由這次跑掉一半的 pip 裝好,或由下一輪從頭做完)。
+                # 訊號晚到：依賴檢查可能慢過 0.6 秒的 fallback，mutex 與熱鍵已經放掉了，而子行程還要好幾分鐘。
+                # 收回所有權之後不可以繼續在這裡等：本函式跑在主執行緒，恢復熱鍵走 `root.after(0, ...)`，
+                # 迴圈不 return 熱鍵就回不來。所以收回所有權、終止子行程、立刻 return，更新下次再試。
                 _terminate_child("交棒開始後才回報啟動前修復")
                 owner = _probe_owner("child terminated after late bootstrapping")
                 if owner == OWNER_SELF:
@@ -660,12 +627,12 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                     "(owner=%s)→ 交由呼叫端安全退場", owner)
                 return SPAWN_RECOVERY_FAILED
         if not preready_done and bootstrapping and state not in (HANDSHAKE_WAITING_MUTEX, HANDSHAKE_READY):
-            # ★修復期間父行程一步都不讓★:診間的熱鍵/單例照常在本行程手上,直到子行程
+            # 修復期間父行程一步都不讓:診間的熱鍵/單例照常在本行程手上,直到子行程
             # 真的說「我要搶 mutex 了」。它做太久就終止它 —— 本行程從沒拆解過任何東西,
             # 所以那是「這次更新沒裝成」而不是「服務中斷」。
-            # ★看進展,不看總時間★:installer 逐套件跑,單一套件就可能吃掉 483 秒,
+            # 看進展,不看總時間:installer 逐套件跑,單一套件就可能吃掉 483 秒,
             # 任何固定的總預算都會誤殺一個正在進行的多套件修復。子行程每處理一個套件
-            # 就重送一次訊號 → 交握檔 mtime 前進;只有★停滯★才算卡死。
+            # 就重送一次訊號 → 交握檔 mtime 前進;只有停滯才算卡死。
             _m = _handshake_mtime()
             if _m != boot_mtime:
                 boot_mtime = _m
@@ -699,15 +666,10 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                     except Exception:
                         _logging.exception("[restart_self] on_confirmed 收尾失敗（仍照常退出）")
                 return HANDOVER_CONFIRMED
-            # [外審 r10 P3-high] ★沒有 READY 就不可以只憑「還活著」退出★。窗口到了就去問
-            # 「此刻誰持有單例」:沒看過有效訊號 → 可能是不懂交握的舊版,用短寬限;
-            # 看過交握檔(含無效內容)→ 這條機制在場,用完整的 READY 窗口。
-            # ★探針有副作用(它會嘗試取得單例),只在決策點問★:窗口到期問一次;
-            # 判定「持有單例卻卡死」之後,等到放棄期限再問第二次(其間每個 tick 仍在
-            # 看 READY —— 子行程在寬限內就緒的話就走上面的快路徑)。
-            # ★[外審 r11 P1] 窗口從 PRE-READY 起算,不是從 spawn★:啟動前修復會把
-            # PRE-READY 推到好幾分鐘之後,用 spawn 起算的話窗口早就過期 —— 子行程一送
-            # WAITING_MUTEX 就立刻被判定「卡死」而終止。
+            # 沒有 READY 就不可以只憑「還活著」退出，窗口到了問此刻誰持有單例：沒看過有效訊號 → 短寬限；
+            # 看過交握檔（含無效內容）→ 完整的 READY 窗口。
+            # 探針有副作用（會嘗試取得單例），只在決策點問：窗口到期一次、判定卡死後到放棄期限再一次，其間仍在看 READY。
+            # 窗口從 PRE-READY 起算，不是從 spawn：啟動前修復會把 PRE-READY 推到好幾分鐘之後。
             since_preready = now() - (preready_at if preready_at is not None else t0)
             deadline = (HANDSHAKE_READY_TIMEOUT_SEC if saw_file
                         else HANDSHAKE_LEGACY_GRACE_SEC)
@@ -721,14 +683,9 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                 return SPAWN_RECOVERY_FAILED
             if (owner == OWNER_OTHER and child_declared_event
                     and _event_state() == READY_EVENT_NOT_SET):
-                # [外審 r10-4] ★有可靠通道時,缺席的 READY 就是證據★:子行程送過交握
-                # (capable),而 READY 走的是具名事件(核心物件,不碰檔案系統)—— 它拿了
-                # 單例卻始終沒 SetEvent,那不是「訊號遺失」,是卡在單例之後。
-                # ★[外審 r11] 必須是 NOT_SET,不能是 UNKNOWN★(沒有事件通道時也是
-                # UNKNOWN,所以「有沒有可靠通道」不必再另外判一次):探針自己壞掉(WAIT_FAILED /
-                # 例外)時我們證不出子行程有沒有就緒,那時終止它就是拿「查不到」當證據。
-                # 這時★不可以退出★:卡死的子行程持有單例,使用者連手動重開都會被
-                # 「已在執行中」擋掉,只能去工作管理員砍行程。父行程收回單例才是出路。
+                # 有可靠通道時，缺席的 READY 就是證據：子行程送過交握（capable），拿了單例卻始終沒 SetEvent，就是卡在單例之後。
+                # 必須是 NOT_SET，不能是 UNKNOWN：探針自己壞掉時終止它，就是拿「查不到」當證據。
+                # 這時不可以退出：卡死的子行程持有單例，使用者手動重開都會被擋掉。
                 _logging.error(
                     "[restart_self] 新行程持有單例,且在可靠通道上 %.0fs 未回報 READY → "
                     "判定卡在初始化;終止它並收回單例(本次不重啟)", elapsed)
@@ -740,18 +697,9 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                                   " → 交由呼叫端安全退場", owner)
                 return SPAWN_RECOVERY_FAILED
             if owner == OWNER_OTHER:
-                # ★所有權確實轉移 = 交棒成立★(沒有可靠通道,或子行程從未送過交握)。
-                # [外審 r10-2 第三回] 我上一版在這裡加了「送過交握的子行程若不 READY,90 秒後
-                # 終止它並收回單例」。★撤掉了★,理由是外審對的、我的反駁站不住:
-                #   * 「沒有 READY」證明不了卡死 —— 也可能是 READY ★寫不進去★(ACL/防毒),
-                #     那時被殺掉的是一個★健康、正在服務的新版本★,而且每次自動更新都會重演;
-                #   * 我當初的正當理由是「沒有人會來救」,但那是★誇大的宣稱★:打卡有 watchdog
-                #     監看(enabled=True/max_stale_sec=300);主程式與排班是 GUI 程式,而
-                #     watchdog 對主程式刻意停用的理由就寫在設定裡 ——
-                #     「主程式有 GUI,崩潰使用者立刻看到(熱鍵失效)」。卡死是★看得見★的,
-                #     不是靜默失效。
-                # 缺席的訊號不能拿來當「失敗的證據」;要終止一個持有單例的行程,得有
-                # ★正面的★失效證據,而這裡沒有。
+                # 所有權確實轉移 = 交棒成立（沒有可靠通道，或子行程從未送過交握）。
+                # 不可以因為「沒有 READY」就終止它：也可能是 READY 寫不進去，被殺掉的是健康的新版本，而且每次更新都會重演。
+                # 卡死是看得見的：打卡有 watchdog 監看，主程式與排班有 GUI。要終止持有單例的行程，得有正面的失效證據。
                 _logging.warning(
                     "[restart_self] 新行程 %.0fs 未回報 READY,但單例已由它持有 → "
                     "所有權確實轉移,確認接手(它若卡死:打卡由 watchdog 重啟;"
@@ -762,8 +710,8 @@ def wait_for_handover(proc, handshake_path: str, *, on_preready=None, on_confirm
                     except Exception:
                         _logging.exception("[restart_self] on_confirmed 收尾失敗（仍照常退出）")
                 return HANDOVER_CONFIRMED
-            # OWNER_SELF:子行程活著,卻連單例都還沒拿到(卡在初始化)。★這就是舊版兩個
-            # escape hatch 放走的那一格★。單例已回到本行程 → 恢復服務;而子行程已經不可能
+            # OWNER_SELF:子行程活著,卻連單例都還沒拿到(卡在初始化)。這就是舊版兩個
+            # escape hatch 放走的那一格。單例已回到本行程 → 恢復服務;而子行程已經不可能
             # 是合法接手者,一併終止(否則變成孤兒,稍後撞單例還會跳要人工關掉的對話框)。
             _logging.error(
                 "[restart_self] 新行程 %.0fs 未回報 READY,而單例又回到本行程手上 → "
@@ -797,7 +745,7 @@ def sweep_old_restart_err_files(tmpdir: str,
                                 now: float | None = None) -> int:
     """清掉上次重啟留下的 stderr／交握暫存檔。回傳刪除數。絕不拋。
 
-    ★[2026-08-02 補審] 為什麼清理只能在「下次 spawn」做★
+     為什麼清理只能在「下次 spawn」做
     成功重啟時,子行程會【持有那個 handle 直到它自己結束】,父行程刪不掉
     (Windows 不允許刪除他人開啟中的檔)。不在下次 spawn 清掃的話,每一次成功
     重啟都會在 %TEMP% 永久留下一個檔 —— 更新/閒置重啟每天都會發生。
@@ -825,7 +773,7 @@ def sweep_old_restart_err_files(tmpdir: str,
     return removed
 
 
-#: ★五支 launcher 的封閉集合★(外審 2026-08-09 P2-02)
+#: 五支 launcher 的封閉集合
 #   `CMUH_LAUNCHER` 是【會被子行程繼承】的環境變數。只驗「檔案存在 + 在 app
 #   根目錄第一層」的話,app 根目錄裡【任何一個檔】都能通過 —— 包含更新器
 #   剛下載的檔、被放進來的 `.pyw`、甚至 `manifest.json`。而 `self_entry_path()`
@@ -843,7 +791,7 @@ LAUNCHER_NAMES = (
 def pinned_launcher() -> str:
     """啟動器釘住的固定 `.pyw`;沒釘住／檔案不在／不在白名單 → 空字串。
 
-    ★[外審 P2-02] 不可以只驗『檔案存在』★
+    不可以只驗『檔案存在』
     環境變數是會被繼承的。只驗存在的話,一個指向別處的值就能讓我們去重啟
     另一支程式。所以要求它【就在釘住的 app 根目錄底下、而且是第一層】——
     那正是五支 launcher 真正的位置 —— 而且【檔名要在封閉集合裡】。
@@ -856,7 +804,7 @@ def pinned_launcher() -> str:
         v = _os.path.realpath(v)
         if not _os.path.isfile(v):
             return ""
-        # ★[外審 P2] `if root and ...` 會讓守衛 no-op★
+        # `if root and ...` 會讓守衛 no-op
         #   沒有(或無效的)`CMUH_APP_DIR` 時,整個 containment 檢查被跳過,
         #   於是【任何存在的檔】都被接受 —— 繼承來的陳舊值就能讓我們
         #   去重啟別的程式,而 UAC 那條路還會把它提權。
@@ -866,7 +814,7 @@ def pinned_launcher() -> str:
             return ""
         if _os.path.dirname(v) != _os.path.realpath(root):
             return ""
-        # ★位置對 ≠ 身分對★(外審 2026-08-09 P2-02)
+        # 位置對 ≠ 身分對
         #   app 根目錄裡不是只有那五支;更新器會在那裡放檔案。
         if _os.path.basename(v) not in LAUNCHER_NAMES:
             return ""
@@ -876,31 +824,23 @@ def pinned_launcher() -> str:
 
 
 def self_entry_path() -> str:
-    """「要再開一次自己」時應該執行哪一支檔。★單一真相來源★
+    """「要再開一次自己」時應該執行哪一支檔。單一真相來源
 
     `runpy.run_path` 會把 `sys.argv[0]` 換成被執行的那支源碼;版本化之後
     那是 `versions/<V1>/src/xxx.py`。任何拿它去重新啟動的地方(restart、
     UAC 提權、托盤另開設定)都會【鎖在舊版本、而且不再讀 current.txt】。
-    ★所以自我重啟一律走固定的 `.pyw`★;沒釘住(過渡期、直接跑 src)才照舊。
+    所以自我重啟一律走固定的 `.pyw`;沒釘住(過渡期、直接跑 src)才照舊。
     """
     launcher = pinned_launcher()
     return launcher or os.path.abspath(sys.argv[0])
 
 
 def build_restart_command(extra_args=None) -> list:
-    """組出「重新啟動自己」的命令列。★抽成純函式是為了測得到★
+    """組出「重新啟動自己」的命令列。抽成純函式是為了測得到（`restart_self()` 結尾會 `os._exit()`）。
 
-    `restart_self()` 結尾會 `os._exit()` —— 在測試裡呼叫它會【殺掉整個 pytest
-    行程】（我第一版就是這樣寫的，輸出直接被截斷）。真正要釘住的性質只有
-    「組出來的是哪一條命令」，所以把它抽出來。
-
-    ★[批次L L1 外審 P1] 重啟要走【固定的啟動器】，不是目前這支源碼★
-    `runpy.run_path` 會把 `sys.argv[0]` 換成被執行的那支檔（CPython 的
-    `_ModifiedArgv0`）。版本化之後那是 `versions/<V1>/src/xxx.py` —— 直接拿它
-    重啟，新行程仍然跑 V1，而且【完全不會再讀一次 `current.txt`】:
-    更新之後的重啟會永遠停在舊版（而且可能一直重試）。
-    走 `.pyw` 啟動器才會重新解析指標，也才會重跑開機復原。
-    ★只信真的存在的檔★ 沒釘住（過渡期、直接跑 src）就照舊行為。
+    重啟要走【固定的啟動器】，不是目前這支源碼：`sys.argv[0]` 是 `versions/<V1>/src/xxx.py`，拿它重啟仍然跑 V1，
+    完全不會再讀 `current.txt`，更新後永遠停在舊版。走 `.pyw` 才會重新解析指標，也才會重跑開機復原。
+    只信真的存在的檔，沒釘住（直接跑 src）就照舊行為。
     """
     args = list(extra_args) if extra_args else []
     if is_frozen():
@@ -936,43 +876,25 @@ def _retain_repair_child(proc, stderr_path: str, handshake_path: str, on_complet
 def restart_self(extra_args=None, hard_exit_code=None,
                  on_confirmed=None, on_preready=None, on_recover=None,
                  on_repair_complete=None, allow_repair_only: bool = False) -> str | None:
-    """雙軌重啟。
+    """雙軌重啟：.pyw 模式 Popen(pythonw, sys.argv[0], ...)，.exe 模式 Popen(sys.executable, ...)，之後 sys.exit。
 
     repair-only is opt-in: the caller must stay alive and retry, either through
     on_repair_complete (called on the reaper thread) or its existing retry loop.
 
-    [第九輪 §4] 兩階段交握(見 wait_for_handover):
-      on_preready  — 子行程回報 PRE-READY(即將搶 mutex)或 0.6s 仍活著時呼叫:做「快而
-                     關鍵」的拆解(拔熱鍵、放 mutex)。
-      on_confirmed — 子行程 READY(或舊版子行程寬限到期)時呼叫:慢的拆解,之後退出。
-      on_recover   — 子行程在 PRE-READY 之後、READY 之前死掉時呼叫:重取 mutex、重掛熱鍵,
-                     本行程繼續服務(回 SPAWN_CHILD_DIED_AFTER_HANDOVER)。
-    只傳 on_confirmed 的舊呼叫端維持今天的時序(0.6s 存活 → on_confirmed → 退出)。
+    兩階段交握（見 wait_for_handover）：
+    on_preready  — PRE-READY 或 0.6s 仍活著時：快而關鍵的拆解（拔熱鍵、放 mutex）。
+    on_confirmed — READY（或舊版子行程寬限到期）時：慢的拆解，之後退出。新行程早夭時不呼叫，舊行程才不會已被拆光。
+    on_recover   — PRE-READY 之後、READY 之前死掉時：重取 mutex、重掛熱鍵，繼續服務
+                   （回 SPAWN_CHILD_DIED_AFTER_HANDOVER）。
+    只傳 on_confirmed 的舊呼叫端：0.6s 存活 → on_confirmed → 退出；釋放 mutex 要排在 callback 最前面
+    （新行程只重試 1.5s），慢動作排後面。callback 內例外只記 log，不影響退出。
 
-    hard_exit_code：None（預設）→ 成功 spawn 後以 sys.exit(0) 結束（給 main thread
-    用，能跑 atexit/finally）。給整數 → 改用 os._exit(code)。供「非 main thread」
-    呼叫者使用（例如 health 監看 daemon）：sys.exit 在子 thread 只會結束該 thread、
-    process 不會退 → 會變成新舊兩個 instance；os._exit 才能強制整個 process 結束。
+    hard_exit_code：None → sys.exit(0)（main thread 用）。給整數 → os._exit(code)，供非 main thread 使用：
+    sys.exit 在子 thread 只結束該 thread，會變成新舊兩個 instance。
 
-    on_confirmed：可選的收尾 callback。**只有在確認新行程存活、即將退出本行程之前**
-    才會被呼叫（新行程早夭而保留舊行程時不呼叫）。用途：把「停排程/停 tray/釋放 mutex/
-    收 driver」等破壞性拆解延後到確定接手成功之後，避免 spawn 失敗時舊行程已被拆光而
-    整個消失（見 autoclock.restart_program）。callback 內例外只記 log，不影響退出。
-    傳了 on_confirmed 時，Popen 失敗【不會】退回 os.execv —— execv 無法確認接手且成功時
-    永不返回，會讓 callback 裡的拆解整個跳過（見下方 except）。
-    ★callback 內的順序要自己顧時間預算★：本函式已先等掉 _SPAWN_ALIVE_POLLS ×
-    _SPAWN_ALIVE_INTERVAL_SEC（約 0.6s），而新行程搶 mutex 只重試 retry_sec（1.5s），
-    所以「釋放 mutex」要排在 callback 的最前面，慢動作（排空佇列、收 driver）排後面。
-
-    .pyw 模式：subprocess.Popen(pythonw, sys.argv[0], ...) + sys.exit
-    .exe 模式：subprocess.Popen(sys.executable, ...) + sys.exit
-
-    [2026-05-22 v29] 從 os.execv 改 subprocess.Popen + sys.exit。
-    原因：Windows os.execv 是 spawn-and-exit 而非真正 exec — 並且實測在
-    pythonw / 管理員提權 / 中文路徑 情境下偶發新 process 起不來。
-    subprocess.Popen 顯式啟動新進程 → 確認 spawn 成功 → 我們才 exit。
-    DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP：讓新 process 完全獨立，
-    舊 process 退出時不會帶走新的。
+    不用 os.execv：Windows 上是 spawn-and-exit，pythonw / 提權 / 中文路徑下偶發新 process 起不來，
+    而且無法確認接手。傳了 on_confirmed 時，Popen 失敗也【不會】退回 execv（成功時永不返回，會跳過拆解）。
+    DETACHED_PROCESS + CREATE_NEW_PROCESS_GROUP：舊 process 退出時不會帶走新的。
     """
     import subprocess
     import logging
@@ -985,7 +907,7 @@ def restart_self(extra_args=None, hard_exit_code=None,
     if sys.platform == "win32":
         creationflags = 0x00000008 | 0x00000200
 
-    # [2026-08-02] 接住子行程的 stderr。pythonw + DETACHED_PROCESS 沒有 console,
+    # 接住子行程的 stderr。pythonw + DETACHED_PROCESS 沒有 console,
     # 子行程若因 ImportError/壞更新而秒退,traceback 會【完全消失】——實機只看得到
     # 「新版本無法啟動」這句話,沒有任何線索可查(使用者 2026-08-02 回報)。
     # 存活確認通過就不再需要它(正常運作時 stderr 是空的);早夭時把尾巴記進 log。
@@ -1049,17 +971,9 @@ def restart_self(extra_args=None, hard_exit_code=None,
                                 cwd=get_app_dir(), env=_child_env,
                                 stdout=_errf, stderr=subprocess.STDOUT)
         logging.info("[restart_self] spawned new process pid=%s: %s", proc.pid, cmd)
-        # [stability] 確認新行程沒有「起來就馬上死」再退出舊行程。主程式沒有外層
-        # watchdog 接手，若新行程秒退（crash / 撞單例 mutex）又把舊的關掉 → 整個
-        # 程式消失、要人工重開。短暫輪詢確認存活；早夭就保留舊行程不退出，至少
-        # 還有一個能用。（單例 mutex 重啟競態已由 ensure_single_instance 重試處理，
-        # 故正常情況新行程會穩定存活。）
-        # [第九輪 §4] 兩階段交握(邏輯全在 wait_for_handover,純函式可測):
-        #   早夭(PRE-READY 之前)→ 分辨「崩潰」與「照設計自行結束」(2026-08-02:exit=0 且無
-        #   stderr = 子行程自己決定結束,例如本機沒有該程式的設定檔;不是「新版本無法啟動」),
-        #   保留舊行程不退出;PRE-READY → on_preready(拔熱鍵、放 mutex);READY → on_confirmed
-        #   (慢的拆解)後退出;交棒後才死 → on_recover(重取 mutex、重掛熱鍵)保留舊行程。
-        # 舊呼叫端(只傳 on_confirmed)維持今天的時序。
+        # 確認新行程沒有「起來就馬上死」再退出舊行程：主程式沒有外層 watchdog 接手，退出後就要人工重開。
+        # 判定邏輯全在 wait_for_handover（純函式，可測）。早夭要分辨「崩潰」與「照設計自行結束」
+        # （exit=0 且無 stderr，例如本機沒有該程式的設定檔），兩者都保留舊行程。
         outcome = wait_for_handover(
             proc, _hs_path, on_preready=on_preready, on_confirmed=on_confirmed,
             on_recover=on_recover, stderr_tail=_child_stderr_tail,
@@ -1120,7 +1034,7 @@ def restart_self(extra_args=None, hard_exit_code=None,
         except OSError:
             pass
         close_handle(_ready_event)
-        # [2026-07-26 外審] os.execv 是「取代本行程」——【無法確認新行程真的活著】,
+        # os.execv 是「取代本行程」——【無法確認新行程真的活著】,
         # 而且成功時永不返回 → on_confirmed 一定不會被呼叫。呼叫端傳 on_confirmed 就是
         # 明確要求「確認接手後才拆解」;此時走這條 fallback 會讓稽核排空/mutex 釋放/
         # Chrome 收尾全部跳過(稽核憑空消失、chromedriver 變孤兒)。

@@ -33,8 +33,8 @@ from cmuh_common import mail_contacts
 from cmuh_common.atomic_io import atomic_write_json
 from cmuh_common.threshold_policy import DEFAULT_THRESHOLDS
 
-# ─── 原廠預設值 ────────────────────────────────────────────────────────────
-# F8 快速輸入文字。[2026-07-27] 從 main.py 搬來這裡:它是一個「設定的預設值」,
+# ── 原廠預設值 ──
+# F8 快速輸入文字。從 main.py 搬來這裡:它是一個「設定的預設值」,
 # 放在 16,000 行的 main.py 中段等於沒人找得到。main.py 仍以同名 import 沿用。
 F8_QUICK_TEXT_DEFAULT = "dtderm25"     # [2026-12-22 使用者定案]
 
@@ -54,7 +54,7 @@ DEFAULT_NOTIFY_DND_START_HOUR = 0
 DEFAULT_NOTIFY_DND_END_HOUR = 8
 
 # [2026-08-02 使用者定案] 「這種系統提示錯誤的信件直接寄給開發者email」。
-# ★這推翻了 2026-07-25 的定案(會診連續失敗告警寄給團隊名單)★ —— 使用者實際收到
+# 這推翻了 2026-07-25 的定案(會診連續失敗告警寄給團隊名單) —— 使用者實際收到
 # 那封信之後認為系統故障訊息不該騷擾整組臨床人員,改為只寄開發者本人。
 # 【單一宣告處】main.py 與 consult_query.py 都從這裡取,名單在 mail_contacts。
 #
@@ -73,7 +73,7 @@ def default_threshold_settings() -> dict:
     """
     out: dict[str, Any] = dict(DEFAULT_THRESHOLDS)
     out.update({
-        # ★[2026-08-05 外審第 5 輪 P2-11] 原廠預設是【關】★
+        # 原廠預設是【關】
         #   我當天先設成 True(理由:「使用者要的是新增提醒,不是新增一個要自己去勾
         #   的選項」)。那是錯的 —— main.py 同一段既有註解已經定案:
         #     「多台電腦同時跑時,若有人達到止掛門檻會重複寄信 → 預設關。」
@@ -101,7 +101,7 @@ def default_threshold_settings() -> dict:
     return out
 
 
-# ─── 設定群組(還原預設的最小單位)────────────────────────────────────────
+# ── 設定群組(還原預設的最小單位)──
 @dataclass(frozen=True)
 class SettingsGroup:
     """一個設定檔 = 一個可獨立還原的群組。
@@ -219,7 +219,7 @@ def describe(key: str) -> str:
         return "(無法產生摘要)"
 
 
-# ─── 還原預設 ──────────────────────────────────────────────────────────────
+# ── 還原預設 ──
 @dataclass
 class RestoreReport:
     """還原結果。呼叫端據此決定要不要重載記憶體/更新畫面。"""
@@ -235,7 +235,7 @@ class RestoreReport:
 def _backup_existing(target: str) -> str:
     """把現有檔案另存一份再覆蓋。回傳備份路徑;沒有原檔則回空字串。
 
-    ★一定要備份★ 這是使用者手動按下的破壞性動作,而且是【不可逆】的 ——
+    一定要備份 這是使用者手動按下的破壞性動作,而且是【不可逆】的 ——
     醫師代號/門檻/收件人重打一次很痛苦。備份名含 PID,避免同秒兩個 process
     產生同名而互相覆蓋(doctors.json 的 .invalid 備份踩過同一個坑)。
     """
@@ -245,18 +245,18 @@ def _backup_existing(target: str) -> str:
     dest = f"{target}.before-reset-{ts}-{os.getpid()}"
     if os.path.exists(dest):          # 同秒同 process 連按兩次 → 不覆蓋既有備份
         return dest
-    # ★[2026-08-02 補審 P2] 用【複製】而不是搬移★
+    # 用【複製】而不是搬移
     #   原本是 os.replace(target, dest):正式檔在寫入預設值【之前】就消失了。
     #   若接著 atomic_write_json 因磁碟滿/權限/暫時鎖定而失敗,使用者的設定檔
     #   就整個不見 —— 而 main 仍會重載設定,loader 對缺檔一律套預設,
     #   等於「還原失敗」卻造成了比還原更嚴重的後果(下次啟動也繼續用預設)。
     #   複製之後,寫入失敗時正式檔原封不動。
-    # ★[2026-08-02 補審第 2 次] copy2 不是原子的★
+    # [2026-08-02 補審第 2 次] copy2 不是原子的
     #   中途失敗會留下一個【半截】的 dest;同秒同 PID 再按一次時,上面的
     #   `os.path.exists(dest)` 會把那個半截檔當成有效備份而直接返回,接著就用
     #   預設值覆蓋正式檔 —— 使用者的設定實際上沒有任何可用備份。
     #   故:先寫暫存、再原子改名;失敗就把暫存清掉,絕不留下半截。
-    # ★[2026-08-01 外審 P1] 備份的「年齡」要從備份【建立時間】算，不是原檔的★
+    # 備份的「年齡」要從備份【建立時間】算，不是原檔的
     #   `copy2` 會連同 mtime 一起複製，`os.replace` 也不會改它 —— 於是一個 180 天
     #   沒動過的設定檔，今天備份出來的 `.before-reset-*` mtime 仍是 180 天前。
     #   而 RetentionSweeper 一律用 `os.path.getmtime` 判齡、這類備份的 TTL 是 90 天
@@ -288,7 +288,7 @@ def restore_defaults(keys, *, conf_path: Callable[[str], str],
 
     conf_path: 檔名 → 完整路徑(注入以便測試;正式呼叫傳 paths.get_conf_path)。
 
-    ★不套用「讀不到就拒絕存檔」那道守衛★
+    不套用「讀不到就拒絕存檔」那道守衛
       `save_all_settings` 有一道保護:本次啟動若曾讀不到設定檔(防毒鎖檔),就拒絕
       存檔,以免把使用者的設定覆蓋成預設。那道守衛防的是【無意間】覆蓋。
       本函式正好相反 —— 使用者【明確要求】覆蓋成預設,而且我們先備份了原檔。

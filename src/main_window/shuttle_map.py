@@ -2,7 +2,7 @@
 
 平常只畫各院到院區邊緣的線（今天沒有車的畫虛線）；選到的那一條才畫出在院區裡經過哪幾棟，看得出要在哪一棟上車。
 底圖和路線是圖片（`shuttle_art`），文字由 Canvas 寫。不畫大樓和公車的圖示（使用者 2026-12-24：有圖示更醜）。
-方向查自 OpenStreetMap（2026-12-24）：立夫、第一、兒童、眼耳鼻喉在西北邊相鄰，急重症在東南邊約 450 公尺。
+方向查自 OpenStreetMap：立夫、第一、兒童、眼耳鼻喉在西北邊相鄰，急重症在東南邊約 450 公尺。
 """
 from __future__ import annotations
 
@@ -182,7 +182,7 @@ class RouteMap(tk.Canvas):
             if sign.line.key == key:
                 self._on_pick(sign.line)
 
-    # ── 大小 ─────────────────────────────────────────────────────────
+    # ── 大小 ──
     def _tall(self) -> int:
         """畫布高度；還沒顯示時用原本設定的。"""
         return self.winfo_height() if self.winfo_height() > 1 else int(self.cget("height"))
@@ -198,7 +198,7 @@ class RouteMap(tk.Canvas):
         flat = _rounded_path([self._at(p) for p in points], self._size(14))
         return list(zip(flat[::2], flat[1::2], strict=True))
 
-    # ── 圖片 ─────────────────────────────────────────────────────────
+    # ── 圖片 ──
     def _spot(self, sheet: art.Sheet, key: str, stops: bool, boards: bool) -> None:
         """站點。上車：最大的實心藍點；會停：白底粗藍圈；不停：小的灰點。"""
         at, size = self._at(_CAMPUS[key][0]), self._size
@@ -259,7 +259,7 @@ class RouteMap(tk.Canvas):
         self._corners[key] = at = spots[0] if spots else self._corners[key]
         self.create_image(*at, image=photo, anchor="nw", tags="chosen" if stops else "lit")
 
-    # ── 沿著路線走的圓點（只是好看，不是車子的位置） ───────────────
+    # ── 沿著路線走的圓點（只是好看，不是車子的位置） ──
     # 院內電腦多半關了 Windows 的「動畫效果」，使用者還是要看到它走，所以不看那個設定。
     def _start(self, chosen: Sign) -> None:
         """換路線或換方向才從頭走；重畫時接著原來的地方。"""
@@ -299,7 +299,7 @@ class RouteMap(tk.Canvas):
             self.after_cancel(self._timer)
             self._timer = ""
 
-    # ── 畫 ───────────────────────────────────────────────────────────
+    # ── 畫 ──
     def _draw(self) -> None:
         self.delete("all")
         self._boxes.clear()

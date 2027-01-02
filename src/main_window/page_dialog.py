@@ -43,7 +43,7 @@ class PageDialog(tk.Toplevel):
         """使用者按 Esc 或右上角的關閉。"""
         self.destroy()
 
-    # ── 背景工作 ─────────────────────────────────────────────────────
+    # ── 背景工作 ──
     def _in_background(self, work: Callable[[], Any], then: Callable[[Any], None]) -> None:
         def run() -> None:
             try:
@@ -62,7 +62,7 @@ class PageDialog(tk.Toplevel):
             pass
         self.after(80, self._listen)
 
-    # ── 畫面 ─────────────────────────────────────────────────────────
+    # ── 畫面 ──
     def _page(self, title: str, note: str = "") -> tuple[ttk.Frame, ttk.Frame]:
         for old in self.winfo_children():
             old.destroy()

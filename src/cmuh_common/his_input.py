@@ -7,7 +7,7 @@
   * 直接對視窗送訊息，不靠座標。只有 `_replace_edit_text` 會真的點滑鼠和打字，
     點之前確認欄位沒有被別的視窗蓋住，打字前確認焦點真的在那一欄。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -60,13 +60,13 @@ from cmuh_common.hotkey_state import (
 )
 from cmuh_common.win32_safe import call_with_timeout, WIN_ENUM_TIMEOUT_SEC
 
-# =============================================================================
+# ===
 # 解析度無關熱鍵 (adaptive) — 不依賴座標，直接 Win32 SendMessage 觸發選單
-# =============================================================================
+# ===
 # 設計：主程式 (TFopdmain) 在任何解析度／DPI 下，「醫令」選單第三段的 menu
 # command ID 是連續 ID。透過 SendMessage(WM_COMMAND, 代碼輸入 id) 就能觸發代碼輸入，焦點
 # 自動跳到醫令代碼欄；之後用 pyautogui 模擬鍵盤打代碼 + Enter。
-# [2026-06-29] HIS 改版 V.1150629.01 → 整批選單 id +1 位移(user 跑 test_yiling_menu_id.py 實測:
+# HIS 改版 V.1150629.01 → 整批選單 id +1 位移(user 跑 test_yiling_menu_id.py 實測:
 #   代碼輸入 218→219、同意書 668→669)。同段的 類別字首/代碼字首/名稱輸入(目前未被使用)一併 +1。
 #
 # 設計演化 (僅歷史說明 — 舊 script 已 2026-05-19 移除)：
@@ -84,7 +84,7 @@ def _find_hospital_main_window() -> int:
     """找主程式視窗 (class=TFopdmain, title 含「西醫門診醫師作業」)。
     回傳 hwnd；找不到回 0。
 
-    [W2 2026-07-03] callback 內用 raw GetWindowTextW(送 WM_GETTEXT),HIS GUI 執行緒
+    callback 內用 raw GetWindowTextW(送 WM_GETTEXT),HIS GUI 執行緒
     凍結時會【無限期阻塞】。此函式是每支熱鍵最先呼叫的入口 → 一卡整個熱鍵子系統死。
     故整個列舉丟到 daemon thread + 逾時,逾時回 0(當作沒找到),讓熱鍵乾淨中止而非卡死。"""
     def _enum() -> int:
@@ -131,7 +131,7 @@ def _wait_for_code_input_focus(target_hwnd: int, *,
                                poll: float = 0.03) -> int:
     """等代碼輸入 menu 讓焦點移到可輸入控件，避免固定 sleep 抓到舊焦點。
 
-    [M2 2026-07-09 + codex] previous_focus 讀不到(=0)時【不可】只憑「有 edit 就通過」——若選單命令
+    previous_focus 讀不到(=0)時【不可】只憑「有 edit 就通過」——若選單命令
     沒生效(如 HIS 改版 menu id 漂移),焦點可能仍停在醫師的病歷 TMemo/TRichEdit,或病人其他一般
     TEdit 欄位 → 代碼(51019 等)會被打進錯的欄位。改嚴格:previous_focus 未知時必須【正面辨識】
     為格線內嵌代碼輸入器(class 含 inplace / grid),不接受一般 edit/memo/rich;寧可 return 0
@@ -145,7 +145,7 @@ def _wait_for_code_input_focus(target_hwnd: int, *,
             cls = _get_class_name_of(focus).lower()
             if previous_focus:
                 # 有前焦點:input-like 且焦點確實已從舊焦點移開(維持原本行為)。
-                # [2026-07-26 審查 ★病歷污染★] memo / rich 一律拒絕。
+                # [2026-07-26 審查 病歷污染] memo / rich 一律拒絕。
                 # 本函式存在的理由就是「選單命令沒生效時,焦點可能仍停在醫師的病歷
                 # TMemo/TRichEdit」;焦點從甲 memo 移到乙 memo 一樣通過
                 # `focus != previous_focus` → 接著就是 WM_CHAR 打入 51019 等代碼 + Enter,
@@ -153,7 +153,7 @@ def _wait_for_code_input_focus(target_hwnd: int, *,
                 # 這是【窄的否定規則】,不需要假設合法輸入器一定含 inplace/grid ——
                 # 其餘 edit/grid 的相容行為完全不動,所以不會因為猜錯而誤擋 F1-F5;
                 # 而嚴格分支(前焦點未知)本來就拒絕 memo/rich,兩邊假設終於一致。
-                # ★不可用白名單擋★ "TRichEdit"/"TDBRichEdit" 的 class 名裡就含 "edit",
+                # 不可用白名單擋 "TRichEdit"/"TDBRichEdit" 的 class 名裡就含 "edit",
                 # 只把 memo/rich 從白名單拿掉【擋不住】它們(測試抓到過)。必須明確排除。
                 is_memo_like = any(s in cls for s in ("memo", "rich"))
                 is_input_like = (not is_memo_like
@@ -228,7 +228,7 @@ def _script_code_input_adaptive(code: str, label: str = "",
     輸入代碼+Enter）。
 
     warn_on_silent_failure：「什麼都沒發生」時要不要在這裡跳警告視窗。
-    [2026-07-26 外審] F1/F2/F3 的呼叫端已有 `_show_light_code_incomplete_warning`,
+    F1/F2/F3 的呼叫端已有 `_show_light_code_incomplete_warning`,
     那則訊息更重要(會說明 UVB 劑量已經被改、處於半套狀態、該怎麼收拾)。這裡再跳一個
     通用視窗只會擋在前面、延後真正該看的訊息,程式若在第一個視窗開著時結束更會讓它
     完全不出現。故 F1-F3 傳 False;F4 選單會自己說明哪幾個沒打,也傳 False。
@@ -261,7 +261,7 @@ def _script_code_input_adaptive(code: str, label: str = "",
     menu_id = _his_menu_id("MENU_ID_代碼輸入", hwnd)
     if not menu_id or not _send_yiling_menu_command(hwnd, menu_id):    # 0 = 版本讀不到、不敢送
         logging.warning("[%s] 代碼輸入 menu command 送出失敗", label)
-        # [2026-07-26 審查] 同上:連選單命令都送不出去時,醫師更需要知道「什麼都沒發生」。
+        # 同上:連選單命令都送不出去時,醫師更需要知道「什麼都沒發生」。
         if warn_on_silent_failure:
             _show_uvb_warning(
                 hwnd, f"{label or '代碼輸入'} 未送出",
@@ -285,7 +285,7 @@ def _script_code_input_adaptive(code: str, label: str = "",
             chars_ok = _send_chars_to_window(focused, code)
             time.sleep(0.05)
             check_stop()
-            # [codex P1] 字元沒送完整就【絕不可按 Enter】—— Enter 會把欄位裡的半截代碼
+            # 字元沒送完整就【絕不可按 Enter】—— Enter 會把欄位裡的半截代碼
             # (如 51019 只送到 510)真的提交進 HIS。字元不完整 → 跳過 Enter,交醫師手動
             # 清掉殘碼(下方警告路徑);這比「送出錯的醫令」安全得多。
             enter_ok = _send_enter_to_window(focused) if chars_ok else False
@@ -295,7 +295,7 @@ def _script_code_input_adaptive(code: str, label: str = "",
                                 "(字元不完整,已跳過 Enter 避免送出半截醫令,"
                                 "請手動清掉輸入欄殘碼)" if not chars_ok else "")
                 workflow_ok = False
-            # [稽核 2026-07-17] 醫令代碼是後果最高的寫入,且【無回讀】(只確認訊息送出,
+            # 醫令代碼是後果最高的寫入,且【無回讀】(只確認訊息送出,
             # 不確認代碼真的落進欄位)。改版不擋之後,至少要留下「幾點、哪支熱鍵、送了什麼
             # 代碼、當時 HIS 版本/金絲雀裁決」的紀錄,事後查得出寫錯了什麼。
             # [GPT-5.6 第三輪] 無回讀 → 最多只能記 submitted_unverified,不可記 ok:
@@ -314,14 +314,14 @@ def _script_code_input_adaptive(code: str, label: str = "",
                             label, code)
             workflow_ok = False
             # 焦點沒落在代碼輸入欄 → 沒有真的送出(選單 id 位移時就是走這條)
-            # [外審] 稽核【必須排在阻塞對話框之前】:_show_uvb_warning 是同步 MessageBoxW,
+            # 稽核【必須排在阻塞對話框之前】:_show_uvb_warning 是同步 MessageBoxW,
             # 排在它後面會讓紀錄時間變成「醫師關掉視窗的時間」;而且對話框開著時若程式被
             # 關閉/強制重啟,這筆紀錄根本不會產生 —— 帳本契約是「動作發生的當下」。
             _record_his_action(
                 _LEDGER_HIS_MENU, f"{label or '代碼輸入'} 醫令代碼", main_hwnd=hwnd,
                 target=f"menu:{menu_id}", value=_EvCode("醫令代碼", code),
                 outcome=_LEDGER_SKIPPED, detail=_EvReason("no_focus"))
-            # [2026-07-26 審查] 醫師按了 F1-F5 卻【完全沒有東西發生】——舊版只寫 log,
+            # 醫師按了 F1-F5 卻【完全沒有東西發生】——舊版只寫 log,
             # 醫師會以為醫令已下(這條路徑正是 HIS 改版把選單 id 位移時會走到的)。
             # 熱鍵的價值就在「按了就會下」,靜默失敗比跳一個窗糟糕得多。
             if warn_on_silent_failure:
@@ -352,10 +352,10 @@ def _set_療程_only(main_hwnd: int, value, label: str = "") -> bool:
     if not liaocheng_hwnd:
         logging.warning("[%s] 找不到 療程 欄位（請手動填）", label)
         return False
-    # [UD-05 audit 2026-07-12] 寫入前正向把關(比照 _set_身份_自費):療程欄合法原值=空白或個位
+    # 寫入前正向把關(比照 _set_身份_自費):療程欄合法原值=空白或個位
     # 數字(1/2/3)。定位到的欄原值若「非空且非個位數」→ 疑似版面漂移抓錯窄欄 → 不寫,交醫師手動,
     # 避免把 1/2/3 寫進別欄(且身份欄以療程為錨、連帶錯)。
-    # [2026-07-26 審查] 舊版把「讀不到」與「欄位是空的」都當成空字串放行 —— 但
+    # 舊版把「讀不到」與「欄位是空的」都當成空字串放行 —— 但
     # _wm_gettext_timeout 對【逾時/視窗凍住】也回 ""。HIS 卡住時等於整個原值把關被繞過:
     # 抓錯欄位也照寫。改用帶狀態的讀取,讀取本身失敗就不寫(這道把關存在的理由就是
     # 「不確定就不要寫」,而讀不到正是最不確定的情況)。
@@ -378,7 +378,7 @@ def _set_療程_only(main_hwnd: int, value, label: str = "") -> bool:
         _show_uvb_warning(main_hwnd, "療程未自動設定",
                           f"自動定位到的療程欄內容看起來不對(原值:{_療程_before!r})。\n"
                           f"請醫師手動把療程改成 {value}。")
-        # [codex P1] 【不可】把 _療程_before 原文寫進帳本:這條分支正是「疑似抓錯欄位」時
+        # 【不可】把 _療程_before 原文寫進帳本:這條分支正是「疑似抓錯欄位」時
         # 觸發的,那個欄位的內容可能是姓名/病歷號/卡號等識別資料。只記固定原因 + 長度。
         _record_his_action(_LEDGER_HIS_FIELD, f"{label or 'F'} 療程", main_hwnd=main_hwnd,
                            target="field:療程", value=_EvCode("療程", value),
@@ -396,7 +396,7 @@ def _set_療程_only(main_hwnd: int, value, label: str = "") -> bool:
             if not _replace_edit_text(liaocheng_hwnd, str(value), main_hwnd=main_hwnd):
                 ok = False
     except SubsystemInterrupted:
-        # [外審 2026-12-04 第 2 輪] F12 中斷不是「WM_SETTEXT 失敗」:不可再補點一次欄位。
+        # F12 中斷不是「WM_SETTEXT 失敗」:不可再補點一次欄位。
         raise
     except Exception:
         logging.warning("[%s] WM_SETTEXT 療程 失敗，fallback click", label,
@@ -412,9 +412,9 @@ def _set_療程_only(main_hwnd: int, value, label: str = "") -> bool:
             ok = False
     except Exception:
         logging.debug("[%s] 療程欄位驗證例外", label, exc_info=True)
-    # [稽核 2026-07-17] 記錄「寫了什麼 + 回讀對不對」。回讀不符(mismatch)正是改版寫錯欄
+    # 記錄「寫了什麼 + 回讀對不對」。回讀不符(mismatch)正是改版寫錯欄
     # 位時最關鍵的事後線索。
-    # [codex P1] 回讀原文同樣可能是誤抓到的識別資料 → 只記長度,不記內容。
+    # 回讀原文同樣可能是誤抓到的識別資料 → 只記長度,不記內容。
     _record_his_action(
         _LEDGER_HIS_FIELD, f"{label or 'F'} 療程", main_hwnd=main_hwnd,
         target="field:療程", value=_EvCode("療程", value),
@@ -438,7 +438,7 @@ def _write_tmemo_text(hwnd: int, new_text: str) -> bool:
 
 
 def _show_uvb_warning(main_hwnd: int, title: str, msg: str) -> None:
-    """[v20.5 2026-05-26] 統一的 UVB 警告 MessageBox — 三管齊下強制曝光:
+    """統一的 UVB 警告 MessageBox — 三管齊下強制曝光:
       1. owner = 醫院程式 main_hwnd → modal 到醫院程式之上
       2. flags: MB_ICONWARNING + MB_TOPMOST + MB_SETFOREGROUND
       3. winsound beep + FlashWindowEx 醫院視窗 5 次
@@ -475,7 +475,7 @@ def _show_uvb_warning(main_hwnd: int, title: str, msg: str) -> None:
         # An invalid owner makes MessageBoxW fail without displaying the alert.
         owner = (main_hwnd if main_hwnd and ctypes.windll.user32.IsWindow(main_hwnd)
                  else 0)
-        # [UD-13 2026-07-12] 阻塞對話框期間標記「等待使用者」,watchdog 不誤報 keep_stuck
+        # 阻塞對話框期間標記「等待使用者」,watchdog 不誤報 keep_stuck
         # (比照 _photo_confirm_yesno)。
         with _hotkey_awaiting_user_scope():
             shown = ctypes.windll.user32.MessageBoxW(owner, msg, title, flags)
@@ -543,7 +543,7 @@ def _find_療程_edit_hwnd(main_hwnd: int) -> int:
     if not narrow:
         logging.warning("頂部 row 找不到窄欄位 (療程)，回 0")
         return 0
-    # [2026-07-26 審查 ★寫錯欄位★] 原本直接取 narrow[0] —— 沒有任何結構驗證。
+    # [2026-07-26 審查 寫錯欄位] 原本直接取 narrow[0] —— 沒有任何結構驗證。
     # 上面的 rel_y 80-135 是【寬頻帶】,在非最大化視窗可能同時框到「療程排」與
     # 「診斷排」(_find_身份_edit_hwnd 的註解就記著這個定位脆弱點)。兩排混在一起再
     # 依 left 排序,最左的窄欄位未必是療程 → 療程次數被寫進別的欄位,而且【寫回不回讀】。
@@ -644,7 +644,7 @@ def _set_身份_自費(value: str = "01", label: str = "", *,
     身份屬計費敏感欄位,任何一步失敗或驗證不符都【警告醫師手動確認】而不靜默放過。
     依使用者拍板:不管原值(空白/40/其他)一律寫成 value。
     F2/F3 純 Excimer 傳入 prewrite_check，核對原 HIS 主視窗及處置目標後才能寫。"""
-    # [UD-02 2026-07-10] 身份=01 是計費敏感寫入。放在 try 之前 check_stop(不會被下方 except 吞掉):
+    # 身份=01 是計費敏感寫入。放在 try 之前 check_stop(不會被下方 except 吞掉):
     # 醫師若在前一步(確認框等)按 F12,到此已被取消 → 不可再寫身份欄。
     check_stop()
     write_attempted = False
@@ -680,7 +680,7 @@ def _set_身份_自費(value: str = "01", label: str = "", *,
                 main_hwnd, "身份未自動設定",
                 f"自動定位到的身份欄內容看起來不對(原值:{before!r})。\n\n"
                 f"為安全起見未自動修改,請手動把身份改成 {value} 再送出。")
-            # [codex P1] 原值可能是誤抓到的識別資料 → 帳本只記長度,不記內容
+            # 原值可能是誤抓到的識別資料 → 帳本只記長度,不記內容
             # (跳警告視窗給醫師看無妨,那是他自己的螢幕;落地成檔案才是外洩風險)。
             _record_his_action(_LEDGER_HIS_FIELD, f"{label or 'F'} 身份",
                                main_hwnd=main_hwnd, target="field:身份",
@@ -752,7 +752,7 @@ def _set_身份_自費(value: str = "01", label: str = "", *,
             main_hwnd, "身份設定驗證失敗",
             f"自動把身份改成 {value} 後讀回驗證不符(實際:{after!r})。\n\n"
             f"請手動確認左上角身份是否為 {value} 再送出。")
-        # [codex P1] 回讀原文可能是誤抓到的識別資料 → 只記長度,不記內容。
+        # 回讀原文可能是誤抓到的識別資料 → 只記長度,不記內容。
         _record_his_action(_LEDGER_HIS_FIELD, f"{label or 'F'} 身份",
                            main_hwnd=main_hwnd, target="field:身份",
                            value=_EvCode("身份", value),
@@ -802,7 +802,7 @@ def _replace_edit_text(field_hwnd: int, new_text: str,
         cx = (r.left + r.right) // 2
         cy = (r.top + r.bottom) // 2
 
-        # [M4 2026-07-09] 這是【螢幕座標實體點擊+typewrite】—— HIS 被別視窗(Chrome 等)蓋住時,
+        # 這是【螢幕座標實體點擊+typewrite】—— HIS 被別視窗(Chrome 等)蓋住時,
         # click 會落在覆蓋視窗上、把值(身份 01/療程)打進別的應用程式。動作前:(1)把 HIS 拉到前景;
         # (2)用 WindowFromPoint 驗點擊中心【確實屬於目標欄位】,被遮/不在最上層就中止不亂打,
         # 交由 caller(F1/F2/F3 設身份/療程)走既有的失敗警示路徑,由醫師手動確認。
@@ -829,7 +829,7 @@ def _replace_edit_text(field_hwnd: int, new_text: str,
         time.sleep(0.05)
         if main_hwnd:
             _force_ime_english(main_hwnd)
-        # [外審 2026-12-04 P1] 點擊可能被別的置頂小窗接走(不搶焦點的小窗 → 焦點仍在 HIS 上一個
+        # 點擊可能被別的置頂小窗接走(不搶焦點的小窗 → 焦點仍在 HIS 上一個
         # 欄位),或別的程式剛好跳到前景。緊接在送鍵之前確認【前景】鍵盤焦點真的在目標欄位,
         # 否則中止,交由 caller 走既有的失敗警示。
         if not _wait_field_focus(field_hwnd):
@@ -840,7 +840,7 @@ def _replace_edit_text(field_hwnd: int, new_text: str,
             except Exception:
                 pass
             return False
-        # [外審 2026-12-04 第 2 輪] 等焦點那段時間醫師可能按了 F12 → 送鍵前再看一次,
+        # 等焦點那段時間醫師可能按了 F12 → 送鍵前再看一次,
         # 中斷要往上丟(下面的 except SubsystemInterrupted),不能被當成一般失敗吞掉。
         try:
             check_stop()
@@ -876,7 +876,7 @@ def _wait_for_window(class_name: str, title_kw: str = "",
     """每 poll_sec 找一次，最多等 timeout 秒。回傳 hwnd 或 0。
     poll_sec 預設 30ms (比早期 100ms 快 — 對 F9/F10 警告 dialog 反應更即時)。
     [H1] require_pid 非 0 時只等【該 HIS 行程】的視窗(不會被別程式的同 class 對話框攔截)。
-    [2026-07-26 審查] exclude_hwnds:呼叫前【已存在】的同 class 視窗。不排除的話,
+    exclude_hwnds:呼叫前【已存在】的同 class 視窗。不排除的話,
     上一次流程留下沒關的視窗會讓本函式【立刻回傳那個舊視窗】,後續全部操作都打在
     舊視窗上(而且看起來完全正常)。"""
     end = time.time() + timeout

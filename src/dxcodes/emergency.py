@@ -10,7 +10,7 @@ from collections.abc import Iterable, Iterator
 from .fractures import _ends, Broken, Story, _around, _dotted, _seven, _sides_in
 from .quick import rule
 
-# ── 中毒 ──────────────────────────────────────────────────────────────
+# ── 中毒 ──
 #: 「*」的地方填是不是故意的。藥名照官方藥物與化學物質表的分類。
 _POISONS: tuple[tuple[str, str], ...] = (
     ("T426X*", r"zolpidem|stilnox|zopiclone|imovane|使蒂諾斯|gabapentin|pregabalin|lyrica"),
@@ -53,7 +53,7 @@ def _poisoned(clause: str, story: Story) -> Iterator[Broken]:
             return
 
 
-# ── 異物 ──────────────────────────────────────────────────────────────
+# ── 異物 ──
 _FISH = r"fish ?-?bones?|bones?|meat|food(?: bolus| impaction)?|seeds?|魚[刺骨]|骨頭|肉塊|食物"
 _BODY = rule(rf"foreign (?:body|object)|\b(?:insects?|bugs?|cockroach|ants?|moths?) in\b|[小昆飛]蟲|蟑螂|\bFB\b|異物|{_FISH}|\bcoins?\b|硬幣|button batter(?:y|ies)|鈕扣電池", re.I)
 _STUCK = (("T172", r"throat|pharyn\w*|tonsil\w*|vallecula|pyriform\w*|喉嚨|咽|扁桃腺|喉"), ("T181", r"esophag\w*|食道"), ("T182", r"stomach|gastric|胃"), ("T171", r"\bnos(?:e|tril)\w*|nasal|鼻"), ("T16", r"\bears?\b|ear canal|\bEAC\b|耳"),
@@ -85,7 +85,7 @@ def _stuck(clause: str) -> Iterator[Broken]:
         return
 
 
-# ── 只有一個代碼的 ────────────────────────────────────────────────────
+# ── 只有一個代碼的 ──
 _PLAIN: tuple[tuple[str, str], ...] = (
     ("T6701", r"heat ?-?stroke|中暑(?!症狀)|熱中風"), ("T675", r"heat exhaustion|熱衰竭"), ("T671", r"heat syncope|熱昏厥"), ("T672", r"heat cramps?|中暑性?痙攣"), ("T7029", r"high[- ]altitude (?:sickness|illness)|acute mountain sickness|\bAMS\b(?= (?:after|at) )|高山症|高原反應"), ("T68", r"(?<!therapeutic )hypothermia|失溫"),
     ("T751", r"(?:near[- ])?drowning|溺水"), ("T754", r"electric(?:al)? (?:shock|injury)|electrocution|電擊傷|觸電"),
@@ -147,7 +147,7 @@ def every_code() -> set[str]:
     return found | {"S03.2XXA", "S03.2XXD"} | {_dotted(f"S050{n}", how) for n in "012" for how in "AD"} | {_dotted(f"S051{n}", how) for n in "012" for how in "AD"} | {_dotted(stem, "A") for stem, _said in _ATE} | {_dotted(f"S069X{n}", how) for n in "12349" for how in "AD"} | {"S09.90XA", "S09.90XD"}
 
 
-# ── 症狀就是診斷 ──────────────────────────────────────────────────────
+# ── 症狀就是診斷 ──
 #: 官方索引的說法之外，病歷常寫的
 _SYMPTOMS: tuple[tuple[str, str], ...] = (
     ("R10.31", r"(?:RLQ|right lower quadrant|右下腹)(?: abd(?:omen|ominal|\.)?)?\s*(?:pain|痛)"), ("R10.32", r"(?:LLQ|left lower quadrant|左下腹)(?: abd(?:omen|ominal|\.)?)?\s*(?:pain|痛)"),

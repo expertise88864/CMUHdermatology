@@ -24,7 +24,7 @@ _LUCK = (6, 4, 1)                                           # 小、中、大各
 _FRESH = 2.2                                                # 還沒釣過的常出現一點
 
 
-# ── 記得的事（`life["play"]["fish"]`） ────────────────────────────────
+# ── 記得的事（`life["play"]["fish"]`） ──
 
 def fresh() -> dict[str, Any]:
     """caught：每一種釣過幾次、最大幾微米。"""
@@ -55,7 +55,7 @@ def keep(log: dict[str, Any], fish: book.Fish, long: int) -> tuple[bool, bool]:
     return first, bigger
 
 
-# ── 水裡的影子 ────────────────────────────────────────────────────────
+# ── 水裡的影子 ──
 
 @dataclass
 class Shadow:
@@ -88,7 +88,7 @@ def swim(one: Shadow, dt: float, rng: random.Random) -> None:
         one.way, one.turn = -one.way if rng.random() < .4 else one.way, rng.uniform(3, 7)
 
 
-# ── 等牠咬 ────────────────────────────────────────────────────────────
+# ── 等牠咬 ──
 
 @dataclass
 class Line:
@@ -144,7 +144,7 @@ class Line:
         return self.biting > 0 or self.bite_at > 0 and self.t >= self.bite_at - EARLY - .05 * bond
 
 
-# ── 大的：按住拉、掙扎時放手 ──────────────────────────────────────────
+# ── 大的：按住拉、掙扎時放手 ──
 
 @dataclass
 class Reel:

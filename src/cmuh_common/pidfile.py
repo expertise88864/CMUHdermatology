@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """程式自報 PID（settings/<name>.pid），給 watchdog 的半死救援用。
 
-★[2026-08-04 實機] watchdog 的「找 PID → 強制 kill」在 Windows 11 上完全失效★
+[2026-08-04 實機] watchdog 的「找 PID → 強制 kill」在 Windows 11 上完全失效
 實機 log 連續兩小時每 60 秒印同一組警告、什麼都沒做：
 
     [watchdog] 打卡: mutex 持有但 log 6758s 沒更新 (>300s) — process 半死，嘗試找 PID 強制 kill
@@ -21,8 +21,8 @@
 三者都是「間接推測身分」的必然脆弱點。PID 檔是直接事實：**行程自己說我是誰、PID 多少**，
 不需要列舉、不需要 cmdline、不受提權與啟動方式影響。
 
-──────────────────────────────────────────────────────────────────────────────
-★[2026-08-04 外審 P1-07] 只比對「是不是 python 行程」擋不住 PID 重用★
+──
+只比對「是不是 python 行程」擋不住 PID 重用
 
 前一版的 docstring 三處都宣稱「PID 會被作業系統重用，不驗就可能誤殺別人」，而實際
 驗證只有 `proc.name() in ("python.exe", "pythonw.exe", ...)`。那只能濾掉**非 Python**
@@ -44,14 +44,14 @@
 所以 PID 檔改存 JSON，驗證改成：
 
     必要（任一不符就不採用）：schema、app_id、pid 仍活著、
-                             ★create_time 相符★、name 是 python 系
+                             create_time 相符、name 是 python 系
     加強（讀得到才比，讀不到不否決）：executable 路徑
 
 `exe()` 只做加強是刻意的：實測它會失敗（本機 1 次），若當成必要條件，就會在讀不到
 的機器上退回那條壞掉的 cmdline 路徑 —— 把這個功能修回它原本要解決的問題。
 身分已經由 pid + create_time 決定，exe 是縱深防禦。
 
-★沒有加 nonce★：外審建議存 run_nonce。但 nonce 寫在檔案裡**無從與活著的行程對照**
+沒有加 nonce：外審建議存 run_nonce。但 nonce 寫在檔案裡**無從與活著的行程對照**
 （讀不到別人的行程記憶體），它不會增加任何鑑別力。與其多一個看起來嚴謹、實際上是
 裝飾的欄位，不如三個真的驗得到的檢查 —— 宣稱要對得上實作。
 
@@ -74,7 +74,7 @@ _PY_NAMES = ("python.exe", "pythonw.exe", "python", "pythonw")
 _SCHEMA = 1
 # 建立時間的比對容差。
 #
-# ★[2026-08-08 外審] 0.05 秒太寬★
+# 0.05 秒太寬
 #   原本的理由是「真的被重用時兩者相差好幾秒」—— 但那個前提在 Windows 上
 #   不成立:PID 是可以在幾十毫秒內被回收再配出去的。而本專案好幾支程式都是
 #   同一個 `pythonw.exe`,所以名稱檢查與 executable 檢查都會一起通過 ——
@@ -85,7 +85,7 @@ _SCHEMA = 1
 #   建立時間),JSON 的 float round-trip 在 Python 也是精確的。所以容差只需要
 #   擋掉浮點表示的最後一位,不需要 50 毫秒。
 #
-#   ★收緊的代價是什麼★ 萬一真的判成「不是同一個行程」,結果是【不去 kill】
+#   收緊的代價是什麼 萬一真的判成「不是同一個行程」,結果是【不去 kill】
 #   —— 那條路本來就有處理(視為 stale)。誤放過遠比誤殺安全。
 _CREATE_TIME_TOLERANCE_SEC = 1e-6
 
@@ -93,7 +93,7 @@ _CREATE_TIME_TOLERANCE_SEC = 1e-6
 def _finite_float(v):
     """→ float，或 None（不是數字／是 bool／不是有限數）。
 
-    ★NaN 會讓「不符就拒絕」的比較永遠不成立★：`abs(x - nan) > tol` 是 False，
+    NaN 會讓「不符就拒絕」的比較永遠不成立：`abs(x - nan) > tol` 是 False，
     於是建立時間再怎麼不符都攔不下來 —— 整個防重用驗證被一個 token 繞過。
     而 `json.loads` 預設【接受】非標準的 NaN / Infinity。`bool` 也擋掉：它是
     `int` 的子類，`isinstance(True, (int, float))` 會放行。
@@ -200,7 +200,7 @@ def read_raw_pid(name: str):
     """只讀 PID 數字，不做任何驗證 → int 或 None（壞檔/不存在）。
 
     新舊格式都讀得出來（`clear_pid_file` 靠它認出「這個檔是不是我的」）。
-    ★這個函式的結果不可以直接拿去 kill★——驗證請走 `read_verified_pid`。
+    這個函式的結果不可以直接拿去 kill——驗證請走 `read_verified_pid`。
     """
     rec = _load_record(name)
     if rec is not None:
@@ -217,7 +217,7 @@ def read_raw_pid(name: str):
 def pid_looks_like_python(pid: int) -> bool:
     """PID 仍活著、且是 python 系行程。
 
-    ★這一項【不足以】建立身分★——本機六支 CMUH 程式全是 pythonw.exe，PID 被其中
+    這一項【不足以】建立身分——本機六支 CMUH 程式全是 pythonw.exe，PID 被其中
     另一支重用時這裡照樣通過。真正的判準是 `_identity_matches` 的建立時間比對。
     保留它是因為它便宜、而且能擋掉「PID 被完全無關的程式拿走」這種最明顯的情況。
     """
@@ -230,7 +230,7 @@ def pid_looks_like_python(pid: int) -> bool:
 
 
 def _identity_matches(pid: int, rec: dict) -> bool:
-    """★防 PID 重用的核心★ 建立時間相符才是同一個行程。
+    """防 PID 重用的核心 建立時間相符才是同一個行程。
 
     被重用的 PID 必然屬於「後來才建立」的行程，建立時間不可能與當初記下的相同。
     """
@@ -241,7 +241,7 @@ def _identity_matches(pid: int, rec: dict) -> bool:
         return False
     want = _finite_float(rec.get("create_time"))
     if want is None:
-        # ★NaN 會讓比較【永遠成立】★（2026-08-04 外審第 2 輪 P1-04，實測）
+        # NaN 會讓比較【永遠成立】（2026-08-04 外審第 2 輪 P1-04，實測）
         #   `json.loads` 預設接受非標準的 NaN／Infinity token，而
         #   `abs(got - nan) > tol` 是 False —— 建立時間不符完全攔不下來，
         #   等於整個防重用驗證被一個字繞過。`True` 也是 int 的子類，一併擋掉。
@@ -277,7 +277,7 @@ def _identity_matches(pid: int, rec: dict) -> bool:
 def _open_process_pin(pid: int):
     """開一個 handle 把 PID 釘住(Windows 不會把它配給別人)。拿不到回 None。
 
-    ★抽出來給兩種釘住共用★:PID 檔那條(`pinned_verified_pid`)與 cmdline
+    抽出來給兩種釘住共用:PID 檔那條(`pinned_verified_pid`)與 cmdline
     後備那條(`pinned_matching_pid`)。釘住的機制只有一份,兩邊差的只是
     「釘住之後拿什麼來驗身分」。
     """
@@ -294,19 +294,19 @@ def _open_process_pin(pid: int):
 
 @contextmanager
 def pinned_matching_pid(pid: int, verify):
-    """★沒有 PID 檔可用時的釘住★:先開 handle,再用 `verify(pid)` 驗身分。
+    """沒有 PID 檔可用時的釘住:先開 handle,再用 `verify(pid)` 驗身分。
 
-    ★[外審第五輪 R5-P3-01] 找得到 ≠ 有權殺★
+    [外審第五輪 R5-P3-01] 找得到 ≠ 有權殺
     watchdog 在 PID 檔不存在/舊格式/驗不過時,會退回「列舉 python 行程、比對
     cmdline」找 PID —— 而那條路以前是【拿到裸 PID 就 `taskkill /F /T`】。
     從列舉到動手之間,目標可能已經結束、PID 被作業系統配給另一支程式:
     我們就會連同它的子行程一起強殺。這正是 PID 檔那條路花了很多力氣解掉的
     check-then-act 競態,在後備路徑又重新出現一次。
 
-    ★不可以因此把後備整條關掉★(外審第 3 回已定案:PID 檔壞掉時完全不做
+    不可以因此把後備整條關掉(外審第 3 回已定案:PID 檔壞掉時完全不做
     recovery 會降低可用性)。所以把兩件事拆開:
-      * ★發現★仍然用 cmdline(能力不變);
-      * ★動手★必須在 handle 還握著的時候重新驗一次身分,驗不出來就不殺。
+      * 發現仍然用 cmdline(能力不變);
+      * 動手必須在 handle 還握著的時候重新驗一次身分,驗不出來就不殺。
     驗不過時 yield None —— 少殺一次的代價是這一輪不重啟(下一輪會再來);
     誤殺的代價是砍掉一支無關的臨床程式連同它的子行程。
     """
@@ -317,7 +317,7 @@ def pinned_matching_pid(pid: int, verify):
         yield None
         return
     try:
-        # ★handle 開好【之後】才驗★ —— 先驗再開的話,中間那一瞬間仍可能被換掉。
+        # handle 開好【之後】才驗 —— 先驗再開的話,中間那一瞬間仍可能被換掉。
         try:
             ok = bool(verify(pid))
         except Exception:
@@ -341,13 +341,13 @@ def pinned_matching_pid(pid: int, verify):
 def pinned_verified_pid(name: str):
     """驗過身分、而且在 `with` 區塊期間【PID 不會被回收給別人】的 PID。
 
-    ★[2026-08-08 外審] 光是「驗證時是對的」不夠★
+    光是「驗證時是對的」不夠
     `read_verified_pid()` 回的是一個裸 PID。從它回傳到下游真的執行
     `taskkill /F /T` 之間,那個行程可能已經結束、而 PID 被作業系統配給
     另一支程式 —— 於是我們強殺的是一支無關的自家程式(連同它的子行程)。
     收緊建立時間的容差只縮小了「驗證當下」的窗口,擋不住「驗證之後」。
 
-    ★做法:開一個 process handle 把 PID 釘住★
+    做法:開一個 process handle 把 PID 釘住
     Windows 只要還有人握著該行程的 handle,就不會把它的 PID 配給別人
     (行程結束後變成 zombie,PID 保留到最後一個 handle 關閉)。
     所以:先開 handle → 再驗建立時間 → 在 handle 還開著的時候動手。
@@ -375,7 +375,7 @@ def pinned_verified_pid(name: str):
                          "回收,本次不採用", pid)
             yield None
             return
-        # ★handle 開好【之後】再驗一次★ —— 這一次驗過,就代表「我們釘住的
+        # handle 開好【之後】再驗一次 —— 這一次驗過,就代表「我們釘住的
         #   這個 PID」與「記錄裡那個行程」是同一個,而且釘住期間不會變。
         if read_verified_pid(name) != pid:
             logging.warning("[pidfile] 取得 handle 後身分不符(%s)→ 不採用", pid)
@@ -394,8 +394,8 @@ def pinned_verified_pid(name: str):
 def read_verified_pid(name: str):
     """→ 可以安全 kill 的 PID，或 None。
 
-    None 的情形：沒有 PID 檔、內容壞掉、★舊格式（無從驗身分）★、schema 不認得、
-    app_id 不符、行程已不在、不是 python 系行程、或★建立時間不符（PID 被重用）★。
+    None 的情形：沒有 PID 檔、內容壞掉、舊格式（無從驗身分）、schema 不認得、
+    app_id 不符、行程已不在、不是 python 系行程、或建立時間不符（PID 被重用）。
     呼叫端據此決定退回原本的 cmdline 查詢路徑。
     """
     rec = _load_record(name)

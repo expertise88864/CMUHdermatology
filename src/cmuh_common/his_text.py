@@ -4,7 +4,7 @@
 `_wm_gettext_timeout_ex` 會分辨「欄位是空的」和「這次沒讀到」；會影響寫入的判斷
 要用這一支，沒讀到就停下來，不能當成空欄位。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _wm_settext_timeout(hwnd: int, text: str, timeout_ms: int = 2500) -> int:
 def _wm_gettext_timeout_ex(hwnd: int, timeout_ms: int = 2500):
     """同 _wm_gettext_timeout,但額外回傳「這次讀取有沒有成功」。回 (text, ok)。
 
-    [2026-07-26 審查] 舊介面對【逾時/視窗凍住】與【欄位真的是空的】都回 ""——
+    舊介面對【逾時/視窗凍住】與【欄位真的是空的】都回 ""——
     呼叫端無法區分,於是「讀不到」被當成「欄位是空的」而放行寫入(見 _set_療程_only
     的原值合理性檢查)。ok=False 代表「不知道欄位裡是什麼」,呼叫端該保守中止。
     """

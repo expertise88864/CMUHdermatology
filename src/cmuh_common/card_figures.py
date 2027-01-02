@@ -63,7 +63,7 @@ def court(rank: int, suit: int, w: int, h: int, colour: str) -> Any:
     return out
 
 
-# ── 換色接龍 ──────────────────────────────────────────────────────────
+# ── 換色接龍 ──
 
 def sign(face: str, size: int, ink: str, quad: tuple[str, ...]) -> Any:
     """牌的數字或符號，size 高的方圖。"""

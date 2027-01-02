@@ -35,21 +35,6 @@ class Puzzle(NamedTuple):
     reply: tuple[int, int] | None                         # 黑方最頑強的第一個應法；一步殺沒有
 
 
-def pack(board: Sequence[int]) -> str:
-    """盤面寫成一行：由上到下、由左到右，數字是連續幾個空格。"""
-    rows = []
-    for y in range(xq.H):
-        row, gap = "", 0
-        for p in board[y * xq.W:(y + 1) * xq.W]:
-            if p:
-                row += (str(gap) if gap else "") + (_LETTERS[p].upper() if p > 0 else _LETTERS[-p])
-                gap = 0
-            else:
-                gap += 1
-        rows.append(row + (str(gap) if gap else ""))
-    return "/".join(rows)
-
-
 def unpack(text: str) -> tuple[int, ...]:
     out: list[int] = []
     for letter in text.replace("/", ""):

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """向院方的醫師掛號頁（reg52）預約一節門診。
 
-使用者定案（2026-12-23）：點醫師的一節門診，輸入身分證或病歷號和生日，核對後由程式送出。
+使用者定案：點醫師的一節門診，輸入身分證或病歷號和生日，核對後由程式送出。
 病人資料只放在送往院方的加密連線裡：不存檔、不寫紀錄、例外訊息也不帶出去。
 送出最多一次；沒收到回覆時不知道有沒有掛到，絕不自動重送。
 """
@@ -74,7 +74,7 @@ def page_address(doc_no: str) -> str:
     return f"{PAGE}?{urlencode({'DocNo': doc_no})}"
 
 
-# ── 檢查輸入 ─────────────────────────────────────────────────────────
+# ── 檢查輸入 ──
 _LETTERS = {letter: n for n, letter in enumerate("ABCDEFGHJKLMNPQRSTUVXYWZIO", 10)}
 
 
@@ -120,7 +120,7 @@ def clean_birth_date(year: str, month: str, day: str, today: date) -> tuple[str,
     return str(found.year - 1911), f"{found.month:02d}", f"{found.day:02d}"
 
 
-# ── 取消的期限 ───────────────────────────────────────────────────────
+# ── 取消的期限 ──
 # 院方「如何掛號」頁（2026-12-24 查）：開診前才能取消；預約未到三次只能現場掛號。
 _STARTS = {"上午": time(8, 30), "下午": time(13, 30), "晚上": time(18, 30)}
 CANCEL_RULE = "開診前才能取消：上午 8:30、下午 1:30、晚上 6:30。\n沒取消也沒去滿三次，之後只能現場掛號。"
@@ -138,7 +138,7 @@ def cancel_note(day: date, session: str, now: datetime) -> str:
     return f"{which}，最晚要在 {day.month}/{day.day} {start:%H:%M} 以前取消。"
 
 
-# ── 院方網頁 ─────────────────────────────────────────────────────────
+# ── 院方網頁 ──
 def _place_of(tag: str) -> str:
     found = re.search(r"""\blocation\s*=\s*["']?([^\s"'>]+)""", tag, re.IGNORECASE)
     return found[1] if found else ""

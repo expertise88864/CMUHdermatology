@@ -4,7 +4,7 @@
 """
 from __future__ import annotations
 
-# ── 猜拳的牌：剪刀、石頭、布（順序是後一個贏前一個） ──────────────────
+# ── 猜拳的牌：剪刀、石頭、布（順序是後一個贏前一個） ──
 
 _SCISSORS = (".........", ".XN...NX.", ".XN...NX.", "..XN.NX..", "...XNX...", "....k....", "...R.R...", ".RR...RR.", "R..R.R..R", ".RR...RR.", ".........")
 _STONE = (".........", ".........", "...ooo...", "..oyTTo..", "..oTTTo..", ".oTTTTBo.", ".oTTTBBo.", ".oTBBBno.", "..ooooo..", ".........", ".........")
@@ -22,11 +22,11 @@ BACK = _card(_BACK)
 EDGE = ("ooo", *(("oWo",) * 11), "ooo")                     # 翻面翻到一半，只看到側邊
 PIP = (".oo.", "oYyo", "oYYo", ".oo.")                      # 贏一次放一顆
 
-# ── 三個杯子 ──────────────────────────────────────────────────────────
+# ── 三個杯子 ──
 
 CUP = ("...ooooooo...", "...oUMUUUo...", "..oUUMUUUUo..", "..oUUMUUUUo..", "..oWWWWWWWo..", ".oUUMUUUUUUo.", ".oUUMUUUUUUo.", ".oUUMUUUUUUo.", "oWWWWWWWWWWWo", "oUUUUUUUUUUUo", "ooooooooooooo")
 
-# ── 頭頂疊疊樂：寬寬扁扁，才疊得起來 ──────────────────────────────────
+# ── 頭頂疊疊樂：寬寬扁扁，才疊得起來 ──
 
 PILE: tuple[tuple[str, ...], ...] = (
     ("ooooooooooooo", "oRRRRRRRRRRRo", "oWWWWWWWWWWDo", "oRRRRRRRRRRRo", "ooooooooooooo"),                   # 書
@@ -40,7 +40,7 @@ PILE: tuple[tuple[str, ...], ...] = (
 BALLOONS = tuple(tuple(row.replace("R", light).replace("D", dark) for row in (
     ".ooooo.", "oRWRRRo", "oRWRRRo", "oRRRRRo", "oRRRRRo", ".oRRRo.", "..oDo..", "...o...", "...o...", "...o...")) for light, dark in (("R", "D"), ("Y", "Q"), ("G", "g"), ("U", "V")))
 
-# ── 拔河、餅乾屑、相機 ────────────────────────────────────────────────
+# ── 拔河、餅乾屑、相機 ──
 
 TOGGLE = (".ooo.", "oBBno", "oBBno", "oBBno", "oRRDo", "oRRDo", "oBBno", "oBBno", "oBBno", ".ooo.")
 RIBBON = (".ooo.", "oRRDo", "oRRDo", "oRoDo", "oo.oo")

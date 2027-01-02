@@ -5,7 +5,7 @@ from __future__ import annotations
 class UvbAction:
     """F2/F3 對應的 UVB 處理動作 (字串 enum)。
 
-    [v20.5 2026-05-26] 為了「確保資訊正確」，每種 uncertain case 都拿到一個
+     為了「確保資訊正確」，每種 uncertain case 都拿到一個
     明確的 action，caller (main.py) 依此決定要警告終止或繼續。
     現在只有 UPDATED 才會繼續走 51019，其他全部都要 stop+prompt。
     """

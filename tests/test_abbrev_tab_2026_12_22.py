@@ -400,13 +400,6 @@ def test_the_monitor_reacts_to_changes_only_and_keeps_running(ready, monkeypatch
     assert len(ready.root.later) == 3
 
 
-def test_uninstall(ready):
-    ready._uninstall_abbrev_listeners()
-    assert ready.abbrev_engine.uninstalled == 1
-    del ready.abbrev_engine
-    ready._uninstall_abbrev_listeners()
-
-
 def test_the_main_program_uses_this_page_and_the_same_keyboard_holder():
     import main
     assert issubclass(main.AutomationApp, AbbrevTabMixin)

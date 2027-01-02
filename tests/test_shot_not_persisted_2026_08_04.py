@@ -26,24 +26,6 @@ def _tiny_image():
     return Image.new("RGB", (4, 4), (255, 255, 255))
 
 
-def test_materialize_writes_the_file(monkeypatch, tmp_path):
-    monkeypatch.setattr(cq, "SHOTS_DIR", tmp_path / "shots")
-    monkeypatch.setattr(cq, "_prune_old_shots", lambda: None)
-
-    path = cq._materialize_shot(_tiny_image())
-
-    assert os.path.exists(path), "要寄信了卻沒把截圖落地"
-    assert str(path).endswith(".png")
-
-
-def test_a_path_passes_through_unchanged(monkeypatch, tmp_path):
-    """相容:已經是路徑就不要再存一次(否則同一張會存兩份)。"""
-    monkeypatch.setattr(cq, "SHOTS_DIR", tmp_path / "shots")
-    p = tmp_path / "already.png"
-    assert cq._materialize_shot(p) is p
-    assert not (tmp_path / "shots").exists(), "不該為了一個現成路徑建目錄"
-
-
 def test_capturing_alone_writes_nothing(monkeypatch, tmp_path):
     """★核心★ 只是擷取、還沒決定要不要寄 → 磁碟上不可以多出東西。"""
     monkeypatch.setattr(cq, "SHOTS_DIR", tmp_path / "shots")

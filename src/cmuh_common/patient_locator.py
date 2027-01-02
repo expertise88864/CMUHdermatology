@@ -11,11 +11,11 @@
 
     1151230 晚上 101診 105號 –測試甲[20000011]男 38歲0月 (0771220) #C0900012
 
-病歷號在【方括號】,生日在【圓括號】。舊格式(2026-07-28)兩者都是圓括號,仍然支援:
+病歷號在【方括號】,生日在【圓括號】。舊格式兩者都是圓括號,仍然支援:
 
     1150101 早上 103診 113號 -測試甲(20000011)女 40歲0月 (0750101) #C0900012
 
-【★白名單擷取,絕不保留識別本人的欄位★】
+【白名單擷取,絕不保留識別本人的欄位】
 只取:民國日期、時段、**診間**、**診號**、**病歷號**、就診序號。
 **姓名、生日、性別、年齡一律不取、不回傳、不落檔。** 這是「拿得到」與「該不該留」
 的差別 —— 橫幅原文絕不可整條寫進任何檔案或信件(`parse_banner` 只回白名單 dict,
@@ -35,7 +35,7 @@ import threading
 from datetime import datetime, timedelta
 
 INDEX_FILENAME = "patient_locator_index.jsonl"
-# ★[2026-07-30 外審] append 與 prune 必須互斥★
+# append 與 prune 必須互斥
 #   兩者都是 read-modify-replace,而且原本都用 `{path}.tmp-{os.getpid()}` ——
 #   同一個行程 ⇒ 同一個檔名。背景清掃讀完舊內容之後,若剛好有一筆回讀不符寫進來,
 #   清掃再把它的舊快照 replace 回去,那筆【新病人就此消失】——正是這個功能存在的
@@ -45,7 +45,7 @@ _INDEX_LOCK = threading.Lock()
 INDEX_RETAIN_DAYS = 30
 # 橫幅通常在視窗上方,不必掃到底;掃太多控件會拖慢熱鍵緒。
 MAX_CONTROLS_TO_SCAN = 400
-# ★[2026-08-02 補審 P1] 這段跑在【熱鍵緒】上,而且只在 mismatch 時觸發 ——
+# 這段跑在【熱鍵緒】上,而且只在 mismatch 時觸發 ——
 #   mismatch 的典型成因正是「HIS 沒有回應」。若每個控件都用預設 2.5 秒逾時,
 #   400 × 2.5s ≈ 1,000 秒,期間所有熱鍵全被鎖住(F12 也不會被檢查)。
 #   故:單控件逾時壓到很短,並加一道整體 deadline。抓不到就誠實回報抓不到。
@@ -53,7 +53,7 @@ SCAN_PER_CONTROL_TIMEOUT_MS = 120
 SCAN_TOTAL_BUDGET_SEC = 2.0
 MAX_TEXT_LEN = 400          # 超過這個長度的控件不可能是橫幅(多半是病歷 memo)
 
-# 民國 7 碼日期(1150101)。★[2026-08-02 補審 P1] 必須錨在【開頭】並驗證是合法日期★
+# 民國 7 碼日期(1150101)。必須錨在【開頭】並驗證是合法日期
 #   原本用「橫幅中任何一個獨立七位數」——而實機橫幅本來就含七位的【生日】
 #   (0750101)。只要院方把開頭日期改成西元八碼/斜線格式、或那一格暫時是空的,
 #   生日就會滿足 banner 識別條件並被輸出成 date_roc,進而進入告警信與索引檔,
@@ -78,7 +78,7 @@ _ROOM_RE = re.compile(r"(\d{1,4})\s*診")
 _SEQ_RE = re.compile(r"(\d{1,4})\s*號")
 # 病歷號 = 「N號」之後、姓名後面【緊接】的那一組括號數字,而且括號後面就是性別。
 # 新版是 [20000011],舊版是 (20000011)。姓名只跨過、不捕捉。
-# ★[2026-12-30] 生日絕不可以被當成病歷號★ 原本只認圓括號,院方把病歷號改成方括號後,
+# 生日絕不可以被當成病歷號 原本只認圓括號,院方把病歷號改成方括號後,
 #   比對就跨過「[病歷號]男 38歲0月」,把後面圓括號裡的生日當成病歷號送進告警信與索引。
 #   現在有兩道條件,任一不符就不回傳病歷號(寧可缺,不可錯):
 #     1. 姓名段不可含數字或任何括號 → 跨不過另一組括號,也跨不過「38歲0月」。
@@ -110,7 +110,7 @@ def looks_like_banner(text: str) -> bool:
 def parse_banner(text: str):
     """橫幅文字 → 白名單定位 dict;不像橫幅則回 None。
 
-    ★只回白名單欄位★ 呼叫端拿不到原文,所以姓名/生日不可能被誤傳下去。
+    只回白名單欄位 呼叫端拿不到原文,所以姓名/生日不可能被誤傳下去。
     """
     if not looks_like_banner(text):
         return None
@@ -156,9 +156,9 @@ def format_for_alert(loc) -> str:
 
 
 def format_for_log(loc) -> str:
-    """給【一般 log】用的定位字串 —— ★不含病歷號★。
+    """給【一般 log】用的定位字串 —— 不含病歷號。
 
-    [2026-08-02 補審 P2] `automation_ui.log` 是容量輪替、沒有保存期限,而且常被
+    `automation_ui.log` 是容量輪替、沒有保存期限,而且常被
     整包交給開發者除錯。病歷號只留在有明確 30 天期限的定位索引與告警信裡;
     一般 log 有「診間/診號」就足以對應到索引裡那一筆。
     """
@@ -169,7 +169,7 @@ def format_for_log(loc) -> str:
     return "/".join(parts) if parts else "(無診間診號)"
 
 
-# ─── 獨立定位索引檔 ────────────────────────────────────────────────────────
+# ── 獨立定位索引檔 ──
 # [使用者定案 2026-07-28] 除了寄信,另寫一份獨立索引。理由:告警信「同一功能同一天
 # 只寄一次」,同一天第二個出問題的病人根本不會有信;SMTP 掛掉時也整個遺失。
 # 索引與 hash-chain 稽核帳本【分開】—— 帳本「不存病人明文識別」的既有定案不動。
@@ -182,7 +182,7 @@ def _atomic_write_rows(path: str, rows: list) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
-            # ★原子 ≠ durable★(外審第二輪 R2-P2-06):`os.replace` 保證的是
+            # 原子 ≠ durable(外審第二輪 R2-P2-06):`os.replace` 保證的是
             #   「檔名切換不會被看到中間狀態」,不是「內容已經在磁碟上」。
             #   這份索引正是【同一天第二位 mismatch 因信件去重而不會再寄信】時,
             #   唯一查得出「是哪一位病人」的線索 —— 斷電後那筆 forensic 紀錄
@@ -207,12 +207,12 @@ _MAX_FUTURE_SKEW = timedelta(days=1)
 
 @dataclass(frozen=True)
 class IndexRead:
-    """讀索引的結果。★壞列要有數字，不能安靜消失★
+    """讀索引的結果。壞列要有數字，不能安靜消失
 
-    [2026-08-02 外審 P1-06] 原本 `_read_rows` 對壞列直接 `continue` —— 它們
+    原本 `_read_rows` 對壞列直接 `continue` —— 它們
     既不會被計入、也永遠不會被寫回時剔除。若整份檔案都是壞列，`rows` 是空的，
-    `prune_index` 就回「沒有過期的列」而完全不重寫檔案：★那些壞列裡的病歷號
-    會永久留在磁碟上★，而保留期報告說一切正常。
+    `prune_index` 就回「沒有過期的列」而完全不重寫檔案：那些壞列裡的病歷號
+    會永久留在磁碟上，而保留期報告說一切正常。
     """
     rows: list
     invalid: int = 0
@@ -224,16 +224,16 @@ def _read_rows(path: str) -> IndexRead:
     invalid = 0
     if not os.path.exists(path):
         return IndexRead(rows)
-    # ★[2026-08-02 外審第 2 輪 P1] 一定要【逐列】解碼★
+    # 一定要【逐列】解碼
     #   原本用 text mode 一次 readlines()：只要檔案裡有【任何一列】含非 UTF-8
     #   位元組，就會在分類之前丟 UnicodeDecodeError。那不是 OSError，所以會
     #   一路穿到 prune_index 的外層而永遠回 PRUNE_FAILED —— 那一列裡的病歷號
-    #   於是永久留在磁碟上。★這正是本批要消滅的那個形狀，只是換成位元組層級。★
+    #   於是永久留在磁碟上。這正是本批要消滅的那個形狀，只是換成位元組層級。
     try:
         with open(path, "rb") as f:
             raw_lines = f.read().split(b"\n")
     except OSError:
-        # ★讀不到 ≠ 沒有資料★ 呼叫端必須知道，否則會拿空的去覆蓋整份索引。
+        # 讀不到 ≠ 沒有資料 呼叫端必須知道，否則會拿空的去覆蓋整份索引。
         return IndexRead([], 0, True)
     for raw in raw_lines:
         raw = raw.strip()
@@ -259,7 +259,7 @@ def _read_rows(path: str) -> IndexRead:
 def _classify_ts(raw, today: datetime, retain_days: int) -> str:
     """→ "keep" / "expired" / "corrupt"。
 
-    ★[2026-08-02 外審 P1-06] 原本是 ISO 字串直接比大小★ 那對格式正確的值沒問題，
+    原本是 ISO 字串直接比大小 那對格式正確的值沒問題，
     但對壞值是災難：`"zzz" >= cutoff` 恆為真 —— 一筆 ts 是垃圾的紀錄會【永遠】
     通過保留期。同理，一個遠在未來的時間戳（打錯、時鐘跑掉、被竄改）也永遠不過期。
     改成真的 parse，解析不出來或明顯在未來的一律當壞資料處理。
@@ -296,19 +296,19 @@ def _prune(rows: list, today: datetime, retain_days: int) -> tuple:
 
 PRUNE_OK = "ok"                    # 真的刪掉了幾列
 PRUNE_NOTHING_TO_DO = "nothing"    # 檔案不存在／沒有過期列
-PRUNE_FAILED = "failed"            # 讀不到、寫不回去 —— ★保留期沒有執行★
+PRUNE_FAILED = "failed"            # 讀不到、寫不回去 —— 保留期沒有執行
 
 
 @dataclass(frozen=True)
 class PruneResult:
-    """★[2026-08-02 外部 code review P2-04] 不要用一個 int★
+    """[2026-08-02 外部 code review P2-04] 不要用一個 int
 
     原本回傳「刪掉幾列」，而失敗時回 `0` —— 跟「沒有過期的列」長得一模一樣。
     這是一道**保留期控制**：它默默失敗的意思是病人的病歷號留在磁碟上超過宣告的
     30 天，而唯一的呼叫端（RetentionSweeper）看到 0 只會當成「今天沒事」。
     宣告了保留期卻不知道它有沒有執行，等於沒有保留期。
 
-    ★`reason` 不含任何病人資料★ 這個字串會進 log 與清掃摘要。
+    `reason` 不含任何病人資料 這個字串會進 log 與清掃摘要。
     """
     status: str
     removed: int = 0
@@ -341,13 +341,13 @@ class PruneResult:
 
 def prune_index(path: str, *, now: datetime | None = None,
                 retain_days: int = INDEX_RETAIN_DAYS) -> PruneResult:
-    """★[2026-07-30 外審 P1-03] 不依賴「下一次 mismatch」的獨立修剪★
+    """不依賴「下一次 mismatch」的獨立修剪
 
     原本修剪只寫在 `append_index()` 裡:宣告 `INDEX_RETAIN_DAYS = 30`,但只要這
     30 天內沒有再發生回讀不符,某個病人的病歷號就會一直留著(實務上可以留一整年)。
     宣告了保留期卻不主動執行,等於沒有保留期。由 RetentionSweeper 定期呼叫本函式。
 
-    ★持 _INDEX_LOCK★:與 append_index 互斥 —— 背景清掃讀完舊內容之後,若剛好有
+    持 _INDEX_LOCK:與 append_index 互斥 —— 背景清掃讀完舊內容之後,若剛好有
     一筆回讀不符寫進來,清掃再把舊快照 replace 回去,那筆新病人就此消失(外審抓到)。
 
     → `PruneResult`。絕不拋（呼叫端靠 `.ok` 分辨失敗，不是靠回傳 0）。
@@ -360,7 +360,7 @@ def prune_index(path: str, *, now: datetime | None = None,
                 return PruneResult(PRUNE_FAILED, reason="OSError")
             kept, expired, corrupt = _prune(read.rows,
                                             now or datetime.now(), retain_days)
-            # ★重寫的條件不只是「有東西過期」★
+            # 重寫的條件不只是「有東西過期」
             #   壞列（json 解不開）與時間戳異常的列都必須被清掉，否則裡面的
             #   病歷號會永久留在磁碟上 —— 而且原本連「整份都是壞列」都因為
             #   `if not rows: return` 而完全不重寫。
@@ -376,10 +376,10 @@ def prune_index(path: str, *, now: datetime | None = None,
                                corrupt_removed=corrupt,
                                invalid_removed=read.invalid)
     except Exception as e:
-        # ★不要降級成 debug★ 這是保留期控制失敗，不是無關痛癢的小事。
+        # 不要降級成 debug 這是保留期控制失敗，不是無關痛癢的小事。
         logging.error("[locator] 修剪定位索引失敗 —— ★保留期本輪沒有執行★",
                       exc_info=True)
-        # ★只放例外類別名，不放訊息★ 訊息可能含檔案路徑；路徑含使用者名稱。
+        # 只放例外類別名，不放訊息 訊息可能含檔案路徑；路徑含使用者名稱。
         return PruneResult(PRUNE_FAILED, reason=type(e).__name__)
 
 
@@ -389,7 +389,7 @@ def append_index(path: str, *, ts: str, action: str, detail: str, locator,
     """把一筆回讀不符的定位資訊寫進索引檔(順便修剪過期列)。絕不拋。
 
     回傳是否成功寫入。**在告警信的去重之前呼叫** —— 去重擋掉的是信,不是紀錄。
-    ★持 _INDEX_LOCK★:與 prune_index 互斥(見那裡的說明)。
+    持 _INDEX_LOCK:與 prune_index 互斥(見那裡的說明)。
     """
     try:
         row = {"ts": ts, "action": str(action), "detail": str(detail)}
@@ -400,7 +400,7 @@ def append_index(path: str, *, ts: str, action: str, detail: str, locator,
         with _INDEX_LOCK:
             read = _read_rows(path)
             if read.read_failed:
-                # ★讀不到就不要寫回去★ 否則這一筆會把整份索引取代掉。
+                # 讀不到就不要寫回去 否則這一筆會把整份索引取代掉。
                 logging.error("[locator] 讀不到定位索引 → 本筆不寫入,"
                               "避免把既有索引覆蓋成只剩這一筆")
                 return False
@@ -409,12 +409,12 @@ def append_index(path: str, *, ts: str, action: str, detail: str, locator,
             rows.append(row)
             _atomic_write_rows(path, rows)
             if _corrupt or read.invalid:
-                # ★[2026-08-02 外審第 2 輪 P2] append 也會順手清掉壞列★
+                # append 也會順手清掉壞列
                 #   不講出來的話：清掃之前先發生一次 mismatch，壞列就被安靜地
                 #   清掉，下一次清掃看到的是乾淨檔案 —— 損毀事件永久不可觀測，
                 #   而「直接刪除但記錄數量」正是不做 quarantine 的前提。
                 #
-                #   ★[外審第 3 輪 P2] 這一行必須排在 `_atomic_write_rows` 【之後】★
+                #   這一行必須排在 `_atomic_write_rows` 【之後】
                 #   我原本寫在前面：磁碟滿／權限／os.replace 失敗時，原檔完好無損，
                 #   而 log 已經宣告「已清掉」—— 對一個 PHI 保留控制而言，那是
                 #   假的成功訊號。`prune_index` 本來就是寫入成功才記，這裡對齊它。

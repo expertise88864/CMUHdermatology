@@ -1,21 +1,13 @@
 # -*- coding: utf-8 -*-
-"""排班引擎 ↔ 檔案 ↔ UI 的黏合層（設計文件 §4 / 施工指南 §3）。
+"""排班引擎 ↔ 檔案 ↔ UI 的黏合層。UI（scheduler.py）絕不直接呼叫 solver / storage 細節，一律經本層。
 
-定位：UI（scheduler.py）**絕不**直接呼叫 solver / storage 細節，一律經本層。
-本層負責：
-    - 讀 config/ledger/holiday_duty/week_colors/month 檔 → 組 SolveContext
-    - 求解（不落地，讓 UI 先預覽）與套用（落地：月檔 duty→last_weekend→
-      report→settle_month→save_ledger→save_month）
-    - 手動改格 / 鎖定 / 請假 / 指定（每次立即存檔 + 審計）
-    - quick_validate：以目前月檔內容跑 precheck + 週末成對完整性檢查（不求解）
+- 讀 config/ledger/holiday_duty/week_colors/month 檔 → 組 SolveContext
+- 求解（不落地，先預覽）與套用（月檔 duty→last_weekend→report→settle_month→save_ledger→save_month）
+- 手動改格 / 鎖定 / 請假 / 指定（每次立即存檔 + 審計）
+- quick_validate：以目前月檔內容跑 precheck + 週末成對完整性檢查（不求解）
 
-日期鍵轉換全在本層做（月檔 leaves/must_duty/duty 存 ISO 字串）；UI 一律傳
-`datetime.date`、不碰字串（施工指南 §3.2 / API 地圖 §3）。
-
-與施工指南 §3 的差異（實作時精簡）：
-    - `accept_solution(scope, ym, result)` 與 `render_report(scope, ym, result)`
-      **不要求呼叫端傳 ctx**——內部由 build_context 重建（storage 未變 →
-      等價 ctx），避免 UI 夾帶過期/不符的 ctx。`run_solve` 仍回 SolveResult。
+日期鍵轉換全在本層做（月檔存 ISO 字串）；UI 一律傳 `datetime.date`。
+`accept_solution` 與 `render_report` 不要求傳 ctx，內部重建，避免 UI 夾帶過期的 ctx。
 """
 from __future__ import annotations
 
@@ -33,7 +25,6 @@ from typing import NamedTuple
 
 from cmuh_common.roster.calendar_colors import week_colors_for_year
 from cmuh_common.roster.clinic_grid import month_grid, grid_doctors
-from cmuh_common.roster.day_explanation import DayCourseExplanation
 from cmuh_common.roster.ledger import (
     can_rollback, rollback_month, settle_month, sync_members,
 )
@@ -92,11 +83,11 @@ from cmuh_common.roster.storage import (
     prev_ym,
 )
 
-#: ★權威路徑的輸入宣告★(外審 2026-08-22 P1-01/P1-02;見 storage.StrictSources)
+#: 權威路徑的輸入宣告(外審 2026-08-22 P1-01/P1-02;見 storage.StrictSources)
 #:   會【寫回去】的計算(求解/套用/結算/定案/切片重排/匯出)一律先把這些檔
 #:   在同一個臨界區內嚴格讀完 —— 寬鬆載入把「暫時讀不到」變成合法的空值,
 #:   而空值算得出一份看起來正常的班表/帳本/正式文件。
-#:   ★宣告不足不會靜默退回寬鬆讀取,而是當場拋★(未宣告的來源存取即錯誤),
+#:   宣告不足不會靜默退回寬鬆讀取,而是當場拋(未宣告的來源存取即錯誤),
 #:   所以這幾行是被測試釘住的事實,不是註解裡的宣稱。
 SRC_RVS = ("config.json", "holiday_duty.json", "week_colors.json",
            "ledger.json")
@@ -110,24 +101,18 @@ SRC_SETTLE = tuple(sorted(set(SRC_RVS) | set(SRC_BIOPSY)))
 SRC_EXPORT = tuple(sorted(set(SRC_RVS) | set(SRC_DAY)))
 
 class PendingGridShiftError(RuntimeError):
-    """切片格網的平移意圖★還沒收斂★ → 拒絕定案(外審第六輪 R6-P2-01)。
+    """切片格網的平移意圖還沒收斂 → 拒絕定案。
 
-    梯次起始日改過、切片格網卻還停在舊的那一週時,那些格子會落在梯次涵蓋
-    範圍外而被直接忽略 —— ★切片室整梯看起來沒開,而畫面上完全看不出來★。
-    開程式時會自動收斂(`reconcile_pending_grid_shifts`),但它是「不擋開啟」
-    的:讀不到檔、或格網被人手工編過而對不上新舊任何一邊時,意圖會留著,
-    而求解/接受/匯出/定案全都照跑。
-
-    ★只擋定案、面板照樣提醒★:與 `DayStructureError` 同一個作風(RS-27)。
-    定案是單向的(重算帳本 + 月檔唯讀),帶著一份「切片室整梯沒開」的班表
-    定案下去,只能靠解除定案才救得回來。
+    梯次起始日改過、格網卻停在舊的那一週時，那些格子會被忽略，切片室整梯看起來沒開而畫面看不出來。
+    開程式時的自動收斂不擋開啟，讀不到檔或格網被手工編過時意圖會留著。
+    只擋定案、面板照樣提醒：定案是單向的，帶著這種班表定案只能靠解除定案救回來。
     """
 
 
 class DayStructureError(RuntimeError):
-    """日排班有★結構性錯誤★ → 拒絕定案(使用者 2026-08-25 定案)。
+    """日排班有結構性錯誤 → 拒絕定案(使用者 2026-08-25 定案)。
 
-    ★只有定案會擋,手動編輯照樣存得下去★:編輯中的班表本來就會經過不完整的
+    只有定案會擋,手動編輯照樣存得下去:編輯中的班表本來就會經過不完整的
     中間狀態(先把人搬走再搬回來),擋在那裡只會逼使用者繞路。而定案是
     【單向】的 —— 它重算帳本並讓月檔唯讀,帶著「切片室 3 個人」定案下去,
     只能靠解除定案才救得回來。
@@ -174,7 +159,7 @@ REPORT_FRESH = "fresh"
 REPORT_STALE = "stale"
 REPORT_UNVERIFIABLE = "unverifiable"
 
-#: ★決策報告永遠要講的一句話★(外審 RS-19 R1-1):它描述的是【那一次自動
+#: 決策報告永遠要講的一句話:它描述的是【那一次自動
 #: 求解】,而其中的點數/目標/帳本數字反映的是求解當時的設定。改點數規則、
 #: 改國定假日、改名單、或別的月份結算過之後,這些數字就不再成立 —— 而值班格
 #: 的識別看不見那些改動(見 `report_content_digest`)。無條件講,才不會有
@@ -184,7 +169,7 @@ REPORT_HISTORICAL_NOTE = (
     "當時的設定(點數規則／國定假日／成員名單／帳本結轉)。"
     "最終班表與結算請以上方「最終班表」段為準。")
 
-#: 另外【查得出來】的兩種原因。★處置不同,不可以壓成同一句★:
+#: 另外【查得出來】的兩種原因。處置不同,不可以壓成同一句:
 #:  stale 是「已知班表被改過」,unverifiable 是「舊版程式沒留識別,查不出來」。
 REPORT_NOTE = {
     REPORT_STALE: (
@@ -199,7 +184,7 @@ REPORT_NOTE = {
 def _month_duty(month: dict, scope: str, y: int, m: int) -> dict:
     """月檔的該 scope 值班 -> {date: member_id}(只取本月、真的有人的格)。
 
-    ★非當月鍵一律不算★:跨機人工合併/外部編輯會在月檔留下鄰月日期,算進去
+    非當月鍵一律不算:跨機人工合併/外部編輯會在月檔留下鄰月日期,算進去
     就虛增那個人的班數與點數(`_resettle_locked` / `build_export` 都有這道
     過濾,留底文件不能是唯一的例外)。
     """
@@ -220,12 +205,12 @@ def _month_duty(month: dict, scope: str, y: int, m: int) -> dict:
 def report_content_digest(month: dict, scope: str) -> str:
     """報告所描述的那份內容的識別(r/vs＝值班格;day＝日排班格)。
 
-    ★它只證明【班表】沒被改過★(外審 RS-19 R1-1):`build_report` 的結算數字
+    它只證明【班表】沒被改過:`build_report` 的結算數字
     還依賴點數規則、國定假日、成員名單與帳本結轉 —— 只改設定、不動班表時
     這個識別仍然相符。那些輸入沒有被涵蓋,是因為要比對它們就得重建一次
     `for_solve` 的 context,而那條路對【分錄已被修剪的舊月份】會 fail-closed
     (RS-9 的教訓:單純想看一個舊月份的人會連視窗都打不開)。
-    所以改成另一個方向:報告的結算★一律★標明是求解當時的數字
+    所以改成另一個方向:報告的結算一律標明是求解當時的數字
     (見 `REPORT_HISTORICAL_NOTE`),不去宣稱它現在還成立。
     """
     return _day_digest(month) if scope == "day" else _duty_digest(month, scope)
@@ -247,7 +232,7 @@ def stamp_report_digest(month: dict, scope: str) -> None:
 def report_notice(month: dict, scope: str) -> str:
     """這份報告要附的說明(空＝沒有報告)。
 
-    ★歷史性那一句無條件講★;班表另外被改過/無從查證時再加上那一句
+    歷史性那一句無條件講;班表另外被改過/無從查證時再加上那一句
     (見 `REPORT_HISTORICAL_NOTE` 與 `REPORT_NOTE`)。
     """
     state = report_state(month, scope)
@@ -258,40 +243,27 @@ def report_notice(month: dict, scope: str) -> str:
 
 
 def report_state(month: dict, scope: str) -> str:
-    """這份已存的決策報告,還配不配得上月檔現在的班表?
+    """這份已存的決策報告，還配不配得上月檔現在的班表？
 
-    (外審 2026-08-22 P1-03)`build_report` 印的是【那一次自動求解】的具體
-    班表與結算 —— 日期、誰值班、幾點、各人平日/假日班數、新帳本餘額。
-    Auto Accept 之後只要有人手動換一天班,`set_cell` 會正確更新 duty、audit
-    與切片,★卻不會動到那份報告★;定案時 `finalize` 用最新 duty 重算帳本,
-    也不會重新產生報告。於是定案 PDF 裡的班表=舊版、帳本=新版,互相矛盾。
-
-    ★判準用「內容的識別」而不是逐一在每個編輯路徑清報告★:清報告要窮舉
-    所有會改到 duty 的路徑(現在有 set_cell/set_lock 之外還會再長出來),
-    漏一條就又回到同一個缺陷;識別是【衍生的】,任何路徑改了 duty,下一次
-    讀取自然就對不上。
+    報告印的是那一次自動求解的班表與結算；之後手動換一天班不會動到它，定案 PDF 就會班表舊、帳本新。
+    用內容的識別判斷，不在每個編輯路徑清報告：識別是衍生的，任何路徑改了 duty 都自然對不上，不怕漏。
     """
     if not (month.get(report_key(scope)) or ""):
         return ""
     dig = month.get(report_digest_key(scope))
     if not dig:
-        # 舊版程式存的報告沒有識別 —— ★查不出來就不可以宣稱它是最終的★
+        # 舊版程式存的報告沒有識別 —— 查不出來就不可以宣稱它是最終的
         return REPORT_UNVERIFIABLE
     return (REPORT_FRESH if dig == report_content_digest(month, scope)
             else REPORT_STALE)
 
 
 def merge_set_edit(current, baseline, edited) -> set:
-    """把使用者【真的做過的】增減套到盤上最新的集合上(3-way)。
+    """把使用者【真的做過的】增減套到盤上最新的集合上（3-way）。
 
-    ★對話框送回來的整份勾選不是「使用者的意圖」★(外審排班第 2 輪 P1-02):
-    視窗開著的期間他機同步進來的請假/名單變動,會被那份開窗當時的快照整包
-    覆蓋掉 —— 而且是【合法地】覆蓋:月檔的 CAS 只看得到「整份月檔有沒有被
-    換過」,看不到「這個欄位的值是誰的意圖」。使用者按下確定時的意思是
-    「我加了這幾天、拿掉了這幾天」,不是「這個月只有這幾天」。
-
-    衝突在集合上不會發生(逐元素獨立):使用者沒碰過的元素保留盤上的;
-    使用者拿掉的就拿掉(他看見它、而且明確取消了它)。
+    對話框送回來的整份勾選不是使用者的意圖：視窗開著的期間他機同步進來的變動會被整包覆蓋掉，
+    月檔的 CAS 也看不出來。按下確定的意思是「我加了這幾天、拿掉了這幾天」。
+    逐元素獨立：沒碰過的保留盤上的，拿掉的就拿掉。
     """
     cur, base, new = set(current or ()), set(baseline or ()), set(edited or ())
     return (cur - (base - new)) | (new - base)
@@ -324,9 +296,9 @@ def field_changed(new, old) -> bool:
 
 
 def _grid_keys_digest(grid: dict) -> str:
-    """一份切片格網的★鍵集身分★(日期集合的雜湊)。
+    """一份切片格網的鍵集身分(日期集合的雜湊)。
 
-    (外審 RS-16 R1-2)平移意圖要能回答「這份格網搬過了沒有」。位移 < 14 天時
+    平移意圖要能回答「這份格網搬過了沒有」。位移 < 14 天時
     新舊視窗重疊,只看日期落點分不出來 —— 記下平移【之前】的鍵集,收斂時比對
     「現況 == 平移前」還是「現況 == 平移前搬過去的樣子」,兩者都不是就不猜。
     """
@@ -352,13 +324,13 @@ def _shifted_keys_digest(grid: dict, back_delta: int) -> str:
 
 
 def assert_unique_codes(codes, label: str) -> list:
-    """名單寫入前的唯一性守門 → 正規化後的名單;有重複就★明確拒絕★。
+    """名單寫入前的唯一性守門 → 正規化後的名單;有重複就明確拒絕。
 
-    (外審 2026-08-21 P1-01)日填充器把 list 的每一個 occurrence 當成一個人:
+    日填充器把 list 的每一個 occurrence 當成一個人:
     `PhotoStep` 只 remove 掉一個 occurrence,同一個代號還留在池子裡,下一步
     就能再選到他 —— 產出「同一人同一時段照光又在治療室」這種【物理上不可能
     執行】的班表,而請假/名單/容量三道檢查全部合法,一路通到定案與匯出。
-    ★正常 UI 就打得出來★(輸入「P1、P1」),所以不能只靠 assert:要在存檔的
+    正常 UI 就打得出來(輸入「P1、P1」),所以不能只靠 assert:要在存檔的
     邊界擋下並說人話。
     """
     dup = duplicated_codes(codes)
@@ -371,7 +343,7 @@ def assert_unique_codes(codes, label: str) -> list:
 
 
 def assert_no_cross_roster(codes, others, label: str, other_label: str) -> None:
-    """PGY 與 Clerk 的代號★不可交集★(外審 RS-17 R1-1)。
+    """PGY 與 Clerk 的代號不可交集。
 
     逐邊唯一還不夠:同一個代號同時出現在 PGY 名單與 Clerk 梯次時,兩邊各自
     都「合法」—— 照光排 PGY A、切片排 Clerk A,存檔與匯出裡就是同一個代號
@@ -410,7 +382,7 @@ def _parse_date_map(raw: dict) -> dict:
 
 
 class DaySolveResult(NamedTuple):
-    """一次日排班求解的結果★與它所依據的輸入的識別★。
+    """一次日排班求解的結果與它所依據的輸入的識別。
 
     前三個欄位是原本的回傳值;後兩個讓 `accept_day_solution` 能問一句
     「這份結果還配得上現在的資料嗎」——沒有它們,舊解可以在任何時候被套用。
@@ -420,7 +392,7 @@ class DaySolveResult(NamedTuple):
     warnings: list
     fingerprint: str
     month_revision: str
-    # [2026-11-10] 人員固定的範圍(只排未鎖定人員/局部重排)。驗證與套用要用
+    # 人員固定的範圍(只排未鎖定人員/局部重排)。驗證與套用要用
     #   同一份範圍重建輸入,指紋才比得起來;None = 一般排班。
     held: "HeldSpec | None" = None
 
@@ -432,14 +404,14 @@ class HeldSpec(NamedTuple):
 
 
 def _config_intent_digest(cfg: dict) -> str:
-    """這一份設定內容的★語意識別★(與序列化格式無關)。
+    """這一份設定內容的語意識別(與序列化格式無關)。
 
-    用途:改名的意圖在★寫第一個檔之前★就記下「我要把 config 寫成什麼樣子」;
+    用途:改名的意圖在寫第一個檔之前就記下「我要把 config 寫成什麼樣子」;
     復原時把盤上的 config 解析回來算同一個識別,相符就證明那一份是我們寫的
     (而不是他機獨立把 old 移除、加進一位同代號的合法成員 —— 那個盤面的
     「名單只剩 new」長得一模一樣)。
 
-    ★不預測位元組★(外審 Codex 第 3 輪 P2):比對的兩邊都是【解析後的資料】,
+    不預測位元組:比對的兩邊都是【解析後的資料】,
     不依賴 writer 的縮排/編碼/鍵序;`schema_version` 由寫入路徑自己補,排除。
     """
     d = {k: v for k, v in (cfg or {}).items() if k != "schema_version"}
@@ -449,10 +421,10 @@ def _config_intent_digest(cfg: dict) -> str:
 
 def _files_with_both_ids(scope: str, old_id: str, new_id: str, ledger: dict,
                          holiday: dict, biopsy, months: dict) -> list:
-    """→ ★同一個檔案裡同時出現 old_id 與 new_id★ 的檔名清單。
+    """→ 同一個檔案裡同時出現 old_id 與 new_id 的檔名清單。
 
     改名對每一個檔都是「整份把 old 換成 new」的原子寫入,所以未完成的交易
-    留下的每一個檔只會是【全舊】或【全新】。★判準要逐檔算★:不同月檔一個
+    留下的每一個檔只會是【全舊】或【全新】。判準要逐檔算:不同月檔一個
     全舊、一個全新是合法的中間狀態,把它們併在一起算會誤擋真正的續作。
     """
     def _led(who) -> bool:
@@ -484,7 +456,7 @@ def _files_with_both_ids(scope: str, old_id: str, new_id: str, ledger: dict,
                 "person") == who:
             return True
         if scope == "r" and who in (m.get("biopsy_override") or {}).values():
-            # ★判準要涵蓋「改名真的會改寫」的每一個欄位★(外審 Codex 第 3 輪
+            # 判準要涵蓋「改名真的會改寫」的每一個欄位(外審 Codex 第 3 輪
             #   P1):手動指定的切片人選也是以代號為值,漏掉它就會把兩位醫師的
             #   週六切片指定混成一個人。
             return True
@@ -508,7 +480,7 @@ def _files_with_both_ids(scope: str, old_id: str, new_id: str, ledger: dict,
 def _rename_intents_collide(rec: dict, all_recs: list) -> bool:
     """這一筆改名意圖有沒有跟別筆牽扯在一起(共用目標/首尾相接)。
 
-    ★收斂順序不可以決定誰的歷史被誰覆蓋★:`A→B` 與 `C→B` 共用目標,
+    收斂順序不可以決定誰的歷史被誰覆蓋:`A→B` 與 `C→B` 共用目標,
     先跑的那一筆會讓後跑的那一筆把它的餘額蓋掉;`A→B` 與 `B→C` 首尾相接,
     順序不同結果不同。兩種都不是程式有資格挑的 —— 保留並請人確認。
     """
@@ -529,20 +501,20 @@ class RosterService:
     def __init__(self, storage: RosterStorage):
         self.storage = storage
 
-    # ── 讀取組裝 ────────────────────────────────────────────────────────
+    # ── 讀取組裝 ──
     def _sources(self, ym: str, names, *, months=()) -> StrictSources:
         """這條權威路徑的輸入,一次嚴格讀完(本月 + 上月 + `months`)。
 
-        ★呼叫端必須持有 `write_barrier`★:一次讀好幾個檔,臨界區外的話它們
+        呼叫端必須持有 `write_barrier`:一次讀好幾個檔,臨界區外的話它們
         彼此就不是同一個時間點的內容 —— 而「整批一致」正是這個包裝的用意。
-        ★上月一律納入★:跨月銜接(last_weekend)、連續值班尾端、跨月週五的
+        上月一律納入:跨月銜接(last_weekend)、連續值班尾端、跨月週五的
         切片連動、Clerk 跨月公平計數回放都要讀它,而它讀不到的後果與本月
         讀不到一樣是【安靜地少一段限制】。
         """
-        # ★`months` 只給真的需要的路徑加★(外審 2026-08-24 P1-01):日排班的
+        # `months` 只給真的需要的路徑加:日排班的
         #   Clerk 梯次是兩週、可以跨月,所以它要多讀下個月;其他路徑不該因此
         #   多一個 fail-closed 的來源(下個月的月檔壞掉不該擋住本月結算)。
-        # ★R/VS 路徑另外讀【本週期到本月】的每個月檔★(2026-10-19 年度週末):
+        # R/VS 路徑另外讀【本週期到本月】的每個月檔(2026-10-19 年度週末):
         #   R 的年度週末次數是從這些月份的實際班表算出來的,而它是求解的輸入
         #   (進指紋)—— 求解與套用時重建 context 必須讀到同一批,壞檔也要在
         #   這裡就講出來,不可以安靜地少算幾個月。帳本在來源裡＝R/VS 路徑。
@@ -555,22 +527,17 @@ class RosterService:
                       src: "StrictSources | None" = None) -> dict:
         """求解要看的是【本月結算之前】的餘額。→ {member_id: 餘額}
 
-        (外審排班 RS-9 / 新一輪 P1-02)`ledger.py` 的契約寫得很清楚:正值＝
-        之前多值、目標調低,而且「同月重排 = 先 rollback 該月舊分錄再重記」。
-        直接讀當下的帳本的話,同一個月按第二次「自動排班」時,solver 看到的是
-        【本月第一次班表造成的暫時差額】(例如 A +5 / B -5)—— 它會刻意排出
-        一份反向傾斜的新班表去補償;而接受時 `settle_month` 又會把第一次那筆
-        rollback 掉,最後反而留下一筆方向相反的欠帳。
-        ★只在記憶體裡回滾,磁碟不動★:這裡是求解的輸入,不是結算。
+        直接讀當下的帳本的話，同一個月按第二次「自動排班」，solver 會刻意反向補償第一次造成的暫時差額，
+        接受時第一次那筆又被 rollback，最後留下一筆方向相反的欠帳。只在記憶體裡回滾，磁碟不動。
         """
-        # ★求解的公平基準也是「會被寫回去的東西」的來源★(外審次輪 P2-01):
+        # 求解的公平基準也是「會被寫回去的東西」的來源(外審次輪 P2-01):
         #   寬鬆載入對壞檔回一份空帳本 —— 於是預覽會用「大家都是 0」算出一份
         #   看起來很正常的班表,使用者按下套用之後 `settle_month` 就把那份空的
         #   當成基準寫回去。嚴格快照讓壞檔在【求解之前】就明講,fail closed。
         led_all = (src.load_ledger() if src is not None
                    else copy.deepcopy(
                        self.storage.canonical_snapshot("ledger.json")[0]))
-        # ★「本月之前」＝本月與【所有更晚的月份】都要回滾★(外審 RS-20 R1-2):
+        # 「本月之前」＝本月與【所有更晚的月份】都要回滾:
         #   先手動編輯 12 月一格(現在會立刻結算),再回頭自動排 11 月 ——
         #   只回滾 11 月的話,12 月的差額會被當成 11 月的 carry-in,公平目標
         #   整個歪掉。帳本是累計的,而「未來」不可能是「之前」的一部分。
@@ -589,11 +556,11 @@ class RosterService:
                     f"餘額，因此不能重新排班（重排會以錯誤的公平基準計算）。"
                     f"如確實需要，請直接調整 ledger.json。")
             rollback_month(led_all, scope, _m)
-        # ★餘額 0 與「這個人還沒有分錄」對求解是同一件事★:回滾之後會留下
+        # 餘額 0 與「這個人還沒有分錄」對求解是同一件事:回滾之後會留下
         #   一堆值為 0 的鍵,而原本那些鍵根本不存在 —— 兩者的求解結果完全
         #   相同,指紋卻不一樣(RS-7 的過期判準會因此誤報「輸入設定已變動」)。
         #   求解端一律 `ledger.get(mid, 0.0)`,所以這裡去掉 0 是等價的正規化。
-        # ★只看本週期★(2026-10-19 使用者定案):每年 8 月起帳本重新計算 ——
+        # 只看本週期(2026-10-19 使用者定案):每年 8 月起帳本重新計算 ——
         #   累計值扣掉週期開始之前的分錄(見 cycle.ledger_in_cycle)。
         return {k: v for k, v in ledger_in_cycle(led_all, scope, ym,
                                                  trimmed=_trimmed,
@@ -662,7 +629,7 @@ class RosterService:
         history: list = []
         for pym in cycle_months(ym)[:-1]:
             y, m = int(pym[:4]), int(pym[5:7])
-            # 相鄰月份殘留的格子不算這個月在輪(外審 PR #37 第 1 輪)
+            # 相鄰月份殘留的格子不算這個月在輪
             duty = {d: p for d, p in _weekend_duty_map(st.load_month(pym), scope).items()
                     if (d.year, d.month) == (y, m)}
             units = _weekend_month_units(y, m, duty, holidays, exempt)
@@ -677,24 +644,13 @@ class RosterService:
                       for_solve: bool = False,
                       src: "StrictSources | None" = None,
                       today: "date | None" = None) -> SolveContext:
-        """讀 config/ledger/holiday_duty/week_colors/month 檔 → 已 prepare 且已套
-        跨月銜接（boundary_fix）的 SolveContext。
+        """讀 config/ledger/holiday_duty/week_colors/month 檔 → 已 prepare 且已套跨月銜接的 SolveContext。
 
-        boundary_fix 在此就補（不只 solve_duty 內）→ 求解/驗證/過期檢查看到的
-        directive 一致；solve_duty 會再冪等呼叫一次，無害。
-
-        `month=` 傳入已載入的月檔 → ★用【呼叫端手上那一份】,不另外再讀一次★
-        (外審排班 RS-6):重算帳本時「算點數用的 duty」與「被標定案的月檔」
-        必須是同一份,分開讀就可能是兩個版本。
-
-        `for_solve=True` → 帳本改用★本月結算之前★的餘額(見 `solver_ledger`)。
-        ★只有求解那條路要這樣★(外審排班 RS-9 第 1 輪):同一個 context 也
-        餵給顯示(結算面板)、報告與驗證 —— 那些地方要的是【帳本現在的實際
-        餘額】。一律回滾的話,使用者套用排班之後打開分頁只會看到 0/0,
-        而設定頁直接讀帳本又顯示 +5/-5,兩邊自相矛盾;更糟的是,那個
-        「分錄可能已被修剪」的 fail-closed 會讓【單純想看一個舊月份】的人
-        連分頁都打不開。"""
-        # ★`src` 給的是【權威輸入】(見 SRC_* 與 storage.StrictSources)★:
+        `month=` 傳入已載入的月檔 → 不另外再讀：算點數用的 duty 與被標定案的月檔必須是同一份。
+        `for_solve=True` → 帳本改用本月結算之前的餘額（`solver_ledger`）。只有求解要這樣；
+        顯示、報告與驗證要的是帳本現在的實際餘額，而且一律回滾會讓人連舊月份的分頁都打不開。
+        """
+        # `src` 給的是【權威輸入】(見 SRC_* 與 storage.StrictSources):
         #   有它就整批走嚴格快照,沒有它維持既有的寬鬆載入(顯示路徑)。
         #   換的是【來源物件】而不是逐個讀取點加 if —— 分岔一定會漏一個。
         st = src if src is not None else self.storage
@@ -739,7 +695,7 @@ class RosterService:
         # (duty 空)→ prev_tail 空,規則自動退化成只看本月。
         prev_tail: dict = {}
         first = date(y, m, 1)
-        # ★讀檔要在 try 之外★:`src` 那條路徑的讀取失敗代表【上月檔壞了/讀不到】,
+        # 讀檔要在 try 之外:`src` 那條路徑的讀取失敗代表【上月檔壞了/讀不到】,
         #   吞掉它就等於「連續值班限制安靜地只看本月」—— 正是這一批要消滅的
         #   fail-open。下面的 try 只負責容忍【內容裡的壞日期】。
         prev_duty = (st.load_month(prev_ym(ym)).get(f"{scope}_duty") or {})
@@ -767,10 +723,10 @@ class RosterService:
             logging.exception("[roster.service] 上月值班尾端有壞資料（略過，"
                               "連續值班限制只看本月）")
 
-        # ★[RS-32 2026-08-30 使用者] 自動排班只排【明天起】★
+        # [RS-32 2026-08-30 使用者] 自動排班只排【明天起】
         #   today 給定時,d ≤ today 的實況(含未鎖定的)進 past_duty ——
         #   求解器釘成事實、點數/連值/色塊都看得到過去;今天以前空著的
-        #   日子維持空(不回頭補)。★不寫 locked 旗標★:UI 仍可手動編輯。
+        #   日子維持空(不回頭補)。不寫 locked 旗標:UI 仍可手動編輯。
         #   兩個欄位都進指紋 → 跨日之後舊預覽會被 stale 閘門擋下。
         past_duty: dict = {}
         if today is not None:
@@ -782,7 +738,7 @@ class RosterService:
                 _p4 = str((_cell4 or {}).get("person") or "")
                 if _p4 and _d4 <= today:
                     past_duty[_d4] = _p4
-        # ★[2026-10-19 使用者] R 年度週末★:春節等標「不計入年度週末」的日期、
+        # [2026-10-19 使用者] R 年度週末:春節等標「不計入年度週末」的日期、
         #   本週期本月之前每人已值的週末次數、依級別的權重。
         #   [2026-11-24 使用者] VS 也統計:每月由當時在輪的人均分。
         weekend_exempt: set = set()
@@ -816,43 +772,29 @@ class RosterService:
         apply_boundary_from_prev(ctx)
         return ctx
 
-    # ── 匯出資料組裝 ────────────────────────────────────────────────────
+    # ── 匯出資料組裝 ──
     def build_export(self, ym: str) -> dict:
-        """組裝匯出所需的整月資料（R+VS），與 storage/UI 解耦（純資料，可測）。
+        """組裝匯出所需的整月資料（R+VS），純資料，可測。
 
-        duty 值為 {date: person_id}（只取有排班者）；names 為 {id: 顯示名}
-        （R 用姓名、VS 用代號）；leaves 為 {id: [date,...]}。
-
-        ★整份匯出必須來自【同一個版本】★(外審排班 P2-04):本函式依序讀
-        config → 月檔 → 年度假日 → 帳本,之後 `build_day_input` 又各自再讀
-        一次模板/梯次/切片格網/上月檔。背景同步隨時可以插在任何兩次讀之間,
-        於是一份 Excel/PDF 可能是「R/VS 值班＝舊版、PGY 格網＝新版、帳本
-        ＝舊版」的拼裝品 —— 它不會毀壞資料,但那是要發出去的正式班表。
-        在同一個 `write_barrier()` 內讀完就沒有這個縫(同時也擋住自己人:
-        匯出期間別的執行緒的存檔會排在後面)。
+        duty 值為 {date: person_id}（只取有排班者）；names 為 {id: 顯示名}（R 用姓名、VS 用代號）；
+        leaves 為 {id: [date,...]}。
+        整份必須來自同一個版本：要讀十幾個檔，背景同步可以插在任何兩次讀之間，拼出半新半舊的正式班表，
+        所以在同一個 `write_barrier()` 內讀完。
         """
-        # [外審第七輪 P2] ★匯出的是要發出去的正式文件★:一份「切片室整梯
+        # 匯出的是要發出去的正式文件:一份「切片室整梯
         #   沒開」的班表印出去之後就收不回來了,所以它和定案一樣要擋。
         self._guard_grid_shifts(ym, "匯出班表")
         with self.storage.write_barrier():
             return self._build_export_locked(ym)
 
     def _build_export_locked(self, ym: str) -> dict:
-        """`build_export` 的本體。★呼叫端必須持有 `write_barrier`★
+        """`build_export` 的本體。呼叫端必須持有 `write_barrier`。
 
-        ★臨界區裡面要再驗一次★(外審第七輪 R1 P2):鎖外那一次是【出口】
-        (順便收斂),但它與取得 barrier 之間是 check-then-act —— 背景 pull 或
-        另一支執行緒可以在那個縫裡寫進一筆未收斂的平移意圖,而 pending 的寫入
-        用的正是同一把 barrier。定案那條路早就這樣做了(純檢查、不收斂,
-        因為這裡已經持鎖)。
-
-        ★正式文件寧可匯不出來,也不可以少一半還說成功★(外審 2026-08-22
-        P1-02):月檔/名單/假日/模板任一暫時讀不到時,寬鬆載入回空 —— xlsx/docx
-        writer 相信 service 給的 payload,於是使用者拿到一份【格式正常、
-        少班少姓名少日排班】的正式班表,而且看不出哪裡不對。
+        臨界區裡要再驗一次平移意圖：鎖外那次之後，別人可以在縫裡寫進一筆。這裡純檢查、不收斂。
+        任何來源讀不到就中止：正式文件寧可匯不出來，也不可以少一半還說成功。
         """
         self._guard_grid_shifts_locked(ym, "匯出班表")
-        # ★匯出也會走 `build_day_input`(要開診格網)→ 它現在需要下個月★
+        # 匯出也會走 `build_day_input`(要開診格網)→ 它現在需要下個月
         #   (RS-26:Clerk 梯次是兩週、可以跨月;宣告不足會當場拋,不會靜默
         #    退回寬鬆讀取 —— 那正是 `StrictSources` 的用意)。
         src = self._sources(ym, SRC_EXPORT, months=(next_ym(ym),))
@@ -877,7 +819,7 @@ class RosterService:
                     except (ValueError, TypeError):
                         continue
                     if (dt.year, dt.month) != (y, m):
-                        continue          # [RP3-07] 非當月鍵不計入結算,避免虛增
+                        continue          # 非當月鍵不計入結算,避免虛增
                     duty[dt] = p
             leaves = _parse_date_map((month.get("leaves") or {}).get(scope) or {})
             return {"members": [mm.id for mm in members], "names": names,
@@ -885,7 +827,7 @@ class RosterService:
                     "ledger": dict((ledger.get(scope)) or {})}
 
         # [RS-01] 供 PGY/Clerk 日排班匯出：帶上 day_slots（已排內容）與開診格網。
-        # ★這裡原本把失敗吞掉照樣匯出★(外審 2026-08-22 P1-02):門診模板讀不到
+        # 這裡原本把失敗吞掉照樣匯出:門診模板讀不到
         #   時 day_grid={} —— 匯出的月曆整片空白,而「真的沒有開診」與「剛好
         #   讀失敗」在文件上長得一模一樣。正式文件不接受這種 partial success。
         day_input = self.build_day_input(ym, src=src)
@@ -927,28 +869,20 @@ class RosterService:
             "vs_weekend": vs_weekend,
         }
 
-    # ── PGY/Clerk 日排班（Phase 3）──────────────────────────────────────
+    # ── PGY/Clerk 日排班（Phase 3）──
     def build_day_input(self, ym: str, *,
                         src: "StrictSources | None" = None,
                         today: "date | None" = None,
                         held: "HeldSpec | None" = None) -> DaySolveInput:
         """組裝 PGY/Clerk 日填充器輸入（開診格網 + 名單 + 切片開放 + 請假）。
 
-        `src`＝權威輸入(見 `SRC_DAY`)。★會寫回去的路徑一律要帶★:門診模板
-        讀不到 → 診間整批消失、Clerk 梯次讀不到 → 學生整批消失,而日填充器
-        照樣算得完一份「合法」的班表,匯出的正式文件就少人少班。
-        預覽(`run_day_solve`)刻意維持寬鬆 —— 它不寫任何檔,而套用時
-        `_accept_day_locked` 會用權威輸入擋下來。
+        `src`＝權威輸入（見 `SRC_DAY`）。會寫回去的路徑一律要帶：門診模板或 Clerk 梯次讀不到時，
+        日填充器照樣算得完一份「合法」但少人少班的班表。預覽（`run_day_solve`）刻意寬鬆，它不寫任何檔。
 
-        ★[RS-32 2026-08-30 使用者] `today` = 自動排班只排【明天起】★
-        給了 today 時,格網內 d ≤ today 的每個時段都以【目前 day_slots 內容】
-        併入 `locked`(含空時段)—— 求解器因此:①原樣保留、不重排;
-        ②把既有內容回放進公平計數(照光/跟診/切片/RS-31 週別跟診都看得到
-        過去);③切片配額把過去沒排到的開放時段從分母拿掉(過去的機會已經
-        不是機會)。★這是求解器層的保留,不寫 `day_locks`★ —— 使用者沒按
-        畫面上的鎖定,那些天在 UI 仍可手動編輯。
-        `today=None`(預設)= 行為不變;只有自動排班的 UI 路徑帶入真時鐘
-        (測試一律注入固定日期 —— 時鐘進了輸入就進了指紋,見 stale 閘門)。
+        `today`（使用者 2026-08-30：自動排班只排【明天起】）：d ≤ today 的每個時段都以目前 day_slots 內容
+        併入 `locked`（含空時段），所以原樣保留、計入公平計數、從切片配額的分母拿掉。
+        不寫 `day_locks`，那些天在 UI 仍可手動編輯。`today=None` = 不限制；只有 UI 路徑帶入真時鐘，
+        測試一律注入固定日期（時鐘進了輸入就進了指紋）。
         """
         st = src if src is not None else self.storage
         cfg = st.load_config()
@@ -964,7 +898,7 @@ class RosterService:
         pgy_roster = month.get("pgy_month_roster")
         if pgy_roster is None:                     # 未指定當月人員 → 用 config 預設代號
             pgy_roster = [str(mm.get("id")) for mm in (cfg.get("pgy_members") or [])]
-        # ★不可以把重複的名單原樣送進 solver★(外審 2026-08-21 P1-01):
+        # 不可以把重複的名單原樣送進 solver:
         #   寫入端已經擋下,但外部工具/人工合併/舊檔仍可能留著重複代號。
         _dup = duplicated_codes(pgy_roster)
         if _dup:
@@ -973,20 +907,20 @@ class RosterService:
                 "(請到設定頁或當月人員修正)", ym, "、".join(_dup))
             pgy_roster = dedupe_codes(pgy_roster)
 
-        # [2026-07-25 審查] from_dict 對壞梯次回 None（不再拋例外）→ 濾掉
+        # from_dict 對壞梯次回 None（不再拋例外）→ 濾掉
         batches = [b for b in (ClerkBatch.from_dict(x)
                                for x in st.load_clerk_batches())
                    if b is not None]
         covering = batches_covering(batches, y, m)     # 逐日在 solve 時再依 covers 分配
-        # ★勝者判準要看得到鄰居★(外審 RS-26 R2 P2):RF-08 的「原始順序第一個」
+        # 勝者判準要看得到鄰居:RF-08 的「原始順序第一個」
         #   是【逐日】判定的,而配額的分母涵蓋整梯(含上個月那半段)——
         #   上個月某一天的勝者可能是一個【本月開始前就結束】的梯次。只送
         #   `covering` 的話,求解器看不到它就誤以為自己勝出,把那些永遠排不到
         #   的時段算進自己的配額。
-        #   ★只加「與 active 梯次的整梯範圍重疊」的鄰居★:全部送進去會讓
+        #   只加「與 active 梯次的整梯範圍重疊」的鄰居:全部送進去會讓
         #   毫不相干的梯次也進指紋(改 12 月的梯次讓 8 月的預覽過期)。
-        #   ★順序要照原始清單★:勝者判準本身就是「原始順序第一個」。
-        #   ★不可以借用 `clerk_batches`★(外審 RS-26 R3):那個欄位有既有契約
+        #   順序要照原始清單:勝者判準本身就是「原始順序第一個」。
+        #   不可以借用 `clerk_batches`:那個欄位有既有契約
         #   ——「涵蓋本月的梯次」,`day_course_stats`/側欄/報告都照它列人。
         #   把鄰居塞進去會讓本月的統計多出一個上個月就結束的梯次。
         _cov_ids = {b.id for b in covering}
@@ -997,7 +931,7 @@ class RosterService:
             if b.id in _cov_ids
             or any(b.start_monday <= e and s0 <= b.start_monday +
                    timedelta(days=13) for s0, e in _spans)]
-        # ★切片開放要保留「是哪一梯的」★(外審 2026-08-24 P2-01):壓平成全域
+        # 切片開放要保留「是哪一梯的」:壓平成全域
         #   map 之後,重疊梯次(RF-08 只採原始順序第一個)的敗者設定會污染勝者
         #   —— 勝者的 Clerk 會被叫去一個其實只替敗者開的切片室,或者反過來
         #   被敗者關掉。勝者政策要貫穿【所有】輸入維度,不只人員名單。
@@ -1012,13 +946,13 @@ class RosterService:
                     continue
                 biopsy_open.setdefault(b.id, {}).setdefault(iso, {}).update(sess)
 
-        # ★請假的視野要跟梯次一樣長★(外審 2026-08-24 P1-01):配額的分母是
+        # 請假的視野要跟梯次一樣長:配額的分母是
         #   【整梯】的開放時段,而「補不補得完」要看每個人哪幾天在 —— 下個月
         #   那半段的請假存在下個月的月檔裡。只讀本月的話,求解會在【存在可行
         #   解】時排出補不完的結果(跨月梯次的最後一格挑錯人),而套用時的過期
         #   閘門也看不到那筆請假(它根本不在這次求解的輸入裡)。
         _nxt = next_ym(ym)
-        # ★沒有月檔 ≠ 沒有開診★:月檔只提供 override/請假,開診日由門診模板
+        # 沒有月檔 ≠ 沒有開診:月檔只提供 override/請假,開診日由門診模板
         #   與年度假日決定 —— 讀不到就當「沒有 override」,不是「整月沒診」。
         #   (`load_month` 對不存在的月份回一份預設月檔,刻意如此。)
         _nxt_month = st.load_month(_nxt)
@@ -1032,22 +966,22 @@ class RosterService:
         for _c, _ds in _parse_date_map(
                 (_nxt_month.get("leaves") or {}).get("clerk") or {}).items():
             leaves["clerk"].setdefault(_c, set()).update(_ds)
-        # [2026-11-10] Clerk 半天假同樣要帶入下個月的(跨月梯次的切片前瞻要看得到;
+        # Clerk 半天假同樣要帶入下個月的(跨月梯次的切片前瞻要看得到;
         #   PR #22 審查)。其他身分的半天假只影響本月,維持只讀本月。
         session_leaves = parse_session_leaves(ym, month)
         for _c, _slots in parse_session_leaves(_nxt, _nxt_month).get("clerk", {}).items():
             session_leaves.setdefault("clerk", {}).setdefault(_c, set()).update(_slots)
-        # ★「那一天到底開不開診」也要看得到★:切片格網的 UI 允許勾選所有平日,
+        # 「那一天到底開不開診」也要看得到:切片格網的 UI 允許勾選所有平日,
         #   而那一天可能是假日或整天停診 —— 那不是可分配的量,算進分母會撐出
         #   一個補不完的配額。
-        #   ★三個月都要★(外審 RS-26 R1 P1):梯次是兩週,它可以【從上個月開始】
+        #   三個月都要:梯次是兩週,它可以【從上個月開始】
         #   也可以【延到下個月】—— 只放本月+下月的話,求解 9 月時 8/31 起的
         #   那一梯會被腰斬成只剩 9 月,配額算出來遠低於整梯的正解。
         course_days: set = {d.isoformat() for d in grid}
-        # [RS-34] ★「在格網裡」不等於「有診可跟」★(外審 RS-34 R2 P1):
+        # [RS-34] 「在格網裡」不等於「有診可跟」:
         #   `month_grid` 對每個非假日平日都會寫入鍵,即使兩個時段的診間清單
         #   都是空的(全日停診)。跟診那一側要看的是後者,所以另外算一份;
-        #   ★不收窄 `course_days`★ —— 它是切片配額的分母,而切片室與跟診
+        #   不收窄 `course_days` —— 它是切片配額的分母,而切片室與跟診
         #   診間是分開的兩件事。
         course_clinic_days: set = {d.isoformat() for d, sess in grid.items()
                                    if any((sess or {}).values())}
@@ -1069,7 +1003,7 @@ class RosterService:
                 if on and slots is not None:
                     locked.setdefault(iso, {})[session] = slots
         # [RS-32] 今天(含)以前 → 以目前內容自動併入 locked(見 docstring)。
-        #   ★空時段也要鎖★(鎖成 {}):過去沒排到的就是沒排到,不能讓求解器
+        #   空時段也要鎖(鎖成 {}):過去沒排到的就是沒排到,不能讓求解器
         #   回頭補;配額分母也因此正確縮小(locked-empty 的既有語意)。
         if today is not None:
             _past_n = 0
@@ -1080,7 +1014,7 @@ class RosterService:
                 for _ps in STUDENT_SESSIONS:
                     # setdefault:使用者已鎖的不再寫 —— 兩邊的值本來就都取自
                     # day_slots(鎖定值=目前內容),誰先寫結果相同;這裡只是
-                    # 不重複計數,★不是★一個有行為差異的優先權(誠實註記,
+                    # 不重複計數,不是一個有行為差異的優先權(誠實註記,
                     # 突變驗證證明覆寫與否不可區分)。
                     locked.setdefault(_piso, {}).setdefault(
                         _ps, dict((day_slots.get(_piso) or {}).get(_ps) or {}))
@@ -1090,15 +1024,9 @@ class RosterService:
                              "自動保留(只排明天起)", ym, today.isoformat(),
                              _past_n)
 
-        # ★[RS-29] 相鄰月份【已經定下來、這次求解改不動】的時段★
-        #   (全審 2026-08-24 P1-01)。RS-26 已讓配額的分母看得到整梯,但
-        #   「那一格是不是已經有人」仍只看本月 —— 下個月已鎖定/已定案的切片
-        #   會被當成還能自由分配的未來機會,於是本月挑錯人(存在可行解卻錯過)。
-        #   兩種來源:
-        #     ① 明確鎖定的時段(與本月 `locked` 同一個判準:鎖了而且有內容);
-        #     ② ★已定案月份的【全部】day_slots★ —— 定案之後月檔唯讀,那些格
-        #        本來就不可能被這次求解改動,語意上與鎖定完全相同。
-        #   只放【相鄰月份】:本月是 `locked` 的地盤,兩邊都放會重複計數。
+        # 相鄰月份【已經定下來、這次求解改不動】的時段：明確鎖定且有內容的，以及已定案月份的全部 day_slots。
+        # 沒有這份的話，下個月已鎖定的切片會被當成還能自由分配的機會，本月就挑錯人。
+        # 只放相鄰月份：本月是 `locked` 的地盤，兩邊都放會重複計數。
         course_fixed: dict = {}
         for _om in (prev_ym(ym), _nxt):
             _m = st.load_month(_om)
@@ -1166,7 +1094,7 @@ class RosterService:
             doctor_prefs=effective_prefs(ym, month, st.load_month(prev_ym(ym)),
                                          [b.id for b in covering]))
         if held is not None:
-            # [2026-11-10] 固定的位置取自目前存檔的班表 —— 它也進了指紋,預覽
+            # 固定的位置取自目前存檔的班表 —— 它也進了指紋,預覽
             #   期間有人改了班表,套用時就會被判過期。
             from .held import HELD_NEAR, held_from_spec
             if held.mode == HELD_NEAR:
@@ -1185,17 +1113,11 @@ class RosterService:
 
         `found(結果)`：先給一份，之後每找到更好的再給一次（在求解的執行緒呼叫）。
 
-        回傳除了結果本身,還帶著★這次求解吃到的輸入的識別★(見
-        `accept_day_solution`):預覽視窗可以開很久,期間他機同步進來的請假/
-        梯次/停診/名單都會讓這個舊解變成錯的。
-        ★revision 在 build 之前先取★:build 期間月檔若被換掉,寧可判成過期
-        (要使用者重排一次),也不要拿一份對不上的識別去放行。
-        ★這裡刻意用寬鬆載入★:求解本身不寫任何檔,壞檔的代價是「算出一份
-        沒意義的預覽」,而按下套用時 `_accept_day_locked` 會用嚴格快照擋下來;
-        在預覽階段就丟例外只會讓使用者連畫面都打不開(2026-07-25 的分界:
-        讀給人看的寬鬆、要寫回去的嚴格)。
+        回傳帶著這次輸入的識別（見 `accept_day_solution`）：預覽開著的期間，他機同步進來的變動會讓這個解過期。
+        revision 在 build 之前先取，中途被換掉時寧可判成過期。刻意用寬鬆載入：讀給人看的寬鬆、要寫回去的嚴格，
+        套用時 `_accept_day_locked` 會用嚴格快照擋下來。
         """
-        # [外審第七輪 P2] ★預覽不擋、但要把原因講出來★:求解本身沒有副作用,
+        # 預覽不擋、但要把原因講出來:求解本身沒有副作用,
         #   在這裡 fail-closed 只會讓使用者連畫面都打不開;但按下套用時會被擋,
         #   所以預覽的警告裡就要說清楚為什麼 —— 否則使用者會遇到
         #   「排得出來卻套不下去」而不知道去修什麼。
@@ -1284,7 +1206,7 @@ class RosterService:
     def _overlay_locked_sessions(month: dict, day_slots: dict) -> dict:
         """RF-04：把月檔中「鎖定且有內容」的時段強制蓋回 day_slots（淺拷貝，不改輸入）。
         掉出開診格網（如事後加假日）的鎖定日不會出現在 solver 輸出，若整批覆蓋會靜默刪除
-        鎖定內容並留幽靈鎖。accept 與預覽統計共用（[codex P2] 報告統計必須＝實際落地內容）。"""
+        鎖定內容並留幽靈鎖。accept 與預覽統計共用（報告統計必須＝實際落地內容）。"""
         day_slots = {iso: dict(sess) for iso, sess in (day_slots or {}).items()}
         cur = month.get("day_slots") or {}
         for iso, sessions in (month.get("day_locks") or {}).items():
@@ -1293,17 +1215,6 @@ class RosterService:
                 if on and kept is not None:
                     day_slots.setdefault(iso, {})[session] = kept
         return day_slots
-
-    def day_slots_with_locks(self, ym: str, day_slots: dict) -> dict:
-        """預覽統計用：回傳與 accept_day_solution 相同「鎖定合併」後的 day_slots。"""
-        return self._overlay_locked_sessions(self.storage.load_month(ym), day_slots)
-
-    def day_preview_explanation(self, ym: str, day_slots: dict, *,
-                                expect: "DaySolveResult | None" = None,
-                                today: "date | None" = None) -> DayCourseExplanation:
-        """從同一份嚴格快照重算預覽；跨月來源壞掉時不可顯示不完整統計。"""
-        return self.day_preview_analysis(
-            ym, day_slots, expect=expect, today=today)["explanation"]
 
     def day_preview_analysis(self, ym: str, day_slots: dict, *,
                              expect: "DaySolveResult | None" = None,
@@ -1324,7 +1235,7 @@ class RosterService:
             from .held import describe_changes, moves
             out["moves"] = moves(month.get("day_slots") or {}, effective) if month.get("day_slots") else None      # None：這個月第一次排
             if held is not None:
-                # [2026-11-10] 固定模式的預覽要逐人列出「跟目前班表比改了什麼」。
+                # 固定模式的預覽要逐人列出「跟目前班表比改了什麼」。
                 out["changes"] = describe_changes(
                     month.get("day_slots") or {}, effective)
             return out
@@ -1341,13 +1252,13 @@ class RosterService:
                             report: "str | None" = None, *,
                             expect: "DaySolveResult | None" = None,
                             today: "date | None" = None) -> None:
-        """★這條路徑【不重試】★(外審排班第 1 輪 P1-01):`day_slots` 是先前
+        """這條路徑【不重試】(外審排班第 1 輪 P1-01):`day_slots` 是先前
         求解算出來的整批結果,盤上若已被他機換過,重讀後把同一批舊結果再套一次
         只是把對方的修改蓋掉 —— 語意上該做的是拒絕、請使用者重排。"""
-        # ★整段在同一個臨界區內★(外審 RS-2 第 1 輪 P1):驗證與寫入之間若讓
+        # 整段在同一個臨界區內:驗證與寫入之間若讓
         #   背景 pull 合併月檔【以外】的檔案(名單/模板/梯次/假日),指紋比的是
         #   合併前的資料、月檔 revision 又沒變 —— 兩道關卡都通過,舊解照樣落地。
-        # [外審第七輪 P2] ★套用會寫進 canonical 月檔 = 越過權威邊界★
+        # 套用會寫進 canonical 月檔 = 越過權威邊界
         #   —— 定案不是唯一該擋的地方。在臨界區外面先收斂+檢查(見
         #   `_guard_grid_shifts`)。
         self._guard_grid_shifts(ym, "套用排班結果")
@@ -1357,25 +1268,25 @@ class RosterService:
     def _accept_day_locked(self, ym: str, day_slots: dict,
                            report: "str | None", expect,
                            today: "date | None" = None) -> None:
-        """`accept_day_solution` 的本體。★呼叫端必須持有 `write_barrier`★
+        """`accept_day_solution` 的本體。呼叫端必須持有 `write_barrier`
 
-        ★臨界區裡面要再驗一次★(外審第七輪 R1 P2):理由同
+        臨界區裡面要再驗一次:理由同
         `_build_export_locked` —— 鎖外那一次是出口,這一次才是閘門。
         (`expect=None` 的呼叫端連 revision 都不比,更是只剩這一道。)"""
         self._guard_grid_shifts_locked(ym, "套用排班結果")
-        # ★驗證用的輸入也要是權威的★(外審 2026-08-22 P1-01):門診模板/梯次/
+        # 驗證用的輸入也要是權威的(外審 2026-08-22 P1-01):門診模板/梯次/
         #   名單任一讀不到時,寬鬆載入會回空 —— 求解那次若讀到同一個空狀態,
         #   兩邊指紋相等就放行,而那份班表少了整批診間或整批 Clerk。
         src = self._sources(ym, SRC_DAY, months=(next_ym(ym),))
         month, rev = src.month_snapshot(ym)
         if month.get("finalized"):
             raise FinalizedMonthError(f"{ym} 已定案（唯讀）；解除定案後才能套用")
-        # ★求解之後、按下套用之前,輸入可能已經變了★(外審排班第 1 輪 P1-02)
+        # 求解之後、按下套用之前,輸入可能已經變了(外審排班第 1 輪 P1-02)
         #   R/VS 那一側早就這樣做(`accept_solution` 重建 ctx 再驗);日排班原本
         #   只重疊「鎖定時段」,其餘一律整批覆蓋 —— 於是預覽開著的期間,他機
         #   同步進來的請假/梯次/停診/名單/未鎖時段全部被舊解蓋回去(請假的人
         #   又被排上、剛停診的診間又有人),而畫面可能已經先刷新成新版,更難察覺。
-        #   ★政策:任何 solver 相關狀態變動 → 一律拒絕、要求重排★
+        #   政策:任何 solver 相關狀態變動 → 一律拒絕、要求重排
         #   (不去猜哪些差異可以安全合併:日排班的輸入彼此影響公平計數。)
         if expect is not None:
             if expect.month_revision != rev:
@@ -1390,7 +1301,7 @@ class RosterService:
                 raise ValueError(
                     "排班結果已過期（名單／請假／Clerk 梯次／停診／門診模板等"
                     "輸入已變動），請重新排班")
-        # [2026-11-13] 落地前留還原點(見 `undo.py`)
+        # 落地前留還原點(見 `undo.py`)
         _held = getattr(expect, "held", None)
         roster_undo.push(month, "day", {
             "people": "只排未鎖定人員", "local": "局部重排（請假）", "near": "重排（盡量不動別人）",
@@ -1420,10 +1331,10 @@ class RosterService:
         """[RS-06] 改某(日,時段)的格（slots＝{slot: [人]}；空清單→移除該格）。
         一次 load、逐格 diff 才記 audit、一次 save。回傳實際變動的格數。
 
-        ★只寫使用者【真的改過】的格★(外審排班第 2 輪 P1-02):`baseline` 是
+        只寫使用者【真的改過】的格(外審排班第 2 輪 P1-02):`baseline` 是
         開窗時各格的內容。沒改過的格子原封送回去,等於把他機在這段期間的
         修改靜默退回舊值(輸入框裡顯示的本來就是開窗當時的值)。
-        改過的格子若在盤上也被別人改過 → ★明確拒絕★:那一格有兩個互相衝突
+        改過的格子若在盤上也被別人改過 → 明確拒絕:那一格有兩個互相衝突
         的意圖,程式沒有立場替使用者選一個。
         """
         wanted = changed_entries(baseline, slots)
@@ -1453,7 +1364,7 @@ class RosterService:
                             old, people, "manual")
             return changed
 
-        # ★「沒有變動就不要存檔」仍然成立★:先試算一次(在最新月檔上),
+        # 「沒有變動就不要存檔」仍然成立:先試算一次(在最新月檔上),
         #   真的有變動才進 CAS 迴圈 —— 否則每次開關對話框都會寫一次檔、
         #   commit 一次 git。試算與落地都由 `_mut` 決定,不是兩套判準。
         probe, _rev = self.storage.load_month_snapshot(ym)
@@ -1463,16 +1374,11 @@ class RosterService:
 
     @staticmethod
     def _biopsy_is_open(open_slots, order, d, session) -> bool:
-        """這一天這個時段的切片室,對【當天做主的梯次】而言開不開放。
+        """這一天這個時段的切片室，對【當天做主的梯次】而言開不開放。
 
-        ★向勝者梯次拿★(RF-08 / RS-26 P2-01):敗者梯次的開放設定不算數。
-        沒有梯次做主 → 不開放(那天沒有 Clerk 上班,自然不會有切片)。
-
-        ★吃的是「真的排得到的時段」而不是原始格網★(外審 RS-30 R1 P2):
-        切片格網的 UI 允許勾選所有平日,而那一天可能是國定假日、週末、整日
-        停診、或週三下午 —— 求解器早就用 `batch_biopsy_slots()` 把這些濾掉了,
-        這裡若只看格網的勾選,手動與自動又會各說各話(而這一批的整個立論
-        就是「手動路徑要知道自動排班知道的事」)。判準只留一份。
+        敗者梯次的開放設定不算數；沒有梯次做主 → 不開放。
+        用求解器的 `batch_biopsy_slots()`（真的排得到的時段），不看原始格網：UI 允許勾選所有平日，
+        那天可能是假日、停診或週三下午。判準只留一份，手動與自動才不會各說各話。
         """
         owner = day_owner_batch(order, d)
         if owner is None:
@@ -1483,15 +1389,8 @@ class RosterService:
                               day_slots=None) -> tuple:
         """Clerk 切片配額的【現況】點名 → (警告清單, 該標紅的 {(梯次, 代號)})。
 
-        ★求解當下說過的話,手改之後要有人再說一次★(RS-28,全審 P2-03):
-        「切片室輪不到 / 次數不均」原本只在求解器裡算,而且只算【那一次求解的
-        結果】。使用者手動於月曆調整之後(RS-24 的配額平均正是靠這些格),
-        沒有任何地方再檢查一次 —— 報告是求解當下那一份,側欄的紅底又用著
-        RS-24 之前的舊規則。判準與求解器共用 `biopsy_quota_warnings`。
-
-        ★只點名「本月真的排到東西」的梯次★:邊界梯次(這個月一天都還沒排)
-        本來就是 0 次,點名它只是噪音 —— 求解器用 `solved_batch_ids`
-        表達同一件事,這裡的等價物是「本月的 day_slots 裡有它做主的日子」。
+        求解當下的警告只算那一次的結果，手動調整之後要再檢查一次；判準與求解器共用 `biopsy_quota_warnings`。
+        只點名本月真的排到東西的梯次：邊界梯次本來就是 0 次，點名只是噪音。
         """
         inp = self.build_day_input(ym) if inp is None else inp
         if day_slots is None:
@@ -1500,7 +1399,7 @@ class RosterService:
         active = self._active_batch_ids(inp, order, day_slots)
         counts = self._course_biopsy_counts(ym, order, inp.course_days)
         slots, more = batch_biopsy_slots(inp, order)
-        # ★cap 的分母要先套鎖定調整★(外審 RS-28 R2 P2):與求解器同一份實作
+        # cap 的分母要先套鎖定調整:與求解器同一份實作
         #   (鎖定格先拿掉、有效鎖定切片加回)—— 否則求解器合法排出的平均結果
         #   會被這裡誤報「超過配額」,反向也會漏掉等量的超額。
         apply_locked_adjustments(inp, order, slots)
@@ -1511,20 +1410,10 @@ class RosterService:
                                      caps=caps, minimum=inp.training.clerk_biopsy_low)
 
     def _active_batch_ids(self, inp, order, day_slots) -> set:
-        """★本月真的排到東西的梯次★ → {梯次 id}(求解器 `solved_batch_ids`
-        在 service 這一側的等價物)。
+        """本月真的排到東西的梯次 → {梯次 id}（求解器 `solved_batch_ids` 的等價物）。
 
-        邊界梯次(這個月一天都還沒排)本來就是 0 次,點名它只是噪音。
-        ★不在本月開診格網裡的鍵不算數★(外審 RS-28 R1 P2):鎖定日事後變成
-        假日/整日停診時,RF-02 會★原樣保留★那一格 —— 它在本月的鍵裡,卻不在
-        格網裡。求解器是在迭代 `inp.grid` 時才把梯次加進去的,拿年月當等價物
-        會把整梯點亮成「排過了」而誤報。★這一個條件同時就是月份過濾★:
-        `inp.grid` 只含本月日期,他月殘留鍵必然不在裡面。之前另外寫的
-        `(d.year, d.month)` 檢查已被它完全涵蓋 —— 突變驗證抓到那行是死碼
-        (反例被這裡先擋住),★量不到的守衛是死碼★,故刪除而不是留著誤導。
-
-        ★只有一份★(RS-33):切片配額與跟診區間兩個現況點名共用 —— 兩邊各算
-        一次的話,只會有一邊跟著求解器的判準走。
+        不在本月開診格網裡的鍵不算數：鎖定日事後變成假日/停診時會原樣保留那一格，拿它當依據會誤報整梯。
+        `inp.grid` 只含本月日期，所以這也是月份過濾。切片配額與跟診區間兩個點名共用這一份。
         """
         active: set = set()
         for iso in day_slots or {}:
@@ -1537,7 +1426,7 @@ class RosterService:
             owner = day_owner_batch(order, d)
             if owner is not None:
                 active.add(owner.id)
-        # ★不加「active 是空的就早退」★:`only_ids=active` 本來就把它們全部
+        # 不加「active 是空的就早退」:`only_ids=active` 本來就把它們全部
         #   濾掉了,那個早退量不出任何差別 —— 量不到的守衛是死碼,留著只會
         #   讓人以為「不點名」是在那裡決定的(同 RS-27 拿掉的那一個)。
         return active
@@ -1546,9 +1435,9 @@ class RosterService:
                                   day_slots=None) -> list:
         """[RS-33] Clerk 整梯跟診次數的【現況】點名 → 警告清單。
 
-        ★求解當下說過的話,手改之後要有人再說一次★(與 RS-28 的切片配額同一個
-        理由,判準也共用同一支 `clerk_seat_band_warnings`)。而且★上限那一半
-        只有在這裡才量得到★:自動排班到上限就把座位留空,永遠排不出超額
+        求解當下說過的話,手改之後要有人再說一次(與 RS-28 的切片配額同一個
+        理由,判準也共用同一支 `clerk_seat_band_warnings`)。而且上限那一半
+        只有在這裡才量得到:自動排班到上限就把座位留空,永遠排不出超額
         —— 超過上限必然來自月曆上的手動調整,求解器那一側看不到。
         """
         inp = self.build_day_input(ym) if inp is None else inp
@@ -1565,10 +1454,10 @@ class RosterService:
             # 與求解器同一個判準:整梯走完才談「偏少」(跨月梯次排完第一個月
             # 時必然不足,那是還沒排到、不是事實)。
             ended_ids=ended, training=inp.training) + clerk_seat_uneven_warnings(
-            # [RS-34/RS-35] ★求解當下說過的話,手改之後要有人再說一次★:
+            # [RS-34/RS-35] 求解當下說過的話,手改之後要有人再說一次:
             #   自動排班會把跟診次數收進 ±1,使用者在月曆上挪一格就可能破功
             #   —— 而那一格是他自己挪的,沒有人會再算一次。
-            #   ★判準與求解器共用★(容許範圍、以及「請假者比較少不算」):
+            #   判準與求解器共用(容許範圍、以及「請假者比較少不算」):
             #   否則求解器合法排出的 9/9/10 會在這裡被點名,變成
             #   「系統要求你去修一個它自己認為正確的班表」。
             inp.clerk_batches, counts, only_ids=active & ended,
@@ -1577,21 +1466,10 @@ class RosterService:
                           inp, b, clerk_leave_days(inp))})
 
     def _course_seat_counts(self, ym: str, order, course_days=()) -> dict:
-        """整梯的【跟診】次數,逐日以勝者梯次歸屬 → {(梯次 id, 代號): 次數}。
+        """整梯的【跟診】次數，逐日以勝者梯次歸屬 → {(梯次 id, 代號): 次數}。
 
-        與 `_course_biopsy_counts` 走同一條路(三個月都掃、只採各月的本月鍵、
-        掉出開診格網的不算、逐日以勝者梯次歸屬)——★理由完全相同★:Clerk 代號
-        跨梯重用,拿代號統計當梯次命名空間會把前一梯的次數算進後一梯。
-        差別只在數的是哪一種格 → `is_follow_slot`(與週期統計★共用同一份定義★)。
-
-        ★這裡刻意【不】濾梯次成員★:跟診房裡 PGY 與 Clerk 坐在一起,直覺上
-        該把 PGY 濾掉 —— 但 `clerk_seat_band_warnings` 本來就★只讀
-        `b.members`★,非成員的鍵永遠沒有人去看它;而唯一會讓兩者撞在一起的
-        狀態(同一個代號同時是 PGY 與該梯 Clerk,見
-        `validate_roster_identity_invariants`)裡,那個代號本來就在
-        `members` 內 —— 濾了也照樣算進去。也就是說那道判準在★每一個可達
-        狀態★下都分不出勝負。★量不到的守衛是死碼★(同 RS-28 拿掉的
-        `(d.year, d.month)`),留著只會讓人以為「不算 PGY」是在這裡決定的。
+        與 `_course_biopsy_counts` 走同一條路，理由相同（Clerk 代號跨梯重用）；只差數的是 `is_follow_slot`。
+        刻意不濾梯次成員：`clerk_seat_band_warnings` 只讀 `b.members`，非成員的鍵沒有人看。
         """
         counts: dict = {}
         for m in (prev_ym(ym), ym, next_ym(ym)):
@@ -1619,16 +1497,10 @@ class RosterService:
         return counts
 
     def _course_biopsy_counts(self, ym: str, order, course_days=()) -> dict:
-        """整梯的切片次數,★逐日以勝者梯次歸屬★ → {(梯次 id, 代號): 次數}。
+        """整梯的切片次數，逐日以勝者梯次歸屬 → {(梯次 id, 代號): 次數}。
 
-        ★不可以拿 `day_course_stats` 的代號統計當梯次命名空間★
-        (外審 RS-28 R1 P1):它只用「梯次日期範圍 + 代號」篩選,而 Clerk 代號
-        ★跨梯會重用★ —— RS-26 就是為了這件事才把求解器的公平計數鍵改成
-        `(梯次, 代號)`。兩梯部分重疊時,前一梯 C1 在重疊日的切片會被算進後一梯
-        的 C1,於是後一梯明明全員都沒切,驗證器卻可能只標另一人、甚至不出聲。
-        在 service 這一側再算一次代號統計,等於繞過那道隔離。
-
-        ★各月檔只採本月鍵★:與報告/匯出/週期統計同一道過濾(見 RS-27)。
+        不可以拿 `day_course_stats` 的代號統計代替：Clerk 代號跨梯會重用，兩梯重疊時前一梯 C1 的切片
+        會被算進後一梯的 C1。各月檔只採本月鍵，與報告/匯出/週期統計同一道過濾。
         """
         counts: dict = {}
         for m in (prev_ym(ym), ym, next_ym(ym)):
@@ -1642,7 +1514,7 @@ class RosterService:
                 if (d.year, d.month) != (_my, _mm):
                     continue
                 if course_days and iso not in course_days:
-                    # ★掉出開診格網的內容不算數★(外審 RS-28 R1 P2):RF-02 會
+                    # 掉出開診格網的內容不算數:RF-02 會
                     #   原樣保留鎖定日事後變成假日/停診的那一格 —— 它不是這一梯
                     #   排得到的量,算進次數會讓配額判斷失真。
                     continue
@@ -1657,38 +1529,24 @@ class RosterService:
 
     def validate_day_structure(self, ym: str, *, day_slots=None,
                                inp=None) -> list:
-        """★結構性錯誤★ —— 這張日排班在【規則上不可能成立】的地方。回訊息清單。
+        """結構性錯誤 —— 這張日排班在【規則上不可能成立】的地方。回訊息清單。
 
-        與 `quick_validate_day` 的其他檢查刻意分開,因為兩者的處置不同
-        (使用者 2026-08-25 定案):
-          * 手動編輯:兩類都★只警告、不擋存檔★(設計 §16.4 的一貫作風);
-          * 定案:★只擋這一類★。定案會重算帳本並讓月檔唯讀 —— 帶著
-            「切片室 3 個人」定案下去,只能靠解除定案才救得回來。
-            而「當日請假卻被排」「輪不到切片室」那些是【要知道但可能正確】
-            的現況,擋了會讓月結卡死。
+        與 `quick_validate_day` 分開，因為處置不同（使用者 2026-08-25 定案）：手動編輯兩類都只警告；
+        定案只擋這一類（定案是單向的）。「請假卻被排」「輪不到切片室」可能正確，擋了會讓月結卡死。
 
-        檢的是四件事(每一條都出自設計文件,不是這裡發明的):
-          1. 照光 = 0~1 位★本月 PGY★(P2:每時段恰 1 位 PGY,含週三下午);
-          2. 治療室 = 0~1 位★本月 PGY★(P2;週三下午休診 → 0 位也合法,
-             RS-15 兩位 PGY 月的二早/四下/五早同樣是 0 位);
-          3. 切片室 = 0~1 位★當天勝者梯次的 Clerk★(C2 一個時段一個人;
-             C3 有開才排 → 0 位合法。勝者判準與求解器共用
-             `solve_day.day_owner_batch`);
-          4. 同一個人同一時段只能有一個工作(放假也算矛盾),
-             跟診房不得超過房容量。
+        1. 照光 = 0~1 位本月 PGY（含週三下午）；
+        2. 治療室 = 0~1 位本月 PGY（週三下午休診 0 位；兩位 PGY 月的二早/四下/五早同樣 0 位）；
+        3. 切片室 = 0~1 位當天勝者梯次的 Clerk（勝者判準共用 `solve_day.day_owner_batch`）；
+        4. 同一個人同一時段只能有一個工作（放假也算矛盾），跟診房不得超過房容量。
+        「幾位」與「誰」都要查，身分是規則的一半。
 
-        ★「幾位」與「誰」都要查★:只查人數的話,「照光排一位 Clerk」照樣過關
-        —— 那一格的規則是「一位 PGY」,身分本來就是規則的一半。
-
-        `day_slots` / `inp` 可由呼叫端帶入,讓定案能驗【它正要定案的那一份
-        月檔快照】,而不是另外再讀一次(外審 RS-6 的同一個理由:兩次讀取
-        之間的差異會讓「驗過的」與「存下去的」不是同一份)。
+        `day_slots` / `inp` 可由呼叫端帶入：定案驗的必須是它正要定案的那一份快照。
         """
         if day_slots is None:
             day_slots = self.storage.load_month(ym).get("day_slots") or {}
         if not day_slots:
-            # ★沒有日排班就沒有結構可言 —— 而且不可以為了「檢查」去讀一份
-            #   這條路本來不需要的權威輸入★:定案原本不碰門診模板/梯次/切片
+            # 沒有日排班就沒有結構可言 —— 而且不可以為了「檢查」去讀一份
+            #   這條路本來不需要的權威輸入:定案原本不碰門診模板/梯次/切片
             #   格網,多讀一次就是多一條與定案無關的失敗路徑(只有 R/VS 值班
             #   的月份會因為那些檔案的問題而定不了案)。
             return []
@@ -1704,11 +1562,11 @@ class RosterService:
             except (ValueError, TypeError):
                 continue
             if (d.year, d.month) != (_y, _m):
-                # ★他月的殘留鍵不歸這個月管★(外審 RS-27 R1 P1):
+                # 他月的殘留鍵不歸這個月管:
                 #   `set_day_slot` 不強制 `d ∈ ym`,月檔因此可能殘留他月的鍵
                 #   (舊檔、手改 JSON、跨機合併)——報告、匯出、週期統計三處
                 #   都各自把非本月鍵濾掉,這裡是同一道過濾。
-                #   ★而且這裡是【閘門】★:本月的 UI 只列得出本月的日期,
+                #   而且這裡是【閘門】:本月的 UI 只列得出本月的日期,
                 #   拿他月的殘留擋住定案,使用者在程式裡沒有任何辦法修好它
                 #   —— 那就是一道沒有出口的閘門(只能手改 JSON)。
                 #   它自己那個月份的驗證會看到它。
@@ -1717,7 +1575,7 @@ class RosterService:
             owner_members = {str(c) for c in (owner.members if owner else [])}
             for session, slots in sorted((day_slots.get(iso) or {}).items()):
                 when = f"{d.month}/{d.day} {session}"
-                # ── 同一個人同一時段只能做一件事 ──────────────────────
+                # ── 同一個人同一時段只能做一件事 ──
                 _where: dict = {}
                 for slot, members in (slots or {}).items():
                     for c in (members or []):
@@ -1730,7 +1588,7 @@ class RosterService:
                                         kind="同一個人同時排在兩個地方", who=c, when=when))
                 for slot, members in sorted((slots or {}).items()):
                     members = [str(c) for c in (members or [])]
-                    # ★空格不必特別短路★:下面每一條對空清單本來就是「沒問題」
+                    # 空格不必特別短路:下面每一條對空清單本來就是「沒問題」
                     #   (`> 1` 不成立、沒有 outsider、沒有超容量)。加一個
                     #   `if not members: continue` 量不出任何差別 —— 那種
                     #   守衛只會讓人以為「空格是在這裡被放行的」。
@@ -1768,25 +1626,20 @@ class RosterService:
         return out
 
     def quick_validate_day(self, ym: str) -> list:
-        """[RS-07] PGY/Clerk 日排班快速檢查（warn 不擋存，符合設計 §16.4）。回傳訊息清單：
-        (a)請假者被排、(b)代號不在當日名單/梯次、(c)週三下午治療室/切片有人、
-        (d)停診房仍有人(兜 RS-03/05 殘留)、
-        (e)★合併後才成立的名單身分衝突★(外審 2026-08-22 P2-03:兩台各改
-        一個檔,git 乾淨合併但結果違規)—— 它不屬於某一天,卻會讓每一天都
-        少一個人,放在同一個警告面板使用者才有機會修。
+        """PGY/Clerk 日排班快速檢查（warn 不擋存，設計 §16.4）。回傳訊息清單：
+        (a) 請假者被排、(b) 代號不在當日名單/梯次、(c) 週三下午治療室/切片有人、(d) 停診房仍有人、
+        (e) 合併後才成立的名單身分衝突（兩台各改一個檔，git 乾淨合併但結果違規）。
 
-        ★結構性錯誤(特別格的人數/身分、一人多工、房容量)在
-        `validate_day_structure()`★(RS-27):同一份實作也給定案當閘門用
-        —— 面板上看到的與擋定案的必須是同一套判準,不然使用者會遇到
-        「面板沒說什麼,定案卻不讓過」。"""
+        結構性錯誤在 `validate_day_structure()`，定案也用同一份當閘門：面板看到的與擋定案的必須一致。
+        """
         out: list = list(self.validate_roster_identity_invariants())
         month = self.storage.load_month(ym)
         day_slots = month.get("day_slots") or {}
-        # [R6-P2-01] ★這一項要排在「本月還沒排班就早退」【之前】★
-        #   (外審 R1 P2):平移沒收斂時定案會被擋,而使用者最常是在【還沒排班】
+        # [R6-P2-01] 這一項要排在「本月還沒排班就早退」【之前】
+        #   :平移沒收斂時定案會被擋,而使用者最常是在【還沒排班】
         #   的時候才發現定不了案 —— 面板卻是空的,正好還原了這道閘門本來要修的
         #   那個「畫面上完全看不出來」。
-        #   ★不必先建 `inp`★:沒有待辦時它連建都不建(見該方法),所以放在這裡
+        #   不必先建 `inp`:沒有待辦時它連建都不建(見該方法),所以放在這裡
         #   不會讓每個月都多付一次 `build_day_input`。
         out.extend(blocking(self.require_grid_shifts_reconciled(ym)))
         if month.get("family_month_roster") or month.get("family_follow"):
@@ -1805,13 +1658,13 @@ class RosterService:
         _order = arbitration_order(inp)
         # [RS-30] RS-15 的判準與求解器同一條:該月 PGY 名單恰 2 位。
         _two_pgy = len({str(c) for c in inp.pgy_roster}) == 2
-        # ★整梯真正排得到的切片時段★:算一次就好(逐格重算是 O(n²))。
+        # 整梯真正排得到的切片時段:算一次就好(逐格重算是 O(n²))。
         _open_slots, _ = batch_biopsy_slots(inp, _order)
         out.extend(blocking(self.validate_day_structure(ym, day_slots=day_slots, inp=inp)))
         # [RS-28] 切片配額的現況點名(輪不到 / 次數不均)——手改過的格也算數。
         out.extend(self.validate_course_quota(ym, inp=inp,
                                               day_slots=day_slots)[0])
-        # [RS-33] 跟診時段落在 7-11 之外的現況點名(★超過上限只有手改得出來★)。
+        # [RS-33] 跟診時段落在 7-11 之外的現況點名(超過上限只有手改得出來)。
         out.extend(self.validate_course_seat_band(ym, inp=inp,
                                                   day_slots=day_slots))
         closures = self.clinic_closures(ym)
@@ -1822,7 +1675,7 @@ class RosterService:
                 d = date.fromisoformat(iso)
             except (ValueError, TypeError):
                 continue
-            # ★名單檢查也要套勝者判準★(全審 2026-08-24 P2-03):同一天被多梯
+            # 名單檢查也要套勝者判準(全審 2026-08-24 P2-03):同一天被多梯
             #   涵蓋時只有勝者梯次排得到人(RF-08),敗者梯次的成員那天不上班
             #   —— 拿聯集當「合法名單」,手動把敗者梯次的 Clerk 排進跟診診間
             #   完全不會被點名(結構驗證只管特別格與容量)。判準與求解器、
@@ -1854,13 +1707,13 @@ class RosterService:
                     if slot in closed and members:
                         out.append(note(f"{iso} {session}：{slot} 已停診，"
                                         f"卻仍排了 {'、'.join(members)}", kind="停診的診間還排了人", who=f"{slot} 診", when=when))
-                    # ★[RS-30 / 全審 P2-04] 手動路徑也要知道「這一格今天開不開」★
+                    # [RS-30 / 全審 P2-04] 手動路徑也要知道「這一格今天開不開」
                     #   結構驗證刻意只管【幾位、什麼身分】(RS-27 的定義),
                     #   而自動排班還知道另外兩件事,手動編輯卻完全不知道:
                     #   ①切片室那一格今天有沒有開放(C3:開放格網是手動維護的);
                     #   ②RS-15 兩位 PGY 月的二早/四下/五早治療室不排。
-                    #   依使用者 2026-08-25 的定案,這兩條★只警告、不擋存也不擋
-                    #   定案★(它們是排班規則,不是「規則上不可能成立」的結構)。
+                    #   依使用者 2026-08-25 的定案,這兩條只警告、不擋存也不擋
+                    #   定案(它們是排班規則,不是「規則上不可能成立」的結構)。
                     if (slot == BIOPSY and members
                             and not (all(c in inp.external_roster + inp.family_roster for c in members)
                                      and external_biopsy_open(inp, d, session))
@@ -1899,7 +1752,7 @@ class RosterService:
         inp = inp or self.build_day_input(ym, src=src)
         cur_slots = (day_slots_override if day_slots_override is not None
                      else (source.load_month(ym).get("day_slots") or {}))
-        # [codex P2] PGY=本月 → 以月份起訖裁切:set_day_slot 不強制 d∈ym,月檔可能殘留
+        # PGY=本月 → 以月份起訖裁切:set_day_slot 不強制 d∈ym,月檔可能殘留
         # 跨月 iso 鍵(如鎖定殘留),不裁切會灌進 PGY 月統計。
         y, m = int(ym[:4]), int(ym[5:7])
         m_first = date(y, m, 1)
@@ -1922,7 +1775,7 @@ class RosterService:
             for ymm in course_months:
                 slots = (cur_slots if ymm == ym
                          else (month_data[ymm].get("day_slots") or {}))
-                # [codex P2] 各月檔只採「屬於該月」的 iso 鍵:月檔可能殘留跨月鍵
+                # 各月檔只採「屬於該月」的 iso 鍵:月檔可能殘留跨月鍵
                 # (set_day_slot 不強制 d∈ym),不過濾會蓋掉另一個月檔的權威內容。
                 merged.update({iso: v for iso, v in slots.items()
                                if iso[:7] == ymm})
@@ -1971,21 +1824,15 @@ class RosterService:
         return data
 
     def update_month(self, ym: str, mutator, *, retries: int = 4):
-        """讀最新月檔 → 套上【這一個窄改動】→ CAS 寫回;被搶先就重讀重套。
+        """讀最新月檔 → 套上【這一個窄改動】→ CAS 寫回；被搶先就重讀重套。
 
-        ★整份寫回一個舊快照會靜默吃掉他機的修改★(外審排班第 1 輪 P1-01):
-        月檔一個檔案裝著 R/VS 值班、日排班、請假、指定、停診…… 跨機同步的
-        背景 pull 會在「讀出來 → 改 → 存回去」中間把它換成他機的新版本,
-        而整份 `save_month(舊快照)` 會把對方剛同步成功的欄位一起退回去 ——
-        從 Git 看來那是 pull 之後產生的合法新變更,擋不住,也看不出來。
-        所以窄改動一律走這裡:CAS 失敗就【重讀最新版、把同一個改動再套一次】,
-        對方的欄位因此保留。
+        整份寫回舊快照會靜默吃掉他機的修改：一個月檔裝著值班、日排班、請假、停診……，背景 pull 會在中間
+        把它換成新版本，從 Git 看來卻是合法的新變更。所以窄改動一律走這裡，對方的欄位才會保留。
 
-        `mutator(month)` 的回傳值原樣回傳給呼叫端。★mutator 必須可重跑★
-        (它拿到的永遠是當下最新的月檔,可能被呼叫不只一次);會改到別的檔案
-        或有其他副作用的動作,放在這個呼叫【之後】做,不要放進 mutator。
+        `mutator(month)` 的回傳值原樣回傳；它可能被呼叫不只一次，所以必須可重跑，
+        會改別的檔案或有其他副作用的動作放在這個呼叫之後。
         """
-        # ★窄改動的基底必須是可信的★(外審排班 RS-6):寬鬆載入對壞檔會回一份
+        # 窄改動的基底必須是可信的(外審排班 RS-6):寬鬆載入對壞檔會回一份
         #   預設空月檔,拿它當基底把這一次的改動寫回去 = 整月的值班/請假/報告
         #   被清成只剩這一格(`_guard_overwrite` 只留一份 `.corrupt-` 備份就
         #   放行,擋不住)。`_update_canonical` 早就是這樣做的,月檔不能例外。
@@ -2004,12 +1851,12 @@ class RosterService:
         raise last
 
     class _DerivedIntent:
-        """意圖的當次狀態:★呼叫端要能說「這個衍生物其實沒重建成功」★。
+        """意圖的當次狀態:呼叫端要能說「這個衍生物其實沒重建成功」。
 
         (外審次輪 P2-02)`set_cell` / `resettle` 這些路徑把重排的例外接住並
         照樣存月檔(使用者需求:重排失敗不擋手動改格)—— 於是 context manager
         看到的是正常返回,意圖被清掉,而 `biopsy.json` 根本沒跟著新的班表走。
-        意圖代表的是★「衍生物還沒重建成功」★,不是「第二次寫檔還沒做完」。
+        意圖代表的是「衍生物還沒重建成功」,不是「第二次寫檔還沒做完」。
         """
 
         def __init__(self):
@@ -2026,30 +1873,21 @@ class RosterService:
     @contextlib.contextmanager
     def settle_intent(self, scope: str, ym: str, kind: str = "all", *,
                       witness_ym: "str | None"):
-        """★兩個檔的寫入之間斷電/當掉,要留得下線索★(外審排班 RS-10 / P2-02)
+        """兩個檔（月檔與 biopsy.json／帳本）的寫入之間斷電或當掉，要留得下線索。
 
-        月檔與 `biopsy.json`(或帳本)是兩個檔。同一個 `write_barrier` 擋得住
-        背景 Git merge 與其他執行緒,★擋不住行程被砍、停電、或第二次寫入的
-        I/O 失敗★ —— 那會留下「月檔已換成新的 saturday_biopsy、biopsy.json
-        還是舊的」,而且沒有任何紀錄。
-        意圖只記 (scope, 月份):帳本與切片計數都是【可以從月檔重算出來的
-        衍生物】,下次開程式的 `reconcile_pending_settles` 會用月檔把它們
-        重建到一致(收斂不了就保留意圖並告警,不可以靜默清掉)。
+        `write_barrier` 擋得住背景合併與其他執行緒，擋不住行程被砍或第二次寫入失敗。意圖只記 (scope, 月份)：
+        衍生物都能從月檔重算，下次開程式由 `reconcile_pending_settles` 收斂（收斂不了就保留並告警）。
 
-        ★離開時只有在沒有例外的情況下才清★:所以這裡刻意不寫 try/finally。
-        ★而且只清掉【這一次記下的】那一筆★(外審排班 RS-10 第 1 輪 P1):
-        `mark_pending_settle` 是冪等的 —— 已經有一筆的話它不會再記,而那一筆
-        屬於【另一個還沒完成的操作】(例如上一次 accept 寫完月檔、帳本卻寫失敗)。
-        這條手動路徑★只重算切片,不會重算帳本★,把別人的意圖一併清掉等於替它
-        宣稱「已經一致了」,開程式時的收斂從此不會再跑,而帳本就一直錯下去
-        (它還是下個月公平目標的基準)。
+        離開時只有沒有例外才清，所以刻意不寫 try/finally；而且只清【這一次記下的】那一筆：
+        `mark_pending_settle` 是冪等的，已存在的那筆屬於另一個還沒完成的操作，清掉等於替它宣稱已經一致，
+        帳本就一直錯下去（它是下個月公平目標的基準）。
         """
         mine = self.storage.mark_pending_settle(scope, ym, kind)
-        # ★意圖要在來源寫入之前記下,所以來源自己失敗時會留下一筆不存在的債★
-        #   (外審 2026-08-22 P2)`witness_ym` 指的是【這個區塊會改到的那份
+        # 意圖要在來源寫入之前記下,所以來源自己失敗時會留下一筆不存在的債
+        #   `witness_ym` 指的是【這個區塊會改到的那份
         #   來源月檔】:進場先量它的識別,例外時再量一次 —— 內容沒變就代表
         #   什麼都沒落地,那筆意圖是誤報,清掉它(否則它會擋住定案,而其實
-        #   沒有任何東西需要收斂)。★量不到一律當作有債★(見 `_source_unchanged`)。
+        #   沒有任何東西需要收斂)。量不到一律當作有債(見 `_source_unchanged`)。
         #   `witness_ym=None` ＝【來源在進場之前就已經落地】(跨月週五那條),
         #   此時進場即負債,失敗一律保留。
         _w0 = (self.storage.month_revision(witness_ym)
@@ -2075,7 +1913,7 @@ class RosterService:
     def _source_unchanged(self, witness_ym: "str | None", rev0) -> bool:
         """那一份來源月檔的內容,從進場到現在【證明得了】沒有變過嗎?
 
-        ★量,不要推理★:靠「例外的型別看起來像是寫入前拋的」去猜,遲早會
+        量,不要推理:靠「例外的型別看起來像是寫入前拋的」去猜,遲早會
         猜錯一個路徑,而猜錯的方向是【靜默丟掉一筆真的債】。
         量不到(檔案暫時讀不到)或本來就沒有 witness 一律回 False ——
         「查不出來」不可以被當成「沒事發生」;多留一筆意圖的代價只是下次
@@ -2091,24 +1929,19 @@ class RosterService:
     @contextlib.contextmanager
     def biopsy_obligation(self, ym: str, what: str = "週六切片重排", *,
                           witness_ym: "str | None"):
-        """「先改來源、再重建切片衍生物」的★唯一★包裝(外審 2026-08-22 P2-01)。
+        """「先改來源、再重建切片衍生物」的唯一包裝。
 
-        用法:
-            with self.biopsy_obligation(ym, witness_ym=ym) as ob:
-                mutate_source()                # 請假/值班/梯次…
-                try:
-                    self.recompute_saturday_biopsy(ym)
-                except Exception as e:
-                    ob.keep(str(e))            # 來源已改、衍生物沒跟上
+        用法：
+        with self.biopsy_obligation(ym, witness_ym=ym) as ob:
+            mutate_source()                # 請假/值班/梯次…
+            try:
+                self.recompute_saturday_biopsy(ym)
+            except Exception as e:
+                ob.keep(str(e))            # 來源已改、衍生物沒跟上
 
-        ★不要靠每個呼叫端自己記得補意圖★:`set_leaves` 與跨月週五那兩條路
-        原本只 log 就算了 —— 請假已經落地、`saturday_biopsy`/`biopsy.json`
-        還停在舊狀態,而且沒有任何人負責收斂(使用者只看到「請假成功」)。
-        ★重建成功時什麼都不留★:意圖只在真的失敗時保留。
-        ★`witness_ym` 沒有預設值★(外審 2026-08-22 P2):它決定「來源自己
-        失敗時要不要撤掉這筆意圖」,而兩種答案各自對得起某些呼叫端 ——
-        給它預設值的話,寫錯的那一端會安靜地丟掉一筆真的債(跨月連動就是
-        這種:來源是【本月】的週五值班,義務卻記在下個月頭上)。
+        重建成功時什麼都不留，意圖只在真的失敗時保留；不要靠每個呼叫端自己記得補。
+        `witness_ym` 決定「來源自己失敗時要不要撤掉這筆意圖」，刻意沒有預設值：跨月連動的來源是本月、
+        義務卻記在下個月，寫錯的那一端會安靜地丟掉一筆真的債。
         """
         with self.settle_intent("r", ym, kind="biopsy",
                                 witness_ym=witness_ym) as state:
@@ -2124,11 +1957,11 @@ class RosterService:
                        witness_ym: "str | None"):
         """R 才會寫切片帳本 → 只有 R 需要這一筆意圖(見 `settle_intent`)。
 
-        ★種類是 biopsy★(外審次輪 P2-02):這條路只重建切片計數,帳本沒動 ——
+        種類是 biopsy(外審次輪 P2-02):這條路只重建切片計數,帳本沒動 ——
         用 "all" 的話,它會涵蓋(並在成功時清掉)別人未完成的帳本義務。
         """
         if scope != "r":
-            # ★仍然吐一個狀態物件★:呼叫端不必為了 VS 分岔寫 if,
+            # 仍然吐一個狀態物件:呼叫端不必為了 VS 分岔寫 if,
             #   對它 .keep() 是無害的(沒有意圖可保留)。
             return contextlib.nullcontext(RosterService._DerivedIntent())
         return self.settle_intent("r", ym, kind="biopsy",
@@ -2138,15 +1971,15 @@ class RosterService:
                           retries: int = 4):
         """讀最新的正典檔 → 套上【這一個窄改動】→ CAS 寫回;被搶先就重讀重套。
 
-        ★`update_month` 的同一套道理,擴到月檔以外的正典檔★
+        `update_month` 的同一套道理,擴到月檔以外的正典檔
         (外審排班第 2 輪 P1-01):設定頁的每一次編輯都是整份 read-modify-write,
         而背景 pull 會在中間換掉檔案 —— 他機剛新增的成員因此被靜默移除,
-        接著 `_sync_ledger` 還會把那個人的點數/歷史當成「已離職」作廢。
+        接著 帳本同步 還會把那個人的點數/歷史當成「已離職」作廢。
         「存檔前再讀一次」不夠(那只是把窗口縮小);要的是【比對-交換】。
 
-        `mutator(data)` 的回傳值原樣回傳。★mutator 必須可重跑★。
+        `mutator(data)` 的回傳值原樣回傳。mutator 必須可重跑。
         """
-        # ★窄改動的【基底】必須是可信的,而且要與 revision 是同一份位元組★
+        # 窄改動的【基底】必須是可信的,而且要與 revision 是同一份位元組
         #   `load_*` 對壞檔/鎖檔一律靜默回空,拿它當基底再寫回去,一次新增成員
         #   就會把整份設定清成只剩那一個人(2026-07-25 已經學過這條)。
         #   而「先嚴格檢查、再算 revision、再 load」是三次獨立的讀取 ——
@@ -2155,9 +1988,9 @@ class RosterService:
         #   讀一次位元組,嚴格解析它、也用它算 revision;壞檔直接拋、磁碟不動。
         last: "StaleRosterDataError | None" = None
         for _ in range(max(1, int(retries))):
-            # ★會整份寫回去的路徑也要驗內容★(外審 RS-20 R1-4):typed loader
+            # 會整份寫回去的路徑也要驗內容:typed loader
             #   會把壞掉的項目先濾掉,接著這裡把「濾掉之後」的整份存回去 ——
-            #   ★那是永久刪除★,而使用者只是在設定頁改了另一筆資料。
+            #   那是永久刪除,而使用者只是在設定頁改了另一筆資料。
             data, rev = self.storage.canonical_snapshot(name, validate=True)
             out = mutator(data)
             try:
@@ -2172,17 +2005,17 @@ class RosterService:
         raise last
 
     def change_members_and_sync_ledger(self, scope: str, mutator) -> None:
-        """名單變更 + 帳本同步是★一件事★,整段在同一個臨界區內完成。
+        """名單變更 + 帳本同步是一件事,整段在同一個臨界區內完成。
 
         (外審排班 RS-5 第 1 輪 P1-1)分開做的話會這樣壞:名單那一步已經走 CAS
         (他機新增的 F 因此保住了),但接著的帳本同步若拿【呼叫端事先算好的】
-        舊 ids 去 `sync_members`,F 不在那份名單裡 → ★它的餘額與所有 history
-        delta 被永久刪除★。所以 ids 必須從【剛剛寫成功的、受保護的最新
+        舊 ids 去 `sync_members`,F 不在那份名單裡 → 它的餘額與所有 history
+        delta 被永久刪除。所以 ids 必須從【剛剛寫成功的、受保護的最新
         config】重新推導,而且兩步之間不可以讓背景同步插進來。
         """
         with self.storage.write_barrier():
             self.update_config(mutator)
-            cfg = self.storage.load_config()      # ★重讀最新版再推導名單★
+            cfg = self.storage.load_config()      # 重讀最新版再推導名單
             ids = [m.get("id") for m in (cfg.get(f"{scope}_members") or [])]
             self.update_ledger(lambda led: sync_members(led, scope, ids))
 
@@ -2263,7 +2096,7 @@ class RosterService:
         話,欄位開著的期間他機加進 config 的人會被這次存檔【明確排除】——
         從此不在候選名單,而畫面看不出來。集合語意與 `set_leaves` 同規:
         增與刪都是使用者的意圖,合併到【現在的】名單上。
-        ★純調順序要尊重★:集合沒變且盤上沒被動過 → 照使用者排的順序整份採用
+        純調順序要尊重:集合沒變且盤上沒被動過 → 照使用者排的順序整份採用
         (set delta 看不見順序,這裡是唯一能保住它的分支)。
         """
         codes = assert_unique_codes(codes, "PGY 預設代號")
@@ -2309,11 +2142,11 @@ class RosterService:
                                   edited: dict) -> dict:
         """把使用者【真的改過的】梯次欄位套到最新的那一筆上。→ 實際套用的欄位。
 
-        ★對話框回的是整份預填紀錄,不是意圖★(外審排班 RS-8 第 1 輪 P1-01-C):
+        對話框回的是整份預填紀錄,不是意圖(外審排班 RS-8 第 1 輪 P1-01-C):
         整包寫回去的話,開窗期間他機改的欄位會被使用者沒動過的舊值悄悄還原 ——
         起始日被改回去就等於改變「這個梯次存在於哪些日期」:求解候選人、切片
         格網覆蓋範圍、跨月統計全部跟著錯,而畫面上看不出來。
-        使用者真的改過、而盤上也被改過的欄位 → ★明確拒絕★(不猜誰贏)。
+        使用者真的改過、而盤上也被改過的欄位 → 明確拒絕(不猜誰贏)。
         """
         edits = {k: v for k, v in (edited or {}).items()
                  if field_changed(v, (before or {}).get(k))}
@@ -2341,15 +2174,15 @@ class RosterService:
                 f"這個梯次（{key}）已不在清單中（可能已在另一台電腦刪除），"
                 f"本次變更未套用。")
 
-        # ★兩個正典檔的寫入包在同一個 write_barrier 內★(deep R1-2):
+        # 兩個正典檔的寫入包在同一個 write_barrier 內(deep R1-2):
         #   梯次檔落地與格網平移之間若讓背景 pull 插進來合併一份更新的
         #   batch+grid,平移就會拿【舊的位移量】去搬【新的格網】。barrier
-        #   擋住同步換檔;★行程被砍/停電擋不住 → 留一筆意圖★(外審次輪
+        #   擋住同步換檔;行程被砍/停電擋不住 → 留一筆意圖(外審次輪
         #   P2-05):中斷會留下「梯次已是新日期、格網還在舊日期」,而落在
         #   涵蓋範圍外的格子會被 `build_day_input` 直接忽略(切片室看起來
         #   整梯沒開),沒有任何紀錄。
         with self.storage.write_barrier():
-            # ★跨池檢查要看【成員】也要看【日期】★(外審 RS-17 R3):
+            # 跨池檢查要看【成員】也要看【日期】:
             #   時間範圍變成不變量的一部分之後,「成員沒動、只把梯次搬到
             #   另一個月」同樣能造出重疊 —— 守衛原本掛在 members 底下,
             #   那條路直接繞過去,落地成一份有效衝突(solver 之後只會把那位
@@ -2393,7 +2226,7 @@ class RosterService:
                 if _shift is not None:
                     self.storage.clear_pending_grid_shift(_shift[0])
                 raise
-            # ★起始日改了 → 切片格網在【同一個服務呼叫】內跟著平移★(RS-14):
+            # 起始日改了 → 切片格網在【同一個服務呼叫】內跟著平移(RS-14):
             #   原本由 UI 在存檔後另外呼叫,而且 payload 是開窗時讀的舊格網。
             #   old 取 before 的值 —— 上面的 clash 守衛已保證盤上此欄與
             #   before 一致,才輪得到這次 edits 落地。
@@ -2403,9 +2236,9 @@ class RosterService:
         return edits
 
     def validate_roster_identity_invariants(self) -> list:
-        """→ 目前資料裡★已經存在★的名單身分衝突(人話清單;空＝沒問題)。
+        """→ 目前資料裡已經存在的名單身分衝突(人話清單;空＝沒問題)。
 
-        (外審 2026-08-22 P2-03)寫入邊界只擋得住【這一台】的編輯:兩台分別
+        寫入邊界只擋得住【這一台】的編輯:兩台分別
         改 `months/YYYY-MM.json` 與 `clerk_batches.json` 時,git 會乾淨地把
         兩邊合起來 —— 誰都沒有違規,合併後的結果卻違反不變量。跨檔交易做
         不到,所以改成「事後一定看得到」:開程式時記一筆、日排班分頁的警告
@@ -2460,8 +2293,8 @@ class RosterService:
                        f" —— 請到設定頁修正")
         return out
 
-    # ── 跨池檢查的【時間範圍】(外審 RS-17 R2)────────────────────────────
-    #   ★同一個代號在不同時間屬於不同人是正常的★:七月的 PGY 代號 A 之後
+    # ── 跨池檢查的【時間範圍】──
+    #   同一個代號在不同時間屬於不同人是正常的:七月的 PGY 代號 A 之後
     #   變成八月梯次的 Clerk A —— 兩者從來不會在同一個時段同時在場,擋掉它
     #   等於禁止合法的重複使用(repo 自己的 `prior_pgy` 契約就是為了這件事
     #   而存在)。所以只比對【時間上真的重疊】的那一段。
@@ -2583,7 +2416,7 @@ class RosterService:
     def add_clinic_template_entry(self, wd, session: str, room: str,
                                   doctor: str = "",
                                   is_self_paid: bool = False) -> str:
-        """新增一筆門診模板列 → 這一筆的 ★穩定 id★。
+        """新增一筆門診模板列 → 這一筆的 穩定 id。
 
         (外審次輪 P2-04)刪除原本用「畫面上的第幾列」當持久身分 —— 他機在前面
         插入一筆之後,同一個 index 指到的是別人。id 由這裡產生並存進檔案,
@@ -2608,10 +2441,10 @@ class RosterService:
 
         身分優先序(外審次輪 P2-04):
           1. `entry_id`(本版新增的列都有)——他機怎麼增刪都指得準。
-          2. 舊資料沒有 id → 用★完整內容身分★(診間/醫師/自費)比對;
+          2. 舊資料沒有 id → 用完整內容身分(診間/醫師/自費)比對;
              內容相同的兩列在排班上完全等價,刪哪一筆結果一樣,故取第一筆。
         兩者都找不到 → `StaleRosterDataError`(可能已被他機刪掉),
-        ★絕不退回用 index 猜★。
+        絕不退回用 index 猜。
         """
         hit = {"ok": False}
 
@@ -2655,19 +2488,12 @@ class RosterService:
                          baseline, batch_start) -> dict:
         """把切片格網對話框裡【使用者真的改過的】格子套到最新格網。→ 套用的 delta。
 
-        edited/baseline 形狀:{(iso, session): bool}(對話框可見的格子);
-        batch_start=開窗當時的梯次起始日(這些格子被顯示時所依據的身分)。
-        ★整梯替換不是意圖★(RS-14,全審次輪 P1-02-A):對話框開著的期間他機改
-        的同梯其他格,會被開窗快照整包蓋回去 —— 而且是合法地蓋(mutation 在
-        最新版正典檔上執行,但 payload 是開窗時算好的舊整梯)。
-        使用者改過、而盤上也被他機改過的格子 → ★明確拒絕★(與 Clerk 欄位
-        delta 同規,不猜誰贏);沒動過的格子一律以盤上現值為準、絕不寫。
+        edited/baseline 形狀：{(iso, session): bool}；batch_start=開窗當時的梯次起始日。
+        沒動過的格子一律以盤上現值為準、絕不寫（整梯替換會蓋掉他機的修改）；
+        使用者改過、而盤上也被他機改過的 → 明確拒絕，不猜誰贏。
 
-        ★格子的絕對日期只有相對起始日才有意義★(deep R1-1):他機改了起始日
-        (格網已整組平移)或刪了梯次之後,舊日期的 delta 寫下去是一格
-        「窗外孤兒」—— `build_day_input` 只看目前 14 天覆蓋範圍,直接忽略它,
-        而畫面回報成功。梯次身分驗證與格網寫入包在同一個 write_barrier 內
-        (背景同步不得在兩讀之間換檔)。
+        日期只有相對起始日才有意義：他機改了起始日或刪了梯次之後，舊日期會寫成沒人讀的孤兒而畫面回報成功。
+        所以梯次身分驗證與格網寫入包在同一個 write_barrier 內。
         """
         delta = {k: bool(v) for k, v in (edited or {}).items()
                  if bool(v) != bool((baseline or {}).get(k))}
@@ -2714,7 +2540,7 @@ class RosterService:
     def _shift_biopsy_grid(self, batch_id, old_start, new_start) -> None:
         """梯次起始日改了 → 切片格網整組平移相同天數。
 
-        ★平移量算在 mutator 裡、以【最新】格網為底★(RS-14,全審次輪
+        平移量算在 mutator 裡、以【最新】格網為底(RS-14,全審次輪
         P1-02-B):原本 UI 先讀一份格網、算好 shifted 整包,再丟進 CAS ——
         CAS 看到的是最新版,payload 卻是開窗時那份,他機剛改的格子照樣被吃。
         已知殘留(外審同輪判 P2):梯次檔與格網檔是兩個正典檔,兩寫之間
@@ -2752,9 +2578,9 @@ class RosterService:
                        color: "str | None") -> "str | None":
         """把某一週的手動覆蓋色設成 color(None＝移除覆蓋、回歸自動色)。→ 新的值。
 
-        ★只動這一週★(外審排班 RS-5 第 1 輪 P1-3):UI 原本是「讀整份覆蓋集 →
+        只動這一週(外審排班 RS-5 第 1 輪 P1-3):UI 原本是「讀整份覆蓋集 →
         改一格 → `replace=True` 整組寫回」,他機剛設的別週覆蓋會被抹掉。
-        ★而且送的是【想要的顏色】,不是「切到下一個」★(第 2 輪 P2-02):
+        而且送的是【想要的顏色】,不是「切到下一個」:
         使用者看著粉色雙擊,他要的就是綠色;由程式對【他看不到的最新值】取
         下一個狀態,會跳到一個他沒有要求的顏色。下一個狀態由 UI 依畫面上的
         值算好(`WEEK_COLOR_CYCLE`)再送過來。
@@ -2832,15 +2658,15 @@ class RosterService:
             self.update_month(ym, mutate)
 
     def set_pgy_month_roster(self, ym: str, codes, *, baseline) -> None:
-        """`baseline`＝開窗時畫面上的那一份(必填)。★整份覆蓋會吃掉他機剛加
-        的人★:那個人明天就不會出現在日排班的候選名單裡,而畫面上看不出來。"""
+        """`baseline`＝開窗時畫面上的那一份(必填)。整份覆蓋會吃掉他機剛加
+        的人:那個人明天就不會出現在日排班的候選名單裡,而畫面上看不出來。"""
         base = [str(c) for c in (baseline or [])]
         edited = assert_unique_codes(codes, "當月 PGY 人員")
 
         def _mut(month):
             cur = month.get("pgy_month_roster")
             if cur is None:
-                # ★沒有月度覆蓋 ≠ 沒有「目前的名單」★(外審排班 RS-8 第 1 輪
+                # 沒有月度覆蓋 ≠ 沒有「目前的名單」(外審排班 RS-8 第 1 輪
                 #   P1):`None` 的語意是「沿用 config 的 PGY 名單」(對話框顯示
                 #   的也正是它)。當成空集合的話,他機剛加進 config 的人會在這次
                 #   存檔變成一份【明確排除他】的月度覆蓋 —— 他從此不在候選名單
@@ -2857,9 +2683,9 @@ class RosterService:
                                    "當月 PGY", "當月外訓")
             assert_no_cross_roster(merged, family_month_codes(month), "當月 PGY", "家醫科")
             month["pgy_month_roster"] = merged
-        # ★config 與月檔的讀寫要在同一個臨界區★:兩者之間背景同步換掉 config
+        # config 與月檔的讀寫要在同一個臨界區:兩者之間背景同步換掉 config
         #   的話,合併用的「目前名單」與寫進去的月檔不是同一個盤面。
-        #   ★跨池檢查也要在裡面★(外審 2026-08-22 P2-03):在外面查的話,
+        #   跨池檢查也要在裡面:在外面查的話,
         #   背景 pull 可以在「查完 Clerk 名單」與「寫進月檔」之間把他機新增
         #   的 Clerk 拉進來,寫出一個當場就違反不變量的月檔。
         with self.storage.write_barrier():
@@ -2914,10 +2740,10 @@ class RosterService:
                 month.pop("pgy_solo_tasks", None)
                 result = None
             else:
-                # 打開時是啟用的、現在被別台停用了 → 不可以默默再打開(外審 R1)。
+                # 打開時是啟用的、現在被別台停用了 → 不可以默默再打開。
                 if current is None and baseline is not None:
                     raise conflict
-                # ★只合併這次改動的格子★(delta):同一格別台也改了而且不一樣 → 拒絕。
+                # 只合併這次改動的格子(delta):同一格別台也改了而且不一樣 → 拒絕。
                 base = baseline or {}
                 result = dict(current or {})
                 for key in SOLO_TASK_KEYS:
@@ -2947,7 +2773,7 @@ class RosterService:
         def _mut(month):
             old = month.get("pgy_apply_pref")
             merged = merge_set_edit([str(c) for c in (old or [])], base, codes)
-            # ★合併之後要重新驗一次上限★:他機也剛加了一位的話,兩邊各自
+            # 合併之後要重新驗一次上限:他機也剛加了一位的話,兩邊各自
             #   合法、合起來就超過 2 位 —— 那時要明確拒絕,不可以自己挑掉一個。
             if len(merged) > 2:
                 raise ValueError(
@@ -2967,7 +2793,7 @@ class RosterService:
         baseline:開窗時月檔的原始欄位(存檔時用來發現他機同時修改);
         slots:上個月＋本月＋下個月已存的班表(算「最多換得到幾次」用)。
 
-        ★顯示的清單與 baseline 出自同一次讀取★(PR 審查):分兩次讀的話,中間他機
+        顯示的清單與 baseline 出自同一次讀取(PR 審查):分兩次讀的話,中間他機
         新增的一筆會「顯示舊的、基準新的」,存檔時通過檢查卻把對方那筆蓋掉。"""
         inp = self.build_day_input(ym)
         months = {ymm: self.storage.load_month(ymm) for ymm in (prev_ym(ym), ym, next_ym(ym))}
@@ -3044,7 +2870,7 @@ class RosterService:
     def set_day_lock(self, ym: str, d: date, session: str, on: bool) -> bool:
         """把某(日,時段)設成鎖定/解鎖(鎖定後自動排班不重排該時段)。回傳新狀態。
 
-        ★送的是【想要的狀態】,不是「反過來」★(見 `set_lock` 的同一條說明)。
+        送的是【想要的狀態】,不是「反過來」(見 `set_lock` 的同一條說明)。
         """
         want = bool(on)
 
@@ -3084,7 +2910,7 @@ class RosterService:
             month.pop(report_digest_key("day"), None)   # 識別跟著報告一起走
         self.update_month(ym, _mut)
 
-    # ── 本月門診停診（某診 VS 請假 → 該診間該期間不開）──────────────────
+    # ── 本月門診停診（某診 VS 請假 → 該診間該期間不開）──
     def clinic_rooms_for_month(self, ym: str) -> list:
         """本月門診週模板出現過的所有跟診房號（供停診選擇；升冪去重、排除自費）。"""
         template = self.storage.load_clinic_template().get("template") or {}
@@ -3102,7 +2928,7 @@ class RosterService:
         out: dict = {}
         for iso, sess_map in ov.items():
             for session, sov in (sess_map or {}).items():
-                # ★回傳一律字串★(外審 RS-11 第 1 輪 P2):人工編輯的數字形狀
+                # 回傳一律字串:人工編輯的數字形狀
                 #   會讓停診對話框的 "、".join(rooms) 直接 TypeError,連窗都開
                 #   不起來。
                 closed = sorted({str(r) for r in
@@ -3115,30 +2941,18 @@ class RosterService:
                           sessions, closed: bool = True) -> dict:
         """在 [start, end] 的每個工作日、指定時段，將某跟診診間標記停診/恢復。
 
-        寫入月檔 grid_overrides[iso][session]['closed_rooms']；month_grid 會據此把
-        該診間排除，自動排班就不會把 PGY/Clerk 排進去。恢復＝從清單移除。
-
-        停診時，若當月已排過班（day_slots 已有該診間的人），一併把該診間的既有指派清掉，
-        讓「現有班表」也立即反映停診（否則格網仍顯示停診診間有人，直到手動重排）；但
-        鎖定的時段（day_locks）不動——鎖定契約是使用者鎖了就不無聲刪除，交由使用者自行處理。
+        寫入月檔 grid_overrides[iso][session]['closed_rooms']，month_grid 據此排除該診間；恢復＝從清單移除。
+        停診時一併清掉 day_slots 裡該診間的既有指派，但鎖定的時段（day_locks）不動，交由使用者處理。
 
         回傳 {"cleared": 清掉的既有指派數, "skipped_locked": [(iso, session), ...]}：
-        cleared>0 時已一併清空 day_report（RS-03，舊報告已與清除後不符）；skipped_locked
-        為停診撞到鎖定、未自動移除的時段（RS-05），交呼叫端提示使用者自行處理。
+        cleared>0 時已清空 day_report（舊報告已不符）；skipped_locked 交呼叫端提示使用者。
         """
         room = str(room)
         sessions = [s for s in (sessions or []) if s]
-        # 以「模板原始開診」判斷該室哪些日/時段真的有開，只對那些寫 override，
-        # 避免對本來就沒開這室的日子（週末/假日/非該診週幾/週三下午）塞垃圾。
-        # ★展開與寫入必須在同一個臨界區★(外審 2026-08-22 P1-04):停診存的是
-        #   【展開後的每一天】,而「哪些天有開」是在這裡依當時的模板算的 ——
-        #   算完到寫入之間背景 pull 把他機新增的場次(例如同期間多了週四上午
-        #   101 診)合併進來的話,那些新場次不在 base 裡,不會被寫 closed_rooms,
-        #   而 UI 回報「整段停診成功」。之後自動排班讀的是【現在的】模板 ——
-        #   週四上午 101 是開的,學生就被排進去了。
-        # ★而且要用權威輸入★:模板/假日表暫時讀不到時,寬鬆載入回空 ->
-        #   base 全空 -> candidates==0 -> 使用者看到的是「模板上沒開診」,
-        #   一個與事實無關卻很有說服力的錯誤訊息。
+        # 只對「模板上真的有開」的日/時段寫 override，不對週末/假日/非該診週幾塞垃圾。
+        # 展開與寫入必須在同一個臨界區：算完到寫入之間，他機新增的場次不會被寫 closed_rooms，
+        # UI 卻回報整段停診成功，學生之後會被排進去。
+        # 要用權威輸入：模板讀不到時寬鬆載入回空，使用者會看到「模板上沒開診」這種錯誤訊息。
         with self.storage.write_barrier():
             src = self._sources(ym, SRC_CLOSURE)
             template = src.load_clinic_template().get("template") or {}
@@ -3150,7 +2964,7 @@ class RosterService:
                                   end: date, sessions, closed: bool,
                                   base: dict) -> dict:
         """`set_clinic_closed` 的本體(展開結果 `base` 由呼叫端在臨界區內算好)。
-        ★呼叫端必須持有 `write_barrier`★"""
+        呼叫端必須持有 `write_barrier`"""
 
         def _mut(month) -> dict:
             if month.get("finalized"):
@@ -3172,10 +2986,10 @@ class RosterService:
                         continue                  # 該日該時段本來就沒開這室 → 跳過
                     candidates += 1
                     sess = ov.setdefault(iso, {}).setdefault(session, {})
-                    # ★既有清單先正規化★(外審 RS-11 第 1 輪 P1):人工編輯過的
+                    # 既有清單先正規化:人工編輯過的
                     #   月檔可能存數字 [101] —— 不正規化的話,恢復比不中而說
                     #   「沒有停診紀錄」;先停再恢復更慘:清單變 [101, "101"],
-                    #   恢復只移掉字串那個,★回報成功、診間卻仍然停診★。
+                    #   恢復只移掉字串那個,回報成功、診間卻仍然停診。
                     lst = sorted({str(r) for r in
                                   (sess.get("closed_rooms") or [])})
                     if closed and room not in lst:
@@ -3203,10 +3017,10 @@ class RosterService:
                                 cleared += 1
                 if iso in ov and not ov[iso]:
                     ov.pop(iso, None)
-            # ★一天都沒動到就不可以「看起來成功」★(2026-08-20 使用者回報:
+            # 一天都沒動到就不可以「看起來成功」(2026-08-20 使用者回報:
             #   停診按了沒反應、沒有紀錄、恢復也一樣)。原本這裡什麼都不說,
             #   audit 照記、對話框照關 —— 使用者無從分辨「成功」與「整段被
-            #   跳過」。而且★訊息要分得出處置不同的原因★:「模板上沒開」要去
+            #   跳過」。而且訊息要分得出處置不同的原因:「模板上沒開」要去
             #   改模板/日期;「已經是這個狀態」則什麼都不用做。
             #   拋例外＝中止 update_month 的存檔,不留誤導的 audit。
             if candidates == 0:
@@ -3247,23 +3061,17 @@ class RosterService:
                 continue
         return out
 
-    # ── 求解與落地 ──────────────────────────────────────────────────────
+    # ── 求解與落地 ──
     def run_solve(self, scope: str, ym: str,
                   allow_disable_color: bool = False, *,
                   today: "date | None" = None,
                   allow_relax=()) -> SolveResult:
         """build_context → solve_duty。不落地（UI 先預覽，接受後才 accept）。"""
-        # ★求解與套用時的重建必須是【同一種】context★:指紋比對只在兩邊
-        #   看到同一份輸入時才有意義(見 `solver_ledger`)。
-        # ★月檔身分在【求解當下】捕捉,且與其餘輸入同一個臨界區讀★(RS-13,
-        #   全審次輪 P1-01):revision 等到套用才讀的話,讀到的是「按下套用
-        #   那一刻」的版本 —— 預覽開著的期間他機改的【未鎖定值班格】不是
-        #   SolveContext 的輸入,指紋看不見它,而套用會整份重建 `{scope}_duty`
-        #   把它退回舊解,CAS 還會判定一切正常。快照與 config/帳本/假日/週色
-        #   包在同一個 write_barrier 內讀,擋住讀到一半被換檔;CP-SAT 在
-        #   barrier 外跑(可能數十秒,不可扣住所有寫入)。
+        # 求解與套用時的重建必須是同一種 context，指紋比對才有意義（見 `solver_ledger`）。
+        # 月檔身分在【求解當下】捕捉，與其餘輸入同一個臨界區讀：等到套用才讀的話，預覽期間他機改的未鎖定值班格
+        # 不在指紋裡，套用會把它退回舊解而 CAS 判定一切正常。CP-SAT 在 barrier 外跑，可能數十秒。
         with self.storage.write_barrier():
-            # ★整批權威輸入一次嚴格讀完★(外審 2026-08-22 P1-01):假日表/名單/
+            # 整批權威輸入一次嚴格讀完:假日表/名單/
             #   週色任一暫時讀不到時,寬鬆載入會把它變成合法的空值 —— solver
             #   按平日排、預覽完全正常,而套用時重建 context 若讀到同一個壞
             #   狀態,兩次指紋都是【同樣錯的空語意】,比對相等就放行。
@@ -3271,7 +3079,7 @@ class RosterService:
             month, month_rev = src.month_snapshot(ym)
             ctx = self.build_context(scope, ym, month=month, for_solve=True,
                                      src=src, today=today)
-            # ★結轉進來的帳本要與它所描述的那些月份一致★(外審 RS-20 P1-02)
+            # 結轉進來的帳本要與它所描述的那些月份一致
             _stale, _unknown = self.stale_settlements(scope, ym, src=src)
             if _stale:
                 raise ValueError(
@@ -3285,7 +3093,7 @@ class RosterService:
         res = solve_duty(ctx, allow_disable_color=allow_disable_color,
                          allow_relax=allow_relax)
         if _unknown:
-            # ★查不出來要講出來★:舊版程式記的分錄沒有識別,月檔被刪的也查不到。
+            # 查不出來要講出來:舊版程式記的分錄沒有識別,月檔被刪的也查不到。
             res.diagnosis = list(res.diagnosis) + [
                 f"{'、'.join(_unknown)} 的帳本結算沒有可比對的識別"
                 f"（舊版程式所記或月檔已不在），無法確認它是否仍與該月實際"
@@ -3293,7 +3101,7 @@ class RosterService:
         res.month_revision = month_rev
         return res
 
-    # ── 週六切片（R2/R3 輪排，2026-07-13）────────────────────────────────
+    # ── 週六切片（R2/R3 輪排，2026-07-13）──
     @staticmethod
     def _biopsy_overrides(month: dict) -> dict:
         """[2026-07-27 使用者] 月檔內「手動指定的週六切片人選」→ {date: mid}。
@@ -3303,7 +3111,7 @@ class RosterService:
             if mid is None:
                 continue
             try:
-                # ★"" 是「這個週六不切片」的哨兵,要保留★(RS-12)——
+                # "" 是「這個週六不切片」的哨兵,要保留(RS-12)——
                 #   用 truthiness 過濾會把它跟 None 一起丟掉,不切片的指定
                 #   就永遠到不了排程函式。
                 out[date.fromisoformat(iso)] = str(mid)
@@ -3316,8 +3124,8 @@ class RosterService:
         """月初 1 號是週六時,回 {上月最後一天(週五): 值班人};其餘情況回空 dict。
 
         只在真的需要時才去讀上月月檔(避免每次重排都多一次磁碟 IO)。
-        ★寬鬆路徑讀不到就回空★ —— 沒有上月資料時「週五連動」單純不生效,
-        不可因此讓整個切片重排失敗;★權威路徑(`src`)不吞★:那條路要寫回
+        寬鬆路徑讀不到就回空 —— 沒有上月資料時「週五連動」單純不生效,
+        不可因此讓整個切片重排失敗;權威路徑(`src`)不吞:那條路要寫回
         biopsy.json,少一個週五連動就是把切片排給錯的人並記進計數帳本。
         """
         first = date(year, month, 1)
@@ -3352,13 +3160,13 @@ class RosterService:
         cfg = st.load_config()
         members = [Member.from_dict(d) for d in (cfg.get("r_members") or [])]
         y, m = int(ym[:4]), int(ym[5:7])
-        # ★[2026-08-02 補審] 跨月週五收攏在這裡,而不是各呼叫端自己補★
+        # 跨月週五收攏在這裡,而不是各呼叫端自己補
         #   放在 recompute 那邊的話,report 預覽(render_report)這條路徑就沒有,
         #   於是「月初 1 號是週六」的月份會出現【預覽的切片人選與定案後不同】。
         #   本函式是所有切片計算的唯一入口,補在這裡才不會有人漏掉。
         duty_by_date = dict(duty_by_date)
         duty_by_date.update(self._prev_month_friday_duty(y, m, src=src))
-        # [2026-07-27] month 可由呼叫端傳入【記憶體中尚未存檔的月檔】——手動指定
+        # month 可由呼叫端傳入【記憶體中尚未存檔的月檔】——手動指定
         # 切片後若這裡自行重讀磁碟，會讀到舊的 override 而把指定吃掉。
         if month is None:
             month = st.load_month(ym)
@@ -3372,7 +3180,7 @@ class RosterService:
         _trimmed = possibly_trimmed(base["history"],      # 回滾之前判定
                                     BIOPSY_HISTORY_KEEP_MONTHS)
         rollback_biopsy(base, ym)
-        # ★次數平衡只看本週期★(2026-10-19 使用者定案):每年 8 月起切片次數
+        # 次數平衡只看本週期(2026-10-19 使用者定案):每年 8 月起切片次數
         #   重新計算。輪替決勝(上一次是誰)是銜接,不受週期影響。
         base["counts"] = biopsy_in_cycle(base, ym, trimmed=_trimmed, strict=True)
         assign, notes = assign_saturday_biopsy(
@@ -3393,17 +3201,13 @@ class RosterService:
                                   src: "StrictSources | None" = None) -> tuple:
         """依月檔現況（r_duty）重排週六切片並結算計數帳本。
 
-        month 傳入 → 就地更新 month["saturday_biopsy"]、【不寫任何檔】，回
-        (assign, notes, book, book_rev)——呼叫端 save_month 成功後再
-        save_biopsy(book, expected_revision=book_rev)
-        （月檔是 gate：定案擋下時計數帳本不得先行落地）。
+        month 傳入 → 就地更新 month["saturday_biopsy"]、不寫任何檔，回 (assign, notes, book, book_rev)；
+        呼叫端 save_month 成功後再 save_biopsy(book, expected_revision=book_rev)（月檔是 gate）。
         month=None → 自行 load；save_month 成功後 save_biopsy。
 
-        ★整段在同一個臨界區內★(外審排班 RS-5 第 2 輪 P1-2):自行 load 的那條
-        路要寫【月檔與切片帳本兩個檔】,兩者之間他機更新 biopsy.json 的話,
-        CAS 正確擋下切片帳本、月檔卻已經落地 —— 兩個檔當場互相矛盾,而且
-        沒有任何人會發現(之後的切片平衡全部以錯的次數為基礎)。
-        傳入 month 的那條路由呼叫端持有同一個臨界區(RLock,可重入)。"""
+        整段在同一個臨界區內：要寫兩個檔，中間他機更新 biopsy.json 的話，月檔已落地而帳本被 CAS 擋下，
+        兩個檔互相矛盾而沒有人會發現。傳入 month 時由呼叫端持有（RLock，可重入）。
+        """
         with self.storage.write_barrier():
             return self._recompute_saturday_biopsy_locked(
                 ym, month, src=src if src is not None
@@ -3412,7 +3216,7 @@ class RosterService:
     def _recompute_saturday_biopsy_locked(
             self, ym: str, month: "dict | None", *,
             src: "StrictSources | None" = None) -> tuple:
-        """★切片重排是【會寫回去】的計算,一律走權威輸入★(外審 P1-01):
+        """切片重排是【會寫回去】的計算,一律走權威輸入:
         `config.json` 讀不到就沒有 R 成員 → 切片一個人都排不出來,而
         `settle_biopsy` 照樣把「本月沒有人切片」寫進計數帳本。"""
         own = month is None
@@ -3420,20 +3224,20 @@ class RosterService:
             src = self._sources(ym, SRC_BIOPSY)
         _own_rev = None
         if own:
-            # ★編輯基底一律用嚴格快照★(外審排班 RS-6):寬鬆載入對壞檔回一份
+            # 編輯基底一律用嚴格快照(外審排班 RS-6):寬鬆載入對壞檔回一份
             #   預設空月檔,而它的 revision 就取自那份壞內容 —— CAS 兩邊對得上
             #   就放行,整月被寫成只剩這次重排的結果。
             month, _own_rev = self.storage.load_month_snapshot(ym)
-        # ★切片帳本也要 CAS★(外審排班 RS-5 第 1 輪 P1-2):兩台同時改 R 值班或
+        # 切片帳本也要 CAS(外審排班 RS-5 第 1 輪 P1-2):兩台同時改 R 值班或
         #   手動指定切片時,月檔各自被 `update_month` 保住了,但最後的
         #   `save_biopsy` 沒有 revision —— 後寫的會整份蓋掉先寫的切片計數與
         #   結算歷史,之後的切片平衡全部以錯的次數為基礎。
-        # ★讀一次位元組:版本與內容同源★(外審次輪 P2-01):
+        # 讀一次位元組:版本與內容同源(外審次輪 P2-01):
         #   `canonical_revision` 之後再 `load_biopsy()` 是兩次獨立讀取,中間
         #   被換入壞內容時兩邊都取自那份壞的,CAS 對得上就放行(RS-5 第 2 輪
         #   已在別處修過同一個形狀,這一條漏了)。
         book, book_rev = src.snapshot("biopsy.json")
-        # ★[2026-08-02 補審 第1輪] 要拒絕就得在【改動 month 之前】拒絕★
+        # 要拒絕就得在【改動 month 之前】拒絕
         #   settle_biopsy 的守門原本要到函式尾端才拋,那時 month["saturday_biopsy"]
         #   與 report_r 都已經改過了;而呼叫端(set_cell / set_biopsy_person /
         #   clear_unlocked)一律把例外當成可略過並【照樣存檔】——於是月檔被改了、
@@ -3454,7 +3258,7 @@ class RosterService:
                 continue
             if (dt.year, dt.month) == (y, m):
                 duty_by_date[dt] = str(p)
-        # ★[2026-08-02 補審 P2] 月初就是週六時,它的週五在【上個月】★
+        # 月初就是週六時,它的週五在【上個月】
         #   本迴圈把非當月日期全部丟掉,於是正式服務路徑永遠看不到那個週五 ——
         #   週五連動在「月初 1 號是週六」的月份完全失效。
         #   (我原本的測試直接把 7/31 塞進純函式的 duty,沒走服務層,因此沒抓到。)
@@ -3462,7 +3266,7 @@ class RosterService:
             ym, duty_by_date, book, month=month, src=src)
         month["saturday_biopsy"] = {
             d.isoformat(): dict(cell) for d, cell in assign.items()}
-        # [codex P2] 已存決策報告的[週六切片]段同步刷新——否則手改週六格/請假後,
+        # 已存決策報告的[週六切片]段同步刷新——否則手改週六格/請假後,
         # 報告(與定案 PDF 讀的 report_r)仍印舊切片人選,與月檔/匯出不一致。
         rpt = month.get("report_r") or ""
         if rpt and pair:
@@ -3475,7 +3279,7 @@ class RosterService:
         if own:
             # 自行 load 的那條路:寫回時 CAS —— 這份是【整份重算後的月檔】,
             # 沿用舊快照寫回會把他機在重算期間的修改一起退回去。
-            # ★兩個檔之間留一筆意圖★(RS-10):中間被砍掉的話,月檔已經是新的
+            # 兩個檔之間留一筆意圖(RS-10):中間被砍掉的話,月檔已經是新的
             #   saturday_biopsy、biopsy.json 還是舊的 —— 而這條路的呼叫端
             #   (請假變動、重新結算、跨月連動)還會把例外整個吞掉,不留紀錄
             #   就等於那個不一致永遠留在磁碟上。
@@ -3501,14 +3305,10 @@ class RosterService:
 
     def render_report(self, scope: str, ym: str, result: SolveResult) -> str:
         """以目前 storage 狀態重建 ctx，產生 result 的四段式決策報告（純字串）。
-        R 排班另附「週六切片」預覽段（依 result 的值班連動＋次數平衡，未落地）。
+        R 排班另附「週六切片」預覽段（未落地）。
 
-        ★報告描述的是【這一份 result】,所以要用它的基準★(外審排班 RS-9
-        第 2 輪 P1):報告的「新帳本」是 `ctx.ledger + (點數 - 公平份額)`。
-        同月第二次求解時,求解看的是本月結算之前的餘額,報告若用顯示端的
-        帳本(已含第一次結算),印出來的結轉與新帳本就與接受後的實際結果
-        對不上 —— 而接受時 `settle_month` 會先把第一次那筆回滾掉。
-        (已存進月檔的舊報告是當時的字串,直接讀月檔即可,不受此影響。)
+        要用這一份 result 的帳本基準（本月結算之前的餘額）：用顯示端的帳本，
+        第二次求解時印出來的結轉就與接受後的實際結果對不上。
         """
         ctx = self.build_context(scope, ym, for_solve=True)
         base = build_report(ctx, result, _SCOPE_LABEL.get(scope, scope))
@@ -3536,7 +3336,7 @@ class RosterService:
             raise ValueError(
                 f"排班結果 scope={result.scope!r} 與欲套用的 {scope!r} 不符，"
                 f"請用對應分頁的結果")
-        # ★整段在同一個臨界區內★(外審 RS-2 第 1 輪 P1 的同一個病灶):
+        # 整段在同一個臨界區內(外審 RS-2 第 1 輪 P1 的同一個病灶):
         #   `build_context` 讀的是月檔【以外】的名單/假日/年度指定,驗證與
         #   寫入之間被背景 pull 換掉的話,`_result_stale_reason` 驗的是舊資料
         #   而月檔 CAS 又看不到那些檔 —— 兩道關卡一起失效。
@@ -3546,17 +3346,10 @@ class RosterService:
     def _accept_solution_locked(self, scope: str, ym: str,
                                 result: SolveResult,
                                 today: "date | None" = None) -> None:
-        """`accept_solution` 的本體。★呼叫端必須持有 `write_barrier`★"""
-        # ★這條路徑【不重試】★(外審排班第 1 輪 P1-01):result 是照【當時的】
-        #   名單/請假/指定/鎖定算出來的整批結果,還會連動結算計數帳本 ——
-        #   盤上被他機換過之後重讀重套只會蓋掉對方,語意上該做的是拒絕重排。
-        #   (下面的 `_result_stale_reason` 擋的是【輸入】變了;CAS 擋的是
-        #   【月檔本身】被換過 —— 兩者不是同一件事:他機改的可能是日排班、
-        #   停診、audit 這些不進 SolveContext 的欄位。)
-        # ★驗證用的輸入也必須是權威的★(外審 2026-08-22 P1-01):這裡重建
-        #   context 是為了證明「舊結果仍符合現況」——若它讀到的是被寬鬆載入
-        #   正規化成空值的壞檔,求解那次也讀到同一個空值時兩邊指紋相等,
-        #   守衛就替一份【依錯誤輸入算出來的班表】背書並寫進帳本。
+        """`accept_solution` 的本體。呼叫端必須持有 `write_barrier`"""
+        # 這條路徑【不重試】：result 是照當時的輸入算出來的整批結果，盤上被換過之後該做的是拒絕重排。
+        # `_result_stale_reason` 擋的是輸入變了，CAS 擋的是月檔本身被換過（日排班、停診等不進 SolveContext 的欄位）。
+        # 驗證用的輸入也必須是權威的：壞檔被寬鬆載入成空值時兩邊指紋會相等，等於替錯誤的班表背書。
         src = self._sources(ym, SRC_SETTLE)
         month, _month_rev = src.month_snapshot(ym)
         if month.get("finalized"):
@@ -3567,10 +3360,10 @@ class RosterService:
         # 報告就與實況脫節。以重建的 ctx 驗證，不符即拒絕、要求重排（寫入前）。
         ctx = self.build_context(scope, ym, for_solve=True,   # 與求解同一種
                                  src=src, today=today)
-        # ★判準是【整份輸入的指紋】,不是一張手工白名單★(外審排班第 2 輪
+        # 判準是【整份輸入的指紋】,不是一張手工白名單(外審排班第 2 輪
         #   P1-04):`_result_stale_reason` 逐項列舉的那六七件事會腐爛 ——
         #   `fixed_weekday`(固定星期)與 `week_colors`(色塊連週)都是 CP-SAT 的
-        #   ★硬約束★,卻從來沒被它看過;duty_min/max、帳本、上月尾端也一樣。
+        #   硬約束,卻從來沒被它看過;duty_min/max、帳本、上月尾端也一樣。
         #   預覽開著的期間他機改了其中任一項,舊解照樣落地成一份【違反目前
         #   硬限制】的班表,而且畫面上看不出來。指紋走 dataclass 的欄位本身,
         #   日後有人加一個新輸入欄位,它自動被涵蓋。
@@ -3580,7 +3373,7 @@ class RosterService:
                 "無從確認它是否仍符合目前的名單/請假/固定星期/週色等設定，"
                 "請重新排班")
         if result.input_fingerprint != rvs_input_fingerprint(ctx):
-            # 白名單降級成★第二層診斷★:能講清楚是哪一項就講,講不出來也照樣
+            # 白名單降級成第二層診斷:能講清楚是哪一項就講,講不出來也照樣
             # 擋下(守衛的判準是指紋,不是「我找不找得到理由」)。
             why = self._result_stale_reason(ctx, result) or "輸入設定已變動"
             raise ValueError(f"排班結果已過期（{why}），請重新排班")
@@ -3590,13 +3383,13 @@ class RosterService:
         if stale:
             raise ValueError(f"排班結果已過期（{stale}），請重新排班")
 
-        # ★第三層:月檔本身的身分★(RS-13,全審次輪 P1-01)。上面兩層看的都
+        # 第三層:月檔本身的身分(RS-13,全審次輪 P1-01)。上面兩層看的都
         #   是 SolveContext 的輸入;「未鎖定格現在排誰」不是輸入 —— 他機在
         #   預覽期間手動改的未鎖值班格,指紋看不見,而下面整份重建
         #   `{scope}_duty` 會把它退回舊解。判準=【求解當下】的月檔 revision
         #   (`run_solve` 捕捉);保守政策:他 scope/日排班等無關變動也拒 ——
         #   寧可要求重排,不猜「哪些月檔欄位無害」。
-        #   ★None 才是「沒標記」;空字串是「求解時月檔還不存在」的合法身分★
+        #   None 才是「沒標記」;空字串是「求解時月檔還不存在」的合法身分
         if result.month_revision is None:
             raise ValueError(
                 "排班結果沒有月檔版本標記（可能來自舊版程式或未經求解器產生），"
@@ -3624,7 +3417,7 @@ class RosterService:
                                  "locked": False, "source": "auto"}
         roster_undo.push(month, scope, "自動排班", _now())   # 落地前留還原點
         month[f"{scope}_duty"] = new_duty
-        # ★這一份只是【診斷用的快照】,不是任何人的輸入★(外審 RS-20 P1-01):
+        # 這一份只是【診斷用的快照】,不是任何人的輸入:
         #   下個月的跨月連休鏈改由上月 canonical duty 推導
         #   (`storage.last_weekend_of`)—— 手動換班之後這個欄位就過期了,
         #   當初正是它讓 11 月把跨月週日固定給「換班前」的那個人。
@@ -3649,7 +3442,7 @@ class RosterService:
                 logging.exception("[roster.service] 週六切片重排失敗"
                                   "（值班照常落地，切片留待收斂）")
         month[f"report_{scope}"] = report
-        # ★報告要能證明自己描述的是哪一份班表★(外審 2026-08-22 P1-03):
+        # 報告要能證明自己描述的是哪一份班表:
         #   之後任何一次手動換班都會讓它對不上,定案 PDF 才不會把舊報告
         #   當成最終班表印出去(見 `report_state`)。
         stamp_report_digest(month, scope)
@@ -3659,9 +3452,9 @@ class RosterService:
         self.storage.assert_readable(month_path)
         self.storage._guard_overwrite(str(month_path))
 
-        # ★跨檔不可能真的原子,所以要選對【順序】與【可收斂性】★
+        # 跨檔不可能真的原子,所以要選對【順序】與【可收斂性】
         #   (外審排班 P2-01)舊寫法是「帳本先、月檔後」,中斷會留下
-        #   「帳本已結算、月檔還是舊班表」—— 那個方向★沒有辦法自動收斂★:
+        #   「帳本已結算、月檔還是舊班表」—— 那個方向沒有辦法自動收斂:
         #   誰也說不出帳上多出來的那筆該不該退。
         #   反過來「月檔先、帳本後」中斷,留下的是「帳本還沒記上」——
         #   而帳本是【可以從月檔重算出來的衍生物】(`resettle_from_duty`),
@@ -3670,7 +3463,7 @@ class RosterService:
         self.storage.mark_pending_settle(scope, ym)
         try:
             self.storage.save_month(ym, month, expected_revision=_month_rev)
-            # ★帳本的編輯基底要嚴格、寫回要 CAS★(外審次輪 P2-01):
+            # 帳本的編輯基底要嚴格、寫回要 CAS(外審次輪 P2-01):
             #   寬鬆載入對壞檔回一份空帳本,`settle_month` 在它上面記本月,
             #   `_guard_overwrite` 只替壞檔留 `.corrupt-` 備份然後放行 ——
             #   結果是「幾乎只剩本月」的新帳本蓋掉整份餘額與歷史,而且畫面
@@ -3686,12 +3479,12 @@ class RosterService:
             # 意圖留著 → 下次開程式會用月檔把帳本重建到一致。
             raise
         else:
-            # ★只清掉【真的重建好了】的那部分義務★(外審次輪 P2-02):
+            # 只清掉【真的重建好了】的那部分義務(外審次輪 P2-02):
             #   切片重排失敗時月檔已經是新班表、biopsy.json 還是舊人選 ——
             #   先記下只剩切片的那一筆(順序:先記後清,中途斷電也不會兩頭落空),
             #   再清掉涵蓋全部的 "all"。
             if _bio_failed:
-                # ★原子降級,不可以「先記後清」★(外審 RS-16 R1-1):既有的
+                # 原子降級,不可以「先記後清」:既有的
                 #   "all" 涵蓋 "biopsy",mark 會判定「別人已經扛著了」而回
                 #   False —— 新的那筆沒記上,接著 clear 又把 all 拿掉,義務
                 #   整個消失(而 biopsy.json 確實還是舊的)。
@@ -3702,7 +3495,7 @@ class RosterService:
             else:
                 self.storage.clear_pending_settle(scope, ym)
 
-    # ── 手動編輯（每次立即存檔 + 審計）──────────────────────────────────
+    # ── 手動編輯（每次立即存檔 + 審計）──
     def set_cell(self, scope: str, ym: str, d: date,
                  person: "str | None", via: str = "manual") -> list:
         """改格（person=None → 清空並移除該格）。回傳改後 quick_validate 警告
@@ -3716,26 +3509,20 @@ class RosterService:
         鎖定的那一天不能換人或清空：整批不寫（名單打開以後，別台電腦才鎖的也算）。
         `expected`：這幾天現在應該是誰；別台電腦已經改過就整批不寫。
         `locked`：復原用，這幾天改之前有沒有鎖定。現在的鎖定不一樣，就是別台電腦後來鎖了或解了：整批不寫。"""
-        # [週六切片] 手改 R 週六值班 → 值班連動可能改變,同批重排(月檔存檔成功
-        # 才寫計數帳本;重排失敗不擋手動改格)。
-        # ★[2026-08-02 補審 P2] 週五也要觸發★ 2026-07-27 起切片人選在「次數平手」時
-        #   會參考【週五值班】(使用者需求:週六早上切片的人盡量也值週五)。只在週六
-        #   觸發的話,改完週五之後月檔/biopsy.json/決策報告/匯出全都還是舊人選,
-        #   而且畫面上看不出來 —— 它們與求解結果不一致卻沒有任何提示。
-        #   ★月底的週五要重排【下個月】★:它的翌日(下月 1 號)若是週六,
-        #   _biopsy_compute 會用到它(見 _prev_month_friday_duty)——只跳過不做,
-        #   下月月檔/帳本/報告就會停在舊人選。我第一版只寫「不影響本月」就跳過,
-        #   與同一批的跨月修正自相矛盾(補審第 2 輪抓到)。
+        # [週六切片] 手改 R 值班 → 切片連動可能改變，同批重排（月檔存檔成功才寫計數帳本；重排失敗不擋手動改格）。
+        # 週五也要觸發：次數平手時人選會參考【週五值班】（使用者：週六切片的人盡量也值週五）。
+        # 月底的週五要重排【下個月】：翌日（下月 1 號）若是週六，`_biopsy_compute` 會用到它
+        # （見 `_prev_month_friday_duty`）。
         _holder: dict = {}
         _next_days = [x + timedelta(days=1) for x in cells if x.weekday() == 4]
         _same_month_friday = any(x.month == int(ym[5:7]) for x in _next_days)
-        # ★週五的隔天【永遠】是週六 —— 要檢查的是跨月,不是星期幾。
+        # 週五的隔天【永遠】是週六 —— 要檢查的是跨月,不是星期幾。
         #   寫成 `_next_day.weekday() == 5` 會讓每一次月內的週五修改都額外重排並
-        #   再存一次【本月】(_next_ym 就是本月)→ 重複快照與多餘 IO。★
+        #   再存一次【本月】(_next_ym 就是本月)→ 重複快照與多餘 IO。
         _next_day = next((x for x in _next_days if x.month != int(ym[5:7])), None)
 
         def _mut(month):
-            _holder.clear()                    # ★所有早退之前★(見 clear_unlocked)
+            _holder.clear()                    # 所有早退之前(見 clear_unlocked)
             duty = month.setdefault(f"{scope}_duty", {})
             for d, who in (expected or {}).items():
                 if ((duty.get(d.isoformat()) or {}).get("person") or None) != (who or None):
@@ -3754,11 +3541,11 @@ class RosterService:
                 else:
                     duty[iso] = {"person": person, "locked": bool((locked or {}).get(d, old.get("locked"))), "source": via}
                 self._audit(month, scope, iso, old.get("person"), person, via)
-            # ★切片重排也要在 mutator 裡★:它吃的是【這一份】月檔的 r_duty ——
+            # 切片重排也要在 mutator 裡:它吃的是【這一份】月檔的 r_duty ——
             #   放在外面就會拿第一次讀到的舊快照去算,重試之後月檔與切片帳本
             #   互相對不上(而且沒有人看得出來)。
             if scope == "r" and (_same_month_friday or any(x.weekday() == 5 for x in cells)):
-                # ★每一輪重試都要從頭算★(外審次輪 P2-02 順帶):CAS 被搶先時
+                # 每一輪重試都要從頭算(外審次輪 P2-02 順帶):CAS 被搶先時
                 #   `_mut` 會重跑,這一輪重排失敗卻留著上一輪的 book,存下去
                 #   的就是【依另一版月檔算出來的】切片帳本。
                 _holder.pop("book", None)
@@ -3769,7 +3556,7 @@ class RosterService:
                      _holder["rev"]) = self.recompute_saturday_biopsy(
                         ym, month)
                 except Exception as e:  # noqa: BLE001
-                    # ★衍生物沒重建成功 → 意圖必須留著★(外審次輪 P2-02):
+                    # 衍生物沒重建成功 → 意圖必須留著(外審次輪 P2-02):
                     #   使用者要的是「重排失敗不擋手動改格」,但月檔已經換成
                     #   新的值班而 biopsy.json 停在舊人選 —— 那個不一致要有
                     #   人負責收斂,而負責的正是這一筆意圖。
@@ -3778,19 +3565,10 @@ class RosterService:
                         "[roster.service] set_cell 週六切片重排失敗（值班照常"
                         "落地,切片留待收斂）")
 
-        # ★只有 R 會寫切片帳本★(外審排班 RS-10 第 1 輪 P1):VS 改格不碰
-        #   biopsy.json,記一筆 "r" 的意圖只會讓開程式時去重算一個沒有壞掉的
-        #   東西;更重要的是,意圖的鍵是 (scope, 月份),張冠李戴會讓「誰的義務」
-        #   說不清楚。
-        # ★月檔與切片帳本要在同一個臨界區內★(外審排班 RS-5 第 2 輪 P1-2):
-        #   分開做的話,兩者之間他機更新了 biopsy.json → CAS 正確擋下切片帳本
-        #   的寫入,但月檔的新值班/saturday_biopsy 早就落地了 —— 兩個檔當場
-        #   互相矛盾,而且沒有任何人會發現(之後的切片平衡全部以錯的次數算)。
-        #   臨界區內別人寫不進 biopsy.json,重排時取的 revision 到寫入為止
-        #   都還有效,CAS 因此不會在這裡被觸發。
-        # ★帳本的意圖要包住【月檔的寫入】★(外審 RS-21 P2-01):在月檔落地
-        #   之後才記,中間被砍就留下一個沒有分錄也沒有意圖的月份。
-        #   witness=本月:月檔根本沒改成功時,那筆意圖是誤報,要撤掉。
+        # 只有 R 會寫切片帳本：意圖的鍵是 (scope, 月份)，VS 改格記一筆 "r" 會說不清是誰的義務。
+        # 月檔與切片帳本要在同一個臨界區內，否則他機更新 biopsy.json 時兩個檔會互相矛盾而沒有人發現。
+        # 帳本的意圖要包住【月檔的寫入】：落地之後才記，中間被砍就留下沒有分錄也沒有意圖的月份。
+        # witness=本月：月檔沒改成功時，那筆意圖是誤報，要撤掉。
         with (self.storage.write_barrier(),
               self.settle_intent(scope, ym, kind="ledger",
                                  witness_ym=ym) as _led,
@@ -3801,7 +3579,7 @@ class RosterService:
                     _holder["book"], expected_revision=_holder.get("rev"))
             if _holder.get("failed"):
                 _intent.keep(f"週六切片重排失敗:{_holder['failed']}")
-            # ★換班＝帳本也變了★:不同步的話,下個月的公平目標會用換班前的
+            # 換班＝帳本也變了:不同步的話,下個月的公平目標會用換班前的
             #   結轉算(而使用者不會知道要按「重算帳本」)。
             self._converge_ledger_locked(scope, ym, _led)
         # 月底週五(翌日是下月 1 號且為週六)→ 重排【下個月】。本月月檔已存好,
@@ -3810,20 +3588,13 @@ class RosterService:
             _next_ym = f"{_next_day.year:04d}-{_next_day.month:02d}"
             # 下月沒排過 → 不做(不可憑空生出一份月檔,也沒有東西會不一致)。
             if self.storage.month_exists(_next_ym):
-                # ★跨月這條同樣要留義務★(外審 2026-08-22 P2-01):本月的週五
-                #   值班已經改了,下月月初那個週六的切片人選卻可能沒跟上。
-                # ★下月已定案 → 更要留義務,不可以靜默略過★(外審 RS-18 R1-1):
-                #   定案只是「那份月檔唯讀」,不是「它已經與新的週五值班一致」。
-                #   略過的話,下月的 saturday_biopsy/報告/切片計數會繼續反映
-                #   舊的週五值班,而且完全沒有紀錄 —— 正好違反這一批要建立的
-                #   「定案＝資料一致」契約。留著義務,收斂端會請使用者先解除定案。
-                # ★這裡沒有 witness★:來源是【本月】的週五值班,而且它在
-                #   進入這個區塊之前就已經存好了 —— 下月月檔沒變不代表沒有債,
-                #   正好相反,那就是「下月的切片還沒跟上」本身。
+                # 跨月這條同樣要留義務：本月的週五值班已經改了，下月月初那個週六的切片可能沒跟上。
+                # 下月已定案更要留，不可以靜默略過：定案只是唯讀，不是「已經一致」；收斂端會請使用者先解除定案。
+                # 沒有 witness：來源在進入這個區塊之前就已經存好，下月月檔沒變正是「還沒跟上」本身。
                 with self.biopsy_obligation(
                         _next_ym, "跨月週五連動的切片重排",
                         witness_ym=None) as ob:
-                    # ★這個分支只是【診斷】★:走 else 讓它自己拋
+                    # 這個分支只是【診斷】:走 else 讓它自己拋
                     #   FinalizedMonthError 的話,義務照樣會留下來(例外路徑
                     #   本來就不清)—— 差別在 log 是一句話還是一整串 traceback。
                     #   誠實標註:它的突變不會轉紅,因為它不決定義務的存廢。
@@ -3846,7 +3617,7 @@ class RosterService:
     def set_biopsy_person(self, ym: str, d: date,
                           person: "str | None") -> list:
         """[2026-07-27 使用者] 右鍵強制指定某週六的切片人選（person=None → 清除
-        指定、改回自動排；★person="" → 這個週六不切片★[2026-08-20 使用者:
+        指定、改回自動排；person="" → 這個週六不切片[2026-08-20 使用者:
         不是每個週六早上都要切片]——該週不排人、不累計次數、不影響輪替）。
         回改後 quick_validate("r") 警告（不阻止儲存）。
 
@@ -3856,7 +3627,7 @@ class RosterService:
         """
         if d.weekday() != 5:
             return self.quick_validate("r", ym)
-        # ★[2026-08-02 補審 第2輪] 這條路徑仍會存下半套★
+        # 這條路徑仍會存下半套
         #   原本先寫 biopsy_override 再呼叫重排,重排被擋下時例外被吞掉、
         #   override 卻照樣存進月檔 —— 那個指定【永遠不會生效】(該月已經不能重排),
         #   月檔於是留著一個與 saturday_biopsy 矛盾、又無人能調和的欄位。
@@ -3870,7 +3641,7 @@ class RosterService:
         _holder: dict = {}
 
         def _mut(month):
-            _holder.clear()                    # ★所有早退之前★(見 clear_unlocked)
+            _holder.clear()                    # 所有早退之前(見 clear_unlocked)
             ov = month.setdefault("biopsy_override", {})
             old = ov.get(iso)
             if person is None:
@@ -3880,20 +3651,20 @@ class RosterService:
             if not ov:
                 month.pop("biopsy_override", None)
             self._audit(month, "r", f"biopsy:{iso}", old, person, "manual")
-            # ★這裡不可以吞例外★(外審排班 RS-5 第 2 輪 P1-1):本函式的目的
+            # 這裡不可以吞例外(外審排班 RS-5 第 2 輪 P1-1):本函式的目的
             #   就是切片,重排做不到就整個拒絕(上面的守門已經是這個結論)。
             #   吞掉的話 override 照樣存進月檔,而 saturday_biopsy / biopsy.json
             #   停在舊人選 —— 留下一個永遠不會生效、也沒有人看得出來的指定。
-            #   ★解包的個數要跟著回傳值走★:少解一個會拋 ValueError,若又被
+            #   解包的個數要跟著回傳值走:少解一個會拋 ValueError,若又被
             #   這裡吞掉,「手動指定」就變成【必然】只寫半套(這一輪我自己
             #   把 3 改成 4 時漏掉這一處,外審當場抓到)。
             (_a, _n, _holder["book"],
              _holder["rev"]) = self.recompute_saturday_biopsy(ym, month)
 
-        # ★月檔與切片帳本在同一個臨界區內★(見 set_cell 的同一條說明)
+        # 月檔與切片帳本在同一個臨界區內(見 set_cell 的同一條說明)
         # 種類=biopsy:這條路只重建切片計數,不碰點數帳本(外審次輪 P2-02)
         # witness＝這一份月檔:定案/被搶先而整個 update_month 失敗時,盤上什麼
-        # 都沒動 → 那筆意圖是誤報,撤掉(外審 2026-08-22 P2)。
+        # 都沒動 → 那筆意圖是誤報,撤掉。
         with (self.storage.write_barrier(),
               self._biopsy_intent("r", ym, witness_ym=ym)):
             self.update_month(ym, _mut)        # 定案 → 拋例外,帳本不落地
@@ -3911,7 +3682,7 @@ class RosterService:
         _holder: dict = {}
 
         def _mut(month) -> bool:
-            # ★holder 一律在最前面清空★(外審排班 RS-1 第 1 輪 P1):試算那次
+            # holder 一律在最前面清空(外審排班 RS-1 第 1 輪 P1):試算那次
             #   算出來的切片帳本若留在 holder 裡,而正式那次因為他機已經清完
             #   而早退,最後就會把【試算時的】帳本寫進 biopsy.json —— 月檔是
             #   他機的新狀態、切片次數卻退回舊的,之後的平衡全部歪掉。
@@ -3950,9 +3721,9 @@ class RosterService:
         probe, _rev = self.storage.load_month_snapshot(ym)
         if not _mut(probe):                    # 試算:沒有東西可清就不要寫檔
             return
-        # ★月檔與切片帳本在同一個臨界區內★(見 set_cell 的同一條說明);
-        #   ★而且兩個檔之間要留一筆意圖★(RS-10):臨界區擋不住行程被砍。
-        # ★清除也是手動改動班表★:帳本要跟著實排走,而且意圖要包住月檔的
+        # 月檔與切片帳本在同一個臨界區內(見 set_cell 的同一條說明);
+        #   而且兩個檔之間要留一筆意圖(RS-10):臨界區擋不住行程被砍。
+        # 清除也是手動改動班表:帳本要跟著實排走,而且意圖要包住月檔的
         #   寫入(見 set_cell 的同一段)。
         with (self.storage.write_barrier(),
               self.settle_intent(scope, ym, kind="ledger",
@@ -3966,7 +3737,7 @@ class RosterService:
                 _intent.keep(f"週六切片重排失敗:{_holder['failed']}")
             self._converge_ledger_locked(scope, ym, _led)
 
-    # ── 還原點(類似 Ctrl+Z;見 `undo.py`)────────────────────────────────
+    # ── 還原點(類似 Ctrl+Z;見 `undo.py`)──
     def undo_list(self, key: str, ym: str) -> list:
         """這個範圍的還原點,最新在前:[{"id", "ts", "action"}]。key = day / r / vs。"""
         return roster_undo.entries(self.storage.load_month(ym), key)
@@ -3988,7 +3759,7 @@ class RosterService:
 
     def undo_restore(self, key: str, ym: str, entry_id: str, *, token: str) -> None:
         """把班表復原到這個還原點。復原前的班表也會留成還原點(可再復原回來)。
-        只動班表與它的報告;請假、名單不變,★目前鎖定的格子保持現狀★。"""
+        只動班表與它的報告;請假、名單不變,目前鎖定的格子保持現狀。"""
         roster_undo.entries({}, key)              # 驗證 key
         if key == "day":
             self.update_month(
@@ -4007,7 +3778,7 @@ class RosterService:
                 "請重新選擇還原點、確認變動清單後再復原")
         data = copy.deepcopy(roster_undo.find(month, key, entry_id)["data"])
         restored = roster_undo.restored_content(month, key, data)
-        # ★空班表也要留★:清除之後再復原,復原前那一份就是空的 —— 不留就回不去。
+        # 空班表也要留:清除之後再復原,復原前那一份就是空的 —— 不留就回不去。
         roster_undo.push(month, key, "復原", _now(), allow_empty=True)
         report = data.get("report") or ""
         if key == "day":
@@ -4020,7 +3791,7 @@ class RosterService:
                 (month.get("last_weekend") or {}).pop(key, None)
             else:
                 month.setdefault("last_weekend", {})[key] = data["last_weekend"]
-        # ★報告的識別原樣放回,不重新蓋章★:報告當時若已經與班表不符(之後手動
+        # 報告的識別原樣放回,不重新蓋章:報告當時若已經與班表不符(之後手動
         #   改過),復原後它仍然不符 —— 重新蓋章等於替舊報告背書。
         if report and data.get("digest") is not None:
             month[report_digest_key(key)] = data["digest"]
@@ -4030,7 +3801,7 @@ class RosterService:
 
     def _undo_restore_duty(self, scope: str, ym: str, entry_id: str,
                            token: str) -> None:
-        """值班表復原。★連動與 `clear_unlocked` 完全相同★:R 的週六切片重排、
+        """值班表復原。連動與 `clear_unlocked` 完全相同:R 的週六切片重排、
         點數帳本重新結算、失敗時留下待收斂的義務 —— 復原只是換了一份值班內容。"""
         _holder: dict = {}
 
@@ -4063,7 +3834,7 @@ class RosterService:
     def set_lock(self, scope: str, ym: str, d: date, locked: bool) -> bool:
         """把某格設成「鎖定/未鎖定」(空格不可鎖)。回傳設定後的狀態。
 
-        ★送的是【想要的狀態】,不是「反過來」★(外審排班第 2 輪 P2-02):
+        送的是【想要的狀態】,不是「反過來」(外審排班第 2 輪 P2-02):
         取反的話,他機剛把這一格鎖起來時,使用者按下畫面上寫著「鎖定」的動作
         反而幫忙解鎖 —— 而且畫面刷新後看起來一切正常。使用者的意圖是絕對的
         (「我要它鎖住」),不是相對於某個他早就看不到的舊值。
@@ -4073,7 +3844,7 @@ class RosterService:
         _holder: dict = {}
 
         def _mut(month) -> bool:
-            _holder.clear()                    # ★所有早退之前★(見 clear_unlocked)
+            _holder.clear()                    # 所有早退之前(見 clear_unlocked)
             duty = month.setdefault(f"{scope}_duty", {})
             cell = duty.get(iso)
             if not cell or not cell.get("person"):
@@ -4130,9 +3901,9 @@ class RosterService:
         if scope != "r":
             self._set_date_map(scope, ym, "leaves", member_id, dates, baseline)
             return
-        # [codex P2] R 請假變動影響週六切片（平衡候選排除/值班連動的請假優先）
+        # R 請假變動影響週六切片（平衡候選排除/值班連動的請假優先）
         # → 同步重排＋刷新報告段；定案月 _set_date_map 已先拋,不會走到這裡。
-        # ★來源已改、衍生物沒跟上,就要留下義務★(外審 2026-08-22 P2-01):
+        # 來源已改、衍生物沒跟上,就要留下義務:
         #   原本只 log —— 請假成功落地、切片停在舊人選,沒有人會去收斂。
         # 來源＝這個月的月檔(請假寫在裡面);請假本身被擋下時不留債。
         with self.biopsy_obligation(ym, "請假變動後的週六切片重排",
@@ -4154,23 +3925,20 @@ class RosterService:
                       resume: bool = False) -> int:
         """把某 scope 成員的代號 old_id 連動改成 new_id（跨所有資料一次到位）。回傳異動處數。
 
-        代號是帳本/值班/請假/切片計數的主鍵，單改名單會讓其餘資料仍指向舊鍵而斷鏈，故集中在本層
-        一次改齊：config 名單、ledger（餘額+本 scope history deltas）、【所有月份】的 duty.person /
-        leaves[scope] / must_duty[scope] / last_weekend[scope].person（含已定案月 → force）、
-        holiday_duty[scope] 指定值、R 專屬 saturday_biopsy.person 與 biopsy.json（counts+history）。
+        代號是帳本/值班/請假/切片計數的主鍵，只改名單會斷鏈，所以一次改齊：config 名單、ledger、
+        【所有月份】的 duty/leaves/must_duty/last_weekend（含已定案月 → force）、holiday_duty、
+        R 專屬的 saturday_biopsy 與 biopsy.json。
 
-        [codex] 交易式：先【全部載入】（各檔的 schema/讀取檢查在此就炸，尚未寫任何檔）＋守門，再於
-        記憶體改好，最後逐檔寫；任一寫入失敗即【回滾】已寫的檔，不留半套改名。guard：new_id 去空白
-        後不可空、不可撞現有成員，且不可已存在於任何「以 id 為鍵」的歷史資料（帳本餘額/分錄/切片
-        計數/請假/指定）→ 避免蓋掉離職者的歷史紀錄。
+        交易式：先全部載入＋守門，在記憶體改好，最後逐檔寫；任一寫入失敗就回滾已寫的檔。
+        new_id 不可空、不可撞現有成員，也不可已存在於任何以 id 為鍵的歷史資料（會蓋掉離職者的紀錄）。
         """
-        # ★整段包在同一個臨界區內★(外審排班第 2 輪 P1-01):改名一次要動
+        # 整段包在同一個臨界區內(外審排班第 2 輪 P1-01):改名一次要動
         #   config + 帳本 + 假日指定 + 切片帳本 + 所有月份 —— Phase 1「全部
         #   載入」到 Phase 3「逐檔寫入」之間,背景 pull 隨時可以換掉其中任何
         #   一個檔,而只有月檔那幾筆有 CAS。臨界區讓「載入 → 改 → 逐檔寫 →
         #   需要時回滾」整段看見同一份盤面。
         with self.storage.write_barrier():
-            # ★多檔交易要有 durable 的意圖★(外審 RS-23 P2-04)——
+            # 多檔交易要有 durable 的意圖——
             #   記在【前置檢查通過之後、開始寫檔之前】(見
             #   `_rename_member_locked`):同號的 no-op、空白代號、撞名等
             #   根本不會動到任何檔,替它們記一筆改名意圖是誤報。
@@ -4182,7 +3950,7 @@ class RosterService:
 
         config 是改名的第一個寫入,而正典檔是整份原子寫入 —— 所以
         「config.json 的 revision 還是交易開始前那一個」就證明後面每一個檔
-        都還沒被動過。★沒有記 revision 的舊意圖★退回同一個道理的推理:
+        都還沒被動過。沒有記 revision 的舊意圖退回同一個道理的推理:
         名單裡還是 old_id、而 new_id 不在 —— 我們自己的交易不可能停在這裡
         (它第一步就會把名單換掉)。
         """
@@ -4198,7 +3966,7 @@ class RosterService:
     def reconcile_pending_renames(self) -> list:
         """開程式時把「做到一半的改名」做完(finish-forward)。→ 收斂清單。
 
-        ★方向是往前做完,不是回頭★:回滾需要當初那份記憶體快照,重開之後
+        方向是往前做完,不是回頭:回滾需要當初那份記憶體快照,重開之後
         沒有了;而「把 old_id 改成 new_id」對每一個檔案都是冪等的 —— 已經
         改過的檔不含 old_id,再跑一次就是 0 個異動。所以往前做完是唯一
         deterministic 的收斂方向,也正是使用者本來要的結果。
@@ -4210,7 +3978,7 @@ class RosterService:
             old_id = str(rec.get("old_id") or "")
             new_id = str(rec.get("new_id") or "")
             if _rename_intents_collide(rec, recs):
-                # ★互相牽扯的意圖不可以自動續作★(外審 Codex RS-23 P1-02):
+                # 互相牽扯的意圖不可以自動續作:
                 #   A→B 與 C→B 共用目標、A→B 與 B→C 首尾相接 —— 收斂順序
                 #   會決定誰的歷史被誰覆蓋,而程式沒有資格挑。
                 logging.error(
@@ -4221,7 +3989,7 @@ class RosterService:
             try:
                 with self.storage.write_barrier():
                     if self._rename_never_started(rec):
-                        # ★證明盤上是完整的舊狀態 → 收斂方向是「全舊」★:
+                        # 證明盤上是完整的舊狀態 → 收斂方向是「全舊」:
                         #   交易一個檔都沒動,沒有東西要做完(這也是外審
                         #   允許的兩個終點之一:全舊或全新,不能半套)。
                         self.storage.clear_pending_rename(scope, old_id,
@@ -4233,7 +4001,7 @@ class RosterService:
                     proof = str(rec.get("config_digest_after") or "")
                     if proof != _config_intent_digest(
                             self.storage.canonical_snapshot("config.json")[0]):
-                        # ★名單的形狀是必要條件、不是充分條件★(外審 Codex
+                        # 名單的形狀是必要條件、不是充分條件(外審 Codex
                         #   第 2 輪 P1):他機可能獨立把 old 移除、加進一位
                         #   合法的同代號成員 —— 那個盤面與我們的半套長得
                         #   一模一樣。要有「這份 config 是我們寫的」的證據
@@ -4265,7 +4033,7 @@ class RosterService:
 
     def _rename_member_locked(self, scope: str, old_id: str,
                               new_id: str, *, resume: bool = False) -> int:
-        """`rename_member` 的本體。★呼叫端必須持有 `write_barrier`★"""
+        """`rename_member` 的本體。呼叫端必須持有 `write_barrier`"""
         old_id = str(old_id)
         new_id = str(new_id).strip()
         if not new_id:
@@ -4273,8 +4041,8 @@ class RosterService:
         if new_id == old_id:
             return 0
 
-        # ── Phase 1：全部載入（讀取/schema 錯誤在此就炸，尚未寫任何檔）＋守門 ──────────
-        # [codex P1] 先嚴格預檢每個要改寫的檔：storage 一般 load_* 用的 _load_json 會把壞檔/鎖檔
+        # ── Phase 1：全部載入（讀取/schema 錯誤在此就炸，尚未寫任何檔）＋守門 ──
+        # 先嚴格預檢每個要改寫的檔：storage 一般 load_* 用的 _load_json 會把壞檔/鎖檔
         # 靜默當成空 dict，交易式改名若照寫就會用【空白覆蓋】壞檔而靜默清空帳本/月檔。壞檔 → 中止。
         yms = self.storage.iter_month_yms()
         preflight = ["config.json", "ledger.json", "holiday_duty.json"]
@@ -4289,7 +4057,7 @@ class RosterService:
         members = cfg.get(f"{scope}_members") or []
         ids = [str(m.get("id")) for m in members]
         if resume and old_id in ids and new_id in ids:
-            # ★兩個都在＝這不是我們的半套改名★(外審 Codex RS-23 P1-02):
+            # 兩個都在＝這不是我們的半套改名:
             #   config 是第一個被寫的檔,而它是整份原子寫入 —— 我們自己的
             #   交易只會留下「只剩 new_id」。兩個都在表示 new_id 是【另一位
             #   合法成員】(他機新增/別的改名),續作會把 old 的餘額、切片
@@ -4299,13 +4067,13 @@ class RosterService:
                 f"這不是未完成的改名留下的狀態,拒絕自動續作。"
                 f"請人工確認 pending_rename.json。")
         if old_id not in ids and not (resume and new_id in ids):
-            # ★續作時名單可能已經改完了★(外審 RS-23 P2-04):config 是第一個
+            # 續作時名單可能已經改完了(外審 RS-23 P2-04):config 是第一個
             #   寫的檔 —— 「名單只剩 new_id、其餘檔還停在 old_id」正是被砍之後
             #   的預期中間狀態,不可以在這裡中止,否則那次改名永遠做不完。
             raise ValueError(f"{scope.upper()} 名單中找不到代號 {old_id}")
         if new_id in ids and not resume:
             raise ValueError(f"代號 {new_id} 已存在於 {scope.upper()} 名單，不可重複")
-        # ★改名要把這些檔整份寫回去 → 來源一律用嚴格快照★(外審次輪 P2-01):
+        # 改名要把這些檔整份寫回去 → 來源一律用嚴格快照(外審次輪 P2-01):
         #   壞檔的寬鬆載入回空,改名「成功」之後帳本/切片計數就只剩這一次
         #   改寫的殘骸(回滾用的 snap 也是同一份空的,救不回來)。
         # 三份都會被整份寫回去 → 一律驗內容(見 `_update_canonical` 的說明)。
@@ -4320,7 +4088,7 @@ class RosterService:
                    for ym in yms}
         months = {ym: mr[0] for ym, mr in _loaded.items()}
         month_revs = {ym: mr[1] for ym, mr in _loaded.items()}
-        # ★改名之前先記下「這一筆本來是不是 fresh」★(外審 RS-22 P2-01):
+        # 改名之前先記下「這一筆本來是不是 fresh」:
         #   改名後無條件重算識別的話,一個【本來就對不上】的結算會被洗成
         #   fresh —— 而那正是閘門用來擋下「拿舊帳排下個月」的唯一證據。
         _was_fresh = {ym: (_duty_digest(m, scope)
@@ -4328,7 +4096,7 @@ class RosterService:
                       for ym, m in months.items()}
         _stale_before: list = []       # 改名前就已經對不上的月份(見下)
 
-        # [codex] new_id 必須是「全新」代號：不可已出現在任何歷史資料——無論當【鍵】(帳本/切片
+        # new_id 必須是「全新」代號：不可已出現在任何歷史資料——無論當【鍵】(帳本/切片
         # 計數/請假指定，覆蓋會蓋掉離職者紀錄) 或當【值】(值班/國定假日/last_weekend/週六切片/切片
         # 分錄的 person，混用會讓 old_id 與某離職者 new_id 的歷史混為一人無法辨識)。
         clashes = set()
@@ -4362,12 +4130,12 @@ class RosterService:
                 for cell in (m.get("saturday_biopsy") or {}).values():
                     if cell.get("person") == new_id:
                         clashes.add("週六切片")
-                # ★這一欄改名時會被改寫,撞名掃描就必須看它★(外審 Codex
+                # 這一欄改名時會被改寫,撞名掃描就必須看它(外審 Codex
                 #   第 3 輪 P1):否則 new_id 已是某離職者的手動切片指定時,
                 #   改名會把兩人的指定混為一人。
                 if new_id in (m.get("biopsy_override") or {}).values():
                     clashes.add("切片指定")
-        # ★續作時 new_id 一定已經出現在半套資料裡★(外審 RS-23 P2-04):
+        # 續作時 new_id 一定已經出現在半套資料裡:
         #   那是【我們上一次自己寫進去的】,不是別人的歷史紀錄 —— 這幾道
         #   撞名守衛在收斂時要跳過,否則那次改名永遠做不完。
         if clashes and not resume:
@@ -4379,13 +4147,13 @@ class RosterService:
             _both = _files_with_both_ids(scope, old_id, new_id, ledger,
                                         holiday, biopsy, months)
             if _both:
-                # ★逐檔的不變量★(外審 Codex RS-23 第 2 輪 P1):本交易對每一個
+                # 逐檔的不變量:本交易對每一個
                 #   檔都是「整份把 old 換成 new」的原子寫入 —— 所以合法的中間
                 #   狀態裡,每一個檔要麼【全舊】、要麼【全新】。同一個檔同時
                 #   出現兩者,就證明那個 new 的資料不是我們寫的(他機獨立新增
                 #   的成員、或 merge 把舊的 old 帶回來),續作會把兩個人的歷史
                 #   混成一個人 —— 而那救不回來。
-                #   ★不可以只看名單★:名單的形狀(只剩 new)是必要條件,不是
+                #   不可以只看名單:名單的形狀(只剩 new)是必要條件,不是
                 #   充分條件。
                 raise ValueError(
                     f"{'、'.join(_both)} 同時有 {old_id} 與 {new_id} 的資料 ——"
@@ -4398,7 +4166,7 @@ class RosterService:
                 "biopsy": copy.deepcopy(biopsy) if biopsy is not None else None,
                 "months": {ym: copy.deepcopy(m) for ym, m in months.items()}}
 
-        # ── Phase 2：記憶體改好（收集待寫檔）──────────────────────────────────────
+        # ── Phase 2：記憶體改好（收集待寫檔）──
         changed = 0
         for m in members:                                   # 1) config 名單
             if str(m.get("id")) == old_id:
@@ -4472,7 +4240,7 @@ class RosterService:
                         cell["person"] = new_id
                         touched = True
                         changed += 1
-                # [2026-07-27] 手動指定的切片人選同樣是以代號為鍵 → 一起改名，
+                # 手動指定的切片人選同樣是以代號為鍵 → 一起改名，
                 # 否則改代號後指定指向不存在的人，重排時會被當「不在名單」丟掉。
                 for iso, mid in list((month.get("biopsy_override")
                                       or {}).items()):
@@ -4483,12 +4251,12 @@ class RosterService:
             if touched:
                 touched_months.append(ym)
 
-        # ★新鮮度識別也是要跟著改名走的資料★(外審 RS-21 P1-01):
+        # 新鮮度識別也是要跟著改名走的資料:
         #   `duty_digest` 記的是「這筆結算是照哪一份班表算的」,而改代號會
         #   【合法地】把班表裡的 person 全部換掉 —— 識別於是對不上,求解下一個
         #   月就被永久擋下,而帳本與班表其實完全一致。更糟的是改名連【已定案】
         #   的月份都會 force 改,而定案月不能重算帳本 → 使用者無路可走。
-        #   ★只重算【手上真的有那份月檔】的★(`yms` 是全部月檔);月檔已經不在
+        #   只重算【手上真的有那份月檔】的(`yms` 是全部月檔);月檔已經不在
         #   的話就把識別拿掉(退回「無從查證」)—— 不可以留一個已知是錯的識別。
         for e in (ledger.get("history") or []):
             if e.get("scope") != scope or "duty_digest" not in e:
@@ -4499,8 +4267,8 @@ class RosterService:
             elif e.get("duty_digest") == _was_fresh.get(_hym):
                 e["duty_digest"] = _duty_digest(months[_hym], scope)
             else:
-                # ★本來就對不上 → 絕不洗成 fresh★(外審 RS-22 P2-01)。
-                # ★也不可以降級成「無從查證」★(外審 RS-23 P2-01):那一級
+                # 本來就對不上 → 絕不洗成 fresh。
+                # 也不可以降級成「無從查證」:那一級
                 #   只會出警告、不擋求解 —— 而系統在改名【之前】已經證明過
                 #   這筆結算與班表不一致,改名並沒有提供任何新證據說它突然
                 #   安全了。「已知是錯的」不可以變成「不知道,但繼續」。
@@ -4513,15 +4281,15 @@ class RosterService:
                 e.pop("duty_digest", None)
                 _stale_before.append(_hym)
 
-        # ★證據要先落地★:這些月份的帳本在改名【之前】就與班表對不上,
+        # 證據要先落地:這些月份的帳本在改名【之前】就與班表對不上,
         #   那是與這次改名無關的事實 —— 先記下義務,改名就算整批回滾也不會
         #   把證據弄丟(義務本身是冪等的)。
         for _hym in sorted(set(_stale_before)):
             self.storage.mark_pending_settle(scope, _hym, kind="ledger")
 
-        # ── Phase 3：逐檔寫入；任一失敗即回滾已寫的檔（不留半套改名）──────────────────
-        # 每一筆:(標籤, 新資料, 舊資料, 寫入函式, ★還原函式★)。
-        # ★還原不可以帶 CAS★:回滾時盤上那一份【就是我們剛寫進去的】,
+        # ── Phase 3：逐檔寫入；任一失敗即回滾已寫的檔（不留半套改名）──
+        # 每一筆:(標籤, 新資料, 舊資料, 寫入函式, 還原函式)。
+        # 還原不可以帶 CAS:回滾時盤上那一份【就是我們剛寫進去的】,
         #   拿原始 revision 去比一定不符 —— 那會讓回滾自己失敗、留下半套改名。
         _cfg = lambda d: self.storage.save_config(d)          # noqa: E731
         _led = lambda d: self.storage.save_ledger(d)          # noqa: E731
@@ -4543,11 +4311,11 @@ class RosterService:
                         ym, month_revs.get(ym, "")),
                 (lambda y: lambda d: self.storage.save_month(
                     y, d, force=True))(ym)))
-        # ★寫第一個檔之前先記意圖★(外審 RS-23 P2-04):回滾只存在記憶體
+        # 寫第一個檔之前先記意圖:回滾只存在記憶體
         #   裡 —— 斷電/被砍/BaseException 時盤上會留下「一半舊、一半新」,
         #   而改名連【已定案的月份】都會 force 改,影響範圍很大。有這一筆,
         #   下次開程式就知道要把它做完(`reconcile_pending_renames`)。
-        #   ★連交易開始前的 config revision 一起記★(外審 Codex RS-23
+        #   連交易開始前的 config revision 一起記(外審 Codex RS-23
         #   P1-02):config 是下面第一個被寫的檔 —— 收斂端看到它沒變就能
         #   【證明】這次交易一個檔都沒動,不必靠推理。
         _mine_rename = self.storage.mark_pending_rename(
@@ -4569,13 +4337,13 @@ class RosterService:
                     _rolled = False
                     logging.exception("[roster.service] 改名回滾失敗，資料可能半套，"
                                       "請從 .bak 快照人工還原")
-            # ★回滾成功＝盤上是完整的舊狀態 → 那筆意圖是誤報,撤掉★;
+            # 回滾成功＝盤上是完整的舊狀態 → 那筆意圖是誤報,撤掉;
             #   回滾自己失敗就留著(半套改名正需要下次開程式做完)。
             if _rolled and _mine_rename:
                 self.storage.clear_pending_rename(scope, old_id, new_id)
             raise
 
-        # ★全部寫完了 → 交易結束,不論那筆意圖是誰記的★:續作(resume)時
+        # 全部寫完了 → 交易結束,不論那筆意圖是誰記的:續作(resume)時
         #   `mark_` 會回 False(意圖是【上一次被砍的自己】記的),用「是不是
         #   我記的」當清除條件的話,收斂永遠清不掉它 —— 下次開程式又收斂一次,
         #   義務沒有出口。跑完整整一輪就代表盤上已經是完整的新狀態。
@@ -4587,24 +4355,12 @@ class RosterService:
         return changed
 
     def migrate_legacy_ledger_digests(self) -> list:
-        """升級前的舊分錄沒有識別 → ★只認證【證明得了】的那些★。→ 認證清單。
+        """升級前的舊分錄沒有識別 → 只認證【證明得了】的那些。→ 認證清單。
 
-        (外審 RS-21 P2-05 / R1-1)RS-20 之後的結算都帶識別,但升級當下每一筆
-        舊分錄都沒有,於是永遠停在「無從查證」。
-        ★不可以自動重算歷史★:重算會用【現在的】點數規則、國定假日與成員
-        名單 —— 而那些都是可以獨立修改的設定。改過點數之後重算一個舊月份,
-        算出來的差額本來就與當初不同;新加入的成員甚至會被記上一筆他還沒到
-        職那個月的負債。★接著那顆新識別還會把改寫後的結果認證成 fresh★。
-        (我上一版就是這樣寫的,而且註解宣稱「本來就對的話結果一模一樣」——
-        那句話在點數/名單/假日變過之後是假的。)
-
-        所以這裡改成【只量、不改】:在副本上用現在的輸入結算一次,拿它的
-        分錄與帳本裡記著的那一筆逐項比對 ——
-          * 完全相同 → 那筆帳本與該月的班表確實一致(在現行規則下也成立)
-            → 補上識別(★只寫識別,餘額一個字都不動★),之後的閘門就守得住它;
-          * 不同     → 可能是舊版換班沒重算,也可能只是規則變過 —— ★分不出來
-            就不要動★:留在「無從查證」並記一筆 warning,由使用者決定要不要
-            到那個月按「重算帳本」(那是一個明確的、他知道自己在做什麼的決定)。
+        不可以自動重算歷史：重算用的是現在的點數規則、假日與成員名單，改過之後差額本來就不同，
+        新成員還會被記上到職之前的負債。所以只量、不改：在副本上結算一次，與帳本那一筆逐項比對 ——
+        * 完全相同 → 補上識別（餘額不動），之後的閘門就守得住它；
+        * 不同 → 分不出是換班沒重算還是規則變過，留在「無從查證」並記 warning，由使用者決定要不要按「重算帳本」。
         """
         out: list = []
         try:
@@ -4617,7 +4373,7 @@ class RosterService:
                           for e in (led.get("history") or [])
                           if isinstance(e, dict) and "duty_digest" not in e})
         proven: dict = {}
-        # ★證明與蓋章要在同一個交易裡★(外審 RS-21 R2-1):每個月份各開一次
+        # 證明與蓋章要在同一個交易裡:每個月份各開一次
         #   臨界區的話,證明完到蓋章之間背景同步可以把那一筆分錄換成他機的
         #   版本 —— 蓋上去的就變成「用舊證據認證新內容」。整段一個臨界區,
         #   而且蓋章前再逐項比對一次分錄(下面的 `_stamp`)。
@@ -4649,8 +4405,8 @@ class RosterService:
           if not proven:
             return out
 
-          # ★只補識別★:餘額與分錄一個字都不動;而且蓋章前再確認一次
-          #   「這一筆還是我證明過的那一筆」(★量,不要推理★:臨界區擋得住
+          # 只補識別:餘額與分錄一個字都不動;而且蓋章前再確認一次
+          #   「這一筆還是我證明過的那一筆」(量,不要推理:臨界區擋得住
           #   背景同步,但這一句才是真正證明得了的部分)。
           def _stamp(cur):
             for e in (cur.get("history") or []):
@@ -4678,9 +4434,9 @@ class RosterService:
     def _prove_settlement_matches(self, scope: str, ym: str,
                                   led: dict) -> str:
         """帳本裡那筆結算,與這個月的班表【現在】算起來一不一樣?
-        一樣 → 回它的班表識別;不一樣 → 回 ""。★呼叫端持 `write_barrier`★
+        一樣 → 回它的班表識別;不一樣 → 回 ""。呼叫端持 `write_barrier`
 
-        ★在副本上算,磁碟一個字都不動★(外審 RS-21 R1-1)。
+        在副本上算,磁碟一個字都不動。
         """
         month, _rev = self.storage.load_month_snapshot(ym, validate=True)
         src = self._sources(ym, SRC_RVS)
@@ -4698,33 +4454,19 @@ class RosterService:
     def migrate_legacy_clerk_batch_ids(self) -> list:
         """舊版寫出來的梯次沒有 id → 補上一個【確定性】的 id。→ 補過的清單。
 
-        (外審 RS-21 P1-02)沒有 id 的梯次是舊版正式支援的形狀,但切片格網是
-        以 batch id 當鍵的 —— 兩梯都是 "" 就會互相覆蓋。補 id 之後那些資料才
-        各自分得開。
-        ★不可以用隨機 UUID★:兩台電腦各自跑一次遷移會產生兩個不同的 id,
-        git 合併之後就變成兩梯 —— 用從內容推導出來的穩定值,兩邊算出來的
-        結果一模一樣(重複跑也是冪等的)。
-        ★驗證不得依賴這次遷移★:他機可能還沒升級(見
-        `validate_authoritative_shape`)。
+        切片格網以 batch id 當鍵，兩梯都是 "" 會互相覆蓋。不可以用隨機 UUID：兩台電腦各自遷移會變成兩梯，
+        從內容推導的穩定值兩邊一樣，也冪等。驗證不得依賴這次遷移（他機可能還沒升級）。
 
-        ★改主鍵就要改外鍵★(外審 RS-22 P1-01):`biopsy_grid.json` 是
-        `{batch_id: {日期: {時段: bool}}}`,而 `build_day_input` 讀的正是
-        `grid[batch.id]` —— 只改 `clerk_batches.json` 的話,原本設定好的整梯
-        「切片室開放」在下一次自動排班就靜靜地不見了:JSON 正常、驗證正常、
-        排班跑完也沒有例外,使用者只會發現切片班沒人排。
-        ★順序是「先複製、再換、最後清」★(不是 move):
-          * 中途斷在複製之後 → 梯次還是舊 id,舊鍵仍在,照樣讀得到;
-          * 斷在換 id 之後   → 新 id 已經有對應的格網;
-          * 任何一刻都不會出現「梯次指向一個不存在的格網」。
-        ★多梯共用舊鍵時複製給每一梯★:舊資料本來就是大家讀同一份,無從得知
-        當初想分給誰 —— 挑一梯等於替使用者決定。
+        改主鍵就要改外鍵 `biopsy_grid.json`，否則原本設定的「切片室開放」會靜靜不見。
+        順序是「先複製、再換、最後清」：任何一刻中斷，都不會出現梯次指向不存在的格網。
+        多梯共用舊鍵時複製給每一梯，舊資料本來就是大家讀同一份。
         """
         fixed: list = []
         plan: dict = {}                # 舊鍵 → [新 id, ...]
         grid_now: dict = {}            # 規劃時要看得到現有的格網(見下)
 
         def _plan(batches):
-            fixed.clear()              # ★每一輪重試都要從頭算★(CAS 會重跑)
+            fixed.clear()              # 每一輪重試都要從頭算(CAS 會重跑)
             plan.clear()
             taken = {str(b.get("id") or "").strip()
                      for b in batches if str(b.get("id") or "").strip()}
@@ -4732,7 +4474,7 @@ class RosterService:
             def _free(cand: str, src) -> bool:
                 """這個新 id 真的可以用嗎?
 
-                ★不是只看「有沒有梯次在用」★(外審 RS-22 R1-1):切片格網那一
+                不是只看「有沒有梯次在用」:切片格網那一
                 邊也可能已經有這個鍵 —— 刪掉梯次時格網不會跟著刪,所以盤上
                 會有孤兒格網;巧合同名的 `legacy-<日期>` 也可能存在。
                 沿用一個【內容不一樣】的目的地 = 這一梯換到別人的切片開放,
@@ -4749,8 +4491,8 @@ class RosterService:
                 start = str(b.get("start_monday") or "").strip()
                 if not start:
                     continue           # 連起始日都沒有 → 本來就用不了,不亂補
-                # ★同一個起始日可以有兩梯(repo 明文保留這個舊案例)★
-                #   (外審 RS-21 R1-2):只用起始日的話兩梯會拿到同一個 id,
+                # 同一個起始日可以有兩梯(repo 明文保留這個舊案例)
+                #   :只用起始日的話兩梯會拿到同一個 id,
                 #   而那份檔接著就會被唯一性驗證擋下 —— 遷移自己造出一份
                 #   排不了班的資料。用內容再區分,而且要避開已經用掉的 id。
                 src = grid_now.get(str(b.get("id") or ""))
@@ -4762,7 +4504,7 @@ class RosterService:
                             + hashlib.sha256(seed.encode("utf-8"))
                             .hexdigest()[:8])
                 if not _free(cand, src):
-                    # ★分不出來就不要動★:寧可留著沒有 id(仍然排得了班),
+                    # 分不出來就不要動:寧可留著沒有 id(仍然排得了班),
                     #   也不要寫出一份會被唯一性驗證擋下的檔。
                     logging.warning(
                         "[roster.service] 梯次(起始日 %s)無法產生唯一 id,"
@@ -4775,13 +4517,13 @@ class RosterService:
 
         try:
             with self.storage.write_barrier():
-                # 1) 先算出對應(不寫任何檔)。★規劃時就要看現有的格網★:
+                # 1) 先算出對應(不寫任何檔)。規劃時就要看現有的格網:
                 #    新 id 若已經有一份【別的】格網,它就不是空位。
                 grid_now = self.storage.load_biopsy_grid()
                 self.update_clerk_batches(_plan)
                 if not fixed:
                     return []
-                # 2) ★先把格網複製到新鍵★(舊鍵留著 → 中斷也讀得到)
+                # 2) 先把格網複製到新鍵(舊鍵留著 → 中斷也讀得到)
                 self.update_biopsy_grid(
                     lambda g: self._copy_grid_keys(g, plan))
                 # 3) 再把梯次換成新 id
@@ -4826,7 +4568,7 @@ class RosterService:
         return batches
 
     def _drop_unused_grid_keys(self, grid: dict) -> dict:
-        """清掉沒有任何梯次在用的舊鍵。★沒有梯次用它才清★:遷移不完全時
+        """清掉沒有任何梯次在用的舊鍵。沒有梯次用它才清:遷移不完全時
         (例如撞名而留著沒有 id 的那一梯)舊鍵還要繼續給它用。"""
         live = {str(b.get("id") or "")
                 for b in self.storage.load_clerk_batches()}
@@ -4840,7 +4582,7 @@ class RosterService:
         (外審排班 P2-01)`accept_solution` / `finalize` 要寫月檔與帳本兩個檔,
         中斷會留下不一致。順序刻意是「月檔先、帳本後」,所以中斷後帳本只會
         【落後】—— 用 `resettle_from_duty`(以月檔的實際排班重算)就能救回來。
-        已定案的月份仍是唯讀,重算會被拒 → ★那一筆意圖留著並記 error★,
+        已定案的月份仍是唯讀,重算會被拒 → 那一筆意圖留著並記 error,
         不可以靜默清掉(清掉就等於宣稱已經一致了)。
         """
         out: list = []
@@ -4849,25 +4591,25 @@ class RosterService:
             ym = str(item.get("ym") or "")
             kind = self.storage.pending_kind(item)
             if not scope or not ym:
-                # ★看不懂就保留★(外審 RS-23 P2-02):嚴格讀取現在會更早擋下,
+                # 看不懂就保留:嚴格讀取現在會更早擋下,
                 #   這裡是最後一道 —— 絕不把「認不得」變成「沒有義務」。
                 logging.warning(
                     "[roster.service] ★看不懂的結算意圖(%r)★ 保留,"
                     "請人工確認 pending_settle.json", item)
                 continue
             try:
-                # ★整段在臨界區內★(外審排班 RS-4 第 1 輪 P2):`resettle_from_duty`
+                # 整段在臨界區內(外審排班 RS-4 第 1 輪 P2):`resettle_from_duty`
                 #   會「讀帳本 → 依月檔重算 → 寫回」,而開程式的當下 GitSync 正在
                 #   做啟動 pull/補推 —— 中間被 merge 換掉帳本的話,寫回去的是手上
                 #   那份舊的,他機剛同步進來的結算就靜默消失(而且我們接著還把意圖
                 #   清掉,等於宣稱已經一致)。
                 with self.storage.write_barrier():
                     if kind == "ledger":
-                        # ★只欠帳本就只補帳本★(外審 RS-20 R1-3):走
+                        # 只欠帳本就只補帳本:走
                         #   `resettle_from_duty` 會連切片一起重排並改寫月檔。
                         self._settle_ledger_only_locked(scope, ym)
                     elif kind == "biopsy":
-                        # ★只欠切片★:帳本已經是對的,`resettle_from_duty` 會
+                        # 只欠切片:帳本已經是對的,`resettle_from_duty` 會
                         #   連帶重寫它 —— 沒有必要,而且已定案的月份會被它擋下
                         #   (切片其實還重建得回來)。只重建欠的那一個。
                         self._reconcile_biopsy_only(ym)
@@ -4890,7 +4632,7 @@ class RosterService:
         `recompute_saturday_biopsy(ym)` 自行 load 的那條路會寫月檔+切片帳本,
         兩者同批、同臨界區,而且它自己也留意圖 —— 收斂失敗時那一筆會接手。
 
-        ★已定案的月份收斂不了,而且要說得出下一步★(外審 2026-08-22 P2-02):
+        已定案的月份收斂不了,而且要說得出下一步:
         重建要寫月檔,而定案月唯讀。新的定案閘門已經不允許帶著未完成的義務
         定案,但舊資料仍可能是這個狀態 —— 明講「請先解除定案」,不要只留下
         一句泛用的例外訊息(意圖保留,不會被清掉)。
@@ -4902,11 +4644,11 @@ class RosterService:
         self.recompute_saturday_biopsy(ym)
 
     def pending_grid_shift_blockers(self, ym: str, *, inp=None) -> list:
-        """★本月會被影響到的、還沒收斂的切片格網平移意圖★ → 人話清單。
+        """本月會被影響到的、還沒收斂的切片格網平移意圖 → 人話清單。
 
-        空 = 放行。★不做收斂★(純檢查)—— 呼叫端可能已經持著臨界區。
+        空 = 放行。不做收斂(純檢查)—— 呼叫端可能已經持著臨界區。
 
-        ★讀不到就不放行★:`pending_grid_shift.json` 壞掉/讀不到時,我們
+        讀不到就不放行:`pending_grid_shift.json` 壞掉/讀不到時,我們
         【證明不了】沒有待辦的平移 —— 而這道閘門要擋的正是「切片室整梯沒開
         卻看不出來」。把未知當成沒事,等於這道閘門在最需要它的時候自己消失。
         """
@@ -4935,27 +4677,21 @@ class RosterService:
         return out
 
     def _guard_grid_shifts(self, ym: str, what: str) -> None:
-        """★權威性動作之前的硬閘門★(外審第七輪 P2)。
+        """權威性動作之前的硬閘門：接受日排班會寫進正式月檔、匯出會產出正式文件，都不可以帶著未收斂的格網平移
+        （那一梯的切片室等於整梯沒開，畫面上看不出來）。
 
-        原本只有【定案】擋得住,而 `accept_day_solution` 會把班表寫進 canonical
-        月檔、`build_export` 會產出★要發出去的正式 Word/Excel★ —— 兩者都已經
-        越過權威邊界。切片格網停在改起始日之前的那一週時,那一梯的切片格子
-        落在梯次涵蓋範圍外而被忽略(切片室整梯等於沒開),而畫面上看不出來。
-        「有未收斂的持久義務」≠「可以產生權威結果」。
-
-        ★出口與定案那條一樣★:先自己收斂一次,使用者修好起始日/格網之後
-        不必重開程式。★這一步要在臨界區【外面】做★(`reconcile_…` 自己要拿
-        臨界區),所以這個方法只給還沒進臨界區的公開入口用。
+        先自己收斂一次，使用者修好之後不必重開程式。收斂要在臨界區【外面】做，
+        所以只給還沒進臨界區的公開入口用。
         """
         self._raise_grid_shifts(self.require_grid_shifts_reconciled(ym), what)
 
     def _guard_grid_shifts_locked(self, ym: str, what: str) -> None:
-        """★臨界區【裡面】的那一道★(外審第七輪 R1 P2)。
+        """臨界區【裡面】的那一道。
 
         鎖外那一道是【出口】(它順便收斂),但它與取得 `write_barrier` 之間是
         check-then-act —— 背景 pull 或另一支執行緒可以在那個縫裡寫進一筆未收斂
         的平移意圖,而 pending 的寫入用的正是同一把 barrier。
-        ★這裡只做純檢查、不收斂★:呼叫端已經持鎖,而 `reconcile_…` 自己也要拿。
+        這裡只做純檢查、不收斂:呼叫端已經持鎖,而 `reconcile_…` 自己也要拿。
         (定案那條路早就是這個形狀,這一批把 accept/export 補齊。)
         """
         self._raise_grid_shifts(self.pending_grid_shift_blockers(ym), what)
@@ -4968,9 +4704,9 @@ class RosterService:
                 + "\n".join(f"• {m}" for m in pend))
 
     def require_grid_shifts_reconciled(self, ym: str, *, inp=None) -> list:
-        """同上,但★先自己收斂一次★ → 使用者修好之後不必重開程式就能過關。
+        """同上,但先自己收斂一次 → 使用者修好之後不必重開程式就能過關。
 
-        (那正是這道閘門的★出口★:開程式時的收斂是一次性的,沒有這一步的話
+        (那正是這道閘門的出口:開程式時的收斂是一次性的,沒有這一步的話
          「修好了卻還是被擋」只能靠重開程式解決 —— 這個 repo 造過一次沒有
          出口的閘門了,不要再造第二次。)
         """
@@ -4984,10 +4720,10 @@ class RosterService:
     def reconcile_pending_grid_shifts(self) -> list:
         """開程式時收斂「梯次已移動、切片格網還沒跟著平移」(外審次輪 P2-05)。
 
-        ★平移不是冪等的,所以要先看格網現在對齊哪一邊★:
+        平移不是冪等的,所以要先看格網現在對齊哪一邊:
           * 全部落在【新】起始日的 14 天窗 → 已經完成 → 清掉意圖。
           * 全部落在【舊】的窗 → 套用位移 → 存檔 → 清掉意圖。
-          * 兩者都不是(有人手工編過、或跨過兩次搬移)→ ★保留意圖並告警★,
+          * 兩者都不是(有人手工編過、或跨過兩次搬移)→ 保留意圖並告警,
             不猜、也不硬搬(搬錯會把格子丟到誰也用不到的日期)。
         """
         out: list = []
@@ -4997,7 +4733,7 @@ class RosterService:
                 old_start = date.fromisoformat(str(rec.get("old_start")))
                 new_start = date.fromisoformat(str(rec.get("new_start")))
             except (ValueError, TypeError):
-                # ★看不懂就保留,不可以清掉★(外審 RS-23 P2-02):
+                # 看不懂就保留,不可以清掉:
                 #   「認不得的義務」不等於「沒有義務」——(嚴格讀取現在會在
                 #   更早的地方擋下這種記錄,這裡是最後一道)。
                 logging.warning(
@@ -5023,7 +4759,7 @@ class RosterService:
                                   pre_digest: str = "") -> bool:
         """→ 這一筆是否已收斂(清掉意圖)。呼叫端須持有臨界區。
 
-        ★先看梯次【現在】的起始日,不可盲信意圖★:意圖是在梯次寫入之前記下
+        先看梯次【現在】的起始日,不可盲信意圖:意圖是在梯次寫入之前記下
         的,那次寫入仍可能被 CAS 擋下或整個失敗 —— 照著意圖硬搬會把格網移到
         一個根本沒有發生過的日期。
         """
@@ -5060,7 +4796,7 @@ class RosterService:
         delta = (new_start - old_start).days
         cur_digest = _grid_keys_digest(g)
 
-        # ★先用【平移前那份格網的身分】判定★(外審 RS-16 R1-2):位移 < 14 天
+        # 先用【平移前那份格網的身分】判定:位移 < 14 天
         #   時新舊視窗會重疊 —— 8/3→8/10、格網只剩 8/10 那一格的話,兩個視窗
         #   都符合,只看日期落點會把「還沒搬」誤判成「搬過了」而清掉意圖,
         #   切片室的開放週從此掛在錯的一週。
@@ -5070,7 +4806,7 @@ class RosterService:
             elif _shifted_keys_digest(g, -delta) == pre_digest:
                 # 把現況往回搬,若與【平移前的身分】相同 → 這一份就是
                 # 「把平移前那份搬過去」的樣子 → 已經完成
-                # ★不可以拿現況跟「現況往回搬」比★(外審 RS-16 R2):位移不是
+                # 不可以拿現況跟「現況往回搬」比:位移不是
                 #   0 的話那兩者永遠不同,於是搬好之後才斷電的那個視窗會被判成
                 #   「有人手工編過」,意圖永遠留著,那一梯的起始日再也改不動。
                 self.storage.clear_pending_grid_shift(bid)
@@ -5082,7 +4818,7 @@ class RosterService:
                     bid)
                 return False
         else:
-            # 舊版意圖沒有身分 → 退回視窗規則,並★把重疊當成歧義★(寧可留著
+            # 舊版意圖沒有身分 → 退回視窗規則,並把重疊當成歧義(寧可留著
             # 讓人確認,也不要搬到錯的一週)。
             def _within(start):
                 return all(0 <= (d - start).days <= 13 for d in days)
@@ -5116,33 +4852,22 @@ class RosterService:
 
     def resettle_from_duty(self, scope: str, ym: str, *,
                            retries: int = 4) -> dict:
-        """以目前月檔『實際排班』（含手動調整/換班）重算該 scope 帳本。
+        """以目前月檔『實際排班』（含手動調整/換班）重算該 scope 帳本。回傳每人本月點數。
 
-        自動回滾同月同 scope 舊分錄再重記 → 帳本永遠反映最終排班（accept 之後
-        又手改的格也算進去）。回傳每人本月點數。
+        先回滾同月同 scope 舊分錄再重記，所以是冪等的；名單清空時仍會 settle（不留殘餘）。已定案月份拒絕重算。
 
-        名單清空時仍會 settle（points 空 → 回滾該月舊分錄、不留殘餘）。已定案
-        月份唯讀，拒絕重算。
-
-        ★整段在同一個臨界區內,而且月檔只讀一次★(外審排班 RS-6 / 第 2 輪
-        P1-03):定案判斷、算點數用的 duty、建 context 用的月檔原本是三次
-        獨立讀取 —— 中間被背景同步換掉的話,會用 A 版的班表算出帳本、卻對著
-        B 版做決定,而兩邊都「看起來成功」。
-
-        ★臨界區只鎖得住這一個行程★(RS-6 第 1 輪 P1):跨機的那一半靠 CAS ——
-        所以這裡不是「鎖起來就沒事」,而是「整批用同一份月檔算完,再用它的
-        revision 把月檔寫回去」;寫回時被搶先就★整批重來★(帳本的結算本身
-        是冪等的:`settle_month` 會先回滾同月同 scope 的舊分錄)。
+        整段在同一個臨界區內，而且月檔只讀一次：分開讀會用 A 版的班表算帳本、卻對著 B 版做決定。
+        臨界區只鎖得住這一個行程，跨機靠 CAS：寫回時被搶先就整批重來。
         """
         last: "StaleRosterDataError | None" = None
         with self.storage.write_barrier():
             for _ in range(max(1, int(retries))):
-                # [2026-07-25 審查/codex] 來源月檔讀不到就不可以算:寬鬆載入回
+                # 來源月檔讀不到就不可以算:寬鬆載入回
                 # 空會算出「全月 0 點」,settle_month 把真正的舊分錄回滾掉,而
                 # save_ledger 寫的是另一個檔(守門看不到來源有問題)→ 帳本被清
                 # 成零、UI 還報成功;定案判斷也會因為讀到 finalized=False 而
-                # 失效。★嚴格快照把「確認讀得到」與「拿來用的內容」變成同一次
-                # 讀取★
+                # 失效。嚴格快照把「確認讀得到」與「拿來用的內容」變成同一次
+                # 讀取
                 month, rev = self.storage.load_month_snapshot(ym)
                 try:
                     return self._resettle_locked(scope, ym, month, rev)[0]
@@ -5156,27 +4881,27 @@ class RosterService:
 
     def _resettle_locked(self, scope: str, ym: str, month: dict,
                          month_rev) -> "tuple[dict, str]":
-        """→ (每人點數, ★算它用的那份 duty 的識別★)。呼叫端必須持有臨界區。
+        """→ (每人點數, 算它用的那份 duty 的識別)。呼叫端必須持有臨界區。
 
         回傳識別是給 `finalize` 用的:它要在標定案之前確認「被標成唯讀的
         那一份月檔」就是「剛剛拿來算帳本的那一份」。
-        ★切片重排也用【這一份】月檔★:讓它自行 load 的話,它讀到的可能是
+        切片重排也用【這一份】月檔:讓它自行 load 的話,它讀到的可能是
         他機剛寫進來的另一版 —— 帳本結算自 A 版、月檔與切片帳本卻存成 B 版,
-        而整個操作還回報成功(RS-6 第 1 輪 P1)。
+        而整個操作還回報成功。
         """
         if month.get("finalized"):
             raise FinalizedMonthError(f"{ym} 已定案（唯讀）；解除定案後才能重算累計差")
-        # ★重算帳本是最危險的那一條★(外審 2026-08-22 P1-01):`config.json`
+        # 重算帳本是最危險的那一條:`config.json`
         #   暫時讀不到時,寬鬆載入回空 → members=[] → points 全空,而
-        #   `settle_month` 會先回滾本月舊分錄再記上這份空的 —— ★正式帳本被
-        #   改寫,而畫面回報成功★。權威輸入在這裡當場拒絕,磁碟原封不動。
-        #   ★每次呼叫各自宣告★:定案會對 r/vs 各跑一次,前一個 scope 的重算
+        #   `settle_month` 會先回滾本月舊分錄再記上這份空的 —— 正式帳本被
+        #   改寫,而畫面回報成功。權威輸入在這裡當場拒絕,磁碟原封不動。
+        #   每次呼叫各自宣告:定案會對 r/vs 各跑一次,前一個 scope 的重算
         #   已經寫過月檔/帳本/切片帳本,沿用上一輪的快照會拿到過期的版本。
         src = self._sources(ym, SRC_SETTLE)
         ctx = self.build_context(scope, ym, month=month, src=src)
         points = self._points_from_duty(month, scope, ctx, ym)
         # [週六切片] 重算帳本＝以最終實排為準 → 切片同步重排(含 finalize 前重算)
-        #   ★用手上這一份月檔重排,不讓它自己再讀一次★(見 docstring)。
+        #   用手上這一份月檔重排,不讓它自己再讀一次(見 docstring)。
         book = book_rev = None
         _bio_failed = ""
         if scope == "r":
@@ -5188,12 +4913,12 @@ class RosterService:
                 _bio_failed = str(e) or e.__class__.__name__
                 logging.exception("[roster.service] resettle 週六切片重排失敗"
                                   "（帳本照常重算,切片留待收斂）")
-        # ★寫入順序:月檔 → 帳本 → 切片帳本★(RS-4 定下的可收斂方向);
+        # 寫入順序:月檔 → 帳本 → 切片帳本(RS-4 定下的可收斂方向);
         #   月檔的 CAS 是這一批的閘門 —— 被搶先就在這裡失敗,呼叫端整批重來,
         #   帳本與切片帳本都還沒動。
         self.storage.mark_pending_settle(scope, ym)
         self.storage.save_month(ym, month, expected_revision=month_rev)
-        # ★帳本也要 CAS★:他機剛結算完的別月分錄不可以被這份舊快照吃掉。
+        # 帳本也要 CAS:他機剛結算完的別月分錄不可以被這份舊快照吃掉。
         _dig = _duty_digest(month, scope)
         self.update_ledger(lambda led: settle_month(led, scope, ym, points,
                                                     duty_digest=_dig))
@@ -5210,20 +4935,11 @@ class RosterService:
 
     def stale_settlements(self, scope: str, ym: str, *,
                           src: "StrictSources | None" = None) -> tuple:
-        """比 `ym` 早、而且帳本裡那筆結算已經對不上該月班表的月份。
+        """比 `ym` 早、而且帳本裡那筆結算已經對不上該月班表的月份。→ (已證實不一致, 無從查證)
 
-        → (已證實不一致, 無從查證)
-
-        (外審 RS-20 P1-02)帳本餘額是【下個月公平目標的基準】:
-          10 月 Auto Accept → 帳本 A +5 / B -5
-          使用者手動把幾天換給 B(真值應變成 +2 / -2),但沒有按「重算帳本」
-          → 11 月自動排班看到的仍是 +5 / -5 → ★公平目標本身就是錯的★
-        RS-7 的全輸入指紋救不了這條:它只能證明「解與當時 persisted 的帳本
-        一致」,證明不了「那份帳本與 10 月的實排一致」。
-
-        ★已證實不一致 → 擋;查不出來 → 講出來但不擋★:舊版程式記的分錄沒有
-        識別(升級當下每一筆都是這樣),月檔被刪掉的月份也查不到 —— 一律擋的話,
-        使用者升級後連一個月都排不了,而那是個一定會發生的狀態。
+        帳本餘額是下個月公平目標的基準：手動換班後沒按「重算帳本」，下個月的目標本身就是錯的，
+        而輸入指紋只能證明解與帳本一致，證明不了帳本與實排一致。
+        已證實不一致 → 擋；查不出來（舊分錄沒有識別、月檔被刪）→ 講出來但不擋，否則升級後一個月都排不了。
         """
         led = src.load_ledger() if src is not None else self.storage.load_ledger()
         stale, unknown = set(), set()
@@ -5238,7 +4954,7 @@ class RosterService:
                 unknown.add(m)
                 continue
             try:
-                # ★嚴格讀★:壞檔在這裡回一份「空班表」的話,它與任何識別都
+                # 嚴格讀:壞檔在這裡回一份「空班表」的話,它與任何識別都
                 #   對不上 —— 那會把「讀不到」誤報成「被改過」,而兩者的處置
                 #   完全不同(一個要修檔,一個要按重算帳本)。
                 if _duty_digest(self.storage.load_month_snapshot(m)[0],
@@ -5248,7 +4964,7 @@ class RosterService:
                 logging.warning("[roster.service] %s 的月檔讀不到,無法確認帳本"
                                 "是否仍與它一致", m, exc_info=True)
                 unknown.add(m)
-        # ★還沒結算完成的月份也不可以當結轉★(外審 RS-20 R1-1):
+        # 還沒結算完成的月份也不可以當結轉:
         #   純手動排的月份根本還沒有分錄,識別比對看不見它 —— 那筆意圖是
         #   唯一的線索(切片義務不算:它不影響點數)。
         for x in self.storage.load_pending_settles_strict():
@@ -5261,23 +4977,12 @@ class RosterService:
         return sorted(stale), sorted(unknown)
 
     def _converge_ledger_locked(self, scope: str, ym: str, intent) -> None:
-        """手動換班之後,帳本要跟著實排走(外審 RS-20 P1-02)。
+        """手動換班之後，帳本要跟著實排走。
 
-        ★呼叫端必須持有 `write_barrier` 與 kind="ledger" 的意圖★
-        (外審 RS-21 P2-01):意圖必須在【改月檔之前】就 durable —— 否則
-        「月檔已落地、行程在收斂之前被砍」會留下一個沒有分錄也沒有意圖的
-        月份:識別比對看不到它(沒有分錄可比)、收斂也不知道要補,而下個月
-        照樣排得出來、結轉整個消失。這正是切片義務早就在用的交易形狀。
-
-        ★不可以擋住這次編輯★:使用者要的是「改一格就是改一格」。收斂失敗
-        (例如該月早於帳本保留期)時把意圖留著並記 log —— 開程式會收斂,
-        求解【下個月】之前的閘門也會擋下來並說清楚是哪一個月。
-        ★也不可以只靠使用者記得按「重算帳本」★:那是一個隱形的維護義務,
-        而它保護的是下個月的公平性。
-
-        ★只做帳本,不走完整的 `resettle_from_duty`★:那條路會連切片一起重排、
-        並且清掉 (scope, 月份) 的結算意圖 —— 而呼叫端剛剛才為切片留下一筆
-        義務,也可能有【別人】未完成的義務在那裡(RS-10 的教訓)。
+        呼叫端必須持有 `write_barrier` 與 kind="ledger" 的意圖，而且意圖要在【改月檔之前】就落地，
+        否則中間被砍會留下沒有分錄也沒有意圖的月份，結轉整個消失。
+        不可以擋住這次編輯：收斂失敗就保留意圖並記 log，開程式會收斂，求解下個月之前的閘門也會擋並說清楚。
+        只做帳本，不走 `resettle_from_duty`：那條路會重排切片並清掉結算意圖，可能是別人未完成的義務。
         """
         try:
             self._settle_ledger_only_locked(scope, ym)
@@ -5288,23 +4993,17 @@ class RosterService:
                 "意圖保留,求解下個月之前也會被閘門擋下", scope, ym)
 
     def _settle_ledger_only_locked(self, scope: str, ym: str) -> None:
-        """只把帳本結算到與這一份月檔的實排一致 —— ★不碰切片、不寫月檔★。
+        """只把帳本結算到與這一份月檔的實排一致 —— 不碰切片、不寫月檔。
 
-        ★手動編輯後的收斂與開程式的補救共用同一份實作★(外審 RS-20 R1-3):
+        手動編輯後的收斂與開程式的補救共用同一份實作:
         `resettle_from_duty` 會連切片一起重排並改寫月檔,拿它來補一筆
         「只欠帳本」的義務,可能意外改派週六切片(別的月份/次數已經變了)。
-        ★呼叫端必須持有 `write_barrier`★
+        呼叫端必須持有 `write_barrier`
         """
         month, _rev = self.storage.load_month_snapshot(ym)
-        # ★定案月不可以自動重算★(外審 Codex RS-23 P1-03):這裡雖然只寫帳本、
-        #   不碰月檔,但它是用【現在】的名單/點數規則/國定假日重算的 ——
-        #   `fair_share` 的分母是目前的成員數,定案之後才到職的人會被算進那個
-        #   月的公平分母(還沒到職就先背一筆負債),點數規則改過的話差額也會
-        #   被改寫,而餘額是之後每個月公平目標的基準。★班表凍結不等於結算
-        #   語意凍結★。
-        #   ——但也不可以像以前那樣「靜默 return」:收斂端會把那筆意圖清掉,
-        #   等於替一份已知對不上的帳本宣稱一致。改成拋出,意圖留著、閘門照
-        #   擋、訊息說得出下一步(與週六切片那條路同一個形狀)。
+        # 定案月不可以自動重算：會用現在的名單/點數規則/假日，定案之後才到職的人會背到那個月的負債。
+        # 也不可以靜默 return：收斂端會把意圖清掉，等於替對不上的帳本宣稱一致。
+        # 所以拋出：意圖留著、閘門照擋、訊息說得出下一步。
         if month.get("finalized"):
             raise FinalizedMonthError(
                 f"{ym} 已定案,而它的帳本結算與班表對不上。"
@@ -5322,9 +5021,9 @@ class RosterService:
     def _points_from_duty(month: dict, scope: str, ctx, ym: str) -> dict:
         """這一份月檔的實排 → {member_id: 本月點數}。
 
-        ★非當月鍵一律不算★:跨機人工合併/外部編輯會在月檔留下鄰月日期,
+        非當月鍵一律不算:跨機人工合併/外部編輯會在月檔留下鄰月日期,
         算進去就虛增那個人的點數 —— 而它是下個月公平目標的基準。
-        ★只有一份實作★:重算帳本與手動編輯後的收斂共用(兩邊各寫一次的話,
+        只有一份實作:重算帳本與手動編輯後的收斂共用(兩邊各寫一次的話,
         遲早只有一邊被修好,而它們算的是同一件事)。
         """
         y, m = int(ym[:4]), int(ym[5:7])
@@ -5345,25 +5044,15 @@ class RosterService:
         return points
 
     def finalize(self, ym: str, on: bool) -> list:
-        """定案/解除定案 → ★定案當下的留底段落★(解除定案回 [])。
+        """定案/解除定案 → 定案當下的留底段落（解除定案回 []）。
 
-        ★快照要在【定案的同一個臨界區】裡取★(外審 RS-19 R1-2):留底 PDF 是
-        背景執行緒產生的,而它可能要先下載安裝 reportlab —— 等它回過頭來組
-        內容時,帳本(全域累計,別的月份/別台電腦都會動)早就不是定案當下那一
-        份了。月檔本身因為已定案而唯讀,班表不會變,★但餘額會★,於是一份
-        寫著「定案當下的排班快照」的文件印著之後才發生的結算。
-        解除定案不需要留底 → 回空 list。
-
-        定案時：以最終（含手動調整/換班）的 R/VS 排班重算帳本，確保帳本＝實況。
-
-        ★整段在同一個臨界區,而且「算帳本用的月檔」與「被標定案的月檔」要是
-        同一份★(外審排班 RS-6 / 第 2 輪 P1-03):兩者分開讀的話,他機在中間
-        存進來的班表會變成「帳本＝舊班表、定案的是新班表」—— 而定案之後是
-        唯讀的,只能靠解除定案才救得回來。臨界區擋住背景同步,標定案之前再
-        用 duty 的識別回頭確認一次(★守衛不能只靠推理★)。
+        定案時以最終（含手動調整/換班）的 R/VS 排班重算帳本，確保帳本＝實況。
+        快照在【定案的同一個臨界區】裡取：留底 PDF 由背景執行緒產生，等它組內容時帳本可能已經變了。
+        「算帳本用的月檔」與「被標定案的月檔」要是同一份，標定案之前再用 duty 的識別確認一次：
+        分開讀會變成「帳本＝舊班表、定案的是新班表」，而定案之後是唯讀的。
         """
         if on:
-            # ★先在臨界區【外面】收斂一次★(R6-P2-01):`reconcile_…` 自己要
+            # 先在臨界區【外面】收斂一次(R6-P2-01):`reconcile_…` 自己要
             #   拿臨界區,而且這一步是閘門的出口 —— 使用者剛修好起始日/格網,
             #   不必重開程式就能定案。
             try:
@@ -5377,22 +5066,17 @@ class RosterService:
         _digests: dict = {}
         _resettled: list = []
         if on:
-            # ★先預檢月檔寫得下去,再動帳本★(第二輪外審)
+            # 先預檢月檔寫得下去,再動帳本
             #   下面 _resettle_locked 會先寫 ledger.json,而最後的
             #   save_month(force=True) 現在可能因為備份失敗而拒寫 —— 那會留下
             #   「帳本已重算、月份沒定案」的半套,而 UI 只說「定案失敗」。
             self.storage.preflight_required_backup(
                 str(self.storage._month_path(ym)))
             m0, _m0_rev = self.storage.load_month_snapshot(ym)
-            # ★結構錯誤在【動任何東西之前】擋下來★(RS-27,全審 P1-02):
-            #   定案是單向的(重算帳本 + 月檔唯讀),而手動編輯刻意不擋 ——
-            #   所以「切片室 3 個人」「照光排了 Clerk」這種規則上不可能成立的
-            #   班表,唯一還來得及攔的地方就是這裡。
-            #   ★驗的是 `m0` —— 正要被定案的那一份★,不是另外再讀一次
-            #   (兩次讀取之間的差異會讓「驗過的」與「定案的」不是同一份)。
-            # [R6-P2-01] ★切片格網的平移沒收斂就不准定案★:那一梯的切片室
-            #   等於整梯沒開,而定案是單向的(帳本重算 + 月檔唯讀)。
-            #   純檢查,不在這裡收斂 —— 收斂在 `finalize()` 進臨界區之前做過了。
+            # 結構錯誤在【動任何東西之前】擋下來：手動編輯刻意不擋，定案是單向的，這裡是最後能攔的地方。
+            # 驗的是 `m0`，正要被定案的那一份，不另外再讀。
+            # 切片格網的平移沒收斂也不准定案（那一梯的切片室等於沒開）。純檢查，
+            # 收斂在 `finalize()` 進臨界區之前做過了。
             _pend = self.pending_grid_shift_blockers(ym)
             if _pend:
                 raise PendingGridShiftError(
@@ -5413,7 +5097,7 @@ class RosterService:
             _holes = [f"{_LINE[scope]}：{'、'.join(spans)}" for scope in ("r", "vs") if (spans := self._empty_days(scope, ym, m0, _cfg))]
             if _holes:
                 raise DayStructureError("還有日子沒有人值班，補上之後才能定案：\n\n" + "\n".join(f"• {one}" for one in _holes))
-            # ★這個判斷會決定「要不要回滾本月舊分錄」→ 也算寫入路徑★
+            # 這個判斷會決定「要不要回滾本月舊分錄」→ 也算寫入路徑
             #   (外審次輪 P2-01):壞帳本的寬鬆載入回空 → settled 是空集合 →
             #   已結算但本月沒排班的 scope 不會被重算,舊分錄就永遠留著。
             hist = (self.storage.canonical_snapshot("ledger.json")[0]
@@ -5424,25 +5108,25 @@ class RosterService:
                 # 重算失敗即讓例外上拋 → 中止定案（不留「已定案但帳本沒更新」的
                 # 半套狀態）；UI 會攔截顯示錯誤並還原定案勾選。
                 if m0.get(f"{scope}_duty") or scope in settled:
-                    # ★意圖紀錄★(外審排班 P2-01):這裡帳本先寫、月檔(定案旗標)
+                    # 意圖紀錄(外審排班 P2-01):這裡帳本先寫、月檔(定案旗標)
                     #   後寫,中途中斷會留下「帳本已重算、月份沒定案」。定案本身
                     #   不是資料損壞,但帳本與月檔的一致性仍要能自動收斂 ——
                     #   留一筆意圖,下次開程式用月檔重建(見
                     #   `reconcile_pending_settles`)。
                     self.storage.mark_pending_settle(scope, ym)
-                    # ★每個 scope 各自取最新快照★:前一個 scope 的重算會把月檔
+                    # 每個 scope 各自取最新快照:前一個 scope 的重算會把月檔
                     #   寫回去(切片/報告),沿用 m0 的 revision 會被自己的寫入
                     #   擋下來。最後的識別比對仍會確認兩個 scope 的班表都沒變。
                     m, rev = self.storage.load_month_snapshot(ym)
                     _digests[scope] = self._resettle_locked(scope, ym, m, rev)[1]
                     _resettled.append(scope)
-        # ★定案的語意是「所有正典/衍生資料都已經一致」★(外審 2026-08-22
+        # 定案的語意是「所有正典/衍生資料都已經一致」(外審 2026-08-22
         #   P2-02):切片重建失敗時 `_resettle_locked` 會把義務降級成 biopsy
         #   並繼續 —— 若就這樣定案,月檔從此唯讀,而收斂端要寫月檔才能重建
         #   切片(`recompute_saturday_biopsy` 會被 finalized 守衛擋下)→
         #   那筆義務永遠留著、也永遠做不完。所以定案前先要求它清零。
         if on:
-            # ★這裡也要嚴格★(外審 RS-21 P2-02):讀不到就當成「沒有未完成
+            # 這裡也要嚴格:讀不到就當成「沒有未完成
             #   的事」的話,定案閘門會在最需要它的時候放行。
             _left = [x for x in self.storage.load_pending_settles_strict()
                      if str(x.get("ym")) == ym]
@@ -5464,10 +5148,10 @@ class RosterService:
                     f"請重新整理後再試一次。")
         month["finalized"] = bool(on)
         self._audit(month, "-", ym, None, f"finalized={bool(on)}", "finalize")
-        # ★留底段落要在【寫下定案旗標之前】組好★(外審 RS-19 R2-1):
+        # 留底段落要在【寫下定案旗標之前】組好:
         #   組不出來(某個正典檔讀不到)就讓它在這裡上拋 —— 月檔還沒被改成
         #   唯讀,整批中止是乾淨的。反過來的話,例外會讓 UI 說「定案失敗」
-        #   並把勾選還原,而磁碟上其實已經定案 —— ★假失敗比原本的 bug 更糟★
+        #   並把勾選還原,而磁碟上其實已經定案 —— 假失敗比原本的 bug 更糟
         #   (使用者會再按一次,而第二次面對的是一個已經唯讀的月份)。
         #   用手上這一份月檔,不再讀一次(它就是即將被寫下去的那一份)。
         sections = (self.build_finalize_pdf_sections(ym, month=month)
@@ -5476,39 +5160,32 @@ class RosterService:
         # 這裡若再要求一次，兩次之間檔案被鎖住就仍會留下「帳本已重算、月份沒定案」
         # 的半套 —— 預檢的意義就沒了（外審第 10 輪）。
         from cmuh_common.roster.storage import BEST_EFFORT_BACKUP
-        # ★定案也要 CAS★:它把整份月檔寫回去(含 duty/day_slots/…),
+        # 定案也要 CAS:它把整份月檔寫回去(含 duty/day_slots/…),
         #   他機在這中間存進來的修改會被一起蓋掉,而定案的結果是唯讀 ——
         #   之後只能靠解除定案才救得回來。被搶先就拒絕,重來一次即可。
         self.storage.save_month(ym, month, force=True,
                                 backup=BEST_EFFORT_BACKUP if on else None,
                                 expected_revision=_rev)
         if on:
-            # ★只清【自己真的重算過】的那幾個 scope★:無條件清掉會把別人
+            # 只清【自己真的重算過】的那幾個 scope:無條件清掉會把別人
             #   (例如上一次中斷的 accept)留下的意圖一起抹掉 —— 那等於宣稱
             #   「已經一致了」,而我們並沒有為它做任何事。
             for scope in _resettled:
                 self.storage.clear_pending_settle(scope, ym)
         return sections
 
-    # ── 定案 PDF 留底 ───────────────────────────────────────────────────
+    # ── 定案 PDF 留底 ──
     def build_finalize_pdf_sections(self, ym: str, *,
                                     month: "dict | None" = None) -> list:
-        """組裝定案 PDF 內容:封面 + ★最終班表(由正典狀態重建)★ + 決策報告。
+        """組裝定案 PDF 內容：封面 + 最終班表（由正典狀態重建）+ 決策報告。
 
-        (外審 2026-08-22 P1-03)舊版直接印 `report_r`/`report_vs` —— 那是
-        【初次自動求解】的紀錄,Auto Accept 之後手動換過班就與事實不符,
-        而 `finalize` 只重算帳本、不重新產生報告。於是留底 PDF 會出現
-        「班表=舊版、帳本=新版」的自相矛盾,★而且它看起來完全正常★。
-        現在最終班表與結算一律從正典狀態(月檔 duty + 設定 + 帳本)重建;
-        求解報告仍保留(它說明的是「當初為什麼這樣排」),但會標明它與
-        最終班表的關係(見 `report_state`)。
-
-        ★整段在同一個臨界區、而且用權威輸入★(P1-01/P1-02):留底文件不接受
-        「某個檔剛好讀不到 → 少一段 → 照樣成功」。
+        不直接印 `report_r`/`report_vs`：那是初次自動求解的紀錄，手動換過班就會「班表=舊版、帳本=新版」。
+        最終班表與結算一律從月檔 duty + 設定 + 帳本重建；求解報告仍保留，並標明它與最終班表的關係
+        （見 `report_state`）。整段在同一個臨界區、用權威輸入：留底文件不接受少一段還照樣成功。
         """
         with self.storage.write_barrier():
             src = self._sources(ym, SRC_RVS)
-            # `month=` 傳入 → ★用呼叫端手上那一份★(定案時它就是即將寫下去的
+            # `month=` 傳入 → 用呼叫端手上那一份(定案時它就是即將寫下去的
             #   那一份;另外再讀一次就可能是兩個版本 —— RS-6 的同一條道理)。
             month = src.load_month(ym) if month is None else month
             cfg = src.load_config()
@@ -5529,7 +5206,7 @@ class RosterService:
                 year=y, month=m, scope_label=label, members=members,
                 duty=duty, holidays=holidays, params=params,
                 ledger=dict(ledger_all.get(scope) or {}))))
-        # ★PGY/Clerk 與週六切片也是正式排班內容★(外審 RS-20 P1-03):
+        # PGY/Clerk 與週六切片也是正式排班內容:
         #   它們原本只出現在【當初求解】的報告裡 —— 手動改過、或整個月純手動
         #   排(根本沒有報告)的話,留底文件就少了那一段,而封面寫的是
         #   「定案當下的排班快照」。一律由月檔的正典欄位重建。
@@ -5545,7 +5222,7 @@ class RosterService:
             rpt = month.get(report_key(scope))
             if not rpt:
                 continue
-            # ★這一段是「當初為什麼這樣排」的診斷紀錄,不是最終班表★
+            # 這一段是「當初為什麼這樣排」的診斷紀錄,不是最終班表
             #   (見 `report_notice`:歷史性無條件講,查得出來的原因再加一句)
             note = report_notice(month, scope)
             sections.append((label,
@@ -5553,9 +5230,9 @@ class RosterService:
         return sections
 
     def report_for_display(self, scope: str, ym: str) -> str:
-        """給「報告」鈕看的文字＝報告內容 + ★它與現況的關係★。
+        """給「報告」鈕看的文字＝報告內容 + 它與現況的關係。
 
-        (外審 2026-08-22 P1-03)使用者看報告是為了知道「現在這個月是怎麼排的」,
+        使用者看報告是為了知道「現在這個月是怎麼排的」,
         而 Auto Accept 之後手動換過班的話,這份文字講的是舊班表 —— 不講清楚
         的話,畫面上的月曆與報告內容互相矛盾,而且看不出誰才是對的。
         值班歷史報告沿用寬鬆載入；日排班的「現況統計」使用一致的嚴格快照，
@@ -5602,7 +5279,7 @@ class RosterService:
         """把該月定案排班報告輸出成 PDF 存到 <roster>/finalized/。回傳路徑。
         reportlab 未安裝 → RuntimeError（呼叫端 UI 負責 lazy 安裝後重試）。
 
-        `sections`＝★定案當下就取好的那一份★(見 `finalize`)。沒帶的話才
+        `sections`＝定案當下就取好的那一份(見 `finalize`)。沒帶的話才
         現場重組 —— 那是給「事後補印」用的,不是定案流程該走的路。"""
         from cmuh_common.roster import export_pdf
         y, m = int(ym[:4]), int(ym[5:7])
@@ -5613,7 +5290,7 @@ class RosterService:
                                  if sections is None else sections))
         return path
 
-    # ── 驗證（不求解）────────────────────────────────────────────────────
+    # ── 驗證（不求解）──
     def quick_validate(self, scope: str, ym: str) -> list:
         """驗證目前月檔（不求解）：
         - run_prechecks：可行性/指定衝突/固定週幾…（看輸入，不看實際排好的格）
@@ -5646,10 +5323,10 @@ class RosterService:
         return manual_check.empty(days, {d: duty.get(d.isoformat()) for d in days})
 
     def _carry_in_checks(self, scope: str, ym: str) -> list:
-        """結轉進來的帳本可不可信 —— ★在分頁的警告面板就要看得到★
-        (外審 RS-22 P2-04)。
+        """結轉進來的帳本可不可信 —— 在分頁的警告面板就要看得到
+        。
 
-        升級前的舊分錄沒有識別。我們刻意★不擋★:擋了的話升級之後連一個月
+        升級前的舊分錄沒有識別。我們刻意不擋:擋了的話升級之後連一個月
         都排不了,而那個狀態每一台都會經過一次。但它會影響下個月的公平目標
         —— 所以至少要講在使用者看得到的地方,而不是等到按下自動排班之後、
         在報告的最底下才出現一行。
@@ -5708,7 +5385,7 @@ class RosterService:
                     "warn", "saturday_biopsy",
                     f"{dd.month}/{dd.day}(六) 值班 {dp} 為 R2/R3,切片應值班連動"
                     f"（目前={bp}）；改該週六格或重新排班會自動重算"))
-            # [codex P2] 切片人選當日請假 → 警告(外部途徑改壞月檔的安全網)
+            # 切片人選當日請假 → 警告(外部途徑改壞月檔的安全網)
             if bp and dd in (ctx.leaves.get(bp) or set()):
                 out.append(Precheck(
                     "warn", "saturday_biopsy",
@@ -5810,12 +5487,12 @@ class RosterService:
                     f"{d.month}/{d.day} 應為{tgt[1]} {tgt[0]}，卻排了 {p}"))
         return checks
 
-    # ── 內部 ────────────────────────────────────────────────────────────
+    # ── 內部 ──
     def _set_date_map(self, scope, ym, key, member_id, dates, baseline) -> None:
         """把「這幾天加上去、那幾天拿掉」套到盤上最新的表上(不是整份覆蓋)。
 
-        `baseline`＝開窗時畫面上顯示的那一份 —— ★它是判斷【使用者做了什麼】
-        的依據★(外審排班第 2 輪 P1-02)。合併在 mutator 裡做:`update_month`
+        `baseline`＝開窗時畫面上顯示的那一份 —— 它是判斷【使用者做了什麼】
+        的依據(外審排班第 2 輪 P1-02)。合併在 mutator 裡做:`update_month`
         重試時會重讀月檔,合併必須對著【那一次】的內容重算。
         """
         base = {d.isoformat() for d in (baseline or set())}

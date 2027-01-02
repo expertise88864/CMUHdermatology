@@ -5,7 +5,7 @@
 【為什麼這些原本是 method 卻不碰 self】
 它們是「被誤放進類別的模組函式」—— 沒有任何實例狀態，只是剛好被寫在類別裡。
 
-【★這一層不碰 UI★】
+【這一層不碰 UI】
 原本每支都直接 `messagebox.showerror(...)`。那讓「要啟動哪個腳本、單一實例怎麼判、
 哪種錯誤算哪種」這些真正的邏輯**只能靠開 Tk 視窗才測得到**，實務上等於沒測。
 所以這裡改成回傳 `LaunchOutcome`，由呼叫端決定怎麼呈現（main.py 仍然是彈
@@ -30,7 +30,7 @@ from cmuh_common.single_instance import is_instance_running
 
 @dataclass(frozen=True)
 class LaunchOutcome:
-    """啟動結果。★不含任何 UI★ —— 呼叫端自己決定要不要彈窗。
+    """啟動結果。不含任何 UI —— 呼叫端自己決定要不要彈窗。
 
     `already_running` 與 `ok=False` 是不同的事：前者是「刻意不啟動」（正常狀況，
     靜默即可），後者才是失敗。原本這兩者都只是 `return`，分不出來。
@@ -52,7 +52,7 @@ _OK = LaunchOutcome(True)
 class HelperProgram:
     """一支輔助程式的完整描述 —— 腳本名、單一實例鎖、給人看的字、給機器看的 log。
 
-    ★為什麼連 log 訊息都放進來★（2026-08-01 外審 P3）
+    為什麼連 log 訊息都放進來
     第一版把四支收斂成一支之後，log 改成用程式名組出來（`Launching 排班程式: …`）。
     但原本那四組訊息**不是規則的**：排班的失敗訊息是 `Failed to launch scheduler`
     （沒有 program），其餘三支是 `Failed to launch ○○ program`；「已在執行」那句
@@ -107,7 +107,7 @@ CONSULT_QUERY = HelperProgram(
 def launch_helper_script(program: HelperProgram) -> LaunchOutcome:
     """啟動同資料夾的輔助腳本（排班／打卡／會診查詢）。
 
-    ★`single_instance_mutex` 必須在啟動【之前】檢查★
+    `single_instance_mutex` 必須在啟動【之前】檢查
     否則使用者連按兩下就會有兩個實例在跑（打卡程式會重複打卡、會診查詢會重複寄信）。
     `test_main_background_launches_check_mutex_before_spawn` 釘的就是這個順序。
     """
@@ -165,7 +165,7 @@ def open_local_program(path: str) -> LaunchOutcome:
 def open_url(url: str) -> LaunchOutcome:
     """用預設瀏覽器開網頁。
 
-    ★[2026-08-01 外審 P2] `webbrowser.open()` 的回傳值不可以丟掉★
+    `webbrowser.open()` 的回傳值不可以丟掉
     它找不到可用的瀏覽器時**不會拋例外**，只是回 False。原本無論回什麼都當成功，
     於是使用者按了院內系統連結、什麼都沒發生、也沒有任何訊息 —— 又是這個 repo
     一直在修的同一個形狀：「呼叫沒有拋例外，不代表操作完成」。
@@ -195,7 +195,7 @@ def kill_orphan_chromedriver() -> None:
     [MG-04] kill 條件限「父行程是本程式」或「父行程已不存在」（chromedriver 孤兒＝
     前次崩潰遺留）；父行程存在且非本程式者不動，避免誤殺使用者自己的 Chrome。
 
-    ★psutil 用函式內 import★ 它是選用相依；缺了只代表「清不掉孤兒」，
+    psutil 用函式內 import 它是選用相依；缺了只代表「清不掉孤兒」，
     不可以讓整個模組 import 不起來（見 reg52_fetch 那次外審）。
     """
     try:
@@ -211,7 +211,7 @@ def kill_orphan_chromedriver() -> None:
                 if 'chromedriver' not in n:
                     continue
                 ppid = p.ppid()
-                # [MG-04 2026-07-12] 除本程式直屬的 chromedriver 外，也收「父行程已不存在」的孤兒
+                # 除本程式直屬的 chromedriver 外，也收「父行程已不存在」的孤兒
                 # （前次崩潰遺留的殘留行程）；實驗證實 chromedriver 孤兒本身極少自動回收，長期會
                 # 造成記憶體洩漏（~150MB）。用 pid_exists 明確判斷（PID 重用極罕見，可接受）。
                 if ppid == my_pid or (ppid and not psutil.pid_exists(ppid)):

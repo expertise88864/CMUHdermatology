@@ -41,7 +41,7 @@ _Shape = Callable[[float, float], float]
 _Layer = tuple[_Shape, str]
 
 
-# ── 小圖 ─────────────────────────────────────────────────────────────
+# ── 小圖 ──
 def _png(width: int, height: int, rows: Sequence[bytes]) -> bytes:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
@@ -207,7 +207,7 @@ class _Images:
         return self.paint(bar + 1, across, [(_moved(shape, 0, offset, turned=True), colour)], wide=60)
 
 
-# ── 樣式 ─────────────────────────────────────────────────────────────
+# ── 樣式 ──
 def install(root: tk.Misc, large: int = 10, medium: int = 9, small: int = 8) -> ttk.Style:
     """套用到整個程式；字級是點數。重複呼叫沒有影響。"""
     theme.fit_screen(root)

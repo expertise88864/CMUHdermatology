@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """戀愛遊戲立繪(每張 `<角色>_<性別>_<表情>`)。讀取由 portrait.art_image() 負責。
 
-[2026-12-16] 圖檔不再是 base64 的 .py:放在 assets/romance/art/,由 romance/assets.py 在背景下載
+圖檔不再是 base64 的 .py:放在 assets/romance/art/,由 romance/assets.py 在背景下載
 (索引 asset_index.py)。這裡只是查詢介面:has() = 索引裡有這張,load() = 已經下載好的內容。
 """
 from __future__ import annotations

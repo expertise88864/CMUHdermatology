@@ -38,7 +38,7 @@ def partition_doctors_for_refresh_batches(
     return [batch for batch in (b1, b2, b3) if batch]
 
 
-# ── 輪詢間隔（P2-06 第三刀 2026-07-31 從 main.py 搬入）──────────────────────
+# ── 輪詢間隔（P2-06 第三刀 2026-07-31 從 main.py 搬入）──
 def clinic_refresh_seconds(hour: int) -> int:
     """[MN-03] 診間燈號輪詢間隔(秒)。半夜監測開啟時,00-07 點放慢到 180-300 秒
     (多機夜間負載禮貌);其餘時段維持 45-75 秒隨機。純函式以便測試。"""

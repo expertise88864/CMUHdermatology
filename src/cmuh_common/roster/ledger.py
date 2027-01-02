@@ -21,7 +21,7 @@ def can_rollback(ledger: dict, month: str,
                  keep_months: int = HISTORY_KEEP_MONTHS) -> bool:
     """該月的舊分錄還在不在（或根本沒有過）—— 決定 settle 是否安全。
 
-    ★[2026-08-02 補審 第1輪] 從 history 自己推導，不可存成新的鍵★
+    從 history 自己推導，不可存成新的鍵
     我第一版是在修剪時寫一個 `history_trimmed_through` 水位線，但那對【既有的
     ledger.json / biopsy.json 完全無效】——它們若已被舊版程式修剪過，就沒有那個
     鍵，於是水位線是空的、保護等於沒有，而那正是最可能中招的資料。
@@ -46,7 +46,7 @@ def can_rollback(ledger: dict, month: str,
 def _trim_history(ledger: dict, keep_months: int = HISTORY_KEEP_MONTHS) -> None:
     """修剪過舊的分錄（[OPT-4] 限制檔案大小）。
 
-    ★[2026-08-02 補審] 被修剪掉的月份必須留下水位線★
+    被修剪掉的月份必須留下水位線
     修剪本身沒問題，但它讓「重算同一個月」從冪等變成【會重複計入】：
     `rollback_*` 找不到舊分錄 → 回滾不到任何東西 → 接著又加一次 delta，
     餘額就這樣悄悄翻倍（實測：2024-01 讓 A 得 +5.0，隔 30 個月後回頭重算，
@@ -60,11 +60,11 @@ def _trim_history(ledger: dict, keep_months: int = HISTORY_KEEP_MONTHS) -> None:
     if len(months) <= keep_months:
         return
     keep = set(months[:keep_months])
-    # ★被丟掉的分錄要記下總和★(2026-10-19 年度週期,外審 PR #9):本週期餘額
+    # 被丟掉的分錄要記下總和(2026-10-19 年度週期,外審 PR #9):本週期餘額
     #   ＝累計 − 週期之外的分錄 − 被修剪掉的分錄(見 cycle.ledger_in_cycle)。
     #   「trimmed」鍵存在 = 從那時起每次修剪都有記錄;沒有它而 history 已滿
     #   = 舊版程式修剪過、總和已無從得知(cycle 會在求解時明講,不猜)。
-    # ★只對【已在追蹤】的帳本記錄★(外審 PR #9 第 3 輪):舊版修剪過、沒有
+    # 只對【已在追蹤】的帳本記錄:舊版修剪過、沒有
     #   trimmed 的帳本,這裡若新建 trimmed 只會記到【這一次】丟掉的分錄,更早被
     #   丟掉的舊值仍混在餘額裡 —— 卻從此被當成「已追蹤」,舊差額悄悄回到公平
     #   目標。維持「未追蹤」,讓求解端繼續明講,直到使用者確認處理。
@@ -89,14 +89,14 @@ def settle_month(ledger: dict, scope: str, month: str,
     """把該月結果記入帳本（會先自動回滾同月同 scope 舊分錄）。
 
     points_by_person: {member_id: 本月實得點數}
-    duty_digest: ★這筆結算是照【哪一份班表】算出來的★(外審 RS-20 P1-02)。
+    duty_digest: 這筆結算是照【哪一份班表】算出來的(外審 RS-20 P1-02)。
         帳本餘額是下個月公平目標的基準,而手動換班之後它就不再反映實排 ——
         沒有這個識別的話,「這份帳本跟那個月的班表一不一致」根本查不出來
         (指紋只能證明「解與當時 persisted 的帳本一致」,證明不了帳本本身對)。
         舊分錄沒有這個欄位 → 一律當成【無從查證】(不是「沒問題」)。
     回傳更新後 ledger（就地修改並回傳，呼叫端負責 save）。
 
-    ★[2026-08-02 補審] 分錄已被修剪的月份一律拒絕結算★
+    分錄已被修剪的月份一律拒絕結算
     這個函式的冪等性完全建立在「同月舊分錄回滾得掉」之上；分錄被 `_trim_history`
     丟掉之後，`rollback_month` 什麼也回滾不到，接著又加一次 delta ——
     餘額靜默翻倍，而它正是下個月公平目標的基準。寧可擋下並說清楚。
@@ -107,7 +107,7 @@ def settle_month(ledger: dict, scope: str, month: str,
             f"無法確認它的舊分錄是否已被修剪掉——若已被修剪，重記會在已計入的舊值上"
             f"再加一次（靜默偏移，之後每個月的公平目標都會跟著錯）。"
             f"如確實需要調整該月，請直接修改 ledger.json 的餘額。")
-    # ★開始追蹤修剪★:history 還不可能被修剪過(未滿保留月數)時標記
+    # 開始追蹤修剪:history 還不可能被修剪過(未滿保留月數)時標記
     #   trimmed={} —— 之後的修剪都會記總和,本週期餘額就分得出「被修剪的舊值」
     #   與「使用者直接改的修正」(見 cycle 模組)。
     if "trimmed" not in ledger and len(
@@ -152,7 +152,7 @@ def rollback_month(ledger: dict, scope: str, month: str) -> bool:
 def reset_member(ledger: dict, scope: str, member_id: str) -> None:
     """人員異動（離職/新人）→ 餘額歸零，並清掉該員在本 scope history 的 deltas。
 
-    [RF-21 2026-07-13] 與 sync_members 的 RF-14 同因：餘額歸零但 history 分錄留著
+    與 sync_members 的 RF-14 同因：餘額歸零但 history 分錄留著
     → 打破「餘額 = history deltas 總和」不變式 → 之後【同月 resettle】時 rollback 會
     從已歸零的餘額憑空再扣一次舊 delta，settle 再加回新 delta——若排班沒變就完全抵銷
     （多值一班的人帳本永遠顯示 0），變了就生成幻影 ±（實測 2026-08 vs 換人重排後

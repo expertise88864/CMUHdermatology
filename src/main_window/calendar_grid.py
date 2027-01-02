@@ -9,7 +9,7 @@
 人數只讀背景抓回來的快取，不在這裡查網頁；除了 `_notify_worker`，都只能在 Tk 主執行緒執行。
 人數怎麼抓在 `cmuh_common/reg52_fetch.py`，門檻規則在 `cmuh_common/threshold_policy.py`。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -46,8 +46,8 @@ from main_window.week_choice import WeekChoice, first_week, titles
 #      去掉 A 前綴(A101診→101診,與門診動態 101~105 一致),其餘診間照原字串顯示。
 #      (取代 2026-06-19「本科主診間不標診間號」)
 #   2) 排序依此序在最前 → 本院其他診間 → 分院最後。
-# [2026-06-19] 院方診間改號(舊 181/182診 → A101/A102/A103診);此處只認門診表顯示用的實體診間字串。
-# [2026-06-29] 本科固定診擴為 5 間,加入 A104診、A105診 → 這兩診醫師不再被當他科借診誤標「(診間)」、
+# 院方診間改號(舊 181/182診 → A101/A102/A103診);此處只認門診表顯示用的實體診間字串。
+# 本科固定診擴為 5 間,加入 A104診、A105診 → 這兩診醫師不再被當他科借診誤標「(診間)」、
 #              排序緊接 A103 之後(與門診動態診間 101/102/103/104/105 一致)。
 # 註:room 由 _RE_ROOM(ASCII 括號+英數)擷取,reg52 多年來都回半形(舊 \(\d+診\) 正常運作),
 #     故此處直接 exact match;若實機出現大小寫/全形變體再依實際字串調整(同 _RE_ROOM 維護點)。
@@ -261,7 +261,7 @@ class CalendarGridMixin:
         view.pack(fill="both", expand=True)
         return view
 
-    # ── 點醫師看全部門診 ─────────────────────────────────────────────
+    # ── 點醫師看全部門診 ──
     def _pick_doctor(self, doctor):
         """兩張月曆都標出這位醫師，右邊列出他的門診；空字串取消。"""
         self._picked_doctor = doctor
@@ -342,21 +342,6 @@ class CalendarGridMixin:
                     ext_branch = "tcmc"
         return session_name, ext_branch
 
-    def _doctor_has_other_ext_on_weekday(self, doc_no, doc_name, weekday_idx, session_name, exclude_date):
-        """是否曾在其他同日（同 weekday）、非 exclude_date 的資料中出現東區該診別。"""
-        for lookup in (doc_no, doc_name):
-            data = self.all_doctors_data.get(lookup)
-            if not data or not isinstance(data, dict) or 'error' in data:
-                continue
-            for dkey, items in data.items():
-                if not isinstance(dkey, date) or dkey.weekday() != weekday_idx or dkey == exclude_date:
-                    continue
-                for item in items:
-                    sn, ext = self._appt_item_session_ext(item)
-                    if sn == session_name and ext == "east":
-                        return True
-        return False
-
     def _update_grid_data(self, start_date, view, week_titles, is_future=False, only=None):
         """從 `start_date`（週一）起，每個標題畫一週。達門檻的提醒也由這裡發出。`only`：只要這幾位醫師的。"""
         doctors = [d for d in self.doctors_list if only is None or d['name'] in only]
@@ -364,7 +349,7 @@ class CalendarGridMixin:
         now = datetime.now()
         now_time = now.time()
 
-        # [2026-08-06 外審 P1-01] 只取【已啟用】的醫師門檻表(共用註冊表,與遠期
+        # 只取【已啟用】的醫師門檻表(共用註冊表,與遠期
         # 背景掃描、優先刷新同一份來源)。舊版在這裡硬列四位、又在下面各寫一條
         # `elif doc_name == "X" and self.alert_x_enabled.get()`,新增醫師必漏。
         doctor_threshold_maps = self._enabled_doctor_threshold_maps()
@@ -486,7 +471,7 @@ class CalendarGridMixin:
                                                 full_threshold = None
                                                 session_key = (weekday_idx, session_name)
 
-                                                # [2026-08-06 外審 P1-01] 由註冊表查表取代逐位 if/elif。
+                                                # 由註冊表查表取代逐位 if/elif。
                                                 # doctor_threshold_maps 已只含【啟用】的醫師,查得到就是該提醒。
                                                 _tmap = doctor_threshold_maps.get(doc_name)
                                                 if _tmap and session_key in _tmap:
@@ -531,7 +516,7 @@ class CalendarGridMixin:
                                                             _branch_suffix = (_EXT_BRANCH_DISPLAY_SUFFIX.get(ext_branch, "")
                                                                               if ext_branch else "")
                                                             # _RE_ROOM 擷取的 room 已含「診」(如 101診);僅缺時才補,避免「101診診」。
-                                                            # [2026-06-19] 掛號資料沒帶診間時(如張廖年峰),回填 reg64 門診動態
+                                                            # 掛號資料沒帶診間時(如張廖年峰),回填 reg64 門診動態
                                                             # 即時抓到的診間(同醫師同時段)。止掛當下診間燈亮著、reg64 有在輪詢,
                                                             # snapshot 多半有值;仍取不到才顯示「(診間未提供)」。
                                                             _room = room
@@ -548,7 +533,7 @@ class CalendarGridMixin:
                                                                    f"{_date_str} {_sess_label}\n"
                                                                    f"{_where}\n"
                                                                    f"目前掛號 {count} 人")
-                                                            # ★[外審第 2 輪 P2] 止掛提醒有【兩條】路徑★
+                                                            # 止掛提醒有【兩條】路徑
                                                             #   我上一版只標註了遠期那條(_dispatch_future_stop_alert_inner)，
                                                             #   本週行事曆這條原封不動 —— 同一個偽造的數字換條路
                                                             #   就又變回「看起來已驗證」。兩條都要標。
@@ -557,7 +542,7 @@ class CalendarGridMixin:
                                                             _note = transport_note(ext_branch)
                                                             if _note:
                                                                 msg += "\n\n" + _note
-                                                            # DND 邏輯改動 (2026-05-18)：
+                                                            # DND 邏輯改動 ：
                                                             # 原本 DND 時直接 continue → toast 跟 email 都被擋掉，導致使用者
                                                             # 醒來完全不知道半夜門檻爆掉。改成：DND 只抑制 toast (避免半夜
                                                             # 跳訊息打擾)，email 仍然寄 (醒來就能在信箱看到)。
@@ -591,12 +576,12 @@ class CalendarGridMixin:
                                                                     # 診間無人按掉彈窗時 email 被卡住;期間程式被關(daemon 緒死)→
                                                                     # 該信永遠沒寄也沒記錄。寄信擺前面確保不被 UI 阻塞/中止。
                                                                     # email：DND 也寄(第一次提醒)。
-                                                                    # [2026-06-15] 跨重啟去重:寄前查持久化記錄,已寄過就跳過
+                                                                    # 跨重啟去重:寄前查持久化記錄,已寄過就跳過
                                                                     # (避免重開程式/刷新人數重複寄同一診次的信);寄成功才記錄。
                                                                     # [MN-02] 第二次加強提醒(lvl=2)原本一律不寄 → 第一次遇 SMTP 暫時
                                                                     # 故障失敗後當天整診次零封信。改成:前次已成功寄出者 lvl=2 仍只跳
                                                                     # 通知(不重複信);前次未成功者,lvl=2 給一次補寄機會。
-                                                                    # [codex 2026-07-17] 改走共用的原子 claim:同時擋掉「已寄過」與
+                                                                    # 改走共用的原子 claim:同時擋掉「已寄過」與
                                                                     # 「另一條路徑(遠期背景掃描)正在寄」。原本「先查已寄、再寄」是
                                                                     # 非原子的,兩條路徑會同時看到還沒寄 → 同一診次寄兩封。
                                                                     # claim 失敗即代表已寄過或正在寄 → 不寄(涵蓋舊 lvl==2 的語意:
@@ -611,7 +596,7 @@ class CalendarGridMixin:
                                                                                     subj, m, rcpts,
                                                                                     business_key=f"alert:{nk}",
                                                                                     durable_body=True)
-                                                                                # ★[#71] 「結果不明」不可以寫【永久】記號★
+                                                                                # [#71] 「結果不明」不可以寫【永久】記號
                                                                                 #   回查會把它收斂成「其實沒寄到」,而永久記號會贏
                                                                                 #   → 那一則永遠不會再寄。改記暫時性抑制。
                                                                                 if _res and getattr(_res, "unknown", False):
@@ -740,7 +725,7 @@ class CalendarGridMixin:
             self._fill_doctor_panel()
         self._clinics_updated()
         self._fit_weeks()
-        # [2026-07-17] 行事曆只涵蓋本週一+2 週且未來分頁不寄信 → 遠期掛滿的診次靠這支
+        # 行事曆只涵蓋本週一+2 週且未來分頁不寄信 → 遠期掛滿的診次靠這支
         # 不依賴 UI 的掃描補上(純讀既有快取,不增加院方請求)。
         self._scan_future_stop_signup_alerts()
         if self.week_choice.start:

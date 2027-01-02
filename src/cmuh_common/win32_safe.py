@@ -11,7 +11,7 @@ raw GetWindowTextW = 送 WM_GETTEXT 給凍結視窗)會【無限期阻塞】呼�
 (HIS 恢復回應後會結束;Python 無法安全 kill 卡在 Win32 的 thread,這是可接受的取捨:
 偶發洩一條 thread << 永久卡死整個熱鍵)。
 
-★[2026-08-10 批次SB #4] 「偶發洩一條」要有上限★
+「偶發洩一條」要有上限
 HIS 凍結持續期間,使用者每按一次熱鍵就再洩一條(3 秒 timeout 很快回來,
 使用者以為沒按到就一直按)。無上限的話:native-blocked threads、ctypes
 callback、Event/closure 逐條堆積,最後 thread 建不出來、熱鍵全面失效 ——
@@ -39,7 +39,7 @@ _stranded_lock = threading.Lock()
 def _occupies_slot(t: threading.Thread) -> bool:
     """這條 thread 還占不占額度。
 
-    ★不可以只看 is_alive()★ 佔位發生在 start() 之前(檢查與佔位要在同一個
+    不可以只看 is_alive() 佔位發生在 start() 之前(檢查與佔位要在同一個
     臨界區),而【還沒 start 的 thread】is_alive() 也是 False —— 併發窗內
     別的呼叫會把它當成死的剔掉,上限又被繞過(同一個競態換個位置)。
     `ident is None` = 還沒 start = 仍占額度;started 且不 alive 才是真的結束。
@@ -48,7 +48,7 @@ def _occupies_slot(t: threading.Thread) -> bool:
 
 
 def _stranded_count(name: str) -> int:
-    """同名還卡著幾條。★順便把已經結束的剔掉★(HIS 恢復後它們會自己收尾)。"""
+    """同名還卡著幾條。順便把已經結束的剔掉(HIS 恢復後它們會自己收尾)。"""
     with _stranded_lock:
         alive = [t for t in _stranded.get(name, ()) if _occupies_slot(t)]
         if alive:
@@ -66,7 +66,7 @@ def call_with_timeout(fn: Callable[[], Any], timeout_sec: float = WIN_ENUM_TIMEO
     - 正常完成:回 fn() 的結果。
     - fn() 內拋例外:吞掉、回 default(fail-open)。
     - 逾時(通常代表 HIS GUI 凍結):回 default,並讓卡住的 thread 自生自滅。
-    - ★同名已有 MAX_STRANDED_PER_NAME 條卡著:不再開新的,直接回 default★
+    - 同名已有 MAX_STRANDED_PER_NAME 條卡著:不再開新的,直接回 default
       (HIS 凍結期間使用者反覆按熱鍵,無上限會把 thread 堆到建不出來)。
 
     注意:fn 應為「自足、無副作用依賴呼叫緒」的函式(Win32 列舉/尋找符合)。逾時後
@@ -84,7 +84,7 @@ def call_with_timeout(fn: Callable[[], Any], timeout_sec: float = WIN_ENUM_TIMEO
             done.set()
 
     t = threading.Thread(target=_run, name=name, daemon=True)
-    # ★[外審 SB 第 1 輪] 檢查與佔位必須在同一個臨界區★
+    # [外審 SB 第 1 輪] 檢查與佔位必須在同一個臨界區
     #   第一版是「鎖內數、鎖外開」:HIS 凍結時多個熱鍵回呼同時進來,
     #   每一條都數到 <上限 → 全部開 → 上限形同虛設。
     #   改成:建好 thread 先【登記佔位】(同一把鎖內數+入列)才 start;
@@ -108,7 +108,7 @@ def call_with_timeout(fn: Callable[[], Any], timeout_sec: float = WIN_ENUM_TIMEO
     try:
         t.start()
     except Exception:
-        # ★[外審 SB 第 2 輪 #4] start 失敗必須釋放佔位★
+        # [外審 SB 第 2 輪 #4] start 失敗必須釋放佔位
         #   「can't start new thread」是暫時性的;佔位的 thread 永遠不會有
         #   ident,`_occupies_slot` 會把它當成永久占用 —— 四次失敗之後
         #   這個呼叫點就【永久停用】,資源恢復了也救不回來。
@@ -125,7 +125,7 @@ def call_with_timeout(fn: Callable[[], Any], timeout_sec: float = WIN_ENUM_TIMEO
         logging.warning(
             "[win32_safe] %s 逾時 %.1fs → fail-open 回 default(HIS GUI 可能凍結)",
             name, timeout_sec)
-        return default          # ★逾時 → 佔位留著,等 thread 真結束才釋放★
+        return default          # 逾時 → 佔位留著,等 thread 真結束才釋放
     with _stranded_lock:
         lst = _stranded.get(name)
         if lst is not None and t in lst:

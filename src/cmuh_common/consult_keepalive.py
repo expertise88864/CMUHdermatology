@@ -23,14 +23,14 @@ from __future__ import annotations
 POLL_JITTER_RATIO = 0.10          # ±10%（使用者指定）
 POLL_MIN_MINUTES = 2              # 常駐後每輪只是「按查詢再退回」，2 分鐘已很保守
 POLL_MAX_MINUTES = 120
-# [codex P1 R8/R9] 常駐模式的節奏【上限】:院方 5 分鐘閒置登出。schedule 套件
+# 常駐模式的節奏【上限】:院方 5 分鐘閒置登出。schedule 套件
 # 的間隔是從【任務結束】起算,而任務對 HIS 的最後互動(按「回」)之後還有寄信
 # 尾段(SMTP 最壞 ~60 秒)——所以預算是「郵件尾段 + 間隔上限 < 300 秒」:
 # 3 分鐘 ±10% 最長 198 秒,留 >100 秒給尾段,安全;4 分鐘(264 秒)就只剩 36 秒,
 # 一封慢信就超線 → 上限定 3。設定值再大(10/30 分)也要夾下來,否則 session
 # 每輪過期=每輪冷啟動登入,常駐等於沒做、登入壓力反而更高。
 POLL_KEEPALIVE_CAP_MINUTES = 3
-# [codex P1 R18] Outlook 寄信路徑的尾段最壞可達 120 秒(既有 Outlook timeout)
+# Outlook 寄信路徑的尾段最壞可達 120 秒(既有 Outlook timeout)
 # → 198+120=318 > 300 會超線;Outlook 模式上限另夾 2 分鐘(132+120=252,留 48 秒)。
 POLL_KEEPALIVE_CAP_OUTLOOK_MINUTES = 2
 SESSION_MAX_AGE_HOURS = 6.0       # 定期重啟 HIS（清 BDE/資源殘留）
@@ -97,7 +97,7 @@ def bde_reboot_decision(idle_seconds: float, last_reboot_ts,
             gap = now - float(last_reboot_ts)
         except (TypeError, ValueError):
             gap = None
-        # [codex P1 R7] gap 為負(重開後時鐘倒退/NTP 校時)一樣算「冷卻期內」——
+        # gap 為負(重開後時鐘倒退/NTP 校時)一樣算「冷卻期內」——
         # 這道防護存在的目的就是防重開機迴圈,時鐘異常時要保守擋下,不是放行。
         if gap is not None and gap < BDE_REBOOT_MIN_GAP_SECONDS:
             return ("give_up",

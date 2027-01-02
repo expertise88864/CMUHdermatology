@@ -68,7 +68,7 @@ def between(state: Any, a: Any, b: Any) -> dict[str, Any]:
     return row if row is not None else _new()
 
 
-# ── 誰會教誰 ──────────────────────────────────────────────────────────
+# ── 誰會教誰 ──
 
 def lesson(teacher: Any, pupil: Any) -> str:
     """老師會、學生還不會、而且學得來的那一招；沒有是空的。"""
@@ -76,7 +76,7 @@ def lesson(teacher: Any, pupil: Any) -> str:
     return max(can, key=lambda t: pupil.tricks.get(t, 0), default="")
 
 
-# ── 這一次做什麼 ──────────────────────────────────────────────────────
+# ── 這一次做什麼 ──
 
 def _weight(scene: Scene, kind: str, a: Any, b: Any, last: str) -> float:
     if scene.id == last or scene.id == "teach" and not (lesson(a, b) or lesson(b, a)):
@@ -91,7 +91,7 @@ def choose(state: Any, a: Any, b: Any, last: str, rng: random.Random) -> str:
     return rng.choices([s.id for s in SCENES], [_weight(s, kind, a, b, last) for s in SCENES])[0]
 
 
-# ── 做完了 ────────────────────────────────────────────────────────────
+# ── 做完了 ──
 
 def met(state: Any, a: Any, b: Any, scene: str, today: date) -> str:
     """一起做完一件事。剛好變成搭檔是 "new"，變成老搭檔是 "old"，其他是空的。"""
@@ -129,7 +129,7 @@ def taught(state: Any, teacher: Any, pupil: Any, trick: str) -> bool:
     return done
 
 
-# ── 給人看的字 ────────────────────────────────────────────────────────
+# ── 給人看的字 ──
 
 def teacher_of(state: Any, a: Any, b: Any) -> Any:
     """師徒裡面哪一隻是師父：教會對方比較多招的；一樣多是會比較多招的，再來是先來的。"""

@@ -38,32 +38,36 @@ def _cmd(*tokens):
 
 
 # ══ 精確判準:發現用寬鬆的,動手用嚴格的 ═══════════════════════════════════
+def _is_target(cmdline, keyword):
+    return wc._tokens_are_target(wc._split_cmdline_tokens(cmdline), keyword)
+
+
 class TestTheExactIdentityPredicate:
     def test_the_real_launcher_matches(self):
         cl = _cmd('"C:%sPython%spythonw.exe"' % (B, B),
                   '"C:%sapp%ssrc%s%s.pyw"' % (B, B, B, KW), "--background")
-        assert wc._cmdline_is_target(cl, KW) is True
+        assert _is_target(cl, KW) is True
 
     def test_merely_mentioning_the_name_does_not_match(self):
         """★核心★ 下游是 `taskkill /F /T` —— 「命令列提到那個名字」不足以
         授權殺掉一支程式連同它的子行程。"""
         cl = _cmd("python.exe", "修檔工具.py", "%s的備份.txt" % KW)
-        assert wc._cmdline_is_target(cl, KW) is False
+        assert _is_target(cl, KW) is False
 
     def test_a_sibling_program_does_not_match(self):
         """三支自家程式都是 pythonw.exe —— 認錯就是殺錯人。"""
         cl = '"C:%sapp%s中國醫皮膚科打卡程式.pyw"' % (B, B)
-        assert wc._cmdline_is_target(cl, KW) is False
+        assert _is_target(cl, KW) is False
 
     def test_paths_with_spaces_still_match(self):
         """★不可以矯枉過正★:路徑含空白是常態(Program Files),
         引號內不可以被切開,否則救援路徑整條失效。"""
         cl = '"C:%sMy Apps%s%s.pyw"' % (B, B, KW)
-        assert wc._cmdline_is_target(cl, KW) is True
+        assert _is_target(cl, KW) is True
 
     def test_case_and_extension_are_surface_differences(self):
-        assert wc._cmdline_is_target("pythonw.exe C:%sapp%s%s" % (B, B, KW), KW)
-        assert wc._cmdline_is_target('"%s.PYW"' % KW, KW)
+        assert _is_target("pythonw.exe C:%sapp%s%s" % (B, B, KW), KW)
+        assert _is_target('"%s.PYW"' % KW, KW)
 
     def test_an_empty_keyword_never_matches(self):
         """★空集合不算通過★:設定漏了 process_match 就變成「什麼都是目標」。
@@ -74,9 +78,9 @@ class TestTheExactIdentityPredicate:
         (basename 是空的)才量得到:少了守衛它會match 空 keyword。
         """
         ends_with_sep = '"C:%sapp%s"' % (B, B)
-        assert wc._cmdline_is_target(ends_with_sep, "") is False
+        assert _is_target(ends_with_sep, "") is False
         # 對照組:同一條命令列配上真的 keyword 仍然不命中(不是永遠 False)
-        assert wc._cmdline_is_target('"C:%sapp%s%s.pyw"' % (B, B, KW), KW)
+        assert _is_target('"C:%sapp%s%s.pyw"' % (B, B, KW), KW)
 
 
 # ══ 審查點名必補的兩條競態測試 ═══════════════════════════════════════════

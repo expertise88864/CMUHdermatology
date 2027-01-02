@@ -58,7 +58,7 @@ def _parts(mark: str, variety: str) -> tuple[int, int, int, int]:
     return face, body, eye, shade
 
 
-# ── 顏色 ──────────────────────────────────────────────────────────────
+# ── 顏色 ──
 
 def _rgb(colour: str) -> tuple[int, int, int]:
     return int(colour[1:3], 16), int(colour[3:5], 16), int(colour[5:7], 16)
@@ -86,7 +86,7 @@ def paint(pal: dict[str, str], mark: str, variety: str, shut: bool = False) -> N
         pal["l"] = pal["f"] = pal[_INK]
 
 
-# ── 畫 ────────────────────────────────────────────────────────────────
+# ── 畫 ──
 
 def _dot(g: _Grid, x: int, y: int, c: str, part: int) -> None:
     if g.pt(x, y) == part and g.get(x, y) in ("b", "s", "h", "r", _INK):

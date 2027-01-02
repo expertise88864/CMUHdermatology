@@ -124,7 +124,8 @@ def test_a_local_error_does_not_blame_the_remote(monkeypatch):
 @pytest.mark.parametrize("mk,why", [
     (lambda: contract.FetchOutcome(contract.SEMANTIC_INVALID,
                                    reason="page_too_short"), "維護頁"),
-    (lambda: contract.transport_error("Timeout"), "連不上"),
+    (lambda: contract.FetchOutcome(contract.TRANSPORT_ERROR,
+                                   reason="Timeout"), "連不上"),
 ])
 def test_real_remote_failures_still_blame_the_remote(mk, why):
     """★反方向★ 真的是遠端的問題就要記，否則壞頁每一輪都再打一次。"""

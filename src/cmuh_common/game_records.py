@@ -174,7 +174,7 @@ def rows(conf_path: Callable[[str], str]) -> list:
         raw = rm.get("endings")
         got = {e for e in (raw if isinstance(raw, list) else [])
                if isinstance(e, str) and e in romance_engine.ALL_ENDINGS}
-        # 局數不知道(同一個結局只記一次),只顯示結局收集數(外審第 1 輪)
+        # 局數不知道(同一個結局只記一次),只顯示結局收集數
         out.append({"game": "戀愛遊戲《白袍之下》", "played": "—", "win": "—", "loss": "—", "draw": "—",
                     "rate": "—", "note": f"結局收集 {len(got)}/{romance_engine.ALL_ENDING_COUNT}"})
 

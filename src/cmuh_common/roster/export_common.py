@@ -52,7 +52,7 @@ def title_text(data: dict) -> str:
     return f"中國醫藥大學附設醫院 皮膚部　{roc(data['year'])}年{data['month']:02d}月 值班表{'' if data.get('finalized', True) else '（未定案）'}"
 
 
-# ── PGY / Clerk 日排班匯出（RS-01） ─────────────────────────────────────────
+# ── PGY / Clerk 日排班匯出（RS-01） ──
 def _fmt_day_cell(slotmap: dict) -> str:
     """把某(日,時段)的 {slot: [成員]} 排成 '照光:A 治療室:B 101:C 切片室:D' 字串。
     順序：照光→治療室→跟診房(數字/字典序)→切片室→放假；空格省略。純函式。"""

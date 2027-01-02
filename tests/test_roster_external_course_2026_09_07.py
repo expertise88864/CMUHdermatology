@@ -4,7 +4,8 @@ from datetime import date
 
 import pytest
 
-from cmuh_common.roster.course_balance import balance_rooms, external_quota_warnings
+from cmuh_common.roster.course_balance import balance_rooms
+from cmuh_common.roster.training_bands import training_warnings
 from cmuh_common.roster.model import ClerkBatch
 from cmuh_common.roster.solve_day import (
     BIOPSY, PHOTO, TREATMENT, REST, DaySolveInput, month_solve_day,
@@ -27,7 +28,7 @@ def test_monthly_external_quota_and_station_restrictions(n):
     pytest.importorskip("ortools")
     inp = make_input(tuple(f"外訓{i}" for i in range(n)))
     slots, _, warnings = month_solve_day(inp)
-    assert not external_quota_warnings(inp, slots)
+    assert not training_warnings(inp, slots, scopes=("external",))
     assert not [w for w in warnings if "外訓" in w]
     for iso, sessions in slots.items():
         assert iso[:7] == inp.ym
@@ -63,7 +64,7 @@ def test_leave_locks_future_reservation_and_fingerprint():
             assert slots[iso][s] == cells
     assert all("外訓1" not in ps for cells in slots["2026-09-08"].values() for ps in cells.values())
     assert not [w for w in warnings if "不在本月" in w]
-    assert not external_quota_warnings(inp, slots)
+    assert not training_warnings(inp, slots, scopes=("external",))
 
 
 def test_impossible_quotas_warn_and_do_not_overfill():

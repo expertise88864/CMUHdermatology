@@ -23,7 +23,7 @@ def load_json_dict_ex(path: str, default: dict | None = None, *,
     """同 load_json_dict,但額外回傳載入狀態:(dict, status)。
 
     status 沿用 safe_load_json_ex 契約:ok / missing / corrupt / error。
-    [2026-07-26 審查 ★設定被覆蓋★] 需要它的原因:`load_json_dict` 對「暫時讀不到」
+    [2026-07-26 審查 設定被覆蓋] 需要它的原因:`load_json_dict` 對「暫時讀不到」
     (防毒/備份鎖檔)與「檔案不存在」都回【預設值】。開機那一刻若剛好被鎖住,
     門檻、止掛提醒收件人、F8 文字全部退回預設【載入到記憶體】;使用者之後在設定頁按一次
     「儲存」,就把那份預設值原子性地寫回磁碟 —— 真正的設定永久消失,而且過程完全沒有徵兆。

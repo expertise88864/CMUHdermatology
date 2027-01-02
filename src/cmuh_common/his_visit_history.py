@@ -40,7 +40,7 @@ LOOSE_RE = re.compile(r"號[^\[\]()]*[\[(]\s*\w*\d{5,}\w*\s*[\])]")
 CLASS_NAME_RE = re.compile(rb"^[A-Za-z_][A-Za-z0-9_]{1,62}$")
 
 
-# ───────────────────────── 規則（純函式）─────────────────────────
+# ── 規則（純函式）──
 
 class Visit(NamedTuple):
     day: date
@@ -116,7 +116,7 @@ def parse_visits(cells: dict[int, dict[int, str]]) -> list[Visit]:
     return visits
 
 
-# ───────────────────────── Delphi 物件（只讀）─────────────────────────
+# ── Delphi 物件（只讀）──
 
 class Memory(Protocol):
     def read(self, address: int, size: int) -> Optional[bytes]: ...
@@ -270,7 +270,7 @@ class Delphi:
         raise ValueError("格線的內部結構和以前不同")
 
 
-# ───────────────────────── Windows ─────────────────────────
+# ── Windows ──
 
 class _Process:
     """HIS 的記憶體，只讀。"""

@@ -12,7 +12,7 @@ def duration_stats(durations: Any) -> tuple[list[float], list[float], float | No
     dur_list = [float(x) for x in (durations or [])]
     if not dur_list:
         return [], [], None
-    # [CL-02 audit 2026-07-12] 以中位數為中心裁剪離群 —— 原本用「含離群的平均」定帶,單一
+    # 以中位數為中心裁剪離群 —— 原本用「含離群的平均」定帶,單一
     # 卡住(超長)的計時會把帶整個拉高、離群反而落在帶內;全被裁掉時回退中位數(非放回全體含離群)。
     med = statistics.median(dur_list)
     valid_data = [x for x in dur_list if (med * 0.5) <= x <= (med * 2.0)]
@@ -49,7 +49,7 @@ def upsert_session_stat(
         return history, False
     dur_list, valid_data, final_avg_min = duration_stats(durations)
     has_dur = bool(dur_list)
-    # ★[2026-07-27 外審 P2] 完成人數是「頁面實測值」,與有沒有看診時長樣本無關★
+    # 完成人數是「頁面實測值」,與有沒有看診時長樣本無關
     #   原本 completed_count 只在 `if has_dur:` 內寫入 → 程式在診次進行到一半才開啟
     #   (沒觀察到任何完成轉換、durations 是空的)時,實測到的 15 人會被存成 0。
     #   於是磁碟上「completed_count=0 且無樣本」同時代表「真的 0 人」與「沒記到」,
@@ -121,7 +121,7 @@ def upsert_session_stat(
     return out, True
 
 
-#: [2026-08-10 批次SD #10] 歷史列保留天數。
+#: 歷史列保留天數。
 #   這個檔原本【無上限成長】且每次更新都整檔載入-複製-重寫:常駐數月後
 #   每次診次更新的鎖持有時間、記憶體配置與磁碟寫入線性變慢。
 #   730 天遠大於目前產品年齡(現在是零行為差異),但讓成長有界;
@@ -130,12 +130,12 @@ HISTORY_RETAIN_DAYS = 730
 
 
 def prune_history_rows(history: list, *, today, retain_days: int = HISTORY_RETAIN_DAYS) -> list:
-    """丟掉超過保留期的列。★看不懂日期的列【保留】★
+    """丟掉超過保留期的列。看不懂日期的列【保留】
 
     date 欄位格式是 "%Y/%m/%d"。解析不出來的列可能是舊格式或手改 ——
     丟掉它等於安靜地改變歷史統計;保留的代價只是幾列垃圾。
 
-    ★[外審 SD 第1輪] 一定要【真的解析】,不可以用字串比對當替身★
+    [外審 SD 第1輪] 一定要【真的解析】,不可以用字串比對當替身
     第一版是 `len(d) == 10 and d < cutoff`:那是「可解析且很舊」的方便
     述詞,但 `"2020-01-01"`(舊格式/手改)長度也是 10,而且字串序也小於
     斜線格式的 cutoff(`-` 0x2D < `/` 0x2F)—— 於是它被靜靜刪掉,
@@ -249,7 +249,7 @@ def historical_duration_totals(history: list, doc_name: str,
 def all_time_average_text(history_totals: tuple[float, int],
                           current_durations: Any = None) -> str:
     total_minutes, total_count = history_totals
-    # [CL-07 audit 2026-07-12] 先 coerce 再比較 —— 原本 `if x > 0` 作用於未轉型的 x,
+    # 先 coerce 再比較 —— 原本 `if x > 0` 作用於未轉型的 x,
     # 混型(字串)輸入會 TypeError 而非優雅回 "-"。
     valid_current = []
     for _x in (current_durations or []):

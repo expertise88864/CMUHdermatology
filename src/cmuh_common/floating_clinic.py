@@ -4,7 +4,7 @@
 每個診間一張小卡:診間號 · 時段 · 醫師 · 【燈號與待診人數(一樣大、最顯眼)】。
 資料由主程式餵入(沿用既有 reg64 60–90 秒輪詢的快取,本視窗不自行查詢、不增加醫院負載)。
 
-[2026-06-19] 兩個無邊框 Toplevel 達成「真正懸浮」:
+兩個無邊框 Toplevel 達成「真正懸浮」:
   - 標題列視窗(可點):拖曳移動 + ✕ 關閉。
   - 內容視窗(點擊穿透 WS_EX_TRANSPARENT):點卡片會穿到後方視窗,不擋住作業。
   - 沒有醫師姓名的診間自動隱藏、視窗高度自動縮放;字體放大。
@@ -25,7 +25,7 @@ from typing import Callable, Optional
 from cmuh_common.refresh_policy import clinic_old_after_seconds
 from cmuh_common.ui_theme import plain_points
 
-# ── 視覺常數(深色 sleek 風;半透明浮窗在深色上最好看) ──────────────────
+# ── 視覺常數(深色 sleek 風;半透明浮窗在深色上最好看) ──
 _OPACITY_MIN = 0.25
 _OPACITY_MAX = 0.95
 _OPACITY_DEFAULT = 0.85
@@ -36,7 +36,7 @@ _REDRAW_SEC = 300                      # 內容都沒變時，多久還是整個
 # 時段強調色(早上綠 / 下午天藍 / 晚上靛),亮色在深底上很顯眼
 _SLOT_COLOR = {"早上": "#34d399", "上午": "#34d399",
                "下午": "#38bdf8", "晚上": "#818cf8"}
-# [2026-06-19] 配色精緻化:更深的藍黑底 + 稍亮的卡片(層次更分明)、邊框帶一點藍、
+# 配色精緻化:更深的藍黑底 + 稍亮的卡片(層次更分明)、邊框帶一點藍、
 # 文字對比微調。時段色(_SLOT_COLOR)維持不動(有單元測試固定)。
 _WIN_BG = "#0a0e18"        # 視窗底色(更深的藍黑)
 _BORDER = "#28344c"        # 細邊框(帶一點藍,更精緻)
@@ -65,11 +65,11 @@ class RoomStatus:
     stopped: bool = False          # 未開診
     error: bool = False            # 查詢失敗 / 連線錯誤
     fetched: bool = False          # 是否已從 reg64 查到過資料(False=還沒輪到)
-    # ★[2026-08-09 任務 #22] 這一筆是不是【上次的快取】★
+    # [2026-08-09 任務 #22] 這一筆是不是【上次的快取】
     #   浮動視窗原本沒有「快取／即時」的概念:主表格早就用 `result["from_cache"]`
     #   標了「已載入上次快取，等待更新」,而浮窗把快取的燈號畫得跟即時的一模一樣。
     #   醫師瞥一眼看到的是一個【看起來就是現在】的號碼,實際可能是幾分鐘前、
-    #   甚至是上一節門診留下的。★宣稱要對得上實際知道的事★。
+    #   甚至是上一節門診留下的。宣稱要對得上實際知道的事。
     stale: bool = False
     seen: Optional[datetime] = None   # 這些數字是什麼時候查到的
 
@@ -161,7 +161,7 @@ def room_card_view(s: RoomStatus) -> dict:
     state: open / closed / stopped / error — 決定燈號區塊的文字與顏色。
     stale: 這一筆是上次的快取(不是這一輪查到的)→ 顯示層要讓人看得出來。
 
-    ★[2026-08-09 #22] `stale` 只在真的有燈號可看時才有意義★
+    `stale` 只在真的有燈號可看時才有意義
     「離線／未開診／關診」本來就沒有在宣稱一個即時號碼,再標一次「舊資料」
     只是雜訊。所以只有 `state == "open"` 時才把它傳下去。
     """
@@ -215,7 +215,7 @@ def parse_geometry_pos(geometry: str) -> Optional[tuple]:
     return None
 
 
-# ── GUI(Windows / tkinter 專屬) ───────────────────────────────────────
+# ── GUI(Windows / tkinter 專屬) ──
 _GWL_EXSTYLE = -20
 _WS_EX_LAYERED = 0x00080000
 _WS_EX_TRANSPARENT = 0x00000020
@@ -320,10 +320,10 @@ class ClinicFloatingWindow:
     _DEFAULT_W = 242
     _MIN_W = 206            # 要夠寬讓「燈號 + 待診人數」不重疊(舊版太窄 → 格式跑掉)
     _CARD_H_OPEN = 90      # 看診中卡片高(燈號放大)
-    # ★[2026-08-09 外審 P2] 「上次快取」那行要有自己的一列★
+    # 「上次快取」那行要有自己的一列
     #   第一版把它畫在 (pad, 74),而 32pt 的燈號畫在 (pad, 58)、同一個 x ——
     #   兩者的字框重疊,而且燈號【後畫】會蓋掉警語開頭;高 DPI 只會更糟。
-    #   ★正好在最需要它的時候被蓋掉★。所以:排版數字全部由下面這幾個常數
+    #   正好在最需要它的時候被蓋掉。所以:排版數字全部由下面這幾個常數
     #   算出來(不是各處手寫),而且卡片為它長高。
     _LIGHT_ROW_Y = 58          # 燈號(hero)的垂直中心
     # 32pt 字在 96dpi 約 43px 高;取 34 當【半高上界】,涵蓋 150% DPI 縮放。
@@ -422,14 +422,14 @@ class ClinicFloatingWindow:
                 _w.withdraw()
             except Exception:
                 logging.debug("[浮動門診] 初始 withdraw 失敗", exc_info=True)
-        # [FC-05 audit 2026-07-12] 保存 after id,destroy() 時取消,避免回呼在視窗已毀後才觸發。
+        # 保存 after id,destroy() 時取消,避免回呼在視窗已毀後才觸發。
         self._ensure_shown_id = None
         try:
             self._ensure_shown_id = self.win.after(400, self._ensure_shown)
         except Exception:
             self._ensure_shown()
 
-    # ── 建構輔助 ─────────────────────────────────────────────
+    # ── 建構輔助 ──
     def _setup_toplevel(self, win, bg) -> None:
         try:
             win.overrideredirect(True)
@@ -557,7 +557,7 @@ class ClinicFloatingWindow:
             logging.debug("[浮動門診] 首次現身重申延伸樣式失敗", exc_info=True)
         self.lift_to_top()
 
-    # ── 對外 API ─────────────────────────────────────────────
+    # ── 對外 API ──
     def _all_windows(self):
         return (self.win, getattr(self, "_content", None))
 
@@ -626,7 +626,7 @@ class ClinicFloatingWindow:
         return self._TIME_ROW_H
 
     def _card_h(self, v: dict) -> int:
-        """這張卡片要多高。★只有這一個地方算★
+        """這張卡片要多高。只有這一個地方算
 
         `_build_card` 與 `_content_height` 以前各寫一次三元式 —— 一改就會漂,
         而漂掉的樣子是「視窗高度與卡片總高對不上」:最後一張被裁掉或多一塊黑。
@@ -742,7 +742,7 @@ class ClinicFloatingWindow:
         if bar_ok and content_ok:
             return True
         if bar_ok or content_ok:  # 只剩一個 → 全部清掉(狀態已壞)
-            # [FC-05 audit 2026-07-12] 走 self.destroy() 而非裸 destroy:一併取消時鐘/ensure_shown
+            # 走 self.destroy() 而非裸 destroy:一併取消時鐘/ensure_shown
             # 的 after 回呼並存檔 geometry,避免殘留 after 續 fire 或幾何遺失。
             self.destroy()
         return False
@@ -754,7 +754,7 @@ class ClinicFloatingWindow:
             except Exception:
                 pass
             self._time_after_id = None
-        # [FC-05 audit 2026-07-12] 一併取消 _ensure_shown 的延遲回呼(避免視窗已毀後才 fire)。
+        # 一併取消 _ensure_shown 的延遲回呼(避免視窗已毀後才 fire)。
         if getattr(self, "_ensure_shown_id", None):
             try:
                 self.win.after_cancel(self._ensure_shown_id)
@@ -775,7 +775,7 @@ class ClinicFloatingWindow:
             except Exception:
                 pass
 
-    # ── 內部 ─────────────────────────────────────────────────
+    # ── 內部 ──
     def _handle_close(self) -> None:
         try:
             if self.on_geometry_change:
@@ -850,7 +850,7 @@ class ClinicFloatingWindow:
             cv.create_text(pad, 47, text=v["light"], fill=light_fg,
                            anchor="w", font=f["light_sm"])
         if v["stale"]:
-            # ★舊資料要看得出來★ 燈號照樣顯示(有總比沒有好),但要有一行說它是
+            # 舊資料要看得出來 燈號照樣顯示(有總比沒有好),但要有一行說它是
             #   什麼時候的;畫在【自己的一列】,不會被 32pt 的燈號蓋掉。
             cv.create_text(pad, self._STALE_ROW_Y, text=stale_note(s),
                            fill=_WAIT_FG, anchor="w", font=f["tag"])

@@ -16,7 +16,7 @@ from cmuh_common.roster.weekend_share import (
     level_weights as weekend_level_weights,
 )
 from cmuh_common.roster.calendar_colors import week_colors_for_year
-from cmuh_common.roster.ledger import reset_member, sync_members
+from cmuh_common.roster.ledger import reset_member
 from cmuh_common.roster.model import month_dates, week_key
 from cmuh_common.roster.storage import StaleRosterDataError
 from cmuh_common.roster.ui.common import fit_rows, guard_write
@@ -143,7 +143,7 @@ class SettingsTab(ttk.Frame):
         self._cfg = self.service.storage.load_config()
         self._cfg_rev = self.service.storage.canonical_revision("config.json")
         self._param_after_id = None                      # RF-21 參數存檔去抖 timer id
-        # ★[2026-08-02 補審] 重讀 config 時 IntVar.set 會觸發 trace → 又存一次檔★
+        # 重讀 config 時 IntVar.set 會觸發 trace → 又存一次檔
         self._suspend_param_save = False
         self.bind("<Destroy>", self._flush_params)       # 關窗前補存去抖中的參數
 
@@ -172,22 +172,22 @@ class SettingsTab(ttk.Frame):
         self._build_ledger_view()
         self._pages.open("人員名單")
 
-    # ── 共用 ─────────────────────────────────────────────────────────────
+    # ── 共用 ──
     def _save_cfg(self) -> bool:
         """存檔設定；成功回 True。**呼叫端必須看回傳值並中止後續寫入。**
 
-        [2026-07-25 審查] storage 加了壞檔/鎖檔守門後會拋 ValueError；若不接，Tk
+        storage 加了壞檔/鎖檔守門後會拋 ValueError；若不接，Tk
         callback 例外只會進 log（tk_exception 不跳窗）→ 使用者以為改好了。
-        [codex R2] 但「失敗就重讀磁碟蓋掉 self._cfg」會更慘：檔案若仍被鎖著，
+        但「失敗就重讀磁碟蓋掉 self._cfg」會更慘：檔案若仍被鎖著，
         非嚴格的 load_config() 回 {} → self._cfg 變空 → 呼叫端接著跑的
-        _sync_ledger() 會拿到空名單，把【可寫的】ledger.json 裡的餘額與歷史永久刪掉。
+        帳本同步 會拿到空名單，把【可寫的】ledger.json 裡的餘額與歷史永久刪掉。
         故：失敗時【絕不動 self._cfg】（記憶體仍是使用者的編輯，反正沒寫出去），
         只有在檔案確實可嚴格解析時才重讀重畫；並回 False 讓呼叫端停手。"""
         try:
             self.service.storage.save_config(
                 self._cfg, expected_revision=getattr(self, "_cfg_rev", None))
         except StaleRosterDataError:
-            # 他機在這段期間改過設定 —— ★不可以靜默覆蓋★:把畫面拉回磁碟真值,
+            # 他機在這段期間改過設定 —— 不可以靜默覆蓋:把畫面拉回磁碟真值,
             #   請使用者在最新內容上重做這一次修改。
             logging.info("[roster.ui] 設定已被其他電腦更新 → 這次修改未套用")
             messagebox.showwarning(
@@ -226,28 +226,28 @@ class SettingsTab(ttk.Frame):
         if self.on_changed:
             self.on_changed()
 
-    # ── config.json：讀-改-寫（不可用開程式當下的快照整包覆寫）───────────────
+    # ── config.json：讀-改-寫（不可用開程式當下的快照整包覆寫）──
     def _refresh_cfg_from_disk(self) -> bool:
         """把 self._cfg 換成【磁碟上當下】的內容；讀不到就不動、回 False。
 
-        ★[2026-08-02 補審] config.json 是唯一被「整包覆寫」的設定檔★
+        config.json 是唯一被「整包覆寫」的設定檔
         名單／點數／班數範圍／診間容量／PGY 預設代號全住在裡面，而 `_save_cfg()`
         寫的是整份 `self._cfg`。若它仍是開程式當下的快照，他機經 GitSync 合併進
         磁碟的變更就會在下一次存檔時被【無聲覆蓋】——這正是今天早上在
         gitsync_storage 修的同一個病灶（使用者對著舊資料繼續編輯並蓋掉剛拉進來
-        的變更），只是換到 UI 這一層。帳本更慘：名單變動後 `_sync_ledger` 會拿
+        的變更），只是換到 UI 這一層。帳本更慘：名單變動後 帳本同步 會拿
         這份陳舊名單去 `sync_members`，把他機新成員的餘額與 history deltas
         一併刪掉，只留一行 INFO log。
         RF-19 已讓 `on_shown` 重讀了帳本/假日/週色/梯次/模板五個檢視，獨漏 config
         ——偏偏它是唯一整包覆寫的那一個。
 
-        ★讀不到絕不可拿 {} 當基底★（2026-07-25 教訓，不得因為改成重讀而重新引進）：
+        讀不到絕不可拿 {} 當基底（2026-07-25 教訓，不得因為改成重讀而重新引進）：
         非嚴格的 `load_config()` 對壞檔/鎖檔靜默回 {}，用它當讀-改-寫的基底會把
         整份設定清空。故先 `assert_readable`，失敗就保留記憶體內容並回 False。
         """
         try:
             self.service.storage.assert_readable("config.json")
-            # ★連 revision 一起記下★(外審排班 RS-5 第 1 輪 P1-3):`_save_cfg`
+            # 連 revision 一起記下(外審排班 RS-5 第 1 輪 P1-3):`_save_cfg`
             #   寫的是整份 `self._cfg`(參數/PGY 預設那些是整份快照語意),
             #   帶著這個 revision 才能在他機改過時【拒絕】而不是靜默覆蓋。
             self._cfg_rev = self.service.storage.canonical_revision(
@@ -313,7 +313,7 @@ class SettingsTab(ttk.Frame):
     def _reload_pgy_widget(self) -> None:
         """把 PGY 預設代號欄拉回磁碟真值 —— 但【使用者打到一半的內容不可洗掉】。
 
-        ★[2026-08-02 補審 第2輪] 這一欄沒有自動存檔★ 參數微調鈕有去抖存檔
+        這一欄沒有自動存檔 參數微調鈕有去抖存檔
         （`_reload_cfg` 也會先 `_flush_params()` 把它落地），但 PGY 這欄要按「儲存」
         才寫。遠端同步（`_refresh_all_tabs` → `on_shown`）若無條件重填，就會把
         使用者正在打的字直接吃掉，而且他不會知道發生了什麼。
@@ -334,14 +334,14 @@ class SettingsTab(ttk.Frame):
     def on_shown(self) -> None:
         """RF-19：切回設定分頁時重讀 storage 支撐的檢視（帳本為主——R/VS 分頁套用/
         重算/定案都會改 ledger.json；其餘一併同步多機 git 與他分頁變動）。"""
-        self._reload_cfg()          # ★[2026-08-02 補審] 第六個檢視，原本漏了
+        self._reload_cfg()          #  第六個檢視，原本漏了
         self._reload_ledger()
         self._reload_holidays()
         self._reload_week_colors()
         self._reload_batches()
         self._reload_template()
 
-    # ── 區塊 1/2：R / VS 名單 ────────────────────────────────────────────
+    # ── 區塊 1/2：R / VS 名單 ──
     def _members(self, scope: str) -> list:
         return self._cfg.setdefault(f"{scope}_members", [])
 
@@ -401,12 +401,12 @@ class SettingsTab(ttk.Frame):
                             id_locked=False)
         if not dlg.result:
             return
-        # ★[2026-08-02 補審] 先與磁碟對齊再改★ 否則這次存檔會把他機剛同步進來的
+        # 先與磁碟對齊再改 否則這次存檔會把他機剛同步進來的
         #   名單變更整包蓋掉（順帶讓重複代號檢查也看得到他機新增的同代號）。
-        # ★把「新增這一位」當成窄改動送出去★(外審排班第 2 輪 P1-01):
+        # 把「新增這一位」當成窄改動送出去(外審排班第 2 輪 P1-01):
         #   舊寫法是「先與磁碟對齊 → 改記憶體整份 → 整份寫回」,而對齊與寫回
         #   之間背景 pull 仍可能換掉檔案(TOCTOU)—— 他機剛新增的人被靜默移除,
-        #   接著 `_sync_ledger` 還會把那個人的餘額/歷史當成離職作廢。
+        #   接著 帳本同步 還會把那個人的餘額/歷史當成離職作廢。
         #   `update_config` 會在【當下最新的】名單上 append,被搶先就重讀重套。
         dup = {"hit": False}
         new_member = dict(dlg.result)      # closure 用區域值(型別/語意都明確)
@@ -447,7 +447,7 @@ class SettingsTab(ttk.Frame):
         if idx < 0:
             return
         old_id = str(members[idx].get("id"))
-        # ★[2026-08-02 補審 第2輪] 對話框本身也是一份快照★
+        # 對話框本身也是一份快照
         #   _MemberDialog 回的是【全部欄位】（姓名/級職/固定值班），值都預填自開窗
         #   當下的紀錄。若整包蓋回去，開窗期間他機改的其他欄位（例如級職）就會被
         #   使用者沒動過的舊值悄悄還原。留下開窗當下的內容，稍後只套「真的被改的」欄位。
@@ -457,10 +457,10 @@ class SettingsTab(ttk.Frame):
                             id_locked=False)
         if not dlg.result:
             return
-        if not self._sync_cfg_before_edit():      # ★同上：寫入前先對齊磁碟★
+        if not self._sync_cfg_before_edit():      # 同上：寫入前先對齊磁碟
             return
         new_id = str(dlg.result.get("id")).strip()
-        # [codex P2] 代號有變時，先做（交易式的）連動改名，成功後才套用其餘欄位——否則改名失敗卻
+        # 代號有變時，先做（交易式的）連動改名，成功後才套用其餘欄位——否則改名失敗卻
         # 已先存了姓名/級職，會留半套。改名走 service.rename_member（config+帳本+所有月份+切片一次到位）。
         eff_id = old_id
         if new_id and new_id != old_id:
@@ -474,7 +474,7 @@ class SettingsTab(ttk.Frame):
                 self._refresh_cfg_from_disk()   # 與磁碟同步（未變動）
                 self._reload_members(scope)
                 return
-            # ★內容與 revision 必須一起更新★(外審排班 RS-8 第 1 輪 P2-01):
+            # 內容與 revision 必須一起更新(外審排班 RS-8 第 1 輪 P2-01):
             #   只重讀內容而 `_cfg_rev` 停在改名【之前】的版本,接下來套用
             #   姓名/級職/固定星期的那次存檔一定會被自己的改名判成過期 ——
             #   使用者看到「設定已被另一台電腦更新」,而那台就是他自己。
@@ -497,7 +497,7 @@ class SettingsTab(ttk.Frame):
             # 只把【使用者真的改動過的】欄位疊上磁碟現值（見上方 before 的說明）。
             edits = {k: v for k, v in dlg.result.items()
                      if k != "id" and _field_changed(v, before.get(k))}
-            # ★值班星期的兩個鍵是【同一個】設定★(PR #29 審查):各自合併的話,他機
+            # 值班星期的兩個鍵是【同一個】設定:各自合併的話,他機
             #   剛存的複選會留在本機改的單選旁邊,硬性固定就默默變成「盡量」。
             wd_keys = ("fixed_weekday", "fixed_weekdays")
             if any(k in edits for k in wd_keys):
@@ -506,7 +506,7 @@ class SettingsTab(ttk.Frame):
             updated.update(edits)
             updated["id"] = eff_id
             members[j] = updated
-            if not self._save_cfg():      # [codex R2] 失敗即停,不裝作已生效
+            if not self._save_cfg():      # 失敗即停,不裝作已生效
                 self._reload_members(scope)
                 return
         self._reload_members(scope)
@@ -521,7 +521,7 @@ class SettingsTab(ttk.Frame):
                 "刪除成員",
                 f"刪除 {sel[0]}？該員在 {scope.upper()} 的累計差將一併作廢。"):
             return
-        # ★同上:把「移除這一位」當成窄改動,不要整份寫回★
+        # 同上:把「移除這一位」當成窄改動,不要整份寫回
         def _remove(cfg):
             cfg[f"{scope}_members"] = [
                 m for m in (cfg.get(f"{scope}_members") or [])
@@ -541,14 +541,7 @@ class SettingsTab(ttk.Frame):
         self._reload_members(scope)
         self._reload_ledger()          # 帳本同步已在 service 的臨界區內做完
 
-    def _sync_ledger(self, scope) -> None:
-        """名單變動 → 帳本同步（新人補 0、離開者作廢）。"""
-        ids = [m.get("id") for m in self._members(scope)]
-        # ★帳本同樣不可以整份寫回★:他機剛結算完的分錄會被這份舊快照吃掉。
-        self.service.update_ledger(lambda led: sync_members(led, scope, ids))
-        self._reload_ledger()
-
-    # ── 區塊 3：年度國定假日指定表 ───────────────────────────────────────
+    # ── 區塊 3：年度國定假日指定表 ──
     def _build_holiday_table(self) -> None:
         lf = ttk.LabelFrame(
             self._body, text="年度國定假日指定表（此表的日期＝當年度國定假日清單）",
@@ -607,7 +600,7 @@ class SettingsTab(ttk.Frame):
             return
         r, vs = self._hol_r.get().strip(), self._hol_vs.get().strip()
         ex = bool(self._hol_ex.get())
-        # ★把這一天的指定當成窄改動送出去★(外審排班 RS-5 第 1 輪 P1-3):
+        # 把這一天的指定當成窄改動送出去(外審排班 RS-5 第 1 輪 P1-3):
         #   整份 table 寫回去會把他機剛加的其他假日一起抹掉。
         def _mut(tbl):
             if r:
@@ -651,7 +644,7 @@ class SettingsTab(ttk.Frame):
         self._reload_holidays()
         self._notify()
 
-    # ── 區塊 4：參數 ─────────────────────────────────────────────────────
+    # ── 區塊 4：參數 ──
     def _build_params(self) -> None:
         lf = ttk.LabelFrame(self._body, text="參數", padding=8)
         lf.pack(fill="x", padx=10, pady=6)
@@ -737,11 +730,11 @@ class SettingsTab(ttk.Frame):
                 return                               # 0 或負的權重不存(暫態)
         except (tk.TclError, ValueError):
             return                                   # 輸入中的暫態非數字
-        # ★[2026-08-02 補審] 點數/班數範圍/診間容量與名單同住 config.json——
+        # 點數/班數範圍/診間容量與名單同住 config.json——
         #   只是動一下微調鈕，也會把整份陳舊快照寫回去。先對齊磁碟。
         if not self._sync_cfg_before_edit():
             return
-        # ★[第3輪外審] 而且只能覆蓋【使用者真的動過的那幾格】★
+        # 而且只能覆蓋【使用者真的動過的那幾格】
         #   六個數字任一改動都會觸發一次存檔；若整組寫回，另一台電腦剛改的
         #   points.weekday 就會被本機沒碰過的舊值還原。與成員編輯同一個修法：
         #   基底取磁碟現值，只疊上「與上次載入不同」的欄位。
@@ -787,7 +780,7 @@ class SettingsTab(ttk.Frame):
         except tk.TclError:
             pass                                     # destroy 時 var.get 可能已失效
 
-    # ── PGY 預設代號 ─────────────────────────────────────────────────────
+    # ── PGY 預設代號 ──
     def _build_pgy_defaults(self) -> None:
         lf = ttk.LabelFrame(self._body, text="PGY 預設代號（每月可於 PGY 分頁再調整）",
                             padding=8)
@@ -806,7 +799,7 @@ class SettingsTab(ttk.Frame):
                 .replace("、", ",").split(",") if c.strip()]
 
     def _save_pgy_defaults(self) -> None:
-        # ★送 delta 不送整串★(RS-14):欄位顯示的是開窗/重載時預填的整份
+        # 送 delta 不送整串(RS-14):欄位顯示的是開窗/重載時預填的整份
         #   名單,不是意圖 —— 「先對齊磁碟再整份覆寫」對齊的只是 revision,
         #   欄位開著期間他機加進 config 的人照樣被這串舊值明確排除。
         #   基準=上次載入的內容(`_pgy_loaded`,與「未儲存編輯」判定同源)。
@@ -824,7 +817,7 @@ class SettingsTab(ttk.Frame):
             self._pgy_entry.delete(0, "end")
             self._pgy_entry.insert(0, self._pgy_loaded)
 
-    # ── 門診週模板（開診格網來源）─────────────────────────────────────────
+    # ── 門診週模板（開診格網來源）──
     def _build_clinic_template(self) -> None:
         lf = ttk.LabelFrame(
             self._body, text="門診週模板（週幾×時段開哪些診間；自費診勾選後不排學生）",
@@ -849,7 +842,7 @@ class SettingsTab(ttk.Frame):
 
     def _reload_template(self) -> None:
         self._tpl_tree.delete(*self._tpl_tree.get_children())
-        # ★畫面上的第幾列不是持久身分★(外審次輪 P2-04):他機在前面插一筆,
+        # 畫面上的第幾列不是持久身分(外審次輪 P2-04):他機在前面插一筆,
         #   同一個 index 就指到別人。這裡記下每列的【真實身分】(新資料=id、
         #   舊資料=內容),刪除時交給服務層比對。
         self._tpl_rows: dict = {}
@@ -886,7 +879,7 @@ class SettingsTab(ttk.Frame):
         if row is None:
             return
         wd, session, entry_id, identity = row
-        # ★交出身分,不交出行號★(外審次輪 P2-04):服務層以 id(舊資料退回
+        # 交出身分,不交出行號(外審次輪 P2-04):服務層以 id(舊資料退回
         #   完整內容)找那一筆;找不到就明說已被他機刪改,絕不按行號猜。
         if not guard_write(
                 lambda: self.service.delete_clinic_template_entry(
@@ -897,7 +890,7 @@ class SettingsTab(ttk.Frame):
         self._reload_template()
         self._notify()
 
-    # ── Clerk 梯次（兩週一梯，起始必週一）+ 切片室開放格網 ──────────────────
+    # ── Clerk 梯次（兩週一梯，起始必週一）+ 切片室開放格網 ──
     def _build_clerk_batches(self) -> None:
         lf = ttk.LabelFrame(self._body, text="Clerk 梯次（兩週一梯，起始必為週一）",
                             padding=8)
@@ -943,7 +936,7 @@ class SettingsTab(ttk.Frame):
         dlg = _ClerkBatchDialog(self, {})
         if dlg.result:
             # 只加這一梯(整份寫回會抹掉他機剛新增的梯次)
-            # 唯一性守門在服務層(外審 2026-08-21 P1-01):重複代號會讓
+            # 唯一性守門在服務層:重複代號會讓
             # 同一位 Clerk 在同一時段被排進切片室又進診間。
             if not guard_write(
                     lambda: self.service.add_clerk_batch(dlg.result),
@@ -976,7 +969,7 @@ class SettingsTab(ttk.Frame):
             if pg:
                 seeded[(ns + timedelta(days=i)).isoformat()] = dict(pg)
         if seeded:
-            # ★setdefault 不是 __setitem__★(RS-14):上面的「已有設定就不覆蓋」
+            # setdefault 不是 __setitem__(RS-14):上面的「已有設定就不覆蓋」
             #   檢查讀的是進 mutator 之前的一份 —— 兩機同時建梯時,後到的
             #   整包會蓋掉先到的。setdefault 讓「只在還沒有時才寫」這件事
             #   發生在最新版正典檔上,守衛與寫入同一次。
@@ -995,10 +988,10 @@ class SettingsTab(ttk.Frame):
         cur = next((b for b in batches if self._batch_key(b) == sel[0]), None)
         if cur is None:
             return
-        before = dict(cur)             # ★開窗當時的那一份＝這次編輯的基準★
+        before = dict(cur)             # 開窗當時的那一份＝這次編輯的基準
         dlg = _ClerkBatchDialog(self, cur)
         if dlg.result:
-            # ★UI 只負責交出「開窗那一份」與「現在畫面上的值」★
+            # UI 只負責交出「開窗那一份」與「現在畫面上的值」
             #   delta 與衝突判定在服務層(只有一份實作,而且測得到);
             #   整包寫回去會把他機剛改的起始日還原成舊值 —— 那等於改變
             #   「這個梯次存在於哪些日期」:求解候選人、切片格網覆蓋範圍、
@@ -1047,7 +1040,7 @@ class SettingsTab(ttk.Frame):
         _BiopsyGridDialog(self, self.service, batch)
         self._notify()
 
-    # ── 區塊 5：行事曆週色（決定性自動套色，可手動覆蓋）─────────────────────
+    # ── 區塊 5：行事曆週色（決定性自動套色，可手動覆蓋）──
     def _build_week_colors(self) -> None:
         lf = ttk.LabelFrame(
             self._body,
@@ -1087,7 +1080,7 @@ class SettingsTab(ttk.Frame):
         year = self._wc_year.get()
         auto = week_colors_for_year(year)
         manual = self.service.storage.load_week_colors()
-        # ★記下【這次畫上去的】手動覆蓋★(外審排班 RS-8 第 2 輪 P2):
+        # 記下【這次畫上去的】手動覆蓋(外審排班 RS-8 第 2 輪 P2):
         #   雙擊時的下一個顏色要照使用者看到的算;在那當下再讀一次磁碟,
         #   等於照他看不到的最新值跳 —— 會跳到一個他沒有要求的顏色。
         self._wc_shown = dict(manual)
@@ -1105,10 +1098,10 @@ class SettingsTab(ttk.Frame):
         if not sel:
             return
         wk = sel[0]
-        # ★只切【這一週】,不要整組取代★(外審排班 RS-5 第 1 輪 P1-3):
+        # 只切【這一週】,不要整組取代(外審排班 RS-5 第 1 輪 P1-3):
         #   replace=True 是「整份覆蓋集寫回去」—— 他機剛設的別週覆蓋會消失。
-        # ★下一個顏色由【畫面上的值】算,再把「想要的顏色」送出去★
-        #   (第 2 輪 P2-02):使用者看著粉色雙擊,他要的就是綠色;對他看不到
+        # 下一個顏色由【畫面上的值】算,再把「想要的顏色」送出去
+        #   :使用者看著粉色雙擊,他要的就是綠色;對他看不到
         #   的最新值取下一個狀態,會跳到一個他沒有要求的顏色。
         want = self.service.WEEK_COLOR_CYCLE.get(self._wc_shown.get(wk))
         if not guard_write(
@@ -1119,7 +1112,7 @@ class SettingsTab(ttk.Frame):
         self._reload_week_colors()
         self._notify()
 
-    # ── 區塊 6：帳本檢視 ─────────────────────────────────────────────────
+    # ── 區塊 6：帳本檢視 ──
     def _build_ledger_view(self) -> None:
         lf = ttk.LabelFrame(self._body, text="點數累計差（帶到下個月；正的是多值，負的是欠）",
                             padding=8)
@@ -1140,7 +1133,7 @@ class SettingsTab(ttk.Frame):
             return
         self._led_tree.delete(*self._led_tree.get_children())
         ledger = self.service.storage.load_ledger()
-        # [2026-10-19] 顯示【本週期】(8 月起)的餘額 —— 與排班時用的同一個數。
+        # 顯示【本週期】(8 月起)的餘額 —— 與排班時用的同一個數。
         #   週期取「最近一個已結算的月份」所在週期(還沒結算過就用今天)。
         from cmuh_common.roster.cycle import ledger_in_cycle
         settled = [str(e.get("month") or "")
@@ -1166,7 +1159,7 @@ class SettingsTab(ttk.Frame):
         logging.info("[roster.ui] 帳本歸零 %s/%s", scope, mid)
 
 
-# ─── Phase 3 設定用對話框 ───────────────────────────────────────────────────
+# ── Phase 3 設定用對話框 ──
 class _ClinicRoomDialog(tk.Toplevel):
     """新增一筆門診格（週幾×時段×診間）。回填 self.result 或 None。"""
     _WD5 = ("一", "二", "三", "四", "五")
@@ -1256,7 +1249,7 @@ class _ClerkBatchDialog(tk.Toplevel):
                    .replace("、", ",").split(",") if c.strip()]
         # 穩定唯一 id（不綁 start_monday）→ 同週一可多梯不撞、改起始日不斷開切片格網
         bid = self._initial_id or ("b" + datetime.now().strftime("%Y%m%d%H%M%S%f"))
-        # [RP3-19] 存正規化 ISO（d 已驗證）→ "20260706" 之類基本格式輸入不會以未正規化
+        # 存正規化 ISO（d 已驗證）→ "20260706" 之類基本格式輸入不會以未正規化
         # 字串落檔,避免排序/字串比較不一致。
         self.result = {"id": bid, "start_monday": d.isoformat(), "members": members}
         self.destroy()
@@ -1275,11 +1268,11 @@ class _BiopsyGridDialog(tk.Toplevel):
         self.transient(master)
         cur = service.storage.load_biopsy_grid().get(self.batch_id) or {}
         self._vars: dict = {}
-        # ★開窗當時每一格的值＝這次編輯的基準★(RS-14):存檔只送「相對它
+        # 開窗當時每一格的值＝這次編輯的基準(RS-14):存檔只送「相對它
         #   改過的格子」,沒動的格子以盤上現值為準 —— 整梯替換會把他機在
         #   視窗開著期間改的格子悄悄蓋回去。
         self._baseline: dict = {}
-        # ★這些格子被顯示時所依據的起始日★(deep R1-1):格子的絕對日期
+        # 這些格子被顯示時所依據的起始日(deep R1-1):格子的絕對日期
         #   只有相對它才有意義;他機改了起始日,服務層要能據此拒絕。
         self._start_monday = batch["start_monday"]
         ttk.Label(self, text="勾選＝該時段切片室開放（週三下午恆關）",
@@ -1312,7 +1305,7 @@ class _BiopsyGridDialog(tk.Toplevel):
         self.wait_window(self)
 
     def _save(self):
-        # ★送 delta 不送整梯★(RS-14):UI 只交出「開窗那一份」與「現在畫面
+        # 送 delta 不送整梯(RS-14):UI 只交出「開窗那一份」與「現在畫面
         #   上的值」,合併與衝突判定在服務層(只有一份實作,而且測得到)。
         edited = {k: v.get() for k, v in self._vars.items()}
         if not guard_write(

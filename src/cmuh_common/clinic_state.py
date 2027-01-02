@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any, Callable
 
 
-# [2026-06-29] 本科固定診間 5 間:101/102/103/104/105。
+# 本科固定診間 5 間:101/102/103/104/105。
 DEFAULT_CLINIC_ROOMS = ("101", "102", "103", "104", "105")
 # 歷次預設(每次改診間數就把舊預設加進來)。整組剛好等於其中之一 → 視為「沒自訂、用舊預設」→ 自動
 # 升級成目前完整預設。沒有這條的話,先前 4 格 101/102/103/105 會被當自訂,盲目補滿成 …/105/105
@@ -32,7 +32,7 @@ def normalize_clinic_rooms(value: Any) -> tuple[list[str], bool]:
     if not isinstance(value, list):
         return list(DEFAULT_CLINIC_ROOMS), True
     rooms = [str(room or "").strip() for room in value[:CLINIC_ROOM_COUNT]]
-    # [CL-06 audit 2026-07-12] 整組空白(使用者不慎清空全部)→ 回完整預設,否則
+    # 整組空白(使用者不慎清空全部)→ 回完整預設,否則
     # clinic_dynamic_state_key 會產生「/時段」錯位鍵。保守只處理「全空」;部分留空屬罕見
     # 且語意不明(可能刻意少診),不動。(原本的舊預設分支經 _PRIOR
     # 先攔為不可達死碼,已移除。)
@@ -87,16 +87,16 @@ WAITING_SAMPLE_MAX_SEC = 10800    # 候診 ≥ 3 小時視為異常，不列入�
 def apply_newly_completed(tracker: dict, newly_completed, current_timestamp: float) -> bool:
     """把「本輪新完成的病人」併入 tracker 統計。回傳是否有有效(非照光)完成。
 
-    ★[2026-07-27 review] newly_completed 是【集合】,同一輪(輪詢間隔 60 秒)可能有
+    newly_completed 是【集合】,同一輪(輪詢間隔 60 秒)可能有
       多位病人一起被判定完成。原本逐筆計算
       `doctor_pace = now - last_valid_completion_time` 並在迴圈內就把
       last_valid_completion_time 更新成 now → 只有迴圈中【第一位】拿到完整間隔,
       同批其餘全部拿到 0。0 之後會被 duration_stats 的中位數帶裁掉,於是
       「兩人共用 300 秒」被記成一筆 300(而非兩筆 150)→ 平均看診時間、
-      進而「預估剩餘」被系統性高估。改成整批平分同一段間隔。★
+      進而「預估剩餘」被系統性高估。改成整批平分同一段間隔。
 
-    ★同批共用同一個基準,所以「跳過第一筆」必須跳過【整批】——
-      原本只跳過集合迭代到的第一位,其餘拿著無效基準算出的 0 照樣進樣本。★
+    同批共用同一個基準,所以「跳過第一筆」必須跳過【整批】——
+      原本只跳過集合迭代到的第一位,其餘拿著無效基準算出的 0 照樣進樣本。
     """
     valid_dwells: list[float] = []
     checkin = tracker.setdefault('patient_checkin_times', {})
@@ -192,7 +192,7 @@ _STATISTICS = {
     "durations": list, "waiting_durations": list, "last_completed_set": set, "last_waiting_set": set,
     "patient_checkin_times": dict, "phototherapy_count": int, "first_valid_skipped": bool,
     "had_any_activity": bool, "stable_since_ts": None, "last_monitor_pair": None,
-    # [2026-06-26 Codex] 活動時戳也要清，否則拖班門檻會沿用清除前的時間
+    # 活動時戳也要清，否則拖班門檻會沿用清除前的時間
     "last_activity_ts": None, "actual_closing_dt": None,
 }
 _SAME_CLINIC = ("date", "doc_name", "session_period")
@@ -271,7 +271,7 @@ def restore_tracker_from_state(state: Any, curr_session_i: str,
             pass
     tracker["patient_checkin_times"] = patient_times
 
-    # [2026-06-26] last_activity_ts 也持久化:拖班 plateau 門檻(30→60 分)靠它判定「最後進展是否
+    # last_activity_ts 也持久化:拖班 plateau 門檻(30→60 分)靠它判定「最後進展是否
     # 在關診時間後」,跨重啟要保留,否則重啟後深度拖班診會短暫退回 30 分門檻而可能誤關。
     for key in ("stable_since_ts", "last_activity_ts"):
         try:

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Small helpers to prevent duplicate background tasks from piling up.
 
-★[2026-07-30 第二輪外審 P2-01] 這把閘門【不會】終止舊工作★
+這把閘門【不會】終止舊工作
 
 `stale_after_sec` 到了以後，`acquire_lease()` 會把同一個 key 再發一張 lease 給
 新的 tick —— 但**舊的 worker 沒有被終止、沒有被通知、也不知道自己被接管了**。
@@ -22,7 +22,7 @@
      呼叫端在【動作前】check，被接管就放棄，而不是繼續寫下去。
   3. `release()` 早就有 token 比對，所以舊 worker 收尾時不會誤刪新 lease。
 
-★本輪【沒有】做的（需要另開工單）★
+本輪【沒有】做的（需要另開工單）
   * 真正終止跑掉的工作。Python 沒有安全的 thread kill；要能終止就得把 worker 拆成
     可 terminate 的子行程（外審 P2-01 的長線建議），那是架構改動。
   * 卡在 Win32／Selenium 呼叫裡的 worker 到不了任何 checkpoint，`superseded` 幫不上
@@ -55,10 +55,10 @@ class TaskLease:
     def superseded(self) -> bool:
         """這張 lease 是否已被【別人接管】—— 即目前 key 在另一張更新的 lease 手上。
 
-        ★動作前要 check 這個★ 被接管代表「系統已經認定我死了，並且另外派了一個
+        動作前要 check 這個 被接管代表「系統已經認定我死了，並且另外派了一個
         worker 去做同一件事」—— 這時還繼續對 HIS 寫入／寄信就是重複動作。
 
-        ★[2026-07-30 外審第 1 輪] 「沒有人持有」【不】算被接管。★
+        「沒有人持有」【不】算被接管。
         我第一版寫 `not gate.holds(self)`，於是「注錯人拿了 lease 但马上放棄」也會
         讓舊 worker 認為自己被接管。consult 就是這種形狀：接管者進來發現
         `_flow_lock` 被舊 worker 持著（non-blocking）→ 立即 return 並释放 lease
@@ -156,7 +156,7 @@ class ActiveTaskGate:
         return TaskLease(key=key, token=token, gate=self)
 
     def _report_supersede(self, key: Hashable, age_sec: float) -> None:
-        """★不可在持鎖時呼叫★（回呼可能寄信／取別的鎖 → 死鎖風險）。"""
+        """不可在持鎖時呼叫（回呼可能寄信／取別的鎖 → 死鎖風險）。"""
         tag = f"[{self._label}] " if self._label else ""
         logging.warning(
             "%s工作 %r 已執行 %.0f 分鐘（超過 %s 分鐘上限）→ 已把 lease 發給新的一輪，"
@@ -183,7 +183,7 @@ class ActiveTaskGate:
                     return
             self._active.pop(key, None)
 
-    # ★查詢不可順手清掉逾時紀錄★
+    # 查詢不可順手清掉逾時紀錄
     # 舊版 `is_active`/`active_age_sec` 遇到逾時就 `pop`。那樣一來，只要有人先查了
     # 一次（健康檢查、log），下一次 `acquire_lease` 就看不到那筆紀錄，於是【逾時接管
     # 不會被記錄、不會告警】—— 正好把 P2-01 要修的可見性又弄丟。查詢就只是查詢；
@@ -208,7 +208,7 @@ class ActiveTaskGate:
             return max(0.0, now - started_at)
 
 
-# ─── worker 端的「我還是不是現役」查詢 ──────────────────────────────────────
+# ── worker 端的「我還是不是現役」查詢 ──
 # thread-local 而非模組層變數:逾時接管之後【兩個 worker 同時存在】,若用一個模組層
 # 變數記「目前的 lease」,新 worker 一設定就把舊 worker 的身分蓋掉 → 舊 worker 反而
 # 查到新 lease、判定自己沒被接管,保護整個失效。每條 worker 緒各自帶自己的 lease。
@@ -234,7 +234,7 @@ class worker_lease_scope:  # noqa: N801 - 當 context manager 用,沿用小寫�
 def current_worker_superseded() -> bool:
     """本緒的工作是否已被逾時接管（沒有 lease 綁定時回 False）。
 
-    ★用途★ 在【動作之前】check：被接管代表系統已經另派一個 worker 做同一件事，
+    用途 在【動作之前】check：被接管代表系統已經另派一個 worker 做同一件事，
     這時還繼續對 HIS 寫入／寄信就是重複動作。查不到 lease 一律回 False ——
     保守：不因為缺資訊就中止臨床流程。
     """

@@ -12,7 +12,7 @@ cmuh_common.watchdog_core，這裡只負責 daemon loop。早期版本 runner �
 
 啟動方式：
   雙擊「中國醫皮膚科守護程式.pyw」啟動；或加進「安裝開機自動啟動」勾選 → 登入時自動跑。
-  [EH-02 2026-07-12] 註：本程式與 .pyw 皆【不會自動提權】。非 admin 執行時,對 admin 權限
+  註：本程式與 .pyw 皆【不會自動提權】。非 admin 執行時,對 admin 權限
   行程的 kill/重啟會 AccessDenied（救不了半死的 admin 行程）。要完整守護請用「安裝開機自動
   啟動」的 schtasks /RL HIGHEST 路徑,或以系統管理員身分啟動。
 """
@@ -25,11 +25,11 @@ import sys
 import time
 from pathlib import Path
 
-# ─── 路徑 + sys.path（讓 import cmuh_common 起作用） ──────────────────────
+# ── 路徑 + sys.path（讓 import cmuh_common 起作用） ──
 _HERE = Path(__file__).resolve().parent
-# ★[批次L L1 外審第 2 輪 P1] 同上：版本化之後 `__file__` 推不出根目錄★
+# 同上：版本化之後 `__file__` 推不出根目錄
 #   這一段跑在 `cmuh_common` 可以 import 之前（下面才 sys.path.insert），
-#   所以直接讀環境變數。★字串必須與 `paths.APP_DIR_ENV` 一致★（有測試釘住）。
+#   所以直接讀環境變數。字串必須與 `paths.APP_DIR_ENV` 一致（有測試釘住）。
 _PINNED_ROOT = os.environ.get("CMUH_APP_DIR", "").strip()
 _ROOT = (Path(os.path.abspath(_PINNED_ROOT))
          if _PINNED_ROOT and os.path.isdir(_PINNED_ROOT) else _HERE.parent)
@@ -55,14 +55,14 @@ from cmuh_common.single_instance import (  # noqa: E402
     startup_instance_state,
 )
 
-# ─── Logging ─────────────────────────────────────────────────────────────
+# ── Logging ──
 SETTINGS_DIR = _ROOT / "settings"
 LOG_PATH = SETTINGS_DIR / "watchdog.log"
 WATCHDOG_DAEMON_MUTEX_NAME = "Local\\CMUH_Skin_Watchdog_Daemon_v1"
 
 
 def _setup_logging(log_path: Path = LOG_PATH) -> None:
-    # [EH-09 2026-07-12] handler 建構失敗(權限/防毒鎖檔)不可讓守護整個死掉 → 退化 basicConfig
+    # handler 建構失敗(權限/防毒鎖檔)不可讓守護整個死掉 → 退化 basicConfig
     # 續跑 tick(唯讀 fail-open);否則 schtasks 每 2 分重複同結局、外層守護靜默失效。
     try:
         SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
@@ -93,9 +93,9 @@ def _setup_logging(log_path: Path = LOG_PATH) -> None:
         pass
 
 
-# ─── Entry points ────────────────────────────────────────────────────────
+# ── Entry points ──
 def _recover_incomplete_update() -> None:
-    """復原上一批沒走完的更新。★--once 與 daemon 兩條路都要走這裡★
+    """復原上一批沒走完的更新。--once 與 daemon 兩條路都要走這裡
 
     放在 watchdog 是刻意的：它是【獨立的行程】，被更新弄壞的那支程式啟動不了時，
     應用程式自己的復原路徑就跑不到，而 watchdog 還活著。這是目前涵蓋面最大的
@@ -114,13 +114,13 @@ def _recover_incomplete_update() -> None:
 
 
 def _migrate_scheduled_task_if_legacy() -> str:
-    """[2026-08-09 外審 P1-01] 把舊的排程改寫成走固定 `.pyw` 啟動器。
+    """把舊的排程改寫成走固定 `.pyw` 啟動器。
 
-    ★改 installer 不夠★ 已部署的電腦不會再跑一次安裝腳本,舊 task 會一直
+    改 installer 不夠 已部署的電腦不會再跑一次安裝腳本,舊 task 會一直
     指著 `src/watchdog_runner.py` —— 那條路不經 launcher,切版之後
     **watchdog 永遠跑舊版**。所以每一輪 `--once` 都順手檢查一次。
 
-    ★這裡不可以擋住本輪的 watchdog 工作★ 改寫失敗就記 log 繼續跑;
+    這裡不可以擋住本輪的 watchdog 工作 改寫失敗就記 log 繼續跑;
     但**不可以安靜**:失敗代表這台機器的 watchdog 之後仍是舊版。
     """
     try:
@@ -142,11 +142,11 @@ def _run_once_via_core() -> int:
     """schtasks 每 2 分鐘呼叫 `python watchdog_runner.py --once`。
     委派給 watchdog_core 跑一輪 outer tick 即 exit。
     RAM 佔用 ≈ 0（只在執行那 1-3 秒）。"""
-    # [EH-05 2026-07-12] --once 用獨立 log 檔,避免與 daemon 的 watchdog.log 跨行程 RotatingFileHandler
+    # --once 用獨立 log 檔,避免與 daemon 的 watchdog.log 跨行程 RotatingFileHandler
     # 輪替競態(掉 log/超 1MB)。
     _setup_logging(LOG_PATH.with_name("watchdog_once.log"))
     logging.info("=== watchdog --once v%s ===", CURRENT_VERSION)
-    # ★[2026-08-01 外審 P1] 復原必須在【匯入 watchdog_core 之前】★
+    # 復原必須在【匯入 watchdog_core 之前】
     #   --once 才是排程真正在跑的模式（schtasks 每 2 分鐘一次）；daemon 是選用的。
     #   復原原本只放在 daemon 分支，於是「沒開 daemon 的機器」——也就是最需要靠
     #   排程把自己救回來的那些——根本走不到復原。而且要在 import watchdog_core
@@ -167,9 +167,9 @@ def _run_once_via_core() -> int:
 def single_instance_gate() -> str:
     """開機單例判定 → 三態,並把「查不出來」記成一筆看得出來的 ERROR。
 
-    ★[R3-P2-04] 「查不出來」不是「拿到了」★。守護程式沒有自報 PID
+    [R3-P2-04] 「查不出來」不是「拿到了」。守護程式沒有自報 PID
     (`write_pid_file` 只有打卡/會診在用),所以這裡沒有第二條路可走 ——
-    ★仍然照常啟動(fail-open)★:守護程式的存在理由就是「別的程式死了要有人
+    仍然照常啟動(fail-open):守護程式的存在理由就是「別的程式死了要有人
     救」,因為 mutex API 壞掉就整個不啟動,等於在最需要它的那台機器上把安全網
     拿掉,而這個狀態不會自己解除(2026-07-27 就發生過半死的程式整早沒人救)。
     多一份守護程式的後果是可能重複重啟一次;沒有守護程式的後果是整天沒人救。
@@ -191,9 +191,9 @@ def main() -> int:
         return _run_once_via_core()
 
     _setup_logging()
-    # [P1-08 2026-08-01] 復原上一批沒走完的更新（--once 也走同一支，見上）
+    # 復原上一批沒走完的更新（--once 也走同一支，見上）
     _recover_incomplete_update()
-    # [EH-02 2026-07-12] 非 admin daemon 對 admin 權限行程 kill 會 AccessDenied → 只警告(不自動
+    # 非 admin daemon 對 admin 權限行程 kill 會 AccessDenied → 只警告(不自動
     # 提權,避免無人在場反覆彈 UAC);schtasks /RL HIGHEST 路徑不受影響。
     try:
         import ctypes

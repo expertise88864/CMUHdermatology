@@ -226,17 +226,10 @@ class TestUntrustedPlaintextSources:
                     plaintext += [t.id for t in node.targets
                                   if isinstance(t, ast.Name)]
         assert rf.EAST_DISTRICT_REG52_URL and rf.HUISHENG_REG52_URL      # 名字還在，上面才找得到
-        declared = set(rf.PLAINTEXT_REG52_SOURCES)
-        for name in plaintext:
-            key = name.split("_")[0].lower()
-            key = {"east": "east", "huisheng": "huisheng"}.get(key, key)
-            assert any(d in name.lower() for d in declared), (
-                f"{name} 是明文 HTTP，但沒有列進 PLAINTEXT_REG52_SOURCES")
+        assert plaintext == []                          # 2026-12-24 起全部走 https
 
     def test_the_https_sources_are_not_marked_plaintext(self):
         """★空集合不算通過★ 惠和與亞大是 https，不該被列進去。"""
-        assert "huihe" not in rf.PLAINTEXT_REG52_SOURCES
-        assert "auh" not in rf.PLAINTEXT_REG52_SOURCES
         assert rf.HUIHE_REG52_URL.startswith("https://")
         assert rf.AUH_REG52_BASE_URL.startswith("https://")
 
@@ -316,12 +309,12 @@ class TestUntrustedPlaintextSources:
         """
         import main
         # ★[外審第三輪 R3-P2-02] 判準改名了,守衛要跟著走★
-        #   入口從 `is_plaintext_source`(只問「有沒有 TLS」)換成
+        #   入口是
         #   `transport_note`(明文 HTTP + 未驗證憑證的 HTTPS 都問)。
         #   ★守衛要盯的是「有沒有問過來源信任」這個性質★,不是某個名字 ——
         #   所以這裡列舉【目前合法的入口】,改名時會紅(這次就是),
         #   而不是靜默失效。
-        _entries = ("transport_note", "is_plaintext_source")
+        _entries = ("transport_note",)
         _src = inspect.getsource(
             main.AutomationApp._dispatch_future_stop_alert_inner)
         assert any(e in _src for e in _entries), (
@@ -335,7 +328,7 @@ class TestUntrustedPlaintextSources:
         所以它綠得毫無意義。
 
         ★這支改成機械化地找【所有】建止掛訊息的地方★：任何組出含「目前掛號」
-        字樣的 f-string 的函式，都必須在同一支函式裡問過 `is_plaintext_source`。
+        字樣的 f-string 的函式，都必須在同一支函式裡問過 `transport_note`。
         以後再多一條路徑會在這裡轉紅。
         """
         from _alert_sources import alert_tree
@@ -369,8 +362,7 @@ class TestUntrustedPlaintextSources:
         missing = sorted({
             f"{fn.name}:{fn.lineno}" for fn in finder.hits
             if not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                       and n.func.id in ("transport_note",
-                                         "is_plaintext_source")
+                       and n.func.id == "transport_note"
                        for n in ast.walk(fn))})
         assert missing == [], (
             f"這些地方建了止掛提醒訊息卻沒有標註不可信來源：{missing}")
@@ -381,7 +373,7 @@ class TestUntrustedPlaintextSources:
     ])
     def test_only_plaintext_branches_are_classified_untrusted(self, branch,
                                                               marked):
-        assert rf.is_plaintext_source(branch) is marked
+        assert (rf.transport_trust(branch) == rf.TRUST_PLAINTEXT) is marked
 
     def test_a_plausible_forged_count_still_reaches_the_doctor_but_marked(self):
         """★這是 finding 的核心情境★

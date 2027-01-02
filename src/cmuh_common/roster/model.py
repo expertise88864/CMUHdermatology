@@ -26,7 +26,7 @@ STUDENT_SESSIONS = ("上午", "下午")
 SCHEMA_VERSION = 1
 
 
-# ─── 人員 ────────────────────────────────────────────────────────────────
+# ── 人員 ──
 @dataclass
 class Member:
     """R 或 VS 成員。fixed_weekday 僅 R 使用（0=週一…6=週日；None=無）。
@@ -67,14 +67,14 @@ class Member:
         return out
 
 
-# ─── Clerk 梯次 ───────────────────────────────────────────────────────────
+# ── Clerk 梯次 ──
 def duplicated_codes(codes) -> list:
     """→ 出現超過一次的代號(依首次出現順序)。空清單＝沒有重複。
 
-    ★名單的成員必須唯一★(外審 2026-08-21 P1-01):日填充器把 list 的每一個
+    名單的成員必須唯一:日填充器把 list 的每一個
     occurrence 當成一個人 —— `PhotoStep` 選中後只 `remove` 掉一個,於是同一個
     代號還留在池子裡,下一步(治療室/跟診)可以再選到他。結果是一份
-    ★物理上不可能執行★的班表(同一人同一時段照光又在治療室),而容量、
+    物理上不可能執行的班表(同一人同一時段照光又在治療室),而容量、
     請假、名單三道檢查全部合法 → 0 warning 一路通到定案與匯出。
     """
     seen, dup = set(), []
@@ -97,7 +97,7 @@ def dedupe_codes(codes) -> list:
     return out
 
 
-#: Clerk 一梯次的長度（天）——★只有這一份定義★：`covers()` 與「整梯已走完」
+#: Clerk 一梯次的長度（天）——只有這一份定義：`covers()` 與「整梯已走完」
 #:   的判準（`solve_day.clerk_batches_ended_by`，RS-33）都讀它。
 CLERK_COURSE_DAYS = 14
 
@@ -117,11 +117,11 @@ class ClerkBatch:
     def from_dict(dd: dict) -> "ClerkBatch | None":
         """壞資料回 None（呼叫端略過該梯），不拋例外。
 
-        [2026-07-25 審查] 舊版對缺 start_monday / 壞日期字串直接拋 KeyError/ValueError。
+        舊版對缺 start_monday / 壞日期字串直接拋 KeyError/ValueError。
         而多機人工解 JSON 衝突留下壞梯次是【設計內預期】的情況（設定頁 RF-18 就特地
         「略過顯示、不動檔案，讓使用者能開程式自救」）——但同一份資料一進 build_day_input
         就炸，PGY/Clerk 分頁的 refresh() 沒有 try、整個分頁畫不出來，使用者反而更難自救。"""
-        # [codex] 合法 JSON 但結構壞掉的情況同樣要擋（多機人工合併後很常見）：
+        # 合法 JSON 但結構壞掉的情況同樣要擋（多機人工合併後很常見）：
         #   - 整筆是 null / 字串 → dd.get 會拋 AttributeError（不在原本的 except 內）
         #   - "members": "C12"（字串而非陣列）→ 逐字元展開成 ['C','1','2']，
         #     會安靜地產生一份錯誤的 Clerk 名單（比拋例外更糟）
@@ -134,7 +134,7 @@ class ClerkBatch:
             return None
         try:
             members = [str(x) for x in raw_members]
-            # ★歷史資料可能帶著重複★(外審 2026-08-21 P1-01):不可以原樣送進
+            # 歷史資料可能帶著重複:不可以原樣送進
             #   solver —— 重複的 occurrence 會讓同一位 Clerk 在同一時段被排進
             #   切片室又進診間。這裡是【最後一道】防禦:寫入端已經拒絕,
             #   但外部工具/人工合併留下的舊檔仍可能長這樣。
@@ -164,7 +164,7 @@ def batches_covering(batches: list, year: int, month: int) -> list:
     return [b for b in batches if any(b.covers(d) for d in days)]
 
 
-# ─── 參數 ────────────────────────────────────────────────────────────────
+# ── 參數 ──
 @dataclass
 class RosterParams:
     """點數與範圍參數（config.json "points" / "duty_range_soft"）。"""
@@ -188,7 +188,7 @@ class RosterParams:
         )
 
 
-# ─── 月曆工具 ─────────────────────────────────────────────────────────────
+# ── 月曆工具 ──
 def roc(year: int) -> int:
     """西元 → 民國年（2026 → 115）。匯出檔名/表頭用。"""
     return year - 1911
@@ -229,7 +229,7 @@ def day_point(d: date, holidays: set, params: RosterParams) -> int:
     return params.weekday_point
 
 
-# ─── 值班區塊 ─────────────────────────────────────────────────────────────
+# ── 值班區塊 ──
 @dataclass
 class DutyBlock:
     """必須同一人連值的日期區塊（升冪、同月）。
@@ -266,7 +266,7 @@ def build_duty_blocks(year: int, month: int, holidays: set) -> list[DutyBlock]:
     days = month_dates(year, month)
     in_month = set(days)
     blocks: list[DutyBlock] = []
-    # [codex P2] 已被任一區塊佔用的日期。長連假(如春節)可能從月初孤兒週日一路
+    # 已被任一區塊佔用的日期。長連假(如春節)可能從月初孤兒週日一路
     # 鏈到下個週末：孤兒塊的前向鏈與週六塊的後向鏈都必須 (1)不跨進週末日
     # (2)不吃已被佔用的日 —— 否則兩塊重疊,上月人選會被錯誤地綁進下一個週末。
     claimed: set = set()
@@ -310,7 +310,7 @@ def build_duty_blocks(year: int, month: int, holidays: set) -> list[DutyBlock]:
 
 
 
-# ─── 求解輸入上下文 ───────────────────────────────────────────────────────
+# ── 求解輸入上下文 ──
 @dataclass
 class SolveContext:
     """solve_rvs 的完整輸入。scope: "r" 或 "vs"。
@@ -341,13 +341,13 @@ class SolveContext:
     # 看不見。僅供軟規則當常數使用,不產生任何硬約束。
     prev_tail: dict = field(default_factory=dict)
     prev_weekend_counts: dict = field(default_factory=dict)
-    # [外審次輪 P2-03] 手動指定的週六切片人選 {date: member_id};★空字串＝
-    # 這個週六不切片★(RS-12)。週五連動的軟規則要看它 —— 不看的話,不切片的
+    # [外審次輪 P2-03] 手動指定的週六切片人選 {date: member_id};空字串＝
+    # 這個週六不切片(RS-12)。週五連動的軟規則要看它 —— 不看的話,不切片的
     # 那一週仍會為了「不存在的切片」去調週五值班,手動指定的那一週更會獎勵
     # 錯的人(獎勵週六值班者,而真正切片的是被指定的另一位)。
     # 它同時是 solver 的輸入 → 自動進 `input_fingerprint`(走 dataclass 欄位)。
     biopsy_override: dict = field(default_factory=dict)
-    # ★[RS-32 2026-08-30 使用者] 自動排班只排【明天起】★
+    # [RS-32 2026-08-30 使用者] 自動排班只排【明天起】
     #   past_cutoff 給定時:d ≤ cutoff 的日子是【事實】不是排班對象 ——
     #   `_build_and_solve` 把它們釘成 past_duty 的內容(空的就是空的,
     #   不套「每日恰一人」),點數/連值/週末上限等軟規則因此看得到過去;
@@ -356,7 +356,7 @@ class SolveContext:
     #   兩個欄位都是 dataclass 欄位 → 自動進指紋:跨日之後舊預覽會過期。
     past_cutoff: "Optional[date]" = None
     past_duty: dict = field(default_factory=dict)   # {date: member_id}(僅 ≤ cutoff)
-    # ★[2026-10-19 使用者] 年度週末（R）★ 見 weekend_share 模組說明。
+    # [2026-10-19 使用者] 年度週末（R） 見 weekend_share 模組說明。
     #   weekend_exempt: 年度假日表勾「不計入年度週末」的日期(春節)——所在週末塊
     #     不計入每月 1–2 個週末,也不計入年度比例。
     #   weekend_prior: 本週期【本月之前】每人已值的週末次數 {member_id: 次}。
@@ -398,10 +398,10 @@ class SolveContext:
     def total_points(self) -> int:
         """本次排班要分配的總點數。
 
-        ★[RS-32 外審 R1-2] cutoff 模式下要用【有效】總點數★:過去空著的日子
+        cutoff 模式下要用【有效】總點數:過去空著的日子
         被釘成全 0(不回頭補),它們的點數誰都拿不到 —— 仍算進總數的話,
         公平目標被灌高到人人都達不到,每人的 |points - target| 變成
-        (target - points),總和 = n×target - 可達總點 = ★常數★:最高優先的
+        (target - points),總和 = n×target - 可達總點 = 常數:最高優先的
         點數公平項對未來的分配完全失去鑑別力,實際由較低優先的規則決定。
         報告的「新帳本」也用它,而真正結算用實際點數 —— 畫面與磁碟會不一致。
         有效總點 = 未來全部可排日 + 過去【確實排給現役成員】的日子。

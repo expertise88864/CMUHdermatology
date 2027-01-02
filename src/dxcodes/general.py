@@ -308,7 +308,7 @@ MEANS = {
     "S22.39XA": "rib fracture、肋骨骨折", "S42.009A": "clavicle fracture、clavicular fracture、鎖骨骨折", "S52.509A": "distal radius fracture、distal radial fracture、Colles fracture、遠端橈骨骨折",
     "S72.009A": "hip fracture、femoral neck fracture、髖部骨折、髖關節骨折、股骨頸骨折", "S82.899A": "ankle fracture、腳踝骨折、足踝骨折", "S83.519A": "ACL tear、ACL rupture、前十字韌帶斷裂、前十字韌帶撕裂、anterior cruciate ligament tear、ACL injury、anterior cruciate ligament rupture",
     "T79.A0XA": "compartment syndrome、腔室症候群", "U07.1": "COVID、COVID-19 infection、新冠肺炎、新冠",
-    # 其他科常寫的全名，官方索引沒有或給得不準（2026-12-23）
+    # 其他科常寫的全名，官方索引沒有或給得不準
     "K75.81": "NASH、nonalcoholic steatohepatitis、non-alcoholic steatohepatitis、MASH、非酒精性脂肪肝炎",
     "M11.20": "CPPD、calcium pyrophosphate deposition disease、pseudogout",
     "M26.609": "TMD、temporomandibular disorder、temporomandibular joint disorder、顳顎關節障礙",

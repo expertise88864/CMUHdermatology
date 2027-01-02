@@ -118,10 +118,6 @@ class TestSuppression:
         assert ast_mod.is_suppressing(e, now) is False
         assert ast_mod.decide_pending(e, "", now) == ast_mod.PENDING_EXPIRE
 
-    def test_suppressed_keys_skips_the_expired(self):
-        recs = {"fresh": _entry(age=1.0), "old": _entry(age=MAX + 1)}
-        assert ast_mod.suppressed_keys(recs, 10_000.0) == {"fresh"}
-
 
 class TestPendingPersistence:
     def test_a_missing_file_is_not_an_error(self, tmp_path):
@@ -681,14 +677,12 @@ class TestShutdownFlushesPending:
 
     def test_the_retry_sits_next_to_the_ledger_flush(self):
         """要和帳本排空放在一起（同一個「退出前收尾」的臨界點）。"""
-        text = main_text()
-        for anchor in ("_flush_delivery_ledger_before_exit()\n"
-                       "                # ★[外審第 2 輪 #2]",
-                       "_flush_delivery_ledger_before_exit()\n"
-                       "            # ★[外審第 2 輪 #2]"):
-            if anchor in text:
-                return
-        raise AssertionError("補寫沒有接在退出前的帳本排空旁邊")
+        code = [ln.strip() for ln in main_text().splitlines()
+                if ln.strip() and not ln.strip().startswith("#")]
+        after = [b for a, b in zip(code, code[1:], strict=False)
+                 if a == "_flush_delivery_ledger_before_exit()"]
+        # 重啟與關閉兩條路都要
+        assert after.count("self._retry_alert_pending_save()") == 2, after
 
     def test_a_dirty_flag_survives_a_failed_retry(self, app, m, monkeypatch):
         """★最後一次也失敗★ 旗標要留著（不可以假裝成功）。"""

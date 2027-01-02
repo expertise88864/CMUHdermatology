@@ -7,10 +7,10 @@
 沒辦法「走訪所有 session 去斷線」。額外維護一個 `WeakSet`：建 session 時登記，
 atexit 時把每個 adapter 的 poolmanager 清掉，強制斷連。
 
-★用 WeakSet 而不是 set★：執行緒結束、session 沒人引用時要能被回收，
+用 WeakSet 而不是 set：執行緒結束、session 沒人引用時要能被回收，
 否則跑一整天會累積一堆死 session。
 
-★atexit 只 clear pool、不 close★：`session.close()` 會等未完成的 request，
+atexit 只 clear pool、不 close：`session.close()` 會等未完成的 request，
 退出時可能卡住。與 `_kill_orphan_chromedriver` 同一個 spirit：強制斷、不等、立刻返回。
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ import threading
 from weakref import WeakSet
 
 
-# [v18 2026-05-25] 追蹤所有 thread-local sessions 給 atexit poolmanager.clear()
+# 追蹤所有 thread-local sessions 給 atexit poolmanager.clear()
 # 用。threading.local 本身不暴露跨 thread 的 session 給 main thread，所以額外
 # 維護一個 set；建 session 時 add，atexit 時 clear adapter pool 強制斷連線。
 # (不 call session.close() 避免等待未完成 request — 跟 _kill_orphan handler 同 pattern)
@@ -70,6 +70,6 @@ def _atexit_clear_thread_local_sessions() -> None:
 register_session = _register_reg_session
 clear_all_sessions = _atexit_clear_thread_local_sessions
 
-# ★atexit 註冊要跟著搬★ 留在 main.py 的話，只有 import main 的行程會清理；
+# atexit 註冊要跟著搬 留在 main.py 的話，只有 import main 的行程會清理；
 #   而這個註冊表現在是共用的（consult_query / autoclock 也可能用到）。
 atexit.register(_atexit_clear_thread_local_sessions)

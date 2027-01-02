@@ -7,7 +7,7 @@ from datetime import date
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common.roster.ui.common import (  # noqa: E402
-    calendar_matrix, ym_add, ym_of,
+    calendar_matrix, ym_add,
 )
 from cmuh_common.roster.ui.day_tab import _rooms_summary, _split_codes  # noqa: E402
 
@@ -31,10 +31,6 @@ def test_ym_add_wraps_year():
     assert ym_add("2026-01", -1) == "2025-12"
     assert ym_add("2026-08", -14) == "2025-06"
     assert ym_add("2026-08", 0) == "2026-08"
-
-
-def test_ym_of():
-    assert ym_of(date(2026, 8, 3)) == "2026-08"
 
 
 def test_calendar_matrix_shape_and_placement():

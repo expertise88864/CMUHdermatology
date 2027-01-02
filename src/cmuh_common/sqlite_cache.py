@@ -166,12 +166,12 @@ def _ensure_initialized() -> bool:
             # 在此 except 失敗 → clinic-counts 快取永久壞掉、永不恢復。改為：隔離損壞
             # 檔(連同 -wal/-shm sidecar)成 .corrupt-<ts>，重建一個空 DB，讓快取自我
             # 修復(僅丟失歷史樣本，會重新累積)。
-            # ★[2026-07-27 review] 這裡是【唯一會毀掉整份歷史快取】的路徑，
+            # 這裡是【唯一會毀掉整份歷史快取】的路徑，
             #   所以必須先用 _is_corruption_error 分流：'database is locked'/'busy'
             #   只是暫時鎖競爭(自我重啟時舊 process 還沒放手、設定目錄在
             #   網路碟/OneDrive 卡住…)，把它當損壞就會在一次偶發等逾時後
             #   把 30 天的門診人數全部隔離掉。暫時性 → 本次停用快取即可，
-            #   下次啟動自然重試。★
+            #   下次啟動自然重試。
             if not _is_corruption_error(e):
                 logging.error(
                     "[O22] SQLite 初始化遇到暫時性鎖競爭(%s)：本次停用門診人數快取，"
@@ -184,10 +184,10 @@ def _ensure_initialized() -> bool:
             try:
                 ts = time.strftime("%Y%m%d_%H%M%S")
                 base = _db_path()
-                # ★[2026-07-27 外審 P3] 三種結局要分開記，而且主 DB 與 sidecar
+                # 三種結局要分開記，而且主 DB 與 sidecar
                 #   不可混為一談：改名=救援副本還在、直接刪除=救不回來、
                 #   搬不走=資料原封不動。只有【主 DB】真的被移走時，
-                #   「歷史快取丟失」才是事實。★
+                #   「歷史快取丟失」才是事實。
                 renamed, deleted, stuck = [], [], []
                 for suffix in ("", "-wal", "-shm"):
                     p = base + suffix
@@ -236,7 +236,7 @@ def _ensure_initialized() -> bool:
             return False
 
 
-#: SQLite 自己說「這個檔的內容壞了」時用的訊息。★正面表列★ ——
+#: SQLite 自己說「這個檔的內容壞了」時用的訊息。正面表列 ——
 #: 只有引擎親口確認 image 壞掉,才允許走那條會毀掉整份歷史快取的路。
 _CORRUPTION_MARKERS = (
     "database disk image is malformed",   # SQLITE_CORRUPT
@@ -248,9 +248,9 @@ _CORRUPTION_MARKERS = (
 
 
 def _is_corruption_error(exc: BaseException) -> bool:
-    """這個例外是否★證明★ DB 檔的內容壞了(才可以隔離重建)。
+    """這個例外是否證明 DB 檔的內容壞了(才可以隔離重建)。
 
-    ★[外審第四輪 R4-P2-03] 原本是【反面表列】,範圍太寬★
+    [外審第四輪 R4-P2-03] 原本是【反面表列】,範圍太寬
     舊判準是「只要是 DatabaseError,訊息裡沒有 lock/busy 就算損壞」。
     但 `sqlite3.OperationalError` 還涵蓋一整類【設備/權限/我們自己的錯】:
 
@@ -260,18 +260,18 @@ def _is_corruption_error(exc: BaseException) -> bool:
         unable to open database file
 
     以及非 Operational 的 `ProgrammingError` / `IntegrityError`
-    (那是★我們自己的 SQL 寫錯★)。它們全都會被判成「損壞」,
+    (那是我們自己的 SQL 寫錯)。它們全都會被判成「損壞」,
     然後走進唯一會毀資料的那條路:改名隔離 → 改名失敗就 `os.remove` 刪掉。
-    也就是說,磁碟暫時出問題(或我們自己改壞一句 SQL)可以把一份★完全健康★、
+    也就是說,磁碟暫時出問題(或我們自己改壞一句 SQL)可以把一份完全健康、
     存著 30 天門診人數的 DB 直接刪除。
-    ★「無法使用」不等於「內容已腐化」★ —— 與這個 repo 一貫的
+    「無法使用」不等於「內容已腐化」 —— 與這個 repo 一貫的
     「unknown ≠ false」是同一條不變式。
 
     改成正面表列:引擎親口說 image 壞了才算數;其餘一律當「這次用不了」,
     由呼叫端停用本次快取、下次啟動自然重試(可逆、不毀資料)。
-    ★誠實邊界★:訊息比對仍然是字串判斷,但這裡問的是 SQLite★自己★的
+    誠實邊界:訊息比對仍然是字串判斷,但這裡問的是 SQLite自己的
     錯誤字串(穩定的公開文案),不是別人的 UI 人話;而且判錯的方向是
-    ★保守★的 —— 認不出來就不刪。
+    保守的 —— 認不出來就不刪。
     """
     if not isinstance(exc, sqlite3.DatabaseError):
         return False
@@ -364,9 +364,9 @@ def save_clinic_counts(all_doctors_data: dict,
         str(only_doctor_no) if only_doctor_no is not None else None
     )
     selected_doctor_has_valid_data = False
-    # ★[外審第四輪 R4-P3-03] 「寫不進去」不可以被讀成「確定沒有」★
+    # [外審第四輪 R4-P3-03] 「寫不進去」不可以被讀成「確定沒有」
     #   只要有任何一筆該寫的東西沒能變成 row(payload 序列化失敗、日期鍵
-    #   解析不出來),這一次就★不是★一份完整的查詢結果 —— 拿它去
+    #   解析不出來),這一次就不是一份完整的查詢結果 —— 拿它去
     #   DELETE 舊 row 等於用「我不知道」覆蓋掉「上次確實知道的」。
     selected_doctor_dropped = 0
     for doc_no, doc_data in all_doctors_data.items():
@@ -392,9 +392,9 @@ def save_clinic_counts(all_doctors_data: dict,
                 continue
             rows.append((normalized_doc_no, str(date_iso), payload_str, when.get((normalized_doc_no, str(date_iso)), now)))
 
-    # ★只有【確定完整】的結果才有資格整組取代★(R4-P3-03)
+    # 只有【確定完整】的結果才有資格整組取代(R4-P3-03)
     #   `only_doctor_no` 的契約是「用這次的查詢結果整組換掉這位醫師的 row」,
-    #   而 DELETE 是不可逆的。掉了任何一筆時退回★只 UPSERT 不 DELETE★:
+    #   而 DELETE 是不可逆的。掉了任何一筆時退回只 UPSERT 不 DELETE:
     #   寫得進去的更新、寫不進去的那幾天沿用舊值。
     #   失效方向因此是「留著一列可能過期的快取」,而不是
     #   「把一位醫師的整段歷史清成空的」—— 前者看得出來,後者無聲。

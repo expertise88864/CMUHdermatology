@@ -1091,28 +1091,6 @@ def test_rebuild_schedule_disabled_clears_jobs(monkeypatch):
 
 # ─── 截圖檔案輪替 ────────────────────────────────────────────────────────
 
-def test_prune_old_shots_keeps_newest(tmp_path, monkeypatch):
-    monkeypatch.setattr(cq, "SHOTS_DIR", tmp_path)
-    # [2026-07-30] mtime 原本設成 1000000（1970 年！）只為了製造遞增順序 —— 但
-    # _prune_old_shots 現在也會執行【保留期 TTL】，那些「1970 年的檔」會被全部清掉，
-    # 這支就測不到它真正要測的【數量上限】了。改成期限內的遞增時間。
-    base = time.time() - 3600
-    for i in range(cq.MAX_SHOT_FILES + 3):
-        p = tmp_path / f"consult_2026{i:04d}.png"
-        p.write_bytes(b"x")
-        os.utime(p, (base + i, base + i))        # 遞增 mtime（都在期限內）
-    cq._prune_old_shots()
-    remain = sorted(tmp_path.glob("consult_*.png"))
-    assert len(remain) == cq.MAX_SHOT_FILES
-    # 留下的是最新的(mtime 最大的那批)
-    assert (tmp_path / f"consult_2026{cq.MAX_SHOT_FILES + 2:04d}.png").exists()
-    assert not (tmp_path / "consult_20260000.png").exists()
-
-
-def test_prune_old_shots_missing_dir_no_raise(tmp_path, monkeypatch):
-    monkeypatch.setattr(cq, "SHOTS_DIR", tmp_path / "nope")
-    cq._prune_old_shots()  # 不可 raise
-
 
 # ─── scheduler 迴圈的 result 契約 ────────────────────────────────────────
 
@@ -1178,15 +1156,6 @@ def test_consult_mail_omits_retired_intro_and_account_number(monkeypatch, templa
 
 
 # ─── CQ-01/02/03:會診 poll 通道(解析失敗 fail-open、signature 只看清單) ────
-
-def test_signature_from_roster_ignores_body_junk():
-    """[CQ-02] signature 只從清單列取病歷號,不把病情摘要的身分證/手機當病歷號。"""
-    assert cq._consult_signature_from_roster(["王小明1234567"]) == {"1234567"}
-    assert cq._consult_signature_from_roster([]) == set()
-    assert cq._consult_signature_from_roster(None) == set()
-    # 舊 _consult_signature 會把內文雜數字誤當病歷號(對照:證明新函式的必要性)
-    assert cq._consult_signature(
-        "身分證A123456789 電話0912345678 於20260615入院") != set()
 
 
 def test_poll_extract_failure_fails_open_and_keeps_baseline(monkeypatch):
@@ -1407,13 +1376,6 @@ def test_find_patient_radios_includes_foreign_names():
     radios = cq._find_patient_radios(kids)
     assert [t for _h, t, _r in radios] == [
         "NGUYEN VANB5(210)004222", "陳𠮷祥C2(205)003111"]
-
-
-def test_patient_display_name_extracts_leading_cjk():
-    assert cq._patient_display_name("測試乙B7(163)090015") == "測試乙"
-    assert cq._patient_display_name("  王小明A3(101)  ") == "王小明"
-    assert cq._patient_display_name("ABC123") == "ABC123"[:8]
-    assert cq._patient_display_name("") == ""
 
 
 def test_format_patient_roster():

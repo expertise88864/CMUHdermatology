@@ -158,17 +158,17 @@ def _weekday_priority_lines(ctx, result, directives) -> list:
 def build_final_state_report(*, year: int, month: int, scope_label: str,
                              members, duty: dict, holidays: set, params,
                              ledger: dict) -> str:
-    """★定案留底要的是「最終狀態」,不是「當初怎麼求解的」★(外審 2026-08-22
+    """定案留底要的是「最終狀態」,不是「當初怎麼求解的」(外審 2026-08-22
     P1-03)。
 
     `build_report` 描述的是【那一次自動求解】:哪天誰值班、各人幾點、新帳本
     多少。Auto Accept 之後只要有人手動換一天班,那份報告就與事實不符 ——
     而定案 PDF 直接印它,於是留底文件裡的班表/點數與月檔、帳本互相矛盾,
-    ★而且它看起來完全正常★。這個函式改從【正典狀態】重建:月檔的 duty、
+    而且它看起來完全正常。這個函式改從【正典狀態】重建:月檔的 duty、
     設定的點數規則、帳本現在的餘額。
 
     duty: {date: member_id}(只含本月、真的有人的格);ledger: {mid: 餘額}。
-    ★名單外的人也要列出來★:換班換給已離開名單的人時,靜靜略過會讓留底
+    名單外的人也要列出來:換班換給已離開名單的人時,靜靜略過會讓留底
     文件少一天班 —— 那正是這一條 finding 要消滅的東西。
     """
     names = {m.id: (m.name or m.id) for m in members}
@@ -203,7 +203,7 @@ def build_final_day_state_report(*, year: int, month: int,
                                  day_slots: dict) -> str:
     """PGY/Clerk 的【最終日排班】—— 由月檔 `day_slots` 直接重建。
 
-    (外審 RS-20 P1-03)留底 PDF 原本只有 R/VS 的最終班表,PGY/Clerk 那一段
+    留底 PDF 原本只有 R/VS 的最終班表,PGY/Clerk 那一段
     仍然只放 `day_report`(自動排班【當初】的紀錄)。可是:
       * 套用之後手動改一格 → `day_slots` 才是最終真相,而 day_report 過期;
       * 整個月純手動排 → 根本沒有 day_report,留底文件就完全沒有日排班。
@@ -240,7 +240,7 @@ def build_final_biopsy_state_report(*, year: int, month: int,
                                     names: dict) -> str:
     """週六切片的【最終名單】—— 由月檔 `saturday_biopsy` 直接重建。
 
-    (外審 RS-20 P1-03)它原本只在 R 的求解報告裡以 [週六切片] 段呈現 ——
+    它原本只在 R 的求解報告裡以 [週六切片] 段呈現 ——
     沒有 `report_r` 的月份(純手動排、或報告被清掉)留底文件就沒有切片名單,
     而那同樣是正式排班內容。
     """

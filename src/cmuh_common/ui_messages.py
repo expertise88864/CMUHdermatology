@@ -25,12 +25,12 @@ class UiRefreshTickMessage:
 class UiClinicDataMessage:
     doctor_name: str
     data: Any
-    # ★[2026-08-10 外審 SB #2] 這筆資料屬於哪一輪 refresh★
+    # [2026-08-10 外審 SB #2] 這筆資料屬於哪一輪 refresh
     #   殭屍 worker(被 age takeover 接管的那一輪)醒來後仍會把【舊的】
     #   掛號數丟進 ui_queue —— 沒有世代戳的話,舊資料會蓋掉新資料,
     #   連帶改變止掛提醒的判定。None = 非 refresh 來源(快照重播等),照收。
     refresh_gen: Any = None
-    # [codex 2026-07-17] 這個訊息有多種來源:磁碟舊快取 fallback、漸進式部分結果(還沒併
+    # 這個訊息有多種來源:磁碟舊快取 fallback、漸進式部分結果(還沒併
     # 休診覆蓋)、快照重播、錯誤payload,以及【最後那筆完整成功的即時資料】。遠期止掛提醒
     # 只能用最後這種來判斷要不要寄信(拿舊/半套資料寄會寄錯,而且會把該診次永久標記已寄,
     # 害之後真的爆掉反而不提醒)。故用本旗標明確標示來源,預設 False(不解鎖提醒掃描)。
@@ -111,8 +111,8 @@ UiMessage: TypeAlias = Union[
 ]
 
 
-#: ★週期性、丟掉也會再來的訊息★(R3-P2-05)。佇列滿時優先犧牲它們。
-#: 反過來說,不在這裡的就是★一次性、丟了就永遠不見★的:
+#: 週期性、丟掉也會再來的訊息(R3-P2-05)。佇列滿時優先犧牲它們。
+#: 反過來說,不在這裡的就是一次性、丟了就永遠不見的:
 #: 錯誤/提示對話框、打卡狀態 —— 那些是使用者唯一會知道「出事了」的管道。
 _EXPENDABLE_UI_MESSAGES = (
     UiRefreshTickMessage,      # 定時 tick,下一輪就來
@@ -129,12 +129,12 @@ _EXPENDABLE_UI_MESSAGES = (
 def is_expendable_ui_message(msg) -> bool:
     """這一筆訊息丟掉之後還會再來嗎?
 
-    ★可丟與否是【看值】不是只看型別★(外審第七輪 P3-high):
+    可丟與否是【看值】不是只看型別(外審第七輪 P3-high):
     `UiClinicDataMessage` 整個 class 原本都算可丟 —— 但同一個 class 裡的
-    `is_live_final=True` ★是那位醫師「最後那筆完整成功的即時資料」★,
-    而遠期止掛提醒的掃描★只能由它解鎖★(錯誤/半套/快取都不算,見
+    `is_live_final=True` 是那位醫師「最後那筆完整成功的即時資料」,
+    而遠期止掛提醒的掃描只能由它解鎖(錯誤/半套/快取都不算,見
     `main.py` 那段說明)。把它跟一般的定時更新一起當成「丟了還會再來」,
-    佇列滿的時候就可能★把該寄的提醒的唯一憑據丟掉★。
+    佇列滿的時候就可能把該寄的提醒的唯一憑據丟掉。
     """
     if isinstance(msg, UiClinicDataMessage):
         return not getattr(msg, "is_live_final", False)
@@ -142,10 +142,10 @@ def is_expendable_ui_message(msg) -> bool:
 
 
 def _put_with_priority(ui_queue, msg) -> "bool | None":
-    """★在同一個臨界區裡★做「還滿嗎 → 挑一筆丟 → 把新的放進去」。
+    """在同一個臨界區裡做「還滿嗎 → 挑一筆丟 → 把新的放進去」。
 
     (外審 R3 剩餘批 P2)分成兩步的話 —— 在鎖裡驅逐、出鎖之後才 `put_nowait`
-    —— ★中間會被別的 producer 補位★:我們剛騰出來的空位被搶走,接著自己的
+    —— 中間會被別的 producer 補位:我們剛騰出來的空位被搶走,接著自己的
     `put_nowait` 又拿到 Full 而被靜默放棄。正式程式有多個並行的 refresh
     worker 與背景 callback,這條路是真的會走到的。
 
@@ -172,7 +172,7 @@ def _put_with_priority(ui_queue, msg) -> "bool | None":
                     # 全是一次性訊息。
                     if is_expendable_ui_message(msg):
                         return False           # 新來的下一輪還會來 → 讓路
-                    # ★保底也要在同一個臨界區裡做★(外審 R2 P2):
+                    # 保底也要在同一個臨界區裡做:
                     #   拆成鎖外的 `get_nowait()` + `put_nowait()` 的話,
                     #   中間會被別的 producer 補位 —— 我們騰出來的空位被搶走,
                     #   自己的 put 又拿到 Full 而被靜默放棄,重要訊息照樣不見。
@@ -188,15 +188,15 @@ def _put_with_priority(ui_queue, msg) -> "bool | None":
 def put_ui_message(ui_queue: "Queue[UiMessage]", msg: UiMessage) -> None:
     """[O15] 改 put_nowait:滿了就丟一筆,避免背景執行緒卡死。
 
-    ★[R3-P2-05] 丟哪一筆要看臨床重要性,不是看誰最舊★:原本一律丟最舊的,
-    於是佇列被一串定時 tick 塞滿時,★被犧牲的可能正是那一則錯誤通知★ ——
+    [R3-P2-05] 丟哪一筆要看臨床重要性,不是看誰最舊:原本一律丟最舊的,
+    於是佇列被一串定時 tick 塞滿時,被犧牲的可能正是那一則錯誤通知 ——
     而 tick 下一輪就會再來,錯誤通知丟了就永遠不見。
 
-    順序(★全部在同一個 `Queue` 臨界區裡完成★,見 `_put_with_priority`):
-    ① 先擠掉佇列裡★最舊的一筆可丟的★並把新的放進去 —— 週期性訊息越新越對
+    順序(全部在同一個 `Queue` 臨界區裡完成,見 `_put_with_priority`):
+    ① 先擠掉佇列裡最舊的一筆可丟的並把新的放進去 —— 週期性訊息越新越對
        (狀態列就是這樣:最新那一筆才是現況);
     ② 一筆可丟的都沒有(整個佇列都是一次性訊息)時才分兩種:
-       新來的是週期性的 → ★放棄它★(下一輪還會來,不可以拿它換掉一則
+       新來的是週期性的 → 放棄它(下一輪還會來,不可以拿它換掉一則
        使用者只會看到一次的錯誤通知);新來的也是一次性的 → 保底丟最舊
        (寧可掉一筆也不要讓背景執行緒卡死)。
     """

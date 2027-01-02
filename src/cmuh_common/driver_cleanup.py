@@ -26,7 +26,7 @@ def _log_failure(exc: BaseException, message: str, pid) -> None:
 def kill_driver_tree(proc) -> bool:
     """結束 `proc`(chromedriver)與它的子孫行程 → 主行程有沒有被我們砍掉。
 
-    [2026-12-22] 原本各處都把「列舉子行程」和「砍主行程」放在同一個 try：列舉一出
+    原本各處都把「列舉子行程」和「砍主行程」放在同一個 try：列舉一出
     例外就整段跳過，chromedriver 與 Chrome 全部留著，而且沒有紀錄。這裡每一步各自
     處理，子行程列不出來或砍不掉，主行程仍一定要試；不拋例外，所以一個砍不掉也
     不會讓呼叫端跳過其他的。

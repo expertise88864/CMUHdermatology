@@ -147,7 +147,7 @@ class DependencyInstaller(tk.Tk):
         for pkg_name, import_name in self.libs:
             if self._closing:
                 return
-            # ★[外審 r11 P1] 每個套件都回報一次進展★:父行程的修復窗口是看「有沒有
+            # [外審 r11 P1] 每個套件都回報一次進展:父行程的修復窗口是看「有沒有
             # 進展」而不是總時間 —— 單一套件就可能吃掉 483 秒(240 逾時 × retry),
             # 任何固定的總預算都會誤殺一個正在裝第三、第四個套件的修復。
             if (self._bootstrap and parent_understands_bootstrapping()
@@ -173,7 +173,7 @@ class DependencyInstaller(tk.Tk):
                     #   --no-input：不互動（避免 hang）
                     #   --disable-pip-version-check：跳過 pip 自身版本檢查
                     #   --prefer-binary：優先用 wheel（避免 source 編譯）
-                    # [v16 2026-05-25 P0] 加 timeout=240s + retry 1 次。原本
+                    # 加 timeout=240s + retry 1 次。原本
                     # check_call 沒 timeout，網路慢/PyPI mirror 斷時整支程式在
                     # import 階段 hang 死 (GUI 還沒出來)。240s 對 pywin32 (~50MB)
                     # 等大包剛好夠用；retry 1 次以防偶發 connection reset。
@@ -248,7 +248,7 @@ class DependencyInstaller(tk.Tk):
                     self.failed_libs.append(pkg_name)
                     logging.exception("[deps] 安裝後 import 失敗: %s", import_name)
 
-        # [2026-05-29] 有任何套件安裝失敗 → 明確報錯，不靜默繼續導致 import 崩潰。
+        # 有任何套件安裝失敗 → 明確報錯，不靜默繼續導致 import 崩潰。
         # is_finished 維持 False，deps_runtime 收到後會 sys.exit(1) 乾淨退出。
         if self.failed_libs:
             logging.error("[deps] 安裝失敗清單: %s", self.failed_libs)

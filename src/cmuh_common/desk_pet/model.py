@@ -139,7 +139,7 @@ class PetState:
                 "life": self.life}
 
 
-# ── 建立/命名 ─────────────────────────────────────────────────────────
+# ── 建立/命名 ──
 
 def _next_name(state: PetState) -> str:
     names = catalog.NAMES
@@ -186,7 +186,7 @@ def new_state(today: date, rng: random.Random) -> PetState:
     return st
 
 
-# ── 長大 ──────────────────────────────────────────────────────────────
+# ── 長大 ──
 
 def decide_adult(p: Pet, have: Callable[[str], bool] = lambda _variety: False, today: Optional[date] = None) -> str:
     """若蟲長成成蟲時決定品種：固定血統 > 照顧方式（`goals.CARE`）> 原本血統。
@@ -237,7 +237,7 @@ def _grow(state: PetState, p: Pet, today: date, rng: random.Random) -> list:
     return ev
 
 
-# ── 三餐 ──────────────────────────────────────────────────────────────
+# ── 三餐 ──
 
 def _miss(state: PetState, slot: int) -> list:
     state.meals.setdefault("done", []).append(slot)
@@ -368,7 +368,7 @@ def give_snack(state: PetState, now: datetime) -> tuple:
     return True, ev
 
 
-# ── 互動 ──────────────────────────────────────────────────────────────
+# ── 互動 ──
 
 # 親密度:吃飯 +3;摸摸 +1(每天最多算 8 次);跳舞 +2(每天最多算 5 次)。
 # 有每日上限,是為了「放鬆」而不是比誰點得多。
@@ -491,7 +491,7 @@ def effective_outfit(state: PetState, p: Pet, today: date) -> dict:
     return o
 
 
-# ── 毛囊家族 ──────────────────────────────────────────────────────────
+# ── 毛囊家族 ──
 
 def family_full(state: PetState) -> bool:
     """畫面和家族都滿了：先不生蛋。"""
@@ -542,7 +542,7 @@ def bring_out(state: PetState, family_index: int, swap_pet_id: Optional[int] = N
     return True
 
 
-# ── 解鎖 ──────────────────────────────────────────────────────────────
+# ── 解鎖 ──
 
 def _unlock_rules(state: PetState, today: date) -> list:
     rules = [
@@ -579,7 +579,7 @@ def dex_progress(state: PetState) -> tuple:
     return have, total
 
 
-# ── 存讀檔 ────────────────────────────────────────────────────────────
+# ── 存讀檔 ──
 
 def _dict(v) -> dict:
     return v if isinstance(v, dict) else {}

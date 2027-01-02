@@ -128,8 +128,7 @@ def test_it_sees_a_mate_and_leaves_the_board_as_it_was():
 
 # ── 題目 ──
 def test_the_puzzle_text_can_be_read_back():
-    board = xq.initial()
-    assert puzzles.unpack(puzzles.pack(board)) == tuple(board)
+    assert puzzles.unpack("rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR") == tuple(xq.initial())
     assert len({line.split()[0] for week in WEEK for line in week}) == sum(map(len, WEEK)) == 7 * 52
 
 

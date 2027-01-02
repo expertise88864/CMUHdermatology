@@ -66,7 +66,7 @@ class DutyClock:
         self._wake = threading.Event()
         self._worker: threading.Thread | None = None
 
-    # ── 開、關、重開程式後接著做 ─────────────────────────────────────
+    # ── 開、關、重開程式後接著做 ──
     @property
     def duty(self) -> Duty | None:
         return self._duty
@@ -206,7 +206,7 @@ class DutyClock:
         portal.login(duty.username, password)
         return True
 
-    # ── 一步：該打卡就打，回下一步要等幾秒 ───────────────────────────
+    # ── 一步：該打卡就打，回下一步要等幾秒 ──
     def step(self) -> float:
         duty = self._duty
         if duty is None:
@@ -408,7 +408,7 @@ class DutyClock:
         else:
             self._changed()
 
-    # ── 結束 ─────────────────────────────────────────────────────────
+    # ── 結束 ──
     def _finish(self, duty: Duty) -> None:
         """全部打完，或再打一組就會超過 07:00。"""
         if self._duty is duty:

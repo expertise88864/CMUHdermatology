@@ -40,7 +40,7 @@ def on_leave(inp, scope, person, d, session):
 def clerk_leave_days(inp) -> dict:
     """Clerk 有請假(整天或半天)的日子 {代號: {日期}}。
 
-    ★只用在「全勤/可排天數」這類以【天】為單位的判斷★(半天假也算沒全勤,
+    只用在「全勤/可排天數」這類以【天】為單位的判斷(半天假也算沒全勤,
     偏保守);誰能排進某一格要用 `on_leave` 逐半天判斷。"""
     out = {str(p): set(ds) for p, ds in (inp.leaves.get("clerk") or {}).items()}
     for p, slots in (inp.session_leaves.get("clerk") or {}).items():

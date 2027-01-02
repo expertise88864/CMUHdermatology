@@ -151,12 +151,6 @@ class Game:
     def solved(self) -> bool:
         return all((m == 1) == bool(s) for m, s in zip(self.marks, self.solution, strict=True))
 
-    def line_done(self, row: Optional[int] = None, col: Optional[int] = None) -> bool:
-        if row is not None:
-            return clues([1 if m == 1 else 0 for m in self.marks[row * self.w:(row + 1) * self.w]]) == self.rows[row]
-        c = col or 0
-        return clues([1 if m == 1 else 0 for m in self.marks[c::self.w]]) == self.cols[c]
-
     def right(self, cells) -> bool:
         """這幾格該塗的都塗了、沒有塗錯。"""
         return all((self.marks[i] == 1) == bool(self.solution[i]) for i in cells)

@@ -33,7 +33,7 @@ def cover(today: date) -> str:
     return {"winter": QUILT, "summer": MAT}.get(season(today), "")
 
 
-# ── 小窩 ──────────────────────────────────────────────────────────────
+# ── 小窩 ──
 
 def bedcover(which: str, x: int) -> str:
     """小床被子這一欄的顏色；沒有指定季節是原本的藍色。"""
@@ -104,7 +104,7 @@ def _window(image: Any, which: str, sky: dict[str, str], beat: int) -> None:
         put(3 + n * 5 % 13, 2 + (n * 7 + beat) % 13, colours[n % len(colours)])
 
 
-# ── 捲著睡時蓋的 ──────────────────────────────────────────────────────
+# ── 捲著睡時蓋的 ──
 
 COLOURS = {"+": "#c4685f", "=": "#a9534d", "*": "#f0d9c4", "~": "#cfc48e", "^": "#a89c66"}       # 不和衣服、食物的字元撞在一起
 

@@ -39,7 +39,7 @@ class AlertTable(ttk.Frame):
         self.chooser.pack(anchor="w", pady=(px(self, 8), 0))
         self.chooser.bind("<<ComboboxSelected>>", lambda _e: self._chosen())
 
-    # ── 值 ───────────────────────────────────────────────────────────
+    # ── 值 ──
     def value(self) -> dict[str, dict[str, str]]:
         """{醫師: {'2晚上': '100'}}；沒填的不列。"""
         return {name: {slot_key(slot): var.get().strip() for slot, var in limits.items() if var.get().strip()}
@@ -62,7 +62,7 @@ class AlertTable(ttk.Frame):
             reached = now.isdecimal() and limit.isdecimal() and int(now) >= int(limit) > 0
             label.configure(foreground=theme.STOPPED.ink if reached else theme.MUTED)
 
-    # ── 加入與移除 ───────────────────────────────────────────────────
+    # ── 加入與移除 ──
     def _offer(self) -> None:
         self.chooser.configure(values=[name for name in self._doctors() if name not in self._limits])
 
@@ -86,7 +86,7 @@ class AlertTable(ttk.Frame):
         self._draw()
         self._edited()
 
-    # ── 畫面 ─────────────────────────────────────────────────────────
+    # ── 畫面 ──
     def refresh(self) -> None:
         """門診資料更新了：人數跟著改；多了診次就重畫，正在這裡打字時等下一次更新。"""
         now = {name: self._clinics(name) for name in self._limits}

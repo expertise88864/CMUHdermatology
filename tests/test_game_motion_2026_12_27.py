@@ -49,18 +49,6 @@ def test_a_card_flies_in_an_arc_over_its_shadow_and_lands_exactly(table):
     assert table.at() == HOME and done == [1] and not table.cv.find_withtag("motion-shadow") and not table.motion.busy
 
 
-def test_several_groups_move_at_once_and_a_hand_never_takes_too_long(table):
-    for n in range(13):
-        table.cv.create_rectangle(n * 10, 0, n * 10 + 8, 10, tags=f"hand{n}")
-    done = []
-    table.motion.fly_all([f"hand{n}" for n in range(13)], 0, 100, done=lambda: done.append(1), shadow=False)
-    table.motion.lift("card", 24)
-    table.wait(100)
-    assert table.at("hand0")[1] < table.at("hand12")[1] and table.at()[1] == 100 - 48
-    table.wait(game_motion.STAGGER_MOST_MS + game_motion.FLY_MS)
-    assert done == [1] and [table.at(f"hand{n}")[1] for n in range(13)] == [0] * 13
-
-
 def test_changing_your_mind_goes_on_from_where_the_card_is(table):
     table.motion.lift("card", 10, ms=100)
     table.wait(20)

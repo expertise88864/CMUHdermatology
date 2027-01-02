@@ -6,7 +6,7 @@
 沒有任何可變的模組級狀態。它們吃 BeautifulSoup 節點、吐資料結構，是整個 reg52
 子系統裡最容易測、也最值得測的一層（掛號數、休診、止掛都是從這裡讀出來的）。
 
-★這一刀順便推翻了施工計畫書自己的建議★
+這一刀順便推翻了施工計畫書自己的建議
 計畫書原本寫「reg52 那一族有 42 個全域，要先收斂成 context 物件再搬」。實際量了
 組成之後：23 個是常數、29 個是函式呼叫，**真正的可變狀態只有 2 個**
 （`AUH_DOCTOR_DOCNO_MAP` 與一個 semaphore），而且都不在解析器這一層。
@@ -15,7 +15,7 @@
 【搬移原則】原文一字不改（用腳本搬，不手抄）。註解裡每一段 `[日期 來源]`
 都是踩過的坑，例如：
   * `parse_main_hospital_schedule` 的「止掛是單一日期的狀態」——
-    用整格文字判斷會讓同格其他日期的止掛提醒被靜默吃掉（2026-07-26 審查）。
+    用整格文字判斷會讓同格其他日期的止掛提醒被靜默吃掉。
   * `safe_parse_roc_date` 對壞日期【拋例外】而不是回 None —— 呼叫端逐格 try，
     一格壞掉不可以讓整張表消失。
 
@@ -41,17 +41,17 @@ _RE_COUNT_DIGIT = re.compile(r'(\d+)')          # 用於 _update_grid_data 計�
 
 _RE_ROOM        = re.compile(r'\(([A-Za-z0-9]+\s*診)\)')  # 分院寫成「(303 診)」，中間有空白; 診間號:含字母前綴(如 A101診)+純數字(101診)
 
-                                                 # [2026-06-19] 原本只配 \d+診 → 漏掉含字母前綴的診間(如 A101診)→ 止掛信顯示「診間未提供」
+                                                 # 原本只配 \d+診 → 漏掉含字母前綴的診間(如 A101診)→ 止掛信顯示「診間未提供」
 _RE_COUNT_APPT  = re.compile(r'已掛號：(\d+)')   # 用於 check_appointment_count 掛號數
 
 _RE_PERSON      = re.compile(r'(\d+)\s*人')      # 用於 check_appointment_count 人數
 
-# ★[2026-08-02 外部 code review P2-03] 分院週表的數值上限★
-#   東區與惠盛走【明文 HTTP】（見 `reg52_fetch.PLAINTEXT_REG52_SOURCES`），
+# [2026-08-02 外部 code review P2-03] 分院週表的數值上限
+#   東區與惠盛走【明文 HTTP】（見 `reg52_fetch` 的傳輸信任等級），
 #   回應在院內網路上可被改寫。這兩個上限刻意訂得遠高於任何真實值 ——
 #   一診半天不可能超過 2000 人，診間號不會超過 12 個字 —— 目的不是「校正資料」，
 #   而是不讓被塞進來的荒謬值變成假的止掛提醒或撐爆版面。
-#   ★不在 regex 裡限位數★ `(\d{1,4})` 遇到 12345 會配到 1234 而【看起來成功】，
+#   不在 regex 裡限位數 `(\d{1,4})` 遇到 12345 會配到 1234 而【看起來成功】，
 #   那比不限制更糟：錯誤的值會安靜地通過。先照原樣抓，再檢查範圍。
 _MAX_PLAUSIBLE_APPT_COUNT = 2000
 _MAX_ROOM_LEN = 12
@@ -61,7 +61,7 @@ _RE_ROC_DATE    = re.compile(r'(\d{2,3})/(\d{2})/(\d{2})')
 
 # [O16] reg52 hot-path 預編譯：原本散落在函式內的 inline re.search/findall，集中宣告省 compile 開銷
 #
-# ★[2026-08-01 P2-06 第四刀] 數量不可以貪婪吃掉下一個日期★
+# [2026-08-01 P2-06 第四刀] 數量不可以貪婪吃掉下一個日期
 #   `parse_auh_reg52_schedule` 的退路先把整列文字的空白【全部拿掉】才做 findall
 #   （為了讓「上 午」這種寫法也認得出來）。於是一列裡相鄰的兩組會黏在一起：
 #       "115/08/03 已掛號：8 115/08/10 已掛號：11"
@@ -73,7 +73,7 @@ _RE_ROC_DATE    = re.compile(r'(\d{2,3})/(\d{2})/(\d{2})')
 #   亞大(AUH)的週表一列就是一個診別、欄位是一週各天 —— 也就是說這條路徑上的
 #   掛號人數【一直都是錯的】，而且沒有任何跡象（解析成功、有數字、只是不對）。
 #   改成非貪婪 + 前瞻：下一段若是「日期」或非數字或字串結尾就停。
-#   ★這是本刀唯一的行為改變★（其餘都是原文搬家）。
+#   這是本刀唯一的行為改變（其餘都是原文搬家）。
 _RE_REG52_DATE_CNT_PAIRS = re.compile(
     r'(\d{2,3}/\d{2}/\d{2})\s*已掛號[：:]\s*(\d+?)(?=\d{2,3}/|\D|$)')
 
@@ -81,7 +81,7 @@ _RE_REG52_DATE_CNT_PAIRS = re.compile(
 def _bounded_count(digits: str, where: str):
     """把頁面上抓到的數字字串轉成掛號數。
 
-    → int；★不可信時回 `None`，呼叫端必須略過該格★
+    → int；不可信時回 `None`，呼叫端必須略過該格
     刻意不回 0：0 的意思是「這一診沒有人掛號」，而我們真正知道的是「這一格的
     數字不可信」—— 這兩件事對止掛提醒的意義正好相反。
 
@@ -89,7 +89,7 @@ def _bounded_count(digits: str, where: str):
     ValueError），先擋位數才不會在這裡爆掉。
     """
     if len(digits) > 4 or int(digits) > _MAX_PLAUSIBLE_APPT_COUNT:
-        # ★只記位數，不記值也不記頁面文字★（見 reg52_fetch 的威脅模型說明）
+        # 只記位數，不記值也不記頁面文字（見 reg52_fetch 的威脅模型說明）
         logging.warning("%s：略過不合理的掛號數（%d 位數）", where, len(digits))
         return None
     return int(digits)
@@ -98,7 +98,7 @@ def _bounded_count(digits: str, where: str):
 def _bounded_room(raw: str, where: str) -> str:
     """診間號的長度上限。過長的一律當成「沒有診間」。
 
-    ★不截斷★ 截斷會生出一個看起來合理、實際上是編造的診間號，而診間號會被
+    不截斷 截斷會生出一個看起來合理、實際上是編造的診間號，而診間號會被
     印在止掛通知裡 —— 寧可說「未提供」，不要說一個錯的。
     """
     raw = "".join(raw.split())              # 分院寫成「303 診」
@@ -198,7 +198,7 @@ def parse_main_hospital_schedule(soup):
                     else:
                         count = 0
 
-                # [review C2 2026-06-12] 與 parse_doctor_info_dayoff 同款防護：
+                # 與 parse_doctor_info_dayoff 同款防護：
                 # 單格日期解析失敗只跳過該格，不可讓整個醫師的班表解析中斷。
                 try:
                     date_key = safe_parse_roc_date(roc_date_str)
@@ -324,7 +324,7 @@ def _parse_fh_like_weekly_schedule(soup, ext_branch):
                         if count is None:
                             continue
 
-                # [review C2 2026-06-12] 單格日期解析失敗只跳過該格(同 dayoff 解析防護)
+                # 單格日期解析失敗只跳過該格(同 dayoff 解析防護)
                 try:
                     date_key = safe_parse_roc_date(roc_date_str)
                 except ValueError:
@@ -359,7 +359,7 @@ def parse_huisheng_schedule(soup):
 def parse_tcmc_schedule(soup):
     """老人醫院 appointment.cmuh.org.tw tcmc/reg52 週表。
 
-    ★版型未經實機驗證★(見 `reg52_fetch._fetch_tcmc_reg52_html` 的說明):
+    版型未經實機驗證(見 `reg52_fetch._fetch_tcmc_reg52_html` 的說明):
     同主機同一支 CGI 家族,東區/惠和/惠盛三個分院路徑都是這個版型。
     版型不合時這裡回空 dict —— 不會產生錯的人數。
     """
@@ -419,7 +419,7 @@ def parse_branch_schedule(soup):
                         if count is None:
                             continue
 
-                # [review C2 2026-06-12] 單格日期解析失敗只跳過該格(同 dayoff 解析防護)
+                # 單格日期解析失敗只跳過該格(同 dayoff 解析防護)
                 try:
                     date_key = safe_parse_roc_date(roc_date_str)
                 except ValueError:
@@ -480,9 +480,9 @@ def parse_auh_reg52_schedule(soup):
     return out
 
 
-# =============================================================================
+# ===
 # 止掛提醒寄信（Outlook COM，在獨立執行緒+逾時，避免卡到主迴圈）
-# =============================================================================
+# ===
 def parse_appt_item_for_alert(appt_item):
     """把快取的門診項目正規化成 (session_name, count, is_stopped, ext_branch, room)。
 
@@ -523,7 +523,7 @@ def parse_appt_item_for_alert(appt_item):
     m = _RE_COUNT_DIGIT.search(status_text)
     if not m:
         return None
-    # ★[2026-08-02 P2-03] 這一支是守衛掃出來的第四個入口★
+    # 這一支是守衛掃出來的第四個入口
     #   我原本只改了三個 `_RE_COUNT_APPT` 的地方，漏了這裡（用的是
     #   `_RE_COUNT_DIGIT`）—— 而它正是【止掛提醒】讀掛號數的那一支，
     #   也就是被塞荒謬值最有感的地方。呼叫端本來就處理 None，語意相容。

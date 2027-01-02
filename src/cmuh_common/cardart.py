@@ -75,7 +75,7 @@ def _remember(key, make) -> Any:
     return img
 
 
-# ── 共用的牌身 ─────────────────────────────────────────────────────────
+# ── 共用的牌身 ──
 def _vgrad(size: tuple, top: str, bottom: str):
     from PIL import Image
     w, h = size
@@ -147,7 +147,7 @@ def _finish(big, w, h, fine: int = 1):
     return big.resize((w + 2 * p, h + 2 * p), Image.Resampling.LANCZOS)
 
 
-# ── 花色(向量) ───────────────────────────────────────────────────────
+# ── 花色(向量) ──
 def suit_shape(d, suit: int, cx: float, cy: float, size: float, fill) -> None:
     """在 (cx, cy) 畫一個高約 size 的花色。0 ♣ 1 ♦ 2 ♥ 3 ♠。"""
     s = size / 2
@@ -308,7 +308,7 @@ def _poker_turned(rank: Optional[int], suit: Optional[int], w: int, h: int, glow
                      lambda: twice.rotate(angle, Image.Resampling.BICUBIC, expand=True).reduce(2))
 
 
-# ── 換色接龍的牌 ─────────────────────────────────────────────────────
+# ── 換色接龍的牌 ──
 def _color_card(color: int, face: str, w: int, h: int, glow: bool, quad: tuple):
     from PIL import Image, ImageDraw
 
@@ -332,7 +332,7 @@ def color_card(color: int, face: str, w: int, h: int, *, glow: bool = False,
     return _remember(("cc", color, face, w, h, glow, quad), lambda: _color_card(color, face, w, h, glow, quad))
 
 
-# ── 麻將牌身 ─────────────────────────────────────────────────────────
+# ── 麻將牌身 ──
 def _tile(w: int, h: int, back: bool, glow: bool, t: Optional[int] = None):
     from PIL import ImageDraw
     big, (x0, y0), r = _frame(w, h, glow, lift=.7)
@@ -368,7 +368,7 @@ def mahjong(t: int, w: int, h: int, *, glow: bool = False):
     return _remember(("mj", t, w, h, glow), lambda: _tile(w, h, False, glow, t))
 
 
-# ── 麻將牌面 ─────────────────────────────────────────────────────────
+# ── 麻將牌面 ──
 MJ_RED, MJ_GREEN, MJ_BLUE, MJ_INK = "#c0262d", "#13804a", "#1d4f9c", "#1d2433"
 NUM_CN = ("一", "二", "三", "四", "五", "六", "七", "八", "九")
 HONORS = ("東", "南", "西", "北", "中", "發", "白")
@@ -400,7 +400,7 @@ STICKS = {
 
 def _kai(size: int):
     """中文字型(標楷體 → 微軟正黑體 → 細明體)。都沒有就丟例外:Pillow 預設字型畫不出中文,
-    會讓不同的牌／棋子長得一樣;讓呼叫端退回 Tk 文字(外審第 1 輪)。"""
+    會讓不同的牌／棋子長得一樣;讓呼叫端退回 Tk 文字。"""
     from PIL import ImageFont
     for n in ("kaiu.ttf", "msjhbd.ttc", "mingliub.ttc"):
         p = os.path.join(_FONT_DIR, n)
@@ -516,7 +516,7 @@ def _mj_face(big, t: int, x0: float, y0: float, fw: float, fh: float) -> None:
             d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=_rgb(col))
 
 
-# ── 牌桌 ─────────────────────────────────────────────────────────────
+# ── 牌桌 ──
 def _speckle(w: int, h: int, spread: float, seed: int):
     """固定的細雜訊，128 上下 `spread` 倍。"""
     from PIL import Image
@@ -685,7 +685,7 @@ def px(win, base: float) -> int:
     return max(1, round(base * win.s))
 
 
-# ── 象棋:木紋桌面、棋盤、棋子(使用者 2026-12-09:象棋棋盤也要細緻) ────────────────
+# ── 象棋:木紋桌面、棋盤、棋子(使用者 2026-12-09:象棋棋盤也要細緻) ──
 def _bytes(rnd, many: int) -> bytes:
     """和 `rnd.randrange(0, 256)` 做 `many` 次一模一樣，快二十倍：它每次取一個 32 位元的亂數，最高位是 1 就重抽，再用下面 8 位。"""
     out: list[int] = []
@@ -740,7 +740,7 @@ def draw_wood_table(win, cw: int, ch: int) -> bool:
 def _xq_board(gap: float, margin: float, line_w: int):
     from PIL import Image, ImageChops, ImageDraw
     k = SS
-    river_font = _kai(round(gap * k * .55))              # 先拿字型:沒有就在畫大圖之前失敗(外審第 2 輪)
+    river_font = _kai(round(gap * k * .55))              # 先拿字型:沒有就在畫大圖之前失敗
     g, mg = gap * k, margin * k                          # 小數格距:交叉點跟 Tk 座標完全對齊
     W_, H_ = round((8 * gap + 2 * margin)) * k, round((9 * gap + 2 * margin)) * k
     img = Image.new("RGBA", (W_, H_), (74, 44, 18, 0))   # 只放線和字，畫大再縮小；木紋照實際大小畫，開棋盤快很多

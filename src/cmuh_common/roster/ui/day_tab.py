@@ -101,7 +101,7 @@ def _rooms_summary(slots: dict) -> str:
 
 
 def _overview_cell_rows(sessions: dict) -> list:
-    """[2026-07-23] 月曆總覽單日格的結構化列（純函式，供 UI 上色排版）。
+    """月曆總覽單日格的結構化列（純函式，供 UI 上色排版）。
 
     sessions={session:{slot:[代號]}} → [(session, kind, label, people)]；
     kind ∈ photo/tx/biopsy/room/rest（照/治/切固定順序在前，跟診房升冪，休最後）。
@@ -149,9 +149,9 @@ class DayScheduleTab(ttk.Frame):
         self._build_side(body)
         self._build_grid(body)
         self.refresh()
-        self._status.set(_IDLE_HINT)     # [2026-07-24] 閒置時顯示操作提示
+        self._status.set(_IDLE_HINT)     # 閒置時顯示操作提示
 
-    # ── 版面 ─────────────────────────────────────────────────────────────
+    # ── 版面 ──
     def _build_toolbar(self) -> None:
         bar = ttk.Frame(self, padding=(px(self, 8), px(self, 8), px(self, 8), px(self, 4)))
         bar.pack(fill="x")
@@ -243,7 +243,7 @@ class DayScheduleTab(ttk.Frame):
         與列表（鎖定/雙擊編輯用，按「切換列表檢視」叫出）。"""
         wrap = ttk.Frame(parent)
         wrap.pack(side="left", fill="both", expand=True)
-        # ── 列表檢視（預設隱藏）─────────────────────────────────────────
+        # ── 列表檢視（預設隱藏）──
         self._list_wrap = ttk.Frame(wrap)
         cols = ("date", "session", "lock", "photo", "tx", "biopsy", "rooms", "rest")
         heads = {"date": "日期", "session": "時段", "lock": "鎖",
@@ -263,7 +263,7 @@ class DayScheduleTab(ttk.Frame):
         self._tree.pack(side="left", fill="both", expand=True)
         vsb.pack(side="right", fill="y")
         self._tree.bind("<Double-1>", self._on_edit_row)
-        # ── 月曆總覽檢視（預設顯示；refresh 時重繪）───────────────────────
+        # ── 月曆總覽檢視（預設顯示；refresh 時重繪）──
         self._cal_wrap = ttk.Frame(wrap)
         self._board = MonthBoard(self._cal_wrap, lambda event, d, _hit: self._open_day_menu(event, d))
         self._board.pack(fill="both", expand=True, padx=px(self, 4))
@@ -310,7 +310,7 @@ class DayScheduleTab(ttk.Frame):
             ("c", "代號", 48), ("p", "照光", 40), ("w", "週三午", 50), ("t", "治療", 40), ("f", "跟診", 40),
             ("necessary", "必要", 40), ("total", "總量", 40), ("off", "減量", 40), ("gap", "差異", 45),
             ("doctor", "醫師數", 50), ("r", "放假", 40)))
-        # ★[RS-28 2026-08-25] 不可寫「至少跟過一次切片室」★:現在的要求是
+        # 不可寫「至少跟過一次切片室」:現在的要求是
         #   同梯次數一致(配額用完就留空),不是「有排到就好」。
         section(side, "Clerk 整梯兩週", "每梯（跨月合併計）切片次數應一致；紅底＝未排到或少於同梯其他人。")
         self._stats_clerk = table((
@@ -321,7 +321,7 @@ class DayScheduleTab(ttk.Frame):
         ttk.Button(side, text="為什麼排不滿…", command=self._on_explanation).pack(
             anchor="w", pady=(px(self, 10), 0))
 
-    # ── 資料 → 畫面 ──────────────────────────────────────────────────────
+    # ── 資料 → 畫面 ──
     def refresh(self) -> None:
         if self._page_var.get() == "doctors" and self._doctor_stats is not None:
             # Invalidate visible statistics even if the subsequent calendar read fails.
@@ -377,9 +377,9 @@ class DayScheduleTab(ttk.Frame):
             logging.debug("[roster.ui] 月曆總覽重繪失敗", exc_info=True)
 
     def _refresh_stats(self) -> None:
-        """[2026-07-23] 側欄週期次數統計（PGY+Clerk 皆刷；吃存檔 day_slots）。
+        """側欄週期次數統計（PGY+Clerk 皆刷；吃存檔 day_slots）。
 
-        ★紅底的判準與警告面板同一份★(RS-28):原本寫死「切片次數 == 0」,
+        紅底的判準與警告面板同一份(RS-28):原本寫死「切片次數 == 0」,
         那是 RS-24 之前的規則 —— 配額平均之下,「有排到但比同梯少」一樣是
         要修的事,而「這一梯之後還排得到」時又不該一直跳紅。判準統一由
         `service.validate_course_quota()` 給。
@@ -465,7 +465,7 @@ class DayScheduleTab(ttk.Frame):
         self.update_idletasks()
         self._board.point(days)
 
-    # ── 名單 ─────────────────────────────────────────────────────────────
+    # ── 名單 ──
     def _roster_members(self, scope: str) -> list:
         """側邊/請假用的成員清單 [{id,name}]（scope="pgy"/"clerk"）。"""
         ym = self.app.ym
@@ -491,7 +491,7 @@ class DayScheduleTab(ttk.Frame):
         from cmuh_common.roster.solve_day import arbitration_order, day_owner_batch
         ym = self.app.ym
         y, m = int(ym[:4]), int(ym[5:7])
-        # ★這一天歸哪一梯,用排班程式同一套仲裁★(PR #24 審查):梯次日期重疊時
+        # 這一天歸哪一梯,用排班程式同一套仲裁:梯次日期重疊時
         #   (設定打錯)重疊日歸設定順序較前的梯次 —— 只看 covers 的話,選後一梯
         #   也點得到那幾天,而請假記錄是「代號＋日期」,會落在前一梯的同代號上。
         order = arbitration_order(self.service.build_day_input(ym))
@@ -510,7 +510,7 @@ class DayScheduleTab(ttk.Frame):
                             "days": frozenset(days)})
         return out
 
-    # ── 互動 ─────────────────────────────────────────────────────────────
+    # ── 互動 ──
     def _on_month_change(self, ym) -> None:
         if ym != self.app.ym:
             self._cancel_day_solve("月份已切換")
@@ -560,7 +560,7 @@ class DayScheduleTab(ttk.Frame):
         if dlg.result is None:
             return
         action, codes = dlg.result
-        # ★排班要用【存檔後的合併結果】★(PR #22 審查):視窗開著的期間他機
+        # 排班要用【存檔後的合併結果】:視窗開著的期間他機
         #   鎖定的人在合併後仍是鎖定的,用視窗裡的舊勾選排班會把他重排掉。
         merged: dict = {}
         if not guard_write(lambda: merged.setdefault("codes", self.service.set_person_locks(
@@ -758,9 +758,9 @@ class DayScheduleTab(ttk.Frame):
         return report
 
     def _preview_and_accept(self, res) -> None:
-        # ★整個 res 都要帶進來(不是只帶 day_slots)★:套用時要用它問
+        # 整個 res 都要帶進來(不是只帶 day_slots):套用時要用它問
         #   一句「這份結果還配得上現在的資料嗎」—— 預覽視窗可以開很久,
-        #   期間他機的請假/梯次/停診/名單都可能已經同步進來(外審 P1-02)。
+        #   期間他機的請假/梯次/停診/名單都可能已經同步進來。
         day_slots, log, warnings = res.day_slots, res.log, res.warnings
         # 嚴格快照同時核對跨月來源、輸入指紋及鎖定格位；讀不到時不展示不完整統計。
         try:
@@ -769,7 +769,7 @@ class DayScheduleTab(ttk.Frame):
             report = self._format_report(
                 log, warnings, analysis["explanation"], analysis["diagnostics"])
             if "changes" in analysis:
-                # [2026-11-10] 固定模式:先列「跟目前班表比改了什麼」,再列未滿足條件
+                # 固定模式:先列「跟目前班表比改了什麼」,再列未滿足條件
                 #   (警告),由使用者決定是否採用。
                 changes = analysis["changes"]
                 body = "\n".join(f"  {c}" for c in changes) or "  （無變動）"
@@ -791,7 +791,7 @@ class DayScheduleTab(ttk.Frame):
                 return
             win.destroy()
             self.refresh()           # ← 這一步已經跑過 quick_validate_day
-            # ★不可以用求解當下的警告蓋掉剛跑出來的檢查★(外審 RS-17 R1-2):
+            # 不可以用求解當下的警告蓋掉剛跑出來的檢查:
             #   `refresh()` 填的是【落地後】的 quick_validate_day 結果(例如
             #   鎖定時段裡同一個人被排了兩件事);拿求解時的 warnings 整份覆蓋
             #   等於把它擦掉,而畫面看起來一切正常,接著就能定案/匯出。
@@ -823,7 +823,7 @@ class DayScheduleTab(ttk.Frame):
         """把某(日,時段)設成鎖定/解鎖。解鎖一律允許；只有「要新鎖定空時段」才擋
         （避免鎖住無內容的格後無法解）。列表選取與月曆格選單共用。
 
-        ★`want` 由呼叫端依【畫面上顯示的】狀態算好★(外審排班 RS-8 第 2 輪
+        `want` 由呼叫端依【畫面上顯示的】狀態算好(外審排班 RS-8 第 2 輪
         P2):在這裡再讀一次磁碟取反,等於把同一個缺陷往上搬一層 —— 他機剛
         鎖起來時,使用者按下標著「鎖定」的動作照樣把它解開。
         """
@@ -853,7 +853,7 @@ class DayScheduleTab(ttk.Frame):
                             "或按「切換列表檢視」在列表中選取時段後再按本鈕")
             return
         iso, session = sel[0].split("|", 1)
-        # ★意圖取自列表上顯示的那一格★(🔒 欄就是使用者看到的狀態)
+        # 意圖取自列表上顯示的那一格(🔒 欄就是使用者看到的狀態)
         shown = bool(str(self._tree.set(sel[0], "lock") or "").strip())
         self._set_lock_session(date.fromisoformat(iso), session, not shown)
 
@@ -867,7 +867,7 @@ class DayScheduleTab(ttk.Frame):
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("清除失敗", str(e))
             return
-        # ★不可以清空警告面板★(外審 RS-18 R1-2):`refresh()` 剛剛才用
+        # 不可以清空警告面板:`refresh()` 剛剛才用
         #   `quick_validate_day()` 填進【現況】的問題(例如 PGY/Clerk 身分
         #   衝突)—— 這裡無條件清掉,使用者會在衝突還在時看到一片空白。
         #   清除未鎖定本來就不會產生新的求解警告,讓 refresh 的結果留著即可。
@@ -972,7 +972,7 @@ class DayScheduleTab(ttk.Frame):
         val = _prompt_codes(self, "當月 PGY 人員（代號，頓號/逗號分隔）", "、".join(cur))
         if val is None:
             return
-        # ★`cur` 是對話框顯示給使用者看的那一份★ → 用它當基準算出「他加了誰、
+        # `cur` 是對話框顯示給使用者看的那一份 → 用它當基準算出「他加了誰、
         #   刪了誰」;整份送回去會把他機剛加的人靜默移除(那個人明天就不會
         #   出現在日排班的候選名單裡,而畫面上看不出來)。
         guard_write(lambda: self.service.set_pgy_month_roster(
@@ -1147,7 +1147,7 @@ class DayScheduleTab(ttk.Frame):
                 "這個設定只在當月 PGY 恰好 1 位時使用。\n"
                 f"本月 PGY：{len(set(roster))} 位（先在「當月PGY人員…」設定）")
             return
-        ym = self.app.ym          # 打開時的月份:之後切換月份也存回這個月(外審 R1)
+        ym = self.app.ym          # 打開時的月份:之後切換月份也存回這個月
         raw = self.service.storage.load_month(ym).get("pgy_solo_tasks")
         cur = parse_pgy_solo_tasks(raw)
         dlg = tk.Toplevel(self)
@@ -1263,8 +1263,8 @@ class DayScheduleTab(ttk.Frame):
 
     def _on_report(self) -> None:
         # 顯示「已落地/存檔」的日排班報告（非重新求解），與畫面一致。
-        # ★套用之後手改過格子的話,報告講的是舊的★ → 由服務層在文字最前面
-        #   標明它與現況的關係(外審 2026-08-22 P1-03)。
+        # 套用之後手改過格子的話,報告講的是舊的 → 由服務層在文字最前面
+        #   標明它與現況的關係。
         try:
             text = self.service.report_for_display("day", self.app.ym)
             now = self.service.day_current_course_stats(self.app.ym, today=date.today())
@@ -1299,7 +1299,7 @@ class DayScheduleTab(ttk.Frame):
                     self, self.service, self.app.ym, d, s, self.refresh))
         m.add_separator()
         for session in ("上午", "下午"):
-            # ★標籤與動作要出自【同一次】判讀★:標籤寫「鎖定」而按下去
+            # 標籤與動作要出自【同一次】判讀:標籤寫「鎖定」而按下去
             #   才重讀磁碟的話,兩者可能指向相反的事。
             locked = self.service.is_day_locked(self.app.ym, d, session)
             m.add_command(
@@ -1311,7 +1311,7 @@ class DayScheduleTab(ttk.Frame):
     def _render_calendar(self, day_slots: dict) -> None:
         """[2026-07-23 使用者] 內嵌月曆總覽（分頁預設檢視）。內容沒變時 `MonthBoard` 不會重畫。"""
         ym = self.app.ym
-        try:                              # [2026-07-24] 假日集合（年度指定表）
+        try:                              # 假日集合（年度指定表）
             holidays = self.service.storage.holidays_set()
         except Exception:
             logging.debug("[roster.ui] holidays_set 讀取失敗（假日標記略過）",
@@ -1324,7 +1324,7 @@ class DayScheduleTab(ttk.Frame):
         """[RS-01] 匯出整月班表（R/VS 月曆 + PGY/Clerk 日排班）。副檔名決定 Excel/Word；
         重依賴 lazy 安裝；沿用 duty.py 的背景執行緒 + after 回主緒模式。"""
         from cmuh_common.roster.export_common import default_filename
-        # ★正式文件寧可匯不出來,也不可以少一半還說成功★(外審 2026-08-22
+        # 正式文件寧可匯不出來,也不可以少一半還說成功(外審 2026-08-22
         #   P1-02):資料來源改成 fail-closed 之後,這裡要把它翻成人話,
         #   否則使用者按了匯出只會得到一個沒有訊息的 Tk traceback。
         try:
@@ -1379,7 +1379,7 @@ class DayScheduleTab(ttk.Frame):
             self._cancel_day_solve("月份已定案")
         on = bool(self._final_var.get())
         try:
-            # ★留底內容在定案的同一個臨界區裡取★(外審 RS-19 R1-2):交給背景
+            # 留底內容在定案的同一個臨界區裡取:交給背景
             #   工作自己事後重組的話,帳本餘額已經不是定案那一刻的了。
             sections = self.service.finalize(self.app.ym, on)
         except Exception as e:  # noqa: BLE001
@@ -1525,7 +1525,7 @@ class _ClinicClosureDialog(tk.Toplevel):
             messagebox.showerror("失敗", str(e), parent=self)
             return
         # [RS-03/RS-05] 回報:清掉多少既有指派、以及撞到鎖定未自動移除的時段。
-        # ★成功也一定要看得到★(2026-08-20 使用者回報「按了沒反應」):
+        # 成功也一定要看得到(2026-08-20 使用者回報「按了沒反應」):
         #   原本沒清到指派就一句話都不說、直接關窗 —— 與「整段被跳過」無法
         #   分辨。現在成功一律先講做了幾個時段。
         res = res or {}
@@ -1571,7 +1571,7 @@ class _DayEditDialog(tk.Toplevel):
         # 併入「已存但已從模板移除/被關閉」的房號 → 殘留指派才可編輯/清除
         stale = [k for k in slots if k not in _SPECIAL_SLOTS and k not in rooms]
         self._slots = [PHOTO, TREATMENT, BIOPSY, *sorted({*rooms, *stale}), REST]
-        # ★開窗時各格的內容＝這次編輯的基準★(外審排班第 2 輪 P1-02):
+        # 開窗時各格的內容＝這次編輯的基準(外審排班第 2 輪 P1-02):
         #   沒動過的輸入框原封送回去,等於把他機這段期間的修改退回舊值。
         self._baseline = {slot: list(slots.get(slot) or []) for slot in self._slots}
         self._cands, self._leaves = self._load_candidates()
@@ -1615,7 +1615,7 @@ class _DayEditDialog(tk.Toplevel):
         codes = list(inp.pgy_roster or []) + list(inp.external_roster or [])
         codes += [p for p in inp.family_roster
                   if (self.d, self.session) in inp.family_follow.get(p, set())]
-        # ★候選人要套 RF-08 的勝者判準★(全審 2026-08-24 P2-03):同一天被多梯
+        # 候選人要套 RF-08 的勝者判準(全審 2026-08-24 P2-03):同一天被多梯
         #   涵蓋時,自動排班只排【原始順序第一個】那一梯,敗者梯次的成員那天
         #   根本不上班 —— 把他們列進「＋選人」等於邀請使用者排一個自動排班
         #   絕不會排、而且結構驗證(切片室)會擋下來的人。判準與求解器共用

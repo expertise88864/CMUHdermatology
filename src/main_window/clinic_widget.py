@@ -4,7 +4,7 @@
 畫面本身在 `cmuh_common/floating_clinic.py`；這裡決定要給它什麼內容。資料來自
 `clinic_tab` 抓到的燈號，本檔不自己上網。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -51,11 +51,11 @@ class ClinicWidgetMixin:
         def _fill_diagnoses(self) -> None: ...
         def _prepare_diagnoses(self) -> None: ...
 
-    # ─── 浮動門診動態小視窗 ────────────────────────────────────────────
+    # ── 浮動門診動態小視窗 ──
     @staticmethod
     def _normalize_widget_mode(mode):
         """門診動態顯示方式正規化:只認 off / floating。
-        [2026-06-19] 邊緣常駐條(appbar)已移除(保留空間會與強制近全螢幕的醫囑系統衝突)
+        邊緣常駐條(appbar)已移除(保留空間會與強制近全螢幕的醫囑系統衝突)
         → 舊設定 "appbar" 一律遷移為 "floating"。"""
         m = str(mode).strip().lower() if mode is not None else "off"
         if m == "appbar":
@@ -159,7 +159,7 @@ class ClinicWidgetMixin:
         except Exception:
             return
         try:
-            # [2026-06-19] 直接顯示輪詢到的「正在看診中的時段」(含早診拖班,見
+            # 直接顯示輪詢到的「正在看診中的時段」(含早診拖班,見
             # _collect_widget_room_status / _overrun_effective_tc);已關診的診間會被隱藏。
             win.update_rooms(self._collect_widget_room_status())
             win.lift_to_top()
@@ -237,7 +237,7 @@ class ClinicWidgetMixin:
             if key not in seen:
                 seen.add(key)
                 rooms.append(rs)
-            # ★[2026-09-02 使用者] 拖班診間【目前這一節】緊接在它自己後面★
+            # [2026-09-02 使用者] 拖班診間【目前這一節】緊接在它自己後面
             #   (例:101 下午拖班 → 「101 下午」之後接一張「101 晚上」)。
             #   它不佔五格中的任何一格,所以 102/105 都不會被擠掉。
             ex = extras.get(code)
@@ -256,14 +256,14 @@ class ClinicWidgetMixin:
         [關鍵] 判定用『可達』(會排除 backoff stale fallback)而非『畫面上還顯示著』:斷線時其他診間
         雖仍顯示舊快取,但它們本輪是 backoff stale → 不算可達(Codex 第 3 輪指出的盲點)。"""
         exclude = str(exclude_room)
-        # [FC-03 audit 2026-07-12] 讀端快照:bg worker 會寫此 dict,主緒直接迭代可能 dict-changed-size。
+        # 讀端快照:bg worker 會寫此 dict,主緒直接迭代可能 dict-changed-size。
         for code, reachable in list(self._reg64_room_reachable.items()):
             if code != exclude and reachable:
                 return True
         return False
 
     def _capture_floating_status(self, index, result, tracker):
-        # [2026-06-19] 無論浮動視窗開沒開都快取(成本極小:只是組一個 dataclass),
+        # 無論浮動視窗開沒開都快取(成本極小:只是組一個 dataclass),
         # 這樣使用者一打開視窗就有最新資料,不會卡在前一輪 60-90 秒的 "?"。以診間號為 key。
         try:
             room = (self.clinic_room_vars[index].get().strip()
@@ -281,8 +281,8 @@ class ClinicWidgetMixin:
                                *, reset_error_streak: bool = False):
         """把一次 reg64 結果組成浮動視窗要的 `RoomStatus`。組不出來回 None。
 
-        ★[2026-09-02] 抽出來的理由★:拖班時要多輪一次「該診間目前這一節」,
-        那一筆★沒有表格列、也沒有 tracker★(見 `_poll_overrun_current_sessions`),
+        抽出來的理由:拖班時要多輪一次「該診間目前這一節」,
+        那一筆沒有表格列、也沒有 tracker(見 `_poll_overrun_current_sessions`),
         所以不能沿用「用 slot index 反查診間號」的舊入口。組裝邏輯只有一份。
         """
         try:
@@ -303,11 +303,11 @@ class ClinicWidgetMixin:
             light = str(result.get("light", "") or "")
             # 這一輪有成功/有快取(非 error)→ 連續錯誤計數歸零:有診的診間遇到暫時性瞬斷後
             # 恢復,就不會被先前累積的錯誤次數誤判成「沒診」而隱藏。
-            # ★[外審第 1 輪 P2-2] 只有【主路徑】可以歸零★
+            # 只有【主路徑】可以歸零
             #   那個計數是【以診間為單位】的,而拖班時同一個診間有兩筆查詢
             #   (被釘住的那一節 + 此刻這一節)。額外那一筆若也歸零,就會變成:
             #   主路徑那一節每輪錯一次 → 計數加到 1 → 額外那一筆成功 → 歸零 →
-            #   ★永遠到不了隱藏門檻★,一張過期/無效的卡就這樣一直留在畫面上。
+            #   永遠到不了隱藏門檻,一張過期/無效的卡就這樣一直留在畫面上。
             #   額外那一筆的連線健康不代表被釘住那一節的健康。
             if not error and reset_error_streak:
                 self._floating_error_streak[room] = 0
@@ -322,7 +322,7 @@ class ClinicWidgetMixin:
                 stopped=stopped,
                 error=error,
                 fetched=True,  # 已從 reg64 查到資料 → 浮動視窗才會依「有無醫師」決定隱藏
-                # ★[2026-08-09 #22] 這一筆是不是上次的快取★
+                # 這一筆是不是上次的快取
                 #   主表格早就用同一個旗標顯示「已載入上次快取，等待更新」
                 #   (line 11752),浮窗卻把快取畫得跟即時的一模一樣。
                 stale=bool(result.get("from_cache")),

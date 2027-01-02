@@ -239,7 +239,7 @@ class Led(Game):
         return True
 
 
-# ── 卡片 ──────────────────────────────────────────────────────────────
+# ── 卡片 ──
 
 def put_look(board: Board, look: Any, x: float, y: float, size: int, tag: str, bg: str = PAPER) -> None:
     board.cv.create_image(x, y, image=board.ctl.images.look(look, size, False, bg), anchor="s", tags=tag)
@@ -293,7 +293,7 @@ class Lesson:
         return abs(x - cx) <= self.WIDE * self.board.sc / 2 and floor - self.HIGH * self.board.sc <= y <= floor
 
 
-# ── 教牠一招 ──────────────────────────────────────────────────────────
+# ── 教牠一招 ──
 
 class Teach(Led):
     """照卡片帶著餅乾屑動，做對了把餅乾屑拿到嘴邊給牠，幾次就學會。做卡片以外的也算。"""
@@ -436,7 +436,7 @@ class Teach(Led):
         return False
 
 
-# ── 小表演 ────────────────────────────────────────────────────────────
+# ── 小表演 ──
 
 class Placard:
     """觀眾舉著的一張卡片。"""

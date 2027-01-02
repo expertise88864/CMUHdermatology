@@ -12,7 +12,6 @@
 """
 from __future__ import annotations
 
-from datetime import date
 
 from cmuh_common.roster.model import STUDENT_SESSIONS, is_weekend, month_dates
 
@@ -22,11 +21,11 @@ WED = 2   # 週三（weekday 0=一）
 def _template_rooms(entries: list) -> list:
     """模板某(weekday,session)的 entries → 跟診房號清單（排除自費、升冪去重）。
 
-    ★房號在這個邊界一律轉成字串★(2026-08-20 使用者回報停診沒反應):
+    房號在這個邊界一律轉成字串(2026-08-20 使用者回報停診沒反應):
     UI 建的模板房號是字串,但多機人工改 JSON 是設計內流程,編輯器/人手很容易
     把 "101" 存成數字 101。下游【全部】用字串比對 —— 停診的
     `if room not in day.get(session)`、月檔 day_slots 的鍵(JSON 寫回後必為
-    字串)、驗證的停診集合 —— 型別不一致時每一處都是★靜默跳過★:
+    字串)、驗證的停診集合 —— 型別不一致時每一處都是靜默跳過:
     停診按了沒反應、沒有紀錄、也沒有錯誤,而排班本身看起來一切正常。
     """
     rooms = {str(e.get("room")) for e in (entries or [])
@@ -62,11 +61,6 @@ def month_grid(ym: str, template: dict, holidays: set,
             day[session] = sorted(rooms)
         grid[d] = day
     return grid
-
-
-def is_session_open(grid: dict, d: date, session: str) -> bool:
-    """該日該時段是否有跟診診間開診。"""
-    return bool((grid.get(d) or {}).get(session))
 
 
 def grid_doctors(grid: dict, template: dict) -> dict:

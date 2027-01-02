@@ -38,7 +38,7 @@ def _isolate_resilience_state():
     fr.reset_all()
 from cmuh_common.reg52_fetch import (  # noqa: E402
     TRUST_PLAINTEXT, TRUST_UNKNOWN, TRUST_UNVERIFIED_TLS, TRUST_VERIFIED,
-    UNVERIFIED_TLS_NOTE, UNVERIFIED_TRANSPORT_NOTE, is_plaintext_source,
+    UNVERIFIED_TLS_NOTE, UNVERIFIED_TRANSPORT_NOTE,
     transport_note, transport_trust,
 )
 
@@ -97,12 +97,10 @@ class TestTheTwoNotesSayDifferentThings:
         assert "無法確認對方" in UNVERIFIED_TLS_NOTE
         assert "加密" in UNVERIFIED_TLS_NOTE
 
-    def test_the_legacy_helper_still_answers_the_narrow_question(self, monkeypatch):
-        """`is_plaintext_source()` 的語意不變(只問「有沒有 TLS」)——
-        它現在委派新判準,但★不可以★因此把惠和也算成明文。"""
+    def test_plain_http_and_an_unchecked_certificate_are_not_the_same(self, monkeypatch):
         monkeypatch.setattr(rf, "EAST_DISTRICT_REG52_URL", "http://example.test/reg52.cgi")
-        assert is_plaintext_source("east") is True
-        assert is_plaintext_source("huihe") is False
+        assert rf.transport_trust("east") == rf.TRUST_PLAINTEXT
+        assert rf.transport_trust("huihe") != rf.TRUST_PLAINTEXT
 
 
 class TestTheVerdictMatchesWhatTheFetchActuallyDoes:

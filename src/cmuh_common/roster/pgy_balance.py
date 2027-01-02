@@ -88,7 +88,7 @@ def _reduce_manual_pgy_follow(inp, slots, people, log):
                 key=lambda item: (
                     not (p in inp.apply_pref and item[3] == "101"
                          and item[0].weekday() in (1, 4)),
-                    # [2026-11-26] 指定多跟的醫師最後才減
+                    # 指定多跟的醫師最後才減
                     item[4] not in preferred,
                     weekly[item[0].isocalendar()[:2], p],
                     -dropped_weeks[item[0].isocalendar()[:2], p],

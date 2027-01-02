@@ -18,7 +18,7 @@ import threading
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from cmuh_common import his_contract as hc  # noqa: E402
-from cmuh_common.alert_dedupe import AlertDeduper, DailyOnce  # noqa: E402
+from cmuh_common.alert_dedupe import AlertDeduper  # noqa: E402
 from cmuh_common import his_audit  # noqa: E402
 
 
@@ -175,14 +175,6 @@ def test_persist_probe_failure_is_treated_as_not_sent():
 
     d = AlertDeduper("t", persist_probe=_boom)
     assert d.send_once("k", lambda: True) is True
-
-
-def test_daily_once_is_per_key_per_day():
-    t = DailyOnce("t")
-    assert t.should_run("a", "2026-07-28") is True
-    assert t.should_run("a", "2026-07-28") is False
-    assert t.should_run("b", "2026-07-28") is True
-    assert t.should_run("a", "2026-07-29") is True
 
 
 # ─── main.py 的接線 ────────────────────────────────────────────────────────

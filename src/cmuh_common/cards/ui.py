@@ -62,8 +62,8 @@ class CardTableWindow(Resumable):
         self.win.minsize(1, 1)                   # 下面依螢幕縮放再設一次
         self.kd = game_table.screen_scale(self.win)
         self.s, self.ox, self.oy = self.kd, 0.0, 0.0
-        # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉(外審第 1 輪)。
-        # 說明太長會折行,不會把「過」擠出視窗(外審第 2 輪)
+        # 按鈕列先排在最下面,畫布再填滿剩下的空間:視窗縮小時按鈕不會被擠掉。
+        # 說明太長會折行,不會把「過」擠出視窗
         self.win.minsize(int(560 * self.kd), int(420 * self.kd))
         self.msg, self.foot = game_table.foot_bar(self.win, self.kd, game_table.foot_shade(FELT[0], True), one_line=True)
         self.cv = tk.Canvas(self.win, width=int(W * self.kd), height=int(H * self.kd), highlightthickness=0,
@@ -305,7 +305,7 @@ class CardTableWindow(Resumable):
                 self.fx.show(result, title=titles[self.game_id].get(result, ""), detail=detail,
                              badges=([f"連勝 ×{streak}"] if result == "win" and streak >= 2 else []) + feats)
             return
-        if g.turn != 0:                                         # 電腦的回合:不要叫你出牌(外審第 1 輪)
+        if g.turn != 0:                                         # 電腦的回合:不要叫你出牌
             self.prompt = ""
             self._say(f"{SEAT_NAMES[g.turn]}出牌中…{'點一下桌面可以快一點。' if self.coach.on else ''}")
             return

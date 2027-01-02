@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """寄信配額（跨行程 + 行程內雙層）。
 
-★[2026-07-30 第二輪外審 P2-02] 為什麼要有這個模組★
+ 為什麼要有這個模組
 在此之前 rate limit 是 `smtp_mail` 模組裡的一個 `deque` + `threading.Lock`。
 那把鎖只鎖得住【同一個 process 裡的 thread】，但這個 repo 同時跑五支獨立程式：
 
@@ -16,7 +16,7 @@
 不要把 Gmail 帳號寄爆／被 Google 停用」，而 bug 迴圈最可能同時發生在多支程式
 （例如共用的 HIS 契約偵測改版、共用的網路斷線），正是最需要它的時候它最沒用。
 
-★設計取捨★
+設計取捨
 
 1. **跨行程用 SQLite，不是 lock-protected JSON。**
    需要的是「清舊紀錄 → 數目前幾封 → 寫入一筆」三步不可被別的 process 插隊。
@@ -51,13 +51,13 @@
    而「釋放失敗就當成沒佔用」會讓失敗重試變成無上限寄信。
 
 6. **降級期間寄出的信，store 一恢復就補寫進去（`_flush_backfill`）。**
-   ★[外審第 1 輪 finding]★ 只做 (2) 的降級而不補寫，等於留了一個洞：store 壞掉
+   只做 (2) 的降級而不補寫，等於留了一個洞：store 壞掉
    那段時間本行程照樣寄了（最多）30 封而 DB 一筆都沒有，修好之後其他 process 看到
    一個【偏少】的數字，於是又各自寄滿 30 封 —— 那一小時的實際總量回到修好之前的
    量級，而 `snapshot()` 還會把那個不完整的數字當成全機器總量報出去。
    補寫用原本的 ts；補寫可能讓封數直接超過上限，那是【正確的】結果。
 
-★已知限制（刻意，不是漏做）★
+已知限制（刻意，不是漏做）
   * 補寫是在本行程【下一次 reserve】時觸發。若某支程式在降級期間寄了幾封之後就
     整個視窗都不再寄信，那幾封就不會被補寫 —— 但這個機制要防的是「bug 迴圈狂寄」，
     而會迴圈的程式必然一直在 reserve。
@@ -78,7 +78,7 @@ from dataclasses import dataclass, field
 
 from cmuh_common.paths import get_settings_dir
 
-# ─── 配額:★單一權威★ ──────────────────────────────────────────────────────
+# ── 配額:單一權威 ──
 WINDOW_SEC = 3600       # 統計區間 1 小時
 TOTAL_MAX = 30          # 同一個 SMTP 帳號 1 小時內最多 30 封（所有 process 合計）
 SYSTEM_MAX = 18         # 其中系統／除錯類最多 18 封 → 臨床類永遠保留 12 個名額
@@ -122,7 +122,7 @@ class Reservation:
     cross_process: bool = field(default=False, compare=False)
 
 
-# ─── 配額判斷:純函式,兩層共用 ────────────────────────────────────────────
+# ── 配額判斷:純函式,兩層共用 ──
 def _minutes(sec: float) -> int:
     return max(1, int(sec // 60))
 
@@ -149,9 +149,9 @@ def quota_refusal(counts: dict, category: str, *,
     return None
 
 
-# ─── 跨行程層:SQLite ──────────────────────────────────────────────────────
+# ── 跨行程層:SQLite ──
 def db_path() -> str:
-    """★一定要延遲取得★ 模組載入時就算路徑，測試的 settings 目錄隔離會失效。"""
+    """一定要延遲取得 模組載入時就算路徑，測試的 settings 目錄隔離會失效。"""
     return os.path.join(get_settings_dir(), DB_NAME)
 
 
@@ -178,7 +178,7 @@ def _connect(path: str) -> sqlite3.Connection:
 def _flush_backfill(con: sqlite3.Connection, pending: list) -> dict:
     """把降級期間【已經寄出但沒寫進 DB】的名額補寫進去，回傳 {token: row_id}。
 
-    ★[2026-07-30 外審 P2-02 第 1 輪]★ 沒有這一步的話：跨行程 store 壞掉的那段時間，
+    沒有這一步的話：跨行程 store 壞掉的那段時間，
     本行程照樣寄了(最多)30 封而 DB 裡一筆都沒有；store 修好之後其他 process 看到的
     是一個【偏少】的數字，於是又各自寄滿 30 封 —— 那一小時的實際總量回到修好之前的
     量級，而 `snapshot()` 還會把那個不完整的數字當成全機器總量報出去。
@@ -244,7 +244,7 @@ def _reserve_row(con: sqlite3.Connection, *, account: str, category: str,
     return row_id
 
 
-# ─── 行程內層 + 降級狀態 ──────────────────────────────────────────────────
+# ── 行程內層 + 降級狀態 ──
 _lock = threading.Lock()            # 只保護 _recent 的短臨界區
 _reserve_lock = threading.Lock()    # 序列化整個 reserve()，見該函式 docstring
 _recent: "deque" = deque(maxlen=TOTAL_MAX * 4)
@@ -299,7 +299,7 @@ def _refusal_detail(why: str, account: str, now: float, *,
                     cross_process: bool) -> str:
     """在拒絕理由後面補上「這個數字算的是誰」，並把現況記進 log。
 
-    ★措辭鐵律★ 降級時那個封數只算得出【本行程】的量；訊息與 log 都不可講成
+    措辭鐵律 降級時那個封數只算得出【本行程】的量；訊息與 log 都不可講成
     全機器的總量，否則之後有人拿這行 log 去推論「帳號今天只寄了 5 封」就錯了。
     """
     if not cross_process:
@@ -320,7 +320,7 @@ def reserve(*, account: str, category: str = CATEGORY_CLINICAL,
     先過行程內那層（純記憶體、不會失敗），再過跨行程那層。跨行程拒絕時要把
     行程內那筆收回來，否則本行程的額度會被一筆從未寄出的信白白吃掉。
 
-    ★整段以 `_reserve_lock` 序列化★（`_lock` 只保護 deque 的短臨界區）。
+    整段以 `_reserve_lock` 序列化（`_lock` 只保護 deque 的短臨界區）。
     理由是補寫（`_flush_backfill`）要靠「deque 裡沒有 row_id」認出欠帳，而一筆
     【正在跑跨行程那段、還沒換成帶 row_id 的版本】的名額長得一模一樣 —— 兩個寄信
     thread 同時進來就會把對方那筆重複補寫一次，那一小時的封數於是被多算。
@@ -427,12 +427,12 @@ def _discard_locked(reservation: Reservation) -> "int | None":
 
 
 def release(reservation: "Reservation | None") -> None:
-    """寄失敗時把名額還回去。★絕不拋例外★
+    """寄失敗時把名額還回去。絕不拋例外
 
     跨行程那筆刪不掉就算了：它最多佔用一小時後自然過期（少寄），而把刪不掉
     當成「已經還回去」會讓失敗重試迴圈變成無上限寄信（多寄）。
 
-    ★[2026-07-30 外審 P2-02 第 2 輪]★ 整段也要拿 `_reserve_lock`。
+    整段也要拿 `_reserve_lock`。
     `_flush_backfill()` 是「先在 `_lock` 內算出 pending → 放掉 `_lock` → 才 INSERT」；
     若這中間有一封降級期間的信寄失敗而 release 進得來，它會把那筆 row-less 紀錄從
     deque 移走然後（因為還沒有 row_id）什麼都不刪就返回，而補寫照樣把它 INSERT 進去
@@ -483,7 +483,7 @@ def _release_locked(reservation: Reservation) -> None:
 
 def snapshot(*, account: "str | None" = None,
              now: "float | None" = None) -> dict:
-    """給健康檢查／log 看的現況。★絕不拋例外★
+    """給健康檢查／log 看的現況。絕不拋例外
 
     cross_process=False 代表「這個數字只算本行程」—— 呼叫端顯示時務必照實講，
     不可把它當成全機器的總量（措辭鐵律：只講程式確知的事）。

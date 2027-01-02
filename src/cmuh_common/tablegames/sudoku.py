@@ -277,7 +277,7 @@ def daily(day: str, level: str = "") -> tuple:
     return list(puzzle), list(solution)
 
 
-# ── 推理 ──────────────────────────────────────────────────────────────
+# ── 推理 ──
 
 def _single(options: dict, shape: Board) -> Optional[tuple]:
     """不用刪候選數就看得出來的一格:(格子, 數字, 哪一排, 哪一種想法)。"""

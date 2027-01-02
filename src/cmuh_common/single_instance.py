@@ -36,13 +36,13 @@ def _configure_create_mutex(kernel32) -> None:
 
 
 #: `acquire_single_instance` 的三態(外審排班 P2-03)。
-#: ★「拿到了」與「不知道有沒有人拿著」不是同一件事★:mutex API 壞掉時
+#: 「拿到了」與「不知道有沒有人拿著」不是同一件事:mutex API 壞掉時
 #: 舊介面一律回 True(= 拿到了),呼叫端因此把「查不出來」當成「安全」。
 #: 排班程式尤其在意:它是整批 whole-file writer + 一個 git working tree,
 #: 兩個 instance 同時跑比一般 UI app 危險。
-#: ★一定要用模組 logger,不可以用 module-level `logging.warning(...)`★
-#: (外審 R3-P2-04 R1 P1-2):後者在 root 還沒有 handler 時會★隱式呼叫
-#: `basicConfig()`★裝一個 stderr handler —— 而各程式的 `setup_logging()`
+#: 一定要用模組 logger,不可以用 module-level `logging.warning(...)`
+#: (外審 R3-P2-04 R1 P1-2):後者在 root 還沒有 handler 時會隱式呼叫
+#: `basicConfig()`裝一個 stderr handler —— 而各程式的 `setup_logging()`
 #: 又是靠 `basicConfig` 裝檔案 handler 的,「已經有 handler 就整個不做事」。
 #: 結果:單例判定發生在 logging 設定之前 → 檔案 handler 永遠裝不上 →
 #: log 檔一行都不會寫 → watchdog 把健康的行程判成 log stale 反覆重啟。
@@ -58,7 +58,7 @@ def acquire_single_instance(mutex_name: str, retry_sec: float = 1.5) -> str:
     """取得單例 mutex,回三態之一(見上面的常數)。
 
     `ensure_single_instance` 是它的相容包裝:UNKNOWN 仍回 True(維持既有
-    fail-open 行為,不改動既有呼叫端);★在意「不知道」的呼叫端改用這個函式★。
+    fail-open 行為,不改動既有呼叫端);在意「不知道」的呼叫端改用這個函式。
     """
     state = {"value": INSTANCE_UNKNOWN}
     ok = ensure_single_instance(mutex_name, retry_sec, _state_out=state)
@@ -69,14 +69,14 @@ def acquire_single_instance(mutex_name: str, retry_sec: float = 1.5) -> str:
 
 def startup_instance_state(mutex_name: str, app_id: str = "",
                            retry_sec: float = 1.5) -> str:
-    """開機單例判定:三態,而且 UNKNOWN 時★再走一條不依賴 mutex API 的路★。
+    """開機單例判定:三態,而且 UNKNOWN 時再走一條不依賴 mutex API 的路。
 
     (外審 R3-P2-04 R1 P1-1)`CreateMutexW` 壞掉時,原本只能回「不知道」而各程式
-    一律照常執行。但打卡/會診都會★自報 PID★(`pidfile.write_pid_file`),而那份
+    一律照常執行。但打卡/會診都會自報 PID(`pidfile.write_pid_file`),而那份
     紀錄的驗證(行程還在、是 python 系、建立時間相符 → 沒有 PID 重用)
-    ★完全不經過 mutex API★ —— 查得到活著的第二份,就是確定「已在執行中」。
+    完全不經過 mutex API —— 查得到活著的第二份,就是確定「已在執行中」。
 
-    ★這不是「完全擋得住」★:pidfile 可能是舊格式、psutil 不可用、或對方還沒寫
+    這不是「完全擋得住」:pidfile 可能是舊格式、psutil 不可用、或對方還沒寫
     到那一步 —— 那時仍然回 UNKNOWN,由呼叫端依自己的處置決定。誠實標註,
     因為打卡那條路的重複代價很高(repo 內有「清理重複打卡程式.ps1」這種
     現場工具就是證據),不可以宣稱一個做不到的保證。
@@ -146,7 +146,7 @@ def ensure_single_instance(mutex_name: str, retry_sec: float = 1.5,
                     return False
 
                 if not handle:
-                    # ★這裡【不知道】有沒有別人拿著★:回 True 是舊介面的
+                    # 這裡【不知道】有沒有別人拿著:回 True 是舊介面的
                     #   fail-open 相容行為,狀態要如實標成 UNKNOWN。
                     _log.warning("CreateMutexW failed for %s (err=%s)",
                                  mutex_name, last_err)

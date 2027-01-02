@@ -37,16 +37,16 @@ from cmuh_common.smtp_mail import load_credentials
 
 DEFAULT_IMAP_HOST = "imap.gmail.com"
 DEFAULT_IMAP_PORT = 993
-# [2026-07-25 審查] 後備掃描（中文關鍵字必走）單輪最多檢查幾封未讀信。
+# 後備掃描（中文關鍵字必走）單輪最多檢查幾封未讀信。
 # 每封需一次 FETCH round-trip，不設上限時未讀累積數百封就會撐爆單輪時限。
 _MAX_SCAN_IDS = 50
 
-# ─── Watchdog 支援：暴露當前活動的 IMAP 連線給外部 force-close ────────────
+# ── Watchdog 支援：暴露當前活動的 IMAP 連線給外部 force-close ──
 # 用途：如果 check_trigger 在 socket 上卡住 > N 秒，呼叫端可從另一個 thread
 # 呼叫 force_close_active() 強制砍 socket，讓卡住的 thread 立刻 unblock。
 _active_conn_lock = threading.Lock()
 #: conn → 用途標籤("trigger"/"commands"/"ack"/"sent")。
-#: ★[外審 2026-08-12 P2-05] 不再是單連線集合★:回查的 Sent 查詢可能與
+#: 不再是單連線集合:回查的 Sent 查詢可能與
 #: 掃描重疊 —— 全域斬殺會把健康的那一條一起砍掉。
 _active_conns: dict = {}
 
@@ -82,7 +82,7 @@ def force_close_active(clear: bool = False, tag: "Optional[str]" = None) -> bool
     """從另一個 thread 緊急砍掉活動中的 IMAP socket，讓 hang 的 recv 立即拋例外。
     回傳 True 表示有試著關（不保證 socket 確實已斷）；False 表示沒有目標連線。
 
-    ★[外審 2026-08-12 P2-05] `tag` 只砍那一種用途的連線★
+    `tag` 只砍那一種用途的連線
     以前是「單連線設計」的全域斬殺;現在回查的 Sent 查詢("sent")可能與
     指令掃描("commands")/觸發掃描("trigger")在不同執行緒上重疊 ——
     指令掃描逾時卻把健康的 Sent 查詢一起砍掉,收斂就白跑一輪。
@@ -154,7 +154,7 @@ def _message_age_seconds(conn, uid) -> Optional[float]:
     任何失敗(fetch 失敗/格式解析不出)一律回 None → 呼叫端 fail-open 視為新信照常觸發
     (寧可多觸發、不可漏掉會診請求)。Internaldate2tuple 回本地時間 struct，配 mktime。"""
     try:
-        # ★[2026-08-06 外審] 必須用 UID FETCH★
+        # 必須用 UID FETCH
         #   check_trigger 已改用 `conn.uid("search", ...)`,傳進來的是【UID】;
         #   但這裡先前仍用 `conn.fetch()` —— 那是【序號】API。Gmail 的 UID 通常
         #   遠大於 mailbox 內的信件數 → 幾乎必然查無此序號 → 回 None → 呼叫端
@@ -187,12 +187,12 @@ def _message_age_seconds(conn, uid) -> Optional[float]:
 def _subject_fingerprint(subject: str) -> str:
     """未命中信件的主旨 → 可比對但不可還原的指紋。純函式。
 
-    ★[2026-08-04 外審 P2-05，實機證實] 不可以把主旨原文寫進 log★
+    [2026-08-04 外審 P2-05，實機證實] 不可以把主旨原文寫進 log
     這行 debug 在診間 log 裡一天出現 3850 次。那個信箱收到的【任何】信件主旨
     都會被寫進 `consult_query.log` —— 而其他醫療或個人信件的主旨可能含病人姓名、
     床號。log 檔沒有跟 Email 一樣的保存政策。
 
-    ★診斷價值幾乎沒有損失★：這行的用途是「確認我的觸發信有沒有進收件匣」。
+    診斷價值幾乎沒有損失：這行的用途是「確認我的觸發信有沒有進收件匣」。
     真正回答那件事的是 `matched` 的數字；而使用者本來就打得開那個信箱，log 不
     需要複製一份他自己讀得到的信件內容。保留長度與雜湊是為了跨輪比對——
     「還是原來那幾封沒動」與「有新信進來了」看得出差別。
@@ -220,7 +220,7 @@ def _authserv_is_trusted(auth_results: str) -> bool:
     # authserv-id 後面可能跟 version（RFC 8601: `mx.google.com 1;`）
     head = head.split()[0] if head.split() else ""
     head = head.rstrip(".")
-    # ★只接受完全相同的 authserv-id★(外審 2026-08-08)
+    # 只接受完全相同的 authserv-id
     #   `endswith("." + t)` 會讓 `anything.mx.google.com` 也算可信 ——
     #   而這整個字串就是攻擊者自己寫進 header 的文字,不是我們驗證過的。
     return head in TRUSTED_AUTHSERV_IDS
@@ -229,7 +229,7 @@ def _authserv_is_trusted(auth_results: str) -> bool:
 def _parse_trigger_headers(header_raw: bytes) -> tuple:
     """(subject, from, authentication-results) —— 用標準 parser 解，支援折行 header。
 
-    ★[2026-08-06 外審 P2-04]★ 舊版逐行 `line.startswith(b"subject:")`。RFC 5322
+    舊版逐行 `line.startswith(b"subject:")`。RFC 5322
     允許 header 折行(長 display name、多段 RFC 2047 encoded-word 幾乎必折)，逐行
     比對只會拿到第一行 → 主旨關鍵字漏判、From 變空 → 白名單寄件人被誤拒。
     解析失敗一律回三個空字串(呼叫端的既有行為:不命中)。
@@ -249,7 +249,7 @@ def _parse_trigger_headers(header_raw: bytes) -> tuple:
                 # 該欄視為空(呼叫端的既有行為:主旨不命中/From 解不出)。
                 logging.debug("[IMAP] header %s 取值失敗", name, exc_info=True)
                 return ""
-        # ★[2026-08-07 外審] Authentication-Results 只能採信【我方收件伺服器】那一段★
+        # Authentication-Results 只能採信【我方收件伺服器】那一段
         #   這個 header 可以有很多個:上游轉寄站會加、而攻擊者也可以直接把一段
         #   假的塞進自己寄的信裡(那就變成信件內容的一部分)。只取 msg.get() 拿到
         #   的第一個 → 攻擊者只要把假的排在前面就通過了。
@@ -261,7 +261,7 @@ def _parse_trigger_headers(header_raw: bytes) -> tuple:
         except Exception:
             logging.debug("[IMAP] Authentication-Results 取值失敗", exc_info=True)
             all_ar = []
-        # ★[2026-08-08 外審] 只採信【最上方】那一段,而且不能有第二段冒用★
+        # 只採信【最上方】那一段,而且不能有第二段冒用
         #   上一版把「authserv-id 看起來可信」的【每一段】都留下來再串接。
         #   但 authserv-id 也只是文字:攻擊者可以在自己的信裡直接寫
         #   `Authentication-Results: mx.google.com; dmarc=pass header.from=…`,
@@ -345,7 +345,7 @@ _AUTH_PROPERTY_RE = re.compile(
 def _from_is_authenticated(auth_results: str, from_addr: str) -> bool:
     """Authentication-Results 是否證明這封信的 From 通過驗證。
 
-    ★[2026-08-06 外審 P1-05]★ `From:` 是寄件者自填的純文字,可以偽造;只比對它
+    `From:` 是寄件者自填的純文字,可以偽造;只比對它
     等於沒有授權驗證。Gmail 收信時會把 SPF/DKIM/DMARC 判定寫進這個 header。
 
     判準(保守):dmarc / dkim / spf 任一 =pass,【且】該機制標示的網域與實際 From 的
@@ -353,7 +353,7 @@ def _from_is_authenticated(auth_results: str, from_addr: str) -> bool:
     寄件者;dmarc/dkim 的網域也可能根本是別人的)。
     沒有這個 header(例如自己寄給自己、或郵件服務不加)→ False(無證據 ≠ 通過)。
 
-    ★[2026-08-06 外審] 網域比對不可以用 substring★
+    網域比對不可以用 substring
     上一版寫 `if domain in seg` —— `"gmail.com" in "attacker-gmail.com"` 是 True,
     於是攻擊者只要用自己完全控制、能通過 DKIM 的 `attacker-gmail.com`,再把 From
     偽造成 `doctor@gmail.com` 就會被判定為「已對齊」。改成解析出實際網域再比對。
@@ -373,7 +373,7 @@ def _from_is_authenticated(auth_results: str, from_addr: str) -> bool:
         # 完全相等,或 value 是 from 網域的子網域(mail.example.com vs example.com)
         return bool(v) and (v == domain or v.endswith("." + domain))
 
-    # ★[2026-08-07 外審] dmarc=pass 也必須核對 header.from★
+    # dmarc=pass 也必須核對 header.from
     #   上一版寫 `if "dmarc=pass" in text: return True` —— 無條件通過。理由當時
     #   寫成「DMARC 本身即要求對齊」,但那只保證【該封信自己的 From】與它自己的
     #   驗證網域對齊;這個 header 是文字,可能來自轉寄上游、也可能整段是攻擊者
@@ -422,7 +422,7 @@ def _from_is_authenticated(auth_results: str, from_addr: str) -> bool:
 def mailbox_identity() -> str:
     """帳號+信箱的指紋 —— journal/收據的鍵要用它當命名空間。
 
-    ★[外審 2026-08-12 P1-06/P2-07]★ UID 只在【同一個帳號、同一個 mailbox、
+    UID 只在【同一個帳號、同一個 mailbox、
     同一個 UIDVALIDITY 世代】裡才有意義:換 IMAP 帳號後,相同的
     UIDVALIDITY+UID 可能剛好撞號 —— 舊收據會把新指令/新觸發認成處理過的。
     取不到帳號 → 空字串(呼叫端一律 fail-closed:不執行、不落地)。
@@ -432,13 +432,13 @@ def mailbox_identity() -> str:
 
 
 def _identity_from_settings(s) -> str:
-    """★身分要跟連線用同一份設定算★(外審 AD-4 第 1 輪 P1-3)
+    """身分要跟連線用同一份設定算
 
     掃描之後另外重載憑證的話,兩次載入之間換了帳號,A 連線掃到的 UID 會
     被掛在 B 的身分下 —— 身分與 UID 世代必須描述【同一個】掃描情境。
     掃描函式用自己那份 `s` 呼叫這裡,並把結果放進回傳值。
 
-    ★[外審 2026-08-13 P2-01] 指紋要含 host/port/mailbox 整組★
+    指紋要含 host/port/mailbox 整組
     設定允許覆寫 IMAP 主機:同一個帳號名掛在兩台伺服器上,UIDVALIDITY+UID
     可能撞號 —— 只 hash 帳號的話兩邊身分相同,收據/journal 又會互認。
     mailbox 目前固定 INBOX,一併寫進雜湊基底(日後開放再變成參數)。
@@ -458,7 +458,7 @@ def _identity_from_settings(s) -> str:
 def legacy_mailbox_identity() -> str:
     """v2026.08.13.4~.7 的舊格式身分(只 hash 帳號)。
 
-    ★只給遠端指令收據的曖昧比對用★(批次AE-2):身分公式改版後,
+    只給遠端指令收據的曖昧比對用(批次AE-2):身分公式改版後,
     部署前一刻剛執行過的指令,收據掛在舊命名空間下 —— 新鍵查不到就再跑
     一次是 AD-4 P1-1 的原病灶。舊身分從目前設定推算得出來,拿去【比對】
     (不認領、不改綁,fail-closed + 既有 24h TTL 出口,與 AD-4 第 2 輪
@@ -487,7 +487,7 @@ def mark_uids_seen(uids, expect_uidvalidity: str = "",
                    expect_identity: str = "") -> bool:
     """把這幾封信標成已讀(獨立連線)。回傳是否成功。
 
-    ★[2026-08-08 外審]★ 與 `check_trigger` 分開,是為了讓呼叫端可以
+    與 `check_trigger` 分開,是為了讓呼叫端可以
     「先把工作持久化、再標已讀」。順序反過來的話,兩者之間中止就等於
     那封觸發信永遠消失。
     """
@@ -498,14 +498,14 @@ def mark_uids_seen(uids, expect_uidvalidity: str = "",
     if not s["password"]:
         logging.warning("[IMAP] 未設定密碼,無法標已讀")
         return False
-    # ★帳號也要對得上★(外審 AD-4 第 1 輪 P1-3):這裡又重載了一次設定 ——
+    # 帳號也要對得上:這裡又重載了一次設定 ——
     #   掃描之後憑證被換掉的話,同一個 uid(甚至同一個 UIDVALIDITY)在
     #   【另一個帳號】可能指向不相干的信。不符就不連線、不 STORE。
     if expect_identity and _identity_from_settings(s) != expect_identity:
         logging.error("[IMAP] ★帳號已改變 → 不標已讀★(掃描時=%s)",
                       expect_identity)
         return False
-    # ★[2026-08-08 外審第 2 回] 這條連線也要納入既有的 active/watchdog 機制★
+    # [2026-08-08 外審第 2 回] 這條連線也要納入既有的 active/watchdog 機制
     #   上一版直接在 scheduler thread 開一條新連線,而且用了本檔註解
     #   明確禁止的 blocking `logout()` —— socket 半死時它會等在那裡,
     #   而 `force_close_active()` 找不到這條連線,救不了它。
@@ -518,7 +518,7 @@ def mark_uids_seen(uids, expect_uidvalidity: str = "",
         _set_active(conn, "ack")
         conn.login(s["username"], s["password"])
         conn.select("INBOX")
-        # ★世代要對得上★(外審 2026-08-12 P1-06):這是一條【新的】連線,
+        # 世代要對得上:這是一條【新的】連線,
         #   掃描到現在之間信箱可能被重建過 —— UIDVALIDITY 變了,同一個 uid
         #   已經指向【另一封信】,STORE 會把不相干的信標成已讀。
         #   不符就不標(信留在未讀,下一輪重掃;去重靠 journal 的世代化鍵)。
@@ -529,7 +529,7 @@ def mark_uids_seen(uids, expect_uidvalidity: str = "",
                               "同一個 uid 可能已指向別封信", expect_uidvalidity,
                               cur_uv)
                 return False
-        # ★[外審 SI 第 1 輪 P1-2] 要看 `typ`★ IMAP 可以【正常返回】
+        # [外審 SI 第 1 輪 P1-2] 要看 `typ` IMAP 可以【正常返回】
         #   NO/BAD(配額、權限、mailbox 唯讀…)而不拋例外。本函式的契約是
         #   「回傳是否成功」,而呼叫端拿它做 fail-closed 判斷:無條件回 True
         #   等於「標不掉卻說標好了」→ 指令每一輪重跑一次(無限重啟迴圈)。
@@ -550,7 +550,7 @@ def mark_uids_seen(uids, expect_uidvalidity: str = "",
 
 
 # 寄件備份可能叫什麼名字（Gmail 中英文介面、以及一般 IMAP 伺服器）。
-# ★選不到就回 None，不可以回 False★ ——「找不到信箱」不等於「信沒寄出去」。
+# 選不到就回 None，不可以回 False ——「找不到信箱」不等於「信沒寄出去」。
 _SENT_MAILBOXES = (
     '"[Gmail]/Sent Mail"', '"[Gmail]/&Xn9uRZR-"',   # 英文 / 中文「寄件備份」
     '"[Google Mail]/Sent Mail"', '"Sent"', '"Sent Items"', '"INBOX.Sent"',
@@ -560,7 +560,7 @@ _SENT_MAILBOXES = (
 def _message_id_is_safe(message_id: str) -> bool:
     """能不能安全地放進 IMAP SEARCH 的加引號字串。
 
-    ★這是注入防線★ Message-ID 進了 IMAP 指令列。雙引號/反斜線會提前結束
+    這是注入防線 Message-ID 進了 IMAP 指令列。雙引號/反斜線會提前結束
     字串，CR/LF 會直接多送一整條 IMAP 指令。合法的 Message-ID 本來就不含
     這些字元 —— 含了就是不對勁，寧可回報「查不出來」。
     """
@@ -572,7 +572,7 @@ def _message_id_is_safe(message_id: str) -> bool:
 def find_message_in_sent(message_id: str, timeout: float = 12.0):
     """這封信在寄件備份裡嗎？→ True 有／False 確定沒有／**None 查不出來**。
 
-    ★三態，而且 None 絕對不可以被當成 False★
+    三態，而且 None 絕對不可以被當成 False
     這是 `delivery_ledger` 那套 UNKNOWN 收斂的最後一塊：SMTP 逾時的時候
     「伺服器可能已經收下了」，只有回查寄件備份才問得出答案。
     把「查不出來」摺成「沒寄出去」就會重寄一封已經送到的信；摺成「有寄到」
@@ -605,7 +605,7 @@ def find_message_in_sent(message_id: str, timeout: float = 12.0):
         if not selected:
             logging.warning("[IMAP] 找不到寄件備份信箱 → 回報查不出來(不是查無)")
             return None
-        # ★不傳 charset 的 None★ imaplib 的 `_command` 會跳過 None,所以它
+        # 不傳 charset 的 None imaplib 的 `_command` 會跳過 None,所以它
         #   在執行期可用,但那是靠實作細節;`UID SEARCH HEADER ...` 本來
         #   就不需要 charset,直接不傳最乾淨(也不會多一筆型別債)。
         typ, data = conn.uid("search", "HEADER", "Message-ID",
@@ -627,12 +627,12 @@ def find_message_in_sent(message_id: str, timeout: float = 12.0):
 def command_is_expired(age_sec, max_age_sec) -> bool:
     """指令信算不算過期。純函式（抽出來才測得到）。
 
-    ★時間不明（`age_sec is None`）一律算過期★ —— 指令 fail-closed。
+    時間不明（`age_sec is None`）一律算過期 —— 指令 fail-closed。
     查詢觸發是【相反】的 fail-open（`_message_age_seconds` 讀不到就照常
     觸發），因為多跑一次查詢無害、漏掉一次會診請求有害；指令反過來:
     多重啟一次不是無害的。
 
-    ★[外審 SI 第 1 輪之後補]★ 這段本來寫在 `check_commands` 裡面，
+    [外審 SI 第 1 輪之後補] 這段本來寫在 `check_commands` 裡面，
     而測試又把整個 `check_commands` 假掉、直接餵 `expired` 旗標 ——
     突變驗證量出來：把它改成永遠 False，測試【全綠】。
     測試要用生產的那段程式，不是自己另外算一次。
@@ -649,7 +649,7 @@ _REPLY_PREFIX_RE = re.compile(r"^\s*(re|fw|fwd|回覆|轉寄)\s*:\s*",
 def normalize_subject(subject) -> str:
     """主旨正規化（全形空白→半形、剝掉 `Re:`/`Fwd:` 之類的前綴）。純函式。
 
-    ★[外審 SJ 第 1 輪 P2-4] 掃描端與解析端必須用【同一個】正規化★
+    [外審 SJ 第 1 輪 P2-4] 掃描端與解析端必須用【同一個】正規化
     掃描端原本是 `subj.startswith(短語)`，而解析端是在任意位置 `find`。
     於是 `Re: 皮膚科會診重開` 在掃描端就被濾掉，根本到不了解析端 ——
     契約明明說允許 `Re:`。兩邊各寫一套判準，就會有一邊靜默失效。
@@ -671,14 +671,14 @@ def check_commands(prefixes, timeout: float = 12.0,
 
     每個 item：`{"uid", "sender", "authenticated", "subject", "age_sec"}`。
 
-    ★為什麼另開一個函式，而不是擴充 `check_trigger`★
+    為什麼另開一個函式，而不是擴充 `check_trigger`
     `check_trigger` 刻意【不把主旨交出去】（見 `_subject_fingerprint`：那個信箱
     收到的任何信件主旨都可能含病人姓名、床號，而 log 沒有跟 Email 一樣的保存
     政策）。遠端指令卻必須讀主旨才知道要做什麼、對哪一台做。
-    ★邊界靠「只回傳主旨以我們自己的固定前綴開頭的信」★ —— 那種主旨是我們
+    邊界靠「只回傳主旨以我們自己的固定前綴開頭的信」 —— 那種主旨是我們
     自己的約定格式，不可能是別人寄來的臨床郵件。其他信件連主旨都不會被讀出來。
 
-    ★本函式【不改任何 flag】★：要不要標已讀由呼叫端決定（指令的取捨與查詢
+    本函式【不改任何 flag】：要不要標已讀由呼叫端決定（指令的取捨與查詢
     觸發相反，見 consult_query 的說明）。
     """
     out: dict = {"items": [], "error": None, "uidvalidity": "",
@@ -700,7 +700,7 @@ def check_commands(prefixes, timeout: float = 12.0,
         conn.login(s["username"], s["password"])
         conn.select("INBOX")
         out["mailbox_identity"] = _identity_from_settings(s)
-        # ★UIDVALIDITY★ 呼叫端拿它跟 uid 一起當【本機收據】的鍵:
+        # UIDVALIDITY 呼叫端拿它跟 uid 一起當【本機收據】的鍵:
         #   UID 只在 UIDVALIDITY 不變時才穩定。信箱被重建過的話,
         #   舊收據可能壓住一封剛好撞到同一個 uid 的新指令。
         try:
@@ -738,7 +738,7 @@ def check_commands(prefixes, timeout: float = 12.0,
                 subj, from_str, auth_str = _parse_trigger_headers(header_raw)
                 if not any(normalize_subject(subj).startswith(h)
                            for h in heads):
-                    continue        # ★不是我們的指令信 → 主旨連交出去都不交★
+                    continue        # 不是我們的指令信 → 主旨連交出去都不交
                 addr = (parseaddr(from_str)[1] or "").strip().lower()
                 out["items"].append({
                     "uid": uid.decode() if isinstance(uid, bytes) else str(uid),
@@ -751,8 +751,8 @@ def check_commands(prefixes, timeout: float = 12.0,
                 logging.debug("[IMAP] 指令信解析失敗(略過這一封)", exc_info=True)
                 continue
         # 時效過濾放在這裡而不是呼叫端:讀不到 INTERNALDATE 時 `age_sec` 是 None,
-        # ★指令要 fail-closed★(與查詢觸發相反:多跑一次查詢無害,多重啟一次不是)。
-        # ★[外審 SI 第 1 輪 P2-5] 過期的【不可以直接丟掉】★
+        # 指令要 fail-closed(與查詢觸發相反:多跑一次查詢無害,多重啟一次不是)。
+        # [外審 SI 第 1 輪 P2-5] 過期的【不可以直接丟掉】
         #   丟掉的話呼叫端連 uid 都拿不到,那封信就永遠停在 UNSEEN ——
         #   每一輪(20 秒)都要為它 FETCH header + FETCH INTERNALDATE 並寫
         #   一行 warning。50 封就是每 20 秒約 100 次 round-trip,而且每一台
@@ -766,7 +766,7 @@ def check_commands(prefixes, timeout: float = 12.0,
         out["error"] = f"{type(e).__name__}: {e}"
         return out
     finally:
-        # ★[外審 SI 第 1 輪 P1-3]★ 本檔第 782 行的註解【明文禁止】
+        # [外審 SI 第 1 輪 P1-3] 本檔第 782 行的註解【明文禁止】
         #   `logout()`(它 send LOGOUT + 等回應,socket 半死就 hang 住整個
         #   finally),而我還是寫了 —— 更糟的是先 `_clear_active`,連
         #   self-watchdog 的 `force_close_active()` 都找不到這條連線來救它。
@@ -789,7 +789,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
       matched_senders (list[str])：比對到的信件 From 地址（去重小寫，可能空）。
                        呼叫端可用來判斷「誰觸發的」並把結果回寄給他。
       samples (list[str])：若 matched=0，回 sample_count 個最近未讀信件的
-                       ★指紋★（長度＋雜湊，不是主旨原文）給 debug
+                       指紋（長度＋雜湊，不是主旨原文）給 debug
       error (str|None)：例外訊息（連線/認證失敗等），有錯時其他欄位無意義
 
     side effect：matched > 0 時把那些信標為 Read（\\Seen flag），避免重複觸發。
@@ -799,20 +799,20 @@ def check_trigger(keyword: str, mark_read: bool = True,
         "scanned": 0,
         "matched": 0,
         "matched_senders": [],
-        # [2026-08-08 外審] (uid, 寄件人, 是否通過驗證)。呼叫端要先把「這個 uid
+        # (uid, 寄件人, 是否通過驗證)。呼叫端要先把「這個 uid
         # 對應的工作」持久化,才可以呼叫 mark_uids_seen() —— 順序反過來
         # 的話,兩者之間中止就等於那封觸發信永遠消失。
         "matched_uids": [],
-        # [2026-08-06 外審 P1-05] matched_senders 的子集:From 有通過
+        # matched_senders 的子集:From 有通過
         # SPF/DKIM/DMARC 驗證者。呼叫端要做「可信授權」時看這個,不要只看
         # matched_senders(那裡的 From 是可偽造的純文字)。
         "authenticated_senders": [],
         "samples": [],
         "error": None,
-        # ★呼叫端拿它與 uid 一起組【世代化】的 journal 鍵★(外審 2026-08-12
+        # 呼叫端拿它與 uid 一起組【世代化】的 journal 鍵(外審 2026-08-12
         #   P1-06);也是 mark_uids_seen 的世代驗證依據。空=取不到,fail-closed。
         "uidvalidity": "",
-        # ★與這條連線同一份設定算出來的帳號身分★(外審 AD-4 第 1 輪 P1-3)
+        # 與這條連線同一份設定算出來的帳號身分
         "mailbox_identity": "",
     }
     if not keyword:
@@ -845,7 +845,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
         # 用 IMAP SEARCH 直接過濾「未讀 + 主旨含 keyword」，避免拉全部
         # 注意：IMAP SEARCH 對非 ASCII 主旨要用 LITERAL+CHARSET UTF-8
         # imaplib 支援：search(charset, *criteria)
-        # ★[2026-08-06 外審 P2-02] 一律用 UID API,不用 message sequence number★
+        # 一律用 UID API,不用 message sequence number
         #   舊版用 conn.search/fetch/store —— 那是【序號】API。序號會因為其他
         #   client(手機 Gmail App、網頁版)在我們 SEARCH 與 FETCH/STORE 之間
         #   EXPUNGE 而整批位移 → 可能讀到另一封信、甚至把【另一封】標成已讀。
@@ -854,7 +854,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
         try:
             # ASCII 主旨 → server-side SEARCH(高效);中文主旨會在 imaplib ASCII 編碼階段先拋
             # UnicodeEncodeError → 落 except 後備「全 UNSEEN client 端比對」。
-            # [IF-05 2026-07-12] 移除原「typ!=OK 改 UTF-8 mode」死碼:中文走的是【例外】路徑而非
+            # 移除原「typ!=OK 改 UTF-8 mode」死碼:中文走的是【例外】路徑而非
             # typ!=OK,該 UTF-8 retry 永不執行(kw_bytes 一併移除)。
             # 註:`IMAP4.search(charset, ...)` 的第一個參數是 charset;UID SEARCH
             # 這裡是直接傳命令參數,不需要(也不該)傳 charset 的 None 佔位。
@@ -873,7 +873,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
             return result
 
         ids = data[0].split() if data[0] else []
-        # [2026-07-25 審查] 只掃「最新的 N 封」。中文關鍵字必然走這條後備路徑
+        # 只掃「最新的 N 封」。中文關鍵字必然走這條後備路徑
         # (imaplib 對非 ASCII 關鍵字會在編碼階段拋例外) → 每封未讀信都要一次 FETCH
         # round-trip。信箱累積數百封未讀時,單輪就會超過 IMAP_HARD_TIMEOUT(60s) →
         # 看門狗每輪強制關 socket → 3 次錯誤 → 5 分鐘冷卻 → 循環,email 觸發功能實質
@@ -907,7 +907,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
                     if isinstance(part, tuple) and len(part) >= 2:
                         header_raw = part[1]
                         break
-                # ★[2026-08-06 外審 P2-04] 用 email 標準 parser,不要逐行 startswith★
+                # 用 email 標準 parser,不要逐行 startswith
                 #   RFC 5322 的 header 可以【折行】(長 display name、多段 RFC 2047
                 #   encoded-word 都會折)。舊版逐行比對只會拿到第一行 → 主旨關鍵字
                 #   漏判、From 變空字串 → 白名單寄件人被誤拒、觸發靜默失效。
@@ -929,13 +929,13 @@ def check_trigger(keyword: str, mark_read: bool = True,
                                 subj_str[:60], from_str[:60])
                             continue
                     matched_ids.append(uid)
-                    # ★[2026-08-08 外審] 把 uid 與寄件人配起來回報★
+                    # 把 uid 與寄件人配起來回報
                     #   呼叫端要先把「這個 uid 對應的工作」持久化,才可以標
                     #   \Seen —— 沒有 uid 就做不到(見 `defer_mark_matched`)。
                     # parseaddr 解 "Name <foo@bar.com>" → ("Name", "foo@bar.com")
                     _, addr = parseaddr(from_str)
                     addr = (addr or "").strip().lower()
-                    # ★[2026-08-06 外審 P1-05] 記錄寄件人驗證結果★
+                    # 記錄寄件人驗證結果
                     #   From: 是寄件者自己填的字串,可以偽造。Gmail 會在收下時把
                     #   SPF/DKIM/DMARC 的判定寫進 Authentication-Results。這裡把
                     #   「這封信的 From 有沒有通過驗證」一併回報,呼叫端才有可信的
@@ -946,7 +946,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
                             "[IMAP] 觸發信寄件人未通過 SPF/DKIM/DMARC 驗證"
                             "(From 可偽造):%r;Authentication-Results=%r",
                             addr, (auth_str or "")[:200])
-                    # ★[2026-08-08 外審] 驗證結果要綁在【每一封信】上★
+                    # 驗證結果要綁在【每一封信】上
                     #   `senders_seen` 以地址去重:同一輪先掃到一封偽造的未驗證
                     #   信,後面那封【合法且已驗證】的就不會被加進
                     #   `authenticated_senders` —— 攻擊者只要持續寄較早的偽造信,
@@ -974,7 +974,7 @@ def check_trigger(keyword: str, mark_read: bool = True,
         result["triggered"] = result["matched"] > 0
 
         # [會診2] 陳舊命中信一併標已讀(清掉，避免之後每輪 poll 重複命中+重複 log)
-        # ★[2026-08-08 外審] 命中信可以【延後】標記★
+        # 命中信可以【延後】標記
         #   舊寫法在 `check_trigger` 回傳之前就標了 \Seen。之後才回到排程器、
         #   才起 worker —— 這中間程式若結束/重啟,那封信已經不是 UNSEEN,
         #   永遠不會再被掃到,醫師乾等一個不會來的結果。
@@ -989,9 +989,9 @@ def check_trigger(keyword: str, mark_read: bool = True,
             # 一次標記多封為已讀
             try:
                 id_list = b",".join(ids_to_mark).decode("ascii")
-                # [外審 P2-02] UID STORE —— 與上面的 UID SEARCH/FETCH 一致,
+                # UID STORE —— 與上面的 UID SEARCH/FETCH 一致,
                 # 否則會用序號去標記,可能標到另一封信。
-                # ★[外審 2026-08-12 P2-03] 要看 typ★ NO/BAD 是正常返回不拋 ——
+                # 要看 typ NO/BAD 是正常返回不拋 ——
                 #   當成功的話,陳舊觸發信一直 UNSEEN,每輪重掃、重發告警。
                 typ, _d = conn.uid("store", id_list, "+FLAGS", "(\\Seen)")
                 if typ != "OK":

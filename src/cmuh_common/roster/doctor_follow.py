@@ -29,7 +29,7 @@ class DoctorFollowRow:
     unknown: int
     visits: tuple[FollowVisit, ...]
     ongoing: bool = False
-    prefs: tuple[tuple[str, "int | None"], ...] = ()   # [2026-11-26] 指定多跟醫師(醫師, 目標)
+    prefs: tuple[tuple[str, "int | None"], ...] = ()   # 指定多跟醫師(醫師, 目標)
 
     @property
     def identity(self) -> tuple[str, str, str]:

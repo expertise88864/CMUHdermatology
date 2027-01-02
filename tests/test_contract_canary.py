@@ -17,12 +17,12 @@ from cmuh_common.contract_canary import (  # noqa: E402
 # ── compare_fingerprint 裁決(純事實,不含政策) ──────────────────────────────
 def test_ok_when_identical():
     v = compare_fingerprint("his_menu", {"代碼輸入": 219}, {"代碼輸入": 219})
-    assert v.status == STATUS_OK and not v.is_drift
+    assert v.status == STATUS_OK
 
 
 def test_drift_when_value_changed():
     v = compare_fingerprint("his_menu", {"代碼輸入": 219}, {"代碼輸入": 220})
-    assert v.status == STATUS_DRIFT and v.is_drift
+    assert v.status == STATUS_DRIFT
     assert v.changes == [("代碼輸入", 219, 220)]
     assert "219" in v.detail and "220" in v.detail
 
@@ -65,12 +65,6 @@ def test_block_policies_block_on_drift():
 def test_unknown_policy_defaults_to_notify_not_block():
     # 未知政策字串 → 最保守(只通知不擋),不可意外擋掉自動化
     assert policy_action(STATUS_DRIFT, "some_future_policy") == ACTION_NOTIFY
-
-
-def test_verdict_action_under_matches_policy_action():
-    v = compare_fingerprint("his_menu", {"x": 1}, {"x": 2})
-    assert v.action_under(POLICY_NOTIFY_ONLY) == ACTION_NOTIFY
-    assert v.action_under(POLICY_BLOCK_ON_DRIFT) == ACTION_BLOCK
 
 
 def test_keys_and_ignore():
@@ -118,7 +112,7 @@ def test_baseline_end_to_end_verdict(tmp_path):
                                {"代碼輸入": 219}).status == STATUS_OK
     # 院方改版後動態 id 位移 → DRIFT(事實);現行政策下 → 通知(不擋)
     v = compare_fingerprint("his_menu", b.get("his_menu"), {"代碼輸入": 220})
-    assert v.is_drift and v.action_under(POLICY_NOTIFY_ONLY) == ACTION_NOTIFY
+    assert v.status == STATUS_DRIFT and policy_action(v.status, POLICY_NOTIFY_ONLY) == ACTION_NOTIFY
 
 
 def test_baseline_clear(tmp_path):

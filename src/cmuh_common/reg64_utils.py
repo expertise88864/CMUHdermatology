@@ -25,7 +25,7 @@ def reg64_time_code_from_local_clock(when: Optional[datetime] = None) -> str:
     if when is None:
         when = datetime.now()
     cur = when.time()
-    # [CL-03 audit 2026-07-12] 半開區間:原本含微秒的 `<= 12:59:59` 會讓 12:59:59.5 提早落
+    # 半開區間:原本含微秒的 `<= 12:59:59` 會讓 12:59:59.5 提早落
     # 下午,與註解「13:00 轉下午」不符。改 `< 13:00` / `< 17:30`。
     if cur < dt_time(13, 0):
         return "1"
@@ -150,7 +150,7 @@ def clinic_int_count(value, default: int = 0) -> int:
 
 
 def reg64_clinic_quiet_hours(when: Optional[datetime] = None) -> bool:
-    """半夜 00:00–07:00 暫停 reg64 輪詢(07:00 起恢復)。[2026-06-22] 由 <8 改 <7。"""
+    """半夜 00:00–07:00 暫停 reg64 輪詢(07:00 起恢復)。由 <8 改 <7。"""
     current = when or datetime.now()
     return current.hour < 7
 
@@ -168,7 +168,7 @@ def is_residual_stale_closed(is_closed: bool, is_stopped_dayoff: bool,
                              had_any_activity: bool, before_boundary: bool) -> bool:
     """早晨「殘留盤面」判定。純函式。
 
-    [2026-06-22] reg64 盤面在「今天該時段的診次開診前」可能還停留在上一個看診日同時段(已關診)。
+    reg64 盤面在「今天該時段的診次開診前」可能還停留在上一個看診日同時段(已關診)。
     若盤面說已關診,但【今天還沒看到任何活動 had_any_activity=False】且【還沒到該時段正常關診時間
     before_boundary=True(如早診 12:00)】→ 八成是殘留盤面(今天的診還沒開),不應視為今天已關診。
     真正排休(is_stopped_dayoff)不在此列(那是真的沒診,與時間無關)。"""

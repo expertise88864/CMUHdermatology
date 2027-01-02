@@ -44,7 +44,7 @@ def snapshot(distributions: Iterable[str], cache: str) -> list | None:
 
     資料夾的修改時間會在底下新增、刪除、改名時更新,而 pip 的安裝、升級、移除一定會動到
     `套件-版本.dist-info` 這一層。再加上各套件 METADATA 本身,涵蓋就地修改版本的情況。
-    ★要在核對「之前」拍★:核對途中有人改動,下次就會對不起來而重新核對。
+    要在核對「之前」拍:核對途中有人改動,下次就會對不起來而重新核對。
     """
     import importlib.metadata
     try:
@@ -101,7 +101,7 @@ def find(path: str, fingerprint: str, script: str) -> dict | None:
 
 
 def save(path: str, fingerprint: str, script: str, installed: list | None) -> bool:
-    """把這支程式的紀錄放到最前面,其他程式的保留。★呼叫端要持有修復鎖★(先讀再寫)。"""
+    """把這支程式的紀錄放到最前面,其他程式的保留。呼叫端要持有修復鎖(先讀再寫)。"""
     try:
         script_mtime = os.stat(script).st_mtime_ns
     except OSError:

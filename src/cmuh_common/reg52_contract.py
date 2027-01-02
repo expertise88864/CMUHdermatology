@@ -26,7 +26,7 @@
 SEMANTIC_INVALID 要累加 backoff／熔斷，並且**不可以覆蓋**上一份語意有效的快取 ——
 壞頁把好資料蓋掉，比抓不到還糟。
 
-【★這一層不看頁面內容，只回報形狀★】
+【這一層不看頁面內容，只回報形狀】
 `reason` 與 `length` 是給 log／contract-canary 用的，一律不含頁面文字：
 維護頁可能夾帶任何東西，而 log 是會被整包交給開發者的。
 """
@@ -38,7 +38,7 @@ from dataclasses import dataclass
 SUCCESS = "success"
 TRANSPORT_ERROR = "transport_error"
 SEMANTIC_INVALID = "semantic_invalid"
-# ★[2026-08-08 外審 P2-01] 第四態：錯在【我們自己】,不是遠端★
+#  第四態：錯在【我們自己】,不是遠端
 #   `parser_unavailable`(bs4/lxml 載不進來、解析器炸掉)以前回 SEMANTIC_INVALID,
 #   而呼叫端據此累加 backoff、記熔斷 —— **我們自己的環境壞了,卻去懲罰一台
 #   完全健康的遠端主機**:指數退避把它擋掉數十分鐘、熔斷器跳閘,整個 reg52
@@ -60,7 +60,7 @@ AUH_REQUIRED_MARKERS = ("已掛號", "visitDate")
 
 @dataclass(frozen=True)
 class FetchOutcome:
-    """★不含頁面內容★ 只帶得動狀態、原因代碼與長度。"""
+    """不含頁面內容 只帶得動狀態、原因代碼與長度。"""
     status: str
     html: str = ""
     reason: str = ""
@@ -74,7 +74,7 @@ class FetchOutcome:
     def blames_remote(self) -> bool:
         """這次失敗該不該算在遠端頭上（backoff／熔斷器只看這個）。
 
-        ★兩個方向都要守★
+        兩個方向都要守
           * 該記卻不記 → 維護頁每一輪都再打一次（P1-02 修過的那個洞）。
           * 不該記卻記 → 我們自己的解析器壞掉會把健康的主機擋掉數十分鐘,
             而且 log 指向錯的地方,查的人往遠端查。
@@ -96,11 +96,6 @@ class FetchOutcome:
         return f"★內容不是掛號表★（{self.reason}，{self.length} 字）"
 
 
-def transport_error(reason: str) -> FetchOutcome:
-    """連不上／逾時／HTTP 錯誤。`reason` 只放例外類別名，不放訊息內容。"""
-    return FetchOutcome(TRANSPORT_ERROR, reason=reason)
-
-
 def _has_blank_week(soup) -> bool:
     """分院的週表在、只是一節都沒有：這位醫師在那裡目前沒有開診。
 
@@ -117,7 +112,7 @@ def _has_blank_week(soup) -> bool:
 def classify_branch_html(text) -> FetchOutcome:
     """東區／惠和／惠盛的掛號表。
 
-    ★為什麼「太短」不是用猜的★ 這三個站在維護時會回一頁極短的公告，
+    為什麼「太短」不是用猜的 這三個站在維護時會回一頁極短的公告，
     而正常掛號表一定超過 500 字（原本各處就是這樣判，只是判完 `continue`
     而沒有記成失敗）。
     """
@@ -126,12 +121,12 @@ def classify_branch_html(text) -> FetchOutcome:
         return FetchOutcome(SEMANTIC_INVALID, reason="page_too_short",
                             length=len(body))
     try:
-        from bs4 import BeautifulSoup          # ★延遲載入★ 見 reg52_fetch 說明
+        from bs4 import BeautifulSoup          # 延遲載入 見 reg52_fetch 說明
         probe = BeautifulSoup(body, "lxml")
     except Exception:
         # 解析器壞掉不代表頁面壞掉 —— 但我們也就無法確認它是不是掛號表。
-        # ★查不到 ≠ 沒問題★：不採用這一份，寧可用上一份好的。
-        # ★但也不可以記在遠端頭上★（LOCAL_ERROR，見模組頂端 P2-01 說明）。
+        # 查不到 ≠ 沒問題：不採用這一份，寧可用上一份好的。
+        # 但也不可以記在遠端頭上（LOCAL_ERROR，見模組頂端 P2-01 說明）。
         return FetchOutcome(LOCAL_ERROR, reason="parser_unavailable",
                             length=len(body))
     if not any(probe.select_one(sel) for sel in BRANCH_REQUIRED_SELECTORS) and not _has_blank_week(probe):
@@ -148,7 +143,7 @@ def classify_auh_html(text) -> FetchOutcome:
                             length=len(body))
     if not any(m in body for m in AUH_REQUIRED_MARKERS):
         try:
-            from bs4 import BeautifulSoup      # ★延遲載入★ 見 reg52_fetch 說明
+            from bs4 import BeautifulSoup      # 延遲載入 見 reg52_fetch 說明
             blank = _has_blank_week(BeautifulSoup(body, "lxml"))
         except Exception:
             return FetchOutcome(LOCAL_ERROR, reason="parser_unavailable", length=len(body))
@@ -173,9 +168,9 @@ def _has_reg52_skeleton(soup) -> bool:
 
 
 def classify_main_html(text) -> FetchOutcome:
-    """主院掛號表 —— ★判的是【版面在不在】，不是【有沒有診】★
+    """主院掛號表 —— 判的是【版面在不在】，不是【有沒有診】
 
-    ★[2026-08-02 外審第 2 輪 P2] 我第一版用「解析出幾個時段」當判準，那是錯的★
+    我第一版用「解析出幾個時段」當判準，那是錯的
     有些醫師的門診【本來就只在分院／亞大】（見 `reg52_branch_policy` 的靜態
     外院來源清單與 `AUH_DOCTOR_DOCNO_MAP`）—— 他們的主院頁是一張**結構完整、
     但沒有時段**的正常頁。把那個判成語意無效的話：
@@ -196,7 +191,7 @@ def classify_main_html(text) -> FetchOutcome:
         return FetchOutcome(SEMANTIC_INVALID, reason="page_too_short",
                             length=len(body))
     try:
-        from bs4 import BeautifulSoup          # ★延遲載入★ 見 reg52_fetch 說明
+        from bs4 import BeautifulSoup          # 延遲載入 見 reg52_fetch 說明
         soup = BeautifulSoup(body, "lxml")
     except Exception:
         return FetchOutcome(LOCAL_ERROR, reason="parser_unavailable",

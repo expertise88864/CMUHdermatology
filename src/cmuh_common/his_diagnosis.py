@@ -93,7 +93,7 @@ class Chart(NamedTuple):
     codes: tuple[tuple[str, str], ...]              # 每一組現在的 ICD-10、ICD-9
 
 
-# ── 認欄位 ──────────────────────────────────────────────────────────
+# ── 認欄位 ──
 def find_memos(controls: Sequence[Control], window_width: int) -> tuple[Control, ...]:
     """三個左邊對齊、一樣寬、上下相鄰的大欄位；不是剛好這樣就回空的。"""
     wide = sorted((c for c in controls if ("memo" in c.kind or "rich" in c.kind) and c.right - c.left >= window_width * 0.45),
@@ -182,7 +182,7 @@ def read_chart() -> Chart:
     return Chart(main, memos, tuple(text_of(memo) for memo in memos), pairs, codes)
 
 
-# ── 輸入 ───────────────────────────────────────────────────────────
+# ── 輸入 ──
 def targets(codes: Sequence[tuple[str, str]], drop: Sequence[int] = ()) -> list[int]:
     """新的診斷依序放哪幾組：先取代 `drop`（醫師沒有勾選的原有診斷），再用空的。最後留在診斷欄的就是勾選的那幾個。"""
     return [*drop, *(n for n, pair in enumerate(codes) if not any(pair))]

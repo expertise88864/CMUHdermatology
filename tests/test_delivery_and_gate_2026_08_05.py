@@ -239,7 +239,3 @@ def test_a_failed_unmanaged_alert_retries_soon(monkeypatch):
 
 
 # ── P2-08:截圖檔名同秒不碰撞 ────────────────────────────────────────────
-def test_shot_filenames_carry_microseconds_and_pid():
-    src = inspect.getsource(cq._materialize_shot)
-    assert "%f" in src, "檔名只有秒級 → 同秒兩個 delivery 互相覆蓋"
-    assert "getpid" in src, "多 process 同時落地仍可能同名"

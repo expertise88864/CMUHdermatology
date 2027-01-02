@@ -183,7 +183,7 @@ class ShellMixin:
         if panel is not None and panel.winfo_manager() not in ("", "grid" if self._panel_fits_beside(event.width) else "place"):
             self._show_doctor_panel(True)          # 改放旁邊，或改蓋在月曆上
 
-    # ── 分頁 ─────────────────────────────────────────────────────────
+    # ── 分頁 ──
     def _page_padding(self, title: str) -> tuple[int, int, int, int]:
         edge = 0 if title in (_HOME_PAGE, "門診動態") else self._shell_fonts.px(_GUTTER - _PAGE_EDGE)
         return edge, edge, edge, 0
@@ -296,7 +296,7 @@ class ShellMixin:
         used = self.week_choice.fit([room - measure(w) for w in words], *first_week(date.today()))
         self._data_time.configure(text=words[used])
 
-    # ── 資料時間 ─────────────────────────────────────────────────────
+    # ── 資料時間 ──
     def _seen_at(self, doctor: dict) -> float:
         times = getattr(self, "_live_data_times", {})
         return max(times.get(str(doctor["doc_no"]), 0), times.get(doctor["name"], 0))
@@ -413,7 +413,7 @@ class ShellMixin:
             panel.place(in_=self.notebook, relx=1.0, rely=0, relheight=1.0, anchor="ne")
             panel.tkraise()
 
-    # ── 熱鍵狀態 ─────────────────────────────────────────────────────
+    # ── 熱鍵狀態 ──
     def _note_message(self, *_args: Any) -> None:
         if words := hotkey_status.message(self.status_text.get()):
             self._said = (words, time.monotonic())
@@ -430,7 +430,7 @@ class ShellMixin:
             said=self._said,
             running=(self._subsystem_current_hotkey or "") if self._subsystem_running else ""))
 
-    # ── 院內系統捷徑 ─────────────────────────────────────────────────
+    # ── 院內系統捷徑 ──
     def _launch_program(self, path: str) -> None:
         self._show_launch_error(open_local_program(path))
 

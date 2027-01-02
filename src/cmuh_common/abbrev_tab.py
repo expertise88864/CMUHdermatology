@@ -8,7 +8,7 @@
     `_install_abbrev_listeners`，否則縮寫會在所有程式裡一起失效；
   * 禮讓：偵測到別的展開軟體時先關掉它或暫停自己，避免同一段文字展開兩次。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -83,9 +83,9 @@ class AbbrevTabMixin:
         return eng
 
     def _on_abbrev_ime_skip(self, reason: str, abbrev: str) -> None:
-        """縮寫因輸入法被跳過時的通報(★由 keyboard hook 執行緒呼叫★)。
+        """縮寫因輸入法被跳過時的通報(由 keyboard hook 執行緒呼叫)。
 
-        所以這裡★只能走 put_ui_message 佇列★,不可以直接碰 Tk 元件。
+        所以這裡只能走 put_ui_message 佇列,不可以直接碰 Tk 元件。
         引擎端已限流(同一原因每 60s 一次),這裡不再擋。
         """
         try:
@@ -126,7 +126,7 @@ class AbbrevTabMixin:
             _show_warning()
 
     def _maybe_notify_abbrev_closed_external(self, closed) -> None:
-        """[2026-06-08] 縮寫啟用且這次 install 真的自動關閉了其他展開軟體 → 主動跳提示
+        """縮寫啟用且這次 install 真的自動關閉了其他展開軟體 → 主動跳提示
         告知使用者(預設開啟自動關閉，但要讓使用者知道剛剛關掉了什麼)。"""
         if not closed:
             return
@@ -221,7 +221,7 @@ class AbbrevTabMixin:
                     "原本的設定檔壞了，你自己加的縮寫可能不見了。\n"
                     "壞掉的檔案留在 settings 資料夾（檔名有 .corrupt-）。請到「縮寫速寫」確認清單。",
                     level="warn", auto_close_ms=8000)
-            # [AB-04/codex P1] 設定「持續讀取失敗」回的是 fallback 預設 → 不可快取為權威
+            # 設定「持續讀取失敗」回的是 fallback 預設 → 不可快取為權威
             # （否則日後存檔會用預設覆寫使用者好檔）。本次仍以 cfg 掛載（多半停用），但不快取，
             # 下輪 _install_abbrev_listeners 會重載重試，鎖解除後即恢復真正的設定。
             if getattr(cfg, "load_failed", False):
@@ -278,7 +278,7 @@ class AbbrevTabMixin:
         try:
             eng.install(cfg)
             if cfg.enabled:
-                # [2026-06-08] 若這次自動關閉了其他展開軟體 → 主動跳提示告知
+                # 若這次自動關閉了其他展開軟體 → 主動跳提示告知
                 closed = list(pre_closed or []) + list(
                     getattr(eng, '_closed_expanders', None) or [])
                 self._maybe_notify_abbrev_closed_external(closed)
@@ -289,15 +289,6 @@ class AbbrevTabMixin:
             self._abbrev_last_external = getattr(eng, '_external_expander', None)
         except Exception:
             logging.exception("[abbrev] install 失敗")
-
-    def _uninstall_abbrev_listeners(self):
-        eng = getattr(self, 'abbrev_engine', None)
-        if eng is None:
-            return
-        try:
-            eng.uninstall()
-        except Exception:
-            logging.debug("[abbrev] uninstall 失敗", exc_info=True)
 
     def _abbrev_save_and_reload(self, items=None) -> bool:
         """把 self._abbrev_config_cache 寫回檔，再重新 install；`items` 是新的清單，沒給就不變。
@@ -599,7 +590,7 @@ class AbbrevTabMixin:
         self._abbrev_opened = ("", "")
 
         # [2026-07-13 使用者] 中文組字中暫停、保留結尾空白、自動關閉其他縮寫軟體一律開啟，不再給勾選。
-        # [AB-09 2026-09-03] 說明要講適用範圍：Windows 逐視窗記住中/英模式，使用者曾以為「只有 HIS 有效」。
+        # 說明要講適用範圍：Windows 逐視窗記住中/英模式，使用者曾以為「只有 HIS 有效」。
         abbrev_tab.rowconfigure(1, weight=1)
         abbrev_tab.columnconfigure(0, weight=5, uniform="half")
         abbrev_tab.columnconfigure(1, weight=4, uniform="half")
@@ -623,7 +614,7 @@ class AbbrevTabMixin:
         ttk.Button(head, text="新增縮寫", command=self._abbrev_new).pack(side="right")
         buttons = ttk.Frame(left)
         buttons.pack(side="bottom", fill="x", pady=(px(left, 6), px(left, 8)))
-        # 換電腦時搬縮寫用（2026-06-11）
+        # 換電腦時搬縮寫用
         for text, command in (("匯出設定", self._abbrev_export_settings), ("匯入設定", self._abbrev_import_settings),
                               ("重設為預設清單", self._abbrev_reset_defaults)):
             ttk.Button(buttons, text=text, style="Link.TButton", command=command).pack(side="left")

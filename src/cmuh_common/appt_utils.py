@@ -42,7 +42,7 @@ def _appt_dict_ext_branch(item) -> Optional[str]:
 def _calendar_branch_sort_rank(ext_branch) -> int:
     """總覽同一時段內分院列順序：東區→亞大→惠和→惠盛→其他分院→老人醫院。
 
-    ★[2026-09-02 使用者] 老人醫院固定排在【所有外院的最後一個】★
+    [2026-09-02 使用者] 老人醫院固定排在【所有外院的最後一個】
     它與其他分院不同:那位醫師本院已經沒有門診了,這一列純粹是「他在外院」
     的補充資訊,不需要跟其他分院競爭順序。給它一個比「未知分院」還後面的
     名次,新增任何分院都不會把它擠到中間。
@@ -163,11 +163,11 @@ def _merge_dayoff_overrides(base_data: dict, dayoff_data: dict) -> None:
         base_data[date_key] = bucket
 
 
-# ── reg52 schBox 解析（P2-06 第三刀 2026-07-31 從 main.py 搬入）──────────────
+# ── reg52 schBox 解析（P2-06 第三刀 2026-07-31 從 main.py 搬入）──
 def split_schbox_by_date(cell):
     """把一格 schBox 依 visitDate 切開,回 (格首共用文字, {id(visitDate div): 該日期自己的文字})。
 
-    [2026-07-26 審查 ★止掛提醒★] 同一格常列出好幾個日期(同一診每週重複),而「止掛」是
+    [2026-07-26 審查 止掛提醒] 同一格常列出好幾個日期(同一診每週重複),而「止掛」是
     【單一日期】的狀態 —— reg52 把它寫在該日期後面的 div。原本 `"止掛" in cell_content`
     用【整格】文字判斷,只要其中一天止掛,同格其他日期全部被標成 is_stopped;止掛提醒掃描
     看到 is_stopped 就 `continue`(已止掛不必再提醒)→ 那些日期的提醒信被靜默吃掉。
@@ -202,11 +202,9 @@ def reg52_docno_for_dayoff_table(doc_no):
     return f"D{s}"
 
 
-# ── 東區休診推論索引（第三刀）────────────────────────────────────────────────
-# [perf r5] 取代月曆重繪時每格×每醫師×每時段重掃整份 all_doctors_data
-# (最壞 ~396 次/重繪 × 整月掃)的 _doctor_has_other_ext_on_weekday。
-# 每次 refresh 只全掃一次建索引，per-cell 查詢降為 O(1)。抽成純函式以便單元測試對拍
-# 等價性(見 tests/test_east_clinic_index.py 對 _doctor_has_other_ext_on_weekday 差分測試)。
+# ── 東區休診推論索引（第三刀）──
+# 月曆重繪時不再每格×每醫師×每時段重掃整份 all_doctors_data：每次 refresh 只全掃一次建索引，
+# per-cell 查詢降為 O(1)。等價性由 tests/test_east_clinic_index.py 對逐筆重掃的寫法做差分測試。
 def build_east_weekday_index(all_doctors_data, parse_item):
     """建 (lookup_key, weekday, session) -> set(有東區的日期)。parse_item(item) ->
     (session_name, ext_branch)，同時處理 dict 與舊式 str。語意對齊原方法：isinstance(date)
@@ -229,7 +227,7 @@ def build_east_weekday_index(all_doctors_data, parse_item):
 def east_index_has_other(index, doc_no, doc_name, weekday_idx, session_name,
                          exclude_date):
     """索引版查詢：是否有「其他(非 exclude_date)同 weekday」出現東區該診別。
-    doc_no/doc_name 兩鍵聯集，與 _doctor_has_other_ext_on_weekday 等價。"""
+    doc_no/doc_name 兩鍵聯集。"""
     for lk in (doc_no, doc_name):
         dates = index.get((lk, weekday_idx, session_name))
         if dates and any(d != exclude_date for d in dates):

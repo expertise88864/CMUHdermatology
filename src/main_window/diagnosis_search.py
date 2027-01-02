@@ -116,7 +116,7 @@ class SearchBox:
         typing_method(self._window, False)
         self._window.focus_set()
 
-    # ── 結果 ─────────────────────────────────────────────────────────
+    # ── 結果 ──
     def _changed(self) -> None:
         if self._timer:
             self.entry.after_cancel(self._timer)
@@ -182,7 +182,7 @@ class SearchBox:
             self._mark((self._at + step) % len(self._names))
         return "break"
 
-    # ── 選 ───────────────────────────────────────────────────────────
+    # ── 選 ──
     def take(self) -> None:
         """Enter：選標起來的那一個。剛打完字、還沒列出來時先找。"""
         if self._timer:

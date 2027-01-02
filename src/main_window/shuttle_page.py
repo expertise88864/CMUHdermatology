@@ -2,7 +2,7 @@
 右邊選路線：上面路線圖、下面全部路線的下一班。點圖上的牌子或清單的一行，左邊就換成那一條；滑鼠指到時圖和清單一起亮。
 每一塊的高度跟著視窗分配（`_share`），1920×1080 和 1366×768 都不用捲動就看得完；更矮的視窗或上下排時才捲動。
 
-排法參考各國車站（2026-12-24）：倫敦公車站的「從這裡出發」路線圖、瑞士鐵路月台看板（時間和目的地最大、停靠站在旁）、
+排法參考各國車站：倫敦公車站的「從這裡出發」路線圖、瑞士鐵路月台看板（時間和目的地最大、停靠站在旁）、
 新加坡公車站（全部班次列在同一頁，分鐘數最醒目）。顏色只用一種深藍，時間快到才變黃、變紅。
 
 上方切換「從總院出發」和「回總院」，全部路線一起換方向。國定假日也照星期幾的班次。剩 5 分鐘變黃、3 分鐘變紅。
@@ -227,7 +227,7 @@ class ShuttlePage(ttk.Frame):
             self._late = ""
         self.show()
 
-    # ── 時間與選路線 ─────────────────────────────────────────────────
+    # ── 時間與選路線 ──
     def way(self, line: Line) -> Way:
         return line.back if self.back.get() else line.there
 
@@ -334,7 +334,7 @@ class ShuttlePage(ttk.Frame):
         fonts = [self._fonts.get(size, bold=bold) for size in sizes]
         return next((font for font in fonts if font.measure(text) <= room), fonts[-1])
 
-    # ── 上面：選到的路線 ─────────────────────────────────────────────
+    # ── 上面：選到的路線 ──
     def _draw_next(self, way: Way, coming: list[Departure], now: datetime) -> None:
         f, canvas, first = self._fonts, self.next, coming[0]
         canvas.delete("all")
@@ -466,7 +466,7 @@ class ShuttlePage(ttk.Frame):
                 canvas.create_text(start, y, text=minute, anchor="w", font=f.get(16, bold=nearest, number=True),
                                    fill=theme.SURFACE if nearest else _GONE if gone else theme.INK)
 
-    # ── 下面：全部路線 ───────────────────────────────────────────────
+    # ── 下面：全部路線 ──
     def _draw_board(self, now: datetime) -> None:
         f, canvas = self._fonts, self.board
         canvas.delete("all")
