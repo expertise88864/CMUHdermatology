@@ -58,7 +58,7 @@ class DutyClocks:
         return any(self._file("duty_clock", n).exists() and safe_load_json_ex(str(self._file("duty_clock", n)), backup_on_corrupt=False) != ({}, "ok")
                    for n in self._used)
 
-    # ── 開始 ─────────────────────────────────────────────────────────
+    # ── 開始 ──
     def resume(self) -> None:
         for clock in self._clocks:
             clock.resume()
@@ -80,7 +80,7 @@ class DutyClocks:
                 self._clocks = [*self._clocks, clock]
             clock.start(duty, password)
 
-    # ── 給選單和視窗看 ───────────────────────────────────────────────
+    # ── 給選單和視窗看 ──
     @property
     def busy(self) -> set[str]:
         return {duty.username for _clock, duty, _why in self.running}

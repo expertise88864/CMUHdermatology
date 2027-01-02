@@ -66,7 +66,7 @@ def fresh() -> dict[str, Any]:
             "gifts": {}, "door": "", "seasons": {}}                         # 朋友送的小東西；哪一天看過門口（見 `guests.bring`）
 
 
-# ── 出門、回來 ────────────────────────────────────────────────────────
+# ── 出門、回來 ──
 
 def open_places(count: int) -> list[trip_book.Place]:
     return [p for p in trip_book.PLACES if count >= p.opens]
@@ -181,7 +181,7 @@ def again_line(found: Find) -> str:
     return f"又去了一次。上次是 {last.month} 月 {last.day} 日。"
 
 
-# ── 記得你 ────────────────────────────────────────────────────────────
+# ── 記得你 ──
 
 def session_ended(state: Any, slot: int, now: datetime) -> None:
     """記下這一節幾點看完。"""
@@ -266,7 +266,7 @@ def memory_line(state: Any, now: datetime, slot: int, rng: random.Random) -> str
     return line
 
 
-# ── 存讀檔 ────────────────────────────────────────────────────────────
+# ── 存讀檔 ──
 
 def _story(key: str) -> bool:
     place, _, n = key.partition(":")

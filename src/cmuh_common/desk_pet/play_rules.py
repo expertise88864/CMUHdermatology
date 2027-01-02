@@ -14,7 +14,7 @@ from . import dig_book, digging, fish_book, fishing, tricks
 
 GAMES = {"hands": "猜拳", "cups": "猜杯子", "tug": "拔河", "stack": "頭頂疊疊樂", "trick": "教牠一招", "show": "小表演", "fish": "毛孔釣魚", "dig": "毛孔挖寶", "snap": "拍一張照"}
 
-# ── 記得的事（`life["play"]`） ────────────────────────────────────────
+# ── 記得的事（`life["play"]`） ──
 
 def fresh() -> dict[str, Any]:
     """hands 你出拳的習慣、shift 牠換過幾次習慣、stack 疊過最多幾樣、cups 猜到第幾級、tug 拔河贏過幾次、show 小表演最多幾顆星、fish 釣到過什麼、dig 挖到哪些碎片、
@@ -52,7 +52,7 @@ def menu_name(play: dict[str, Any], kind: str, pet: Any = None) -> str:
     return GAMES[kind] + (f"（{best[1].format(best[0])}）" if best[0] else "")
 
 
-# ── 猜拳 ──────────────────────────────────────────────────────────────
+# ── 猜拳 ──
 
 HANDS = ("剪刀", "石頭", "布")                              # 後一個贏前一個
 FIRST = 3                                                   # 這一局的第一拳：上一拳算「沒有」
@@ -106,7 +106,7 @@ def glance(pet_id: int, shift: int, hand: int) -> str:
     return ways[(zlib.crc32(f"glance{pet_id}".encode()) + shift) % len(ways)][hand]
 
 
-# ── 三個杯子 ──────────────────────────────────────────────────────────
+# ── 三個杯子 ──
 
 TOP_LEVEL = 9
 
@@ -140,7 +140,7 @@ def after_swaps(at: int, swaps: list[Swap]) -> int:
     return at
 
 
-# ── 拔河 ──────────────────────────────────────────────────────────────
+# ── 拔河 ──
 
 WIN_AT = 20.0                                               # 往你這邊拖幾格就贏；往回一樣多是牠贏
 _SLACK, _FULL = 16.0, 42.0                                   # 手離多遠繩子才拉緊、多遠是最用力
@@ -181,7 +181,7 @@ class Tug:
         return 1 if self.at >= WIN_AT else -1 if self.at <= -WIN_AT else 0
 
 
-# ── 頭頂疊疊樂 ────────────────────────────────────────────────────────
+# ── 頭頂疊疊樂 ──
 
 FULL = 12                                                   # 疊到這麼多就碰到天花板了
 _HALF = 6.0                                                 # 東西有幾格寬的一半
@@ -234,7 +234,7 @@ class Pile:
         return float(((n + 1) / 6) ** 1.4)
 
 
-# ── 拍照：牠自己換姿勢，你挑時間按 ────────────────────────────────────
+# ── 拍照：牠自己換姿勢，你挑時間按 ──
 
 class Shot(NamedTuple):
     text: str                                               # 相簿裡寫的

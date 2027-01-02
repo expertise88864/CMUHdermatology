@@ -11,7 +11,7 @@
 近期診次的彈窗與寄信仍在主程式更新行事曆的地方，用的是同一套名單與去重。
 寄信本身在 `alert_mail`，紀錄檔的讀寫規則在 `alert_state`。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ from cmuh_common.reg52_fetch import transport_note
 from cmuh_common.reg52_parse import parse_appt_item_for_alert as _parse_appt_item_for_alert
 from cmuh_common.threshold_policy import alert_doctors
 
-# ── 止掛提醒:不依賴 UI 的背景掃描前瞻天數(使用者定案 2026-07-17)────────────────
+# ── 止掛提醒:不依賴 UI 的背景掃描前瞻天數(使用者定案 2026-07-17)──
 # 【為何存在】原本止掛提醒是寄生在主行事曆 refresh(_update_grid_data 且 is_future=False)
 # 裡,而主行事曆錨在【本週一 + 2 週】→ 實際可提前偵測的天數會隨週內遞減(週一 13 天、
 # 週五只剩 9 天、週日只剩 7 天);更遠的診次只出現在總覽的未來週次,那裡傳 is_future=True
@@ -75,19 +75,19 @@ _EXT_BRANCH_DISPLAY_SUFFIX = {
 }
 
 
-# ── 設定不可證明時的止掛政策(單一可見宣告,與金絲雀同一個模式)────────────
-# ★[R2-P2-01 使用者定案 2026-08-31:B 案]★ 設定交易被中止【且】某個交易前
+# ── 設定不可證明時的止掛政策(單一可見宣告,與金絲雀同一個模式)──
+# [R2-P2-01 使用者定案 2026-08-31:B 案] 設定交易被中止【且】某個交易前
 # 存在的檔備份也遺失時,那份 live 設定無法證明是舊值還是未提交的新值 ——
-# 用它算出來的止掛提醒可能是錯的,而★錯的通知會被當成對的★,比暫時沒有
+# 用它算出來的止掛提醒可能是錯的,而錯的通知會被當成對的,比暫時沒有
 # 通知更危險。定案:該狀態下【停用止掛提醒】(查詢/畫面等其餘功能照常),
 # 復原完成(或備份回來)自動恢復,毋須人工開關。
-# ★未來若要改回照發:把這個常數改成 False,不要在別處偷接判斷。★
+# 未來若要改回照發:把這個常數改成 False,不要在別處偷接判斷。
 _SUSPEND_STOP_ALERTS_ON_UNPROVABLE_SETTINGS = True
 _unprovable_alert_logged = False        # 只記一次 log(避免每輪掃描洗版)
 
 
 def _stop_alerts_suspended_reason() -> "str | None":
-    """止掛提醒現在該不該停;該停回人話原因,否則 None。★兩條止掛路徑都問它★。"""
+    """止掛提醒現在該不該停;該停回人話原因,否則 None。兩條止掛路徑都問它。"""
     global _unprovable_alert_logged
     if not _SUSPEND_STOP_ALERTS_ON_UNPROVABLE_SETTINGS:
         return None
@@ -131,7 +131,7 @@ class StopSignupAlertsMixin:
 
         def _get_doctor_threshold_map(self, doctor_name) -> dict: ...
 
-    # ── 止掛提醒信「跨重啟去重」──────────────────────────────────────────
+    # ── 止掛提醒信「跨重啟去重」──
     # 問題:寄信去重原本只靠記憶體 (self.alert_frequency / _alert_popup_active),
     # 重開程式就歸零 → 同一診次當天會再寄一次。改為持久化『已寄出』的 notify_key,
     # 寄信前先讀此記錄;已寄過就跳過,確保每個診次當天只寄一封。
@@ -140,7 +140,7 @@ class StopSignupAlertsMixin:
             return self._alert_dedup_hit_locked(notify_key)
 
     def _alert_dedup_hit_locked(self, notify_key: str) -> bool:
-        """這一則現在算不算「已經寄過」。★呼叫端必須已持有 _alert_state_lock★
+        """這一則現在算不算「已經寄過」。呼叫端必須已持有 _alert_state_lock
 
         兩個來源：
           * **永久記號**：確定寄出去了。
@@ -154,7 +154,7 @@ class StopSignupAlertsMixin:
         return bool(entry) and _alert_pending_is_suppressing(entry, time.time())
 
     def _claim_alert_email(self, notify_key: str) -> bool:
-        """[codex 2026-07-17] 原子取得某止掛信的【寄送權】。
+        """原子取得某止掛信的【寄送權】。
 
         為何需要:止掛信有兩條寄送路徑(行事曆 notify、遠期背景掃描),而持久化的「已寄」
         記號是【寄成功之後】才寫的 → 原本各自「先查已寄、再寄」的非原子序列會讓兩邊同時
@@ -164,7 +164,7 @@ class StopSignupAlertsMixin:
         回 True = 你可以寄(且已登記為寄送中,寄完【務必】呼叫 _release_alert_email_claim)。
         回 False = 已經寄過、或另一條路徑正在寄 → 不要寄。"""
         with self._alert_state_lock:
-            # ★[#71] 這裡也要看暫時性抑制★ 只看永久記號的話，「結果不明」
+            # [#71] 這裡也要看暫時性抑制 只看永久記號的話，「結果不明」
             #   那一則會在下一輪被當成沒寄過而重寄 —— 正是這個機制要避免的事。
             if self._alert_dedup_hit_locked(notify_key):
                 return False
@@ -180,7 +180,7 @@ class StopSignupAlertsMixin:
             self._alert_email_inflight.discard(notify_key)
 
     def _mark_alert_email_pending(self, notify_key: str, result) -> None:
-        """記下「這一則的寄送結果不明」。★這【不是】永久去重記號★（#71）
+        """記下「這一則的寄送結果不明」。這【不是】永久去重記號（#71）
 
         以前 UNKNOWN 直接寫永久記號，於是回查把它收斂成「其實沒寄到」之後，
         兩個真相來源打架而錯的那個贏 —— 那一則永遠不會再寄。
@@ -202,9 +202,9 @@ class StopSignupAlertsMixin:
             _ALERT_PENDING_MAX_AGE_SEC / 3600.0)
 
     def _save_alert_pending_locked(self) -> None:
-        """把抑制紀錄落地。★呼叫端必須已持有 _alert_state_lock★
+        """把抑制紀錄落地。呼叫端必須已持有 _alert_state_lock
 
-        ★[外審 2026-08-09 #2] 寫失敗不可以就這樣算了★
+        寫失敗不可以就這樣算了
         抑制只活在記憶體的話，重啟後既沒有永久記號、也沒有 pending ——
         那一則結果不明的提醒會被重寄，即使帳本裡那筆仍是 UNKNOWN。
         失敗就留下 dirty 旗標，由下一次異動或每一輪掃描再試。
@@ -242,16 +242,16 @@ class StopSignupAlertsMixin:
     def _sweep_alert_pending(self, now=None) -> dict:
         """把每一筆抑制拿去問帳本，該升級的升級、該解除的解除。→ 各發生幾次。
 
-        ★這是抑制的【出口】★
+        這是抑制的【出口】
         IMAP 長期不可用時回查永遠拿不到答案。沒有出口的話，這個機制會從
         「防重複」變成**永久靜默漏寄** —— 2026-08-05 事故那個形狀。
         所以逾期一律解除 + 告警：
         **寧可讓人收到一則重複，也不要讓一則該寄的永遠不寄而且沒人知道。**
 
-        ★整段 fail-open★ 問不到帳本就維持原狀，下一輪再問（逾期那條路仍在）。
+        整段 fail-open 問不到帳本就維持原狀，下一輪再問（逾期那條路仍在）。
         """
         now = float(now if now is not None else time.time())
-        # ★[外審 #2] 上次沒落地的先補寫★ 抑制只活在記憶體＝重啟就重寄。
+        # 上次沒落地的先補寫 抑制只活在記憶體＝重啟就重寄。
         self._retry_alert_pending_save()
         led = _get_alert_ledger()
         with self._alert_state_lock:
@@ -264,12 +264,12 @@ class StopSignupAlertsMixin:
                 try:
                     state = led.state_of(did)
                 except Exception:
-                    # ★問不到 ≠ 沒送到★ 留空字串 → decide 會回 KEEP 或 EXPIRE
+                    # 問不到 ≠ 沒送到 留空字串 → decide 會回 KEEP 或 EXPIRE
                     logging.debug("[ALERT] 問不到 %s 的寄送狀態", did,
                                   exc_info=True)
                     state = ""
             action = _decide_alert_pending(entry, state, now)
-            # ★把【當初看到的那一筆】帶下去★（外審 2026-08-09 #1）
+            # 把【當初看到的那一筆】帶下去
             #   下面的 I/O 期間，同一個 notify_key 可能已經逾期、被重寄、
             #   又寫了一筆【新的】抑制。照 key 無條件刪的話刪到的是新的
             #   那一筆 → 抑制消失 → 下一輪再寄，而且會一直循環。
@@ -290,9 +290,9 @@ class StopSignupAlertsMixin:
     def _promote_alert_pending(self, notify_key: str, entry) -> None:
         """帳本確認送達 → 升級成永久記號，抑制紀錄功成身退。
 
-        ★只有在【還是同一筆】時才動它★（外審 2026-08-09 第 1 輪 #1）
+        只有在【還是同一筆】時才動它
 
-        ★★兩件事必須在同一個臨界區、而且順序不能反★★（第 2 輪 #1）
+        兩件事必須在同一個臨界區、而且順序不能反
         上一版是「先刪 pending（一次上鎖）→ 再寫永久記號（另一次上鎖）」。
         那兩次上鎖之間，通知掃描緒若呼叫 `_claim_alert_email()`，
         **兩個去重來源都看不到這一則** → 它取得寄送權 → 重寄一封
@@ -305,7 +305,7 @@ class StopSignupAlertsMixin:
                 logging.info("[ALERT] 「%s」在掃描期間已被換成新的一筆 → 不動它",
                              notify_key)
                 return
-            # ★順序★ 先永久記號（新的擋路者就位），才拆掉舊的擋路者。
+            # 順序 先永久記號（新的擋路者就位），才拆掉舊的擋路者。
             self._mark_alert_email_sent_locked(notify_key)
             self._alert_email_pending.pop(notify_key, None)
             self._save_alert_pending_locked()
@@ -323,7 +323,7 @@ class StopSignupAlertsMixin:
     def _drop_alert_pending_if_same(self, notify_key: str, entry) -> bool:
         """在鎖內刪掉那一筆 —— 但**只有它還是我看到的那一筆**時。
 
-        ★分不出來就不刪★ 少刪一次只是下一輪再處理；錯刪會直接造成重複寄信。
+        分不出來就不刪 少刪一次只是下一輪再處理；錯刪會直接造成重複寄信。
         """
         with self._alert_state_lock:
             current = self._alert_email_pending.get(notify_key)
@@ -345,7 +345,7 @@ class StopSignupAlertsMixin:
             self._mark_alert_email_sent_locked(notify_key)
 
     def _mark_alert_email_sent_locked(self, notify_key: str) -> None:
-        """同上，但★呼叫端必須已持有 `_alert_state_lock`★。
+        """同上，但呼叫端必須已持有 `_alert_state_lock`。
 
         抽出來的理由見 `_promote_alert_pending`：升級那條路必須把
         「立永久記號」與「刪抑制紀錄」放進同一個臨界區，否則兩者之間
@@ -355,7 +355,7 @@ class StopSignupAlertsMixin:
         """
         self._alert_email_sent[notify_key] = date.today().isoformat()
         path = get_conf_path(ALERT_EMAIL_SENT_FILENAME)
-        # ★[P2-06 第五刀 2026-08-02] 開機時讀不到就不可以直接覆蓋★
+        # [P2-06 第五刀 2026-08-02] 開機時讀不到就不可以直接覆蓋
         #   直接寫等於把磁碟上既有的「已寄過」紀錄整批抹掉 → 重複寄信。
         #   讀得回來就合併(自我修復)，仍讀不到就這次不寫。
         decision = _alert_records_for_save(
@@ -376,7 +376,7 @@ class StopSignupAlertsMixin:
             logging.warning("寫入止掛信寄出記錄失敗(不影響本次提醒)", exc_info=True)
 
     def _scan_future_stop_signup_alerts(self, today=None) -> None:
-        """[2026-07-17] 止掛提醒的【不依賴 UI】背景掃描:今天起 STOP_SIGNUP_SCAN_DAYS 天。
+        """止掛提醒的【不依賴 UI】背景掃描:今天起 STOP_SIGNUP_SCAN_DAYS 天。
 
         today 可注入(測試用);正式執行一律用今天。
 
@@ -389,19 +389,19 @@ class StopSignupAlertsMixin:
         【只寄 email、不跳彈窗】:幾週後的診次不該在看診中打斷醫師(彈窗仍由行事曆負責today
         附近的診次)。與行事曆共用同一組 notify_key 持久化去重 → 不會重複寄。"""
         try:
-            # [2026-08-06 外審 P1-01] 走共用註冊表 —— 舊版在這裡手寫沈/陳兩條 if,
+            # 走共用註冊表 —— 舊版在這裡手寫沈/陳兩條 if,
             # 新增黃建仁/謝佳陵時漏掉這裡,害「勾了開關卻收不到遠期提醒」。
             enabled = self._enabled_doctor_threshold_maps()
             if not enabled:
                 return
             recipients = list(self.alert_email_recipients)
             if not recipients:
-                # [外審] 這裡是【還沒檢查任何診次】就返回 —— 不可沿用「已達門檻」的措辭。
+                # 這裡是【還沒檢查任何診次】就返回 —— 不可沿用「已達門檻」的措辭。
                 _warn_alert_has_no_recipients("遠期止掛掃描", threshold_reached=False)
                 return
 
             today = today or date.today()
-            # [codex P3] 視窗 = 今天起未來 STOP_SIGNUP_SCAN_DAYS 天(含今天 → 共 +1 個日曆日;
+            # 視窗 = 今天起未來 STOP_SIGNUP_SCAN_DAYS 天(含今天 → 共 +1 個日曆日;
             # 刻意 inclusive、寧可多涵蓋一天也不漏掉最遠的滿診)。
             horizon = today + timedelta(days=STOP_SIGNUP_SCAN_DAYS)
             with self._alert_state_lock:
@@ -409,14 +409,14 @@ class StopSignupAlertsMixin:
             snapshot = {}
             with self._doctor_data_lock:
                 for doc_info in self.doctors_list:
-                    # [codex P2] 每位醫師獨立 try:某位的快取畸形(整塊非 dict、某日非 list…)
+                    # 每位醫師獨立 try:某位的快取畸形(整塊非 dict、某日非 list…)
                     # 只跳過【該位】,不炸掉整輪掃描害其他醫師的提醒全部不寄。
                     try:
                         name = doc_info.get('name')
                         if name not in enabled:
                             continue
                         doc_no = str(doc_info.get('doc_no'))
-                        # [codex] 只掃「本次執行已收到即時資料」的醫師 —— 開機時的磁碟舊快取
+                        # 只掃「本次執行已收到即時資料」的醫師 —— 開機時的磁碟舊快取
                         # 不可拿來寄提醒(會寄錯且永久去重,害真的爆掉時反而不提醒)。
                         if doc_no not in live_keys and name not in live_keys:
                             continue
@@ -424,7 +424,7 @@ class StopSignupAlertsMixin:
                              or self.all_doctors_data.get(name))
                         if not (isinstance(d, dict) and 'error' not in d):
                             continue
-                        # [codex P2] 逐日取值,某日的值不是 list/tuple(None/int/壞物件)只跳過
+                        # 逐日取值,某日的值不是 list/tuple(None/int/壞物件)只跳過
                         # 該日,不讓 list(v) 拋例外炸整輪。
                         day_map = {k: list(v) for k, v in d.items()
                                    if isinstance(k, date) and today <= k <= horizon
@@ -455,14 +455,14 @@ class StopSignupAlertsMixin:
                                 if count < full_threshold:
                                     continue
                                 nk = f"{cur}_{session_name}_{doc_name}_{ext_branch or 'main'}"
-                                # [codex] 與行事曆 notify 共用原子 claim → 不會兩路徑各寄一封
+                                # 與行事曆 notify 共用原子 claim → 不會兩路徑各寄一封
                                 if not self._claim_alert_email(nk):
                                     continue
                                 self._dispatch_future_stop_alert(
                                     nk, doc_name, cur, session_name, count,
                                     full_threshold, ext_branch, room, recipients, today)
                             except Exception:
-                                # [codex P2] 單筆診次異常只跳過該筆,不影響同醫師其他診次
+                                # 單筆診次異常只跳過該筆,不影響同醫師其他診次
                                 logging.debug("[ALERT] 止掛掃描:單筆診次異常,跳過",
                                               exc_info=True)
                 except Exception:
@@ -482,7 +482,7 @@ class StopSignupAlertsMixin:
         catch 吞掉,claim 永久卡在 in-flight → 該診次本次執行再也不寄、也沒有任何提示。
         故整段包起來:寄送權「移交給 worker」成功前,任何例外都在這裡釋放。"""
         # [R2-P2-01 B案] 設定無法證明版本 → 暫停止掛提醒。
-        #   ★要釋放寄送權★:nk 的 claim 在呼叫端已取得,靜靜 return 會讓
+        #   要釋放寄送權:nk 的 claim 在呼叫端已取得,靜靜 return 會讓
         #   該診次卡在 in-flight,狀態解除後也寄不出來(沒有出口)。
         if _stop_alerts_suspended_reason():
             self._release_alert_email_claim(nk)
@@ -521,11 +521,11 @@ class StopSignupAlertsMixin:
         msg = (f"{_date_str} {_sess_label}\n"
                f"{_where}\n"
                f"目前掛號 {count} 人(已達/超過止掛門檻 {full_threshold} 人)")
-        # ★[2026-08-02 外審第 2 輪 P2] 明文 HTTP 來源的數字要說清楚它不可驗證★
+        # 明文 HTTP 來源的數字要說清楚它不可驗證
         #   東區/惠盛走 http://61.66.117.10，回應在院內網路上可被無聲改寫；
         #   `_bounded_count` 只擋得住畸形值，擋不住一個「看起來合理」的假數字
         #   （把某診改成 130 人就能寄出一封與真的完全一樣的止掛提醒）。
-        #   ★標註而不是抑制★ 抑制等於讓分院的止掛提醒安靜消失(fail-closed)；
+        #   標註而不是抑制 抑制等於讓分院的止掛提醒安靜消失(fail-closed)；
         #   照樣寄，但不要讓它看起來和已驗證的來源一樣可信。
         # [外審 R3-P2-02] 明文 HTTP 與「未驗證憑證的 HTTPS」都要標,
         #   兩者的實際保證不同,句子也不同(見 transport_note)。
@@ -540,7 +540,7 @@ class StopSignupAlertsMixin:
                     subject, msg, list(recipients),
                     business_key=f"alert:{nk}",
                     durable_body=True)
-                # ★[#71] 見行事曆那條路徑的說明:UNKNOWN → 暫時性抑制★
+                # [#71] 見行事曆那條路徑的說明:UNKNOWN → 暫時性抑制
                 #   用 getattr:呼叫端被 stub 成回布林時要退回舊行為,
                 #   而不是拋 AttributeError 被外層 except 吞掉(那會靜默
                 #   漏記【已寄】→ 每一輪重寄)。回傳型別另有測試釘住。

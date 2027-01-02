@@ -37,7 +37,7 @@ class Broken(NamedTuple):
     choices: bool
 
 
-# ── 代碼 ──────────────────────────────────────────────────────────────
+# ── 代碼 ──
 # 小寫字母換成數字：n 右1左2沒寫9；z 右1左2沒寫0；d 右1左2沒寫3，沒有移位再加3；l 脫位右4左5沒寫6，半脫位減3；m 右1左2沒寫3；
 # q 右6左7沒寫9；g 右7左8沒寫9；f 第幾指；h 昏迷多久；u v w 是顴骨、上頷骨、顴弓。斜線後面是沒有移位時用的。
 _BONES = """
@@ -218,7 +218,7 @@ def _seventh(stem: str, visit: str, opened: str, healing: str) -> str:
     return ("B" if opened else "A") if visit == "A" else "D"
 
 
-# ── 字 ────────────────────────────────────────────────────────────────
+# ── 字 ──
 _SIDE = r"(?<![a-z])(?:right|left|bilateral|both|r['’]?t|l['’]?t|bil|bi-?lat|[rl])(?![a-z0-9])\.?(?:\s*(?:side|sided)\b)?|雙側?|兩側?|左側?|右側?"
 _DIGITS = {"1": "1|1st|first|第?一", "2": "2|2nd|second|index|食|第?二", "3": "3|3rd|third|middle|long|中|第?三", "4": "4|4th|fourth|ring|無名|第?四", "5": "5|5th|fifth|little|small|pinky|小|尾|第?五"}
 _LIST = r"(?:\s*(?:,|/|、|and|&|\+|-|~|to)\s*(?:the\s+)?(?:1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth|index|middle|ring|little|[1-5一二三四五]))*"
@@ -884,7 +884,7 @@ def find(clause: str, story: Story = NOW) -> list[Broken]:
     return sorted(found)
 
 
-# ── 整份病歷 ──────────────────────────────────────────────────────────
+# ── 整份病歷 ──
 _TRAUMA = rule(r"\bTA\b|car accident|traffic|collision|\bfell\b|\bfalling\b|\bfall(?:en)?\b(?!\s*(?:risk|prevention|asleep))|slipped|\bhit\b|injur(?:y|ed)|trauma(?!tic)|post-traumatic|twist|sprain|kicked|assault|crash|\bMVA\b|scooter|lifting|landed|車禍|跌|摔|撞|打(?:到|球|籃球|羽球|傷|架)|扭|外傷|墜|被(?:打|夾|砸|切)|夾到|砸|踢|意外|滑(?:倒|坐|落|了一)", re.I)
 _OPERATED = r"(?:ORIF|(?:hook |locking )?plate|\bLCP\b|\bIMN\b|PFNA?|\bCMN\b|\bDHS\b|\bIM nail|gamma nail|cephalomedullary|bipolar|K-?wires?|neurorrhaphy|STSG|FTSG|skin graft\w*|植皮|CRPP|CRIF|(?:internal |external )?fixation|\bIM ?N\b|nailing|\bTBW\b|pinning|plating|\bEF\b|\bop\b|operation|surgery|craniotomy|craniectomy|burr hole|ACLR|PCLR|reconstruction|repair(?:ed)?|\w*arthroplasty|vertebroplasty|kyphoplasty|fusion|evacuation|decompression|arthroscop\w*|screws?|手術|開刀|sutur(?:e|es|ed|ing)|stitch(?:es|ed)?|(?:short|long)?[- ]?(?:arm |leg )?cast(?:ing)?|splint(?:ing)?|closed reduction)"
 _FIXED = rule(rf"(?:\bs/p\b|status post|\bafter\b|\bpost\b)[^;；。\n]{{0,45}}?{_OPERATED}|{_OPERATED}\s*(?:done |performed )?(?:on |at |於 ?)?(?:20\d\d|\d{{1,2}}/\d|\d+\s*(?:weeks?|wks?|months?)\s*ago)|post-?op|\bPOD\s?#?\d|術後|開完刀", re.I)

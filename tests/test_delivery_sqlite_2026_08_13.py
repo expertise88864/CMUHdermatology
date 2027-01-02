@@ -53,33 +53,6 @@ class TestBeginIsDurable:
 class TestAtomicBusinessKeyClaim:
     """★P1-08★ 查與插在同一筆交易裡 —— 沒有 TOCTOU 窗。"""
 
-    def test_a_live_key_refuses_a_second_claim(self, tmp_path):
-        a, b = _led(tmp_path), _led(tmp_path)
-        did = a.begin_if_no_live(business_key="k", category="t",
-                                 recipients=["a@x.tw"])
-        assert did, "第一個 claim 要成功"
-        assert b.begin_if_no_live(business_key="k", category="t",
-                                  recipients=["a@x.tw"]) == "", (
-            "★兩個 process 都 claim 到同一把 key★ 就是重複寄送")
-
-    def test_a_refuted_key_can_be_claimed_again(self, tmp_path):
-        led = _led(tmp_path)
-        did = led.begin_if_no_live(business_key="k", category="t",
-                                   recipients=["a@x.tw"])
-        led.settle(did, failed=True)         # 確定沒寄出 → 不再 live
-        assert led.begin_if_no_live(business_key="k", category="t",
-                                    recipients=["a@x.tw"]) != "", (
-            "已被否證的 key 要能再寄(否則漏寄沒有出口)")
-
-    def test_unknown_still_blocks(self, tmp_path):
-        """UNKNOWN 屬於 live:重寄的風險大於漏寄,要等回查否證。"""
-        led = _led(tmp_path)
-        did = led.begin_if_no_live(business_key="k", category="t",
-                                   recipients=["a@x.tw"])
-        led.settle(did, unknown=True)
-        assert led.begin_if_no_live(business_key="k", category="t",
-                                    recipients=["a@x.tw"]) == ""
-
 
 class TestReconcilePassClaimIsAtomic:
     """★P1-02 的另一半★ 回查節流的讀-比-寫在同一筆交易裡。"""

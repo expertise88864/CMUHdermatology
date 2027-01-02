@@ -3,19 +3,19 @@
 
 【為什麼需要這個模組（2026-08-10 穩定性總體檢）】
 
-★問題 1：pythonw 下，Tk 回呼裡的例外是【完全無聲】的★
+問題 1：pythonw 下，Tk 回呼裡的例外是【完全無聲】的
 Tk 對回呼（button command / bind / `after`）裡的例外只做一件事：呼叫
 `root.report_callback_exception`，預設印到 stderr —— 而 `.pyw` 沒有 stderr。
 四支 Tk 程式**沒有任何一支**覆寫它：任何回呼例外不進 log、不彈窗、
 什麼痕跡都沒有。診間看到的只是「某個功能從某天起不動了」。
 
-★問題 2：自我重排的 `after` 迴圈，例外 = 永久停擺★
+問題 2：自我重排的 `after` 迴圈，例外 = 永久停擺
 `def loop(): 做事; root.after(n, loop)` 這個形狀，「做事」一拋例外就走不到
 重排 —— 整條迴圈**死掉且無聲**（配合問題 1）。實際案例：
 `main._update_clinic_lights_loop` 有 596 行本體、零個頂層 try、重排在最後
 一行；它一死，reg64 診間燈號 / 浮動視窗 / 現場人數整條管線凍結到重啟為止。
 
-★問題 3：log 視窗的 Text widget 沒有行數上限★
+問題 3：log 視窗的 Text widget 沒有行數上限
 會診查詢與打卡程式的 log 輪詢只插入、從不刪除 —— 常駐數週後 Text 抱著
 幾十萬行字串不放。主程式自己有截 500 行，另外兩支沒有（同一個功能寫了
 三份，漂掉兩份）。
@@ -46,12 +46,12 @@ DEFAULT_MAX_RECORDS = 80
 class ThrottledExceptionLog:
     """「同一個地方一直炸」時的節流器。
 
-    ★為什麼不能每次都 logging.exception★
+    為什麼不能每次都 logging.exception
     被保護的迴圈通常 5 秒重排一次；一個持續性的壞（widget 被 destroy、
     設定檔壞掉）會以每小時 720 條完整 traceback 的速度灌爆 5MB 的
     RotatingFileHandler —— 真正重要的其他訊息在幾小時內被輪替掉。
 
-    ★但也絕不可以完全靜音★ 第一次一定記完整 traceback；之後每隔
+    但也絕不可以完全靜音 第一次一定記完整 traceback；之後每隔
     `THROTTLE_SEC` 記一次「這段期間又發生了 N 次」。
     """
 
@@ -88,7 +88,7 @@ class ThrottledExceptionLog:
 
 
 def format_log_record(record) -> str:
-    """單筆 LogRecord → 一行文字。★getMessage() 可能拋★
+    """單筆 LogRecord → 一行文字。getMessage() 可能拋
 
     `logging.warning("%d", "x")` 這種格式錯誤是在 **getMessage() 被呼叫時**
     才爆的 —— 也就是在 log 視窗的輪詢緒，不是在寫 log 的那一行。

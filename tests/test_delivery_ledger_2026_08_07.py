@@ -67,7 +67,6 @@ def test_only_transient_gets_retried():
               "hard@x": dl.R_PERMANENT, "huh@x": dl.R_UNKNOWN}
     assert dl.recipients_needing_retry(states) == ["soft@x"], \
         "已送達不可重寄(重複轟炸)、永久拒收重寄無用、UNKNOWN 要先驗證"
-    assert dl.permanently_refused(states) == ["hard@x"]
 
 
 # ── 生命週期 ───────────────────────────────────────────────────────────────

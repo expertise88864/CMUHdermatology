@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from cmuh_common.watchdog_core import (  # noqa: E402
-    LOG_ABSENT, LOG_OK, LOG_UNREADABLE, is_log_stale, log_status,
+    LOG_ABSENT, LOG_OK, LOG_UNREADABLE, log_status,
 )
 
 
@@ -72,16 +72,6 @@ def test_disabled_is_not_a_failure(tmp_path):
     """`max_stale_sec <= 0` = 這支程式不看 log 新鮮度 —— 那不是「讀不到」。"""
     stale, _age, status = log_status(tmp_path / "nope.log", 0)
     assert (stale, status) == (False, LOG_OK)
-
-
-def test_the_old_interface_keeps_its_shape(tmp_path):
-    """★相容包裝不變★:舊呼叫端拿到的仍是兩個值、行為一致
-    (在意「不知道」的才改用 `log_status`)。"""
-    p = tmp_path / "a.log"
-    p.write_text("x", encoding="utf-8")
-    out = is_log_stale(p, 180)
-    assert isinstance(out, tuple) and len(out) == 2
-    assert is_log_stale(tmp_path / "nope.log", 180) == (False, 0.0)
 
 
 def _prog(tmp_path, log_name="a.log", max_stale=180):

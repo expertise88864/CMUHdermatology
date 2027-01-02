@@ -109,16 +109,16 @@ class SolveResult:
     prechecks: list = field(default_factory=list)
     diagnosis: list = field(default_factory=list)     # infeasible 時的人話診斷
     last_weekend: Optional[dict] = None               # {"saturday": iso, "person": id}
-    #: ★這一批結果是照【哪一份輸入】算出來的★(外審排班第 2 輪 P1-04)。
+    #: 這一批結果是照【哪一份輸入】算出來的(外審排班第 2 輪 P1-04)。
     #: 套用時重建 ctx 再比一次:不同就拒絕。空字串＝來源不明,一律拒絕
     #: (沒有指紋就無從確認,而「無從確認」不可以當成「沒問題」)。
     input_fingerprint: str = ""
-    #: ★這份解是從【哪一版月檔】算出來的★(RS-13,全審次輪 P1-01;與
+    #: 這份解是從【哪一版月檔】算出來的(RS-13,全審次輪 P1-01;與
     #: `DaySolveResult.month_revision` 對稱)。指紋只涵蓋 SolveContext 的
     #: 輸入 —— 「未鎖定格現在排誰」不是 solver 輸入,他機在預覽期間的手動
     #: 修改對指紋隱形,套用時整份重建 `{scope}_duty` 會把它靜默退回。
     #: 判準保守:月檔【任何】變動都拒(不猜哪些欄位無害,寧可重排)。
-    #: ★哨兵是 None 不是空字串★:`""` 是「月檔還不存在」的【合法】身分
+    #: 哨兵是 None 不是空字串:`""` 是「月檔還不存在」的【合法】身分
     #: (首次排一個全新月份,`load_month_snapshot` 缺檔回 `({}, "")`,CAS 也
     #: 認它)—— 拿它當「來源不明」用,新月份就永遠套用不了。None=物件沒被
     #: 求解器蓋過章,一律拒絕(與 input_fingerprint 的空字串同規)。
@@ -148,7 +148,7 @@ def _build_and_solve(ctx: SolveContext, scope: str, relaxed=frozenset()):
 
     _cut = ctx.past_cutoff
     for d in ctx.days:
-        # ★[RS-32 2026-08-30 使用者] 今天(含)以前是【事實】不是排班對象★
+        # [RS-32 2026-08-30 使用者] 今天(含)以前是【事實】不是排班對象
         #   釘成 past_duty 的內容:有人就是那個人、空的就是空的(不套
         #   「每日恰一人」—— 過去沒排到就是沒排到,不能回頭補)。
         #   與「每日恰一人」同層(核心,不屬任何可放寬層級):就算放寬到 L3,
@@ -179,7 +179,7 @@ def _build_and_solve(ctx: SolveContext, scope: str, relaxed=frozenset()):
     solver.parameters.random_seed = _RANDOM_SEED
     solver.parameters.num_search_workers = 1
     if scope == "vs":
-        # [2026-11-24] 8 位 VS 時預設設定常在時限內證不出最佳 → 點數明顯不平、
+        # 8 位 VS 時預設設定常在時限內證不出最佳 → 點數明顯不平、
         # 後面的週末輪替與星期順序也整段不跑;加強線性鬆弛後 1-2 秒就到最佳。
         solver.parameters.linearization_level = 2
     solver.parameters.max_time_in_seconds = SOLVE_TIMEOUT_SEC
@@ -199,7 +199,7 @@ def _build_and_solve(ctx: SolveContext, scope: str, relaxed=frozenset()):
                 if (refined[(d, m.id)] if refined is not None else solver.Value(x[(d, m.id)])):
                     out[d] = m.id
                     break
-        # ★[RS-32] 過去的實況原樣併回輸出★:accept 是拿 assignments 整份重建
+        # [RS-32] 過去的實況原樣併回輸出:accept 是拿 assignments 整份重建
         #   `{scope}_duty` 的 —— 不在 assignments 裡的日子會被【刪掉】。
         #   人選已不在名單的過去日(離職/改代號)沒有變數可釘,在這裡補回,
         #   歷史才不會因為按了一次自動排班而消失。
@@ -307,7 +307,7 @@ def _reasons_for(ctx: SolveContext, scope: str, assignments: dict) -> dict:
 def rvs_input_fingerprint(ctx: SolveContext) -> str:
     """R/VS 求解【吃到的全部輸入】的識別(見 `roster.fingerprint`)。
 
-    ★取指紋的時機必須與套用時重建的那一刻對齊★:`prepare()` 與
+    取指紋的時機必須與套用時重建的那一刻對齊:`prepare()` 與
     `apply_boundary_from_prev()` 之後 —— `build_context` 就是做完這兩步才
     回傳的,兩邊的階段不一樣就永遠不會相等(於是守衛變成「永遠說過期」)。
     """
@@ -334,10 +334,10 @@ def solve_duty(ctx: SolveContext, allow_disable_color: bool = False, *,
     try:
         if not ctx.days:
             ctx.prepare()
-        # [codex P2] 跨月銜接在此自動套用：呼叫端只需設 prev_last_weekend,
+        # 跨月銜接在此自動套用：呼叫端只需設 prev_last_weekend,
         # 不必記得另呼叫 helper（重複呼叫等冪,已設同值無害）。
         apply_boundary_from_prev(ctx)
-        # ★指紋在【求解之前】就記下來★:這一批結果的來源是此刻這份輸入。
+        # 指紋在【求解之前】就記下來:這一批結果的來源是此刻這份輸入。
         #   放在 return 之前的話,求解過程若動到 ctx 就會記成別的東西。
         res.input_fingerprint = rvs_input_fingerprint(ctx)
         res.prechecks = run_prechecks(ctx, scope)
@@ -353,7 +353,7 @@ def solve_duty(ctx: SolveContext, allow_disable_color: bool = False, *,
             wanted.add("weekend_color")
         allowed = frozenset(r for r in wanted if r in relaxable)
 
-        # ★[2026-08-02 補審] 求解器「沒算完」不等於「無解」★
+        # 求解器「沒算完」不等於「無解」
         #   CP-SAT 逾時回 UNKNOWN、模型異常回 MODEL_INVALID,兩者都不是 INFEASIBLE。
         #   (措辭鐵律:只陳述程式確知的事;solve_day 已經為同一件事被外審抓過兩輪。)
         #   逾時叫使用者「稍後重試」是對的,模型異常重試一百次也一樣 —— 那是程式的
@@ -386,7 +386,7 @@ def solve_duty(ctx: SolveContext, allow_disable_color: bool = False, *,
                 chosen = (allowed, got)
 
         if chosen is None:
-            # ★不自動放寬★:找出「最少要放寬哪幾條」才排得出來,交給使用者確認。
+            # 不自動放寬:找出「最少要放寬哪幾條」才排得出來,交給使用者確認。
             proposal = None
             for size in range(1, len(relaxable) + 1):
                 for combo in combinations(relaxable, size):
@@ -402,7 +402,7 @@ def solve_duty(ctx: SolveContext, allow_disable_color: bool = False, *,
                 res.relax_proposal = [r for r in RELAX_ORDER if r in proposal]
                 res.status = ("need_confirm_color" if proposal == {"weekend_color"}
                               else "need_confirm_relax")
-                # ★不可宣稱「不放寬就無解」★:較嚴格的組合若只是沒算完,
+                # 不可宣稱「不放寬就無解」:較嚴格的組合若只是沒算完,
                 #   那句話就是程式沒驗證過的推斷(外審第 1 輪抓到)。
                 unresolved = timed_out + broken
                 what = "、".join(RELAX_NAMES[r] for r in res.relax_proposal)
@@ -441,7 +441,7 @@ def solve_duty(ctx: SolveContext, allow_disable_color: bool = False, *,
 
         relaxed, assignments = chosen
         if timed_out or broken:
-            # ★較嚴格的組合只是沒算完,不代表它無解★
+            # 較嚴格的組合只是沒算完,不代表它無解
             res.diagnosis = ["以下組合未得出結論（非「無解」）："
                              + "、".join(timed_out + broken)]
             if timed_out:
@@ -481,7 +481,7 @@ def solve_duty(ctx: SolveContext, allow_disable_color: bool = False, *,
             res.last_weekend = {
                 "saturday": last.saturday.isoformat(),
                 # 取【週六】當天的人：連休段可能往前鏈入週五假日（days[0]=週五），
-                # 且 [2026-07-27] 起使用者指定可拆段 → days[0] 未必是值週末的人。
+                # 且 起使用者指定可拆段 → days[0] 未必是值週末的人。
                 "person": assignments.get(last.saturday, ""),
             }
         return res

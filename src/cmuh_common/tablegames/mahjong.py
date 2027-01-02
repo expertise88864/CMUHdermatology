@@ -235,7 +235,7 @@ class Game:
         return t
 
     def can_self_win(self, p: int) -> bool:
-        """自摸:要是摸牌(或槓後補牌、開局)開始的這一手;吃碰別人的牌之後不能算自摸(外審第 1 輪)。"""
+        """自摸:要是摸牌(或槓後補牌、開局)開始的這一手;吃碰別人的牌之後不能算自摸。"""
         return p == self.turn and self.phase == "discard" and self.drew and is_win(self.hands[p])
 
     def self_kongs(self, p: int) -> list:

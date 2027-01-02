@@ -12,7 +12,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def _log_file(name):
-    """[2026-12-10] log 集中在 <app>/logs(主資料夾只留要點的程式)。資料夾建不起來就退回 <app>。"""
+    """log 集中在 <app>/logs(主資料夾只留要點的程式)。資料夾建不起來就退回 <app>。"""
     d = os.path.join(_HERE, "logs")
     try:
         os.makedirs(d, exist_ok=True)
@@ -22,7 +22,7 @@ def _log_file(name):
 
 
 def _note_resolver_failure(why):
-    """[外審 P1-03] ★「resolver 壞了」不可以摺進「沒有指標」那個安靜的正常狀態★
+    """「resolver 壞了」不可以摺進「沒有指標」那個安靜的正常狀態
 
     `version_pointer.py` 對【壞掉的指標】會寫 log,但 stub 這一層以前對
     「resolver 自己載不進來」(語法錯、import 失敗、exec 失敗)只是
@@ -49,23 +49,23 @@ def _note_resolver_failure(why):
 def _resolve_src():
     """[批次L L1] 讀 `current.txt` 決定要載入哪一棵 src。
 
-    ★六支 stub 這一段必須逐字相同★（有測試釘住）。邏輯全在
+    六支 stub 這一段必須逐字相同（有測試釘住）。邏輯全在
     `<app>/version_pointer.py`,這裡只負責「載不進來也要能開機」:
     stub 與 version_pointer 都是就地更新的檔,一次更新可能只換到一半 ——
     那時仍然要走現行的 `<app>/src`,不可以讓六支程式一起起不來。
-    ★用 spec_from_file_location 而不是把 app 根目錄塞進 sys.path★:
+    用 spec_from_file_location 而不是把 app 根目錄塞進 sys.path:
     根目錄進了 sys.path 就會永久參與所有 import 解析。
     """
     fallback = os.path.join(_HERE, "src")
     _p = os.path.join(_HERE, "version_pointer.py")
-    # ★[外審] 只有【這個檔不存在】才是安靜的正常狀態★
+    # 只有【這個檔不存在】才是安靜的正常狀態
     #   ① 用 `except FileNotFoundError` 包住整段是錯的:resolver 存在但
     #      執行時自己去開別的檔失敗,丟的也是 FileNotFoundError ——
     #      一個【壞掉的】resolver 會被當成【還沒送到】而靜默跑舊版。
-    #   ② 改用 `isfile()` 也不對(外審第 2 輪):它對【同名目錄】、
+    #   ② 改用 `isfile()` 也不對:它對【同名目錄】、
     #      【壞掉的連結】一律回 False —— 而那些正是【部署失敗的痕跡】,
-    #      卻同樣被當成「還沒送到」。★又把一個看得見的壞變成安靜的壞★。
-    #   ③ `os.stat()` 也還不夠(外審第 3 輪):它【會跟隨符號連結】——
+    #      卻同樣被當成「還沒送到」。又把一個看得見的壞變成安靜的壞。
+    #   ③ `os.stat()` 也還不夠:它【會跟隨符號連結】——
     #      一個壞掉的連結照樣丟 FileNotFoundError,於是又被當成
     #      「還沒送到」。而上面②才剛把壞連結歸類成部署失敗的痕跡。
     #   所以用 `os.lstat()`:只有【目錄項目真的不存在】才安靜;
@@ -73,7 +73,7 @@ def _resolve_src():
     try:
         os.lstat(_p)
     except FileNotFoundError:
-        # ★[外審 P1-02] 只有【兩個都不在】才是過渡期的正常狀態★
+        # 只有【兩個都不在】才是過渡期的正常狀態
         #   `current.txt` 在、resolver 不在 = 更新【只送到一半】:
         #   指標說要跑某個版本,而這裡安靜地跑 `<app>\src`。
         #   **實際跑的版本跟指標說的不一樣,而且沒有任何地方講得出來**
@@ -106,9 +106,9 @@ def _resolve_src():
 
 
 def _load_bootstrap_recovery():
-    """載入更新復原模組。★一定要從固定的 `<app>/src` 載，不可以走 sys.path★
+    """載入更新復原模組。一定要從固定的 `<app>/src` 載，不可以走 sys.path
 
-    ★[外審 2026-08-09 P1-01]★ 舊寫法是 `import bootstrap_recovery`,
+    舊寫法是 `import bootstrap_recovery`,
     而那時 `sys.path` 開頭已經是【版本解析後】的 `_SRC`。於是:
 
       * 復原模組本身來自那棵【可能正壞掉的】樹 ——
@@ -117,11 +117,11 @@ def _load_bootstrap_recovery():
         (「復原不可以依賴正在耗盡的資源」)。
 
     復原處理的是【就地更新】`<app>/src` 的殘局,所以它的家就是那裡。
-    ★L2 版本化目錄落地時,`<app>/src/bootstrap_recovery.py` 必須繼續存在★
+    L2 版本化目錄落地時,`<app>/src/bootstrap_recovery.py` 必須繼續存在
     —— 找不到就走各支自己的「復原模組不可用」路徑(主程式問人、
     背景程式放行),而不是偷偷改用版本樹裡那一份。
 
-    → 模組物件。★載不進來就【拋例外】★:呼叫端本來就是
+    → 模組物件。載不進來就【拋例外】:呼叫端本來就是
     `try: … except Exception:` 的形狀,而 `_report_startup_crash()`
     要靠【當下有活的例外】才寫得出 traceback。回 None 會讓它記成
     `NoneType: None`、對話框變成「啟動失敗：None」——
@@ -146,11 +146,11 @@ def _report_startup_crash(program_name, *, show_dialog=True):
     診間只看到「雙擊沒反應」。這裡只用標準庫把 traceback 寫進 startup_crash.log 並彈
     MessageBox，讓現場至少看得到錯誤。任何一步失敗都吞掉（best-effort），最後由呼叫端 re-raise。
 
-    ★[2026-08-02 外審第 2 輪 P1] `show_dialog=False` 是給【無人看顧】的路徑用的★
+    `show_dialog=False` 是給【無人看顧】的路徑用的
     `MessageBoxW` 是同步的：這支程式是 ONLOGON 排程（而且 MultipleInstances=
     IgnoreNew），沒有人會去按那個「確定」—— 行程就永遠停在那裡，走不到
     `SystemExit(3)`，之後每一次排程又因為 IgnoreNew 被忽略。結果是打卡／會診
-    ★無限期停擺★，而排程紀錄上連一個非零離開碼都看不到。
+    無限期停擺，而排程紀錄上連一個非零離開碼都看不到。
     我上一輪為了「留下痕跡」在復原失敗路徑呼叫這一支，等於把自己文件裡
     寫明禁止的東西（無人看顧不可跳窗）加了回去。
     """
@@ -176,21 +176,21 @@ def _report_startup_crash(program_name, *, show_dialog=True):
 
 
 def _recover_incomplete_update():
-    """[外審 P1-01] ★在 import 任何 cmuh_common 之前★ 把上一批沒走完的更新收乾淨。
+    """在 import 任何 cmuh_common 之前 把上一批沒走完的更新收乾淨。
 
-    ★這一支會對 HIS 送輸入，所以復原沒完成就【不進應用程式】★
+    這一支會對 HIS 送輸入，所以復原沒完成就【不進應用程式】
     它會 PostMessage 點擊 systemftp 的欄位與表格、輸入帳密（見 consult_query.py
     的 `_click_field` / 登入流程），所以「查詢」不代表唯讀。
     不能跳窗是因為它也會被排程與主程式叫起來、不一定有人在螢幕前。
     所以是「無聲退出」：使用者或主程式下次再開啟時會重試。
 
-    ★[2026-08-02 外審第 2 輪 P1] 第一版這裡是丟棄結果照樣啟動的★
+     第一版這裡是丟棄結果照樣啟動的
     我當時的理由是「無人看顧就不該擋」。那個理由把兩件事混在一起了：不能【跳窗】
     是對的，不能【退出】則不成立 —— 退出之後排程會再叫它一次，而混版模組一旦
     載進記憶體就再也收不回來，那正是這一批要消滅的失敗模式。
     使用者也不會因此不知情：同一個原因會讓臨床主程式跳窗詢問。
 
-    ★[2026-08-02 外審第 3 輪 P1] 復原模組載不進來時也【不可以】照常啟動★
+    復原模組載不進來時也【不可以】照常啟動
     我原本寫「那是查不出來而不是查出有問題，讓打卡永久停擺代價更大」。
     那個理由有一個洞：**退出不等於永久停擺** —— schtasks 每隔幾分鐘就會再叫
     一次，狀況好轉（防毒放手、更新收乾淨）就會自己接回來。而「復原模組自己
@@ -199,7 +199,7 @@ def _recover_incomplete_update():
     使用者也不會因此不知情：同一個原因會讓臨床主程式跳窗詢問。
     """
     try:
-        # ★[外審 P1-01] 走固定的 `<app>/src`，不走版本解析後的
+        # 走固定的 `<app>/src`，不走版本解析後的
         #   sys.path：復原模組本身來自可能正壞掉的那棵樹，
         #   就是「拿壞掉的東西修壞掉的東西」。
         bootstrap_recovery = _load_bootstrap_recovery()
@@ -216,18 +216,18 @@ def _recover_incomplete_update():
 
 
 if not _recover_incomplete_update():
-    # ★非零離開★ 「已有一份在跑」用 0（那是正常結束）；這裡是「這一輪沒有做事」，
+    # 非零離開 「已有一份在跑」用 0（那是正常結束）；這裡是「這一輪沒有做事」，
     #   要讓排程紀錄看得出差別。下一輪排程會再試。
     raise SystemExit(3)
 
-# ★[外審 2026-08-12 P1-01] 版本解析必須排在復原【之後】★
+# 版本解析必須排在復原【之後】
 #   復原收的是上一批沒走完的更新殘局 —— 包括 version_pointer.py /
 #   current.txt 本身。舊順序是「先解析、再復原、然後跑解析時選到的
 #   那棵」:復原把指標修好了,這一次卻仍跑修復【前】選到的 <app>/src。
-#   ★復原成功 ≠ 本次啟動用的是復原後的狀態★ —— 解析一定要在復原
+#   復原成功 ≠ 本次啟動用的是復原後的狀態 —— 解析一定要在復原
 #   之後才做。
 _SRC = _resolve_src()
-# ★[批次L L1 外審 P1] 把「固定的根目錄」與「固定的啟動器」釘進環境★
+# 把「固定的根目錄」與「固定的啟動器」釘進環境
 #   `runpy.run_path` 會把 `sys.argv[0]` 換成被執行的那支源碼（版本化之後是
 #   `versions/<V>/src/...`）。沒有這兩個值的話:
 #     * `get_app_dir()` 會把 `<app>/versions/<V>` 當成根 → settings/log/assets

@@ -304,7 +304,6 @@ class TestStalePreparedHasAnExit:
             _c.execute("UPDATE deliveries SET state=?, updated_at=?"
                        " WHERE delivery_id=?",
                        (dl.PREPARED, dl._now() - 3600, did))
-        assert [r["delivery_id"] for r in led.stale_prepared()] == [did]
         assert led.converge_stale_prepared() == 1
         assert led.get(did)["state"] == dl.UNKNOWN
 
@@ -416,46 +415,6 @@ class TestTransientRefusalsAreActuallyResent:
                  if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
         assert "_resend_transient_refusals" in names, (
             "★寄送路徑沒有呼叫補寄★ 被拒的收件人仍然永久收不到")
-
-
-class TestAFailedScreenshotLeavesNothingBehind:
-
-    def test_a_partial_write_is_cleaned_up(self, tmp_path, monkeypatch):
-        """★核心(P1-04)★ 寫到一半失敗時 artifact 還沒建立,收尾不知道有這個
-        路徑 —— 一張沒寄出去、沒人知道的病人畫面就留在磁碟上。"""
-        from PIL import Image
-        monkeypatch.setattr(cq, "SHOTS_DIR", tmp_path)
-        monkeypatch.setattr(cq, "_prune_old_shots", lambda: None)
-        img = Image.new("RGB", (4, 4))
-
-        # ★反例要重現真正的失敗形狀★ 磁碟滿的時候 PIL 是【先把檔案建好、
-        #   寫了一部分才失敗】。stub 若在建檔之前就拋,那就沒有殘檔可留 ——
-        #   把修正退回原樣測試照樣綠,等於什麼都沒測到(突變驗證教的)。
-        def _boom(self, fp, *a, **k):
-            with open(fp, "wb") as f:
-                f.write(b"PNG-partial")
-            raise OSError("磁碟滿了")
-        monkeypatch.setattr(Image.Image, "save", _boom)
-        with pytest.raises(OSError):
-            cq._materialize_shot(img)
-        # 只看截圖本身:tmp_path 裡可能有別的模組建立的工作目錄。
-        left = sorted(p.name for p in tmp_path.iterdir()
-                      if p.is_file() and ("consult" in p.name
-                                          or p.name.endswith(".part")))
-        assert not left, f"★留下了寫到一半的病人畫面★:{left}"
-
-    def test_a_successful_write_produces_a_readable_png(self, tmp_path,
-                                                        monkeypatch):
-        """★不可以為了清乾淨而讓正常路徑壞掉★ PIL 是從副檔名推格式的,
-        暫存檔名沒講清楚格式的話,每一張截圖都會存不了(比原本的問題嚴重)。"""
-        from PIL import Image
-        monkeypatch.setattr(cq, "SHOTS_DIR", tmp_path)
-        monkeypatch.setattr(cq, "_prune_old_shots", lambda: None)
-        out = cq._materialize_shot(Image.new("RGB", (4, 4), (1, 2, 3)))
-        assert out.exists() and out.suffix == ".png", out
-        with Image.open(out) as saved_image:
-            assert saved_image.size == (4, 4)
-        assert not list(tmp_path.glob("*.part")), "暫存檔沒有被改名掉"
 
 
 class TestTheConsultEventKeyIsStableAndCarriesNoPHI:

@@ -249,7 +249,7 @@ class BridgeWindow(ScaledGameWindow):
             hinted = mine and self.advice == (c,)
             if c in legal:
                 cb = (lambda c=c, p=p: self._pick(p, c))
-            elif mine:                                   # 不能出的牌也接住點擊,不會穿透到底下那張(外審第 2 輪)
+            elif mine:                                   # 不能出的牌也接住點擊,不會穿透到底下那張
                 cb = (lambda: self.say("這張現在不能出：有同花色要跟出同花色。"))
             else:
                 cb = None

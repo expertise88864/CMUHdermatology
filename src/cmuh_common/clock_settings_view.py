@@ -61,7 +61,7 @@ class ClockSettingsView:
         self._build_status(status)
         self._build_debug(debug)
 
-    # ── 帳號與時間 ───────────────────────────────────────────────────
+    # ── 帳號與時間 ──
     def _build_accounts(self, page: ttk.Frame) -> None:
         gap = px(page, 20)
         page.columnconfigure(1, weight=1)
@@ -173,7 +173,7 @@ class ClockSettingsView:
             self.listbox.selection_clear(0, tk.END)
             self.listbox.selection_set(self._chosen)
 
-    # ── 其他分類 ─────────────────────────────────────────────────────
+    # ── 其他分類 ──
     def _build_status(self, page: ttk.Frame) -> None:
         section(page, "最近一次打卡", first=True)
         ttk.Label(page, textvariable=self.runtime_summary_var, justify="left", padding=0,

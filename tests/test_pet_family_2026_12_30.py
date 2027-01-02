@@ -105,7 +105,9 @@ def test_every_scene_has_two_parts_of_the_same_length():
             one, two = (sum(s.secs for s in act.steps) for act in (duet.first, duet.second))
             assert abs(one - two) <= 1.0 and 1.5 <= one <= 13, scene.id
             assert "一" in {s.say for s in (*duet.first.steps, *duet.second.steps)}
-    said = duets.lines()
+    d = duets
+    said = [line for rows in (*d.WORDS.values(), d.STARE_END) for pair in rows for line in pair if line]
+    said += [*d.TEACH, *d.TRIED, *d.GOOD, *d.DONE, *d.WARM, *d.RACE, *d.WON, *d.LOST]
     assert max(map(len, said)) <= 18 and not any(w in line for line in said for w in ("病", "藥", "看診", "輸了"))
 
 

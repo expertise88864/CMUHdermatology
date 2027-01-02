@@ -66,7 +66,7 @@ from cmuh_common.roster.ui.duty import CalendarDutyTab  # noqa: E402
 from cmuh_common.roster.ui.settings import SettingsTab  # noqa: E402
 
 BASE_DIR = get_app_dir()
-LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), "automation_ui.log")    # [2026-12-10] 放在 <app>/logs
+LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), "automation_ui.log")    # 放在 <app>/logs
 setup_logging(LOG_FILE)
 _PREPARE_AFTER_IDLE_SEC, _PREPARE_EVERY_MS = 2, 1500     # 見 `ScheduleApp._prepare_tabs`
 _LETTERS_AFTER_MS = 4000
@@ -103,14 +103,14 @@ def _check_updates_in_background(root: tk.Tk, app: "ScheduleApp") -> None:
 def _handover_and_restart(app: "ScheduleApp") -> None:
     """把 git repo 交給接班的新行程,然後重啟(在主執行緒跑)。
 
-    ★順序是有預算的★(外審排班 RS-3 第 1 輪 P1):新行程搶單例 mutex 只重試
+    順序是有預算的(外審排班 RS-3 第 1 輪 P1):新行程搶單例 mutex 只重試
     1.5 秒,而 `restart_self` 為了確認它沒早夭已經先等掉約 0.6 秒 —— 也就是
     釋放 mutex 只剩下不到 1 秒的窗口。把 `quiesce_local()`(可能要等 git 鎖、
     join 背景執行緒)放進那個窗口,新行程會判定「已在執行中」而自行退出,
-    舊行程稍後也退出 → ★整個排班程式消失★。
+    舊行程稍後也退出 → 整個排班程式消失。
     所以:
-      ① ★先在 spawn 之前★把本機收斂完(commit;不碰網路,不搶 mutex);
-      ② `on_confirmed`(確認接班者活著、本行程即將退出時才呼叫)裡★第一件事★
+      ① 先在 spawn 之前把本機收斂完(commit;不碰網路,不搶 mutex);
+      ② `on_confirmed`(確認接班者活著、本行程即將退出時才呼叫)裡第一件事
          就是釋放 mutex —— 這是 `restart_self` 文件明訂的用法;
       ③ 接班沒成立(spawn 失敗/新行程早夭)→ 舊行程會繼續活著,把同步收回來,
          而且交棒旗標不設 → 之後的一般關閉仍會照舊 push。
@@ -123,17 +123,17 @@ def _handover_and_restart(app: "ScheduleApp") -> None:
         logging.debug("交棒前本機 git 收斂失敗", exc_info=True)
 
     def _on_preready() -> None:
-        release_single_instance()            # ②★最前面★(子行程回報「即將搶 mutex」時)
+        release_single_instance()            # ②最前面(子行程回報「即將搶 mutex」時)
 
     def _on_confirmed() -> None:
-        globals()["_HANDING_OVER"] = True    # ★只有子行程 READY 才算交棒★
+        globals()["_HANDING_OVER"] = True    # 只有子行程 READY 才算交棒
 
     def _on_recover() -> str:
-        """[第九輪 §4 / 外審 r10] ★所有權探針★:此刻誰持有單例?
+        """[第九輪 §4 / 外審 r10] 所有權探針:此刻誰持有單例?
 
         * INSTANCE_ACQUIRED → OWNER_SELF:接班沒成立,本行程繼續(下面會把背景同步收回來);
         * INSTANCE_ALREADY_RUNNING → OWNER_OTHER:接班者真的拿到了單例 → 交棒成立;
-        * 其餘 → OWNER_UNKNOWN:★不可以★恢復同步(兩個 writer 同時動 repo),由呼叫端退場。
+        * 其餘 → OWNER_UNKNOWN:不可以恢復同步(兩個 writer 同時動 repo),由呼叫端退場。
         """
         st = None
         try:
@@ -206,11 +206,11 @@ class ScheduleApp:
             on_sync_state=self._on_sync_state,
             on_remote_change=self._on_remote_change, commit_behind=True)
         self.service = RosterService(self.storage)
-        # ★上次沒完成的結算,開程式就用月檔收斂★(外審排班 P2-01):
+        # 上次沒完成的結算,開程式就用月檔收斂(外審排班 P2-01):
         #   跨檔寫入無法原子,所以順序選成「月檔先、帳本後」——中斷後帳本只會
         #   落後,而它可以從月檔重算。這裡把它做掉,不必靠人記得。
         # 舊版寫出來的梯次沒有 id(切片格網以 id 當鍵 → 兩梯會互相覆蓋);
-        # 補一個【確定性】的 id,兩台各自跑會得到同一份內容(外審 RS-21 P1-02)。
+        # 補一個【確定性】的 id,兩台各自跑會得到同一份內容。
         # 上一次改名做到一半(斷電/被砍)→ 盤上一半舊一半新;往前做完
         # (改名對每個檔都是冪等的,見 `reconcile_pending_renames`)。
         try:
@@ -239,7 +239,7 @@ class ScheduleApp:
         except Exception:
             logging.exception("[roster] 收斂未完成的格網平移失敗（不擋開啟）")
         # 跨機合併後才成立的名單衝突(兩台各改一個檔,git 乾淨合併但結果違規)
-        # —— 開程式時記一筆,日排班分頁的警告面板也會顯示(外審 P2-03)。
+        # —— 開程式時記一筆,日排班分頁的警告面板也會顯示。
         try:
             for _msg in self.service.validate_roster_identity_invariants():
                 logging.warning("[roster] ★名單身分衝突★ %s", _msg)
@@ -352,7 +352,7 @@ class ScheduleApp:
             except Exception:
                 logging.exception("[roster.ui] 設定變更後重繪失敗")
 
-    # ── 跨機 git 同步 callback（背景 thread → marshal 回主執行緒）──────────
+    # ── 跨機 git 同步 callback（背景 thread → marshal 回主執行緒）──
     def _on_sync_state(self, state: str, detail: str = "") -> None:
         """GitSyncStorage 回報同步狀態（背景 thread）→ 更新底部狀態列。"""
         try:
@@ -399,9 +399,9 @@ class ScheduleApp:
                 tab.refresh()
             except Exception:
                 logging.exception("[roster.ui] 遠端變更後重繪失敗")
-        # ★[2026-08-02 補審] 設定分頁同樣讀 storage，而且它握著 config.json 的整份
+        # 設定分頁同樣讀 storage，而且它握著 config.json 的整份
         #   快照並【整包覆寫】——不重讀的話，使用者會對著舊名單編輯，下一次存檔就把
-        #   剛同步進來的變更蓋掉（名單回退，帳本餘額還會被 _sync_ledger 作廢）。
+        #   剛同步進來的變更蓋掉（名單回退，帳本餘額還會被 帳本同步 作廢）。
         tab = getattr(self, "_settings_tab", None)
         if tab is not None:
             try:
@@ -419,10 +419,10 @@ def main() -> None:
     set_app_user_model_id()
 
     # 單例：防雙開搶 log rotate / 排班檔寫入撞檔。
-    # ★三態★(外審排班 P2-03):以前 mutex API 壞掉時一律當成「拿到了」——
+    # 三態(外審排班 P2-03):以前 mutex API 壞掉時一律當成「拿到了」——
     #   那是把【不知道】說成【安全】。排班程式是整批 whole-file writer 加一個
     #   git working tree,雙開的後果比一般 UI app 嚴重。
-    #   ★這裡不 fail-closed★:單例壞掉時把使用者完全擋在門外(排不了班)代價
+    #   這裡不 fail-closed:單例壞掉時把使用者完全擋在門外(排不了班)代價
     #   更大,而「同時兩個 instance 各自整份覆寫」那條路已由 RS-1 的 CAS 擋住
     #   (寫回時會發現盤上不是自己讀到的那一份 → 重讀重套 / 拒絕)。
     #   所以:明確告訴使用者現在無法確認、附上復原指引,由人決定要不要繼續。
@@ -506,20 +506,20 @@ def _run_app(root: tk.Tk, app: "ScheduleApp") -> None:
     """跑 mainloop，並在任何離開路徑（正常關閉 / KeyboardInterrupt / 自動更新
     restart_self 的 SystemExit 穿出 mainloop）都收尾。
 
-    ★收尾方式取決於「有沒有接班的人」★——見下方註解(外審排班 P2-02)。
+    收尾方式取決於「有沒有接班的人」——見下方註解(外審排班 P2-02)。
     """
     try:
         root.mainloop()
     finally:
-        # ★兩種關閉要分開處理★(外審排班 P2-02)
+        # 兩種關閉要分開處理(外審排班 P2-02)
         #   ① 因更新而重啟:`restart_self` 已經 spawn 了新行程,它只等 mutex
         #      1.5 秒。舊寫法「先放 mutex 再 flush」會讓新一代在舊的還在
         #      fetch/merge/push(離線可達 30 秒)時就開始 startup pull ——
-        #      ★兩代同時操作同一個 `.git`★(working tree/index/HEAD),症狀是
+        #      兩代同時操作同一個 `.git`(working tree/index/HEAD),症狀是
         #      index.lock / pull failed / push 延遲。
         #      → 只做 `quiesce_local()`(停背景 pull + 本機 commit,不碰網路),
         #        放掉 mutex,剩下的 push 由新一代開機時補推。
-        #   ② 一般關閉(使用者關視窗):★沒有接班的人★ —— 這時若不 push,本機
+        #   ② 一般關閉(使用者關視窗):沒有接班的人 —— 這時若不 push,本機
         #      的變更要等到下次有人打開這台的排班程式才會出去,他機看不到。
         #      → 照舊 `flush()` 推完再放 mutex。
         handing_over = bool(globals().get("_HANDING_OVER"))

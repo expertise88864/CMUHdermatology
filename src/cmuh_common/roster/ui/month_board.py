@@ -106,7 +106,7 @@ class MonthBoard(ttk.Frame):
         self.canvas.bind("<Button-1>", self._press)
         self.canvas.bind("<Button-3>", self._press)
 
-    # ── 內容 ─────────────────────────────────────────────────────────
+    # ── 內容 ──
     def show(self, weeks: list[list[Day | None]], active: bool = True) -> None:
         """`active=False`：只能看，點了沒有反應（例如已定案的月份）。"""
         self.weeks, self.active = weeks, active
@@ -129,7 +129,7 @@ class MonthBoard(ttk.Frame):
         """畫面上的文字，由左上往右下。"""
         return [self.canvas.itemcget(item, "text") for item in self.canvas.find_all() if self.canvas.type(item) == "text"]
 
-    # ── 繪製 ─────────────────────────────────────────────────────────
+    # ── 繪製 ──
     def _measure(self, kind: str, text: str) -> int:
         key = (kind, text)
         if key not in self._widths:
@@ -277,7 +277,7 @@ class MonthBoard(ttk.Frame):
                 return int(x0 - left), int(y0 - top), int(x1 - left), int(y1 - top)
         return None
 
-    # ── 滑鼠 ─────────────────────────────────────────────────────────
+    # ── 滑鼠 ──
     def at(self, x: float, y: float) -> tuple[Day, str] | None:
         """畫布上的位置是哪一天、哪一列。"""
         for x0, y0, x1, y1, day, rows in self._places:
@@ -306,7 +306,7 @@ class MonthBoard(ttk.Frame):
         self.light(None)
         theme.hand(self.canvas, False)
 
-    # ── 找一個人的每一班 ─────────────────────────────────────────────
+    # ── 找一個人的每一班 ──
     def light(self, who: Any) -> None:
         """滑鼠指到一個人：他這個月的每一班都亮起來；`None` 是沒有指到人。"""
         if who != self._lit:

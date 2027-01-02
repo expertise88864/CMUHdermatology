@@ -595,7 +595,6 @@ def test_idle_session_reuse_takes_the_lease(monkeypatch):
     `KeyError: 'username'`，而不是紅在「租約沒拿到」。
     """
     monkeypatch.setattr(cq, "_session_death_reason", lambda s: "")
-    monkeypatch.setattr(cq, "_session_is_alive", lambda s: True)
     monkeypatch.setattr(cq._keepalive, "session_needs_restart",
                         lambda a, b: False)
     sess = cq._PersistentSession(_FakeHandle(), _FakeHandle(), 444, {444})

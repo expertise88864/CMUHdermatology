@@ -128,16 +128,16 @@ def test_day_course_stats_override_replaces_current_month(tmp_path):
     assert b["stats"]["K1"]["biopsy"] == 1
 
 
-def test_day_slots_with_locks_matches_accept(tmp_path):
+def test_the_preview_keeps_locked_sessions_like_accepting_does(tmp_path):
     """[codex P2] 預覽統計的鎖定合併必須與 accept 落地內容一致：鎖定時段不在 preview
-    （掉出格網）時，day_slots_with_locks 要把它補回來。"""
+    （掉出格網）時，預覽要把它補回來。"""
     svc, st = _svc(tmp_path)
     m8 = st.load_month("2026-08")
     m8["day_slots"] = {"2026-08-10": {"上午": {PHOTO: ["P1"]}}}
     m8["day_locks"] = {"2026-08-10": {"上午": True}}
     st.save_month("2026-08", m8)
     preview = {"2026-08-11": {"上午": {PHOTO: ["P2"]}}}      # preview 缺鎖定日
-    merged = svc.day_slots_with_locks("2026-08", preview)
+    merged = svc._overlay_locked_sessions(svc.storage.load_month("2026-08"), preview)
     assert merged["2026-08-10"]["上午"] == {PHOTO: ["P1"]}, "鎖定時段應補回"
     assert merged["2026-08-11"]["上午"] == {PHOTO: ["P2"]}
     # 與 accept 落地內容一致

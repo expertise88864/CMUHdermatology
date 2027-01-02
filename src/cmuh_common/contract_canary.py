@@ -15,7 +15,7 @@
 【現行政策】
   * HIS 寫入面(醫令/劑量)= POLICY_NOTIFY_ONLY(使用者定案 2026-07-17):偵測到改版【只寄信
     通知、不擋自動寫入、不跳窗】。理由:實務上「誤擋 + 每按一次跳窗」比偶發改版更難用,改版
-    風險由醫師現場判斷兜底(發現功能異常自行停用)。★勿看到殘留就把「擋寫入」接回去★。
+    風險由醫師現場判斷兜底(發現功能異常自行停用)。勿看到殘留就把「擋寫入」接回去。
   * 讀取面(打卡/掛號)= POLICY_MARK_SUSPECT(語意保留;目前無 active surface 走本框架)。
 
 【設計】每個【面向 surface】有一份可序列化的「結構指紋 fingerprint」(dict)。本模組只有
@@ -41,7 +41,7 @@ STATUS_DRIFT = "drift"              # 現況與基線不符（疑似改版）
 STATUS_UNCALIBRATED = "uncalibrated"  # 尚未建立基線（需校正）
 STATUS_UNKNOWN = "unknown"          # 採樣本身失敗（取不到現況）→ 不判定（避免假警報）
 
-# ── 政策(policy):偵測到 DRIFT 時「該怎麼辦」——與裁決事實分離 ─────────────────
+# ── 政策(policy):偵測到 DRIFT 時「該怎麼辦」——與裁決事實分離 ──
 POLICY_NOTIFY_ONLY = "notify_only"        # 偵測到就通知,【不】改變自動化行為(現行 HIS 寫入面)
 POLICY_BLOCK_ON_DRIFT = "block_on_drift"  # DRIFT 時擋下動作(fail-closed;目前無 surface 採用)
 POLICY_MARK_SUSPECT = "mark_suspect"      # DRIFT 時不輸出可能錯的值(讀取面語意;目前無 active surface)
@@ -72,15 +72,6 @@ class CanaryVerdict:
     surface: str
     detail: str = ""
     changes: list = field(default_factory=list)
-
-    @property
-    def is_drift(self) -> bool:
-        return self.status == STATUS_DRIFT
-
-    def action_under(self, policy: str) -> str:
-        """本裁決在給定政策下該採取的動作(見 policy_action)。verdict 本身【不】預設政策
-        —— 呼叫端必須明確傳入政策,避免「裁決自帶動作」那種隱性耦合。"""
-        return policy_action(self.status, policy)
 
     def human(self) -> str:
         base = {
@@ -181,7 +172,7 @@ class ContractBaseline:
         """（重新）校正：記錄該面向現況指紋為新基線。原子寫、帶時間戳。
         回 True＝已寫入;False＝被拒（既有檔 schema 較新，防降版 no-op）。
 
-        [codex] 寫入前檢查既有檔 schema:比本程式新 → 拒絕(no-op),不用舊 schema 覆寫
+        寫入前檢查既有檔 schema:比本程式新 → 拒絕(no-op),不用舊 schema 覆寫
         毀損較新版本寫的檔（同 roster storage 每次 save 前的防降版）。呼叫端須依回值判斷
         是否真的落地（勿無條件顯示成功）。"""
         if self._is_newer_schema():
@@ -207,7 +198,7 @@ class ContractBaseline:
     def clear(self, surface: str) -> bool:
         """移除某面向基線（回到 UNCALIBRATED）。回是否有移除。
 
-        [codex] 同 set:既有檔 schema 較新 → 拒絕(no-op),不降版覆寫。"""
+        同 set:既有檔 schema 較新 → 拒絕(no-op),不降版覆寫。"""
         if self._is_newer_schema():
             logging.warning("[canary] 基線檔 schema 比程式新 → 拒絕 clear(%s)（防降版毀損）",
                             surface)

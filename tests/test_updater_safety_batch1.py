@@ -140,7 +140,7 @@ def test_ie02_downgrade_protection_after_lock():
     assert "_read_ondisk_app_version_ex(" in src[lock_idx:], \
         "codex P2: 取鎖後應重讀磁碟版本做降版防護"
     # helper 讀得到 repo 內真實版本(非空、可解析)
-    v = updater._read_ondisk_app_version(str(ROOT))
+    v = updater._read_ondisk_app_version_ex(str(ROOT))[0]
     assert v and updater.parse_version(v) > (0,), "應讀到 version.py 的 CURRENT_VERSION"
 
 

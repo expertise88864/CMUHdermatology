@@ -1,24 +1,16 @@
 # -*- coding: utf-8 -*-
 """縮寫速寫引擎（PhraseExpress-like text expansion）。
 
-設計重點：
-1. 用 `keyboard.on_press` 自製 buffer matcher，支援大小寫不敏感 + longest-match。
+1. 用 `keyboard.on_press` 自製 buffer matcher，大小寫不敏感 + longest-match。
 2. 原生文字欄位優先直接取代；其他欄位 fallback 為 backspace + 剪貼簿貼上。
-3. 防自我觸發：寫入期間設旗標，hook 看到旗標就略過。
-4. IME 安全：查焦點子欄位；中文模式或正在組字時跳過，英數模式允許展開。
-5. 動態 token：在「展開內文」中可寫 da / da1 / da2 / da-N / da+N，渲染時自動代入。
-6. token 邊界以「前後皆非 ASCII 英數」判定，避免 data / Adam 等英文字內被誤觸。
+3. 防自我觸發：寫入期間設旗標，hook 看到就略過。
+4. IME 安全：中文模式或正在組字時跳過，英數模式允許展開。
+5. 動態 token：展開內文可寫 da / da1 / da2 / da-N / da+N。
+6. token 邊界以「前後皆非 ASCII 英數」判定，避免 data / Adam 被誤觸。
 
 設定檔 schema (settings/abbrev_settings.json)：
-    {
-        "enabled": false,
-        "skip_when_ime_active": true,
-        "preserve_trailing_space": true,
-        "items": [
-            {"abbrev": "da", "expansion": "da"},
-            ...
-        ]
-    }
+{"enabled": false, "skip_when_ime_active": true, "preserve_trailing_space": true,
+ "items": [{"abbrev": "da", "expansion": "da"}, ...]}
 """
 from __future__ import annotations
 
@@ -36,10 +28,10 @@ from typing import Any, Callable, Optional
 from cmuh_common.atomic_io import atomic_write_json, safe_load_json_ex
 
 
-# -----------------------------------------------------------------------------
+# ---
 # 預設 snippets（首次啟動自動寫入；不含 if，避免英文 "if " 誤觸）
-# -----------------------------------------------------------------------------
-ABBREV_CONFIG_SCHEMA_VERSION = 12  # [v12 2026-07-30] 新增 pih→Post-inflammatory hyperpigmentation;[v11] 新增 df;[v10] cert 去「曾」;[v9] 新增 inf;[v8] 移除醫師代碼預設
+# ---
+ABBREV_CONFIG_SCHEMA_VERSION = 12  # 新增 pih→Post-inflammatory hyperpigmentation;[v11] 新增 df;[v10] cert 去「曾」;[v9] 新增 inf;[v8] 移除醫師代碼預設
 MAX_ABBREV_LENGTH = 63
 
 DEFAULT_ITEMS: list[dict[str, str]] = [
@@ -91,7 +83,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": False,
     "skip_when_ime_active": True,
     "preserve_trailing_space": True,
-    "close_external_expander": True,  # [2026-06-08] 預設開啟：偵測到其他展開軟體自動關閉
+    "close_external_expander": True,  # 預設開啟：偵測到其他展開軟體自動關閉
     "items": DEFAULT_ITEMS,
 }
 
@@ -102,10 +94,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
 # 值可為單一字串，或「多個歷代預設」的字串清單（每次改預設時把前一版加進清單，
 # 才不會漏升級從更早版本一路沒動過的機器）。
 _LEGACY_DEFAULTS_TO_MIGRATE: dict[str, "str | list[str]"] = {
-    # [v7 2026-05-28] ef 預設改為含 "and follow up"
+    # ef 預設改為含 "and follow up"
     "ef": "excisional biopsy, inform post-op 3x scar formation",
     # cert 歷代預設(都自動升級為最新「去掉『曾』」版):
-    #   ① 西式 da（曾於da…）  ② 中文 da_zh（曾於da_zh…，[2026-06-19] 去『曾』前的版本）
+    #   ① 西式 da（曾於da…）  ② 中文 da_zh（曾於da_zh…，去『曾』前的版本）
     "cert": [
         "患者因上述皮膚疾病，曾於da至本院皮膚科門診就醫治療，建議持續追蹤。",
         "患者因上述皮膚疾病，曾於da_zh至本院皮膚科門診就醫治療，建議持續追蹤。",
@@ -125,7 +117,7 @@ _LEGACY_DEFAULTS_TO_MIGRATE: dict[str, "str | list[str]"] = {
             "患者於術後之da-14返回本院皮膚科門診接受照護，"
             "並分別於da-7及da分次拆除手術縫線。"
         ),
-        # 歷代預設②：中文 da_zh 版本（[2026-06-15] 改為下方新版前的預設）
+        # 歷代預設②：中文 da_zh 版本（改為下方新版前的預設）
         (
             "患者因上述皮膚疾病，曾於da_zh-21至本院皮膚科門診就醫，"
             "後續於da_zh-17接受局部麻醉下之皮膚腫瘤切除及縫合手術，"
@@ -137,9 +129,9 @@ _LEGACY_DEFAULTS_TO_MIGRATE: dict[str, "str | list[str]"] = {
 }
 
 
-# -----------------------------------------------------------------------------
+# ---
 # 設定資料模型
-# -----------------------------------------------------------------------------
+# ---
 @dataclass
 class AbbrevConfig:
     schema_version: int = ABBREV_CONFIG_SCHEMA_VERSION
@@ -147,14 +139,14 @@ class AbbrevConfig:
     skip_when_ime_active: bool = True
     preserve_trailing_space: bool = True
     # 偵測到「專用」文字展開程式（PhraseExpress 等，不含 AutoHotkey）執行中時，
-    # 是否強制關閉它、改用本程式縮寫。[2026-06-08] 預設改 True（自動關閉並跳提示告知）；
+    # 是否強制關閉它、改用本程式縮寫。預設改 True（自動關閉並跳提示告知）；
     # False = 沿用舊行為（暫停本程式禮讓對方）。
     close_external_expander: bool = True
     items: list[dict[str, str]] = field(default_factory=list)
     # [AB-04/AB-08] 本次載入是否從損壞檔復原（safe_load_json 已 backup 壞檔）。非持久化：
     # 不進 to_dict、不參與相等比較；供 main.py 決定是否跳「設定曾損壞、已還原預設」提示。
     recovered_from_corrupt: bool = field(default=False, compare=False, repr=False)
-    # [AB-04/codex P1] 本次載入是否「持續讀取失敗且無上次快取」→ 回的是 fallback 預設。
+    # 本次載入是否「持續讀取失敗且無上次快取」→ 回的是 fallback 預設。
     # main.py 不得快取此結果為權威（否則日後存檔會用預設覆寫使用者的好檔），下輪重載重試。
     load_failed: bool = field(default=False, compare=False, repr=False)
 
@@ -250,7 +242,7 @@ def _ensure_default_present(items: list[dict[str, str]], abbrev: str) -> bool:
     return True
 
 
-# [v8 2026-06-04] 已退役的醫師代碼預設縮寫（撤回 v7 推送）。schema < 8 升級時主動清除，
+# 已退役的醫師代碼預設縮寫（撤回 v7 推送）。schema < 8 升級時主動清除，
 # 依 abbrev 比對，不論 user 是否改過該筆 expansion。
 _RETIRED_DEFAULT_ABBREVS: set[str] = {
     "101358", "101823",
@@ -302,25 +294,21 @@ def _maybe_migrate_legacy(items: list[dict[str, str]]) -> bool:
     return changed
 
 
-# [AB-04/codex P1] 每個設定檔路徑「上次成功載入」的設定；暫時性讀取失敗時沿用它，
+# 每個設定檔路徑「上次成功載入」的設定；暫時性讀取失敗時沿用它，
 # 避免用預設值覆寫使用者好檔。單一寫者情境（設定載入），GIL 下讀寫原子。
 _LAST_GOOD_CONFIG: dict = {}
 
 
 def load_config(path: str, *, persist_migrations: bool = True) -> AbbrevConfig:
-    """讀取設定，缺檔/壞檔自動回 defaults。
-    若偵測到舊版內建 cert1/cert2 字面預設，會自動升級為動態 da_zh 版本。
+    """讀取設定，缺檔/壞檔自動回 defaults。舊版內建 cert1/cert2 字面預設會自動升級為動態 da_zh 版本。
 
-    persist_migrations=False：唯讀解析 —— 遷移/修復仍套用在「回傳的 cfg」上，
-    但不寫回 path。供「匯入」這類讀別人檔案的場景使用（匯入來源檔可能是使用者
-    USB 上的備份，被改寫會造成困惑）。預設 True 維持原行為（自家設定檔自動修復）。
+    persist_migrations=False：唯讀解析，遷移只套用在回傳的 cfg，不寫回 path（匯入別人的備份檔時用）。
 
-    [AB-04] 設定檔存在但暫時讀取失敗（防毒/備份軟體鎖住 → OSError）時，**強制唯讀不寫回**：
-    否則會以純預設值原子覆寫，刪掉使用者多年自訂縮寫且靜默停用。原檔完好，稍後正常重載即可救回。
-    [AB-08] 損壞檔（已 backup）→ 回傳 cfg 帶 recovered_from_corrupt=True 供 main.py 跳提示。
+    設定檔存在但暫時讀取失敗（防毒/備份軟體鎖住）時強制唯讀不寫回：否則會以預設值覆寫，刪掉多年自訂縮寫。
+    損壞檔（已 backup）→ cfg 帶 recovered_from_corrupt=True 供 main.py 跳提示。
     """
     loaded, _load_status = safe_load_json_ex(path, {})
-    # [AB-04/codex P1] 暫時性讀取失敗（防毒/備份軟體鎖住 → OSError）→ 短暫重試，多半 <1s 解鎖。
+    # 暫時性讀取失敗（防毒/備份軟體鎖住 → OSError）→ 短暫重試，多半 <1s 解鎖。
     _retries = 0
     while _load_status == "error" and _retries < 3:
         time.sleep(0.15)
@@ -386,7 +374,7 @@ def load_config(path: str, *, persist_migrations: bool = True) -> AbbrevConfig:
     # 偵測 + 自動升級舊版預設；若有改 → 寫回磁碟
     if loaded_schema_version < ABBREV_CONFIG_SCHEMA_VERSION:
         # 每個歷史遷移步驟「只在其對應的升級窗」做一次 —— 否則每次 bump schema 都重跑,
-        # 會把使用者後來自建/還原的同名縮寫又刪掉或又補回(codex review 2026-06-18)。
+        # 會把使用者後來自建/還原的同名縮寫又刪掉或又補回。
         if loaded_schema_version < 5:
             needs_save = _add_missing_default_items(cfg.items) or needs_save
         elif loaded_schema_version < 8:
@@ -433,15 +421,15 @@ def ensure_config_file(path: str) -> AbbrevConfig:
             "enabled": False,
             "skip_when_ime_active": True,
             "preserve_trailing_space": True,
-            "close_external_expander": True,  # [2026-06-08] 預設開啟
+            "close_external_expander": True,  # 預設開啟
             "items": [dict(it) for it in DEFAULT_ITEMS],
         }))
     return load_config(path)
 
 
-# -----------------------------------------------------------------------------
+# ---
 # Token 渲染
-# -----------------------------------------------------------------------------
+# ---
 # 比對順序很重要：長的（含 _zh / 含 ±N）寫在前，re alternation 從左到右匹配第一個成立的。
 # 邊界：前後皆非 [A-Za-z0-9_]（含底線，避免 da_zh 被誤切成 da + _zh）。
 _TOKEN_RE = re.compile(
@@ -466,10 +454,10 @@ def _fmt_time_hhmm(d: datetime) -> str:
     return f"{d.hour:02d}:{d.minute:02d}"
 
 
-# -----------------------------------------------------------------------------
+# ---
 # 游標定位 token：展開內容裡放 %|% 標記展開後游標要停的位置（模板填空用）。
 # 例："excisional biopsy %|% and follow up" 展開後游標停在兩字中間直接補字。
-# -----------------------------------------------------------------------------
+# ---
 CURSOR_MARKER = "%|%"
 
 
@@ -532,14 +520,14 @@ def render_expansion(template: str, now: Optional[datetime] = None) -> str:
     return _TOKEN_RE.sub(repl, template)
 
 
-# -----------------------------------------------------------------------------
+# ---
 # IME 偵測 — conversion mode (NATIVE flag) 為主，OpenStatus 僅 fallback
-# -----------------------------------------------------------------------------
+# ---
 # Win32 conversion mode flags
 _IME_CMODE_NATIVE = 0x0001    # 中文/日文/韓文模式（false = 英文模式）
 _GCS_COMPSTR = 0x0008         # composition string
 
-# [2026-06-15] 跨行程查 IME 狀態:對「別的程式」的視窗,ImmGetContext /
+# 跨行程查 IME 狀態:對「別的程式」的視窗,ImmGetContext /
 # ImmGetConversionStatus 並不可靠(IME 輸入內容屬該行程)。本縮寫是全域功能,使用者
 # 多半在 HIS/Word 等「其他程式」打字 → 舊作法在那些程式偵測不到中文模式 → 縮寫在
 # 中文模式照樣展開。改向目標執行緒的 IME 視窗(ImmGetDefaultIMEWnd)送 WM_IME_CONTROL
@@ -639,11 +627,11 @@ def _ensure_imm_configured() -> None:
         logging.debug("[abbrev] IMM signatures 設定失敗", exc_info=True)
 
 
-# [AB-09] 「因為輸入法而不展開」的原因分類。★兩者的處置不同,所以不可以壓成同一個
-# 布林★:
+# [AB-09] 「因為輸入法而不展開」的原因分類。兩者的處置不同,所以不可以壓成同一個
+# 布林:
 #   IME_SKIP_COMPOSING —— 使用者正打到一半(注音/拼音組字中)。打完就好,不必做事。
-#   IME_SKIP_NATIVE    —— 那個視窗的輸入法停在中文模式。★不切成英數就永遠不會展開★。
-# 這個判斷是★逐視窗★的(Windows 逐視窗記住轉換模式),所以「HIS 展得開」完全不代表
+#   IME_SKIP_NATIVE    —— 那個視窗的輸入法停在中文模式。不切成英數就永遠不會展開。
+# 這個判斷是逐視窗的(Windows 逐視窗記住轉換模式),所以「HIS 展得開」完全不代表
 # 「瀏覽器/記事本展得開」—— 而舊版跳過時只寫 debug log(而 log level 是 INFO),畫面
 # 也沒有任何回饋,於是「安靜地不展開」在使用者眼中就變成「這個功能只有 HIS 能用」。
 IME_SKIP_COMPOSING = "composing"
@@ -653,8 +641,8 @@ IME_SKIP_NATIVE = "native"
 def _composition_in_progress(imm32: Any, hwnd: int) -> bool:
     """目標視窗是不是正在組字(注音/拼音打到一半)。Best-effort,讀不到就回 False。
 
-    [AB-09 外審 r1 P2] ★WM_IME_CONTROL 答得出「中/英模式」,卻答不出「是不是正在
-    組字」★。而現代 TSF 輸入法 WM 查詢幾乎一定成功 → 組字中同時也是
+    [AB-09 外審 r1 P2] WM_IME_CONTROL 答得出「中/英模式」,卻答不出「是不是正在
+    組字」。而現代 TSF 輸入法 WM 查詢幾乎一定成功 → 組字中同時也是
     open+NATIVE → 若只看模式就會全部歸成 IME_SKIP_NATIVE,`IME_SKIP_COMPOSING`
     實際上永遠到不了,使用者打到一半會被叫去「按 Shift 切英數」(錯的指示)。
     故在把 WM 的中文模式定案之前,補探一次 composition string。
@@ -663,7 +651,7 @@ def _composition_in_progress(imm32: Any, hwnd: int) -> bool:
     try:
         himc = imm32.ImmGetContext(hwnd)
         if not himc:
-            # [外審 r2 P2] 有些舊控制項★只在前景最上層視窗★開 IMM context ——
+            # [外審 r2 P2] 有些舊控制項只在前景最上層視窗開 IMM context ——
             # 下面的 legacy 路徑本來就這樣處理。這裡不跟著做的話,聚焦子視窗查
             # 不到就會被當成「沒在組字」→ 又退回錯的「按 Shift 切英數」指示。
             foreground = ctypes.windll.user32.GetForegroundWindow()
@@ -687,25 +675,20 @@ def _composition_in_progress(imm32: Any, hwnd: int) -> bool:
 def should_skip_for_input_method() -> bool:
     """前景視窗正在「中文輸入」→ 回 True (跳過展開)。Best-effort。
 
-    只回「要不要跳過」。要知道★是哪一種原因★(處置不同)請用
+    只回「要不要跳過」。要知道是哪一種原因(處置不同)請用
     `input_method_skip_reason()` —— 本函式是它的薄包裝。
     """
     return input_method_skip_reason() is not None
 
 
 def input_method_skip_reason() -> Optional[str]:
-    """回 IME_SKIP_COMPOSING / IME_SKIP_NATIVE;不需跳過則回 None。Best-effort。
+    """回 IME_SKIP_COMPOSING / IME_SKIP_NATIVE；不需跳過則回 None。Best-effort。
 
-    [v6 2026-05-28] 重點修正「英文模式被誤擋」bug：
-      注音/微軟 IME 即使切到英文模式，ImmGetOpenStatus 仍回 True (IME 仍開啟)。
-      舊版第一個就 check OpenStatus → return True → 英文模式也被擋 → 縮寫
-      永遠無法觸發。改成以 conversion mode 的 NATIVE flag 為準：
-        1. 正在組字 (composition string) → 一定跳過 (打到一半)
-        2. conversion mode 可讀 → 只在 NATIVE(中文模式) 才跳；英文模式允許展開
-        3. conversion mode 不可讀 (舊 IMM IME) → fallback 看 OpenStatus
-
-    特意「不查鍵盤布局語言」：中文布局 + 注音切英文模式時 layout 仍是中文
-    台灣，但 user 期望可觸發 — 不能用 layout 一刀切。
+    注音/微軟 IME 切到英文模式時 ImmGetOpenStatus 仍回 True，不可以先看它，否則英文模式也被擋：
+    1. 正在組字 → 一定跳過
+    2. conversion mode 可讀 → 只在 NATIVE（中文模式）才跳
+    3. 不可讀（舊 IMM IME）→ fallback 看 OpenStatus
+    不查鍵盤布局語言：切英文模式時 layout 仍是中文台灣。
     """
     try:
         _ensure_imm_configured()
@@ -714,7 +697,7 @@ def input_method_skip_reason() -> Optional[str]:
         if not hwnd:
             return None
 
-        # [v7 2026-06-15] 先用「跨行程可靠」的 WM_IME_CONTROL 查目標執行緒 IME 視窗:
+        # 先用「跨行程可靠」的 WM_IME_CONTROL 查目標執行緒 IME 視窗:
         # 在 HIS/Word 等其他程式打字時,舊的 ImmGetContext 路徑讀不到中文模式 → 縮寫
         # 照樣展開。此法向該行程的 IME 視窗發訊息問狀態,跨行程有效。
         #   中文輸入 = IME 開啟(GETOPENSTATUS) 且 轉換模式為 NATIVE(GETCONVERSIONMODE)。
@@ -731,7 +714,7 @@ def input_method_skip_reason() -> Optional[str]:
                     timeout_ms=120)
                 if ok_conv and ok_open:
                     if open_status and (conv_mode & _IME_CMODE_NATIVE):
-                        # 中文模式底下★還要再分一層★:正在組字的處置是「打完就好」,
+                        # 中文模式底下還要再分一層:正在組字的處置是「打完就好」,
                         # 停在中文模式的處置是「切英數」—— 給錯指示比不給更糟。
                         if _composition_in_progress(imm32, hwnd):
                             return IME_SKIP_COMPOSING
@@ -792,9 +775,9 @@ def input_method_skip_reason() -> Optional[str]:
         return None
 
 
-# -----------------------------------------------------------------------------
+# ---
 # 外部文字展開程式偵測 (PhraseExpress 等) — 避免雙重展開衝突
-# -----------------------------------------------------------------------------
+# ---
 # 已知的文字展開 / 巨集程式 exe 名稱 (小寫)。執行中就暫停本程式縮寫。
 _KNOWN_EXPANDER_EXES: frozenset = frozenset({
     "phraseexpress.exe",       # PhraseExpress
@@ -974,9 +957,9 @@ def close_auto_closable_expanders() -> list:
     return closed
 
 
-# -----------------------------------------------------------------------------
+# ---
 # Win32 剪貼簿（paste mode 用，避免逐字 keystroke race condition）
-# -----------------------------------------------------------------------------
+# ---
 _CF_UNICODETEXT = 13
 _GMEM_MOVEABLE = 0x0002
 _CLIPBOARD_OPEN_ATTEMPTS = 3
@@ -1172,10 +1155,10 @@ def _clipboard_has_nontext_data() -> bool:
         return False
 
 
-# -----------------------------------------------------------------------------
+# ---
 # 原子 SendInput（避免 race condition：一次 call 內所有 events 連續 dispatch，
 # 中間不會被 user 真實 keystroke 插隊）
-# -----------------------------------------------------------------------------
+# ---
 _INPUT_KEYBOARD = 1
 _KEYEVENTF_KEYUP = 0x0002
 
@@ -1356,14 +1339,10 @@ def _is_native_edit_control(hwnd: int) -> bool:
 def _line_break_is_one_position(hwnd: int) -> bool:
     """這個控制項的 EM_GETSEL/EM_SETSEL 是不是把一個換行算成【1 個】位置。
 
-    [2026-10-28 記事本展不開] RichEdit 2.0 以後(RichEdit20W、RICHEDIT50W、
-    Windows 11 記事本的 RichEditD2DPT、Delphi TRichEdit…)內部段落結尾只有 `\\r`,
-    位置一個換行算 1;但 WM_GETTEXT 回的全文是 `\\r\\n`(算 2)。實測 Win11 記事本
-    三行文字:caret=33、全文長 35 → 從第二行起每多一個換行就錯開 1 格,suffix
-    永遠核對不到 → 輪詢到逾時 → ABORT(安靜地不展開)。第一行因為前面沒有換行
-    而正常,所以看起來像「記事本不能用」。
-    標準 Edit/TMemo(HIS 的欄位)兩邊都算 2,不受影響。RichEdit 1.0(class 恰為
-    "RichEdit")仍是 CRLF 算 2,所以排除。"""
+    RichEdit 2.0 以後（RichEdit20W、RICHEDIT50W、Windows 11 記事本的 RichEditD2DPT、Delphi TRichEdit…）
+    位置一個換行算 1，但 WM_GETTEXT 的全文算 2：從第二行起每多一個換行錯開 1 格，suffix 核對不到 → 安靜地不展開。
+    標準 Edit/TMemo（HIS 的欄位）兩邊都算 2；RichEdit 1.0（class 恰為 "RichEdit"）也算 2，所以排除。
+    """
     class_name = _get_window_class_name(hwnd).casefold()
     return "richedit" in class_name and class_name != "richedit"
 
@@ -1420,7 +1399,7 @@ def _replace_native_edit_suffix(
     (start + len(replacement) - cursor_left)。原生控制項用 EM_SETSEL 比送
     LEFT 方向鍵更可靠。
     [AB-06] native 路徑把 \\n 正規化為 \\r\\n，原生 Edit 才不會把換行顯示成方框。
-    [2026-10-28] RichEdit 2.0+(Win11 記事本)換行算 1 格:全文與展開內容都換成 \\r,
+    RichEdit 2.0+(Win11 記事本)換行算 1 格:全文與展開內容都換成 \\r,
     caret 才對得上(見 _line_break_is_one_position)。
     """
     hwnd = _get_focused_window_handle()
@@ -1430,7 +1409,7 @@ def _replace_native_edit_suffix(
     one_position = _line_break_is_one_position(hwnd)
     orig_replacement = replacement
     replacement = _to_control_line_breaks(replacement, one_position)
-    # [AB-06/codex P2] 游標標記前那段【換算成控制項的換行寫法】後再量長度:Edit 的裸 \n
+    # 游標標記前那段【換算成控制項的換行寫法】後再量長度:Edit 的裸 \n
     # 變 \r\n 多 1 格、RichEdit 的 \r\n 變 \r 少 1 格,已是目標寫法的不變長。
     before_cursor = None
     if 0 < cursor_left <= len(orig_replacement):
@@ -1451,7 +1430,7 @@ def _replace_native_edit_suffix(
                     if _get_focused_window_handle() != hwnd:
                         return _NATIVE_ABORT          # 焦點已離開,別動
                     start = caret - len(expected_suffix)
-                    # [2026-07-26 審查 ★字中展開★] 完整字邊界要用【欄位真實文字】再確認一次。
+                    # [2026-07-26 審查 字中展開] 完整字邊界要用【欄位真實文字】再確認一次。
                     # 上游 _try_expand 是拿【內部 buffer】的前一字元判斷,而 buffer 在
                     # cool-down 期間【不收按鍵】(見 _cooldown_until 那道 return)——
                     # 使用者在 cooldown 內打的字沒進 buffer,buffer 的前綴就是空的 →
@@ -1474,14 +1453,13 @@ def _replace_native_edit_suffix(
                     if before_cursor is not None:
                         # EM_SETSEL 用 UTF-16 code-unit 位移,Python len() 是 code point；
                         # 標記前那段以 UTF-16 長度算偏移,非 BMP 字元(罕見)也正確。
-                        # [codex review 2026-06-15]
                         final = start + len(
                             before_cursor.encode("utf-16-le")) // 2
                         if final >= start:
                             _send_message_timeout(
                                 hwnd, _EM_SETSEL, final, final)
                     return _NATIVE_REPLACED
-                # [codex P1] suffix 不符,多半是觸發空白還沒抵達目標控制項(正常時序窗口)
+                # suffix 不符,多半是觸發空白還沒抵達目標控制項(正常時序窗口)
                 # → 繼續輪詢到 deadline,不可立即放棄(否則常態漏展開)。
 
         remaining = deadline - time.monotonic()
@@ -1491,9 +1469,9 @@ def _replace_native_edit_suffix(
         time.sleep(min(_NATIVE_EDIT_POLL_INTERVAL_SEC, remaining))
 
 
-# -----------------------------------------------------------------------------
+# ---
 # 引擎主體
-# -----------------------------------------------------------------------------
+# ---
 # `keyboard` event.name 對 printable 鍵會是單字元（'a'、'1'、','...）
 # 對特殊鍵會是 'space' / 'enter' / 'tab' / 'backspace' / 'shift' ... 等
 _TRIGGER_KEY_NAMES = {"space"}  # 對應 user spec 的「空白鍵」
@@ -1512,7 +1490,7 @@ _BACKSPACE_KEY_NAMES = {"backspace"}
 # 除此之外的任何鍵（printable / backspace / left / delete / enter…）在我方尚未開始送鍵
 # （self._sending=False）時出現 → 判定為使用者真實輸入夾入 → 標記 _interleaved，
 # _do_replace 送鍵前據此整次放棄。改用「送鍵階段旗標」而非按鍵名白名單：因為 SendInput
-# 送出的 backspace/v/left 與使用者真打的同名、無法用名稱區分（codex P1）。
+# 送出的 backspace/v/left 與使用者真打的同名、無法用名稱區分。
 _MODIFIER_KEY_NAMES = {
     "shift", "left shift", "right shift",
     "ctrl", "left ctrl", "right ctrl",
@@ -1528,11 +1506,11 @@ class AbbrevEngine:
     # 觸發後一次連送的 backspace 上限，純防呆。
     MAX_BACKSPACE = MAX_ABBREV_LENGTH + 1
 
-    # [v7 2026-05-28] 為了「寧慢求對」全面拉長各延遲，確保刪除/展開正確：
+    #  為了「寧慢求對」全面拉長各延遲，確保刪除/展開正確：
     # 展開後的冷卻時間（s）— 期間 buffer 暫停累積，避免 user 連打第二組
     # 縮寫時後續 keystroke 跟我們的 paste 競態。需 >= 整個替換流程時間。
     COOLDOWN_SEC = 0.9
-    # [W9 2026-07-03] 非系統管理員時 BlockInput 失敗 → 展開期間無法凍結使用者輸入,
+    # 非系統管理員時 BlockInput 失敗 → 展開期間無法凍結使用者輸入,
     # 只能靠 cooldown 保護。此時把 cooldown 額外拉長,縮小「backspace+貼上」之間使用者
     # 真實按鍵夾入的窗口(admin 環境走 BlockInput 凍結,不受此影響)。
     NON_ADMIN_EXTRA_COOLDOWN_SEC = 0.6
@@ -1581,11 +1559,11 @@ class AbbrevEngine:
         self._ime_skipped = False
         # [AB-08] 最後一次可打字按鍵的時間(monotonic),供 buffer 閒置自動清空。
         self._last_key_ts = 0.0
-        # [W8 2026-07-03] 展開世代 token:每次展開/自癒遞增。延遲的 cooldown Timer
+        # 展開世代 token:每次展開/自癒遞增。延遲的 cooldown Timer
         # (_clear)只在 token 未變時才清 buffer —— 避免「自癒已恢復、使用者重新打字後」
         # 一個晚爆的舊 Timer 把新輸入清掉。單一寫者(hook 緒),GIL 下讀寫原子,無需鎖。
         self._suppress_token = 0
-        # [2026-06-05] 上次打字時的鍵盤焦點控制項 HWND。焦點(欄位/視窗)改變就清空
+        # 上次打字時的鍵盤焦點控制項 HWND。焦點(欄位/視窗)改變就清空
         # buffer，避免在 A 欄打"ne"、點到 B 欄打"v1 "被拼成假縮寫 nev1 而誤觸發。
         self._last_focus_hwnd: int = 0
         # 展開後的冷卻截止時間（monotonic）
@@ -1594,21 +1572,21 @@ class AbbrevEngine:
         # 注意：外部程式的「持續監看/重評估」由 main.py 的 _abbrev_monitor_external
         # （UI thread, root.after）驅動，本引擎不另起 timer，避免重複輪詢。
         self._external_expander: Optional[str] = None
-        # [2026-06-08] 本次 install 實際強制關閉了哪些外部展開程式（供 UI 跳提示用）。
+        # 本次 install 實際強制關閉了哪些外部展開程式（供 UI 跳提示用）。
         # 每次 install 重置；非空代表這次真的關掉了東西、main.py 應主動跳提示告知使用者。
         self._closed_expanders: list = []
         # [AB-09] 「因輸入法而跳過展開」的對外通報 callback 與限流時間戳（per reason）。
         self._ime_skip_notifier: Optional[Callable[[str, str], None]] = None
         self._ime_skip_last_notice: dict[str, float] = {}
 
-    # ------------------------------------------------------------------ 公開 API
+    # --- 公開 API
     def set_ime_skip_notifier(
         self, cb: Optional[Callable[[str, str], None]]
     ) -> None:
         """設定「因輸入法而跳過展開」的通報 callback(傳 None 解除)。
 
         callback 收到 (reason, abbrev),reason 是 IME_SKIP_* 之一。
-        ★它在 keyboard hook 執行緒被呼叫,不可以直接碰 Tk★ —— main.py 走
+        它在 keyboard hook 執行緒被呼叫,不可以直接碰 Tk —— main.py 走
         put_ui_message(佇列)把訊息交回 UI 緒。限流在引擎這一端做,呼叫端不必再擋。
         """
         self._ime_skip_notifier = cb
@@ -1616,7 +1594,7 @@ class AbbrevEngine:
     def _note_ime_skip(self, reason: str, abbrev: str) -> None:
         """把「安靜地沒展開」變成看得見的事:限流的 INFO log + 通報 UI。
 
-        ★訊息要能分開兩個原因★:組字中是「打完就好」,中文模式是「不切英數就永遠
+        訊息要能分開兩個原因:組字中是「打完就好」,中文模式是「不切英數就永遠
         不會展開」—— 對使用者而言處置完全不同。
         """
         now = time.monotonic()
@@ -1708,15 +1686,11 @@ class AbbrevEngine:
                 logging.exception("[abbrev] keyboard hook 掛載失敗")
                 self._press_hook = None
 
-    def uninstall(self) -> None:
-        with self._lock:
-            self._uninstall_locked()
-
     def is_installed(self) -> bool:
         with self._lock:
             return self._press_hook is not None
 
-    # ----------------------------------------------------------------- 內部工具
+    # --- 內部工具
     def _uninstall_locked(self) -> None:
         h = self._press_hook
         if h is not None:
@@ -1744,7 +1718,7 @@ class AbbrevEngine:
                 max_len = len(key)
         self._max_abbrev_len = max_len
 
-    # ------------------------------------------------------------------ 事件處理
+    # --- 事件處理
     def _on_press(self, event: Any) -> None:
         """keyboard 模組 on_press callback。"""
         try:
@@ -1753,7 +1727,7 @@ class AbbrevEngine:
             logging.exception("[abbrev] _on_press 處理失敗")
 
     def _reset_buffer_if_focus_changed(self) -> None:
-        """[2026-06-05] 鍵盤焦點(欄位/視窗)改變 → 清空 buffer。
+        """鍵盤焦點(欄位/視窗)改變 → 清空 buffer。
 
         防「跨欄位殘留拼成假縮寫」：在 A 欄打"ne"、滑鼠點到 B 欄再打"v1 "，原本
         buffer 會是"nev1"而誤觸發。每次打字前比對焦點控制項 HWND，變了就清空。
@@ -1806,7 +1780,7 @@ class AbbrevEngine:
 
         # [AB-08] buffer 閒置過久 → 清空(避免久前殘字與現在打的/觸發拼成假縮寫)。
         # 放在所有分支之前 → trigger(space) 也適用:等 >10s 後按空白不會展開很久前的殘留
-        # 候選(codex P2)。檢查用「上一次的 _last_key_ts」,更新在檢查之後。
+        # 候選。檢查用「上一次的 _last_key_ts」,更新在檢查之後。
         _now = time.monotonic()
         if self._buffer and (_now - self._last_key_ts) > self.BUFFER_IDLE_CLEAR_SEC:
             with self._lock:
@@ -1920,7 +1894,7 @@ class AbbrevEngine:
             ime_reason = input_method_skip_reason()
             if ime_reason is not None:
                 self._ime_skipped = True  # [AB-08] 通知觸發端清空 buffer(非保留)
-                # [AB-09] 這條★是本函式唯一「依當前聚焦視窗而不同」的閘門★,也就是
+                # [AB-09] 這條是本函式唯一「依當前聚焦視窗而不同」的閘門,也就是
                 # 「HIS 展得開、瀏覽器展不開」唯一可能的來源。舊版只寫 debug log
                 # (log level=INFO)且畫面無回饋 → 使用者只看得到「沒反應」。
                 self._note_ime_skip(ime_reason, matched_key)
@@ -2071,7 +2045,7 @@ class AbbrevEngine:
                     (_VK_CONTROL, False),
                 ]
 
-                # [AB-03 codex P1] 送鍵前最後一次確認:剪貼簿設定期間又有使用者按鍵夾入
+                # 送鍵前最後一次確認:剪貼簿設定期間又有使用者按鍵夾入
                 # → 放棄(finally 因 clip_ok=True 會把剪貼簿還原成使用者原內容)。
                 if self._interleaved:
                     logging.info("[abbrev] 送鍵前偵測到夾入按鍵,放棄展開 abbrev=%s",
@@ -2102,7 +2076,7 @@ class AbbrevEngine:
                 try:
                     # 2a-1. 先送 backspace 刪除「縮寫 + 觸發空白」
                     bs_ok = _send_atomic_keystrokes(bs_events)
-                    # [2026-07-26 審查] backspace 沒送成功就【不可以貼上】:縮寫還留在
+                    # backspace 沒送成功就【不可以貼上】:縮寫還留在
                     # 欄位裡,再貼上展開內容會變成「nev nevus, benign appearing」這種
                     # 疊字,直接寫進病歷。舊版無條件往下送 Ctrl+V,只把 bs_ok 併進
                     # used_paste(那只影響後續判斷,擋不住已經貼出去的字)。
@@ -2152,7 +2126,7 @@ class AbbrevEngine:
                         "[abbrev] 多行展開且剪貼簿不可用,放棄(避免 keystroke 把換行"
                         "打成 Enter 送出表單) abbrev=%s", abbrev_key)
                     return
-                # [AB-03 codex P1] keystroke 送鍵前最後確認夾入。
+                # keystroke 送鍵前最後確認夾入。
                 if self._interleaved:
                     logging.info("[abbrev] 送鍵前偵測到夾入按鍵,放棄展開(keystroke) "
                                  "abbrev=%s", abbrev_key)
@@ -2227,7 +2201,7 @@ class AbbrevEngine:
         展開/自癒(self._suppress_token 已前進)→ 這個延遲 Timer 已過期,不可再清 buffer
         (否則會清掉使用者自癒/新展開後打的字)。
 
-        [W8 codex review] token 檢查與 buffer 清除在【同一把 _lock】內原子完成 —— 否則
+        token 檢查與 buffer 清除在【同一把 _lock】內原子完成 —— 否則
         「檢查通過後、清除前」被自癒/新輸入插隊(hook 緒 bump token + 打新字)會造成
         check-then-act race 仍清掉新 buffer。所有 token 變動(_try_expand/自癒)亦在
         _lock 內,與此檢查序列化。"""

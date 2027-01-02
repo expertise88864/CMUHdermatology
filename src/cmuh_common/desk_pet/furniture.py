@@ -710,7 +710,7 @@ def room(wall_id: str) -> Any:
     return image
 
 
-# ── 光線（只改看起來的樣子，和規則無關）──────────────────────────────
+# ── 光線（只改看起來的樣子，和規則無關）──
 
 DAY, DUSK, NIGHT = "day", "dusk", "night"
 NEAR = "near"                                                       # 晚上，但旁邊有燈

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 Count = Callable[[Any, date], float]
 
 
-# ── 照顧方式：長成成蟲那一刻看這一隻的紀錄 ────────────────────────────
+# ── 照顧方式：長成成蟲那一刻看這一隻的紀錄 ──
 
 class Care(NamedTuple):
     id: str
@@ -71,7 +71,7 @@ def grown_into(p: Pet, have: Callable[[str], bool], today: date) -> str:
     return next((c.id for c in done if not have(c.id)), "") or next((c.id for c in done if c.count(p, today) >= c.again), "")
 
 
-# ── 蛋：旅行、朋友、季節 ──────────────────────────────────────────────
+# ── 蛋：旅行、朋友、季節 ──
 
 SEASONS = {"butterfly": ("春天", (3, 4, 5)), "icecream": ("夏天", (6, 7, 8)), "deer": ("秋天", (9, 10, 11))}
 
@@ -111,7 +111,7 @@ def special_egg(state: PetState, today: date, rng: random.Random) -> str:
     return rng.choice(here) if here and rng.random() < _AGAIN else ""
 
 
-# ── 衣櫃 ──────────────────────────────────────────────────────────────
+# ── 衣櫃 ──
 
 def _stat(name: str) -> Count:
     return lambda state, _today: int(state.stats.get(name, 0))
@@ -148,7 +148,7 @@ def rainy(today: date) -> bool:
     return today.month in (5, 6)
 
 
-# ── 圖鑑寫的「做到哪裡」 ──────────────────────────────────────────────
+# ── 圖鑑寫的「做到哪裡」 ──
 
 _NEXT = "條件已經到了，接下來就會生這顆蛋。"
 

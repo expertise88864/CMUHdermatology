@@ -42,22 +42,6 @@ def system_idle_seconds() -> float:
         return 0.0
 
 
-def should_rehook_hotkeys(
-    has_profile: bool,
-    *,
-    shutting_down: bool,
-    subsystem_running: bool,
-    modules_ready: bool,
-) -> bool:
-    """Return True when the guardian may safely refresh hotkey hooks."""
-    return (
-        bool(has_profile)
-        and not shutting_down
-        and not subsystem_running
-        and bool(modules_ready)
-    )
-
-
 def should_probe_hook_health(
     hook_silent_sec: float, *, quiet_threshold_sec: float = 150.0,
 ) -> bool:

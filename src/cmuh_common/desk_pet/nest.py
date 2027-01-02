@@ -176,7 +176,7 @@ def depth(row: list, nest: dict | None = None) -> tuple[int, int, int]:
     return (0 if one is not None and one.wall else 1 if row[0] in _FLAT else 2), row[2], 0
 
 
-# ── 下一個目標 ────────────────────────────────────────────────────────
+# ── 下一個目標 ──
 
 def goals(state: PetState, today: date) -> list[tuple[str, Thing, int]]:
     """還沒拿到的家具與背景，最接近的在前面；節日限定的不算目標。回傳（種類, 東西, 做到多少）。"""
@@ -199,7 +199,7 @@ def earned(state: PetState, today: date) -> list[tuple[str, Thing]]:
             if state.has(kind, thing.id) or thing.count(state, today) >= thing.need]
 
 
-# ── 畫面 ──────────────────────────────────────────────────────────────
+# ── 畫面 ──
 
 @lru_cache(maxsize=256)
 def cells(look: sprites.Look, mirrored: bool = False) -> Any:

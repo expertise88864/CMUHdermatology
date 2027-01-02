@@ -6,7 +6,7 @@ import logging
 import re
 from typing import Any
 
-# ★止掛提醒的對象由使用者在設定頁從醫師名單挑選★（2026-12-23 使用者）
+# 止掛提醒的對象由使用者在設定頁從醫師名單挑選（2026-12-23 使用者）
 #   存在 threshold_settings.json 的 `stop_alerts`：{醫師: {"2晚上": 100}}，數字是星期（0＝週一）。
 #   名單裡有的醫師才提醒，沒填人數的診次不提醒；`alert_doctors()` 是唯一的讀法。
 #   還沒有 `stop_alerts` 的舊設定檔，沿用以前四位醫師各自的開關和人數（下面三張表）。
@@ -98,7 +98,7 @@ def alert_doctors(threshold_settings: Any) -> dict[str, dict[Slot, Any]]:
             for name, limits in chosen.items() if isinstance(limits, dict)}
 
 
-# ★門檻的合理範圍★(2026-08-05 外審第 5 輪 P2-09)
+# 門檻的合理範圍
 #   下限不是 1 而是 20:`is_near_alert_threshold` 的判準是 `count >= 門檻 - margin`,
 #   margin 預設 10。門檻若 ≤ 10,第一位病人掛進來就「接近門檻」——「還沒真的滿」
 #   與「快滿了」再也分不開,提醒等於恆真。門檻 0/負數更是直接恆真。
@@ -110,13 +110,13 @@ MAX_THRESHOLD = 400
 def validate_threshold_entry(cfg_key: str, raw: Any) -> tuple:
     """設定頁一格門檻 → (要存的值, 錯誤訊息)。錯誤訊息非空 = 呼叫端必須拒絕存檔。
 
-    ★留空 = 這個診次【沒有門檻】,不是 0★
+    留空 = 這個診次【沒有門檻】,不是 0
       門檻 0 會讓 `is_near_alert_threshold`(count >= 0 - margin)恆真 ——
       「還沒設定」會變成「每一診都提醒」,方向完全相反。這一格原本的寫法是
       `except: DEFAULT_THRESHOLDS.get(key, 0)`,對沈冠宇那三個【刻意沒有預設】
       的診次就會存下 0。故:空字串一律存 ""(build_doctor_threshold_map 會跳過)。
 
-    ★[2026-08-05 外審第 5 輪 P2-09/P2-10] 不合法就報錯,不要替使用者猜★
+    不合法就報錯,不要替使用者猜
       上一版對打錯字的處置是「沿用原廠預設,沒有預設就退成空」——兩種都是
       **靜默改掉使用者的設定**:
         * 原本自訂 88、手滑打成 `8O` → 存檔後悄悄變回原廠的 59
@@ -149,7 +149,7 @@ def build_doctor_threshold_map(doctor_name: str, threshold_settings: dict | None
             value = int(raw)
         except (TypeError, ValueError):
             continue
-        # ★[2026-08-05 外審第 6 輪 P2-04] 執行期也要驗範圍★
+        # 執行期也要驗範圍
         #   設定頁的驗證只擋得住「現在存進去的」;舊版曾存下的 0、使用者手改
         #   JSON 的 -1、損壞檔案裡的異常值,都是從這裡直接生效 —— 而門檻 ≤
         #   margin(10) 會讓提醒恆真(count >= 門檻-10)。與 UI 用同一組界線,
@@ -200,7 +200,7 @@ def is_near_alert_threshold(
         normalized_margin = 10
 
     for appt_item in sessions:
-        # [CL-04 audit 2026-07-12] 已止掛(is_stopped:不會再增號)不應因既有數接近門檻而誤發「快滿」。
+        # 已止掛(is_stopped:不會再增號)不應因既有數接近門檻而誤發「快滿」。
         if isinstance(appt_item, dict) and appt_item.get("is_stopped"):
             continue
         session_name, status_text = appt_item_session_and_count_text(appt_item)

@@ -55,7 +55,7 @@ def unpack(value: Any, types: dict[str, type]) -> Any:
     return {"tuple": tuple, "set": set, "frozenset": frozenset}[kind](unpack(v, types) for v in body)
 
 
-# ── 存檔 ────────────────────────────────────────────────────────────
+# ── 存檔 ──
 def _load(path: str) -> Optional[dict]:
     """全部的進度；檔案暫時讀不到時是 None（這時不能寫，以免蓋掉）。"""
     from .atomic_io import safe_load_json_ex

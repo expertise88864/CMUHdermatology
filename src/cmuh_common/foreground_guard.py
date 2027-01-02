@@ -5,7 +5,7 @@
 就把焦點還給醫師的視窗。要「視窗種類」和「行程」都對才算是 HIS；認不出來就不保護，
 絕不亂搶。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -20,9 +20,9 @@ from cmuh_common.his_window import (
     get_class_name_of as _get_class_name_of,
 )
 
-# =============================================================================
+# ===
 # Smart Foreground Protector — F9/F10 背景執行時保護使用者焦點
-# =============================================================================
+# ===
 # 設計：背景 thread 監看 foreground。
 #   - 預設不動：使用者在醫院視窗，新 popup 開了就讓它開（正常前景）
 #   - 偵測到使用者切到「非醫院視窗」(Chrome / Notepad / ...) → 記住該視窗
@@ -60,7 +60,7 @@ class _ForegroundProtector:
         """視窗身分 = (PID, class, title)。用來偵測 HWND 被回收後換了個視窗。
         取不到 PID(視窗已消失)回 None。
 
-        [外審 R4] 只用 (PID, class) 擋不住「同一個程式關掉一個視窗、又開一個同 class
+        只用 (PID, class) 擋不住「同一個程式關掉一個視窗、又開一個同 class
         的新視窗」剛好拿到同一個 HWND(例:瀏覽器關一個視窗再開一個)。加上標題後,
         這種情況幾乎必然被偵測到(不同分頁/文件標題不同)。
         三者【全都相同】時仍會被當成同一個視窗 —— 那代表同程式、同類型、同標題,
@@ -84,7 +84,7 @@ class _ForegroundProtector:
         self._tracked_identity = ident or self._window_identity(hwnd)
 
     def _tracked_still_valid(self) -> bool:
-        """[2026-07-26 外審 R2] 只檢查 IsWindow 不夠:視窗在兩次輪詢(300ms)之間關閉、
+        """只檢查 IsWindow 不夠:視窗在兩次輪詢(300ms)之間關閉、
         HWND 又被【回收】給另一個視窗時,IsWindow 仍為真 → SetForegroundWindow 會把
         焦點搶去那個毫不相干的新視窗。故連 (PID, class) 身分一起比對。"""
         if not self.tracked_user_hwnd:
@@ -96,7 +96,7 @@ class _ForegroundProtector:
         return self._window_identity(self.tracked_user_hwnd) == self._tracked_identity
 
     def _is_hospital_window(self, hwnd: int, cls: str) -> bool:
-        """[2026-07-26 審查] 醫院視窗要【class + 行程】兩者都對。
+        """醫院視窗要【class + 行程】兩者都對。
 
         只比 class 的話,別的 Delphi 程式(class 名稱本來就容易撞)一取得前景就會被
         當成「醫院搶焦點」→ 保護器把使用者正在用的視窗搶回去,反而是它在搶焦點。
@@ -104,12 +104,12 @@ class _ForegroundProtector:
         if cls not in HOSPITAL_WINDOW_CLASSES:
             return False
         if not self._his_pid:
-            # [外審 R3] 不可退回「只比 class」:HOSPITAL_WINDOW_CLASSES 裡有 #32770
+            # 不可退回「只比 class」:HOSPITAL_WINDOW_CLASSES 裡有 #32770
             # (Windows 標準對話框,任何程式都在用)→ 別的程式一跳存檔/警告框就會被當成
             # 「醫院搶焦點」,保護器反而把使用者正在用的視窗搶走。
             # 認不出 HIS 就【不做保護】(頂多焦點被 HIS 搶走=困擾),絕不亂搶。
             return False
-        # [外審] HIS PID 已知時,候選視窗的 PID 取不到【不可】當成醫院視窗 ——
+        # HIS PID 已知時,候選視窗的 PID 取不到【不可】當成醫院視窗 ——
         # 那正是「class 撞名的別程式視窗」最可能發生的情況,放行等於這個修正沒做。
         # 退回只比 class 的後備只適用於「連 HIS PID 都拿不到」。
         return _get_window_pid(hwnd) == self._his_pid
@@ -150,7 +150,7 @@ class _ForegroundProtector:
                     continue
                 cur_cls = _get_class_name_of(cur)
                 is_hospital = self._is_hospital_window(cur, cur_cls)
-                # [2026-07-26 審查] 追蹤的視窗關掉後要【清掉】。舊版只在 restore 前
+                # 追蹤的視窗關掉後要【清掉】。舊版只在 restore 前
                 # 檢查 IsWindow 卻不清空 —— Windows 會回收 HWND 值,同一個數字之後可能
                 # 屬於【別的視窗(甚至 HIS 自己的)】,那時 SetForegroundWindow 就把焦點
                 # 拉到一個使用者根本沒在用的視窗。

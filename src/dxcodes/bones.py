@@ -12,7 +12,7 @@ from .book import Book, visit
 from .fractures import _levels
 from .quick import rule
 
-# ── 第幾節 ────────────────────────────────────────────────────────────
+# ── 第幾節 ──
 _REGION = rule(r",? ?(?:at |in )?\b((?:occipito-atlanto-axial|high cervical|mid-cervical|cervicothoracic|thoracolumbar|lumbosacral|sacral and sacrococcygeal|unspecified cervical|cervical|thoracic|lumbar) region(?:, unspecified level)?|C\d-C\d level|(?:unspecified site|site unspecified))", re.I)
 _LEVELS = rule(r"(?<![A-Za-z0-9])[CTL]\s?-?\d{1,2}(?:\s*(?:[-/~,、&+]|and)\s*[CTLS]?\s?-?\d{1,2})*(?![\d.])|第?[一二三四五1-5]腰椎|第?[一二三四五六七八九十1-9]{1,2}胸椎", re.I)
 _SAID = (("cervical", r"\bcervical\b|\bC[- ]?spine\b|\bneck\b|頸椎?"), ("cervicothoracic", r"cervico-?thoracic"), ("thoracolumbar", r"thoraco-?lumbar|\bTL spine|胸腰椎"), ("thoracic", r"\bthoracic\b|\bT[- ]?spine\b|胸椎"),
@@ -70,7 +70,7 @@ class Spine:
         return rows.get(f"{there} region", code) if there else code
 
 
-# ── 兩個寫在一起的 ────────────────────────────────────────────────────
+# ── 兩個寫在一起的 ──
 _CLAUDICATION = rule(r"neurogenic (?:intermittent )?claudication|\bNIC\b|神經性(?:間歇性)?跛行|間歇性跛行", re.I)
 _NO = rule(r"\b(?:no|without|denied|denies|not|r/o)\b[^,;，；]{0,25}$|(?:無|沒有|否認)[^,;，；]{0,6}$", re.I)
 
@@ -108,7 +108,7 @@ def joined(codes: Iterable[str], names: Mapping[str, str]) -> dict[str, tuple[st
     return changes
 
 
-# ── 細節 ──────────────────────────────────────────────────────────────
+# ── 細節 ──
 _ARTERY = (("I60.2", r"\bA-?com|anterior communicating|\bACoA\b"), ("I60.3", r"\bP-?com|posterior communicating|\bPCoA\b"), ("I60.4", r"\bbasilar"), ("I60.5", r"vertebral arter|\bVA\b|\bPICA\b"), ("I60.1", r"\bMCA\b|middle cerebral"), ("I60.0", r"\bICA\b|carotid"))
 _INSIDE = rule(r"cerebral|cranial|brain|frontal|parietal|temporal|occipital|convexity|falx|falcine|sphenoid|parasagittal|\bCPA?\b|cerebello|olfactory|sella|tentori|petrocliv|foramen magnum|腦|顱", re.I)
 
@@ -214,7 +214,7 @@ def palsied_side(clause: str, lefty: bool) -> str:
     return ("3" if lefty else "1") if right else ("2" if lefty else "4")
 
 
-# ── 中風後遺症 ────────────────────────────────────────────────────────
+# ── 中風後遺症 ──
 _KINDS = (("0", r"\bSAH\b|subarachnoid ha?emorrhage|蜘蛛[網膜]*下腔出血"), ("1", r"\bICH\b|intra-?cerebral ha?emorrhage|ha?emorrhagic (?:stroke|CVA)|(?:cerebral|putaminal|thalamic|basal ganglia|pontine|cerebellar|brain) ha?emorrhage|腦出血|出血性腦?中風"),
           ("3", r"infarct\w*|ischa?emic (?:stroke|CVA)|腦梗塞|缺血性腦?中風|腦栓塞"), ("", r"\bstrokes?\b|\bCVAs?\b|中風"))
 _OLD = rule(r"\bold\b|\bs/p\b|sequelae?|\bpost-?|\bafter\b|\bfollowing\b|\bsince\b|\bprevious|\bprior\b|\bhx\b|\bh/o\b|history of|years? ago|yrs? ago|(?<!\d)(?:[2-9]|1\d|two|three|six)\s*(?:months?|mos?)\s*ago|residual|後遺症|陳舊|舊|曾|年前|[2-9二三四五六七八九]\s*個?月前|中風後", re.I)

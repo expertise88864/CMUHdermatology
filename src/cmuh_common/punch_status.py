@@ -18,13 +18,13 @@ import time as _time
 from datetime import date as _date, datetime, time as dt_time
 from typing import Optional
 
-# ─── 錯誤的「種類」:重試政策要看資料,不要看人話 ──────────────────────────
-# ★[外審第四輪 R4-P3-01] 為什麼要有這個★
+# ── 錯誤的「種類」:重試政策要看資料,不要看人話 ──
+# [外審第四輪 R4-P3-01] 為什麼要有這個
 # 原本 `_is_retryable_punch_error()` 是拿中文字去比對(「密碼錯誤」「selenium
 # 不可用」)。院方哪天把登入 Alert 改成「帳號已停用」「登入驗證失敗」,判準就會
-# 自動變成「可重試」→ 對一個已經終局失敗的帳號★再送一次帳密★(徒增鎖定次數),
+# 自動變成「可重試」→ 對一個已經終局失敗的帳號再送一次帳密(徒增鎖定次數),
 # 而且整批的時間預算被吃掉一半。
-# ★邊界畫在這裡★:【我們自己產生】的錯誤一律帶 kind(資料);
+# 邊界畫在這裡:【我們自己產生】的錯誤一律帶 kind(資料);
 #   portal 自己吐出來的 Alert 文字沒有辦法變成資料 —— 那是外部人話,
 #   維持既有的字串判準,並在 `_is_retryable_punch_error` 明寫它是殘餘風險。
 PUNCH_ERR_TERMINAL = "terminal"    # 再試一次也一樣(帳密錯、環境缺、契約變了)
@@ -34,8 +34,8 @@ PUNCH_ERR_TRANSIENT = "transient"  # 值得清 session 再試一次
 class PunchError(str):
     """帶 `kind` 的錯誤訊息。
 
-    ★刻意是 `str` 的子類★:顯示端(會診信件的「⚠️ 查詢失敗（…）」)拿它去
-    格式化與 escape,行為必須★逐位元不變★;新增的只有機器讀得懂的 `kind`。
+    刻意是 `str` 的子類:顯示端(會診信件的「⚠️ 查詢失敗（…）」)拿它去
+    格式化與 escape,行為必須逐位元不變;新增的只有機器讀得懂的 `kind`。
     這樣「怎麼顯示」與「要不要重試」就不再共用同一個人話字串。
     """
     __slots__ = ("kind",)
@@ -116,7 +116,7 @@ def classify(scheduled: bool, detected: bool) -> str:
     return PUNCH_OK if detected else PUNCH_FAIL
 
 
-# ── 班別 → 排班 key / 打卡型別 / 時間窗 的對應(會診信件用) ──────────────────
+# ── 班別 → 排班 key / 打卡型別 / 時間窗 的對應(會診信件用) ──
 # 上班:涵蓋「早上上班 am_in」與「中午上班 midday_in」,任一排班即視為今日需上班;
 #       portal 的上班打卡型別字串為 "上班"。
 # 下班:對應 pm_out(17:00-17:30);型別字串為 "下班"。
@@ -143,7 +143,7 @@ def evaluate_account(schedule: dict, swipes, am_window, pm_window,
     }
 
 
-# ── selenium 讀表(延後 import) ─────────────────────────────────────────────
+# ── selenium 讀表(延後 import) ──
 def read_today_swipes(driver, username: str, password: str, *,
                       login_url: str = PUNCH_LOGIN_URL, wait_sec: int = 15):
     """用已建好的 driver 登入並讀今日 Gv_attppre。回 (swipes, error)。
@@ -164,7 +164,7 @@ def read_today_swipes(driver, username: str, password: str, *,
 
     wait = WebDriverWait(driver, wait_sec)
     try:
-        # [2026-06-22] 多帳號共用同一個 driver 逐一查 → 先清掉上一個帳號殘留的登入 session,
+        # 多帳號共用同一個 driver 逐一查 → 先清掉上一個帳號殘留的登入 session,
         # 否則 portal 可能仍認得上一個帳號、login.aspx 被導走 → 這個帳號登入逾時(實機:同一批
         # 信件固定那幾個帳號「登入逾時/失敗」)。首個帳號尚未導頁時 delete 會丟例外,忽略即可。
         try:
@@ -195,7 +195,7 @@ def read_today_swipes(driver, username: str, password: str, *,
             try:
                 btn = wait.until(EC.element_to_be_clickable((By.ID, "bt_login")))
                 driver.execute_script("arguments[0].click();", btn)
-                # [2026-07-06] 登入成功錨點改用 lb_systime,不再等 Gv_attppre。空的 GridView
+                # 登入成功錨點改用 lb_systime,不再等 Gv_attppre。空的 GridView
                 # (當日尚無刷卡紀錄)不渲染 → 等 Gv_attppre 逾時 → 誤判「登入逾時/失敗」。
                 # lb_systime 在登入後一定存在(空表也在);下方 JS 對不存在的表安全回 []=今日無紀錄。
                 WebDriverWait(driver, 10).until(
@@ -209,7 +209,7 @@ def read_today_swipes(driver, username: str, password: str, *,
                     _alert = driver.switch_to.alert
                     _txt = (_alert.text or "").strip()
                     _alert.accept()
-                    # [SP-07 2026-07-12] 回實際 alert 文字(而非硬編「帳號/密碼錯誤」)。硬編含「密碼
+                    # 回實際 alert 文字(而非硬編「帳號/密碼錯誤」)。硬編含「密碼
                     # 錯誤」會讓 _is_retryable_punch_error 判不可重試,暫態問題(逾時彈框)因此失去重試。
                     return [], (_txt[:30] or "登入 Alert")
                 except Exception:
@@ -236,19 +236,19 @@ def read_today_swipes(driver, username: str, password: str, *,
         except Exception:
             logging.debug("[punch] 讀/解析網站系統日期例外", exc_info=True)
         if not _sys_date_parsed:
-            # ★[外審第四輪 R4-P2-02] 「猜不到今天是哪天」不是「今天沒打卡」★
-            # 上一版記了 warning 之後★仍然沿用本機日期繼續查,而且 error=None★
+            # [外審第四輪 R4-P2-02] 「猜不到今天是哪天」不是「今天沒打卡」
+            # 上一版記了 warning 之後仍然沿用本機日期繼續查,而且 error=None
             # —— 對呼叫端而言那是一個「查詢成功」的權威答案。於是:
             #     portal 今天 = 09/02、本機時鐘 = 09/01(或 portal 改了日期格式)
             #   → 挑不到今日的列 → swipes=[] → error=None
             #   → `evaluate_account` 對今天有排班的人判 PUNCH_FAIL
-            #   → 醫師收到一封說他★沒打卡★的信,而他其實打了。
+            #   → 醫師收到一封說他沒打卡的信,而他其實打了。
             # 那句 warning 自己就寫著這個風險(「可能挑錯今日列而誤報未打卡」)
             # —— 宣稱與行為要一致:證明不了就不要回答。
-            # ★方向★:顯示端對 error 有既有的「⚠️ 查詢失敗(…)」語意,
+            # 方向:顯示端對 error 有既有的「⚠️ 查詢失敗(…)」語意,
             #   全體帳號一起變成查詢失敗是誠實的,而且會逼人來修版面;
             #   分散的假「未打卡」不會。
-            # ★不可重試★:清 session 再登一次不會讓日期變得解析得出來,
+            # 不可重試:清 session 再登一次不會讓日期變得解析得出來,
             #   只會把整批時間預算吃掉一半(後面的帳號變成「查詢逾時(略過)」)。
             logging.error(
                 "[punch] ★無法確認打卡系統日期★(lb_systime 原文=%r)—— "
@@ -300,10 +300,10 @@ def _is_retryable_punch_error(err) -> bool:
     明確帳密錯誤 / selenium 環境不可用 / 契約變了 → 不重試
     (重試也一樣,只會浪費整批時間預算)。
 
-    ★[外審第四輪 R4-P3-01] 判準的優先序★
-    ① 我們自己產生的錯誤帶 `kind` → ★看資料★,不看字面;
+    [外審第四輪 R4-P3-01] 判準的優先序
+    ① 我們自己產生的錯誤帶 `kind` → 看資料,不看字面;
     ② 只有 portal 自己吐的 Alert 文字沒有 kind → 才退回字串比對。
-    ★殘餘風險(誠實揭露)★:院方若把登入 Alert 改成不含「密碼錯誤」的說法
+    殘餘風險(誠實揭露):院方若把登入 Alert 改成不含「密碼錯誤」的說法
     (「帳號已停用」「登入驗證失敗」…),②會把終局失敗判成可重試 → 那個帳號
     每輪多送一次帳密。目前沒有證據說院方已經改;真要根治得由 portal 端給出
     可判別的訊號(狀態碼/欄位),不是在這裡多抄幾個中文詞 ——

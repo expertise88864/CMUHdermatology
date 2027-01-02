@@ -93,9 +93,3 @@ WORDS: dict[str, tuple[tuple[str, str], ...]] = {"gift": GIFT, "whisper": WHISPE
 def warm(line: str) -> Act:
     """窩在蛋旁邊顧著。"""
     return _act("warm", Step(1.0, SIT, "happy", gaze="front"), Step(4.2, LOAF, "happy", line), Step(1.4, LOAF, "sleep"), Step(1.0, FRONT, "happy", mark="heart"))
-
-
-def lines() -> list[str]:
-    """全部的台詞（檢查字數用）。"""
-    pairs = [line for rows in (*WORDS.values(), STARE_END) for pair in rows for line in pair if line]
-    return [*pairs, *TEACH, *TRIED, *GOOD, *DONE, *WARM, *RACE, *WON, *LOST]

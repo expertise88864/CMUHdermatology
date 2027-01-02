@@ -308,7 +308,7 @@ def _vgrad(size, top: str, bottom: str, y1: float, y2: float, mask):
     return img
 
 
-# ── 給 UI 用的快取 ──────────────────────────────────────────────────────
+# ── 給 UI 用的快取 ──
 _cache: dict = {}
 _CACHE_MAX = 24
 
@@ -371,7 +371,7 @@ def portrait_image(who: str, expr: str, gender: str, cx: float, top: float, scal
     key = ("char", who, expr, gender, round(scale, 3))
     box_w = 360                                 # 角色畫在 (cx-180, top-60) 起的 360×470 區塊
     origin = (cx - box_w / 2, top - 60)
-    if key in _cache:                           # 快取只存圖;位置每次依 cx/top 算(外審第 1 輪)
+    if key in _cache:                           # 快取只存圖;位置每次依 cx/top 算
         return _cache[key], origin
     try:
         from . import portrait

@@ -5,9 +5,9 @@
   "max_slack": 150,
   "default": 3200,
   "files": {
-    "src/main.py": 9290,
-    "src/consult_query.py": 11500,
+    "src/main.py": 8930,
+    "src/consult_query.py": 10630,
     "src/autoclock.py": 3200,
-    "src/cmuh_common/roster/service.py": 5900
+    "src/cmuh_common/roster/service.py": 5650
   }
 }

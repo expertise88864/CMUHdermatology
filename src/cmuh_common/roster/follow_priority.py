@@ -130,11 +130,11 @@ def prepare_priority(inp, slots):
             if s in inp.locked.get(d.isoformat(), {}):
                 continue
             originals[d, s] = deepcopy(cells)
-            # [2026-11-10] 固定人員的跟診/放假原位保留,不進可重新分配的預算。
+            # 固定人員的跟診/放假原位保留,不進可重新分配的預算。
             keep = held_codes(inp, d.isoformat(), s)
-            # [2026-12-03] 一位 PGY 月沒勾的時段:初排的照光/治療室只是「沒診可跟」
+            # 一位 PGY 月沒勾的時段:初排的照光/治療室只是「沒診可跟」
             #   的暫排,不是指定工作 → 跟放假一樣拿出來重新分配,課程調整讓出座位時
-            #   他還能去別的時段跟診;最後由 `enforce_pgy_solo` 補回照光/治療室(外審 R1)。
+            #   他還能去別的時段跟診;最後由 `enforce_pgy_solo` 補回照光/治療室。
             if solo and solo not in keep and pgy_solo_task(inp, d, s) is None:
                 for r in (PHOTO, TREATMENT):
                     if cells.get(r) == [solo]:
@@ -246,7 +246,7 @@ def spread_clerk_days(inp, slots, *, control=None):
         for p in sorted(set(owner.members) - set(inp.pgy_roster)):
             if works(d, p) or d in inp.leaves.get("clerk", {}).get(p, set()):
                 continue
-            # [2026-11-10] 固定人員的位置不移出、也不被擠掉或拿來補位。
+            # 固定人員的位置不移出、也不被擠掉或拿來補位。
             donors = [(dd, s, r) for dd in days
                       if day_owner_batch(order, dd) == owner and works(dd, p) > 1
                       for s, cells in slots.get(dd.isoformat(), {}).items()

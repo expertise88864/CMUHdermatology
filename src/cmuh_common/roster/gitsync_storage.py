@@ -71,7 +71,7 @@ class GitSyncStorage(RosterStorage):
         self._on_remote_change = on_remote_change
         self._pull_interval = pull_interval_sec
         self._git_ok = self._is_git_repo()
-        # [RP3-02] 讓退化(未啟用 git 同步)路徑可察——否則診間電腦若非 repo,
+        # 讓退化(未啟用 git 同步)路徑可察——否則診間電腦若非 repo,
         # 只會靜默改用純本機儲存,沒人知道跨機同步其實沒在運作。
         logging.info("[roster.gitsync] git 同步：%s（repo=%s、remote_sync=%s、%s）",
                      "啟用" if (self._git_ok and self._remote_sync) else "未啟用",
@@ -80,7 +80,7 @@ class GitSyncStorage(RosterStorage):
         # .gitignore 就緒與否 —— 未就緒即不 commit（P2-05 fail-closed）。
         # 非 git repo / 未設 remote 時不會走到 commit，維持 True 不影響純本機模式。
         self._gitignore_ok = True
-        # ★「推成功」不等於「已同步」★(外審 2026-08-22 P2):canonical 檔是
+        # 「推成功」不等於「已同步」:canonical 檔是
         #   先寫工作樹、再 local commit、再排 push。commit 失敗(此機沒設
         #   git user.name/email、hook 擋下、index.lock…)時最新資料只在工作樹,
         #   而背景 push 仍會把【舊的 HEAD】推成功並回報 ok —— 畫面顯示
@@ -91,10 +91,10 @@ class GitSyncStorage(RosterStorage):
         self._last_pathspec: "list | None" = None
         self._push_lock = threading.Lock()        # 只管 _push_timer 欄位
         self._git_lock = threading.RLock()        # 所有 git working-tree/refs 操作
-        # ★工作樹【內容】的鎖★(外審排班第 1 輪 P1-01):存檔的
+        # 工作樹【內容】的鎖(外審排班第 1 輪 P1-01):存檔的
         #   「比對 revision → 寫入」必須與 merge/rebase 互斥,否則
         #   CAS 通過之後、寫入之前,背景 pull 還是能把檔案換掉。
-        #   ★刻意不是 `_git_lock`★:那把鎖也涵蓋 fetch/push 這些網路
+        #   刻意不是 `_git_lock`:那把鎖也涵蓋 fetch/push 這些網路
         #   動作(可能 30 秒),存檔不該被網路卡住 —— 那正是現行
         #   「拿不到鎖就先寫盤、延後 commit」設計要避免的事。
         #   鎖序固定:pull/push 先 `_git_lock` 再 `_tree_lock`;存檔只在
@@ -111,7 +111,7 @@ class GitSyncStorage(RosterStorage):
             # 會偵測到而跳過，避免本機留下未追蹤的 .gitignore 撞掉之後的 ff-only merge。
             self._pull()
             self._gitignore_ok = self._ensure_gitignore()
-            # ★接手上一代沒推出去的 commit★(外審排班 P2-02):更新重啟時,
+            # 接手上一代沒推出去的 commit(外審排班 P2-02):更新重啟時,
             #   舊 generation 只把變更 commit 到本機就把 mutex 交出來(它不能
             #   在新一代已經啟動的情況下還去碰同一個 .git —— index.lock/
             #   pull failed 都是這樣來的)。那些 commit 由這裡補推;沒有本機
@@ -123,9 +123,9 @@ class GitSyncStorage(RosterStorage):
                     name="roster-git-pull", daemon=True)
                 self._pull_thread.start()
 
-    # ── git 基礎 ─────────────────────────────────────────────────────────
+    # ── git 基礎 ──
     def _is_git_repo(self) -> bool:
-        # [RP3-02] worktree/submodule 的 .git 是「檔案」(gitdir 指標)不是目錄,
+        # worktree/submodule 的 .git 是「檔案」(gitdir 指標)不是目錄,
         # 用 exists 才不會把它們誤判成非 repo 而靜默停用同步。
         return os.path.exists(os.path.join(self.base_dir, ".git"))
 
@@ -167,7 +167,7 @@ class GitSyncStorage(RosterStorage):
     #   避免 repo 二進位膨脹，也免「PDF 直寫後遲遲沒 commit/推」的同步時序問題）。
     _GITIGNORE_LINES = ("*.bak-*", "*.corrupt-*", "*.tmp", "finalized/")
 
-    # ★[2026-08-02 第二輪外審 P2-05] 只 stage 這些「正典資料檔」★
+    # 只 stage 這些「正典資料檔」
     #   原本 commit 用 `git add -A`，等於「working tree 裡沒被忽略的東西全都推出去」，
     #   而防線只有一個會寫失敗的 .gitignore。快照/壞檔備份/暫存/定案 PDF、以及
     #   使用者為了解衝突手工留下的救援副本，都會被推進 private repo。
@@ -177,13 +177,13 @@ class GitSyncStorage(RosterStorage):
                    "week_colors.json", "holiday_duty.json",
                    "clinic_template.json", "clerk_batches.json",
                    "biopsy_grid.json",
-                   # ★未完成的結算意圖也要同步★(外審排班 RS-4 第 1 輪 P2):
+                   # 未完成的結算意圖也要同步(外審排班 RS-4 第 1 輪 P2):
                    #   它就是「這個月的帳本可能落後,請用月檔重算」這件事本身。
                    #   只留在寫壞的那台的話,B 機拉到新月檔配舊帳本卻毫不知情;
                    #   而那台若剛好壞掉/沒再開,帳本就永遠停在舊值,之後每個月的
                    #   公平結算都以錯的餘額為基礎。
                    "pending_settle.json",
-                   # ★梯次平移的意圖同理★(外審次輪 P2-05):它是「這一梯的
+                   # 梯次平移的意圖同理(外審次輪 P2-05):它是「這一梯的
                    #   切片格網可能還停在舊日期,請對齊」這件事本身;只留在
                    #   中斷的那台機器,別台拉到新起始日配舊格網卻毫不知情。
                    "pending_grid_shift.json",
@@ -201,7 +201,7 @@ class GitSyncStorage(RosterStorage):
     def _ensure_gitignore(self) -> bool:
         """確保 .gitignore 含必要規則（保留使用者既有內容，只補缺的標準行）。
 
-        回傳是否確實就緒。★寫不成功就不可以繼續同步★（見 _SYNC_FILES 的說明）：
+        回傳是否確實就緒。寫不成功就不可以繼續同步（見 _SYNC_FILES 的說明）：
         白名單已經是主要防線，但 .gitignore 仍是「使用者手工放進資料夾的東西不會
         被 git status 一直吵」的那一層，而且它本身就是要同步的檔之一。
         """
@@ -228,7 +228,7 @@ class GitSyncStorage(RosterStorage):
     def _gitignore_ready(self) -> bool:
         """.gitignore 是否就緒 —— 未就緒時【當場重試一次】。
 
-        ★[外審第 11 輪] 不可只在 __init__ 判定一次★ 開程式當下若剛好被防毒/備份
+        不可只在 __init__ 判定一次 開程式當下若剛好被防毒/備份
         軟體鎖住幾秒,原本就會讓整個行程永久停止 commit 與 push —— 使用者得重開
         程式才會恢復,而畫面只說「.gitignore 未就緒」。暫時性失敗就該能自己好起來。
         """
@@ -270,7 +270,7 @@ class GitSyncStorage(RosterStorage):
     def _set_state(self, state: str, detail: str = "") -> None:
         """更新同步狀態並通知 callback（callback 在呼叫端 thread 執行）。
 
-        ★[外審第 4 輪] `.gitignore` 未就緒時不得回報 ok★
+        `.gitignore` 未就緒時不得回報 ok
         fail-closed 只擋住了 commit，但一次成功的【週期性 pull】會把狀態設回
         "ok" —— 底部狀態列顯示「已同步」，而本機的每一次存檔其實都被拒絕 commit，
         什麼都沒推出去。使用者看到綠燈、資料卻停在本機，正是最糟的那種失效。
@@ -278,7 +278,7 @@ class GitSyncStorage(RosterStorage):
         """
         if state == "ok" and not getattr(self, "_gitignore_ok", True):
             state, detail = "error", detail or ".gitignore 未就緒，本機變更不會同步"
-        # ★同一個道理(外審 2026-08-22 P2):本機還有沒 commit 的正典變更時,
+        # 同一個道理:本機還有沒 commit 的正典變更時,
         #   一次成功的 push/pull 不可以把狀態說成 ok —— 那次 push 推的是舊的
         #   HEAD,最新資料還躺在工作樹裡。守衛放在這個唯一的狀態出口。
         if state == "ok" and getattr(self, "_waiting", None):
@@ -299,13 +299,13 @@ class GitSyncStorage(RosterStorage):
                               exc_info=True)
 
     def _uncommitted_detail(self) -> str:
-        """「本機變更還沒進 commit」要說的話 —— ★只有這一份★(狀態守衛與
+        """「本機變更還沒進 commit」要說的話 —— 只有這一份(狀態守衛與
         存檔後的即時回報共用;兩邊各寫一次的話遲早只有一邊被修好)。"""
         return (f"本機變更尚未 commit，因此未同步：{self._uncommitted}"
                 f"（常見原因：此機未設定 git user.name / user.email）")
 
     def _publish_uncommitted(self) -> None:
-        """量到髒的就★立刻★告訴 UI(外審 RS-19 R1-3)。
+        """量到髒的就立刻告訴 UI。
 
         原本只把 `_uncommitted` 記在身上,等下一次 pull/push/存檔經過
         `_set_state` 才會反映出來 —— 週期 pull 關掉時就是「永遠」。
@@ -339,7 +339,7 @@ class GitSyncStorage(RosterStorage):
     def _pull(self) -> None:
         with self._git_lock:
             try:
-                # [RP3-13] 限時 8s——啟動時 _pull 阻塞 UI,遠端不通/慢時原本可卡到
+                # 限時 8s——啟動時 _pull 阻塞 UI,遠端不通/慢時原本可卡到
                 # git 內建逾時(最長 ~30s);超時就以本機資料開檔,別讓開程式空等。
                 r = self._git("pull", "--ff-only", timeout=8.0)
             except subprocess.TimeoutExpired as e:
@@ -361,7 +361,7 @@ class GitSyncStorage(RosterStorage):
             else:
                 self._set_state("ok")
 
-    # ── 週期性 pull（抓另一台的變更）────────────────────────────────────
+    # ── 週期性 pull（抓另一台的變更）──
     def _sync_epoch_current(self, epoch: "int | None") -> bool:
         # None 是明確的同步呼叫（例如 flush），不屬於已取消的背景世代。
         return epoch is None or (epoch == self._sync_epoch and not self._stop_evt.is_set())
@@ -405,10 +405,10 @@ class GitSyncStorage(RosterStorage):
                 logging.debug("[roster.gitsync] on_remote_change callback 失敗",
                               exc_info=True)
 
-    # ── 存檔攔截：本地 commit + 去抖 push ────────────────────────────────
+    # ── 存檔攔截：本地 commit + 去抖 push ──
     @contextlib.contextmanager
     def write_barrier(self):
-        """基底的臨界區 + 工作樹鎖;★commit 延到離開臨界區之後★。
+        """基底的臨界區 + 工作樹鎖;commit 延到離開臨界區之後。
 
         鎖序是固定的:pull/push 先 `_git_lock` 再 `_tree_lock`。若在持有
         `_tree_lock` 的期間去拿 `_git_lock`(commit 會做的事),就會與正在
@@ -442,7 +442,7 @@ class GitSyncStorage(RosterStorage):
                             "commit（檔案已寫盤，下次存檔補收）")
                         self._uncommitted = (
                             "、".join(sorted(set(names))[:5]) + "（尚未 commit）")
-                        # ★這條路也要立刻發出去★(外審 RS-19 R2-2):accept /
+                        # 這條路也要立刻發出去:accept /
                         #   finalize 這些權威寫入正是走臨界區,而它們留下的
                         #   未 commit 變更最不該被顯示成「已同步」。
                         self._publish_uncommitted()
@@ -451,7 +451,7 @@ class GitSyncStorage(RosterStorage):
     def _save(self, path: str, data: dict, **kw) -> None:
         # **kw 透傳（目前是 backup=REQUIRE_BACKUP/BEST_EFFORT）——本層只加 git
         # commit/push，不干涉基底層的寫入政策；基底若拒寫會直接拋，這裡不會走到。
-        # ★CAS 與寫入同在工作樹鎖內★:比對「盤上還是不是我讀到的那一份」
+        # CAS 與寫入同在工作樹鎖內:比對「盤上還是不是我讀到的那一份」
         #   之後,背景 merge 不可以插進來把檔案換掉再讓我覆寫。
         with self._tree_lock:
             super()._save(path, data, **kw)      # 原子寫入（write-through，不卡網路）
@@ -462,7 +462,7 @@ class GitSyncStorage(RosterStorage):
             # 在 `write_barrier` 的臨界區內:此刻拿 `_git_lock` 會與 pull 反序
             # → 死鎖。記下來,等臨界區結束再 commit。
             pending.append(os.path.basename(path))
-            # ★這一刻起,工作樹領先 HEAD★:臨界區結束前若有人把狀態設成 ok
+            # 這一刻起,工作樹領先 HEAD:臨界區結束前若有人把狀態設成 ok
             #   (例如週期 pull),畫面就會在資料還沒 commit 時說「已同步」。
             self._uncommitted = f"{os.path.basename(path)}（尚未 commit）"
             return
@@ -480,7 +480,7 @@ class GitSyncStorage(RosterStorage):
             return
         try:
             self._commit(os.path.basename(path))
-            # ★補收的機會不可以只在成功時給★:`_push_locked_body` 會先做一次
+            # 補收的機會不可以只在成功時給:`_push_locked_body` 會先做一次
             #   「背景補收」commit,失敗常常是暫時的(index.lock、鎖檔)。
             self._schedule_push()
         finally:
@@ -517,16 +517,16 @@ class GitSyncStorage(RosterStorage):
             self._publish_uncommitted()
 
     def _commit(self, label: str) -> bool:
-        """本地 commit（呼叫端須持 _git_lock）+ ★commit 之後回頭量工作樹★。
+        """本地 commit（呼叫端須持 _git_lock）+ commit 之後回頭量工作樹。
 
-        (外審 2026-08-22 P2)回傳值只說「這次 commit 有沒有成功」,而 UI 的
-        「已同步」要的是另一件事:★工作樹裡的正典資料是不是都已經進了
-        commit★。兩者在 commit 失敗時會分岔 —— 而分岔的那一刻,後面的
+        回傳值只說「這次 commit 有沒有成功」,而 UI 的
+        「已同步」要的是另一件事:工作樹裡的正典資料是不是都已經進了
+        commit。兩者在 commit 失敗時會分岔 —— 而分岔的那一刻,後面的
         push 仍可能把舊 HEAD 推成功並把狀態設成 ok。所以這裡量一次(不推理),
         結果交給 `_set_state` 的守衛。
         """
         ok = self._commit_body(label)
-        # ★列舉與量測要看同一個工作樹快照★(外審 RS-21 P2-04):兩者之間 UI
+        # 列舉與量測要看同一個工作樹快照(外審 RS-21 P2-04):兩者之間 UI
         #   只要拿到 `_tree_lock` 就能建立一個新的月檔 —— 那一份不在剛列出來
         #   的清單裡,於是量出「乾淨」。鎖序是 `_git_lock → _tree_lock`,而
         #   這裡本來就持著 `_git_lock`,往內再拿工作樹鎖不會反序。
@@ -541,7 +541,7 @@ class GitSyncStorage(RosterStorage):
         """量髒污時要看的範圍＝【量的當下】盤上所有的正典檔 ∪ 這次 commit 的
         pathspec。
 
-        (外審 RS-20 P2-02)只看「這次 commit 開始時列出來的那一份」會有一個
+        只看「這次 commit 開始時列出來的那一份」會有一個
         窗口:背景 push 先列了 pathspec(那時 months/2026-11.json 還不存在),
         UI 在那之後第一次建立該月檔卻拿不到 git 鎖 → 標記為未 commit;
         背景這邊 commit 完舊 pathspec、量測時因為新月檔不在清單裡而回報
@@ -565,7 +565,7 @@ class GitSyncStorage(RosterStorage):
             return None
         prev = self._last_pathspec
         if prev is None:
-            # ★「不敢說乾淨」就要真的說不出來★(外審 RS-20 R1-6):`ls-files`
+            # 「不敢說乾淨」就要真的說不出來:`ls-files`
             #   失敗時,盤上現存的檔案列得出來,【已追蹤但被刪掉】的那些卻列
             #   不出來 —— 回傳現存清單會讓「刪掉一個月份」量成乾淨。
             return None
@@ -574,9 +574,9 @@ class GitSyncStorage(RosterStorage):
     def _canonical_dirt(self, paths: "list | None") -> str:
         """工作樹裡還有沒有【尚未 commit 的正典資料】→ 說明字串(空＝乾淨)。
 
-        ★量,不要推理★:靠「commit 回傳 True」推斷已經同步,會漏掉 pathspec
+        量,不要推理:靠「commit 回傳 True」推斷已經同步,會漏掉 pathspec
         算不出來、add 失敗、或這次根本沒進到 commit 的那些路徑。
-        ★量不到一律當成髒的★:「查不出來」不可以顯示成「已同步」。
+        量不到一律當成髒的:「查不出來」不可以顯示成「已同步」。
         """
         if paths is None:
             return "無法確認要同步哪些檔案"
@@ -596,20 +596,20 @@ class GitSyncStorage(RosterStorage):
 
     def _commit_body(self, label: str) -> bool:
         """`_commit` 的本體。回傳是否可繼續推送（成功 or 乾淨無變更＝True；
-        真失敗＝False）。★pathspec 一併留給外殼量測用★"""
+        真失敗＝False）。pathspec 一併留給外殼量測用"""
         self._last_pathspec = None
         if not self._gitignore_ready():
             # fail-closed：沒有忽略規則就不 commit（見 _ensure_gitignore）。
             logging.warning("[roster.gitsync] .gitignore 未就緒 → 本次不 commit")
             return False
         try:
-            # ★只收白名單★ `-A <pathspec>` 讓【刪除】也傳得出去（否則他機永遠
+            # 只收白名單 `-A <pathspec>` 讓【刪除】也傳得出去（否則他機永遠
             #   留著已被刪掉的月份）；新檔要先 add，path-limited commit 才認得。
             paths = [n for n in self._SYNC_FILES
                      if os.path.exists(os.path.join(self.base_dir, n))]
-            # ★逐檔列舉,不用目錄當 pathspec★ 空的 months/ 會讓 git 回
+            # 逐檔列舉,不用目錄當 pathspec 空的 months/ 會讓 git 回
             #   "pathspec 'months' did not match any file(s) known to git"。
-            # ★而且只收【正典檔名】YYYY-MM.json★（外審第 3 輪）：光看副檔名
+            # 而且只收【正典檔名】YYYY-MM.json：光看副檔名
             #   .json 會把 months/2026-08-rescue.json、「2026-08 - 複製.json」
             #   這類人工救援副本一起收進去 —— 白名單就又漏了。
             for dname in self._SYNC_DIRS:
@@ -639,7 +639,7 @@ class GitSyncStorage(RosterStorage):
                 logging.warning("[roster.gitsync] add 失敗，本次不 commit：%s",
                                 (a.stderr or a.stdout).strip())
                 return False
-            # ★[外審] commit 也要限定 pathspec★ 白名單只約束 add 是不夠的：
+            # commit 也要限定 pathspec 白名單只約束 add 是不夠的：
             #   `git commit` 提交的是【整個 index】，使用者自己 `git add` 過的
             #   救援副本、或先前中斷留在 index 的東西，照樣會被一起推出去。
             #   path-limited commit 只收這幾條路徑的工作區狀態，也不會動到
@@ -671,20 +671,20 @@ class GitSyncStorage(RosterStorage):
         把同步整個鎖死 —— 只擋「這一次會由我們推出去」的部分。
         遠端分支還不存在（首推）→ 拿 HEAD 的整棵樹比對。
 
-        ★[外審第二輪 R2-P2-04] 判定失敗必須 fail-closed★
+        [外審第二輪 R2-P2-04] 判定失敗必須 fail-closed
         原本「git 出錯一律回空」,而呼叫端寫的是 `if stray:` —— 空清單與
-        「檢查不出來」被壓成同一格,於是★檢查自己壞掉時反而放行 push★。
+        「檢查不出來」被壓成同一格,於是檢查自己壞掉時反而放行 push。
         這道守衛保護的是【一旦 push 就永遠留在 git 歷史裡】的資料:
         暫時不能同步的成本是「晚一點再推」,誤推的成本是外洩(之後刪工作樹
         也沒用,要改寫歷史)。兩邊不對稱,所以這裡沒有 availability-first 的理由。
-        ★回 tuple 而不是「None 代表未知」★:呼叫端原本就是用真假值判斷的,
+        回 tuple 而不是「None 代表未知」:呼叫端原本就是用真假值判斷的,
         回 None 只會讓同一個陷阱換一種寫法再犯一次(falsy = 放行)。
         """
-        # ★「還沒有任何 commit」要【正面】判定★(外審 R1-1;這是我這一批自己
+        # 「還沒有任何 commit」要【正面】判定(外審 R1-1;這是我這一批自己
         #   新開的洞):`_rev_parse()` 把「unborn repo」與「git 執行失敗/回非 0」
         #   都映射成 None —— 拿它當「沒有 commit」等於在剛建立的 fail-closed
         #   契約上開一個後門:rev-parse 失敗 → 判 clean → 夾帶 PHI 的未推 commit
-        #   照樣被發佈出去。★又是「便利的判斷式不等於那個狀態」★。
+        #   照樣被發佈出去。又是「便利的判斷式不等於那個狀態」。
         #   `rev-list -n 1 --all` 在空 repo 是【returncode 0 且輸出為空】——
         #   那是一個正面訊號;壞掉的 repo 則會回非 0 → unknown。
         try:
@@ -701,11 +701,11 @@ class GitSyncStorage(RosterStorage):
         if not (_rl.stdout or "").strip():
             return ("clean", [])            # 正面確認:整個 repo 一個 commit 都沒有
         try:
-            # ★用 log 逐 commit 掃,不是 diff 兩端★(外審第 12 輪)
+            # 用 log 逐 commit 掃,不是 diff 兩端
             #   淨差會漏掉「某個未推 commit 加了檔、後面另一個未推 commit 又刪掉」:
             #   `diff base..HEAD` 什麼都看不到,但 push 會把【兩個 commit 都】送出去,
             #   那個檔就永遠留在 git 歷史裡,任何拿得到 repo 的人都翻得出來。
-            # ★--diff-filter=ACMR:排除【刪除】★(外審第 8 輪)
+            # --diff-filter=ACMR:排除【刪除】
             #   否則使用者照我們自己給的指示做 `git rm --cached` 之後,那筆刪除
             #   又被判成一條非正典路徑 → 永遠推不出去,修復被自己擋死。
             r = self._git("log", "--format=", "--name-only",
@@ -751,7 +751,7 @@ class GitSyncStorage(RosterStorage):
               _epoch: "int | None" = None) -> None:
         """推前先同步（fetch + ff-only；分歧試 rebase）再 push。全程持 _git_lock。
 
-        ★[2026-08-02 review] 推前同步若真的拉進他機的變更,必須通知 UI★
+        推前同步若真的拉進他機的變更,必須通知 UI
         RF-01 的修法只在【週期性 pull】那條路徑呼叫 on_remote_change,但推前同步
         (ff-only merge 或 rebase)同樣會改變盤上的資料。漏掉通知的後果不是「晚一點
         才更新」而是【永久看不到】:週期 pull 是比對 HEAD 前後有沒有變,而這裡已經
@@ -771,12 +771,12 @@ class GitSyncStorage(RosterStorage):
             else:
                 changed = self._push_locked_body(_epoch=_epoch)
         finally:
-            # ★[2026-08-02 補審] 通知必須無條件送出★
+            # 通知必須無條件送出
             #   合併成功但接著 push 失敗(離線)時,早退的 return 會跳過通知 ——
             #   而他機的資料【已經在盤上】,週期 pull 之後也是 no-op,
             #   於是永遠不通知。使用者繼續對著舊畫面編輯並覆蓋掉剛拉進來的變更。
             #   這與本次修的原始 finding 是同一個機制,只是深一層。
-            # ★[2026-08-02 補審] 用回傳值,不可存在實例上★
+            # 用回傳值,不可存在實例上
             #   去抖 timer 與 flush() 可能同時跑(RF-06 就是這件事);
             #   _git_lock 在讀旗標之前就已釋放,第二個 push 會把旗標覆寫掉,
             #   第一個的通知就此消失 —— 又回到那個「永遠看不到」的缺陷。
@@ -867,8 +867,8 @@ class GitSyncStorage(RosterStorage):
                 changed = bool(before and after and before != after)
             _audit, stray = self._outgoing_non_canonical(remote, branch)
             if _audit == "unknown":
-                # ★檢查不出來 = 不推★(外審 R2-P2-04):見該函式的長註解。
-                #   ★出口★:這不是永久狀態 —— 下次存檔(或關閉時的 flush)會再試,
+                # 檢查不出來 = 不推(外審 R2-P2-04):見該函式的長註解。
+                #   出口:這不是永久狀態 —— 下次存檔(或關閉時的 flush)會再試,
                 #   git 恢復正常就自動繼續同步;訊息也說得出可以怎麼自救。
                 self._set_state(
                     "error",
@@ -878,7 +878,7 @@ class GitSyncStorage(RosterStorage):
                     "settings/roster 執行 git status / git log 確認 repo 狀態。")
                 return changed
             if stray:
-                # ★[外審第 7 輪] 白名單只管【新的】commit★
+                # 白名單只管【新的】commit
                 #   升級前若本機躺著舊版 `add -A` 造出、還沒推出去的 commit
                 #   （最典型是人工解衝突留下的 months/2026-08-rescue.json），
                 #   push 會把整條 HEAD 祖先一起發佈 —— 白名單等於沒擋到。
@@ -919,14 +919,14 @@ class GitSyncStorage(RosterStorage):
                 self._push_timer = None
 
     def quiesce_local(self) -> None:
-        """停掉背景同步並把本機變更 commit 完 —— ★完全不碰網路★。
+        """停掉背景同步並把本機變更 commit 完 —— 完全不碰網路。
 
         (外審排班 P2-02)更新重啟的交棒:舊 generation 若照舊先放 mutex 再
         `flush()`,新一代會在 1.5 秒後拿到 mutex 並開始 startup pull,而舊的
         還在 fetch/merge/push 同一個 `.git`(push 可能等 30 秒)—— 兩代同時碰
         working tree/index/HEAD,最典型的症狀是 index.lock 與 pull failed。
-        所以交棒順序改成:★先 quiesce(本機 commit 一定要做完)→ 放 mutex →
-        剩下的 push 交給新一代開機時補★。
+        所以交棒順序改成:先 quiesce(本機 commit 一定要做完)→ 放 mutex →
+        剩下的 push 交給新一代開機時補。
         """
         if not self._git_ok:
             return
@@ -941,7 +941,7 @@ class GitSyncStorage(RosterStorage):
         """把 `quiesce_local()` 停掉的背景同步收回來。
 
         (外審排班 RS-3 第 1 輪 P1)交棒是「先收斂本機,再確認接班」——
-        ★接班沒成功時舊行程會繼續活著★(`restart_self` 確認新行程早夭就保留
+        接班沒成功時舊行程會繼續活著(`restart_self` 確認新行程早夭就保留
         舊的),那時如果不把週期 pull 收回來,這台機器從此不再自動同步,而且
         使用者完全看不出來(只會覺得「別台的班表怎麼都沒進來」)。
         """

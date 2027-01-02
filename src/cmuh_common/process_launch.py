@@ -67,7 +67,7 @@ def launch_app_script(
 ) -> subprocess.Popen:
     """Start a root launcher using a stable absolute path and working directory.
 
-    [2026-08-02] 加上 args:主程式要能用 `--configure` 明確叫出打卡設定視窗
+    加上 args:主程式要能用 `--configure` 明確叫出打卡設定視窗
     (背景模式在沒有設定檔時已改為【不啟動】,設定必須有一條明確的路)。
     """
     app_root = os.path.realpath(os.path.abspath(app_dir or get_app_dir()))

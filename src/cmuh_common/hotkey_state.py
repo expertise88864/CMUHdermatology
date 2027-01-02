@@ -6,7 +6,7 @@
   * 等醫師回答對話框時用 `_hotkey_awaiting_user_scope` 標記，看門狗才不會把「等人」
     當成卡住而放第二支熱鍵進來。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ _hotkey_cancelled_threads_lock = threading.Lock()
 
 
 def _hotkey_watchdog_action(still_ours: bool, alive: bool, awaiting: bool) -> str:
-    """[W1 2026-07-03] 硬逾時看門狗的純決策(可測試):
+    """硬逾時看門狗的純決策(可測試):
       'gone'         → 流程已正常結束/被後續熱鍵取代,看門狗可退出。
       'clear_dead'   → 旗標殘留但 worker thread 已死(finally 沒清到)→ 清旗標(安全)。
       'keep_awaiting'→ 正卡在「等醫師回應對話框」→ 維持鎖定、再等一個週期。
@@ -92,11 +92,11 @@ def _hotkey_awaiting_user_scope():
         _hotkey_awaiting_user = prev
 
 
-# =============================================================================
+# ===
 # --- [重構] 統一的熱鍵執行器 (HotkeyRunner) ---
 # 現行 F1-F12 走 Win32 SendMessage（解析度無關），HotkeyRunner 僅保留
 # _runner_1280.last_action_time 作為熱鍵自動化節流計時。
-# =============================================================================
+# ===
 class HotkeyRunner:
     """熱鍵自動化節流計時用的輕量執行器（last_action_time）。"""
 

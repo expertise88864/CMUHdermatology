@@ -19,7 +19,7 @@ _DATE_THEN = r"(?:[\(（]?\s*" + _ANY_DATE + r"\s*[\)）]?[\s,，:：]*)"
 #   (115/05/24)   — group 7-9   (ROC 3-digit year + slash/dash)
 #   (1150524)     — group 10-12 (ROC 7-digit concatenated YYYMMDD)
 # year 100-150 視為民國年 (對應 AD 2011-2061)
-# [2026-12-25] 新增沒有分隔符、也可以沒有括號的寫法 20261223 / 1151223 — group 13-15。
+# 新增沒有分隔符、也可以沒有括號的寫法 20261223 / 1151223 — group 13-15。
 #   以前認不出來，整行被當成「沒寫日期」→ 不看間隔幾天就直接加量，也不更新日期。
 _UVB_DATE_RE = re.compile(
     r"[\(（]\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*[\)）]"     # AD paren
@@ -67,7 +67,7 @@ def _resolve_date_match(date_m) -> Optional[tuple]:
         y, m, d = int(g[12]) + (1911 if len(g[12]) == 3 else 0), int(g[13]), int(g[14])
     else:
         return None
-    # [2026-06-23] 4 位數「西元年」< 1911 不是真實病歷的西元年:幾乎都是補零的民國年
+    # 4 位數「西元年」< 1911 不是真實病歷的西元年:幾乎都是補零的民國年
     # (例 '0115' = 民國 115 = 2026)。在民國合理範圍就換算成西元;否則視為無法解析(回 None,
     # 呼叫端當『無日期』處理)→ 絕不把當前治療的日期誤判成上古而誤丟(Codex 第 9 輪指出)。
     if is_ad and y < 1911:
@@ -78,11 +78,11 @@ def _resolve_date_match(date_m) -> Optional[tuple]:
     return y, m, d
 
 
-# [UC-02 2026-07-10] 「日期形狀殘跡」偵測 —— 比 _UVB_DATE_RE 寬,用來抓「看起來像日期但沒被
+# 「日期形狀殘跡」偵測 —— 比 _UVB_DATE_RE 寬,用來抓「看起來像日期但沒被
 # 解析成功」的殘跡(裸民國 115/7/9、點分隔 2026.7.9、括號 7-8 位純數字/病歷號連寫日期)。有這種
 # 殘跡就【不是】真正無日期的 first-time,而是『日期存在但解析不出』→ 走 first-time 會繞過
 # TOO_CLOSE/decay/stale 全部間隔防線(昨天照過也照樣 +increase)。
-# [codex P2] 限縮到「合理日期範圍」避免誤判量測值:年只收西元 1900-2099 或民國 100-199(_UVB_DATE_RE
+# 限縮到「合理日期範圍」避免誤判量測值:年只收西元 1900-2099 或民國 100-199(_UVB_DATE_RE
 #  /_resolve_date_match 實際支援的範圍)、月 1-12、日 1-31。這樣血壓 'BP 120/80/70'(月 80 超範圍)、
 #  檢驗 'lab 500/10/20'(年 500 非合理年)都不會被當日期而誤 PARSE_FAIL。
 _UNPARSED_DATE_SHAPE_RE = re.compile(
@@ -104,7 +104,7 @@ def _first_resolvable_date(segment: str, dose_off: int):
     放棄 → 7-8 位病歷號 (1234567)/壞日期會讓真正合法的 (2026/7/9) 被跳過、整段誤當『無日期』走
     first-time。找不到任何可解析日期回 (None, None)。
 
-    [codex P1] 劑量之後若【出現過】日期形狀但都不可解析(如 'on (2026/2/30)' 二月卅日)→ 不可退回用
+    劑量之後若【出現過】日期形狀但都不可解析(如 'on (2026/2/30)' 二月卅日)→ 不可退回用
     劑量【之前】的日期(那可能是 'since 起始日' 等不相關日期,會把治療時序算錯);安全 fail 交醫師。
     只有劑量之後【完全沒有】任何日期形狀時,才用劑量之前的(罕見 '(date) UVB ...' 寫法)。"""
     post_dose_shape_seen = False
@@ -128,7 +128,7 @@ def _first_resolvable_date(segment: str, dose_off: int):
             best_before = (m, d)   # 劑量之前第一個可解析的,僅在「劑量之後完全無日期形狀」時才用
     if post_dose_shape_seen:
         return None, None          # 劑量之後有(被 _UVB_DATE_RE 認出的)日期形狀但都壞 → 安全 fail
-    # [codex P1-2] 劑量之後即使 _UVB_DATE_RE 沒認出(不支援格式:點分隔 2026.7.9、裸民國),仍可能
+    # 劑量之後即使 _UVB_DATE_RE 沒認出(不支援格式:點分隔 2026.7.9、裸民國),仍可能
     #  有日期 → 用更寬的形狀偵測;有 → 不可退回劑量【之前】的日期(那可能是 since 起始日,會把治療
     #  時序算錯)。安全 fail 交醫師。
     if _UNPARSED_DATE_SHAPE_RE.search(segment, dose_off):

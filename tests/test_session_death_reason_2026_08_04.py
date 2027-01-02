@@ -70,7 +70,6 @@ def test_a_dead_launcher_with_a_live_main_window_is_still_usable(monkeypatch):
 
     assert cq._session_death_reason(_Sess()) == "", (
         "★啟動器結束就判死 → 每 3 分鐘重新送一次帳密★")
-    assert cq._session_is_alive(_Sess()) is True
 
 
 def test_a_missing_main_window_says_so(monkeypatch):
@@ -137,7 +136,6 @@ def test_a_healthy_session_reports_nothing(monkeypatch):
     _proc_state(monkeypatch, exited=False)
     _our_window(monkeypatch, alive=True)
     assert cq._session_death_reason(_Sess()) == ""
-    assert cq._session_is_alive(_Sess()) is True
 
 
 def test_an_unqueryable_process_is_not_reported_as_exited(monkeypatch):

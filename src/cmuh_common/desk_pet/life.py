@@ -24,7 +24,7 @@ def fresh() -> dict[str, Any]:
     return {**dict.fromkeys(_COUNTS, 0), "sides": [0, 0, 0], "spots": {}, "toys": {}, "days": {}, "said": [], "told": [], "moments": {}, "learned": [], "tale": tales.fresh(), "joke": jokes.fresh(), "play": play_rules.fresh(), "egg": "", "pals": {}}         # pals：誰和誰熟（`friends`）；egg：哪一天以後才再問要不要換新的蛋出來
 
 
-# ── 記下來 ────────────────────────────────────────────────────────────
+# ── 記下來 ──
 
 def add(state: Any, what: str, today: date) -> None:
     """`_COUNTS` 的一種多一次，也記下最近是哪一天。"""
@@ -61,7 +61,7 @@ def forget(state: Any) -> None:
     state.life["play"]["hands"] = play_rules.fresh()["hands"]
 
 
-# ── 慢慢學會的事 ──────────────────────────────────────────────────────
+# ── 慢慢學會的事 ──
 
 class Skill(NamedTuple):
     id: str
@@ -96,7 +96,7 @@ def learn(state: Any) -> Skill | None:
     return None
 
 
-# ── 說得出口的事 ──────────────────────────────────────────────────────
+# ── 說得出口的事 ──
 
 class Fact(NamedTuple):
     key: str                                                # 說過就不再說；數字多一截會換新的 key
@@ -253,7 +253,7 @@ def fact_line(state: Any, pet: Any, now: datetime, rng: random.Random) -> str:
     return fact.line
 
 
-# ── 隨口說的話 ────────────────────────────────────────────────────────
+# ── 隨口說的話 ──
 
 def _id(line: str) -> int:
     return zlib.crc32(line.encode())
@@ -297,7 +297,7 @@ def touch_line(state: Any, pet: Any, kind: str, rng: random.Random) -> str:
     return pick(state, lines.TOUCH[pet.nature][kind], rng)
 
 
-# ── 存讀檔 ────────────────────────────────────────────────────────────
+# ── 存讀檔 ──
 
 def clean(data: Any) -> dict[str, Any]:
     """讀檔：看不懂的丟掉，其他的留著。"""

@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """小蟎的桌面視窗（Windows / tkinter）。
 
-★不搶焦點★:每隻寵物是一個無邊框、置頂、色鍵透明的 Toplevel，一律加 WS_EX_NOACTIVATE
+不搶焦點:每隻寵物是一個無邊框、置頂、色鍵透明的 Toplevel，一律加 WS_EX_NOACTIVATE
 —— 點牠、拖牠都不會把輸入焦點從 HIS 搶走（F8 快速輸入打進「目前有焦點的視窗」）。
 右鍵選單會暫時取得焦點，所以選單關掉後把焦點還給原本的視窗。
 透明的地方（色鍵）點擊會穿過去，不擋後面的程式。
 
-★出錯不拖累主程式★:每個 tick 都包在 try 裡;連續出錯就自己關掉寵物，
+出錯不拖累主程式:每個 tick 都包在 try 裡;連續出錯就自己關掉寵物，
 熱鍵、門診刷新照常。動畫每 100 ms 一格，只換圖、移視窗，成本很低。
 """
 from __future__ import annotations
@@ -69,7 +69,7 @@ TOP = 46                     # 視窗上方留給對話泡泡/特效的高度
 _MAX_ERRORS = 30
 
 
-# ── 圖片快取 ──────────────────────────────────────────────────────────
+# ── 圖片快取 ──
 
 class ImageCache:
     """Sprite → 放大的 tk.PhotoImage（透明處填色鍵）。LRU，避免無限長大。"""
@@ -114,7 +114,7 @@ class ImageCache:
         self._d.clear()
 
 
-# ── 一隻寵物的畫面 ────────────────────────────────────────────────────
+# ── 一隻寵物的畫面 ──
 
 BOUNCE_MIN_VY = 380.0        # 落地速度超過這個就彈一下
 ACTIVE_STATES = frozenset({"walk", "fall", "slide", "drag", "dance", "spin", "chase", "goto", "eat", "evolve",
@@ -934,7 +934,7 @@ class PetView(PlayView, MotionView, LifeView):
         self.state, self.t = "eat", 0.0
 
 
-# ── 控制器 ────────────────────────────────────────────────────────────
+# ── 控制器 ──
 
 class DeskPetController(PairMixin, PlayMixin, LifeMixin, TripMixin):
     """主程式只跟這個類別說話:set_enabled / shutdown。"""
@@ -1198,7 +1198,7 @@ class DeskPetController(PairMixin, PlayMixin, LifeMixin, TripMixin):
     def _tick(self) -> None:
         self._after = None
         fast = nap = False
-        GUARD.restore_pending()        # 熱鍵剛做完:在主執行緒同步放回(外審第 3 輪)
+        GUARD.restore_pending()        # 熱鍵剛做完:在主執行緒同步放回
         if GUARD.suspended:            # 熱鍵動作中:寵物藏著,動畫暫停,不要把視窗叫回來
             self._last_mono = time.monotonic()
             if self.state.enabled:

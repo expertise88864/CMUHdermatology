@@ -131,14 +131,6 @@ class Motion:
                     canvas.delete(shade)
         self.run(ms, step, done=done, key=key, delay=delay, ease=ease)
 
-    def fly_all(self, tags: Sequence[str], dx: float, dy: float, *, done: Callable[[], None] | None = None, **how: Any) -> None:
-        """好幾張依序飛進來（發牌）；全部到了才叫 `done`。"""
-        gap = min(STAGGER_MS, STAGGER_MOST_MS / max(1, len(tags) - 1))
-        for n, tag in enumerate(tags):
-            self.fly(tag, dx, dy, delay=n * gap, done=done if n == len(tags) - 1 else None, **how)
-        if not tags and done is not None:
-            done()
-
     def lift(self, tag: str, up: float, *, ms: float = LIFT_MS, ease: Ease = out, now: bool = False) -> None:
         """`tag` 浮到比定位高 `up`（基準座標）；0 是放下。還在動的時候改變主意，會從現在的高度接著動。`now`：直接到，不動畫。"""
         goal, begin, key = up * self._win.s, self._up.get(tag, 0.0), f"lift {tag}"

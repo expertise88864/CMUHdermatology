@@ -20,7 +20,7 @@ LOW = "#f2b06a"                             # 名牌上要注意的字（快出�
 LIFT = 9                                    # 滑鼠移過去，牌往上浮多少
 
 
-# ── 下方的說明列 ──────────────────────────────────────────────────────
+# ── 下方的說明列 ──
 
 def foot_bar(win: Any, kd: float, shade: str = "", one_line: bool = False) -> tuple[Any, Any]:
     """一行說明，下面一列按鈕；回傳 (說明的標籤, 按鈕列)。說明再長也不會把按鈕擠出視窗。
@@ -118,7 +118,7 @@ class More:
         self.menu.add_cascade(label=f"{title}：{options.get(now, '')}", menu=sub)
 
 
-# ── 滑鼠移過去 ────────────────────────────────────────────────────────
+# ── 滑鼠移過去 ──
 
 class Hover:
     """能按的地方游標變成手；登記過的牌會浮起來、按鈕會變亮。畫面重畫後照目前的滑鼠位置接著顯示。"""
@@ -263,7 +263,7 @@ class Hover:
             self._motion.lift(tag, LIFT if on else 0, now=now)
 
 
-# ── 出牌滑到桌上 ──────────────────────────────────────────────────────
+# ── 出牌滑到桌上 ──
 
 class Slide:
     """已經畫在定位的圖，從別的地方飛進來（`game_motion`）。下一次重畫就停；點得到的位置從頭到尾都是定位。"""
@@ -283,7 +283,7 @@ class Slide:
         self._motion.fly(tag, dx, dy, key="slide")
 
 
-# ── 座位牌 ────────────────────────────────────────────────────────────
+# ── 座位牌 ──
 
 class _Face(NamedTuple):
     variety: str
@@ -367,7 +367,7 @@ def seat(win: Any, x: float, y: float, w: float, number: int, name: str, note: s
         canvas.create_text(at, middle + 12, text=note, anchor=anchor, fill=note_ink or "#c6d6c9", font=(FONT, win.fs(9)))
 
 
-# ── 按鈕 ──────────────────────────────────────────────────────────────
+# ── 按鈕 ──
 
 class Tone(NamedTuple):
     """一組按鈕的顏色：選中的上、下、邊；沒選的上、下、邊；字。"""

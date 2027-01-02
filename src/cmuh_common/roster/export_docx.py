@@ -50,7 +50,7 @@ def export(path: str, data: dict) -> None:
             table.cell(3, c).text = vs["names"].get(vp, vp) if vp else ""
         doc.add_paragraph("")            # 週表格之間留白
 
-    _add_vs_weekend(doc, data)           # [2026-11-28] 三線週末(在輪期間平均份)
+    _add_vs_weekend(doc, data)           # 三線週末(在輪期間平均份)
     _add_day_schedule(doc, data)         # [RS-01] PGY/Clerk 日排班
     explanation = data.get("day_explanation") or ""
     if explanation:

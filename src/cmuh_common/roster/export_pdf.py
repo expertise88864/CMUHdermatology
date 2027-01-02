@@ -8,7 +8,7 @@ from __future__ import annotations
 
 _FONT = "MSung-Light"        # reportlab 內建繁中 CID 字型（CNS-CS）
 
-# [RP3-05] MSung-Light 這顆 CID 字型畫不出 emoji/部分符號 → 定案 PDF 會出現空框(□)。
+# MSung-Light 這顆 CID 字型畫不出 emoji/部分符號 → 定案 PDF 會出現空框(□)。
 # 換成可讀替代;BMP 外(emoji 等)一律 □。只用於 PDF,UI 報告保留原符號。
 _MAP = {
     "\U0001F512": "[鎖]", "⚠": "[!]", "✗": "[x]", "✓": "[v]",
@@ -76,7 +76,7 @@ def export(path: str, sections: list) -> None:
     for title, text in sections:
         y = top
         c.setFont(_FONT, 14)
-        c.drawString(left, y, _sanitize(str(title)))   # [RP3-05] 淨化避免空框
+        c.drawString(left, y, _sanitize(str(title)))   # 淨化避免空框
         y -= 22
         c.setFont(_FONT, 9)
         for line in str(text).split("\n"):

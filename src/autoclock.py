@@ -128,20 +128,20 @@ except ImportError:
     win32con = win32console = win32gui = None  # type: ignore[assignment]
     WINDOWS_API_AVAILABLE = False
 
-# =============================================================================
+# ===
 # 路徑與設定
-# =============================================================================
+# ===
 BASE_DIR = Path(get_app_dir())
 SETTINGS_DIR = Path(get_settings_dir())
 DEBUG_DUMPS_DIR = SETTINGS_DIR / "debug_dumps"
-# ★容量後備,不是保留期政策★（見 prune_debug_dumps 的說明）
+# 容量後備,不是保留期政策（見 prune_debug_dumps 的說明）
 MAX_DEBUG_DUMP_FILES = 40
 try:
     DEBUG_DUMPS_DIR.mkdir(parents=True, exist_ok=True)
 except OSError:
     pass
 try:
-    # [2026-07-30 外審 P1-02] 除錯檔含帳號與完整畫面 → 同一台電腦的其他
+    # 除錯檔含帳號與完整畫面 → 同一台電腦的其他
     # 使用者不該讀得到。收不緊只記 log（這是縱深防禦的一層）。
     from cmuh_common.debug_privacy import restrict_dir_to_current_user
     restrict_dir_to_current_user(DEBUG_DUMPS_DIR)
@@ -164,7 +164,7 @@ SCRIPT_NAME = os.path.basename(__file__)
 AUTOCLOCK_MUTEX_NAME = "Local\\CMUH_Skin_AutoClock_SingleInstance_v1"
 
 accounts_data: list = []
-# [2026-07-25 審查] 設定檔「暫時性讀取失敗」旗標：True 代表磁碟上很可能還有一份好檔,
+# 設定檔「暫時性讀取失敗」旗標：True 代表磁碟上很可能還有一份好檔,
 # 記憶體中的空/殘缺內容【不得】寫回(見 load_config/save_config 與 main 的啟動分支)。
 _config_load_failed = False
 _config_lock = threading.Lock()
@@ -177,16 +177,16 @@ _exit_started = False
 log_queue: queue.Queue = queue.Queue(maxsize=500)      # 設定視窗只顯示 500 行；常駐的那一支沒有視窗來拿
 LOG_POLL_MAX_RECORDS = 200
 clock_lock = threading.RLock()  # 【穩定性 2026-05-21】RLock 避免 janitor 與 process_clock_task 重入時 deadlock
-# [2026-07-30 外審 P2-01] label 讓「逾時接管」的 warning 講得出是哪一支。
+# label 讓「逾時接管」的 warning 講得出是哪一支。
 # 這裡沒接 on_supersede 寄信：autoclock 本身沒有寄信管道，不為了告警新發明一條。
 _clock_task_gate = ActiveTaskGate(stale_after_sec=90 * 60, label="autoclock")
 _test_login_gate = ActiveTaskGate(stale_after_sec=10 * 60,
                                   label="autoclock/test-login")
 
-# [2026-05-22 v45 P0-1] scheduler liveness — 給 self-watchdog 用，跟 consult_query
+# scheduler liveness — 給 self-watchdog 用，跟 consult_query
 # 同一套 pattern。每次 scheduler_loop iteration 更新 last_tick；watchdog 偵測
 # > 180s 沒 tick 視為 thread 卡死，> 20s 沒解套就 os._exit(1) 讓 process 重啟。
-# ★[2026-08-10 批次SB #6] last_tick 是 monotonic★
+# last_tick 是 monotonic
 #   wall clock 被回撥時,age 變負 → scheduler 真卡死也要等時鐘追上
 #   舊時間戳才會被發現(回撥十分鐘=多停十分鐘)。寫入端與比較端同步換。
 _AUTOCLOCK_LIVENESS = {"last_tick": 0.0}
@@ -194,7 +194,7 @@ _scheduler_thread_ref: threading.Thread | None = None
 _self_watchdog_thread_ref: threading.Thread | None = None
 _self_watchdog_lock = threading.Lock()
 
-# [W12 2026-07-03] 目前正在跑的打卡任務(供 self-watchdog 偵測「任務卡太久」——
+# 目前正在跑的打卡任務(供 self-watchdog 偵測「任務卡太久」——
 # scheduler 仍每分鐘 tick,但單一 Selenium 打卡任務可能 hang;原本 watchdog 只看
 # scheduler tick、看不到卡住的任務)。started 為 monotonic 秒;0=無任務在跑。
 import contextlib as _contextlib  # noqa: E402
@@ -205,23 +205,11 @@ class ClockLockBusy(RuntimeError):
     """等不到 `clock_lock`(持鎖者疑似卡在 chromedriver)。本輪放棄。"""
 
 
-# ★[2026-08-10 批次SC #1] clock_lock 不可以無界取得★
-#
-# 一個打卡任務整段都持有 `clock_lock`(登入→讀刷卡表→點擊→回讀驗證)。
-# 其中的 Selenium transport command(`window_handles`、`quit`、任何
-# WebDriver 呼叫)在 chromedriver wedge 時【永久不返回】—— page-load /
-# script timeout 管不到它們。於是:
-#
-#   * 持鎖者永遠不放 → 之後每個 schedule key、每次 gate 逾時接管開出的
-#     新 worker,全部堵在無界的 `with clock_lock` 上;
-#   * scheduler 本身照常 tick、log 照常更新 → self-watchdog 與外層
-#     watchdog 都認為一切正常 → **打卡從此永久失效,而且沒有人知道**;
-#   * 每個時段再堆一條等待中的 daemon thread。
-#
-# 對策(與 reg52 fetch slot 同一套):有界等待 → 等不到就【本輪放棄】,
-# 不留下永久阻塞的緒。連續逾時代表持鎖者真的死了 → 升級到 hard_exit,
-# 讓外層 watchdog 重啟(重啟是唯一能終結 native-wedged thread 的手段;
-# 打卡本身是冪等的 —— 每次動作前都先讀刷卡表,重啟不會造成重複打卡)。
+# clock_lock 不可以無界取得：持鎖期間的 Selenium 呼叫在 chromedriver wedge 時永久不返回
+# （page-load / script timeout 管不到），之後每個 worker 都堵住，而 scheduler 照常 tick、watchdog 認為正常
+# → 打卡永久失效而沒有人知道。
+# 所以有界等待，等不到就本輪放棄；連續逾時 = 持鎖者真的死了 → hard_exit，讓外層 watchdog 重啟。
+# 重啟不會重複打卡：每次動作前都先讀刷卡表。
 _CLOCK_LOCK_WAIT_SEC = 600.0        # 正常任務(5 次重試×各自逾時)的數倍
 _CLOCK_LOCK_TIMEOUT_STREAK_MAX = 3  # 連續 3 次等不到 → 視為持鎖者已死
 _clock_lock_timeout_streak = [0]
@@ -279,10 +267,10 @@ def _active_clock_task_age():
     return label, time_module.monotonic() - started
 
 
-# ══ 遠端重啟請求（2026-08-11 批次SI）═══════════════════════════════════════
+# ══ 遠端重啟請求══
 #
 # 打卡程式沒有收信能力，所以會診查詢當信差：它把「請重啟」寫成一個檔，
-# 由【打卡自己】在安全時點重啟。★不是讓外面直接 kill★ —— 那可能砍在正在
+# 由【打卡自己】在安全時點重啟。不是讓外面直接 kill —— 那可能砍在正在
 # 按打卡按鈕的當下，而打卡是有臨床意義的外部動作。
 #
 # 「安全時點」＝目前沒有打卡任務在跑。真的有任務在跑就這一輪先不重啟，
@@ -300,7 +288,7 @@ def _restart_request_path() -> str:
 def _check_restart_request() -> bool:
     """有遠端重啟請求就重啟自己 → 有沒有真的動手（純供測試判讀）。
 
-    ★先把請求檔【拿走】才動手★：刪不掉就不執行 —— 否則每一輪都會再重啟
+    先把請求檔【拿走】才動手：刪不掉就不執行 —— 否則每一輪都會再重啟
     一次（無限重啟迴圈），而那正是「程式一直不對勁」時最可能的狀況。
     （會診查詢的旗標檔踩過同一個坑，見它的 `_claim_flag_file`。）
     """
@@ -323,7 +311,7 @@ def _check_restart_request() -> bool:
         at = 0.0
     age = time_module.time() - at if at else None
     try:
-        os.unlink(path)          # ★先拿走★ 拿不走就不執行
+        os.unlink(path)          # 先拿走 拿不走就不執行
     except OSError:
         logging.error("[autoclock] 重啟請求檔刪不掉 → 本次不重啟"
                       "(執行了的話每一輪都會再重啟一次);請檢查防毒/權限",
@@ -351,12 +339,12 @@ def _sleep_while_running(seconds: float, step: float = 0.5) -> bool:
     return False
 
 
-# =============================================================================
+# ===
 # [autoclock 常駐 Chrome 池]
 # 原本每個排程任務都新開 Chrome（~3 秒啟動）；改成跨任務重用同一 driver。
 # 60 分鐘 idle 自動 quit，避免常駐記憶體無止境吃。
 # 排程結束（程式關閉）時 atexit 確保 quit。
-# =============================================================================
+# ===
 _persistent_driver_pool = {
     "driver": None,
     "last_used": 0.0,
@@ -455,7 +443,7 @@ def _get_or_create_clock_driver(_depth: int = 0):
         return d
 
     # 走原路徑（既有 driver 仍健康）— 鎖內更新 last_used
-    # [codex P2] 健康檢查已移到鎖外做(AC-04),探測「成功」到此的空窗內,別緒可能已把這個
+    # 健康檢查已移到鎖外做(AC-04),探測「成功」到此的空窗內,別緒可能已把這個
     # driver quit 掉並換成新的(或清成 None)。若直接回傳舊 d,呼叫端會立刻 WebDriver 失敗、
     # 可能漏打卡。鎖內確認 pool 仍是同一 driver 才回傳;被換掉→回傳當前新 driver;被清成
     # None→有限深度重試(走重建路徑)。
@@ -506,21 +494,21 @@ def _release_persistent_clock_driver():
 import atexit as _atexit_clock
 _atexit_clock.register(_release_persistent_clock_driver)
 
-# =============================================================================
+# ===
 # 業務常數
-# =============================================================================
+# ===
 LOGIN_URL = "http://10.20.8.47/peoplesystem/electron_card/login.aspx"
 
 CLOCK_IN_START_TIME = dt_time(7, 31, 0)
 CLOCK_IN_END_TIME = dt_time(7, 59, 59)
-CLOCK_MIDDAY_IN_START_TIME = dt_time(12, 31, 0)  # [2026-06-01] 比窗起(12:30)晚 1 分觸發，確保打卡落在 1230-1300 內
+CLOCK_MIDDAY_IN_START_TIME = dt_time(12, 31, 0)  # 比窗起(12:30)晚 1 分觸發，確保打卡落在 1230-1300 內
 CLOCK_MIDDAY_IN_END_TIME = dt_time(12, 59, 59)
 CLOCK_MIDDAY_OUT_START_TIME = dt_time(12, 0, 0)
 CLOCK_MIDDAY_OUT_END_TIME = dt_time(12, 30, 59)
 CLOCK_PM_OUT_START_TIME = dt_time(17, 0, 0)
 CLOCK_PM_OUT_END_TIME = dt_time(17, 30, 59)
 TRIGGER_PM_OUT_START_TIME = dt_time(17, 1, 0)
-CLOCK_EVE_OUT_START_TIME = dt_time(21, 1, 0)  # [2026-06-01] 比窗起(21:00)晚 1 分觸發，確保打卡落在 2100-2130 內
+CLOCK_EVE_OUT_START_TIME = dt_time(21, 1, 0)  # 比窗起(21:00)晚 1 分觸發，確保打卡落在 2100-2130 內
 CLOCK_EVE_OUT_END_TIME = dt_time(21, 30, 59)
 
 VALIDATION_WINDOWS = {
@@ -568,16 +556,16 @@ LOCATORS = {
     "login_error_message": ("id", "lblErrorMessage"),
 }
 
-# =============================================================================
+# ===
 # Logging
-# =============================================================================
+# ===
 def _setup_clock_logging() -> None:
     """打卡程式的特化 logging：RotatingFile + Stream + Queue."""
     setup_logging(str(LOG_FILE), max_bytes=5 * 1024 * 1024, backup_count=2)
     # 加上 stream（保留原行為）
     formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
     attach_stream_handler(formatter, replace_existing=True)
-    # ★[2026-07-30 外審 P1-02] 檔案 handler 改用【遮蔽 formatter】★
+    # 檔案 handler 改用【遮蔽 formatter】
     #   不可用 logging.Filter 改 record：`logging` 把同一個 LogRecord 傳給每一個
     #   handler，filter 一改就連 UI 即時記錄窗與 console 一起被遮，多帳號
     #   失敗時根本分不出是哪個帳號。Formatter 只產生這個 handler 要寫出去
@@ -592,9 +580,9 @@ def _setup_clock_logging() -> None:
     qh.setFormatter(formatter)
 
 
-# =============================================================================
+# ===
 # 工具函式
-# =============================================================================
+# ===
 def _safe_filename_part(text: str, max_len: int = 64) -> str:
     bad = '\\/:*?"<>|\n\r\t'
     s = "".join((c if c not in bad else "_") for c in str(text))[:max_len]
@@ -616,7 +604,7 @@ from cmuh_common.date_utils import roc_to_gregorian_year, parse_roc_date_str  # 
 
 def save_debug_artifacts(driver, filename_prefix: str, error_hint: str = "",
                          redact=()) -> list:
-    """把失敗當下的畫面存下來 —— ★但只存能證明不含憑證的東西★（外審 P1-02）。
+    """把失敗當下的畫面存下來 —— 但只存能證明不含憑證的東西。
 
     三個改動（詳細理由見 `cmuh_common/debug_privacy.py`）：
       1. **截圖前先清空帳號／密碼欄，並回讀確認**。確認不了就【不存截圖】，
@@ -650,7 +638,7 @@ def save_debug_artifacts(driver, filename_prefix: str, error_hint: str = "",
             logging.warning("截圖失敗: %s", e)
             notes.append(f"screenshot_failed={e}")
     else:
-        # ★fail-closed★ 清不掉憑證欄位就不存截圖 —— 少一張截圖遠優於帳號落地。
+        # fail-closed 清不掉憑證欄位就不存截圖 —— 少一張截圖遠優於帳號落地。
         notes.append("screenshot_skipped=無法確認憑證欄位已清空")
         logging.warning("[除錯檔] 無法確認憑證欄位已清空 → 本次不存截圖")
 
@@ -675,7 +663,7 @@ def save_debug_artifacts(driver, filename_prefix: str, error_hint: str = "",
         if error_hint:
             lines.append(str(error_hint))
         lines.extend(notes)
-        # ★[外審第 1 輪] 在【最後的寫入邊界】一次遮完★
+        # 在【最後的寫入邊界】一次遮完
         #   舊版只遮 error_hint，但 notes 裡的 `screenshot_failed={e}` 同樣是院方丟
         #   回來的例外文字（unexpected alert 會把整段彈窗內容帶進來）。遠離「哪一行
         #   記得要遮」這種人為判斷 —— 寫出去前整份過一次。落地前拿【實際值】取代，
@@ -691,19 +679,11 @@ def save_debug_artifacts(driver, filename_prefix: str, error_hint: str = "",
 
 
 def prune_debug_dumps() -> None:
-    """清掉過期(TTL)與超量(容量後備)的除錯檔。
+    """清掉過期（TTL）與超量（容量後備）的除錯檔。
 
-    ★[2026-07-30 外審第1輪] 兩件事要分清楚★
-      * **TTL 才是保留期政策**(隱私要求:這些檔含帳號與完整畫面)。原本這裡【只有】
-        數量這一關,於是宣告的保留期從來沒有被執行過 —— 只要總數沒破 40,含帳號的
-        截圖與 page_source HTML 可以永久留著。而我第一版加了 RetentionSweeper 卻
-        沒回頭改這裡,變成同時存在兩套互相矛盾的政策(外審抓到)。
-        天數與規則都從 `cmuh_common.retention` 取,不在這裡另立標準。
-      * **MAX_DEBUG_DUMP_FILES 只是容量後備**:同一天內爆量(重試迴圈)時避免塞爆
-        磁碟。它【會刪掉還在期限內的檔】—— 那是刻意的取捨,不是保留期政策。
-
-    這裡也跑一次 TTL(而不是只靠每日排程):「剛產生新的除錯檔」正是最該把舊的清掉
-    的時機,不必等到明天 07:15。
+    * TTL 才是保留期政策（這些檔含帳號與完整畫面），天數與規則取自 `cmuh_common.retention`。
+    * MAX_DEBUG_DUMP_FILES 只是容量後備：同一天爆量時避免塞爆磁碟，會刪掉還在期限內的檔，刻意的取捨。
+    這裡也跑一次 TTL：剛產生新的除錯檔正是該清掉舊的時機，不必等每日排程。
     """
     try:
         from cmuh_common.retention import debug_dump_rule, sweep
@@ -750,7 +730,7 @@ def _handle_clock_failure(driver, username: str, task_label: str, exc, dry_run: 
     hint = str(exc) if exc else ""
     if exc and not isinstance(exc, str):
         hint = f"{type(exc).__name__}: {exc}"
-    # ★[2026-07-30 外審 P1-02] 檔名不可含帳號★
+    # 檔名不可含帳號
     #   檔名會被塞進 Windows 通知（notify_clock_failure）、出現在資料夾清單、
     #   以及任何拍到檔案總管的截圖裡。改用不可逆短代號：仍分得出「這批檔是同一個
     #   帳號的」，但看檔名的人得不到帳號。
@@ -772,17 +752,17 @@ def _handle_clock_failure(driver, username: str, task_label: str, exc, dry_run: 
         )
 
 
-# =============================================================================
+# ===
 # 設定檔讀寫
-# =============================================================================
+# ===
 _last_config_warn_set: set = set()
 
 
 def _validate_accounts(accounts) -> list:
-    """[W13 2026-07-03] 純函式:回傳帳號設定的警告清單(不擋啟動、不丟棄帳號 —— 只醒目
+    """純函式:回傳帳號設定的警告清單(不擋啟動、不丟棄帳號 —— 只醒目
     提示使用者修正)。檢查:非 dict 項、缺 username/password、重複 username。"""
     if not isinstance(accounts, list):
-        # [codex review] 對非 list 純量(如整數)保持 total,不拋 TypeError
+        # 對非 list 純量(如整數)保持 total,不拋 TypeError
         return [] if not accounts else [f"帳號設定不是清單:{accounts!r}"]
     warnings = []
     seen: dict = {}
@@ -831,7 +811,7 @@ _config_watch = ConfigWatch(lambda title, lines: notify_clock_failure(title, lin
 
 
 def load_config() -> list:
-    """[2026-07-25 審查] 讀取設定。**暫時性讀取失敗絕不可當成「還沒設定」**——
+    """讀取設定。**暫時性讀取失敗絕不可當成「還沒設定」**——
     防毒/OneDrive/備份軟體短暫鎖住 autoclock_config.json 時,舊版 safe_load_json 回 []
     與「首次啟動尚未設定」無法區分,結果:①當次完全不啟動排程(整天不打卡)②開出空的
     設定視窗,使用者關窗選「儲存」就把帳密與整張班表寫成 [] 永久毀掉(atomic_write_json
@@ -847,7 +827,7 @@ def load_config() -> list:
             logging.error("[autoclock] 設定檔暫時讀取失敗(status=error)：%s"
                           " —— 本次不視為『未設定』,並禁止覆寫存檔", CONFIG_FILE)
         accounts_data = data if isinstance(data, list) else []
-    # ★[2026-07-30 外審 P1-02 第 1 輪] 帳號不可寫進 log 檔★
+    # 帳號不可寫進 log 檔
     #   診斷包會把 log 寄出去。若只在寄出前遮，就永遠要回答「當時到底有哪些
     #   帳號」—— 使用者先刪掉一個帳號、之後才產生診斷包，那個已刪帳號仍在
     #   log 裡卻不在遮蔽清單上，一份號稱安全的 zip 裡就有帳號。
@@ -865,7 +845,7 @@ def load_config() -> list:
 def save_config() -> bool:
     global accounts_data
     with _config_lock:
-        # [2026-07-25 審查] 讀取曾暫時失敗 → 記憶體內容不足以代表磁碟上的好檔,
+        # 讀取曾暫時失敗 → 記憶體內容不足以代表磁碟上的好檔,
         # 一旦寫回就把使用者的帳密/班表毀成空。寧可不存也不可覆寫。
         if _config_load_failed:
             logging.error("[autoclock] 設定檔先前讀取失敗,拒絕覆寫存檔(保護原檔)")
@@ -876,15 +856,15 @@ def save_config() -> bool:
         except Exception as e:
             logging.error("儲存失敗: %s", e)
             return False
-    # [2026-07-25 審查] 設定存檔成功＝帳密可能剛被更正 → 解除「帳密錯誤」封鎖,
+    # 設定存檔成功＝帳密可能剛被更正 → 解除「帳密錯誤」封鎖,
     # 不必等到隔天。放在 _config_lock 之外呼叫,避免與 _clock_done_lock 巢狀。
     _clear_auth_failed()
     return True
 
 
-# =============================================================================
+# ===
 # 打卡核心流程
-# =============================================================================
+# ===
 def login(driver, wait, username: str, password: str) -> None:
     def get_loc(key):
         return (getattr(By, LOCATORS[key][0].upper()), LOCATORS[key][1])
@@ -972,7 +952,7 @@ def handle_health_declaration(driver, wait, short_wait, get_loc) -> None:
     except (TimeoutException, WebDriverException):
         # [opt B4] 找不到健康宣告按鈕 = 今天不需宣告(正常情況)，靜默跳過。
         return
-    # [codex] 提到外層：finally 需要它來判斷「哪些視窗是這次新開的」——只能關這些,
+    # 提到外層：finally 需要它來判斷「哪些視窗是這次新開的」——只能關這些,
     # 不可關掉所有非 orig 的視窗(HIS 可能另有合法對話框)。
     wins_before = list(driver.window_handles)
     try:
@@ -1007,11 +987,11 @@ def handle_health_declaration(driver, wait, short_wait, get_loc) -> None:
             "[autoclock] 健康宣告流程失敗(已偵測到按鈕但未完成)，請留意是否需手動宣告",
             exc_info=True)
     finally:
-        # [2026-07-25 審查] ★收掉這次新開的窗並回到原視窗★：上面的 except 維持「照常
+        # 收掉這次新開的窗並回到原視窗：上面的 except 維持「照常
         # 往下走」的設計,但若失敗發生在切到宣告彈窗之後(送出鈕逾時/close 失敗),driver
         # 就停在彈窗上 → 呼叫端接著等 execute_button 必然逾時 20s、落入重試,每次重試又
         # 點一次健康宣告、再洩漏一個視窗(最多 5 個),整個帳號的打卡可能就此耗掉。
-        # [codex] ①不可只在 current != orig 時才處理——切窗【失敗】時 current 仍是
+        # ①不可只在 current != orig 時才處理——切窗【失敗】時 current 仍是
         # orig,彈窗卻已存在(照樣洩漏);②只關「相對 wins_before 新增」的視窗,不可關掉
         # 所有非 orig 的視窗(HIS 可能另有合法對話框)。
         try:
@@ -1030,7 +1010,7 @@ def handle_health_declaration(driver, wait, short_wait, get_loc) -> None:
 
 def get_current_swipe_info(driver, wait, get_loc):
     """回 (sys_date, swipes, last_swipe, read_ok)。
-    [W4 2026-07-03] read_ok:是否『成功讀到刷卡表』(即使當日空)。逾時/例外/JS 未回
+    read_ok:是否『成功讀到刷卡表』(即使當日空)。逾時/例外/JS 未回
     list 時為 False —— 呼叫端據此區分「確定無紀錄」vs「讀取失敗」,讀取失敗時絕不打卡
     (重複打卡比晚打卡嚴重),交由重試/下一分鐘 re-fire 重讀。"""
     sys_date = None
@@ -1038,7 +1018,7 @@ def get_current_swipe_info(driver, wait, get_loc):
     last_swipe = None
     read_ok = False
     try:
-        # [2026-07-06] 錨點改用 system_time(lb_systime),不再等 swipe_table(Gv_attppre)。
+        # 錨點改用 system_time(lb_systime),不再等 swipe_table(Gv_attppre)。
         # 空的 ASP.NET GridView(當日尚無刷卡紀錄,例如早上第一次上班打卡前)不渲染任何
         # <table> 元素 → 等 Gv_attppre 會逾時 → read_ok=False → 誤判「讀取失敗」而跳過打卡
         # (死結:無紀錄→空表→不渲染→等不到→不打卡→仍無紀錄)。lb_systime 在登入後的打卡頁
@@ -1099,13 +1079,9 @@ def get_current_swipe_info(driver, wait, get_loc):
     return sys_date, swipes, last_swipe, read_ok
 
 
-# [fix 2026-06-08] 本窗已完成打卡的帳號標記。
-# 排程設計是「打卡窗內每分鐘 re-fire 同一任務、靠讀刷卡表冪等跳過」。但 re-fire 必須先
-# 成功登入才能讀刷卡表；若某次 re-fire 的登入剛好失敗(WebDriverException/多次登入失敗)，
-# 就會在『其實已打卡成功』的情況下跳出假的「打卡失敗」通知(user 實測：每到打卡時間右下角
-# 一直跳失敗，但實際已打卡成功)。改為：帳號一旦在本窗確認完成(打卡成功 或 已偵測到既有
-# 紀錄)，就記下來；後續 re-fire 直接略過該帳號，不再重開 driver/重新登入 → 不再產生假失敗。
-# key=(schedule_key, username)，value=date_str；以日期判定自動跨日重置、且大小有界(覆寫同 key)。
+# 本窗已完成打卡的帳號標記。排程在打卡窗內每分鐘 re-fire、靠讀刷卡表跳過，但要先登入才能讀；
+# 那次登入剛好失敗就會跳出假的「打卡失敗」。所以確認完成（打卡成功或已有紀錄）就記下來，後續直接略過。
+# key=(schedule_key, username)，value=date_str；跨日自動失效、大小有界。
 _clock_done_lock = threading.Lock()
 _clock_done: dict = {}
 _clock_click_pending: dict = {}
@@ -1190,15 +1166,10 @@ def _clear_clock_click_pending(schedule_key, username) -> None:
     _save_clock_state()
 
 
-# [2026-07-25 審查] 帳密錯誤的「當窗記憶」。AC-09 只讓 ClockAuthError 在【單次
-# perform_clock_action 內】不重試,但排程是每分鐘 re-fire,而 _clock_done 只在【成功】
-# 時才寫 → 密碼過期時同一個打卡窗會重登約 29 次、一天約 145 次,醫院 AD 幾乎必鎖帳號;
-# 帳號一鎖,連本來會成功的其他窗也全滅(這正是 AC-09 想避免的結果)。
-# 與 _clock_done 同形狀:key=(schedule_key, username)、value=今日日期 → 跨日自動失效、
-# 大小有界;一併持久化,免得 watchdog/自動更新重啟後又重新試 29 次。
-# granularity 取「每窗一次」而非「整天一次」:每天最多 5 次且時間分散(07:31/12:00/
-# 12:31/17:01/21:01),不會觸發 AD 的短觀察窗計數,又保留「使用者中途改好密碼、下一個
-# 窗自然恢復」的機會;真的改了密碼還會由 save_config 成功時主動清除(見 _clear_auth_failed)。
+# 帳密錯誤的「當窗記憶」：排程每分鐘 re-fire，密碼過期時一個窗會重登約 29 次，醫院 AD 幾乎必鎖帳號。
+# 與 _clock_done 同形狀，一併持久化，免得重啟後又重新試。
+# 每窗一次而非整天一次：每天最多 5 次且時間分散，不會觸發鎖定，又保留中途改好密碼、下一個窗自然恢復的機會；
+# save_config 成功時也會主動清除（見 _clear_auth_failed）。
 _auth_failed: dict = {}
 
 
@@ -1220,7 +1191,7 @@ def _is_auth_failed(schedule_key, username) -> bool:
 def _clear_auth_failed() -> None:
     """帳密可能已被更正(設定存檔成功)→ 解除封鎖,讓下一次 re-fire 重新嘗試。
 
-    [codex] **不可只清記憶體**：真實流程是「tray → 設定」,而設定是以 `--configure`
+    **不可只清記憶體**：真實流程是「tray → 設定」,而設定是以 `--configure`
     重啟成新行程,該模式不啟動 scheduler → 既沒跑 `_load_clock_state()`、
     `_clock_state_persistence_enabled` 也還是 False。此時記憶體的 _auth_failed 是空的,
     舊版靠 `had` 判斷就直接什麼都不做 → 回到背景模式後封鎖又從磁碟載回來,該帳號整窗
@@ -1240,11 +1211,11 @@ def _clear_auth_failed() -> None:
                         "背景行程可能仍會跳過該帳號至隔日", exc_info=True)
 
 
-# =============================================================================
+# ===
 # [新功能 2026-06-13] 補卡提醒：打卡窗結束後仍未確認成功 → 跳通知提醒使用者
 # 去電子刷卡系統確認/補卡。原本失敗只記 log + 單次失敗通知，若整窗的 re-fire
 # 全部失敗(或程式中途才啟動)，使用者可能完全不知道漏打卡。
-# =============================================================================
+# ===
 # 同一 (schedule_key) 當天只提醒一次；value=date_iso，跨日自動失效、大小有界。
 _missed_warned_lock = threading.Lock()
 _missed_warned: dict = {}
@@ -1266,7 +1237,7 @@ def _mark_missed_warned(schedule_key: str) -> None:
     _save_clock_state()
 
 
-# =============================================================================
+# ===
 # [新功能 2026-06-15] 打卡狀態跨重啟持久化
 # _clock_done / _missed_warned 原為純記憶體 → watchdog/自動更新重啟即清空：
 #   - 重啟後 _clock_done 沒了 → 已打卡帳號又重開 driver+登入(re-fire 登入失敗會跳假失敗)
@@ -1275,10 +1246,10 @@ def _mark_missed_warned(schedule_key: str) -> None:
 # 沿用 consult_query dedup 已驗證的持久化 pattern；全程 fail-open 降級純記憶體。
 # 只有長駐 scheduler 實例才啟用寫盤(_clock_state_persistence_enabled),避免 GUI/
 # 短命實例污染檔案。
-# =============================================================================
+# ===
 CLOCK_STATE_FILE = SETTINGS_DIR / "clock_state.json"
 _clock_state_persistence_enabled = False
-# [codex review 2026-06-15] 序列化寫盤:worker(打卡)與 scheduler(補卡提醒)兩個
+# 序列化寫盤:worker(打卡)與 scheduler(補卡提醒)兩個
 # thread 都會觸發 _save_clock_state;原本只各自快照無序列化,並發時較舊的整檔快照
 # 可能後寫覆蓋較新的 → 漏存某些 clock_done/missed_warned。用一把存檔鎖把「快照+寫盤」
 # 串起來。注意:_mark_* 是先放掉 dict 鎖才呼叫 _save_clock_state,故不會與此鎖巢狀死結。
@@ -1296,7 +1267,7 @@ def _save_clock_state() -> bool:
             done = [[k, u] for (k, u), v in _clock_done.items() if v == today]
             pending = [[k, u] for (k, u), v in _clock_click_pending.items()
                        if v == today]
-            # [2026-07-25] 帳密錯誤封鎖也要跨重啟保留,否則 watchdog 一重啟就又試 29 次
+            # 帳密錯誤封鎖也要跨重啟保留,否則 watchdog 一重啟就又試 29 次
             auth = [[k, u] for (k, u), v in _auth_failed.items() if v == today]
         with _missed_warned_lock:
             warned = [k for k, v in _missed_warned.items() if v == today]
@@ -1314,7 +1285,7 @@ def _save_clock_state() -> bool:
 def _load_clock_state() -> None:
     """啟動時載回今日打卡狀態(跨重啟防假失敗/防補卡提醒重跳)。
     全檔 date != 今日 → 視為跨日舊狀態整批忽略;壞檔/缺檔/欄位型別異常一律靜默降級。
-    [codex review 2026-06-15] 整個函式包 try/except:合法 JSON 但欄位畸形
+    整個函式包 try/except:合法 JSON 但欄位畸形
     (如 clock_done=null)不可拋例外殺掉 scheduler 啟動(載入在註冊排程之前)。"""
     try:
         raw = safe_load_json(str(CLOCK_STATE_FILE), default={})
@@ -1425,7 +1396,7 @@ def _missed_clock_check() -> None:
 def _check_swipes(type_str: str, start: dt_time, end: dt_time, swipes) -> bool:
     """檢查是否有「特定類型」紀錄『嚴格』落在 [start, end] 官方打卡區間內。
 
-    [2026-06-01] 不放寬區間(不吸收時鐘偏差)。改以「比窗起晚 1 分鐘才觸發打卡」
+    不放寬區間(不吸收時鐘偏差)。改以「比窗起晚 1 分鐘才觸發打卡」
     (am_in 7:31、midday_in 12:31、pm_out 17:01、eve_out 21:01)確保打卡時間穩穩
     落在官方區間(0730-0800 / 1230-1300 / 1700-1730 / 2100-2130)內。
     """
@@ -1444,7 +1415,7 @@ def _verify_clock_recorded(driver, get_loc, act_name: str,
                            check_start: dt_time, check_end: dt_time,
                            username: str, timeout_sec: float = 20.0,
                            poll_sec: float = 3.0) -> bool:
-    """[W3 2026-07-03] 點擊執行後重讀刷卡表,確認 act_name 的新紀錄已落在打卡區間內。
+    """點擊執行後重讀刷卡表,確認 act_name 的新紀錄已落在打卡區間內。
     輪詢至確認或逾時。每次用短逾時 wait(5s)避免頁面跳走時卡滿整個 timeout。
     回 True=已確認寫入(可標記完成);False=逾時仍未確認(caller 不標記,交 re-fire 重讀)。
     讀取失敗(read_ok=False)一律當作『尚未確認』,絕不當成已成功。"""
@@ -1511,14 +1482,14 @@ def perform_clock_action(driver, wait, acc, is_in: bool,
                         dry_run: bool = False, task_label: str = "",
                         portal: ClockPortalPort | None = None,
                         diagnostic_run: DiagnosticRun | None = None) -> bool | None:
-    """★整段包在跨行程宣告裡★(外審 R3-P2-04 R2 P1)。
+    """整段包在跨行程宣告裡(外審 R3-P2-04 R2 P1)。
 
     「先查刷卡表、沒紀錄才打」是 check-then-act:查完到點下去之間還有 1~5 秒
-    的隨機延遲與數次頁面操作,而★重讀刷卡表擋不住★(讀的是自己這個瀏覽器的
+    的隨機延遲與數次頁面操作,而重讀刷卡表擋不住(讀的是自己這個瀏覽器的
     DOM,別的行程打的卡不會出現在裡面)。所以要序列化的是【查+打】整段,
     不是只有點擊那一下 —— 宣告因此包住整個函式,而不是包在延遲之後。
 
-    宣告的鍵含★帳號 + 上/下班 + 打卡窗★:不同帳號、不同窗本來就該平行跑,
+    宣告的鍵含帳號 + 上/下班 + 打卡窗:不同帳號、不同窗本來就該平行跑,
     擋掉它們只會讓打卡變慢。dry_run 不宣告(它不會真的送出)。
     """
     if dry_run:
@@ -1597,7 +1568,7 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
                       reason="check_portal" if observation is ClockActionState.READ_UNKNOWN
                       else "none")
 
-            # [W4 2026-07-03] 讀刷卡表失敗 → 無法判斷是否已打卡 → 絕不打卡(避免重複打卡),
+            # 讀刷卡表失敗 → 無法判斷是否已打卡 → 絕不打卡(避免重複打卡),
             # 拋出交給重試/下一分鐘 re-fire 重讀。dry_run 例外(僅驗流程)。
             if not dry_run and observation is ClockActionState.READ_UNKNOWN:
                 raise WebDriverException(
@@ -1690,7 +1661,7 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
             diag.emit("submit", "click_pending", since=started,
                       reason="verify_clock")
 
-            # [W3 2026-07-03] 不再「點擊即標記完成」——那會在點擊後 portal/網路失敗時
+            # 不再「點擊即標記完成」——那會在點擊後 portal/網路失敗時
             # 造成假成功(本窗 re-fire 全跳過→漏打卡)。改為重讀刷卡表確認新紀錄真的
             # 寫入才標記。確認不到就不標記(記警告),交下一分鐘 re-fire 重讀:紀錄真在
             # 會走 has_record 路徑補標記;真沒進去則重打。任何情況都不會重複打卡。
@@ -1726,7 +1697,7 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
             if dry_run:
                 messagebox.showerror("測試失敗(帳號/密碼錯誤)", str(e))
             else:
-                # [2026-07-25 審查] 記下「本窗此帳號帳密錯誤」→ 每分鐘的 re-fire 會直接
+                # 記下「本窗此帳號帳密錯誤」→ 每分鐘的 re-fire 會直接
                 # 跳過,不再重登約 29 次(舊版只有這個 except 擋單次呼叫,擋不住 re-fire,
                 # 一天約 145 次錯誤登入 → AD 鎖帳號 → 連本來會成功的窗也全滅)。
                 _mark_auth_failed(task_label, acc.get("username"))
@@ -1787,9 +1758,9 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
     _handle_clock_failure(driver, acc.get("username", "?"), task_label, last_exc, dry_run)
 
 
-# =============================================================================
+# ===
 # 排程
-# =============================================================================
+# ===
 def _driver_session_alive(driver) -> bool:
     """[opt A2] 輕量探測 WebDriver session 是否還活著(Chrome 未被防毒/系統殺、未 crash)。
     跑一個極輕量的跨行程 command(driver.title)；session 已死會丟 InvalidSessionIdException
@@ -1806,20 +1777,12 @@ def _driver_session_alive(driver) -> bool:
 def process_clock_task(schedule_key: str | None) -> None:
     if schedule_key is None:
         return
-    # [2026-05-22 v43] 修致命 bug — clock_lock 是 RLock (task #68 從 Lock 改的，
-    # 因 janitor + process_clock_task 重入會 deadlock)，但 RLock **沒有**
-    # .locked() method (只有 threading.Lock 有)。原本這行每次排程觸發都
-    # AttributeError → process_clock_task crash → 打卡完全失效。
-    # 純 informational warning，移除即可 (actual locking 仍由 with clock_lock 處理)。
-    # 若真的有重入會在下面 with clock_lock 直接阻塞。
-    # [v17 2026-05-25 P0 HOTFIX] 改用 time_module — autoclock.py 用 `import time
-    # as time_module` 別名 (line 40)，「time」名稱根本不存在。原本 v43 修
-    # RLock.locked() bug 時加這段 timing log，沒注意別名 → 每次中午/早上打卡
-    # 觸發 process_clock_task 立刻 NameError crash → user 中午沒打到卡。
+    # clock_lock 是 RLock，沒有 .locked() method，不可以在這裡先查（會 AttributeError → 打卡完全失效）。
+    # 用 time_module：本檔以 `import time as time_module` 別名匯入，「time」名稱不存在。
     t_wait_start, day = time_module.time(), _clock_now().date()
     # [W12] 先取 clock_lock 再進 scope:單一全域標記只在「真正執行中(持鎖)」的任務上設,
     # 避免第二個 process_clock_task(如 UI 測試 dry-run 與排程並行)在等鎖時覆蓋標記、
-    # 或第一個任務 finally 清掉還在跑的第二個任務的標記(codex review)。clock_lock 已
+    # 或第一個任務 finally 清掉還在跑的第二個任務的標記。clock_lock 已
     # 序列化執行,故同時最多一個 scope 生效。
     with bounded_clock_lock(schedule_key), \
             _active_clock_task_scope(schedule_key):
@@ -1828,7 +1791,7 @@ def process_clock_task(schedule_key: str | None) -> None:
             logging.warning(
                 "任務 %s 取得 clock_lock 等了 %.0fms (上一個任務還沒結束)",
                 schedule_key, wait_ms)
-        # ★[2026-07-30 外審 P2-01] 拿到鎖的這一刻先確認「我還是現役嗎」★
+        # 拿到鎖的這一刻先確認「我還是現役嗎」
         #   等 clock_lock 可能等很久（前一個任務卡住）。等待期間 gate 的
         #   stale_after_sec（90 分）可能已經到、把同一個 schedule key 發給了新的一輪。
         #   若不檢查就繼續打下去 = 同一個時段打兩次卡。gate 終止不了我們，
@@ -1856,7 +1819,7 @@ def process_clock_task(schedule_key: str | None) -> None:
         # 一旦登入剛好失敗就會跳假的「打卡失敗」通知。先過濾掉已完成帳號 → 全部完成就連 driver
         # 都不開、直接返回，根除假失敗通知與每分鐘的重複登入開銷。
         accs = [a for a in accs if not _is_clock_done(schedule_key, a.get("username"))]
-        # [2026-07-25 審查] 本窗已確認帳密錯誤的帳號同樣不再 re-fire（見 _auth_failed）：
+        # 本窗已確認帳密錯誤的帳號同樣不再 re-fire（見 _auth_failed）：
         # 重登不會讓密碼變對，只會逼近 AD 鎖定門檻，並每分鐘洗一次失敗通知。
         _blocked = [a for a in accs if _is_auth_failed(schedule_key, a.get("username"))]
         if _blocked:
@@ -2076,7 +2039,7 @@ def _scheduler_tick() -> None:
             finally:
                 _clock_task_gate.release(key, lease)
 
-    # [2026-07-25 審查] lease 在 Thread.start() 之前就取得：start() 若拋例外
+    # lease 在 Thread.start() 之前就取得：start() 若拋例外
     # (緒耗盡/直譯器關閉中),_worker 的 finally 永遠不會跑 → lease 洩漏,該 schedule key
     # 要等 stale_after_sec(90 分鐘) 才自癒 → 整個 29 分鐘的打卡窗被靜默跳過。
     try:
@@ -2130,7 +2093,7 @@ def _idle_driver_janitor() -> None:
 
 
 def _autoclock_hard_exit(reason: str, code: int = 1) -> None:
-    """[2026-05-22 v45 P0-1] 強制終止 process，不走 logging.shutdown (會 deadlock)。
+    """強制終止 process，不走 logging.shutdown (會 deadlock)。
 
     照 consult_query._hard_exit 那套 pattern。
     """
@@ -2162,7 +2125,7 @@ def _autoclock_hard_exit(reason: str, code: int = 1) -> None:
         pass
     # [AC-03] os._exit 會跳過 atexit → 常駐 chromedriver/Chrome 變孤兒。硬退前 best-effort
     # 釋放常駐 driver,避免每次硬退堆積一組孤兒瀏覽器。
-    # [codex P1] 但「一定要退」優先於「清乾淨」:_release_persistent_clock_driver 會取 pool
+    # 但「一定要退」優先於「清乾淨」:_release_persistent_clock_driver 會取 pool
     # lock,若正是被卡死的執行緒持著(hard_exit 要救的情境)就會永遠卡在取鎖、到不了 os._exit
     # → self-watchdog 失效。故放獨立 daemon 緒 + 短逾時;逾時就放棄清理直接硬退。
     try:
@@ -2176,18 +2139,13 @@ def _autoclock_hard_exit(reason: str, code: int = 1) -> None:
 
 
 def _autoclock_self_watchdog() -> None:
-    """[2026-05-22 v45 P0-1] autoclock scheduler self-watchdog daemon。
+    """autoclock scheduler self-watchdog daemon（與 consult_query._scheduler_self_watchdog 同一套）。
 
-    照 consult_query._scheduler_self_watchdog 那套 pattern：
-      1. scheduler_thread.is_alive()==False → 立刻 _hard_exit (thread 真死)
-      2. last_tick > 180s 沒更新 → log CRITICAL (沒 IMAP socket 可砍，autoclock
-         是 Chrome WebDriver，砍它要走 process kill — 直接走 stage 2)
-      3. > 200s 沒 tick → _hard_exit(1) 強制重啟整個 process
+    1. scheduler_thread.is_alive()==False → 立刻 _hard_exit
+    2. last_tick > 180s 沒更新 → log CRITICAL
+    3. > 200s 沒 tick → _hard_exit(1) 強制重啟整個 process
 
-    為什麼 autoclock 需要這個：consult_query 死過、加了 self-watchdog；今天
-    autoclock 死了一整下午 (RLock.locked() AttributeError + 沒 watchdog 救)
-    才被發現。autoclock max_stale_sec=0 配上 mutex 仍持有 → 外層 watchdog 也
-    救不回。沒這個 in-process watchdog 等於沒人看。
+    需要它：autoclock max_stale_sec=0 配上 mutex 仍持有，外層 watchdog 救不回。
     """
     DEAD_THRESHOLD = 180
     KILL_THRESHOLD = 20
@@ -2281,7 +2239,7 @@ def scheduler_loop() -> None:
     # [新功能 2026-06-13] 補卡提醒:打卡窗結束 90s~15min 內檢查未完成帳號並通知
     schedule.every(1).minute.at(":31").do(_missed_clock_check)
 
-    # [P0-1] 啟動 self-watchdog 子 thread
+    # 啟動 self-watchdog 子 thread
     _ensure_autoclock_self_watchdog()
 
     # [2026-05-25 P0 emergency 修補] heartbeat log — 給外層 InnerWatchdog 看
@@ -2293,7 +2251,7 @@ def scheduler_loop() -> None:
     last_heartbeat_log = 0.0
 
     while running.is_set():
-        # [P0-1] heartbeat — 給 self-watchdog 偵測
+        # heartbeat — 給 self-watchdog 偵測
         now = time_module.time()
         # [批次SB #6] liveness 用 monotonic(見宣告處);heartbeat 照舊用 wall。
         _AUTOCLOCK_LIVENESS["last_tick"] = time_module.monotonic()
@@ -2301,7 +2259,7 @@ def scheduler_loop() -> None:
         # [P0 emergency] 每 60s 印一行 log 讓 InnerWatchdog 看到 process 活著
         last_heartbeat_log = _maybe_emit_heartbeat(now, last_heartbeat_log)
 
-        # ★[2026-08-11 批次SI] 遠端重啟請求★ 會診查詢是信差(它才有收信能力),
+        # 遠端重啟請求 會診查詢是信差(它才有收信能力),
         #   它把請求寫成一個檔,由【打卡自己】挑安全時點重啟 —— 直接被外面
         #   kill 的話,可能砍在正在按打卡按鈕的當下。
         try:
@@ -2325,7 +2283,7 @@ HEARTBEAT_MSG = "[autoclock][heartbeat] scheduler alive (idle 等待下個打卡
 
 def _maybe_emit_heartbeat(now: float, last_log_ts: float,
                           interval: float = HEARTBEAT_INTERVAL_SEC) -> float:
-    """[2026-05-25] 每 `interval` 秒印一行 heartbeat log — 確保 idle 時段
+    """每 `interval` 秒印一行 heartbeat log — 確保 idle 時段
     log mtime 還是會被更新，外層 InnerWatchdog 不會誤判 autoclock 卡死。
 
     回傳「下次比較用的 last_log_ts」（若這次有印就是 now，沒印就維持原值）。
@@ -2338,9 +2296,9 @@ def _maybe_emit_heartbeat(now: float, last_log_ts: float,
     return last_log_ts
 
 
-# =============================================================================
+# ===
 # 線上更新檢查（背景）
-# =============================================================================
+# ===
 def _check_update_in_background() -> None:
     try:
         from cmuh_common.updater import check_and_update, need_restart_after_update
@@ -2352,16 +2310,16 @@ def _check_update_in_background() -> None:
         logging.debug("打卡程式背景更新檢查失敗", exc_info=True)
 
 
-# =============================================================================
+# ===
 # UI（設定視窗）
-# =============================================================================
+# ===
 
 
 class ClockApp(ClockSettingsView, tk.Tk):
     def __init__(self, loaded_data):
         super().__init__()
         self.title(f"自動打卡設定 v{CURRENT_VERSION}")
-        # [v18 2026-05-25] 攔截 Tk callback 例外進 log (原本進 stderr 黑洞)
+        # 攔截 Tk callback 例外進 log (原本進 stderr 黑洞)
         try:
             from cmuh_common.tk_exception import install_tk_exception_handler
             install_tk_exception_handler(self, program="打卡程式")
@@ -2380,7 +2338,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
         self.after(100, self.poll_log_queue)
         self.after(500, self._refresh_runtime_summary)
 
-    # ── 首頁 ─────────────────────────────────────────────────────────
+    # ── 首頁 ──
     def _refresh_home(self) -> None:
         self.home.show(today(self.accounts, safe_load_json(str(CLOCK_STATE_FILE), default=None), datetime.now(),
                              {name: end for name, (_start, end) in VALIDATION_WINDOWS.items()}, paused=True))
@@ -2390,7 +2348,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
         want = bool(self.store_page_source_var.get())
         if not save_privacy_settings({"store_page_source": want}):
             messagebox.showerror("除錯檔設定", "設定沒有存起來，請看 log。")
-            # ★回讀★ 存不起來就把畫面改回磁碟上的真實值，不要讓 UI 顯示一個假狀態
+            # 回讀 存不起來就把畫面改回磁碟上的真實值，不要讓 UI 顯示一個假狀態
             self.store_page_source_var.set(
                 bool(load_privacy_settings().get("store_page_source")))
             return
@@ -2417,7 +2375,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
         save_bundle(self, DIAGNOSTICS, DEBUG_DUMPS_DIR, LOG_FILE, self.accounts or [])
 
     def poll_log_queue(self):
-        """log 視窗幫浦。★[2026-08-10 穩定性] 見 consult_query._poll_log★
+        """log 視窗幫浦。[2026-08-10 穩定性] 見 consult_query._poll_log
 
         舊版：無 try（一筆格式錯誤的 log 在 getMessage() 這裡爆 → 幫浦
         死掉不再重排）、無行數上限（常駐數週 Text 抱著幾十萬行）。
@@ -2469,7 +2427,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
         changed = [{**a, **form} if a["username"] == u else a for a in before]
         accounts_data = self.accounts = changed if any(a["username"] == u for a in before) else [*before, form]
 
-        # [2026-07-25 審查] 存檔失敗不可還報「成功」——舊版忽略回傳值,使用者以為
+        # 存檔失敗不可還報「成功」——舊版忽略回傳值,使用者以為
         # 存好了、重啟後卻載回舊設定,新班表無聲失效。
         if not save_config():
             # 帳號清單放回原樣，不然之後存別的帳號會一起寫進去。填的內容留在畫面上
@@ -2511,9 +2469,9 @@ class ClockApp(ClockSettingsView, tk.Tk):
             self.save_account()
             if self._edited():
                 return
-        # [AC-05/codex P2] 旗標只在 save_config 成功後才設：否則旗標已 True 但
+        # 旗標只在 save_config 成功後才設：否則旗標已 True 但
         # restart_program 從未執行 → 使用者關窗時 main() 誤跳過回背景 → 打卡消失。
-        # [2026-07-25 審查] save_config 內部吞例外只回 False(不會拋),故原本的保護是
+        # save_config 內部吞例外只回 False(不會拋),故原本的保護是
         # 空的;改為真的檢查回傳值:存檔失敗就不重啟(重啟只會載回舊設定,讓人誤以為生效)。
         if not save_config():
             messagebox.showerror(
@@ -2521,7 +2479,7 @@ class ClockApp(ClockSettingsView, tk.Tk):
                             "請查看 settings\\autoclock.log 後重試。")
             return
         _config_restart_requested = True    # 已主動重啟,mainloop 返回後別再重啟
-        # ★[2026-08-08 外審] 從設定視窗離開一定要帶旗標★
+        # 從設定視窗離開一定要帶旗標
         #   舊寫法靠 `restart_program()` 裡的 `_machine_has_clock_accounts()`
         #   去判斷「本機本來有沒有帳號」—— 但那個判斷是在 `save_config()` 把
         #   帳號存成 `[]` 之【後】才做的,讀到的是刪除【後】的狀態。
@@ -2537,9 +2495,9 @@ class ClockApp(ClockSettingsView, tk.Tk):
             self.destroy()
 
 
-# =============================================================================
+# ===
 # 托盤、重啟、測試
-# =============================================================================
+# ===
 def open_log(_icon=None, _item=None) -> None:
     """用記事本打開執行紀錄；沒打到卡時，網頁回了什麼都寫在裡面。"""
     try:
@@ -2554,8 +2512,8 @@ def open_log(_icon=None, _item=None) -> None:
 #   False = 使用者按 X 關閉設定窗 → mainloop 返回後應 restart_program 回背景模式
 _config_restart_requested = False
 
-# [2026-08-02 補審] 「沒有可用設定時改開設定視窗」的旗標。
-# ★為什麼不是讓呼叫端自己判斷檔案在不在★:autoclock 的閘門看的是「有沒有帳號」,
+# 「沒有可用設定時改開設定視窗」的旗標。
+# 為什麼不是讓呼叫端自己判斷檔案在不在:autoclock 的閘門看的是「有沒有帳號」,
 #   而檔案可能存在卻是 `[]`(使用者刪光最後一個帳號)。兩邊判斷不同步的話,
 #   主程式的按鈕會啟動背景模式、autoclock 靜默結束 → 設定視窗再也叫不出來。
 #   把「什麼算可用設定」留在 autoclock 判斷一次,呼叫端只表達意圖。
@@ -2593,23 +2551,15 @@ def _cleanup_orphan_chromedrivers_at_startup() -> None:
 
 
 def _machine_has_clock_accounts() -> bool:
-    """本機到底有沒有設定打卡帳號(判斷「這台要不要跑打卡」的唯一依據)。
+    """本機到底有沒有設定打卡帳號（判斷「這台要不要跑打卡」的唯一依據）。
 
-    ★[2026-08-06 外審 P2-01] 必須用 safe_load_json_ex,不能用 safe_load_json★
-    `safe_load_json` 會把 PermissionError/OSError/壞 JSON【全部吞掉並回 default】
-    (見它自己的 docstring),所以上一版寫的 `try/except → return True` 是【永遠
-    走不到】的死路:防毒鎖住設定檔時它拿到的是 `[]` → 判定「沒有帳號」→ 把一台
-    真的在打卡的電腦的重啟失敗告警【靜默吞掉】,恰恰與註解宣稱的保守相反。
-    (而且當時的測試 monkeypatch 讓它 raise —— 測到一條 production 不存在的路徑。)
-
-    現在明確區分四種狀態:
-      missing        → 沒設定過 → False(本機不做打卡)
-      ok 且清單為空  → 使用者刪光了 → False
-      ok 且有帳號    → True
-      error/corrupt  → True(保守:讀不到不等於沒有,寧可多提醒也不可吞掉真失敗)
+    必須用 safe_load_json_ex：safe_load_json 會把讀取失敗吞掉並回 default，防毒鎖住設定檔時就變成「沒有帳號」，
+    真的在打卡的電腦的重啟失敗告警會被靜默吞掉。
+    missing → False；ok 且清單為空 → False；ok 且有帳號 → True；
+    error/corrupt → True（讀不到不等於沒有，寧可多提醒）。
     """
     try:
-        # ★[2026-08-07 外審 P2-01] 唯讀判斷不可以有破壞性副作用★
+        # 唯讀判斷不可以有破壞性副作用
         #   `backup_on_corrupt` 預設 True → 壞檔會被 rename 成 .corrupt-<ts>。
         #   而一次 restart 流程會呼叫本函式【兩次】(決定要不要帶 --configure-if-empty、
         #   以及 _notify_restart_failed 決定要不要通知):第一次把壞檔搬走回 True,
@@ -2632,7 +2582,7 @@ def _machine_has_clock_accounts() -> bool:
 
 def _notify_clock_stopped_after_failed_recovery() -> None:
     """[第九輪 §4 外審 r2] 新行程交棒後早夭、本行程又拿不回單例 → 本行程已自行收尾退場,
-    ★自動打卡此刻是停止的★。不可以沿用「已繼續使用目前版本、打卡未中斷」那句(那是假保證,
+    自動打卡此刻是停止的。不可以沿用「已繼續使用目前版本、打卡未中斷」那句(那是假保證,
     會讓人以為不用管);要據實說「已停止,請重新開啟打卡程式或確認是否有另一份在跑」。
     沒有打卡帳號的機器同樣只記 log(這台不做打卡)。"""
     if not _machine_has_clock_accounts():
@@ -2658,16 +2608,10 @@ def _notify_clock_stopped_after_failed_recovery() -> None:
 
 
 def _notify_restart_failed() -> None:
-    """重啟失敗的告知。[codex] notify_clock_failure 在沒安裝 winotify 時會靜默 return,
-    故再加一層 MessageBox 後備——這種事必須讓使用者確實知道。
+    """重啟失敗的告知。notify_clock_failure 在沒安裝 winotify 時會靜默 return，故再加一層 MessageBox 後備。
 
-    ★[2026-08-06 使用者再次回報]★「我這台電腦沒有執行打卡程式,卻一直跳
-    『更新後重啟失敗』」。2026-08-02 已經修過一次(exit=0 且無 crash 痕跡就不示警),
-    但那道判斷擋不住所有情況:子行程只要留下任何一條 crash marker、或結束碼非 0
-    (帶 --configure-if-empty 時會開設定視窗,使用者直接關掉、Tk 初始化失敗…),
-    就又會跳。
-    ★根本判準:這台機器【有沒有打卡帳號】★ 沒有帳號 = 本機根本不做打卡 =
-    「打卡中斷」對他毫無意義,那句警告 100% 是噪音。改成沒帳號就只記 log。
+    這台機器沒有打卡帳號就只記 log（使用者 2026-08-06 回報）：本機根本不做打卡，「打卡中斷」100% 是噪音；
+    只看結束碼與 crash marker 擋不住所有情況。
     """
     if not _machine_has_clock_accounts():
         logging.info("[autoclock restart] 本機沒有打卡帳號 → 重啟失敗不打擾使用者"
@@ -2712,21 +2656,17 @@ def _retry_after_dependency_repair(args_add, hard_exit_code) -> None:
 
 
 def restart_program(args_add=None, hard_exit_code=None) -> None:
-    """[修正] 改用 cmuh_common.paths.restart_self 雙軌相容。
+    """重啟（cmuh_common.paths.restart_self，雙軌相容）。
 
-    [2026-07-25 審查/codex] ★破壞性拆解一律延後到「確認新行程存活」之後★。
-    `restart_self` 有一道保護：新行程若在 0.6 秒內就死掉（壞更新/缺依賴），它會記
-    error 並 return 而不退出，讓舊行程繼續服務。但舊版在呼叫它【之前】就 running.clear()
-    + 停 tray + 釋放 mutex + 收 driver → 保護 return 回來時本行程已被拆光（排程/看門狗
-    迴圈與 tray 都停了、main() 隨即返回）→ 打卡程式整個消失，正是該保護想避免的事；
-    只補一句通知並不能解決「可用性」本身（何況沒裝 winotify 時連通知都不會出現）。
-    改法：把拆解包成 on_confirmed 交給 restart_self，只有確定接手成功才執行。
-    子行程搶單例 mutex 失敗會自行重試（~1.5s > 存活檢查的 0.6s），故先 spawn 再放
-    mutex 仍然安全。spawn 失敗時本行程【完全沒被動過】，排程照常繼續跑。"""
+    破壞性拆解一律延後到「確認新行程存活」之後（on_confirmed）：新行程早夭時 restart_self 會 return 讓舊行程
+    繼續服務，先拆的話排程、看門狗與 tray 都停了，打卡程式整個消失。
+    子行程搶單例 mutex 會自行重試（~1.5s > 存活檢查的 0.6s），故先 spawn 再放 mutex 安全；
+    spawn 失敗時本行程完全沒被動過。
+    """
     global tray_icon_object
 
     def _preready_for_handover() -> None:
-        """[第九輪 §4] 子行程回報「即將搶 mutex」(或 0.6s 仍活著)→ 只做★放 mutex★這一件
+        """[第九輪 §4] 子行程回報「即將搶 mutex」(或 0.6s 仍活著)→ 只做放 mutex這一件
         快而關鍵的事;排程迴圈、tray、driver 都還留著,子行程若在 READY 之前死掉可以直接復原。"""
         try:
             release_single_instance()
@@ -2750,12 +2690,12 @@ def restart_program(args_add=None, hard_exit_code=None) -> None:
                           exc_info=True)
 
     def _recover_after_failed_handover() -> str:
-        """[第九輪 §4 / 外審 r10] ★所有權探針★:此刻誰持有單例?
+        """[第九輪 §4 / 外審 r10] 所有權探針:此刻誰持有單例?
 
         * INSTANCE_ACQUIRED → OWNER_SELF:子行程沒接手,本行程排程照常;
         * INSTANCE_ALREADY_RUNNING → OWNER_OTHER:接手者(可能是不懂交握的舊版本、或訊號寫
-          失敗的新版本)真的拿到了單例 → 本行程安靜退出,★不是打卡中斷★;
-        * 其餘 → OWNER_UNKNOWN:★不可以★繼續打卡(兩份會重複打卡),由呼叫端安全退場。
+          失敗的新版本)真的拿到了單例 → 本行程安靜退出,不是打卡中斷;
+        * 其餘 → OWNER_UNKNOWN:不可以繼續打卡(兩份會重複打卡),由呼叫端安全退場。
         """
         st = None
         try:
@@ -2777,19 +2717,11 @@ def restart_program(args_add=None, hard_exit_code=None) -> None:
             extra.append(a)
     if args_add:
         extra.append(args_add)
-    # ★內部重啟帶旗標★ 走到這裡表示程式本來就在跑;若新行程發現設定變成空的
-    #   (例如使用者剛在設定視窗刪光最後一個帳號並存檔),應該把設定視窗開回來,
-    #   而不是靜默消失 —— 那會讓使用者以為打卡還在跑。
-    #   冷啟動(捷徑/啟動資料夾,argv 沒有旗標)才是使用者要的「直接不啟動」。
-    # ★[2026-08-06 使用者回報] 但【本機從來就沒有帳號】時不可以帶★
-    #   帶了的話,自動更新重啟會在一台根本不做打卡的電腦上【彈出打卡設定視窗】,
-    #   而且那個視窗被關掉還可能被判成「新版本無法啟動」。
-    #
-    # ★[2026-08-08 外審] 這個 predicate 只回答「【現在】設定檔裡有沒有帳號」★
-    #   它答不了「本來有沒有」—— 從設定視窗離開時,`save_config()` 已經先把
-    #   帳號存成 `[]` 了。所以那兩條路徑改成【自己明講】帶旗標(見
-    #   `save_and_bg` 與設定視窗關閉處),這裡只服務自動更新/health 重啟:
-    #   那些情境沒有人剛剛在編輯設定,「現在有沒有帳號」正好就是要問的問題。
+    # 內部重啟帶旗標：程式本來就在跑，新行程發現設定變成空的，應該把設定視窗開回來，而不是靜默消失。
+    # 冷啟動（argv 沒有旗標）才是使用者要的「直接不啟動」。
+    # 但本機從來就沒有帳號時不可以帶（使用者 2026-08-06）：自動更新重啟會在不做打卡的電腦上彈出設定視窗。
+    # 這個 predicate 只回答「現在有沒有帳號」；從設定視窗離開時帳號已先存成 `[]`，
+    # 所以那兩條路徑自己明講帶旗標（見 `save_and_bg` 與設定視窗關閉處）。
     if (CONFIGURE_IF_EMPTY_FLAG not in extra
             and _machine_has_clock_accounts()):
         extra.append(CONFIGURE_IF_EMPTY_FLAG)
@@ -2805,7 +2737,7 @@ def restart_program(args_add=None, hard_exit_code=None) -> None:
                                and _scheduler_thread_ref.is_alive() else None))
     # 走到這裡＝新行程早夭、restart_self 刻意保留本行程；因為拆解在 on_confirmed 裡，
     # 本行程的排程/看門狗/tray/mutex 都【原封不動】→ 自動打卡繼續運作。
-    # ★[2026-08-02 使用者回報] 只有真的像崩潰才示警★
+    # [2026-08-02 使用者回報] 只有真的像崩潰才示警
     #   使用者回報「沒有執行打卡程式的電腦一直跳『新版本無法啟動』」。
     #   在那些機器上新行程是【照設計】自行結束的(沒有打卡設定檔 → main() 直接
     #   返回,exit=0、無 stderr),把它說成「無法啟動」是在陳述程式並不確知的事,
@@ -2818,8 +2750,8 @@ def restart_program(args_add=None, hard_exit_code=None) -> None:
                      " → 不視為失敗,不打擾使用者")
         return
     if outcome == _SPAWN_RECOVERY_FAILED:
-        # [第九輪 §4 外審 r2 / r10] ★這條不是「本行程續跑」★:交棒沒成立,而且★查不出誰持有
-        # 單例★ → 不可以繼續打卡(可能與另一份重複打卡)。在這裡才做收尾(探針只負責回報,
+        # [第九輪 §4 外審 r2 / r10] 這條不是「本行程續跑」:交棒沒成立,而且查不出誰持有
+        # 單例 → 不可以繼續打卡(可能與另一份重複打卡)。在這裡才做收尾(探針只負責回報,
         # 不做破壞性動作),然後據實告知「已停止」,不可以沿用下面那句「打卡未中斷」。
         logging.critical("[autoclock restart] 交棒未成立且查不出單例擁有者 → "
                          "安全停止自動打卡;需人工重新開啟或確認另一份是否在跑")
@@ -2837,21 +2769,13 @@ def restart_program(args_add=None, hard_exit_code=None) -> None:
 
 
 def exit_action(icon=None, item=None) -> None:
-    """[v19 2026-05-26] 修 tray 退出關不掉 bug。
+    """托盤退出。
 
-    原本流程：running.clear() → tray.stop() → cleanup → sys.exit(0)。
-    問題：sys.exit(0) 在 pystray menu callback context raise SystemExit，
-    pystray._dispatcher try/except 把 SystemExit 當一般例外吞掉，main thread
-    Windows message pump 沒退 → process 永遠不結束。User 觀察到「常常關不掉」
-    就是這個 — log 印「使用者要求退出程式」之後 callback ERROR `SystemExit: 0`
-    然後就無聲。
-
-    新流程：
-      1. tray icon 先 visible=False 立刻從系統列消失 (給 user 視覺反饋)
-      2. cleanup + os._exit() 移到 daemon thread (callback 乾淨返回，pystray
-         dispatcher 不會吞 SystemExit)
-      3. 0.5s 給 message pump 收尾，然後 os._exit(0) 強制退 — 跳過 atexit
-         (本來 atexit 也只是 taskkill chromedriver 不需 graceful)
+    不可以在 pystray 的 callback 裡 sys.exit(0)：dispatcher 會把 SystemExit 當一般例外吞掉，
+    process 永遠不結束（「常常關不掉」）。
+    1. icon 先 visible=False，立刻從系統列消失
+    2. cleanup + os._exit() 移到 daemon thread，callback 乾淨返回
+    3. 0.5s 給 message pump 收尾，然後 os._exit(0)，跳過 atexit（它只 taskkill chromedriver）
     """
     global _exit_started
     with _exit_lock:
@@ -2902,7 +2826,7 @@ def run_immediate_test(icon=None) -> None:
         finally:
             _test_login_gate.release("test-login", lease)
 
-    try:                                   # [2026-07-25 審查] 同上:start 失敗要還 lease
+    try:                                   # 同上:start 失敗要還 lease
         threading.Thread(target=_worker, name="AutoClockTestLogin",
                          daemon=True).start()
     except Exception:
@@ -2950,26 +2874,16 @@ def _run_test_ui() -> None:
                 pass
 
 
-# =============================================================================
+# ===
 # 主入口
-# =============================================================================
+# ===
 def single_instance_gate() -> str:
-    """開機單例判定 → 三態(呼叫端據此決定要不要繼續)。
+    """開機單例判定 → 三態（呼叫端據此決定要不要繼續）。
 
-    ★[R3-P2-04] 「查不出來」不是「拿到了」★:舊介面在 mutex API 壞掉時一律
-    回 True。改用三態,而且 UNKNOWN 時★再走 pidfile 這條不依賴 mutex API 的
-    路★(`startup_instance_state`)—— 打卡程式本來就會自報 PID。
-
-    ★兩條都查不出來時仍然繼續(fail-open)★,但理由要說對:
-    * 刷卡表的檢查★不是原子的去重★ —— 檢查完到真的點下去之間還有 1~5 秒的
-      隨機延遲,兩份同時跑仍可能都讀到「尚無紀錄」而各打一次
-      (外審 R3-P2-04 R1 P1-1 指出的 check-then-act;repo 內的
-       「清理重複打卡程式.ps1」就是這個現象留下的現場工具)。所以它★降低★
-      風險,不能宣稱擋得住;
-    * 反過來 fail-closed 的代價是★整天不打卡而且沒有補卡提醒★
-      (提醒本身也在這支程式裡),而 mutex 壞掉這個狀態不會自己解除
-      —— 與 2026-08-05 事故的教訓一致:fail-closed 前要先證明狀況會解除。
-    所以:照常跑,但把「不知道」留成一筆看得出來的紀錄。
+    「查不出來」不是「拿到了」：UNKNOWN 時再走 pidfile（`startup_instance_state`），不依賴 mutex API。
+    兩條都查不出來時仍然繼續（fail-open）並留下紀錄：
+    * 刷卡表的檢查不是原子的去重（檢查完到點下去還有 1~5 秒），兩份同時跑仍可能各打一次，只降低風險；
+    * 但 fail-closed 的代價是整天不打卡、也沒有補卡提醒，而 mutex 壞掉不會自己解除。
     """
     # [第九輪 §4] 由 restart_self 帶起來的子行程:先回報「即將搶 mutex」(PRE-READY),父行程
     # 看到才放 mutex;重試窗放大(冷啟動仍 1.5s)。冷啟動沒有交握 → signal 是 no-op。
@@ -2981,7 +2895,7 @@ def single_instance_gate() -> str:
 def report_single_instance_state(state: str) -> None:
     """把「查不出來」記成一筆看得出來的 ERROR。
 
-    ★一定要在 `_setup_clock_logging()` 之後才呼叫★:單例判定發生在 logging
+    一定要在 `_setup_clock_logging()` 之後才呼叫:單例判定發生在 logging
     設定之前,那時候記的東西進不了 autoclock.log(只會掉到 stderr,而 .pyw
     根本沒有 console)。
     """
@@ -3018,7 +2932,7 @@ def main() -> None:
         except Exception:
             logging.debug("[pidfile] 自報 PID 失敗（不影響打卡）", exc_info=True)
 
-        # ★[外審第二輪 R2-P2-02] 保留期由【產生資料的程式】自己執行★
+        # [外審第二輪 R2-P2-02] 保留期由【產生資料的程式】自己執行
         #   除錯檔含帳號與完整畫面(3 天)。原本的 TTL 清掃只在「打卡失敗、剛存了
         #   新的除錯檔」那一刻跑 —— 失敗事件一停就再也不跑,而主程式(全域清掃)
         #   在治療室共用電腦上可能整天沒開。啟動時掃一次 + 每 12 小時掃一次。
@@ -3063,14 +2977,14 @@ def main() -> None:
                 )
             threading.excepthook = _thread_excepthook
 
-        # ★[2026-08-02 使用者回報] 更新檢查【不可】在設定閘門之前啟動★
+        # [2026-08-02 使用者回報] 更新檢查【不可】在設定閘門之前啟動
         #   沒有打卡設定檔的電腦被啟動一次，更新檢查就會「發現新版 → restart_program」，
         #   而新行程照設計立刻結束 → 被誤報成「新版本無法啟動」。
         #   移到「確定要進背景模式」之後:真的在跑打卡的機器行為完全不變,
         #   不跑打卡的機器則根本不會觸發更新重啟。
         load_config()
 
-        # [2026-08-02 補審 P1] 旗標判斷與順序無關：argv 可能是 ["--configure-if-empty", "--configure"]
+        # 旗標判斷與順序無關：argv 可能是 ["--configure-if-empty", "--configure"]
         _flags = set(sys.argv[1:])
         if "--configure" in _flags:
             window = ClockApp(accounts_data)
@@ -3081,7 +2995,7 @@ def main() -> None:
             # 使用者以為還在打卡卻早已沒在跑(漏打卡)。
             if not _config_restart_requested:
                 logging.info("[autoclock] 設定視窗關閉，回背景模式繼續自動打卡")
-                # ★同上★ 這條路也可能是「刪光帳號後直接按 X」。
+                # 同上 這條路也可能是「刪光帳號後直接按 X」。
                 restart_program(CONFIGURE_IF_EMPTY_FLAG)
             return
         if "--test-login" in _flags:
@@ -3089,7 +3003,7 @@ def main() -> None:
             _run_test_ui()
             return
 
-        # [2026-07-25 審查] 設定檔暫時讀不到 → 【不可】當成「未設定」而開空的設定視窗:
+        # 設定檔暫時讀不到 → 【不可】當成「未設定」而開空的設定視窗:
         # 那會 ①整天不啟動排程(靜默漏打卡) ②使用者關窗按「儲存」就把好檔覆寫成空。
         # 明確告知後結束,交由 watchdog/下次啟動重試(此時原檔仍完好)。
         if _config_load_failed:
@@ -3118,11 +3032,11 @@ def main() -> None:
                 if accounts_data and not _config_restart_requested:      # 存了帳號再按 X，也要開始打卡
                     restart_program(CONFIGURE_IF_EMPTY_FLAG)
                 return
-            # ★[2026-08-02 使用者定案]「一台沒有打卡設定檔的電腦不用啟動 autoclock」★
+            # [2026-08-02 使用者定案]「一台沒有打卡設定檔的電腦不用啟動 autoclock」
             #   原本會開設定視窗 —— 於是每一台被順手啟動過的電腦(捷徑/啟動資料夾)
             #   都會跳出一個沒人要設定的視窗,而且在更新檢查搬位置之前還會連帶
             #   產生「新版本無法啟動」的假警報。
-            #   ★設定的路仍然在★:`--configure` 一定會開設定視窗(見上方 argv 分支),
+            #   設定的路仍然在:`--configure` 一定會開設定視窗(見上方 argv 分支),
             #   主程式「小工具 → 打卡程式」在偵測到沒有設定檔時就是帶這個參數啟動的。
             logging.info("[autoclock] 本機沒有打卡設定(%s 不存在或為空)→ 不啟動。"
                          "要在這台電腦設定打卡,請用主程式的「打卡程式」按鈕"
@@ -3148,7 +3062,7 @@ def main() -> None:
 
         background_thread = threading.Thread(target=scheduler_loop, daemon=True,
                                               name="AutoclockScheduler")
-        # [2026-05-22 v45 P0-1] 保存 thread 引用給 self-watchdog 的 is_alive() check
+        # 保存 thread 引用給 self-watchdog 的 is_alive() check
         global _scheduler_thread_ref
         _scheduler_thread_ref = background_thread
         background_thread.start()

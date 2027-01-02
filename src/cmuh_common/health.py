@@ -32,7 +32,7 @@ def _coerce_float(value, default: float, *, min_value: float) -> float:
     return max(min_value, out)
 
 
-# [2026-07-26 審查] 自動重啟連續失敗上限。超過就停止自動重啟,只留 critical 交人工 ——
+# 自動重啟連續失敗上限。超過就停止自動重啟,只留 critical 交人工 ——
 # 一直重試不會解決 spawn 失敗的根因(磁碟滿/防毒擋/路徑壞),只會不斷產生半死的子行程。
 _MAX_AUTO_RESTART_ATTEMPTS = 3
 
@@ -94,7 +94,7 @@ def _get_rss_mb() -> Optional[float]:
 
 
 def _get_self_stats() -> Optional[dict]:
-    """[2026-05-25 v15] 取本 process 的 RSS/CPU%/thread 數，用來印 [stats] 心跳。
+    """取本 process 的 RSS/CPU%/thread 數，用來印 [stats] 心跳。
     psutil 不可用就回 None — caller 自行跳過 stats log。
     cpu_percent(interval=None) 用上次呼叫到現在的累積樣本，第一次呼叫會回 0.0。
     """
@@ -196,21 +196,21 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
 
     consecutive_high_ram = 0
     consecutive_critical_ram = 0
-    restart_attempts = 0        # [2026-07-26] 自動重啟嘗試次數(有上限,見下方)
+    restart_attempts = 0        # 自動重啟嘗試次數(有上限,見下方)
     last_network_down_log = 0.0
     last_disk_warn = 0.0
     # 時鐘漂移：紀錄 (time.time, time.monotonic) 配對，每 tick 比較 delta
     last_wall = time.time()
     last_mono = time.monotonic()
-    # [v15 2026-05-25] stats heartbeat：每 600s 印一行 rss/cpu/threads
+    # stats heartbeat：每 600s 印一行 rss/cpu/threads
     # 供長期觀察優化效果用 (對比改動前後)
     last_stats_log = 0.0
     STATS_INTERVAL_SEC = 600.0
 
     while True:
         try:
-            # ─── stats heartbeat (rss/cpu/threads) ─────────────────
-            # [v15 2026-05-25] 即使 RAM 沒超標也每 10 分鐘 log 一筆，方便長期
+            # ── stats heartbeat (rss/cpu/threads) ──
+            # 即使 RAM 沒超標也每 10 分鐘 log 一筆，方便長期
             # 觀察 (對照 CPU 優化前後變化、抓 thread leak、看 RSS 漸增)
             now_stats = time.monotonic()
             if now_stats - last_stats_log >= STATS_INTERVAL_SEC:
@@ -222,7 +222,7 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
                         stats["threads"])
                 last_stats_log = now_stats
 
-            # ─── RAM ───────────────────────────────────────────────
+            # ── RAM ──
             rss_mb = _get_rss_mb()
             if rss_mb is None:
                 logging.debug("[health/%s] RAM stats unavailable; "
@@ -264,7 +264,7 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
                     # 雖差但活著),記 critical,下一個 tick RAM 仍 critical 會再試重啟。
                     # 沒 callback 的行程(會診/打卡:有外層 watchdog)維持直接 os._exit(1)。
                     if restart_callback is not None:
-                        # [2026-07-26 審查] 重試要有退避與上限。舊版失敗後不重置
+                        # 重試要有退避與上限。舊版失敗後不重置
                         # consecutive_critical_ram,於是【每一個 tick(5 分鐘)都再試一次】,
                         # 而且永遠不停:spawn 一直失敗(磁碟滿、防毒擋、路徑壞)時會不斷
                         # 產生半死的子行程、洗爆 log,問題卻一點都沒解決。
@@ -272,7 +272,7 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
                         # 連續失敗達上限就停止自動重啟,只留一則 critical 交人工處理
                         # (本行程繼續跑 —— RAM 高雖差,但活著比消失好,這是既有取捨)。
                         restart_attempts += 1
-                        # ★[2026-08-08 外審第 10 輪第 4 回 P2-2]★
+                        # [2026-08-08 外審第 10 輪第 4 回 P2-2]
                         #   `restart_callback` 成功時會【自己 os._exit】——
                         #   所以下面那個 `pre_exit_callback` 分支永遠走不到。
                         #   有帶 restart_callback 的行程(主程式)於是完全沒有
@@ -305,12 +305,12 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
                                 tag, restart_attempts, _MAX_AUTO_RESTART_ATTEMPTS,
                                 crit_persistence_ticks)
                     else:
-                        # ★[2026-08-08 外審第 10 輪第 3 回 P2-2] 強制結束前先讓
-                        #   呼叫端收個尾★ `os._exit` 不跑 atexit,而這條路是
+                        # [2026-08-08 外審第 10 輪第 3 回 P2-2] 強制結束前先讓
+                        #   呼叫端收個尾 `os._exit` 不跑 atexit,而這條路是
                         #   「RAM 連續 critical → 直接砍掉本 process」——
                         #   記在記憶體裡還沒落地的東西(例如寄送帳本的終局狀態)
                         #   會就這樣消失。回呼自己要有上限,這裡只負責不讓它擋住結束。
-                        # ★`os._exit(1)` 必須留在 if 外面★ 沒有回呼時照樣要結束,
+                        # `os._exit(1)` 必須留在 if 外面 沒有回呼時照樣要結束,
                         #   否則 RAM 洩漏防護就整個失效了。
                         if pre_exit_callback is not None:
                             try:
@@ -337,7 +337,7 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
                     rss_mb, ram_warn_mb, ram_crit_mb,
                     consecutive_high_ram, consecutive_critical_ram,
                 )
-                # [2026-07-26 外審] RAM 回到正常 = 這一波 critical 事件結束 →
+                # RAM 回到正常 = 這一波 critical 事件結束 →
                 # 重試計數歸零。不歸零的話,三次【互不相關】的偶發重啟失敗就會永久
                 # 關掉自動重啟,而 log 卻寫著「連續失敗」——訊息與事實不符。
                 # 真正達到上限(同一波內連續失敗 N 次)才會永久停用,那是刻意的。
@@ -347,7 +347,7 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
                     restart_attempts = 0
                 logging.debug("[health/%s] RAM=%.0fMB OK", tag, rss_mb)
 
-            # ─── 網路 ──────────────────────────────────────────────
+            # ── 網路 ──
             if network_check:
                 now = time.time()
                 if not _network_reachable():
@@ -358,7 +358,7 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
                             tag)
                         last_network_down_log = now
 
-            # ─── 時鐘漂移 (E) ─────────────────────────────────────
+            # ── 時鐘漂移 (E) ──
             # 正常情況下，每 interval_sec 跑一次，兩個時鐘各自 +interval_sec
             # 如果系統時鐘 wall 跳了 (NTP / 手動改 / 休眠醒)，delta 會差很多
             cur_wall = time.time()
@@ -374,7 +374,7 @@ def _health_loop(tag: str, ram_warn_mb: float, ram_crit_mb: float,
             last_wall = cur_wall
             last_mono = cur_mono
 
-            # ─── 硬碟空間 (F) ─────────────────────────────────────
+            # ── 硬碟空間 (F) ──
             free_mb = _disk_free_mb(disk_check_path)
             if free_mb is not None:
                 now = time.time()

@@ -64,7 +64,7 @@ def next_to_learn(pet: Any, after: str = "") -> str:
     return min(rows, key=lambda t: (not pet.tricks.get(t), need(pet, t) == LEARNT, t in FIRST and not knows(pet, FIRST[t]), names.index(t)))
 
 
-# ── 看懂餅乾屑 ────────────────────────────────────────────────────────
+# ── 看懂餅乾屑 ──
 
 def zone(ahead: float, up: float) -> str:
     """餅乾屑拿在哪裡（往前幾格、離地幾格）：mouth 嘴邊、high 頭上、sky 更高、low 前面的地上。"""
@@ -188,7 +188,7 @@ class Lure:
         return want if want and want != did and self._moved and self.held >= (.25 if sure(want) else .75) else ""
 
 
-# ── 小表演 ────────────────────────────────────────────────────────────
+# ── 小表演 ──
 
 ROUNDS = (3, 4, 5)                                          # 每一輪幾張卡片
 ENOUGH = 3                                                  # 會幾招才能上台

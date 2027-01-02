@@ -12,12 +12,12 @@ import tkinter as tk
 
 from cmuh_common.icons import ensure_cmuh_app_icon_path
 
-# ★[2026-08-10 批次SD #8] 我們自己載的 HICON 要自己釋放★
+# 我們自己載的 HICON 要自己釋放
 # `LoadImageW(..., LR_LOADFROMFILE)`(無 LR_SHARED)回傳的是 owned handle。
 # 舊版每次套用載 2 個、加上兩次延遲 redo = 每開一個視窗洩 6 個 USER 物件,
 # 高頻開縮寫編輯器等 Toplevel 會讓 handle 計數單向上升,最後建不出圖示/
 # 視窗/對話框。
-# ★只釋放【自己上一次載的】★ WM_SETICON 回傳的「前一個」可能是 Tk 自己
+# 只釋放【自己上一次載的】 WM_SETICON 回傳的「前一個」可能是 Tk 自己
 # 管理的 handle(iconbitmap 也走 WM_SETICON)—— 摧毀別人的 handle 比洩漏
 # 更糟。所以用 per-hwnd 登記表:設好新的之後,釋放我們上一次為同一個
 # hwnd 載的那一對。

@@ -140,7 +140,7 @@ class RomanceWindow:
         for n in range(1, 7):
             self.win.bind(str(n), lambda _e, n=n: self._number(n))
         self.win.bind("<Escape>", lambda _e: self.hide())
-        self.win.bind("<FocusOut>", lambda _e: self._hold_skip(False))   # 在別的視窗放開 Ctrl 也要停(外審第 2 輪)
+        self.win.bind("<FocusOut>", lambda _e: self._hold_skip(False))   # 在別的視窗放開 Ctrl 也要停
         self.win.bind("<KeyPress-Control_L>", lambda _e: self._hold_skip(True))
         self.win.bind("<KeyRelease-Control_L>", lambda _e: self._hold_skip(False))
         self.win.bind("<KeyPress-Control_R>", lambda _e: self._hold_skip(True))
@@ -151,7 +151,7 @@ class RomanceWindow:
             self.win.bind(key, lambda _e: self.toggle_ui())
         self._refreshing = False
         # 現在畫面上每一層缺的圖(背景下載中)。往下點時背景和人物不一定重畫,所以要一層一層記,
-        # 那一層換掉或圖到了才清(外審 2026-12-16 第 1 輪)
+        # 那一層換掉或圖到了才清
         self._layer_missing: dict = {"bg": set(), "cg": set(), "char": set()}
         self._asset_job = None
         self._away = False                             # 按 Esc 收起來了:不再催下載
@@ -309,7 +309,7 @@ class RomanceWindow:
         self._auto = self._skip = self._skip_held = False
         self._cancel_jobs()
         self._finish_typing(quiet=True)
-        self.cv.delete("veil")                         # 淡入途中按 Esc:再打開時不能還蓋著黑幕(外審第 2 輪)
+        self.cv.delete("veil")                         # 淡入途中按 Esc:再打開時不能還蓋著黑幕
         self._settle_portrait()
         self._settle_cg()
         self._save()
@@ -397,7 +397,7 @@ class RomanceWindow:
             if slots.save_shared(self.save_path, self.data, legacy=True):
                 self._shared_sig = self._shared_now()
             return
-        self._save_shared()                              # 標題畫面:沿用磁碟上的舊版進度(外審第 1 輪)
+        self._save_shared()                              # 標題畫面:沿用磁碟上的舊版進度
 
     def _save_read(self) -> None:
         if len(self._read) != self._read_saved and engine.save_read(self._read_path, self._read):
@@ -615,7 +615,7 @@ class RomanceWindow:
         """第二季開新遊戲:只填名字、選男生或女生,直接進第一章。"""
         import tkinter as tk
         from tkinter import ttk
-        shown = getattr(self, "_slot_infos", {}).get(slot)       # 玩家在卡片上看到的那一版(外審第 1 輪)
+        shown = getattr(self, "_slot_infos", {}).get(slot)       # 玩家在卡片上看到的那一版
         expect = (shown.state, shown.seq) if shown is not None else None
         d = self._dialog(f"{slots.SLOT_NAMES[slot]}・開始")
         d.resizable(False, False)
@@ -713,7 +713,7 @@ class RomanceWindow:
 
         def on_route() -> None:
             rid = route.get()
-            if rid == picks["route"]:                # 點了已經選著的路線:什麼都不動(外審第 2 輪)
+            if rid == picks["route"]:                # 點了已經選著的路線:什麼都不動
                 return
             old = engine.ROUTES[picks["route"]]
             if getattr(old, "FIXED_ME", None) is None:
@@ -903,10 +903,10 @@ class RomanceWindow:
         if not self._ui_hidden and self._indicator is not None and self._typing is not None:
             self.cv.itemconfigure(self._indicator, state="hidden")
         if not self._ui_hidden and self._typing is None:
-            self.cv.delete("veil")                     # 淡入/彈跳的收尾會被取消:先直接做完(外審第 3 輪)
+            self.cv.delete("veil")                     # 淡入/彈跳的收尾會被取消:先直接做完
             self._settle_portrait()
             self._settle_cg()
-            self._cancel_jobs()                        # 叫回來:自動／快進重新排下一步,▼ 重新閃(外審第 2 輪)
+            self._cancel_jobs()                        # 叫回來:自動／快進重新排下一步,▼ 重新閃
             self._after_text()
 
     def show_settings(self) -> None:
@@ -992,7 +992,7 @@ class RomanceWindow:
             else:
                 self._draw_portrait(v.speaker, v.expr)
         elif had_cg and not showing_cg and self._behind_cg is not None:
-            self._draw_portrait(*self._behind_cg)         # 演出圖在旁白句收起:原本在場的人回來(外審第 1 輪)
+            self._draw_portrait(*self._behind_cg)         # 演出圖在旁白句收起:原本在場的人回來
         if not showing_cg:
             self._behind_cg = None
         self._hud()
@@ -1037,10 +1037,10 @@ class RomanceWindow:
         if t is None:
             return
         cps = engine.SPEEDS.get(self.settings.get("speed", "normal"), 45)
-        if cps <= 0:                                   # 打到一半改成「瞬間」:直接整句顯示(外審第 2 輪)
+        if cps <= 0:                                   # 打到一半改成「瞬間」:直接整句顯示
             self._finish_typing()
             return
-        t["acc"] = t.get("acc", 0.0) + cps * TICK_MS / 1000      # 累積小數:慢 0.66、普通 1.35 字/格(外審第 1 輪)
+        t["acc"] = t.get("acc", 0.0) + cps * TICK_MS / 1000      # 累積小數:慢 0.66、普通 1.35 字/格
         t["n"] = min(len(t["text"]), max(1, int(t["acc"])))
         self.cv.itemconfigure(t["item"], text=t["text"][:t["n"]])
         if t["n"] >= len(t["text"]):
@@ -1226,7 +1226,7 @@ class RomanceWindow:
         photo = self._to_photo(got[0]) if got is not None else None
         if got is None or photo is None:
             self._char_xy = None                       # 交給 portrait.draw:沒有 Pillow 也能用 Tk 讀 art/ 的 PNG;
-            # 只有圖檔的角色讀不了圖時它回 "none",不會畫成別人的臉(外審第 3 輪)
+            # 只有圖檔的角色讀不了圖時它回 "none",不會畫成別人的臉
             if portrait.draw(self.cv, who, expr, gender, 612, 30, "char", k=self.k) == "vector":
                 self._fit("char")
             return
@@ -1316,7 +1316,7 @@ class RomanceWindow:
         if img is not None:
             return img
         from . import cg_pack
-        try:                                            # 打包檔壞掉(base64、import)也不能卡住劇情(外審第 1 輪)
+        try:                                            # 打包檔壞掉(base64、import)也不能卡住劇情
             data = cg_pack.load(name)
             if not data:
                 return None

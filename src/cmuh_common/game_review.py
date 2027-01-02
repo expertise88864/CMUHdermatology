@@ -19,7 +19,7 @@ class Turn(NamedTuple):
     better: Any
 
 
-# ── 象棋 ──────────────────────────────────────────────────────────────
+# ── 象棋 ──
 
 _LOST = 3000.0                                      # 分數夾在這個範圍：被將死和掉光大子一樣糟
 _WORTH = 150.0                                      # 差到這麼多才算失誤（大約一個過河兵）
@@ -49,7 +49,7 @@ def xiangqi(moves: list[tuple[int, int]], human: int, budget: float = BUDGET_S) 
     return found[1] if found else None
 
 
-# ── 五子棋 ────────────────────────────────────────────────────────────
+# ── 五子棋 ──
 
 _DOUBLE = 100_000                                   # `ai.cell_score`：下一手就有雙活三、四三以上
 
@@ -92,7 +92,7 @@ def gomoku(moves: list[int], size: int, rule: str, human: int, budget: float = B
     return None
 
 
-# ── 視窗共用 ──────────────────────────────────────────────────────────
+# ── 視窗共用 ──
 
 class Review:
     """輸了就開始在背景算（`find`）；`show` 是把結果畫到棋盤上的函式（算不出來給 None）。"""

@@ -216,10 +216,7 @@ def test_the_producer_side_pruners_enforce_the_ttl_too():
     import inspect
 
     import autoclock
-    import consult_query
     assert "debug_dump_rule" in inspect.getsource(autoclock.prune_debug_dumps)
-    assert "consult_shot_rule" in inspect.getsource(
-        consult_query._prune_old_shots)
 
 
 def test_corrupt_backups_are_not_double_governed():

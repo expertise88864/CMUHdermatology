@@ -404,7 +404,7 @@ class Story:
                     return None                          # 舊版也不可能有的位置:壞檔(外審第 1、2 輪:不能蓋掉好的備份)
                 remap = getattr(s.mod, "remap_pos", None)
                 kept = remap(srev, s.ch, s.pos) if remap is not None else None
-                if kept is not None:                     # 這一版只是插了節點:換算位置,原地接著玩(外審第 2 輪)
+                if kept is not None:                     # 這一版只是插了節點:換算位置,原地接著玩
                     s.pos = kept
                 else:
                     s.ch, s.pos = max(0, min(s.ch, len(chapters) - 1)), 0
@@ -501,7 +501,7 @@ def load_file(path: str) -> tuple:
 
 
 def save_file(path: str, data: dict) -> bool:
-    """寫入成功回 True;失敗(被鎖、沒有寫入權)回 False,呼叫端下次再試(外審第 1 輪)。"""
+    """寫入成功回 True;失敗(被鎖、沒有寫入權)回 False,呼叫端下次再試。"""
     try:
         from ..atomic_io import atomic_write_json
         atomic_write_json(path, data)

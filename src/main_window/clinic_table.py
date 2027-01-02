@@ -179,7 +179,7 @@ class ClinicRow:
             fixed, slot = False, self.view.slot
         self.slot.configure(text=("固定" if fixed else "") + (slot or "時段") + " ▾")
 
-    # ── 輸入 ─────────────────────────────────────────────────────────
+    # ── 輸入 ──
     def _mode_chosen(self) -> None:
         self.view = replace(self.view, slot="")          # 還是上一個時段的資料；新的查到之前先寫選的時段
         self._refresh_slot()

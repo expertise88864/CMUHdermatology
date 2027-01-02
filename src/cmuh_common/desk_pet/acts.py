@@ -62,7 +62,7 @@ class Act(NamedTuple):
         return sum(s.secs for s in self.steps)
 
 
-# ── 小東西的圖（和 `catalog` 的食物同一套字元） ──────────────────────
+# ── 小東西的圖（和 `catalog` 的食物同一套字元） ──
 
 PROPS: dict[str, tuple[str, ...]] = {
     "dust": (".o.oo.", "oXXXXo", "XeXXeX", "oXXXXo", ".o..o."),
@@ -103,7 +103,7 @@ MARKS: dict[str, tuple[str, ...]] = {
     "ask": (".oo.", "o..o", "..o.", "....", "..o."),
 }
 
-# ── 平常的小動作 ──────────────────────────────────────────────────────
+# ── 平常的小動作 ──
 
 GESTURES = (
     Act("look", (Step(1.4, SIT, CURIOUS, gaze="back"), Step(1.2, SIT, CURIOUS, gaze="upfront"), Step(1.2, SIT)), {"curious": 4, "shy": 2}),
@@ -154,7 +154,7 @@ def rest(nature: str, rng: random.Random) -> str:
     return rng.choices([p for p, _w in RESTS[nature]], [w for _p, w in RESTS[nature]])[0]
 
 
-# ── 幾個月才會再看到一次的小事 ────────────────────────────────────────
+# ── 幾個月才會再看到一次的小事 ──
 
 def _months(*months: int) -> Callable[[Scene], dict[str, str] | None]:
     return lambda s: {} if s.now.month in months else None
@@ -275,7 +275,7 @@ def moment(scene: Scene, rng: random.Random) -> tuple[Act, dict[str, str]] | Non
     return min(old, key=lambda row: seen[row[0].id]) if old else None
 
 
-# ── 挑玩具來找你 ──────────────────────────────────────────────────────
+# ── 挑玩具來找你 ──
 
 OFFERS = {"ball": "ball", "frisbee": "disc", "bubble": "ring", "wand": "feather", "hands": "card", "tug": "toggle", "stack": "pile", "cups": "cups", "fish": "rod", "dig": "spoon", "trick": "biscuit", "snap": "camera"}
 _LIKES = {"cuddly": "wand", "glutton": "ball", "lively": "ball", "sleepy": "bubble", "shy": "bubble", "curious": "frisbee"}

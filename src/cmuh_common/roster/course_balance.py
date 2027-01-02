@@ -67,13 +67,6 @@ def _weeks(inp):
     return weeks
 
 
-
-
-def external_quota_warnings(inp, slots):
-    from .training_bands import training_warnings
-    return training_warnings(inp, slots, scopes=("external",))
-
-
 def _fixed_clerk_follows(inp, slots):
     """Course credit outside the movable monthly clinic budget."""
     counts = defaultdict(int)
@@ -161,7 +154,7 @@ def add_external(inp, slots, log, warnings, *, control=None, search=None):
             owner = day_owner_batch(arbitration_order(inp), d)
             clerks = [p for p in (owner.members if owner else [])
                       if owner is not None and (owner.id, p) in targets and p not in inp.pgy_roster]
-            # [2026-11-10] 固定人員(含那一格沒有位置的)不是候選人。
+            # 固定人員(含那一格沒有位置的)不是候選人。
             assigned = {p for ps in cells.values() for p in ps} | held_codes(inp, iso, s)
             family = [p for p in inp.family_roster if (d, s) in inp.family_follow.get(p, set())]
             for p in sorted(set(people + clerks + family + inp.pgy_roster)):
@@ -308,9 +301,9 @@ def finish_courses(inp, slots, log, warnings, *, control=None, search=None):
     if control is not None:
         control.checkpoint("核對課程結果")
     from .pgy_solo import enforce_pgy_solo
-    enforce_pgy_solo(inp, slots, warnings)      # [2026-12-03] 一位 PGY 月的時段工作表
+    enforce_pgy_solo(inp, slots, warnings)      # 一位 PGY 月的時段工作表
     from .training_bands import training_warnings, verify_pgy_caps
-    # [2026-11-10] 有固定人員時,超出 PGY 每週上限改列為未滿足條件(使用者定案:
+    # 有固定人員時,超出 PGY 每週上限改列為未滿足條件(使用者定案:
     #   不論排不排得出來都出預覽,由使用者決定是否採用);一般排班維持原本的拒絕。
     warnings.extend(verify_pgy_caps(inp, slots, report_only=bool(held_keys(inp))))
     warnings.extend(training_warnings(inp, slots, scopes=("pgy",)))

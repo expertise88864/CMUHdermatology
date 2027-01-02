@@ -96,7 +96,7 @@ from cmuh_common.course_value import (
     normalize_course_value as _normalize_course_value,
 )
 from cmuh_common.audit_events import (
-    # [P2-03] 稽核帳本的 value/detail 只收這些型別 —— 自由文字進不去(理由見該模組)
+    # 稽核帳本的 value/detail 只收這些型別 —— 自由文字進不去(理由見該模組)
     Code as _EvCode,
     Measure as _EvMeasure,
     Observed as _EvObserved,
@@ -348,9 +348,9 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-# =============================================================================
+# ===
 # [開機前導] 自動依賴安裝與進度條介面 (Dependency Installer UI)
-# =============================================================================
+# ===
 import ctypes
 from ctypes import wintypes
 import logging
@@ -373,7 +373,7 @@ class DoctorConfig(TypedDict):
 def _show_launch_error(outcome) -> None:
     """[P2-06 第五刀(a)] 把 `LaunchOutcome` 呈現給使用者。
 
-    ★UI 只留在這裡★ `cmuh_common.program_launcher` 刻意不碰 tkinter：那些函式的
+    UI 只留在這裡 `cmuh_common.program_launcher` 刻意不碰 tkinter：那些函式的
     真正邏輯（要跑哪個腳本、單一實例怎麼判、哪種錯誤算哪種）原本只能靠開 Tk 視窗
     才測得到，實務上等於沒測。現在那層回傳結果、這裡負責彈窗，行為不變。
 
@@ -395,7 +395,7 @@ def safe_unhook_all_hotkeys(keyboard_backend=None) -> bool:
     """拔掉所有全域 hook。回 True=確實拔掉;False=`unhook_all()` 自己拋了例外。
 
     [R8-P2 外審 r1] 舊版只回 None、把例外吞成 warning —— 對「關程式」的呼叫端無所謂,
-    但對「註冊交易 rollback」而言,★rollback 靜默失敗 = 半套熱鍵留在 registry 裡★,
+    但對「註冊交易 rollback」而言,rollback 靜默失敗 = 半套熱鍵留在 registry 裡,
     正是那一批要消滅的狀態。所以要回報;呼叫端決定要不要在乎。
     """
     try:
@@ -418,7 +418,7 @@ def _read_hotkey_foreground_window() -> tuple[int, str] | None:
     return hwnd, cls_buf.value
 
 
-# [2026-11-03] F 鍵改以單鍵 scan code 觸發後,「只有單按才算」改查 OS 實體按鍵狀態:
+# F 鍵改以單鍵 scan code 觸發後,「只有單按才算」改查 OS 實體按鍵狀態:
 # Shift/Ctrl/Alt/左右 Win 任一按著就不是單按(與舊 add_hotkey 的組合鍵語意一致)。
 # 狀態在 hook 執行緒、事件入佇列前拍快照,存在事件物件的這個屬性上(見 setup_hotkeys)。
 _HOTKEY_MODIFIER_VKS = (0x10, 0x11, 0x12, 0x5B, 0x5C)
@@ -453,10 +453,10 @@ def _log_hotkey_skip(key_name: str, reason: str, *args: object) -> None:
 
 
 
-# ---------------------------
+# ---
 # --- [修改] Log 處理器：改為 Queue 模式 (防止 UI 卡死) ---
 # --- 2. 全域設定與日誌 ---
-LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), 'automation_ui.log')  # 絕對路徑;[2026-12-10] 放在 <app>/logs
+LOG_FILE = os.path.join(get_logs_dir(BASE_DIR), 'automation_ui.log')  # 絕對路徑;放在 <app>/logs
 
 # [修正] 改用 RotatingFileHandler，防止長期運行將磁碟空間耗盡
 from logging.handlers import RotatingFileHandler
@@ -605,25 +605,14 @@ stop_event_main = threading.Event()
 import contextlib
 
 
-# ★[2026-08-10 外審 SB #2/#3輪] reg52 fetch 容量:有界取得 + 世代隔離回收★
-#
-# 問題一(第2輪):兩個許可若都被卡在 native 呼叫的 worker 抱走(requests
-# timeout 管不到的那種),age takeover 開出的新 worker 會在【無限期的
-# acquire】上排隊 —— 接管等於沒接管。→ 有界等待(45s ≪ 900s 接管門檻)。
-#
-# 問題二(第3輪):等不到之後呢?
-# ① 逾時不可以拋 RequestException:那會走進 `_source_backoff_fail`,把
-#   【本地容量問題】記成【遠端失敗】—— 許可恢復後還被自己加的 backoff
-#   拖延。改拋 `Reg52BackoffActive`(既有語意=「這一刻不該打遠端,走快取」,
-#   它的 handler 不記 backoff)。
-# ② 許可被抱死的話,每一輪 takeover 都只能退化成快取,容量永遠回不來。
-#   → 偵測「有持有者超過 _REG52_SLOT_WEDGED_SEC」就【棄置整個 semaphore
-#   換新的】:殭屍之後 release 到被棄置的舊物件上,不影響新容量。
-#   代價:換代瞬間對掛號站的併發上限暫時 2+2 —— 有界(換代條件要求
-#   持有 >5 分鐘,新 holders 表是空的,不會連環換代)。
+# reg52 fetch 容量：有界取得 + 世代隔離回收
+# - 有界等待 45s（≪ 900s 接管門檻）：許可被卡在 native 呼叫的 worker 抱走時，接管的新 worker 不會無限期排隊。
+# - 等不到改拋 `Reg52BackoffActive`（走快取），不拋 RequestException：那會把本地容量問題記成遠端失敗。
+# - 持有超過 _REG52_SLOT_WEDGED_SEC 就棄置整個 semaphore 換新的，殭屍之後 release 到舊物件上不影響新容量；
+#   換代瞬間併發上限暫時 2+2，不會連環換代。
 _REG52_FETCH_SLOT_TIMEOUT_SEC = 45.0
 _REG52_SLOT_WEDGED_SEC = 300.0
-# ★[外審 SB 第4輪] 換代要有上限★ 卡死的根因(DNS/防毒掛鉤)若持續存在,
+# [外審 SB 第4輪] 換代要有上限 卡死的根因(DNS/防毒掛鉤)若持續存在,
 # 每次換代 = 再棄置 2 條 native thread + 佔死 1 個 bg_executor worker
 # (共 10 個)—— 無上限的話幾小時就把 executor 吃光,回到「永久舊資料但
 # UI/heartbeat 都活著」。到頂就不再換,改升級到既有的重啟路徑
@@ -640,7 +629,7 @@ _reg52_slot_state: dict = {
 def _reg52_slot_reclaim_if_wedged() -> bool:
     """有持有者抱著許可超過門檻 → 棄置舊 semaphore、換新容量。→ 有沒有換。
 
-    ★呼叫端必須已持有 _reg52_slot_lock★
+    呼叫端必須已持有 _reg52_slot_lock
     """
     now = time.monotonic()
     holders = _reg52_slot_state["holders"]
@@ -649,7 +638,7 @@ def _reg52_slot_reclaim_if_wedged() -> bool:
     if not wedged:
         return False
     if _reg52_slot_state["epoch"] >= _REG52_SLOT_EPOCH_CAP:
-        # ★到頂★ 根因還在,再換只是多洩兩條 native thread。標記起來,
+        # 到頂 根因還在,再換只是多洩兩條 native thread。標記起來,
         #   由主緒的 takeover 路徑升級到重啟(這裡是模組層,拿不到 self)。
         if not _reg52_slot_state.get("exhausted"):
             _reg52_slot_state["exhausted"] = True
@@ -682,7 +671,7 @@ def _acquire_reg52_fetch_slot(timeout: float = _REG52_FETCH_SLOT_TIMEOUT_SEC):
             sema = _reg52_slot_state["sema"]
         acquired = replaced and sema.acquire(timeout=timeout)
         if not acquired:
-            # ★本地容量問題,不是遠端失敗★ 不可以進 backoff 記帳。
+            # 本地容量問題,不是遠端失敗 不可以進 backoff 記帳。
             raise Reg52BackoffActive(
                 f"reg52 fetch slot 等不到(>{timeout:.0f}s,無被抱死的許可"
                 "可回收)→ 本輪走快取,不打遠端、不記遠端 backoff")
@@ -697,13 +686,13 @@ def _acquire_reg52_fetch_slot(timeout: float = _REG52_FETCH_SLOT_TIMEOUT_SEC):
         with _reg52_slot_lock:
             _reg52_slot_state["holders"].pop(token, None)
 
-# =============================================================================
+# ===
 # [O9] IPv4-only 連線（只對院外醫療系統 host 生效）
 # 原因：Windows 預設 IPv4+IPv6 雙堆疊；院外（auh/east/huisheng）若 DNS 解析到
 # IPv6 但實際不通，會先試 IPv6 失敗後再試 IPv4，造成每次連線多 2 秒延遲。
 # 解法：對 IPV4_ONLY_HOSTS 內的 host 強制只用 IPv4。
 # 安全：GitHub、Wikipedia 等仍使用預設雙堆疊（不影響其它連線）。
-# =============================================================================
+# ===
 import socket as _socket
 
 # 院外醫療系統（IPv6 通常不通；強制 IPv4 + 只試前 1 個 IP，失敗 2s 內告終）
@@ -718,9 +707,9 @@ IPV4_ONLY_HOSTS = {
 }
 
 #: [R3-P2-03] 這些 host 最多試幾個 IP。
-#: ★原本只試 1 個 → 沒有備援★:第一個 A 記錄不通、其它還活著時,整台就被判成
+#: 原本只試 1 個 → 沒有備援:第一個 A 記錄不通、其它還活著時,整台就被判成
 #: 不通(院方主站與掛號系統都是多 A 的)。而當初改成 1 個是為了避免
-#: 「N 個 IP × 逾時」累積成 21-42 秒。兩者要一起顧,所以取★有上限的多個★:
+#: 「N 個 IP × 逾時」累積成 21-42 秒。兩者要一起顧,所以取有上限的多個:
 #: 最壞是 2 × 單次逾時(約 4 秒),仍遠低於原本的 21-42 秒,而備援回來了。
 #: (不寫成「全部」是刻意的:CDN 可以回 5-10 個,那正是當初的病灶。)
 IPV4_MAX_ADDRS = 2
@@ -729,20 +718,11 @@ _orig_create_connection: Any = None   # urllib3 原本的寫法；連線套件�
 _orig_getaddrinfo = _socket.getaddrinfo
 
 def _ipv4_first_only_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
-    """[O35 關鍵修正] 對 IPV4_ONLY_HOSTS 的 host 限制 DNS 結果為
-    「IPv4 + 最多 `IPV4_MAX_ADDRS` 個 IP」。
+    """對 IPV4_ONLY_HOSTS 的 host 只回 IPv4，最多 `IPV4_MAX_ADDRS` 個 IP。
 
-    為何要 patch socket.getaddrinfo（而非只 patch urllib3）：
-      urllib3.connection.HTTPConnection 在 module load 時就 import 了
-      create_connection，後來在 urllib3.util.connection 上的 monkey-patch 對它無效。
-      但 socket.getaddrinfo 是底層函式，所有 DNS 解析最終都走它，patch 它最可靠。
-
-    效果：當 host 在 IPV4_ONLY_HOSTS：
-      - 只回 IPv4 結果（跳過 IPv6 嘗試）
-      - ★最多回前 `IPV4_MAX_ADDRS` 個 IP★（避免 N IP × timeout 累積，
-        但保留備援 —— 只回 1 個等於「第一個 IP 掛了就整台不通」，
-        外審 R3-P2-03）
-      → AUH/east 不通時最壞約 4 秒 fail，不再 21-42s
+    patch socket.getaddrinfo 而不是 urllib3：urllib3.connection 在載入時就 import 了 create_connection，
+    事後 patch 無效。限制個數避免「N 個 IP × timeout」累積（不通時約 4 秒就失敗），
+    但保留備援 —— 只回 1 個等於第一個掛了就整台不通。
     """
     try:
         if isinstance(host, str) and host in IPV4_ONLY_HOSTS:
@@ -765,12 +745,12 @@ def _ipv4_aware_create_connection(address, *args, **kwargs):
 
 
 def _create_ipv4_connection(address, timeout: object = "not given", source_address=None, socket_options=None):
-    """socket 連線 wrapper：強制 AF_INET（IPv4 only）+ ★最多試前
-    `IPV4_MAX_ADDRS` 個 IP★。
+    """socket 連線 wrapper：強制 AF_INET（IPv4 only）+ 最多試前
+    `IPV4_MAX_ADDRS` 個 IP。
 
     【關鍵修正】DNS 解析常回傳多個 IP（CDN 5-10 個）。原版逐個試 IP，
     每個 timeout 2s × 10 個 = 20-40s 才失敗。
-    ★但只試 1 個等於沒有備援★（外審 R3-P2-03）：第一個 A 不通、其它還活著時
+    但只試 1 個等於沒有備援（外審 R3-P2-03）：第一個 A 不通、其它還活著時
     整台被判成不通。改成試前幾個 —— 最壞 2×逾時,備援回來了。
 
     參數的順序要和 urllib3 的 `create_connection` 相同：它用位置傳 `timeout`。以前只從 kwargs 找，
@@ -801,7 +781,7 @@ def _create_ipv4_connection(address, timeout: object = "not given", source_addre
     raise err if err is not None else OSError("no address to connect")
 
 
-# ★[R3-P2-03] 刪掉了 `_create_ipv4_connection_OLD`★
+# [R3-P2-03] 刪掉了 `_create_ipv4_connection_OLD`
 #   它是「逐個試【所有】IP」的舊版,留著當 reference。現在正版已經是
 #   「試前 `IPV4_MAX_ADDRS` 個」—— 那段死碼展示的正好是我們刻意設上限要避免
 #   的行為(N×逾時累積 21-42 秒),留著只會讓下一個人以為那才是對的。
@@ -894,16 +874,16 @@ class F11PixelFrameCache:
 
 # 【重構 2026-05-21】抽到 cmuh_common.ui_utils（與 scheduler.py 共用）
 
-# ★[2026-08-10 批次SB #3] refresh worker 的年齡上限★
+# refresh worker 的年齡上限
 #   worker 若卡在 requests timeout 管不到的地方(原生 DNS 解析、防毒掛鉤),
 #   生命週期擁有權可能一直不釋放；逾齡時換代，舊結果不得覆蓋新資料。
 #   與 clock_status 的 `_CLOCK_WORKER_MAX_AGE_SEC` 同一套解法(那裡已經修過同形狀的坑)。
 #   上限取激進刷新輪次worst case(多批×3次重試×逾時)的 3 倍以上。
 _REFRESH_WORKER_MAX_AGE_SEC = 900
 
-# =============================================================================
+# ===
 # --- 6. 自動化腳本 ---
-# =============================================================================
+# ===
 
 
 # [MG-02] 自動更新「需重啟」不可在熱鍵自動化(F1-F12)進行中硬砍:重啟是 spawn+sys.exit,daemon 熱鍵緒
@@ -913,20 +893,20 @@ _REFRESH_WORKER_MAX_AGE_SEC = 900
 # watchdog 兜底清除,不讓自動更新永不生效)。
 _UPDATE_RESTART_IDLE_GAP_SEC = 8.0        # 距最後一次熱鍵動作至少閒置這麼久才敢重啟
 _UPDATE_RESTART_RECHECK_MS = 5000         # 忙碌時每 5 秒重查一次
-# ~15 分(180×5s)。★[外審第五輪 R5-P2-02] 到頂【不再】強制重啟★
+# ~15 分(180×5s)。[外審第五輪 R5-P2-02] 到頂【不再】強制重啟
 # 舊版到頂就 `_restart_app()`,理由寫著「旗標卡死另有熱鍵 watchdog 兜底」——
-# ★那句話只對『worker thread 已死』成立★:`_hotkey_watchdog_action` 對
+# 那句話只對『worker thread 已死』成立:`_hotkey_watchdog_action` 對
 # 「卡住但 thread 還活著」回的是 `keep_stuck`,而它明寫【絕不解鎖】,理由正是
 # 「worker 可能正卡在 HIS 半寫入狀態」。於是同一支程式裡兩個安全決定互相矛盾:
 # watchdog 認定危險到連第二支熱鍵都不准進來,自動更新卻在 15 分鐘後把那個
 # worker 連 process 一起殺掉。
-# ★使用者定案(2026-09-02):絕不腰斬,改由人工決定★ —— 到頂之後只是持續等待
+# 使用者定案:絕不腰斬,改由人工決定 —— 到頂之後只是持續等待
 # 並把狀態講給使用者聽(他確認過 HIS 畫面後自己關掉重開,更新即生效)。
 _UPDATE_RESTART_MAX_DEFER_ATTEMPTS = 180
 #: 到頂之後「還在等」的提醒節流間隔。
-#: ★[外審 r11] 哨兵是 None 不是 0.0★:`time.monotonic()` 是★開機以來★的秒數,
+#: [外審 r11] 哨兵是 None 不是 0.0:`time.monotonic()` 是開機以來的秒數,
 #: 拿 0.0 當「從未通知過」等於宣稱「上次通知發生在開機那一刻」—— 開機未滿本間隔時
-#: 這個式子會把★第一次★的提醒吞掉。目前 attempts 要 180×5 秒=15 分鐘才會到頂,
+#: 這個式子會把第一次的提醒吞掉。目前 attempts 要 180×5 秒=15 分鐘才會到頂,
 #: 所以生產上還碰不到;但那是靠另一個常數擋著,不是這個判斷式自己成立
 #: (重查間隔一旦調快就會踩到),而測試已經因此變成看 runner 開機多久的擲骰子。
 _RESTART_WAIT_NOTICE_INTERVAL_SEC = 600.0
@@ -937,7 +917,7 @@ def _restart_monotonic() -> float:
     return time.monotonic()
 
 
-# [2026-08-26] 本機快速修正檔(settings/his_menu_override.json)生效/拒用都要在
+# 本機快速修正檔(settings/his_menu_override.json)生效/拒用都要在
 # log 大聲說 —— 不允許「安靜地跑著本機特例」。(此處在 basicConfig 之後。)
 if _HIS_CONTRACT.OVERRIDE_NOTE:
     logging.warning("[his-contract] ★%s★", _HIS_CONTRACT.OVERRIDE_NOTE)
@@ -945,17 +925,9 @@ if _HIS_CONTRACT.OVERRIDE_ERROR:
     logging.error("[his-contract] ★%s★", _HIS_CONTRACT.OVERRIDE_ERROR)
 
 
-# ─── 保留期清掃（第二輪外審 P1-03 / P1-02 / P3-02）────────────────────────
-# ★宣告了保留期卻不主動執行，等於沒有保留期★
-#   每一種落地檔原本各自清自己的，而且清理只發生在「產生那種檔案的事情再度發生」
-#   的時候、大多還只看數量不看時效。細節見 cmuh_common/retention.py 的檔頭。
-#   這裡集中宣告「什麼東西留幾天」，由啟動與每日排程各跑一次。
-#
-# ★天數與規則都在 cmuh_common/retention.py★（單一權威）——
-#   產生這些檔的模組(autoclock / consult_query)與這裡都從那邊取。兩處各寫一個
-#   數字遲早會不一致：外審第 1 輪就抓到 `.corrupt-*` 同時被宣告成 30 天
-#   (cache_cleanup)與 90 天(我新加的規則)，於是「有 90 天搶救窗」是謊話。
-#   `.corrupt-*` 因此不在本清單內，歸 cache_cleanup 管。
+# 保留期清掃：宣告了保留期卻不主動執行，等於沒有保留期。由啟動與每日排程各跑一次。
+# 天數與規則都在 cmuh_common/retention.py（單一權威），兩處各寫一個數字遲早不一致。
+# `.corrupt-*` 不在本清單內，歸 cache_cleanup 管。
 
 
 def _sweep_restart_err_files() -> int:
@@ -980,11 +952,11 @@ def run_retention_sweep() -> None:
                 ("重啟錯誤檔", _sweep_restart_err_files),
             ])
         if not res.clean:
-            # ★[2026-08-02 外審 P2-04] 保留期沒跑完不可以只是 info★
+            # 保留期沒跑完不可以只是 info
             #   這是個資留存的控制：默默失敗＝病歷號超期留在磁碟上而沒人知道。
-            # ★[外審第四輪 自查] 判準要問【權威的那一支】★:原本只看
+            # 判準要問【權威的那一支】:原本只看
             #   `res.failed`(刪不掉),於是 R2-P2-03 加的「年齡讀不到」與
-            #   R4-P2-01 加的「目錄問不到/列舉不了」對主程式★完全隱形★ ——
+            #   R4-P2-01 加的「目錄問不到/列舉不了」對主程式完全隱形 ——
             #   同一份結果,背景清掃緒(用 `res.clean`)記 error、主程式記 info。
             #   「有沒有完全確認保留期」只能有一份判準。
             logging.error("[retention] ★有項目沒有清掃成功★ %s", res.summary())
@@ -997,7 +969,7 @@ def run_retention_sweep() -> None:
 def _prune_locator_index() -> int:
     """給 `retention.sweep` 的 extra_task：回「刪掉幾列」，失敗則【拋】。
 
-    ★為什麼用拋的★ `sweep` 的契約是「callable 回傳處理掉幾筆」，而它已經會把
+    為什麼用拋的 `sweep` 的契約是「callable 回傳處理掉幾筆」，而它已經會把
     例外記進 `res.failed[label]` —— 那正是我們要的呈現。回 0 反而會被當成
     「沒有過期的列」，那就是 P2-04 要修掉的那個混淆。
     """
@@ -1006,7 +978,7 @@ def _prune_locator_index() -> int:
     if not result.ok:
         raise RuntimeError(result.describe())
     if result.corruption_detected:
-        # ★[2026-08-02 外審第 2 輪 P2] 損毀分類不能只留在 PruneResult 裡★
+        # 損毀分類不能只留在 PruneResult 裡
         #   `sweep` 的 extra_task 契約只收一個整數，摘要因此只會印
         #   「定位索引×N」—— 看不出那 N 列裡有幾列是時間戳異常／格式損毀。
         #   而「直接刪除但記錄數量」正是不做 quarantine 的前提條件，
@@ -1019,7 +991,7 @@ def _prune_locator_index() -> int:
 
 def _warn_excimer_segment_skipped(main_hwnd: int, label: str,
                                   note: Optional[str]) -> None:
-    """[2026-07-25 外審 F3 ★病人安全★] 有 excimer 段因為「不是加量醫囑」(遞減/方向不明)
+    """[2026-07-25 外審 F3 病人安全] 有 excimer 段因為「不是加量醫囑」(遞減/方向不明)
     刻意沒更新 → 醫師會以為整條處置都自動處理好了,必須明講是哪一段沒動。
 
     抽成函式是因為純 excimer 有【兩條】寫回路徑(直接更新、stale 確認後重算),
@@ -1042,7 +1014,7 @@ def _excimer_identity_note(label: str) -> str:
 
 
 def _warn_excimer_not_updated(main_hwnd: int, label: str, result) -> None:
-    """[外審 F3/R5] 純 excimer 的「沒有更新任何一段」收尾:SANITY_FAIL 代表程式解析出的值
+    """純 excimer 的「沒有更新任何一段」收尾:SANITY_FAIL 代表程式解析出的值
     不可信(或整段不是加量醫囑)→ 必須讓醫師看到並手動處理,不可只寫 log 就去設身份 01。
 
     同 HIS 主視窗與處置目標可確認時仍嘗試身份 01；無法確認時交醫師核對。"""
@@ -1065,7 +1037,7 @@ def _warn_excimer_not_updated(main_hwnd: int, label: str, result) -> None:
 
 def _photo_confirm_yesno(main_hwnd: int, title: str, intro: str, reason: str,
                          *, tag: str = "UVB", label: str = "F2") -> bool:
-    """[2026-06-29] F2/F3 醫囑流程統一的 Yes/No 確認元件(stale 舊紀錄 / 劑量超限共用)。
+    """F2/F3 醫囑流程統一的 Yes/No 確認元件(stale 舊紀錄 / 劑量超限共用)。
 
     原本 excimer 與 UVB 兩條路徑各有一份幾乎相同的確認對話(beep + MessageBoxW),收斂成此單一元件 ——
     日後要改確認文案 / 旗標 / 行為只需動一處。Windows MessageBoxW:
@@ -1090,7 +1062,7 @@ def _photo_confirm_yesno(main_hwnd: int, title: str, intro: str, reason: str,
     return ans == 6   # IDYES
 
 
-# [W7 2026-07-03] 半套帳務精準對帳:記錄本次 F2/F3 實際寫回的 UVB「原值→新值」,供
+# 半套帳務精準對帳:記錄本次 F2/F3 實際寫回的 UVB「原值→新值」,供
 # 「UVB 已寫、但 51019/療程失敗」時的警告精準列出,醫師可據以【手動補 51019+療程】或
 # 【手動把 UVB 改回原值】——保守路線,不自動 rollback(再寫一次也可能失敗、更難收拾)。
 # 每次 _update_uvb_dose_core 開頭清空,只在確實寫回+verify 通過後填;只反映本次流程
@@ -1100,7 +1072,7 @@ _last_uvb_write = None
 
 def _record_uvb_write(label, old_dose, old_count, new_dose, new_count,
                       extra_lines: int = 0) -> None:
-    # [UD-11 2026-07-12] extra_lines=同批一併更新的其他行/續行/uncertain 行數 —— W7
+    # extra_lines=同批一併更新的其他行/續行/uncertain 行數 —— W7
     # 半套警告的「(B) 改回原值」若只提主行,醫師會漏還原這些行,一併記錄供文案提醒。
     global _last_uvb_write
     _last_uvb_write = {
@@ -1242,7 +1214,7 @@ def _ask_photo_route(label: str) -> str | None:
     except Exception:
         logging.exception("[%s][phototherapy] 分流詢問視窗失敗", label)
         return None
-    # [外審 PR #14 第 1 輪] F12 會在視窗還開著時就放掉熱鍵鎖、讓新的熱鍵開始;這個被取消的
+    # F12 會在視窗還開著時就放掉熱鍵鎖、讓新的熱鍵開始;這個被取消的
     # 流程之後才按下的答案【不可】寫進全域選擇(會蓋掉新流程的選擇)→ 先確認沒被取消再記。
     check_stop()
     choice = {6: "excimer", 7: "uvb"}.get(ans)   # IDYES=6 / IDNO=7 / 其餘(取消/失敗)=None
@@ -1255,19 +1227,13 @@ def _ask_photo_route(label: str) -> str | None:
 
 
 def _resolve_phototherapy_disposition(main_hwnd: int):
-    """回 (memo_hwnd, kind),kind ∈ "uvb" / "pure_excimer" / "ambiguous" / "none"。
+    """回 (memo_hwnd, kind)，kind ∈ "uvb" / "pure_excimer" / "ambiguous" / "none"。
 
-    對【每一個】含照光關鍵字的 memo 各自用 detect_phototherapy_kind 分類(UVB-specific→uvb;
-    有 excimer 無 UVB-specific→pure_excimer;只有泛稱光療→uvb_generic),再跨控件彙整:
-      - 同時出現【UVB-specific 的 uvb】memo 與 pure_excimer memo(不同控件)→ "ambiguous"
-        (真的無法判斷哪個是本次處置 → 交醫師手動)。
-      - 泛稱光療(uvb_generic)+ excimer → excimer 涵蓋 → "pure_excimer"(不歧義):
-        避免病史/轉介單的「refer for phototherapy」與處置的 excimer 互打而卡住 F2。
-      - 只有 uvb/uvb_generic → "uvb";只有 pure_excimer → "pure_excimer";都沒有 → "none"。
-
-    逐 memo 用 detect 分類(而非用關鍵字猜 UVB 側):即使現行 UVB 處置寫成 UVB-specific
-    字眼,也會被正確歸成 uvb 而參與歧義判斷,不會被別控件的舊 excimer 靜默搶走
-    (Codex 審查連續抓到的誤分流類別)。"""
+    每一個含照光關鍵字的 memo 各自用 detect_phototherapy_kind 分類，再跨控件彙整
+    （`combine_phototherapy_kinds`）：UVB-specific 與 pure_excimer 分屬不同控件 → ambiguous，交醫師手動；
+    泛稱光療 + excimer → pure_excimer（避免轉介單的「refer for phototherapy」卡住 F2）。
+    不用關鍵字猜 UVB 側，才不會被別控件的舊 excimer 靜默搶走。
+    """
     from cmuh_common.uvb_dose import (
         combine_phototherapy_kinds, detect_phototherapy_kind, latest_stale_photo_date,
         mentions_treatment, needs_route_choice)
@@ -1287,7 +1253,7 @@ def _resolve_phototherapy_disposition(main_hwnd: int):
         k = detect_phototherapy_kind(text, today)
         kinds.append(k)
         if k == "uvb" and needs_route_choice(text, today):
-            # [2026-10-29] 同一欄同時有本次 UVB 與進行中的 excimer(非同日搭配)→ 視同兩種並存
+            # 同一欄同時有本次 UVB 與進行中的 excimer(非同日搭配)→ 視同兩種並存
             kinds.append("pure_excimer")
             same_field = True
             uvb_hwnd = uvb_hwnd or hwnd
@@ -1299,7 +1265,7 @@ def _resolve_phototherapy_disposition(main_hwnd: int):
     choice = _photo_route_choice
     if choice is not None and choice["main"] == main_hwnd:
         # 醫師本次已在視窗裡選過 → 之後所有重新分流(寫前快照、身份目標核對)都照那個選擇。
-        # [外審 PR #14 第 1 輪] 不要求欄位【仍是並存】:選 Excimer 寫入後兩行日期可能變成同一天,
+        # 不要求欄位【仍是並存】:選 Excimer 寫入後兩行日期可能變成同一天,
         # 欄位就不再「需要選擇」,但身份 01 的目標核對仍要認得剛寫的那一欄。只要求選中的那一欄
         # 還在、而且仍有該種治療字眼。
         chosen_excimer = choice["choice"] == "excimer"
@@ -1353,7 +1319,7 @@ def _f1_phototherapy_route(label: str = "") -> str:
         return "unknown"
 
 
-# [2026-06-18] 純自費 Excimer 哨符:_update_uvb_dose_core 偵測到「只有 Excimer、
+# 純自費 Excimer 哨符:_update_uvb_dose_core 偵測到「只有 Excimer、
 # 沒有 UVB」時回傳此值(truthy,所以 `if not res` 不會誤判成 abort;caller 用
 # `res == _F23_PURE_EXCIMER` 區分,代表要設身份=01、不 key 51019/療程)。其餘路徑
 # 仍回 True(正常)/False(中止),不需大改。
@@ -1410,7 +1376,7 @@ def _excimer_identity_target_current(
 
 
 class _PureExcimerAbortedType(str):
-    """[UD-14 codex 2026-07-12] 「純自費 Excimer 分流【成立】、但劑量更新中止
+    """「純自費 Excimer 分流【成立】、但劑量更新中止
     (如 TOO_CLOSE)」的哨符 —— 分流結論與更新成敗分離,讓 F1 能對這種情況也跳
     分流矛盾警告(舊版此路徑回 False,分流資訊丟失)。
 
@@ -1584,7 +1550,7 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
                             memo_port: HisMemoPort | None = None,
                             identity_anchor: _ExcimerIdentityAnchor | None = None,
                             route: str | None = None):
-    """[2026-06-19] 純自費 Excimer:把 excimer 劑量行更新(次數+1、日期→今天、劑量
+    """純自費 Excimer:把 excimer 劑量行更新(次數+1、日期→今天、劑量
     decay/加量並 cap 在 MAX,跟 UVB 一樣)後,回 _F23_PURE_EXCIMER(caller 設身份=01、
     跳過 51019/療程)。
 
@@ -1634,11 +1600,11 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
                 f"距上次照光僅 {result.days_diff} 天。\n\n"
                 "未自動更新劑量,也【未設定身份(自費 01)】。\n"
                 "若確實要照光,請醫師手動設定身份與劑量。")
-            # [UD-14 codex] 回 falsy 哨符而非 False:F2/F3 的 `if not res` 行為不變
+            # 回 falsy 哨符而非 False:F2/F3 的 `if not res` 行為不變
             # (中止、不設身份),但保留「分流=純 excimer」結論給 F1 判斷矛盾警告。
             return _F23_PURE_EXCIMER_ABORTED   # 不設身份、不續做(同一般 UVB 的太近 → 中止)
         elif result.action == UvbAction.CONFIRM_NEEDED:
-            # [2026-06-24] 純 excimer 也可能跳 stale 確認(>1 月舊紀錄)/ 劑量超限確認。
+            # 純 excimer 也可能跳 stale 確認(>1 月舊紀錄)/ 劑量超限確認。
             # 跳 Yes/No;Yes → 帶 skip 旗標重跑並寫回。No → 不改劑量(身份仍設 01)。
             confirm_reason = result.confirm_reason or "請確認"
             is_stale = "距今" in confirm_reason and "天" in confirm_reason
@@ -1649,7 +1615,7 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
             _confirmed = _photo_confirm_yesno(
                 main_hwnd, dlg_title, dlg_intro,
                 confirm_reason, tag="Excimer", label=label)
-            # [UD-02/H4 2026-07-10] 不論 Yes/No,對話框返回後一律 check_stop:醫師停在對話框時按 F12
+            # 不論 Yes/No,對話框返回後一律 check_stop:醫師停在對話框時按 F12
             # → interrupt 會清 _subsystem_running 並把本緒加入取消集合。舊版只在 Yes 分支有 check_stop,
             # 按【否】會 fall-through 到 return _F23_PURE_EXCIMER → caller 照樣寫身份=01,且醫師此刻可
             # 啟新熱鍵 → 兩流程並行操作 HIS(W1 力避)。移到 if 之前,涵蓋 Yes/No 兩分支。
@@ -1674,12 +1640,12 @@ def _f23_pure_excimer_update(main_hwnd: int, memo_hwnd: int, text: str,
                     "[%s][Excimer] 使用者按否 → 劑量未更新(身份仍設 01)", label)
                 return _F23_PURE_EXCIMER_NOT_UPDATED
         else:
-            # [2026-07-25 外審 F3 ★病人安全★] 舊版所有非 UPDATED 的 action 一律只寫 log 就
+            # [2026-07-25 外審 F3 病人安全] 舊版所有非 UPDATED 的 action 一律只寫 log 就
             # 往下設身份 01 —— 醫師完全看不到「劑量沒被自動更新」。改由共用 helper 處理。
             _warn_excimer_not_updated(main_hwnd, label, result)
             return _F23_PURE_EXCIMER_NOT_UPDATED
     except SubsystemInterrupted:
-        # [H4 2026-07-09] F12 取消【必須】往上傳,不可被下面的 except Exception 吞掉
+        # F12 取消【必須】往上傳,不可被下面的 except Exception 吞掉
         # (否則舊 worker 會照樣寫回處置欄+設身份,違背 F12 取消語意)。
         raise
     except Exception:
@@ -1697,29 +1663,18 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
                           memo_port: HisMemoPort | None = None,
                           identity_anchor_out: list[_ExcimerIdentityAnchor | None] | None = None,
                           choose_course: Callable[[int], bool] | None = None):
-    """[v20.9 2026-05-26] F1 / F2/F3 共用核心邏輯。
+    """F1 / F2/F3 共用核心邏輯。
 
-    [2026-12-30] choose_course(F2/F3):確定是 UVB、劑量也算得出來之後,在【寫入之前】決定
-    療程 2 或 3(可能會問醫師);回 False = 醫師取消,什麼都不改就停止。
+    choose_course（F2/F3）：劑量算得出來之後，在【寫入之前】決定療程 2 或 3（可能會問醫師）；
+    回 False = 醫師取消，什麼都不改就停止。
+    codes_already_placed：F1 是「先 51019+療程 後 UVB」，更新失敗時在警告裡提醒醫師手動刪除已下的醫令。
 
-    [UD-09 2026-07-12] codes_already_placed:非空=呼叫端在本函式【之前】已輸入完成的
-    醫令/療程描述(F1 是「先 51019+療程 後 UVB」)。更新失敗時附在警告文案,提醒醫師
-    若因此決定不照光,記得手動刪除已下的醫令。F2/F3(先 UVB 後 51019)不傳。
+    strict=True（F2/F3）：沒 UVB / TMemo 空 / 找不到主視窗 → 警告 + False。
+    strict=False（F1）：確定找不到 UVB 行才跳過並回 True；視窗／讀值不明或更新未確認回 False，提醒核對醫令。
+    其他 PARSE_FAIL / SANITY_FAIL / TOO_CLOSE / 寫回失敗，兩個 mode 都警告。
 
-    [2026-06-18] 回傳值:True(正常,可續 51019/療程)/ False(中止)/
-    _F23_PURE_EXCIMER(純自費 Excimer — caller 應設身份=01、跳過 51019/療程)。
-
-    strict=True (F2/F3): 沒 UVB / TMemo 空 / 找不到主視窗 → 警告 + return False
-        (call site: F2/F3 — 第 2/3 次照光，處置一定要有 UVB 行)
-
-    strict=False (F1): 只有確定找不到 UVB 行才跳過並回 True；
-        HIS 視窗／讀值不明或更新未確認則回 False，提醒核對已輸入醫令。
-
-    其他 uncertain (PARSE_FAIL / SANITY_FAIL / TOO_CLOSE / 寫回失敗) 兩個 mode
-    都會跳警告 — 這些是真實異常，user 都該知道。
-
-    回 True → caller 可繼續 (UPDATED / strict=False 且確定沒有 UVB 行)
-    回 False → caller 應顯示未完成，F1 已輸入的醫令需人工核對。
+    回傳 True（可續 51019/療程）/ False（中止，顯示未完成）/
+    _F23_PURE_EXCIMER（純自費 Excimer — caller 應設身份=01、跳過 51019/療程）。
     """
     global _last_uvb_write, _last_stale_photo_date
     _last_uvb_write = None  # [W7] 清空;只在本次確實寫回 UVB 後才填,供半套對帳警告
@@ -1751,7 +1706,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
     memo_hwnd, photo_kind = (
         memo_port.locate_phototherapy(main_hwnd) if memo_port is not None
         else _resolve_phototherapy_disposition(main_hwnd))
-    # [2026-06-18] UVB 與 excimer 並存 → 無法自動判斷本次是健保 UVB 還是自費 Excimer。
+    # UVB 與 excimer 並存 → 無法自動判斷本次是健保 UVB 還是自費 Excimer。
     # [2026-10-29 使用者定案] 不再一律中止:跳視窗讓醫師選(F1 在 key 醫令前已問過,
     # 這裡的重新分流會直接照那個選擇,不會再問)。取消 → 停止,交醫師手動。
     photo_route_forced = None
@@ -1788,7 +1743,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         if strict and _last_stale_photo_date is not None:
             # [2026-12-16 實機] 有照光行但日期超過 2 個月(常見:年份打錯)→ 照舊停止,但講明原因
             stale_days = (date.today() - _last_stale_photo_date).days
-            # 日期與天數只給醫師看,不寫進記錄檔(外審 2026-12-16)
+            # 日期與天數只給醫師看,不寫進記錄檔
             logging.warning("[%s][UVB] 照光紀錄都超過 2 個月,視為已停的舊紀錄 → 終止", label)
             _show_uvb_warning(
                 main_hwnd, "照光日期太舊",
@@ -1902,11 +1857,11 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
     _uvb_route = "uvb" if photo_route_forced == "uvb" else None
     result = update_uvb_in_text(text, route=_uvb_route)
 
-    # [v20.12 2026-05-26] CONFIRM_NEEDED — dose / MAX 超過建議上限 (1500 mj/cm2)
+    # CONFIRM_NEEDED — dose / MAX 超過建議上限 (1500 mj/cm2)
     # 跳 Yes/No dialog，按 Yes 重 call 帶 skip_dose_sanity=True 跳過上限檢查。
-    # [v20.14 2026-05-26] 也用於 stale check (距上次 > 30 天) — confirm_reason
+    # 也用於 stale check (距上次 > 30 天) — confirm_reason
     # 文字會包含「天」字眼，title 也跟著改。
-    # [UD-07 2026-07-12] 舊版按「是」後【同時】帶 skip_dose_sanity+skip_stale_check 重
+    # 舊版按「是」後【同時】帶 skip_dose_sanity+skip_stale_check 重
     # call:一筆既 stale 又劑量超限的紀錄,醫師只確認了其中一種,另一種確認被靜默跳過。
     # 改成迴圈:每次只帶「已確認那種」的 skip flag,另一種 CONFIRM 會再跳一次窗;同種
     # confirm 帶了對應 flag 仍重複出現(理論上不可能)→ 保守中止,防無限跳窗。
@@ -2013,7 +1968,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             f"若仍要照光，請醫師確認後手動處理。{_placed_note}")
         return False
 
-    # [v20.13 2026-05-26] UPDATED 但偵測到「不確定的其他 triplet」(日期不同
+    # UPDATED 但偵測到「不確定的其他 triplet」(日期不同
     # 於第一行 UVB) — 跳 Yes/No 給醫師確認:
     #   Yes = 套用全部 (含這些 triplet 的 count+1, date→今天) + 繼續執行
     #   No  = 取消，不寫入處置、不執行 51019 (避免半套更新)
@@ -2026,7 +1981,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         lines_show = "\n".join(
             f"  • [{u['date'].strftime('%m/%d')} ({u['days_ago']}天前) "
             f"次數 {u['count']}]"
-            # [2026-07-26 審查] 間隔久了要衰減劑量。能歸屬到該行劑量的,程式會一起算好
+            # 間隔久了要衰減劑量。能歸屬到該行劑量的,程式會一起算好
             # 並寫進去;歸屬不到的【不會重算】,必須明講,不可讓醫師以為全部處理好了。
             + (f" 劑量 {u['old_dose']}→{u['new_dose']}"
                if u.get('new_dose') else "")
@@ -2087,7 +2042,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         except Exception:
             logging.exception("[%s][UVB] apply_uncertain_updates 失敗", label)
             final_text = result.new_text
-            # [UD-10 2026-07-12] 醫師剛按「是」承諾這些行會一併更新;套用失敗若靜默
+            # 醫師剛按「是」承諾這些行會一併更新;套用失敗若靜默
             # fallback,醫師會誤以為額外行已更新。跳警告點名【沒有】更新;主行更新
             # (獨立產生、後續有 round-trip verify)照常寫回,不因額外行失敗放棄。
             _show_uvb_warning(
@@ -2102,7 +2057,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         _show_uvb_warning(main_hwnd, "UVB 更新內容缺失",
                           f"{label} 未取得可寫回的處置文字，已停止。{_placed_note}")
         return False
-    # [UD-04 2026-07-10] 寫回處置欄是全鏈唯一直接改病歷的動作,卻是唯一沒有取消閘門的步驟:從
+    # 寫回處置欄是全鏈唯一直接改病歷的動作,卻是唯一沒有取消閘門的步驟:從
     # wrapper 的 check_stop 到此要經過『找主視窗+列舉控件+逐一 gettext(各 2.5s 上限)+parse』,
     # HIS 慢時達數秒,期間按 F12 原本完全不被理會、memo 照樣被覆寫。補上最終 check_stop(近零成本)。
     check_stop()
@@ -2190,7 +2145,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             f"請醫師核對處置與醫令，勿直接重按熱鍵。{_placed_note}")
         raise
     if not actual_text:
-        # [UD-08 2026-07-12] read-back 讀回空字串(HIS 卡頓/WM_GETTEXT 逾時)→ 無法驗證寫回是否
+        # read-back 讀回空字串(HIS 卡頓/WM_GETTEXT 逾時)→ 無法驗證寫回是否
         # 成功。保守中止(strict):避免「寫回其實失敗但 51019 照下」的反向不一致無人把關;已跳警告
         # 請醫師手動核對(原本空字串會靜默跳過 verify、照樣續跑 51019)。
         logging.warning("[%s][UVB] 寫回後 read-back 空字串,無法驗證 → 保守中止", label)
@@ -2209,11 +2164,11 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         from cmuh_common.uvb_dose import (
             parse_uvb_line, parse_uvb_partial, uvb_written_back_ok,
             uvb_updated_lines_written_back_ok)
-        # [2026-06-04] 處置「無日期」時 parse_uvb_line 會回 None(它要求 on (日期))，
+        # 處置「無日期」時 parse_uvb_line 會回 None(它要求 on (日期))，
         # 但 update_uvb_in_text 是用 parse_uvb_partial 處理無日期 → 寫回後也無日期。
         # verify 必須同樣容忍無日期(partial fallback)，否則「劑量其實已改」卻被誤判
         # verify 失敗而中止、跳過 51019(某醫師實機 case: "UVB: 950 mj/cm2 (10)" 無日期)。
-        # [2026-06-24] 改用 uvb_written_back_ok 掃【所有】UVB 行比對 —— driver 重選
+        # 改用 uvb_written_back_ok 掃【所有】UVB 行比對 —— driver 重選
         # (舊行在上、改下面近期行)後,更新的驅動行未必是第一條;只看第一行會把已正確
         # 寫回的 stale-above-fresh 情境誤判失敗。verify 變數仍保留供失敗時的 log/提示顯示。
         if (not memo_written_back_intact(text, final_text, actual_text)
@@ -2245,7 +2200,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
                                  readback_dose=getattr(verify, "dose", None),
                                  readback_count=getattr(verify, "count", None)))
             return False
-        # [W7 codex review] 只在「讀回成功(actual_text 非空)且 verify 通過」時才記錄
+        # 只在「讀回成功(actual_text 非空)且 verify 通過」時才記錄
         # 原值→新值。讀回失敗(_read_tmemo_text 逾時回空字串,跳過整個 if actual_text)
         # 時不記 → 半套警告退回一般版,不精準宣稱「已寫回 X→Y」(寫入未經確認)。
         _record_uvb_write(
@@ -2257,7 +2212,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             extra_lines=(result.additional_lines_updated
                          + getattr(result, 'additional_triplets_updated', 0)
                          + _uncertain_applied))
-        # [稽核 2026-07-17] 已回讀驗證通過的劑量寫入(記原值→新值,非 PII)
+        # 已回讀驗證通過的劑量寫入(記原值→新值,非 PII)
         _record_his_action(
             _LEDGER_HIS_FIELD, f"{label} UVB 劑量", main_hwnd=main_hwnd,
             target="field:處置memo",
@@ -2267,7 +2222,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
                 _EvMeasure(dose=result.new_dose, count=result.new_count)),
             outcome=_LEDGER_OK)
 
-    # [2026-07-25 外審 F3 ★病人安全★] Step D 有 excimer 段因為「不是加量醫囑」(遞減/方向
+    # [2026-07-25 外審 F3 病人安全] Step D 有 excimer 段因為「不是加量醫囑」(遞減/方向
     # 不明)被刻意跳過。UVB 主行已正確寫回,但那一段【沒動】—— 醫師看到 UVB 更新成功,很容易
     # 以為整條處置都處理好了。必須明講,且要在回讀驗證通過之後(不精準宣稱未經確認的事)。
     if getattr(result, 'decrease_note', None):
@@ -2356,11 +2311,11 @@ def _f1_update_uvb_dose_if_present(label: str = "F1") -> bool:
     """
     res = _update_uvb_dose_core(label, strict=False,
                                 codes_already_placed="51019 醫令與療程 1")
-    # [UD-14 2026-07-12] F1 是「先 51019 後 UVB」:key 51019 前的 _f1_phototherapy_route
+    # F1 是「先 51019 後 UVB」:key 51019 前的 _f1_phototherapy_route
     # 偵測【例外/找不到視窗時 fallback normal】,此處 core 二次分流卻判為純自費 Excimer
     # → 健保醫令+自費處置並存的矛盾狀態,原本無任何警示。兩個修正方向(刪醫令 vs 還原
     # excimer 行)都涉計費,不自動回退 → 跳人工核對警告。
-    # [codex P2] 更新中止(如 TOO_CLOSE 回 falsy 哨符 _F23_PURE_EXCIMER_ABORTED)時分流
+    # 更新中止(如 TOO_CLOSE 回 falsy 哨符 _F23_PURE_EXCIMER_ABORTED)時分流
     # 一樣是純 excimer、矛盾一樣存在 → 兩種結局都要警告,僅文案區分行有沒有被更新。
     # (route 正常判到 pure_excimer 的 F1 走 _f1_pure_excimer,不會進到這裡。)
     if res in (_F23_PURE_EXCIMER, _F23_PURE_EXCIMER_UNVERIFIED,
@@ -2387,7 +2342,7 @@ def _f1_update_uvb_dose_if_present(label: str = "F1") -> bool:
     return res is True
 
 
-# [2026-06-19] F1 純自費 Excimer 要 key 的醫令代碼(自費 Excimer 專用,非健保 51019)。
+# F1 純自費 Excimer 要 key 的醫令代碼(自費 Excimer 專用,非健保 51019)。
 # 使用者確認 = 1850159 → F1 純 Excimer 走『key 1850159 + 療程1』(仍不動身份、不 key 51019)。
 # (留空時則只設療程 1、不 key 醫令 —— 保留為日後關閉用的安全退路。)
 F1_PURE_EXCIMER_CODE = "1850159"
@@ -2427,12 +2382,12 @@ def _f1_pure_excimer(label: str = "F1") -> bool:
 def script_F1_adaptive():
     """F1: 照光 (1) — 51019 + 療程 1，之後若有 UVB 行則更新 (寬鬆 mode)。
 
-    [v20.9 2026-05-26] 加 UVB 更新 (best-effort)。
+    加 UVB 更新 (best-effort)。
     流程跟 F2/F3 相反: F1 是先 51019 後 UVB。
       - 沒 UVB → 跳過、不警告 (新病人正常情況)
       - 有 UVB → 套同樣劑量規則更新
       - PARSE_FAIL/SANITY_FAIL/TOO_CLOSE/寫回失敗 仍警告 (跟 F2/F3 同)
-    [2026-06-18] 純自費 Excimer 只在 F1 改:不動身份、不 key 51019、只設療程1
+    純自費 Excimer 只在 F1 改:不動身份、不 key 51019、只設療程1
     (見 _f1_pure_excimer);未來會改 key 另一個醫令(待確認)。F2/F3 維持身份01。
     """
     logging.info("--- Executing F1 (照光 1) ---")
@@ -2493,7 +2448,7 @@ def _script_followup_light(label: str) -> bool:
     if res in (_F23_PURE_EXCIMER, _F23_PURE_EXCIMER_UNVERIFIED,
                _F23_PURE_EXCIMER_NOT_UPDATED):
         # 純自費 Excimer:不 key 51019/療程/卡號,把身份改成 01
-        # [audit 2026-07-12] 寫身份(計費欄)前的最終 F12 閘門:pure-excimer 內部 check_stop 通過
+        # 寫身份(計費欄)前的最終 F12 閘門:pure-excimer 內部 check_stop 通過
         # 後,劑量寫回(可阻塞 SendMessage)期間醫師若按 F12,此處 check_stop 會 raise → 不改身份。
         # 與 UD-04「寫回處置欄前尊重取消」同一語意,補齊下游身份欄。
         check_stop()
@@ -2505,7 +2460,7 @@ def _script_followup_light(label: str) -> bool:
                      label, identity_ok, res == _F23_PURE_EXCIMER)
         return bool(identity_ok and res == _F23_PURE_EXCIMER)
     # UVB 前置檢查過了(已 commit 要下 51019)才帶卡號 — 否則 precheck 中止卻已寫計費欄
-    # [UD-03 2026-07-10] UVB 已寫回後,51019 階段若以【例外/F12】(而非正常回 False)收場,原本 W7
+    # UVB 已寫回後,51019 階段若以【例外/F12】(而非正常回 False)收場,原本 W7
     # 『UVB 已改 X→Y、請補 51019 或改回』精準警告不會出現(只被 wrapper 改成一行狀態列)→ 病歷已改
     # +醫令沒進的半套狀態無人把關。包 try:攔到任何例外(含 SubsystemInterrupted)→ 若本次確實改過
     # UVB(_last_uvb_write 有本 label 紀錄)→ 先跳 W7 半套警告,再 re-raise 讓 wrapper 照常處理。
@@ -2531,11 +2486,11 @@ def _script_followup_light(label: str) -> bool:
     return True
 
 
-# =============================================================================
+# ===
 # F8 — 快速輸入文字 (可在設定頁修改，預設見 settings_defaults)
-# =============================================================================
+# ===
 
-# [2026-07-27] 值本身搬到 cmuh_common.settings_defaults(設定預設值的單一事實來源);
+# 值本身搬到 cmuh_common.settings_defaults(設定預設值的單一事實來源);
 # 此處保留同名別名,既有呼叫端與測試不受影響。
 
 # [v10] F8 quick text mtime-guarded 快取：避免每次按 F8 都重讀+parse JSON，
@@ -2570,7 +2525,7 @@ def script_F8_quick_text():
         logging.info("F8: quick_text 為空，跳過")
         not_done.at("F8:空白")
         return False
-    # [2026-07-26 審查] 【不可】把 quick text 原文寫進 log:預設值就是身分證字號格式,
+    # 【不可】把 quick text 原文寫進 log:預設值就是身分證字號格式,
     # 使用者也可能設成病歷號等 PII,而 automation_ui.log 是 RotatingFileHandler
     # 持久保存並輪替備份的。只記長度。
     logging.info("--- Executing F8 (快速輸入 %d 字) ---", len(text))
@@ -2579,7 +2534,7 @@ def script_F8_quick_text():
         logging.warning("F8: keyboard 模組未就緒，跳過")
         not_done.at("F8:鍵盤")
         return False
-    # [2026-07-26 審查] F8 是【對 HIS 欄位注入文字】的外部動作,卻是唯一沒進稽核帳本的
+    # F8 是【對 HIS 欄位注入文字】的外部動作,卻是唯一沒進稽核帳本的
     # 熱鍵。帳本的用途正是「事後查得出程式對 HIS 做過什麼」——改版/欄位漂移把文字打到
     # 錯的地方時,沒有紀錄就查不出來。目標欄位是「當下焦點」,連 target 都無法事先確定,
     # 更需要留痕。記的是欄位識別與長度,不記內容(內容可能是病歷號等 PII)。
@@ -2610,19 +2565,13 @@ def script_F8_quick_text():
     return True
 
 
-# =============================================================================
 # F11 — 快速完成 (adaptive)
-# =============================================================================
-# 流程：
-#   1. 主程式 TFopdmain 點「全部完成」TButton
-#   2. 進入「popup 任意順序輪詢」迴圈 — 以下 popup 可能任意出現、可能跳過：
-#      a. 疼痛指數 TFOpdMsg1 → 勾 0 radio (最左) → 點「處理」
-#      b. 過敏記錄維護-醫師端 TFrmAllergyM01 → 點「回」
-#      c. 藥物過敏記錄 TFAllergyB → 點「完  成」(空白寬鬆比對)
-#      d. 健保藥費 TfAskDlg2 → 點「確認」
-#      e. 診間預約掛號 TFOPDPreg → 點「處理」
-#   迴圈條件：總時間上限 45s；連續 5s 沒看到任何 popup 視為完成
-# 全程 PostMessage 不動滑鼠；ForegroundProtector 支援使用者切走後背景完成。
+# 1. 主程式 TFopdmain 點「全部完成」TButton
+# 2. 輪詢 popup，順序任意、可能跳過：
+#    疼痛指數 TFOpdMsg1 → 勾最左 radio → 「處理」；過敏記錄維護 TFrmAllergyM01 → 「回」；
+#    藥物過敏記錄 TFAllergyB → 「完  成」（空白寬鬆比對）；健保藥費 TfAskDlg2 → 「確認」；
+#    診間預約掛號 TFOPDPreg → 「處理」
+# 總時間上限 45s；連續 5s 沒看到任何 popup 視為完成。全程 PostMessage 不動滑鼠。
 
 def _wait_window_closed(hwnd: int, timeout: float = 5.0) -> bool:
     """等視窗關閉，最多 timeout 秒。回傳 True 表示已關。"""
@@ -2641,7 +2590,7 @@ def _f11_handle_pain(hwnd: int, label: str = "") -> bool:
     time.sleep(0.15)
     check_stop()
 
-    # [外審 R5] 預設 False:只有 BM_GETCHECK 回讀確認「0 分已選取」才算成功。
+    # 預設 False:只有 BM_GETCHECK 回讀確認「0 分已選取」才算成功。
     # 預設 True 的話,連一個 TGroupButton 都找不到(popup 版面改版)時完全沒有驗證,
     # 卻照樣回報成功 → watcher 標記 handled、不再重試,疼痛指數一直沒設。
     radio_ok = False
@@ -2659,7 +2608,7 @@ def _f11_handle_pain(hwnd: int, label: str = "") -> bool:
             _radio_hwnd = same_row[0][0]
             _post_click_to_control(_radio_hwnd)
             time.sleep(0.08)
-            # [2026-07-26 審查] 開迴路動作要回讀。原本直接 log「已勾 0 radio」——
+            # 開迴路動作要回讀。原本直接 log「已勾 0 radio」——
             # 那是【推斷】:PostMessage 送出去 ≠ radio 真的被選取(Delphi 的
             # TGroupButton 在 disabled/尚未 paint 完時吃掉訊息是常見的)。
             # 用 BM_GETCHECK 回讀;沒選到就照實說,別讓 log 顯示成功。
@@ -2682,7 +2631,7 @@ def _f11_handle_pain(hwnd: int, label: str = "") -> bool:
     check_stop()
 
     if not radio_ok:
-        # [2026-07-26 外審 R6] 沒確認勾到 0 分就【不要點「處理」】。
+        # 沒確認勾到 0 分就【不要點「處理」】。
         # 上一版仍然點下去,結果 popup 關閉 → watcher 的
         # `if ok or not popup_still_open` 照樣標記 handled → 永遠不會重試,
         # 疼痛指數就這樣沒被設定。不點的話 popup 留著:watcher 會重試(最多 3 次),
@@ -2825,7 +2774,7 @@ def _f11_handle_allergy_m01(hwnd: int, label: str = "") -> bool:
             logging.warning("[%s]   找不到 處理 button，fallback 點「回」", label)
 
     # state A 或 state B fallback → 點「回」(安全 dismiss，不改病歷)
-    # [2026-05-22 v31] 加 retry — 實測 user 報告 popup 開啟後第一次 PostMessage
+    # 加 retry — 實測 user 報告 popup 開啟後第一次 PostMessage
     # WM_LBUTTONDOWN 偶爾沒生效 (可能 Delphi OnShow 還在跑、button 還沒 enable)，
     # 第二次按 F11 才work。Handler 內 retry 一次 → 不必 user 手動 F11 第二次。
     logging.info("[%s]   state=A → 點「回」dismiss", label)
@@ -2894,7 +2843,7 @@ def _f11_handle_oral_screening(hwnd: int, label: str = "") -> bool:
     """口腔黏膜篩檢提示 popup (class=TfAskDlg, title 含 '口腔黏膜篩檢')：
     點「暫不需要」(皮膚科病人不需要做口腔篩檢)。
 
-    [2026-05-25] snapshot_20260525_090405 證實 popup 結構：
+    snapshot_20260525_090405 證實 popup 結構：
       - class=TfAskDlg, title=口腔黏膜篩檢提示
       - 2 個 TButton: 「執行」/「暫不需要」
     跟 _f11_handle_breast_screening 共用 class，靠 watcher 的 title_kw 過濾分流。
@@ -2915,7 +2864,7 @@ def _f11_handle_history_ditto_confirm(hwnd: int, label: str = "") -> bool:
     """門診病史徵候確認事項 popup (class=TfAskDlg, title 含 '門診病史徵候確認')：
     點「本次看診不修改」(Ditto 病歷異動超過 10% 提醒，皮膚科 F11 跳過修改)。
 
-    [2026-05-26] snapshot_20260526_101708 證實 popup 結構：
+    snapshot_20260526_101708 證實 popup 結構：
       - class=TfAskDlg, title=門診病史徵候確認事項
       - 2 個 TButton: 「回主畫面」/「本次看診不修改」
       - 內容: 「病委會決議 Ditto 資料後病歷，需異動超過 10%，目前尚需異動 N 個字」
@@ -2937,7 +2886,7 @@ def _f11_handle_primary_care_refer(hwnd: int, label: str = "") -> bool:
     """健保初級照護轉診訊息 (class=TfChkSpecList)：
     勾「99.本院療程尚未結束，本次不轉院」TGroupButton → 點「確認」TButton。
 
-    [2026-05-22 v32] 加 readiness poll + retry — 實測 popup 開後 radio 不一定
+    加 readiness poll + retry — 實測 popup 開後 radio 不一定
     立刻 Enabled，硬 sleep 0.12s 偶爾不夠 → 找不到 target_radio → handler 失敗
     → user 看到 popup 沒被處理。修法：poll 等 radio Enabled (up to 1.5s)
     + click 失敗 retry 一次。
@@ -2992,7 +2941,7 @@ def _f11_handle_primary_care_refer(hwnd: int, label: str = "") -> bool:
     return False
 
 
-# [2026-06-29] 轉診視窗『本次門診預掛紀錄』TXStringGrid 是 owner-drawn,UIA/MSAA/Win32 都讀不到
+# 轉診視窗『本次門診預掛紀錄』TXStringGrid 是 owner-drawn,UIA/MSAA/Win32 都讀不到
 # 內容(user 探測 _referral_uia_probe 確認:無 Grid pattern、0 個有文字、accChildCount=0)。改用
 # 畫面取樣:表頭以下的資料列區若出現『深色文字』(資料列的黑字)→ 有預約列。門檻給寬(空表幾乎 0 個
 # 內容像素,有列則數十~數百);log 印出實測 content 值方便在實機微調這兩個常數。
@@ -3018,7 +2967,7 @@ def _referral_grid_has_appointments(dialog_hwnd: int, label: str = "") -> bool:
         w, h = r.right - r.left, r.bottom - data_top
         if w < 20 or h < 8:
             return False
-        # [H5 2026-07-09] F11 全程掛 ForegroundProtector,使用者切到 Chrome 時本轉診視窗在背景
+        # F11 全程掛 ForegroundProtector,使用者切到 Chrome 時本轉診視窗在背景
         # 被處理;pyautogui 抓的是【螢幕最上層】像素 → 若被 Chrome 等視窗遮住,會抓到網頁的深色
         # 文字 → 誤判「有預約」→ 誤勾本科門診、漏印轉回單(高風險方向)。取樣前用 WindowFromPoint
         # 驗證表格中心垂直線三點都仍屬於本視窗;有任一被遮 → 保守當沒預約(轉回原診所),不亂取樣。
@@ -3040,7 +2989,7 @@ def _referral_grid_has_appointments(dialog_hwnd: int, label: str = "") -> bool:
             for x in range(0, iw, 5):
                 p = px[x, y]
                 rr, gg, bb = p[0], p[1], p[2]
-                # [Codex] 只數【深色文字】像素;【不】把藍色選取列當內容 —— 否則空表若仍畫出空白選取
+                # 只數【深色文字】像素;【不】把藍色選取列當內容 —— 否則空表若仍畫出空白選取
                 # 帶,會誤判成有預約 → 誤選本科門診、漏印轉回單(高風險方向)。空表幾乎 0 個深色像素。
                 # 代價:被選取那一列若是白字藍底會數不到,但其餘列的深色文字仍足以判定有預約。
                 if rr < 110 and gg < 110 and bb < 110:
@@ -3070,7 +3019,7 @@ def _f11_first_visible_enabled(parent_hwnd: int, target_class: str,
 
 
 def _f11_handle_transfer_msg(hwnd: int, label: str = "") -> bool:
-    """病人轉診提示畫面 popup (class=TFTunMsg)。[2026-06-29] 依『本次門診預掛紀錄』有無預約決定動向:
+    """病人轉診提示畫面 popup (class=TFTunMsg)。依『本次門診預掛紀錄』有無預約決定動向:
       有預約(病人要回本科)→ 勾「本科門診進一步追蹤治療」→ 點「處理/離開」→ 視窗直接關(無 state B);
       沒預約 → 維持原本:勾「轉回原診所繼續治療」→ 點「處理/離開」→ state B 點「印轉回單後離開」。
     預掛表格是 owner-drawn(UIA/MSAA 讀不到),用畫面取樣判斷(_referral_grid_has_appointments);
@@ -3080,7 +3029,7 @@ def _f11_handle_transfer_msg(hwnd: int, label: str = "") -> bool:
     time.sleep(0.12)
     check_stop()
 
-    # [2026-06-30][Codex] 復原:watcher 重進來時,視窗可能已停在『部分負擔提示』分頁(TabSheet6)。
+    # 復原:watcher 重進來時,視窗可能已停在『部分負擔提示』分頁(TabSheet6)。
     # 特徵 = 有【可見】的「離開」鈕,且【沒有】可見的「處理/離開」鈕與動向 radio(動向頁的控件都被
     # 切到背景隱藏了)。此時直接按「離開」收尾,讓重試能從這頁恢復,不會掉進『沒預約→轉回原診所』而卡死。
     # 用強門檻(同時要求離開可見+處理離開/radio 都不可見)避免在動向頁誤觸,不新增誤點面。
@@ -3094,7 +3043,7 @@ def _f11_handle_transfer_msg(hwnd: int, label: str = "") -> bool:
                          label, leave_only, clicked)
             return _wait_window_closed(hwnd, timeout=5)
 
-    # [2026-06-29] 有預約 → 本科門診進一步追蹤治療(選 + 處理/離開,視窗直接關,無 state B)。
+    # 有預約 → 本科門診進一步追蹤治療(選 + 處理/離開,視窗直接關,無 state B)。
     if _referral_grid_has_appointments(hwnd, label):
         appt_radios = _find_descendants_by_exact_text(
             hwnd, "TGroupButton", "本科門診進一步追蹤治療")
@@ -3113,15 +3062,10 @@ def _f11_handle_transfer_msg(hwnd: int, label: str = "") -> bool:
             time.sleep(0.12)
             check_stop()
             if _click_button_normalized_text(hwnd, "處理/離開"):
-                # [Codex] 成功條件 = 視窗真的關閉;沒關回 False 讓 watcher 重試,別誤標 handled。
-                # [2026-06-30] 處理/離開 後有兩種結果,同一迴圈擇先處理:
-                #   ① 視窗直接關(非轉診-in 病人)→ 完成;
-                #   ② 轉診-in 病人會切到『部分負擔提示』分頁(TFTunMsg 內 TPageControl 的
-                #      TabSheet6,只剩一顆「離開」鈕)→ 需再按「離開」才會關(= user 回報的
-                #      「點了本科門診後還是跳出要按離開的畫面」)。只在「離開」鈕真的【可見】
-                #      (分頁已切過去)時才點,避免誤點到隱藏分頁上的鈕。
-                # 實測:會關就會在 ~1s 內關、部分負擔頁也會在 ~1s 內跳出 → 窗口給 2s(含餘裕)就夠,
-                # 不用等 6s。真有更慢的情況,handler 最上面的『部分負擔頁復原』會在 watcher 重進來時兜底。
+                # 成功條件 = 視窗真的關閉；沒關回 False 讓 watcher 重試。處理/離開 後有兩種結果：
+                # ① 視窗直接關；② 轉診病人切到『部分負擔提示』分頁（TabSheet6，只剩一顆「離開」），要再按一次才會關。
+                # 只在「離開」鈕真的可見時才點，避免點到隱藏分頁上的鈕。
+                # 兩者實測都在 ~1s 內發生，窗口給 2s；更慢的由 handler 最上面的『部分負擔頁復原』兜底。
                 end_t = time.time() + 2
                 while time.time() < end_t:
                     check_stop()
@@ -3144,7 +3088,7 @@ def _f11_handle_transfer_msg(hwnd: int, label: str = "") -> bool:
                 return False
             logging.warning("[%s]   本科門診路徑:找不到「處理/離開」", label)
             return False
-        # [Codex] 已判定有預約但定位不到「本科門診」radio = 矛盾狀態;【不】退回去點轉回原診所
+        # 已判定有預約但定位不到「本科門診」radio = 矛盾狀態;【不】退回去點轉回原診所
         # (會選錯動向、誤印轉回單)。回 False 讓 watcher 重試;真的一直找不到就交醫師手動。
         logging.warning("[%s]   有預約但找不到「本科門診」radio → 停手交人工(不誤走轉回原診所)", label)
         return False
@@ -3254,7 +3198,7 @@ _F11_POPUP_HANDLERS = [
 
 
 def _popup_identity(hwnd: int) -> tuple:
-    """[M3/codex 2026-07-09] 輕量視窗『身分』:(標題文字, 直系子視窗數)。同 class 但【不同實例】
+    """輕量視窗『身分』:(標題文字, 直系子視窗數)。同 class 但【不同實例】
     (內容不同,如 chained Delphi dialog 換了一個)時身分會不同 —— 用來偵測某 hwnd 被同 class 的
     新 popup 重用(此時身分變了 → 應重新處理,不可沿用舊 handled 記錄而跳過)。handler 只是按鈕
     click,同一實例的標題/子視窗數穩定 → 身分不變 → 正確視為已處理、不重複動作。"""
@@ -3278,14 +3222,14 @@ def _f11_popup_watcher(label: str = "F11",
       2. 病患選擇畫面 TFOpdselpt 變成 foreground (整個 checkout 流程完成)
       3. total_timeout 60s 安全上限到期
 
-    [2026-05-22 v35] 移除 idle timeout — user 報告若任一 popup 卡住、user 手動
+    移除 idle timeout — user 報告若任一 popup 卡住、user 手動
       點掉之後 watcher 已 idle out 退出，後續 popup 不會繼續按。改成持續輪詢
       直到回到病患清單 / F12 / 60s 安全上限。
 
     回傳：處理過的 popup 數量
     """
     start = time.time()
-    # [M3 2026-07-09 + codex] key=(hwnd, class),value=該實例的 _popup_identity(標題+子視窗數)。
+    # key=(hwnd, class),value=該實例的 _popup_identity(標題+子視窗數)。
     # 裸 hwnd 會被系統回收重用 —— 舊 popup 關閉後同 class 新 popup 撿到同一 hwnd 會被誤判
     # already-handled 而永久跳過。三重保險:(1)key 加 class;(2)迴圈內以 IsWindow prune 掉已消失項;
     # (3)value 存視窗身分,同 hwnd+class 但身分不同(內容變了=新實例)即重新處理。
@@ -3302,7 +3246,7 @@ def _f11_popup_watcher(label: str = "F11",
     # 實際 popup 偵測(下方 FindWindowExW 迴圈)不受影響，零正確性風險。
     UNKNOWN_SCAN_INTERVAL = 2.0
     last_unknown_scan = 0.0
-    # [2026-05-22 v41] 未知 popup 偵測 — 列出所有 visible top-level windows
+    # 未知 popup 偵測 — 列出所有 visible top-level windows
     # 跟已知 9 個 class 比對，找出我們不認識的視窗 (這是 user 報「F11 卡死」
     # 但 watcher 0 個 popup 的根因 — 真的有 popup，只是我們不知道它的 class)。
     known_classes = {c for c, _, _ in _F11_POPUP_HANDLERS}
@@ -3312,7 +3256,7 @@ def _f11_popup_watcher(label: str = "F11",
         "Shell_TrayWnd", "Progman", "WorkerW",  # Windows shell
         "MSCTFIME UI", "IME", "Default IME",  # IME
         "tooltips_class32", "TToolBar95",  # tooltips/toolbar
-        # [2026-05-25 v14] 補白名單 — user log 顯示每次 F11 都把這些印成
+        # 補白名單 — user log 顯示每次 F11 都把這些印成
         # WARNING unknown popup 把真正問題淹沒。實測都不會擋 F11：
         "TFormMain",                  # 主程式另一個 Form (不是 TFopdmain)
         "Tformupdate", "Tformm1100s", # 主程式更新/診間切換 form
@@ -3322,7 +3266,7 @@ def _f11_popup_watcher(label: str = "F11",
         "Windows.UI.Core.CoreWindow", # Windows UWP core
         "TfGaugeAPI_SimpleProgress",  # 醫院 app 進度條 (F11 流程中會閃出)
         "TfIspTakMark",               # 醫院 app 簽核相關 (F11 流程內視窗)
-        # [2026-12-23] 使用者紀錄裡每次都出現、也都不擋 F11 的
+        # 使用者紀錄裡每次都出現、也都不擋 F11 的
         "CabinetWClass", "XamlExplorerHostIslandWindow", "mscandui40.candidate",  # 檔案總管、工作檢視、輸入法選字
         "Ghost",                      # HIS 存檔時沒有回應，Windows 畫的替身
         "TFMShowMessage", "TloginFM", "TfmEmrNewMain", "THintMessageBar",  # HIS 一直開在後面的視窗與提示列
@@ -3386,11 +3330,11 @@ def _f11_popup_watcher(label: str = "F11",
             # _F11_POPUP_HANDLERS 各 popup 為【不同 class】,此殘留情境幾乎不會發生。
             ident = _popup_identity(hwnd) if hwnd else None
             if hwnd and handled.get(key) != ident:
-                # [codex P2] retry 次數綁定 identity —— hwnd 被新實例重用(身分變)時歸零,讓新
+                # retry 次數綁定 identity —— hwnd 被新實例重用(身分變)時歸零,讓新
                 # popup 拿到完整重試次數,不會沿用舊實例殘留的計數而提早放棄。
                 _rc = retry_counter.get(key)
                 attempts = _rc[1] if (_rc and _rc[0] == ident) else 0
-                # [2026-05-22 v40] 每 popup 處理前後打 timestamp，定位卡死
+                # 每 popup 處理前後打 timestamp，定位卡死
                 t_handler_start = time.time()
                 logging.info("[%s][timeline] 偵測到 popup %s hwnd=%s "
                               "(+%.1fs since F11 start)，呼叫 handler",
@@ -3417,7 +3361,7 @@ def _f11_popup_watcher(label: str = "F11",
                         logging.info("[%s] %s popup 已關 (可能 user 手動)，"
                                        "標記 handled", label, cls_name)
                     elif ok and popup_still_open:
-                        # [M3/codex 2026-07-09] 成功處理但 popup 尚未關 → 短暫等它關閉,讓該 hwnd
+                        # 成功處理但 popup 尚未關 → 短暫等它關閉,讓該 hwnd
                         # 先釋放,縮小「同 class 的下一個 popup 立刻撿到同一 hwnd、下輪被誤判
                         # already-handled 而跳過」的視窗(chained Delphi dialog 常見)。最多 ~1.2s,
                         # 期間可 F12 中止;popup 通常按完很快就關,多半提早 break。
@@ -3427,13 +3371,13 @@ def _f11_popup_watcher(label: str = "F11",
                                 break
                             _sleep_interruptible(0.05)
                 else:
-                    retry_counter[key] = (ident, attempts + 1)   # [codex P2] 綁 identity
+                    retry_counter[key] = (ident, attempts + 1)   # 綁 identity
                     logging.warning(
                         "[%s] %s handler 回 False 且 popup 仍存在 → "
                         "第 %d 次後 retry", label, cls_name, attempts + 1)
                 last_progress_log = time.time()
                 found_one = True
-                # [2026-05-22 v40] v39 的 0.8s 沒解決卡死 (卡死是醫院 app 自己
+                # v39 的 0.8s 沒解決卡死 (卡死是醫院 app 自己
                 # 處理 server roundtrip)，反而拖慢偵測。回到 0.3s — 給 app
                 # 處理我們 click 跟可能下個 popup 開啟的時間，但不過度。
                 _sleep_interruptible(0.3)
@@ -3460,14 +3404,11 @@ _menu_tree_dumped_once = False
 
 
 def _dump_menu_tree(main_hwnd: int) -> None:
-    """[diagnostic] 把主視窗 menu bar 各子選單項目(text + command id + ownerdraw)印到
-    log。HIS 選單是 Delphi owner-drawn 時 GetMenuStringW 抓不到文字，需靠 id+位置對照。
+    """[diagnostic] 把主視窗 menu bar 各子選單項目（text + command id + ownerdraw）印到 log。
 
-    [perf r5] HIS「完成不印」選單是 owner-draw，_find_menu_command_id_by_text 每次都比不到
-    文字 → 每次 F11 route A(照光病人)都 dump 整棵選單樹(~200 行)，是 automation_ui.log
-    暴漲(4.4MB/session)的最大單一來源。fallback id(MENU_ID_FINISH_NO_PRINT,見 his_contract;1151020 起=278)
-    已知且穩定，故每個 session 只 dump 一次供對照即可，之後跳過。若 HIS 改版選單結構變動,下次啟動
-    的首次 F11 仍會重新 dump 一次。"""
+    HIS 選單是 owner-drawn 時 GetMenuStringW 抓不到文字，需靠 id+位置對照。一次約 200 行，
+    所以每個 session 只 dump 一次；HIS 改版後，下次啟動的首次 F11 會重新 dump。
+    """
     global _menu_tree_dumped_once
     if _menu_tree_dumped_once:
         return
@@ -3503,7 +3444,7 @@ def _dump_menu_tree(main_hwnd: int) -> None:
 def _find_menu_command_id_by_text(main_hwnd: int, target_text: str) -> int:
     """走主視窗 menu bar → 各子選單，找文字含 target_text 的項目，回其 WM_COMMAND id。
 
-    [2026-06-04] 用 Win32 menu API 依「文字」動態解析(不寫死 id)，比 hardcode 穩。
+    用 Win32 menu API 依「文字」動態解析(不寫死 id)，比 hardcode 穩。
     找不到回 0，並 dump 整個選單樹到 log(owner-draw menu 抓不到文字時靠這對照 id)。
     """
     user32 = ctypes.windll.user32
@@ -3540,7 +3481,7 @@ def _find_menu_command_id_by_text(main_hwnd: int, target_text: str) -> int:
 
 
 def _f11_normalize_course_value(raw_value: str) -> str:
-    """[2026-08-01] 內容搬到 `cmuh_common.course_value.normalize_course_value`。
+    """內容搬到 `cmuh_common.course_value.normalize_course_value`。
 
     只做正規化、不做把關 —— 卡號檢查那條路仍需要拿到正規化後的字串來比對 2/3。
     """
@@ -3548,16 +3489,11 @@ def _f11_normalize_course_value(raw_value: str) -> str:
 
 
 def _f11_read_course_value(main_hwnd: int, label: str = "F11"):
-    """讀療程欄 → `CourseReadResult`（★不含原值★）。
+    """讀療程欄 → `CourseReadResult`（不含原值）。
 
-    ★[2026-08-01 外部 review P1-03] 原本回字串，而且會把原值寫進 log★
-    三種完全不同的情況都回 `""`（找不到欄位／讀取例外／真的空白），呼叫端分不出
-    「HIS 說沒有」與「我們沒讀到」；而 `logging.info("讀到療程=%r", ...)` 會把
-    讀到的東西原封不動寫進 automation_ui.log —— 定位一漂到姓名欄，病人姓名就進了
-    一個 5MB×3 輪替、沒有保存期限、常整包交給開發者除錯的檔案。
-
-    ★臨床行為不變★（使用者定案 2026-08-01）：讀到無法辨識的內容仍照舊按
-    「全部完成」，不擋不跳窗；只是改成記 violation ＋ 寄通知，而 log 只留長度。
+    找不到欄位／讀取例外／真的空白要分得開；原值絕不寫進 log，定位漂到姓名欄時病人姓名會進 log 檔。
+    讀到無法辨識的內容仍照舊按「全部完成」，不擋不跳窗（使用者定案 2026-08-01），
+    只記 violation ＋ 寄通知，log 只留長度。
     """
     try:
         course_hwnd = _find_療程_edit_hwnd(main_hwnd)
@@ -3568,7 +3504,7 @@ def _f11_read_course_value(main_hwnd: int, label: str = "F11"):
     except Exception:
         logging.debug("[%s] 讀療程欄失敗", label, exc_info=True)
         result = _CourseReadResult(_COURSE_READ_FAILED)
-    # ★只印 describe()★ 它保證不含原值（見 course_value 模組）
+    # 只印 describe() 它保證不含原值（見 course_value 模組）
     logging.info("[%s] %s，F11 走「%s」路徑", label, result.describe(),
                  "完成不印" if result.is_phototherapy_2_or_3 else "全部完成")
     if result.needs_attention:
@@ -3577,18 +3513,11 @@ def _f11_read_course_value(main_hwnd: int, label: str = "F11"):
 
 
 def _f11_report_unreadable_course(result, main_hwnd: int, label: str) -> None:
-    """療程欄讀不到／讀到怪東西 → 記帳本 + 寄【專屬】通知。★不改變按哪顆按鈕★
+    """療程欄讀不到／讀到怪東西 → 記帳本 + 寄專屬通知。不改變按哪顆按鈕。
 
-    這是「疑似定位漂移」最早的訊號：F11 照舊完成，但維護者當天就會知道。
-    帳本與信件都只帶長度，不帶原值（帳本本來就明訂不存病人明文識別）。
-
-    ★[2026-08-01 外審 P2] 不可以借用 mismatch 那條通知★
-    `_LEDGER_MISMATCH` 會被 `_ledger_writer_loop` 路由到 `_notify_audit_mismatch`，
-    而那封信的固定模板寫著「自動化寫入後回讀驗證不一致（該次寫入已依既有流程
-    中止/警告醫師）」。用在這裡每一句都是假的：**沒有寫入、沒有回讀、沒有警告
-    醫師，而且 F11 是刻意繼續走「全部完成」的**。收到那封信的人會照著去查一個
-    根本不存在的寫入錯誤。改用 `_LEDGER_SKIPPED`（誠實：這一筆沒有動作可驗證）
-    ＋下面自己的一封信。
+    這是「疑似定位漂移」最早的訊號。帳本與信件都只帶長度，不帶原值。
+    用 `_LEDGER_SKIPPED`，不可借用 `_LEDGER_MISMATCH`：那封信的模板說「寫入後回讀不一致、已中止並警告醫師」，
+    用在這裡每一句都是假的，收信的人會去查一個不存在的寫入錯誤。
     """
     try:
         _record_his_action(
@@ -3607,25 +3536,17 @@ _COURSE_ALERTS = _AlertDeduper("f11-course-unreadable")
 
 
 def _notify_course_unreadable(label: str, result) -> None:
-    """療程欄讀不到的專屬通知。★措辭只講這條路真的發生的事★
+    """療程欄讀不到的專屬通知：這裡沒有寫入、沒有回讀、F11 不會中止、醫師端沒有警告視窗。
 
-    與 mismatch 通知的差別（也正是它必須自己一封的理由）：
-      * 這裡【沒有】任何寫入，也沒有回讀比對 —— 問題在【讀取】階段；
-      * F11 【不會因此中止】（使用者定案：不擋不跳窗）；
-      * 醫師端【沒有】任何警告視窗。
-    信裡只帶長度，不帶原值。同一個 label 同一天只寄一次。
-
-    ★[2026-08-01 外審第 3 輪 P1] SMTP 一定要在背景緒★
-    本函式是從熱鍵緒呼叫的。`_send_alert_email_via_smtp` 有 60 秒逾時＋重試＋退避，
-    同步跑會把 F11【以及所有其他熱鍵】卡住將近三分鐘，而 F12 打不斷 socket 等待
-    與退避 sleep。與 `_notify_audit_mismatch` 一致：同步佔去重、背景緒寄信與歸還。
+    只帶長度，不帶原值；同一個 label 同一天只寄一次。
+    SMTP 一定要在背景緒：本函式從熱鍵緒呼叫，同步寄會把所有熱鍵卡住將近三分鐘，F12 也打不斷。
     """
     key = f"{label}|{date.today().isoformat()}"
     # 先同步佔 inflight —— 否則兩次呼叫之間會各堆一條 60 秒逾時的寄信緒
     if not _COURSE_ALERTS.claim(key):
         return
 
-    # ★措辭只講【已經確定】的事★（2026-08-01 外審第 3 輪 P2）
+    # 措辭只講【已經確定】的事
     #   這封信是在【讀值當下】寄的，那時完成動作還沒送出去 —— F12 可能剛被按下、
     #   「全部完成」按鈕可能找不到、click 也可能送失敗。原本寫「仍照常按了
     #   『全部完成』」是在陳述一件尚未發生、而且不一定會發生的事。
@@ -3694,7 +3615,7 @@ def _f11_send_finish_no_print(main_hwnd: int, course_value: str,
                          "(+%.0fms total)",
                          label, course_value, cmd_id,
                          (time.time() - started_at) * 1000)
-            # [稽核 2026-07-17] 完成動作無回讀(送出即結束)→ 至少留下送了哪個 id、當時
+            # 完成動作無回讀(送出即結束)→ 至少留下送了哪個 id、當時
             # HIS 版本。改版讓 id 位移誤觸別的選單時,這是唯一的事後線索。
             # [GPT-5.6 第三輪] 無回讀 → 記 submitted_unverified,不可記 ok。
             _record_his_action(_LEDGER_HIS_MENU, f"{label} 完成不印",
@@ -3717,9 +3638,9 @@ def _f11_send_finish_no_print(main_hwnd: int, course_value: str,
 
 
 def _f11_course_ledger_value(course):
-    """把 `CourseReadResult` 轉成帳本收得下的 typed 值。★不可含原值★
+    """把 `CourseReadResult` 轉成帳本收得下的 typed 值。不可含原值
 
-    ★措辭鐵律★ 讀不到時【不可以】記成 `療程=(空白)` —— 那是在宣稱「HIS 說沒有
+    措辭鐵律 讀不到時【不可以】記成 `療程=(空白)` —— 那是在宣稱「HIS 說沒有
     療程」，而事實是「我們沒讀到」。兩者對事後查問題是完全不同的線索。
     """
     if course.status == _COURSE_OK_VALUE:
@@ -3733,10 +3654,10 @@ def _f11_click_finish_all(main_hwnd: int, course, label: str,
                           started_at: float) -> bool:
     """F11 route B: non-phototherapy course -> 直接按「全部完成」。
 
-    [2026-06-05] 依使用者要求移除「偵測卡號空白→自動補 IC」與卡號把關，
+    依使用者要求移除「偵測卡號空白→自動補 IC」與卡號把關，
     一律直接按「全部完成」（卡號交由醫院系統 / 醫師自行處理）。
 
-    ★[2026-08-01] `course` 是 `CourseReadResult`，不是字串★
+    `course` 是 `CourseReadResult`，不是字串
     原本收字串並直接印進 timeline log —— 那是第二個把原值寫進 automation_ui.log
     的地方（第一個在 `_f11_read_course_value`）。改收 typed 結果之後，
     這裡只印得出 `describe()`，型別上就不可能洩漏。
@@ -3775,7 +3696,7 @@ def _f11_click_finish_all(main_hwnd: int, course, label: str,
 def _f11_快速完成_main(label: str = "F11") -> bool:
     """F11 主流程：依療程選擇完成路徑 → 輪詢任意順序 popup。
 
-    [2026-05-22 v40] 加 timing log 全程診斷 user 報告的「西醫門診系統當機卡死」。
+    加 timing log 全程診斷 user 報告的「西醫門診系統當機卡死」。
     每個關鍵點都打 timestamp，跑一次後查 log 看是哪一步觸發 freeze。
     """
     t_f11_start = time.time()
@@ -3790,19 +3711,13 @@ def _f11_快速完成_main(label: str = "F11") -> bool:
     #   Route A: 療程=2/3（照光）→ 完成不印，不按「全部完成」。
     #   Route B: 療程不是 2/3 或讀不到 → 直接按「全部完成」（不再讀卡號/補 IC）。
     # 兩條路徑送出完成動作後，都進同一套 popup watcher。
-    # ★[2026-08-01 外部 review P1-03] 分流【行為不變】，只是判準改成 typed★
+    # [2026-08-01 外部 review P1-03] 分流【行為不變】，只是判準改成 typed
     #   使用者定案：讀到無法辨識的內容仍照舊按「全部完成」（不擋不跳窗），
     #   由 `_f11_read_course_value` 負責記 violation ＋ 寄通知。
     course = _f11_read_course_value(main_hwnd, label=label)
-    # ★[2026-08-01 外審 P1] 送出完成動作【之前】要再確認一次 F12★
-    #   讀值異常時 `_f11_read_course_value` 會去記帳本，而那條路會呼叫
-    #   `_sample_patient_locator()` —— 那支【刻意】把 F12 的 SubsystemInterrupted
-    #   吞掉並正常返回（2026-08-02 的定案：F12 不可以讓整筆稽核紀錄消失）。
-    #   那個「吞掉」在當時是安全的，因為 mismatch 只發生在動作【之後】。
-    #   現在多了一條動作【之前】就會記帳本的路，同一個吞掉就變成：
-    #   醫師按了 F12 → 被採樣器吃掉 → 這裡照樣按下「全部完成」→ 之後的
-    #   interruptible sleep 才發現 F12，於是 UI 顯示「已由 F12 手動終止」，
-    #   而完成動作其實已經送出去了。所以這裡補一道明確的閘門。
+    # 送出完成動作【之前】要再確認一次 F12：讀值異常時會記帳本，那條路的 `_sample_patient_locator()`
+    # 刻意吞掉 F12 的中斷（稽核紀錄不可以消失）。沒有這道閘門的話，醫師按了 F12，
+    # 這裡照樣按下「全部完成」，UI 卻顯示「已由 F12 手動終止」。
     check_stop()
     if course.is_phototherapy_2_or_3:
         if not _f11_send_finish_no_print(main_hwnd, course.value, label, t_f11_start):
@@ -3811,7 +3726,7 @@ def _f11_快速完成_main(label: str = "F11") -> bool:
         if not _f11_click_finish_all(main_hwnd, course, label, t_f11_start):
             return False
 
-    # [2026-05-22 v40] 退回 v39 的 2s → 0.5s。實測 2s 沒解決「卡死」(因為卡死是
+    # 退回 v39 的 2s → 0.5s。實測 2s 沒解決「卡死」(因為卡死是
     # 醫院 app 自己在處理 server roundtrip，跟我們 polling 無關)，反而拖慢
     # popup 偵測。0.5s 給 app 進入 OnAllComplete 把 first popup 開出來。
     _sleep_interruptible(0.5)
@@ -3826,7 +3741,7 @@ def _f11_快速完成_main(label: str = "F11") -> bool:
 
 
 def _f11_precheck_card_for_phototherapy(label: str = "F11") -> bool:
-    """[2026-06-19] F11 前置:若頂部「療程」是 2 或 3(照光 2/3)且「卡號」欄目前空白
+    """F11 前置:若頂部「療程」是 2 或 3(照光 2/3)且「卡號」欄目前空白
     → 中止 F11 並提示「目前卡號未輸入」(照光要計費,卡號不能漏)。
 
     回 True=可繼續;False=中止。找不到主視窗/療程/卡號欄、或讀取例外 → 一律放行
@@ -3838,7 +3753,7 @@ def _f11_precheck_card_for_phototherapy(label: str = "F11") -> bool:
         liao_hwnd = _find_療程_edit_hwnd(main_hwnd)
         if not liao_hwnd:
             return True
-        # [M5 2026-07-09] 與 _f11_read_course_value 共用同一 normalize —— 否則療程欄若是全形
+        # 與 _f11_read_course_value 共用同一 normalize —— 否則療程欄若是全形
         # 「２」/「３」會不等於 "2"/"3" → 跳過卡號檢查、照光仍「完成不印」→ 卡號空白照樣完成。
         療程 = _f11_normalize_course_value(_read_tmemo_text(liao_hwnd))
         if 療程 not in ("2", "3"):
@@ -3861,21 +3776,14 @@ def _f11_precheck_card_for_phototherapy(label: str = "F11") -> bool:
 
 
 def script_F11_adaptive():
-    """F11 (解析度無關)：快速完成 — 全部完成 + 任意順序 popup 處理。
+    """F11（解析度無關）：快速完成 — 全部完成 + 任意順序 popup 處理。
 
-    [2026-05-22 v44] 重新加回 ForegroundProtector — user 確認需要這個保護：
-    切到 Chrome / 其他視窗看資料時，popup 不要搶回 focus 打斷工作。
-
-    Protector 機制：背景 thread 每 0.1s 偵測 foreground，user 切到非醫院視窗
-    時記下；popup 搶 foreground 時 SetForegroundWindow 回 user 視窗。
-    我們的 click 走 PostMessage 不需 foreground → popup 在背景一樣會被點掉。
-
-    對醫院 app 額外送的訊息：GetForegroundWindow 是 kernel-only (零訊息)，
-    SetForegroundWindow 只在 user 切走時偶發呼叫 (1-2 個 system 訊息)，
-    不會塞爆 app message pump。
+    ForegroundProtector（user 需要）：背景 thread 每 0.1s 看 foreground，使用者切到非醫院視窗時記下，
+    popup 搶前景時還給他。我們的 click 走 PostMessage，popup 在背景一樣會被點掉；
+    對醫院 app 幾乎不送額外訊息。
     """
     logging.info("--- Executing F11 (快速完成 adaptive) ---")
-    # [2026-06-19] 照光(療程 2/3)但卡號空白 → 中止 + 提示「目前卡號未輸入」
+    # 照光(療程 2/3)但卡號空白 → 中止 + 提示「目前卡號未輸入」
     if not _f11_precheck_card_for_phototherapy(label="F11"):
         logging.info("F11: 療程 2/3 但卡號空白 → 已中止(提示醫師輸入卡號)")
         return False
@@ -3884,7 +3792,7 @@ def script_F11_adaptive():
     return bool(ok)
 
 
-# [外審 2026-12-04 第 2 輪] F8 只對「當下焦點」打字、不點擊也不取樣;藏掉正在用的寵物
+# F8 只對「當下焦點」打字、不點擊也不取樣;藏掉正在用的寵物
 # 對話框會讓焦點跳到別的視窗(可能是 HIS),所以 F8 不經過寵物隱藏。
 _PET_OVERLAY_EXEMPT_HOTKEYS = frozenset({'F8'})
 
@@ -3912,27 +3820,18 @@ def _desk_pet_overlays_hidden():
         return contextlib.nullcontext()
 
 
-# =============================================================================
-# F9/F10 (同意書) — 通用 Win32 helpers
-# =============================================================================
-# 同意書開立作業 視窗 class = TOrMain（snapshot 2026-05-18 證實）。
-# 「其他 → 同意書」menu id：668(原始)→669(2026-06-29 V.1150629.01,整批+1)→670(2026-07-20 V.1150720.01,
-#   使用者 test_yiling_menu_id.py 實測確認 F9/F10 壞掉、669→670;同時 F1~F5 代碼輸入 id=219 仍正常，
-#   代表這次只有「其他」選單位移、「醫令」段沒動，故非整批位移)。
-# 流程：
-#   1. SendMessage(TFopdmain, WM_COMMAND, 670)  → 打開 TOrMain 視窗
-#   2. 等 TOrMain 出現 (FindWindow loop)
-#   3. 切到「手術及治療」TTabSheet（點 tab header）
-#   4. 點 MO04 (F9) / MU02 (F10) radio (TGroupButton text 含 code)
-#   5. 點「開立電子」TButton
-#   6+ 後續 popup 操作（Round 2 之後加）
+# F9/F10（同意書）— 通用 Win32 helpers
+# 同意書開立作業視窗 class = TOrMain。「其他 → 同意書」的 menu id 依 HIS 版本不同，沿革在
+# cmuh_common.his_contract；曾經只有「其他」選單位移而「醫令」段沒動，不可假設整批位移。
+# 1. SendMessage(TFopdmain, WM_COMMAND, id) → 等 TOrMain 出現
+# 2. 切到「手術及治療」TTabSheet → 點 MO04 (F9) / MU02 (F10) radio → 點「開立電子」
 
 # 選單 id 依 HIS 版本取用(見 _his_menu_id),沿革在 cmuh_common.his_contract。
 
 
-# =============================================================================
+# ===
 # F9/F10 Round 4 — popup 開立電子 + 警告對話框 (是)
-# =============================================================================
+# ===
 # snapshot (settings/snapshot_20260518_130851.txt) 證實確認對話框是標準
 # Windows MessageBox：
 #   class = "#32770" (Windows DialogBoxClass)
@@ -3956,14 +3855,14 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
     若另跳「未滿 18」對話框（同樣是 #32770 但 title 可能不同），也按 是/確定。
     若沒跳對話框（罕見情況），靜默繼續。
 
-    [2026-05-22 v38] 加 timing log 量化每階段延遲，方便 user 跟我們確認
+    加 timing log 量化每階段延遲，方便 user 跟我們確認
     2-3s 卡頓究竟是 (a) server 自然延遲 (無法優化) 還是 (b) 我們可控的部分。
     """
     t_round_start = time.time()
-    # [H1 2026-07-09] 取 popup(確定是 HIS 視窗)的 PID,後續只對【同一 HIS 行程】的
+    # 取 popup(確定是 HIS 視窗)的 PID,後續只對【同一 HIS 行程】的
     # #32770 對話框自動按「是」—— 避免 10s 等待窗內別的程式跳出的標準對話框(存檔/刪除/
     # 警告)被誤按「是」而造成文書/資料事故。
-    # [F3 audit 2026-07-12] PID 取不到改 fail-closed(原本退回舊 fail-open 行為):require_pid=0
+    # PID 取不到改 fail-closed(原本退回舊 fail-open 行為):require_pid=0
     # 會對【任一行程】的 #32770 自動按是,萬一是別程式的存檔/刪除框即釀事故。popup_hwnd 歷經
     # round1-3 必為有效視窗,取不到 PID 幾乎不可能;真發生時不自動確認、交醫師手動按「是」。
     popup_pid = _get_window_pid(popup_hwnd)
@@ -3978,7 +3877,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
         logging.warning(
             "[%s] 無法取得同意書 popup 的 HIS 行程 PID → 不自動確認 #32770 警告框"
             "(fail-closed,避免誤按別程式對話框),請醫師手動按「是」", label)
-        # [2026-07-26 審查] 這裡是【交給醫師手動】,不是流程完成 —— 回 True 會讓呼叫端
+        # 這裡是【交給醫師手動】,不是流程完成 —— 回 True 會讓呼叫端
         # 記「整段 F9/F10 流程完成」、UI 顯示「操作完成」,醫師看到就走了。回 False。
         return False
 
@@ -3988,7 +3887,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
                             exclude_hwnd=popup_hwnd, require_pid=popup_pid)
     t_dlg_appeared = time.time()
     if not dlg:
-        # [2026-07-26 審查] 「可能直接送出」是推測。程式確知的只有「沒看到警告框」——
+        # 「可能直接送出」是推測。程式確知的只有「沒看到警告框」——
         # 用可觀察的事實(popup 有沒有關)來判定,不用推測當成功。
         logging.info("[%s] 沒等到警告對話框,改以同意書 popup 是否關閉判定", label)
         return _f9_f10_wait_consent_popup_closed(popup_hwnd, label=label)
@@ -4007,7 +3906,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
     logging.info("[%s] 已 PostMessage WM_COMMAND IDYES (=是) 給對話框", label)
 
     # 等對話框關 (30ms poll → 對話框關閉延遲最多 30ms)
-    # [2026-07-27 外審] 迴圈的離開條件也要用可見性 —— 只看 IsWindow 的話,
+    # 迴圈的離開條件也要用可見性 —— 只看 IsWindow 的話,
     # Delphi 保留表單物件時每次都會白等滿 5 秒,而且下面還會把它記成
     # 「server 寫入時間 5000ms」(把等待誤植成伺服器耗時)。
     end_t = time.time() + 5
@@ -4019,7 +3918,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
         check_stop()
     t_dlg_closed = time.time()
     dlg_close_ms = (t_dlg_closed - t_idyes_posted) * 1000
-    # [2026-07-26 審查] 迴圈也可能是【逾時】才離開 —— 那代表「是」沒被接受,
+    # 迴圈也可能是【逾時】才離開 —— 那代表「是」沒被接受,
     # 舊版照樣印「已關」並繼續往下走到 return True。要先確認它真的關了。
     if (ctypes.windll.user32.IsWindow(dlg)
             and ctypes.windll.user32.IsWindowVisible(dlg)):
@@ -4031,7 +3930,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
                   label, dlg_close_ms)
 
     # Step D: 等等看是否還有「未滿 18」之類的後續對話框
-    # [2026-05-22 v33] 從硬 sleep 0.4s 改 event-driven poll — 三個 exit 條件：
+    # 從硬 sleep 0.4s 改 event-driven poll — 三個 exit 條件：
     #   (a) popup_hwnd 已消失 → 同意書送出完成，無第二 dialog → 立刻 return
     #   (b) 偵測到 dlg2 出現 → 跳出 poll 進入處理
     #   (c) 0.5s 超時 → 認定沒有第二 dialog
@@ -4066,7 +3965,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
             time.sleep(0.05)
         if (ctypes.windll.user32.IsWindow(dlg2)
                 and ctypes.windll.user32.IsWindowVisible(dlg2)):
-            # [外審 R3] 已知有一個確認框沒被解掉 → 不可回報成功。即使同意書 popup
+            # 已知有一個確認框沒被解掉 → 不可回報成功。即使同意書 popup
             # 剛好也關了(可能是別的原因),「還有確認框開著」本身就是未完成的事實。
             logging.warning(
                 "[%s] 第二個對話框送出 IDYES/IDOK 後仍未關閉(hwnd=%s)→ 回報未完成,"
@@ -4078,7 +3977,7 @@ def _f9_f10_round4_submit_and_confirm(popup_hwnd: int, label: str = "") -> bool:
 
 def _f9_f10_wait_consent_popup_closed(popup_hwnd: int, *, label: str = "",
                                       timeout: float = 5.0) -> bool:
-    """[2026-07-26 審查 ★假成功★] 等同意書 popup 真的關閉 —— 這是本流程唯一可觀察的
+    """[2026-07-26 審查 假成功] 等同意書 popup 真的關閉 —— 這是本流程唯一可觀察的
     「送出完成」訊號(上面 poll 的 exit 條件 (a) 就是這樣判定的)。
 
     舊版最後無條件 `return True`:警告框沒關、第二個對話框沒關、popup 還開著,
@@ -4181,21 +4080,11 @@ except Exception:
 
 
 def _get_tab_item_rect_cross_process(tab_hwnd: int, item_index: int):
-    """[2026-05-22 任務 B] Cross-process TCM_GETITEMRECT — 抓 tab N 的精準
-    client rect。回傳 (left, top, right, bottom) 或 None。
+    """跨 process TCM_GETITEMRECT — 抓 tab N 的精準 client rect。回傳 (left, top, right, bottom) 或 None。
 
-    TCM_GETITEMRECT 的 lParam 是「目標 process 位址空間」的 RECT pointer。
-    本 process 直接傳本地 pointer 會段錯誤。正規做法：
-      1. OpenProcess (VM_OPERATION|VM_READ|VM_WRITE)
-      2. VirtualAllocEx 在目標 process 配 16 bytes (RECT)
-      3. SendMessageTimeoutW 用 remote_addr 當 lParam (帶 timeout 防 hang)
-      4. ReadProcessMemory 從 remote 讀 RECT 回本地
-      5. VirtualFreeEx + CloseHandle
-
-    任一步失敗 → None，呼叫端 fallback 估算座標。
-
-    為何要這個：估算座標 (105, 12) 在不同 DPI / 字體 / Delphi 設計下會落空，
-    特別是 1920x1080。精準 rect 才能保證 click 落在正確 tab header。
+    lParam 是目標 process 位址空間的 RECT pointer，傳本地 pointer 會段錯誤，所以要
+    OpenProcess → VirtualAllocEx → SendMessageTimeoutW → ReadProcessMemory → VirtualFreeEx。
+    任一步失敗 → None，呼叫端用估算座標（在不同 DPI／字體下會落空，所以優先用這個）。
     """
     PROCESS_VM_OPERATION = 0x0008
     PROCESS_VM_READ = 0x0010
@@ -4257,22 +4146,11 @@ def _get_tab_item_rect_cross_process(tab_hwnd: int, item_index: int):
 
 
 def _send_wm_notify_tcn_selchange(tabctrl_hwnd: int) -> bool:
-    """[2026-05-22 v29] 跨 process 對 TabCtrl 的 parent 發 WM_NOTIFY TCN_SELCHANGE
-    強制 Delphi VCL TPageControl swap ActivePage。
+    """跨 process 對 TabCtrl 的 parent 發 WM_NOTIFY TCN_SELCHANGE，強制 Delphi 切換 ActivePage。
 
-    為何要這個：cross-process PostMessage WM_LBUTTONDOWN 到 TabCtrl 雖然視覺
-    切到 target tab，但有時 Delphi VCL 的 CNNotify 沒收到對應 TCN_SELCHANGE
-    (timing / message order / reflect 問題) → ActivePage 不 swap → 下方 radio
-    區還是舊 tab → 開立電子 submit 錯 radio。
-
-    機制：
-      1. TabCtrl 子控制項，發 WM_NOTIFY 必須給「parent」(form)，由 form 的
-         WndProc reflect 回 TabCtrl 自己的 CN_NOTIFY → TPageControl.CNNotify
-         處理 → SetActivePage。
-      2. NMHDR struct = {hwndFrom, idFrom, code}。64-bit: 8 + 8 + 4 padded
-         to 16 (struct alignment) = 24 bytes 安全。
-      3. NMHDR pointer 必須是 target process 的位址 → VirtualAllocEx +
-         WriteProcessMemory。
+    只送滑鼠點擊時，tab 看起來切了但 ActivePage 有時沒 swap，下方 radio 還是舊 tab → 開立電子送錯。
+    WM_NOTIFY 必須給 parent（form），由它 reflect 回 TPageControl.CNNotify → SetActivePage。
+    NMHDR = {hwndFrom, idFrom, code}，64-bit 共 24 bytes，指標必須在目標 process 的位址空間。
     """
     WM_NOTIFY = 0x004E
     TCN_FIRST = 0xFFFFFDDA  # -550 unsigned
@@ -4347,29 +4225,13 @@ _CONSENT_TABS = ["手術", "手術及治療", "檢查"]
 def _switch_tab_by_text(or_hwnd: int, tab_text: str) -> tuple[bool, int]:
     """切到指定 text 的 TTabSheet。回傳 (success, target_sheet_hwnd)。
 
-    [2026-05-22 v29 重寫] 解決 v27/v28「上方 tab strip 切了但 ActivePage 不 swap」
-    bug — F9/F10 開立電子產出錯誤同意書 (微小皮膚移植 而非 預期類型)。
+    1. 只送 mouse click，事後不可再送 TCM_SETCURSEL：它會先抵達，點擊時 idx 已經沒變
+       → 不發 TCN_SELCHANGE → ActivePage 不 swap → 開立電子產出錯誤的同意書。
+    2. 驗證用 z-order：Delphi 把 active TTabSheet 拉到最上（sheets[0]）；不看 IsWindowVisible，可能三個都 visible。
+    3. 失敗 fallback：跨 process 送 WM_NOTIFY TCN_SELCHANGE。
+    4. target_sheet 用 text 比對，不靠 index。
 
-    Root cause v28：
-      v28 在 PostMessage mouse click 之後立刻 SendMessage TCM_SETCURSEL。
-      SendMessage 同步先抵達 → tab strip idx 已是 target_idx。然後 mouse
-      click 才被 TabCtrl 處理 → HitTest 看到 idx 沒變 → 不發 TCN_SELCHANGE
-      → TPageControl.CNNotify 沒被叫 → ActivePage 不 swap。
-
-    v29 修法：
-      1. 只送 mouse click，不再事後 TCM_SETCURSEL 蓋掉 SELCHANGE。
-      2. 驗證用 z-order — Delphi VCL TPageControl 切 ActivePage 時把 active
-         TTabSheet 拉到 Z-order 最上。_enum_direct_children 用 GW_HWNDNEXT
-         走 Z-order → sheets[0] 就是 active sheet。實測 snapshot 證實。
-         不再用 IsWindowVisible (3 個 sheet 可能都 VISIBLE，不分 active)。
-      3. 失敗 fallback：跨 process VirtualAllocEx 配 NMHDR + SendMessage
-         WM_NOTIFY TCN_SELCHANGE 給 TabCtrl 的 parent，強制觸發
-         TPageControl.CNNotify → SetActivePage。
-      4. target_sheet hwnd 用 text 比對 (不靠 array index，避免 Z-order 亂)
-
-    回傳 (True, target_sheet_hwnd) 表示 sheet 找到；success 是否 ActivePage
-    真的 swap 寫在 log。即使 swap 失敗，caller 仍可用 target_sheet 做 scope
-    search — 但 開立電子 行為依視覺 ActivePage 決定 → 失敗會送錯同意書。
+    True 表示 sheet 找到；ActivePage 有沒有真的 swap 寫在 log，沒 swap 就送會送錯同意書。
     """
     TAB_DISPLAY_ORDER = _CONSENT_TABS
     pc = _find_page_control_by_tab_set(or_hwnd, TAB_DISPLAY_ORDER)
@@ -4456,7 +4318,7 @@ def _switch_tab_by_text(or_hwnd: int, tab_text: str) -> tuple[bool, int]:
     else:
         logging.warning("_switch_tab: ActivePage 切換失敗 — 視覺仍可能在錯 tab，"
                           "開立電子可能 submit 錯誤頁面 → 回傳 success=False 讓 caller 中止")
-    # [H3 2026-07-09] 第一個回傳值改回報【ActivePage 是否真的切成功】,不再永遠 True。
+    #  第一個回傳值改回報【ActivePage 是否真的切成功】,不再永遠 True。
     # 開立電子的 submit 依【視覺 ActivePage】決定,swap 失敗仍送出=歷史上的「微小皮膚移植」
     # 錯誤同意書事故(v27/v28)。改成失敗即讓 caller 中止、交人工開立,寧可不自動也不送錯。
     return success, target_sheet
@@ -4473,29 +4335,11 @@ def _click_radio_by_text(parent_hwnd: int, text_keyword: str) -> bool:
     return _click_control_center(radio)
 
 
-# =============================================================================
 # F9/F10 Round 3 — 片語選擇 popup (TfrmOrrSentence)
-# =============================================================================
-# user 觀察 (2026-05-18) row index 對應：
-#   所患疾病 popup 列表 (固定順序所有電腦一致)：
-#     [0] 皮膚疾患       ← F10 用這個
-#     [1] 指甲內生
-#     [2] 皮膚角化症
-#     [3] 皮膚腫瘤       ← F9 用這個
-#     [4] 血管瘤
-#     ...
-#   手術原因 popup 列表：
-#     [0] 治療           ← F9 用這個
-#     [1] 確診           ← F10 用這個
-#     [2] 改善
-#     [3] 外觀改善
-#
-# popup 結構：
-#   TfrmOrrSentence (popup, 850x600)
-#     ├── TPanel (top toolbar)
-#     │   ├── TButton "帶回" ← 確認選擇 + 關閉 popup
-#     │   └── TButton "離開"
-#     └── TPageControl → TTabSheet → TStringAlignGrid ← phrase 列表
+# 列表順序所有電腦一致：
+# 所患疾病：[0] 皮膚疾患（F10） [1] 指甲內生 [2] 皮膚角化症 [3] 皮膚腫瘤（F9） [4] 血管瘤 …
+# 手術原因：[0] 治療（F9） [1] 確診（F10） [2] 改善 [3] 外觀改善
+# popup：TPanel 有 TButton「帶回」（確認選擇 + 關閉）和「離開」；TPageControl → TTabSheet → TStringAlignGrid 是列表。
 
 
 def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
@@ -4505,7 +4349,7 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
 
     Default 高亮列 = row 0（user 觀察）。若 row_idx > 0 就 VK_DOWN row_idx 次。
     """
-    # [2026-07-26 審查] 同 TOrMain:先記下已存在的片語 popup 與 HIS PID,只認新開的。
+    # 同 TOrMain:先記下已存在的片語 popup 與 HIS PID,只認新開的。
     # PID 取自片語按鈕本身 —— 它是同意書 popup 的子控件,必屬 HIS 行程。
     _his_pid = _get_window_pid(片語_btn_hwnd)
     if not _his_pid:
@@ -4532,7 +4376,7 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
         logging.warning("[%s] 等不到 TfrmOrrSentence popup", label)
         return False
     logging.info("[%s] 片語 popup hwnd=%s", label, phrase_popup)
-    # [2026-05-22 v31] 從硬 sleep 0.4s 改成 event-driven poll — 等 grid 出現代表
+    # 從硬 sleep 0.4s 改成 event-driven poll — 等 grid 出現代表
     # popup 已 paint。實測通常 50-150ms 就有 grid，省 250-350ms。
     grid = 0
     paint_deadline = time.time() + 1.0
@@ -4551,17 +4395,17 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
         return False
 
     # Navigate to row_idx by sending VK_DOWN (default selected = row 0)
-    # [2026-05-22 v31] interval 0.05→0.03 (省 ~40-90ms 每次)；post-VK_DOWN
+    # interval 0.05→0.03 (省 ~40-90ms 每次)；post-VK_DOWN
     # 0.2→0.08 (省 120ms)。Delphi TStringAlignGrid 對 VK_DOWN 即時反應。
     VK_DOWN = 0x28
     if row_idx > 0:
-        # ★[2026-08-01 外部 review P1-05] 送鍵不可以「送出去就當成功」★
+        # [2026-08-01 外部 review P1-05] 送鍵不可以「送出去就當成功」
         #   原本忽略每一次 PostMessageW 的回傳，然後無條件 log
         #   「已 VK_DOWN N 次 → row N」再按「帶回」。少送一次就選到【上一列】的
         #   片語，然後照樣帶回並在 Round 4 送出同意書 —— 寫錯病歷等級的後果。
         seq = _send_key_to_window(grid, VK_DOWN, count=row_idx, interval=0.03)
         if not seq.complete:
-            # ★不可以按「帶回」★ 現在 grid 停在哪一列是未知的。
+            # 不可以按「帶回」 現在 grid 停在哪一列是未知的。
             #   popup 保留著不關，讓醫師看得到並自己選。
             logging.warning("[%s] ★方向鍵沒有全部送出，選取列位置未知 → 不按「帶回」★"
                             " %s", label, seq.describe())
@@ -4573,7 +4417,7 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
                                  keyup=seq.keyup_posted),
                 outcome=_LEDGER_FAILED, detail=_EvReason("send_failed"))
             return False
-        # ★措辭鐵律★ 我們確知的是「N 次方向鍵都送出去了」，不是「grid 在第 N 列」——
+        # 措辭鐵律 我們確知的是「N 次方向鍵都送出去了」，不是「grid 在第 N 列」——
         #   `TStringAlignGrid` 的選取列讀不回來（Delphi owner-draw，沒有標準訊息），
         #   所以這裡只能陳述送出的事實。
         logging.info("[%s] grid 已送出 %d 次 VK_DOWN（選取列無法回讀，"
@@ -4588,17 +4432,10 @@ def _select_phrase_and_return(片語_btn_hwnd: int, row_idx: int,
         return False
     logging.info("[%s] 已點 帶回", label)
 
-    # 等 popup 關閉 —— [2026-07-26 審查] 要等【這一個 hwnd】關,不可用 class 全域找:
-    #  (a) 殘留的舊 popup 會讓全域查詢一直有結果 → 每個片語都白等滿 5 秒,最後還回 True;
-    #  (b) 沒關成功卻回 True → 片語根本沒帶回,流程照樣進 Round 4 送出同意書。
-    # [2026-07-27 實機修正 ★F9/F10 全面卡住★] 判定「關閉」必須看【可見性】,不是視窗物件
-    # 是否被銷毀。Delphi 的 modal form 關閉時多半只是 Hide(表單物件留著重用)→
-    # `IsWindow(hwnd)` 永遠是真 → 這個迴圈必定跑滿 5 秒 → Round 3 一律判失敗 →
-    # F9/F10 從此都停在「片語沒選成,交醫師手動確認」。
-    # 舊版用 `_find_window_by_class_title` 之所以會過,正是因為它內部會跳過
-    # 不可見視窗(IsWindowVisible)—— 我 2026-07-26 改成只看 IsWindow 時弄丟了這個語意。
-    # 這裡保留「只看這一個 hwnd」的改進(不會被殘留的別的 popup 誤導),
-    # 但把條件改回「這個 hwnd 不再可見」= 已關閉。
+    # 等 popup 關閉，要等【這一個 hwnd】：用 class 全域找的話，殘留的舊 popup 會讓它白等，
+    # 或沒關成功卻回 True → 片語沒帶回就送出同意書。
+    # 「關閉」看可見性，不看視窗物件是否被銷毀：Delphi 的 modal form 多半只是 Hide，
+    # `IsWindow` 永遠是真，會必定逾時、F9/F10 全面卡住（2026-07-27 實機）。
     end_t = time.time() + 5
     while time.time() < end_t:
         _u32 = ctypes.windll.user32
@@ -4658,23 +4495,10 @@ def _f9_f10_round3_phrases(popup_hwnd: int, row_所患: int, row_手術: int,
     return his_consent.came_back(edits[2][0], label + "/手術原因片語")
 
 
-# =============================================================================
-# F9/F10 Round 2 — popup 視窗 (Tfm_agree) 內操作
-# =============================================================================
-# Popup class = "Tfm_agree", title 含 "列印同意"
-# 結構（snapshot 2026-05-18）：
-#   3 個 TEdit 直系子（top-to-bottom 排序）：
-#     [0] 所患疾病     popup-rel y=53  (要清空)
-#     [1] 實施手術名稱  popup-rel y=109 (read-only，不動)
-#     [2] 手術原因     popup-rel y=170 (要清空)
-#   3 個 TGroupButton 在麻醉方式 group y=694 (popup-rel 526):
-#     leftmost  = 全麻
-#     middle    = 半麻
-#     rightmost = 局麻  (F9/F10 都要勾)
-#   popup 內 開立電子 TButton text="開立電子"
-#
-# Round 2 只做「清空 + 勾局麻」，不點 片語 也不按 開立電子（保留給 user 手動
-# 操作 + 後續 Round 3/4 加自動化）。
+# F9/F10 Round 2 — popup 視窗 (Tfm_agree，title 含「列印同意」) 內操作
+# 3 個 TEdit 直系子（由上而下）：[0] 所患疾病（清空） [1] 實施手術名稱（read-only，不動） [2] 手術原因（清空）
+# 3 個 TGroupButton 麻醉方式：全麻、半麻、局麻（最右邊，F9/F10 都要勾）；TButton「開立電子」。
+# Round 2 只做「清空 + 勾局麻」，片語和開立電子在 Round 3/4。
 
 
 def _clear_edit_text(edit_hwnd: int) -> bool:
@@ -4767,13 +4591,13 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     if not main_hwnd:
         logging.warning("[%s] 找不到主程式視窗", label)
         return False
-    # [2026-07-26 審查] 送命令【之前】先記下已存在的同意書視窗與 HIS PID:
+    # 送命令【之前】先記下已存在的同意書視窗與 HIS PID:
     #  - 舊視窗沒排除 → _wait_for_window 會立刻回傳上一次殘留的 TOrMain,
     #    接下來整段 R1-R4 都打在舊視窗上(表面上完全正常);
     #  - 不限定 PID → 別程式剛好有同 class 視窗時會被攔截。
     _his_pid = _get_window_pid(main_hwnd)
     if not _his_pid:
-        # [外審] require_pid=0 等於【關掉】行程過濾 —— 另一個 HIS instance 的同意書視窗
+        # require_pid=0 等於【關掉】行程過濾 —— 另一個 HIS instance 的同意書視窗
         # 會被選中,最後對錯的行程/病人送出同意書。Round 4 對取不到 PID 早就是 fail-closed,
         # 這條同樣是身分敏感路徑,取捨要一致。
         logging.warning("[%s] 取不到主程式視窗的 HIS 行程 PID → 不自動開同意書"
@@ -4818,7 +4642,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
             return False
         logging.info("[%s] 重試成功", label)
     logging.info("[%s] TOrMain hwnd=%s 已開啟", label, or_hwnd)
-    # [稽核 2026-07-17] 同意書視窗真的開起來 = 選單 id 仍正確(隱含驗證)。記下開了哪種
+    # 同意書視窗真的開起來 = 選單 id 仍正確(隱含驗證)。記下開了哪種
     # 同意書(MO04 腫瘤手術 / MU02 切片)與當時 HIS 版本。
     _record_his_action(_LEDGER_HIS_MENU, f"{label} 同意書開啟", main_hwnd=main_hwnd,
                        target=f"menu:{menu_id}",
@@ -4865,7 +4689,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
         return False
 
     # Step 5: 點 同意書視窗的 開立電子 按鈕
-    # [F1 audit 2026-07-12] 點擊前先記下本 HIS 行程 PID + 既有 Tfm_agree popup:之後只認
+    # 點擊前先記下本 HIS 行程 PID + 既有 Tfm_agree popup:之後只認
     # 【本 HIS 行程新開】的同意書 popup,避免選到殘留(前一份沒關)或別行程/別 HIS 實例的
     # 同一 class 同標題 popup,而對錯病人清欄位+送出。
     or_pid = _get_window_pid(or_hwnd)
@@ -4882,7 +4706,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
     # Step 6 (Round 2): 等 popup (Tfm_agree) 出現
     # popup 可能要等 hospital app 從 server load 病歷資料、塞 TEdit、render UI，
     # 約 5-30 秒。timeout 60s 留充裕空間，poll 100ms 一次。
-    # [2026-05-22 v37] 若病患未滿 18 歲，Delphi 會先跳一個 TMessageForm
+    # 若病患未滿 18 歲，Delphi 會先跳一個 TMessageForm
     # title=Information 的 modal dialog (只有 &Yes button) 擋住 popup。
     # 必須先點 Yes 才會繼續開 Tfm_agree。所以這個 loop 也 poll 該 dialog
     # 並自動 click Yes。
@@ -4904,7 +4728,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
                                                      title_kw="Information")
             if info_dlg:
                 buttons = _enum_class_in_window(info_dlg, "TButton")
-                # [L1 2026-07-09] 原本盲點 buttons[0]。標準未滿18 Information 只有一顆 &Yes;
+                # 原本盲點 buttons[0]。標準未滿18 Information 只有一顆 &Yes;
                 # 但若是 Yes/No 等多鈕變體,盲點第一顆可能點到「否」。改:單顆才直接點;多顆時
                 # 只點文字為 Yes/確定/是/OK 的那顆,認不出就【不自動點】交醫師,避免誤點。
                 target_btn = 0
@@ -4940,7 +4764,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
                   label, popup, age_dlg_handled)
     # popup 視窗出現 ≠ 資料 load 完。Delphi 通常 popup 先 paint 空白 → 再從病歷
     # 帶入欄位資料。若太早 clear，後續 load 會覆蓋掉我們清空的字。
-    # [2026-05-22 v30] 改成 event-driven poll — 等 所患疾病 TEdit 有內容才視為
+    # 改成 event-driven poll — 等 所患疾病 TEdit 有內容才視為
     # server fill 完成。原本硬 sleep 2.0s 不論快慢一律等滿；poll 50ms 一次，
     # 通常 200-600ms 就回，省 1.4-1.8s。Cap 3.0s 防 server 異常時無限等。
     fill_deadline = time.time() + 3.0
@@ -4965,7 +4789,7 @@ def script_F9_F10_consent_form_adaptive(form_code: str,
 
     # Step 7 (Round 2): 清空 2 個 edit + 勾 局麻
     not_done.at("填寫")
-    # [H2 2026-07-09] round2 失敗(TEdit/局麻 radio 找不到 → 欄位沒清成/局麻沒勾)【不可】照樣
+    # round2 失敗(TEdit/局麻 radio 找不到 → 欄位沒清成/局麻沒勾)【不可】照樣
     # 進 Round 4 自動送出電子同意書 —— 否則會送出一份沒清空既往內容/沒勾局麻的錯誤文書。中止交人工。
     if not _f9_f10_round2_popup_actions(popup, label=label):
         logging.warning("[%s] Round 2 失敗(欄位沒清成/局麻沒勾)→ 不自動送出,交醫師手動確認", label)
@@ -5025,9 +4849,9 @@ def script_F10_adaptive():
 
 
 
-# =============================================================================
+# ===
 # --- 7. 門診檢查與動態門診表 ---
-# =============================================================================
+# ===
 def create_master_schedule_from_web():
     table_code = doctor_directory.table_of(doctor_lists.load().department)
     if not table_code:
@@ -5084,28 +4908,22 @@ class Reg52BackoffActive(Exception):
 
 
 def _reg52_stale_candidate(cache_key):
-    """先把「萬一抓不到時的備援」拿在手上 —— ★這不代表這一輪用了它★。
+    """先把「萬一抓不到時的備援」拿在手上 —— 這不代表這一輪用了它。
 
-    [2026-08-02 外審第 2 輪 P1] 我上一版把這裡也算成降級，那是錯的：
+    我上一版把這裡也算成降級，那是錯的：
     外院來源的流程是「先備好 stale、再去即時抓」，抓成功就用新的。
     在【抓之前】就標記降級 → 即使整輪都是新鮮資料，這位醫師仍以
-    `is_live_final=False` 送出 → 掃描把他從資格名單移除 → ★該寄的止掛提醒
-    不會寄★。真正該標記的地方是「確實採用了 stale」的那一刻。
+    `is_live_final=False` 送出 → 掃描把他從資格名單移除 → 該寄的止掛提醒
+    不會寄。真正該標記的地方是「確實採用了 stale」的那一刻。
     """
     return _cache_get(cache_key, REG52_STALE_CACHE_SECONDS, evict_expired=False)
 
 
 def _reg52_stale_fallback(cache_key, label, degraded):
-    """退回「超過 TTL 但還在容忍窗內」的舊快取，★並且記下這個來源已降級★。
+    """退回「超過 TTL 但還在容忍窗內」的舊快取，並且記下這個來源已降級。
 
-    [2026-08-02 外部 code review P1-04]
-    原本每個退回點都直接呼叫 `_cache_get(..., REG52_STALE_CACHE_SECONDS, ...)`，
-    拿到就當一般資料往下走 —— 呼叫端完全看不出這一筆是 15 分鐘前的。
-    整位醫師最後仍以 `is_live_final=True` 送出，而那正是止掛提醒【可以寄信】
-    的資格條件：主院是即時的、東區其實是 15 分鐘前的，系統卻當成一次
-    「完整成功的即時資料」，於是用過期的掛號數寄出止掛提醒。
-
-    ★TTL 內的快取不算降級★ 那是設計上的新鮮度；這裡專指【超過 TTL】的退路。
+    不記的話，主院是即時的、東區其實是 15 分鐘前的，系統仍當成完整的即時資料（is_live_final=True）
+    而用過期的掛號數寄出止掛提醒。TTL 內的快取不算降級。
     """
     value = _cache_get(cache_key, REG52_STALE_CACHE_SECONDS, evict_expired=False)
     if value:
@@ -5120,7 +4938,7 @@ def _has_clinic_from_today(appointments) -> bool:
 
 def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorConfig):
     session = _get_thread_local_reg52_session()
-    # ★[外審 SB #2] 這一輪的世代戳,跟著每一筆 UiClinicDataMessage 走★
+    # [外審 SB #2] 這一輪的世代戳,跟著每一筆 UiClinicDataMessage 走
     _rgen = doctor_config.get("_refresh_gen")
     doctor_name = doctor_config["name"]
     doc_no = str(doctor_config["doc_no"])
@@ -5164,7 +4982,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             # 「這一輪主表是新抓回來的」——只有新抓的才需要在解析後判定語意並寫快取。
             # 用快取／stale 進來的不必再判一次（它們當初就是通過判定才存進去的）。
             main_fetched_fresh = False
-            # ★[2026-08-02 外審 P1-04] 哪些來源這一輪其實是舊資料★
+            # 哪些來源這一輪其實是舊資料
             #   只要有任何一個來源退回 stale，這位醫師就【不是】完整的即時資料，
             #   不可以取得止掛提醒的寄信資格。
             degraded_sources: set = set()
@@ -5211,7 +5029,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                             raise
                     source_timing["main_fetch_ms"] = int((time.perf_counter() - t0) * 1000)
 
-            # ★[2026-08-08 外審 P1] 解析器壞掉不可以繞過 LOCAL_ERROR★
+            # 解析器壞掉不可以繞過 LOCAL_ERROR
             #   這一行原本是【無條件、而且排在分類之前】的:lxml 裝壞時它先丟
             #   例外,於是 `_classify_main_html` 的 LOCAL_ERROR 判定、以及
             #   「這是本機問題」的 log,一個都跑不到 —— 例外往上被當成一般抓取
@@ -5220,7 +5038,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
             try:
                 soup_main = BeautifulSoup(html_main, 'lxml')
             except Exception:
-                # ★同上★ 主表沒解析成功 = 這一輪不是完整的即時資料。
+                # 同上 主表沒解析成功 = 這一輪不是完整的即時資料。
                 degraded_sources.add("main")
                 logging.error("[本機] 主院頁面解析器不可用 → 本輪不解析主院、"
                               "★不取得止掛寄信資格★（不記遠端退避）",
@@ -5236,17 +5054,17 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 _parse_cache_set("main", html_main, parsed)
                 source_timing["main_parse_ms"] = int((time.perf_counter() - t_parse) * 1000)
             else:
-                # ★不可以記成 cache_hit★ 沒命中快取，也沒解析 —— 是本機解析器
+                # 不可以記成 cache_hit 沒命中快取，也沒解析 —— 是本機解析器
                 #   不可用。把它算進命中率會讓那個數字說謊。
                 source_timing["main_parse_ms"] = 0
-            # ★[2026-08-02 外審 P1] 解析完才決定「這頁算不算數」★
+            # 解析完才決定「這頁算不算數」
             if main_fetched_fresh:
                 main_outcome = _classify_main_html(html_main)
                 if main_outcome.ok:
                     _cache_set(cache_main_key, html_main)
                     _source_backoff_success(sk_main)
                 elif not main_outcome.blames_remote:
-                    # ★[2026-08-08 外審 P1] 本機的錯不記在遠端頭上★
+                    # 本機的錯不記在遠端頭上
                     #   一樣不寫快取(下一輪重新連線),但不累加退避 ——
                     #   主院的退避還會連帶擋掉後面的分院抓取。
                     degraded_sources.add("main")
@@ -5255,7 +5073,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                                   "（不記遠端退避）",
                                   doctor_name, doc_no, main_outcome.describe())
                 else:
-                    # ★不寫快取★ 讓下一輪真的重新連線，而不是重解析同一份壞頁。
+                    # 不寫快取 讓下一輪真的重新連線，而不是重解析同一份壞頁。
                     logging.warning("主院回應不是掛號表: %s (%s) → %s",
                                     doctor_name, doc_no, main_outcome.describe())
                     delay, cnt = _source_backoff_fail(
@@ -5267,37 +5085,19 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                     logging.warning("[BACKOFF] main semantic-invalid %s %s, "
                                     "fail=%s, delay=%.1fs",
                                     doctor_name, doc_no, cnt, delay)
-            # ★[2026-08-08 外審第 3 輪 P1] 休診表要在「漸進式送出」之【前】解析★
-            #   UI 端有 `[CACHE_PROTECT]`:錯誤結果遇到已有資料會被略過。所以只要
-            #   先送出這份【還沒併休診覆蓋】的半套班表,後面再送錯誤結果也蓋不掉它
-            #   —— ★停診的診次就這樣留在畫面上被顯示成正常門診★。
-            #   解析放到送出之前:補不完的那一輪在【還沒發布任何東西】時就收手。
-            # ★休診表就在主表那一頁★（2026-12-27 看過院方網頁：D 開頭和六位數的代號都是，沒有休診時不列）
-            #   以前另外問一次 `DocNo=D…`：D 開頭的是同一頁；六位數的會問到空白頁，休診從來沒有顯示。
-            #   而且主表和休診表一起過期時會先不問休診表，第二次更新起「休診」就變回一般人數。
-            #   壞頁沒有回答時 `unanswered` 有 main，上次查到的休診由下面的 `keep_last_known` 留著。
+            # 休診表要在「漸進式送出」之前解析：UI 的 `[CACHE_PROTECT]` 會略過後來的錯誤結果，
+            # 先送出還沒併休診的半套班表，停診的診次就會留在畫面上被顯示成正常門診。
+            # 休診表就在主表那一頁（2026-12-27 看過院方網頁，D 開頭和六位數的代號都是；沒有休診時不列），
+            # 不可以另外問 `DocNo=D…`，六位數的會問到空白頁。
+            # 壞頁沒有回答時 `unanswered` 有 main，上次查到的休診由下面的 `keep_last_known` 留著。
             dayoff_data = {}
             if parsed is not None:
                 try:
                     dayoff_data = _parse_doctor_info_dayoff(soup_main)
                 except Exception:
-                    # ★[2026-08-08 外審第 2 輪 P1] 這是我上一回修出來的新問題★
-                    #   上一版只是 log 一句就往下走,`dayoff_data` 留在 `{}` ——
-                    #   於是「解析不了休診表」被當成「這位醫師沒有休診」,而且
-                    #   結果照樣以 `is_live_final=True` 發布:
-                    #     ★停診的診次被顯示成正常門診★,而且取得止掛寄信資格。
-                    #   把漏報換成假平安,比原本的誤罰遠端更糟。
-                    #   ① 標記降級 → 這一輪絕不可能是 live_final;
-                    #   ② 有上一份完整快取就用它(那份是併過休診覆蓋的),
-                    #      不要拿這一輪半套的東西去覆蓋畫面。
-                    # ★[2026-08-08 外審第 3 輪 P1] 只擋寄信資格【還不夠】★
-                    #   上一版沒有完整快取時仍然往下走,把【沒有休診覆蓋】的
-                    #   班表發到畫面上 —— 止掛提醒是不寄了,但★停診的診次照樣
-                    #   被顯示成正常門診★,醫師看到的是錯的。
-                    #   這一輪的班表【不完整而且無法補全】,所以:
-                    #     ① 有上一份併過休診覆蓋的完整快取 → 用它;
-                    #     ② 沒有 → 送錯誤結果,不發布這份半套班表。
-                    #   兩條路都不記遠端退避(錯在本機)。
+                    # 「解析不了休診表」不可以當成「沒有休診」：停診的診次會被顯示成正常門診，還取得止掛寄信資格。
+                    # 標記降級（不可能是 live_final）；有上一份併過休診的完整快取就用它，沒有就送錯誤結果、
+                    # 不發布這份半套班表。兩條路都不記遠端退避（錯在本機）。
                     degraded_sources.add("dayoff")
                     logging.error("[本機] 休診表解析器不可用 → ★不套用休診覆蓋、"
                                   "不發布這一輪的班表★（不記遠端退避）",
@@ -5340,12 +5140,12 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                         if not stale:
                             unanswered.add(label)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                         return stale or ""
-                # ★只是備援候選，不是「用了舊資料」★（見 _reg52_stale_candidate）
+                # 只是備援候選，不是「用了舊資料」（見 _reg52_stale_candidate）
                 stale = _reg52_stale_candidate(cache_key)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                 external_jobs.append((label, cache_key, fetcher, stale))  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                 return ""
 
-            # ★[2026-08-01 外審] 這四支【一定要傳 None】★
+            # 這四支【一定要傳 None】
             #   下面的 external_jobs 會丟進 ThreadPoolExecutor 併行跑。傳 `session`
             #   的話，多個 worker 會共用同一個 `requests.Session` —— 本 repo 自己在
             #   `http_session_registry._session_http_guard` 明寫它非執行緒安全
@@ -5404,7 +5204,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 if html:
                     _cache_set(cache_key, html)
                 elif stale_html:
-                    # ★這裡才是「確實用了舊資料」★ 即時抓取失敗、改吃備援。
+                    # 這裡才是「確實用了舊資料」 即時抓取失敗、改吃備援。
                     html = stale_html
                     degraded_sources.add(label)  # noqa: B023  closure 在同一輪內同步執行完，見 pyproject.toml
                 else:
@@ -5485,7 +5285,7 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 if soup_tcmc.select_one("div.visitDate") or soup_tcmc.select_one("table#dayoff"):
                     tcmc_ok = True
                 else:
-                    # ★這一列是【新來源】,版型沒有實機驗證過★(見
+                    # 這一列是【新來源】,版型沒有實機驗證過(見
                     #   `_fetch_tcmc_reg52_html`)。抓得到頁面卻不是掛號表版型時
                     #   若一聲不吭,總覽只是少一列 —— 使用者看到的是「醫師不見了」,
                     #   而查的人沒有任何線索。這一行就是那個線索。
@@ -5556,18 +5356,9 @@ def check_appointment_count(ui_queue: "Queue[UiMessage]", doctor_config: DoctorC
                 logging.info(f"[SOURCE_TIMING] {doctor_name}: {source_timing}")
             logging.info(f"Check for {doctor_name} ({doc_no}) successful. Found {data_count} slots.")
             put_ui_message(ui_queue, UiRefreshTickMessage(doctor_name=doctor_name, refresh_gen=_rgen))
-            # [codex] 這裡才是「完整成功的即時資料」(已併休診覆蓋)→ 唯一可以解鎖遠期止掛
-            # 提醒掃描的來源。其他 emit(磁碟快取 fallback / 漸進式部分結果 / 快照重播 /
-            # 錯誤)一律維持 is_live_final=False,不得讓掃描拿它們去寄信。
-            #
-            # ★[2026-08-02 外審 P1-04] 「完整成功」原本是【假的】★
-            #   走到這裡只代表「合併之後有資料」，不代表每個來源都是新抓的。
-            #   任何一個分院退回 stale（最久 15 分鐘前）時，這裡照樣宣告
-            #   is_live_final=True —— 而那正是止掛提醒可以寄信的資格條件。
-            #   於是主院是即時的、東區其實是 15 分鐘前的，系統當成一次完整的
-            #   即時資料，用過期的掛號數寄出止掛提醒。
-            #   ★宣稱要對得上實際知道的事★：有來源降級就不是即時資料。
-            #   UI 照樣顯示（醫師看得到號碼），只是不取得寄信資格。
+            # 已併休診覆蓋、唯一可以解鎖遠期止掛提醒掃描的來源；其他 emit（快取 fallback／部分結果／重播／錯誤）
+            # 一律 is_live_final=False。任何一個來源退回 stale（最久 15 分鐘前）也不算即時：
+            # 畫面照樣顯示，只是不取得寄信資格。
             live_final = not degraded_sources
             if degraded_sources:
                 logging.warning(
@@ -5620,7 +5411,7 @@ def load_master_schedule_in_background(ui_queue: "Queue[UiMessage]", *, force: b
 # 抽到 cmuh_common.reg64_utils（與 scheduler.py 共用）
 
 
-# ── 個別醫師止掛「優先刷新」分級（2026-07-13 使用者需求）───────────────────────
+# ── 個別醫師止掛「優先刷新」分級（2026-07-13 使用者需求）──
 # 越接近門檻刷越密（只刷【該醫師】、不連動其他醫師）：
 #   門檻-10(near)→ 30 分、門檻-5(mid)→ 15 分、門檻-3(critical)→ 10 分。
 # tier 名稱 →(margin, 基準間隔秒)。判級時由最接近門檻往外試（critical→mid→near）。
@@ -5667,12 +5458,6 @@ def _priority_refresh_jitter_choices(
     return tuple(out)
 
 
-PRIORITY_REFRESH_JITTER_CHOICES = {
-    name: _priority_refresh_jitter_choices(base)
-    for name, base in PRIORITY_REFRESH_TIER_BASE.items()
-}
-
-
 def _priority_refresh_interval_seconds(base_seconds: int) -> int:
     """從該基準的 ±(10%~20%) 抖動候選中隨機取一（反 bot、避免固定節拍）。純函式以便測試。"""
     choices = _priority_refresh_jitter_choices(base_seconds)
@@ -5683,25 +5468,10 @@ NOTIFY_DO_NOT_DISTURB_START_HOUR = 0
 NOTIFY_DO_NOT_DISTURB_END_HOUR = 8
 
 
-# ── 電源策略 ────────────────────────────────────────────────────────────────
-# 目標：主機【不休眠】（夜間監測/止掛提醒要繼續跑）。
-#
-# ★[2026-07-31 使用者定案] 螢幕逾時已從這裡拿掉★
-#   原本會用 powercfg 把 monitor-timeout 設成 15 分鐘。使用者要求「刪除原本 15 分鐘
-#   進入螢幕關閉的模式」，並定案【兩層都刪、螢幕只由按鈕控制】。
-#
-# ★[2026-08-01 外審 P2] 「不再設定」≠「已經刪掉」★
-#   第一版只是把那兩條指令拿掉。但 `powercfg /change` 寫進的是【電源計畫】——
-#   它留在機器上，不會因為改版或重開機而消失。於是所有已經跑過舊版的診間機，
-#   螢幕【照樣】15 分鐘自己關掉：使用者要求刪掉的東西根本還在，而當時的註解卻寫著
-#   「機器上原本是什麼就是什麼」—— 那句話在唯一有差別的那批機器上是錯的。
-#   現在改成把 monitor-timeout(AC/DC) 設成 0（永不自動關），理由是使用者定案
-#   【螢幕只由按鈕控制】：要做到這件事，OS 的計時器就必須是關的。
-#   （沒有選外審建議的「一次性 migration」：那個做法假設我們之後不再管這個值，
-#     可是院內 GPO 或別人手動改回 15 分鐘時，螢幕就又會自己關 —— 與定案矛盾。
-#     每次啟動重設是冪等的，也跟下面睡眠/休眠的處置一致。舊值我們從來沒存過，
-#     所以本來就不存在「還原成原值」這個選項，只能明講我們選了 0。）
-#   本程式自己【從不】設 ES_DISPLAY_REQUIRED，所以也不會反過來擋住螢幕關閉。
+# 電源策略：主機【不休眠】（夜間監測/止掛提醒要繼續跑）；螢幕只由設定頁的按鈕控制（2026-07-31 使用者定案）。
+# monitor-timeout(AC/DC) 每次啟動設成 0：`powercfg /change` 寫進電源計畫，舊版寫下的 15 分鐘會留在機器上，
+# 只是「不再設定」並不會消失；院內 GPO 或別人改回時也會再設回來（冪等）。
+# 本程式從不設 ES_DISPLAY_REQUIRED，不會反過來擋住螢幕關閉。
 _ES_CONTINUOUS = 0x80000000
 _ES_SYSTEM_REQUIRED = 0x00000001          # 只保系統不睡；【刻意不含】顯示器
 
@@ -5709,7 +5479,7 @@ _ES_SYSTEM_REQUIRED = 0x00000001          # 只保系統不睡；【刻意不含
 def _keep_system_awake_display_free() -> None:
     """主緒呼叫：主程式存活期間系統不進睡眠（ES_CONTINUOUS 綁呼叫緒壽命→必須主緒），
     但不設 ES_DISPLAY_REQUIRED → 螢幕照電源計畫時間關閉。失敗僅記 log（非致命）。
-    [codex P2] API 被拒時回 0（不拋例外）→ 檢查回傳值,不得誤報成功。"""
+    API 被拒時回 0（不拋例外）→ 檢查回傳值,不得誤報成功。"""
     try:
         prev = ctypes.windll.kernel32.SetThreadExecutionState(
             _ES_CONTINUOUS | _ES_SYSTEM_REQUIRED)
@@ -5723,28 +5493,16 @@ def _keep_system_awake_display_free() -> None:
 
 
 def _apply_never_sleep_power_plan() -> None:
-    """背景執行：以 powercfg 停用睡眠/休眠與螢幕逾時（主程式以 admin，權限足夠）。
+    """背景執行：以 powercfg 停用睡眠/休眠與螢幕逾時（理由見上面「電源策略」）。
 
-    ★[2026-07-31 使用者定案；2026-08-01 外審 P2 修正] 螢幕逾時設 0，不是「不碰」★
-    原本這裡把 monitor-timeout(AC/DC) 設成 15 分鐘。使用者要求刪除 15 分鐘進入螢幕
-    關閉的模式，並定案【兩層都刪、螢幕只由設定頁的按鈕控制】。第一版只是不再送那
-    兩條指令 —— 但 `powercfg /change` 是寫進電源計畫的，舊版寫下的 15 分鐘會留在
-    機器上，跑過舊版的診間機因此【依然】15 分鐘關螢幕。要真的做到「只由按鈕控制」，
-    這裡就得把它設成 0（永不自動關）。
-    （函式也跟著改名：舊名 `_apply_screen_off_power_plan` 已經不描述它在做什麼了。）
-
-    ★【刻意永久性——使用者定案 2026-07-24】這是診間機的「常態」電源設定，程式退出
-    後【不還原】：這批機器需要主機永不睡（夜間監測/止掛提醒與 watchdog 都要跑）。
-    （codex 曾提退出還原，屬一般軟體慣例，與本機群的使用情境相反，故明文不採）。★
-    Chrome wake-lock 的處理【不在這裡】：只在我們自己啟動的 status driver 關掉
-    Wake Lock API（chrome_options 的 disable-blink-features=WakeLock）——[codex P1]
-    不可用全機 powercfg requestsoverride 壓 chrome.exe/python.exe 的 DISPLAY
-    （永久生效且波及使用者自己的 Chrome 看影片等正當 keep-awake）。
-    每條各自失敗只記 log，不影響其他條與主流程。"""
+    刻意永久性（使用者定案 2026-07-24）：這是診間機的常態設定，程式退出後不還原。
+    Chrome wake-lock 不在這裡處理，只在我們自己啟動的 status driver 關掉；不可用全機 requestsoverride，
+    會永久波及使用者自己的 Chrome。每條各自失敗只記 log。
+    """
     cmds = (
         ("standby-timeout-ac", "0"), ("standby-timeout-dc", "0"),
         ("hibernate-timeout-ac", "0"), ("hibernate-timeout-dc", "0"),
-        # ★0＝永不自動關螢幕★ 這一條同時也是在清掉【舊版自己寫下的 15 分鐘】
+        # 0＝永不自動關螢幕 這一條同時也是在清掉【舊版自己寫下的 15 分鐘】
         ("monitor-timeout-ac", "0"), ("monitor-timeout-dc", "0"),
     )
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -5754,7 +5512,7 @@ def _apply_never_sleep_power_plan() -> None:
             cp = subprocess.run(["powercfg", "/change", key, val],
                                 creationflags=flags, capture_output=True,
                                 timeout=15, check=False)
-            # [codex P2] 檢查 returncode：無權限/不支援時不得無聲當成功
+            # 檢查 returncode：無權限/不支援時不得無聲當成功
             if cp.returncode != 0:
                 failed.append(key)
                 logging.warning("[電源] powercfg /change %s 失敗 rc=%s: %r",
@@ -5767,18 +5525,18 @@ def _apply_never_sleep_power_plan() -> None:
         logging.warning("[電源] 電源計畫【部分未生效】：%s（其餘已套用）",
                         "、".join(failed))
     else:
-        # ★措辭鐵律★ 只講這支函式真的做過的事。
+        # 措辭鐵律 只講這支函式真的做過的事。
         logging.info("[電源] 電源計畫已強制：睡眠/休眠停用、螢幕逾時 0（永不自動關，"
                      "螢幕只由設定頁的按鈕控制）")
 
 
-# ★[2026-07-31 使用者定案] 自動關螢幕【兩層都已移除】，螢幕只由設定頁的按鈕控制★
+# [2026-07-31 使用者定案] 自動關螢幕【兩層都已移除】，螢幕只由設定頁的按鈕控制
 #   （移除的方式見上：monitor-timeout 設 0，不是「不再設定」—— 舊版寫下的 15 分鐘
 #     會留在電源計畫裡，只是不再送指令的話等於沒刪掉。）
 #   原本有：(1) 電源計畫 monitor-timeout 15 分鐘；(2) 閒置滿 15 分鐘的 watchdog
 #   （廣播 SC_MONITORPOWER + 自動蓋黑幕）。使用者要求改成手動按鈕。
 #   `_idle_seconds` 留著 —— 黑幕靠它判斷「使用者回來了沒」（見 screen_blackout.py）。
-#   ★不要因為「以前有」就把 watchdog 加回來★：那是使用者明確刪掉的。
+#   不要因為「以前有」就把 watchdog 加回來：那是使用者明確刪掉的。
 
 
 class _LASTINPUTINFO(ctypes.Structure):
@@ -5788,7 +5546,7 @@ class _LASTINPUTINFO(ctypes.Structure):
 def _idle_seconds() -> "float | None":
     """使用者最後一次鍵盤/滑鼠輸入距今秒數。
 
-    ★[2026-07-30] 查不到回 `None`，不再回 0.0。★
+    查不到回 `None`，不再回 0.0。
     舊版失敗回 0.0（「當作剛有輸入 → 寧可不關」），方向是對的 —— 但那讓
     「`GetLastInputInfo` 一直失敗」跟「剛剛真的有人碰過鍵盤」長得一模一樣：
     螢幕永遠不會關，而 log 一行都沒有。這正是本 repo 的老病灶「讀取失敗被當成
@@ -5811,19 +5569,19 @@ _screen_blackout = None
 
 
 def screen_blackout_should_eat_this_hotkey() -> bool:
-    """這一下熱鍵要不要吃掉？★熱鍵閘門用，會消耗一次性喚醒 token★
+    """這一下熱鍵要不要吃掉？熱鍵閘門用，會消耗一次性喚醒 token
 
     任何例外都回 False（＝放行）。絕不可能卡在 True：黑幕狀態是從視窗狀態算出來的
     （不是記下來的旗標），而喚醒 token 是【一次性】的 —— 否則所有 F1-F12 會從此
     失效而沒人知道原因。
 
-    ★[外審第 3 輪] 一次性★ 醫師按 F1 喚醒螢幕、馬上再按一次 F1，第二下必須正常
+    一次性 醫師按 F1 喚醒螢幕、馬上再按一次 F1，第二下必須正常
     動作。舊版用「1.5 秒時間窗」會把兩下都吃掉。"""
     bo = _screen_blackout
     if bo is None:
         return False
     try:
-        # ★必須用 consume_wake_gate（純 Win32 + 一次性喚醒 token）★
+        # 必須用 consume_wake_gate（純 Win32 + 一次性喚醒 token）
         #   這個函式是在 `keyboard` 的 hook 緒上被呼叫的，不是 Tk 主緒。
         #   用 `bo.active`（winfo_*）會拋 `RuntimeError: main thread is not in
         #   main loop` → 下面的 except 把它當成「沒黑幕」 → 閘門在正式環境
@@ -5848,10 +5606,10 @@ GLOBAL_REFRESH_SNAPSHOT_TTL_SECONDS = 180
 # cmuh_common/his_window.py（15 個函式、427 行）。那一層正是本 repo 反覆出事的
 # 地方（IsWindow/IsWindowVisible 混用、同 class 對話框誤判、殘留舊視窗），集中
 # 之後才有一個地方可以加固，也才測得到（新模組有 _user32() 測試接縫）。
-# ★沿用舊的私有名稱★：main.py 內部有 100+ 個呼叫點、tests/ 有多支直接用
+# 沿用舊的私有名稱：main.py 內部有 100+ 個呼叫點、tests/ 有多支直接用
 #   `main._find_window_by_class_title` 這種名字。這一刀【只搬家、不改呼叫端】。
 from cmuh_common.his_window import (
-    # ── P2-06 第二刀（2026-07-31）：剩下的 Win32 葉子，14 個 / 216 行。
+    # ── P2-06 第二刀：剩下的 Win32 葉子，14 個 / 216 行。
     #   `_dismiss_status_driver_alert` 不在這裡 —— 那是 Selenium（打卡頁的
     #   JS alert），在 clock_status；放進 his_window 會是錯的分層。
     get_window_pid as _get_window_pid,
@@ -5990,15 +5748,13 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             thread_name_prefix="AppBgTask",
             reject_message="main background task backlog is full",
         )
-        # [2026-06-16 韌性] 鎖使用守則(避免 ABBA 死鎖):原則上一次只持有一把鎖，
-        # 且不在持鎖時做網路/磁碟/子行程 I/O。需要巢狀時，固定由外而內取得：
-        #   _refresh_lifecycle._lock → _subsystem_lock → _tracker_lock
-        #   → _doctor_data_lock → _clinic_dynamic_state_lock → _history_lock
-        #   → _alert_state_lock
-        # 門診資料寫入會在生命週期鎖內取得 _doctor_data_lock 和 _alert_state_lock；
-        # 因此持有後兩者時不得呼叫生命週期方法。submit_if_current 所收的函式
-        # 在生命週期鎖內執行，只能做短暫的本機提交，不得阻塞或回呼生命週期。
-        # status_driver_pool 的 init_lock→lock 為獨立子系統，不與上列交叉持有。
+        # 鎖使用守則（避免 ABBA 死鎖）：原則上一次只持有一把，且不在持鎖時做網路/磁碟/子行程 I/O。
+        # 需要巢狀時，固定由外而內：
+        # _refresh_lifecycle._lock → _subsystem_lock → _tracker_lock → _doctor_data_lock
+        # → _clinic_dynamic_state_lock → _history_lock → _alert_state_lock
+        # 門診資料寫入會在生命週期鎖內取得 _doctor_data_lock 和 _alert_state_lock，所以持有後兩者時不得呼叫
+        # 生命週期方法；submit_if_current 所收的函式在該鎖內執行，只能做短暫的本機提交。
+        # status_driver_pool 的 init_lock→lock 為獨立子系統。
         self._tracker_lock = threading.Lock()
         self._history_lock = threading.Lock()
         self._doctor_data_lock = threading.Lock()
@@ -6027,7 +5783,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
         _mail_contacts.ensure_local_file()
         self.threshold_settings = self.load_threshold_settings()
-        # [2026-06-29] 載入可選的 UVB 劑量規則覆寫(settings/uvb_rules.json):沒檔→寫出預設模板供編輯,
+        # 載入可選的 UVB 劑量規則覆寫(settings/uvb_rules.json):沒檔→寫出預設模板供編輯,
         # 壞值→逐欄退回程式內預設。best-effort,任何失敗都不影響啟動與劑量計算。
         try:
             from cmuh_common.uvb_dose import load_and_apply_uvb_rules
@@ -6043,7 +5799,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 沒設定過的電腦由 load_threshold_settings 補上預設名單(mail_contacts)
         self.alert_email_recipients = list(
             self.threshold_settings.get("alert_email_recipients") or [])
-        # [2026-08-06 外審] 移除 self.alert_email_sender —— 它只被賦值、全檔沒有任何
+        # 移除 self.alert_email_sender —— 它只被賦值、全檔沒有任何
         # 讀取點(死設定)。止掛提醒信實際走 _send_alert_email_via_smtp,寄件人一律取
         # settings/smtp_credentials.json 的 from_address;留著這個欄位只會讓維護者
         # 誤以為可以在 threshold_settings 指定寄件帳號。
@@ -6063,11 +5819,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self.notified_counts = defaultdict(int)
         self.alert_frequency = defaultdict(int)
         self._alert_popup_active = defaultdict(bool)
-        # [codex 2026-07-17] 止掛信「正在寄」的 notify_key —— 行事曆 notify 與遠期背景掃描
+        # 止掛信「正在寄」的 notify_key —— 行事曆 notify 與遠期背景掃描
         # 【共用】這一組(以前各自用不同的 gate,兩邊都會看到「還沒寄」而各寄一封:持久化
         # 的「已寄」記號是【寄成功之後】才寫的,中間有窗)。見 _claim_alert_email。
         self._alert_email_inflight = set()
-        # [2026-07-17] 開機時會先用【磁碟舊快取】渲染一次行事曆 → 若讓掃描吃到舊資料,可能
+        # 開機時會先用【磁碟舊快取】渲染一次行事曆 → 若讓掃描吃到舊資料,可能
         # 寄出過期的錯誤提醒,而且會把該診次永久標記成已寄 → 之後真的爆掉反而不提醒。
         # 故:只有本次執行【已收到該醫師的即時 reg52 資料】才納入掃描。存的是 all_doctors_data
         # 用到的 key(doc_no 或醫師姓名皆可能)。
@@ -6077,7 +5833,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._live_data_times = {}          # 同一組 key → 查到的時間；畫面用來標示舊資料
         self._alert_state_lock = threading.Lock()
         # 已寄出止掛信的記錄(跨重啟去重;寄信前先查、寄成功後寫)
-        # ★[P2-06 第五刀 2026-08-02] 記住這次到底有沒有讀成功★
+        # [P2-06 第五刀 2026-08-02] 記住這次到底有沒有讀成功
         #   讀不到時 records 是空的；若照樣拿它去覆蓋磁碟，使用者先前所有
         #   「已寄過」的紀錄就永久消失 → 止掛提醒整批重寄。見 alert_state。
         _alert_load = _load_alert_email_sent_from(
@@ -6089,17 +5845,17 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             logging.error(
                 "[ALERT] 讀不到已寄止掛信紀錄(%s，檔案仍在，可能被防毒/備份鎖住)"
                 " → 本次執行不會用空紀錄覆蓋它", ALERT_EMAIL_SENT_FILENAME)
-        # ★[#71] 「結果不明」的暫時性抑制★（與上面的【永久】記號分開兩個檔）
+        # [#71] 「結果不明」的暫時性抑制（與上面的【永久】記號分開兩個檔）
         #   永久記號的值是日期字串、走 `records_for_save` 那條已驗證過的
         #   「讀不到不可以覆蓋」路徑。改它的值結構會牽動那條路徑，所以另開一檔。
-        #   ★跨重啟要活得下來★ 否則重啟就等於解除抑制 → 重複寄。
+        #   跨重啟要活得下來 否則重啟就等於解除抑制 → 重複寄。
         _pending_load = _load_alert_pending_from(
             get_conf_path(_ALERT_PENDING_FILENAME))
         self._alert_email_pending = _pending_load.records
         self._alert_pending_load_failed = _pending_load.unreadable
         self._alert_pending_dirty = False
         if _pending_load.unreadable:
-            # ★讀不到【不可以】當成「沒有 pending」★ 那會讓一則結果不明的
+            # 讀不到【不可以】當成「沒有 pending」 那會讓一則結果不明的
             #   提醒立刻被重寄；也不可以當成「有 pending」全部擋住。
             #   這裡的選擇：這次執行【不寫回】(不覆蓋磁碟)，但抑制以記憶體
             #   為準(空的)→ 最多重寄一則，且下面會明講。
@@ -6138,11 +5894,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._schedule_refresh()
         self.startup_phase_text.set("快取完成")
 
-        # ─── 浮動門診動態小視窗(半透明置頂、預設關) ───────────────────
+        # ── 浮動門診動態小視窗(半透明置頂、預設關) ──
         # 以「診間號」為 key(非 index)→ 不受診間重排影響;且輪詢時【無論視窗開沒開
         # 都更新】,使用者一開視窗就有最新資料,不會卡在 60-90 秒前的 "?"。
         self._floating_status_by_room = {}             # room_code -> floating_clinic.RoomStatus
-        # ★[2026-09-02 使用者] 拖班診間「目前這一節」的額外卡★
+        # [2026-09-02 使用者] 拖班診間「目前這一節」的額外卡
         #   room_code -> RoomStatus。與上面那份是【不同時段】的同一個診間:
         #   上面那份被 `_overrun_effective_tc` 釘在更早那一節(例:101 下午),
         #   這一份是它此刻的那一節(101 晚上)。見 `_poll_overrun_current_sessions`。
@@ -6165,7 +5921,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self.floating_clinic_opacity = tk.DoubleVar(
             value=float(self._floating_clinic_settings.get("opacity", 0.85)))
 
-        # ─── 桌面寵物「小蟎」(2026-12-04 使用者定案:預設關閉,勾選「寵物模式」才出現) ───
+        # ── 桌面寵物「小蟎」(2026-12-04 使用者定案:預設關閉,勾選「寵物模式」才出現) ──
         #   餵食時段跟著上面同一份門診燈號(_collect_widget_room_status),不另外查網站。
         #   寵物視窗一律不搶焦點;出錯只關掉寵物,不影響熱鍵與門診刷新。
         self.desk_pet = None
@@ -6284,31 +6040,21 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         logging.info("Restart requested.")
 
         def _teardown_for_handover():
-            """[2026-07-26 審查 ★可用性★] 破壞性拆解【延後到 restart_self 確認新行程存活
-            之後】才做。舊版在 spawn 前就 _cleanup_for_exit()(拔熱鍵、收 Chrome/executor)
-            + root.destroy() + 釋放 mutex,於是 restart_self 內「新行程早夭 → 保留舊行程
-            不退出」的保護 return 回來時,舊行程其實已經被拆光:沒有熱鍵、沒有視窗、
-            mutex 也放了 —— 主程式等於整個消失,診間要人工重開。與 autoclock.restart_program
-            同款修法(見 restart_self 的 on_confirmed 說明)。
+            """破壞性拆解【延後到 restart_self 確認新行程存活之後】才做。
 
-            mutex 也一併延後:新行程的 ensure_single_instance 對 ALREADY_EXISTS 會重試
-            retry_sec(1.5s),而 restart_self 只等 0.6s 就會呼叫本函式 → 新行程一定還在
-            重試窗內就拿得到 mutex(見 test_restart_defers_teardown_until_handover)。"""
-            # ★順序有時間預算★ [外審] 新行程只重試 1.5 秒就會放棄 mutex 並跳
-            # 「已在執行中」。本函式已在 spawn 後 0.6 秒才被呼叫,剩不到 0.9 秒,
-            # 而 _flush_ledger_before_exit 上限 2.0 秒、_cleanup_for_exit 還要收
-            # Chrome/executor —— 排在它們後面釋放 mutex 一定來不及。
-            # 故【快而關鍵的兩件事先做】:拔熱鍵(順帶消除新舊行程同時吃熱鍵的空窗)、
-            # 放 mutex;慢動作全部排在後面。
-            # [第九輪 §4] 這兩件事拆成 _preready(子行程回報「即將搶 mutex」時做);本函式
-            # 只剩慢的拆解,等子行程 READY 才做 —— 子行程在兩者之間死掉,_recover 會把
-            # mutex 與熱鍵拿回來,本行程繼續服務,不再有零個可用 instance。
+            先拆再啟動的話，新行程早夭時舊行程已經沒有熱鍵、沒有視窗、mutex 也放了，主程式等於消失，
+            診間要人工重開。mutex 也一併延後：新行程會重試 1.5s，而這裡 0.6s 就會被呼叫
+            （見 test_restart_defers_teardown_until_handover）。
+            """
+            # 順序有時間預算：新行程只重試 1.5 秒就放棄 mutex，這裡已過 0.6 秒，而收帳本、Chrome 要更久。
+            # 所以快而關鍵的兩件事（拔熱鍵、放 mutex）拆在 _preready 先做；這裡只剩慢的拆解，等子行程 READY 才做。
+            # 子行程在兩者之間死掉時，_recover 會把 mutex 與熱鍵拿回來繼續服務。
             try:
-                # [codex P2] 稽核寫入緒是 daemon,行程退出會直接砍掉 → 重啟前剛入列的
+                # 稽核寫入緒是 daemon,行程退出會直接砍掉 → 重啟前剛入列的
                 # 動作紀錄會憑空消失。自動更新重啟很頻繁,這不是罕見路徑。
                 _flush_ledger_before_exit()
                 _flush_delivery_ledger_before_exit()
-                # ★[外審第 2 輪 #2] 抑制紀錄上次沒落地的，這裡最後再試一次★
+                # 抑制紀錄上次沒落地的，這裡最後再試一次
                 #   只在掃描裡重試的話，「寫失敗 → 磁碟恢復 → 還沒輪到下一次
                 #   掃描就重啟」這條路上，抑制只活在記憶體 → 重啟後那則
                 #   結果不明的信會被重寄。自動更新重啟很頻繁，不是罕見路徑。
@@ -6329,13 +6075,13 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 logging.debug("root.destroy during restart failed.", exc_info=True)
 
         def _preready_for_handover():
-            """[第九輪 §4] 子行程回報「即將搶 mutex」(或 0.6s 仍活著)時做的★快而關鍵★兩件事。"""
+            """[第九輪 §4] 子行程回報「即將搶 mutex」(或 0.6s 仍活著)時做的快而關鍵兩件事。"""
             self._write_everything_waiting(0.5)  # 新行程接手以前寫完；沒有要寫的就立刻回來
             try:
                 safe_unhook_all_hotkeys(getattr(self, "_hotkey_backend", None))
             except Exception:
                 logging.debug("unhook hotkeys during restart failed.", exc_info=True)
-            # [2026-05-22 v29] mutex 一定要釋放,否則新 process 的 ensure_single_instance
+            # mutex 一定要釋放,否則新 process 的 ensure_single_instance
             # 看到 mutex → 跳「已在執行中」→ exit → 使用者看到「自動更新沒重啟」。
             # atexit handler 在 subprocess+sys.exit 路徑不保證會跑,必須顯式釋放。
             try:
@@ -6346,16 +6092,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                               exc_info=True)
 
         def _recover_after_failed_handover() -> str:
-            """[第九輪 §4 / 外審 r10] ★所有權探針★:此刻誰持有單例?
+            """所有權探針：此刻誰持有單例？交棒沒走到 READY 時這是唯一可靠的判準，不是「子行程還活著」。
 
-            交棒沒有走到 READY 時(子行程死了、或活著卻遲遲不就緒),父行程唯一可靠的判準
-            就是這個 —— 不是「子行程還活著」。
-            * 重取成功(INSTANCE_ACQUIRED)→ OWNER_SELF:子行程沒接手,本行程重掛熱鍵
-              (setup_hotkeys 會一併重掛 abbrev)繼續服務;
-            * INSTANCE_ALREADY_RUNNING → OWNER_OTHER:接手者(通常就是子行程,可能是不懂
-              交握的舊版本、或訊號寫失敗的新版本)真的拿到了單例 → 本行程安靜退出;
-            * 其餘(UNKNOWN / 拋例外)→ OWNER_UNKNOWN:★不可以★再掛全域熱鍵當一個沒守衛的
-              instance(兩份 keyboard hook 搶同一組熱鍵),由呼叫端安全退場。
+            * INSTANCE_ACQUIRED → OWNER_SELF：子行程沒接手，本行程重掛熱鍵繼續服務；
+            * INSTANCE_ALREADY_RUNNING → OWNER_OTHER：接手者真的拿到了 → 本行程安靜退出；
+            * 其餘 → OWNER_UNKNOWN：不可以再掛全域熱鍵（兩份 hook 會搶同一組），由呼叫端安全退場。
             """
             st = None
             try:
@@ -6392,31 +6133,17 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 logging.exception("[restart] 退場排程失敗")
 
     def _restart_when_hotkey_idle(self, attempts: int = 0):
-        """[MG-02] 自動更新需重啟時的閘門:熱鍵自動化進行中【不可】重啟(見 _UPDATE_RESTART_* 常數旁
-        說明)。等『無 subsystem 在跑且距最後一次熱鍵動作 ≥N 秒』才 _restart_app;忙碌則每隔幾秒重查。
-        到延後上限仍未閒置就重啟(旗標卡死由熱鍵 watchdog 兜底,不讓更新永不生效)。只在主緒操作。
+        """【所有自動重啟】（自動更新 / reg52 升級 / RAM 爆表）的唯一閘門，只在主緒操作。
 
-        ★[外審第五輪 R5-P2-01/02] 這是【所有自動重啟】的唯一閘門,而且永不強制★
-        以前有一個 `force_after_max` 參數,自動更新用 True(15 分鐘後照殺)、
-        reg52 升級用 False。RAM 爆表那條更是連這個閘門都沒經過,由 health
-        監看緒直接 `restart_self()` —— 也就是可以在 HIS 寫入中途腰斬 process,
-        而且少做了正常重啟會做的收尾。
-        現在三條路(自動更新 / reg52 升級 / RAM 爆表)全部走這裡,語意只有一個:
-        ★只要可能有未完成的 HIS 操作,自動機制就沒有權力終止這個 process★。
-        到延後上限之後不再強制,改成持續等待 + 把狀態講給使用者聽 ——
-        人工的出口是他確認過 HIS 畫面後自己關掉重開(與熱鍵卡住時的既有指引
-        「請按 F12,無效則重新啟動程式」同一個做法)。
-
-        ★為什麼不順便「停止接受新熱鍵」★(審查建議的 draining):
-        走到上限代表【連續 15 分鐘找不到 8 秒的空檔】(`_UPDATE_RESTART_IDLE_GAP_SEC`),
-        實務上只發生在旗標卡死 —— 而那時新熱鍵早就被派送端既有的
-        `if self._subsystem_running:` 擋住了。再加一道只會多一個沒有出口的閘門,
-        對真正會發生的情況一點差別也沒有。
+        等「無 subsystem 在跑且距最後一次熱鍵動作 ≥N 秒」才 _restart_app，忙碌則每隔幾秒重查。
+        永不強制：只要可能有未完成的 HIS 操作，自動機制就沒有權力終止這個 process。到延後上限之後
+        持續等待並告訴使用者，由他確認過 HIS 畫面後自己關掉重開。
+        不需要另外「停止接受新熱鍵」：走到上限實務上只有旗標卡死，那時新熱鍵早就被派送端擋住了。
         """
         if threading.current_thread() is not threading.main_thread():
             self.root.after(0, lambda: self._restart_when_hotkey_idle(attempts))
             return
-        # ★冪等★ RAM 爆表那條是【每個 tick 都會再要求一次】(health 對「callback
+        # 冪等 RAM 爆表那條是【每個 tick 都會再要求一次】(health 對「callback
         #   回來了」的解讀是「重啟沒成功,下一輪再試」)。不擋的話每 5 分鐘就多疊
         #   一條 after 重查鏈,log 與排程無限膨脹。
         if attempts == 0 and getattr(self, "_restart_gate_active", False):
@@ -6430,7 +6157,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self._restart_waits_for = doing
         idle_gap = time.time() - getattr(_runner_1280, "last_action_time", 0.0)
         if attempts >= _UPDATE_RESTART_MAX_DEFER_ATTEMPTS:
-            # ★絕不強制★ 停在上限值繼續等閒置。提醒用時間戳節流
+            # 絕不強制 停在上限值繼續等閒置。提醒用時間戳節流
             #   (attempts 已凍結,拿它取模的話提醒只會出現一次)。
             _now = _restart_monotonic()
             _last = getattr(self, "_reg52_restart_wait_last_log", None)
@@ -6439,20 +6166,13 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 logging.warning(
                     "[restart] 自動重啟持續等待熱鍵閒置(busy=%s, idle_gap=%.1fs)"
                     " —— 不強制重啟,避免腰斬 HIS 寫入", busy, idle_gap)
-                # ★等待要看得見★:只寫 log 的話,使用者不知道有一個更新/釋放
+                # 等待要看得見:只寫 log 的話,使用者不知道有一個更新/釋放
                 #   記憶體的重啟一直沒發生,也不知道人工出口是什麼。
                 self._notify_restart_waiting(busy, idle_gap)
         if not busy and not doing and idle_gap >= _UPDATE_RESTART_IDLE_GAP_SEC:
-            # ★[外審第五輪 R1] 讀到「不忙」與真正結束 process 之間有一段窗★
-            #   `_restart_app()` → `restart_self()` 會先 spawn、等約 0.6 秒確認
-            #   新行程活著,★之後★才在 `_teardown_for_handover` 裡解除熱鍵。
-            #   那 0.6 秒熱鍵仍然活著:醫師按下 F9,`run_subsystem_in_thread`
-            #   在鎖內把 `_subsystem_running` 設成 True、開始寫 HIS,然後舊行程
-            #   就退出了 —— 正是這一批要消滅的「腰斬進行中的 HIS 寫入」,
-            #   只是換成一個更窄的窗。閘門的「讀 busy」與派送端的「接納新熱鍵」
-            #   之間必須有共同的鎖。
-            #   ★這才是 draining 真正該存在的位置★:不是在「等閒置」的那 15 分鐘
-            #   (那時 busy 守衛本來就擋著),而是在【已經決定要重啟】之後的交棒窗。
+            # 讀到「不忙」與真正結束 process 之間有約 0.6 秒，熱鍵仍然活著：醫師此時按 F9 就會開始寫 HIS，
+            # 然後舊行程退出 = 腰斬。所以「讀 busy」與派送端「接納新熱鍵」之間要有共同的鎖，
+            # 決定重啟之後就不再接新熱鍵。
             with self._subsystem_lock:
                 if getattr(self, "_subsystem_running", False):
                     busy = True          # 剛剛才有人進來 → 這一輪不重啟
@@ -6463,7 +6183,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 try:
                     self._restart_app()
                 finally:
-                    # ★走到這裡代表 restart_self 返回 = 接手【沒有成功】★
+                    # 走到這裡代表 restart_self 返回 = 接手【沒有成功】
                     #   (成功的話這個行程已經不在了)。旗標必須收回,
                     #   否則熱鍵從此被一道「永遠不會結束的重啟」擋死。
                     self._restart_committing = False
@@ -6483,7 +6203,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
     def _notify_restart_waiting(self, busy: bool, idle_gap: float) -> None:
         """告訴使用者「有一個自動重啟正在等 HIS 操作結束」。絕不拋。
 
-        ★人工出口就在這句話裡★:程式自己不會腰斬 HIS 寫入,所以如果它一直等
+        人工出口就在這句話裡:程式自己不會腰斬 HIS 寫入,所以如果它一直等
         (旗標卡死),要由看得到 HIS 畫面的人決定 —— 確認畫面沒有半開的單/同意書
         之後,自己關掉程式再開,重啟就完成了。
         """
@@ -6529,14 +6249,14 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             pass
 
         # 顯式 cleanup（os._exit 會跳過 atexit）
-        # [codex P2] 稽核寫入緒是 daemon,os._exit(0) 會直接砍掉它 → 關閉/更新重啟前剛入列
+        # 稽核寫入緒是 daemon,os._exit(0) 會直接砍掉它 → 關閉/更新重啟前剛入列
         # 的動作紀錄會憑空消失(更新重啟很頻繁,這不是罕見路徑)。在此做【有上限】的排空,
         # 寧可少等一下也不要丟稽核;但絕不可拖延關閉,故有硬逾時。
         try:
             self._write_everything_waiting()
             _flush_ledger_before_exit()
             _flush_delivery_ledger_before_exit()
-            # ★[外審第 2 輪 #2] 見重啟路徑同一段說明★
+            # 見重啟路徑同一段說明
             self._retry_alert_pending_save()
         except Exception:
             logging.debug("[ledger] 關閉前排空例外(忽略)", exc_info=True)
@@ -6546,7 +6266,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         except Exception:
             pass
         try:
-            # ★[2026-08-10 批次SD #7] 不可以呼叫 logging.shutdown()★
+            # 不可以呼叫 logging.shutdown()
             #   它會對每個 handler 拿 lock 再 close;若某條背景緒正持有
             #   handler lock(正在 emit/rotation),這裡就【無限期等】——
             #   視窗已經消失、單例已釋放,舊 process 卻變成看不見的殭屍;
@@ -6713,7 +6433,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         formatter = logging.Formatter('%(asctime)s [%(levelname)s]: %(message)s', datefmt='%H:%M:%S')
         queue_handler.setFormatter(formatter)
         # Log 輪詢已合併至 process_ui_queue，不需要額外排程
-        # -------------------------------------------
+        # ---
 
         # [關鍵修正] 在這裡初始化 clinic_trackers 字典，避免 AttributeError
         self.clinic_trackers = {}
@@ -6865,7 +6585,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         self.setup_hotkeys()
         # [第九輪 §4] 關鍵初始化(mutex 已取得、heavy modules 已載、熱鍵已註冊或已依模式
         # 停用)到此完成 → 向父行程回報 READY,它才做慢的拆解並退出。冷啟動時是 no-op。
-        # [外審 r10-2] ★送不到要讓它看得見★:父行程收不到 READY 會在寬限後終止本行程
+        # [外審 r10-2] 送不到要讓它看得見:父行程收不到 READY 會在寬限後終止本行程
         # (它分不出「卡死」與「訊號寫不進去」)。留 CRITICAL 才查得出真正的原因。
         if restart_handshake_active() and not restart_handshake_signal(HANDSHAKE_READY):
             logging.critical('[交握] READY 送不到父行程 —— 本行程其實已就緒;'
@@ -6880,7 +6600,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         logging.error(f"Hotkey module initialization failed: {error}")
         # [第九輪 §4] 「試過了、失敗也已處理」同樣算關鍵初始化完成:本行程會繼續以無熱鍵
         # 模式服務(門診面板/會診仍在),父行程可以退出;不回報的話父行程會等到逾時。
-        # [外審 r10-4] ★每一個 READY 發送點都要檢查送達結果★(這條降級路徑原本漏了):
+        # [外審 r10-4] 每一個 READY 發送點都要檢查送達結果(這條降級路徑原本漏了):
         # 送不到 = 父行程會判定本行程卡死並收回單例,留 CRITICAL 才查得出真正的原因。
         if restart_handshake_active() and not restart_handshake_signal(HANDSHAKE_READY):
             logging.critical('[交握] READY 送不到父行程 —— 本行程其實已就緒(無熱鍵降級模式)')
@@ -6940,7 +6660,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
     def deferred_initialization(self, network_ready: bool = False):
         """在 UI 渲染完成後才執行的初始化任務。
 
-        [2026-07-26 審查] 每一步各自隔離。原本是一條直線:`start_background_tasks()`
+        每一步各自隔離。原本是一條直線:`start_background_tasks()`
         一拋例外,後面的門診動態輪詢與【熱鍵模組載入】就整個不會執行 ——
         熱鍵是本程式的核心功能,使用者只會看到「按 F1 沒反應」,而畫面一切正常。
         彼此沒有依賴關係,一步壞不該拖垮其餘。
@@ -6985,11 +6705,11 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         _show_launch_error(_pl_launch_helper_script(_pl.SCHEDULER))
 
     def _launch_autoclock_program(self):
-        # [2026-08-02] 打卡程式在【沒有可用設定】時已改為不啟動(使用者定案:
+        # 打卡程式在【沒有可用設定】時已改為不啟動(使用者定案:
         # 沒設定的電腦不用跑 autoclock)。這顆按鈕是「設定」那條路,所以一律帶
         # --configure-if-empty(見 `_pl.AUTOCLOCK.args`):有設定就進背景模式,
         # 沒有就開設定視窗。
-        # ★不可在這裡自己判斷檔案在不在★ —— 檔案可能存在卻是 `[]`(使用者刪光最後
+        # 不可在這裡自己判斷檔案在不在 —— 檔案可能存在卻是 `[]`(使用者刪光最後
         #   一個帳號),那樣按鈕會啟動背景模式、autoclock 靜默結束,設定視窗再也
         #   叫不出來。「什麼算可用設定」只由 autoclock 判斷一次。
         _show_launch_error(_pl_launch_helper_script(_pl.AUTOCLOCK))
@@ -7407,7 +7127,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
     def _blackout_now(self) -> None:
         """[2026-07-31 使用者] 設定頁的「立即黑螢幕」按鈕。
 
-        ★只講回讀到的事★ `ScreenBlackout.show()` 回的是【視窗真的 mapped 了沒】，
+        只講回讀到的事 `ScreenBlackout.show()` 回的是【視窗真的 mapped 了沒】，
         不是「我送出了指令」。沒黑成功一定要說出來 —— 否則使用者按了按鈕、螢幕沒
         變黑、程式卻一聲不吭（這正是舊版 SC_MONITORPOWER 「log 說關了、實機沒關」
         查了兩次都查不出來的那個形狀）。
@@ -7527,7 +7247,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                         self._show_notice(title, emsg, level="error", auto_close_ms=7000)
                     case UiClinicDataMessage(doctor_name=doctor_name, data=appointment_data,
                                             is_live_final=is_live_final, missing=missing):
-                        # ★[外審 SB #2] 殭屍 worker 的過期資料不得覆蓋新資料★
+                        # [外審 SB #2] 殭屍 worker 的過期資料不得覆蓋新資料
                         #   被 age takeover 接管的那一輪醒來後仍會把舊掛號數丟進
                         #   佇列;世代不符就整筆丟棄(None=非 refresh 來源,照收)。
                         _mgen = getattr(msg, "refresh_gen", None)
@@ -7560,7 +7280,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 else:
                                     self._last_counts.fill(doctor_name, appointment_data)
                                     self.all_doctors_data[doctor_name] = appointment_data
-                                    # [codex 2026-07-17] 遠期止掛掃描的資格【綁在目前存著的這筆
+                                    # 遠期止掛掃描的資格【綁在目前存著的這筆
                                     # 資料】,不是「這位醫師曾經拿過即時資料」:因為每一筆 payload
                                     # 都會覆蓋 all_doctors_data,若資格是黏著的,之後來一筆漸進式
                                     # 部分結果(還沒併休診覆蓋)或磁碟快取 fallback 覆蓋上去,掃描
@@ -7691,7 +7411,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
     def run_subsystem_in_thread(self, func, hotkey_name, preempt_same=False):
         is_busy = False
         show_busy_notice = False
-        # ★訊息要分得開★:「前一個流程還沒完成」與「正在交棒重啟」對使用者
+        # 訊息要分得開:「前一個流程還沒完成」與「正在交棒重啟」對使用者
         #   的處置不同 —— 前者等一下再按,後者是程式馬上要換新版/釋放記憶體。
         busy_reason_restart = False
         # 僅在 else 分支(非忙碌)會被覆寫；忙碌時提前 return 不會用到。
@@ -7699,7 +7419,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         subsystem_token = 0
         is_preempt = False  # 本次是否為「同熱鍵搶占」(F11 執行中又按 F11)
         with self._subsystem_lock:
-            # ★[外審第五輪 R1] 重啟已經進入交棒★:新行程正在起來,本行程隨時
+            # 重啟已經進入交棒:新行程正在起來,本行程隨時
             #   會退出 —— 這時放一支熱鍵進來開始寫 HIS,就是被腰斬的那一筆。
             #   與 `_restart_when_hotkey_idle` 的「重查 busy」共用這把鎖,
             #   兩件事因此是原子的(旗標由該處在鎖內設,接手失敗時收回)。
@@ -7714,7 +7434,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     show_busy_notice = True
             elif self._subsystem_running:
                 if preempt_same and self._subsystem_current_hotkey == hotkey_name:
-                    # [2026-06-15] 同一支熱鍵(F11)執行中又被按下 → 終止前一次、改從這次
+                    # 同一支熱鍵(F11)執行中又被按下 → 終止前一次、改從這次
                     # 重新開始(其餘熱鍵維持「忙碌略過」)。等同對舊流程做一次 F12:把舊
                     # thread 加入 per-thread 取消集合(check_stop 會讓它 bail),並 bump token
                     # 讓舊流程的 finally/看門狗失效;本次直接接手 running。下方沿用既有
@@ -7798,7 +7518,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     self._subsystem_thread = threading.current_thread()
                 logging.info(f"Starting subsystem from {hotkey_name}...")
                 put_ui_message(self.ui_queue, UiStatusMessage(text=f'狀態: {hotkey_name} - 執行中...'))
-                # [P2-05] 本次熱鍵流程的交易關聯 ID(nonce#hotkey#token,每次按下唯一;
+                # 本次熱鍵流程的交易關聯 ID(nonce#hotkey#token,每次按下唯一;
                 # 熱鍵單一執行故不會撞號;nonce 為 process 唯一,跨重啟不撞號 —— 見 _SESSION_NONCE)。
                 # 本 wrapper 在本熱鍵緒上跑,func() 內的 _record_his_action 讀同一個
                 # thread-local → 同次流程的稽核紀錄共用此 id。
@@ -7829,7 +7549,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     self._show_notice(*said, level="warn", auto_close_ms=15_000)
                 put_ui_message(self.ui_queue, UiStatusMessage(text=f'狀態: {hotkey_name} - 發生未預期錯誤'))
             finally:
-                _his_correlation.cid = ""     # [P2-05] 收尾清關聯 ID(新緒本就乾淨,防禦性)
+                _his_correlation.cid = ""     # 收尾清關聯 ID(新緒本就乾淨,防禦性)
                 with self._subsystem_lock:
                     if getattr(self, '_subsystem_thread_ident', None) == threading.get_ident():
                         self._subsystem_thread_ident = None
@@ -7861,7 +7581,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         try:
             thread.start()
         except Exception:
-            # [2026-11-03] running 已在上方設為 True,看門狗卻還沒啟動、wrapper 的 finally
+            # running 已在上方設為 True,看門狗卻還沒啟動、wrapper 的 finally
             # 也不會跑 → 不收回的話之後每支熱鍵都永遠「忙碌中」直到重啟。
             with self._subsystem_lock:
                 if self._subsystem_token == subsystem_token:
@@ -7874,14 +7594,10 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 text=f'狀態: {hotkey_name} - 無法啟動，請再按一次'))
             return
 
-        # [stability][W1 2026-07-03] 硬上限看門狗：流程若卡住超過 HOTKEY_HARD_TIMEOUT_SEC，
-        # wrapper 的 finally 跑不到 → _subsystem_running 永遠 True。
-        # 【安全變更】舊版逾時後會「強制解鎖」讓其他熱鍵恢復,但卡住的 worker 仍活著、
-        # 可能正卡在 HIS 半寫入 → 第二支熱鍵並行寫同一病歷/醫令 = billing 錯亂。
-        # 改為:worker thread 還活著就【絕不解鎖】,只警告醫師(F12/重啟);worker 一旦
-        # 結束或 HIS 恢復,其 finally 會自行清旗標、熱鍵自動恢復。只有「旗標殘留但 thread
-        # 已死」(finally 沒清到,罕見)才由看門狗代清。搭配 W2 主視窗尋找逾時,多數卡死
-        # 已能自解,真正需要重啟的永久死結才會維持鎖定。timeout 180s 避免誤判慢流程。
+        # 硬上限看門狗：流程卡住超過 HOTKEY_HARD_TIMEOUT_SEC 時，worker 還活著就【絕不解鎖】，只警告醫師
+        # （F12／重啟）：它可能正卡在 HIS 半寫入，第二支熱鍵並行寫同一病歷 = billing 錯亂。
+        # worker 結束後 finally 會自己清旗標；只有「旗標殘留但 thread 已死」才由看門狗代清。
+        # 180s 避免誤判慢流程。
         HOTKEY_HARD_TIMEOUT_SEC = 180
 
         def _hotkey_hard_timeout_watch():
@@ -7999,7 +7715,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             else:
                 hotkeys_to_register = dict(_adaptive_descs)
 
-            # ─── 熱鍵守門：F1-F4、F6 嚴格 (僅 TFopdmain)；F9-F12 寬鬆 (含醫院子視窗) ────
+            # ── 熱鍵守門：F1-F4、F6 嚴格 (僅 TFopdmain)；F9-F12 寬鬆 (含醫院子視窗) ──
             # 使用者反映：
             #   1. F5 在 Chrome 會卡到瀏覽器刷新 → suppress=False (放過 keypress)
             #   2. F1-F5 在 TfrmOpdCS (排檢) 不能執行 → 必須嚴格 (only TFopdmain)
@@ -8043,7 +7759,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 key_name, "前景=%r 不在 allow list %s",
                                 class_name, tag)
                             return
-                        # [L5 2026-07-09] #32770 是【任何程式】共用的 Windows 標準對話框 class;
+                        # #32770 是【任何程式】共用的 Windows 標準對話框 class;
                         # 只憑 class 放行會讓別的程式的對話框在前景時也能觸發 F9-F12(對 HIS 背景
                         # 亂動)。額外要求該 #32770 確實屬於 HIS 行程,否則 skip。其餘 class 都是 HIS
                         # 專屬,不需此檢查。找不到 HIS/取不到 PID → 保守 skip。
@@ -8065,7 +7781,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 return _wrapped
 
             def _blackout_gate(callback, key_name):
-                """★[2026-07-30] 黑幕蓋著時吃掉這一次熱鍵。★
+                """黑幕蓋著時吃掉這一次熱鍵。
 
                 醫師為了喚醒螢幕按的那一下，可能就是 F1/F9 —— 若照樣觸發，就會在他
                 【還看不見畫面】的狀態下對 HIS 寫劑量/計費。黑幕會被同一下按鍵收起，
@@ -8079,9 +7795,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     callback()
                 return _gated
 
-            # [R8-P2 外審 r1] ★交易閘門★:rollback 靠 `keyboard.unhook_all()`,而它可能
+            # [R8-P2 外審 r1] 交易閘門:rollback 靠 `keyboard.unhook_all()`,而它可能
             # 失敗(add_hotkey 會失敗的時候,正是 hook 機制不健康的時候 —— 兩者相關聯)。
-            # 不變量「未完整提交的熱鍵不可執行」★不可以依賴 unhook 成功★:每個 callback
+            # 不變量「未完整提交的熱鍵不可執行」不可以依賴 unhook 成功:每個 callback
             # 外面包一層閘門,只有「本交易已提交」時才放行。交易開始就把 committed 清成
             # None → 上一筆交易殘留的 callback(若開頭 unhook 也失敗)同樣變成 inert。
 
@@ -8094,7 +7810,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                             "[hotkey] %s 屬於未完整提交的註冊交易(txn=%s)→ 不執行",
                             key_name, txn)
                         return
-                    # [2026-11-03] keyboard 套件的事件處理緒不攔例外:任何 callback 拋出 →
+                    # keyboard 套件的事件處理緒不攔例外:任何 callback 拋出 →
                     # 該緒結束,F1~F12、縮寫、心跳全部無聲失效到重啟。最外層一律攔下。
                     try:
                         callback()
@@ -8158,7 +7874,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                                 and getattr(self, '_hotkey_txn_committed', None) == txn):
                             if k in _PET_OVERLAY_EXEMPT_HOTKEYS:
                                 return f()
-                            # [外審 2026-12-04 P1] 熱鍵動作期間把桌面寵物全部藏起來:動作裡有
+                            # 熱鍵動作期間把桌面寵物全部藏起來:動作裡有
                             # 實體點擊 HIS 欄位與螢幕取樣,寵物爬過去會接走點擊或被當成畫面內容。
                             # 第 2 輪:藏不好(確認不了看不見)就整個中止,不冒險。
                             with _desk_pet_overlays_hidden() as pets_hidden:
@@ -8184,7 +7900,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     keyboard_backend.on_release_key(
                         key, lambda _event, action=callback: action(), suppress=False)
                 else:
-                    # [2026-11-03] 不用 add_hotkey:它要求「keyboard 記錄的按住鍵整組 ==
+                    # 不用 add_hotkey:它要求「keyboard 記錄的按住鍵整組 ==
                     # (F1,)」才觸發。鎖定螢幕/UAC/Ctrl+Alt+Del/遠端桌面切換常漏收某鍵的
                     # KEY_UP,該鍵永遠留在套件的按住表 → 之後每次 F1 都被當成組合鍵,
                     # 無聲失效到重啟。on_press_key 只比對本鍵 scan code;組合鍵由
@@ -8225,28 +7941,22 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             except Exception:
                 logging.exception("[abbrev] setup_hotkeys 結尾 install 失敗")
         except Exception as e:
-            # [外審 r2] ★進來第一件事:撤銷提交★。提交點在 F12 掛上之後,但後面的
+            # [外審 r2] 進來第一件事:撤銷提交。提交點在 F12 掛上之後,但後面的
             # label/UI 佇列/log 仍可能拋例外 —— 那時 committed 已經等於本交易,若 rollback
             # 的 unhook_all 又失敗,整組 callback 會在「畫面說註冊失敗」的狀態下照樣執行。
             # 不論例外發生在哪一步,離開本函式時 committed 一律不等於任何存活的交易。
             self._hotkey_txn_committed = None
             self._floating_hotkey_registered = False
             logging.error(f"Failed to register hotkeys: {e}", exc_info=True)
-            # [R8-P2 2026-09-03] ★註冊是一筆交易:中途任何一鍵失敗 → 全部 rollback★。
-            # F1~F11 是逐一 add_hotkey、F12(中止=救援鍵)排在最後。第 k 鍵拋例外時,
-            # 前 k-1 鍵已經掛上而且★仍然有效★:畫面說「熱鍵註冊失敗」,實際上會對
-            # HIS 寫劑量/計費的 F1~F5 還按得動,而中止鍵可能剛好不存在。30 秒後 retry
-            # 才會再 unhook_all;第 5 次仍失敗就放棄 → 半套熱鍵一直留到手動重啟。
-            # 本函式結束時只允許兩種狀態:★完整成功,或 clinical hotkeys = 0★。
-            # [外審 r1] rollback 本身也可能失敗 —— 那時 registry 裡仍有半套,但它們
-            # 全部包著交易閘門而 committed 仍是 None → ★一顆都不會執行★。這裡據實
-            # 記 ERROR,不可以假裝拔乾淨了。
+            # 註冊是一筆交易：中途任何一鍵失敗 → 全部 rollback。F12（中止鍵）排在最後，半套註冊等於
+            # 會寫劑量/計費的鍵還按得動、中止鍵卻不存在，而且可能留到手動重啟。結束時只允許完整成功或 0 個。
+            # rollback 也可能失敗，但它們全部包著交易閘門而 committed 仍是 None，一顆都不會執行；據實記 ERROR。
             if not safe_unhook_all_hotkeys(keyboard_backend):
                 logging.error(
                     "[hotkey] 註冊失敗後 rollback(unhook_all)也失敗 —— 半套熱鍵仍在"
                     " registry,但已由交易閘門封鎖(committed=None),不會執行")
-            # [AB-09] ★縮寫速寫獨立於熱鍵,失敗路徑也一定要重掛★,而且★要排在
-            # rollback 之後★(反過來會把剛掛好的 abbrev hook 又拔掉)。
+            # [AB-09] 縮寫速寫獨立於熱鍵,失敗路徑也一定要重掛,而且要排在
+            # rollback 之後(反過來會把剛掛好的 abbrev hook 又拔掉)。
             # 其餘每一條 unhook 路徑(院外模式、解析度不符)都有重掛,只有這裡漏了。
             try:
                 self._install_abbrev_listeners()
@@ -8355,7 +8065,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             self._hk_dead_strikes = 0
             return
 
-        # [2026-11-03] 閒置秒數必須在探針【之前】讀:探針以 SendInput 注入 F24,Windows
+        # 閒置秒數必須在探針【之前】讀:探針以 SendInput 注入 F24,Windows
         # 會把它算成使用者輸入、閒置歸零 → 之後讀永遠 < 30s,自動重啟條件永遠達不到。
         idle = system_idle_seconds()
         # hook 安靜一段時間（可能只是沒人打字，也可能 hook 死了）→ 主動探針確認
@@ -8378,7 +8088,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             system_idle_sec=idle,
             seconds_since_last_restart=secs_since_restart,
             restarts_this_session=getattr(self, '_hk_auto_restart_count', 0),
-            # [SP-03 2026-07-12] idle 門檻 3s→30s:僅在使用者閒置較久才自動重啟,避免操作中打斷。
+            # idle 門檻 3s→30s:僅在使用者閒置較久才自動重啟,避免操作中打斷。
             # (重啟計數跨行程持久化屬 SP-03 之(b),涉 settings 檔隔離,緩修。)
             idle_required_sec=30.0,
         ):
@@ -8431,17 +8141,12 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             return deepcopy(self.all_doctors_data)
 
     def _doctor_alert_proximity_tier(self, doctor_name, doctors_data_snapshot=None):
-        """[2026-07-13 使用者] 回傳醫師鄰近止掛門檻的等級（決定優先刷新間隔）：
-          'critical' 已達門檻-3  → 每 10 分刷新該醫師一次（±10-20% 抖動）
-          'mid'      已達門檻-5  → 每 15 分刷新該醫師一次（±10-20% 抖動）
-          'near'     已達門檻-10 → 每 30 分刷新該醫師一次（±10-20% 抖動）
-          None       皆非        → 不納入優先刷新（走一般 3 小時全體刷新）
-        純讀當前快取，只刷該醫師、不連動其他醫師。
+        """回傳醫師鄰近止掛門檻的等級（決定優先刷新間隔，±10-20% 抖動；使用者 2026-07-13）：
+        'critical' 已達門檻-3 → 10 分；'mid' 門檻-5 → 15 分；'near' 門檻-10 → 30 分；None → 一般 3 小時全體刷新。
 
-        [2026-08-06 外審 P2-01] 提醒開關關閉的醫師一律回 None ——「這台不負責該醫師
-        的止掛監測」時，把他升到 10/15/30 分高頻刷新只是白白增加院方請求（行事曆
-        上色與寄信同樣受開關管控，不刷也不影響顯示）。黃建仁/謝佳陵有原廠門檻，
-        若不擋，即使開關預設關也會被拉進高頻刷新。"""
+        純讀當前快取，只刷該醫師。提醒開關關閉的醫師一律回 None：這台不負責他的止掛監測，
+        高頻刷新只是白白增加院方請求。
+        """
         if not doctor_name:
             return None
         if not self._is_doctor_alert_enabled(doctor_name):
@@ -8556,7 +8261,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             logging.warning("[黑幕] 初始化失敗（仍會送 SC_MONITORPOWER）",
                             exc_info=True)
             _screen_blackout = None
-        # ★[2026-07-31 使用者定案] 閒置 15 分鐘自動關螢幕的 watchdog 已移除★
+        # [2026-07-31 使用者定案] 閒置 15 分鐘自動關螢幕的 watchdog 已移除
         #   螢幕只由「設定頁 →『立即黑螢幕』按鈕」控制（`_blackout_now`）。
 
         self.startup_phase_text.set("任務排程")
@@ -8612,14 +8317,14 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 閒下來先準備判讀病歷的字典：更新後第一次按 F6 不必等。排在其他啟動工作之後
         self.root.after(25000, self._prepare_diagnoses)
 
-        # [P1-03] 開機也清一次保留期:每天重開程式的機器不會跑到 07:15 那個排程,
+        # 開機也清一次保留期:每天重開程式的機器不會跑到 07:15 那個排程,
         # 只有排程就等於「這台機器永遠不清」。18s 排在稽核檢查之後,避開啟動高峰。
         self.root.after(18000, lambda: _submit_startup_background(
             "retention-sweep-startup", run_retention_sweep))
 
         # [GPT-5.6 P2-03] 開機把「已通知改版版本」從磁碟載回記憶體 → 重啟後同一改版不重寄。
         # 早點做(400ms),趕在使用者按第一個 F 鍵、偵測到改版之前;檔案 IO 因此不落在熱鍵路徑。
-        # [codex R1 2026-07-23] 走 _if_watchdog 版:非 watchdog 機不寄改版通知,也就不需要(也
+        # 走 _if_watchdog 版:非 watchdog 機不寄改版通知,也就不需要(也
         # 不該)碰 his_drift_notified.json;gate 判斷在背景緒做,不落主緒。
         self.root.after(400, lambda: _submit_startup_background(
             "canary-drift-seed", _seed_his_drift_notified_if_watchdog))
@@ -8669,7 +8374,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                         doc_name = doc.get("name")
                         if not doc_name:
                             continue
-                        # [2026-08-06 外審 P2-01] 提醒開關關閉 → 不納入優先刷新
+                        # 提醒開關關閉 → 不納入優先刷新
                         # (不寄信也不上色的醫師,高頻刷新只是白增院方請求)。
                         if not self._is_doctor_alert_enabled(doc_name):
                             self._priority_refresh_plan.pop(doc_name, None)
@@ -8732,8 +8437,8 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 lambda: run_named_job("audit-health-daily",
                                       lambda: self.bg_executor.submit(audit_health_check))
             ).tag("audit", "daily")
-            # [P1-03] 保留期清掃：07:15（稽核健康檢查之前，兩者都在打卡 07:31 之前
-            # 跑完）。★不可只在啟動時掃★——跨夜長駐的機器可以好幾週不重開，
+            # 保留期清掃：07:15（稽核健康檢查之前，兩者都在打卡 07:31 之前
+            # 跑完）。不可只在啟動時掃——跨夜長駐的機器可以好幾週不重開，
             # 那正是「宣告 30 天卻留了一年」的成因。
             schedule.every().day.at("07:15").do(
                 lambda: run_named_job("retention-sweep-daily",
@@ -8756,7 +8461,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     )
                 ).tag("update-check", "daily-3x")
 
-            _sched_last_date = date.today()   # [2026-06-26] 跨日偵測用
+            _sched_last_date = date.today()   # 跨日偵測用
             while not stop_event_main.is_set():
                 # [穩定性] run_pending 包 try/except：schedule 預設會把工作的例外往外拋，
                 # 若任一工作(尤其直接註冊、未經 run_named_job 的 dynamic_cl_checker)拋例外，
@@ -8766,7 +8471,7 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                 except Exception:
                     logging.error("schedule.run_pending 例外（已忽略，保住排程迴圈）", exc_info=True)
 
-                # [2026-06-26] 跨日強制刷新打卡狀態:程式開著跨過半夜時,主動觸發一次乾淨查詢(等於
+                # 跨日強制刷新打卡狀態:程式開著跨過半夜時,主動觸發一次乾淨查詢(等於
                 # 自動幫使用者「重開那一下」),不用等 08:00、也不用真的重開。00:00 一過幾秒內就更新成
                 # 新的一天(尚未打卡前正常顯示未打卡,07:31 打卡後 08:00 排程那次會帶到)。
                 try:
@@ -8877,14 +8582,14 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
                     title="更新沒有完成", msg=_update_failed_text([str(e)])))
 
 def single_instance_gate() -> str:
-    """開機單例判定 → 三態;不確定時★問使用者★,取消就離開。
+    """開機單例判定 → 三態;不確定時問使用者,取消就離開。
 
-    ★[R3-P2-04] 「拿到了」與「查不出來」不是同一件事★:舊的
+    [R3-P2-04] 「拿到了」與「查不出來」不是同一件事:舊的
     `ensure_single_instance` 在 mutex API 壞掉時一律回 True,呼叫端因此把
     「不知道」當成「安全」—— 而雙開的後果是兩份 keyboard hook 搶同一組熱鍵、
     兩個 Chrome、log rotate 撞檔。
 
-    處置沿用排班程式(`scheduler.py`)的作風:★不 fail-closed★
+    處置沿用排班程式(`scheduler.py`)的作風:不 fail-closed
     (診間開不了程式的代價比雙開更大),而是明確告訴使用者現在無法確認,
     由人決定要不要繼續。主程式沒有自報 PID,所以沒有第二條路可查。
     """
@@ -8894,7 +8599,7 @@ def single_instance_gate() -> str:
     state = acquire_single_instance(
         "Local\\CMUH_Skin_Main_SingleInstance_v1", retry_sec=mutex_retry_sec())
     if state == INSTANCE_ALREADY_RUNNING:
-        # [外審 r10-2] ★交握起來的子行程要靜默退出★:它是重啟的接手候選,搶不到單例代表
+        # [外審 r10-2] 交握起來的子行程要靜默退出:它是重啟的接手候選,搶不到單例代表
         # 舊行程已經把服務收回去了(交棒沒成立)。跳一個要人工按掉的對話框只會讓使用者
         # 在診間收到莫名其妙的視窗,而且重啟會重試 → 對話框累積。使用者自己雙擊開的
         # (冷啟動、沒有交握)才需要被告知「已經開著了」。
@@ -8978,11 +8683,11 @@ if __name__ == "__main__":
     # [穩定性] Tk callback (.after() / 事件 binding) 未捕獲例外處理：
     # Tk 預設只 print 到 stderr (pythonw 看不到)。override 後寫進 logging，
     # 任何 callback 拋例外都能在 automation_ui.log 看到完整 traceback。
-    # [v18 2026-05-25] 抽到 cmuh_common.tk_exception 共用，讓 scheduler /
+    # 抽到 cmuh_common.tk_exception 共用，讓 scheduler /
     # consult_query / autoclock 三支也用同一份 handler。
     try:
         from cmuh_common.tk_exception import install_tk_exception_handler
-        # [2026-08-10 批次SA] handler 內部已改為節流實作(tk_stability)。
+        # handler 內部已改為節流實作(tk_stability)。
         install_tk_exception_handler(main_root, program="主程式")
     except Exception:
         logging.debug("Tk callback exception hook 失敗", exc_info=True)
@@ -9015,7 +8720,7 @@ if __name__ == "__main__":
     # [Phase 0 2026-08-26 使用者定案] 資源自我量測:跑主程式時自動量,不另開視窗。
     #   量整個家族(主程式/會診查詢/打卡/watchdog+子孫行程樹)與整機情境,
     #   每 5 分鐘一筆 → settings 目錄的 resource_meter_YYYYMM.csv。
-    #   ★fail-open★:量測掛了絕不影響本業(啟動失敗只留 debug log)。
+    #   fail-open:量測掛了絕不影響本業(啟動失敗只留 debug log)。
     try:
         from cmuh_common.resource_meter import ResourceMeter
         _resource_meter = ResourceMeter(
@@ -9033,25 +8738,10 @@ if __name__ == "__main__":
     # 使用者要手動重啟。寧可資料潛在掉一點也比 RAM 失控好。
     try:
         from cmuh_common.health import start_health_monitor
-        # 主程式沒有外層 watchdog 會接手，所以給 restart_callback：RAM 連續爆表時
-        # 要自己重啟,而不是只 os._exit 後就再也不回來。
-        # ★[外審第五輪 R5-P2-01] 這條路以前【繞過】了重啟匯流點★
-        #   舊寫法是 `restart_self(["--background"], hard_exit_code=1)`,
-        #   於是 health 的監看緒可以在任何時刻直接結束 process —— 少了三件
-        #   `_restart_app()` 會做的事:
-        #     ① 熱鍵閒置閘門(可能腰斬進行中的 HIS 寫入 → 殘單/同意書半開,
-        #        而且本地 state machine 還沒把結果分類完 = submitted-but-unverified);
-        #     ② 完整收尾(舊版的 pre_exit_callback 只 flush 寄送帳本,
-        #        ★漏了 `_flush_ledger_before_exit()`(HIS 稽核帳本)與
-        #        `_retry_alert_pending_save()`★ → 剛入列的 HIS 動作紀錄隨 process
-        #        消失,也就是「外部副作用可能已發生,本地補償證據卻不見了」);
-        #     ③ 「新行程確認接手之後才拆解舊行程」的可用性保護。
-        #   改成走同一個閘門:RAM 再高也不是腰斬 HIS 寫入的理由;熱鍵一閒置
-        #   (只要 8 秒)就會重啟,收尾也由 `_restart_app` 統一做。
-        #   pre_exit_callback 因此拿掉 —— 留著只會在每個 tick 做一次不完整的
-        #   flush(而且此刻根本還沒要退出)。
-        # [2026-06-16 觀測] warn_callback:自動重啟前一個 tick(~5 分鐘前)先跳通知,
-        # 讓使用者有機會先存檔,不再無預警重啟消失。daemon 緒呼叫,只做輕量通知。
+        # 主程式沒有外層 watchdog 接手，所以 RAM 連續爆表時要自己重啟（restart_callback）。
+        # 走同一個重啟閘門，不可以直接 restart_self：會腰斬進行中的 HIS 寫入、漏掉帳本收尾
+        # （外部副作用可能已發生、證據卻不見了）、也沒有「新行程接手之後才拆解」的保護。熱鍵閒置 8 秒就會重啟。
+        # warn_callback：重啟前一個 tick（約 5 分鐘前）先通知，讓使用者先存檔；daemon 緒呼叫，只做輕量通知。
         def _ram_restart_warn(rss_mb, crit_mb, eta_min):
             try:
                 # [IF-03] 此 callback 由 health monitor 監看緒 inline 呼叫;必須用【非阻塞】版,否則
@@ -9073,7 +8763,7 @@ if __name__ == "__main__":
     except Exception:
         logging.debug("health monitor 啟動失敗", exc_info=True)
 
-    # ─── 內層 watchdog (B)：daemon thread，每 30s 巡邏 ─────────────────
+    # ── 內層 watchdog (B)：daemon thread，每 30s 巡邏 ──
     # 目的：自動 kill+重啟 卡死的 consult_query / 被誤關的打卡
     # 配合 schtasks 每 2 分鐘觸發 watchdog_runner.py --once 為外層 C
     # B+C 之間用 settings/.watchdog_locks/ 互斥（同程式 90s 內不會被雙方
@@ -9122,13 +8812,10 @@ if __name__ == "__main__":
         except Exception:
             pass
     try:
-        # [2026-07-08 使用者需求] 一般啟動與背景重啟一致：直接從 withdrawn 進 iconify
-        # （實測不會 map、不閃、不搶焦點），主程式開啟後就縮在工作列，不像一般程式疊加顯示
-        # 在螢幕上。使用者第一次從工作列還原(<Map>, state=normal)時，才放到偏好螢幕
-        # （現為【主螢幕】，見 choose_preferred_monitor）並最大化，之後則放回上次的大小、位置和頁面
-        # （main_window/window_memory.py，使用者 2026-12-23）——兼顧「開啟不干擾」與
-        # 「還原後仍是熟悉的最大化視窗」。原本一般啟動會 deiconify 疊加、且偏好副螢幕。
-        # [2026-12-28 使用者定案] 自己點圖示打開的，準備好就直接打開視窗；開機自動啟動和背景重啟照舊縮著。
+        # 背景重啟和開機自動啟動：從 withdrawn 直接 iconify，縮在工作列，不閃、不搶焦點。
+        # 第一次從工作列還原（<Map>, state=normal）時才放到偏好螢幕（主螢幕）並最大化，之後放回上次的
+        # 大小、位置和頁面（main_window/window_memory.py，使用者 2026-12-23）。
+        # 自己點圖示打開的，準備好就直接打開視窗（2026-12-28 使用者定案）。
         main_root.attributes("-topmost", False)
 
         def _maximize_on_first_restore(event=None):

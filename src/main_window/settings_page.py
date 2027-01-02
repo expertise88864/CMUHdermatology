@@ -117,7 +117,7 @@ class SettingsPageMixin:
         self._settings_check_id: str | None = None
         self._watch_settings_fields()
 
-    # ── 分類 ─────────────────────────────────────────────────────────
+    # ── 分類 ──
     def _show_settings_category(self) -> None:
         title = self._settings_category.get()
         for other, frame in self._settings_frames.items():
@@ -146,7 +146,7 @@ class SettingsPageMixin:
             self._settings_category.set(title)
             self._show_settings_category()
 
-    # ── 會存檔的欄位 ─────────────────────────────────────────────────
+    # ── 會存檔的欄位 ──
     def _prepare_settings_fields(self) -> None:
         """存檔要讀的東西全部先建好，不論使用者有沒有點過那一類。"""
         self.r_doctor_entries = {
@@ -297,14 +297,14 @@ class SettingsPageMixin:
         for part in self._settings_footer:
             part.grid() if shown else part.grid_remove()
 
-    # ── 各分類的內容 ─────────────────────────────────────────────────
+    # ── 各分類的內容 ──
     def _build_general_settings(self, page: ttk.Frame) -> None:
         section(page, "使用環境", first=True)
         box = card(page)
         ttk.Checkbutton(row(box, "院外模式", "停用 HIS 熱鍵，門診動態（F7）照常。馬上生效，下次啟動也會維持。"),
                         style="Switch.TCheckbutton", variable=self.out_of_hospital_var,
                         command=self._out_of_hospital_changed).pack()
-        # 螢幕只由這顆按鈕關；自動關螢幕已依使用者要求移除（2026-07-31）
+        # 螢幕只由這顆按鈕關；自動關螢幕已依使用者要求移除
         ttk.Button(row(box, "黑螢幕", "蓋住所有螢幕，動一下滑鼠或按任何鍵就恢復。"),
                    text="立即黑螢幕", command=self._blackout_now).pack()
 
@@ -387,7 +387,7 @@ class SettingsPageMixin:
         names = dict.fromkeys(name for _code, name in self._doctor_rows())
         self._my_name_box.configure(values=[NOBODY, *names, *([mine] if (mine := self._my_name()) and mine not in names else [])])
 
-    # ── 換科別 ───────────────────────────────────────────────────────
+    # ── 換科別 ──
     def _doctor_rows(self) -> list[tuple[str, str]]:
         """名單目前的（代號, 姓名）。"""
         tree = self.doctors_tree
@@ -449,7 +449,7 @@ class SettingsPageMixin:
         self._settings_edited()
 
     def _build_alert_settings(self, page: ttk.Frame) -> None:
-        # 按儲存才生效：背景提醒讀的是存檔成功後才更新的名單（2026-08-08 外審）
+        # 按儲存才生效：背景提醒讀的是存檔成功後才更新的名單
         section(page, "達到幾人時提醒", "空白的不提醒；格子後面是最近一診目前的人數，到了會變紅。", first=True)
         self.alert_table.pack(fill="x")
         ttk.Label(page, text="半夜 0–8 點只寄信、不跳視窗。每台電腦各自設定，同一位醫師只要一台提醒就好，才不會重複寄信。",

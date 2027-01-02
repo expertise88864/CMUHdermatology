@@ -138,15 +138,15 @@ def test_preview_rejects_unreadable_cross_month_clerk_source(tmp_path,
     storage.save_month("2026-10", {"day_slots": preview})
     service = RosterService(storage)
 
-    explanation = service.day_preview_explanation("2026-10", preview)
+    explanation = service.day_preview_analysis("2026-10", preview)["explanation"]
     assert "跟診 2" in format_day_explanation(explanation)
     stale = DaySolveResult(preview, [], [], "old fingerprint", "old revision")
     with pytest.raises(ValueError, match="資料已變動"):
-        service.day_preview_explanation("2026-10", preview, expect=stale)
+        service.day_preview_analysis("2026-10", preview, expect=stale)["explanation"]
 
     Path(storage._month_path("2026-09")).write_text("{invalid", encoding="utf-8")
     with pytest.raises(ValueError, match="2026-09.json"):
-        service.day_preview_explanation("2026-10", preview)
+        service.day_preview_analysis("2026-10", preview)["explanation"]
     with pytest.raises(ValueError, match="2026-09.json"):
         service.day_current_course_stats("2026-10")
 

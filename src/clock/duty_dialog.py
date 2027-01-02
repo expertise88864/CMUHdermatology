@@ -121,7 +121,7 @@ class DutyDialog:
         self.day.trace_add("write", lambda *_: self.rows[0].at.set(self._first_time()))
         self.preview()
 
-    # ── 帳號 ─────────────────────────────────────────────────────────
+    # ── 帳號 ──
     def _add_name(self, name: str, ticked: bool, busy: bool = False) -> None:
         var = self.ticks[name] = tk.BooleanVar(self.window, ticked)
         var.trace_add("write", lambda *_: self.preview())
@@ -149,7 +149,7 @@ class DutyDialog:
         self.preview()
         return True
 
-    # ── 分段 ─────────────────────────────────────────────────────────
+    # ── 分段 ──
     def _new_row(self, saved: dict[str, Any]) -> None:
         row = _Row(self.window, not self.rows, saved)
         self.rows.append(row)
@@ -211,7 +211,7 @@ class DutyDialog:
         start, soon = shift_start(self._days[self.day.get()]), self._now() + timedelta(minutes=5)
         return f"{max(start, soon):%H:%M}"
 
-    # ── 右邊：預計的時間 ─────────────────────────────────────────────
+    # ── 右邊：預計的時間 ──
     def _build_plan(self, page: ttk.Frame) -> None:
         section(page, "預計時間", first=True)
         self.note = ttk.Label(page, style="Note.TLabel", padding=0, justify="left", wraplength=px(page, 310))
@@ -261,7 +261,7 @@ class DutyDialog:
     def _say(self, text: str, wrong: bool = False) -> None:
         self.note.configure(text=text, foreground=theme.STOPPED.ink if wrong else theme.FADED)
 
-    # ── 登入確認、啟動 ───────────────────────────────────────────────
+    # ── 登入確認、啟動 ──
     def _filled_in(self) -> list[Any]:
         return [self.day.get(), self._chosen(), *(row.saved() for row in self.rows)]
 

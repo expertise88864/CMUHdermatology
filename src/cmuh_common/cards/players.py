@@ -56,7 +56,7 @@ def move(game: Any, p: int, level: str, rng: random.Random) -> None:
         _colorcard(game, p, level, rng, friend)
 
 
-# ── 大老二 ────────────────────────────────────────────────────────────
+# ── 大老二 ──
 
 def _turns(hand: list) -> float:
     """這手牌大約還要幾手才出得完：先拆出五張和對子，剩下的算單張；大牌算半手（出得去又拿回出牌權）。"""
@@ -160,7 +160,7 @@ def _pick(game: bigtwo.Game, p: int, level: str, rng: random.Random, friend: Fri
     return cards
 
 
-# ── 三局一場：加碼、收手 ──────────────────────────────────────────────
+# ── 三局一場：加碼、收手 ──
 
 _RAISE = {"阿急": .27, "老穩": .43, "小算": .4}
 
@@ -184,7 +184,7 @@ def stakes(match: Match, game: bigtwo.Game, p: int) -> str:
     return ""
 
 
-# ── 運氣成分高的三種：只有簡單、普通 ──────────────────────────────────
+# ── 運氣成分高的三種：只有簡單、普通 ──
 
 def _pickred(game: pickred.Game, p: int, level: str, rng: random.Random, friend: Friend) -> None:
     hand = game.hands[p]

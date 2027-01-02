@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-from cmuh_common.roster.clinic_grid import is_session_open, month_grid  # noqa: E402
+from cmuh_common.roster.clinic_grid import month_grid  # noqa: E402
 from cmuh_common.roster.model import ClerkBatch  # noqa: E402
 from cmuh_common.roster.solve_day import (  # noqa: E402
     BIOPSY, PHOTO, REST, TREATMENT, DaySolveInput, FairCounters,
@@ -27,7 +27,7 @@ def test_month_grid_template_expansion():
     g = month_grid("2026-08", _TEMPLATE, holidays=set())
     assert g[date(2026, 8, 3)]["上午"] == ["101", "103"]     # 週一
     assert g[date(2026, 8, 3)]["下午"] == ["101"]
-    assert is_session_open(g, date(2026, 8, 3), "上午")
+    assert g[date(2026, 8, 3)]["上午"]
 
 
 def test_month_grid_wed_pm_closed_and_holiday_excluded():

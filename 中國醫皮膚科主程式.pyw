@@ -20,7 +20,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def _log_file(name):
-    """[2026-12-10] log 集中在 <app>/logs(主資料夾只留要點的程式)。資料夾建不起來就退回 <app>。"""
+    """log 集中在 <app>/logs(主資料夾只留要點的程式)。資料夾建不起來就退回 <app>。"""
     d = os.path.join(_HERE, "logs")
     try:
         os.makedirs(d, exist_ok=True)
@@ -30,7 +30,7 @@ def _log_file(name):
 
 
 def _note_resolver_failure(why):
-    """[外審 P1-03] ★「resolver 壞了」不可以摺進「沒有指標」那個安靜的正常狀態★
+    """「resolver 壞了」不可以摺進「沒有指標」那個安靜的正常狀態
 
     `version_pointer.py` 對【壞掉的指標】會寫 log,但 stub 這一層以前對
     「resolver 自己載不進來」(語法錯、import 失敗、exec 失敗)只是
@@ -57,23 +57,23 @@ def _note_resolver_failure(why):
 def _resolve_src():
     """[批次L L1] 讀 `current.txt` 決定要載入哪一棵 src。
 
-    ★六支 stub 這一段必須逐字相同★（有測試釘住）。邏輯全在
+    六支 stub 這一段必須逐字相同（有測試釘住）。邏輯全在
     `<app>/version_pointer.py`,這裡只負責「載不進來也要能開機」:
     stub 與 version_pointer 都是就地更新的檔,一次更新可能只換到一半 ——
     那時仍然要走現行的 `<app>/src`,不可以讓六支程式一起起不來。
-    ★用 spec_from_file_location 而不是把 app 根目錄塞進 sys.path★:
+    用 spec_from_file_location 而不是把 app 根目錄塞進 sys.path:
     根目錄進了 sys.path 就會永久參與所有 import 解析。
     """
     fallback = os.path.join(_HERE, "src")
     _p = os.path.join(_HERE, "version_pointer.py")
-    # ★[外審] 只有【這個檔不存在】才是安靜的正常狀態★
+    # 只有【這個檔不存在】才是安靜的正常狀態
     #   ① 用 `except FileNotFoundError` 包住整段是錯的:resolver 存在但
     #      執行時自己去開別的檔失敗,丟的也是 FileNotFoundError ——
     #      一個【壞掉的】resolver 會被當成【還沒送到】而靜默跑舊版。
-    #   ② 改用 `isfile()` 也不對(外審第 2 輪):它對【同名目錄】、
+    #   ② 改用 `isfile()` 也不對:它對【同名目錄】、
     #      【壞掉的連結】一律回 False —— 而那些正是【部署失敗的痕跡】,
-    #      卻同樣被當成「還沒送到」。★又把一個看得見的壞變成安靜的壞★。
-    #   ③ `os.stat()` 也還不夠(外審第 3 輪):它【會跟隨符號連結】——
+    #      卻同樣被當成「還沒送到」。又把一個看得見的壞變成安靜的壞。
+    #   ③ `os.stat()` 也還不夠:它【會跟隨符號連結】——
     #      一個壞掉的連結照樣丟 FileNotFoundError,於是又被當成
     #      「還沒送到」。而上面②才剛把壞連結歸類成部署失敗的痕跡。
     #   所以用 `os.lstat()`:只有【目錄項目真的不存在】才安靜;
@@ -81,7 +81,7 @@ def _resolve_src():
     try:
         os.lstat(_p)
     except FileNotFoundError:
-        # ★[外審 P1-02] 只有【兩個都不在】才是過渡期的正常狀態★
+        # 只有【兩個都不在】才是過渡期的正常狀態
         #   `current.txt` 在、resolver 不在 = 更新【只送到一半】:
         #   指標說要跑某個版本,而這裡安靜地跑 `<app>\src`。
         #   **實際跑的版本跟指標說的不一樣,而且沒有任何地方講得出來**
@@ -114,9 +114,9 @@ def _resolve_src():
 
 
 def _load_bootstrap_recovery():
-    """載入更新復原模組。★一定要從固定的 `<app>/src` 載，不可以走 sys.path★
+    """載入更新復原模組。一定要從固定的 `<app>/src` 載，不可以走 sys.path
 
-    ★[外審 2026-08-09 P1-01]★ 舊寫法是 `import bootstrap_recovery`,
+    舊寫法是 `import bootstrap_recovery`,
     而那時 `sys.path` 開頭已經是【版本解析後】的 `_SRC`。於是:
 
       * 復原模組本身來自那棵【可能正壞掉的】樹 ——
@@ -125,11 +125,11 @@ def _load_bootstrap_recovery():
         (「復原不可以依賴正在耗盡的資源」)。
 
     復原處理的是【就地更新】`<app>/src` 的殘局,所以它的家就是那裡。
-    ★L2 版本化目錄落地時,`<app>/src/bootstrap_recovery.py` 必須繼續存在★
+    L2 版本化目錄落地時,`<app>/src/bootstrap_recovery.py` 必須繼續存在
     —— 找不到就走各支自己的「復原模組不可用」路徑(主程式問人、
     背景程式放行),而不是偷偷改用版本樹裡那一份。
 
-    → 模組物件。★載不進來就【拋例外】★:呼叫端本來就是
+    → 模組物件。載不進來就【拋例外】:呼叫端本來就是
     `try: … except Exception:` 的形狀,而 `_report_startup_crash()`
     要靠【當下有活的例外】才寫得出 traceback。回 None 會讓它記成
     `NoneType: None`、對話框變成「啟動失敗：None」——
@@ -174,7 +174,7 @@ def _report_startup_crash(program_name):
 
 
 def _ask_without_the_recovery_module():
-    """連 bootstrap_recovery 都載不進來時的詢問視窗（★只用 ctypes★）。
+    """連 bootstrap_recovery 都載不進來時的詢問視窗（只用 ctypes）。
 
     刻意不共用 `bootstrap_recovery.confirm_start_despite` —— 走到這裡就是因為
     那個模組不能用。這幾行必須自給自足。
@@ -194,7 +194,7 @@ def _ask_without_the_recovery_module():
 
 
 def _recover_incomplete_update():
-    """[外審 P1-01] ★在 import 任何東西之前，把上一批沒走完的更新收乾淨★
+    """在 import 任何東西之前，把上一批沒走完的更新收乾淨
 
     原本的復原在 `check_and_update()` 裡，那時 main.py 早就把幾十個 cmuh_common
     模組 import 進記憶體了 —— 半套更新的模組已經在跑，復原換掉磁碟上的檔案也
@@ -205,12 +205,12 @@ def _recover_incomplete_update():
     因為「復原模組不見了」（例如它自己被更新到一半）也必須能啟動並看得到原因。
     """
     try:
-        # ★[外審 P1-01] 走固定的 `<app>/src`，不走版本解析後的
+        # 走固定的 `<app>/src`，不走版本解析後的
         #   sys.path：復原模組本身來自可能正壞掉的那棵樹，
         #   就是「拿壞掉的東西修壞掉的東西」。
         bootstrap_recovery = _load_bootstrap_recovery()
     except Exception:  # noqa: BLE001
-        # ★[2026-08-02 外審第 2 輪 P1] 這裡原本 `return True` 無條件放行★
+        # 這裡原本 `return True` 無條件放行
         #   但「復原模組自己載不進來」正是它可能被更新換到一半的樣子 —— 那時
         #   磁碟混版的機率最高，卻反而不檢查就啟動。既然無法判斷，就照定案的
         #   政策問人（同樣預設「否」），而不是替使用者決定。
@@ -226,14 +226,14 @@ if not _recover_incomplete_update():
     # 與原本「if 通過才跑」同義:沒通過就結束(維持離開碼 0)。
     raise SystemExit(0)
 
-# ★[外審 2026-08-12 P1-01] 版本解析必須排在復原【之後】★
+# 版本解析必須排在復原【之後】
 #   復原收的是上一批沒走完的更新殘局 —— 包括 version_pointer.py /
 #   current.txt 本身。舊順序是「先解析、再復原、然後跑解析時選到的
 #   那棵」:復原把指標修好了,這一次卻仍跑修復【前】選到的 <app>/src。
-#   ★復原成功 ≠ 本次啟動用的是復原後的狀態★ —— 解析一定要在復原
+#   復原成功 ≠ 本次啟動用的是復原後的狀態 —— 解析一定要在復原
 #   之後才做。
 _SRC = _resolve_src()
-# ★[批次L L1 外審 P1] 把「固定的根目錄」與「固定的啟動器」釘進環境★
+# 把「固定的根目錄」與「固定的啟動器」釘進環境
 #   `runpy.run_path` 會把 `sys.argv[0]` 換成被執行的那支源碼（版本化之後是
 #   `versions/<V>/src/...`）。沒有這兩個值的話:
 #     * `get_app_dir()` 會把 `<app>/versions/<V>` 當成根 → settings/log/assets

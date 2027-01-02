@@ -15,7 +15,6 @@ from cmuh_common.platform_win import (  # noqa: E402
     _shell_execute_succeeded,
     choose_preferred_monitor,
     get_active_physical_monitors,
-    get_monitor_count,
     place_tk_window_on_preferred_monitor,
     get_primary_monitor_size,
 )
@@ -38,12 +37,6 @@ def test_shell_execute_requires_success_code_above_32():
     assert _shell_execute_succeeded(32) is False
     assert _shell_execute_succeeded(5) is False
     assert _shell_execute_succeeded(None) is False
-
-
-def test_get_monitor_count_is_positive_int():
-    n = get_monitor_count()
-    assert isinstance(n, int)
-    assert n >= 1
 
 
 def test_active_physical_monitors_returns_list():

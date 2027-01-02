@@ -99,7 +99,7 @@ def _window(ctl: Any, title: str, width: int, height: int) -> tuple[Any, theme.F
     return window, fonts, body
 
 
-# ── 毛囊小窩 ──────────────────────────────────────────────────────────
+# ── 毛囊小窩 ──
 
 class _Resident:
     """在小窩裡走來走去的一隻；`asleep` 是毛囊家族裡在休息的，`guest` 是今天來作客的。"""
@@ -592,7 +592,7 @@ def _swatch(wall_id: str) -> Any:
     return furniture.lit_room(wall_id, furniture.DAY).crop((108, 14, 168, 64)).convert("RGBA").resize((48, 40), 0)
 
 
-# ── 衣櫃 ──────────────────────────────────────────────────────────────
+# ── 衣櫃 ──
 
 class WardrobeDialog:
     def __init__(self, ctl: Any, pet_id: int) -> None:
@@ -721,7 +721,7 @@ class WardrobeDialog:
             self.whose.buttons[str(self.pet.id)].configure(text=self.pet.name)
 
 
-# ── 圖鑑與毛囊家族 ────────────────────────────────────────────────────
+# ── 圖鑑與毛囊家族 ──
 
 class _Card(NamedTuple):
     entry: Entry

@@ -37,7 +37,7 @@ class Font(NamedTuple):
     bold: bool
 
 
-# ── 畫 ──────────────────────────────────────────────────────────────
+# ── 畫 ──
 def _api() -> tuple[ctypes.WinDLL, ctypes.WinDLL]:
     gdi, user = ctypes.WinDLL("gdi32"), ctypes.WinDLL("user32")
     handle, number = ctypes.c_void_p, ctypes.c_int
@@ -81,7 +81,7 @@ def warm(wanted: Iterable[tuple[Font, str]], rest: float = 0.0) -> int:
     return done
 
 
-# ── 記得上次用到哪些字 ──────────────────────────────────────────────
+# ── 記得上次用到哪些字 ──
 Page = dict[Font, str]
 
 
@@ -198,7 +198,7 @@ def together(one: Page, other: Page) -> Page:
     return {font: "".join(sorted(set(one.get(font, "")) | set(other.get(font, "")))) for font in {**one, **other}}
 
 
-# ── 開程式時 ─────────────────────────────────────────────────────────
+# ── 開程式時 ──
 def start(letters: Letters, home: str, first: bool, rest: float = 0.0) -> threading.Thread | None:
     """`first`：總覽的字，載入程式的同時先畫，那時沒有人在等字型；其他頁的等視窗打開以後才慢慢畫。
 

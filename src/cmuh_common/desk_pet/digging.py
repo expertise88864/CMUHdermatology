@@ -21,7 +21,7 @@ SECOND = 3                                                  # 親密度幾級以
 Cell = tuple[int, int]
 
 
-# ── 記得的事（`life["play"]["dig"]`） ─────────────────────────────────
+# ── 記得的事（`life["play"]["dig"]`） ──
 
 def fresh() -> dict[str, Any]:
     """have：每一件挖到哪幾片；done：哪一天拼好的；clean：整面挖乾淨過幾次。"""
@@ -65,7 +65,7 @@ def keep(log: dict[str, Any], relic: book.Relic, n: int, today: date) -> bool:
     return True
 
 
-# ── 一面牆 ────────────────────────────────────────────────────────────
+# ── 一面牆 ──
 
 class Hidden(NamedTuple):
     what: str                                               # 老東西或小零碎的代號
@@ -158,7 +158,7 @@ def wall(rng: random.Random, log: dict[str, Any], nature: str = "") -> Wall:
     return Wall([[depth(x, y) for x in range(WIDE)] for y in range(TALL)], [t for t in things if t is not None], STANDS + (SLEEPY if nature == "sleepy" else 0))
 
 
-# ── 牠聞得到什麼 ──────────────────────────────────────────────────────
+# ── 牠聞得到什麼 ──
 
 class Scent(NamedTuple):
     row: int = -1                                           # 哪一排；-1 是不知道

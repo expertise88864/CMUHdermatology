@@ -1,52 +1,26 @@
 # -*- coding: utf-8 -*-
 """寄送帳本（跨 poll／跨重啟的送達狀態）。
 
-【為什麼需要它：2026-08-07 外審】
-在此之前，「這封信到底寄出去了沒」只有兩種記法，而且都是**布林**：
-  * 會診：`consult_notified.json` 記已通知的病歷號集合。
-  * 止掛：`alert_email_sent.json` 記 notify_key → 日期。
-兩者都只在「寄成功之後」才寫，於是遇到 `DeliveryOutcomeUnknown`（DATA 已提交、
-等最終 250 逾時 —— 信很可能已送達）就只剩兩個都不好的選擇：
+【為什麼】「寄出去了沒」只用布林記，遇到 `DeliveryOutcomeUnknown`（DATA 已提交、等最終 250 逾時，
+信很可能已送達）就只能選重複寄或永遠不補；重啟後記憶體去重也會消失。
+這裡把每一次寄送記成一筆有生命週期的紀錄，UNKNOWN 誠實記成 UNKNOWN，
+之後用 Message-ID 回查寄件備份收斂成 CONFIRMED 或 FAILED。
 
-  當成失敗 → 下一輪重寄 → 醫師收到重複的臨床通知（止掛曾經如此）。
-  當成成功 → 萬一真的沒送到，那一則永遠不補（目前的權宜之計）。
+【與既有 business key 的關係】不取代 consult_notified / alert_email_sent，而是它們的依據：
+business_key 會診＝roster signature；止掛＝notify_key；系統信＝event key。
+`has_live_delivery()` 回 True = 有一筆還沒被否證的送達，不要再寄。
 
-而且**重啟後記憶體去重全部消失**，同一批會診會被再判為 new。
+【每位收件人一個狀態】smtplib 部分收件人被拒時是正常返回的，整輪一個布林會讓被拒的那位永遠不補寄。
+各自有 CONFIRMED / TRANSIENT_REFUSED / PERMANENT_REFUSED / UNKNOWN，`recipients_needing_retry()` 只挑該補的人。
 
-本模組提供第三種狀態：把每一次寄送記成一筆有生命週期的紀錄，UNKNOWN 就誠實地
-記成 UNKNOWN，之後用 Message-ID 回查寄件備份把它收斂成 CONFIRMED 或 FAILED。
+【儲存層：SQLite WAL】（使用者定案 2026-08-13；JSON + sidecar 鎖有跨 process 競態）
+* `BEGIN IMMEDIATE` 交易 → 跨 process 的互斥由資料庫保證，沒有「取不到鎖就照寫」這條路；
+* `synchronous=FULL` → `begin()` 回傳 = 已 fsync 落地；
+* 查 live + 插入在同一筆交易 → 原子 claim。
+既有的 `delivery_ledger.json` 在每次啟動時以 INSERT OR IGNORE 併入；沒趕上的會停在 SUBMITTING，由回查收斂。
 
-【與既有 business key 的關係】
-本帳本**不取代** consult_notified / alert_email_sent，而是它們的依據：
-  business_key  會診＝roster signature；止掛＝notify_key；系統信＝event key。
-呼叫端問的是「這個 business_key 有沒有一筆還沒被否證的送達」——
-`has_live_delivery()` 回 True 就不要再寄。
-
-【為什麼是每位收件人一個狀態】
-smtplib 部分收件人被拒時是**正常返回**的。舊做法整輪記一個布林 → 被拒的那位
-永遠不補寄。這裡每位收件人各自有 CONFIRMED / TRANSIENT_REFUSED /
-PERMANENT_REFUSED / UNKNOWN，`recipients_needing_retry()` 只挑出該補的人。
-
-【儲存層：SQLite WAL —— 2026-08-13 批次AD-2，使用者定案】
-第一版是 JSON + sidecar 檔案鎖。外審(2026-08-12)指出三條 P1 是同一個病灶:
-  * 跨 process 鎖 fail-open → 兩支程式同時 reconcile 同一筆,last-writer-wins;
-  * `begin()` 寫回失敗仍回 delivery_id → 「send 前一定先留下 SUBMITTING」
-    其實只保證了【記憶體】;
-  * `has_live_delivery()` 與 `begin()` 是兩個操作 → 接成閘門就是 TOCTOU。
-JSON + sidecar lock 已經在承擔資料庫的工作量。改用 SQLite(標準庫):
-  * WAL 模式 + `BEGIN IMMEDIATE` 交易 → 跨 process 的互斥由資料庫保證,
-    沒有「取不到鎖就照寫」這條路;
-  * `synchronous=FULL` → **`begin()` 回傳 = 已 fsync 落地**(斷電也在);
-  * `begin_if_no_live()` 在同一筆交易裡「查 live + 插入」→ 原子 claim
-    (給日後的寄送閘門用;現在還沒有呼叫端接它)。
-既有的 `delivery_ledger.json` 在每次啟動時以 INSERT OR IGNORE 併入(舊版
-程式在更新空窗期還會寫 JSON;它更新自己那幾筆的終局狀態如果沒趕上匯入,
-會停在 SUBMITTING,由既有的 Message-ID 回查收斂 —— 不會憑空多寄)。
-
-【可用性立場(2026-08-05 事故定案,本批不變)】
-帳本壞掉【不可以】停掉臨床通知:`begin()` 失敗會拋 `LedgerUnavailable`,
-兩個呼叫端都接住、記 log、照樣寄 —— 代價是那一封沒有帳(誠實的缺口),
-而不是假裝有帳。等閘門正式接上時,那個呼叫端必須自己重新寫下取捨。
+【可用性立場（2026-08-05 事故定案）】帳本壞掉【不可以】停掉臨床通知：`begin()` 失敗拋 `LedgerUnavailable`，
+呼叫端接住、記 log、照樣寄；代價是那一封沒有帳（誠實的缺口）。
 """
 from __future__ import annotations
 
@@ -65,35 +39,30 @@ from cmuh_common import dpapi_seal as _dpapi
 
 LEDGER_FILENAME = "delivery_ledger.json"        # 舊格式(只讀,匯入用)
 DB_FILENAME = "delivery_ledger.sqlite3"
-# v2(2026-08-13 批次AD-3):新增 body_text —— UNKNOWN 查無後要拿什麼補寄。
-# ★使用者定案:只落地文字★ 附件是 PHI 截圖,依既有隱私定案不落地。
-# v3(2026-08-13 批次AE-1):新增 kind —— 區分「回查驅動的自動補寄」與
-# 佇列補寄/初次寄送;自動補寄的次數上限要能跨重啟算得出來。
-# v4(2026-08-17 批次AE-4):新增 superseded_by —— ★「補寄鏈已由較新紀錄
-# 接手」必須是顯式狀態★:舊版只把 body 清掉,而 `body_text == ""` 同時
-# 代表【已送達】【已放棄】【已被接手】三件完全不同的事 —— 結案路徑看到
-# 「還有暫時被拒的人 + 沒有 payload」就誤報「始終沒收到,請人工轉寄」,
-# 而那封信其實剛剛已經由較新的紀錄送到了(誘導人工重寄=重複通知)。
+# v2：body_text —— UNKNOWN 查無後要拿什麼補寄。只落地文字（使用者定案），附件是 PHI 截圖，不落地。
+# v3：kind —— 區分回查驅動的自動補寄與佇列補寄/初次寄送；自動補寄的次數上限要能跨重啟算。
+# v4：superseded_by —— 「補寄鏈已由較新紀錄接手」必須是顯式狀態：`body_text == ""` 同時代表已送達、已放棄、
+# 已被接手，只看它會誤報「始終沒收到，請人工轉寄」而誘導人工重寄。
 _SCHEMA_VERSION = 5
 _BODY_TEXT_MAX = 100_000        # 信的文字內容上限(夠放最長的會診清單)
-# ★body 有自己的保留期,與紀錄本身(45 天)分開★(外審 AD-3 第 1 輪 P1-3)
+# body 有自己的保留期,與紀錄本身(45 天)分開
 #   內文可能含臨床資訊 —— 只在「還可能需要補寄」的窗口裡保留。
-#   ★[外審 2026-08-13 P1-01] 不可以在 FAILED/PARTIAL 的當下就清★
+#   不可以在 FAILED/PARTIAL 的當下就清
 #   「原信 FAILED、body 已刪、補寄還沒 durable 建立」之間 crash,那封信
 #   就永久消失 —— 所以 body 保留到【補寄鏈關閉】:全數送達(CONFIRMED)、
 #   明確放棄(abandon,有告警)、或本上限(3 天,隱私天花板;補寄的臨床
 #   價值早就衰減完了)。清除不依賴「之後還有信要寄」:啟動時也掃
 #   (見 _connect_locked),回查每輪也掃(scrub_stale_bodies)。
 BODY_RETAIN_SEC = 3 * 86400.0
-# ★補寄鏈的界線★(外審 2026-08-13 P1-01/02):「這筆還欠一次補寄」必須由
+# 補寄鏈的界線(外審 2026-08-13 P1-01/02):「這筆還欠一次補寄」必須由
 #   資料庫自己表達(resends_owed),不靠 call-stack 的順序 —— 只要還欠著,
 #   durable payload(body_text)就必須還在。
 KIND_AUTO_RESEND = "auto_resend"    # 回查驅動的自動補寄子紀錄(kind 欄)
 KIND_QUEUE_RETRY = "queue_retry"    # 退避佇列的補寄子紀錄(批次AE-3:佇列
 #   也走 claim,與自動補寄共用同一套 recipient 仲裁;不吃 auto 額度 ——
 #   佇列自己有退避上限與用盡告警)
-# ★額度數的是「真正跨過 SMTP 邊界」的嘗試,不是 claim 次數★
-#   (外審 R3 P1-01):claim COMMIT 之後、send 之前 crash 的子紀錄
+# 額度數的是「真正跨過 SMTP 邊界」的嘗試,不是 claim 次數
+#   :claim COMMIT 之後、send 之前 crash 的子紀錄
 #   attempts=0 —— 連續兩次這種 crash 就把臨床通知 abandon,等於
 #   「durable at-most-N-claims」而不是 durable work。邊界=呼叫端在
 #   send 之前 mark_submitting(attempts+1,已 fsync)。
@@ -103,7 +72,7 @@ RESEND_MAX_CLAIMS = 6               # auto claim 總數的硬背擋:機器反覆
 #   claim 與 send 之間中斷(每輪要 15+ 分鐘的收斂才會再 claim)也不可以
 #   無限開子紀錄 —— 到頂就放棄+告警(那台機器本身壞了,補寄修不了它)
 
-# ── 整筆寄送的狀態 ──────────────────────────────────────────────────────────
+# ── 整筆寄送的狀態 ──
 PREPARED = "prepared"        # 舊格式遺留（新版 begin 直接落地成 SUBMITTING）
 SUBMITTING = "submitting"    # 正在送（跨重啟看到它 = 上次送到一半就死了）
 CONFIRMED = "confirmed"      # 全部收件人都確定送達
@@ -111,7 +80,7 @@ PARTIAL = "partial"          # 有人送達、有人沒有
 UNKNOWN = "unknown"          # 結果不明（逾時但伺服器可能已收下）
 FAILED = "failed"            # 確定沒送出
 
-# ── 單一收件人的狀態 ────────────────────────────────────────────────────────
+# ── 單一收件人的狀態 ──
 R_CONFIRMED = "confirmed"
 R_TRANSIENT = "transient_refused"    # 4xx：暫時性，只重寄這位
 R_PERMANENT = "permanent_refused"    # 5xx：位址錯/不存在，重寄無用，要告警
@@ -120,17 +89,17 @@ R_UNKNOWN = "unknown"
 # 「還沒被否證」= 不可以再寄一次的狀態。UNKNOWN 也算——重寄的風險大於漏寄，
 # 要等 Message-ID 回查把它否證成 FAILED 之後才可以重送。
 LIVE_STATES = (PREPARED, SUBMITTING, CONFIRMED, PARTIAL, UNKNOWN)
-# ★「這一刻有沒有人正在寄這個事件」★(claim_initial_delivery 用)——
+# 「這一刻有沒有人正在寄這個事件」(claim_initial_delivery 用)——
 #   只有【結果未定】才算有人負責。CONFIRMED/PARTIAL 是已經結案的
 #   過去式,不代表現在有 sender 在飛(理由見 claim_initial_delivery)。
 OWNED_STATES = (PREPARED, SUBMITTING, UNKNOWN)
-# ★交接中的短租約★(claim_initial_delivery;外審 AE-6 第 2 輪 P1-1)
+# 交接中的短租約(claim_initial_delivery;外審 AE-6 第 2 輪 P1-1)
 #   只涵蓋「settle 成 PARTIAL → 開出補寄子紀錄」這一個轉換。正常情況它
 #   短到量不出來(同一個函式的下一行),租約存在只是為了「擁有者剛好死
 #   在這裡」的那種交錯。到期就放行:寧可多一封,不可讓 20:00 的提醒或
 #   醫師手動的那一次靜默消失。
 _HANDOVER_FENCE_SEC = 120.0
-# ★沿 `superseded_by` 追接手者的跳數上限★(外審第九輪 P1-02)
+# 沿 `superseded_by` 追接手者的跳數上限
 #   那是一個自由文字欄位:壞資料(自己指自己、成環)不可以讓帳本卡在
 #   無窮迴圈裡 —— 那會讓整支程式停在「查一下寄過了沒」這一步。
 _SUPERSEDE_MAX_HOPS = 32
@@ -139,7 +108,7 @@ _SUPERSEDE_MAX_HOPS = 32
 class LedgerUnavailable(RuntimeError):
     """這一刻讀不到/寫不進帳本,無法回答「寄過了沒有」或無法落地。
 
-    ★存在的理由★ 唯一比「答錯」更糟的是「猜一個答案卻讓人以為是查到的」。
+    存在的理由 唯一比「答錯」更糟的是「猜一個答案卻讓人以為是查到的」。
     擋下來會停掉臨床通知(2026-08-05 就是這樣停了一個下午),放行會重複寄 ——
     這個取捨必須由接上閘門的那個呼叫端明寫,不可以藏在資料層的 except 裡。
     """
@@ -154,7 +123,7 @@ def _now() -> float:
 
 
 def _seal_body_or_drop(text: str) -> str:
-    """落地前把內文封進 DPAPI;封不進就★不落地★(回空字串)+ error log。
+    """落地前把內文封進 DPAPI;封不進就不落地(回空字串)+ error log。
 
     空字串直通(空/非空是狀態訊號,不可變)。失敗方向的取捨寫在
     `_new_rec` 的呼叫點與 dpapi_seal 模組。
@@ -223,21 +192,15 @@ def recipients_needing_retry(recipient_states: dict) -> list:
                   if st == R_TRANSIENT)
 
 
-def permanently_refused(recipient_states: dict) -> list:
-    """位址設定有問題、需要人工修正的收件人。純函式。"""
-    return sorted(addr for addr, st in recipient_states.items()
-                  if st == R_PERMANENT)
-
-
 def _as_epoch(value) -> float:
     """把（舊格式）帳本裡的時間欄位轉成【可比較的】秒數。看不懂 → 0.0(很舊)。
 
-    ★[外審第 2 輪 #2/#5] 排序不可以直接吃原始值;NaN/Infinity 也是壞值★
+    排序不可以直接吃原始值;NaN/Infinity 也是壞值
     舊 JSON 裡只要有一筆的時間是字串/NaN,整份清單就列不出來或安靜卡死。
     SQLite 這一版由我們寫入的一定是 REAL;這個函式守在【匯入舊 JSON】的
     邊界上,把壞值在進門時就轉成 0.0(很舊),而不是讓它躺在庫裡。
 
-    ★方向:看不懂 = 很舊★ 當成「很新」的話,壞掉的那一筆會被年齡門檻永遠濾掉
+    方向:看不懂 = 很舊 當成「很新」的話,壞掉的那一筆會被年齡門檻永遠濾掉
     —— 又是把一個看得見的壞變成安靜的壞。
     """
     try:
@@ -250,7 +213,7 @@ def _as_epoch(value) -> float:
 def _as_attempts(value) -> int:
     """(舊格式)attempts → 有界的 int。看不懂/超出範圍 → 0。
 
-    ★[外審 AD-2 第 1 輪 P2]★ `int()` 對超過 SQLite 64-bit 範圍的值不會拋,
+    `int()` 對超過 SQLite 64-bit 範圍的值不會拋,
     binding 時才炸(OverflowError)—— 那不是 sqlite3.Error,會炸在交易裡。
     邊界防線與 `_as_epoch` 同一個立場:壞值在進門時就轉乾淨。
     """
@@ -277,7 +240,7 @@ _COLUMNS = ("delivery_id", "business_key", "parent_id", "category", "subject",
 class DeliveryLedger:
     """寄送帳本(SQLite WAL)。執行緒安全;每次變更=一筆已 fsync 的交易。
 
-    ★契約★
+    契約
       * `begin()` 回傳 delivery_id = 那一筆【已經在磁碟上】(synchronous=FULL);
         落不了地就拋 `LedgerUnavailable`,絕不回一個沒有帳的 id。
       * 讀查詢(`has_live_delivery` / `unresolved` / …)讀不到就拋,
@@ -304,13 +267,13 @@ class DeliveryLedger:
         try:
             self._connect_locked()
         except Exception:
-            # ★開不起來不可以擋住程式啟動★ 之後每一次操作都會 lazy 重連 ——
+            # 開不起來不可以擋住程式啟動 之後每一次操作都會 lazy 重連 ——
             #   防毒短暫鎖住檔案不該把帳本永久打死(抑制要有出口)。
             logging.error("[delivery] 帳本資料庫開不起來(稍後每次操作會重試):%s",
                           self.path, exc_info=True)
         self._wire_lifecycle()
 
-    # ── 連線與 schema ──────────────────────────────────────────────────────
+    # ── 連線與 schema ──
     def _connect_locked(self) -> sqlite3.Connection:
         import os
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -318,13 +281,13 @@ class DeliveryLedger:
                                check_same_thread=False, isolation_level=None)
         try:
             conn.execute("PRAGMA journal_mode=WAL")
-            # ★FULL,不是 WAL 預設建議的 NORMAL★:NORMAL 在斷電時可能丟掉
+            # FULL,不是 WAL 預設建議的 NORMAL:NORMAL 在斷電時可能丟掉
             #   最近幾筆 commit —— 而「begin() 回傳=已落地」正是 P1-03 要的
             #   契約。寄信頻率是每小時個位數,fsync 的成本可以忽略。
             conn.execute("PRAGMA synchronous=FULL")
             conn.execute("PRAGMA busy_timeout=%d" % _BUSY_TIMEOUT_MS)
-            # ★前向版本守衛★(外審 2026-08-13 P2-02):資料庫比本程式【新】
-            #   → 拒開,而且★不可以把 meta 降版★ —— rollback 到舊程式後把
+            # 前向版本守衛:資料庫比本程式【新】
+            #   → 拒開,而且不可以把 meta 降版 —— rollback 到舊程式後把
             #   v4 資料庫改寫成「schema=3」,之後的新程式會以為不用遷移,
             #   forward-incompatible 的內容就被當成已相容。守衛要在任何
             #   CREATE/ALTER 之前:對太新的資料庫連 schema 都不該碰。
@@ -379,23 +342,23 @@ class DeliveryLedger:
                          " ON deliveries(business_key)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_deliveries_state"
                          " ON deliveries(state)")
-            # ★寄送機會的所有權索引★(schema v5,批次AE-8):一筆寄送
+            # 寄送機會的所有權索引(schema v5,批次AE-8):一筆寄送
             #   可以持有【好幾把】機會鑰匙 —— 佇列會把多封 email 觸發併成
             #   一次工作,而重啟後的補跑是【逐筆】重播的:每一把鑰匙都要
             #   被那一筆保住,否則單筆重播算出來的鑰匙沒人擁有,同一位
-            #   醫師就會收到第二封(外審 AE-8 第 1 輪 P1)。
+            #   醫師就會收到第二封。
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS delivery_occurrences ("
                 " occurrence_key TEXT NOT NULL,"
                 " delivery_id TEXT NOT NULL,"
                 # 0 = 這一筆自己 claim 到的(native);1 = 交棒時繼承來的。
-                # ★遷移圍籬要分得出來★(外審第八輪第 1 輪 P1):繼承來的
+                # 遷移圍籬要分得出來:繼承來的
                 #   鑰匙不代表「這一筆是新版寫的」—— 舊 schema 的紀錄當上
                 #   接手者之後就會有繼承鍵,若因此被圍籬排除,它還在飛的
                 #   時候別人就能再寄一封。
                 " inherited INTEGER NOT NULL DEFAULT 0,"
                 " PRIMARY KEY (occurrence_key, delivery_id))")
-            # ★加欄位【不】bump schema_version★:有預設值,舊版程式照樣
+            # 加欄位【不】bump schema_version:有預設值,舊版程式照樣
             #   開得起來也用得起來(它們的 SELECT/INSERT 都明列欄位)。
             #   bump 會讓還在跑的舊 generation 依前向守衛拒開帳本 → 它們
             #   會走 availability-first 寄出「沒有帳的信」—— 那正是本輪
@@ -407,7 +370,7 @@ class DeliveryLedger:
                              " inherited INTEGER NOT NULL DEFAULT 0")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_occ_delivery"
                          " ON delivery_occurrences(delivery_id)")
-            # ★schema version 是人維護的帳,不是推導出來的★(外審 2026-08-12)
+            # schema version 是人維護的帳,不是推導出來的(外審 2026-08-12)
             #   升級是冪等的(上面的 ALTER 保證欄位在)→ 同版/舊版標到目前
             #   版本;比目前新的在上面已經拒開了,走不到這裡。
             conn.execute("INSERT INTO meta(key, value) VALUES"
@@ -446,7 +409,7 @@ class DeliveryLedger:
     def _import_legacy_locked(self, conn: sqlite3.Connection) -> None:
         """把舊 JSON 的紀錄併進來(INSERT OR IGNORE,永不覆蓋 SQLite 既有列)。
 
-        ★為什麼每次啟動都跑、而且不刪 JSON★ 更新是逐台逐程式的:空窗期裡
+        為什麼每次啟動都跑、而且不刪 JSON 更新是逐台逐程式的:空窗期裡
         「還在跑舊版的那一支」會繼續寫 JSON。每次啟動重新掃一遍,舊版新增的
         紀錄就會被撿進來。舊版對【自己那幾筆】的終局更新若沒趕上匯入,
         那幾筆在 SQLite 裡停在 SUBMITTING → 走既有的 Message-ID 回查收斂,
@@ -501,10 +464,10 @@ class DeliveryLedger:
     def _txn(self, conn: sqlite3.Connection):
         """一筆交易。任何 SQLite 失敗 → rollback + `LedgerUnavailable`。
 
-        ★BEGIN IMMEDIATE★:一開始就拿寫鎖,兩個 process 的「讀-改-寫」
+        BEGIN IMMEDIATE:一開始就拿寫鎖,兩個 process 的「讀-改-寫」
         整段互斥 —— 這正是舊 sidecar lock fail-open 修不掉的那件事。
         等不到鎖(busy_timeout 用完)也是 LedgerUnavailable:
-        ★沒有「取不到鎖就照寫」這條路★(外審 2026-08-12 P1-02)。
+        沒有「取不到鎖就照寫」這條路。
         """
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -514,11 +477,11 @@ class DeliveryLedger:
         try:
             yield conn
         except BaseException as e:
-            # ★[外審 AD-2 第 1 輪 P2] 任何例外都要 ROLLBACK,不只 SQL 的★
+            # 任何例外都要 ROLLBACK,不只 SQL 的
             #   binding 溢位(OverflowError)、回呼裡的 bug…… 只回捲 SQL 例外
             #   的話,交易會開著不放:本 process 之後全是 "cannot start a
             #   transaction within a transaction",別的 process 等到
-            #   busy_timeout 為止 —— ★卡住的持有者把整本帳拖下水★。
+            #   busy_timeout 為止 —— 卡住的持有者把整本帳拖下水。
             #   只把 SQLite 的錯誤翻譯成 LedgerUnavailable,其餘原樣重拋
             #   (那是程式錯誤,不可以偽裝成「帳本暫時不可用」)。
             try:
@@ -572,7 +535,7 @@ class DeliveryLedger:
         except Exception:
             logging.debug("[delivery] WAL checkpoint 失敗(無礙)", exc_info=True)
 
-    # ── row ↔ dict ─────────────────────────────────────────────────────────
+    # ── row ↔ dict ──
     @staticmethod
     def _to_rec(row) -> dict:
         rec = dict(zip(_COLUMNS, row, strict=True))
@@ -590,23 +553,16 @@ class DeliveryLedger:
         row = cur.fetchone()
         return self._to_rec(row) if row else None
 
-    # ── 生命週期 ───────────────────────────────────────────────────────────
+    # ── 生命週期 ──
     def begin(self, *, business_key: str, category: str, recipients: list,
               subject: str = "", message_id: str = "",
               attachment_hash: str = "", parent_id: str = "",
               body_text: str = "") -> str:
         """登記一次即將寄出的信。回傳 delivery_id。
 
-        ★必須在真正送出【之前】呼叫★ —— 這樣即使送出當下斷電，重啟後看到的是
-        一筆 SUBMITTING，而不是「什麼都沒發生」。
-
-        ★[外審 2026-08-12 P1-03] 回傳 = 已落地★
-        這個方法回來的那一刻,那一筆已經 COMMIT + fsync(synchronous=FULL)。
-        落不了地就拋 `LedgerUnavailable` —— 絕不回一個只存在於記憶體的 id
-        (那正是「send 前一定先留下 SUBMITTING」只保證到記憶體的舊病灶)。
-        兩個呼叫端(會診/止掛)都接住這個例外、記 log、照樣寄:
-        帳本壞掉不停臨床通知是 2026-08-05 事故後的定案;等寄送閘門正式接上,
-        那個呼叫端必須重新明寫這個取捨。
+        必須在真正送出【之前】呼叫：送出當下斷電，重啟後看到的是 SUBMITTING，不是「什麼都沒發生」。
+        回傳 = 已 COMMIT + fsync；落不了地就拋 `LedgerUnavailable`，絕不回一個只存在於記憶體的 id。
+        呼叫端接住、記 log、照樣寄（2026-08-05 定案：帳本壞掉不停臨床通知）。
         """
         did = new_delivery_id()
         rec = self._new_rec(did, business_key, category, recipients, subject,
@@ -625,76 +581,30 @@ class DeliveryLedger:
                                attachment_hash: str = "",
                                body_text: str = "",
                                occurrence_keys=()) -> str:
-        """★一次臨床事件只有一個 sender 可以開始★(外審 2026-08-18 P1-01)。
+        """一次臨床事件只有一個 sender 可以開始。
 
-        回傳 delivery_id;★同一事件已經有人在負責 → 回空字串(不要寄)★;
-        帳本這一刻不可用 → 拋 `LedgerUnavailable`(呼叫端依既有的
-        availability-first 政策決定,見 `begin` 的說明 —— 那是產品定案,
-        而「帳本正常時有沒有 event ownership」是正確性,不是政策)。
+        回傳 delivery_id；同一事件已經有人在負責 → 回空字串（不要寄）；帳本不可用 → 拋 `LedgerUnavailable`
+        （呼叫端依 availability-first 政策決定，見 `begin`）。
 
-        ★為什麼 `begin()` 不夠★:補寄側的仲裁(claim_resend_child /
-        supersede / newer sibling)全是「補寄在問可不可以寄」,初次寄送
-        自己從來不問。而正常的自動更新交棒【刻意】先放開單例互斥、才收
-        背景工作:舊 generation 的 SMTP 還在飛(紀錄還是 SUBMITTING、
-        去重檔還沒寫),新 generation 就已經可以掃到同一個事件並
-        `begin()` 一筆新的 —— 同一則臨床通知寄兩封,不需要任何異常。
+        為什麼 `begin()` 不夠：自動更新交棒刻意先放開單例互斥，舊 generation 的 SMTP 還在飛時，
+        新的就可以掃到同一個事件再 `begin()` 一筆，同一則通知寄兩封。
 
-        ★★`occurrence_keys` = 這一次【寄送機會】的識別★★(批次AE-8)
-        給得出來的話,仲裁就用它們,而且判準乾脆得多:
-        ★同一次機會只該有一次初次寄送★ —— 同一把鑰匙的初次紀錄
-        只要不是【確定沒送出(FAILED)】就拒,連 CONFIRMED/PARTIAL 也拒。
-        ★是「一組」不是「一把」★(外審 AE-8 第 1 輪 P1):佇列會把多封
-        email 觸發併成一次工作,而重啟後的補跑是【逐筆】重播的 ——
-        那一次寄送必須把【每一個】構成它的機會鑰匙都佔住,否則單筆重播
-        算出來的鑰匙沒有人擁有,那位醫師就收到第二封。
-        因為那不是「這個內容寄過了」,而是「這一次請求已經被服務過了」:
-        交棒後重跑同一個排程時段、重播同一封 email 觸發,都是同一次機會;
-        17:00 與 20:00 是兩次機會,各寄各的,誰也不擋誰。
-        這同時讓 PARTIAL 的交接不必再靠時間租約去猜(見下)。
-        ★來源(呼叫端)★:email 觸發 = 每一個 `帳號指紋|UIDVALIDITY|uid`
-        各一把(重播同一封信天生同 key、醫師另寄一封就是新 key);
-        排程 = 日期+時段標籤;poll = 日期+這一輪【新出現】的病歷號集合
-        雜湊;手動 = 每次按下都給新的(人明確要求的那一次,寧可重複也不
-        可以靜默丟掉);止掛信 = 既有的 notify_key。
-        ★收件人不屬於機會識別★(外審 AE-8 第 1 輪 P2):設定改過、或兩台
-        機器的收件人清單不同,同一次機會就會算出不同的鑰匙 → 交棒時第二次
-        整封照寄,共同收件人收到重複。收件人只留在 `business_key`(內容
-        識別與補寄仲裁本來就要它)。
+        `occurrence_keys` = 這一次【寄送機會】的識別。同一把鑰匙的初次紀錄只要不是確定沒送出（FAILED）就拒，
+        連 CONFIRMED/PARTIAL 也拒：那代表這一次請求已經被服務過了。是「一組」不是「一把」：佇列會把多封觸發併成
+        一次工作，重啟後卻逐筆重播，每一把都要佔住。收件人不屬於機會識別（設定改過就會算出不同鑰匙而重複寄）。
+        來源：email 觸發 = 每個 `帳號指紋|UIDVALIDITY|uid`；排程 = 日期+時段；poll = 日期+新出現的病歷號集合雜湊；
+        手動 = 每次都是新的；止掛信 = notify_key。
 
-        `occurrence_key` 為空(呼叫端給不出來)時退回舊判準,如下 ——
-        同一筆 BEGIN IMMEDIATE 裡仲裁 ——【正在寄】才算有人負責:
-          * 同 business_key 的【初次】紀錄還在 `OWNED_STATES`
-            (PREPARED/SUBMITTING/UNKNOWN = 結果未定)→ 拒;
-          * 或者那筆是 PARTIAL【而且補寄鏈還開著】(body_text 非空)→ 拒:
-            settle 成 PARTIAL 與建立補寄子紀錄是兩筆交易,中間的空隙裡
-            「結果未定」已不成立、子紀錄還沒出現(見下方 SQL 的說明);
-          * 那些初次紀錄底下★結果未定的補寄子紀錄★(同三個狀態)→ 拒。
-            子紀錄的 business_key 是 `K|retry1` 這種衍生字串,單看字串
-            比不到,要靠 parent_id 串。
+        沒有 occurrence_keys 時退回舊判準，在同一筆 BEGIN IMMEDIATE 裡仲裁，【正在寄】才算有人負責：
+        * 同 business_key 的初次紀錄還在 `OWNED_STATES`（PREPARED/SUBMITTING/UNKNOWN）→ 拒；
+        * 或那筆是 PARTIAL 而且補寄鏈還開著（settle 與建立補寄子紀錄是兩筆交易，中間有空隙）→ 拒；
+        * 或那些初次紀錄底下有結果未定的補寄子紀錄（key 是 `K|retry1`，要靠 parent_id 串）→ 拒。
 
-        ★★為什麼不是 `LIVE_STATES`(不含 CONFIRMED/PARTIAL)★★
-        business_key 是【內容識別】(未簽會診清單的雜湊 + 收件人),不是
-        「這一次寄送機會」的識別 —— 17:00 排程報過一次(CONFIRMED)、
-        20:00 那批還沒簽完的照樣要再報一次,兩者的 key 一模一樣。
-        把已結案的紀錄也當成「有人負責」,等於★一天只准通知一次★:
-        20:00 的提醒、醫師手動再按一次、止掛信下一輪掃描,通通被靜默
-        丟掉(而止掛那條路更慘 —— 沒寄成就不寫去重,於是每一輪都重來、
-        每一輪都被擋,那個提醒從此再也不會出現)。
-        本方法要擋的是【同一則通知同時有兩個 sender 在飛】,不是
-        「這個內容今天寄過了」;內容層級的去重另有既有機制(已通知基準 /
-        去重檔),而且那些機制知道「什麼時候該再寄一次」。
-        殘留的重複窗口只剩「舊 generation 已 CONFIRMED、卻在寫去重檔
-        之前硬死」——毫秒級,且失效方向是【多寄一封】而不是漏寄,
-        符合 2026-08-05 定案的 availability-first。
+        不用 `LIVE_STATES`：business_key 是內容識別，17:00 報過、20:00 還沒簽完照樣要再報；
+        把已結案的也當成有人負責，等於一天只准通知一次。殘留的重複窗口是毫秒級，方向是多寄而不是漏寄。
 
-        ★抑制自帶出口★:卡住的 SUBMITTING/UNKNOWN 會被回查收斂
-        (Sent 查證 → CONFIRMED/FAILED),★而查不出來的那些【也有】上限★
-        —— 沒有 Message-ID、以及有 Message-ID 但持續查不出來(IMAP 未設定
-        /連不上/找不到寄件備份)的,掛滿 24 小時就明確結案 + 大聲告警
-        (`Reconciler._give_up_on_unverifiable`)。收斂成 FAILED 之後同一
-        事件就能再寄,而且原信會由 durable 補寄鏈重送。
-        ★這句話是本方法能不能用的前提★:少了那個上限,IMAP 一沒設定就會
-        讓一個 business_key 從此再也寄不出去(外審 2026-08-18 第七輪 P1)。
+        抑制自帶出口：卡住的紀錄會被回查收斂，查不出來的掛滿 24 小時也會明確結案 + 告警
+        （`Reconciler._give_up_on_unverifiable`）。少了那個上限，IMAP 一沒設定就會讓一個 key 從此寄不出去。
         """
         did = new_delivery_id()
         occs = sorted({str(k) for k in (occurrence_keys or ()) if str(k)})
@@ -704,7 +614,7 @@ class DeliveryLedger:
             conn = self._ensure_conn_locked()
             with self._txn(conn):
                 if occs:
-                    # ★同一次寄送機會只有一次初次寄送★:除了「確定沒送出
+                    # 同一次寄送機會只有一次初次寄送:除了「確定沒送出
                     #   (FAILED)」之外的任何狀態都代表這次機會已經被服務過
                     #   或正在被服務。不需要時間租約,也不必分 CONFIRMED /
                     #   PARTIAL —— 下一次機會有它自己的 key。
@@ -714,19 +624,9 @@ class DeliveryLedger:
                         # (自我修復,見 `_backfill_occurrence_owners_locked`)
                         self._backfill_occurrence_owners_locked(conn, _owners)
                         return ""
-                    # ★★遷移圍籬:舊 schema 的紀錄沒有機會鑰匙★★
-                    #   (外審 2026-08-18 第八輪 P1-01)v4 的紀錄不可能有
-                    #   `delivery_occurrences` 的 mapping —— 而所有權查詢是
-                    #   JOIN,查不到就等於「沒人負責」。於是★這次 v4→v5 的
-                    #   更新本身★就是觸發條件:舊 generation 的 SMTP 還在飛
-                    #   (帳上 SUBMITTING、沒有 mapping),新 generation 一
-                    #   claim 就過 —— 同一則臨床通知兩封同時跨 SMTP,正好把
-                    #   AE-6 關掉的那個交棒重複又打開(只是限定在混版期間)。
-                    #   所以機會鑰匙這條路上仍要看一次【同 business_key 的
-                    #   無鑰匙舊紀錄】:還在飛(或底下有結果未定的補寄)就擋。
-                    #   ★自帶出口★:那些紀錄會被回查收斂(查不出來也有 24
-                    #   小時上限,見 AE-7),收斂後不再擋;而新版寫的每一筆都
-                    #   有 mapping —— 這個圍籬只在遷移期間有作用。
+                    # 遷移圍籬：舊 schema（v4）的紀錄沒有機會鑰匙，所有權查詢 JOIN 不到就等於「沒人負責」，
+                    # 混版期間同一則通知會寄兩封。所以仍要看一次同 business_key 的無鑰匙舊紀錄，還在飛就擋。
+                    # 那些紀錄會被回查收斂（最多 24 小時），新版寫的每一筆都有鑰匙，只在遷移期間有作用。
                     legacy = self._legacy_current_owner_locked(
                         conn, business_key, unmapped_only=True)
                     if legacy:
@@ -742,27 +642,10 @@ class DeliveryLedger:
                         [(k, did) for k in occs])
                     self._prune_locked(conn)
                     return did
-                # ★★只 fence「settle 完、子紀錄還沒開」那一個轉換★★
-                #   (外審 AE-6 第 1 輪 P1-1 + 第 2 輪 P1-1)
-                #   `settle(refused=…)` 寫成 PARTIAL 與 `claim_resend_child`
-                #   是兩筆交易:中間那一瞬間「結果未定」已不成立、子紀錄
-                #   還不存在 —— 交棒剛好落在這裡的話,新 generation 會把
-                #   整封再寄一次,而 A 剛剛才收到。
-                #   ★但補寄鏈的【整個壽命】不是所有權★:`body_text` 代表的
-                #   是「還欠一次補寄」的義務(成功/放棄/回查/到期才消失),
-                #   拿它當 fence 會把 20:00 的排程提醒、醫師手動再按一次
-                #   通通靜默丟掉 —— 漏寄比重複更嚴重,方向錯了。
-                #   所以三個條件同時成立才算「這個事件正在交接中」:
-                #     PARTIAL + payload 還在 + ★還沒有任何子紀錄★
-                #     + 這一筆是【剛剛】才動過的(短租約,見下)。
-                #   有子紀錄之後由既有的 in-flight 子紀錄檢查接手;
-                #   租約到期(擁有者死了、沒人接手)就放行 —— 靜默最多
-                #   `_HANDOVER_FENCE_SEC`,而且只擋內容完全相同的那一則。
-                # ★三條判準只有一份實作★(外審第九輪 P1-01):這裡與遷移
-                #   圍籬問的是同一件事「這一把內容識別現在有沒有主人」,
-                #   差別只在圍籬多一個「沒有自己的機會鑰匙」的限定。
-                #   抄成兩份的必然結果就是那一輪的缺陷:圍籬那一份少了
-                #   上面說的【交棒中】那一條。
+                # 只 fence「settle 完、子紀錄還沒開」那一個轉換：settle 成 PARTIAL 與 `claim_resend_child` 是兩筆交易，
+                # 交棒落在中間的話會把整封再寄一次。條件同時成立才算：PARTIAL + payload 還在 + 沒有任何子紀錄 + 剛剛才動過。
+                # 補寄鏈的整個壽命不是所有權：拿 `body_text` 當 fence 會把 20:00 的提醒與手動重按靜默丟掉，漏寄比重複更嚴重。
+                # 靜默最多 `_HANDOVER_FENCE_SEC`，只擋內容完全相同的那一則。判準只有一份實作，與遷移圍籬共用。
                 if self._legacy_current_owner_locked(conn, business_key):
                     return ""
                 self._insert_locked(conn, rec)
@@ -770,10 +653,10 @@ class DeliveryLedger:
         return did
 
     def _occurrence_owners_locked(self, conn, keys) -> dict:
-        """這幾把機會鑰匙裡,★已經被服務過或正在被服務★的 → 擁有者 id。
+        """這幾把機會鑰匙裡,已經被服務過或正在被服務的 → 擁有者 id。
 
         判準見 `_served_occurrences_locked`(它就是這個的鍵集合)——
-        ★只有一份實作★:所有權、「算不算被服務過」、補登記要不要沿用既有
+        只有一份實作:所有權、「算不算被服務過」、補登記要不要沿用既有
         親紀錄,三處都問同一個函式。各寫一套的必然結果是判準漂移
         (外審 AE-9 第 1 輪 P1-1 就是這樣:補登記用了「任何同鑰匙的親紀錄」,
          把【確定沒送出】的舊紀錄當成擁有者)。
@@ -797,7 +680,7 @@ class DeliveryLedger:
             if busy:
                 owners.setdefault(str(key), str(pid))
                 continue
-            # ★接手者是【兄弟】,不是子紀錄★(外審第九輪 P1-02):
+            # 接手者是【兄弟】,不是子紀錄:
             #   `supersede()` 直到 AE-10(v2026.08.18.9)才開始把機會鑰匙
             #   複製給接手者 —— 而 AE-9 世代【已經寫在磁碟上】的紀錄不會
             #   因為程式更新而長出 mapping。那個形狀是:舊那一筆 FAILED、
@@ -811,11 +694,11 @@ class DeliveryLedger:
         return owners
 
     def _live_successor_locked(self, conn, delivery_id: str) -> str:
-        """沿 `superseded_by` 找出★還在負責的接手者★。→ id;沒有回 ""。
+        """沿 `superseded_by` 找出還在負責的接手者。→ id;沒有回 ""。
 
         接手者自己也可能再被接手(P0→P1→P2),所以要走鏈。「還在負責」與
         別處同一個判準:不是 FAILED,或 FAILED 但底下有非 FAILED 的子紀錄。
-        ★環與斷鏈都要有出口★:`superseded_by` 是自由文字欄位,`visited`
+        環與斷鏈都要有出口:`superseded_by` 是自由文字欄位,`visited`
         加上 `_SUPERSEDE_MAX_HOPS` 保證停得下來;走完沒找到就回 ""
         (=沒人服務,那一把鑰匙可以再寄)—— 失效方向是【多寄一封】,
         與 2026-08-05 的 availability-first 定案一致,而不是靜默漏寄。
@@ -855,9 +738,9 @@ class DeliveryLedger:
     def _backfill_occurrence_owners_locked(self, conn, owners: dict) -> None:
         """把「沿鏈才查得到的所有權」順手寫成 mapping(`inherited=1`)。
 
-        ★只在寫交易裡做★(claim 這條路)—— 唯讀查詢不寫東西。
+        只在寫交易裡做(claim 這條路)—— 唯讀查詢不寫東西。
         這是自我修復:AE-9 世代留下的形狀補上 mapping 之後,後續每一次
-        查詢都直接命中,不必再走鏈;歷史也查得回來。★不刪舊 mapping★,
+        查詢都直接命中,不必再走鏈;歷史也查得回來。不刪舊 mapping,
         兩邊都持有 → 任一方還在飛就擋得住,兩邊都確定失敗時「沒人服務」
         仍然成立,出口判準完全不用改(與 AE-10 的交棒複製同一個理由)。
         """
@@ -876,29 +759,16 @@ class DeliveryLedger:
 
     def _legacy_current_owner_locked(self, conn, business_key: str, *,
                                      unmapped_only: bool = False) -> str:
-        """這一把★內容識別★上,此刻有沒有人在負責。→ 擁有者 id;沒有回 ""。
+        """這一把內容識別上，此刻有沒有人在負責。→ 擁有者 id；沒有回 ""。
 
-        ★只有一份實作★(外審 2026-08-18 第九輪 P1-01):判準是三條的聯集,
-        少一條就是漏擋 —— 而它原本被抄成兩份,遷移圍籬那一份剛好少了
-        【交棒中】那一條:
-          ① 初次紀錄還在 `OWNED_STATES`(PREPARED/SUBMITTING/UNKNOWN
-             = 結果未定)→ 有人在飛;
-          ② 或「settle 成 PARTIAL、payload 還在、★還沒有任何子紀錄★、
-             而且是【剛剛】才動過的(`_HANDOVER_FENCE_SEC` 短租約)」——
-             settle 與 `claim_resend_child` 是兩筆交易,交棒剛好落在中間
-             的話新 generation 會把整封再寄一次,而收件人剛剛才收到。
-             ★只擋短租約★:`body_text` 代表的是「還欠一次補寄」的義務,
-             拿它的整個壽命當所有權會把 20:00 的排程提醒、醫師手動再按
-             一次通通靜默丟掉 —— 漏寄比重複嚴重,方向會錯;
-          ③ 或任一初次紀錄底下有★結果未定的補寄子紀錄★:子紀錄的
-             business_key 是 `K|retry1` 這種衍生字串,只能靠 parent_id 串。
+        判準是三條的聯集，只有這一份實作：
+        ① 初次紀錄還在 `OWNED_STATES`（PREPARED/SUBMITTING/UNKNOWN）→ 有人在飛；
+        ② settle 成 PARTIAL、payload 還在、沒有任何子紀錄、而且剛剛才動過（`_HANDOVER_FENCE_SEC` 短租約）。
+           只擋短租約：拿 `body_text` 的整個壽命當所有權會漏寄；
+        ③ 任一初次紀錄底下有結果未定的補寄子紀錄（key 是 `K|retry1`，靠 parent_id 串）。
 
-        `unmapped_only=True` 是 v4→v5 混版期間的遷移圍籬(外審第八輪
-        P1-01 + 其第 1 輪 P1):只看★沒有【自己的】機會鑰匙★的紀錄
-        (`inherited=0` 的 mapping 不存在)—— 交棒繼承來的鑰匙不算「這一筆
-        是新版寫的」。★圍籬自帶出口★:那些紀錄會被回查收斂(查不出來也有
-        24 小時上限,見 AE-7),收斂後不再擋;新版寫的每一筆都有 native
-        mapping —— 圍籬只在遷移期間有作用。
+        `unmapped_only=True` 是 v4→v5 混版期間的遷移圍籬：只看沒有【自己的】機會鑰匙的紀錄
+        （`inherited=0` 的 mapping 不存在）；交棒繼承來的不算。
         """
         bk = str(business_key or "")
         if not bk:
@@ -925,19 +795,12 @@ class DeliveryLedger:
         return str(row[0]) if row else ""
 
     def _served_occurrences_locked(self, conn, keys) -> set:
-        """這幾把機會鑰匙裡,哪幾把★已經被服務過或正在被服務★。
+        """這幾把機會鑰匙裡，哪幾把已經被服務過或正在被服務。
 
-        判準只有一條:持有那把鑰匙的【初次】紀錄不是「確定沒送出
-        (FAILED)」——除了 FAILED 以外的任何狀態都代表這次機會有人負責。
-        FAILED 但底下有★任何非 FAILED 的子紀錄★也算:
-          * 還在飛(SUBMITTING/PREPARED/UNKNOWN)—— 那封正要送給同一批人;
-          * 已經送達而親紀錄還沒被回寫 —— 回寫是下一輪回查才做的,中間
-            這一段親紀錄仍是 FAILED,只看「還在飛」的話會再寄一次。
-        反過來,子紀錄也 FAILED = 那次補寄也沒送出去 → 這次機會還沒被服務。
-
-        ★claim 與「這封請求算不算被服務過」用同一個判準★(外審 AE-8
-        第 2 輪 P1):兩邊各寫一套的話,擋下來的那一輪會把【還沒被服務的】
-        觸發也一起結案 —— 醫師的請求沉默消失。(在呼叫端的交易/鎖裡執行。)
+        持有那把鑰匙的初次紀錄不是 FAILED 就算；FAILED 但底下有任何非 FAILED 的子紀錄也算
+        （還在飛，或已送達而親紀錄還沒回寫）。子紀錄也 FAILED = 還沒被服務。
+        claim 與「這封請求算不算被服務過」用同一個判準，否則會把還沒被服務的觸發也一起結案，
+        醫師的請求沉默消失。（在呼叫端的交易/鎖裡執行。）
         """
         return set(self._occurrence_owners_locked(conn, keys))
 
@@ -949,7 +812,7 @@ class DeliveryLedger:
             return self._served_occurrences_locked(conn, keys)
 
     def occurrence_delivered(self, keys) -> bool:
-        """這次機會的信是不是★確定有人收到了★（本信，或它的補寄）。讀不到就拋。"""
+        """這次機會的信是不是確定有人收到了（本信，或它的補寄）。讀不到就拋。"""
         with self._lock:
             conn = self._ensure_conn_locked()
             owners = sorted(set(self._occurrence_owners_locked(conn, keys).values()))
@@ -962,22 +825,14 @@ class DeliveryLedger:
                                recipient_states: dict, subject: str = "",
                                message_id: str = "", body_text: str = "",
                                occurrence_keys=(), note: str = "") -> str:
-        """★帳本停機期間【已經寄出去】的那一封,事後補登記★(批次AE-9)。
+        """帳本停機期間【已經寄出去】的那一封，事後補登記。
 
-        → 那一筆的 delivery_id;★這個事件已經有人擁有 → 回【他】的 id★
-        (呼叫端就把補寄掛在正確的親紀錄下,走既有仲裁)。落不了地拋
-        `LedgerUnavailable`。
+        → 那一筆的 delivery_id；這個事件已經有人擁有 → 回【他】的 id（補寄掛在正確的親紀錄下）。
+        落不了地拋 `LedgerUnavailable`。
 
-        ★為什麼需要★(外審 2026-08-18 第七輪 P2-02):帳本不可用時,依既有
-        的 availability-first 定案照樣寄出去 —— 那一封沒有帳。之後有人被
-        4xx 暫時拒收,退避佇列會在【帳本恢復後】補寄;但它手上沒有
-        `origin_did`,舊路徑於是直接 `begin()` 一筆孤兒紀錄:繞過
-        `claim_resend_child` 的仲裁,也繞過事件所有權 —— 另一個 process
-        同時 `claim_initial_delivery()` 就會把整封再寄一次給同一批人。
-        補登記把「已經發生的事」寫回帳上,之後兩邊都走同一套仲裁。
-
-        `recipient_states` 是【已知的事實】:被拒的照 SMTP 碼分類、沒被拒
-        的就是送達了(那一封真的寄出去了)。整筆狀態由 `summarize` 推出。
+        需要它：那一封沒有帳，之後的退避補寄手上沒有 `origin_did`，直接 `begin()` 會繞過補寄仲裁與事件所有權，
+        整封可能再寄一次給同一批人。
+        `recipient_states` 是已知的事實：被拒的照 SMTP 碼分類、沒被拒的就是送達；整筆狀態由 `summarize` 推出。
         """
         states = _clean_recipients(recipient_states)
         if not states:
@@ -1012,35 +867,6 @@ class DeliveryLedger:
                 self._prune_locked(conn)
         return did
 
-    def begin_if_no_live(self, *, business_key: str, category: str,
-                         recipients: list, subject: str = "",
-                         message_id: str = "", attachment_hash: str = "",
-                         parent_id: str = "", body_text: str = "") -> str:
-        """★原子版的「沒有 live 才登記」★(外審 2026-08-12 P1-08)。
-
-        `has_live_delivery()` + `begin()` 是兩個操作 —— 接成閘門就是 TOCTOU:
-        兩個 process 同時查到「沒有」,然後各寄各的。這裡把「查 + 插」放在
-        同一筆 BEGIN IMMEDIATE 交易裡,資料庫保證互斥。
-
-        回傳 delivery_id;已有 live 紀錄時回空字串(= 不要寄)。
-        目前還沒有呼叫端(閘門未接);接閘門的人用這個,不要用兩段式。
-        """
-        did = new_delivery_id()
-        rec = self._new_rec(did, business_key, category, recipients, subject,
-                            message_id, attachment_hash, parent_id, body_text)
-        with self._lock:
-            conn = self._ensure_conn_locked()
-            with self._txn(conn):
-                cur = conn.execute(
-                    "SELECT 1 FROM deliveries WHERE business_key=? AND state IN"
-                    " (%s) LIMIT 1" % ",".join("?" * len(LIVE_STATES)),
-                    (str(business_key), *LIVE_STATES))
-                if cur.fetchone():
-                    return ""
-                self._insert_locked(conn, rec)
-                self._prune_locked(conn)
-        return did
-
     @staticmethod
     def _new_rec(did, business_key, category, recipients, subject,
                  message_id, attachment_hash, parent_id,
@@ -1048,14 +874,14 @@ class DeliveryLedger:
         return {
             "delivery_id": did,
             "business_key": str(business_key),
-            # ★補寄與初次的關聯★(外審第 10 輪第 5 回):補寄是自己一筆,
+            # 補寄與初次的關聯(外審第 10 輪第 5 回):補寄是自己一筆,
             #   但「這位收件人收到了沒」的權威答案在【初次】那一筆上。
             "parent_id": str(parent_id or ""),
             "category": str(category),
             "subject": str(subject)[:200],
             "message_id": str(message_id),
             "attachment_hash": str(attachment_hash),
-            # ★登記的當下就是 SUBMITTING★(外審第 10 輪第 3 回 P2-4)
+            # 登記的當下就是 SUBMITTING(外審第 10 輪第 3 回 P2-4)
             #   「已建檔但還沒送」在寫回可能失敗的世界裡是個假狀態 ——
             #   它只能靠 Message-ID 回查收斂,永遠不會被自動判死。
             "state": SUBMITTING,
@@ -1065,19 +891,10 @@ class DeliveryLedger:
             "updated_at": _now(),
             "attempts": 0,
             "note": "",
-            # ★只落地文字★(批次AD-3,使用者定案 2026-08-13):附件是 PHI
-            #   截圖,不落地 —— Sent 查無後的自動補寄只有文字,並註明
-            #   請至 HIS 查看。
-            # ★子紀錄(有 parent_id)一律不落地 body★(外審 AE-1 第 1 輪
-            #   P2-4):payload 的權威在親紀錄上,補寄從不讀子紀錄的 body ——
-            #   佇列補寄傳進來的內文只是親紀錄的重複 PHI 副本,卻會依
-            #   保留規則活到 3 天 scrub。在資料層強制,所有建立者一起管住。
-            # ★[外審第二輪 R2-P2-05] 內文=PHI,落地前 DPAPI 封存★
-            #   (machine 範圍;格式與失敗方向見 dpapi_seal 模組)。
-            #   封不進 → ★不落地★:信照寄(帳本壞掉不停臨床通知的既有
-            #   定案),只是查無後的自動補寄退化成「沒得補 → 告警請人工
-            #   轉寄」(reconcile 的既有路徑)。絕不靜默退回明文 ——
-            #   那會讓這層防護恰好在出事時消失,而且沒有人知道。
+            # 只落地文字（使用者定案 2026-08-13）：附件是 PHI 截圖，自動補寄只有文字並註明請至 HIS 查看。
+            # 子紀錄（有 parent_id）一律不落地 body：補寄從不讀它，只是重複的 PHI 副本。
+            # 內文落地前以 DPAPI 封存（machine 範圍，見 dpapi_seal）。封不進 → 不落地，信照寄，
+            # 查無後退化成「請人工轉寄」的告警；絕不靜默退回明文。
             "body_text": ("" if parent_id
                           else _seal_body_or_drop(
                               str(body_text or "")[:_BODY_TEXT_MAX])),
@@ -1122,10 +939,10 @@ class DeliveryLedger:
 
     def _mutate_states_in_txn(self, conn, delivery_id: str, fn,
                               note: str = "", clear_body: bool = False):
-        """`_mutate_recipients_locked` 的內層(★在呼叫端的交易裡執行★)。
+        """`_mutate_recipients_locked` 的內層(在呼叫端的交易裡執行)。
 
         抽出來是為了讓「一次 RCPT 的結果」可以把【子紀錄拒收 + 親紀錄
-        分類升級 + 嘗試邊界】寫在★同一筆交易★裡(外審 AE-5 第 1 輪 P2):
+        分類升級 + 嘗試邊界】寫在同一筆交易裡:
         拆成三筆的話,子已 permanent、親還是 transient 的中間狀態會被
         別的路徑讀到,做出前後不一致的決定。
         """
@@ -1135,13 +952,13 @@ class DeliveryLedger:
         states = dict(rec.get("recipients") or {})
         out = fn(states)
         new_state = summarize(states)
-        # ★body 保留到補寄鏈關閉★(外審 2026-08-13 P1-01,取代
+        # body 保留到補寄鏈關閉(外審 2026-08-13 P1-01,取代
         #   AD-3 的「終局即清」):FAILED/PARTIAL 還欠補寄 ——
         #   在「補寄 durable 建立」之前把 payload 刪掉,中間 crash
         #   那封信就永久消失。只有【全數送達】(CONFIRMED)或
         #   【明確放棄】(clear_body=True,呼叫端已告警)才清;
         #   隱私天花板是 3 天的 scrub(獨立於狀態)。
-        # ★rec 來自 _get_row_locked(原始列)★:body 是 DPAPI 密文,
+        # rec 來自 _get_row_locked(原始列):body 是 DPAPI 密文,
         #   原樣往返 —— 不解、不重封(在這裡解密會把明文洗回磁碟)。
         keep_body = ("" if (clear_body or new_state == CONFIRMED)
                      else rec.get("body_text") or "")
@@ -1155,18 +972,13 @@ class DeliveryLedger:
 
     def record_rcpt_outcome(self, child_id: str, parent_id: str,
                             refused: dict) -> bool:
-        """★一次 RCPT 的結果,一筆交易★(外審 AE-5 第 1 輪 P2)。→ 成功嗎。
+        """一次 RCPT 的結果，一筆交易。→ 成功嗎。
 
-        同一筆 BEGIN IMMEDIATE 裡做完三件事:
-          (1) 子紀錄記下逐位拒收(它剛建立,收件人都還是 UNKNOWN);
-          (2) 親紀錄★分類★升級 —— 永久被拒(550)不論原本是 UNKNOWN 或
-              TRANSIENT 都升(單調,絕不推翻 CONFIRMED);暫時性只補
-              還沒有結論的(不動既有的 TRANSIENT/PERMANENT);
-          (3) 子紀錄 attempts+1 = 真正跨過 SMTP protocol boundary。
-        拆成三筆的話會出現「子已 permanent、親還是 transient」的中間狀態:
-        claim 交易看子紀錄而拒絕補寄,佇列的終局判斷只看親紀錄而繼續退避,
-        最後用「暫時性拒收用盡」的語氣對一個【確定不存在】的信箱告警。
-        任何一步失敗 → 整筆回捲 → 呼叫端(補寄路徑)在 DATA 之前中止。
+        (1) 子紀錄記下逐位拒收；
+        (2) 親紀錄分類升級：永久被拒（550）一律升（絕不推翻 CONFIRMED），暫時性只補還沒有結論的；
+        (3) 子紀錄 attempts+1 = 真正跨過 SMTP protocol boundary。
+        拆開的話會出現「子已 permanent、親還是 transient」，佇列繼續退避，最後用錯的語氣告警。
+        任何一步失敗 → 整筆回捲 → 呼叫端在 DATA 之前中止。
         """
         cid = str(child_id or "")
         if not cid:
@@ -1221,7 +1033,7 @@ class DeliveryLedger:
         unknown: 逾時等「可能已送達」→ 所有還沒有結論的收件人記為 UNKNOWN。
         failed : 確定沒送出（例如連線階段就失敗）。
 
-        ★settle 失敗(LedgerUnavailable)是安全方向★:那一筆停在 SUBMITTING,
+        settle 失敗(LedgerUnavailable)是安全方向:那一筆停在 SUBMITTING,
         會被 `stuck_submitting()` 撿去 Message-ID 回查 —— 系統自有出口,
         呼叫端記 log 即可,不需要(也不應該)因此重寄。
         """
@@ -1268,22 +1080,11 @@ class DeliveryLedger:
     def record_refusals(self, delivery_id: str, refused: dict) -> list:
         """把【已知的 SMTP 逐位拒收】落地。→ 真的改到的人。
 
-        ★存在的理由(外審 AE-3 第 2 輪 P1)★ `settle` 寫不進帳的那一刻,
-        「B 被 4xx 拒收」只活在記憶體的退避佇列裡,帳上 B 還是 UNKNOWN。
-        而 Message-ID 回查是【整封】粒度:它在寄件備份查到這封信(因為
-        A 確實收到了)就把【所有】UNKNOWN 收件人一起判成已送達 ——
-        B 那筆明確的拒收被永久覆蓋,補寄路徑之後看到 CONFIRMED 就結案,
-        變成沉默的漏寄。所以已知的拒收要盡快落地,搶在粗粒度回查之前。
+        `settle` 寫不進帳時，「B 被 4xx 拒收」只活在記憶體裡；而回查是整封粒度，查到這封信（A 收到了）就把所有
+        UNKNOWN 一起判成已送達 → B 沉默漏寄。所以要搶在回查之前落地。
 
-        ★只有仍 R_UNKNOWN 的會被改★(外審 AE-3 第 3 輪 P1):
-        * CONFIRMED:那是「後來真的送達了」的權威結論(補寄成功會這樣
-          寫),推翻它會讓已經收到的人再收一封;
-        * ★PERMANENT:那是【已經結束】的狀態★ —— 5xx 位址錯誤、或補寄
-          上限用盡後的明確放棄(`abandon_recipient_retry`)。被延遲的
-          佇列項手上還握著一張舊的 421,重新把它打開就是繞過那些上限
-          再寄一次(抑制的出口被自己的復原機制拆掉);
-        * TRANSIENT:已經是「待補寄」了,不需要也不應該再翻動時間戳。
-        這個原語只做一件事:把【還沒有結論】的收件人補上已知的拒收。
+        只改仍 R_UNKNOWN 的：CONFIRMED 是權威結論，推翻會重複寄；PERMANENT 已經結束，
+        被延遲的舊 421 不可以把它重新打開；TRANSIENT 已經是待補寄，不翻動時間戳。
         """
         bad = {}
         for addr, info in (refused or {}).items():
@@ -1306,11 +1107,11 @@ class DeliveryLedger:
     def mark_permanently_refused(self, delivery_id: str, addrs: list) -> list:
         """把這幾位在【這一筆】上升級成永久被拒。→ 真的改到的人。
 
-        ★[外審 2026-08-17 P2-02] 結論要單調地往上傳★:補寄時對方回 550
+        結論要單調地往上傳:補寄時對方回 550
         (查無此人),那是比「暫時被拒」更強的結論 —— 不往上傳的話,親紀錄
         永遠停在 TRANSIENT,那個不存在的信箱會一路吃完佇列退避、durable
         補寄額度,最後的告警還用「暫時性拒收」的語氣描述。
-        ★絕不推翻 CONFIRMED★:那是「真的送達了」,比任何拒收都強。
+        絕不推翻 CONFIRMED:那是「真的送達了」,比任何拒收都強。
         """
         want = {str(a).strip().lower() for a in (addrs or [])}
         if not want:
@@ -1330,7 +1131,7 @@ class DeliveryLedger:
     def confirm_recipients(self, delivery_id: str, addrs: list) -> list:
         """把這幾位收件人在【這一筆】上的狀態改成已送達。回傳真的改到的。
 
-        ★正規化方式必須與 `begin()` 一致★(外審第 10 輪第 6 回):
+        正規化方式必須與 `begin()` 一致(外審第 10 輪第 6 回):
         帳上的 key 是 `strip().lower()` —— 大小寫對不上就回寫不到,
         初次紀錄永遠掛著暫時被拒,最後被誤報成漏收。
         """
@@ -1351,7 +1152,7 @@ class DeliveryLedger:
 
         補寄佇列在記憶體、重啟就忘;帳本是落地的 —— 真正的收尾要嘛補寄成功,
         要嘛在帳上明確結案並告警(外審第 10 輪第 4 回 P1-1)。
-        ★放棄=補寄鏈明確關閉★ → body 一併清掉(它只為補寄而存在;
+        放棄=補寄鏈明確關閉 → body 一併清掉(它只為補寄而存在;
         呼叫端在這之後要告警,見 `_resend_owed_one` /
         `_close_out_stale_recipient_retries`)。
         """
@@ -1369,15 +1170,8 @@ class DeliveryLedger:
     def claim_reconcile_pass(self, *, now: float, every_sec: float) -> bool:
         """跨 process 宣告「這一輪回查由我跑」。搶到才回 True。
 
-        ★讀-比-寫在同一筆交易裡★(外審 2026-08-12 P1-02):舊版的時間戳
-        sidecar 檔靠那把 fail-open 的鎖,兩個 process 同時 fail-open 就會
-        同時「搶到」→ 同時 reconcile 同一筆 UNKNOWN → last-writer-wins。
-        現在 BEGIN IMMEDIATE 保證同一時刻只有一個 process 走得進來。
-
-        ★資料庫壞掉時回 True(照跑)★:回 False 會在資料庫永久壞掉時變成
-        【永遠不回查】,而且一個字都不會說。寧可兩支程式都多跑一輪
-        (代價=一次 IMAP 查詢),也不要安靜地停掉整個收斂機制 ——
-        與舊版「讀不到當成沒跑過」同一個方向。
+        讀-比-寫在同一筆 BEGIN IMMEDIATE 裡，同一時刻只有一個 process 走得進來。
+        資料庫壞掉時回 True（照跑）：寧可兩支程式都多跑一輪 IMAP 查詢，也不要安靜地永遠不回查。
         """
         try:
             with self._lock:
@@ -1405,17 +1199,17 @@ class DeliveryLedger:
                             "(寧可多跑一輪,不要安靜停掉收斂)", exc_info=True)
             return True
 
-    # ── 查詢 ───────────────────────────────────────────────────────────────
+    # ── 查詢 ──
     @staticmethod
     def _unseal_rec(rec: dict) -> dict:
-        """★公開讀取邊界★:把 body_text 還原成明文再交出去。
+        """公開讀取邊界:把 body_text 還原成明文再交出去。
 
         [外審第二輪 R2-P2-05] 帳上存的是 DPAPI 密文(`dpapi1:` 前綴;
         加密上線前的舊列是明文,原樣通過)。解不開 → `body_text=""` 並
-        標 `body_unreadable=True`:★「讀不出來」不是「本來就是空的」★,
+        標 `body_unreadable=True`:「讀不出來」不是「本來就是空的」,
         消費端(reconcile)必須把它當獨立狀態處理 —— 直接當空會把一封
         欠著的臨床通知靜默結案。
-        ★內部寫回不走這裡★:`_mutate_states_in_txn` 用 `_get_row_locked`
+        內部寫回不走這裡:`_mutate_states_in_txn` 用 `_get_row_locked`
         的原始列讓密文原樣往返 —— 在這裡解密會讓寫回把明文洗回磁碟。
         """
         if rec:
@@ -1455,10 +1249,10 @@ class DeliveryLedger:
         """這個 business_key 還有沒有「未被否證」的寄送。
 
         True → 不要再寄（已送達、或結果不明還沒查清楚）。
-        ★讀不到就拋,不回答★:回 True 是沒有出口的 fail-closed(2026-08-05
+        讀不到就拋,不回答:回 True 是沒有出口的 fail-closed(2026-08-05
         事故的形狀),回 False 是把「不知道」講成「沒有」——
         接成閘門的人必須自己寫下要怎麼辦。
-        ★接閘門請用 `begin_if_no_live()`★:查與寄之間隔著時間就是 TOCTOU。
+        接閘門請用 `claim_initial_delivery()`:查與寄之間隔著時間就是 TOCTOU。
         """
         try:
             with self._lock:
@@ -1477,29 +1271,20 @@ class DeliveryLedger:
                            category: str, recipients: list,
                            subject: str = "", message_id: str = "",
                            kind: str = KIND_AUTO_RESEND) -> str:
-        """★「查 + 驗 + 登記補寄」在同一筆交易裡★(AD-3 P1-2/R3 P1-01/02)
+        """「查 + 驗 + 登記補寄」在同一筆交易裡。
 
-        這裡是所有補寄 sender(回查的自動補寄【與】退避佇列)共用的
-        recipient 仲裁 —— 外面的預檢只是省工,正確性在交易內。
-        回傳新 delivery_id;不該補時回 ""(呼叫端用 `get()` 讀子紀錄的
-        recipients 當實際寄送對象 —— 交易可能把名單縮小)。判準:
+        所有補寄 sender（回查的自動補寄與退避佇列）共用的 recipient 仲裁；外面的預檢只是省工。
+        回傳新 delivery_id；不該補時回 ""（呼叫端用 `get()` 讀子紀錄的 recipients 當實際寄送對象，名單可能縮小）。
 
-        * 有【結果未定】的子紀錄(SUBMITTING/PREPARED/UNKNOWN,任何
-          kind)→ 不補:那封可能已送達,同一時刻只有一個 sender。
-        * ★目標只留「此刻仍暫時性被拒、且沒有任何子紀錄已送達過」的人★
-          (外審 R3 P1-02):佇列的子紀錄送達了、還沒回寫親紀錄的瞬間,
-          另一個 executor 讀親紀錄仍看到 TRANSIENT —— 已送達集合要在
-          【同一筆交易裡】從子紀錄算出來,不能只信親紀錄。名單空 → ""。
-        * auto 額度(外審 R3 P1-01):已【實際進入 SMTP】(attempts>0,
-          呼叫端在 send 前 mark_submitting)的 auto 子紀錄 ≥
-          RESEND_MAX_AUTO → 不補;auto claim 總數 ≥ RESEND_MAX_CLAIMS
-          → 不補(硬背擋)。★claim 本身不扣額度★ —— claim 後、send 前
-          crash 的子紀錄(attempts=0)只佔 claim 背擋,不佔嘗試額度。
-          佇列(kind=KIND_QUEUE_RETRY)不計入兩者。
+        * 有結果未定的子紀錄（任何 kind）→ 不補：那封可能已送達，同一時刻只有一個 sender。
+        * 目標只留此刻仍暫時性被拒、且沒有任何子紀錄已送達過的人；已送達集合在同一筆交易裡從子紀錄算出來，
+          親紀錄可能還沒回寫。名單空 → ""。
+        * auto 額度：已實際進入 SMTP（attempts>0）的 auto 子紀錄 ≥ RESEND_MAX_AUTO → 不補；
+          auto claim 總數 ≥ RESEND_MAX_CLAIMS → 不補（硬背擋，claim 後 crash 的只佔這個）。
+          佇列（kind=KIND_QUEUE_RETRY）不計入兩者。
 
-        ★補寄紀錄自己不落地 body★:payload 的權威在【親紀錄】上,
-        鏈沒關閉之前它都在(P1-01 的保留規則)。落不了地就拋
-        LedgerUnavailable(呼叫端不寄:沒有帳的補寄會破壞有界性)。
+        補寄紀錄不落地 body：payload 的權威在親紀錄上。落不了地就拋 LedgerUnavailable
+        （呼叫端不寄：沒有帳的補寄會破壞有界性）。
         """
         pid = str(parent_id or "")
         if not pid:
@@ -1519,7 +1304,7 @@ class DeliveryLedger:
                        for st, _k, _a, _r in rows):
                     return ""
                 delivered_by_children: set = set()
-                # ★永久被拒也是結論★(外審 2026-08-17 P2-02):補寄時收到
+                # 永久被拒也是結論:補寄時收到
                 #   550 的那位不該再寄 —— 就算親紀錄上還來不及升級。
                 concluded_by_children: set = set()
                 for _st, _k, _a, raw in rows:
@@ -1539,7 +1324,7 @@ class DeliveryLedger:
                     (pid,)).fetchone()
                 if prow is None:
                     return ""
-                # ★已被接手的鏈不得再產生任何工作★(外審第五輪 P1-03):
+                # 已被接手的鏈不得再產生任何工作:
                 #   `superseded_by` 宣稱的是 durable 的 ownership transfer,
                 #   那就必須是【資料層】的 fence —— 只擋掃描端的話,還活在
                 #   記憶體裡的舊佇列項照樣能從已交棒的親紀錄開新子紀錄,
@@ -1551,20 +1336,10 @@ class DeliveryLedger:
                         json.loads((prow[0] if prow else "") or "{}"))
                 except (TypeError, ValueError):
                     parent_states = {}
-                # ★同 business_key 底下任何一筆的已送達也要看★(外審 AE-3
-                #   第 1 輪 F2):工作層重跑的較新 sibling(可能 bodyless
-                #   PARTIAL)把 A 送到了,舊親紀錄還掛著 TRANSIENT ——
-                #   只看自己的子紀錄,A 會再收一封。
-                #   ★★只看【比本筆新】的兄弟★★(外審 AE-6 第 1 輪 P1-2):
-                #   同一份未簽清單 17:00 報過、20:00 還要再報一次 —— 兩者
-                #   business_key 相同。沒有方向限制的話,17:00 那筆的「已送達」
-                #   會被寫進 20:00 這筆:20:00 的紀錄變成 CONFIRMED、payload
-                #   被清掉、補寄與漏收告警一起消失 —— 而 SMTP 的證據明明說
-                #   那位【沒有】收到 20:00 這一封。舊事件的結果不能拿來替
-                #   新事件背書;反向(較新的送達了)才是 AE-3 F2 要處理的。
-                #   ★嚴格大於★(外審 AE-6 第 2 輪 P2):時間戳相同(粗解析度
-                #   時鐘、匯入的舊資料)時,`>=` 會把同一刻的舊紀錄放進來,
-                #   缺陷就原樣復發;旁邊的 live_newer 檢查本來就是嚴格的。
+                # 同 business_key 底下任何一筆的已送達也要看：較新的 sibling 把 A 送到了，舊親紀錄還掛著 TRANSIENT，
+                # 只看自己的子紀錄 A 會再收一封。
+                # 只看【比本筆新】的兄弟：17:00 那筆的「已送達」不能寫進 20:00 這筆，那位明明沒有收到這一封。
+                # 嚴格大於：時間戳相同時 `>=` 會把同一刻的舊紀錄放進來。
                 pbk = str(prow[1]) if prow else ""
                 _pcreated = _as_epoch(prow[2]) if prow else 0.0
                 if pbk:
@@ -1583,19 +1358,9 @@ class DeliveryLedger:
                         concluded_by_children.update(
                             a for a, st in states.items()
                             if st == R_PERMANENT)
-                    # ★同一事件已經有【較新的存活初次寄送】就不要補★
-                    #   (外審 2026-08-17 P1-02 的最低限度):工作層新一輪
-                    #   剛 begin 的那一筆此刻全是 UNKNOWN —— 只看「已送達」
-                    #   擋不住它,兩封會同時跨過 SMTP 邊界 = 重複的臨床通知。
-                    #   ★這個檢查必須在【同一筆交易】裡★:掃描端的
-                    #   `newer_sibling_takeover` 與這裡之間有 TOCTOU 窗口。
-                    #   (完整的 event-level 寄送閘門仍是待定案的政策題;
-                    #    這裡先關掉補寄側可以自己關的那一半。)
-                    #   ★只擋【還在飛】的那種★(SUBMITTING/PREPARED/
-                    #   UNKNOWN):它可能正要送給同一批人。已收斂的較新
-                    #   紀錄(CONFIRMED/PARTIAL/FAILED)不擋 —— 它送到的人
-                    #   已經在上面的已送達集合裡排除,沒送到的人本來就該由
-                    #   這條鏈補(或由 takeover 收掉整條鏈)。
+                    # 同一事件已經有【較新、還在飛的初次寄送】就不要補：它此刻全是 UNKNOWN，只看「已送達」擋不住，
+                    # 兩封會同時跨過 SMTP 邊界。必須在同一筆交易裡檢查（掃描端的 `newer_sibling_takeover` 有 TOCTOU）。
+                    # 已收斂的較新紀錄不擋：送到的人已在上面排除，沒送到的本來就該由這條鏈補。
                     _pat = _pcreated
                     _inflight = (SUBMITTING, PREPARED, UNKNOWN)
                     live_newer = conn.execute(
@@ -1605,19 +1370,10 @@ class DeliveryLedger:
                         (pbk, pid, _pat, *_inflight)).fetchone()
                     if live_newer:
                         return ""
-                # ★同事件的結論要【回寫】,不能只當送出閘門★
-                #   (外審 2026-08-18 P2-01):只拿來縮 targets 的話,
-                #   親紀錄會永遠停在 TRANSIENT —— 掃描端說「還欠補寄」、
-                #   claim 說「不准補,他已經收到」、親紀錄說「他沒收到」,
-                #   三天後 body 到期被清,結案就對【已經送到的事】發出
-                #   「始終沒收到,請人工確認/轉寄」的告警(誘導人工重寄)。
-                # ★兩邊的結論衝突時,【已送達】最大★(外審 AE-6 第 1 輪 P2)
-                #   同一個位址在某一筆是 CONFIRMED、在另一筆是 550
-                #   (信箱設定改過就會這樣):兩個迴圈各寫各的,後跑的那個
-                #   會把 CONFIRMED 蓋成 PERMANENT —— 明明有送達的證據,帳上
-                #   卻寫「查無此人」,而且鏈不會結案(payload 留到過期才清)。
-                #   `record_rcpt_outcome` 早就定了「CONFIRMED 不可被推翻」,
-                #   這裡必須用同一個優先序:先把已送達的從結論集合裡拿掉。
+                # 同事件的結論要【回寫】，不能只拿來縮 targets：否則親紀錄永遠停在 TRANSIENT，body 到期後
+                # 會對已經送到的事發出「始終沒收到，請人工轉寄」。
+                # 兩邊的結論衝突時【已送達】最大（同一位址可能一筆 CONFIRMED、另一筆 550）：與 `record_rcpt_outcome`
+                # 同一個優先序，先把已送達的從結論集合裡拿掉。
                 concluded_by_children -= delivered_by_children
                 heal = {}
                 for a in list(concluded_by_children):
@@ -1661,7 +1417,7 @@ class DeliveryLedger:
         return self._select("parent_id=?", (str(parent_id or ""),))
 
     def resends_owed(self, *, min_age_sec: float) -> list:
-        """★「還欠一次補寄」由資料庫自己回答★(外審 2026-08-13 P1-01/02)
+        """「還欠一次補寄」由資料庫自己回答(外審 2026-08-13 P1-01/02)
 
         = 親紀錄(parent_id='')+ payload 還在(body_text≠'')+ 已被否證
         (FAILED)或部分未達(PARTIAL)+ 距上次變動超過 min_age_sec。
@@ -1677,20 +1433,11 @@ class DeliveryLedger:
     def supersede(self, delivery_id: str, *, by: str, note: str = "") -> bool:
         """這條補寄鏈由 `by` 那一筆接手 → 記下顯式狀態並清 payload。→ 有改到嗎。
 
-        ★[外審 2026-08-17 P2-01]★ 舊版接手時只 `clear_body()`,而
-        `body_text == ""` 同時代表【已送達】【已放棄】【已被接手】三件事:
-        結案路徑看到「還有暫時被拒的人 + 沒有 payload」就判定「durable 補寄
-        已無能為力」→ 明確結案 + 寄出「這幾位始終沒收到,請人工確認/轉寄」
-        —— 但那封信剛剛已經由較新的紀錄送到了,告警反而誘導人工重寄。
-        收件人狀態刻意【不動】(沒有證據說這一筆送到了);排除靠
-        `superseded_by`,見 `needs_recipient_retry`。
+        只清 body 不夠：`body_text == ""` 同時代表已送達、已放棄、已被接手，結案路徑會誤報「始終沒收到」。
+        收件人狀態刻意不動（沒有證據說這一筆送到了），排除靠 `superseded_by`，見 `needs_recipient_retry`。
 
-        ★有 in-flight 子紀錄時不准交棒★(外審 AE-5 第 1 輪 P1):
-        claim 交易已經擋掉「先交棒、後 claim」,但反過來的交錯 ——
-        舊佇列先 claim 出 SUBMITTING 子紀錄、另一個 process 才 supersede
-        —— 舊鏈仍會把那封寄出去,與接手者同時寄給同一個人。兩邊都在
-        BEGIN IMMEDIATE 裡檢查對方的存在,誰先拿到寫鎖誰成立。
-        交棒被拒時回 False:呼叫端下一輪再試(那個子紀錄一定會收斂)。
+        有 in-flight 子紀錄時不准交棒（回 False，下一輪再試）：舊鏈仍會把那封寄出去，
+        與接手者同時寄給同一個人。兩邊都在 BEGIN IMMEDIATE 裡檢查對方，誰先拿到寫鎖誰成立。
         """
         did = str(delivery_id or "")
         if not did:
@@ -1710,12 +1457,12 @@ class DeliveryLedger:
                     (str(by or "")[:64],
                      (str(note)[:300] if note else "補寄鏈已由較新紀錄接手"),
                      _now(), did))
-                # ★交棒要連【機會所有權】一起交★(外審第八輪 P1-02)
+                # 交棒要連【機會所有權】一起交
                 #   只轉補寄義務的話:接手者還在飛(SUBMITTING)的期間,舊那
                 #   一筆已是 FAILED 而且沒有 in-flight 子紀錄 —— 它持有的
                 #   機會鑰匙於是被判成「沒人服務」,那一把被重播就會開出
                 #   第三筆,與接手者同時寄給同一位醫師。
-                #   ★不刪舊 mapping★:兩邊都持有,任一方還在飛就擋得住;
+                #   不刪舊 mapping:兩邊都持有,任一方還在飛就擋得住;
                 #   兩邊都確定失敗時「沒人服務」仍然成立 —— 出口不變。
                 if cur.rowcount and str(by or ""):
                     conn.execute(
@@ -1753,32 +1500,15 @@ class DeliveryLedger:
                                than_created_at: float) -> tuple:
         """同 business_key、較新的【初次】紀錄能不能接走補寄義務。
         → (verdict, 較新紀錄裡已確認送達的收件人 list, 接手者 delivery_id)。
-        verdict: "takeover"(可,舊鏈結案)/"wait"(等它收斂)/
-        ""(沒有/沒本錢,舊鏈續扛)。
 
-        ★已送達名單一併帶回★(外審 AE-3 第 1 輪 F2):bodyless PARTIAL
-        sibling 送達了 A、暫時被拒 B —— verdict 是 ""(它沒本錢扛),
-        但 A 已經收到了:呼叫端要先把 A 回寫舊親紀錄再補,不然 A 會
-        再收一封。
+        同一把 key 只留最新一條補寄鏈，否則 SMTP 恢復後同一份通知會寄多次。但接走義務要有本錢：
+        bodyless 的較新紀錄光憑「較新」就讓舊鏈清掉 body，唯一的 payload 就沒了 = 永久漏寄。
+        * 較新者已 CONFIRMED、或自己有 body → "takeover"（舊鏈結案）。
+        * bodyless 且結果未定（SUBMITTING/PREPARED/UNKNOWN）→ "wait"，先等回查收斂。
+        * 其餘（bodyless 且 FAILED/PARTIAL）→ ""，舊鏈繼續扛。
 
-        ★同一把 key 只留最新一條補寄鏈★(外審 AE-1 第 1 輪 P1-1):
-        工作層每次重試都 begin 新的一筆 —— 每筆各自走 resends_owed 的話,
-        SMTP 恢復後同一份通知會寄多次。但【接走義務】要有本錢
-        (外審 R3 P1-03):舊 JSON 匯入的紀錄天生沒有 body ——
-        混版部署期,舊程式寫下的較新 bodyless 紀錄若光憑「較新」就讓
-        舊鏈 clear_body,唯一的 durable payload 就被刪掉,兩筆都不再
-        actionable = 永久漏寄。所以:
-
-        * 較新者已 CONFIRMED、或自己有 body(能扛補寄)→ "takeover"。
-        * 較新者 bodyless 且結果未定(SUBMITTING/PREPARED/UNKNOWN)→
-          "wait":它可能已送達,先等回查收斂 —— 收斂成 CONFIRMED 就
-          takeover,收斂成 FAILED 就落到下一條。
-        * 其餘(bodyless 且已收斂 FAILED/PARTIAL)→ "":沒本錢也沒送達,
-          舊的 payload-bearing 鏈繼續扛。
-
-        ★讀不到 → raise,不回 takeover★(外審 AE-1 第 1 輪 P1-2):
-        呼叫端把 takeover 當成「可以結鏈」的證據,而結鏈會刪掉唯一的
-        durable payload,不可逆。「跳過本輪」必須由呼叫端自己明寫。
+        已送達名單一併帶回：bodyless PARTIAL 可能已送達 A，呼叫端要先回寫舊親紀錄再補。
+        讀不到 → raise，不回 takeover：結鏈不可逆，「跳過本輪」必須由呼叫端明寫。
         """
         try:
             with self._lock:
@@ -1839,15 +1569,10 @@ class DeliveryLedger:
         return self._select("state=? AND updated_at<?",
                             (SUBMITTING, _now() - older_than_sec))
 
-    def stale_prepared(self, older_than_sec: float = 900.0) -> list:
-        """一直停在 PREPARED 的紀錄(只可能來自舊 JSON 匯入)。"""
-        return self._select("state=? AND updated_at<?",
-                            (PREPARED, _now() - older_than_sec))
-
     def converge_stale_prepared(self, older_than_sec: float = 900.0) -> int:
         """把舊格式留下的陳舊 PREPARED 收斂成 UNKNOWN。回傳收斂了幾筆。
 
-        ★刻意不是 FAILED★(外審第 10 輪第 3 回 P2-4):舊版的狀態轉移寫回
+        刻意不是 FAILED(外審第 10 輪第 3 回 P2-4):舊版的狀態轉移寫回
         是 fail-open 的 —— 磁碟上的 PREPARED 可能是一封【已送達】的信。
         收斂成 UNKNOWN 走 Message-ID 回查,沒有任何一句話是編出來的。
         """
@@ -1870,9 +1595,9 @@ class DeliveryLedger:
     def needs_recipient_retry(self) -> list:
         """(delivery_id, [該補寄的收件人]) —— 只含暫時性被拒者。
 
-        ★補寄產生的紀錄不列★(有 `parent_id` 的):同一位收件人的權威狀態在
+        補寄產生的紀錄不列(有 `parent_id` 的):同一位收件人的權威狀態在
         【初次】那一筆上,兩邊都列會重複結案、重複告警。
-        ★已被接手的鏈(superseded_by 非空)也不列★(外審 2026-08-17 P2-01):
+        已被接手的鏈(superseded_by 非空)也不列:
         它的義務已經轉給較新的那一筆,再列就會對【已經送達的事】發出
         「始終沒收到」的告警,誘導人工重寄。
         讀不到就拋 —— 空清單會被讀成「沒有人在等補寄」。
@@ -1885,11 +1610,11 @@ class DeliveryLedger:
                 out.append((rec["delivery_id"], todo))
         return sorted(out)
 
-    # ── 維護 ───────────────────────────────────────────────────────────────
+    # ── 維護 ──
     def scrub_stale_bodies(self) -> int:
         """把超過保留期的 body 清掉(公開、自帶交易)。→ 清了幾筆。
 
-        ★[外審 AD-3 第 2 輪 P1] 要掛在【保證週期性】的路徑上★
+        要掛在【保證週期性】的路徑上
         啟動時+begin 交易裡的掃除,對「常駐好幾週、不再寄信」的行程
         永遠不會跑 —— 內文就超過宣稱的 3 天保留期。回查
         (`Reconciler.run_once`)在兩支程式都是排程驅動、與寄信量無關,
@@ -1901,12 +1626,12 @@ class DeliveryLedger:
                 return self._scrub_stale_bodies_locked(conn)
 
     def _scrub_stale_bodies_locked(self, conn) -> int:
-        """把超過保留期的 body 清掉(狀態不動)。★獨立於「之後還有沒有信」★
+        """把超過保留期的 body 清掉(狀態不動)。獨立於「之後還有沒有信」
 
         (在呼叫端的交易裡執行)全數送達的清除靠 `_mutate_recipients_locked`,
         明確放棄靠 `abandon_recipient_retry`/`clear_body`;這裡是隱私天花板:
         不管鏈開著沒有,body 最多留 3 天。
-        ★清到「鏈還開著」的要大聲講★(抑制的出口不可以是無聲的):
+        清到「鏈還開著」的要大聲講(抑制的出口不可以是無聲的):
         body 一清,`resends_owed` 就不再回報它 —— 那等於放棄補寄,
         不能只有一行 info。只記 id/state/category,不記內文與收件人。
         """
@@ -1939,7 +1664,7 @@ class DeliveryLedger:
         if cur.rowcount:
             logging.info("[delivery] 剪掉 %d 筆逾 %d 天的已收斂紀錄",
                          cur.rowcount, self._retain_days)
-        # ★機會索引跟著走★(批次AE-8):紀錄被剪掉之後,那幾把鑰匙的擁有者
+        # 機會索引跟著走(批次AE-8):紀錄被剪掉之後,那幾把鑰匙的擁有者
         #   已經不在(仲裁是 JOIN,查不到就等於沒人擁有 —— 方向是安全的),
         #   但孤兒列不清會無限成長。
         conn.execute(

@@ -10,7 +10,7 @@
   * 帳號密碼錯誤絕不自動重試，否則會把帳號鎖住；
   * 每次查詢都帶編號，主執行緒只收最新一次的結果，卡住的舊查詢不能蓋掉新的。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 [2026-12-22 使用者定案] 不再內建預設帳密：每台電腦點燈號自行設定，存在本機
 `settings/credentials.json`；已經有這個檔的電腦照舊使用。
 """
@@ -46,7 +46,7 @@ LOCATORS = {
 
 
 def _initialize_status_driver():
-    """[2026-05-25 v15] 改用 cmuh_common.chrome_options.build_chrome_options
+    """改用 cmuh_common.chrome_options.build_chrome_options
     共用版 — 跟 autoclock 用同一份 flag (含 mute-audio / renderer-process-limit /
     js-flags max-old-space-size 等省 RAM flag)。
     預期 headless Chrome RSS 從 ~250MB 降到 ~150MB。
@@ -63,7 +63,7 @@ def _initialize_status_driver():
     try:
         # [優化] Selenium 4.6+ 自動呼叫底層 Selenium Manager 載入驅動，秒開毫秒就緒
         driver = webdriver.Chrome(options=build_chrome_options(headless=True))
-        # [2026-06-26] 設網頁載入逾時:院方系統半夜維護/網路閒置斷線時 driver.get 可能【無限期】
+        # 設網頁載入逾時:院方系統半夜維護/網路閒置斷線時 driver.get 可能【無限期】
         # 卡住 → 打卡查詢執行緒永遠不結束 → _clock_status_worker_running 旗標卡死 → 之後 08:00/
         # 17:03/手動全部被「上一輪仍在查詢」擋掉(跨日後就再也不更新,得重開程式)。設逾時 → 卡住會
         # 丟 TimeoutException、查詢正常結束、旗標歸零。(比照 punch_status.query_accounts_today。)
@@ -78,10 +78,10 @@ def _initialize_status_driver():
         return None
 
 
-# =============================================================================
+# ===
 # [O3] 常駐 Chrome 池：避免每次按打卡狀態都重新啟動 Chrome（省 ~3 秒）
 # 30 分鐘 idle 後自動 quit；程式退出時 atexit 確保 quit
-# =============================================================================
+# ===
 _status_driver_pool = {
     "driver": None,
     "last_used": 0.0,
@@ -94,13 +94,13 @@ _status_driver_pool = {
 # (08:00 / 17:03 daily + 手動觸發)，30 分鐘太久。10 分鐘 idle 釋放，
 # 下次重新 spin up 約 1-2 秒對使用者觀感無差，省 ~150-250MB Chrome RAM。
 _STATUS_DRIVER_IDLE_TIMEOUT = 10 * 60
-# [2026-06-26] 常駐查詢 driver 的網頁載入逾時(秒)。防 driver.get 無限期卡住 → 查詢執行緒不死、
+# 常駐查詢 driver 的網頁載入逾時(秒)。防 driver.get 無限期卡住 → 查詢執行緒不死、
 # _clock_status_worker_running 旗標不會卡死(跨日後打卡狀態查詢全停的根因)。
 _STATUS_DRIVER_PAGELOAD_TIMEOUT = 30
 # 打卡查詢「正在查詢」旗標的年齡上限(秒)。超過視為上一輪卡死、允許強制開新一輪(自癒雙保險)。
 _CLOCK_WORKER_MAX_AGE_SEC = 180
 
-# ── 打卡查詢錯誤分類（2026-07-16）──────────────────────────────────────────────
+# ── 打卡查詢錯誤分類──
 # [GPT-5.6 架構審查 P1] 登入/帳密錯原本與逾時同走「灰燈 + 自動重試」→ 錯密碼會被
 # 每波重試 5 次(一天 3 波)反覆送出,有【鎖帳號】風險。改成結構化 error_kind:只有
 # transient(逾時/driver crash/網路)才自動重試;auth(帳密錯)與 disabled(刻意停用)絕不重試。
@@ -108,7 +108,7 @@ CLOCK_ERR_AUTH = "auth"            # 帳號/密碼錯、登入被拒 → 絕不�
 CLOCK_ERR_DISABLED = "disabled"   # 刻意停用(院外模式)→ 不重試
 CLOCK_ERR_UNSET = "unset"         # 這台電腦還沒設定帳密 → 不查詢、不重試，請使用者設定
 CLOCK_ERR_TRANSIENT = "transient"  # 逾時 / driver crash / 網路 / 未分類 → 可自動重試
-# [2026-07-16] 原 CLOCK_ERR_PORTAL_CHANGED(以表格元素缺當改版信號)已撤回:空表本來就不
+# 原 CLOCK_ERR_PORTAL_CHANGED(以表格元素缺當改版信號)已撤回:空表本來就不
 # 渲染表格 → 會把「今天未打卡」誤判成改版。打卡表層級無可靠改版信號,故不設此類。
 
 
@@ -256,7 +256,7 @@ _STATUS_DISCARD_QUIT_GRACE_SEC = 8
 def _kill_driver_tree(proc) -> None:
     """結束 chromedriver 與它的子行程;子行程列不出來或砍不掉,主行程仍一定要砍。
 
-    [2026-12-22] 原本列舉與砍主行程在同一個 try:列舉一出例外就整段跳過,卡死的
+    原本列舉與砍主行程在同一個 try:列舉一出例外就整段跳過,卡死的
     chromedriver 與 Chrome 全部留著。主行程砍不掉的例外交給呼叫端處理。"""
     try:
         children = proc.children(recursive=True)   # 要先列:主行程死後就查不到子行程
@@ -280,7 +280,7 @@ def _discard_status_driver(failed_driver=None) -> None:
     壞 driver 交回 → 若不丟棄，之後每一輪（含失敗自動重試）都拿到同一個壞 driver 永久
     失敗；且重試會一直刷新 last_used，連 10 分鐘 idle 淘汰都永遠不觸發。
 
-    [codex] 帶 failed_driver 做身分比對：180s worker-age 保險允許新舊查詢重疊，舊查詢
+    帶 failed_driver 做身分比對：180s worker-age 保險允許新舊查詢重疊，舊查詢
     「晚到的失敗」若無條件清池，會把新查詢正在用的【新 driver】quit 掉、害新查詢跟著
     失敗。只在池中仍是那個失敗的 driver 時才清池；已被汰換 → 只善後失敗的那份自己
     （新一輪汰換時多半已 quit 過，重複 quit 由 except 容忍）。None＝無條件清（相容）。
@@ -298,11 +298,11 @@ def _discard_status_driver(failed_driver=None) -> None:
         else:
             to_quit = failed_driver   # 池中已是新 driver → 不動池,只收失敗的那份
     if to_quit is not None:
-        # [codex P1] quit 丟 daemon 緒非同步執行:chromedriver 卡死時 quit 可能永不返回
+        # quit 丟 daemon 緒非同步執行:chromedriver 卡死時 quit 可能永不返回
         # (repo 前例:_release_status_driver 因此改走 taskkill)。若在失敗路徑同步 quit,
         # 查詢的 error 回不去、worker 旗標清不掉、3 分鐘重試也排不了——修跨夜反被 quit
         # 卡死。
-        # [codex P2] daemon 緒內做「有界清理」:graceful quit 給寬限秒數,逾時就依【該
+        # daemon 緒內做「有界清理」:graceful quit 給寬限秒數,逾時就依【該
         # driver 專屬的 chromedriver PID】精準砍行程樹——否則卡死的 quit 會讓整棵
         # Chrome 樹殘留,每次重試再開新 driver,一波最多累積 5 棵(程式跨夜長跑不會經過
         # atexit 清理)。砍樹後卡住的 quit 連線會斷開自行出錯返回,緒也跟著收掉;
@@ -427,7 +427,7 @@ def _get_swipe_status_from_web(username, password):
     result: dict[str, bool | None] = {'上班': None, '下班': None}
 
     try:
-        # [2026-07-14] 常駐 Chrome 重用時,先清掉上一輪 session 閒置逾時殘留的 alert
+        # 常駐 Chrome 重用時,先清掉上一輪 session 閒置逾時殘留的 alert
         # (「閒置時間過長，將被導向登入畫面」)。否則接下來的 driver.get 會撞
         # UnexpectedAlertPresentException 而整個查詢失敗 → 放著跨過閒置逾時後打卡狀態就
         # 查不到。清完再照常重新 get 登入頁 + 重登。get 若仍撞殘留 alert(清除與 get 之間
@@ -469,7 +469,7 @@ def _get_swipe_status_from_web(username, password):
                 login_btn = wait.until(EC.element_to_be_clickable((By.ID, "bt_login")))
                 driver.execute_script("arguments[0].click();", login_btn)
 
-                # [2026-07-06] 登入成功錨點改用 lb_systime,不再等 Gv_attppre。空的 ASP.NET
+                # 登入成功錨點改用 lb_systime,不再等 Gv_attppre。空的 ASP.NET
                 # GridView(當日尚無刷卡紀錄)不渲染任何 <table> → 等 Gv_attppre 會逾時 → 誤判
                 # 「登入逾時/失敗」(打卡查詢整天壞掉的根因)。lb_systime 在登入後一定存在(空表
                 # 也在);下方 JS querySelectorAll 對不存在的表安全回 []=今日無紀錄。
@@ -481,7 +481,7 @@ def _get_swipe_status_from_web(username, password):
             except UnexpectedAlertPresentException as e:
                 alert_text = e.alert_text
                 logging.error(f"登入時遇到 Alert: {alert_text}")
-                # [P1] 登入被 portal 以 alert 拒絕＝帳密/帳號問題 → AUTH,絕不自動重試(防鎖帳號)
+                # 登入被 portal 以 alert 拒絕＝帳密/帳號問題 → AUTH,絕不自動重試(防鎖帳號)
                 return _clock_error(alert_text, CLOCK_ERR_AUTH)
 
             except TimeoutException:
@@ -489,7 +489,7 @@ def _get_swipe_status_from_web(username, password):
                 # 如果有 Alert 擋住，這裡也嘗試切換去接受它
                 try:
                     driver.switch_to.alert.accept()
-                    return _clock_error("密碼/帳號錯誤", CLOCK_ERR_AUTH)   # [P1] AUTH 不重試
+                    return _clock_error("密碼/帳號錯誤", CLOCK_ERR_AUTH)   # AUTH 不重試
                 except Exception:
                     pass
 
@@ -624,7 +624,7 @@ class ClockStatusMixin:
                 status_data=_clock_error("院外模式停用", CLOCK_ERR_DISABLED)))
             return
         if self._clock_status_worker_running:
-            # [2026-06-26] 年齡保險:正常一輪查詢頂多幾十秒。若「正在查詢」已超過上限(疑似上一輪
+            # 年齡保險:正常一輪查詢頂多幾十秒。若「正在查詢」已超過上限(疑似上一輪
             # 卡死、旗標沒歸零)→ 不再無限略過,視為上一輪已死、強制開新的一輪(自癒)。搭配 Part1
             # 的 page-load 逾時,理論上不會卡住;此為雙保險,避免任何意外讓打卡狀態跨日後永遠不更新。
             started = getattr(self, '_clock_status_worker_started_at', 0.0)
@@ -681,7 +681,7 @@ class ClockStatusMixin:
                 _discard_status_driver(spare)
 
         self._clock_status_worker_running = True
-        self._clock_status_worker_started_at = time.time()   # [2026-06-26] 給年齡保險判斷用
+        self._clock_status_worker_started_at = time.time()   # 給年齡保險判斷用
         clock_future = self.bg_executor.submit(run_check)
 
         def _handle_clock_submit_rejected(fut, gen=gen):
@@ -698,7 +698,7 @@ class ClockStatusMixin:
 
         clock_future.add_done_callback(_handle_clock_submit_rejected)
 
-    # ── [2026-07-15 跨夜] 打卡查詢失敗自動重試 ──────────────────────────────
+    # ── [2026-07-15 跨夜] 打卡查詢失敗自動重試 ──
     _CLOCK_RETRY_DELAY_MS = 3 * 60 * 1000   # 失敗後 3 分鐘重試
     _CLOCK_RETRY_MAX = 5                    # 連續失敗上限（成功歸零；之後等下個排程/跨日）
 
@@ -824,7 +824,7 @@ class ClockStatusMixin:
         else: color_out = "gray"
         set_light(self.light_out, color_out)
 
-    # ── 帳號設定（點燈號開啟）──────────────────────────────────────────────
+    # ── 帳號設定（點燈號開啟）──
     def _apply_clock_account(self, username: str, password: str) -> str:
         """存檔並立刻用新帳密查一次；回傳要顯示的錯誤訊息，成功回空字串。"""
         username = username.strip()

@@ -71,7 +71,7 @@ def _flat(*pts) -> list:
     return out
 
 
-# ── 圖檔 ──────────────────────────────────────────────────────────────
+# ── 圖檔 ──
 _photo_cache: dict = {}
 last_art_error: Optional[str] = None          # 最近一次圖檔載入失敗的原因(退回程式畫的版本時)
 
@@ -159,7 +159,7 @@ def _photo(cv, path: str, k: float, who_gender_expr: tuple = ()):
     return img
 
 
-# ── 主函式 ────────────────────────────────────────────────────────────
+# ── 主函式 ──
 def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, *, k: float = 1.0) -> str:
     """畫一個角色。回傳 "image"(用了圖檔,已經是實際像素)或 "vector"(要由呼叫端縮放)。"""
     path = art_path(who, gender, expr) or (pack_name(who, gender, expr) and f"pack:{who}/{gender}/{expr}")
@@ -171,7 +171,7 @@ def draw(cv, who: str, expr: str, gender: str, cx: float, top: float, tag: str, 
         except Exception as e:  # noqa: BLE001 — 圖壞了就退回程式畫的;留下原因方便查
             global last_art_error
             last_art_error = f"{path}: {e!r}"
-    if who not in STYLES:                          # 只有圖檔的角色(沈岸等):圖讀不了就空著,不畫成顧言澈(外審第 2 輪)
+    if who not in STYLES:                          # 只有圖檔的角色(沈岸等):圖讀不了就空著,不畫成顧言澈
         return "none"
     return draw_vector(cv, who, expr, gender, cx, top, tag)
 

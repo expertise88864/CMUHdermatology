@@ -9,7 +9,7 @@
 加一個設定時，`_reload_settings_into_ui` 也要加一行，還原預設之後畫面才會跟著變。
 設定檔的讀取與預設值在 `cmuh_common/app_settings.py`、`cmuh_common/settings_defaults.py`。
 
-[2026-12-22] 從主程式搬出（使用者定案：主程式拆小）。
+從主程式搬出（使用者定案：主程式拆小）。
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ from main_window.page_dialog import PageDialog
 
 # _appt_dict_ext_branch / _calendar_branch_sort_rank: 抽到 cmuh_common.appt_utils
 def _doctor_code_sort_key(doc_no) -> tuple:
-    """醫師代號的排序鍵:★數字由小到大★(2026-09-02 使用者)。
+    """醫師代號的排序鍵:數字由小到大(2026-09-02 使用者)。
 
     代號有兩種寫法:帶前綴的 `D15728` 與純數字的 `101823`。
     直接用字串排序的話 `D6175` 會排在 `D15645` 後面(字元比大小),
@@ -72,7 +72,7 @@ def _doctor_code_sort_key(doc_no) -> tuple:
     text = str(doc_no or "").strip()
     digits = "".join(ch for ch in text if ch.isdigit())
     if not digits:
-        # ★沒有數字的排最後,而不是被當成 0 排到最前面★:那會讓一筆
+        # 沒有數字的排最後,而不是被當成 0 排到最前面:那會讓一筆
         #   打錯的代號(或空白)跳到清單頂端,看起來像最小的代號。
         return (1, 0, text.lower())
     return (0, int(digits), text.lower())
@@ -144,7 +144,7 @@ class SettingsTabMixin:
 
     # 1. 儲存 所有設定 (包含 R醫師, 止掛, 醫師列表)
     def save_all_settings(self):
-        # [2026-07-26 審查 ★設定永久消失★] 啟動時若設定檔剛好被防毒/備份鎖住,
+        # [2026-07-26 審查 設定永久消失] 啟動時若設定檔剛好被防毒/備份鎖住,
         # loader 會回【預設值】並載進記憶體(門檻、止掛提醒收件人、醫師清單、F8 文字全部)。
         # 使用者接著在設定頁按一次「儲存」,就把那份預設值原子性地寫回磁碟 ——
         # 真正的設定永久消失,而且整個過程沒有任何徵兆。這是今天這批一路在修的
@@ -162,7 +162,7 @@ class SettingsTabMixin:
                 "請重新啟動主程式;若重啟後仍然出現此訊息,請把 log 提供給開發者。",
                 parent=self.root)
             return
-        # ★[2026-08-05 外審第 5 輪 P2-09/P2-10] 門檻要在【寫任何檔案之前】驗完★
+        # 門檻要在【寫任何檔案之前】驗完
         #   驗證若排在後面,前面的 r_doctor_settings.json 已經寫下去了 ——
         #   「拒絕存檔」變成「存了一半」。
         bad_thresholds = []
@@ -210,7 +210,7 @@ class SettingsTabMixin:
                 parent=self.root)
             self._open_settings_category("一般")
             return
-        # ★[2026-08-08 外審] payload 一律建在【副本】上★
+        # payload 一律建在【副本】上
         #   舊寫法直接改 `self.r_doctor_map` / `self.threshold_settings`,而
         #   commit 可能失敗 —— 那時 UI 會顯示「一個檔都沒有變更」,背景執行緒
         #   卻已經在用沒存進去的新門檻與新開關。畫面說沒改、行為卻改了,
@@ -219,7 +219,7 @@ class SettingsTabMixin:
         for r_key, entries in self.r_doctor_entries.items():
             _new_r_doctor_map[r_key] = {
                 "name": (entries["name_var"].get() or "").strip()}
-        # ★[2026-08-06 外審 P1-07] 三個設定檔改成【兩階段一起 commit】★
+        # 三個設定檔改成【兩階段一起 commit】
         #   舊做法是這裡先寫 r_doctor_settings.json、後面再各寫 threshold_settings
         #   與 doctors.json —— 單檔各自原子,但三檔之間不是:第二/三個寫失敗時第一個
         #   早就生效了,使用者只看到例外,不知道設定卡在「R 醫師已更新、醫師清單還是
@@ -259,7 +259,7 @@ class SettingsTabMixin:
             item = self.doctors_tree.item(item_id)
             doc_no, name = item['values']
             existing_doctor = next((doc for doc in self.doctors_list if doc['name'] == name), None)
-            # [MG-03 2026-07-12] Treeview 對純數字代號回 int → str() 統一;notifications 缺鍵改 .get
+            # Treeview 對純數字代號回 int → str() 統一;notifications 缺鍵改 .get
             # 兜底(原本下標缺鍵 KeyError 會讓 doctors.json 沒寫成,但 r_doctor/threshold 已寫=半套且無提示)。
             notifications = existing_doctor.get('notifications', False) if existing_doctor else False
             new_doctors_list.append({"name": name, "doc_no": str(doc_no), "notifications": notifications})
@@ -269,18 +269,18 @@ class SettingsTabMixin:
         if new_lists != self._doctor_lists and new_lists.readable:
             _pending_writes.append(doctor_lists.write(new_lists))
         # [2026-12-02 使用者] 醫師清單一次性覆蓋:使用者存過的清單就是答案 → 記號跟
-        #   清單同一筆交易寫,之後啟動不會再蓋回預設(外審 PR #39 第 2 輪)。
+        #   清單同一筆交易寫,之後啟動不會再蓋回預設。
         _pending_writes.append(_doctors_overwrite_done_write())
         _pending_writes.append(_doctors_added_done_write())
 
-        # ★[2026-08-06 外審 P1-07] 三個檔一起 commit(兩階段:全部寫 tmp → 全部 replace)★
+        # 三個檔一起 commit(兩階段:全部寫 tmp → 全部 replace)
         #   失敗時要【講清楚】哪些生效了,不可以只丟一個例外讓使用者以為全存了。
         #   記憶體與磁碟的同步(self.doctors_list / DOCTORS)與所有副作用都排在
         #   commit 成功【之後】,避免「畫面已套用、磁碟沒存到」。
-        # ★[外審第二輪 R2-P2-01] 上次的交易還沒撤銷乾淨就不可以再寫★
+        # [外審第二輪 R2-P2-01] 上次的交易還沒撤銷乾淨就不可以再寫
         #   在半舊半新的狀態上寫新設定,會把下次重試需要的備份與交易紀錄
         #   永久覆蓋掉 —— 把「還救得回來」變成「救不回來」。
-        #   ★出口★:每次載入設定都會再試一次還原,檔案不再被鎖住就自動恢復;
+        #   出口:每次載入設定都會再試一次還原,檔案不再被鎖住就自動恢復;
         #   訊息說得出使用者可以怎麼做(而不是只丟一個紅字)。
         _rec = _settings_recovery_incomplete()
         if _rec is not None:
@@ -330,7 +330,7 @@ class SettingsTabMixin:
                                  parent=self.root)
             return
 
-        # ★[2026-08-08 外審] 到這一行才算「設定確定生效」★
+        # 到這一行才算「設定確定生效」
         #   三個檔都已經 replace 成功。副本現在可以指派回 instance,背景執行緒
         #   讀的快照也在這時才同步 —— 上面任何一條 return 都代表磁碟沒改完,
         #   那些路徑不可以留下任何已套用的新值。
@@ -342,7 +342,7 @@ class SettingsTabMixin:
         self.doctors_list = new_doctors_list
         self._doctor_lists, self.shown_department, self.my_name = new_lists, new_lists.department, new_lists.mine
 
-        # [2026-07-04] 設定變更後立即讓門診監測套用新的「半夜監測」設定：取消可能仍
+        # 設定變更後立即讓門診監測套用新的「半夜監測」設定：取消可能仍
         # 停在 07:00 的排程、立刻重跑一次（否則在 00–07 點重新開啟時要等到 07:00）。
         try:
             if getattr(self, "clinic_loop_id", None) is not None:
@@ -395,9 +395,9 @@ class SettingsTabMixin:
             logging.error("watchdog 切換失敗: %s", e, exc_info=True)
             messagebox.showerror("沒有改成功", "監看的開關沒有存起來，請再按一次。")
 
-    # ── 契約金絲雀（院方改版偵測）設定區塊 ──────────────────────────────────
+    # ── 契約金絲雀（院方改版偵測）設定區塊 ──
     def _canary_status_text_now(self) -> str:
-        """[codex] 即時採樣算 HIS 寫入契約顯示文字(自足,不讀全域→顯示永不 stale)。
+        """即時採樣算 HIS 寫入契約顯示文字(自足,不讀全域→顯示永不 stale)。
         找不到主視窗＝尚未偵測(誠實);找到就用當下 title 現算裁決。"""
         try:
             hwnd = _find_hospital_main_window()
@@ -423,7 +423,7 @@ class SettingsTabMixin:
             except Exception:
                 logging.debug("[audit-health] UI 更新失敗", exc_info=True)
 
-        # [codex P3] BoundedThreadPoolExecutor 滿載時不是 raise,而是回一個【已失敗的
+        # BoundedThreadPoolExecutor 滿載時不是 raise,而是回一個【已失敗的
         # Future】—— 只包 try/except 永遠接不到,UI 會永遠卡在「檢查中…」。用 done
         # callback 檢查 future 例外,失敗時把狀態改回可再試。
         def _on_done(fut):
@@ -453,7 +453,7 @@ class SettingsTabMixin:
     def _recalibrate_his_canary(self) -> None:
         """重新校正 HIS 寫入契約：把現況版本記為新基線（醫師確認新版無誤後）。
 
-        [codex P1] 自足即時採樣:用當下找到的 hwnd 取 title 當場算指紋,不讀全域
+        自足即時採樣:用當下找到的 hwnd 取 title 當場算指紋,不讀全域
         _his_current_fp(避免拿到被並行呼叫覆寫/清空的過期值)。"""
         try:
             hwnd = _find_hospital_main_window()
@@ -482,7 +482,7 @@ class SettingsTabMixin:
             messagebox.showerror("沒有記下來", "檔案寫不進去，請再按一次；還是不行請找維護的人。")
             return
         if not saved:
-            # [codex] 基線檔為較新版本 schema → 拒絕覆寫(防降版毀損),不可誤報成功
+            # 基線檔為較新版本 schema → 拒絕覆寫(防降版毀損),不可誤報成功
             messagebox.showerror(
                 "沒有記下來",
                 "這台電腦的紀錄是更新版的程式寫的。\n請先把主程式更新到最新版，再按一次。")
@@ -491,7 +491,7 @@ class SettingsTabMixin:
             self._canary_status_var.set(self._canary_status_text_now())
         messagebox.showinfo("記下來了", f"HIS {ver} 記為正常的版本，之後不會再提醒。")
 
-    # ─── 還原預設設定 ────────────────────────────────────────────────────
+    # ── 還原預設設定 ──
     # [2026-07-27 使用者] 「新增一個返回預設設定功能(可以直接載入設定頁面預設的設定,
     # 如原本預設醫師代號/原本預設止掛提醒email等等)」。
     # 擴充規約:群組清單來自 cmuh_common.settings_defaults.SETTINGS_GROUPS —— 之後新增
@@ -525,10 +525,10 @@ class SettingsTabMixin:
 
     def _restore_settings_defaults(self, keys):
         """執行還原 → 重載記憶體 → 更新畫面。失敗只回報,不讓例外炸掉 UI。"""
-        # ★[外審 deep R1-3] 還原預設也會寫到同一批交易目標★
+        # [外審 deep R1-3] 還原預設也會寫到同一批交易目標
         #   它是單檔寫入,原本完全繞過存檔閘門:未撤銷的交易還在時去覆蓋那些檔,
         #   之後的復原會把剛寫進去的預設值再撤銷掉,而 UI 已經回報「已還原」——
-        #   一個假的成功。所以在★寫任何檔案之前★問同一道閘門。
+        #   一個假的成功。所以在寫任何檔案之前問同一道閘門。
         _rec = _settings_recovery_incomplete()
         if _rec is not None:
             logging.error("[設定] 拒絕還原預設:上次的設定交易尚未撤銷乾淨(%s)",
@@ -671,7 +671,7 @@ class SettingsTabMixin:
     def _sort_doctors_treeview(self):
         """把目前 Treeview 裡的列依代號重排(不碰磁碟,存檔時才落地)。
 
-        ★新增之後也要排★:`_add_doctor` 一律插在最後,不重排的話新加的醫師
+        新增之後也要排:`_add_doctor` 一律插在最後,不重排的話新加的醫師
         會停在清單尾巴 —— 使用者看到的順序就不是他要求的那個。
         """
         # `item(..., 'values')` 的型別是 `tuple | str` —— 明確收斂成 tuple,

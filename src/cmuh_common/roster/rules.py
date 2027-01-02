@@ -25,7 +25,7 @@ from cmuh_common.roster.model import (
 from cmuh_common.roster.saturday_biopsy import BIOPSY_LEVELS
 from cmuh_common.roster.weekend_share import counted_blocks, from_last_holiday
 
-# ★放寬一律要使用者確認★（2026-10-19 使用者定案，取代設計文件 §6 的 L0–L3 階梯）
+# 放寬一律要使用者確認（2026-10-19 使用者定案，取代設計文件 §6 的 L0–L3 階梯）
 #   舊版排不出來時會【自動】進 L1 拿掉 9–11 班；使用者要求 9–11 班與每月
 #   1–2 個週末都「排不出來時不自動放寬，直接顯示原因，我按確認才放行」。
 #   可放寬的規則各自標 relaxable；求解器找出「最少要放寬哪幾條才排得出來」
@@ -83,7 +83,7 @@ class Rule:
         return []
 
 
-# ─── directive 彙整（供多條規則共用；不是規則本身）──────────────────────────
+# ── directive 彙整（供多條規則共用；不是規則本身）──
 def collect_directives(ctx: SolveContext) -> tuple:
     """彙整「指定類」來源 → ({date: (member_id, source)}, [Precheck])。
 
@@ -110,7 +110,7 @@ def collect_directives(ctx: SolveContext) -> tuple:
         out[d] = (mid, source)
 
     day_set = set(ctx.days)
-    # ★[RS-32] 過去不是指定的對象★:d ≤ past_cutoff 的日子由 past_duty 釘成
+    # [RS-32] 過去不是指定的對象:d ≤ past_cutoff 的日子由 past_duty 釘成
     #   事實(見 solve_rvs),指定類一律跳過 —— 否則過去的鎖定/指定與請假的
     #   衝突會變成 error 把整個未來擋掉,而過去根本改不了。
     if ctx.past_cutoff is not None:
@@ -138,7 +138,7 @@ def collect_directives(ctx: SolveContext) -> tuple:
     return out, checks
 
 
-# ─── 硬規則 ──────────────────────────────────────────────────────────────
+# ── 硬規則 ──
 @register_rule
 class LeaveRule(Rule):
     rule_id = "leave"
@@ -229,11 +229,11 @@ class WeekendBlockRule(Rule):
                     f"依你的指定拆成 {desc} 分別排班"
                     f"（連休段原則上同一人，此處以你的指定為準）"))
             # 區塊完全無人可值 → error
-            # ★[2026-08-02 補審 P2] 要【逐段】檢查,不可要求同一人覆蓋整個原始區塊。
+            # 要【逐段】檢查,不可要求同一人覆蓋整個原始區塊。
             #   拆段之後每一段各自綁同一人,段與段之間互不相干。反例:9/25-27 指定 Z、
             #   9/28 指定 K,Z 只在 9/28 請假、K 只在 9/25-27 請假 —— 兩段各自完全可解、
             #   指定日也沒有請假衝突,但「找得到人值完整四天嗎」的答案是「沒有」,
-            #   於是回 precheck_failed 把整個求解擋掉。無指定時 runs 只有一段,行為不變。★
+            #   於是回 precheck_failed 把整個求解擋掉。無指定時 runs 只有一段,行為不變。
             runs = split_block_runs(
                 b.days, {d: directives[d][0] for d in b.days if d in directives})
             for run in runs:
@@ -261,12 +261,12 @@ class WeekendBlockRule(Rule):
         directives, _ = collect_directives(ctx)
         cut = ctx.past_cutoff
         for b in ctx.blocks:
-            # [2026-07-27] 依使用者指定拆段：同段內仍綁同一人，跨段不再強制相等
+            # 依使用者指定拆段：同段內仍綁同一人，跨段不再強制相等
             # （無指定/指定同一人時 runs 只有一段 → 與舊行為完全相同）。
             runs = split_block_runs(
                 b.days, {d: directives[d][0] for d in b.days if d in directives})
             for run in runs:
-                # ★[RS-32] 連休段跨過今天★:過去那半是事實(可能是空的、可能
+                # [RS-32] 連休段跨過今天:過去那半是事實(可能是空的、可能
                 # 換過人),拿等式綁住會把「過去=空」傳染成「未來=無人」而與
                 # 每日恰一人矛盾 → 整月無解。政策:
                 #   * 全在過去 → 不加任何約束(事實不受規則管);
@@ -363,7 +363,7 @@ class PreferredWeekdaysRule(Rule):
     def day_weight(ctx) -> int:
         """每一天指定星期的獎勵：嚴格大於點數項【整體】可能的最大變動。
 
-        只算「一天換人」不夠(外審 PR #36 第 1 輪):週六日綁成一段,讓他拿到一個指定
+        只算「一天換人」不夠:週六日綁成一段,讓他拿到一個指定
         星期可能要把整段週末(4 點以上)換給別人,點數偏差一次變好幾點。所以取點數項的
         上界:每人 |點數 − 目標| ≤ 100×總點數 + |目標|(與 PointBalanceRule 同一套
         scale),全部加總 × POINT_WEIGHT —— 任何排法改變點數項都不會超過它。
@@ -479,18 +479,18 @@ class ColorRule(Rule):
     def apply(self, mc, ctx):
         if len(ctx.members) <= 1:
             return
-        # ★[2026-08-02 補審 P1] 代表日必須用 color_anchor()(＝週六;孤兒塊才退回
+        # 代表日必須用 color_anchor()(＝週六;孤兒塊才退回
         #   days[0]),不可用 days[0]。連休段會【往前鏈入週五國定假日】,而
         #   2026-07-27 起使用者指定可把連休段拆給不同人 → days[0] 可能是「週五那個人」,
         #   把連週限制套在他身上會:誤擋實際合規的班表,或放行真正值週末的人連值兩個
         #   同色週末。同一批已為此把 WeekendCapRule 與 res.last_weekend 改取週六,
-        #   獨漏這裡;而 _pairs() 查週色時本來就已經用 color_anchor()。★
+        #   獨漏這裡;而 _pairs() 查週色時本來就已經用 color_anchor()。
         for prev_p, a, b, same, _unknown in self._pairs(ctx):
             if not same:
                 continue
-            # ★[RS-32] 兩端都在過去 → 不約束★:同色連值若已經發生,那是事實
+            # [RS-32] 兩端都在過去 → 不約束:同色連值若已經發生,那是事實
             # (手動排的),1+1≤1 會讓整月無解。一端在過去、一端在未來的配對
-            # ★刻意保留★:過去的釘選(x=1)會正確地把同一人擋出下一個同色週末
+            # 刻意保留:過去的釘選(x=1)會正確地把同一人擋出下一個同色週末
             # —— 過去約束未來,正是「參考今天以前的資料」。
             cut = ctx.past_cutoff
             if cut is not None:
@@ -575,8 +575,8 @@ class WeekendRangeRule(Rule):
         """mid 這個月還有沒有可能值到週末塊 b（決定「至少 1 個」適不適用）。
 
         週六已在過去 → 看事實；否則看週六所在那一段(使用者指定可把連休段拆開):
-        ★那一段裡任何一天被指定給別人都不行★ —— 同段綁同一人,鎖定的是週日
-        也一樣把週六帶走(外審 PR #9 第 1 輪);再看未來那幾天他有沒有請假。"""
+        那一段裡任何一天被指定給別人都不行 —— 同段綁同一人,鎖定的是週日
+        也一樣把週六帶走;再看未來那幾天他有沒有請假。"""
         sat = b.saturday
         cut = ctx.past_cutoff
         if cut is not None and sat <= cut:
@@ -632,7 +632,7 @@ class WeekendRangeRule(Rule):
                 mc.model.Add(cnt >= self.WEEKEND_MIN)
 
 
-# ─── 軟規則（目標函數）───────────────────────────────────────────────────
+# ── 軟規則（目標函數）──
 # 點數項權重：遠大於次要「班數全距」項的最大可能值（≤ 當月天數，恆 <1000）。
 # 點數 dev 為整數，任何非零改善 ≥ POINT_WEIGHT×1 ＝ 10000 >> 班數項 → 保證
 # 「點數平衡優先、班數平衡僅為同分決勝」，即使帳本為任意分數（round 後 dev 可
@@ -753,7 +753,7 @@ class WeekendCapRule(Rule):
     def _weekend_blocks(ctx) -> list:
         """只算「含本月週六」的區塊。月初孤兒週日屬上月那個週末（其週六在上月、
         由跨月銜接固定給上月人選）→ 不計入本月週末數,否則會誤判超標。
-        [2026-10-19] 標「不計入年度週末」的週末塊(春節)也不算 —— 與
+        標「不計入年度週末」的週末塊(春節)也不算 —— 與
         WeekendRangeRule 同一份計數(本規則是它被放寬之後的軟性退路)。"""
         return counted_blocks(ctx.blocks, ctx.weekend_exempt, ctx.holidays)
 
@@ -772,7 +772,7 @@ class WeekendCapRule(Rule):
 
     @staticmethod
     def over_weight(ctx, blocks) -> int:
-        """[codex R1] 動態權重：必須嚴格大於「把一個週末段換人」所能造成的點數目標變動,
+        """動態權重：必須嚴格大於「把一個週末段換人」所能造成的點數目標變動,
         否則即使存在人人 ≤2 個週末的可行解,求解器仍可能保留第 3 個。
 
         推導：把一個 P 點的週末段從甲移到乙,會【同時】改變兩人的絕對偏差,最壞各 P 點
@@ -802,7 +802,7 @@ class WeekendCapRule(Rule):
         terms = []
         for m in ctx.members:
             # 代表日取【週六】：連休段可能往前鏈入週五假日（days[0] 會是週五），
-            # 且 [2026-07-27] 起使用者指定可把連休段拆給不同人 → 用 days[0] 會把
+            # 且 起使用者指定可把連休段拆給不同人 → 用 days[0] 會把
             # 「誰值了這個週末」算到別人頭上。_weekend_blocks 已保證 saturday 存在。
             cnt = sum(mc.x[(b.saturday, m.id)] for b in blocks)
             over = mc.model.NewIntVar(0, len(blocks), f"wkover_{m.id}")
@@ -821,7 +821,7 @@ class FridayBiopsyLinkRule(Rule):
           "所以在值班模型裡等價於：週六排到 R2/R3 時，盡量讓【同一人】也值週五。"
           "使用者定調為【最後條件】——排班允許才做，不得犧牲點數公平。")
 
-    # ★用「獎勵連上」而非「懲罰沒連上」★
+    # 用「獎勵連上」而非「懲罰沒連上」
     #   若寫成懲罰「R2 值週六但沒值週五」，求解器可以改把【R1】排進週六來躲掉罰則
     #   （成本 0）—— 那反而破壞了使用者更想要的「週末由 R2/R3 值」。獎勵式則是:
     #   連上得 -W、沒連上 0、週六排 R1 也是 0 → 只會往「連上」推，不會把人趕走。
@@ -835,7 +835,7 @@ class FridayBiopsyLinkRule(Rule):
     #       否則這條規則在最常見的情境下等於沒作用（連動本身就會製造 3 連）。
     #       使用者 2026-07-13 已定案「3 天勉強可接受」，2026-07-27 又明確要這條連動
     #       → 由本規則勝出。4 連(3,000,000)/5 連(10,000,000) 仍遠遠壓過，不會被誘發。
-    #   ★誠實揭露★ 每月最多 5 個週六 → 連動總獎勵上限 3,000，仍大於單一單位
+    #   誠實揭露 每月最多 5 個週六 → 連動總獎勵上限 3,000，仍大於單一單位
     #     班數全距 1,500。也就是「3 個以上的週五連動」可以換掉 1 天的班數差距。
     #     要做到完全支配需 RANGE_WEIGHT > 3,000，但那會讓班數項在全距較大時
     #     突破點數步進(見 DutyCountBalanceRule 的推導)，反而危及最高優先的點數公平。
@@ -852,7 +852,7 @@ class FridayBiopsyLinkRule(Rule):
         if not biopsy_members:
             return []
         terms = []
-        # ★手動指定與「本週不切片」會改變【誰在切片】★(外審次輪 P2-03):
+        # 手動指定與「本週不切片」會改變【誰在切片】(外審次輪 P2-03):
         #   本規則原本一律假設「週六值班的 R2/R3 就是切片者」——那是
         #   `assign_saturday_biopsy` 的【預設】分支,而手動指定(RS-10)與
         #   「本週不切片」(RS-12)都排在它之前。不看的話:不切片的那一週仍
@@ -867,9 +867,9 @@ class FridayBiopsyLinkRule(Rule):
                 continue          # 月初週六 → 週五在上月，本次求解管不到
             ov = ov_map.get(sat)
             if ov == "":
-                continue          # ★這個週六不切片★ → 沒有人要被連動
+                continue          # 這個週六不切片 → 沒有人要被連動
             if ov is not None and str(ov) in pair_ids:
-                # ★切片者已經固定★ → 直接獎勵「他也值週五」(不必再與週六
+                # 切片者已經固定 → 直接獎勵「他也值週五」(不必再與週六
                 #   值班連動:誰值週六都不會改變切片人選)。
                 if ctx.on_leave(str(ov), fri):
                     continue
@@ -904,7 +904,7 @@ class DutyCountBalanceRule(Rule):
     #   下界:> ConsecutiveDutyRule.RUN3_WEIGHT(500) 與
     #     FridayBiopsyLinkRule.LINK_WEIGHT(600) —— 這兩條使用者都定調為
     #     「勉強可接受 / 最後條件」，班數一致是明確要求，應排在它們之上。
-    #   ★原本權重 1 的問題★:1 單位班數全距只值 1，連 3 連值罰則(500)都輸，
+    #   原本權重 1 的問題:1 單位班數全距只值 1，連 3 連值罰則(500)都輸，
     #     實務上等於「幾乎不會為了班數平均動任何一格」。
     RANGE_WEIGHT = 1500
 
@@ -922,14 +922,14 @@ class DutyCountBalanceRule(Rule):
         return [(cmax, self.RANGE_WEIGHT), (cmin, -self.RANGE_WEIGHT)]
 
 
-# ─── 整體可行性預檢（非約束）──────────────────────────────────────────────
+# ── 整體可行性預檢（非約束）──
 def core_feasibility_precheck(ctx: SolveContext) -> list:
     """逐日檢查：扣掉請假後至少一人可值。（區塊級檢查在 WeekendBlockRule）"""
     checks = []
     future = [d for d in ctx.days
               if ctx.past_cutoff is None or d > ctx.past_cutoff]
     for d in future:
-        # [RS-32 外審 R1-1] 過去是事實不是排班對象:歷史上某天全員請假
+        # 過去是事實不是排班對象:歷史上某天全員請假
         # (或事後補登)不可以把【明天以後】的自動排班整個擋掉。
         ok = [m.id for m in ctx.members if not ctx.on_leave(m.id, d)]
         if not ok:

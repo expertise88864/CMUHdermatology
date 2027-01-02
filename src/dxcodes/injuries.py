@@ -29,7 +29,7 @@ class Injury(NamedTuple):
     choices: bool = False           # `codes` 是同一處傷的幾種可能，不是好幾處
 
 
-# ── 部位 ──────────────────────────────────────────────────────────────
+# ── 部位 ──
 _ORDINAL = {"index": "2", "2nd": "2", "second": "2", "middle": "3", "long": "3", "3rd": "3", "third": "3", "ring": "4", "4th": "4", "fourth": "4",
             "little": "5", "small": "5", "pinky": "5", "5th": "5", "fifth": "5", "食": "2", "二": "2", "2": "2", "中": "3", "三": "3", "3": "3",
             "無名": "4", "四": "4", "4": "4", "小": "5", "小拇": "5", "尾": "5", "五": "5", "5": "5"}
@@ -143,7 +143,7 @@ def places_in(clause: str) -> list[tuple[str, str]]:
     return [(site.name, site.side) for site in _sites(clause)]
 
 
-# ── 代碼 ──────────────────────────────────────────────────────────────
+# ── 代碼 ──
 def _whole(code: str) -> str:
     """補滿到第七碼「A」（這一次受傷的治療中）。"""
     return f"{code[:3]}.{code[3:].ljust(3, 'X')}A"
@@ -239,7 +239,7 @@ def _sprained(name: str, side: str, digit: str) -> str:
     return _fill(shape, name, side, digit) if (shape := _SPRAIN.get(name)) else ""
 
 
-# ── 哪一種傷 ──────────────────────────────────────────────────────────
+# ── 哪一種傷 ──
 _BEAST = r"dog|cat|human|animal|rat|mouse|monkey|hamster|rabbit|squirrel|pig|horse|puppy|kitten"
 _CBEAST = "[狗犬貓鼠猴兔豬馬]|動物|老鼠|猴子|人"
 _BUG = r"insect|mosquito|bug|bed ?bug|flea|tick|ant|gnat|midge"

@@ -10,7 +10,7 @@
 查不到時保留上次的資料並標示是舊的，不可以當成即時資料顯示。
 浮動小視窗在 `clinic_widget`；狀態判斷的規則在 `cmuh_common/clinic_state.py`。
 
-[2026-12-22] 從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
+從主程式原樣搬出（使用者定案：主程式拆小），行為不變。
 """
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ REG64_CMUH_BACKOFF_KEY = "reg64:appointment.cmuh.org.tw"
 CLINIC_METRIC_HISTORY_DAYS = 30
 CLINIC_LIGHT_HISTORY_DAYS = 30
 
-# [2026-08-01 外審 P2] 燈號歷史連續寫失敗幾次才出聲。門診輪詢很密（每診間每輪一次），
+# 燈號歷史連續寫失敗幾次才出聲。門診輪詢很密（每診間每輪一次），
 # 一次失敗多半是暫時鎖檔，講出來只是噪音；連續 20 次代表真的寫不進去了。
 _CLINIC_LIGHT_WRITE_FAIL_ALERT_AT = 20
 # 浮動視窗:連續「錯誤/逾時」達此次數,才把該診間【候選】視為「今天沒這個診」並隱藏。
@@ -166,11 +166,11 @@ REG64_BACKOFF_BASE_SECONDS = 60
 REG64_BACKOFF_MAX_SECONDS = 2 * 60       # 再久的話，網站好了還要多等好幾分鐘才看得到新的燈號
 
 CLINIC_CLOSE_PLATEAU_SECONDS = 30 * 60
-# [2026-06-26] 拖班診(最後一次看診進展 last_activity_ts 發生在「過關診時間之後」)久久沒變更,可能是
+# 拖班診(最後一次看診進展 last_activity_ts 發生在「過關診時間之後」)久久沒變更,可能是
 # 醫師在看一個很久的病人/中間有空檔,而非真的關診。對這種「確認拖班」的診把 plateau 門檻拉長為 60 分,
 # 避免把還在看的診誤判關診、從浮動視窗消失(實機:早診拖到下午 14:42 還在看卻不見了)。在關診時間前就停
 # (last_activity_ts < boundary)的診維持 30 分正常偵測,不受影響。
-# [Codex] 用 last_activity_ts(絕對時戳)判定 → 不必處理「過關診 > N 小時」太晚套門檻、或「剛好在 boundary
+# 用 last_activity_ts(絕對時戳)判定 → 不必處理「過關診 > N 小時」太晚套門檻、或「剛好在 boundary
 # 前後之間才進展」的漏判;且前一節/前一天的活動時戳必早於本節 boundary,跨日/跨節不會誤判。
 CLINIC_CLOSE_PLATEAU_SECONDS_OVERRUN = 60 * 60  # 確認拖班(最後進展在關診時間後)的 plateau 門檻 = 60 分
 
@@ -181,10 +181,10 @@ def _log_reg64_table_missing_once(room_code, had_light_anchor: bool,
                                   is_closed: bool, is_stopped: bool) -> None:
     """reg64 找不到病人清單表格時留一則診斷(每個診間每天一次)。
 
-    [2026-07-26 審查] 只記錄、不改變行為 —— 見呼叫點說明。記下「燈號錨點有沒有出現」
+    只記錄、不改變行為 —— 見呼叫點說明。記下「燈號錨點有沒有出現」
     是關鍵鑑別資訊:錨點有=頁面是對的但表格不見了(可疑);錨點也沒有=多半根本不是該頁面。
 
-    [外審] 節流鍵必須含【訊號等級】,不能只用 (診間, 日期):
+    節流鍵必須含【訊號等級】,不能只用 (診間, 日期):
     同一診間清晨常因未開診而合法缺表(低訊號),若那筆先佔掉當天的額度,
     稍後真正要蒐證的「看診中、有燈號錨點、表格卻不見」(高訊號)就永遠不會被記下 ——
     等於這個診斷專門漏掉唯一有價值的案例。
@@ -484,7 +484,7 @@ class ClinicTabMixin:
             result.setdefault("total", "-")
             result.setdefault("waiting", "-")
             result.setdefault("completed", 0)
-            # [2026-07-26 外審] 【不可】用 `or` 標記快取:持久化的 last_result 本來就帶
+            # 【不可】用 `or` 標記快取:持久化的 last_result 本來就帶
             # status="更新成功",`result.get("status") or "上次快取"` 永遠不會生效。
             # 改用專用旗標,不會被任何既有狀態字串遮蔽。
             result["status"] = result.get("status") or "上次快取"
@@ -790,7 +790,7 @@ class ClinicTabMixin:
                     light_num = m2.group(1)
 
             table = soup.find('table', attrs={'bgcolor': '#fffff0'})
-            # [2026-07-26 審查] 這個選擇器是寫死的 bgcolor。若網站改版,table 會是 None →
+            # 這個選擇器是寫死的 bgcolor。若網站改版,table 會是 None →
             # 下面 total/waiting/completed 全部維持 0,而回傳的 status 仍是「更新成功」
             # → 畫面顯示「現場 0 人等待」,醫師看到的是一個【空診間】,而不是「讀取失敗」。
             # 【刻意不改行為、只留證據】:我不知道這個頁面在「今天真的還沒有病人」時
@@ -860,14 +860,14 @@ class ClinicTabMixin:
     def _update_clinic_lights_loop(self):
         """reg64 診間燈號輪詢的【駕駛座】：本體丟例外也不可以讓迴圈死掉。
 
-        ★[2026-08-10 穩定性] 這是自我重排的 after 迴圈★
+        [2026-08-10 穩定性] 這是自我重排的 after 迴圈
         本體有近 600 行、重排在最後一行 —— 任何一個例外（Tcl 在關閉瞬間、
         設定檔壞掉、tracker 資料異常）都會讓「做事 → 重排」走不到重排，
         整條 reg64 管線（燈號/浮動視窗/現場人數）**永久凍結**，而且在
         pythonw 下完全無聲。所以：本體放 `_body`，例外時記 log（有節流，
         別以每小時 720 條灌爆輪替）並以固定 5 秒重排，迴圈永遠活著。
 
-        ★不會重複排程★ 本體內部的重排全部都是「排完立刻 return」的
+        不會重複排程 本體內部的重排全部都是「排完立刻 return」的
         early-return；會走到這裡 except 的，必然還沒排過這一輪。
         """
         try:
@@ -946,11 +946,11 @@ class ClinicTabMixin:
                 if reg64_segment_just_changed:
                     mode = "auto"
                 tc_effective = resolve_clinic_reg64_time_code(mode, now)
-                # [2026-06-19] 早診拖班:時段雖已前進,但前一節今天看過診且尚未關診 → 繼續輪前一節
+                # 早診拖班:時段雖已前進,但前一節今天看過診且尚未關診 → 繼續輪前一節
                 # (同一診間同時只有一節在看診 → 不增加負載),直到它真的關診才前進。
                 tc_requested = tc_effective
                 tc_effective = self._overrun_effective_tc(room_code, tc_effective)
-                # ★[2026-09-02 使用者] 被拉回更早那一節的診間,目前這一節也要看得到★
+                # [2026-09-02 使用者] 被拉回更早那一節的診間,目前這一節也要看得到
                 #   拉回之後這一格就只輪那一節,該診間【此刻】那一節於是永遠沒人查
                 #   (101 晚上看不到;102 若下午也在拖,連 102 晚上都整個消失)。
                 #   記下來,主迴圈跑完之後多輪一次,結果只多一張浮動卡。
@@ -983,7 +983,7 @@ class ClinicTabMixin:
                     time.sleep(0.4)
                 packed_rows.append(_fetch_reg64_pack(spec))
 
-            # [2026-06-22] 先逐診間記錄「本輪 reg64 是否可達」:可達 = 非 backoff 用舊快取
+            # 先逐診間記錄「本輪 reg64 是否可達」:可達 = 非 backoff 用舊快取
             # (stale fallback 代表 reg64 正在失敗)且非錯誤/逾時(TTL 內 cache 命中算可達,代表近
             # TTL 內連得到)。必須在下方處理迴圈用 root.after 排任何「錯誤診間是否隱藏」之前就把
             # 【所有診間】這輪的可達狀態設好 —— 否則 UI 執行緒可能搶在 worker 設好前就跑隱藏判斷
@@ -1027,7 +1027,7 @@ class ClinicTabMixin:
                         cached_result.setdefault("total", "-")
                         cached_result.setdefault("waiting", "-")
                         cached_result.setdefault("completed", 0)
-                        # [2026-07-26 外審] 這條退避/斷線回退路徑同樣是快取,要標記。
+                        # 這條退避/斷線回退路徑同樣是快取,要標記。
                         cached_result["from_cache"] = True
                         cached_result["saved_at"] = cached_state.get("saved_at", "")
                         display = cached_state.get("last_display") or {}
@@ -1081,7 +1081,7 @@ class ClinicTabMixin:
 
                         is_doctor_changed = (curr_doc and tracker['doc_name'] and curr_doc != tracker['doc_name'])
                         is_session_changed = (tracker['session_period'] != curr_session_i)
-                        # [2026-06-22] 跨日重置:記憶體 tracker 沒有日期概念,連續執行跨午夜時昨天的
+                        # 跨日重置:記憶體 tracker 沒有日期概念,連續執行跨午夜時昨天的
                         # actual_closing_dt/had_any_activity 會殘留 → 今天早上誤判「已關診」。日期一變就清。
                         today_str = now.strftime("%Y/%m/%d")
                         is_new_day = tracker.get('date') != today_str
@@ -1104,7 +1104,7 @@ class ClinicTabMixin:
                             tracker['is_ended'] = False
                             tracker['stable_since_ts'] = None
                             tracker['last_monitor_pair'] = None
-                            # [2026-06-26 Codex] 換診/跨日重置要清 last_activity_ts,否則新診次的第一輪
+                            # 換診/跨日重置要清 last_activity_ts,否則新診次的第一輪
                             # (is_first_run)因新加的 guard 不會覆寫它 → 會繼承上一節「過關診時間後的活動
                             # 時戳」而誤判拖班用 60 分門檻。
                             tracker['last_activity_ts'] = None
@@ -1112,7 +1112,7 @@ class ClinicTabMixin:
 
                         tracker['doc_name'] = curr_doc
 
-                        # [2026-06-22] 早晨殘留盤面防呆 —— 必須在任何 tracker 統計被本輪 data 污染【之前】做:
+                        # 早晨殘留盤面防呆 —— 必須在任何 tracker 統計被本輪 data 污染【之前】做:
                         # reg64 盤面在今天該時段開診前,可能還停留在上一個看診日同時段(已關診)。盤面說已關診,
                         # 但「今天稍早尚無活動(had_any_activity,跨日 reset 已清 False)+ 還沒到該時段正常關診
                         # 時間」→ 八成是殘留盤面 → 視為尚未開診,把顯示用 data 蓋成 pending;這樣後續 completed_set/
@@ -1147,8 +1147,8 @@ class ClinicTabMixin:
                         if completed_count_ui > 0 or waiting_count_ui > 0:
                             tracker['had_any_activity'] = True
 
-                        # [2026-05-22] 記 last_activity_ts — completed/waiting set 有變化才更新。
-                        # [2026-06-26 Codex] 第一次觀測(is_first_run)只是建立基準、不算「進展」—— 否則
+                        # 記 last_activity_ts — completed/waiting set 有變化才更新。
+                        #  第一次觀測(is_first_run)只是建立基準、不算「進展」—— 否則
                         # 重啟/快取 miss 後遇到「其實早就停了」的診,會把初次快照(空集合→非空)誤當成
                         # boundary 後的進展,讓拖班 plateau 門檻誤用 60 分。基準不更新時戳,第二輪起真的有變才記。
                         if (not tracker['is_first_run']
@@ -1170,7 +1170,7 @@ class ClinicTabMixin:
                                     tracker['patient_checkin_times'][pt_num] = current_timestamp
 
                             newly_completed = current_completed_set - tracker['last_completed_set']
-                            # [2026-07-27 review] 同一輪可能有多位病人一起完成,間隔要整批
+                            # 同一輪可能有多位病人一起完成,間隔要整批
                             # 平分(原本只有第一位拿到完整間隔、其餘記 0)。抽成純函式便於測試。
                             has_valid_completion = apply_newly_completed(
                                 tracker, newly_completed, current_timestamp)
@@ -1202,7 +1202,7 @@ class ClinicTabMixin:
                             is_ended = False
                             boundary = _session_boundary_datetime(curr_session_i, now)
 
-                            # [2026-06-22] 自我修復:盤面【現在】不是已關診/停診、且還沒到該時段正常關診時間
+                            # 自我修復:盤面【現在】不是已關診/停診、且還沒到該時段正常關診時間
                             # (plateau 偵測本就只在過 boundary 後才跑)→ 此時段不可能已關診。主動清掉先前殘留/誤設
                             # 的 actual_closing_dt。不論殘留怎麼來的(跨日殘留/還原舊狀態/瞬時誤判),只要盤面現在
                             # 在看診、又還沒到關診時間,下一輪就清掉 → 解掉「明明在看診卻一直顯示已關診」
@@ -1267,11 +1267,11 @@ class ClinicTabMixin:
                                         if ss is None:
                                             tracker['stable_since_ts'] = current_timestamp
                                             ss = current_timestamp
-                                        # [2026-06-26] 確認拖班 = 最後一次看診進展(last_activity_ts)發生在「過關診
+                                        # 確認拖班 = 最後一次看診進展(last_activity_ts)發生在「過關診
                                         # 時間之後」→ plateau 門檻拉長 30→60 分,避免把還在看的久病人/空檔誤判關診而
                                         # 從浮窗消失。在關診時間前就停的診(last_activity_ts < boundary)維持 30 分。
                                         # 用絕對時戳判定 → 自動不受跨日/跨節漏判或殘留影響(前一節/前一天的活動時戳
-                                        # 必早於本節 boundary);也涵蓋「在 boundary 前後之間才進展」的邊界 case(Codex)。
+                                        # 必早於本節 boundary);也涵蓋「在 boundary 前後之間才進展」的邊界 case。
                                         last_act = tracker.get('last_activity_ts')
                                         overran = (last_act is not None
                                                    and last_act >= boundary.timestamp())
@@ -1288,7 +1288,7 @@ class ClinicTabMixin:
                                 tracker['stable_since_ts'] = None
                                 tracker['last_monitor_pair'] = None
 
-                            # [2026-06-19] 持久化關診狀態供早診拖班(overrun)判定:actual_closing_dt 在
+                            # 持久化關診狀態供早診拖班(overrun)判定:actual_closing_dt 在
                             # 「網頁已關診但解析不到關診時刻」時會維持 None,故另存 is_ended 旗標。
                             tracker['is_ended'] = bool(is_ended)
                             begun = _has_begun(data.get('light'), completed_count_ui, tracker.get('had_any_activity'), now >= boundary, old=backoff_skip)
@@ -1381,17 +1381,17 @@ class ClinicTabMixin:
 
                 self.root.after(0, update_ui)
 
-            # ★[2026-09-02 使用者;外審第 1 輪 P2-1] 拖班診間「目前這一節」的額外查詢★
-            #   ★必須排在主結果【處理並派送】完之後★,不是只排在抓取之後 ——
+            # [2026-09-02 使用者;外審第 1 輪 P2-1] 拖班診間「目前這一節」的額外查詢
+            #   必須排在主結果【處理並派送】完之後,不是只排在抓取之後 ——
             #   我第一版放在 `packed_rows` 抓完、處理迴圈之前,於是一次慢的
-            #   額外請求(最壞是 10 秒 HTTP 逾時 + 0.4 秒間隔)會讓★已經抓回來的
-            #   五格主資料整整晚那麼久才上畫面★,正好違反我自己寫的
+            #   額外請求(最壞是 10 秒 HTTP 逾時 + 0.4 秒間隔)會讓已經抓回來的
+            #   五格主資料整整晚那麼久才上畫面,正好違反我自己寫的
             #   「主資料優先、附加價值不可拖慢正事」。
             self._poll_overrun_current_sessions(overrun_rooms)
 
             # 門診動態快取更新後一併重繪總覽／未來週次月曆（逾時列、reg64 人數），與 _schedule_refresh 節流一致
             self.root.after(0, self._redraw_calendar_after_lights)
-            # [2026-06-22] 07:00–00:00 一律 45-75 秒隨機輪詢(隨機避免固定節拍打爆院方限制)。
+            # 07:00–00:00 一律 45-75 秒隨機輪詢(隨機避免固定節拍打爆院方限制)。
             # [MN-03/舊註解訂正] 舊註解稱「00:00–07:00 由 reg64_clinic_quiet_hours 暫停」——僅在
             # 使用者【關閉半夜監測】時才暫停(見上方 gate);預設半夜監測開啟時 00-07 仍會走到這裡。
             # 半夜監測開啟時 00-07 點放慢輪詢(多機夜間負載禮貌;白天不變)。本段在 bg_executor
@@ -1438,7 +1438,7 @@ class ClinicTabMixin:
         clinic_future.add_done_callback(_handle_clinic_submit_rejected)
 
         seconds = getattr(self, '_clinic_dynamic_refresh_seconds', 60)
-        if seconds < 45:   # [2026-06-22] 下限 60→45,讓早上起跑窗的 45-75 秒不被夾回 60
+        if seconds < 45:   # 下限 60→45,讓早上起跑窗的 45-75 秒不被夾回 60
             seconds = 45
         next_refresh_ms = seconds * 1000
         self.clinic_loop_id = self.root.after(next_refresh_ms, self._update_clinic_lights_loop)
@@ -1541,16 +1541,16 @@ class ClinicTabMixin:
             return (False, False)
 
     def _poll_overrun_current_sessions(self, overrun_rooms):
-        """★[2026-09-02 使用者] 拖班時,該診間【目前這一節】也要看得到★
+        """[2026-09-02 使用者] 拖班時,該診間【目前這一節】也要看得到
 
         `_overrun_effective_tc()` 會把一個「更早時段今天看過診、還沒判定關診」
-        的診間整格拉回那一節 —— 於是它★目前這一節永遠不會被輪詢★:
+        的診間整格拉回那一節 —— 於是它目前這一節永遠不會被輪詢:
           * 101 下午還沒看完 → 101 那格顯示下午,101 晚上看不到;
           * 102 若下午也有診而沒被判定關診 → 102 那格也被拉回下午,
-            下午沒東西 → 卡片被隱藏 → ★完全看不到 102 診晚上★(使用者實機)。
+            下午沒東西 → 卡片被隱藏 → 完全看不到 102 診晚上(使用者實機)。
 
-        使用者定案(2026-09-02):★兩節都要★。做法是為拖班的診間多輪一次目前
-        這一節,結果只餵浮動視窗(多一張卡),★不佔表格的五格、不寫 tracker★:
+        使用者定案:兩節都要。做法是為拖班的診間多輪一次目前
+        這一節,結果只餵浮動視窗(多一張卡),不佔表格的五格、不寫 tracker:
           * 不佔格 → 不會把 105 之類的診間擠掉(使用者原本提議「從後方取代」,
             而不佔格比取代更好:誰都不必被犧牲);
           * 不寫 tracker → 關診偵測的狀態機只由主路徑那一節維護,
@@ -1575,7 +1575,7 @@ class ClinicTabMixin:
             except Exception:
                 logging.debug("[浮動門診] 拖班診間目前時段查詢失敗:%s",
                               room_code, exc_info=True)
-        # ★整批換掉★:不再拖班的診間,它的額外卡要跟著消失(留著就是一張
+        # 整批換掉:不再拖班的診間,它的額外卡要跟著消失(留著就是一張
         #   永遠不會更新的殭屍卡)。這一輪查不到的也不留舊值。
         self._floating_extra_status_by_room = extras
 
@@ -1595,7 +1595,7 @@ class ClinicTabMixin:
     def _save_clinic_light_sample(self, room_code, doc_name, session_cn, light_val, now=None):
         """[P2-06 第五刀(a)] 內容搬到 `cmuh_common.clinic_store.save_light_sample`。
 
-        ★[2026-08-01 外審 P2] 寫入結果要往上帶★
+        寫入結果要往上帶
         存取層特地回了 bool，但 wrapper 沒有 return、呼叫端也沒接 —— 那個可觀測性
         等於沒有加。歷史檔寫不進去（磁碟滿／防毒鎖檔／權限）時不該打斷看診，
         但**也不可以永久靜默失效**：連續失敗要累計，健康頁才看得到「歷史統計已經
@@ -1701,7 +1701,7 @@ class ClinicTabMixin:
             if not changed:
                 return
 
-            # [2026-08-10 批次SD #10] 寫回前套保留期(730 天):
+            # 寫回前套保留期(730 天):
             # 這個檔原本無上限成長,常駐數月後每次更新線性變慢。
             if getattr(self, "_history_pruned_on", None) != today_str:      # 每天一次就夠：保留期是 730 天
                 history_data = _prune_history_rows(history_data, today=date.today())

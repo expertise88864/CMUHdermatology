@@ -54,7 +54,7 @@ def test_jitter_choices_band_covers_full_range_under_drift_exclude_base():
     step = main.PRIORITY_REFRESH_CHECK_SECONDS
     guard = main.PRIORITY_REFRESH_DRIFT_GUARD
     for tier, base in main.PRIORITY_REFRESH_TIER_BASE.items():
-        choices = main.PRIORITY_REFRESH_JITTER_CHOICES[tier]
+        choices = main._priority_refresh_jitter_choices(main.PRIORITY_REFRESH_TIER_BASE[tier])
         assert choices, f"{tier} 應有抖動候選"
         for v in choices:
             assert v % step == 0, f"{tier} 候選 {v} 未對齊 {step}s 網格"
@@ -70,7 +70,7 @@ def test_jitter_choices_band_covers_full_range_under_drift_exclude_base():
 
 def test_interval_for_tier_returns_a_choice():
     for tier in ("critical", "mid", "near"):
-        pool = set(main.PRIORITY_REFRESH_JITTER_CHOICES[tier])
+        pool = set(main._priority_refresh_jitter_choices(main.PRIORITY_REFRESH_TIER_BASE[tier]))
         for _ in range(300):
             assert main.AutomationApp._priority_refresh_interval_for_tier(tier) in pool
 

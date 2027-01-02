@@ -12,6 +12,7 @@ import random
 import sys
 import time
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +26,21 @@ at = xq.idx
 KINGS = {at(4, 0): 4, at(3, 0): 2, at(5, 0): 2, at(4, 1): 2, at(3, 1): 1, at(5, 1): 1, at(3, 2): .4, at(5, 2): .4, at(4, 2): .3}
 ADVISORS = [at(3, 0), at(5, 0), at(4, 1), at(3, 2), at(5, 2)]
 ELEPHANTS = [at(2, 0), at(6, 0), at(0, 2), at(4, 2), at(8, 2), at(2, 4), at(6, 4)]
+
+
+def pack(board: Sequence[int]) -> str:
+    """盤面寫成一行：由上到下、由左到右，數字是連續幾個空格。"""
+    rows = []
+    for y in range(xq.H):
+        row, gap = "", 0
+        for p in board[y * xq.W:(y + 1) * xq.W]:
+            if p:
+                row += (str(gap) if gap else "") + (puzzles._LETTERS[p].upper() if p > 0 else puzzles._LETTERS[-p])
+                gap = 0
+            else:
+                gap += 1
+        rows.append(row + (str(gap) if gap else ""))
+    return "/".join(rows)
 
 
 def scatter(rng: random.Random) -> list[int]:
@@ -115,7 +131,7 @@ def describe(board: list[int], steps: int, key: tuple[int, int]) -> dict:
         now = hunt.winners(xq.RED, 1 if hunt.wins(xq.RED, 1) else left)[0]
     passed = Hunt(board)
     return row | {"way": puzzles.way(hunt.b), "threat": passed.wins(xq.BLACK, 1), "moved": sorted({abs(board[f]) for f, _t in line[:1]}),
-                  "pieces": sum(1 for p in board if p), "board": puzzles.pack(board), "length": len(line)}
+                  "pieces": sum(1 for p in board if p), "board": pack(board), "length": len(line)}
 
 
 def find(seed: int, seconds: float, path: Path) -> None:

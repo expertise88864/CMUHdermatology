@@ -202,7 +202,7 @@ class CalendarView(tk.Canvas):
 
         只動底色有變的方塊，而且改一塊畫一塊：亮起來的分散在整張表，一起改的話 Tk 會把包住它們的
         範圍（等於整張）重畫一次，要 20 毫秒以上。`now=False` 時只馬上畫滑鼠下面那一格，其他的分小段畫，
-        中間讓滑鼠先走；一次畫完十幾格要 15 毫秒，滑鼠快速移動就會頓（2026-12-25）。"""
+        中間讓滑鼠先走；一次畫完十幾格要 15 毫秒，滑鼠快速移動就會頓。"""
         lit, self._plain = self._hovered or self._picked, {}
         want = set(self.find_withtag(self._pointed)[:1]) if self._pointed in self._people else set()
         first = sorted(want)
@@ -242,7 +242,7 @@ class CalendarView(tk.Canvas):
         if not self._drawing:
             self.update_idletasks()
 
-    # ── 版面 ─────────────────────────────────────────────────────────
+    # ── 版面 ──
     def _on_resize(self, _event: Any) -> None:
         if self._resize_job is not None:
             self.after_cancel(self._resize_job)
@@ -355,7 +355,7 @@ class CalendarView(tk.Canvas):
             self._light()                       # 剛畫好的都是平常的底色
         self._drawing = False
 
-    # ── 畫 ───────────────────────────────────────────────────────────
+    # ── 畫 ──
     def _text(self, x: float, y: float, text: str, size: float, ink: str, *, bold: bool = False,
               number: bool = False, anchor: Any = "w", tags: Any = ()) -> int:
         return self.create_text(x, y, text=text, anchor=anchor, fill=ink, tags=tags,

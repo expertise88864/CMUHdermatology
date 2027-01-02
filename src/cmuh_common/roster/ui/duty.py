@@ -59,7 +59,7 @@ class LeaveEditor(tk.Toplevel):
                          or [])
         self._selected: set = set()
         self._buttons: dict = {}
-        self._loaded_mid = None              # [RP3-20] 目前載入 _selected 的成員 id
+        self._loaded_mid = None              # 目前載入 _selected 的成員 id
         self._loaded_index = -1              # 載入的是下拉的第幾項(同代號可跨梯次重複)
         self._loaded_baseline: set = set()   # 載入當下的勾選(偵測切換時是否有變)
 
@@ -109,8 +109,8 @@ class LeaveEditor(tk.Toplevel):
                 self._buttons[d] = b
 
     def _on_member_change(self) -> None:
-        # [RP3-20] 切成員前先把上一位的未存變更落檔,否則切走即遺失。
-        # ★[2026-08-02 補審] 落檔失敗就【不可以】把畫面切過去★
+        # 切成員前先把上一位的未存變更落檔,否則切走即遺失。
+        # 落檔失敗就【不可以】把畫面切過去
         #   原本 _commit_current() 一拋例外,_load_member() 就不會執行,而下拉已經
         #   顯示 B、格子與 _loaded_mid 卻還是 A。使用者以為在編輯 B,接下來勾的
         #   每一天都會寫進 A —— 兩邊都錯:A 被塞了不該有的假、B 一天也沒進去。
@@ -122,7 +122,7 @@ class LeaveEditor(tk.Toplevel):
 
     def _restore_combo(self) -> None:
         """把成員下拉拉回【目前畫面實際載入的那一位】,恢復「看到的＝會被寫的」。
-        ★用載入時的項次,不用代號★:Clerk 代號跨梯次重複(兩梯都有 3 號)。"""
+        用載入時的項次,不用代號:Clerk 代號跨梯次重複(兩梯都有 3 號)。"""
         if 0 <= self._loaded_index < len(self._members):
             self._combo.current(self._loaded_index)
 
@@ -150,7 +150,7 @@ class LeaveEditor(tk.Toplevel):
         if self._loaded_mid is None or self._selected == self._loaded_baseline:
             return True
         label = "請假" if self.mode == "leave" else "指定值班"
-        # ★送出的是「我加了這幾天、拿掉了這幾天」★(外審排班第 2 輪 P1-02):
+        # 送出的是「我加了這幾天、拿掉了這幾天」(外審排班第 2 輪 P1-02):
         #   `_loaded_baseline` 是開窗/切換成員時載入的那一份 —— 整份勾選原封
         #   送回去的話,視窗開著的期間他機同步進來的請假會被靜默覆蓋,而請假
         #   直接餵給求解器:該休的人會被排班。
@@ -176,7 +176,7 @@ class LeaveEditor(tk.Toplevel):
         else:                                        # 指定值班：僅 R/VS 有此概念
             ctx = self.service.build_context(self.scope, self.ym)
             self._selected = set(ctx.must_duty.get(mid) or set())
-        self._loaded_mid = mid                       # [RP3-20] 記住載入者與基準
+        self._loaded_mid = mid                       # 記住載入者與基準
         self._loaded_index = self._combo.current()
         self._loaded_baseline = set(self._selected)
         self._refresh_buttons()
@@ -198,7 +198,7 @@ class LeaveEditor(tk.Toplevel):
             day_mark(b, 1 if on else 0)
 
     def _save(self) -> None:
-        # [RP3-20] 存目前成員(含這次)的變更後關閉;先前切換過的成員已在切換時落檔。
+        # 存目前成員(含這次)的變更後關閉;先前切換過的成員已在切換時落檔。
         # 失敗不關窗——關掉等於告訴使用者「存好了」,而他其實可以重試或按取消。
         if not self._commit_current():
             return
@@ -247,9 +247,9 @@ class CalendarDutyTab(ttk.Frame):
         self._build_side(self._side.area.body)
 
         self.refresh()
-        self._status.set(_IDLE_HINT)     # [2026-07-24] 閒置時顯示操作提示
+        self._status.set(_IDLE_HINT)     # 閒置時顯示操作提示
 
-    # ── 版面 ─────────────────────────────────────────────────────────────
+    # ── 版面 ──
     def _build_toolbar(self) -> None:
         bar = self._bar = ttk.Frame(self, padding=(px(self, 8), px(self, 8), px(self, 8), px(self, 4)))
         bar.pack(fill="x")
@@ -338,7 +338,7 @@ class CalendarDutyTab(ttk.Frame):
         from cmuh_common.roster.cycle import biopsy_in_cycle
         from cmuh_common.roster.saturday_biopsy import biopsy_pair
         self._bx.delete(*self._bx.get_children())
-        # [2026-10-19] 只顯示本週期(8 月起)的次數 —— 與排切片時用的同一個數。
+        # 只顯示本週期(8 月起)的次數 —— 與排切片時用的同一個數。
         book = self.service.storage.load_biopsy()
         counts = biopsy_in_cycle(book, f"{ctx.year:04d}-{ctx.month:02d}")
         pair, _notes = biopsy_pair(ctx.members)
@@ -378,7 +378,7 @@ class CalendarDutyTab(ttk.Frame):
                           f"{r['diff']:+.1f}" if "diff" in r else "", r["year"])
             tree.insert("", "end", values=values)
 
-    # ── 資料 → 畫面 ──────────────────────────────────────────────────────
+    # ── 資料 → 畫面 ──
     def _member_map(self, scope: str) -> dict:
         cfg = self.service.storage.load_config()
         out = {}
@@ -397,7 +397,7 @@ class CalendarDutyTab(ttk.Frame):
 
     def refresh(self) -> None:
         """重畫整個分頁（月曆格＝一線+三線 + 兩個結算 + 警告 + 定案狀態）。"""
-        # ★每次重畫前清掉上一輪的顯示狀態★:格子可能不再存在,留著舊值
+        # 每次重畫前清掉上一輪的顯示狀態:格子可能不再存在,留著舊值
         #   會讓右鍵選單照一個畫面上已經沒有的狀態算目標。
         self._shown_locked = {}
         self._close_notice()                            # 內容已經和畫面不同了
@@ -417,12 +417,12 @@ class CalendarDutyTab(ttk.Frame):
         biopsy_skips = {iso for iso, mid in
                         (month.get("biopsy_override") or {}).items()
                         if mid == ""}
-        # [2026-07-24] 請假表：格內 ⚠ 標記 + 右鍵選單標示（手動排班看得到限制）
+        # 請假表：格內 ⚠ 標記 + 右鍵選單標示（手動排班看得到限制）
         leaves = {"r": (ctx_r.leaves or {}), "vs": (ctx_vs.leaves or {})}
         ctxs = {"r": ctx_r, "vs": ctx_vs}
         tallies = {s: self._compute_tally(ctxs[s], duty[s], members[s])
                    for s in ("r", "vs")}
-        # [codex R1] 設定頁刪除成員/改代號後會觸發本 refresh,但筆刷仍指著舊 id:
+        # 設定頁刪除成員/改代號後會觸發本 refresh,但筆刷仍指著舊 id:
         # 圖例已無該籤(使用者看不到筆刷還開著),點格卻仍會寫入 —— 而 set_cell 不驗證
         # 成員是否存在 → 幽靈代號被塗進月曆甚至匯出。名單裡沒有就主動失效。
         dropped = False
@@ -430,7 +430,7 @@ class CalendarDutyTab(ttk.Frame):
             if self._brush[s] and self._brush[s] not in members[s]:
                 self._brush[s] = None
                 dropped = True
-        # [codex R2] 筆刷失效【必須同步更新狀態列】:否則圖例已無選中籤、狀態列卻還寫
+        # 筆刷失效【必須同步更新狀態列】:否則圖例已無選中籤、狀態列卻還寫
         # 著「筆刷:R B」,使用者照著提示點格 → 變成輪換、寫進非預期的人。求解/匯出中
         # 不覆蓋(那時狀態列是進度訊息)。
         if dropped and not self._busy_flag:
@@ -537,7 +537,7 @@ class CalendarDutyTab(ttk.Frame):
         for scope in ("r", "vs"):
             cell = duty[scope].get(iso) or {}
             pid, locked = str(cell.get("person") or ""), bool(cell.get("locked"))
-            # ★記下【畫面上這一格顯示的】鎖定狀態★(外審排班 RS-8 第 2 輪 P2):
+            # 記下【畫面上這一格顯示的】鎖定狀態(外審排班 RS-8 第 2 輪 P2):
             #   右鍵選單的動作要照使用者【看到的】去算目標狀態;在按下去的
             #   當下再讀一次磁碟,就又變回「對他看不到的最新值取反」——
             #   他機剛鎖起來時,按「鎖定」照樣把它解開。
@@ -548,7 +548,7 @@ class CalendarDutyTab(ttk.Frame):
             if not pid and members[scope] and any((one or {}).get("person") for one in duty[scope].values()):
                 text, tone = "沒有人", theme.STOPPED.ink          # 這個月已經開始排了還空著：不補不能定案
             if pid:
-                # [2026-07-24] 當天請假 → ⚠：手動指派或筆刷點錯時當場看得見
+                # 當天請假 → ⚠：手動指派或筆刷點錯時當場看得見
                 on_leave = d in (leaves.get(scope, {}).get(pid) or ())
                 text = self._who_label(pid, info) + (f"　{LEAVE_MARK}" if on_leave else "")
                 tone = theme.NEAR.ink if on_leave else theme.INK
@@ -601,7 +601,7 @@ class CalendarDutyTab(ttk.Frame):
             tree.insert("", "end", tags=((tag,) if tag else ()),
                         values=(mid, name, t["wd"], t["we"], t["pt"], bal))
 
-    # ── 互動：手動改格 ───────────────────────────────────────────────────
+    # ── 互動：手動改格 ──
     def _on_month_change(self, ym) -> None:
         self.app.ym = ym
         self.refresh()
@@ -619,9 +619,9 @@ class CalendarDutyTab(ttk.Frame):
                 .get(f"{scope}_duty") or {})
         cur = (duty.get(d.isoformat()) or {}).get("person")
         brush = self._brush.get(scope)
-        # [codex R1] 第二道:設定頁的變更若在上次 refresh 之後才到(改名/刪除),
+        #  第二道:設定頁的變更若在上次 refresh 之後才到(改名/刪除),
         # 這裡再驗一次才寫入,絕不把不在名單的代號塗進月曆。
-        # [codex R2] 且【中止本次點擊】——使用者的手勢意思是「塗上那個人」,那個人已
+        # 且【中止本次點擊】——使用者的手勢意思是「塗上那個人」,那個人已
         # 不存在時把它改判成輪換,等於替他寫進一個沒打算選的人。清掉筆刷、更新提示,
         # 讓下一次點擊是使用者在知情下做的決定。
         if brush and brush not in self._member_map(scope):
@@ -639,7 +639,7 @@ class CalendarDutyTab(ttk.Frame):
         else:
             self._open_card(d, scope)
 
-    # ── 點一天：可以換誰 ─────────────────────────────────────────────────
+    # ── 點一天：可以換誰 ──
     def _open_card(self, d: date, scope: str, only_this_day: bool = False) -> None:
         """在那一天旁邊列出可以換誰。週末連休整段一起換，也可以只換這一天。"""
         again = self._card is not None and self._card.of == (d, scope) and not only_this_day
@@ -801,7 +801,7 @@ class CalendarDutyTab(ttk.Frame):
         #   (存 "" 哨兵:不排人、不累計次數、不影響輪替)。
         menu.add_command(label=("✓ " if pinned == "" else "　") + "本週不切片",
                          command=lambda: self._set_biopsy(d, ""))
-        # ★"" 也是有效的指定★:用 truthiness 判會讓「不切片」狀態下這個
+        # "" 也是有效的指定:用 truthiness 判會讓「不切片」狀態下這個
         #   選項變灰,使用者就改不回自動了。
         menu.add_command(label="改回自動排（清除指定）",
                          command=lambda: self._set_biopsy(d, None),
@@ -827,7 +827,7 @@ class CalendarDutyTab(ttk.Frame):
         self._edited = edited
         self._tell(d, scope, edited[3], edited[4])
 
-    # ── 改完多出問題：照改、復原、看可以跟誰換 ─────────────────────────
+    # ── 改完多出問題：照改、復原、看可以跟誰換 ──
     def _duty_cells(self, scope) -> dict:
         """現在每一天的格子（日期 → 人和鎖定）。"""
         return {date.fromisoformat(iso): dict(cell) for iso, cell in
@@ -917,7 +917,7 @@ class CalendarDutyTab(ttk.Frame):
         self._notice = self._edited = None
 
     def _set_lock(self, d, scope, want: bool) -> None:
-        """★送「想要的狀態」★(外審排班第 2 輪 P2-02):`want` 由呼叫端依
+        """送「想要的狀態」(外審排班第 2 輪 P2-02):`want` 由呼叫端依
         【畫面上顯示的】狀態算好 —— 在這裡再讀一次磁碟取反的話,等於把同一個
         缺陷往上搬一層:他機剛鎖起來時,使用者按「鎖定」照樣把它解開。"""
         guard_write(lambda: self.service.set_lock(scope, self.app.ym, d,
@@ -930,7 +930,7 @@ class CalendarDutyTab(ttk.Frame):
         self.wait_window(ed)
         self.refresh()
 
-    # ── 自動排班（threaded）──────────────────────────────────────────────
+    # ── 自動排班（threaded）──
     def _busy(self, text) -> None:
         self._busy_flag = True
         self._status.set(text)
@@ -1021,7 +1021,7 @@ class CalendarDutyTab(ttk.Frame):
         if res.status == "ok":
             self._preview_and_accept(res, ym, scope)
         elif res.status in ("need_confirm_color", "need_confirm_relax"):
-            # ★[2026-10-19 使用者] 放寬一律要你按確認才放行★(9–11 班、每月
+            # [2026-10-19 使用者] 放寬一律要你按確認才放行(9–11 班、每月
             #   1–2 個週末、色塊連週)。按「否」就不排,班表維持原狀。
             if messagebox.askyesno(
                     "需要放寬規則才能排出班表",
@@ -1053,7 +1053,7 @@ class CalendarDutyTab(ttk.Frame):
         ResultWindow(self, f"{int(ym[5:])} 月 {_SCOPE_TITLE[scope]}排好了，還沒有套用", said, tables,
                      self.service.render_report(scope, ym, res), apply).grab_set()
 
-    # ── 其他工具鈕 ───────────────────────────────────────────────────────
+    # ── 其他工具鈕 ──
     def _on_clear_unlocked(self, scope: str) -> None:
         if self._finalized or self._busy_flag:       # RF-17：求解中不得清除
             return
@@ -1087,7 +1087,7 @@ class CalendarDutyTab(ttk.Frame):
     def _on_export(self) -> None:
         """匯出整月班表（R+VS）。副檔名決定 Excel/Word；重依賴 lazy 安裝。"""
         from cmuh_common.roster.export_common import default_filename
-        # ★見 day_tab 的同一段★(外審 2026-08-22 P1-02):來源 fail-closed 之後
+        # 見 day_tab 的同一段:來源 fail-closed 之後
         #   要有人話提示,不然只剩一個 Tk traceback。
         try:
             data = self.service.build_export(self.app.ym)
@@ -1152,8 +1152,8 @@ class CalendarDutyTab(ttk.Frame):
                             f"已依目前 {_SCOPE_TITLE[scope]} 重算每個人的累計差。")
 
     def _on_report(self, scope: str) -> None:
-        # ★Accept 之後手改過班的話,這份報告講的是舊班表★ → 服務層會在最前面
-        #   標明它與現況的關係(外審 2026-08-22 P1-03)。
+        # Accept 之後手改過班的話,這份報告講的是舊班表 → 服務層會在最前面
+        #   標明它與現況的關係。
         text = (self.service.report_for_display(scope, self.app.ym)
                 or "（本月尚未排班，無報告）")
         ctx = self.service.build_context(scope, self.app.ym)
@@ -1170,7 +1170,7 @@ class CalendarDutyTab(ttk.Frame):
     def _on_finalize(self) -> None:
         on = bool(self._final_var.get())
         try:
-            # ★留底內容在定案的同一個臨界區裡取★(外審 RS-19 R1-2):交給背景
+            # 留底內容在定案的同一個臨界區裡取:交給背景
             #   工作自己事後重組的話,帳本餘額已經不是定案那一刻的了。
             sections = self.service.finalize(self.app.ym, on)
         except Exception as e:  # noqa: BLE001

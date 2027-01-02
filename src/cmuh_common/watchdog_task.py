@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """[批次 Y] 排程版 watchdog 的入口必須是固定的 `.pyw`，不是 `src\\watchdog_runner.py`。
 
-★問題（外審 2026-08-09 P1-01）★
+問題
 `安裝開機自動啟動.ps1` 以前把每 2 分鐘的 task 註冊成：
 
     pythonw.exe "<app>\\src\\watchdog_runner.py" --once
@@ -15,7 +15,7 @@
 
 **最後一道復原防線自己停在舊版**，而且沒有任何地方會說出來。
 
-★而且改 installer 不夠★
+而且改 installer 不夠
 已經部署的電腦上，舊的 task 不會自己更新 —— 沒有人會再跑一次安裝腳本。
 所以要在執行期偵測並改寫，**改寫後回讀確認**，失敗要講出來（不可以假成功）。
 """
@@ -35,13 +35,13 @@ LEGACY_MARKER = "watchdog_runner.py"
 OK_ALREADY = "already_launcher"     # 本來就對，什麼都沒做
 MIGRATED = "migrated"               # 改寫成功且回讀確認
 NO_TASK = "no_task"                 # 這台機器沒裝這個排程（正常）
-UNREADABLE = "unreadable"           # 查不到現況 → ★不可以當成「已經是對的」★
+UNREADABLE = "unreadable"           # 查不到現況 → 不可以當成「已經是對的」
 FAILED = "failed"                   # 改寫失敗或回讀不符
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 #: schtasks 回「找不到這個工作」時訊息裡會有的字樣(中英文)。
-#: ★只有這些才算 NO_TASK★ 其餘非零離開碼一律是 UNREADABLE。
+#: 只有這些才算 NO_TASK 其餘非零離開碼一律是 UNREADABLE。
 _NOT_FOUND_HINTS = (
     "cannot find the file specified",
     "does not exist",
@@ -52,9 +52,9 @@ _NOT_FOUND_HINTS = (
 
 
 def _decode_console(data: bytes) -> str:
-    """把 schtasks 的輸出解成文字。★不可以寫死 UTF-8★
+    """把 schtasks 的輸出解成文字。不可以寫死 UTF-8
 
-    ★[外審第 2 輪 #1] 這是實機量到的,不是推理★
+    這是實機量到的,不是推理
     在本機(繁中 Windows、GetACP/GetOEMCP 都是 936)實測:
 
     * `schtasks /Query /XML` 導到 pipe 時輸出的是【單位元組的 cp936】,
@@ -107,14 +107,14 @@ def _decode_candidates():
 def _run(args: list, timeout: float = 20.0):
     """跑一個 schtasks 指令 → (returncode, stdout, stderr)。失敗回 (None, "", "")。
 
-    ★[外審 P1-03] stderr 一定要帶回來★
+    stderr 一定要帶回來
     第一版 capture 了 stderr 卻不回傳,而 `query_action()` 在
     「非零 rc + stdout 為空」時判成 `NO_TASK`。schtasks 把錯誤寫在 stderr
     (權限不足、排程服務不可用、參數錯誤)時,stdout 正好是空的 ——
     於是【查詢失敗】被判成【這台沒有 task,正常,不用處理】。
     那正好推翻這個模組自己宣稱的「查不到 ≠ 沒有 task」。
 
-    ★[外審第 2 輪 #1] 用 bytes 收、自己解碼★ 見 `_decode_console()`。
+    用 bytes 收、自己解碼 見 `_decode_console()`。
     """
     try:
         cp = subprocess.run(args, capture_output=True, timeout=timeout,
@@ -129,20 +129,20 @@ def _run(args: list, timeout: float = 20.0):
 def query_action(task_name: str = TASK_NAME):
     """→ (目前的 action 字串 或 None, reason)。
 
-    ★[外審 P1-03] 用 `/XML`,不要解析 `/FO LIST /V`★
+    用 `/XML`,不要解析 `/FO LIST /V`
     後者是【給人看的在地化輸出】:欄位名稱會隨系統語言變(`Task To Run:`
     /`工作要執行:`/…),編碼也隨 OEM code page 變。拿它當機器契約,
     換一台語系不同的電腦就對不上 → 回 UNREADABLE → 舊 task 繼續指著
     legacy source。XML 的 `<Command>` / `<Arguments>` 才是穩定契約。
 
-    ★「查不到」與「沒有 task」是兩件事★
+    「查不到」與「沒有 task」是兩件事
     查不到就當成「已經是對的」,等於在不知道的情況下宣稱沒問題。
     """
     rc, out, err = _run(["schtasks", "/Query", "/TN", task_name, "/XML"])
     if rc is None:
         return None, UNREADABLE
     if rc != 0:
-        # ★只有【明確說找不到】才是 NO_TASK★ 其餘一律 UNREADABLE。
+        # 只有【明確說找不到】才是 NO_TASK 其餘一律 UNREADABLE。
         #   權限不足、排程服務不可用的訊息寫在 stderr,而 stdout 是空的
         #   —— 用「stdout 空不空」分辨,會把失敗判成「沒有 task」。
         blob = (out + " " + err).lower()
@@ -170,7 +170,7 @@ def query_action(task_name: str = TASK_NAME):
             args = (el.text or "").strip()
     if not cmd:
         return None, UNREADABLE
-    # ★[外審第 2 輪 #4] Command 要重新加引號★
+    # Command 要重新加引號
     #   XML 的 `<Command>` 是【結構化欄位】,本身不含命令列引號。直接
     #   `cmd + " " + args` 串起來的話,Python 裝在
     #   `C:\Program Files\...\pythonw.exe` 的機器上,`_norm_action()` 會把
@@ -253,7 +253,7 @@ def migrate_if_legacy(app_dir: str, task_name: str = TASK_NAME,
                       pythonw: str = "") -> str:
     """把舊的排程改寫成走固定 launcher。→ 回傳封閉集合裡的一個值。
 
-    ★改完一定要回讀★ `schtasks /Change` 回 0 不代表真的寫進去了
+    改完一定要回讀 `schtasks /Change` 回 0 不代表真的寫進去了
     （權限不足、被群組原則擋、名稱大小寫不符都遇過）。
     這個專案反覆踩到的坑就是「下達了就當成生效」。
     """
@@ -264,7 +264,7 @@ def migrate_if_legacy(app_dir: str, task_name: str = TASK_NAME,
         return OK_ALREADY
     if not action_is_legacy(action):
         # 不是 legacy、也不是我們要的 —— 例如指到錯的根、缺 --once、
-        # 或被人改成別的東西。★不可以當成「已經是對的」★。
+        # 或被人改成別的東西。不可以當成「已經是對的」。
         logging.warning("[watchdog-task] 排程 action 既不是舊的也不是預期的"
                         "(%s)→ 改寫成預期值", action)
     launcher = os.path.join(app_dir, LAUNCHER_NAME)
@@ -280,7 +280,7 @@ def migrate_if_legacy(app_dir: str, task_name: str = TASK_NAME,
                       "舊版 src★", rc, (err or "").strip()[:200])
         return FAILED
     after, _r = query_action(task_name)
-    # ★[外審 P1-03] 要【精確比對】,不是「只要不含 watchdog_runner 就算過」★
+    # 要【精確比對】,不是「只要不含 watchdog_runner 就算過」
     #   否則「指到錯的根」「缺 --once」「換成別的執行檔」全都會被當成成功。
     if after is None or not _same_action(after, want):
         logging.error("[watchdog-task] 改寫後回讀不符 → ★沒有真的生效★"

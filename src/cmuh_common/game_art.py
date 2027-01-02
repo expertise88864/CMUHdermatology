@@ -111,7 +111,7 @@ def button(win: Any, x: float, y: float, w: float, h: float, text: str, size: fl
     win.cv.create_text(x + w / 2, y + h / 2, text=text, fill="#ffffff" if on else "#d8d3c8", font=(FONT, win.fs(size), "bold"))
 
 
-# ── 骰子 ──────────────────────────────────────────────────────────────
+# ── 骰子 ──
 
 def shade(w: int, h: int) -> Any:
     """飛在桌面上方的東西留在桌上的影子：軟邊，方的牌是圓角、圓的棋子是圓。`w`、`h` 是那張圖（含透明邊）的大小。"""
@@ -143,7 +143,7 @@ def die(face: int, size: int, held: bool = False) -> Any:
     return _cached("die", make, face, size, held)
 
 
-# ── 拉霸 ──────────────────────────────────────────────────────────────
+# ── 拉霸 ──
 
 def _gold(d: Any, points: list[tuple[float, float]], fill: str, line: float) -> None:
     d.polygon(points, fill=fill)
@@ -238,7 +238,7 @@ def cabinet(w: int, h: int, holes: tuple[tuple[int, int, int, int], ...]) -> Any
     return _cached("cabinet", make, w, h, holes)
 
 
-# ── 五子棋 ────────────────────────────────────────────────────────────
+# ── 五子棋 ──
 
 def go_board(side: int, first: float, gap: float, count: int, stars: tuple[int, ...], board: str, line: str) -> tuple[Any, int]:
     """一整塊有厚度的棋盤：木紋、刻進去的格線、星位、桌上的影子。`first` 是第一條線的位置。
@@ -331,7 +331,7 @@ def stone(size: int, dark: str, light: str, edge: str, face: str = "", ghost: bo
     return _cached("stone", make, size, dark, light, edge, face, ghost)
 
 
-# ── 踩地雷 ────────────────────────────────────────────────────────────
+# ── 踩地雷 ──
 
 def mine_cell(size: int, kind: str, colour: str, ground: str) -> Any:
     """一格（正方形、不透明）。`kind`：shut 還沒翻、lit 滑鼠指到、open 翻開了。"""

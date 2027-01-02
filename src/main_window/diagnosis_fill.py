@@ -1,6 +1,6 @@
 """「帶入診斷碼」（F6，或 F7 視窗標題列的按鈕）：讀病歷 → 找診斷 → 醫師勾選 → 打進 HIS 的診斷欄。
 
-使用者定案（2026-12-23）：
+使用者定案：
   * 一律先開視窗列出找到的診斷，醫師勾選並按「帶入」之後才輸入；
   * 病歷裡的診斷全部列出（含每一個 r/o、三個月內較早日期的皮膚科診斷；超過三個月的收在一顆按鈕裡，點了才列；近三個月完全沒有診斷時直接列出來），先幫忙勾到合計 5 個，最多可以勾 6 個；
   * 不確定的也列出來、附病歷原文、不先勾；病歷寫沒有的收在最下面一行，點開才看得到；
@@ -339,7 +339,7 @@ class Chooser:
 
         theme.button(holder, f"{REFUSED}（{len(some)}）", turn).pack(anchor="w")
 
-    # ── 再選細一點 ──────────────────────────────────────────────────
+    # ── 再選細一點 ──
     def _can_be_finer(self, parent: tk.Misc, n: int, name: Name, code: tk.Label, at: tuple[int, int],
                       under: tuple[int, int, int], wide: int) -> None:
         """第 n 列後面放「再選細一點」，按了在下面展開；下面還有「建議改成…」和「病歷寫了…」。
@@ -473,7 +473,7 @@ class Chooser:
             self._searching(False)
             self._fit()
 
-    # ── 鍵盤與搜尋 ───────────────────────────────────────────────────
+    # ── 鍵盤與搜尋 ──
     def _number(self, some: Sequence[int]) -> None:
         """前九個標上數字，按那個數字就勾。展開較早的診斷時接著編，原來的號碼不變。"""
         for n in some:
@@ -596,7 +596,7 @@ class Chooser:
             self._ticks[self._gave_way.pop()].set(True)
         self._count()
 
-    # ── 右邊的六格 ───────────────────────────────────────────────────
+    # ── 右邊的六格 ──
     def _after(self) -> dict[int, tuple[str, str]]:
         """按「帶入」的話，哪一格會打什麼（代碼、名稱）；用的就是真正輸入時的 `plan`。"""
         rows = [row._replace(ticked=tick.get()) for row, tick in zip(self._rows, self._ticks, strict=True)]

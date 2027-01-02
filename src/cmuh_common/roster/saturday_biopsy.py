@@ -67,7 +67,7 @@ def assign_saturday_biopsy(*, year: int, month: int, members, duty: dict,
         最高優先，蓋過值班連動與次數平衡；名單外代號忽略並附註；當日請假仍照排
         （與鎖定格同語意：使用者明確指定為準，只附註提醒）。指定者照樣累計次數，
         後續週六的次數平衡會把它算進去。
-        ★值為空字串 "" ＝ 這個週六【不切片】★(2026-08-20 使用者:不是每個
+        值為空字串 "" ＝ 這個週六【不切片】(2026-08-20 使用者:不是每個
         週六早上都要切片)——該週不排人、不累計任何人的次數、也不影響輪替
         (run/last 都不動,之後的次數平衡就當這週不存在)。
 
@@ -88,14 +88,14 @@ def assign_saturday_biopsy(*, year: int, month: int, members, duty: dict,
         on_leave = {mid for mid in pair_ids
                     if sat in (leaves.get(mid) or set())}
         ov = ov_map.get(sat)
-        if ov == "":                          # ★手動指定:這個週六不切片★
+        if ov == "":                          # 手動指定:這個週六不切片
             notes.append(f"{sat.month}/{sat.day}(六) 手動指定不切片")
             continue
         if ov is not None and ov not in pair_ids:
             notes.append(f"{sat.month}/{sat.day}(六) 手動指定的切片人選 "
                          f"'{ov}' 不是本月 R2/R3 → 忽略，改自動排")
             ov = None
-        if ov is not None:                    # ★手動指定最高優先
+        if ov is not None:                    # 手動指定最高優先
             if ov in on_leave:
                 notes.append(f"{sat.month}/{sat.day}(六) 手動指定切片 {ov} "
                              f"當日請假，仍照指定排入——請確認或改回自動")
@@ -104,7 +104,7 @@ def assign_saturday_biopsy(*, year: int, month: int, members, duty: dict,
             run[pick] += 1
             last = pick
             continue
-        # [codex P2] 請假最高優先(全系統 R4 原則):值班連動也不得把「當日請假」
+        # 請假最高優先(全系統 R4 原則):值班連動也不得把「當日請假」
         # 的人排切片——手動改格可造成「值班=請假者」的矛盾班表(驗證層警告但不擋
         # 存),此時切片退回次數平衡並附註,不放大矛盾。
         if duty_p in pair_ids and duty_p not in on_leave:
@@ -119,7 +119,7 @@ def assign_saturday_biopsy(*, year: int, month: int, members, duty: dict,
                              f"切片未排，請手動安排")
                 continue
             # 次數平衡：(累計次數, 沒值週五, 是否為上次切片者, 名單序)。
-            # ★[2026-07-27 使用者] 週五連動排在【累計次數之後】★
+            # [2026-07-27 使用者] 週五連動排在【累計次數之後】
             #   使用者要「切片的人盡量也值週五」，但同一句話裡把它定為【最後條件】、
             #   且另外明確要求「R2/R3 週六切片次數一整年下來一樣」→ 次數平衡不可讓位，
             #   週五連動只在次數平手時決勝。
@@ -144,7 +144,7 @@ def assign_saturday_biopsy(*, year: int, month: int, members, duty: dict,
     return assign, notes
 
 
-# ─── 計數帳本（biopsy.json；仿 ledger 的回滾語意）────────────────────────────
+# ── 計數帳本（biopsy.json；仿 ledger 的回滾語意）──
 def can_rollback(book: dict, ym: str,
                  keep_months: int = HISTORY_KEEP_MONTHS) -> bool:
     """該月的切片分錄還在不在（或根本沒有過）。推導規則與 ledger.can_rollback 相同
@@ -162,7 +162,7 @@ def can_rollback(book: dict, ym: str,
 def _trim_history(book: dict, keep_months: int = HISTORY_KEEP_MONTHS) -> None:
     """修剪過舊的分錄（[OPT-4] 限制檔案大小）。
 
-    ★[2026-08-02 補審] 被修剪掉的月份必須留下水位線★
+    被修剪掉的月份必須留下水位線
     修剪本身沒問題，但它讓「重算同一個月」從冪等變成【會重複計入】：
     `rollback_*` 找不到舊分錄 → 回滾不到任何東西 → 接著又加一次 delta，
     累計次數就這樣悄悄翻倍（實測：2024-01 讓 某人 +1 次，隔 30 個月後回頭重算，
@@ -177,8 +177,8 @@ def _trim_history(book: dict, keep_months: int = HISTORY_KEEP_MONTHS) -> None:
     if len(months) <= keep_months:
         return
     keep = set(months[:keep_months])
-    # ★被丟掉的分錄要記下次數★(理由同 ledger._trim_history;見 cycle 模組)
-    # ★只對【已在追蹤】的計數帳本記錄★(同 ledger._trim_history,外審 PR #9 第 3 輪)
+    # 被丟掉的分錄要記下次數(理由同 ledger._trim_history;見 cycle 模組)
+    # 只對【已在追蹤】的計數帳本記錄(同 ledger._trim_history,外審 PR #9 第 3 輪)
     trimmed = book.get("trimmed")
     for e in hist:
         if trimmed is None or e.get("month") in keep:
@@ -211,7 +211,7 @@ def settle_biopsy(book: dict, ym: str, assign: dict) -> dict:
 
     assign: {date|iso: {"person": mid, ...}}。就地修改並回傳，呼叫端負責 save。
 
-    ★[2026-08-02 補審] 分錄已被修剪的月份一律拒絕結算★（同 ledger.settle_month）
+    分錄已被修剪的月份一律拒絕結算（同 ledger.settle_month）
     切片累計次數就是「R2/R3 全年下來次數要一樣」的依據，重複計入會讓某人永遠
     被判定成「已經切很多次」而輪不到。
     """
@@ -220,7 +220,7 @@ def settle_biopsy(book: dict, ym: str, assign: dict) -> dict:
             f"{ym} 比切片帳本保留的最舊月份還早（上限 {HISTORY_KEEP_MONTHS} 個月），"
             f"無法確認它的舊分錄是否已被修剪掉——若已被修剪，重記會在已計入的次數上"
             f"再加一次。如確實需要調整該月，請直接修改 biopsy.json 的 counts。")
-    # ★開始追蹤修剪★(同 ledger.settle_month)
+    # 開始追蹤修剪(同 ledger.settle_month)
     if "trimmed" not in book and len(
             {e.get("month") for e in (book.get("history") or [])
              if e.get("month")}) < HISTORY_KEEP_MONTHS:

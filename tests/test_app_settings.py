@@ -13,7 +13,6 @@ from cmuh_common.app_settings import (
     stamp_r_doctor_revision,  # noqa: E402
     DEFAULT_DOCTOR_SETTINGS,
     default_r_doctor_settings,
-    load_auto_reboot_settings,
     load_doctors_settings,
     load_r_doctor_settings,
     load_threshold_settings,
@@ -140,11 +139,3 @@ def test_load_doctors_settings_returns_independent_default_copy():
         rows[0]["name"] = "changed"
 
         assert DEFAULT_DOCTOR_SETTINGS[0]["name"] == "張廖年峰"
-
-
-def test_load_auto_reboot_settings_merges_defaults():
-    with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "auto.json")
-        _write_json(path, {"enabled": True})
-
-        assert load_auto_reboot_settings(path) == {"enabled": True, "time": "07:01"}

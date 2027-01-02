@@ -19,7 +19,7 @@ main.py 17,519 行，量過之後有 53 個頂層函式【完全不引用任何�
 原本每個函式都直接寫 `ctypes.windll.user32.XXX`，等於不可測 —— 上面那三次事故的
 判斷邏輯一行都沒有測試守著。這裡把它收斂成 `_user32()` / `_kernel32()` / `_imm32()`
 三個取得器，測試換掉它們就能用假的視窗樹跑完整條判斷路徑。
-★這是本次唯一的行為面改動★：呼叫的 Win32 API、順序、回傳值語意全部照舊，
+這是本次唯一的行為面改動：呼叫的 Win32 API、順序、回傳值語意全部照舊，
 只是多了一層取得函式。
 
 【搬移原則】註解一字不刪。裡面每一段 `[日期 來源]` 都是踩過的坑，
@@ -38,14 +38,14 @@ from typing import Optional
 from cmuh_common.win32_safe import call_with_timeout, WIN_ENUM_TIMEOUT_SEC
 
 
-# ── 測試接縫：所有 Win32 呼叫都經過這三個取得器 ──────────────────────────────
+# ── 測試接縫：所有 Win32 呼叫都經過這三個取得器 ──
 _u32_declared = False
 
 
 def _user32():
-    """user32；★送鍵用到的 `PostMessageW` 要宣告好簽名★
+    """user32；送鍵用到的 `PostMessageW` 要宣告好簽名
 
-    [2026-08-01] 批次C 在黑幕那邊實測過：沒宣告 argtypes 時 `SetWindowPos` 的回傳
+    批次C 在黑幕那邊實測過：沒宣告 argtypes 時 `SetWindowPos` 的回傳
     會被讀成 0（成功也一樣），而我這一刀開始【信任 `PostMessageW` 的回傳值】——
     所以先量了一次：`PostMessageW` 無宣告與有宣告都回 1，它的回傳本身是可信的。
     仍然宣告的理由是參數寬度：HWND 與 WPARAM/LPARAM 是指標寬度，64 位行程下
@@ -74,18 +74,18 @@ def _imm32():
     return ctypes.windll.imm32
 
 
-# ── 找視窗 ──────────────────────────────────────────────────────────────────
+# ── 找視窗 ──
 def find_window_by_class_title(class_name: str, title_kw: str = "",
                                exclude_hwnd: int = 0,
                                require_pid: int = 0,
                                exclude_hwnds: tuple = ()) -> int:
     """全域找 class=X 且 title 含 keyword 的可見視窗。
 
-    [H1 2026-07-09] require_pid 非 0 時,只回傳【屬於該 PID(HIS 行程)】的視窗 —— 避免把
+    require_pid 非 0 時,只回傳【屬於該 PID(HIS 行程)】的視窗 —— 避免把
     別的程式跳出的同 class(#32770)標準對話框誤當 HIS 警告框去自動按「是」。exclude_hwnds
     可額外排除多個(如已處理過的第一個對話框),避免重複動作。
 
-    [2026-05-22 v38] 從 EnumWindows + Python callback 改 FindWindowExW
+    從 EnumWindows + Python callback 改 FindWindowExW
     (純 Win32，不走 Python boundary)。EnumWindows + Python cb 每個 top-level
     window 都跨 C→Python 邊界 (~0.05ms/個) — 一台 PC 通常 100-300 個
     top-level windows = 10-30ms per call。9 popup class × 0.12s polling
@@ -111,7 +111,7 @@ def find_window_by_class_title(class_name: str, title_kw: str = "",
         if hwnd == exclude_hwnd or (exclude_hwnds and hwnd in exclude_hwnds):
             continue
         try:
-            # ★IsWindowVisible 不是 IsWindow★（2026-07-27 診間事故）：
+            # IsWindowVisible 不是 IsWindow（2026-07-27 診間事故）：
             #   Delphi 的 modal form 關閉時只是 Hide，視窗物件還在。
             if not user32.IsWindowVisible(hwnd):
                 continue
@@ -143,7 +143,7 @@ def find_window_by_class_title(class_name: str, title_kw: str = "",
 
 def collect_windows_by_class(class_name: str, title_kw: str = "",
                              require_pid: int = 0) -> tuple:
-    """[2026-07-26 審查] 列出目前【已存在】的同 class 視窗,給呼叫端在觸發新視窗之前
+    """列出目前【已存在】的同 class 視窗,給呼叫端在觸發新視窗之前
     先拍快照、之後用 exclude_hwnds 排除。
 
     需要它的原因:`_wait_for_window` 是「找到就回傳」——上一次流程留下沒關的同意書/
@@ -161,7 +161,7 @@ def collect_windows_by_class(class_name: str, title_kw: str = "",
     return tuple(found)
 
 
-# ── 走子孫樹 ────────────────────────────────────────────────────────────────
+# ── 走子孫樹 ──
 def enum_class_in_window(parent_hwnd: int, target_class: str) -> list:
     """EnumChildWindows 抓全部 class=X 的子孫，按 (top, left) 排序。
     回傳 list of (hwnd, rect_top, rect_left)。"""
@@ -320,7 +320,7 @@ def window_is_ancestor(ancestor_hwnd: int, hwnd: int) -> bool:
     return False
 
 
-# ── 送訊息 ──────────────────────────────────────────────────────────────────
+# ── 送訊息 ──
 def post_click_to_control(hwnd: int, client_x: Optional[int] = None,
                           client_y: Optional[int] = None) -> bool:
     """送 WM_LBUTTONDOWN + WM_LBUTTONUP 到目標 control，完全不動實體滑鼠。
@@ -377,7 +377,7 @@ def send_chars_to_window(hwnd: int, text: str, pause: float = 0.02) -> bool:
     try:
         user32 = _user32()
         for ch in text:
-            # [UD-12 2026-07-12] 逐字前確認視窗仍在:編輯器中途被關(hwnd 失效)即中止回 False,交
+            # 逐字前確認視窗仍在:編輯器中途被關(hwnd 失效)即中止回 False,交
             # caller 走警示,避免代碼欄殘留半截醫令(原本不論如何一律回 True)。
             if not user32.IsWindow(hwnd):
                 logging.warning("[send_chars] 目標視窗中途消失,中止(已送部分字元)")
@@ -435,7 +435,7 @@ def send_enter_to_window(hwnd: int) -> bool:
         return False
 
 
-# ── z-order / 焦點 / IME ────────────────────────────────────────────────────
+# ── z-order / 焦點 / IME ──
 def bring_window_front(hwnd: int) -> None:
     """把任意視窗叫到最前(含 AttachThreadInput)。截圖前要視窗真的顯示才有像素。"""
     try:
@@ -469,7 +469,7 @@ def bring_window_front(hwnd: int) -> None:
 def send_window_to_back(hwnd: int) -> bool:
     """把視窗推到 z-order 最底層（不活化、不搶 focus）。
 
-    ★[2026-07-31 P2-06] 目前【沒有任何呼叫端】★
+    目前【沒有任何呼叫端】
     搬家時 ruff 抓到 main.py 匯入它卻沒用（全 repo 只有這裡有定義）。原本的
     docstring 寫「用於 F9/F10 流程」—— 那是**不成立的宣稱**，F9/F10 沒有呼叫它。
     保留函式本身（零風險、有測試），但措辭要誠實：這是設計意圖，不是現況。
@@ -519,7 +519,7 @@ _PRIVATE_GUI_THREAD_INFO = None
 def _private_get_gui_thread_info():
     """自己的 user32 載入實例上的 GetGUIThreadInfo。
 
-    [外審 2026-12-04 第 3 輪] 不可改 ctypes.windll.user32 上共用的函式物件的 argtypes:
+    不可改 ctypes.windll.user32 上共用的函式物件的 argtypes:
     片語展開(abbrev_engine)也用它、且綁的是它自己的結構類別;改了它的呼叫會被 ctypes
     拒絕,換欄位清緩衝的保護就失效。WinDLL 另開一份,函式物件各自獨立。"""
     global _PRIVATE_GUI_THREAD_INFO
@@ -548,10 +548,10 @@ def wait_field_focus(field_hwnd: int, timeout: float = 0.3, poll: float = 0.02,
                      focus_reader=None) -> bool:
     """實體點擊欄位之後,確認鍵盤焦點真的落在這個欄位(或它的子控制項)。
 
-    [外審 2026-12-04 P1] 點擊可能被別的置頂小窗接走(它不搶焦點 → 焦點留在 HIS 上一個欄位);
+    點擊可能被別的置頂小窗接走(它不搶焦點 → 焦點留在 HIS 上一個欄位);
     這時再送 Ctrl+A/打字會改到錯的欄位。讀不到焦點或逾時一律回 False(寧可中止)。
 
-    [外審 2026-12-04 第 2 輪] 要讀的是【前景輸入佇列】的焦點(真正收鍵盤輸入的那個),
+    要讀的是【前景輸入佇列】的焦點(真正收鍵盤輸入的那個),
     不是 HIS 執行緒自己記得的焦點:別的程式在點擊後跳到前景時,HIS 執行緒仍記得目標欄位,
     但按鍵會送到那個程式。focus_reader(field_hwnd) 只給測試注入。"""
     reader = focus_reader or (lambda _hwnd: foreground_focus())
@@ -632,7 +632,7 @@ def force_ime_english(hwnd: int = 0) -> None:
         logging.debug("force_ime_english 失敗（IME 模組不可用？忽略）", exc_info=True)
 
 
-# ── 查詢小工具（P2-06 第二刀 2026-07-31）────────────────────────────────────
+# ── 查詢小工具（P2-06 第二刀 2026-07-31）──
 def get_window_pid(hwnd: int) -> int:
     """回傳視窗所屬行程 PID(失敗回 0)。用於「只對 HIS 行程的對話框動作」的把關。"""
     try:
@@ -675,10 +675,10 @@ def screen_point_in_window(root_hwnd: int, x: int, y: int) -> bool:
     return window_is_ancestor(root_hwnd, top)
 
 
-# ── 送訊息（第二刀）──────────────────────────────────────────────────────────
+# ── 送訊息（第二刀）──
 @dataclasses.dataclass(frozen=True)
 class KeySequenceResult:
-    """送鍵序列的結果。★送出去就當成功，正是這個 repo 反覆出事的形狀★
+    """送鍵序列的結果。送出去就當成功，正是這個 repo 反覆出事的形狀
 
     [2026-08-01 外部 review P1-05] 原本這支忽略每一次 `PostMessageW` 的回傳值、
     而且回 `None`，呼叫端只能假設「N 次都送到了」。F9/F10 選片語就是靠這個序列
@@ -691,7 +691,7 @@ class KeySequenceResult:
 
     @property
     def complete(self) -> bool:
-        """★成對才算數★ KEYDOWN 送到但 KEYUP 沒送到，選取列一樣可能沒動。"""
+        """成對才算數 KEYDOWN 送到但 KEYUP 沒送到，選取列一樣可能沒動。"""
         return (self.keydown_posted == self.requested
                 and self.keyup_posted == self.requested)
 
@@ -706,10 +706,10 @@ def send_key_to_window(hwnd: int, vk: int, count: int = 1,
     """對指定 hwnd 送 N 次 VK 鍵 (WM_KEYDOWN + WM_KEYUP)。用 PostMessage
     非同步，不需要 foreground，也不會被 IME 攔截。
 
-    → `KeySequenceResult`。★呼叫端必須看 `complete`★：任何一次沒送出去，
+    → `KeySequenceResult`。呼叫端必須看 `complete`：任何一次沒送出去，
     「grid 現在停在第幾列」這件事就不成立了。
 
-    ★一送失敗就【停下來】★ 繼續送只會讓選取列停在一個誰也不知道的位置；
+    一送失敗就【停下來】 繼續送只會讓選取列停在一個誰也不知道的位置；
     停下來至少讓呼叫端知道「移動了幾次」。
     """
     WM_KEYDOWN = 0x0100
@@ -775,7 +775,7 @@ def send_yiling_menu_command(hwnd: int, menu_id: int) -> bool:
         return False
 
 
-# ── 點按鈕（第二刀）──────────────────────────────────────────────────────────
+# ── 點按鈕（第二刀）──
 def click_control_center(hwnd: int) -> bool:
     """【相容介面】等同 post_click_to_control(hwnd) — 不動滑鼠，送訊息點擊
     control 的 client center。原本用 pyautogui.click 會閃動滑鼠，已改成訊息。"""
@@ -827,7 +827,7 @@ def click_button_normalized_text(parent_hwnd: int, target_text: str) -> int:
 
     _user32().EnumChildWindows(parent_hwnd, cb, 0)
     if out[0]:
-        # [2026-07-26 審查] post_click_to_control 的回傳值原本被丟掉 —— 找得到按鈕、
+        # post_click_to_control 的回傳值原本被丟掉 —— 找得到按鈕、
         # 但 PostMessage 沒送成功(視窗剛被關掉、佇列滿)時仍回傳 hwnd,呼叫端
         # `if _click_button_normalized_text(...)` 就當成「已點」往下走,實際沒點到。
         # 送不出去就回 0,讓呼叫端走既有的失敗分支(重試/警告),不假裝成功。
@@ -838,7 +838,7 @@ def click_button_normalized_text(parent_hwnd: int, target_text: str) -> int:
     return out[0]
 
 
-# ── 前景 / 掃描（第二刀）────────────────────────────────────────────────────
+# ── 前景 / 掃描（第二刀）──
 def ensure_hospital_foreground(hwnd: int) -> None:
     """確保主程式視窗在前景，這樣後續 pyautogui.typewrite 才會打進去。
     SetForegroundWindow 在 admin 行程通常能成功。"""
@@ -853,7 +853,7 @@ def ensure_hospital_foreground(hwnd: int) -> None:
 
 
 def scan_unknown_popups(known_classes: set, seen: dict, label: str) -> None:
-    """[2026-05-22 v41/v42] F11 watcher 期間掃所有 visible top-level windows，
+    """F11 watcher 期間掃所有 visible top-level windows，
     若 class 不在已知清單就記下來。
 
     [v42] 為了不對醫院 app 送任何跨 process 訊息，全程只用 kernel-only API：

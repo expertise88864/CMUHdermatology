@@ -17,7 +17,6 @@ from cmuh_common.paths import is_frozen
 # GetSystemMetrics 索引（multi-monitor 用）
 _SM_CXSCREEN = 0          # 主螢幕寬（實體像素）
 _SM_CYSCREEN = 1          # 主螢幕高
-_SM_CMONITORS = 80        # 螢幕數量
 _SHELL_EXECUTE_SUCCESS_MIN = 32
 _MONITORINFOF_PRIMARY = 0x00000001
 _DISPLAY_DEVICE_MIRRORING_DRIVER = 0x00000008
@@ -109,7 +108,7 @@ def run_as_admin() -> None:
 def _admin_relaunch_params(argv=None, *, frozen=None) -> str:
     """Build ShellExecuteW params with Windows-safe quoting.
 
-    [2026-07-27 review] .exe(PyInstaller frozen)模式下 sys.executable 就是程式本身，
+    .exe(PyInstaller frozen)模式下 sys.executable 就是程式本身，
     argv[0] 也是同一個 exe —— 全部帶進 params 會變成
     `app.exe "C:\\...\\app.exe" --background`，把自己的路徑當成第一個引數傳給自己。
     `paths.restart_self` 早就分兩種模式處理(frozen 時 `[sys.executable] + args`)，
@@ -117,12 +116,12 @@ def _admin_relaunch_params(argv=None, *, frozen=None) -> str:
     (目前 repo 沒有 .spec / 打包腳本，實務上跑 .pyw；此為與既有模式對齊的一致性修正。)
     """
     args = list(argv if argv is not None else sys.argv)
-    # ★[外審 P1-02] UAC 提權也要走固定 launcher★
+    # UAC 提權也要走固定 launcher
     #   `sys.argv[0]` 在 runpy 之後是 `versions/<V1>/src/main.py`。
     #   使用者按下「是」的那一刻若 current.txt 已切到 V2,提權後的行程
     #   仍然跑 V1,而且不會再讀一次指標、也不會重跑開機復原。
     #   這與已修好的 `restart_self()` 是同一個問題,只是漏了這條路。
-    #   ★只有拿到【通過驗證的】固定 launcher 才替換★ 沒釘住(過渡期、直接跑
+    #   只有拿到【通過驗證的】固定 launcher 才替換 沒釘住(過渡期、直接跑
     #   src、測試明確傳 argv)一律照舊 —— 否則會把呼叫端指定的第一個引數蓋掉。
     if args and not (is_frozen() if frozen is None else frozen):
         try:
@@ -140,7 +139,7 @@ def _admin_relaunch_params(argv=None, *, frozen=None) -> str:
 def set_dpi_awareness() -> None:
     """設定 DPI 感知為「系統層級」(System-DPI-aware)。
 
-    [2026-06-05] 由 per-monitor(2) 改為 system(1)。原因:本套件 UI 走 Tkinter,而 Tk
+    由 per-monitor(2) 改為 system(1)。原因:本套件 UI 走 Tkinter,而 Tk
     不會處理 WM_DPICHANGED —— 在 per-monitor 模式下,視窗被搬到「與主螢幕不同 DPI」的
     副螢幕時不會重新縮放,版面就會跑掉(家用 4K 主 + HD 副最明顯)。改成 system-aware
     後,Windows 會自動 bitmap 縮放整個視窗到副螢幕的 DPI(略軟但版面正確不破)。
@@ -429,19 +428,6 @@ def work_area(tk_window) -> tuple[int, int, int, int]:
     return 0, 0, tk_window.winfo_screenwidth(), tk_window.winfo_screenheight() - 48
 
 
-def get_monitor_count() -> int:
-    """螢幕數量（偵測不到時回 1）。"""
-    if os.name != 'nt':
-        return 1
-    monitors = get_active_physical_monitors()
-    if monitors:
-        return len(monitors)
-    try:
-        return max(1, int(ctypes.windll.user32.GetSystemMetrics(_SM_CMONITORS)))
-    except Exception:
-        return 1
-
-
 def get_primary_monitor_size() -> tuple:
     """主螢幕實體像素 (width, height)。偵測失敗時回 (0, 0)。
 
@@ -473,7 +459,7 @@ class _LASTINPUTINFO(ctypes.Structure):
 def get_idle_duration() -> float:
     """系統閒置秒數。搬自原主程式 line 1036-1048，供自動重開機判斷。
 
-    [review C2 2026-06-12] GetTickCount 回繞修正：ctypes 預設 restype=c_int(signed)，
+    GetTickCount 回繞修正：ctypes 預設 restype=c_int(signed)，
     開機 24.8 天後 tick 高位元為 1 → 回傳負值 → millis 變大負數 → 閒置秒數永遠 <0
     → 「閒置自動重開機」永遠不觸發(而正是因為沒重開機才會走到這一步，形成死循環，
     需手動重開才能解)。與 hotkey_guardian.system_idle_seconds 相同的 &0xFFFFFFFF

@@ -78,7 +78,7 @@ def suspend_auto_updates(reason: str, *, duration_sec: float = 3600,
 def get_auto_update_suspend_until(*, now: float | None = None) -> float:
     """Return an active suspension timestamp; be conservative on read errors.
 
-    [IE-03 2026-07-10] 這支被 updater/watchdog 拿來決定「要不要抑制自動更新」，誤判會
+    這支被 updater/watchdog 拿來決定「要不要抑制自動更新」，誤判會
     直接放行/擋掉線上更新(cmuh_common 五程式共用)，所以三種失敗要分開處理：
 
     - 檔不存在(FileNotFoundError) → 0.0（沒有抑制，正常放行）。

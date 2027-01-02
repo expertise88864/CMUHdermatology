@@ -70,7 +70,7 @@ def ask(state: Any, egg: Any, ids: list[int]) -> bool:
     return True
 
 
-# ── 像誰 ──────────────────────────────────────────────────────────────
+# ── 像誰 ──
 
 def settle(state: Any, pet: Any) -> None:
     """孵出來的那一刻：每一種記號像其中一隻、像上一代，或是自己的。同一顆蛋、同樣的人顧，結果都一樣。"""

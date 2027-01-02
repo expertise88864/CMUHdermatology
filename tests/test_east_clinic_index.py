@@ -49,6 +49,22 @@ def _old_method_obj(data):
     return app
 
 
+def _doctor_has_other_ext_on_weekday(self, doc_no, doc_name, weekday_idx, session_name, exclude_date):
+    """是否曾在其他同日（同 weekday）、非 exclude_date 的資料中出現東區該診別。"""
+    for lookup in (doc_no, doc_name):
+        data = self.all_doctors_data.get(lookup)
+        if not data or not isinstance(data, dict) or 'error' in data:
+            continue
+        for dkey, items in data.items():
+            if not isinstance(dkey, date) or dkey.weekday() != weekday_idx or dkey == exclude_date:
+                continue
+            for item in items:
+                sn, ext = self._appt_item_session_ext(item)
+                if sn == session_name and ext == "east":
+                    return True
+    return False
+
+
 def test_index_equivalent_to_old_method_exhaustive():
     data = _make_data()
     parse = main.AutomationApp._appt_item_session_ext
@@ -71,7 +87,7 @@ def test_index_equivalent_to_old_method_exhaustive():
             for s in ("上午", "下午", "晚上"):
                 for ex in excludes:
                     got = east_index_has_other(index, dno, dnm, wd, s, ex)
-                    exp = app._doctor_has_other_ext_on_weekday(dno, dnm, wd, s, ex)
+                    exp = _doctor_has_other_ext_on_weekday(app, dno, dnm, wd, s, ex)
                     if got != exp:
                         mismatches.append((dno, dnm, wd, s, ex, got, exp))
                     saw_true = saw_true or got

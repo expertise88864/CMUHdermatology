@@ -98,7 +98,7 @@ def refresh_master_schedule_if_needed(
         logging.warning("[master_schedule] fetch failed; keep cache: %s", exc)
         return "fetch_failed"
 
-    # [2026-07-26 審查 ★資料損失★] 抓取端在「網頁抓到了、但一個醫師都解析不出來」時
+    # [2026-07-26 審查 資料損失] 抓取端在「網頁抓到了、但一個醫師都解析不出來」時
     # 【不會拋例外】,只回 {}(見 main.create_master_schedule_from_web:版面改版、
     # 選擇器失效都是這個結果)。舊版把 {} 當成合法的新排程送進 UI queue → 整份主排程
     # (全科醫師的門診時段)被覆蓋成空的,而且靜默 —— 與「讀檔失敗被當成沒資料再覆蓋」

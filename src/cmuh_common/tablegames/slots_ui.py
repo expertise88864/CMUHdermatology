@@ -101,7 +101,7 @@ class SlotsWindow(ScaledGameWindow):
         win = self.machine.spin(self.bet)
         if win is None:
             return
-        self.fx.dismiss()                          # 新的一轉:上一轉的演出(含還沒出現的)收掉(外審第 1 輪)
+        self.fx.dismiss()                          # 新的一轉:上一轉的演出(含還沒出現的)收掉
         self.last_win = win
         self._beside = [(self.rng.choice(slots.SYMBOLS), self.rng.choice(slots.SYMBOLS)) for _ in range(3)]
         self.state["spins"] = self.state.get("spins", 0) + 1

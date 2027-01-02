@@ -90,7 +90,7 @@ class Case(NamedTuple):
         return clue.text if clue else self.chatter[seat]
 
 
-# ── 65536 種情況的集合 ────────────────────────────────────────────────
+# ── 65536 種情況的集合 ──
 
 def _bit(seat: int) -> int:
     """這個座位偷吃了的那些情況。"""
@@ -160,7 +160,7 @@ _CORNERS = (0, SIDE - 1, SEATS - SIDE, SEATS - 1)
 _MIDDLE = tuple(y * SIDE + x for y in range(1, SIDE - 1) for x in range(1, SIDE - 1))
 
 
-# ── 可以說的話 ────────────────────────────────────────────────────────
+# ── 可以說的話 ──
 
 def _how_many(k: int, of: int) -> str:
     return "沒有人偷吃" if k == 0 else "全部都偷吃了" if k == of else f"剛好 {k} 位偷吃"
@@ -282,7 +282,7 @@ def _new_sayings(rng: random.Random, ate: Sequence[bool], me: int, names: Sequen
     return out + many[:16]
 
 
-# ── 推理 ──────────────────────────────────────────────────────────────
+# ── 推理 ──
 
 def forced(worlds: int) -> dict[int, bool]:
     """在這些情況裡，哪幾位已經確定；座位 → 有沒有偷吃。"""
@@ -319,7 +319,7 @@ def reason(ate: Sequence[bool], clues: Sequence[Clue | None], known: Sequence[in
     return ()
 
 
-# ── 出題 ──────────────────────────────────────────────────────────────
+# ── 出題 ──
 
 def _attempt(rng: random.Random, level: str, fresh: bool = False) -> Case | None:
     guests = rng.sample(GUESTS, SEATS)
@@ -428,7 +428,7 @@ def daily(day: date) -> Case:
     return make(day.isoformat(), daily_level(day))
 
 
-# ── 一件案子玩到哪裡 ──────────────────────────────────────────────────
+# ── 一件案子玩到哪裡 ──
 
 class Hint(NamedTuple):
     seat: int

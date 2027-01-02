@@ -177,23 +177,23 @@ def atomic_write_json_multi(items, **kwargs) -> None:
             phase="stage", written=[], pending=[p for p, _ in items],
             cause=e) from e
 
-    # ★[2026-08-08 外審] commit 階段也要能回滾★
+    # commit 階段也要能回滾
     #   上一版的 commit 失敗只清掉剩下的 tmp,已經 replace 掉的【留著新值】——
     #   那與本函式 docstring 宣稱的「要嘛都生效、要嘛都不生效」不符。
     #   宣稱與實作不符是這個專案反覆踩到的坑,而這裡的代價是使用者的設定
     #   停在半新半舊,還以為只是「存檔失敗」。
     #   做法:replace 之前先把原檔複製成 `.bak`(同目錄,同一個檔案系統),
     #   任何一個失敗就用 .bak 把已經換掉的那幾個換回去。
-    #   ★回滾本身也可能失敗★(磁碟壞、被鎖住)。那時不可以假裝沒事:
+    #   回滾本身也可能失敗(磁碟壞、被鎖住)。那時不可以假裝沒事:
     #   仍然拋 MultiWriteError,但 `written` 只列【真的回不去】的那幾個,
     #   讓上層的訊息說的是實話。
-    # ★[2026-08-08 外審第 2 回] 備份失敗就不可以開始 commit★
+    # [2026-08-08 外審第 2 回] 備份失敗就不可以開始 commit
     #   上一版只記一行 warning 然後照樣往下走。之後若真的需要回滾,
     #   `backups.get(target)` 回 None 會被誤讀成「這個檔原本不存在」→
     #   回滾把它【刪掉】—— 使用者的設定檔就這樣沒了,而舊內容也沒備份。
     #   「查不到備份」與「原本沒有這個檔」是兩件事,不可以共用同一個表示法。
     manifest_path = _manifest_path_for([t for _, t in staged])
-    # ★[外審] 上一筆交易還沒收乾淨 → 不准開新的★
+    # 上一筆交易還沒收乾淨 → 不准開新的
     #   備份檔名是固定的(`<target>.rollback.bak`)。復原失敗後若讓新交易照跑,
     #   它會用【目前這份半新半舊的內容】覆寫掉那個備份 ——
     #   唯一一份完整的舊設定就此永久消失,而且再也復原不了。
@@ -233,7 +233,7 @@ def atomic_write_json_multi(items, **kwargs) -> None:
                 phase="stage", written=[], pending=[p for p, _ in items],
                 cause=e) from e
 
-    # ★[2026-08-08 外審第 2 回 F7] 跨行程的中止也要救得回來★
+    # [2026-08-08 外審第 2 回 F7] 跨行程的中止也要救得回來
     #   Python 的 rollback 只在【例外】時跑。行程被砍、主機斷電的話它不會執行,
     #   磁碟就停在半新半舊,而且沒有任何人知道 —— 下次開機讀到的是一份
     #   「R 醫師已更新、醫師清單還是舊的」的設定。
@@ -266,18 +266,18 @@ def atomic_write_json_multi(items, **kwargs) -> None:
                 except Exception:
                     logging.debug("[atomic_io] 清除 tmp 失敗", exc_info=True)
             stuck = _rollback_written(written, backups, existed)
-            # ★[第 3 回] 還原失敗時【留著】manifest 與沒還原成功的備份★
+            # [第 3 回] 還原失敗時【留著】manifest 與沒還原成功的備份
             #   上一版不管成敗都清掉 —— 一個短暫的檔案鎖就讓設定停在不一致,
             #   而下次重試需要的舊資料已經被自己刪光了,永遠回不去。
-            #   [外審 R6] 還原改成複製式後,備份全數留在 backups 裡,
+            #   還原改成複製式後,備份全數留在 backups 裡,
             #   統一在終態落地之後才由 `_drop_backups` 帶走。
             if not stuck:
-                # ★[外審 R6] 終態先落地,備份最後刪★:舊順序(先刪備份、再
+                # 終態先落地,備份最後刪:舊順序(先刪備份、再
                 # best-effort 刪 manifest)在 manifest 被鎖住時,留下與『備份
                 # 被外力拿走』無法區分的形狀 → 被 R5-1 的守衛永久判 stuck。
                 #   manifest 刪得掉 → 刪備份(乾淨落幕);
                 #   刪不掉 → 先寫 durable 的「已回滾」終態,寫成才刪備份;
-                #   連終態都寫不成 → ★整套留著★(復原會冪等地再還原一次)。
+                #   連終態都寫不成 → 整套留著(復原會冪等地再還原一次)。
                 if (_remove_manifest(manifest_path)
                         or _mark_manifest_rolled_back(manifest_path)):
                     _drop_backups(backups)
@@ -299,7 +299,7 @@ def atomic_write_json_multi(items, **kwargs) -> None:
                 phase="stage", written=[],
                 pending=[t for _, t in staged], cause=e) from e
         written.append(target_path)
-    # ★全部換完了。丟掉備份【之前】必須先讓「已完成」這件事持久化★
+    # 全部換完了。丟掉備份【之前】必須先讓「已完成」這件事持久化
     #   順序反過來(或只是 best-effort 刪 manifest)的話,manifest 一旦刪不掉,
     #   就會留下一張「看起來未完成、卻沒有備份」的紀錄 —— 見
     #   `_mark_manifest_committed` 的說明。
@@ -309,7 +309,7 @@ def atomic_write_json_multi(items, **kwargs) -> None:
     elif _remove_manifest(manifest_path):
         _drop_backups(backups)               # 紀錄沒了 → 沒有東西會去撤銷
     else:
-        # ★[2026-08-08 外審第 4 回] 兩條都失敗 = 這次存檔【不算數】★
+        # [2026-08-08 外審第 4 回] 兩條都失敗 = 這次存檔【不算數】
         #   上一版只記 error 然後正常返回。於是 `save_all_settings` 照樣套用
         #   新的 live state、跳出「設定已儲存」—— 而開機時的復原會把設定
         #   還原到存檔前。使用者確認過的存檔在重開之後無聲消失。
@@ -323,7 +323,7 @@ def atomic_write_json_multi(items, **kwargs) -> None:
                 "設定目前可能不一致。請關閉可能佔用設定檔的程式後重新啟動,"
                 "程式會再試一次復原。",
                 phase="commit", written=stuck, pending=[])
-        # ★[外審 R6] 這裡也一樣:終態先落地,備份最後刪★
+        # 這裡也一樣:終態先落地,備份最後刪
         #   會走到這裡代表 `_remove_manifest` 剛剛才失敗過 —— 先刪備份的話,
         #   磁碟上留下的「未 committed + existed 備份全不見」正是 R5-1 守衛
         #   要攔的隔離形狀,一筆已完整回滾的交易從此永久 stuck。
@@ -355,7 +355,7 @@ def _manifest_path_for(targets: list) -> str:
 def _write_manifest(path: str, targets: list, existed=None) -> None:
     """把 manifest 原子地寫下去。失敗就【拋例外】。
 
-    ★[2026-08-08 外審第 3 回]★ 上一版是直接覆寫 + 失敗只記 warning 然後照樣
+    [2026-08-08 外審第 3 回] 上一版是直接覆寫 + 失敗只記 warning 然後照樣
     commit。那等於把「跨行程中止能不能救回」變成擲骰子:manifest 被鎖住、
     磁碟寫失敗、或寫到一半斷電,之後 replace 中途終止就沒有有效的 manifest,
     設定永遠停在半新半舊而且沒有人知道。
@@ -363,7 +363,7 @@ def _write_manifest(path: str, targets: list, existed=None) -> None:
     """
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        # ★也要記「交易前這個檔存不存在」★(外審)全新安裝第一次儲存時
+        # 也要記「交易前這個檔存不存在」全新安裝第一次儲存時
         #   三個檔都還不存在,沒有 .bak 可還原 —— 復原若只會「換回備份」,
         #   那第一個【已經建出來】的檔就永遠留著,交易停在部分生效。
         json.dump({"targets": list(targets),
@@ -386,7 +386,7 @@ def _has_anything_to_undo(targets: list, existed, legacy: bool,
                           committed: bool = False) -> bool:
     """這筆交易還有東西可以撤銷嗎?
 
-    ★兩種「可撤銷」★(外審第 2 回教的:只看有沒有 .bak 是錯的)
+    兩種「可撤銷」(外審第 2 回教的:只看有沒有 .bak 是錯的)
       * 交易前【存在】的檔:要有 `.rollback.bak` 才還原得回去;
       * 交易前【不存在】的檔:撤銷就是把它刪掉 —— 它本來就沒有備份,
         全新安裝第一次儲存被中斷正是這一種。
@@ -406,7 +406,7 @@ def _has_anything_to_undo(targets: list, existed, legacy: bool,
 def _manifest_is_recoverable(path: str) -> bool:
     """這張 manifest 代表一筆【還救得回來的】未完成交易嗎?
 
-    ★[2026-08-08 外審]★ commit 全部成功之後,備份會被刪掉;若此時
+    commit 全部成功之後,備份會被刪掉;若此時
     `_remove_manifest` 剛好因檔案鎖失敗,磁碟上就留下一張【沒有任何備份】的
     manifest。上一版的守衛只看「manifest 在不在」,於是之後每一次存檔都被
     永久拒絕 —— 而那張 manifest 其實什麼也救不回來。
@@ -426,7 +426,7 @@ def _manifest_is_recoverable(path: str) -> bool:
         return True
     if _has_anything_to_undo(targets, existed, legacy, committed):
         return True
-    # ★[外審 R5-1 的第二道門]★:未終結的交易、existed 目標的備份全不見 ——
+    # [外審 R5-1 的第二道門]:未終結的交易、existed 目標的備份全不見 ——
     # 那是『備份被外力拿走』的隔離形狀,不是「上次其實已完成」。在這裡清掉
     # manifest 等於把 B 案閘門的證據從寫入路徑刪掉,然後放行覆寫。
     if (not legacy and not committed
@@ -445,7 +445,7 @@ def _manifest_is_recoverable(path: str) -> bool:
 def _mark_manifest_committed(path: str) -> bool:
     """把交易標成【已完成】。回傳是否確定落地。
 
-    ★[2026-08-08 外審] 為什麼不能只靠「磁碟上還有沒有備份」推斷★
+     為什麼不能只靠「磁碟上還有沒有備份」推斷
     commit 全部成功之後備份會被刪掉。若此時 manifest 剛好刪不掉,而這筆交易
     裡有「交易前不存在」的檔 —— 那個檔【現在存在】,於是下次開機的復原會
     判定「有東西可撤銷」,把一個剛剛才存好的設定檔刪掉。
@@ -479,7 +479,7 @@ def _mark_manifest_committed(path: str) -> bool:
 def _mark_manifest_rolled_back(path: str) -> bool:
     """把 manifest 改寫成 durable 的「已回滾」終態。回是否成功。
 
-    ★[外審 R6] rollback 成功但 manifest 刪不掉時的終態★:不落地任何終態就
+    rollback 成功但 manifest 刪不掉時的終態:不落地任何終態就
     刪備份,磁碟上會留下「未 committed + existed 備份全不見」——與『備份被
     外力拿走』一模一樣的形狀,復原端只能永久判 stuck(R5-1 的守衛正是在防
     後者)。原子改寫寫得成,復原端就認得這筆已了結;寫不成(通常刪不掉的鎖
@@ -510,13 +510,13 @@ def _remove_manifest(path: str) -> bool:
 class RecoveryResult:
     """一次復原的結果。
 
-    ★[外審第二輪 R2-P2-01] 「還原了幾個」回答不了呼叫端要問的問題★
+    [外審第二輪 R2-P2-01] 「還原了幾個」回答不了呼叫端要問的問題
     原本回 `int`,於是「三個檔全部還原」與「兩個還原、一個卡住」對呼叫端
-    長得一模一樣 —— 而後者代表設定★半舊半新★,正是 `atomic_write_json_multi`
+    長得一模一樣 —— 而後者代表設定半舊半新,正是 `atomic_write_json_multi`
     花那麼多程式碼要避免的狀態。呼叫端還因此把「已處理」旗標設在嘗試之前,
     這個行程之後不再重試。
 
-    complete   這次交易的撤銷有沒有★完整完成★(沒有完成就不可以當作沒事)
+    complete   這次交易的撤銷有沒有完整完成(沒有完成就不可以當作沒事)
     restored   還原/刪除成功的檔數
     stuck      還原不了的目標(檔案被鎖住、備份不見…)
     pending    交易紀錄還留著(＝下次啟動會再試一次)
@@ -527,7 +527,7 @@ class RecoveryResult:
     pending: bool = False
 
     def __bool__(self) -> bool:
-        """★刻意不讓它退化成「還原了幾個」的真假值★:舊呼叫端若寫
+        """刻意不讓它退化成「還原了幾個」的真假值:舊呼叫端若寫
         `if recover(...)` 會拿到「有沒有完整完成」,那才是安全的預設語意。"""
         return self.complete
 
@@ -542,7 +542,7 @@ class RecoveryResult:
 def recover_interrupted_multiwrite(directory: str) -> "RecoveryResult":
     """開機時把上次沒做完的多檔交易還原。回傳 `RecoveryResult`。
 
-    ★manifest 還在 = 上次的 commit 沒跑完★(它在最後一個 replace 成功之後
+    manifest 還在 = 上次的 commit 沒跑完(它在最後一個 replace 成功之後
     才被刪掉)。這時 `.rollback.bak` 就是那幾個檔的舊內容,原樣換回去。
     找不到 .bak 的不動它 —— 沒有備份就沒有「舊內容」可還原,刪掉才是災難。
     """
@@ -553,31 +553,31 @@ def recover_interrupted_multiwrite(directory: str) -> "RecoveryResult":
         with open(path, encoding="utf-8") as f:
             _m = json.load(f) or {}
         targets = list(_m.get("targets") or [])
-        # ★[外審] 「沒有這個欄位」與「空清單」是兩件事★
+        # 「沒有這個欄位」與「空清單」是兩件事
         #   舊實作寫的 manifest 只有 targets。把它讀成「全部都不存在」的話,
         #   復原會【刪掉每一個目標】—— 三個設定檔一起消失。
         legacy = "existed" not in _m
         existed = set(_m.get("existed") or ())
-        # [外審 R6] rolled_back 終態視同 committed:撤銷已完成、沒有東西可撤。
+        # rolled_back 終態視同 committed:撤銷已完成、沒有東西可撤。
         # (若還殘留 .rollback.bak,其內容=已還原後的 live,由下一筆交易覆寫。)
         committed = (bool(_m.get("committed")) or bool(_m.get("rolled_back")))
     except Exception:
         logging.error("[atomic_io] 交易 manifest 讀不到 → 無法自動還原",
                       exc_info=True)
-        # ★讀不到 = 不知道要撤銷什麼,不是「沒事」★
+        # 讀不到 = 不知道要撤銷什麼,不是「沒事」
         return RecoveryResult(False, pending=True)
-    # ★這一段必須在還原迴圈【之前】★(第一版放在後面 —— 而還原是用
+    # 這一段必須在還原迴圈【之前】(第一版放在後面 —— 而還原是用
     #   `os.replace(bak, target)` 把備份【移走】的,跑完就沒有 .bak 了,
     #   於是剛剛成功的還原會被自己判成「上次已完成」而回報 0。)
     #   沒有任何備份 = 上次其實已經完成,只是 manifest 沒刪掉。
     if not _has_anything_to_undo(targets, existed, legacy, committed):
-        # ★[外審 R5-1]「找不到任何備份」有兩種,不可一律判成已完成★
+        # 「找不到任何備份」有兩種,不可一律判成已完成
         #   未 commit 的新格式交易裡,existed 目標的備份【應該】存在(還原是
         #   複製、備份留到整筆成功、而且 manifest 先刪備份後刪)——它們全部
         #   不見只可能是被外力拿走(防毒隔離/人工清除)。判成「上次已完成」
         #   會刪掉 manifest:B 案的閘門從此查不到「哪些檔無法證明」,寫入
         #   閘門也開了,程式就用著半舊半新的設定發止掛提醒。
-        #   ★出口★:備份回來(隔離解除)→ 下次還原成功 → 正常清理;
+        #   出口:備份回來(隔離解除)→ 下次還原成功 → 正常清理;
         #   或使用者明確重存設定(寫入閘門的訊息有指引)。
         if not legacy and not committed:
             _lost = tuple(t for t in targets
@@ -612,7 +612,7 @@ def recover_interrupted_multiwrite(directory: str) -> "RecoveryResult":
                 stuck.append(target)
             continue
         if str(target) not in existed:
-            # ★交易前不存在 → 撤銷就是把它刪掉★(不是「跳過」)
+            # 交易前不存在 → 撤銷就是把它刪掉(不是「跳過」)
             #   跳過的話,全新安裝第一次儲存中途被砍,第一個檔會留下來,
             #   其他檔還不存在 —— 交易永久停在部分生效。
             try:
@@ -637,7 +637,7 @@ def recover_interrupted_multiwrite(directory: str) -> "RecoveryResult":
     if n:
         logging.warning("[atomic_io] 上次設定存檔中途被中止 → 已還原 %d 個檔"
                         "(設定回到存檔前的狀態,請重新存一次)", n)
-    # ★[第 3 回] 有還原不了的就【什麼都不要清】★
+    # [第 3 回] 有還原不了的就【什麼都不要清】
     #   清掉 manifest 與備份 = 把下次重試需要的舊資料永久刪除,
     #   而設定仍然是半新半舊。留著,下次啟動再試一次。
     if stuck:
@@ -657,23 +657,23 @@ def recover_interrupted_multiwrite(directory: str) -> "RecoveryResult":
 
 
 def _restore_from_backup(bak: str, target: str) -> None:
-    """把備份還原到目標 —— ★原子且冪等★(備份留著,不移走)。
+    """把備份還原到目標 —— 原子且冪等(備份留著,不移走)。
 
-    ★[外審 R2-P2-01 自查] 移走備份會造出一道沒有出口的閘門★
+    [外審 R2-P2-01 自查] 移走備份會造出一道沒有出口的閘門
     原本用 `_replace_with_retry(bak, target)`,那是把 `.rollback.bak`
-    ★移動★到目標。於是「部分復原」之後:已經還原成功的檔沒有備份了,
+    移動到目標。於是「部分復原」之後:已經還原成功的檔沒有備份了,
     下一輪重試時它會被判成「原本存在但找不到備份 → 無法還原」→ 永遠 stuck
     → 交易永遠完不成 → 依賴它的存檔閘門永遠打不開。
     (這是寫測試時才發現的:我加的閘門本身沒有出口。)
-    改成:複製到同目錄的暫存檔 → fsync → 原子 replace;★備份留著★,
+    改成:複製到同目錄的暫存檔 → fsync → 原子 replace;備份留著,
     直到整筆交易都還原成功才在最後一起清掉。重試因此是冪等的。
     """
     fd, tmp = tempfile.mkstemp(prefix=os.path.basename(target) + ".restore-",
                                dir=os.path.dirname(target) or ".")
-    # ★[外審 deep R1-4] fd 要先交給會關閉它的物件★
+    # [外審 deep R1-4] fd 要先交給會關閉它的物件
     #   原本寫成 `with open(bak) as src, os.fdopen(fd) as dst:` —— 兩個 context
     #   是【由左至右】建立的,`open(bak)` 若因 ACL/共用鎖/暫時 IO 失敗而拋錯,
-    #   `os.fdopen(fd)` 根本還沒執行 → ★fd 永遠不會被關★;Windows 上那個仍被
+    #   `os.fdopen(fd)` 根本還沒執行 → fd 永遠不會被關;Windows 上那個仍被
     #   開著的暫存檔通常也刪不掉。反覆重試會累積 handle 與 `.restore-*` 殘檔。
     try:
         with os.fdopen(fd, "wb") as dst:      # ← fd 從這一刻起一定會被關
@@ -693,7 +693,7 @@ def _restore_from_backup(bak: str, target: str) -> None:
 def _rollback_written(written: list, backups: dict, existed: set) -> list:
     """把已經 replace 掉的檔案還原。回傳【還原不了】的那幾個。
 
-    ★`existed` 是獨立的事實,不可以從 `backups` 有沒有 key 去推★
+    `existed` 是獨立的事實,不可以從 `backups` 有沒有 key 去推
     (外審第 11 輪第 2 回)備份失敗時 `backups` 也沒有 key,而那時把檔案
     刪掉就是把使用者的設定毀掉。現在備份失敗根本不會走到 commit,
     這裡再用 `existed` 明確判斷一次。
@@ -712,7 +712,7 @@ def _rollback_written(written: list, backups: dict, existed: set) -> list:
                               target_path)
                 stuck.append(target_path)
             else:
-                # ★[外審 R6] 複製式還原,備份【留在原地】★(與開機復原同一支)。
+                # 複製式還原,備份【留在原地】(與開機復原同一支)。
                 # 舊版用 os.replace 把備份搬走 —— 於是「回滾成功但 manifest
                 # 清不掉、終態也寫不進」的 fallback 留下的是【不完整】的備份組:
                 # 下次啟動的復原看到 existed 目標沒有備份,只能誤判 stuck,
@@ -766,7 +766,7 @@ def safe_load_json_ex(file_path: str, default=None, *,
                 _replace_with_retry(file_path, bak)
                 logging.warning("[safe_load_json] 已 backup 壞檔到 %s", bak)
             except Exception:
-                # [2026-07-25 審查] backup 失敗仍回 "corrupt" 會**違反本函式自己的契約**
+                # backup 失敗仍回 "corrupt" 會**違反本函式自己的契約**
                 # （見 docstring:"corrupt" 代表「原檔已被 rename 移走」故可安全覆寫）。
                 # 別的行程允許讀取但拒絕 rename/delete 時就會走到這裡:呼叫端據 "corrupt"
                 # 判定可覆寫 → 直接把使用者的原檔蓋掉且**毫無備份**。原檔既然還在,

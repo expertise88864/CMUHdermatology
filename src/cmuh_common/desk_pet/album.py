@@ -133,7 +133,7 @@ def visited(state: Any, guest: guests.Guest, today: date, dress: Callable[[Any, 
     return added or len(state.album) != count
 
 
-# ── 隨手拍（`play_games.Snap`）：你自己按的，想留的才留 ────────────────
+# ── 隨手拍（`play_games.Snap`）：你自己按的，想留的才留 ──
 
 def snap(state: Any, today: date, cast: Iterable[tuple[Any, dict, str, str, int]], text: str) -> dict:
     """按下去那一刻的樣子。`how` 是每一隻的姿勢、表情、第幾格；舊版讀到會當成普通的照片。"""
@@ -215,7 +215,7 @@ def _how(rows: Any, many: int) -> list:
     return out if len(out) == many and all(p in known[0] and m in known[1] for p, m, _f in out) else []
 
 
-# ── 畫 ────────────────────────────────────────────────────────────────
+# ── 畫 ──
 
 _SHELL = ("o.o..o.o", "oWoooWWo", ".oWWWWo.", "..oooo..")
 

@@ -99,7 +99,7 @@ class ConsultSettingsView:
     def _text(self, key: str, default: Any = "") -> tk.StringVar:
         return tk.StringVar(self._window, str(self.cfg.get(key, default)))
 
-    # ── 各分類 ───────────────────────────────────────────────────────
+    # ── 各分類 ──
     def _build_accounts(self, page: ttk.Frame, primary_failures: int) -> None:
         self.user_var, self.pass_var = self._text("username"), self._text("password")
         self.bak_user_var, self.bak_pass_var = self._text("backup_username"), self._text("backup_password")

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """戀愛遊戲的演出圖、手繪背景(bg_*)與寫實人物照(ph_*)。顧言澈／汐的圖是 `<id>_m` / `<id>_f`。
 
-[2026-12-16] 圖檔不再是 base64 的 .py:放在 assets/romance/cg/,由 romance/assets.py 在背景下載
+圖檔不再是 base64 的 .py:放在 assets/romance/cg/,由 romance/assets.py 在背景下載
 (索引 asset_index.py)。這裡只是查詢介面:has() = 索引裡有這張,load() = 已經下載好的內容。
 """
 from __future__ import annotations
