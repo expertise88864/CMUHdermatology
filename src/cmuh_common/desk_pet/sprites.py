@@ -512,9 +512,6 @@ def render_rows(rows, outline: str = ITEM_OUTLINE) -> Sprite:
     return Sprite(w, len(rows), px)
 
 
-def silhouette(sp: Sprite, color: str = "#8c9796") -> Sprite:
-    """圖鑑還沒解鎖的剪影。"""
-    return Sprite(sp.w, sp.h, [color if c else None for c in sp.px])
 
 
 def body_extent(stage: int, variety: str) -> tuple[float, float]:

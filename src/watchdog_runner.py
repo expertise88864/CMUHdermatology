@@ -216,6 +216,11 @@ def main() -> int:
     except Exception:
         logging.exception("載入 watchdog_core 失敗，無法啟動 daemon")
         return 1
+    try:
+        from cmuh_common import updater
+        updater._hold_running_version()     # 更新幾次之後清舊版時，不要刪掉正在跑的這一份
+    except Exception:
+        logging.warning("登記使用中的版本失敗（監看照常）", exc_info=True)
 
     try:
         last_heartbeat = 0.0

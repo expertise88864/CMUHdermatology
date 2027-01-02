@@ -544,10 +544,13 @@ def _clock_today() -> date:
     return date.today()
 
 
-def _clock_window_passed(check_end: dt_time, grace_sec: int = 0) -> bool:
-    """[AC-01] 當下是否已超過打卡窗尾(可加緩衝秒)。打卡窗皆日間、不跨午夜。"""
+def _clock_window_passed(check_end: dt_time, grace_sec: int = 0, day: date | None = None) -> bool:
+    """[AC-01] 當下是否已超過打卡窗尾(可加緩衝秒)。打卡窗皆日間、不跨午夜。
+    `day`：這次打卡是哪一天開始的；電腦睡到隔天才醒，就不是這一天的打卡了。"""
     from datetime import timedelta
     now = _clock_now()
+    if day is not None and now.date() != day:
+        return True
     deadline = datetime.combine(now.date(), check_end) + timedelta(seconds=grace_sec)
     return now > deadline
 
@@ -1551,6 +1554,7 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
     pending_key = task_label or (
         f"manual:{'in' if is_in else 'out'}:{check_start}-{check_end}")
     portal = portal if portal is not None else _SeleniumClockPortal()
+    day = _clock_now().date()
 
     def get_loc(key):
         return (getattr(By, LOCATORS[key][0].upper()), LOCATORS[key][1])
@@ -1658,7 +1662,7 @@ def _perform_clock_action_locked(driver, wait, acc, is_in: bool,
             # [AC-01] 窗尾防線:portal 緩慢/登入重試堆疊時,確認點擊當下仍未超過打卡窗尾
             # (加 60s 緩衝吸收「點擊→刷卡表登錄」延遲)。超窗放棄點擊,避免打出遲到紀錄;
             # 未標記完成 → 由 _missed_clock_check 於窗結束後發補卡提醒接手。
-            if _clock_window_passed(check_end, grace_sec=60):
+            if _clock_window_passed(check_end, grace_sec=60, day=day):
                 diag.emit("done", "failed", error="unknown",
                           reason="verify_clock")
                 logging.warning(
@@ -1812,7 +1816,7 @@ def process_clock_task(schedule_key: str | None) -> None:
     # as time_module` 別名 (line 40)，「time」名稱根本不存在。原本 v43 修
     # RLock.locked() bug 時加這段 timing log，沒注意別名 → 每次中午/早上打卡
     # 觸發 process_clock_task 立刻 NameError crash → user 中午沒打到卡。
-    t_wait_start = time_module.time()
+    t_wait_start, day = time_module.time(), _clock_now().date()
     # [W12] 先取 clock_lock 再進 scope:單一全域標記只在「真正執行中(持鎖)」的任務上設,
     # 避免第二個 process_clock_task(如 UI 測試 dry-run 與排程並行)在等鎖時覆蓋標記、
     # 或第一個任務 finally 清掉還在跑的第二個任務的標記(codex review)。clock_lock 已
@@ -1918,7 +1922,7 @@ def process_clock_task(schedule_key: str | None) -> None:
                     break
                 # [AC-01] 窗尾防線:任務在窗尾起跑 + portal 慢時,已排隊到窗外的帳號不再
                 # 打卡(避免遲到紀錄),交補卡提醒接手。perform_clock_action 內另有一道點擊前檢查。
-                if _clock_window_passed(check_end):
+                if _clock_window_passed(check_end, day=day):
                     diag.emit("done", "failed", error="unknown",
                               reason="verify_clock")
                     logging.warning(
@@ -3020,9 +3024,9 @@ def main() -> None:
         #   在治療室共用電腦上可能整天沒開。啟動時掃一次 + 每 12 小時掃一次。
         try:
             from cmuh_common.retention import (  # noqa: PLC0415
-                debug_dump_rule, start_background_sweeper,
+                claim_lock_rule, debug_dump_rule, start_background_sweeper,
             )
-            start_background_sweeper([debug_dump_rule(str(DEBUG_DUMPS_DIR))],
+            start_background_sweeper([debug_dump_rule(str(DEBUG_DUMPS_DIR)), claim_lock_rule(str(SETTINGS_DIR))],
                                      label="打卡除錯檔")
         except Exception:
             logging.debug("[retention] 自我清掃啟動失敗(不影響打卡)",
@@ -3101,7 +3105,7 @@ def main() -> None:
                 logging.debug("設定檔讀取失敗提示框顯示失敗", exc_info=True)
             return
 
-        if not accounts_data:
+        if not accounts_data and not duty_clocks.unfinished():       # 值班打卡可以用另外輸入的帳號
             if CONFIGURE_IF_EMPTY_FLAG in sys.argv[1:]:
                 # 呼叫端明確表達「沒有可用設定就讓我設定」(主程式的按鈕、
                 # 以及任何內部重啟)→ 開設定視窗,而不是靜默消失。

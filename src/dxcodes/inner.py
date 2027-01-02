@@ -574,7 +574,6 @@ _INFECTED = r"(?:recurrent |acute |complicated )?(?:UTI|urinary tract infection|
 _GERM = "|".join(rf"(?P<{label}>{said})" for label, said in _GERM_WORDS.items())
 _GERM_AFTER = rule(rf"(?<![A-Za-z])(?:{_INFECTED})(?![A-Za-z])(?:[\s,，(（:：]|\b(?:{_WITH_EN}|in|left|right|bilateral|hematuria)(?![A-Za-z])|{_WITH_ZH}|[左右]側?)*(?<![A-Za-z])(?:{_GERM})(?![A-Za-z])", re.I)
 _GERM_BEFORE = rule(rf"(?<![A-Za-z])(?:{_GERM})(?:[\s\-]|\brelated\b|ESBL|\(\+\))*(?:{_INFECTED})(?![A-Za-z])", re.I)
-_ANY_GERM = rule(rf"(?<![A-Za-z])(?:{_GERM})", re.I)
 #: 幽門桿菌陽性，寫在潰瘍、胃炎旁邊是病因
 _PYLORI = rule(rf"(?<![A-Za-z])(?:H\.? ?pylori|HP|Helicobacter pylori|幽門(?:螺旋)?桿菌){_PLUS}", re.I)
 #: 幽門桿菌已經除掉了

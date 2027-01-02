@@ -379,10 +379,12 @@ class SettingsTabMixin:
         try:
             from cmuh_common.watchdog_core import (
                 load_config as _wd_load,
-                CONFIG_PATH as _wd_cfg_path,
+                CONFIG_PATH as _wd_cfg_path, config_load_failed,
             )
             new_val = bool(self.watchdog_enabled_var.get())
             cfg = _wd_load()
+            if config_load_failed():            # 讀到的是預設值，寫回去會蓋掉原來的
+                raise OSError("監看的設定檔現在讀不到")
             cfg["master_enabled"] = new_val
             _atomic_write_json(str(_wd_cfg_path), cfg, indent=2)
             state = "啟用" if new_val else "停用"

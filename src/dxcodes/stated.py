@@ -28,7 +28,7 @@ _TIDY = tuple((rule(pattern.replace(r"\s", r"[^\S\n]"), re.I), new) for pattern,
     (r"\bskeletal (?=class (?:I{1,3}|[1-3])\b)", ""), (r"(?:下[頜顎頷]下腺|頜下腺|唾液腺|涎腺)(?:導管)?(?:內)?結石", "sialolithiasis"),
     (r"(mandib\w+ (?:fx|fractures?))\s*[,，:]\s*((?:left|right|lt|rt|L|R)\b\.? ?\w+)\s*(?:\+|&|and)\s*((?:left|right|lt|rt|L|R)\b\.? ?\w+)", r"\1, \2; mandible fracture, \3"),
     (r"(?:後|再)看(?:一下)?[^\n,，;；。]{0,6}(?:情況|情形|狀況|變化)", ""), (r"(\bstage\s?(?:[1-4]|I{1,3}|IV))\s+-\s*(?=[a-z])", r"\1, "),
-    (r"(?m)^(\s*(?:(?:A|Imp(?:ression)?|Dx|Assessment|Diagnosis|診斷)\s*[:：]\s*)?(?:[-#*]|\d+[.)、])?\s*)([^\n,，;；:：/]{3,40}?)\s*[,，]?\s*(?:r/o|待排除)\s*$", r"\1r/o \2"),                                     # 「appendicitis, r/o」
+    (r"(?m)^(\s*(?:(?:A|Imp(?:ression)?|Dx|Assessment|Diagnosis|診斷)\s*[:：]\s*)?(?:[-#*]|\d+[.)、])?\s*)([^\n,，;；:：/]{3,40}?)\s*[,，]?\s*(?:r/o|待排除)[^\S\n]*$(?!\s*\n\s*[(（]?1[.)）、])", r"\1r/o \2"),                                     # 「appendicitis, r/o」
     (r"(?:若|如果?|一旦|萬一)?有[^,，;；。\n]{1,24}(?:請|要|應|須|需|再|就)?(?:速|立即|立刻|馬上|盡快|儘快|盡速|儘速|隨時|提早|提前)(?:回|掛|到|來|至|就)[^,，;；。\n]{0,8}", ""),       # 「有寒顫或低血壓速回急診」：交代病人的話
     (r"\biNPH\b", "normal pressure hydrocephalus"), (r"\bpost[- ]COVID(?:-?\s?19)?\s+(?=(?:persistent |chronic |dry )?(?:cough|dyspnea|fatigue|DOE|headache|insomnia|brain fog)\b)([a-z ]+)", r"\1, post COVID-19 condition"),
     (r"\b(N?PDR)\s+with\s+(vitreous hemorrhage|VH)\s*[,，]\s*(OD|OS|OU|right eye|left eye|both eyes)\b", r"\1, \3, with \2, \3"),

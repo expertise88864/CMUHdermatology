@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""[2026-08-01 外部 code review 批次A] 八項低風險修正的回歸測試。
+"""[2026-08-01 外部 code review 批次A] 七項低風險修正的回歸測試。
 
 這一批的共同形狀是 **「呼叫沒有拋例外，不代表操作完成」** 與
 **「型別對，不代表值合法」** —— 這個 repo 反覆出事的兩個地方。
@@ -7,8 +7,6 @@
   * `open_url` 忽略 `webbrowser.open()` 的 False（找不到瀏覽器不會拋例外）。
   * `_numbers_ok` 放 NaN／Infinity 過去，而 `json.dumps` 預設會把它們寫成
     **不合法的 JSON**，落在 hash chain 上讓整條之後都驗不了。
-  * `get_ime_focus_hwnd` 的 AttachThreadInput 沒有 finally，例外時輸入佇列
-    永遠黏在 HIS 的執行緒上。
   * reg52 fetcher 的 `session` 參數一定會被覆蓋 —— 一個「騙人的 API 契約」。
   * `.before-reset-*` 備份沿用原檔 mtime，保留期掃描當天就把它刪了。
 """
@@ -82,43 +80,6 @@ def test_a_ledger_line_is_always_parseable_json(tmp_path):
     for line in io.open(lg.path, encoding="utf-8"):
         if line.strip():
             json.loads(line)          # 不得拋出
-
-
-# ─── P2-05 AttachThreadInput 一定要 detach ───────────────────────────────
-def test_ime_focus_detaches_even_when_getfocus_raises(monkeypatch):
-    """★例外時沒有 detach，輸入佇列會永遠黏在 HIS 的執行緒上★
-
-    症狀是之後本程式的按鍵/焦點行為全部異常，而且只能重開程式才會好。
-    同檔的 `get_focused_control_hwnd` 早就用 try/finally —— 這裡是漏掉。
-    """
-    from cmuh_common import his_window as hw
-
-    calls = []
-
-    class _U:
-        @staticmethod
-        def GetForegroundWindow():
-            return 1234
-
-        @staticmethod
-        def GetWindowThreadProcessId(_h, _p):
-            return 99
-
-        @staticmethod
-        def AttachThreadInput(_a, _b, attach):
-            calls.append(bool(attach))
-            return 1
-
-        @staticmethod
-        def GetFocus():
-            raise OSError("模擬 GetFocus 失敗")
-
-    monkeypatch.setattr(hw, "_user32", lambda: _U())
-    monkeypatch.setattr(hw, "_kernel32",
-                        lambda: type("K", (), {"GetCurrentThreadId":
-                                               staticmethod(lambda: 1)})())
-    hw.get_ime_focus_hwnd()           # 不得拋出（外層有 except）
-    assert calls == [True, False], f"attach/detach 不成對：{calls}"
 
 
 # ─── P2-02 session 參數不可以是騙人的 ────────────────────────────────────

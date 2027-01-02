@@ -6,7 +6,6 @@ import random
 from dataclasses import dataclass
 
 SUITS = "♣♦♥♠"                       # 花色順序(台灣大老二:梅花 < 方塊 < 紅心 < 黑桃)
-SUIT_NAMES = ("梅花", "方塊", "紅心", "黑桃")
 RANK_TEXT = {1: "A", 11: "J", 12: "Q", 13: "K"}
 
 

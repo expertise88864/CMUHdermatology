@@ -183,7 +183,7 @@ def finer(code: str, clause: str) -> str:
         return f"I63.5{artery}{'9' if not side else {'r': '1', 'l': '2', '右': '1', '左': '2', 'b': '3'}[(side[1] or side[2])[0].lower()]}"
     if code == "I60.9":
         new = next((new for new, said in _ARTERY if re.search(said, clause, re.I)), "")
-        side = "1" if re.search(r"(?<![a-z])(?:right|r['’]?t|r)(?![a-z])|右", clause, re.I) else "2" if re.search(r"(?<![a-z])(?:left|l['’]?t|l)(?![a-z])|左", clause, re.I) else "0"
+        side = "1" if re.search(r"(?<![a-z])(?:right|r['’]?t|r(?!\s*/\s*o\b))(?![a-z])|右", clause, re.I) else "2" if re.search(r"(?<![a-z])(?:left|l['’]?t|l)(?![a-z])|左", clause, re.I) else "0"
         return new + side if new and new not in ("I60.2", "I60.4") else new or code
     if code in ("M19.90", "M19.91", "M19.92", "M19.93") and (found := next((row for row in _WORN_JOINT if re.search(row[0], clause, re.I)), None)) and not re.search(r"\bCMC|carpo-?metacarpal|thumb base", clause, re.I):
         return found[2 if re.search(r"post-?traumatic|創傷後", clause, re.I) else 3 if re.search(r"secondary|續發", clause, re.I) else 4 if re.search(r"primary|原發", clause, re.I) else 1]
@@ -202,13 +202,13 @@ SAME_PLACE = {"knee": "knee", "hip": "hip", "shoulder": "shoulder", "elbow": "el
 
 def only_side(clause: str) -> str:
     """整句只提到一側時是哪一側。"""
-    right, left = (bool(re.search(said, clause, re.I)) for said in (r"(?<![a-z])(?:right|r['’]?t|r)(?![a-z])|右", r"(?<![a-z])(?:left|l['’]?t|l)(?![a-z])|左"))
+    right, left = (bool(re.search(said, clause, re.I)) for said in (r"(?<![a-z])(?:right|r['’]?t|r(?!\s*/\s*o\b))(?![a-z])|右", r"(?<![a-z])(?:left|l['’]?t|l)(?![a-z])|左"))
     return "" if right is left else "right" if right else "left"
 
 
 def palsied_side(clause: str, lefty: bool) -> str:
     """偏癱最後一碼：右慣用1、左慣用2、右非慣用3、左非慣用4；沒寫慣用手時右側算慣用側、左側不算。"""
-    right, left = (re.search(said, clause, re.I) for said in (r"(?<![a-z])(?:right|r['’]?t|r)(?![a-z])|右", r"(?<![a-z])(?:left(?![- ]?hand)|l['’]?t|l)(?![a-z])|左(?!手慣|撇)"))
+    right, left = (re.search(said, clause, re.I) for said in (r"(?<![a-z])(?:right|r['’]?t|r(?!\s*/\s*o\b))(?![a-z])|右", r"(?<![a-z])(?:left(?![- ]?hand)|l['’]?t|l)(?![a-z])|左(?!手慣|撇)"))
     if bool(right) is bool(left):
         return ""
     return ("3" if lefty else "1") if right else ("2" if lefty else "4")

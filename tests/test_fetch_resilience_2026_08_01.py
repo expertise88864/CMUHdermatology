@@ -188,26 +188,6 @@ def test_backoff_state_is_bounded():
     assert len(fr._source_backoff_state) <= fr._SOURCE_STATE_MAX_ENTRIES
 
 
-# ─── 來源節流（最短間隔）──────────────────────────────────────────────────
-def test_throttle_allows_the_first_call_then_blocks(clock):
-    assert fr._source_throttle_allow("s", 60)[0] is True
-    ok, remain = fr._source_throttle_allow("s", 60)
-    assert ok is False and remain == pytest.approx(60.0)
-    clock["t"] += 60
-    assert fr._source_throttle_allow("s", 60)[0] is True
-
-
-def test_throttle_is_per_source(clock):
-    assert fr._source_throttle_allow("a", 60)[0] is True
-    assert fr._source_throttle_allow("b", 60)[0] is True, "不同來源互不影響"
-
-
-def test_throttle_state_is_bounded(clock):
-    for i in range(fr._SOURCE_STATE_MAX_ENTRIES + 50):
-        fr._source_throttle_allow(f"s{i}", 60)
-    assert len(fr._source_throttle_state) <= fr._SOURCE_STATE_MAX_ENTRIES
-
-
 # ─── 併發 ──────────────────────────────────────────────────────────────────
 def test_the_caches_survive_concurrent_writers():
     """★這一層是多執行緒在用的★（reg52 併發抓取）—— 上限修剪與讀寫同時發生時
@@ -220,7 +200,6 @@ def test_the_caches_survive_concurrent_writers():
                 fr._cache_set(f"k{n}-{i}", i)
                 fr._cache_get(f"k{n}-{i}", 60)
                 fr._source_backoff_fail(f"s{n}-{i % 7}")
-                fr._source_throttle_allow(f"t{n}-{i % 7}", 0)
         except Exception as e:      # noqa: BLE001
             errors.append(e)
 

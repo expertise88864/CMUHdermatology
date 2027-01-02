@@ -56,7 +56,6 @@ _parse_cache_store = {}
 
 _source_backoff_state = {}
 
-_source_throttle_state = {}
 
 _TTL_CACHE_MAX_ENTRIES = 512
 
@@ -200,27 +199,6 @@ def _source_backoff_success(source_key):
         _source_backoff_state.pop(source_key, None)
 
 
-def _source_throttle_allow(source_key, interval_seconds):
-    now = time.monotonic()
-    with _ttl_cache_lock:
-        # ★預設值必須是 None，不能是 0.0★
-        #   原本 `get(source_key, 0.0)` 是靠 `time.time()` 有一億七千萬那麼大才
-        #   成立的：`now - 0.0` 遠大於任何 interval，所以「沒紀錄」＝放行。
-        #   改用 monotonic 之後那個數字在 Windows 上是【開機以來的秒數】——
-        #   剛開機時可能只有幾十秒，`now - 0.0 < interval` 成真，於是每天早上
-        #   第一次抓取會被自己的節流擋掉。沒紀錄要明確地表示成「沒紀錄」。
-        last_ts = _source_throttle_state.get(source_key)
-        if last_ts is not None and now - last_ts < interval_seconds:
-            return False, max(0.0, interval_seconds - (now - last_ts))
-        _source_throttle_state[source_key] = now
-        trim_oldest_entries(
-            _source_throttle_state,
-            _SOURCE_STATE_MAX_ENTRIES,
-            timestamp_of=lambda stamp: stamp,
-        )
-        return True, 0.0
-
-
 def reset_all() -> None:
     """把所有模組級狀態清空。★測試專用★（生產路徑不呼叫）。
 
@@ -232,6 +210,5 @@ def reset_all() -> None:
         _ttl_cache_store.clear()
         _parse_cache_store.clear()
         _source_backoff_state.clear()
-        _source_throttle_state.clear()
     with _CIRCUIT_BREAKER_LOCK:
         _CIRCUIT_BREAKER_STATE.clear()

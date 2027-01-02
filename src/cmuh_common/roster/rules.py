@@ -23,7 +23,7 @@ from cmuh_common.roster.model import (
     SolveContext, day_point, week_key,
 )
 from cmuh_common.roster.saturday_biopsy import BIOPSY_LEVELS
-from cmuh_common.roster.weekend_share import counted_blocks
+from cmuh_common.roster.weekend_share import counted_blocks, from_last_holiday
 
 # ★放寬一律要使用者確認★（2026-10-19 使用者定案，取代設計文件 §6 的 L0–L3 階梯）
 #   舊版排不出來時會【自動】進 L1 拿掉 9–11 班；使用者要求 9–11 班與每月
@@ -68,7 +68,6 @@ class Rule:
     rule_id = ""
     描述 = ""
     relaxable = False                   # 可被(經使用者確認的)放寬停用
-    needs_confirm = False               # 放寬需使用者確認(可放寬者一律為 True)
 
     def active(self, relaxed) -> bool:
         """relaxed: 使用者已同意放寬的 rule_id 集合。"""
@@ -205,6 +204,11 @@ class WeekendBlockRule(Rule):
     def precheck(self, ctx):
         checks = []
         directives, _ = collect_directives(ctx)
+        who, days, why_not = from_last_holiday(ctx)
+        if why_not and (ctx.past_cutoff is None or days[-1] > ctx.past_cutoff):
+            name = next((m.name for m in ctx.members if m.id == who), who)
+            checks.append(Precheck("warn", self.rule_id, f"{days[0].month}/{days[0].day}-{days[-1].day} 和上個月底的假日是同一段連休，"
+                                   f"應該由 {name} 接著值，但是{why_not} → 改排別人，請確認"))
         for b in ctx.blocks:
             # [2026-07-27 使用者] 區塊內有多個指定人 → 【不再是 error】。
             # 舊行為：整個求解中止（precheck_failed），使用者即使手動指定也排不出來。
@@ -418,7 +422,6 @@ class ColorRule(Rule):
     rule_id = "weekend_color"
     描述 = "連續兩週末同一人僅當兩週色塊不同；同色須休一週（R/VS 皆適用）"
     relaxable = True
-    needs_confirm = True
 
     def _pairs(self, ctx):
         """相鄰週末區塊對（含上月最後週末 → 本月第一個「不同週」的區塊）。
@@ -511,7 +514,6 @@ class DutyRangeRule(Rule):
           "自動放寬，須使用者確認；點數差額照常進帳本、之後再還。"
           "[2026-11-24 使用者] 複選值班星期的人上限 12（連假輪值加上指定星期會超過 11）")
     relaxable = True
-    needs_confirm = True
 
     PREFERRED_MAX = 12
 
@@ -551,7 +553,6 @@ class WeekendRangeRule(Rule):
           "年度週末」的週末塊不算）。整月沒有任何可值週末的人（請長假）不套用「至少 1 個」。"
           "排不出來時須使用者確認才放寬")
     relaxable = True
-    needs_confirm = True
 
     WEEKEND_MIN = 1
     WEEKEND_MAX = 2

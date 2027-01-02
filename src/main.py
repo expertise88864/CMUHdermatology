@@ -75,9 +75,6 @@ from cmuh_common.patient_locator import (
 from cmuh_common.settings_defaults import (
     F8_QUICK_TEXT_DEFAULT,
 )
-from cmuh_common.clinic_state import (
-    normalize_clinic_rooms,
-)
 from cmuh_common.platform_win import (
     run_as_admin, set_dpi_awareness, set_app_user_model_id,
     get_primary_monitor_size,
@@ -334,7 +331,6 @@ _ensure_deps_runtime(REQUIRED_LIBS, bootstrap=True)
 
 # === BASE_DIR / SETTINGS_DIR 沿用原語意 ===
 BASE_DIR = get_app_dir()
-SETTINGS_DIR = get_settings_dir()
 
 # === [雙軌相容] _set_windows_dpi_awareness / _set_windows_app_user_model_id 兼容名 ===
 _set_windows_dpi_awareness = set_dpi_awareness
@@ -454,25 +450,8 @@ def _log_hotkey_skip(key_name: str, reason: str, *args: object) -> None:
     logging.info("[hotkey] %s 未執行:" + reason, key_name, *args)
 
 
-# [O16] 預編譯 soupsieve CSS selector（hot path: _parse_main_hospital_schedule 每醫師呼叫 1 次）
-# 用 lazy-init 避免 import 順序問題（soupsieve 在 bs4 之後 import）
-_CSS_SELECTORS_CACHE: dict = {}
 
 
-def _css(selector: str):
-    """[O16] 取得已編譯的 soupsieve CSS selector（一次編譯，永久重用）。"""
-    cached = _CSS_SELECTORS_CACHE.get(selector)
-    if cached is not None:
-        return cached
-    try:
-        import soupsieve  # type: ignore[import-untyped]
-        compiled = soupsieve.compile(selector)
-        _CSS_SELECTORS_CACHE[selector] = compiled
-        return compiled
-    except Exception:
-        # soupsieve 不可用或編譯失敗 → fallback 回字串（呼叫 .select 時 bs4 會自己處理）
-        _CSS_SELECTORS_CACHE[selector] = selector
-        return selector
 
 # ---------------------------
 # --- [修改] Log 處理器：改為 Queue 模式 (防止 UI 卡死) ---
@@ -602,7 +581,6 @@ def _ensure_network_imports():
 DOCTORS = []
 DOCTOR_NAMES = []
 
-GENERAL_ALERT_THRESHOLD = 60
 
 
 REFRESH_QUERY_BATCH_1 = ("張廖年峰", "吳伯元", "陳駿升")
@@ -615,7 +593,6 @@ def partition_doctors_for_refresh_batches(doctors):
         second_batch_names=REFRESH_QUERY_BATCH_2,
     )
 
-HOTKEY_SUPPORTED_RESOLUTIONS = ((1920, 1080), (1280, 1024), (1024, 768))
 _HOTKEY_BASE_SIZE = {
     "1920x1080": (1920, 1080),
     "1280x1024": (1280, 1024),
@@ -626,7 +603,6 @@ stop_event_main = threading.Event()
 
 # --- [新增] 系統閒置時間偵測結構 ---
 import contextlib
-_dummy_lock = contextlib.nullcontext()  # fallback 鎖，供無鎖環境使用
 
 
 # ★[2026-08-10 外審 SB #2/#3輪] reg52 fetch 容量:有界取得 + 世代隔離回收★
@@ -1039,77 +1015,6 @@ def _prune_locator_index() -> int:
     return result.removed
 
 
-def _find_disposition_memo(main_hwnd: int, keywords: tuple = ("UVB",)) -> int:
-    """[v20.1 2026-05-26] 找處置 TMemo — 寬鬆 class 比對 + 內容過濾。
-
-    原本只試 class="TMemo"，但醫院程式的處置欄可能是 TMemoExt / TDBMemo /
-    TRichEdit / TRichEdit95 等 Delphi 變體。改成：
-      1. 列舉所有 descendant
-      2. class 名稱含 "Memo" 或 "Edit" 或 "Rich" (case-insensitive)
-      3. text 含 keywords 任一 (UVB / Phototherapy / 光療…)
-      4. 回第一個 match
-
-    [2026-06-01] keyword 改 keywords(tuple)：處置行可能寫 "phototherapy"/"光療"
-    而非 "UVB"(案例02實機 case)，需多關鍵字才找得到。
-
-    同時 log 出所有候選 (class + hwnd + text 前 80 字) 給 debug 用。
-    """
-    found = [0]
-    candidates: list[tuple[int, str, str]] = []  # (hwnd, class, text_preview)
-    keywords_lower = tuple(str(k).lower() for k in keywords)
-
-    EnumWindowsProc = ctypes.WINFUNCTYPE(
-        wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-
-    @EnumWindowsProc
-    def cb(child, lparam):
-        try:
-            cls_buf = ctypes.create_unicode_buffer(64)
-            ctypes.windll.user32.GetClassNameW(child, cls_buf, 64)
-            cls = cls_buf.value
-            cls_lower = cls.lower()
-            # 寬鬆比對：class 含 memo / edit / rich
-            if not any(s in cls_lower for s in ("memo", "edit", "rich")):
-                return True
-            text = _read_tmemo_text(child)
-            if not text:
-                return True
-            preview = text[:80].replace("\n", " ").replace("\r", "")
-            candidates.append((child, cls, preview))
-            text_lower = text.lower()
-            if any(k in text_lower for k in keywords_lower):
-                found[0] = child
-                return False  # stop enumeration
-        except Exception:
-            quiet_errors.note("讀欄位類別")
-        return True
-
-    try:
-        ctypes.windll.user32.EnumChildWindows(main_hwnd, cb, 0)
-    except Exception:
-        logging.debug("EnumChildWindows 例外", exc_info=True)
-
-    if found[0]:
-        # 找到了：log 命中的那個
-        for h, c, p in candidates:
-            if h == found[0]:
-                logging.info("[UVB][find] 命中處置 hwnd=%s class='%s' "
-                              "text='%s...'", h, c, p)
-                break
-    else:
-        # 沒找到：log 所有候選給 user debug
-        if candidates:
-            logging.warning(
-                "[UVB][find] 找不到含 '%s' 的 Memo/Edit 控件。所有候選 "
-                "(%d 個):", "/".join(keywords_lower), len(candidates))
-            for h, c, p in candidates[:10]:  # 最多印 10 個避免洗 log
-                logging.warning("[UVB][find]   hwnd=%s class='%s' "
-                                "text='%s...'", h, c, p)
-        else:
-            logging.warning(
-                "[UVB][find] 主視窗下完全沒抓到任何 Memo/Edit 控件 — "
-                "可能 class 命名跟想的不同，請拍 snapshot")
-    return found[0]
 
 
 def _warn_excimer_segment_skipped(main_hwnd: int, label: str,
@@ -2088,8 +1993,8 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
         return False
 
     if result.action == UvbAction.SANITY_FAIL:
-        logging.warning("[%s][UVB] sanity check 失敗: %s → 終止",
-                        label, result.sanity_reason)
+        logging.warning("[%s][UVB] sanity check 失敗: %s → 終止",     # 第二行起是病歷原文，只給醫師看
+                        label, (result.sanity_reason or "").partition("\n")[0])
         _show_uvb_warning(
             main_hwnd, "UVB 數值異常",
             f"處置 UVB 行的數值看起來不對:\n\n"
@@ -2149,7 +2054,7 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
                      label, len(uncertain))
         for u in uncertain:
             logging.info("[%s][UVB]   uncertain: count=%d date=%s line=%r",
-                         label, u['count'], u['date'], u['line'][:200])
+                         label, u['count'], u['date'], phototherapy_lines(u['line']))
         try:
             import winsound
             winsound.MessageBeep(0x30)
@@ -2319,8 +2224,9 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             verify = parse_uvb_line(actual_text) or parse_uvb_partial(actual_text)
             logging.warning(
                 "[%s][UVB] 寫回後實機 verify 失敗 — 預期 dose=%s count=%s, "
-                "實際=%r → 終止", label, result.new_dose, result.new_count,
-                verify)
+                "實際 dose=%s count=%s date=%s → 終止", label, result.new_dose, result.new_count,
+                getattr(verify, "dose", None), getattr(verify, "count", None),
+                getattr(verify, "last_date", None))
             _show_uvb_warning(
                 main_hwnd, "UVB 寫回驗證失敗",
                 f"寫回處置欄後驗證不通過\n\n"
@@ -2372,6 +2278,15 @@ def _update_uvb_dose_core(label: str, *, strict: bool,
             f"UVB 劑量已更新,但處置中的「{result.decrease_note}」\n"
             f"未被判定為加量醫囑,該 excimer 段的劑量【沒有】自動更新。\n\n"
             f"請醫師確認該段後手動調整。")
+
+    # 同一天的另一個部位算不出劑量（寫了減量、加量沒寫上限…）：那一段一個字都沒動，要講是哪一段
+    if result.left_alone:
+        logging.warning("[%s][UVB] 同一天有 %d 段照光沒有更新", label, len(result.left_alone))
+        _show_uvb_warning(
+            main_hwnd, "有照光部位沒有更新",
+            "下面的部位算不出這次的劑量，劑量、次數和日期都【沒有】改：\n\n"
+            + "\n".join(f"  • {item[:100]}" for item in result.left_alone)
+            + "\n\n其他部位已更新。請醫師自行修改這幾段。")
 
     if result.additional_lines_updated > 0:
         logging.info(
@@ -5082,31 +4997,7 @@ def script_F10_adaptive():
     return bool(ok)
 
 
-def _ime_close() -> bool:
-    """關閉前景視窗的中文輸入法，回傳原本是否開啟（供還原用）。"""
-    try:
-        hwnd = _get_ime_focus_hwnd()
-        himc = ctypes.windll.imm32.ImmGetContext(hwnd)
-        was_open = bool(ctypes.windll.imm32.ImmGetOpenStatus(himc))
-        if was_open:
-            ctypes.windll.imm32.ImmSetOpenStatus(himc, 0)
-            ctypes.windll.imm32.ImmSetConversionStatus(himc, 0, 0)
-        ctypes.windll.imm32.ImmReleaseContext(hwnd, himc)
-        return was_open
-    except Exception:
-        return False
 
-def _ime_restore(was_open: bool) -> None:
-    """還原輸入法狀態（_ime_close 的配對呼叫）。"""
-    if not was_open:
-        return
-    try:
-        hwnd = _get_ime_focus_hwnd()
-        himc = ctypes.windll.imm32.ImmGetContext(hwnd)
-        ctypes.windll.imm32.ImmSetOpenStatus(himc, 1)
-        ctypes.windll.imm32.ImmReleaseContext(hwnd, himc)
-    except Exception:
-        pass
 
 
 # =============================================================================
@@ -5714,10 +5605,6 @@ PRIORITY_REFRESH_TIERS = (
     ("near", 10, 30 * 60),
 )
 PRIORITY_REFRESH_TIER_BASE = {name: base for name, _m, base in PRIORITY_REFRESH_TIERS}
-# 反 bot 抖動幅度：實際間隔為基準的 ±(10%~20%)（幅度恆落在 10-20%、不會退化成固定
-# 節拍被判為 bot、也不超過 20% 讓資料太舊）。
-PRIORITY_REFRESH_JITTER_MIN = 0.10
-PRIORITY_REFRESH_JITTER_MAX = 0.20
 # 優先刷新檢查【喚醒間隔】（秒）。排程每 PRIORITY_REFRESH_CHECK_SECONDS 喚醒一次評估
 # 「距上次是否已達目標間隔」。30 秒遠細於最短基準 10 分。
 PRIORITY_REFRESH_CHECK_SECONDS = 30
@@ -5896,7 +5783,6 @@ def _idle_seconds() -> "float | None":
 # 黑幕（自製全黑螢幕保護）。由主緒建立、watchdog 緒只透過 root.after 排程操作 ——
 # Tk 不是 thread-safe，從 watchdog 緒直接動視窗會隨機炸掉整個 UI。
 _screen_blackout = None
-_screen_blackout_root = None
 
 
 def screen_blackout_should_eat_this_hotkey() -> bool:
@@ -5928,7 +5814,6 @@ REG52_MAIN_TTL_SECONDS = 300
 REG52_BRANCH_TTL_SECONDS = 600
 REG52_MAIN_TIMEOUT = (5, 10)
 REG52_EXTERNAL_MAX_WORKERS = 2
-REG52_EXTERNAL_BACKGROUND_MIN_INTERVAL_SECONDS = 20 * 60
 REG52_MAIN_BACKOFF_BASE_SECONDS = 30
 REG52_MAIN_BACKOFF_MAX_SECONDS = 5 * 60
 GLOBAL_REFRESH_SNAPSHOT_TTL_SECONDS = 180
@@ -5948,7 +5833,6 @@ from cmuh_common.his_window import (
     get_class_name_of as _get_class_name_of,
     get_window_text as _get_window_text,
     screen_point_in_window as _screen_point_in_window,
-    get_ime_focus_hwnd as _get_ime_focus_hwnd,
     send_key_to_window as _send_key_to_window,
     send_yiling_menu_command as _send_yiling_menu_command,
     click_control_center as _click_control_center,
@@ -6767,14 +6651,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
 
 
         
-    # =========================================================================
-    # UI 主題（深淺色）切換
-    # =========================================================================
-    def _safe_load_clinic_settings(self) -> dict:
-        settings = load_json_dict(get_conf_path('clinic_settings.json'), {},
-                                  merge_defaults=False)
-        settings["rooms"], _changed = normalize_clinic_rooms(settings.get("rooms"))
-        return settings
 
     def _init_styles(self):
         try:
@@ -8644,10 +8520,9 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
         # 視窗，不受電源管理影響，而且可以回讀（見 cmuh_common/screen_blackout.py）。
         # busy_fn 用本行程的自動化旗標：topmost 黑視窗會擋住熱鍵正在操作的
         # HIS 畫面和要醫師回答的視窗。
-        global _screen_blackout, _screen_blackout_root
+        global _screen_blackout
         try:
             from cmuh_common.screen_blackout import ScreenBlackout
-            _screen_blackout_root = self.root
             _screen_blackout = ScreenBlackout(
                 self.root,
                 idle_seconds_fn=_idle_seconds,
@@ -8656,7 +8531,6 @@ class AutomationApp(NoticesMixin, WindowMemoryMixin, ShellMixin, SettingsPageMix
             logging.warning("[黑幕] 初始化失敗（仍會送 SC_MONITORPOWER）",
                             exc_info=True)
             _screen_blackout = None
-            _screen_blackout_root = None
         # ★[2026-07-31 使用者定案] 閒置 15 分鐘自動關螢幕的 watchdog 已移除★
         #   螢幕只由「設定頁 →『立即黑螢幕』按鈕」控制（`_blackout_now`）。
 

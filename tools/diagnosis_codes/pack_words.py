@@ -14,6 +14,8 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[1] / "src"
 sys.path.insert(0, str(SRC))
 
+import packing  # noqa: E402
+
 from dxcodes import tables  # noqa: E402
 
 FILES = ("names", "names_many", "eyeent", "eyeent_many", "clinics")
@@ -25,7 +27,7 @@ def texts() -> list[str]:
 
 
 def main() -> int:
-    data = tables.squeeze("\f".join(texts()))
+    data = packing.squeeze("\f".join(texts()))
     if "--check" in sys.argv:
         from dxcodes import packed_words
         same = tables.expand(packed_words.DATA) == "\f".join(texts())

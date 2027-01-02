@@ -40,7 +40,7 @@ def test_update_checker_starts_after_the_config_gate():
     i_main = code.index("def main(")
     body = code[i_main:]
     i_checker = body.index('name="ClockUpdateChecker"')
-    i_gate = body.index("if not accounts_data:")
+    i_gate = body.index("if not accounts_data ")
     assert i_gate < i_checker, "更新檢查緒必須在『確定要進背景模式』之後才啟動"
 
 
@@ -171,7 +171,7 @@ def test_background_launch_without_config_does_not_open_a_window():
     一個沒人要設定的視窗,而且在更新檢查搬位置之前還會連帶產生假警報。
     """
     code = _code_only(_src('autoclock.py'))
-    i = code.index("if not accounts_data:")
+    i = code.index("if not accounts_data ")
     seg = code[i:i + 900]
     # 有 --configure-if-empty 的路徑會開視窗(那是主程式按鈕/內部重啟);
     # 這裡要驗的是【沒有旗標】的冷啟動路徑 —— 它必須直接 return,不開視窗。
@@ -216,7 +216,7 @@ def test_main_button_always_expresses_intent_not_a_file_check():
 
 def test_configure_if_empty_opens_the_window_when_no_accounts():
     code = _code_only(_src('autoclock.py'))
-    i = code.index("if not accounts_data:")
+    i = code.index("if not accounts_data ")
     seg = code[i:i + 900]
     i_flag = seg.index("CONFIGURE_IF_EMPTY_FLAG in sys.argv[1:]")
     i_silent = seg.index("不啟動")

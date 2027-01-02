@@ -746,14 +746,6 @@ class ScreenBlackout:
                 out.append(got)
         return out
 
-    @staticmethod
-    def _geometry_of(win) -> str:
-        try:
-            win.update_idletasks()
-            return (f"{win.winfo_width()}x{win.winfo_height()}"
-                    f"{win.winfo_rootx():+d}{win.winfo_rooty():+d}")
-        except Exception:
-            return "(讀不到)"
 
     # ── 待命 ────────────────────────────────────────────────────────────────
     @property

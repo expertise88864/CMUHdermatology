@@ -609,8 +609,3 @@ def vacuum_old_entries(*, older_than_days: int = 30) -> int:
 def _date_offset(days: int):
     from datetime import timedelta
     return timedelta(days=days)
-
-
-def get_size_bytes() -> int:
-    p = _db_path()
-    return os.path.getsize(p) if os.path.isfile(p) else 0

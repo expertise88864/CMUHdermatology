@@ -67,12 +67,6 @@ def _weeks(inp):
     return weeks
 
 
-def _in_month_half(iso, ym, half):
-    try:
-        d = date.fromisoformat(iso)
-    except (TypeError, ValueError):
-        return False
-    return d.isoformat() == iso and iso[:7] == ym and (d.day > 14) == bool(half)
 
 
 def external_quota_warnings(inp, slots):
@@ -133,9 +127,10 @@ def add_external(inp, slots, log, warnings, *, control=None, search=None):
         for s, cells in sessions.items():
             if not isinstance(cells, dict):
                 continue
-            for scope, roster in (("external", people), ("family", inp.family_roster)):
+            for scope, roster in (("external", people), ("family", inp.family_roster), ("clerk", inp.session_leaves.get("clerk", {}))):
                 for p in roster:
-                    if on_leave(inp, scope, p, d, s) and any(p in (ps or []) for ps in cells.values()):
+                    gone = (d, s) in inp.session_leaves["clerk"][p] if scope == "clerk" else on_leave(inp, scope, p, d, s)     # Clerk 整天的假別處已經檢查
+                    if gone and any(p in (ps or []) for ps in cells.values()):
                         warnings.append(f"{p} {iso} {s} 請假與既有保留排班衝突；原紀錄未更動，請手動確認該時段")
     targets, originals = prepare_priority(inp, slots)
     from ortools.sat.python import cp_model

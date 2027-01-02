@@ -44,7 +44,6 @@ GITHUB_REPO = "CMUHdermatology"
 #   而更新端會逐檔驗 manifest 的 SHA256。日後審查再點到這裡,請引用這一行。
 GITHUB_BRANCH = "main"
 RAW_BASE = f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}/{GITHUB_BRANCH}"
-MANIFEST_URL = f"{RAW_BASE}/manifest.json"
 API_REF_URL = (
     f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}"
     f"/git/ref/heads/{GITHUB_BRANCH}"
@@ -2086,7 +2085,9 @@ def _commit_pending_writes(prepared_writes: list, result: UpdateResult) -> Updat
     except Exception:
         logging.debug("[更新] 取 app_dir 失敗，交易日誌改放第一個目標檔的目錄",
                       exc_info=True)
-    if not _write_commit_journal(
+    #   ★沒有要就地換的檔（只改 `src/`，走版本資料夾）就不寫★：空的日誌會被讀的那一邊當成壞的，
+    #   清掉它之前程式若被結束，那台電腦從此每次開程式都問，也不能再更新。
+    if staged and not _write_commit_journal(
             app_dir_for_journal,
             [(entry[1], entry[2], entry[0]) for entry in staged]):
         result.errors.append("[journal] 交易日誌寫入失敗，本批不寫入")
@@ -2160,7 +2161,7 @@ def _commit_pending_writes(prepared_writes: list, result: UpdateResult) -> Updat
     #   ★[2026-08-01 外審 P1] 而且要【確認】日誌真的不在了才准動備份★
     #   清不掉就整套備份留著：日誌還在＋備份完整 = 下次啟動能乾淨回滾（退回舊版，
     #   下一輪再更新）；日誌還在＋備份缺一半 = 混版本，沒人修得了。
-    if not _clear_commit_journal(app_dir_for_journal):
+    if staged and not _clear_commit_journal(app_dir_for_journal):
         # ★[2026-08-01 外審第 2 輪 P1] 不可以就這樣回去★
         #   上一版只是「留著備份 + 記個 error 就 return」。但那樣 `has_update`
         #   不會被設起來 → 呼叫端不會要求重啟 → 行程繼續跑著【舊模組】，磁碟上卻

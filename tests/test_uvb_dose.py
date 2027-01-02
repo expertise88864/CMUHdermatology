@@ -1268,7 +1268,7 @@ def test_continuation_triplet_over_1500_confirms():
     )
     r = update_uvb_in_text(text, today=date(2026, 5, 28))
     assert r.action == UvbAction.CONFIRM_NEEDED
-    assert "1700" in (r.confirm_reason or "")
+    assert "1750" in (r.confirm_reason or "")   # 續段自己寫 add 50（2027-01-02 起第二個部位也重算）
     assert r.new_text is None
 
 

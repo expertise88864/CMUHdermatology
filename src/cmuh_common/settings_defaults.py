@@ -195,8 +195,6 @@ SETTINGS_GROUPS: tuple = (
 )
 
 
-def group_keys() -> list:
-    return [g.key for g in SETTINGS_GROUPS]
 
 
 def group(key: str) -> SettingsGroup:

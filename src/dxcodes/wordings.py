@@ -51,7 +51,6 @@ _DM_TYPE = rule(r"(?<!第)(?<![\d一二])([一二12])型(?=糖尿病)")
 _NONE = tuple((rule(pattern, flags), new) for pattern, new, flags in (
     (r"\bCKD(?=[1-5][ab]?\b)", "CKD ", 0),
     (r"[ΘøØ⊖](?=[^\S\n]*[A-Za-z一-鿿]{2})", "no ", 0),
-    (rf"{_START}{_MINUS}[^\S\n]*(?=[A-Za-z一-鿿]{{2}})", "no ", 0),
     (r"(?<=\S)\s*\[\s*([-+])\s*\]", r" (\1)", 0),
     (rf"(?<=[A-Za-z一-鿿])\s*[:：]\s*N{_STOP}|(?<=[一-鿿])N{_STOP}", " (-)", 0),
     (rf"{_START}nil(?=[^\S\n]+[A-Za-z]{{2}})", "no", re.I),
@@ -64,6 +63,8 @@ _NONE = tuple((rule(pattern, flags), new) for pattern, new, flags in (
 ))
 #: 「DM no」「HTN - denied」「藥物過敏 沒有」自己一行：答的是前面那一項，不是下一行
 _ANSWERED = rule(r"(?m:^)(?P<it>[^\n,，;；:：]{2,40}?)(?:[^\S\n]*[-–=][^\S\n]*|[^\S\n]+)(?:no|nil|denied|否認|沒有|無)[^\S\n]*(?=\n|\Z)", re.I)
+#: 「psoriasis and urticaria denied」說的是兩個，留著原來的字讓後面一起看
+_SEVERAL = rule(r"\b(?:and|or)\b.*(?:denied|否認)", re.I)
 _ASKED_ABOUT = rule(r"(?:(?:known|any|other|recent|major|food|drug|medication|medicine|family|past|medical|personal|travel|contact|surgical|operation)\s+)*(?:allerg(?:y|ies)|fever|smoking|alcohol|surgery|trauma|pregnan(?:cy|t)|travel|history|hx|FHx?|PHx?)"
                     r"|(?!有)[一-鿿]{0,4}(?:過敏史?|發燒|家族史|病史|旅遊史|接觸史|手術史|抽菸|喝酒|懷孕|外傷)", re.I)
 _NUMBERED = rule(r"\s*(?:\d{1,2}[.)]|[-*•])?\s*")
@@ -83,6 +84,19 @@ _TESTED_EN = rule(r"(?<=[A-Za-z])(?:\s+(?:A/B|A&B|A\+B))?(?:\s+(?:rapid|antigen|
 _SCRAPED = rule(r"(?<=[一-鿿])(?:皮膚)?(?:刮片|鏡檢)(?:檢查|結果)*\s*[:：]?\s*(?:陰性|" + _MINUS + ")")
 #: 檢驗、地方的名字裡有病名
 _NAMES = tuple((rule(pattern), new) for pattern, new in ((r"\s*[(（]麻疹[型樣狀]?[)）]|(?<![一-鿿])麻疹[型樣狀](?=藥物?疹|疹)", ""), (r"重疊症候群\s*(?=[(（]?\s*(?:OSA|COPD|ACO))", ""), (r"胎兒生長(?:發育)?遲緩", "胎兒生長遲滯"), (r"類風[濕溼]性?因子", "因子檢驗"), (r"(?:洗腎|透析)(?=室|中心|護理)", "護理"), (r"(?<=[曾已])經(?=痛)", "有")))
+
+#: 「(-) psoriasis」的減號說的是後面那個病，「scabies (-) eczema」說的是前面那個
+_SIGN = rule(r"[(（\[]\s*(?P<sign>[-−–+])\s*[)）\]]")
+_PART_ENDS = ",，;；、。:：(（"
+_NAME_FOLLOWS = rule(r"[^\S\n]*(?=[A-Za-z一-鿿]{2})")
+#: 病名後面才說要排除：「BCC: r/o」「scabies r/o; eczema」。下一行是編號的，問的是那一串
+_ASKED_LAST = rule(r"(?P<it>[^\n,，;；:：。()（）]{2,40}?)(?:[^\S\n]*[:：][^\S\n]*|[^\S\n]+)(?:r\s*/\s*o|rule[- ]?out)[^\S\n]*(?=[,，;；]|[.。]?[^\S\n]*(?:\n(?!\s*[(（]?1[.)）、])|\Z))", re.I)
+#: 自己一行的標題，說的是下面每一行：家族史、鑑別診斷、否認
+_TITLE = rule(r"\s*(?:\d{1,2}[.)]\s*)?(?:(?P<kin>family\s*(?:history|hx|h/o)|FHx?|F/Hx?|家族(?:病)?史)\s*[:：]?"
+              r"|(?P<ask>DDx?|D/Dx?|differential(?:\s+diagnos[ie]s)?|鑑別(?:診斷)?|r\s*/\s*o|rule[- ]?out|待排除)\s*[:：]?"
+              r"|(?P<no>denied|denies|否認)\s*[:：])\s*", re.I)
+_TITLE_ENDS = rule(r"\s*[-*•]?\s*(?:[(\[]?\d{1,4}\s*[/.年月\-]\s*\d{1,2}|(?:no|nil|none|denied|negative|unremarkable|non-?contributory|無|沒有|否認)\s*[.。]?\s*$|[(（]\s*[-−–]\s*[)）]\s*$)", re.I)
+_BEFORE_COLON = rule(r"\s*(?:\d{1,2}[.)]\s*)?(?P<it>[^\n:：,，;；]{1,40}?)\s*[:：]")
 
 # ── 懷疑、家人、以前（後面要緊接著病名）──
 _ASK_EN = rule(r"(?<![\w/])(?:RO|s/o|S/O|(?i:considering|TBC|w/u(?: for)?|work-?\s?up for|concern(?:ing|s)? for|c/f|prevention of|(?:a?wait(?:ing)?|pending) (?:biopsy|pathology|report) for))\s+(?=[A-Za-z])")
@@ -128,6 +142,51 @@ def _same_characters(text: str, known: Known) -> str:
 def _coded(known: Known, text: str, at: int, letters: str) -> bool:
     """這個位置開始的是不是病名，而且代碼是這幾個字母開頭的。"""
     return any(start == 0 and entry.code[0] in letters for start, _end, entry in known(re.split(r"[\n,，;；。]", text[at:at + 40])[0]))
+
+
+def _is_known(known: Known, said: str) -> bool:
+    """這幾個字最後是不是一個病名。"""
+    said = said.rstrip()
+    return any(end == len(said) for _start, end, _entry in known(said))
+
+
+def _signs_in_front(line: str, known: Known) -> str:
+    """寫在病名前面的「(-)」換成 no；寫在後面的不動。一行連著寫好幾個時（「(-) DM (-) HTN (+) eczema」）一項一項分開。"""
+    signs = list(_SIGN.finditer(line))
+    brackets = {m.start() for m in signs}
+    out, at, in_front = [], 0, False
+    for m in signs:
+        begins = next((i + 1 for i in range(m.start() - 1, -1, -1) if line[i] in _PART_ENDS and i not in brackets), 0)
+        first = not line[_NUMBERED.match(line, begins).end():m.start()].strip()               # type: ignore[union-attr]
+        if first and line[begins - 1:begins] in (":", "：") and _is_known(known, re.split(r"[\n,，;；。]", line[:begins - 1])[-1]):      # 「HTN: (-) DM: (-)」
+            first = False
+        in_front = first or in_front and begins <= at
+        follows = _NAME_FOLLOWS.match(line, m.end())
+        if not in_front or not follows or first and m["sign"] == "+":
+            continue
+        said = ("" if first else "; ") + ("" if m["sign"] == "+" else "no ")
+        out += [line[at:m.start()] if first else line[at:m.start()].rstrip(), said]
+        at = follows.end()
+    return "".join((*out, line[at:])) if out else line
+
+
+def under_titles(text: str, known: Known) -> str:
+    """「FHx:⏎melanoma」：標題自己一行時，下面每一行都算在裡面，到空白行、下一個標題或日期為止（使用者定案 2027-01-02）。"""
+    lines, said, ask = text.split("\n"), "", False
+    for n, line in enumerate(lines):
+        if title := _TITLE.fullmatch(line):
+            ask = bool(title["ask"])
+            said = "FHx: " if title["kin"] else "r/o " if ask else "denied "
+            continue
+        colon = _BEFORE_COLON.match(line) if said else None
+        if not said or not line.strip() or _TITLE_ENDS.match(line) or colon and not _is_known(known, colon["it"]):
+            said = ""
+            continue
+        item = _NUMBERED.match(line)
+        begins = item.end() if item else 0
+        if not (ask and line[:begins].strip()[:1].isdigit()):           # 編號的鑑別診斷本來就會一項一項接下去
+            lines[n] = line[:begins] + said + line[begins:]
+    return "\n".join(lines)
 
 
 def _items(line: str) -> str:
@@ -199,10 +258,13 @@ def plain(text: str, known: Known) -> str:
         text = re.sub(r"(?<!有)沒(?=[一-鿿]{2})(?!有)", lambda m: "沒有" if _next(known, m.string, m.end()) else m[0], text)
         text = _before(_KIN, "家人有", text, known)
         text = _GONE.sub(lambda m: m[0] if _NOT_YET.search(m.string[max(m.start() - 8, 0):m.start()]) else " resolved", text)
+    if _SIGN.search(text):
+        text = "\n".join(_signs_in_front(line, known) for line in text.split("\n"))
+    text = _ASKED_LAST.sub(lambda m: f"{m['it']} (r/o)" if _is_known(known, m["it"]) else m[0], text)
     for pattern, new in _NONE:
         text = pattern.sub(new, text)
     text = _NEXT_ASKED.sub(lambda m: f"{m['was']}{m[2]}; " if _asked(m["was"], known) and _asked(m["it"], known) else m[0], text)
-    text = _ANSWERED.sub(lambda m: f"{m['it']} (-)" if _asked(m["it"], known, last=not m.string[m.end():].strip()) else m[0], text)
+    text = _ANSWERED.sub(lambda m: f"{m['it']} (-)" if not _SEVERAL.search(m[0]) and _asked(m["it"], known, last=not m.string[m.end():].strip()) else m[0], text)
     if "-" in text or "−" in text:
         text = "\n".join(_signs(line, known) for line in text.split("\n"))
     text = _LIMB.sub(lambda m: ("right " if m[1] == "R" else "left ") + ("arm" if m[2] == "U" else "leg"), text)

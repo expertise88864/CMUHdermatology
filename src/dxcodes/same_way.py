@@ -213,7 +213,7 @@ def settled(text: str, assessed: bool, known: Known) -> str:
         return text
     text = wordings.plain(text, known)
     if "\n" in text:
-        text = _joined(text, known, assessed)
+        text = wordings.under_titles(_joined(text, known, assessed), known)
     if assessed and (":" in text or "：" in text):
         text = _spread(text, known)
     for pattern, new in _SHORT:

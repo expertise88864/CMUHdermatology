@@ -136,7 +136,6 @@ _DEFAULTS = rule(r", unspecified [a-z]+(?=,|$)|\bstage \d through stage \d\b|\([
 _WITHOUT = rule(r",?\s*\bwithout (?:mention of |current |\(acute\) |acute )?([^,]*?)(?=,| without | with |$)", re.I)
 _OTHER = rule(r"\bother\b(?! and unspecified| diseases classified elsewhere| coronary artery of)", re.I)
 _ALTERNATIVE = rule(r"\b([a-z]+) (?:or|and or|and/or) ([a-z]+)\b")
-_PLAINLY = rule(r"\bcomplications?\b|\buncomplicated\b", re.I)
 
 
 #: 說的是旁邊那個病的細節，不當成另一個病名把句子切開

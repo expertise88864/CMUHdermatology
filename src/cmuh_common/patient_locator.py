@@ -96,7 +96,7 @@ def looks_like_banner(text: str) -> bool:
     """這串文字像不像那條病人資訊橫幅。
 
     要求同時具備「民國日期 + N診 + N號」——單看其中一項太容易誤中其他控件
-    (畫面上到處都是數字)。這是**內容過濾**式的識別,與 `_find_disposition_memo`
+    (畫面上到處都是數字)。這是**內容過濾**式的識別,與找處置欄的那一套
     同一套思路:不依賴 class 名稱,改版比較不會整組失效。
     """
     if not text or len(text) > MAX_TEXT_LEN:

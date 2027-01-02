@@ -8,7 +8,6 @@ from typing import Any, Callable
 
 # [2026-06-29] 本科固定診間 5 間:101/102/103/104/105。
 DEFAULT_CLINIC_ROOMS = ("101", "102", "103", "104", "105")
-LEGACY_DEFAULT_CLINIC_ROOMS = ("181", "182")
 # 歷次預設(每次改診間數就把舊預設加進來)。整組剛好等於其中之一 → 視為「沒自訂、用舊預設」→ 自動
 # 升級成目前完整預設。沒有這條的話,先前 4 格 101/102/103/105 會被當自訂,盲目補滿成 …/105/105
 # (重複 105、漏掉 104)。
@@ -35,7 +34,7 @@ def normalize_clinic_rooms(value: Any) -> tuple[list[str], bool]:
     rooms = [str(room or "").strip() for room in value[:CLINIC_ROOM_COUNT]]
     # [CL-06 audit 2026-07-12] 整組空白(使用者不慎清空全部)→ 回完整預設,否則
     # clinic_dynamic_state_key 會產生「/時段」錯位鍵。保守只處理「全空」;部分留空屬罕見
-    # 且語意不明(可能刻意少診),不動。(原 LEGACY_DEFAULT_CLINIC_ROOMS 分支經 _PRIOR
+    # 且語意不明(可能刻意少診),不動。(原本的舊預設分支經 _PRIOR
     # 先攔為不可達死碼,已移除。)
     if rooms and not any(r for r in rooms):
         return list(DEFAULT_CLINIC_ROOMS), True

@@ -14,6 +14,8 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[1] / "src"
 sys.path.insert(0, str(SRC))
 
+import packing  # noqa: E402
+
 from dxcodes import packed_more, tables, words  # noqa: E402
 
 TARGET = SRC / "dxcodes" / "packed_more.py"
@@ -36,7 +38,7 @@ def main() -> int:
                 continue
             rows.append((name, code, "F") if fix == "?" else (name, fix, use) if fix else (name, code, use))
         out.append(sorted(rows, key=lambda row: (row[1], row[0])))
-    data = tables.pack([*out, short], tables.MORE)
+    data = packing.pack([*out, short], packing.MORE)
     text = TARGET.read_text(encoding="utf-8")
     rows = "\n".join(f'    "{data[n:n + 4000]}"' for n in range(0, len(data), 4000))
     TARGET.write_text(f"{text[:text.index('DATA = (')]}DATA = (\n{rows}\n)\n", encoding="utf-8", newline="\n")

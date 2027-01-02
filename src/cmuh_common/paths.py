@@ -111,9 +111,6 @@ def get_assets_dir() -> str:
     return os.path.join(get_app_dir(), 'assets')
 
 
-def get_bundled_asset(relative_path: str) -> str:
-    """取得內嵌靜態資源（圖示、音效等）。"""
-    return os.path.join(get_assets_dir(), relative_path)
 
 
 LOG_DIRNAME = "logs"

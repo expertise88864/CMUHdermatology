@@ -43,10 +43,6 @@ def seen(game: Any, p: int) -> Counter:
     return Counter([*game.hands[p], *(t for row in game.discards for t in row), *(t for melds in game.melds for m in melds for t in m.tiles)])
 
 
-def left(game: Any, p: int, tiles: Any) -> int:
-    """這些牌還有幾張沒看到。"""
-    known = seen(game, p)
-    return sum(4 - known[t] for t in tiles)
 
 
 def useful(hand: list[int], melds: int) -> tuple[int, list[int]]:

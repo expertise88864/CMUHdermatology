@@ -11,6 +11,8 @@ from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from cmuh_common.atomic_io import safe_load_json_ex
+
 from .duty_clock import DutyClock
 from .duty_plan import Duty, Regular, tail
 from .duty_portal import DutyPortal
@@ -50,6 +52,11 @@ class DutyClocks:
     def _in_turn(self) -> Iterator[DutyPortal]:
         with self._turn, self._session() as portal:
             yield portal
+
+    def unfinished(self) -> bool:
+        """上次的值班打卡還沒打完（程式重開後要接著做）。"""
+        return any(self._file("duty_clock", n).exists() and safe_load_json_ex(str(self._file("duty_clock", n)), backup_on_corrupt=False) != ({}, "ok")
+                   for n in self._used)
 
     # ── 開始 ─────────────────────────────────────────────────────────
     def resume(self) -> None:

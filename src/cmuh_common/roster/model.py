@@ -21,8 +21,6 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Optional
 
-# 時段常數（PGY/Clerk 用；R/VS 值班以「日」為單位）
-SESSIONS = ("上午", "下午", "晚上")
 STUDENT_SESSIONS = ("上午", "下午")
 
 SCHEMA_VERSION = 1
@@ -310,11 +308,6 @@ def build_duty_blocks(year: int, month: int, holidays: set) -> list[DutyBlock]:
     return blocks
 
 
-def block_of_day(blocks: list[DutyBlock], d: date) -> Optional[DutyBlock]:
-    for b in blocks:
-        if d in b.days:
-            return b
-    return None
 
 
 # ─── 求解輸入上下文 ───────────────────────────────────────────────────────

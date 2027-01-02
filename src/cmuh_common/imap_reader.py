@@ -145,26 +145,8 @@ def _load_imap_settings() -> dict:
     }
 
 
-def is_configured() -> bool:
-    """IMAP 設定是否齊全可以收信。"""
-    s = _load_imap_settings()
-    return bool(s["host"] and s["port"] and s["username"] and s["password"])
 
 
-def _decode_subject(raw_subject: bytes) -> str:
-    """解 RFC2047 編碼的主旨（中文常見 =?UTF-8?B?xxx?= 或 =?big5?Q?xxx?=）。"""
-    if raw_subject is None:
-        return ""
-    if isinstance(raw_subject, bytes):
-        try:
-            raw_subject = raw_subject.decode("utf-8", errors="replace")
-        except Exception:
-            raw_subject = str(raw_subject)
-    try:
-        from email.header import decode_header, make_header
-        return str(make_header(decode_header(raw_subject)))
-    except Exception:
-        return raw_subject
 
 
 def _message_age_seconds(conn, uid) -> Optional[float]:

@@ -87,13 +87,3 @@ class Hunt:
                 self._good[s, n] = mv
                 return False
         return True
-
-    def escapes(self, s: int, n: int) -> list:
-        """輪到 `s`，哪幾步應了之後，對方 `n` 步之內將不死。"""
-        out = []
-        for mv in xq.legal_moves(self.b, s):
-            taken = self._go(mv)
-            if not self.wins(-s, n):
-                out.append(mv)
-            self._back(mv, taken)
-        return out

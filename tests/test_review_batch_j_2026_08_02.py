@@ -33,30 +33,8 @@ def _page(inner: str) -> str:
     return f"<html><body>{inner}{_FILLER}</body></html>"
 
 
-# ── P1-03：休診表的語意契約 ─────────────────────────────────────────────
-class TestDayoffContract:
-
-    def test_a_page_with_a_dayoff_table_is_valid(self):
-        html = _page('<table id="dayoff"><tr><td>115/08/03</td></tr></table>')
-        assert rc.classify_dayoff_html(html).ok is True
-
-    def test_an_east_style_three_column_table_is_valid(self):
-        """東區 fh1 的休診表是 width=300 三欄小表（解析器的退路認得它）。"""
-        html = _page('<table width="300">'
-                     "<tr><th>日期</th><th>診別</th><th>說明</th></tr>"
-                     "<tr><td>115/08/03</td><td>上午</td><td>休診</td></tr>"
-                     "</table>")
-        assert rc.classify_dayoff_html(html).ok is True
-
-    def test_a_doctor_with_no_dayoffs_is_still_valid(self):
-        """★這一條最重要★
-
-        多數醫師多數時候【就是沒有休診】。把「沒有休診」判成無效的話，
-        休診來源會一路退避到停更 —— 後果與壞頁覆蓋一模一樣
-        （停診被顯示成正常門診），只是換個方向。
-        """
-        html = _page('<table class="schedule"><tr><td>x</td></tr></table>')
-        assert rc.classify_dayoff_html(html).ok is True
+# ── P1-03：頁面的語意契約（休診表就在主表那一頁） ─────────────────────────────────────────────
+class TestPageContract:
 
     @pytest.mark.parametrize("body,why", [
         ("<html><body>系統維護中</body></html>", "維護頁（太短）"),
@@ -64,7 +42,7 @@ class TestDayoffContract:
         (_page("<div>改版空殼</div>"), "未知版面"),
     ])
     def test_a_page_that_is_not_reg52_is_semantically_invalid(self, body, why):
-        got = rc.classify_dayoff_html(body)
+        got = rc.classify_main_html(body)
         assert got.ok is False, why
         assert got.usable_html == "", "無效的內容不可以交出去"
 
@@ -72,19 +50,19 @@ class TestDayoffContract:
             self):
         """★突變驗證抓到：長度門檻本來沒有被獨立驗到★
 
-        原本的「維護頁」案例沒有 dayoff 表也沒有 reg52 版面，所以拿掉長度檢查
+        原本的「維護頁」案例沒有 reg52 版面，所以拿掉長度檢查
         之後照樣被結構檢查擋下 —— 那個門檻等於沒測到。
         真正只有它擋得住的是「短、但帶著正確標籤」的頁面。
         """
-        tiny = '<html><body><table id="dayoff"></table></body></html>'
+        tiny = '<html><body><table class="schedule"></table></body></html>'
         assert len(tiny) < rc.MIN_PAGE_CHARS
-        got = rc.classify_dayoff_html(tiny)
+        got = rc.classify_main_html(tiny)
         assert got.ok is False
         assert got.reason == "page_too_short"
 
     def test_an_invalid_outcome_never_carries_the_html(self):
         """語意無效的結果不可以把頁面內容帶出去（它會流向 log／快取判斷）。"""
-        got = rc.classify_dayoff_html(_page("<div>病人 20000011</div>"))
+        got = rc.classify_main_html(_page("<div>病人 20000011</div>"))
         assert got.ok is False
         assert got.html == ""
         assert got.usable_html == ""
@@ -105,17 +83,8 @@ class TestDayoffContract:
     def test_the_reason_never_carries_page_text(self):
         """維護頁可能夾帶任何東西，而 log 是會被整包交給開發者的。"""
         html = _page("<div>病人 20000011 王小明 請洽櫃檯</div>")
-        said = rc.classify_dayoff_html(html).describe()
+        said = rc.classify_main_html(html).describe()
         assert "20000011" not in said and "王小明" not in said
-
-    def test_the_layout_check_is_shared_with_the_parser(self):
-        """判準要與解析器認得的東西一致，不可以另立一套。"""
-        code = _code_of(rc.classify_dayoff_html)
-        assert "_has_reg52_skeleton" in code
-        assert "_has_east_style_dayoff_table" in code
-        # `ast.unparse` 會把雙引號正規化成單引號 —— 斷言不可以綁死引號樣式。
-        assert "table#dayoff" in code
-
 
 class TestDayoffComesFromTheMainPage:
 

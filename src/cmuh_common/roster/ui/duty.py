@@ -769,11 +769,12 @@ class CalendarDutyTab(ttk.Frame):
         當天請假標記。指定會存進月檔並在之後所有重排中沿用。"""
         if self._finalized or self._busy_flag:
             return
+        from cmuh_common.roster.cycle import biopsy_in_cycle
         from cmuh_common.roster.saturday_biopsy import biopsy_pair
         try:
             ctx = self.service.build_context("r", self.app.ym)
             pair, _notes = biopsy_pair(ctx.members)
-            counts = (self.service.storage.load_biopsy().get("counts") or {})
+            counts = biopsy_in_cycle(self.service.storage.load_biopsy(), self.app.ym)     # 和旁邊的表同一個數
             leaves = ctx.leaves or {}
         except Exception:
             logging.debug("[roster.ui] 切片右鍵選單讀取失敗", exc_info=True)

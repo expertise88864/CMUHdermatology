@@ -32,8 +32,6 @@ from cmuh_common.bounded_executor import RejectedExecutionError
 from cmuh_common.clinic_history import (
     all_time_average_text,
     historical_duration_totals,
-    last_closing_time as _history_last_closing_time,
-    monthly_slot_metric_avgs as _history_monthly_slot_metric_avgs,
     prev_session_closing_clock as _history_prev_session_closing_clock,
     remove_doctor_history,
     restore_doctor_history,
@@ -1581,11 +1579,6 @@ class ClinicTabMixin:
         #   永遠不會更新的殭屍卡)。這一輪查不到的也不留舊值。
         self._floating_extra_status_by_room = extras
 
-    def _get_last_closing_time(self, doc_name, weekday_int, session_str):
-        with self._history_lock:
-            rows = list(self.history_cache)
-        return _history_last_closing_time(
-            rows, doc_name, weekday_int, session_str, _canonical_clinic_session_str)
 
     def _get_prev_session_closing_clock(self, room_code, doc_name, curr_session_cn):
         """今日、同診間、同醫師之「上一時段」關診時間 (HH:MM)。"""
@@ -1598,14 +1591,6 @@ class ClinicTabMixin:
             rows, room_code, doc_name, prev_s, today_s,
             _canonical_clinic_session_str)
 
-    def _monthly_slot_metric_avgs(self, doc_name, room_code, session_cn):
-        """近 CLINIC_METRIC_HISTORY_DAYS 日、同診間／時段／醫師之掛號、完成、照光平均。"""
-        cutoff = date.today() - timedelta(days=CLINIC_METRIC_HISTORY_DAYS)
-        with self._history_lock:
-            rows = list(self.history_cache)
-        return _history_monthly_slot_metric_avgs(
-            rows, doc_name, room_code, session_cn, cutoff,
-            _canonical_clinic_session_str)
 
     def _save_clinic_light_sample(self, room_code, doc_name, session_cn, light_val, now=None):
         """[P2-06 第五刀(a)] 內容搬到 `cmuh_common.clinic_store.save_light_sample`。

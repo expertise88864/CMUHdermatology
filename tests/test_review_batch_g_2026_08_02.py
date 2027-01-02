@@ -86,28 +86,6 @@ class TestClocksThatCannotBeMovedBackwards:
                             lambda: base + fr.PARSE_CACHE_TTL_SECONDS + 1)
         assert fr._parse_cache_get("p", "<html>x</html>") is None
 
-    def test_the_first_call_after_boot_is_not_throttled(self, monkeypatch):
-        """★這是換基準時最容易踩到的坑★
-
-        `_source_throttle_state.get(key, 0.0)` 只有在 `now` 是「一億七千萬」
-        那種牆上時間時才成立。monotonic 在 Windows 上是【開機以來的秒數】——
-        剛開機時只有幾十秒，`now - 0.0 < interval` 成真，於是每天早上第一次
-        抓取會被自己的節流擋掉，而且完全沒有紀錄可查。
-        """
-        monkeypatch.setattr(fr.time, "monotonic", lambda: 12.0)   # 剛開機
-        allowed, remain = fr._source_throttle_allow("east:dayoff", 600)
-        assert allowed is True, "★開機後第一次就被自己的節流擋掉★"
-        assert remain == 0.0
-
-    def test_the_throttle_still_throttles(self, monkeypatch):
-        """★空集合不算通過★ 證明上面那支不是因為節流整個失效才綠的。"""
-        monkeypatch.setattr(fr.time, "monotonic", lambda: 12.0)
-        assert fr._source_throttle_allow("east:dayoff", 600)[0] is True
-        monkeypatch.setattr(fr.time, "monotonic", lambda: 300.0)
-        allowed, remain = fr._source_throttle_allow("east:dayoff", 600)
-        assert allowed is False
-        assert remain == pytest.approx(312.0)
-
     def test_the_circuit_breaker_was_already_monotonic(self, monkeypatch):
         """對照組：熔斷器本來就用 monotonic，這一批沒有動它。"""
         base = 100.0

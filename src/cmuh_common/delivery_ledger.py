@@ -948,6 +948,16 @@ class DeliveryLedger:
             conn = self._ensure_conn_locked()
             return self._served_occurrences_locked(conn, keys)
 
+    def occurrence_delivered(self, keys) -> bool:
+        """這次機會的信是不是★確定有人收到了★（本信，或它的補寄）。讀不到就拋。"""
+        with self._lock:
+            conn = self._ensure_conn_locked()
+            owners = sorted(set(self._occurrence_owners_locked(conn, keys).values()))
+            marks = ",".join("?" * len(owners))
+            return bool(owners) and conn.execute(
+                f"SELECT 1 FROM deliveries WHERE (delivery_id IN ({marks}) OR parent_id IN ({marks}))"  # noqa: S608 - 只有問號
+                " AND state IN (?,?) LIMIT 1", (*owners, *owners, CONFIRMED, PARTIAL)).fetchone() is not None
+
     def adopt_initial_delivery(self, *, business_key: str, category: str,
                                recipient_states: dict, subject: str = "",
                                message_id: str = "", body_text: str = "",

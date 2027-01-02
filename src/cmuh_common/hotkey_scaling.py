@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from typing import Optional
 
-HOTKEY_SUPPORTED_RESOLUTIONS = ((1920, 1080), (1280, 1024), (1024, 768))
 
 _HOTKEY_BASE_SIZE = {
     "1920x1080": (1920, 1080),
