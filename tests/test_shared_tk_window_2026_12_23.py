@@ -23,7 +23,7 @@ def test_the_next_one_gets_the_natural_size_back(tk_root):
 
 @pytest.mark.parametrize("make", [
     lambda root: ImageTk.PhotoImage(Image.new("RGB", (2, 2)), master=root), lambda root: tk.PhotoImage(master=root), lambda root: tk.StringVar(root),
-    lambda root: tkfont.Font(root, size=9)])
+    lambda root: tkfont.Font(root, size=9), lambda root: ImageTk.BitmapImage(Image.new("1", (2, 2)), master=root)])
 def test_a_background_thread_that_frees_a_tk_object_is_not_held_up(tk_root, make):
     held = [make(tk_root) for _n in range(8)]
     worker = threading.Thread(target=held.clear, daemon=True)
