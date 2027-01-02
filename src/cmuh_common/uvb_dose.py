@@ -2210,10 +2210,10 @@ def _work_out_item(line: str, m, previous_end: int, next_start: int,
     if item.dose is None:
         item.problem = days > SAME_DOSE_DAYS or bool(increase and days < SAME_DOSE_DAYS and not (keep or item.fixed))
         return item
-    if increase is None and not previous_end and not keep and _find_uvb_increase(line[:own_start]):
-        item.problem = days < SAME_DOSE_DAYS    # 加量寫在劑量前面（自己一行）：可能是上一行的，不猜
-        if item.problem:
-            return item
+    ahead = len(_INCREASE_A_RE.findall(line[previous_end:own_start]))
+    if increase is None and not keep and days < SAME_DOSE_DAYS and ahead > (1 if previous_end else 0):
+        item.problem = True         # 加量寫在劑量前面（同一行的第一個是前一個部位的）：不猜
+        return item
     max_m = _UVB_MAX_RE.search(line, m.end(), next_start)
     if max_m is None and shared:
         max_m = _UVB_MAX_RE.search(line, tail_start)
