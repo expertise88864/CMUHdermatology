@@ -104,6 +104,28 @@ def test_an_increase_without_a_limit_is_reported():
     assert lines[1] == second and result.left_alone == [second]
 
 
+@pytest.mark.parametrize("second", [
+    "hand 550 mj/cm2 -> 600 mj/cm2 (8) (2026/12/29)",                   # 前後兩個劑量
+    "hand increase 30 mj/cm2 600 mj/cm2 (8) (2026/12/29)",              # 加量寫在劑量前面
+    "hand, increase 30 mj/cm2, 600 mj/cm2 (8) (2026/12/29)",
+    "hand MAX 900 mj/cm2 600 mj/cm2 (8) (2026/12/29), increase 30",     # 上限寫在劑量前面
+    "hand MAX 900 mj/cm2 (8) (2026/12/29), increase 30",                # 只有上限，沒有劑量
+])
+@pytest.mark.parametrize("join", ["\n", " / "])
+def test_a_dose_that_is_not_clear_keeps_its_date_and_is_reported(second, join):
+    """日期推進、劑量卻沒重算又不說，是最糟的（外審 PR #199 第 1 輪）。"""
+    if join == " / " and "hand, " in second:
+        pytest.skip("同一行時，前面的加量是前一個部位的")
+    result, lines = run(line("face", 600, 5, "2026/12/29") + join + second)
+    assert lines[-1].endswith(second) and len(result.left_alone) == 1
+
+
+@pytest.mark.parametrize("second", ["hand MAX 900 mj/cm2 600 mj/cm2 (8) (2026/12/29)", "hand fixed at 1500 mj/cm2 (8) (2026/12/29)"])
+def test_a_dose_that_stays_is_still_counted(second):
+    result, lines = run(line("face", 600, 5, "2026/12/29") + "\n" + second)
+    assert lines[1] == second.replace("(8) (2026/12/29)", "(9) (2027/01/01)") and not result.left_alone
+
+
 def test_a_medicine_on_the_same_line_is_not_a_phototherapy_count():
     result, lines = run(line("face", 600, 5, "2026/12/29") + ", MTX (3) tab since (2026/12/29)")
     assert lines[0].endswith("MTX (3) tab since (2026/12/29)") and "630 mj/cm2 (6)" in lines[0]

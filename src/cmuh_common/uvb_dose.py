@@ -51,6 +51,7 @@ from cmuh_common.uvb_dates import (
     _today_in_format,
     _with_date_after_max,
 )
+from cmuh_common.uvb_kinds import UvbAction, combine_phototherapy_kinds  # noqa: F401 - 外面都從這裡拿
 
 
 # ─── Constants ──────────────────────────────────────────────────────────
@@ -197,25 +198,6 @@ def load_and_apply_uvb_rules(path: Optional[str] = None) -> dict:
         effective = dict(_UVB_RULE_DEFAULTS)
     _apply_uvb_rules(effective)
     return effective
-
-
-# ─── Action enum ────────────────────────────────────────────────────────
-class UvbAction:
-    """F2/F3 對應的 UVB 處理動作 (字串 enum)。
-
-    [v20.5 2026-05-26] 為了「確保資訊正確」，每種 uncertain case 都拿到一個
-    明確的 action，caller (main.py) 依此決定要警告終止或繼續。
-    現在只有 UPDATED 才會繼續走 51019，其他全部都要 stop+prompt。
-    """
-    NO_UVB_LINE = "no_uvb_line"          # 處置內沒 UVB 行 → 警告 (F2/F3 不該沒 UVB)
-    PARSE_FAIL = "parse_fail"            # 有 UVB 但格式怪 → 警告
-    TOO_CLOSE = "too_close"              # 同日或隔天重複照光 → 警告
-    SANITY_FAIL = "sanity_fail"          # parse 出來的值超出合理範圍 → 警告
-    CONFIRM_NEEDED = "confirm_needed"    # [v20.12] dose 超過 MAX_DOSE → Yes/No 確認
-    UPDATED = "updated"                  # 正常更新 (唯一繼續走 51019 的 case)
-    # [v20.17] 處置有 UVB+dose 但缺 MAX/increase (e.g. "keep UVB 850 mj/cm2") —
-    # 不修改處置但繼續執行 51019+療程 (像 F1 lenient mode 的 NO_UVB_LINE 行為)
-    SILENT_SKIP = "silent_skip"
 
 
 # ─── Parse result ───────────────────────────────────────────────────────
@@ -1114,32 +1096,6 @@ def detect_phototherapy_kind(text: str, today: Optional[date] = None,
         # 帶劑量 → 像治療醫令行,當實質 UVB("uvb");無劑量 → 病史/轉介語境("uvb_generic")。
         # (此分支必【無】excimer —— 上面已先回 pure_excimer,故 _PT_DOSE_RE 全域搜不會抓到 excimer 劑量)
         return "uvb" if _PT_DOSE_RE.search(t) else "uvb_generic"
-    return "none"
-
-
-def combine_phototherapy_kinds(kinds) -> str:
-    """把多個欄位(memo)各自的 detect_phototherapy_kind 結果彙整成單一結論:
-
-      "ambiguous"    — 同時出現【UVB-specific 的 "uvb"】與 pure_excimer(分屬不同欄位)→
-                       真正無法判斷是健保 UVB 還是自費 Excimer,caller 應警告中止、交醫師手動。
-      "pure_excimer" — 有 pure_excimer 且【無】UVB-specific(即使另有泛稱光療 "uvb_generic")。
-                       泛稱光療被 excimer 涵蓋(準分子光療=excimer),不形成歧義。
-      "uvb"          — 有 UVB-specific 或只有泛稱光療(無 excimer)。
-      "none"         — 都沒有(忽略 "none")。
-
-    用於主程式逐 memo 分類後跨欄位彙整。關鍵:只有【UVB-specific】才會與別欄位 excimer 形成
-    歧義;病史/轉介單裡的【泛稱】「光療 / phototherapy」不再與處置的 excimer 互打而誤判 ambiguous
-    (使用者實機案例:處置 excimer + 病史 'refer for phototherapy' 被卡住無法觸發 F2)。"""
-    s = set(kinds or ())
-    has_uvb_specific = "uvb" in s
-    has_exc = "pure_excimer" in s
-    has_generic = "uvb_generic" in s
-    if has_uvb_specific and has_exc:
-        return "ambiguous"
-    if has_exc:
-        return "pure_excimer"          # excimer 涵蓋泛稱光療,不歧義
-    if has_uvb_specific or has_generic:
-        return "uvb"
     return "none"
 
 
@@ -2202,6 +2158,7 @@ class _Item:
     new_dose: Optional[int] = None       # 這次該照的劑量；None = 劑量不動
     phototherapy: bool = True            # False = 看起來是藥物等別的東西
     problem: bool = False                # 算不出來，留原樣並告訴醫師
+    fixed: bool = False                  # 「fixed at 1500 (8)」：固定在這個劑量
     over_max: Optional[int] = None       # 劑量已經超過這一段自己寫的上限
 
 
@@ -2221,12 +2178,15 @@ def _read_item(line: str, m, previous_end: int) -> _Item:
     own = [(base + d.start(1), base + d.end(1), int(d.group(1))) for base, part, d in doses
            if not _EXCIMER_NONDOSE_BEFORE_RE.search(part[:d.start(1)])
            and not _CEILING_KEYWORD_BEFORE_RE.search(part[:d.start(1)])]
-    if len(own) == 1 and len(doses) == 1:
+    ceilings = [d for _base, part, d in doses if _CEILING_KEYWORD_BEFORE_RE.search(part[:d.start(1)])]
+    if len(own) == 1 and len(doses) == 1 + len(ceilings):
         start, end, dose = own[0]
         return _Item(dose=dose, dose_span=(start, end))
+    if len(own) > 0 or len(doses) > 1:
+        return _Item(problem=True)          # 前後兩個劑量、或劑量前面先寫了加量：不猜哪一個才是現在的
     named = bool(_PT_UVB_SPECIFIC_RE.search(chunk) or _PT_GENERIC_RE.search(chunk))
     touching = re.search(r"mj(?:\s*/?\s*cm\s*[2²]?)?\s*$", chunk, re.IGNORECASE)
-    return _Item(phototherapy=bool(own or named or touching))
+    return _Item(phototherapy=bool(named or touching), fixed=bool(re.search(r"\bfix|固定", chunk, re.IGNORECASE)))
 
 
 def _work_out_item(line: str, m, previous_end: int, next_start: int,
@@ -2236,7 +2196,7 @@ def _work_out_item(line: str, m, previous_end: int, next_start: int,
     規則和主行相同。加量和上限先看這一段自己寫的，沒有才看整行最後共用的那一句；
     都沒寫加量就維持，不借前一段的。衰減只用到現在的劑量，沒寫上限也算得準。"""
     item = _read_item(line, m, previous_end)
-    if not item.phototherapy:
+    if item.problem or not item.phototherapy:
         return item
     own_start = item.dose_span[0] if item.dose_span else m.start()
     shared = tail_start > next_start
@@ -2245,9 +2205,15 @@ def _work_out_item(line: str, m, previous_end: int, next_start: int,
     if less and (item.dose is None or _less_to_do(less, item.dose)):
         item.problem = True
         return item
+    keep = (_has_maintain_dose(line[own_start:next_start])
+            or (shared and _has_maintain_dose(line[tail_start:])))
     if item.dose is None:
-        item.problem = days > SAME_DOSE_DAYS
+        item.problem = days > SAME_DOSE_DAYS or bool(increase and days < SAME_DOSE_DAYS and not (keep or item.fixed))
         return item
+    if increase is None and not previous_end and not keep and _find_uvb_increase(line[:own_start]):
+        item.problem = days < SAME_DOSE_DAYS    # 加量寫在劑量前面（自己一行）：可能是上一行的，不猜
+        if item.problem:
+            return item
     max_m = _UVB_MAX_RE.search(line, m.end(), next_start)
     if max_m is None and shared:
         max_m = _UVB_MAX_RE.search(line, tail_start)
@@ -2258,8 +2224,6 @@ def _work_out_item(line: str, m, previous_end: int, next_start: int,
         return item
     if max_dose is not None and item.dose > max_dose:
         item.over_max = max_dose
-    keep = (_has_maintain_dose(line[own_start:next_start])
-            or (shared and _has_maintain_dose(line[tail_start:])))
     if max_dose is None and increase and not keep and days < SAME_DOSE_DAYS:
         item.problem = True                 # 寫了要加量卻沒寫上限：單行也是停下來，不猜
         return item

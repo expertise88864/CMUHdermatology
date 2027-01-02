@@ -14,17 +14,17 @@ DAYS_BACK = 3               # 寄出後還沒記下來就結束的，往前找�
 
 
 def already_mailed(ledger: Any, keys_on: Callable[[datetime], Iterable[str]], now: datetime) -> str:
-    """「delivered」：這幾張會診的信確定寄到了；「open」：今天這一封還在寄、或還不知道有沒有寄到；空的：還沒寄。
+    """「delivered」：這幾張會診的信確定寄到了；「open」：還在寄、或還不知道有沒有寄到（最多 24 小時，回查會結案）；空的：還沒寄。
 
     鑰匙裡有日期：晚上寄到、程式在記下來之前就結束的，隔天早上算出來是另一把，所以也看前幾天的。
     帳本讀不到時照常寄，寧可多寄一封。"""
     if ledger is None:
         return ""
     try:
-        for back in range(DAYS_BACK + 1):
-            if ledger.occurrence_delivered(tuple(keys_on(now - timedelta(days=back)))):
-                return "delivered"
-        return "open" if ledger.served_occurrence_keys(tuple(keys_on(now))) else ""
+        days = [tuple(keys_on(now - timedelta(days=back))) for back in range(DAYS_BACK + 1)]
+        if any(ledger.occurrence_delivered(keys) for keys in days):
+            return "delivered"
+        return "open" if any(ledger.served_occurrence_keys(keys) for keys in days) else ""
     except Exception:
         logging.warning("[poll] 查不出這幾張會診寄過沒有，照常寄", exc_info=True)
         return ""

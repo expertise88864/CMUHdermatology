@@ -29,7 +29,7 @@ def quiet(monkeypatch, tmp_path):
     monkeypatch.setattr(cq, "_ledger_obj", DeliveryLedger(str(tmp_path / "ledger.sqlite3")))
 
 
-@pytest.mark.parametrize("how", ["ended before it was written down", "timed out, later confirmed"])
+@pytest.mark.parametrize("how", ["ended before it was written down", "timed out, later confirmed", "timed out, confirmed the day after"])
 def test_a_mail_that_arrived_is_not_sent_again_next_morning(monkeypatch, quiet, how):
     job = _JobHarness(monkeypatch, _base_cfg(), roster_texts=["測試甲B7(163)0900000013(測試乙)12/30(13:20)"])
     known, ended = {"0900000001|12/01|08:00"}, []
@@ -59,6 +59,10 @@ def test_a_mail_that_arrived_is_not_sent_again_next_morning(monkeypatch, quiet, 
     if how.startswith("timed out"):
         cq._do_full_job("poll")                                     # 還不知道有沒有寄到：不寄，也不說已經通知過
         assert len(job.sent) == 1 and len(known) == 1
+        if how.endswith("day after"):
+            _it_is(monkeypatch, datetime(2026, 12, 31, 0, 5))
+            cq._do_full_job("poll")                                 # 過了午夜，昨天那一封還沒有結果：一樣不寄（外審 PR #199）
+            assert len(job.sent) == 1 and len(known) == 1
         for one in cq._get_ledger().unresolved():
             assert cq._get_ledger().resolve_unknown(one["delivery_id"], delivered=True)
     _it_is(monkeypatch, datetime(2026, 12, 31, 6, 1))
