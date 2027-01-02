@@ -27,6 +27,7 @@
 | F1–F3 照光劑量的計算 | `uvb_dose.py`；日期怎麼讀、怎麼寫回在 `uvb_dates.py`（都不碰畫面，有測試） |
 | F1–F3 照光的讀寫流程 | `main.py` 的 `_update_uvb_dose_core`；備註欄讀寫 `his_memo_port.py` |
 | F2／F3 的療程 2／3 與卡號：規則、讀「醫師上次」清單（`his_visit_history.py`）；詢問醫師、填卡號（`photo_course.py`） | `his_visit_history.py` |
+| F9／F10 每一步的確認（選項選到了沒、片語帶回了沒） | `his_consent.py` |
 | 熱鍵做到一半要醫師勾選時開視窗、等答案（F4、F6 共用） | `main_window/ask_doctor.py` |
 | F9／F10 同意書 | `main.py` 的 `script_F9_F10_consent_form_adaptive`、`_f9_f10_round*` |
 | F11 | `main.py` 的 `_f11_*`；療程欄讀值 `course_value.py` |
