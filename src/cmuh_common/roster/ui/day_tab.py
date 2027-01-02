@@ -1630,7 +1630,7 @@ class _DayEditDialog(tk.Toplevel):
         for scope in ("pgy", "clerk", "external", "family"):
             for c, days in ((inp.leaves or {}).get(scope) or {}).items():
                 leaves.setdefault(c, set()).update(days or ())
-        for scope in ("external", "family"):
+        for scope in ("clerk", "external", "family"):
             for c, slots in inp.session_leaves.get(scope, {}).items():
                 if (self.d, self.session) in slots:
                     leaves.setdefault(c, set()).add(self.d)

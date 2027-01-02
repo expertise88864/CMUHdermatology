@@ -71,7 +71,7 @@ def only_asks(clause: str) -> bool:
 
 
 #: 寫在病名後面的懷疑：「scabies suspected」「乾癬可能性高」
-_UNSURE_AFTER = rule(r"\s*(?:\([^)]*\)\s*)?(?:(?:is|was|are|still|also|highly|strongly|most|to|be|can|cannot|can't|not|could)\s+)*"
+_UNSURE_AFTER = rule(r"\s*[(（]\s*(?:r\s*/?\s*o|rule[- ]?out|suspect(?:ed)?|susp\.?|疑似?|懷疑|待排除)\s*[)）]|\s*(?:\([^)]*\)\s*)?(?:(?:is|was|are|still|also|highly|strongly|most|to|be|can|cannot|can't|not|could)\s+)*"
                            r"(?:suspected|suspicious|likely|probable|possible|favou?red|considered|ruled out|excluded)\b(?!\s+(?:due|related|caused|from|second|induced|triggered))"
                            r"|\s*susp\b|\s*[,，]?\s*(?:(?:病理|切片|biopsy)\s*)?(?:尚未|還沒有?|未)(?:證實|確認|確診)(?![前後])|\s*(?:的)?(?:可能|疑似|待排除|待確認|待查)|\s+or\s+other\b"
                            r"|\s*[,，]\s*(?:(?:most|highly|clinically)\s+)?(?:suspected|suspicious|likely|probabl[ey]|possibl[ey]|susp\b|疑似|懷疑|可能|待排除|待確認|待查)[\s.。;；)）]*$", re.I)
@@ -99,7 +99,7 @@ _ONLY_AVOID = rule(r"prevent|avoid|risk", re.I)
 #: 「AD, father asthma」：家人後面直接接病名
 _KIN = rule(r"(?<!by )(?<!per )(?<!to )(?<!with )(?<!from )(?<!told )(?<!nursing )(?<!feeding )\b(?:(?:grand)?(?:mother|father)|grand(?:ma|pa)|brother|sister|parents?|son|daughter|wife|husband|spouse|aunt|uncle|cousin|room-?mate|colleague|classmate|co-?worker|caregiver|partner|boyfriend|girlfriend|neighbou?r|mom|mum|dad)\s+(?:(?:severe|mild|childhood|old|chronic)\s+)?$", re.I)
 _BUT = rule(r"\b(?:but|except|however|although)\b|但是?|除了|只有", re.I)
-_MINUS = rule(r"\s*:?\s*(?:\(\s*[-−–]\s*\)|[-−–](?=\s*(?:[,;/、，。]|$)))|\s*[(（]\s*(?:denied|否認|無|沒有|no|nil|neg(?:ative)?|陰性)\s*[)）]|\s*:?\s*(?:(?:was |were |is |are )?(?:ruled out|excluded|neg(?:ative)?\b|denied)|已?排除|陰性|否認)|\s*(?:(?:is|was|were|has been|have been)\s+)?(?:not\s+(?:been\s+)?(?:seen|found|noted|present|supported|confirmed|proven|proved|demonstrated|established|identified|favou?red)|unproven|absent)\b|\s*[,，]?\s*(?:(?:病理|切片|biopsy|patho?(?:logy)?|檢查|化驗)(?:報告|結果)?\s*)?(?:(?<!尚)未|沒有?|無法|不)(?:被|獲得?|經)?(?:病理|切片)?(?:證實|支持|確認)(?![前後])|(?:\s+(?:attack|pain|flare|relapse|recurrence|infection))?\s*[?？]+[\"”」]?\s*(?:(?:當時|後來|切片|結果|病理)\s*)*(?:no|not|neg(?:ative)?|不是|沒有|否)(?![a-z])"
+_MINUS = rule(r"\s*(?:[(（]\s*|(?:-+>|=>|→)\s*)(?:(?:been\s+)?(?:ruled out|excluded)|已?排除)\s*[)）]?|\s*:?\s*(?:\(\s*[-−–]\s*\)|[-−–](?=\s*(?:[,;/、，。]|$)))|\s*[(（]\s*(?:denied|否認|無|沒有|no|nil|neg(?:ative)?|陰性)\s*[)）]|\s*:?\s*(?:(?:was |were |is |are )?(?:ruled out|excluded|neg(?:ative)?\b|denied)|已?排除|陰性|否認)|\s*(?:(?:is|was|were|has been|have been)\s+)?(?:not\s+(?:been\s+)?(?:seen|found|noted|present|supported|confirmed|proven|proved|demonstrated|established|identified|favou?red)|unproven|absent)\b|\s*[,，]?\s*(?:(?:病理|切片|biopsy|patho?(?:logy)?|檢查|化驗)(?:報告|結果)?\s*)?(?:(?<!尚)未|沒有?|無法|不)(?:被|獲得?|經)?(?:病理|切片)?(?:證實|支持|確認)(?![前後])|(?:\s+(?:attack|pain|flare|relapse|recurrence|infection))?\s*[?？]+[\"”」]?\s*(?:(?:當時|後來|切片|結果|病理)\s*)*(?:no|not|neg(?:ative)?|不是|沒有|否)(?![a-z])"
                     r"|\s*[,，]?\s*(?:(?:is|was|seems)\s+)?(?:(?:less|un)[ ]?likely|excluded|ruled out)\b|\s*[:：]\s*(?:no|none|nil|無|沒有)(?![a-z])(?!\s+(?!evidence|history|hx|known|definite|sign|at |now|so )[A-Za-z]{2,})|\s*[:：]?\s*(?:normal|WNL|正常)\b(?!\s*(?:saline|skin))", re.I)
 _PLUS = rule(r"\s*:?\s*(?:\(\s*\+\s*\)|\+(?=\s*(?:[,;/、，。]|$))|positive|陽性)", re.I)
 _MARKS = rule(r"\s*[:：=]?\s*\(?\s*([+\-−–](?:\s*/\s*[+\-−–])+)")                         # 「DM/HTN/HBV: -/+/-」
@@ -392,6 +392,8 @@ def _said_no(c: _Clause, states: dict[int, str]) -> None:
         inside = [n for n, (start, _end, _entry) in enumerate(c.terms) if sign.start() <= start < stop]
         for n in inside:
             states.setdefault(n, state)
+        if state is DENIED and not inside:
+            _no_to_or(c, sign, stop, limit, states)
         if state is DENIED and inside and not re.match("not|rather|instead|不是|並非|不像|less|un", sign[0], re.I):       # 「not scabies, eczema」
             lists.append((sign, inside, stop, limit))
     for sign, inside, stop, limit in lists:
@@ -408,6 +410,25 @@ def _said_no(c: _Clause, states: dict[int, str]) -> None:
             whole = bool(_BARE.fullmatch(c.text[c.terms[n][1]:limit]))
         for n in run:
             states.setdefault(n, DENIED if whole and len(signs) == 1 and not c.terms[n][2].skin else DOUBTFUL)     # 前面每一個都自己寫了 no，這一個沒寫：看不出來
+
+
+#: 「no fever, chills, 」：病名前面的症狀，一項最多三個字
+_PLAIN_LIST = rule(r"(?:\s*[,，]?\s*[A-Za-z][A-Za-z\-]*(?:\s+[A-Za-z\-]+){0,2})?\s*(?:[,，]\s*[A-Za-z][A-Za-z\-]*(?:\s+[A-Za-z\-]+){0,2}\s*)*[,，]\s*", re.I)
+_OR_LAST = rule(r"\s*[,，]\s*(?:or|nor)\s+", re.I)
+
+
+def _no_to_or(c: _Clause, sign: re.Match[str], stop: int, limit: int, states: dict[int, str]) -> None:
+    """「no fever, melanoma, or BCC」：最後用 or 接起來的，整串都是沒有。"""
+    first = next((n for n, (start, _end, _entry) in enumerate(c.terms) if start >= stop), None)
+    if first is None or c.terms[first][0] >= limit or sign[0].lower() not in ("no", "without", "w/o", "not") or not _PLAIN_LIST.fullmatch(c.text[sign.end():c.terms[first][0]]):
+        return
+    last = first
+    while last + 1 < len(c.terms) and c.terms[last + 1][0] < limit and _JOINED.fullmatch(between := c.text[c.terms[last][1]:c.terms[last + 1][0]]):
+        last += 1
+        if _OR_LAST.fullmatch(between):
+            for n in range(first, last + 1):
+                states.setdefault(n, DENIED)
+            return
 
 
 def _said_no_to_the_end(c: _Clause, states: dict[int, str]) -> None:
@@ -524,6 +545,9 @@ _RELATIVE = rule(r"\s*[(（]\s*(?:父|母|爸|媽|兄|哥|弟|姊|妹|兒|女兒
 _ALL_NEGATIVE = rule(r"(?:\s*(?:[/,，、&+]\s*(?:and\s+)?|and\s+)(?!all\b|both\b)[A-Za-z][A-Za-z\-]{1,9})*\s*(?:篩檢|篩檢為|檢查|抽血|都|皆|均|全|:|：|\b(?:all|both|are|were|is|was|tests?|serology|screen(?:ing|ed)?|results?)\b|\s)*\s*(?:陰性|neg(?:ative)?\b|non-?reactive\b|\(\s*[-−–]\s*\))", re.I)
 #: 「DM, HTN, CKD: all denied」：說的是前面整串
 _ALL_NO = rule(r"\s*[:：]?\s*(?:(?:were|are|was|is)\s+)?(?:\b(?:all|both)\b|皆|均|都|全部?)\s*(?:為|是|were|are|:|：)?\s*(?:(?:neg(?:ative)?|denied|none|nil|no)\b|無|沒有|陰性|否認|[(（]\s*[-−–]\s*[)）]|[-−–](?=\s*(?:[,;，;]|$)))", re.I)
+#: 一串寫完才用冒號說沒有
+_ALL_AT_ONCE = rule(r"\s*[:：]", re.I)
+_LAST_AND, _SAID_NO = rule(r"\s*(?:\b(?:and|or)\b|和|及|與|或)\s*", re.I), rule(r"\s*(?:(?:are|were)\s+)?(?:denied|否認)", re.I)
 _GERMS = rule("A1[5-9]|A5[0-3]|B1[5-9]|B2[04]|Z21")
 
 
@@ -566,6 +590,17 @@ def _marked(c: _Clause, states: dict[int, str]) -> None:
                 if one != n and (_PLUS.match(c.text, c.terms[one][1]) or _MINUS.match(c.text, c.terms[one][1])):
                     break
                 states[one] = DENIED
+            _listed_before(c, states, run[0], end)
+
+
+def _listed_before(c: _Clause, states: dict[int, str], first: int, end: int) -> None:
+    """「DM, HTN, CAD: denied」「psoriasis and urticaria denied」：前面自己沒寫有沒有的，也是同一串。皮膚病看不出來，列出來問。"""
+    for one in range(first - 1, -1, -1):
+        between = c.text[c.terms[one][1]:c.terms[one + 1][0]]
+        joined = _JOINED.fullmatch(between) and "." not in between and (_ALL_AT_ONCE.match(c.text, end) or _LAST_AND.fullmatch(between) and _SAID_NO.match(c.text, end))
+        if not joined or states.get(one) or _PLUS.match(c.text, c.terms[one][1]) or _MINUS.match(c.text, c.terms[one][1]):
+            break
+        states[one] = DOUBTFUL if c.terms[one][2].skin else DENIED
 
 
 def plain_items(text: str) -> str:

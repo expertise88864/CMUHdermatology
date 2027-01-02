@@ -23,7 +23,6 @@ RED, BLACK = 1, -1
 KING, ADVISOR, ELEPHANT, HORSE, ROOK, CANNON, PAWN = range(1, 8)
 NAMES = {RED: {1: "帥", 2: "仕", 3: "相", 4: "傌", 5: "俥", 6: "炮", 7: "兵"},
          BLACK: {1: "將", 2: "士", 3: "象", 4: "馬", 5: "車", 6: "砲", 7: "卒"}}
-VALUE = {KING: 10000, ADVISOR: 20, ELEPHANT: 20, HORSE: 45, ROOK: 90, CANNON: 45, PAWN: 10}
 LEVELS = {"easy": "簡單", "normal": "普通", "hard": "困難", "best": "高手"}
 MAX_PLIES = 300                           # 超過這麼多手算和棋
 QUIET_PLIES = 120                         # 這麼多手都沒有吃子也算和棋

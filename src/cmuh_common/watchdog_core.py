@@ -163,11 +163,11 @@ _V6_TO_V7_MAX_STALE = {
 }
 
 # [D] Crash loop 偵測：per-program 啟動歷史 (timestamp list)
-# 若 10 分鐘內超過 5 次啟動 → 暫停該 program 30 分鐘
+# 若 15 分鐘內超過 5 次啟動 → 暫停該 program 30 分鐘
 _RESTART_HISTORY: dict = {}    # name → [timestamps]
 _SUSPENDED_UNTIL: dict = {}    # name → suspend_until_timestamp
 _CRASH_LOOP_LOCK = threading.Lock()
-CRASH_LOOP_WINDOW_SEC = 600       # 10 分鐘
+CRASH_LOOP_WINDOW_SEC = 900       # 15 分鐘：重開之間至少隔 90 秒，實際約 2 分鐘一次；10 分鐘內數不到 6 次
 CRASH_LOOP_MAX_RESTARTS = 5       # 內 5 次以上 → 視為 crash loop
 CRASH_LOOP_SUSPEND_SEC = 1800     # 暫停 30 分鐘
 # [AC-07] crash-loop 啟動歷史落盤路徑。--once 模式每次都是全新行程,記憶體 dict 會歸零 →
@@ -629,8 +629,6 @@ def _migrate_config(cfg: dict) -> tuple:
     return cfg, True
 
 
-def get_root() -> Path:
-    return _ROOT
 
 
 # ─── psutil ─────────────────────────────────────────────────────────────

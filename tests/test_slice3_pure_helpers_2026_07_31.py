@@ -202,7 +202,7 @@ def test_retention_default_rules_take_the_settings_dir_as_an_argument(tmp_path):
     三個 rule builder 本來就都收路徑，這樣才一致 —— 也才測得到。"""
     from cmuh_common.retention import default_rules
     rules = default_rules(str(tmp_path))
-    assert len(rules) == 3
+    assert len(rules) == 4
     dirs = [r.directory if hasattr(r, "directory") else str(r) for r in rules]
     joined = " ".join(dirs)
     assert "debug_dumps" in joined and "consult_shots" in joined

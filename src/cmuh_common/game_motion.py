@@ -37,14 +37,8 @@ def out(t: float) -> float:
     return 1 - (1 - t) ** 3
 
 
-def both(t: float) -> float:
-    """慢慢出發、慢慢停：在盤面上走一格。"""
-    return t * t * (3 - 2 * t)
 
 
-def back(t: float) -> float:
-    """超過一點點再回來：放下、選起。"""
-    return 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2
 
 
 def steady(t: float) -> float:

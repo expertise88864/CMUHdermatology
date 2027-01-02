@@ -12,7 +12,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, NamedTuple
 
 from cmuh_common import ui_theme as theme
-from cmuh_common.atomic_io import atomic_write_json, safe_load_json
+from cmuh_common.atomic_io import atomic_write_json, safe_load_json_ex
 from main_window.page_dialog import PageDialog
 
 if TYPE_CHECKING:
@@ -29,14 +29,19 @@ class Kept(NamedTuple):
 
 
 def load(path: str) -> dict[str, tuple[int, int]]:
-    saved = safe_load_json(path, {})
+    return _load(path)[0]
+
+
+def _load(path: str) -> tuple[dict[str, tuple[int, int]], bool]:
+    """第二個：這一刻讀不到（檔案還在，被別的程式鎖住）。"""
+    saved, how = safe_load_json_ex(path, {})
     good: dict[str, tuple[int, int]] = {}
     for code, pair in (saved.items() if isinstance(saved, dict) else ()):
         try:
             good[str(code)] = int(pair[0]), int(pair[1])
         except (TypeError, ValueError, IndexError, KeyError):
             continue
-    return good
+    return good, how == "error"
 
 
 def begin(path: str) -> None:
@@ -54,7 +59,9 @@ def _save(path: str, counts: dict[str, tuple[int, int]]) -> None:
 
 def record(path: str, offered: Sequence[Option], answer: Sequence[Option]) -> None:
     """`offered`：視窗剛打開時的列；`answer`：按「帶入」時的列。前面的順序一樣，醫師自己加的在最後。"""
-    counts = load(path)
+    counts, locked = _load(path)
+    if locked:                      # 存下去會把以前的次數蓋掉：這一次不記
+        return
     seen = False
     for first, last in zip(offered, answer, strict=False):
         if first.place is None and first.ticked:

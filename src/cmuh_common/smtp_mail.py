@@ -57,8 +57,6 @@ CREDENTIALS_FILE = Path(get_settings_dir()) / "smtp_credentials.json"
 # 程式共用同一個 Gmail 帳號，各自以為自己有 30 封／小時。詳細取捨見該模組 docstring。
 from cmuh_common import mail_quota as _quota
 
-RATE_LIMIT_WINDOW_SEC = _quota.WINDOW_SEC   # 統計區間 1 小時
-RATE_LIMIT_MAX = _quota.TOTAL_MAX           # 1 小時內最多 30 封（跨行程合計）
 DEFAULT_MAX_RETRIES = 2
 MAX_RETRIES = 5
 
@@ -66,7 +64,6 @@ MAX_RETRIES = 5
 SmtpRateLimitExceeded = _quota.MailQuotaExceeded
 
 CATEGORY_CLINICAL = _quota.CATEGORY_CLINICAL
-CATEGORY_SYSTEM = _quota.CATEGORY_SYSTEM
 
 # 行程內那層的 deque 本體（降級時唯一生效的一層）。指向 mail_quota 的同一個物件，
 # 測試沿用 `smtp_mail._recent_send_reservations` 觀察行程內狀態仍然有效。

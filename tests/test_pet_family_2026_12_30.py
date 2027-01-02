@@ -272,8 +272,10 @@ def test_nap_partners_go_to_each_other_before_sleeping(pair, clock):  # noqa: F8
     ctl_.state.life["pals"] = {"1-2": friends._new() | {"n": 12, "kind": "nap"}}
     assert not ctl_.tuck_in(va) and ctl_.tuck_in(vb) and vb.state == "goto"
     va.state = "sleep"
+    ctl_.user_away = False                                                      # 閒置滿 30 分鐘才睡，那時已經不是「暫時離開」
     while vb.state == "goto":                                                   # 走到了就停，之後會自己散步
-        _play(ctl_, clock, va, vb, .05)
+        for v in (va, vb):
+            v.step(.05, 0.0)
     assert abs(va.x - vb.x) <= (va.extent()[0] + vb.extent()[0]) * duets.NEAR + 6 and not ctl_.tuck_in(vb)
 
 

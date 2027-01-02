@@ -239,7 +239,9 @@ class Game:
         return p == self.turn and self.phase == "discard" and self.drew and is_win(self.hands[p])
 
     def self_kongs(self, p: int) -> list:
-        """可以暗槓/加槓的牌。"""
+        """可以暗槓/加槓的牌。沒有牌可以補了就不能槓（和電腦、大明槓同一個規則）。"""
+        if self.live() <= 0:
+            return []
         c = Counter(self.hands[p])
         out = [t for t, n in c.items() if n == 4]
         out += [m.tiles[0] for m in self.melds[p] if m.kind == "pung" and m.tiles[0] in c]

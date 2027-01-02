@@ -91,8 +91,6 @@ def default_r_doctor_settings(today: date | None = None) -> dict:
             if today >= R_DOCTOR_TRANSITION_DATE else _R_DOCTOR_SETTINGS_BEFORE)
 
 
-# 向後相容常數(import 當下凍結)。呼叫端要【當下】正確值請用 default_r_doctor_settings()。
-DEFAULT_R_DOCTOR_SETTINGS = default_r_doctor_settings()
 
 DEFAULT_DOCTOR_SETTINGS = [
     {"name": "張廖年峰", "doc_no": "D15728", "notifications": True},

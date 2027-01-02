@@ -38,6 +38,16 @@ _SEPARATED = rule(r"(?:[.。;；,，]|-{2,}|-+>|→|←|\|)\s*$")
 #: 這些字後面的日期、分數是在說別的事
 _ABOUT = rule(r"(?:\b(?:on|since|at|from|until|till|by|before|after|to|last|next|visit|op|surgery|bx|biopsy|excision|LMP|EDC|MC|RTC|NRS|VAS|IGA|BP|MP|VA|score|scale|power|strength|pain)|[於從从自至到~～]|上次|下次|預約|改約|回診|約)[\s:：]*$", re.I)
 _HALVES = frozenset((2, 3, 4, 5, 10))
+#: 「3/4 better」是好了四分之三
+_SHARE = rule(r"[)\]]?\s*(?:better|improv|resol|clear|heal|remain|left|的|好)", re.I)
+#: 「1/6 拆線」「8/6 回診」：還沒到的那一天要做的事
+_TO_COME = rule(r"[)\]]?\s*(?:回診|拆線|手術|開刀|切片|看報告|預約|RTC|f/?u\b|op\b|OPD\b|return|appointment|remove stitch|stitch)", re.I)
+
+
+def _next_one(today: date, month: int, day: int) -> date | None:
+    """接下來的那一個幾月幾日；年底寫的「1/6」是明年。"""
+    soon = _on(today.year, month, day)
+    return soon if soon is None or soon > today else _on(today.year + 1, month, day)
 
 
 def _on(year: int, month: int, day: int) -> date | None:
@@ -73,17 +83,20 @@ def dates(text: str, today: date) -> list[_Mark]:
     """每一段紀錄開頭的日期：（從哪裡, 到哪裡, 哪一天）。「on (2021/4/7)」是句子裡提到的，不算。"""
     whole = [(m, _on(int(m[1]), int(m["month"]), int(m["day"]))) for one in (_DATE, _EIGHT_DIGITS) for m in one.finditer(text)]
     whole += [(m, _on(int(m["year"]), _month_of(m), int(m["day"]))) for one in _OTHERS for m in one.finditer(text)]
+    short = [(m, _without_year(m, today)) for m in _SHORT.finditer(text)]
+    visits = {text.rfind("\n", 0, m.start()) for m, _day in short                 # 這份病歷一行一行用「12/20」開頭記日期
+              if m["day"] and int(m["day"]) not in _HALVES and _AGE.fullmatch(text, text.rfind("\n", 0, m.start()) + 1, m.start())}
     found: list[_Mark] = []
     begun = -1                                  # 開頭就是日期的那一行，從哪裡開始
-    for match, day in sorted([*whole, *((m, _without_year(m, today)) for m in _SHORT.finditer(text))], key=lambda one: (one[0].start(), -one[0].end())):
+    for match, day in sorted([*whole, *short], key=lambda one: (one[0].start(), -one[0].end())):
         if day is None or day > today or found and match.start() < found[-1][1]:
             continue
         start = match.start() + len(match[0]) - len(match[0].lstrip())
         line = text.rfind("\n", 0, start) + 1
         first, before = bool(_AGE.fullmatch(text, line, start)), _just_before(text, line, start)
         if match.re is _SHORT:                                  # 要認得是同一條規則，所以它不用 `rule`
-            fraction = bool(match["day"]) and int(match["day"]) in _HALVES and int(match["month"]) < int(match["day"]) and (today - day).days > 92
-            coming = bool(match["day"]) and not first and (soon := _on(today.year, int(match["month"]), int(match["day"]))) is not None and 0 < (soon - today).days < 120       # 「12/20 op, 12/27 拆線」：還沒到的那一天是預約
+            fraction = bool(match["day"]) and int(match["day"]) in _HALVES and int(match["month"]) < int(match["day"]) and (today - day).days > 92 and not (first and visits and not _SHARE.match(text, match.end()))
+            coming = bool(match["day"]) and (not first or bool(_TO_COME.match(text, match.end()))) and (soon := _next_one(today, int(match["month"]), int(match["day"]))) is not None and 0 < (soon - today).days < 120       # 「12/20 op, 12/27 拆線」：還沒到的那一天是預約
             marked = not fraction and not coming and (first or begun == line and not _ABOUT.search(before) and abs((found[-1][2] - day).days) < 370 and (bool(_SEPARATED.search(before)) or text[start - 1].isspace() and _yearless(text, line)))
         else:
             marked = first or match[0].lstrip()[:1] in "([" or bool(_NOTE_BEGINS.match(text, match.end()) or _STOPPED.search(before)) or begun == line and not _ABOUT.search(before)

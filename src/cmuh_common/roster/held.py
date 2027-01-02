@@ -52,13 +52,6 @@ def is_held(inp, iso: str, session: str, code) -> bool:
     return str(code) in held_codes(inp, iso, session)
 
 
-def has_held(inp) -> bool:
-    return any(held_codes(inp, iso, s)
-               for iso, sessions in (getattr(inp, "held", None) or {}).items()
-               for s in (sessions or {})) or any(
-        held_codes(inp, iso, s)
-        for iso, sessions in (getattr(inp, "held_people", None) or {}).items()
-        for s in (sessions or {}))
 
 
 def _scheduled(inp, iso: str) -> bool:

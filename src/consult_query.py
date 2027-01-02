@@ -109,6 +109,7 @@ from cmuh_common.logging_setup import attach_queue_handler, setup_logging  # noq
 from cmuh_common.paths import get_app_dir, get_settings_dir, restart_self  # noqa: E402
 from cmuh_common.pidfile import window_alive  # noqa: E402
 from cmuh_common.consult_glance import Setup, add_new, glance  # noqa: E402
+from cmuh_common.consult_poll import Unreadable, already_mailed  # noqa: E402
 from cmuh_common.consult_settings_view import ConsultSettingsView  # noqa: E402
 from cmuh_common.platform_win import is_admin, run_as_admin  # noqa: E402
 from cmuh_common.process_launch import launch_python_script  # noqa: E402
@@ -137,7 +138,6 @@ except Exception:
 from cmuh_common import consult_keepalive as _keepalive  # noqa: E402
 from cmuh_common import mail_contacts as _mail_contacts  # noqa: E402
 
-BASE_DIR = Path(get_app_dir())
 SETTINGS_DIR = Path(get_settings_dir())
 CONFIG_FILE = SETTINGS_DIR / "consult_query_config.json"
 LOG_FILE = SETTINGS_DIR / "consult_query.log"
@@ -978,19 +978,6 @@ def find_windows(class_name: str | None = None, title_prefix: str | None = None,
     return result
 
 
-def wait_window(class_name: str | None = None, title_prefix: str | None = None,
-                pids: set | None = None, timeout: float = 60.0,
-                interval: float = 0.4) -> int | None:
-    """輪詢等待視窗出現，回傳 hwnd（逾時回 None）。"""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if not running.is_set():
-            return None
-        hits = find_windows(class_name, title_prefix, pids)
-        if hits:
-            return hits[0]
-        time.sleep(interval)
-    return None
 
 
 def enum_children(parent_hwnd: int) -> list:
@@ -1508,9 +1495,6 @@ def _read_roster_snapshot(consult_hwnd: int) -> tuple:
     return children, radios, [t for _h, t, _r in radios]
 
 
-def _read_roster_once(consult_hwnd: int) -> list:
-    """讀一次目前的病人清單列 → [文字, ...]。純 IO,不做判定。"""
-    return _read_roster_snapshot(consult_hwnd)[2]
 
 
 class _RosterTexts(list):
@@ -1811,7 +1795,6 @@ def _format_patient_roster(texts: list, label: str = "今日會診病人") -> st
 # (靛)兩色底橫幅清楚區分、好閱讀。
 _MAIL_ACCENT = "#0f766e"       # 主強調:醫療綠
 _MAIL_INK = "#1a2230"          # 主要文字
-_MAIL_BODY = "#39434f"         # 內文
 _MAIL_SUB = "#5b6470"          # 次要(表格欄位)
 _MAIL_MUTED = "#8a9099"        # 灰標
 _MAIL_FAINT = "#a3a8b0"        # 更淡(欄位小標/頁尾)
@@ -6369,7 +6352,7 @@ def _unserved_trigger_uids(trigger_uids, served_keys) -> tuple:
 
 
 def _consult_occurrence_keys(trigger_label: str, trigger_uids=(),
-                             new_ids=()) -> tuple:
+                             new_ids=(), day: datetime | None = None) -> tuple:
     """這一次【寄送機會】的識別 —— ★與內容識別是兩回事★(批次AE-8)。
 
     `_consult_business_key()` 回答的是「這是哪一份未簽清單、寄給誰」;同一份
@@ -6403,7 +6386,7 @@ def _consult_occurrence_keys(trigger_label: str, trigger_uids=(),
     if uids:
         return tuple(f"trigger:{u}" for u in uids)
     label = str(trigger_label or "")
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = (day or datetime.now()).strftime("%Y-%m-%d")
     if ":" in label:                       # 排程時刻(12:40 / 17:10 …)
         return (f"sched:{today}|{label}",)
     ids = sorted({str(i) for i in (new_ids or ()) if str(i)})
@@ -7667,8 +7650,15 @@ def _do_full_job(trigger_label: str, override_recipients=None, *,
                 # [2026-06-25] 輪詢 poll:只在「出現新病歷號」時才寄;否則靜默結束
                 # (不寄、不更新基準 → 下一輪仍會再比對)。email/手動觸發不受此限,照常無條件寄。
                 _poll_extract_note = ""
+                _unreadable = None
                 if trigger_label == "poll":
                     if his_result.status is ConsultQueryStatus.ROSTER_UNKNOWN:
+                        _unreadable = Unreadable(os.path.join(get_settings_dir(), "consult_unreadable.json"))
+                        if not _unreadable.due():
+                            logging.warning("[poll] 會診清單還是讀不到，一小時內已經通知過 → 這一輪不寄")
+                            diagnostic.emit("done", "skipped", error="parse", reason="verify_his")
+                            _note_job_failure(_developer_alert_recipients(), "會診清單讀不到（HIS 的畫面可能改了）")
+                            return
                         # [CQ-01] 清單解析失敗/停用 → 無法判斷有沒有新會診。fail-open 照常
                         # 寄信(信首註明以截圖為準),且【不更新基準】——避免把「解析失敗=空
                         # 集合」當成基準,下輪擷取恢復後所有未回覆會診都變「新」→ 對團隊重複
@@ -7789,6 +7779,15 @@ def _do_full_job(trigger_label: str, override_recipients=None, *,
                             else:
                                 diagnostic.emit("done", "skipped", error="parse",
                                                 reason="verify_his")
+                            _note_job_success()
+                            return
+                        # 寄到了、還沒記下來程式就結束（或逾時後來才確認）：補記，隔天早上才不會整份再寄一次
+                        _sent = "" if _lost else already_mailed(_get_ledger(), lambda day, _ids=_occ_new_ids: _consult_occurrence_keys("poll", (), _ids, day), datetime.now())
+                        if _sent:
+                            if _sent == "delivered":
+                                _save_notified_if_eligible(roster_texts, _poll_sig, reason="補記已寄出的會診")
+                            logging.info("[poll] 這 %d 筆會診的信%s → 不再寄", len(_new), "已經寄到" if _sent == "delivered" else "還在確認有沒有寄到")
+                            diagnostic.emit("done", "skipped")
                             _note_job_success()
                             return
                         logging.info("[poll] 偵測到 %d 筆新會診 → 寄出目前全部未回覆清單",
@@ -8034,6 +8033,8 @@ def _do_full_job(trigger_label: str, override_recipients=None, *,
                 #   是兩個問題。截圖後回讀失敗時內容仍可信(照寄),但我們沒有
                 #   確認過它仍代表當下 → 不可以宣稱這些都已經通知過。
                 #   見 `_may_update_baseline` / `_RosterSnapshot.as_unverified`。
+                if _unreadable:
+                    _unreadable.told()
                 if trigger_label != "email":
                     try:
                         _save_notified_if_eligible(
@@ -8075,6 +8076,8 @@ def _do_full_job(trigger_label: str, override_recipients=None, *,
                                        DeliveryOutcomeUnknown))
                 if isinstance(e, DeliveryOutcomeUnknown):
                     logging.error("會診查詢:寄信結果不明 → 不重試(避免重複寄出):%s", e)
+                    if _unreadable:
+                        _unreadable.told()
                 elif isinstance(e, UnmanagedSessionError):
                     logging.error("會診查詢:%s", e)
                 elif isinstance(e, JobSuperseded):

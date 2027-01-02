@@ -1350,3 +1350,16 @@ def test_excimer_unconfirmed_memo_states_have_audit(
     assert len(audit) == 1
     assert audit[0]["outcome"] == main._LEDGER_SUBMITTED
     assert audit[0]["detail"].to_payload() == {"t": "reason", "code": reason}
+
+
+def test_a_part_that_could_not_be_worked_out_is_named_to_the_doctor(monkeypatch, fake_his, caplog):
+    """同一天的另一個部位寫了減量：主行照常更新，那一段不動，並且說是哪一段（2027-01-02）。"""
+    day = date.today() - timedelta(days=3)
+    other = f"UVB trunk: 640 mj/cm2 (7) on ({day:%Y/%m/%d}), decrease 50 each time, MAX: 900, SECRET illness"
+    port = FakeMemoPort(_memo() + "\n" + other)
+    with caplog.at_level("INFO"):
+        assert main._update_uvb_dose_core("F2", strict=True, memo_port=port)
+    assert "850 mj/cm2 (36)" in port.text and port.text.endswith(other)
+    told = [message for title, message in fake_his if title == "有照光部位沒有更新"]
+    assert len(told) == 1 and "UVB trunk: 640 mj/cm2 (7)" in told[0]
+    assert "SECRET" not in caplog.text

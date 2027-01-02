@@ -32,7 +32,7 @@ from cmuh_common.roster.rules import (
     RELAX_NAMES, RELAX_ORDER, collect_directives, preferred_weekday_days,
     rules_for, run_prechecks,
 )
-from cmuh_common.roster.weekend_share import counted_blocks, cumulative_targets
+from cmuh_common.roster.weekend_share import counted_blocks, cumulative_targets, from_last_holiday
 
 
 def apply_boundary_from_prev(ctx: SolveContext) -> None:
@@ -44,7 +44,14 @@ def apply_boundary_from_prev(ctx: SolveContext) -> None:
       - 月初=週日（上月末=週六）
       - 月初=週一國定假日（上月末=六日 → 三連休跨月,codex 指出的 case）
       - 月初=週日+後續連假（春節型,鏈到第一個非假日或週六為止）
-    呼叫前 ctx 需已 prepare() 且設好 prev_last_weekend。等冪,可重複呼叫。"""
+    呼叫前 ctx 需已 prepare() 且設好 prev_last_weekend。等冪,可重複呼叫。
+
+    月初是週六、前一天是國定假日時，改看前一天是誰（`from_last_holiday`）；那幾天已經指定給
+    別人、或那個人請假，就不固定，交給其他規則排（預檢會提醒）。"""
+    who, days, why_not = from_last_holiday(ctx)
+    told = [*ctx.locks.items(), *ctx.annual_holiday.items(), *((d, one) for one, each in ctx.must_duty.items() for d in each)]
+    if who and not why_not and all(one == who for d, one in told if d in days):
+        ctx.boundary_fix.update(dict.fromkeys(days, who))
     if not ctx.prev_last_weekend or not ctx.days:
         return
     prev_sat, prev_person = ctx.prev_last_weekend

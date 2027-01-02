@@ -106,63 +106,6 @@ class TestThrottledExceptionLog:
         assert len(t._seen) <= ts._MAX_SIGNATURES
 
 
-# ══ 回呼例外記錄器 ════════════════════════════════════════════════════════
-class TestCallbackExceptionLogger:
-    def test_the_handler_logs_instead_of_stderr(self, caplog):
-        class _FakeRoot:
-            pass
-
-        root = _FakeRoot()
-        handler = ts.install_callback_exception_logger(root, "測試程式")
-        assert root.report_callback_exception is handler
-        try:
-            raise RuntimeError("回呼裡炸了")
-        except RuntimeError:
-            info = sys.exc_info()
-        with caplog.at_level(logging.ERROR):
-            handler(*info)
-        assert any("測試程式" in r.getMessage() for r in caplog.records)
-
-    def test_the_handler_itself_never_raises(self):
-        """★最後一道網不可以自己破洞★ 連節流器壞掉都要吞。"""
-        class _FakeRoot:
-            pass
-
-        handler = ts.install_callback_exception_logger(_FakeRoot(), "x")
-        handler(None, None, None)          # 最畸形的輸入也不可以炸
-
-    def test_a_broken_throttler_is_still_swallowed(self, monkeypatch):
-        """★真的讓節流器炸★ handler(None,None,None) 其實走得完 ——
-        要踩到 except 那條路，得讓 log() 自己拋（突變驗證抓到的）。"""
-        class _FakeRoot:
-            pass
-
-        def _boom(self, *a, **k):
-            raise RuntimeError("節流器炸了")
-
-        monkeypatch.setattr(ts.ThrottledExceptionLog, "log", _boom)
-        handler = ts.install_callback_exception_logger(_FakeRoot(), "x")
-        try:
-            raise ValueError("回呼例外")
-        except ValueError:
-            info = sys.exc_info()
-        handler(*info)                     # ★不可以往上拋★
-
-    def test_a_real_tk_callback_exception_reaches_the_log(self, tk_root,
-                                                          caplog):
-        """端到端：真的 Tk、真的 after 回呼、真的例外。"""
-        ts.install_callback_exception_logger(tk_root, "端到端")
-
-        def _boom():
-            raise ValueError("after 回呼炸")
-
-        with caplog.at_level(logging.ERROR):
-            tk_root.after(0, _boom)
-            tk_root.update()
-        assert any("端到端" in r.getMessage() for r in caplog.records), \
-            "★真的 Tk 回呼例外沒有進 log —— 又回到完全無聲★"
-
-
 # ══ log 幫浦 ══════════════════════════════════════════════════════════════
 class TestPumpLogRecords:
     @staticmethod
@@ -275,20 +218,6 @@ class TestWiring:
         if label:
             assert any(label in c for c in calls), (
                 f"{rel} 沒帶程式名標籤:{calls}")
-
-    def test_the_new_module_is_not_installed_as_a_second_handler(self):
-        """★不可以再長出第二套★ tk_stability 的 installer 只給
-        tk_exception 委派用；生產程式一律走舊 API（單一接線點）。"""
-        for rel in ("src/main.py", "src/consult_query.py",
-                    "src/autoclock.py"):
-            tree = ast.parse(main_text() if rel == "src/main.py" else _src(rel))
-            for n in ast.walk(tree):
-                if isinstance(n, ast.Call):
-                    f = n.func
-                    name = getattr(f, "id", None) or getattr(f, "attr", "")
-                    assert name != "install_callback_exception_logger", (
-                        f"{rel} 又另外裝了一套 → 兩套互相覆蓋，"
-                        "誰後裝誰贏（外審第 1 輪那個缺陷）")
 
     def test_the_legacy_api_delegates_to_the_throttled_impl(self, caplog):
         """★舊 API 內部必須是節流實作★ 否則合併只是名義上的。"""

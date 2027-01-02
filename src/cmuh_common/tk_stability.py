@@ -20,8 +20,7 @@ Tk 對回呼（button command / bind / `after`）裡的例外只做一件事：�
 幾十萬行字串不放。主程式自己有截 500 行，另外兩支沒有（同一個功能寫了
 三份，漂掉兩份）。
 
-這裡提供三件事，四支程式共用同一份實作：
-* `install_callback_exception_logger(root, program)` —— 把無聲變成 log
+這裡提供兩件事，四支程式共用同一份實作（把回呼例外接到 log 的是 `tk_exception.py`）：
 * `log_and_throttle()` —— 例外重複發生時不要洗版（5 秒迴圈=每小時 720 條）
 * `pump_log_records(widget, queue)` —— 有例外保護、有行數上限的 log 幫浦
 """
@@ -86,35 +85,6 @@ class ThrottledExceptionLog:
         logging.error("[tk] %s 回呼例外%s", where, extra,
                       exc_info=(exc_type, exc, tb))
         return True
-
-
-def install_callback_exception_logger(root, program: str,
-                                      throttle_sec: float = THROTTLE_SEC):
-    """把 Tk 回呼例外從「無聲消失」變成「進 log（有節流）」。
-
-    ★pythonw 沒有 stderr★ Tk 預設把回呼例外印到 stderr —— 在 `.pyw` 下
-    那等於 /dev/null。裝上這個之後，button/bind/after 裡的任何例外至少
-    留得下痕跡，「某功能從某天起不動了」才查得出來是哪一行。
-
-    → 回傳 handler（測試用）。任何一步失敗都不可以影響啟動。
-    """
-    throttled = ThrottledExceptionLog(throttle_sec)
-
-    def _report(exc_type, exc, tb):
-        # ★這個函式自己絕不可以拋★ 它就是最後一道網。
-        try:
-            throttled.log(program, exc_type, exc, tb)
-        except Exception:  # noqa: BLE001  最後一道網的失敗只能吞
-            try:
-                logging.error("[tk] %s 回呼例外（節流器自身失敗）", program)
-            except Exception:  # noqa: BLE001
-                pass
-
-    try:
-        root.report_callback_exception = _report
-    except Exception:  # noqa: BLE001  裝不上也不能擋住啟動
-        logging.debug("[tk] 安裝回呼例外記錄器失敗", exc_info=True)
-    return _report
 
 
 def format_log_record(record) -> str:

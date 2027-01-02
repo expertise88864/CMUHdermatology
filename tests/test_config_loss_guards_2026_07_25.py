@@ -80,7 +80,7 @@ def test_startup_aborts_instead_of_opening_empty_settings_window():
     import inspect
     src = inspect.getsource(ac.main)
     i_guard = src.index("_config_load_failed")
-    i_empty = src.index("if not accounts_data:")
+    i_empty = src.index("if not accounts_data ")
     assert i_guard < i_empty, "讀取失敗的防護必須排在『視為未設定』分支之前"
     assert "return" in src[i_guard:i_empty], "讀取失敗應直接中止本次啟動"
 

@@ -69,7 +69,6 @@ def _atexit_clear_thread_local_sessions() -> None:
 # 公開名稱（新呼叫端用這個；main.py 仍以舊私有名匯入，不改呼叫端）
 register_session = _register_reg_session
 clear_all_sessions = _atexit_clear_thread_local_sessions
-session_http_guard = _session_http_guard
 
 # ★atexit 註冊要跟著搬★ 留在 main.py 的話，只有 import main 的行程會清理；
 #   而這個註冊表現在是共用的（consult_query / autoclock 也可能用到）。

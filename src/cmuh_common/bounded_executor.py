@@ -42,9 +42,6 @@ class BoundedThreadPoolExecutor(ThreadPoolExecutor):
         self._max_pending = max_pending
         self._reject_message = reject_message
 
-    @property
-    def max_pending(self) -> int:
-        return self._max_pending
 
     def submit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future:
         if not self._pending_slots.acquire(blocking=False):

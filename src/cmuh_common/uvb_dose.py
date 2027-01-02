@@ -35,7 +35,7 @@ import calendar
 import logging
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
 
@@ -51,6 +51,7 @@ from cmuh_common.uvb_dates import (
     _today_in_format,
     _with_date_after_max,
 )
+from cmuh_common.uvb_kinds import UvbAction, combine_phototherapy_kinds  # noqa: F401 - 外面都從這裡拿
 
 
 # ─── Constants ──────────────────────────────────────────────────────────
@@ -197,25 +198,6 @@ def load_and_apply_uvb_rules(path: Optional[str] = None) -> dict:
         effective = dict(_UVB_RULE_DEFAULTS)
     _apply_uvb_rules(effective)
     return effective
-
-
-# ─── Action enum ────────────────────────────────────────────────────────
-class UvbAction:
-    """F2/F3 對應的 UVB 處理動作 (字串 enum)。
-
-    [v20.5 2026-05-26] 為了「確保資訊正確」，每種 uncertain case 都拿到一個
-    明確的 action，caller (main.py) 依此決定要警告終止或繼續。
-    現在只有 UPDATED 才會繼續走 51019，其他全部都要 stop+prompt。
-    """
-    NO_UVB_LINE = "no_uvb_line"          # 處置內沒 UVB 行 → 警告 (F2/F3 不該沒 UVB)
-    PARSE_FAIL = "parse_fail"            # 有 UVB 但格式怪 → 警告
-    TOO_CLOSE = "too_close"              # 同日或隔天重複照光 → 警告
-    SANITY_FAIL = "sanity_fail"          # parse 出來的值超出合理範圍 → 警告
-    CONFIRM_NEEDED = "confirm_needed"    # [v20.12] dose 超過 MAX_DOSE → Yes/No 確認
-    UPDATED = "updated"                  # 正常更新 (唯一繼續走 51019 的 case)
-    # [v20.17] 處置有 UVB+dose 但缺 MAX/increase (e.g. "keep UVB 850 mj/cm2") —
-    # 不修改處置但繼續執行 51019+療程 (像 F1 lenient mode 的 NO_UVB_LINE 行為)
-    SILENT_SKIP = "silent_skip"
 
 
 # ─── Parse result ───────────────────────────────────────────────────────
@@ -1117,32 +1099,6 @@ def detect_phototherapy_kind(text: str, today: Optional[date] = None,
     return "none"
 
 
-def combine_phototherapy_kinds(kinds) -> str:
-    """把多個欄位(memo)各自的 detect_phototherapy_kind 結果彙整成單一結論:
-
-      "ambiguous"    — 同時出現【UVB-specific 的 "uvb"】與 pure_excimer(分屬不同欄位)→
-                       真正無法判斷是健保 UVB 還是自費 Excimer,caller 應警告中止、交醫師手動。
-      "pure_excimer" — 有 pure_excimer 且【無】UVB-specific(即使另有泛稱光療 "uvb_generic")。
-                       泛稱光療被 excimer 涵蓋(準分子光療=excimer),不形成歧義。
-      "uvb"          — 有 UVB-specific 或只有泛稱光療(無 excimer)。
-      "none"         — 都沒有(忽略 "none")。
-
-    用於主程式逐 memo 分類後跨欄位彙整。關鍵:只有【UVB-specific】才會與別欄位 excimer 形成
-    歧義;病史/轉介單裡的【泛稱】「光療 / phototherapy」不再與處置的 excimer 互打而誤判 ambiguous
-    (使用者實機案例:處置 excimer + 病史 'refer for phototherapy' 被卡住無法觸發 F2)。"""
-    s = set(kinds or ())
-    has_uvb_specific = "uvb" in s
-    has_exc = "pure_excimer" in s
-    has_generic = "uvb_generic" in s
-    if has_uvb_specific and has_exc:
-        return "ambiguous"
-    if has_exc:
-        return "pure_excimer"          # excimer 涵蓋泛稱光療,不歧義
-    if has_uvb_specific or has_generic:
-        return "uvb"
-    return "none"
-
-
 def _date_text(dt: date, sep: str = "/") -> str:
     """格式化日期並保留原本分隔符，sep 非 '-' 時預設用 '/'。"""
     sep = "-" if sep == "-" else "/"
@@ -1186,6 +1142,23 @@ def _maintain_without_max_end(line: str, dose_end: int) -> Optional[int]:
     if _MAINTAIN_FILLER_RE.sub("", left) or re.match(r"if|when|unless|until|till|after|then|直到|如|若|等", after, re.IGNORECASE):
         return None
     return m.end()
+
+
+def _less_to_do(order: Optional[str], dose: int) -> bool:
+    """「reduced to 680」而現在就是 680：上次已經減好了，不是還要再減。"""
+    return bool(order) and re.findall(r"\d+", order or "")[-1:] != [str(dose)]
+
+
+def _says_less(segment: str, after: str, dose: int) -> bool:
+    """沒有加量醫囑的行是不是明寫要減量。上限後面只看同一則醫囑，且「有紅斑才減」這類有條件的不算。
+
+    使用者定案 2026-12-24（maintain dose 後面又寫減量就停下），劑量已達上限的行也一樣：
+    以前「1500 …, decrease 50 each time, MAX 1500」會照 1500 寫成今天。"""
+    if _less_to_do(_find_decrease_order(_strip_drug_dosing(segment)), dose):
+        return True
+    rest = re.split(r"[;；\r\n]", after, maxsplit=1)[0]
+    return bool(_less_to_do(_find_decrease_order(_strip_drug_dosing(rest)), dose)
+                and not re.search(r"\b(?:if|when|unless)\b|若|如", rest, re.IGNORECASE))
 
 
 def _replace_count_token(src: str, old_count: int, new_count: int) -> str:
@@ -1318,6 +1291,8 @@ def parse_uvb_line(text: str) -> Optional[UvbLineInfo]:
     #    reduce/taper/減/降/- 一律否決(遞減醫囑不是加量,回 None → 走下方 maintain/PARSE_FAIL)。
     increase = _find_uvb_increase(segment)
     if increase is None:
+        if _says_less(segment, text[max_end:_line_end], dose):
+            return None
         if _has_maintain_dose(segment):
             increase = 0
         elif dose >= max_dose:
@@ -1575,6 +1550,8 @@ class UvbUpdateResult:
     # 時,放該段的原文片段。caller 必須把它顯示給醫師 —— 否則醫師會以為劑量都自動處理好了,
     # 沿用未減量的原劑量。UPDATED 時代表「其他段有更新、這段沒有」,仍要提示。
     decrease_note: Optional[str] = None
+    # 和主行同一天、但算不出劑量（寫了減量、沒寫上限…）所以原樣留著的照光段落原文。caller 必須告訴醫師。
+    left_alone: list = field(default_factory=list)
     # Physical line index -> expected updated line, for multi-line read-back verification.
     updated_uvb_lines: Optional[dict[int, str]] = None
 
@@ -2007,7 +1984,8 @@ def _count_uvb_lines(text: str) -> int:
 def _detect_uncertain_triplets(text: str, today: date,
                                 max_days_ago: int = 365,
                                 driver_max_dose: int = 0, *,
-                                require_dose_association: bool = False) -> list:
+                                require_dose_association: bool = False,
+                                settled: Optional[date] = None) -> list:
     """[v20.13] 偵測 text 中「看起來像 UVB/excimer 但日期不同於今天」的 triplet。
 
     使用情境：update_uvb_in_text 第一行 UVB 已更新，同日期 triplet 也更新後，
@@ -2036,6 +2014,10 @@ def _detect_uncertain_triplets(text: str, today: date,
             continue
         # 未來日期跳過 (異常)
         if seg_date > today:
+            continue
+        # 和主行同一天的 UVB 段在 Step C 已經決定好（更新，或留原樣並告訴醫師），不可再問一次
+        if seg_date == settled and not _EXCIMER_MARKER_RE.search(
+                text, text.rfind("\n", 0, m.start()) + 1, m.start()):
             continue
         # 太舊跳過 (> 1 年 — 歷史紀錄)
         days_ago = (today - seg_date).days
@@ -2164,6 +2146,108 @@ def _detect_uncertain_triplets(text: str, today: date,
     return out
 
 
+_ITEM_DOSE_RE = re.compile(r"(\d+)\s*mj(?:\s*/?\s*cm\s*[2²]?)?", re.IGNORECASE)
+_ITEM_BREAK_RE = re.compile(r"[,;，；、。]|(?:^|\s)/")
+
+
+@dataclass
+class _Item:
+    """同一行裡主要劑量之外的另一個部位。"""
+    dose: Optional[int] = None
+    dose_span: Optional[tuple] = None    # 劑量數字在這一行的位置
+    new_dose: Optional[int] = None       # 這次該照的劑量；None = 劑量不動
+    phototherapy: bool = True            # False = 看起來是藥物等別的東西
+    problem: bool = False                # 算不出來，留原樣並告訴醫師
+    fixed: bool = False                  # 「fixed at 1500 (8)」：固定在這個劑量
+    over_max: Optional[int] = None       # 劑量已經超過這一段自己寫的上限
+
+
+def _read_item(line: str, m, previous_end: int) -> _Item:
+    """找「(次數) … (日期)」這一段自己的劑量：緊接在次數前面、同一小段稍前面，或次數和日期之間。"""
+    before = line[previous_end:m.start()]
+    breaks = list(_ITEM_BREAK_RE.finditer(before))
+    chunk_start = previous_end + (breaks[-1].end() if breaks else 0)
+    chunk = line[chunk_start:m.start()]
+    doses = [(chunk_start, chunk, d) for d in _ITEM_DOSE_RE.finditer(chunk)]
+    unitless = None if doses else _UVB_DOSE_RE.search(chunk)
+    if unitless is not None and not _CEILING_KEYWORD_BEFORE_RE.search(chunk[:unitless.start(2)]):
+        return _Item(dose=int(unitless.group(2)),
+                     dose_span=(chunk_start + unitless.start(2), chunk_start + unitless.end(2)))
+    if not doses:
+        doses = [(m.start(2), m.group(2), d) for d in _ITEM_DOSE_RE.finditer(m.group(2))][:1]
+    own = [(base + d.start(1), base + d.end(1), int(d.group(1))) for base, part, d in doses
+           if not _EXCIMER_NONDOSE_BEFORE_RE.search(part[:d.start(1)])
+           and not _CEILING_KEYWORD_BEFORE_RE.search(part[:d.start(1)])]
+    ceilings = [d for _base, part, d in doses if _CEILING_KEYWORD_BEFORE_RE.search(part[:d.start(1)])]
+    if len(own) == 1 and len(doses) == 1 + len(ceilings):
+        start, end, dose = own[0]
+        return _Item(dose=dose, dose_span=(start, end))
+    if len(own) > 0 or len(doses) > 1:
+        return _Item(problem=True)          # 前後兩個劑量、或劑量前面先寫了加量：不猜哪一個才是現在的
+    named = bool(_PT_UVB_SPECIFIC_RE.search(chunk) or _PT_GENERIC_RE.search(chunk))
+    touching = re.search(r"mj(?:\s*/?\s*cm\s*[2²]?)?\s*$", chunk, re.IGNORECASE)
+    return _Item(phototherapy=bool(named or touching), fixed=bool(re.search(r"\bfix|固定", chunk, re.IGNORECASE)))
+
+
+def _work_out_item(line: str, m, previous_end: int, next_start: int,
+                   tail_start: int, days: int) -> _Item:
+    """算同一天的另一個部位這次該照多少（使用者 2027-01-02：第二個部位也要重算）。
+
+    規則和主行相同。加量和上限先看這一段自己寫的，沒有才看整行最後共用的那一句；
+    都沒寫加量就維持，不借前一段的。衰減只用到現在的劑量，沒寫上限也算得準。"""
+    item = _read_item(line, m, previous_end)
+    if item.problem or not item.phototherapy:
+        return item
+    own_start = item.dose_span[0] if item.dose_span else m.start()
+    shared = tail_start > next_start
+    increase, less = _direction_safe_increase(
+        line, own_start, next_start, tail_start if shared else None, dose_end=m.end())
+    if less and (item.dose is None or _less_to_do(less, item.dose)):
+        item.problem = True
+        return item
+    keep = (_has_maintain_dose(line[own_start:next_start])
+            or (shared and _has_maintain_dose(line[tail_start:])))
+    if item.dose is None:
+        item.problem = days > SAME_DOSE_DAYS or bool(increase and days < SAME_DOSE_DAYS and not (keep or item.fixed))
+        return item
+    ahead = len(_INCREASE_A_RE.findall(line[previous_end:own_start]))
+    if increase is None and not keep and days < SAME_DOSE_DAYS and ahead > (1 if previous_end else 0):
+        item.problem = True         # 加量寫在劑量前面（同一行的第一個是前一個部位的）：不猜
+        return item
+    max_m = _UVB_MAX_RE.search(line, m.end(), next_start)
+    if max_m is None and shared:
+        max_m = _UVB_MAX_RE.search(line, tail_start)
+    max_dose = int(max_m.group(1)) if max_m else None
+    if (item.dose < MIN_DOSE or (max_dose is not None and max_dose < MIN_DOSE)
+            or (increase is not None and increase > 200)):
+        item.problem = True
+        return item
+    if max_dose is not None and item.dose > max_dose:
+        item.over_max = max_dose
+    if max_dose is None and increase and not keep and days < SAME_DOSE_DAYS:
+        item.problem = True                 # 寫了要加量卻沒寫上限：單行也是停下來，不猜
+        return item
+    item.new_dose = compute_new_dose(
+        dose=item.dose, increase=0 if keep else (increase or 0),
+        max_dose=item.dose if max_dose is None else max_dose, days_diff=days)
+    if item.new_dose is not None and item.new_dose < MIN_DOSE:
+        item.problem = True
+    return item
+
+
+def _still_waiting(text: str, last_date: Optional[date], done: set) -> list:
+    """和主行同一天、卻沒有更新到的 UVB 行（例如日期沒有括號，又寫了減量）。"""
+    out = []
+    for index, line in enumerate(text.split("\n")):
+        dose_m = _UVB_DOSE_RE.search(line)
+        if index in done or dose_m is None:
+            continue
+        _date_m, seen = _first_resolvable_date(line, dose_m.start())
+        if seen is not None and seen == last_date:
+            out.append(line.strip())
+    return out
+
+
 def apply_uncertain_updates(text: str, triplets: list) -> str:
     """[v20.13] 將 _detect_uncertain_triplets 偵測到的 triplet 套用 (count+1,
     date→today)，回新 text。
@@ -2181,7 +2265,7 @@ def apply_uncertain_updates(text: str, triplets: list) -> str:
 
 
 def _first_time_update(parsed: UvbLineInfo, today: date,
-                        uvb_lines: int) -> UvbUpdateResult:
+                        uvb_lines: int, after: str = "") -> UvbUpdateResult:
     """[v20.16] 處置 UVB 行沒日期 → 當作第一次照光記錄:
       - [v20.17] dose 套用 +increase 公式 (treat as 2-6 days, min cap MAX)
       - 只更新原句已經存在的欄位
@@ -2199,6 +2283,8 @@ def _first_time_update(parsed: UvbLineInfo, today: date,
         return UvbUpdateResult(action=UvbAction.PARSE_FAIL, uvb_line_count=uvb_lines)
     if parsed.dose < MIN_DOSE:
         return UvbUpdateResult(action=UvbAction.PARSE_FAIL, uvb_line_count=uvb_lines)
+    if parsed.increase is None and _says_less(parsed.full_match, after, parsed.dose):
+        return UvbUpdateResult(action=UvbAction.PARSE_FAIL, uvb_line_count=uvb_lines)
     # [2026-07-25 審查 ★病人安全★] UC-06 補了 count/increase/dose,**漏了 max_dose**。
     # 實測:「MAX: 1,500 mj/cm2」的千分位逗號讓 _UVB_MAX_RE 只吃到 1 → min(500+30, 1)=1
     # → 處置欄被寫成「UVB 1 mj/cm2」(500 → 1);「fixed 3 times per week」同理寫成 3。
@@ -2212,8 +2298,7 @@ def _first_time_update(parsed: UvbLineInfo, today: date,
     # 改為只講事實 + 一句不含判斷的指示,並附上原文行讓醫師自己看。
     if parsed.max_dose is not None and parsed.max_dose < MIN_DOSE:
         logging.warning("[uvb] 首次治療:解析出的 MAX %s 低於下限 %s → 不自動更新,"
-                        "交醫師確認。原文行:%r",
-                        parsed.max_dose, MIN_DOSE, parsed.full_match[:200])
+                        "交醫師確認", parsed.max_dose, MIN_DOSE)
         return UvbUpdateResult(
             action=UvbAction.SANITY_FAIL, uvb_line_count=uvb_lines,
             sanity_reason=f"解析出的 MAX 是 {parsed.max_dose},低於下限 {MIN_DOSE}"
@@ -2430,6 +2515,7 @@ def _finish_undated_uvb_lines(text: str, result: UvbUpdateResult, today: date,
             result.additional_triplets_updated += extra.additional_triplets_updated
             if extra.decrease_note:
                 result.decrease_note = extra.decrease_note
+            result.left_alone += extra.left_alone
             for item in extra.uncertain_other_triplets or []:
                 uncertain.append({**item, "span": tuple(offset + n for n in item["span"])})
         offset += len(working[index])
@@ -2634,7 +2720,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
             # ——醫師當下親手寫的 dose+max 視為可信(見 test_silent_first_time_*)。
             if partial.count is not None and partial.count <= COUNT_LIMIT:
                 _ask_big_count(partial.count, confirmed_counts)
-            result = _first_time_update(partial, today, uvb_lines)
+            result = _first_time_update(partial, today, uvb_lines, text[partial.span[1]:])
             # [UC-06] first-time 的 sanity 沒過會回 PARSE_FAIL(無 new_text)→ 不可 splice,直接回。
             if result.action != UvbAction.UPDATED or result.new_text is None:
                 return result
@@ -2801,25 +2887,33 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
 
     # ─── Step B: v20.11 同日期 UVB-關鍵字多行更新 ───────────────────────
     # 處置可能有多行 UVB (e.g. 不同部位獨立記)，全部 last_date 跟第一行一致的
-    # 都套用 format_uvb_line (dose+count+date 全部更新)，不同日期就停。
+    # 都套用 format_uvb_line (dose+count+date 全部更新)。
+    # 一行一行看：中間夾著別的日期或讀不懂的行，只跳過那一行（2027-01-02；以前整個停下來，
+    # 後面同一天的行就由 Step C 照原劑量寫成今天）。
     # [2026-06-18] 追蹤「本次實際要照的最高劑量」(主行 + 同日多行 + 續行 triplet)。
     # 主行 new_dose 已於上面 >1500 檢查;additional/續行則累積到這裡,函式尾端統一確認。
     max_applied_dose = new_dose
     uvb_additional = 0
     cursor = first_end
-    while True:
-        rest = working[cursor:]
-        next_uvb = parse_uvb_line(rest)
+    updated_lines = {working.count("\n", 0, parsed.span[0])}
+    while cursor < len(working):
+        line_end = working.find("\n", cursor)
+        line_end = len(working) if line_end == -1 else line_end + 1
+        next_uvb = parse_uvb_line(working[cursor:line_end])
         if next_uvb is None:
-            break
+            cursor = line_end
+            continue
+        skip_to = cursor + next_uvb.span[1]
         if next_uvb.last_date != parsed.last_date:
-            # 不同日期 (通常是更早的歷史紀錄) → 不動，停止
-            break
+            # 不同日期 (通常是更早的歷史紀錄) → 不動
+            cursor = skip_to
+            continue
         # 各別 sanity (additional segment 也要過 dose 上下限)
-        if (next_uvb.dose < MIN_DOSE or next_uvb.max_dose < MIN_DOSE):
-            break
-        if next_uvb.count is not None and next_uvb.count > COUNT_LIMIT:
-            break
+        if (next_uvb.dose < MIN_DOSE or next_uvb.max_dose < MIN_DOSE
+                or (next_uvb.count is not None
+                    and not 1 <= next_uvb.count <= COUNT_LIMIT)):
+            cursor = skip_to
+            continue
         _ask_big_count(next_uvb.count, confirmed_counts)
         # [2026-06-18] additional 行的 MAX 與本次劑量都可超過 1500;是否 >1500 由
         # 函式尾端 max_applied_dose 統一確認(不在此 break,以免漏更新同日其他行)。
@@ -2831,7 +2925,8 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
              and not _has_maintain_dose(next_uvb.full_match)
              and next_uvb.dose < next_uvb.max_dose)
                 or next_uvb.increase > 200):
-            break
+            cursor = skip_to
+            continue
         # [UC-11 audit 2026-07-12] 同日附加行同樣把關(與主行一致):原劑量 > 該行 MAX → 交
         # 醫師確認,不靜默 min() 壓回。否則「主行合法、第二行 900>MAX800」會被靜默壓 800。
         if (not skip_dose_sanity and next_uvb.max_dose
@@ -2851,7 +2946,8 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
             max_dose=next_uvb.max_dose, days_diff=days_diff,
         )
         if next_new_dose is None or next_new_dose < MIN_DOSE:
-            break
+            cursor = skip_to
+            continue
         # 與主行一致：maintain 禁止加量，但不能取消該行自己的間隔衰減。
         if _has_maintain_dose(next_uvb.full_match):
             next_new_dose = min(next_new_dose, next_uvb.dose)
@@ -2865,6 +2961,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         abs_end = cursor + next_uvb.span[1]
         working = working[:abs_start] + next_new_line + working[abs_end:]
         uvb_additional += 1
+        updated_lines.add(working.count("\n", 0, abs_start))
         cursor = abs_start + len(next_new_line)
 
     # ─── Step C: 同行照光 continuation triplet 更新 ─────────────────────
@@ -2873,9 +2970,11 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
     #   - excimer / excimer light 由 Step D 依自己的欄位獨立更新
     # Step A 已經把第一行 triplet 的 date 改成 today，所以這裡掃描 working text
     # 時，第一行的 triplet 不會匹配 parsed.last_date，自動跳過。
-    # 只更新 count + date，不動 segment 內 dose (continuation 通常 fixed at MAX
-    # 不會變；[UC-07] 跨日期且進入 decay 區間者不 bump、留原樣交醫師,見迴圈內守衛)。
+    # 和主行同一天的：劑量照間隔重算（_work_out_item）；算不出來就整段留原樣，記進 left_alone。
+    # 另有日期的：只有已達上限且不到衰減的才更新 count + date（[UC-07] 見迴圈內守衛）。
     triplet_edits = []
+    left_alone: list = []
+    triplet_count = 0
     for m in _TRIPLET_RE.finditer(working):
         try:
             seg_date = date(int(m.group(3)), int(m.group(4)),
@@ -2913,6 +3012,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         dose_prefix = working[max(line_start, m.start() - 32):m.start()]
         continuation_m = re.search(
             r"(\d+)\s*mj(?:/cm2)?\s*$", dose_prefix, re.IGNORECASE)
+        item = None
         if _isolated_uvb and continuation_m is None:
             continue  # Never infer medication count/date ownership from a distant UVB marker.
         if seg_date != parsed.last_date:
@@ -2939,38 +3039,56 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         if (seg_date != parsed.last_date
                 and seg_date < _months_before(today, MODIFY_STALE_MONTHS)):
             continue
-        if old_count > MAX_COUNT and continuation_m is None:
+        if seg_date == parsed.last_date:
+            excimer_after = _EXCIMER_MARKER_RE.search(line_text, m.end() - line_start)
+            photo_line = line_text[:excimer_after.start()] if excimer_after else line_text
+            around = list(_TRIPLET_RE.finditer(photo_line))
+            here = next(i for i, other in enumerate(around)
+                        if other.start() == m.start() - line_start)
+            next_start = len(photo_line)
+            if here + 1 < len(around):
+                following = _read_item(photo_line, around[here + 1], around[here].end())
+                next_start = (following.dose_span or around[here + 1].span())[0]
+            item = _work_out_item(
+                photo_line, around[here], around[here - 1].end() if here else 0,
+                next_start, around[-1].end(), seg_days_diff)
+            if not item.phototherapy:
+                continue                 # 例：「…, MTX (3) tab since (同一天)」是藥，不是照光次數
+            if item.problem:
+                if line_text.strip() not in left_alone:
+                    left_alone.append(line_text.strip())
+                updated_lines.add(working.count("\n", 0, line_start))
+                continue
+            if item.over_max is not None and not skip_dose_sanity:
+                return UvbUpdateResult(
+                    action=UvbAction.CONFIRM_NEEDED,
+                    confirm_reason=(
+                        f"同日另一個部位的原劑量 {item.dose} mj/cm2 已超過該段 MAX "
+                        f"{item.over_max} mj/cm2,病歷可能有誤,請確認是否仍要更新"),
+                    last_date=parsed.last_date, days_diff=days_diff,
+                    parsed=parsed, uvb_line_count=uvb_lines)
+        if old_count > MAX_COUNT and continuation_m is None and (item is None or item.dose is None):
             continue                     # 大數字前面沒有劑量：不確定是不是照光次數，跟以前一樣不動
         _ask_big_count(old_count, confirmed_counts)
-        # 構造該 triplet 替換內容: count→count+1, date→today
-        seg_text = m.group(0)
-        seg_text = _replace_count_token(seg_text, old_count, old_count + 1)
-        seg_text = re.sub(
-            rf"([\(\uFF08]\s*){seg_date.year}([/-])0?{seg_date.month}([/-])0?{seg_date.day}(\s*[\)\uFF09])",
-            lambda mo: f"{mo.group(1)}{_date_text(today, mo.group(2))}{mo.group(4)}",
-            seg_text,
-            count=1,
-        )
-        # [2026-06-18] 續行 triplet 保留原劑量、只 bump count/date;若該劑量 >1500
-        # 也算「本次要照的劑量」→ 納入尾端統一確認。
-        # 單位接受 mj / mj/cm / mj/cm2(與全域 dose parser 一致);continuation_m 的
-        # 單位匹配較窄(只 mj、mj/cm2),這裡另用較寬的 regex 抓緊鄰 (count) 前的劑量,
-        # 以免 mj/cm 等變體漏掉。仍只取 (count) 緊鄰前方的劑量 → 抓的是本次「劑量」
-        # 而非句尾的 MAX(fixed at / upper limit),才不會把 MAX>1500 又當成要確認。
-        guard_dose_m = re.search(
-            r"(\d+)\s*mj(?:/cm2?)?\s*$", dose_prefix, re.IGNORECASE)
-        # 但若該數字前方緊跟 MAX/上限關鍵字(upper limit:/fixed at/MAX…),那是上限不是
-        # 本次劑量 → 不納入(否則 MAX>1500 又會害跳確認)。
-        if guard_dose_m is not None and not _CEILING_KEYWORD_BEFORE_RE.search(
-                dose_prefix[:guard_dose_m.start()]):
-            max_applied_dose = max(max_applied_dose,
-                                   int(guard_dose_m.group(1)))
-        triplet_edits.append((m.span(), seg_text))
-
-    triplet_count = 0
-    for span, replacement in reversed(triplet_edits):
-        working = working[:span[0]] + replacement + working[span[1]:]
+        # count→count+1（保留補零）、date→today（保留分隔符）
+        triplet_edits.append((m.span(1), str(old_count + 1).zfill(len(m.group(1)))))
+        triplet_edits.append(((m.start(3), m.end(5)),
+                              _date_text(today, working[m.end(3)])))
+        # 本次要照的劑量 > 1500 → 尾端統一確認。上限、目標（MAX/fixed at…）不是本次劑量，不算。
+        if item is not None:
+            if item.new_dose is not None and item.dose_span is not None:
+                max_applied_dose = max(max_applied_dose, item.new_dose)
+                triplet_edits.append(((line_start + item.dose_span[0],
+                                       line_start + item.dose_span[1]), str(item.new_dose)))
+        elif continuation_m is not None and not _CEILING_KEYWORD_BEFORE_RE.search(
+                dose_prefix[:continuation_m.start()]):
+            max_applied_dose = max(max_applied_dose, int(continuation_m.group(1)))
+        updated_lines.add(working.count("\n", 0, line_start))
         triplet_count += 1
+
+    for span, replacement in sorted(triplet_edits, reverse=True):
+        working = working[:span[0]] + replacement + working[span[1]:]
+    left_alone += _still_waiting(working, parsed.last_date, updated_lines)
 
     # ─── Step D: excimer / excimer light 各自依自己的欄位更新 ───────────
     # [外審 PR #14 第 1/2 輪] 醫師在並存視窗選了 UVB → 只更新與 UVB 同一天的 excimer 段
@@ -3028,7 +3146,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
     # 但醫師可能希望 line 1 也一起更新 — 跳 Yes/No 給醫師決定。
     uncertain_others = _detect_uncertain_triplets(
         new_text, today, driver_max_dose=parsed.max_dose,
-        require_dose_association=_isolated_uvb)
+        require_dose_association=_isolated_uvb, settled=parsed.last_date)
 
     return UvbUpdateResult(
         action=UvbAction.UPDATED,
@@ -3045,6 +3163,7 @@ def _update_uvb_in_text_impl(text: str, today: Optional[date] = None,
         # [外審 F3] Step D 有 excimer 段因「不是加量醫囑」被跳過 → UVB 主醫囑照常更新
         # (那是另一行、本來就該更新),但必須讓醫師知道那一段【沒有】被自動處理。
         decrease_note=excimer_decrease,
+        left_alone=left_alone,
     )
 
 

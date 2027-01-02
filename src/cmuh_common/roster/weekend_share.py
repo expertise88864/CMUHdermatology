@@ -93,6 +93,23 @@ def weekend_chain(saturday: date, holidays) -> list:
     return [saturday, saturday + timedelta(days=1)]
 
 
+def from_last_holiday(ctx) -> tuple[str, list, str]:
+    """上個月最後一天是國定假日、本月 1 日是週六：同一段連休，週六跟著前一天那個人（使用者定案 2027-01-02）。
+
+    → (誰, 本月的哪幾天, 為什麼不能照這樣排)；沒有這種情況時，人是空的。"""
+    first = ctx.days[0] if ctx.days else None
+    if first is None or first.weekday() != 5:
+        return "", [], ""
+    chain = weekend_chain(first, ctx.holidays)
+    who = ctx.prev_tail.get(first - timedelta(days=1)) if first - timedelta(days=1) in chain else None
+    if not who:
+        return "", [], ""
+    days = [d for d in chain if d >= first]
+    if who not in ctx.member_ids():
+        return who, days, "這個月不在名單"
+    return who, days, "請假" if any(ctx.on_leave(who, d) for d in days) else ""
+
+
 def counted_blocks(blocks, exempt, holidays=()) -> list:
     """會計入年度週末的週末塊：含本月週六、且整個週末連休段(含跨月的那一半)
     沒有任何一天被標「不計入」。"""

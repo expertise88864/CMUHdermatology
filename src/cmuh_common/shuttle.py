@@ -13,7 +13,6 @@ from typing import NamedTuple
 
 #: 最後一次和院方公告核對的日期
 CHECKED = date(2026, 12, 23)
-OFFICIAL_PAGE = "https://www.cmuh.cmu.edu.tw/Contact/HospitalShuttle"
 
 @dataclass(frozen=True)
 class Way:

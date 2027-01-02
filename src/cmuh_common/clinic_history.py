@@ -196,34 +196,6 @@ def restore_doctor_history(history: list, removed: list) -> list:
     return sorted(rows, key=lambda row: str(row.get("date", "")))
 
 
-def last_closing_time(history: list, doc_name: str, weekday_int: int,
-                      session_str: str,
-                      canonical_session: Callable[[Any], str] = str) -> str | None:
-    if not doc_name:
-        return None
-    session_key = canonical_session(session_str)
-    matches = []
-    for row in history:
-        if not isinstance(row, dict):
-            continue
-        if row.get("doctor") != doc_name:
-            continue
-        if canonical_session(row.get("session")) != session_key:
-            continue
-        if not row.get("closing_time"):
-            continue
-        try:
-            row_date = datetime.strptime(row["date"], "%Y/%m/%d")
-        except Exception:
-            continue
-        if row_date.weekday() == weekday_int:
-            matches.append(row)
-    if not matches:
-        return None
-    matches.sort(key=lambda x: x["date"], reverse=True)
-    return matches[0].get("closing_time")
-
-
 def prev_session_closing_clock(history: list, room_code: Any, doc_name: str,
                                prev_session: str, today_str: str,
                                canonical_session: Callable[[Any], str] = str) -> str:
@@ -246,74 +218,6 @@ def prev_session_closing_clock(history: list, room_code: Any, doc_name: str,
         if closing:
             best = closing
     return best if best else "—"
-
-
-def monthly_slot_metric_avgs(history: list, doc_name: str, room_code: Any,
-                             session_cn: str, cutoff: date,
-                             canonical_session: Callable[[Any], str] = str
-                             ) -> tuple[str, str, str]:
-    if not doc_name or not room_code:
-        return ("-", "-", "-")
-    session_key = canonical_session(session_cn)
-    totals, comps, photos = [], [], []
-    for row in history:
-        if not isinstance(row, dict):
-            continue
-        if row.get("doctor") != doc_name:
-            continue
-        if str(row.get("room", "")) != str(room_code):
-            continue
-        if canonical_session(row.get("session")) != session_key:
-            continue
-        try:
-            row_date = datetime.strptime(row["date"], "%Y/%m/%d").date()
-        except Exception:
-            continue
-        if row_date < cutoff:
-            continue
-        total_reg = row.get("total_reg")
-        if total_reg is not None and total_reg != "":
-            try:
-                totals.append(float(total_reg))
-            except (TypeError, ValueError):
-                pass
-        # ★[2026-07-27 外審 P2] 只排除【舊格式、無從得知】的列,不做推測★
-        #   upsert_session_stat 現在一律保存頁面實測的完成人數並標記
-        #   completion_observed,所以有標記的列(含真的 0 人)都是實測值,照算。
-        #   2026-07-27 之前寫下的列沒有這個標記,其中「completed_count=0 且完全
-        #   沒有樣本」的形狀同時代表「真的 0 人」與「當時被 has_dur 閘門丟掉的
-        #   實測值」—— 兩者在磁碟上無法區分,只能排除,否則會系統性把完成平均
-        #   拉低(畫面出現「掛號 30 / 完成 12」這種對不起來的數)。
-        #   這批舊列會隨 30 天視窗自然淘汰。
-        try:
-            _comp = float(row.get("completed_count", 0))
-        except (TypeError, ValueError):
-            pass
-        else:
-            if row.get("completion_observed") is True:
-                comps.append(_comp)
-            else:
-                _samples = 0
-                for _k in ("valid_sample_count", "raw_sample_count"):
-                    try:
-                        _samples = max(_samples, int(row.get(_k, 0) or 0))
-                    except (TypeError, ValueError):
-                        pass
-                if not (_comp == 0 and _samples == 0):
-                    comps.append(_comp)
-        photo = row.get("phototherapy")
-        if photo is not None and photo != "":
-            try:
-                photos.append(float(photo))
-            except (TypeError, ValueError):
-                pass
-
-    def fmt(values: list[float]) -> str:
-        if not values:
-            return "-"
-        return str(int(round(sum(values) / len(values))))
-
-    return (fmt(totals), fmt(comps), fmt(photos))
 
 
 def historical_duration_totals(history: list, doc_name: str,

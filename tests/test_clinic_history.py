@@ -10,8 +10,6 @@ from cmuh_common.clinic_history import (  # noqa: E402
     all_time_average_text,
     duration_stats,
     historical_duration_totals,
-    last_closing_time,
-    monthly_slot_metric_avgs,
     prev_session_closing_clock,
     remove_doctor_history,
     upsert_session_stat,
@@ -74,12 +72,8 @@ def test_history_lookup_helpers():
         "bad",
     ]
 
-    assert last_closing_time(history, "王小明", 6, "上午", _canon) == "12:30"
     assert prev_session_closing_clock(
         history, "181", "王小明", "早上", "2026/05/24", _canon) == "12:30"
-    assert monthly_slot_metric_avgs(
-        history, "王小明", "181", "上午", date(2026, 5, 1), _canon
-    ) == ("11", "9", "3")
     assert remove_doctor_history(history, "王小明") == []
 
 

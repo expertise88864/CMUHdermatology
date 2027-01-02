@@ -9,7 +9,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tools" / "diagnosis_codes")]
+
+import packing
 
 from dxcodes import packed, packed_more, saved, sure, tables
 from dxcodes.book import Book
@@ -115,8 +117,8 @@ def test_two_words_side_by_side_are_not_a_disease(reader: Reader, text: str) -> 
 # ── 資料檔 ────────────────────────────────────────────────────────
 def test_the_tables_come_back_word_for_word() -> None:
     rows = [("A00.0", "霍亂", "Cholera (classical), unspecified"), ("A00.1", "霍亂，其他", "Cholera (classical), other"), ("B1", "", "x, (y)"), ("B1", "", "x, (y)")]
-    assert tables.unpack(tables.pack([rows, rows[:1]], "pcd pcw")) == [[list(column) for column in zip(*some, strict=True)] for some in (rows, rows[:1])]
-    assert packed.DATA.split("|", 1)[0] == tables.OFFICIAL and packed_more.DATA.split("|", 1)[0] == tables.MORE
+    assert tables.unpack(packing.pack([rows, rows[:1]], "pcd pcw")) == [[list(column) for column in zip(*some, strict=True)] for some in (rows, rows[:1])]
+    assert packed.DATA.split("|", 1)[0] == packing.OFFICIAL and packed_more.DATA.split("|", 1)[0] == packing.MORE
 
 
 def test_the_corrections_are_in_the_shipped_synonyms() -> None:

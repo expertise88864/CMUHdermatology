@@ -199,8 +199,6 @@ class Board:
     def flags_left(self) -> int:
         return self.mines - sum(self.flags)
 
-    def safe_cells(self) -> int:
-        return sum(1 for m in self.mine if m == 0) if self.placed else self.n - self.mines
 
     def _check_win(self) -> None:
         if all(self.opened[i] or self.mine[i] for i in range(self.n)):

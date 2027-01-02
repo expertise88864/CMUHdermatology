@@ -57,6 +57,7 @@ from datetime import datetime
 # 又是事後查「哪個病人寫錯」的唯一依據 → 沿用既有宣告的 30 天;設定備份不含個資。
 DEBUG_DUMP_RETAIN_DAYS = 3          # 打卡除錯檔:截圖 + page_source HTML
 CONSULT_SHOT_RETAIN_DAYS = 7        # 會診清單截圖
+CLAIM_LOCK_RETAIN_DAYS = 2          # 打卡搶占鎖（空檔案，不含個資）
 SETTINGS_BACKUP_RETAIN_DAYS = 90    # .before-reset-*（不含個資）
 # `.corrupt-*` 刻意不在此:cmuh_common/cache_cleanup.py 已經以 30 天清它,
 # 同一種檔只能有一個權威 TTL。
@@ -288,6 +289,11 @@ def settings_backup_rule(directory: str) -> RetentionRule:
                          SETTINGS_BACKUP_RETAIN_DAYS, sensitive=False)
 
 
+def claim_lock_rule(settings_dir: str) -> RetentionRule:
+    """打卡的搶占鎖（`cross_process_claim`）：每個帳號、時段、日期一個空檔案，用完不會自己刪。正在用的 Windows 刪不掉。"""
+    return RetentionRule("打卡鎖檔", os.path.join(settings_dir, "claims"), ("*.json.lock", "*.json"), CLAIM_LOCK_RETAIN_DAYS, sensitive=False)
+
+
 def default_rules(settings_dir: str) -> list:
     """本機要定期清掃的落地檔。目錄不存在的規則會被 sweep 靜默跳過。
 
@@ -299,6 +305,7 @@ def default_rules(settings_dir: str) -> list:
         debug_dump_rule(os.path.join(settings_dir, "debug_dumps")),
         consult_shot_rule(os.path.join(settings_dir, "consult_shots")),
         settings_backup_rule(settings_dir),
+        claim_lock_rule(settings_dir),
     ]
 
 

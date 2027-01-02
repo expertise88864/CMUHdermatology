@@ -22,7 +22,7 @@ from contextlib import AbstractContextManager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from cmuh_common.atomic_io import atomic_write_json, safe_load_json
+from cmuh_common.atomic_io import atomic_write_json, safe_load_json, safe_load_json_ex
 from cmuh_common.cross_process_claim import exclusive_claim
 from cmuh_common.debug_privacy import install_log_secret_filter
 from cmuh_common.dpapi_seal import is_sealed, seal_text, unseal_text
@@ -112,9 +112,18 @@ class DutyClock:
 
     def resume(self) -> None:
         """程式重新啟動時呼叫；上次開著就接著做。"""
-        data = safe_load_json(str(self._file), default=None)
-        if not data:
+        for _again in range(6):
+            data, how = safe_load_json_ex(str(self._file))
+            if how != "error":
+                break
+            self._sleep(1)                  # 防毒、備份鎖住一下子：檔案還在，再讀
+        if how == "error":
+            logging.error("[值班打卡] 進度檔一直讀不到，沒有接著做")
+            self._notify("值班打卡沒有接著做", ["讀不到上次的進度（檔案可能被防毒軟體鎖住）。", "請關掉打卡程式再開一次；還是不行的話，請自己到打卡網頁打卡。"])
             return
+        if not data and how != "corrupt":
+            return
+        data = data or {}                   # 壞掉的檔：下面缺欄位，照「讀不出來」處理
         try:
             password, readable = unseal_text(data["password"])
             duty = Duty.from_dict(data["duty"])
@@ -330,9 +339,11 @@ class DutyClock:
     def _made_by_hand(self, duty: Duty, kind: str, due: datetime, swipes: list[Swipe]) -> datetime | None:
         """使用者自己先打了這一張；再打就會重複。"""
         if kind == OUT:
-            last_in = duty.last_in
-            return min((at for at, what in swipes if what == OUT and last_in is not None and last_in < at <= duty.end),
-                       default=None)
+            if (last_in := duty.last_in) is None:
+                return None
+            made = min((at for at, what in swipes if what == OUT and at > last_in), default=None)
+            # 值班結束以後才自己打的下班也算；中間又有上班的，是別的班的下班
+            return None if made is None or made > duty.end and any(what == IN and last_in < at < made for at, what in swipes) else made
         after = due if due == duty.start else due - (REST - LEAST_REST)      # 自己打的剛好滿 30 分鐘也算
         return min((at for at, what in swipes if what == IN and after <= at <= duty.end - WORK), default=None)
 

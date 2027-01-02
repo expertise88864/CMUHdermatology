@@ -625,7 +625,7 @@ def test_main_still_exposes_the_old_private_names():
                  # _window_is_ancestor 在第二刀之後不再由 main.py 匯入：
                  # 唯一的呼叫端 _screen_point_in_window 也搬進 his_window 了。
                  "_get_window_pid", "_get_class_name_of", "_get_window_text",
-                 "_screen_point_in_window", "_get_ime_focus_hwnd",
+                 "_screen_point_in_window",
                  "_send_key_to_window", "_send_message_timeout_ex",
                  "_send_yiling_menu_command",
                  "_click_control_center", "_click_button_by_text",
@@ -715,20 +715,6 @@ def test_screen_point_in_window_returns_false_on_win32_failure(fake,
             raise OSError("x")
     monkeypatch.setattr(type(u), "WindowFromPoint", property(lambda _s: _Boom()))
     assert hw.screen_point_in_window(1, 10, 10) is False
-
-
-# ─── IME 焦點 ──────────────────────────────────────────────────────────────
-def test_get_ime_focus_prefers_the_focused_control(fake):
-    u = fake([FakeWindow(1, "TForm"), FakeWindow(2, "TEdit", parent=1)])
-    u.foreground, u.focus = 1, 2
-    assert hw.get_ime_focus_hwnd() == 2
-    assert u.attach_calls, "跨 thread 才讀得到 GetFocus"
-
-
-def test_get_ime_focus_falls_back_to_the_foreground_window(fake):
-    u = fake([FakeWindow(1, "TForm")])
-    u.foreground, u.focus = 1, 0
-    assert hw.get_ime_focus_hwnd() == 1
 
 
 # ─── 送訊息 ────────────────────────────────────────────────────────────────
